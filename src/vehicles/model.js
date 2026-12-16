@@ -39,7 +39,8 @@ export function unpack(model, lod = 0) {
     part.faces.forEach((f, k) => {
       const vertices = [];
       for (let i = 1; i < f.length; i++) vertices.push([V[f[i] * 3] / S, V[f[i] * 3 + 1] / S, V[f[i] * 3 + 2] / S]);
-      out.push({ id: part.ids ? part.ids[k] : `${part.name}_${k}`, part: part.name, material: model.matNames[f[0]], vertices });
+      // (a cockpit's or a pilot's levels also carry a face's texture coordinates, and a pilot's part its bone: src/vehicles/cockpit.js)
+      out.push({ id: part.ids ? part.ids[k] : `${part.name}_${k}`, part: part.name, material: model.matNames[f[0]], vertices, ...(part.uv && part.uv[k] ? { uv: part.uv[k] } : {}), ...(part.bone ? { bone: part.bone } : {}) });
     });
   }
   return out;
@@ -219,10 +220,11 @@ const meshCache = new Map();
  * one. tint (an index into speedermesh.js's TINTS; 0 the model's own) repaints the orange marking in a racer's color. A pivoted part's
  * polygons carry its pivot (pv, and grp, its id): the renderer turns them with the model's swivel. { tris } counts the triangles.
  */
-export function vehicleMesh(id, lod = 0, tint = null, stowed = false) {
+export function vehicleMesh(id, lod = 0, tint = null, stowed = false, skip = null) {
   const M = MODELS[id];
   if (!M) return null;
-  const key = `${id}:${lod}:${tint == null ? '' : tint.join(',')}${stowed && M.gear ? ':stowed' : ''}`;
+  // (skip: parts left out, as a Blender-made cockpit replaces the racer's own `cockpit` part and its pilot shows through the canopy glass: src/vehicles/cockpit.js)
+  const key = `${id}:${lod}:${tint == null ? '' : tint.join(',')}${stowed && M.gear ? ':stowed' : ''}${skip && skip.length ? `:-${skip.join('+')}` : ''}`;
   let out = meshCache.get(key);
   if (out) return out;
   out = [];
@@ -236,6 +238,7 @@ export function vehicleMesh(id, lod = 0, tint = null, stowed = false) {
   if (M.gear) M.gear.parts.forEach((g, k) => { stow.push(gearPose(g, 1)); for (const part of g.parts) gearOfPart.set(part, k); });
   let tris = 0, i = 0;
   for (const r of unpack(M, lod)) {
+    if (skip && skip.includes(r.part)) continue;
     const look = looks[r.material], pv = pivotOf.get(r.part);
     const gk = gearOfPart.get(r.part);
     const rec = (verts) => {

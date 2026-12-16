@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url'; // (the same Windows fix as track-import.test.mjs: a folder's path from a file URL)
 import { data } from './helpers.mjs';
 import { systemScene } from '../src/flight/world3d.js';
 import { MW1_SEED } from '../src/space/world.js';
@@ -195,7 +196,7 @@ test('the Lava Noodle module is the export\'s ride line, imported by tools/model
   const sha = crypto.createHash('sha1').update(fs.readFileSync(new URL('../assets/models/lava-noodle/track.json', import.meta.url))).digest('hex');
   assert.equal(TRACK.id, 'lava-noodle'); assert.equal(TRACK.name, 'Lava Noodle'); assert.equal(TRACK.source['track.json'], sha, 'the module is of this export: run node tools/model-import.mjs lava-noodle');
   assert.equal(TRACK.line.points.length, 2718); assert.equal(TRACK.markers.filter((m) => m.kind === 'check').length, 17); assert.deepEqual(TRACK.chunks, []); assert.deepEqual(TRACK.bySeg, []);
-  const fresh = importTrack('lava-noodle', new URL('../assets/models/lava-noodle/', import.meta.url).pathname);
+  const fresh = importTrack('lava-noodle', fileURLToPath(new URL('../assets/models/lava-noodle/', import.meta.url))); // (fileURLToPath, not .pathname: `/C:/...` on Windows)
   assert.equal(fresh.track.line.length, TRACK.line.length); assert.ok(fresh.warnings.some((w) => /only track\.json/.test(w)));
   const J = trackJsonOf(TRACK), L = loadTubeJson(J);
   assert.ok(L && Math.abs(L.tube.L - TRACK.line.length) < 1 && L.fixed.checks.length === 17);
@@ -278,6 +279,7 @@ test('skids in a tube: on the grid the craft sits on them (drawn a clearance low
   S.race.laps = 1; S.race.total = S.track.gates.length + 1;
   for (let j = 0; j < 60 * 120 && S.race.player.finished == null; j++) S.step(1 / 30 * 0.5, { throttle: 1 });
   assert.ok(S.race.player.finished != null, 'finished');
+  S.race.afterAI = false; // (the post-race autopilot, tuberace.js afterDrive, would keep the craft going: this test is about the old stop and settle, which the race still has with it off)
   for (let j = 0; j < 60 * 25; j++) S.step(1 / 60, { throttle: 0 });
   assert.ok(k().s < 0.05 && k().lift === 0 && k().t === 0, `down and settled: s ${k().s} lift ${k().lift}`);
   assert.ok(SKIDS.settleBelow > 0);

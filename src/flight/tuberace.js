@@ -6,7 +6,7 @@
 // Pure: no DOM.
 import { newTubeCraft, stepTube, putOn, powerupsOf, tickPowerups, takePowerups, takePowerupsFor, powerStanding, powerGrant, POWER, TUBEP } from './tubephys.js';
 import { craftSpec, isVehicle } from '../vehicles/model.js';
-import { RACE, RIVALS, rivalCraft, ratingFor, fieldTop, difficultyOf, tierOf, feeFor } from './race.js';
+import { RACE, RIVALS, rivalCraft, ratingFor, fieldTop, difficultyOf, tierOf, feeFor, AFTER, afterInput, afterOn, handOver } from './race.js';
 import { rngOf } from './racetrack.js';
 import { tubeInput } from './tubedriver.js';
 import { markPack, packContacts } from './tubepack.js';
@@ -113,6 +113,7 @@ function finish(race, r, at) {
   if (r.player) {
     race.events.push({ type: 'finish', t: race.t, time: at, place: r.place });
     race.pending = { at: race.t + RACE.finishRun };
+    if (afterOn(race)) handOver(race, r); // (the line: the craft is the autopilot's from here, race.js AFTER)
     race.result = { place: r.place, time: at, bestLap: r.bestLap, racers: race.racers.length, practice: race.practice, track: race.track.id };
   }
 }
@@ -145,7 +146,7 @@ function tick(race, dt, input) {
     let inp;
     if (r.hold > 0) { r.hold = Math.max(0, r.hold - dt); c.v = 0; c.u = 0; inp = { steer: 0, throttle: 0, brake: 1, boost: false, drift: false }; }
     else if (!running) inp = { steer: 0, throttle: 0, brake: 0, boost: false, drift: false };
-    else if (r.finished != null) inp = { steer: 0, throttle: 0, brake: c.v > 2 ? 0.55 : 0, boost: false, drift: false }; // (braked to a stop, not backed up: the skids come down when it has stopped)
+    else if (r.finished != null) inp = r.player && afterOn(race) ? afterInput(race, r, input, dt, (A) => afterDrive(race, r, A, dt)) : { steer: 0, throttle: 0, brake: c.v > 2 ? 0.55 : 0, boost: false, drift: false }; // (a rival braked to a stop, not backed up: the skids come down when it has stopped; the player's speeder on the autopilot, tuberace.js afterDrive)
     else inp = r.player ? input : tubeInput(race, r, dt);
     const hull0 = c.hull, sWas = c.sTotal;
     const ev = stepTube(c, inp, dt, race.env);
@@ -171,6 +172,12 @@ function tick(race, dt, input) {
       // a rival stuck: put back (no penalty)
       if (!r.player && !r.out) { r.stuck = c.speed < 6 && r.hold <= 0 && !c.air ? r.stuck + dt : 0; if (r.stuck > 2.5) { r.stuck = 0; respawnTube(race, { r }); } }
     }
+    // the player's craft on the autopilot (or his again) after the line: a fall puts it back at the last ring, nothing held (the result stands), and one that is stuck is put back
+    if (running && r.player && r.finished != null && r.after && afterOn(race)) {
+      if (c.fell && r.fallT == null) r.fallT = TUBEP.fallDelay;
+      if (r.fallT != null) { r.fallT -= dt; if (r.fallT <= 0) respawnTube(race, { r }); }
+      if (r.after.mode === 'ai') { r.stuck = c.speed < 6 && r.hold <= 0 && !c.air && !c.fell ? r.stuck + dt : 0; if (r.stuck > 2.5) { r.stuck = 0; respawnTube(race, { r }); } }
+    }
   }
   // the power-ups: they come back on a clock. In a race with rivals each racer takes them for itself (one racer's taking is gone only for him) and what they give goes by his place and gap
   // (tubephys.js powerGrant: the leader a refill, those behind an overcharge, the stronger the farther back); the time trial is as it was (the first craft within reach takes the shared one)
@@ -193,6 +200,21 @@ function tick(race, dt, input) {
     race.pending = { at: race.t };
   }
   if (race.pending && race.t >= race.pending.at && race.phase !== 'done') { race.phase = 'done'; race.events.push({ type: 'done', result: race.result }); }
+}
+
+/**
+ * The autopilot's controls after the line (race.js AFTER): the tube driver of the rivals (tubedriver.js: the racing line, the other racers kept clear of) at a cool-down's pace, no boost.
+ * The state A is the player's r.after.
+ */
+function afterDrive(race, r, A, dt) {
+  const c = r.c, fresh = !r.ai;
+  const inp = tubeInput(race, r, dt);
+  if (fresh && r.ai) r.ai.s0 = c.sTotal - 400; // (no grid lane to leave: it has been racing)
+  const cruise = c.P.top * AFTER.cruise;
+  if (c.speed > cruise) { inp.throttle = 0; inp.brake = Math.max(inp.brake, c.speed > cruise * 1.15 ? 0.35 : 0.1); }
+  inp.boost = false;
+  void A;
+  return inp;
 }
 
 /** A simple driver for the developer page ("Driver on") and the tests: full throttle, back to the floor line, the boost when it is full and the way is straight. (The rivals' is tubedriver.js.) */

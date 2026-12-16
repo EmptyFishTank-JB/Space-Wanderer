@@ -15,6 +15,7 @@ import { factionName } from '../space/ports.js';
 import { walkersFor } from './crowd.js';
 import { alienOf, describe, speciesMix, fromMix, lookOf, SPECIES } from '../aliens/alien.js';
 import { say } from '../aliens/speech.js';
+import { pilotPerson, pilotWalkers } from './pilots.js';
 
 const SKINS = [[236, 196, 164], [214, 170, 136], [190, 140, 104], [160, 112, 80], [124, 84, 58], [92, 62, 44]];
 const HAIRS = [[30, 24, 20], [64, 46, 38], [120, 80, 50], [190, 150, 90], [150, 150, 150], [210, 200, 190], [140, 50, 40]];
@@ -102,5 +103,14 @@ export function concourseLayout(station, seed = 0, { crew = [] } = {}) {
       return { ...a, look: lookOf(a) };
     }),
   ];
+  // the racers and the pit crew of the venue, drawn from the Blender-made pilot sprites (src/walk/pilots.js): two racers in the bar and the lounge, a crew by the pad gate and in the hall, and two more crew hurrying on their rounds (below)
+  const pk = `${seed}:${station.id}`, fac = station.faction;
+  npcs.push(
+    pilotPerson(pk, 'racer', 0, station.name, { room: 'cc_bar', at: [24, -5.4], facing: -1, faction: fac }), pilotPerson(pk, 'racer', 1, station.name, { room: 'cc_lounge', at: [45.5, -5.2], facing: 1, faction: fac }),
+    pilotPerson(pk, 'crew', 0, station.name, { room: 'cc_gate', at: [4.2, 3.4], facing: 1, faction: fac }), pilotPerson(pk, 'crew', 1, station.name, { room: 'cc_hall', at: [10.6, 5.2], facing: 1, faction: fac }),
+  );
+  // (two of the eight walkers are the pit crew on their rounds: the hall has as many people walking as it had)
+  const walking = npcs.map((q, i) => (q.route ? i : -1)).filter((i) => i >= 0);
+  pilotWalkers(station, seed, 2).forEach((q, i) => { npcs[walking[walking.length - 1 - i]] = q; });
   return { name: station.name, decks: [{ id: 'concourse', name: 'Concourse', z: [0, 4.2] }], doorH: 3.0, rooms, doors, panes, hatches: [], shafts: [], ducts: [], windows: [], modules: [], hull: { parts: [] }, npcs };
 }

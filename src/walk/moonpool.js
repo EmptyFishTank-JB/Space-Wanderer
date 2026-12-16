@@ -15,6 +15,7 @@ import { normalOf } from '../ships/build.js';
 import { timing } from './crowd.js';
 import { alienOf, describe, speciesMix, fromMix, lookOf, SPECIES } from '../aliens/alien.js';
 import { say } from '../aliens/speech.js';
+import { pilotPerson, asPilotCrew } from './pilots.js';
 
 /** The pool (m): its half sizes, the water's depth under the quay. */
 export const POOL = { hx: 10, hy: 8, depth: 1.6 };
@@ -337,7 +338,10 @@ export function moonpoolLayout(base, seed = 0, { crew = [], sea = null, clock = 
     person('traveler', 'mp_gate', -3, -21, 0), person('traveler', 'mp_gate', 5, -20, Math.PI),
     person('traveler', 'mp_quay_n', 12.2, 2, Math.PI), person('traveler', 'mp_quay_s', -12.2, 5, 0),
     ...crew.slice(0, 4).map((c, i) => ({ role: 'crew', crewId: c.id, room: 'mp_bar', at: [[24.4, 7.4], [24.4, 8.6], [21.4, 6.6], [24.4, 6.2]][i].concat(0), facing: 1, yaw: i % 2 ? Math.PI : -Math.PI / 2, name: c.name, sub: `Crew for hire · ${c.roleName} (${c.skillName})${c.alien ? ` · ${SPECIES[c.alien.species].name}` : ''}`, info: c.alien ? describe(c.alien).info : '', lines: c.lines, look: c.alien ? lookOf(c.alien) : c.person ? lookOf(c.person) : c.look, alien: c.alien || null, person: c.person || c.alien || null })),
-    ...Array.from({ length: 6 }, (_, i) => walkerOf(hh, i, mix, alienShare)),
+    ...Array.from({ length: 6 }, (_, i) => (i >= 4 ? asPilotCrew(walkerOf(hh, i, mix, alienShare), `${seed}:${base.id}`, i - 4, base.name) : walkerOf(hh, i, mix, alienShare))), // (the last two of the six walkers round the quay are pit crew, one at a run)
+    // the racers of the water races and the pit crew of the pads, drawn from the Blender-made pilot sprites (src/walk/pilots.js): two racers by the race terminal and the bar, two crew in the pad lobby
+    pilotPerson(`${seed}:${base.id}`, 'racer', 0, base.name, { room: 'mp_market', at: [22.4, -1.2], yaw: Math.PI, faction: base.faction }), pilotPerson(`${seed}:${base.id}`, 'racer', 1, base.name, { room: 'mp_bar', at: [17, 6], yaw: Math.PI / 2, faction: base.faction }),
+    pilotPerson(`${seed}:${base.id}`, 'crew', 0, base.name, { room: 'mp_gate', at: [-6, -19.6], yaw: 0, faction: base.faction }), pilotPerson(`${seed}:${base.id}`, 'crew', 1, base.name, { room: 'mp_gate', at: [7, -21.4], yaw: Math.PI, faction: base.faction }),
   ];
   return {
     name: base.name, decks: [{ id: 'deck', name: 'Waterline deck', z: [0, 6.6] }], doorH: 3.2, hatches: [], shafts: [], ducts: [], windows: [], modules: [], hull: { parts: [] },

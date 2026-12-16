@@ -18,6 +18,38 @@ export const RACE = {
   finishRun: 7, // s the speeder keeps going after the line before the result is shown
 };
 
+/**
+ * The AUTOPILOT after the line: when the player crosses it his speeder is handed to the AI driver, which keeps it going (a cool-down lap on a circuit, at AFTER.cruise of the pace the plan holds, with the
+ * boost where a jump needs it) among the rivals still running, while the results card and the menus are over the live race. The player takes it back by any steering or throttle (or the brake, the boost, the
+ * drift) once the grace has passed and he has let go of the controls at least once (holding the throttle across the line is not a take-back); after that it is his again. It never touches what has
+ * been recorded (his time, his place, the result, the splits): only where the speeder goes. A point-to-point run has no more road: the autopilot brakes to a stop at the line, as the speeder always did.
+ * race.auto (a developer's driver standing in for the player all along) never gives the controls back; race.afterAI = false is the old way (the speeder is braked to a stop at the line).
+ */
+export const AFTER = { grace: 1.5, stick: 0.3, throttle: 0.3, cruise: 0.82, skill: 0.78, stop: 0.55 };
+/** Whether the player's speeder goes to the autopilot at the line in this race: not where it is turned off (race.afterAI = false) and not for one who did not cross it (the winner's time-out: a DNF). */
+export const afterOn = (race) => race.afterAI !== false && !(race.result && race.result.dnf);
+/** The hand-over, at the line: the player's speeder is the autopilot's from now (r.after). Returns its state. */
+export function handOver(race, r) {
+  if (!r.after) { r.after = { mode: 'ai', t: 0, armed: false, drv: null }; race.events.push({ type: 'autopilot', t: race.t }); }
+  return r.after;
+}
+/** Whether a reading of the controls is a take-back: steering or throttle (or the brake, the boost, the drift) beyond a light touch. */
+export const takesOver = (i) => !!i && (Math.abs(i.steer || 0) >= AFTER.stick || (i.throttle || 0) >= AFTER.throttle || (i.brake || 0) >= AFTER.throttle || !!i.boost || !!i.drift);
+/**
+ * The controls of a player who has finished: the autopilot's (drive(A): the state `r.after`, { mode: 'ai' | 'player', t (s since the line), armed }) or his own once he has taken it back. input: his reading.
+ * Pushes the race's events 'autopilot' (the hand-over, once) and 'takeback'.
+ */
+export function afterInput(race, r, input, dt, drive) {
+  const A = r.after || handOver(race, r);
+  A.t += dt;
+  if (A.mode === 'ai' && !race.auto) {
+    const active = takesOver(input);
+    if (A.t >= AFTER.grace && !active) A.armed = true;
+    if (A.armed && active) { A.mode = 'player'; race.events.push({ type: 'takeback', t: race.t }); }
+  }
+  return A.mode === 'player' ? input : drive(A);
+}
+
 /** The names the rivals race under, the same few again and again so a track has its regulars. */
 export const RIVALS = ['Vesna Okafor', 'Dov Marsh', 'Kit Sundqvist', 'Mara Quist', 'Teo Ferro', 'Juno Adeyemi', 'Pell Hollis', 'Sana Varela'];
 
@@ -170,6 +202,7 @@ function finish(race, r, at) {
   if (r.player) {
     race.events.push({ type: 'finish', t: race.t, time: at, place: r.place });
     race.pending = { at: race.t + RACE.finishRun };
+    if (afterOn(race)) handOver(race, r); // (the line: the speeder is the autopilot's from here)
     race.result = { place: r.place, time: at, bestLap: r.bestLap, racers: race.racers.length, practice: race.practice, track: race.track.id };
   }
 }
@@ -193,6 +226,13 @@ export function respawn(race, r, opts = {}) {
   r.graceT = RACE.respawnGrace; r.respawns++; r.fallT = null; r.mistake = null; // (a slip is made once)
   if (opts.hold) { r.hold = opts.hold; r.penalty += opts.hold; }
   if (r.player) race.events.push({ type: 'respawn', t: race.t, hold: opts.hold || 0 });
+}
+
+/** The autopilot's controls: the line at AFTER.skill and a cool-down's pace; on a run (no more road) it brakes to a stop. */
+function afterDrive(race, r, A, dt) {
+  if (race.track.kind !== 'circuit') return { steer: 0, throttle: 0, brake: r.c.fwd > 1 ? AFTER.stop : 0, boost: false, drift: false }; // (braked to a stop, and not on into the slow reverse a brake held at a standstill gives)
+  const D = A.drv || (A.drv = driverOf(AFTER.skill));
+  return drive(race, r, dt, D, { band: race.track.built ? 1 : AFTER.cruise, lane: 0 });
 }
 
 // ───────── the rivals ─────────
@@ -284,7 +324,7 @@ export function stepRace(race, dt, input) {
     if (r.hold > 0) { r.hold = Math.max(0, r.hold - dt); c.vx = c.vy = 0; }
     if (r.hold > 0) inp = { steer: 0, throttle: 0, brake: 1, boost: false, drift: false };
     else if (!running) inp = { steer: 0, throttle: 0, brake: 0, boost: false, drift: false };
-    else if (r.player) inp = r.finished != null ? { steer: 0, throttle: 0, brake: 0.55, boost: false, drift: false } : input;
+    else if (r.player) inp = r.finished == null ? input : !afterOn(race) ? { steer: 0, throttle: 0, brake: AFTER.stop, boost: false, drift: false } : afterInput(race, r, input, dt, (A) => afterDrive(race, r, A, dt));
     else inp = r.finished != null ? { steer: 0, throttle: 0.35, brake: 0, boost: false, drift: false } : rivalInput(race, r, dt);
     const hull0 = c.hull;
     stepSpeeder(c, inp, dt, race.env);
@@ -310,6 +350,13 @@ export function stepRace(race, dt, input) {
       if (c.crashed && c.crash <= 0 && !c.fell) { c.crashed = false; respawn(race, r); }
       // a rival stuck: put back
       if (!r.player) { r.stuck = c.speed < 6 && r.hold <= 0 ? r.stuck + dt : 0; if (r.stuck > 2.5) { r.stuck = 0; respawn(race, r); } }
+    }
+    // the player's speeder on the autopilot (or his again) after the line: a fall or a hard crash puts it back at the last gate, as a rival's is (nothing held: the result stands), and on a circuit one that is stuck
+    if (r.player && r.finished != null && r.after && afterOn(race) && running) {
+      if (c.fell && r.fallT == null) r.fallT = 0.9;
+      if (r.fallT != null) { r.fallT -= dt; if (r.fallT <= 0) respawn(race, r); }
+      if (c.crashed && c.crash <= 0 && !c.fell) { c.crashed = false; respawn(race, r); }
+      if (r.after.mode === 'ai' && race.track.kind === 'circuit') { r.stuck = c.speed < 6 && r.hold <= 0 ? r.stuck + dt : 0; if (r.stuck > 2.5) { r.stuck = 0; respawn(race, r); } }
     }
     if (r.player && c.hit && c.hit.t > c.t - 0.05 && c.hit.fresh !== c.hit.t) { c.hit.fresh = c.hit.t; race.events.push({ type: 'knock', kind: c.hit.kind, impact: c.hit.impact }); }
   }

@@ -107,6 +107,13 @@ export class GpuModels {
       gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, RECT_W, 1);
       this.nearest(gl.TEXTURE_2D);
     }
+    // a live texture (a cockpit's screen, drawn again every frame): sent again when its rev has moved on
+    const live = A.entries.filter((e) => e.tex.live && e.rev !== (e.tex.rev | 0) && !A.pending.includes(e));
+    if (live.length) {
+      gl.bindTexture(gl.TEXTURE_2D, this.atlas);
+      for (const e of live) { const d = e.tex.data; e.rev = e.tex.rev | 0; gl.texSubImage2D(gl.TEXTURE_2D, 0, e.x, e.y, e.w, e.h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(d.buffer, d.byteOffset, d.byteLength)); }
+      this.uploads.live = (this.uploads.live || 0) + live.length;
+    }
     if (!A.pending.length) return;
     gl.bindTexture(gl.TEXTURE_2D, this.atlas);
     for (const e of A.pending) {

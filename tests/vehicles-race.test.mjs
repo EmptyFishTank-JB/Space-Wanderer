@@ -177,7 +177,8 @@ test('in a race: the player\'s craft is full when close and the rivals are light
   assert.equal(flips(out), 1); assert.equal(flips(back), 1);
   assert.ok(out.indexOf(1) + 4 > back.length - back.indexOf(0) + 4 - 1, 'it goes light further out than it comes back to full');
   // the models carry their craft's own mesh: the full or the light one by lod, with their swivel
-  for (const m of v.models.filter((q) => q.mesh === 'speeder')) assert.equal(speedMeshOf(m).tris, triangleCount(m.craft, m.lod));
+  // (a racer that shows its Blender-made cockpit and pilot leaves out its own old cockpit part (m.skip): its count is tested in cockpit-view.test.mjs)
+  for (const m of v.models.filter((q) => q.mesh === 'speeder' && !q.skip)) assert.equal(speedMeshOf(m).tris, triangleCount(m.craft, m.lod));
   assert.ok(v.models.find((m) => m.id === 'race:you').swivel, 'the swivel angles are handed over');
 });
 

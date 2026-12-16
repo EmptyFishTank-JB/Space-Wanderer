@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url'; // (for the Python script's path below: a file URL's .pathname is `/C:/...` on Windows, which no file opens)
 import { decodePng } from '../tools/png.mjs';
 import { renderTestSet } from '../tools/make-test-sprites.mjs';
 import { Raster, pack } from '../src/walk/raster.js';
@@ -226,7 +227,7 @@ test('the shipped test set is what the generator writes', () => {
 
 test('the walk renderer imports the sprite path, and the Blender script is valid Python', () => {
   assert.match(fs.readFileSync(new URL('../src/walk/render.js', import.meta.url), 'utf8'), /spriteSetOf/);
-  const py = spawnSync('python3', ['-c', 'import ast,sys; ast.parse(open(sys.argv[1]).read())', new URL('../tools/blender/render_sprites.py', import.meta.url).pathname]);
+  const py = spawnSync('python3', ['-c', 'import ast,sys; ast.parse(open(sys.argv[1]).read())', fileURLToPath(new URL('../tools/blender/render_sprites.py', import.meta.url))]); // (fileURLToPath, not .pathname: the Windows drive path)
   if (py.error) return; // (no python here)
   assert.equal(py.status, 0, String(py.stderr));
 });

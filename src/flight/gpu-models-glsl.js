@@ -183,6 +183,7 @@ void main() {
       // a flat plate, turned either way, is lit from whichever side the star is
       float lam = hasN ? max(0.0, dot(ln, L)) : abs(dot(ln, L));
       float k = (amb + (1.0 - amb) * lam * sun + (top != 0.0 ? top * (hasN ? max(0.0, dot(ln, U)) : abs(dot(ln, U))) : 0.0)) * sh;
+      if (tag == TAG_SCREEN) k = sh; // (a cockpit's screen glows: its own light, whatever the star does; render.js model())
       if (dark) k *= L_DARK_HULL;
       if (dm < L_CLOSE && texIdx >= 0.0) { tex = texIdx; shade = k; } else col = c * (k / sh);
     } else {

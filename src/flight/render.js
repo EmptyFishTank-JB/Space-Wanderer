@@ -29,6 +29,7 @@ import { oceanStationMesh } from './oceanmesh.js';
 import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
 import { isSpeedMesh, speedMeshOf } from './speedermesh.js';
 import { isVehicle, exhausts as vehicleExhausts, shadowTriangles, turnMatrix, turned, turnAbout, gearPose, gearPoint, gearDir } from '../vehicles/model.js';
+import { posePoly, hiddenBy } from '../vehicles/cockpit.js';
 import { drawSpeedCues } from './speedcues.js';
 import { stationTextures, TEX_M } from './stationtex.js';
 import { groundGrids, CELLS } from './ground.js';
@@ -2068,6 +2069,12 @@ export class SpaceRenderer {
           const T = skids[p0.grp] || (skids[p0.grp] = gearPose(p0.sk, m.skid));
           p = { ...p0, pts: p0.pts.map((v) => gearPoint(T, v)), n: gearDir(T, p0.n) };
         }
+        if (m.rig && (p0.mvt || p0.bn)) {
+          // a Blender-made cockpit's controls and its pilot's bones (src/vehicles/cockpit.js): turned as the rig the model carries has them; the pilot's head is left out in the cockpit view
+          if (hiddenBy(p0, m.rig)) continue;
+          const q2 = posePoly(p0, m.rig);
+          if (q2) p = { ...p0, pts: q2.pts, n: q2.n };
+        }
         if (HB && p0.grp) {
           // (someone else's: its pads up in flight, down in a station)
           const gp = poses[p0.grp] !== undefined ? poses[p0.grp] : (poses[p0.grp] = HB.groupPose(p0.grp, m.pose || { gear: !!(m.fr && m.fr.kind === 'station') }));
@@ -2084,6 +2091,7 @@ export class SpaceRenderer {
           // (a flat plate, turned either way, is lit from whichever side the star is)
           const ln = p.ln || p.n || [0, 0, 1], lam = p.n ? Math.max(0, v3.dot(ln, L)) : Math.abs(v3.dot(ln, L));
           let k = (amb + (1 - amb) * lam * sun + (top && top * (p.n ? Math.max(0, v3.dot(ln, U)) : Math.abs(v3.dot(ln, U))))) * (p.sh || 1);
+          if (p.tag === 'screen') k = 1; // (a cockpit's screen glows: its own light, whatever the star does)
           if (m.dark) k *= LIGHT.darkHull;
           if (close && p.uv) R.poly(p.pts, p.uv, { tex: p.tex, shade: k });
           else R.poly(p.pts, null, { color: pack(mul(p.c, k / (p.sh || 1))) });

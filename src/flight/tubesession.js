@@ -17,7 +17,7 @@ import { poseOf, POWER, TUBEP, putOn } from './tubephys.js';
 import { wallAt, sectionOf } from './tubetrack.js';
 import { meshesOf, chunkMesh, gateMesh, crystalMesh, lavaStrips, LODS } from './tubemesh.js';
 import { tubeSource } from './gpu-track-src.js';
-import { nextGate, lapOf, gateOf, splitTo, bestOf, fmtTime } from './race.js';
+import { nextGate, lapOf, gateOf, splitTo, bestOf, fmtTime, afterOn } from './race.js';
 import { newFx, stepFx } from './speedfx.js';
 import { newLag, stepLag } from './camlag.js';
 import { newLook, stepLook, offAxis } from './racelook.js';
@@ -25,8 +25,9 @@ import { chooseMapView, newCam3, stepCam3 } from './racemap3d.js';
 import { hash } from '../render/gfx.js';
 import { craftSpec, isVehicle, chaseHint, stepSwivel, screenLength, pickLod, triangleCount } from '../vehicles/model.js';
 import { newSkids, stepSkids, skidDrop } from '../vehicles/skids.js';
-import { VIEWS } from './racesession.js';
-import { airOf } from './racesession.js';
+import { viewsOf, airOf } from './racesession.js';
+import { hasCockpit, COCKPIT, EYE_PITCH } from '../vehicles/cockpit.js';
+import { newOccupants, occupantModels, controlsOf, outsideTriangles } from './occupants.js';
 
 const D2R = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -61,6 +62,8 @@ export class TubeSession {
     this.profile = o.profile || null; this.mission = o.mission || null; this.fee = o.fee || 0;
     this.craft = isVehicle(o.craft) ? o.craft : 'placeholder';
     this.race = newTubeRace(o.track, { name: o.name || 'You', craft: this.craft, seed: o.seed ?? 0, env: { g: o.body.g || 3.7 }, rivals: o.rivals, practice: !!o.practice, difficulty: o.difficulty, fee: o.fee || undefined, venue: o.venue });
+    this.occ = newOccupants(o.seed ?? 0, o.pilot || (o.profile && o.profile.racePilot) || null); // (each racer's pilot, the cockpit's screens: src/flight/occupants.js)
+    this.race.auto = !!o.auto; // (a driver standing in for the player all along: the post-race autopilot then never gives control back)
     this.swivel = new Map(); this.lods = new Map();
     this.skids = new Map(); this.skidsOfC = new WeakMap(); // (each Blender-made racer's skids: src/vehicles/skids.js; by the craft too, for its drawn height)
     this.stepSkids(0);
@@ -103,6 +106,8 @@ export class TubeSession {
       else if (e.type === 'land' && e.air > 0.35) this.msgs.push({ t: this.t, text: `AIR ${e.air.toFixed(1)} S` });
       else if (e.type === 'out') this.msgs.push({ t: this.t, text: `${e.name.split(' ')[0].toUpperCase()} IS OUT` });
       else if (e.type === 'bump' && e.impact > 25) this.msgs.push({ t: this.t, text: 'CONTACT', bad: true });
+      else if (e.type === 'autopilot') this.msgs.push({ t: this.t, text: 'AUTOPILOT: STEER OR THROTTLE TO TAKE OVER' });
+      else if (e.type === 'takeback') this.msgs.push({ t: this.t, text: 'YOU HAVE CONTROL' });
     }
     // (a place won or lost in the race)
     const pl = this.player.place;
@@ -121,14 +126,14 @@ export class TubeSession {
       if (!isVehicle(r.craft)) continue;
       let k = this.skids.get(r.id);
       if (!k) { k = newSkids(r.craft); this.skids.set(r.id, k); this.skidsOfC.set(r.c, k); }
-      stepSkids(k, dt, { go, finished: r.finished != null, speed: r.c.speed });
+      stepSkids(k, dt, { go, finished: r.finished != null && !(r.after && afterOn(this.race)), speed: r.c.speed }); // (a player handed to the autopilot after the line keeps flying)
       const sp = craftSpec(r.craft);
       r.c.radius = k.t >= 0.5 ? sp.radiusStowed : sp.radius;
     }
   }
   /** The RACE MAP key: the setting round auto, 2D, 3D. Returns the new one. */
   cycleMap() { const L = ['auto', '2d', '3d']; this.mapSetting = L[(L.indexOf(this.mapSetting) + 1) % 3]; return this.mapSetting; }
-  cycleView() { this.viewName = VIEWS[(VIEWS.indexOf(this.viewName) + 1) % VIEWS.length]; return this.viewName; }
+  cycleView() { const V = viewsOf(this.craft); this.viewName = V[(V.indexOf(this.viewName) + 1) % V.length]; return this.viewName; }
   setLevel(l) { this.level = l; }
   /** The R key: back to the last ring. */
   respawnPlayer() { if (this.race.phase === 'run' && this.player.finished == null) { respawnTube(this.race, {}); this.lag.q = null; this.camUp = null; } }
@@ -177,7 +182,8 @@ export class TubeSession {
   view() {
     const c = this.speeder, fx = this.out || stepFx(this.fx, c, 0.016, { level: this.level }), sc = this.scene, fr = this.fr;
     const P = poseOf(c), lagLevel = this.camLag === 0 ? 0 : Math.max(1, Math.min(2, this.camLag + (this.level >= 2 ? 1 : 0)));
-    const lagged = stepLag(this.lag, { f: P.f, r: P.r, u: P.u }, this.lastDt ?? 0.016, 'chase', lagLevel, this.viewName);
+    const cockpit = this.viewName === 'cockpit' && hasCockpit(this.craft);
+    const lagged = stepLag(this.lag, { f: P.f, r: P.r, u: P.u }, this.lastDt ?? 0.016, cockpit ? 'cockpit' : 'chase', lagLevel, this.viewName); // (the cockpit view: the eye in the craft, a head's little lag)
     // the up the camera keeps: the craft's, eased on, never more than CAMUP.cap behind it
     const target = lagged.u;
     if (!this.camUp || this.viewName === 'show') this.camUp = target.slice();
@@ -190,7 +196,7 @@ export class TubeSession {
       }
       this.camUp = nrm(a);
     }
-    const hood = this.viewName === 'hood', show = this.viewName === 'show';
+    const hood = this.viewName === 'hood' || this.viewName === 'cockpit', show = this.viewName === 'show';
     const ly = this.look.yaw, lp = this.look.pitch, dirH = v3.add(v3.mul(lagged.f, Math.cos(ly)), v3.mul(lagged.r, Math.sin(ly)));
     // (the camera's own up, made square to the way the craft heads)
     const cu = nrm(v3.sub(this.camUp, v3.mul(lagged.f, dot(this.camUp, lagged.f))));
@@ -199,10 +205,16 @@ export class TubeSession {
       const [a, b, cc, ahead = 0] = this.showAt || [6.2, 5.6, 2.3], sp = craftSpec(this.craft), MP = sp ? this.modelPose(c, this.craft) : P, k = sp ? 2.1 : 1, hz = sp ? sp.cog[2] : 0; // (a fourth number looks that far ahead of the craft: the pictures of the grid)
       eye = v3.add(MP.p, v3.add(v3.mul(MP.f, a * k), v3.add(v3.mul(MP.r, b * k), v3.mul(MP.u, cc * k + hz))));
       look = v3.add(MP.p, v3.add(v3.mul(MP.f, -0.5 + ahead * k), v3.mul(MP.u, hz)));
+      // (showCam: { eye, look } in the craft's own frame (m: x fore, y starboard, z up from its origin), for the pictures of the cockpit and its pilot from beside them)
+      if (this.showCam) { const at = (q) => v3.add(MP.p, v3.add(v3.add(v3.mul(MP.f, q[0]), v3.mul(MP.r, q[1])), v3.mul(MP.u, q[2]))); eye = at(this.showCam.eye); look = at(this.showCam.look); }
     } else if (hood) {
       const sp = craftSpec(this.craft), MP = this.modelPose(c, this.craft);
-      eye = sp ? v3.add(MP.p, v3.add(v3.add(v3.mul(MP.f, sp.seat[0]), v3.mul(MP.r, sp.seat[1])), v3.mul(MP.u, sp.seat[2]))) : v3.add(P.p, v3.add(v3.mul(P.f, 1.1), v3.mul(P.u, 0.85)));
-      look = v3.add(eye, v3.mul(v3.add(v3.add(v3.mul(dirH, Math.cos(lp)), v3.mul(cu, Math.sin(lp))), v3.mul(cu, 0.02)), 50));
+      const at = cockpit ? COCKPIT.markers.eye : sp && sp.seat; // (the cockpit's eye marker: the same point as the racer's seat landmark)
+      const camAt = (q) => v3.add(MP.p, v3.add(v3.add(v3.mul(MP.f, q[0]), v3.mul(MP.r, q[1])), v3.mul(MP.u, q[2])));
+      eye = sp ? v3.add(MP.p, v3.add(v3.add(v3.mul(MP.f, at[0]), v3.mul(MP.r, at[1])), v3.mul(MP.u, at[2]))) : v3.add(P.p, v3.add(v3.mul(P.f, 1.1), v3.mul(P.u, 0.85)));
+      const lpe = lp + (cockpit ? EYE_PITCH : 0); // (the cockpit view rests tipped down a little)
+      look = v3.add(eye, v3.mul(v3.add(v3.add(v3.mul(dirH, Math.cos(lpe)), v3.mul(cu, Math.sin(lpe))), v3.mul(cu, cockpit ? 0 : 0.02)), 50));
+      if (cockpit && this.showCam) { eye = camAt(this.showCam.eye); look = camAt(this.showCam.look); } // (for the pictures: a camera of its own in the cockpit view, in the craft's frame)
     } else {
       const ch = chaseHint(this.craft), back = fx.back * ch.back, up = fx.up + ch.up, rad = Math.hypot(back, up), el = Math.atan2(up, back) + lp;
       eye = v3.add(P.p, v3.add(v3.mul(dirH, -rad * Math.cos(el)), v3.mul(cu, rad * Math.sin(el))));
@@ -217,8 +229,8 @@ export class TubeSession {
     this.cam = cam; this.fovRad = fx.fov * D2R; this.eyeLocal = eye; this.camF = f;
     const sp = this.worldPose(P);
     const craft = { kind: 'speeder', fr, p: sp.p, v: v3.mul(v3.add(v3.mul(A.e, c.vx), v3.add(v3.mul(A.n, c.vy), v3.mul(A.u, c.vz))), 0.001), f: sp.f, r: sp.r, u: sp.u, spec: { clear: 0 }, mode: 'ground', throttle: c.thr, hull: c.hull, speedRover: 0 };
-    const models = this.models(hood);
-    return { cam, fov: fx.fov * D2R, models, track: this.trackHand || undefined, rocks: null, lamps: [], speedCues: this.cues(cam, c, fx), craft, post: { blur: fx.blur, caK: fx.caK, vig: fx.vig, flash: fx.flash }, fx, hud: this.hudData() };
+    const hud = this.hudData(), models = this.models(hood && !cockpit, cockpit, hud);
+    return { cam, fov: fx.fov * D2R, models, track: this.trackHand || undefined, rocks: null, lamps: [], speedCues: this.cues(cam, c, fx), craft, post: { blur: fx.blur, caK: fx.caK, vig: fx.vig, flash: fx.flash }, fx, hud };
   }
   /** A point pulled in to inside the tube if it is outside the wall at line position s (a camera in a bend, a pinch). */
   inside(p, s) {
@@ -236,7 +248,7 @@ export class TubeSession {
   gpuHand(eye, dir, inClosed, cpu) {
     return { key: this.track, kind: 'tube', chunks: tubeSource(this.track).chunks, eye, fwd: dir, tanH: Math.tan(Math.min(1.5, (this.fovRad || 1.4) * 0.5 * 1.3)) + 0.15, pose: (ch) => this.worldPose(ch.pose), fr: this.fr, inClosed, amb: 0.58, tune: this.gpuTune, cpu };
   }
-  models(hideOwn) {
+  models(hideOwn, cockpitView = false, hud = null) {
     const out = [], race = this.race, tr = this.track, c = this.speeder, M = meshesOf(tr), eye = this.eyeLocal || [c.x, c.y, c.z], dir = this.camF || c.fv, tube = this.tube;
     // the racers: the player's always, the rivals by what is left of the triangle budget (RACER_TRIS): the nearest at the craft's full model while the budget lasts, the rest at its light one, the far ones as the plain
     // slab and the farthest not at all. What they cost is taken off the tube's own polygons below.
@@ -262,13 +274,16 @@ export class TubeSession {
     let rivalTris = 0, ownTris = 0;
     for (const q of cand.sort((a, b) => a.d - b.d)) {
       const { r, m } = q;
-      if (r.player) { ownTris += q.tris; out.push(m); continue; }
+      // (the cockpit and the pilot seated in it, src/flight/occupants.js: the player's in the cockpit view the full level with live screens; seen from outside the light one, counted in the rivals' triangles)
+      const occ = () => occupantModels({ O: this.occ, r, ctl: controlsOf(r.c, r.player ? this.input : null, m.skid), look: this.look, cockpit: cockpitView, close: this.viewName === 'show' && !!(this.showCam && this.showCam.close), hud: r.player && (cockpitView || this.viewName === 'show' && !!(this.showCam && this.showCam.close)) ? { ...hud, top: hud.top ?? r.c.P.top } : null, t: this.t, px: m.px }, m);
+      if (r.player) { ownTris += q.tris; out.push(m); if (m.craft) out.push(...occ()); continue; }
       if (m.craft) {
         if (m.lod === 0 && rivalTris + q.tris > RACER_TRIS) { m.lod = 1; this.lods.set(r.id, 1); q.tris = triangleCount(r.craft, 1); m.tris = q.tris; }
         if (q.px <= RACER_GONE_PX) continue;
         if (q.px < RACER_SLAB_PX || rivalTris + q.tris > RACER_TRIS * 2) { delete m.craft; delete m.lod; delete m.swivel; m.skid = 0; q.tris = 0; } // (a few pixels long, or no triangles left: the slab)
       }
       rivalTris += q.tris; out.push(m);
+      if (m.craft && rivalTris + outsideTriangles() <= RACER_TRIS * 2) { const O2 = occ(); rivalTris += O2.length ? outsideTriangles() : 0; out.push(...O2); }
     }
     const racerTris = rivalTris + ownTris;
     this.racerTris = racerTris;
@@ -372,6 +387,7 @@ export class TubeSession {
     out.total = race.total; out.done = p.gatesDone;
     const tint = (i) => TINTS[1 + ((i - 1) % (TINTS.length - 1))];
     out.map = { track: tr, me: { x: s.x, y: s.y, z: s.z, g: tr.ground(s.x, s.y), psi: s.psi }, rivals: race.racers.map((r, i) => (r.player || r.out ? null : { x: r.c.x, y: r.c.y, z: r.c.z, c: tint(i) })).filter(Boolean), next: g ? g.k : -1, done: p.gatesDone, at: this.hint, mode: this.mapMode, view: chooseMapView(this.mapSetting, tr), cam3: this.cam3 };
+    out.auto = p.after ? p.after.mode : null; // (after the line: 'ai' while the autopilot drives the player's craft, 'player' once he has taken it back)
     out.rivals = []; out.board = []; out.ahead = null; out.behind = null; out.gauge = null; out.standings = null;
     if (racing) {
       const secs = (m, o) => m / Math.max(40, Math.abs(o.c.v), Math.abs(s.v)); // (the gap in seconds at the pace of the two)

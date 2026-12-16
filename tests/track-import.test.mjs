@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url'; // (a folder's path from a file URL, below: .pathname is `/C:/...` on Windows)
 import { importTrack, checkLine, checkMaterials, packChunks, nearestOnLine, LIMITS, ROLES } from '../tools/track-import.mjs';
 import { assetTypeOf } from '../tools/model-import.mjs';
 import { decodePng, encodePng } from '../tools/png.mjs';
@@ -83,7 +84,7 @@ test('the module is plain data the game can import, and unpacks into the polygon
 
 test('assetTypeOf tells a track folder from a vehicle\'s', () => {
   assert.equal(assetTypeOf(write(path.join(tmp(), ID), make())), 'track');
-  assert.equal(assetTypeOf(new URL('../assets/models/hover-racer/', import.meta.url).pathname), 'vehicle');
+  assert.equal(assetTypeOf(path.join(fileURLToPath(new URL('.', import.meta.url)), '..', 'assets', 'models', 'hover-racer')), 'vehicle'); // (fileURLToPath and path.join, not the URL's .pathname: on Windows that is `/C:/...`, and assetTypeOf joins file names onto it)
 });
 
 // ───────── the ride line ─────────
