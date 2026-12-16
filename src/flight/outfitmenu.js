@@ -58,7 +58,7 @@ export function levelOf(ctx, level) {
     if (!s) return { title: 'HARDPOINT', rows };
     const cur = weaponItem(fitted[s.id]);
     // what the station has that fits, the one fitted marked; then, for what's on it, the moves and the sale (never the first thing under the cursor)
-    for (const it of available(stock, s.size)) {
+    for (const it of available(stock, s.size, s.miningOnly)) {
       const isCur = cur && cur.id === it.id, net = it.price - tradeIn(cur), afford = credits >= net;
       const price = it.price ? cr(it.price) : 'STOCK';
       rows.push({

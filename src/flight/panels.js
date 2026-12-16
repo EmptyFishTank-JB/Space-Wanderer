@@ -390,6 +390,44 @@ export function drawRight(ctx, R, ui) {
   text(ctx, sep(R.hint || 'Q/E TABS  ENTER CHOOSE  4 CLOSE'), x + 4, y + h - 9, DIM);
 }
 
+/**
+ * The fire groups menu, a page of the right panel (opened from its FUNCTIONS tab): the group selected, `< A >` (the bumpers,
+ * or a click on the arrows, step through them), and below it a row for each hardpoint: its number, size, where it is, the
+ * weapon on it and the trigger it's on, `-` (neither), `1` (the right trigger) or `2` (the left); a hardpoint with nothing
+ * on it reads EMPTY and has no setting. Then the utilities fitted, and how many groups there are.
+ * F: { letter, index, count, rows: [{ kind: 'hp', n, size, where, weapon | null, set }, { kind: 'kit', name, set },
+ * { kind: 'count', count, max }], hint }; ui: { sel }.
+ */
+export function drawFireGroups(ctx, F, ui) {
+  const x = W - 4 - 214, y = 20, w = 214, h = PH;
+  panel(ctx, x, y, w, h, 0.92);
+  tabStrip(ctx, x + 4, y + 4, ['FUNCTIONS'], 0);
+  text(ctx, '> FIRE GROUPS', x + 4 + textWidth('FUNCTIONS') + 8, y + 4, AMBER);
+  hit('fgback', 0, x + 4, y + 3, textWidth('FUNCTIONS') + 4, 8);
+  // the group: < A >, and where it stands
+  const cx = x + 70, lw = textWidth('GROUP A');
+  text(ctx, '<', cx - 12, y + 15, GREEN); hit('fgprev', 0, cx - 15, y + 13, 12, 9);
+  text(ctx, `GROUP ${F.letter}`, cx, y + 15, WHITE);
+  text(ctx, '>', cx + lw + 7, y + 15, GREEN); hit('fgnext', 0, cx + lw + 4, y + 13, 12, 9);
+  const pos = `${F.index + 1} OF ${F.count}`;
+  text(ctx, pos, x + w - textWidth(pos) - 4, y + 15, DIM);
+  text(ctx, 'NO', x + 4, y + 25, DIM); text(ctx, 'SIZE', x + 16, y + 25, DIM); text(ctx, 'WHERE', x + 45, y + 25, DIM); text(ctx, 'WEAPON', x + 116, y + 25, DIM); text(ctx, 'TRIG', x + w - 4 - textWidth('TRIG'), y + 25, DIM);
+  const SET = { P: ['1', GREEN], S: ['2', AMBER], '-': ['-', DIM] };
+  listIn(ctx, x, y + 33, w, F.rows, ui, 12, (r, yy, on) => {
+    if (r.kind === 'hp') {
+      text(ctx, String(r.n), x + 4, yy, on ? WHITE : GREEN);
+      text(ctx, r.size.toUpperCase(), x + 16, yy, on ? WHITE : [190, 205, 200]);
+      text(ctx, cut(String(r.where).toUpperCase(), 17), x + 45, yy, on ? WHITE : [190, 205, 200]);
+      text(ctx, r.weapon ? cut(r.weapon.toUpperCase(), 20) : 'EMPTY', x + 116, yy, r.weapon ? (on ? WHITE : [190, 205, 200]) : DIM);
+    } else if (r.kind === 'kit') {
+      text(ctx, '+', x + 4, yy, DIM);
+      text(ctx, cut(r.name.toUpperCase(), 26), x + 16, yy, on ? WHITE : [190, 205, 200]);
+    } else text(ctx, `FIRE GROUPS  ${r.count} OF ${r.max}  (LEFT, RIGHT: ADD, REMOVE)`, x + 4, yy, on ? WHITE : AMBER);
+    if (r.set) { const [t, c] = SET[r.set] || SET['-']; text(ctx, `[${t}]`, x + w - 4 - textWidth('[1]'), yy, on ? WHITE : c); }
+  });
+  text(ctx, sep(F.hint), x + 4, y + h - 9, DIM);
+}
+
 // ───────── the comms panel (X+D-UP) and the role panel (X+D-DOWN), between the two side panels ─────────
 export const ROLE_TABS = ['HELM', 'CREW', 'VEHICLES'];
 /**

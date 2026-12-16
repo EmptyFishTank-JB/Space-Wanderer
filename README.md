@@ -940,7 +940,7 @@ means hold X, press D-down.
 | Y+D-UP, Y+LB | orbit and gravity well lines, help |
 | Back, Start | leave the seat; pause (docked in free look, with the port's menu away: the services) |
 | gear down (landing) | the left stick thrusts sideways, the bumpers roll, RT and LT thrust up and down |
-| LT, X | secondary fire (held: the other fire group's weapon, the mining laser while the lasers are picked and the other way round); hardpoints out, in: as in Elite, the guns fire only once they're out (firing puts them out, a moment before the first shot), the frame-shift drive and a pad take them in, and putting them out in supercruise drops you out of it |
+| LT, X | secondary fire (held: every hardpoint the fire group selected puts on 2, as RT fires those on 1; both at once if both are down); hardpoints out, in: as in Elite, the guns fire only once they're out (firing puts them out, a moment before the first shot), the frame-shift drive and a pad take them in, and putting them out in supercruise drops you out of it |
 | LS+D-DOWN, RS+RB | the previous hostile; target the next system on the route |
 | B+RB, LS+RB, LS+LB | rotational correction on, off; the scanner's range up, down |
 | LS+D-LEFT (key F8) | the next HUD style (classic, console...) |
@@ -2549,8 +2549,8 @@ hardpoint has a size and holds a weapon of its own (see Hardpoints and outfittin
 below), so a ship can carry a mix. A dot on the
 reticle for each gun shows where its line is at your target's distance (or
 500 m out), so you can see which will connect up close; the reticle itself
-sits on the nose's line, where they all point at long range. The mining laser
-sits on a hardpoint of its own (the survey ship's port ventral one). There's a shield over the hull. The shield comes back a few
+sits on the nose's line, where they all point at long range. A mining laser
+is a weapon like the rest, on any hardpoint it fits (several, if you like). There's a shield over the hull. The shield comes back a few
 seconds after the last hit, a downed one takes longer. `H` targets the nearest
 threat, and the target panel shows its shield, its hull and any bounty.
 Pirates press an attack, break off when they get close, come round again, and
@@ -2585,14 +2585,16 @@ How they're mounted (fixed, gimballed, turreted) is still the ship's, as outfitt
 
 | Ship | Hardpoints |
 |---|---|
-| Survey ship | 2 large (ventral, port and starboard), 2 medium (dorsal), 2 small (at the bow); built with a pulse laser on each of the four forward ones and the port ventral one for the mining laser |
-| Linnet | 2 small (nose), and a small ventral one |
-| Kestrel | 2 large (wings), and a small ventral one |
-| Courser | 2 medium (wings), 2 small (nose), and a small ventral one |
-| Latchwing | 2 small (rails), and a small ventral one |
+| Survey ship | 2 large (ventral, port and starboard), 2 medium (dorsal), 2 small (at the bow); built with a pulse laser on each of the four forward ones |
+| Linnet | 2 small (nose) |
+| Kestrel | 2 large (wings) |
+| Courser | 2 medium (wings), 2 small (nose) |
+| Latchwing | 2 small (rails) |
 
-The small ventral hardpoint of a shipyard ship is where the mining laser sits; it takes any
-small weapon. A ship's damage is reckoned against the guns it was built with at their own
+The **mining laser** has no hardpoint of its own: it's an ordinary weapon, small, so it fits any
+hardpoint, and a ship can carry several (it mines from each hardpoint that has one, as the fire
+groups below fire them). The data can mark a hardpoint `miningOnly` (it then takes a mining laser and
+nothing else) if a ship is designed that way; none is. A ship's damage is reckoned against the guns it was built with at their own
 sizes, so a ship fitted as it came has the damage it always had; a gun on a hardpoint it
 wasn't built to arm adds to it. The pulse laser is standard issue: it fetches nothing
 in trade-in, and the small one is free. Everything else is half price back.
@@ -2609,10 +2611,44 @@ back; the mouse picks a row and clicks it again to open or do it, `< BACK` goes 
   shield cell bank, ECM), with sell and move to an empty mount
 
 An older save's one `outfit.laser` is made over the first time its ship is flown: that laser goes on each hardpoint
-it had a gun on, at the hardpoint's size, with the mining laser kept where it was (src/flight/loadout.js). The
-shipyard ships' stored in other ports are made over when you take them out. In the code: `src/flight/loadout.js`
+it had a gun on, at the hardpoint's size, and its mining laser on a free hardpoint (the survey ship's large port ventral
+one; a shipyard ship has none free, so its last hardpoint takes the mining laser and loses what was on it). A save the
+version before this one made over, with the mining laser on a shipyard ship's small ventral `hp_belly` slot (gone now),
+has it moved onto a real hardpoint the same way, on each ship stored in a port too (src/flight/loadout.js). In the code: `src/flight/loadout.js`
 (sizes, the fit rule, weapons, stock, buying, selling, moving, the migration), `src/flight/outfitmenu.js` (the folders
 and the way through them, one model for the controller, keys and mouse), and the OUTFIT tab in `src/flight/panels.js`.
+
+### Fire groups
+
+Each ship panel's **FUNCTIONS** tab has a **FIRE GROUPS** row (left and right step the group; A opens
+the menu). The menu shows the group's letter (`< GROUP A >`, 1 of 2) and a row for each hardpoint: its
+number, size, where it is, the weapon on it, and the trigger it's on: `[-]` neither, `[1]` the primary
+(the right trigger, the mouse's left button), `[2]` the secondary (the left trigger). A hardpoint with nothing
+on it reads EMPTY and has no setting. Below them, each utility fitted (heat sink launcher, chaff, shield
+cells, ECM; a utility goes off as its trigger goes down) and the count of groups (left and right add and
+remove one, from 1 to 10; A adds one and wraps).
+- **D-pad up, down** pick a row; **left, right** or **A** change it (1, 2, neither); **LB, RB** (Q, E on the
+  keyboard) go to the previous and next fire group, wherever the pick is; **B** goes back to FUNCTIONS (`4` closes the panel).
+- With the mouse: the pointer over a row picks it and a click on it changes it, the `<` and `>` step the group, `FUNCTIONS` goes back.
+- In flight RT fires every hardpoint on `1` in the group selected and LT every hardpoint on `2`, together
+  if both are down: pulse, burst and beam lasers, kinetic guns and mining lasers all alike (the beams and
+  rounds each from its own hardpoint, the mining lasers beaming rock). `N` (X+RB) still steps the groups.
+- The HUD: `FIRE GROUP B` in the flags (with more than one group), and the arcs either side of the
+  reticle, once the hardpoints are out, are the triggers: on the left what's on 1, on the right what's on 2,
+  one stretch each led by the hardpoint's number (`4`, `5 MC 2100`, `1 MN`), then any utility. The
+  hardpoint dots on the reticle dim for a hardpoint that's on neither trigger. Changing group names what's on each
+  ("Fire group B: 1: hardpoints 1, 2 · 2: nothing").
+- **Defaults**: group A has the combat weapons on 1 and the mining lasers on 2; group B has the mining lasers on 1 and
+  the rest on neither; a group you add has A's. A hardpoint you never set takes its group's default for what's on it, so a
+  new weapon lands on the trigger its group gives its kind; buying, selling or changing a weapon puts its hardpoint back to
+  that, and moving a weapon takes its setting along. Settings are kept per ship, in `profile.fireGroups[n].hp`.
+- **An older save's groups** are kept exactly as they were (each group's weapons on 1, 2 or neither, its mining laser
+  likewise, the utilities): with no per-hardpoint settings made up, every combat hardpoint takes the weapons' trigger and every
+  mining laser the mining laser's, which fires as it always did.
+
+In the code: `src/flight/firegroups.js` (the settings, `slotTrigger`, `cycleSlot`, `slotsOn`, and the menu's state
+machine `menuRows`, `menuKey`), `drawFireGroups` in `src/flight/panels.js`, the triggers (`heldNow`) and the menu's
+wiring in `src/ui/pilot.js`. Screenshots: `docs/firegroups/` (`node tools/firegroups-shots.mjs`).
 
 ### Subsystem targeting
 
@@ -3004,8 +3040,9 @@ watch at all but the hazardous ones, where nobody's coming to help. The
 pirates carry bounties. A site's dust glows toward the star: looking sunward through the rocks a haze brightens
 round it, the thicker the more rocks there are (a hazardous site's far more than a quiet ring's).
 
-To mine, fit a mining laser at outfitting (6,800 cr), switch to fire group B
-(`N`, X+RB) and hold the beam on a rock within 600 m. The prospector tells you
+To mine, fit a mining laser at outfitting (6,800 cr) on any hardpoint, switch to fire group B
+(`N`, X+RB; a new career's B has the mining lasers on 1, the right trigger; A has them on 2, the left) and hold the
+trigger the mining lasers are on, with the beam on a rock within 600 m. More than one mining laser breaks a rock faster. The prospector tells you
 what the rock holds (bauxite, bertrandite, gallite, indite, silver, gold,
 palladium, osmium, platinum or painite, and how much), and every second and a
 half or so a fragment breaks off, until the rock is spent. The richer the
@@ -3058,7 +3095,7 @@ their own.
 | `Z` | flight assist on, off: off, nothing holds your speed or stops a turn | drive assist on, off: off (as it starts), let go of the throttle and it slows to a stop; on, let go and it holds the speed it had, up hill and down, until you brake (`Space`) or drive it faster or slower (DRIVE ASSIST ON on the HUD) |
 | `I` (or `Insert`) | the ship's lights on, off: a warm beam from under the nose, out to about a kilometer, lighting the ground, rocks, the station and ships | the skiff's, the rover's headlights |
 | `Shift`+`I` | night vision on, off: the dark amplified into green, with a grain, every edge outlined | the same, and on foot |
-| `N` | the next fire group (A to J: up to ten, set in the ship panel's FUNCTIONS; each puts the weapons, the mining laser and each utility fitted, the heat sink, chaff, shield cells and ECM, on 1 the right trigger, 2 the left, or neither; a utility goes off as its trigger goes down) | |
+| `N` | the next fire group (A to J: up to ten, set in the ship panel's FUNCTIONS: **FIRE GROUPS**, see Fire groups below; each puts every hardpoint and each utility fitted, the heat sink, chaff, shield cells and ECM, on 1 the right trigger, 2 the left, or neither; a utility goes off as its trigger goes down) | |
 | `Home` | the cargo scoop out, in: the ship scoops cargo only with it out (the skiff always can); it stows itself for supercruise | |
 | click (mouse captured) | fire the lasers | |
 | `O` or `=` | orbit and gravity well lines on or off: round each world and the star, rings where its well holds supercruise to light speed and to a tenth of it, and dashed, the lowest supercruise holds | |

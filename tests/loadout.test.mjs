@@ -59,7 +59,7 @@ test('each ship type has hardpoints with sizes and places; the mining laser\'s i
     assert.ok(s.length >= 2, T.id);
     assert.equal(new Set(ids(s)).size, s.length, `${T.id}: unique ids`);
     for (const h of s) { assert.ok(SIZES.includes(h.size), `${T.id} ${h.id}`); assert.ok(h.where, `${T.id} ${h.id} says where it is`); assert.equal(h.muzzle.length, 3); }
-    assert.equal(s.filter((h) => h.mine).length, 1, `${T.id}: one hardpoint the mining laser sits on`);
+    assert.equal(s.filter((h) => h.mine).length, 0, `${T.id}: no hardpoint of its own for the mining laser`); // (changed: the mining laser is an ordinary weapon now, on any hardpoint; there's no `mine` slot)
     assert.ok(s.some((h) => h.stock), `${T.id}: guns it came with`);
     assert.deepEqual(s.map((h) => h.n), s.map((_, i) => i + 1));
   }
@@ -70,7 +70,7 @@ test('each ship type has hardpoints with sizes and places; the mining laser\'s i
   const s = survey();
   assert.deepEqual(s.map((h) => h.size), ['large', 'large', 'medium', 'medium', 'small', 'small']);
   assert.deepEqual(slotsOf(null, hardpoints(JSON.parse(JSON.stringify({ modules: [] })))).map((h) => h.id), ids(s), 'the same without the layout');
-  assert.equal(s.find((h) => h.mine).id, 'hp_large_p');
+  assert.equal(s.find((h) => h.mine), undefined, 'no mining slot on the survey ship'); // (changed: its hardpoints are just hardpoints; the mining laser's migration home is still hp_large_p, below)
 });
 
 test('migration: an old save\'s one laser becomes that weapon on every hardpoint it had a gun on, the mining laser where it was', () => {
@@ -93,10 +93,10 @@ test('migration: an old save\'s one laser becomes that weapon on every hardpoint
   // a shipyard ship: both small burst lasers on its rails, the mining laser on its ventral hardpoint
   const L = slotsOf(SHIP_TYPES.linnet), r = newProfile();
   r.outfit = { laser: 'burst', mining: 'mining' };
-  assert.deepEqual(ensureLoadout(r, L), { hp_s_p: 'burst:small', hp_s_s: 'burst:small', hp_belly: 'mining:small' });
+  assert.deepEqual(ensureLoadout(r, L), { hp_s_p: 'burst:small', hp_s_s: 'mining:small' }); // (changed: no ventral mining slot; a shipyard ship has no free hardpoint, so the last takes the mining laser)
   const K = slotsOf(SHIP_TYPES.kestrel), k = newProfile();
   k.outfit = { laser: 'cannon' };
-  assert.deepEqual(ensureLoadout(k, K), { hp_l_p: 'cannon:large', hp_l_s: 'cannon:large', hp_belly: null });
+  assert.deepEqual(ensureLoadout(k, K), { hp_l_p: 'cannon:large', hp_l_s: 'cannon:large' }); // (changed: no ventral mining slot)
   // the magazine left (profile.mag, a total) is spread over the kinetic guns, by what each holds
   const c = newProfile(); c.outfit = { laser: 'multicannon' }; c.mag = 1000;
   ensureLoadout(c, s);
@@ -117,8 +117,8 @@ test('migration leaves the record\'s other fields, reading it does not change it
   p.shipId = 'survey';
   assert.equal(migrateFleet(p, typeOf), true);
   assert.equal(p.outfit.hp.hp_small_s, 'burst:small');
-  assert.deepEqual(p.fleet[1].outfit.hp, { hp_s_p: 'beam:small', hp_s_s: 'beam:small', hp_belly: null });
-  assert.deepEqual(p.fleet[2].outfit.hp, { hp_m_p: 'pulse:medium', hp_m_s: 'pulse:medium', hp_s_p: 'pulse:small', hp_s_s: 'pulse:small', hp_belly: null });
+  assert.deepEqual(p.fleet[1].outfit.hp, { hp_s_p: 'beam:small', hp_s_s: 'beam:small' }); // (changed: no ventral mining slot)
+  assert.deepEqual(p.fleet[2].outfit.hp, { hp_m_p: 'pulse:medium', hp_m_s: 'pulse:medium', hp_s_p: 'pulse:small', hp_s_s: 'pulse:small' }); // (changed: no ventral mining slot)
   assert.equal(migrateFleet(p, typeOf), false, 'once');
   // through the saved record
   const mem = new Map(), store = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };

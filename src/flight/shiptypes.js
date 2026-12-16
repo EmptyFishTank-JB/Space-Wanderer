@@ -8,8 +8,8 @@
 // everything: fast, four guns, a good hold, a rover bay, a fair jump. Each
 // type is its handling (the spec the flight model reads), its build (armor,
 // shields, guns, hold, tank and drive), its hardpoints (m, in its own frame:
-// x fore, y starboard, z up; each with its size (small, medium, large, huge) and where it sits; and `mine`, the small ventral
-// one the mining laser has always sat on, a hardpoint like the rest), its cockpit and its price. ratedBar: the pressure its hull takes (bar) before it gives
+// x fore, y starboard, z up; each with its size (small, medium, large, huge) and where it sits; any of them may hold a mining laser, and a
+// design may mark one `miningOnly`, which takes nothing else (none does yet)), its cockpit and its price. ratedBar: the pressure its hull takes (bar) before it gives
 // way, in a giant's air; outfitting's pressure hull raises it (career.js OUTFIT.pressure).
 //
 // The fleet is kept with the pilot's record: one ship flown, the rest stored
@@ -31,7 +31,6 @@ export const SHIP_TYPES = {
     ratedBar: 6, armor: 0.7, shieldK: 0.7, dmgK: 0.8, cargo: 4, tank: 8, jump: { range: 14, maxFuel: 1.6 },
     interior: false, skiff: false, rover: false, cockpit: 'linnet', mesh: 'linnet', len: 18, plant: 10, utility: 1, hatch: [-1, -6, -1.4],
     hardpoints: [{ id: 'hp_s_p', size: 'small', where: 'port nose', muzzle: [8.5, -2.6, -0.4] }, { id: 'hp_s_s', size: 'small', where: 'starboard nose', muzzle: [8.5, 2.6, -0.4] }],
-    mine: { id: 'hp_belly', size: 'small', where: 'ventral', muzzle: [6.5, 0, -0.9] },
     seat: [4.2, 0, 1.0],
     text: 'The cheapest way into the black: two small guns, a hold for four tonnes and a short jump. Nobody\'s dream ship, and nearly everybody\'s first.',
   },
@@ -41,7 +40,6 @@ export const SHIP_TYPES = {
     ratedBar: 12, armor: 1.8, shieldK: 1.6, dmgK: 1.8, cargo: 4, tank: 16, jump: { range: 19, maxFuel: 3.2 },
     interior: false, skiff: false, rover: false, cockpit: 'kestrel', mesh: 'kestrel', len: 38, plant: 17.5, utility: 4, hatch: [2, -18, -2],
     hardpoints: [{ id: 'hp_l_p', size: 'large', where: 'port wing', muzzle: [17, -7.5, 3.4] }, { id: 'hp_l_s', size: 'large', where: 'starboard wing', muzzle: [17, 7.5, 3.4] }],
-    mine: { id: 'hp_belly', size: 'small', where: 'ventral', muzzle: [13.7, 0, -1.8] },
     seat: [11.2, 0, 2.3],
     text: 'A heavy fighter built round two large hardpoints and a pilot who means it. Armored and shielded far past its size and quick in a turn, but short-legged, with a hold for four tonnes.',
   },
@@ -53,7 +51,6 @@ export const SHIP_TYPES = {
     interior: false, cabin: 'latchwing', skiff: false, rover: false, cockpit: 'latchwing', mesh: 'latchwing', len: 18, plant: 12, utility: 2,
     hatch: [-7.125, 0.25, 1.075], lamp: [7.91, 0, -0.6],
     hardpoints: [{ id: 'hp_s_p', size: 'small', where: 'port rail', muzzle: [4.74, -1.17, -1.13] }, { id: 'hp_s_s', size: 'small', where: 'starboard rail', muzzle: [4.74, 1.17, -1.13] }],
-    mine: { id: 'hp_belly', size: 'small', where: 'ventral', muzzle: [6.5, 0, -1.1] },
     seat: [6.05, 0, 1.55],
     text: 'A recovery tender: a blister bridge, a pressure spine you can walk end to end, a recovery jaw for its scoop and a gantry in its bay. Two small lasers on its rails, two utility mounts, a twelve-tonne hold. Built to bring things home.',
   },
@@ -63,7 +60,6 @@ export const SHIP_TYPES = {
     ratedBar: 8, armor: 1.05, shieldK: 1.05, dmgK: 1.15, cargo: 24, tank: 32, jump: { range: 28, maxFuel: 6 },
     interior: false, skiff: false, rover: true, cockpit: 'courser', mesh: 'courser', len: 28, plant: 16, utility: 2, hatch: [0, -20, -1.5], roverAt: [-2, -12, -4.4],
     hardpoints: [{ id: 'hp_m_p', size: 'medium', where: 'port wing', muzzle: [9, -9, 0.4] }, { id: 'hp_m_s', size: 'medium', where: 'starboard wing', muzzle: [9, 9, 0.4] }, { id: 'hp_s_p', size: 'small', where: 'port nose', muzzle: [13, -3.2, -1.1] }, { id: 'hp_s_s', size: 'small', where: 'starboard nose', muzzle: [13, 3.2, -1.1] }],
-    mine: { id: 'hp_belly', size: 'small', where: 'ventral', muzzle: [10.1, 0, -1.4] },
     seat: [9.4, 0, 1.25],
     text: 'Fast, roomy and honest: four guns, a twenty-four tonne hold, a bay for the rover and a fair jump. Not the best at anything, good at everything.',
   },
