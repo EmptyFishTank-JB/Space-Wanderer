@@ -4037,6 +4037,23 @@ node tools/earth-map.mjs <folder of Natural Earth GeoJSON>  # Earth's map again 
 
 No build step, no dependencies. Deploys to GitHub Pages as static files.
 
+## Desktop build (Electron)
+
+A first spike of the Steam build lives in `electron/` (the game itself still has no dependencies: Electron is a dev dependency of that folder only).
+
+```bash
+cd electron
+npm install            # downloads Electron (a few hundred MB), once
+npm start              # opens the game in a window: F11 toggles fullscreen, no menu bar
+SW_STEAM=1 SW_STEAM_APPID=480 npm start    # Steam on (480 is Valve's test app); needs steamworks.js: npm install steamworks.js
+npm start -- --screenshot=../docs/electron/shot.png    # load, wait, save a picture, quit (SW_SOFTWARE_GL=1 for a machine without a card)
+```
+
+The shell serves the repo over an `app://` protocol, keeps GPU acceleration on and background throttling off, and gives the page `window.electronAPI` through a sandboxed
+preload (no Node in the page). `src/platform.js` uses its Electron backend only when that exists: saves go to `saves.json` in the user data folder, fullscreen and EXIT are the
+window's, and `platform.steam.*` (achievements, cloud saves) are safe no-ops until Steam is up. In a browser nothing changes. Steam is off unless `SW_STEAM=1`; with no app ID or no
+`steamworks.js` it stays off and the game runs. The plan and the accounts it needs are in `docs/TODO.md`, "Shipping on Steam".
+
 ## Install as an app
 
 The game is a web app. It plays in a browser tab as ever, and it can also be installed, to run in a window of its own with

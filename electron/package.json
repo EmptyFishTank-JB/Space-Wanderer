@@ -1,0 +1,14 @@
+{
+  "name": "space-wanderer-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Electron shell for Space Wanderer (the Steam build's first spike). The game itself has no dependencies; electron lives here only.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "start:steam": "SW_STEAM=1 electron ."
+  },
+  "devDependencies": {
+    "electron": "^33.0.0"
+  }
+}

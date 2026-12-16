@@ -187,6 +187,45 @@ open with what's wrong).
       rings, the one meant filled; L/R/ZL/ZR), generic (the diamonds by position, L1/R1); auto by the pad's name.
 - [x] The galaxy map names systems in full; hints and controls set apart with dots.
 
+## Shipping on Steam
+
+The user's goal (2026-12-16): the game ships on Steam. VR on a Quest 2 comes later. The decided route, in order:
+
+- **Flat Steam game: Electron + steamworks.js**, everything routed through `src/platform.js` (the first spike is `electron/`, see the README's "Desktop build (Electron)").
+  The renderer is the game's own page, unchanged; the shell serves the repo over an `app://` protocol (ES modules don't load from `file://`), with `contextIsolation`, no
+  `nodeIntegration`, and a sandboxed preload that exposes `window.electronAPI` (saves, fullscreen, quit, Steam hooks). `platform.js` picks its Electron backend only when that exists.
+- **Overlay caveats.** The Steam overlay hooks the graphics API of the process; in Electron that is Chromium's GPU process, and it works best with GPU acceleration on (the shell sets
+  it) and with the window's graphics on a normal path (ANGLE on D3D11 on Windows). Steam may treat the app as software-rasterized if acceleration is off, and then shows no overlay.
+  Test the overlay per OS (Windows first, then Linux/Steam Deck, then macOS), with the game launched from Steam, not from a terminal, and check Shift+Tab, the achievement toast and the
+  screenshot key. steamworks.js has its own notes on overlay and Electron (`electron-fix` for the overlay); read them when the first Steam test is made.
+- **Background throttling off** (done in the spike: the window's `backgroundThrottling: false` plus Chromium's renderer-backgrounding and timer-throttling switches), so the game and
+  its audio don't stall when the overlay or another window takes focus.
+- **Saves, achievements, cloud saves through `platform.js`.** Saves: a file in the user data folder, written atomically through IPC (done in the spike; the same `getItem/setItem`
+  store the game already uses, so no save code changes). Achievements: `platform.steam.unlockAchievement(id)`, a safe no-op without Steam, so the game can call it everywhere
+  (not wired to any game event yet: the list of achievements and their triggers is a design decision). Cloud saves: `platform.steam.cloudSave/cloudLoad` (Steam Auto-Cloud on the
+  `saves.json` in the user data folder is the simpler alternative, no code: set it in the Steamworks app config, and decide between the two before launch; conflicts between a
+  cloud copy and a local one need a rule, newest wins is the likely one, with the older kept as the backup slot the snapshots already have).
+- **Controller first (Steam Input).** The game is controller-first now through the Gamepad API, which Chromium reads. On Steam, Steam Input wraps the pad (and the Deck's controls) and
+  presents it as an Xbox pad, so the Gamepad API keeps working; a Steam Input action-set config (menus, flight, walking, vehicles) would give players rebinding and the right glyphs
+  (the button styles in the options already switch by pad name; Steam's pad reports as Xbox). Native Steam Input calls through steamworks.js are limited: start with the
+  Gamepad API route, add a default controller configuration in the Steamworks partner site, and only go native if rumble or glyphs need it (`platform.rumble` is the swap point).
+- **VR later.** Stock Electron has **no working WebXR sessions** (Chromium's XR runtime isn't built into it). Options and costs:
+  1. **WebXR in the Quest's own browser** (the cheap first test): the game served over HTTPS (GitHub Pages already is), `immersive-vr`, two views from the GPU renderer. No Steam, no
+     build work beyond the stereo path. Cost: the stereo layer in the GPU frame (two views, no fixed 320x180), plus VR input. This tells us if a Quest 2 can hold the frame rate at all.
+  2. **A custom Electron (Chromium) build linked to OpenXR**: Chromium has an OpenXR backend on Windows; stock Electron's build leaves it out. Cost: maintaining a Chromium/Electron
+     build (hours of compiling, a CI machine, every security update re-done). Highest effort, the web code stays as it is.
+  3. **A native host**: a small C++ or Rust program (or Unity/Godot shell) that owns the OpenXR session and runs the renderer itself; the game's GPU path would have to be ported off
+     WebGL2 (wgpu or Vulkan). Largest rewrite, best control and performance; the sensible end state if the Quest 2 standalone build is wanted too.
+  4. **Quest standalone via the browser or a Wolvic/PWA wrapper**: cheapest way to be "on the Quest", not on Steam VR.
+  Recommendation: do (1) when the stereo layer exists, ship the flat Steam game first, and decide between (2) and (3) from what (1) measures.
+- **What needs the user's own accounts (none done, no account steps taken):** a Steamworks partner account (identity, tax and bank forms, the one-time app fee per game) and the
+  **app ID** it issues (put it in `steam_appid.txt` for development, or `SW_STEAM_APPID`); the store page (capsule art in Valve's sizes, trailer, screenshots, description, tags,
+  age ratings) and its review; build depots (SteamPipe, `steamcmd` with a build account) and a release branch; **code signing** (a Windows Authenticode certificate, an Apple Developer
+  account and notarization for macOS, nothing for Linux); the achievement and Steam Input definitions on the partner site; and a decision on the name, which Steam checks.
+  Packaging itself (electron-builder or electron-forge, with the game's files bundled and `electron/` as the app) is the next code step and needs none of these.
+- **Open items from the spike:** the shell isn't packaged yet; F11 toggled in the window isn't reported back to the page (`platform.isFullscreen()` is the last state it set);
+  the shell serves the whole repo folder (a packaged build should bundle only the files the game loads, the same list as `precache-manifest.js`); `window.open` is denied.
+
 ## Everything on the GPU (for the Quest)
 
 The user's direction (2026-12-16): the game is GPU-first and is to run on a Quest 2 (stereo, high resolution: no processor drawing, no readbacks). **The processor renderer is
