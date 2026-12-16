@@ -35,6 +35,7 @@ import { drawSpeedCues } from './speedcues.js';
 import { stationTextures, TEX_M } from './stationtex.js';
 import { groundGrids, CELLS, groundMemo, groundColor, cellTransform } from './ground.js';
 import { C_KMS, dropAltitude } from './craft.js';
+import { tintOf, TINT } from './gpu-overlays.js';
 import { shipModel } from '../render/hull3d.js';
 import { LIGHT } from './gpu-models.js';
 import { hullOf } from '../ships/index.js';
@@ -346,6 +347,18 @@ export function modelLamp(p, m, t) {
   if (p.tag === 'sparkle') return mul(p.c, 0.45 + 0.55 * Math.max(0, Math.sin(t * 2.3 + (p.i || 0))) ** 10);
   if (p.tag === 'beacon' || p.tag === 'nav') return mul(p.c, 0.3 + 0.7 * softOn(Math.sin(t * 3)));
   return p.c;
+}
+/**
+ * An orbit's ring as the card takes it (gpu-fx.js ring): [centre, A, B] (world km) so that the line's points are centre + A cos a + B sin a. A Kepler orbit is an ellipse (its offset is affine in cos a and sin a: read at
+ * 0, a quarter and a half turn), a moon's is a circle in its own tilted plane, any other flat.
+ */
+export function ringOf(g) {
+  if (g.kep) {
+    const P0 = orbitOffset(g.kep, 0, 0), P1 = orbitOffset(g.kep, 0, Math.PI / 2), P2 = orbitOffset(g.kep, 0, Math.PI), m = [(P0[0] + P2[0]) / 2, (P0[1] + P2[1]) / 2, (P0[2] + P2[2]) / 2];
+    return [v3.add(g.c, m), v3.mul(v3.sub(P0, P2), 0.5), v3.sub(P1, m)];
+  }
+  if (g.e1) return [g.c, v3.mul(g.e1, g.rad), v3.mul(g.e2, g.rad)];
+  return [[g.c[0], g.c[1], g.c[2] + g.z], [g.rad, 0, 0], [0, g.rad, 0]];
 }
 // ───────── points of light: the halo each lit lamp throws ─────────
 /** The tags of the lamps that glow: nav lights, beacons, the slot's and the pads' lights, a post's lamp, the rover's headlamps, a hull's glow. */
@@ -1557,6 +1570,7 @@ export class SpaceRenderer {
       if (v3.len(v3.sub(cam.p, at)) < nearR) continue;
       const k = clamp01((ang - 0.004) / 0.03) * (g.id === o.target ? 1.6 : 1) * g.a;
       const c = g.id === o.target ? [220, 190, 120] : g.col;
+      if (this.FX) { this.FX.ring(...ringOf(g), c, k, N); continue; } // (the card makes the points itself, from the ring's centre and two vectors: gpu-fx.js ring)
       let prev = null;
       for (let i = 0; i <= N; i++) {
         const a = (i / N) * TAU, ca = Math.cos(a) * g.rad, sa = Math.sin(a) * g.rad;
@@ -1596,6 +1610,7 @@ export class SpaceRenderer {
         const rr = rad * Math.sqrt(1 - ang * ang), back = rad * ang;
         const C = v3.sub(b.c, v3.mul(n, back));
         const k = clamp01((ang - 0.003) / 0.02) * a * (hot ? 1.6 : 1);
+        if (this.FX) { this.FX.ring(C, v3.mul(e1, rr), v3.mul(e2, rr), hot ? mix(c, [230, 210, 160], 0.35) : c, k, N, dash); continue; }
         let prev = null;
         for (let i = 0; i <= N; i++) {
           const t = (i / N) * TAU, d = v3.sub(v3.add(C, v3.add(v3.mul(e1, rr * Math.cos(t)), v3.mul(e2, rr * Math.sin(t)))), cam.p);
@@ -2189,6 +2204,15 @@ export class SpaceRenderer {
     this.R.color[k] = pack(mix([q & 255, (q >>> 8) & 255, (q >>> 16) & 255], c, a));
   }
   /**
+   * A creature's own light where the card draws its shape (render-post.js sceneOnCard, GPU stage 5e): the glow and the smudge of it that model() lays before the shape, recorded as blends
+   * (the shape is the card's: it was drawn by the models' pass, so the light is all that is left to the processor).
+   */
+  faunaLight(m, o) {
+    const { cam, t } = o, d = v3.mul(v3.sub(cam.p, m.p), 1000), dm = v3.len(d), z = -v3.dot(d, cam.f), px = z > 0 ? (FOCAL * SPECIES[m.sp].size) / z : Infinity;
+    const ga = faunaGlowFade(m.sp, dm / 1000);
+    if (ga > 0 && z > 0) this.faunaGlow(m, d, cam, t, ga, px);
+  }
+  /**
    * A creature partly out of the air (a: how much of it shows, 0..1): drawn whole, then each pixel it took put back
    * and laid over what's there by that share, as the specks are: in a giant's air once the air's laid on, fogged by
    * the air before it (airOver); else mixed in now. Only the patch of the screen it can cover is looked at.
@@ -2416,10 +2440,11 @@ export class SpaceRenderer {
   beams(o) {
     const { cam } = o, R = this.R, f = cam.f, r = cam.r, u = cam.u;
     const view = (p) => { const d = v3.sub(p, cam.p); return [v3.dot(d, r), v3.dot(d, u), v3.dot(d, f)]; };
+    const FXL = this.FX, seg = (A, B, c, a) => (FXL ? FXL.lineView(A.map((x) => x * 1000), B.map((x) => x * 1000), c, a, false, 0.1, true) : this.orbitSeg(A, B, c, a, R.color, R.depth)); // (on the card: the segment as a mixed line in the world, the same near plane)
     for (const b of o.beams || []) {
       for (const w of [-1, 0, 1]) {
         const off = w ? v3.mul(cam.u, w * 0.0004) : [0, 0, 0];
-        this.orbitSeg(view(v3.add(b.from, off)), view(v3.add(b.to, off)), w ? b.c : [255, 255, 240], w ? 0.6 : 0.95, R.color, R.depth);
+        seg(view(v3.add(b.from, off)), view(v3.add(b.to, off)), w ? b.c : [255, 255, 240], w ? 0.6 : 0.95);
       }
       if (b.hit) this.flashes.push({ p: b.to, k: 0.35 });
     }
@@ -2428,9 +2453,9 @@ export class SpaceRenderer {
     const over = (A, ax) => (ax ? [A[0] + A[2] / FOCAL, A[1], A[2]] : [A[0], A[1] + A[2] / FOCAL, A[2]]);
     for (const r of o.rounds || []) {
       const head = view(r.p), tail = view(v3.sub(r.p, v3.mul(r.d, r.len)));
-      this.orbitSeg(tail, head, [255, 250, 230], 1, R.color, R.depth);
-      this.orbitSeg(over(tail, 1), over(head, 1), r.c, r.big ? 0.95 : 0.55, R.color, R.depth);
-      if (r.big) { this.orbitSeg(over(tail, 0), over(head, 0), r.c, 0.95, R.color, R.depth); this.flashes.push({ p: r.p, k: 0.18, c: r.c }); }
+      seg(tail, head, [255, 250, 230], 1);
+      seg(over(tail, 1), over(head, 1), r.c, r.big ? 0.95 : 0.55);
+      if (r.big) { seg(over(tail, 0), over(head, 0), r.c, 0.95); this.flashes.push({ p: r.p, k: 0.18, c: r.c }); }
     }
     // where they strike: a spark, blue off a shield, orange off a hull
     for (const im of o.impacts || []) if (im.k > 0) this.flashes.push({ p: im.p, k: im.k, c: im.shield ? [150, 200, 255] : [255, 170, 90] });
@@ -2442,8 +2467,9 @@ export class SpaceRenderer {
     const c = o.craft;
     if (!c) return;
     const { cam, t } = o, R = this.R, col = R.color, dep = R.depth, BL = this.BL;
-    const f = cam.f, r = cam.r, u = cam.u;
+    const f = cam.f, r = cam.r, u = cam.u, FXL = this.FX;
     const line = (A, B, cc, a) => {
+      if (FXL) { FXL.lineView(A, B, cc, a, true, 0.5); return; } // (the card draws it from the world: gpu-fx.js)
       // A, B in view space [x, y, z]; cut at the near plane where they cross it
       if (A[2] < 0.5 && B[2] < 0.5) return;
       if (A[2] < 0.5 || B[2] < 0.5) { const s2 = (0.5 - A[2]) / (B[2] - A[2]), X = [A[0] + (B[0] - A[0]) * s2, A[1] + (B[1] - A[1]) * s2, 0.5]; if (A[2] < 0.5) A = X; else B = X; }
@@ -2668,7 +2694,7 @@ export class SpaceRenderer {
     const push = (w, c, a, size) => {
       const V = view(w), z = V[2];
       if (z < 1.5 || z > HALO_FAR1 || a <= 0.01) return;
-      list.push({ V, z, c, a: a * (1 - smoothstep(HALO_FAR0, HALO_FAR1, z)), size });
+      list.push({ V, z, c, a: a * (1 - smoothstep(HALO_FAR0, HALO_FAR1, z)), size, P: w });
     };
     const lampsOf = (mesh, org, f, r, u, colorOf) => {
       for (const L of lampPoints(mesh)) {
@@ -2695,6 +2721,11 @@ export class SpaceRenderer {
     if (!list.length) return;
     list.sort((a, b) => a.z - b.z);
     const R = this.R, col = R.color, dep = R.depth, BL = this.BL;
+    if (this.FX) {
+      // (the card: each halo a disc kind of the particle list, its radius and falloff made there from the lamp's size, in render-scale pixels; gpu-fx.js halo)
+      for (const h of list.slice(0, HALO_MAX)) { const lum = Math.max(h.c[0], h.c[1], h.c[2]) / 255, norm = 1 / Math.max(0.2, lum); this.FX.halo(h.P, h.size, [h.c[0] * norm, h.c[1] * norm, h.c[2] * norm], h.a); }
+      return;
+    }
     for (const h of list.slice(0, HALO_MAX)) {
       const cx = W / 2 + (FOCAL * h.V[0]) / h.z, cy = H / 2 - (FOCAL * h.V[1]) / h.z;
       const rad = Math.min(8 * SCALE, Math.max(2.8 * SCALE, (FOCAL * 0.9 * h.size) / h.z));
@@ -2816,7 +2847,7 @@ export class SpaceRenderer {
    * star's pixel, which the card tests itself: gpu true leaves that to it and notes the pixel in this.glareAt).
    */
   overlays(lite, tint, glare, o, gpu = false) {
-    const c = o.craft, ctx = lite, used = (this.ovUsed = { lite: false, tint: false, glare: false });
+    const c = o.craft, ctx = lite, used = (this.ovUsed = { lite: false, tint: false, glare: false }), OV = gpu ? this.OV : null; // (OV: the card's overlay list, where the card takes the glare, streaks, flashes and tints: render-post.js gpuTail)
     // the star's glare, when you can see it
     const s = this.starAt;
     this.starAt = null;
@@ -2826,7 +2857,10 @@ export class SpaceRenderer {
       if (gpu && s.k >= 0) this.glareAt = { x: s.k % W, y: (s.k / W) | 0, iz: s.iz };
       // (in a giant's air, as much of it as comes through the haze)
       const k = this.airFrame ? this.airFrame.A.through(Math.max(0, Math.min(W - 1, s.x)), Math.max(0, Math.min(H - 1, s.y)), 1e9) : 1;
-      if (seen && k > 0.01) { used.glare = true; glare.globalCompositeOperation = 'lighter'; glowS(glare, [255, 255, 255], s.x, s.y, Math.max(3, Math.min(60, s.r * 1.2)), 0.5 * k); glowS(glare, s.c, s.x, s.y, Math.max(10, Math.min(160, s.r * 3 + 12)), 0.35 * k); glare.globalCompositeOperation = 'source-over'; }
+      if (seen && k > 0.01) {
+        if (OV) { const P = OV.dirAt(s.x, s.y), tz = s.k >= 0 ? s.iz : -1; OV.glow(P, Math.max(3, Math.min(60, s.r * 1.2)), [255, 255, 255], 0.5 * k, tz); OV.glow(P, Math.max(10, Math.min(160, s.r * 3 + 12)), s.c, 0.35 * k, tz); } // (the card's: a glow at the star's direction, the test of what stands in front there made by the card)
+        else { used.glare = true; glare.globalCompositeOperation = 'lighter'; glowS(glare, [255, 255, 255], s.x, s.y, Math.max(3, Math.min(60, s.r * 1.2)), 0.5 * k); glowS(glare, s.c, s.x, s.y, Math.max(10, Math.min(160, s.r * 3 + 12)), 0.35 * k); glare.globalCompositeOperation = 'source-over'; }
+      }
     }
     // ships in supercruise: too small to see at that scale, so each a shooting star, its dust trailing back along its course
     for (const sh of o.scShips || []) { if (gpu && this.streakLayer) this.streakLayer(o, sh); else { used.lite = true; this.streak(ctx, o, sh); } }
@@ -2845,12 +2879,19 @@ export class SpaceRenderer {
       if (!sp) continue;
       const k = thru(fl.p, sp);
       if (k < 0.01) continue;
+      if (OV) { const P = OV.rel(fl.p); OV.glow(P, 6 + 26 * fl.k, fl.c || [170, 200, 255], 0.7 * fl.k * k); OV.glow(P, 3 + 6 * fl.k, [255, 255, 255], 0.9 * fl.k * k); continue; } // (the card's: glows in the world)
       used.lite = true;
       ctx.globalCompositeOperation = 'lighter';
       glowS(ctx, fl.c || [170, 200, 255], sp.x, sp.y, 6 + 26 * fl.k, 0.7 * fl.k * k); glowS(ctx, [255, 255, 255], sp.x, sp.y, 3 + 6 * fl.k, 0.9 * fl.k * k);
       ctx.globalCompositeOperation = 'source-over';
     }
     // skimming a star: its light floods in, hotter as the heat climbs (not a giant's air: its fuel's skimmed in the dark)
+    if (OV) {
+      // (the card's: the tints are numbers, blended in one pass over the frame; the charging glow is a glow at the middle of the view)
+      OV.tint = tintOf(c, !!(c && c.air && c.air.skim >= c.scoop - 1e-6));
+      if (OV.tint && OV.tint.charge != null) { const q = OV.tint.charge; OV.glow(OV.dirAt(W / 2, H / 2), TINT.charge.r0 + q * TINT.charge.r1, TINT.charge.c, TINT.charge.a0 + q * TINT.charge.a1); OV.tint.charge = null; if (!(OV.tint.skim || OV.tint.sup || OV.tint.flash > 0)) OV.tint = null; }
+      return;
+    }
     if (c && c.scoop > 0.03 && !(c.air && c.air.skim >= c.scoop - 1e-6)) {
       const k = Math.min(1, c.scoop), hot = Math.min(1, c.heat || 0);
       used.tint = true;
@@ -2863,21 +2904,23 @@ export class SpaceRenderer {
   }
 
   /** A ship in supercruise: a bright head and a tail of dust behind it, longer the faster it goes; behind nearer things, hidden. */
-  streak(ctx, o, sh, at = null) {
+  streak(ctx, o, sh, at = null, rec = null) {
     const cam = o.cam, d = v3.len(v3.sub(sh.p, cam.p));
     if (d < 40 || d > 6e6) return false;
     const q = SpaceRenderer.project(cam, sh.p);
     if (!q || q.x < -20 || q.y < -20 || q.x > W + 20 || q.y > H + 20) return false;
     // out in a black hole's field, or beyond it: every bit of it seen through the lens (bent, and doubled past the shadow)
     const bent = this.lensBends(o, sh.p), see = bent ? (x, y) => this.lensed(x, y) : (x, y) => [[x, y, 1]];
+    if (rec && bent) return null; // (the card draws only the straight streak: one bent by a black hole's lens is drawn here, on a canvas)
     const xi = Math.floor(q.x), yi = Math.floor(q.y);
     // (behind a world or the station: where the processor holds the depth; with `at` (the GPU frame, whose depth is on the card) the pixel and its depth are noted there for the card to test)
-    if (!bent && xi >= 0 && yi >= 0 && xi < W && yi < H) { if (at) { at.x = xi; at.y = yi; at.iz = 1 / (q.z * 1000); } else if (this.R.depth[yi * W + xi] > 1 / (q.z * 1000)) return false; }
+    if (!bent && !rec && xi >= 0 && yi >= 0 && xi < W && yi < H) { if (at) { at.x = xi; at.y = yi; at.iz = 1 / (q.z * 1000); } else if (this.R.depth[yi * W + xi] > 1 / (q.z * 1000)) return false; }
     if (!bent && occluder(o.scene, cam.p, sh.p)) return false; // (behind a world drawn too small or far to have filled the depth)
     const back = SpaceRenderer.project(cam, v3.sub(sh.p, v3.mul(sh.dir, Math.max(1, d * 0.05))));
     let tx = 0, ty = 0;
     if (back) { tx = back.x - q.x; ty = back.y - q.y; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l; }
     const fast = clamp01(sh.speed / (C_KMS * 15)), near = clamp01(1 - Math.log10(d / 40) / 5.2), len = back ? Math.round(12 + 20 * fast + 10 * near) : 0;
+    if (rec) { rec.streak(rec.rel(sh.p), back ? rec.rel(v3.sub(sh.p, v3.mul(sh.dir, Math.max(1, d * 0.05)))) : null, fast, near); return true; } // (the card draws the tail and the head from these: gpu-overlays.js)
     ctx.globalCompositeOperation = 'lighter';
     const dot = (x, y, c, a) => { for (const [x2, y2, b] of see(x, y)) { ctx.fillStyle = `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${(a * b).toFixed(3)})`; ctx.fillRect(Math.round(x2), Math.round(y2), 1, 1); } };
     for (let i = len; i >= 1; i--) {

@@ -25,6 +25,7 @@ import { turnMatrix, turned, turnAbout, gearPose, gearPoint, gearDir } from '../
 import { posePoly, groupMoves } from '../vehicles/cockpit.js';
 import { hullPosePoly, hullGroupMoves } from '../vehicles/boarding.js';
 import { NEAR } from '../walk/raster.js';
+import { faunaFade, SPECIES } from './fauna.js';
 
 // ───────── what the processor and the card share ─────────
 /**
@@ -261,7 +262,7 @@ export class ModelStore {
 export function meshOf(m, M) {
   const mm = m.mesh;
   if (mm === 'ship') return M.shipModel() ? { label: 'ship', src: M.shipModel(), kind: 'ship' } : null;
-  const src = isSpeedMesh(m) ? speedMeshOf(m, true) : mm === 'skiff' ? M.skiffMesh() : mm === 'rover' ? M.beetleMesh(m.roverUtility, m.roverKit) : mm === 'npc' ? M.npcMesh(m.cls) : mm === 'base' ? M.baseMesh() : mm === 'oceanbase' ? oceanStationMesh(m.lod || 0) : mm === 'bastion' ? M.bastionMesh(m.doorK || 0, m.size || 'outpost', m.style || 'spire') : mm === 'satellite' ? M.satelliteMesh() : mm === 'charon' ? M.charonMesh() : mm === 'aerostat' ? M.AERO_KINDS[m.kind].mesh() : mm === 'aerotube' ? M.AERO_KINDS[m.kind].tube(m.padN, m.k) : mm === 'settler' ? M.settlerMesh(m.suit, m.frame) : mm === 'canister' ? M.canisterMesh() : (M.shipTypeMesh(mm, m.fit) || M.markerMesh());
+  const src = isSpeedMesh(m) ? speedMeshOf(m, true) : mm === 'skiff' ? M.skiffMesh() : mm === 'rover' ? M.beetleMesh(m.roverUtility, m.roverKit) : mm === 'npc' ? M.npcMesh(m.cls) : mm === 'base' ? M.baseMesh() : mm === 'oceanbase' ? oceanStationMesh(m.lod || 0) : mm === 'bastion' ? M.bastionMesh(m.doorK || 0, m.size || 'outpost', m.style || 'spire') : mm === 'satellite' ? M.satelliteMesh() : mm === 'charon' ? M.charonMesh() : mm === 'aerostat' ? M.AERO_KINDS[m.kind].mesh() : mm === 'aerotube' ? M.AERO_KINDS[m.kind].tube(m.padN, m.k) : mm === 'settler' ? M.settlerMesh(m.suit, m.frame) : mm === 'fauna' ? M.faunaMesh(m.sp, m.frame) : mm === 'canister' ? M.canisterMesh() : (M.shipTypeMesh(mm, m.fit) || M.markerMesh());
   return src ? { label: `${mm === 'npc' && m.cls ? `npc:${m.cls.id}` : mm === 'oceanbase' ? `oceanbase${m.lod || 0}` : mm}`, src, kind: 'poly', unique: true } : null;
 }
 
@@ -280,7 +281,16 @@ function eyeIn(fr, cam, pKm) {
  */
 export function modelInstance(m, o, g) {
   const { cam, t } = o, mm = m.mesh;
-  if (mm === 'fauna' || mm === 'speck') return null;
+  if (mm === 'speck') return null;
+  let fade = 0;
+  if (mm === 'fauna') {
+    // a creature's SHAPE (GPU stage 5e; g.fauna: the card takes them): none where it is lost in the haze past its reach, a dot (the processor's, a blend) while it is under four pixels across, and coming out
+    // of the haze over its last part it is drawn whole and mixed in by the share that shows (fade: the card's alpha, the frame's depth left as it was). Its light (a Knockbell's nodes) is the processor's, recorded as blends.
+    if (!g.fauna || !g.view || m.whole || !SPECIES[m.sp]) return null;
+    const d = v3.mul(v3.sub(cam.p, m.p), 1000), dmm = v3.len(d), z = -v3.dot(d, cam.f), px = z > 0 ? (g.view.FOCAL * SPECIES[m.sp].size) / z : Infinity, a = faunaFade(m.sp, dmm / 1000);
+    if (a <= 0 || px < 4) return null;
+    if (a < 1) fade = a;
+  }
   const e = eyeIn(m, cam, m.p), dm = e.dm;
   if (mm === 'settler' && dm > 1500) return null;
   if (dm > (mm === 'base' || mm === 'oceanbase' ? 150000 : mm === 'bastion' ? 400000 : mm === 'aerostat' ? 600000 : 40000)) return null; // (a point of light: model() draws it)
@@ -303,7 +313,7 @@ export function modelInstance(m, o, g) {
   return {
     mode: mm === 'ship' ? MODE.ship : MODE.model, m, q: e.q, rows: e.rows, L, U, sun, top, amb, env, sc: 1,
     thrust: m.thrust || 0, charge: m.charge || 0, dm, fineAt: mm === 'aerostat' ? 10000 : mm === 'bastion' ? 6000 : 4000, gear: gearDown ? 1 : 0, dark: m.dark ? 1 : 0,
-    pad: m.pad != null ? m.pad : -1, lights: m.lights === false ? 0 : 1, excl: 0, inside: 0, front: 0, tint: [0, 0, 0], roll: m.wheelRoll || 0, steer: m.wheelSteer || 0,
+    pad: m.pad != null ? m.pad : -1, lights: m.lights === false ? 0 : 1, excl: 0, inside: 0, front: 0, tint: [0, 0, 0], roll: m.wheelRoll || 0, steer: m.wheelSteer || 0, fade,
   };
 }
 /** A station's instance (render.js station(): within 90 km, else it's a speck), or null. */
@@ -343,7 +353,7 @@ export function packInstance(I, out, off) {
     I.amb, I.env, I.thrust, I.charge,
     I.dm, I.fineAt, I.gear, I.dark,
     I.pad, I.lights, I.excl, 0,
-    I.inside, I.front, 0, 0,
+    I.inside, I.front, I.fade || 0, 0, // (a creature coming out of the haze: the share of it that shows, the card blends it; 0: opaque)
     I.tint[0], I.tint[1], I.tint[2], 0,
     I.roll || 0, I.steer || 0, 0, 0,
   ], off);
@@ -496,12 +506,12 @@ export function planScene(store, o, env) {
   if (!items.length) return null;
   const nRocks = items.filter((it) => it.I.mode === MODE.rock).length;
   // instanced by mesh: the instances of one mesh together, their slots in order
-  const by = new Map();
-  for (const it of items) { if (!by.has(it.entry)) by.set(it.entry, []); by.get(it.entry).push(it); }
+  const by = new Map(), byF = new Map(); // (the faded creatures' own groups: drawn after, mixed in)
+  for (const it of items) { const B = it.I.fade > 0 ? byF : by; if (!B.has(it.entry)) B.set(it.entry, []); B.get(it.entry).push(it); }
   const draws = [], dyn = [], inst = new Float32Array(instFloats(items.length));
   let slot = 0, polys = 0, box = null;
   const join = (b) => { if (!b) return; box = box ? [Math.min(box[0], b[0]), Math.min(box[1], b[1]), Math.max(box[2], b[2]), Math.max(box[3], b[3])] : b; };
-  for (const [entry, list] of by) {
+  for (const [entry, list, faded] of [...[...by].map((e) => [...e, false]), ...[...byF].map((e) => [...e, true])]) {
     const first = slot;
     for (const it of list) {
       const I = it.I, b = it.box !== undefined ? it.box : boxOf(I, entry.radius, view); // (a track chunk's box is its own, conservative: gpu-track.js sphereBox)
@@ -510,7 +520,7 @@ export function planScene(store, o, env) {
       packInstance(I, inst, instAt(slot));
       slot++; polys += entry.nPolys; join(b);
     }
-    if (slot > first) draws.push({ entry, first, count: slot - first });
+    if (slot > first) draws.push({ entry, first, count: slot - first, faded });
   }
   if (!draws.length) return null;
   return { view, t: o.t || 0, draws, inst, n: slot, dyn, box, polys, px: (box[2] - box[0] + 1) * (box[3] - box[1] + 1), cpu, cpuStations, on, nRocks, phases: phasesOf(o.t || 0), track: TS ? { stats: track, parts: TS.parts.size, bytes: TS.bytes, tris: TS.tris, bakes: TS.bakes } : null };

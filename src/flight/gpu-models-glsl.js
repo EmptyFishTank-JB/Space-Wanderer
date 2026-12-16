@@ -62,6 +62,7 @@ uniform int uDyn;          // 1: the instance is the vertex's own (aInst), the p
 flat out vec4 vCol;        // the polygon's flat color (0..255)
 flat out vec4 vTex;        // the atlas entry (-1: none), the shade, the level's number
 flat out vec2 vOrg;        // the texel origin (the polygon's first corner's, at its level)
+flat out float vFade;      // a creature coming out of the haze: the share of it that shows (0: opaque)
 out vec2 vUV;
 
 vec4 P(int poly, int k) { int per = ROW / PT; return texelFetch(uPoly, ivec2((poly % per) * PT + k, poly / per), 0); }
@@ -98,7 +99,7 @@ void main() {
   float amb = i6.x, env = i6.y, thrust = i6.z, charge = i6.w;
   float dm = i7.x, fineAt = i7.y; bool gearDown = i7.z > 0.5, dark = i7.w > 0.5;
   int ipadI = int(i8.x - (i8.x < 0.0 ? 0.5 : -0.5)); bool lightsOn = i8.y > 0.5; int excl = int(i8.z + 0.5);
-  bool inside = i9.x > 0.5, front = i9.y > 0.5;
+  bool inside = i9.x > 0.5, front = i9.y > 0.5; float fade = i9.z;
   vec3 tint = i10.rgb;
   float sin11 = sin(uPhA.x), sin22 = sin(uPhA.w), ph23 = uPhB.x, sin3 = sin(uPhB.y), sin4 = sin(uPhB.z);
 
@@ -205,7 +206,7 @@ void main() {
 
   vCol = vec4(col, 0.0);
   vTex = vec4(tex, shade, lvl, 0.0);
-  vUV = uv; vOrg = uvOrg;
+  vUV = uv; vOrg = uvOrg; vFade = fade;
   if (!vis) { gl_Position = vec4(0.0, 0.0, -2.0, 1.0); return; }
   // the eye's view of the point: its frame's rows, the raster's own projection (x right, y up, z ahead)
   vec3 d = pos * sc - q;
@@ -223,6 +224,7 @@ ${HEAD}
 flat in vec4 vCol;
 flat in vec4 vTex;
 flat in vec2 vOrg;
+flat in float vFade;
 in vec2 vUV;
 layout(location = 0) out vec4 oC;
 layout(location = 1) out vec4 oZ;
@@ -261,7 +263,7 @@ void main() {
     float sh = floor(vTex.y * 256.0 + 0.5);
     c = min(vec3(255.0), floor(floor(tx.rgb * 255.0 + 0.5) * sh / 256.0));
   } else c = floor(clamp(vCol.rgb, 0.0, 255.0));
-  oC = vec4(c / 255.0, 1.0);
+  oC = vec4(c / 255.0, vFade > 0.0 ? vFade : 1.0); // (a faded creature is blended by the share in the alpha, with the depth left alone: its own draw)
   oZ = encode(iz);
   gl_FragDepth = iz / (1.0 + iz);
 }

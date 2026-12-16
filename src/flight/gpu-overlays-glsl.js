@@ -1,0 +1,156 @@
+// The flight frame's 2D overlays on the card (GLSL ES 3.00, WebGL2): gpu-overlays.js's streaks, glows and tint drawn into the one GPU frame. Each vertex shader projects its records from eye-relative meters with the
+// camera's axes in uniforms and the view's size, focal length and render scale (no picture size in the text: a second eye is another set of uniforms); the fragment shaders add the light or blend the tint by the
+// numbers in gpu-overlays.js (STREAK, TINT: one set, the processor's own).
+import { STREAK, TINT } from './gpu-overlays.js';
+
+const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
+const v3 = (c) => `vec3(${c.map(f).join(', ')})`;
+export const OV_HEAD = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+/*Z_GLSL*/
+uniform sampler2D uBaseZ;
+uniform vec4 uView;   // W, H, focal, the render scale (a radius in the records is in pixels of the scale's own)
+uniform vec3 uF, uR, uU;
+uniform float uTime;  // floor(t * ${STREAK.fleckRate}): the flecks' flicker
+vec2 project(vec3 d, float z) { return vec2(uView.x * 0.5 + uView.z * dot(d, uR) / z, uView.y * 0.5 - uView.z * dot(d, uU) / z); }
+float hash3(int x, int y, int s) {
+  uint h = uint(x) * 374761393u + uint(y) * 668265263u + uint(s) * 2147483647u;
+  h = (h ^ (h >> 13)) * 1274126177u;
+  return float(h ^ (h >> 16)) / 4294967296.0;
+}
+`;
+
+/**
+ * A streak: an instanced quad over the head's glow and the tail behind it. aA = head (eye-relative m), fast; aB = the point behind it, near; aC.x: 1 where that point is in front of the eye. The tail runs from the head toward
+ * where the point behind lands on the screen, STREAK's length (in render-scale pixels) long.
+ */
+export const STREAK_VS = `${OV_HEAD}
+layout(location = 0) in vec4 aA;
+layout(location = 1) in vec4 aB;
+layout(location = 2) in vec4 aC;
+flat out vec4 vH;   // the head's pixel, the tail's direction
+flat out vec4 vP;   // length, near, fast, depth (1 / z)
+void main() {
+  float z = dot(aA.xyz, uF), zb = dot(aB.xyz, uF);
+  vH = vec4(0.0); vP = vec4(0.0);
+  if (z < 0.05) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
+  vec2 q = project(aA.xyz, z), t = vec2(0.0);
+  bool back = aC.x > 0.5 && zb > 0.0;
+  if (back) { t = project(aB.xyz, zb) - q; t = length(t) > 0.0 ? normalize(t) : vec2(0.0); }
+  float S = uView.w, fast = aA.w, near = aB.w;
+  float len = back ? floor(${f(STREAK.len0)} + ${f(STREAK.lenFast)} * fast + ${f(STREAK.lenNear)} * near + 0.5) * S : 0.0;
+  float R = (${f(STREAK.headR0)} + ${f(STREAK.headRNear)} * near) * S + 1.0;
+  vec2 n = vec2(-t.y, t.x);
+  if (t == vec2(0.0)) { t = vec2(1.0, 0.0); n = vec2(0.0, 1.0); }
+  vec2 c = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1));
+  float along = mix(-R, len + R, c.x), across = mix(-R - 1.5 * S, R + 1.5 * S, c.y);
+  vec2 p = q + t * along + n * across;
+  gl_Position = vec4(p / uView.xy * 2.0 - 1.0, 0.0, 1.0);
+  vH = vec4(q, t); vP = vec4(len, near, fast, 1.0 / z);
+}`;
+export const STREAK_FS = `${OV_HEAD}
+flat in vec4 vH;
+flat in vec4 vP;
+layout(location = 0) out vec4 oColor;
+void main() {
+  ivec2 P = ivec2(gl_FragCoord.xy);
+  if (zDecode(texelFetch(uBaseZ, P, 0)) > vP.w) discard; // (nothing nearer than the ship in the way)
+  float S = uView.w, len = vP.x, near = vP.y;
+  vec2 d = vec2(float(P.x) + 0.5, float(P.y) + 0.5) - vH.xy, t = vH.zw, n = vec2(-t.y, t.x);
+  if (t == vec2(0.0)) { t = vec2(1.0, 0.0); n = vec2(0.0, 1.0); }
+  float along = dot(d, t), across = dot(d, n);
+  vec3 add = vec3(0.0);
+  // the tail: from the head back, white fading to blue and out, two pixels wide near the head, with flecks of dust off to one side
+  if (len > 0.0) {
+    float u = along / S;
+    if (u >= 0.5 && u <= len / S + 0.5) {
+      float k = clamp(u / (len / S), 0.0, 1.0), a = (1.0 - k) * ${f(STREAK.tailA)};
+      vec3 c = mix(${v3(STREAK.dim)}, ${v3(STREAK.blue)}, k);
+      float hw = (k < ${f(STREAK.twoWide)} ? 1.0 : 0.5) * S;
+      float cov = clamp(hw - abs(across) + 0.5, 0.0, 1.0);
+      add += c * a * cov;
+      int stp = int(floor(u + 0.5));
+      if (stp % ${STREAK.flecks} == 0 && stp >= 1 && hash3(stp, int(uTime), 3) < ${f(STREAK.fleckP)}) {
+        float ks = clamp(float(stp) / (len / S), 0.0, 1.0), af = (1.0 - ks) * ${f(STREAK.tailA)};
+        float fc = clamp(0.5 * S - abs(across + S) + 0.5, 0.0, 1.0) * clamp(0.5 * S - abs(along - float(stp) * S) + 0.5, 0.0, 1.0);
+        add += mix(${v3(STREAK.dim)}, ${v3(STREAK.blue)}, ks) * af * fc;
+      }
+    }
+  }
+  // the head: a white glow, falling off linearly to its radius
+  float r = (${f(STREAK.headR0)} + ${f(STREAK.headRNear)} * near) * S;
+  add += vec3(255.0) * ${f(STREAK.headA)} * max(0.0, 1.0 - length(d) / r);
+  if (add.r + add.g + add.b <= 0.0) discard;
+  oColor = vec4(add / 255.0, 0.0);
+}`;
+
+/** A glow: an instanced quad. aA = place (eye-relative m), radius (render-scale pixels); aB = color, level; aC.x = the depth the glare's star has (>= 0: shown only where the frame's depth at its pixel is no nearer), added by 1 - d / r. */
+export const GLOW_VS = `${OV_HEAD}
+layout(location = 0) in vec4 aA;
+layout(location = 1) in vec4 aB;
+layout(location = 2) in vec4 aC;
+flat out vec4 vA;   // the center's pixel, the radius in pixels, the level
+flat out vec4 vB;   // color, the depth to test (-1: none)
+void main() {
+  float z = dot(aA.xyz, uF);
+  vA = vec4(0.0); vB = vec4(0.0);
+  if (z <= 0.0) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
+  vec2 q = project(aA.xyz, z);
+  float r = aA.w * uView.w;
+  vec2 lo = max(floor(q - r), 0.0), hi = min(ceil(q + r) + 1.0, uView.xy);
+  vec2 c = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1)), p = mix(lo, hi, c);
+  gl_Position = vec4(p / uView.xy * 2.0 - 1.0, 0.0, 1.0);
+  vA = vec4(q, r, aB.w); vB = vec4(aB.rgb, aC.x);
+}`;
+export const GLOW_FS = `${OV_HEAD}
+flat in vec4 vA;
+flat in vec4 vB;
+layout(location = 0) out vec4 oColor;
+void main() {
+  ivec2 P = ivec2(gl_FragCoord.xy), N = textureSize(uBaseZ, 0);
+  if (vB.w >= 0.0) {
+    ivec2 S = ivec2(floor(vA.xy));
+    if (S.x >= 0 && S.y >= 0 && S.x < N.x && S.y < N.y && zDecode(texelFetch(uBaseZ, S, 0)) > vB.w * 1.0001) discard; // (the glare: only where nothing nearer stands at the star's pixel)
+  }
+  float g = 1.0 - length(vec2(float(P.x) + 0.5, float(P.y) + 0.5) - vA.xy) / vA.z;
+  if (g <= 0.0) discard;
+  oColor = vec4(vB.rgb * vA.w * g / 255.0, 0.0);
+}`;
+
+/**
+ * The tint: one pass over the frame, the layers of gpu-overlays.js tintLayers worked out per pixel in the order the processor lays them (source-over each) and blended once. uSkim: k, hot, on; uSup: on; uFlash: alpha;
+ * the edge bands are rows of the reference picture (a row is the render scale's own number of pixels).
+ */
+export const TINT_VS = `#version 300 es
+void main() {
+  vec2 p = vec2(float((gl_VertexID & 1) << 2) - 1.0, float((gl_VertexID & 2) << 1) - 1.0);
+  gl_Position = vec4(p, 0.0, 1.0);
+}`;
+export const TINT_FS = `#version 300 es
+precision highp float;
+uniform vec4 uView;   // W, H, focal, the render scale
+uniform vec4 uSkim;   // k, hot, on, 0
+uniform vec4 uSup;    // on, 0, 0, 0
+uniform vec4 uFlash;  // alpha, 0, 0, 0
+layout(location = 0) out vec4 oColor;
+vec4 acc = vec4(0.0); // (premultiplied: what the layers laid so far are over what is under them)
+void over(vec3 c, float a) { acc = vec4(c * a + acc.rgb * (1.0 - a), a + acc.a * (1.0 - a)); }
+void main() {
+  float d = min(gl_FragCoord.y, uView.y - gl_FragCoord.y) / uView.w; // (rows from the nearest of the top and bottom edges, in the reference picture's rows)
+  d = floor(d);
+  if (uSkim.z > 0.5) {
+    float k = uSkim.x, hot = uSkim.y;
+    over(vec3(255.0, ${f(TINT.skim.g)} - ${f(TINT.skim.gHot)} * hot, ${f(TINT.skim.b)}) / 255.0, ${f(TINT.skim.base)} + ${f(TINT.skim.perK)} * k + ${f(TINT.skim.perHot)} * hot);
+    int m = int(max(0.0, ${f(TINT.skim.bandRows - 1)} - d));
+    for (int i = 0; i < ${TINT.skim.bandRows}; i++) if (i < m) over(${v3(TINT.skim.bandC.map((x) => x / 255))}, ${f(TINT.skim.band)} * k);
+  }
+  if (uSup.x > 0.5) {
+    over(${v3(TINT.super.c.map((x) => x / 255))}, ${f(TINT.super.a)});
+    int m = int(max(0.0, ${f(TINT.super.bandRows - 1)} - d));
+    for (int i = 0; i < ${TINT.super.bandRows}; i++) if (i < m) over(${v3(TINT.super.bandC.map((x) => x / 255))}, ${f(TINT.super.band)});
+  }
+  if (uFlash.x > 0.0) over(${v3(TINT.flash.c.map((x) => x / 255))}, uFlash.x);
+  oColor = acc;
+}`;

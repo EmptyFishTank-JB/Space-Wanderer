@@ -720,6 +720,22 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   a hull's edge), the mean color within 1.4 levels; the syncs and readbacks of every scene go to none (`docs/TODO.md`, stage 5d, has the table). The frame times in that table are SwiftShader's
   (a processor standing in for a card): they say where the work is, not what a card takes (49 small draws and a pass; a card's number is still to be taken). Still the processor's in
   the air: a creature's shape (rasterized into a layer, as in stage 5c), `lightAt` per model (above), and a giant with rings the card's ring pass cannot hold (more than 32 bands).
+  **The overlays on the card** (stage 5e; `src/flight/gpu-overlays.js` (the plan: streaks, glows, tints as world records), `gpu-overlays-glsl.js`, `gpu-overlays-draw.js`, the particle list's new kinds in
+  `gpu-fx.js` / `gpu-fx-glsl.js` / `gpu-fx-draw.js`, the creatures in `gpu-models*.js`; `tests/gpu-overlays.test.mjs`; `node tools/gpu-parity.mjs overlays`; pictures, the processor's, the frame before's and
+  the card's side by side, `docs/gpu-overlays/`): what the processor still drew into the layers is now records in the world that the card projects from the camera's axes in uniforms, so nothing is 320 x 180
+  and a second eye is another set of uniforms. **Streaks**: a ship in supercruise is one 48-byte record (head, a point behind it, how fast, how near); one instanced quad draws the head's glow and the tail
+  (white fading to blue, flecks), tested against the frame's depth at every pixel (no canvas a ship, none the picture's size; a streak bent by a black hole's lens stays a canvas). **Creatures' shapes**
+  are instances of the models' pass (`faunaMesh`, lit by the instance's own light, a giant's air's per-model light included); one coming out of the haze is the instance's fade, drawn after the rest
+  and mixed in by its share with the frame's depth left alone; a dot under four pixels, a creature's own glow and a speck stay recorded blends. **Lamp halos** are a disc kind of the particle list
+  (a floor and ceiling in render-scale pixels, the falloff `0.7 (1 - q)^2 / (1 + 3 q)`). **Orbit lines and wells** are rings (a centre and two vectors: the card makes the segments), **beams, tracers and
+  dust** world segments (mixed in or added), the **thrusters' glow** the same discs as before (now in every GPU frame, not only a race's); the **star's glare, flashes and a charging drive's glow** are
+  glows in the world (the glare tested against the frame's depth at the star's pixel), the **tints** (a star skimmed, supercruise, a jump's flash) one pass over the frame from their numbers.
+  Only the explosions (`boom`) still go through a canvas. Gate: the one GPU frame, `o.post.overlays` / `o.post.creatures` not false, the particle and overlay drawers built (float targets);
+  otherwise the same drawers record blends and canvases as before. SwiftShader, 1x and 2x, ten scenes: syncs and readbacks none before and after; KB sent to the card a frame, 3,053 -> 779 (nine
+  streaks at 1x; 11,384 -> 2,239 at 2x), 1,162 -> 727 (glare), 812 -> 474 (orbits), 1,095 -> 779 (beams), 693 -> 634 (creatures), about the same for halos (1,116 -> 1,163: a halo's 48 bytes against
+  its few pixels); the processor's own ms in the layers and overlays 12.9 -> 0.8 (streaks), 5.5 -> 0.5 (orbits), 3.3 -> 2.5 (glare), 2.1 -> 0.5 (creatures). The card's frame is within 8 levels of the
+  processor's over 97 to 99.9% of the picture (the glare scene 89 to 93%: the processor's tint canvas loses the edge bands' color to its 8-bit alpha). Frame times are SwiftShader's only (a processor
+  standing in for a card): they say where the work is, not what a card takes.
   Nothing falls over: a lost card has the frame drawn again on the processor (the same pixels as SOFTWARE's), a shader that will not build
   leaves the passes reading their boxes back as they did, and a software card keeps the frame on the processor. `node tools/gpu-parity.mjs
   frame` draws six cases (a station approach, Saturn with its rings, Earth from orbit, a feeding black hole, the hangar, a dogfight) three ways

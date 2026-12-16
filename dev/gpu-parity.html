@@ -1375,5 +1375,16 @@ window.parityOcean = { oceans, oceanPicture, oceanAlone, oceanFallback, oceanLos
 $o('ostatus').textContent = 'ready';
 window.parityOceanReady = true;
 </script>
+
+  <!-- ───────── the flight frame's remaining overlays on the card (stage 5e): a section of its own ───────── -->
+  <h1 id="overlays-h">The flight frame's overlays on the graphics card</h1>
+  <p>The supercruise streaks (nine ships), the creatures' shapes at Mavis 1102 (faded ones mixed in on the card), a night race's lamp halos, a beam fight, the star's glare with a flash and the tints, and the orbit lines and wells,
+  each drawn by the processor alone, by the one GPU frame with the overlays as stage 5d had them (canvases, the blend list, the creatures in a layer) and with them on the card, at render scales 1 and 2;
+  the frame's syncs, readbacks, KB uploaded and the processor's milliseconds in the layers counted. Run headless by <code>node tools/gpu-parity.mjs overlays</code> (<code>--overlay-shots DIR</code> for the pictures).</p>
+  <div id="ovshots"></div>
+<script type="module">
+import { installOverlaysParity } from './gpu-overlays-parity.js';
+installOverlaysParity();
+</script>
 </body>
 </html>
