@@ -41,7 +41,7 @@ import { TEX_W, TEX_H } from '../render/celestial.js';
 import { lookOfAny } from '../render/looks.js';
 import { hash } from '../render/gfx.js';
 import { dustOf, aureoleK, silverAt } from '../render/scatter.js';
-import { sunSoft } from './lighting.js';
+import { sunSoft, coneFalloff, rangeFalloff, SEA_LAMP } from './lighting.js';
 
 const TAU = Math.PI * 2;
 /** How high the clouds of a world with seas stand (m): one sheet, its bases and tops together. */
@@ -752,10 +752,13 @@ export class SeaPass {
     const scale = R.scale || 1, F1 = R.focal / scale;
     const lamMax = Math.max(A0.trains.reduce((m, t) => Math.max(m, t.lam), 0), A0.storm ? A0.storm.reduce((m, t) => Math.max(m, t.lam), 0) : 0, A0.st.wind.Tp ** 2 * (body.g || 9.81) / TAU * 3);
     const waves = H < lamMax * F1 * 0.5; // (by the picture's 320 × 180 cells: the same at any render scale)
-    const field = waves ? this.field.build(body, nE, H, mt) : NO_FIELD;
-    this.field.ms = waves ? this.field.ms : 0;
+    // (f.gpu: the card draws the near sea (gpu-sea.js): only this frame's numbers are wanted, none of the grids the processor's march reads)
+    const field = waves && !f.gpu ? this.field.build(body, nE, H, mt) : NO_FIELD;
+    this.field.ms = waves && !f.gpu ? this.field.ms : 0;
     F.waves = waves;
     F.body = body; F.tex = tex; F.CC = f.CC; F.E = E; F.Nn = Nn; F.nE = nE; F.Et = Et; F.Nt = Nt; F.Ut = Ut;
+    // (the lamps' pools on the water: o.lamps as render.js ground() hands them on, eye-relative meters in the body's axes, here in the eye's frame, the lamp's own height up)
+    F.lamps = (f.lamps || []).slice(0, SEA_LAMP.max).map((l) => ({ p: loc(l.p), d: loc(l.d), range: l.range, k: l.k }));
     F.cf = loc(fB); F.cr = loc(rB); F.cu = loc(uB); F.L = loc(Lb); F.Lt = tf(Lb); F.XY0 = XY0; F.J = J; F.T0 = T0; F.dfu = dfu; F.dfv = dfv;
     F.H = H; F.Rm = Rm; F.rKm = body.R; F.mt = mt; F.curve = 1 / (2 * Rm);
     F.amax = Math.max(0.3, field.amax); F.smax = field.smax; F.reach = Math.min(1.5 * F.amax * F1, 6000);
@@ -1100,6 +1103,19 @@ export class SeaPass {
     SF2[0] *= mot; SF2[1] *= mot; SF2[2] *= mot;
     const shoreFoam = depthM < 2.6 ? this.wash(xp, yp, depthM, foot, h, mt) : 0;
     const F0 = seaLight(SF2[0], SF2[1], SF2[2], bed, nx, ny, nz, ux, uy, uz, vx, vy, vz, L[0], L[1], L[2], sig2, F.skyC, F.skyA, lit, (Upix === F.U ? F.wc : whitecapCover(Upix)) * (1 - (Wd[5] < 1 ? Wd[5] : 1)), out, F.X.dust);
+    // the lamps' pools: a racer's underglow and headlamp lighting the water under and before it, as the ground has them (render.js ground)
+    if (F.lamps.length) {
+      const LQ = SEA_LAMP, hz = vz0 * t; // (the water point's height over the eye's: the eye is at (0, 0, H) in this frame)
+      let pool = 0;
+      for (const l of F.lamps) {
+        // (from the lamp to the water point: the lamp's place is the eye's plus its own, its height up from the eye's)
+        const ax = qx - l.p[0], ay = qy - l.p[1], az = hz - l.p[2], dl = Math.sqrt(ax * ax + ay * ay + az * az);
+        if (dl > l.range || dl < 0.01) continue;
+        const cone = coneFalloff((ax * l.d[0] + ay * l.d[1] + az * l.d[2]) / dl, LQ.cone[0], LQ.cone[1]), fc = -(ax * nx + ay * ny + az * nz) / dl + LQ.face;
+        pool += l.k * rangeFalloff(dl, l.range) * cone * (fc <= 0 ? 0 : fc >= 1 ? 1 : fc);
+      }
+      if (pool > 0) { out[0] += LQ.tint[0] * LQ.k * pool; out[1] += LQ.tint[1] * LQ.k * pool; out[2] += LQ.tint[2] * LQ.k * pool; }
+    }
     // the sky's clouds in the water, mirrored
     if (mir > 0 && F0 > 0.03) {
       const CC = F.CC, shC = 0.03 + sunSoft(L[2]), ca = mir * F0 * 0.85;

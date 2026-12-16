@@ -35,6 +35,8 @@ import { AERO_KINDS } from './aerostat.js';
 const MESHES = { shipModel, stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, bastionMesh, satelliteMesh, charonMesh, AERO_KINDS, settlerMesh, canisterMesh, markerMesh, shipTypeMesh };
 import { planOcean } from './gpu-ocean.js';
 import { gpuOcean } from './gpu-ocean-draw.js';
+import { canDrawSea } from './gpu-sea.js';
+import { gpuSea } from './gpu-sea-draw.js';
 
 /** How many ships in supercruise a frame lays on the card as streaks (each a canvas of its own, tested against the depth at its head): more, the processor's end. */
 const STREAKS_MAX = 4;
@@ -273,6 +275,34 @@ export class GraphicsRenderer extends SpaceRenderer {
     if (this.F && st && st.b && st.b.cls === 'N') this.cpuSync('neutron star'); // (a neutron star's jets are drawn here: the black hole's pass is the card's)
     return super.exotic(o);
   }
+  /**
+   * The near sea on the graphics card (gpu-sea.js), where the RENDERER is GPU, the settings ask for it (o.post.sea: a real card, or ?gpusea=1) and the card can draw this frame's sea (the open
+   * deep sea of one patch: canDrawSea): the water drawn into the frame by depth over the ground the processor drew, in one pass. False where not, or the card fails (nothing was drawn:
+   * render.js ground() has the processor's SeaPass draw the same frame). this.stats.gpuSea: { ok, reason, ms, draws, levels, quads, bytes, px }.
+   */
+  seaOnCard(R, f, o) {
+    this.stats.gpuSea = null;
+    if (!(o.post && o.post.gpu && o.post.sea)) return false;
+    const G = gpuSea();
+    if (!G) { this.stats.gpuSea = { ok: false, reason: 'no drawer' }; return false; }
+    const pass = this.seaPass, view = { W: R.w, H: R.h, FOCAL: R.focal, scale: R.scale || 1 };
+    pass.setup(R, { ...f, gpu: true }); // (this frame's numbers only: none of the processor's grids is worked out)
+    const P = canDrawSea(pass.F, f, view);
+    if (!P.ok) { this.stats.gpuSea = { ok: false, reason: P.reason }; return false; }
+    const t0 = performance.now(), ok = G.drawSea(R, { F: pass.F, P, view }, o);
+    this.stats.gpuSea = { ok, reason: ok ? '' : `the card failed: ${G.error || '?'}`, ms: +(performance.now() - t0).toFixed(2), ...(G.last || {}), levels: P.plan.levels, quads: P.plan.quads, issued: P.plan.issued, patches: P.anchors.length, px: R.w * R.h };
+    // (a ship's shadow on the water takes only the share the water's own sunlight makes: the processor's per-pixel share is not on the card; the open sea's usual one stands for it)
+    if (ok) this.seaSun = this.seaShare(R);
+    return ok;
+  }
+  /** The open sea's usual sunlit share by pixel (what a shadow takes), for the ships' shadows over water drawn by the card's sea. */
+  seaShare(R) {
+    const n = R.w * R.h;
+    if (!this.seaShareBuf || this.seaShareBuf.length !== n) this.seaShareBuf = new Uint8Array(n).fill(28);
+    return this.seaShareBuf;
+  }
+  /** The speeder's cues (wakes, spray, streaks) are blended over the frame on the card where it's the one GPU frame (laid in by depth with the rest, over the water). */
+  speedCues(o) { return this.F ? this.inBlend(() => super.speedCues(o)) : super.speedCues(o); }
   /** The orbit lines and the gravity wells are blended over what's drawn (a layer, laid in before the hole and the models are drawn over them). */
   orbits(o) { return this.inBlend(() => super.orbits(o)); }
   wells(o) { this.inBlend(() => super.wells(o)); this.flushLayers(); }

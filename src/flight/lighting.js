@@ -36,6 +36,13 @@ export function sunSoft(lam) {
   return x;
 }
 
+/**
+ * How a lamp's pool lies on the sea (the near sea's pass, sea-draw.js, and its twin on the card, gpu-sea-glsl.js): the lamps are o.lamps' (a racer's underglow and headlamp), lit
+ * as the ground lights them (cone, range, and how squarely the surface faces the lamp: render.js ground()); the water takes the pool as light on it, tinted, `k` of the tint
+ * in the picture's units for a pool of strength 1 (the sea's own color stays under it: it is added).
+ */
+export const SEA_LAMP = { tint: [255, 240, 205], k: 0.42, face: 0.3, cone: [0.3125, 0.9375], max: 8 };
+
 /** A blink that eases: 0..1 from a sine's value s (-1..1) by a smoothstep from lo to hi (a hard blink is s > 0). */
 export function softOn(s, lo = -0.25, hi = 0.25) { return smoothstep(lo, hi, s); }
 
@@ -47,6 +54,13 @@ export function bayer(x, y) { return (BAYER[((y & 3) << 2) | (x & 3)] + 0.5) / 1
 export const GLSL_LIGHT = `
 float lsSmooth(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 float lsSoftOn(float s, float lo, float hi) { return lsSmooth(lo, hi, s); }
+float lsCone(float cs, float co, float ci) { return cs <= co ? 0.0 : cs >= ci ? 1.0 : lsSmooth(co, ci, cs); }
+float lsRange(float d, float range, float core) {
+  float x = d / range;
+  if (x >= 1.0) return 0.0;
+  float w = 1.0 - x * x, q = x / core;
+  return (w * w) / (1.0 + q * q);
+}
 float lsSunSoft(float lam) {
   float x = lam * 1.05 + 0.04, T = 0.3;
   if (x <= 0.0) return 0.0;

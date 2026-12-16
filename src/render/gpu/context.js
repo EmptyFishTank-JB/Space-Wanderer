@@ -71,6 +71,13 @@ export function gpuFrameWanted(r, search = (typeof location !== 'undefined' && l
 export function gpuTrackWanted(r, search = (typeof location !== 'undefined' && location.search) || '') {
   return !!r && r.path === 'gpu' && (!r.softwareGpu || /[?&]gputrack=1\b/.test(search || ''));
 }
+/**
+ * Whether the near sea is drawn by the card (src/flight/gpu-sea.js): RENDERER on GPU and a real card; a software one (the processor standing in for it) keeps the sea on the processor,
+ * and ?gpusea=1 asks for the card's anyway (the tests, and the pictures taken on a software card).
+ */
+export function gpuSeaWanted(r, search = (typeof location !== 'undefined' && location.search) || '') {
+  return !!r && r.path === 'gpu' && (!r.softwareGpu || /[?&]gpusea=1\b/.test(search || ''));
+}
 /** Whether a card has been made (with RENDERER on SOFTWARE, never). */
 export const gpuMade = () => made && !!dev;
 

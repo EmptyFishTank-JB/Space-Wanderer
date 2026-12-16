@@ -1,0 +1,22 @@
+the near sea on the processor (sea-draw.js SeaPass) and on the card (gpu-sea.js), headless Chromium, ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver): a SOFTWARE card (SwiftShader): the processor standing in for a card, so the card's times say what the path costs to emulate and what it sends, not what a real card would take
+medians of 3 frames (ms) at render scale 1 and 2, the picture 320 x 180 at 1x; frame = the whole draw of the flight renderer (sky, ground, sea, models, cues); sea = the sea's own part (the processor's SeaPass: setup, march and shade; the card's: wind grids' FFT on the processor + upload + the passes, as the page sees them, which on a software card runs on the processor too)
+
+scene         s   patches     rings   draws    up KB  cpu frame  gpu frame   cpu sea   gpu sea
+seaDay        1         1        10       4      856       47.4      310.3      38.3     301.9
+seaDay        2         1        10       4      856       43.2      367.7      29.0     352.4
+seaHandoff    1         1         4       2      856       21.5       28.6      10.5      17.5
+seaHandoff    2         1         4       2      856       19.8       52.8       8.5      42.8
+seaClouds     1         1        10       4      856       18.1      260.7      12.7     254.9
+seaClouds     2         1        10       4      856       37.4      337.9      21.6     323.6
+seaGlint      1         1        10       4      856       30.5      276.1      24.2     267.7
+seaGlint      2         1        10       4      856       48.9      337.1      32.2     321.0
+seaStation    1         2        10       4     1709       52.4      522.7      33.3     500.0
+seaStation    2         2        10       4     1709       66.2      644.7      37.6     607.1
+seaRace       1         2        10       4     1709       72.2      483.7      58.8     465.8
+seaRace       2         2        10       4     1709      101.0      637.7      74.3     593.6
+seaNight      1         2        10       4     1709       68.5      497.3      56.0     477.7
+seaNight      2         2        10       4     1709       95.9      613.4      69.7     578.3
+seaCoast      1         -         -       -        -       96.6       89.4      84.2         -
+seaCoast      2         -         -       -        -      103.8      108.3      85.1         -
+
+rings: the clipmap's rings (the first a 96 x 96 grid of 1 m cells, each next twice the cell); draws: the sea's draw calls (the nodes' pass, the mesh's one instanced call, the far sea, the sky's clouds); up KB: bytes sent a frame (the two wind grids' mips of each patch as float textures, the two uniform blocks); nothing else is sent, and nothing comes back.
