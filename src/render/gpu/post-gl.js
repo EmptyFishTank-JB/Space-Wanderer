@@ -15,6 +15,7 @@
 import { gpuDevice, gpuMade, onWarm } from './context.js';
 import { UPLOAD_UNIT, GpuFrame } from './frame.js';
 import { build, VS } from './compose-gl.js';
+import { SEA_SHARE, SHADOW_K } from '../../flight/gpu-fx.js';
 
 /** The texture units a post pass reads from: the frame's color and depth, the depth snapshot, a small copy, another small copy. */
 export const PU = { c: 0, z: 1, s: 7, a: 8, b: 9 };
@@ -380,6 +381,68 @@ void main() {${PRE}
   ${OUT('c')}
 }`;
 
+/** The belt haze (render.js beltHaze, gpu-fx.js beltGain): dust among a race's or a ring's rocks glowing toward the star, added over everything, by the frame's depth. */
+FRAME_FS.belt = `${HEAD}
+uniform vec4 uB;   // Lf, Lr, Lu, dens
+uniform vec4 uB2;  // g, ga, K, reach
+uniform vec3 uCol;
+uniform vec3 uCam; // W, H, focal
+void main() {${PRE}
+  vec3 c = base.rgb * 255.0;
+  float dx = (float(P.x) + 0.5 - uCam.x * 0.5) / uCam.z, dy = -(float(P.y) + 0.5 - uCam.y * 0.5) / uCam.z;
+  float cT = (uB.x + uB.y * dx + uB.z * dy) / sqrt(1.0 + dx * dx + dy * dy);
+  if (cT >= 0.2) {
+    float z = bz > 0.0 ? min(uB2.w, 1.0 / (bz * 1000.0)) : uB2.w;
+    float gl = uB2.z * uB.w * (1.0 - exp(-z / (uB2.w / 3.0))) * (pow(uB2.y / (uB2.y - 2.0 * uB2.x * cT), 1.5) - 1.0);
+    if (gl >= 0.002) c += uCol * gl;
+  }
+  ${OUT('c')}
+}`;
+/** Ship shadows, four to a mask (a channel each): the casts' triangles where the frame's depth is the ground's (or the water's: a wider tolerance). */
+const SHADOWN_FS = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+/*Z_GLSL*/
+uniform sampler2D uBaseZ;
+uniform float uTol;
+in float vIz;
+out vec4 o;
+void main() {
+  float dz = zDecode(texelFetch(uBaseZ, ivec2(gl_FragCoord.xy), 0));
+  float zs = 1.0 / vIz, zp = dz > 0.0 ? 1.0 / dz : 1e30;
+  if (abs(zp - zs) > 0.6 + zs * uTol) discard;
+  o = vec4(1.0);
+}`;
+/** The masks' darkening: each channel's cast by its own factor, one after the other as the processor does (where two fall, twice). uMode 1: the soft edge on the water, a sum over the window / its area. */
+FRAME_FS.shadowDarken4 = `${HEAD}
+uniform vec4 uD;
+uniform float uArea;
+void main() {${PRE}
+  vec3 c = base.rgb * 255.0;
+  vec4 m = texelFetch(uA, P, 0);
+  for (int i = 0; i < 4; i++) {
+    float v = i == 0 ? m.r : i == 1 ? m.g : i == 2 ? m.b : m.a;
+    float d = uD[i];
+    if (uArea > 0.0) { float cov = v / uArea; if (cov > 0.0) c = floor(c * (1.0 - (1.0 - d) * cov)); }
+    else if (v > 0.5) c = floor(c * d);
+  }
+  ${OUT('c')}
+}`;
+SMALL_FS.boxSum = `${SHEAD}
+uniform ivec4 uBx; // dx, dy, r, 0
+uniform ivec2 uLn;
+void main() {
+  ivec2 g = ivec2(gl_FragCoord.xy);
+  vec4 s = vec4(0.0);
+  for (int k = -16; k <= 16; k++) {
+    if (k < -uBx.z || k > uBx.z) continue;
+    ivec2 q = g + ivec2(k * uBx.x, k * uBx.y);
+    if (q.x >= 0 && q.y >= 0 && q.x < uLn.x && q.y < uLn.y) s += texelFetch(uA, q, 0);
+  }
+  o = s;
+}`;
+
 // ───────── the motion blur (app.js motionBlur): the last frame's picture laid over this one, fading; a cut (the picture's 8 x 8 likeness changed a lot) lets go of it ─────────
 /** The picture's 8 x 8 likeness: the average of each eighth of it (sampled 16 x 16 times a cell, whatever the picture's size). */
 SMALL_FS.mbSig = `${SHEAD}
@@ -512,6 +575,9 @@ export class GpuPost {
     this.shadowProg = build(gl, SHADOW_VS, SHADOW_FS, this.mode, 'post shadow');
     gl.useProgram(this.shadowProg);
     gl.uniform1i(gl.getUniformLocation(this.shadowProg, 'uBaseZ'), PU.z);
+    this.shadowNProg = build(gl, SHADOW_VS, SHADOWN_FS, this.mode, 'post shadows');
+    gl.useProgram(this.shadowNProg);
+    gl.uniform1i(gl.getUniformLocation(this.shadowNProg, 'uBaseZ'), PU.z);
     this.vao = gl.createVertexArray();
     this.pool = new Map(); // small textures by name
     this.snap = null; // { w, h, tex, fb }: the worlds' depth
@@ -704,6 +770,13 @@ export class GpuPost {
     this.framePass(F, 'sharpen', null, () => this.f1('uPeak', -1 / (8 - 3 * Math.min(1, Math.max(0, k)))));
     return true;
   }
+  /** The belt haze (render.js beltParams: { dens, Lf, Lr, Lu, c, g, ga, K, reach }): dust glowing toward the star among a race's rocks, added over the frame by its depth. */
+  belt(F, B) {
+    this.framePass(F, 'belt', null, () => {
+      this.f4('uB', B.Lf, B.Lr, B.Lu, B.dens); this.f4('uB2', B.g, B.ga, B.K, B.reach); this.f3('uCol', B.c[0], B.c[1], B.c[2]); this.f3('uCam', F.w, F.h, B.focal);
+    });
+    return true;
+  }
   /**
    * A ship's shadow: tris (render.js shadowCasts: [a, b, c], each x, y, 1/z in the picture's pixels) drawn into a mask where the frame's depth is the ground's
    * there, then the mask's pixels darkened by 1 - 0.62 k, as render.js shadows does (each ship's by itself: where two fall, twice).
@@ -733,6 +806,58 @@ export class GpuPost {
     this.bind(PU.z, null);
     gl.bindVertexArray(null);
     this.framePass(F, 'shadowDarken', { [PU.a]: mask.tex }, () => this.f1('uD', 1 - 0.62 * k));
+    return true;
+  }
+  /**
+   * The racers' shadows, any number of them, on the ground or the water (render.js shadowCasts: casts [{ tris, k }], each tri's corners x, y, 1/z in the picture's pixels): four casts to a mask
+   * (a channel each, one draw a cast), one darkening pass a mask. o { water, scale }: over the water the card drew, the depth's tolerance is the water's (0.12) and the edge is soft (the mask summed over
+   * a window of 1.5 pixels a render scale each way, render.js seaShadow) and takes only the sunlit share the open sea has (gpu-fx.js SEA_SHARE). Nothing is read back.
+   */
+  shadows(F, casts, o = {}) {
+    if (!casts.length) return false;
+    const gl = this.gl, w = F.w, h = F.h, water = !!o.water, r = Math.max(1, Math.round(1.5 * (o.scale || 1))), rr = Math.min(16, r);
+    const total = casts.reduce((n, c) => n + c.tris.length, 0), data = new Float32Array(total * 9);
+    let at = 0; const spans = [];
+    for (const c of casts) { const a = at; for (const t of c.tris) { for (let v = 0; v < 3; v++) { data[at * 9 + v * 3] = t[v][0]; data[at * 9 + v * 3 + 1] = t[v][1]; data[at * 9 + v * 3 + 2] = t[v][2]; } at++; } spans.push([a, at]); }
+    if (!this.shBuf) {
+      this.shBuf = gl.createBuffer(); this.shVao = gl.createVertexArray();
+      gl.bindVertexArray(this.shVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.shBuf);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0);
+    }
+    gl.bindVertexArray(this.shVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.shBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
+    F.counts.uploads++;
+    for (let g0 = 0; g0 < casts.length; g0 += 4) {
+      const mask = this.small('shadowN', w, h, gl.RGBA8);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, mask.fb);
+      gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
+      gl.viewport(0, 0, w, h);
+      gl.colorMask(true, true, true, true); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      this.bind(PU.z, F.read().z);
+      gl.useProgram(this.shadowNProg);
+      gl.uniform2f(gl.getUniformLocation(this.shadowNProg, 'uSize'), w, h);
+      gl.uniform1f(gl.getUniformLocation(this.shadowNProg, 'uTol'), water ? 0.12 : 0.025);
+      const n = Math.min(4, casts.length - g0), D = [1, 1, 1, 1];
+      for (let i = 0; i < n; i++) {
+        gl.colorMask(i === 0, i === 1, i === 2, i === 3);
+        const [a, b] = spans[g0 + i];
+        if (b > a) gl.drawArrays(gl.TRIANGLES, a * 3, (b - a) * 3);
+        D[i] = 1 - SHADOW_K * casts[g0 + i].k * (water ? SEA_SHARE / 255 : 1);
+        F.counts.passes++;
+      }
+      gl.colorMask(true, true, true, true);
+      this.bind(PU.z, null);
+      gl.bindVertexArray(null);
+      let tex = mask.tex, area = 0;
+      if (water) {
+        const A = this.small('shadowH', w, h, gl.RGBA16F), B = this.small('shadowV', w, h, gl.RGBA16F);
+        this.smallPass(F, 'boxSum', A, { [PU.a]: mask.tex }, () => { this.i4('uBx', 1, 0, rr, 0); this.i2('uLn', w, h); });
+        this.smallPass(F, 'boxSum', B, { [PU.a]: A.tex }, () => { this.i4('uBx', 0, 1, rr, 0); this.i2('uLn', w, h); });
+        tex = B.tex; area = (2 * rr + 1) ** 2;
+      }
+      // (on the water the soft edge scales the darkening itself: 1 - k share cov, so the factor passed is 1 - k share and the mask's cover scales it)
+      this.framePass(F, 'shadowDarken4', { [PU.a]: tex }, () => { this.f4('uD', D[0], D[1], D[2], D[3]); this.f1('uArea', area); });
+    }
     return true;
   }
   /**

@@ -85,6 +85,14 @@ export function gpuSeaWanted(r, search = (typeof location !== 'undefined' && loc
 export function gpuGroundWanted(r, search = (typeof location !== 'undefined' && location.search) || '') {
   return !!r && r.path === 'gpu' && (!r.softwareGpu || /[?&]gpuground=1\b/.test(search || ''));
 }
+/**
+ * Whether a race's effects are drawn by the card (src/flight/gpu-fx.js: the lamps' light pools and the clouds' shadows on the ground, the dust, sprays and streaks and the drives' burn as particles in the world,
+ * the racers' shadows, the belt haze): RENDERER on GPU and a real card; a software one (the processor standing in for it) keeps them on the processor, and ?gpufx=1 asks for the card's anyway (the tests,
+ * and the pictures taken on a software card).
+ */
+export function gpuFxWanted(r, search = (typeof location !== 'undefined' && location.search) || '') {
+  return !!r && r.path === 'gpu' && (!r.softwareGpu || /[?&]gpufx=1\b/.test(search || ''));
+}
 /** Whether a card has been made (with RENDERER on SOFTWARE, never). */
 export const gpuMade = () => made && !!dev;
 

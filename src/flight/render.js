@@ -456,7 +456,7 @@ export class SpaceRenderer {
   }
 
   /** The speeder's cues (the wakes' lines, the spray's puffs, the streaks): depth-tested into the raster, or noted for the card's frame to lay in (BL, render-post.js). */
-  speedCues(o) { drawSpeedCues(o, { R: this.R, BL: this.BL, W, H, FOCAL, pack, hash }); }
+  speedCues(o) { drawSpeedCues(o, { R: this.R, BL: this.BL, FX: this.FX, W, H, FOCAL, pack, hash }); }
 
   // ───────── the sky ─────────
   /** Inside a world's air: how much of the sky it fills, and its color. */
@@ -2281,7 +2281,9 @@ export class SpaceRenderer {
     const dt = this.plumeT != null ? Math.max(0, Math.min(0.1, t - this.plumeT)) : 0;
     this.plumeT = t;
     // one glowing disc, world km, its radius in m, added in where nothing nearer stands
+    const FXL = this.FX;
     const disc = (P, rm, c, a) => {
+      if (FXL) { FXL.disc(P, rm, c, a, 0.4, 70, 0.6, 1.6); return; } // (the card projects it: gpu-fx.js)
       const dx = (P[0] - cam.p[0]) * 1000, dy = (P[1] - cam.p[1]) * 1000, dz = (P[2] - cam.p[2]) * 1000;
       const z = dx * f[0] + dy * f[1] + dz * f[2];
       if (z < 0.4) return;
@@ -2560,23 +2562,29 @@ export class SpaceRenderer {
    * further the eye's ray has to run through it (to what's drawn there, or HAZE.BELT_REACH km). Added light, over everything drawn.
    */
   beltHaze(o) {
-    const dens = Math.min(1, o.rocks.length / HAZE.BELT_ROCKS);
-    if (dens <= 0.01) return;
-    const R = this.R, { cam } = o, dep = R.depth, B = R.bytes, st = o.scene.star ? o.scene.star.c : [0, 0, 0];
-    const Ld = v3.norm(v3.sub(st, cam.p)), Lf = v3.dot(Ld, cam.f), Lr = v3.dot(Ld, cam.r), Lu = v3.dot(Ld, cam.u);
-    const tn = o.rocks[0].tint || [150, 140, 128], c = mix(tn, [255, 240, 220], 0.6), g = GSCAT.BELT_DUST, ga = 1 + g * g, w = R.w, h = R.h, F = R.focal, reach = HAZE.BELT_REACH;
+    const B = this.beltParams(o);
+    if (!B) return;
+    const R = this.R, dep = R.depth, by = R.bytes, c = B.c, w = R.w, h = R.h, F = R.focal;
     for (let y = 0; y < h; y++) {
       const dy = -(y + 0.5 - h / 2) / F;
       for (let x = 0; x < w; x++) {
-        const dx = (x + 0.5 - w / 2) / F, cT = (Lf + Lr * dx + Lu * dy) / Math.sqrt(1 + dx * dx + dy * dy);
+        const dx = (x + 0.5 - w / 2) / F, cT = (B.Lf + B.Lr * dx + B.Lu * dy) / Math.sqrt(1 + dx * dx + dy * dy);
         if (cT < 0.2) continue;
-        const k = y * w + x, z = dep[k] > 0 ? Math.min(reach, 1 / (dep[k] * 1000)) : reach;
-        const gl = HAZE.BELT_K * dens * (1 - Math.exp(-z / (reach / 3))) * (Math.pow(ga / (ga - 2 * g * cT), 1.5) - 1);
+        const k = y * w + x, z = dep[k] > 0 ? Math.min(B.reach, 1 / (dep[k] * 1000)) : B.reach;
+        const gl = HAZE.BELT_K * B.dens * (1 - Math.exp(-z / (B.reach / 3))) * (Math.pow(B.ga / (B.ga - 2 * B.g * cT), 1.5) - 1);
         if (gl < 0.002) continue;
         const i4 = k * 4;
-        B[i4] += c[0] * gl; B[i4 + 1] += c[1] * gl; B[i4 + 2] += c[2] * gl;
+        by[i4] += c[0] * gl; by[i4 + 1] += c[1] * gl; by[i4 + 2] += c[2] * gl;
       }
     }
+  }
+  /** The belt haze's numbers (the CPU loop above and the card's pass, gpu-fx.js beltGain): null where the rocks are too few to show any. */
+  beltParams(o) {
+    const dens = Math.min(1, o.rocks.length / HAZE.BELT_ROCKS);
+    if (dens <= 0.01) return null;
+    const { cam } = o, st = o.scene.star ? o.scene.star.c : [0, 0, 0], Ld = v3.norm(v3.sub(st, cam.p));
+    const tn = o.rocks[0].tint || [150, 140, 128], g = GSCAT.BELT_DUST;
+    return { dens, Lf: v3.dot(Ld, cam.f), Lr: v3.dot(Ld, cam.r), Lu: v3.dot(Ld, cam.u), c: mix(tn, [255, 240, 220], 0.6), g, ga: 1 + g * g, K: HAZE.BELT_K, reach: HAZE.BELT_REACH };
   }
 
   // ───────── points of light ─────────

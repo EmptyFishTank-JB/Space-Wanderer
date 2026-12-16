@@ -37,6 +37,10 @@ import { planOcean } from './gpu-ocean.js';
 import { gpuOcean } from './gpu-ocean-draw.js';
 import { canDrawSea } from './gpu-sea.js';
 import { gpuSea } from './gpu-sea-draw.js';
+import { FxList } from './gpu-fx.js';
+import { cloudShadeField } from './gpu-clouds.js';
+import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
+import { gpuFx } from './gpu-fx-draw.js';
 import { planGround, canDrawGround } from './gpu-ground.js';
 import { gpuGround } from './gpu-ground-draw.js';
 import { groundGrids } from './ground.js';
@@ -82,7 +86,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const G = this.frameFor(o);
     if (!G) { this.stats.gpuFrame = null; return super.render(ctx, o, scale); }
     const F = G.F;
-    this.G = G; this.F = F; this.stats.gpuFrame = null; this.tailOnCard = false; this.syncs = [];
+    this.G = G; this.F = F; this.stats.gpuFrame = null; this.tailOnCard = false; this.syncs = []; this.fxLast = null;
     this.snapOn = false; if (G.X) G.X.dropSnapshot(); // (the worlds' depth is kept on the card: lensFor)
     F.deferred = true; F.poisoned = false; F.where = 'cpu'; F.resetCounts();
     let lost = false;
@@ -117,7 +121,7 @@ export class GraphicsRenderer extends SpaceRenderer {
   /** The layers of this raster's size (made once, kept). */
   layers() {
     const R = this.R;
-    if (!this.lay || this.lay.R !== R) this.lay = { R, op: new Raster(R.w, R.h, R.focal), bl: new BlendList(), dirty: false };
+    if (!this.lay || this.lay.R !== R) this.lay = { R, op: new Raster(R.w, R.h, R.focal), bl: new BlendList(), fx: new FxList(), dirty: false };
     this.lay.op.focal = R.focal; // (the lens may have changed since: the speeder's field of view)
     return this.lay;
   }
@@ -146,7 +150,7 @@ export class GraphicsRenderer extends SpaceRenderer {
   /** The layers laid into the frame on the card (the raster up first if the processor drew since): opaque, then blended. */
   flushLayers() {
     const F = this.F, lay = this.lay;
-    if (!F || !lay || (!lay.dirty && lay.bl.empty) || this.inLayer) return;
+    if (!F || !lay || (!lay.dirty && lay.bl.empty && (!lay.fx || lay.fx.empty)) || this.inLayer) return;
     try {
       F.size(this.R.w, this.R.h);
       F.upload(this.R);
@@ -156,6 +160,13 @@ export class GraphicsRenderer extends SpaceRenderer {
         lay.dirty = false;
       }
       if (!lay.bl.empty) { this.G.C.blendList(F, lay.bl); lay.bl.clear(); }
+      if (lay.fx && !lay.fx.empty) {
+        // (the particles, projected and added by the card from the camera's axes: gpu-fx-draw.js; where it fails the same ones are laid in on the processor)
+        const D = gpuFx(), ok = D && D.particles(lay.fx);
+        this.fxLast = ok ? { ...D.last } : null;
+        if (!ok) { lay.fx.toBlend(lay.bl); this.G.C.blendList(F, lay.bl); lay.bl.clear(); }
+        lay.fx.clear();
+      }
     } catch (e) { this.gpuProblem(e); }
   }
   /** The layers laid into the raster by the processor (it holds the newest pixels): the same depth tests, the same maps. */
@@ -172,6 +183,7 @@ export class GraphicsRenderer extends SpaceRenderer {
       }
       lc.fill(0); ld.fill(0); lay.dirty = false;
     }
+    if (lay.fx && !lay.fx.empty) { lay.fx.toBlend(lay.bl); lay.fx.clear(); }
     if (!lay.bl.empty) { lay.bl.replay(R); lay.bl.clear(); }
   }
   /**
@@ -274,7 +286,16 @@ export class GraphicsRenderer extends SpaceRenderer {
   giantAir(b, o) { this.cpuSync('giant air'); return super.giantAir(b, o); }
   airOver(o) { this.cpuSync('air'); return super.airOver(o); }
   drawBolts(t, A = null) { this.cpuSync('bolts'); return super.drawBolts(t, A); }
-  beltHaze(o) { this.cpuSync('belt haze'); return super.beltHaze(o); }
+  beltHaze(o) {
+    if (this.fxOn(o) && !this.fxOn(o, 'belt')) return;
+    if (this.fxOn(o)) {
+      // (the dust among the rocks added by the card from the frame's depth: no trip back)
+      const B = this.beltParams(o);
+      if (!B) return;
+      try { const F = this.F, R = this.R; this.flushLayers(); F.size(R.w, R.h); F.upload(R); this.G.X.belt(F, { ...B, focal: R.focal }); return; } catch (e) { this.gpuProblem(e); }
+    }
+    this.cpuSync('belt haze'); return super.beltHaze(o);
+  }
   spotlight(o) { this.cpuSync('lights'); return super.spotlight(o); }
   exotic(o) {
     const st = o.scene.star;
@@ -325,7 +346,14 @@ export class GraphicsRenderer extends SpaceRenderer {
     const Rm = c.body.R * 1000, pow2 = (v) => 2 ** Math.round(Math.log2(v)), grids = c.grids;
     const Tmax = pow2(grids[grids.length - 1].g * 4000), origin = { Rm, u0: Math.floor((grids[0].cu * Rm) / Tmax) * Tmax, w0: Math.floor((grids[0].cv * Rm) / Tmax) * Tmax };
     const landC = mul(c.pal.land || c.pal.base || [120, 110, 100], 0.9);
-    const run = { plan, view: { W: R.w, H: R.h, focal: R.focal }, origin, sink, c: { ...c, landC } };
+    // (the card's own light, where the effects are on: the lamps' pools per pixel, the clouds' shadows from a coarse field of the same cloud field the sky and the sea use)
+    let fx = null;
+    if (this.fxOn(o)) {
+      const cloudC = { body: c.body, tex: c.tex, eyeB: c.eyeB, fB: c.fB, rB: c.rB, uB: c.uB, Lb: c.Lb, overG: c.overG, cloudOff: ((c.body.spin * 0.35) / (Math.PI * 2)) * 384 };
+      const cloud = !this.fxOn(o, 'clouds') ? false : cloudShadeField(cloudC, { W: R.w, H: R.h, focal: R.focal }, this.cloudBuf || (this.cloudBuf = new Uint8Array((CLOUD_NODES + 1) * (CLOUD_NODES_H + 1))));
+      fx = { cloud: cloud ? this.cloudBuf : null, lamps: this.fxOn(o, 'lamps') };
+    }
+    const run = { plan, view: { W: R.w, H: R.h, focal: R.focal }, origin, sink, fx, c: { ...c, landC } };
     const ok = G.drawGround(R, run, o);
     this.stats.gpuGround = { ok, reason: ok ? '' : `the card failed: ${G.error || '?'}`, ms: +(performance.now() - t0).toFixed(2), ...(G.last || {}), px: R.w * R.h };
     return ok ? { tris: G.last.tris } : false;
@@ -343,11 +371,13 @@ export class GraphicsRenderer extends SpaceRenderer {
    */
   groundLate(near, o, air) {
     this.gplan = null;
-    if (!(this.F && o.post && o.post.gpu && o.post.ground) || !gpuGround()) return false;
+    // (a world whose water the card draws, its ground the processor's or none (a water race over open sea): the ball first too, so the sea goes into the frame after it and nothing is brought back)
+    const seaLate = !!(this.fxOn(o) && o.post.sea && near.body.seas && gpuSea());
+    if (!(this.F && o.post && o.post.gpu && o.post.ground) || !gpuGround()) return seaLate;
     const c = this.groundNumbers(near, o, air);
-    if (!c) return false;
+    if (!c) return seaLate;
     const P = this.groundPlan(c);
-    if (!P.ok) return false;
+    if (!P.ok) return seaLate;
     this.gplan = { o, P };
     return true;
   }
@@ -377,7 +407,16 @@ export class GraphicsRenderer extends SpaceRenderer {
     return this.seaShareBuf;
   }
   /** The speeder's cues (wakes, spray, streaks) are blended over the frame on the card where it's the one GPU frame (laid in by depth with the rest, over the water). */
-  speedCues(o) { return this.F ? this.inBlend(() => super.speedCues(o)) : super.speedCues(o); }
+  speedCues(o) { if (this.fxOn(o) && !this.fxOn(o, 'particles')) return; return this.fxOn(o) ? this.inFx(() => super.speedCues(o)) : this.F ? this.inBlend(() => super.speedCues(o)) : super.speedCues(o); }
+  /** Whether this frame's effects are the card's (o.post.raceFx: gpuFxWanted) and the card can draw them. */
+  fxOn(o, part = null) { return !!(this.F && o.post && o.post.gpu && o.post.raceFx && this.G && this.G.X && gpuFx() && !(part && o.post.fxSkip && o.post.fxSkip.includes(part))); } // (part: one effect left out, for the checks that look at each on its own: o.post.fxSkip)
+  /** What fn records goes into the particle list (world space: the card projects it), not the blend layer. */
+  inFx(fn) {
+    const lay = this.layers(), R = this.R;
+    lay.fx.begin(this.o.cam, R.w, R.h, R.focal);
+    this.FX = lay.fx;
+    try { return fn(); } finally { this.FX = null; }
+  }
   /** The orbit lines and the gravity wells are blended over what's drawn (a layer, laid in before the hole and the models are drawn over them). */
   orbits(o) { return this.inBlend(() => super.orbits(o)); }
   wells(o) { this.inBlend(() => super.wells(o)); this.flushLayers(); }
@@ -390,7 +429,7 @@ export class GraphicsRenderer extends SpaceRenderer {
   station(o, st) { return this.F ? this.inOpaque(() => super.station(o, st)) : super.station(o, st); }
   rocks(o) { return this.F ? this.inOpaque(() => super.rocks(o)) : super.rocks(o); }
   cockpit(o) { return this.F ? this.inOpaque(() => super.cockpit(o)) : super.cockpit(o); }
-  plumes(o) { return this.inBlend(() => super.plumes(o)); }
+  plumes(o) { if (this.fxOn(o) && !this.fxOn(o, 'particles')) return; return this.fxOn(o) ? this.inFx(() => super.plumes(o)) : this.inBlend(() => super.plumes(o)); }
   beams(o) { return this.inBlend(() => super.beams(o)); }
   halos(o) { return this.inBlend(() => super.halos(o)); }
   dust(o) { return this.inBlend(() => super.dust(o)); }
@@ -559,14 +598,18 @@ export class GraphicsRenderer extends SpaceRenderer {
   /** The ships' shadows on the ground: the graphics settings' SHADOWS. */
   shadows(o) {
     if (o.post && !o.post.shadows) return;
+    if (this.fxOn(o) && !this.fxOn(o, 'shadows')) return;
     if (this.F && this.shadowsWould(o)) {
       // (the shadows darken the ground: on the card, a mask of each ship's cast triangles where the frame's depth is the ground's, then darkened there; over water, or more ships than the card's frame takes, the processor's, the frame brought back)
-      const X = this.G.X, casts = X && !this.seaSun ? this.shadowCasts(o) : null;
-      if (casts && casts.length <= 6) {
+      const X = this.G.X, fx = this.fxOn(o), water = !!this.seaSun, cardSea = water && this.seaSun === this.seaShareBuf;
+      // (the card's shadows: any number of racers, and over the water the card drew; the stage before took six, on the ground only)
+      const casts = X && (fx ? !water || cardSea : !water) ? this.shadowCasts(o) : null;
+      if (casts && (fx || casts.length <= 6)) {
         try {
           const F = this.F, R = this.R;
           this.flushLayers(); F.size(R.w, R.h); F.upload(R);
-          for (const { tris, k } of casts) X.shadow(F, tris, k);
+          if (fx) X.shadows(F, casts, { water: cardSea, scale: this.scale });
+          else for (const { tris, k } of casts) X.shadow(F, tris, k);
           return;
         } catch (e) { this.gpuProblem(e); }
       }

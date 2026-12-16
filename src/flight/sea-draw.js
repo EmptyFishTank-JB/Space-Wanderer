@@ -578,7 +578,7 @@ export function waterMottle(fu, fv, footM, rKm, seed, c) {
 }
 const OT = [0, 0];
 /** How many texels (fu, fv) an offset (ox, oy, oz) km from the point (tx, ty, tz) moves (to first order): into out. */
-function offTexel(tx, ty, tz, ox, oy, oz, rKm, out) {
+export function offTexel(tx, ty, tz, ox, oy, oz, rKm, out) {
   let r2 = tx * tx + ty * ty;
   if (r2 < 0.0025) r2 = 0.0025;
   const rr = Math.sqrt(r2);

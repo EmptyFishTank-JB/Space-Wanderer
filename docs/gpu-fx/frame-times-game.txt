@@ -1,0 +1,11 @@
+course          path             frames  avg ms  p95 ms  max ms  particles  lines  fx KB  readbacks/uploads  syncs
+built raceway   cpu                 137    34.7    63.8   135.9          -      -      -                 -  -
+built raceway   gpu stages 1-3       65    95.8   131.0   197.3          -      -      -               0/5  none
+built raceway   gpu + effects        75    85.1   116.0   139.5       3831    195    189               0/4  none
+ground circuit  cpu                 175    26.1    35.5    85.3          -      -      -                 -  -
+ground circuit  gpu stages 1-3       89    68.3    82.2   111.3          -      -      -               1/3  belt haze
+ground circuit  gpu + effects        80    78.2    98.8   117.5       3416    167    168               0/4  none
+water race      cpu                  59    92.9   136.1   157.5          -      -      -                 -  -
+water race      gpu stages 1-3       27   550.0   624.6   627.0          -      -      -               2/4  world, shadows
+water race      gpu + effects        27   574.6   631.1   648.6       3958    541    211               0/6  none
+(headless Chromium on SwiftShader, a SOFTWARE card: the processor stands in for the card, so its times are no guide to a real one, which was not available; 6 s of a driven race each, 960x540 page, picture at 320x180; gpu stages 1-3: the models, track, sea and ground on the card, the effects as before; gpu + effects: &gpufx=1)
