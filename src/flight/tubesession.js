@@ -27,7 +27,7 @@ import { craftSpec, isVehicle, chaseHint, stepSwivel, screenLength, pickLod, tri
 import { newSkids, stepSkids, skidDrop } from '../vehicles/skids.js';
 import { viewsOf, airOf } from './racesession.js';
 import { hasCockpit, COCKPIT, EYE_PITCH } from '../vehicles/cockpit.js';
-import { newOccupants, occupantModels, controlsOf, outsideTriangles } from './occupants.js';
+import { newOccupants, occupantModels, controlsOf, outsideTriangles, INTERIOR_MAX } from './occupants.js';
 
 const D2R = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -271,11 +271,11 @@ export class TubeSession {
       } else cand.push({ r, m, d, px: 999, tris: 0 });
     });
     // (the budget: the nearest first; a rival that would go over takes the light model, one only a few pixels long the plain slab, one that is a speck is left out; the player's own craft is not counted against the rivals')
-    let rivalTris = 0, ownTris = 0;
+    let rivalTris = 0, ownTris = 0, inside = 0; // (inside: the rivals given a cockpit and a pilot so far, the nearest first: INTERIOR_MAX)
     for (const q of cand.sort((a, b) => a.d - b.d)) {
       const { r, m } = q;
       // (the cockpit and the pilot seated in it, src/flight/occupants.js: the player's in the cockpit view the full level with live screens; seen from outside the light one, counted in the rivals' triangles)
-      const occ = () => occupantModels({ O: this.occ, r, ctl: controlsOf(r.c, r.player ? this.input : null, m.skid), look: this.look, cockpit: cockpitView, close: this.viewName === 'show' && !!(this.showCam && this.showCam.close), hud: r.player && (cockpitView || this.viewName === 'show' && !!(this.showCam && this.showCam.close)) ? { ...hud, top: hud.top ?? r.c.P.top } : null, t: this.t, px: m.px }, m);
+      const occ = (interior = true) => occupantModels({ interior, O: this.occ, r, ctl: controlsOf(r.c, r.player ? this.input : null, m.skid), look: this.look, cockpit: cockpitView, close: this.viewName === 'show' && !!(this.showCam && this.showCam.close), hud: r.player && (cockpitView || this.viewName === 'show' && !!(this.showCam && this.showCam.close)) ? { ...hud, top: hud.top ?? r.c.P.top } : null, t: this.t, px: m.px }, m);
       if (r.player) { ownTris += q.tris; out.push(m); if (m.craft) out.push(...occ()); continue; }
       if (m.craft) {
         if (m.lod === 0 && rivalTris + q.tris > RACER_TRIS) { m.lod = 1; this.lods.set(r.id, 1); q.tris = triangleCount(r.craft, 1); m.tris = q.tris; }
@@ -283,7 +283,11 @@ export class TubeSession {
         if (q.px < RACER_SLAB_PX || rivalTris + q.tris > RACER_TRIS * 2) { delete m.craft; delete m.lod; delete m.swivel; m.skid = 0; q.tris = 0; } // (a few pixels long, or no triangles left: the slab)
       }
       rivalTris += q.tris; out.push(m);
-      if (m.craft && rivalTris + outsideTriangles() <= RACER_TRIS * 2) { const O2 = occ(); rivalTris += O2.length ? outsideTriangles() : 0; out.push(...O2); }
+      if (m.craft) {
+        const room = inside < INTERIOR_MAX && rivalTris + outsideTriangles() <= RACER_TRIS * 2, O2 = occ(room); // (the nearest few only; the others have the opaque glass and the hull's parts behind it left out)
+        if (O2.length) { inside++; rivalTris += outsideTriangles(); }
+        out.push(...O2);
+      }
     }
     const racerTris = rivalTris + ownTris;
     this.racerTris = racerTris;

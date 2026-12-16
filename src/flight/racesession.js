@@ -20,7 +20,7 @@ import { hash } from '../render/gfx.js';
 import { craftSpec, isVehicle, chaseHint, stepSwivel, screenLength, pickLod } from '../vehicles/model.js';
 import { newSkids, stepSkids, skidDrop } from '../vehicles/skids.js';
 import { hasCockpit, COCKPIT, EYE_PITCH } from '../vehicles/cockpit.js';
-import { newOccupants, occupantModels, controlsOf } from './occupants.js';
+import { newOccupants, occupantModels, controlsOf, interiorRacers } from './occupants.js';
 import * as WM from './watermesh.js';
 import { roguesNear, crestLine, rogueHeight } from './watersurface.js';
 
@@ -328,6 +328,7 @@ export class RaceSession {
     const out = [], tr = this.track, race = this.race;
     // (the track's small pieces (gates, buoys, pylons, chevrons) go to the card as models whose meshes the card keeps for the race; a built raceway's deck chunks are handed over by builtModels)
     this.trackHand = this.gpuTrack ? { key: tr, kind: tr.built ? 'built' : tr.water ? 'water' : 'ground', chunks: [], cpu: () => [] } : null;
+    const occ = []; // (the hulls first: the inside goes to the nearest few rivals only, which the pictures' lengths say)
     race.racers.forEach((r, i) => {
       if (r.player && hideOwn) return;
       const c = r.c, veh = isVehicle(r.craft), P = this.world(veh ? this.modelPose(c, r.craft) : this.pose(c));
@@ -342,9 +343,11 @@ export class RaceSession {
         const sk = this.skids.get(r.id); m.skid = sk ? sk.t : 0; // (the skids: 0 down .. 1 stowed)
       }
       out.push(m);
-      // the cockpit and the pilot seated in it (src/flight/occupants.js): from outside the light level, in the cockpit view the full one with live screens
-      if (veh) out.push(...occupantModels({ O: this.occ, r, ctl: controlsOf(c, r.player ? this.input : null, m.skid), look: this.look, cockpit: cockpitView, close: this.viewName === 'show' && !!(this.showCam && this.showCam.close), hud: r.player && (cockpitView || this.viewName === 'show' && !!(this.showCam && this.showCam.close)) ? { ...hud, top: hud.top ?? c.P.top } : null, t: this.t, px: m.px }, m));
+      if (veh) occ.push({ r, c, m });
     });
+    const inner = interiorRacers(occ.map(({ r, m }) => ({ id: r.id, px: m.px, player: r.player, craft: r.craft })));
+    // the cockpit and the pilot seated in it (src/flight/occupants.js): from outside the light level, in the cockpit view the full one with live screens
+    for (const { r, c, m } of occ) out.push(...occupantModels({ O: this.occ, r, ctl: controlsOf(c, r.player ? this.input : null, m.skid), look: this.look, cockpit: cockpitView, close: this.viewName === 'show' && !!(this.showCam && this.showCam.close), hud: r.player && (cockpitView || this.viewName === 'show' && !!(this.showCam && this.showCam.close)) ? { ...hud, top: hud.top ?? c.P.top } : null, t: this.t, px: m.px, interior: inner.has(r.id) }, m));
     // the gates ahead (and the one behind), the next lit
     const next = nextGate(race, this.player), nk = next ? next.k : -1, lit = race.phase === 'grid' ? (race.t > -1 ? 4 : Math.max(0, Math.min(3, Math.floor(3 - (-race.t - 1) * 1)))) : 0;
     this.nextK = nk; this.startLit = lit; // (the water course's marks: the next gate's checkpoint towers glow, the grid's start lights)
