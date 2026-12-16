@@ -33,7 +33,8 @@
       "tile": [
         "."
       ],
-      "tileMeters": 1
+      "tileMeters": 1,
+      "player": "paint"
     },
     "mechanical": {
       "label": "Bare mechanical metal",
@@ -148,6 +149,18 @@
         "."
       ],
       "tileMeters": 1
+    },
+    "side_glow": {
+      "label": "Side thruster throat: dark until it fires, then its lit color",
+      "color": "#95adb8",
+      "palette": {
+        ".": "#95adb8"
+      },
+      "tile": [
+        "."
+      ],
+      "tileMeters": 1,
+      "lit": "#cef3ff"
     }
   }
 }
