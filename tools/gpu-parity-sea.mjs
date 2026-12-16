@@ -10,7 +10,7 @@ import { encodePng, decodePng } from './png.mjs';
 
 const fmt = (x, d = 1) => (x == null ? '-' : x.toFixed(d));
 
-export async function runSea({ browser, base, page, want, scales, reps, shotsDir }) {
+export async function runSea({ browser, base, page, want, scales, reps, shotsDir, timesFile }) {
   let failed = false;
   const p = await page('/dev/gpu-parity.html?renderer=gpu&gpusea=1');
   await p.waitForFunction(() => window.paritySeaReady, null, { timeout: 240000 });
@@ -34,6 +34,19 @@ export async function runSea({ browser, base, page, want, scales, reps, shotsDir
     for (const [n, ok] of r.verdicts) console.log(`${ok ? 'PASS' : 'FAIL'} ${r.shot} ${r.s}x: ${n}`);
     if (r.verdicts.some(([, ok]) => !ok)) { failed = true; if (r.sea && r.sea.reason) console.log(`  the card said: ${r.sea.reason}`); if (r.cmp.first) console.log(`  first >24 at ${r.shot} ${r.s}x: pixel ${r.cmp.first[0]},${r.cmp.first[1]} cpu ${r.cmp.first[2]} gpu ${r.cmp.first[3]} z ${r.cmp.first[4]} vs ${r.cmp.first[5]}`); }
   }
+  if (timesFile) {
+    // the frame times, the processor's against the card's, per scene: honest about what the card here is
+    const head = `${out.renderer || '-'}: ${out.decision.softwareGpu ? 'a SOFTWARE card (SwiftShader): the processor standing in for a card, so the card\'s times say what the path costs to emulate and what it sends, not what a real card would take' : 'a real card'}`;
+    const lines = [`the near sea on the processor (sea-draw.js SeaPass) and on the card (gpu-sea.js), headless Chromium, ${head}`, `medians of ${reps} frames (ms) at render scale 1 and 2, the picture 320 x 180 at 1x; frame = the whole draw of the flight renderer (sky, ground, sea, models, cues); sea = the sea's own part (the processor's SeaPass: setup, march and shade; the card's: wind grids' FFT on the processor + upload + the passes, as the page sees them, which on a software card runs on the processor too)`, ''];
+    const cw = [10, 3, 8, 8, 6, 7, 9, 9, 8, 8];
+    const row = (a) => a.map((v, i) => (i === 0 ? String(v).padEnd(cw[i]) : String(v).padStart(cw[i]))).join('  ');
+    lines.push(row(['scene', 's', 'patches', 'rings', 'draws', 'up KB', 'cpu frame', 'gpu frame', 'cpu sea', 'gpu sea']));
+    for (const r of out.results) { const se = r.sea || {}; lines.push(row([r.shot, r.s, se.patches ?? '-', se.levels ?? '-', se.draws ?? '-', se.bytes != null ? fmt(se.bytes / 1024, 0) : '-', fmt(r.ms.swFrame), fmt(r.ms.gpFrame), fmt(r.ms.swSea), fmt(r.ms.gpSea)])); }
+    lines.push('', 'rings: the clipmap\'s rings (the first a 96 x 96 grid of 1 m cells, each next twice the cell); draws: the sea\'s draw calls (the nodes\' pass, the mesh\'s one instanced call, the far sea, the sky\'s clouds); up KB: bytes sent a frame (the two wind grids\' mips of each patch as float textures, the two uniform blocks); nothing else is sent, and nothing comes back.');
+    fs.mkdirSync(path.dirname(path.resolve(timesFile)), { recursive: true });
+    fs.writeFileSync(timesFile, `${lines.join('\n')}\n`);
+    console.log(`times in ${timesFile}`);
+  }
   // the ways back
   const lost = await p.evaluate(() => window.paritySea.lost());
   const idem = (x) => x.diff === 0;
@@ -49,6 +62,20 @@ export async function runSea({ browser, base, page, want, scales, reps, shotsDir
   const a1 = at[1].sea, a2 = at[2].sea, resOk = a1 && a2 && a1.ok && a2.ok && a1.levels === a2.levels && a1.quads === a2.quads && at[2].w === 2 * at[1].w && at[2].focal === 2 * at[1].focal;
   console.log(`${resOk ? 'PASS' : 'FAIL'} resolution: seaDay at ${at[1].w}x${at[1].h} (focal ${fmt(at[1].focal, 0)}) and at ${at[2].w}x${at[2].h} (focal ${fmt(at[2].focal, 0)}) hands the card the same clipmap (${a1 && a1.levels} rings, ${a1 && a1.quads} quads)`);
   failed ||= !resOk;
+  // the near sea in the one GPU frame
+  const one = await p.evaluate(() => window.paritySea.oneFrame('seaDay'));
+  // (the ground is the processor's: the frame comes back once for it, at the worlds' step, before the sea's pass; the sea itself brings nothing back)
+  const oneOk = one.ok && one.alone && one.captured && one.le8 >= 98 && one.frame && one.frame.readbacks <= 1 && (one.frame.syncs || []).every((x) => /^world/.test(x));
+  console.log(`${oneOk ? 'PASS' : 'FAIL'} one GPU frame: the near sea drawn in the frame kept on the card (sea on the card ${one.ok}); the frame's end read back by capture(): ${fmt(one.le8, 2)}% within 8 of the pass drawn alone; the frame's trips: ${one.frame ? `${one.frame.uploads} upload(s), ${one.frame.readbacks} readback(s), ${one.frame.passes} pass(es), syncs ${JSON.stringify(one.frame.syncs)}` : '-'}`);
+  failed ||= !oneOk;
+  // the handoff to the far ocean
+  const h = await p.evaluate(() => window.paritySea.handoff());
+  if (h) {
+    // (the processor's own step there, from its ground to the far ocean, is the bar: the card's is no worse)
+    const hOk = !!(h.near && h.near.ok && h.far && h.far.ok && h.nearVsFar.tileOk >= h.cpuNearVsFar.tileOk - 2 && h.nearVsFar.mean <= h.cpuNearVsFar.mean + 1);
+    console.log(`${hOk ? 'PASS' : 'FAIL'} handoff: Earth 299 km up (the near sea's pass on the card: ${h.near && h.near.ok}) and 301 km up (the far ocean's: ${h.far && h.far.ok}): ${fmt(h.nearVsFar.tileOk, 1)}% of the 8 x 8 tiles within 6 levels, mean error ${fmt(h.nearVsFar.mean, 1)} levels, tile max ${fmt(h.nearVsFar.tileMax, 0)} (the processor's 299 km against the far ocean: ${fmt(h.cpuNearVsFar.tileOk, 1)}%, mean ${fmt(h.cpuNearVsFar.mean, 1)}; the card's 299 km against the processor's: ${fmt(h.nearVsCpu.tileOk, 1)}%, mean ${fmt(h.nearVsCpu.mean, 1)})`);
+    failed ||= !hOk;
+  }
   await p.context().close();
 
   if (shotsDir) {

@@ -385,7 +385,7 @@ void seaInit() {
 
 /** The whole sea's pixel (sea-draw.js pixel()): the point q on the water (the eye's frame), its slow terms, the cell; into c, the depth's reciprocal replaced (izOver > 0) where the clouds hide the water. */
 const PIXEL = `
-vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockN, out float izOver) {
+vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izOver) {
   izOver = 0.0;
   vec3 E = eyeP(), v0 = q - E;
   float dist = length(v0), H = uS[SH_EYE].x, Rm = uS[SH_EYE].y;
@@ -398,6 +398,8 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockN, out float izOv
   float mu = max(-dot(v, u), 0.0005);
   float lamG = dot(L, u), foot0 = dist / uS[SH_VIEW].w, rho = sqrt(q.x * q.x + q.y * q.y);
   float footA = foot0 / slantG(mu);
+  // (the processor shades a pixel a block of two by two cells (and four by four where the pixel is 3 m across) when it is 0.3 m across or more on the water, and reads the clouds' sheet as wide as the block: sea-draw.js blended)
+  float blockN = footA >= 3.0 ? 4.0 : footA >= 0.3 ? 2.0 : 1.0;
   int fl = int(uS[SH_FLG].x + 0.5);
   bool waves = (fl & SF_WAVES) != 0, above = (fl & SF_ABOVE) != 0, clouds = (fl & SF_CLOUDS) != 0;
   float wFar = !waves || rho >= S_FAR_M ? 1.0 : smv((footA - S_FOOT_NEAR) / (S_FOOT_FAR - S_FOOT_NEAR));

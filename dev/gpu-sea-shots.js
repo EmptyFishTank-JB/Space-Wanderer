@@ -1,6 +1,8 @@
 // The near sea's parity shots (dev/gpu-parity.html, tools/gpu-parity.mjs sea; tests/gpu-sea.test.mjs): the scenes where the processor draws the near sea (sea-draw.js SeaPass), each a
 // frame of the flight renderer from a camera over the water, drawn twice from the same scene, camera and time: RENDERER on SOFTWARE (SeaPass) and on GPU (gpu-sea.js, `?gpusea=1`).
 //   seaDay        Earth, 28 m over open water by day, the sun high, looking across the swell: the sea's texture, the sky's clouds in it, the horizon, the clouds' underside
+//   seaHandoff    Earth 299 km up (and, in the parity page's handoff check, 301 km): where the near sea hands over to the far ocean
+//   seaClouds     Earth under a cover of clouds: their underside over the sky, their shadows on the water and their reflection in it
 //   seaGlint      the same low, the sun 5 degrees over the horizon ahead: the terminator's glint (the sun's column in the water, sunSoft's soft ending of the light)
 //   seaStation   the ocean station's pads from the sea 34 m up, its hull, pads, tower and rig standing in the water
 //   seaRace     a water race: the buoys on their sides, the gates, a rival, the speeder's wake and spray
@@ -13,6 +15,7 @@ import { systemScene, advance, v3, rotate, fromBody } from '../src/flight/world3
 import { ortho } from '../src/flight/craft.js';
 import { skyFor } from '../src/render/sky.js';
 import { seaMaskOf, wetFrac, texelOf, anchorsAt } from '../src/flight/sea.js';
+import { bodyTexture, TEX_W } from '../src/render/celestial.js';
 import { trackFromSpec } from '../src/flight/racetrack.js';
 import { RaceSession } from '../src/flight/racesession.js';
 import { mavisAt } from '../src/space/authored.js';
@@ -22,7 +25,7 @@ import { oceanScene, place, IDLE } from './gpu-races-shots.js';
 const D2R = Math.PI / 180;
 
 /** A point alt km over a world where the star stands `sun` degrees over the horizon, the first open-water one on the circle round the star's axis (phi from phi0 by 7 degrees); null if none. */
-function seaPoint(b, sun, alt, phi0 = 100) {
+function seaPoint(b, sun, alt, phi0 = 100, cloudy = false) {
   const Ld = v3.norm(v3.mul(b.c, -1)), side = v3.norm(v3.cross(Ld, [0, 0, 1])), third = v3.cross(Ld, side), e = sun * D2R, M = seaMaskOf(b), [e1, e2, ax] = b.basis;
   for (let k = 0; k < 52; k++) {
     const phi = (phi0 + k * 7) * D2R, dir = v3.add(v3.mul(side, Math.cos(phi)), v3.mul(third, Math.sin(phi)));
@@ -32,6 +35,11 @@ function seaPoint(b, sun, alt, phi0 = 100) {
     const east = v3.norm(v3.cross(up, [0, 0, 1])), north = v3.cross(east, up), d = 40 / b.R;
     let wet = at(up) >= 1 && anchorsAt(b, rotate(up, b.axis, -b.spin), []).length === 1; // (one patch's sea: the card draws no band where two meet)
     for (let q = 0; q < 8 && wet; q++) { const a = (q / 8) * Math.PI * 2; wet = at(v3.norm(v3.add(up, v3.add(v3.mul(east, Math.cos(a) * d), v3.mul(north, Math.sin(a) * d))))) >= 1; }
+    if (wet && cloudy) {
+      // (under a good cover of the map's clouds: the sheet over the sky and the water's shadows)
+      const tex = bodyTexture(b.b, b.texSeed), [fu, fv] = texelOf(b, rotate(up, b.axis, -b.spin));
+      wet = !!tex.clouds && tex.clouds[Math.round(fv) * TEX_W + Math.round(fu)] > 170;
+    }
     if (wet) return { up, phi: phi / D2R, p: v3.add(b.c, v3.mul(up, b.R + alt)) };
   }
   return null;
@@ -54,8 +62,17 @@ export async function seaShots(data) {
     out.push(s); return s;
   };
   // (a day point: the star 50 degrees up; a sunset one: 5 degrees, the camera looking toward it, over open water)
-  const day = seaPoint(earth, 50, 0.028, 100), dusk = seaPoint(earth, 5, 0.028, 100);
+  const day = seaPoint(earth, 50, 0.028, 100), dusk = seaPoint(earth, 5, 0.028, 100), cloudy = seaPoint(earth, 35, 0.028, 100, true);
   if (day) still('seaDay', 'open', 'Earth, 28 m over open water by day (the star 50 degrees up), looking across the wind: the swell and the wind sea, the clouds mirrored in it, the horizon haze, the clouds\' underside over the sky', sc, sky, lookFrom(earth, day, 80, 3));
+  // the handoff: the same eye over open water 299 km up (under the ground's own world's altitude: its mesh and the near sea's pass) and 301 km up (the far ocean's pass), looking 18 degrees down toward the horizon
+  const high = seaPoint(earth, 40, 299, 100);
+  if (high) {
+    const at = (alt) => lookFrom(earth, { up: high.up, p: v3.add(earth.c, v3.mul(high.up, earth.R + alt)) }, 70, -18);
+    const s = { name: 'seaHandoff', kind: 'high', why: 'Earth 299 km up over open water, looking 18 degrees below the horizon: just under the altitude (300 km) where the ground\'s own world hands over to the far ocean: the near sea\'s pass with the clouds\' sheet under the eye, the haze, the limb and the air\'s rim', t: 12.5, scene: sc, sky };
+    s.opts = (gpu, alt = 299) => ({ scene: sc, sky, cam: at(alt), t: 12.5, orbits: false, models: [], rocks: [], lamps: [], figures: false });
+    out.push(s);
+  }
+  if (cloudy) still('seaClouds', 'open', 'Earth, 28 m over open water under a good cover of its clouds (the star 35 degrees up): the clouds\' underside over the sky (the sheet 2 km up, lit by the sky and the sun, through the haze), their shadows on the water and their reflection in it', sc, sky, lookFrom(earth, cloudy, 60, 14));
   if (dusk) still('seaGlint', 'open', 'Earth, 28 m over open water at sunset (the star 5 degrees over the horizon), looking toward it: the glint\'s column on the water, the soft end of the sun\'s light (sunSoft), the terminator', sc, sky, lookFrom(earth, dusk, 8, 2));
 
   // the water race, and the ocean station: the course round the station, the camera over the sea

@@ -78,7 +78,8 @@ export function gridPlan(F1, H, G = GRID) {
   let levels = 1;
   while (levels < G.maxLevels && (G.G / 2) * cell * 2 ** (levels - 1) < reach) levels++;
   const half = (G.G / 2) * cell * 2 ** (levels - 1), quads = G.G * G.G + (levels - 1) * 3 * (G.G * G.G) / 4;
-  return { cell, G: G.G, levels, reach, half, quads, tris: quads * 2, ringQuads: (3 * G.G * G.G) / 4, draws: levels > 1 ? 2 : 1 };
+  // (quads: those that are left once each ring's middle is given to the finer level; issued: the draw call's, the middles' quads collapsed in the vertex shader; the sea's draw calls: the mesh's one, the far sea's, the nodes' and the sky's)
+  return { cell, G: G.G, levels, reach, half, quads, issued: levels * G.G * G.G, tris: quads * 2, ringQuads: (3 * G.G * G.G) / 4, draws: levels > 1 ? 2 : 1 };
 }
 
 /** The level a plane distance d (m, along an axis) falls in, and its cell: the first whose half-width holds it. */
@@ -186,7 +187,12 @@ export function waveAmax(A0, O, mt) {
     if (Math.abs(h) > top) top = Math.abs(h);
   }
   let wind = 0;
-  for (const c of O.cascades) { const H = c.S.mips[0].h; let a = 0; for (let o = 0; o < H.length; o++) { const v = H[o] < 0 ? -H[o] : H[o]; if (v > a) a = v; } wind += a; }
+  for (const c of O.cascades) {
+    const H = c.surface(mt, O.foamK).mips[0].h; // (kept for mt: the frame's own upload has worked it out already)
+    let a = 0;
+    for (let o = 0; o < H.length; o++) { const v = H[o] < 0 ? -H[o] : H[o]; if (v > a) a = v; }
+    wind += a;
+  }
   return Math.max(0.3, top + wind);
 }
 

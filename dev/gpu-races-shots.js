@@ -31,17 +31,19 @@ export function place(rs, pt, lat = 0) {
   rs.player.hold = 0; rs.player.graceT = 3; if (rs.lag) rs.lag.q = null;
 }
 
-/** The ocean station's scene, found as the water tests find it: the first nearby system with one. */
+let OCEAN_AT = null; // (the system found, kept: only the scene is made again for another moment)
+/** The ocean station's scene at mission time mt, found as the water tests find it: the first nearby system with one. */
 export async function oceanScene(data, mt = 3e6) {
-  const { createInitialState } = await import('../src/sim/index.js');
-  const st = createInitialState(data, { seed: 'ocean-station-tests' });
-  for (const c of neighbors(st.space.galaxySeed, st.space.pos, 400, data.space)) {
-    if (basesIn(st.space.galaxySeed, c.id, data.space).some((x) => x.ocean)) {
-      const scene = systemScene(st.space.galaxySeed, c.id, data.space, mt), base = scene.bases.find((b) => b.ocean);
-      return { scene, base, body: scene.byId[base.bodyId], sky: skyFor(st.space.galaxySeed, scene.sys, data.space) };
+  if (!OCEAN_AT) {
+    const { createInitialState } = await import('../src/sim/index.js');
+    const st = createInitialState(data, { seed: 'ocean-station-tests' });
+    for (const c of neighbors(st.space.galaxySeed, st.space.pos, 400, data.space)) {
+      if (basesIn(st.space.galaxySeed, c.id, data.space).some((x) => x.ocean)) { OCEAN_AT = { seed: st.space.galaxySeed, id: c.id }; break; }
     }
   }
-  return null;
+  if (!OCEAN_AT) return null;
+  const scene = systemScene(OCEAN_AT.seed, OCEAN_AT.id, data.space, mt), base = scene.bases.find((b) => b.ocean);
+  return { scene, base, body: scene.byId[base.bodyId], sky: skyFor(OCEAN_AT.seed, scene.sys, data.space) };
 }
 
 /** The shots, built (the heavy setup once). */

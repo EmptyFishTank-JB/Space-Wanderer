@@ -6,13 +6,14 @@
 import { loadData } from '../src/load.js';
 import { GraphicsRenderer } from '../src/flight/render-post.js';
 import { gpuDecide, gpuDevice, gpuSeaWanted } from '../src/render/gpu/context.js';
-import { gpuSea } from '../src/flight/gpu-sea-draw.js';
+import { gpuOceanReal } from '../src/flight/gpu-ocean-draw.js';
+import { setGpuOceanForTest } from '../src/flight/gpu-ocean-draw.js';
+import { COST_OCEAN, OCEAN_LIMITS } from '../src/flight/gpu-ocean.js';
 import { drawPicture } from '../src/render/film.js';
 import { W as W0, H as H0 } from '../src/render/gfx.js';
 import { seaShots } from './gpu-sea-shots.js';
 import { gpuModels } from '../src/flight/gpu-models-draw.js';
 import { COST } from '../src/flight/gpu-models.js';
-import { EQUAL_TUNE } from '../src/flight/gpu-track.js';
 
 const median = (a) => { const s = a.filter((x) => x != null).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : null; };
 const tick = () => new Promise((ok) => setTimeout(ok, 0));
@@ -25,12 +26,12 @@ export async function installSeaParity() {
   const canvasAt = (s, key) => canvases[`${key}:${s}`] || (canvases[`${key}:${s}`] = Object.assign(document.createElement('canvas'), { width: Math.round(W0 * s), height: Math.round(H0 * s) }));
   const sw = new GraphicsRenderer(), gp = new GraphicsRenderer();
   /** One frame of a shot: gpu false is the processor's (SeaPass), true the card's (the near sea asked for, the models' cost made always worth it). Its time (ms). */
-  function frame(r, shot, s, gpu, key, sea = gpu) {
+  function frame(r, shot, s, gpu, key, sea = gpu, one = false) {
     const G = gpu ? gpuModels() : null, cost = G && G.cost;
     if (G) G.cost = COST.always;
     try {
       const c = canvasAt(s, key), o = shot.opts(gpu), t0 = performance.now();
-      r.render(c.getContext('2d'), { ...o, post: { ...POST, gpu, sea } }, s);
+      r.render(c.getContext('2d'), { ...o, post: { ...POST, gpu, sea, ...(one ? { frame: true } : {}) } }, s);
       return performance.now() - t0;
     } finally { if (G) G.cost = cost; }
   }
@@ -77,7 +78,7 @@ export async function installSeaParity() {
    *   station, race (models in it) the same on the water, the models themselves the same pixels either way (the card's models pass)
    *   coast                        the card hands it back: the picture is the processor's, byte for byte
    */
-  const TOL = { open: { cov: 0.6, tile: 85, mean: 14 }, station: { cov: 1.2, tile: 80, mean: 16 }, race: { cov: 1.5, tile: 80, mean: 16 } };
+  const TOL = { open: { cov: 0.6, tile: 85, mean: 14 }, station: { cov: 1.2, tile: 80, mean: 16 }, race: { cov: 1.5, tile: 80, mean: 16 }, high: { cov: 1.5, tile: 80, mean: 12 } };
   const verdicts = (r) => {
     const c = r.cmp;
     if (r.kind === 'coast') return [['the surveyed coast stays the processor\'s (the card declines it, the picture the processor\'s own)', !!r.sea && r.sea.ok === false && c.eqPct === 100]];
@@ -144,15 +145,59 @@ export async function installSeaParity() {
     for (const s of [1, 2]) { frame(gp, shot, s, true, 'gp'); frame(gp, shot, s, true, 'gp'); out[s] = { w: gp.R.w, h: gp.R.h, focal: gp.R.focal, sea: gp.stats.gpuSea }; }
     return out;
   }
-  /** For debugging: the two frames' depths (1 / z) and colors over a window of the picture (x, y, w, h), rows of numbers. */
+  /**
+   * The near sea in the one GPU frame (post.frame: the picture kept on the card from pass to pass, nothing read back until the frame's end): the same picture as the pass drawn alone (the
+   * card's own rasters compared: the frame's end read back by capture()), the frame's trips (uploads, readbacks) and what had to bring it back to the processor.
+   */
+  function oneFrame(name, s = 1) {
+    gpuDecide('gpu', location.search);
+    const shot = shots.find((x) => x.name === name);
+    for (let i = 0; i < 2; i++) frame(gp, shot, s, true, 'gp');
+    const alone = snap(gp), c1 = { ...gp.stats.gpuSea };
+    for (let i = 0; i < 2; i++) frame(gp, shot, s, true, 'one', true, true);
+    const st = gp.stats.gpuFrame, cap = gp.capture(), out = { ok: !!(gp.stats.gpuSea && gp.stats.gpuSea.ok), alone: !!c1.ok, frame: st ? { ...st } : null, captured: !!cap };
+    if (cap) {
+      const A = { bytes: alone.bytes, depth: alone.depth, w: alone.w, h: alone.h }, G = { bytes: cap, depth: new Float32Array(alone.depth.length).fill(1), w: alone.w, h: alone.h };
+      let o8 = 0, n = A.w * A.h;
+      for (let k = 0; k < n; k++) { const o = k * 4; if (Math.max(Math.abs(A.bytes[o] - G.bytes[o]), Math.abs(A.bytes[o + 1] - G.bytes[o + 1]), Math.abs(A.bytes[o + 2] - G.bytes[o + 2])) <= 8) o8++; }
+      out.le8 = (100 * o8) / n;
+    }
+    return out;
+  }
+  /**
+   * The handoff to the far ocean: Earth from just under the ground's own world's altitude (299 km: the processor's ground and the near sea's pass, its far sea on the card) and just over it
+   * (301 km: the world as a sphere, the far ocean's pass), the same eye over open water, looking at the horizon: the two pictures' sea compared by tiles' means (the sea's colors, its
+   * clouds' sheet seen from above, its haze, its limb), where there must be no step.
+   */
+  function handoff() {
+    gpuDecide('gpu', location.search);
+    const earth = shots.find((x) => x.name === 'seaHandoff');
+    if (!earth) return null;
+    const mk = (alt) => ({ ...earth, opts: (gpu) => earth.opts(gpu, alt) });
+    const OO = gpuOceanReal(), cost = OO && OO.cost, minPx = OCEAN_LIMITS.minPx;
+    setGpuOceanForTest(undefined);
+    if (OO) OO.cost = COST_OCEAN.always;
+    OCEAN_LIMITS.minPx = 0;
+    try {
+      const near = mk(299), far = mk(301), cpu = mk(299);
+      for (let i = 0; i < 2; i++) { frame(gp, near, 1, true, 'hn'); }
+      const N = snap(gp), nearRun = gp.stats.gpuSea;
+      for (let i = 0; i < 2; i++) { frame(gp, far, 1, true, 'hf'); }
+      const Fq = snap(gp), farRun = gp.stats.gpuOceanRun;
+      for (let i = 0; i < 2; i++) frame(sw, cpu, 1, false, 'hs');
+      const C = snap(sw);
+      return { near: nearRun, far: farRun && { ok: farRun.ok, sent: farRun.sent }, nearVsFar: compare(Fq, N), cpuNearVsFar: compare(Fq, C), nearVsCpu: compare(C, N) };
+    } finally { setGpuOceanForTest(null); if (OO) OO.cost = cost; OCEAN_LIMITS.minPx = minPx; }
+  }
+  /** For debugging: the two frames' depths (as meters) and colors over a window of the picture (x, y, w, h at render scale s), rows of numbers. */
   function window_(name, x, y, w, h, s = 1) {
     gpuDecide('gpu', location.search);
     const shot = shots.find((q) => q.name === name);
     for (let i = 0; i < 2; i++) { frame(sw, shot, s, false, 'sw'); frame(gp, shot, s, true, 'gp'); }
     const A = snap(sw), G = snap(gp), row = (S, f) => { const o = []; for (let j = y; j < y + h; j++) { const r = []; for (let i = x; i < x + w; i++) r.push(f(S, j * S.w + i)); o.push(r.join(' ')); } return o; };
-    return { cpuZ: row(A, (S, k) => (S.depth[k] ? (1 / S.depth[k]).toFixed(1) : '0')), gpuZ: row(G, (S, k) => (S.depth[k] ? (1 / S.depth[k]).toFixed(1) : '0')) };
+    const px = (S, k) => `${S.bytes[k * 4]},${S.bytes[k * 4 + 1]},${S.bytes[k * 4 + 2]}`, z = (S, k) => (S.depth[k] ? (1 / S.depth[k]).toFixed(1) : '0');
+    return { cpuZ: row(A, z), gpuZ: row(G, z), cpuC: row(A, px), gpuC: row(G, px), w: gp.R.w, scale: gp.R.scale, focal: gp.R.focal };
   }
-  window.paritySea = { window_, run, picture, showAlone, lost, planAt, SHOTS: shots.map((s) => s.name), why: Object.fromEntries(shots.map((s) => [s.name, s.why])) };
+  window.paritySea = { window_, oneFrame, handoff, run, picture, showAlone, lost, planAt, SHOTS: shots.map((s) => s.name), why: Object.fromEntries(shots.map((s) => [s.name, s.why])) };
   window.paritySeaReady = true;
-  void gpuSea; void EQUAL_TUNE;
 }

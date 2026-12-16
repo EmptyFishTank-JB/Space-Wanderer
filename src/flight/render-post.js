@@ -290,7 +290,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const P = canDrawSea(pass.F, f, view);
     if (!P.ok) { this.stats.gpuSea = { ok: false, reason: P.reason }; return false; }
     const t0 = performance.now(), ok = G.drawSea(R, { F: pass.F, P, view }, o);
-    this.stats.gpuSea = { ok, reason: ok ? '' : `the card failed: ${G.error || '?'}`, ms: +(performance.now() - t0).toFixed(2), ...(G.last || {}), levels: P.plan.levels, quads: P.plan.quads, px: R.w * R.h };
+    this.stats.gpuSea = { ok, reason: ok ? '' : `the card failed: ${G.error || '?'}`, ms: +(performance.now() - t0).toFixed(2), ...(G.last || {}), levels: P.plan.levels, quads: P.plan.quads, issued: P.plan.issued, patches: P.anchors.length, px: R.w * R.h };
     // (a ship's shadow on the water takes only the share the water's own sunlight makes: the processor's per-pixel share is not on the card; the open sea's usual one stands for it)
     if (ok) this.seaSun = this.seaShare(R);
     return ok;
