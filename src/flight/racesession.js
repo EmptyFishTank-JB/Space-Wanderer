@@ -411,7 +411,7 @@ export class RaceSession {
       }
       return n;
     };
-    if (this.gpuTrack) this.trackHand = { key: tr, kind: 'built', chunks: builtSource(tr).chunks, eye: [eye[0], eye[1], s.z], fwd: null, pose: (ch) => this.world({ ...this.attAt(ch.pose.ax, ch.pose.ay, ch.pose.hd), p: this.frame.point(ch.pose.ax, ch.pose.ay, ch.pose.az) }), fr: this.fr, night, tune: this.gpuTune, cpu: () => { const o = []; deckModels(o); return o; } };
+    if (this.gpuTrack) this.trackHand = { key: tr, kind: 'built', chunks: builtSource(tr).chunks, eye: [eye[0], eye[1], s.z], fwd: null, pose: (ch) => this.world({ ...this.attAt(ch.pose.ax, ch.pose.ay, ch.pose.hd), p: this.frame.point(ch.pose.ax, ch.pose.ay, ch.pose.az) }), fr: this.fr, night, tune: this.gpuTune, slot: out.length, cpu: () => { const o = []; deckModels(o); return o; } };
     else nChunks = deckModels(out);
     for (const h of M.hazards) {
       if (seen(h.ax, h.ay, h.rad) < 0) continue;

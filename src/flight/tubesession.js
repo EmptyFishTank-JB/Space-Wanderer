@@ -327,7 +327,7 @@ export class TubeSession {
     };
     let polys = 0, n = 0;
     this.trackHand = null;
-    if (this.gpuTrack) this.trackHand = this.gpuHand(eye, dir, inClosed, () => { const o = []; chunkModels(o); return o; });
+    if (this.gpuTrack) this.trackHand = { ...this.gpuHand(eye, dir, inClosed, () => { const o = []; chunkModels(o); return o; }), slot: out.length }; // (slot: where the chunks fall in the models, for the fallback)
     else ({ polys, n } = chunkModels(out));
     // the lava under it, on a volcanic or hot world: glowing channels on the ground where the line runs high
     if (tr.hazardKind === 'lava') {

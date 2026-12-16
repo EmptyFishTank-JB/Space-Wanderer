@@ -429,9 +429,11 @@ export class SpaceRenderer {
     // (the graphics card, where it's chosen, draws all the stations, ships and rocks in one pass: render-post.js sceneOnCard; a black hole's lens bending some of them keeps them here)
     if (bent.length || !this.sceneOnCard(o, stations, rest)) {
       for (const st of stations) this.station(o, st); // (each of the system's: the near one in full, the rest specks)
-      for (const m of rest) this.model(m, o);
-      // (a race's track handed over for the card (o.track: src/flight/gpu-track.js) that the card did not draw: the processor's own version of it, at the processor's budgets)
-      if (o.track && o.track.cpu) for (const m of o.track.cpu()) this.model(m, o);
+      // (a race's track handed over for the card (o.track: src/flight/gpu-track.js) that the card did not draw: the processor's own version of it, at the processor's budgets;
+      // drawn at the place in the models' order the session would have put it (o.track.slot), so coplanar polygons (the hazards' strips on the deck) fall as they do without a hand-off)
+      const tk = this.trackModels(o), slot = tk.length ? (o.models || []).slice(0, Math.max(o.track.slot | 0, 0)).filter((m) => !bent.includes(m)).length : -1; // (o.track.slot: how many of the models come before it)
+      rest.forEach((m, i) => { if (i === slot) for (const t of tk) this.model(t, o); this.model(m, o); });
+      if (slot === rest.length) for (const t of tk) this.model(t, o);
     }
     this.shadows(o);
     this.plumes(o);
@@ -1953,6 +1955,12 @@ export class SpaceRenderer {
   }
 
   // ───────── the craft ─────────
+  /** The processor's models of a race's handed-over track (o.track.cpu()), made once for a frame. */
+  trackModels(o) {
+    if (!o.track || !o.track.cpu) return [];
+    if (this.trackFor !== o.track) { this.trackFor = o.track; this.trackList = o.track.cpu(); }
+    return this.trackList;
+  }
   model(m, o) {
     const { cam, t } = o, R = this.R;
     const d = v3.mul(v3.sub(cam.p, m.p), 1000), dm = v3.len(d);
@@ -2625,7 +2633,8 @@ export class SpaceRenderer {
         push(w, c, smoothstep(0.12, 0.9, lum), Math.max(0.3, L.r));
       }
     };
-    for (const m of o.models || []) {
+    // (the models, and a handed-over track's chunks (o.track) whether the card draws them or not: their lamps' halos are the processor's either way)
+    for (const m of [...(o.models || []), ...this.trackModels(o)]) {
       if (m.dark || m.mesh === 'fauna' || m.mesh === 'speck' || m.mesh === 'settler') continue;
       if (v3.len(v3.sub(m.p, cam.p)) * 1000 > HALO_FAR1 + 400) continue;
       lampsOf(modelMeshOf(m), m.p, m.f, m.r, m.u, (p) => (p.tag === 'padlight' ? (m.pad === p.pad ? (((t * 8 + (p.i || 0)) % 16) < 4 ? LIGHT.padLight : LIGHT.padDim) : mul(p.c, 0.45)) : p.tag === 'roverHeadlight' && m.lights === false ? mul(p.c, 0.12) : modelLamp(p, m, t)));
