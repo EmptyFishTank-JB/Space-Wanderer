@@ -44,7 +44,7 @@ import { GiantAir } from './haze.js';
 import { SeaPass, seaFar, cloudSheet, seaFarCtx, hazeBeta, hazeOver } from './sea-draw.js';
 const HZ3 = [0, 0, 0, 0];
 import { wetFrac, seaKOf, seaMaskOf } from './sea.js';
-import { coneFalloff, rangeFalloff, sunSoft, softOn, smoothstep, bayer } from './lighting.js';
+import { coneFalloff, rangeFalloff, sunSoft, softOn, smoothstep, bayer, glassGloss } from './lighting.js';
 import { giantField, flowFrame, unlitAt, GiantFace } from './giantflow.js';
 import { holeGas, makeView, traceRay, photonRing, reachB, reachOf, COMPANION_C, B_CRIT, jetAt, jetCurve, JET_LEN, JET_R0 } from './accretion.js';
 
@@ -2082,7 +2082,11 @@ export class SpaceRenderer {
         else if (p.tag === 'padlight') c = m.pad === p.pad ? (((t * 8 + p.i) % 16) < 4 ? LIGHT.padLight : LIGHT.padDim) : mul(p.c, 0.45);
         else if (p.tag === 'roverHeadlight' && m.lights === false) c = mul(p.c, 0.12);
         else if (p.kind === 'lamp') c = modelLamp(p, m, t);
-        else if (p.kind === 'glass') c = mul(p.c, (LIGHT.glassBase + LIGHT.glassSun * Math.max(0, v3.dot(p.n || [0, 0, 1], L)) * sun) * env);
+        else if (p.kind === 'glass') {
+          // (a pane: the star's light and the surroundings', and the gloss on it, GLASS_SPEC: a glint where it mirrors the star to the eye, a faint rim; from the face's first point, as the card's shader has it)
+          const nn = p.n || [0, 0, 1], P0 = p.pts[0], V = v3.norm([q[0] - P0[0], q[1] - P0[1], q[2] - P0[2]]);
+          c = v3.add(mul(p.c, (LIGHT.glassBase + LIGHT.glassSun * Math.max(0, v3.dot(nn, L)) * sun) * env), glassGloss(nn, L, V, sun, env));
+        }
         else c = mul(p.c, amb + (1 - amb) * Math.max(0, v3.dot(p.n || [0, 0, 1], L)) * sun + (top && top * Math.max(0, v3.dot(p.n || [0, 0, 1], U))));
         // a derelict: its lights dead (a beacon now and then, red), its hull scorched dark
         if (m.dark) c = p.kind === 'lamp' ? (p.tag === 'beacon' && Math.sin(t * 1.1) > 0.85 ? LIGHT.derelictBeacon : LIGHT.derelictDead) : mul(c, LIGHT.darkHull);

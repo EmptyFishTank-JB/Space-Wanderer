@@ -835,8 +835,9 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 
 - [x] **Opponents' cockpits only for the nearest two** *(done, 2026-12-16)*: of the rivals at least 56 px long only the nearest two (`INTERIOR_MAX`) draw the cockpit and the pilot; the others have the opaque canopy glass and a hull
       without the parts behind it (`SKIP_HIDDEN`: `cockpit`, `cabin`), on both rasters. Timed over a whole fixed-step race on SwiftShader (`node tools/opponent-cockpits-times.mjs`; `docs/opponent-cockpits/`): the rivals' models are
-      about 10% of the processor's frame and 2% of the card path's at the median, so the full-hull switch (`LOD.up` 120 px) is unchanged. Still to do: the same timing on a real card; a gloss on the glass (it is lit by the star
-      only, no highlight) in both rasters if wanted.
+      about 10% of the processor's frame and 2% of the card path's at the median, so the full-hull switch (`LOD.up` 120 px) is unchanged. Still to do: the same timing on a real card.
+- [x] **A gloss on opaque canopy glass** *(done, 2026-12-16)*: a sun glint (Blinn-Phong, feathered by `sunSoft`) and a faint sky rim on `glass` faces, `GLASS_SPEC` in `lighting.js`, on the processor and the card with the same numbers; `docs/glass-spec/`.
+      Still to do, if wanted: the same on the survey ship's and the stations' glass (they have their own light), and per-vertex normals so a curved canopy glints smoothly rather than a facet at a time.
 - [ ] **VR on the Meta Quest 2 (and other headsets)**: the game in stereo 3D with head tracking, the cockpit a place you
       sit in and look around. Today it already plays on the Quest as a big flat screen (the Quest Browser, a Bluetooth pad).
       For real VR:

@@ -58,7 +58,7 @@ const giantScales = opt('--giant-scales', '1').split(',').map(Number), giantShot
 const holeScales = opt('--hole-scales', '1').split(',').map(Number), holeModes = opt('--hole-modes', 'port,pixel,flight').split(','), holeShotsDir = opt('--hole-shots', null), turningDir = opt('--turning', null);
 const want = args.filter((a, i) => !a.startsWith('--') && !valued.has(args[i - 1]));
 // (the models' parity, tools/gpu-parity-models.mjs: `models`, or the names of its shots; `models` alone leaves the worlds and the holes out)
-const modelsShotsDir = opt('--model-shots', null), modelsAsked = want.includes('models'), MODEL_SHOTS = ['stationapproach', 'hangar', 'menucombat', 'rockfield', 'dogfight', 'rover', 'charonapproach', 'charonside'];
+const modelsShotsDir = opt('--model-shots', null), modelsAsked = want.includes('models'), MODEL_SHOTS = ['stationapproach', 'hangar', 'menucombat', 'rockfield', 'dogfight', 'rover', 'charonapproach', 'charonside', 'racercanopy', 'racercanopyclose'];
 const frameAsked = want.includes('frame'), frameShotsDir = opt('--frame-shots', null), frameScales = opt('--frame-scales', '1,2').split(',').map(Number); // (the whole frame's parity, tools/gpu-parity-frame.mjs)
 // (the races' track on the card, tools/gpu-parity-races.mjs: `races`, or the names of its scenes; `races` alone leaves the worlds, the holes and the models out)
 const racesAsked = want.includes('races'), RACE_SHOTS = ['tubefloor', 'tubecorkscrew', 'builtraceway', 'builtnight', 'groundcircuit', 'waterrace'], raceShotsDir = opt('--race-shots', null), raceScales = opt('--race-scales', '1,2').split(',').map(Number);
