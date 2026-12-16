@@ -10,10 +10,16 @@
 // nothing), each polygon a material number and the indices of its corners, grouped by part. src/vehicles/model.js unpacks
 // it into the polygon records again (the same ids, the same vertices, the same winding). `source` holds the SHA-1 of each
 // export it was made from, so the tests can tell when the exports have moved on and this has not been run.
+//
+// A folder whose geometry.json says assetType "track" is a tube track (track.json, geometry.json, materials.json, textures/): it is checked and
+// packed by tools/track-import.mjs as src/tracks/data/<id>.js instead (assets/models/README.md, "Tracks"; the README, "Importing a track").
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { importTrack } from './track-import.mjs';
+
+export { importTrack };
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCALE = 10000;
@@ -54,6 +60,37 @@ export function packGeometry(geo, matNames, label) {
   return { lod: geo.ship.lod ?? 0, scale: SCALE, vertices, parts };
 }
 
+const pivotParts = (ship) => new Set(ship.pivots.flatMap((p) => p.parts));
+/**
+ * ship.gear checked and returned: { seconds, ease, parts: [{ parts, point, axis, keys }] }. Its parts must be in both models (the full
+ * and the light), each only once and none of them a steering pivot's; its keys run t = 0 (down) to 1 (stowed), [t, dx, dy, dz, degrees].
+ */
+export function checkGear(id, gear, partNames, lightParts, lightGear, pivoted = new Set()) {
+  if (JSON.stringify(lightGear) !== JSON.stringify(gear)) throw new Error(`${id}: geometry-lod1.json has another ship.gear than geometry.json`);
+  if (!(gear.seconds > 0)) throw new Error(`${id}: gear.seconds is missing`);
+  if (gear.ease !== 'smoothstep' && gear.ease !== 'linear') throw new Error(`${id}: gear.ease ${JSON.stringify(gear.ease)} is not "smoothstep" or "linear"`);
+  if (!Array.isArray(gear.parts) || !gear.parts.length) throw new Error(`${id}: gear.parts is empty`);
+  const seen = new Set();
+  gear.parts.forEach((g, k) => {
+    if (!Array.isArray(g.parts) || !g.parts.length) throw new Error(`${id}: gear part ${k} names no parts`);
+    for (const n of g.parts) {
+      if (!partNames.has(n)) throw new Error(`${id}: gear moves a part ${n} that is not there`);
+      if (!lightParts.has(n)) throw new Error(`${id}: gear moves a part ${n} that the light model (geometry-lod1.json) does not have`);
+      if (seen.has(n)) throw new Error(`${id}: gear moves ${n} twice`);
+      if (pivoted.has(n)) throw new Error(`${id}: ${n} is a steering pivot's part and gear's too`);
+      seen.add(n);
+    }
+    for (const v of [g.point, g.axis]) if (!Array.isArray(v) || v.length !== 3 || v.some((c) => !Number.isFinite(c))) throw new Error(`${id}: gear part ${k} needs a point and an axis of three numbers`);
+    if (!Array.isArray(g.keys) || g.keys.length < 2) throw new Error(`${id}: gear part ${k} has fewer than two keys`);
+    g.keys.forEach((key, i) => {
+      if (key.length !== 5 || key.some((c) => !Number.isFinite(c))) throw new Error(`${id}: gear part ${k} key ${i} is not [t, dx, dy, dz, degrees]`);
+      if (i && !(key[0] > g.keys[i - 1][0])) throw new Error(`${id}: gear part ${k}'s keys do not run forward in t`);
+    });
+    if (g.keys[0][0] !== 0 || g.keys[g.keys.length - 1][0] !== 1) throw new Error(`${id}: gear part ${k}'s keys must run from t = 0 to t = 1`);
+  });
+  return gear;
+}
+
 /** The module's text for a folder of assets/models. */
 export function importModel(id, dir = path.join(root, 'assets', 'models', id)) {
   const text = Object.fromEntries(FILES.map((f) => [f, fs.readFileSync(path.join(dir, f))]));
@@ -76,9 +113,11 @@ export function importModel(id, dir = path.join(root, 'assets', 'models', id)) {
     for (const n of p.parts) if (!lightParts.has(n)) throw new Error(`${id}: pivot ${p.id} turns a part ${n} that the light model (geometry-lod1.json) does not have`);
     for (const n of p.nozzles) if (!ship.nozzles.some((z) => z.id === n)) throw new Error(`${id}: pivot ${p.id} turns a nozzle ${n} that is not there`);
   }
+  // the retracting skids (ship.gear): the same in the light model, every part in both, every key list well formed (t from 0 to 1, five numbers a key)
+  const gear = ship.gear ? checkGear(id, ship.gear, partNames, lightParts, lod1.ship.gear, pivotParts(ship)) : null;
   const model = {
     id: ship.id, name: ship.name, role: ship.role, sizeClass: ship.sizeClass, axes: ship.axes, units: ship.units, bounds: ship.bounds, dimensions: ship.dimensions,
-    landmarks: L, nozzles: ship.nozzles, pivots: ship.pivots, materials, matNames,
+    landmarks: L, nozzles: ship.nozzles, pivots: ship.pivots, ...(gear ? { gear } : {}), materials, matNames,
     lods: [packGeometry(geo, matNames, `${id}/geometry.json`), packGeometry(lod1, matNames, `${id}/geometry-lod1.json`)],
     source: Object.fromEntries(FILES.map((f) => [f, crypto.createHash('sha1').update(text[f]).digest('hex')])),
   };
@@ -95,15 +134,28 @@ export function importModel(id, dir = path.join(root, 'assets', 'models', id)) {
   return { src, model, geo, lod1 };
 }
 
+/** What kind of asset a folder of assets/models holds: its geometry.json's assetType ('vehicle' when it says none). */
+export function assetTypeOf(dir) { return JSON.parse(fs.readFileSync(path.join(dir, 'geometry.json'), 'utf8')).assetType || 'vehicle'; }
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const dirs = path.join(root, 'assets', 'models');
   const ids = process.argv.length > 2 ? process.argv.slice(2) : fs.readdirSync(dirs).filter((d) => fs.existsSync(path.join(dirs, d, 'geometry.json')));
-  fs.mkdirSync(path.join(root, 'src', 'vehicles', 'data'), { recursive: true });
   for (const id of ids) {
-    const { src, geo, lod1 } = importModel(id);
+    const dir = path.join(dirs, id), kind = assetTypeOf(dir);
+    if (kind === 'track') {
+      const { src, track, warnings } = importTrack(id, dir);
+      const out = path.join(root, 'src', 'tracks', 'data', `${id}.js`);
+      fs.mkdirSync(path.dirname(out), { recursive: true });
+      fs.writeFileSync(out, src);
+      console.log(path.relative(root, out), `${(fs.statSync(out).size / 1024).toFixed(0)} KB:`, `${track.line.points.length} ride-line points (${track.line.length.toFixed(0)} m), ${track.markers.length} markers, ${track.chunks.length} chunks (${track.chunks.reduce((n, c) => n + c.tris, 0)} triangles), ${track.matNames.length} materials`);
+      for (const w of warnings) console.log('  warning:', w);
+      continue;
+    }
+    fs.mkdirSync(path.join(root, 'src', 'vehicles', 'data'), { recursive: true });
+    const { src, geo, lod1 } = importModel(id, dir);
     const out = path.join(root, 'src', 'vehicles', 'data', `${id}.js`);
     fs.writeFileSync(out, src);
     const tris = (g) => g.exterior.reduce((n, r) => n + r.vertices.length - 2, 0);
-    console.log(path.relative(root, out), `${(fs.statSync(out).size / 1024).toFixed(0)} KB:`, `${geo.exterior.length} polygons (${tris(geo)} triangles), light ${lod1.exterior.length} (${tris(lod1)}),`, `${geo.ship.nozzles.length} nozzles, ${geo.ship.pivots.length} pivots`);
+    console.log(path.relative(root, out), `${(fs.statSync(out).size / 1024).toFixed(0)} KB:`, `${geo.exterior.length} polygons (${tris(geo)} triangles), light ${lod1.exterior.length} (${tris(lod1)}),`, `${geo.ship.nozzles.length} nozzles, ${geo.ship.pivots.length} pivots${geo.ship.gear ? `, ${geo.ship.gear.parts.length} skid groups` : ''}`);
   }
 }

@@ -3408,6 +3408,30 @@ comes into the game through `tools/model-import.mjs` (see `assets/models/README.
 the Ship editor item of the DEVELOPER page are gone. `proposals/` is untouched as the AI policy asks, so the Surveyor proposal's
 demo page (`proposals/surveyor/`), which loaded the Asset Editor's modules, no longer opens; the game never used it.
 
+### Importing a track
+
+`tools/model-import.mjs` also takes a folder of `assets/models/` whose `geometry.json` says `"assetType": "track"`: a tube track from Blender (the format is `assets/models/README.md`, "Tracks"). `tools/track-import.mjs` checks it and writes `src/tracks/data/<id>.js` (`export const TRACK`); nothing in the racing reads it yet: the tube racing does. Checks (an error says the file, the point or chunk and the rule): the loop is closed (the segment from the last point to the first is as long as any other, no kink in the line or in `up` at the seam), points every 2 to 5 m, `up` unit and square to the line, `hh >= 24` and `hw >= hh`, the line never bends tighter than a 16 m radius, every marker within 0.25 m of the line, `start` at the origin, chunk names, one near chunk a segment, textures 64 x 64 at most; only warnings for a near chunk over 3,000 triangles, a light one over 800, a material that is not a role, a segment without a light chunk. `tests/track-import.test.mjs` tests each rule on a synthetic track (`tests/fixtures/track-fixture.mjs`, which can write one: `node tests/fixtures/track-fixture.mjs <dir>`).
+
+The module's shape (`src/tracks/model.js` unpacks it: `unpackChunk`, `trackTexture`, `chunksOf`):
+
+```js
+TRACK = {
+  id, name, units: 'meters', axes: { x: 'fore', y: 'starboard', z: 'up' }, closed: true,
+  line: { length,                                    // m round the loop
+          points: [ { x, y, z, up: [x, y, z], tilt, section: 'tube'|'half'|'trough', hw, hh, n, cage?, s } ] },   // s: m along the line from point 0; the last point joins the first
+  markers: [ { name, kind: 'start'|'check'|'boost'|'overcharge'|'grid', n? (check_N, grid_N), p: [x, y, z], i (the segment it is on, point i to i + 1), s } ],   // start first, then by s
+  materials: { wall|floor_guide|frame|glass|rail|light_strip: { label, color: '#rrggbb', avg: [r, g, b], glow: 0|1, glass?: true, tint?: [r, g, b], alpha?, texture?: 'wall.png', tex?: { w, h, data: [packed RGBA words], wrap: true } } },
+  matNames: [ ... ],                                 // the order a face's material number indexes
+  chunks: [ { name: 'seg_000', seg: 0, lod: 0|1, out: bool, tris, c: [x, y, z], r (bounding sphere, m), at (nearest line point),
+              scale: 10000, vertices: [ints, m x scale, x y z a vertex], uvScale: 1000, uv: [ints, texels x uvScale, u v a vertex; [] when no face is textured],
+              faces: [ [materialNumber, ...vertexNumbers] ] } ],     // a vertex is a position and its texel together
+  bySeg: [ { seg, near, nearOut, lod1, lod1Out } ],  // chunk numbers, -1 where there is none; cull and pick by chunk
+  source: { 'track.json': sha1, 'geometry.json': sha1, 'materials.json': sha1 },
+}
+```
+
+`out` chunks (outside parts) are skipped while the camera is inside a closed tube (`chunksOf(track, seg, { inside, far })`). A texture is in the texel shape the textured hulls use (`src/ships/materials.js`: `{ w, h, data, wrap }`: data the packed RGBA words of `pack` in `src/walk/raster.js`, nearest texel), and a face's `uv` are texels of it, wrapping.
+
 ### The ocean station
 
 Every water world in a settled system has a port on the sea: an **ocean station**, the offshore ring with its moon pool (the concepts
@@ -3496,6 +3520,11 @@ speeder, 10.7 m, four thrusters) or the **sphere** (a faceted one-seat ball, 3.8
 `src/vehicles/data/<id>.js` and built into the game's meshes by `src/vehicles/model.js`. **Choosing:** on the board, with a race selected, **Right** (or the pad's D-pad right) goes round CRAFT: PLACEHOLDER / RACER / SAUCER / SPHERE (kept in your
 record for the next entry); on the developer page, the CRAFT list, or `&craft=hover-racer|hover-saucer|hover-sphere|placeholder` on `dev/speeder.html` or on the game's address. The rivals drive a mix of racer, saucer and sphere, seeded by the
 track (each of the three in any field of three or more; with the placeholder chosen they are all placeholders).
+**Retracting skids.** The three Blender crafts carry `ship.gear` (the export's `skid_*` parts and their keys; `assets/models/SKIDS_HANDOVER.md`): the importer carries it into the module and refuses a gear part missing from either LOD, in two entries, or in `ship.pivots`.
+`src/vehicles/model.js` poses it as the handover says (the two nearest keys, the turn about `point` and `axis` as a pivot's, then the move) and the race uses it (`src/vehicles/skids.js`, one small state a racer, stepped by `RaceSession.stepSkids`): on the grid the craft sits on its skids (drawn its hover clearance lower than the speeder floats; the physics
+don't change), at the lights it rises (0.9 s) and the skids retract over the gear's 1.7 s with its smoothstep, and after the finish they are lowered again (the same motion backwards) and a racer that has slowed under 8 m/s sets down on them. The rivals do the same. Stowed, the belly is the lowest point: the
+sphere's `gear_port`/`gear_stbd` boxes drop out of its shadow and its knock radius (`craftSpec().radiusStowed`). Drawing: the mesh has the skids down, each gear entry a group (`gear_k`, not a pivot) the renderer poses at `m.skid` (0 down to 1 stowed); at 1 a second mesh with them baked stowed is used (`vehicleMesh(id, lod, tint, true)`), so a settled craft has nothing that moves. On the card
+the groups are the dynamic stream's while the skids are between (about 600 to 750 polygons), the static draw's at rest, and `GROUPS` in `src/flight/gpu-models.js` is raised from 15 to 24 (the mask is a float's exact bits; the sphere needs 21 with its nine thrusters) instead of baking in-between poses. `node tools/skids-shots.mjs` takes `docs/speeder/skids/`.
 **Craft stats.** Each craft is the same hover physics with its own numbers (`HANDLING` in `src/flight/speeder.js`: a row of multipliers on `SPEEDER`, so the placeholder's row is empty and its numbers are as they were). They are
 chosen by the craft's look and size, and tuned so that none is more than a few percent quicker round a lap (below), so the race is winnable in any of them: the choice is a character, not a rank.
 

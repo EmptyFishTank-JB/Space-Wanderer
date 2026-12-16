@@ -20,7 +20,7 @@ import { oceanStationMesh } from './oceanmesh.js';
 import { TEX_M, stationTextures } from './stationtex.js';
 import { beetleStance } from './beetle-suspension.js';
 import { hullOf } from '../ships/index.js';
-import { turnMatrix, turned, turnAbout } from '../vehicles/model.js';
+import { turnMatrix, turned, turnAbout, gearPose, gearPoint, gearDir } from '../vehicles/model.js';
 import { NEAR } from '../walk/raster.js';
 
 // ───────── what the processor and the card share ─────────
@@ -57,7 +57,7 @@ export const FLAG = { CULL: 1, HASN: 2, GEAR: 4, FINE: 8, FAR: 16, INNER: 32, BO
 /** Texels of a poly record, of an instance record; floats of a vertex; the row width of every table texture. */
 export const PT = 11, IT = 12, VERT = 7, ROW = 1024;
 /** Most groups of moving parts a mesh keeps apart (their bit in an instance's mask), at most 24 (a float's bits). */
-export const GROUPS = 15;
+export const GROUPS = 24;
 
 const KIND_OF = (k) => (k in KIND ? KIND[k] : KIND.other);
 const TAU = Math.PI * 2;
@@ -349,6 +349,13 @@ export function posedParts(entry, m) {
   const polys = entry.polys, poses = {};
   for (const [name, id] of entry.groups) {
     const idx = entry.byGroup.get(id) || [];
+    if (!HB && m.skid > 0 && idx.length && polys[idx[0]].sk) {
+      // a Blender-made craft's skids on their way (0 down .. 1 stowed; at 1 the mesh has them baked, at 0 they are the static draw's): posed at the state
+      const T = gearPose(polys[idx[0]].sk, m.skid);
+      excl |= 1 << (id - 1);
+      for (const i of idx) { const p0 = polys[i]; out.push({ ...p0, pts: p0.pts.map((v) => gearPoint(T, v)), n: gearDir(T, p0.n), grp: undefined, sk: undefined }); }
+      continue;
+    }
     if (!HB && m.swivel) {
       // a Blender-made craft's swiveling thruster (its group is its pivot's id): turned about the pivot by the angle it stands at, left out of the static draw while it does
       const a = m.swivel[name];

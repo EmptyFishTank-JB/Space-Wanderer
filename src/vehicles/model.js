@@ -165,6 +165,36 @@ export function exhausts(id, angles = null) {
   });
 }
 
+// ───────── the retracting skids ─────────
+/** A craft's gear ({ seconds, ease, parts: [{ parts, point, axis, keys }] }, as the export has it) or null. */
+export const gearOf = (id) => (MODELS[id] && MODELS[id].gear) || null;
+/** The gear's state from the time into its motion: s (0..1, elapsed / seconds) eased as the export says (smoothstep: s*s*(3 - 2*s)). t = 0 skids down, 1 stowed. */
+export function gearEase(gear, s) {
+  const k = clamp(s, 0, 1);
+  return !gear || gear.ease === 'linear' ? k : k * k * (3 - 2 * k);
+}
+/**
+ * One gear group's motion at t (0 down .. 1 stowed): the two nearest keys interpolated linearly, as the handover has it. Returns
+ * { pv: { point, axis }, ang (rad), R (the turn's matrix), d: [dx, dy, dz] }; a point is turned about pv by ang, THEN moved by d (gearPoint).
+ */
+export function gearPose(part, t) {
+  const K = part.keys, x = clamp(t, 0, 1);
+  let i = 0;
+  while (i < K.length - 2 && x > K[i + 1][0]) i++;
+  const a = K[i], b = K[i + 1], f = b[0] > a[0] ? (x - a[0]) / (b[0] - a[0]) : 0, at = (j) => a[j] + (b[j] - a[j]) * f, ang = at(4) * D2R;
+  return { pv: { point: part.point, axis: part.axis }, ang, R: turnMatrix(part.axis, ang), d: [at(1), at(2), at(3)] };
+}
+/** A point posed by a gearPose. */
+export function gearPoint(T, p) { const q = turnAbout(p, T.pv, T.ang, T.R); return [q[0] + T.d[0], q[1] + T.d[1], q[2] + T.d[2]]; }
+/** A direction (a normal) posed by a gearPose: turned, not moved. */
+export const gearDir = (T, n) => turned(T.R, n);
+/** A craft's collision boxes with the skids' left out once they are stowed (the sphere's gear_port and gear_stbd): [x0, y0, z0, x1, y1, z1] each. */
+export function craftBoxes(id, stowed = false) {
+  const M = MODELS[id];
+  if (!M) return [];
+  return M.landmarks.collision.boxes.filter((b) => !(stowed && /^gear_/.test(b.name || ''))).map((b) => b.box);
+}
+
 // ───────── materials ─────────
 const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
 /**
@@ -189,10 +219,10 @@ const meshCache = new Map();
  * one. tint (an index into speedermesh.js's TINTS; 0 the model's own) repaints the orange marking in a racer's color. A pivoted part's
  * polygons carry its pivot (pv, and grp, its id): the renderer turns them with the model's swivel. { tris } counts the triangles.
  */
-export function vehicleMesh(id, lod = 0, tint = null) {
+export function vehicleMesh(id, lod = 0, tint = null, stowed = false) {
   const M = MODELS[id];
   if (!M) return null;
-  const key = `${id}:${lod}:${tint == null ? '' : tint.join(',')}`;
+  const key = `${id}:${lod}:${tint == null ? '' : tint.join(',')}${stowed && M.gear ? ':stowed' : ''}`;
   let out = meshCache.get(key);
   if (out) return out;
   out = [];
@@ -200,13 +230,19 @@ export function vehicleMesh(id, lod = 0, tint = null) {
   for (const [k, m] of Object.entries(M.materials)) looks[k] = materialLook(k, m);
   if (tint && looks.orange) looks.orange = { ...looks.orange, c: tint };
   for (const pv of M.pivots) for (const part of pv.parts) pivotOf.set(part, pv);
+  // the skids' parts: down (t = 0) they are where the export has them, each polygon in the group of its gear entry (grp 'gear_k', sk: the entry) for the
+  // renderer to pose at a state in between; stowed (t = 1) they are baked posed, so a craft whose skids are settled has nothing that moves
+  const gearOfPart = new Map(), stow = [];
+  if (M.gear) M.gear.parts.forEach((g, k) => { stow.push(gearPose(g, 1)); for (const part of g.parts) gearOfPart.set(part, k); });
   let tris = 0, i = 0;
   for (const r of unpack(M, lod)) {
     const look = looks[r.material], pv = pivotOf.get(r.part);
+    const gk = gearOfPart.get(r.part);
     const rec = (verts) => {
-      const n = newell(verts);
+      let n = newell(verts);
       if (len(n) < 1e-10) return; // (a sliver with no area: nothing to draw)
-      out.push({ pts: verts, n: unit(n), c: look.c, kind: look.kind, part: r.part, ...(look.tag ? { tag: look.tag } : {}), ...(pv ? { grp: pv.id, pv } : {}), i: i++ });
+      if (gk !== undefined && stowed) { verts = verts.map((v) => gearPoint(stow[gk], v)); n = gearDir(stow[gk], n); }
+      out.push({ pts: verts, n: unit(n), c: look.c, kind: look.kind, part: r.part, ...(look.tag ? { tag: look.tag } : {}), ...(pv ? { grp: pv.id, pv } : {}), ...(gk !== undefined && !stowed ? { grp: `gear_${gk}`, sk: M.gear.parts[gk] } : {}), i: i++ });
       tris += verts.length - 2;
     };
     if (isFlatConvex(r.vertices)) rec(r.vertices);
@@ -224,14 +260,15 @@ const shadowCache = new Map();
  * The triangles that cast a craft's shadow: its collision boxes' (12 each, 60 to 84 in all), a footprint that fits it well and costs a tenth of
  * what casting its thousands of triangles would (the raster casts each one, a pixel at a time over its whole box).
  */
-export function shadowTriangles(id) {
-  if (shadowCache.has(id)) return shadowCache.get(id);
+export function shadowTriangles(id, stowed = false) {
+  const ck = stowed ? `${id}:stowed` : id;
+  if (shadowCache.has(ck)) return shadowCache.get(ck);
   const out = [];
-  for (const [x0, y0, z0, x1, y1, z1] of craftSpec(id).boxes) {
+  for (const [x0, y0, z0, x1, y1, z1] of craftBoxes(id, stowed)) {
     const c = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
     for (const f of [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [3, 0, 4, 7]]) out.push([c[f[0]], c[f[1]], c[f[2]]], [c[f[0]], c[f[2]], c[f[3]]]);
   }
-  shadowCache.set(id, out);
+  shadowCache.set(ck, out);
   return out;
 }
 
@@ -263,7 +300,7 @@ const specCache = new Map();
 /**
  * What the handling takes from a craft: { hover (m: the clearance, the height the speeder floats at), radius (m, for knocks: the circle of
  * the footprint's area, a bit under, since a long craft's corners are not its middle), length, beam, boxes (the collision boxes, [x0, y0, z0,
- * x1, y1, z1]), seat, cog, chase, scale (its size against the placeholder's, for the camera's hint) }; null for the placeholder.
+ * x1, y1, z1]), radiusStowed (the radius without the skids' boxes: the same for the tile and the saucer), seat, cog, chase, scale (its size against the placeholder's, for the camera's hint) }; null for the placeholder.
  */
 export function craftSpec(id) {
   const M = MODELS[id];
@@ -271,7 +308,8 @@ export function craftSpec(id) {
   let s = specCache.get(id);
   if (s) return s;
   const L = M.landmarks, boxes = L.collision.boxes.map((b) => b.box);
-  s = { id, hover: L.hover.clearance, radius: +(0.7 * Math.sqrt(footprintArea(boxes) / Math.PI)).toFixed(2), length: M.dimensions.length, beam: M.dimensions.beam, height: M.dimensions.height, boxes, seat: L.seat, cog: L.cog, chase: L.chase };
+  const radiusOf = (bx) => +(0.7 * Math.sqrt(footprintArea(bx) / Math.PI)).toFixed(2);
+  s = { id, hover: L.hover.clearance, radius: radiusOf(boxes), radiusStowed: radiusOf(craftBoxes(id, true)), length: M.dimensions.length, beam: M.dimensions.beam, height: M.dimensions.height, boxes, seat: L.seat, cog: L.cog, chase: L.chase };
   specCache.set(id, s);
   return s;
 }

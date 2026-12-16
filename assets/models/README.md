@@ -10,6 +10,9 @@ assets/models/<id>/
   materials.json       plain colors, with emissive and alpha marked
 ```
 
+- **[SKIDS_HANDOVER.md](SKIDS_HANDOVER.md)**: the racers' retracting skids (`ship.gear`, below).
+- **Tracks** (`assetType: "track"`, below): a tube track for the tube racing, in its own folder.
+
 Other kinds of handover are specified in their own guides (written so Blender sessions can model to them now; their importers are coming):
 
 - **[STATIONS.md](STATIONS.md)**: station **exteriors**: levels of detail, rotating rings and doors as pivots, pads, the docking slot, the approach
@@ -85,13 +88,66 @@ Plain colors (`color`). `emissive: true` marks a light; `alpha` below 1 marks gl
 emissive material a steady lamp; a material with an alpha is glass, drawn as the game draws a canopy. `orange` is the marking the game
 repaints in a rival's color. Keep these names; others are drawn plain, by `color`.
 
+## Retracting skids: `ship.gear`
+
+A craft may carry `ship.gear` in `geometry.json` and, the same, in `geometry-lod1.json` (the importer refuses otherwise): its skid parts and how
+they move from down (t = 0) to stowed (t = 1). Details and the formula are in [SKIDS_HANDOVER.md](SKIDS_HANDOVER.md); the importer carries it into the module
+as `MODEL.gear` and refuses a part that is missing from either model, named twice, or also a steering pivot's, keys that do not run from t = 0 to 1, or a
+point or axis that is not three numbers. The game poses the parts (`src/vehicles/model.js`: `gearPose`, `gearPoint`) and uses them in the race
+(`src/vehicles/skids.js`). Name the collision boxes of the skids `gear_*` (the sphere's `gear_port`, `gear_stbd`): they are left out once the skids are stowed.
+
+## Tracks (`assetType: "track"`)
+
+A tube track for the tube racing. The importer (`tools/model-import.mjs`, which hands it to `tools/track-import.mjs`) takes it from `geometry.json`'s `assetType`:
+
+```
+assets/models/<track-id>/
+  track.json       the ride line and the markers
+  geometry.json    the visual mesh, in chunks
+  materials.json   role-named materials
+  textures/*.png   optional pixel textures, up to 64 x 64
+```
+
+Meters; **+X fore, +Y starboard, +Z up**; the origin is on the ride line at the start gate. Every file carries the track's id (the folder's name).
+
+**track.json**
+
+```jsonc
+{ "schema": 1, "assetType": "track", "id": "<track-id>", "name": "...", "units": "meters", "closed": true,
+  "points": [ { "x": 0, "y": 0, "z": 0, "up": [0, 0, 1], "tilt": 0, "section": "tube", "hw": 30, "hh": 24, "n": 2, "cage": false } ],
+  "markers": { "start": [0, 0, 0], "check_1": [x, y, z], "pickup_boost_a": [x, y, z], "pickup_overcharge_a": [x, y, z], "grid_1": [x, y, z] } }
+```
+
+- **points**: the ride line, a closed loop (the last point joins the first; a last point that repeats the first is dropped), a point every 2 to 5 m. Each is a
+  superellipse cross-section `|X/hw|^n + |Y/hh|^n = 1` centered at x, y, z, in the plane square to the line, where **`up` is local +Y** (a unit vector, square to the line)
+  and **local +X is starboard** (`up` x forward). `tilt` is degrees (a roll of the cross-section about the line, on top of `up`), `section` is `tube` (closed),
+  `half` or `trough`, `hw` and `hh` are the half width and half height in meters, `cage` (optional) marks a point inside a cage.
+- **markers**: `start`, `check_1` ... `check_N` (numbered without gaps), `pickup_boost_*`, `pickup_overcharge_*`, `grid_1` ... `grid_8`; each a point on the ride line.
+- **Rules** the importer enforces: the loop closed in position (the closing segment is as long as the others), tangent and up (no turn over 20 degrees from one segment to the next, up turning
+  no more than 12 degrees a point, the seam included); `up` a unit vector (within 0.002) and square to the line (within 0.05); `hh >= 24` and `hw >= hh` (ovals never lower than
+  the round tube); the line never bends tighter than a 16 m radius (the circle through three neighbors); every marker within 0.25 m of the line; `start` at the origin (within 5 cm); `n >= 1`.
+
+**geometry.json**: the vehicle's `exterior` and `parts` lists, with a `track` header in place of `ship` (`{ "id", "name", "units", "axes" }`) and `"assetType": "track"`.
+A face may carry `"uv": [[u, v], ...]`, one a corner, in repeats of the texture (1 is once across); it is needed on the faces of a textured material.
+Coordinates have at most 4 decimals. Each **part is a chunk**, named
+`seg_000` (the near mesh of segment 0), `seg_000_lod1` (its light mesh, for the distance: warned about if missing), `seg_000_out` (outside parts: skipped while the camera is inside a closed
+tube; `seg_000_lod1_out` is the light one of these). Segments are numbered from 0 without gaps and each has its `seg_NNN`. Budgets, as warnings: about 3,000 triangles in a near chunk (an `_out`
+chunk is a near one) and 800 in a light one.
+
+**materials.json**: `{ "materials": { "<role>": { "label", "color": "#rrggbb", "texture"?: "wall.png", "emissive"?, "transparent"?, "tint"?: "#rrggbb", "alpha"?: 0..1 } } }`.
+The roles: `wall`, `floor_guide`, `frame`, `glass` (`transparent: true` with a `tint`), `rail`, `light_strip` (`emissive: true`); another name is kept with a warning.
+A texture is a PNG (8-bit RGB or RGBA, not interlaced) of at most 64 x 64 in `textures/`, drawn by the nearest texel and repeating; the importer converts it into the hulls' texel format
+(`{ w, h, data: packed RGBA words, wrap }`, as `src/ships/materials.js` has it) and keeps its average as `avg` for far chunks.
+
+The output is `src/tracks/data/<id>.js`; its shape is in the README, "Importing a track". The importer's tests make a synthetic track with `tests/fixtures/track-fixture.mjs`.
+
 ## Running the importer
 
 ```bash
 node tools/model-import.mjs                         # every folder here
-node tools/model-import.mjs hover-racer             # one
+node tools/model-import.mjs hover-racer             # one (a track folder, assetType "track", goes to src/tracks/data/<id>.js)
 node tools/sw-manifest.mjs                          # then the offline manifest, as for any new file
-node --test tests/vehicles-*.test.mjs               # the import, the mesh and the race
+node --test tests/vehicles-*.test.mjs tests/track-import.test.mjs   # the import, the mesh, the skids, the race, the tracks
 ```
 
 It writes `src/vehicles/data/<id>.js` (the geometry welded and packed, about 400 KB each, with the SHA-1 of each export it was made

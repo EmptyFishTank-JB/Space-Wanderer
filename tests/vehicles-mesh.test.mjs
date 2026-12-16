@@ -129,14 +129,14 @@ test('parts are grouped for the swivel: each pivot\'s parts carry its id and the
   for (const id of IDS) {
     const M = modelOf(id), mesh = vehicleMesh(id, 0), light = vehicleMesh(id, 1);
     for (const m of [mesh, light]) {
-      const groups = new Set(m.filter((q) => q.grp).map((q) => q.grp));
+      const groups = new Set(m.filter((q) => q.pv).map((q) => q.grp)); // (skids: the gear's parts have groups too now, for the card's posing; they are not pivots: tests/vehicles-skids.test.mjs)
       assert.deepEqual([...groups].sort(), M.pivots.map((p) => p.id).sort(), `${id}: a group for each pivot`);
-      for (const q of m) if (q.grp) assert.equal(q.pv.id, q.grp);
+      for (const q of m) if (q.pv) assert.equal(q.pv.id, q.grp); // (pivots only: the gear's groups are another test's)
       for (const pv of M.pivots) assert.ok(m.filter((q) => q.grp === pv.id).length > 20, `${pv.id} has its polygons`);
     }
     // the polygons of a pivot's part (and no other part) are the pivot's: thruster_N, not its mount
     const thr = unpack(M, 0).filter((p) => /^thruster_\d$/.test(p.part)).length;
-    assert.equal(mesh.filter((q) => q.grp).length, thr);
+    assert.equal(mesh.filter((q) => q.pv).length, thr); // (pivots only: the skids' groups carry no pivot)
   }
 });
 

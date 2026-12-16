@@ -17,6 +17,7 @@ import { newLook, stepLook, offAxis } from './racelook.js';
 import { chooseMapView, newCam3, stepCam3, heightOf } from './racemap3d.js';
 import { hash } from '../render/gfx.js';
 import { craftSpec, isVehicle, chaseHint, stepSwivel, screenLength, pickLod } from '../vehicles/model.js';
+import { newSkids, stepSkids, skidDrop } from '../vehicles/skids.js';
 import * as WM from './watermesh.js';
 import { roguesNear, crestLine, rogueHeight } from './watersurface.js';
 
@@ -44,6 +45,8 @@ export class RaceSession {
     this.craft = isVehicle(o.craft) ? o.craft : 'placeholder';
     this.race = newRace(o.track, { name: o.name || 'You', practice: o.practice, rivals: o.rivals, fee: o.fee || undefined, venue: o.venue, difficulty: o.difficulty, seed: o.seed ?? 0, craft: this.craft, env: { g: o.body.g || 3.7, air: airOf(o.body) } });
     this.swivel = new Map(); this.lods = new Map(); // (each racer's thruster angles, rad by pivot; the level of detail it is drawn at, 0 full, 1 light)
+    this.skids = new Map(); this.skidsOfC = new WeakMap(); // (each racer's skids: src/vehicles/skids.js; by the speeder too, for its drawn height)
+    this.stepSkids(0);
     this.fx = newFx(); this.lag = newLag(); this.look = newLook();
     this.mapMode = o.mapMode || 'auto'; this.mapSetting = o.raceMap || 'auto'; this.cam3 = newCam3(); this.auto = !!o.auto; this.puffs = []; this.puffAcc = 0; this.t = 0; this.cam = null;
     this.msgs = []; this.best = bestOf(this.profile, o.track.id);
@@ -73,6 +76,7 @@ export class RaceSession {
     this.travel += s.speed * dt; this.lastDt = dt;
     this.stepMap3(s, dt);
     for (const r of this.race.racers) if (isVehicle(r.craft)) { let a = this.swivel.get(r.id); if (!a) this.swivel.set(r.id, (a = {})); stepSwivel(r.craft, a, r.c.crash > 0 ? 0 : r.c.steer, dt); }
+    this.stepSkids(dt);
     for (const e of ev) {
       if (e.type === 'gate') { this.split = splitTo(this.best, this.player); this.splitT = this.t; }
       if (e.type === 'lap') this.msgs.push({ t: this.t, text: `LAP ${e.lap} ${fmtTime(e.time)}` });
@@ -87,6 +91,18 @@ export class RaceSession {
     this.passes(s);
     if (this.sea) { this.sea.now = this.race.env.t0 + s.t; this.sprayStep(dt); this.rogueWarn(s); } else this.dust(dt);
     return this.events;
+  }
+  /** Each Blender-made racer's skids a step on: down on the grid, up from the lights, down again after the finish (src/vehicles/skids.js); the knock radius without the skids' boxes while they are stowed. */
+  stepSkids(dt) {
+    const go = this.race.phase !== 'grid';
+    for (const r of this.race.racers) {
+      if (!isVehicle(r.craft)) continue;
+      let k = this.skids.get(r.id);
+      if (!k) { k = newSkids(r.craft); this.skids.set(r.id, k); this.skidsOfC.set(r.c, k); }
+      stepSkids(k, dt, { go, finished: r.finished != null, speed: r.c.speed });
+      const sp = craftSpec(r.craft);
+      r.c.radius = k.t >= 0.5 ? sp.radiusStowed : sp.radius;
+    }
   }
   /** The sea's clock for this frame: the mission's time at the speeders' own clock (a water track: watertrack.js), so the swell under them is the swell the picture draws. */
   waterClock() {
@@ -132,7 +148,8 @@ export class RaceSession {
     if (!sp) return P;
     const F = this.frame, A0 = F.attitude(c.x, c.y, c.psi, 0, 0), [cx, cy, cz] = sp.cog;
     const at = (A) => v3.add(v3.add(v3.mul(A.f, cx), v3.mul(A.r, cy)), v3.mul(A.u, cz));
-    return { ...P, p: v3.add(P.p, v3.mul(v3.sub(at(A0), at(P)), 0.001)) };
+    const k = this.skidsOfC.get(c), drop = k ? skidDrop(k, sp.hover) : 0; // (resting on its skids on the grid: the whole clearance lower)
+    return { ...P, p: v3.add(P.p, v3.mul(v3.sub(v3.sub(at(A0), at(P)), v3.mul(A0.u, drop)), 0.001)) };
   }
   /** Body-fixed to the world: a model's p, f, r, u. */
   world(P) { const sc = this.scene, fr = this.fr; return { p: toWorld(sc, fr, P.p), f: dirToWorld(sc, fr, P.f), r: dirToWorld(sc, fr, P.r), u: dirToWorld(sc, fr, P.u) }; }
@@ -303,6 +320,7 @@ export class RaceSession {
         const lod = pickLod(px, this.lods.get(r.id) ?? 1, r.player);
         this.lods.set(r.id, lod); m.lod = lod; m.px = px;
         m.swivel = this.swivel.get(r.id) || null;
+        const sk = this.skids.get(r.id); m.skid = sk ? sk.t : 0; // (the skids: 0 down .. 1 stowed)
       }
       out.push(m);
     });
