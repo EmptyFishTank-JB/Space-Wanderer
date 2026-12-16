@@ -60,7 +60,7 @@ export function difficultyOf(m) {
 /** Tracks from specs, built one a frame (the built raceway takes a third of a second): peek(spec) is the track, null (no course here), or undefined (not yet). */
 export class TrackBook {
   constructor(scene) { this.scene = scene; this.map = new Map(); this.queue = []; }
-  key(spec) { return `${spec.kind}|${spec.shape || ''}|${spec.storm ? 'S' : ''}|${spec.seed}|${spec.baseId || ''}|${spec.partnerId || ''}|${spec.hazard || ''}`; }
+  key(spec) { return `${spec.kind}|${spec.shape || ''}|${spec.storm ? 'S' : ''}|${spec.seed}|${spec.baseId || ''}|${spec.partnerId || ''}|${spec.hazard || ''}|${spec.file || ''}`; }
   peek(spec) { return this.map.get(this.key(spec)); }
   want(spec) { const k = this.key(spec); if (!this.map.has(k) && !this.queue.some((q) => q.k === k)) this.queue.push({ k, spec }); }
   /** Build the next wanted track (the cheap ones first). Returns whether one was built. */

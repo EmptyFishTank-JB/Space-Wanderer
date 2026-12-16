@@ -1,0 +1,5 @@
+tube time trial, CPU path, software renderer, craft hover-racer, world venus
+world draw ms: avg 23.6, p95 27.2, max 31.0 (over 60 s of driving)
+polygons handed to the renderer: avg 8181, max 8993
+samples: 24ms@58 23ms@229 23ms@422 24ms@626 24ms@836 24ms@1036 24ms@1232 24ms@1443 24ms@1666 24ms@1890 24ms@2101 25ms@2310 25ms@2520 24ms@2726 23ms@2934 24ms@3146 24ms@3392 25ms@3666 27ms@3902 28ms@4139 28ms@4397 27ms@4627 24ms@4826 23ms@5023 25ms@5225 24ms@5470 24ms@5719 26ms@5985 24ms@6236 23ms@6469 24ms@6725 23ms@6973 23ms@7228 23ms@7466 22ms@7706 23ms@7977 23ms@8224 24ms@8481 24ms@8747 24ms@8998
+for comparison, the generated tube track on the same machine (world venus): world draw ms: avg 23.6, p95 30.2, max 37.8; polygons avg 5816, max 8996 (the GPU path did not start in this headless sandbox, so no GPU times)

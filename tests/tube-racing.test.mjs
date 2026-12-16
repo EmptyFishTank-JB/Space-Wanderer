@@ -217,11 +217,12 @@ test('track.json: the generator\'s output in the file format loads (the same len
   assert.ok(J.points.length > 1000 && J.points.every((p) => ['tube', 'half', 'trough'].includes(p.section) && p.up.length === 3 && p.hw > 0 && p.hh > 0 && p.n >= 2));
   let maxGap = 0, minGap = 99; for (let i = 0; i < J.points.length; i++) { const a = J.points[i], b = J.points[(i + 1) % J.points.length], d = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); maxGap = Math.max(maxGap, d); minGap = Math.min(minGap, d); }
   assert.ok(maxGap <= 5 && minGap >= 2, `points 2 to 5 m apart: ${minGap} ${maxGap}`);
-  const names = J.markers.map((m) => m.name);
+  // (markers are an object { name: [x, y, z] } now, the one format the importer and tubeToJson share)
+  const names = Object.keys(J.markers);
   assert.ok(names.includes('start') && names.includes('check_1') && names.some((n) => n.startsWith('pickup_boost_')) && names.some((n) => n.startsWith('pickup_overcharge_')) && [1, 2, 3, 4, 5, 6, 7, 8].every((k) => names.includes(`grid_${k}`)));
-  assert.deepEqual([J.markers.find((m) => m.name === 'start').x, J.markers.find((m) => m.name === 'start').y, J.markers.find((m) => m.name === 'start').z], [0, 0, 0], 'the origin is the start gate');
+  assert.deepEqual(J.markers.start, [0, 0, 0], 'the origin is the start gate');
   // (the grid: 4 across 11 m apart, two staggered rows)
-  const g = (k) => J.markers.find((m) => m.name === `grid_${k}`);
+  const g = (k) => ({ x: J.markers[`grid_${k}`][0], y: J.markers[`grid_${k}`][1] }); // (object markers)
   assert.ok(Math.abs(Math.abs(g(2).y - g(1).y) - 11) < 1.5 && Math.abs(g(5).x - g(1).x) > 10);
   const L = loadTubeJson(J);
   assert.ok(L && Math.abs(L.tube.L - J.length) / J.length < 0.01, `${L.tube.L} ${J.length}`);

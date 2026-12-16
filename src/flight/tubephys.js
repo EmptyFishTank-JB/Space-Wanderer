@@ -4,7 +4,8 @@
 //
 //  - The craft's own pads pull it to the wall it rides, so the wall is "down" wherever it is: round the walls and over the ceiling of a closed tube, up a half-pipe.
 //    The world's gravity is only a small bias along the wall in the open sections (the floor is a little downhill), and all of it once it leaves the surface.
-//  - Speed is held along the tube (no hill slows it): thrust against a quadratic drag, as the speeder, so 150 m/s on the throttle and 215 on the boost (craft by craft).
+//  - Speed along the tube: thrust against a quadratic drag, as the speeder, so 150 m/s on the throttle and 215 on the boost (craft by craft), and the world's gravity along the line (g . tangent): drops
+//    speed the craft up past its top speed (the drag bleeds it back on the flat), climbs slow it (never by more than a share of its pull, so the loop and the tower can always be climbed).
 //  - Steering moves theta: the sideways speed u eases to the stick's (turn rate x radius); the grip is how fast it gets there; drifting loosens the grip and widens the turn.
 //  - A bend pushes the craft to the outside wall: the centrifugal pull -v^2 k (k: the line's curvature vector) has a part along the wall (it slides to the outside) and a part
 //    into or away from it (the pads' spring takes it: the hover height sinks on the outside, and on the inside wall of a hard bend the pads let go and it is thrown across).
@@ -25,9 +26,13 @@ export const TUBEP = {
   reach: 0.55, // m: the air catches a wall this far inside the hover shell
   fallTime: 2.3, // s in the air with no wall before it is a fall
   airDrag: 0.05, // 1/s in the air
-  scrape: { from: 40, span: 160 }, // m/s^2 of press beyond what the pads can push that is a scrape, and the one that is a full one
+  padLoad: 165, // m/s^2: the bend's press the pads take at the placeholder's pull (a craft's own is this times its latMax over the placeholder's); past it they bottom out
+  stiff: 0.25, // how much stiffer the spring is at that load than at none (it hardens in proportion to the load)
+  scrape: { from: 4, span: 60, gap: 0.9, clear: 0.5, every: 2.5 }, // m/s^2 of press beyond padLoad that is a scrape, the one that is a full one; the least seconds between two knocks, the pads' clear time that ends a scrape, the seconds a long one knocks again after
   land: { crash: 60 }, // m/s into a wall from the air that is a knock
-  gMin: 4.5, // the world gravity in the air is at least this (m/s^2), so a fall reads on a low-gravity world
+  gMin: 4.5, // the world gravity in the air (and along the line) is at least this (m/s^2), so a fall and a drop read on a low-gravity world
+  slope: 1, // the share of gravity along the line (g . tangent) that works on the craft's speed: drops speed it up, climbs slow it
+  climbShare: 0.75, // the most a climb may take, a share of the craft's pull: at full throttle it never stalls, whatever the world
   hold: 3, // s held on the line after a fall
   fallDelay: 0.9, // s to sink before the race puts it back
 };
@@ -52,7 +57,7 @@ export function newTubeCraft(tube, s = 0, theta = 0, craft = null) {
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, psi: 0, bank: 0, pitch: 0, speed: 0, fwd: 0, lat: 0, slip: 0, alt: hov, ground: 0, accel: 0,
     boost: 1, boosting: false, boostWait: 0, drifting: false, driftT: 0, miniT: 0, minied: 0, ov: 0, ovTotal: 0, ovMax: 0, hull: 1, rough: 0, steer: 0,
     crash: 0, crashed: false, hit: null, hitT: -9, t: 0, acc: 0, landed: 0, thr: 0, fell: null, wall: 0, edge: 0, landing: null, section: 'closed', pressed: 0,
-    up: [0, 0, 1], fv: [1, 0, 0], offT: 0,
+    up: [0, 0, 1], fv: [1, 0, 0], offT: 0, slope: 0, load: 0, scrapeT: -9,
   };
   place(c, tube);
   return c;
@@ -102,6 +107,11 @@ function sub(c, inp, h, env, ev) {
   let a = (over ? P.boostThrust * POWER.over.pull : wantBoost ? P.boostThrust : P.thrust * throttle + (c.miniT > 0 ? P.miniBoost.thrust * (c.miniT / P.miniBoost.time) : 0)) - k * c.v * Math.abs(c.v) * (1 + 0.5 * (c.drifting ? 1 : 0)) * (c.air ? 0.25 : 1);
   if (brake > 0) a -= c.v > 0.5 ? P.brake * brake : brake > 0.3 ? P.reverse * 2.5 * brake : 0;
   else if (throttle === 0 && c.miniT <= 0) a -= Math.sign(c.v) * 4;
+  // gravity along the line: the world's pull on the tube's slope (g . tangent): a drop speeds the craft up past its top speed (the drag bleeds it back on the flat), a climb slows it,
+  // though never by more than a share of what the craft pulls with, so that a craft at full throttle on the loop or the tower always makes it up. In the air the flight has all of gravity already.
+  let slope = 0;
+  if (!c.air && TUBEP.slope > 0) { slope = Math.max(-g * TUBEP.slope * tube.tubeAt(c.s).tangent[2], -TUBEP.climbShare * P.thrust); a += slope; }
+  c.slope += (slope - c.slope) * (1 - Math.exp(-6 * h));
   c.v += a * h;
   if ((brake > 0 || throttle === 0) && vf0 * c.v < 0 && Math.abs(c.v) < 3) c.v = 0;
   c.v = Math.max(c.v, -P.reverse);
@@ -131,16 +141,20 @@ function rideStep(c, tube, env, g, h, ev, P, inp) {
   const uT = c.steer * rate * rr, bias = open ? -TUBEP.bias * g * th[2] : 0;
   c.u += ((uT - c.u) * grip + aTh + bias) * h;
   c.th = wrapPi(c.th + (c.u / Math.max(1, w.dl)) * h);
-  // the height: the pads' spring and damper (their push and pull capped) against what the bend presses with
-  const hov = c.hover, push = Math.max(P.upMax, g * 2.2), pull = P.latMax * TUBEP.padPull;
-  const F = clamp(P.hoverK * (hov - c.h) - P.hoverC * c.hd, -pull, push);
+  // the height: the pads' spring and damper against what the bend presses with. The pads stiffen in proportion to that load (the spring and the damper harden, and the push the pads can give
+  // is a craft's padLoad, well over gravity's share), so a hard bend sinks the craft a little (the feel) and the spring takes the load; only what is past padLoad (a craft much too fast for the
+  // bend, or badly steered into it) bottoms the pads out on the wall: the scrape.
+  const hov = c.hover, load = Math.max(0, aR), stiff = 1 + TUBEP.stiff * (load / TUBEP.padLoad), padLoad = TUBEP.padLoad * (P.latMax / SPEEDER.latMax), push = Math.max(P.upMax, g * 2.2, padLoad), pull = P.latMax * TUBEP.padPull;
+  const F = clamp(P.hoverK * stiff * (hov - c.h) - P.hoverC * Math.sqrt(stiff) * c.hd, -pull, push);
   c.hd += (F - aR) * h; c.h += c.hd * h;
-  c.pressed = Math.max(0, aR - push);
+  c.pressed = Math.max(0, aR - push); c.load = load;
   if (c.h < TUBEP.hmin) {
     c.h = TUBEP.hmin; c.hd = Math.max(0, c.hd);
     const press = clamp((c.pressed - TUBEP.scrape.from) / TUBEP.scrape.span, 0, 1);
     c.wall = press;
-    if (press > 0.05 && c.t - c.hitT > 0.2 && c.speed > 20) { c.hit = { kind: 'wall', impact: 14 + 70 * press, t: c.t }; c.hitT = c.t; ev.push({ type: 'knock', kind: 'wall', impact: c.hit.impact }); }
+    // (one knock for a scrape, not one for every step of it: a new one only after the pads were clear for a moment, or every few seconds of a long one; the grind goes on as c.wall, the rumble's continuous layer)
+    const fresh = c.t - c.scrapeT > TUBEP.scrape.clear || c.t - c.hitT > TUBEP.scrape.every;
+    if (press > 0.05) { if (fresh && c.t - c.hitT > TUBEP.scrape.gap && c.speed > 20) { c.hit = { kind: 'wall', impact: 14 + 70 * press, t: c.t }; c.hitT = c.t; ev.push({ type: 'knock', kind: 'wall', impact: c.hit.impact }); } c.scrapeT = c.t; }
   } else c.wall += (0 - c.wall) * (1 - Math.exp(-6 * h));
   c.s = wrapS(tube, c.s + (c.v / f) * h); c.sTotal += (c.v / f) * h;
   // where it is now, and what is there to hold it

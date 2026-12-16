@@ -6,6 +6,7 @@
 //   node tools/tube-shots.mjs --only floor,wall
 //   node tools/tube-shots.mjs --measure [--gpu]    the frame times over a lap
 //   node tools/tube-shots.mjs --seed b --world luna --craft hover-racer
+//   node tools/tube-shots.mjs --tube lava-noodle --world venus [--measure]   the Lava Noodle's pictures (docs/speeder/tube/lava-noodle/: the start grid on skids, a drop, a climb, the loop, a corkscrew, the minimap)
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
-const OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'speeder', 'tube'))), only = opt('--only', null), WORLD = opt('--world', ''), SEED = opt('--seed', 'a'), CRAFT = opt('--craft', 'hover-racer'), GPU = args.includes('--gpu');
+const TUBE_FILE = opt('--tube', ''), OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'speeder', 'tube', TUBE_FILE || ''))), only = opt('--only', null), WORLD = opt('--world', ''), SEED = opt('--seed', 'a'), CRAFT = opt('--craft', 'hover-racer'), GPU = args.includes('--gpu');
 const want = (n) => (only ? only.split(',').includes(n) : !args.includes('--measure'));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/json' };
 let chromium;
@@ -32,11 +33,13 @@ await ctx.addInitScript(() => { try { localStorage.setItem('space-wanderer.uiSiz
 const p = await ctx.newPage();
 p.on('pageerror', (e) => console.log('page error:', e.message));
 p.on('console', (m) => { if (m.type() === 'error') console.log('console error:', m.text().slice(0, 200)); });
-await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&speeder=tube${WORLD ? `&world=${WORLD}` : ''}&effects=1&seed=${SEED}&craft=${CRAFT}&view=chase&day=1${GPU ? '&renderer=gpu' : ''}`);
+await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&speeder=tube${WORLD ? `&world=${WORLD}` : ''}&effects=1&seed=${SEED}&craft=${CRAFT}&view=chase&day=1${TUBE_FILE ? `&tube=${TUBE_FILE}` : ''}${GPU ? '&renderer=gpu' : ''}`);
 await p.waitForFunction(() => window.__pilot && window.__pilot.race && window.__pilot.race.active(), null, { timeout: 120000 });
+const shot = async (name) => { const file = path.join(OUT, `${name}.png`); await p.screenshot({ path: file }); console.log(path.relative(ROOT, file)); };
+// the start grid: the craft sitting on its skids, before the lights (the clock set back a little: the countdown is a real-time one)
+if (TUBE_FILE || args.includes('--grid')) { await p.evaluate(() => { const r = window.__pilot.race.race.race; if (r.phase === 'grid') r.t = Math.min(r.t, -3.7); }); await p.waitForTimeout(250); await shot('grid-skids'); await p.evaluate(() => { window.__pilot.race.race.viewName = 'show'; }); await p.waitForTimeout(300); await shot('grid-skids-model'); await p.evaluate(() => { window.__pilot.race.race.viewName = 'chase'; }); }
 await p.waitForFunction(() => window.__pilot.race.race.race.phase === 'run', null, { timeout: 30000 });
 await p.waitForFunction(() => window.__pilot.race.race.race.t > 2.6, null, { timeout: 30000 }); // (the GO is gone from the middle of the picture)
-const shot = async (name) => { const file = path.join(OUT, `${name}.png`); await p.screenshot({ path: file }); console.log(path.relative(ROOT, file)); };
 const put = (a) => p.evaluate((q) => { const R = window.__pilot.race.race; return R.put(q.s, q.th || 0, q.speed ?? 150, q); }, a);
 /** The track's own story, for choosing places: pieces and open zones and pickups. */
 const info = await p.evaluate(() => {
@@ -44,6 +47,39 @@ const info = await p.evaluate(() => {
   return { L: T.L, name: tr.name, pieces: T.pieces.map((q) => ({ type: q.type, s0: q.s0, s1: q.s1, look: q.look, open: q.open || null })), pickups: tr.pickups.map((q) => ({ kind: q.kind, s: q.s, th: q.th })), gates: tr.gates.map((g) => g.s), laps: tr.laps };
 });
 console.log(JSON.stringify({ name: info.name, L: info.L | 0, laps: info.laps, pieces: info.pieces.map((q) => `${q.type}${q.open ? '(' + q.open + ')' : ''}:${q.look}:${q.s0 | 0}-${q.s1 | 0}`).join(' ') }));
+if (TUBE_FILE) {
+  // a named track: the places worth a picture, found from the line itself (the biggest drop and climb over 300 m, the loop where it stands the craft on its head, the corkscrew where the frame rolls most about the line)
+  const at = await p.evaluate(() => {
+    const T = window.__pilot.race.race.tube, L = T.L, out = {}, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    // the drop: the most height lost over 300 m of line that is not a tight bend; the climb and the loop: the steepest place (the loop's rising leg), and where the frame is most upside down after it
+    let drop = { v: 0, s: 0 }, steep = { v: -1, s: 0 };
+    for (let s = 0; s < L; s += 8) {
+      const z0 = T.tubeAt(s).center[2], z1 = T.tubeAt(s + 300).center[2]; let tight = 0; for (let d = 0; d <= 300; d += 30) tight = Math.max(tight, Math.hypot(...T.tubeAt(s + d).curvature));
+      if (tight < 1 / 200 && z0 - z1 > drop.v) drop = { v: z0 - z1, s };
+      const tz = T.tubeAt(s).tangent[2]; if (tz > steep.v) steep = { v: tz, s };
+    }
+    let top = { v: 2, s: steep.s }; for (let d = 0; d < 500; d += 4) { const nz = T.tubeAt(steep.s + d).normal[2]; if (nz < top.v) top = { v: nz, s: steep.s + d }; }
+    out.drop = drop; out.climb = { v: steep.v, s: steep.s - 150 }; out.loop = { s0: top.s - 200, s1: top.s };
+    let ck = { v: 0, s: 0 };
+    for (let s = 0; s < L; s += 12) {
+      let roll = 0;
+      for (let d = 0; d < 120; d += 12) { const a = T.tubeAt(s + d), b = T.tubeAt(s + d + 12), ax = [a.tangent[1] * b.tangent[2] - a.tangent[2] * b.tangent[1], a.tangent[2] * b.tangent[0] - a.tangent[0] * b.tangent[2], a.tangent[0] * b.tangent[1] - a.tangent[1] * b.tangent[0]], l = Math.hypot(...ax) || 1, k = ax.map((v) => v / l), ang = Math.asin(Math.min(1, l)), c = Math.cos(ang), sn = Math.sin(ang), u = a.normal, kd = dot(k, u), kx = [k[1] * u[2] - k[2] * u[1], k[2] * u[0] - k[0] * u[2], k[0] * u[1] - k[1] * u[0]], ut = [u[0] * c + kx[0] * sn + k[0] * kd * (1 - c), u[1] * c + kx[1] * sn + k[1] * kd * (1 - c), u[2] * c + kx[2] * sn + k[2] * kd * (1 - c)], cr = [ut[1] * b.normal[2] - ut[2] * b.normal[1], ut[2] * b.normal[0] - ut[0] * b.normal[2], ut[0] * b.normal[1] - ut[1] * b.normal[0]]; roll += Math.asin(Math.max(-1, Math.min(1, dot(cr, b.tangent)))) * 1; }
+      if (Math.abs(roll) > ck.v) ck = { v: Math.abs(roll), s };
+    }
+    out.corkscrew = ck; out.L = L;
+    return out;
+  });
+  console.log(JSON.stringify(at));
+  await p.evaluate(() => { for (const q of window.__pilot.race.race.race.power) q.back = 1e9; }); // (no power-up in the way of the pictures of the slopes)
+  const hold = async (keys, ms, name) => { if (!want(name)) return; for (const k of keys) await p.keyboard.down(k); await p.waitForTimeout(ms); await shot(name); for (const k of keys) await p.keyboard.up(k); };
+  await put({ s: at.drop.s + 20, th: 0, speed: 152, view: 'chase' }); await hold(['w'], 1000, 'drop');
+  await put({ s: at.drop.s + 20, th: 0, speed: 152, view: 'chase' }); await hold(['w'], 2100, 'drop-fast'); // (further down it: the speed at its highest)
+  await put({ s: at.drop.s + 20, th: 0, speed: 152, view: 'chase', boost: 1 }); await hold(['w', 'Shift'], 1700, 'drop-boost'); // (the same drop on the boost: the highest speed)
+  await put({ s: at.climb.s, th: 0, speed: 150, view: 'chase' }); await hold(['w'], 1500, 'climb');
+  await put({ s: at.loop.s0, th: 0, speed: 150, view: 'chase' }); await hold(['w'], 900, 'loop'); await put({ s: at.loop.s1 - 60, th: 0, speed: 150, view: 'chase' }); await hold(['w'], 300, 'loop-top');
+  await put({ s: at.corkscrew.s + 20, th: 0, speed: 150, view: 'chase' }); await hold(['w'], 700, 'corkscrew');
+  if (want('minimap')) { await put({ s: at.L * 0.45, th: 0, speed: 150, view: 'chase' }); await p.waitForTimeout(900); await shot('minimap-3d'); await p.screenshot({ path: path.join(OUT, 'minimap-3d-crop.png'), clip: { x: 8, y: 106, width: 196, height: 196 } }); await p.keyboard.press('n'); await p.waitForTimeout(300); await shot('minimap-2d'); await p.keyboard.press('n'); }
+}
 const mid = (q) => (q.s0 + q.s1) / 2;
 const pick = (f) => info.pieces.find(f);
 const settle = async (ms = 900) => { await p.waitForTimeout(ms); };
@@ -52,6 +88,7 @@ const glass = info.pieces.find((q) => !q.open && q.look !== 'opaque' && (q.type 
 const frames = [];
 
 try {
+  if (!TUBE_FILE) {
   if (want('floor')) { await put({ s: mid(closedStraight) - 60, th: 0, speed: 150, view: 'chase' }); await settle(); await shot('floor'); }
   if (want('wall')) { await put({ s: mid(closedStraight) - 60, th: 1.45, speed: 150, view: 'chase' }); await settle(1300); await shot('wall'); }
   if (want('ceiling')) { await put({ s: mid(closedStraight) - 60, th: 3.0, speed: 150, view: 'chase' }); await settle(1500); await shot('ceiling'); }
@@ -70,6 +107,7 @@ try {
   if (want('overcharge')) { const k = info.pickups.find((x) => x.kind === 'over') || info.pickups[0]; await put({ s: k.s - 40, th: k.th, speed: 170, view: 'chase', ov: 4.5 }); await p.keyboard.down('w'); await settle(1500); await shot('overcharge'); await p.keyboard.up('w'); }
   if (want('minimap')) { await put({ s: info.L * 0.3, th: 0, speed: 150, view: 'chase' }); await settle(900); await shot('minimap-3d'); await p.keyboard.press('n'); await settle(300); await shot('minimap-2d'); await p.keyboard.press('n'); }
   if (want('loop')) { const lp = pick((q) => q.type === 'loop'); if (lp) { await put({ s: lp.s0 + (lp.s1 - lp.s0) * 0.5, th: 0, speed: 170, view: 'chase' }); await settle(500); await shot('loop-top'); } }
+  }
   if (args.includes('--measure')) {
     // a lap on the driver: the frame times of the world's draw, and the polygons handed over
     await p.evaluate(() => { const R = window.__pilot.race.race; R.auto = true; R.put(R.track.start.s, R.track.start.theta, 0, { view: 'chase' }); window.__pilot.race.perfReset(); });

@@ -108,6 +108,8 @@ assets/models/<track-id>/
   textures/*.png   optional pixel textures, up to 64 x 64
 ```
 
+`geometry.json` and `materials.json` may be left out for now: a folder with only a `track.json` is imported as a ride line (no mesh: the game draws its own tube along it), as `lava-noodle` is.
+
 Meters; **+X fore, +Y starboard, +Z up**; the origin is on the ride line at the start gate. Every file carries the track's id (the folder's name).
 
 **track.json**
@@ -120,12 +122,12 @@ Meters; **+X fore, +Y starboard, +Z up**; the origin is on the ride line at the 
 
 - **points**: the ride line, a closed loop (the last point joins the first; a last point that repeats the first is dropped), a point every 2 to 5 m. Each is a
   superellipse cross-section `|X/hw|^n + |Y/hh|^n = 1` centered at x, y, z, in the plane square to the line, where **`up` is local +Y** (a unit vector, square to the line)
-  and **local +X is starboard** (`up` x forward). `tilt` is degrees (a roll of the cross-section about the line, on top of `up`), `section` is `tube` (closed),
+  and **local +X is starboard** (`up` x forward). `tilt` is kept but not used: `up` carries the whole roll of the cross-section about the line (when `up` is there, up wins), `section` is `tube` (closed),
   `half` or `trough`, `hw` and `hh` are the half width and half height in meters, `cage` (optional) marks a point inside a cage.
-- **markers**: `start`, `check_1` ... `check_N` (numbered without gaps), `pickup_boost_*`, `pickup_overcharge_*`, `grid_1` ... `grid_8`; each a point on the ride line.
+- **markers**: an object `{ name: [x, y, z] }`: `start`, `check_1` ... `check_N` (numbered without gaps), `pickup_boost_*`, `pickup_overcharge_*`, `grid_1` ... `grid_8`. `start` and the checkpoints are points on the ride line. **A grid slot and a pickup may be anywhere inside the ride space** (inside the cross-section at its place along the line: the floor of the start section for the slots, four across 11 m apart in two staggered rows; on or over the wall within a few meters for the pickups: the craft takes one within 6.5 m); the importer stores them as `{ s, theta, h }` as well as x, y, z. A track with no `grid_*` or no `pickup_*` markers gets the game's own: the grid on the floor of the start section, a power-up every 460 m.
 - **Rules** the importer enforces: the loop closed in position (the closing segment is as long as the others), tangent and up (no turn over 20 degrees from one segment to the next, up turning
   no more than 12 degrees a point, the seam included); `up` a unit vector (within 0.002) and square to the line (within 0.05); `hh >= 24` and `hw >= hh` (ovals never lower than
-  the round tube); the line never bends tighter than a 16 m radius (the circle through three neighbors); every marker within 0.25 m of the line; `start` at the origin (within 5 cm); `n >= 1`.
+  the round tube); the line never bends tighter than a 16 m radius (the circle through three neighbors); `start` and every checkpoint within 0.25 m of the line, every grid slot and pickup inside the cross-section; `start` at the origin (within 5 cm); `n >= 1`.
 
 **geometry.json**: the vehicle's `exterior` and `parts` lists, with a `track` header in place of `ship` (`{ "id", "name", "units", "axes" }`) and `"assetType": "track"`.
 A face may carry `"uv": [[u, v], ...]`, one a corner, in repeats of the texture (1 is once across); it is needed on the faces of a textured material.

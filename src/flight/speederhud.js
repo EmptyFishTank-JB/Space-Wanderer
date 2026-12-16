@@ -82,7 +82,7 @@ export function drawSpeederHud(ctx, h, W = UW, H = UH) {
   }
   // ── the speed, big, and the boost under it
   sh(L.speed);
-  const over = h.over > 0, spd = Math.round(h.speed), col = over ? C.violet : h.boosting ? C.cyan : C.white, sx = L.speed.x + Math.round(L.speed.w / 2);
+  const over = h.over > 0, spd = Math.round(h.speed), drop = h.tube && !over && !h.boosting && (h.slope || 0) > 1.5 && h.speed > (h.top || 1e9) * 1.02, col = over ? C.violet : h.boosting ? C.cyan : drop ? C.green : C.white, sx = L.speed.x + Math.round(L.speed.w / 2);
   big(ctx, String(spd), sx + 6, L.speed.y, col, L.k, 'c');
   text(ctx, 'M/S', sx + 6 + Math.round((tw(String(spd)) * L.k) / 2) + 3, L.speed.y + L.k * 5 - 5, C.dim);
   const by = L.speed.y + L.k * 5 + 4, bw = 68, bx = sx - bw / 2;
@@ -95,6 +95,8 @@ export function drawSpeederHud(ctx, h, W = UW, H = UH) {
     rect(ctx, h.boost < 0.2 ? C.red : h.boosting ? C.cyan : C.orange, bx + 1, by + 1, Math.round((bw - 2) * clamp01(h.boost)), 3, h.boosting ? 0.6 + 0.4 * Math.sin(t * 40) ** 2 : 1);
     text(ctx, 'BOOST', bx, by + 7, C.dim);
   }
+  // (a tube's slope: gravity along the line, m/s^2 a second: a drop speeds the craft up past its top speed, a climb slows it)
+  if (h.tube && !over && Math.abs(h.slope || 0) > 1.5) { const t = `${h.slope > 0 ? 'DROP +' : 'CLIMB -'}${Math.abs(Math.round(h.slope))}`; text(ctx, t, bx + bw - tw(t), by + 7, h.slope > 0 ? C.green : C.amber); }
   // ── the hull
   sh(L.hull, 0.4);
   text(ctx, 'HULL', L.hull.x, L.hull.y + 2, C.dim);

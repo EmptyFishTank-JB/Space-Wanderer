@@ -12,7 +12,7 @@ import { toWorld, dirToWorld } from './craft.js';
 import { newTubeRace, stepTubeRace, respawnTube, tubeDriver, gateS } from './tuberace.js';
 import { poseOf, POWER, TUBEP, putOn } from './tubephys.js';
 import { wallAt, sectionOf } from './tubetrack.js';
-import { meshesOf, chunkMesh, gateMesh, crystalMesh, LODS } from './tubemesh.js';
+import { meshesOf, chunkMesh, gateMesh, crystalMesh, lavaStrips, LODS } from './tubemesh.js';
 import { nextGate, lapOf, gateOf, splitTo, bestOf, fmtTime } from './race.js';
 import { newFx, stepFx } from './speedfx.js';
 import { newLag, stepLag } from './camlag.js';
@@ -20,12 +20,15 @@ import { newLook, stepLook, offAxis } from './racelook.js';
 import { chooseMapView, newCam3, stepCam3 } from './racemap3d.js';
 import { hash } from '../render/gfx.js';
 import { craftSpec, isVehicle, chaseHint, stepSwivel, screenLength, pickLod } from '../vehicles/model.js';
+import { newSkids, stepSkids, skidDrop } from '../vehicles/skids.js';
 import { VIEWS } from './racesession.js';
 import { airOf } from './racesession.js';
 
 const D2R = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const FAR = 1400, FXFLECK = 150;
+/** The most polygons of the tube's chunks drawn in a frame (inside and outside): past it the farthest are taken to a lighter level, then left out. A coiled track (the Lava Noodle's loops and tower) has more than a hundred chunks in view at once. */
+export const POLY_BUDGET = 9000;
 /** The camera's up: how long (s) it takes to settle onto the craft's, and the most it may trail it (rad). */
 export const CAMUP = { tau: 0.2, cap: (32 * Math.PI) / 180 };
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -42,6 +45,8 @@ export class TubeSession {
     this.craft = isVehicle(o.craft) ? o.craft : 'placeholder';
     this.race = newTubeRace(o.track, { name: o.name || 'You', craft: this.craft, seed: o.seed ?? 0, env: { g: o.body.g || 3.7 } });
     this.swivel = new Map(); this.lods = new Map();
+    this.skids = new Map(); this.skidsOfC = new WeakMap(); // (each Blender-made racer's skids: src/vehicles/skids.js; by the craft too, for its drawn height)
+    this.stepSkids(0);
     this.fx = newFx(); this.lag = newLag(); this.look = newLook(); this.camUp = null;
     this.mapMode = o.mapMode || 'auto'; this.mapSetting = o.raceMap || 'auto'; this.cam3 = newCam3(); this.auto = !!o.auto; this.t = 0; this.cam = null;
     this.msgs = []; this.best = bestOf(this.profile, o.track.id);
@@ -63,6 +68,7 @@ export class TubeSession {
     const race = this.race, c = this.speeder;
     const inp = this.auto ? { ...tubeDriver(race), boost: tubeDriver(race).boost || this.input.boost } : this.input;
     const ev = stepTubeRace(race, dt, inp);
+    this.stepSkids(dt);
     this.events = ev.slice();
     this.hint = Math.round(c.s / 20) % this.track.pts.length;
     this.out = stepFx(this.fx, c, dt, { level: this.level, view: this.viewName, motionBlur: this.motionBlur, lookYaw: this.look.yaw, lookOff: offAxis(this.look), over: c.ov > 0 });
@@ -79,6 +85,18 @@ export class TubeSession {
     }
     if (this.msgs.length > 6) this.msgs.splice(0, this.msgs.length - 6);
     return this.events;
+  }
+  /** Each Blender-made racer's skids a step on, as RaceSession's: down on the grid (it sits on them), lifted and retracted at GO, lowered again after the finish (src/vehicles/skids.js); the knock radius without the skids' boxes while they are stowed. */
+  stepSkids(dt) {
+    const go = this.race.phase !== 'grid';
+    for (const r of this.race.racers) {
+      if (!isVehicle(r.craft)) continue;
+      let k = this.skids.get(r.id);
+      if (!k) { k = newSkids(r.craft); this.skids.set(r.id, k); this.skidsOfC.set(r.c, k); }
+      stepSkids(k, dt, { go, finished: r.finished != null, speed: r.c.speed });
+      const sp = craftSpec(r.craft);
+      r.c.radius = k.t >= 0.5 ? sp.radiusStowed : sp.radius;
+    }
   }
   /** The RACE MAP key: the setting round auto, 2D, 3D. Returns the new one. */
   cycleMap() { const L = ['auto', '2d', '3d']; this.mapSetting = L[(L.indexOf(this.mapSetting) + 1) % 3]; return this.mapSetting; }
@@ -114,7 +132,8 @@ export class TubeSession {
     const sp = craftSpec(craft), P = poseOf(c);
     if (!sp) return P;
     const lvl = poseOf({ ...c, bank: 0 }), [cx, cy, cz] = sp.cog, at = (A) => v3.add(v3.add(v3.mul(A.f, cx), v3.mul(A.r, cy)), v3.mul(A.u, cz));
-    return { ...P, p: v3.add(P.p, v3.sub(at(lvl), at(P))) };
+    const k = this.skidsOfC.get(c), drop = k ? skidDrop(k, sp.hover) : 0; // (resting on its skids on the grid: the whole clearance lower, along the surface's normal)
+    return { ...P, p: v3.add(P.p, v3.sub(v3.sub(at(lvl), at(P)), v3.mul(lvl.u, drop))) };
   }
 
   // ───────── what the renderer is handed ─────────
@@ -181,6 +200,7 @@ export class TubeSession {
       const m = { id: `race:${r.id}`, mesh: 'speeder', tint: 0, ...P, fr: this.fr, burn: true, burnK: clamp(0.1 + 0.6 * c.thr + 0.5 * (c.boosting ? 1 : 0) + (c.ov > 0 ? 0.4 : 0), 0, 1.4), thrust: veh ? clamp(c.thr + 0.3 * (c.boosting ? 1 : 0), 0, 1.3) : c.thr, flash: r.graceT > 0 ? 0.3 : 0, noShadow: true };
       if (veh) {
         m.craft = r.craft;
+        const sk = this.skids.get(r.id); m.skid = sk ? sk.t : 0; // (the skids: 0 down .. 1 stowed)
         const px = this.cam && this.fovRad ? screenLength(craftSpec(r.craft).length, v3.len(v3.sub(P.p, this.cam.p)) * 1000, this.fovRad) : 999;
         const lod = pickLod(px, this.lods.get(r.id) ?? 1, r.player);
         this.lods.set(r.id, lod); m.lod = lod; m.px = px; m.swivel = this.swivel.get(r.id) || null;
@@ -191,17 +211,43 @@ export class TubeSession {
     const tanH = Math.tan(Math.min(1.5, (this.fovRad || 1.4) * 0.5 * 1.3)) + 0.15;
     let polys = 0, n = 0;
     const inClosed = !c.air && c.section === 'tube' && this.viewName !== 'show';
+    // (the chunks in front of the camera, each at the level its distance asks; where the line folds on itself (a loop, a tower, a track that coils) a great many are in view at once, so over a
+    // budget of polygons the farthest are taken down a level, and then left out, until it fits)
+    const vis = [];
     for (const ch of M.chunks) {
       const cc = ch.anchor.c, dx = cc[0] - eye[0], dy = cc[1] - eye[1], dz = cc[2] - eye[2], d = Math.hypot(dx, dy, dz);
       if (d - ch.rad > FAR) continue;
       const fwd = dx * dir[0] + dy * dir[1] + dz * dir[2];
       if (fwd < -ch.rad - 30 || Math.sqrt(Math.max(0, d * d - fwd * fwd)) - ch.rad > Math.max(0, fwd + ch.rad) * tanH + 30) continue;
-      const dd = Math.max(0, d - ch.rad * 0.55), lod = dd < LODS[0].to ? 0 : dd < LODS[1].to ? 1 : 2, M3 = chunkMesh(tr, ch.k, lod);
-      const P = this.worldPose({ p: cc, f: ch.anchor.T, r: ch.anchor.R, u: ch.anchor.U });
+      const dd = Math.max(0, d - ch.rad * 0.55), lod = dd < LODS[0].to ? 0 : dd < LODS[1].to ? 1 : 2;
+      vis.push({ ch, dd, lod, M3: chunkMesh(tr, ch.k, lod) });
+    }
+    const cost = (v) => v.M3.inner.length + (inClosed ? 0 : v.M3.outer.length);
+    let total = 0; for (const v of vis) total += cost(v);
+    if (total > POLY_BUDGET) {
+      const far = vis.slice().sort((a, b) => b.dd - a.dd);
+      for (const v of far) {
+        if (total <= POLY_BUDGET) break;
+        if (v.lod < 2) { total -= cost(v); v.lod = 2; v.M3 = chunkMesh(tr, v.ch.k, 2); total += cost(v); }
+      }
+      for (const v of far) { if (total <= POLY_BUDGET) break; total -= cost(v); v.M3 = null; }
+    }
+    for (const { ch, M3 } of vis) {
+      if (!M3) continue;
+      const cc = ch.anchor.c, P = this.worldPose({ p: cc, f: ch.anchor.T, r: ch.anchor.R, u: ch.anchor.U });
       out.push({ id: `race:${M3.name}`, mesh: 'built', poly: M3.inner, ...P, fr: this.fr, burn: false, noShadow: true, sun: 1, amb: 0.58 });
       polys += M3.inner.length; n++;
       // (the outside only where it can be seen: not while the player is in a closed tube)
       if (M3.outer.length && !inClosed) { out.push({ id: `race:${M3.name}_out`, mesh: 'built', poly: M3.outer, ...P, fr: this.fr, burn: false, noShadow: true, sun: 1, amb: 0.58 }); polys += M3.outer.length; }
+    }
+    // the lava under it, on a volcanic or hot world: glowing channels on the ground where the line runs high
+    if (tr.hazardKind === 'lava') {
+      for (const lv of lavaStrips(tr)) {
+        const a = lv.anchor, d = Math.hypot(a[0] - eye[0], a[1] - eye[1], a[2] - eye[2]);
+        if (d - lv.rad > FAR + 300) continue;
+        const P = this.worldPose({ p: a, f: [1, 0, 0], r: [0, -1, 0], u: [0, 0, 1] });
+        out.push({ id: `race:${lv.id}`, mesh: 'built', poly: lv.poly, ...P, fr: this.fr, burn: false, noShadow: true, sun: 1, amb: 0.9 });
+      }
     }
     this.polys = polys; this.nChunks = n;
     // the ring gates, the next one lit
@@ -247,7 +293,7 @@ export class TubeSession {
   // ───────── the HUD's numbers ─────────
   hudData() {
     const race = this.race, p = race.player, s = p.c, g = nextGate(race, p), L = lapOf(race, p), G = gateOf(race, p), tr = this.track;
-    const out = { phase: race.phase, t: race.t, speed: s.speed, boost: s.boost, boosting: s.boosting, drifting: s.drifting, hull: s.hull, place: 1, of: 1, lap: L.lap, laps: L.laps, gate: G.k + 1, gates: G.of, practice: true, name: tr.name, kind: 'circuit', finished: p.finished, crash: s.crash, bestLap: p.bestLap, split: this.t - this.splitT < 3.5 ? this.split : null, splitAge: this.t - this.splitT, best: this.best, driftT: s.driftT, miniT: s.miniT, record: !!this.recordNew, msg: this.msgs.length ? this.msgs[this.msgs.length - 1] : null, go: race.phase === 'run' && race.t < 1.4, count: race.phase === 'grid' ? Math.ceil(-race.t) : null, result: race.result, now: this.t, hold: p.hold, tube: true, over: s.ov, overMax: s.ovTotal || POWER.over.time, section: s.section, air: s.air };
+    const out = { phase: race.phase, t: race.t, speed: s.speed, boost: s.boost, boosting: s.boosting, drifting: s.drifting, hull: s.hull, place: 1, of: 1, lap: L.lap, laps: L.laps, gate: G.k + 1, gates: G.of, practice: true, name: tr.name, kind: 'circuit', finished: p.finished, crash: s.crash, bestLap: p.bestLap, split: this.t - this.splitT < 3.5 ? this.split : null, splitAge: this.t - this.splitT, best: this.best, driftT: s.driftT, miniT: s.miniT, record: !!this.recordNew, msg: this.msgs.length ? this.msgs[this.msgs.length - 1] : null, go: race.phase === 'run' && race.t < 1.4, count: race.phase === 'grid' ? Math.ceil(-race.t) : null, result: race.result, now: this.t, hold: p.hold, tube: true, slope: s.slope, top: s.P.top, over: s.ov, overMax: s.ovTotal || POWER.over.time, section: s.section, air: s.air };
     if (g) { out.gateDist = Math.max(0, gateS(race, p.gatesDone) - s.sTotal); out.gateBearing = 0; }
     out.total = race.total; out.done = p.gatesDone;
     out.map = { track: tr, me: { x: s.x, y: s.y, z: s.z, g: tr.ground(s.x, s.y), psi: s.psi }, rivals: [], next: g ? g.k : -1, done: p.gatesDone, at: this.hint, mode: this.mapMode, view: chooseMapView(this.mapSetting, tr), cam3: this.cam3 };
