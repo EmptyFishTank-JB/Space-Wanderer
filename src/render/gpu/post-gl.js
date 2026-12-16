@@ -15,9 +15,12 @@
 import { gpuDevice, gpuMade, onWarm } from './context.js';
 import { UPLOAD_UNIT, GpuFrame } from './frame.js';
 import { build, VS } from './compose-gl.js';
+import { leftoverShaders } from './leftovers-glsl.js';
 
 /** The texture units a post pass reads from: the frame's color and depth, the depth snapshot, a small copy, another small copy. */
 export const PU = { c: 0, z: 1, s: 7, a: 8, b: 9 };
+/** The most clouds a neutron star's jets can have on the card (the processor draws 2 x 46). */
+export const JET_MAX = 128;
 
 const HEAD = `#version 300 es
 precision highp float;
@@ -816,9 +819,66 @@ export class GpuPost {
     if (this.snap) { gl.deleteTexture(this.snap.tex); gl.deleteFramebuffer(this.snap.fb); this.snap = null; }
     if (this.film) { gl.deleteTexture(this.film.tex); this.film = null; }
   }
+  // ───────── the flight frame's leftovers (GPU stage 5c: leftovers-glsl.js) ─────────
+  /**
+   * The leftovers' programs, built once on their own (a shader that won't build here turns off only these three: the processor draws them, as before). True where they're there.
+   */
+  leftovers() {
+    if (this.lo !== undefined) return this.lo;
+    const gl = this.gl;
+    try {
+      const names = [['uBase', PU.c], ['uBaseZ', PU.z], ['uSnap', PU.s], ['uA', PU.a], ['uPrev', PU.b]];
+      for (const [name, fs] of Object.entries(leftoverShaders(HEAD, PRE, OUT))) {
+        const p = build(gl, VS, fs, this.mode, `post ${name}`);
+        gl.useProgram(p);
+        for (const [n, u] of names) { const l = gl.getUniformLocation(p, n); if (l) gl.uniform1i(l, u); }
+        this.prog[name] = { p, loc: {}, group: 'frame' };
+      }
+      if (gl.getError() !== gl.NO_ERROR) throw new Error('WebGL error trying the leftovers\' shaders');
+      this.lo = true;
+    } catch (e) { this.lo = false; console.warn('The flight frame\'s leftovers\' shaders would not build here: the processor draws them.', e); }
+    return this.lo;
+  }
+  /** render.js beltHaze on the card: P is its beltHazeOf (the numbers), focal the picture's, one pass. False where the program isn't there. */
+  beltHaze(F, P, focal) {
+    if (!this.leftovers()) return false;
+    this.framePass(F, 'beltHaze', null, () => { this.f4('uL', P.Lf, P.Lr, P.Lu, focal); this.f4('uK', P.K * P.dens, P.reach, P.g, P.ga); this.f3('uC', P.c[0], P.c[1], P.c[2]); });
+    return true;
+  }
+  /** render.js spotlight on the card: one pass a light (the next adds to what the last left, as the processor's loop does), each given render.js spotOf's numbers and the light itself (L.range, L.k). focal: the picture's. */
+  spotlight(F, lights, focal) {
+    if (!this.leftovers()) return false;
+    for (const { L, S } of lights) {
+      this.framePass(F, 'spotlight', null, () => {
+        this.f4('uS', L.range, S.izMin, S.co, S.ci); this.f4('uP', S.lp[0], S.lp[1], S.lp[2], L.k); this.f3('uD', S.ld[0], S.ld[1], S.ld[2]); this.f3('uT', S.tc[0], S.tc[1], S.tc[2]); this.f1('uF', focal);
+      });
+    }
+    return true;
+  }
+  /**
+   * render.js neutronDraw on the card: N is its neutronOf (the jets' discs, their color, the star), one pass; the discs go up as a small float texture (a row of their
+   * middles, radii and strengths, a row of their depths). At most JET_MAX of them (the processor draws 2 x 46).
+   */
+  jets(F, N) {
+    if (!this.leftovers() || N.discs.length > JET_MAX) return false;
+    const gl = this.gl, T = this.small('jets', JET_MAX, 2), data = new Float32Array(JET_MAX * 8);
+    N.discs.forEach((d, i) => { data[i * 4] = d.px; data[i * 4 + 1] = d.py; data[i * 4 + 2] = d.rad; data[i * 4 + 3] = d.a; data[(JET_MAX + i) * 4] = d.iz; });
+    gl.activeTexture(gl.TEXTURE0 + UPLOAD_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, T.tex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, JET_MAX, 2, gl.RGBA, gl.FLOAT, data);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    F.counts.uploads++;
+    const s = N.star;
+    this.framePass(F, 'jets', { [PU.a]: T.tex }, () => {
+      this.i2('uN', N.discs.length, s ? 1 : 0); this.i2('uSt', s && s.x >= 0 && s.y >= 0 && s.x < F.w && s.y < F.h ? s.x : -1, s ? s.y : -1);
+      this.f3('uJc', N.c[0], N.c[1], N.c[2]); this.f3('uGc', s ? s.c[0] : 0, s ? s.c[1] : 0, s ? s.c[2] : 0); this.f4('uGl', s ? s.sx : 0, s ? s.sy : 0, s ? s.rad : 1, s ? s.a : 0);
+    });
+    return true;
+  }
   /** The shaders tried: built (compiled and linked); nothing is drawn. Throws where they're wrong. */
   warm() {
     const gl = this.gl;
+    this.leftovers(); // (their own: a failure here leaves only them to the processor)
     if (gl.getError() !== gl.NO_ERROR) throw new Error('WebGL error trying the post shaders');
   }
 }

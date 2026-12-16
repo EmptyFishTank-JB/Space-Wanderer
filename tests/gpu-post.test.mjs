@@ -201,7 +201,9 @@ test('the frame\'s end: what stays on the card and what brings the picture back'
   // a giant's air is the processor's; supercruise ships are the card's (a few of them)
   r.airFrame = {}; assert.equal(r.tailOnCard_ok(mk()), false); r.airFrame = null;
   assert.equal(r.tailOnCard_ok(mk({}, { scShips: [{}, {}, {}] })), true);
-  assert.equal(r.tailOnCard_ok(mk({}, { scShips: [{}, {}, {}, {}, {}] })), false, 'too many for the card\'s overlays');
+  // (GPU stage 5c raised the card's overlays for supercruise streaks from 4 to 12: five are the card's now, thirteen not; tests/gpu-leftovers.test.mjs)
+  assert.equal(r.tailOnCard_ok(mk({}, { scShips: [{}, {}, {}, {}, {}] })), true, 'five are the card\'s since stage 5c');
+  assert.equal(r.tailOnCard_ok(mk({}, { scShips: Array.from({ length: 13 }, () => ({})) })), false, 'too many for the card\'s overlays');
   // light shafts are a pass too
   r.starAt = { x: 10, y: 10, iz: 0, k: -1, c: [1, 1, 1] };
   r.G = { X: null }; assert.equal(r.tailOnCard_ok(mk({ shafts: true })), false);

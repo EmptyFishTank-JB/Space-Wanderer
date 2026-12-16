@@ -656,9 +656,17 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   at the single `drawImage`: the page's canvas holds a 2D context that the held picture, the fade, the frames-a-second text, the HUD layer, the menu's look and the
   screenshots all draw into, a canvas cannot hold both kinds of context and a WebGL texture cannot cross to another context, so presenting from WebGL would
   mean a stack of canvases with the HUD above, and every one of those users moved (and `capture()` kept for the parity page); one copy of a picture on the
-  card's own memory is not what a frame waits for. What is left on the processor (each brings the frame back once, `stats.gpuFrame.syncs` says which):
-  a ground the card cannot draw (water in a ring: stage 3) and a giant you are down in, a giant's air and its lightning, the lights' spotlights, a belt's haze, a neutron star's jets, creatures and specks (they
-  blend with the pixel under them), the ships' shadows over water or more than six at once, more than four ships in supercruise, and the effects of a
+  card's own memory is not what a frame waits for. **The flight frame's leftovers on the card** (stage 5c; `src/render/gpu/leftovers-glsl.js`, `post-gl.js`, `compose-gl.js`, `render-post.js`;
+  `tests/gpu-leftovers.test.mjs`; `node tools/gpu-parity.mjs leftovers`; pictures, the processor's left and the card's right, `docs/gpu-leftovers/`): **a belt's haze** (the dust among the rocks glowing toward
+  the star), **the lights' spotlights** (a pass a light, each reading the frame's depth and adding to what the last left) and **a neutron star's jets** (the 2 x 46 clouds in the processor's order, the
+  glow and the hard point, in one pass reading the clouds from a small float texture) are passes of the frame, line by line the processor's drawers (whose numbers now come from `beltHazeOf`, `spotOf`
+  and `neutronOf`, one source for both; the processor's loops are byte for byte as they were, held by reference copies in the test); **specks, creatures' dots and the glow of one that shines** are
+  recorded in the blend list (the card tests the depth), a creature's shape goes to the opaque layer, and one partly out of the haze (a render scale of 3 or more: its shape is four pixels across
+  before it is fully in) into a *faded* layer whose alpha byte is the share that shows, laid over by depth with the frame's depth left as it was; and **up to 12 ships in supercruise** (was 4) end
+  on the card. Each is gated by the frame having the post passes, `o.post.leftovers` (not false) and its own program having built (a failed shader turns off only these; `post.leftovers: false` is stage 5b's
+  frame, which the parity page uses for the before), and falls back to the processor's loop with the frame brought back once. On a software card at scales 1 and 2 each leftover's frame is within 1
+  level of stage 5b's everywhere (100% within 2) and the syncs, readbacks and readPixels of the scenes it was in go to zero (`docs/TODO.md`, stage 5c, has the table). What is left on the processor (each brings the frame back once, `stats.gpuFrame.syncs` says which):
+  a ground the card cannot draw (water in a ring: stage 3) and a giant you are down in, a giant's air and its lightning, the ships' shadows over water or more than six at once, and the effects of a
   walking view's interior (on foot the ambient occlusion and fog run on the interior's own raster, and the picture's effects on a read back canvas: the card
   has the passes, `X.ao`, and the interior is the processor's, stage 7), and the picture's effects when the flight's frame is not the whole picture (a
   cockpit's struts, the visor and the rover's cab are drawn on the canvas after it, so bloom and the palette do not see them).
