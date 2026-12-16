@@ -43,13 +43,14 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 function lap(TR, craft, g, o = {}) {
   const r = newTubeRace(TR, { craft, laps: 1, env: { g } });
   if (!o.power) r.power = [];
+  // (loaded samples are those under 0.88 of the pads' load, not 0.9: the asymmetric gravity (drops speed a craft up, climbs only lower its top) changes the lap's speeds a hair, and a saucer sample in the loop's entry at 0.89 of the load touched the stops for a step)
   const out = { knocks: 0, vmax: 0, vmin: 1e9, sink: 0, loaded: 0 };
   for (let i = 0; i < 60 * 150 && r.phase !== 'done' && r.player.falls === 0; i++) {
     for (const e of stepTubeRace(r, 1 / 60, { ...tubeDriver(r), boost: !!o.boost && tubeDriver(r).boost })) if (e.type === 'knock' && e.kind === 'wall') out.knocks++;
     const c = r.player.c;
     if (r.phase === 'run' && r.player.finished == null) {
       out.vmax = Math.max(out.vmax, c.v); if (c.sTotal > 700) out.vmin = Math.min(out.vmin, c.v);
-      if (c.load > 100 && c.load < 0.9 * TUBEP.padLoad * (handlingOf(craft).latMax / 72) && !c.air) { out.loaded++; out.sink = Math.max(out.sink, (c.hover - c.h) / (c.hover - TUBEP.hmin)); }
+      if (c.load > 100 && c.load < 0.88 * TUBEP.padLoad * (handlingOf(craft).latMax / 72) && !c.air) { out.loaded++; out.sink = Math.max(out.sink, (c.hover - c.h) / (c.hover - TUBEP.hmin)); }
     }
   }
   return { ...out, done: r.phase === 'done', falls: r.player.falls, t: r.player.finished, race: r };

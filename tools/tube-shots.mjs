@@ -6,6 +6,7 @@
 //   node tools/tube-shots.mjs --only floor,wall
 //   node tools/tube-shots.mjs --measure [--gpu]    the frame times over a lap
 //   node tools/tube-shots.mjs --seed b --world luna --craft hover-racer
+//   node tools/tube-shots.mjs --drop --out docs/speeder/tube   the synthetic big drop (tests/fixtures/drop-track-fixture.mjs, laid in place of the Lava Noodle's module): the crest, halfway down, the bottom with the speed over the top
 //   node tools/tube-shots.mjs --tube lava-noodle --world venus [--measure]   the Lava Noodle's pictures (docs/speeder/tube/lava-noodle/: the start grid on skids, a drop, a climb, the loop, a corkscrew, the minimap)
 import http from 'node:http';
 import fs from 'node:fs';
@@ -15,6 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const TUBE_FILE = opt('--tube', ''), OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'speeder', 'tube', TUBE_FILE || ''))), only = opt('--only', null), WORLD = opt('--world', ''), SEED = opt('--seed', 'a'), CRAFT = opt('--craft', 'hover-racer'), GPU = args.includes('--gpu');
+const DROP = args.includes('--drop');
 const want = (n) => (only ? only.split(',').includes(n) : !args.includes('--measure'));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/json' };
 let chromium;
@@ -33,7 +35,13 @@ await ctx.addInitScript(() => { try { localStorage.setItem('space-wanderer.uiSiz
 const p = await ctx.newPage();
 p.on('pageerror', (e) => console.log('page error:', e.message));
 p.on('console', (m) => { if (m.type() === 'error') console.log('console error:', m.text().slice(0, 200)); });
-await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&speeder=tube${WORLD ? `&world=${WORLD}` : ''}&effects=1&seed=${SEED}&craft=${CRAFT}&view=chase&day=1${TUBE_FILE ? `&tube=${TUBE_FILE}` : ''}${GPU ? '&renderer=gpu' : ''}`);
+let dropInfo = null;
+if (DROP) { // (the big drop's line served as the Lava Noodle's module: the game loads it by name, ?tube=lava-noodle)
+  const { dropTrack } = await import(pathToFileURL(path.join(ROOT, 'tests', 'fixtures', 'drop-track-fixture.mjs')).href), J = dropTrack(); dropInfo = J.info;
+  const TRACK = { id: 'lava-noodle', name: 'Big Drop', line: { points: J.points, length: J.length }, markers: Object.entries(J.markers).map(([name, q]) => ({ name, p: q })) };
+  await p.route('**/src/tracks/data/lava-noodle.js', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: `export const TRACK = ${JSON.stringify(TRACK)};` }));
+}
+await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&speeder=tube${WORLD ? `&world=${WORLD}` : ''}&effects=1&seed=${SEED}&craft=${CRAFT}&view=chase&day=1${TUBE_FILE || DROP ? `&tube=${TUBE_FILE || 'lava-noodle'}` : ''}${GPU ? '&renderer=gpu' : ''}`);
 await p.waitForFunction(() => window.__pilot && window.__pilot.race && window.__pilot.race.active(), null, { timeout: 120000 });
 const shot = async (name) => { const file = path.join(OUT, `${name}.png`); await p.screenshot({ path: file }); console.log(path.relative(ROOT, file)); };
 // the start grid: the craft sitting on its skids, before the lights (the clock set back a little: the countdown is a real-time one)
@@ -41,6 +49,16 @@ if (TUBE_FILE || args.includes('--grid')) { await p.evaluate(() => { const r = w
 await p.waitForFunction(() => window.__pilot.race.race.race.phase === 'run', null, { timeout: 30000 });
 await p.waitForFunction(() => window.__pilot.race.race.race.t > 2.6, null, { timeout: 30000 }); // (the GO is gone from the middle of the picture)
 const put = (a) => p.evaluate((q) => { const R = window.__pilot.race.race; return R.put(q.s, q.th || 0, q.speed ?? 150, q); }, a);
+if (DROP) {
+  const I = dropInfo, speedNow = () => p.evaluate(() => { const c = window.__pilot.race.race.speeder; return { s: c.s, v: c.v, top: c.P.top, air: c.air }; });
+  await p.evaluate(() => { for (const q of window.__pilot.race.race.race.power) q.back = 1e9; });
+  await put({ s: I.s0 - 250, th: 0, speed: 154, view: 'chase' }); await p.keyboard.down('w');
+  const until = async (pred, ms = 20000) => { const t0 = Date.now(); for (;;) { const c = await speedNow(); if (pred(c) || Date.now() - t0 > ms) return c; await p.waitForTimeout(40); } };
+  let c = await until((q) => q.s >= I.s0 + 20); await shot('big-drop-crest'); console.log(JSON.stringify(c));
+  c = await until((q) => q.s >= I.s1 + 60); await shot('big-drop-mid'); console.log(JSON.stringify(c));
+  c = await until((q) => q.s >= I.s3 - 12); await shot('big-drop-bottom'); console.log(JSON.stringify(c), `${(c.v / c.top).toFixed(2)} x top`);
+  await p.keyboard.up('w'); await browser.close(); srv.close(); process.exit(0);
+}
 /** The track's own story, for choosing places: pieces and open zones and pickups. */
 const info = await p.evaluate(() => {
   const R = window.__pilot.race.race, T = R.tube, tr = R.track;
