@@ -1,0 +1,12 @@
+{
+  "id": "cinderline-riot",
+  "name": "Cinderline Riot",
+  "use": "High speed speeder races on rough planetary circuits, canyons, and industrial tracks.",
+  "mood": "Aggressive, gritty, forceful, and kinetic.",
+  "bpm": 170,
+  "key": "C-sharp minor",
+  "loops": true,
+  "inputs": [
+    "intensity 0-1"
+  ]
+}
