@@ -9,6 +9,7 @@
 // hardpoint's own size, and the mining laser where it was (ensureLoadout). Pure: no DOM.
 import { WEAPONS } from './weapons.js';
 import { hardpoints } from './hardpoints.js';
+import { clearAssign, moveAssign, hasLegacy, adoptLegacy, clearLegacy } from './firegroups.js';
 
 export const SIZES = ['small', 'medium', 'large', 'huge'];
 /** What a size does: w (its damage and draw on the capacitor, against a small one's), price, rounds carried, and the power it draws, each against a small one's. */
@@ -21,6 +22,8 @@ export const SIZE = {
 export const sizeRank = (s) => SIZES.indexOf(s);
 /** Whether a weapon of a size fits a hardpoint of another: its own size or larger. */
 export const sizeFits = (slotSize, weaponSize) => sizeRank(weaponSize) >= 0 && sizeRank(weaponSize) <= sizeRank(slotSize);
+/** Whether a weapon fits a hardpoint (a slot): by size, and a mining-only one (a design's choice, none yet) takes a mining laser only. */
+export const slotTakes = (slot, it) => !!it && sizeFits(slot.size, it.size) && (!slot.miningOnly || it.cls === 'mining');
 
 /**
  * The kinds of weapon. cls: 'laser' (a beam at once), 'kinetic' (rounds in flight, weapons.js), 'mining' (rock, not ships).
@@ -93,43 +96,63 @@ export function stockAt(key) {
 /** Whether the stock has this weapon. */
 export const inStock = (stock, it) => !!it && (!stock || (stock.kinds.has(it.kind) && (it.cls === 'mining' || sizeRank(it.size) <= sizeRank(stock.maxSize))));
 /** The weapons a stock has that fit a hardpoint of a size: the biggest kinds first, each from its largest size down. */
-export function available(stock, slotSize) {
+export function available(stock, slotSize, miningOnly = false) {
   const out = [];
-  for (const kind of KIND_IDS) for (const size of [...SIZES].reverse()) { const it = weaponItem(itemId(kind, size)); if (it && sizeFits(slotSize, size) && inStock(stock, it)) out.push(it); }
+  for (const kind of KIND_IDS) for (const size of [...SIZES].reverse()) { const it = weaponItem(itemId(kind, size)); if (it && sizeFits(slotSize, size) && inStock(stock, it) && (!miningOnly || it.cls === 'mining')) out.push(it); }
   return out;
 }
 
 // ───────── a ship's hardpoints ─────────
 /**
  * The hardpoints of a ship type, in the order they're listed: [{ id, n (its number, 1 up), size, where, muzzle (m, the
- * ship's frame), mount ('top', 'belly' or null), stock (one of the guns it was built with), mine (where the mining laser
- * has always sat) }]. The survey ship's come from its 3D layout (hp: hardpoints(ship3d)); a shipyard ship's are its own,
- * with the small ventral one the mining laser sits on (type.mine) last.
+ * ship's frame), mount ('top', 'belly' or null), stock (one of the guns it was built with), miningOnly (takes a mining laser
+ * and nothing else: a design may ask for it, no ship does) }]. The survey ship's come from its 3D layout (hp:
+ * hardpoints(ship3d)); a shipyard ship's are its own. A mining laser is a weapon like the rest, on any of them.
  */
 export function slotsOf(type, hp = hardpoints(null)) {
   let list;
   if (type && type.hardpoints) {
-    list = type.hardpoints.map((h) => ({ id: h.id, size: h.size, where: h.where || '', muzzle: h.muzzle, mount: h.mount || null, stock: h.stock !== false, mine: false }));
-    if (type.mine) list.push({ id: type.mine.id, size: type.mine.size, where: type.mine.where || 'ventral', muzzle: type.mine.muzzle, mount: 'belly', stock: false, mine: true });
-  } else list = hp.map((h) => ({ id: h.id, size: h.size, where: h.where || '', muzzle: h.muzzle, mount: h.mount || null, stock: !!h.stock, mine: !!h.mine }));
+    list = type.hardpoints.map((h) => ({ id: h.id, size: h.size, where: h.where || '', muzzle: h.muzzle, mount: h.mount || null, stock: h.stock !== false, miningOnly: !!h.miningOnly }));
+  } else list = hp.map((h) => ({ id: h.id, size: h.size, where: h.where || '', muzzle: h.muzzle, mount: h.mount || null, stock: !!h.stock, miningOnly: !!h.miningOnly }));
   return list.map((s, i) => ({ ...s, n: i + 1 }));
 }
 /** A hardpoint as the menu names it: "2 MEDIUM, port wing". */
 export const slotName = (s) => `${s.n} ${s.size.toUpperCase()}${s.where ? `, ${s.where}` : ''}`;
 
-/** What an older record fitted: its one laser on every hardpoint that had a gun, and the mining laser on its own. */
+/** Where an older record's mining laser goes: a free hardpoint (a mining-only one first), or else the last one. Returns the slot, or null. */
+function miningHome(fit, slots) {
+  return slots.find((s) => s.miningOnly && !fit[s.id]) || slots.find((s) => !fit[s.id]) || slots[slots.length - 1] || null;
+}
+/**
+ * What an older record fitted: its one laser on every hardpoint that had a gun, and the mining laser on a free hardpoint (the
+ * survey ship's ventral port one; a shipyard ship has none free, so the last one takes it).
+ */
 export function legacyFit(outfit = {}, slots) {
   const kind = outfit.laser && KINDS[outfit.laser] && KINDS[outfit.laser].cls !== 'mining' ? outfit.laser : 'pulse';
   const out = {};
-  for (const s of slots) out[s.id] = s.stock ? itemId(kind, s.size) : s.mine && outfit.mining === 'mining' ? 'mining:small' : null;
+  for (const s of slots) out[s.id] = s.stock && !s.miningOnly ? itemId(kind, s.size) : null;
+  if (outfit.mining === 'mining') { const home = miningHome(out, slots); if (home) out[home.id] = 'mining:small'; }
   return out;
+}
+/** The small ventral hardpoint a shipyard ship's mining laser sat on in the version before this one (no longer one of its hardpoints). */
+const RETIRED_MINE = 'hp_belly';
+/** A record fitted when that hardpoint existed: its mining laser moved onto a real one the same way (the weapon it replaces, if none's free, is gone). Returns whether it changed. */
+function rehomeMining(o, slots) {
+  if (!o.hp || !(RETIRED_MINE in o.hp) || slots.some((s) => s.id === RETIRED_MINE)) return false;
+  const it = weaponItem(o.hp[RETIRED_MINE]);
+  delete o.hp[RETIRED_MINE]; if (o.mags) delete o.mags[RETIRED_MINE];
+  if (it && it.cls === 'mining') {
+    const home = miningHome(fitOf(o, slots), slots);
+    if (home) { o.hp[home.id] = it.id; clearMag(o, home.id); }
+  }
+  return true;
 }
 /** What's on each hardpoint (id: weapon id or null): the record's, or what an older record's laser comes to. Doesn't change the record. */
 export function fitOf(outfit, slots) {
   const o = outfit || {};
   if (!o.hp) return legacyFit(o, slots);
   const out = {};
-  for (const s of slots) { const it = weaponItem(o.hp[s.id]); out[s.id] = it && sizeFits(s.size, it.size) ? it.id : null; }
+  for (const s of slots) { const it = weaponItem(o.hp[s.id]); out[s.id] = it && slotTakes(s, it) ? it.id : null; }
   return out;
 }
 /**
@@ -147,20 +170,20 @@ export function ensureLoadout(profile, slots) {
       o.mags = Object.fromEntries(kin.map((s) => [s.id, Math.round((profile.mag * weaponItem(o.hp[s.id]).rounds) / total)]));
     }
     delete o.laser; delete o.mining; delete profile.mag;
-  }
+  } else rehomeMining(o, slots);
   return fitOf(o, slots);
 }
 /** Every ship of a record made over: the one flown, and each stored one (their outfit, by their type's hardpoints). */
 export function migrateFleet(profile, typeOf, hp = hardpoints(null)) {
-  const was = profile.outfit && profile.outfit.hp;
+  const was = profile.outfit && profile.outfit.hp, before = JSON.stringify([profile.outfit, (profile.fleet || []).map((s) => s.outfit)]);
   const flown = (profile.fleet || []).find((s) => s.id === profile.shipId);
   ensureLoadout(profile, slotsOf(typeOf(flown ? flown.type : 'survey'), hp));
   for (const s of profile.fleet || []) {
-    if (s.id === profile.shipId || !s.outfit || s.outfit.hp) continue;
+    if (s.id === profile.shipId || !s.outfit) continue;
     const q = { outfit: s.outfit };
-    ensureLoadout(q, slotsOf(typeOf(s.type), hp));
+    ensureLoadout(q, slotsOf(typeOf(s.type), hp)); // (a stored ship's: made over, or its mining laser moved off the retired slot)
   }
-  return !was;
+  return !was || before !== JSON.stringify([profile.outfit, (profile.fleet || []).map((s) => s.outfit)]);
 }
 
 /** The weapons on the hardpoints that fire at ships: [{ slot, item }], in the hardpoints' order. */
@@ -211,14 +234,14 @@ const clearMag = (o, id) => { if (o.mags) delete o.mags[id]; };
 export function buyWeapon(profile, slots, slotId, id, stock = null) {
   const s = slotById(slots, slotId), it = weaponItem(id);
   if (!s || !it) return 'Not on offer';
-  if (!sizeFits(s.size, it.size)) return `${it.name} does not fit a ${s.size} hardpoint`;
+  if (!slotTakes(s, it)) return s.miningOnly && it.cls !== 'mining' ? 'That hardpoint takes a mining laser only' : `${it.name} does not fit a ${s.size} hardpoint`;
   if (!inStock(stock, it)) return 'Not in stock here';
   const f = ensureLoadout(profile, slots), o = profile.outfit, cur = weaponItem(f[slotId]);
   if (cur && cur.id === it.id) return 'Already fitted';
   const cost = it.price - tradeIn(cur);
   if (profile.credits < cost) return 'Not enough credits';
   profile.credits -= cost;
-  o.hp[slotId] = it.id; clearMag(o, slotId);
+  o.hp[slotId] = it.id; clearMag(o, slotId); clearAssign(profile, slotId); // (a new weapon starts on neither trigger)
   return `Fitted: ${it.name}${cost < 0 ? `, ${cr(-cost)} back` : cost > 0 ? `, ${cr(cost)}` : ''}`;
 }
 /** Take a weapon off a hardpoint, for its trade-in. */
@@ -229,14 +252,14 @@ export function sellWeapon(profile, slots, slotId) {
   if (!cur) return 'Nothing fitted there';
   const back = tradeIn(cur);
   profile.credits += back;
-  profile.outfit.hp[slotId] = null; clearMag(profile.outfit, slotId);
+  profile.outfit.hp[slotId] = null; clearMag(profile.outfit, slotId); clearAssign(profile, slotId);
   return `Sold: ${cur.name}${back ? `, ${cr(back)}` : ''}`;
 }
 /** The free hardpoints a fitted weapon could move to (ones it fits, with nothing on them). */
 export function moveTargets(profile, slots, fromId) {
   const f = fitOf(profile.outfit, slots), cur = weaponItem(f[fromId]);
   if (!cur) return [];
-  return slots.filter((s) => s.id !== fromId && !f[s.id] && sizeFits(s.size, cur.size));
+  return slots.filter((s) => s.id !== fromId && !f[s.id] && slotTakes(s, cur));
 }
 /** Move a weapon to another, free hardpoint it fits (no charge). */
 export function moveWeapon(profile, slots, fromId, toId) {
@@ -244,9 +267,9 @@ export function moveWeapon(profile, slots, fromId, toId) {
   if (!cur) return 'Nothing fitted there';
   if (!to || fromId === toId) return 'No such hardpoint';
   if (f[toId]) return 'That hardpoint is taken';
-  if (!sizeFits(to.size, cur.size)) return `${cur.name} does not fit a ${to.size} hardpoint`;
+  if (!slotTakes(to, cur)) return to.miningOnly && cur.cls !== 'mining' ? 'That hardpoint takes a mining laser only' : `${cur.name} does not fit a ${to.size} hardpoint`;
   const o = profile.outfit, left = (o.mags || {})[fromId];
-  o.hp[toId] = cur.id; o.hp[fromId] = null; clearMag(o, fromId);
+  o.hp[toId] = cur.id; o.hp[fromId] = null; clearMag(o, fromId); moveAssign(profile, fromId, toId); // (its trigger goes with it)
   if (left != null) { o.mags = o.mags || {}; o.mags[toId] = left; }
   return `Moved: ${cur.name} to the ${slotName(to).toLowerCase()} hardpoint`;
 }
@@ -259,4 +282,22 @@ export function moveUtility(profile, from, to, mounts = 4) {
   if (o[b] && o[b] !== 'none') return 'That mount is taken';
   o[b] = o[a]; o[a] = 'none';
   return `Moved to utility mount ${to}`;
+}
+
+/**
+ * An older save's fire groups (a trigger for the weapons as a class, one for the mining laser) made over into a setting for each
+ * hardpoint of each ship the career has, the flown one and the stored ones, by what each carries. Once: the class settings are
+ * cleared. A save with nothing set has nothing to carry over. Returns whether there was something.
+ */
+export function adoptFireGroups(profile, typeOf, hp = hardpoints(null)) {
+  const groups = profile.fireGroups;
+  if (!Array.isArray(groups) || !hasLegacy(groups)) return false;
+  const fleet = profile.fleet || [], flown = fleet.find((s) => s.id === profile.shipId);
+  const ships = [{ id: profile.shipId, outfit: profile.outfit, type: flown ? flown.type : 'survey' }, ...fleet.filter((s) => s.id !== profile.shipId && s.outfit).map((s) => ({ id: s.id, outfit: s.outfit, type: s.type }))];
+  for (const sh of ships) {
+    const slots = slotsOf(typeOf(sh.type), hp), f = fitOf(sh.outfit, slots);
+    adoptLegacy(groups, sh.id, slots.map((slot) => ({ slot, item: weaponItem(f[slot.id]) })));
+  }
+  clearLegacy(groups);
+  return true;
 }

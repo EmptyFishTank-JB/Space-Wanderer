@@ -22,6 +22,7 @@ test('up to ten groups, lettered A to J', () => {
 
 test('each item round 1, 2, neither; utilities go off by trigger', () => {
   const G = defaultGroups()[0];
+  G.guns = 'P'; G.mining = 'S'; // (changed: a new group is clear now; the weapons and mining laser set here as an older save's would be)
   assert.equal(cycleItem(G, 'chaff'), 'P');
   assert.equal(cycleItem(G, 'cells'), 'P');
   assert.equal(cycleItem(G, 'cells'), 'S');

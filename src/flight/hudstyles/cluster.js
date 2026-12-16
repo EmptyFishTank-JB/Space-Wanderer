@@ -65,7 +65,7 @@ export function tiles(S) {
     row(ctx, x, y2 + 21, rw, 'FUEL', S.fuel, lowc(S.fuel, 0.2, [255, 170, 80]));
     row(ctx, x, y2 + 28, rw, 'GUNS', S.cap, C.amber);
   } });
-  const groups = S.hardpoints && S.groups ? S.groups.map((g, i) => g.map((w) => [`${i ? 'B' : 'A'}`, w.k, w.txt || '', w.c || C.amber])).flat() : [];
+  const groups = S.hardpoints && S.groups ? S.groups.map((g, i) => g.map((w) => [`${i ? '2' : '1'}`, w.k, w.txt || '', w.c || C.amber])).flat() : [];
   if (S.hardpoints || S.kit) list.push({ id: 'arms', anchor: 'tl', opt: true, w: cw, h: 12 + Math.max(1, groups.length) * 7 + (S.kit ? 8 : 0) + 2, draw: (ctx, r) => {
     const [x, y1] = frame(ctx, r, 'ARMS', C.amber, S.fireGroup ? `GRP ${S.fireGroup}` : null);
     if (!groups.length) text(ctx, S.hardpoints ? '' : 'HARDPOINTS IN', x, y1, C.dim);
