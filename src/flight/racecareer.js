@@ -2,7 +2,7 @@
 // which stay where race.js recordBest has always put them (profile.raceBest[trackId] = { total, splits, lap, name }) so nothing that reads them has to change.
 //   profile.racing = { v, entered, finished, wins, podiums, dnf, trials (time trials finished), earnings (prizes, cr), fees (entries paid, cr), distance (m raced to the line),
 //                      points (license points), best: { circuit|p2p|built: { place, track, name } } (the best place per kind), craft: { [id]: races }, tracks: { [trackId]: TrackRecord } }
-//   TrackRecord = { id, name, kind ('circuit' | 'p2p' | 'built'), discipline ('ground' | 'built' | ...), venue (the settlement's name), length (m), laps, hazard ('lava' | 'chasm' | null),
+//   TrackRecord = { id, name, kind ('circuit' | 'p2p' | 'built' | 'tube'), discipline ('ground' | 'built' | 'tube' | ...), venue (the settlement's name), length (m), laps, hazard ('lava' | 'chasm' | null),
 //                   runs, wins, podiums, medals: { gold, silver, bronze }, bestPlace, shape (src/flight/trackshape.js) }
 // A career from before it (a profile with raceBest and no racing) is migrated once: every best time is a finished race on that track. Pure: no DOM.
 import { shapeOf } from './trackshape.js';
@@ -20,7 +20,7 @@ export const LICENSES = [
 ];
 export const POINTS = { finish: 1, podium: 3, win: 4 };
 /** The disciplines and what event kinds they have (a `discipline` field on events and tracks: the hub's DISCIPLINES page lists the rest as coming). */
-export const DISCIPLINE_OF = { circuit: 'ground', p2p: 'ground', trial: 'ground', built: 'built' };
+export const DISCIPLINE_OF = { circuit: 'ground', p2p: 'ground', trial: 'ground', built: 'built', tube: 'tube' };
 /** Testing switch: every race open whatever the license, and no entry fee (the prizes still follow the event's own fee). Set false to bring licenses and fees back. */
 export let RACES_OPEN = true;
 /** Turn the testing switch (the rules' own tests turn it off). */
@@ -28,14 +28,14 @@ export const setRacesOpen = (v) => { RACES_OPEN = !!v; };
 /** The entry an event charges now (0 while RACES_OPEN). */
 export const entryFee = (m) => (RACES_OPEN ? 0 : (m && m.fee) || 0);
 /** The license level an event kind asks for. */
-export const LEVEL_OF = { circuit: 0, trial: 0, p2p: 1, built: 2 };
+export const LEVEL_OF = { circuit: 0, trial: 0, p2p: 1, built: 2, tube: 0 };
 
 const newRacing = () => ({ v: RACING_V, entered: 0, finished: 0, wins: 0, podiums: 0, dnf: 0, trials: 0, earnings: 0, fees: 0, distance: 0, points: 0, best: {}, craft: {}, tracks: {} });
 
 /** A track id's kind ('circuit:...', 'p2p:...', 'built:...'). */
-export const kindOfId = (id) => { const k = String(id).split(':')[0]; return k === 'p2p' || k === 'built' ? k : 'circuit'; };
+export const kindOfId = (id) => { const k = String(id).split(':')[0]; return k === 'p2p' || k === 'built' || k === 'tube' ? k : 'circuit'; };
 /** The kind of a live track. */
-export const kindOfTrack = (tr) => (tr.built ? 'built' : tr.kind === 'circuit' ? 'circuit' : 'p2p');
+export const kindOfTrack = (tr) => (tr.built ? 'built' : tr.tube ? 'tube' : tr.kind === 'circuit' ? 'circuit' : 'p2p');
 
 /** The license level for a number of points. */
 export function levelFor(points) {

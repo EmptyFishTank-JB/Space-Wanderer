@@ -1,0 +1,4 @@
+tube time trial, CPU path, software renderer, craft hover-racer, world 
+world draw ms: avg 20.9, p95 26.4, max 34.9 (over 60 s of driving)
+polygons handed to the renderer: avg 6316, max 9355
+samples: 19ms@227 18ms@402 19ms@631 20ms@882 20ms@1160 18ms@1394 16ms@1605 16ms@1822 17ms@2057 19ms@2371 21ms@2765 21ms@3195 20ms@3587 19ms@3906 19ms@4160 19ms@4378 19ms@4594 19ms@4846 19ms@5134 20ms@5528 19ms@5953 19ms@6379 19ms@6828 20ms@7269 21ms@7728 22ms@8109 23ms@8445 23ms@8765 23ms@328 24ms@646 24ms@948 22ms@1232 20ms@1465 18ms@1680 17ms@1903 18ms@2167 20ms@2506 21ms@2932 21ms@3351 21ms@3716

@@ -25,7 +25,7 @@ test('a settlement\'s board has the races: a circuit, a run, the free time trial
   const b = board(scene, port, sys.startMt, null);
   assert.ok(b.some((m) => m.kind === 'courier' || m.kind === 'survey' || m.kind === 'sample'), 'the usual work is there');
   const races = b.filter((m) => m.kind === 'race');
-  assert.deepEqual(races.map((m) => m.variant).filter((v) => v !== 'built'), ['circuit', 'p2p', 'trial']); // (a settlement may offer a built raceway besides: tests/built-track.test.mjs)
+  assert.deepEqual(races.map((m) => m.variant).filter((v) => v !== 'built' && v !== 'tube'), ['circuit', 'p2p', 'trial']); // (a settlement may offer a built raceway besides: tests/built-track.test.mjs; and the free TUBE time trial: tests/tube-racing.test.mjs)
   assert.equal(new Set(b.map((m) => m.id)).size, b.length, 'unique ids');
   for (const m of races) { assert.equal(m.issuer.id, base.id); assert.ok(m.title && m.text && m.track && m.deadline > sys.startMt); }
   // a station has none

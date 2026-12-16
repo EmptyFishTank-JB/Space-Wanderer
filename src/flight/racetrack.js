@@ -9,6 +9,7 @@ import { v3, relief, wetAt, atLatLon } from './world3d.js';
 import { strHash } from '../render/gfx.js';
 import { builtFromSpec } from './builttrack.js';
 import { waterFromSpec } from './watertrack.js';
+import { tubeFromSpec } from './tubetrack.js';
 
 export const TRACK = {
   keepOut: 330, // the settlement's own ground (its domes), m: a solid thing the speeder bounces off
@@ -385,6 +386,7 @@ export const circuitLengthFor = (seed) => lerp(TRACK.circuitLength[0], TRACK.cir
  */
 export function trackFromSpec(scene, spec) {
   if (spec.kind === 'water') return waterFromSpec(scene, spec); // (the sea round an ocean station: watertrack.js)
+  if (spec.kind === 'tube') return tubeFromSpec(scene, spec); // (a tube track on a site, above the ground: tubetrack.js)
   const base = spec.baseId ? scene.bases.find((b) => b.id === spec.baseId) : null;
   const body = base ? scene.byId[base.bodyId] : scene.byId[spec.dev && spec.dev.bodyId];
   if (!body) return null;

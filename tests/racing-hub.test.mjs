@@ -135,10 +135,10 @@ test('the events: a circuit, a run, the free time trial (and a built raceway whe
   const p = profile0(), none = eventsOf(list, p, new TrackBook(scene), sys.startMt);
   assert.ok(none.every((e) => !e.ready && e.track === null), 'before the tracks are laid out');
   const ev = eventsOf(list, p, B, sys.startMt);
-  assert.deepEqual(ev.map((e) => e.variant).filter((v) => v !== 'built'), ['circuit', 'p2p', 'trial']);
+  assert.deepEqual(ev.map((e) => e.variant).filter((v) => v !== 'built' && v !== 'tube'), ['circuit', 'p2p', 'trial']); // (the TUBE time trial is on the board too: tests/tube-racing.test.mjs)
   for (const e of ev) {
     assert.ok(e.ready && e.trackId && e.length > 1000 && e.laps >= 1, e.title);
-    assert.ok(['ground', 'built'].includes(e.discipline)); assert.equal(e.discipline, e.variant === 'built' ? 'built' : 'ground');
+    assert.ok(['ground', 'built', 'tube'].includes(e.discipline)); assert.equal(e.discipline, e.variant === 'built' ? 'built' : e.variant === 'tube' ? 'tube' : 'ground'); // (tube: the TUBE time trial)
     assert.equal(e.difficulty, null, 'no difficulty on the board yet: shown as --');
   }
   const by = Object.fromEntries(ev.map((e) => [e.variant, e]));
@@ -174,7 +174,7 @@ test('the crafts: each of the game\'s, with bars, a description and no hire cost
 
 test('the disciplines: ground and built open, the rest coming; each with a name and a few words', () => {
   assert.deepEqual(DISCIPLINES.map((d) => d.id), ['ground', 'built', 'cloud', 'water', 'underwater', 'orbital', 'tube']);
-  assert.deepEqual(DISCIPLINES.filter((d) => d.status === 'open').map((d) => d.id), ['ground', 'built', 'water']); // (WATER SURFACE is open now: at ocean stations)
+  assert.deepEqual(DISCIPLINES.filter((d) => d.status === 'open').map((d) => d.id), ['ground', 'built', 'water', 'tube']); // (WATER SURFACE is open now: at ocean stations; TUBE is open for the time trial)
   assert.ok(DISCIPLINES.every((d) => d.name && d.blurb.length > 30));
   assert.ok(DISCIPLINES.find((d) => d.id === 'cloud').name.includes('CLOUD')); assert.ok(DISCIPLINES.find((d) => d.id === 'orbital').blurb.includes('station'));
 });

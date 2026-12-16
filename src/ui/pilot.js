@@ -3613,7 +3613,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   function devRace(o = {}) {
     if (!session) return 'no flight';
     if (o.system && o.system !== session.systemId) arrive({ id: o.system }); // (a water race: the system with the ocean station, ?system=)
-    const sc = session.scene, water = typeof o.kind === 'string' && o.kind.startsWith('water'), kind = o.kind === 'p2p' || o.kind === 'water-p2p' ? 'p2p' : o.kind === 'built' ? 'built' : 'circuit', seed = String(o.seed ?? 'dev');
+    const sc = session.scene, water = typeof o.kind === 'string' && o.kind.startsWith('water'), kind = o.kind === 'p2p' || o.kind === 'water-p2p' ? 'p2p' : o.kind === 'built' ? 'built' : o.kind === 'tube' ? 'tube' : 'circuit', seed = String(o.seed ?? 'dev');
     if (o.effects != null && o.effects !== '') setGfx('speedFx', Number(o.effects));
     const venue = sc.bases.filter((b) => hasVenue(sc, { id: b.id, kind: 'base' }) && !!b.ocean === water), base = (o.world && venue.find((b) => b.bodyId === o.world)) || (!o.world && venue[0]) || null;
     if (water && !base) return 'no ocean station in this system: ?speeder=water&system=<a system with a water world and a port>';
@@ -3631,7 +3631,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     if (o.hazard === 'lava' || o.hazard === 'chasm') trackSpec.hazard = o.hazard; // (the developer's say of the pit under a built track's bridges and gaps)
     const n = o.rivals == null || o.rivals === '' ? 0 : Math.max(0, Math.min(5, Number(o.rivals)));
-    const m = { id: `dev:${kind}`, kind: 'race', variant: kind, track: trackSpec, practice: n === 0, fee: 0, prizes: [0, 0, 0], rivals: n, issuer: { id: base ? base.id : 'dev', name: base ? base.name : `${body.name} Test Field`, faction: base ? base.faction : null }, title: `Dev ${kind}`, stand: 0 };
+    const m = { id: `dev:${kind}`, kind: 'race', variant: kind, track: trackSpec, practice: n === 0 || kind === 'tube', fee: 0, prizes: [0, 0, 0], rivals: n, issuer: { id: base ? base.id : 'dev', name: base ? base.name : `${body.name} Test Field`, faction: base ? base.faction : null }, title: `Dev ${kind}`, stand: 0 };
     const why = race.start(m, { dev: true, seed, auto: !!o.auto, view: o.view || undefined, craft: o.craft || undefined });
     if (!why && o.night != null && race.race) race.race.forceNight = o.night === '1' || o.night === true ? true : o.night === '0' ? false : null; // (night=1: the lamps' pools on the deck whatever the hour)
     return why;

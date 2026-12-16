@@ -175,6 +175,8 @@ export function raceWork(scene, port, mt, period) {
     const spec = { kind: 'built', seed: `${base.id}:built`, baseId: base.id }, laps = 3;
     out.push(mkRace('built', spec, 5.6 * laps, `Race: the ${port.name} BUILT raceway`, `${laps} laps of a BUILT track: a raised deck 54 m wide on pylons, banked turns, a ramp jump over a ${lavaWorld(body) ? 'lava channel' : 'chasm'}, a fork between the high deck and a ground shortcut, guard rails on the curves and open edges you can fly off (a fall puts you back at the last gate, held 4 s).`));
   }
+  // a TUBE time trial (src/flight/tubetrack.js): a closed circuit of tubes, half-pipes and troughs over the settlement's ground; free, alone on the line, the best time kept
+  out.push({ ...mk('tube', { id: `${port.id}:tube`, venue: `${port.id}:tube`, track: { kind: 'tube', seed: `${base.id}:tube`, baseId: base.id }, fee: 0, prizes: [0, 0, 0], reward: 0, practice: true, rivals: 0, discipline: 'tube', title: `Time trial: ${port.name} TUBE`, text: `A TUBE track laid over the ground near ${port.name}: closed tubes, half-pipes and open troughs, a loop, a corkscrew and a pinch, glass sections, power-ups floating on the line. The walls and the ceiling are the floor. You have it to yourself, no entry and no prize. Your best time is kept.` }), deadline: mt + 1e9 });
   return out;
 }
 

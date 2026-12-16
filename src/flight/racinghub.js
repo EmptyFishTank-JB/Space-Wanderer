@@ -1,12 +1,12 @@
 // The RACING HUB: the racing interface a settlement's docked menu opens (src/flight/dockmenu.js RACING, drawn by src/flight/racinghubdraw.js, run by src/ui/pilot-racinghub.js).
 // This is its model and its keys, pure: the pages, the events a venue offers (the race missions of its board, each given a discipline, a license level, the track's best time),
-// the tracks known (here, and where you have raced), the crafts, the career, the disciplines (ground, built and water open, the rest coming), and what a key does on each page.
+// the tracks known (here, and where you have raced), the crafts, the career, the disciplines (ground, built, water and tube open, the rest coming), and what a key does on each page.
 //   EVENTS       the races here (a circuit, a run, the free time trial, a built raceway): track, kind, length, laps, entry, prizes, your best, a turning map; ENTER: the craft choice, then the grid
 //   TRACKS       every track known with records (best total, best lap, splits, medals), a map with its height, the hazard
 //   GARAGE       the crafts on a turntable with their stat bars; ENTER: the one for the next race
 //   CAREER       the racing record and the license (what it unlocks)
-//   DISCIPLINES  the race kinds open and coming (gas giant clouds, water, underwater, orbital, tube)
-// An event or a track has a `discipline` field ('ground' | 'built' | 'water' now); the coming ones slot into DISCIPLINES and into events with no other change.
+//   DISCIPLINES  the race kinds open and coming (gas giant clouds, underwater, orbital; ground, built, water and the tube time trial are open)
+// An event or a track has a `discipline` field ('ground' | 'built' | 'water' | 'tube' now); the coming ones slot into DISCIPLINES and into events with no other change.
 import { hasVenue } from './missions.js';
 import { trackFromSpec } from './racetrack.js';
 import { bestOf } from './race.js';
@@ -29,7 +29,7 @@ export const DISCIPLINES = [
   { id: 'water', name: 'WATER SURFACE', status: 'open', blurb: 'Regattas on the open sea round an ocean station: ring gates and pontoon arches, lit buoys, swell, spray and rogue crests; a run to the drilling rig. At ocean stations (water worlds).' },
   { id: 'underwater', name: 'UNDERWATER', status: 'coming', blurb: 'Sealed racers through reefs and trenches under the surface. Maybe.' },
   { id: 'orbital', name: 'ORBITAL / SPACE', status: 'coming', blurb: 'Zero-g gate runs round an orbiting station and its ring. Entered from stations.' },
-  { id: 'tube', name: 'TUBE', status: 'coming', blurb: 'Tracks that close into tubes: the walls and ceiling are the floor, with loops and corkscrews.' },
+  { id: 'tube', name: 'TUBE', status: 'open', blurb: 'Tracks that close into tubes and half-pipes: the walls and the ceiling are the floor, with a loop, a corkscrew, glass sections and power-ups. A time trial alone on the line for now: rivals come next. At settlements.' },
 ];
 
 /** What each craft is, in words that match its bars (craftBars). hire: what it costs to hire for a race beyond the entry (cr): none now, the entry covers a hired speeder. */
@@ -40,7 +40,7 @@ export const CRAFT_INFO = {
   'hover-sphere': { blurb: 'A light canopied pod: quick off the line, best round bends, low top speed, short boost.', hire: 0 },
 };
 
-const KIND_LABEL = { circuit: 'CIRCUIT', p2p: 'RUN', trial: 'TIME TRIAL', built: 'BUILT RACEWAY' };
+const KIND_LABEL = { circuit: 'CIRCUIT', p2p: 'RUN', trial: 'TIME TRIAL', built: 'BUILT RACEWAY', tube: 'TUBE TRIAL' };
 export const kindLabel = (v) => KIND_LABEL[v] || 'RACE';
 /** The discipline an event or a track of this kind belongs to. */
 export const disciplineOf = (m) => m.discipline || DISCIPLINE_OF[m.variant || (m.track && m.track.kind)] || 'ground';
@@ -108,7 +108,7 @@ export function tracksOf(events, profile) {
     if (!e.track || seen.has(e.trackId)) return;
     seen.add(e.trackId);
     const rec = R.tracks[e.trackId] || null;
-    out.push({ id: e.trackId, name: e.track.name, kind: e.track.built ? 'built' : e.track.kind === 'circuit' ? 'circuit' : 'p2p', discipline: e.discipline, venue: e.m.issuer ? e.m.issuer.name : null, here: true, event: i, length: Math.round(e.track.length), laps: e.laps, hazard: e.hazard, record: rec, best: bestOf(profile, e.trackId), shape: null, track: e.track });
+    out.push({ id: e.trackId, name: e.track.name, kind: e.track.built ? 'built' : e.track.tube ? 'tube' : e.track.kind === 'circuit' ? 'circuit' : 'p2p', discipline: e.discipline, venue: e.m.issuer ? e.m.issuer.name : null, here: true, event: i, length: Math.round(e.track.length), laps: e.laps, hazard: e.hazard, record: rec, best: bestOf(profile, e.trackId), shape: null, track: e.track });
   });
   for (const rec of Object.values(R.tracks)) {
     if (seen.has(rec.id)) continue;

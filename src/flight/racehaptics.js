@@ -51,6 +51,7 @@ export function createRaceHaptics(h, T = RACE_HAPTICS) {
       h.layer('speedBuzz', f(clamp(u * K, 0, 1)));
       h.layer('rough', f(clamp((s.rough || 0) * 0.6, 0, 1) * clamp(u * 1.4, 0, 1) * K));
       h.layer('boostRumble', !down && !air ? clamp((fx.boostK || 0) * (0.75 + 0.25 * K), 0, 1) : 0);
+      h.layer('overcharge', !down && !over ? clamp(((s.ov || 0) > 0 ? 0.55 : 0) + 0.45 * (fx.overK || 0), 0, 1) * (0.7 + 0.3 * K) : 0); // (a tube's overcharge)
       h.layer('drift', f(s.drifting ? (0.55 + 0.45 * clamp(Math.abs(s.slip || 0) / T.drift.slip, 0, 1)) * clamp(u * 1.5, 0, 1) * K : 0));
       h.layer('brake', f((input.brake || 0) > 0.05 ? clamp(input.brake, 0, 1) * clamp(u * 2, 0, 1) : 0));
       // the deck's joints: one click for each panel's length of travel, so they come faster as it does
@@ -70,6 +71,7 @@ export function createRaceHaptics(h, T = RACE_HAPTICS) {
         else if (e.type === 'finish') h.fire('finish', E);
         else if (e.type === 'missed') h.fire('missed', E);
         else if (e.type === 'fell') h.fire('fell', E);
+        else if (e.type === 'power') h.fire('powerUp', E);
         else if (e.type === 'respawn') h.fire('respawn', E);
         else if (e.type === 'knock') {
           if (s.crash > 0 || e.impact >= P.crashSpeed) { h.fire('crash', E); hardKnock = true; } else h.fire('knock', clamp(e.impact / T.knock.span, 0.25, 1.2) * E);
