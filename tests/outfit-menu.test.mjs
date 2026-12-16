@@ -66,7 +66,8 @@ test('picking a hardpoint lists the weapons the station has that fit it, with pr
   assert.equal(beam.right, '13,000 CR', 'the beam laser, full price'); // (changed: a swap stores the old weapon, no trade-in comes off)
   assert.match(beam.text, /GOES INTO STORAGE HERE/); // (changed: was the trade-in)
   assert.equal(after.find((r) => r.act && r.act.item === 'burst:medium').right, 'FITTED');
-  assert.equal(after.find((r) => r.act && r.act.type === 'sell').right, '+3,000 CR');
+  // (changed: SELL rows now show the rate the place pays: no place is the base 50%)
+  assert.equal(after.find((r) => r.act && r.act.type === 'sell').right, '+3,000 CR (50%)');
   assert.deepEqual(fitOf(p.outfit, ctx.slots).hp_med_p, 'burst:medium');
 });
 
@@ -136,7 +137,7 @@ test('utilities work the same: the mounts, then what goes on one', () => {
   assert.equal(p.outfit.util2, 'chaff');
   // now it can be sold or moved
   const rows = levelOf(ctx, 'util/2').rows;
-  assert.equal(rows.find((r) => r.act && r.act.type === 'usell').right, '+2,000 CR'); // (changed: sell is its own act)
+  assert.equal(rows.find((r) => r.act && r.act.type === 'usell').right, '+2,000 CR (50%)'); // (changed: sell is its own act; and it shows the rate, 50% with no place)
   assert.deepEqual(rows.filter((r) => r.act && r.act.type === 'moveUtil').map((r) => r.act.to), [1, 3, 4]);
   assert.equal(rows.find((r) => r.act && r.act.id === 'ecm').right, '5,500 CR', 'full price: the old kit goes into storage'); // (changed: no trade-in comes off)
   assert.match(outfitDo({ type: 'moveUtil', from: 2, to: 4, up: true }, ctx), /^Moved to utility mount 4/);

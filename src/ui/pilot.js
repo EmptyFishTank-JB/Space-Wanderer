@@ -98,6 +98,7 @@ import { rockContent, beamHit, MINE_S, MINE_RANGE, ORES } from '../flight/mining
 import { zonesIn, CZ, newFight, shipLost, warIn } from '../flight/conflict.js';
 import { hardpoints, armament, muzzleAt } from '../flight/hardpoints.js';
 import { slotsOf, ensureLoadout, migrateFleet, gunsOf, minersOf, gunNumbers, magsOf, stockAt, fitOf, weaponItem, adoptFireGroups } from '../flight/loadout.js';
+import { resalePlace } from '../flight/resale.js';
 import { newNav, levelOf, outfitNav, outfitDo, afterAct } from '../flight/outfitmenu.js';
 import { SUBS, subById, cycleSub, subView, applyDrives } from '../flight/subsys.js';
 import { MOUNTS, TURRET_MODES, TURRET_MODE_NAMES, WEAPONS, isKinetic, npcWeapon, lead, stepRounds, hardpointStep, angleOf, turnToward, clearOfHull, mountFace } from '../flight/weapons.js';
@@ -4358,7 +4359,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const at = session.at ? portHere() : null, t = wallNow();
     if (at) { adoptUnplaced(profile, at); settleModules(profile, t); } // (modules of an older save with no port yet: here; those sent for that have come in)
     const lyTo = (sys) => (sys === session.systemId ? 0 : v3.len(v3.sub(sysPos(sys), sysPos(session.systemId))));
-    return { profile, slots: slotsFor(shipType()), stock: stockAt(session.at), mounts: shipType().utility, at, now: t, lyTo, sysName: (sys) => systemName(session.seed, sys), transferSecs: transferTime };
+    // where the sale is: this system's economies, state and security, this port's kind and type, what its outfitter stocks (resale.js)
+    const pkey = `${session.systemId}|${session.at}`;
+    const place = !at ? null : session.resale && session.resale.key === pkey ? session.resale.place : (session.resale = { key: pkey, place: resalePlace({ profile: systemProfile(session.seed, session.systemId, data.space), portId: session.at, stn: stationById(session.scene, session.at) || (session.scene.bases || []).find((b) => b.id === session.at) || null, stock: stockAt(session.at) }) }).place;
+    return { profile, slots: slotsFor(shipType()), stock: stockAt(session.at), place, mounts: shipType().utility, at, now: t, lyTo, sysName: (sys) => systemName(session.seed, sys), transferSecs: transferTime };
   };
   /** The level the outfitting menu's at (its rows and its title), for the panel to draw. */
   const outfitView = (nav, ctx) => levelOf(ctx, nav.path[nav.path.length - 1]);
