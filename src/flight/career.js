@@ -54,13 +54,13 @@ export function outfitK(p) {
   for (const [slot, opts] of Object.entries(OUTFIT)) Object.assign(out, (opts.find((o) => o.id === (p.outfit || {})[slot]) || opts[0]).k);
   return out;
 }
-/** Fit something: pay for it, with half the old one's price back. */
-export function fit(p, slot, id) {
+/** Fit something: pay for it, with the old one's resale value back (back: credits, from resale.js where it's sold; half its price if not given). */
+export function fit(p, slot, id, back = null) {
   const opts = OUTFIT[slot], item = opts.find((o) => o.id === id);
   p.outfit = p.outfit || {};
   const cur = opts.find((o) => o.id === p.outfit[slot]) || opts[0];
   if (cur.id === id) return 'Already fitted';
-  const cost = item.price - Math.round(cur.price / 2);
+  const cost = item.price - (back ?? Math.round(cur.price / 2));
   if (p.credits < cost) return 'Not enough credits';
   p.credits -= cost;
   p.outfit[slot] = id;

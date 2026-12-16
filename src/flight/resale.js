@@ -18,6 +18,7 @@ export const RESALE_BASE = 0.5, RESALE_MIN = 0.3, RESALE_MAX = 0.85;
 const SIZES = ['small', 'medium', 'large', 'huge'];
 const WEAPON_KINDS = { pulse: 'laser', burst: 'laser', beam: 'beam', multicannon: 'kinetic', cannon: 'kinetic', mining: 'mining' };
 const WEAPONS = ['laser', 'beam', 'kinetic'];
+const CORE_SLOTS = ['mount', 'shield', 'power', 'scoop', 'pressure']; // (career.js OUTFIT's ship-wide slots: power is the capacitor, pressure the pressure hull)
 
 /** A module's class for the place's tastes: laser, beam, kinetic, mining, ecm (advanced kit) or util; or null for what isn't for sale. */
 export function classOf(module) {
@@ -26,6 +27,7 @@ export function classOf(module) {
   if (!id || id === 'none') return null;
   const kind = (module.kind || id.split(':')[0]);
   if (WEAPON_KINDS[kind]) return WEAPON_KINDS[kind];
+  if (typeof module === 'object' && CORE_SLOTS.includes(module.slot)) return 'core'; // (the ship-wide choices: mounts, shield, capacitor, scoop, hull)
   return id === 'ecm' || id === 'cells' ? 'ecm' : 'util';
 }
 const isWeapon = (c) => WEAPONS.includes(c) || c === 'mining';
@@ -42,6 +44,8 @@ const ECON = [
   ['Agriculture', ['laser', 'beam', 'kinetic'], -0.08, 'weapons'],
   ['Tourism', ['laser', 'beam', 'kinetic'], -0.09, 'weapons'], ['Tourism', ['util', 'ecm'], -0.02, 'utilities'],
   ['Service', ['laser', 'beam', 'kinetic'], -0.06, 'weapons'],
+  ['Military', ['core'], 0.08, 'ship systems'], ['High Tech', ['core'], 0.06, 'ship systems'], ['Industrial', ['core'], 0.05, 'ship systems'],
+  ['Tourism', ['core'], -0.03, 'ship systems'], ['Agriculture', ['core'], -0.02, 'ship systems'],
 ];
 // the controlling faction's state: [weapons, everything else]
 const STATE = { War: [0.08, 0], Lockdown: [0.03, 0], 'Civil unrest': [0.03, -0.02], Boom: [0.03, 0.03], Expansion: [0.02, 0.02], Investment: [0.02, 0.02], Bust: [-0.04, -0.04], Famine: [-0.02, -0.02], Retreat: [-0.02, -0.02] };

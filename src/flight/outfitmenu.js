@@ -152,13 +152,13 @@ export function levelOf(ctx, level) {
   if (level.startsWith('slot/')) {
     const slot = level.slice(5), opts = OUTFIT[slot] || [], cur = opts.find((o) => o.id === outfit[slot]) || opts[0];
     for (const o of opts) {
-      const isCur = cur.id === o.id, net = o.price - Math.round(cur.price / 2), afford = credits >= net;
+      const isCur = cur.id === o.id, net = o.price - resaleValue({ ...cur, slot }, ctx.place), afford = credits >= net;
       rows.push({
         kind: 'action', act: { type: 'fit', slot, id: o.id }, label: o.name.toUpperCase(), cur: isCur, right: isCur ? 'FITTED' : o.price ? (net < 0 ? `+${cr(-net)}` : cr(net)) : 'STOCK',
         col: isCur ? GREEN : afford ? WHITE : RED, enabled: !isCur && afford, why: isCur ? 'Already fitted' : 'Not enough credits', text: o.text,
       });
     }
-    return { title: FOLDER_NAMES[slot] || (SLOT_NAMES[slot] || slot).toUpperCase(), rows };
+    return { title: FOLDER_NAMES[slot] || (SLOT_NAMES[slot] || slot).toUpperCase(), rows, note: cur && cur.price ? resaleNote([{ ...cur, slot }], ctx.place) : null };
   }
   // ── what's yours ──
   if (level === 'personal') {
@@ -236,7 +236,7 @@ export function outfitDo(act, ctx) {
   if (act.type === 'sell') return sellWeapon(profile, slots, act.slot, ctx.place || null);
   if (act.type === 'move') return moveWeapon(profile, slots, act.from, act.to);
   if (act.type === 'moveUtil') return moveUtility(profile, act.from, act.to, mounts);
-  if (act.type === 'fit') return fit(profile, act.slot, act.id); // (the ship-wide choices: mounts, shield, capacitor, scoop, hull)
+  if (act.type === 'fit') { const opts = OUTFIT[act.slot] || [], cur = opts.find((o) => o.id === (profile.outfit || {})[act.slot]) || opts[0]; return fit(profile, act.slot, act.id, cur ? resaleValue({ ...cur, slot: act.slot }, ctx.place || null) : null); } // (the ship-wide choices: mounts, shield, capacitor, scoop, hull; the old one's resale value back)
   return null;
 }
 /** After a move, the level to leave (the weapon is no longer on this hardpoint): the nav one level up. */
