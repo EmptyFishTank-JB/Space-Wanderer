@@ -1,7 +1,7 @@
 // The platform adapter: everything the game asks of the machine it runs on, behind a few small functions. Today it
 // maps to the browser (and the installed web app, which is the same page in its own window); an Electron build for
 // Steam can swap in its own (file saves, a real quit, the window's fullscreen) with usePlatform(), and nothing else
-// has to change.
+// has to change. detectPlatform() does it by itself: window.electronAPI (electron/preload.js) means the Electron backend.
 //
 //   storage            getItem / setItem / removeItem (the save code's store; the first save asks for persistent storage)
 //   persist()          ask the browser not to evict the saved game; resolves true or false
@@ -16,6 +16,8 @@
 //   start()            register the offline cache (the service worker) and listen for install and update
 //   updateReady()      a newer version has been downloaded and waits for a restart;  applyUpdate() restarts into it
 //   onChange(fn)       called when canInstall, updateReady or the storage status change
+//   steam              hooks for the Steam build, safe no-ops elsewhere (a promise each): available(), refresh(), unlockAchievement(id),
+//                      cloudSave(name, text) -> bool, cloudLoad(name) -> text | null
 //   rumble             the controller's motors (src/ui/haptics.js is the one caller): caps() says what the pad can do
 //                      ({ available, mode: 'trigger' | 'dual' | 'pulse' | 'none', dual, trigger, pulse, id }); play({ strong, weak,
 //                      lt, rt, duration }) sends one short slice (0..1 each, ms; lt and rt only where caps().trigger) and answers
@@ -237,7 +239,71 @@ export function createWebPlatform(env = globalThis) {
   };
 }
 
+/**
+ * The Electron platform (the desktop and Steam build): `api` is window.electronAPI from electron/preload.js. Everything the
+ * web platform does that still makes sense there (rumble, listeners) is kept; saves go to the user data folder through the
+ * api's synchronous store, fullscreen and quit are the window's, and the Steam hooks (steam.*) are safe no-ops until the
+ * shell reports Steam initialized. No service worker (the files are local), no install prompt.
+ */
+export function createElectronPlatform(api, env = globalThis) {
+  const web = createWebPlatform(env);
+  const listeners = new Set();
+  const st = { fullscreen: false, steam: false, fsSet: false };
+  const ask = (fn, dflt) => { try { const r = fn(); return r && typeof r.then === 'function' ? r.catch(() => dflt) : Promise.resolve(r); } catch { return Promise.resolve(dflt); } };
+  const sto = api && api.storage;
+  const storage = {
+    getItem: (k) => { try { const v = sto.getItem(k); return v === undefined ? null : v; } catch { return null; } },
+    setItem: (k, v) => { sto.setItem(k, String(v)); },
+    removeItem: (k) => { try { sto.removeItem(k); } catch { /* gone */ } },
+    key: (i) => { try { return sto.key(i); } catch { return null; } },
+    get length() { try { const n = typeof sto.length === 'function' ? sto.length() : sto.length; return n | 0; } catch { return 0; } },
+  };
+  const fs = api && api.fullscreen;
+  const setFs = async (on) => { if (!fs || !fs.set) return 'unsupported'; try { await fs.set(on); st.fullscreen = on; st.fsSet = true; return on ? 'on' : 'off'; } catch { return 'denied'; } };
+  const refreshFs = () => { if (fs && fs.get) ask(() => fs.get(), st.fullscreen).then((v) => { if (!st.fsSet) st.fullscreen = !!v; }); };
+  refreshFs();
+  const sw = (api && api.steam) || null;
+  // Steam hooks: each answers false/null without Steam, never throws. Call them freely; the browser build has the same names (below).
+  const steam = {
+    available: () => st.steam,
+    refresh: () => (sw && sw.status ? ask(() => sw.status(), null).then((r) => { st.steam = !!(r && r.available); return st.steam; }) : Promise.resolve(false)),
+    unlockAchievement: (id) => (st.steam && sw && sw.unlockAchievement ? ask(() => sw.unlockAchievement(id), false).then(Boolean) : Promise.resolve(false)),
+    cloudSave: (name, text) => (st.steam && sw && sw.cloudWrite ? ask(() => sw.cloudWrite(name, text), false).then(Boolean) : Promise.resolve(false)),
+    cloudLoad: (name) => (st.steam && sw && sw.cloudRead ? ask(() => sw.cloudRead(name), null).then((v) => (v == null ? null : v)) : Promise.resolve(null)),
+  };
+  steam.refresh();
+  return {
+    ...web,
+    name: 'electron',
+    storage,
+    persist: async () => true, persisted: async () => true, canPersist: () => false, // (a file in the user data folder: nothing to evict)
+    toggleFullscreen: () => setFs(!st.fullscreen),
+    enterFullscreen: () => setFs(true),
+    isFullscreen: () => st.fullscreen,
+    isInstalled: () => true, canInstall: () => false, promptInstall: async () => 'unavailable',
+    canQuit: () => !!(api && api.quit),
+    quit() { try { api.quit(); } catch { /* shell gone */ } },
+    start: async () => null,
+    updateReady: () => false, applyUpdate() {},
+    onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    steam,
+  };
+}
+
+/** The Steam hooks of a platform with none (the browser's): every call is a safe no-op. */
+const noSteam = { available: () => false, refresh: async () => false, unlockAchievement: async () => false, cloudSave: async () => false, cloudLoad: async () => null };
+
+/** Pick the platform for an environment: Electron only when window.electronAPI (the preload's) exists, else the browser's. */
+export function detectPlatform(env = globalThis) {
+  const win = env.window || env;
+  const api = win && win.electronAPI;
+  if (api && typeof api === 'object' && api.storage) return createElectronPlatform(api, env);
+  const web = createWebPlatform(env);
+  web.steam = noSteam;
+  return web;
+}
+
 /** The platform in use (a live binding: usePlatform replaces it). */
-export let platform = createWebPlatform();
+export let platform = detectPlatform();
 /** Swap the platform (an Electron build does this before the game starts). */
 export function usePlatform(p) { platform = p; return platform; }
