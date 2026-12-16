@@ -1,0 +1,157 @@
+{
+  "format": "hover-racer-cockpit-materials",
+  "version": 1,
+  "materials": {
+    "amber_glow": {
+      "label": "Amber glow",
+      "color": "#ffbf50",
+      "emissive": true
+    },
+    "board_boost": {
+      "label": "A board's switches, dials and lettering",
+      "color": "#63564c",
+      "texture": "cockpit_board_boost.png"
+    },
+    "board_breakers": {
+      "label": "A board's switches, dials and lettering",
+      "color": "#4f5155",
+      "texture": "cockpit_board_breakers.png"
+    },
+    "board_main": {
+      "label": "A board's switches, dials and lettering",
+      "color": "#404549",
+      "texture": "cockpit_board_main.png"
+    },
+    "board_overhead": {
+      "label": "A board's switches, dials and lettering",
+      "color": "#6c6863",
+      "texture": "cockpit_board_overhead.png"
+    },
+    "board_port": {
+      "label": "A board's switches, dials and lettering",
+      "color": "#4a4d50",
+      "texture": "cockpit_board_port.png"
+    },
+    "board_skids": {
+      "label": "A board's switches, dials and lettering",
+      "color": "#717372",
+      "texture": "cockpit_board_skids.png"
+    },
+    "board_stbd": {
+      "label": "A board's switches, dials and lettering",
+      "color": "#4b4d51",
+      "texture": "cockpit_board_stbd.png"
+    },
+    "board_throttle": {
+      "label": "A board's switches, dials and lettering",
+      "color": "#545558",
+      "texture": "cockpit_board_throttle.png"
+    },
+    "dial_paint": {
+      "label": "Dial paint",
+      "color": "#e7f6ff",
+      "emissive": true
+    },
+    "green_glow": {
+      "label": "Green glow",
+      "color": "#7cffa6",
+      "emissive": true
+    },
+    "gunmetal": {
+      "label": "Gunmetal",
+      "color": "#67696e"
+    },
+    "label_paint": {
+      "label": "Label paint",
+      "color": "#dddedd"
+    },
+    "mechanical": {
+      "label": "Mechanical",
+      "color": "#79797a"
+    },
+    "needle_glow": {
+      "label": "Needle glow",
+      "color": "#ffa638",
+      "emissive": true
+    },
+    "orange": {
+      "label": "Orange",
+      "color": "#ef972c"
+    },
+    "pale": {
+      "label": "Pale",
+      "color": "#b6b8bc"
+    },
+    "panel": {
+      "label": "Panel",
+      "color": "#404348"
+    },
+    "recess": {
+      "label": "Recess",
+      "color": "#222327"
+    },
+    "red_glow": {
+      "label": "Red glow",
+      "color": "#ff553f",
+      "emissive": true
+    },
+    "red_paint": {
+      "label": "Red paint",
+      "color": "#bf352c"
+    },
+    "screen_1": {
+      "label": "Screen 1: the game draws on it",
+      "color": "#0a1a24",
+      "emissive": true
+    },
+    "screen_2": {
+      "label": "Screen 2: the game draws on it",
+      "color": "#0a1a24",
+      "emissive": true
+    },
+    "screen_3": {
+      "label": "Screen 3: the game draws on it",
+      "color": "#0a1a24",
+      "emissive": true
+    },
+    "screen_4": {
+      "label": "Screen 4: the game draws on it",
+      "color": "#0a1a24",
+      "emissive": true
+    },
+    "seat": {
+      "label": "Seat",
+      "color": "#7c5f45"
+    },
+    "sight_glass": {
+      "label": "Sight glass",
+      "color": "#b3e1e7",
+      "alpha": 0.3
+    },
+    "soft_black": {
+      "label": "Soft black",
+      "color": "#303134"
+    },
+    "steel": {
+      "label": "Steel",
+      "color": "#95979a"
+    },
+    "stitch": {
+      "label": "Stitch",
+      "color": "#ce8938"
+    },
+    "strap": {
+      "label": "Strap",
+      "color": "#4d4f52"
+    },
+    "unlit_lens": {
+      "label": "Unlit lens",
+      "color": "#3c3f40"
+    },
+    "warm_lamp": {
+      "label": "Warm lamp",
+      "color": "#ffe5bc",
+      "emissive": true
+    }
+  }
+}
