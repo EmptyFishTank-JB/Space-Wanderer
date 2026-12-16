@@ -298,6 +298,9 @@ export function modelInstance(m, o, g) {
   const L = inHangar ? e.loc(stationFrame(o.scene.station, t).u) : e.loc(v3.norm(v3.mul(m.p, -1)));
   let sun = m.sun ?? (m.dark ? LIGHT.sunDark : 1), amb = m.amb != null ? m.amb : inHangar ? LIGHT.ambHangar : LIGHT.ambSpace, top = 0, U = L, env = 1;
   const AF = !inHangar && g.AF;
+  // (GPU stage 5f: where the card lights a hull from the air pixel by pixel (g.airLight), it is handed what the model has before the air has its say: sun0, amb0, and whether the air gives it its ambient (bit 2), which
+  // the vertex shader passes on for the faces lit plainly; the one sample below still lights what is not (the glass, the lamps), and is the instance's light where the shader has no per-pixel air)
+  const sun0 = sun, amb0 = amb, air = AF && g.airLight ? (m.amb == null ? 3 : 1) : 0;
   if (AF) {
     const pc = v3.sub(m.p, AF.b.c), E = AF.A.lightAt(v3.dot(pc, AF.T0), v3.dot(pc, AF.T1), v3.dot(pc, AF.T2), dm / 1000);
     const sunF = Math.min(1, E.sunT / 0.8);
@@ -313,7 +316,7 @@ export function modelInstance(m, o, g) {
   return {
     mode: mm === 'ship' ? MODE.ship : MODE.model, m, q: e.q, rows: e.rows, L, U, sun, top, amb, env, sc: 1,
     thrust: m.thrust || 0, charge: m.charge || 0, dm, fineAt: mm === 'aerostat' ? 10000 : mm === 'bastion' ? 6000 : 4000, gear: gearDown ? 1 : 0, dark: m.dark ? 1 : 0,
-    pad: m.pad != null ? m.pad : -1, lights: m.lights === false ? 0 : 1, excl: 0, inside: 0, front: 0, tint: [0, 0, 0], roll: m.wheelRoll || 0, steer: m.wheelSteer || 0, fade,
+    pad: m.pad != null ? m.pad : -1, lights: m.lights === false ? 0 : 1, excl: 0, inside: 0, front: 0, tint: [0, 0, 0], roll: m.wheelRoll || 0, steer: m.wheelSteer || 0, fade, air, sun0, amb0,
   };
 }
 /** A station's instance (render.js station(): within 90 km, else it's a speck), or null. */
@@ -352,10 +355,10 @@ export function packInstance(I, out, off) {
     I.U[0], I.U[1], I.U[2], I.top,
     I.amb, I.env, I.thrust, I.charge,
     I.dm, I.fineAt, I.gear, I.dark,
-    I.pad, I.lights, I.excl, 0,
+    I.pad, I.lights, I.excl, I.amb0 || 0, // (the ambient before the air's: the per-pixel air's)
     I.inside, I.front, I.fade || 0, 0, // (a creature coming out of the haze: the share of it that shows, the card blends it; 0: opaque)
     I.tint[0], I.tint[1], I.tint[2], 0,
-    I.roll || 0, I.steer || 0, 0, 0,
+    I.roll || 0, I.steer || 0, I.air || 0, I.sun0 || 0, // (whether the air lights it per pixel, bit 1; the air gives it its ambient, bit 2; the sun before the air's)
   ], off);
 }
 /** Where an instance's record starts in the instance table's floats (rows of ROW texels). */

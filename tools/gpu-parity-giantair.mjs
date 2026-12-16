@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { encodePng, decodePng } from './png.mjs';
 
+const f2 = (x) => x.toFixed(1);
 const fmt = (x, d = 1) => (x == null ? '-' : x.toFixed(d));
 
 export async function runGiantAir({ browser, base, page, want, scales, reps, shotsDir }) {
@@ -27,6 +28,22 @@ export async function runGiantAir({ browser, base, page, want, scales, reps, sho
   const line = (r) => r.map((v, i) => (i === 0 ? v.padEnd(wid[i]) : v.padStart(wid[i]))).join('  ');
   console.log(line(cols));
   for (const r of rows) console.log(line(r));
+  // (GPU stage 5f: the hulls lit by the air pixel by pixel, against stage 5e's frame (the air on the card, one sample a hull))
+  const hr = out.results.filter((r) => r.hull);
+  if (hr.length) {
+    console.log('\nthe hulls lit by the air pixel by pixel (GPU stage 5f), against the same frame with one sample a hull (post.airLight false); the models pass in ms (SwiftShader: a processor standing in for a card)');
+    for (const r of hr) {
+      const h = r.hull, f = (x, d = 3) => (x == null ? '-' : x.toFixed(d));
+      if (h.px < 20) { console.log(`  ${r.shot} ${r.s}x: no hull found (${h.px} px)`); continue; }
+      console.log(`  ${r.shot} ${r.s}x: hull ${h.px} px in ${h.box}; ratio to one sample: mean ${f(h.ratioMean)} sd ${f(h.ratioSd)} p10 ${f(h.ratioP10, 2)} p90 ${f(h.ratioP90, 2)}; top third ${f(h.top)} bottom ${f(h.bottom)} left ${f(h.left)} right ${f(h.right)}; differs from the one-sample frame in ${f(r.vsPre.differPct, 2)}% of the picture (max ${r.vsPre.max}); models pass ${f(r.ms.preModels, 1)} ms -> ${f(r.ms.afterModels, 1)} ms; frame ${f(r.ms.pre, 1)} -> ${f(r.ms.after, 1)} ms`);
+      if (h.flash) console.log(`    flash on the hull: +${f(h.flash.mean, 1)} levels in all over ${h.flash.changedPx} pixels (up to +${f(h.flash.max, 0)}); the per-pixel light adds ${f(h.flash.extra, 1)} to the one sample's, the half toward the bolt ${f(h.flash.extraLeft, 1)}, the other ${f(h.flash.extraRight, 1)}`);
+    }
+    const fo = await p.evaluate(() => window.parityGiantAir.falloff(1));
+    console.log(`  the flash's falloff on the hull (airHullFlash, ${fo.px} px, the bolt struck at a distance of its own; the light it adds to the hull, in levels of luma): ` + fo.rows.map((r) => `${r.dist} km: per pixel +${f2(r.after)} / one sample +${f2(r.pre)}`).join('; '));
+    const dec = fo.rows.every((r, i) => !i || fo.rows[i - 1].after - r.after > -0.3) && fo.rows[0].after > fo.rows[fo.rows.length - 1].after + 1;
+    console.log(`${dec ? 'PASS' : 'FAIL'} the flash on the hull falls with the bolt's distance (per pixel ${fo.rows.map((r) => f2(r.after)).join(' > ')})`);
+    failed ||= !dec;
+  }
   console.log('  vs cpu: the card\'s frame against the processor\'s own, level by level (the card marches the same volume; the rays\' first-step jitter and the pixel\'s own rays differ); syncs 5c / now: what brought the frame back (stats.gpuFrame.syncs;');
   console.log('  * the frame never reached the card at all before the air: it ended on the processor, so no sync is counted); rb: readbacks, rp: readPixels calls');
   for (const r of out.results) {
@@ -48,7 +65,7 @@ export async function runGiantAir({ browser, base, page, want, scales, reps, sho
     await q.goto(`${base}/dev/gpu-parity.html`);
     await q.waitForFunction(() => window.parityGiantAirReady, null, { timeout: 240000 });
     for (const n of only || names) {
-      for (const which of ['cpu', 'gpu']) {
+      for (const which of ['cpu', 'pre', 'gpu']) {
         const id = await q.evaluate(([n, which]) => window.parityGiantAir.picture(n, 3, which, 1), [n, which]);
         const { w, h } = await q.evaluate((id) => window.parityGiantAir.showAlone(id), id);
         await q.screenshot({ path: path.join(shotsDir, `${which}-${n}.png`), clip: { x: 0, y: 0, width: w, height: h } });
@@ -56,6 +73,10 @@ export async function runGiantAir({ browser, base, page, want, scales, reps, sho
       const A = decodePng(fs.readFileSync(path.join(shotsDir, `cpu-${n}.png`))), B = decodePng(fs.readFileSync(path.join(shotsDir, `gpu-${n}.png`))), gap = 6, W = A.w + gap + B.w, data = new Uint8Array(W * A.h * 4).fill(24);
       for (let y = 0; y < A.h; y++) { data.set(A.data.subarray(y * A.w * 4, (y + 1) * A.w * 4), y * W * 4); data.set(B.data.subarray(y * B.w * 4, (y + 1) * B.w * 4), (y * W + A.w + gap) * 4); }
       fs.writeFileSync(path.join(shotsDir, `${n}.png`), encodePng({ w: W, h: A.h, data }));
+      // (and the card's frame before the per-pixel light (stage 5e's) beside the card's after it)
+      const Pp = decodePng(fs.readFileSync(path.join(shotsDir, `pre-${n}.png`))), W2 = Pp.w + gap + B.w, d2 = new Uint8Array(W2 * Pp.h * 4).fill(24);
+      for (let y = 0; y < Pp.h; y++) { d2.set(Pp.data.subarray(y * Pp.w * 4, (y + 1) * Pp.w * 4), y * W2 * 4); d2.set(B.data.subarray(y * B.w * 4, (y + 1) * B.w * 4), (y * W2 + Pp.w + gap) * 4); }
+      fs.writeFileSync(path.join(shotsDir, `before-after-${n}.png`), encodePng({ w: W2, h: Pp.h, data: d2 }));
     }
     await ctx.close();
     console.log(`pictures in ${shotsDir}`);

@@ -1,0 +1,248 @@
+a gas giant's air and its lightning on the card: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver) (gpu, a software one: the times are the processor standing in for a card)
+scene         s  same%   <=2%    <=8%   <=24%  max     mean cpu    mean card  syncs 5c  syncs now  rb 5c  rb now  rp now  ms cpu  ms 5c  ms now
+airDescent    1   84.6  100.0  100.00  100.00    1    122,66,64    122,66,64        0*          0      0       0       0    45.3   37.1    57.6
+airDescent    2   84.3  100.0  100.00  100.00    2    122,66,64    122,66,64        0*          0      0       0       0    41.2   36.6    57.5
+airHigh       1   45.8   98.7  100.00  100.00    6    131,69,65    131,69,65        0*          0      0       0       0    54.5   52.8    91.1
+airHigh       2   30.0   94.6  100.00  100.00   10    131,69,65    131,69,65        0*          0      0       0       0    93.9   90.4   240.4
+airDeep       1   72.4   97.7   99.18   99.70  221     73,68,75     73,68,75        1*          0      1       0       0    40.1   49.3    71.9
+airDeep       2   72.7   97.8   99.30   99.83  228     73,68,75     73,68,75        1*          0      1       0       0    77.6   85.4   141.0
+airFlash      1   52.8   78.1   84.57   89.91  221     74,69,76     79,73,80        1*          0      1       0       0    39.0   59.2    96.5
+airFlash      2   53.3   78.6   84.96   90.35  228     74,69,75     79,73,80        1*          0      1       0       0    81.8   96.8   161.0
+airCrawl      1   57.6   96.0   97.50   98.08  188     80,65,73     81,66,74        0*          0      0       0       0    25.9   25.6    46.2
+airCrawl      2   58.4   96.7   98.22   98.70  191     80,65,72     80,65,73        0*          0      0       0       0    39.2   43.8    82.7
+airInside     1   80.1  100.0  100.00  100.00    1     60,32,33     60,32,33        0*          0      0       0       0    19.6   17.5    39.5
+airInside     2   80.0  100.0  100.00  100.00    1     60,32,33     60,32,33        0*          0      0       0       0    32.7   31.4    75.3
+airShip       1   75.7   99.5   99.63  100.00   19     54,30,29     54,30,29        2*          0      2       0       0    33.3   36.0    84.5
+airShip       2   75.5   99.4   99.52  100.00   20     54,30,29     54,30,29        2*          0      2       0       0    47.7   77.0   102.9
+airHull       1   72.8   99.1   99.33  100.00   19     52,30,30     52,30,30        2*          0      2       0       0    26.2   44.8    56.0
+airHull       2   72.4   99.0   99.21   99.91   53     52,30,30     52,30,30        2*          0      2       0       0    35.0   59.5   110.9
+airHullFlash  1   54.5   98.0   99.63  100.00  153  209,180,207  209,180,207        2*          0      2       0       0    24.1   41.3    62.6
+airHullFlash  2   54.7   98.3   99.64   99.90  147  209,180,207  209,180,207        2*          0      2       0       0    50.6   87.0   120.8
+airHullDeep   1   48.5  100.0  100.00  100.00   25     67,39,39     68,39,39        2*          0      2       0       0    37.5   38.7    50.2
+airHullDeep   2   48.3   99.9   99.91   99.91   44     67,39,39     68,39,39        2*          0      2       0       0    48.7   72.2   114.8
+airUp         1   93.2  100.0  100.00  100.00    1     39,33,57     39,33,57        0*          0      0       0       0    15.7   14.8    45.9
+airUp         2   93.2  100.0  100.00  100.00    1     39,33,57     39,33,57        0*          0      0       0       0    47.2   55.6    64.9
+airDusk       1   92.2  100.0  100.00  100.00    1     46,29,35     46,29,35        1*          0      1       0       0    32.0   40.5    61.7
+airDusk       2   92.0  100.0  100.00  100.00    2     46,29,35     46,29,35        1*          0      1       0       0    48.2   63.1    70.8
+
+the hulls lit by the air pixel by pixel (GPU stage 5f), against the same frame with one sample a hull (post.airLight false); the models pass in ms (SwiftShader: a processor standing in for a card)
+  airDeep 1x: hull 9888 px in 96,0,318,179; ratio to one sample: mean 1.000 sd 0.000 p10 1.00 p90 1.00; top third 1.000 bottom 1.000 left 1.000 right 1.000; differs from the one-sample frame in 0.00% of the picture (max 0); models pass 6.0 ms -> 5.5 ms; frame 55.8 -> 71.9 ms
+  airDeep 2x: hull 39384 px in 191,0,637,359; ratio to one sample: mean 1.000 sd 0.000 p10 1.00 p90 1.00; top third 1.000 bottom 1.000 left 1.000 right 1.000; differs from the one-sample frame in 0.00% of the picture (max 0); models pass 6.7 ms -> 7.7 ms; frame 101.1 -> 141.0 ms
+  airFlash 1x: hull 8462 px in 96,0,318,179; ratio to one sample: mean 1.609 sd 0.628 p10 1.07 p90 2.61; top third 1.368 bottom 1.679 left 1.898 right 1.348; differs from the one-sample frame in 18.44% of the picture (max 57); models pass 8.3 ms -> 4.0 ms; frame 61.0 -> 96.5 ms
+    flash on the hull: +20.1 levels in all over 8015 pixels (up to +52); the per-pixel light adds 20.1 to the one sample's, the half toward the bolt 23.3, the other 17.2
+  airFlash 2x: hull 33865 px in 191,0,637,359; ratio to one sample: mean 1.603 sd 0.624 p10 1.07 p90 2.61; top third 1.375 bottom 1.669 left 1.891 right 1.345; differs from the one-sample frame in 18.49% of the picture (max 56); models pass 7.2 ms -> 4.0 ms; frame 97.8 -> 161.0 ms
+    flash on the hull: +20.0 levels in all over 32162 pixels (up to +52); the per-pixel light adds 20.0 to the one sample's, the half toward the bolt 23.2, the other 17.2
+  airHull 1x: hull 2329 px in 45,67,234,101; ratio to one sample: mean 1.028 sd 0.054 p10 1.00 p90 1.14; top third 1.120 bottom 1.005 left 1.033 right 1.022; differs from the one-sample frame in 5.79% of the picture (max 12); models pass 1.5 ms -> 1.7 ms; frame 47.9 -> 56.0 ms
+  airHull 2x: hull 9642 px in 8,134,470,203; ratio to one sample: mean 1.032 sd 0.057 p10 1.00 p90 1.15; top third 1.124 bottom 1.005 left 1.034 right 1.029; differs from the one-sample frame in 5.98% of the picture (max 12); models pass 2.4 ms -> 1.6 ms; frame 67.2 -> 110.9 ms
+  airHullFlash 1x: hull 7639 px in 0,67,250,106; ratio to one sample: mean 1.003 sd 0.013 p10 1.00 p90 1.00; top third 1.004 bottom 1.002 left 1.003 right 1.002; differs from the one-sample frame in 0.92% of the picture (max 6); models pass 1.1 ms -> 1.7 ms; frame 45.0 -> 62.6 ms
+    flash on the hull: +43.9 levels in all over 7639 pixels (up to +64); the per-pixel light adds -0.6 to the one sample's, the half toward the bolt -0.6, the other -0.6
+  airHullFlash 2x: hull 30552 px in 0,134,503,213; ratio to one sample: mean 1.003 sd 0.012 p10 1.00 p90 1.00; top third 1.005 bottom 1.001 left 1.003 right 1.002; differs from the one-sample frame in 1.00% of the picture (max 6); models pass 1.2 ms -> 1.1 ms; frame 95.6 -> 120.8 ms
+    flash on the hull: +44.2 levels in all over 30552 pixels (up to +65); the per-pixel light adds -0.7 to the one sample's, the half toward the bolt -0.7, the other -0.6
+  airHullDeep 1x: hull 1988 px in 0,67,250,106; ratio to one sample: mean 1.009 sd 0.009 p10 1.00 p90 1.02; top third 1.008 bottom 1.009 left 1.011 right 1.004; differs from the one-sample frame in 4.79% of the picture (max 1); models pass 1.0 ms -> 1.1 ms; frame 50.3 -> 50.2 ms
+  airHullDeep 2x: hull 8477 px in 0,134,503,213; ratio to one sample: mean 1.009 sd 0.009 p10 1.00 p90 1.02; top third 1.008 bottom 1.008 left 1.011 right 1.003; differs from the one-sample frame in 4.84% of the picture (max 1); models pass 1.2 ms -> 0.9 ms; frame 89.4 -> 114.8 ms
+  the flash's falloff on the hull (airHullFlash, 2329 px, the bolt struck at a distance of its own; the light it adds to the hull, in levels of luma): 0.25 km: per pixel +29.6 / one sample +30.9; 2 km: per pixel +29.6 / one sample +30.9; 4 km: per pixel +29.6 / one sample +30.9; 8 km: per pixel +27.0 / one sample +30.9; 12 km: per pixel +23.0 / one sample +30.9
+PASS the flash on the hull falls with the bolt's distance (per pixel 29.6 > 29.6 > 29.6 > 27.0 > 23.0)
+  vs cpu: the card's frame against the processor's own, level by level (the card marches the same volume; the rays' first-step jitter and the pixel's own rays differ); syncs 5c / now: what brought the frame back (stats.gpuFrame.syncs;
+  * the frame never reached the card at all before the air: it ended on the processor, so no sync is counted); rb: readbacks, rp: readPixels calls
+  airDescent 1x syncs before: [] (tail on the card: false)  now: []  on the card: {"air":1,"airRings":1}
+PASS airDescent 1x: the air was marched on the card
+PASS airDescent 1x: no sync (before: 0: -; now: 0)
+PASS airDescent 1x: no readback (0) and no readPixels (0)
+PASS airDescent 1x: the frame ends on the card
+PASS airDescent 1x: the mean color within 6 levels of the processor's (0.1: 122,66,64 / 122,66,64)
+PASS airDescent 1x: within 24 levels of the processor's at 90% of the picture (100.0%)
+  airDescent 2x syncs before: [] (tail on the card: false)  now: []  on the card: {"air":1,"airRings":1}
+PASS airDescent 2x: the air was marched on the card
+PASS airDescent 2x: no sync (before: 0: -; now: 0)
+PASS airDescent 2x: no readback (0) and no readPixels (0)
+PASS airDescent 2x: the frame ends on the card
+PASS airDescent 2x: the mean color within 6 levels of the processor's (0.1: 122,66,64 / 122,66,64)
+PASS airDescent 2x: within 24 levels of the processor's at 90% of the picture (100.0%)
+  airHigh 1x syncs before: [] (tail on the card: false)  now: []  on the card: {"air":1}
+PASS airHigh 1x: the air was marched on the card
+PASS airHigh 1x: no sync (before: 0: -; now: 0)
+PASS airHigh 1x: no readback (0) and no readPixels (0)
+PASS airHigh 1x: the frame ends on the card
+PASS airHigh 1x: the mean color within 6 levels of the processor's (0.0: 131,69,65 / 131,69,65)
+PASS airHigh 1x: within 24 levels of the processor's at 90% of the picture (100.0%)
+  airHigh 2x syncs before: [] (tail on the card: false)  now: []  on the card: {"air":1}
+PASS airHigh 2x: the air was marched on the card
+PASS airHigh 2x: no sync (before: 0: -; now: 0)
+PASS airHigh 2x: no readback (0) and no readPixels (0)
+PASS airHigh 2x: the frame ends on the card
+PASS airHigh 2x: the mean color within 6 levels of the processor's (0.1: 131,69,65 / 131,69,65)
+PASS airHigh 2x: within 24 levels of the processor's at 90% of the picture (100.0%)
+  airDeep 1x syncs before: [creature] (tail on the card: false)  now: []  on the card: {"air":1,"airRings":1,"fauna":1,"creatures":150,"airDots":57}
+PASS airDeep 1x: the air was marched on the card
+PASS airDeep 1x: no sync (before: 1: creature; now: 0)
+PASS airDeep 1x: no readback (0) and no readPixels (0)
+PASS airDeep 1x: the frame ends on the card
+PASS airDeep 1x: the mean color within 6 levels of the processor's (0.1: 73,68,75 / 73,68,75)
+PASS airDeep 1x: within 24 levels of the processor's at 90% of the picture (99.7%)
+PASS airDeep 1x: the hull is there (9888 pixels)
+PASS airDeep 1x: nothing read back by the per-pixel light (syncs 0, readbacks 0)
+  airDeep 2x syncs before: [creature] (tail on the card: false)  now: []  on the card: {"air":1,"airRings":1,"fauna":1,"creatures":150,"airDots":57}
+PASS airDeep 2x: the air was marched on the card
+PASS airDeep 2x: no sync (before: 1: creature; now: 0)
+PASS airDeep 2x: no readback (0) and no readPixels (0)
+PASS airDeep 2x: the frame ends on the card
+PASS airDeep 2x: the mean color within 6 levels of the processor's (0.1: 73,68,75 / 73,68,75)
+PASS airDeep 2x: within 24 levels of the processor's at 90% of the picture (99.8%)
+PASS airDeep 2x: the hull is there (39384 pixels)
+PASS airDeep 2x: nothing read back by the per-pixel light (syncs 0, readbacks 0)
+  airFlash 1x syncs before: [creature] (tail on the card: false)  now: []  on the card: {"air":1,"airRings":1,"fauna":1,"creatures":150,"airDots":57,"bolts":121}
+PASS airFlash 1x: the air was marched on the card
+PASS airFlash 1x: no sync (before: 1: creature; now: 0)
+PASS airFlash 1x: no readback (0) and no readPixels (0)
+PASS airFlash 1x: the frame ends on the card
+PASS airFlash 1x: the mean color within 6 levels of the processor's (4.5: 74,69,76 / 79,73,80)
+PASS airFlash 1x: within 24 levels of the processor's at 85% of the picture (89.9%)
+PASS airFlash 1x: the hull is there (8462 pixels)
+PASS airFlash 1x: nothing read back by the per-pixel light (syncs 0, readbacks 0)
+PASS airFlash 1x: the flash lights the hull (mean +20.1 levels in all, 8015 pixels; the per-pixel light adds 20.1, the half toward the bolt 23.3 against 17.2)
+PASS airFlash 1x: the bolt is there: it changes 20.20% of the picture, up to 194 levels
+  airFlash 2x syncs before: [creature] (tail on the card: false)  now: []  on the card: {"air":1,"airRings":1,"fauna":1,"creatures":150,"airDots":57,"bolts":121}
+PASS airFlash 2x: the air was marched on the card
+PASS airFlash 2x: no sync (before: 1: creature; now: 0)
+PASS airFlash 2x: no readback (0) and no readPixels (0)
+PASS airFlash 2x: the frame ends on the card
+PASS airFlash 2x: the mean color within 6 levels of the processor's (4.8: 74,69,75 / 79,73,80)
+PASS airFlash 2x: within 24 levels of the processor's at 85% of the picture (90.4%)
+PASS airFlash 2x: the hull is there (33865 pixels)
+PASS airFlash 2x: nothing read back by the per-pixel light (syncs 0, readbacks 0)
+PASS airFlash 2x: the flash lights the hull (mean +20.0 levels in all, 32162 pixels; the per-pixel light adds 20.0, the half toward the bolt 23.2 against 17.2)
+PASS airFlash 2x: the bolt is there: it changes 19.82% of the picture, up to 194 levels
+  airCrawl 1x syncs before: [] (tail on the card: false)  now: []  on the card: {"air":1,"airRings":1,"bolts":166}
+PASS airCrawl 1x: the air was marched on the card
+PASS airCrawl 1x: no sync (before: 0: -; now: 0)
+PASS airCrawl 1x: no readback (0) and no readPixels (0)
+PASS airCrawl 1x: the frame ends on the card
+PASS airCrawl 1x: the mean color within 6 levels of the processor's (0.6: 80,65,73 / 81,66,74)
+PASS airCrawl 1x: within 24 levels of the processor's at 90% of the picture (98.1%)
+PASS airCrawl 1x: the bolt is there: it changes 2.92% of the picture, up to 191 levels
+  airCrawl 2x syncs before: [] (tail on the card: false)  now: []  on the card: {"air":1,"airRings":1,"bolts":166}
+PASS airCrawl 2x: the air was marched on the card
+PASS airCrawl 2x: no sync (before: 0: -; now: 0)
+PASS airCrawl 2x: no readback (0) and no readPixels (0)
+PASS airCrawl 2x: the frame ends on the card
+PASS airCrawl 2x: the mean color within 6 levels of the processor's (0.9: 80,65,72 / 80,65,73)
+PASS airCrawl 2x: within 24 levels of the processor's at 90% of the picture (98.7%)
+PASS airCrawl 2x: the bolt is there: it changes 2.26% of the picture, up to 191 levels
+  airInside 1x syncs before: [] (tail on the card: false)  now: []  on the card: {"air":1,"airRings":1}
+PASS airInside 1x: the air was marched on the card
+PASS airInside 1x: no sync (before: 0: -; now: 0)
+PASS airInside 1x: no readback (0) and no readPixels (0)
+PASS airInside 1x: the frame ends on the card
+PASS airInside 1x: the mean color within 6 levels of the processor's (0.1: 60,32,33 / 60,32,33)
+PASS airInside 1x: within 24 levels of the processor's at 90% of the picture (100.0%)
+  airInside 2x syncs before: [] (tail on the card: false)  now: []  on the card: {"air":1,"airRings":1}
+PASS airInside 2x: the air was marched on the card
+PASS airInside 2x: no sync (before: 0: -; now: 0)
+PASS airInside 2x: no readback (0) and no readPixels (0)
+PASS airInside 2x: the frame ends on the card
+PASS airInside 2x: the mean color within 6 levels of the processor's (0.1: 60,32,33 / 60,32,33)
+PASS airInside 2x: within 24 levels of the processor's at 90% of the picture (100.0%)
+  airShip 1x syncs before: [worlds p4 (cpu), air] (tail on the card: false)  now: []  on the card: {"air":1,"airRings":1}
+PASS airShip 1x: the air was marched on the card
+PASS airShip 1x: no sync (before: 2: worlds p4 (cpu), air; now: 0)
+PASS airShip 1x: no readback (0) and no readPixels (0)
+PASS airShip 1x: the frame ends on the card
+PASS airShip 1x: the mean color within 6 levels of the processor's (0.2: 54,30,29 / 54,30,29)
+PASS airShip 1x: within 24 levels of the processor's at 90% of the picture (100.0%)
+  airShip 2x syncs before: [worlds p4 (cpu), air] (tail on the card: false)  now: []  on the card: {"air":1,"airRings":1}
+PASS airShip 2x: the air was marched on the card
+PASS airShip 2x: no sync (before: 2: worlds p4 (cpu), air; now: 0)
+PASS airShip 2x: no readback (0) and no readPixels (0)
+PASS airShip 2x: the frame ends on the card
+PASS airShip 2x: the mean color within 6 levels of the processor's (0.2: 54,30,29 / 54,30,29)
+PASS airShip 2x: within 24 levels of the processor's at 90% of the picture (100.0%)
+  airHull 1x syncs before: [worlds p4 (cpu), air] (tail on the card: false)  now: []  on the card: {"air":1,"airRings":1}
+PASS airHull 1x: the air was marched on the card
+PASS airHull 1x: no sync (before: 2: worlds p4 (cpu), air; now: 0)
+PASS airHull 1x: no readback (0) and no readPixels (0)
+PASS airHull 1x: the frame ends on the card
+PASS airHull 1x: the mean color within 6 levels of the processor's (0.2: 52,30,30 / 52,30,30)
+PASS airHull 1x: within 24 levels of the processor's at 90% of the picture (100.0%)
+PASS airHull 1x: the hull is there (2329 pixels)
+PASS airHull 1x: its light varies across it: the ratio to the one-sample frame spreads (sd 0.054, p10 1.00, p90 1.14)
+PASS airHull 1x: nothing read back by the per-pixel light (syncs 0, readbacks 0)
+  airHull 2x syncs before: [worlds p4 (cpu), air] (tail on the card: false)  now: []  on the card: {"air":1,"airRings":1}
+PASS airHull 2x: the air was marched on the card
+PASS airHull 2x: no sync (before: 2: worlds p4 (cpu), air; now: 0)
+PASS airHull 2x: no readback (0) and no readPixels (0)
+PASS airHull 2x: the frame ends on the card
+PASS airHull 2x: the mean color within 6 levels of the processor's (0.3: 52,30,30 / 52,30,30)
+PASS airHull 2x: within 24 levels of the processor's at 90% of the picture (99.9%)
+PASS airHull 2x: the hull is there (9642 pixels)
+PASS airHull 2x: its light varies across it: the ratio to the one-sample frame spreads (sd 0.057, p10 1.00, p90 1.15)
+PASS airHull 2x: nothing read back by the per-pixel light (syncs 0, readbacks 0)
+  airHullFlash 1x syncs before: [worlds p4 (cpu), air] (tail on the card: false)  now: []  on the card: {"air":1,"airRings":1,"bolts":121}
+PASS airHullFlash 1x: the air was marched on the card
+PASS airHullFlash 1x: no sync (before: 2: worlds p4 (cpu), air; now: 0)
+PASS airHullFlash 1x: no readback (0) and no readPixels (0)
+PASS airHullFlash 1x: the frame ends on the card
+PASS airHullFlash 1x: the mean color within 6 levels of the processor's (0.1: 209,180,207 / 209,180,207)
+PASS airHullFlash 1x: within 24 levels of the processor's at 90% of the picture (100.0%)
+PASS airHullFlash 1x: the hull is there (7639 pixels)
+PASS airHullFlash 1x: nothing read back by the per-pixel light (syncs 0, readbacks 0)
+PASS airHullFlash 1x: the flash lights the hull (mean +43.9 levels in all, 7639 pixels; the per-pixel light adds -0.6, the half toward the bolt -0.6 against -0.6)
+PASS airHullFlash 1x: the bolt is there: it changes 100.00% of the picture, up to 224 levels
+  airHullFlash 2x syncs before: [worlds p4 (cpu), air] (tail on the card: false)  now: []  on the card: {"air":1,"airRings":1,"bolts":121}
+PASS airHullFlash 2x: the air was marched on the card
+PASS airHullFlash 2x: no sync (before: 2: worlds p4 (cpu), air; now: 0)
+PASS airHullFlash 2x: no readback (0) and no readPixels (0)
+PASS airHullFlash 2x: the frame ends on the card
+PASS airHullFlash 2x: the mean color within 6 levels of the processor's (0.1: 209,180,207 / 209,180,207)
+PASS airHullFlash 2x: within 24 levels of the processor's at 90% of the picture (99.9%)
+PASS airHullFlash 2x: the hull is there (30552 pixels)
+PASS airHullFlash 2x: nothing read back by the per-pixel light (syncs 0, readbacks 0)
+PASS airHullFlash 2x: the flash lights the hull (mean +44.2 levels in all, 30552 pixels; the per-pixel light adds -0.7, the half toward the bolt -0.7 against -0.6)
+PASS airHullFlash 2x: the bolt is there: it changes 100.00% of the picture, up to 224 levels
+  airHullDeep 1x syncs before: [worlds p4 (cpu), air] (tail on the card: false)  now: []  on the card: {"air":1,"airRings":1}
+PASS airHullDeep 1x: the air was marched on the card
+PASS airHullDeep 1x: no sync (before: 2: worlds p4 (cpu), air; now: 0)
+PASS airHullDeep 1x: no readback (0) and no readPixels (0)
+PASS airHullDeep 1x: the frame ends on the card
+PASS airHullDeep 1x: the mean color within 6 levels of the processor's (0.3: 67,39,39 / 68,39,39)
+PASS airHullDeep 1x: within 24 levels of the processor's at 90% of the picture (100.0%)
+PASS airHullDeep 1x: the hull is there (1988 pixels)
+PASS airHullDeep 1x: nothing read back by the per-pixel light (syncs 0, readbacks 0)
+  airHullDeep 2x syncs before: [worlds p4 (cpu), air] (tail on the card: false)  now: []  on the card: {"air":1,"airRings":1}
+PASS airHullDeep 2x: the air was marched on the card
+PASS airHullDeep 2x: no sync (before: 2: worlds p4 (cpu), air; now: 0)
+PASS airHullDeep 2x: no readback (0) and no readPixels (0)
+PASS airHullDeep 2x: the frame ends on the card
+PASS airHullDeep 2x: the mean color within 6 levels of the processor's (0.3: 67,39,39 / 68,39,39)
+PASS airHullDeep 2x: within 24 levels of the processor's at 90% of the picture (99.9%)
+PASS airHullDeep 2x: the hull is there (8477 pixels)
+PASS airHullDeep 2x: nothing read back by the per-pixel light (syncs 0, readbacks 0)
+  airUp 1x syncs before: [] (tail on the card: false)  now: []  on the card: {"air":1,"airRings":1}
+PASS airUp 1x: the air was marched on the card
+PASS airUp 1x: no sync (before: 0: -; now: 0)
+PASS airUp 1x: no readback (0) and no readPixels (0)
+PASS airUp 1x: the frame ends on the card
+PASS airUp 1x: the mean color within 6 levels of the processor's (0.0: 39,33,57 / 39,33,57)
+PASS airUp 1x: within 24 levels of the processor's at 90% of the picture (100.0%)
+  airUp 2x syncs before: [] (tail on the card: false)  now: []  on the card: {"air":1,"airRings":1}
+PASS airUp 2x: the air was marched on the card
+PASS airUp 2x: no sync (before: 0: -; now: 0)
+PASS airUp 2x: no readback (0) and no readPixels (0)
+PASS airUp 2x: the frame ends on the card
+PASS airUp 2x: the mean color within 6 levels of the processor's (0.0: 39,33,57 / 39,33,57)
+PASS airUp 2x: within 24 levels of the processor's at 90% of the picture (100.0%)
+  airDusk 1x syncs before: [worlds p4 (cpu)] (tail on the card: false)  now: []  on the card: {"air":1,"airRings":1}
+PASS airDusk 1x: the air was marched on the card
+PASS airDusk 1x: no sync (before: 1: worlds p4 (cpu); now: 0)
+PASS airDusk 1x: no readback (0) and no readPixels (0)
+PASS airDusk 1x: the frame ends on the card
+PASS airDusk 1x: the mean color within 6 levels of the processor's (0.0: 46,29,35 / 46,29,35)
+PASS airDusk 1x: within 24 levels of the processor's at 90% of the picture (100.0%)
+  airDusk 2x syncs before: [worlds p4 (cpu)] (tail on the card: false)  now: []  on the card: {"air":1,"airRings":1}
+PASS airDusk 2x: the air was marched on the card
+PASS airDusk 2x: no sync (before: 1: worlds p4 (cpu); now: 0)
+PASS airDusk 2x: no readback (0) and no readPixels (0)
+PASS airDusk 2x: the frame ends on the card
+PASS airDusk 2x: the mean color within 6 levels of the processor's (0.0: 46,29,35 / 46,29,35)
+PASS airDusk 2x: within 24 levels of the processor's at 90% of the picture (100.0%)
+PASS lost: the frame asked for while the card is gone is the processor's (100.00% the same as SOFTWARE's); restored, the air on the card again (100.00% within 24)
+pictures in docs/gpu-airlight

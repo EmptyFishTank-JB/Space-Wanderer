@@ -87,7 +87,7 @@ const overlaysAsked = want.includes('overlays'), OVERLAY_SHOTS = ['ovstreaks', '
 const overlaysRun = !want.length || overlaysAsked || want.some((w) => OVERLAY_SHOTS.some((n) => n.includes(w.toLowerCase())));
 const leftoversRun = !want.length || leftoversAsked || want.some((w) => LEFTOVER_SHOTS.some((n) => n.includes(w.toLowerCase())));
 // (a giant's air and its lightning on the card, tools/gpu-parity-giantair.mjs: `giantair`, or the names of its scenes; `giantair` alone leaves the rest out)
-const giantairAsked = want.includes('giantair'), GIANTAIR_SHOTS = ['airdescent', 'airhigh', 'airdeep', 'airflash', 'aircrawl', 'airinside', 'airship', 'airup', 'airdusk'], giantairShotsDir = opt('--giantair-shots', null);
+const giantairAsked = want.includes('giantair'), GIANTAIR_SHOTS = ['airdescent', 'airhigh', 'airdeep', 'airflash', 'aircrawl', 'airinside', 'airship', 'airhull', 'airhullflash', 'airhulldeep', 'airup', 'airdusk'], giantairShotsDir = opt('--giantair-shots', null);
 const giantairRun = !want.length || giantairAsked || want.some((w) => GIANTAIR_SHOTS.some((n) => n.includes(w.toLowerCase())));
 const modelsRun = !want.length || modelsAsked || want.some((w) => MODEL_SHOTS.some((n) => n.includes(w.toLowerCase())));
 

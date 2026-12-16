@@ -123,3 +123,59 @@ export function canMarchAir(b, g) {
   if (!b) return false;
   return !!g && g.buffers >= 6 && g.layers >= NLAYER;
 }
+
+// ───────── the air's light on a ship or a creature, per pixel (GPU stage 5f) ─────────
+/**
+ * What the models' pass reads of the air for the light on a hull (gpu-air-glsl.js AIR_LIGHT): the sun's way is marched in the pass a few steps at each pixel from the same layers and
+ * noise as the air's march, and the tables are the ones the march already holds (nothing is sent again for a model).
+ *   sunSteps    the steps taken toward the star from a pixel's point (the cost of the pass a pixel: one point of the air each, one more for the pixel's own, one more for the column beyond them)
+ *   reach       how far those steps go, in the air's own scale (haze.js B.k) of km: the near stretch where the cloud's lumps are looked at one by one; the rest of the way is the tables' column
+ *   maxBolts    the bolts' segments the pass is handed (render.js keeps two alive)
+ *   flashRange  km a bolt's light falls off over (haze.js sampleAt's own flash: exp(-d / 5))
+ */
+export const AIRLIGHT = { sunSteps: 4, reach: 6, maxBolts: 4, flashRange: 5 };
+/** The uniform array's vec4s: the first holds the sheet flash (a flash with no bolt to see), then two for each bolt (its ends, camera km, and its strength). */
+export const AL_VEC4 = 1 + 2 * AIRLIGHT.maxBolts;
+
+/**
+ * The bolts as lights, in the camera's own axes (x right, y up, z ahead, km from the eye): a bolt is laid out on the view (render.js spawnBolt: a box of the picture, the distance
+ * it is at), so its channel is the box's long axis through its middle, at that distance along each pixel's way; its strength is the flash the processor lights the cloud with
+ * (lightning.js boltPhase). A flash with no channel to see (the cloud's own sheet lightning) is one number, the way the processor has it at the eye. Returns { al (AL_VEC4 * 4
+ * floats), n }.
+ */
+export function boltLights(bolts, view, out = new Float32Array(AL_VEC4 * 4)) {
+  out.fill(0);
+  const cx = view.cx ?? view.w / 2, cy = view.cy ?? view.h / 2, fo = view.focal, lights = [];
+  let sheet = 0;
+  for (const q of bolts || []) {
+    const ph = q.ph;
+    if (!ph || !(ph.flash > 0)) continue;
+    if (!q.st) { sheet = Math.max(sheet, ph.flash); continue; }
+    const w = q.cw * q.st.w, h = q.ch * q.st.h, far = q.snd ? q.snd.distKm : 5, along = h >= w;
+    const at = (x, y) => { const dx = (x - cx) / fo, dy = -(y - cy) / fo, z = far / Math.sqrt(1 + dx * dx + dy * dy); return [dx * z, dy * z, z]; };
+    const a = along ? at(q.rx + w / 2, q.ry) : at(q.rx, q.ry + h / 2), b = along ? at(q.rx + w / 2, q.ry + h) : at(q.rx + w, q.ry + h / 2);
+    lights.push({ a, b, k: ph.flash });
+  }
+  lights.sort((x, y) => y.k - x.k);
+  out[0] = sheet;
+  const n = Math.min(lights.length, AIRLIGHT.maxBolts);
+  for (let i = 0; i < n; i++) { const L = lights[i], o = (1 + 2 * i) * 4; out.set(L.a, o); out[o + 3] = L.k; out.set(L.b, o + 4); }
+  return { al: out, n };
+}
+
+/**
+ * The eye's own place in the air as the shader holds it (the 24 floats of a ray's settings, haze.js propsAt's 22 and the star's light share there): what the pixels of a ship in the
+ * air are lit by, the same eye-place settings GiantAir.lightAt takes a model's one sample with. A: the GiantAir the frame prepared (it left them in A.q).
+ */
+export function eyeSettings(A, out = new Float32Array(24)) {
+  out.fill(0);
+  for (let k = 0; k < AIR_NP; k++) out[k] = A.q[k];
+  out[22] = airLitK(A.q[16]);
+  return out;
+}
+
+/** Everything the models' pass is handed for a frame in a giant's air: the frame's block (the camera in the giant's axes, the layers' numbers), the eye's settings and the bolts. */
+export function packAirLight(A, Fm, view, fade, bolts) {
+  const frame = packFrame(A, Fm, view, fade), qe = eyeSettings(A), { al, n } = boltLights(bolts, view);
+  return { frame, qe, al, bolts: n };
+}

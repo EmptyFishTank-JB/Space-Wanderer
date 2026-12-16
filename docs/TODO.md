@@ -64,6 +64,20 @@ open with what's wrong).
   ground's own world (`drawSteps` of a world the card did not take). **Still processor work, though no longer a readback:** a creature's *shape* is
   rasterized by the processor into the opaque layer (and its dots and glow are recorded as blends); moving the creatures' meshes into the models pass is the next step for them (a
   blend mode with an alpha in that pass would also do the faded ones there). Ships past six at once and their shadows over water stay as stage 5b left them.
+  **Stage 5f, the air's light on ships and creatures, per pixel (2026-12-16):** in a giant's air the models' fragment shader (`gpu-models-glsl.js`) takes each plainly lit pixel's light from the air at the surface point
+  the pixel is: the star's light through the cloud over it (`AIRLIGHT.sunSteps` = 4 points up the star's way over 6 km of the air's scale, each a `sampleAt` of the march's own GLSL, then the tables' column from there),
+  the glow of the cloud round it (the point's own scatter and the steps') and the lightning by each bolt's own place (`boltLights`: a segment in the camera's axes, `exp(-d / 5 km)`), so a hull is lit unevenly:
+  the top brighter, shadowed under a thick lump, the side toward a flash brighter. `gpu-air-glsl.js` splits the march's text into `SAMPLE` (shared by both shaders), `PROPS` (the march's) and `AIR_LIGHT`; the tables, noise
+  and frame block are the march's, bound again in the models' pass (units 16 to 18, nothing sent per model; the eye's place in the air and the bolts are 15 vec4s of uniforms); the instance record carries sun0, amb0
+  and the flag in texels that were spare (IT stays 12). Gate: `airCard` and `o.post.airLight` not false (the parity page's `pre` frame is stage 5e's one sample); the processor's path is as it was. Resolution
+  independent (the center and focal length are the block's, the depth the frame's) and stereo-ready (a second eye is another block and another set of bolt lights). `tests/gpu-airlight.test.mjs` (6), `node tools/gpu-parity.mjs
+  giantair airHull` (three new scenes: `airHull`, `airHullFlash`, `airHullDeep`; the hull scenes also in `airDeep` and `airFlash`), pictures and table `docs/gpu-airlight/`. Results (SwiftShader): zero
+  readbacks, `syncs` empty, the frame ends on the card in all twelve scenes at 1x and 2x; the hull's top third 12% brighter than the one sample and the bottom 0.5% (`airHull`); a bolt's light on a hull falls with
+  its distance (29.6 levels at 0.25 to 4 km, 27.0 at 8, 23.0 at 12, the one sample's 30.9 at all of them); a hull deep in thick cloud level with the one sample (the processor's ambient saturates at 0.6: a thick, bright cloud
+  lights a hull evenly, so there the per-pixel light adds only the top light and the flash); the aerostat in a storm 20 levels brighter than the one sample has it. Frame times SwiftShader only (a processor for a card, noisy): up to
+  +35 ms at 1x and +63 ms at 2x with a hull of 2,000 to 40,000 pixels; a real card's number is still to be taken. **Decisions for the user:** (1) the 0.6 cap on the cloud's ambient (a processor number kept) makes
+  hulls deep in bright cloud flat; a softer cap would show their unevenness and darken them against the processor; (2) the cost on a Quest 2 (six points of the air a hull pixel, each a few dozen texture reads)
+  wants `sunSteps` 2 or the light worked out once a polygon or at half resolution when it is timed there. **Left:** glass, lamps and windows keep the one sample; the cockpit's own mesh.
   **Stage 5e, the flight frame's remaining processor-drawn layers (2026-12-16):** supercruise streaks (one record a ship, an instanced quad, depth-tested per pixel), creatures' shapes (instances of
   the models' pass; the faded ones mixed in on the card by their share, the depth left alone; the giant's air's per-model light as before), lamp halos (a disc kind of `FxList`), orbit lines and wells
   (rings: centre and two vectors), beams and tracers and dust (world segments, mixed or added), the star's glare, flashes and a charging glow (glows in the world, the glare tested by the frame's depth)
@@ -89,8 +103,8 @@ open with what's wrong).
   (the differences are the lightning's softer line, the models' light at a hull's edge and float rounding; the card's rays are the same volume with the first step's own jitter). Frame times, SwiftShader only
   (a processor standing in for a card, so these say where the work is and not what a card takes; one run, medians of two): at 1x the card's frame is slower than the processor's (38 to 90 ms against 19 to 66,
   the 49 layers' draws emulated), at 2x about level in the busy scenes (airDeep 91 against 113, airFlash 103 against 98) and up to 3 times slower in a plain one (airHigh 254 against 78); a real card's numbers are still to be taken
-  (`stats.gpuAir` has the processor's share, the prepare and the calls). **Left of the brief:** the light the air gives a ship or creature is `lightAt` at the model's middle (a processor sample handed to the
-  models' pass as uniforms, no readback), not yet per pixel inside the volume (the models' shader would sample the tables and the noise: a step); the stereo layout of a bolt (it is laid out on one view,
+  (`stats.gpuAir` has the processor's share, the prepare and the calls). **Left of the brief:** the light the air gives a ship or creature was `lightAt` at the model's middle (a processor sample handed to the
+  models' pass as uniforms, no readback); per pixel since stage 5f, above; the stereo layout of a bolt (it is laid out on one view,
   `spawnBolt`: a second eye wants it as a place in the giant's air); a giant whose ring the ring pass cannot hold (over 32 bands) keeps a sync for its rings; the ray grid is the processor's (a block of 4 px
   at 1x, 80 x 45 rays at any scale): finer rays and a half-resolution march are one number each when a real card is timed. Mavis 1102 is the one giant with the scenes (Cinnabar is not in this game); Sol's giants have the same code.
   **Stage 3a is ported as it was (2026-12-13):** next the user improves the water's surfaces and the storms (above all from afar) on the
@@ -196,8 +210,7 @@ in the whole game, and what each would take (sizes are rough, a *step* being abo
 
 - **The flight frame** (`src/flight/render.js`, `render-post.js`). On the card now: worlds, giants, water worlds, rings, black holes, models and rocks, the race track, the near sea and
   ground, the post effects, the frame's end, and (stage 5c) belt haze, lights, neutron jets, specks and dots, supercruise streaks. Still the processor's: **worlds the card did not take** (the ground's own
-  world: `drawSteps`); **a giant's air** is the card's too (stage 5d: the march, the lightning and the fog by depth), what is left of it is the per-model light from the air (one
-  `lightAt` sample a hull, not per pixel) and the rings the ring pass cannot hold; **the layers' own drawers**: the far stations' and ships' specks, the cockpit's struts and visor, the rocks' far points and the herds are *recorded* by the processor
+  world: `drawSteps`); **a giant's air** is the card's too (stage 5d: the march, the lightning and the fog by depth), what is left of it is the rings the ring pass cannot hold (the per-model light from the air is per pixel on the card since stage 5f); **the layers' own drawers**: the far stations' and ships' specks, the cockpit's struts and visor, the rocks' far points and the herds are *recorded* by the processor
   (`inOpaque`, `inBlend`) and replayed by the card (the creatures' shapes, the orbit lines and wells, the thrusters' glow, the beams, the dust, the halos, the streaks, the glare, the flashes and the tints are
   the card's own since stage 5e, below); what is left to move is the cockpit's own mesh in the models pass and the specks as one points pass, the explosions (`boom`, still a canvas); ships' shadows over water and past six at once; `lensFor`'s bent models
   (a black hole's lens bending ships) are drawn by the processor. One bug-class to keep in mind: every pass that reads the processor's raster first (`F.upload`) is a processor

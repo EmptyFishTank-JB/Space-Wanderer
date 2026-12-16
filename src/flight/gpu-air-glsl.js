@@ -8,7 +8,7 @@
 //   BOLTS   the lightning: segments drawn as quads over the frame, each dimmed by the cloud between it and you (the records again).
 // The depth is the frame's own (1/m, frame.js zGlsl); the picture's size is read from the frame; the focal length and the center are uniforms. No screen-space trick
 // beyond the rays' grid: every ray is from the camera's axes (in the giant's own axes) and the focal length, so a second eye is another set of axes.
-import { UI } from './gpu-air.js';
+import { UI, AIRLIGHT, AL_VEC4 } from './gpu-air.js';
 
 const defs = () => Object.entries(UI).filter(([k]) => k !== 'N').map(([k, i]) => `#define U_${k} uU[${i}]`).join('\n');
 
@@ -33,11 +33,10 @@ uniform sampler2D uEndC;      // hold, hold, the ray's end, whether the floor is
 `;
 
 /** What the march and the pass share: the point's air (haze.js sampleAt, finer, setRay, propsAt's interpolation) and the records' lookups. */
-const COMMON = `
+const SAMPLE = `
 uniform sampler2D uNT;      // the noise's table (R8, 1024 x 32)
 uniform sampler2D uTab;     // the layers by height (n x 3 RGBA32F)
 uniform sampler2D uColD;    // the main deck's column table (dn x 21 R32F)
-uniform sampler2D uProps;   // the slow settings on their grid ((gx*6) x gy RGBA32F)
 #define DH 0.2
 float clamp01(float x) { return clamp(x, 0.0, 1.0); }
 float sm3(float a, float b, float x) { float t = clamp01((x - a) / (b - a)); return t * t * (3.0 - 2.0 * t); }
@@ -108,9 +107,10 @@ void finer(vec3 q, float turb, float lay, float wf, out float mv, out float fv, 
 }
 
 // ───────── one point of the air (haze.js sampleAt) ─────────
-float gSig, gClear;
+float gSig, gClear, gA, gCol;
 vec3 gS;
 bool gPoss;
+float gFlashK = 1.0; // (how much of the frame's flash is added at a point, by its distance from the eye: 1 for the march; the models' pass sets 0 and lights by the bolts' own places, AIRLIGHT below)
 void sampleAt(vec3 p, float h, float dist) {
   float k = U_HZT.z;
   float fi = clamp((h - U_TAB.x) / DH, 0.0, U_TAB.y - 1.001);
@@ -185,7 +185,9 @@ void sampleAt(vec3 p, float h, float dist) {
   float fcx = cx - float(cx0), fcc = cc - float(cc0);
   float colDeck = mix(mix(colD(cc0, cx0), colD(cc0, cx0 + 1), fcx), mix(colD(cc0 + 1, cx0), colD(cc0 + 1, cx0 + 1), fcx), fcc);
   float col = colDeck + r1.w;
+  gCol = col;
   float a = exp(-0.12 * col * rInvMu), a2 = a * a, a3 = a2 * a, sunD = 1.05 / rInvMu + 0.08, sun = min(sunD, rSunK) * rPhase * 255.0;
+  gA = a;
   float ramp = r2.x * rAmbK, dif = (170.0 * ramp * (0.6 + 1.7 * (1.0 - exp(-col / 12.0)))) / (1.0 + 0.012 * col), sky = ramp / (1.0 + 0.05 * col), tq = col < 40.0 ? col * 0.015 : 0.6;
   vec3 lv = vec3(sun * a3, sun * a3 * sqrt(a), sun * a2 * a2) + dif * (1.0 - tq * (1.0 - rTint)) + sky * U_CA.xyz;
   float top = 0.4 * sm3(0.62, 0.88, nl) + (tower > 1.0 ? 0.3 : 0.0);
@@ -193,10 +195,15 @@ void sampleAt(vec3 p, float h, float dist) {
   float shd = 1.0 + 0.9 * (0.5 - nm) + 0.7 * (0.5 - nf) * fw, rdS = rd * shd, rlS = rl * shd, hg = rh + gas;
   vec3 s = (rh * rH + rdS * dd + rt * (U_CT.xyz / 255.0) + rlS * rL + rp * rP + ra * ed) * lv + gas * rGas * ramp + hg * rU;
   if (rGlow > 0.0) s += rd * rGlow * 0.6 * U_CG.xyz;
-  if (U_FT.w > 0.0 && dist < 25.0) s += U_FT.w * (sig - gas) * exp(-dist / 5.0) * 0.9 * vec3(225.0, 215.0, 255.0);
+  if (gFlashK > 0.0 && U_FT.w > 0.0 && dist < 25.0) s += gFlashK * U_FT.w * (sig - gas) * exp(-dist / 5.0) * 0.9 * vec3(225.0, 215.0, 255.0);
   gSig = sig; gS = s;
 }
 
+`;
+
+/** The march's own: the slow settings between the grid's points, the ray's way and its settings (not the models', which have the eye's place alone). */
+const PROPS = `
+uniform sampler2D uProps;   // the slow settings on their grid ((gx*6) x gy RGBA32F)
 // ───────── the settings between the grid's points (haze.js march) ─────────
 vec4 propAt(int gi, int gj, int m) { return texelFetch(uProps, ivec2(gi * 6 + m, gj), 0); }
 void loadProps(int i, int j) {
@@ -229,6 +236,8 @@ void settleRay(vec3 d, float bq, float perp) {
 }
 
 `;
+
+const COMMON = `${SAMPLE}${PROPS}`;
 
 const MARCH_FS = `${HEAD}${COMMON}${RECS}
 uniform int uLayer;
@@ -514,5 +523,93 @@ void main() {
   oColor = vec4(vec3(238.0, 230.0, 255.0) / 255.0, a);
   oDepth = vec4(0.0);
 }`;
+
+// ───────── the light on a ship or a creature (GPU stage 5f) ─────────
+const fl = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
+/** The frame block's names and its uniform, for a pass that is not the air's own (the models'). */
+export const AIR_DEFS = `${defs()}
+uniform vec4 uU[${UI.N}];
+`;
+/**
+ * The air's light at a hull's pixel, in the models' fragment shader: the same point of the air as the march takes (SAMPLE above, one source), asked at the surface point the pixel
+ * is (the eye's place and the pixel's depth), with the three things the processor has one sample for at the hull's middle (haze.js lightAt) worked out here for the pixel:
+ *   the sun's light through the cloud above the point: AL_STEPS points taken up the star's way over AL_REACH km of the air's scale (each a point of the air, its thickness along the step added),
+ *     and past them the tables' own column from where they end (what the march's light has for a point's overhead, haze.js sampleAt), so a lump over this part of the hull and not that one shows;
+ *   the glow of the cloud round it: the air's scattered light at the point itself and the mean of what the steps up the star's way scatter, as much as there is cloud there;
+ *   the lightning: each bolt's channel a segment in the camera's axes (boltLights), its light falling off by the point's distance from it (exp(-d / flashRange), as the cloud's own does from the eye),
+ *     added to the glow (the same scale as the cloud's light, so a bolt as near as the eye is as the processor's) and a little more on the faces toward it; a flash with no channel (sheet lightning) lights as the eye's is.
+ * Returns the lamp's own number for a face: what render.js model() calls lam (the star's share, the ambient and the top light), for the face normal n, the star's direction L and the
+ * sun0 / amb0 the model has before the air has its say (gov: the model takes its ambient from the air, as the processor's m.amb == null; two: a flat plate lit from either side).
+ */
+export const AIR_LIGHT = `
+#define AL_STEPS ${AIRLIGHT.sunSteps}
+#define AL_MAXB ${AIRLIGHT.maxBolts}
+#define AL_REACH ${fl(AIRLIGHT.reach)}
+#define AL_RANGE ${fl(AIRLIGHT.flashRange)}
+uniform vec4 uQE[6];          // the eye's place in the air (haze.js propsAt and the star's light share there)
+uniform vec4 uAL[${AL_VEC4}];  // the sheet flash; each bolt's ends (camera km) and strength
+float airLam(vec2 fc, float iz, vec3 n, vec3 L, float sun0, float amb0, bool gov, bool two) {
+  float zk = 1.0 / (iz * 1000.0);
+  float dx = (fc.x - U_GRID3.x) / U_GRID.w, dy = -(fc.y - U_GRID3.y) / U_GRID.w;
+  vec3 rel = zk * vec3(dx, dy, 1.0), relB = zk * (U_CAMF.xyz + U_CAMR.xyz * dx + U_CAMU.xyz * dy);
+  vec3 p = U_EYE.xyz + relB;
+  float R = U_HZM.z, k = U_HZT.z, dist = length(rel), pr = length(p);
+  for (int m = 0; m < 6; m++) Q[m] = uQE[m];
+  setRay(0.0);
+  gFlashK = 0.0;
+  // the point's own air: the light the cloud scatters there, how thick it is (nothing sampled over the air's top: there it is lit as out in space)
+  float w = clamp01((U_RT.x - pr) / 15.0), dif = 0.0, sunF = 1.0;
+  if (w > 0.0) {
+    sampleAt(p, pr - R, dist);
+    float sig0 = gSig, lt = sig0 > 0.004 ? 1.0 / sig0 : 0.0;
+    vec3 lite = gS * lt;
+    dif = min(0.6, (0.3 * lite.r + 0.5 * lite.g + 0.2 * lite.b) / 160.0) * clamp01((sig0 * w - 0.002) / 0.02);
+    // the star's way: the near stretch a step at a time (each point as far from the eye as it is: the finer noise only where it would show), then the column the tables hold from there up
+    vec3 Ls = U_LB.xyz;
+    float reach = AL_REACH * k, total = float((1 << AL_STEPS) - 1), tau = 0.0, colEnd = 0.0;
+    vec3 scat = vec3(0.0);
+    for (int i = 0; i <= AL_STEPS; i++) {
+      float seg = i < AL_STEPS ? reach * float(1 << i) / total : 0.0, st = i < AL_STEPS ? reach * float((1 << i) - 1) / total : reach, mid = st + 0.5 * seg;
+      vec3 q = p + Ls * mid;
+      sampleAt(q, length(q) - R, length(relB + Ls * mid));
+      if (i < AL_STEPS) { tau += gSig * seg; scat += gS * seg; } else colEnd = gCol;
+    }
+    float a = exp(-0.12 * (tau + colEnd * rInvMu)), a3 = a * a * a;
+    float sunT = 1.0 - (1.0 - a3 * min(rSunK, 1.0)) * w;
+    sunF = min(1.0, sunT / 0.8);
+    float above = 1.0 - exp(-tau);
+    vec3 rl = scat / max(tau, 1e-3);
+    float difAround = min(0.6, (0.3 * rl.r + 0.5 * rl.g + 0.2 * rl.b) / 160.0) * above;
+    dif = max(dif, 0.5 * difAround);
+  }
+  float sun = sun0 * sunF, amb = amb0, top = 0.0, flashK = 0.0;
+  vec3 U = n, fdir = n;
+  if (gov) {
+    vec3 ub = normalize(p);
+    U = vec3(dot(ub, U_CAMR.xyz), dot(ub, U_CAMU.xyz), dot(ub, U_CAMF.xyz));
+    // the lightning, by the point's distance from each channel (as sampleAt's own flash falls off from the eye, on the cloud's glow: the same scale of light, in the units of dif)
+    float fs = uAL[0].x * 0.9 * exp(-dist / AL_RANGE);
+    vec3 fv = U * fs;
+    for (int bi = 0; bi < AL_MAXB; bi++) {
+      vec4 A = uAL[1 + 2 * bi], B = uAL[2 + 2 * bi];
+      if (A.w <= 0.0) continue;
+      vec3 ab = B.xyz - A.xyz;
+      float t = clamp(dot(rel - A.xyz, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+      vec3 to = A.xyz + ab * t - rel;
+      float d = length(to), c = A.w * 0.9 * exp(-d / AL_RANGE);
+      fs += c; fv += to / max(d, 1e-3) * c;
+    }
+    float lumF = 1.4125 * fs; // (225, 215, 255 as luma over 160)
+    dif = min(0.6, dif + lumF);
+    amb = max(amb0 * max(0.5, sunF), 0.6 * dif); top = 0.5 * dif * (1.0 - sunF);
+    flashK = 0.25 * min(0.6, lumF);
+    fdir = fv / max(length(fv), 1e-6);
+  }
+  float nl = two ? abs(dot(n, L)) : max(0.0, dot(n, L)), nu = two ? abs(dot(n, U)) : max(0.0, dot(n, U)), nf = two ? abs(dot(n, fdir)) : max(0.0, dot(n, fdir));
+  return nl * sun * (1.0 - amb) + amb + (top != 0.0 ? top * nu : 0.0) + flashK * nf;
+}
+`;
+/** What of the air's own GLSL the models' shader takes: the frame block, the point of the air (sampleAt and what it reads), and the light on a hull's pixel. */
+export const AIR_SAMPLE = SAMPLE;
 
 export { MARCH_FS, OVER_FS };
