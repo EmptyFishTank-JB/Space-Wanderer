@@ -78,6 +78,13 @@ export function gpuTrackWanted(r, search = (typeof location !== 'undefined' && l
 export function gpuSeaWanted(r, search = (typeof location !== 'undefined' && location.search) || '') {
   return !!r && r.path === 'gpu' && (!r.softwareGpu || /[?&]gpusea=1\b/.test(search || ''));
 }
+/**
+ * Whether the near ground is drawn by the card (src/flight/gpu-ground.js): RENDERER on GPU and a real card; a software one (the processor standing in for it) keeps the ground on the
+ * processor, and ?gpuground=1 asks for the card's anyway (the tests, and the pictures taken on a software card).
+ */
+export function gpuGroundWanted(r, search = (typeof location !== 'undefined' && location.search) || '') {
+  return !!r && r.path === 'gpu' && (!r.softwareGpu || /[?&]gpuground=1\b/.test(search || ''));
+}
 /** Whether a card has been made (with RENDERER on SOFTWARE, never). */
 export const gpuMade = () => made && !!dev;
 

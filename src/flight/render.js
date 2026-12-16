@@ -32,7 +32,7 @@ import { isVehicle, exhausts as vehicleExhausts, shadowTriangles, turnMatrix, tu
 import { posePoly, hiddenBy } from '../vehicles/cockpit.js';
 import { drawSpeedCues } from './speedcues.js';
 import { stationTextures, TEX_M } from './stationtex.js';
-import { groundGrids, CELLS } from './ground.js';
+import { groundGrids, CELLS, groundMemo, groundColor, cellTransform } from './ground.js';
 import { C_KMS, dropAltitude } from './craft.js';
 import { shipModel } from '../render/hull3d.js';
 import { LIGHT } from './gpu-models.js';
@@ -69,7 +69,6 @@ function meshColor(sp) {
 function setScale(s) { SCALE = s; W = Math.round(W0 * s); H = Math.round(H0 * s); FOCAL = FOCAL0 * s; }
 /** A glow, its reach kept the same on screen at any render scale. */
 const glowS = (ctx, c, x, y, r, a) => glow(ctx, c, x, y, r * SCALE, a);
-const BROAD_K = 1 / 3.7, BROAD_TURN = [0.41, 1.13, 2.0, 2.72, 3.6, 5.3]; // (the second grain's scale, and the turns a cell may give it)
 const TAU = Math.PI * 2;
 /** ms since t0, to a tenth (the renderer's own timings, this.stats). */
 const since = (t0) => +(performance.now() - t0).toFixed(1);
@@ -1478,13 +1477,16 @@ export class SpaceRenderer {
     for (let n = i; n < j; n++) {
       const { b, cpu, S } = steps[n];
       if (cpu) {
-        // the ground near the eye first, so its world's sphere shades only what the mesh doesn't cover
-        if (near && near.body === b) { const t1 = performance.now(); this.ground(near, o, air); this.stats.ground = since(t1); }
+        // the ground near the eye first, so its world's sphere shades only what the mesh doesn't cover (the graphics card, drawing the ground into the frame by depth, has the ball drawn first:
+        // it sits behind the mesh everywhere, so it is the same picture, and the frame needn't come back to the processor after the ground: GraphicsRenderer.groundLate)
+        const gnd = near && near.body === b, late = gnd && this.groundLate(near, o, air);
+        if (gnd && !late) { const t1 = performance.now(); this.ground(near, o, air); this.stats.ground = since(t1); }
         // a giant near enough to fly in: its air marched (laid over everything once the rest is drawn: airOver), and its
         // rings, seen through it
         // (high over it, the painted sphere as well, the air faded in over it as you come down: airOver)
         if (inClouds(b, o.cam)) { const t1 = performance.now(); this.giantAir(b, o); this.stats.air = since(t1); this.sphere(b, o, false, air, !(this.airFrame.fade > 0)); }
         else this.sphere(b, o, near && near.body === b, air);
+        if (late) { const t1 = performance.now(); this.ground(near, o, air); this.stats.ground = since(t1); }
       } else if (S) {
         if (S.kind === 'speck') this.speckDraw(S);
         else { this.sphereFill(S, o); this.sphereAfter(S, o); }
@@ -1649,13 +1651,16 @@ export class SpaceRenderer {
     // headlights and landing lights, in the same eye-relative meters
     const lamps = (o.lamps || []).map((l) => ({ p: v3.mul(v3.sub(rotate(v3.sub(l.p, body.c), body.axis, -body.spin), eyeB), 1000), d: rotate(l.d, body.axis, -body.spin), range: l.range, k: l.k }));
     let tris = 0;
+    // (the graphics card may draw the mesh, the rocks and the plants instead: GraphicsRenderer.groundOnCard, gpu-ground.js; here never)
+    const overG = Math.max(0, near.alt - relief(body, nb));
+    const gc = this.groundOnCard({ near, o, air, body, grids, eyeB, nb, fB, rB, uB, Lb, tex, pal, rock, atmo, hazeC, dust, hor, lamps, overG, detail: (mode) => this.detail(body, eyeB, Lb, pal, o, overG, tex, mode) });
     // the ground's grain, close up: laid by the grids' own face coordinates (m), a tile every four cells of each ring, so
     // each nearer, finer ring shows finer grain; all from one origin, snapped to the coarsest tile, so the tiles line up
     // (each triangle takes the tile that puts about two pixels to a texel where it is, so close up, to your feet, the
     // grain keeps getting finer: powers of two meters, from half a meter to its ring's own)
     const grain = grainFor(body.b.type), broad = grainBroad(body.b.type), Rm = body.R * 1000, pow2 = (v) => 2 ** Math.round(Math.log2(v));
     const Tmax = pow2(grids[grids.length - 1].g * 4000), u0 = Math.floor((grids[0].cu * Rm) / Tmax) * Tmax, w0 = Math.floor((grids[0].cv * Rm) / Tmax) * Tmax;
-    for (const g of grids) {
+    for (const g of gc ? [] : grids) {
       const n = g.n, P = g.pos;
       const step = g.g / body.R, ringTile = pow2(g.g * 4000), half = CELLS / 2;
       // each cell lays the grain its own way (turned or mirrored by quarter turns, shifted), by the cell's place on the world, so the tile's
@@ -1668,62 +1673,12 @@ export class SpaceRenderer {
         if (tf.fv) v = -v;
         return [u + tf.ou, v + tf.ov];
       };
-      const cellI0 = Math.round(g.cu / step) - half, cellJ0 = Math.round(g.cv / step) - half, lvlSeed = Math.round(Math.log2(g.g * 1000)) * 31 + 7;
-      const cellTf = (ci, cj) => {
-        const h = hash(cellI0 + ci, cellJ0 + cj, lvlSeed), h2 = hash(cellJ0 + cj, cellI0 + ci, lvlSeed + 5), k = Math.floor(h * 8), a2 = BROAD_TURN[Math.floor(h2 * BROAD_TURN.length)];
-        const c2 = Math.cos(a2) * BROAD_K, s2 = Math.sin(a2) * BROAD_K;
-        return { sw: k & 1, fu: k & 2, fv: k & 4, ou: h2 * 64, ov: h * 64, m: [c2, -s2, s2, c2, h * 97, h2 * 61] };
-      };
+      const cellTf = (ci, cj) => cellTransform(body, g, ci, cj);
       const vx = new Float64Array(n * n * 3);
-      // (the sea, the rivers and the colors of a grid are the same each frame, by how near the eye is (the near rings take more noise): kept with the grid)
-      const mkey = (near.alt < 4 ? 1 : 0) + (near.alt < 6 ? 2 : 0), M = g.memo[mkey] ??= { sea: null, river: null, cols: new Array(n * n) }, cols = M.cols;
-      // which vertices are in the sea (and which in a river): a face all in the sea isn't drawn here, the sea's own pass
-      // draws the water there (sea-draw.js); a face only partly in it is drawn as land, the water's side sunk under the
-      // sea, so the shore is where the sea's surface meets it
-      const ocean = body.b.type === 'water_world', alive = body.b.type === 'earth_like', seas = !!body.seas;
-      const fresh = !M.sea, sea = M.sea ??= new Uint8Array(n * n), river = M.river ??= new Uint8Array(n * n), dirAt = (i) => [g.dir[i * 3], g.dir[i * 3 + 1], g.dir[i * 3 + 2]];
-      for (let i = 0; i < n * n; i++) {
-        vx[i * 3] = (P[i * 3] - eyeB[0]) * 1000; vx[i * 3 + 1] = (P[i * 3 + 1] - eyeB[1]) * 1000; vx[i * 3 + 2] = (P[i * 3 + 2] - eyeB[2]) * 1000;
-        if (!seas || !fresh) continue;
-        if (ocean) { if (!(g.h[i] > 0)) sea[i] = 1; continue; } // (a water world's sea, but where its coast's islets stand out of it)
-        const d = dirAt(i);
-        if (wetAt(body, d)) sea[i] = 1;
-        else if (alive && g.h[i] / (body.relief * 1.6 + 0.01) < 0.12 && Math.abs(noise3(d[0] * body.R / 3, d[1] * body.R / 3, d[2] * body.R / 3, 25) - 0.5) < 0.014) river[i] = 1; // (rivers winding through the low land)
-      }
-      const colorAt = (i) => {
-        if (cols[i]) return cols[i];
-        const d = dirAt(i);
-        const lat = Math.asin(Math.max(-1, Math.min(1, v3.dot(d, ax)))), lon = Math.atan2(v3.dot(d, e2), v3.dot(d, e1));
-        let fu = ((lon / TAU) * TEX_W) % TEX_W; if (fu < 0) fu += TEX_W;
-        const fv = Math.max(0, Math.min(TEX_H - 1, Math.round((lat / Math.PI + 0.5) * (TEX_H - 1))));
-        const o3 = (fv * TEX_W + (fu | 0)) * 3;
-        const base = [tex.data[o3], tex.data[o3 + 1], tex.data[o3 + 2]];
-        // the map's color, varied on the ground's own scales: patches, streaks, grit; lighter up high
-        const hk = clamp01(0.5 + g.h[i] / (body.relief * 1.6 + 0.01));
-        // and close up, grit at a few tens of meters, so the ground has a grain to it
-        const fine = near.alt < 4 ? 0.12 * (noise3(d[0] * body.R * 40, d[1] * body.R * 40, d[2] * body.R * 40, 24) - 0.5) : 0;
-        // and the macro variation the grain can't give: broad patches at a few hundred meters and a few tens, lighter or darker and warmer or cooler,
-        // so no stretch of ground is one tone (for the near rings only: further out the map's own colors carry it)
-        let mk = 1, wk = 0;
-        if (near.alt < 6) {
-          const m1 = noise3(d[0] * body.R * 3.1, d[1] * body.R * 3.1, d[2] * body.R * 3.1, 41), m2 = noise3(d[0] * body.R * 27, d[1] * body.R * 27, d[2] * body.R * 27, 42), m3 = noise3(d[0] * body.R * 9, d[1] * body.R * 9, d[2] * body.R * 9, 43);
-          mk = 1 + 0.28 * (m1 - 0.5) + (g.g < 0.02 ? 0.22 * (m2 - 0.5) : 0); // (the finer patches only where the mesh's cells are finer than they are) wk = (m3 - 0.5) * 0.2;
-        }
-        const al = 0.78 + 0.34 * noise3(d[0] * 700, d[1] * 700, d[2] * 700, 21) + 0.22 * (noise3(d[0] * 6000, d[1] * 6000, d[2] * 6000, 22) - 0.5) + 0.1 * (noise3(d[0] * 40000, d[1] * 40000, d[2] * 40000, 23) - 0.5) + fine;
-        // a shore's sand where the land goes under the water; a water world's islets, sand and dark coral rock
-        if (sea[i]) return (cols[i] = mul([176, 162, 124], 0.75 + 0.25 * al));
-        if (ocean) return (cols[i] = mul(mix([52, 60, 58], [176, 150, 104], clamp01(noise3(d[0] * body.R * 9, d[1] * body.R * 9, d[2] * body.R * 9, 27) * 1.4 - 0.1)), 0.7 + 0.3 * al));
-        if (river[i]) return (cols[i] = mul([60, 110, 150], 0.95));
-        // dust in hollows: where the ground lies below the mean of its four neighbors, a fine pale dust has settled, smoothing the colors
-        // and evening out the grain; the ground's higher parts are more bared rock
-        const ix = i % n, iy = (i / n) | 0;
-        let hollow = 0;
-        if (near.alt < 6 && g.level < 3 && ix > 0 && iy > 0 && ix < n - 1 && iy < n - 1) hollow = clamp01(((g.h[i - 1] + g.h[i + 1] + g.h[i - n] + g.h[i + n]) / 4 - g.h[i]) / (g.g * 0.06 + 1e-9));
-        let c = mul(base, (0.7 + 0.5 * hk) * al * mk);
-        if (wk) c = [c[0] * (1 + wk), c[1], c[2] * (1 - wk)];
-        if (hollow > 0) c = mix(c, mul(mix(base, [214, 198, 168], 0.45), (0.8 + 0.4 * hk) * mk), hollow * 0.25);
-        return (cols[i] = c);
-      };
+      // (the sea, the rivers and the colors of a grid are the same each frame, by how near the eye is (the near rings take more noise): kept with the grid, ground.js groundMemo)
+      const M = groundMemo(body, g, near.alt), sea = M.sea, river = M.river;
+      for (let i = 0; i < n * n; i++) { vx[i * 3] = (P[i * 3] - eyeB[0]) * 1000; vx[i * 3 + 1] = (P[i * 3 + 1] - eyeB[1]) * 1000; vx[i * 3 + 2] = (P[i * 3 + 2] - eyeB[2]) * 1000; }
+      const colorAt = (i) => groundColor(body, tex, g, M, near.alt, i);
       const [hi0, hi1, hj0, hj1] = g.hole || [-1, -1, -1, -1];
       for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
         if (i >= hi0 && i < hi1 && j >= hj0 && j < hj1) continue;
@@ -1777,10 +1732,9 @@ export class SpaceRenderer {
         }
       }
     }
-    this.stats.groundTris = tris;
-    // (close detail by the height over the ground under the eye: over high ground the sphere is kilometers further down)
-    const overG = Math.max(0, near.alt - relief(body, nb));
-    if (overG < 3) this.detail(body, eyeB, Lb, pal, o, overG, tex);
+    this.stats.groundTris = gc ? gc.tris : tris;
+    // (close detail by the height over the ground under the eye: over high ground the sphere is kilometers further down; where the card drew the rocks and the plants, the herds alone)
+    if (overG < 3) this.detail(body, eyeB, Lb, pal, o, overG, tex, gc ? { herds: true } : undefined);
     R.look([0, 0, 0], cam.f, cam.r, cam.u);
     // the sea, wherever the land's mesh left the water to it (sea-draw.js)
     if (body.seas) {
@@ -1794,9 +1748,15 @@ export class SpaceRenderer {
       };
       // (the graphics card may draw it instead: GraphicsRenderer.seaOnCard, gpu-sea.js; here never)
       if (this.seaOnCard(R, sf, o)) this.stats.sea = since(t1);
-      else { this.seaPass.draw(R, sf); this.stats.sea = since(t1); this.stats.seaPass = this.seaPass.stats; this.seaSun = this.seaPass.sunShare; }
+      else { this.seaBefore(); this.seaPass.draw(R, sf); this.stats.sea = since(t1); this.stats.seaPass = this.seaPass.stats; this.seaSun = this.seaPass.sunShare; }
     }
   }
+  /** What the processor's sea pass is about to read (the picture drawn so far): nothing to do here; the card's frame is brought back first in render-post.js. */
+  seaBefore() {}
+  /** Whether the graphics card draws the near ground this frame, after the world's ball instead of before it (gpu-ground.js): false here. */
+  groundLate() { return false; }
+  /** The near ground on the graphics card (its rings, rocks and plants: gpu-ground.js): false here (the processor's ground() draws it); render-post.js's renderer draws it there where it can, and returns { tris }. */
+  groundOnCard() { return false; }
   /** The near sea on the graphics card: false here (the processor's SeaPass draws it); render-post.js's renderer draws it there where it can. */
   seaOnCard() { return false; }
 
@@ -1805,7 +1765,9 @@ export class SpaceRenderer {
    * the real relief, fixed to the world, so how near you are and how fast you move reads. On a latitude and
    * longitude grid from the world's seed, each cell's things found once and kept.
    */
-  detail(body, eyeB, Lb, pal, o, alt, tex) {
+  detail(body, eyeB, Lb, pal, o, alt, tex, mode) {
+    // (mode: undefined, the processor draws it all; { sink }, the rocks and plants are only noted, for the card to draw (gpu-ground.js), the herds left; { herds: true }, the herds alone)
+    const sink = mode && mode.sink;
     // the world's own map, to keep things off its seas
     const [e1, e2, ax] = body.basis;
     const wet = (d) => {
@@ -1830,6 +1792,7 @@ export class SpaceRenderer {
     const face = (pts, c) => { const nn = v3.norm(v3.cross(v3.sub(pts[1], pts[0]), v3.sub(pts[2], pts[0]))); const lam = Math.abs(v3.dot(nn, Lb)); R.poly(pts, null, { color: pack(mul(c, 0.12 + 0.95 * lam)) }); };
     let drawn = 0;
     layers.forEach(([kind, cellM, reach, dens], li) => {
+      if (mode && ((mode.herds && kind !== 'herd') || (sink && kind === 'herd'))) return;
       const dth = cellM / 1000 / R0, nCell = Math.ceil(reach / cellM);
       if (alt * 1000 > reach * 1.4) return; // too high up to see these
       const i0 = Math.floor(ll.lat / dth);
@@ -1860,6 +1823,7 @@ export class SpaceRenderer {
             // each facet shaded by the light on it and tinted its own way, a grain of rock laid on near ones; from afar, just the feet and the crown
             const rk = it.rock || (it.rock = rockOf(kind, i, j, seed)), near = dist < ROCK_NEAR[kind], tris = near ? rk.hi : rk.lo, off = near ? 0 : rk.hi.length;
             const base = mix(mix(rockC, mul(pal.land || pal.base || [120, 110, 100], 0.95), 0.75), it.h3 > 0.5 ? [92, 76, 64] : [70, 74, 82], 0.1 + 0.2 * it.h1), c0 = mul(base, 0.85 + it.h2 * 0.5);
+            if (sink) { sink.rocks.push({ key: `${kind}:${seed}:${i}:${j}`, it, rk, rel, near, c0, tile: Math.min(3, Math.max(0.5, rk.s0 * 0.4)) }); continue; }
             const L = rk.verts, V = new Array(L.length), vt = (q) => V[q] || (V[q] = at(L[q][0], L[q][1], L[q][2])), tile = Math.min(3, Math.max(0.5, rk.s0 * 0.4));
             const mid = at(0, 0, rk.peak * 0.3), landC = mul(pal.land || pal.base || [120, 110, 100], 0.9);
             for (let f = 0; f < tris.length; f++) {
@@ -1884,6 +1848,7 @@ export class SpaceRenderer {
           } else if (kind === 'plant') {
             // a tuft, a shrub or a small tree: two crossed blades, a crown on the biggest
             const tree = it.h2 > 0.8, s0 = tree ? 3 + it.h1 * 5 : 0.5 + it.h1 * 1.6, c = plantC[Math.floor(it.h3 * plantC.length)], a = it.h2 * 3;
+            if (sink) { sink.plants.push({ rel, east: it.east, north: it.north, nn: it.nn, s0, c, tree, a }); continue; }
             for (const b of [a, a + Math.PI / 2]) face([at(Math.cos(b) * s0 * 0.4, Math.sin(b) * s0 * 0.4, 0), at(-Math.cos(b) * s0 * 0.4, -Math.sin(b) * s0 * 0.4, 0), at(0, 0, s0)], c);
             if (tree) for (let k = 0; k < 3; k++) { const b = (k * 2 * Math.PI) / 3; face([at(0, 0, s0 * 1.3), at(Math.cos(b) * s0 * 0.5, Math.sin(b) * s0 * 0.5, s0 * 0.75), at(Math.cos(b + 2.1) * s0 * 0.5, Math.sin(b + 2.1) * s0 * 0.5, s0 * 0.75)], mul(c, 0.8)); }
           } else {
@@ -1905,7 +1870,7 @@ export class SpaceRenderer {
         }
       }
     });
-    this.stats.detail = drawn;
+    this.stats.detail = (mode && mode.herds ? this.stats.detail || 0 : 0) + drawn;
   }
 
   // ───────── the station ─────────

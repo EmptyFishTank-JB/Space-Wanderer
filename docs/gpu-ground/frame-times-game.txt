@@ -1,0 +1,8 @@
+course          path                 frames  avg ms  p95 ms  max ms  ground ms  on card  rings  tris  rocks  plants  draws  up KB  frame readbacks/uploads (syncs)
+built raceway   cpu                    169    37.7    56.2   129.6       10.9  -            -  3205      -       -      -      -  -
+built raceway   gpu models + track     110    69.6   101.8   147.6       15.9  -            -  3256      -       -      -      -  0/4 (none)
+built raceway   gpu + near ground       96    82.6   123.5   150.7        9.4  yes         15  3231    461       0      2    616  0/4 (none)
+ground circuit  cpu                    184    33.7    56.3   119.2       14.3  -            -  3643      -       -      -      -  -
+ground circuit  gpu models + track     137    54.3    87.7   133.0       23.7  -            -  3570      -       -      -      -  1/3 (belt haze)
+ground circuit  gpu + near ground      106    79.0   114.1   157.3        9.2  yes         15  3608    447       0      2    678  1/3 (belt haze)
+(headless Chromium on SwiftShader, a software card: the processor stands in for the card, so its times are no guide to a real one; 8 s of a driven race each, 960x540 page, picture at 320x180; ground ms: the processor's ground() on the first two paths, the card's pass (as the page sees it) on the third)

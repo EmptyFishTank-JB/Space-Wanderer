@@ -5,7 +5,9 @@
 // the world's surface and step as the eye moves, so the hills don't swim, and
 // each grid's rim is pinned to the coarser grid outside it, so there are no
 // cracks. Pure: no DOM.
-import { relief, standOf } from './world3d.js';
+import { relief, standOf, wetAt, v3 } from './world3d.js';
+import { mix, mul, clamp01, noise3, hash } from '../render/gfx.js';
+import { TEX_W, TEX_H } from '../render/celestial.js';
 
 export const CELLS = 16; // cells along each side of each grid
 const cache = new Map();
@@ -85,5 +87,72 @@ function stitched(grid) {
     mid(i * n, (i - 1) * n, (i + 1) * n); // the left
     mid(i * n + n - 1, (i - 1) * n + n - 1, (i + 1) * n + n - 1); // the right
   }
-  return { ...grid, pos };
+  return { ...grid, pos, stitched: true };
+}
+
+/** The second grain's scale (a fraction of the first's tile) and the turns a cell may give it (render.js ground(); the card's twin, gpu-ground.js, lays the same). */
+export const BROAD_K = 1 / 3.7, BROAD_TURN = [0.41, 1.13, 2.0, 2.72, 3.6, 5.3];
+
+/**
+ * What one grid keeps for a given nearness of the eye (render.js ground() and the card's twin gpu-ground.js share it): which vertices are in the sea or a river (a face all in
+ * the sea isn't drawn as land), the colors worked out so far, by how near the eye is (the near rings take more noise: nearAlt, km over the ground). Kept on the grid.
+ */
+export function groundMemo(body, g, nearAlt) {
+  const n = g.n, mkey = (nearAlt < 4 ? 1 : 0) + (nearAlt < 6 ? 2 : 0), M = g.memo[mkey] ??= { sea: null, river: null, cols: new Array(n * n) };
+  const ocean = body.b.type === 'water_world', alive = body.b.type === 'earth_like';
+  const fresh = !M.sea, sea = M.sea ??= new Uint8Array(n * n), river = M.river ??= new Uint8Array(n * n);
+  if (body.seas && fresh) {
+    for (let i = 0; i < n * n; i++) {
+      if (ocean) { if (!(g.h[i] > 0)) sea[i] = 1; continue; } // (a water world's sea, but where its coast's islets stand out of it)
+      const d = [g.dir[i * 3], g.dir[i * 3 + 1], g.dir[i * 3 + 2]];
+      if (wetAt(body, d)) sea[i] = 1;
+      else if (alive && g.h[i] / (body.relief * 1.6 + 0.01) < 0.12 && Math.abs(noise3(d[0] * body.R / 3, d[1] * body.R / 3, d[2] * body.R / 3, 25) - 0.5) < 0.014) river[i] = 1; // (rivers winding through the low land)
+    }
+  }
+  return M;
+}
+
+/** The color of a grid's vertex i (memoed in M.cols): the map's color varied on the ground's own scales; a shore's sand, a water world's coral rock, a river's blue. tex: the world's texture. */
+export function groundColor(body, tex, g, M, nearAlt, i) {
+  const cols = M.cols, sea = M.sea, river = M.river, n = g.n, ocean = body.b.type === 'water_world', [e1, e2, ax] = body.basis;
+  if (cols[i]) return cols[i];
+  const d = [g.dir[i * 3], g.dir[i * 3 + 1], g.dir[i * 3 + 2]];
+  const lat = Math.asin(Math.max(-1, Math.min(1, v3.dot(d, ax)))), lon = Math.atan2(v3.dot(d, e2), v3.dot(d, e1));
+  let fu = ((lon / (Math.PI * 2)) * TEX_W) % TEX_W; if (fu < 0) fu += TEX_W;
+  const fv = Math.max(0, Math.min(TEX_H - 1, Math.round((lat / Math.PI + 0.5) * (TEX_H - 1))));
+  const o3 = (fv * TEX_W + (fu | 0)) * 3;
+  const base = [tex.data[o3], tex.data[o3 + 1], tex.data[o3 + 2]];
+  // the map's color, varied on the ground's own scales: patches, streaks, grit; lighter up high
+  const hk = clamp01(0.5 + g.h[i] / (body.relief * 1.6 + 0.01));
+  // and close up, grit at a few tens of meters, so the ground has a grain to it
+  const fine = nearAlt < 4 ? 0.12 * (noise3(d[0] * body.R * 40, d[1] * body.R * 40, d[2] * body.R * 40, 24) - 0.5) : 0;
+  // and the macro variation the grain can't give: broad patches at a few hundred meters and a few tens, lighter or darker and warmer or cooler,
+  // so no stretch of ground is one tone (for the near rings only: further out the map's own colors carry it)
+  let mk = 1, wk = 0;
+  if (nearAlt < 6) {
+    const m1 = noise3(d[0] * body.R * 3.1, d[1] * body.R * 3.1, d[2] * body.R * 3.1, 41), m2 = noise3(d[0] * body.R * 27, d[1] * body.R * 27, d[2] * body.R * 27, 42), m3 = noise3(d[0] * body.R * 9, d[1] * body.R * 9, d[2] * body.R * 9, 43);
+    mk = 1 + 0.28 * (m1 - 0.5) + (g.g < 0.02 ? 0.22 * (m2 - 0.5) : 0); // (the finer patches only where the mesh's cells are finer than they are) wk = (m3 - 0.5) * 0.2;
+  }
+  const al = 0.78 + 0.34 * noise3(d[0] * 700, d[1] * 700, d[2] * 700, 21) + 0.22 * (noise3(d[0] * 6000, d[1] * 6000, d[2] * 6000, 22) - 0.5) + 0.1 * (noise3(d[0] * 40000, d[1] * 40000, d[2] * 40000, 23) - 0.5) + fine;
+  // a shore's sand where the land goes under the water; a water world's islets, sand and dark coral rock
+  if (sea[i]) return (cols[i] = mul([176, 162, 124], 0.75 + 0.25 * al));
+  if (ocean) return (cols[i] = mul(mix([52, 60, 58], [176, 150, 104], clamp01(noise3(d[0] * body.R * 9, d[1] * body.R * 9, d[2] * body.R * 9, 27) * 1.4 - 0.1)), 0.7 + 0.3 * al));
+  if (river[i]) return (cols[i] = mul([60, 110, 150], 0.95));
+  // dust in hollows: where the ground lies below the mean of its four neighbors, a fine pale dust has settled, smoothing the colors
+  // and evening out the grain; the ground's higher parts are more bared rock
+  const ix = i % n, iy = (i / n) | 0;
+  let hollow = 0;
+  if (nearAlt < 6 && g.level < 3 && ix > 0 && iy > 0 && ix < n - 1 && iy < n - 1) hollow = clamp01(((g.h[i - 1] + g.h[i + 1] + g.h[i - n] + g.h[i + n]) / 4 - g.h[i]) / (g.g * 0.06 + 1e-9));
+  let c = mul(base, (0.7 + 0.5 * hk) * al * mk);
+  if (wk) c = [c[0] * (1 + wk), c[1], c[2] * (1 - wk)];
+  if (hollow > 0) c = mix(c, mul(mix(base, [214, 198, 168], 0.45), (0.8 + 0.4 * hk) * mk), hollow * 0.25);
+  return (cols[i] = c);
+}
+
+/** One cell's own way of laying the grain: turned or mirrored by quarter turns, shifted, with the second grain's matrix (render.js ground()): cell ci, cj of grid g (its first cell at cellI0 + ci). */
+export function cellTransform(body, g, ci, cj) {
+  const step = g.g / body.R, half = CELLS / 2, cellI0 = Math.round(g.cu / step) - half, cellJ0 = Math.round(g.cv / step) - half, lvlSeed = Math.round(Math.log2(g.g * 1000)) * 31 + 7;
+  const h = hash(cellI0 + ci, cellJ0 + cj, lvlSeed), h2 = hash(cellJ0 + cj, cellI0 + ci, lvlSeed + 5), k = Math.floor(h * 8), a2 = BROAD_TURN[Math.floor(h2 * BROAD_TURN.length)];
+  const c2 = Math.cos(a2) * BROAD_K, s2 = Math.sin(a2) * BROAD_K;
+  return { sw: k & 1, fu: k & 2, fv: k & 4, ou: h2 * 64, ov: h * 64, m: [c2, -s2, s2, c2, h * 97, h2 * 61] };
 }

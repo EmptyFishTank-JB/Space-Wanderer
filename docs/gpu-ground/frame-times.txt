@@ -1,0 +1,22 @@
+the near ground on the processor (render.js ground() and detail()) and on the card (gpu-ground.js), headless Chromium, ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver): a SOFTWARE card (SwiftShader): the processor standing in for a card, so the card's times say what the path costs to emulate and what it sends, not what a real card would take
+medians of 3 frames (ms) at render scale 1 and 2, the picture 320 x 180 at 1x; frame = the whole draw of the flight renderer (sky, ground, models, cues); ground = the ground's own part (the processor's ground(): the rings' triangles rasterized and its rocks and plants; the card's: the frame's records and instances sent + the passes, as the page sees them, which on a software card runs on the processor too)
+
+scene             s   rings     tris   rocks   plants   draws   up KB  cpu frame  gpu frame  cpu ground  gpu ground
+groundRace        1      14     3639     419        0       2     369       45.7       51.7        24.6        22.3
+groundRace        2      14     3639     419        0       2     369       55.2       59.0        31.2        27.6
+groundSunset      1      14     3075     423        0       2     370       15.2       17.6         9.7        11.9
+groundSunset      2      14     3075     423        0       2     370       48.9       49.8        27.2        29.4
+groundNight       1      14     3188     463        0       2     373       14.4       16.3        12.6        13.5
+groundNight       2      14     3188     463        0       2     373       31.3       28.3        27.3        21.7
+groundPlants      1      15     3429     175     1082       3     459       24.4       34.8        19.1        23.3
+groundPlants      2      15     3429     175     1082       3     459       58.8       56.4        32.0        29.6
+groundDomes       1      14     3688     404        0       2     368       25.2       26.3        15.8        17.0
+groundDomes       2      14     3688     404        0       2     368       50.3       53.8        20.9        25.0
+groundRover       1      14     2979     448        0       2     372       41.3       39.8        15.9        16.4
+groundRover       2      14     2979     448        0       2     372       67.5       57.9        20.6        20.3
+groundHandoff     1       7     2608       0        0       1     169       12.2       13.5         6.6         9.8
+groundHandoff     2       7     2608       0        0       1     169       13.5       21.7         7.9        14.7
+groundCoast       1       -        -       -        -       -       -       21.9       23.0        16.5           -
+groundCoast       2       -        -       -        -       -       -       55.8       57.5        39.6           -
+
+rings: the nested grids of 16 x 16 cells (each twice the cell of the one inside, ground.js); draws: the ground's draw calls (one instanced call for every ring, one for the rocks, one for the plants); up KB: bytes sent a frame (a record of three texels a triangle for the grain's phase and which triangles are drawn, the rocks' and plants' instances, the uniform block); the rings' triangles and the rocks' shapes go up once, as the grids are made.
