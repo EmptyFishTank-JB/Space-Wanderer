@@ -25,6 +25,7 @@ export const FX = {
   flash: 1, // a boost's pale wash at the edges
   streaks: { from: 0.25, count: 90 }, // lines in the air, from this share of the top speed
   flecks: { count: 150, cell: 7 }, // specks of the ground going by, and how far apart they lie
+  over: { fov: 9, streaks: 0.6, blur: 0.3, shake: 0.06, ca: 0.6, tau: 0.25 }, // an overcharge (a tube's power-up: o.over, tubephys.js): the field wider, more streaks, more blur and fringes, a harder shake, eased in and out
 };
 /** What each level multiplies: LOW (for the motion-sensitive: much calmer), MEDIUM, HIGH. */
 export const LEVEL = [
@@ -39,12 +40,12 @@ const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 
 /** The state the effects keep between frames (eased values, the boost's kick, the knocks' shake). */
 export function newFx() {
-  return { fov: FX.fov.base, back: FX.cam.back, up: FX.cam.up, boostK: 0, kick: 9, impulse: 0, acc: 0, hitSeen: -9, t: 0, out: null, wasBoost: false, landed: 0 };
+  return { fov: FX.fov.base, back: FX.cam.back, up: FX.cam.up, boostK: 0, overK: 0, kick: 9, impulse: 0, acc: 0, hitSeen: -9, t: 0, out: null, wasBoost: false, landed: 0 };
 }
 
 /**
  * One frame of effects. fx: the state (newFx); s: the speeder; dt: the frame's time (s); o: { level (0..2), view ('chase', 'close',
- * 'hood'), motionBlur (the setting, 0..2), boosting, lookYaw (rad: the look-around's turn off the line, src/flight/racelook.js; 0 straight on) and
+ * 'hood'), motionBlur (the setting, 0..2), over (an overcharge is on: a tube's power-up), boosting, lookYaw (rad: the look-around's turn off the line, src/flight/racelook.js; 0 straight on) and
  * lookOff (0..1: how far off the line, from offAxis) }. Looking off-axis, the forward effects ease: the radial blur and the fringes, the pull-back, and the roll turns
  * with the view (looking back, a bank to the right leans the horizon the other way). Fills and returns fx.out:
  *   fov (deg), back and up (m behind and over the speeder), ahead (m: where the camera looks), shake: [x, y, z] (m) and rot (rad),
@@ -61,9 +62,11 @@ export function stepFx(fx, s, dt, o = {}) {
   fx.wasBoost = boosting;
   fx.kick += dt;
   fx.boostK += ((boosting ? 1 : 0) - fx.boostK) * (1 - Math.exp(-dt / (boosting ? 0.18 : 0.45)));
+  fx.overK += ((o.over ? 1 : 0) - fx.overK) * (1 - Math.exp(-dt / FX.over.tau)); // (an overcharge, on top of the boost's)
+  const OV = fx.overK;
   const kickE = Math.exp(-fx.kick / 0.28) * (fx.kick < 1.5 ? 1 : 0), kickUp = fx.kick < 0.12 ? fx.kick / 0.12 : 1;
   // the field of view: wider with speed, a little more on the boost, a punch as it lights; eased
-  const F = FX.fov, widen = (F.top - F.base) * L.fov, fovT = F.base + widen * Math.pow(clamp(u, 0, 1), 0.85) + F.boost * L.fov * fx.boostK + F.kick * L.fov * kickE * kickUp;
+  const F = FX.fov, widen = (F.top - F.base) * L.fov, fovT = F.base + widen * Math.pow(clamp(u, 0, 1), 0.85) + F.boost * L.fov * fx.boostK + F.kick * L.fov * kickE * kickUp + FX.over.fov * L.fov * OV;
   fx.fov += (fovT - fx.fov) * (1 - Math.exp(-dt / (fovT > fx.fov ? F.tauUp : F.tauDown)));
   // the camera: low and close; the pull draws it back, the brake pushes it in, speed lowers it
   const C = FX.cam, cl = view === 'close' ? C.close : { back: C.back, up: C.up };
@@ -78,21 +81,21 @@ export function stepFx(fx, s, dt, o = {}) {
   s.landed = 0;
   fx.impulse *= Math.exp(-dt / 0.45);
   const Sh = FX.shake;
-  const amp = (Sh.rest + Sh.speed * Math.pow(clamp(u, 0, 1.4), 1.6) + Sh.rough * clamp(s.rough * 0.6, 0, 1) * clamp(u * 1.4, 0, 1) + Sh.boost * fx.boostK + Sh.knock * fx.impulse) * L.shake * (view === 'hood' ? 0.7 : 1);
+  const amp = (Sh.rest + Sh.speed * Math.pow(clamp(u, 0, 1.4), 1.6) + Sh.rough * clamp(s.rough * 0.6, 0, 1) * clamp(u * 1.4, 0, 1) + Sh.boost * fx.boostK + Sh.knock * fx.impulse + FX.over.shake * OV) * L.shake * (view === 'hood' ? 0.7 : 1);
   const [h1, h2, h3] = Sh.hz, t = fx.t, T = 6.2832;
   const shake = [amp * (Math.sin(T * h1 * t) * 0.6 + Math.sin(T * h2 * t + 1.3) * 0.4), amp * (Math.sin(T * h2 * t + 0.4) * 0.5 + Math.sin(T * h3 * t + 2.1) * 0.5), amp * (Math.sin(T * h1 * t + 2.2) * 0.5 + Math.sin(T * h3 * t) * 0.5)];
   // the lens
   const B = FX.blur, bu = smooth((u - B.from) / B.span);
-  let blur = (0.78 * bu + B.boost * fx.boostK) * L.blur;
+  let blur = (0.78 * bu + B.boost * fx.boostK + FX.over.blur * OV) * L.blur;
   if (o.motionBlur) blur *= B.withMotionBlur; // (the trail blur is on: the two aren't piled up)
   blur *= 1 - 0.85 * off; // (a smear out from the middle of the picture is for looking where you go)
-  const caK = 1 + (FX.ca.top * Math.pow(clamp(u, 0, 1.2), 1.2) + FX.ca.boost * fx.boostK) * L.ca * (1 - 0.5 * off);
+  const caK = 1 + (FX.ca.top * Math.pow(clamp(u, 0, 1.2), 1.2) + FX.ca.boost * fx.boostK + FX.over.ca * OV) * L.ca * (1 - 0.5 * off);
   const vig = (FX.vig.top * clamp(u, 0, 1.2) + FX.vig.pulse * kickE * kickUp) * L.vig;
   const flash = FX.flash * kickE * kickUp * L.flash;
   fx.out = {
     fov: fx.fov, back, up, ahead: C.ahead, shake, rot: Sh.rot * amp / Math.max(0.01, Sh.rest) * 0.12 * (Math.sin(T * h2 * t) ), roll: (s.bank * FX.roll * L.roll + (s.slip || 0) * 0.25 * L.roll * clamp(u, 0, 1)) * lookCos,
     blur: clamp(blur, 0, 1), caK, vig: clamp(vig, 0, 0.5), flash: clamp(flash, 0, 1),
-    streaks: clamp((u - FX.streaks.from) / (1 - FX.streaks.from), 0, 1) * L.streaks, flecks: clamp(u * 1.6, 0, 1) * L.flecks,
+    streaks: (clamp((u - FX.streaks.from) / (1 - FX.streaks.from), 0, 1) + FX.over.streaks * OV) * L.streaks, overK: OV, flecks: clamp(u * 1.6, 0, 1) * L.flecks,
     dust: clamp(s.speed / 55, 0, 1) * (1 - smooth((s.alt - 2.5) / 6)) * L.dust * (s.drifting ? 1.5 : 1),
     speed: u, wind: Math.pow(clamp(u, 0, 1.4), 1.4), engine: 0.55 + 0.75 * clamp(u, 0, 1.4) + 0.25 * fx.boostK, kick: kickE * kickUp, boostK: fx.boostK, boosting, impulse: fx.impulse,
   };

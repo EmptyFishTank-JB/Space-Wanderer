@@ -675,6 +675,16 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       world's view. The camera stays locked to the racer, not the world: it rolls and turns with the craft's own
       up (the surface it rides), so the wall or ceiling under the craft always reads as the floor and the world
       spins around it. Not a copy of any game's tracks or look.
+      - [x] **Stage 1, the tube and the ride** *(done, untested on a controller; README "Tube racing")*: the seeded generator (`src/flight/tubetrack.js`:
+        sweepers, S-bend, loop, corkscrew, pinch, hills, closed tube / half-pipe / trough, superellipse sections 48 m across, a wide low start),
+        the tube-frame physics (`tubephys.js`), the three looks as chunked meshes (`tubemesh.js`), the camera locked to the craft's up, power-ups
+        (boost refill, overcharge), the time trial (the hub's TUBE card is open; `dev/speeder.html`), the `track.json` loader for the Blender-made
+        track, pictures in `docs/speeder/tube/`.
+      - [ ] **Stage 2: AI rivals in tubes** (the driver on tube coordinates: the racing line on a wall, the outside wall in bends, power-ups,
+        a grid of eight; `tubeAt` / `surfaceAt` are what it will use), the pack's bumps, and a tube race with a purse.
+      - [ ] **Glass that shows the planet in detail** (the clear sections show what the renderer draws behind them; a lit, refracting look, reflections).
+      - [ ] **Tube-specific sounds** (the hollow roar of a closed tube, the wall's scrape, the crystal's chime, the overcharge's whine, ring gates; the rumble is done).
+      - [ ] **The Blender-made track in the game** (`assets/racing/tube/track.json` and its meshes: the loader takes the line, markers and sections; its own seg_NNN meshes are not read yet), skids and lift-off on the grid, collisions with ring frames (optional), a tube venue that is not a settlement's ground (a station, an arcade).
 - [ ] **Race circuits with more variety:** today's seeded circuits are loose loops; give them real shapes: hairpins,
       chicanes, sweepers and S-bends, long straights into braking zones, elevation (crests, dips, jumps where the
       ground allows), banked turns (graded or built-up berms the hover rides up), crossovers or figure-eights, and

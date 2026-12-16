@@ -4,6 +4,7 @@
 // Made by raceOps(env) with what it needs from the pilot (the session, the profile, the toast and comms, the controls' readers,
 // the one place the world is drawn, the sound).
 import { RaceSession, airOf } from '../flight/racesession.js';
+import { TubeSession } from '../flight/tubesession.js';
 import { craftId, craftLabel, DEFAULT_CRAFT } from '../vehicles/model.js';
 import { trackFromSpec } from '../flight/racetrack.js';
 import { enterRace, finishRace, abandonRace, refundStale } from '../flight/racemission.js';
@@ -68,14 +69,16 @@ export function raceOps(env) {
     const level = env.gfx('speedFx');
     // the craft: the one asked for (the developer's ?craft=), else the one chosen at the board (profile.raceCraft), else the racer
     const craft = opts.craft ? craftId(opts.craft) : craftId((env.profile && env.profile.raceCraft) || DEFAULT_CRAFT);
-    rs = new RaceSession({ scene: sc, body, track, name: 'You', practice: !!m.practice, rivals: m.rivals, venue: m.venue, difficulty: opts.difficulty || (env.raceDifficulty ? env.raceDifficulty() : 'normal'), seed: opts.seed ?? m.id ?? 0, level: level ?? 1, camLag: env.gfx('camLag'), motionBlur: env.gfx('motionBlur'), raceMap: env.raceMap(), auto: !!opts.auto, view: opts.view, craft, profile: env.profile, mission, fee: m.fee || 0 });
+    const common = { scene: sc, body, track, name: 'You', practice: !!m.practice, seed: opts.seed ?? m.id ?? 0, level: level ?? 1, camLag: env.gfx('camLag'), motionBlur: env.gfx('motionBlur'), raceMap: env.raceMap(), auto: !!opts.auto, view: opts.view, craft, profile: env.profile, mission, fee: m.fee || 0 };
+    // (a tube track, a time trial alone in it: src/flight/tubesession.js; any other: the race)
+    rs = track.tube ? new TubeSession(common) : new RaceSession({ ...common, rivals: m.rivals, venue: m.venue, difficulty: opts.difficulty || (env.raceDifficulty ? env.raceDifficulty() : 'normal') });
     session.speeder = rs.view().craft;
     session.views.speeder = 'chase';
     prev = env.flying();
     paused = false; endAt = 0; frameMs = []; kickSeen = false; settled = false; rh.stop();
     env.setFlying('speeder'); env.closePanel();
     session.look = null;
-    comm(m.issuer ? m.issuer.name : 'Garage', m.practice ? `A speeder (the ${craftLabel(craft).toLowerCase()}) for you on the grid: the track is yours.` : `${m.paid ? `Entry paid: ${m.paid.toLocaleString('en-US')} CR. ` : ''}A hired speeder (the ${craftLabel(craft).toLowerCase()}) is on the grid for you. ${rs.race.racers.length - 1} others. Lights in four seconds.`);
+    comm(m.issuer ? m.issuer.name : 'Garage', track.tube ? `A speeder (the ${craftLabel(craft).toLowerCase()}) on the line at the mouth of the tube: the walls and the ceiling are the floor. Lights in four seconds.` : m.practice ? `A speeder (the ${craftLabel(craft).toLowerCase()}) for you on the grid: the track is yours.` : `${m.paid ? `Entry paid: ${m.paid.toLocaleString('en-US')} CR. ` : ''}A hired speeder (the ${craftLabel(craft).toLowerCase()}) is on the grid for you. ${rs.race.racers.length - 1} others. Lights in four seconds.`);
     say(`${track.name}: ${track.kind === 'circuit' ? `${rs.race.laps} laps, ${(track.length / 1000).toFixed(1)} km` : `${(track.length / 1000).toFixed(1)} km`}`, 4);
     return null;
   }
@@ -120,12 +123,12 @@ export function raceOps(env) {
     // buttons: the camera, back to the last gate, pause
     if (env.ctap('speeder.map')) { const g = env.stepRaceMap(); rs.mapSetting = g; say(`Race map: ${String(g).toUpperCase()}`, 1.2); }
     if (env.ctap('speeder.camera')) say(`Camera: ${rs.cycleView()}`, 1.2);
-    if (env.ctap('speeder.respawn') && race.phase === 'run') env.respawn(race, race.player);
+    if (env.ctap('speeder.respawn') && race.phase === 'run') { if (rs.respawnPlayer) rs.respawnPlayer(); else env.respawn(race, race.player); }
     if (env.ctap('speeder.pause') || env.ctap('speeder.leave')) { paused = true; rh.stop(); return; }
     if (race.phase === 'done' && (env.ctap('speeder.boost') || env.ctap('menu.choose'))) return abandon();
     rs.level = env.gfx('speedFx') ?? 1; rs.mapSetting = env.raceMap(); rs.camLag = env.gfx('camLag'); rs.motionBlur = env.gfx('motionBlur');
     let inp = input();
-    if (rs.auto) { const ai = rivalInput(race, race.player, dt); inp = { ...ai, boost: ai.boost || inp.boost }; } // (the developer's driver: the keys still boost, to show it)
+    if (rs.auto && !rs.isTube) { const ai = rivalInput(race, race.player, dt); inp = { ...ai, boost: ai.boost || inp.boost }; } // (the developer's driver: the keys still boost, to show it)
     const ev = rs.step(dt, inp, lookInput());
     rh.step(rs, dt, ev, inp);
     for (const e of ev) {
@@ -136,6 +139,7 @@ export function raceOps(env) {
       else if (e.type === 'knock') sound.play(e.impact > 30 ? 'crash' : 'scrape', { k: clamp(e.impact / 60, 0.3, 1) });
       else if (e.type === 'bump') sound.play('scrape', { k: 0.5 });
       else if (e.type === 'respawn') say('Back on the line', 1.6);
+      else if (e.type === 'power') sound.play('kick');
       else if (e.type === 'pass' && now() - lastPass > 0.05) { lastPass = now(); sound.play('whoosh', { k: clamp(e.speed / 160, 0.25, 1) * clamp(1 - e.dist / 60, 0.3, 1), pan: e.side * 0.8 }); }
       else if (e.type === 'finish' || (e.type === 'done' && !settled)) finished();
     }
@@ -162,7 +166,7 @@ export function raceOps(env) {
     if (race.phase === 'done') { if (k === 'Enter' || k === ' ' || k === 'Escape') abandon(); return; }
     if (k === 'v') say(`Camera: ${rs.cycleView()}`, 1.2);
     else if (k === 'n') { const g = env.stepRaceMap(); rs.mapSetting = g; say(`Race map: ${String(g).toUpperCase()}`, 1.2); }
-    else if (k === 'r' && race.phase === 'run') env.respawn(race, race.player);
+    else if (k === 'r' && race.phase === 'run') { if (rs.respawnPlayer) rs.respawnPlayer(); else env.respawn(race, race.player); }
     else if (k === 'p' || k === 'Escape' || k === 'Backspace') { paused = true; rh.stop(); sound.play('ui'); }
   }
 

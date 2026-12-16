@@ -12,7 +12,7 @@ import { fmtTime, fmtSplit } from './race.js';
 import { drawRaceMap, mapRect } from './racemap.js';
 import { drawRaceMap3d } from './racemap3d.js';
 
-const C = { white: [238, 246, 250], dim: [120, 150, 142], orange: [255, 150, 50], amber: [245, 205, 110], green: [130, 240, 170], red: [255, 100, 85], cyan: [110, 215, 255], blue: [140, 190, 255], shade: [6, 8, 10] };
+const C = { violet: [200, 120, 255], white: [238, 246, 250], dim: [120, 150, 142], orange: [255, 150, 50], amber: [245, 205, 110], green: [130, 240, 170], red: [255, 100, 85], cyan: [110, 215, 255], blue: [140, 190, 255], shade: [6, 8, 10] };
 const PLACE = ['', '1ST', '2ND', '3RD', '4TH', '5TH', '6TH', '7TH', '8TH', '9TH'];
 export const placeName = (n) => PLACE[n] || `${n}TH`;
 /** Text at a whole-number scale (the pixel font is 3 x 5: scaled up it stays blocky and crisp). */
@@ -51,6 +51,7 @@ export function drawSpeederHud(ctx, h, W = UW, H = UH) {
   sh(L.place);
   big(ctx, ours, L.place.x, L.place.y, h.place === 1 && !h.practice ? C.amber : C.white, 2);
   text(ctx, h.kind === 'circuit' ? `LAP ${h.lap}/${h.laps}` : 'POINT TO POINT', L.place.x, L.place.y + 13, C.cyan);
+  if (h.tube) text(ctx, 'TUBE', L.place.x + 30, L.place.y + 13, C.violet);
   text(ctx, `GATE ${Math.min(h.gate, h.gates)}/${h.gates}`, L.place.x, L.place.y + 20, C.dim);
   // ── left: the minimap
   if (h.map) (h.map.view === '3d' ? drawRaceMap3d : drawRaceMap)(ctx, h.map, L.map, t); // (the flat map, or the tilted 3D one: racemap3d.js)
@@ -81,13 +82,19 @@ export function drawSpeederHud(ctx, h, W = UW, H = UH) {
   }
   // ── the speed, big, and the boost under it
   sh(L.speed);
-  const spd = Math.round(h.speed), col = h.boosting ? C.cyan : C.white, sx = L.speed.x + Math.round(L.speed.w / 2);
+  const over = h.over > 0, spd = Math.round(h.speed), col = over ? C.violet : h.boosting ? C.cyan : C.white, sx = L.speed.x + Math.round(L.speed.w / 2);
   big(ctx, String(spd), sx + 6, L.speed.y, col, L.k, 'c');
   text(ctx, 'M/S', sx + 6 + Math.round((tw(String(spd)) * L.k) / 2) + 3, L.speed.y + L.k * 5 - 5, C.dim);
   const by = L.speed.y + L.k * 5 + 4, bw = 68, bx = sx - bw / 2;
   rect(ctx, [20, 30, 36], bx, by, bw, 5, 0.85);
-  rect(ctx, h.boost < 0.2 ? C.red : h.boosting ? C.cyan : C.orange, bx + 1, by + 1, Math.round((bw - 2) * clamp01(h.boost)), 3, h.boosting ? 0.6 + 0.4 * Math.sin(t * 40) ** 2 : 1);
-  text(ctx, 'BOOST', bx, by + 7, C.dim);
+  if (over) {
+    // (a tube's overcharge: the bar is the seconds left, violet and pulsing, over the boost's)
+    rect(ctx, C.violet, bx + 1, by + 1, Math.round((bw - 2) * clamp01(h.over / (h.overMax || 4.5))), 3, 0.65 + 0.35 * Math.sin(t * 30) ** 2);
+    text(ctx, 'OVERCHARGE', bx, by + 7, C.violet);
+  } else {
+    rect(ctx, h.boost < 0.2 ? C.red : h.boosting ? C.cyan : C.orange, bx + 1, by + 1, Math.round((bw - 2) * clamp01(h.boost)), 3, h.boosting ? 0.6 + 0.4 * Math.sin(t * 40) ** 2 : 1);
+    text(ctx, 'BOOST', bx, by + 7, C.dim);
+  }
   // ── the hull
   sh(L.hull, 0.4);
   text(ctx, 'HULL', L.hull.x, L.hull.y + 2, C.dim);

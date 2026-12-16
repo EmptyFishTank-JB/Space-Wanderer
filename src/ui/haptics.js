@@ -55,6 +55,7 @@ export const EFFECTS = {
   speedBuzz: { kind: 'layer', high: [0.5, 1.7], low: [0.05, 1], up: 0.08, down: 0.12, desc: 'The buzz of speed in the weak motor, rising with x (the share of the top speed), steeply near the top.' },
   rough: { kind: 'layer', high: [0.45, 1], low: [0.18, 1], grit: 0.55, up: 0.05, down: 0.08, desc: 'Ground texture: rough terrain at speed (x = roughness times speed), gritty.' },
   boostRumble: { kind: 'layer', low: 0.62, high: 0.28, rt: 0.6, wobble: [22, 0.14], up: 0.05, down: 0.25, desc: 'The boost burning: a sustained rumble with a fast flutter, and the right trigger.' },
+  overcharge: { kind: 'layer', low: [0.35, 1], high: [0.5, 1.2], rt: 0.7, wobble: [31, 0.2], up: 0.04, down: 0.3, desc: 'An overcharge (a tube track\'s power-up): a deep rumble with a fast, hard flutter in both motors and the right trigger, on top of the boost\'s.' },
   drift: { kind: 'layer', high: [0.5, 1], low: 0.1, grit: 0.65, up: 0.06, down: 0.1, desc: 'Sliding: gritty texture in the weak motor.' },
   brake: { kind: 'layer', lt: [0.55, 1], low: 0.12, high: 0.1, up: 0.05, down: 0.08, desc: 'The brake: resistance in the left trigger (and a trace in the motors where there is no trigger motor).' },
   // ── the ship, the rover ──
@@ -74,6 +75,7 @@ export const EFFECTS = {
   pylonPass: { kind: 'shot', high: 0.28, low: 0.1, attack: 0.02, decay: 0.2, priority: 1, desc: 'A pylon going by close: a soft whoosh.' },
   waveSlap: { kind: 'shot', high: 0.14, low: 0.5, attack: 0.004, decay: 0.085, priority: 0, cooldown: 0.16, desc: 'A swell under the hull: a slap as the surface turns from falling to rising, once a wave, in the rhythm of the sea (water races).' },
   seam: { kind: 'shot', high: 0.26, low: 0.1, attack: 0.001, decay: 0.022, priority: 0, cooldown: 0.035, desc: 'A deck panel\'s joint under the speeder: a click, faster as it goes faster.' },
+  powerUp: { kind: 'shot', high: 0.9, low: 0.6, rt: 0.5, attack: 0.002, hold: 0.04, decay: 0.3, priority: 6, duck: 0.5, then: [[0.11, 0.7]], desc: 'A power-up taken: a bright double snap (the overcharge\'s rumble follows as its layer).' },
   boostKick: { kind: 'shot', low: 1, high: 0.55, rt: 0.9, attack: 0.004, hold: 0.05, decay: 0.38, priority: 6, duck: 0.7, desc: 'The boost lighting: a strong kick (the sustained rumble follows as the boostRumble layer).' },
   miniBoost: { kind: 'shot', high: 0.85, low: 0.45, rt: 0.4, attack: 0.002, decay: 0.14, priority: 5, duck: 0.4, desc: 'A drift\'s mini-boost: a snap.' },
   knock: { kind: 'shot', low: 0.95, high: 0.6, attack: 0.002, hold: 0.02, decay: 0.26, priority: 7, duck: 0.85, desc: 'Knocked by a rock, a wall: scaled by the impact.' },
