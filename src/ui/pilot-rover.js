@@ -8,6 +8,7 @@ import { SPEC, placeOnGround, toWorld } from '../flight/craft.js';
 import { ROVER_UTILITIES } from '../flight/rover-cab.js';
 import { BEETLE_KITS, kitOf as beetleKit, roofOf, nextKit, nextRoof, beetleSpec, gatherStep, unload, takeLeft, putLeft } from '../flight/beetle.js';
 import { aboard } from '../flight/crew.js';
+import { damageFor } from '../flight/career.js';
 
 export function roverOps(env) {
   const { say, comm, save, now, fmtDist, W, portPoint, cargoMax, shipType, sound } = env;
@@ -45,6 +46,11 @@ export function roverOps(env) {
     const world = body && { solid: solid(body), geo: (body.b && body.b.signals && body.b.signals.geo) || 0, bio: (body.b && body.b.signals && body.b.signals.bio) || 0 };
     const was = r.samples || 0, g = gatherStep(r.roverKit, was, dt, { world: r.hop > 0 ? null : world, speed: Math.abs(r.speedRover || 0) }); // (off the ground on its thrusters: nothing to gather)
     r.samples = g.have; r.gatherRate = g.rate; r.gatherWhy = g.why;
+    if (r.impact) { // (rocks and a hard landing: a knock wears the rover's hull, as the ship's, rockdrive.js)
+      const dmg = damageFor(r.impact, true);
+      r.impact = 0;
+      if (dmg > 0) { r.hull = Math.max(0.05, (r.hull ?? 1) - dmg); say(`Rover hull ${Math.round(r.hull * 100)}%`, 2); }
+    }
     if (r.landed) { if (r.landed > 2.5) sound.play('clamp', { k: Math.min(1, r.landed / 10) }); r.landed = 0; } // (down off its thrusters)
     if (K.item && Math.floor(g.have + 1e-9) > Math.floor(was + 1e-9)) { sound.play('scoop'); say(`${K.item.name}: ${Math.floor(g.have + 1e-9)} of ${K.cap} aboard the rover`, 2); }
     const eng = (r.crewAlong || []).find((x) => x.role === 'engineer');

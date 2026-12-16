@@ -112,6 +112,7 @@ export const EFFECTS = {
   hookOff: { kind: 'shot', high: 0.7, low: 0.2, attack: 0.01, decay: 0.3, priority: 4, desc: 'A Keelhook torn off.' },
   hookScrape: { kind: 'shot', low: 0.3, high: 0.5, attack: 0.12, decay: 0.55, priority: 2, desc: 'A Keelhook scraping the hull.' },
   creatureKnock: { kind: 'shot', low: 0.35, high: 0.05, attack: 0.004, decay: 0.2, priority: 2, then: [[0.24, 0.75]], desc: 'A Knockbell\'s knock, through the hull.' },
+  rockBump: { kind: 'shot', low: 0.6, high: 0.4, attack: 0.002, decay: 0.1, priority: 3, cooldown: 0.05, desc: 'A wheel climbing a rock: a bump through the wheels, scaled by its size and the speed (a pebble is a tick; a medium rock a thump).' },
   thud: { kind: 'shot', low: 0.25, attack: 0.004, decay: 0.12, priority: 1, desc: 'Something heavy falling nearby.' },
   // ── on foot ──
   hurt: { kind: 'shot', low: 0.8, high: 0.55, attack: 0.002, decay: 0.22, priority: 6, duck: 0.6, desc: 'Damage taken on foot.' },

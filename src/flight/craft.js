@@ -30,6 +30,7 @@ import { deckAt, padRoom, oceanSolidAt, localOf, SOLID_REACH } from './oceanstat
 import { surfaceAt } from './sea.js';
 import { frontAngleFor } from './beetle-suspension.js';
 import { padState, stationPad, DOCK_TOL, deg } from './padview.js';
+import { hasRocks, rockMeters, rockBlock, rockGlance, rockRide, rockTilt } from './rockdrive.js';
 import { v3, rotate, relief, wetAt, nearestSurface, stationFrame, stationClear, inHangar, solid, PADS, PARKED, GUEST, STATION, FACES, octR, faceOf, padFrame, overPad, sizeOf, fitsPad, PAD_SIZES, SIZE_RANK, boulderTop } from './world3d.js';
 /** A craft's size class (the pads it can use), from its hull's footprint. */
 export const craftSize = (c) => sizeOf(c.spec.box[0] * 2, c.spec.box[1] * 2);
@@ -1007,8 +1008,9 @@ function groundContact(scene, c, input, dt) {
   if (st && !st.ok && -vr < 0.007) {
     // too steep for its gear: no settling here; it slides off down the slope
     if (vr < 0) c.v = v3.sub(c.v, v3.mul(n, vr));
-    c.v = v3.add(c.v, v3.mul(st.downhill, ((body.g || 9.8) / 1000) * Math.sin(st.slope) * dt));
-    say(c, `Too steep to set down: ${Math.round((st.slope * 180) / Math.PI)}°, the gear takes ${Math.round((st.max * 180) / Math.PI)}°. Find flatter ground`, 1.2);
+    c.v = v3.add(c.v, v3.mul(st.downhill, ((body.g || 9.8) / 1000) * Math.max(Math.sin(st.slope), st.rock ? 0.2 : 0) * dt));
+    if (st.rock && st.slope <= st.max) say(c, `Rock under the hull: ${st.rock.toFixed(1)} m of it, the belly clears ${bellyRoom(c).toFixed(1)} m. Find clearer ground`, 1.2);
+    else say(c, `Too steep to set down: ${Math.round((st.slope * 180) / Math.PI)}°, the gear takes ${Math.round((st.max * 180) / Math.PI)}°. Find flatter ground`, 1.2);
     return;
   }
   if (c.gear && -vr < 0.007 && v3.dot(c.u, n) > 0.82 && !(input.up > 0)) {
@@ -1119,16 +1121,30 @@ export function groundUnderLegs(body, c, hAt = (n) => relief(body, n) + boulderT
   const mid = v3.mul(feet.reduce((s, q) => v3.add(s, q), [0, 0, 0]), 1 / feet.length), n = v3.norm(mid);
   N = v3.norm(N);
   if (v3.dot(N, n) < 0) N = v3.mul(N, -1);
-  return { feet, N, mid, n, slope: Math.acos(Math.max(-1, Math.min(1, v3.dot(N, n)))) };
+  // the ground under the hull between the feet (their middle, and the middle of each side): a boulder there standing up through the plane they make, in m, and where
+  let belly = 0, bellyAt = null;
+  const under = [mid, ...feet.map((a, i) => v3.mul(v3.add(a, feet[(i + 1) % feet.length]), 0.5))];
+  for (const q of under) {
+    const m = v3.norm(q), top = v3.mul(m, body.R + hAt(m)), rise = v3.dot(v3.sub(top, mid), N) * 1000;
+    if (rise > belly) { belly = rise; bellyAt = top; }
+  }
+  return { feet, N, mid, n, slope: Math.acos(Math.max(-1, Math.min(1, v3.dot(N, n)))), belly, bellyAt };
 }
+/** How much rock a craft's belly clears between its feet (m): a share of the height its origin stands over the ground. */
+export const bellyRoom = (c) => c.spec.clear * 1000 * 0.3;
 /**
  * Whether a craft can settle where it's coming down, and how: { ok, slope (rad), max (rad), N, p (where its middle
- * rests: its feet on the ground, its body tilted to it), downhill (the way it slides where it can't) }.
+ * rests: its feet on the ground, its body tilted to it), downhill (the way it slides where it can't), rock (m: a boulder
+ * under its belly higher than it clears: no settling on it, as on a slope too steep) }.
  */
 export function settleOn(body, c, hAt) {
   const g = groundUnderLegs(body, c, hAt), max = maxSlopeOf(c);
   const across = v3.sub(g.N, v3.mul(g.n, v3.dot(g.N, g.n))), downhill = v3.len(across) > 1e-9 ? v3.norm(across) : [0, 0, 0];
-  return { ok: g.slope <= max, slope: g.slope, max, N: g.N, p: v3.add(g.mid, v3.mul(g.N, c.spec.clear)), downhill };
+  const rock = g.belly > bellyRoom(c) ? g.belly : 0;
+  // (a boulder under the belly on level ground: it slides off away from it)
+  let away = downhill;
+  if (rock && g.slope <= max && g.bellyAt) { const d = v3.sub(g.mid, g.bellyAt), h = v3.sub(d, v3.mul(g.N, v3.dot(d, g.N))); if (v3.len(h) > 1e-9) away = v3.norm(h); }
+  return { ok: g.slope <= max && !rock, slope: g.slope, max, N: g.N, p: v3.add(g.mid, v3.mul(g.N, c.spec.clear)), downhill: away, rock };
 }
 
 /** The settlement whose field is near a craft (within 8 km), or null. */
@@ -1236,7 +1252,14 @@ function drive(scene, c, input, dt) {
       const tilt = Math.acos(Math.max(-1, Math.min(1, v3.dot(c.u, n0)))) * 180 / Math.PI;
       if (tilt > LAND_TILT) { c.shake = Math.min(1, 0.4 + (tilt - LAND_TILT) * 0.02); c.speedRover *= 0.4; say(c, `Came down ${Math.round(tilt)}° off level: level it before touchdown`, 2.5); }
       else if (-c.vh > LAND_HARD) { c.shake = Math.min(1, (-c.vh - LAND_HARD) * 0.12 + 0.3); say(c, `Hard landing: ${(-c.vh).toFixed(0)} m/s`, 2); }
+      const vin = -c.vh;
       c.landed = -c.vh + (tilt > LAND_TILT ? (tilt - LAND_TILT) * 0.2 : 0); c.hop = 0; c.vh = 0;
+      // thrown up by a rock: down on its suspension, it bounces a little (and a hard one wears the hull); a rover landing on its thrusters does not
+      if (c.rockAir) {
+        c.rockAir = false; c.rockJolt = Math.max(c.rockJolt || 0, Math.min(1, vin / 10)); c.shake = Math.max(c.shake || 0, Math.min(1, vin * 0.08));
+        if (vin > 9) c.impact = Math.max(c.impact || 0, vin * 0.6);
+        if (vin > 3) { c.hop = 1e-4; c.vh = vin * 0.25; c.rockAir = vin * 0.25 > 3; }
+      }
     }
   }
   if (!air) {
@@ -1257,6 +1280,21 @@ function drive(scene, c, input, dt) {
   const fwd = v3.norm(v3.sub(c.f, v3.mul(n0, v3.dot(c.f, n0))));
   const was = c.p;
   c.p = v3.add(c.p, v3.mul(fwd, c.speedRover * dt));
+  // the rocks (rockdrive.js): a boulder's face above the hull's clearance and steeper than the wheels climb stops it, or turns it along the face
+  const rocks = hasRocks(body), hm = rocks ? rockMeters(body) : null;
+  if (rocks && c.speedRover) {
+    const sgn = Math.sign(c.speedRover), blk = rockBlock(c, sgn, hm, SLOPE_MAX * Math.PI / 180, c.hop || 0);
+    if (blk) {
+      const hit = rockGlance(c.speedRover, sgn, blk);
+      c.p = was; c.speedRover = hit.speed;
+      if (hit.yaw) turn(c, n0, hand(c) * hit.yaw);
+      if (hit.impact > 1) {
+        c.impact = Math.max(c.impact || 0, hit.impact); c.rockHit = Math.max(c.rockHit || 0, Math.min(1, hit.impact / 20));
+        c.shake = Math.max(c.shake || 0, Math.min(1, 0.2 + hit.impact * 0.04));
+        say(c, hit.cos > 0.8 ? 'Collision: a boulder in the way' : 'Glancing off a boulder', 1.8);
+      }
+    }
+  }
   c.v = v3.add(v3.mul(fwd, c.speedRover), v3.mul(n0, (c.vh || 0) / 1000)); // (and up or down, on its thrusters)
   // the sea: the rover stops at the water's edge
   if (wetAt(body, v3.norm(c.p)) && !wetAt(body, n0)) { c.p = was; c.v = [0, 0, 0]; c.speedRover = 0; say(c, 'The rover stops at the water\'s edge', 2); }
@@ -1265,9 +1303,9 @@ function drive(scene, c, input, dt) {
   const want = air ? 0 : frontAngleFor(c.yawRate || 0, c.speedRover * 1000);
   c.wheelSteer = (c.wheelSteer || 0) + (want - (c.wheelSteer || 0)) * Math.min(1, dt * 12);
   const n = v3.norm(c.p);
-  const at = (d) => { const m = v3.norm(d); return v3.mul(m, body.R + relief(body, m) + boulderTop(body, m)); }; // (the rocks too: the same facets the renderer draws, world3d.js boulderTop)
-  const ground = at(n);
-  c.p = v3.add(ground, v3.mul(n, S.clear + (c.hop || 0) / 1000));
+  const at = (d) => { const m = v3.norm(d); return v3.mul(m, body.R + relief(body, m)); }; // (the relief: the rocks are each wheel's own, rockdrive.js: the same facets the renderer draws)
+  const ground = at(n), P = rocks ? rockRide(c, hm, dt, g) : null;
+  c.p = v3.add(ground, v3.mul(n, S.clear + ((P ? P.G : 0) + (c.hop || 0)) / 1000));
   if (c.hop > 0) {
     // in the air, on its thrusters: the steering rolls it and the drive pitches it (the wheels do nothing up here), so
     // it can be leveled before it comes down
@@ -1284,6 +1322,7 @@ function drive(scene, c, input, dt) {
   const gn = v3.norm(v3.cross(v3.sub(a, ground), v3.sub(b, ground)));
   const up = v3.dot(gn, n) > 0 ? gn : v3.mul(gn, -1);
   const o = ortho(fwd, up); c.f = o.f; c.r = o.r; c.u = o.u;
+  if (P) { rockTilt(c, P, hand(c), dt); square(c); } // (each wheel on its own ground: the hull on the plane through them)
 }
 
 /**

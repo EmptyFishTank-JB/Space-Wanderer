@@ -314,25 +314,30 @@ function craterRelief(body, n) {
  */
 export const BOULDER_CELL_M = 40;
 const STONY = { rocky: 1, high_metal: 1, metal_rich: 1.1, icy: 0.6, ammonia: 0.5, earth_like: 0.35 };
-export function boulderTop(body, n) {
+/** The rock layers the renderer draws and the touch finds: the grid cell (m), the share of cells holding one, the seed's offset (render.js's layer index times 977), the widest foot's reach (m). */
+const ROCK_LAYERS = { boulder: { cell: BOULDER_CELL_M, dens: 0.32, off: 0, far: 20 }, stone: { cell: 7, dens: 0.45, off: 977, far: 2 } };
+function layerTop(body, n, kind) {
   if (!body || !body.b || !(body.relief > 0) || body.b.type === 'water_world') return 0;
-  const R0 = body.R, dth = BOULDER_CELL_M / 1000 / R0, seed = body.seed || 1, dens = 0.32 * (STONY[body.b.type] ?? 0.7);
+  const L = ROCK_LAYERS[kind], R0 = body.R, dth = L.cell / 1000 / R0, seed = body.seed || 1, dens = L.dens * (STONY[body.b.type] ?? 0.7);
   const { lat, lon } = latLon(body, n), i0 = Math.floor(lat / dth);
   let top = 0;
   for (let i = i0 - 1; i <= i0 + 1; i++) {
     const rowLat = (i + 0.5) * dth, dph = dth / Math.max(0.15, Math.cos(rowLat)), j0 = Math.floor(lon / dph);
     for (let j = j0 - 1; j <= j0 + 1; j++) {
-      if (hash(i, j, seed) >= dens) continue;
+      if (hash(i, j, seed + L.off) >= dens) continue;
       const la = (i + hash(i, j, seed + 11)) * dth, lo = (j + hash(i, j, seed + 12)) * dph;
       const dx = (lon - lo) * R0 * Math.cos(lat) * 1000, dy = (lat - la) * R0 * 1000;
-      if (dx * dx + dy * dy > 20 * 20) continue; // (a rock's widest foot is under 20 m: most are nowhere near)
+      if (dx * dx + dy * dy > L.far * L.far) continue; // (a rock's widest foot is under 20 m, a stone's under 2: most are nowhere near)
       // (the facets of the rock the renderer draws there: rocks.js)
-      const t = rockHeight(rockOf('boulder', i, j, seed), dx, dy) / 1000;
+      const t = rockHeight(rockOf(kind, i, j, seed), dx, dy) / 1000;
       if (t > top) top = t;
     }
   }
   return top;
 }
+export function boulderTop(body, n) { return layerTop(body, n, 'boulder'); }
+/** How high the rocks stand at a body-fixed direction, the stones too (km over the relief): what the rover's wheels meet (rockdrive.js). Boulders alone are boulderTop. */
+export function rockTop(body, n) { return Math.max(layerTop(body, n, 'boulder'), layerTop(body, n, 'stone')); }
 export function slopeAt(body, n, stepKm = 0.05) {
   const t1 = v3.norm(v3.cross(n, Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), t2 = v3.cross(n, t1), e = stepKm / body.R;
   const h0 = relief(body, n), ha = relief(body, v3.norm(v3.add(n, v3.mul(t1, e)))), hb = relief(body, v3.norm(v3.add(n, v3.mul(t2, e))));

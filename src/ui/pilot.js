@@ -5733,7 +5733,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     };
     sound.update(su, dt);
     const it = session.interdict && !session.interdict.drop ? session.interdict : null;
-    feel.frame(su, { flying, shake: me.shake || 0, tug: it ? Math.min(1, 0.4 + it.them) : 0, rover: flying === 'rover' ? { speed: (me.speedRover || 0) * 1000, up: me.u } : null }, dt);
+    feel.frame(su, { flying, shake: me.shake || 0, tug: it ? Math.min(1, 0.4 + it.them) : 0, rover: flying === 'rover' ? { speed: (me.speedRover || 0) * 1000, up: me.u, jolt: me.rockJolt || 0, hit: me.rockHit || 0 } : null }, dt);
+    if (flying === 'rover') me.rockJolt = me.rockHit = 0; // (the rocks' knocks are felt once: rockdrive.js)
   }
   function rearView(rover) {
     const scale = .25;

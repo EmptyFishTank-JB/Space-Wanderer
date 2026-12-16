@@ -56,6 +56,9 @@ export function createShipHaptics(h, T = SHIP_HAPTICS) {
         st.up = up ? [up[0], up[1], up[2]] : null;
         h.layer('roverEngine', clamp(speed / T.rover.speed, 0, 1));
         h.layer('roverTerrain', clamp(rate / T.rover.turn, 0, 1) * clamp(speed / 4, 0, 1));
+        // the rocks (src/flight/rockdrive.js): a wheel climbing one (jolt, 0..1) and a boulder knocked into (hit, 0..1), each once, as the pilot takes them
+        if (r.jolt > 0.01) h.fire('rockBump', clamp(r.jolt, 0, 1));
+        if (r.hit > 0.01) h.fire('knock', clamp(r.hit, 0.2, 1));
       } else st.up = null;
     },
   };
