@@ -1,6 +1,6 @@
 // The near world's ball on the card (GPU stage 4b): dev/gpu-parity.html's ball section (dev/gpu-ball-parity.js) run in the page the tool opened, its table printed and judged as PASS / FAIL
 // lines, the pictures taken (the processor's, the card's before the ball moved and the card's with it, side by side), the ways back. The ball is the ground's own world's sphere (the world
-// whose ground is a mesh: the sphere sits at the lowest the ground goes and the mesh covers it nearly everywhere); the scenes are a race at Mars, low flight at the terminator, 50 km and 270 km up,
+// whose ground is a mesh: the sphere sits at the lowest the ground goes and the mesh covers it nearly everywhere); the scenes are a race at Mars, low flight at the terminator, 50 km and 266 km up,
 // the seam where the last ring ends, and a moon seen from its surface.
 //
 //   node tools/gpu-parity.mjs ball                     every scene at 1x and 2x

@@ -440,6 +440,35 @@ export class GiantAir {
     // from over the haze, about 28 to 31 a ray)
     if (this.stCap < nr * 32) this.growSteps(nr * 32);
     this.nst = 0;
+    const { gx, gy, G, P, dirOf, dv, bx, by, OB, R, dist, dist2, Rt, Rf } = this.prepare(F), S = this.S, qa = this.qa, hk = F.hk;
+    // each ray: its settings from the grid, then marched
+    for (let j = 0; j < nby; j++) {
+      const gj = Math.max(0, Math.min(Math.floor(j / G), gy - 2)), j0 = by(gj), j1 = by(gj + 1), fy = j1 > j0 ? (j - j0) / (j1 - j0) : 0, gj1 = Math.min(gj + 1, gy - 1);
+      for (let i = 0; i < nbx; i++) {
+        const gi = Math.max(0, Math.min(Math.floor(i / G), gx - 2)), i0 = bx(gi), i1 = bx(gi + 1), fx = i1 > i0 ? (i - i0) / (i1 - i0) : 0, gi1 = Math.min(gi + 1, gx - 1);
+        const a = (gj * gx + gi) * NP, b = (gj * gx + gi1) * NP, c = (gj1 * gx + gi) * NP, e = (gj1 * gx + gi1) * NP;
+        const wa = (1 - fx) * (1 - fy), wb = fx * (1 - fy), wc = (1 - fx) * fy, we = fx * fy;
+        for (let p = 0; p < NP; p++) qa[p] = P[a + p] * wa + P[b + p] * wb + P[c + p] * wc + P[e + p] * we;
+        dirOf(i, j);
+        // (how much it takes the look from above, by how its own way looks down on the deck: the horizon's edge as
+        // sharp as the rays are close, not as the grid's)
+        if (hk > 0) qa[21] = smooth(-0.02, 0.04, downAt(F, dv[0], dv[1], dv[2])) * hk;
+        setRay(S, F, qa, dv[3]);
+        this.ray(S, j * nbx + i, dv[0], dv[1], dv[2], hash(i, j, 913), OB, R, dist, dist2, Rt, Rf);
+      }
+    }
+    for (let k = 0; k < nr; k++) this.endT[k] = Math.exp(-this.endTau[k]);
+    this.samples = this.nSamples; this.nSamples = 0; // (how many points of the air were taken this frame)
+  }
+
+  /**
+   * A frame's setting up, with no ray marched (march's first half; the card's air, gpu-air.js, takes the same numbers and marches on the card): the tables, the frame's
+   * settings (this.S), the slow settings on their coarse grid (this.props, gx x gy of NP, every G blocks of F.step), the eye's own place (this.eye, this.SE for lightAt) and
+   * what march keeps of F (OB, Lb, dist, B, hk, tr, tab). Returns what the rays' loop reads.
+   */
+  prepare(F) {
+    const { w, h, step } = F, nbx = Math.ceil(w / step), nby = Math.ceil(h / step);
+    this.nbx = nbx; this.nby = nby; this.step = step; this.w = w; this.h = h; this.focal = F.focal;
     const O = F.O, T0 = F.T0, T1 = F.T1, T2 = F.T2;
     F.OB = [O[0] * T0[0] + O[1] * T0[1] + O[2] * T0[2], O[0] * T1[0] + O[1] * T1[1] + O[2] * T1[2], O[0] * T2[0] + O[1] * T2[1] + O[2] * T2[2]];
     const L = F.Ld;
@@ -497,25 +526,9 @@ export class GiantAir {
     this.R = R; this.SE = Object.assign(this.SE || new Ray(), S);
     const E = this.lightAt(OB[0], OB[1], OB[2], 0), SE = this.SE;
     this.eye = { sig: SE.sig, rh: SE.rh, rd: SE.rd, rt: SE.rt, rl: SE.rl, rp: SE.rp, turb: SE.turb, storm: q[3], wind: [q[7], q[8], q[9]], light: E.light, sunT: E.sunT, sunK: q[4], alt };
-    // each ray: its settings from the grid, then marched
-    const Rt = R + B.top, Rf = R - DARK_KM - 3, dist = F.dist, dist2 = dist * dist, qa = this.qa, hk = F.hk;
-    for (let j = 0; j < nby; j++) {
-      const gj = Math.max(0, Math.min(Math.floor(j / G), gy - 2)), j0 = by(gj), j1 = by(gj + 1), fy = j1 > j0 ? (j - j0) / (j1 - j0) : 0, gj1 = Math.min(gj + 1, gy - 1);
-      for (let i = 0; i < nbx; i++) {
-        const gi = Math.max(0, Math.min(Math.floor(i / G), gx - 2)), i0 = bx(gi), i1 = bx(gi + 1), fx = i1 > i0 ? (i - i0) / (i1 - i0) : 0, gi1 = Math.min(gi + 1, gx - 1);
-        const a = (gj * gx + gi) * NP, b = (gj * gx + gi1) * NP, c = (gj1 * gx + gi) * NP, e = (gj1 * gx + gi1) * NP;
-        const wa = (1 - fx) * (1 - fy), wb = fx * (1 - fy), wc = (1 - fx) * fy, we = fx * fy;
-        for (let p = 0; p < NP; p++) qa[p] = P[a + p] * wa + P[b + p] * wb + P[c + p] * wc + P[e + p] * we;
-        dirOf(i, j);
-        // (how much it takes the look from above, by how its own way looks down on the deck: the horizon's edge as
-        // sharp as the rays are close, not as the grid's)
-        if (hk > 0) qa[21] = smooth(-0.02, 0.04, downAt(F, dv[0], dv[1], dv[2])) * hk;
-        setRay(S, F, qa, dv[3]);
-        this.ray(S, j * nbx + i, dv[0], dv[1], dv[2], hash(i, j, 913), OB, R, dist, dist2, Rt, Rf);
-      }
-    }
-    for (let k = 0; k < nr; k++) this.endT[k] = Math.exp(-this.endTau[k]);
-    this.samples = this.nSamples; this.nSamples = 0; // (how many points of the air were taken this frame)
+    this.grid = { gx, gy, G };
+    const dist = F.dist, Rt = R + B.top, Rf = R - DARK_KM - 3, dist2 = dist * dist;
+    return { nbx, nby, gx, gy, G, P, dirOf, dv, bx, by, OB, R, dist, dist2, Rt, Rf };
   }
 
   /**
@@ -790,3 +803,7 @@ export class GiantAir {
     return this.along(j * this.nbx + i, s, this.t4)[3];
   }
 }
+
+/** What the card's air (gpu-air.js) takes from here: the layers' tables by height, the noise's table (bytes, 32 a side), how many numbers a ray's slow settings come to, the star-height light share, the dark's depth. */
+export { tablesFor as airTables, NT as AIR_NOISE, NP as AIR_NP, litK as airLitK, DH as AIR_DH, CELL_LOW as AIR_CELL_LOW };
+export { DARK_KM as AIR_DARK_KM };

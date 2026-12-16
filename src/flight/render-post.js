@@ -22,6 +22,10 @@ import { gpuHole } from './gpu-hole-draw.js';
 import { planHole } from './gpu-hole.js';
 import { planGiant } from './gpu-giant.js';
 import { gpuGiant } from './gpu-giant-draw.js';
+import { gpuAir } from './gpu-air-draw.js';
+import { canMarchAir, boltSegments } from './gpu-air.js';
+import { planRing } from './gpu-rings.js';
+import { GiantAir } from './haze.js';
 import { gpuRings } from './gpu-rings-draw.js';
 import { planScene, worthSending as sceneWorth, ModelStore } from './gpu-models.js';
 import { gpuModels } from './gpu-models-draw.js';
@@ -90,6 +94,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.G = G; this.F = F; this.stats.gpuFrame = null; this.tailOnCard = false; this.syncs = []; this.fxLast = null;
     this.snapOn = false; if (G.X) G.X.dropSnapshot(); // (the worlds' depth is kept on the card: lensFor)
     this.leftovers = {}; // (the flight frame's leftovers (stage 5c) that went to the card this frame, by name: belt, lights, jets, creatures, faded)
+    this.airCard = null; // (a giant's air marched on the card this frame, stage 5d: airMarch)
     F.deferred = true; F.poisoned = false; F.where = 'cpu'; F.resetCounts();
     let lost = false;
     try { super.render(ctx, o, scale); lost = F.poisoned; } catch (e) {
@@ -287,7 +292,7 @@ export class GraphicsRenderer extends SpaceRenderer {
   /** Whether the frame's end can be the card's: nothing left that reads the picture on the processor (a giant's air layers, ships in supercruise; the haze, the depth of field and night vision where the card can't do them). early: asked at lensFor, before the world-depth snapshot is known. */
   tailOnCard_ok(o, early = false) {
     const P = o.post, X = this.G && this.G.X;
-    if (this.airFrame || (o.scShips && o.scShips.length > (P && P.leftovers === false ? 4 : STREAKS_MAX))) return false; // (4 with the leftovers off: stage 5b's own)
+    if ((this.airFrame && !this.airCard) || (o.scShips && o.scShips.length > (P && P.leftovers === false ? 4 : STREAKS_MAX))) return false; // (4 with the leftovers off: stage 5b's own)
     if (o.nightVision && !X) return false;
     const depthFx = P.dof > 0 || (P.fog && (early ? this.airNow && this.airNow.k > 0.02 : this.worldZ || this.snapOn));
     if (depthFx && !X) return false;
@@ -298,7 +303,7 @@ export class GraphicsRenderer extends SpaceRenderer {
 
   // ───────── the processor's drawers, each telling the frame what it does (the rest of render.js, unchanged) ─────────
   drawSteps(steps, i, j, o, air, near) {
-    if (this.F && steps.slice(i, j).some((x) => x.cpu || x.S)) this.cpuSync(`worlds ${steps.slice(i, j).map((x) => `${x.b.id}${x.cpu ? ' (cpu)' : x.S ? ` (${x.S.kind})` : ''}`).join('+')}`);
+    if (this.F && steps.slice(i, j).some((x) => (x.cpu || x.S) && !(x.air && x.S && x.S.ringsOnly && this.airRingsOk(x.S)))) this.cpuSync(`worlds ${steps.slice(i, j).map((x) => `${x.b.id}${x.cpu ? ' (cpu)' : x.S ? ` (${x.S.kind})` : ''}`).join('+')}`);
     // (the ground's own world set up for the card's pass (worlds()) but drawn here, the pass not worth its trip or failed: its ball, then its ground over it, as the card's order has it)
     if (!steps.slice(i, j).some((x) => x.ground)) return super.drawSteps(steps, i, j, o, air, near);
     for (let n = i; n < j; n++) { super.drawSteps(steps, n, n + 1, o, air, near); if (steps[n].ground) this.groundAfter(o, air, near); }
@@ -315,11 +320,144 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.ground(near, o, air);
     this.stats.ground = +(performance.now() - t1).toFixed(1);
   }
-  sphereFill(S, o) { this.cpuSync('world'); return super.sphereFill(S, o); }
+  sphereFill(S, o) { if (S.ringsOnly && this.airRings(S, o)) return; this.cpuSync('world'); return super.sphereFill(S, o); }
+  /** Whether a giant's rings seen alone through its air (S.ringsOnly) are the card's: the air is, and the ring pass can draw this ring. */
+  airRingsOk(S) {
+    const R = this.R;
+    return !!(this.F && this.airCard && S.b === this.airFrame.b && gpuRings() && planRing({ ...S, ringsOnly: false }, { W: R.w, H: R.h, rings: true }));
+  }
+  /** The rings alone over the frame by the card's ring pass (gpu-rings.js: it reads the frame's depth, as it does over a ball it has just drawn, and the air later fogs them by that depth). */
+  airRings(S, o) {
+    if (!this.airRingsOk(S)) return false;
+    const R = this.R;
+    try {
+      gpuRings().over(this.forCard(), planRing({ ...S, ringsOnly: false }, { W: R.w, H: R.h, rings: true }), { W: R.w, H: R.h, FOCAL: R.focal, cam: o.cam });
+      this.leftovers.airRings = (this.leftovers.airRings || 0) + 1;
+      return true;
+    } catch (e) { this.gpuProblem(e); return false; }
+  }
   sphereAfter(S, o) { if (this.F && coronaOf(S, this.R.w)) this.cpuSync('corona'); return super.sphereAfter(S, o); }
-  giantAir(b, o) { this.cpuSync('giant air'); return super.giantAir(b, o); }
-  airOver(o) { this.cpuSync('air'); return super.airOver(o); }
-  drawBolts(t, A = null) { this.cpuSync('bolts'); return super.drawBolts(t, A); }
+  // ───────── a giant's air and its lightning on the card (GPU stage 5d: gpu-air.js) ─────────
+  /**
+   * The card's air drawer for a giant's air this frame, or null where the processor marches it: not in the one GPU frame, o.post.air off (the parity page's and the tests' own before),
+   * no drawer (its shaders would not build here, or the card's draw buffers and layers are too few), or a giant with rings (the rings seen through the air are tested against the
+   * processor's own rays' steps).
+   */
+  airCardOk(b, o) {
+    const P = o && o.post;
+    if (!this.F || !this.G || this.inLayer || !P || P.air === false) return null;
+    const GA = gpuAir();
+    return GA && canMarchAir(b, GA.limits) ? GA : null;
+  }
+  /**
+   * The air's rays: on the card where airCardOk, else the processor's (the frame brought back first). On the card the processor only prepares the frame (haze.js prepare: the tables, the
+   * slow settings on their coarse grid from the painting's own field, the eye's own place for the craft's light and the specks), and the card marches every ray (gpu-air-draw.js).
+   * What reads the air on the processor (the star's glare, a flash, the glows and specks of creatures) is answered by one ray marched there on its own (airProbe), not the frame's.
+   */
+  airMarch(A, Fm, b) {
+    this.airCard = null; this.airProbes = null; this.stats.gpuAir = null;
+    const GA = this.airCardOk(b, this.o);
+    if (!GA) { this.cpuSync('giant air'); return super.airMarch(A, Fm, b); }
+    try {
+      const t0 = performance.now();
+      A.prepare(Fm);
+      GA.march(A, Fm, { w: Fm.w, h: Fm.h, focal: Fm.focal, cx: Fm.w / 2, cy: Fm.h / 2, cam: { f: Fm.f, r: Fm.r, u: Fm.u } }, Fm.fade || 0);
+      GA.ok();
+      this.stats.gpuAir = { ...GA.last, ms: +(performance.now() - t0).toFixed(2) }; // (the processor's side of it and the card's calls: the card's own time is in the frame's)
+    } catch (e) {
+      GA.failed(e);
+      this.cpuSync('giant air');
+      return super.airMarch(A, Fm, b);
+    }
+    this.airCard = { GA, Fm, A };
+    A.hides = () => false; // (the rings alone, drawn over everything the air is laid on after: the card's ring pass shades them whatever the air, the air fogs them by their depth)
+    A.through = (x, y, s) => this.airProbe(x, y, s)[3];
+    A.fog = (x, y, s, out) => { const q = this.airProbe(x, y, s); out[0] = q[0]; out[1] = q[1]; out[2] = q[2]; out[3] = q[4]; return out; };
+    this.leftovers.air = (this.leftovers.air || 0) + 1;
+  }
+  /** The air before what is s km along pixel (x, y)'s way, from one ray marched on its own through that pixel: [light r, g, b, T (what gets through), T times the floor's share]. */
+  airProbe(x, y, s) {
+    const C = this.airCard, Fm = C.Fm, probes = this.airProbes || (this.airProbes = new Map()), key = `${x},${y}`;
+    let P = probes.get(key);
+    if (!P) {
+      const A1 = this.airProbeA || (this.airProbeA = new GiantAir()), dx = (x + 0.5 - Fm.w / 2) / Fm.focal, dy = -(y + 0.5 - Fm.h / 2) / Fm.focal;
+      const d = v3.norm(v3.add(Fm.f, v3.add(v3.mul(Fm.r, dx), v3.mul(Fm.u, dy)))), r = v3.norm(v3.sub(Fm.r, v3.mul(d, v3.dot(Fm.r, d))));
+      const u0 = v3.sub(Fm.u, v3.add(v3.mul(d, v3.dot(Fm.u, d)), v3.mul(r, v3.dot(Fm.u, r)))), u = v3.norm(u0);
+      A1.march({ ...Fm, w: Fm.step, h: Fm.step, f: d, r, u });
+      P = { A1 };
+      probes.set(key, P);
+    }
+    const out = P.out || (P.out = [0, 0, 0, 0]), q = P.q || (P.q = [0, 0, 0, 0, 0]);
+    P.A1.fog(0, 0, s, out);
+    q[0] = out[0]; q[1] = out[1]; q[2] = out[2]; q[4] = out[3]; q[3] = P.A1.through(0, 0, s);
+    return q;
+  }
+  /** In the card's frame: a giant you're in the air of (a step of the worlds' list that is not the processor's: nothing of the giant is drawn but the painted sphere high up, which the card's giant pass can take). */
+  airStep(b, o, air) {
+    if (!this.airCardOk(b, o)) return { b, cpu: true };
+    this.giantAir(b, o);
+    // (the painted sphere high up, with its rings; lower down its rings alone, if it has them: the card's ring pass, over what is drawn)
+    const fade = this.airFrame ? this.airFrame.fade : 0;
+    return { b, air: true, S: fade > 0 || b.rings ? this.sphereSetup(b, o, false, air, !(fade > 0)) : null };
+  }
+  /** The air laid over the frame by the card, a pass over the whole picture (its depth read there, ships and creatures in the cloud fogged by it), else the processor's. */
+  airLay(o, F) {
+    const C = this.airCard;
+    if (!C) { this.cpuSync('air'); return super.airLay(o, F); }
+    try {
+      C.GA.over(this.forCard());
+    } catch (e) {
+      // (the card failed on the pass: the frame back, the processor marches the air and lays it on, as before)
+      C.GA.failed(e);
+      if (!this.F.recover(this.R)) throw FRAME_LOST;
+      this.mergeLayers();
+      this.airCard = null;
+      delete F.A.through; delete F.A.fog; delete F.A.hides;
+      F.A.march(C.Fm);
+      return super.airLay(o, F);
+    }
+  }
+  /** The specks and glows in the air are fogged by one ray each and recorded as blends laid in by depth after the air (the frame stays on the card); the lightning is the card's pass. */
+  airOverlays(o, F) {
+    const C = this.airCard;
+    if (!C) { this.cpuSync('air'); return super.airOverlays(o, F); }
+    const R = this.R, W = R.w, H = R.h, focal = R.focal, f4 = this.fog4 || (this.fog4 = [0, 0, 0, 0]), bl = this.layers().bl;
+    const dots = this.airDots;
+    if (dots && dots.length) {
+      for (const d of dots) {
+        const dx = (d.x + 0.5 - W / 2) / focal, dy = -(d.y + 0.5 - H / 2) / focal;
+        F.A.fog(d.x, d.y, (d.z / 1000) * Math.sqrt(1 + dx * dx + dy * dy), f4);
+        bl.lerp(d.x, d.y, 1 / d.z, [f4[0] + f4[3] * d.c[0], f4[1] + f4[3] * d.c[1], f4[2] + f4[3] * d.c[2]], d.a);
+      }
+      this.leftovers.airDots = (this.leftovers.airDots || 0) + dots.length;
+      dots.length = 0;
+    }
+    const glows = this.airGlows;
+    if (glows && glows.length) {
+      this.inBlend(() => {
+        for (const g of glows) {
+          const x = Math.max(0, Math.min(W - 1, Math.floor(g.x))), y = Math.max(0, Math.min(H - 1, Math.floor(g.y))), dx = (x + 0.5 - W / 2) / focal, dy = -(y + 0.5 - H / 2) / focal;
+          F.A.fog(x, y, (g.z / 1000) * Math.sqrt(1 + dx * dx + dy * dy), f4);
+          this.glowSmudge(g, f4[3]);
+        }
+      });
+      glows.length = 0;
+    }
+    this.flushLayers();
+    this.drawBolts(o.t || 0, F.A);
+  }
+  /** The lightning: its segments as quads over the frame on the card, dimmed by the cloud between you and each (the march's own steps); the processor's, the frame brought back, where the air is. */
+  drawBolts(t, A = null) {
+    const C = this.airCard;
+    if (!(A && C)) { this.cpuSync('bolts'); return super.drawBolts(t, A); }
+    const segs = boltSegments(this.bolts);
+    if (!segs.n) return;
+    try {
+      const F = this.forCard();
+      C.GA.bolts(F, segs, this.R.w / 320);
+      this.leftovers.bolts = (this.leftovers.bolts || 0) + segs.n;
+    } catch (e) { C.GA.failed(e); this.gpuProblem(e); this.cpuSync('bolts'); super.drawBolts(t, null); }
+  }
   // ───────── the flight frame's leftovers on the card (GPU stage 5c) ─────────
   /**
    * The card's pass for a leftover of the flight frame (a belt's haze, the lights' beams, a neutron star's jets), or null where the processor does it: not in the one GPU frame,
@@ -495,7 +633,7 @@ export class GraphicsRenderer extends SpaceRenderer {
   model(m, o) {
     if (!this.F) return super.model(m, o);
     if (m.mesh === 'fauna' || m.mesh === 'speck') {
-      if (this.airFrame || !this.leftoverX(o) || this.inLayer) { this.cpuSync('creature'); return super.model(m, o); }
+      if ((this.airFrame && !this.airCard) || !this.leftoverX(o) || this.inLayer) { this.cpuSync('creature'); return super.model(m, o); }
       this.leftovers.creatures = (this.leftovers.creatures || 0) + 1;
       return this.inBlend(() => this.inOpaque(() => super.model(m, o)));
     }
@@ -507,7 +645,7 @@ export class GraphicsRenderer extends SpaceRenderer {
    * leftovers off): the processor's, the frame brought back.
    */
   faded(m, o, a) {
-    if (!this.F || this.airFrame || !this.leftoverX(o)) { this.cpuSync('creature'); return super.faded(m, o, a); }
+    if (!this.F || (this.airFrame && !this.airCard) || !this.leftoverX(o)) { this.cpuSync('creature'); return super.faded(m, o, a); }
     const lay = this.inLayer ? this.lay : this.layers(), main = lay.R, L = lay.fd || (lay.fd = new Raster(main.w, main.h, main.focal)), W = main.w, P = this.fadedPatch(m, o); // (called from model's own layer: the picture's raster is the layers' R)
     if (!P) return;
     const [x0, y0, x1, y1] = P;
@@ -574,7 +712,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     // (the ground's own world and a giant you're down in drawn as ever, where they fall in the order)
     // (the ground's own world: set up as the ground's ball for the card's pass, o.post.ball, where the card draws worlds; drawn as ever (ball, or ground then ball) where the pass isn't sent: worldsSpan)
     const steps = list.map(({ b }) => {
-      if (inClouds(b, o.cam)) return { b, cpu: true };
+      if (inClouds(b, o.cam)) return this.airStep(b, o, air); // (a giant you're in the air of: on the card's air where it can, airStep)
       if (!(near && near.body === b)) return { b, S: this.sphereSetup(b, o, false, air) };
       const ball = G && o.post.ball !== false ? this.sphereSetup(b, o, true, air) : null;
       return ball && ball.kind === 'disc' ? { b, cpu: true, ball } : { b, cpu: true };

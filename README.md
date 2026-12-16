@@ -449,7 +449,7 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   all (no graphics context is made unless GPU has been picked; one picked stays until a reload). GPU: the worlds drawn on the graphics card by WebGL2 (the stars'
   discs and coronas, the solid worlds, their air's rim and the halo round them, the specks of the worlds
   among them), the same pixels as SOFTWARE's, near enough (a level or two off in a few pixels in ten thousand, a rare one more where a float rounds the other way); the
-  rest is still the processor's: the ground under you, a giant's air you're down in,
+  rest is still the processor's: the ground under you, the ground's own world,
   the sky (the ships, the stations and the ring's rocks are the card's too, below; and a black hole's pass only if its own shader builds, below). **Gas giants** are
   on the card too, each a pass of its own between the worlds' runs (`gpu-giant*.js`, see *A giant's clouds flow*): the
   face's whole field worked out at every pixel, where the processor works it out on a grid of four. **Rings** are on the
@@ -691,10 +691,36 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   on the card. Each is gated by the frame having the post passes, `o.post.leftovers` (not false) and its own program having built (a failed shader turns off only these; `post.leftovers: false` is stage 5b's
   frame, which the parity page uses for the before), and falls back to the processor's loop with the frame brought back once. On a software card at scales 1 and 2 each leftover's frame is within 1
   level of stage 5b's everywhere (100% within 2) and the syncs, readbacks and readPixels of the scenes it was in go to zero (`docs/TODO.md`, stage 5c, has the table). What is left on the processor (each brings the frame back once, `stats.gpuFrame.syncs` says which):
-  a ground the card cannot draw (water in a ring: stage 3) and a giant you are down in, a giant's air and its lightning, and the effects of a
+  a ground the card cannot draw (water in a ring: stage 3) and the effects of a
   walking view's interior (on foot the ambient occlusion and fog run on the interior's own raster, and the picture's effects on a read back canvas: the card
   has the passes, `X.ao`, and the interior is the processor's, stage 7), and the picture's effects when the flight's frame is not the whole picture (a
   cockpit's struts, the visor and the rover's cab are drawn on the canvas after it, so bloom and the palette do not see them).
+  **A giant's air and its lightning on the card** (stage 5d; `src/flight/gpu-air.js` (what the card is handed), `gpu-air-glsl.js` (the shaders), `gpu-air-draw.js` (the WebGL2 calls),
+  `haze.js` `GiantAir.prepare`, `render-post.js`; `tests/gpu-giantair.test.mjs`; `node tools/gpu-parity.mjs giantair`; pictures, the processor's left and the card's right, `docs/gpu-giantair/`):
+  any frame in a giant's air (Mavis 1102 from 600 km down to the deck and under it, aerostat, ships, creatures and storm included) stays on the card, `stats.gpuFrame.syncs` empty and no
+  readback. **The volume march** is haze.js's own volume ported to the card, the same layers, noise, winds, light and step rules (a layer a draw: each ray, one a block of pixels as the
+  processor has them, takes its n-th step, the whole grid at once, the steps it took copied on the card into array textures, 49 draws and 147 copies a frame), so a pixel's own depth
+  asks the steps of its four rays and the air before a ship or a creature is *that* air, exact within the step as the processor's `along` is; **one pass over the whole frame** reads its depth,
+  lays the air over what is drawn (the sky and the worlds beyond seen through all of it, a thick cloud given its half-hidden depth for what is drawn after, the painted sphere crossfaded
+  with the air in the 180 km under 600 km). Everything it reads is handed over small: the layers' tables by height, the noise's table, the frame's few dozen vec4s (the camera's axes in the
+  giant's own, the focal length and the center: a second eye is another call, nothing in the shaders knows the picture's size) and the slow settings on their coarse grid (`propsAt`: where
+  a ray meets the deck, the painting's color there, the cover, the winds, the storm), which the processor works out from the painting's own field (a few hundred points, no readback; it
+  is `GiantAir.prepare`, `march`'s first half, which also leaves the eye's own place for the craft's light). **The lightning** is the bolts' segments as instanced quads over the frame
+  (blended, the depth target left alone), each dimmed by the cloud between it and you from the same steps (a bolt deep in the deck a glow) and hidden behind what is drawn within 2 km that
+  is not the air itself; its line is a soft, anti-aliased one, a pixel wide at the processor's 320 and growing at half the picture's rate. The flash that lights the cloud from inside is in the march
+  (as the processor has it: `flash` in the air's light near the eye). **The light on ships and creatures**: a ship is fogged per pixel by the air before it (the pass above); its own light
+  from the air (the star's straight light through the column overhead, the light scattered round in the cloud) is `GiantAir.lightAt` at the hull's middle, one sample a model worked out
+  on the processor from the same tables and handed to the models' pass as its sun, ambient and top light, as before (per pixel inside the volume is not done: the card does not yet
+  sample the volume in the models' shader). What the processor asks of the air after (the star's glare and a flash seen through it, a creature's glow, the specks) is answered by one ray
+  marched on its own through that pixel (`airProbe`, about 40 samples a ray: no frame needed) and laid in as blends after the air; the specks and glows are recorded in the blend list, the
+  creatures' shapes in the opaque layer, both fogged by depth. A ringed giant's rings, seen alone through its air, are the card's ring pass over the frame (`gpu-rings.js`, it reads the frame's
+  depth as over a ball); the painted sphere high up is the giant's pass as before. Gated by the one GPU frame's own gate (`o.post.gpu`, `frame`) and the drawer having built (a card
+  with fewer than 6 draw buffers or 49 array layers, or no float targets, has none); `o.post.air: false` is stage 5c's frame (the parity page's before); a card trouble in the march
+  or the pass has the processor march and lay the air the same frame (the frame brought back once). On a software card (SwiftShader), scenes at 1x and 2x: the card's frame is the
+  processor's within 2 levels over 94.6 to 100% of the picture, within 8 over 97.5 to 100% and within 24 over 98.1 to 100% (the rest the lightning's own softer line and the models' light at
+  a hull's edge), the mean color within 1.4 levels; the syncs and readbacks of every scene go to none (`docs/TODO.md`, stage 5d, has the table). The frame times in that table are SwiftShader's
+  (a processor standing in for a card): they say where the work is, not what a card takes (49 small draws and a pass; a card's number is still to be taken). Still the processor's in
+  the air: a creature's shape (rasterized into a layer, as in stage 5c), `lightAt` per model (above), and a giant with rings the card's ring pass cannot hold (more than 32 bands).
   Nothing falls over: a lost card has the frame drawn again on the processor (the same pixels as SOFTWARE's), a shader that will not build
   leaves the passes reading their boxes back as they did, and a software card keeps the frame on the processor. `node tools/gpu-parity.mjs
   frame` draws six cases (a station approach, Saturn with its rings, Earth from orbit, a feeding black hole, the hangar, a dogfight) three ways

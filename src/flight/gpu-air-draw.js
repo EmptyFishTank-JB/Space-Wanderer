@@ -1,0 +1,255 @@
+// A gas giant's air on the graphics card, drawn (GPU stage 5d): the WebGL2 side of gpu-air.js's plan, the shaders gpu-air-glsl.js's.
+//   march(A, Fm, view, fade)  the frame's numbers, the tables and the slow settings up (small tables, not the picture), then one draw a step layer over the grid of rays,
+//                             each layer's steps copied into the records' array textures on the card (nothing read back)
+//   over(F)                   one pass over the shared frame (frame.js): the air laid over what is drawn, by the frame's own depth
+//   bolts(F, segs, scale)     the lightning's segments as quads over the frame, blended, each dimmed by the cloud between it and you
+// Made on the card context.js keeps, apart from the other passes' programs: a card whose compiler won't build them, or whose limits are too small (draw buffers, array layers), only loses the air
+// (the processor marches it, as before). Importable in Node: nothing runs on load.
+import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk } from '../render/gpu/context.js';
+import { UPLOAD_UNIT } from '../render/gpu/frame.js';
+import { build, VS } from '../render/gpu/compose-gl.js';
+import { MARCH_FS, OVER_FS, BOLT_VS, BOLT_FS } from './gpu-air-glsl.js';
+import { FRAME_FLOATS, NLAYER, NOISE_W, NOISE_H, packFrame, packProps, packTables, noiseBytes } from './gpu-air.js';
+
+/** The units the air's shaders read from: the frame's color and depth (as the post passes have them), then its own tables, state and records. */
+export const AU = { base: 0, baseZ: 1, nt: 16, tab: 17, colD: 18, props: 19, stA: 20, stB: 21, stC: 22, recA: 23, recB: 24, recC: 25, endA: 26, endB: 27, endC: 28, seg: 29 };
+export const MAX_SEG = 4096;
+
+export class GpuAir {
+  /** On a card (context.js gpuDevice's): the programs and the noise table. Throws where one won't build or the card is too small. */
+  constructor(dev) {
+    const gl = (this.gl = dev.gl);
+    if (dev.zMode !== 'float') throw new Error('the card\'s air needs float render targets');
+    this.dev = dev; this.gen = dev.generation; this.mode = dev.zMode;
+    this.limits = { buffers: gl.getParameter(gl.MAX_DRAW_BUFFERS) | 0, layers: gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) | 0 };
+    if (this.limits.buffers < 6 || this.limits.layers < NLAYER) throw new Error(`the card's limits are too small for the air (${this.limits.buffers} draw buffers, ${this.limits.layers} layers)`);
+    const prog = (vs, fs, what, units) => {
+      const p = build(gl, vs, fs, dev.zMode, what);
+      gl.useProgram(p);
+      for (const [n, u] of Object.entries(units)) { const l = gl.getUniformLocation(p, n); if (l) gl.uniform1i(l, u); }
+      return { p, loc: {} };
+    };
+    const common = { uNT: AU.nt, uTab: AU.tab, uColD: AU.colD, uProps: AU.props, uStA: AU.stA, uStB: AU.stB, uStC: AU.stC, uRecA: AU.recA, uRecB: AU.recB, uRecC: AU.recC, uEndA: AU.endA, uEndB: AU.endB, uEndC: AU.endC, uBase: AU.base, uBaseZ: AU.baseZ, uSeg: AU.seg };
+    this.march_ = prog(VS, MARCH_FS, 'air march', common);
+    this.over_ = prog(VS, OVER_FS, 'air over', common);
+    this.bolt_ = prog(BOLT_VS, BOLT_FS, 'air bolts', common);
+    this.vao = gl.createVertexArray();
+    this.nt = this.tex2(AU.nt, gl.R8, NOISE_W, NOISE_H);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NOISE_W, NOISE_H, gl.RED, gl.UNSIGNED_BYTE, noiseBytes());
+    this.tab = null; this.colD = null; this.props = null; this.seg = null; this.tabFor = null; this.rays = null;
+    this.block = new Float32Array(FRAME_FLOATS);
+    this.last = null; this.fails = 0; this.error = null;
+  }
+  loc(P, n) { return n in P.loc ? P.loc[n] : (P.loc[n] = this.gl.getUniformLocation(P.p, n)); }
+  /** A 2D texture (nearest, clamped) on a unit, bound there. */
+  tex2(unit, fmt, w, h) {
+    const gl = this.gl, t = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, fmt, w, h);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    return t;
+  }
+  /** A 2D array texture (nearest, clamped) on a unit. */
+  texArray(unit, w, h, layers) {
+    const gl = this.gl, t = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, t);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA32F, w, h, layers);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v);
+    return t;
+  }
+  /** A texture of a table's size, made again when the size changes; the data sent up. */
+  table(key, unit, fmt, w, h, format, data) {
+    const gl = this.gl;
+    let s = this[key];
+    if (!s || s.w !== w || s.h !== h) {
+      if (s) gl.deleteTexture(s.t);
+      s = this[key] = { t: this.tex2(unit, fmt, w, h), w, h };
+    }
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, s.t);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, format, gl.FLOAT, data);
+    return s;
+  }
+  /** The rays' targets for a grid of nbx x nby: the state twice over (three RGBA32F each), the step's own three, and the records' arrays. Made again when the grid changes. */
+  targets(nbx, nby) {
+    const gl = this.gl;
+    let R = this.rays;
+    if (R && R.nbx === nbx && R.nby === nby) return R;
+    if (R) this.dropRays();
+    const mk = (unit) => this.tex2(unit, gl.RGBA32F, nbx, nby), steps = [mk(UPLOAD_UNIT), mk(UPLOAD_UNIT), mk(UPLOAD_UNIT)];
+    const st = [0, 1].map(() => [mk(UPLOAD_UNIT), mk(UPLOAD_UNIT), mk(UPLOAD_UNIT)]);
+    const fbs = st.map((s) => {
+      const fb = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      [...s, ...steps].forEach((t, k) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, gl.TEXTURE_2D, t, 0));
+      gl.drawBuffers([0, 1, 2, 3, 4, 5].map((k) => gl.COLOR_ATTACHMENT0 + k));
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('the air\'s march targets are incomplete');
+      return fb;
+    });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const rec = [AU.recA, AU.recB, AU.recC].map((u) => this.texArray(u, nbx, nby, NLAYER));
+    R = this.rays = { nbx, nby, st, steps, fbs, rec, last: 0 };
+    return R;
+  }
+  dropRays() {
+    const gl = this.gl, R = this.rays;
+    if (!R) return;
+    for (const t of [...R.steps, ...R.st.flat(), ...R.rec]) gl.deleteTexture(t);
+    for (const fb of R.fbs) gl.deleteFramebuffer(fb);
+    this.rays = null;
+  }
+  /** The frame's numbers and tables on their units, for a program. */
+  bindFrame(P, A, Fm, view, fade) {
+    const gl = this.gl;
+    packFrame(A, Fm, view, fade, this.block);
+    gl.uniform4fv(this.loc(P, 'uU'), this.block);
+  }
+  /**
+   * The air marched for this frame: A is the processor's GiantAir, prepared for Fm (haze.js prepare: no ray marched there), view { w, h, focal, cx, cy, cam }. Every ray's steps are
+   * kept on the card (records) for over() and bolts() to read; nothing comes back. Throws on a card trouble.
+   */
+  march(A, Fm, view, fade = 0) {
+    const gl = this.gl, nbx = A.nbx, nby = A.nby, T = A.S.tab, TP = packTables(T), PP = packProps(A);
+    this.table('tab', AU.tab, gl.RGBA32F, TP.n, 3, gl.RGBA, TP.tab);
+    this.table('colD', AU.colD, gl.R32F, TP.dn, 21, gl.RED, TP.colD);
+    this.table('props', AU.props, gl.RGBA32F, PP.w, PP.h, gl.RGBA, PP.data);
+    const R = this.targets(nbx, nby), P = this.march_;
+    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+    gl.useProgram(P.p);
+    this.bindFrame(P, A, Fm, view, fade);
+    gl.bindVertexArray(this.vao);
+    for (const [k, u] of [['nt', AU.nt], ['tab', AU.tab], ['colD', AU.colD], ['props', AU.props]]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, k === 'nt' ? this.nt : this[k].t); }
+    [AU.recA, AU.recB, AU.recC].forEach((u, k) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D_ARRAY, R.rec[k]); });
+    gl.viewport(0, 0, nbx, nby);
+    const lay = this.loc(P, 'uLayer');
+    for (let n = 0; n < NLAYER; n++) {
+      const src = R.st[n & 1], dstI = (n + 1) & 1, dst = R.st[dstI];
+      [AU.stA, AU.stB, AU.stC].forEach((u, k) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, src[k]); });
+      gl.bindFramebuffer(gl.FRAMEBUFFER, R.fbs[dstI]);
+      gl.uniform1i(lay, n);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      // (the step this layer took, kept: layer n of the records)
+      for (let k = 0; k < 3; k++) {
+        gl.readBuffer(gl.COLOR_ATTACHMENT3 + k);
+        gl.activeTexture(gl.TEXTURE0 + UPLOAD_UNIT);
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, R.rec[k]);
+        gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, n, 0, 0, nbx, nby);
+      }
+    }
+    // (the last layer wrote the state with index NLAYER & 1: that is the rays' end)
+    R.last = NLAYER & 1;
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.activeTexture(gl.TEXTURE0 + UPLOAD_UNIT); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null); gl.bindTexture(gl.TEXTURE_2D, null);
+    this.last = { nbx, nby, layers: NLAYER, rays: nbx * nby, gx: A.grid.gx, gy: A.grid.gy };
+    this.view = { A, Fm, view, fade };
+    return true;
+  }
+  /** The march's results on the units a pass reads them from. */
+  bindRecords() {
+    const gl = this.gl, R = this.rays, e = R.st[R.last];
+    [AU.recA, AU.recB, AU.recC].forEach((u, k) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D_ARRAY, R.rec[k]); });
+    [AU.endA, AU.endB, AU.endC].forEach((u, k) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, e[k]); });
+  }
+  /** One pass over the whole frame: the newest slot read, the other written, then it is the newest. */
+  over(F) {
+    const gl = this.gl, P = this.over_, { A, Fm, view, fade } = this.view, was = F.deferred;
+    F.deferred = true;
+    F.begin([0, 0, F.w - 1, F.h - 1], { c: AU.base, z: AU.baseZ }, null, true);
+    F.deferred = was;
+    gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
+    gl.useProgram(P.p);
+    this.bindFrame(P, A, Fm, view, fade);
+    this.bindRecords();
+    gl.bindVertexArray(this.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    F.commit();
+    return true;
+  }
+  /**
+   * The lightning: segs { n, data } (gpu-air.js boltSegments) drawn as quads over the frame's color (the depth left alone), blended (src alpha), each segment dimmed by the
+   * cloud before it and hidden behind what is drawn within 2 km that is not the air itself. scale: the picture's width over 320 (the processor's line is a pixel at any scale; the card's grows at half the picture's rate).
+   */
+  bolts(F, segs, scale) {
+    if (!segs.n) return true;
+    const gl = this.gl, P = this.bolt_, { A, Fm, view, fade } = this.view, n = Math.min(segs.n, MAX_SEG);
+    if (!this.seg) this.seg = this.tex2(AU.seg, gl.RGBA32F, MAX_SEG, 2);
+    gl.activeTexture(gl.TEXTURE0 + AU.seg);
+    gl.bindTexture(gl.TEXTURE_2D, this.seg);
+    const rows = new Float32Array(MAX_SEG * 8);
+    for (let i = 0; i < n; i++) { rows.set(segs.data.subarray(i * 8, i * 8 + 4), i * 4); rows.set(segs.data.subarray(i * 8 + 4, i * 8 + 8), (MAX_SEG + i) * 4); }
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MAX_SEG, 2, gl.RGBA, gl.FLOAT, rows);
+    F.begin([0, 0, F.w - 1, F.h - 1], { c: AU.base, z: AU.baseZ }, null, false);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    gl.useProgram(P.p);
+    this.bindFrame(P, A, Fm, view, fade);
+    const lw = 1 + 0.5 * (Math.max(scale, 1) - 1); // (the line's width: a pixel at the processor's 320, growing with the picture at half the rate, so it stays a line at 1080p, not a rope)
+    gl.uniform4f(this.loc(P, 'uV'), F.w, F.h, lw, 3.5 * lw);
+    this.bindRecords();
+    gl.activeTexture(gl.TEXTURE0 + AU.seg); gl.bindTexture(gl.TEXTURE_2D, this.seg);
+    gl.bindVertexArray(this.vao);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
+    gl.disable(gl.BLEND);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    F.commit();
+    return true;
+  }
+  /** The shaders built and tried: a one-by-one march with an empty block (nothing in the air); throws where they will not build or the card errs. */
+  warm() {
+    const gl = this.gl;
+    const P = this.march_, R = this.targets(1, 1);
+    gl.disable(gl.SCISSOR_TEST); gl.useProgram(P.p);
+    gl.uniform4fv(this.loc(P, 'uU'), new Float32Array(FRAME_FLOATS));
+    gl.bindVertexArray(this.vao);
+    this.table('tab', AU.tab, gl.RGBA32F, 4, 3, gl.RGBA, new Float32Array(48));
+    this.table('colD', AU.colD, gl.R32F, 4, 21, gl.RED, new Float32Array(84));
+    this.table('props', AU.props, gl.RGBA32F, 6, 1, gl.RGBA, new Float32Array(24));
+    for (const [u, t] of [[AU.nt, this.nt], [AU.tab, this.tab.t], [AU.colD, this.colD.t], [AU.props, this.props.t]]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); }
+    [AU.recA, AU.recB, AU.recC].forEach((u, k) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D_ARRAY, R.rec[k]); });
+    [AU.stA, AU.stB, AU.stC].forEach((u, k) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, R.st[0][k]); });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, R.fbs[1]);
+    gl.viewport(0, 0, 1, 1);
+    gl.uniform1i(this.loc(P, 'uLayer'), 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const err = gl.getError();
+    if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} trying the air's shaders`);
+    this.dropRays();
+  }
+  /** A card trouble: counted (three in a row and the card's air is the processor's until a reload). */
+  failed(e) {
+    this.error = e && e.message ? e.message : String(e);
+    if (++this.fails >= 3) console.warn('The air\'s shaders failed three times in a row: the processor marches the giants\' air until a reload.', e);
+    gpuFailed(e);
+  }
+  ok() { this.fails = 0; gpuOk(); }
+  get usable() { return this.fails < 3 && !this.dev.lost && this.dev.generation === this.gen && !this.gl.isContextLost(); }
+}
+
+let current = null, stand = undefined, brokeGen = -1;
+/**
+ * The air's drawer on the card as it is now (one a card, made again once it's back after a loss), or null: no card made (RENDERER on SOFTWARE), it's lost, or its shaders would not
+ * build here, or the card's limits are too small (the processor marches the air). Never makes a card itself.
+ */
+export function gpuAir() {
+  if (stand !== undefined) return stand;
+  if (!gpuMade()) return null;
+  const dev = gpuDevice();
+  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation) return null;
+  if (!current || current.gen !== dev.generation) {
+    try { current = new GpuAir(dev); current.warm(); } catch (e) { current = null; brokeGen = dev.generation; console.warn('The air\'s shaders would not build here: the processor marches the air.', e); return null; }
+  }
+  return current.usable ? current : null;
+}
+/** For the tests: a stand-in for the drawer, null for none, undefined for the real one again. */
+export function setGpuAirForTest(s) { stand = s; }
+
+// built and tried as the GPU is first chosen on a card (context.js gpuDecide), apart from the others': one that won't build here is only the air lost (the processor marches it), never the GPU
+onWarm((dev) => {
+  try { const g = new GpuAir(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The air\'s shaders would not build here: the processor marches the air.', e); }
+});

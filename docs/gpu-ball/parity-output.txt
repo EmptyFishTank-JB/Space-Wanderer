@@ -10,8 +10,8 @@ ballTerminator  1    0.0         -        0         -       99.83       99.83   
 ballTerminator  2    0.0         -        0         -       99.89       99.89        100.000  []                   []          0    25.7       68.3    42.9         34.9
 ball50          1    0.0         -        0         -       99.38       99.38        100.000  []                   []          0     7.5       17.4    11.9          9.1
 ball50          2    0.0         -        0         -       99.41       99.41        100.000  []                   []          0    13.2       51.3    25.3         37.6
-ball270         1    0.2    100.00      947     99.26       99.66       99.66        100.000  []                   []          0    10.0       13.1    11.3          5.5
-ball270         2    0.2     99.64     2148     99.07       99.72       99.72        100.000  []                   []          0    12.2       38.4    23.6         26.2
+ball266         1    0.2    100.00      947     99.26       99.66       99.66        100.000  []                   []          0    10.0       13.1    11.3          5.5
+ball266         2    0.2     99.64     2148     99.07       99.72       99.72        100.000  []                   []          0    12.2       38.4    23.6         26.2
 ballSeam        1    0.0         -        0         -       99.56       99.56        100.000  []                   []          0     5.1       14.5     9.3          7.3
 ballSeam        2    0.0         -        0         -       99.70       99.70        100.000  []                   []          0    15.1       50.1    29.2         33.8
 ballMoon        1    0.0         -        0         -       99.67       99.67        100.000  []                   []          0    11.7       25.6    15.7         10.5
@@ -55,20 +55,20 @@ PASS ball50 2x: no readback in the frame (0; before 0)
 PASS ball50 2x: the frame's end is the card's (tail true)
 PASS ball50 2x: within 8 levels of the processor's picture at 98% (99.41%; the card before: 99.41%)
 PASS ball50 2x: no worse than 0.5% under the card's frame with the processor's ball (99.41% -> 99.41% within 8)
-PASS ball270 1x: the ball went through on the card (run with the ball, ok true)
-PASS ball270 1x: no sync for the world (before: []; now: [])
-PASS ball270 1x: no readback in the frame (0; before 0)
-PASS ball270 1x: the frame's end is the card's (tail true)
-PASS ball270 1x: within 8 levels of the processor's picture at 98% (99.66%; the card before: 99.66%)
-PASS ball270 1x: no worse than 0.5% under the card's frame with the processor's ball (99.66% -> 99.66% within 8)
-PASS ball270 1x: the seam (947 pixels within 3 of the ball's edge): within 8 levels at 96% (99.26%; before 99.26%)
-PASS ball270 2x: the ball went through on the card (run with the ball, ok true)
-PASS ball270 2x: no sync for the world (before: []; now: [])
-PASS ball270 2x: no readback in the frame (0; before 0)
-PASS ball270 2x: the frame's end is the card's (tail true)
-PASS ball270 2x: within 8 levels of the processor's picture at 98% (99.72%; the card before: 99.72%)
-PASS ball270 2x: no worse than 0.5% under the card's frame with the processor's ball (99.72% -> 99.72% within 8)
-PASS ball270 2x: the seam (2148 pixels within 3 of the ball's edge): within 8 levels at 96% (99.07%; before 99.07%)
+PASS ball266 1x: the ball went through on the card (run with the ball, ok true)
+PASS ball266 1x: no sync for the world (before: []; now: [])
+PASS ball266 1x: no readback in the frame (0; before 0)
+PASS ball266 1x: the frame's end is the card's (tail true)
+PASS ball266 1x: within 8 levels of the processor's picture at 98% (99.66%; the card before: 99.66%)
+PASS ball266 1x: no worse than 0.5% under the card's frame with the processor's ball (99.66% -> 99.66% within 8)
+PASS ball266 1x: the seam (947 pixels within 3 of the ball's edge): within 8 levels at 96% (99.26%; before 99.26%)
+PASS ball266 2x: the ball went through on the card (run with the ball, ok true)
+PASS ball266 2x: no sync for the world (before: []; now: [])
+PASS ball266 2x: no readback in the frame (0; before 0)
+PASS ball266 2x: the frame's end is the card's (tail true)
+PASS ball266 2x: within 8 levels of the processor's picture at 98% (99.72%; the card before: 99.72%)
+PASS ball266 2x: no worse than 0.5% under the card's frame with the processor's ball (99.72% -> 99.72% within 8)
+PASS ball266 2x: the seam (2148 pixels within 3 of the ball's edge): within 8 levels at 96% (99.07%; before 99.07%)
 PASS ballSeam 1x: the ball went through on the card (run with the ball, ok true)
 PASS ballSeam 1x: no sync for the world (before: []; now: [])
 PASS ballSeam 1x: no readback in the frame (0; before 0)
@@ -108,7 +108,7 @@ PASS ballStorm 2x: no worse than 0.5% under the card's frame with the processor'
      ballRace: routed by this card's own cost: sent (the ball in the run); syncs before [], now []
      ballTerminator: routed by this card's own cost: sent (the ball in the run); syncs before [], now []
      ball50: routed by this card's own cost: sent (the ball in the run); syncs before [], now []
-     ball270: routed by this card's own cost: sent (the ball in the run); syncs before [], now []
+     ball266: routed by this card's own cost: sent (the ball in the run); syncs before [], now []
      ballSeam: routed by this card's own cost: sent (the ball in the run); syncs before [], now []
      ballMoon: routed by this card's own cost: sent (the ball in the run); syncs before [], now []
      ballStorm: routed by this card's own cost: sent (the ball in the run); syncs before [], now []

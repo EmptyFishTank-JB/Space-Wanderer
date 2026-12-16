@@ -31,7 +31,7 @@ const median = (a) => { const s = a.filter((x) => x != null).sort((x, y) => x - 
 const tick = () => new Promise((ok) => setTimeout(ok, 0));
 const POST = { fog: false, shafts: false, dof: 0, shadows: true, detail: true };
 
-/** The scenes: the ground shots the ball is behind (a race, the terminator, the handover), and the ones whose ball shows (50 km, 270 km, the seam, a moon's surface). */
+/** The scenes: the ground shots the ball is behind (a race, the terminator, the handover), and the ones whose ball shows (50 km, 266 km, the seam, a moon's surface). */
 export async function ballShots(data) {
   const base = await groundShots(data), by = Object.fromEntries(base.map((s) => [s.name, s])), out = [];
   const sol = getSystem(MW1_SEED, 'real:sol', data.space), sc = systemScene(MW1_SEED, 'real:sol', data.space, sol.startMt);
@@ -49,8 +49,8 @@ export async function ballShots(data) {
   if (mid) still('ball50', 'high', 'Mars 50 km up, the horizon ahead and the star well up: the rings out to their last, the ball from there to the limb with its air', 'mars', 50, lookFrom(mars, mid, 80, -6));
   const high = findSun(mars, 50, 262000, () => true, 0.2); // (262 km over the ground's own height: under 271 km over the sphere with the relief to spare)
   if (high) {
-    // 270 km: just under where the ground's own world hands over to the world as a sphere (271 km: 8% of the radius), the horizon high in the view
-    still('ball270', 'high', 'Mars 266 km up (under the 271 km where the ground\'s world hands over to the sphere), looking 10 degrees below the horizon: the coarse rings and the ball past them to the limb', 'mars', 266, lookFrom(mars, high, 80, -14));
+    // 266 km: just under where the ground's own world hands over to the world as a sphere (271 km: 8% of the radius), the horizon high in the view
+    still('ball266', 'high', 'Mars 266 km up (under the 271 km where the ground\'s world hands over to the sphere), looking 10 degrees below the horizon: the coarse rings and the ball past them to the limb', 'mars', 266, lookFrom(mars, high, 80, -14));
   }
   // the seam: where the last ring ends and the ball goes on, from 100 km up, looking toward the star so the haze and the light on both are in the view
   const seam = findSun(mars, 20, 100000, () => true, 0.25);
