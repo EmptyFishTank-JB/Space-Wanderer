@@ -1,0 +1,12 @@
+{
+  "id": "redline-orbit",
+  "name": "Redline Orbit",
+  "use": "High speed speeder races on planetary circuits and in orbital courses.",
+  "mood": "Urgent, punchy, aggressive, and relentlessly kinetic.",
+  "bpm": 174,
+  "key": "A minor with Dorian and suspended colors",
+  "loops": true,
+  "inputs": [
+    "intensity 0-1"
+  ]
+}
