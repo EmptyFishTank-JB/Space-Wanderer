@@ -20,6 +20,7 @@ import { dockItems, dockNav, dockRect, drawDockMenu, ROWS, TILES, DOCK_ITEMS, ME
 import { CRAFT } from '../src/vehicles/model.js';
 import * as UI from '../src/render/ui.js';
 import { setPictureWidth } from '../src/render/gfx.js';
+import { setRacesOpen } from '../src/flight/racecareer.js'; setRacesOpen(false); // (changed: races are open with no fee by default for testing; these tests check the license and fee rules)
 
 const sys = getSystem(MW1_SEED, 'real:sol', data.space);
 const scene = systemScene(MW1_SEED, 'real:sol', data.space, sys.startMt);

@@ -4,14 +4,14 @@
 // 'circuit' | 'p2p' | 'trial', fee, prizes: [1st, 2nd, 3rd], track: the spec trackFromSpec turns into a track }.
 import { pay, spend, adjustStanding, MAX_MISSIONS } from './career.js';
 import { prizeFor, recordBest } from './race.js';
-import { ensureRacing, noteRace, noteAbandon } from './racecareer.js';
+import { ensureRacing, noteRace, noteAbandon, entryFee } from './racecareer.js';
 
 /** Why a race can't be entered now, or null. */
 export function whyNot(profile, m) {
   if (m.practice || m.variant === 'trial') return null;
   if ((profile.missions || []).some((x) => x.kind === 'race' && x.stage === 'racing')) return 'You are in a race already';
   if ((profile.missions || []).length >= MAX_MISSIONS) return `You can carry ${MAX_MISSIONS} at a time`;
-  if (profile.credits < m.fee) return `The entry is ${m.fee.toLocaleString('en-US')} CR: not enough credits`;
+  if (profile.credits < entryFee(m)) return `The entry is ${entryFee(m).toLocaleString('en-US')} CR: not enough credits`;
   return null;
 }
 /**
@@ -22,8 +22,8 @@ export function enterRace(profile, m) {
   const why = whyNot(profile, m);
   if (why) return { ok: false, why };
   if (m.practice || m.variant === 'trial') return { ok: true, mission: null };
-  spend(profile, m.fee);
-  const mission = { ...m, stage: 'racing', paid: m.fee };
+  spend(profile, entryFee(m));
+  const mission = { ...m, stage: 'racing', paid: entryFee(m) };
   (profile.missions = profile.missions || []).push(mission);
   return { ok: true, mission };
 }

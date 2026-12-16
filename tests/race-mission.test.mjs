@@ -12,6 +12,7 @@ import { newRace, stepRace, rivalInput, prizesFor } from '../src/flight/race.js'
 import { enterRace, finishRace, abandonRace, refundStale, whyNot } from '../src/flight/racemission.js';
 import { RaceSession } from '../src/flight/racesession.js';
 import { loadProfile } from '../src/flight/career.js';
+import { setRacesOpen } from '../src/flight/racecareer.js'; setRacesOpen(false); // (changed: races are open with no fee by default for testing; these tests check the license and fee rules)
 
 const sys = getSystem(MW1_SEED, 'real:sol', data.space);
 const scene = systemScene(MW1_SEED, 'real:sol', data.space, sys.startMt);

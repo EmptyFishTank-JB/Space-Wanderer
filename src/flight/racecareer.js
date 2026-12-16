@@ -21,6 +21,12 @@ export const LICENSES = [
 export const POINTS = { finish: 1, podium: 3, win: 4 };
 /** The disciplines and what event kinds they have (a `discipline` field on events and tracks: the hub's DISCIPLINES page lists the rest as coming). */
 export const DISCIPLINE_OF = { circuit: 'ground', p2p: 'ground', trial: 'ground', built: 'built' };
+/** Testing switch: every race open whatever the license, and no entry fee (the prizes still follow the event's own fee). Set false to bring licenses and fees back. */
+export let RACES_OPEN = true;
+/** Turn the testing switch (the rules' own tests turn it off). */
+export const setRacesOpen = (v) => { RACES_OPEN = !!v; };
+/** The entry an event charges now (0 while RACES_OPEN). */
+export const entryFee = (m) => (RACES_OPEN ? 0 : (m && m.fee) || 0);
 /** The license level an event kind asks for. */
 export const LEVEL_OF = { circuit: 0, trial: 0, p2p: 1, built: 2 };
 
@@ -47,7 +53,7 @@ export const levelOfEvent = (m) => (m && m.license != null ? m.license : LEVEL_O
 /** Why you may not enter an event, or null: the license it asks for. */
 export function licenseWhy(profile, m) {
   const need = levelOfEvent(m), have = licenseOf(profile).level;
-  return need > have ? `Needs a ${LICENSES[need].name} racing license` : null;
+  return !RACES_OPEN && need > have ? `Needs a ${LICENSES[need].name} racing license` : null;
 }
 
 /**

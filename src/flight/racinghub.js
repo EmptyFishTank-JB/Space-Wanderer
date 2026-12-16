@@ -12,7 +12,7 @@ import { trackFromSpec } from './racetrack.js';
 import { bestOf } from './race.js';
 import { craftBars } from './speeder.js';
 import { CRAFT, craftId, craftLabel, DEFAULT_CRAFT } from '../vehicles/model.js';
-import { DISCIPLINE_OF, LICENSES, ensureRacing, licenseOf, levelOfEvent, kindOfId, careerLines } from './racecareer.js';
+import { DISCIPLINE_OF, LICENSES, ensureRacing, licenseOf, levelOfEvent, kindOfId, careerLines, RACES_OPEN, entryFee } from './racecareer.js';
 import { shapeOf } from './trackshape.js';
 
 export const PAGES = ['EVENTS', 'TRACKS', 'GARAGE', 'CAREER', 'DISCIPLINES'];
@@ -88,8 +88,8 @@ export function eventsOf(list, profile, book, mt = 0) {
     if (m.track && book && tr === undefined) book.want(m.track);
     const rec = tr && R ? R.tracks[tr.id] || null : null, need = levelOfEvent(m);
     return {
-      id: m.id, m, title: m.title, variant: m.variant, kind: kindLabel(m.variant), discipline: disciplineOf(m), practice: !!m.practice || m.variant === 'trial', fee: m.fee || 0, prizes: m.prizes || [0, 0, 0],
-      hoursLeft: m.practice || m.variant === 'trial' ? null : Math.max(0, Math.round((m.deadline - mt) / 3600)), difficulty: difficultyOf(m), needs: need, locked: need > lic,
+      id: m.id, m, title: m.title, variant: m.variant, kind: kindLabel(m.variant), discipline: disciplineOf(m), practice: !!m.practice || m.variant === 'trial', fee: entryFee(m), prizes: m.prizes || [0, 0, 0],
+      hoursLeft: m.practice || m.variant === 'trial' ? null : Math.max(0, Math.round((m.deadline - mt) / 3600)), difficulty: difficultyOf(m), needs: need, locked: !RACES_OPEN && need > lic,
       track: tr || null, trackId: tr ? tr.id : null, name: tr ? tr.name : m.title.replace(/^(Race|Time trial):\s*/i, ''), length: tr ? Math.round(tr.length) : null,
       laps: tr ? (tr.kind === 'circuit' ? tr.laps : 1) : null, hazard: tr ? tr.hazardKind || null : null, ready: !!tr, failed: tr === null,
       best: tr && profile ? bestOf(profile, tr.id) : null, bestPlace: rec ? rec.bestPlace : null,

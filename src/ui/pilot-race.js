@@ -75,7 +75,7 @@ export function raceOps(env) {
     paused = false; endAt = 0; frameMs = []; kickSeen = false; settled = false; rh.stop();
     env.setFlying('speeder'); env.closePanel();
     session.look = null;
-    comm(m.issuer ? m.issuer.name : 'Garage', m.practice ? `A speeder (the ${craftLabel(craft).toLowerCase()}) for you on the grid: the track is yours.` : `${m.fee ? `Entry paid: ${m.fee.toLocaleString('en-US')} CR. ` : ''}A hired speeder (the ${craftLabel(craft).toLowerCase()}) is on the grid for you. ${rs.race.racers.length - 1} others. Lights in four seconds.`);
+    comm(m.issuer ? m.issuer.name : 'Garage', m.practice ? `A speeder (the ${craftLabel(craft).toLowerCase()}) for you on the grid: the track is yours.` : `${m.paid ? `Entry paid: ${m.paid.toLocaleString('en-US')} CR. ` : ''}A hired speeder (the ${craftLabel(craft).toLowerCase()}) is on the grid for you. ${rs.race.racers.length - 1} others. Lights in four seconds.`);
     say(`${track.name}: ${track.kind === 'circuit' ? `${rs.race.laps} laps, ${(track.length / 1000).toFixed(1)} km` : `${(track.length / 1000).toFixed(1)} km`}`, 4);
     return null;
   }
