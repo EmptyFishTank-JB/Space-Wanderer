@@ -26,6 +26,7 @@
 //   node tools/gpu-parity.mjs fx             a race's effects on the card (day dust and shadows, water spray, night lamp pools, cloud shadows, the built raceway with no trip back): tools/gpu-parity-fx.mjs; --fx-shots DIR, --fx-scales 1,2, --fx-times FILE
 //   node tools/gpu-parity.mjs races          the races' track on the card against the processor (a tube's floor and corkscrew, a built raceway, a ground circuit, a water race): tools/gpu-parity-races.mjs
 //   node tools/gpu-parity.mjs leftovers      the flight frame's leftovers on the card (a belt's haze, the lights' beams, a neutron star's jets, creatures and specks, six ships in supercruise) against stage 5b's frame and the processor's, syncs and readbacks counted: tools/gpu-parity-leftovers.mjs; --leftover-shots DIR
+//   node tools/gpu-parity.mjs overlays       the flight frame's remaining overlays on the card (nine ships' streaks, the creatures' shapes at Mavis, a night race's lamp halos, a beam fight, the star's glare with flashes and tints, orbit lines and wells) against the processor's and stage 5d's frame, syncs, readbacks, KB uploaded and the processor's ms counted: tools/gpu-parity-overlays.mjs; --overlay-shots DIR
 //   node tools/gpu-parity.mjs giantair       a gas giant's air and its lightning on the card (descending into Mavis 1102's air, high over its haze, deep in the cloud at the aerostat, a flash, a crawler bolt, a hull in the cloud, looking up and out, dusk) against the processor's and stage 5c's frame, syncs and readbacks counted: tools/gpu-parity-giantair.mjs; --giantair-shots DIR
 //   node tools/gpu-parity.mjs ocean          the water worlds only (any shot named for one: menuEarth, earthFar, damianBlackwater, generatedWater, ...)
 //   node tools/gpu-parity.mjs --ocean-scales 1,2   the water worlds' scales (1)
@@ -55,7 +56,7 @@ const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const scales = opt('--scales', '1,2,3').split(',').map(Number), reps = +opt('--reps', 5), shotsDir = opt('--shots', null);
 const zAsk = opt('--z', null); // (--z bytes: the shared frame holds depth as RGBA8 bytes, not floats: frame.js)
-const valued = new Set(['--ball-shots', '--ball-scales', '--ball-times', '--ground-shots', '--ground-scales', '--ground-times', '--fx-shots', '--fx-scales', '--fx-times', '--sea-shots', '--sea-scales', '--sea-times', '--frame-shots', '--frame-scales', '--z', '--scales', '--reps', '--shots', '--hole-scales', '--hole-modes', '--hole-shots', '--turning', '--giant-scales', '--giant-shots', '--ring-scales', '--ring-shots', '--model-shots', '--ocean-scales', '--ocean-shots', '--race-shots', '--race-scales', '--leftover-shots', '--giantair-shots']);
+const valued = new Set(['--ball-shots', '--ball-scales', '--ball-times', '--ground-shots', '--ground-scales', '--ground-times', '--fx-shots', '--fx-scales', '--fx-times', '--sea-shots', '--sea-scales', '--sea-times', '--frame-shots', '--frame-scales', '--z', '--scales', '--reps', '--shots', '--hole-scales', '--hole-modes', '--hole-shots', '--turning', '--giant-scales', '--giant-shots', '--ring-scales', '--ring-shots', '--model-shots', '--ocean-scales', '--ocean-shots', '--race-shots', '--race-scales', '--leftover-shots', '--giantair-shots', '--overlay-shots']);
 const ringScales = opt('--ring-scales', '1').split(',').map(Number), ringShotsDir = opt('--ring-shots', null);
 const oceanScales = opt('--ocean-scales', '1').split(',').map(Number), oceanShotsDir = opt('--ocean-shots', null);
 const giantScales = opt('--giant-scales', '1').split(',').map(Number), giantShotsDir = opt('--giant-shots', null);
@@ -81,6 +82,9 @@ const fxRun = !want.length || fxAsked || want.some((w) => FX_SHOTS.some((n) => n
 const ballAsked = want.includes('ball'), BALL_SHOTS = ['ballrace', 'ballterminator', 'ball50', 'ball266', 'ballseam', 'ballmoon', 'ballstorm'], ballShotsDir = opt('--ball-shots', null), ballTimesFile = opt('--ball-times', null), ballScales = opt('--ball-scales', '1,2').split(',').map(Number);
 const ballRun = !want.length || ballAsked || want.some((w) => BALL_SHOTS.some((n) => n.includes(w.toLowerCase())));
 const leftoversAsked = want.includes('leftovers'), LEFTOVER_SHOTS = ['beltbelt', 'beltrocks', 'lightsstation', 'lightsstorm', 'jetspulsar', 'creatures', 'creaturesfaded', 'supercruise'], leftoverShotsDir = opt('--leftover-shots', null);
+// (the flight frame's remaining overlays on the card, tools/gpu-parity-overlays.mjs: `overlays`, or the names of its scenes; GPU stage 5e)
+const overlaysAsked = want.includes('overlays'), OVERLAY_SHOTS = ['ovstreaks', 'ovcreatures', 'ovhalos', 'ovbeams', 'ovglare', 'ovorbits'], overlayShotsDir = opt('--overlay-shots', null);
+const overlaysRun = !want.length || overlaysAsked || want.some((w) => OVERLAY_SHOTS.some((n) => n.includes(w.toLowerCase())));
 const leftoversRun = !want.length || leftoversAsked || want.some((w) => LEFTOVER_SHOTS.some((n) => n.includes(w.toLowerCase())));
 // (a giant's air and its lightning on the card, tools/gpu-parity-giantair.mjs: `giantair`, or the names of its scenes; `giantair` alone leaves the rest out)
 const giantairAsked = want.includes('giantair'), GIANTAIR_SHOTS = ['airdescent', 'airhigh', 'airdeep', 'airflash', 'aircrawl', 'airinside', 'airship', 'airup', 'airdusk'], giantairShotsDir = opt('--giantair-shots', null);
@@ -157,7 +161,7 @@ try {
   const p = await page(`/dev/gpu-parity.html${zAsk ? `?gpuz=${zAsk}` : ''}`);
   await ready(p);
   const names = await p.evaluate(() => window.parity.SHOTS);
-  const only = (modelsAsked || frameAsked || racesAsked || groundAsked || fxAsked || leftoversAsked || giantairAsked || ballAsked) ? [] : want.length ? names.filter((n) => want.some((w) => n.toLowerCase().includes(w.toLowerCase()))) : null;
+  const only = (modelsAsked || frameAsked || racesAsked || groundAsked || fxAsked || leftoversAsked || giantairAsked || ballAsked || overlaysAsked) ? [] : want.length ? names.filter((n) => want.some((w) => n.toLowerCase().includes(w.toLowerCase()))) : null;
   const out = await p.evaluate((o) => window.parity.run(o), { scales, reps, only });
   console.log(`card: ${out.renderer || '-'} (${out.decision.path}${out.decision.softwareGpu ? ', a software one' : ''})`);
   if (out.decision.path !== 'gpu') { console.log(`no GPU here: ${out.decision.reason}`); failed = true; }
@@ -326,6 +330,10 @@ try {
   if (leftoversRun) {
     const { runLeftovers } = await import('./gpu-parity-leftovers.mjs');
     failed = (await runLeftovers({ browser, base, page, want, scales: frameScales, reps: Math.min(reps, 3), shotsDir: leftoverShotsDir })) || failed;
+  }
+  if (overlaysRun) {
+    const { runOverlays } = await import('./gpu-parity-overlays.mjs');
+    failed = (await runOverlays({ browser, base, page, want, scales: frameScales, reps: Math.min(reps, 3), shotsDir: overlayShotsDir })) || failed;
   }
   if (giantairRun) {
     const { runGiantAir } = await import('./gpu-parity-giantair.mjs');

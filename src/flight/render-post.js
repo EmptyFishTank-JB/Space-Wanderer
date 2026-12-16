@@ -35,13 +35,16 @@ import { bastionMesh } from './bastion.js';
 import { satelliteMesh } from './poi.js';
 import { charonMesh } from './charon.js';
 import { AERO_KINDS } from './aerostat.js';
+import { faunaMesh } from './fauna.js';
 /** The mesh makers the card's scene reads (render.js model() chooses among the same). */
-const MESHES = { shipModel, stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, bastionMesh, satelliteMesh, charonMesh, AERO_KINDS, settlerMesh, canisterMesh, markerMesh, shipTypeMesh };
+const MESHES = { faunaMesh, shipModel, stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, bastionMesh, satelliteMesh, charonMesh, AERO_KINDS, settlerMesh, canisterMesh, markerMesh, shipTypeMesh };
 import { planOcean } from './gpu-ocean.js';
 import { gpuOcean } from './gpu-ocean-draw.js';
 import { canDrawSea } from './gpu-sea.js';
 import { gpuSea } from './gpu-sea-draw.js';
 import { FxList } from './gpu-fx.js';
+import { OverlayList, OV } from './gpu-overlays.js';
+import { gpuOverlays } from './gpu-overlays-draw.js';
 import { cloudShadeField } from './gpu-clouds.js';
 import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
 import { gpuFx } from './gpu-fx-draw.js';
@@ -94,6 +97,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.G = G; this.F = F; this.stats.gpuFrame = null; this.tailOnCard = false; this.syncs = []; this.fxLast = null;
     this.snapOn = false; if (G.X) G.X.dropSnapshot(); // (the worlds' depth is kept on the card: lensFor)
     this.leftovers = {}; // (the flight frame's leftovers (stage 5c) that went to the card this frame, by name: belt, lights, jets, creatures, faded)
+    this.layerMs = 0; this.inTimed = false; this.ovStats = null; this.OV = null; // (the processor's own time drawing and recording into the layers this frame: opaque, blend, particles; stats.gpuFrame.layerMs)
     this.airCard = null; // (a giant's air marched on the card this frame, stage 5d: airMarch)
     F.deferred = true; F.poisoned = false; F.where = 'cpu'; F.resetCounts();
     let lost = false;
@@ -102,7 +106,7 @@ export class GraphicsRenderer extends SpaceRenderer {
       lost = true;
     } finally {
       F.deferred = false; this.G = null; this.F = null; this.BL = null; this.inLayer = false; F.where = 'cpu'; this.snapOn = false;
-      this.stats.gpuFrame = { ...F.counts, tail: !!this.tailOnCard, lost, syncs: this.syncs, leftovers: this.leftovers };
+      this.stats.gpuFrame = { ...F.counts, tail: !!this.tailOnCard, lost, syncs: this.syncs, leftovers: this.leftovers, layerMs: +this.layerMs.toFixed(3), overlays: this.ovStats || null, fx: this.fxLast || null };
     }
     // (the card lost under the frame: the same frame drawn again on the processor, as it would have been)
     if (lost) { this.dropLayers(); super.render(ctx, { ...o, post: { ...o.post, gpu: false, frame: false } }, scale); }
@@ -139,14 +143,21 @@ export class GraphicsRenderer extends SpaceRenderer {
     const lay = this.layers(), main = this.R, L = lay.op;
     L.look(main.at, main.f, main.r, main.u);
     this.R = L; this.inLayer = true; lay.dirty = true;
-    try { return fn(); } finally { this.R = main; this.inLayer = false; }
+    try { return this.timed(fn); } finally { this.R = main; this.inLayer = false; }
+  }
+  /** fn's time added to the layers' (stats.gpuFrame.layerMs: the processor's own work recording or drawing what the card lays in), the outermost layer's only. */
+  timed(fn) {
+    if (this.inTimed) return fn();
+    this.inTimed = true;
+    const t0 = performance.now();
+    try { return fn(); } finally { this.inTimed = false; this.layerMs += performance.now() - t0; }
   }
   /** What fn blends goes into the blend layer, laid in on the card later. */
   inBlend(fn) {
     if (!this.F) return fn();
     const lay = this.layers();
     this.BL = lay.bl;
-    try { return fn(); } finally { this.BL = null; }
+    try { return this.timed(fn); } finally { this.BL = null; }
   }
   /** A card trouble: counted; the frame comes back to the processor (a lost card has nothing to give: render() draws the frame again). */
   gpuProblem(e) {
@@ -175,7 +186,7 @@ export class GraphicsRenderer extends SpaceRenderer {
       if (lay.fx && !lay.fx.empty) {
         // (the particles, projected and added by the card from the camera's axes: gpu-fx-draw.js; where it fails the same ones are laid in on the processor)
         const D = gpuFx(), ok = D && D.particles(lay.fx);
-        this.fxLast = ok ? { ...D.last } : null;
+        if (ok) { const L = D.last, A = this.fxLast || { rings: 0, discs: 0, lines: 0, draws: 0, bytes: 0 }; this.fxLast = { rings: A.rings + L.rings, discs: A.discs + L.discs, lines: A.lines + L.lines, draws: A.draws + L.draws, bytes: A.bytes + L.bytes }; } else this.fxLast = null; // (a frame's sum over its flushes)
         if (!ok) { lay.fx.toBlend(lay.bl); this.G.C.blendList(F, lay.bl); lay.bl.clear(); }
         lay.fx.clear();
       }
@@ -214,6 +225,7 @@ export class GraphicsRenderer extends SpaceRenderer {
    * test the processor makes from the raster, made from the frame.
    */
   streakLayer(o, sh) {
+    if (this.OV && this.streak(null, o, sh, null, this.OV) !== null) return; // (the card's: one record, drawn there from the world; null: bent by a black hole's lens, drawn on a canvas below)
     const O = this.ov, i = this.streakN++;
     const mk = () => { const canvas = makeCanvas(O.w, O.h); return { canvas, ctx: canvas.getContext('2d') }; };
     const L = (O.streaks ||= [])[i] || (O.streaks[i] = mk()), c = L.ctx, at = { x: -1, y: -1, iz: 0 };
@@ -247,12 +259,19 @@ export class GraphicsRenderer extends SpaceRenderer {
     if (jx || jy) C.shift(F, jx, jy);
     const O = this.overlayCanvases(R.w, R.h);
     this.streakN = 0; this.streaksOn = [];
-    this.overlays(O.lite.ctx, O.tint.ctx, O.glare.ctx, o, true);
+    // (GPU stage 5e: the streaks, the star's glare, the flashes and the tints are records in the world, blended by one pass of the card; the canvases are only for what it leaves: a streak bent by a lens, the explosions)
+    const D = this.ovOn(o) ? gpuOverlays() : null, OVL = D ? this.ovl || (this.ovl = new OverlayList()) : null, t0 = performance.now();
+    if (OVL) { OVL.clear(); OVL.begin(o.cam, R.w, R.h, R.focal, o.t || 0); }
+    this.OV = OVL;
+    try { this.overlays(O.lite.ctx, O.tint.ctx, O.glare.ctx, o, true); } finally { this.OV = null; }
     const u = this.ovUsed;
+    this.ovStats = { card: !!OVL, streaks: OVL ? OVL.ns : 0, glows: OVL ? OVL.ng : 0, tint: !!(OVL && OVL.tint), canvases: this.streaksOn.length + (u.glare ? 1 : 0) + (u.lite ? 1 : 0) + (u.tint ? 1 : 0), ms: 0 };
     for (const st of this.streaksOn) C.overlay(F, st.canvas, 'add', st.at);
     if (u.glare) C.overlay(F, O.glare.canvas, 'add', this.glareAt);
     if (u.lite) C.overlay(F, O.lite.canvas, 'add');
     if (u.tint) C.overlay(F, O.tint.canvas, 'over');
+    if (OVL && !OVL.empty && !D.overlays(OVL)) throw new Error('the overlays pass failed'); // (the processor's end draws them on canvases, as before)
+    this.ovStats.ms = +(performance.now() - t0).toFixed(3);
     // the picture's own effects (the app's picturePasses, on the card): SSAA's average down first, then bloom, FXAA, sharpening, and the palette over it all
     const done = { bloom: false, fxaa: false, sharpen: false, quant: false, ssaa: false, motionBlur: false };
     let G2 = F;
@@ -292,7 +311,7 @@ export class GraphicsRenderer extends SpaceRenderer {
   /** Whether the frame's end can be the card's: nothing left that reads the picture on the processor (a giant's air layers, ships in supercruise; the haze, the depth of field and night vision where the card can't do them). early: asked at lensFor, before the world-depth snapshot is known. */
   tailOnCard_ok(o, early = false) {
     const P = o.post, X = this.G && this.G.X;
-    if ((this.airFrame && !this.airCard) || (o.scShips && o.scShips.length > (P && P.leftovers === false ? 4 : STREAKS_MAX))) return false; // (4 with the leftovers off: stage 5b's own)
+    if ((this.airFrame && !this.airCard) || (o.scShips && o.scShips.length > (P && P.leftovers === false ? 4 : this.ovOn(o) ? OV.streaks : STREAKS_MAX))) return false; // (4 with the leftovers off: stage 5b's own; the card's overlays take as many as their list holds)
     if (o.nightVision && !X) return false;
     const depthFx = P.dof > 0 || (P.fog && (early ? this.airNow && this.airNow.k > 0.02 : this.worldZ || this.snapOn));
     if (depthFx && !X) return false;
@@ -611,19 +630,26 @@ export class GraphicsRenderer extends SpaceRenderer {
     return this.seaShareBuf;
   }
   /** The speeder's cues (wakes, spray, streaks) are blended over the frame on the card where it's the one GPU frame (laid in by depth with the rest, over the water). */
-  speedCues(o) { if (this.fxOn(o) && !this.fxOn(o, 'particles')) return; return this.fxOn(o) ? this.inFx(() => super.speedCues(o)) : this.F ? this.inBlend(() => super.speedCues(o)) : super.speedCues(o); }
+  speedCues(o) { if (this.fxOn(o) && !this.fxOn(o, 'particles')) return; return this.fxOr(o) ? this.inFx(() => super.speedCues(o)) : this.F ? this.inBlend(() => super.speedCues(o)) : super.speedCues(o); }
   /** Whether this frame's effects are the card's (o.post.raceFx: gpuFxWanted) and the card can draw them. */
   fxOn(o, part = null) { return !!(this.F && o.post && o.post.gpu && o.post.raceFx && this.G && this.G.X && gpuFx() && !(part && o.post.fxSkip && o.post.fxSkip.includes(part))); } // (part: one effect left out, for the checks that look at each on its own: o.post.fxSkip)
+  /**
+   * Whether the card's overlays take this frame (GPU stage 5e): the one GPU frame, o.post.overlays not false, the post passes and the particle drawer built. The orbit lines, wells, beams, dust, halos and burns are then
+   * recorded in the world (the particle list) and projected by the card, and the streaks, glare, flashes and tints are its own passes (gpu-overlays.js); off, the same drawers record blends as before.
+   */
+  ovOn(o) { return !!(this.F && o.post && o.post.gpu && o.post.overlays !== false && this.G && this.G.X && gpuFx()); }
+  /** The particle list takes the drawer's records this frame: a race's effects (raceFx) or the overlays' gate. */
+  fxOr(o) { return this.fxOn(o) || this.ovOn(o); }
   /** What fn records goes into the particle list (world space: the card projects it), not the blend layer. */
   inFx(fn) {
     const lay = this.layers(), R = this.R;
-    lay.fx.begin(this.o.cam, R.w, R.h, R.focal);
+    lay.fx.begin(this.o.cam, R.w, R.h, R.focal, R.w / 320);
     this.FX = lay.fx;
-    try { return fn(); } finally { this.FX = null; }
+    try { return this.timed(fn); } finally { this.FX = null; }
   }
-  /** The orbit lines and the gravity wells are blended over what's drawn (a layer, laid in before the hole and the models are drawn over them). */
-  orbits(o) { return this.inBlend(() => super.orbits(o)); }
-  wells(o) { this.inBlend(() => super.wells(o)); this.flushLayers(); }
+  /** The orbit lines and the gravity wells are blended over what's drawn (a layer, laid in before the hole and the models are drawn over them): rings in the particle list where the card takes them. */
+  orbits(o) { return this.fxOr(o) ? this.inFx(() => super.orbits(o)) : this.inBlend(() => super.orbits(o)); }
+  wells(o) { if (this.fxOr(o)) this.inFx(() => super.wells(o)); else this.inBlend(() => super.wells(o)); this.flushLayers(); }
   /**
    * A creature or a speck blends with the pixel under it. In the one GPU frame (GPU stage 5c) nothing comes back for that: a speck, a creature's dot and the glow of one that
    * shines are recorded as blends (the blend list, the card tests each against its depth and mixes it in), a creature's shape is drawn into the opaque layer, and one partly out of
@@ -666,10 +692,10 @@ export class GraphicsRenderer extends SpaceRenderer {
   station(o, st) { return this.F ? this.inOpaque(() => super.station(o, st)) : super.station(o, st); }
   rocks(o) { return this.F ? this.inOpaque(() => super.rocks(o)) : super.rocks(o); }
   cockpit(o) { return this.F ? this.inOpaque(() => super.cockpit(o)) : super.cockpit(o); }
-  plumes(o) { if (this.fxOn(o) && !this.fxOn(o, 'particles')) return; return this.fxOn(o) ? this.inFx(() => super.plumes(o)) : this.inBlend(() => super.plumes(o)); }
-  beams(o) { return this.inBlend(() => super.beams(o)); }
-  halos(o) { return this.inBlend(() => super.halos(o)); }
-  dust(o) { return this.inBlend(() => super.dust(o)); }
+  plumes(o) { if (this.fxOn(o) && !this.fxOn(o, 'particles')) return; return this.fxOr(o) ? this.inFx(() => super.plumes(o)) : this.inBlend(() => super.plumes(o)); }
+  beams(o) { return this.fxOr(o) ? this.inFx(() => super.beams(o)) : this.inBlend(() => super.beams(o)); }
+  halos(o) { return this.fxOr(o) ? this.inFx(() => super.halos(o)) : this.inBlend(() => super.halos(o)); }
+  dust(o) { return this.fxOr(o) ? this.inFx(() => super.dust(o)) : this.inBlend(() => super.dust(o)); }
   /** Whether any ship's shadow can fall on a ground this frame (a cheap look: close to the eye, with ground under it a few km down). */
   shadowsWould(o) {
     for (const m of [...(o.models || []), ...(o.casters || [])]) {
@@ -831,7 +857,9 @@ export class GraphicsRenderer extends SpaceRenderer {
     if (!G) return false;
     this.flushLayers();
     const R = this.R, store = G.store || (this.sceneStore || (this.sceneStore = new ModelStore()));
-    const plan = planScene(store, o, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes() });
+    // (the creatures' shapes are the card's too, GPU stage 5e: faded ones mixed in by their share; not where a giant's air is still marched on the processor, or with o.post.creatures off)
+    const fauna = !(this.airFrame && !this.airCard) && !(o.post && o.post.creatures === false) && !!this.leftoverX(o);
+    const plan = planScene(store, o, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes(), fauna });
     if (!plan) return false;
     const sent = plan.track ? true : sceneWorth(plan, G.cost); // (a race's track was handed over for the card by a session that knew it could: always sent)
     this.stats.gpuScene = { instances: plan.n, polys: plan.polys, box: plan.box, px: plan.px, sent, ok: false, uploads: 0, readbacks: 0, draws: plan.draws.length, track: plan.track ? { ...plan.track.stats, parts: plan.track.parts, bytes: plan.track.bytes, bakes: plan.track.bakes } : null };
@@ -842,6 +870,8 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.stats.gpuModels = +(performance.now() - t0).toFixed(2);
     Object.assign(this.stats.gpuScene, { ok: true, uploads: F ? F.counts.uploads - c0.uploads : 1, readbacks: F ? F.counts.readbacks - c0.readbacks : 1, meshUploads: G.last ? G.last.uploads : null, bytesUp: G.last ? G.last.bytes : null });
     for (const m of plan.on) if (m.flash > 0) this.flashes.push({ p: m.p, k: m.flash });
+    // (the creatures the card drew: their own light is still the processor's, recorded as blends)
+    for (const m of plan.on) if (m.mesh === 'fauna') { this.inBlend(() => this.faunaLight(m, o)); this.leftovers.fauna = (this.leftovers.fauna || 0) + 1; }
     if (plan.nRocks) this.rocksDone = true;
     // (what the card can't draw: the far stations' specks, the creatures, the points of light: here, over it)
     for (const st of plan.cpuStations) this.station(o, st);

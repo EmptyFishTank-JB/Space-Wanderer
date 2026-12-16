@@ -12,20 +12,24 @@
 // Gate: `gpuFxWanted` (src/render/gpu/context.js): RENDERER on GPU and a real card; `?gpufx=1` asks for it on a software one. Off, every drawer is the processor's, byte for byte as before.
 
 /** The card's limits: particles a frame (more are dropped, nearest first kept by the order they were recorded in). */
-export const FX = { discs: 12000, lines: 8000, floats: 12 };
+export const FX = { discs: 12000, lines: 8000, rings: 600, floats: 12, ringFloats: 16 };
+/** The halos' own numbers (render.js halos: the card reads them from here): the floor and ceiling of a halo's radius in render-scale pixels, and its radius from the lamp's size. */
+export const HALO = { floor: 2.8, ceil: 8, reach: 0.9, near: 1.5, iz: 1.03, back: 0.5, min: 0.004 };
+const NZ_MIX = 0.1; // (m: orbitSeg's near plane, 1e-4 km)
 
 /** The two kinds of particle record, 12 floats each (three vec4). */
 export class FxList {
   constructor() {
     this.D = new Float64Array(FX.floats * 256); this.nd = 0; // discs: [dx, dy, dz, rm][r, g, b, amp][zMin, cap, thr, mulK]
     this.L = new Float64Array(FX.floats * 256); this.nl = 0; // lines: [ax, ay, az, fade][bx, by, bz, w][r, g, b, zMin]
+    this.Rg = new Float64Array(FX.ringFloats * 64); this.nr = 0; // rings: [cx, cy, cz, alpha][Ax, Ay, Az, dash][Bx, By, Bz, n][r, g, b, zMin]  (a point of it: C + A cos a + B sin a)
     this.view = null;
     this.dropped = 0;
   }
-  get empty() { return this.nd === 0 && this.nl === 0; }
-  clear() { this.nd = 0; this.nl = 0; this.dropped = 0; }
-  /** The frame's camera: cam { p (world km), f, r, u }, the picture's width and height and the lens' focal length (pixels). */
-  begin(cam, W, H, FOCAL) { this.view = { p: cam.p, f: cam.f, r: cam.r, u: cam.u, W, H, FOCAL }; }
+  get empty() { return this.nd === 0 && this.nl === 0 && this.nr === 0; }
+  clear() { this.nd = 0; this.nl = 0; this.nr = 0; this.dropped = 0; }
+  /** The frame's camera: cam { p (world km), f, r, u }, the picture's width and height and the lens' focal length (pixels); scale: the render scale (W / 320), what the halos' floor and ceiling are in. */
+  begin(cam, W, H, FOCAL, scale = W / 320) { this.view = { p: cam.p, f: cam.f, r: cam.r, u: cam.u, W, H, FOCAL, scale }; }
   /**
    * A glowing disc, world km P, radius rm meters, color c (0..255), amplitude a, added in where nothing nearer stands (the radial falloff 1 - q of the processor's discs). The rest as the callers
    * keep them: zMin (the nearest it shows at, m), cap (the widest it is drawn, pixels), thr (the smallest it is drawn, pixels, under which it grows fainter instead: amplitude * pixels * mulK).
@@ -38,14 +42,43 @@ export class FxList {
     D[o + 4] = c[0]; D[o + 5] = c[1]; D[o + 6] = c[2]; D[o + 7] = a;
     D[o + 8] = zMin; D[o + 9] = cap; D[o + 10] = thr; D[o + 11] = mulK;
   }
-  /** A line from A to B (world km), color c, weight w, fading toward B (by 3/4 at the end) unless fade is false; cut at the near plane zMin (m). */
-  line(A, B, c, w, fade = true, zMin = 0.5) {
+  /**
+   * A line from A to B (world km), color c, weight w, fading toward B (by 3/4 at the end) unless fade is false; cut at the near plane zMin (m). mix: not added but mixed in, the pixel
+   * going toward c by w (an orbit line's, a beam's: render.js orbitSeg), no fade.
+   */
+  line(A, B, c, w, fade = true, zMin = 0.5, mix = false) {
     if (this.nl >= FX.lines) { this.dropped++; return; }
     if ((this.nl + 1) * FX.floats > this.L.length) { const g = new Float64Array(this.L.length * 2); g.set(this.L); this.L = g; }
     const cam = this.view, o = this.nl++ * FX.floats, L = this.L;
-    L[o] = (A[0] - cam.p[0]) * 1000; L[o + 1] = (A[1] - cam.p[1]) * 1000; L[o + 2] = (A[2] - cam.p[2]) * 1000; L[o + 3] = fade ? 1 : 0;
+    L[o] = (A[0] - cam.p[0]) * 1000; L[o + 1] = (A[1] - cam.p[1]) * 1000; L[o + 2] = (A[2] - cam.p[2]) * 1000; L[o + 3] = mix ? 2 : fade ? 1 : 0;
     L[o + 4] = (B[0] - cam.p[0]) * 1000; L[o + 5] = (B[1] - cam.p[1]) * 1000; L[o + 6] = (B[2] - cam.p[2]) * 1000; L[o + 7] = w;
     L[o + 8] = c[0]; L[o + 9] = c[1]; L[o + 10] = c[2]; L[o + 11] = zMin;
+  }
+  /** A line between two points given in the eye's own view space (m: x right, y up, z ahead), as dust() and the beams' tracers work them: the same record, the points turned to the eye-relative world. */
+  lineView(A, B, c, w, fade = true, zMin = 0.5, mix = false) {
+    const { f, r, u } = this.view, cam = this.view;
+    const W = (V) => [cam.p[0] + (r[0] * V[0] + u[0] * V[1] + f[0] * V[2]) * 0.001, cam.p[1] + (r[1] * V[0] + u[1] * V[1] + f[1] * V[2]) * 0.001, cam.p[2] + (r[2] * V[0] + u[2] * V[1] + f[2] * V[2]) * 0.001];
+    this.line(W(A), W(B), c, w, fade, zMin, mix);
+  }
+  /**
+   * A ring (an orbit's line, a gravity well's shell): the points C + A cos a + B sin a for a round the circle in n steps (world km; A and B are the vectors, radius in them), mixed in toward c by alpha
+   * as orbitSeg does, cut at the near plane. dash: a segment in every other pair is left out (the well's lowest line). The card makes the points itself: a ring is one record, not n lines.
+   */
+  ring(C, A, B, c, alpha, n = 180, dash = false, zMin = NZ_MIX) {
+    if (this.nr >= FX.rings) { this.dropped++; return; }
+    if ((this.nr + 1) * FX.ringFloats > this.Rg.length) { const g = new Float64Array(this.Rg.length * 2); g.set(this.Rg); this.Rg = g; }
+    const cam = this.view, o = this.nr++ * FX.ringFloats, G = this.Rg;
+    G[o] = (C[0] - cam.p[0]) * 1000; G[o + 1] = (C[1] - cam.p[1]) * 1000; G[o + 2] = (C[2] - cam.p[2]) * 1000; G[o + 3] = alpha;
+    G[o + 4] = A[0] * 1000; G[o + 5] = A[1] * 1000; G[o + 6] = A[2] * 1000; G[o + 7] = dash ? 1 : 0;
+    G[o + 8] = B[0] * 1000; G[o + 9] = B[1] * 1000; G[o + 10] = B[2] * 1000; G[o + 11] = n;
+    G[o + 12] = c[0]; G[o + 13] = c[1]; G[o + 14] = c[2]; G[o + 15] = zMin;
+  }
+  /**
+   * The halo round a lit lamp (render.js halos): world km P, the lamp's own size (m), the hue c at full strength, the level a (the distance's fade in it), added where nothing nearer stands: a disc of a radius made
+   * from the size seen from here (floor and ceiling in render-scale pixels, HALO), its light falling off as a (1 - q)^2 / (1 + 3 q), q the squared share of the radius.
+   */
+  halo(P, size, c, a) {
+    this.disc(P, size, c, a * 0.7, HALO.near, -HALO.ceil, HALO.floor, 0);
   }
   /**
    * The same particles as the processor drew them (render.js plumes(), speedcues.js): projected and rasterized on the CPU into a BlendList (BL.disc, BL.add), pixel for pixel, by the
@@ -58,6 +91,7 @@ export class FxList {
       const o = i * FX.floats, dx = D[o], dy = D[o + 1], dz = D[o + 2], rm = D[o + 3];
       const z = dx * f[0] + dy * f[1] + dz * f[2];
       if (z < D[o + 8]) continue;
+      if (D[o + 9] < 0) { this.haloBlend(BL, o, z); nd++; continue; } // (a lamp's halo: its own falloff, laid pixel by pixel)
       const sx = W / 2 + (FOCAL * (dx * r[0] + dy * r[1] + dz * r[2])) / z, sy = H / 2 - (FOCAL * (dx * u[0] + dy * u[1] + dz * u[2])) / z;
       const pr = Math.min(D[o + 9], (FOCAL * rm) / z), thr = D[o + 10], a = D[o + 7];
       if (sx < -pr || sy < -pr || sx > W + pr || sy > H + pr) continue;
@@ -66,9 +100,10 @@ export class FxList {
       nd++;
     }
     for (let i = 0; i < this.nl; i++) {
-      const o = i * FX.floats, c = [L[o + 8], L[o + 9], L[o + 10]], zMin = L[o + 11], wt = L[o + 7], fade = L[o + 3] > 0.5;
+      const o = i * FX.floats, c = [L[o + 8], L[o + 9], L[o + 10]], zMin = L[o + 11], wt = L[o + 7], fade = L[o + 3] > 0.5 && L[o + 3] < 1.5, mix = L[o + 3] > 1.5;
       const view = (q) => [L[o + q] * r[0] + L[o + q + 1] * r[1] + L[o + q + 2] * r[2], L[o + q] * u[0] + L[o + q + 1] * u[1] + L[o + q + 2] * u[2], L[o + q] * f[0] + L[o + q + 1] * f[1] + L[o + q + 2] * f[2]];
       let A = view(0), B = view(4);
+      if (mix) { this.mixBlend(BL, A, B, c, wt, zMin); nl++; continue; }
       if (A[2] < zMin && B[2] < zMin) continue;
       if (A[2] < zMin || B[2] < zMin) { const s = (zMin - A[2]) / (B[2] - A[2]), X = [A[0] + (B[0] - A[0]) * s, A[1] + (B[1] - A[1]) * s, zMin]; if (A[2] < zMin) A = X; else B = X; }
       const ax = W / 2 + (FOCAL * A[0]) / A[2], ay = H / 2 - (FOCAL * A[1]) / A[2], bx = W / 2 + (FOCAL * B[0]) / B[2], by = H / 2 - (FOCAL * B[1]) / B[2];
@@ -81,7 +116,65 @@ export class FxList {
         BL.add(x, y, izA + (izB - izA) * t, c, wt * (fade ? 1 - t * 0.75 : 1));
       }
     }
+    const G = this.Rg;
+    for (let i = 0; i < this.nr; i++) {
+      const o = i * FX.ringFloats, n = G[o + 11], c = [G[o + 12], G[o + 13], G[o + 14]], dash = G[o + 7] > 0.5;
+      const at = (a) => {
+        const ca = Math.cos(a), sa = Math.sin(a), x = G[o] + G[o + 4] * ca + G[o + 8] * sa, y = G[o + 1] + G[o + 5] * ca + G[o + 9] * sa, z = G[o + 2] + G[o + 6] * ca + G[o + 10] * sa;
+        return [x * r[0] + y * r[1] + z * r[2], x * u[0] + y * u[1] + z * u[2], x * f[0] + y * f[1] + z * f[2]];
+      };
+      let prev = at(0);
+      for (let k = 1; k <= n; k++) {
+        const P = at((k / n) * Math.PI * 2);
+        if (!(dash && k % 4 >= 2)) this.mixBlend(BL, prev, P, c, G[o + 3], G[o + 15]);
+        prev = P;
+      }
+      nl++;
+    }
     return { discs: nd, lines: nl };
+  }
+  /** One halo as the processor laid it (render.js halos' loop): the disc's pixels each added by the halo's own falloff. */
+  haloBlend(BL, o, z) {
+    const v = this.view, D = this.D, { f, r, u, W, H, FOCAL, scale } = v, dx = D[o], dy = D[o + 1], dz = D[o + 2];
+    const vx = dx * r[0] + dy * r[1] + dz * r[2], vy = dx * u[0] + dy * u[1] + dz * u[2];
+    const cx = W / 2 + (FOCAL * vx) / z, cy = H / 2 - (FOCAL * vy) / z, rad = Math.min(-D[o + 9] * scale, Math.max(D[o + 10] * scale, (FOCAL * HALO.reach * D[o + 3]) / z));
+    if (cx < -rad || cy < -rad || cx > W + rad || cy > H + rad) return;
+    const iz = (1 / (z - HALO.back)) * HALO.iz, hc = [D[o + 4], D[o + 5], D[o + 6]], a = D[o + 7];
+    const x0 = Math.max(0, Math.floor(cx - rad)), x1 = Math.min(W - 1, Math.ceil(cx + rad)), y0 = Math.max(0, Math.floor(cy - rad)), y1 = Math.min(H - 1, Math.ceil(cy + rad));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const q = ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2) / (rad * rad);
+      if (q >= 1) continue;
+      const w = (a * (1 - q) * (1 - q)) / (1 + 3 * q);
+      if (w < HALO.min) continue;
+      BL.add(x, y, iz, hc, w);
+    }
+  }
+  /** A piece of a mixed line (render.js orbitSeg: view-space meters, cut at the near plane zNear, then to the screen, stepped a pixel at a time, the pixel toward c by a), recorded on the blend list. */
+  mixBlend(BL, A, B, c, a, zNear = NZ_MIX) {
+    const { W, H, FOCAL } = this.view;
+    if (A[2] < zNear && B[2] < zNear) return;
+    if (A[2] < zNear || B[2] < zNear) { const s = (zNear - A[2]) / (B[2] - A[2]), X = [A[0] + (B[0] - A[0]) * s, A[1] + (B[1] - A[1]) * s, zNear]; if (A[2] < zNear) A = X; else B = X; }
+    let ax = W / 2 + (FOCAL * A[0]) / A[2], ay = H / 2 - (FOCAL * A[1]) / A[2], bx = W / 2 + (FOCAL * B[0]) / B[2], by = H / 2 - (FOCAL * B[1]) / B[2];
+    if ((ax < 0 && bx < 0) || (ay < 0 && by < 0) || (ax >= W && bx >= W) || (ay >= H && by >= H)) return;
+    let iza = 1 / A[2], izb = 1 / B[2];
+    {
+      let t0 = 0, t1 = 1;
+      const dx = bx - ax, dy = by - ay;
+      for (const [p, q] of [[-dx, ax], [dx, W - 1 - ax], [-dy, ay], [dy, H - 1 - ay]]) {
+        if (p === 0) { if (q < 0) return; continue; }
+        const rr = q / p;
+        if (p < 0) { if (rr > t1) return; if (rr > t0) t0 = rr; } else { if (rr < t0) return; if (rr < t1) t1 = rr; }
+      }
+      const za = iza, zb = izb;
+      [ax, ay, bx, by] = [ax + dx * t0, ay + dy * t0, ax + dx * t1, ay + dy * t1];
+      [iza, izb] = [za + (zb - za) * t0, za + (zb - za) * t1];
+    }
+    const n = Math.min(1400, Math.max(1, Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(by - ay)))));
+    for (let s = 0; s <= n; s++) {
+      const t2 = s / n, x = Math.floor(ax + (bx - ax) * t2), y = Math.floor(ay + (by - ay) * t2);
+      if (x < 0 || y < 0 || x >= W || y >= H) continue;
+      BL.lerp(x, y, iza + (izb - iza) * t2, c, a);
+    }
   }
 }
 

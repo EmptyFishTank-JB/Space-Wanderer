@@ -64,6 +64,16 @@ open with what's wrong).
   ground's own world (`drawSteps` of a world the card did not take). **Still processor work, though no longer a readback:** a creature's *shape* is
   rasterized by the processor into the opaque layer (and its dots and glow are recorded as blends); moving the creatures' meshes into the models pass is the next step for them (a
   blend mode with an alpha in that pass would also do the faded ones there). Ships past six at once and their shadows over water stay as stage 5b left them.
+  **Stage 5e, the flight frame's remaining processor-drawn layers (2026-12-16):** supercruise streaks (one record a ship, an instanced quad, depth-tested per pixel), creatures' shapes (instances of
+  the models' pass; the faded ones mixed in on the card by their share, the depth left alone; the giant's air's per-model light as before), lamp halos (a disc kind of `FxList`), orbit lines and wells
+  (rings: centre and two vectors), beams and tracers and dust (world segments, mixed or added), the star's glare, flashes and a charging glow (glows in the world, the glare tested by the frame's depth)
+  and the tints (one pass from their numbers) are the card's, projected from the camera's axes in uniforms (nothing 320 x 180; a second eye is another set), zero readbacks. Gate: the one GPU frame,
+  `o.post.overlays` / `o.post.creatures` not false (the parity page's before), the drawers built; else the same drawers record blends and canvases. `src/flight/gpu-overlays*.js`, `gpu-fx*.js` (rings,
+  mixed lines, halos), `gpu-models*.js` (fauna, fade), `tests/gpu-overlays.test.mjs` (12), `node tools/gpu-parity.mjs overlays`, pictures and the table `docs/gpu-overlays/`. SwiftShader 1x / 2x: KB
+  uploaded a frame 3,053 / 11,384 -> 779 / 2,239 (nine streaks), 4,554 -> 2,760 (glare, 2x), 2,974 -> 1,891 (orbits, 2x), 3,416 -> 2,240 (beams, 2x), 693 -> 634 (creatures), halos 1,116 -> 1,163 (even);
+  processor ms in the layers and overlays 12.9 / 27.3 -> 0.8 / 0.7 (streaks), 7.7 -> 0.6 (orbits, 2x), 11.8 -> 5.6 (glare, 2x), 2.1 -> 0.5 (creatures); syncs and readbacks none either way; within 8 levels
+  of the processor's over 97 to 99.9% (glare 89 to 93%: the processor's tint canvas loses the bands' color to 8-bit alpha). Frame times SwiftShader only. **Left:** the explosions' canvas (`boom`), a streak
+  bent by a lens (a canvas), the specks and far points, the cockpit, the herds; the halos' records (48 bytes a disc) could be 16 for a halo; a real card's times untaken.
   **Stage 5d, a giant's air and its lightning on the card (2026-12-16):** any frame in a gas giant's air (Mavis 1102 from 600 km down through the deck, aerostat, ships, creatures and storm) stays
   on the card: `stats.gpuFrame.syncs` is empty and nothing is read back. The volume march is haze.js's own volume in GLSL (`src/flight/gpu-air-glsl.js`; `gpu-air.js` packs what it reads,
   `gpu-air-draw.js` draws: a draw a step layer over the grid of rays, 49 layers, each layer's steps copied on the card into array textures, then one pass over the frame reading its depth;
@@ -187,10 +197,9 @@ in the whole game, and what each would take (sizes are rough, a *step* being abo
 - **The flight frame** (`src/flight/render.js`, `render-post.js`). On the card now: worlds, giants, water worlds, rings, black holes, models and rocks, the race track, the near sea and
   ground, the post effects, the frame's end, and (stage 5c) belt haze, lights, neutron jets, specks and dots, supercruise streaks. Still the processor's: **worlds the card did not take** (the ground's own
   world: `drawSteps`); **a giant's air** is the card's too (stage 5d: the march, the lightning and the fog by depth), what is left of it is the per-model light from the air (one
-  `lightAt` sample a hull, not per pixel) and the rings the ring pass cannot hold; **the creatures' shapes** (rasterized into a layer, laid in by depth: no readback but processor work: move `faunaMesh` into the models
-  pass); **the layers' own drawers**: the far stations' and ships' specks, the cockpit's struts and visor, the rocks' far points, the herds, the orbit lines and wells, the thrusters'
-  glow, the beams and the dust and the halos are *recorded* by the processor (`inOpaque`, `inBlend`) and replayed by the card: each should become an instanced draw (points and
-  discs are one pass already; the orbit lines want a line pass, the cockpit its own mesh in the models pass); ships' shadows over water and past six at once; `lensFor`'s bent models
+  `lightAt` sample a hull, not per pixel) and the rings the ring pass cannot hold; **the layers' own drawers**: the far stations' and ships' specks, the cockpit's struts and visor, the rocks' far points and the herds are *recorded* by the processor
+  (`inOpaque`, `inBlend`) and replayed by the card (the creatures' shapes, the orbit lines and wells, the thrusters' glow, the beams, the dust, the halos, the streaks, the glare, the flashes and the tints are
+  the card's own since stage 5e, below); what is left to move is the cockpit's own mesh in the models pass and the specks as one points pass, the explosions (`boom`, still a canvas); ships' shadows over water and past six at once; `lensFor`'s bent models
   (a black hole's lens bending ships) are drawn by the processor. One bug-class to keep in mind: every pass that reads the processor's raster first (`F.upload`) is a processor
   frame in disguise; `stats.gpuFrame.syncs` and `readbacks` must stay at 0 for a flight frame, and a test should say so per scene.
 - **The interiors and the walking raster (stage 7)** (`src/walk/raster.js`, `render.js`, the rooms, crowd, furniture): a software rasterizer at the picture's size; the biggest piece left.

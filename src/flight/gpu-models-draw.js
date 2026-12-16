@@ -191,13 +191,21 @@ export class GpuModels {
     bind(SAMPLERS.uInst, this.inst); bind(SAMPLERS.uAtlas, this.atlas); bind(SAMPLERS.uRects, this.rects); bind(SAMPLERS.uBaseZ, F.read().z);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
     gl.uniform1i(u.uDyn, 0);
+    let faded = false;
     plan.draws.forEach((d, i) => {
       const g = gm[i];
+      if (d.faded && !faded) {
+        // (the creatures coming out of the haze, after the rest: mixed in by their share, the frame's depth left as it was)
+        faded = true;
+        gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
+        gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+      }
       bind(SAMPLERS.uPoly, g.tex);
       gl.bindVertexArray(g.vao);
       gl.uniform1i(u.uBase, d.first);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, g.n, d.count);
     });
+    if (faded) { gl.disable(gl.BLEND); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); }
     if (this.dyn) {
       bind(SAMPLERS.uPoly, this.dyn.tex);
       gl.bindVertexArray(this.dyn.vao);
