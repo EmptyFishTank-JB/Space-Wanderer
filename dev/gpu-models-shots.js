@@ -11,6 +11,7 @@ import { skyFor } from '../src/render/sky.js';
 import { stageOf } from '../src/flight/menustages.js';
 import { CLASSES } from '../src/flight/traffic.js';
 import { relicFrame } from '../src/flight/charon.js';
+import { speedMeshOf } from '../src/flight/speedermesh.js';
 
 const D2R = Math.PI / 180;
 const cls = (id) => CLASSES.find((c) => c.id === id);
@@ -74,6 +75,31 @@ export async function modelShots(data) {
     const models = [mk(0, 'kestrel', -30, 6, 150), mk(1, 'courser', 22, -4, 120, { thrust: 1, flash: 0.35 }), mk(2, 'linnet', 8, 14, 90), mk(3, 'wren', -12, -9, 60), mk(4, 'tern', 40, 20, 220), mk(5, 'mule', -60, 2, 260, { dark: true, thrust: 0 }), mk(6, 'latchwing', 2, -2, 300, { gearDown: false, pose: { gear: false, scoop: true, vector: 0.4, roll: 0.3 } })];
     const rounds = [0, 1, 2, 3, 4, 5].map((i) => ({ p: ahead(cam, -20 + i * 9, 2 - i, 60 + i * 12), d: v3.norm(v3.add(cam.f, v3.mul(cam.r, 0.1 * (i - 2.5)))), len: 0.012, c: i % 2 ? [255, 120, 80] : [120, 200, 255], big: i % 3 === 0 }));
     out.push({ name: 'dogfight', why: 'a dogfight: seven ships (a built hull with its drives swiveled, a derelict), rounds and a hit flash over Earth', t: 12.5, scene, opts: (t) => ({ scene, sky, cam, t, models, rounds, orbits: false }) });
+  }
+  // racers' opaque canopies in the sun (the glass's gloss, GLASS_SPEC): a grid of four hover racers and a saucer, each turned so that its canopy's facets mirror the star to the eye by a few degrees more or less
+  {
+    const cam = far(B, 'earth', 3.6, 55), mk = (i, craft, r, u, f, tilt) => {
+      const p = ahead(cam, r, u, f), Ld = v3.norm(v3.mul(p, -1)), Vd = v3.norm(v3.sub(cam.p, p)), Hd = v3.norm(v3.add(Ld, Vd));
+      const up = v3.norm(v3.add(Hd, v3.mul(cam.r, tilt))), dir = v3.norm(v3.cross(up, cam.f));
+      return { id: `canopy${i}`, mesh: 'speeder', craft, tint: i % 5, p, ...ortho(dir, up), fr: null, thrust: 0.4, skip: ['cockpit', 'cabin'] };
+    };
+    const models = [mk(0, 'hover-racer', -14, 5, 55, -0.12), mk(1, 'hover-racer', 4, 5, 55, 0), mk(2, 'hover-racer', 22, 5, 55, 0.12), mk(3, 'hover-racer', -6, -8, 42, 0.05), mk(4, 'hover-saucer', 16, -8, 46, 0)];
+    out.push({ name: 'racerCanopy', why: 'four hover racers and a saucer in sunlight, each with its opaque canopy turned to the star (skip: cockpit, cabin, as a rival beyond the nearest two has them): the glass\'s glint and rim, GLASS_SPEC', t: 12.5, scene, opts: (t) => ({ scene, sky, cam, t, models, orbits: false }) });
+  }
+  // one racer close, its canopy a good many pixels: the glass alone decides the comparison. Each is turned so that its biggest upward pane's normal is `off` radians from the mirror of the star to the eye (0: the glint at its peak)
+  {
+    const cam = far(B, 'earth', 3.6, 55), glass = speedMeshOf({ mesh: 'speeder', craft: 'hover-racer', skip: ['cockpit', 'cabin'] }).filter((q) => q.kind === 'glass' && q.n && q.n[2] > 0.3);
+    const area = (q) => v3.len(v3.cross(v3.sub(q.pts[1], q.pts[0]), v3.sub(q.pts[2], q.pts[0]))), pane = glass.reduce((a, q) => (area(q) > area(a) ? q : a));
+    const turn = (v, ax, a) => v3.add(v3.add(v3.mul(v, Math.cos(a)), v3.mul(v3.cross(ax, v), Math.sin(a))), v3.mul(ax, v3.dot(ax, v) * (1 - Math.cos(a))));
+    const mk = (i, r, u, f, off) => {
+      const p = ahead(cam, r, u, f), Ld = v3.norm(v3.mul(p, -1)), Vd = v3.norm(v3.sub(cam.p, p)), Hd = v3.norm(v3.add(Ld, Vd));
+      const fr0 = ortho(cam.r, cam.u), n0 = v3.add(v3.add(v3.mul(fr0.f, pane.n[0]), v3.mul(fr0.r, pane.n[1])), v3.mul(fr0.u, pane.n[2])); // (the pane's normal in the world with the craft nose to the right)
+      const ax = v3.cross(n0, Hd), sa = v3.len(ax), ang = Math.atan2(sa, v3.dot(n0, Hd)), k = sa > 1e-9 ? v3.mul(ax, 1 / sa) : cam.f;
+      const pp = v3.norm(v3.cross(Hd, cam.f)), spin = (v) => turn(turn(v, k, ang), pp, off);
+      return { id: `close${i}`, mesh: 'speeder', craft: 'hover-racer', tint: 2 + i, p, f: spin(fr0.f), r: spin(fr0.r), u: spin(fr0.u), fr: null, thrust: 0.4, skip: ['cockpit', 'cabin'] };
+    };
+    const models = [mk(0, -5.5, 1, 17, 0), mk(1, 5.5, 1, 17, 0.3)];
+    out.push({ name: 'racerCanopyClose', why: 'a hover racer 17 m off with its big canopy pane on the mirror angle to the star (the glint at its peak), and one turned 17 degrees off it: the glass\'s glint and rim over many pixels (GLASS_SPEC)', t: 12.5, scene, opts: (t) => ({ scene, sky, cam, t, models, orbits: false }) });
   }
   // the rover on a surface (Mars): its wheels turned and rolling, its headlights, the ground drawn by the processor
   {

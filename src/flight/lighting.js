@@ -70,3 +70,53 @@ float lsSunSoft(float lam) {
   return x;
 }
 `;
+
+/**
+ * The gloss on a hull's glass (the canopy, drawn as one opaque, tinted patch a face, kind 'glass': render.js model(), gpu-models-glsl.js): a sun glint, Blinn-Phong, and a faint sky rim.
+ *   glint  k * sun * sunSoft(n.L) * (n.H)^power, H the half vector of the sun L and the view V (both unit, from the face to the star and to the eye): peaks where the face mirrors the star to the eye, falls to nothing
+ *          within a few degrees of it (power 48: half at about 10 degrees), and is feathered by sunSoft at the terminator, so a face turned from the star has none and nothing has an edge. Added in the picture's units (0..255) in `tint`.
+ *   rim    rim * env * (1 - n.V)^rimPower, in rimTint: what a pane gives back of the sky at a graze, so glass on the night side still reads as glass. env is the surroundings' light, as the glass has it.
+ * Angles and unit vectors only, never a pixel: the same at any render scale. GLSL_GLASS is the twin the card's shader takes (gpu-models-glsl.js), built from these numbers.
+ */
+export const GLASS_SPEC = { k: 0.42, power: 48, tint: [255, 248, 232], rim: 0.1, rimPower: 3, rimTint: [150, 195, 235] };
+
+/** The glint's strength (0..k) on a face of normal n, the sun at L (unit, to the star), the eye at V (unit, to the eye), the star's share `sun`. */
+export function glassGlint(n, L, V, sun = 1) {
+  const hx = L[0] + V[0], hy = L[1] + V[1], hz = L[2] + V[2], hl = Math.hypot(hx, hy, hz);
+  if (hl < 1e-6) return 0;
+  const nh = (n[0] * hx + n[1] * hy + n[2] * hz) / hl;
+  if (nh <= 0) return 0;
+  return GLASS_SPEC.k * sun * sunSoft(n[0] * L[0] + n[1] * L[1] + n[2] * L[2]) * Math.pow(Math.min(1, nh), GLASS_SPEC.power);
+}
+/** The rim's strength (0..rim) of a face of normal n seen from V, in the light `env` (1: as in the open). */
+export function glassRim(n, V, env = 1) {
+  const nv = Math.min(1, Math.max(0, n[0] * V[0] + n[1] * V[1] + n[2] * V[2]));
+  return GLASS_SPEC.rim * env * Math.pow(1 - nv, GLASS_SPEC.rimPower);
+}
+/** What the gloss adds to a glass face's color ([r, g, b], picture units, to be added to the lit glass and clamped by the raster). */
+export function glassGloss(n, L, V, sun = 1, env = 1) {
+  const g = glassGlint(n, L, V, sun), r = glassRim(n, V, env), T = GLASS_SPEC.tint, R = GLASS_SPEC.rimTint;
+  return [T[0] * g + R[0] * r, T[1] * g + R[1] * r, T[2] * g + R[2] * r];
+}
+
+const gf = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
+const gv = (c) => `vec3(${c.map(gf).join(', ')})`;
+/** The same, in GLSL: lsGlassGloss(n, L, V, sun, env), after GLSL_LIGHT (it takes lsSunSoft). */
+export const GLSL_GLASS = `
+#define GS_K ${gf(GLASS_SPEC.k)}
+#define GS_POWER ${gf(GLASS_SPEC.power)}
+#define GS_TINT ${gv(GLASS_SPEC.tint)}
+#define GS_RIM ${gf(GLASS_SPEC.rim)}
+#define GS_RIM_POWER ${gf(GLASS_SPEC.rimPower)}
+#define GS_RIM_TINT ${gv(GLASS_SPEC.rimTint)}
+vec3 lsGlassGloss(vec3 n, vec3 L, vec3 V, float sun, float env) {
+  vec3 h = L + V;
+  float hl = length(h), g = 0.0;
+  if (hl >= 1e-6) {
+    float nh = dot(n, h) / hl;
+    if (nh > 0.0) g = GS_K * sun * lsSunSoft(dot(n, L)) * pow(min(1.0, nh), GS_POWER);
+  }
+  float r = GS_RIM * env * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), GS_RIM_POWER);
+  return GS_TINT * g + GS_RIM_TINT * r;
+}
+`;

@@ -9,7 +9,7 @@
 import { LIGHT, KIND, TAG, MODE, FLAG, PT, IT, ROW } from './gpu-models.js';
 import { NEAR } from '../walk/raster.js';
 import { STATION } from './world3d.js';
-import { GLSL_LIGHT } from './lighting.js';
+import { GLSL_LIGHT, GLSL_GLASS } from './lighting.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 const v3 = (c) => `vec3(${c.map(f).join(', ')})`;
@@ -43,6 +43,7 @@ precision highp int;
 precision highp sampler2D;
 ${HEAD}
 ${GLSL_LIGHT}
+${GLSL_GLASS}
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec2 aUV;
 layout(location = 2) in float aPoly;
@@ -195,7 +196,7 @@ void main() {
         else if (tag == TAG_GLOW) col = c * (0.35 + 0.65 * (0.5 + 0.5 * sin(uPhA.y - i_)));
         else if (tag == TAG_SPARKLE) col = c * (0.45 + 0.55 * pow(max(0.0, sin(ph23 + i_)), 10.0));
         else if (tag == TAG_BEACON || tag == TAG_NAV) col = c * (0.3 + 0.7 * lsSoftOn(sin3, -0.25, 0.25));
-      } else if (kind == KIND_GLASS) col = c * (L_GLASS_BASE + L_GLASS_SUN * max(0.0, dot(nn, L)) * sun) * env;
+      } else if (kind == KIND_GLASS) col = c * (L_GLASS_BASE + L_GLASS_SUN * max(0.0, dot(nn, L)) * sun) * env + lsGlassGloss(nn, L, normalize(q - cullP * sc), sun, env); // (the gloss: GLASS_SPEC, lighting.js; from the face's own point, as render.js model() has it)
       else col = c * (amb + (1.0 - amb) * max(0.0, dot(nn, L)) * sun + (top != 0.0 ? top * max(0.0, dot(nn, U)) : 0.0));
       // a derelict: its lights dead (a beacon now and then, red), its hull scorched dark
       if (dark) col = kind == KIND_LAMP ? (tag == TAG_BEACON && sin11 > 0.85 ? C_DERELICT_BEACON : C_DERELICT_DEAD) : col * L_DARK_HULL;

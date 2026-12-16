@@ -11,6 +11,7 @@ import { COST } from '../src/flight/gpu-models.js';
 import { drawPicture } from '../src/render/film.js';
 import { W as W0, H as H0 } from '../src/render/gfx.js';
 import { modelShots } from './gpu-models-shots.js';
+import { GLASS_SPEC } from '../src/flight/lighting.js';
 
 const median = (a) => { const s = a.filter((x) => x != null).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : null; };
 const tick = () => new Promise((ok) => setTimeout(ok, 0));
@@ -148,6 +149,30 @@ export async function installModelsParity() {
     let nz = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - g[i]) + Math.abs(a[i + 1] - g[i + 1]) + Math.abs(a[i + 2] - g[i + 2]) > 8) nz++;
     return { out, canvasDiff: nz, raster: compare(A, G, null) };
   }
-  window.parityModels = { worst, run, picture, showAlone, lost, planAt, SHOTS: shots.map((s) => s.name), why: Object.fromEntries(shots.map((s) => [s.name, s.why])) };
+  /**
+   * The glass's gloss on the card alone (GLASS_SPEC): the card's frame of a shot against the processor's with the gloss off (its k and rim zeroed for that frame), and against the processor's with it on.
+   * Off: the card is the brighter over the glass (pixels lifted by more than 24 levels, the largest lift); on: they agree as every shot does, and the processor's own gloss lifts the same pixels (`darker` counts the card's lifts it does not: edge pixels, reported only). Returns the shares within 8 levels each way and those counts.
+   */
+  function glassOnly(name = 'racerCanopyClose') {
+    gpuDecide('gpu', location.search);
+    const shot = shots.find((x) => x.name === name), keep = { k: GLASS_SPEC.k, rim: GLASS_SPEC.rim };
+    for (let i = 0; i < 2; i++) frame(gp, shot, 1, true, 'gp', true);
+    const G = snap(gp);
+    let on, off;
+    try {
+      for (let i = 0; i < 2; i++) frame(sw, shot, 1, false, 'sw'); on = snap(sw);
+      GLASS_SPEC.k = 0; GLASS_SPEC.rim = 0;
+      for (let i = 0; i < 2; i++) frame(sw, shot, 1, false, 'sw'); off = snap(sw);
+    } finally { GLASS_SPEC.k = keep.k; GLASS_SPEC.rim = keep.rim; }
+    let lifted = 0, maxLift = 0, darker = 0;
+    const lum = (B, o) => B.bytes[o] + B.bytes[o + 1] + B.bytes[o + 2];
+    for (let k = 0; k < G.w * G.h; k++) {
+      const o = k * 4, d = lum(G, o) - lum(off, o);
+      if (d > 24) { lifted++; maxLift = Math.max(maxLift, d / 3); if (lum(on, o) - lum(off, o) <= 24) darker++; } // (darker: lifted on the card that the processor's own gloss does not lift)
+    }
+    const cOn = compare(on, G, null), cOff = compare(off, G, null);
+    return { onLe8: cOn.le8, offLe8: cOff.le8, lifted, maxLift, darker };
+  }
+  window.parityModels = { glassOnly, worst, run, picture, showAlone, lost, planAt, SHOTS: shots.map((s) => s.name), why: Object.fromEntries(shots.map((s) => [s.name, s.why])) };
   window.parityModelsReady = true;
 }
