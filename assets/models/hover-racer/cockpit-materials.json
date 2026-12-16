@@ -2,55 +2,69 @@
   "format": "hover-racer-cockpit-materials",
   "version": 1,
   "materials": {
+    "accent_light": {
+      "label": "Accent light",
+      "color": "#59e7ff",
+      "emissive": true,
+      "player": "light"
+    },
     "amber_glow": {
       "label": "Amber glow",
       "color": "#ffbf50",
       "emissive": true
     },
     "board_boost": {
-      "label": "A board's switches, dials and lettering",
-      "color": "#63564c",
+      "label": "A board's switches, dials and signs",
+      "color": "#504e52",
       "texture": "cockpit_board_boost.png"
     },
     "board_breakers": {
-      "label": "A board's switches, dials and lettering",
-      "color": "#4f5155",
+      "label": "A board's switches, dials and signs",
+      "color": "#4a4c50",
       "texture": "cockpit_board_breakers.png"
     },
     "board_main": {
-      "label": "A board's switches, dials and lettering",
-      "color": "#404549",
+      "label": "A board's switches, dials and signs",
+      "color": "#47494b",
       "texture": "cockpit_board_main.png"
     },
     "board_overhead": {
-      "label": "A board's switches, dials and lettering",
-      "color": "#6c6863",
+      "label": "A board's switches, dials and signs",
+      "color": "#53565a",
       "texture": "cockpit_board_overhead.png"
     },
     "board_port": {
-      "label": "A board's switches, dials and lettering",
-      "color": "#4a4d50",
+      "label": "A board's switches, dials and signs",
+      "color": "#4a4c4f",
       "texture": "cockpit_board_port.png"
     },
     "board_skids": {
-      "label": "A board's switches, dials and lettering",
-      "color": "#717372",
+      "label": "A board's switches, dials and signs",
+      "color": "#727473",
       "texture": "cockpit_board_skids.png"
     },
     "board_stbd": {
-      "label": "A board's switches, dials and lettering",
-      "color": "#4b4d51",
+      "label": "A board's switches, dials and signs",
+      "color": "#4a4c50",
       "texture": "cockpit_board_stbd.png"
     },
     "board_throttle": {
-      "label": "A board's switches, dials and lettering",
-      "color": "#545558",
+      "label": "A board's switches, dials and signs",
+      "color": "#58595b",
       "texture": "cockpit_board_throttle.png"
+    },
+    "canvas": {
+      "label": "Canvas",
+      "color": "#737361"
     },
     "dial_paint": {
       "label": "Dial paint",
       "color": "#e7f6ff",
       "emissive": true
+    },
+    "grease": {
+      "label": "Grease",
+      "color": "#4b302d"
     },
     "green_glow": {
       "label": "Green glow",
@@ -69,14 +83,10 @@
       "label": "Mechanical",
       "color": "#79797a"
     },
-    "needle_glow": {
-      "label": "Needle glow",
-      "color": "#ffa638",
-      "emissive": true
-    },
     "orange": {
       "label": "Orange",
-      "color": "#ef972c"
+      "color": "#ef972c",
+      "player": "paint"
     },
     "pale": {
       "label": "Pale",
@@ -85,6 +95,10 @@
     "panel": {
       "label": "Panel",
       "color": "#404348"
+    },
+    "rag": {
+      "label": "Rag",
+      "color": "#8a403a"
     },
     "recess": {
       "label": "Recess",
@@ -121,12 +135,16 @@
     },
     "seat": {
       "label": "Seat",
-      "color": "#7c5f45"
+      "color": "#6c6d6f"
     },
     "sight_glass": {
       "label": "Sight glass",
       "color": "#b3e1e7",
       "alpha": 0.3
+    },
+    "sky": {
+      "label": "Sky",
+      "color": "#4b6385"
     },
     "soft_black": {
       "label": "Soft black",
@@ -138,20 +156,28 @@
     },
     "stitch": {
       "label": "Stitch",
-      "color": "#ce8938"
+      "color": "#ef972c",
+      "player": "paint"
     },
     "strap": {
       "label": "Strap",
       "color": "#4d4f52"
     },
+    "sun": {
+      "label": "Sun",
+      "color": "#e7a24d"
+    },
+    "tape": {
+      "label": "Tape",
+      "color": "#cecab6"
+    },
     "unlit_lens": {
       "label": "Unlit lens",
       "color": "#3c3f40"
     },
-    "warm_lamp": {
-      "label": "Warm lamp",
-      "color": "#ffe5bc",
-      "emissive": true
+    "wood": {
+      "label": "Wood",
+      "color": "#9b7d5b"
     }
   }
 }

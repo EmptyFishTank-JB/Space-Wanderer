@@ -4629,3 +4629,7 @@ only a little, so it sums to mono intact (an offline render of the loop has an L
 * `localStorage`: snapshot of the full simulation state (including RNG).
 * IndexedDB: event journal, memories, and system records.
 * Backup export/import via Ctrl+Alt+Shift+E / Ctrl+Alt+Shift+I.
+
+## The racer's cockpit (the tile, `hover-racer`)
+
+The reworked hover racer has a canopy that is parked open on the grid and closes during the countdown (the launch's clock: the tip comes down, then the lift, shut by 3 s, before the lift-off; `assets/models/hover-racer/boarding.json`), side thrusters, and a seated pilot behind the dash. The canopy's inside parts (`canopy_inside`, `canopy_pad`, `canopy_rams`, `screen_4`) move with it in the cockpit view. The level on the dash (`sight_level`) follows gravity's up alone (`follows: 'gravity'`, `src/vehicles/motion.js`), so it shows the craft's tilt, where the dice follow the felt pull. The orange and the stitch take the player's paint, the accent light the player's light. The grid pictures are in `docs/racer/` (`node tools/racer-shots.mjs`); tests: `tests/racer-rework.test.mjs`.

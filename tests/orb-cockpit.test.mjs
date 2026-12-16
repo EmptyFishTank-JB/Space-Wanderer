@@ -19,7 +19,7 @@ const vnear = (a, b, e = 1e-6) => a.forEach((x, i) => near(x, b[i], e));
 test('a second craft has its cockpit, pilots and levels; the racer\'s are as they were', () => {
   assert.ok(hasCockpit(ORB) && hasCockpit(RACER) && !hasCockpit('placeholder')); // (the saucer has a cockpit now: the craft without one is the placeholder)
   assert.deepEqual([0, 1, 2].map((l) => cockpitMesh(l, { craft: ORB, seated: false }).tris), [33079, 3299, 400]); // (seated: the harness and the clear panes left out)
-  assert.deepEqual([0, 1, 2].map((l) => cockpitMesh(l, { seated: false }).tris), [20153, 2999, 400], 'the racer by default, unchanged');
+  assert.deepEqual([0, 1, 2].map((l) => cockpitMesh(l, { seated: false }).tris), [27769, 3192, 400], 'the racer by default, unchanged'); // (racer rework: 27,769 / 3,192 triangles)
   assert.equal(cockpitOf(ORB).craft, ORB); assert.equal(cockpitOf(RACER), COCKPIT);
   assert.notEqual(pilotsOf(ORB)['pilot-m'], pilotsOf(RACER)['pilot-m']);
   assert.deepEqual([0, 1, 2].map((l) => pilotMesh('pilot-m', l, ORB).tris), [10339, 1424, 272]);
@@ -28,8 +28,10 @@ test('a second craft has its cockpit, pilots and levels; the racer\'s are as the
   assert.deepEqual(markersOf(ORB).eye, [0.42, 0, 2.51]);
   // the racer's rig is the plain one it had; its polygons carry the plain move, no chain
   const rr = cockpitRig(controlsOf({ steer: 0.5, thr: 1 }), RACER);
-  assert.deepEqual(Object.keys(rr).sort(), ['mats', 'moves']);
-  assert.ok(cockpitMesh(0).every((p) => !p.xs));
+  // racer rework: the racer's rig now also has act, craft and steps (the canopy chain), so check what it keeps instead of the exact key list
+  assert.ok(['mats', 'moves'].every((k) => k in rr));
+  // racer rework: the racer's moving parts carry a chain now (the canopy's canopy_lift then canopy_tip, the level's swing); the fixed ones still have none
+  assert.ok(cockpitMesh(0).some((p) => p.part === 'canopy_pad' && p.xs) && cockpitMesh(0).some((p) => !p.xs));
   assert.ok(Object.keys(SCREEN_SIZES[ORB]).length === 4 && newScreens(ORB).tex.screen_1.w === 80);
   assert.equal(newScreens().tex.screen_1.w, 64);
 });
@@ -48,7 +50,8 @@ test('the orb\'s cockpit: panes stay hidden seated, the player\'s color goes on 
   assert.ok(lightOf([235, 70, 90]).every((v, i) => v >= [235, 70, 90][i]));
   assert.equal(cockpitMesh(0, { craft: ORB, tint: null }), plain, 'nobody has picked: as modeled');
   // the racer's cockpit has nothing marked: a color changes nothing
-  assert.equal(cockpitMesh(0, { tint: [1, 2, 3] }), cockpitMesh(0));
+  // racer rework: the racer's orange and stitch are paint and its accent_light is light now, so a color does change it. (This assert.equal on two whole meshes failed and printed both, which ran out of memory: compare a small value instead.)
+  assert.notEqual(cockpitMesh(0, { tint: [1, 2, 3] }).map((p) => p.c.join()).join('|'), cockpitMesh(0).map((p) => p.c.join()).join('|'));
   // the level option: the little ship in the ring instead of the world
   const ship = cockpitMesh(0, { craft: ORB, level: 'ship' }), sp = new Set(ship.map((p) => p.part));
   assert.ok(sp.has('gyro_ship') && !sp.has('gyro_globe') && !sp.has('gyro_you'));
@@ -147,7 +150,8 @@ test('the boarding sequence: parked and open at 0, flying as modeled at the end,
   for (let i = 0; i < 60 * 30; i++) stepSkids(k, 1 / 60, { go: true, finished: true, speed: 0, steer: 0 });
   assert.ok(k.lift === 0 && k.s === 0 && k.u === 0, 'landed: parked and open again');
   // the racer has none
-  assert.equal(boardingOf(RACER), null); assert.equal(newSkids(RACER).u, undefined);
+  // the racer rework gave it a boarding (the canopy); the old assert.equal(boardingOf(RACER), null) failed and printed the whole mesh-laden object, which ran out of memory: compare small values instead
+  assert.ok(boardingOf(RACER)); assert.equal(typeof boardingOf(RACER).seconds, 'number'); assert.equal(typeof newSkids(RACER).u, 'number');
 });
 
 test('flying leaves the hull as modeled; parked poses its doors, tips and locks, the cockpit\'s doors, ladders and chair, and the pilot turns with the chair', () => {

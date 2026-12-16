@@ -118,7 +118,8 @@ test('the plume follows the pivot: the nozzles are the export\'s own, and with a
 
 test('on the card the swiveled thrusters are the dynamic stream: a pivot at rest stays in the mesh, a turned one is left out of it and posed (turned polygons, normals turned too)', () => {
   const id = 'hover-racer', mesh = speedMeshOf({ mesh: 'speeder', craft: id, lod: 1 }), entry = bakePolys(mesh, { atlas: new TexAtlas(), stationTex: null });
-  assert.equal(entry.groups.size, 6 + 8); // (6 pivots, and the racer's 8 skid groups, which the card poses the same way: tests/vehicles-skids.test.mjs)
+  assert.equal(entry.groups.size, 6 + 8 + 2); // racer rework: 16 groups (the canopy's two)
+  void 0; // (6 pivots, and the racer's 8 skid groups, which the card poses the same way: tests/vehicles-skids.test.mjs)
   assert.deepEqual(posedParts(entry, { mesh: 'speeder', craft: id }), { excl: 0, polys: [] });
   assert.deepEqual(posedParts(entry, { mesh: 'speeder', craft: id, swivel: { yaw_1: 0, yaw_2: 0 } }), { excl: 0, polys: [] });
   const P = posedParts(entry, { mesh: 'speeder', craft: id, swivel: { yaw_1: 0.2, yaw_3: -0.1 } });
