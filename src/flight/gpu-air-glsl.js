@@ -1,0 +1,518 @@
+// A gas giant's air on the graphics card (GPU stage 5d), the shaders. A port of haze.js (the processor's volume march), line by line where the numbers matter:
+//   MARCH   one draw a step layer, over a grid of rays (one a block of pixels, as the processor has them): every ray at its n-th step, reading where it got to (its state
+//           from the layer before) and the step the layer before it recorded (for the processor's "take it again a third as long when a step went from thin air into a
+//           cloud"), taking one point of the air (sampleAt), choosing the step as haze.js ray() does, advancing. Writes the next state (three RGBA32F targets) and the
+//           step it took (three more), which are copied into layer n of the records' array textures: the steps of a ray, kept, so a pixel's own depth can be asked of them.
+//   OVER    one pass over the whole picture: for each pixel its four nearest rays, each asked for the light and what gets through up to the pixel's own depth, within the
+//           step that depth is in (the air the same along a step, as the processor's along()); the sky and what is beyond through all of it where nothing is drawn.
+//   BOLTS   the lightning: segments drawn as quads over the frame, each dimmed by the cloud between it and you (the records again).
+// The depth is the frame's own (1/m, frame.js zGlsl); the picture's size is read from the frame; the focal length and the center are uniforms. No screen-space trick
+// beyond the rays' grid: every ray is from the camera's axes (in the giant's own axes) and the focal length, so a second eye is another set of axes.
+import { UI } from './gpu-air.js';
+
+const defs = () => Object.entries(UI).filter(([k]) => k !== 'N').map(([k, i]) => `#define U_${k} uU[${i}]`).join('\n');
+
+const HEAD = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+precision highp sampler2DArray;
+/*Z_GLSL*/
+${defs()}
+uniform vec4 uU[${UI.N}];
+`;
+
+const RECS = `
+// ───────── the records ─────────
+uniform sampler2DArray uRecA; // t, T, sig, where it's half hidden
+uniform sampler2DArray uRecB; // L: the light so far
+uniform sampler2DArray uRecC; // S: what the point scatters toward the eye
+uniform sampler2D uEndA;      // the final state: t (where the ray ends), T, L r, L g
+uniform sampler2D uEndB;      // L b, half, the last step, how it ended (0 running, 1 gone dark, 2 reached its end, 3 never came into the air)
+uniform sampler2D uEndC;      // hold, hold, the ray's end, whether the floor is behind it
+`;
+
+/** What the march and the pass share: the point's air (haze.js sampleAt, finer, setRay, propsAt's interpolation) and the records' lookups. */
+const COMMON = `
+uniform sampler2D uNT;      // the noise's table (R8, 1024 x 32)
+uniform sampler2D uTab;     // the layers by height (n x 3 RGBA32F)
+uniform sampler2D uColD;    // the main deck's column table (dn x 21 R32F)
+uniform sampler2D uProps;   // the slow settings on their grid ((gx*6) x gy RGBA32F)
+#define DH 0.2
+float clamp01(float x) { return clamp(x, 0.0, 1.0); }
+float sm3(float a, float b, float x) { float t = clamp01((x - a) / (b - a)); return t * t * (3.0 - 2.0 * t); }
+
+// ───────── the noise ─────────
+float nt(int x, int y, int z) { return texelFetch(uNT, ivec2(x + (y << 5), z), 0).r; }
+// 3D value noise, smooth between the table's cells, tiling every 32 (haze.js nzS)
+float nz(vec3 p) {
+  vec3 fl = floor(p), f = p - fl;
+  f = f * f * (3.0 - 2.0 * f);
+  ivec3 i = ivec3(fl);
+  int x0 = i.x & 31, x1 = (i.x + 1) & 31, y0 = i.y & 31, y1 = (i.y + 1) & 31, z0 = i.z & 31, z1 = (i.z + 1) & 31;
+  float a = nt(x0, y0, z0), b = nt(x1, y0, z0), c = nt(x0, y1, z0), d = nt(x1, y1, z0);
+  float e = nt(x0, y0, z1), g = nt(x1, y0, z1), h = nt(x0, y1, z1), k = nt(x1, y1, z1);
+  float ab = mix(a, b, f.x), cd = mix(c, d, f.x), ef = mix(e, g, f.x), gh = mix(h, k, f.x);
+  return mix(mix(ab, cd, f.y), mix(ef, gh, f.y), f.z) * (255.0 / 256.0);
+}
+
+// ───────── the tables by height ─────────
+vec4 tabAt(int row, int i) { return texelFetch(uTab, ivec2(i, row), 0); }
+vec4 shape(float h) { // row 0 (deck, low, haze, trough) at a height, between its two nearest rows
+  float f = clamp((h - U_TAB.x) / DH, 0.0, U_TAB.y - 1.001);
+  int i = int(f);
+  return mix(tabAt(0, i), tabAt(0, i + 1), f - float(i));
+}
+float colD(int c, int x) { return texelFetch(uColD, ivec2(x, c), 0).r; }
+
+// ───────── a ray's settings (haze.js setRay) ─────────
+vec4 Q[6];
+float qv(int n) { return Q[n >> 2][n & 3]; }
+float rCover, rCoverL, rLift, rTowerH, rStormC, rDeckK, rAnvil, rSunK, rInvMu, rHturb, rAmbK, rPhase, rGlow;
+vec3 rW, rWd, rD, rL, rP, rTint, rU, rH, rGas;
+void setRay(float cosT) {
+  float up = qv(21), own = 1.0 - up;
+  rCover = qv(0); rCoverL = 0.5 + 0.15 * qv(14) + 0.2 * qv(3); rLift = qv(1); rTowerH = qv(2) > 0.05 ? qv(2) : 0.0; rStormC = qv(3);
+  rDeckK = 0.7 + 0.8 * qv(0);
+  rAnvil = U_DECK.x + U_DECK.y * 0.9 + qv(1) + qv(2) * 0.85;
+  rSunK = qv(4); rInvMu = qv(5); rHturb = qv(6);
+  rAmbK = 0.06 + 0.94 * (qv(4) + (qv(22) - qv(4)) * up);
+  rW = vec3(qv(7), qv(8), qv(9));
+  float wl = length(rW); if (wl == 0.0) wl = 1.0;
+  rWd = rW / wl;
+  vec3 p = vec3(qv(10), qv(11), qv(12)), tr = U_CT.xyz;
+  rD = p / 255.0;
+  rL = ((p * 0.65 + tr * 0.35) * vec3(0.85, 0.8, 0.8)) / 255.0;
+  rP = ((tr * 0.6 + p * 0.4) * 0.8) / 255.0;
+  rTint = p / max(max(p.r, max(p.g, p.b)), 1.0);
+  rGlow = qv(13);
+  rU = vec3(qv(18), qv(19), qv(20)) * up;
+  rH = U_CH.xyz * own; rGas = U_CS.xyz * own;
+  float c = max(cosT, 0.0), c2 = c * c, c4 = c2 * c2, c8 = c4 * c4, c16 = c8 * c8;
+  rPhase = 0.78 + 0.35 * cosT * cosT + 1.4 * c8 + 4.0 * c16 * c16 * c16 * c16 * c16;
+}
+
+// ───────── the finer noise (haze.js finer) ─────────
+void finer(vec3 q, float turb, float lay, float wf, out float mv, out float fv, out float rv) {
+  float im = U_NZ.y;
+  vec3 m = vec3(0.36 * q.x + 0.48 * q.y - 0.8 * q.z, -0.8 * q.x + 0.6 * q.y, 0.48 * q.x + 0.64 * q.y + 0.6 * q.z) * im;
+  float r = 0.0;
+  if (turb > 0.04) {
+    float w1 = nz(vec3(m.x * 0.45 + U_DR.w, m.y * 0.45 - U_DR.w * 0.6, m.z * 0.45 + 31.7)) - 0.5, amp = turb * 3.2;
+    m.x += amp * w1; m.y -= amp * w1 * 0.7; m.z += amp * w1 * w1 * 1.4;
+    if (lay > 0.05) r = U_FT.y * lay * turb * (w1 < 0.0 ? -2.0 * w1 : 2.0 * w1) * sin(dot(q, rWd) * U_FT.z + 7.0 * w1);
+  }
+  mv = nz(vec3(m.x, m.y, m.z + U_DR2.x));
+  rv = r; fv = 0.5;
+  if (wf > 0.01) fv = nz(vec3(m.x * 3.7 + 11.1, m.y * 3.7, m.z * 3.7 - 5.3 + U_DR2.x * 2.2));
+}
+
+// ───────── one point of the air (haze.js sampleAt) ─────────
+float gSig, gClear;
+vec3 gS;
+bool gPoss;
+void sampleAt(vec3 p, float h, float dist) {
+  float k = U_HZT.z;
+  float fi = clamp((h - U_TAB.x) / DH, 0.0, U_TAB.y - 1.001);
+  int i = int(fi);
+  float fr = fi - float(i);
+  vec4 r1 = mix(tabAt(1, i), tabAt(1, i + 1), fr); // deep, gas, sig, col
+  vec4 r2 = mix(tabAt(2, i), tabAt(2, i + 1), fr); // ramp, layer, envW, inCl
+  float carry = r2.z, layer = r2.y, inCl = r2.w;
+  float turb = min(1.0, 0.8 * layer + rHturb * carry * (0.3 + 0.7 * inCl));
+  float wNow = U_DR.z;
+  bool two = wNow < 1.0;
+  float il = U_NZ.x, a0 = U_DR.x * carry, a1 = U_DR.y * carry;
+  // (each scale of the noise only as near as it's a few blocks across: farther, it'd only sparkle; there, its mean)
+  float fp = U_FT.x * dist + 1e-3;
+  float wl = clamp01((U_NZ.z / fp - 2.0) / 3.0), wm = clamp01((U_NZ.w / fp - 2.0) / 3.0);
+  float wf = dist < 9.0 ? clamp01((U_NZ.w / 3.7 / fp - 2.0) / 3.0) * (dist < 5.0 ? 1.0 : (9.0 - dist) / 4.0) : 0.0;
+  vec3 xa = p - rW * a0 + U_OA.xyz, xb = vec3(0.0);
+  float nl = nz(vec3(0.8 * xa.x + 0.36 * xa.y - 0.48 * xa.z, -0.6 * xa.x + 0.48 * xa.y - 0.64 * xa.z, 0.8 * xa.y + 0.6 * xa.z) * il + vec3(0.0, 0.0, 17.3));
+  if (two) {
+    xb = p - rW * a1 + U_OB.xyz;
+    nl = nl * wNow + nz(vec3(0.8 * xb.x + 0.36 * xb.y - 0.48 * xb.z, -0.6 * xb.x + 0.48 * xb.y - 0.64 * xb.z, 0.8 * xb.y + 0.6 * xb.z) * il + vec3(0.0, 0.0, 17.3)) * (1.0 - wNow);
+  }
+  nl = 0.5 + (nl - 0.5) * wl;
+  // each deck's top and base, ragged: higher here and lower there, lifted in the bright zones, the storm's towers stretching the deck's top up
+  float tw = clamp((nl - 0.55) / 0.3, 0.0, 1.0);
+  tw = tw * tw * (3.0 - 2.0 * tw);
+  float tower = rTowerH * tw, up = U_DECK.y + tower;
+  float sh0 = rLift + (nl - 0.5) * 7.0 * k, shL = (nl - 0.5) * 4.0 * k;
+  float dTop = U_DECK.x + sh0 + 2.7 * k + 1.22 * up, dLo = U_DECK.x + sh0 - 2.7 * k - 1.22 * U_DECK.z;
+  float lTop = U_LOW.x + shL + 1.8 * k + 1.22 * U_LOW.y, lLo = U_LOW.x + shL - 1.8 * k - 1.22 * U_LOW.z;
+  float clr = h > dTop ? h - dTop : (h < dLo && h > lTop) ? min(dLo - h, h - lTop) : h < lLo ? lLo - h : 0.0;
+  gClear = clr;
+  bool poss = false;
+  if (clr <= 0.0) {
+    float xd0 = h - U_DECK.x - sh0, xb2 = xd0 > 2.7 * k ? xd0 - 2.7 * k : xd0 < -2.7 * k ? xd0 + 2.7 * k : 0.0, ub = xb2 / (xb2 > 0.0 ? up : U_DECK.z);
+    float xl0 = h - U_LOW.x - shL, xc = xl0 > 1.8 * k ? xl0 - 1.8 * k : xl0 < -1.8 * k ? xl0 + 1.8 * k : 0.0, uc = xc / (xc > 0.0 ? U_LOW.y : U_LOW.z);
+    poss = exp(-(ub * ub * ub * ub)) * (rCover + 0.975 + (nl - 0.5) * 0.6) > 0.22 || exp(-(uc * uc * uc * uc)) * (rCoverL + 0.9 + (nl - 0.5) * 0.5) > 0.22;
+  }
+  gPoss = poss;
+  // where a deck could be, the finer noise: middling (nm), fine near the eye (nf), pushed about where it's turbulent, rolled into billows along a shear
+  float nm = 0.5, nf = 0.5, roll = 0.0;
+  if (poss && wm > 0.01) {
+    float mv, fv, rv;
+    finer(xa, turb, layer, wf, mv, fv, rv);
+    nm = mv; nf = fv; roll = rv;
+    if (two) {
+      float mv2, fv2, rv2;
+      finer(xb, turb, layer, wf, mv2, fv2, rv2);
+      float a = wNow, b = 1.0 - a;
+      nm = nm * a + mv2 * b; nf = nf * a + fv2 * b; roll = roll * a + rv2 * b;
+    }
+    nm = 0.5 + (nm - 0.5) * wm; roll *= wm;
+  }
+  float shD = sh0 + (nm - 0.5) * 2.2 * k + roll;
+  float xd = h - U_DECK.x - shD, ud = xd / (xd > 0.0 ? up : U_DECK.z), ud2 = ud * ud, sd = poss ? exp(-(ud2 * ud2)) : 0.0;
+  float sl = poss ? shape(h - shL - (0.5 - nm) * 2.0 * k - roll * 0.5).y : 0.0;
+  float sH = shape(h - (nl - 0.5) * 6.0 * k).z, sT = shape(h - (nl - 0.5) * 3.0 * k).w;
+  float fw = wf;
+  float fd = clamp((sd * (rCover + (nm - 0.5) * 1.0 + (nl - 0.5) * 0.6 + (nf - 0.5) * 0.35 * fw) - 0.22) / 0.38, 0.0, 1.0);
+  fd = fd * fd * (3.0 - 2.0 * fd);
+  float fl = clamp((sl * (rCoverL + (0.5 - nm) * 1.0 + (nl - 0.5) * 0.5 + (nf - 0.5) * 0.3 * fw) - 0.22) / 0.38, 0.0, 1.0);
+  fl = fl * fl * (3.0 - 2.0 * fl);
+  float sigD = U_DECK.w, sigL = U_LOW.w;
+  float rd = sigD * rDeckK * fd, rl = sigL * fl, rh = U_HZT.x * sH * (0.6 + 0.8 * nl), rt = U_HZT.y * sT * (0.5 + nl), rp = r1.x * (0.75 + 0.5 * nl);
+  float ra = 0.0;
+  if (rTowerH > 0.0) { float x = (h - rAnvil) / (2.4 * k); if (x * x < 9.0) ra = sigD * 0.45 * rStormC * sm3(0.36, 0.7, nl) * exp(-x * x); }
+  float gas = r1.y, sig = rd + rl + rh + rt + rp + ra + gas;
+  // the light there: the star's, through the column overhead; the light scattered round in the cloud; the sky's, filtered down through it
+  float cx = ((xd > 0.0 ? xd * U_DECK.y / up : xd) - U_TAB.z) / DH, cc = (rCover + (nl - 0.5) * 0.6 + (nm - 0.5) * 0.5) * 10.0;
+  cx = clamp(cx, 0.0, U_TAB.w - 1.001); cc = clamp(cc, 0.0, 19.999);
+  int cx0 = int(cx), cc0 = int(cc);
+  float fcx = cx - float(cx0), fcc = cc - float(cc0);
+  float colDeck = mix(mix(colD(cc0, cx0), colD(cc0, cx0 + 1), fcx), mix(colD(cc0 + 1, cx0), colD(cc0 + 1, cx0 + 1), fcx), fcc);
+  float col = colDeck + r1.w;
+  float a = exp(-0.12 * col * rInvMu), a2 = a * a, a3 = a2 * a, sunD = 1.05 / rInvMu + 0.08, sun = min(sunD, rSunK) * rPhase * 255.0;
+  float ramp = r2.x * rAmbK, dif = (170.0 * ramp * (0.6 + 1.7 * (1.0 - exp(-col / 12.0)))) / (1.0 + 0.012 * col), sky = ramp / (1.0 + 0.05 * col), tq = col < 40.0 ? col * 0.015 : 0.6;
+  vec3 lv = vec3(sun * a3, sun * a3 * sqrt(a), sun * a2 * a2) + dif * (1.0 - tq * (1.0 - rTint)) + sky * U_CA.xyz;
+  float top = 0.4 * sm3(0.62, 0.88, nl) + (tower > 1.0 ? 0.3 : 0.0);
+  vec3 ed = U_CE.xyz, dd = rD + (ed - rD) * top;
+  float shd = 1.0 + 0.9 * (0.5 - nm) + 0.7 * (0.5 - nf) * fw, rdS = rd * shd, rlS = rl * shd, hg = rh + gas;
+  vec3 s = (rh * rH + rdS * dd + rt * (U_CT.xyz / 255.0) + rlS * rL + rp * rP + ra * ed) * lv + gas * rGas * ramp + hg * rU;
+  if (rGlow > 0.0) s += rd * rGlow * 0.6 * U_CG.xyz;
+  if (U_FT.w > 0.0 && dist < 25.0) s += U_FT.w * (sig - gas) * exp(-dist / 5.0) * 0.9 * vec3(225.0, 215.0, 255.0);
+  gSig = sig; gS = s;
+}
+
+// ───────── the settings between the grid's points (haze.js march) ─────────
+vec4 propAt(int gi, int gj, int m) { return texelFetch(uProps, ivec2(gi * 6 + m, gj), 0); }
+void loadProps(int i, int j) {
+  int G = int(U_GRID3.z + 0.5), nbx = int(U_GRID.x + 0.5), nby = int(U_GRID.y + 0.5), gx = int(U_GRID2.z + 0.5), gy = int(U_GRID2.w + 0.5);
+  int gj = max(0, min(j / G, gy - 2)), gi = max(0, min(i / G, gx - 2));
+  int j0 = min(gj * G, nby - 1), j1 = min((gj + 1) * G, nby - 1), i0 = min(gi * G, nbx - 1), i1 = min((gi + 1) * G, nbx - 1);
+  float fy = j1 > j0 ? float(j - j0) / float(j1 - j0) : 0.0, fx = i1 > i0 ? float(i - i0) / float(i1 - i0) : 0.0;
+  int gj1 = min(gj + 1, gy - 1), gi1 = min(gi + 1, gx - 1);
+  float wa = (1.0 - fx) * (1.0 - fy), wb = fx * (1.0 - fy), wc = (1.0 - fx) * fy, we = fx * fy;
+  for (int m = 0; m < 6; m++) Q[m] = propAt(gi, gj, m) * wa + propAt(gi1, gj, m) * wb + propAt(gi, gj1, m) * wc + propAt(gi1, gj1, m) * we;
+}
+// how far along a way (d, body-fixed, unit) it crosses the deck's middle, or 60 km on from where it comes into the air (haze.js crossAt)
+float crossAt(vec3 d, float bq, float perp) {
+  float R = U_HZM.z, dist = U_HZM.w, Rm = R + U_DECK.x, Rt = U_RT.x, t0 = 0.0;
+  if (dist > Rt) { float dT = (Rt - perp) * (Rt + perp); t0 = dT > 0.0 ? max(0.0, -bq - sqrt(dT)) : 0.0; }
+  float tr = t0 + 60.0, dM = (Rm - perp) * (Rm + perp);
+  if (dM > 0.0) { float s = sqrt(dM), a = -bq - s, b = -bq + s, tm = a > 0.0 ? a : b > 0.0 ? b : -1.0; if (tm > 0.0 && tm < tr) tr = tm; }
+  return tr;
+}
+// the ray's own way: how much it takes the look from above (haze.js downAt), and its direction (from the pixel's offsets dx, dy off the axis)
+vec3 rayDir(float dx, float dy) { return normalize(U_CAMF.xyz + U_CAMR.xyz * dx + U_CAMU.xyz * dy); }
+void settleRay(vec3 d, float bq, float perp) {
+  float hk = U_DR2.y;
+  if (hk > 0.0) {
+    float tr = crossAt(d, bq, perp);
+    vec3 p = U_EYE.xyz + d * tr;
+    Q[5].y = sm3(-0.02, 0.04, -dot(p, d) / length(p)) * hk;
+  }
+  setRay(dot(d, U_LB.xyz));
+}
+
+`;
+
+const MARCH_FS = `${HEAD}${COMMON}${RECS}
+uniform int uLayer;
+uniform sampler2D uStA;
+uniform sampler2D uStB;
+uniform sampler2D uStC;
+layout(location = 0) out vec4 oSA;
+layout(location = 1) out vec4 oSB;
+layout(location = 2) out vec4 oSC;
+layout(location = 3) out vec4 oRA;
+layout(location = 4) out vec4 oRB;
+layout(location = 5) out vec4 oRC;
+float hash3(int i, int j, int k) { uint h = uint(i) * 374761393u + uint(j) * 668265263u + uint(k) * 2147483647u; h = (h ^ (h >> 13)) * 1274126177u; h ^= h >> 16; return float(h & 65535u) / 65536.0; }
+void main() {
+  ivec2 ij = ivec2(gl_FragCoord.xy);
+  int i = ij.x, j = ij.y, n = uLayer;
+  float step_ = U_GRID.z, focal = U_GRID.w;
+  float dx = ((float(i) + 0.5) * step_ - U_GRID3.x) / focal, dy = -((float(j) + 0.5) * step_ - U_GRID3.y) / focal;
+  vec3 d = rayDir(dx, dy), OB = U_EYE.xyz;
+  float bq = dot(OB, d), perp = length(OB - bq * d), R = U_HZM.z, dist = U_HZM.w, Rt = U_RT.x, Rf = U_RT.y;
+  loadProps(i, j);
+  settleRay(d, bq, perp);
+  float kk = U_HZT.z;
+  float t, T, hlf, pdt, holdT, holdDt, t1, bgv;
+  vec3 L;
+  int done;
+  if (n == 0) {
+    // the ray's way through the air: where it comes in, where it ends (the top, or the dark floor under it)
+    t = 0.0; T = 1.0; L = vec3(0.0); hlf = 0.0; pdt = 0.0; holdT = 0.0; holdDt = 0.0; bgv = 1.0; done = 0;
+    float dT = (Rt - perp) * (Rt + perp);
+    t1 = dT > 0.0 ? -bq + sqrt(dT) : 0.0;
+    if (dist > Rt) {
+      float t0 = dT > 0.0 ? -bq - sqrt(dT) : -1.0;
+      if (t0 < 0.0) { done = 3; t = 1e9; t1 = 1e9; }
+      else t = t0;
+    }
+    if (done == 0) {
+      float dF = (Rf - perp) * (Rf + perp);
+      if (dist <= Rf) { t1 = 0.0; bgv = 0.0; }
+      else if (dF > 0.0) { float tf = -bq - sqrt(dF); if (tf > 0.0 && tf < t1) { t1 = tf; bgv = 0.0; } }
+      if (!(t < t1)) { done = 2; t = t1; }
+    }
+  } else {
+    vec4 a = texelFetch(uStA, ij, 0), b = texelFetch(uStB, ij, 0), c = texelFetch(uStC, ij, 0);
+    t = a.x; T = a.y; L = vec3(a.z, a.w, b.x); hlf = b.y; pdt = b.z; done = int(b.w + 0.5); holdT = c.x; holdDt = c.y; t1 = c.z; bgv = c.w;
+  }
+  // the record this layer keeps (what a step that begins here is: t, T, the thickness, the light so far, what it scatters) and the state it leaves
+  float rt = 1e30, rT = 0.0, rsig = 0.0, rhalf = 0.0;
+  vec3 rL3 = vec3(0.0), rS3 = vec3(0.0);
+  int capN = rTowerH > 0.0 ? 48 : 40;
+  if (done == 0) {
+    if (n >= capN) {
+      // (out of steps with air still to see: the rest of the way taken as the air at this last point, not as empty, so a ray stopped a little into a deck's top isn't drawn as the dark floor behind it)
+      vec3 p = OB + d * t;
+      sampleAt(p, length(p) - R, t);
+      float sig = max(gSig, 1e-6), ts = T / sig, dt = t1 - t, e = exp(-sig * dt), u = 1.0 - e;
+      rt = t; rT = T; rsig = sig; rhalf = hlf; rL3 = L; rS3 = gS;
+      L += ts * gS * u;
+      if (hlf == 0.0 && T * e < 0.5) hlf = t + log(T / 0.5) / sig;
+      if (T * e <= 0.01) t = t + min(dt, log(T / 0.01) / sig); else t = t1;
+      T *= e;
+      done = T <= 0.01 ? 1 : 2;
+    } else {
+      vec3 p = OB + d * t;
+      float rr = length(p), h = rr - R;
+      sampleAt(p, h, t);
+      float sig = max(gSig, 1e-6), dt;
+      vec3 S = gS;
+      bool retake = false;
+      vec4 pA = vec4(0.0), pB = vec4(0.0), pC = vec4(0.0);
+      if (n > 0) {
+        pA = texelFetch(uRecA, ivec3(ij, n - 1), 0);
+        pB = texelFetch(uRecB, ivec3(ij, n - 1), 0);
+        pC = texelFetch(uRecC, ivec3(ij, n - 1), 0);
+        retake = pdt > 0.06 && sig * pdt > 1.2 && pA.z * pdt < 0.6;
+      }
+      float dh = abs(dot(p, d) / rr), idh = 1.0 / max(dh, 1e-3);
+      float far = 0.33 * 11.0 * kk;
+      if (retake) {
+        // (the last step came from thin air into thick: it's taken again, a third as long, to find where the cloud begins; and no longer steps till past where the long one ended)
+        t = pA.x; T = pA.y; L = pB.xyz; hlf = pA.w; sig = max(pA.z, 1e-6); S = pC.xyz;
+        dt = pdt * 0.33; holdT = t + pdt; holdDt = dt;
+      } else if (gClear > 0.15) {
+        // (clear of where either deck could be: long, till the height has changed that much, or the coarse noise has)
+        dt = 0.8 / sig;
+        float mx = far + t * 0.25, lim = (gClear + 0.2) * idh, dHz = abs(rr - R - U_HZM.x) - 2.6 * U_HZM.y, lh = (dHz > 0.0 ? dHz + 0.3 : 3.0 * kk) * idh;
+        lim = min(lim, lh); dt = min(min(dt, lim), mx);
+      } else if (!gPoss) {
+        dt = 0.8 / sig;
+        float mx = 0.12 * far + t * 0.16, lim = (2.5 * kk) * idh;
+        dt = min(min(dt, mx), lim);
+      } else {
+        dt = 0.8 / max(sig, 0.05);
+        float f0 = (sig < 0.4 ? 0.3 : 0.1) * kk, gr = sig < 0.4 ? 0.22 : 0.14, fs = max(f0, t * gr), lim = (0.8 * kk) * idh;
+        dt = min(min(dt, fs), lim);
+      }
+      if (rTowerH > 0.0) { float xa = h - rAnvil; if (xa * xa < 52.0 * kk * kk) dt = min(dt, max(0.2 * 11.0 * kk, t * 0.04)); } // (the anvils' patches: never strode over)
+      if (T < 0.3) dt *= 1.0 + (0.3 - T) * 4.0;
+      if (t < holdT && dt > holdDt) dt = holdDt;
+      if (dt < 0.015) dt = 0.015;
+      if (n == 0) dt *= 0.5 + hash3(i, j, 913) * 0.5;
+      if (t + dt > t1) dt = t1 - t;
+      rt = t; rT = T; rsig = sig; rhalf = hlf; rL3 = L; rS3 = S;
+      float ts = T / sig, e = exp(-sig * dt), u = 1.0 - e;
+      L += ts * S * u;
+      if (hlf == 0.0 && T * e < 0.5) hlf = t + log(T / 0.5) / sig;
+      T *= e; t += dt; pdt = dt;
+      if (T <= 0.01) done = 1; else if (t >= t1 - 1e-4) { done = 2; t = t1; }
+    }
+  }
+  oSA = vec4(t, T, L.r, L.g);
+  oSB = vec4(L.b, hlf, pdt, float(done));
+  oSC = vec4(holdT, holdDt, t1, bgv);
+  oRA = vec4(rt, rT, rsig, rhalf);
+  oRB = vec4(rL3, 0.0);
+  oRC = vec4(rS3, 0.0);
+}`;
+
+/** The pass over the picture, and the bolts: the records' lookups first. */
+const LOOKUP = `
+// the steps' records for a ray: the air along it up to s km into out (light) and T; ok false if the ray is the final state's alone
+struct Air { vec3 L; float T; float bg; };
+Air endOf(ivec2 r) {
+  vec4 a = texelFetch(uEndA, r, 0), b = texelFetch(uEndB, r, 0), c = texelFetch(uEndC, r, 0);
+  int done = int(b.w + 0.5);
+  Air e;
+  e.L = vec3(a.z, a.w, b.x); e.T = done == 1 ? 0.0 : a.y; e.bg = done == 1 || done == 3 ? 1.0 : c.w;
+  if (done == 3) { e.L = vec3(0.0); e.T = 1.0; }
+  return e;
+}
+float tEndOf(ivec2 r) { vec4 a = texelFetch(uEndA, r, 0), b = texelFetch(uEndB, r, 0); return int(b.w + 0.5) == 3 ? 1e9 : a.x; }
+float halfOf(ivec2 r) { return texelFetch(uEndB, r, 0).y; }
+// along(): within the step s is in, as the march took it
+Air alongRay(ivec2 r, float s) {
+  Air e = endOf(r);
+  if (s >= tEndOf(r)) return e;
+  Air o; o.bg = 1.0; o.L = vec3(0.0); o.T = 1.0;
+  float t0 = texelFetch(uRecA, ivec3(r, 0), 0).x;
+  if (t0 > 1e29 || s <= t0) return o;
+  int lo = 0, hi = ${48};
+  for (int q = 0; q < 6; q++) {
+    if (lo >= hi) break;
+    int m = (lo + hi + 1) >> 1;
+    if (texelFetch(uRecA, ivec3(r, m), 0).x <= s) lo = m; else hi = m - 1;
+  }
+  vec4 a = texelFetch(uRecA, ivec3(r, lo), 0), b = texelFetch(uRecB, ivec3(r, lo), 0), c = texelFetch(uRecC, ivec3(r, lo), 0);
+  float e1 = exp(-a.z * (s - a.x)), k = 1.0 - e1;
+  o.T = a.y * e1;
+  o.L = b.xyz + (a.y / a.z) * c.xyz * k;
+  return o;
+}
+// the four rays a pixel (x, y: pixel center) is between, and its weights
+void raysAt(vec2 px, out ivec2 r00, out ivec2 r10, out ivec2 r01, out ivec2 r11, out vec2 f) {
+  ivec2 nb = ivec2(int(U_GRID.x + 0.5), int(U_GRID.y + 0.5));
+  vec2 g = max(px / U_GRID.z - 0.5, vec2(0.0));
+  ivec2 i0 = min(ivec2(floor(g)), nb - 1), i1 = min(i0 + 1, nb - 1);
+  f = min(vec2(1.0), g - vec2(i0));
+  r00 = i0; r10 = ivec2(i1.x, i0.y); r01 = ivec2(i0.x, i1.y); r11 = i1;
+}
+`;
+
+const OVER_FS = `${HEAD}${RECS}
+uniform sampler2D uBase;
+uniform sampler2D uBaseZ;
+${'uniform sampler2D uSnap;'}
+layout(location = 0) out vec4 oColor;
+layout(location = 1) out vec4 oDepth;
+${LOOKUP}
+void main() {
+  ivec2 P = ivec2(gl_FragCoord.xy);
+  vec4 base = texelFetch(uBase, P, 0);
+  float dep = zDecode(texelFetch(uBaseZ, P, 0)), dep0 = dep;
+  vec2 px = vec2(P) + 0.5;
+  float dx = (px.x - U_GRID3.x) / U_GRID.w, dy = -(px.y - U_GRID3.y) / U_GRID.w, ln = sqrt(1.0 + dx * dx + dy * dy);
+  float fade = U_FADE.x;
+  // (the painted sphere is the decks seen from afar, not something in front of them or behind: where it's drawn the air is laid on as where nothing is; crossfaded below)
+  if (fade > 0.0 && dep > 0.0) {
+    vec3 dv = vec3(1.0, dx, dy);
+    float a = dot(dv, dv), bq = U_SPH.x * dv.x + U_SPH.y * dv.y + U_SPH.z * dv.z, disc = bq * bq - a * U_SPH.w;
+    if (disc >= 0.0) { float tt = (-bq - sqrt(disc)) / a; if (tt > 0.0 && dep * tt * 1000.0 < 1.0 + 1e-4) dep = 0.0; }
+  }
+  ivec2 r00, r10, r01, r11; vec2 f;
+  raysAt(px, r00, r10, r01, r11, f);
+  float w00 = (1.0 - f.x) * (1.0 - f.y), w10 = f.x * (1.0 - f.y), w01 = (1.0 - f.x) * f.y, w11 = f.x * f.y;
+  float T = 0.0, bgK = 0.0, outDep = dep;
+  vec3 L = vec3(0.0);
+  if (dep > 0.0) {
+    // something drawn: the air up to it, along this pixel's own way
+    float s = ln / (dep * 1000.0);
+    for (int q = 0; q < 4; q++) {
+      ivec2 r = q == 0 ? r00 : q == 1 ? r10 : q == 2 ? r01 : r11;
+      float w = q == 0 ? w00 : q == 1 ? w10 : q == 2 ? w01 : w11;
+      if (w <= 0.0) continue;
+      Air a = alongRay(r, s);
+      bool past = s >= tEndOf(r);
+      T += a.T * w; L += a.L * w; bgK += (past ? a.bg : 1.0) * w;
+    }
+  } else {
+    for (int q = 0; q < 4; q++) {
+      ivec2 r = q == 0 ? r00 : q == 1 ? r10 : q == 2 ? r01 : r11;
+      float w = q == 0 ? w00 : q == 1 ? w10 : q == 2 ? w01 : w11;
+      if (w <= 0.0) continue;
+      Air e = endOf(r);
+      T += e.T * w; L += e.L * w; bgK += e.bg * w;
+    }
+    if (T > 0.999 && bgK > 0.999 && L.r + L.g + L.b < 0.05) {
+      // (no air on the way)
+      vec3 c0 = floor(base.rgb * 255.0 + 0.5);
+      if (fade > 0.0 && dep0 > 0.0) outDep = 0.0;
+      oColor = vec4(c0 / 255.0, base.a); oDepth = zEncode(outDep); return;
+    }
+    if (T < 0.12) {
+      // (where it's half hidden, as the depth holds it: 1/z, z along the view, the ray's own way slanting out)
+      ivec2 rn = f.y <= 0.5 ? (f.x <= 0.5 ? r00 : r10) : (f.x <= 0.5 ? r01 : r11);
+      float hf = halfOf(rn);
+      if (hf > 0.0) outDep = ln / (hf * 1000.0);
+    }
+  }
+  float Tb = T * bgK;
+  vec3 c = L;
+  if (Tb > 0.001) c += Tb * floor(base.rgb * 255.0 + 0.5);
+  c = floor(clamp(c, 0.0, 255.0));
+  if (fade > 0.0) c = floor(c * (1.0 - fade) + floor(base.rgb * 255.0 + 0.5) * fade);
+  oColor = vec4(c / 255.0, base.a);
+  oDepth = zEncode(outDep);
+}`;
+
+/** The bolts: each segment of a bolt's channels a quad over the frame (instanced), its coverage a soft line, blended over the frame's color only. */
+export const BOLT_VS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uSeg;     // 4096 x 2 RGBA32F: x0 y0 x1 y1 / a wide far 0
+uniform vec4 uV;            // the frame's width, height, the pixel scale (the picture's width over 320), the pad in pixels
+flat out vec4 vA;           // x0 y0 x1 y1
+flat out vec4 vB;           // a wide far scale
+out vec2 vP;
+void main() {
+  vec4 a = texelFetch(uSeg, ivec2(gl_InstanceID, 0), 0), b = texelFetch(uSeg, ivec2(gl_InstanceID, 1), 0);
+  vec2 p0 = a.xy, p1 = a.zw, dv = p1 - p0;
+  float len = length(dv);
+  vec2 dir = len > 1e-4 ? dv / len : vec2(1.0, 0.0), nrm = vec2(-dir.y, dir.x);
+  float pad = uV.w;
+  int id = gl_VertexID % 6;
+  // two triangles over the segment's box, widened by the pad every way
+  vec2 uv = vec2((id == 1 || id == 4 || id == 5) ? 1.0 : 0.0, (id == 2 || id == 3 || id == 5) ? 1.0 : 0.0);
+  vec2 q = p0 - dir * pad + dir * (len + 2.0 * pad) * uv.x + nrm * pad * (uv.y * 2.0 - 1.0);
+  vA = a; vB = vec4(b.xy, b.z, uV.z); vP = q;
+  gl_Position = vec4(q.x / uV.x * 2.0 - 1.0, q.y / uV.y * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+export const BOLT_FS = `${HEAD}${RECS}
+uniform sampler2D uBaseZ;
+${LOOKUP}
+flat in vec4 vA;
+flat in vec4 vB;
+in vec2 vP;
+layout(location = 0) out vec4 oColor;
+layout(location = 1) out vec4 oDepth;
+void main() {
+  vec2 p0 = vA.xy, p1 = vA.zw, dv = p1 - p0;
+  float l2 = dot(dv, dv), t = l2 > 1e-6 ? clamp(dot(vP - p0, dv) / l2, 0.0, 1.0) : 0.0, d = length(vP - (p0 + dv * t)), sc = vB.w;
+  // a pixel wide (the processor's plot), the wide strike a soft halo each side (+-1 px at 0.6/0.4, +-2 at 0.15)
+  float core = 1.0 - smoothstep(0.35 * sc, 0.8 * sc, d);
+  float halo = vB.y > 0.5 ? max(0.5 * (1.0 - smoothstep(1.0 * sc, 1.7 * sc, d)), 0.15 * (1.0 - smoothstep(1.7 * sc, 2.6 * sc, d))) : 0.0;
+  float a = vB.x * min(1.0, core + halo);
+  if (a <= 0.004) discard;
+  ivec2 P = ivec2(gl_FragCoord.xy);
+  float dep = zDecode(texelFetch(uBaseZ, P, 0));
+  vec2 px = vec2(P) + 0.5;
+  float dx = (px.x - U_GRID3.x) / U_GRID.w, dy = -(px.y - U_GRID3.y) / U_GRID.w, ln = sqrt(1.0 + dx * dx + dy * dy);
+  ivec2 r00, r10, r01, r11; vec2 f;
+  raysAt(px, r00, r10, r01, r11, f);
+  // (behind anything within 2 km, a ship or the station, it is hidden; not the cloud it lights: where the air is too thick to see through, the depth holds its own half-way)
+  if (dep > 5e-4) {
+    ivec2 rn = f.y <= 0.5 ? (f.x <= 0.5 ? r00 : r10) : (f.x <= 0.5 ? r01 : r11);
+    float hf = halfOf(rn), T = (endOf(r00).T * (1.0 - f.x) + endOf(r10).T * f.x) * (1.0 - f.y) + (endOf(r01).T * (1.0 - f.x) + endOf(r11).T * f.x) * f.y;
+    bool air = T < 0.12 && hf > 0.0 && abs(dep - ln / (hf * 1000.0)) < 1e-4 * dep;
+    if (!air) discard;
+  }
+  // (and dimmed by the cloud between it and you, by the nearest ray's: 0.25 .. 1)
+  ivec2 rr = ivec2(clamp(floor(px / U_GRID.z), vec2(0.0), vec2(U_GRID.x - 1.0, U_GRID.y - 1.0)));
+  a *= 0.25 + 0.75 * alongRay(rr, vB.z).T;
+  oColor = vec4(vec3(238.0, 230.0, 255.0) / 255.0, a);
+  oDepth = vec4(0.0);
+}`;
+
+export { MARCH_FS, OVER_FS };

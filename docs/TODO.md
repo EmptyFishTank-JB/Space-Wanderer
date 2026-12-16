@@ -45,10 +45,29 @@ open with what's wrong).
   Syncs and readbacks per scene (SwiftShader, 1x and 2x alike): beltBelt, beltRocks, lightsStation, creatures and creaturesFaded 1 sync, 1 readback, 2 readPixels -> 0, 0, 0;
   lightsStorm 2 -> 1 (the moon's ground is still `worlds ... (cpu)`); supercruise with six ships: the tail came back once -> none; jetsPulsar was already on the card's side of the frame
   (nothing drawn there before it), so 0 -> 0 (the pass is what is checked). Against stage 5b's frame of the same scene: at most 1 level apart, 100% within 2. **Left of the brief:** a giant's
-  air and its lightning (`giantAir`, `airOver`, `drawBolts`: the haze march is a volume of its own, too big for this step; the tail is still the processor's there), and the
-  ground's own world and a giant you are down in (`drawSteps` of a world the card did not take). **Still processor work, though no longer a readback:** a creature's *shape* is
+  air and its lightning (`giantAir`, `airOver`, `drawBolts`: the haze march is a volume of its own, too big for this step; the tail is still the processor's there: done in stage 5d, above), and the
+  ground's own world (`drawSteps` of a world the card did not take). **Still processor work, though no longer a readback:** a creature's *shape* is
   rasterized by the processor into the opaque layer (and its dots and glow are recorded as blends); moving the creatures' meshes into the models pass is the next step for them (a
   blend mode with an alpha in that pass would also do the faded ones there). Ships past six at once and their shadows over water stay as stage 5b left them.
+  **Stage 5d, a giant's air and its lightning on the card (2026-12-16):** any frame in a gas giant's air (Mavis 1102 from 600 km down through the deck, aerostat, ships, creatures and storm) stays
+  on the card: `stats.gpuFrame.syncs` is empty and nothing is read back. The volume march is haze.js's own volume in GLSL (`src/flight/gpu-air-glsl.js`; `gpu-air.js` packs what it reads,
+  `gpu-air-draw.js` draws: a draw a step layer over the grid of rays, 49 layers, each layer's steps copied on the card into array textures, then one pass over the frame reading its depth;
+  `GiantAir.prepare` in `haze.js` is `march`'s first half, the processor's work of the tables, the slow settings and the eye's light, no ray marched there); the lightning is the bolts'
+  segments as instanced quads dimmed by the same steps (`boltSegments`, `GpuAir.bolts`); a ringed giant's rings seen alone through its air are the card's ring pass over the frame; the glare's
+  `through`, a creature's glow and the specks are answered by one ray marched on its own (`airProbe`) and recorded as blends laid in after the air. The gate is the one GPU frame's
+  (`o.post.gpu` and `frame`) with the drawer built (6 draw buffers, 49 array layers, float targets), `o.post.air: false` the stage-5c frame, and a trouble in the march or the pass has the
+  processor march and lay the air the same frame. `tests/gpu-giantair.test.mjs` (17), `node tools/gpu-parity.mjs giantair`, pictures `docs/gpu-giantair/`.
+  Syncs / readbacks / readPixels per scene, stage 5c's frame -> now (SwiftShader, 1x and 2x alike): airDeep (the aerostat with a hauler and creatures) and airFlash (a bolt struck) 1 `creature`, 1, 2 -> 0, 0, 0;
+  airShip (two hulls in the deck's top) 2 (`worlds p4 (cpu)`, `air`), 2, 4 -> 0, 0, 0; airDusk 1 (`worlds p4 (cpu)`), 1, 2 -> 0, 0, 0; airDescent, airHigh (the sphere crossfading), airCrawl, airInside
+  and airUp: the 5c frame never reached the card (the giant's step is the processor's, so the whole picture was the processor's and `tail` false: no sync counted) -> 0, 0, 0 and the frame ends on the card
+  (`tail` true) in all nine. Against the processor's own frame: within 2 levels over 94.6 to 100% of the picture, within 8 over 97.5 to 100%, within 24 over 98.1 to 100%; mean color within 1.4 levels
+  (the differences are the lightning's softer line, the models' light at a hull's edge and float rounding; the card's rays are the same volume with the first step's own jitter). Frame times, SwiftShader only
+  (a processor standing in for a card, so these say where the work is and not what a card takes; one run, medians of two): at 1x the card's frame is slower than the processor's (38 to 90 ms against 19 to 66,
+  the 49 layers' draws emulated), at 2x about level in the busy scenes (airDeep 91 against 113, airFlash 103 against 98) and up to 3 times slower in a plain one (airHigh 254 against 78); a real card's numbers are still to be taken
+  (`stats.gpuAir` has the processor's share, the prepare and the calls). **Left of the brief:** the light the air gives a ship or creature is `lightAt` at the model's middle (a processor sample handed to the
+  models' pass as uniforms, no readback), not yet per pixel inside the volume (the models' shader would sample the tables and the noise: a step); the stereo layout of a bolt (it is laid out on one view,
+  `spawnBolt`: a second eye wants it as a place in the giant's air); a giant whose ring the ring pass cannot hold (over 32 bands) keeps a sync for its rings; the ray grid is the processor's (a block of 4 px
+  at 1x, 80 x 45 rays at any scale): finer rays and a half-resolution march are one number each when a real card is timed. Mavis 1102 is the one giant with the scenes (Cinnabar is not in this game); Sol's giants have the same code.
   **Stage 3a is ported as it was (2026-12-13):** next the user improves the water's surfaces and the storms (above all from afar) on the
   GPU: the shader is `src/flight/gpu-ocean-glsl.js`, its parity page `dev/gpu-parity.html`'s water worlds section (`node tools/gpu-parity.mjs ocean`).
 - **A 1080p option, later (the user's intent, not scheduled):** after stage 5. Build every GPU stage resolution-independent now
@@ -151,10 +170,9 @@ against it is kept only where it is cheap and catches a card bug. The aim is a G
 in the whole game, and what each would take (sizes are rough, a *step* being about what one of the stages above was):
 
 - **The flight frame** (`src/flight/render.js`, `render-post.js`). On the card now: worlds, giants, water worlds, rings, black holes, models and rocks, the race track, the near sea and
-  ground, the post effects, the frame's end, and (stage 5c) belt haze, lights, neutron jets, specks and dots, supercruise streaks. Still the processor's: **a giant's air and
-  lightning** (`giantAir`, `airOver`, `drawBolts`, `haze.js`: a volume march to a block of pixels laid over the frame; a step of its own, the pass and the cloud's lighting of ships
-  and creatures in it, which the processor does by fogging the layers; until then any frame in a giant's air ends on the processor); **worlds the card did not take** (the ground's own
-  world, a giant you are down in: `drawSteps`); **the creatures' shapes** (rasterized into a layer, laid in by depth: no readback but processor work: move `faunaMesh` into the models
+  ground, the post effects, the frame's end, and (stage 5c) belt haze, lights, neutron jets, specks and dots, supercruise streaks. Still the processor's: **worlds the card did not take** (the ground's own
+  world: `drawSteps`); **a giant's air** is the card's too (stage 5d: the march, the lightning and the fog by depth), what is left of it is the per-model light from the air (one
+  `lightAt` sample a hull, not per pixel) and the rings the ring pass cannot hold; **the creatures' shapes** (rasterized into a layer, laid in by depth: no readback but processor work: move `faunaMesh` into the models
   pass); **the layers' own drawers**: the far stations' and ships' specks, the cockpit's struts and visor, the rocks' far points, the herds, the orbit lines and wells, the thrusters'
   glow, the beams and the dust and the halos are *recorded* by the processor (`inOpaque`, `inBlend`) and replayed by the card: each should become an instanced draw (points and
   discs are one pass already; the orbit lines want a line pass, the cockpit its own mesh in the models pass); ships' shadows over water and past six at once; `lensFor`'s bent models

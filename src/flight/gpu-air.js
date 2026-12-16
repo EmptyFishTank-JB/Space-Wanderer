@@ -1,0 +1,125 @@
+// A gas giant's air and its lightning on the graphics card (GPU stage 5d): what the card is handed, packed. Pure, so it is tested in Node; the shaders are
+// gpu-air-glsl.js's, the WebGL2 calls gpu-air-draw.js's, and render-post.js decides when a frame's air is the card's.
+//
+// The air is a volume (haze.js: the layers' densities by height, ragged by noise carried on the winds, lit by the star through the column overhead). The processor
+// marches one ray to each block of pixels and keeps every step it took, so a ship in the cloud is fogged by just the air before it; the card does the same with
+// the rays' steps kept in textures (one draw a step, every ray at once: gpu-air-draw.js), then one pass over the whole picture reads the frame's depth and lays the
+// air over what is drawn there, pixel by pixel, smoothly between the rays. Everything the march reads is handed over here:
+//   the frame's numbers (a few dozen vec4s: the layers' shapes, the noise's scales, the drift of the noise, the colors, the camera in the world's own axes);
+//   the tables by height (haze.js tablesFor: each band's shape, the murk, the gas, the column overhead, the turbulence's parts) and the main deck's column table;
+//   the slow settings on their coarse grid (haze.js propsAt: the painting's colors where the ray meets the deck, the cover, the winds, the storm: worked out on the
+//     processor from the painting's own field, a few hundred points, no readback), interpolated between by the shader as the processor does;
+//   the noise table (haze.js NT: 32 x 32 x 32 bytes).
+// Nothing here knows the picture's size or a fixed focal length: rays are laid out from the camera's axes and the focal length in pixels, so a second eye is another call.
+import { airTables, AIR_NOISE, AIR_NP, airLitK, AIR_DH } from './haze.js';
+import { DARK_KM } from './atmosphere.js';
+
+/** Steps a ray takes at most: the processor's 40 (48 in a storm, whose towers want shorter steps) and the tail that takes the rest of the way: layers 0..48. */
+export const CAP_NORMAL = 40, CAP_STORM = 48, NLAYER = CAP_STORM + 1;
+/** The noise table as a texture: 1024 x 32 bytes (x + 32 y along a row, z down). */
+export const NOISE_W = 1024, NOISE_H = 32;
+/** A grid point's slow settings in the card's texture: 6 texels of 4 floats (haze.js NP = 22 numbers, then the light's share by the star's height, then a spare). */
+export const PROP_TEXELS = 6;
+/** The frame block's vec4s, by name (the shader's #defines are made from these). */
+export const UI = { TAB: 0, DECK: 1, LOW: 2, HZT: 3, HZM: 4, NZ: 5, FT: 6, DR: 7, DR2: 8, OA: 9, OB: 10, EYE: 11, LB: 12, CH: 13, CT: 14, CE: 15, CG: 16, CA: 17, CS: 18, GRID: 19, GRID2: 20, GRID3: 21, CAMF: 22, CAMR: 23, CAMU: 24, RT: 25, SPH: 26, FADE: 27, N: 28 };
+export const FRAME_FLOATS = UI.N * 4;
+
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/**
+ * The frame's block (a Float32Array of FRAME_FLOATS), once the air was prepared on the processor (haze.js GiantAir.prepare: A, with Fm the settings it was given and left
+ * its numbers in). view: { w, h, focal, cx, cy, cam: { f, r, u } (the world's axes) }; b: the giant; fade: how much of the painted sphere is left (render.js giantAir).
+ */
+export function packFrame(A, Fm, view, fade, out = new Float32Array(FRAME_FLOATS)) {
+  out.fill(0);
+  const S = A.S, B = Fm.B, T = S.tab, put = (k, a = 0, b = 0, c = 0, d = 0) => { const o = UI[k] * 4; out[o] = a; out[o + 1] = b; out[o + 2] = c; out[o + 3] = d; };
+  const { f, r, u } = view.cam, T0 = Fm.T0, T1 = Fm.T1, T2 = Fm.T2, body = (v) => [dot(v, T0), dot(v, T1), dot(v, T2)];
+  put('TAB', T.h0, T.n, T.dx0, T.dn);
+  put('DECK', B.deck.mid, B.deck.up, B.deck.down, B.deck.sigma);
+  put('LOW', B.low.mid, B.low.up, B.low.down, B.low.sigma);
+  put('HZT', B.haze.sigma, B.trough.sigma, B.k, B.top);
+  put('HZM', B.haze.mid, B.haze.up, Fm.R, Fm.dist);
+  put('NZ', S.iLow, S.iMid, S.cLow, S.cMid);
+  put('FT', S.foot, S.rollA, S.rollK, S.flash);
+  put('DR', S.age, S.ageB, S.wNow, S.tw);
+  put('DR2', S.boil, Fm.hk, 0, 0);
+  put('OA', S.oA0, S.oA1, S.oA2); put('OB', S.oB0, S.oB1, S.oB2);
+  put('EYE', ...Fm.OB); put('LB', ...Fm.Lb);
+  put('CH', Fm.hR, Fm.hG, Fm.hB); put('CT', ...Fm.tr); put('CE', S.eR, S.eG, S.eB); put('CG', S.gcR, S.gcG, S.gcB);
+  put('CA', S.ambR, S.ambG, S.ambB); put('CS', Fm.gasR, Fm.gasG, Fm.gasB);
+  const gd = A.grid;
+  put('GRID', A.nbx, A.nby, A.step, view.focal);
+  put('GRID2', view.w, view.h, gd.gx, gd.gy);
+  put('GRID3', view.cx ?? view.w / 2, view.cy ?? view.h / 2, gd.G, 0);
+  put('CAMF', ...body(f)); put('CAMR', ...body(r)); put('CAMU', ...body(u));
+  put('RT', Fm.R + B.top, Fm.R - DARK_KM - 3, DARK_KM, 0);
+  // (the painted sphere seen from the eye, in the camera's axes: ocf, ocr, ocu of the eye from its middle, and c2 = |o|^2 - R^2)
+  const O = Fm.O;
+  put('SPH', dot(O, f), dot(O, r), dot(O, u), dot(O, O) - Fm.R * Fm.R);
+  put('FADE', fade);
+  return out;
+}
+
+/** The slow settings on their grid as the texture holds them: (gx * 6) x gy RGBA32F. Returns { data, w, h }. */
+export function packProps(A, out = null) {
+  const { gx, gy } = A.grid, P = A.props, np = AIR_NP, n = gx * gy, w = gx * PROP_TEXELS, data = out && out.length >= n * PROP_TEXELS * 4 ? out : new Float32Array(n * PROP_TEXELS * 4);
+  data.fill(0);
+  for (let g = 0; g < n; g++) {
+    const o = g * PROP_TEXELS * 4;
+    for (let k = 0; k < np; k++) data[o + k] = P[g * np + k];
+    data[o + 22] = airLitK(P[g * np + 16]); // (how lit the face is by the star's height there, against the star at 0.75: haze.js litK, taken here for the shader)
+  }
+  return { data, w, h: gy };
+}
+
+const tabCache = new WeakMap();
+/** The layers' tables as the card's textures: tab (n x 3 RGBA32F: deck, low, haze, trough / deep, gas, sig, col / ramp, layer, envW, inCl by height) and colD (dn x 21 R32F). Made once a table. */
+export function packTables(T) {
+  let P = tabCache.get(T);
+  if (P) return P;
+  const n = T.n, dn = T.dn, tab = new Float32Array(n * 3 * 4), colD = new Float32Array(dn * 21);
+  for (let i = 0; i < n; i++) {
+    const a = [T.deck[i], T.low[i], T.haze[i], T.trough[i], T.deep[i], T.gas[i], T.sig[i], T.col[i], T.ramp[i], T.layer[i], T.envW[i], T.inCl[i]];
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) tab[(r * n + i) * 4 + c] = a[r * 4 + c];
+  }
+  for (let c = 0; c <= 20; c++) for (let j = 0; j < dn; j++) colD[c * dn + j] = T.colD[c * dn + j];
+  P = { tab, colD, n, dn };
+  tabCache.set(T, P);
+  return P;
+}
+/** The noise table's bytes in the order the texture reads them (the same: x + 32 y + 1024 z, as 1024 wide and 32 high). */
+export const noiseBytes = () => AIR_NOISE;
+export { AIR_DH };
+
+/**
+ * A storm's bolts (render.js this.bolts) as the card's segments: for each cell of each bolt that shows, its two ends in picture pixels (the bolt is laid out on the
+ * view, in the picture's own size), the share of its color it takes (the leader's channels faint, the struck path blinding), whether it is the wide strike, and how far
+ * the bolt is (km, for how much cloud lies between). Returns { n, data (a Float32Array of 8 floats a segment: x0 y0 x1 y1 / a wide far 0) }.
+ */
+export function boltSegments(bolts, cap = 4096) {
+  const data = new Float32Array(cap * 8);
+  let n = 0;
+  for (const q of bolts || []) {
+    if (!q.st || !q.ph) continue;
+    const far = q.snd ? q.snd.distKm : 5, { cells, main } = q.st, ph = q.ph;
+    for (let i = 1; i < cells.length && n < cap; i++) {
+      const c = cells[i], p = cells[c.parent], onMain = main && main.has(i);
+      const a = onMain && ph.stroke > 0 ? ph.stroke : ph.leader * (main ? 0.6 : 1);
+      if (a <= 0.01) continue;
+      const o = n * 8;
+      data[o] = q.rx + (p.ox + 0.5) * q.cw; data[o + 1] = q.ry + (p.oy + 0.5) * q.ch; data[o + 2] = q.rx + (c.ox + 0.5) * q.cw; data[o + 3] = q.ry + (c.oy + 0.5) * q.ch;
+      data[o + 4] = a; data[o + 5] = onMain && ph.stroke > 0.4 ? 1 : 0; data[o + 6] = far;
+      n++;
+    }
+  }
+  return { n, data };
+}
+
+/**
+ * Whether the card can march this frame's air: a giant, and the card's limits big enough (draw buffers for the march's state, layers for its steps). g: the drawer's limits
+ * { buffers, layers }. (A ringed giant's rings, seen alone through its air, are the card's ring pass over the frame: render-post.js airRings.)
+ */
+export function canMarchAir(b, g) {
+  if (!b) return false;
+  return !!g && g.buffers >= 6 && g.layers >= NLAYER;
+}

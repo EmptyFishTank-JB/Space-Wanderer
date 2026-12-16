@@ -935,13 +935,15 @@ export class SpaceRenderer {
     const A = this.medium || (this.medium = new GiantAir());
     // (and how its painted sphere is edged, for the air seen from over it: its limb's own color, its air's at the rim)
     const atmo = atmoOf(b), limb = typePalette(b.b).limb || null;
-    A.march({ w: W, h: H, focal: FOCAL, step: Math.max(2, Math.round(AIR_BLOCK * SCALE)), f: cam.f, r: cam.r, u: cam.u, O, T0, T1, T2, R: b.R, W: Wx, g: b.g || 24, mt, t, Ld, paint, flash: flashI, glowC: tex.glowC, limb, rim: atmo ? rimColor(b) : null, atmo, face: GF.look });
     // (fade: how much of the painted sphere is left, high up: all of it at CLOUD_KM, none 180 km lower)
-    const fx = clamp01((alt - (CLOUD_KM - 180)) / 180);
-    this.airFrame = { b, A, O, T0, T1, T2, alt, fade: fx * fx * (3 - 2 * fx) };
+    const fx = clamp01((alt - (CLOUD_KM - 180)) / 180), fade = fx * fx * (3 - 2 * fx);
+    this.airMarch(A, { w: W, h: H, focal: FOCAL, step: Math.max(2, Math.round(AIR_BLOCK * SCALE)), f: cam.f, r: cam.r, u: cam.u, O, T0, T1, T2, R: b.R, W: Wx, g: b.g || 24, mt, t, Ld, paint, flash: flashI, glowC: tex.glowC, limb, rim: atmo ? rimColor(b) : null, atmo, face: GF.look, fade }, b);
+    this.airFrame = { b, A, O, T0, T1, T2, alt, fade };
     if (this.airDots) this.airDots.length = 0; else this.airDots = []; // (the specks drawn in it this frame: model, then airOver)
     if (this.airGlows) this.airGlows.length = 0; // (and the glows shed round the creatures with lights of their own)
   }
+  /** The air's rays marched (haze.js GiantAir.march); a renderer that marches it elsewhere (the graphics card: render-post.js) overrides this. F: the frame's settings, b: the giant. */
+  airMarch(A, F, b) { delete A.through; delete A.fog; delete A.hides; A.march(F); }
   /**
    * Lay the giant's air marched this frame over what's drawn (haze.js GiantAir.over): each pixel fogged by the air
    * between it and the eye, by its own depth; the sky and the worlds beyond through all of it. Then the lightning,
@@ -950,6 +952,11 @@ export class SpaceRenderer {
   airOver(o) {
     const F = this.airFrame;
     if (!F) return;
+    this.airLay(o, F);
+    this.airOverlays(o, F);
+  }
+  /** The air laid over what's drawn (and, high up, crossfaded with the painted sphere): airOver's first half. */
+  airLay(o, F) {
     const R = this.R;
     if (!this.airMask || this.airMask.length !== R.depth.length) this.airMask = new Uint8Array(R.depth.length); else this.airMask.fill(0);
     const fade = F.fade, keep = fade > 0 ? (this.airKeep && this.airKeep.length === R.color.length ? this.airKeep : (this.airKeep = new Uint32Array(R.color.length))) : null;
@@ -982,6 +989,10 @@ export class SpaceRenderer {
         C[k] = 0xff000000 | ((((p >>> 16) & 255) * b0 + ((q >>> 16) & 255) * a) << 16) | ((((p >>> 8) & 255) * b0 + ((q >>> 8) & 255) * a) << 8) | (((p & 255) * b0 + (q & 255) * a) | 0);
       }
     }
+  }
+  /** What's laid on once the air is: the specks in it, the glows round creatures, the lightning (airOver's second half). */
+  airOverlays(o, F) {
+    const R = this.R;
     // the specks in the air (model: the Aero-glints), each over what's seen past it by its own share, fogged by the air
     // before it as anything drawn there would be; not where something nearer was drawn over it after
     const dots = this.airDots;
