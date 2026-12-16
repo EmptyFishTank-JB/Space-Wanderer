@@ -23,7 +23,7 @@ test('the top level lists the categories: hardpoints and utilities first, then t
   for (const s of SLOT_FOLDERS) assert.ok(top.some((r) => r.go === `slot/${s}`), s);
   assert.ok(top.some((r) => r.go === 'personal'));
   assert.ok(top.every((r) => r.kind === 'folder'), 'all folders, no long list of options');
-  assert.equal(top.length, 2 + SLOT_FOLDERS.length + 1);
+  assert.equal(top.length, 2 + SLOT_FOLDERS.length + 2); // (changed: the STORAGE folder, before PERSONAL)
   assert.match(top[0].right, /^4\/6 FITTED$/, 'what\'s fitted, at a glance');
   assert.match(top[1].right, /^0\/4 FITTED$/);
 });
@@ -63,8 +63,8 @@ test('picking a hardpoint lists the weapons the station has that fit it, with pr
   assert.match(done, /^Fitted/);
   const after = levelOf(ctx, 'hp/hp_med_p').rows;
   const beam = after.find((r) => r.act && r.act.item === 'beam:medium');
-  assert.equal(beam.right, `${(13000 - 3000).toLocaleString('en-US')} CR`, 'the beam laser, less half the burst laser\'s price');
-  assert.match(beam.text, /TRADE-IN 3,000 CR/);
+  assert.equal(beam.right, '13,000 CR', 'the beam laser, full price'); // (changed: a swap stores the old weapon, no trade-in comes off)
+  assert.match(beam.text, /GOES INTO STORAGE HERE/); // (changed: was the trade-in)
   assert.equal(after.find((r) => r.act && r.act.item === 'burst:medium').right, 'FITTED');
   assert.equal(after.find((r) => r.act && r.act.type === 'sell').right, '+3,000 CR');
   assert.deepEqual(fitOf(p.outfit, ctx.slots).hp_med_p, 'burst:medium');
@@ -128,7 +128,7 @@ test('utilities work the same: the mounts, then what goes on one', () => {
   assert.equal(st.sel, 1);
   st = press(ctx, ['down', 'choose'], st);
   assert.equal(crumbs(ctx, st.nav), 'OUTFIT > UTILITIES > UTILITY MOUNT 2');
-  const opts = current(ctx, st.nav).rows.filter((r) => r.act && r.act.type === 'fit');
+  const opts = current(ctx, st.nav).rows.filter((r) => r.act && r.act.type === 'ubuy'); // (changed: utilities have their own acts, storing the old kit)
   assert.deepEqual(opts.map((r) => r.act.id), ['heatsink', 'chaff', 'cells', 'ecm'], 'nothing is not listed: it is the empty mount');
   const chaff = opts.find((r) => r.act.id === 'chaff');
   assert.equal(chaff.right, '4,000 CR');
@@ -136,13 +136,13 @@ test('utilities work the same: the mounts, then what goes on one', () => {
   assert.equal(p.outfit.util2, 'chaff');
   // now it can be sold or moved
   const rows = levelOf(ctx, 'util/2').rows;
-  assert.equal(rows.find((r) => r.act && r.act.id === 'none').right, '+2,000 CR');
+  assert.equal(rows.find((r) => r.act && r.act.type === 'usell').right, '+2,000 CR'); // (changed: sell is its own act)
   assert.deepEqual(rows.filter((r) => r.act && r.act.type === 'moveUtil').map((r) => r.act.to), [1, 3, 4]);
-  assert.equal(rows.find((r) => r.act && r.act.id === 'ecm').right, `${(5500 - 2000).toLocaleString('en-US')} CR`, 'the trade-in comes off');
+  assert.equal(rows.find((r) => r.act && r.act.id === 'ecm').right, '5,500 CR', 'full price: the old kit goes into storage'); // (changed: no trade-in comes off)
   assert.match(outfitDo({ type: 'moveUtil', from: 2, to: 4, up: true }, ctx), /^Moved to utility mount 4/);
   assert.equal(p.outfit.util4, 'chaff');
   const credits = p.credits;
-  assert.match(outfitDo({ type: 'fit', slot: 'util4', id: 'none' }, ctx), /^Sold: Chaff launcher, 2,000 cr back/);
+  assert.match(outfitDo({ type: 'usell', slot: 'util4' }, ctx) /* (changed: sell is its own act) */, /^Sold: Chaff launcher, 2,000 cr back/);
   assert.equal(p.credits, credits + 2000);
 });
 
