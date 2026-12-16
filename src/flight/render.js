@@ -36,6 +36,7 @@ import { stationTextures, TEX_M } from './stationtex.js';
 import { groundGrids, CELLS, groundMemo, groundColor, cellTransform } from './ground.js';
 import { C_KMS, dropAltitude } from './craft.js';
 import { tintOf, TINT } from './gpu-overlays.js';
+import { boomRecords } from './gpu-last.js';
 import { shipModel } from '../render/hull3d.js';
 import { LIGHT } from './gpu-models.js';
 import { hullOf } from '../ships/index.js';
@@ -1837,6 +1838,7 @@ export class SpaceRenderer {
     const cache = this.detailCache.cells, seed = body.seed || 1;
     const face = (pts, c) => { const nn = v3.norm(v3.cross(v3.sub(pts[1], pts[0]), v3.sub(pts[2], pts[0]))); const lam = Math.abs(v3.dot(nn, Lb)); R.poly(pts, null, { color: pack(mul(c, 0.12 + 0.95 * lam)) }); };
     let drawn = 0;
+    if (this.herdSink && !this.herdSink.frame) { const o2 = (v) => rotate(v, body.axis, -body.spin), cm = o.cam; this.herdSink.frame = { f: o2(cm.f), r: o2(cm.r), u: o2(cm.u), L: Lb }; this.herdSink.t = t; } // (the camera's axes and the star's direction in the ground's frame, which the herds' places are in)
     layers.forEach(([kind, cellM, reach, dens], li) => {
       if (mode && ((mode.herds && kind !== 'herd') || (sink && kind === 'herd'))) return;
       const dth = cellM / 1000 / R0, nCell = Math.ceil(reach / cellM);
@@ -1898,6 +1900,8 @@ export class SpaceRenderer {
             for (const b of [a, a + Math.PI / 2]) face([at(Math.cos(b) * s0 * 0.4, Math.sin(b) * s0 * 0.4, 0), at(-Math.cos(b) * s0 * 0.4, -Math.sin(b) * s0 * 0.4, 0), at(0, 0, s0)], c);
             if (tree) for (let k = 0; k < 3; k++) { const b = (k * 2 * Math.PI) / 3; face([at(0, 0, s0 * 1.3), at(Math.cos(b) * s0 * 0.5, Math.sin(b) * s0 * 0.5, s0 * 0.75), at(Math.cos(b + 2.1) * s0 * 0.5, Math.sin(b + 2.1) * s0 * 0.5, s0 * 0.75)], mul(c, 0.8)); }
           } else {
+            // (GPU stage 5g: the card draws the beasts, each an instance of the models' pass: the herd's place and frame are noted for it (render-post.js herdsOnCard), the rest is its)
+            if (this.herdSink) { this.herdSink.herds.push({ rel, east: it.east, north: it.north, nn: it.nn, h1: it.h1, h2: it.h2, h3: it.h3 }); continue; }
             // a herd grazing, each beast wandering slowly round the herd's ground, legs going
             const n = 3 + Math.floor(it.h1 * 5), hide = [[120, 90, 60], [150, 140, 120], [80, 70, 60], [170, 120, 70]][Math.floor(it.h2 * 4)];
             for (let b = 0; b < n; b++) {
@@ -1932,6 +1936,7 @@ export class SpaceRenderer {
       if (x < 0 || y < 0 || x >= W || y >= H || R.depth[y * W + x] > 1 / (z * 1000)) return;
       // (in a giant's air, its depth too: fogged by the air before it, not by all of it)
       const iz = 1 / (z * 1000), air = !!this.airFrame;
+      if (this.PT) { const rel = v3.mul(d, -1000); this.PT.dot(rel, [210, 214, 222]); if (Math.sin(t * 3) > 0.5) this.PT.dot(rel, [120, 255, 150], 1, 0); return; } // (GPU stage 5g: the speck and its blinking neighbor, points of light in the world)
       R.color[y * W + x] = pack([210, 214, 222]); if (air) R.depth[y * W + x] = iz;
       if (Math.sin(t * 3) > 0.5 && x + 1 < W && R.depth[y * W + x + 1] <= iz) { R.color[y * W + x + 1] = pack([120, 255, 150]); if (air) R.depth[y * W + x + 1] = iz; }
       return;
@@ -2008,6 +2013,7 @@ export class SpaceRenderer {
       const c = m.glint > 0.2 ? [255, 250, 225] : [170, 180, 190];
       // (in a giant's air, laid on once the air is: over what's seen past it, fogged by the air before it, airOver)
       if (this.airFrame) { this.airDots.push({ k: i, x, y, z, c, a }); return; }
+      if (this.PT) { this.PT.mix(v3.mul(d, -1), c, a); return; } // (a place in the world: the card projects it and tests the depth, GPU stage 5g)
       if (this.BL) { this.BL.lerp(x, y, 1 / z, c, a); return; } // (recorded for the card's frame: laid over by depth there, render-post.js)
       const q = this.R.color[i], was = [q & 255, (q >>> 8) & 255, (q >>> 16) & 255];
       this.R.color[i] = pack(mix(was, c, a));
@@ -2022,7 +2028,9 @@ export class SpaceRenderer {
       if (z <= 0) return;
       const x = Math.floor(W / 2 + (FOCAL * -v3.dot(d, cam.r)) / z), y = Math.floor(H / 2 - (FOCAL * -v3.dot(d, cam.u)) / z);
       if (x < 0 || y < 0 || x >= W || y >= H || this.R.depth[y * W + x] > 1 / z) return;
-      this.R.color[y * W + x] = pack(m.sc ? [170, 200, 255] : m.mesh === 'charon' ? mul([150, 132, 112], clamp01(0.5 + 40000 / dm)) : mul([220, 220, 230], clamp01(0.4 + 40000 / dm))); // (the Charon, dark: a dim, warm point)
+      const pc = m.sc ? [170, 200, 255] : m.mesh === 'charon' ? mul([150, 132, 112], clamp01(0.5 + 40000 / dm)) : mul([220, 220, 230], clamp01(0.4 + 40000 / dm)); // (the Charon, dark: a dim, warm point)
+      if (this.PT) { this.PT.dot(v3.mul(d, -1), pc); return; } // (GPU stage 5g: a point of light in the world, the card gives it its pixel and its depth)
+      this.R.color[y * W + x] = pack(pc);
       if (this.airFrame || this.inLayer) this.R.depth[y * W + x] = 1 / z; // (in a giant's air, its own distance: fogged by the air before it, not by all of it; in the GPU frame's layer, so the card lays it in by depth)
       return;
     }
@@ -2165,7 +2173,7 @@ export class SpaceRenderer {
       if (-v3.dot(dn, cam.f) > 0.3) this.faunaDot(m, dn, cam, mul(nd.c, k * GLOW_GAIN), a);
     }
     if (!nodes.length) return;
-    const g = { x: W / 2 + (FOCAL * -v3.dot(d, cam.r)) / z, y: H / 2 - (FOCAL * -v3.dot(d, cam.u)) / z, z, c: mul(nodes[0].c, pulse), a, px };
+    const g = { x: W / 2 + (FOCAL * -v3.dot(d, cam.r)) / z, y: H / 2 - (FOCAL * -v3.dot(d, cam.u)) / z, z, c: mul(nodes[0].c, pulse), a, px, rel: v3.mul(d, -1), size: SPECIES[m.sp].size };
     if (g.x < -W / 4 || g.y < -H / 4 || g.x > W * 1.25 || g.y > H * 1.25) return;
     if (this.airFrame) (this.airGlows || (this.airGlows = [])).push(g); // (laid on with the air: airOver)
     else this.glowSmudge(g, 1);
@@ -2179,6 +2187,7 @@ export class SpaceRenderer {
   glowSmudge(g, T) {
     const C = this.R.color, D = this.R.depth, BL = this.BL, mask = this.airFrame ? this.airMask : null, s = g.a * SMUDGE * Math.pow(T, 0.4);
     if (s < 0.01) return;
+    if (this.PT && g.rel && T === 1) { this.PT.smudge(g.rel, g.size, g.c, s, T); return; } // (GPU stage 5g: a disc in the world, its reach from the creature's size seen from the card's view)
     const r = Math.max(1.5 * SCALE, g.px * 0.8 + SCALE * (1.5 + 4 * (1 - T))), iz = 1 / Math.max(1, g.z - 20);
     const x0 = Math.max(0, Math.floor(g.x - r)), x1 = Math.min(W - 1, Math.ceil(g.x + r)), y0 = Math.max(0, Math.floor(g.y - r)), y1 = Math.min(H - 1, Math.ceil(g.y + r));
     for (let y = y0; y <= y1; y++)
@@ -2199,6 +2208,7 @@ export class SpaceRenderer {
     if (x < 0 || y < 0 || x >= W || y >= H || (!this.BL && this.R.depth[y * W + x] > 1 / z)) return;
     const k = y * W + x;
     if (this.airFrame) { this.airDots.push({ k, x, y, z, c, a }); return; }
+    if (this.PT) { this.PT.mix(v3.mul(d, -1), c, a); return; } // (GPU stage 5g: a place in the world)
     if (this.BL) { this.BL.lerp(x, y, 1 / z, c, a); return; } // (recorded for the card's frame)
     const q = this.R.color[k];
     this.R.color[k] = pack(mix([q & 255, (q >>> 8) & 255, (q >>> 16) & 255], c, a));
@@ -2621,6 +2631,7 @@ export class SpaceRenderer {
         if (z <= 0) continue;
         const x = Math.floor(W / 2 + (FOCAL * v3.dot(dv, r)) / z), y = Math.floor(H / 2 - (FOCAL * v3.dot(dv, u)) / z);
         if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        if (this.PT) { this.PT.dot(v3.mul(dv, 1000), mul(tint, 0.25 + 0.5 * clamp01(pr))); continue; } // (GPU stage 5g)
         const i = y * W + x, iz = 1 / (z * 1000);
         if (R.depth[i] > iz) continue;
         R.color[i] = pack(mul(tint, 0.25 + 0.5 * clamp01(pr))); R.depth[i] = iz;
@@ -2870,6 +2881,7 @@ export class SpaceRenderer {
     for (const b of o.booms || []) {
       const k = thru(b.p, SpaceRenderer.project(o.cam, b.p));
       if (k < 0.01) continue;
+      if (OV && OV.cardBoom) { boomRecords(OV, b, o.scene.star ? o.scene.star.c : null, k); continue; } // (the card's, GPU stage 5g: glows, sparks and segments in the world, no canvas)
       used.lite = true;
       ctx.globalAlpha = k; this.boom(ctx, o.cam, b, o.scene.star ? o.scene.star.c : [0, 0, 0]); ctx.globalAlpha = 1;
     }
@@ -2911,7 +2923,7 @@ export class SpaceRenderer {
     if (!q || q.x < -20 || q.y < -20 || q.x > W + 20 || q.y > H + 20) return false;
     // out in a black hole's field, or beyond it: every bit of it seen through the lens (bent, and doubled past the shadow)
     const bent = this.lensBends(o, sh.p), see = bent ? (x, y) => this.lensed(x, y) : (x, y) => [[x, y, 1]];
-    if (rec && bent) return null; // (the card draws only the straight streak: one bent by a black hole's lens is drawn here, on a canvas)
+    if (rec && bent && !rec.lens) return null; // (the card draws the straight streak; one bent by a black hole's lens, with the lens handed over (GPU stage 5g), by its own pass: else here, on a canvas)
     const xi = Math.floor(q.x), yi = Math.floor(q.y);
     // (behind a world or the station: where the processor holds the depth; with `at` (the GPU frame, whose depth is on the card) the pixel and its depth are noted there for the card to test)
     if (!bent && !rec && xi >= 0 && yi >= 0 && xi < W && yi < H) { if (at) { at.x = xi; at.y = yi; at.iz = 1 / (q.z * 1000); } else if (this.R.depth[yi * W + xi] > 1 / (q.z * 1000)) return false; }
@@ -2920,7 +2932,7 @@ export class SpaceRenderer {
     let tx = 0, ty = 0;
     if (back) { tx = back.x - q.x; ty = back.y - q.y; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l; }
     const fast = clamp01(sh.speed / (C_KMS * 15)), near = clamp01(1 - Math.log10(d / 40) / 5.2), len = back ? Math.round(12 + 20 * fast + 10 * near) : 0;
-    if (rec) { rec.streak(rec.rel(sh.p), back ? rec.rel(v3.sub(sh.p, v3.mul(sh.dir, Math.max(1, d * 0.05)))) : null, fast, near); return true; } // (the card draws the tail and the head from these: gpu-overlays.js)
+    if (rec) { rec.streak(rec.rel(sh.p), back ? rec.rel(v3.sub(sh.p, v3.mul(sh.dir, Math.max(1, d * 0.05)))) : null, fast, near, !!bent); return true; } // (the card draws the tail and the head from these: gpu-overlays.js; bent: through the lens, its pass)
     ctx.globalCompositeOperation = 'lighter';
     const dot = (x, y, c, a) => { for (const [x2, y2, b] of see(x, y)) { ctx.fillStyle = `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${(a * b).toFixed(3)})`; ctx.fillRect(Math.round(x2), Math.round(y2), 1, 1); } };
     for (let i = len; i >= 1; i--) {

@@ -1388,5 +1388,15 @@ window.parityOceanReady = true;
 import { installOverlaysParity } from './gpu-overlays-parity.js';
 installOverlaysParity();
 </script>
+
+  <!-- ───────── the flight frame's last processor-drawn parts on the card (stage 5g): a section of its own ───────── -->
+  <h1 id="last-h">The flight frame's last processor-drawn parts on the graphics card</h1>
+  <p>An explosion near a ship, a streak bent by a black hole's lens, specks and far points (and a creature's dots and glow), a herd grazing, the racer's, the orb's and the saucer's cockpit views, a ship's cockpit,
+  the skiff's struts, the visor and the rover's cab, each drawn by the processor alone, by the one GPU frame with this stage's parts left to the processor and with them on the card, at render scales 1 and 2;
+  the frame's syncs, readbacks, KB uploaded and the processor's milliseconds counted. Run headless by <code>node tools/gpu-parity.mjs last</code> (<code>--last-shots DIR</code> for the pictures).</p>
+<script type="module">
+import { installLastParity } from './gpu-last-parity.js';
+installLastParity();
+</script>
 </body>
 </html>
