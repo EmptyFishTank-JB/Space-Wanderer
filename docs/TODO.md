@@ -832,6 +832,19 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
         over Quest Link / Air Link (far more headroom), which also fits the Steam / Electron route through SteamVR.
       - **First step**: a test scene (the cockpit in space, stars and a planet) to judge the feel and the frame rate early.
 
+## Characters: 3D models and sprites together
+
+- [ ] **The character approach:** 3D models for what is seen close, from every angle, or animated by your inputs (racers,
+      ships, rovers, the cockpit and the seated pilots, anyone you stand beside for long); 2D sprites for what is many, far
+      or in the background (concourse crowds, track spectators, pit crews, walking NPCs and the standing pilots on foot,
+      distant fauna, plants); and both for one thing at different distances (a 3D model near that turns into a sprite of
+      itself farther off, faded over a short distance so it doesn't pop). Rules: sprites are rendered from the same Blender
+      model as the 3D version (same light angle, same colors: `tools/blender/render_sprites.py`), both go through the game's
+      palette and dither, and sprites have 8 directions and the height bands `spritechar.js` picks from.
+- [ ] **Speeders keep racing after the finish:** once you cross the line, the AI takes over your speeder and keeps it racing
+      (a cool-down lap or more, among the rivals still racing) while you're in the results, the menus or the UI; you take it
+      back or leave when you choose.
+
 ## Side activities (a change of pace, never the game's focus)
 
 - [ ] **A zero-g sport of the user's own invention** (the user's favorite of these): an entirely new sport played
