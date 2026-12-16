@@ -28,7 +28,7 @@ import { boltStart, boltGrow, boltPhase, thunderOf, hiddenThunder } from './ligh
 import { oceanStationMesh } from './oceanmesh.js';
 import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
 import { isSpeedMesh, speedMeshOf } from './speedermesh.js';
-import { isVehicle, exhausts as vehicleExhausts, shadowTriangles, turnMatrix, turned, turnAbout } from '../vehicles/model.js';
+import { isVehicle, exhausts as vehicleExhausts, shadowTriangles, turnMatrix, turned, turnAbout, gearPose, gearPoint, gearDir } from '../vehicles/model.js';
 import { drawSpeedCues } from './speedcues.js';
 import { stationTextures, TEX_M } from './stationtex.js';
 import { groundGrids, CELLS } from './ground.js';
@@ -80,8 +80,10 @@ const exCache = new WeakMap(), castCache = new WeakMap(), castVehicle = new Map(
 function castTris(m) {
   if (m.mesh === 'speeder' && m.craft && isVehicle(m.craft)) {
     // (a Blender-made craft: its collision boxes' triangles, 60 to 84, not all its thousands)
-    let t = castVehicle.get(m.craft);
-    if (!t) { t = shadowTriangles(m.craft); t.size = Math.max(5, ...t.flat().map((p) => Math.hypot(p[0], p[1], p[2]))); castVehicle.set(m.craft, t); }
+    // (with its skids stowed, without their boxes)
+    const ck = m.skid >= 0.5 ? `${m.craft}:stowed` : m.craft;
+    let t = castVehicle.get(ck);
+    if (!t) { t = shadowTriangles(m.craft, m.skid >= 0.5); t.size = Math.max(5, ...t.flat().map((p) => Math.hypot(p[0], p[1], p[2]))); castVehicle.set(ck, t); }
     return t;
   }
   const mesh = isSpeedMesh(m) ? speedMeshOf(m) : m.mesh === 'ship' ? shipModel() : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : shipTypeMesh(m.mesh, m.fit);
@@ -2035,7 +2037,7 @@ export class SpaceRenderer {
       const blink = softOn(Math.sin(t * 4), -0.2, 0.2);
       // a built hull (src/ships/): its moving parts where they stand, its texels close up
       const HB = hullOf(m.mesh === 'npc' && m.cls ? m.cls.id : m.mesh), poses = {}, close = dm < LIGHT.closeM;
-      const wheelPoses = new Map(), swivels = {};
+      const wheelPoses = new Map(), swivels = {}, skids = {};
       for (const p0 of mesh) {
         if (p0.gear && !gearDown) continue;
         const fineAt = m.mesh === 'aerostat' ? 10000 : m.mesh === 'bastion' ? 6000 : 4000;
@@ -2058,6 +2060,11 @@ export class SpaceRenderer {
           // a swiveling thruster (a Blender-made craft's pivot): turned about its point by the angle the craft has it at
           const a = m.swivel[p0.pv.id];
           if (a) { if (!swivels[p0.pv.id]) swivels[p0.pv.id] = turnMatrix(p0.pv.axis, a); const R = swivels[p0.pv.id]; p = { ...p0, pts: p0.pts.map((v) => turnAbout(v, p0.pv, a, R)), n: turned(R, p0.n) }; }
+        }
+        if (p0.sk && m.skid > 0) {
+          // a Blender-made craft's skids on their way (0 down .. 1 stowed; at 1 the mesh is the one with them baked): posed at the state as the export's keys say
+          const T = skids[p0.grp] || (skids[p0.grp] = gearPose(p0.sk, m.skid));
+          p = { ...p0, pts: p0.pts.map((v) => gearPoint(T, v)), n: gearDir(T, p0.n) };
         }
         if (HB && p0.grp) {
           // (someone else's: its pads up in flight, down in a station)

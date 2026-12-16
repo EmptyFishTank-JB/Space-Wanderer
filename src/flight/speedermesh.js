@@ -129,8 +129,8 @@ export const isSpeedMesh = (m) => NAMES.has(m.mesh);
 /** The mesh of one of these models (m: { mesh, tint, state, lit, side }). */
 export function speedMeshOf(m) {
   switch (m.mesh) {
-    // (a Blender-made craft, m.craft: its full model or its light one by m.lod, the orange of its markings in the racer's color; else the placeholder slab)
-    case 'speeder': return m.craft && isVehicle(m.craft) ? vehicleMesh(m.craft, m.lod ? 1 : 0, m.tint ? TINTS[m.tint % TINTS.length] : null) : speederMesh(m.tint || 0);
+    // (a Blender-made craft, m.craft: its full model or its light one by m.lod, the orange of its markings in the racer's color, its skids baked stowed once m.skid is 1 and left to be posed by it in between; else the placeholder slab)
+    case 'speeder': return m.craft && isVehicle(m.craft) ? vehicleMesh(m.craft, m.lod ? 1 : 0, m.tint ? TINTS[m.tint % TINTS.length] : null, m.skid >= 1) : speederMesh(m.tint || 0);
     case 'gate': return gateMesh(m.state, m.lit);
     case 'pylon': return pylonMesh(m.side);
     case 'chevron': return chevronMesh();
