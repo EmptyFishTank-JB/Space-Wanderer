@@ -781,6 +781,7 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   (WebGL2 and WebGPU have none); real-time global illumination is far more than the processor can draw in a frame; and
   a browser always syncs to the screen and picks its refresh rate itself, so there's no VSync off and no choice of
   refresh rate, only the cap above.
+  **The soft cap** (the user's call): the cloud's glow on a hull is as before up to `AIRLIGHT.difKnee` (0.4), then bends softly toward `difCap` (0.9) instead of stopping hard at 0.6, and the ambient floor takes `ambShare` (0.35) of it instead of 0.6, so a hull deep in bright cloud still shows its sun side, top light and a flash (on `airHull` the hull's spread against the one sample went to sd 0.15, p10 0.64 to p90 1.00; the hull is darker on average, mean 0.73 of the one sample). Tests: `tests/gpu-airlight-soft.test.mjs`.
 
 What each preset costs, in milliseconds a frame (headless Chromium at 1280×720 on a 4-core machine; its graphics
 card is software too, so the canvas work is slower there than on a real one, while the drawing itself is the same

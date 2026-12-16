@@ -546,6 +546,10 @@ export const AIR_LIGHT = `
 #define AL_MAXB ${AIRLIGHT.maxBolts}
 #define AL_REACH ${fl(AIRLIGHT.reach)}
 #define AL_RANGE ${fl(AIRLIGHT.flashRange)}
+#define AL_DIFKNEE ${fl(AIRLIGHT.difKnee)}
+#define AL_DIFCAP ${fl(AIRLIGHT.difCap)}
+#define AL_AMBSHARE ${fl(AIRLIGHT.ambShare)}
+float alSoft(float x) { x = max(x, 0.0); float r = AL_DIFCAP - AL_DIFKNEE; return x <= AL_DIFKNEE ? x : AL_DIFKNEE + r * (1.0 - exp(-(x - AL_DIFKNEE) / r)); }
 uniform vec4 uQE[6];          // the eye's place in the air (haze.js propsAt and the star's light share there)
 uniform vec4 uAL[${AL_VEC4}];  // the sheet flash; each bolt's ends (camera km) and strength
 float airLam(vec2 fc, float iz, vec3 n, vec3 L, float sun0, float amb0, bool gov, bool two) {
@@ -563,7 +567,7 @@ float airLam(vec2 fc, float iz, vec3 n, vec3 L, float sun0, float amb0, bool gov
     sampleAt(p, pr - R, dist);
     float sig0 = gSig, lt = sig0 > 0.004 ? 1.0 / sig0 : 0.0;
     vec3 lite = gS * lt;
-    dif = min(0.6, (0.3 * lite.r + 0.5 * lite.g + 0.2 * lite.b) / 160.0) * clamp01((sig0 * w - 0.002) / 0.02);
+    dif = alSoft((0.3 * lite.r + 0.5 * lite.g + 0.2 * lite.b) / 160.0) * clamp01((sig0 * w - 0.002) / 0.02);
     // the star's way: the near stretch a step at a time (each point as far from the eye as it is: the finer noise only where it would show), then the column the tables hold from there up
     vec3 Ls = U_LB.xyz;
     float reach = AL_REACH * k, total = float((1 << AL_STEPS) - 1), tau = 0.0, colEnd = 0.0;
@@ -579,7 +583,7 @@ float airLam(vec2 fc, float iz, vec3 n, vec3 L, float sun0, float amb0, bool gov
     sunF = min(1.0, sunT / 0.8);
     float above = 1.0 - exp(-tau);
     vec3 rl = scat / max(tau, 1e-3);
-    float difAround = min(0.6, (0.3 * rl.r + 0.5 * rl.g + 0.2 * rl.b) / 160.0) * above;
+    float difAround = alSoft((0.3 * rl.r + 0.5 * rl.g + 0.2 * rl.b) / 160.0) * above;
     dif = max(dif, 0.5 * difAround);
   }
   float sun = sun0 * sunF, amb = amb0, top = 0.0, flashK = 0.0;
@@ -600,8 +604,8 @@ float airLam(vec2 fc, float iz, vec3 n, vec3 L, float sun0, float amb0, bool gov
       fs += c; fv += to / max(d, 1e-3) * c;
     }
     float lumF = 1.4125 * fs; // (225, 215, 255 as luma over 160)
-    dif = min(0.6, dif + lumF);
-    amb = max(amb0 * max(0.5, sunF), 0.6 * dif); top = 0.5 * dif * (1.0 - sunF);
+    dif = alSoft(dif + lumF);
+    amb = max(amb0 * max(0.5, sunF), AL_AMBSHARE * dif); top = 0.5 * dif * (1.0 - sunF);
     flashK = 0.25 * min(0.6, lumF);
     fdir = fv / max(length(fv), 1e-6);
   }

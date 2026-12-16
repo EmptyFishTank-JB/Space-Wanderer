@@ -133,7 +133,10 @@ export function canMarchAir(b, g) {
  *   maxBolts    the bolts' segments the pass is handed (render.js keeps two alive)
  *   flashRange  km a bolt's light falls off over (haze.js sampleAt's own flash: exp(-d / 5))
  */
-export const AIRLIGHT = { sunSteps: 4, reach: 6, maxBolts: 4, flashRange: 5 };
+// (difCap, ambShare: the user asked for hulls deep in cloud to show more variation than the processor's hard 0.6 cap and 0.6 ambient share give; the cloud's glow now
+// is as before up to difKnee, then bends softly toward difCap instead of stopping hard at 0.6, and the ambient floor takes ambShare of it, so the sun's side, the top light
+// and a flash still tell on a hull deep in bright cloud)
+export const AIRLIGHT = { sunSteps: 4, reach: 6, maxBolts: 4, flashRange: 5, difKnee: 0.4, difCap: 0.9, ambShare: 0.35 };
 /** The uniform array's vec4s: the first holds the sheet flash (a flash with no bolt to see), then two for each bolt (its ends, camera km, and its strength). */
 export const AL_VEC4 = 1 + 2 * AIRLIGHT.maxBolts;
 
