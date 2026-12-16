@@ -13,6 +13,7 @@ import { PARLEY } from '../aliens/tongue.js';
 import { footRows, newKit } from '../walk/fight.js';
 import { weaponItem, fitOf, available, tradeIn, statLine, slotName, moveTargets, buyWeapon, sellWeapon, moveWeapon, moveUtility, sizeFits, slotTakes, fitStored, unfitWeapon } from './loadout.js';
 import { heldAt, comingTo, awayCounts, heldAway } from './storage.js';
+import { resaleNote, resalePercent, resaleValue } from './resale.js';
 import { describe, UTILITY_KIT, buyUtility, fitStoredUtility, unfitUtility, sellUtility, sellStored, transferModule, moduleFee } from './modules.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], RED = [255, 110, 90];
@@ -39,7 +40,8 @@ const back = () => ({ kind: 'back', label: '< BACK', right: '', text: '', col: D
  * on-foot rows, from walk/fight.js, if the personal folder's wanted) }. level: a path entry: undefined for the top, 'hp',
  * 'hp/<hardpoint id>', 'util', 'util/<n>', 'slot/<name>', 'personal'. Returns { title (the crumbs' last), rows }; each row:
  * { kind: 'folder' (go: the level it opens) | 'action' (act: what it does) | 'info' | 'back', label, right, text (what to
- * show under the list while it's picked), col, enabled, why (when it isn't) }.
+ * show under the list while it's picked), col, enabled, why (when it isn't) }. note: a line under the title where the folder
+ * sells (why the place pays what it does, resale.js); ctx.place says where (resale.js resalePlace), none: the base rate.
  */
 export function levelOf(ctx, level) {
   const { profile, slots, stock, mounts = 4 } = ctx, outfit = profile.outfit || {}, fitted = fitOf(outfit, slots), credits = profile.credits ?? 0;
@@ -89,10 +91,10 @@ export function levelOf(ctx, level) {
         rows.push({ kind: 'action', act: { type: 'move', from: s.id, to: t.id, up: true }, label: `MOVE TO ${slotName(t).toUpperCase()}`, right: 'FREE', text: `Moves the ${cur.name.toLowerCase()} to the free ${t.size} hardpoint, ${t.where || 'the other'}. No charge.`, col: WHITE, enabled: true });
       }
       rows.push({ kind: 'action', act: { type: 'wunfit', slot: s.id, up: true }, label: `STORE ${cur.name.toUpperCase()}`, right: 'FREE', text: `Takes it off the hardpoint into storage at this station. Not sold: it stays yours, to fit again here.`, col: WHITE, enabled: true });
-      const back$ = tradeIn(cur);
-      rows.push({ kind: 'action', act: { type: 'sell', slot: s.id }, label: `SELL ${cur.name.toUpperCase()}`, right: back$ ? `+${cr(back$)}` : 'NO REFUND', text: `${statLine(cur)}. Taken off and sold for ${back$ ? cr(back$) : 'nothing: the pulse laser is standard issue'}.`, col: AMBER, enabled: true });
+      const back$ = tradeIn(cur, ctx.place), pct = resalePercent(cur, ctx.place);
+      rows.push({ kind: 'action', act: { type: 'sell', slot: s.id }, label: `SELL ${cur.name.toUpperCase()}`, right: back$ ? `+${cr(back$)} (${pct}%)` : 'NO REFUND', text: `${statLine(cur)}. Taken off and sold for ${back$ ? `${cr(back$)}, ${pct}% of its price` : 'nothing: the pulse laser is standard issue'}.`, col: AMBER, enabled: true });
     }
-    return { title: slotName(s).toUpperCase(), rows };
+    return { title: slotName(s).toUpperCase(), rows, note: cur ? resaleNote([cur], ctx.place) : '' };
   }
   // ── the utilities ──
   if (level === 'util') {
@@ -119,16 +121,16 @@ export function levelOf(ctx, level) {
         if (j !== i && (!o || o === 'none')) rows.push({ kind: 'action', act: { type: 'moveUtil', from: i, to: j, up: true }, label: `MOVE TO UTILITY MOUNT ${j}`, right: 'FREE', text: `Moves the ${cur.name.toLowerCase()} to the empty mount ${j}. No charge.`, col: WHITE, enabled: true });
       }
       rows.push({ kind: 'action', act: { type: 'uunfit', slot, up: true }, label: `STORE ${cur.name.toUpperCase()}`, right: 'FREE', text: 'Takes it off the mount into storage at this station. Not sold: it stays yours, to fit again here.', col: WHITE, enabled: true });
-      const b = Math.round(cur.price / 2);
-      rows.push({ kind: 'action', act: { type: 'usell', slot }, label: `SELL ${cur.name.toUpperCase()}`, right: `+${cr(b)}`, text: `Takes it off the mount and sells it for ${cr(b)} (half its price).`, col: AMBER, enabled: true });
+      const b = resaleValue(cur, ctx.place), pct = resalePercent(cur, ctx.place);
+      rows.push({ kind: 'action', act: { type: 'usell', slot }, label: `SELL ${cur.name.toUpperCase()}`, right: `+${cr(b)} (${pct}%)`, text: `Takes it off the mount and sells it for ${cr(b)}, ${pct}% of its price.`, col: AMBER, enabled: true });
     }
-    return { title: `UTILITY MOUNT ${i}`, rows };
+    return { title: `UTILITY MOUNT ${i}`, rows, note: has ? resaleNote([cur], ctx.place) : '' };
   }
   // ── storage ──
   if (level === 'storage') {
-    const here = heldAt(profile, ctx.at).map(describe).filter(Boolean);
+    const here = heldAt(profile, ctx.at).map((m) => describe(m, ctx.place)).filter(Boolean);
     for (const d of here) {
-      rows.push({ kind: 'action', act: { type: 'sellStored', uid: d.item.uid }, label: d.name.toUpperCase(), right: d.back ? `SELL +${cr(d.back)}` : 'SELL: NO REFUND', col: AMBER, enabled: true, text: `${d.weapon ? statLine(d.weapon) : d.util.text}. Stored here. Sell it for ${d.back ? cr(d.back) : 'nothing (standard issue)'}, or fit it free from a hardpoint's or a mount's folder.` });
+      rows.push({ kind: 'action', act: { type: 'sellStored', uid: d.item.uid }, label: d.name.toUpperCase(), right: d.back ? `SELL ${cr(d.back)} (${d.pct}%)` : 'SELL: NO REFUND', col: AMBER, enabled: true, text: `${d.weapon ? statLine(d.weapon) : d.util.text}. Stored here. Sell it for ${d.back ? `${cr(d.back)}, ${d.pct}% of its price` : 'nothing (standard issue)'}, or fit it free from a hardpoint's or a mount's folder.` });
     }
     if (!here.length) rows.push({ kind: 'info', label: 'NOTHING STORED HERE', right: '', text: 'A weapon or utility you swap out or take off is stored at the station you were at, still yours.', col: DIM, enabled: false, why: '' });
     for (const c of comingTo(profile, ctx.at, ctx.now || 0)) { const d = describe(c.item); if (d) rows.push({ kind: 'info', label: `${d.name.toUpperCase()}`, right: `ARRIVES IN ${minutes(c.left)}`, col: DIM, enabled: false, text: 'Sent for: it is stored here once it arrives.', why: '' }); }
@@ -136,7 +138,7 @@ export function levelOf(ctx, level) {
     rows.push({ kind: 'info', label: away.length ? 'STORED AT OTHER STATIONS' : 'NOTHING STORED AT OTHER STATIONS', right: '', col: DIM, enabled: false, text: 'What you own that was taken off at another station stays there.', why: '' });
     for (const a of away) rows.push({ kind: 'info', label: `${String(a.name).toUpperCase()}${ctx.sysName ? `, ${ctx.sysName(a.system).toUpperCase()}` : ''}`, right: `${a.count} MODULE${a.count === 1 ? '' : 'S'}`, col: DIM, enabled: false, text: 'Send for them below, for a fee and a wait.', why: '' });
     if (away.length) rows.push({ kind: 'folder', go: 'storage/away', label: 'SEND FOR MODULES', right: `${heldAway(profile, ctx.at).length}`, text: 'Bring modules stored at other stations here: a fee by the distance and the module, and a wait, as a ship\'s transfer.', col: WHITE, enabled: true });
-    return { title: 'STORAGE', rows };
+    return { title: 'STORAGE', rows, note: resaleNote(here.map((d) => d.weapon || d.util), ctx.place) };
   }
   if (level === 'storage/away') {
     for (const m of heldAway(profile, ctx.at)) {
@@ -228,10 +230,10 @@ export function outfitDo(act, ctx) {
   if (act.type === 'ubuy') return buyUtility(profile, act.slot, act.id, at);
   if (act.type === 'ufit') return fitStoredUtility(profile, act.slot, act.uid, at);
   if (act.type === 'uunfit') return unfitUtility(profile, act.slot, at);
-  if (act.type === 'usell') return sellUtility(profile, act.slot);
-  if (act.type === 'sellStored') return sellStored(profile, act.uid, at);
+  if (act.type === 'usell') return sellUtility(profile, act.slot, ctx.place || null);
+  if (act.type === 'sellStored') return sellStored(profile, act.uid, at, ctx.place || null);
   if (act.type === 'xfer') return transferModule(profile, act.uid, at, act.ly, ctx.now || 0, act.secs);
-  if (act.type === 'sell') return sellWeapon(profile, slots, act.slot);
+  if (act.type === 'sell') return sellWeapon(profile, slots, act.slot, ctx.place || null);
   if (act.type === 'move') return moveWeapon(profile, slots, act.from, act.to);
   if (act.type === 'moveUtil') return moveUtility(profile, act.from, act.to, mounts);
   if (act.type === 'fit') return fit(profile, act.slot, act.id); // (the ship-wide choices: mounts, shield, capacitor, scoop, hull)

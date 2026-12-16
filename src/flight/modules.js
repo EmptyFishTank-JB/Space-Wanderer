@@ -2,22 +2,23 @@
 // (a utility swapped out goes into storage, as a weapon does, loadout.js), selling out of storage, and sending for modules
 // stored at another station (a fee and a wait, as a ship's transfer is, shiptypes.js). The storage itself is storage.js.
 // Rules: buying a module costs its price; fitting one from storage is free; swapping or taking off stores the old one, no
-// sale; selling is its own act, from the slot or from storage, at the usual rate (a weapon's trade-in, half a utility's price).
+// sale; selling is its own act, from the slot or from storage, at the usual rate (at the rate the place pays (resale.js).
 // Pure: no DOM.
 import { OUTFIT } from './career.js';
 import { weaponItem, tradeIn } from './loadout.js';
 import { stow, findStored, takeStored, heldAt, heldAway, portKey } from './storage.js';
+import { resaleValue, resalePercent } from './resale.js';
 
 const cr = (n) => `${Math.round(n).toLocaleString('en-US')} cr`;
 /** The utility kit on offer (the same on every mount), without the empty option. */
 export const UTILITY_KIT = OUTFIT.util1.filter((o) => o.id !== 'none');
 export const utilityItem = (id) => UTILITY_KIT.find((o) => o.id === id) || null;
 
-/** A stored module as the menu reads it: { item (the record), weapon (weapon item | null), util (kit option | null), name, price, back (what selling it fetches) } or null if it's neither. */
-export function describe(item) {
+/** A stored module as the menu reads it: { item (the record), weapon (weapon item | null), util (kit option | null), name, price, back (what selling it fetches at the place), pct } or null if it's neither. */
+export function describe(item, place = null) {
   const weapon = weaponItem(item.id), util = weapon ? null : utilityItem(item.id);
-  if (weapon) return { item, weapon, util: null, name: weapon.name, price: weapon.price, back: tradeIn(weapon) };
-  if (util) return { item, weapon: null, util, name: util.name, price: util.price, back: Math.round(util.price / 2) };
+  if (weapon) return { item, weapon, util: null, name: weapon.name, price: weapon.price, back: tradeIn(weapon, place), pct: resalePercent(weapon, place) };
+  if (util) return { item, weapon: null, util, name: util.name, price: util.price, back: resaleValue(util, place), pct: resalePercent(util, place) };
   return null;
 }
 
@@ -57,19 +58,19 @@ export function unfitUtility(profile, slot, at = null) {
   o[slot] = 'none';
   return `Stored: ${cur.name}, here`;
 }
-/** Sell the utility on a mount, for half its price. */
-export function sellUtility(profile, slot) {
+/** Sell the utility on a mount, at the rate this place pays (resale.js). */
+export function sellUtility(profile, slot, place = null) {
   const o = profile.outfit || (profile.outfit = {}), cur = hasKit(o[slot]) ? utilityItem(o[slot]) : null;
   if (!cur) return 'Nothing fitted there';
-  const back = Math.round(cur.price / 2);
+  const back = resaleValue(cur, place);
   profile.credits += back; o[slot] = 'none';
   return `Sold: ${cur.name}, ${cr(back)} back`;
 }
 
 // ───────── what's in storage ─────────
-/** Sell a module out of storage here, at the usual rate (a weapon's trade-in, half a utility's price). */
-export function sellStored(profile, uid, at = null) {
-  const m = findStored(profile, uid), d = m && describe(m);
+/** Sell a module out of storage here, at the rate this place pays (resale.js). */
+export function sellStored(profile, uid, at = null, place = null) {
+  const m = findStored(profile, uid), d = m && describe(m, place);
   if (!m || !d) return 'Not in storage';
   if (!heldAt(profile, at).includes(m)) return 'Not stored here';
   takeStored(profile, uid);

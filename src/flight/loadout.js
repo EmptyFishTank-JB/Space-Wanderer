@@ -12,6 +12,7 @@ import { WEAPONS } from './weapons.js';
 import { hardpoints } from './hardpoints.js';
 import { clearAssign, moveAssign, hasLegacy, adoptLegacy, clearLegacy } from './firegroups.js';
 import { stow, findStored, takeStored, heldAt } from './storage.js';
+import { resaleValue } from './resale.js';
 
 export const SIZES = ['small', 'medium', 'large', 'huge'];
 /** What a size does: w (its damage and draw on the capacitor, against a small one's), price, rounds carried, and the power it draws, each against a small one's. */
@@ -65,8 +66,8 @@ export function weaponItem(id) {
 }
 /** The id of a weapon kind at a size. */
 export const itemId = (kind, size) => `${kind}:${size}`;
-/** What it fetches on trade-in. */
-export const tradeIn = (it) => (it ? Math.round(it.price * it.resale) : 0);
+/** What it fetches on trade-in at a place (resale.js: the base half, moved by the economy, the station and so on; none given: the base). */
+export const tradeIn = (it, place = null) => resaleValue(it, place);
 /** A weapon's numbers, as the outfitter reads them: its damage and draw against a small pulse laser's, and its rounds. */
 export function statLine(it) {
   if (!it) return '';
@@ -317,13 +318,13 @@ export function unfitWeapon(profile, slots, slotId, at = null) {
   profile.outfit.hp[slotId] = null; clearMag(profile.outfit, slotId); clearAssign(profile, slotId);
   return `Stored: ${cur.name}, here`;
 }
-/** Sell the weapon on a hardpoint, for its trade-in. */
-export function sellWeapon(profile, slots, slotId) {
+/** Sell the weapon on a hardpoint, for its trade-in at this place (resale.js resalePlace). */
+export function sellWeapon(profile, slots, slotId, place = null) {
   const s = slotById(slots, slotId);
   if (!s) return 'No such hardpoint';
   const f = ensureLoadout(profile, slots), cur = weaponItem(f[slotId]);
   if (!cur) return 'Nothing fitted there';
-  const back = tradeIn(cur);
+  const back = tradeIn(cur, place);
   profile.credits += back;
   profile.outfit.hp[slotId] = null; clearMag(profile.outfit, slotId); clearAssign(profile, slotId);
   return `Sold: ${cur.name}${back ? `, ${cr(back)}` : ''}`;

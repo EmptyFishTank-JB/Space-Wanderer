@@ -2614,15 +2614,41 @@ groups below fire them). The data can mark a hardpoint `miningOnly` (it then tak
 nothing else) if a ship is designed that way; none is. A ship's damage is reckoned against the guns it was built with at their own
 sizes, so a ship fitted as it came has the damage it always had; a gun on a hardpoint it
 wasn't built to arm adds to it. The pulse laser is standard issue: it fetches nothing
-when sold, and the small one is free. Everything else sells for half its price.
+when sold, and the small one is free. Everything else sells for a share of its price that depends on where you sell it
+(**Resale**, below).
 
 **Module storage.** Every weapon and utility you own is an item: fitted to a hardpoint or utility mount, or stored
 at the station where you took it off, like a stored ship. Buying costs the price; **fitting one from storage is free**;
 **swapping** a module for another, or **taking one off**, puts the old one into storage at that station (no sale, no
-trade-in); **selling** is its own act, from the slot or from STORAGE, at the usual rate (a weapon's, half its price; a
-utility's, half its price). A stored kinetic weapon keeps the rounds it had left. A weapon's mount type (fixed,
+trade-in); **selling** is its own act, from the slot or from STORAGE, at the rate the place pays (**Resale**, below). A stored kinetic weapon keeps the rounds it had left. A weapon's mount type (fixed,
 gimballed, turreted) is the ship's, so it isn't kept on the item. A hardpoint whose weapon goes to storage goes back to `-` in
 every fire group, and a weapon fitted from storage starts on `-` too.
+
+**Resale.** A weapon or utility, fitted or stored, fetches `resaleRate(module, place)` of its price (`src/flight/resale.js`):
+half, moved by where you are, kept between 30% and 85% and rounded to a whole percent, so the credits are the price times
+exactly the percentage the menu shows. The pulse laser (standard issue) and an empty mount stay at nothing everywhere.
+Every sale goes through it: from a hardpoint, from a utility mount and from STORAGE (selling a ship moves its modules into
+storage, so it sells none). With no place given (a test, a dev page) the rate is the plain half. The factors, each a change
+in points of the rate (the biggest of them is what the menu's reason line names):
+- **the system's economy**, read as the market reads it (`market.js` `economiesOf`: any economy of a mixed system counts, so the
+  best pays). Military pays +12 for weapons (+6 advanced utilities, +3 utilities); High Tech +12 for beams and the ECM and shield
+  cells, +3 other weapons, +4 utilities; Industrial +12 for kinetics (+4 mining lasers); Extraction +14 and Refinery +12 for mining
+  lasers (Extraction +4 kinetics); Terraforming +5 mining lasers; Colony +3 kinetics; Agriculture -8, Tourism -9 and Service -6 for weapons
+- **the station**: an outpost -6, a settlement -3, a spire station +1; and its type's size (`stationtypes.js` reach: a habitat
+  cylinder about +4, a patchwork station about -0.5, a drum about -1)
+- **the state** of the controlling faction (`systemProfile` `minor[0].state`): War +8 for weapons, Lockdown +3, Boom +3, Expansion and
+  Investment +2 for everything, Bust -4, Famine and Retreat -2, Civil unrest +3 weapons and -2 the rest
+- **security**: lawless space (the criminal tiers, Unpoliced) +4 for weapons, a High security system -2
+- **whether the station stocks it** (`stockAt`: its kinds and the largest size it carries; every station has the whole utility
+  kit): +3
+- **the port**: a steady +/-3 from the port's id (the same each visit, as `stockAt` is)
+
+In the OUTFIT menu the SELL rows say it: `+4,200 CR (70%)` on a hardpoint's or mount's folder, `SELL 4,200 CR (70%)` on a
+STORAGE row, and the folder (or STORAGE) shows a line why, from the factor that moves what's sold there the most: "Military
+economy pays more for weapons", "Tourism economy pays less for weapons", "Outposts pay less". Pictures:
+`docs/outfitting/11-resale-*.png`, the same six modules in STORAGE at a Military system at war (70% for a burst laser) and at a Tourism
+one (40%); `node tools/resale-shots.mjs`. Tests: `tests/resale.test.mjs`. The ship-wide choices (shield, capacitor, mounts, scoop,
+pressure hull) are not modules: they still trade in at half the price of what they replace.
 
 **The OUTFIT menu** is folders (D-pad up and down to pick, A or right to open, B or left to go
 back; the mouse picks a row and clicks it again to open or do it, `< BACK` goes up a level):

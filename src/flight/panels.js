@@ -1273,6 +1273,7 @@ export function drawServices(ctx, svc, ui) {
       text(ctx, cut(it.label, Math.max(12, 58 - (r || '').length)), X, y, col);
       if (r) text(ctx, r, X + 240 - textWidth(r), y, it.kind === 'action' && it.enabled && !/FITTED|FREE/.test(r) ? AMBER : col);
     });
+    if (O.note) text(ctx, cut(O.note.toUpperCase(), 50), X, Y + 82, GREEN); // (why the place pays what it does for what's sold here, resale.js)
     const it = rows[ui.sel];
     if (it && ui.focus === 'list') wrap(it.text || '', 60).slice(0, 5).forEach((s2, i) => text(ctx, s2, X, Y + 92 + i * 7, DIM));
     text(ctx, sep(ui.focus !== 'list' ? 'ENTER OR RIGHT: WHAT CAN BE FITTED HERE' : !it ? '' : it.kind === 'back' ? 'ENTER OR B: BACK UP A LEVEL' : it.kind === 'folder' ? 'ENTER OPEN  B BACK' : it.kind === 'info' ? 'B BACK' : it.enabled ? (it.stored ? 'ENTER FIT IT FREE (THE OLD ONE GOES INTO STORAGE)  B BACK' : it.act && /^(buy|ubuy)$/.test(it.act.type) ? 'ENTER BUY AND FIT IT (THE OLD ONE GOES INTO STORAGE)  B BACK' : it.act && it.act.type === 'sellStored' ? 'ENTER SELL IT  B BACK' : it.act && it.act.type === 'xfer' ? 'ENTER SEND FOR IT  B BACK' : it.act && /^move/.test(it.act.type) ? 'ENTER MOVE IT  B BACK' : 'ENTER DO IT  B BACK') : `${(it.why || '').toUpperCase()}  B BACK`), X, Y + 136, AMBER);
