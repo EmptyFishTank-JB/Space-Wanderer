@@ -206,6 +206,8 @@ const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
 export function materialLook(name, m) {
   const c = hex(m.color);
   if (name === 'thrust_glow') return { c, kind: 'lamp', tag: 'thrust' };
+  // (the orb's side thrusters' throats: dark until the jet fires, then its `lit` color: src/vehicles/boarding.js poses them)
+  if (m.lit && !m.emissive) return { c: c.map((v) => Math.round(v * 0.28)), kind: 'ext', lit: hex(m.lit) };
   if (m.alpha != null && m.alpha < 1) return { c: c.map((v) => Math.round(v * 0.62)), kind: 'glass' };
   if (name === 'screen') return { c, kind: 'lamp', tag: 'glow' };
   if (m.emissive) return { c, kind: 'lamp' };
@@ -236,16 +238,23 @@ export function vehicleMesh(id, lod = 0, tint = null, stowed = false, skip = nul
   // renderer to pose at a state in between; stowed (t = 1) they are baked posed, so a craft whose skids are settled has nothing that moves
   const gearOfPart = new Map(), stow = [];
   if (M.gear) M.gear.parts.forEach((g, k) => { stow.push(gearPose(g, 1)); for (const part of g.parts) gearOfPart.set(part, k); });
+  // the boarding moves' hull parts (src/vehicles/boarding.js: the orb's doors, wing tips and locks) and the side thrusters' parts: each in the one group of its kind (a group a kind keeps the groups the card has to bake to 23 of its 24)
+  const boardOf = new Map(), jetOfPart = new Map();
+  if (M.boarding) {
+    const by = new Map(M.boarding.moves.map((mv) => [mv.name, mv]));
+    for (const mv of M.boarding.moves) { const chain = []; for (let q = mv; q; q = q.parent ? by.get(q.parent) : null) chain.push(q.name); for (const part of mv.hull) boardOf.set(part, chain); }
+  }
+  if (M.sideJets) for (const j of M.sideJets) jetOfPart.set(j.part, j.id);
   let tris = 0, i = 0;
   for (const r of unpack(M, lod)) {
     if (skip && skip.includes(r.part)) continue;
     const look = looks[r.material], pv = pivotOf.get(r.part);
-    const gk = gearOfPart.get(r.part);
+    const gk = gearOfPart.get(r.part), xs = boardOf.get(r.part), jet = jetOfPart.get(r.part);
     const rec = (verts) => {
       let n = newell(verts);
       if (len(n) < 1e-10) return; // (a sliver with no area: nothing to draw)
       if (gk !== undefined && stowed) { verts = verts.map((v) => gearPoint(stow[gk], v)); n = gearDir(stow[gk], n); }
-      out.push({ pts: verts, n: unit(n), c: look.c, kind: look.kind, part: r.part, ...(look.tag ? { tag: look.tag } : {}), ...(pv ? { grp: pv.id, pv } : {}), ...(gk !== undefined && !stowed ? { grp: `gear_${gk}`, sk: M.gear.parts[gk] } : {}), i: i++ });
+      out.push({ pts: verts, n: unit(n), c: look.c, kind: look.kind, part: r.part, ...(look.tag ? { tag: look.tag } : {}), ...(pv ? { grp: pv.id, pv } : {}), ...(gk !== undefined && !stowed ? { grp: `gear_${gk}`, sk: M.gear.parts[gk] } : {}), ...(xs ? { grp: 'hx:board', xs } : jet ? { grp: 'hx:jets', jet, ...(look.lit ? { lit: look.lit } : {}) } : {}), i: i++ });
       tris += verts.length - 2;
     };
     if (isFlatConvex(r.vertices)) rec(r.vertices);

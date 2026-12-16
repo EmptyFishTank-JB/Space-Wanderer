@@ -1,0 +1,265 @@
+{
+ "schema": 1,
+ "assetType": "boarding",
+ "id": "hover-sphere",
+ "units": "meters",
+ "axes": {
+  "x": "fore",
+  "y": "starboard",
+  "z": "up"
+ },
+ "ease": "smoothstep",
+ "moves": [
+  {
+   "name": "door_port",
+   "hull": [
+    "hub_port",
+    "wing_port"
+   ],
+   "cockpit": [
+    "side_door_port"
+   ],
+   "point": [
+    0.945,
+    -1.545,
+    2.09
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "degrees": -102
+  },
+  {
+   "name": "wing_tip_port",
+   "hull": [
+    "wing_tip_port"
+   ],
+   "parent": "door_port",
+   "point": [
+    0.0,
+    -1.9731,
+    2.1749
+   ],
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "degrees": -90
+  },
+  {
+   "name": "wing_lock_port",
+   "hull": [
+    "wing_lock_port"
+   ],
+   "parent": "door_port",
+   "slide": [
+    0.0,
+    0.2459,
+    0.0086
+   ]
+  },
+  {
+   "name": "ladder_port",
+   "cockpit": [
+    "ladder_port"
+   ],
+   "point": [
+    0.0,
+    -1.33,
+    1.372
+   ],
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "degrees": 180
+  },
+  {
+   "name": "door_stbd",
+   "hull": [
+    "hub_stbd",
+    "wing_stbd"
+   ],
+   "cockpit": [
+    "side_door_stbd"
+   ],
+   "point": [
+    0.945,
+    1.545,
+    2.09
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "degrees": 102
+  },
+  {
+   "name": "wing_tip_stbd",
+   "hull": [
+    "wing_tip_stbd"
+   ],
+   "parent": "door_stbd",
+   "point": [
+    0.0,
+    1.9731,
+    2.1749
+   ],
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "degrees": 90
+  },
+  {
+   "name": "wing_lock_stbd",
+   "hull": [
+    "wing_lock_stbd"
+   ],
+   "parent": "door_stbd",
+   "slide": [
+    0.0,
+    -0.2459,
+    0.0086
+   ]
+  },
+  {
+   "name": "ladder_stbd",
+   "cockpit": [
+    "ladder_stbd"
+   ],
+   "point": [
+    0.0,
+    1.33,
+    1.372
+   ],
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "degrees": -180
+  },
+  {
+   "name": "chair",
+   "cockpit": [
+    "chair",
+    "seat_harness",
+    "stick_l",
+    "stick_r",
+    "pedal_l",
+    "pedal_r",
+    "eject_handle"
+   ],
+   "pilot": true,
+   "point": [
+    0.48,
+    0.0,
+    1.57
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "degrees": -180
+  },
+  {
+   "name": "eject_handle",
+   "cockpit": [
+    "eject_handle"
+   ],
+   "parent": "chair",
+   "slide": [
+    0.0,
+    -0.018,
+    0.0882
+   ]
+  }
+ ],
+ "sequence": [
+  {
+   "do": "chair",
+   "from": 1,
+   "to": 0,
+   "at": [
+    0.33,
+    2.17
+   ]
+  },
+  {
+   "do": "ladder",
+   "from": 1,
+   "to": 0,
+   "at": [
+    1.67,
+    3.25
+   ]
+  },
+  {
+   "do": "door",
+   "from": 1,
+   "to": 0,
+   "at": [
+    3.17,
+    5.08
+   ]
+  },
+  {
+   "do": "engines",
+   "from": 0,
+   "to": 1,
+   "at": [
+    5.42,
+    6.25
+   ]
+  },
+  {
+   "do": "wing_tip",
+   "from": 1,
+   "to": 0,
+   "at": [
+    6.08,
+    7.75
+   ]
+  },
+  {
+   "do": "wing_lock",
+   "from": 1,
+   "to": 0,
+   "at": [
+    7.83,
+    8.5
+   ]
+  },
+  {
+   "do": "lift",
+   "from": 0,
+   "to": 1,
+   "at": [
+    8.58,
+    10.33
+   ]
+  },
+  {
+   "do": "skids",
+   "from": 0,
+   "to": 1,
+   "at": [
+    9.17,
+    10.83
+   ]
+  }
+ ],
+ "rules": [
+  "a wing tip folds only with its lock back",
+  "a door opens only with its wing tip folded up",
+  "a ladder turns only with its door open"
+ ]
+}

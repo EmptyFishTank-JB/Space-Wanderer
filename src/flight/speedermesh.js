@@ -134,8 +134,9 @@ export const isSpeedMesh = (m) => NAMES.has(m.mesh);
 export function speedMeshOf(m, gpu = false) {
   switch (m.mesh) {
     // (the Blender-made cockpit and its seated pilot, in the racer's frame: m.screens the live textures of the four screens, m.seated the empty straps left out; the pilot m.who, 'pilot-m' or 'pilot-f')
-    case 'cockpit': return cockpitMesh(gpu ? m.lodGpu ?? 2 : m.lodCpu ?? 2, { labels: m.labels !== false, seated: m.seated !== false, screens: m.screens || null });
-    case 'pilot': return pilotMesh(m.who, gpu ? m.lodGpu ?? 2 : m.lodCpu ?? 2);
+    // (m.craft: whose cockpit and pilot; m.tint the racer's color, which the cockpit's paint and light strips take where the craft's export marks them; m.level the orb's level option)
+    case 'cockpit': return cockpitMesh(gpu ? m.lodGpu ?? 2 : m.lodCpu ?? 2, { craft: m.craft, labels: m.labels !== false, seated: m.seated !== false, screens: m.screens || null, tint: m.tint ? TINTS[m.tint % TINTS.length] : null, level: m.level });
+    case 'pilot': return pilotMesh(m.who, gpu ? m.lodGpu ?? 2 : m.lodCpu ?? 2, m.craft);
     // (a Blender-made craft, m.craft: its full model or its light one by m.lod, the orange of its markings in the racer's color, its skids baked stowed once m.skid is 1 and left to be posed by it in between; else the placeholder slab)
     case 'speeder': return m.craft && isVehicle(m.craft) ? vehicleMesh(m.craft, m.lod ? 1 : 0, m.tint ? TINTS[m.tint % TINTS.length] : null, m.skid >= 1, m.skip || null) : speederMesh(m.tint || 0);
     case 'gate': return gateMesh(m.state, m.lit);

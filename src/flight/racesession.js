@@ -19,7 +19,9 @@ import { chooseMapView, newCam3, stepCam3, heightOf } from './racemap3d.js';
 import { hash } from '../render/gfx.js';
 import { craftSpec, isVehicle, chaseHint, stepSwivel, screenLength, pickLod } from '../vehicles/model.js';
 import { newSkids, stepSkids, skidDrop } from '../vehicles/skids.js';
-import { hasCockpit, COCKPIT, EYE_PITCH } from '../vehicles/cockpit.js';
+import { hasCockpit, markersOf, EYE_PITCH } from '../vehicles/cockpit.js';
+import { boardOnModel } from '../vehicles/boarding.js';
+import { feltFrame } from '../vehicles/floats.js';
 import { newOccupants, occupantModels, controlsOf, interiorRacers } from './occupants.js';
 import * as WM from './watermesh.js';
 import { roguesNear, crestLine, rogueHeight } from './watersurface.js';
@@ -109,7 +111,7 @@ export class RaceSession {
       if (!isVehicle(r.craft)) continue;
       let k = this.skids.get(r.id);
       if (!k) { k = newSkids(r.craft); this.skids.set(r.id, k); this.skidsOfC.set(r.c, k); }
-      stepSkids(k, dt, { go, finished: r.finished != null && !(r.after && afterOn(this.race)), speed: r.c.speed }); // (a player handed to the autopilot after the line keeps flying)
+      stepSkids(k, dt, { go, finished: r.finished != null && !(r.after && afterOn(this.race)), speed: r.c.speed, steer: r.c.steer, crash: r.c.crash > 0 }); // (a player handed to the autopilot after the line keeps flying)
       const sp = craftSpec(r.craft);
       r.c.radius = k.t >= 0.5 ? sp.radiusStowed : sp.radius;
     }
@@ -160,6 +162,15 @@ export class RaceSession {
     const at = (A) => v3.add(v3.add(v3.mul(A.f, cx), v3.mul(A.r, cy)), v3.mul(A.u, cz));
     const k = this.skidsOfC.get(c), drop = k ? skidDrop(k, sp.hover) : 0; // (resting on its skids on the grid: the whole clearance lower)
     return { ...P, p: v3.add(P.p, v3.mul(v3.sub(v3.sub(at(A0), at(P)), v3.mul(A0.u, drop)), 0.001)) };
+  }
+  /**
+   * What the cabin feels, for the things that float in it (src/vehicles/floats.js): gravity's up in the craft's own axes, the craft's acceleration (from its velocity a step to the next, smoothed) in them, and g.
+   * (The vertical is the local one, the velocity the ground's own: the body-fixed frame the physics runs in.)
+   */
+  cabinOf(c) {
+    const F = this.frame, A = F.attitude(c.x, c.y, c.psi, c.bank, c.pitch), up = F.dir(c.x, c.y);
+    const vel = v3.add(v3.add(v3.mul(F.e1, c.vx), v3.mul(F.e2, c.vy)), v3.mul(up, c.vz || 0));
+    return feltFrame(this.felt || (this.felt = {}), { up, vel, f: A.f, r: A.r, u: A.u, dt: this.lastDt ?? 0.016, t: this.t, g: this.race.env.g });
   }
   /** Body-fixed to the world: a model's p, f, r, u. */
   world(P) { const sc = this.scene, fr = this.fr; return { p: toWorld(sc, fr, P.p), f: dirToWorld(sc, fr, P.f), r: dirToWorld(sc, fr, P.r), u: dirToWorld(sc, fr, P.u) }; }
@@ -290,7 +301,7 @@ export class RaceSession {
     } else if (hood) {
       const sp = craftSpec(this.craft), MP = this.modelPose(s, this.craft);
       // (a Blender-made craft: the eye at its seat landmark, its origin's place and the craft's own axes; the slab's a hood's)
-      const at = cockpit ? COCKPIT.markers.eye : sp && sp.seat; // (the cockpit's eye marker: the same point as the racer's seat landmark)
+      const at = cockpit ? markersOf(this.craft).eye : sp && sp.seat; // (the cockpit's eye marker: the same point as the racer's seat landmark)
       const camAt = (q) => v3.add(MP.p, v3.mul(v3.add(v3.add(v3.mul(MP.f, q[0]), v3.mul(MP.r, q[1])), v3.mul(MP.u, q[2])), 0.001));
       eye = sp ? v3.add(MP.p, v3.mul(v3.add(v3.add(v3.mul(MP.f, at[0]), v3.mul(MP.r, at[1])), v3.mul(MP.u, at[2])), 0.001)) : v3.add(P.p, v3.add(v3.mul(P.f, 0.0011), v3.mul(P.u, 0.00085)));
       const lpe = lp + (cockpit ? EYE_PITCH : 0);
@@ -341,13 +352,14 @@ export class RaceSession {
         this.lods.set(r.id, lod); m.lod = lod; m.px = px;
         m.swivel = this.swivel.get(r.id) || null;
         const sk = this.skids.get(r.id); m.skid = sk ? sk.t : 0; // (the skids: 0 down .. 1 stowed)
+        boardOnModel(m, sk); // (the orb's doors, wing tips, chair and side jets: src/vehicles/boarding.js)
       }
       out.push(m);
       if (veh) occ.push({ r, c, m });
     });
     const inner = interiorRacers(occ.map(({ r, m }) => ({ id: r.id, px: m.px, player: r.player, craft: r.craft })));
     // the cockpit and the pilot seated in it (src/flight/occupants.js): from outside the light level, in the cockpit view the full one with live screens
-    for (const { r, c, m } of occ) out.push(...occupantModels({ O: this.occ, r, ctl: controlsOf(c, r.player ? this.input : null, m.skid), look: this.look, cockpit: cockpitView, close: this.viewName === 'show' && !!(this.showCam && this.showCam.close), hud: r.player && (cockpitView || this.viewName === 'show' && !!(this.showCam && this.showCam.close)) ? { ...hud, top: hud.top ?? c.P.top } : null, t: this.t, px: m.px, interior: inner.has(r.id) }, m));
+    for (const { r, c, m } of occ) out.push(...occupantModels({ O: this.occ, r, ctl: controlsOf(c, r.player ? this.input : null, m.skid), look: this.look, cockpit: cockpitView, cabin: r.player && cockpitView ? this.cabinOf(c) : null, close: this.viewName === 'show' && !!(this.showCam && this.showCam.close), hud: r.player && (cockpitView || this.viewName === 'show' && !!(this.showCam && this.showCam.close)) ? { ...hud, top: hud.top ?? c.P.top } : null, t: this.t, px: m.px, interior: inner.has(r.id) }, m));
     // the gates ahead (and the one behind), the next lit
     const next = nextGate(race, this.player), nk = next ? next.k : -1, lit = race.phase === 'grid' ? (race.t > -1 ? 4 : Math.max(0, Math.min(3, Math.floor(3 - (-race.t - 1) * 1)))) : 0;
     this.nextK = nk; this.startLit = lit; // (the water course's marks: the next gate's checkpoint towers glow, the grid's start lights)

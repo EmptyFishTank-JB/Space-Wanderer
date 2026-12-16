@@ -97,6 +97,58 @@ export function checkGear(id, gear, partNames, lightParts, lightGear, pivoted = 
   return gear;
 }
 
+
+/** What a material carries beyond its color: `player` ("paint" or "light": the player's color goes here) and `lit` (a side thruster's burning color), checked. */
+function matExtras(m, label) {
+  const o = {};
+  if (m.player != null) { if (m.player !== 'paint' && m.player !== 'light') throw new Error(`${label}: player must be "paint" or "light"`); o.player = m.player; }
+  if (m.lit != null) { if (!/^#[0-9a-fA-F]{6}$/.test(m.lit)) throw new Error(`${label}: lit must be a color like "#aabbcc"`); o.lit = m.lit; }
+  return o;
+}
+
+/** ship.sideJets checked: [{ id, part, p, d (unit), r, firesWhen: 'steer left' | 'steer right' }], the parts in both models, the same in the light one. */
+export function checkSideJets(id, jets, partNames, lightParts, lightJets, matNames = []) {
+  if (JSON.stringify(lightJets) !== JSON.stringify(jets)) throw new Error(`${id}: geometry-lod1.json has other ship.sideJets than geometry.json`);
+  if (!Array.isArray(jets) || !jets.length) throw new Error(`${id}: ship.sideJets is empty`);
+  for (const j of jets) {
+    if (!partNames.has(j.part)) throw new Error(`${id}: side jet ${j.id} is on a part ${j.part} that is not there`);
+    if (!lightParts.has(j.part)) throw new Error(`${id}: side jet ${j.id} is on a part ${j.part} that the light model does not have`);
+    if (!vec3(j.p) || !vec3(j.d) || !(j.r > 0)) throw new Error(`${id}: side jet ${j.id} needs p, d and r`);
+    if (j.firesWhen !== 'steer left' && j.firesWhen !== 'steer right') throw new Error(`${id}: side jet ${j.id} fires when ${JSON.stringify(j.firesWhen)}, not "steer left" or "steer right"`);
+  }
+  void matNames;
+  return jets;
+}
+
+/**
+ * boarding.json checked and returned as the game reads it: { ease, moves: [{ name, hull, cockpit, parent, point, axis, degrees | slide, pilot }], sequence: [{ do, from, to, at: [t0, t1] }], rules },
+ * the moves' parents listed before them, their parts in the full model (the hull's also in the light one), their sequence items each a name of a move (or a group: a name that starts one: ladder, door, wing_tip, wing_lock).
+ */
+export function checkBoarding(id, b, partNames, lightParts, cockpitParts = null) {
+  if (b.assetType !== 'boarding' || b.id !== id) throw new Error(`${id}: boarding.json is not the boarding of ${id}`);
+  if (b.ease !== 'smoothstep') throw new Error(`${id}: boarding.ease ${JSON.stringify(b.ease)} is not "smoothstep"`);
+  const seen = new Set();
+  for (const mv of b.moves) {
+    if (!mv.name || seen.has(mv.name)) throw new Error(`${id}: boarding move ${mv.name} is missing or twice`);
+    if (mv.parent != null && !seen.has(mv.parent)) throw new Error(`${id}: boarding move ${mv.name}'s parent ${mv.parent} is not listed before it`);
+    seen.add(mv.name);
+    const turn = mv.degrees != null, slide = mv.slide != null;
+    if (turn === slide) throw new Error(`${id}: boarding move ${mv.name} turns or slides (one of them)`);
+    if (turn && (!vec3(mv.point) || !vec3(mv.axis) || !Number.isFinite(mv.degrees))) throw new Error(`${id}: boarding move ${mv.name} needs a point, an axis and degrees`);
+    if (slide && !vec3(mv.slide)) throw new Error(`${id}: boarding move ${mv.name}'s slide is three numbers`);
+    for (const n of mv.hull || []) { if (!partNames.has(n)) throw new Error(`${id}: boarding move ${mv.name} moves a hull part ${n} that is not there`); if (!lightParts.has(n)) throw new Error(`${id}: boarding move ${mv.name} moves a hull part ${n} that the light model does not have`); }
+    if (cockpitParts) for (const n of mv.cockpit || []) if (!cockpitParts.has(n)) throw new Error(`${id}: boarding move ${mv.name} moves a cockpit part ${n} that is not there`);
+  }
+  const groups = new Set([...seen, ...[...seen].map((n) => n.replace(/_(port|stbd)$/, ''))]);
+  let end = 0;
+  for (const q of b.sequence) {
+    if (!groups.has(q.do) && !['engines', 'lift', 'skids'].includes(q.do)) throw new Error(`${id}: boarding sequence does ${q.do}, which is no move`);
+    if (!Array.isArray(q.at) || q.at.length !== 2 || !(q.at[1] > q.at[0]) || ![q.from, q.to].every((v) => v === 0 || v === 1)) throw new Error(`${id}: boarding sequence step ${q.do} needs from, to (0 or 1) and at [t0, t1]`);
+    end = Math.max(end, q.at[1]);
+  }
+  return { ease: b.ease, moves: b.moves.map((mv) => ({ name: mv.name, hull: mv.hull || [], cockpit: mv.cockpit || [], ...(mv.parent ? { parent: mv.parent } : {}), ...(mv.degrees != null ? { point: mv.point, axis: mv.axis, degrees: mv.degrees } : { slide: mv.slide }), ...(mv.pilot ? { pilot: true } : {}) })), sequence: b.sequence, seconds: end, rules: b.rules || [] };
+}
+
 /** The module's text for a folder of assets/models. */
 export function importModel(id, dir = path.join(root, 'assets', 'models', id)) {
   const text = Object.fromEntries(FILES.map((f) => [f, fs.readFileSync(path.join(dir, f))]));
@@ -111,7 +163,7 @@ export function importModel(id, dir = path.join(root, 'assets', 'models', id)) {
   if (!L.collision || !L.collision.boxes.length) throw new Error(`${id}: landmarks.collision.boxes is missing`);
   const matNames = Object.keys(mats.materials);
   const materials = {};
-  for (const [k, m] of Object.entries(mats.materials)) materials[k] = { label: m.label, color: m.color, ...(m.emissive ? { emissive: true } : {}), ...(m.alpha != null ? { alpha: m.alpha } : {}) };
+  for (const [k, m] of Object.entries(mats.materials)) materials[k] = { label: m.label, color: m.color, ...(m.emissive ? { emissive: true } : {}), ...(m.alpha != null ? { alpha: m.alpha } : {}), ...matExtras(m, `${id}/materials.json ${k}`) };
   const partNames = new Set(geo.parts.map((p) => p.name));
   const lightParts = new Set(lod1.parts.map((p) => p.name));
   for (const p of ship.pivots) {
@@ -121,11 +173,16 @@ export function importModel(id, dir = path.join(root, 'assets', 'models', id)) {
   }
   // the retracting skids (ship.gear): the same in the light model, every part in both, every key list well formed (t from 0 to 1, five numbers a key)
   const gear = ship.gear ? checkGear(id, ship.gear, partNames, lightParts, lod1.ship.gear, pivotParts(ship)) : null;
+  // the side thrusters (ship.sideJets, the orb's: small fixed jets for show) and the boarding moves (boarding.json), both with their parts in the full and the light model
+  const sideJets = ship.sideJets ? checkSideJets(id, ship.sideJets, partNames, lightParts, lod1.ship.sideJets, matNames) : null;
+  const extraText = {};
+  if (fs.existsSync(path.join(dir, 'boarding.json'))) extraText['boarding.json'] = fs.readFileSync(path.join(dir, 'boarding.json'));
+  const boarding = extraText['boarding.json'] ? checkBoarding(id, JSON.parse(extraText['boarding.json'].toString('utf8')), partNames, lightParts) : null;
   const model = {
     id: ship.id, name: ship.name, role: ship.role, sizeClass: ship.sizeClass, axes: ship.axes, units: ship.units, bounds: ship.bounds, dimensions: ship.dimensions,
-    landmarks: L, nozzles: ship.nozzles, pivots: ship.pivots, ...(gear ? { gear } : {}), materials, matNames,
+    landmarks: L, nozzles: ship.nozzles, pivots: ship.pivots, ...(gear ? { gear } : {}), ...(sideJets ? { sideJets } : {}), ...(boarding ? { boarding } : {}), materials, matNames,
     lods: [packGeometry(geo, matNames, `${id}/geometry.json`), packGeometry(lod1, matNames, `${id}/geometry-lod1.json`)],
-    source: Object.fromEntries(FILES.map((f) => [f, crypto.createHash('sha1').update(text[f]).digest('hex')])),
+    source: Object.fromEntries([...FILES.map((f) => [f, crypto.createHash('sha1').update(text[f]).digest('hex')]), ...Object.entries(extraText).map(([f, b]) => [f, crypto.createHash('sha1').update(b).digest('hex')])]),
   };
   // (the light one carries the same landmarks, nozzles and pivots: say so if it does not)
   const l1 = lod1.ship;
@@ -146,6 +203,7 @@ export function importModel(id, dir = path.join(root, 'assets', 'models', id)) {
 export const MOVING_LIMIT = 24;
 const POSE_NAMES = ['center', 'steer_l', 'steer_r', 'pedal_l', 'pedal_r', 'boost', 'look_l', 'look_r', 'look_up', 'look_down'];
 /** The inputs a cockpit control may follow (what src/vehicles/cockpit.js reads off a racer). */
+const MORE_POSE_NAMES = ['throttle', 'skids', 'eject', 'eject_pull'];
 const MOVE_INPUTS = ['steer', 'throttle', 'boost_ready', 'skids_down', 'brake', 'drift'];
 
 /**
@@ -196,7 +254,7 @@ function readMaterials(mj, dir, label, files) {
   const matNames = Object.keys(mj.materials), materials = {}, textures = {};
   for (const [k, m] of Object.entries(mj.materials)) {
     if (!/^#[0-9a-fA-F]{6}$/.test(m.color || '')) throw new Error(`${label}: ${k}.color must be a color like "#aabbcc"`);
-    materials[k] = { label: m.label, color: m.color, ...(m.emissive ? { emissive: true } : {}), ...(m.alpha != null ? { alpha: m.alpha } : {}) };
+    materials[k] = { label: m.label, color: m.color, ...(m.emissive ? { emissive: true } : {}), ...(m.alpha != null ? { alpha: m.alpha } : {}), ...matExtras(m, `${label} ${k}`) };
     if (m.texture != null) {
       if (typeof m.texture !== 'string' || /[\\/]/.test(m.texture) || !m.texture.endsWith('.png')) throw new Error(`${label}: ${k}.texture must be a PNG file name in textures/`);
       const file = path.join(dir, 'textures', m.texture);
@@ -215,6 +273,50 @@ function readMaterials(mj, dir, label, files) {
 const sha1 = (b) => crypto.createHash('sha1').update(b).digest('hex');
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const vec3 = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+
+
+/**
+ * What a cockpit may carry beyond the racer's (ORB_HANDOVER.md), checked: panes (the clear parts), throttle ({ parts, axis, degrees }: the sticks lean with it), floats ({ mug, level, compass, garden }: chains of parts
+ * that follow gravity), options (the level's other choice, cockpit-level-ship.json, packed here), and the parts boarding.json moves. Returns the fields to add to the model; { } for a cockpit with none.
+ */
+function cockpitExtras(id, dir, g0, levels, partSets, matNames, files, read) {
+  const out = {}, has = (n) => partSets[0].has(n);
+  const need = (n, what) => { if (!has(n)) throw new Error(`${id}: ${what} names a part ${n} that is not there`); };
+  if (g0.panes) { g0.panes.forEach((n) => need(n, 'panes')); out.panes = g0.panes; }
+  if (g0.throttle) {
+    g0.throttle.parts.forEach((n) => need(n, 'throttle'));
+    if (!vec3(g0.throttle.axis) || !Number.isFinite(g0.throttle.degrees)) throw new Error(`${id}: throttle needs an axis and degrees`);
+    out.throttle = { parts: g0.throttle.parts, axis: g0.throttle.axis, degrees: g0.throttle.degrees };
+  }
+  if (g0.floats) {
+    const F = g0.floats;
+    for (const key of ['mug', 'level', 'compass']) for (const c of F[key].chain) {
+      c.parts.forEach((n) => need(n, `floats.${key}.${c.name}`));
+      if (!vec3(c.point) || !(c.axis ? vec3(c.axis) : c.axes && c.axes.every(vec3))) throw new Error(`${id}: floats.${key}.${c.name} needs a point and an axis`);
+    }
+    (F.level.still || []).forEach((n) => need(n, 'floats.level.still')); F.garden.parts.forEach((n) => need(n, 'floats.garden')); (F.garden.still || []).forEach((n) => need(n, 'floats.garden.still'));
+    for (const k of ['k', 'h', 'm', 'n']) if (!vec3(F.mug.vectors[k])) throw new Error(`${id}: floats.mug.vectors.${k} is three numbers`);
+    for (const k of ['mug', 'coffee']) if (!Array.isArray(F.mug.springs[k]) || F.mug.springs[k].length !== 2) throw new Error(`${id}: floats.mug.springs.${k} is [stiffness, damping]`);
+    if (!vec3(F.garden.point) || !(F.garden.rate > 0)) throw new Error(`${id}: floats.garden needs a point and a rate`);
+    out.floats = F;
+  }
+  if (g0.options && g0.options.level) {
+    const o = g0.options.level, sh = o.ship;
+    if (sh) {
+      const names = ['cockpit-level-ship.json', 'cockpit-level-ship-lod1.json'], opt = names.map((f) => { const b = fs.readFileSync(path.join(dir, f)); files.push([f, b]); return JSON.parse(b.toString('utf8')); });
+      opt.forEach((g, k) => { if (g.assetType !== 'cockpit-option' || g.option !== 'level' || g.choice !== 'ship' || g.lod !== k) throw new Error(`${id}/${names[k]}: is not level option "ship" at lod ${k}`); if (!same(g.insteadOf, sh.insteadOf) || g.turnsAs !== sh.turnsAs) throw new Error(`${id}/${names[k]}: has other insteadOf or turnsAs than cockpit.json`); });
+      sh.insteadOf.forEach((n) => need(n, 'options.level.ship.insteadOf')); need(sh.turnsAs, 'options.level.ship.turnsAs');
+      out.options = { level: { world: o.world, ship: { insteadOf: sh.insteadOf, turnsAs: sh.turnsAs, parts: sh.parts, lods: opt.map((g, k) => packLevel(g, matNames, `${id}/${names[k]}`, 'cockpit-option')) } } };
+    } else out.options = { level: o };
+  }
+  // the cockpit's parts the boarding moves turn
+  if (fs.existsSync(path.join(dir, 'boarding.json'))) {
+    const b = JSON.parse(fs.readFileSync(path.join(dir, 'boarding.json'), 'utf8'));
+    for (const mv of b.moves) for (const n of mv.cockpit || []) if (!has(n)) throw new Error(`${id}: boarding move ${mv.name} moves a cockpit part ${n} that is not there`);
+    levels.forEach((g, k) => { if (k === 1) for (const mv of b.moves) for (const n of mv.cockpit || []) if (n !== 'seat_harness' && !partSets[1].has(n)) throw new Error(`${id}: boarding move ${mv.name} moves ${n}, which the light cockpit does not have`); });
+  }
+  return out;
+}
 
 /** The module's text for a folder's cockpit (cockpit.json, cockpit-lod1.json, cockpit-lod2.json, cockpit-materials.json, textures/). */
 export function importCockpit(id, dir = path.join(root, 'assets', 'models', id)) {
@@ -248,9 +350,11 @@ export function importCockpit(id, dir = path.join(root, 'assets', 'models', id))
     return { name: mv.name, parts: mv.parts, point: mv.point, axis: mv.axis, min: mv.min, max: mv.max, rest: mv.rest, input: mv.input, angle: keys };
   });
   for (const n of [...g0.hideWhenSeated, ...g0.replaces.filter(() => false)]) if (!partSets[0].has(n)) throw new Error(`${id}: hideWhenSeated names a part ${n} that is not there`);
+  // the second craft's extras (assets/models/ORB_HANDOVER.md): the panes, the throttle's lean, the things that float, the options, the boarding moves of the cockpit's parts
+  const extras = cockpitExtras(id, dir, g0, levels, partSets, matNames, files, read);
   const model = {
     id, name: g0.name, craft: id, units: g0.units, axes: g0.axes, bounds: g0.bounds, markers: g0.markers, replaces: g0.replaces, hideWhenSeated: g0.hideWhenSeated,
-    screens: g0.screens, moves, labels: 'labels', materials, matNames, textures,
+    screens: g0.screens, moves, labels: 'labels', materials, matNames, textures, ...extras,
     lods: levels.map((g, k) => packLevel(g, matNames, lab(k), 'cockpit')),
     source: Object.fromEntries(files.map(([f, b]) => [f, sha1(b)])),
   };
@@ -297,10 +401,17 @@ export function importPilot(id, who, dir = path.join(root, 'assets', 'models', i
   for (const n of POSE_NAMES) if (!(n in g0.poses)) throw new Error(`${lab(0)}: pose ${n} is missing`);
   for (const n of g0.hideInCockpitView) if (!seen.has(n)) throw new Error(`${lab(0)}: hideInCockpitView names a bone ${n} that is not there`);
   levels.forEach((g, k) => { for (const p of g.parts) if (!seen.has(p.bone)) throw new Error(`${lab(k)}: part ${p.name} is on a bone ${p.bone} that is not there`); });
-  const moving = movingBones(bones, g0.poses);
+  // (more poses than the racer's ten: ORB_HANDOVER.md's throttle, skids, eject and eject_pull, each a pose of its own)
+  const more = g0.morePoses || {};
+  for (const [pn, pose] of Object.entries(more)) {
+    if (!MORE_POSE_NAMES.includes(pn)) throw new Error(`${lab(0)}: a morePose ${pn} that the game does not know (${MORE_POSE_NAMES.join(', ')})`);
+    for (const [bn, t] of Object.entries(pose)) { if (!seen.has(bn)) throw new Error(`${lab(0)}: morePose ${pn} turns a bone ${bn} that is not there`); if (!vec3(t.axis) || !Number.isFinite(t.deg)) throw new Error(`${lab(0)}: morePose ${pn}, bone ${bn}: an axis and degrees`); }
+  }
+  for (const k of [1, 2]) if (!same(levels[k].morePoses, g0.morePoses)) throw new Error(`${lab(k)}: has other morePoses than ${names[0]}`);
+  const moving = movingBones(bones, { ...g0.poses, ...more });
   if (moving.length > MOVING_LIMIT) throw new Error(`${id}/${who}: ${moving.length} bones move, over the ${MOVING_LIMIT} groups a mesh may keep apart on the card`);
   const model = {
-    id: who, name: g0.name, craft: id, units: g0.units, axes: g0.axes, bounds: g0.bounds, hideInCockpitView: g0.hideInCockpitView, bones, poses: g0.poses, moving,
+    id: who, name: g0.name, craft: id, units: g0.units, axes: g0.axes, bounds: g0.bounds, hideInCockpitView: g0.hideInCockpitView, bones, poses: g0.poses, ...(g0.morePoses ? { morePoses: g0.morePoses } : {}), moving,
     materials, matNames, lods: levels.map((g, k) => packLevel(g, matNames, lab(k), 'pilot')),
     source: Object.fromEntries(files.map(([f, b]) => [f, sha1(b)])),
   };

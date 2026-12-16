@@ -101,7 +101,7 @@ test('a tube race: the same limit', () => {
     const v = rs.view(), ids = new Set(v.models.filter((m) => m.id.startsWith('occ:race:')).map((m) => m.id.split(':')[2]));
     const rivalsIn = [...ids].filter((id) => id !== 'you');
     assert.ok(rivalsIn.length <= INTERIOR_MAX, `${rivalsIn.length} rivals with an inside`);
-    for (const m of v.models) if (/^race:r\d+$/.test(m.id) && m.craft && !ids.has(m.id.slice(5))) assert.deepEqual(m.skip, SKIP_HIDDEN);
+    for (const m of v.models) if (/^race:r\d+$/.test(m.id) && m.craft && !ids.has(m.id.slice(5))) assert.deepEqual(m.skip, m.hrig && m.hrig.board ? undefined : SKIP_HIDDEN); // (an orb parked with its doors open keeps its shell: the inside shows through them; tests/orb-cockpit.test.mjs)
     rs.step(1 / 60, IDLE, NOLOOK);
   }
 });

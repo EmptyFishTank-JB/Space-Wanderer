@@ -984,3 +984,9 @@ Their buttons are on the Controls screen already where noted; pressing them says
       the main menu, every option screen, CONTROLS and the pause menu. *(done, untested)* The main menu showed the
       browser's arrow too (the walking and passive menu rules out-ranked the hiding one); fixed in `src/ui/cursor.js`.
       *(done, untested)*
+
+- [x] The orb's new hull, cockpit, pilots and boarding (`assets/models/ORB_HANDOVER.md`): a second craft with a cockpit; floats, player color, boarding and side jets; on the card and the processor. *(done, untested on a real card; pictures in docs/orb/)*
+- [ ] The orb's clear panes (`hideWhenSeated`: garden bowl, water, ball glass, gyro glass) stay hidden until glass blends; then take them out of the list.
+- [ ] The orb has no eject action: `eject` and `eject_pull` poses (and the handle) are posable only; wire them when the game has one.
+- [ ] A menu row for the level option (`occ.level = 'ship'`), and for the player's craft color (the cockpit takes any tint the hull is given).
+- [ ] The boarding runs at 2.2 times real time to fit the grid's countdown; a longer grid (or a pre-race parked scene) would play it as modeled.
