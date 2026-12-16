@@ -302,7 +302,24 @@ export class GraphicsRenderer extends SpaceRenderer {
   }
 
   // ───────── the processor's drawers, each telling the frame what it does (the rest of render.js, unchanged) ─────────
-  drawSteps(steps, i, j, o, air, near) { if (this.F && steps.slice(i, j).some((x) => (x.cpu || x.S) && !(x.air && x.S && x.S.ringsOnly && this.airRingsOk(x.S)))) this.cpuSync(`worlds ${steps.slice(i, j).map((x) => `${x.b.id}${x.cpu ? ' (cpu)' : x.S ? ` (${x.S.kind})` : ''}`).join('+')}`); return super.drawSteps(steps, i, j, o, air, near); }
+  drawSteps(steps, i, j, o, air, near) {
+    if (this.F && steps.slice(i, j).some((x) => (x.cpu || x.S) && !(x.air && x.S && x.S.ringsOnly && this.airRingsOk(x.S)))) this.cpuSync(`worlds ${steps.slice(i, j).map((x) => `${x.b.id}${x.cpu ? ' (cpu)' : x.S ? ` (${x.S.kind})` : ''}`).join('+')}`);
+    // (the ground's own world set up for the card's pass (worlds()) but drawn here, the pass not worth its trip or failed: its ball, then its ground over it, as the card's order has it)
+    if (!steps.slice(i, j).some((x) => x.ground)) return super.drawSteps(steps, i, j, o, air, near);
+    for (let n = i; n < j; n++) { super.drawSteps(steps, n, n + 1, o, air, near); if (steps[n].ground) this.groundAfter(o, air, near); }
+  }
+  /**
+   * The ground's own mesh, rocks and plants drawn over the world's ball the card has drawn (gpu-ball: the ball first, the ground by depth over it, as the card's ground has always been drawn;
+   * the ball sits behind the mesh everywhere). The card's ground draws into the frame where it stands; where the processor draws it (a ring with water, a ground the card refuses, the
+   * settings), the frame comes back first (groundOnCard).
+   */
+  groundAfter(o, air, near) {
+    if (!near) return; // (a stand-in drawer's own drawSteps: the pass's caller draws the ground)
+    this.groundLate(near, o, air); // (the plan the card's ground reads, made once: groundOnCard takes it)
+    const t1 = performance.now();
+    this.ground(near, o, air);
+    this.stats.ground = +(performance.now() - t1).toFixed(1);
+  }
   sphereFill(S, o) { if (S.ringsOnly && this.airRings(S, o)) return; this.cpuSync('world'); return super.sphereFill(S, o); }
   /** Whether a giant's rings seen alone through its air (S.ringsOnly) are the card's: the air is, and the ring pass can draw this ring. */
   airRingsOk(S) {
@@ -511,6 +528,11 @@ export class GraphicsRenderer extends SpaceRenderer {
    * this.stats.gpuGround: { ok, reason, ms, draws, bytes, grids, tris, rocks, plants, px }.
    */
   groundOnCard(c) {
+    const gc = this.groundCard(c);
+    if (!gc) this.cpuSync('ground'); // (the processor draws it into the raster: the frame the card holds comes back first; a ground drawn after the card's ball is where this is)
+    return gc;
+  }
+  groundCard(c) {
     this.stats.gpuGround = null;
     const o = c.o;
     if (!(o.post && o.post.gpu && o.post.ground)) return false;
@@ -688,13 +710,25 @@ export class GraphicsRenderer extends SpaceRenderer {
     if (!G && !GG && !OO) return super.worlds(o, air, list, near);
     const R = this.R, view = { W: R.w, H: R.h, FOCAL: R.focal, cam: o.cam, rings: !!gpuRings() };
     // (the ground's own world and a giant you're down in drawn as ever, where they fall in the order)
-    const steps = list.map(({ b }) => ((near && near.body === b) ? { b, cpu: true } : inClouds(b, o.cam) ? this.airStep(b, o, air) : { b, S: this.sphereSetup(b, o, false, air) })); // (a giant you're in the air of: on the card's air where it can, airStep)
-    let pos = 0;
+    // (the ground's own world: set up as the ground's ball for the card's pass, o.post.ball, where the card draws worlds; drawn as ever (ball, or ground then ball) where the pass isn't sent: worldsSpan)
+    const steps = list.map(({ b }) => {
+      if (inClouds(b, o.cam)) return this.airStep(b, o, air); // (a giant you're in the air of: on the card's air where it can, airStep)
+      if (!(near && near.body === b)) return { b, S: this.sphereSetup(b, o, false, air) };
+      const ball = G && o.post.ball !== false ? this.sphereSetup(b, o, true, air) : null;
+      return ball && ball.kind === 'disc' ? { b, cpu: true, ball } : { b, cpu: true };
+    });
+    let pos = 0, gi = -2, gr = null; // (gi: the next giant the card can draw; -2 not looked for from here on, -1 none left)
     while (pos < steps.length) {
       // the next giant the card can draw: the worlds before it in a run of their own
-      let gi = -1, gr = null;
-      if (GG || OO) for (let i = pos; i < steps.length && !gr; i++) { gr = (GG && planGiant(steps[i], i, view)) || (OO && planOcean(steps[i], i, view)) || null; if (gr) gi = i; } // (a water world's pass, gpu-ocean.js, is one of those too)
-      this.worldsSpan(G, steps, pos, gi < 0 ? steps.length : gi, o, air, near, view);
+      if (gi !== -1 && gi < pos) {
+        gi = -1; gr = null;
+        if (GG || OO) for (let i = pos; i < steps.length && !gr; i++) { gr = (GG && planGiant(steps[i], i, view)) || (OO && planOcean(steps[i], i, view)) || null; if (gr) gi = i; } // (a water world's pass, gpu-ocean.js, is one of those too)
+      }
+      const stop = gi < 0 ? steps.length : gi;
+      // (the ground's own world's ball: the worlds before it in a run, the ball in a run of its own, so a star too small for a disc, which ends a run, doesn't keep it from the card)
+      const bi = steps.findIndex((x, i) => i >= pos && x.ball), end = bi > pos && bi < stop ? bi : stop;
+      this.worldsSpan(G, steps, pos, end, o, air, near, view);
+      if (end < stop) { pos = end; continue; }
       if (gi < 0) break;
       gr.steps = steps; // (for a stand-in card that draws it with the processor's own drawers: the tests', the parity page's)
       if (gr.ocean) { this.oceanPass(OO, gr, steps, gi, o, air, near); pos = gi + 1; continue; }
@@ -734,10 +768,12 @@ export class GraphicsRenderer extends SpaceRenderer {
   /** Steps a to b of the worlds' list: the stretch the card draws (planRun) in one go where it's worth the trip, the rest here. */
   worldsSpan(G, steps, a, b, o, air, near, view) {
     if (a >= b) return;
-    const span = a === 0 && b === steps.length ? steps : steps.slice(a, b), R = this.R;
-    const run = G ? planRun(span, view) : null, sent = !!run && worthSending(run, G.cost);
-    if (run) this.stats.gpuRun = { n: run.entries.length, box: run.box, px: run.px, sent, ok: false };
-    if (!sent) return this.drawSteps(span, 0, span.length, o, air, near);
+    const plain = a === 0 && b === steps.length ? steps : steps.slice(a, b), R = this.R;
+    // (the ground's own world offered to the pass as its ball: { b, S: the meshed ball, ground: true }; its ground is drawn over it by drawSteps/groundAfter, after the ball, wherever the ball is drawn)
+    const span = G && plain.some((x) => x.ball) ? plain.map((x) => (x.ball ? { b: x.b, S: x.ball, ground: true } : x)) : plain;
+    const run = G ? planRun(span, { ...view, meshed: span !== plain }) : null, sent = !!run && worthSending(run, G.cost);
+    if (run) this.stats.gpuRun = { n: run.entries.length, box: run.box, px: run.px, sent, ok: false, ball: run.steps.slice(run.i0, run.i1).some((x) => x.ground) };
+    if (!sent) return this.drawSteps(plain, 0, plain.length, o, air, near);
     this.drawSteps(span, 0, run.i0, o, air, near);
     const t0 = performance.now();
     // (a star's middle pixel, and its depth before the run: should something nearer be drawn there already, the glare goes by that)
@@ -756,6 +792,8 @@ export class GraphicsRenderer extends SpaceRenderer {
     else this.drawSteps(span, run.i0, run.i1, o, air, near);
     this.stats.gpuWorlds = +((this.stats.gpuWorlds || 0) + performance.now() - t0).toFixed(2);
     this.stats.gpuRun.ok = ok;
+    // (the ball the card drew: the ground over it, in the frame where the card draws that too)
+    if (ok && span.slice(run.i0, run.i1).some((x) => x.ground)) this.groundAfter(o, air, near);
     this.drawSteps(span, run.i1, span.length, o, air, near);
   }
   /**
