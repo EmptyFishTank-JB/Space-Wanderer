@@ -801,6 +801,22 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       Start with the Pleiades (the user's pick): the young blue cluster about 440 ly out, not in the game's data
       yet, placed by hand with its bright stars and the faint blue reflection dust round them (the glow by Merope).
 
+## Long-term goals
+
+- [ ] **VR on the Meta Quest 2 (and other headsets)**: the game in stereo 3D with head tracking, the cockpit a place you
+      sit in and look around. Today it already plays on the Quest as a big flat screen (the Quest Browser, a Bluetooth pad).
+      For real VR:
+      - **Everything on the graphics card**: two views (one per eye) at 72–90 fps can't come from the processor's 320x180
+        raster. The ground, the walk interiors, the HUD and the effects still drawn by the processor move to the card (the
+        same work the 1080p option needs). The pixel look stays: each eye drawn small (around 640x640) and scaled up
+        crisp, a "retro VR" look.
+      - **WebXR** (the browser's VR, which the Quest Browser has): the camera follows the head; the HUD and the menus
+        become panels in the cockpit instead of flat overlays; the cockpit's 3D layout matters.
+      - **Comfort**: a dimmed edge of view in hard turns, a steady-horizon option; the rover and tube racing need it most.
+      - **Where it runs**: standalone on the Quest (its mobile chip: a simpler look, shorter draw distances), or from the PC
+        over Quest Link / Air Link (far more headroom), which also fits the Steam / Electron route through SteamVR.
+      - **First step**: a test scene (the cockpit in space, stars and a planet) to judge the feel and the frame rate early.
+
 ## Side activities (a change of pace, never the game's focus)
 
 - [ ] **A zero-g sport of the user's own invention** (the user's favorite of these): an entirely new sport played
