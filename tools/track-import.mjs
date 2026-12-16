@@ -9,6 +9,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { decodePng } from './png.mjs';
 import { pack } from '../src/walk/raster.js';
+import { wallAt, sectionOf } from '../src/flight/tubetrack.js';
 
 export const SCALE = 10000;      // vertices: meters x 10000, as the vehicles' modules have them
 export const UV_SCALE = 1000;    // texel coordinates: x 1000
@@ -22,7 +23,7 @@ export const LIMITS = {
   maxTwist: 12,           // degrees the up vector turns from one point to the next (the seam included: the loop closes in up)
   upUnit: 2e-3,           // |up| - 1
   upSquare: 0.05,         // |up . tangent|
-  onLine: 0.25,           // m a marker may be off the line
+  onLine: 0.25,           // m a start or checkpoint marker may be off the line (a grid slot or a pickup may be anywhere inside the cross-section instead)
   startAt: 0.05,          // m the start marker may be off the origin
   nearTris: 3000, lod1Tris: 800, // warn over these in a chunk
   maxTexture: 64,         // px, a side
@@ -30,6 +31,8 @@ export const LIMITS = {
 export const SECTIONS = ['tube', 'half', 'trough'];
 /** The materials the game knows by role (the geometry's faces name one of these; others are drawn as `wall` and warned about). */
 export const ROLES = ['wall', 'floor_guide', 'frame', 'glass', 'rail', 'light_strip'];
+/** The markers that may lie anywhere inside the ride space (the rest are on the line): the grid slots and the power-ups. */
+export const FREE_MARKER = /^(grid_[1-8]|pickup_(boost|overcharge)_.+)$/;
 const MARKER = /^(start|check_\d+|pickup_boost_[A-Za-z0-9_]+|pickup_overcharge_[A-Za-z0-9_]+|grid_[1-8])$/;
 const CHUNK = /^seg_(\d{3,})(_lod1)?(_out)?$/;
 
@@ -54,6 +57,28 @@ export function nearestOnLine(pts, p) {
     acc += Math.sqrt(L2);
   }
   return best;
+}
+
+/**
+ * Where a point is in the ride space of the closed line `pts` (points with x, y, z, up, hw, hh, n, s): the station along the line (the point on it nearest to the point), the
+ * cross-section there (interpolated), and the point in it: { i (the segment, point i to i + 1), s (m along the line), theta (the angle-like parameter on the wall: 0 the floor,
+ * + to starboard, pi the ceiling: the ray from the middle through the point), h (m off the wall along its inward normal), k (1 at the wall, 0 on the line: over 1 is outside the tube),
+ * hw, hh, n }. The section is the format's: |X/hw|^n + |Y/hh|^n = 1 with X to starboard (up x forward), Y along up.
+ */
+export function stationOf(pts, p) {
+  const N = pts.length;
+  let best = null;
+  for (let i = 0; i < N; i++) {
+    const a = pts[i], b = pts[(i + 1) % N], A = [a.x, a.y, a.z], ab = sub([b.x, b.y, b.z], A), L = len(ab), rel = sub(p, A), t = Math.max(0, Math.min(1, dot(rel, ab) / (L * L)));
+    const d2 = dot(rel, rel) - 2 * t * dot(rel, ab) + t * t * L * L; // (its distance to the segment, squared: the station is the one nearest the line, whichever side of a vertex it is)
+    if (!best || d2 < best.d2) best = { i, t, L, d2 };
+  }
+  if (!best) return null;
+  const a = pts[best.i], b = pts[(best.i + 1) % N], t = best.t, mix = (x, y) => x + (y - x) * t, T = unit(sub([b.x, b.y, b.z], [a.x, a.y, a.z]));
+  const c = [mix(a.x, b.x), mix(a.y, b.y), mix(a.z, b.z)], u0 = unit([0, 1, 2].map((k) => mix(a.up[k], b.up[k]))), d = dot(u0, T), up = unit(u0.map((v, k) => v - d * T[k]));
+  const q = { center: c, tangent: T, normal: up, binormal: cross(up, T), hw: mix(a.hw, b.hw), hh: mix(a.hh, b.hh), n: mix(a.n, b.n) };
+  const so = sectionOf(q, p), w = wallAt(q, so.theta), off = sub(sub(p, c), w.off);
+  return { i: best.i, s: a.s + best.t * best.L, theta: so.theta, h: dot(off, w.n), k: so.k, hw: q.hw, hh: q.hh, n: q.n };
 }
 
 /**
@@ -111,10 +136,17 @@ export function checkLine(tj, label = 'track.json') {
   for (const [name, p] of Object.entries(mk)) {
     if (!MARKER.test(name)) err(`marker ${name}: not start, check_N, pickup_boost_*, pickup_overcharge_* or grid_1 to grid_8`);
     if (!vec3(p)) err(`marker ${name}: must be [x, y, z]`);
+    const m = /^(start|check|pickup_boost|pickup_overcharge|grid)(?:_(.+))?$/.exec(name), kind = m[1] === 'pickup_boost' ? 'boost' : m[1] === 'pickup_overcharge' ? 'overcharge' : m[1], numbered = m[1] === 'check' || m[1] === 'grid' ? { n: +m[2] } : {};
+    if (FREE_MARKER.test(name)) {
+      // a grid slot or a power-up: anywhere inside the cross-section at its station (not only on the line); kept as tube coordinates { s, theta, h } as well as x, y, z
+      const st = stationOf(pts, p);
+      if (st.k > 1 + 1e-6) err(`marker ${name} is outside the ride space: at ${st.s.toFixed(0)} m along the line it is ${(st.k).toFixed(2)} times the cross-section's width (hw ${st.hw.toFixed(1)}, hh ${st.hh.toFixed(1)}, n ${st.n.toFixed(2)}; at most 1)`);
+      markers.push({ name, kind, ...numbered, p: p.map(r4), i: st.i, s: r4(st.s), theta: Math.round(st.theta * 1e5) / 1e5, h: Math.round(st.h * 1e4) / 1e4 });
+      continue;
+    }
     const on = nearestOnLine(P, p);
     if (on.d > LIMITS.onLine) err(`marker ${name} is ${on.d.toFixed(2)} m off the ride line (at most ${LIMITS.onLine} m)`);
-    const m = /^(start|check|pickup_boost|pickup_overcharge|grid)(?:_(.+))?$/.exec(name);
-    markers.push({ name, kind: m[1] === 'pickup_boost' ? 'boost' : m[1] === 'pickup_overcharge' ? 'overcharge' : m[1], ...(m[1] === 'check' || m[1] === 'grid' ? { n: +m[2] } : {}), p: p.map(r4), i: on.i, s: r4(on.s) });
+    markers.push({ name, kind, ...numbered, p: p.map(r4), i: on.i, s: r4(on.s) });
   }
   if (len(mk.start) > LIMITS.startAt) err(`the marker "start" is ${len(mk.start).toFixed(2)} m from the origin (the origin is on the ride line at the start gate)`);
   for (const kind of ['check', 'grid']) {
@@ -239,25 +271,31 @@ export function packChunks(geo, matNames, materials, pts, label = 'geometry.json
 
 /** The module's text for a track folder of assets/models: { src, track, warnings }. */
 export function importTrack(id, dir) {
-  const text = Object.fromEntries(FILES.map((f) => [f, fs.readFileSync(path.join(dir, f))]));
+  // (a folder with only a track.json is a ride line to drive on: no geometry.json and materials.json, so no chunks and no materials; the game draws its own tube along the line)
+  const have = (f) => fs.existsSync(path.join(dir, f)), lineOnly = !have('geometry.json') && !have('materials.json');
+  const text = Object.fromEntries(FILES.filter((f) => !lineOnly || f === 'track.json').map((f) => [f, fs.readFileSync(path.join(dir, f))]));
   const read = (f) => JSON.parse(text[f].toString('utf8'));
-  const tj = read('track.json'), geo = read('geometry.json'), mj = read('materials.json'), warnings = [];
+  const tj = read('track.json'), warnings = [];
   if (tj.assetType !== 'track') throw new Error(`${id}/track.json: assetType is ${JSON.stringify(tj.assetType)}, not "track"`);
   if (tj.id !== id) throw new Error(`${id}/track.json: the track says it is ${tj.id}`);
-  if (!geo.track || geo.track.id !== id) throw new Error(`${id}/geometry.json: track.id must be ${id}`);
   const line = checkLine(tj, `${id}/track.json`);
-  const { materials, matNames } = checkMaterials(mj, dir, `${id}/materials.json`, warnings);
-  const { chunks, bySeg } = packChunks(geo, matNames, materials, line.points, `${id}/geometry.json`, warnings);
+  let materials = {}, matNames = [], chunks = [], bySeg = [];
+  if (!lineOnly) {
+    const geo = read('geometry.json'), mj = read('materials.json');
+    if (!geo.track || geo.track.id !== id) throw new Error(`${id}/geometry.json: track.id must be ${id}`);
+    ({ materials, matNames } = checkMaterials(mj, dir, `${id}/materials.json`, warnings));
+    ({ chunks, bySeg } = packChunks(geo, matNames, materials, line.points, `${id}/geometry.json`, warnings));
+  } else warnings.push(`${id}: only track.json (the ride line): no mesh, the game draws its own tube along the line`);
   const textures = {};
   for (const m of Object.values(materials)) if (m.tex) { textures[m.texture] = m.tex; }
   const track = {
     id, name: tj.name || id, units: 'meters', axes: { x: 'fore', y: 'starboard', z: 'up' }, closed: true,
     line: { length: line.length, points: line.points }, markers: line.markers,
     materials, matNames, chunks, bySeg,
-    source: Object.fromEntries(FILES.map((f) => [f, crypto.createHash('sha1').update(text[f]).digest('hex')])),
+    source: Object.fromEntries(Object.keys(text).map((f) => [f, crypto.createHash('sha1').update(text[f]).digest('hex')])),
   };
   const src = [
-    `// The track ${track.name}, as the Blender export assets/models/${id}/ has it: its ride line and markers, its mesh in chunks (near, light, outside) and its`,
+    `// The track ${track.name}, as the Blender export assets/models/${id}/ has it: its ride line and markers, its mesh in chunks (near, light, outside; none for a ride line only) and its`,
     `// materials with their textures as texels. Generated by tools/model-import.mjs (tools/track-import.mjs): change the export and run that again, not this.`,
     `// Its shape is described in the README, "Importing a track". Pure data.`,
     `export const TRACK = ${JSON.stringify(track)};`,

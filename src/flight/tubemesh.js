@@ -214,6 +214,32 @@ export function crystalMesh(kind = 'boost') {
   return out;
 }
 
+/**
+ * The lava under a tube on a volcanic or hot world (track.hazardKind 'lava'): where the line runs high over the ground, a glowing channel along the ground under it (the picture of a lava river,
+ * as the built raceway's hazards are: the terrain itself is not carved): [{ id, anchor: [x, y, z] (local m), rad, poly (in a frame of its own: x east, y south, z up) }], each up to 300 m of the line.
+ */
+export function lavaStrips(track) {
+  const M = meshesOf(track);
+  if (M.lava) return M.lava;
+  const tube = track.tube, step = 20, hw = 38, out = [], rim = [78, 40, 26], core = [255, 112, 26], inner = [255, 196, 70];
+  const runs = []; let cur = null;
+  for (let s = 0; s < tube.L; s += step) {
+    const q = tube.tubeAt(s), g = track.ground(q.center[0], q.center[1]), high = q.center[2] - g > q.hh + 30 && Math.hypot(q.tangent[0], q.tangent[1]) > 0.3;
+    if (high) { if (!cur) runs.push((cur = [])); cur.push({ x: q.center[0], y: q.center[1], hd: Math.atan2(q.tangent[1], q.tangent[0]) }); } else cur = null;
+  }
+  for (const run of runs) for (let i0 = 0; i0 + 3 < run.length; i0 += 15) {
+    const seg = run.slice(i0, i0 + 16), mid = seg[Math.floor(seg.length / 2)], gz = track.ground(mid.x, mid.y), poly = [];
+    const L = (x, y) => [x - mid.x, -(y - mid.y), track.ground(x, y) + 0.4 - gz], G = (p, lat) => L(p.x - Math.sin(p.hd) * lat, p.y + Math.cos(p.hd) * lat);
+    const levels = [-hw, -hw + 8, -hw * 0.35, hw * 0.35, hw - 8, hw], cols = [rim, core, inner, core, rim];
+    for (let q = 0; q + 1 < seg.length; q++) for (let j = 0; j < 5; j++) {
+      const lamp = j >= 1 && j <= 3, c = cols[j];
+      poly.push({ pts: [G(seg[q], levels[j]), G(seg[q], levels[j + 1]), G(seg[q + 1], levels[j + 1]), G(seg[q + 1], levels[j])], n: [0, 0, 1], c, kind: lamp ? 'lamp' : 'ext', ...(lamp && j === 2 ? { tag: 'glow' } : {}) });
+    }
+    out.push({ id: `lava${out.length}`, anchor: [mid.x, mid.y, gz], rad: seg.length * step * 0.55 + hw, poly });
+  }
+  return (M.lava = out);
+}
+
 /** The numbers a test or the dev page wants of a mesh: polygons, triangles (a fan each), and whether every one is sound. */
 export function meshStats(poly) {
   let tris = 0, bad = 0;

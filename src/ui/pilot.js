@@ -3629,6 +3629,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         if (o.day === '1' ? cs > 0.5 : cs < -0.15) { trackSpec.siteSeed = ss; break; }
       }
     }
+    if (kind === 'tube' && o.file) trackSpec.file = String(o.file); // (a named tube track: ?tube=lava-noodle, src/tracks/data)
     if (o.hazard === 'lava' || o.hazard === 'chasm') trackSpec.hazard = o.hazard; // (the developer's say of the pit under a built track's bridges and gaps)
     const n = o.rivals == null || o.rivals === '' ? 0 : Math.max(0, Math.min(5, Number(o.rivals)));
     const m = { id: `dev:${kind}`, kind: 'race', variant: kind, track: trackSpec, practice: n === 0 || kind === 'tube', fee: 0, prizes: [0, 0, 0], rivals: n, issuer: { id: base ? base.id : 'dev', name: base ? base.name : `${body.name} Test Field`, faction: base ? base.faction : null }, title: `Dev ${kind}`, stand: 0 };

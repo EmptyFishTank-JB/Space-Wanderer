@@ -83,7 +83,7 @@ export function createRaceHaptics(h, T = RACE_HAPTICS) {
       if (!st.init) { st.init = true; st.landT = lt; st.minied = s.minied || 0; }
       else if (lt !== st.landT) {
         st.landT = lt;
-        const vn = Math.abs(s.landing.vn || 0);
+        const vn = Math.abs((s.landing && s.landing.vn) || 0); // (a tube craft put back on the line clears its landing: null is no landing, not a crash)
         if (!hardKnock && vn > T.landing.from) h.fire('landing', clamp((vn - T.landing.from) / T.landing.span, 0.15, 1.2) * E);
       }
       // the boost lighting, and a drift's mini-boost

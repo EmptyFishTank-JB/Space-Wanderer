@@ -29,6 +29,7 @@ import { OPS, OP_IDS, ITEMS } from '../walk/site.js';
 import { p2pPairs, circuitLengthFor, rngOf } from './racetrack.js';
 import { prizesFor } from './race.js';
 import { lavaWorld } from './builttrack.js';
+import { tubeFileIds } from './tubetrack.js';
 import { seaState, beaufortOf } from './sea.js';
 
 const BOARD_S = 4 * 3600; // a fresh board every four hours
@@ -133,6 +134,10 @@ export function builtVenue(base, body) {
   return (b.ore || 0) >= 0.5 || !!b.volcanism || strHash(`${base.id}:built`) % 100 < 40;
 }
 
+/** Where the Lava Noodle (a Blender-made TUBE track: assets/models/lava-noodle/, src/tracks/data/lava-noodle.js) is raced: at every venue on a lava world (a volcanic or hot one), and at Tranquility Base, a fixed place to find it. */
+export const NOODLE_VENUE = 'base:real:sol:luna';
+export const noodleVenue = (base, body) => tubeFileIds().includes('lava-noodle') && (lavaWorld(body) || base.id === NOODLE_VENUE); // (only once the game has loaded the track: main.js)
+
 /** Whether a port is a settlement on solid ground with relief: where speeders are hired and raced. */
 export function hasVenue(scene, port) {
   if (!port || port.kind !== 'base') return false;
@@ -177,6 +182,8 @@ export function raceWork(scene, port, mt, period) {
   }
   // a TUBE time trial (src/flight/tubetrack.js): a closed circuit of tubes, half-pipes and troughs over the settlement's ground; free, alone on the line, the best time kept
   out.push({ ...mk('tube', { id: `${port.id}:tube`, venue: `${port.id}:tube`, track: { kind: 'tube', seed: `${base.id}:tube`, baseId: base.id }, fee: 0, prizes: [0, 0, 0], reward: 0, practice: true, rivals: 0, discipline: 'tube', title: `Time trial: ${port.name} TUBE`, text: `A TUBE track laid over the ground near ${port.name}: closed tubes, half-pipes and open troughs, a loop, a corkscrew and a pinch, glass sections, power-ups floating on the line. The walls and the ceiling are the floor. You have it to yourself, no entry and no prize. Your best time is kept.` }), deadline: mt + 1e9 });
+  // the Lava Noodle: the Blender-made TUBE track (10.9 km, drops of 250 m, the tower and a loop), at the lava worlds' venues and at Tranquility Base
+  if (noodleVenue(base, body)) out.push({ ...mk('tube', { id: `${port.id}:tube-lava-noodle`, venue: `${port.id}:tube-lava-noodle`, track: { kind: 'tube', seed: `${base.id}:lava-noodle`, baseId: base.id, file: 'lava-noodle' }, fee: 0, prizes: [0, 0, 0], reward: 0, practice: true, rivals: 0, discipline: 'tube', title: 'Time trial: Lava Noodle', text: `The LAVA NOODLE, a long TUBE track from the track builders, laid over the ground near ${port.name}: 10.9 km of tube that dives, climbs, loops and stands on end, with drops that speed a craft up and climbs that slow it. You have it to yourself, no entry and no prize. Your best time is kept.` }), deadline: mt + 1e9 });
   return out;
 }
 

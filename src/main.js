@@ -9,7 +9,8 @@
 // your credits up to N for testing (once: the address is tidied after).
 import { bootSimulation, LiveRunner } from './sim/index.js';
 import { loadData, fetchJson } from './load.js';
-import { registerTubeTrack } from './flight/tubetrack.js';
+import { registerTubeTrack, registerTubeFile } from './flight/tubetrack.js';
+import { trackJsonOf } from './tracks/model.js';
 import { SnapshotStore } from './persist/snapshot.js';
 import { platform } from './platform.js';
 import { IndexedDBJournal, MemoryJournal } from './persist/journal.js';
@@ -138,8 +139,10 @@ async function main() {
     if (params.has('ocean')) setTimeout(() => { const why = renderer.pilot.devOcean({ system: params.get('system'), mode: params.get('ocean'), pad: params.get('pad'), dist: params.get('dist'), alt: params.get('alt'), bearing: params.get('bearing') }); if (why) console.warn('terrarium: no ocean station:', why); }, 900);
     // a Blender-made tube track, if the game ships one (src/flight/tubetrack.js loadTubeJson); without it the tube tracks are generated
     fetch('assets/racing/tube/track.json').then((r) => (r.ok ? r.json() : null)).then((J) => { if (J) registerTubeTrack(J); }).catch(() => {});
+    // the Blender-made tube tracks the game knows by name (a race spec's `file`): the Lava Noodle's ride line, loaded when the game is up (it is 350 KB of numbers)
+    import('./tracks/data/lava-noodle.js').then((m) => registerTubeFile('lava-noodle', trackJsonOf(m.TRACK))).catch(() => {});
     // the developer's way onto a speeder track: ?speeder=circuit (or p2p) &world=luna &rivals=4 &effects=1 &seed=x &craft=hover-racer|hover-saucer|hover-sphere|placeholder (dev/speeder.html builds these addresses)
-    if (params.has('speeder')) setTimeout(() => { const why = renderer.pilot.devRace({ system: params.get('system'), storm: params.get('storm') === '1', kind: params.get('speeder'), world: params.get('world'), seed: params.get('seed') ?? 'dev', rivals: params.get('rivals'), effects: params.get('effects'), auto: params.has('auto'), view: params.get('view'), craft: params.get('craft'), hazard: params.get('hazard'), night: params.get('night'), day: params.get('day') }); if (why) console.warn('terrarium: no speeder track:', why); }, 1200);
+    if (params.has('speeder')) setTimeout(() => { const why = renderer.pilot.devRace({ system: params.get('system'), storm: params.get('storm') === '1', kind: params.get('speeder'), world: params.get('world'), seed: params.get('seed') ?? 'dev', rivals: params.get('rivals'), effects: params.get('effects'), auto: params.has('auto'), view: params.get('view'), craft: params.get('craft'), hazard: params.get('hazard'), night: params.get('night'), day: params.get('day'), file: params.get('tube') }); if (why) console.warn('terrarium: no speeder track:', why); }, 1200);
     // the developer's way to the racing hub: ?racinghub=1 (the hub open at the first settlement with a venue), =menu (the docked menu with its RACING row), &page=events|tracks|garage|career|disciplines, &world=<a world's id>, &built=1 (a settlement with a built raceway)
     if (params.has('racinghub')) setTimeout(() => { const why = renderer.pilot.devHub({ system: params.get('system'), mode: params.get('racinghub'), page: params.get('page'), world: params.get('world'), built: params.has('built') }); if (why) console.warn('terrarium: no racing hub:', why); }, 1200);
     const grant = Number(params.get('credits'));

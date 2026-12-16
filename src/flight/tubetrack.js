@@ -14,6 +14,7 @@
 //  4. place() sets the track over a site: turned and lifted so that it clears the ground, on pylons or in the open air.
 // tubeAt(s) and surfaceAt(s, theta) are what the physics (tubephys.js), the mesh (tubemesh.js) and the camera use.
 import { rngOf, makeFrame, devSite, siteOfBase } from './racetrack.js';
+import { lavaWorld } from './builttrack.js';
 
 const TAU = Math.PI * 2;
 export const TUBE = {
@@ -306,15 +307,24 @@ export function place(raw, rot, ox, oy, oz) {
 }
 
 /** The pickups along a tube's line: every `every` m, off any loop: [{ id, kind ('boost' | 'over'), s, th, p, up, back }], an overcharge every third. */
-export function pickupsOf(tube, every = 460) {
-  const out = [];
+export function pickupsOf(tube, every = 460, fill = false) {
+  const out = [], at = (s, n) => {
+    const q = tube.tubeAt(s), th = (n % 2 ? 1 : -1) * 0.18 * (n % 4 < 2 ? 1 : 2) * (q.span.open ? 0.5 : 1), w = wallAt(q, th);
+    return { id: `pw${n}`, kind: n % 3 === 2 ? 'over' : 'boost', s, th, p: [q.center[0] + w.off[0] + w.n[0] * 2.6, q.center[1] + w.off[1] + w.n[1] * 2.6, q.center[2] + w.off[2] + w.n[2] * 2.6], up: w.n.slice(), back: 0 };
+  };
   let n = 0;
   for (let s = 330; s < tube.L - 120; s += every) {
     const q = tube.tubeAt(s), pc = tube.pieces[tube.pcAt[q.i]];
     if (pc.type === 'loop') continue;
-    const th = (n % 2 ? 1 : -1) * 0.18 * (n % 4 < 2 ? 1 : 2) * (q.span.open ? 0.5 : 1), w = wallAt(q, th);
-    out.push({ id: `pw${n}`, kind: n % 3 === 2 ? 'over' : 'boost', s, th, p: [q.center[0] + w.off[0] + w.n[0] * 2.6, q.center[1] + w.off[1] + w.n[1] * 2.6, q.center[2] + w.off[2] + w.n[2] * 2.6], up: w.n.slice(), back: 0 });
-    n++;
+    out.push(at(s, n++));
+  }
+  // (a track from a file, whose steep stretches all read as loops: where that leaves a gap of over 1.6 spacings, power-ups go in it too, so they spread along the lap)
+  if (fill && out.length > 1) {
+    const gaps = [];
+    for (let i = 0; i + 1 < out.length; i++) { const a = out[i].s, b = out[i + 1].s; if (b - a > every * 1.6) gaps.push([a, b]); } // (not the one over the start line)
+    for (const [a, b] of gaps) { const k = Math.round((b - a) / every); for (let j = 1; j < k; j++) out.push(at(a + ((b - a) * j) / k, n++)); }
+    out.sort((p, q) => p.s - q.s);
+    out.forEach((p, i) => { p.id = `pw${i}`; p.kind = i % 3 === 2 ? 'over' : 'boost'; });
   }
   return out;
 }
@@ -364,7 +374,7 @@ function furnish(tr, G, fixed = null) {
   }
   tr.pylons = pylons;
   // (a file's pickups: where they float is from their line position and theta, on the placed tube)
-  tr.pickups = (fixed && fixed.pickups ? fixed.pickups : pickupsOf(tube)).map((pk) => { const q = tube.tubeAt(pk.s), w = wallAt(q, pk.th); return { ...pk, p: [q.center[0] + w.off[0] + w.n[0] * 2.6, q.center[1] + w.off[1] + w.n[1] * 2.6, q.center[2] + w.off[2] + w.n[2] * 2.6], up: w.n.slice() }; });
+  tr.pickups = (fixed && fixed.pickups ? fixed.pickups : pickupsOf(tube, 460, !!fixed)).map((pk) => { const q = tube.tubeAt(pk.s), w = wallAt(q, pk.th), h = Number.isFinite(pk.h) ? pk.h : 2.6; return { ...pk, p: [q.center[0] + w.off[0] + w.n[0] * h, q.center[1] + w.off[1] + w.n[1] * h, q.center[2] + w.off[2] + w.n[2] * h], up: w.n.slice() }; });
   const g0 = gates[0];
   tr.grid = fixed && fixed.grid ? fixed.grid : gridOf(tube, g0.s);
   tr.slots = tr.grid.map((g) => { const q = tube.tubeAt(g.s); return { x: q.center[0], y: q.center[1], psi: Math.atan2(q.tangent[1], q.tangent[0]), s: g.s, th: g.th }; });
@@ -401,16 +411,17 @@ function setOver(raw, body, site, seed) {
  */
 export function tubeTrack(body, site, seed, file = registered) {
   let raw = null, fixed = null;
-  if (file) { const L = loadTubeJson(file); if (L) { raw = L.tube; fixed = L.fixed; } }
+  if (typeof file === 'string') { file = files.get(file); if (!file) return null; } // (a named track file the game has: a spec says 'lava-noodle', the save keeps no points)
+  if (file) { const L = loaded(file); if (L) { raw = L.tube; fixed = L.fixed; } }
   if (!raw) raw = generateTube(seed);
   if (!raw) return null;
   const put = setOver(raw, body, site, seed);
   if (!put) return null;
   const { F, tube } = put, id = String(site.id || site.name), rnd = rngOf(`${seed}:tube:name`);
-  const tr = { kind: 'circuit', tube, tubeTrack: true, map3d: true, seed: String(seed), siteName: site.name, bodyId: body.id, nb: site.nb, frame: F, ground: F.ground, length: tube.L, laps: tube.L < 6600 ? 3 : 2, attempt: raw.attempt, tubeKind: 'tube', fromFile: !!fixed };
+  const tr = { kind: 'circuit', tube, tubeTrack: true, map3d: true, seed: String(seed), siteName: site.name, bodyId: body.id, nb: site.nb, frame: F, ground: F.ground, length: tube.L, laps: tube.L < 6600 ? 3 : 2, attempt: raw.attempt, tubeKind: 'tube', fromFile: !!fixed, ...(lavaWorld(body) ? { hazardKind: 'lava' } : {}) }; // (a volcanic or hot world: lava channels glow on the ground under the tube, tubemesh.js lavaStrips)
   furnish(tr, F.ground, fixed ? { start: fixed.start, checks: fixed.checks, pickups: null, grid: null, ...fixedPlace(fixed, tube) } : null);
-  tr.id = `tube:${body.id}:${id}:${seedKey(fixed ? 'file' : seed)}`;
-  tr.name = `${site.name} ${['Tubeway', 'Pipeline', 'Conduit', 'Slipstream', 'Coil'][Math.floor(rnd() * 5)]}`;
+  tr.id = `tube:${body.id}:${id}:${seedKey(fixed ? `file:${(file && file.id) || ''}` : seed)}`;
+  tr.name = fixed && typeof file.name === 'string' && file.name ? file.name : `${site.name} ${['Tubeway', 'Pipeline', 'Conduit', 'Slipstream', 'Coil'][Math.floor(rnd() * 5)]}`; // (a named file's own name)
   tr.obstacles = [{ x: 0, y: 0, r: 330, h: 48, kind: 'dome' }];
   tr.index = null;
   return tr;
@@ -428,8 +439,8 @@ export function tubeFromSpec(scene, spec) {
 }
 
 // ───────── track.json: the tube as a file, in and out ─────────
-// { "points": [{ x, y, z (the middle of the cross-section), up: [x, y, z] (the section's +Y, unit, square to the tangent), tilt (rad), section: 'tube' | 'half' | 'trough', hw, hh, n, span? }],
-//   "markers": [{ name: 'start' | 'check_1' ... | 'pickup_boost_1' ... | 'pickup_overcharge_1' ... | 'grid_1' ... 'grid_8', x, y, z }] }
+// { "points": [{ x, y, z (the middle of the cross-section), up: [x, y, z] (the section's +Y, unit, square to the tangent; it carries the whole roll, tilt is not read), section: 'tube' | 'half' | 'trough', hw, hh, n, span? }],
+//   "markers": { 'start': [x, y, z], 'check_1': ..., 'pickup_boost_a': ..., 'pickup_overcharge_a': ..., 'grid_1' ... 'grid_8' } }   (one format everywhere; a list of { name, x, y, z } is read too)
 // Axes in meters: +X fore, +Y starboard, +Z up, the origin on the ride line at the start gate. Points are 2 to 5 m apart round a closed loop. `span` (the half angle of the wall, rad) is ours;
 // a file without it has it from the section's name, smoothed over the opening's length.
 const toFile = (v) => [v[0], -v[1], v[2]];
@@ -440,21 +451,20 @@ export function tubeToJson(tr, step = TUBE.ds) {
   const F = (p) => { const x = p[0] - o[0], y = p[1] - o[1], z = p[2] - o[2]; return toFile([x * c - y * s, x * s + y * c, z]); };
   const Fv = (v) => toFile([v[0] * c - v[1] * s, v[0] * s + v[1] * c, v[2]]);
   const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000, k = Math.max(1, Math.round(step / TUBE.ds)), points = [];
-  const i0 = Math.round(g0.s / TUBE.ds);
-  for (let m = 0; m < tube.N; m += k) {
-    const i = (i0 + m) % tube.N, q = tube.tubeAt(i * TUBE.ds), p = F(q.center), up = Fv(q.normal);
-    points.push({ x: r2(p[0]), y: r2(p[1]), z: r2(p[2]), up: up.map(r3), tilt: r3(q.bank + q.twist), section: q.span.kind, hw: r2(q.hw), hh: r2(q.hh), n: r3(q.n), span: r3(q.span.half) });
+  // (points evenly round the loop from the start gate, so the closing segment is as long as the rest and the first point is the origin)
+  const np = Math.max(20, Math.round(tube.L / (k * TUBE.ds)));
+  for (let m = 0; m < np; m++) {
+    const q = tube.tubeAt(g0.s + (m * tube.L) / np), p = F(q.center), up = Fv(q.normal);
+    points.push({ x: r2(p[0]), y: r2(p[1]), z: r2(p[2]), up: up.map(r3), tilt: 0, section: q.span.kind, hw: r2(q.hw), hh: r2(q.hh), n: r3(q.n), span: r3(q.span.half) });
   }
-  const mk = (name, p) => { const f = F(p); return { name, x: r2(f[0]), y: r2(f[1]), z: r2(f[2]) }; };
-  const markers = [mk('start', q0.center)];
-  tr.gates.slice(1).forEach((g, i) => markers.push({ ...mk(`check_${i + 1}`, [g.x, g.y, g.z]), s: r2(arcOf(tr, g.s, g0.s)) }));
+  const mk = (p) => { const f = F(p); return [r2(f[0]), r2(f[1]), r2(f[2])]; };
+  const markers = { start: mk(q0.center) };
+  tr.gates.slice(1).forEach((g, i) => { markers[`check_${i + 1}`] = mk([g.x, g.y, g.z]); });
   let nb = 0, no = 0;
-  for (const pk of tr.pickups) markers.push({ ...mk(pk.kind === 'over' ? `pickup_overcharge_${++no}` : `pickup_boost_${++nb}`, pk.p), s: r2(arcOf(tr, pk.s, g0.s)) });
-  for (const g of tr.grid) { const q = tube.tubeAt(g.s), w = wallAt(q, g.th), p = [q.center[0] + w.off[0] + w.n[0] * 1.6, q.center[1] + w.off[1] + w.n[1] * 1.6, q.center[2] + w.off[2] + w.n[2] * 1.6]; markers.push({ ...mk(`grid_${g.k}`, p), s: r2(arcOf(tr, g.s, g0.s)) }); }
+  for (const pk of tr.pickups) markers[pk.kind === 'over' ? `pickup_overcharge_${++no}` : `pickup_boost_${++nb}`] = mk(pk.p);
+  for (const g of tr.grid) { const q = tube.tubeAt(g.s), w = wallAt(q, g.th), p = [q.center[0] + w.off[0] + w.n[0] * 1.6, q.center[1] + w.off[1] + w.n[1] * 1.6, q.center[2] + w.off[2] + w.n[2] * 1.6]; markers[`grid_${g.k}`] = mk(p); }
   return { format: 'tube-track-1', length: r2(tube.L), points, markers };
 }
-/** The arc length of s measured from the start gate round the loop (so the start is 0). */
-const arcOf = (tr, s, s0) => (((s - s0) % tr.tube.L) + tr.tube.L) % tr.tube.L;
 
 /**
  * A raw tube (and the markers) from a track.json object, or null if it is not one (fewer than 20 points, a point missing its numbers). The points are laid on a uniform line round the loop (linear between them), the frame from `up` made square to the line, the wall's span from `span` or the section's name, the looks cycled. Axes into ours: file
@@ -476,7 +486,7 @@ export function loadTubeJson(J) {
     const ua = [a.up[0], -a.up[1], a.up[2]], ub = [b.up[0], -b.up[1], b.up[2]], u = nrm([mix(ua[0], ub[0]), mix(ua[1], ub[1]), mix(ua[2], ub[2])]);
     for (let k = 0; k < 3; k++) { P3[i * 3 + k] = mix(pa[k], pb[k]); Z3[i * 3 + k] = u[k]; }
     hwA[i] = mix(a.hw, b.hw); hhA[i] = mix(a.hh, b.hh); nA[i] = mix(a.n || 2, b.n || 2); hs[i] = mix(spanOf(a), spanOf(b)); sec[i] = SECTIONS.indexOf((t < 0.5 ? a : b).section) < 0 ? 0 : SECTIONS.indexOf((t < 0.5 ? a : b).section);
-    bank[i] = mix(a.tilt || 0, b.tilt || 0);
+    bank[i] = 0; // (the file's `up` carries the whole roll: tilt is not read, up wins)
   }
   // (a file with no `span`: the opening eased over the transition's length, so it is not a step)
   if (!P.every((p) => Number.isFinite(p.span))) {
@@ -502,17 +512,46 @@ export function loadTubeJson(J) {
   }
   const rad = new Float64Array(N); for (let i = 0; i < N; i++) rad[i] = Math.sqrt(hwA[i] * hhA[i]);
   const tube = finish({ N, ds, L: total, pos: P3, T, U, R, kap, rad, hw: hwA, hh: hhA, nn: nA, hs, sec, look, tw, bank, pcAt, pieces: pcs, zones: [], looks: LOOKS });
-  // the markers: nearest places on the line
+  // the markers: where they are on the line (the nearest sample, then along it), and for the grid and the pickups where they are in the section (theta, height off the wall)
   const near = (x, y, z) => { let bi = 0, bd = Infinity; for (let i = 0; i < N; i++) { const d = (P3[i * 3] - x) ** 2 + (P3[i * 3 + 1] - y) ** 2 + (P3[i * 3 + 2] - z) ** 2; if (d < bd) { bd = d; bi = i; } } return bi * ds; };
-  const M = (J.markers || []).filter((q) => q && [q.x, q.y, q.z].every(Number.isFinite)).map((q) => ({ ...q, p: [q.x, -q.y, q.z] }));
+  /** The station of a point in the ride space: s along the line, the angle-like theta on the wall and the height off it (along the wall's inward normal). */
+  const station = (p) => {
+    let s = near(...p), q = tube.tubeAt(s);
+    for (let it = 0; it < 2; it++) { s = wrapSeam(total, s + sectionOf(q, p).axial); q = tube.tubeAt(s); }
+    const so = sectionOf(q, p), w = wallAt(q, so.theta), rel = [p[0] - q.center[0] - w.off[0], p[1] - q.center[1] - w.off[1], p[2] - q.center[2] - w.off[2]];
+    return { s, th: so.theta, h: Math.max(0.5, dot(rel, w.n)), q };
+  };
+  const M = markerList(J.markers).map((q) => ({ ...q, p: [q.x, -q.y, q.z] }));
   const named = (re) => M.filter((q) => re.test(q.name)).sort((a, b) => parseInt(a.name.replace(/\D+/g, ''), 10) - parseInt(b.name.replace(/\D+/g, ''), 10));
   const start = M.find((q) => q.name === 'start'), s0 = start ? near(...start.p) : 0;
   const checks = named(/^check_\d+$/).map((q) => near(...q.p)).sort((a, b) => ((a - s0 + total) % total) - ((b - s0 + total) % total));
-  const pickups = named(/^pickup_(boost|overcharge)_\d+$/).map((q, i) => { const kind = q.name.includes('overcharge') ? 'over' : 'boost', s = near(...q.p), qa = tube.tubeAt(s), w = sectionOf(qa, q.p); return { id: `pw${i}`, kind, s, th: w.theta, p: q.p, up: qa.normal.slice(), back: 0 }; });
-  const grid = named(/^grid_\d$/).map((q) => { const s = near(...q.p), qa = tube.tubeAt(s); return { s, th: sectionOf(qa, q.p).theta, k: parseInt(q.name.replace(/\D+/g, ''), 10) }; });
-  return { tube, fixed: { start: s0, checks, pickups: pickups.length ? pickups : null, grid: grid.length >= 1 ? grid : null } };
+  // (a marker that carries its own tube coordinates { s, theta, h }, as the importer's module has them, is taken at its word)
+  const placed = (q) => (Number.isFinite(q.s) && Number.isFinite(q.theta) ? { s: wrapSeam(total, q.s), th: q.theta, h: Number.isFinite(q.h) ? q.h : 2.6 } : station(q.p));
+  const pickups = named(/^pickup_(boost|overcharge)_[A-Za-z0-9_]+$/).map((q, i) => { const st = placed(q); return { id: `pw${i}`, kind: q.name.includes('overcharge') ? 'over' : 'boost', s: st.s, th: st.th, h: st.h, p: q.p, up: tube.tubeAt(st.s).normal.slice(), back: 0 }; });
+  // the grid: the file's slots where it has them, the generator's own (four across 11 m apart, two staggered rows, on the floor of the start section) for the rest
+  const marked = new Map(named(/^grid_[1-8]$/).map((q) => { const st = placed(q); return [parseInt(q.name.replace(/\D+/g, ''), 10), { s: st.s, th: st.th, k: parseInt(q.name.replace(/\D+/g, ''), 10) }]; }));
+  const grid = gridOf(tube, s0).map((g) => marked.get(g.k) || g);
+  return { tube, fixed: { start: s0, checks, pickups: pickups.length ? pickups : null, grid, placed: { grid: marked.size, pickups: pickups.length } } };
+}
+const wrapSeam = (L, s) => ((s % L) + L) % L;
+/** The markers of a track.json as a list [{ name, x, y, z, s?, theta?, h? }]: the file's object { name: [x, y, z] } (or { name: { x, y, z, s?, theta?, h? } }), or a list of { name, x, y, z }. */
+export function markerList(mk) {
+  const out = [], add = (name, v) => {
+    const a = Array.isArray(v) ? v : v && typeof v === 'object' ? [v.x, v.y, v.z] : null;
+    if (typeof name === 'string' && a && a.length === 3 && a.every(Number.isFinite)) out.push({ name, x: a[0], y: a[1], z: a[2], ...(v && !Array.isArray(v) ? { s: v.s, theta: v.theta, h: v.h } : {}) });
+  };
+  if (Array.isArray(mk)) for (const m of mk) add(m && m.name, m);
+  else if (mk && typeof mk === 'object') for (const [k, v] of Object.entries(mk)) add(k, v);
+  return out;
 }
 let registered = null;
+const files = new Map(), parsed = new WeakMap();
+/** loadTubeJson of a file object, once (the track set over a site copies it, never changes it). */
+const loaded = (J) => { let L = parsed.get(J); if (L === undefined) parsed.set(J, (L = loadTubeJson(J))); return L; };
+/** Hand the game a named track file (a parsed track.json: the track modules' own are src/tracks/model.js trackJsonOf): a race spec's `file: id` picks it. Null to forget it. Returns whether it is a usable file. */
+export function registerTubeFile(id, J) { if (J && !loadTubeJson(J)) return false; if (J) files.set(id, J); else files.delete(id); return true; }
+/** The named track files the game has. */
+export const tubeFileIds = () => [...files.keys()];
 /** Hand the game a track.json (a parsed object): the tube tracks use it from now on, over the generated ones. Null to forget it. Returns whether it is a usable file. */
 export function registerTubeTrack(J) { if (J && !loadTubeJson(J)) return false; registered = J || null; return true; }
 /** fixedPlace: the loader's markers into furnish's form (the checks in order round the loop from the start). */

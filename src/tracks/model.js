@@ -31,3 +31,13 @@ export function chunksOf(track, seg, { far = false, inside = false } = {}) {
   const near = far && e.lod1 >= 0 ? e.lod1 : e.near, out = far && e.lod1Out >= 0 ? e.lod1Out : far && e.lod1 >= 0 ? -1 : e.nearOut;
   return [near, ...(inside ? [] : [out])].filter((i) => i >= 0).map((i) => track.chunks[i]);
 }
+
+/**
+ * A track module as the tube racing's loader takes it (tubetrack.js loadTubeJson, registerTubeFile): { points, markers: { name: [x, y, z] } }, a grid slot or a pickup as
+ * { x, y, z, s, theta, h } (its tube coordinates, as the importer worked them out). The same shape as a track.json, so one reader serves the file and the module.
+ */
+export function trackJsonOf(track) {
+  const markers = {};
+  for (const m of track.markers) markers[m.name] = Number.isFinite(m.theta) ? { x: m.p[0], y: m.p[1], z: m.p[2], s: m.s, theta: m.theta, h: m.h } : m.p.slice();
+  return { schema: 1, assetType: 'track', id: track.id, name: track.name, closed: true, points: track.line.points, markers };
+}

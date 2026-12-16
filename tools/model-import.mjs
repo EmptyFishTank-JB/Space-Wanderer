@@ -135,11 +135,15 @@ export function importModel(id, dir = path.join(root, 'assets', 'models', id)) {
 }
 
 /** What kind of asset a folder of assets/models holds: its geometry.json's assetType ('vehicle' when it says none). */
-export function assetTypeOf(dir) { return JSON.parse(fs.readFileSync(path.join(dir, 'geometry.json'), 'utf8')).assetType || 'vehicle'; }
+export function assetTypeOf(dir) {
+  // (a folder with only a track.json, no geometry.json, is a track too: its ride line only)
+  const f = fs.existsSync(path.join(dir, 'geometry.json')) ? 'geometry.json' : 'track.json';
+  return JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')).assetType || 'vehicle';
+}
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const dirs = path.join(root, 'assets', 'models');
-  const ids = process.argv.length > 2 ? process.argv.slice(2) : fs.readdirSync(dirs).filter((d) => fs.existsSync(path.join(dirs, d, 'geometry.json')));
+  const ids = process.argv.length > 2 ? process.argv.slice(2) : fs.readdirSync(dirs).filter((d) => fs.existsSync(path.join(dirs, d, 'geometry.json')) || fs.existsSync(path.join(dirs, d, 'track.json')));
   for (const id of ids) {
     const dir = path.join(dirs, id), kind = assetTypeOf(dir);
     if (kind === 'track') {

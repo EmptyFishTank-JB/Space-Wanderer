@@ -6,6 +6,9 @@ import { newTubeCraft, stepTube, putOn, powerupsOf, stepPowerups, TUBEP } from '
 import { craftSpec, isVehicle } from '../vehicles/model.js';
 import { RACE } from './race.js';
 
+/** The unwrapped arc length (m) of the grid slot: behind the start gate (a few meters before it, negative when the gate is at the line's origin, as a file's is), never a lap ahead of it. */
+export const startTotal = (track) => { const L = track.tube.L, g0 = track.gates[0].s; let d = (((g0 - track.start.s) % L) + L) % L; if (d > L / 2) d -= L; return g0 - d; };
+
 /** A new time trial on a tube track. opts: { name, craft (a vehicles/model.js id), laps, env: { g } }. The craft is on its grid slot (the first of the track's eight), hovering, still; the lights not yet on. */
 export function newTubeRace(track, opts = {}) {
   const tube = track.tube, craft = isVehicle(opts.craft) ? opts.craft : 'placeholder';
@@ -19,7 +22,7 @@ export function newTubeRace(track, opts = {}) {
   race.total = track.gates.length * race.laps + 1;
   const p = { id: 'you', name: opts.name || 'You', player: true, craft, c, skill: 1, lane: 0, gatesDone: 0, lap: 0, splits: [], finished: null, last: { s: track.start.s, k: -1 }, place: 1, bestLap: null, lapStart: 0, graceT: 0, respawns: 0, falls: 0, hold: 0, penalty: 0, fallT: null, missed: 0, bumps: 0 };
   race.racers.push(p); race.player = p;
-  c.sTotal = track.start.s;
+  c.sTotal = startTotal(track);
   // (it sits on its grid slot, hovering: the skids' lift-off comes with the skids)
   return race;
 }
@@ -30,7 +33,7 @@ export const gateS = (race, n) => { const G = race.track.gates, k = n % G.length
 /** Back to the last ring (or the start): still on the wall at theta 0. opts.hold: seconds held there (a fall's penalty). */
 export function respawnTube(race, opts = {}) {
   const r = race.player, c = r.c, s = r.last.k >= 0 ? gateS(race, r.gatesDone - 1) : race.track.start.s;
-  putOn(c, race.tube, s, r.last.k >= 0 ? 0 : race.track.start.theta); c.sTotal = s;
+  putOn(c, race.tube, s, r.last.k >= 0 ? 0 : race.track.start.theta); c.sTotal = r.last.k >= 0 ? s : startTotal(race.track);
   r.graceT = RACE.respawnGrace; r.respawns++; r.fallT = null;
   if (opts.hold) { r.hold = opts.hold; r.penalty += opts.hold; }
   race.events.push({ type: 'respawn', t: race.t, hold: opts.hold || 0 });
@@ -65,7 +68,7 @@ export function stepTubeRace(race, dt, input) {
   let inp;
   if (r.hold > 0) { r.hold = Math.max(0, r.hold - dt); c.v = 0; c.u = 0; inp = { steer: 0, throttle: 0, brake: 1, boost: false, drift: false }; }
   else if (!running) inp = { steer: 0, throttle: 0, brake: 0, boost: false, drift: false };
-  else if (r.finished != null) inp = { steer: 0, throttle: 0, brake: 0.55, boost: false, drift: false };
+  else if (r.finished != null) inp = { steer: 0, throttle: 0, brake: c.v > 2 ? 0.55 : 0, boost: false, drift: false }; // (braked to a stop, not backed up: the skids come down when it has stopped)
   else inp = input;
   const hull0 = c.hull, sWas = c.sTotal;
   const ev = stepTube(c, inp, dt, race.env);
