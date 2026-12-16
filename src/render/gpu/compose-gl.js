@@ -65,6 +65,22 @@ void main() {${PRELUDE}
   oColor = col;
   oDepth = zEncode(z);
 }`,
+  // the faded layer (GPU stage 5c: a creature partly out of the haze, drawn whole into a layer of its own, its alpha byte the share that shows): nearer than the frame there,
+  // the pixel goes toward the layer's color by that share (the processor's mix, the level truncated); the frame's depth stays, as the processor's own put-back leaves it
+  fade: `${HEAD}
+uniform sampler2D uLC;
+uniform sampler2D uLZ;
+void main() {${PRELUDE}
+  vec4 lc = texelFetch(uLC, P, 0);
+  float lz = zDecode(texelFetch(uLZ, P, 0));
+  vec4 col = base;
+  if (lc.a > 0.0 && lz > bz) {
+    vec3 d = floor(base.rgb * 255.0 + 0.5), c = floor(lc.rgb * 255.0 + 0.5);
+    col = vec4(clamp(floor(d + (c - d) * lc.a), 0.0, 255.0) / 255.0, 1.0);
+  }
+  oColor = col;
+  oDepth = zEncode(bz);
+}`,
   // a 2D canvas laid on (mode 0: added, the glare's test on seen; 1: over), its texels premultiplied as the canvas holds them
   overlay: `${HEAD}
 uniform sampler2D uLC;
@@ -392,6 +408,18 @@ export class GpuCompose {
     this.upZ(T.lz, w, rows[0], rows[1], R.depth);
     F.counts.uploads++; F.counts.px += w * (rows[1] - rows[0] + 1);
     this.pass(F, 'opaque', rows, () => this.bindLayer(T.lc, T.lz));
+    this.last.layers++;
+    return rows;
+  }
+  /** The faded layer (a Raster whose colors' alpha bytes are the shares) laid into the frame, sent up once over the rows it touched, as opaque does. Returns those rows, or null. */
+  fade(F, R) {
+    const rows = GpuCompose.rows(R);
+    if (!rows) return null;
+    const T = this.size(F.w, F.h), gl = this.gl, w = F.w;
+    this.upRows(T.lc, w, rows[0], rows[1], gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(R.buf), rows[0] * w * 4);
+    this.upZ(T.lz, w, rows[0], rows[1], R.depth);
+    F.counts.uploads++; F.counts.px += w * (rows[1] - rows[0] + 1);
+    this.pass(F, 'fade', rows, () => this.bindLayer(T.lc, T.lz));
     this.last.layers++;
     return rows;
   }

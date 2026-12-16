@@ -6,7 +6,7 @@
 // graphics card can draw are drawn there (gpu-worlds.js), the same pixels, the rest here as ever. Kept apart from
 // render.js, which stays the drawing.
 import { SpaceRenderer, atmoOf, inClouds, coronaOf } from './render.js';
-import { Raster } from '../walk/raster.js';
+import { Raster, pack } from '../walk/raster.js';
 import { makeCanvas } from '../render/celestial.js';
 import { solid, groundUnder } from './world3d.js';
 import { gpuMade, gpuDevice, gpuFailed, frameState } from '../render/gpu/context.js';
@@ -44,8 +44,8 @@ import { rotate, relief } from './world3d.js';
 import { typePalette, bodyTexture } from '../render/celestial.js';
 import { mul } from '../render/gfx.js';
 
-/** How many ships in supercruise a frame lays on the card as streaks (each a canvas of its own, tested against the depth at its head): more, the processor's end. */
-const STREAKS_MAX = 4;
+/** How many ships in supercruise a frame lays on the card as streaks (each a canvas of its own, made when first needed and kept, tested against the depth at its head): more, the processor's end. Stage 5c raised it from 4: a canvas is the picture's size, one upload each. */
+const STREAKS_MAX = 12;
 /** Thrown inside a frame when the card is lost under it: render() draws the frame again on the processor. */
 const FRAME_LOST = new Error('the GPU frame was lost');
 
@@ -55,6 +55,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.scratch = {};
     this.F = null; this.G = null; this.syncs = []; // the GPU frame in use this frame (frame.js), and with it the composing passes (compose-gl.js)
     this.lay = null; this.BL = null; this.inLayer = false;
+    this.leftovers = {}; // (the flight frame's leftovers on the card this frame, by name: stage 5c)
   }
 
   // ───────── the one GPU frame ─────────
@@ -84,6 +85,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const F = G.F;
     this.G = G; this.F = F; this.stats.gpuFrame = null; this.tailOnCard = false; this.syncs = [];
     this.snapOn = false; if (G.X) G.X.dropSnapshot(); // (the worlds' depth is kept on the card: lensFor)
+    this.leftovers = {}; // (the flight frame's leftovers (stage 5c) that went to the card this frame, by name: belt, lights, jets, creatures, faded)
     F.deferred = true; F.poisoned = false; F.where = 'cpu'; F.resetCounts();
     let lost = false;
     try { super.render(ctx, o, scale); lost = F.poisoned; } catch (e) {
@@ -91,7 +93,7 @@ export class GraphicsRenderer extends SpaceRenderer {
       lost = true;
     } finally {
       F.deferred = false; this.G = null; this.F = null; this.BL = null; this.inLayer = false; F.where = 'cpu'; this.snapOn = false;
-      this.stats.gpuFrame = { ...F.counts, tail: !!this.tailOnCard, lost, syncs: this.syncs };
+      this.stats.gpuFrame = { ...F.counts, tail: !!this.tailOnCard, lost, syncs: this.syncs, leftovers: this.leftovers };
     }
     // (the card lost under the frame: the same frame drawn again on the processor, as it would have been)
     if (lost) { this.dropLayers(); super.render(ctx, { ...o, post: { ...o.post, gpu: false, frame: false } }, scale); }
@@ -117,7 +119,7 @@ export class GraphicsRenderer extends SpaceRenderer {
   /** The layers of this raster's size (made once, kept). */
   layers() {
     const R = this.R;
-    if (!this.lay || this.lay.R !== R) this.lay = { R, op: new Raster(R.w, R.h, R.focal), bl: new BlendList(), dirty: false };
+    if (!this.lay || this.lay.R !== R) this.lay = { R, op: new Raster(R.w, R.h, R.focal), bl: new BlendList(), dirty: false, fd: null, fdDirty: false };
     this.lay.op.focal = R.focal; // (the lens may have changed since: the speeder's field of view)
     return this.lay;
   }
@@ -146,7 +148,7 @@ export class GraphicsRenderer extends SpaceRenderer {
   /** The layers laid into the frame on the card (the raster up first if the processor drew since): opaque, then blended. */
   flushLayers() {
     const F = this.F, lay = this.lay;
-    if (!F || !lay || (!lay.dirty && lay.bl.empty) || this.inLayer) return;
+    if (!F || !lay || (!lay.dirty && !lay.fdDirty && lay.bl.empty) || this.inLayer) return;
     try {
       F.size(this.R.w, this.R.h);
       F.upload(this.R);
@@ -154,6 +156,11 @@ export class GraphicsRenderer extends SpaceRenderer {
         const rows = this.G.C.opaque(F, lay.op);
         if (rows) { lay.op.color.fill(0, rows[0] * lay.R.w, (rows[1] + 1) * lay.R.w); lay.op.depth.fill(0, rows[0] * lay.R.w, (rows[1] + 1) * lay.R.w); }
         lay.dirty = false;
+      }
+      if (lay.fdDirty) {
+        const rows = this.G.C.fade(F, lay.fd);
+        if (rows) { lay.fd.color.fill(0, rows[0] * lay.R.w, (rows[1] + 1) * lay.R.w); lay.fd.depth.fill(0, rows[0] * lay.R.w, (rows[1] + 1) * lay.R.w); }
+        lay.fdDirty = false;
       }
       if (!lay.bl.empty) { this.G.C.blendList(F, lay.bl); lay.bl.clear(); }
     } catch (e) { this.gpuProblem(e); }
@@ -171,6 +178,16 @@ export class GraphicsRenderer extends SpaceRenderer {
         if (z > 0) { if (z > rd[k]) { rc[k] = c; rd[k] = z; } } else { const p = rc[k]; rc[k] = (p & 0xff000000) | (Math.min(255, (p & 255) + (c & 255))) | (Math.min(255, ((p >>> 8) & 255) + ((c >>> 8) & 255)) << 8) | (Math.min(255, ((p >>> 16) & 255) + ((c >>> 16) & 255)) << 16); }
       }
       lc.fill(0); ld.fill(0); lay.dirty = false;
+    }
+    if (lay.fdDirty) {
+      // (the faded creatures: nearer than what's there, the pixel toward theirs by the share in the alpha byte; the depth stays: render-post.js faded)
+      const L = lay.fd, lc = L.color, ld = L.depth;
+      for (let k = 0, n = lc.length; k < n; k++) {
+        const c = lc[k], z = ld[k], a = c >>> 24;
+        if (z <= 0 || a === 0) continue;
+        if (z > rd[k]) { const p = rc[k], t = a / 255; rc[k] = pack([(p & 255) + ((c & 255) - (p & 255)) * t, ((p >>> 8) & 255) + (((c >>> 8) & 255) - ((p >>> 8) & 255)) * t, ((p >>> 16) & 255) + (((c >>> 16) & 255) - ((p >>> 16) & 255)) * t]); }
+      }
+      lc.fill(0); ld.fill(0); lay.fdDirty = false;
     }
     if (!lay.bl.empty) { lay.bl.replay(R); lay.bl.clear(); }
   }
@@ -258,7 +275,7 @@ export class GraphicsRenderer extends SpaceRenderer {
   /** Whether the frame's end can be the card's: nothing left that reads the picture on the processor (a giant's air layers, ships in supercruise; the haze, the depth of field and night vision where the card can't do them). early: asked at lensFor, before the world-depth snapshot is known. */
   tailOnCard_ok(o, early = false) {
     const P = o.post, X = this.G && this.G.X;
-    if (this.airFrame || (o.scShips && o.scShips.length > STREAKS_MAX)) return false;
+    if (this.airFrame || (o.scShips && o.scShips.length > (P && P.leftovers === false ? 4 : STREAKS_MAX))) return false; // (4 with the leftovers off: stage 5b's own)
     if (o.nightVision && !X) return false;
     const depthFx = P.dof > 0 || (P.fog && (early ? this.airNow && this.airNow.k > 0.02 : this.worldZ || this.snapOn));
     if (depthFx && !X) return false;
@@ -274,12 +291,47 @@ export class GraphicsRenderer extends SpaceRenderer {
   giantAir(b, o) { this.cpuSync('giant air'); return super.giantAir(b, o); }
   airOver(o) { this.cpuSync('air'); return super.airOver(o); }
   drawBolts(t, A = null) { this.cpuSync('bolts'); return super.drawBolts(t, A); }
-  beltHaze(o) { this.cpuSync('belt haze'); return super.beltHaze(o); }
-  spotlight(o) { this.cpuSync('lights'); return super.spotlight(o); }
-  exotic(o) {
-    const st = o.scene.star;
-    if (this.F && st && st.b && st.b.cls === 'N') this.cpuSync('neutron star'); // (a neutron star's jets are drawn here: the black hole's pass is the card's)
-    return super.exotic(o);
+  // ───────── the flight frame's leftovers on the card (GPU stage 5c) ─────────
+  /**
+   * The card's pass for a leftover of the flight frame (a belt's haze, the lights' beams, a neutron star's jets), or null where the processor does it: not in the one GPU frame,
+   * no post passes (gpuPost: no float targets, or they failed to build), the settings' o.post.leftovers off (the parity page's, the tests'), or its own program not built.
+   */
+  leftoverX(o) {
+    const X = this.F && this.G && this.G.X;
+    return X && !(o.post && o.post.leftovers === false) && X.leftovers() ? X : null;
+  }
+  /** The frame ready for a pass of the card that reads what's drawn so far: the layers laid in first, the raster up if the processor drew since (as the ships' shadows do). */
+  forCard() { const F = this.F, R = this.R; this.flushLayers(); F.size(R.w, R.h); F.upload(R); return F; }
+  /** A belt's haze (the dust among the rocks, glowing toward the star): a pass of the card over the frame, depth read there; else the processor's, the frame brought back. */
+  beltHaze(o) {
+    const X = this.leftoverX(o), P = X ? this.beltHazeOf(o) : null;
+    if (X) {
+      if (!P) return;
+      try { X.beltHaze(this.forCard(), P, this.R.focal); this.leftovers.belt = (this.leftovers.belt || 0) + 1; return; } catch (e) { this.gpuProblem(e); }
+    }
+    this.cpuSync('belt haze');
+    return super.beltHaze(o);
+  }
+  /** The lights' beams (o.spots): a pass of the card a light, each reading the frame's depth and adding to the pixels the beam reaches; else the processor's. */
+  spotlight(o) {
+    const X = this.leftoverX(o);
+    if (X) {
+      try {
+        const lights = o.spots.map((L) => ({ L, S: this.spotOf(L, o.cam) }));
+        if (X.spotlight(this.forCard(), lights, this.R.focal)) { this.leftovers.lights = (this.leftovers.lights || 0) + lights.length; return; }
+      } catch (e) { this.gpuProblem(e); }
+    }
+    this.cpuSync('lights');
+    return super.spotlight(o);
+  }
+  /** A neutron star's jets, glow and hard point: one pass of the card (the clouds in the processor's order, each added where nothing nearer stands); else the processor's. */
+  neutronOnCard(o, N) {
+    const X = this.leftoverX(o);
+    if (X) {
+      try { if (X.jets(this.forCard(), N)) { this.leftovers.jets = N.discs.length; return true; } } catch (e) { this.gpuProblem(e); }
+    }
+    if (this.F) this.cpuSync('neutron star');
+    return false;
   }
   /**
    * The near sea on the graphics card (gpu-sea.js), where the RENDERER is GPU, the settings ask for it (o.post.sea: a real card, or ?gpusea=1) and the card can draw this frame's sea (the open
@@ -381,11 +433,44 @@ export class GraphicsRenderer extends SpaceRenderer {
   /** The orbit lines and the gravity wells are blended over what's drawn (a layer, laid in before the hole and the models are drawn over them). */
   orbits(o) { return this.inBlend(() => super.orbits(o)); }
   wells(o) { this.inBlend(() => super.wells(o)); this.flushLayers(); }
-  /** A creature or a speck blends with the pixel under it (the processor's, brought back); any other model is opaque, drawn into the layer. */
+  /**
+   * A creature or a speck blends with the pixel under it. In the one GPU frame (GPU stage 5c) nothing comes back for that: a speck, a creature's dot and the glow of one that
+   * shines are recorded as blends (the blend list, the card tests each against its depth and mixes it in), a creature's shape is drawn into the opaque layer, and one partly out of
+   * the haze into a layer of its own whose alpha byte is the share that shows (faded). In a giant's air, or with the leftovers off, the processor's, the frame brought back.
+   * Any other model is opaque, drawn into the layer.
+   */
   model(m, o) {
     if (!this.F) return super.model(m, o);
-    if (m.mesh === 'fauna' || m.mesh === 'speck') { this.cpuSync('creature'); return super.model(m, o); }
+    if (m.mesh === 'fauna' || m.mesh === 'speck') {
+      if (this.airFrame || !this.leftoverX(o) || this.inLayer) { this.cpuSync('creature'); return super.model(m, o); }
+      this.leftovers.creatures = (this.leftovers.creatures || 0) + 1;
+      return this.inBlend(() => this.inOpaque(() => super.model(m, o)));
+    }
     return this.inOpaque(() => super.model(m, o));
+  }
+  /**
+   * A creature partly out of the haze: drawn whole into the faded layer (a Raster of its own) and each pixel it took given the share that shows in its alpha byte, the card laying
+   * it over the frame by depth with the frame's depth left as it was, as the processor's put-back does (render.js faded). Where the layer isn't wanted (a giant's air, the
+   * leftovers off): the processor's, the frame brought back.
+   */
+  faded(m, o, a) {
+    if (!this.F || this.airFrame || !this.leftoverX(o)) { this.cpuSync('creature'); return super.faded(m, o, a); }
+    const lay = this.inLayer ? this.lay : this.layers(), main = lay.R, L = lay.fd || (lay.fd = new Raster(main.w, main.h, main.focal)), W = main.w, P = this.fadedPatch(m, o); // (called from model's own layer: the picture's raster is the layers' R)
+    if (!P) return;
+    const [x0, y0, x1, y1] = P;
+    L.focal = main.focal; L.look(main.at, main.f, main.r, main.u);
+    const before = new Float32Array((x1 - x0 + 1) * (y1 - y0 + 1));
+    for (let y = y0, i = 0; y <= y1; y++) for (let k = y * W + x0, k1 = y * W + x1; k <= k1; k++, i++) before[i] = L.depth[k];
+    const prevR = this.R, prevIn = this.inLayer;
+    this.R = L; this.inLayer = true;
+    try { super.model({ ...m, whole: true }, o); } finally { this.R = prevR; this.inLayer = prevIn; }
+    const al = Math.min(254, Math.max(1, Math.round(a * 255)));
+    for (let y = y0, i = 0; y <= y1; y++) for (let x = x0, k = y * W + x0; x <= x1; x++, k++, i++) {
+      if (L.depth[k] === before[i]) continue;
+      L.color[k] = ((al << 24) | (L.color[k] & 0xffffff)) >>> 0;
+    }
+    lay.fdDirty = true;
+    this.leftovers.faded = (this.leftovers.faded || 0) + 1;
   }
   station(o, st) { return this.F ? this.inOpaque(() => super.station(o, st)) : super.station(o, st); }
   rocks(o) { return this.F ? this.inOpaque(() => super.rocks(o)) : super.rocks(o); }
