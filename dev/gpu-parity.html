@@ -844,6 +844,19 @@ import { installModelsParity } from './gpu-models-parity.js';
 installModelsParity();
 </script>
 
+  <!-- ───────── the races' track on the card (races on the GPU, stage 1): a section of its own ───────── -->
+  <h1 id="races-h">A race's track on the graphics card, against the processor</h1>
+  <p>A tube's floor and corkscrew, a built raceway by day and night, a ground circuit and a water race (src/flight/gpu-track*.js): each scene a real
+  session of the game, drawn twice by the flight renderer from the same camera and time: SOFTWARE with the session's own models (the processor's levels and
+  budgets), GPU with the track handed to the card as static data (its parts baked and uploaded once for the race, a frame sending only which to draw and where),
+  its reach made equal to the processor's. Compared pixel by pixel at render scales 1 and 2; the draw calls and the bytes uploaded counted (the first frame, and a
+  steady one); the card lost. Run headless by <code>node tools/gpu-parity.mjs races</code> (<code>--race-shots DIR</code> for the pictures). The cases: dev/gpu-races-shots.js.</p>
+  <div id="rshots"></div>
+<script type="module">
+import { installRacesParity } from './gpu-races-parity.js';
+installRacesParity();
+</script>
+
   <!-- ───────── the whole frame on the card (stage 5 of the GPU roadmap): a section of its own ───────── -->
   <h1 id="frame-h">The whole frame on the graphics card, against the processor</h1>
   <p>Each case drawn by the flight renderer three ways from the same scene, camera and time: the processor's frame, the card's passes

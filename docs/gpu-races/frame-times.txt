@@ -1,0 +1,10 @@
+race kind  path  frames  avg ms  p95 ms  max ms  draws  chunks drawn / tris  track pass ms
+tube       cpu      217    28.3    38.1   117.1      -  -  -
+tube       gpu      162    39.5    55.8    80.2      9  6/4680  2.7
+built      cpu      223    27.6    37.9    80.7      -  -  -
+built      gpu      148    47.3    66.5   105.6     36  27/7276  4.2
+circuit    cpu      235    24.8    34.1    71.1      -  -  -
+circuit    gpu      146    47.7    69.4   140.2     10  -  5.7
+water      cpu       83    87.0   108.9   138.0      -  -  -
+water      gpu       83   106.1   124.9   147.0     19  -  6.5
+(headless Chromium on SwiftShader, a software card: the processor stands in for the card, so its times are no guide to a real one; 8 s of a driven race each, 960x540 page, picture at 320x180)

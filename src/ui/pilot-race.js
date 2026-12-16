@@ -175,6 +175,7 @@ export function raceOps(env) {
   function frame(ctx, ui) {
     if (!rs) return;
     const t0 = performance.now();
+    rs.gpuTrack = !!(env.gpuTrack && env.gpuTrack()); // (the track handed to the card or drawn here: src/flight/gpu-track.js)
     const v = rs.view();
     const session = env.session();
     session.cam = v.cam; session.camTrue = v.cam;

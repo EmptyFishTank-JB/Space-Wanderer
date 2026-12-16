@@ -435,14 +435,14 @@ export class GraphicsRenderer extends SpaceRenderer {
     const R = this.R, store = G.store || (this.sceneStore || (this.sceneStore = new ModelStore()));
     const plan = planScene(store, o, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes() });
     if (!plan) return false;
-    const sent = sceneWorth(plan, G.cost);
-    this.stats.gpuScene = { instances: plan.n, polys: plan.polys, box: plan.box, px: plan.px, sent, ok: false, uploads: 0, readbacks: 0 };
+    const sent = plan.track ? true : sceneWorth(plan, G.cost); // (a race's track was handed over for the card by a session that knew it could: always sent)
+    this.stats.gpuScene = { instances: plan.n, polys: plan.polys, box: plan.box, px: plan.px, sent, ok: false, uploads: 0, readbacks: 0, draws: plan.draws.length, track: plan.track ? { ...plan.track.stats, parts: plan.track.parts, bytes: plan.track.bytes, bakes: plan.track.bakes } : null };
     if (!sent) return false;
     const t0 = performance.now(), F = G.frame, c0 = F ? { ...F.counts } : null;
     const ok = G.drawScene(R, plan, o);
     if (!ok) return false;
     this.stats.gpuModels = +(performance.now() - t0).toFixed(2);
-    Object.assign(this.stats.gpuScene, { ok: true, uploads: F ? F.counts.uploads - c0.uploads : 1, readbacks: F ? F.counts.readbacks - c0.readbacks : 1 });
+    Object.assign(this.stats.gpuScene, { ok: true, uploads: F ? F.counts.uploads - c0.uploads : 1, readbacks: F ? F.counts.readbacks - c0.readbacks : 1, meshUploads: G.last ? G.last.uploads : null, bytesUp: G.last ? G.last.bytes : null });
     for (const m of plan.on) if (m.flash > 0) this.flashes.push({ p: m.p, k: m.flash });
     if (plan.nRocks) this.rocksDone = true;
     // (what the card can't draw: the far stations' specks, the creatures, the points of light: here, over it)

@@ -64,6 +64,13 @@ export const frameState = {
 export function gpuFrameWanted(r, search = (typeof location !== 'undefined' && location.search) || '') {
   return !!r && r.path === 'gpu' && (!r.softwareGpu || /[?&]gpuframe=1\b/.test(search || ''));
 }
+/**
+ * Whether a race's track is handed to the card (src/flight/gpu-track.js): RENDERER on GPU and a real card, as the one GPU frame; a software one (the processor standing in for it) keeps
+ * the track on the processor, with the processor's budgets, and ?gputrack=1 asks for the card's anyway (the tests, and the pictures taken on a software card).
+ */
+export function gpuTrackWanted(r, search = (typeof location !== 'undefined' && location.search) || '') {
+  return !!r && r.path === 'gpu' && (!r.softwareGpu || /[?&]gputrack=1\b/.test(search || ''));
+}
 /** Whether a card has been made (with RENDERER on SOFTWARE, never). */
 export const gpuMade = () => made && !!dev;
 

@@ -20,6 +20,7 @@ import { oceanStationMesh } from './oceanmesh.js';
 import { TEX_M, stationTextures } from './stationtex.js';
 import { beetleStance } from './beetle-suspension.js';
 import { hullOf } from '../ships/index.js';
+import { TrackStore, TRACK_MESHES, planTrack } from './gpu-track.js';
 import { turnMatrix, turned, turnAbout, gearPose, gearPoint, gearDir } from '../vehicles/model.js';
 import { NEAR } from '../walk/raster.js';
 
@@ -236,6 +237,21 @@ export class ModelStore {
   }
   /** Start of a frame: meshes used since are the ones kept, if the cache is full. */
   frame() { this.stamp++; }
+  /**
+   * The race's track store (gpu-track.js), kept while the same track is raced (key: the track itself): its parts are baked once and never evicted, and they bake against this
+   * store's atlas, so a card made again (a lost one) starts the track afresh with its own store. Another key lets the old track's parts go (their ids, for the card's copies, in `droppedTrack`).
+   */
+  trackFor(key) {
+    if (this.track && this.track.key === key) return this.track;
+    this.endTrack();
+    return (this.track = new TrackStore(bakePolys, this.env, key));
+  }
+  /** The race is over (or the frame has no track): its parts are let go. */
+  endTrack() {
+    if (!this.track) return;
+    this.droppedTrack = (this.droppedTrack || []).concat(this.track.ids());
+    this.track = null;
+  }
 }
 
 // ───────── a model's, a station's, a rock's instance ─────────
@@ -431,6 +447,7 @@ export function boxOf(I, radius, view) {
 export function planScene(store, o, env) {
   const { view } = env, items = [], cpu = [], on = [], cpuStations = [];
   store.frame();
+  const TS = o.track ? store.trackFor(o.track.key) : (store.endTrack(), null); // (a race's track: its pieces' meshes are the track store's, kept for the race)
   for (const st of env.stations || []) {
     const I = stationInstance(st, o);
     if (I) items.push({ I, entry: store.mesh(`station:${st.type}`, env.M.stationMesh(st.type)) });
@@ -441,8 +458,16 @@ export function planScene(store, o, env) {
     if (!I) { cpu.push(m); continue; }
     const s = meshOf(m, env.M);
     if (!s) { cpu.push(m); continue; }
-    items.push({ I, m, entry: store.mesh(s.unique ? `${s.label}#${store.uid(s.src)}` : s.label, s.src, s.kind) });
+    items.push({ I, m, entry: TS && TRACK_MESHES.has(m.mesh) ? TS.partOf(s.src) : store.mesh(s.unique ? `${s.label}#${store.uid(s.src)}` : s.label, s.src, s.kind) });
     on.push(m);
+  }
+  // the track's chunks (a tube's, a built deck's, a Blender track's): culled, leveled by distance and budgeted here, their meshes the track store's
+  let track = null;
+  if (TS && o.track.chunks && o.track.chunks.length) {
+    const T = planTrack(o.track, o, { store: TS, instanceOf: (m) => modelInstance(m, o, env), view });
+    for (const it of T.items) { items.push(it); on.push(it.m); }
+    for (const m of T.cpu) cpu.push(m);
+    track = T.stats;
   }
   const shapes = env.rockShapes;
   for (const k of o.rocks || []) {
@@ -462,7 +487,7 @@ export function planScene(store, o, env) {
   for (const [entry, list] of by) {
     const first = slot;
     for (const it of list) {
-      const I = it.I, b = boxOf(I, entry.radius, view);
+      const I = it.I, b = it.box !== undefined ? it.box : boxOf(I, entry.radius, view); // (a track chunk's box is its own, conservative: gpu-track.js sphereBox)
       if (!b) continue; // (behind the eye)
       if (it.m && entry.groups.size) { const P = posedParts(entry, it.m); I.excl = P.excl; for (const p of P.polys) dyn.push({ p, slot }); }
       packInstance(I, inst, instAt(slot));
@@ -471,7 +496,7 @@ export function planScene(store, o, env) {
     if (slot > first) draws.push({ entry, first, count: slot - first });
   }
   if (!draws.length) return null;
-  return { view, t: o.t || 0, draws, inst, n: slot, dyn, box, polys, px: (box[2] - box[0] + 1) * (box[3] - box[1] + 1), cpu, cpuStations, on, nRocks, phases: phasesOf(o.t || 0) };
+  return { view, t: o.t || 0, draws, inst, n: slot, dyn, box, polys, px: (box[2] - box[0] + 1) * (box[3] - box[1] + 1), cpu, cpuStations, on, nRocks, phases: phasesOf(o.t || 0), track: TS ? { stats: track, parts: TS.parts.size, bytes: TS.bytes, tris: TS.tris, bakes: TS.bakes } : null };
 }
 
 /** The clock's phases, worked out in float64 here and handed over small (the card's float32 holds a big t too coarsely for a blink): the sines' angles and the chase lights' moduli. */

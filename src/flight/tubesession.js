@@ -16,6 +16,7 @@ import { TINTS } from './speedermesh.js';
 import { poseOf, POWER, TUBEP, putOn } from './tubephys.js';
 import { wallAt, sectionOf } from './tubetrack.js';
 import { meshesOf, chunkMesh, gateMesh, crystalMesh, lavaStrips, LODS } from './tubemesh.js';
+import { tubeSource } from './gpu-track-src.js';
 import { nextGate, lapOf, gateOf, splitTo, bestOf, fmtTime } from './race.js';
 import { newFx, stepFx } from './speedfx.js';
 import { newLag, stepLag } from './camlag.js';
@@ -63,6 +64,7 @@ export class TubeSession {
     this.input = { steer: 0, throttle: 0, brake: 0, boost: false, drift: false };
     this.events = []; this.out = null; this.lastDt = 0.016; this.polys = 0; this.nChunks = 0; this.powerMsg = null;
     this.nextK = 0; this.startLit = 0; this.placeWas = 1; this.racerTris = 0;
+    this.gpuTrack = false; this.gpuTune = undefined; this.trackHand = null; // (the track drawn by the card: the pilot sets gpuTrack each frame; src/flight/gpu-track.js)
   }
   get player() { return this.race.player; }
   get speeder() { return this.race.player.c; }
@@ -209,7 +211,7 @@ export class TubeSession {
     const sp = this.worldPose(P);
     const craft = { kind: 'speeder', fr, p: sp.p, v: v3.mul(v3.add(v3.mul(A.e, c.vx), v3.add(v3.mul(A.n, c.vy), v3.mul(A.u, c.vz))), 0.001), f: sp.f, r: sp.r, u: sp.u, spec: { clear: 0 }, mode: 'ground', throttle: c.thr, hull: c.hull, speedRover: 0 };
     const models = this.models(hood);
-    return { cam, fov: fx.fov * D2R, models, rocks: null, lamps: [], speedCues: this.cues(cam, c, fx), craft, post: { blur: fx.blur, caK: fx.caK, vig: fx.vig, flash: fx.flash }, fx, hud: this.hudData() };
+    return { cam, fov: fx.fov * D2R, models, track: this.trackHand || undefined, rocks: null, lamps: [], speedCues: this.cues(cam, c, fx), craft, post: { blur: fx.blur, caK: fx.caK, vig: fx.vig, flash: fx.flash }, fx, hud: this.hudData() };
   }
   /** A point pulled in to inside the tube if it is outside the wall at line position s (a camera in a bend, a pinch). */
   inside(p, s) {
@@ -220,6 +222,13 @@ export class TubeSession {
     return [q.center[0] + q.tangent[0] * so.axial + q.binormal[0] * X + q.normal[0] * Y, q.center[1] + q.tangent[1] * so.axial + q.binormal[1] * X + q.normal[1] * Y, q.center[2] + q.tangent[2] * so.axial + q.binormal[2] * X + q.normal[2] * Y];
   }
 
+  /**
+   * The track handed to the graphics card (src/flight/gpu-track.js; the pilot sets gpuTrack where the card is to draw it): the tube's static chunks, the camera in the track's frame, the
+   * way to the world pose of a chunk, and cpu(), the processor's models of the same chunks (at the processor's levels and POLY_BUDGET) for where the card cannot draw them.
+   */
+  gpuHand(eye, dir, inClosed, cpu) {
+    return { key: this.track, kind: 'tube', chunks: tubeSource(this.track).chunks, eye, fwd: dir, tanH: Math.tan(Math.min(1.5, (this.fovRad || 1.4) * 0.5 * 1.3)) + 0.15, pose: (ch) => this.worldPose(ch.pose), fr: this.fr, inClosed, amb: 0.58, tune: this.gpuTune, cpu };
+  }
   models(hideOwn) {
     const out = [], race = this.race, tr = this.track, c = this.speeder, M = meshesOf(tr), eye = this.eyeLocal || [c.x, c.y, c.z], dir = this.camF || c.fv, tube = this.tube;
     // the racers: the player's always, the rivals by what is left of the triangle budget (RACER_TRIS): the nearest at the craft's full model while the budget lasts, the rest at its light one, the far ones as the plain
@@ -257,39 +266,47 @@ export class TubeSession {
     const racerTris = rivalTris + ownTris;
     this.racerTris = racerTris;
     // the tube's chunks in front of the camera, by distance
-    const tanH = Math.tan(Math.min(1.5, (this.fovRad || 1.4) * 0.5 * 1.3)) + 0.15;
-    let polys = 0, n = 0;
     const inClosed = !c.air && c.section === 'tube' && this.viewName !== 'show';
-    // (the chunks in front of the camera, each at the level its distance asks; where the line folds on itself (a loop, a tower, a track that coils) a great many are in view at once, so over a
-    // budget of polygons the farthest are taken down a level, and then left out, until it fits)
-    const vis = [];
-    for (const ch of M.chunks) {
-      const cc = ch.anchor.c, dx = cc[0] - eye[0], dy = cc[1] - eye[1], dz = cc[2] - eye[2], d = Math.hypot(dx, dy, dz);
-      if (d - ch.rad > FAR) continue;
-      const fwd = dx * dir[0] + dy * dir[1] + dz * dir[2];
-      if (fwd < -ch.rad - 30 || Math.sqrt(Math.max(0, d * d - fwd * fwd)) - ch.rad > Math.max(0, fwd + ch.rad) * tanH + 30) continue;
-      const dd = Math.max(0, d - ch.rad * 0.55), lod = dd < LODS[0].to ? 0 : dd < LODS[1].to ? 1 : 2;
-      vis.push({ ch, dd, lod, M3: chunkMesh(tr, ch.k, lod) });
-    }
-    const cost = (v) => v.M3.inner.length + (inClosed ? 0 : v.M3.outer.length);
-    let total = 0; for (const v of vis) total += cost(v);
-    const budget = trackBudget(this.racerTris);
-    if (total > budget) {
-      const far = vis.slice().sort((a, b) => b.dd - a.dd);
-      for (const v of far) {
-        if (total <= budget) break;
-        if (v.lod < 2) { total -= cost(v); v.lod = 2; v.M3 = chunkMesh(tr, v.ch.k, 2); total += cost(v); }
+    // (the processor's chunks: the models of the chunks in view at its levels and its budget (POLY_BUDGET); drawn here as ever, and where the card was handed the track (gpuTrack) only if the card cannot draw it)
+    const chunkModels = (out) => {
+      const tanH = Math.tan(Math.min(1.5, (this.fovRad || 1.4) * 0.5 * 1.3)) + 0.15;
+      let polys = 0, n = 0;
+      // (the chunks in front of the camera, each at the level its distance asks; where the line folds on itself (a loop, a tower, a track that coils) a great many are in view at once, so over a
+      // budget of polygons the farthest are taken down a level, and then left out, until it fits)
+      const vis = [];
+      for (const ch of M.chunks) {
+        const cc = ch.anchor.c, dx = cc[0] - eye[0], dy = cc[1] - eye[1], dz = cc[2] - eye[2], d = Math.hypot(dx, dy, dz);
+        if (d - ch.rad > FAR) continue;
+        const fwd = dx * dir[0] + dy * dir[1] + dz * dir[2];
+        if (fwd < -ch.rad - 30 || Math.sqrt(Math.max(0, d * d - fwd * fwd)) - ch.rad > Math.max(0, fwd + ch.rad) * tanH + 30) continue;
+        const dd = Math.max(0, d - ch.rad * 0.55), lod = dd < LODS[0].to ? 0 : dd < LODS[1].to ? 1 : 2;
+        vis.push({ ch, dd, lod, M3: chunkMesh(tr, ch.k, lod) });
       }
-      for (const v of far) { if (total <= budget) break; total -= cost(v); v.M3 = null; }
-    }
-    for (const { ch, M3 } of vis) {
-      if (!M3) continue;
-      const cc = ch.anchor.c, P = this.worldPose({ p: cc, f: ch.anchor.T, r: ch.anchor.R, u: ch.anchor.U });
-      out.push({ id: `race:${M3.name}`, mesh: 'built', poly: M3.inner, ...P, fr: this.fr, burn: false, noShadow: true, sun: 1, amb: 0.58 });
-      polys += M3.inner.length; n++;
-      // (the outside only where it can be seen: not while the player is in a closed tube)
-      if (M3.outer.length && !inClosed) { out.push({ id: `race:${M3.name}_out`, mesh: 'built', poly: M3.outer, ...P, fr: this.fr, burn: false, noShadow: true, sun: 1, amb: 0.58 }); polys += M3.outer.length; }
-    }
+      const cost = (v) => v.M3.inner.length + (inClosed ? 0 : v.M3.outer.length);
+      let total = 0; for (const v of vis) total += cost(v);
+      const budget = trackBudget(this.racerTris);
+      if (total > budget) {
+        const far = vis.slice().sort((a, b) => b.dd - a.dd);
+        for (const v of far) {
+          if (total <= budget) break;
+          if (v.lod < 2) { total -= cost(v); v.lod = 2; v.M3 = chunkMesh(tr, v.ch.k, 2); total += cost(v); }
+        }
+        for (const v of far) { if (total <= budget) break; total -= cost(v); v.M3 = null; }
+      }
+      for (const { ch, M3 } of vis) {
+        if (!M3) continue;
+        const cc = ch.anchor.c, P = this.worldPose({ p: cc, f: ch.anchor.T, r: ch.anchor.R, u: ch.anchor.U });
+        out.push({ id: `race:${M3.name}`, mesh: 'built', poly: M3.inner, ...P, fr: this.fr, burn: false, noShadow: true, sun: 1, amb: 0.58 });
+        polys += M3.inner.length; n++;
+        // (the outside only where it can be seen: not while the player is in a closed tube)
+        if (M3.outer.length && !inClosed) { out.push({ id: `race:${M3.name}_out`, mesh: 'built', poly: M3.outer, ...P, fr: this.fr, burn: false, noShadow: true, sun: 1, amb: 0.58 }); polys += M3.outer.length; }
+      }
+      return { polys, n };
+    };
+    let polys = 0, n = 0;
+    this.trackHand = null;
+    if (this.gpuTrack) this.trackHand = this.gpuHand(eye, dir, inClosed, () => { const o = []; chunkModels(o); return o; });
+    else ({ polys, n } = chunkModels(out));
     // the lava under it, on a volcanic or hot world: glowing channels on the ground where the line runs high
     if (tr.hazardKind === 'lava') {
       for (const lv of lavaStrips(tr)) {
