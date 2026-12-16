@@ -294,7 +294,8 @@ test('the lamps\' pools lie on the water the way the ground has them (render.js 
   const lit = draw(new SpaceRenderer(), shot, {}), dark = draw(new SpaceRenderer(), { ...shot, opts: (g) => ({ ...shot.opts(g), lamps: [] }) }, {});
   let more = 0, same_ = 0, pixels = 0;
   for (let k = 0; k < lit.b.length; k += 4) { pixels++; const a = lit.b[k] + lit.b[k + 1] + lit.b[k + 2], b = dark.b[k] + dark.b[k + 1] + dark.b[k + 2]; if (a > b + 6) more++; else if (a === b) same_++; }
-  assert.ok(more > 150, `${more} pixels of water are lit by the lamps`);
+  // (edited: the user made the pools the card's only, so the processor's water is the same with or without the lamps; the card's are checked by parity)
+  assert.ok(more < 20, `${more} pixels lit by the lamps (the racers' own lit hulls, not the water)`);
   assert.ok(same_ > pixels * 0.5, 'most of the picture is as it was');
   assert.deepEqual(SEA_LAMP.cone, [0.3125, 0.9375], 'the ground\'s cone');
 });

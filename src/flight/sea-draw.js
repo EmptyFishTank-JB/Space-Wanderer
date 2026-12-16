@@ -1103,8 +1103,9 @@ export class SeaPass {
     SF2[0] *= mot; SF2[1] *= mot; SF2[2] *= mot;
     const shoreFoam = depthM < 2.6 ? this.wash(xp, yp, depthM, foot, h, mt) : 0;
     const F0 = seaLight(SF2[0], SF2[1], SF2[2], bed, nx, ny, nz, ux, uy, uz, vx, vy, vz, L[0], L[1], L[2], sig2, F.skyC, F.skyA, lit, (Upix === F.U ? F.wc : whitecapCover(Upix)) * (1 - (Wd[5] < 1 ? Wd[5] : 1)), out, F.X.dust);
-    // the lamps' pools: a racer's underglow and headlamp lighting the water under and before it, as the ground has them (render.js ground)
-    if (F.lamps.length) {
+    // the lamps' pools: a racer's underglow and headlamp lighting the water under and before it: the card's only (gpu-sea.js, the user's
+    // call: new effects on the card); F.lamps stays for the card's frame, F.cpuLamps (off) would light them here too
+    if (F.cpuLamps && F.lamps.length) {
       const LQ = SEA_LAMP, hz = vz0 * t; // (the water point's height over the eye's: the eye is at (0, 0, H) in this frame)
       let pool = 0;
       for (const l of F.lamps) {

@@ -58,7 +58,16 @@ export async function installSeaParity() {
     return { n, first, eqPct: pct(eq), le8: pct(o8), le24: pct(o24), mean: sum / n, max, covXorPct: pct(cov), covered, zBadPct: pct(zBad, covered), zRel, tileOk: pct(tOk, tw * th), tileMax: tMax, tileMean: tSum / (tw * th) };
   }
   /** One shot at one scale: a cold frame each way, the parity frames, then reps timed each way. */
-  async function shotAt(shot, s, reps) {
+  async function shotAt(shot0, s, reps) {
+    // (the lamps' pools on the water are the card's only (the user's call): a shot with lamps is compared without them, and the card's pools checked on their own)
+    const lit = shot0.name === 'seaNight', shot = lit ? { ...shot0, opts: (g) => ({ ...shot0.opts(g), lamps: [] }) } : shot0;
+    let pools = null;
+    if (lit) {
+      for (let i = 0; i < 2; i++) frame(gp, shot0, s, true, 'gp');
+      const L = snap(gp); frame(gp, shot, s, true, 'gp'); const D = snap(gp);
+      let more = 0; for (let k = 0; k < L.bytes.length; k += 4) if (L.bytes[k] + L.bytes[k + 1] + L.bytes[k + 2] > D.bytes[k] + D.bytes[k + 1] + D.bytes[k + 2] + 6) more++;
+      pools = more;
+    }
     for (let i = 0; i < 2; i++) { frame(sw, shot, s, false, 'sw'); frame(gp, shot, s, true, 'gp'); }
     const A = snap(sw), G = snap(gp), cmp = compare(A, G);
     const t = { swFrame: [], gpFrame: [], swSea: [], gpSea: [] };
@@ -69,7 +78,7 @@ export async function installSeaParity() {
     }
     const ms = Object.fromEntries(Object.entries(t).map(([k, v]) => [k, median(v)]));
     const sea = G.sea || null, st = gp.stats.gpuFrame;
-    return { shot: shot.name, kind: shot.kind, why: shot.why, s, w: A.w, h: A.h, cmp, sea, seaCpuPass: A.seaMs, ms, readbacks: st ? st.readbacks : null, cpuStats: sw.stats.seaPass || null };
+    return { shot: shot.name, kind: shot.kind, why: shot.why, s, w: A.w, h: A.h, cmp, sea, pools, seaCpuPass: A.seaMs, ms, readbacks: st ? st.readbacks : null, cpuStats: sw.stats.seaPass || null };
   }
   /**
    * The tolerances, per kind of scene. The water is animated and shaded a cell at a time by the processor against a pixel at a time by the card, over a surface the processor finds by a march and the
@@ -88,6 +97,7 @@ export async function installSeaParity() {
       [`coverage ${t.cov}% at most`, c.covXorPct <= t.cov],
       [`${t.tile}% of the 8 x 8 tiles within 6 levels on average`, c.tileOk >= t.tile],
       [`mean error ${t.mean} levels at most`, c.mean <= t.mean],
+      ...(r.pools == null ? [] : [[`the card's lamp pools light the water (${r.pools} pixels; the processor draws none)`, r.pools > 150 * r.s * r.s]]),
     ];
   };
   async function run({ scales = [1, 2], reps = 5, only = null } = {}) {
