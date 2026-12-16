@@ -48,8 +48,8 @@ export class GpuModels {
     this.dyn = null;
     this.atlas = null; this.atlasSent = 0; this.rects = null;
     /** What the last frame did: meshes uploaded, instances, polygons, posed polygons. */
-    this.last = { uploads: 0, instances: 0, dyn: 0 };
-    this.uploads = { meshes: 0, atlas: 0 };
+    this.last = { uploads: 0, instances: 0, dyn: 0, bytes: 0, draws: 0 };
+    this.uploads = { meshes: 0, atlas: 0, bytes: 0 };
   }
   /** The shared GPU frame (src/render/gpu/frame.js): every pass of the card draws into it. */
   get frame() { return frameOf(this.dev); }
@@ -89,7 +89,8 @@ export class GpuModels {
     const va = this.vertexArray(entry.verts, gl.STATIC_DRAW);
     g = { version: entry.version, ...va, tex: this.table(entry.table, rows), n: entry.nVerts };
     this.meshes.set(entry.id, g);
-    this.uploads.meshes++; this.last.uploads++;
+    const bytes = entry.verts.byteLength + entry.table.byteLength;
+    this.uploads.meshes++; this.last.uploads++; this.uploads.bytes += bytes; this.last.bytes += bytes;
     return g;
   }
   dropMesh(g) { const gl = this.gl; gl.deleteVertexArray(g.vao); gl.deleteBuffer(g.vbo); gl.deleteTexture(g.tex); }
@@ -111,6 +112,7 @@ export class GpuModels {
     for (const e of A.pending) {
       const d = e.tex.data;
       gl.texSubImage2D(gl.TEXTURE_2D, 0, e.x, e.y, e.w, e.h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(d.buffer, d.byteOffset, d.byteLength));
+      this.uploads.bytes += d.byteLength; if (this.last) this.last.bytes += d.byteLength;
     }
     this.uploads.atlas += A.pending.length;
     A.pending.length = 0;
@@ -153,11 +155,12 @@ export class GpuModels {
   /** drawScene's work: throws on an error, false where the card was lost on the way. */
   draw(R, plan) {
     const gl = this.gl, F = frameOf(this.dev), S = this.store, u = this.u;
-    this.last = { uploads: 0, instances: plan.n, dyn: plan.dyn.length };
+    this.last = { uploads: 0, instances: plan.n, dyn: plan.dyn.length, bytes: 0, draws: plan.draws.length };
     F.size(R.w, R.h);
     // meshes, textures and instances
     const gm = plan.draws.map((d) => this.meshOf(d.entry));
     if (S.evicted) { for (const id of S.evicted) { const g = this.meshes.get(id); if (g) { this.dropMesh(g); this.meshes.delete(id); } } S.evicted = null; }
+    if (S.droppedTrack) { for (const id of S.droppedTrack) { const g = this.meshes.get(id); if (g) { this.dropMesh(g); this.meshes.delete(id); } } S.droppedTrack = null; } // (a race's track that is over: its parts let go)
     this.sendAtlas();
     this.sendInstances(plan);
     let dyn = null;

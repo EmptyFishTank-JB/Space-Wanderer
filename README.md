@@ -519,6 +519,34 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   `docs/gpu-models/` (`--model-shots DIR`, at device scale 1 with the picture at render scale 1, and at 3 with it at 3).
   Not yet on the card (stage 4b): the ships' shadows on the ground, the cockpit, the creatures and their fade, the spotlights
   and the haze over them, and the specks.
+  **Races on the card, stage 1: the track as static data** (`src/flight/gpu-track.js`, `gpu-track-src.js`; the pass is the models' own, `gpu-models*.js`). Before this, the processor drew a race's whole track
+  polygon by polygon every frame (`render.js` `model()` for each tube chunk, deck chunk, gate, buoy, pylon, chevron, crystal), and with GPU picked on a real card the same models went to the card only as
+  ordinary models: each mesh found by the identity of its polygon array in the models' 288-mesh least-recently-used store (a tube of 178 chunks has about a thousand meshes: it would be baked and
+  uploaded over and over), `crystalMesh()` a new array every frame (baked again each frame), the sessions' own culling and the processor's budgets (`POLY_BUDGET` 9,000 polygons, chunks to 1.4 km,
+  levels to 160 m and 600 m), and on a software card never sent at all. Now a session told it may (`session.gpuTrack`, which `pilot-race.js` sets each frame from `gpuTrackWanted`: RENDERER on GPU and a real
+  card; `?gputrack=1` asks for it on a software one, for tests and pictures) hands the renderer the track instead of its chunks' models: `view().track`, the static chunks of the track (a tube's `seg_000` with its
+  `_lod1`, `_lod2` and `_out` parts, a built raceway's 120 m deck chunks near and far, by day and by night), the camera in the track's frame, how a chunk's pose goes to the world, and `cpu()`, the processor's own
+  models of the same chunks (its levels, its budget). The track's **parts are baked once for the race** into a vertex buffer and a poly-record table each (`TrackStore`, kept by the models' store for as long as the same track
+  is raced and let go of when it is not, against the card's one atlas: so the glass lattice and a Blender material's texture are in it), uploaded once (the first frame of a race sends them, a steady one nothing:
+  `stats.gpuScene.bytesUp` 0), and drawn by the models' shader as instances, so the **look is the processor's**: the same lighting, lamps and their glow, the guide light strips, emissive, the clear-glass lattice (kind
+  `shield`, alpha-tested by texel), textures, the night decks' lamp pools (they are polygons of the night chunks), the same palette and dither on the frame's end. The gates, buoys, posts, grid, crests, pylons and chevrons
+  are ordinary models whose meshes the same store keeps for the race. Each frame `planTrack` does the choosing: a chunk too far or behind the camera is dropped by a cheap test, the rest get their pose and the
+  **screen box of their sphere** (conservative: a disc of f r / z is too small off the axis at a wide lens, which dropped chunks the processor draws), a chunk off the screen is not drawn, the **level of detail** is by distance
+  (each level's reach times `TUNE.lodScale`), the **`_out` parts are left out** inside a closed tube, and over the card's budget the farthest take their lightest level and are then dropped. **The card's budgets** are above the
+  processor's (`TUNE`: levels to 350 m and 1.3 km, chunks to 2.6 km, 450,000 triangles a frame, against the processor's 9,000 polygons: 5,000 to 10,000 triangles a near chunk is no trouble, a Blender chunk of 10,000 to 15,000 included); the processor's stay as they were
+  in the sessions. The depth is the shared frame's, so racers and track occlude each other as one pass does. A scene with a track handed over is always sent to the card (the track was handed over because it can draw it);
+  where the card is lost, a shader fails or the scene is refused, `render.js` draws `track.cpu()` after the models in the same frame (a lost card under a frame: the same bytes as SOFTWARE's), and `TUNE` never reaches the
+  CPU path. Nothing is 320 x 180 (the screen box takes the picture's size and focal length). **What is still the processor's in a race**: the ground and the sea under it (stages 2 and 3), the rocks and plants,
+  the lamps' light pools on the ground and the sprays (`lamps()`, the dust), the racers' shadows, burns and cockpit, and the effects. **A Blender track** (`src/tracks/data/<id>.js` through `src/tracks/model.js`: `unpackChunk`,
+  `chunksOf`, `trackTexture`) goes through the same store (`blenderSource`: each segment's near chunk and outside, its light chunk, as polygons with a normal from the winding, the material's color, its texture and texels,
+  glass as glass, a glowing material as a lamp), though no Blender track has meshes yet; `tests/gpu-track.test.mjs` proves it with the importer's fixture. `node tools/gpu-parity.mjs races` draws a tube's floor and corkscrew, a
+  built raceway by day and by night, a ground circuit and a water race both ways at render scales 1 and 2 (the card's reach made equal to the processor's, `EQUAL_TUNE`) and prints PASS/FAIL lines: 99.0 to 99.9% of the pixels
+  within 8 levels, coverage differing at 0.2% at most (the far end of a glass tube is a lattice of single-texel dots a fraction of a pixel apart, where an alpha-tested dot lands on a neighbor pixel; the built deck's coplanar
+  markings, centimeters over the deck, differ in depth by under a part in a thousand at 50 m and more), the track's chunks, draw calls and triangles, the bytes of the first frame and a steady one, the card lost under a frame
+  and between frames, resolution (`--race-shots DIR`: `docs/gpu-races/`, the processor's and the card's side by side). With the card's own reach the tube floor draws 63 chunks and 22,600 triangles in 70 draw calls where the
+  processor's levels draw 39 and 10,200; the first frame of a race uploads 0.15 to 5 MB, the rest none. **Frame times** (`node tools/gpu-races-frame-times.mjs`, `docs/gpu-races/frame-times.txt`): only on a software card
+  (SwiftShader, the processor standing in for the card): a driven race's world draw avg 28 ms (tube), 28 (built), 25 (circuit), 87 (water) on the processor and 40, 47, 48 and 106 through the
+  emulated card, which says only that the path works in the game and what it sends; no real card was available, so the gain is unmeasured. Tests: `tests/gpu-track.test.mjs`.
   **The one GPU frame** (stage 5a; `src/render/gpu/frame.js`, `compose-gl.js`, the drawers' `F.begin`/`commit`, `src/flight/render-post.js`;
   with `o.post.frame`, which the game sets with RENDERER on GPU and a real card, a software one keeping the frame on the processor, `?gpuframe=1`
   asking for it anyway): every pass of the card (the worlds, the giants, their rings, the water worlds, the black hole, all the models)
@@ -587,7 +615,7 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   5. post effects and a GPU-resident final frame, removing all readbacks (**5a and 5b are done**: the one GPU frame above, the processor's layers laid
   in by depth, the palette and dither and the presenting on the card; the haze, light shafts, ambient occlusion, depth of field,
   sharpening, bloom, FXAA, SSAA, motion blur and the film look as passes of it, 0 readbacks a frame at HIGH and ULTRA; the visible canvas is still drawn to by one `drawImage`, see above); 6. close range (giant air, ground, sea);
-  7. interiors. **The intent is a game that offers higher output resolutions, up to 1080p, once the whole frame is on the card,
+  7. interiors; **races on the GPU** (stage 1, the track's geometry as static data, is done: above; stage 2 the near sea, stage 3 the near ground and the rocks and plants as instances, stage 4 the effects: not done). **The intent is a game that offers higher output resolutions, up to 1080p, once the whole frame is on the card,
   so everything here is resolution-independent**: the picture's width, height and focal length come from the renderer (render
   scales 1x, 1.5x, 2x today) and go to the shaders as uniforms, no pass knows 320 by 180, textures are sampled by the texel
   by default (the retro look) with a switch for filtered sampling, and no pass relies on a trick that only works at that size.

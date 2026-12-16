@@ -7,6 +7,7 @@ import { v3, rotate } from './world3d.js';
 import { toWorld, dirToWorld } from './craft.js';
 import { newRace, stepRace, rank, nextGate, lapOf, gateOf, splitTo, bestOf, envOf, fmtTime } from './race.js';
 import { pylonsNear, markersNear, obstaclesNear, nearestPoint, TRACK } from './racetrack.js';
+import { builtSource } from './gpu-track-src.js';
 import { meshesOf, builtGateMesh } from './builtmesh.js';
 import { BUILT } from './builttrack.js';
 import { SPEEDER } from './speeder.js';
@@ -44,6 +45,7 @@ export class RaceSession {
     this.profile = o.profile || null; this.mission = o.mission || null; this.fee = o.fee || 0;
     this.craft = isVehicle(o.craft) ? o.craft : 'placeholder';
     this.race = newRace(o.track, { name: o.name || 'You', practice: o.practice, rivals: o.rivals, fee: o.fee || undefined, venue: o.venue, difficulty: o.difficulty, seed: o.seed ?? 0, craft: this.craft, env: { g: o.body.g || 3.7, air: airOf(o.body) } });
+    this.gpuTrack = false; this.gpuTune = undefined; this.trackHand = null; // (the track drawn by the card: the pilot sets gpuTrack each frame; src/flight/gpu-track.js)
     this.swivel = new Map(); this.lods = new Map(); // (each racer's thruster angles, rad by pivot; the level of detail it is drawn at, 0 full, 1 light)
     this.skids = new Map(); this.skidsOfC = new WeakMap(); // (each racer's skids: src/vehicles/skids.js; by the speeder too, for its drawn height)
     this.stepSkids(0);
@@ -305,10 +307,12 @@ export class RaceSession {
     this.cam = cam; this.fovRad = fx.fov * D2R;
     this.eyeLocal = F.local(eye);
     const models = this.models(hood), rocks = this.rocks(), lamps = this.lamps();
-    return { cam, fov: fx.fov * D2R, models, rocks, lamps, speedCues: this.cues(cam, s, fx), craft, post: { blur: fx.blur, caK: fx.caK, vig: fx.vig, flash: fx.flash }, fx, hud: this.hudData() };
+    return { cam, fov: fx.fov * D2R, models, track: this.trackHand || undefined, rocks, lamps, speedCues: this.cues(cam, s, fx), craft, post: { blur: fx.blur, caK: fx.caK, vig: fx.vig, flash: fx.flash }, fx, hud: this.hudData() };
   }
   models(hideOwn) {
     const out = [], tr = this.track, race = this.race;
+    // (the track's small pieces (gates, buoys, pylons, chevrons) go to the card as models whose meshes the card keeps for the race; a built raceway's deck chunks are handed over by builtModels)
+    this.trackHand = this.gpuTrack ? { key: tr, kind: tr.built ? 'built' : tr.water ? 'water' : 'ground', chunks: [], cpu: () => [] } : null;
     race.racers.forEach((r, i) => {
       if (r.player && hideOwn) return;
       const c = r.c, veh = isVehicle(r.craft), P = this.world(veh ? this.modelPose(c, r.craft) : this.pose(c));
@@ -377,14 +381,21 @@ export class RaceSession {
       return d;
     };
     let nChunks = 0;
-    for (const c of M.chunks) {
-      const d = seen(c.ax, c.ay, c.rad);
-      if (d < 0) continue;
-      const near = Math.hypot(c.ax - s.x, c.ay - s.y) - c.rad < 420, poly = near ? (night ? c.nearNight : c.near) : night ? c.farNight : c.far;
-      const P = this.world({ ...this.attAt(c.ax, c.ay, c.hd), p: this.frame.point(c.ax, c.ay, c.az) });
-      out.push({ id: `race:deck${c.id}`, mesh: 'built', poly, ...P, fr: this.fr, burn: false, noShadow: true, sun: 1 });
-      nChunks++;
-    }
+    // (the processor's deck chunks, by distance and frustum; drawn here as ever, and where the card was handed the track (gpuTrack) only if the card cannot draw it: src/flight/gpu-track.js)
+    const deckModels = (into) => {
+      let n = 0;
+      for (const c of M.chunks) {
+        const d = seen(c.ax, c.ay, c.rad);
+        if (d < 0) continue;
+        const near = Math.hypot(c.ax - s.x, c.ay - s.y) - c.rad < 420, poly = near ? (night ? c.nearNight : c.near) : night ? c.farNight : c.far;
+        const P = this.world({ ...this.attAt(c.ax, c.ay, c.hd), p: this.frame.point(c.ax, c.ay, c.az) });
+        into.push({ id: `race:deck${c.id}`, mesh: 'built', poly, ...P, fr: this.fr, burn: false, noShadow: true, sun: 1 });
+        n++;
+      }
+      return n;
+    };
+    if (this.gpuTrack) this.trackHand = { key: tr, kind: 'built', chunks: builtSource(tr).chunks, eye: [eye[0], eye[1], s.z], fwd: null, pose: (ch) => this.world({ ...this.attAt(ch.pose.ax, ch.pose.ay, ch.pose.hd), p: this.frame.point(ch.pose.ax, ch.pose.ay, ch.pose.az) }), fr: this.fr, night, tune: this.gpuTune, cpu: () => { const o = []; deckModels(o); return o; } };
+    else nChunks = deckModels(out);
     for (const h of M.hazards) {
       if (seen(h.ax, h.ay, h.rad) < 0) continue;
       const P = this.world({ ...this.attAt(h.ax, h.ay, h.hd), p: this.frame.point(h.ax, h.ay, h.az) });

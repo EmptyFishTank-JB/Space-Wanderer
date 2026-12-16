@@ -200,7 +200,9 @@ export function gateMesh(track, k, state = 'far', lit = 0) {
 
 // ───────── the power-up crystal ─────────
 /** A glowing faceted crystal (a long hexagonal bipyramid with a short waist) in its own frame (z along the wall's normal, away from the wall), colored by type ('boost' orange, 'over' violet); its facets carry a spin about z. */
+const crystals = new Map();
 export function crystalMesh(kind = 'boost') {
+  if (crystals.has(kind)) return crystals.get(kind); // (one array a kind: the graphics card keeps its mesh for the race, by the array)
   const col = kind === 'over' ? [190, 96, 255] : [255, 156, 52], hi = kind === 'over' ? [236, 190, 255] : [255, 226, 150], out = [], n = 6, R = 1.15, Z = 2.3, W = 0.75;
   const ring = (z, k) => Array.from({ length: n }, (_, i) => [Math.cos(((i + k) / n) * Math.PI * 2) * R, Math.sin(((i + k) / n) * Math.PI * 2) * R, z]);
   const A = ring(W, 0), B = ring(-W, 0), top = [0, 0, Z], bot = [0, 0, -Z], spin = { c: [0, 0, 0], ax: [0, 0, 1], w: 1.9 };
@@ -211,6 +213,7 @@ export function crystalMesh(kind = 'boost') {
     out.push({ pts: [A[i], A[j], B[j], B[i]], n: unit([mid[0], mid[1], 0]), c: shade(i + 2, col), kind: 'lamp', i, spin });
     out.push({ pts: [bot, B[j], B[i]], n: unit([mid[0], mid[1], -0.7]), c: shade(i + 4, col), kind: 'lamp', i, spin });
   }
+  crystals.set(kind, out);
   return out;
 }
 

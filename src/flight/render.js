@@ -429,6 +429,8 @@ export class SpaceRenderer {
     if (bent.length || !this.sceneOnCard(o, stations, rest)) {
       for (const st of stations) this.station(o, st); // (each of the system's: the near one in full, the rest specks)
       for (const m of rest) this.model(m, o);
+      // (a race's track handed over for the card (o.track: src/flight/gpu-track.js) that the card did not draw: the processor's own version of it, at the processor's budgets)
+      if (o.track && o.track.cpu) for (const m of o.track.cpu()) this.model(m, o);
     }
     this.shadows(o);
     this.plumes(o);

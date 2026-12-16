@@ -122,7 +122,7 @@ import { BEETLE_KITS, BEETLE_NAME, kitOf as beetleKit, roofOf, nextKit, nextRoof
 import { shipModel } from '../render/hull3d.js';
 import { GFX, gfx, setGfx, stepGfx, gfxName, presetOf, stepPreset, NOT_HERE, quantOf, live as gfxLive } from '../render/graphics.js';
 import { rendererNote } from '../render/gpu/choose.js';
-import { gpuFrameWanted, frameState } from '../render/gpu/context.js';
+import { gpuFrameWanted, gpuTrackWanted, frameState } from '../render/gpu/context.js';
 import { drawBehind } from '../render/hold.js';
 import { GraphicsRenderer } from '../flight/render-post.js';
 import { say } from '../aliens/speech.js';
@@ -1276,10 +1276,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     /** The world from the speeder's camera, drawn as the flight draws it, with the race's own lens, lights, rocks and the dust. */
     drawWorld: (ctx, v) => {
       const c = session.speeder, ms = [...models(null, v.cam.p), ...v.models], ro0 = renderOpts(c, v.cam, ms);
-      const ro = { ...ro0, orbits: false, lamps: [...(ro0.lamps || []), ...v.lamps], rocks: v.rocks, fov: v.fov, speedCues: v.speedCues, vel: c.v, camFrame: c.p };
+      const ro = { ...ro0, orbits: false, lamps: [...(ro0.lamps || []), ...v.lamps], rocks: v.rocks, fov: v.fov, speedCues: v.speedCues, vel: c.v, camFrame: c.p, track: v.track || undefined }; // (track: the race's track handed to the card, src/flight/gpu-track.js)
       spaceView(ctx, ro.post.frame ? { ...ro, post: { ...ro.post, quant: frameQuant(), fx: frameState.fx } } : ro);
     },
     drawHud: (ui, o) => drawHudAny(ui, o),
+    /** Whether the race's track is to be handed to the graphics card (RENDERER on GPU and a real card; ?gputrack=1 on a software one, for tests). */
+    gpuTrack: () => gpuTrackWanted(gfxLive.renderer),
   });
 
   // ───────── a shipyard ship's inside: a few rooms on one deck ─────────
