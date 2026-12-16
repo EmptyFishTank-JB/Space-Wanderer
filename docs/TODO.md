@@ -680,8 +680,13 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
         the tube-frame physics (`tubephys.js`), the three looks as chunked meshes (`tubemesh.js`), the camera locked to the craft's up, power-ups
         (boost refill, overcharge), the time trial (the hub's TUBE card is open; `dev/speeder.html`), the `track.json` loader for the Blender-made
         track, pictures in `docs/speeder/tube/`.
-      - [ ] **Stage 2: AI rivals in tubes** (the driver on tube coordinates: the racing line on a wall, the outside wall in bends, power-ups,
-        a grid of eight; `tubeAt` / `surfaceAt` are what it will use), the pack's bumps, and a tube race with a purse.
+      - [x] **Stage 2: AI rivals and real tube races** *(done, untested on a controller; README "Rivals in tubes")*: the racing line per craft (`src/flight/tubeline.js`: up the outside wall in
+        a bend, the floor in a loop and on a drop, the speed from the pad load, detours to power-ups), the driver (`tubedriver.js`: the real `stepTube` physics, the ROOKIE / PRO / ACE tiers and the RACE
+        DIFFICULTY of the ground races, the rubber band, overtaking up and down the walls, slips), contact between racers (`tubepack.js`, swept in (s, theta)), the race of eight (`tuberace.js`: the grid on
+        skids, positions, laps, finish order, DNF on three falls, respawns, results into the career and the license points), the board's TUBE races (the generated tube and the Lava Noodle), the HUD
+        (standings, gaps to the racer ahead and behind, the cross-section gauge), the minimaps, `dev/speeder.html` (rivals to 7, DIFFICULTY), the pictures in `docs/speeder/tube/race/`.
+      - [ ] **Stage 3, polish:** the **glass that shows the planet** below, the **tube sounds**, the **ring gates and ramps from the kit**, **tube-trough transitions** (a tube that opens into a banked trough and
+        back, drawn and driven as one), **chunk mesh drawing for the Blender-made tracks** (below), and a field's play-testing on a controller (the tiers' pace is set by the numbers in `tools/tube-gap.mjs`).
       - [ ] **Glass that shows the planet in detail** (the clear sections show what the renderer draws behind them; a lit, refracting look, reflections).
       - [ ] **Tube-specific sounds** (the hollow roar of a closed tube, the wall's scrape, the crystal's chime, the overcharge's whine, ring gates; the rumble is done).
       - [ ] **The Blender-made track in the game** (`assets/racing/tube/track.json` and its meshes: the loader takes the line, markers and sections; its own seg_NNN meshes are not read yet), skids and lift-off on the grid, collisions with ring frames (optional), a tube venue that is not a settlement's ground (a station, an arcade).

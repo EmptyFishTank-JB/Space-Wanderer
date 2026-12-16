@@ -1,16 +1,19 @@
 // The racing HUD for the speeder, drawn on the UI layer (UW x UH units, src/render/ui.js): kept clean and few, readable at 320x180.
 //   top left    your place (P3/6), the lap and the gate
 //   top middle  the clock, the split to the best time at each gate, the arrow to the next gate and how far
-//   top right   the standings
+//   top right   the standings (up to eight racers), and under them the gap to the racer ahead and the one behind (a tube race)
+//   right       a tube race's cross-section gauge (tubegauge.js): the tube as a ring with you at the bottom and the racers near you round it
 //   left        the minimap (racemap.js) under the place, over the drift's charge
 //   bottom      a big speed readout, the boost meter and the drift's charge under it; the hull to its left
 //   middle      the start lights' count and GO, the finish, a crash
 // Pure apart from drawing: layout(W, H) is plain numbers (tested for overlaps), draw takes the numbers of RaceSession.hudData().
 import { UW, UH } from '../render/ui.js';
-import { rect, text, textWidth, clamp01, css } from '../render/gfx.js';
+import { rect, text, textWidth, clamp01, css, px } from '../render/gfx.js';
 import { fmtTime, fmtSplit } from './race.js';
 import { drawRaceMap, mapRect } from './racemap.js';
 import { drawRaceMap3d } from './racemap3d.js';
+import { GAUGE, ringPoint } from './tubegauge.js';
+import { TINTS } from './speedermesh.js';
 
 const C = { violet: [200, 120, 255], white: [238, 246, 250], dim: [120, 150, 142], orange: [255, 150, 50], amber: [245, 205, 110], green: [130, 240, 170], red: [255, 100, 85], cyan: [110, 215, 255], blue: [140, 190, 255], shade: [6, 8, 10] };
 const PLACE = ['', '1ST', '2ND', '3RD', '4TH', '5TH', '6TH', '7TH', '8TH', '9TH'];
@@ -32,7 +35,9 @@ export function layout(W = UW, H = UH) {
     clock: { x: cx - 36, y: m, w: 72, h: 20 },
     split: { x: cx - 36, y: m + 21, w: 72, h: 9 },
     arrow: { x: cx - 22, y: m + 32, w: 44, h: 28 },
-    board: { x: W - m - 58, y: m, w: 58, h: 8 + 7 * 6 },
+    board: { x: W - m - 58, y: m, w: 58, h: 8 + 7 * 8 },
+    gap: { x: W - m - 76, y: m + 8 + 7 * 8 + 3, w: 76, h: 16 },
+    gauge: { x: W - m - 34, y: H - m - (5 * k + 22) - 6 - 34, w: 34, h: 34 },
     speed: { x: W - m - 76, y: H - m - (5 * k + 22), w: 76, h: 5 * k + 22 },
     hull: { x: m, y: H - m - 22, w: 40, h: 22 },
     drift: { x: m, y: H - m - 44, w: 52, h: 22 },
@@ -75,11 +80,18 @@ export function drawSpeederHud(ctx, h, W = UW, H = UH) {
   }
   // ── top right: the standings
   if (!h.practice && h.board && h.board.length) {
-    sh(L.board);
+    const rows = Math.min(8, h.board.length), box = { ...L.board, h: 8 + 7 * rows };
+    sh(box);
     text(ctx, 'STANDINGS', L.board.x + 1, L.board.y + 1, C.dim);
-    h.board.slice(0, 6).forEach((b, i) => text(ctx, `${b.place} ${b.name.slice(0, 10)}`, L.board.x + 1, L.board.y + 9 + i * 7, b.you ? C.orange : C.white));
-    if (h.ahead && h.ahead.gap != null && h.place > 1) { const g = `${Math.round(Math.abs(h.ahead.gap))} M TO ${h.ahead.name.split(' ')[0].toUpperCase()}`; text(ctx, g, W - 5 - tw(g), L.board.y + L.board.h + 4, C.dim); }
+    h.board.slice(0, rows).forEach((b, i) => text(ctx, `${b.place} ${b.name.slice(0, 10)}${b.out ? ' OUT' : ''}`, L.board.x + 1, L.board.y + 9 + i * 7, b.you ? C.orange : b.out ? C.red : C.white));
+    if (h.tube) {
+      // (a tube race: the gap to the racer ahead and to the one behind, in seconds and meters)
+      const gy = L.board.y + box.h + 4, line = (a, sign, c, y) => { if (!a) return; const sec = Math.abs(a.secs), s = `${sign}${sec < 10 ? sec.toFixed(1) : Math.round(sec)}S ${Math.round(Math.abs(a.gap))}M ${a.name.split(' ')[0].toUpperCase()}`; text(ctx, s, W - 5 - tw(s), y, c); };
+      line(h.ahead, '-', C.amber, gy); line(h.behind, '+', C.dim, gy + 7);
+    } else if (h.ahead && h.ahead.gap != null && h.place > 1) { const g = `${Math.round(Math.abs(h.ahead.gap))} M TO ${h.ahead.name.split(' ')[0].toUpperCase()}`; text(ctx, g, W - 5 - tw(g), L.board.y + L.board.h + 4, C.dim); }
   }
+  // ── a tube race's cross-section gauge
+  if (h.gauge && h.phase !== 'grid') drawGauge(ctx, h.gauge, L.gauge, t);
   // ── the speed, big, and the boost under it
   sh(L.speed);
   const over = h.over > 0, spd = Math.round(h.speed), drop = h.tube && !over && !h.boosting && (h.slope || 0) > 1.5 && h.speed > (h.top || 1e9) * 1.02, col = over ? C.violet : h.boosting ? C.cyan : drop ? C.green : C.white, sx = L.speed.x + Math.round(L.speed.w / 2);
@@ -114,7 +126,7 @@ export function drawSpeederHud(ctx, h, W = UW, H = UH) {
   if (h.msg && t - h.msg.t < 2.6 && h.phase !== 'grid') { const a = clamp01(2.6 - (t - h.msg.t)), s = h.msg.text; text(ctx, s, cx - Math.round(tw(s) / 2), L.center.y + 22, h.msg.bad ? C.red : C.amber, a); }
   if (h.crash > 0) { rect(ctx, C.red, 0, 0, W, H, 0.12 + 0.08 * Math.sin(t * 14)); big(ctx, 'CRASHED', cx, L.center.y + 4, C.red, 3, 'c'); text(ctx, 'BACK TO THE LAST GATE', cx - Math.round(tw('BACK TO THE LAST GATE') / 2), L.center.y + 26, C.white); }
   if (h.finished != null) {
-    const r = h.result || {}, box = { x: cx - 78, y: Math.round(H * 0.3), w: 156, h: 62 };
+    const r = h.result || {}, list = h.standings && !h.practice ? h.standings : null, box = list ? { x: cx - 78, y: Math.round(H * 0.08), w: 156, h: 56 + 7 * list.length + (h.phase === 'done' ? 0 : -6) } : { x: cx - 78, y: Math.round(H * 0.3), w: 156, h: 62 };
     rect(ctx, C.shade, box.x, box.y, box.w, box.h, 0.78); rect(ctx, C.orange, box.x, box.y, box.w, 1, 0.9);
     const head = h.practice ? 'TIME TRIAL DONE' : r.dnf ? 'DID NOT FINISH' : `FINISHED ${placeName(r.place || h.place)} OF ${h.of}`;
     big(ctx, head, cx, box.y + 5, r.place === 1 && !h.practice ? C.amber : C.white, 1, 'c');
@@ -125,6 +137,41 @@ export function drawSpeederHud(ctx, h, W = UW, H = UH) {
     if (r.prize > 0) lines.push(`PRIZE ${r.prize.toLocaleString('en-US')} CR`);
     else if (!h.practice && !r.dnf) lines.push('NO PRIZE');
     lines.forEach((s, i) => text(ctx, s, cx - Math.round(tw(s) / 2), box.y + 32 + i * 8, s.startsWith('NEW') ? C.green : s.startsWith('PRIZE') ? C.amber : C.dim));
+    if (list) {
+      // (the finish's standings: each racer's time, how far behind the leader it is, or that it did not finish)
+      const y0 = box.y + 32 + lines.length * 8 + 2;
+      list.forEach((q, i) => {
+        const col = q.you ? C.orange : q.out ? C.red : C.white, y = y0 + i * 7, right = q.out ? 'OUT' : q.time != null ? (q.lead > 0.004 ? `+${q.lead.toFixed(2)}` : fmtTime(q.time)) : q.behind != null ? `${Math.round(q.behind)} M` : '';
+        text(ctx, `${q.place} ${q.name.slice(0, 9)}`, box.x + 8, y, col); text(ctx, right, box.x + box.w - 8 - tw(right), y, q.time != null ? col : C.dim);
+      });
+    }
     if (h.phase === 'done') { const s = 'PRESS A OR ENTER'; text(ctx, s, cx - Math.round(tw(s) / 2), box.y + box.h - 8, C.cyan, 0.6 + 0.4 * Math.sin(t * 5) ** 2); }
   }
+}
+
+/**
+ * A tube race's cross-section gauge (tubegauge.js gaugeOf): the section as a ring, you the orange mark at the bottom, the racers near you dots where they are round the wall (a dot filled for one ahead of you
+ * along the tube, a ring for one behind; a big one beside you); where the section is open, the wall is the bright arc and the opening is dim. Pixels only, so it is crisp at 320x180.
+ */
+export function drawGauge(ctx, g, r, t = 0) {
+  if (!g) return;
+  const R = Math.min(GAUGE.radius, Math.floor(Math.min(r.w, r.h) / 2) - 3), cx = r.x + Math.round(r.w / 2), cy = r.y + Math.round(r.h / 2);
+  rect(ctx, C.shade, r.x - 1, r.y - 1, r.w + 2, r.h + 2, 0.5);
+  // the ring: bright where there is wall, dim in an opening (the wall's edge is at +-half round from where you are: the angle round the ring from the bottom is theta - yours)
+  const steps = 64;
+  for (let i = 0; i < steps; i++) {
+    const a = (i / steps) * Math.PI * 2 - Math.PI, th = a + g.th, wall = !g.open || Math.abs(Math.atan2(Math.sin(th), Math.cos(th))) <= g.half, [x, y] = ringPoint(a, R);
+    px(ctx, wall ? C.cyan : C.dim, cx + Math.round(x), cy + Math.round(y), wall ? 0.75 : 0.28);
+  }
+  // the floor's own mark (theta 0: where the line's floor is) as a small tick inside the ring
+  const f = ringPoint(-g.th, R - 3); px(ctx, C.dim, cx + Math.round(f[0]), cy + Math.round(f[1]), 0.6);
+  // the racers: nearest last so the nearest is on top
+  for (let i = g.dots.length - 1; i >= 0; i--) {
+    const d = g.dots[i], [x, y] = ringPoint(d.a, R), X = cx + Math.round(x), Y = cy + Math.round(y), c = TINTS[1 + ((d.i - 1) % (TINTS.length - 1))] || C.white, big = d.near, al = clamp01(1.15 - Math.abs(d.ds) / (GAUGE.range * 1.2));
+    if (big) { rect(ctx, C.shade, X - 2, Y - 2, 5, 5, 0.7); rect(ctx, c, X - 1, Y - 1, 3, 3, 1); }
+    else if (d.ds > 0) { rect(ctx, c, X - 1, Y - 1, 3, 3, al); }
+    else { rect(ctx, c, X - 1, Y - 1, 3, 3, al * 0.9); px(ctx, C.shade, X, Y, 0.95); } // (behind: a ring, a dark middle)
+  }
+  // you: the orange mark at the bottom, pulsing a little
+  rect(ctx, C.orange, cx - 1, cy + R - 1, 3, 3, 0.85 + 0.15 * Math.sin(t * 6));
 }

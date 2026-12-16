@@ -9,7 +9,10 @@
 // frame.point, directions by the frame's east, north and up at that place.
 import { v3 } from './world3d.js';
 import { toWorld, dirToWorld } from './craft.js';
-import { newTubeRace, stepTubeRace, respawnTube, tubeDriver, gateS } from './tuberace.js';
+import { newTubeRace, stepTubeRace, respawnTube, gateS } from './tuberace.js';
+import { tubeInput } from './tubedriver.js';
+import { gaugeOf } from './tubegauge.js';
+import { TINTS } from './speedermesh.js';
 import { poseOf, POWER, TUBEP, putOn } from './tubephys.js';
 import { wallAt, sectionOf } from './tubetrack.js';
 import { meshesOf, chunkMesh, gateMesh, crystalMesh, lavaStrips, LODS } from './tubemesh.js';
@@ -19,7 +22,7 @@ import { newLag, stepLag } from './camlag.js';
 import { newLook, stepLook, offAxis } from './racelook.js';
 import { chooseMapView, newCam3, stepCam3 } from './racemap3d.js';
 import { hash } from '../render/gfx.js';
-import { craftSpec, isVehicle, chaseHint, stepSwivel, screenLength, pickLod } from '../vehicles/model.js';
+import { craftSpec, isVehicle, chaseHint, stepSwivel, screenLength, pickLod, triangleCount } from '../vehicles/model.js';
 import { newSkids, stepSkids, skidDrop } from '../vehicles/skids.js';
 import { VIEWS } from './racesession.js';
 import { airOf } from './racesession.js';
@@ -29,13 +32,19 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const FAR = 1400, FXFLECK = 150;
 /** The most polygons of the tube's chunks drawn in a frame (inside and outside): past it the farthest are taken to a lighter level, then left out. A coiled track (the Lava Noodle's loops and tower) has more than a hundred chunks in view at once. */
 export const POLY_BUDGET = 9000;
+/** The racers' share of a frame (README "Rivals in tubes"): the triangles of the rivals' craft drawn in a frame (the craft's full model is about 15,000, its light one 3,000 to 4,600), the farthest a rival is drawn (m), and the lengths on the screen (px) under which a rival is the plain slab and under which it is left out.
+ * What the racers cost is taken from the tube's own budget, a share of it (RACER_SHARE of the triangles, never more than a third of it), so a crowd of craft at the camera means a lighter far tube. */
+export const RACER_TRIS = 24000; // (the rivals' craft: one at its full model, the rest light; twice that is the most, then the slab)
+export const RACER_FAR = 1100, RACER_SLAB_PX = 14, RACER_GONE_PX = 2.2, RACER_SHARE = 0.125;
+/** The tube's polygon budget for a frame in which the racers cost `racerTris` triangles. */
+export const trackBudget = (racerTris = 0) => Math.round(POLY_BUDGET - Math.min(POLY_BUDGET / 3, racerTris * RACER_SHARE));
 /** The camera's up: how long (s) it takes to settle onto the craft's, and the most it may trail it (rad). */
 export const CAMUP = { tau: 0.2, cap: (32 * Math.PI) / 180 };
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const nrm = (v) => v3.norm(v);
 
 export class TubeSession {
-  /** o: { scene, body, track, name, seed, level (SPEED EFFECTS 0..2), camLag (0..2), motionBlur, view, profile, mission, fee, craft, raceMap, auto }. */
+  /** o: { scene, body, track, name, seed, level (SPEED EFFECTS 0..2), camLag (0..2), motionBlur, view, profile, mission, fee, craft, raceMap, auto, rivals (0 or none: the time trial; else how many, up to 7), practice, difficulty, venue }. */
   constructor(o) {
     this.scene = o.scene; this.body = o.body; this.track = o.track; this.frame = o.track.frame; this.tube = o.track.tube;
     this.fr = { kind: 'spin', id: o.body.id };
@@ -43,7 +52,7 @@ export class TubeSession {
     this.viewName = o.view || 'chase';
     this.profile = o.profile || null; this.mission = o.mission || null; this.fee = o.fee || 0;
     this.craft = isVehicle(o.craft) ? o.craft : 'placeholder';
-    this.race = newTubeRace(o.track, { name: o.name || 'You', craft: this.craft, seed: o.seed ?? 0, env: { g: o.body.g || 3.7 } });
+    this.race = newTubeRace(o.track, { name: o.name || 'You', craft: this.craft, seed: o.seed ?? 0, env: { g: o.body.g || 3.7 }, rivals: o.rivals, practice: !!o.practice, difficulty: o.difficulty, fee: o.fee || undefined, venue: o.venue });
     this.swivel = new Map(); this.lods = new Map();
     this.skids = new Map(); this.skidsOfC = new WeakMap(); // (each Blender-made racer's skids: src/vehicles/skids.js; by the craft too, for its drawn height)
     this.stepSkids(0);
@@ -53,7 +62,7 @@ export class TubeSession {
     this.split = null; this.splitT = -9; this.travel = 0; this.hint = 0; this.tube3 = true;
     this.input = { steer: 0, throttle: 0, brake: 0, boost: false, drift: false };
     this.events = []; this.out = null; this.lastDt = 0.016; this.polys = 0; this.nChunks = 0; this.powerMsg = null;
-    this.nextK = 0; this.startLit = 0;
+    this.nextK = 0; this.startLit = 0; this.placeWas = 1; this.racerTris = 0;
   }
   get player() { return this.race.player; }
   get speeder() { return this.race.player.c; }
@@ -66,7 +75,8 @@ export class TubeSession {
     stepLook(this.look, dt, lookIn ? { x: lookIn.x, y: lookIn.y } : { x: 0, y: 0 }, !!(lookIn && lookIn.behind), this.viewName);
     this.input = input || this.input;
     const race = this.race, c = this.speeder;
-    const inp = this.auto ? { ...tubeDriver(race), boost: tubeDriver(race).boost || this.input.boost } : this.input;
+    let inp = this.input;
+    if (this.auto) { const ai = tubeInput(race, race.player, dt); inp = { ...ai, boost: ai.boost || this.input.boost }; } // (the developer's driver: the keys still boost, to show it)
     const ev = stepTubeRace(race, dt, inp);
     this.stepSkids(dt);
     this.events = ev.slice();
@@ -74,7 +84,7 @@ export class TubeSession {
     this.out = stepFx(this.fx, c, dt, { level: this.level, view: this.viewName, motionBlur: this.motionBlur, lookYaw: this.look.yaw, lookOff: offAxis(this.look), over: c.ov > 0 });
     this.travel += c.speed * dt;
     stepCam3(this.cam3, dt, { psi: c.psi, climb: 0 }, this.track, true);
-    for (const r of race.racers) if (isVehicle(r.craft)) { let a = this.swivel.get(r.id); if (!a) this.swivel.set(r.id, (a = {})); stepSwivel(r.craft, a, c.crash > 0 ? 0 : c.steer, dt); }
+    for (const r of race.racers) if (isVehicle(r.craft)) { let a = this.swivel.get(r.id); if (!a) this.swivel.set(r.id, (a = {})); stepSwivel(r.craft, a, r.c.crash > 0 ? 0 : r.c.steer, dt); }
     for (const e of ev) {
       if (e.type === 'gate') { this.split = splitTo(this.best, this.player); this.splitT = this.t; }
       else if (e.type === 'lap') this.msgs.push({ t: this.t, text: `LAP ${e.lap} ${fmtTime(e.time)}` });
@@ -82,7 +92,16 @@ export class TubeSession {
       else if (e.type === 'fell') this.msgs.push({ t: this.t, text: e.kind === 'ground' ? 'OFF THE TUBE: +3 S' : 'OFF THE EDGE: +3 S', bad: true });
       else if (e.type === 'power') { const name = POWER.kinds[e.kind].name; this.msgs.push({ t: this.t, text: e.kind === 'over' ? `${name}: ${POWER.over.time.toFixed(0)} S OF SPEED` : `${name}: BOOST FULL` }); }
       else if (e.type === 'land' && e.air > 0.35) this.msgs.push({ t: this.t, text: `AIR ${e.air.toFixed(1)} S` });
+      else if (e.type === 'out') this.msgs.push({ t: this.t, text: `${e.name.split(' ')[0].toUpperCase()} IS OUT` });
+      else if (e.type === 'bump' && e.impact > 25) this.msgs.push({ t: this.t, text: 'CONTACT', bad: true });
     }
+    // (a place won or lost in the race)
+    const pl = this.player.place;
+    if (race.phase === 'run' && this.player.finished == null && !race.practice && pl !== this.placeWas) {
+      const o = race.racers.find((x) => x.place === (pl < this.placeWas ? pl + 1 : pl - 1));
+      if (o) this.msgs.push({ t: this.t, text: pl < this.placeWas ? `PASSED ${o.name.split(' ')[0].toUpperCase()}` : `${o.name.split(' ')[0].toUpperCase()} PASSES`, bad: pl > this.placeWas });
+    }
+    this.placeWas = pl;
     if (this.msgs.length > 6) this.msgs.splice(0, this.msgs.length - 6);
     return this.events;
   }
@@ -112,6 +131,15 @@ export class TubeSession {
     if (o.boost != null) c.boost = o.boost;
     if (o.ov != null) { c.ov = o.ov; c.ovTotal = o.ov; }
     this.showAt = o.showAt || null;
+    return { s: c.s, th: c.th };
+  }
+
+  /** For the developer page and the pictures: another racer put on the line at s (m), theta (rad), going `speed` m/s (the first rival by default: the racer's index, or its id). */
+  putRacer(who, s, th = 0, speed = 0) {
+    const r = typeof who === 'number' ? this.race.racers[who] : this.race.racers.find((x) => x.id === who);
+    if (!r) return null;
+    const c = r.c; putOn(c, this.tube, s, th); c.v = speed; c.sTotal = this.speeder.sTotal + (((s - this.speeder.s + this.tube.L / 2) % this.tube.L + this.tube.L) % this.tube.L - this.tube.L / 2);
+    r.graceT = 3; r.hold = 0; r.stuck = 0; if (r.ai) { r.ai.pass = null; r.ai.cmd = 0; }
     return { s: c.s, th: c.th };
   }
 
@@ -159,9 +187,9 @@ export class TubeSession {
     const cu = nrm(v3.sub(this.camUp, v3.mul(lagged.f, dot(this.camUp, lagged.f))));
     let eye, look;
     if (show) {
-      const [a, b, cc] = this.showAt || [6.2, 5.6, 2.3], sp = craftSpec(this.craft), MP = sp ? this.modelPose(c, this.craft) : P, k = sp ? 2.1 : 1, hz = sp ? sp.cog[2] : 0;
+      const [a, b, cc, ahead = 0] = this.showAt || [6.2, 5.6, 2.3], sp = craftSpec(this.craft), MP = sp ? this.modelPose(c, this.craft) : P, k = sp ? 2.1 : 1, hz = sp ? sp.cog[2] : 0; // (a fourth number looks that far ahead of the craft: the pictures of the grid)
       eye = v3.add(MP.p, v3.add(v3.mul(MP.f, a * k), v3.add(v3.mul(MP.r, b * k), v3.mul(MP.u, cc * k + hz))));
-      look = v3.add(MP.p, v3.add(v3.mul(MP.f, -0.5), v3.mul(MP.u, hz)));
+      look = v3.add(MP.p, v3.add(v3.mul(MP.f, -0.5 + ahead * k), v3.mul(MP.u, hz)));
     } else if (hood) {
       const sp = craftSpec(this.craft), MP = this.modelPose(c, this.craft);
       eye = sp ? v3.add(MP.p, v3.add(v3.add(v3.mul(MP.f, sp.seat[0]), v3.mul(MP.r, sp.seat[1])), v3.mul(MP.u, sp.seat[2]))) : v3.add(P.p, v3.add(v3.mul(P.f, 1.1), v3.mul(P.u, 0.85)));
@@ -194,19 +222,40 @@ export class TubeSession {
 
   models(hideOwn) {
     const out = [], race = this.race, tr = this.track, c = this.speeder, M = meshesOf(tr), eye = this.eyeLocal || [c.x, c.y, c.z], dir = this.camF || c.fv, tube = this.tube;
+    // the racers: the player's always, the rivals by what is left of the triangle budget (RACER_TRIS): the nearest at the craft's full model while the budget lasts, the rest at its light one, the far ones as the plain
+    // slab and the farthest not at all. What they cost is taken off the tube's own polygons below.
+    const cand = [];
     race.racers.forEach((r, i) => {
-      if (r.player && hideOwn) return;
-      const veh = isVehicle(r.craft), P = this.worldPose(veh ? this.modelPose(r.c, r.craft) : poseOf(r.c));
-      const m = { id: `race:${r.id}`, mesh: 'speeder', tint: 0, ...P, fr: this.fr, burn: true, burnK: clamp(0.1 + 0.6 * c.thr + 0.5 * (c.boosting ? 1 : 0) + (c.ov > 0 ? 0.4 : 0), 0, 1.4), thrust: veh ? clamp(c.thr + 0.3 * (c.boosting ? 1 : 0), 0, 1.3) : c.thr, flash: r.graceT > 0 ? 0.3 : 0, noShadow: true };
+      if (r.out || (r.player && hideOwn)) return;
+      const rc = r.c, veh = isVehicle(r.craft), P = this.worldPose(veh ? this.modelPose(rc, r.craft) : poseOf(rc));
+      const d = Math.hypot(rc.x - eye[0], rc.y - eye[1], rc.z - eye[2]);
+      if (!r.player && (d > RACER_FAR || ((rc.x - eye[0]) * dir[0] + (rc.y - eye[1]) * dir[1] + (rc.z - eye[2]) * dir[2]) < -60)) { this.lods.delete(r.id); return; }
+      const m = { id: `race:${r.id}`, mesh: 'speeder', tint: r.player ? 0 : 1 + ((i - 1) % (TINTS.length - 1)), ...P, fr: this.fr, burn: true, burnK: clamp(0.1 + 0.6 * rc.thr + 0.5 * (rc.boosting ? 1 : 0) + (rc.ov > 0 ? 0.4 : 0), 0, 1.4), thrust: veh ? clamp(rc.thr + 0.3 * (rc.boosting ? 1 : 0), 0, 1.3) : rc.thr, flash: r.graceT > 0 ? 0.3 : 0, noShadow: true };
+      let tris = 0;
       if (veh) {
         m.craft = r.craft;
         const sk = this.skids.get(r.id); m.skid = sk ? sk.t : 0; // (the skids: 0 down .. 1 stowed)
         const px = this.cam && this.fovRad ? screenLength(craftSpec(r.craft).length, v3.len(v3.sub(P.p, this.cam.p)) * 1000, this.fovRad) : 999;
-        const lod = pickLod(px, this.lods.get(r.id) ?? 1, r.player);
+        let lod = pickLod(px, this.lods.get(r.id) === 0 ? 0 : 1, r.player);
         this.lods.set(r.id, lod); m.lod = lod; m.px = px; m.swivel = this.swivel.get(r.id) || null;
-      }
-      out.push(m);
+        tris = triangleCount(r.craft, lod); m.tris = tris;
+        cand.push({ r, m, d, px, tris });
+      } else cand.push({ r, m, d, px: 999, tris: 0 });
     });
+    // (the budget: the nearest first; a rival that would go over takes the light model, one only a few pixels long the plain slab, one that is a speck is left out; the player's own craft is not counted against the rivals')
+    let rivalTris = 0, ownTris = 0;
+    for (const q of cand.sort((a, b) => a.d - b.d)) {
+      const { r, m } = q;
+      if (r.player) { ownTris += q.tris; out.push(m); continue; }
+      if (m.craft) {
+        if (m.lod === 0 && rivalTris + q.tris > RACER_TRIS) { m.lod = 1; this.lods.set(r.id, 1); q.tris = triangleCount(r.craft, 1); m.tris = q.tris; }
+        if (q.px <= RACER_GONE_PX) continue;
+        if (q.px < RACER_SLAB_PX || rivalTris + q.tris > RACER_TRIS * 2) { delete m.craft; delete m.lod; delete m.swivel; m.skid = 0; q.tris = 0; } // (a few pixels long, or no triangles left: the slab)
+      }
+      rivalTris += q.tris; out.push(m);
+    }
+    const racerTris = rivalTris + ownTris;
+    this.racerTris = racerTris;
     // the tube's chunks in front of the camera, by distance
     const tanH = Math.tan(Math.min(1.5, (this.fovRad || 1.4) * 0.5 * 1.3)) + 0.15;
     let polys = 0, n = 0;
@@ -224,13 +273,14 @@ export class TubeSession {
     }
     const cost = (v) => v.M3.inner.length + (inClosed ? 0 : v.M3.outer.length);
     let total = 0; for (const v of vis) total += cost(v);
-    if (total > POLY_BUDGET) {
+    const budget = trackBudget(this.racerTris);
+    if (total > budget) {
       const far = vis.slice().sort((a, b) => b.dd - a.dd);
       for (const v of far) {
-        if (total <= POLY_BUDGET) break;
+        if (total <= budget) break;
         if (v.lod < 2) { total -= cost(v); v.lod = 2; v.M3 = chunkMesh(tr, v.ch.k, 2); total += cost(v); }
       }
-      for (const v of far) { if (total <= POLY_BUDGET) break; total -= cost(v); v.M3 = null; }
+      for (const v of far) { if (total <= budget) break; total -= cost(v); v.M3 = null; }
     }
     for (const { ch, M3 } of vis) {
       if (!M3) continue;
@@ -292,12 +342,28 @@ export class TubeSession {
 
   // ───────── the HUD's numbers ─────────
   hudData() {
-    const race = this.race, p = race.player, s = p.c, g = nextGate(race, p), L = lapOf(race, p), G = gateOf(race, p), tr = this.track;
-    const out = { phase: race.phase, t: race.t, speed: s.speed, boost: s.boost, boosting: s.boosting, drifting: s.drifting, hull: s.hull, place: 1, of: 1, lap: L.lap, laps: L.laps, gate: G.k + 1, gates: G.of, practice: true, name: tr.name, kind: 'circuit', finished: p.finished, crash: s.crash, bestLap: p.bestLap, split: this.t - this.splitT < 3.5 ? this.split : null, splitAge: this.t - this.splitT, best: this.best, driftT: s.driftT, miniT: s.miniT, record: !!this.recordNew, msg: this.msgs.length ? this.msgs[this.msgs.length - 1] : null, go: race.phase === 'run' && race.t < 1.4, count: race.phase === 'grid' ? Math.ceil(-race.t) : null, result: race.result, now: this.t, hold: p.hold, tube: true, slope: s.slope, top: s.P.top, over: s.ov, overMax: s.ovTotal || POWER.over.time, section: s.section, air: s.air };
+    const race = this.race, p = race.player, s = p.c, g = nextGate(race, p), L = lapOf(race, p), G = gateOf(race, p), tr = this.track, n = race.racers.length, racing = !race.practice;
+    const out = { phase: race.phase, t: race.t, speed: s.speed, boost: s.boost, boosting: s.boosting, drifting: s.drifting, hull: s.hull, place: p.place, of: n, lap: L.lap, laps: L.laps, gate: G.k + 1, gates: G.of, practice: race.practice, name: tr.name, kind: 'circuit', finished: p.finished, crash: s.crash, bestLap: p.bestLap, split: this.t - this.splitT < 3.5 ? this.split : null, splitAge: this.t - this.splitT, best: this.best, driftT: s.driftT, miniT: s.miniT, record: !!this.recordNew, msg: this.msgs.length ? this.msgs[this.msgs.length - 1] : null, go: race.phase === 'run' && race.t < 1.4, count: race.phase === 'grid' ? Math.ceil(-race.t) : null, result: race.result, now: this.t, hold: p.hold, tube: true, slope: s.slope, top: s.P.top, over: s.ov, overMax: s.ovTotal || POWER.over.time, section: s.section, air: s.air };
     if (g) { out.gateDist = Math.max(0, gateS(race, p.gatesDone) - s.sTotal); out.gateBearing = 0; }
     out.total = race.total; out.done = p.gatesDone;
-    out.map = { track: tr, me: { x: s.x, y: s.y, z: s.z, g: tr.ground(s.x, s.y), psi: s.psi }, rivals: [], next: g ? g.k : -1, done: p.gatesDone, at: this.hint, mode: this.mapMode, view: chooseMapView(this.mapSetting, tr), cam3: this.cam3 };
-    out.rivals = []; out.board = []; out.ahead = null;
+    const tint = (i) => TINTS[1 + ((i - 1) % (TINTS.length - 1))];
+    out.map = { track: tr, me: { x: s.x, y: s.y, z: s.z, g: tr.ground(s.x, s.y), psi: s.psi }, rivals: race.racers.map((r, i) => (r.player || r.out ? null : { x: r.c.x, y: r.c.y, z: r.c.z, c: tint(i) })).filter(Boolean), next: g ? g.k : -1, done: p.gatesDone, at: this.hint, mode: this.mapMode, view: chooseMapView(this.mapSetting, tr), cam3: this.cam3 };
+    out.rivals = []; out.board = []; out.ahead = null; out.behind = null; out.gauge = null; out.standings = null;
+    if (racing) {
+      const secs = (m, o) => m / Math.max(40, Math.abs(o.c.v), Math.abs(s.v)); // (the gap in seconds at the pace of the two)
+      const gapOf = (o) => o.c.sTotal - s.sTotal; // (m, + ahead of you along the line)
+      out.rivals = race.racers.filter((r) => !r.player).map((r) => ({ name: r.name, place: r.place, gap: gapOf(r), finished: r.finished, out: r.out }));
+      const order = race.racers.slice().sort((a, b) => a.place - b.place);
+      out.board = order.map((r) => ({ name: r.player ? 'YOU' : r.name.split(' ')[0].toUpperCase(), place: r.place, you: r.player, out: r.out, finished: r.finished != null }));
+      const A = order.find((r) => r.place === p.place - 1), B = order.find((r) => r.place === p.place + 1);
+      if (A && !A.out) out.ahead = { name: A.name, gap: gapOf(A), secs: secs(gapOf(A), A), finished: A.finished != null };
+      if (B && !B.out) out.behind = { name: B.name, gap: gapOf(B), secs: secs(-gapOf(B), B), finished: B.finished != null };
+      if (!p.out) out.gauge = gaugeOf(race, p);
+      if (p.finished != null) { // (the standings at the line: each racer's time, or how far behind it is, or that it is out)
+        const t0 = order[0].finished;
+        out.standings = order.map((r) => ({ name: r.player ? 'YOU' : r.name.split(' ')[0].toUpperCase(), place: r.place, you: r.player, time: r.finished, out: r.out, behind: r.finished == null && !r.out ? (order[0].c.sTotal - r.c.sTotal) : null, lead: t0 != null && r.finished != null ? r.finished - t0 : null }));
+      }
+    }
     return out;
   }
 }

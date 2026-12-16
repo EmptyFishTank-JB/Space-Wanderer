@@ -1,0 +1,4 @@
+tube race with eight racers, CPU path, software renderer, craft hover-racer, world luna, the generated tube
+world draw ms: mean of the samples 26.3 (each the average of the last 240 frames), the last window avg 25.0, p95 34.2, max 39.5 (over 70 s of the race, the player on the driver)
+tube polygons handed to the renderer: avg 5386, max 6645; racer triangles: avg 24553, max 47646; racers drawn: avg 5.8
+samples: 38ms@194 34ms@338 31ms@550 29ms@794 27ms@1095 27ms@1400 27ms@1687 27ms@1972 29ms@2255 31ms@2525 32ms@2816 34ms@3130 35ms@3418 34ms@3706 28ms@4072 25ms@4432 22ms@4709 21ms@4971 21ms@5245 22ms@5532 23ms@5808 24ms@6089 24ms@6387 24ms@6667 23ms@6931 24ms@7200 24ms@7479 22ms@7716 19ms@7898 19ms@8118 22ms@8398 24ms@8646 26ms@8851 26ms@9113 25ms@295
