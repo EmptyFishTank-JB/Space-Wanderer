@@ -7,6 +7,7 @@
 //   overtake              the player (an ACE's driver) comes up behind a slow rival before a hard bend and passes him up the wall
 //   bend, gauge           the field laid out about the player before a hard bend and left to the drivers: racers up the walls and across the section, and the HUD with its cross-section gauge
 //   corkscrew             the field through the corkscrew
+//   power                 the player last, 400 m behind the field, takes an overcharge crystal: the HUD says what it gave (the catch-up: a strong, long overcharge for the one at the back)
 //
 //   node tools/tube-race-shots.mjs                       the generated tube's pictures: docs/speeder/tube/race/
 //   node tools/tube-race-shots.mjs --tube lava-noodle --world venus   the Lava Noodle's: docs/speeder/tube/race/lava-noodle/
@@ -56,6 +57,7 @@ function HELPERS() {
     corkscrew: (a) => { const me = R.player, d = dS(a.s0, me.c.s); return d > 40 && d < Math.max(60, a.s1 - a.s0 - 20) && near(me, 200).length >= 2; },
     finish: () => R.phase === 'done',
     go: () => R.t > 1.1,
+    power: () => S.msgs.some((m) => /OVERCHARGE/.test(m.text)),
   };
   /** Step until the test holds (then freeze: the page's own frames go on drawing the same state); with `force`, freeze at the end of `max` s whatever. */
   window.__adv = (kind, arg, max = 400, force = false) => {
@@ -149,6 +151,20 @@ const staged = async (kind, upTo, wide, names) => {
   if (want(names[1])) await shot(names[1]);
   if (kind === 'bend' && want('gauge-zoom')) await shot('gauge-zoom', { x: 831, y: 297, width: 126, height: 126 }); // (the ring, at 3x of the game's pixels)
 };
+// ── a pickup taken from the back of the field: what it gave, on the HUD
+if (want('power')) {
+  await boot();
+  await p.evaluate(() => { window.__pilot.race.race.race.t = -0.05; window.__adv('go'); });
+  const st = await p.evaluate(() => {
+    const S = window.__pilot.race.race, R = S.race, T = R.tube, pk = R.power.find((q) => q.kind === 'over' && Math.abs(q.th) < 1 && !T.tubeAt(q.s).span.open);
+    if (!pk) return null;
+    S.put(pk.s - 40, pk.th, 150, { view: 'chase' }); R.player.skill = 0.9;
+    R.racers.filter((r) => !r.player).forEach((r, n) => S.putRacer(r.id, pk.s + 380 + n * 45, pk.th, 150));
+    return { s: pk.s };
+  });
+  console.log('power staged', JSON.stringify(st));
+  if (st) { console.log('power', JSON.stringify(await p.evaluate(() => window.__adv('power', null, 6, true)))); await settle(900); await shot('power-pickup'); }
+}
 await staged('overtake', 9, [-8, 0, 3.4, 3], ['overtake', 'overtake-hud']);
 await staged('bend', 6, [-11, 0, 4.5, 7], ['bend', 'gauge']);
 await staged('corkscrew', 5, [-10, 0, 3.6, 6], ['corkscrew', 'corkscrew-hud']);

@@ -125,13 +125,15 @@ open with what's wrong).
 > `tools/model-import.mjs` (exports in `assets/models/<id>/`, see `assets/models/README.md`). `editor/index.html`,
 > `src/editor/` and the `tests/editor-*.test.mjs` files are gone, and so is Ship editor on the DEVELOPER page. The
 > editor items below are kept as a record of what was built; the open ones are marked retired and will not be done.
+>
+> **Four developer pages are retired (2026-12-16):** Feed gallery, Ship tester, Ocean preview and Ship layout (`dev/gallery.html`, `dev/tester.html`, `dev/ocean-preview/`, `dev/ship3d.html` with `tools/ship3d-viewer.mjs`), and the staged scenarios they shared (`src/dev/scenarios.js`). `data/ship3d.json`, `src/ship3d/` and the `tools/ship3d*.mjs` checker and DXF stay. The items below that mention them are a record.
 
 - [x] **The main menu and the options reorganized, with real volume settings.** The main menu is Continue, New career,
       Options, Developer; Options is Audio, Video (the old Graphics screen plus the UI's size, the screen fit and the FPS
       counter), Game (the old general options: controller, inverts, reticle, version), Controls, Save data (export and
       import progress), Fullscreen, the same in the main menu and the pause menu; Developer links Audio tests, Ship
       editor, the feed gallery, the ship tester, the fauna calls, the ocean preview, the ship layout, the alien gallery and
-      GPU parity, each with a line while picked, dimmed with a note when its page isn't in the build. Audio has Master,
+      GPU parity (the feed gallery, ship tester, ocean preview and ship layout are retired, 2026-12-16; Speeder racing was added), each with a line while picked, dimmed with a note when its page isn't in the build. Audio has Master,
       Music, Effects and Ambience (0 to 100 in steps of 5, 100 the gains the game always had, a squared taper) and a Mute
       the M key and the SND button agree with, each level kept in the browser and applied to the audio graph live.
       *(done, untested: in a browser by script only: every page and back, the pause menu's options, the gain nodes' values
@@ -302,8 +304,8 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 
 ### Water, fauna, the giant, the galaxy
 - [ ] **The oceans, reworked toward Codex's** *(on hold; to come back to)*. Today's sea reads as a blur of moving blue
-      haze: the water can hardly be seen. Codex's ocean (`proposals/damian-helm/` and `proposals/ocean-world/`; fly it in
-      `dev/ocean-preview/`) is the look to start from: the sea plainly visible, its wave textures there across a wide
+      haze: the water can hardly be seen. Codex's ocean (`proposals/damian-helm/` and `proposals/ocean-world/`; the fly-over page `dev/ocean-preview/` is retired)
+      is the look to start from: the sea plainly visible, its wave textures there across a wide
       stretch of it, and looking like it belongs to the game. Bring its textures and wave trains into the sea we have,
       with far less haze, and keep from ours the waves glowing where the star or a moon shines through their crests (as
       in Sea of Thieves). Your notes on the preview first, then the work. Still open from Damian's sea as built: the

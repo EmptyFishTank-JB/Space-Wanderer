@@ -30,8 +30,8 @@ export const EXCLUDE = [
 ];
 /** Paths the worker never answers from its cache or stores: straight to the network. */
 export const NETWORK_ONLY = ['docs/', 'exports/', 'tools/', 'tests/', 'claude_review/'];
-/** Other places' files the pages load (pinned versions), kept too when they can be fetched (the ship layout page's three.js). */
-export const EXTERNAL = ['https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js'];
+/** Other places' files the pages load (pinned versions), kept too when they can be fetched (none now: the ship layout page and its three.js are retired). */
+export const EXTERNAL = [];
 
 const sha = (buf) => createHash('sha256').update(buf).digest('hex');
 
