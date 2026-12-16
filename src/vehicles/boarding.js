@@ -65,6 +65,8 @@ export function boardRules(vals, tol = 0.01) {
     if (door > tol && tip < 1 - tol) bad.push(`a door opens only with its wing tip folded up (${side})`);
     if (ladder > tol && door < 1 - tol) bad.push(`a ladder turns only with its door open (${side})`);
   }
+  // (the saucer's canopy tips only once it has come all the way up: boarding.json's rule)
+  if (vals.canopy_tip != null && vals.canopy_tip > tol && vals.canopy_lift < 1 - tol) bad.push('the canopy tips only once it has come all the way up');
   return bad;
 }
 

@@ -18,7 +18,11 @@ import { PILOT as PILOT_F } from './data/hover-racer-pilot-f.js';
 import { COCKPIT as ORB_COCKPIT } from './data/hover-sphere-cockpit.js';
 import { PILOT as ORB_PILOT_M } from './data/hover-sphere-pilot-m.js';
 import { PILOT as ORB_PILOT_F } from './data/hover-sphere-pilot-f.js';
+import { COCKPIT as SAUCER_COCKPIT } from './data/hover-saucer-cockpit.js';
+import { PILOT as SAUCER_PILOT_M } from './data/hover-saucer-pilot-m.js';
+import { PILOT as SAUCER_PILOT_F } from './data/hover-saucer-pilot-f.js';
 import { unpack, newell, isFlatConvex, triangulate, turnMatrix, turned, turnAbout, materialLook, modelOf } from './model.js';
+import { holdTurns } from './motion.js';
 
 const D2R = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -28,11 +32,14 @@ const clamp01 = (v) => clamp(v, 0, 1);
 const KITS = {
   [COCKPIT.craft]: { cockpit: COCKPIT, pilots: { 'pilot-m': PILOT_M, 'pilot-f': PILOT_F } },
   [ORB_COCKPIT.craft]: { cockpit: ORB_COCKPIT, pilots: { 'pilot-m': ORB_PILOT_M, 'pilot-f': ORB_PILOT_F } },
+  [SAUCER_COCKPIT.craft]: { cockpit: SAUCER_COCKPIT, pilots: { 'pilot-m': SAUCER_PILOT_M, 'pilot-f': SAUCER_PILOT_F } },
 };
 /** The racer's, which stands for any craft not named (and is what the functions without a craft use). */
 export const CRAFT_WITH_COCKPIT = COCKPIT.craft;
 export const CRAFTS_WITH_COCKPIT = Object.keys(KITS);
 export const hasCockpit = (craft) => !!KITS[craft];
+/** A craft's pilot holds (SAUCER_HANDOVER.md: the right hand leaves the wheel for the hand brake while drifting), { name: { input, bones, up, pulled } }, or null. */
+export const holdsOf = (craft) => { const P = KITS[craft] && KITS[craft].pilots['pilot-m']; return (P && P.holds) || null; };
 export { COCKPIT };
 /** A craft's cockpit model (the racer's where the craft has none). */
 export const cockpitOf = (craft = CRAFT_WITH_COCKPIT) => (KITS[craft] || KITS[CRAFT_WITH_COCKPIT]).cockpit;
@@ -106,7 +113,7 @@ function kitOf(craft) {
   const C = cockpitOf(craft);
   let kit = kitCache.get(C.id);
   if (kit) return kit;
-  const hull = modelOf(C.craft), B = hull && hull.boarding ? hull.boarding : null, ext = !!(C.floats || C.throttle || B);
+  const hull = modelOf(C.craft), B = hull && hull.boarding ? hull.boarding : null, ext = !!(C.floats || C.throttle || B || C.spins || C.swings);
   kit = { C, B, ext, parts: new Map(), groups: new Map(), pilotTurns: !!(B && B.moves.some((m) => m.pilot)), level: C.options && C.options.level && C.options.level.ship ? C.options.level.ship : null };
   if (ext) {
     const ent = (part, lead) => { let e = kit.parts.get(part); if (!e) { e = { lead, xs: [] }; kit.parts.set(part, e); } return e; };
@@ -120,6 +127,9 @@ function kitOf(craft) {
       for (const l of links) { const xs = []; for (let q = l; q; q = q.parent ? by.get(q.parent) : null) xs.push(...own(q)); for (const part of l.parts) { const e = ent(part, l.name); e.xs.push(...xs); } }
       for (const part of F.garden.parts) { const e = ent(part, 'garden_ball'); e.xs.push('fl:garden'); }
     }
+    // the spins and the swings (the saucer's drive ring and dice): each part's own step first, then the boarding's that carry it (the dice go up with the canopy)
+    for (const sp of C.spins || []) for (const part of sp.parts) ent(part, sp.name).xs.push(`sp:${sp.name}`);
+    for (const sw of C.swings || []) for (const part of sw.parts) ent(part, sw.name).xs.push(`sw:${sw.name}`);
     // the boarding: the cockpit's parts of each move, by the most specific move that lists them (the eject handle is the chair's and its own: its own, which comes with the chair)
     if (B) {
       const byB = new Map(B.moves.map((m) => [m.name, m])), chainOf = (m) => { const c = []; for (let q = m; q; q = q.parent ? byB.get(q.parent) : null) c.push(q.name); return c; };
@@ -258,12 +268,14 @@ const turnStep = (point, axis, ang) => ({ point, axis, ang, R: Math.abs(ang) > 1
  */
 export function cockpitRig(ctl, craft = CRAFT_WITH_COCKPIT, ext = null) {
   const kit = kitOf(craft), C = kit.C, moves = {};
-  for (const mv of C.moves) moves[mv.name] = moveAngle(mv, ctl[mv.input] ?? mv.rest);
+  // (a control the pilot's hand holds follows the hand: ext.hold { <control>: 0..1 } is its input then, not the craft's: the lever is pulled by the hand, which comes to it first)
+  for (const mv of C.moves) moves[mv.name] = moveAngle(mv, ext && ext.hold && mv.name in ext.hold ? ext.hold[mv.name] : ctl[mv.input] ?? mv.rest);
   if (!kit.ext) return { moves, mats: {} };
   const steps = {}, ctrl = new Map();
   for (const mv of C.moves) { steps[`mv:${mv.name}`] = turnStep(mv.point, mv.axis, moves[mv.name]); for (const part of mv.parts) ctrl.set(part, mv); }
   if (C.throttle) for (const part of C.throttle.parts) { const mv = ctrl.get(part); steps[`th:${part}`] = turnStep(mv.point, C.throttle.axis, C.throttle.degrees * D2R * clamp01(ctl.throttle || 0)); }
   if (ext && ext.floats) Object.assign(steps, ext.floats);
+  if (ext && ext.motion) Object.assign(steps, ext.motion);
   if (ext && ext.board && kit.B) {
     for (const mv of kit.B.moves) {
       const v = ext.board[mv.name] || 0;
@@ -305,12 +317,24 @@ const boneOf = (P) => { let m = parentIndex.get(P); if (!m) { m = new Map(P.bone
  * bones under them, that are left out: in the cockpit view the head) }. weights: poseWeights. view: 'cockpit' hides the pilot's hideInCockpitView. craft: the craft's id (its own pilot). chair: the turn of the chair
  * the pilot sits in ({ point, axis, ang, R } or null: boarding.json's `pilot: true` move), which carries every bone last, as the chair carries him.
  */
-export function pilotRig(who, weights, view = 'outside', craft = CRAFT_WITH_COCKPIT, chair = null) {
+export function pilotRig(who, weights, view = 'outside', craft = CRAFT_WITH_COCKPIT, chair = null, hold = null) {
   const P = pilotModel(who, craft), bones = boneOf(P), own = new Map(), memo = new Map(), table = P.morePoses ? { ...P.poses, ...P.morePoses } : P.poses, on = chair && chair.on ? { pv: { point: chair.point, axis: chair.axis }, ang: chair.ang, R: chair.R } : null;
+  // the holds (the saucer's hand brake): a hold `hold[name] = { a, b }` (eased, 0..1) takes its bones' steer turns away and puts a blend of quaternions in their place (steering pose -> `up` by a -> `pulled` by b)
+  const held = new Map(), holding = [];
+  if (hold && P.holds) for (const [name, H] of Object.entries(P.holds)) { const st = hold[name]; if (st && st.a > 1e-4) { holding.push({ H, st }); for (const bn of H.bones) held.set(bn, st); } }
+  const addTurn = (bn, axis, ang) => { if (!own.has(bn)) own.set(bn, []); own.get(bn).push({ pv: { point: bones.get(bn).head, axis }, ang, R: turnMatrix(axis, ang) }); };
   for (const pn of POSE_ORDER) {
+    if (pn === 'steer_l' && held.size) {
+      for (const { H, st } of holding) {
+        const steer = {};
+        for (const sn of ['steer_l', 'steer_r']) { const w = weights[sn] || 0; if (w > 1e-4) for (const bn of H.bones) if (table[sn] && table[sn][bn]) (steer[bn] = steer[bn] || []).push({ axis: table[sn][bn].axis, deg: table[sn][bn].deg, w }); }
+        for (const t of holdTurns(H, steer, st.a, st.b)) if (t.ang > 1e-6) addTurn(t.bone, t.axis, t.ang);
+      }
+    }
     const w = weights[pn] || 0;
     if (w <= 1e-4) continue;
     for (const [bn, t] of Object.entries(table[pn] || {})) {
+      if (held.has(bn) && (pn === 'steer_l' || pn === 'steer_r')) continue;
       const ang = t.deg * w * D2R;
       if (!own.has(bn)) own.set(bn, []);
       own.get(bn).push({ pv: { point: bones.get(bn).head, axis: t.axis }, ang, R: turnMatrix(t.axis, ang) });

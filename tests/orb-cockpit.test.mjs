@@ -17,7 +17,7 @@ const env = () => ({ atlas: new TexAtlas(), stationTex: null });
 const vnear = (a, b, e = 1e-6) => a.forEach((x, i) => near(x, b[i], e));
 
 test('a second craft has its cockpit, pilots and levels; the racer\'s are as they were', () => {
-  assert.ok(hasCockpit(ORB) && hasCockpit(RACER) && !hasCockpit('hover-saucer'));
+  assert.ok(hasCockpit(ORB) && hasCockpit(RACER) && !hasCockpit('placeholder')); // (the saucer has a cockpit now: the craft without one is the placeholder)
   assert.deepEqual([0, 1, 2].map((l) => cockpitMesh(l, { craft: ORB, seated: false }).tris), [33079, 3299, 400]); // (seated: the harness and the clear panes left out)
   assert.deepEqual([0, 1, 2].map((l) => cockpitMesh(l, { seated: false }).tris), [20153, 2999, 400], 'the racer by default, unchanged');
   assert.equal(cockpitOf(ORB).craft, ORB); assert.equal(cockpitOf(RACER), COCKPIT);

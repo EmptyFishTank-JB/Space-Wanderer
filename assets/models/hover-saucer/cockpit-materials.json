@@ -1,0 +1,183 @@
+{
+  "format": "hover-saucer-cockpit-materials",
+  "version": 1,
+  "materials": {
+    "accent_light": {
+      "label": "Accent light",
+      "color": "#59e7ff",
+      "emissive": true,
+      "player": "light"
+    },
+    "amber_glow": {
+      "label": "Amber glow",
+      "color": "#ffbf50",
+      "emissive": true
+    },
+    "blue_button": {
+      "label": "Blue button",
+      "color": "#3f7cce"
+    },
+    "board_p1": {
+      "label": "A board's switches, dials and signs",
+      "color": "#a1a5a8",
+      "texture": "cockpit_board_p1.png"
+    },
+    "board_p2": {
+      "label": "A board's switches, dials and signs",
+      "color": "#abaeaf",
+      "texture": "cockpit_board_p2.png"
+    },
+    "board_s1": {
+      "label": "A board's switches, dials and signs",
+      "color": "#949699",
+      "texture": "cockpit_board_s1.png"
+    },
+    "board_s2": {
+      "label": "A board's switches, dials and signs",
+      "color": "#a3a6a8",
+      "texture": "cockpit_board_s2.png"
+    },
+    "cage": {
+      "label": "Cage",
+      "color": "#7d7e82"
+    },
+    "carbon": {
+      "label": "Carbon",
+      "color": "#343539"
+    },
+    "cup": {
+      "label": "Cup",
+      "color": "#e7e5dd"
+    },
+    "cyan_glow": {
+      "label": "Cyan glow",
+      "color": "#6fedff",
+      "emissive": true
+    },
+    "dial_paint": {
+      "label": "Dial paint",
+      "color": "#e7f6ff",
+      "emissive": true
+    },
+    "dice": {
+      "label": "Dice",
+      "color": "#e78630",
+      "player": "paint"
+    },
+    "enamel": {
+      "label": "Enamel",
+      "color": "#ced0d2"
+    },
+    "fittings": {
+      "label": "Fittings",
+      "color": "#4b4c50"
+    },
+    "green_glow": {
+      "label": "Green glow",
+      "color": "#7cffa6",
+      "emissive": true
+    },
+    "gunmetal": {
+      "label": "Gunmetal",
+      "color": "#67696e"
+    },
+    "label_paint": {
+      "label": "Label paint",
+      "color": "#191b1e"
+    },
+    "mechanical": {
+      "label": "Mechanical",
+      "color": "#79797a"
+    },
+    "night": {
+      "label": "Night",
+      "color": "#30456c"
+    },
+    "orange": {
+      "label": "Orange",
+      "color": "#ef972c",
+      "player": "paint"
+    },
+    "pad": {
+      "label": "Pad",
+      "color": "#959698"
+    },
+    "pale": {
+      "label": "Pale",
+      "color": "#b6b8bc"
+    },
+    "panel": {
+      "label": "Panel",
+      "color": "#b1b3b6"
+    },
+    "pink": {
+      "label": "Pink",
+      "color": "#dfa29b"
+    },
+    "recess": {
+      "label": "Recess",
+      "color": "#222327"
+    },
+    "red_glow": {
+      "label": "Red glow",
+      "color": "#ff553f",
+      "emissive": true
+    },
+    "red_paint": {
+      "label": "Red paint",
+      "color": "#bf352c"
+    },
+    "screen_1": {
+      "label": "Screen 1: the game draws on it",
+      "color": "#0a1a24",
+      "emissive": true
+    },
+    "screen_2": {
+      "label": "Screen 2: the game draws on it",
+      "color": "#0a1a24",
+      "emissive": true
+    },
+    "screen_3": {
+      "label": "Screen 3: the game draws on it",
+      "color": "#0a1a24",
+      "emissive": true
+    },
+    "screen_4": {
+      "label": "Screen 4: the game draws on it",
+      "color": "#0a1a24",
+      "emissive": true
+    },
+    "seat": {
+      "label": "Seat",
+      "color": "#858686"
+    },
+    "soft_black": {
+      "label": "Soft black",
+      "color": "#303134"
+    },
+    "steel": {
+      "label": "Steel",
+      "color": "#95979a"
+    },
+    "strap": {
+      "label": "Strap",
+      "color": "#4d4f52"
+    },
+    "tape": {
+      "label": "Tape",
+      "color": "#cbc7b5"
+    },
+    "tub": {
+      "label": "Tub",
+      "color": "#5b5d61"
+    },
+    "unlit_lens": {
+      "label": "Unlit lens",
+      "color": "#3c3f40"
+    },
+    "yellow_button": {
+      "label": "Yellow button",
+      "color": "#edc83f"
+    }
+  }
+}

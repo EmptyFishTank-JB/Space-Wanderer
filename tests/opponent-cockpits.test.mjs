@@ -30,7 +30,7 @@ const partsOf = (mesh) => new Set(mesh.map((q) => q.part));
 test('interiorRacers: the largest on the screen that pass the 56 px check, at most INTERIOR_MAX, never the player or a craft without a cockpit', () => {
   assert.equal(INTERIOR_MAX, 2); assert.equal(OCCUPANT_PX, 56);
   const R = (id, px, o = {}) => ({ id, px, player: false, craft: 'hover-racer', ...o });
-  const list = [R('a', 60), R('b', 120), R('you', 300, { player: true }), R('c', 90), R('d', 55.9), R('e', 400, { craft: 'hover-saucer' })];
+  const list = [R('a', 60), R('b', 120), R('you', 300, { player: true }), R('c', 90), R('d', 55.9), R('e', 400, { craft: 'placeholder' })]; // (the saucer has a cockpit now: the craft without one is the placeholder)
   assert.deepEqual([...interiorRacers(list)].sort(), ['b', 'c']); // (a is passed over: 60 is a check pass but the third; d fails the check; e has no cockpit)
   assert.deepEqual([...interiorRacers(list, 1)], ['b']); assert.deepEqual([...interiorRacers(list, 3)].sort(), ['a', 'b', 'c']);
   assert.equal(interiorRacers([R('x', 10), R('y', 55)]).size, 0);
@@ -46,7 +46,7 @@ test('occupantModels: a rival that is not given the inside has no cockpit and no
   const speck = mk(), c = occupantModels({ O, r, ctl, px: OCCUPANT_PX - 1 }, speck);
   assert.deepEqual(c, []); assert.deepEqual(speck.skip, SKIP_HIDDEN);
   // (a craft that has no cockpit at all still leaves out what is behind its glass)
-  const saucer = { ...mk(), craft: 'hover-saucer' }; assert.deepEqual(occupantModels({ O, r: { ...r, craft: 'hover-saucer' }, ctl, px: 300 }, saucer), []); assert.deepEqual(saucer.skip, SKIP_HIDDEN);
+  const saucer = { ...mk(), craft: 'placeholder' }; assert.deepEqual(occupantModels({ O, r: { ...r, craft: 'placeholder' }, ctl, px: 300 }, saucer), []); assert.deepEqual(saucer.skip, SKIP_HIDDEN); // (the saucer has a cockpit now: the craft without one is the placeholder)
 });
 
 test('the hull without the hidden parts: no cockpit or cabin polygons, the glass and the frame kept, fewer triangles, on the processor path and the card path', () => {
