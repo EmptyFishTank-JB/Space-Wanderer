@@ -26,6 +26,7 @@ import { posePoly, groupMoves } from '../vehicles/cockpit.js';
 import { hullPosePoly, hullGroupMoves } from '../vehicles/boarding.js';
 import { NEAR } from '../walk/raster.js';
 import { faunaFade, SPECIES } from './fauna.js';
+import { beastMesh } from './gpu-last.js';
 
 // ───────── what the processor and the card share ─────────
 /**
@@ -55,9 +56,9 @@ export const KIND = { ext: 0, int: 1, lamp: 2, glass: 3, shield: 4, window: 5, n
 /** The tags the lamps are animated by, as the table carries them (0: none). */
 export const TAG = { nav: 1, beacon: 2, thrust: 3, glow: 4, sparkle: 5, padring: 6, padlight: 7, roverHeadlight: 8, slotL: 9, slotR: 10, chase: 11, approach: 12, screen: 13 };
 /** How an instance is lit: a model (models.js polygons), the survey ship's triangles, a station's drum, a ring's rock. */
-export const MODE = { model: 0, ship: 1, station: 2, rock: 3 };
+export const MODE = { model: 0, ship: 1, station: 2, rock: 3, herd: 4 }; // (herd, GPU stage 5g: a grazing beast, its hide in the instance's tint, lit on either face by |n . L| as render.js detail's face())
 /** A polygon's flags (bits of its record's flags). */
-export const FLAG = { CULL: 1, HASN: 2, GEAR: 4, FINE: 8, FAR: 16, INNER: 32, BOTH: 64, EXTRA: 128, SPIN: 256, EXTTEX: 512, WHEEL: 1024 };
+export const FLAG = { CULL: 1, HASN: 2, GEAR: 4, FINE: 8, FAR: 16, INNER: 32, BOTH: 64, EXTRA: 128, SPIN: 256, EXTTEX: 512, WHEEL: 1024, TWO: 2048 }; // (TWO: the face is turned toward the eye before it is lit: a cockpit's panels and glass, GPU stage 5g)
 /** Texels of a poly record, of an instance record; floats of a vertex; the row width of every table texture. */
 export const PT = 11, IT = 12, VERT = 7, ROW = 1024;
 /** Most groups of moving parts a mesh keeps apart (their bit in an instance's mask), at most 24 (a float's bits). */
@@ -146,6 +147,7 @@ function writeRecord(p, o, out, off, group) {
   if (p.extra) fl |= FLAG.EXTRA;
   if (p.spin) fl |= FLAG.SPIN;
   if (p.wheel) fl |= FLAG.WHEEL;
+  if (p.two) fl |= FLAG.TWO;
   if (tex && ext && typeof tex === 'object') fl |= FLAG.EXTTEX;
   // the texture: a hull's own (one level), a station's by name (all its levels), the shield's lattice
   let texIdx = -1, levels = 1;
@@ -358,7 +360,7 @@ export function packInstance(I, out, off) {
     I.pad, I.lights, I.excl, I.amb0 || 0, // (the ambient before the air's: the per-pixel air's)
     I.inside, I.front, I.fade || 0, 0, // (a creature coming out of the haze: the share of it that shows, the card blends it; 0: opaque)
     I.tint[0], I.tint[1], I.tint[2], 0,
-    I.roll || 0, I.steer || 0, I.air || 0, I.sun0 || 0, // (whether the air lights it per pixel, bit 1; the air gives it its ambient, bit 2; the sun before the air's)
+    I.roll || 0, I.steer || 0, (I.air || 0) + (I.near ? 8 : 0), I.sun0 || 0, // (whether the air lights it per pixel, bit 1; the air gives it its ambient, bit 2; the sun before the air's; bit 8: drawn in the cockpit's own depth range, in front of the world)
   ], off);
 }
 /** Where an instance's record starts in the instance table's floats (rows of ROW texels). */
@@ -506,6 +508,9 @@ export function planScene(store, o, env) {
     const sh = shapes[k.seed % shapes.length];
     items.push({ I, entry: store.mesh(`rock:${k.seed % shapes.length}`, sh, 'rock') });
   }
+  // the herds' beasts and a cockpit (GPU stage 5g): instances of meshes made once, handed over by the renderer (env.beasts: gpu-last.js herdBeasts; env.cockpit: [{ id, which, polys, I }])
+  for (const b of env.beasts || []) items.push({ I: b.I, entry: store.mesh(`herd:${b.step}`, beastMesh(b.step)) });
+  for (const c of env.cockpit || []) items.push({ I: c.I, entry: store.mesh(`cockpit:${c.id}:${c.which}`, c.polys) });
   if (!items.length) return null;
   const nRocks = items.filter((it) => it.I.mode === MODE.rock).length;
   // instanced by mesh: the instances of one mesh together, their slots in order
@@ -526,7 +531,7 @@ export function planScene(store, o, env) {
     if (slot > first) draws.push({ entry, first, count: slot - first, faded });
   }
   if (!draws.length) return null;
-  return { view, t: o.t || 0, draws, inst, n: slot, dyn, box, polys, px: (box[2] - box[0] + 1) * (box[3] - box[1] + 1), cpu, cpuStations, on, nRocks, phases: phasesOf(o.t || 0), track: TS ? { stats: track, parts: TS.parts.size, bytes: TS.bytes, tris: TS.tris, bakes: TS.bakes } : null };
+  return { view, t: o.t || 0, draws, inst, n: slot, dyn, box, polys, px: (box[2] - box[0] + 1) * (box[3] - box[1] + 1), cpu, cpuStations, on, nRocks, last: (env.beasts && env.beasts.length) || (env.cockpit && env.cockpit.length) ? { beasts: (env.beasts || []).length, cockpit: (env.cockpit || []).length } : null, phases: phasesOf(o.t || 0), track: TS ? { stats: track, parts: TS.parts.size, bytes: TS.bytes, tris: TS.tris, bakes: TS.bakes } : null };
 }
 
 /** The clock's phases, worked out in float64 here and handed over small (the card's float32 holds a big t too coarsely for a blink): the sines' angles and the chase lights' moduli. */

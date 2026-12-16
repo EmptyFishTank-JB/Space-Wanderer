@@ -64,6 +64,7 @@ flat out vec4 vCol;        // the polygon's flat color (0..255)
 flat out vec4 vTex;        // the atlas entry (-1: none), the shade, the level's number
 flat out vec2 vOrg;        // the texel origin (the polygon's first corner's, at its level)
 flat out float vFade;      // a creature coming out of the haze: the share of it that shows (0: opaque)
+flat out float vNear;      // 1: a cockpit's: in its own depth range, in front of the world (GPU stage 5g)
 flat out vec4 vAir;        // lit by the air per pixel (GPU stage 5f): 0, or the bits (1 lit by the air, 2 it gives the ambient, 4 a plate lit from either side), the factor, the ambient and the sun before the air's
 flat out vec3 vAirN;       // its face's normal, in the eye's axes (x right, y up, z ahead)
 flat out vec3 vAirL;       // the star's direction there
@@ -105,7 +106,7 @@ void main() {
   int ipadI = int(i8.x - (i8.x < 0.0 ? 0.5 : -0.5)); bool lightsOn = i8.y > 0.5; int excl = int(i8.z + 0.5);
   bool inside = i9.x > 0.5, front = i9.y > 0.5; float fade = i9.z;
   vec3 tint = i10.rgb;
-  int airB = int(i11.z + 0.5); float sun0 = i11.w, amb0 = i8.w;
+  int airBits = int(i11.z + 0.5), airB = airBits & 7; float sun0 = i11.w, amb0 = i8.w;
   bool airLit = false, airTwo = false; float airK = 1.0; vec3 airNrm = vec3(0.0, 0.0, 1.0);
   float sin11 = sin(uPhA.x), sin22 = sin(uPhA.w), ph23 = uPhB.x, sin3 = sin(uPhB.y), sin4 = sin(uPhB.z);
 
@@ -140,6 +141,7 @@ void main() {
   }
   if (uDyn == 0 && grp > 0 && ((excl >> (grp - 1)) & 1) == 1) vis = false;
   if (has(fl, F_CULL) && dot(q - cullP * sc, n) <= 0.0) vis = false;
+  if (has(fl, F_TWO) && dot(q - cullP * sc, n) < 0.0) { n = -n; ln = -ln; } // (a cockpit's panel: its face turned toward the eye, then lit)
 
   vec3 col = c;
   float shade = 1.0, tex = -1.0, lvl = 0.0;
@@ -148,6 +150,8 @@ void main() {
 
   if (mode == MODE_ROCK) {
     col = tint * (L_ROCK_AMB + L_ROCK_LIT * max(0.0, dot(n, L)));
+  } else if (mode == MODE_HERD) {
+    col = tint * (c / 255.0) * (0.12 + 0.95 * abs(dot(n, L))); // (a beast's face: the hide's color, its own share of it, either face lit by |n . L|)
   } else if (mode == MODE_SHIP) {
     float lam = max(0.0, dot(n, L)) * sun * (1.0 - amb) + amb + (top != 0.0 ? top * max(0.0, dot(n, U)) : 0.0);
     if (kind == KIND_WINDOW) col = C_WINDOW;
@@ -217,7 +221,7 @@ void main() {
   vAir = airLit && airB != 0 ? vec4(float(airB + (airTwo ? 4 : 0)), airK, amb0, sun0) : vec4(0.0);
   vAirN = vec3(dot(rowR, airNrm), dot(rowU, airNrm), dot(rowF, airNrm));
   vAirL = vec3(dot(rowR, L), dot(rowU, L), dot(rowF, L));
-  vUV = uv; vOrg = uvOrg; vFade = fade;
+  vUV = uv; vOrg = uvOrg; vFade = fade; vNear = (airBits & 8) != 0 ? 1.0 : 0.0;
   if (!vis) { gl_Position = vec4(0.0, 0.0, -2.0, 1.0); return; }
   // the eye's view of the point: its frame's rows, the raster's own projection (x right, y up, z ahead)
   vec3 d = pos * sc - q;
@@ -236,6 +240,7 @@ flat in vec4 vCol;
 flat in vec4 vTex;
 flat in vec2 vOrg;
 flat in float vFade;
+flat in float vNear;
 flat in vec4 vAir;
 flat in vec3 vAirN;
 flat in vec3 vAirL;
@@ -253,7 +258,7 @@ ${AIR_SAMPLE}
 ${AIR_LIGHT}
 
 float baseIz(ivec2 p) {
-  return zDecode(texelFetch(uBaseZ, p, 0));
+  return vNear > 0.5 ? 0.0 : zDecode(texelFetch(uBaseZ, p, 0)); // (a cockpit is in front of what is drawn: it is the eye's own, nothing to be behind)
 }
 vec4 encode(float z) { return zEncode(z); }
 // a texel, by its whole-number place in the texture (wrapped or held at the edge as the texture says)
@@ -286,7 +291,8 @@ void main() {
     c = min(vec3(255.0), floor(floor(tx.rgb * 255.0 + 0.5) * sh / 256.0));
   } else c = floor(clamp(airA ? vCol.rgb * lamA : vCol.rgb, 0.0, 255.0));
   oC = vec4(c / 255.0, vFade > 0.0 ? vFade : 1.0); // (a faded creature is blended by the share in the alpha, with the depth left alone: its own draw)
-  oZ = encode(iz);
+  oZ = encode(vNear > 0.5 ? iz + 1000.0 : iz); // (the cockpit's depth is nearer than anything: the haze, the air and the depth of field leave it alone)
   gl_FragDepth = iz / (1.0 + iz);
+  if (vNear > 0.5) gl_FragDepth = 0.999 + 0.001 * gl_FragDepth; // (the cockpit's own depth range: above every model of the world)
 }
 `;

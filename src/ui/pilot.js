@@ -84,6 +84,7 @@ import { siteRunner } from './infiltrate.js';
 import { makeFighter, aiInput, shoot, recover, behind, sizeOf, damage, LASER } from '../flight/combat.js';
 import { SpaceRenderer } from '../flight/render.js';
 import { giantHeight, leadAfter } from '../flight/giantflow.js';
+import { visorArt, strutsArt } from '../flight/cab-art.js';
 import { drawRoverCab, roverStatus, ROVER_EYE, ROVER_REAR_LENS, ROVER_UTILITIES, roverUtility } from '../flight/rover-cab.js';
 import { drawHudAny } from '../flight/hudstyles/index.js';
 import { fmtDist, RETICLES, reticle, setReticle, targetBig } from '../flight/hud.js';
@@ -5863,10 +5864,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       const outer = view === 'chase' || view === 'free'; // (seen from outside the craft: it's drawn, and no cab or cockpit round the view)
       const rear = c.kind === 'rover' && !outer && draw ? rearView(c) : null;
       if (draw) {
-        { const ro = renderOpts(c, cam, models(outer ? null : c, cam.p)); if (view === 'free' && session.fcam && session.fcam.fov) ro.fov = session.fcam.fov; /* (the free camera's lens) */ spaceView(ctx, ro.post.frame ? { ...ro, post: { ...ro.post, quant: frameQuant(), fx: frameState.fx } } : ro); } // (the jump's ways in and out with it; the palette and, where the app asked (frameState.fx), the picture's own effects on the card with the one GPU frame)
-        if (c.kind === 'suit') visor(ctx);
-        else if (rear) drawRoverCab(ctx, rear, c, roverLift(c), promptOf('rover.utility', 'M'), waveScan(c), session.t);
-        else if (!outer && !(c.kind === 'ship' && typeOf(c.type).cockpit)) cockpitFrame(ctx, c.kind); // a shipyard ship's cockpit is drawn in 3D, in the scene
+        // (the cab round the view: the helmet's visor, the rover's cab, the struts and dash: the card draws them inside the frame where it can (src/flight/gpu-last.js, GPU stage 5g: `cabin` is the drawing, run on a recorder there), else on the canvas after it, as before)
+        const cab = c.kind === 'suit' ? { key: 'visor', draw: visor } : rear ? { draw: (x) => drawRoverCab(x, rear, c, roverLift(c), promptOf('rover.utility', 'M'), waveScan(c), session.t) } : !outer && !(c.kind === 'ship' && typeOf(c.type).cockpit) ? { key: `frame:${c.kind}`, draw: (x) => cockpitFrame(x, c.kind) } : null; // (a shipyard ship's cockpit is drawn in 3D, in the scene)
+        renderer.cabinDrawn = false;
+        { const ro = renderOpts(c, cam, models(outer ? null : c, cam.p)); ro.cabin = cab; if (view === 'free' && session.fcam && session.fcam.fov) ro.fov = session.fcam.fov; /* (the free camera's lens) */ spaceView(ctx, ro.post.frame ? { ...ro, post: { ...ro.post, quant: frameQuant(), fx: frameState.fx } } : ro); } // (the jump's ways in and out with it; the palette and, where the app asked (frameState.fx), the picture's own effects on the card with the one GPU frame)
+        if (cab && !renderer.cabinDrawn) cab.draw(ctx);
       }
     }
     if (!draw) renderer.stormTick({ scene: session.scene, cam, t: session.t }); // (the kept picture behind the map: the storm goes on, heard)
@@ -5881,31 +5883,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (wheel && (hudDrew === null || hudDrew === 'classic')) drawComboHud(ui, wheel, Math.round(UI.UW / 2), wheelY(UI.UH));
     drawPanel(ui);
   };
-  /** The helmet's visor: its rim dark round the edge, a glint, the suit's lamp. */
-  function visor(ctx) {
-    ctx.save();
-    ctx.fillStyle = 'rgba(8,10,12,0.92)';
-    ctx.beginPath(); ctx.rect(0, 0, FW, FH);
-    if (ctx.roundRect) ctx.roundRect(10, 8, FW - 20, FH - 16, 34); else ctx.rect(10, 8, FW - 20, FH - 16);
-    ctx.fill('evenodd');
-    ctx.strokeStyle = 'rgba(120,140,150,0.35)'; ctx.lineWidth = 1;
-    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(10.5, 8.5, FW - 21, FH - 17, 34); else ctx.rect(10.5, 8.5, FW - 21, FH - 17); ctx.stroke();
-    ctx.fillStyle = 'rgba(200,230,255,0.05)'; ctx.beginPath(); ctx.ellipse(70, 34, 40, 10, -0.3, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-  }
+  /** The helmet's visor: its rim dark round the edge, a glint, the suit's lamp (src/flight/cab-art.js: the card draws the same art inside the frame, GPU stage 5g). */
+  function visor(ctx) { visorArt(ctx, FW, FH); }
   /** Struts and dash for the skiff and ships without a modeled cockpit. */
-  function cockpitFrame(ctx, kind) {
-    ctx.fillStyle = 'rgba(30,32,36,0.95)';
-    if (kind === 'skiff') {
-      ctx.beginPath(); ctx.moveTo(0, 180); ctx.lineTo(0, 150); ctx.lineTo(90, 142); ctx.lineTo(160, 146); ctx.lineTo(230, 142); ctx.lineTo(320, 150); ctx.lineTo(320, 180); ctx.fill();
-      ctx.fillRect(0, 0, 320, 8);
-      ctx.beginPath(); ctx.moveTo(0, 8); ctx.lineTo(30, 8); ctx.lineTo(8, 150); ctx.lineTo(0, 150); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(320, 8); ctx.lineTo(290, 8); ctx.lineTo(312, 150); ctx.lineTo(320, 150); ctx.fill();
-    } else {
-      ctx.fillRect(0, 150, 320, 30); ctx.fillRect(0, 0, 320, 14); ctx.fillRect(0, 0, 14, 180); ctx.fillRect(306, 0, 14, 180);
-      ctx.fillStyle = 'rgba(60,64,70,0.95)'; ctx.fillRect(110, 150, 100, 4);
-    }
-  }
+  function cockpitFrame(ctx, kind) { strutsArt(ctx, kind); }
 
   // ───────── keys and the mouse ─────────
   const cur = () => session && flying && session[flying];

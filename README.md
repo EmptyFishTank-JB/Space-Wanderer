@@ -693,8 +693,25 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   level of stage 5b's everywhere (100% within 2) and the syncs, readbacks and readPixels of the scenes it was in go to zero (`docs/TODO.md`, stage 5c, has the table). What is left on the processor (each brings the frame back once, `stats.gpuFrame.syncs` says which):
   a ground the card cannot draw (water in a ring: stage 3) and the effects of a
   walking view's interior (on foot the ambient occlusion and fog run on the interior's own raster, and the picture's effects on a read back canvas: the card
-  has the passes, `X.ao`, and the interior is the processor's, stage 7), and the picture's effects when the flight's frame is not the whole picture (a
-  cockpit's struts, the visor and the rover's cab are drawn on the canvas after it, so bloom and the palette do not see them).
+  has the passes, `X.ao`, and the interior is the processor's, stage 7). (The cockpit's struts, the visor and the rover's cab are inside the frame since stage 5g, below.)
+  **The last processor-drawn parts of the flight frame** (stage 5g; `src/flight/gpu-last.js` (the plan), `gpu-last-glsl.js`, `gpu-last-draw.js`, the overlay list's new records in `gpu-overlays*.js`, `gpu-models*.js` (herd mode, a cockpit's
+  depth range), `cab-art.js`, the hooks in `render.js`, `render-post.js` and `src/ui/pilot.js`; `tests/gpu-last.test.mjs`; `node tools/gpu-parity.mjs last`; pictures, the processor's, the frame before's and the card's side
+  by side, `docs/gpu-last/`). Each is gated (`o.post.last` not false; `o.post.lastOff` names parts left to the processor) with the processor's own drawer as the fallback, and nothing is read back.
+  **Explosions**: a ship blowing up is records in the world in the overlay list (glows added or, for the cooled smoke, laid over; one-pixel sparks for the shockwave ring and the embers; segments for the fragments' trails),
+  blended by the overlay pass: no canvas. Radii are in reference pixels, so the same picture comes at any render scale (the processor's boom doubles its radii at 2x: glowS of a radius already in render pixels, a bug left as it is).
+  **A streak bent by a black hole's lens** is a pass of its own over the frame with the lens turned round (each pixel shows the source `sd - L^2/sd` along its direction: the bright image outside L, the faint 0.45 one between the
+  shadow and L, nothing past the reach), the same streak function as the straight one, not depth tested as the processor's was. **Specks and far points** (a glint, a creature's dot under four pixels, a rock too far to be a shape,
+  a far ship, a far station and its blinking beacon) and **a glowing creature's smudge** are a `PointList` of places in the world; the card projects each and tests it against the frame's depth, a point of light taking the
+  pixel and the depth as the processor's opaque layer did, a mix blending, a smudge adding `s (1 - q)^2` over a disc whose radius is the processor's own, from the creature's size seen from the view. **Herds**
+  are noted by `detail()` (the herd's ground point and frame, the camera's axes in the ground's frame) and drawn as instances of twelve-face beast meshes in the models' pass (mode `herd`: the hide in the instance's tint, a face
+  lit by `0.12 + 0.95 |n . L|`, nine meshes for the legs' swing steps); where the pass is not sent or fails they are drawn late by the processor. **A shipyard ship's cockpit** is three meshes (plain, a built hull's textured plates, other plates) baked
+  once, drawn by the models' pass as instances whose frame is the ship's and whose eye is the seat's, each polygon turned to the eye in the shader (`F_TWO`), a strut's far face culled, a glow and a screen their own light, the light the
+  processor's `0.24 + 0.85 max(0, n . L) + lamp` as `amb + (1 - amb) sun lam`, in a depth range of its own (above every model of the world, its frame depth in front of any: the haze, the air and the depth of field leave it alone). The
+  racer's, the orb's and the saucer's cockpit views were already models of that pass with their screens as live textures sent when they change (`tests/cockpit-view.test.mjs`); the `last` group checks them for syncs and readbacks
+  (none). **The cab** (the helmet's visor, a skiff's struts and dash, the rover's cab with its aft camera and wave scanner): the game's own 2D drawing functions run on a recorder (`RecCtx`), whose polygons are ear clipped
+  into triangles in the angles of the reference picture (scaled by the view's focal length: at the reference lens a canvas pixel exactly), laid inside the frame by the card with their depth, the aft camera's small canvas an uploaded
+  texture, so bloom, FXAA and the palette see them (`pilot.js` draws them on the canvas after the frame only where the card did not). Still the processor's: a lens-bent *model*, points in a giant's air (the air fogs
+  each by one ray: `airDots`, `airGlows`), the far worlds' own specks (the worlds' pass), a cockpit when a black hole's lens keeps the models on the processor.
   **A giant's air and its lightning on the card** (stage 5d; `src/flight/gpu-air.js` (what the card is handed), `gpu-air-glsl.js` (the shaders), `gpu-air-draw.js` (the WebGL2 calls),
   `haze.js` `GiantAir.prepare`, `render-post.js`; `tests/gpu-giantair.test.mjs`; `node tools/gpu-parity.mjs giantair`; pictures, the processor's left and the card's right, `docs/gpu-giantair/`):
   any frame in a giant's air (Mavis 1102 from 600 km down to the deck and under it, aerostat, ships, creatures and storm included) stays on the card, `stats.gpuFrame.syncs` empty and no
@@ -753,7 +770,7 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   (a floor and ceiling in render-scale pixels, the falloff `0.7 (1 - q)^2 / (1 + 3 q)`). **Orbit lines and wells** are rings (a centre and two vectors: the card makes the segments), **beams, tracers and
   dust** world segments (mixed in or added), the **thrusters' glow** the same discs as before (now in every GPU frame, not only a race's); the **star's glare, flashes and a charging drive's glow** are
   glows in the world (the glare tested against the frame's depth at the star's pixel), the **tints** (a star skimmed, supercruise, a jump's flash) one pass over the frame from their numbers.
-  Only the explosions (`boom`) still go through a canvas. Gate: the one GPU frame, `o.post.overlays` / `o.post.creatures` not false, the particle and overlay drawers built (float targets);
+  (The explosions and a lens-bent streak went to the card in stage 5g, above.) Gate: the one GPU frame, `o.post.overlays` / `o.post.creatures` not false, the particle and overlay drawers built (float targets);
   otherwise the same drawers record blends and canvases as before. SwiftShader, 1x and 2x, ten scenes: syncs and readbacks none before and after; KB sent to the card a frame, 3,053 -> 779 (nine
   streaks at 1x; 11,384 -> 2,239 at 2x), 1,162 -> 727 (glare), 812 -> 474 (orbits), 1,095 -> 779 (beams), 693 -> 634 (creatures), about the same for halos (1,116 -> 1,163: a halo's 48 bytes against
   its few pixels); the processor's own ms in the layers and overlays 12.9 -> 0.8 (streaks), 5.5 -> 0.5 (orbits), 3.3 -> 2.5 (glare), 2.1 -> 0.5 (creatures). The card's frame is within 8 levels of the

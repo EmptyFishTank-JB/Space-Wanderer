@@ -14,7 +14,7 @@
 // canvases do (render.js overlays, streak), the same as before.
 
 /** The card's limits: more are dropped (the nearest recorded first). */
-export const OV = { streaks: 64, glows: 512, floats: 12 };
+export const OV = { streaks: 64, glows: 512, floats: 12, sparks: 4096, segs: 1024 };
 
 /** A streak's numbers, shared by the processor's and the card's: render.js streak(). */
 export const STREAK = { len0: 12, lenFast: 20, lenNear: 10, headR0: 2.4, headRNear: 1.6, headA: 0.95, tailA: 0.95, dim: [255, 255, 255], blue: [130, 170, 255], twoWide: 0.45, flecks: 3, fleckRate: 8, fleckP: 0.5 };
@@ -70,11 +70,14 @@ export function overLayers(base, layers) {
 export class OverlayList {
   constructor() {
     this.S = new Float64Array(OV.floats * 16); this.ns = 0; // streaks: [hx, hy, hz, fast][bx, by, bz, near][back?, 0, 0, 0]
-    this.G = new Float64Array(OV.floats * 64); this.ng = 0; // glows: [dx, dy, dz, r][R, G, B, alpha][test iz (-1: none), 0, 0, 0]
+    this.G = new Float64Array(OV.floats * 64); this.ng = 0; // glows: [dx, dy, dz, r][R, G, B, alpha][test iz (-1: none), over (1: laid over what is there, not added), 0, 0]
+    this.Sp = new Float64Array(OV.floats * 64); this.nsp = 0; // sparks (GPU stage 5g: an explosion's one-pixel points): [dx, dy, dz, alpha][R, G, B, 0][0, 0, 0, 0]
+    this.Sg = new Float64Array(OV.floats * 64); this.nsg = 0; // segments (an explosion's fragments' trails): [ax, ay, az, alpha][R, G, B, 0][bx, by, bz, 0]
     this.tint = null; this.view = null; this.dropped = 0;
+    this.lens = null; // a black hole's lens this frame (render.js lensFor: { cx, cy, L, reach, shadow } in the picture's own pixels), for the streaks it bends
   }
-  get empty() { return this.ns === 0 && this.ng === 0 && !this.tint; }
-  clear() { this.ns = 0; this.ng = 0; this.tint = null; this.dropped = 0; }
+  get empty() { return this.ns === 0 && this.ng === 0 && this.nsp === 0 && this.nsg === 0 && !this.tint; }
+  clear() { this.ns = 0; this.ng = 0; this.nsp = 0; this.nsg = 0; this.tint = null; this.dropped = 0; this.lens = null; }
   /** The frame's camera (world km axes), the picture's size, the lens' focal length and the clock (s: the streaks' flecks flicker eight times a second). */
   begin(cam, W, H, FOCAL, t = 0, scale = W / 320) { this.view = { p: cam.p, f: cam.f, r: cam.r, u: cam.u, W, H, FOCAL, t, scale }; }
   /** The eye-relative meters of a world point (km). */
@@ -85,22 +88,36 @@ export class OverlayList {
     return [(f[0] + r[0] * a + u[0] * b) / n, (f[1] + r[1] * a + u[1] * b) / n, (f[2] + r[2] * a + u[2] * b) / n];
   }
   /** A ship in supercruise: its head and the point behind it (eye-relative m; back null where it is behind the eye), how fast (0..1) and how near (0..1). */
-  streak(head, back, fast, near) {
+  streak(head, back, fast, near, bent = false) {
     if (this.ns >= OV.streaks) { this.dropped++; return; }
     if ((this.ns + 1) * OV.floats > this.S.length) { const g = new Float64Array(this.S.length * 2); g.set(this.S); this.S = g; }
     const o = this.ns++ * OV.floats, S = this.S;
     S[o] = head[0]; S[o + 1] = head[1]; S[o + 2] = head[2]; S[o + 3] = fast;
     S[o + 4] = back ? back[0] : 0; S[o + 5] = back ? back[1] : 0; S[o + 6] = back ? back[2] : 0; S[o + 7] = near;
-    S[o + 8] = back ? 1 : 0; S[o + 9] = 0; S[o + 10] = 0; S[o + 11] = 0;
+    S[o + 8] = back ? 1 : 0; S[o + 9] = bent ? 1 : 0; S[o + 10] = 0; S[o + 11] = 0; // (bent: seen through the lens, drawn by its own pass: gpu-overlays-glsl.js STREAK_BENT_FS)
   }
   /** A soft light at eye-relative meters P: radius r (render-scale pixels), color c (0..255), level a, added; testIz >= 0: shown only where the frame's depth at its pixel is no nearer than that (the star's glare). */
-  glow(P, r, c, a, testIz = -1) {
+  glow(P, r, c, a, testIz = -1, over = false) {
     if (this.ng >= OV.glows) { this.dropped++; return; }
     if ((this.ng + 1) * OV.floats > this.G.length) { const g = new Float64Array(this.G.length * 2); g.set(this.G); this.G = g; }
     const o = this.ng++ * OV.floats, G = this.G;
     G[o] = P[0]; G[o + 1] = P[1]; G[o + 2] = P[2]; G[o + 3] = r;
     G[o + 4] = c[0]; G[o + 5] = c[1]; G[o + 6] = c[2]; G[o + 7] = a;
-    G[o + 8] = testIz; G[o + 9] = 0; G[o + 10] = 0; G[o + 11] = 0;
+    G[o + 8] = testIz; G[o + 9] = over ? 1 : 0; G[o + 10] = 0; G[o + 11] = 0;
+  }
+  /** One pixel of light at eye-relative meters P (GPU stage 5g, an explosion's): c a added, where the projected point lands (the pixel the processor's rect took). */
+  spark(P, c, a) {
+    if (this.nsp >= OV.sparks) { this.dropped++; return; }
+    if ((this.nsp + 1) * OV.floats > this.Sp.length) { const g = new Float64Array(this.Sp.length * 2); g.set(this.Sp); this.Sp = g; }
+    const o = this.nsp++ * OV.floats, S = this.Sp;
+    S[o] = P[0]; S[o + 1] = P[1]; S[o + 2] = P[2]; S[o + 3] = a; S[o + 4] = c[0]; S[o + 5] = c[1]; S[o + 6] = c[2]; S[o + 7] = 0; S[o + 8] = 0; S[o + 9] = 0; S[o + 10] = 0; S[o + 11] = 0;
+  }
+  /** A line of light from eye-relative meters A to B: c a added along it, a pixel wide. */
+  seg(A, B, c, a) {
+    if (this.nsg >= OV.segs) { this.dropped++; return; }
+    if ((this.nsg + 1) * OV.floats > this.Sg.length) { const g = new Float64Array(this.Sg.length * 2); g.set(this.Sg); this.Sg = g; }
+    const o = this.nsg++ * OV.floats, S = this.Sg;
+    S[o] = A[0]; S[o + 1] = A[1]; S[o + 2] = A[2]; S[o + 3] = a; S[o + 4] = c[0]; S[o + 5] = c[1]; S[o + 6] = c[2]; S[o + 7] = 0; S[o + 8] = B[0]; S[o + 9] = B[1]; S[o + 10] = B[2]; S[o + 11] = 0;
   }
   /** The numbers of a frame's streak as the shader works them, for the tests: the head's pixel, the tail's unit direction and its length, in render-scale pixels (the view's own scale). */
   streakAt(i) {

@@ -64,6 +64,16 @@ open with what's wrong).
   ground's own world (`drawSteps` of a world the card did not take). **Still processor work, though no longer a readback:** a creature's *shape* is
   rasterized by the processor into the opaque layer (and its dots and glow are recorded as blends); moving the creatures' meshes into the models pass is the next step for them (a
   blend mode with an alpha in that pass would also do the faded ones there). Ships past six at once and their shadows over water stay as stage 5b left them.
+  **Stage 5g, the last processor-drawn parts of the flight frame (2026-12-16):** explosions (`boom`), a streak bent by a black hole's lens, specks and far points and a creature's dots and glow, the herds, a shipyard ship's cockpit, the
+  skiff's struts, the visor and the rover's cab are the card's, inside the one GPU frame (`src/flight/gpu-last*.js`, `cab-art.js`, `gpu-overlays*.js`, `gpu-models*.js`, hooks in `render.js`, `render-post.js`, `pilot.js`; the README has the design;
+  `tests/gpu-last.test.mjs` (21), `node tools/gpu-parity.mjs last`, pictures `docs/gpu-last/`). Gate `o.post.last` (parts by name in `o.post.lastOff`), each with the processor's drawer as the fallback. The racer's, orb's and saucer's cockpit views were
+  already models of the models' pass with live screens: the group checks them (no sync, no readback, before or after). SwiftShader, 1x / 2x, stage 5f -> now: syncs and readbacks none in every scene (the herd's has Earth's own `sea` sync, 1 -> 1, and its 1 readback);
+  KB uploaded a frame: explosion 1,003 -> 754 / 3,139 -> 2,119; lens 1,356 -> 457 / 5,406 -> 1,807; specks 640 -> 506 / 2,414 -> 1,864; herd 1,360 -> 1,392 / 4,060 -> 4,092 (a beast is a 48-byte instance); Kestrel's cockpit 1,193 -> 744 / 3,904 -> 2,104;
+  struts 778 -> 744, visor 778 -> 799, rover cab 778 -> 797 (the cab's triangles and the aft picture against nothing: the page's canvas was not counted); the racer, orb and saucer unchanged (already on the card). The processor's ms in the layers, overlays and the cab's recorder:
+  explosion 4.8 -> 1.6 / 11.5 -> 1.8, lens 2.9 -> 1.0 / 5.3 -> 1.2, Kestrel 2.5 -> 1.6 / 5.1 -> 0.9, herd 1.4 -> 0.2 / 1.1 -> 0.2, specks level (0.6). Within 8 levels of the processor's: 94.4 to 99.9% (the racer, orb and saucer 94.4 to 97.5%: the processor draws their light model of the cockpit),
+  the explosion 99.5% at 1x; at 2x the processor's own radii double (render.js `glowS` of a radius already in render pixels: left as it is), so the card's 2x frame is judged averaged down against its 1x (93%). Frame times are SwiftShader's only.
+  **Left:** a `lensFor`-bent *model* (ships near a black hole), points and smudges in a giant's air (still blends fogged by one ray each), the far worlds' own specks (the worlds' pass), the cab and cockpit when the frame's end or its models are the processor's.
+  **Decisions for the user:** (1) the processor's 2x explosions are twice too wide; the card's look is the 1x look at any scale: keep it? (2) a far station's speck is now depth tested (the processor showed it through nearer worlds); (3) the cab is fixed in the view's angles, so a wider lens widens it: pin it to the reference lens instead?
   **Stage 5f, the air's light on ships and creatures, per pixel (2026-12-16):** in a giant's air the models' fragment shader (`gpu-models-glsl.js`) takes each plainly lit pixel's light from the air at the surface point
   the pixel is: the star's light through the cloud over it (`AIRLIGHT.sunSteps` = 4 points up the star's way over 6 km of the air's scale, each a `sampleAt` of the march's own GLSL, then the tables' column from there),
   the glow of the cloud round it (the point's own scatter and the steps') and the lightning by each bolt's own place (`boltLights`: a segment in the camera's axes, `exp(-d / 5 km)`), so a hull is lit unevenly:
@@ -251,8 +261,7 @@ in the whole game, and what each would take (sizes are rough, a *step* being abo
   ground, the post effects, the frame's end, and (stage 5c) belt haze, lights, neutron jets, specks and dots, supercruise streaks. Still the processor's: **worlds the card did not take** (the ground's own
   world: `drawSteps`); **a giant's air** is the card's too (stage 5d: the march, the lightning and the fog by depth), what is left of it is the rings the ring pass cannot hold (the per-model light from the air is per pixel on the card since stage 5f); **the layers' own drawers**: the far stations' and ships' specks, the cockpit's struts and visor, the rocks' far points and the herds are *recorded* by the processor
   (`inOpaque`, `inBlend`) and replayed by the card (the creatures' shapes, the orbit lines and wells, the thrusters' glow, the beams, the dust, the halos, the streaks, the glare, the flashes and the tints are
-  the card's own since stage 5e, below); what is left to move is the cockpit's own mesh in the models pass and the specks as one points pass, the explosions (`boom`, still a canvas); ships' shadows over water and past six at once; `lensFor`'s bent models
-  (a black hole's lens bending ships) are drawn by the processor. One bug-class to keep in mind: every pass that reads the processor's raster first (`F.upload`) is a processor
+  the card's own since stage 5e, below); what is left is in the stage 5g note below (a `lensFor`-bent *model*, points in a giant's air); ships' shadows over water and past six at once. One bug-class to keep in mind: every pass that reads the processor's raster first (`F.upload`) is a processor
   frame in disguise; `stats.gpuFrame.syncs` and `readbacks` must stay at 0 for a flight frame, and a test should say so per scene.
 - **The interiors and the walking raster (stage 7)** (`src/walk/raster.js`, `render.js`, the rooms, crowd, furniture): a software rasterizer at the picture's size; the biggest piece left.
   Needs the models pass taking the interiors' meshes (they are polygon lists already), the lights as shader data (`lighting.js` has GLSL twins), ambient occlusion (`GpuPost.ao` exists
@@ -275,8 +284,6 @@ in the whole game, and what each would take (sizes are rough, a *step* being abo
 - **The sea's wave spectrum** (FFT): the open sea's waves are worked out by the processor's spectrum and the card draws the mesh with them in its vertex shader; moving the spectrum
   itself (an FFT in a few passes into a displacement texture) is the way to stop that, and is also what makes a long, high-resolution sea cheap. (The details are the sea stage's: to be
   confirmed with its author before it is scheduled.)
-- **Herds** (`src/flight/fauna/`, the ground's detail): grazing creatures drawn by the processor into the opaque layer. Same move as the other creatures' shapes: their meshes in the
-  models pass, their motion as per-instance data.
 
 **Stereo and VR readiness** (to be checked off before the first WebXR frame):
 - *Two views.* `SpaceRenderer.render(ctx, o)` draws one camera into one raster, with module-level `W`, `H` and `FOCAL` (render.js `setScale`) and a single centered principal point:

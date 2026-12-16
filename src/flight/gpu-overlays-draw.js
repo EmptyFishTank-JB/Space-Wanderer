@@ -5,7 +5,7 @@
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk } from '../render/gpu/context.js';
 import { frameOf } from '../render/gpu/frame.js';
 import { build } from '../render/gpu/compose-gl.js';
-import { STREAK_VS, STREAK_FS, GLOW_VS, GLOW_FS, TINT_VS, TINT_FS } from './gpu-overlays-glsl.js';
+import { STREAK_VS, STREAK_FS, STREAK_BENT_VS, STREAK_BENT_FS, GLOW_VS, GLOW_FS, SPARK_VS, SPARK_FS, TINT_VS, TINT_FS } from './gpu-overlays-glsl.js';
 import { OV, tintLayers } from './gpu-overlays.js';
 
 const MAX_FAILS = 3;
@@ -15,18 +15,18 @@ export class GpuOverlays {
     this.dev = dev; this.gen = dev.generation; this.fails = 0;
     if (dev.zMode !== 'float') throw new Error('the overlays want float render targets');
     this.prog = {};
-    for (const [n, vs, fs] of [['streak', STREAK_VS, STREAK_FS], ['glow', GLOW_VS, GLOW_FS], ['tint', TINT_VS, TINT_FS]]) {
+    for (const [n, vs, fs] of [['streak', STREAK_VS, STREAK_FS], ['bent', STREAK_BENT_VS, STREAK_BENT_FS], ['glow', GLOW_VS, GLOW_FS], ['spark', SPARK_VS, SPARK_FS], ['tint', TINT_VS, TINT_FS]]) {
       const p = build(gl, vs, fs, dev.zMode, `overlay ${n}`), loc = (u) => gl.getUniformLocation(p, u);
       gl.useProgram(p);
       if (loc('uBaseZ')) gl.uniform1i(loc('uBaseZ'), 0);
-      this.prog[n] = { p, u: { view: loc('uView'), f: loc('uF'), r: loc('uR'), u: loc('uU'), time: loc('uTime'), skim: loc('uSkim'), sup: loc('uSup'), flash: loc('uFlash') } };
+      this.prog[n] = { p, u: { view: loc('uView'), f: loc('uF'), r: loc('uR'), u: loc('uU'), time: loc('uTime'), skim: loc('uSkim'), sup: loc('uSup'), flash: loc('uFlash'), lens: loc('uLens'), lens2: loc('uLens2'), seg: loc('uSeg') } };
     }
     this.buf = gl.createBuffer(); this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
     for (let i = 0; i < 3; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 48, i * 16); gl.vertexAttribDivisor(i, 1); }
     gl.bindVertexArray(null);
     this.empty = gl.createVertexArray();
-    this.last = { streaks: 0, glows: 0, tint: false, draws: 0, bytes: 0 };
+    this.last = { streaks: 0, glows: 0, sparks: 0, segs: 0, bent: 0, tint: false, draws: 0, bytes: 0 };
   }
   /** The list's overlays blended into the frame. True once laid in; false (the frame untouched but for what is committed) where the card is lost or failed. */
   overlays(list) {
@@ -48,7 +48,7 @@ export class GpuOverlays {
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]); // (the depth stays what it was)
     gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-    let draws = 0, bytes = 0;
+    let draws = 0, bytes = 0, bent = 0;
     const set = (P) => {
       gl.useProgram(P.p); gl.uniform4f(P.u.view, v.W, v.H, v.FOCAL, v.scale);
       gl.uniform3fv(P.u.f, v.f); gl.uniform3fv(P.u.r, v.r); gl.uniform3fv(P.u.u, v.u);
@@ -56,14 +56,38 @@ export class GpuOverlays {
     };
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
     if (list.ns) {
-      const data = new Float32Array(list.S.subarray(0, list.ns * OV.floats));
-      set(this.prog.streak); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW); bytes += data.byteLength;
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, list.ns); draws++;
+      // (the streaks seen straight are one quad each over the head and tail; one bent by a black hole's lens, a pass over the frame with the lens turned round: the records carry the flag)
+      const all = list.S.subarray(0, list.ns * OV.floats), bentIdx = [];
+      for (let i = 0; i < list.ns; i++) if (all[i * OV.floats + 9] > 0.5 && list.lens) bentIdx.push(i);
+      const straight = bentIdx.length ? Array.from({ length: list.ns }, (_, i) => i).filter((i) => !bentIdx.includes(i)) : null;
+      if (!straight || straight.length) {
+        const rows = straight ? straight.flatMap((i) => Array.from(all.subarray(i * OV.floats, (i + 1) * OV.floats))) : null;
+        const data = new Float32Array(rows || all);
+        set(this.prog.streak); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW); bytes += data.byteLength;
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, data.length / OV.floats); draws++;
+      }
+      if (bentIdx.length) {
+        const data = new Float32Array(bentIdx.flatMap((i) => Array.from(all.subarray(i * OV.floats, (i + 1) * OV.floats))));
+        const L = list.lens, P = this.prog.bent;
+        set(P); gl.uniform4f(P.u.lens, L.cx, L.cy, L.L, L.reach); gl.uniform2f(P.u.lens2, L.shadow, 0);
+        gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW); bytes += data.byteLength;
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 3, bentIdx.length); draws++; bent = bentIdx.length;
+      }
     }
     if (list.ng) {
       const data = new Float32Array(list.G.subarray(0, list.ng * OV.floats));
       set(this.prog.glow); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW); bytes += data.byteLength;
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, list.ng); draws++;
+    }
+    if (list.nsp) {
+      const data = new Float32Array(list.Sp.subarray(0, list.nsp * OV.floats)), P = this.prog.spark;
+      set(P); gl.uniform1i(P.u.seg, 0); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW); bytes += data.byteLength;
+      gl.drawArraysInstanced(gl.POINTS, 0, 1, list.nsp); draws++;
+    }
+    if (list.nsg) {
+      const data = new Float32Array(list.Sg.subarray(0, list.nsg * OV.floats)), P = this.prog.spark;
+      set(P); gl.uniform1i(P.u.seg, 1); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW); bytes += data.byteLength;
+      gl.drawArraysInstanced(gl.LINES, 0, 2, list.nsg); draws++;
     }
     const T = list.tint;
     if (T && (T.skim || T.sup || T.flash > 0)) {
@@ -78,9 +102,9 @@ export class GpuOverlays {
     gl.disable(gl.BLEND);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     gl.bindVertexArray(null);
-    Fr.counts.uploads++; Fr.counts.px += list.ns + list.ng;
+    Fr.counts.uploads++; Fr.counts.px += list.ns + list.ng + list.nsp + list.nsg;
     Fr.commit();
-    this.last = { streaks: list.ns, glows: list.ng, tint: !!(T && (T.skim || T.sup || T.flash > 0)), draws, bytes };
+    this.last = { streaks: list.ns, glows: list.ng, sparks: list.nsp, segs: list.nsg, bent, tint: !!(T && (T.skim || T.sup || T.flash > 0)), draws, bytes };
     const err = gl.getError();
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the overlays`);
   }
@@ -90,8 +114,8 @@ export class GpuOverlays {
     Fr.size(4, 4);
     const R = { w: 4, h: 4, buf: new ArrayBuffer(64), depth: new Float32Array(16) };
     Fr.upload(R);
-    const l = { ns: 1, ng: 1, S: new Float64Array(12), G: new Float64Array(12), tint: { skim: { k: 1, hot: 0.5 }, sup: true, flash: 0.2 }, view: { W: 4, H: 4, FOCAL: 4, scale: 1, t: 0, f: [0, 0, 1], r: [1, 0, 0], u: [0, 1, 0] } };
-    l.S.set([0, 0, 100, 0.5, 0, 0, 80, 0.5, 1, 0, 0, 0]); l.G.set([0, 0, 100, 3, 255, 255, 255, 0.5, -1, 0, 0, 0]);
+    const l = { ns: 1, ng: 1, nsp: 1, nsg: 1, S: new Float64Array(12), G: new Float64Array(12), Sp: new Float64Array(12), Sg: new Float64Array(12), lens: { cx: 2, cy: 2, L: 2, reach: 6, shadow: 1 }, tint: { skim: { k: 1, hot: 0.5 }, sup: true, flash: 0.2 }, view: { W: 4, H: 4, FOCAL: 4, scale: 1, t: 0, f: [0, 0, 1], r: [1, 0, 0], u: [0, 1, 0] } };
+    l.S.set([0, 0, 100, 0.5, 0, 0, 80, 0.5, 1, 1, 0, 0]); l.G.set([0, 0, 100, 3, 255, 255, 255, 0.5, -1, 1, 0, 0]); l.Sp.set([0, 0, 100, 0.5, 255, 255, 255, 0, 0, 0, 0, 0]); l.Sg.set([0, 0, 100, 0.5, 255, 255, 255, 0, 0, 1, 100, 0]);
     this.draw(l);
     Fr.where = 'cpu';
   }
