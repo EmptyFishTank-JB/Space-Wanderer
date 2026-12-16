@@ -2638,13 +2638,15 @@ remove one, from 1 to 10; A adds one and wraps).
   one stretch each led by the hardpoint's number (`4`, `5 MC 2100`, `1 MN`), then any utility. The
   hardpoint dots on the reticle dim for a hardpoint that's on neither trigger. Changing group names what's on each
   ("Fire group B: 1: hardpoints 1, 2 · 2: nothing").
-- **Defaults**: group A has the combat weapons on 1 and the mining lasers on 2; group B has the mining lasers on 1 and
-  the rest on neither; a group you add has A's. A hardpoint you never set takes its group's default for what's on it, so a
-  new weapon lands on the trigger its group gives its kind; buying, selling or changing a weapon puts its hardpoint back to
-  that, and moving a weapon takes its setting along. Settings are kept per ship, in `profile.fireGroups[n].hp`.
-- **An older save's groups** are kept exactly as they were (each group's weapons on 1, 2 or neither, its mining laser
-  likewise, the utilities): with no per-hardpoint settings made up, every combat hardpoint takes the weapons' trigger and every
-  mining laser the mining laser's, which fires as it always did.
+- **Defaults**: every group is **clear**: every hardpoint is on `-` in every group, for a new ship, a bought one,
+  a new weapon (buying, selling or changing a weapon puts its hardpoint back to `-`; moving a weapon takes its setting
+  along) and a group you add. You assign the triggers yourself. With a trigger down and nothing on it, a note says so
+  and points to the menu ("Nothing on that trigger in fire group A: assign hardpoints in the ship panel (4), FUNCTIONS,
+  FIRE GROUPS"). Settings are kept per ship, in `profile.fireGroups[n].hp`.
+- **An older save's groups** are carried over, so nothing set up is lost: the first time a save is flown, each group's
+  setting for the weapons and for the mining laser (all the older groups had) becomes a setting for each hardpoint of each
+  ship in the career, the flown one and the stored ones, by what it carries (`adoptFireGroups` in `src/flight/loadout.js`);
+  the utilities are kept as they were. A save with nothing set has nothing to carry over and starts clear.
 
 In the code: `src/flight/firegroups.js` (the settings, `slotTrigger`, `cycleSlot`, `slotsOn`, and the menu's state
 machine `menuRows`, `menuKey`), `drawFireGroups` in `src/flight/panels.js`, the triggers (`heldNow`) and the menu's
@@ -3040,9 +3042,9 @@ watch at all but the hazardous ones, where nobody's coming to help. The
 pirates carry bounties. A site's dust glows toward the star: looking sunward through the rocks a haze brightens
 round it, the thicker the more rocks there are (a hazardous site's far more than a quiet ring's).
 
-To mine, fit a mining laser at outfitting (6,800 cr) on any hardpoint, switch to fire group B
-(`N`, X+RB; a new career's B has the mining lasers on 1, the right trigger; A has them on 2, the left) and hold the
-trigger the mining lasers are on, with the beam on a rock within 600 m. More than one mining laser breaks a rock faster. The prospector tells you
+To mine, fit a mining laser at outfitting (6,800 cr) on any hardpoint, pick a fire group
+(`N`, X+RB), put the mining laser's hardpoint on a trigger in the FIRE GROUPS menu (a group of its own for mining is handy)
+and hold that trigger with the beam on a rock within 600 m. More than one mining laser breaks a rock faster. The prospector tells you
 what the rock holds (bauxite, bertrandite, gallite, indite, silver, gold,
 palladium, osmium, platinum or painite, and how much), and every second and a
 half or so a fragment breaks off, until the rock is spent. The richer the

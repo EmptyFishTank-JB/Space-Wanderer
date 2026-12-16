@@ -3,9 +3,10 @@
 // the right trigger, the mouse's left button), 2 (the secondary: the left trigger) or neither ('-'). A weapon fires while
 // its trigger's held, whatever it is (a pulse laser, a beam, a kinetic gun, a mining laser: they're all hardpoints); a
 // utility goes off once, as its trigger goes down.
-// A hardpoint's own setting is kept per ship in the group (hp: { 'ship id:hardpoint id': 'P' | 'S' | '-' }). One with no
-// setting of its own takes its group's default for what it holds: `guns` (the combat weapons) or `mining` (the mining
-// lasers), as an older save kept them, so a new weapon on a hardpoint lands on the trigger its group gives its kind.
+// A hardpoint's own setting is kept per ship in the group (hp: { 'ship id:hardpoint id': 'P' | 'S' | '-' }). Every group
+// starts clear: a new ship, a bought one, a new weapon, all on '-' until the player sets them. An older save's groups
+// had a setting for the weapons as a class (`guns`) and the mining laser (`mining`): adoptLegacy turns those into a
+// setting for each hardpoint of each ship the save has, once, so what a player set up is kept.
 // Kept with the career (profile.fireGroups). Pure: no DOM.
 
 export const FG_MAX = 10;
@@ -18,10 +19,10 @@ export const FG_TRIGGER = { P: '1 (right trigger)', S: '2 (left trigger)', '-': 
 const ORDER = ['P', 'S', '-'];
 
 const blank = () => Object.fromEntries(FG_ITEMS.map(([k]) => [k, '-']));
-/** A new group: the combat weapons on 1, the mining lasers on 2, the utilities on neither. */
-export const newGroup = () => ({ ...blank(), guns: 'P', mining: 'S' });
-/** A new ship's: A the combat weapons on 1 and the mining lasers on 2; B the mining lasers on 1 and the rest on neither. */
-export const defaultGroups = () => [newGroup(), { ...blank(), guns: '-', mining: 'P' }];
+/** A new group: clear, every hardpoint and utility on neither trigger. */
+export const newGroup = () => blank();
+/** A new career's: groups A and B, both clear. */
+export const defaultGroups = () => [newGroup(), newGroup()];
 
 /**
  * A saved list made whole: one to ten groups, each with every item set (an older save's groups had only the weapons, and
@@ -40,7 +41,7 @@ export function normalizeGroups(list) {
 
 // ───────── each hardpoint on a trigger ─────────
 const hpKey = (shipId, slotId) => `${shipId || 'ship'}:${slotId}`;
-/** Where a hardpoint stands in a group: its own setting, else its kind's default; null where it holds nothing (item: the weapon, loadout.js weaponItem, or null). */
+/** Where a hardpoint stands in a group: its own setting, else '-' (or, for an older save not yet adopted, its class's setting); null where it holds nothing (item: the weapon, loadout.js weaponItem, or null). */
 export function slotTrigger(G, shipId, slot, item) {
   if (!G || !slot || !item) return null;
   const own = G.hp && G.hp[hpKey(shipId, slot.id)];
@@ -145,3 +146,21 @@ export function menuKey(st, k, env) {
   }
   return out;
 }
+
+/** Whether a list of groups still has the older, class-wide settings for the weapons or the mining laser. */
+export const hasLegacy = (groups) => groups.some((G) => G && (G.guns !== '-' || G.mining !== '-'));
+/**
+ * An older save's class-wide settings made over for one ship: each fitted hardpoint gets the trigger its group gave its kind
+ * (fitted: [{ slot, item }]). Call it for every ship, then clearLegacy. Returns whether it set anything.
+ */
+export function adoptLegacy(groups, shipId, fitted) {
+  let n = 0;
+  for (const G of groups) for (const { slot, item } of fitted) {
+    if (!item) continue;
+    const t = item.cls === 'mining' ? G.mining : G.guns;
+    if (t && t !== '-') { (G.hp || (G.hp = {}))[hpKey(shipId, slot.id)] = t; n++; }
+  }
+  return n > 0;
+}
+/** The class-wide settings dropped, once every ship has adopted them. */
+export function clearLegacy(groups) { for (const G of groups) { G.guns = '-'; G.mining = '-'; } }

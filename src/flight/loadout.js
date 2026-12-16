@@ -9,7 +9,7 @@
 // hardpoint's own size, and the mining laser where it was (ensureLoadout). Pure: no DOM.
 import { WEAPONS } from './weapons.js';
 import { hardpoints } from './hardpoints.js';
-import { clearAssign, moveAssign } from './firegroups.js';
+import { clearAssign, moveAssign, hasLegacy, adoptLegacy, clearLegacy } from './firegroups.js';
 
 export const SIZES = ['small', 'medium', 'large', 'huge'];
 /** What a size does: w (its damage and draw on the capacitor, against a small one's), price, rounds carried, and the power it draws, each against a small one's. */
@@ -241,7 +241,7 @@ export function buyWeapon(profile, slots, slotId, id, stock = null) {
   const cost = it.price - tradeIn(cur);
   if (profile.credits < cost) return 'Not enough credits';
   profile.credits -= cost;
-  o.hp[slotId] = it.id; clearMag(o, slotId); clearAssign(profile, slotId); // (a new weapon takes its group's default trigger)
+  o.hp[slotId] = it.id; clearMag(o, slotId); clearAssign(profile, slotId); // (a new weapon starts on neither trigger)
   return `Fitted: ${it.name}${cost < 0 ? `, ${cr(-cost)} back` : cost > 0 ? `, ${cr(cost)}` : ''}`;
 }
 /** Take a weapon off a hardpoint, for its trade-in. */
@@ -282,4 +282,22 @@ export function moveUtility(profile, from, to, mounts = 4) {
   if (o[b] && o[b] !== 'none') return 'That mount is taken';
   o[b] = o[a]; o[a] = 'none';
   return `Moved to utility mount ${to}`;
+}
+
+/**
+ * An older save's fire groups (a trigger for the weapons as a class, one for the mining laser) made over into a setting for each
+ * hardpoint of each ship the career has, the flown one and the stored ones, by what each carries. Once: the class settings are
+ * cleared. A save with nothing set has nothing to carry over. Returns whether there was something.
+ */
+export function adoptFireGroups(profile, typeOf, hp = hardpoints(null)) {
+  const groups = profile.fireGroups;
+  if (!Array.isArray(groups) || !hasLegacy(groups)) return false;
+  const fleet = profile.fleet || [], flown = fleet.find((s) => s.id === profile.shipId);
+  const ships = [{ id: profile.shipId, outfit: profile.outfit, type: flown ? flown.type : 'survey' }, ...fleet.filter((s) => s.id !== profile.shipId && s.outfit).map((s) => ({ id: s.id, outfit: s.outfit, type: s.type }))];
+  for (const sh of ships) {
+    const slots = slotsOf(typeOf(sh.type), hp), f = fitOf(sh.outfit, slots);
+    adoptLegacy(groups, sh.id, slots.map((slot) => ({ slot, item: weaponItem(f[slot.id]) })));
+  }
+  clearLegacy(groups);
+  return true;
 }

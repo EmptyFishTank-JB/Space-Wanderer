@@ -2,7 +2,7 @@
 // $PLAYWRIGHT or /opt/node-tools/node_modules/playwright), the survey ship fitted with a mix of weapons (a burst laser, a beam, a multi-cannon,
 // a pulse laser and two mining lasers), flown out of the station, the ship panel (4) opened on FUNCTIONS and the fire groups menu in it, walked
 // with the keys the controller sends (up, down, left, right, A, and the bumpers as Q/E). 3x (960x540). Writes docs/firegroups/:
-//   1-menu-group-a.png    the menu on group A with a mixed assignment (two hardpoints moved off their defaults)
+//   1-menu-group-a.png    the menu on group A with a mixed assignment (the burst laser and the mining lasers on 2, the beam and the multi-cannon on 1, the pulse laser on neither)
 //   2-menu-group-b.png    the same on group B (the mining lasers on 1, the rest on neither)
 //   3-hud-mixed.png       the flight HUD with the hardpoints out, group A's mixed assignment: its arcs left (1) and right (2) of the reticle
 //   4-hud-group-b.png     the HUD in group B
@@ -57,10 +57,13 @@ try {
   const at = await get(() => window.__pilot.panel.rows.findIndex((r) => r.id === 'fgMenu'));
   for (let i = 0; i < at; i++) await key('ArrowDown');
   await key('Enter');
-  // group A: hardpoint 3 (the burst laser) to the left trigger, hardpoint 6 (the pulse laser) to neither
-  await key('ArrowDown', 'ArrowDown', 'ArrowRight');
-  await key('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowRight');
-  await key('ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp'); // (the pick back up the list, on 2)
+  // every group starts clear; set them as a pilot would (A: the guns on 1 and 2, the mining lasers on 2; B: the mining lasers on 1), the row picked and A (Enter) pressed once for 1, twice for 2
+  const setRow = async (row, n) => { await get((r) => { window.__pilot.panel.sel = r; }, row); await key(...Array(n).fill('Enter')); };
+  for (const [row, n] of [[0, 2], [1, 2], [2, 2], [3, 1], [4, 1]]) await setRow(row, n); // (hardpoint 6, the pulse laser, stays on neither)
+  await key('tabNext');
+  for (const row of [0, 1]) await setRow(row, 1);
+  await key('tabPrev');
+  await get(() => { window.__pilot.panel.sel = 1; });
   await p.waitForTimeout(500); await shot('1-menu-group-a');
   await key('tabNext'); await p.waitForTimeout(500); await shot('2-menu-group-b');
   await key('tabPrev');

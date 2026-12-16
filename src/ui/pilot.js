@@ -97,7 +97,7 @@ import { ringAt, rocksNear, rockAt, sitesInSystem, INTENSITY } from '../flight/r
 import { rockContent, beamHit, MINE_S, MINE_RANGE, ORES } from '../flight/mining.js';
 import { zonesIn, CZ, newFight, shipLost, warIn } from '../flight/conflict.js';
 import { hardpoints, armament, muzzleAt } from '../flight/hardpoints.js';
-import { slotsOf, ensureLoadout, gunsOf, minersOf, gunNumbers, magsOf, stockAt, fitOf, weaponItem } from '../flight/loadout.js';
+import { slotsOf, ensureLoadout, gunsOf, minersOf, gunNumbers, magsOf, stockAt, fitOf, weaponItem, adoptFireGroups } from '../flight/loadout.js';
 import { newNav, levelOf, outfitNav, outfitDo, afterAct } from '../flight/outfitmenu.js';
 import { SUBS, subById, cycleSub, subView, applyDrives } from '../flight/subsys.js';
 import { MOUNTS, TURRET_MODES, TURRET_MODE_NAMES, WEAPONS, isKinetic, npcWeapon, lead, stepRounds, hardpointStep, angleOf, turnToward, clearOfHull, mountFace } from '../flight/weapons.js';
@@ -2698,7 +2698,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (sh.cellUntil > session.t) { sh.shield = Math.min(1, (sh.shield || 0) + (0.65 / CELL_S) * dt); sh.heatIn += HEAT.cell / CELL_S; }
     const hn = me ? heldNow() : null, grp = hn ? hn.ids : null; // (the hardpoints on the trigger or triggers held, per the fire group)
     triggerKit();
-    if (me && me.mode === 'normal' && (firing() || firing2()) && !grp && !(firing() && kitOn(groupNow(), 'P').length) && !(firing2() && kitOn(groupNow(), 'S').length)) sayOnce('notrig', `Nothing on that trigger in fire group ${FG_LETTERS[session.fireGroup || 0]}: the ship panel's functions set it`, 2);
+    if (me && me.mode === 'normal' && (firing() || firing2()) && !grp && !(firing() && kitOn(groupNow(), 'P').length) && !(firing2() && kitOn(groupNow(), 'S').length)) sayOnce('notrig', `Nothing on that trigger in fire group ${FG_LETTERS[session.fireGroup || 0]}: assign hardpoints in the ship panel (4), FUNCTIONS, FIRE GROUPS`, 3);
     // the hardpoints: firing (or the button) puts them out, and the guns fire once they are; the frame-shift drive and
     // a pad take them in; asked for in supercruise, the ship dropped out, and out they come
     if (grp != null && me.mode === 'normal' && !session.hardpoints && controls.hpTriggers !== false) { session.hardpoints = true; sound.play('gear', { k: 0.4 }); } // (unless the triggers are set to leave them: X only)
@@ -3454,7 +3454,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   const firing = () => !panel && !(session && session.fcam) && (mouseDown || (flying === 'ship' && !session.ship.gear && (cheld('ship.fire') || touch.fire))); // gear down, the triggers are for landing
   const firing2 = () => !panel && !(session && session.fcam) && flying === 'ship' && !session.ship.gear && cheld('ship.fire2');
   /** The fire groups (firegroups.js): up to ten, A to J, made whole from the save; and the one selected. */
-  const fireGroups = () => (profile.fireGroups = normalizeGroups(profile.fireGroups));
+  const fireGroups = () => { profile.fireGroups = normalizeGroups(profile.fireGroups); if (adoptFireGroups(profile, typeOf, HARDPOINTS)) save(); return profile.fireGroups; }; // (an older save's class-wide settings made over for each ship's hardpoints, once)
   const groupNow = () => { const L = fireGroups(); session.fireGroup = Math.min(session.fireGroup || 0, L.length - 1); return L[session.fireGroup]; };
   /** Every hardpoint of the ship flown with what it holds: [{ slot, item }] (item null: empty). */
   const fittedNow = () => { const slots = slotsFor(shipType()), f = fitOf(profile.outfit, slots); return slots.map((slot) => ({ slot, item: weaponItem(f[slot.id]) })); };
