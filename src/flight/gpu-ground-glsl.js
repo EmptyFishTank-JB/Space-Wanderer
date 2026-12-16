@@ -11,12 +11,13 @@ import { AIR_GLSL } from '../render/scatter.js';
 import { NEAR } from '../walk/raster.js';
 import { SH, GROUND_VEC4, TRIS, MAX_GRIDS, MAX_LAMPS, SHAPE_TINT, SHAPE_HEAD, MAX_FACETS } from './gpu-ground.js';
 import { GRAIN } from './grain.js';
+import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 const DEFS = [
   ...Object.entries(SH).filter(([k]) => k !== 'N').map(([k, v]) => `#define SH_${k} ${v}`),
   `#define GR_N ${GROUND_VEC4}`, `#define TRIS ${TRIS}`, `#define MAXG ${MAX_GRIDS}`, `#define MAXL ${MAX_LAMPS}`, `#define S_NEAR ${f(NEAR)}`, `#define GRAIN ${f(GRAIN)}`,
-  `#define SHAPE_TINT ${SHAPE_TINT}`, `#define SHAPE_HEAD ${SHAPE_HEAD}`, `#define MAXF ${MAX_FACETS}`,
+  `#define CLOUD_NODES ${CLOUD_NODES}.0`, `#define CLOUD_NODES_H ${CLOUD_NODES_H}.0`, `#define SHAPE_TINT ${SHAPE_TINT}`, `#define SHAPE_HEAD ${SHAPE_HEAD}`, `#define MAXF ${MAX_FACETS}`,
 ].join('\n');
 
 const HEAD = `#version 300 es
@@ -40,8 +41,31 @@ vec4 project(vec3 rel) {
 const vec4 GONE = vec4(0.0, 0.0, -2.0, 1.0);
 `;
 
+/** The pixel's own light in the rings' fragment shader (the card's only): each racer's lamp by cone and range and how squarely the surface faces it, at this pixel; the clouds' shadow (a coarse field by screen position) on the star's part. */
+const FX_PIXEL = `
+  int fl = int(uG[SH_VIEW].w + 0.5);
+  if ((fl & 2) != 0) {
+    vec2 cu = (gl_FragCoord.xy / uG[SH_VIEW].xy) * vec2(CLOUD_NODES, CLOUD_NODES_H);
+    float cl = texture(uCloud, (cu + 0.5) / (vec2(CLOUD_NODES, CLOUD_NODES_H) + 1.0)).r;
+    tint -= (1.0 - cl) * vSunK;
+  }
+  if ((fl & 1) != 0) {
+    int nl = int(uG[SH_NL].x + 0.5);
+    float lp = 0.0;
+    for (int l = 0; l < MAXL; l++) {
+      if (l >= nl) break;
+      vec4 a = uG[SH_LAMPS + 2 * l], b = uG[SH_LAMPS + 2 * l + 1];
+      vec3 v = vPos - a.xyz;
+      float dl = length(v);
+      if (dl > a.w || dl < 0.01) continue;
+      lp += b.w * lsRange(dl, a.w, 0.3) * lsCone(dot(v, b.xyz) / dl, 0.3125, 0.9375) * clamp(-dot(v, vN) / dl + 0.3, 0.0, 1.0);
+    }
+    tint += vLampK * lp;
+  }`;
+
 /** The rings' triangles. */
-export const GROUND_VS = `${HEAD}${PROJECT}
+/** The rings' vertex shader; fx: the lamps' pools and the clouds' shadows are the pixel's (the card's only: the fragment shader), the vertex keeps the star's and the haze. */
+export const groundVS = (fx) => `${HEAD}${PROJECT}
 uniform highp sampler2DArray uStat;  // RGBA32F, STAT_TEXELS wide, TRIS tall, a layer a ring
 uniform highp sampler2D uDyn;        // RGBA32F, DYN_TEXELS wide, MAXG * TRIS tall
 flat out vec3 vTint;
@@ -50,11 +74,12 @@ flat out vec4 vM;
 flat out float vMode;
 flat out vec2 vNeg;
 out vec2 vD;
+${fx ? 'flat out vec3 vSunK;\nflat out vec3 vLampK;\nflat out vec3 vN;\nout vec3 vPos;' : ''}
 void main() {
   int vid = gl_VertexID, tri = vid / 3, corner = vid - tri * 3, slot = gl_InstanceID;
   vec4 grid = uG[SH_GRIDS + slot];
   vec4 rec2 = texelFetch(uDyn, ivec2(2, slot * TRIS + tri), 0);
-  if (rec2.x < 0.5) { gl_Position = GONE; vTint = vec3(0.0); vBase = vec4(0.0); vM = vec4(0.0); vMode = 0.0; vNeg = vec2(0.0); vD = vec2(0.0); return; }
+  if (rec2.x < 0.5) { gl_Position = GONE; ${fx ? 'vSunK = vec3(0.0); vLampK = vec3(0.0); vN = vec3(0.0); vPos = vec3(0.0);' : ''} vTint = vec3(0.0); vBase = vec4(0.0); vM = vec4(0.0); vMode = 0.0; vNeg = vec2(0.0); vD = vec2(0.0); return; }
   int layer = int(grid.w + 0.5);
   vec4 s0 = texelFetch(uStat, ivec3(0, tri, layer), 0), s1 = texelFetch(uStat, ivec3(1, tri, layer), 0), s2 = texelFetch(uStat, ivec3(2, tri, layer), 0);
   vec3 nn = texelFetch(uStat, ivec3(3, tri, layer), 0).xyz, cc = texelFetch(uStat, ivec3(5, tri, layer), 0).xyz;
@@ -66,7 +91,9 @@ void main() {
   vec3 Lb = uG[SH_LB].xyz;
   float lam = dot(nn, Lb);
   float lit = 0.06 + lsSunSoft((lam * 1.2 - 0.09) / 1.05);
+  float sunT = lit - 0.06;
   int nl = int(uG[SH_NL].x + 0.5);
+  ${fx ? 'nl = 0;' : ''}
   for (int l = 0; l < MAXL; l++) {
     if (l >= nl) break;
     vec4 a = uG[SH_LAMPS + 2 * l], b = uG[SH_LAMPS + 2 * l + 1];
@@ -86,14 +113,15 @@ void main() {
     c = mix(c, uG[SH_HZC].xyz * hk, hz);
   }
   vTint = c;
+  ${fx ? 'vSunK = cc * sunT * (1.0 - hz); vLampK = cc * (1.0 - hz); vN = nn; vPos = cen + P;' : ''}
   vMode = (hz < 0.6 && s2.w < 0.5) ? 1.0 : 0.0;
   vBase = r0; vM = mm; vNeg = rec2.zw;
   vD = corner == 0 ? vec2(0.0) : (corner == 1 ? r1.xy : r1.zw);
   gl_Position = project(cen + P);
 }`;
 
-/** The grain, a pixel at a time. */
-export const GROUND_FS = `${HEAD}
+/** The grain, a pixel at a time (fx: with the racers' lamps' pools worked per pixel, and the clouds' shadow on the star's light). */
+export const groundFS = (fx) => `${HEAD}
 uniform highp sampler2D uBaseZ;
 uniform highp usampler2D uGrain;
 uniform highp usampler2D uBroad;
@@ -104,12 +132,15 @@ flat in vec4 vM;
 flat in float vMode;
 flat in vec2 vNeg;
 in vec2 vD;
+${fx ? 'flat in vec3 vSunK;\nflat in vec3 vLampK;\nflat in vec3 vN;\nin vec3 vPos;\nuniform highp sampler2D uCloud;' : ''}
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oDepth;
 void main() {
   ivec2 P = ivec2(gl_FragCoord.xy);
   float iz = gl_FragCoord.w;
   if (iz <= zDecode(texelFetch(uBaseZ, P, 0))) discard;
+  vec3 tint = vTint;
+  ${fx ? FX_PIXEL : ''}
   vec3 c;
   if (vMode > 0.5) {
     // the first grain by the triangle's own meters, the second over it at its own scale and turn: Raster.tri's texel and its (a * b) >> 7
@@ -119,12 +150,13 @@ void main() {
     float su = vBase.z + vM.x * vD.x + vM.y * vD.y, sv = vBase.w + vM.z * vD.x + vM.w * vD.y;
     int cx = int(floor(su)) & 63, cy = int(floor(sv)) & 63;
     dd = (dd * int(texelFetch(uBroad, ivec2(cx, cy), 0).r)) >> 7;
-    c = min(vec3(255.0), floor(vTint / 128.0 * float(dd)));
-  } else c = floor(clamp(vTint, 0.0, 255.0));
+    c = min(vec3(255.0), floor(tint / 128.0 * float(dd)));
+  } else c = floor(clamp(tint, 0.0, 255.0));
   oColor = vec4(c / 255.0, 1.0);
   oDepth = zEncode(iz);
   gl_FragDepth = iz / (1.0 + iz);
 }`;
+export const GROUND_VS = groundVS(false), GROUND_FS = groundFS(false);
 
 /** The rocks: an instance each, its facets from the shape table. */
 export const ROCK_VS = `${HEAD}${PROJECT}

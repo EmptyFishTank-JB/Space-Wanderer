@@ -9,12 +9,18 @@
  * pack (RGB to the raster's color) }. Returns how many lines and puffs were drawn (for the tests and the page's counters).
  */
 export function drawSpeedCues(o, env) {
-  const C = o.speedCues, { R, BL, W, H, FOCAL, pack } = env;
+  const C = o.speedCues, { R, BL, FX, W, H, FOCAL, pack } = env;
   if (!C) return { lines: 0, puffs: 0 };
   const { cam } = o, f = cam.f, r = cam.r, u = cam.u, col = R.color, dep = R.depth;
   const view = (P) => { const dx = (P[0] - cam.p[0]) * 1000, dy = (P[1] - cam.p[1]) * 1000, dz = (P[2] - cam.p[2]) * 1000; return [dx * r[0] + dy * r[1] + dz * r[2], dx * u[0] + dy * u[1] + dz * u[2], dx * f[0] + dy * f[1] + dz * f[2]]; };
   const add = (k, c, w) => { const p = col[k]; col[k] = pack([(p & 255) + c[0] * w, ((p >>> 8) & 255) + c[1] * w, ((p >>> 16) & 255) + c[2] * w]); };
   let nl = 0, np = 0;
+  if (FX) {
+    // (the card projects and draws them: gpu-fx.js FxList, from the camera's axes: nothing of the picture's size here)
+    for (const L of C.lines || []) { FX.line(L.a, L.b, L.c, L.w, L.fade !== false, 0.5); nl++; }
+    for (const Q of C.puffs || []) { FX.disc(Q.p, Q.r, Q.c, Q.a, 0.6, 60, 0.7, 1.4); np++; }
+    return { lines: nl, puffs: np };
+  }
   for (const L of C.lines || []) {
     let A = view(L.a), B = view(L.b);
     if (A[2] < 0.5 && B[2] < 0.5) continue;

@@ -143,7 +143,7 @@ export function packGround(c, view, plan, out = new Float32Array(GROUND_FLOATS))
   out.fill(0);
   const put = (j, a = 0, b = 0, d = 0, e = 0) => { const k = j * 4; out[k] = a; out[k + 1] = b; out[k + 2] = d; out[k + 3] = e; };
   const { body, eyeB, atmo, air } = c;
-  put(SH.VIEW, view.W, view.H, view.focal, 0);
+  put(SH.VIEW, view.W, view.H, view.focal, view.fx || 0); // (w: the card's own light, bit 1 the lamps' pools per pixel, bit 2 the clouds' shadows: gpu-ground-glsl.js)
   put(SH.CF, ...c.fB); put(SH.CR, ...c.rB); put(SH.CU, ...c.uB);
   put(SH.LB, c.Lb[0], c.Lb[1], c.Lb[2], atmo || 0);
   const here = !!(air && air.b === body);

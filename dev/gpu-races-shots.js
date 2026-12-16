@@ -19,7 +19,7 @@ export const IDLE = { steer: 0, throttle: 0, brake: 0, boost: false, drift: fals
 function framed(shot, S, gpu, tune) {
   S.gpuTrack = !!gpu; S.gpuTune = gpu ? tune : undefined; S.lastDt = 0;
   const v = S.view();
-  return { scene: shot.scene, sky: shot.sky, cam: v.cam, fov: v.fov, t: shot.t, wt: 0, craft: null, models: v.models, track: v.track, rocks: v.rocks, lamps: v.lamps || [], orbits: false, figures: false };
+  return { scene: shot.scene, sky: shot.sky, cam: v.cam, fov: v.fov, t: shot.t, wt: 0, craft: null, models: v.models, track: v.track, rocks: v.rocks, lamps: v.lamps || [], orbits: false, figures: false, ...(shot.cues ? { speedCues: v.speedCues, vel: [0, 0, 0] } : {}) }; // (cues: the speeder's dust, sprays and streaks too, for the effects' scenes: dev/gpu-fx-shots.js)
 }
 
 /** Put a ground or built or water racer on a point of its line, facing along it, riding the deck, the ground or the sea. */

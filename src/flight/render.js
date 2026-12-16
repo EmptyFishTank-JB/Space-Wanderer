@@ -457,7 +457,7 @@ export class SpaceRenderer {
   }
 
   /** The speeder's cues (the wakes' lines, the spray's puffs, the streaks): depth-tested into the raster, or noted for the card's frame to lay in (BL, render-post.js). */
-  speedCues(o) { drawSpeedCues(o, { R: this.R, BL: this.BL, W, H, FOCAL, pack, hash }); }
+  speedCues(o) { drawSpeedCues(o, { R: this.R, BL: this.BL, FX: this.FX, W, H, FOCAL, pack, hash }); }
 
   // ───────── the sky ─────────
   /** Inside a world's air: how much of the sky it fills, and its color. */
@@ -2320,7 +2320,9 @@ export class SpaceRenderer {
     const dt = this.plumeT != null ? Math.max(0, Math.min(0.1, t - this.plumeT)) : 0;
     this.plumeT = t;
     // one glowing disc, world km, its radius in m, added in where nothing nearer stands
+    const FXL = this.FX;
     const disc = (P, rm, c, a) => {
+      if (FXL) { FXL.disc(P, rm, c, a, 0.4, 70, 0.6, 1.6); return; } // (the card projects it: gpu-fx.js)
       const dx = (P[0] - cam.p[0]) * 1000, dy = (P[1] - cam.p[1]) * 1000, dz = (P[2] - cam.p[2]) * 1000;
       const z = dx * f[0] + dy * f[1] + dz * f[2];
       if (z < 0.4) return;

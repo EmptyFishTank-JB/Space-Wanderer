@@ -8,12 +8,13 @@
 // float render targets, or whose limits are too small, only loses the near ground.
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
-import { GROUND_VS, GROUND_FS, ROCK_VS, ROCK_FS, PLANT_VS, FLAT_FS } from './gpu-ground-glsl.js';
+import { GROUND_VS, GROUND_FS, groundVS, groundFS, ROCK_VS, ROCK_FS, PLANT_VS, FLAT_FS } from './gpu-ground-glsl.js';
+import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
 import { TRIS, STAT_TEXELS, DYN_TEXELS, MAX_GRIDS, MAX_ROCKS, MAX_PLANTS, MAX_SHAPES, LAYERS, SHAPE_W, INST_TEXELS, GROUND_FLOATS, MAX_FACETS, packGround, frameRecords, packShape, packRock, packPlant, ShapeTable } from './gpu-ground.js';
 import { grainFor, grainBroad, grainRock } from './grain.js';
 
 /** The program's samplers and the units they're bound to (the frame's own depth is the first). */
-export const GROUND_SAMPLERS = { uBaseZ: 0, uGrain: 1, uBroad: 2, uRockGrain: 3, uStat: 4, uDyn: 5, uShapes: 6, uRocks: 7, uPlants: 8 };
+export const GROUND_SAMPLERS = { uBaseZ: 0, uGrain: 1, uBroad: 2, uRockGrain: 3, uStat: 4, uDyn: 5, uShapes: 6, uRocks: 7, uPlants: 8, uCloud: 9 };
 const MAX_FAILS = 3;
 
 function shader(gl, type, src, mode, what) {
@@ -45,6 +46,15 @@ export class GpuGround {
       return p;
     };
     this.mesh = make(GROUND_VS, GROUND_FS, 'rings');
+    this.meshFx = make(groundVS(true), groundFS(true), 'rings (effects)');
+    this.cloudTex = (() => {
+      const t = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uCloud);
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, CLOUD_NODES + 1, CLOUD_NODES_H + 1);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      return t;
+    })();
     this.rocks = make(ROCK_VS, ROCK_FS, 'rocks');
     this.plants = make(PLANT_VS, FLAT_FS, 'plants');
     this.vao = gl.createVertexArray();
@@ -157,7 +167,19 @@ export class GpuGround {
       if (nr) { gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uRocks); gl.bindTexture(gl.TEXTURE_2D, this.rockTab); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, INST_TEXELS, nr, gl.RGBA, gl.FLOAT, this.rockBuf, 0); this.sent += nr * INST_TEXELS * 16; }
       if (np) { gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uPlants); gl.bindTexture(gl.TEXTURE_2D, this.plantTab); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, INST_TEXELS, np, gl.RGBA, gl.FLOAT, this.plantBuf, 0); this.sent += np * INST_TEXELS * 16; }
     }
-    packGround(c, view, { slots }, this.block);
+    // the card's own light (o.post.raceFx): the racers' lamps per pixel, the clouds' shadows from a coarse field (gpu-clouds.js)
+    const fx = run.fx || null;
+    let flags = 0;
+    if (fx && fx.lamps && c.lamps && c.lamps.length) flags |= 1;
+    if (fx && fx.cloud) {
+      flags |= 2;
+      gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uCloud); gl.bindTexture(gl.TEXTURE_2D, this.cloudTex);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, CLOUD_NODES + 1, CLOUD_NODES_H + 1, gl.RED, gl.UNSIGNED_BYTE, fx.cloud);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      this.sent += fx.cloud.byteLength;
+    }
+    packGround(c, { ...view, fx: fx ? flags : 0 }, { slots }, this.block);
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.block);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 5, this.ubo);
     this.sent += GROUND_FLOATS * 4;
@@ -172,14 +194,15 @@ export class GpuGround {
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.depthMask(true); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
     gl.bindVertexArray(this.vao);
     let draws = 0;
-    gl.useProgram(this.mesh);
+    gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uCloud); gl.bindTexture(gl.TEXTURE_2D, this.cloudTex);
+    gl.useProgram(fx ? this.meshFx : this.mesh);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, TRIS * 3, slots.length); draws++;
     if (nr) { gl.useProgram(this.rocks); gl.drawArraysInstanced(gl.TRIANGLES, 0, MAX_FACETS * 3, nr); draws++; }
     if (np) { gl.useProgram(this.plants); gl.drawArraysInstanced(gl.TRIANGLES, 0, 5 * 3, np); draws++; }
     gl.bindVertexArray(null);
     gl.disable(gl.DEPTH_TEST);
     Fr.commit();
-    this.last = { draws, bytes: this.sent, grids: slots.length, tris, rocks: nr, plants: np, layers: this.layerOwner.filter(Boolean).length };
+    this.last = { draws, bytes: this.sent, grids: slots.length, tris, rocks: nr, plants: np, fx: fx ? flags : 0, layers: this.layerOwner.filter(Boolean).length };
     this.uploads.frames++; this.uploads.bytes += this.sent;
     if (gl.isContextLost()) return false;
     if (!Fr.end(R, box)) return false;
