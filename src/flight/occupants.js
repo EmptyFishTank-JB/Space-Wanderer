@@ -1,12 +1,14 @@
-// The hover racer's cockpit and its pilot, as the race sessions hand them to the renderer (src/vehicles/cockpit.js has the meshes, the rigs and the poses; src/vehicles/screens.js the screens): for each racer
+// The cockpits and pilots of the craft that have them (the hover racer's and the orb's), as the race sessions hand them to the renderer (src/vehicles/cockpit.js has the meshes, the rigs and the poses, a craft's own each;
+// src/vehicles/screens.js the screens; src/vehicles/floats.js and boarding.js the orb's floating things and its boarding): for each racer
 // of a craft that has them, the models that go with its hull record,
 //   from outside   the cockpit and the pilot seated in it, both the light level for looking in through the canopy (a hull's canopy glass is left out then, the renderer drawing glass opaque), only
 //                  when the craft is big enough on the screen to make them out; the hull leaves out its own old `cockpit` part (the new one replaces it wherever it is drawn),
 //   the cockpit    the camera at the eye: the player's cockpit at its full level for the card and its light one for the processor (m.lodGpu, m.lodCpu: speedermesh.js picks by who draws it),
 //   view           its pilot without the head (the handover's hideInCockpitView), the screens live, the controls and the pilot's hands following the inputs.
 // Pure: no DOM.
-import { hasCockpit, pilotFor, occupantLod, OCCUPANT_PX, cockpitRig, pilotRig, controlsOf, poseWeights, cockpitTriangles, pilotTriangles } from '../vehicles/cockpit.js';
+import { hasCockpit, cockpitOf, pilotFor, occupantLod, OCCUPANT_PX, cockpitRig, pilotRig, chairOf, controlsOf, poseWeights, cockpitTriangles, pilotTriangles } from '../vehicles/cockpit.js';
 import { newScreens, drawScreens } from '../vehicles/screens.js';
+import { newFloats, stepFloats, floatSteps } from '../vehicles/floats.js';
 
 /**
  * The hull's parts left out wherever the new cockpit is drawn: the old inside (`cockpit`) and the canopy glass, which both rasters draw as an opaque flat patch (render.js: glass has no alpha),
@@ -15,6 +17,12 @@ import { newScreens, drawScreens } from '../vehicles/screens.js';
 export const SKIP_GLASS = ['cockpit', 'canopy_glass'];
 /** The same and the canopy frame, for the close pictures from beside the pilot (showCam.close: a cutaway, so the struts are not in front of the hands). */
 export const SKIP_BARE = ['cockpit', 'canopy_glass', 'canopy_frame'];
+/**
+ * The same for a craft's own cockpit: the hull parts its export says it replaces (`replaces`: the racer's `cockpit`; the orb's `cockpit` and `cabin`, the plain inside and the shell round it) and the canopy glass. The racer's
+ * is SKIP_GLASS as it was.
+ */
+export const skipGlassOf = (craft) => [...new Set([...cockpitOf(craft).replaces, 'canopy_glass'])];
+export const skipBareOf = (craft) => [...new Set([...skipGlassOf(craft), 'canopy_frame'])];
 /**
  * The hull's parts that are behind the canopy glass and so out of sight wherever the glass is drawn opaque (every hull's `canopy_glass` is: render.js and the card's shader give glass no alpha): the old inside
  * (`cockpit`: the seat, the console, the straps) and the sphere's `cabin` shell round it. A rival that is not among the nearest few (INTERIOR_MAX) leaves them out; the player's own craft keeps them.
@@ -33,10 +41,10 @@ export function interiorRacers(list, max = INTERIOR_MAX) {
 /** How far a rival's pilot turns his head into a bend (rad of the look's yaw for a full steer): he glances where he is going. */
 export const GLANCE = 0.45;
 /** The triangles the occupants of a racer cost seen from outside (the cockpit's light level and the pilot's): the tube's racer budget counts them. */
-export const outsideTriangles = () => cockpitTriangles(2) + pilotTriangles('pilot-m', 2);
+export const outsideTriangles = (craft) => cockpitTriangles(2, { craft }) + pilotTriangles('pilot-m', 2, craft);
 
 /** A session's own: the pilots by racer id, the player's screens. */
-export function newOccupants(seed, want = null) { return { seed, want, who: new Map(), screens: null }; }
+export function newOccupants(seed, want = null, o = {}) { return { seed, want, who: new Map(), screens: null, floats: new Map(), level: o.level || null }; }
 /** The pilot of a racer: the player's by the profile's choice (want) when it has one, else the seed; a rival's by the seed and its id. */
 export function pilotOf(O, r) {
   let w = O.who.get(r.id);
@@ -54,23 +62,44 @@ export function occupantModels(o, m) {
   const { O, r } = o;
   const cockpit = !!o.cockpit && r.player, detail = (cockpit || !!o.close) && hasCockpit(r.craft); // (close: a picture from beside the pilot, o.close from the show view's showCam: the full level and the live screens, the head still on)
   if (!detail && !(hasCockpit(r.craft) && o.px >= OCCUPANT_PX && (o.interior !== false || r.player))) {
-    if (!r.player && !o.close && !o.cockpit) m.skip = SKIP_HIDDEN; // (the glass is opaque: what is behind it cannot be seen)
+    // (a craft with its doors open shows its inside: the shell round it stays)
+    if (!r.player && !o.close && !o.cockpit && !(m.hrig && m.hrig.board)) m.skip = SKIP_HIDDEN; // (the glass is opaque: what is behind it cannot be seen)
     return [];
   }
-  const view = cockpit ? 'cockpit' : 'outside', who = pilotOf(O, r);
-  m.skip = o.close && !cockpit ? SKIP_BARE : SKIP_GLASS;
+  const view = cockpit ? 'cockpit' : 'outside', who = pilotOf(O, r), craft = r.craft, C = cockpitOf(craft);
+  m.skip = o.close && !cockpit ? skipBareOf(craft) : skipGlassOf(craft); // (the hull parts the craft's own cockpit replaces, its `replaces`, and the canopy glass)
   if (cockpit) m.lod = 1; // (the hull seen from inside: its light level, whatever draws it)
   const look = r.player ? o.look : { yaw: GLANCE * (o.ctl.steer || 0), pitch: 0 };
   const base = { fr: m.fr, p: m.p, f: m.f, r: m.r, u: m.u, burn: false, noShadow: true, ...(cockpit ? { sun: 0.85, amb: 0.6 } : detail ? { sun: 0.9, amb: 0.5 } : m.sun != null ? { sun: m.sun } : {}), ...(m.amb != null && !detail ? { amb: m.amb } : {}) };
   let screens = null;
   if (detail && r.player) {
-    if (!O.screens) O.screens = newScreens();
+    if (!O.screens) O.screens = newScreens(craft);
     screens = drawScreens(O.screens, o.hud, o.t || 0);
   }
+  // the things that float, where the cockpit has them (the orb's: the mug, the level, the compass, the garden's ball): stepped once a frame, from what the craft's physics give (o.cabin)
+  const ext = { board: m.board || null, floats: null };
+  if (detail && C.floats) ext.floats = floatSteps(C.floats, stepOf(O, craft, C, o, m));
   const lodGpu = occupantLod(detail ? 'cockpit' : 'outside', true), lodCpu = occupantLod(detail ? 'cockpit' : 'outside', false);
+  const crig = cockpitRig(o.ctl, craft, ext);
   return [
-    { id: `occ:${m.id}:cockpit`, mesh: 'cockpit', craft: r.craft, lodGpu, lodCpu, rig: cockpitRig(o.ctl), labels: true, seated: true, screens, ...base },
-    { id: `occ:${m.id}:pilot`, mesh: 'pilot', who, lodGpu, lodCpu, rig: pilotRig(who, poseWeights(o.ctl, look), view), ...base },
+    { id: `occ:${m.id}:cockpit`, mesh: 'cockpit', craft, lodGpu, lodCpu, rig: crig, labels: true, seated: true, screens, tint: m.tint || 0, level: O.level, ...base },
+    { id: `occ:${m.id}:pilot`, mesh: 'pilot', who, craft, lodGpu, lodCpu, rig: pilotRig(who, poseWeights(o.ctl, look), view, craft, chairOf(crig, craft)), ...base },
   ];
+}
+/**
+ * A craft's floats a step on (once for each time the clock reads: the same frame drawn twice does not move them twice): the state's output. o.cabin: { up (gravity's up in the cabin), acc (the acceleration), g } from the craft's physics;
+ * the star's direction in the cabin (for the compass) from where the model stands (m.p from the star, in the world's axes with m.f, m.r, m.u).
+ */
+function stepOf(O, craft, C, o, m) {
+  let S = O.floats.get(craft);
+  if (!S) { S = newFloats(C.floats); O.floats.set(craft, S); }
+  const t = o.t || 0;
+  if (S.t !== t) {
+    const cab = o.cabin || { up: [0, 0, 1], acc: [0, 0, 0], g: 3.7 }, d = Math.hypot(m.p[0], m.p[1], m.p[2]) || 1, sun = [-m.p[0] / d, -m.p[1] / d, -m.p[2] / d];
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    stepFloats(S, S.t < 0 ? 0 : t - S.t, { ...cab, sun: Math.hypot(dot(sun, m.f), dot(sun, m.r)) > 0.05 ? [dot(sun, m.f), dot(sun, m.r), dot(sun, m.u)] : null });
+    S.t = t;
+  }
+  return S.out;
 }
 export { controlsOf };

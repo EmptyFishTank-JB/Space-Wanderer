@@ -26,7 +26,9 @@ import { hash } from '../render/gfx.js';
 import { craftSpec, isVehicle, chaseHint, stepSwivel, screenLength, pickLod, triangleCount } from '../vehicles/model.js';
 import { newSkids, stepSkids, skidDrop } from '../vehicles/skids.js';
 import { viewsOf, airOf } from './racesession.js';
-import { hasCockpit, COCKPIT, EYE_PITCH } from '../vehicles/cockpit.js';
+import { hasCockpit, markersOf, EYE_PITCH } from '../vehicles/cockpit.js';
+import { boardOnModel } from '../vehicles/boarding.js';
+import { feltFrame } from '../vehicles/floats.js';
 import { newOccupants, occupantModels, controlsOf, outsideTriangles, INTERIOR_MAX } from './occupants.js';
 
 const D2R = Math.PI / 180;
@@ -126,7 +128,7 @@ export class TubeSession {
       if (!isVehicle(r.craft)) continue;
       let k = this.skids.get(r.id);
       if (!k) { k = newSkids(r.craft); this.skids.set(r.id, k); this.skidsOfC.set(r.c, k); }
-      stepSkids(k, dt, { go, finished: r.finished != null && !(r.after && afterOn(this.race)), speed: r.c.speed }); // (a player handed to the autopilot after the line keeps flying)
+      stepSkids(k, dt, { go, finished: r.finished != null && !(r.after && afterOn(this.race)), speed: r.c.speed, steer: r.c.steer, crash: r.c.crash > 0 }); // (a player handed to the autopilot after the line keeps flying)
       const sp = craftSpec(r.craft);
       r.c.radius = k.t >= 0.5 ? sp.radiusStowed : sp.radius;
     }
@@ -169,6 +171,11 @@ export class TubeSession {
     const A = this.axes(P.p[0], P.p[1]), sc = this.scene, fr = this.fr;
     return { p: toWorld(sc, fr, this.point(P.p)), f: dirToWorld(sc, fr, this.dir(P.f, A)), r: dirToWorld(sc, fr, this.dir(P.r, A)), u: dirToWorld(sc, fr, this.dir(P.u, A)) };
   }
+  /** What the cabin feels, for the things that float in it (src/vehicles/floats.js): gravity's up (the surface's) and the craft's acceleration, in the craft's own axes. */
+  cabinOf(c) {
+    const P = poseOf(c), vel = [c.fv[0] * c.v, c.fv[1] * c.v, c.fv[2] * c.v];
+    return feltFrame(this.felt || (this.felt = {}), { up: c.up, vel, f: P.f, r: P.r, u: P.u, dt: this.lastDt ?? 0.016, t: this.t, g: this.race.env.g });
+  }
   /** The craft's pose for drawing: a Blender-made craft pivots about its center of gravity, its origin the skids' (as RaceSession.modelPose). */
   modelPose(c, craft) {
     const sp = craftSpec(craft), P = poseOf(c);
@@ -209,7 +216,7 @@ export class TubeSession {
       if (this.showCam) { const at = (q) => v3.add(MP.p, v3.add(v3.add(v3.mul(MP.f, q[0]), v3.mul(MP.r, q[1])), v3.mul(MP.u, q[2]))); eye = at(this.showCam.eye); look = at(this.showCam.look); }
     } else if (hood) {
       const sp = craftSpec(this.craft), MP = this.modelPose(c, this.craft);
-      const at = cockpit ? COCKPIT.markers.eye : sp && sp.seat; // (the cockpit's eye marker: the same point as the racer's seat landmark)
+      const at = cockpit ? markersOf(this.craft).eye : sp && sp.seat; // (the cockpit's eye marker: the same point as the racer's seat landmark)
       const camAt = (q) => v3.add(MP.p, v3.add(v3.add(v3.mul(MP.f, q[0]), v3.mul(MP.r, q[1])), v3.mul(MP.u, q[2])));
       eye = sp ? v3.add(MP.p, v3.add(v3.add(v3.mul(MP.f, at[0]), v3.mul(MP.r, at[1])), v3.mul(MP.u, at[2]))) : v3.add(P.p, v3.add(v3.mul(P.f, 1.1), v3.mul(P.u, 0.85)));
       const lpe = lp + (cockpit ? EYE_PITCH : 0); // (the cockpit view rests tipped down a little)
@@ -263,6 +270,7 @@ export class TubeSession {
       if (veh) {
         m.craft = r.craft;
         const sk = this.skids.get(r.id); m.skid = sk ? sk.t : 0; // (the skids: 0 down .. 1 stowed)
+        boardOnModel(m, sk); // (the orb's doors, wing tips, chair and side jets: src/vehicles/boarding.js)
         const px = this.cam && this.fovRad ? screenLength(craftSpec(r.craft).length, v3.len(v3.sub(P.p, this.cam.p)) * 1000, this.fovRad) : 999;
         let lod = pickLod(px, this.lods.get(r.id) === 0 ? 0 : 1, r.player);
         this.lods.set(r.id, lod); m.lod = lod; m.px = px; m.swivel = this.swivel.get(r.id) || null;
@@ -275,7 +283,7 @@ export class TubeSession {
     for (const q of cand.sort((a, b) => a.d - b.d)) {
       const { r, m } = q;
       // (the cockpit and the pilot seated in it, src/flight/occupants.js: the player's in the cockpit view the full level with live screens; seen from outside the light one, counted in the rivals' triangles)
-      const occ = (interior = true) => occupantModels({ interior, O: this.occ, r, ctl: controlsOf(r.c, r.player ? this.input : null, m.skid), look: this.look, cockpit: cockpitView, close: this.viewName === 'show' && !!(this.showCam && this.showCam.close), hud: r.player && (cockpitView || this.viewName === 'show' && !!(this.showCam && this.showCam.close)) ? { ...hud, top: hud.top ?? r.c.P.top } : null, t: this.t, px: m.px }, m);
+      const occ = (interior = true) => occupantModels({ interior, O: this.occ, r, ctl: controlsOf(r.c, r.player ? this.input : null, m.skid), look: this.look, cockpit: cockpitView, cabin: r.player && cockpitView ? this.cabinOf(r.c) : null, close: this.viewName === 'show' && !!(this.showCam && this.showCam.close), hud: r.player && (cockpitView || this.viewName === 'show' && !!(this.showCam && this.showCam.close)) ? { ...hud, top: hud.top ?? r.c.P.top } : null, t: this.t, px: m.px }, m);
       if (r.player) { ownTris += q.tris; out.push(m); if (m.craft) out.push(...occ()); continue; }
       if (m.craft) {
         if (m.lod === 0 && rivalTris + q.tris > RACER_TRIS) { m.lod = 1; this.lods.set(r.id, 1); q.tris = triangleCount(r.craft, 1); m.tris = q.tris; }
@@ -284,8 +292,8 @@ export class TubeSession {
       }
       rivalTris += q.tris; out.push(m);
       if (m.craft) {
-        const room = inside < INTERIOR_MAX && rivalTris + outsideTriangles() <= RACER_TRIS * 2, O2 = occ(room); // (the nearest few only; the others have the opaque glass and the hull's parts behind it left out)
-        if (O2.length) { inside++; rivalTris += outsideTriangles(); }
+        const room = inside < INTERIOR_MAX && rivalTris + outsideTriangles(r.craft) <= RACER_TRIS * 2, O2 = occ(room); // (the nearest few only; the others have the opaque glass and the hull's parts behind it left out)
+        if (O2.length) { inside++; rivalTris += outsideTriangles(r.craft); }
         out.push(...O2);
       }
     }

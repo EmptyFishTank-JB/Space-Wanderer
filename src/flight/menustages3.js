@@ -43,7 +43,7 @@ const at3 = (b, q) => v3.add(v3.add(v3.mul(b.r, q[0]), v3.mul(b.f, q[1])), v3.mu
  * Liberties: the star is 35 km from the moon (a neutron star's own light would scour any moon that near), the moon is 19 km across
  * (Luna's face on a small world, a Phobos), the star 58 km from the camera and the moon 57 (a station farther than 90 km is only a speck),
  * the beams' turn, and the wind nebula's size (a torus 30 km across: a real one is light-years, and it is not there round a
- * pulsar so near a moon). Drawn on the CPU, on the GPU path too (the frame syncs to the CPU for a neutron star: render-post.js exotic).
+ * pulsar so near a moon). Drawn by the flight renderer's neutron star path (on the GPU path a pass of the one GPU frame since stage 5c: render-post.js neutronOnCard).
  */
 export const PULSAR_SHOT = {
   star: { at: [252, 108], D: 58 }, moon: { at: [176, 66], D: 57, R: 9.6 }, gap: 5,

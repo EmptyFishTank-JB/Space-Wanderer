@@ -38,6 +38,13 @@ export async function runModels({ browser, base, page, ready, want, scales, reps
   for (const r of out.results) if (r.cmp.first) console.log(`  first >8 at ${r.shot} ${r.s}x: pixel ${r.cmp.first[0]},${r.cmp.first[1]} cpu ${r.cmp.first[2]} gpu ${r.cmp.first[3]} z ${r.cmp.first[4]} vs ${r.cmp.first[5]}; alpha differs at ${r.cmp.alpha}`);
   const one = out.results.filter((r) => r.s === Math.min(...scales));
   if (one.length) console.log(`readbacks a frame, each shot (${fmt(Math.min(...scales), 0)}x): after (models in one pass) ${one.map((r) => `${r.shot} ${r.trips.readbacks}`).join(', ')}; before (models on the processor) ${one.map((r) => `${r.shot} ${r.trips.readbacksBefore}`).join(', ')}`);
+  // the glass's gloss on the card alone: against the processor with the gloss off the card is brighter over the glass (and nowhere darker); against the processor with it on, they agree
+  if (!own.length || own.some((w) => 'racercanopyclose'.includes(w.toLowerCase()) || 'racercanopy'.includes(w.toLowerCase()))) {
+    const g = await p.evaluate(() => window.parityModels.glassOnly());
+    const gOk = g.lifted > 100 && g.maxLift > 40 && g.onLe8 >= 98;
+    console.log(`${gOk ? 'ok  ' : 'FAIL'} the glass's gloss on the card alone (racerCanopyClose, 1x): against the processor with it off ${fmt(g.offLe8, 2)}% within 8 levels, the card brighter on ${g.lifted} pixels (largest lift ${fmt(g.maxLift, 0)} levels), ${g.darker} of them not lifted on the processor with it on; against the processor with it on ${fmt(g.onLe8, 2)}% within 8`);
+    failed ||= !gOk;
+  }
   // the card lost between frames
   const lost = await p.evaluate(() => window.parityModels.lost());
   const lostOk = lost.before.ok && lost.next.identical && !lost.next.ok && lost.decisionLost.reason === 'lost' && lost.decisionRestored.path === 'gpu' && lost.after.ok && lost.after.le8 >= 98 && lost.after.covXorPct <= 0.1;

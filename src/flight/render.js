@@ -30,6 +30,7 @@ import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, can
 import { isSpeedMesh, speedMeshOf } from './speedermesh.js';
 import { isVehicle, exhausts as vehicleExhausts, shadowTriangles, turnMatrix, turned, turnAbout, gearPose, gearPoint, gearDir } from '../vehicles/model.js';
 import { posePoly, hiddenBy } from '../vehicles/cockpit.js';
+import { hullPosePoly, jetPuffs } from '../vehicles/boarding.js';
 import { drawSpeedCues } from './speedcues.js';
 import { stationTextures, TEX_M } from './stationtex.js';
 import { groundGrids, CELLS, groundMemo, groundColor, cellTransform } from './ground.js';
@@ -44,7 +45,7 @@ import { GiantAir } from './haze.js';
 import { SeaPass, seaFar, cloudSheet, seaFarCtx, hazeBeta, hazeOver } from './sea-draw.js';
 const HZ3 = [0, 0, 0, 0];
 import { wetFrac, seaKOf, seaMaskOf } from './sea.js';
-import { coneFalloff, rangeFalloff, sunSoft, softOn, smoothstep, bayer } from './lighting.js';
+import { coneFalloff, rangeFalloff, sunSoft, softOn, smoothstep, bayer, glassGloss } from './lighting.js';
 import { giantField, flowFrame, unlitAt, GiantFace } from './giantflow.js';
 import { holeGas, makeView, traceRay, photonRing, reachB, reachOf, COMPANION_C, B_CRIT, jetAt, jetCurve, JET_LEN, JET_R0 } from './accretion.js';
 
@@ -625,10 +626,22 @@ export class SpaceRenderer {
       return;
     }
     // a neutron star: a hard blue-white point, and two jets out along its magnetic axis, sweeping round as it turns
+    // (on the graphics card, where it's chosen and can run: the jets and the glow in one pass, render-post.js; else here)
+    const N = this.neutronOf(o);
+    if (!this.neutronOnCard(o, N)) this.neutronDraw(N);
+    if (N.star) this.starAt = { x: N.star.sx, y: N.star.sy, r: 1, c: [190, 215, 255], k: -1, iz: 0 };
+  }
+  /**
+   * A neutron star's picture this frame, the same for the processor's drawing and the card's: the jets' clouds (each a soft disc: its middle, radius, strength and the
+   * depth it shows through: [{ px, py, rad, a, iz }], the far end of a jet first), their color, and the star: its glow and the pixel that is a hard white point (null
+   * where it is behind you).
+   */
+  neutronOf(o) {
+    const st = o.scene.star, { cam } = o, d = v3.sub(st.c, cam.p), z = v3.dot(d, cam.f);
     const spin = st.axis || [0, 0, 1], tilt = 0.42, w = st.b.spinS ? Math.min(3, TAU / Math.max(0.5, st.b.spinS * 6)) : 0.7;
     const e1 = v3.norm(v3.cross(spin, Math.abs(spin[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0])), e2 = v3.cross(spin, e1), a = o.t * w;
     const m = v3.norm(v3.add(v3.mul(spin, Math.cos(tilt)), v3.mul(v3.add(v3.mul(e1, Math.cos(a)), v3.mul(e2, Math.sin(a))), Math.sin(tilt))));
-    const len = 4e6, half = 0.16, c = [150, 190, 255], N = 46;
+    const len = 4e6, half = 0.16, c = [150, 190, 255], N = 46, discs = [];
     for (const sg of [1, -1]) {
       for (let i = N; i >= 1; i--) {
         const k = i / N, P = v3.add(st.c, v3.mul(m, sg * len * k * k)), q = v3.sub(P, cam.p), zq = v3.dot(q, cam.f);
@@ -636,16 +649,23 @@ export class SpaceRenderer {
         const px = W / 2 + (FOCAL * v3.dot(q, cam.r)) / zq, py = H / 2 - (FOCAL * v3.dot(q, cam.u)) / zq;
         const rad = Math.min(H * 0.6, Math.max(1.2, (FOCAL * len * k * k * half) / zq));
         if (px + rad < 0 || px - rad > W || py + rad < 0 || py - rad > H) continue;
-        this.cloud(px, py, rad, c, (0.5 - 0.42 * k) * (1 - Math.max(0, (rad - 60) / 200)), 0, 1 / (zq * 1000));
+        discs.push({ px, py, rad, a: (0.5 - 0.42 * k) * (1 - Math.max(0, (rad - 60) / 200)), iz: 1 / (zq * 1000) });
       }
     }
-    if (z > 0) {
-      const sx = W / 2 + (FOCAL * v3.dot(d, cam.r)) / z, sy = H / 2 - (FOCAL * v3.dot(d, cam.u)) / z, x = Math.floor(sx), y = Math.floor(sy);
-      this.cloud(sx, sy, 10 * SCALE, [200, 220, 255], 0.9);
-      if (x >= 0 && y >= 0 && x < W && y < H) { const k = y * W + x; this.R.color[k] = pack([255, 255, 255]); }
-      this.starAt = { x: sx, y: sy, r: 1, c: [190, 215, 255], k: -1, iz: 0 };
-    }
+    let star = null;
+    if (z > 0) { const sx = W / 2 + (FOCAL * v3.dot(d, cam.r)) / z, sy = H / 2 - (FOCAL * v3.dot(d, cam.u)) / z; star = { sx, sy, x: Math.floor(sx), y: Math.floor(sy), rad: 10 * SCALE, c: [200, 220, 255], a: 0.9 }; }
+    return { discs, c, star };
   }
+  /** A neutron star's jets, glow and hard point on the processor (neutronOf's numbers). */
+  neutronDraw(N) {
+    for (const d of N.discs) this.cloud(d.px, d.py, d.rad, N.c, d.a, 0, d.iz);
+    const s = N.star;
+    if (!s) return;
+    this.cloud(s.sx, s.sy, s.rad, s.c, s.a);
+    if (s.x >= 0 && s.y >= 0 && s.x < W && s.y < H) { const k = s.y * W + s.x; this.R.color[k] = pack([255, 255, 255]); }
+  }
+  /** A neutron star on the graphics card (render-post.js, with RENDERER on GPU and the one GPU frame): true once it's in the frame. Here, never: neutronDraw draws it. */
+  neutronOnCard() { return false; }
   /**
    * A black hole at (cx, cy), its lens reaching L px: the picture round it bent as a point mass bends light (each pixel
    * shows what lies L²/d nearer the middle: inside the ring, the far side mirrored), a black shadow in the middle and a
@@ -1957,11 +1977,12 @@ export class SpaceRenderer {
       const z = -v3.dot(d, cam.f);
       if (z <= 0.3) return;
       const x = Math.floor(W / 2 + (FOCAL * -v3.dot(d, cam.r)) / z), y = Math.floor(H / 2 - (FOCAL * -v3.dot(d, cam.u)) / z);
-      if (x < 0 || y < 0 || x >= W || y >= H || this.R.depth[y * W + x] > 1 / z) return;
+      if (x < 0 || y < 0 || x >= W || y >= H || (!this.BL && this.R.depth[y * W + x] > 1 / z)) return; // (in the card's frame the raster has no depth: the card tests it, BL below)
       const i = y * W + x, near = clamp01(1 - dm / 1600), a = Math.min(1, (0.25 + 0.75 * (m.glint || 0)) * (0.35 + 0.65 * near)) * faunaFade('glint', dm / 1000); // (and fading out at the last)
       const c = m.glint > 0.2 ? [255, 250, 225] : [170, 180, 190];
       // (in a giant's air, laid on once the air is: over what's seen past it, fogged by the air before it, airOver)
       if (this.airFrame) { this.airDots.push({ k: i, x, y, z, c, a }); return; }
+      if (this.BL) { this.BL.lerp(x, y, 1 / z, c, a); return; } // (recorded for the card's frame: laid over by depth there, render-post.js)
       const q = this.R.color[i], was = [q & 255, (q >>> 8) & 255, (q >>> 16) & 255];
       this.R.color[i] = pack(mix(was, c, a));
       return;
@@ -2049,11 +2070,16 @@ export class SpaceRenderer {
           const T = skids[p0.grp] || (skids[p0.grp] = gearPose(p0.sk, m.skid));
           p = { ...p0, pts: p0.pts.map((v) => gearPoint(T, v)), n: gearDir(T, p0.n) };
         }
-        if (m.rig && (p0.mvt || p0.bn)) {
+        if (m.rig && (p0.mvt || p0.bn || p0.xs)) {
           // a Blender-made cockpit's controls and its pilot's bones (src/vehicles/cockpit.js): turned as the rig the model carries has them; the pilot's head is left out in the cockpit view
           if (hiddenBy(p0, m.rig)) continue;
           const q2 = posePoly(p0, m.rig);
           if (q2) p = { ...p0, pts: q2.pts, n: q2.n };
+        }
+        if (m.hrig && (p0.xs || p0.jet)) {
+          // the orb's hull parts that board and burn (src/vehicles/boarding.js): its doors, wing tips and locks where the launch has them, a side jet's throat lit while it fires
+          const q2 = hullPosePoly(p0, m.hrig);
+          if (q2) p = { ...p, ...q2 };
         }
         if (HB && p0.grp) {
           // (someone else's: its pads up in flight, down in a station)
@@ -2082,7 +2108,11 @@ export class SpaceRenderer {
         else if (p.tag === 'padlight') c = m.pad === p.pad ? (((t * 8 + p.i) % 16) < 4 ? LIGHT.padLight : LIGHT.padDim) : mul(p.c, 0.45);
         else if (p.tag === 'roverHeadlight' && m.lights === false) c = mul(p.c, 0.12);
         else if (p.kind === 'lamp') c = modelLamp(p, m, t);
-        else if (p.kind === 'glass') c = mul(p.c, (LIGHT.glassBase + LIGHT.glassSun * Math.max(0, v3.dot(p.n || [0, 0, 1], L)) * sun) * env);
+        else if (p.kind === 'glass') {
+          // (a pane: the star's light and the surroundings', and the gloss on it, GLASS_SPEC: a glint where it mirrors the star to the eye, a faint rim; from the face's first point, as the card's shader has it)
+          const nn = p.n || [0, 0, 1], P0 = p.pts[0], V = v3.norm([q[0] - P0[0], q[1] - P0[1], q[2] - P0[2]]);
+          c = v3.add(mul(p.c, (LIGHT.glassBase + LIGHT.glassSun * Math.max(0, v3.dot(nn, L)) * sun) * env), glassGloss(nn, L, V, sun, env));
+        }
         else c = mul(p.c, amb + (1 - amb) * Math.max(0, v3.dot(p.n || [0, 0, 1], L)) * sun + (top && top * Math.max(0, v3.dot(p.n || [0, 0, 1], U))));
         // a derelict: its lights dead (a beacon now and then, red), its hull scorched dark
         if (m.dark) c = p.kind === 'lamp' ? (p.tag === 'beacon' && Math.sin(t * 1.1) > 0.85 ? LIGHT.derelictBeacon : LIGHT.derelictDead) : mul(c, LIGHT.darkHull);
@@ -2121,15 +2151,16 @@ export class SpaceRenderer {
    * light has been scattered on the way), not where something nearer's drawn over it.
    */
   glowSmudge(g, T) {
-    const C = this.R.color, D = this.R.depth, mask = this.airFrame ? this.airMask : null, s = g.a * SMUDGE * Math.pow(T, 0.4);
+    const C = this.R.color, D = this.R.depth, BL = this.BL, mask = this.airFrame ? this.airMask : null, s = g.a * SMUDGE * Math.pow(T, 0.4);
     if (s < 0.01) return;
     const r = Math.max(1.5 * SCALE, g.px * 0.8 + SCALE * (1.5 + 4 * (1 - T))), iz = 1 / Math.max(1, g.z - 20);
     const x0 = Math.max(0, Math.floor(g.x - r)), x1 = Math.min(W - 1, Math.ceil(g.x + r)), y0 = Math.max(0, Math.floor(g.y - r)), y1 = Math.min(H - 1, Math.ceil(g.y + r));
     for (let y = y0; y <= y1; y++)
       for (let x = x0; x <= x1; x++) {
         const q = ((x + 0.5 - g.x) ** 2 + (y + 0.5 - g.y) ** 2) / (r * r), k = y * W + x;
-        if (q >= 1 || (D[k] > iz && !(mask && mask[k]))) continue;
+        if (q >= 1 || (!BL && D[k] > iz && !(mask && mask[k]))) continue;
         const w = s * (1 - q) * (1 - q), p = C[k];
+        if (BL) { BL.add(x, y, iz, g.c, w); continue; } // (recorded for the card's frame, which tests the depth)
         C[k] = pack([(p & 255) + g.c[0] * w, ((p >>> 8) & 255) + g.c[1] * w, ((p >>> 16) & 255) + g.c[2] * w]);
       }
   }
@@ -2139,9 +2170,10 @@ export class SpaceRenderer {
    */
   faunaDot(m, d, cam, c, a) {
     const z = -v3.dot(d, cam.f), x = Math.floor(W / 2 + (FOCAL * -v3.dot(d, cam.r)) / z), y = Math.floor(H / 2 - (FOCAL * -v3.dot(d, cam.u)) / z);
-    if (x < 0 || y < 0 || x >= W || y >= H || this.R.depth[y * W + x] > 1 / z) return;
+    if (x < 0 || y < 0 || x >= W || y >= H || (!this.BL && this.R.depth[y * W + x] > 1 / z)) return;
     const k = y * W + x;
     if (this.airFrame) { this.airDots.push({ k, x, y, z, c, a }); return; }
+    if (this.BL) { this.BL.lerp(x, y, 1 / z, c, a); return; } // (recorded for the card's frame)
     const q = this.R.color[k];
     this.R.color[k] = pack(mix([q & 255, (q >>> 8) & 255, (q >>> 16) & 255], c, a));
   }
@@ -2151,15 +2183,9 @@ export class SpaceRenderer {
    * the air before it (airOver); else mixed in now. Only the patch of the screen it can cover is looked at.
    */
   faded(m, o, a) {
-    const { cam } = o, C = this.R.color, D = this.R.depth;
-    const d = v3.mul(v3.sub(cam.p, m.p), 1000), z = -v3.dot(d, cam.f), rad = meshRadius(m.sp, m.frame);
-    if (z <= -rad) return; // (behind you)
-    let x0 = 0, y0 = 0, x1 = W - 1, y1 = H - 1;
-    if (z > rad * 1.5) {
-      const cx = W / 2 + (FOCAL * -v3.dot(d, cam.r)) / z, cy = H / 2 - (FOCAL * -v3.dot(d, cam.u)) / z, pr = (FOCAL * rad) / (z - rad) + 2;
-      x0 = Math.max(0, Math.floor(cx - pr)); x1 = Math.min(W - 1, Math.ceil(cx + pr)); y0 = Math.max(0, Math.floor(cy - pr)); y1 = Math.min(H - 1, Math.ceil(cy + pr));
-      if (x0 > x1 || y0 > y1) return;
-    }
+    const { cam } = o, C = this.R.color, D = this.R.depth, P = this.fadedPatch(m, o);
+    if (!P) return;
+    const [x0, y0, x1, y1] = P;
     const n = (x1 - x0 + 1) * (y1 - y0 + 1);
     if (!this.fadeC || this.fadeC.length < n) { this.fadeC = new Uint32Array(n * 2); this.fadeD = new Float32Array(n * 2); }
     const sc = this.fadeC, sd = this.fadeD;
@@ -2172,6 +2198,19 @@ export class SpaceRenderer {
       if (this.airFrame) this.airDots.push({ k, x, y, z: 1 / iz, c, a });
       else C[k] = pack(mix([q & 255, (q >>> 8) & 255, (q >>> 16) & 255], c, a));
     }
+  }
+
+  /** The patch of the screen a creature can cover, [x0, y0, x1, y1] (all of it where the creature is close), or null where it is behind you or off the picture (faded, and the card's faded layer). */
+  fadedPatch(m, o) {
+    const { cam } = o, d = v3.mul(v3.sub(cam.p, m.p), 1000), z = -v3.dot(d, cam.f), rad = meshRadius(m.sp, m.frame);
+    if (z <= -rad) return null; // (behind you)
+    let x0 = 0, y0 = 0, x1 = W - 1, y1 = H - 1;
+    if (z > rad * 1.5) {
+      const cx = W / 2 + (FOCAL * -v3.dot(d, cam.r)) / z, cy = H / 2 - (FOCAL * -v3.dot(d, cam.u)) / z, pr = (FOCAL * rad) / (z - rad) + 2;
+      x0 = Math.max(0, Math.floor(cx - pr)); x1 = Math.min(W - 1, Math.ceil(cx + pr)); y0 = Math.max(0, Math.floor(cy - pr)); y1 = Math.min(H - 1, Math.ceil(cy + pr));
+      if (x0 > x1 || y0 > y1) return null;
+    }
+    return [x0, y0, x1, y1];
   }
 
   // ───────── shadows on the ground ─────────
@@ -2342,6 +2381,17 @@ export class SpaceRenderer {
           for (let i = 1; i <= np; i++) { const pp = v3.lerp(from, tail, i / np); trail.push({ p: pp, v, r: e.r, k: Math.min(1, k), age: (dt * (np - i)) / np, ...(X ? { fr: m.fr, lp: X.toLocal(pp), lv } : {}) }); }
         }
       });
+    }
+    // the orb's side jets (src/vehicles/boarding.js jetPuffs): a short pale puff from each that fires, none of the drives' trail
+    for (const m of o.models || []) {
+      if (m.burn === false || m.sc || m.dark || !m.hrig || !m.hrig.burning) continue;
+      if (v3.len(v3.sub(m.p, cam.p)) > 0.5) continue;
+      for (const j of jetPuffs(m)) {
+        const P = v3.add(m.p, v3.mul(v3.add(v3.add(v3.mul(m.f, j.p[0]), v3.mul(m.r, j.p[1])), v3.mul(m.u, j.p[2])), 0.001)), D = v3.add(v3.add(v3.mul(m.f, j.d[0]), v3.mul(m.r, j.d[1])), v3.mul(m.u, j.d[2]));
+        const L = j.r * (9 + 10 * j.k) * (0.9 + 0.1 * Math.sin(t * 53 + j.p[1] * 9));
+        disc(P, j.r * 3, [205, 230, 255], 0.55 * j.k);
+        for (let i = 1; i <= 5; i++) { const s = i / 5; disc(v3.add(P, v3.mul(D, (L * s) / 1000)), j.r * (3.2 - 1.9 * s), [215, 235, 255], 0.5 * j.k * (1 - 0.75 * s)); }
+      }
     }
     for (const q of trail) {
       const a = 1 - q.age / TRAIL_S;
@@ -2562,29 +2612,33 @@ export class SpaceRenderer {
    * further the eye's ray has to run through it (to what's drawn there, or HAZE.BELT_REACH km). Added light, over everything drawn.
    */
   beltHaze(o) {
-    const B = this.beltParams(o);
-    if (!B) return;
-    const R = this.R, dep = R.depth, by = R.bytes, c = B.c, w = R.w, h = R.h, F = R.focal;
+    const P = this.beltHazeOf(o);
+    if (!P) return;
+    const R = this.R, dep = R.depth, B = R.bytes, { Lf, Lr, Lu, c, g, ga, reach, dens } = P, w = R.w, h = R.h, F = R.focal;
     for (let y = 0; y < h; y++) {
       const dy = -(y + 0.5 - h / 2) / F;
       for (let x = 0; x < w; x++) {
-        const dx = (x + 0.5 - w / 2) / F, cT = (B.Lf + B.Lr * dx + B.Lu * dy) / Math.sqrt(1 + dx * dx + dy * dy);
+        const dx = (x + 0.5 - w / 2) / F, cT = (Lf + Lr * dx + Lu * dy) / Math.sqrt(1 + dx * dx + dy * dy);
         if (cT < 0.2) continue;
-        const k = y * w + x, z = dep[k] > 0 ? Math.min(B.reach, 1 / (dep[k] * 1000)) : B.reach;
-        const gl = HAZE.BELT_K * B.dens * (1 - Math.exp(-z / (B.reach / 3))) * (Math.pow(B.ga / (B.ga - 2 * B.g * cT), 1.5) - 1);
+        const k = y * w + x, z = dep[k] > 0 ? Math.min(reach, 1 / (dep[k] * 1000)) : reach;
+        const gl = HAZE.BELT_K * dens * (1 - Math.exp(-z / (reach / 3))) * (Math.pow(ga / (ga - 2 * g * cT), 1.5) - 1);
         if (gl < 0.002) continue;
         const i4 = k * 4;
-        by[i4] += c[0] * gl; by[i4 + 1] += c[1] * gl; by[i4 + 2] += c[2] * gl;
+        B[i4] += c[0] * gl; B[i4 + 1] += c[1] * gl; B[i4 + 2] += c[2] * gl;
       }
     }
   }
-  /** The belt haze's numbers (the CPU loop above and the card's pass, gpu-fx.js beltGain): null where the rocks are too few to show any. */
-  beltParams(o) {
+  /**
+   * The numbers of a belt's haze this frame, the same for the processor's loop and the card's pass (render-post.js): the density, the star's direction in
+   * the camera's axes (Lf, Lr, Lu), the dust's color, its forward-scattering asymmetry (g, ga), the reach. Null where the field is too thin to show.
+   */
+  beltHazeOf(o) {
     const dens = Math.min(1, o.rocks.length / HAZE.BELT_ROCKS);
     if (dens <= 0.01) return null;
-    const { cam } = o, st = o.scene.star ? o.scene.star.c : [0, 0, 0], Ld = v3.norm(v3.sub(st, cam.p));
-    const tn = o.rocks[0].tint || [150, 140, 128], g = GSCAT.BELT_DUST;
-    return { dens, Lf: v3.dot(Ld, cam.f), Lr: v3.dot(Ld, cam.r), Lu: v3.dot(Ld, cam.u), c: mix(tn, [255, 240, 220], 0.6), g, ga: 1 + g * g, K: HAZE.BELT_K, reach: HAZE.BELT_REACH };
+    const { cam } = o, st = o.scene.star ? o.scene.star.c : [0, 0, 0];
+    const Ld = v3.norm(v3.sub(st, cam.p)), Lf = v3.dot(Ld, cam.f), Lr = v3.dot(Ld, cam.r), Lu = v3.dot(Ld, cam.u);
+    const tn = o.rocks[0].tint || [150, 140, 128], c = mix(tn, [255, 240, 220], 0.6), g = GSCAT.BELT_DUST, ga = 1 + g * g;
+    return { dens, Lf, Lr, Lu, c, g, ga, reach: HAZE.BELT_REACH, K: HAZE.BELT_K };
   }
 
   // ───────── points of light ─────────
@@ -2663,10 +2717,7 @@ export class SpaceRenderer {
     const R = this.R, { cam } = o, dep = R.depth, B = R.bytes, hw = W / 2, hh = H / 2;
     const at = (x, y, z) => [((x + 0.5 - hw) / FOCAL) * z, ((hh - y - 0.5) / FOCAL) * z, z];
     for (const L of o.spots) {
-      const tc = L.c || [105, 98, 84], dw = v3.sub(L.p, cam.p);
-      const lp = [v3.dot(dw, cam.r) * 1000, v3.dot(dw, cam.u) * 1000, v3.dot(dw, cam.f) * 1000];
-      const ld = [v3.dot(L.d, cam.r), v3.dot(L.d, cam.u), v3.dot(L.d, cam.f)];
-      const izMin = 1 / (L.range + Math.hypot(lp[0], lp[1], lp[2])), co = Math.cos(L.outer), ci = Math.cos(L.inner);
+      const { tc, lp, ld, izMin, co, ci } = this.spotOf(L, cam);
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
         const k = y * W + x, iz = dep[k];
         if (iz <= izMin) continue;
@@ -2695,6 +2746,13 @@ export class SpaceRenderer {
         B[i4] += g * (tc[0] + B[i4] * 1.6) + bd; B[i4 + 1] += g * (tc[1] + B[i4 + 1] * 1.6) + bd; B[i4 + 2] += g * (tc[2] + B[i4 + 2] * 1.5) + bd;
       }
     }
+  }
+  /** One craft light's numbers in the camera's axes (meters), the same for the processor's loop and the card's pass (render-post.js): its tint, place (lp), aim (ld), the nearest depth it can reach (izMin), the cosines of its outer and inner angles. */
+  spotOf(L, cam) {
+    const tc = L.c || [105, 98, 84], dw = v3.sub(L.p, cam.p);
+    const lp = [v3.dot(dw, cam.r) * 1000, v3.dot(dw, cam.u) * 1000, v3.dot(dw, cam.f) * 1000];
+    const ld = [v3.dot(L.d, cam.r), v3.dot(L.d, cam.u), v3.dot(L.d, cam.f)];
+    return { tc, lp, ld, izMin: 1 / (L.range + Math.hypot(lp[0], lp[1], lp[2])), co: Math.cos(L.outer), ci: Math.cos(L.inner) };
   }
   /**
    * Night vision: what little light there is, amplified into green, with a grain to it, and every edge in the depth

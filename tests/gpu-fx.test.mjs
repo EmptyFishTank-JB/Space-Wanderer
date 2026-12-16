@@ -89,7 +89,7 @@ test('the list takes what the card holds and no more, and keeps the camera it wa
 test('the belt haze\'s gain is render.js beltHaze\'s loop: every pixel of a raster it hazes gets the light the loop adds, and none else', () => {
   const R = new SpaceRenderer(), rocks = Array.from({ length: 2000 }, () => ({ tint: [150, 140, 128] })) // (a belt's thousands: a race's few dozen rocks are 3% of the dust a belt has);
   const o = { cam, rocks, scene: { star: { c: [0.2, 0.1, 1] } } };
-  const B = R.beltParams(o);
+  const B = R.beltHazeOf(o);
   assert.ok(B && B.dens === 1);
   const w = 64, h = 36, F = 64, depth = new Float32Array(w * h), bytes = new Uint8ClampedArray(w * h * 4);
   for (let k = 0; k < w * h; k++) { depth[k] = k % 5 === 0 ? 0 : 1 / (5 + (k % 40)); bytes.set([30, 40, 50, 255], k * 4); }
@@ -102,7 +102,7 @@ test('the belt haze\'s gain is render.js beltHaze\'s loop: every pixel of a rast
     if (g > 0) lit++;
   }
   assert.ok(lit > 200, `the haze shows (${lit} pixels)`);
-  assert.equal(R.beltParams({ ...o, rocks: [{}] }), null, 'one rock is no belt');
+  assert.equal(R.beltHazeOf({ ...o, rocks: [{}] }), null, 'one rock is no belt');
 });
 
 test('the clouds\' shadow field is the sea\'s cloud function read at a coarse grid: a world with no clouds is lit everywhere, one under a deck of cloud is shaded in places, within the sea\'s own darkest (1 - 0.72)', async () => {

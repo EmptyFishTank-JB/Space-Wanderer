@@ -53,6 +53,17 @@ open with what's wrong).
   rover's cab drawn on the canvas after the flight frame, bloom, FXAA, sharpening and the palette do not see them (as the 5a palette did not). A picture that is not the
   flight frame's own (the camera feeds, the interior) still takes `app.js picturePasses` through a canvas read back. Next for the visible canvas: if the HUD ever moves to a
   canvas of its own above the page's, the film pass could draw to it from WebGL with no `drawImage`.
+  **Stage 5c, the flight frame's leftovers (2026-12-16):** a belt's haze, the lights' spotlights, a neutron star's jets, creatures and specks (and a creature partly out of the haze),
+  and 5 to 12 ships in supercruise are no longer a trip back to the processor: each is a pass or a layer of the one GPU frame (`src/render/gpu/leftovers-glsl.js`, `post-gl.js`
+  `beltHaze`/`spotlight`/`jets`, `compose-gl.js` `fade`; the gate in `render-post.js`: the frame has the post passes, `o.post.leftovers` is not false, and the leftovers' own
+  programs built; else the processor's loop as before, the frame brought back once). `tests/gpu-leftovers.test.mjs`, `node tools/gpu-parity.mjs leftovers`, pictures `docs/gpu-leftovers/`.
+  Syncs and readbacks per scene (SwiftShader, 1x and 2x alike): beltBelt, beltRocks, lightsStation, creatures and creaturesFaded 1 sync, 1 readback, 2 readPixels -> 0, 0, 0;
+  lightsStorm 2 -> 1 (the moon's ground is still `worlds ... (cpu)`); supercruise with six ships: the tail came back once -> none; jetsPulsar was already on the card's side of the frame
+  (nothing drawn there before it), so 0 -> 0 (the pass is what is checked). Against stage 5b's frame of the same scene: at most 1 level apart, 100% within 2. **Left of the brief:** a giant's
+  air and its lightning (`giantAir`, `airOver`, `drawBolts`: the haze march is a volume of its own, too big for this step; the tail is still the processor's there), and the
+  ground's own world and a giant you are down in (`drawSteps` of a world the card did not take). **Still processor work, though no longer a readback:** a creature's *shape* is
+  rasterized by the processor into the opaque layer (and its dots and glow are recorded as blends); moving the creatures' meshes into the models pass is the next step for them (a
+  blend mode with an alpha in that pass would also do the faded ones there). Ships past six at once and their shadows over water stay as stage 5b left them.
   **Stage 3a is ported as it was (2026-12-13):** next the user improves the water's surfaces and the storms (above all from afar) on the
   GPU: the shader is `src/flight/gpu-ocean-glsl.js`, its parity page `dev/gpu-parity.html`'s water worlds section (`node tools/gpu-parity.mjs ocean`).
 - **A 1080p option, later (the user's intent, not scheduled):** after stage 5. Build every GPU stage resolution-independent now
@@ -146,6 +157,63 @@ open with what's wrong).
 - [x] Controller button styles: Xbox, PlayStation (✕ ○ □ △, L1/R1/L2/R2), Switch (the face buttons as a diamond of
       rings, the one meant filled; L/R/ZL/ZR), generic (the diamonds by position, L1/R1); auto by the pad's name.
 - [x] The galaxy map names systems in full; hints and controls set apart with dots.
+
+## Everything on the GPU (for the Quest)
+
+The user's direction (2026-12-16): the game is GPU-first and is to run on a Quest 2 (stereo, high resolution: no processor drawing, no readbacks). **The processor renderer is
+now a legacy fallback, kept only while it costs nothing**: it is left working as it is, not extended and not made to match new card work; new effects are card-only; parity
+against it is kept only where it is cheap and catches a card bug. The aim is a GPU-only game with WebGL2 as the minimum and WebXR later. What is still drawn by the processor
+in the whole game, and what each would take (sizes are rough, a *step* being about what one of the stages above was):
+
+- **The flight frame** (`src/flight/render.js`, `render-post.js`). On the card now: worlds, giants, water worlds, rings, black holes, models and rocks, the race track, the near sea and
+  ground, the post effects, the frame's end, and (stage 5c) belt haze, lights, neutron jets, specks and dots, supercruise streaks. Still the processor's: **a giant's air and
+  lightning** (`giantAir`, `airOver`, `drawBolts`, `haze.js`: a volume march to a block of pixels laid over the frame; a step of its own, the pass and the cloud's lighting of ships
+  and creatures in it, which the processor does by fogging the layers; until then any frame in a giant's air ends on the processor); **worlds the card did not take** (the ground's own
+  world, a giant you are down in: `drawSteps`); **the creatures' shapes** (rasterized into a layer, laid in by depth: no readback but processor work: move `faunaMesh` into the models
+  pass); **the layers' own drawers**: the far stations' and ships' specks, the cockpit's struts and visor, the rocks' far points, the herds, the orbit lines and wells, the thrusters'
+  glow, the beams and the dust and the halos are *recorded* by the processor (`inOpaque`, `inBlend`) and replayed by the card: each should become an instanced draw (points and
+  discs are one pass already; the orbit lines want a line pass, the cockpit its own mesh in the models pass); ships' shadows over water and past six at once; `lensFor`'s bent models
+  (a black hole's lens bending ships) are drawn by the processor. One bug-class to keep in mind: every pass that reads the processor's raster first (`F.upload`) is a processor
+  frame in disguise; `stats.gpuFrame.syncs` and `readbacks` must stay at 0 for a flight frame, and a test should say so per scene.
+- **The interiors and the walking raster (stage 7)** (`src/walk/raster.js`, `render.js`, the rooms, crowd, furniture): a software rasterizer at the picture's size; the biggest piece left.
+  Needs the models pass taking the interiors' meshes (they are polygon lists already), the lights as shader data (`lighting.js` has GLSL twins), ambient occlusion (`GpuPost.ao` exists
+  and is checked on the flight frame's depth), fog; then no readback on foot. About two stages.
+- **The HUD and the panels** (`src/flight/hud*.js`, `hudtiles.js`, `panels.js`, the menus: 2D canvas, text and vector drawing): the cheapest way to the Quest is to keep them on 2D canvases
+  and put each on a quad in the world (a texture upload a frame or when it changes), which needs no new drawing code; the real work is making them legible at the headset's
+  pixel density and placing them in the cockpit. A full GPU HUD (glyph atlas, vector pass) is a later luxury.
+- **The galaxy and system maps** (`galview.js`, `sysmap`, `panels.js`): the faction bubbles' rays and the map geometry already have a card path (`src/render/gpu/bubbles-gl.js`,
+  `mapgeo-gl.js`) that reads the picture back into the map's canvas; the labels, lines and markers are canvas drawing. Take the rest of the map the same way as the HUD (a canvas as a
+  texture) first, then the lines and discs as instanced draws.
+- **`app.js picturePasses` and the page's canvas `drawImage`/readbacks** (`src/render/app.js`): the flight frame's picture effects are on the card inside the frame and its end is one
+  `drawImage` of the card's canvas; what still reads a canvas back is any picture that is not the flight frame's own (the camera feeds, the interior, the menu), where bloom,
+  FXAA, sharpening and the palette take `getImageData`. With the interior and the feeds on the card these go; the last `drawImage` goes when the picture is presented from WebGL
+  to the page or, on the Quest, to the XR layer's framebuffer.
+- **The camera feeds** (`src/render/feed.js`, the switcher): a second view of the world drawn to a canvas for a screen in the cockpit. Each is a flight frame at a small size: render it
+  with the card into a texture and use the texture on the screen (no canvas at all): this needs the frame to be more than one (below).
+- **Coasts and rivers on the ground and the sea** (`coast.js`, ground rings with water in them; the sea over a surveyed coast or shallows): the card's ground refuses a ring with
+  water in it and its sea does not draw over a surveyed coast, so Earth's lowlands are the processor's. A coast mask as a texture (a signed distance, made once per cell and kept)
+  read by both shaders; about one stage for the ground and one for the sea.
+- **The sea's wave spectrum** (FFT): the open sea's waves are worked out by the processor's spectrum and the card draws the mesh with them in its vertex shader; moving the spectrum
+  itself (an FFT in a few passes into a displacement texture) is the way to stop that, and is also what makes a long, high-resolution sea cheap. (The details are the sea stage's: to be
+  confirmed with its author before it is scheduled.)
+- **Herds** (`src/flight/fauna/`, the ground's detail): grazing creatures drawn by the processor into the opaque layer. Same move as the other creatures' shapes: their meshes in the
+  models pass, their motion as per-instance data.
+
+**Stereo and VR readiness** (to be checked off before the first WebXR frame):
+- *Two views.* `SpaceRenderer.render(ctx, o)` draws one camera into one raster, with module-level `W`, `H` and `FOCAL` (render.js `setScale`) and a single centered principal point:
+  a headset's eyes have an off-center projection and a different one each. Make the view a value handed to every pass (size, focal x and y, the principal point, the eye's pose) and
+  draw the frame twice (or once into a two-layer target with `OVR_multiview2` where there is one; a Quest 2 browser has it). The shaders already take the picture's size from the
+  frame and the focal length from a uniform, but several assume the middle of the picture is the axis (`W / 2`, `n * 0.5`): those become uniforms. Passes that gather a screen-space
+  neighbourhood (bloom, shafts, depth of field, occlusion) are per eye and must not read across the two.
+- *No 320 x 180 assumptions.* The GPU stages are written for any size (tests check a 1920 x 1080 frame); the processor's side and some canvases (the HUD, the overlays' canvases made at the
+  picture's size and uploaded each frame) are not. A Quest 2's eye is 1832 x 1920: the overlay canvases and layers that are uploaded each frame are the first cost, and the passes that sweep the
+  whole picture (every `framePass` ping-pongs two float targets) are a lot of bandwidth on a tile GPU: merge passes that can be merged (haze + shafts + fog in one), scissor each to its box,
+  and keep the depth as 16 bits where the encoding allows, before counting on 72 Hz. Fixed foveation will help the far field, not the full-screen passes.
+- *WebXR.* An `XRWebGLLayer`'s framebuffer replaces `present()`'s canvas (the last pass writes to it, no `drawImage`); the frame loop is `XRSession.requestAnimationFrame`, not the page's; the
+  head pose becomes `o.cam` for each eye, so the flight's camera (shake, camera lag, free cam) is a head-relative offset and its screen-space shake is turned off in VR; the 2D canvases (HUD,
+  panels) go on quads; the palette and film look are a flat-screen choice and drop out (the film look reads a canvas now). Input is the controllers' first (the game is controller-first: the
+  mapping exists), with hand tracking later.
+- *Where the cost is.* Everything the card draws costs per eye twice; the passes with a `for` over a march or a grid (giants' air, the sea, the black hole's gas) need a quality tier for VR.
 
 ## The main menu and the editor (planned 2026-12-08, in this order)
 
@@ -850,8 +918,9 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 
 - [x] **Opponents' cockpits only for the nearest two** *(done, 2026-12-16)*: of the rivals at least 56 px long only the nearest two (`INTERIOR_MAX`) draw the cockpit and the pilot; the others have the opaque canopy glass and a hull
       without the parts behind it (`SKIP_HIDDEN`: `cockpit`, `cabin`), on both rasters. Timed over a whole fixed-step race on SwiftShader (`node tools/opponent-cockpits-times.mjs`; `docs/opponent-cockpits/`): the rivals' models are
-      about 10% of the processor's frame and 2% of the card path's at the median, so the full-hull switch (`LOD.up` 120 px) is unchanged. Still to do: the same timing on a real card; a gloss on the glass (it is lit by the star
-      only, no highlight) in both rasters if wanted.
+      about 10% of the processor's frame and 2% of the card path's at the median, so the full-hull switch (`LOD.up` 120 px) is unchanged. Still to do: the same timing on a real card.
+- [x] **A gloss on opaque canopy glass** *(done, 2026-12-16)*: a sun glint (Blinn-Phong, feathered by `sunSoft`) and a faint sky rim on `glass` faces, `GLASS_SPEC` in `lighting.js`, on the processor and the card with the same numbers; `docs/glass-spec/`.
+      Still to do, if wanted: the same on the survey ship's and the stations' glass (they have their own light), and per-vertex normals so a curved canopy glints smoothly rather than a facet at a time.
 - [ ] **VR on the Meta Quest 2 (and other headsets)**: the game in stereo 3D with head tracking, the cockpit a place you
       sit in and look around. Today it already plays on the Quest as a big flat screen (the Quest Browser, a Bluetooth pad).
       For real VR:
@@ -999,3 +1068,9 @@ Their buttons are on the Controls screen already where noted; pressing them says
       the main menu, every option screen, CONTROLS and the pause menu. *(done, untested)* The main menu showed the
       browser's arrow too (the walking and passive menu rules out-ranked the hiding one); fixed in `src/ui/cursor.js`.
       *(done, untested)*
+
+- [x] The orb's new hull, cockpit, pilots and boarding (`assets/models/ORB_HANDOVER.md`): a second craft with a cockpit; floats, player color, boarding and side jets; on the card and the processor. *(done, untested on a real card; pictures in docs/orb/)*
+- [ ] The orb's clear panes (`hideWhenSeated`: garden bowl, water, ball glass, gyro glass) stay hidden until glass blends; then take them out of the list.
+- [ ] The orb has no eject action: `eject` and `eject_pull` poses (and the handle) are posable only; wire them when the game has one.
+- [ ] A menu row for the level option (`occ.level = 'ship'`), and for the player's craft color (the cockpit takes any tint the hull is given).
+- [ ] The boarding runs at 2.2 times real time to fit the grid's countdown; a longer grid (or a pre-race parked scene) would play it as modeled.

@@ -188,7 +188,7 @@ export async function installFxParity() {
     const B = { dens: 1, Lf: 0.95, Lr: 0.2, Lu: 0.2, c: [255, 240, 220], g: 0.6, ga: 1.36, K: 0.5, reach: 40, focal };
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { R.depth[y * w + x] = x < 24 ? 0 : 1 / (3 + x * 0.5); new Uint8Array(R.buf).set([30, 40, 50, 255], (y * w + x) * 4); }
     Fr.where = 'cpu'; Fr.deferred = true; Fr.upload(R);
-    X.belt(Fr, B);
+    X.beltHaze(Fr, B, focal);
     const px = Fr.capture(); Fr.deferred = false;
     let maxd = 0, changed = 0, bad = 0;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
