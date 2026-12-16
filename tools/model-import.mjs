@@ -309,6 +309,22 @@ function cockpitExtras(id, dir, g0, levels, partSets, matNames, files, read) {
       out.options = { level: { world: o.world, ship: { insteadOf: sh.insteadOf, turnsAs: sh.turnsAs, parts: sh.parts, lods: opt.map((g, k) => packLevel(g, matNames, `${id}/${names[k]}`, 'cockpit-option')) } } };
     } else out.options = { level: o };
   }
+  // the saucer's (SAUCER_HANDOVER.md): `spins` (parts that turn all the time, degrees a second by the throttle and the boost) and `swings` (parts that hang from a point along the felt pull, on a spring)
+  if (g0.spins) {
+    for (const s of g0.spins) {
+      s.parts.forEach((n) => need(n, `spins.${s.name}`));
+      const d = s.degreesPerSecond;
+      if (!vec3(s.point) || !vec3(s.axis) || !d || !['idle', 'full', 'boost'].every((k) => Number.isFinite(d[k]))) throw new Error(`${id}: spins.${s.name} needs a point, an axis and degreesPerSecond { idle, full, boost }`);
+    }
+    out.spins = g0.spins;
+  }
+  if (g0.swings) {
+    for (const s of g0.swings) {
+      s.parts.forEach((n) => need(n, `swings.${s.name}`));
+      if (!vec3(s.point) || !(s.max > 0) || !Array.isArray(s.spring) || s.spring.length !== 2 || !s.spring.every(Number.isFinite)) throw new Error(`${id}: swings.${s.name} needs a point, a max and a spring [stiffness, damping]`);
+    }
+    out.swings = g0.swings;
+  }
   // the cockpit's parts the boarding moves turn
   if (fs.existsSync(path.join(dir, 'boarding.json'))) {
     const b = JSON.parse(fs.readFileSync(path.join(dir, 'boarding.json'), 'utf8'));
@@ -408,10 +424,20 @@ export function importPilot(id, who, dir = path.join(root, 'assets', 'models', i
     for (const [bn, t] of Object.entries(pose)) { if (!seen.has(bn)) throw new Error(`${lab(0)}: morePose ${pn} turns a bone ${bn} that is not there`); if (!vec3(t.axis) || !Number.isFinite(t.deg)) throw new Error(`${lab(0)}: morePose ${pn}, bone ${bn}: an axis and degrees`); }
   }
   for (const k of [1, 2]) if (!same(levels[k].morePoses, g0.morePoses)) throw new Error(`${lab(k)}: has other morePoses than ${names[0]}`);
+  // (the saucer's `holds`, SAUCER_HANDOVER.md: while an input is on, the listed bones leave their steer poses for `up`, then `pulled`, with the control of the same name)
+  const holds = g0.holds || null;
+  for (const [hn, H] of Object.entries(holds || {})) {
+    if (!MOVE_INPUTS.includes(H.input)) throw new Error(`${lab(0)}: hold ${hn} follows an input ${H.input} that the game does not know`);
+    for (const bn of H.bones) {
+      if (!seen.has(bn)) throw new Error(`${lab(0)}: hold ${hn} names a bone ${bn} that is not there`);
+      for (const k of ['up', 'pulled']) { const t = H[k] && H[k][bn]; if (!t || !vec3(t.axis) || !Number.isFinite(t.deg)) throw new Error(`${lab(0)}: hold ${hn}.${k} has no axis and degrees for bone ${bn}`); }
+    }
+  }
+  for (const k of [1, 2]) if (!same(levels[k].holds, g0.holds)) throw new Error(`${lab(k)}: has other holds than ${names[0]}`);
   const moving = movingBones(bones, { ...g0.poses, ...more });
   if (moving.length > MOVING_LIMIT) throw new Error(`${id}/${who}: ${moving.length} bones move, over the ${MOVING_LIMIT} groups a mesh may keep apart on the card`);
   const model = {
-    id: who, name: g0.name, craft: id, units: g0.units, axes: g0.axes, bounds: g0.bounds, hideInCockpitView: g0.hideInCockpitView, bones, poses: g0.poses, ...(g0.morePoses ? { morePoses: g0.morePoses } : {}), moving,
+    id: who, name: g0.name, craft: id, units: g0.units, axes: g0.axes, bounds: g0.bounds, hideInCockpitView: g0.hideInCockpitView, bones, poses: g0.poses, ...(g0.morePoses ? { morePoses: g0.morePoses } : {}), ...(holds ? { holds } : {}), moving,
     materials, matNames, lods: levels.map((g, k) => packLevel(g, matNames, lab(k), 'pilot')),
     source: Object.fromEntries(files.map(([f, b]) => [f, sha1(b)])),
   };

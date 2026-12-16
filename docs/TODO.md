@@ -934,6 +934,8 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 
 ## Long-term goals
 
+- [x] **The saucer's cockpit, canopy, jets and pilots** *(done, 2026-12-16)*: `hover-saucer` is in `KITS` (the wheel, hand brake, pedals and skid lever; the canopy by the boarding clock; the side jets; the player's color) with the handover's new fields: the drive ring's `spins` (alias-guarded: nine vanes), the dice's `swings`, the pilot's `holds` (the right hand to the hand brake while drifting, a quaternion blend), `src/vehicles/motion.js`; `docs/saucer/`, `tests/saucer-cockpit.test.mjs`.
+      Still to do: the card shows glass opaque (the canopy glass is left out wherever the cockpit is drawn, so a closed canopy has only its frame in the cockpit view); the hand blend is a straight line between rest and full lock (up to 12 mm off the rim, the handover's known miss) and the female pilot's hand ends 2.4 cm short of the eject handle (nothing ejects yet: `eject` is posable only); the ring, the dice and the screens stand as modeled seen from outside.
 - [x] **Opponents' cockpits only for the nearest two** *(done, 2026-12-16)*: of the rivals at least 56 px long only the nearest two (`INTERIOR_MAX`) draw the cockpit and the pilot; the others have the opaque canopy glass and a hull
       without the parts behind it (`SKIP_HIDDEN`: `cockpit`, `cabin`), on both rasters. Timed over a whole fixed-step race on SwiftShader (`node tools/opponent-cockpits-times.mjs`; `docs/opponent-cockpits/`): the rivals' models are
       about 10% of the processor's frame and 2% of the card path's at the median, so the full-hull switch (`LOD.up` 120 px) is unchanged. Still to do: the same timing on a real card.

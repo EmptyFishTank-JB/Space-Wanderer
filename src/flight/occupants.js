@@ -6,9 +6,10 @@
 //   the cockpit    the camera at the eye: the player's cockpit at its full level for the card and its light one for the processor (m.lodGpu, m.lodCpu: speedermesh.js picks by who draws it),
 //   view           its pilot without the head (the handover's hideInCockpitView), the screens live, the controls and the pilot's hands following the inputs.
 // Pure: no DOM.
-import { hasCockpit, cockpitOf, pilotFor, occupantLod, OCCUPANT_PX, cockpitRig, pilotRig, chairOf, controlsOf, poseWeights, cockpitTriangles, pilotTriangles } from '../vehicles/cockpit.js';
+import { hasCockpit, cockpitOf, pilotFor, occupantLod, OCCUPANT_PX, cockpitRig, pilotRig, chairOf, controlsOf, poseWeights, cockpitTriangles, pilotTriangles, holdsOf } from '../vehicles/cockpit.js';
 import { newScreens, drawScreens } from '../vehicles/screens.js';
 import { newFloats, stepFloats, floatSteps } from '../vehicles/floats.js';
+import { newMotion, stepMotion, motionSteps, newHolds, stepHolds, holdBlend } from '../vehicles/motion.js';
 
 /**
  * The hull's parts left out wherever the new cockpit is drawn: the old inside (`cockpit`) and the canopy glass, which both rasters draw as an opaque flat patch (render.js: glass has no alpha),
@@ -44,7 +45,7 @@ export const GLANCE = 0.45;
 export const outsideTriangles = (craft) => cockpitTriangles(2, { craft }) + pilotTriangles('pilot-m', 2, craft);
 
 /** A session's own: the pilots by racer id, the player's screens. */
-export function newOccupants(seed, want = null, o = {}) { return { seed, want, who: new Map(), screens: null, floats: new Map(), level: o.level || null }; }
+export function newOccupants(seed, want = null, o = {}) { return { seed, want, who: new Map(), screens: null, floats: new Map(), motion: new Map(), holds: new Map(), level: o.level || null }; }
 /** The pilot of a racer: the player's by the profile's choice (want) when it has one, else the seed; a rival's by the seed and its id. */
 export function pilotOf(O, r) {
   let w = O.who.get(r.id);
@@ -77,14 +78,34 @@ export function occupantModels(o, m) {
     screens = drawScreens(O.screens, o.hud, o.t || 0);
   }
   // the things that float, where the cockpit has them (the orb's: the mug, the level, the compass, the garden's ball): stepped once a frame, from what the craft's physics give (o.cabin)
-  const ext = { board: m.board || null, floats: null };
+  const ext = { board: m.board || null, floats: null, motion: null, hold: null };
   if (detail && C.floats) ext.floats = floatSteps(C.floats, stepOf(O, craft, C, o, m));
+  // the saucer's drive ring and dice (spins, swings: the cockpit view and the close pictures only; seen from outside they stand as modeled), and the pilot's hand that leaves the wheel for the hand brake (holds, any pilot in view)
+  if (detail && (C.spins || C.swings)) ext.motion = motionSteps(C, stepMotionOf(O, m, C, o));
+  const holds = holdsOf(craft), hstate = holds ? stepHoldsOf(O, r, holds, o) : null, hold = hstate ? Object.fromEntries(Object.entries(hstate).map(([k, st]) => [k, holdBlend(st)])) : null;
+  if (hold) ext.hold = Object.fromEntries(Object.entries(hold).map(([k, h]) => [k, h.b]));
   const lodGpu = occupantLod(detail ? 'cockpit' : 'outside', true), lodCpu = occupantLod(detail ? 'cockpit' : 'outside', false);
   const crig = cockpitRig(o.ctl, craft, ext);
   return [
     { id: `occ:${m.id}:cockpit`, mesh: 'cockpit', craft, lodGpu, lodCpu, rig: crig, labels: true, seated: true, screens, tint: m.tint || 0, level: O.level, ...base },
-    { id: `occ:${m.id}:pilot`, mesh: 'pilot', who, craft, lodGpu, lodCpu, rig: pilotRig(who, poseWeights(o.ctl, look), view, craft, chairOf(crig, craft)), ...base },
+    { id: `occ:${m.id}:pilot`, mesh: 'pilot', who, craft, lodGpu, lodCpu, rig: pilotRig(who, poseWeights(o.ctl, look), view, craft, chairOf(crig, craft), hold), ...base },
   ];
+}
+/** A racer's spins and swings a step on (once for each time the clock reads): the throttle and the boost from its controls, the cabin's pull from the craft's physics where there is one (o.cabin). */
+function stepMotionOf(O, m, C, o) {
+  let S = O.motion.get(m.id);
+  if (!S) { S = newMotion(C); O.motion.set(m.id, S); }
+  const t = o.t || 0;
+  if (S.t !== t) { stepMotion(S, C, S.t < 0 ? 0 : t - S.t, { thr: o.ctl.throttle || 0, boosting: !!o.ctl.boost, cabin: o.cabin || null }); S.t = t; }
+  return S.out;
+}
+/** A racer's pilot holds a step on (once for each time the clock reads): { name: { a, b } } as stepped (the raw phases). */
+function stepHoldsOf(O, r, H, o) {
+  let S = O.holds.get(r.id);
+  if (!S) { S = newHolds(H); O.holds.set(r.id, S); }
+  const t = o.t || 0;
+  if (S.t !== t) { stepHolds(S, H, S.t < 0 ? 0 : t - S.t, o.ctl); S.t = t; }
+  return S.by;
 }
 /**
  * A craft's floats a step on (once for each time the clock reads: the same frame drawn twice does not move them twice): the state's output. o.cabin: { up (gravity's up in the cabin), acc (the acceleration), g } from the craft's physics;

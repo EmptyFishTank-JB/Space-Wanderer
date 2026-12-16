@@ -31,11 +31,11 @@ const warm = (rs, n = 40, inp = IDLE) => { for (let i = 0; i < n; i++) rs.step(1
 
 test('the camera button goes round chase, cockpit, close, hood for a craft with a cockpit and skips the cockpit for the others', () => {
   assert.deepEqual(VIEWS, ['chase', 'cockpit', 'close', 'hood']);
-  assert.deepEqual(viewsOf('hover-racer'), VIEWS); assert.deepEqual(viewsOf('hover-saucer'), ['chase', 'close', 'hood']);
+  assert.deepEqual(viewsOf('hover-racer'), VIEWS); assert.deepEqual(viewsOf('placeholder'), ['chase', 'close', 'hood']); // (the saucer has a cockpit now: the craft without one is the placeholder)
   for (const mk of [() => ground('hover-racer'), () => tube()]) { const rs = mk(); assert.deepEqual([rs.cycleView(), rs.cycleView(), rs.cycleView(), rs.cycleView()], ['cockpit', 'close', 'hood', 'chase']); }
-  const sa = ground('hover-saucer'); assert.deepEqual([sa.cycleView(), sa.cycleView(), sa.cycleView()], ['close', 'hood', 'chase']);
+  const sa = ground('placeholder'); assert.deepEqual([sa.cycleView(), sa.cycleView(), sa.cycleView()], ['close', 'hood', 'chase']); // (the saucer has a cockpit now: the craft without one is the placeholder)
   // (a craft without a cockpit asked for the cockpit view: the hood's, the craft hidden)
-  const odd = ground('hover-saucer', { view: 'cockpit' }); const v = warm(odd);
+  const odd = ground('placeholder', { view: 'cockpit' }); const v = warm(odd); // (the saucer has a cockpit now: the craft without one is the placeholder)
   assert.ok(!v.models.some((m) => m.id === 'race:you') && !occ(v, 'you').length); // (the rivals' mix has racers: theirs are drawn)
 });
 
@@ -112,7 +112,7 @@ test('seen from outside: the pilot is seated in the canopy at the light level (t
   for (const r of rs.race.racers.slice(1)) { r.c.x += 600 * Math.cos(r.c.psi); r.c.y += 600 * Math.sin(r.c.psi); }
   const far = rs.view(); for (const r of rs.race.racers.slice(1)) { assert.equal(occ(far, r.id).length, 0); assert.deepEqual(far.models.find((m) => m.id === `race:${r.id}`).skip, ['cockpit', 'cabin']); } // (opponent-cockpits: a rival with no inside drawn leaves out the parts behind its opaque glass, SKIP_HIDDEN, no longer keeping its own inside)
   // other craft have none
-  const sa = warm(ground('hover-saucer', { view: 'cockpit', rivals: 0, practice: true })); assert.ok(!sa.models.some((m) => m.id.startsWith('occ:')));
+  const sa = warm(ground('placeholder', { view: 'cockpit', rivals: 0, practice: true })); assert.ok(!sa.models.some((m) => m.id.startsWith('occ:'))); // (the saucer has a cockpit now: the craft without one is the placeholder)
   // (the player's pilot is the profile's choice when it has one)
   const pf = ground('hover-racer', { profile: { racePilot: 'pilot-f' } }); assert.equal(occ(warm(pf, 5), 'you').find((m) => m.mesh === 'pilot').who, 'pilot-f');
 });
