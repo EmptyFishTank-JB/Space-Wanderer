@@ -53,11 +53,13 @@ export const worthSending = (run, cost = COST.always) => cost.fixed + cost.perPx
  */
 export function canDraw(S, view) {
   // (rings: drawn by the card's own ring pass over the run, gpu-rings.js, where view.rings says it's there; else the processor's)
-  if (!S || S.kind !== 'disc' || S.meshed || S.ringsOnly || (S.ring && !planRing(S, view)) || S.flow) return false;
+  // (the ground's own world, S.meshed: its ball sits at the lowest the ground goes, behind the mesh everywhere; the card draws it where view.meshed says the run is the one GPU frame's, gpu-ball.js)
+  if (!S || S.kind !== 'disc' || (S.meshed && (!view.meshed || S.ring)) || S.ringsOnly || (S.ring && !planRing(S, view)) || S.flow) return false;
   if (S.seaS) return false; // (a world with seas: its water, its clouds' sheet and their light are the processor's own, sea-draw.js seaFar)
   if (!S.star && !S.detail) return false;
   const corner = Math.sqrt(1 + (view.W / 2 / view.FOCAL) ** 2 + (view.H / 2 / view.FOCAL) ** 2);
-  return !(S.detail && (S.rad * view.FOCAL * corner) / (1.5 * S.hgt) > DETAIL_MAX * 4);
+  // (the ground's world: the shader keeps its four octaves; the finer ones the processor adds show only where a pixel is smaller than 92 m on the ball, and that is under the mesh)
+  return !(S.detail && !S.meshed && (S.rad * view.FOCAL * corner) / (1.5 * S.hgt) > DETAIL_MAX * 4);
 }
 
 /** cloud()'s box for a glow at (x, y), rad pixels across, on a W×H picture: [x0, y0, x1, y1] (empty when x0 > x1). */
