@@ -109,8 +109,8 @@ test('the rover drives over a rock: its height follows the facets it stands on',
   r.p = v3.mul(n, b.R + relief(b, n) + 0.01);
   flyStep(sc, r, { ...I }, 0.05);
   const clear = r.spec.clear, h = (v3.len(r.p) - b.R - relief(b, n) - clear) * 1000;
-  assert.ok(h > rk.peak * 0.9, `up on the rock (${h.toFixed(2)} m of ${rk.peak.toFixed(2)} m)`);
-  assert.ok(Math.abs(h - boulderTop(b, n) * 1000) < 0.01, 'exactly where boulderTop says');
+  assert.ok(h > rk.peak * 0.7, `up on the rock (${h.toFixed(2)} m of ${rk.peak.toFixed(2)} m)`); // (the hull rides the plane through its six wheels now, not the one point: rockdrive.js)
+  assert.ok(h <= boulderTop(b, n) * 1000 + 0.01, 'no higher than boulderTop says');
 });
 
 test('the second grain: broad, gentler, its own pattern, wrapping; the raster lays it over the first at its own scale', () => {

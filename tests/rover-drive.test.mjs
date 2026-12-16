@@ -53,6 +53,7 @@ test('the rover\'s pips: engines set its top speed, systems the thrusters\' rech
   assert.ok(roverEngK([2, 8, 2]) > 1 && roverEngK([6, 0, 6]) < 1);
   assert.ok(roverSysK([8, 2, 2]) > roverSysK([4, 4, 4]) && roverSysK([0, 6, 6]) < roverSysK([4, 4, 4]));
   const G = ground(), fast = rover(G), slow = rover(G);
+  G.b.noRocks = true; // (a course clear of rocks: they slow the rover now, rockdrive.js, and this is about the pips)
   fast.pips = [2, 8, 2]; slow.pips = [6, 0, 6];
   fast.throttle = slow.throttle = 1;
   for (let i = 0; i < 200; i++) { flyStep(G.sc, fast, { ...I }, 0.05); flyStep(G.sc, slow, { ...I }, 0.05); }
@@ -94,6 +95,7 @@ test('the SRV binds: Elite\'s buggy buttons on the rover, none twice', () => {
 
 test('drive assist on holds the speed it had when the throttle\'s let go, until the brake; off, it slows to a stop', () => {
   const G = ground(), on = rover(G), off = rover(G);
+  G.b.noRocks = true; // (a course clear of rocks: they slow the rover now, rockdrive.js, and this is about holding the speed)
   on.assist = true;
   on.throttle = off.throttle = 0.6;
   for (let i = 0; i < 120; i++) { flyStep(G.sc, on, { ...I }, 0.05); flyStep(G.sc, off, { ...I }, 0.05); }
