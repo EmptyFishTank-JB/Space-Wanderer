@@ -37,6 +37,12 @@ import { planOcean } from './gpu-ocean.js';
 import { gpuOcean } from './gpu-ocean-draw.js';
 import { canDrawSea } from './gpu-sea.js';
 import { gpuSea } from './gpu-sea-draw.js';
+import { planGround, canDrawGround } from './gpu-ground.js';
+import { gpuGround } from './gpu-ground-draw.js';
+import { groundGrids } from './ground.js';
+import { rotate, relief } from './world3d.js';
+import { typePalette, bodyTexture } from '../render/celestial.js';
+import { mul } from '../render/gfx.js';
 
 /** How many ships in supercruise a frame lays on the card as streaks (each a canvas of its own, tested against the depth at its head): more, the processor's end. */
 const STREAKS_MAX = 4;
@@ -295,6 +301,75 @@ export class GraphicsRenderer extends SpaceRenderer {
     if (ok) this.seaSun = this.seaShare(R);
     return ok;
   }
+  /**
+   * The near ground on the graphics card (gpu-ground.js), where the RENDERER is GPU, the settings ask for it (o.post.ground: a real card, or ?gpuground=1) and the card can draw this frame's
+   * ground (no ring with water in it: canDrawGround): the rings, the rocks and the plants drawn into the frame by depth over what the processor had drawn, in one pass. Returns { tris }
+   * where the card drew them (ground() then leaves them out, and draws the herds alone), false where not or the card fails (nothing was drawn: ground() draws the same frame itself).
+   * this.stats.gpuGround: { ok, reason, ms, draws, bytes, grids, tris, rocks, plants, px }.
+   */
+  groundOnCard(c) {
+    this.stats.gpuGround = null;
+    const o = c.o;
+    if (!(o.post && o.post.gpu && o.post.ground)) return false;
+    const G = gpuGround();
+    if (!G) { this.stats.gpuGround = { ok: false, reason: 'no drawer' }; return false; }
+    const R = this.R, t0 = performance.now();
+    const asked = this.gplan && this.gplan.o === o ? this.gplan : null; // (groundLate's, made for this frame already)
+    this.gplan = null;
+    const P = asked ? asked.P : this.groundPlan(c);
+    const plan = P.plan;
+    if (!P.ok) { this.stats.gpuGround = { ok: false, reason: P.reason }; return false; }
+    // the rocks and the plants: where detail() finds them (the same cells, the same seeds), noted for the card
+    const sink = { rocks: [], plants: [] };
+    if (c.overG < 3 && o.post.detail) c.detail({ sink });
+    const Rm = c.body.R * 1000, pow2 = (v) => 2 ** Math.round(Math.log2(v)), grids = c.grids;
+    const Tmax = pow2(grids[grids.length - 1].g * 4000), origin = { Rm, u0: Math.floor((grids[0].cu * Rm) / Tmax) * Tmax, w0: Math.floor((grids[0].cv * Rm) / Tmax) * Tmax };
+    const landC = mul(c.pal.land || c.pal.base || [120, 110, 100], 0.9);
+    const run = { plan, view: { W: R.w, H: R.h, focal: R.focal }, origin, sink, c: { ...c, landC } };
+    const ok = G.drawGround(R, run, o);
+    this.stats.gpuGround = { ok, reason: ok ? '' : `the card failed: ${G.error || '?'}`, ms: +(performance.now() - t0).toFixed(2), ...(G.last || {}), px: R.w * R.h };
+    return ok ? { tris: G.last.tris } : false;
+  }
+  /** The plan for a frame's ground (planGround's, and whether the card can draw it: canDrawGround): { ok, reason, plan }. c: render.js ground()'s numbers. */
+  groundPlan(c) {
+    const plan = planGround({ body: c.body, tex: c.tex, grids: c.grids, eyeB: c.eyeB, nearAlt: c.near.alt, rockC: c.rock, lamps: c.lamps });
+    const P = plan.ok ? canDrawGround(c, plan.slots.map((s) => s.S)) : plan;
+    return { ok: P.ok, reason: P.reason, plan };
+  }
+  /**
+   * Whether the ground is drawn by the card this frame, known before the world's ball is drawn: in the one GPU frame (post.frame) the ball is drawn first by the processor, the card's ground
+   * after it by depth (the ball sits behind the mesh everywhere), so the frame goes to the processor once for the ball and stays on the card after. The same plan as groundOnCard's is made
+   * here (the grids and the rings' tables are kept: nothing is worked out twice). Where the card can't, the order is the processor's: ground, then ball, as ever.
+   */
+  groundLate(near, o, air) {
+    this.gplan = null;
+    if (!(this.F && o.post && o.post.gpu && o.post.ground) || !gpuGround()) return false;
+    const c = this.groundNumbers(near, o, air);
+    if (!c) return false;
+    const P = this.groundPlan(c);
+    if (!P.ok) return false;
+    this.gplan = { o, P };
+    return true;
+  }
+  /** The numbers of render.js ground() the card's plan reads: the grids round the eye, its place, the lamps, the world's texture and palette. Null where the ground has none to draw. */
+  groundNumbers(near, o, air) {
+    const { body } = near, { cam } = o;
+    if (!body.relief) return null;
+    const eyeB = rotate(v3.sub(cam.p, body.c), body.axis, -body.spin), nb = v3.norm(eyeB);
+    const grids = groundGrids(body, nb, Math.max(0.0005, near.alt - relief(body, nb)));
+    const pal = typePalette(body.b), rock = pal.dark || mul(pal.land || pal.base || [120, 110, 100], 0.7);
+    const lamps = (o.lamps || []).map((l) => ({ p: v3.mul(v3.sub(rotate(v3.sub(l.p, body.c), body.axis, -body.spin), eyeB), 1000), d: rotate(l.d, body.axis, -body.spin), range: l.range, k: l.k }));
+    return { near, o, air, body, grids, eyeB, nb, tex: bodyTexture(body.b, this.o.scene.texSeed), pal, rock, lamps };
+  }
+  /** The processor's sea pass reads the picture: the frame the card holds is brought back first (a ground the card drew). */
+  seaBefore() { this.cpuSync('sea'); }
+  /** The ground's close detail, with the settings' say: the herds the card leaves are drawn into the opaque layer, laid in by depth (the frame stays on the card). */
+  detail(...a) {
+    const o = a[4], mode = a[7];
+    if (o && o.post && !o.post.detail) return;
+    if (this.F && mode && mode.herds) return this.inOpaque(() => super.detail(...a));
+    return super.detail(...a);
+  }
   /** The open sea's usual sunlit share by pixel (what a shadow takes), for the ships' shadows over water drawn by the card's sea. */
   seaShare(R) {
     const n = R.w * R.h;
@@ -355,6 +430,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const gpu = !!(o.post && o.post.gpu), G = gpu ? gpuWorlds() : null, GG = gpu ? gpuGiant() : null, OO = gpu ? gpuOcean() : null;
     this.stats.gpuWorlds = null; this.stats.gpuRun = null; this.stats.gpuGiant = null; this.stats.gpuGiantRun = null; this.stats.gpuOcean = null; this.stats.gpuOceanRun = null;
     this.stats.gpuReadbacks = 0; this.stats.gpuRingPasses = 0;
+    this.stats.gpuGround = null; // (set by groundOnCard where this frame has a near ground)
     if (!G && !GG && !OO) return super.worlds(o, air, list, near);
     const R = this.R, view = { W: R.w, H: R.h, FOCAL: R.focal, cam: o.cam, rings: !!gpuRings() };
     // (the ground's own world and a giant you're down in drawn as ever, where they fall in the order)
@@ -499,7 +575,6 @@ export class GraphicsRenderer extends SpaceRenderer {
     super.shadows(o);
   }
   /** The rocks, plants and herds close to the ground: the settings' GROUND DETAIL (its options object is the fifth argument). */
-  detail(...a) { const o = a[4]; if (!o || !o.post || o.post.detail) super.detail(...a); }
   /**
    * Called once the sky and the worlds are drawn, before anything else (the lens, then the ships, the stations and the
    * rest): the depth as it is now is kept, so the haze can tell the worlds (hazed already, by their faces) from what's

@@ -1,0 +1,244 @@
+// The near ground on the graphics card (the GPU roadmap's races stage 3: render.js ground() and detail(), drawn where the eye is low over a rocky or a living world: racing on a
+// raceway or a circuit, the rover among rocks, flying low). Pure, so it's tested in Node: the shaders are gpu-ground-glsl.js's, the WebGL2 calls gpu-ground-draw.js's.
+//
+// WHAT THE PROCESSOR DOES. ground() takes the nested grids of ground.js (every ring a 16 x 16 grid of cells, each twice the cell of the one inside it, the vertices lifted by relief(), the
+// same function the wheels, the landing gear and the race deck stand on), colors each vertex (the world's map varied by noise: ground.js groundColor), then for every triangle works
+// out one flat light (the star through `sunSoft`'s feathered terminator, the racers' lamps, the air's haze toward the star) and rasterizes it with a grain laid on it by the ring's own
+// meters (a first grain and a second, broader one over it). detail() scatters boulders, stones and plants over the relief from the world's seed, and draws them facet by facet.
+//
+// WHAT THE CARD DOES. The same triangles, in the one GPU frame (src/render/gpu/frame.js), drawn by depth with the picture the processor had drawn so far (the sky, the stars, the world's
+// ball past the horizon, the ships and stations drawn before), and read by the models and the rest after, so a racer, a gate or a dome stands on the card's ground and cuts it exactly:
+//   - the MESH is the processor's grids, uploaded once with the grid they belong to (the cache of ground.js keeps a grid while the eye stays near it; each triangle's corners, its
+//     normal, the albedo the processor's per-vertex colors, the slope's rock and the scree give it, its cell's grain turn: `staticTris`) and only the frame's numbers go up each
+//     frame: a record of three texels a triangle for the grain's phase (a thing to work out in float64: the grain is laid by meters from the world's own origin, and a float32 on the
+//     card would lose it a few km out) and whether the triangle is drawn (the hole the finer ring leaves, the processor's back-face test), a block of the light, the haze and the lamps.
+//     One instanced draw call for every ring.
+//   - the LIGHT is the processor's per triangle, in the vertex shader (`sunSoft`, the starlight floor, the lamps' cone and range, the haze toward the star), the GRAIN per pixel in the
+//     fragment shader (the same two textures, read nearest by the same texel as `Raster.tri` reads them).
+//   - the ROCKS and PLANTS are instances: one draw each. A rock is its cell's seeded shape (rocks.js rockOf, the facets the wheels stand on), put in a table once; an instance is where it
+//     stands (the cell's own seeded place, the processor's `detail()` finds them) and its colors. A plant's few triangles come from its instance alone.
+// Nothing here is 320 x 180: the picture's size and focal length are the caller's (the grain's tile is chosen from the focal length, as the processor chooses it).
+//
+// WHAT STAYS THE PROCESSOR'S (canDrawGround says why, stats.gpuGround.reason): a world with a sea or a river in any ring (a coast: the water's side of the shore is sunk and the sea pass
+// draws the water there), more lamps than the block holds, a frame the card can't take. The herds grazing (animated beasts) are drawn by the processor into the frame's opaque layer.
+// The processor's frame is the fallback in every case, the same bytes as before.
+import { CELLS, groundMemo, groundColor, cellTransform } from './ground.js';
+import { GRAIN } from './grain.js';
+import { mix, mul, clamp01 } from '../render/gfx.js';
+
+/** Triangles a ring: two a cell. */
+export const TRIS = CELLS * CELLS * 2;
+/** Texels a triangle holds in the static table (corners, normal, radial, albedo, the second grain's matrix) and in the frame's record. */
+export const STAT_TEXELS = 8, DYN_TEXELS = 3;
+/** The rings the block holds (a ring a power of two of the cell: 13 or 14 in practice; 16 rows of triangles fit the card's smallest texture, 8192), the lamps (SEA_LAMP.max: the same racers' lamps), the rocks and plants a frame, the rock shapes the table holds. */
+export const MAX_GRIDS = 16, MAX_LAMPS = 8, MAX_ROCKS = 4096, MAX_PLANTS = 4096, MAX_SHAPES = 1536;
+/** The static layers the card keeps (grids with their triangles' data). More than a frame needs (one a ring): the rest keep a grid the eye has just left. */
+export const LAYERS = 64;
+/** A rock shape's row in the table (texels): up to 17 corners, 32 tints, a header. */
+export const SHAPE_W = 64, SHAPE_TINT = 17, SHAPE_HEAD = 49;
+/** Texels an instance holds in the rocks' and plants' tables. */
+export const INST_TEXELS = 5;
+/** The facets a rock's draw call holds an instance for: a boulder's 3 x 8 near facets (N is 5 to 8). */
+export const MAX_FACETS = 24;
+
+/** The block's layout (vec4 indexes), the card's `uG`. The shaders' #defines are made from this (SH_NAME). */
+const L = ['VIEW', 'CF', 'CR', 'CU', 'LB', 'HZ', 'HZC', 'LAND', 'NL', 'GRIDS'];
+export const SH = {};
+L.forEach((n, i) => { SH[n] = i; });
+SH.GRIDS = L.indexOf('GRIDS');
+SH.LAMPS = SH.GRIDS + MAX_GRIDS; // two vec4 each (p, range; d, k)
+SH.N = SH.LAMPS + 2 * MAX_LAMPS;
+export const GROUND_VEC4 = SH.N;
+export const GROUND_FLOATS = SH.N * 4;
+
+/** Where the grain's tile is chosen (render.js ground(): the triangle's nearest corner's distance, two pixels to a texel, a power of two), as one function both read. */
+const pow2 = (v) => 2 ** Math.round(Math.log2(v));
+export const tileFor = (dm, focal, ringTile) => Math.max(0.5, Math.min(ringTile, pow2((2 * GRAIN * Math.max(0.5, dm)) / focal)));
+/** a mod 64, held to 0..64: a grain's texel is the whole part of this, and the grain wraps there. */
+const m64 = (x) => ((x % 64) + 64) % 64;
+
+/** What the card needs to know of a grid's triangles that never changes with the eye: the static table's texels, and the arrays the frame's records are made from. Kept with the grid. */
+export function staticTris(body, tex, g, nearAlt, rockC) {
+  const n = g.n, M = groundMemo(body, g, nearAlt), sea = M.sea, river = M.river, T = new Float32Array(TRIS * STAT_TEXELS * 4);
+  const c = (n >> 1) * n + (n >> 1), Pc = [g.pos[c * 3], g.pos[c * 3 + 1], g.pos[c * 3 + 2]];
+  const loc = (i, o) => [(g.pos[i * 3] - Pc[0]) * 1000, (g.pos[i * 3 + 1] - Pc[1]) * 1000, (g.pos[i * 3 + 2] - Pc[2]) * 1000][o];
+  const S = { Pc, T, idx: new Uint16Array(TRIS * 3), nn: new Float64Array(TRIS * 3), cell: new Uint16Array(TRIS * 2), tf: new Array(TRIS), wet: false };
+  let t = 0;
+  for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+    const a = j * n + i, b = a + 1, cc = a + n + 1, d = a + n;
+    let tf = null;
+    for (const [p, q, s] of [[a, b, cc], [a, cc, d]]) {
+      if (sea[p] || sea[q] || sea[s] || river[p] || river[q] || river[s]) S.wet = true;
+      const P = (k) => [g.pos[k * 3], g.pos[k * 3 + 1], g.pos[k * 3 + 2]], A = P(p), B = P(q), C = P(s);
+      const e1 = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], e2 = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+      let nn = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+      const nl = Math.hypot(nn[0], nn[1], nn[2]) || 1;
+      nn = [nn[0] / nl, nn[1] / nl, nn[2] / nl];
+      const dp = [g.dir[p * 3], g.dir[p * 3 + 1], g.dir[p * 3 + 2]];
+      if (nn[0] * dp[0] + nn[1] * dp[1] + nn[2] * dp[2] < 0) nn = [-nn[0], -nn[1], -nn[2]];
+      const slope = nn[0] * dp[0] + nn[1] * dp[1] + nn[2] * dp[2];
+      tf ??= cellTransform(body, g, i, j);
+      // the albedo as the processor works it (render.js ground()): the corners' colors, the bare rock on a steep face, the scree where it steepens
+      let col = mix(mix(groundColor(body, tex, g, M, nearAlt, p), groundColor(body, tex, g, M, nearAlt, q), 0.5), groundColor(body, tex, g, M, nearAlt, s), 0.33);
+      if (slope < 0.82) col = mix(col, rockC, clamp01((0.82 - slope) * 3));
+      if (slope < 0.95 && slope >= 0.82) col = mul(mix(col, rockC, 0.3), 0.8 + 0.4 * (((tf.ou / 64) + (q === b ? 0 : 0.37)) % 1));
+      const o = t * STAT_TEXELS * 4, put = (k, x, y, z, w = 0) => { T[o + k * 4] = x; T[o + k * 4 + 1] = y; T[o + k * 4 + 2] = z; T[o + k * 4 + 3] = w; };
+      put(0, loc(p, 0), loc(p, 1), loc(p, 2), i); put(1, loc(q, 0), loc(q, 1), loc(q, 2), j); put(2, loc(s, 0), loc(s, 1), loc(s, 2), river[p] ? 1 : 0);
+      put(3, nn[0], nn[1], nn[2]); put(4, dp[0], dp[1], dp[2]); put(5, col[0], col[1], col[2]); put(6, tf.m[0], tf.m[1], tf.m[2], tf.m[3]);
+      S.idx[t * 3] = p; S.idx[t * 3 + 1] = q; S.idx[t * 3 + 2] = s;
+      S.nn[t * 3] = nn[0]; S.nn[t * 3 + 1] = nn[1]; S.nn[t * 3 + 2] = nn[2];
+      S.cell[t * 2] = i; S.cell[t * 2 + 1] = j; S.tf[t] = tf;
+      t++;
+    }
+  }
+  return S;
+}
+
+/**
+ * A ring's frame record (into out at row0 * DYN_TEXELS * 4: DYN_TEXELS texels a triangle): the grain's phase and whether the triangle is drawn, worked out in float64 as the processor
+ * works them. vx: the ring's vertices eye-relative in meters (xyz); view { focal }; origin { Rm, u0, w0 } the grain's, as ground() lays it. The record:
+ *   texel 0 (first grain's texel u, v at the triangle's first corner; the second grain's column and row there), all taken to 0..64
+ *   texel 1 (the grain's u, v at the second and third corner, as offsets from the first)
+ *   texel 2 (1 if the triangle is drawn: out of the finer ring's hole, facing the eye; the tile's size; whether the first grain's u and v are negative there)
+ * Returns the number of triangles drawn.
+ */
+export function frameRecords(body, g, S, vx, view, origin, ringTile, out, row0) {
+  const n = g.n, step = g.g / body.R, half = CELLS / 2, { Rm, u0, w0 } = origin, [hi0, hi1, hj0, hj1] = g.hole || [-1, -1, -1, -1];
+  let drawn = 0;
+  for (let t = 0; t < TRIS; t++) {
+    const o = (row0 + t) * DYN_TEXELS * 4, ci = S.cell[t * 2], cj = S.cell[t * 2 + 1];
+    out[o + 8] = 0; out[o + 9] = 0; out[o + 10] = 0; out[o + 11] = 0;
+    if (ci >= hi0 && ci < hi1 && cj >= hj0 && cj < hj1) continue; // (the finer ring's)
+    const p = S.idx[t * 3], q = S.idx[t * 3 + 1], s = S.idx[t * 3 + 2];
+    const ax = vx[p * 3], ay = vx[p * 3 + 1], az = vx[p * 3 + 2];
+    if (S.nn[t * 3] * ax + S.nn[t * 3 + 1] * ay + S.nn[t * 3 + 2] * az > 0) continue; // (facing away from the eye: the eye is at the origin)
+    const dm = Math.min(Math.hypot(ax, ay, az), Math.hypot(vx[q * 3], vx[q * 3 + 1], vx[q * 3 + 2]), Math.hypot(vx[s * 3], vx[s * 3 + 1], vx[s * 3 + 2]));
+    const tile = tileFor(dm, view.focal, ringTile), tf = S.tf[t];
+    const uv = (i) => {
+      let u = ((g.cu + ((i % n) - half) * step) * Rm - u0) / tile * GRAIN, v = ((g.cv + (((i / n) | 0) - half) * step) * Rm - w0) / tile * GRAIN;
+      if (tf.sw) { const x = u; u = v; v = x; }
+      if (tf.fu) u = -u;
+      if (tf.fv) v = -v;
+      return [u + tf.ou, v + tf.ov];
+    };
+    const A = uv(p), B = uv(q), C = uv(s), m = tf.m;
+    out[o] = m64(A[0]); out[o + 1] = m64(A[1]);
+    out[o + 2] = m64(m[0] * A[0] + m[1] * A[1] + m[4]); out[o + 3] = m64(m[2] * A[0] + m[3] * A[1] + m[5]);
+    out[o + 4] = B[0] - A[0]; out[o + 5] = B[1] - A[1]; out[o + 6] = C[0] - A[0]; out[o + 7] = C[1] - A[1];
+    // (the processor's texel is the whole part toward zero: for a triangle laid at negative texels, as a mirrored cell's, the next one up from the floor)
+    out[o + 8] = 1; out[o + 9] = tile; out[o + 10] = A[0] + B[0] + C[0] < 0 ? 1 : 0; out[o + 11] = A[1] + B[1] + C[1] < 0 ? 1 : 0;
+    drawn++;
+  }
+  return drawn;
+}
+
+/** Whether a ring holds any water the processor draws its own way (a vertex in the sea, in a river): the card leaves such a world to the processor. */
+export const wetRing = (S) => S.wet;
+
+/**
+ * The block for a frame (into out). c: render.js ground()'s numbers { body, eyeB, grids, fB, rB, uB, Lb, atmo, hazeC, dust, hor, air, lamps, landC }, view { W, H, focal }, plan
+ * { slots: [{ g, S }] with the grid's layer }. Every number is worked out in float64 and handed small: a ring's middle eye-relative, in meters.
+ */
+export function packGround(c, view, plan, out = new Float32Array(GROUND_FLOATS)) {
+  out.fill(0);
+  const put = (j, a = 0, b = 0, d = 0, e = 0) => { const k = j * 4; out[k] = a; out[k + 1] = b; out[k + 2] = d; out[k + 3] = e; };
+  const { body, eyeB, atmo, air } = c;
+  put(SH.VIEW, view.W, view.H, view.focal, 0);
+  put(SH.CF, ...c.fB); put(SH.CR, ...c.rB); put(SH.CU, ...c.uB);
+  put(SH.LB, c.Lb[0], c.Lb[1], c.Lb[2], atmo || 0);
+  const here = !!(air && air.b === body);
+  put(SH.HZ, c.hor, atmo ? atmo * 0.8 * (here ? Math.max(0.15, air.k / atmo) : 0.4) : 0, c.dust || 0, atmo ? 1 : 0);
+  const hk = here ? air.k : 0.5, hc = c.hazeC || [0, 0, 0];
+  put(SH.HZC, hc[0] * hk, hc[1] * hk, hc[2] * hk, 0);
+  put(SH.LAND, ...c.landC, 0);
+  const lamps = c.lamps || [];
+  put(SH.NL, Math.min(MAX_LAMPS, lamps.length));
+  for (let i = 0; i < Math.min(MAX_LAMPS, lamps.length); i++) { const l = lamps[i]; put(SH.LAMPS + 2 * i, l.p[0], l.p[1], l.p[2], l.range); put(SH.LAMPS + 2 * i + 1, l.d[0], l.d[1], l.d[2], l.k); }
+  plan.slots.forEach(({ S, layer }, k) => put(SH.GRIDS + k, (S.Pc[0] - eyeB[0]) * 1000, (S.Pc[1] - eyeB[1]) * 1000, (S.Pc[2] - eyeB[2]) * 1000, layer));
+  return out;
+}
+
+// ───────── the rocks and the plants ─────────
+/** A rock shape's row: its corners (the 2N + 1 of rocks.js), its facets' tints, its header (N, the crown's height). Into out (SHAPE_W texels of 4). */
+export function packShape(rk, out) {
+  out.fill(0);
+  rk.verts.forEach((v, k) => { out[k * 4] = v[0]; out[k * 4 + 1] = v[1]; out[k * 4 + 2] = v[2]; });
+  rk.tint.forEach((t, k) => { const o = (SHAPE_TINT + k) * 4; out[o] = t[0]; out[o + 1] = t[1]; out[o + 2] = t[2]; });
+  out[SHAPE_HEAD * 4] = rk.N; out[SHAPE_HEAD * 4 + 1] = rk.peak; out[SHAPE_HEAD * 4 + 2] = rk.s0;
+  return out;
+}
+
+/** The table of rock shapes (the card holds it; this is its bookkeeping): a shape's row by the rock's key, the least recently drawn given up where the table is full. */
+export class ShapeTable {
+  constructor(cap = MAX_SHAPES) { this.cap = cap; this.map = new Map(); this.used = new Int32Array(cap).fill(-1); this.keys = new Array(cap).fill(null); this.n = 0; this.frame = 0; }
+  begin() { this.frame++; }
+  /** The row for a key, and whether it needs filling (new). -1 where the table can't hold it (every row used this frame). */
+  slot(key) {
+    let s = this.map.get(key);
+    if (s !== undefined) { this.used[s] = this.frame; return { slot: s, fresh: false }; }
+    if (this.n < this.cap) s = this.n++;
+    else {
+      s = -1; let best = this.frame;
+      for (let k = 0; k < this.cap; k++) if (this.used[k] < best) { best = this.used[k]; s = k; }
+      if (s < 0) return { slot: -1, fresh: false };
+      this.map.delete(this.keys[s]);
+    }
+    this.map.set(key, s); this.keys[s] = key; this.used[s] = this.frame;
+    return { slot: s, fresh: true };
+  }
+}
+
+/** The instance table of rocks: for each, the place (eye-relative meters), the slot, the facets' own axes, the near flag, its grain tile and offsets, its base color (into out, INST_TEXELS texels a rock). */
+export function packRock(r, slot, out, k) {
+  const o = k * INST_TEXELS * 4, it = r.it;
+  out[o] = r.rel[0]; out[o + 1] = r.rel[1]; out[o + 2] = r.rel[2]; out[o + 3] = slot;
+  out[o + 4] = it.east[0]; out[o + 5] = it.east[1]; out[o + 6] = it.east[2]; out[o + 7] = r.near ? 1 : 0;
+  out[o + 8] = it.north[0]; out[o + 9] = it.north[1]; out[o + 10] = it.north[2]; out[o + 11] = r.tile;
+  out[o + 12] = it.nn[0]; out[o + 13] = it.nn[1]; out[o + 14] = it.nn[2]; out[o + 15] = it.h2 * 64;
+  out[o + 16] = r.c0[0]; out[o + 17] = r.c0[1]; out[o + 18] = r.c0[2]; out[o + 19] = it.h1 * 64;
+}
+/** The instance table of plants: place and size, axes and the blade's turn, the color; a tree flag. */
+export function packPlant(p, out, k) {
+  const o = k * INST_TEXELS * 4;
+  out[o] = p.rel[0]; out[o + 1] = p.rel[1]; out[o + 2] = p.rel[2]; out[o + 3] = p.s0;
+  out[o + 4] = p.east[0]; out[o + 5] = p.east[1]; out[o + 6] = p.east[2]; out[o + 7] = p.tree ? 1 : 0;
+  out[o + 8] = p.north[0]; out[o + 9] = p.north[1]; out[o + 10] = p.north[2]; out[o + 11] = p.a;
+  out[o + 12] = p.nn[0]; out[o + 13] = p.nn[1]; out[o + 14] = p.nn[2]; out[o + 15] = 0;
+  out[o + 16] = p.c[0]; out[o + 17] = p.c[1]; out[o + 18] = p.c[2]; out[o + 19] = 0;
+}
+
+/**
+ * The frame's plan: each ring's static data (made once, kept on the grid's memo: a stitched ring, whose rim the coarser ring pins, is its own), its vertices eye-relative, and whether the
+ * card can draw it. c: render.js ground()'s numbers { body, tex, grids, eyeB, nearAlt, rockC }. { ok, reason, slots: [{ g, S, vx, ringTile }] }.
+ */
+export function planGround(c) {
+  const no = (reason) => ({ ok: false, reason, slots: [] });
+  const { body, grids, eyeB } = c;
+  if (!body || !body.relief) return no('no relief');
+  if (grids.length > MAX_GRIDS) return no('too many rings');
+  if ((c.lamps || []).length > MAX_LAMPS) return no(`more than ${MAX_LAMPS} lamps`);
+  const slots = [];
+  for (const g of grids) {
+    const M = groundMemo(body, g, c.nearAlt), key = g.stitched ? 1 : 0;
+    const S = ((M.gpu ??= {})[key] ??= staticTris(body, c.tex, g, c.nearAlt, c.rockC));
+    if (S.wet) return no('coast');
+    const n = g.n, vx = new Float64Array(n * n * 3), P = g.pos;
+    for (let i = 0; i < n * n; i++) { vx[i * 3] = (P[i * 3] - eyeB[0]) * 1000; vx[i * 3 + 1] = (P[i * 3 + 1] - eyeB[1]) * 1000; vx[i * 3 + 2] = (P[i * 3 + 2] - eyeB[2]) * 1000; }
+    slots.push({ g, S, vx, ringTile: pow2(g.g * 4000) });
+  }
+  return { ok: true, reason: '', slots };
+}
+
+/**
+ * Whether the card draws this frame's ground, and why not. c: render.js ground()'s numbers (above) with `statics`: the rings' static data made (staticTris, kept with the grids). The
+ * test is cheap once the static data are there: no ring may hold water, the lamps must fit, the rings fit the block.
+ */
+export function canDrawGround(c, statics) {
+  const no = (reason) => ({ ok: false, reason });
+  if (!c.body || !c.body.relief) return no('no relief');
+  if (c.grids.length > MAX_GRIDS) return no('too many rings');
+  if ((c.lamps || []).length > MAX_LAMPS) return no(`more than ${MAX_LAMPS} lamps`);
+  if (statics.some((S) => wetRing(S))) return no('coast');
+  return { ok: true, reason: '' };
+}
+

@@ -1,0 +1,230 @@
+// The near ground on the graphics card, drawn: the WebGL2 side of gpu-ground.js's plan. Four programs' worth (gpu-ground-glsl.js: the rings, the rocks, the plants), the rings' static
+// triangle data as a texture array (a layer a ring the card has been given, the least recently drawn given up), the frame's records of every ring as one float texture, the table of
+// rock shapes, the instances, the grains as integer textures, and the block as a uniform buffer. In the one GPU frame (src/render/gpu/frame.js) the pass reads the picture as it stands
+// (the sky, the stars and the ball the processor drew) and draws the ground into it by depth: one instanced draw for all the rings, one for the rocks, one for the plants; nothing is read
+// back unless the frame isn't the one-frame kind. Anything wrong on the way (the card lost, an error) and the raster is as it was: the caller draws the same frame on the processor.
+//
+// Made on the card context.js keeps, afresh each time the card comes back after a loss; built and tried while you choose the GPU (onWarm). A card whose compiler won't build it, with no
+// float render targets, or whose limits are too small, only loses the near ground.
+import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk } from '../render/gpu/context.js';
+import { frameOf, withZ } from '../render/gpu/frame.js';
+import { GROUND_VS, GROUND_FS, ROCK_VS, ROCK_FS, PLANT_VS, FLAT_FS } from './gpu-ground-glsl.js';
+import { TRIS, STAT_TEXELS, DYN_TEXELS, MAX_GRIDS, MAX_ROCKS, MAX_PLANTS, MAX_SHAPES, LAYERS, SHAPE_W, INST_TEXELS, GROUND_FLOATS, MAX_FACETS, packGround, frameRecords, packShape, packRock, packPlant, ShapeTable } from './gpu-ground.js';
+import { grainFor, grainBroad, grainRock } from './grain.js';
+
+/** The program's samplers and the units they're bound to (the frame's own depth is the first). */
+export const GROUND_SAMPLERS = { uBaseZ: 0, uGrain: 1, uBroad: 2, uRockGrain: 3, uStat: 4, uDyn: 5, uShapes: 6, uRocks: 7, uPlants: 8 };
+const MAX_FAILS = 3;
+
+function shader(gl, type, src, mode, what) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, withZ(src, mode));
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the near ground's ${what} shader: ${gl.getShaderInfoLog(s)}`);
+  return s;
+}
+
+export class GpuGround {
+  /** On a card (context.js gpuDevice's): its programs, tables and block. Throws where they can't be made. */
+  constructor(dev) {
+    const gl = (this.gl = dev.gl);
+    this.dev = dev; this.gen = dev.generation; this.fails = 0;
+    if (dev.zMode !== 'float') throw new Error('the near ground wants float render targets');
+    if (!(gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) >= GROUND_FLOATS * 4) || !(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) >= 4) || !(gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) >= 5)) throw new Error('the card\'s limits are too small for the near ground');
+    if (!(gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) >= LAYERS)) throw new Error('the card\'s texture arrays are too short for the near ground');
+    const make = (vs, fs, what) => {
+      const p = gl.createProgram();
+      gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, vs, dev.zMode, `${what} vertex`));
+      gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, fs, dev.zMode, `${what} fragment`));
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the near ground's ${what} program: ${gl.getProgramInfoLog(p)}`);
+      gl.useProgram(p);
+      for (const [name, unit] of Object.entries(GROUND_SAMPLERS)) { const l = gl.getUniformLocation(p, name); if (l) gl.uniform1i(l, unit); }
+      const b = gl.getUniformBlockIndex(p, 'Ground');
+      if (b !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, b, 5);
+      return p;
+    };
+    this.mesh = make(GROUND_VS, GROUND_FS, 'rings');
+    this.rocks = make(ROCK_VS, ROCK_FS, 'rocks');
+    this.plants = make(PLANT_VS, FLAT_FS, 'plants');
+    this.vao = gl.createVertexArray();
+    this.ubo = gl.createBuffer();
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo);
+    gl.bufferData(gl.UNIFORM_BUFFER, GROUND_FLOATS * 4, gl.DYNAMIC_DRAW);
+    this.block = new Float32Array(GROUND_FLOATS);
+    const tex = (unit, target, fmt, w, h, layers = 0, filter = gl.NEAREST) => {
+      const t = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(target, t);
+      if (layers) gl.texStorage3D(target, 1, fmt, w, h, layers); else gl.texStorage2D(target, 1, fmt, w, h);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, filter], [gl.TEXTURE_MAG_FILTER, filter], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(target, k, v);
+      return t;
+    };
+    this.stat = tex(GROUND_SAMPLERS.uStat, gl.TEXTURE_2D_ARRAY, gl.RGBA32F, STAT_TEXELS, TRIS, LAYERS);
+    this.dyn = tex(GROUND_SAMPLERS.uDyn, gl.TEXTURE_2D, gl.RGBA32F, DYN_TEXELS, MAX_GRIDS * TRIS);
+    this.shapes = tex(GROUND_SAMPLERS.uShapes, gl.TEXTURE_2D, gl.RGBA32F, SHAPE_W, MAX_SHAPES);
+    this.rockTab = tex(GROUND_SAMPLERS.uRocks, gl.TEXTURE_2D, gl.RGBA32F, INST_TEXELS, MAX_ROCKS);
+    this.plantTab = tex(GROUND_SAMPLERS.uPlants, gl.TEXTURE_2D, gl.RGBA32F, INST_TEXELS, MAX_PLANTS);
+    const grain = (unit, g) => {
+      const t = tex(unit, gl.TEXTURE_2D, gl.R8UI, g.w, g.h);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, g.w, g.h, gl.RED_INTEGER, gl.UNSIGNED_BYTE, g.data);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      return t;
+    };
+    this.grains = {}; this.grainType = null; this.rockGrain = null;
+    this.grain = grain; // (the world's grains, made when the first world's type is known: setGrains)
+    this.dynBuf = new Float32Array(MAX_GRIDS * TRIS * DYN_TEXELS * 4);
+    this.rockBuf = new Float32Array(MAX_ROCKS * INST_TEXELS * 4); this.plantBuf = new Float32Array(MAX_PLANTS * INST_TEXELS * 4);
+    this.shapeBuf = new Float32Array(SHAPE_W * 4);
+    this.shapeTable = new ShapeTable(); this.layerOwner = new Array(LAYERS).fill(null); this.layerUsed = new Int32Array(LAYERS); this.stamp = 0;
+    this.last = { draws: 0, bytes: 0, grids: 0, tris: 0, rocks: 0, plants: 0 };
+    this.uploads = { frames: 0, bytes: 0 };
+    this.setGrains('rocky');
+  }
+  /** The grains for a kind of world (grain.js: made once a kind, tiny). */
+  setGrains(type) {
+    if (this.grainType === type) return;
+    const gl = this.gl;
+    for (const t of [this.grains.g, this.grains.b, this.grains.r]) if (t) gl.deleteTexture(t);
+    this.grains = { g: this.grain(GROUND_SAMPLERS.uGrain, grainFor(type)), b: this.grain(GROUND_SAMPLERS.uBroad, grainBroad(type)), r: this.grain(GROUND_SAMPLERS.uRockGrain, grainRock(type)) };
+    this.grainType = type;
+  }
+  /** The layer a ring's static data is in (sent now if it is not there), the least recently used one given up (none that this frame has used). */
+  layerOf(S) {
+    const gl = this.gl;
+    let L = S.layer;
+    if (L != null && S.layerGen === this.gen && this.layerOwner[L] === S) { this.layerUsed[L] = this.stamp; return L; }
+    L = -1; let best = this.stamp;
+    for (let k = 0; k < LAYERS; k++) { if (!this.layerOwner[k]) { L = k; break; } if (this.layerUsed[k] < best) { best = this.layerUsed[k]; L = k; } }
+    if (L < 0) return -1;
+    if (this.layerOwner[L]) this.layerOwner[L].layer = null;
+    this.layerOwner[L] = S; S.layer = L; S.layerGen = this.gen; this.layerUsed[L] = this.stamp;
+    gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uStat);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.stat);
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, L, STAT_TEXELS, TRIS, 1, gl.RGBA, gl.FLOAT, S.T);
+    this.sent += S.T.byteLength;
+    return L;
+  }
+  /**
+   * A frame's near ground (run: { c (render.js ground()'s numbers), plan (planGround's), view { W, H, focal }, origin { Rm, u0, w0 }, sink { rocks, plants } (detail()'s lists) }) drawn into the
+   * raster R: true once it's in; false, with R untouched, where the card is lost or anything failed (three in a row and the card's ground is the processor's until a reload).
+   */
+  drawGround(R, run, o) {
+    if (this.fails >= MAX_FAILS || this.dev.lost || this.dev.generation !== this.gen || this.gl.isContextLost()) return false;
+    const F = frameOf(this.dev);
+    try {
+      this.error = null;
+      if (!this.draw(R, run, o)) { F.recover(R); this.error = 'the card was lost'; return false; }
+      this.fails = 0; gpuOk();
+      return true;
+    } catch (e) {
+      F.recover(R);
+      this.error = String((e && e.message) || e);
+      if (++this.fails >= MAX_FAILS) console.warn('The near ground shader failed three times in a row: the processor draws the ground until a reload.', e);
+      gpuFailed(e);
+      return false;
+    }
+  }
+  /** drawGround's work: throws on an error, false where the card was lost on the way. */
+  draw(R, run, o) {
+    const gl = this.gl, Fr = frameOf(this.dev), W = R.w, H = R.h, { plan, view, origin, sink, c } = run;
+    Fr.size(W, H);
+    this.stamp++; this.sent = 0;
+    this.shapeTable.begin();
+    if (!run.warm) this.setGrains(c.body.b.type);
+    // the rings: a layer each, the frame's records of all of them
+    const slots = plan.slots.map((s) => ({ ...s, layer: this.layerOf(s.S) }));
+    if (slots.some((s) => s.layer < 0)) throw new Error('no layer for a ring');
+    let tris = 0;
+    slots.forEach((s, k) => { tris += frameRecords(c.body, s.g, s.S, s.vx, view, origin, s.ringTile, this.dynBuf, k * TRIS); });
+    const rows = slots.length * TRIS;
+    gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uDyn); gl.bindTexture(gl.TEXTURE_2D, this.dyn);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, DYN_TEXELS, rows, gl.RGBA, gl.FLOAT, this.dynBuf, 0);
+    this.sent += rows * DYN_TEXELS * 16;
+    // the rocks' shapes (a shape once), the rocks and the plants
+    let nr = 0, np = 0;
+    if (sink) {
+      gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uShapes); gl.bindTexture(gl.TEXTURE_2D, this.shapes);
+      for (const r of sink.rocks) {
+        if (nr >= MAX_ROCKS) break;
+        const { slot, fresh } = this.shapeTable.slot(r.key);
+        if (slot < 0) continue;
+        if (fresh) { packShape(r.rk, this.shapeBuf); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, slot, SHAPE_W, 1, gl.RGBA, gl.FLOAT, this.shapeBuf); this.sent += SHAPE_W * 16; }
+        packRock(r, slot, this.rockBuf, nr++);
+      }
+      for (const p of sink.plants) { if (np >= MAX_PLANTS) break; packPlant(p, this.plantBuf, np++); }
+      if (nr) { gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uRocks); gl.bindTexture(gl.TEXTURE_2D, this.rockTab); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, INST_TEXELS, nr, gl.RGBA, gl.FLOAT, this.rockBuf, 0); this.sent += nr * INST_TEXELS * 16; }
+      if (np) { gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uPlants); gl.bindTexture(gl.TEXTURE_2D, this.plantTab); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, INST_TEXELS, np, gl.RGBA, gl.FLOAT, this.plantBuf, 0); this.sent += np * INST_TEXELS * 16; }
+    }
+    packGround(c, view, { slots }, this.block);
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.block);
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 5, this.ubo);
+    this.sent += GROUND_FLOATS * 4;
+    // (every table on its unit afresh: the other drawers' passes use the same units)
+    const bind = (unit, target, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(target, t); };
+    bind(GROUND_SAMPLERS.uGrain, gl.TEXTURE_2D, this.grains.g); bind(GROUND_SAMPLERS.uBroad, gl.TEXTURE_2D, this.grains.b); bind(GROUND_SAMPLERS.uRockGrain, gl.TEXTURE_2D, this.grains.r);
+    bind(GROUND_SAMPLERS.uStat, gl.TEXTURE_2D_ARRAY, this.stat); bind(GROUND_SAMPLERS.uDyn, gl.TEXTURE_2D, this.dyn); bind(GROUND_SAMPLERS.uShapes, gl.TEXTURE_2D, this.shapes);
+    bind(GROUND_SAMPLERS.uRocks, gl.TEXTURE_2D, this.rockTab); bind(GROUND_SAMPLERS.uPlants, gl.TEXTURE_2D, this.plantTab);
+    // the frame's pass: the picture as it stands, the ground drawn into it by depth
+    const box = [0, 0, W - 1, H - 1];
+    Fr.begin(box, { z: GROUND_SAMPLERS.uBaseZ }, R);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.depthMask(true); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
+    gl.bindVertexArray(this.vao);
+    let draws = 0;
+    gl.useProgram(this.mesh);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, TRIS * 3, slots.length); draws++;
+    if (nr) { gl.useProgram(this.rocks); gl.drawArraysInstanced(gl.TRIANGLES, 0, MAX_FACETS * 3, nr); draws++; }
+    if (np) { gl.useProgram(this.plants); gl.drawArraysInstanced(gl.TRIANGLES, 0, 5 * 3, np); draws++; }
+    gl.bindVertexArray(null);
+    gl.disable(gl.DEPTH_TEST);
+    Fr.commit();
+    this.last = { draws, bytes: this.sent, grids: slots.length, tris, rocks: nr, plants: np, layers: this.layerOwner.filter(Boolean).length };
+    this.uploads.frames++; this.uploads.bytes += this.sent;
+    if (gl.isContextLost()) return false;
+    if (!Fr.end(R, box)) return false;
+    const err = gl.getError();
+    if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the near ground`);
+    return true;
+  }
+  /**
+   * The programs built and tried (the first draw is when a browser really builds them): one pixel drawn with nothing in the tables (no triangle is drawn: the records say so); it must
+   * come back as it went in, depth too. Throws where they won't build or give back another pixel.
+   */
+  warm() {
+    const R = { w: 1, h: 1, focal: 1, buf: new ArrayBuffer(4), depth: new Float32Array(1) };
+    new Uint8Array(R.buf).set([10, 20, 30, 255]);
+    R.depth[0] = 0.5;
+    const body = { b: { type: 'rocky' }, R: 1, relief: 1 }, S = { T: new Float32Array(TRIS * STAT_TEXELS * 4), Pc: [0, 0, 0], cell: new Uint16Array(TRIS * 2), idx: new Uint16Array(TRIS * 3), nn: new Float64Array(TRIS * 3), tf: [] };
+    const g = { n: 17, g: 1, cu: 0, cv: 0, hole: [0, 16, 0, 16] };
+    const run = { warm: true, plan: { slots: [{ g, S, vx: new Float64Array(17 * 17 * 3), ringTile: 1 }] }, view: { W: 1, H: 1, focal: 1 }, origin: { Rm: 1, u0: 0, w0: 0 }, sink: { rocks: [], plants: [] }, c: { body, eyeB: [0, 0, 0], fB: [0, 0, 1], rB: [1, 0, 0], uB: [0, 1, 0], Lb: [0, 0, 1], landC: [0, 0, 0], lamps: [] } };
+    if (!this.draw(R, run, null)) throw new Error('the card was lost while the near ground\'s shaders were tried');
+    const got = [...new Uint8Array(R.buf)].join();
+    if (got !== '10,20,30,255' || R.depth[0] !== 0.5) throw new Error(`the near ground's shaders gave back ${got} / ${R.depth[0]}, not 10,20,30,255 / 0.5`);
+    frameOf(this.dev).where = 'cpu';
+  }
+}
+let current = null, stand = undefined, brokeGen = -1;
+/**
+ * The near ground's drawer on the card as it is now (one a card, made again once it's back after a loss), or null: no card made (RENDERER on SOFTWARE), it's lost, or its shader would
+ * not build here (the processor draws the ground). Never makes a card itself.
+ */
+export function gpuGround() {
+  if (stand !== undefined) return stand;
+  if (!gpuMade()) return null;
+  const dev = gpuDevice();
+  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation) return null;
+  if (!current || current.gen !== dev.generation) {
+    try { current = new GpuGround(dev); } catch (e) { current = null; brokeGen = dev.generation; console.warn('The near ground shader would not build here: the processor draws the ground.', e); return null; }
+  }
+  return current;
+}
+/** For the tests: a stand-in for the drawer (drawGround(R, run, o)), null for none, undefined for the real one again. */
+export function setGpuGroundForTest(s) { stand = s; }
+/** Whether the shaders failed to build on a card's generation (the near ground only is lost). */
+export const groundBroken = (generation) => brokeGen === generation;
+
+// built and tried as the GPU is first chosen on a card (context.js gpuDecide), apart from the others': one that won't build here is only the near ground lost (the processor draws it)
+onWarm((dev) => {
+  try { const g = new GpuGround(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The near ground shader would not build here: the processor draws the ground.', e); }
+});
