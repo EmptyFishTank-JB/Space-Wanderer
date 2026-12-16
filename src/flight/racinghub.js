@@ -29,7 +29,7 @@ export const DISCIPLINES = [
   { id: 'water', name: 'WATER SURFACE', status: 'open', blurb: 'Regattas on the open sea round an ocean station: ring gates and pontoon arches, lit buoys, swell, spray and rogue crests; a run to the drilling rig. At ocean stations (water worlds).' },
   { id: 'underwater', name: 'UNDERWATER', status: 'coming', blurb: 'Sealed racers through reefs and trenches under the surface. Maybe.' },
   { id: 'orbital', name: 'ORBITAL / SPACE', status: 'coming', blurb: 'Zero-g gate runs round an orbiting station and its ring. Entered from stations.' },
-  { id: 'tube', name: 'TUBE', status: 'open', blurb: 'Tracks that close into tubes and half-pipes: the walls and the ceiling are the floor, with a loop, a corkscrew, glass sections and power-ups. A time trial alone on the line for now: rivals come next. At settlements.' },
+  { id: 'tube', name: 'TUBE', status: 'open', blurb: 'Tracks that close into tubes and half-pipes: the walls and the ceiling are the floor, with a loop, a corkscrew, glass sections and power-ups. A free time trial alone on the line, and races against a field of up to eight on the grid, in the air and on the walls: the outside wall is the fast way round a bend. At settlements.' },
 ];
 
 /** What each craft is, in words that match its bars (craftBars). hire: what it costs to hire for a race beyond the entry (cr): none now, the entry covers a hired speeder. */
@@ -41,7 +41,7 @@ export const CRAFT_INFO = {
 };
 
 const KIND_LABEL = { circuit: 'CIRCUIT', p2p: 'RUN', trial: 'TIME TRIAL', built: 'BUILT RACEWAY', tube: 'TUBE TRIAL' };
-export const kindLabel = (v) => KIND_LABEL[v] || 'RACE';
+export const kindLabel = (v, m = null) => (v === 'tube' && m && !m.practice ? 'TUBE RACE' : KIND_LABEL[v] || 'RACE');
 /** The discipline an event or a track of this kind belongs to. */
 export const disciplineOf = (m) => m.discipline || DISCIPLINE_OF[m.variant || (m.track && m.track.kind)] || 'ground';
 
@@ -88,7 +88,7 @@ export function eventsOf(list, profile, book, mt = 0) {
     if (m.track && book && tr === undefined) book.want(m.track);
     const rec = tr && R ? R.tracks[tr.id] || null : null, need = levelOfEvent(m);
     return {
-      id: m.id, m, title: m.title, variant: m.variant, kind: kindLabel(m.variant), discipline: disciplineOf(m), practice: !!m.practice || m.variant === 'trial', fee: entryFee(m), prizes: m.prizes || [0, 0, 0],
+      id: m.id, m, title: m.title, variant: m.variant, kind: kindLabel(m.variant, m), discipline: disciplineOf(m), practice: !!m.practice || m.variant === 'trial', fee: entryFee(m), prizes: m.prizes || [0, 0, 0],
       hoursLeft: m.practice || m.variant === 'trial' ? null : Math.max(0, Math.round((m.deadline - mt) / 3600)), difficulty: difficultyOf(m), needs: need, locked: !RACES_OPEN && need > lic,
       track: tr || null, trackId: tr ? tr.id : null, name: tr ? tr.name : m.title.replace(/^(Race|Time trial):\s*/i, ''), length: tr ? Math.round(tr.length) : null,
       laps: tr ? (tr.kind === 'circuit' ? tr.laps : 1) : null, hazard: tr ? tr.hazardKind || null : null, ready: !!tr, failed: tr === null,

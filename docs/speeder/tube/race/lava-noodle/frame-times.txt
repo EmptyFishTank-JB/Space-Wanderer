@@ -1,0 +1,4 @@
+tube race with eight racers, CPU path, software renderer, craft hover-racer, world venus, track lava-noodle
+world draw ms: mean of the samples 24.8 (each the average of the last 240 frames), the last window avg 21.3, p95 24.6, max 32.4 (over 70 s of the race, the player on the driver)
+tube polygons handed to the renderer: avg 6014, max 7014; racer triangles: avg 26256, max 47646; racers drawn: avg 6.1
+samples: 30ms@24 29ms@169 31ms@390 32ms@644 33ms@892 33ms@1100 31ms@1312 29ms@1563 28ms@1831 27ms@2085 27ms@2335 25ms@2585 22ms@2836 20ms@3081 20ms@3349 21ms@3576 22ms@3823 23ms@4157 23ms@4480 22ms@4697 20ms@4897 20ms@5098 21ms@5337 22ms@5616 24ms@5894 24ms@6155 24ms@6415 24ms@6685 23ms@6966 24ms@7250 23ms@7517 24ms@7791 22ms@8063 21ms@8326 21ms@8611

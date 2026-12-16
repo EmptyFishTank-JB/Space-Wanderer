@@ -70,15 +70,16 @@ export function raceOps(env) {
     // the craft: the one asked for (the developer's ?craft=), else the one chosen at the board (profile.raceCraft), else the racer
     const craft = opts.craft ? craftId(opts.craft) : craftId((env.profile && env.profile.raceCraft) || DEFAULT_CRAFT);
     const common = { scene: sc, body, track, name: 'You', practice: !!m.practice, seed: opts.seed ?? m.id ?? 0, level: level ?? 1, camLag: env.gfx('camLag'), motionBlur: env.gfx('motionBlur'), raceMap: env.raceMap(), auto: !!opts.auto, view: opts.view, craft, profile: env.profile, mission, fee: m.fee || 0 };
-    // (a tube track, a time trial alone in it: src/flight/tubesession.js; any other: the race)
-    rs = track.tube ? new TubeSession(common) : new RaceSession({ ...common, rivals: m.rivals, venue: m.venue, difficulty: opts.difficulty || (env.raceDifficulty ? env.raceDifficulty() : 'normal') });
+    // (a tube track, a time trial alone in it or a race with rivals: src/flight/tubesession.js; any other: the race)
+    const difficulty = opts.difficulty || (env.raceDifficulty ? env.raceDifficulty() : 'normal');
+    rs = track.tube ? new TubeSession({ ...common, rivals: m.rivals, venue: m.venue, difficulty }) : new RaceSession({ ...common, rivals: m.rivals, venue: m.venue, difficulty });
     session.speeder = rs.view().craft;
     session.views.speeder = 'chase';
     prev = env.flying();
     paused = false; endAt = 0; frameMs = []; kickSeen = false; settled = false; rh.stop();
     env.setFlying('speeder'); env.closePanel();
     session.look = null;
-    comm(m.issuer ? m.issuer.name : 'Garage', track.tube ? `A speeder (the ${craftLabel(craft).toLowerCase()}) on the line at the mouth of the tube: the walls and the ceiling are the floor. Lights in four seconds.` : m.practice ? `A speeder (the ${craftLabel(craft).toLowerCase()}) for you on the grid: the track is yours.` : `${m.paid ? `Entry paid: ${m.paid.toLocaleString('en-US')} CR. ` : ''}A hired speeder (the ${craftLabel(craft).toLowerCase()}) is on the grid for you. ${rs.race.racers.length - 1} others. Lights in four seconds.`);
+    comm(m.issuer ? m.issuer.name : 'Garage', track.tube ? (rs.race.practice ? `A speeder (the ${craftLabel(craft).toLowerCase()}) on the line at the mouth of the tube: the walls and the ceiling are the floor. Lights in four seconds.` : `${m.paid ? `Entry paid: ${m.paid.toLocaleString('en-US')} CR. ` : ''}A hired speeder (the ${craftLabel(craft).toLowerCase()}) on the grid at the mouth of the tube, ${rs.race.racers.length - 1} others beside and behind you: the walls and the ceiling are the floor, and the pack uses all of them. Lights in four seconds.`) : m.practice ? `A speeder (the ${craftLabel(craft).toLowerCase()}) for you on the grid: the track is yours.` : `${m.paid ? `Entry paid: ${m.paid.toLocaleString('en-US')} CR. ` : ''}A hired speeder (the ${craftLabel(craft).toLowerCase()}) is on the grid for you. ${rs.race.racers.length - 1} others. Lights in four seconds.`);
     say(`${track.name}: ${track.kind === 'circuit' ? `${rs.race.laps} laps, ${(track.length / 1000).toFixed(1)} km` : `${(track.length / 1000).toFixed(1)} km`}`, 4);
     return null;
   }

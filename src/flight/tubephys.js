@@ -73,6 +73,7 @@ export function newTubeCraft(tube, s = 0, theta = 0, craft = null) {
 }
 
 /** The craft's world place and attitude from its tube coordinates (ride mode): on the wall point at theta, h along the true inward normal. */
+export function placeCraft(c, tube) { return place(c, tube); }
 function place(c, tube) {
   const q = tube.tubeAt(c.s), w = wallAt(q, c.th);
   c.x = q.center[0] + w.off[0] + w.n[0] * c.h; c.y = q.center[1] + w.off[1] + w.n[1] * c.h; c.z = q.center[2] + w.off[2] + w.n[2] * c.h;
@@ -258,7 +259,19 @@ export const powerupsOf = (tube, seed = 0) => { void seed; return pickupsOf(tube
 export function applyPower(c, kind) {
   if (kind === 'over') { c.ov = POWER.over.time; c.ovTotal = POWER.over.time; c.ovMax = Math.max(c.ovMax, c.speed); } else c.boost = 1;
 }
-/** One step of the power-ups: ones taken come back after POWER.respawn s; one the craft is within reach of is taken. Returns the events ({ type: 'power', kind, id }). */
+/** Time on the power-ups: ones taken come back after POWER.respawn s (once a step, however many craft are racing). */
+export function tickPowerups(list, dt) { for (const p of list) if (p.back > 0) p.back = Math.max(0, p.back - dt); }
+/** A craft takes the power-ups it is within reach of (none that is not there). Returns the events ({ type: 'power', kind, id }). */
+export function takePowerups(list, c) {
+  const ev = [];
+  if (c.fell) return ev;
+  for (const p of list) {
+    if (p.back > 0) continue;
+    if (Math.hypot(c.x - p.p[0], c.y - p.p[1], c.z - p.p[2]) <= POWER.reach) { p.back = POWER.respawn; applyPower(c, p.kind); ev.push({ type: 'power', kind: p.kind, id: p.id }); }
+  }
+  return ev;
+}
+/** One step of the power-ups for one craft: ones taken come back after POWER.respawn s; one the craft is within reach of is taken. Returns the events ({ type: 'power', kind, id }). */
 export function stepPowerups(list, c, dt) {
   const ev = [];
   for (const p of list) {
