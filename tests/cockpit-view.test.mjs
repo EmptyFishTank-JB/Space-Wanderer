@@ -108,9 +108,9 @@ test('seen from outside: the pilot is seated in the canopy at the light level (t
   void ids;
   const seeds = new Set(); for (const sd of ['s1', 's2', 's3', 's4', 's5', 's6']) { const s = ground('hover-racer', { rivals: 3, seed: sd }); warm(s, 5); for (const r of s.race.racers) seeds.add(s.occ.who.get(r.id) || 'x'); }
   assert.ok(seeds.has('pilot-m') && seeds.has('pilot-f'), 'both pilots turn up');
-  // a far rival is a speck: no pilot and no cockpit (and its hull keeps its own inside)
+  // a far rival is a speck: no pilot and no cockpit (its hull leaves out the parts behind the opaque glass)
   for (const r of rs.race.racers.slice(1)) { r.c.x += 600 * Math.cos(r.c.psi); r.c.y += 600 * Math.sin(r.c.psi); }
-  const far = rs.view(); for (const r of rs.race.racers.slice(1)) { assert.equal(occ(far, r.id).length, 0); assert.equal(far.models.find((m) => m.id === `race:${r.id}`).skip, undefined); }
+  const far = rs.view(); for (const r of rs.race.racers.slice(1)) { assert.equal(occ(far, r.id).length, 0); assert.deepEqual(far.models.find((m) => m.id === `race:${r.id}`).skip, ['cockpit', 'cabin']); } // (opponent-cockpits: a rival with no inside drawn leaves out the parts behind its opaque glass, SKIP_HIDDEN, no longer keeping its own inside)
   // other craft have none
   const sa = warm(ground('hover-saucer', { view: 'cockpit', rivals: 0, practice: true })); assert.ok(!sa.models.some((m) => m.id.startsWith('occ:')));
   // (the player's pilot is the profile's choice when it has one)

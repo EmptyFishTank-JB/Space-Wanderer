@@ -1,0 +1,5 @@
+circuit race, seed dev, 5 rivals, world luna, a picture every 3 s of race time (3 reps of 3 frames), checkout /home/user/space-wanderer/.claude/worktrees/agent-a679f58bf33666508
+path  samples  race s  median ms  worst ms  median without rivals  worst without  rivals share (median)  (at the worst)
+cpu        38     117       29.4      38.6                   26.5           41.0                    10%  12%
+gpu        38     117       42.3      75.4                   41.4           54.0                     2%  38%
+(headless Chromium on SwiftShader, a software card: the processor stands in for the card, so its times are no guide to a real one)
