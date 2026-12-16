@@ -1,0 +1,93 @@
+{
+  "format": "hover-racer-pilot-materials",
+  "version": 1,
+  "materials": {
+    "black": {
+      "label": "Black",
+      "color": "#1d1e22"
+    },
+    "glove": {
+      "label": "Glove",
+      "color": "#565450"
+    },
+    "glove_lit": {
+      "label": "Glove lit",
+      "color": "#676560"
+    },
+    "leather": {
+      "label": "Leather",
+      "color": "#675440"
+    },
+    "leather_dim": {
+      "label": "Leather dim",
+      "color": "#524334"
+    },
+    "mask": {
+      "label": "Mask",
+      "color": "#636567"
+    },
+    "mask_dim": {
+      "label": "Mask dim",
+      "color": "#4b4d50"
+    },
+    "mask_lit": {
+      "label": "Mask lit",
+      "color": "#808182"
+    },
+    "metal": {
+      "label": "Metal",
+      "color": "#95979b"
+    },
+    "orange": {
+      "label": "Orange",
+      "color": "#ef9b30"
+    },
+    "pale": {
+      "label": "Pale",
+      "color": "#9da0a6"
+    },
+    "rubber": {
+      "label": "Rubber",
+      "color": "#353637"
+    },
+    "screen": {
+      "label": "Screen",
+      "color": "#38657c",
+      "emissive": true
+    },
+    "suit": {
+      "label": "Suit",
+      "color": "#4b5057"
+    },
+    "suit_dim": {
+      "label": "Suit dim",
+      "color": "#444950"
+    },
+    "suit_lit": {
+      "label": "Suit lit",
+      "color": "#535860"
+    },
+    "tan": {
+      "label": "Tan",
+      "color": "#aa7745"
+    },
+    "visor": {
+      "label": "Visor",
+      "color": "#27bcce",
+      "emissive": true
+    },
+    "visor_lit": {
+      "label": "Visor lit",
+      "color": "#61d7e5",
+      "emissive": true
+    },
+    "white": {
+      "label": "White",
+      "color": "#c9cbcf"
+    },
+    "white_dim": {
+      "label": "White dim",
+      "color": "#babdc1"
+    }
+  }
+}
