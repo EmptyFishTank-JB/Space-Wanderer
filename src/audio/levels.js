@@ -57,6 +57,9 @@ export const TRACKS = {
   'improved-score-mining': { gain: 40.906, bass: 0.03 },
   'delivered-far-shore': { gain: 7.987, bass: 0.20 },
   'delivered-station-concourse': { gain: 3.043, bass: 0.02 },
+  'delivered-cinderline-riot': { gain: 2.177, bass: 0.76 },
+  'delivered-ion-wake': { gain: 1.889, bass: 0.51 },
+  'delivered-redline-orbit': { gain: 1.679, bass: 1.11 },
 };
 
 const DEFAULT = Object.freeze({ gain: 1, bass: 0 });

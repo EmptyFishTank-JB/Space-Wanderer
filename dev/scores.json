@@ -1,5 +1,19 @@
 [
   {
+    "id": "cinderline-riot",
+    "name": "Cinderline Riot",
+    "use": "High speed speeder races on rough planetary circuits, canyons, and industrial tracks.",
+    "mood": "Aggressive, gritty, forceful, and kinetic.",
+    "bpm": 170,
+    "key": "C-sharp minor",
+    "loops": true,
+    "inputs": [
+      "intensity 0-1"
+    ],
+    "module": "proposals/scores/cinderline-riot/score.js",
+    "readme": "proposals/scores/cinderline-riot/README.md"
+  },
+  {
     "id": "far-shore",
     "name": "Far Shore",
     "use": "Quiet cosmic exploration and long-distance free flight; not combat or mission-critical play.",
@@ -10,6 +24,34 @@
     "inputs": [],
     "module": "proposals/scores/far-shore/score.js",
     "readme": "proposals/scores/far-shore/README.md"
+  },
+  {
+    "id": "ion-wake",
+    "name": "Ion Wake",
+    "use": "High speed speeder races through orbital lanes, asteroid courses, and open space.",
+    "mood": "Urgent, propulsive, expansive, and high energy.",
+    "bpm": 170,
+    "key": "D minor with Lydian color tones",
+    "loops": true,
+    "inputs": [
+      "intensity 0-1"
+    ],
+    "module": "proposals/scores/ion-wake/score.js",
+    "readme": "proposals/scores/ion-wake/README.md"
+  },
+  {
+    "id": "redline-orbit",
+    "name": "Redline Orbit",
+    "use": "High speed speeder races on planetary circuits and in orbital courses.",
+    "mood": "Urgent, punchy, aggressive, and relentlessly kinetic.",
+    "bpm": 174,
+    "key": "A minor with Dorian and suspended colors",
+    "loops": true,
+    "inputs": [
+      "intensity 0-1"
+    ],
+    "module": "proposals/scores/redline-orbit/score.js",
+    "readme": "proposals/scores/redline-orbit/README.md"
   },
   {
     "id": "station-concourse",

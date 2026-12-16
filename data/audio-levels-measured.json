@@ -199,6 +199,36 @@
    "mid100_300": 0.454,
    "above300": 0.017,
    "swing": 9.513
+  },
+  "delivered-redline-orbit": {
+   "lufs": -32.092,
+   "lufs60": -36.953,
+   "lufs150": -44.264,
+   "peakDb": -19.023,
+   "below100": 0.904,
+   "mid100_300": 0.083,
+   "above300": 0.012,
+   "swing": 2.783
+  },
+  "delivered-cinderline-riot": {
+   "lufs": -33.678,
+   "lufs60": -37,
+   "lufs150": -47.398,
+   "peakDb": -21.139,
+   "below100": 0.882,
+   "mid100_300": 0.115,
+   "above300": 0.003,
+   "swing": 2.819
+  },
+  "delivered-ion-wake": {
+   "lufs": -30.88,
+   "lufs60": -34.43,
+   "lufs150": -42.226,
+   "peakDb": -19.321,
+   "below100": 0.895,
+   "mid100_300": 0.094,
+   "above300": 0.011,
+   "swing": 3.011
   }
  },
  "final": {
@@ -401,6 +431,36 @@
    "mid100_300": 0.423,
    "above300": 0.026,
    "swing": 6.686
+  },
+  "delivered-cinderline-riot": {
+   "lufs": -16.956,
+   "lufs60": -18.133,
+   "lufs150": -24.699,
+   "peakDb": -4.943,
+   "below100": 0.399,
+   "mid100_300": 0.597,
+   "above300": 0.004,
+   "swing": 1.282
+  },
+  "delivered-redline-orbit": {
+   "lufs": -16.01,
+   "lufs60": -17.483,
+   "lufs150": -23.218,
+   "peakDb": -3.158,
+   "below100": 0.466,
+   "mid100_300": 0.519,
+   "above300": 0.015,
+   "swing": 1.004
+  },
+  "delivered-ion-wake": {
+   "lufs": -16.997,
+   "lufs60": -19.003,
+   "lufs150": -24.749,
+   "peakDb": -6.415,
+   "below100": 0.63,
+   "mid100_300": 0.358,
+   "above300": 0.011,
+   "swing": 1.27
   }
  }
 }
