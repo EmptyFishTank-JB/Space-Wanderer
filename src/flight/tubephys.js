@@ -4,8 +4,8 @@
 //
 //  - The craft's own pads pull it to the wall it rides, so the wall is "down" wherever it is: round the walls and over the ceiling of a closed tube, up a half-pipe.
 //    The world's gravity is only a small bias along the wall in the open sections (the floor is a little downhill), and all of it once it leaves the surface.
-//  - Speed along the tube: thrust against a quadratic drag, as the speeder, so 150 m/s on the throttle and 215 on the boost (craft by craft), and the world's gravity along the line (g . tangent): drops
-//    speed the craft up past its top speed (the drag bleeds it back on the flat), climbs slow it (never by more than a share of its pull, so the loop and the tower can always be climbed).
+//  - Speed along the tube: thrust against a quadratic drag, as the speeder, so 150 m/s on the throttle and 215 on the boost (craft by craft), and the world's gravity along the line, asymmetric (README "Drops and climbs"):
+//    a drop speeds the craft up a lot past its top speed (to a ceiling; the drag bleeds it back on the flat), a climb only lowers its top speed by a small share (10% on a vertical one), so nothing stalls.
 //  - Steering moves theta: the sideways speed u eases to the stick's (turn rate x radius); the grip is how fast it gets there; drifting loosens the grip and widens the turn.
 //  - A bend pushes the craft to the outside wall: the centrifugal pull -v^2 k (k: the line's curvature vector) has a part along the wall (it slides to the outside) and a part
 //    into or away from it (the pads' spring takes it: the hover height sinks on the outside, and on the inside wall of a hard bend the pads let go and it is thrown across).
@@ -27,12 +27,21 @@ export const TUBEP = {
   fallTime: 2.3, // s in the air with no wall before it is a fall
   airDrag: 0.05, // 1/s in the air
   padLoad: 165, // m/s^2: the bend's press the pads take at the placeholder's pull (a craft's own is this times its latMax over the placeholder's); past it they bottom out
+  padSpeed: 0.2, // the pads' capacity grows with the speed over the craft's top, by this times (v / top)^2 - 1 (the faster it goes, the harder the pads are driven: a drop's speed is not met by a pad of a flat run's)
   stiff: 0.25, // how much stiffer the spring is at that load than at none (it hardens in proportion to the load)
   scrape: { from: 4, span: 60, gap: 0.9, clear: 0.5, every: 2.5 }, // m/s^2 of press beyond padLoad that is a scrape, the one that is a full one; the least seconds between two knocks, the pads' clear time that ends a scrape, the seconds a long one knocks again after
   land: { crash: 60 }, // m/s into a wall from the air that is a knock
   gMin: 4.5, // the world gravity in the air (and along the line) is at least this (m/s^2), so a fall and a drop read on a low-gravity world
-  slope: 1, // the share of gravity along the line (g . tangent) that works on the craft's speed: drops speed it up, climbs slow it
-  climbShare: 0.75, // the most a climb may take, a share of the craft's pull: at full throttle it never stalls, whatever the world
+  slope: 1, // the master gain of gravity along the line (0 turns drops and climbs off): drops speed the craft up, climbs lower its top speed a little
+  drop: {
+    gain: 2.4, // the downhill pull is g . steepness times this (a drop is a reward, not a physical slope: 9.81 * 0.7 * 2.4 = 16.5 m/s^2 on a 45 degree drop, up to 3.4 times that once it has gone on); g is the body's, but at least gMin
+    cap: 1.8, // the overspeed ceiling, times the craft's top speed (270 m/s for the racer): a drop's pull fades out toward it, so a drop never runs away
+    capBoost: 2.0, // the same with the boost or the overcharge on (and so with both stacked on a drop): 300 m/s for the racer
+    fade: 0.12, // the share of the ceiling over which the pull fades out
+    build: { max: 3.4, delay: 1, span: 2, steep: 0.25 }, // the pull of a drop that goes on builds: after `delay` s on a slope steeper than `steep` it grows over `span` s to (1 + max) times (a short drop keeps the base gain, a huge one is a ride)
+    glide: 0.6, // on a drop the drag over the top speed is eased by this share times the steepness (a craft gliding down the wall loses less), so a long drop keeps building speed
+  },
+  climb: { share: 0.1 }, // a climb lowers the craft's top speed by up to this share (a vertical one; eased in and out with the steepness): a climb never takes it below (1 - share) x top at full throttle
   hold: 3, // s held on the line after a fall
   fallDelay: 0.9, // s to sink before the race puts it back
 };
@@ -57,7 +66,7 @@ export function newTubeCraft(tube, s = 0, theta = 0, craft = null) {
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, psi: 0, bank: 0, pitch: 0, speed: 0, fwd: 0, lat: 0, slip: 0, alt: hov, ground: 0, accel: 0,
     boost: 1, boosting: false, boostWait: 0, drifting: false, driftT: 0, miniT: 0, minied: 0, ov: 0, ovTotal: 0, ovMax: 0, hull: 1, rough: 0, steer: 0,
     crash: 0, crashed: false, hit: null, hitT: -9, t: 0, acc: 0, landed: 0, thr: 0, fell: null, wall: 0, edge: 0, landing: null, section: 'closed', pressed: 0,
-    up: [0, 0, 1], fv: [1, 0, 0], offT: 0, slope: 0, load: 0, scrapeT: -9,
+    up: [0, 0, 1], fv: [1, 0, 0], offT: 0, slope: 0, dropT: 0, load: 0, scrapeT: -9,
   };
   place(c, tube);
   return c;
@@ -103,16 +112,28 @@ function sub(c, inp, h, env, ev) {
   if (c.miniT > 0) c.miniT = Math.max(0, c.miniT - h);
   c.steer += (steerIn - c.steer) * (1 - Math.exp(-P.steerRate * h));
   // along the tube: thrust against drag
-  const k = P.thrust / (P.top * P.top), vf0 = c.v;
-  let a = (over ? P.boostThrust * POWER.over.pull : wantBoost ? P.boostThrust : P.thrust * throttle + (c.miniT > 0 ? P.miniBoost.thrust * (c.miniT / P.miniBoost.time) : 0)) - k * c.v * Math.abs(c.v) * (1 + 0.5 * (c.drifting ? 1 : 0)) * (c.air ? 0.25 : 1);
+  // gravity along the line (README "Drops and climbs"). A DROP (tangent z < 0) pulls the craft along: g . steepness times drop.gain, fading out toward the overspeed ceiling (drop.cap x top,
+  // drop.capBoost with the boost or the overcharge on), so a long drop is a lasting reward and the drag bleeds the speed back on the flat. A CLIMB does not decelerate the craft: it lowers its top speed
+  // (the speed the drag settles at) by up to climb.share of it on a vertical climb, eased with the steepness, so the craft slows toward (1 - share) x top and no further at full throttle;
+  // speed carried in from a drop bleeds off into the climb through the same drag. In the air the flight has all of gravity already.
+  const tz = !c.air && TUBEP.slope > 0 ? tube.tubeAt(c.s).tangent[2] : 0;
+  const ease = tz > 0 ? clamp(tz, 0, 1) ** 2 * (3 - 2 * clamp(tz, 0, 1)) : 0, topK = 1 - TUBEP.climb.share * TUBEP.slope * ease;
+  const k = P.thrust / (P.top * P.top) / (topK * topK), vf0 = c.v;
+  let drag = k * c.v * Math.abs(c.v) * (1 + 0.5 * (c.drifting ? 1 : 0)) * (c.air ? 0.25 : 1);
+  const D = TUBEP.drop;
+  if (tz < 0 && c.v > P.top) { const flat = P.thrust; drag = flat + (drag - flat) * (1 - D.glide * -tz); } // (the drag at the top speed stays, the part over it is eased)
+  let a = (over ? P.boostThrust * POWER.over.pull : wantBoost ? P.boostThrust : P.thrust * throttle + (c.miniT > 0 ? P.miniBoost.thrust * (c.miniT / P.miniBoost.time) : 0)) - drag;
   if (brake > 0) a -= c.v > 0.5 ? P.brake * brake : brake > 0.3 ? P.reverse * 2.5 * brake : 0;
   else if (throttle === 0 && c.miniT <= 0) a -= Math.sign(c.v) * 4;
-  // gravity along the line: the world's pull on the tube's slope (g . tangent): a drop speeds the craft up past its top speed (the drag bleeds it back on the flat), a climb slows it,
-  // though never by more than a share of what the craft pulls with, so that a craft at full throttle on the loop or the tower always makes it up. In the air the flight has all of gravity already.
   let slope = 0;
-  if (!c.air && TUBEP.slope > 0) { slope = Math.max(-g * TUBEP.slope * tube.tubeAt(c.s).tangent[2], -TUBEP.climbShare * P.thrust); a += slope; }
+  const vcap = P.top * (c.boosting ? D.capBoost : D.cap);
+  const bt = clamp((c.dropT - D.build.delay) / D.build.span, 0, 1), build = 1 + D.build.max * bt * bt * (3 - 2 * bt);
+  if (tz < 0) { slope = g * D.gain * build * TUBEP.slope * -tz * clamp((vcap - c.v) / (D.fade * vcap), 0, 1); a += slope; }
+  else if (ease > 0) slope = -drag * (1 - topK * topK); // (the HUD's CLIMB: the drag the climb adds to what the flat would have)
   c.slope += (slope - c.slope) * (1 - Math.exp(-6 * h));
+  c.dropT = tz < -D.build.steep ? c.dropT + h : Math.max(0, c.dropT - 2 * h);
   c.v += a * h;
+  if (c.v > P.top * D.capBoost) c.v = P.top * D.capBoost; // (the ceiling, hard)
   if ((brake > 0 || throttle === 0) && vf0 * c.v < 0 && Math.abs(c.v) < 3) c.v = 0;
   c.v = Math.max(c.v, -P.reverse);
   if (c.drifting) c.v *= Math.exp(-P.driftBleed * h);
@@ -144,7 +165,7 @@ function rideStep(c, tube, env, g, h, ev, P, inp) {
   // the height: the pads' spring and damper against what the bend presses with. The pads stiffen in proportion to that load (the spring and the damper harden, and the push the pads can give
   // is a craft's padLoad, well over gravity's share), so a hard bend sinks the craft a little (the feel) and the spring takes the load; only what is past padLoad (a craft much too fast for the
   // bend, or badly steered into it) bottoms the pads out on the wall: the scrape.
-  const hov = c.hover, load = Math.max(0, aR), stiff = 1 + TUBEP.stiff * (load / TUBEP.padLoad), padLoad = TUBEP.padLoad * (P.latMax / SPEEDER.latMax), push = Math.max(P.upMax, g * 2.2, padLoad), pull = P.latMax * TUBEP.padPull;
+  const hov = c.hover, load = Math.max(0, aR), stiff = 1 + TUBEP.stiff * (load / TUBEP.padLoad), padLoad = TUBEP.padLoad * (P.latMax / SPEEDER.latMax) * (1 + TUBEP.padSpeed * clamp((v / P.top) ** 2 - 1, 0, 1.5)), push = Math.max(P.upMax, g * 2.2, padLoad), pull = P.latMax * TUBEP.padPull;
   const F = clamp(P.hoverK * stiff * (hov - c.h) - P.hoverC * Math.sqrt(stiff) * c.hd, -pull, push);
   c.hd += (F - aR) * h; c.h += c.hd * h;
   c.pressed = Math.max(0, aR - push); c.load = load;
