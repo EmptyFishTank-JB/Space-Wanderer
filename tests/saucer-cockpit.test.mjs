@@ -24,14 +24,15 @@ test('the saucer has its cockpit, pilots and screens; the racer\'s and the orb\'
   assert.deepEqual([0, 1, 2].map((l) => cockpitMesh(l, { craft: SA, seated: false }).tris), [22734, 3200, 400]);
   assert.deepEqual([0, 1, 2].map((l) => pilotMesh('pilot-m', l, SA).tris), [10350, 1424, 272]);
   assert.deepEqual([0, 1, 2].map((l) => pilotMesh('pilot-f', l, SA).tris), [10399, 1424, 272]);
-  assert.deepEqual([0, 1, 2].map((l) => cockpitMesh(l, { seated: false }).tris), [20153, 2999, 400], 'the racer by default, unchanged');
+  assert.deepEqual([0, 1, 2].map((l) => cockpitMesh(l, { seated: false }).tris), [27769, 3192, 400], 'the racer by default (racer rework: new triangle counts)');
   assert.deepEqual([0, 1, 2].map((l) => cockpitMesh(l, { craft: ORB, seated: false }).tris), [33079, 3299, 400], 'the orb, unchanged');
   assert.equal(pilotMesh('pilot-m', 0).tris, 10348); assert.deepEqual([0, 1, 2].map((l) => pilotMesh('pilot-m', l, ORB).tris), [10339, 1424, 272]);
   assert.equal(C.craft, SA); assert.notEqual(pilotsOf(SA)['pilot-m'], pilotsOf(RACER)['pilot-m']);
   assert.deepEqual(C.markers.eye, [2.65, 0, 2.36]);
   // the racer's rig is the plain one it had; the orb's has its chains
-  assert.deepEqual(Object.keys(cockpitRig(controlsOf({ steer: 0.5, thr: 1 }), RACER)).sort(), ['mats', 'moves']);
-  assert.ok(cockpitMesh(0).every((p) => !p.xs));
+  // racer rework: its rig has a canopy chain now (act, craft, steps beside mats and moves), and the chained polygons carry xs
+  assert.ok(['mats', 'moves'].every((k) => k in cockpitRig(controlsOf({ steer: 0.5, thr: 1 }), RACER)));
+  assert.ok(cockpitMesh(0).some((p) => p.part === 'canopy_pad' && p.xs));
   assert.ok(holdsOf(SA).hand_brake && !holdsOf(RACER) && !holdsOf(ORB));
   // the screens: the saucer's quads have their own shapes
   assert.deepEqual(Object.values(SCREEN_SIZES[SA]), [[76, 40], [40, 27], [40, 27], [96, 23]]); assert.equal(newScreens(SA).tex.screen_1.w, 76);

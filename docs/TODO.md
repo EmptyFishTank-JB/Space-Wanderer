@@ -1155,3 +1155,6 @@ Their buttons are on the Controls screen already where noted; pressing them says
 - [ ] The orb has no eject action: `eject` and `eject_pull` poses (and the handle) are posable only; wire them when the game has one.
 - [ ] A menu row for the level option (`occ.level = 'ship'`), and for the player's craft color (the cockpit takes any tint the hull is given).
 - [ ] The boarding runs at 2.2 times real time to fit the grid's countdown; a longer grid (or a pre-race parked scene) would play it as modeled.
+
+- [x] The racer's rework (`assets/models/RACER_HANDOVER.md`): canopy boarding, side jets, the gravity-following level, player colors; grid pictures in `docs/racer/`. *(done, untested in the real window; the card path was checked in software on the grid)*
+- [ ] The racer's canopy is closed before the lift-off by the 2.2x launch clock; with the canopy modeled to 3 s it would show open for the first ~1.4 s of the countdown only. Check the pace against the lights by eye.

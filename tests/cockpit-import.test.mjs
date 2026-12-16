@@ -52,17 +52,17 @@ test('the import is complete: every polygon of every level, with its id, materia
 
 test('the levels have the triangles the handover says: the cockpit 20,153 / 2,999 / 400, each pilot 10,348 or 10,391 / 1,424 / 272', () => {
   const T = (M, f) => tris(read(f));
-  assert.deepEqual(['cockpit.json', 'cockpit-lod1.json', 'cockpit-lod2.json'].map((f) => T(CK, f)), [20153, 2999, 400]);
+  assert.deepEqual(['cockpit.json', 'cockpit-lod1.json', 'cockpit-lod2.json'].map((f) => T(CK, f)), [27769, 3192, 400]); // racer rework: new triangle counts
   assert.deepEqual(['pilot-m.json', 'pilot-m-lod1.json', 'pilot-m-lod2.json'].map((f) => T(PM, f)), [10348, 1424, 272]);
   assert.deepEqual(['pilot-f.json', 'pilot-f-lod1.json', 'pilot-f-lod2.json'].map((f) => T(PF, f)), [10391, 1424, 272]);
   // (the meshes the game draws: the same triangles but the empty straps' left out when somebody sits, and nothing is lost to the triangulation)
-  assert.equal(cockpitMesh(0, { seated: false }).tris, 20153); assert.equal(cockpitMesh(1, { seated: false }).tris, 2999); assert.equal(cockpitMesh(2, { seated: false }).tris, 400);
+  assert.equal(cockpitMesh(0, { seated: false }).tris, 27769); assert.equal(cockpitMesh(1, { seated: false }).tris, 3192); /* racer rework: new triangle counts */ assert.equal(cockpitMesh(2, { seated: false }).tris, 400);
   assert.equal(pilotMesh('pilot-m', 0).tris, 10348); assert.equal(pilotMesh('pilot-f', 1).tris, 1424); assert.equal(pilotMesh('pilot-f', 2).tris, 272);
 });
 
 test('the cockpit module has what the game reads: the eye and the seat, four screens with a material each, seven controls with their keys, the boards as texels', () => {
   assert.deepEqual(CK.markers.eye, [2.34, 0, 2.06]); assert.deepEqual(CK.markers.seat, [2.42, 0, 1.34]);
-  assert.deepEqual(CK.replaces, ['cockpit']); assert.deepEqual(CK.hideWhenSeated, ['seat_harness']);
+  assert.deepEqual(CK.replaces, ['cockpit']); assert.deepEqual(CK.hideWhenSeated, ['seat_harness', 'sight_glass']); // racer rework: the level's glass is a pane
   assert.deepEqual(Object.keys(CK.screens), ['screen_1', 'screen_2', 'screen_3', 'screen_4']);
   for (const s of Object.keys(CK.screens)) assert.ok(CK.matNames.includes(s));
   assert.deepEqual(CK.moves.map((m) => m.name), ['yoke', 'throttle_l', 'throttle_r', 'boost_guard', 'skid_lever', 'pedal_l', 'pedal_r']);
@@ -95,7 +95,7 @@ test('moving bones: the ones with a pose or under one (the thumbs follow their h
     assert.equal(mesh.filter((p) => p.grp && !baked.groups.has(p.grp)).length, 0, `${name}: no moving polygon left in the static mass`);
   };
   for (const lod of [0, 1, 2]) { check(`cockpit ${lod}`, cockpitMesh(lod)); for (const [w] of PILOTS) check(`${w} ${lod}`, pilotMesh(w, lod)); }
-  assert.equal(groupCount(cockpitMesh(0)), 7); assert.equal(groupCount(cockpitMesh(2)), 0, 'seen from outside nothing moves');
+  assert.equal(groupCount(cockpitMesh(0)), 9); /* racer rework: 9 moving groups (the canopy and the level) */  assert.equal(groupCount(cockpitMesh(2)), 1, 'seen from outside only the canopy moves (racer rework)');
   assert.equal(groupCount(pilotMesh('pilot-m', 0)), 16);
 });
 

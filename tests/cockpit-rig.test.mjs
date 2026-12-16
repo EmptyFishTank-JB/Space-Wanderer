@@ -65,7 +65,7 @@ test('the controls follow their inputs by the export\'s keys: the yoke +-25 degr
   const deg = (name, x) => moveAngle(by[name], x) / D2R;
   assert.ok(near(deg('yoke', -1), 25) && near(deg('yoke', 1), -25) && near(deg('yoke', 0), 0) && near(deg('yoke', 0.5), -12.5) && near(deg('yoke', -2), 25, 1e-9), 'clamped at the ends');
   for (const n of ['throttle_l', 'throttle_r']) { assert.ok(near(deg(n, 0), 46) && near(deg(n, 1), 0) && near(deg(n, 0.5), 23)); }
-  assert.ok(near(deg('boost_guard', 0), 62) && near(deg('boost_guard', 1), 0) && near(deg('boost_guard', 0.25), 46.5));
+  assert.ok(near(deg('boost_guard', 0), 53) && near(deg('boost_guard', 1), 0) && near(deg('boost_guard', 0.25), 39.75) /* racer rework: 53 degrees shut (was 62) */);
   assert.ok(near(deg('skid_lever', 0), 0) && near(deg('skid_lever', 1), 48));
   assert.ok(near(deg('pedal_l', 1), 8) && near(deg('pedal_r', 1), 8) && near(deg('pedal_r', 0), 0));
   // the racer's controls: its own smoothed steer, throttle, the boost meter (the guard up as it fills, and while it burns), the skids' state, the player's pedals
@@ -81,11 +81,12 @@ test('the controls follow their inputs by the export\'s keys: the yoke +-25 degr
   assert.equal(sk.t, 1); assert.equal(controlsOf(c, null, sk.t).skids_down, 0);
   // the rig: each control's angle in radians; the polygons of a control turn about its point and axis by it, the others stay
   const rig = cockpitRig({ steer: -1, throttle: 0, boost_ready: 0, skids_down: 1, brake: 1, drift: 0 });
-  assert.ok(near(rig.moves.yoke, 25 * D2R) && near(rig.moves.throttle_l, 46 * D2R) && near(rig.moves.boost_guard, 62 * D2R) && near(rig.moves.skid_lever, 48 * D2R) && near(rig.moves.pedal_l, 8 * D2R) && rig.moves.pedal_r === 0);
+  assert.ok(near(rig.moves.yoke, 25 * D2R) && near(rig.moves.throttle_l, 46 * D2R) && near(rig.moves.boost_guard, 53 * D2R) /* racer rework: 53 (was 62) */ && near(rig.moves.skid_lever, 48 * D2R) && near(rig.moves.pedal_l, 8 * D2R) && rig.moves.pedal_r === 0);
   const mesh = cockpitMesh(0);
   for (const p of mesh) {
     const q = posePoly(p, rig);
-    if (!p.mvt) { assert.equal(q, null, `${p.part} is fixed`); continue; }
+    // racer rework: the canopy's and the level's polygons move by a chain (xs), not by a plain move: they are posed too
+    if (!p.mvt) { if (!p.xs) assert.equal(q, null, `${p.part} is fixed`); continue; }
     const a = rig.moves[p.mvt.name];
     if (!a) { assert.equal(q, null); continue; }
     p.pts.forEach((v, i) => assert.ok(dist(q.pts[i], turnAbout(v, p.mvt, a)) < 1e-9, `${p.part} turns about its point and axis`));
@@ -184,7 +185,8 @@ test('the screens draw: each of the four has its own texture, redrawn every fram
     const q = live.find((p) => p.part === n), f = flat.find((p) => p.part === n);
     assert.equal(q.tex, S.tex[n]); assert.equal(q.tag, 'screen'); assert.equal(q.kind, 'ext'); assert.equal(f.tex, undefined);
     assert.ok(q.uv.every((t) => t[0] >= 0 && t[0] <= S.tex[n].w && t[1] >= 0 && t[1] <= S.tex[n].h));
-    assert.deepEqual(q.uv[0], [0, S.tex[n].h]); assert.deepEqual(q.uv[2], [S.tex[n].w, 0]);
+    // racer rework: the corners' order differs per screen now (screen_1 starts bottom left, the others top left); the first and third are opposite corners either way
+    assert.deepEqual([q.uv[0], q.uv[2]].map((t) => t.join()).sort(), n === 'screen_1' ? [[0, S.tex[n].h], [S.tex[n].w, 0]].map((t) => t.join()).sort() : [[0, 0], [S.tex[n].w, S.tex[n].h]].map((t) => t.join()).sort());
   }
   assert.ok(TAG.screen > 0, 'the card lights a screen by its own light');
   // (and the card sends it again when it is drawn again: the atlas keeps each live texture's number)
@@ -196,13 +198,13 @@ test('the level of detail: the card draws the full model and the processor the l
   assert.equal(occupantLod('cockpit', true), 0); assert.equal(occupantLod('cockpit', false), 1);
   assert.equal(occupantLod('outside', true), 2); assert.equal(occupantLod('outside', false), 2);
   assert.ok(OCCUPANT_PX >= 40 && OCCUPANT_PX <= 80);
-  assert.deepEqual([0, 1, 2].map((l) => cockpitMesh(l, { seated: false }).tris), [20153, 2999, 400]);
+  assert.deepEqual([0, 1, 2].map((l) => cockpitMesh(l, { seated: false }).tris), [27769, 3192, 400]); // racer rework: new triangle counts
   // (the processor in the cockpit view draws about 4,300 triangles of the two, the card 30,000, outside 670)
   const cpu = cockpitMesh(1).tris + pilotMesh('pilot-m', 1).tris, gpu = cockpitMesh(0).tris + pilotMesh('pilot-m', 0).tris, out = cockpitMesh(2).tris + pilotMesh('pilot-m', 2).tris;
-  assert.ok(cpu < 4500 && gpu > 30000 && out < 700, `${cpu} ${gpu} ${out}`);
+  assert.ok(cpu < 4700 /* racer rework: 4,522 */ && gpu > 30000 && out < 700, `${cpu} ${gpu} ${out}`);
   // the labels (the text on the dials and buttons) are the first thing to leave out where it is too heavy: 1,550 polygons, and the cockpit is whole without them
   const full = cockpitMesh(0), bare = cockpitMesh(0, { labels: false });
-  assert.ok(full.some((p) => p.part === 'labels') && !bare.some((p) => p.part === 'labels') && full.length - bare.length === 1550);
+  assert.ok(full.some((p) => p.part === 'labels') && !bare.some((p) => p.part === 'labels') && full.length - bare.length === 383); // racer rework: 383 label polygons now (was 1,550)
   // the pilots: by seed, both of them turn up, the same seed the same pilot, a profile's choice is kept
   const seen = new Set(Array.from({ length: 40 }, (_, i) => pilotFor('seed', `r${i}`)));
   assert.deepEqual([...seen].sort(), ['pilot-f', 'pilot-m']);

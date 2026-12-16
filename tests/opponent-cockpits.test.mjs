@@ -78,7 +78,7 @@ test('a ground race: of the rivals big enough on the screen only the nearest two
   assert.equal(withIn.length, INTERIOR_MAX);
   assert.deepEqual(withIn.map((r) => r.id).sort(), big.slice(0, INTERIOR_MAX).map((r) => r.id).sort(), 'the largest on the screen');
   for (const r of withIn) { assert.deepEqual(occOf(models, r.id).map((m) => m.mesh), ['cockpit', 'pilot']); assert.deepEqual(hullOf(models, r.id).skip, SKIP_GLASS); }
-  for (const r of rivals) { if (withIn.includes(r)) continue; const h = hullOf(models, r.id); assert.deepEqual(h.skip, SKIP_HIDDEN); assert.equal(occOf(models, r.id).length, 0); }
+  for (const r of rivals) { if (withIn.includes(r)) continue; const h = hullOf(models, r.id); assert.deepEqual(h.skip, h.hrig && h.hrig.board ? undefined : SKIP_HIDDEN) /* racer rework: a rival parked with its canopy open keeps its shell, as the orb does */; assert.equal(occOf(models, r.id).length, 0); }
   // the player's own craft, as before: its occupants whenever it is 56 px long (the limit is the rivals'), the hull's parts left out only with them (the glass and the old inside), else whole
   const own = hullOf(models, racers.find((r) => r.player).id), n = occOf(models, racers.find((r) => r.player).id).length;
   assert.equal(n, own.px >= OCCUPANT_PX ? 2 : 0);
