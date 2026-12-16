@@ -5,7 +5,7 @@
 // developer page both run one of these, so what's tested here is what's flown. Pure but for the clock it is given: no DOM.
 import { v3, rotate } from './world3d.js';
 import { toWorld, dirToWorld } from './craft.js';
-import { newRace, stepRace, rank, nextGate, lapOf, gateOf, splitTo, bestOf, envOf, fmtTime } from './race.js';
+import { newRace, stepRace, rank, nextGate, lapOf, gateOf, splitTo, bestOf, envOf, fmtTime, afterOn } from './race.js';
 import { pylonsNear, markersNear, obstaclesNear, nearestPoint, TRACK } from './racetrack.js';
 import { meshesOf, builtGateMesh } from './builtmesh.js';
 import { BUILT } from './builttrack.js';
@@ -18,13 +18,17 @@ import { chooseMapView, newCam3, stepCam3, heightOf } from './racemap3d.js';
 import { hash } from '../render/gfx.js';
 import { craftSpec, isVehicle, chaseHint, stepSwivel, screenLength, pickLod } from '../vehicles/model.js';
 import { newSkids, stepSkids, skidDrop } from '../vehicles/skids.js';
+import { hasCockpit, COCKPIT, EYE_PITCH } from '../vehicles/cockpit.js';
+import { newOccupants, occupantModels, controlsOf } from './occupants.js';
 import * as WM from './watermesh.js';
 import { roguesNear, crestLine, rogueHeight } from './watersurface.js';
 
 const D2R = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-/** The views the camera button goes round. */
-export const VIEWS = ['chase', 'close', 'hood'];
+/** The views the camera button goes round: the cockpit (the camera at the eye of the Blender-made cockpit, src/vehicles/cockpit.js) is next to the chase, for the craft that has one. */
+export const VIEWS = ['chase', 'cockpit', 'close', 'hood'];
+/** The views a craft has: all of them, the cockpit only where the craft has one. */
+export const viewsOf = (craft) => (hasCockpit(craft) ? VIEWS : VIEWS.filter((v) => v !== 'cockpit'));
 const ROCK_TINT = { rocky: [150, 138, 124], icy: [200, 208, 222], metal_rich: [140, 142, 152], high_metal: [150, 146, 140], earth_like: [128, 120, 100], ammonia: [180, 176, 168] };
 const DUST_TINT = { rocky: [176, 150, 122], icy: [220, 226, 236], metal_rich: [150, 146, 140], high_metal: [160, 150, 140], earth_like: [150, 135, 105], ammonia: [200, 196, 184] };
 
@@ -44,6 +48,8 @@ export class RaceSession {
     this.profile = o.profile || null; this.mission = o.mission || null; this.fee = o.fee || 0;
     this.craft = isVehicle(o.craft) ? o.craft : 'placeholder';
     this.race = newRace(o.track, { name: o.name || 'You', practice: o.practice, rivals: o.rivals, fee: o.fee || undefined, venue: o.venue, difficulty: o.difficulty, seed: o.seed ?? 0, craft: this.craft, env: { g: o.body.g || 3.7, air: airOf(o.body) } });
+    this.occ = newOccupants(o.seed ?? 0, o.pilot || (o.profile && o.profile.racePilot) || null); // (each racer's pilot, the cockpit's screens)
+    this.race.auto = !!o.auto; // (a driver standing in for the player all along: the post-race autopilot then never gives control back)
     this.swivel = new Map(); this.lods = new Map(); // (each racer's thruster angles, rad by pivot; the level of detail it is drawn at, 0 full, 1 light)
     this.skids = new Map(); this.skidsOfC = new WeakMap(); // (each racer's skids: src/vehicles/skids.js; by the speeder too, for its drawn height)
     this.stepSkids(0);
@@ -85,6 +91,8 @@ export class RaceSession {
       if (e.type === 'fell') this.msgs.push({ t: this.t, text: e.kind === 'lava' ? 'LAVA: +4 S' : e.kind === 'chasm' ? 'INTO THE CHASM: +4 S' : 'OFF THE DECK: +4 S', bad: true });
       if (e.type === 'fork') this.msgs.push({ t: this.t, text: e.branch ? 'GROUND ROUTE' : 'DECK ROUTE' });
       if (e.type === 'knock' && e.impact > 25) this.msgs.push({ t: this.t, text: e.kind === 'rock' ? 'ROCK' : 'KNOCKED', bad: true });
+      if (e.type === 'autopilot') this.msgs.push({ t: this.t, text: 'AUTOPILOT: STEER OR THROTTLE TO TAKE OVER' });
+      if (e.type === 'takeback') this.msgs.push({ t: this.t, text: 'YOU HAVE CONTROL' });
     }
     if (this.msgs.length > 6) this.msgs.splice(0, this.msgs.length - 6);
     if (s.landing && s.landing.t !== this.lastLand) { this.lastLand = s.landing.t; if (s.landing.air > 0.35) this.msgs.push({ t: this.t, text: `AIR ${s.landing.air.toFixed(1)} S` }); }
@@ -99,7 +107,7 @@ export class RaceSession {
       if (!isVehicle(r.craft)) continue;
       let k = this.skids.get(r.id);
       if (!k) { k = newSkids(r.craft); this.skids.set(r.id, k); this.skidsOfC.set(r.c, k); }
-      stepSkids(k, dt, { go, finished: r.finished != null, speed: r.c.speed });
+      stepSkids(k, dt, { go, finished: r.finished != null && !(r.after && afterOn(this.race)), speed: r.c.speed }); // (a player handed to the autopilot after the line keeps flying)
       const sp = craftSpec(r.craft);
       r.c.radius = k.t >= 0.5 ? sp.radiusStowed : sp.radius;
     }
@@ -130,7 +138,7 @@ export class RaceSession {
   }
   /** The RACE MAP key: the setting round auto, 2D, 3D. Returns the new one. */
   cycleMap() { const L = ['auto', '2d', '3d']; this.mapSetting = L[(L.indexOf(this.mapSetting) + 1) % 3]; return this.mapSetting; }
-  cycleView() { this.viewName = VIEWS[(VIEWS.indexOf(this.viewName) + 1) % VIEWS.length]; return this.viewName; }
+  cycleView() { const V = viewsOf(this.craft); this.viewName = V[(V.indexOf(this.viewName) + 1) % V.length]; return this.viewName; }
   setLevel(l) { this.level = l; }
 
   // ───────── the world's pose of a speeder ─────────
@@ -262,8 +270,9 @@ export class RaceSession {
     const s = this.speeder, F = this.frame, fx = this.out || stepFx(this.fx, s, 0.016, { level: this.level }), R = this.body.R;
     // the camera, in the body-fixed frame, from the speeder's lagged axes
     const P = this.pose(s), lagLevel = this.camLag === 0 ? 0 : Math.max(1, Math.min(2, this.camLag + (this.level >= 2 ? 1 : 0)));
-    const lagged = stepLag(this.lag, { f: P.f, r: P.r, u: P.u }, this.lastDt ?? 0.016, 'chase', lagLevel, this.viewName);
-    const hood = this.viewName === 'hood', show = this.viewName === 'show';
+    const cockpit = this.viewName === 'cockpit' && hasCockpit(this.craft), lagView = cockpit ? 'cockpit' : 'chase'; // (the cockpit view: the eye in the craft, a head's little lag; a craft without one: the hood)
+    const lagged = stepLag(this.lag, { f: P.f, r: P.r, u: P.u }, this.lastDt ?? 0.016, lagView, lagLevel, this.viewName);
+    const hood = this.viewName === 'hood' || this.viewName === 'cockpit', show = this.viewName === 'show';
     const up0 = F.dir(s.x, s.y);
     let eye, look;
     // the look-around, on top of everything else: the way the camera looks round the speeder (lagged axes turned by the yaw), the pitch up or down
@@ -274,11 +283,17 @@ export class RaceSession {
       const [a, b, c] = this.showAt || [6.2, 5.6, 2.3], sp = craftSpec(this.craft), MP = sp ? this.modelPose(s, this.craft) : P, k = sp ? 2.1 : 1, hz = sp ? sp.cog[2] : 0;
       eye = v3.add(MP.p, v3.add(v3.mul(MP.f, (a * k) / 1000), v3.add(v3.mul(MP.r, (b * k) / 1000), v3.mul(MP.u, (c * k + hz) / 1000))));
       look = v3.add(MP.p, v3.add(v3.mul(MP.f, -0.0005), v3.mul(MP.u, hz / 1000)));
+      // (showCam: { eye, look } in the craft's own frame (m: x fore, y starboard, z up from its origin), for the pictures of the cockpit and its pilot from beside them)
+      if (this.showCam) { const at = (q) => v3.add(MP.p, v3.mul(v3.add(v3.add(v3.mul(MP.f, q[0]), v3.mul(MP.r, q[1])), v3.mul(MP.u, q[2])), 0.001)); eye = at(this.showCam.eye); look = at(this.showCam.look); }
     } else if (hood) {
       const sp = craftSpec(this.craft), MP = this.modelPose(s, this.craft);
       // (a Blender-made craft: the eye at its seat landmark, its origin's place and the craft's own axes; the slab's a hood's)
-      eye = sp ? v3.add(MP.p, v3.mul(v3.add(v3.add(v3.mul(MP.f, sp.seat[0]), v3.mul(MP.r, sp.seat[1])), v3.mul(MP.u, sp.seat[2])), 0.001)) : v3.add(P.p, v3.add(v3.mul(P.f, 0.0011), v3.mul(P.u, 0.00085)));
-      look = v3.add(eye, v3.mul(v3.add(v3.add(v3.mul(dirH, Math.cos(lp)), v3.mul(lagged.u, Math.sin(lp))), v3.mul(lagged.u, 0.02)), 0.05)); // (the head turns: within its range)
+      const at = cockpit ? COCKPIT.markers.eye : sp && sp.seat; // (the cockpit's eye marker: the same point as the racer's seat landmark)
+      const camAt = (q) => v3.add(MP.p, v3.mul(v3.add(v3.add(v3.mul(MP.f, q[0]), v3.mul(MP.r, q[1])), v3.mul(MP.u, q[2])), 0.001));
+      eye = sp ? v3.add(MP.p, v3.mul(v3.add(v3.add(v3.mul(MP.f, at[0]), v3.mul(MP.r, at[1])), v3.mul(MP.u, at[2])), 0.001)) : v3.add(P.p, v3.add(v3.mul(P.f, 0.0011), v3.mul(P.u, 0.00085)));
+      const lpe = lp + (cockpit ? EYE_PITCH : 0);
+      look = v3.add(eye, v3.mul(v3.add(v3.add(v3.mul(dirH, Math.cos(lpe)), v3.mul(lagged.u, Math.sin(lpe))), v3.mul(lagged.u, cockpit ? 0 : 0.02)), 0.05)); // (the head turns: within its range; the cockpit view rests tipped down a little)
+      if (cockpit && this.showCam) { eye = camAt(this.showCam.eye); look = camAt(this.showCam.look); } // (for the pictures: a camera of its own in the cockpit view, in the craft's frame)
     } else {
       // (a Blender-made craft's chase landmark is a hint: half way from the slab's anchor, the speed-feel camera's pull-back and lowering on top)
       const ch = chaseHint(this.craft), back = (fx.back * ch.back) / 1000, up = (fx.up + ch.up) / 1000;
@@ -304,10 +319,10 @@ export class RaceSession {
     const craft = { kind: 'speeder', fr, p: sp.p, v: v3.mul(v3.add(v3.mul(F.e1, s.vx), v3.mul(F.e2, s.vy)), 0.001), f: sp.f, r: sp.r, u: sp.u, spec: { clear: 0 }, mode: 'ground', throttle: s.thr, hull: s.hull, speedRover: 0 };
     this.cam = cam; this.fovRad = fx.fov * D2R;
     this.eyeLocal = F.local(eye);
-    const models = this.models(hood), rocks = this.rocks(), lamps = this.lamps();
-    return { cam, fov: fx.fov * D2R, models, rocks, lamps, speedCues: this.cues(cam, s, fx), craft, post: { blur: fx.blur, caK: fx.caK, vig: fx.vig, flash: fx.flash }, fx, hud: this.hudData() };
+    const hud = this.hudData(), models = this.models(hood && !cockpit, cockpit, hud), rocks = this.rocks(), lamps = this.lamps();
+    return { cam, fov: fx.fov * D2R, models, rocks, lamps, speedCues: this.cues(cam, s, fx), craft, post: { blur: fx.blur, caK: fx.caK, vig: fx.vig, flash: fx.flash }, fx, hud };
   }
-  models(hideOwn) {
+  models(hideOwn, cockpitView = false, hud = null) {
     const out = [], tr = this.track, race = this.race;
     race.racers.forEach((r, i) => {
       if (r.player && hideOwn) return;
@@ -323,6 +338,8 @@ export class RaceSession {
         const sk = this.skids.get(r.id); m.skid = sk ? sk.t : 0; // (the skids: 0 down .. 1 stowed)
       }
       out.push(m);
+      // the cockpit and the pilot seated in it (src/flight/occupants.js): from outside the light level, in the cockpit view the full one with live screens
+      if (veh) out.push(...occupantModels({ O: this.occ, r, ctl: controlsOf(c, r.player ? this.input : null, m.skid), look: this.look, cockpit: cockpitView, close: this.viewName === 'show' && !!(this.showCam && this.showCam.close), hud: r.player && (cockpitView || this.viewName === 'show' && !!(this.showCam && this.showCam.close)) ? { ...hud, top: hud.top ?? c.P.top } : null, t: this.t, px: m.px }, m));
     });
     // the gates ahead (and the one behind), the next lit
     const next = nextGate(race, this.player), nk = next ? next.k : -1, lit = race.phase === 'grid' ? (race.t > -1 ? 4 : Math.max(0, Math.min(3, Math.floor(3 - (-race.t - 1) * 1)))) : 0;
@@ -498,6 +515,7 @@ export class RaceSession {
       out.gateRel = { x: dx, y: dy, z: alt.g + 9 - s.z };
     }
     out.total = race.total; out.done = p.gatesDone;
+    out.auto = p.after ? p.after.mode : null; // (after the line: 'ai' while the autopilot drives the player's speeder, 'player' once he has taken it back)
     // the minimap's data: the track (its line is flattened once, racemap.js), you, the rivals in their model's colors, the next gate, where on the line you are
     out.map = { track: this.track, me: { x: s.x, y: s.y, psi: s.psi }, rivals: race.racers.map((r, i) => (r.player ? null : { x: r.c.x, y: r.c.y, c: TINTS[1 + ((i - 1) % (TINTS.length - 1))] })).filter(Boolean), next: g ? g.k : -1, done: p.gatesDone, at: this.hint, mode: this.mapMode, view: chooseMapView(this.mapSetting, this.track), cam3: this.cam3 };
     out.map.me.z = s.z; out.map.me.g = s.ground; out.map.rivals.forEach((q, i) => { const rr = race.racers.filter((x) => !x.player)[i]; if (rr) q.z = rr.c.z; });

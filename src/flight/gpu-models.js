@@ -21,6 +21,7 @@ import { TEX_M, stationTextures } from './stationtex.js';
 import { beetleStance } from './beetle-suspension.js';
 import { hullOf } from '../ships/index.js';
 import { turnMatrix, turned, turnAbout, gearPose, gearPoint, gearDir } from '../vehicles/model.js';
+import { posePoly, groupMoves } from '../vehicles/cockpit.js';
 import { NEAR } from '../walk/raster.js';
 
 // ───────── what the processor and the card share ─────────
@@ -49,7 +50,7 @@ export const LIGHT = {
 /** The kinds of a polygon, as the table carries them. */
 export const KIND = { ext: 0, int: 1, lamp: 2, glass: 3, shield: 4, window: 5, nozzle: 6, other: 7 };
 /** The tags the lamps are animated by, as the table carries them (0: none). */
-export const TAG = { nav: 1, beacon: 2, thrust: 3, glow: 4, sparkle: 5, padring: 6, padlight: 7, roverHeadlight: 8, slotL: 9, slotR: 10, chase: 11, approach: 12 };
+export const TAG = { nav: 1, beacon: 2, thrust: 3, glow: 4, sparkle: 5, padring: 6, padlight: 7, roverHeadlight: 8, slotL: 9, slotR: 10, chase: 11, approach: 12, screen: 13 };
 /** How an instance is lit: a model (models.js polygons), the survey ship's triangles, a station's drum, a ring's rock. */
 export const MODE = { model: 0, ship: 1, station: 2, rock: 3 };
 /** A polygon's flags (bits of its record's flags). */
@@ -84,7 +85,7 @@ export class TexAtlas {
     if (this.x + w > this.size) { this.x = 0; this.y += this.rowH; this.rowH = 0; }
     if (this.y + h > this.size) { this.full = true; return -1; }
     i = this.entries.length;
-    const e = { x: this.x, y: this.y, w, h, wrap: tex.wrap ? 1 : 0, tex };
+    const e = { x: this.x, y: this.y, w, h, wrap: tex.wrap ? 1 : 0, tex, rev: tex.rev | 0 }; // (rev: a live texture's number when it was sent: a cockpit's screens, drawn again every frame, move it)
     this.entries.push(e); this.byTex.set(tex, i); this.pending.push(e);
     this.x += w; this.rowH = Math.max(this.rowH, h);
     return i;
@@ -243,7 +244,7 @@ export class ModelStore {
 export function meshOf(m, M) {
   const mm = m.mesh;
   if (mm === 'ship') return M.shipModel() ? { label: 'ship', src: M.shipModel(), kind: 'ship' } : null;
-  const src = isSpeedMesh(m) ? speedMeshOf(m) : mm === 'skiff' ? M.skiffMesh() : mm === 'rover' ? M.beetleMesh(m.roverUtility, m.roverKit) : mm === 'npc' ? M.npcMesh(m.cls) : mm === 'base' ? M.baseMesh() : mm === 'oceanbase' ? oceanStationMesh(m.lod || 0) : mm === 'bastion' ? M.bastionMesh(m.doorK || 0, m.size || 'outpost', m.style || 'spire') : mm === 'satellite' ? M.satelliteMesh() : mm === 'charon' ? M.charonMesh() : mm === 'aerostat' ? M.AERO_KINDS[m.kind].mesh() : mm === 'aerotube' ? M.AERO_KINDS[m.kind].tube(m.padN, m.k) : mm === 'settler' ? M.settlerMesh(m.suit, m.frame) : mm === 'canister' ? M.canisterMesh() : (M.shipTypeMesh(mm, m.fit) || M.markerMesh());
+  const src = isSpeedMesh(m) ? speedMeshOf(m, true) : mm === 'skiff' ? M.skiffMesh() : mm === 'rover' ? M.beetleMesh(m.roverUtility, m.roverKit) : mm === 'npc' ? M.npcMesh(m.cls) : mm === 'base' ? M.baseMesh() : mm === 'oceanbase' ? oceanStationMesh(m.lod || 0) : mm === 'bastion' ? M.bastionMesh(m.doorK || 0, m.size || 'outpost', m.style || 'spire') : mm === 'satellite' ? M.satelliteMesh() : mm === 'charon' ? M.charonMesh() : mm === 'aerostat' ? M.AERO_KINDS[m.kind].mesh() : mm === 'aerotube' ? M.AERO_KINDS[m.kind].tube(m.padN, m.k) : mm === 'settler' ? M.settlerMesh(m.suit, m.frame) : mm === 'canister' ? M.canisterMesh() : (M.shipTypeMesh(mm, m.fit) || M.markerMesh());
   return src ? { label: `${mm === 'npc' && m.cls ? `npc:${m.cls.id}` : mm === 'oceanbase' ? `oceanbase${m.lod || 0}` : mm}`, src, kind: 'poly', unique: true } : null;
 }
 
@@ -349,6 +350,14 @@ export function posedParts(entry, m) {
   const polys = entry.polys, poses = {};
   for (const [name, id] of entry.groups) {
     const idx = entry.byGroup.get(id) || [];
+    if (!HB && m.rig && (name.startsWith('ck:') || name.startsWith('b:'))) {
+      // a Blender-made cockpit's control or its pilot's bone (src/vehicles/cockpit.js): left out of the static draw while it stands anywhere but at rest, the posed polygons in its place (a hidden bone's: nothing, the pilot's head in the cockpit view)
+      if (name.startsWith('b:') && m.rig.hide && m.rig.hide.has(name.slice(2))) { excl |= 1 << (id - 1); continue; }
+      if (!groupMoves(name, m.rig)) continue;
+      excl |= 1 << (id - 1);
+      for (const i of idx) { const q = posePoly(polys[i], m.rig); if (q) out.push({ ...polys[i], pts: q.pts, n: q.n, grp: undefined, mvt: undefined }); }
+      continue;
+    }
     if (!HB && m.skid > 0 && idx.length && polys[idx[0]].sk) {
       // a Blender-made craft's skids on their way (0 down .. 1 stowed; at 1 the mesh has them baked, at 0 they are the static draw's): posed at the state
       const T = gearPose(polys[idx[0]].sk, m.skid);

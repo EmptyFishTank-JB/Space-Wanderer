@@ -10,6 +10,7 @@
 //  - chevronMesh(): a flat arrow on the ground pointing along the line.
 import { box, loft } from './models.js';
 import { vehicleMesh, isVehicle } from '../vehicles/model.js';
+import { cockpitMesh, pilotMesh } from '../vehicles/cockpit.js';
 
 const cache = new Map();
 const SLAB = [214, 218, 228], DARK = [64, 68, 78], UNDER = [46, 50, 58];
@@ -123,14 +124,20 @@ export function chevronMesh() {
   return out;
 }
 
-const NAMES = new Set(['speeder', 'gate', 'pylon', 'chevron', 'built']);
+const NAMES = new Set(['speeder', 'gate', 'pylon', 'chevron', 'built', 'cockpit', 'pilot']);
 /** Whether a model is one of these. */
 export const isSpeedMesh = (m) => NAMES.has(m.mesh);
-/** The mesh of one of these models (m: { mesh, tint, state, lit, side }). */
-export function speedMeshOf(m) {
+/**
+ * The mesh of one of these models (m: { mesh, tint, state, lit, side }). gpu: whether the graphics card draws it (a cockpit and its pilot are the full model there and the light one on the processor, in the cockpit
+ * view: m.lodGpu, m.lodCpu, src/vehicles/cockpit.js).
+ */
+export function speedMeshOf(m, gpu = false) {
   switch (m.mesh) {
+    // (the Blender-made cockpit and its seated pilot, in the racer's frame: m.screens the live textures of the four screens, m.seated the empty straps left out; the pilot m.who, 'pilot-m' or 'pilot-f')
+    case 'cockpit': return cockpitMesh(gpu ? m.lodGpu ?? 2 : m.lodCpu ?? 2, { labels: m.labels !== false, seated: m.seated !== false, screens: m.screens || null });
+    case 'pilot': return pilotMesh(m.who, gpu ? m.lodGpu ?? 2 : m.lodCpu ?? 2);
     // (a Blender-made craft, m.craft: its full model or its light one by m.lod, the orange of its markings in the racer's color, its skids baked stowed once m.skid is 1 and left to be posed by it in between; else the placeholder slab)
-    case 'speeder': return m.craft && isVehicle(m.craft) ? vehicleMesh(m.craft, m.lod ? 1 : 0, m.tint ? TINTS[m.tint % TINTS.length] : null, m.skid >= 1) : speederMesh(m.tint || 0);
+    case 'speeder': return m.craft && isVehicle(m.craft) ? vehicleMesh(m.craft, m.lod ? 1 : 0, m.tint ? TINTS[m.tint % TINTS.length] : null, m.skid >= 1, m.skip || null) : speederMesh(m.tint || 0);
     case 'gate': return gateMesh(m.state, m.lit);
     case 'pylon': return pylonMesh(m.side);
     case 'chevron': return chevronMesh();

@@ -3482,7 +3482,7 @@ kept per track (the tracks are the settlement's own, seeded by it, so they are t
 | drive, air brake | RT, LT | `W`, `S` |
 | boost (hold; the meter recharges) | A | `Shift` or `Tab` |
 | drift (hold in a bend; held straight, an air brake) | B | `Space` or `C` |
-| camera: behind, close, hood | Y | `V` |
+| camera: behind, cockpit, close, hood | Y | `V` |
 | look round the speeder | right stick (X turns the camera round it, Y raises or lowers it) | hold the right mouse button and move |
 | look behind (hold) | R3 (press the right stick) | `B` |
 | back to the last gate | X | `R` |
@@ -3491,7 +3491,7 @@ kept per track (the tracks are the settlement's own, seeded by it, so they are t
 
 **Looking round** (`src/flight/racelook.js`): the look is by position, so how far the right stick is pushed is how far the camera goes, eased (about 0.07 s going out) and
 springing back to behind in about a third of a second when you let go, the same at any frame rate. In the behind and close views the camera orbits the speeder, up to 150
-degrees either way (X; a glance at a rival behind) and from 15 degrees under its usual height (stick up) to 35 over (stick down) (Y). In the hood view the stick turns your head instead: 100 degrees
+degrees either way (X; a glance at a rival behind) and from 15 degrees under its usual height (stick up) to 35 over (stick down) (Y). In the hood view (and the cockpit view, below) the stick turns your head instead: 100 degrees
 either way, 25 up and 20 down. **R3 is a hold, not a toggle**: the camera swings straight round to look back while it is held (the hood's head goes as far round as it goes), and comes home
 when it is let go; the ship's R3 (free look, a tap) is another page and unchanged, as is the ship's right stick. A small dead zone (10%, on top of the pad's) keeps a resting stick still. The
 effects stay as they were and sit under the look: the field of view, the shake, the camera lag and the pull-back all go on, but looking off the line the radial blur eases (nearly gone looking
@@ -3722,6 +3722,67 @@ A new race kind, **TUBE**, open as a time trial and as a race against up to seve
 ![The finish standings](docs/speeder/tube/race/finish.png)
 
 **What is rough.** No sounds of its own (stage 3); the rivals are tuned by numbers and pictures, not against a person on a controller (a lone craft that takes the first power-ups of a race leads from then on: the field's overcharges are shared); the glass shows the world but the planet's detail through it is what the renderer draws; the 4 m samples make the loop's wall a polygon; the ring gates' lip is not collided with; the feel is tuned by numbers and pictures, not on a controller; the slope's gain is 1 (g itself): drops add 10 to 20 m/s on the Lava Noodle (`TUBEP.slope` 2 or 3 would double or triple it); frame times: `docs/speeder/tube/frame-times.txt` (the generated track) and `docs/speeder/tube/lava-noodle/frame-times.txt`.
+
+#### The cockpit and its pilots
+
+The hover racer has a Blender-made **cockpit** and two seated **pilots** (`assets/models/hover-racer/cockpit*.json`, `pilot-m*.json`, `pilot-f*.json`; the formats, the inputs and the pose formula are in `assets/models/COCKPIT_HANDOVER.md`).
+`node tools/model-import.mjs hover-racer` packs them as `src/vehicles/data/hover-racer-cockpit.js`, `hover-racer-pilot-m.js` and `-pilot-f.js` (`importCockpit`, `importPilot`: bones parents-first, poses and
+their bones, parts per bone, moving parts with point, axis, range and the keys of their input, the four screens as one uv quad each, the eye and seat markers, the pixel boards as texels, every level's polygon counted and the
+SHA-1 of each export, so a test says when the modules are behind them); `src/vehicles/cockpit.js` unpacks them into the polygon records of the other crafts and poses them, `src/vehicles/screens.js` draws the screens,
+`src/flight/occupants.js` hands them to the renderers beside each racer's hull. Tests: `tests/cockpit-import.test.mjs`, `cockpit-rig.test.mjs`, `cockpit-view.test.mjs`.
+
+- **The cockpit view**: the camera button now goes chase, **cockpit**, close, hood (a craft without a cockpit skips it; the ordinary `VIEWS` order is otherwise as it was). The camera sits at the cockpit's `eye` marker (the racer's seat landmark),
+  tipped down 11 degrees at rest so the dash and its screens are in the picture with the road (`EYE_PITCH`; the right stick looks on from there, as in the hood view), with a head's small lag (`camlag.js` `cockpit`: 1.75 degrees at most). The
+  pilot's `head` bone is hidden in it (`hideInCockpitView`); the hull stays, without its canopy glass and its old `cockpit` part. In a tube the camera rolls with the craft's up exactly as the chase camera does (the wall under you is the floor).
+  `?view=cockpit` on the developer address.
+- **Levels**: the full cockpit is 20,153 triangles and each pilot about 10,400, the light levels 2,999 and 1,424, the ones for looking in 400 and 272. In the cockpit view the **graphics card draws the full model and the processor the light one**
+  (a model's `lodGpu` and `lodCpu`; `speedMeshOf(m, gpu)` picks by who draws it); seen from outside, both are the level for looking in (`occupantLod`), only where the craft is at least 56 pixels long on a 320 wide picture
+  (`OCCUPANT_PX`: under that the pilot is a speck behind the glass and the hull keeps its own inside). The full cockpit's text on the dials and the buttons is its `labels` part (1,550 polygons): kept on the card, left out with
+  `{ labels: false }` where it is too heavy (the first thing to skip; the processor's light level has the pixel boards instead). The tube's racer budget counts a rival's pilot and cockpit (672 triangles).
+- **Old parts**: wherever the new cockpit is drawn the hull leaves out its own `cockpit` part, and its `canopy_glass` (both rasters draw glass as an opaque patch, so a pilot seen "through" it needs the pane gone; the frame stays); the
+  empty straps `seat_harness` are left out when somebody sits (always: the cockpit is only drawn with a pilot in it). `vehicleMesh(id, lod, tint, stowed, skip)` is the hull's mesh without parts; `m.skip` on the model.
+- **Moving parts follow the racer** (`controlsOf`, `cockpitRig`): the yoke the craft's smoothed steer (25 degrees each way), the two throttles the throttle, the boost guard the boost meter (up at a quarter full, and while it burns), the
+  skid lever the skids' state (`src/vehicles/skids.js`: down on the grid, up after the lights), the pedals the player's brake and the drift. A rival's follow its craft's state (no brake: they have no pedal reading).
+- **The pilot's pose** (`pilotRig`, `poseWeights`): the handover's formula, `for (b = bone; b; b = parent(b)) if (pose[b]) p = turnAbout(p, { point: b.head, axis: pose[b].axis }, deg * Math.PI / 180)`, with each pose's degrees scaled by
+  its input: the steer's sign picks `steer_l` or `steer_r` by its size, the brake `pedal_l`, the drift `pedal_r`, the boost button `boost` (the left thumb), the head's yaw and pitch `look_l`/`look_r`/`look_up`/`look_down` (60, 60, 24 and 30
+  degrees for a full one; a rival glances 0.45 rad into a bend). The rest pose is already seated with hands on the yoke, so `center` is empty. A test checks every moving polygon of both pilots against the formula written out on its
+  own, at sample inputs, to a micrometer, and that the hands move with the grips within 3 mm as the yoke turns.
+- **On the card** (`src/flight/gpu-models.js`): a control or a bone is a group (`ck:<name>`, `b:<bone>`), left out of the static draw while it is off its rest angle, its posed polygons in the dynamic stream (`posedParts`); the hidden head's group is left out
+  and nothing is posed in its place. **Groups**: the mask is 24 (`GROUPS`) and a pilot has 16 moving bones (a bone with a pose of its own or under one that has: the thumbs follow their hands) and the cockpit 7, each its own mesh, so the mask was
+  **not extended**: the bones that never move in any pose (hips, spine, chest, the collar bones) are merged into the static draw, the importer refuses a pilot with more than 24 moving bones, and a test holds the importer's, the module's and the card's 24 the same
+  and checks every level of every mesh. (The handover says 15 ever move: the right thumb has no pose of its own and rides its hand.) The screens are **live textures** in the card's atlas (`tex.live`, a `rev` that moves when they are drawn,
+  sent again by `GpuModels.sendAtlas`) and a `screen` tag lights them by their own light, on both paths.
+- **Screens** (`src/vehicles/screens.js`, pixel-drawn on a `PixelCtx`, a plain array of the raster's words, each about a texel to a pixel of the 320 wide picture): `screen_1` the speed, big, with a bar to the top speed (violet and pulsing in an
+  overcharge, cyan in a boost) and the clock; `screen_2` the boost meter and the overcharge's seconds, the drift, the hull; `screen_3` the mini track map of the HUD (`racemap.js`) or, in a tube, its cross-section gauge; `screen_4` (the strip overhead)
+  the place and the lap. Only the player's cockpit view has them live; seen from outside they are dark quads.
+- **Rivals have pilots**: `pilotFor(seed, id)` picks `pilot-m` or `pilot-f` by the seed and the racer's id; the player's by `profile.racePilot` (`'pilot-m'` or `'pilot-f'`) if it has one, else by the seed.
+- Pictures (`node tools/cockpit-shots.mjs`; `docs/speeder/cockpit/`): `cockpit-ground.png` (the card), `cockpit-ground-cpu.png` (the processor's light level), `cockpit-tube-wall.png`, `yoke-turned.png`, `screens.png`, `racer-outside.png`,
+  `pilot-m.png`, `pilot-f.png`, `sprites-walking.png`, `after-the-line.png`.
+
+![The cockpit view in a ground race](docs/speeder/cockpit/cockpit-ground.png)
+![The cockpit view in a tube, on the wall](docs/speeder/cockpit/cockpit-tube-wall.png)
+![The yoke turned, the pilot's hands with it](docs/speeder/cockpit/yoke-turned.png)
+![The screens close up](docs/speeder/cockpit/screens.png)
+![A racer seen from outside, the pilot in the canopy](docs/speeder/cockpit/racer-outside.png)
+
+**Pilots on foot** (`assets/sprites/pilot-m/`, `pilot-f/`: `space-wanderer-sprite-char` v1 sets with idle, walk, run and talk, 8 yaws, the five height bands, 48 pixels a meter; drawn through `src/render/spritechar.js`):
+`src/walk/pilots.js` makes the racing venue's people from them: racers in the bar and the lounge, a pit crew by the pad gate and in the hall, and two of the walkers on their loops pit crew (one hurrying, at a run: `q.runs`, the walk's `alienCard`
+picks `run` for it), at a station's concourse (`concourse.js`) and at the ocean station's moon pool (`moonpool.js`), seeded by the venue. They are people like the others (a name matching the figure, a line or two, the walk's own `person` and
+`look` until the sheets have loaded). **Talk**: speaking to one (the pilot's TALK action) sets `q.talk`, and the walk draws a talking one from the `talk` sheet for the six seconds, turned to you. **The player**: on foot you are the camera (the walk is
+first person, there is no figure of you), so there is no player look to offer a pilot set for; `profile.racePilot` chooses the pilot seated in *your* racer instead, and a pilot choice on the hub's garage page would set it (not built).
+Tests: `tests/pilot-sprites.test.mjs`. ![The pit crew on the quay](docs/speeder/cockpit/sprites-walking.png)
+
+#### After the line: the autopilot
+
+When the player crosses the finish line his speeder is handed to the AI (`AFTER` in `src/flight/race.js`; `afterInput`, `handOver`; the tube race's is `afterDrive` in `tuberace.js`, `tests/after-finish.test.mjs`): a ground circuit's is the rivals' driver
+(`driver.js`) at a skill of 0.78 and 82% of the pace the plan holds (a built raceway at the plan's, a jump needs its speed; the boost where it pays), a tube race's the tube driver (`tubedriver.js`, the racing line, the other racers kept clear
+of) at 82% of the craft's top speed with no boost. It goes on round the lap among the rivals still running while the results card (with the line **AUTOPILOT: STEER OR THROTTLE TO TAKE OVER**), the menus and the pause are over the live race; a fall or a hard crash puts it
+back at the last gate without a hold, and the skids stay stowed (it flies on). **Taking it back**: after a grace of 1.5 s, and once he has let go of the controls (holding the throttle across the line is not a take-back), any steering, throttle, brake, boost or drift
+beyond a light touch (`takesOver`) is his again, for good (the event `takeback`; the HUD's `auto` says `ai` or `player`). A run (point to point) has no more road: the autopilot brakes it to a stop at the line. What is recorded is never touched: his time, place, splits,
+the result and the purse are set at the line (`tests` hold them equal over a minute of the autopilot). `race.afterAI = false` is the old way (braked at the line; a DNF at the winner's time-out never gets the autopilot); `race.auto` (the developer's driver)
+never gives the controls back. Leaving the race is as it was (the boost button or Enter on the card, Esc and Q).
+![The autopilot driving behind the results card](docs/speeder/cockpit/after-the-line.png)
+
 
 ### Racing hub
 

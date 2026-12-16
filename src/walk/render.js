@@ -833,7 +833,7 @@ export class WalkView {
       if (set) {
         const card = q.spriteState || (q.spriteState = {});
         shadow(at, 0.3);
-        drawSpriteChar(R, set, { action: q.talk ? 'talk' : stride == null ? 'idle' : 'walk', t: t + (q.phase || 0), facing: yaw, at, eye: walker.eye, camR, state: card, tag: tg(info) });
+        drawSpriteChar(R, set, { action: q.talk ? 'talk' : stride == null ? 'idle' : q.runs && set.has('run') ? 'run' : 'walk', t: t + (q.phase || 0), facing: yaw, at, eye: walker.eye, camR, state: card, tag: tg(info) });
         return;
       }
       const rec = q.person || q.alien, m = modelOf(rec), step = rec.height * 0.24;

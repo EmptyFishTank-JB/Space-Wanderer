@@ -31,7 +31,7 @@ export const newLook = () => ({ yaw: 0, pitch: 0, tyaw: 0, tpitch: 0, side: 1 })
 /** Where the stick (and R3) want the view, in radians: { yaw, pitch }. Chase: pitch is the camera's elevation offset (down on the stick raises it). Hood: pitch is the head's (up on the stick looks up). */
 export function lookTarget(view, st, behind = false, side = 1) {
   const x = clamp(st.x, -1, 1), y = clamp(st.y, -1, 1);
-  if (view === 'hood') {
+  if (view === 'hood' || view === 'cockpit') { // (the cockpit view turns the head too, within the hood's range)
     const H = LOOK.hood;
     return { yaw: (behind ? side * H.yaw : x * H.yaw) * D2R, pitch: (y < 0 ? -y * H.up : -y * H.down) * D2R };
   }

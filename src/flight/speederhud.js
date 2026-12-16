@@ -146,6 +146,8 @@ export function drawSpeederHud(ctx, h, W = UW, H = UH) {
       });
     }
     if (h.phase === 'done') { const s = 'PRESS A OR ENTER'; text(ctx, s, cx - Math.round(tw(s) / 2), box.y + box.h - 8, C.cyan, 0.6 + 0.4 * Math.sin(t * 5) ** 2); }
+    // (after the line the autopilot drives the speeder behind the card; steering or the throttle takes it back: race.js AFTER)
+    if (h.auto === 'ai') { const s = 'AUTOPILOT: STEER OR THROTTLE TO TAKE OVER'; rect(ctx, C.shade, cx - Math.round(tw(s) / 2) - 3, box.y + box.h + 3, tw(s) + 6, 9, 0.6); text(ctx, s, cx - Math.round(tw(s) / 2), box.y + box.h + 5, C.green); }
   }
 }
 
