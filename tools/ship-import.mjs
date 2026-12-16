@@ -7,8 +7,9 @@
 //     node tools/ship-import.mjs latchwing
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = path.dirname(path.dirname(new URL(import.meta.url).pathname));
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url))); // (fileURLToPath: a file URL's .pathname is `/C:/...` on Windows)
 const id = process.argv[2];
 if (!id) { console.error('usage: node tools/ship-import.mjs <proposal id>'); process.exit(1); }
 const dir = path.join(root, 'proposals', id);
