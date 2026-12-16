@@ -3,7 +3,7 @@
 // (the same frame drawn twice does not move it twice), from numbers the craft's physics already give; src/vehicles/cockpit.js makes the rig's steps of them, src/flight/occupants.js steps them.
 //   spin   the angle grows by the rate (idle, rising to full with the throttle, boost while boosting, eased) times dt, but never by more than a part of the gap between two vanes in one frame, and the rate
 //          never past RATE_MAX: the ring has nine vanes, so a step of half a gap (20 degrees) or more looks like a turn backward (1,200 degrees a second at 60 frames); the guard keeps it just under, at any frame rate
-//   swing  a spring on the hanging direction toward the felt up (floats.js feltUp: gravity's up plus the acceleration over g), the lean kept within `max` degrees of straight down
+//   swing  a spring on the hanging direction toward the felt up (floats.js feltUp: gravity's up plus the acceleration over g), the lean kept within `max` degrees of straight down; with `follows: 'gravity'` toward gravity's up alone (the racer's level on the dash: it shows the craft's tilt, not the push of a corner)
 //   hold   two phases a, b (0..1): the hand goes from its steering pose to `up` (a), then to `pulled` together with the lever (b), each over HOLD.time seconds, and back the same way; the blend is of quaternions
 // Pure: no DOM.
 import { turnMatrix } from './model.js';
@@ -64,7 +64,7 @@ export function stepMotion(S, C, dt, m) {
   }
   const cab = m.cabin, pull = cab ? feltUp(unit(cab.up), cab.acc || [0, 0, 0], cab.g || 3.7) : [0, 0, 1];
   for (const sw of C.swings || []) {
-    const st = S.swings[sw.name], target = limitCone(pull, sw.max), n = Math.max(1, Math.ceil(dt / MOTION.substep)), h = dt / n;
+    const st = S.swings[sw.name], target = limitCone(sw.follows === 'gravity' && cab ? unit(cab.up) : pull, sw.max), n = Math.max(1, Math.ceil(dt / MOTION.substep)), h = dt / n;
     for (let i = 0; i < n; i++) { step2(st.u, st.v, target, sw.spring, h); const l = len(st.u); st.u = [st.u[0] / l, st.u[1] / l, st.u[2] / l]; }
     st.u = limitCone(st.u, sw.max);
     S.out.swings[sw.name] = { u: st.u, ang: Math.acos(clamp(st.u[2], -1, 1)) / D2R };

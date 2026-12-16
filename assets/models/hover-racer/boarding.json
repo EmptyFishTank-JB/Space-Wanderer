@@ -1,0 +1,107 @@
+{
+ "schema": 1,
+ "assetType": "boarding",
+ "id": "hover-racer",
+ "units": "meters",
+ "axes": {
+  "x": "fore",
+  "y": "starboard",
+  "z": "up"
+ },
+ "ease": "smoothstep",
+ "moves": [
+  {
+   "name": "canopy_lift",
+   "hull": [
+    "canopy_glass",
+    "canopy_frame"
+   ],
+   "cockpit": [
+    "canopy_inside",
+    "canopy_pad",
+    "canopy_rams",
+    "screen_4"
+   ],
+   "slide": [
+    0.08,
+    0.0,
+    0.1
+   ]
+  },
+  {
+   "name": "canopy_tip",
+   "hull": [
+    "canopy_glass",
+    "canopy_frame"
+   ],
+   "cockpit": [
+    "canopy_inside",
+    "canopy_pad",
+    "canopy_rams",
+    "screen_4"
+   ],
+   "parent": "canopy_lift",
+   "point": [
+    1.95,
+    0.0,
+    2.48
+   ],
+   "axis": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "degrees": -48
+  }
+ ],
+ "sequence": [
+  {
+   "do": "canopy_tip",
+   "from": 1,
+   "to": 0,
+   "at": [
+    0.4,
+    2.4
+   ]
+  },
+  {
+   "do": "canopy_lift",
+   "from": 1,
+   "to": 0,
+   "at": [
+    2.4,
+    3.0
+   ]
+  },
+  {
+   "do": "engines",
+   "from": 0,
+   "to": 1,
+   "at": [
+    3.2,
+    4.0
+   ]
+  },
+  {
+   "do": "lift",
+   "from": 0,
+   "to": 1,
+   "at": [
+    4.1,
+    5.8
+   ]
+  },
+  {
+   "do": "skids",
+   "from": 0,
+   "to": 1,
+   "at": [
+    4.7,
+    6.4
+   ]
+  }
+ ],
+ "rules": [
+  "the canopy tips only once it has come all the way up and forward"
+ ]
+}
