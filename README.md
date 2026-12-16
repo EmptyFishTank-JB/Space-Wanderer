@@ -2643,6 +2643,8 @@ in points of the rate (the biggest of them is what the menu's reason line names)
   kit): +3
 - **the port**: a steady +/-3 from the port's id (the same each visit, as `stockAt` is)
 
+The ship-wide choices (mounts, shield, capacitor, fuel scoop, pressure hull) follow the same rules as a class of their own, "ship systems": Military pays the most for them, then High Tech and Industrial; Tourism and Agriculture a little less. Swapping one pays back the old one's resale value at that station (the stock fittings are worth nothing).
+
 In the OUTFIT menu the SELL rows say it: `+4,200 CR (70%)` on a hardpoint's or mount's folder, `SELL 4,200 CR (70%)` on a
 STORAGE row, and the folder (or STORAGE) shows a line why, from the factor that moves what's sold there the most: "Military
 economy pays more for weapons", "Tourism economy pays less for weapons", "Outposts pay less". Pictures:
