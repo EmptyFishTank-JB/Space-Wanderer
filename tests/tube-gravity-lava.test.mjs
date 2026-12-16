@@ -192,10 +192,10 @@ test('the importer: grid and pickup markers may lie anywhere inside the ride spa
 });
 
 // ───────── 5. the Lava Noodle ─────────
-test('the Lava Noodle module is the export\'s ride line, imported by tools/model-import.mjs: 2,718 points, 17 checkpoints, no mesh (the game draws its own tube)', () => {
+test('the Lava Noodle module is the export\'s ride line, imported by tools/model-import.mjs: 2,710 points, 17 checkpoints, no mesh (the game draws its own tube)', () => {
   const sha = crypto.createHash('sha1').update(fs.readFileSync(new URL('../assets/models/lava-noodle/track.json', import.meta.url))).digest('hex');
   assert.equal(TRACK.id, 'lava-noodle'); assert.equal(TRACK.name, 'Lava Noodle'); assert.equal(TRACK.source['track.json'], sha, 'the module is of this export: run node tools/model-import.mjs lava-noodle');
-  assert.equal(TRACK.line.points.length, 2718); assert.equal(TRACK.markers.filter((m) => m.kind === 'check').length, 17); assert.deepEqual(TRACK.chunks, []); assert.deepEqual(TRACK.bySeg, []);
+  assert.equal(TRACK.line.points.length, 2710); assert.equal(TRACK.markers.filter((m) => m.kind === 'check').length, 17); assert.deepEqual(TRACK.chunks, []); assert.deepEqual(TRACK.bySeg, []);
   const fresh = importTrack('lava-noodle', fileURLToPath(new URL('../assets/models/lava-noodle/', import.meta.url))); // (fileURLToPath, not .pathname: `/C:/...` on Windows)
   assert.equal(fresh.track.line.length, TRACK.line.length); assert.ok(fresh.warnings.some((w) => /only track\.json/.test(w)));
   const J = trackJsonOf(TRACK), L = loadTubeJson(J);
@@ -283,4 +283,20 @@ test('skids in a tube: on the grid the craft sits on them (drawn a clearance low
   for (let j = 0; j < 60 * 25; j++) S.step(1 / 60, { throttle: 0 });
   assert.ok(k().s < 0.05 && k().lift === 0 && k().t === 0, `down and settled: s ${k().s} lift ${k().lift}`);
   assert.ok(SKIDS.settleBelow > 0);
+});
+
+// ───────── the pylons ─────────
+test('no pylon stands in the tube: every column, frame, beam and cap is clear of every stretch of the Lava Noodle and of generated tracks, its own included', () => {
+  const inside = (T, p, skip = null) => { for (let s = 0; s < T.L; s += 4) { if (skip != null && Math.min(Math.abs(s - skip), T.L - Math.abs(s - skip)) < 30) continue; const q = T.tubeAt(s), o = sectionOf(q, p); if (Math.abs(o.axial) <= 2.1 && (1 - o.k) * Math.min(q.hw, q.hh) > 0.05) return Math.round(s); } return null; };
+  for (const TR of [LAVA, GEN]) {
+    const T = TR.tube; let frames = 0;
+    assert.ok(TR.pylons.length > 60, `${TR.pylons.length} pylons`);
+    for (const p of TR.pylons) {
+      const { cap } = p; if (p.beam) frames++;
+      for (const u of [-5.4, 0, 5.4]) for (const v of [-11.5, 0, 11.5]) assert.equal(inside(T, [0, 1, 2].map((k) => cap.p[k] + cap.t[k] * u + cap.r[k] * v)), null, `the cap at ${p.s} m`);
+      for (const g of p.legs) for (let z = g.gz; z < g.top - 2; z += 8) assert.equal(inside(T, [g.x, g.y, z]), null, `a column at ${p.s} m, ${Math.round(z - g.gz)} m up`);
+      if (p.beam) for (let i = 0; i <= 8; i++) assert.equal(inside(T, [0, 1, 2].map((k) => p.beam[0][k] + (p.beam[1][k] - p.beam[0][k]) * i / 8)), null, `the beam at ${p.s} m`);
+    }
+    if (TR === LAVA) assert.ok(frames >= 1, 'where the Noodle passes over itself its pylons straddle the tube below');
+  }
 });

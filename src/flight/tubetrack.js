@@ -344,6 +344,74 @@ function clampFloor(q, lat) {
   return (lo + hi) / 2;
 }
 
+// ───────── the pylons ─────────
+export const PYLON = { every: 80, w: 3.6, cap: { along: 5.4, across: 11.5, h: 1.3, under: 0.6 }, beam: 3.2, pad: 7.5, slide: 32, reach: 72 }; // (m: how far apart; a column's width; its cap's half lengths, height, and how far out from the riding surface it starts (past the 0.55 m wall); a straddling beam's height; the room a column leaves to any other stretch of the tube, its foot being wider than it is; how far it may slide along the line for that, and how far out a leg may stand)
+/** Whether a point is clear of the tube: none of its stretches within pad (m) of it, the one within 30 m of s along the line left out (s null: none left out). The samples are gathered once, in cells of the ground plan. */
+function roomAround(tube) {
+  const cell = 64, step = 3, cells = new Map(), key = (x, y) => `${Math.floor(x / cell)},${Math.floor(y / cell)}`;
+  for (let s = 0; s < tube.L; s += step) { const q = tube.tubeAt(s), k = key(q.center[0], q.center[1]); (cells.get(k) || cells.set(k, []).get(k)).push(q); }
+  const near = (x, y) => { const out = [], a = Math.floor(x / cell), b = Math.floor(y / cell); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) out.push(...(cells.get(`${a + i},${b + j}`) || [])); return out; };
+  const hits = (q, p, pad, s) => {
+    if (s != null) { const d = Math.abs(q.s - s); if (Math.min(d, tube.L - d) < 30) return false; }
+    const o = sectionOf(q, p);
+    return Math.abs(o.axial) <= step / 2 + pad && (o.k - 1) * Math.min(q.hw, q.hh) < pad;
+  };
+  return {
+    point: (p, pad, s = null) => !near(p[0], p[1]).some((q) => hits(q, p, pad, s)),
+    /** A column at x, y from z0 up to z1. */
+    column(x, y, z0, z1, pad, s = null) {
+      for (const q of near(x, y)) {
+        const R = Math.max(q.hw, q.hh) + pad + 4, d = Math.hypot(q.center[0] - x, q.center[1] - y);
+        if (d > R) continue;
+        for (let z = Math.max(z0, q.center[2] - R); z <= Math.min(z1, q.center[2] + R); z += 2) if (hits(q, [x, y, z], pad, s)) return false;
+      }
+      return true;
+    },
+  };
+}
+/**
+ * The pylons under a tube, about every 80 m where the ground is there to be had: { s, x, y, gz, top, hd, w, cap: { p, t, r, n }, legs: [{ x, y, gz, top }], beam: [p0, p1] | null }. The cap lies along the line
+ * (t ahead, r level across, n up) just under the wall, so on a slope it does not come up through the floor. The column goes straight down from it, if no other stretch of the tube is in its way; if one is,
+ * the pylon slides along the line to where none is, or else it is a frame: two legs out to either side of what is below and a beam across under the cap. Where neither fits there is no pylon.
+ */
+export function pylonsOf(tube, G) {
+  const room = roomAround(tube), out = [], C = PYLON.cap, L = tube.L;
+  const seat = (s) => { // the cap under the tube at s, or null where no pylon stands
+    const q = tube.tubeAt(s), pc = tube.pieces[tube.pcAt[q.i]];
+    if (pc.type === 'loop' && pc.s1 - s > 60 && s - pc.s0 > 60) return null;
+    if (Math.abs(q.tangent[2]) > 0.55) return null;
+    const lowest = (q) => { let low = null; for (let a = -q.span.half; a <= q.span.half + 1e-6; a += 0.06) { const w = wallAt(q, a).off; if (!low || w[2] < low[2]) low = w; } return [0, 1, 2].map((k) => q.center[k] + low[k]); };
+    const t = q.tangent, r = nrm([t[1], -t[0], 0]), n = crs(r, t), w0 = lowest(q), under = C.under + Math.max(0, ...[-1, 1].map((u) => { const w = lowest(tube.tubeAt(s + u * C.along)); return dot([w0[0] - w[0], w0[1] - w[1], w0[2] - w[2]], n); })); // (over a crest the wall falls away from the cap's ends: lower by that much)
+    const p = [0, 1, 2].map((k) => w0[k] - n[k] * under), b = [0, 1, 2].map((k) => p[k] - n[k] * C.h);
+    if (G(b[0], b[1]) > b[2] - 3) return null;
+    for (const u of [-1, 0, 1]) for (const v of [-1, -0.5, 0.5, 1]) if (!room.point([0, 1, 2].map((k) => p[k] + t[k] * C.along * u + r[k] * C.across * v), C.h + 1, s)) return null; // (another stretch right beside this one)
+    return { s, p, t, r, n, b };
+  };
+  const column = (c, x, y, top) => { const gz = G(x, y); return top - gz > 2 && room.column(x, y, gz, top - 2, PYLON.pad, c.s) ? { x, y, gz, top } : null; };
+  const slides = [0]; for (let d = 8; d <= PYLON.slide; d += 8) slides.push(d, -d);
+  for (let at = 40; at < L - 20; at += PYLON.every) {
+    let got = null;
+    for (const d of slides) { const c = seat(at + d); if (!c) continue; const g = column(c, c.b[0], c.b[1], c.b[2] + 0.4); if (g) { got = { c, legs: [g], beam: null }; break; } }
+    if (!got) for (const d of slides) {
+      const c = seat(at + d); if (!c) continue;
+      const z = c.b[2] - PYLON.beam / 2 + 0.3, leg = (sg) => {
+        for (let o = 10; o <= PYLON.reach; o += 3) {
+          const x = c.b[0] + c.r[0] * o * sg, y = c.b[1] + c.r[1] * o * sg;
+          if (!room.point([x, y, z], PYLON.beam / 2 + 1, c.s)) return null; // (the beam itself would run into a tube)
+          const g = column(c, x, y, z); if (g) return g;
+        }
+        return null;
+      };
+      const a = leg(-1), b = leg(1);
+      if (a && b) { got = { c, legs: [a, b], beam: [[a.x, a.y, z], [b.x, b.y, z]] }; break; }
+    }
+    if (!got) continue;
+    const { c, legs, beam } = got;
+    out.push({ s: c.s, x: c.b[0], y: c.b[1], gz: Math.min(...legs.map((g) => g.gz)), top: c.p[2], hd: Math.atan2(c.t[1], c.t[0]), w: PYLON.w, cap: { p: c.p, t: c.t, r: c.r, n: c.n }, legs, beam });
+  }
+  return out;
+}
+
 /** A tube track's gates, line points, pylons, pickups and grid, on the ground g(x, y) (m). */
 function furnish(tr, G, fixed = null) {
   const { tube } = tr, L = tube.L, count = fixed ? fixed.checks.length + 1 : Math.max(6, Math.round(L / TUBE.gates)), gates = [], s0 = fixed ? fixed.start : TUBE.start.hold;
@@ -360,19 +428,7 @@ function furnish(tr, G, fixed = null) {
     pts.push({ x, y, z, g: G(x, y), s: i * TUBE.ds, hd: Math.atan2(t[1], t[0]), r: tube.rad[i] });
   }
   tr.pts = pts;
-  // pylons: a column from the ground to the lowest point of the wall, every 80 m where it is there to be had
-  const pylons = [];
-  for (let s = 40; s < L - 20; s += 80) {
-    const q = tube.tubeAt(s), pc = tube.pieces[tube.pcAt[q.i]];
-    if (pc.type === 'loop' && pc.s1 - s > 60 && s - pc.s0 > 60) continue;
-    if (Math.abs(q.tangent[2]) > 0.55) continue;
-    let low = Infinity, lx = 0, ly = 0;
-    for (let a = -q.span.half; a <= q.span.half + 1e-6; a += 0.12) { const w = wallAt(q, a), z = q.center[2] + w.off[2]; if (z < low) { low = z; lx = q.center[0] + w.off[0]; ly = q.center[1] + w.off[1]; } }
-    const gz = G(lx, ly);
-    if (low - gz < 4) continue;
-    pylons.push({ s, x: lx, y: ly, gz, top: low + 0.3, hd: Math.atan2(q.tangent[1], q.tangent[0]), w: 3.6 });
-  }
-  tr.pylons = pylons;
+  tr.pylons = pylonsOf(tube, G);
   // (a file's pickups: where they float is from their line position and theta, on the placed tube)
   tr.pickups = (fixed && fixed.pickups ? fixed.pickups : pickupsOf(tube, 460, !!fixed)).map((pk) => { const q = tube.tubeAt(pk.s), w = wallAt(q, pk.th), h = Number.isFinite(pk.h) ? pk.h : 2.6; return { ...pk, p: [q.center[0] + w.off[0] + w.n[0] * h, q.center[1] + w.off[1] + w.n[1] * h, q.center[2] + w.off[2] + w.n[2] * h], up: w.n.slice() }; });
   const g0 = gates[0];
