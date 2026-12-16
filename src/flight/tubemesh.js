@@ -9,7 +9,7 @@
 // The line is cut into CHUNKS of 60 m, each a model in its own frame (its anchor: the line's point at its middle, T, R, U there); a chunk has three levels of detail, picked by
 // the distance (LODS), so only what is near is drawn in detail: the session hands out the chunks in front of the camera within 1.5 km.
 // Also here: the ring gates (by state), the power-up crystal, and the guide chevrons along the racing line.
-import { TUBE, wallAt } from './tubetrack.js';
+import { TUBE, wallAt, PYLON } from './tubetrack.js';
 import { pack } from '../walk/raster.js';
 
 export const CHUNK = 50; // m of line in a chunk
@@ -62,7 +62,7 @@ export function meshesOf(track) {
     const s0 = (k * tube.L) / n, s1 = ((k + 1) * tube.L) / n, sm = (s0 + s1) / 2, q = tube.tubeAt(sm), pyl = track.pylons.filter((p) => p.s >= s0 && p.s < s1);
     let rad = 0;
     for (let s = s0; s <= s1 + 1e-6; s += (s1 - s0) / 6) { const a = tube.tubeAt(s); rad = Math.max(rad, Math.hypot(a.center[0] - q.center[0], a.center[1] - q.center[1], a.center[2] - q.center[2]) + a.radius + 6); }
-    for (const p of pyl) rad = Math.max(rad, Math.hypot(p.x - q.center[0], p.y - q.center[1], p.gz - q.center[2]) + 4);
+    for (const p of pyl) for (const g of p.legs) rad = Math.max(rad, Math.hypot(g.x - q.center[0], g.y - q.center[1], g.gz - q.center[2]) + 8);
     chunks.push({ k, s0, s1, sm, anchor: { c: q.center, T: q.tangent, R: q.binormal, U: q.normal }, rad, pylons: pyl, lods: [null, null, null] });
   }
   track.meshes = { chunks, gates: new Map(), crystals: new Map() };
@@ -158,20 +158,24 @@ function frame(inner, outer, L, Ld, q, look, n) {
   }
 }
 
-/** A pylon: a box column from the ground to the lowest point of the wall and a plinth on the ground and a cap under the tube. */
+/** A pylon (tubetrack.js pylonsOf): its cap lying along the wall, a box column to the ground with a plinth (or two, and the beam across between them where another stretch of the tube is below). */
 function pylon(out, L, p) {
-  const c = Math.cos(p.hd), s = Math.sin(p.hd), w = p.w, h = p.top - p.gz;
-  if (h < 2) return;
-  const P = (u, v, z) => L([p.x + c * u - s * v, p.y + s * u + c * v, z]);
-  const box = (u0, u1, v0, v1, z0, z1, col) => {
-    const f = [[P(u0, v0, z0), P(u1, v0, z0), P(u1, v0, z1), P(u0, v0, z1), [s, -c, 0].map((x, k) => x)], [P(u1, v0, z0), P(u1, v1, z0), P(u1, v1, z1), P(u1, v0, z1), [c, s, 0]], [P(u1, v1, z0), P(u0, v1, z0), P(u0, v1, z1), P(u1, v1, z1), [-s, c, 0]], [P(u0, v1, z0), P(u0, v0, z0), P(u0, v0, z1), P(u0, v1, z1), [-c, -s, 0]]];
-    for (const q of f) out.push({ pts: q.slice(0, 4), n: q[4], c: col, kind: 'ext' });
-    out.push({ pts: [P(u0, v0, z1), P(u1, v0, z1), P(u1, v1, z1), P(u0, v1, z1)], n: [0, 0, 1], c: col, kind: 'ext' });
+  const w = p.w, K = PYLON.cap, t = [Math.cos(p.hd), Math.sin(p.hd), 0], r = [Math.sin(p.hd), -Math.cos(p.hd), 0], up = [0, 0, 1], o0 = L([0, 0, 0]), Ld = (v) => { const a = L(v); return [a[0] - o0[0], a[1] - o0[1], a[2] - o0[2]]; };
+  // (a box about c: half lengths a, b, h along the unit vectors e, f, g; its six faces, or the five that show of one that stands on the ground)
+  const box = (c, e, f, g, a, b, h, col, bottom = true) => {
+    const P = (u, v, z) => L([0, 1, 2].map((k) => c[k] + e[k] * a * u + f[k] * b * v + g[k] * h * z)), face = (pts, n) => out.push({ pts, n: Ld(n), c: col, kind: 'ext' }), neg = (v) => v.map((x) => -x);
+    for (const [u, n] of [[1, e], [-1, neg(e)]]) face([P(u, -1, -1), P(u, 1, -1), P(u, 1, 1), P(u, -1, 1)], n);
+    for (const [v, n] of [[1, f], [-1, neg(f)]]) face([P(-1, v, -1), P(1, v, -1), P(1, v, 1), P(-1, v, 1)], n);
+    face([P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1)], g);
+    if (bottom) face([P(-1, -1, -1), P(1, -1, -1), P(1, 1, -1), P(-1, 1, -1)], neg(g));
   };
-  const ln = (x, y, z) => x; void ln;
-  box(-w / 2, w / 2, -w / 2, w / 2, p.gz - 0.5, p.top - 1.2, C.pylon);
-  box(-w * 1.3, w * 1.3, -w * 1.3, w * 1.3, p.gz - 0.5, p.gz + 1.1, C.pylonDark); // (the plinth)
-  box(-w * 1.5, w * 1.5, -w * 3.2, w * 3.2, p.top - 1.2, p.top + 0.1, C.pylonDark); // (the cap: a beam across)
+  const C1 = p.cap, mid = [0, 1, 2].map((k) => C1.p[k] - C1.n[k] * K.h / 2);
+  box(mid, C1.t, C1.r, C1.n, K.along, K.across, K.h / 2, C.pylonDark);
+  for (const g of p.legs) {
+    box([g.x, g.y, (g.gz - 0.5 + g.top) / 2], t, r, up, w / 2, w / 2, (g.top - g.gz + 0.5) / 2, C.pylon, false);
+    box([g.x, g.y, g.gz + 0.3], t, r, up, w * 1.3, w * 1.3, 0.8, C.pylonDark, false); // (the plinth)
+  }
+  if (p.beam) { const [a, b] = p.beam, m = [0, 1, 2].map((k) => (a[k] + b[k]) / 2); box(m, t, r, up, w * 0.55, Math.hypot(b[0] - a[0], b[1] - a[1]) / 2 + w * 0.7, PYLON.beam / 2, C.pylonDark); }
 }
 
 // ───────── the ring gates ─────────
