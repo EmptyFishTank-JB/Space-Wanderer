@@ -20,12 +20,9 @@ export function pageThere(status) {
  * the pixel font's letters and 38 columns at most (what fits the shade down the menu's left).
  */
 export const DEV_PAGES = [
+  { id: 'speederRacing', label: 'SPEEDER RACING', url: 'dev/speeder.html', desc: 'GROUND, RACEWAY, WATER, TUBE RACES' },
   { id: 'audioTests', label: 'AUDIO TESTS', url: 'dev/audio.html', desc: 'HEAR THE GAME\'S SOUNDS ON THEIR OWN' },
-  { id: 'gallery', label: 'FEED GALLERY', url: 'dev/gallery.html', desc: 'CAMERA FEEDS FROM STAGED SCENARIOS' },
-  { id: 'tester', label: 'SHIP TESTER', url: 'dev/tester.html', desc: 'ANY ROOM, ACTIVITY OR SCENE, RUN LIVE' },
   { id: 'faunaCalls', label: 'FAUNA CALLS', url: 'dev/fauna-calls.html', desc: 'MAVIS 1102\'S CREATURES AND THEIR CALLS' },
-  { id: 'oceanPreview', label: 'OCEAN PREVIEW', url: 'dev/ocean-preview/', desc: 'FLY OVER CODEX\'S DAMIAN COAST' },
-  { id: 'ship3d', label: 'SHIP LAYOUT', url: 'dev/ship3d.html', desc: 'THE SURVEY SHIP\'S 3D ARRANGEMENT' },
   { id: 'aliens', label: 'ALIEN GALLERY', url: 'dev/aliens.html', desc: 'EVERY SPECIES, IN EVERY VIEW' },
   { id: 'gpuParity', label: 'GPU PARITY', url: 'dev/gpu-parity.html', desc: 'GPU PICTURE AGAINST THE PROCESSOR\'S' },
   { id: 'benchmark', label: 'BENCHMARK', url: 'dev/benchmark.html', desc: 'TIME THE CPU AND GPU ON THIS MACHINE' },

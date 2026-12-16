@@ -12,12 +12,13 @@
 //    how it uses the boost, whether it sees a power-up and how well it aims at one, and how often it slips (a bend taken too fast or too wide: a scrape, a long way up the wall, a fall).
 //  - the RUBBER BAND of the ground races (race.js RACE.band): behind the player by more than 250 m it presses a little harder (up to +3%), ahead of him by that much it eases (up to -1.2%).
 import { wallAt, wrapPi } from './tubetrack.js';
-import { TUBEP } from './tubephys.js';
+import { TUBEP, powerStanding, powerGrant } from './tubephys.js';
 import { tubeLine, speedPlan, lineAt } from './tubeline.js';
 import { rngOf } from './racetrack.js';
 import { hash } from '../render/gfx.js';
 import { RACE, slipChance } from './race.js';
 
+const POWER_OVER_TIME = 4.5; // s (tubephys.js POWER.over.time: the overcharge a plan is checked for)
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -91,10 +92,14 @@ export function tubeInput(race, r, dt) {
   if (pk >= 0) {
     const key = r.lap * 64 + pk;
     if (!D0.seek.has(key)) {
+      // what this crystal would give HIM now (a race's pickups give by place and gap: tubephys.js powerGrant): one that is only a refill is not worth a detour to one in front (a leader
+      // keeps his line); one that is an overcharge is, the more the farther back he is
+      const u = L.ups[pk], gr = race.practice ? powerGrant(u.kind, null) : powerGrant(u.kind, powerStanding(race.racers, r)); let free = true;
       // (an overcharge cannot be braked against for 4.5 s, about a kilometer: one is not taken into a hard bend)
-      const u = L.ups[pk]; let free = true;
-      if (u.kind === 'over') for (let k = 0, n = Math.round(1100 / L.ds); k <= n; k++) if (plan.lim[(Math.round(u.s / L.ds) + k) % L.N] * Math.sqrt(0.9 / D.q) < P.top * 1.2) { free = false; break; }
-      D0.seek.set(key, { avoid: !free, go: free && hash(r.lap * 97 + pk, D0.idh, 5) < D.seek, err: (hash(r.lap + 3, pk, D0.idh) - 0.5) * 2 * D.aim });
+      if (gr.kind === 'over') for (let k = 0, n = Math.round((1100 * Math.max(0.4, gr.time / POWER_OVER_TIME)) / L.ds); k <= n; k++) if (plan.lim[(Math.round(u.s / L.ds) + k) % L.N] * Math.sqrt(0.9 / D.q) < P.top * 1.2) { free = false; break; }
+      const worth = gr.kind === 'over' || gr.f >= 0.1 || race.practice; // (a refill is for one who is not leading; the leader's only when it is on his line anyway)
+      const want = hash(r.lap * 97 + pk, D0.idh, 5) < clamp(D.seek * (gr.tier === 'catchup' ? 0.6 + 0.8 * gr.f : 1), 0, 1);
+      D0.seek.set(key, { avoid: !free, go: free && worth && want, err: (hash(r.lap + 3, pk, D0.idh) - 0.5) * 2 * D.aim });
     }
     const sk = D0.seek.get(key);
     seeks = sk.go; avoid = sk.avoid && !sk.go; D0.dbg.err = sk.err;

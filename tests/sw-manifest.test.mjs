@@ -85,7 +85,7 @@ test('the worker is registered with a relative scope, and every page the game sh
 });
 
 test('every developer page includes the BACK TO GAME script, and the folder walk sees dev pages only where they are', () => {
-  const pages = readdirSync(url('dev')).filter((f) => f.endsWith('.html')).map((f) => `dev/${f}`).concat(['dev/ocean-preview/index.html']);
+  const pages = readdirSync(url('dev')).filter((f) => f.endsWith('.html')).map((f) => `dev/${f}`); // (the ocean preview's folder page, concatenated here, is retired with it)
   for (const p of pages) assert.match(text(p), /src="(\.\.\/dev\/|\.\.\/)?backbar\.js"/, `${p} has dev/backbar.js`);
   assert.ok(statSync(url('dev/backbar.js')).size > 200);
 });

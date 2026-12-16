@@ -52,6 +52,14 @@ export const POWER = {
   reach: 6.5, // m (the craft's middle to the crystal's) that takes it
   over: { time: 4.5, pull: 1.55 }, // seconds of overcharge; the boost's pull times this (a terminal speed of top * sqrt(boost pull * this / thrust): 215 -> about 268 m/s)
   kinds: { boost: { name: 'BOOST REFILL', color: [255, 150, 50] }, over: { name: 'OVERCHARGE', color: [190, 90, 255] } },
+  // What a pickup gives in a RACE (rivals on the grid) depends on where the racer is: the catch-up. f (0..1) is 0.65 of the gap to the leader (seconds, full at gapFull) and 0.35 of the place
+  // (0 first, 1 last); the last place is at least lastMin. f under refillBelow gets the boost refill (the leader's); under weakBelow a short, weak overcharge; above, an overcharge from
+  // `min` (just past weakBelow) to `max` (f = 1): longer and with a harder pull the farther back. A BOOST crystal is the poorer of the two (it gives the overcharge only from boostOverFrom, at
+  // boostShare of the strength); an OVERCHARGE crystal gives it from weakBelow. The solo time trial has none of this (the crystal's own kind, as before).
+  catchup: {
+    gapFull: 8, gapWeight: 0.65, lastMin: 0.9, refillBelow: 0.2, weakBelow: 0.35, boostOverFrom: 0.5, boostShare: 0.75, leaderSpeed: 60, jitter: 0.1,
+    weak: { time: 1.5, pull: 1.15 }, min: { time: 2.5, pull: 1.3 }, max: { time: 7, pull: 1.8 },
+  },
 };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -64,7 +72,7 @@ export function newTubeCraft(tube, s = 0, theta = 0, craft = null) {
     tubeCraft: true, P, hover: hov, radius: craft && craft.radius > 0 ? craft.radius : SPEEDER.radius,
     s, sTotal: s, th: theta, h: hov, v: 0, u: 0, hd: 0, air: false, airT: 0,
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, psi: 0, bank: 0, pitch: 0, speed: 0, fwd: 0, lat: 0, slip: 0, alt: hov, ground: 0, accel: 0,
-    boost: 1, boosting: false, boostWait: 0, drifting: false, driftT: 0, miniT: 0, minied: 0, ov: 0, ovTotal: 0, ovMax: 0, hull: 1, rough: 0, steer: 0,
+    boost: 1, boosting: false, boostWait: 0, drifting: false, driftT: 0, miniT: 0, minied: 0, ov: 0, ovTotal: 0, ovPull: 0, ovMax: 0, hull: 1, rough: 0, steer: 0,
     crash: 0, crashed: false, hit: null, hitT: -9, t: 0, acc: 0, landed: 0, thr: 0, fell: null, wall: 0, edge: 0, landing: null, section: 'closed', pressed: 0,
     up: [0, 0, 1], fv: [1, 0, 0], offT: 0, slope: 0, dropT: 0, load: 0, scrapeT: -9,
   };
@@ -123,7 +131,7 @@ function sub(c, inp, h, env, ev) {
   let drag = k * c.v * Math.abs(c.v) * (1 + 0.5 * (c.drifting ? 1 : 0)) * (c.air ? 0.25 : 1);
   const D = TUBEP.drop;
   if (tz < 0 && c.v > P.top) { const flat = P.thrust; drag = flat + (drag - flat) * (1 - D.glide * -tz); } // (the drag at the top speed stays, the part over it is eased)
-  let a = (over ? P.boostThrust * POWER.over.pull : wantBoost ? P.boostThrust : P.thrust * throttle + (c.miniT > 0 ? P.miniBoost.thrust * (c.miniT / P.miniBoost.time) : 0)) - drag;
+  let a = (over ? P.boostThrust * (c.ovPull || POWER.over.pull) : wantBoost ? P.boostThrust : P.thrust * throttle + (c.miniT > 0 ? P.miniBoost.thrust * (c.miniT / P.miniBoost.time) : 0)) - drag;
   if (brake > 0) a -= c.v > 0.5 ? P.brake * brake : brake > 0.3 ? P.reverse * 2.5 * brake : 0;
   else if (throttle === 0 && c.miniT <= 0) a -= Math.sign(c.v) * 4;
   let slope = 0;
@@ -237,7 +245,7 @@ const nrm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] /
 /** Put the craft back on the line at s (theta 0), still, on the wall, with a little speed to carry (and the boost at least half): the race's respawn. */
 export function putOn(c, tube, s, theta = 0) {
   c.s = wrapS(tube, s); c.th = theta; c.h = c.hover; c.hd = 0; c.v = 0; c.u = 0; c.air = false; c.airT = 0; c.fell = null; c.fellT = null; c.crash = 0; c.crashed = false; c.steer = 0; c.drifting = false; c.miniT = 0;
-  c.vx = c.vy = c.vz = 0; c.speed = c.fwd = c.lat = c.slip = c.accel = 0; c.hull = Math.max(c.hull, 0.45); c.boost = Math.max(c.boost, 0.5); c.landing = null; c.hit = null; c.wall = 0; c.ov = 0; c.ovTotal = 0;
+  c.vx = c.vy = c.vz = 0; c.speed = c.fwd = c.lat = c.slip = c.accel = 0; c.hull = Math.max(c.hull, 0.45); c.boost = Math.max(c.boost, 0.5); c.landing = null; c.hit = null; c.wall = 0; c.ov = 0; c.ovTotal = 0; c.ovPull = 0;
   place(c, tube);
   return c;
 }
@@ -255,12 +263,61 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 // ───────── power-ups ─────────
 /** The power-ups on the line (tubetrack.js pickupsOf: every POWER.every m, an overcharge every third, off the loop; the track's own are its pickups). */
 export const powerupsOf = (tube, seed = 0) => { void seed; return pickupsOf(tube, POWER.every); };
-/** What a power-up does to the craft. */
-export function applyPower(c, kind) {
-  if (kind === 'over') { c.ov = POWER.over.time; c.ovTotal = POWER.over.time; c.ovMax = Math.max(c.ovMax, c.speed); } else c.boost = 1;
+/** What a power-up does to the craft. grant (from powerGrant, a race's): the overcharge's own time and pull; none: the standard overcharge. */
+export function applyPower(c, kind, grant) {
+  if (kind === 'over') {
+    const time = grant ? grant.time : POWER.over.time, pull = grant ? grant.pull : POWER.over.pull;
+    const on = c.ov > 0; c.ov = Math.max(c.ov, time); c.ovTotal = c.ov; c.ovPull = on ? Math.max(c.ovPull || 0, pull) : pull; c.ovMax = Math.max(c.ovMax, c.speed);
+  } else c.boost = 1;
+}
+const sm01 = (x) => Math.max(0, Math.min(1, x));
+/** Where a racer stands for the power-ups: { place, n, gap (s behind the race leader, 0 for the leader), f (0 the front .. 1 the back: see POWER.catchup) }. racers: a race's (c.sTotal, place, out). */
+export function powerStanding(racers, r) {
+  const C = POWER.catchup, live = racers.filter((o) => !o.out), n = live.length;
+  if (n < 2 || r.out) return { place: 1, n: Math.max(1, n), gap: 0, f: 0 };
+  let lead = live[0]; for (const o of live) if (o.c.sTotal > lead.c.sTotal) lead = o; // (the one farthest along the line, not the order of the list)
+  const gap = Math.max(0, (lead.c.sTotal - r.c.sTotal) / Math.max(C.leaderSpeed, lead.c.speed || 0));
+  const behind = live.filter((o) => o !== r && o.c.sTotal > r.c.sTotal).length, place = 1 + behind;
+  let f = C.gapWeight * sm01(gap / C.gapFull) + (1 - C.gapWeight) * (place - 1) / (n - 1);
+  if (place === n) f = Math.max(f, C.lastMin);
+  return { place, n, gap, f: sm01(f) };
+}
+/** What a crystal of this kind gives a racer who stands so (powerStanding): { kind: 'boost' | 'over', tier: 'refill' | 'weak' | 'catchup', time, pull, f }. jit (-1..1): the seeded shake of the time. A pure function of its arguments. */
+export function powerGrant(kind, st, jit = 0) {
+  const C = POWER.catchup;
+  if (!st) return kind === 'over' ? { kind, tier: 'standard', time: POWER.over.time, pull: POWER.over.pull, f: 1 } : { kind: 'boost', tier: 'refill', time: 0, pull: 0, f: 0 };
+  const f = st.f, rich = kind === 'over';
+  if (f < C.refillBelow || (!rich && f < C.boostOverFrom)) return { kind: 'boost', tier: 'refill', time: 0, pull: 0, f };
+  if (f < C.weakBelow) return { kind: 'over', tier: 'weak', time: C.weak.time, pull: C.weak.pull, f };
+  const x = sm01((f - C.weakBelow) / (1 - C.weakBelow)) * (rich ? 1 : C.boostShare), k = 1 + C.jitter * jit;
+  return { kind: 'over', tier: 'catchup', time: (C.min.time + (C.max.time - C.min.time) * x) * k, pull: C.min.pull + (C.max.pull - C.min.pull) * x, f };
 }
 /** Time on the power-ups: ones taken come back after POWER.respawn s (once a step, however many craft are racing). */
-export function tickPowerups(list, dt) { for (const p of list) if (p.back > 0) p.back = Math.max(0, p.back - dt); }
+export function tickPowerups(list, dt) {
+  for (const p of list) {
+    if (p.back > 0) p.back = Math.max(0, p.back - dt);
+    if (p.backs) for (const k in p.backs) { p.backs[k] -= dt; if (p.backs[k] <= 0) delete p.backs[k]; }
+  }
+}
+/**
+ * A racer takes the power-ups it is within reach of, FOR ITSELF: each racer has its own clock on each pickup, so one taken by a racer is gone only for that racer (the leader cannot deny the field).
+ * The player's clock is p.back (the drawing and the tools read it); the rivals' are p.backs[id]. grantOf(p, r): what the pickup gives this racer (powerGrant), or none for the pickup's own kind.
+ * Returns the events ({ type: 'power', kind (what it gave), tier, time, pull, f, id }).
+ */
+export function takePowerupsFor(list, r, grantOf) {
+  const ev = [], c = r.c;
+  if (c.fell) return ev;
+  for (const p of list) {
+    const left = r.player ? p.back : (p.backs && p.backs[r.id]) || 0;
+    if (left > 0) continue;
+    if (Math.hypot(c.x - p.p[0], c.y - p.p[1], c.z - p.p[2]) > POWER.reach) continue;
+    if (r.player) p.back = POWER.respawn; else (p.backs || (p.backs = {}))[r.id] = POWER.respawn;
+    const g = grantOf ? grantOf(p, r) : null, kind = g ? g.kind : p.kind;
+    applyPower(c, kind, g && g.kind === 'over' ? g : null);
+    ev.push({ type: 'power', kind, id: p.id, tier: g ? g.tier : 'standard', time: g ? g.time : kind === 'over' ? POWER.over.time : 0, pull: g ? g.pull : 0, f: g ? g.f : 0 });
+  }
+  return ev;
+}
 /** A craft takes the power-ups it is within reach of (none that is not there). Returns the events ({ type: 'power', kind, id }). */
 export function takePowerups(list, c) {
   const ev = [];

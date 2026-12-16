@@ -43,6 +43,13 @@ export const CAMUP = { tau: 0.2, cap: (32 * Math.PI) / 180 };
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const nrm = (v) => v3.norm(v);
 
+/** The line the HUD shows when a power-up is taken: what it gave (a race's gives by place and gap: the leader a refill, a weak or a catch-up overcharge farther back). */
+export function powerText(e) {
+  const name = POWER.kinds[e.kind].name, t = Math.round(e.time || POWER.over.time);
+  if (e.kind !== 'over') return `${name}: BOOST FULL`;
+  return e.tier === 'catchup' ? `CATCH-UP ${name}: ${t} S OF SPEED` : e.tier === 'weak' ? `SHORT ${name}: ${t} S` : `${name}: ${t} S OF SPEED`;
+}
+
 export class TubeSession {
   /** o: { scene, body, track, name, seed, level (SPEED EFFECTS 0..2), camLag (0..2), motionBlur, view, profile, mission, fee, craft, raceMap, auto, rivals (0 or none: the time trial; else how many, up to 7), practice, difficulty, venue }. */
   constructor(o) {
@@ -90,7 +97,7 @@ export class TubeSession {
       else if (e.type === 'lap') this.msgs.push({ t: this.t, text: `LAP ${e.lap} ${fmtTime(e.time)}` });
       else if (e.type === 'respawn') this.msgs.push({ t: this.t, text: e.hold ? `BACK AT THE LAST RING: HELD ${e.hold} S` : 'BACK ON THE LINE', bad: !!e.hold });
       else if (e.type === 'fell') this.msgs.push({ t: this.t, text: e.kind === 'ground' ? 'OFF THE TUBE: +3 S' : 'OFF THE EDGE: +3 S', bad: true });
-      else if (e.type === 'power') { const name = POWER.kinds[e.kind].name; this.msgs.push({ t: this.t, text: e.kind === 'over' ? `${name}: ${POWER.over.time.toFixed(0)} S OF SPEED` : `${name}: BOOST FULL` }); }
+      else if (e.type === 'power') { this.msgs.push({ t: this.t, text: powerText(e) }); }
       else if (e.type === 'land' && e.air > 0.35) this.msgs.push({ t: this.t, text: `AIR ${e.air.toFixed(1)} S` });
       else if (e.type === 'out') this.msgs.push({ t: this.t, text: `${e.name.split(' ')[0].toUpperCase()} IS OUT` });
       else if (e.type === 'bump' && e.impact > 25) this.msgs.push({ t: this.t, text: 'CONTACT', bad: true });

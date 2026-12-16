@@ -4,7 +4,7 @@
 // by the same rules (a rival that falls three times is out), and finish. It has the shape of race.js's race (phase, t, racers, player, laps, total, result, events) so the racing HUD, the
 // haptics, the race mission (best times, the career, the license points) and the pilot's side read it as they read any race.
 // Pure: no DOM.
-import { newTubeCraft, stepTube, putOn, powerupsOf, tickPowerups, takePowerups, TUBEP } from './tubephys.js';
+import { newTubeCraft, stepTube, putOn, powerupsOf, tickPowerups, takePowerups, takePowerupsFor, powerStanding, powerGrant, POWER, TUBEP } from './tubephys.js';
 import { craftSpec, isVehicle } from '../vehicles/model.js';
 import { RACE, RIVALS, rivalCraft, ratingFor, fieldTop, difficultyOf, tierOf, feeFor } from './race.js';
 import { rngOf } from './racetrack.js';
@@ -117,6 +117,12 @@ function finish(race, r, at) {
   }
 }
 
+/** What a pickup gives a racer now (tubephys.js powerGrant on his standing), shaken a little by a draw seeded by the race, the racer, the pickup and how many he has taken: the same race gives the same. */
+export function grantFor(race, r, p) {
+  const st = powerStanding(race.racers, r), jit = rngOf(`${race.track.id}:${race.seed}:${r.id}:${p.id}:${r.powers}:pw`)() * 2 - 1;
+  return powerGrant(p.kind, st, jit);
+}
+
 /** Advance the race dt seconds on the player's input ({ steer, throttle, brake, boost, drift }); returns the step's events (count, go, gate, lap, finish, knock, land, air, fell, respawn, power, bump, done). */
 export function stepTubeRace(race, dt, input) {
   race.events = [];
@@ -166,12 +172,14 @@ function tick(race, dt, input) {
       if (!r.player && !r.out) { r.stuck = c.speed < 6 && r.hold <= 0 && !c.air ? r.stuck + dt : 0; if (r.stuck > 2.5) { r.stuck = 0; respawnTube(race, { r }); } }
     }
   }
-  // the power-ups: they come back on a clock, and the first racer within reach takes one
+  // the power-ups: they come back on a clock. In a race with rivals each racer takes them for itself (one racer's taking is gone only for him) and what they give goes by his place and gap
+  // (tubephys.js powerGrant: the leader a refill, those behind an overcharge, the stronger the farther back); the time trial is as it was (the first craft within reach takes the shared one)
   if (running) {
     tickPowerups(race.power, dt);
     for (const r of race.racers) {
       if (r.out) continue;
-      for (const e of takePowerups(race.power, r.c)) { r.powers++; if (r.player) race.events.push(e); else race.events.push({ ...e, by: r.id, quiet: true }); }
+      const evs = race.practice ? takePowerups(race.power, r.c) : takePowerupsFor(race.power, r, (p) => grantFor(race, r, p));
+      for (const e of evs) { r.powers++; if (e.tier === 'catchup' || e.tier === 'weak') r.catchups = (r.catchups || 0) + 1; if (e.kind === 'over') (race.overs || (race.overs = [])).push({ id: r.id, place: e.place ?? r.place }); if (r.player) race.events.push(e); else race.events.push({ ...e, by: r.id, quiet: true }); }
     }
   }
   // racers bump one another

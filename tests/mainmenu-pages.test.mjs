@@ -60,12 +60,13 @@ test('the pause menu\'s options are the same pages, rooted at OPTIONS: BACK ther
   assert.equal(go(newMenu(), 'Escape'), null);
 });
 
-test('DEVELOPER: the audio tests and the seven existing pages, then BACK; each with a line', () => {
+test('DEVELOPER: speeder racing, the audio tests and the pages that remain, then BACK; each with a line', () => {
   assert.deepEqual(DEV_PAGES.map((p) => p.url), [
-    'dev/audio.html', 'dev/gallery.html', 'dev/tester.html', 'dev/fauna-calls.html', 'dev/ocean-preview/', 'dev/ship3d.html', 'dev/aliens.html', 'dev/gpu-parity.html',
+    'dev/speeder.html', // (SPEEDER RACING, added at the top)
+    'dev/audio.html', 'dev/fauna-calls.html', 'dev/aliens.html', 'dev/gpu-parity.html', // (the feed gallery, ship tester, ocean preview and ship layout pages are retired)
     'dev/benchmark.html', // (the benchmark page, appended to the developer list)
   ]);
-  assert.deepEqual(DEV_PAGES.slice(0, 2).map((p) => p.label), ['AUDIO TESTS', 'FEED GALLERY']);
+  assert.deepEqual(DEV_PAGES.slice(0, 2).map((p) => p.label), ['SPEEDER RACING', 'AUDIO TESTS']); // (was AUDIO TESTS, FEED GALLERY)
   assert.equal(DEVELOPER.length, DEV_PAGES.length + 2); // (+ MENU SCENES, then BACK: was + 1)
   assert.equal(DEVELOPER[DEVELOPER.length - 1].id, 'back');
   assert.equal(new Set(DEVELOPER.map((x) => x.id)).size, DEVELOPER.length);
@@ -119,7 +120,7 @@ test('every page\'s boxes fit the picture, the words and the foot; the developer
   assert.ok(LAYOUT.descY + 8 + 5 <= 180, 'a note under the description is on the picture');
   // a click on a developer page's item chooses it
   const m = { ...newMenu(), page: 'developer' };
-  assert.equal(menuClick(m, 2), 'tester'); // (item 2, was 3: the retired ship editor's row is gone)
+  assert.equal(menuClick(m, 2), 'faunaCalls'); // (item 2: was the ship tester's, retired; SPEEDER RACING and AUDIO TESTS come before it)
 });
 
 test('the old general options\' rows: UI SIZE, SCREEN and FPS COUNTER went to VIDEO, the rest stay on GAME', () => {
