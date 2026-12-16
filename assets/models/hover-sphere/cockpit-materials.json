@@ -1,0 +1,238 @@
+{
+  "format": "hover-sphere-cockpit-materials",
+  "version": 1,
+  "materials": {
+    "accent_light": {
+      "label": "Accent light",
+      "color": "#59e7ff",
+      "emissive": true,
+      "player": "light"
+    },
+    "amber_glow": {
+      "label": "Amber glow",
+      "color": "#ffbf50",
+      "emissive": true
+    },
+    "blue_button": {
+      "label": "Blue button",
+      "color": "#3f7cce"
+    },
+    "board_f0": {
+      "label": "A board's switches, dials and signs",
+      "color": "#888782",
+      "texture": "cockpit_board_f0.png"
+    },
+    "board_p1": {
+      "label": "A board's switches, dials and signs",
+      "color": "#908e88",
+      "texture": "cockpit_board_p1.png"
+    },
+    "board_p2": {
+      "label": "A board's switches, dials and signs",
+      "color": "#a9aca5",
+      "texture": "cockpit_board_p2.png"
+    },
+    "board_p3": {
+      "label": "A board's switches, dials and signs",
+      "color": "#bab6ab",
+      "texture": "cockpit_board_p3.png"
+    },
+    "board_p4": {
+      "label": "A board's switches, dials and signs",
+      "color": "#bcbeb6",
+      "texture": "cockpit_board_p4.png"
+    },
+    "board_s1": {
+      "label": "A board's switches, dials and signs",
+      "color": "#908f8a",
+      "texture": "cockpit_board_s1.png"
+    },
+    "board_s2": {
+      "label": "A board's switches, dials and signs",
+      "color": "#a9a7a0",
+      "texture": "cockpit_board_s2.png"
+    },
+    "board_s3": {
+      "label": "A board's switches, dials and signs",
+      "color": "#b4b3aa",
+      "texture": "cockpit_board_s3.png"
+    },
+    "board_s4": {
+      "label": "A board's switches, dials and signs",
+      "color": "#bdbdb4",
+      "texture": "cockpit_board_s4.png"
+    },
+    "bubble": {
+      "label": "Bubble",
+      "color": "#e7f6f9"
+    },
+    "cabin_pad": {
+      "label": "Cabin pad",
+      "color": "#ddd9cf"
+    },
+    "cabin_white": {
+      "label": "Cabin white",
+      "color": "#cecbc0"
+    },
+    "coffee": {
+      "label": "Coffee",
+      "color": "#3f2716"
+    },
+    "crema": {
+      "label": "Crema",
+      "color": "#6c4b2f"
+    },
+    "cup": {
+      "label": "Cup",
+      "color": "#e7e5dd"
+    },
+    "cyan_glow": {
+      "label": "Cyan glow",
+      "color": "#6fedff",
+      "emissive": true
+    },
+    "dial_paint": {
+      "label": "Dial paint",
+      "color": "#e7f6ff",
+      "emissive": true
+    },
+    "dune": {
+      "label": "Dune",
+      "color": "#b6774b"
+    },
+    "fittings": {
+      "label": "Fittings",
+      "color": "#4b4c50"
+    },
+    "green_glow": {
+      "label": "Green glow",
+      "color": "#7cffa6",
+      "emissive": true
+    },
+    "gunmetal": {
+      "label": "Gunmetal",
+      "color": "#67696e"
+    },
+    "label_paint": {
+      "label": "Label paint",
+      "color": "#191b1e"
+    },
+    "leaf": {
+      "label": "Leaf",
+      "color": "#52954b"
+    },
+    "mechanical": {
+      "label": "Mechanical",
+      "color": "#79797a"
+    },
+    "mesa": {
+      "label": "Mesa",
+      "color": "#7c4029"
+    },
+    "nozzle_wall": {
+      "label": "Nozzle wall",
+      "color": "#3f8199"
+    },
+    "orange": {
+      "label": "Orange",
+      "color": "#ef972c",
+      "player": "paint"
+    },
+    "pale": {
+      "label": "Pale",
+      "color": "#b6b8bc"
+    },
+    "panel": {
+      "label": "Panel",
+      "color": "#c2bfb5"
+    },
+    "recess": {
+      "label": "Recess",
+      "color": "#222327"
+    },
+    "red_glow": {
+      "label": "Red glow",
+      "color": "#ff553f",
+      "emissive": true
+    },
+    "red_paint": {
+      "label": "Red paint",
+      "color": "#bf352c"
+    },
+    "sand": {
+      "label": "Sand",
+      "color": "#c58555"
+    },
+    "screen_1": {
+      "label": "Screen 1: the game draws on it",
+      "color": "#0a1a24",
+      "emissive": true
+    },
+    "screen_2": {
+      "label": "Screen 2: the game draws on it",
+      "color": "#0a1a24",
+      "emissive": true
+    },
+    "screen_3": {
+      "label": "Screen 3: the game draws on it",
+      "color": "#0a1a24",
+      "emissive": true
+    },
+    "screen_4": {
+      "label": "Screen 4: the game draws on it",
+      "color": "#0a1a24",
+      "emissive": true
+    },
+    "seat": {
+      "label": "Seat",
+      "color": "#858686"
+    },
+    "sight_glass": {
+      "label": "Sight glass",
+      "color": "#b3e1e7",
+      "alpha": 0.3
+    },
+    "soft_black": {
+      "label": "Soft black",
+      "color": "#303134"
+    },
+    "soil": {
+      "label": "Soil",
+      "color": "#423224"
+    },
+    "steel": {
+      "label": "Steel",
+      "color": "#95979a"
+    },
+    "stitch": {
+      "label": "Stitch",
+      "color": "#525355"
+    },
+    "strap": {
+      "label": "Strap",
+      "color": "#4d4f52"
+    },
+    "unlit_lens": {
+      "label": "Unlit lens",
+      "color": "#3c3f40"
+    },
+    "warm_lamp": {
+      "label": "Warm lamp",
+      "color": "#ffe5bc",
+      "emissive": true
+    },
+    "water": {
+      "label": "Water",
+      "color": "#59adbc",
+      "alpha": 0.2
+    },
+    "white": {
+      "label": "White",
+      "color": "#ced0d2"
+    },
+    "yellow_button": {
+      "label": "Yellow button",
+      "color": "#edc83f"
+    }
+  }
+}
