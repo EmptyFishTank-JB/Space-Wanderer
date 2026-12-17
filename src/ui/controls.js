@@ -113,7 +113,7 @@ export const ACTIONS = [
 
   // the speeder (src/flight/speeder.js, src/ui/pilot-race.js): the left stick steers, RT drives, LT brakes, A boosts, B drifts (and, held straight, brakes), Y the camera
   ['speeder.boost', 'speeder', 'Boost (hold: the meter drains, and recharges when you let go)', k(B.A), true], ['speeder.drift', 'speeder', 'Drift (hold: slide round a bend; held straight, an air brake)', k(B.B), true],
-  ['speeder.camera', 'speeder', 'Camera: behind, close, hood', k(B.Y)], ['speeder.map', 'speeder', 'Race map: 2D, 3D, auto', k(B.UP)], ['speeder.respawn', 'speeder', 'Back to the last gate', k(B.X)],
+  ['speeder.camera', 'speeder', 'Camera: behind, cockpit, close, hood', k(B.Y)], ['speeder.map', 'speeder', 'Race map: 2D, 3D, auto', k(B.UP)], ['speeder.respawn', 'speeder', 'Back to the last gate', k(B.X)],
   ['speeder.pause', 'speeder', 'Pause: leave or carry on', k(B.START)], ['speeder.leave', 'speeder', 'Leave the race', k(B.BACK)],
   ['speeder.lookBack', 'speeder', 'Look behind (hold: the camera swings round; the right stick looks about)', k(B.RS), true],
   ['suit.jump', 'suit', 'Jump', k(B.A)], ['suit.run', 'suit', 'Run (on, off)', k(B.LS)], ['suit.aboard', 'suit', 'Back aboard (at the hatch)', k(B.X)],
