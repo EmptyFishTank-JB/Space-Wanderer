@@ -6,7 +6,7 @@ import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk } from '../render/gpu/cont
 import { frameOf } from '../render/gpu/frame.js';
 import { build } from '../render/gpu/compose-gl.js';
 import { POINT_VS, POINT_FS, CAB_VS, CAB_FS, CABIMG_VS, CABIMG_FS } from './gpu-last-glsl.js';
-import { LAST, PT, REF } from './gpu-last.js';
+import { LAST, PT, REF, CABOPT } from './gpu-last.js';
 
 const MAX_FAILS = 3;
 export class GpuLast {
@@ -101,7 +101,7 @@ export class GpuLast {
     this.begin(Fr);
     let draws = 0, bytes = 0;
     const ref = REF, P = this.prog.cab, Q = this.prog.cabimg;
-    const setRef = (X) => gl.uniform4f(X.u.ref, ref.focal, ref.w / 2, ref.h / 2, 0);
+    const setRef = (X) => gl.uniform4f(X.u.ref, ref.focal, ref.w / 2, ref.h / 2, CABOPT.cabPinned ? 1 : 0);
     // the triangles: laid over with their alpha, then the depth where they stand (a pass of its own: a float depth is not blended)
     if (ops.n) {
       gl.bindVertexArray(this.cabVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.cabBuf);

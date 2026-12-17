@@ -17,7 +17,7 @@ import { poseOf, POWER, TUBEP, putOn } from './tubephys.js';
 import { wallAt, sectionOf } from './tubetrack.js';
 import { meshesOf, chunkMesh, gateMesh, crystalMesh, lavaStrips, LODS } from './tubemesh.js';
 import { tubeSource } from './gpu-track-src.js';
-import { nextGate, lapOf, gateOf, splitTo, bestOf, fmtTime, afterOn } from './race.js';
+import { RACE, gridLead, nextGate, lapOf, gateOf, splitTo, bestOf, fmtTime, afterOn } from './race.js';
 import { newFx, stepFx } from './speedfx.js';
 import { newLag, stepLag } from './camlag.js';
 import { newLook, stepLook, offAxis } from './racelook.js';
@@ -63,7 +63,8 @@ export class TubeSession {
     this.viewName = o.view || 'chase';
     this.profile = o.profile || null; this.mission = o.mission || null; this.fee = o.fee || 0;
     this.craft = isVehicle(o.craft) ? o.craft : 'placeholder';
-    this.race = newTubeRace(o.track, { name: o.name || 'You', craft: this.craft, seed: o.seed ?? 0, env: { g: o.body.g || 3.7 }, rivals: o.rivals, practice: !!o.practice, difficulty: o.difficulty, fee: o.fee || undefined, venue: o.venue });
+    this.lead = o.lead ?? gridLead(); // (s the grid is held parked first, then boards: o.lead 0 for none)
+    this.race = newTubeRace(o.track, { name: o.name || 'You', craft: this.craft, seed: o.seed ?? 0, env: { g: o.body.g || 3.7 }, rivals: o.rivals, practice: !!o.practice, difficulty: o.difficulty, fee: o.fee || undefined, venue: o.venue, laps: o.laps });
     this.occ = newOccupants(o.seed ?? 0, o.pilot || (o.profile && o.profile.racePilot) || null); // (each racer's pilot, the cockpit's screens: src/flight/occupants.js)
     this.race.auto = !!o.auto; // (a driver standing in for the player all along: the post-race autopilot then never gives control back)
     this.swivel = new Map(); this.lods = new Map();
@@ -83,6 +84,13 @@ export class TubeSession {
   get isTube() { return true; }
 
   /** One frame: the race a step on the player's input, the effects. Returns the race's events. */
+  /** The parked grid before the count (RACE.park, then the boarding up to the lights, gridLead s in all): the race's own clock waits, nobody moves. True while it holds. */
+  holdGrid(dt) {
+    if (this.lead == null) this.lead = gridLead();
+    if (this.lead <= 0 || this.race.phase !== 'grid') return false;
+    this.lead -= dt;
+    return true;
+  }
   step(dt, input, lookIn = null) {
     dt = clamp(dt, 0, 0.1);
     this.t += dt; this.lastDt = dt;
@@ -91,7 +99,7 @@ export class TubeSession {
     const race = this.race, c = this.speeder;
     let inp = this.input;
     if (this.auto) { const ai = tubeInput(race, race.player, dt); inp = { ...ai, boost: ai.boost || this.input.boost }; } // (the developer's driver: the keys still boost, to show it)
-    const ev = stepTubeRace(race, dt, inp);
+    const ev = this.holdGrid(dt) ? [] : stepTubeRace(race, dt, inp);
     this.stepSkids(dt);
     this.events = ev.slice();
     this.hint = Math.round(c.s / 20) % this.track.pts.length;
@@ -128,7 +136,7 @@ export class TubeSession {
       if (!isVehicle(r.craft)) continue;
       let k = this.skids.get(r.id);
       if (!k) { k = newSkids(r.craft); this.skids.set(r.id, k); this.skidsOfC.set(r.c, k); }
-      stepSkids(k, dt, { go, finished: r.finished != null && !(r.after && afterOn(this.race)), speed: r.c.speed, steer: r.c.steer, crash: r.c.crash > 0 }); // (a player handed to the autopilot after the line keeps flying)
+      stepSkids(k, dt, { go, untilGo: this.race.phase === 'grid' ? Math.max(0, this.lead || 0) - this.race.t : null, finished: r.finished != null && !(r.after && afterOn(this.race)), speed: r.c.speed, steer: r.c.steer, crash: r.c.crash > 0 }); // (a player handed to the autopilot after the line keeps flying)
       const sp = craftSpec(r.craft);
       r.c.radius = k.t >= 0.5 ? sp.radiusStowed : sp.radius;
     }
@@ -394,7 +402,7 @@ export class TubeSession {
   // ───────── the HUD's numbers ─────────
   hudData() {
     const race = this.race, p = race.player, s = p.c, g = nextGate(race, p), L = lapOf(race, p), G = gateOf(race, p), tr = this.track, n = race.racers.length, racing = !race.practice;
-    const out = { phase: race.phase, t: race.t, speed: s.speed, boost: s.boost, boosting: s.boosting, drifting: s.drifting, hull: s.hull, place: p.place, of: n, lap: L.lap, laps: L.laps, gate: G.k + 1, gates: G.of, practice: race.practice, name: tr.name, kind: 'circuit', finished: p.finished, crash: s.crash, bestLap: p.bestLap, split: this.t - this.splitT < 3.5 ? this.split : null, splitAge: this.t - this.splitT, best: this.best, driftT: s.driftT, miniT: s.miniT, record: !!this.recordNew, msg: this.msgs.length ? this.msgs[this.msgs.length - 1] : null, go: race.phase === 'run' && race.t < 1.4, count: race.phase === 'grid' ? Math.ceil(-race.t) : null, result: race.result, now: this.t, hold: p.hold, tube: true, slope: s.slope, top: s.P.top, over: s.ov, overMax: s.ovTotal || POWER.over.time, section: s.section, air: s.air };
+    const out = { phase: race.phase, t: race.t, speed: s.speed, boost: s.boost, boosting: s.boosting, drifting: s.drifting, hull: s.hull, place: p.place, of: n, lap: L.lap, laps: L.laps, gate: G.k + 1, gates: G.of, practice: race.practice, name: tr.name, kind: 'circuit', finished: p.finished, crash: s.crash, bestLap: p.bestLap, split: this.t - this.splitT < 3.5 ? this.split : null, splitAge: this.t - this.splitT, best: this.best, driftT: s.driftT, miniT: s.miniT, record: !!this.recordNew, msg: this.msgs.length ? this.msgs[this.msgs.length - 1] : null, go: race.phase === 'run' && race.t < 1.4, count: race.phase === 'grid' && !(this.lead > 0) ? Math.ceil(-race.t) : null, result: race.result, now: this.t, hold: p.hold, tube: true, slope: s.slope, top: s.P.top, over: s.ov, overMax: s.ovTotal || POWER.over.time, section: s.section, air: s.air };
     if (g) { out.gateDist = Math.max(0, gateS(race, p.gatesDone) - s.sTotal); out.gateBearing = 0; }
     out.total = race.total; out.done = p.gatesDone;
     const tint = (i) => TINTS[1 + ((i - 1) % (TINTS.length - 1))];

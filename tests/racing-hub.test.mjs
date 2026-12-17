@@ -183,8 +183,10 @@ test('the disciplines: ground and built open, the rest coming; each with a name 
 test('keys: pages turn with the tab keys and the arrows (round); up and down pick; Escape closes', () => {
   const m = model(), ui = newHub();
   assert.deepEqual(PAGES, ['EVENTS', 'TRACKS', 'GARAGE', 'CAREER', 'DISCIPLINES']);
-  for (const k of ['tabNext', 'e', 'ArrowRight']) { ui.page = 0; hubKey(ui, k, m); assert.equal(ui.page, 1, k); }
-  for (const k of ['tabPrev', 'q', 'ArrowLeft']) { ui.page = 1; hubKey(ui, k, m); assert.equal(ui.page, 0, k); }
+  // (ArrowRight on the EVENTS page now sets a circuit's laps, 1 to 10: a page turns with the shoulder keys there, and with the arrows on the other pages: tests/the-plunge.test.mjs)
+  for (const k of ['tabNext', 'e']) { ui.page = 0; hubKey(ui, k, m); assert.equal(ui.page, 1, k); }
+  ui.page = 4; hubKey(ui, 'ArrowRight', m); assert.equal(ui.page, 0, 'the arrows turn the other pages');
+  for (const k of ['tabPrev', 'q', 'ArrowLeft']) { ui.page = 1; hubKey(ui, k, m); assert.equal(ui.page, 0, k); } // (from page 1: the TRACKS page's arrow still turns it)
   ui.page = 0; hubKey(ui, 'tabPrev', m); assert.equal(ui.page, 4, 'round'); hubKey(ui, 'tabNext', m); assert.equal(ui.page, 0);
   hubKey(ui, 'ArrowDown', m); assert.equal(ui.sels[EVENTS], 1); hubKey(ui, 'ArrowUp', m); hubKey(ui, 'ArrowUp', m); assert.equal(ui.sels[EVENTS], 0);
   for (let i = 0; i < 20; i++) hubKey(ui, 'ArrowDown', m);

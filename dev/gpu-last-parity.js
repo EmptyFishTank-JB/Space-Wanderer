@@ -142,7 +142,7 @@ export async function installLastParity() {
       for (const b of scene.bases) {
         const tr = trackFromSpec(scene, { kind: 'circuit', seed: 'g1', baseId: b.id });
         if (!tr) continue;
-        const S = new RaceSession({ scene, body: scene.byId[b.bodyId], track: tr, name: 'You', rivals: 3, seed: 'v', craft, camLag: 0, view: 'cockpit' });
+        const S = new RaceSession({ lead: 0, scene, body: scene.byId[b.bodyId], track: tr, name: 'You', rivals: 3, seed: 'v', craft, camLag: 0, view: 'cockpit' });
         const at = tr.pts[Math.floor(tr.pts.length * 0.04)];
         place(S, at); S.step(0.016, IDLE, NOLOOK); place(S, at);
         for (let i = 0; i < 900 && S.race.phase === 'grid'; i++) S.step(1 / 60, GO, NOLOOK);

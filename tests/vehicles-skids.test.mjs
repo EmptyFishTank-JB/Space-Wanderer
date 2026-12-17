@@ -192,7 +192,7 @@ test('the skids\' state: down and resting on the grid, off the ground and then r
 const sys = getSystem(MW1_SEED, 'real:sol', data.space), scene = systemScene(MW1_SEED, 'real:sol', data.space, sys.startMt);
 const base = scene.bases[0], body = scene.byId[base.bodyId], port = ports(scene).find((p) => p.id === base.id);
 const mission = board(scene, port, sys.startMt, null).find((x) => x.kind === 'race' && x.variant === 'circuit');
-const session = (craft, o = {}) => new RaceSession({ scene, body, track: trackFromSpec(scene, mission.track), name: 'You', rivals: 3, seed: 'veh', level: 1, camLag: 0, craft, ...o });
+const session = (craft, o = {}) => new RaceSession({ lead: 0, scene, body, track: trackFromSpec(scene, mission.track), name: 'You', rivals: 3, seed: 'veh', level: 1, camLag: 0, craft, ...o }); // (lead: 0: no parked grid before the count: the parked phase is tested in tests/board-long.test.mjs)
 const GO = { steer: 0, throttle: 1, brake: 0, boost: false, drift: false }, LOOK = { x: 0, y: 0, behind: false };
 
 test('a race start: the racers sit on their skids on the grid, lift off at the lights and retract them; the rivals do the same; the drawn models say so', () => {

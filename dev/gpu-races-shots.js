@@ -59,7 +59,7 @@ export async function raceShots(data) {
     if (t && t.tube.pieces.some((q) => q.type === 'corkscrew') && t.tube.pieces.some((q) => q.type === 'straight' && !q.role && q.s1 - q.s0 > 100 && !q.open)) { T = t; tube = k; }
   }
   const mkTube = (name, why, s0, th, view = 'chase') => {
-    const S = new TubeSession({ scene, body, track: T, craft: 'hover-racer', level: 1, camLag: 0, rivals: 2 });
+    const S = new TubeSession({ lead: 0, scene, body, track: T, craft: 'hover-racer', level: 1, camLag: 0, rivals: 2 });
     S.put(s0(S), th, 150, { view });
     for (let i = 0; i < 20; i++) S.step(1 / 60, IDLE);
     S.put(s0(S), th, 150, { view });
@@ -77,7 +77,7 @@ export async function raceShots(data) {
     for (const b of scene.bases) {
       const bd = scene.byId[b.bodyId], tr = trackFromSpec(scene, { kind, seed, baseId: b.id });
       if (!tr) continue;
-      const S = new RaceSession({ scene, body: bd, track: tr, name: 'You', rivals: 3, seed: 'v', craft: 'hover-racer', camLag: 0 });
+      const S = new RaceSession({ lead: 0, scene, body: bd, track: tr, name: 'You', rivals: 3, seed: 'v', craft: 'hover-racer', camLag: 0 });
       if (!S.nightNow()) return { b, bd, tr };
     }
     return { b: base, bd: body, tr: trackFromSpec(scene, { kind, seed, baseId: base.id }) };
@@ -86,10 +86,10 @@ export async function raceShots(data) {
   // a built raceway: the raised deck on its pylons, the lamps' posts, rails, a gate over it
   {
     const { bd, tr } = dayBase('built', 't1');
-    const S = new RaceSession({ scene, body: bd, track: tr, name: 'You', rivals: 3, seed: 'v', craft: 'hover-racer', camLag: 0 });
+    const S = new RaceSession({ lead: 0, scene, body: bd, track: tr, name: 'You', rivals: 3, seed: 'v', craft: 'hover-racer', camLag: 0 });
     S.forceNight = false; place(S, tr.pts[10]); S.step(0.016, IDLE); place(S, tr.pts[10]);
     mk('built', 'builtRaceway', 'a built raceway: the 54 m deck with its markings, rails, light posts and pylons in 120 m chunks (near and far levels), the arch gate, the rivals on the deck', scene, sky, S);
-    const N = new RaceSession({ scene, body: bd, track: tr, name: 'You', rivals: 3, seed: 'v', craft: 'hover-racer', camLag: 0 });
+    const N = new RaceSession({ lead: 0, scene, body: bd, track: tr, name: 'You', rivals: 3, seed: 'v', craft: 'hover-racer', camLag: 0 });
     N.forceNight = true; place(N, tr.pts[10]); N.step(0.016, IDLE); place(N, tr.pts[10]);
     mk('built', 'builtNight', 'the same raceway at night: the lamps\' light pools laid on the deck (the night chunks), the lit gate', scene, sky, N);
   }
@@ -97,7 +97,7 @@ export async function raceShots(data) {
   // a ground circuit: gates, the pylons and the chevrons along the line, rocks
   {
     const { bd, tr } = dayBase('circuit', 'g1');
-    const S = new RaceSession({ scene, body: bd, track: tr, name: 'You', rivals: 3, seed: 'v', craft: 'hover-racer', camLag: 0 });
+    const S = new RaceSession({ lead: 0, scene, body: bd, track: tr, name: 'You', rivals: 3, seed: 'v', craft: 'hover-racer', camLag: 0 });
     place(S, tr.pts[Math.floor(tr.pts.length * 0.04)]); S.step(0.016, IDLE); place(S, tr.pts[Math.floor(tr.pts.length * 0.04)]);
     mk('ground', 'groundCircuit', 'a ground circuit: the gates, the pylons and chevrons along the line, the rocks (the ground itself is the processor\'s)', scene, sky, S);
   }
@@ -107,7 +107,7 @@ export async function raceShots(data) {
     const O = await oceanScene(data);
     if (O) {
       const tr = trackFromSpec(O.scene, { kind: 'water', shape: 'circuit', seed: 'a', baseId: O.base.id });
-      const S = new RaceSession({ scene: O.scene, body: O.body, track: tr, name: 'You', rivals: 3, seed: 'v', craft: 'hover-racer', camLag: 0 });
+      const S = new RaceSession({ lead: 0, scene: O.scene, body: O.body, track: tr, name: 'You', rivals: 3, seed: 'v', craft: 'hover-racer', camLag: 0 });
       S.forceNight = false;
       const at = tr.pts[Math.floor(tr.pts.length * 0.06)];
       place(S, at); S.step(0.016, IDLE); place(S, at);

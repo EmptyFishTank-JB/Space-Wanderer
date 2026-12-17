@@ -339,7 +339,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   // the racing hub (src/ui/pilot-racinghub.js): a panel of the pilot's own, opened from the docked menu's RACING row
   let hubBoardAt = null;
   const hub = hubOps({
-    session: () => session, profile, now, sound, save, accept: (m) => accept(m), raceActive: () => race.active(),
+    session: () => session, profile, now, sound, save, accept: (m, o) => accept(m, o), raceActive: () => race.active(),
     panel: () => panel, setPanel: (p) => { panel = p; },
     board: () => { const sc = session.scene, key = `${session.at}:${sc.sys.id}:${Math.floor(sc.mt / 14400)}`; if (!hubBoardAt || hubBoardAt.key !== key) hubBoardAt = { key, list: board(sc, portList().find((p) => p.id === session.at), sc.mt, missionCtx()) }; return hubBoardAt.list; },
     venueName: () => portName(session.at), padOn: () => pad.connected,
@@ -3586,13 +3586,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   }
   /** A mission's own cargo out of the hold (delivered, abandoned, or run out of time). */
   const dropMissionCargo = (m) => { profile.cargo = (profile.cargo || []).filter((x) => x.mission !== m.id); };
-  function accept(m) {
+  function accept(m, opts = {}) {
     // a race: the entry paid and the speeder on the grid at once (src/ui/pilot-race.js); a time trial is free and kept nowhere
     if (m.kind === 'race') {
       if (session.ship.mode !== 'landed' || session.at !== m.issuer.id) return 'Race from the pad at the venue';
       const lic = licenseWhy(profile, m); // (the racing license: the board's and the racing hub's entries both ask for it)
       if (lic) return lic;
-      const why = race.start(m);
+      const why = race.start(m, opts);
       return why || `Entered: ${m.title}`;
     }
     if (profile.missions.some((x) => x.id === m.id)) return 'Already in hand';

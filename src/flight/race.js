@@ -6,10 +6,13 @@ import { newSpeeder, stepSpeeder, settle, SPEEDER } from './speeder.js';
 import { craftSpec, isVehicle } from '../vehicles/model.js';
 import { TRACK, rngOf, obstaclesNear } from './racetrack.js';
 import { BUILT, routePts } from './builttrack.js';
+import { BOARD } from '../vehicles/boarding.js';
 import { driverOf, drive, bestRoute, planOf, EXPERT } from './driver.js';
 
 export const RACE = {
   countdown: 4.2, // the lights: three red, then go (s before the start)
+  park: 3, // the grid sits parked first, canopies and doors open, nobody moving (s)
+  board: BOARD.window, // then the craft close up for the race at about real time (s) up to the go, the lights in the last 4.2 s of it; the session holds the race's own clock for `lead` s first (RaceSession and TubeSession: the race itself starts on its 4.2 s count as it always did)
   bump: 4.2, // two speeders closer than this (m) bump
   dnfAfter: 75, // s after the winner, and you're done
   rivals: [3, 5],
@@ -312,7 +315,7 @@ export function stepRace(race, dt, input) {
   if (race.phase === 'grid' && race.t >= 0) { race.phase = 'run'; race.events.push({ type: 'go' }); }
   if (race.phase === 'grid') {
     const lights = Math.min(3, Math.floor((race.t + RACE.countdown) / (RACE.countdown / 4.2)));
-    if (Math.floor(was) !== Math.floor(race.t) && race.t < 0) race.events.push({ type: 'count', n: Math.ceil(-race.t) });
+    if (Math.floor(was) !== Math.floor(race.t) && race.t < 0) race.events.push({ type: 'count', n: Math.ceil(-race.t) }); // (the count is the lights': the parked grid and the boarding before them are quiet)
     void lights;
   }
   const running = race.phase !== 'grid';
@@ -413,13 +416,20 @@ export const prizeFor = (place, fee, practice = false) => (practice ? 0 : prizes
 /** The best times kept on a profile for a track: { total, splits, lap }, or null. */
 export const bestOf = (profile, trackId) => (profile && profile.raceBest && profile.raceBest[trackId]) || null;
 /** Keep a result if it is the best for its track; returns { record (a new best total), lapRecord }. */
+/** The seconds a session keeps the grid parked and boarding before the race's own countdown begins (the parked phase and the boarding that does not fit the lights' 4.2 s). */
+export const gridLead = () => RACE.park + RACE.board - RACE.countdown;
+export const MAX_LAPS = 10;
+/** A lap count the player picked, kept to 1..MAX_LAPS (a whole number; 0 or junk is the 1). */
+export const clampLaps = (n) => Math.max(1, Math.min(MAX_LAPS, Math.round(Number(n)) || 1));
 export function recordBest(profile, race) {
   const r = race.player;
   if (!profile || r.finished == null || (race.result && race.result.dnf)) return { record: false, lapRecord: false };
   profile.raceBest = profile.raceBest || {};
   const id = race.track.id, was = profile.raceBest[id];
-  const record = !was || r.finished < was.total, lapRecord = r.bestLap != null && (!was || was.lap == null || r.bestLap < was.lap);
-  if (record || lapRecord) profile.raceBest[id] = { total: record ? r.finished : was.total, splits: record ? r.splits.slice() : was.splits, lap: lapRecord ? r.bestLap : was.lap, name: race.track.name };
+  const laps = race.laps || race.track.laps, same = !was || was.laps == null || was.laps === laps, // (a total over another number of laps is not comparable: it replaces the kept one only when it is over the track's own laps)
+    record = !was || (same ? r.finished < was.total : laps === race.track.laps), 
+    lapRecord = r.bestLap != null && (!was || was.lap == null || r.bestLap < was.lap);
+  if (record || lapRecord) profile.raceBest[id] = { total: record ? r.finished : was.total, laps: record ? laps : was.laps, splits: record ? r.splits.slice() : was.splits, lap: lapRecord ? r.bestLap : was.lap, name: race.track.name };
   return { record, lapRecord };
 }
 /** A time as M:SS.cc. */

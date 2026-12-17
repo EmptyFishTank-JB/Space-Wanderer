@@ -12,7 +12,7 @@ import { shapeBounds } from './trackshape.js';
 import { BAR_NAMES, topSpeed } from './speeder.js';
 import { fmtTime } from './race.js';
 import { LICENSES } from './racecareer.js';
-import { PAGES, EVENTS, TRACKS, GARAGE, CAREER, keepTop, pickOf, VISIBLE, shapeFor } from './racinghub.js';
+import { lapsFor, lapsChoosable, PAGES, EVENTS, TRACKS, GARAGE, CAREER, keepTop, pickOf, VISIBLE, shapeFor } from './racinghub.js';
 
 export const C = {
   bg: [8, 9, 13], card: [17, 19, 28], card2: [27, 30, 44], rule: [58, 64, 86], red: [228, 48, 42], redD: [108, 22, 26], redL: [255, 96, 80], yellow: [255, 204, 40], white: [242, 245, 250],
@@ -239,7 +239,7 @@ function pageEvents(ctx, io, ui, m, t) {
   mapIn(ctx, io, mr, cur && cur.track ? shapeFor({ track: cur.track }) : null, t, cur && cur.hazard, !cur ? 'NO TRACK' : cur.failed ? 'NO COURSE HERE' : 'SURVEYING...');
   card(ctx, COL.r.x, 134, COL.r.w, 29, null, io);
   if (cur) {
-    const cells = [['LENGTH', cur.length != null ? km(cur.length) : '--'], ['LAPS', cur.laps != null ? String(cur.laps) : '--'], ['HEIGHT', cur.track ? heightText(cur.track) : '--'], ['HAZARD', cur.hazard ? cur.hazard.toUpperCase() : cur.ready ? 'NONE' : '--']];
+    const cells = [['LENGTH', cur.length != null ? km(cur.length) : '--'], ['LAPS', cur.laps != null ? (ui.page === EVENTS && lapsChoosable(cur) ? `<${lapsFor(ui, cur)}>` : String(cur.laps)) : '--'] /* (< > : left and right set it) */, ['HEIGHT', cur.track ? heightText(cur.track) : '--'], ['HAZARD', cur.hazard ? cur.hazard.toUpperCase() : cur.ready ? 'NONE' : '--']];
     cells.forEach(([l, v], i) => { const x = COL.r.x + 5 + i * 39; T(ctx, io, l, x, 137, 36, C.dim2); T(ctx, io, v, x, 144, 36, i === 3 && cur.hazard ? C.orange : C.white); });
     T(ctx, io, `${(cur.discipline === 'built' ? 'BUILT RACEWAY' : cur.discipline).toUpperCase()}  ·  ${cur.name.toUpperCase()}`, COL.r.x + 5, 154, COL.r.w - 10, C.dim);
   }
@@ -277,7 +277,7 @@ function pageTracks(ctx, io, ui, m, t) {
     [['gold', C.gold], ['silver', C.silver], ['bronze', C.bronze]].forEach(([k, c], i) => { const x = 9 + i * 30; rect(ctx, c, x, 150, 4, 4); T(ctx, io, String(med[k]), x + 6, 150, 18, C.white); });
     T(ctx, io, cur.venue ? cur.venue.toUpperCase() : 'VENUE UNKNOWN', 100, 150, 46, C.dim2, 1, true);
   }
-  const head = cur ? `${km(cur.length)}${cur.laps > 1 && cur.kind !== 'p2p' ? `  ${cur.laps} LAPS` : ''}${cur.hazard ? `  ${cur.hazard.toUpperCase()}` : ''}` : '';
+  const head = cur ? `${km(cur.length)}${cur.laps > 1 && cur.kind !== 'p2p' ? `  ${lapsFor(ui, cur)} LAPS` : ''}${cur.hazard ? `  ${cur.hazard.toUpperCase()}` : ''}` : '';
   card(ctx, COL.r.x, 32, COL.r.w, 77, 'TRACK MAP', io, head.trim());
   const shape = cur ? shapeFor(cur) : null;
   mapIn(ctx, io, { x: COL.r.x + 2, y: 42, w: COL.r.w - 4, h: 65 }, shape, t, cur && cur.hazard, cur ? 'NO MAP KEPT FOR THIS ONE' : 'NO TRACK');

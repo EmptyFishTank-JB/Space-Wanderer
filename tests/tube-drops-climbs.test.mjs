@@ -131,7 +131,7 @@ test('pull-out radius: at the bottom of a drop the pads scrape if the radius is 
 
 test('the HUD\'s numbers agree: a drop reads DROP +n (m/s^2 of pull, positive, 6.9 at the Moon floor on the big drop straight), a climb reads CLIMB -n (negative, the drag the climb adds, under 10)', () => {
   const tr = trackFromSpec(scene, { kind: 'tube', seed: 'x', baseId: base.id, file: BIG });
-  const S = new TubeSession({ scene, body, track: tr, craft: 'hover-racer' });
+  const S = new TubeSession({ lead: 0, scene, body, track: tr, craft: 'hover-racer' }); // (lead: 0: no parked grid before the count: tests/board-long.test.mjs)
   S.put(I.s1 + 20, 0, 190); for (let i = 0; i < 40; i++) S.step(1 / 60, { throttle: 1 });
   const d = S.hudData(); assert.ok(d.slope > 5 && d.slope < 60, `drop: ${d.slope}`); // (on the grid the craft is held, on the Moon: gMin 4.5 x gain 2.4 x steepness 0.64 = 6.9)
   // (a climb, at speed: the craft is held on the grid at 0, so the numbers come from the craft itself, which is what the session hands the HUD as `slope`)

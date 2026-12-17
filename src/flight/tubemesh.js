@@ -62,7 +62,7 @@ export function meshesOf(track) {
     const s0 = (k * tube.L) / n, s1 = ((k + 1) * tube.L) / n, sm = (s0 + s1) / 2, q = tube.tubeAt(sm), pyl = track.pylons.filter((p) => p.s >= s0 && p.s < s1);
     let rad = 0;
     for (let s = s0; s <= s1 + 1e-6; s += (s1 - s0) / 6) { const a = tube.tubeAt(s); rad = Math.max(rad, Math.hypot(a.center[0] - q.center[0], a.center[1] - q.center[1], a.center[2] - q.center[2]) + a.radius + 6); }
-    for (const p of pyl) for (const g of p.legs) rad = Math.max(rad, Math.hypot(g.x - q.center[0], g.y - q.center[1], g.gz - q.center[2]) + 8);
+    for (const p of pyl) for (const g of p.legs) rad = Math.max(rad, Math.hypot(g.x - q.center[0], g.y - q.center[1], g.gz - q.center[2]) + 8 + Math.max(0, (g.wf || 0) - 3.6) * 0.75); // (a tall column's wide foot reaches out too)
     chunks.push({ k, s0, s1, sm, anchor: { c: q.center, T: q.tangent, R: q.binormal, U: q.normal }, rad, pylons: pyl, lods: [null, null, null] });
   }
   track.meshes = { chunks, gates: new Map(), crystals: new Map() };
@@ -169,11 +169,21 @@ function pylon(out, L, p) {
     face([P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1)], g);
     if (bottom) face([P(-1, -1, -1), P(1, -1, -1), P(1, 1, -1), P(-1, 1, -1)], neg(g));
   };
+  // (a tall column: a square frustum, wf wide at the foot z0 and w at the top z1: four faces, as many as the box's)
+  const taper = (c, z0, z1, wf, wt, col) => {
+    const P = (u, v, top) => L([c[0] + (t[0] * u + r[0] * v) * (top ? wt : wf) / 2, c[1] + (t[1] * u + r[1] * v) * (top ? wt : wf) / 2, top ? z1 : z0]);
+    const k = (wf - wt) / 2 / (z1 - z0);
+    for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const n = [t[0] * u + r[0] * v, t[1] * u + r[1] * v, k], q = u ? [[u, -1], [u, 1]] : [[-1, v], [1, v]];
+      out.push({ pts: [P(q[0][0], q[0][1], 0), P(q[1][0], q[1][1], 0), P(q[1][0], q[1][1], 1), P(q[0][0], q[0][1], 1)], n: Ld(n), c: col, kind: 'ext' });
+    }
+  };
   const C1 = p.cap, mid = [0, 1, 2].map((k) => C1.p[k] - C1.n[k] * K.h / 2);
   box(mid, C1.t, C1.r, C1.n, K.along, K.across, K.h / 2, C.pylonDark);
   for (const g of p.legs) {
-    box([g.x, g.y, (g.gz - 0.5 + g.top) / 2], t, r, up, w / 2, w / 2, (g.top - g.gz + 0.5) / 2, C.pylon, false);
-    box([g.x, g.y, g.gz + 0.3], t, r, up, w * 1.3, w * 1.3, 0.8, C.pylonDark, false); // (the plinth)
+    const wf = g.wf || w;
+    if (wf > w * 1.001) taper([g.x, g.y], g.gz - 0.5, g.top, wf, w, C.pylon); else box([g.x, g.y, (g.gz - 0.5 + g.top) / 2], t, r, up, w / 2, w / 2, (g.top - g.gz + 0.5) / 2, C.pylon, false);
+    box([g.x, g.y, g.gz + 0.3], t, r, up, wf * 1.3, wf * 1.3, 0.8, C.pylonDark, false); // (the plinth)
   }
   if (p.beam) { const [a, b] = p.beam, m = [0, 1, 2].map((k) => (a[k] + b[k]) / 2); box(m, t, r, up, w * 0.55, Math.hypot(b[0] - a[0], b[1] - a[1]) / 2 + w * 0.7, PYLON.beam / 2, C.pylonDark); }
 }

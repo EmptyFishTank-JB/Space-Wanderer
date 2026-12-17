@@ -69,7 +69,7 @@ export function hubOps(env) {
     if (a.do === 'select') { env.profile.raceCraft = a.craft; save(); return; }
     if (a.do === 'start') {
       env.profile.raceCraft = a.craft; // (the one picked is the one kept for the next entry)
-      const why = env.accept(a.event.m);
+      const why = env.accept(a.event.m, a.laps ? { laps: a.laps } : {});
       if (!env.raceActive()) { ui.note = why || 'THE GRID IS NOT READY'; ui.noteUntil = now() + 3; sound.play('ui', { k: 0.4 }); } else save();
     }
   };

@@ -8,7 +8,7 @@ import { TubeSession } from '../flight/tubesession.js';
 import { craftId, craftLabel, DEFAULT_CRAFT } from '../vehicles/model.js';
 import { trackFromSpec } from '../flight/racetrack.js';
 import { enterRace, finishRace, abandonRace, refundStale } from '../flight/racemission.js';
-import { fmtTime, rivalInput } from '../flight/race.js';
+import { fmtTime, rivalInput, clampLaps } from '../flight/race.js';
 import { speedPost, clearSpeedPost } from '../render/speedpost.js';
 import { drawSpeederHud } from '../flight/speederhud.js';
 import { stickLook } from '../flight/racelook.js';
@@ -72,7 +72,8 @@ export function raceOps(env) {
     const common = { scene: sc, body, track, name: 'You', practice: !!m.practice, seed: opts.seed ?? m.id ?? 0, level: level ?? 1, camLag: env.gfx('camLag'), motionBlur: env.gfx('motionBlur'), raceMap: env.raceMap(), auto: !!opts.auto, view: opts.view, craft, profile: env.profile, mission, fee: m.fee || 0 };
     // (a tube track, a time trial alone in it or a race with rivals: src/flight/tubesession.js; any other: the race)
     const difficulty = opts.difficulty || (env.raceDifficulty ? env.raceDifficulty() : 'normal');
-    rs = track.tube ? new TubeSession({ ...common, rivals: m.rivals, venue: m.venue, difficulty }) : new RaceSession({ ...common, rivals: m.rivals, venue: m.venue, difficulty });
+    const laps = track.kind === 'circuit' && opts.laps ? clampLaps(opts.laps) : undefined; // (the player's choice on the racing hub; else the track's own)
+    rs = track.tube ? new TubeSession({ ...common, laps, rivals: m.rivals, venue: m.venue, difficulty }) : new RaceSession({ ...common, laps, rivals: m.rivals, venue: m.venue, difficulty });
     session.speeder = rs.view().craft;
     session.views.speeder = 'chase';
     prev = env.flying();

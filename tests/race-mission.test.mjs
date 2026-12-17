@@ -109,7 +109,7 @@ test('pulling out forfeits the fee; a race left on the books by a game that clos
 
 test('the session: a race on the real scene, stepped and viewed: camera, models, rocks, lights, cues and the HUD numbers all come out sound', () => {
   const m = offer('circuit'), track = trackFromSpec(scene, m.track);
-  const rs = new RaceSession({ scene, body, track, name: 'You', rivals: 3, seed: 'v', level: 1, camLag: 1 });
+  const rs = new RaceSession({ lead: 0, scene, body, track, name: 'You', rivals: 3, seed: 'v', level: 1, camLag: 1 }); // (lead: 0: no parked grid before the count: tests/board-long.test.mjs)
   const first = rs.view();
   assert.ok(first.models.some((x) => x.mesh === 'speeder') && first.models.some((x) => x.mesh === 'gate') && first.models.some((x) => x.mesh === 'pylon'));
   assert.equal(first.hud.phase, 'grid'); assert.ok(first.hud.count >= 3);

@@ -374,6 +374,7 @@ function roomAround(tube) {
  * (t ahead, r level across, n up) just under the wall, so on a slope it does not come up through the floor. The column goes straight down from it, if no other stretch of the tube is in its way; if one is,
  * the pylon slides along the line to where none is, or else it is a frame: two legs out to either side of what is below and a beam across under the cap. Where neither fits there is no pylon.
  */
+export const footOf = (h) => Math.max(PYLON.w, h / 40);
 export function pylonsOf(tube, G) {
   const room = roomAround(tube), out = [], C = PYLON.cap, L = tube.L;
   const seat = (s) => { // the cap under the tube at s, or null where no pylon stands
@@ -387,7 +388,8 @@ export function pylonsOf(tube, G) {
     for (const u of [-1, 0, 1]) for (const v of [-1, -0.5, 0.5, 1]) if (!room.point([0, 1, 2].map((k) => p[k] + t[k] * C.along * u + r[k] * C.across * v), C.h + 1, s)) return null; // (another stretch right beside this one)
     return { s, p, t, r, n, b };
   };
-  const column = (c, x, y, top) => { const gz = G(x, y); return top - gz > 2 && room.column(x, y, gz, top - 2, PYLON.pad, c.s) ? { x, y, gz, top } : null; };
+  // (a tall column is sturdier: its foot is as wide as the height over 40 m and it tapers to the pylon's width at the tube; room is kept round that wider foot)
+  const column = (c, x, y, top) => { const gz = G(x, y), wf = footOf(top - gz); return top - gz > 2 && room.column(x, y, gz, top - 2, PYLON.pad + (wf - PYLON.w) / 2, c.s) ? { x, y, gz, top, wf } : null; };
   const slides = [0]; for (let d = 8; d <= PYLON.slide; d += 8) slides.push(d, -d);
   for (let at = 40; at < L - 20; at += PYLON.every) {
     let got = null;
@@ -466,15 +468,15 @@ function setOver(raw, body, site, seed) {
  * pylons, ... } or null.
  */
 export function tubeTrack(body, site, seed, file = registered) {
-  let raw = null, fixed = null;
-  if (typeof file === 'string') { file = files.get(file); if (!file) return null; } // (a named track file the game has: a spec says 'lava-noodle', the save keeps no points)
+  let raw = null, fixed = null, fileId = null;
+  if (typeof file === 'string') { fileId = file; file = files.get(file); if (!file) return null; } // (a named track file the game has: a spec says 'lava-noodle', the save keeps no points)
   if (file) { const L = loaded(file); if (L) { raw = L.tube; fixed = L.fixed; } }
   if (!raw) raw = generateTube(seed);
   if (!raw) return null;
   const put = setOver(raw, body, site, seed);
   if (!put) return null;
   const { F, tube } = put, id = String(site.id || site.name), rnd = rngOf(`${seed}:tube:name`);
-  const tr = { kind: 'circuit', tube, tubeTrack: true, map3d: true, seed: String(seed), siteName: site.name, bodyId: body.id, nb: site.nb, frame: F, ground: F.ground, length: tube.L, laps: tube.L < 6600 ? 3 : 2, attempt: raw.attempt, tubeKind: 'tube', fromFile: !!fixed, ...(lavaWorld(body) ? { hazardKind: 'lava' } : {}) }; // (a volcanic or hot world: lava channels glow on the ground under the tube, tubemesh.js lavaStrips)
+  const tr = { kind: 'circuit', tube, tubeTrack: true, map3d: true, seed: String(seed), siteName: site.name, bodyId: body.id, nb: site.nb, frame: F, ground: F.ground, length: tube.L, laps: fileLaps.get(fileId) || (tube.L < 6600 ? 3 : 2), attempt: raw.attempt, tubeKind: 'tube', fromFile: !!fixed, ...(lavaWorld(body) ? { hazardKind: 'lava' } : {}) }; // (a volcanic or hot world: lava channels glow on the ground under the tube, tubemesh.js lavaStrips)
   furnish(tr, F.ground, fixed ? { start: fixed.start, checks: fixed.checks, pickups: null, grid: null, ...fixedPlace(fixed, tube) } : null);
   tr.id = `tube:${body.id}:${id}:${seedKey(fixed ? `file:${(file && file.id) || ''}` : seed)}`;
   tr.name = fixed && typeof file.name === 'string' && file.name ? file.name : `${site.name} ${['Tubeway', 'Pipeline', 'Conduit', 'Slipstream', 'Coil'][Math.floor(rnd() * 5)]}`; // (a named file's own name)
@@ -601,11 +603,13 @@ export function markerList(mk) {
   return out;
 }
 let registered = null;
-const files = new Map(), parsed = new WeakMap();
+const files = new Map(), fileLaps = new Map(), parsed = new WeakMap();
 /** loadTubeJson of a file object, once (the track set over a site copies it, never changes it). */
 const loaded = (J) => { let L = parsed.get(J); if (L === undefined) parsed.set(J, (L = loadTubeJson(J))); return L; };
 /** Hand the game a named track file (a parsed track.json: the track modules' own are src/tracks/model.js trackJsonOf): a race spec's `file: id` picks it. Null to forget it. Returns whether it is a usable file. */
-export function registerTubeFile(id, J) { if (J && !loadTubeJson(J)) return false; if (J) files.set(id, J); else files.delete(id); return true; }
+export function registerTubeFile(id, J, meta = {}) { if (J && !loadTubeJson(J)) return false; if (J) { files.set(id, J); if (meta.laps > 0) fileLaps.set(id, Math.round(meta.laps)); else fileLaps.delete(id); } else { files.delete(id); fileLaps.delete(id); } return true; }
+/** The laps a named file runs by default (meta.laps of registerTubeFile; else the length's: 3 under 6.6 km, else 2). */
+export const tubeFileLaps = (id) => fileLaps.get(id) || 0;
 /** The named track files the game has. */
 export const tubeFileIds = () => [...files.keys()];
 /** Hand the game a track.json (a parsed object): the tube tracks use it from now on, over the generated ones. Null to forget it. Returns whether it is a usable file. */
