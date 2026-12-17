@@ -10,6 +10,16 @@
 import { noiseBuffer, loop, osc, filter, gain } from './synth.js';
 import { gainOf, defaultLevels } from './volume.js';
 import { createMusicBus } from './levels.js';
+import { MusicDirector, CROSSFADE_S } from './music-director.js';
+import { CosmicScore } from './cosmic-score.js';
+import { HorizonScore } from './horizon-score.js';
+import { PlanetScore } from './planet-score.js';
+import { MiningRingsScore } from './mining-rings-score.js';
+import { MiningScoreV2 } from './improved/mining-v2.js';
+import { SirensScore } from './sirens-score.js';
+
+/** The composed scores the music director (music-director.js) can play, by their levels.js ids (Unbounded is the original, not the improved one). */
+export const DIRECTED_SCORES = { 'score-cosmic': CosmicScore, 'score-horizon': HorizonScore, 'score-planet': PlanetScore, 'score-mining-rings': MiningRingsScore, 'improved-score-mining': MiningScoreV2, sirens: SirensScore };
 
 const TC = 0.08;
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -55,9 +65,12 @@ export class FlightAudio {
     // the score goes through levels.js's bus (each mood's gain, the bass reinforcement, the limiter) into the music channel
     this.musicBus = createMusicBus(ctx, this.bus.music, 'mood-explore', { table: this.opts.musicTable, limiter: this.opts.musicLimiter !== false });
     this.music = new Score(ctx, this.musicBus.input, this.musicBus);
+    // the composed scores play through a bus of their own each (their calibrated gain), made when first wanted; the director picks (music-director.js)
+    this.director = new MusicDirector({ seed: Math.floor(Math.random() * 2 ** 31) });
+    this.tracks = {}; this.trackNow = null;
     // nobody flying (the walk closed, the cameras back): fall quiet
     this.seen = performance.now();
-    setInterval(() => { if (performance.now() - this.seen > 600) { this.set(this.out.gain, 0); this.music.setMood(null); } }, 300);
+    setInterval(() => { if (performance.now() - this.seen > 600) { this.set(this.out.gain, 0); this.music.setMood(null); this.playTrack(null); } }, 300);
   }
 
   set(p, v) { p.setTargetAtTime(v, this.ctx.currentTime, TC); }
@@ -79,7 +92,7 @@ export class FlightAudio {
     this.seen = performance.now();
     const c = this.ctx, L = this.L;
     this.set(this.out.gain, s.active ? 1 : 0);
-    if (!s.active) { this.music.setMood(null); return; }
+    if (!s.active) { this.music.setMood(null); this.playTrack(null); return; }
     const k = s.inside ? 0.45 : 1; // walking about inside, the drive is felt more than heard
     const normal = s.mode === 'normal' || s.mode === 'charging', sup = s.mode === 'super';
     const th = Math.abs(s.throttle || 0);
@@ -118,7 +131,40 @@ export class FlightAudio {
     this.set(L.hiss.g.gain, sp ? 0.1 * Math.max(0, (sp.speed || 0) - 0.55) * windK + 0.03 * (sp.boost || 0) : 0);
     // alarms: low shield, hull, heat
     if (s.alarm) { this.alarmT = (this.alarmT || 0) - dt; if (this.alarmT <= 0) { this.alarmT = 0.9; this.play('alarm'); } }
-    this.music.setMood(s.mood);
+    this.playMusic(s, dt);
+  }
+
+  /**
+   * The score for this frame. With s.music (the situation: music-director.js) the director picks a composed track or
+   * one of the generative moods; without it, the mood s.mood plays as it always did.
+   */
+  playMusic(s, dt) {
+    if (!s.music) { this.playTrack(null); this.music.setMood(s.mood); return; }
+    const c = this.director.step(dt, { ...s.music, mood: s.mood });
+    if (c.kind === 'track') { this.music.setMood(null); this.playTrack(c.id); }
+    else { this.playTrack(null); this.music.setMood(c.kind === 'mood' ? c.mood : null); }
+  }
+
+  /** Crossfade to the composed track `id` (null: to none), the one playing fading out over CROSSFADE_S. */
+  playTrack(id) {
+    if (id === this.trackNow) return;
+    const c = this.ctx, now = c.currentTime, tc = CROSSFADE_S / 4;
+    const old = this.trackNow && this.tracks[this.trackNow];
+    this.trackNow = id;
+    if (old) {
+      old.out.gain.cancelScheduledValues(now); old.out.gain.setTargetAtTime(0, now, tc);
+      clearTimeout(old.stopper); old.stopper = setTimeout(() => { if (this.trackNow !== old.id) old.score.setActive(false); }, (CROSSFADE_S + 1) * 1000);
+    }
+    if (!id) return;
+    let t = this.tracks[id];
+    if (!t) {
+      const out = gain(c, 0), bus = createMusicBus(c, this.bus.music, id, { table: this.opts.musicTable, limiter: this.opts.musicLimiter !== false });
+      out.connect(bus.input);
+      t = this.tracks[id] = { id, out, bus, score: new DIRECTED_SCORES[id](c, out), stopper: null };
+    }
+    clearTimeout(t.stopper);
+    t.out.gain.cancelScheduledValues(now); t.out.gain.setTargetAtTime(1, now, tc);
+    t.score.setActive(true);
   }
 
   /**

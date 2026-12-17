@@ -5766,6 +5766,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const held = isSuspended(flying);
     const hostile = !held && session.fighters.some((f) => (f.role === 'pirate' || (f.role === 'patrol' && wantedHere())) && v3.len(v3.sub(W(f).p, here)) < 12);
     const st = sc.station, atPort = !held && (session.at || (st && v3.len(v3.sub(here, st.c)) < 30) || (me.fr.kind === 'spin' && baseNear(sc, me, 20)));
+    // what the music director reads (src/audio/music-director.js): the surface (on foot or in the rover), the mining laser on the trigger, a ring or belt, how far from any world
+    const hn = !held && flying === 'ship' ? heldNow() : null;
+    const musicSituation = () => ({
+      surface: flying === 'suit' || flying === 'rover',
+      mining: !!(hn && hn.miners.length && sh.mode === 'normal' && session.hpK >= 1 && sh.cap > 0.02 && !(sh.off && sh.off.mining)),
+      ring: !!session.ringIn,
+      deep: scCeiling(sc, here).alt,
+      supercruise: me.mode === 'super',
+    });
     const su = {
       active: true, inside: !flying, mode: me.mode, throttle: me.throttle, boost: me.boostT > 0, sc: me.sc, speeder: flying === 'speeder' ? race.audio() : null, scoop: sh.scoop, heat: sh.heat,
       glide: me.mode === 'glide' && me.glide && !me.glide.site ? Math.min(1, me.glide.v / Math.max(1e-6, me.glide.v0)) : 0, // (the air rushing past, as fast as it's going)
@@ -5773,6 +5782,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       firing: flying === 'ship' && (heldNow() != null || session.autoFiring > session.t - 0.1) && sh.mode === 'normal' && sh.cap > 0.02 && (((heldNow() || {}).miners || []).length > 0 || (((heldNow() || {}).guns || []).length ? heldNow().guns : sh.guns || []).some((g) => g.item.cls === 'laser')), laser: ((sh.guns || []).find((g) => g.item.cls === 'laser') || { item: { kind: 'pulse' } }).item.kind, // (kinetic guns sound their own rounds; the laser's kind was once caught inside this comment, so a held beam never sounded or rumbled)
       alarm: flying === 'ship' && (sh.hull < 0.25 || sh.heat > 0.85 || (sh.shield <= 0 && hostile)),
       mood: musicMood({ suspended: held, site: !held && siteRun.here() ? (siteRun.run.f.alarm || siteRun.run.f.guards.some((g) => g.state === 'alert' && !g.down) ? 'combat' : null) : undefined, hostile, atPort }),
+      music: held ? {} : musicSituation(), // (held still: only the calm rotation)
     };
     sound.update(su, dt);
     const it = session.interdict && !session.interdict.drop ? session.interdict : null;

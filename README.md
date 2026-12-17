@@ -2753,6 +2753,15 @@ Flying has its own sound, all of it synthesized:
 The score has three moods that crossfade as things change: open pads and a
 sparse arpeggio for exploring, a driving pulse with percussion for a fight,
 and warm chords near a station or a settlement. `M` mutes it with the rest.
+Quieter situations play composed scores instead (the music director,
+`src/audio/music-director.js`, crossfading over 3 s): open-space exploring
+rotates through Unbounded, Far Horizon and Cosmic Sirens (about 4 minutes each,
+in an order seeded per game; Sirens is favored far from any world and in
+supercruise); on foot or in the rover on a world, Nightward; while the mining
+laser works (3 s in, held 8 s after), Ore Run (improved), or Ring Harvest in a
+ring or an asteroid belt. Combat and the station keep the moods above, and a
+track plays at least 12 s before another replaces it. The Music slider and the
+mute cover all of it.
 
 Space has its dangers. Away from the station, and more often in systems where
 nobody lives, pirates find you. In supercruise one can try to pull you out.
@@ -4504,7 +4513,7 @@ oscillators, filters and envelopes. There are no audio files.
 
 `dev/audio.html` (the main menu's Developer page links to it) plays everything the game can sound, on its own:
 the game's score in its three moods; Codex's ten scores (`src/audio/*-score.js`, written for exploring, mining,
-combat and the gas-giant descent, none routed into the game yet; Crush Depth has its depth slider); Cosmic Sirens;
+combat and the gas-giant descent, four of them play in the game now (see the music section: Unbounded, Nightward, Far Horizon, Ring Harvest), the rest are not routed in yet; Crush Depth has its depth slider); Cosmic Sirens;
 every `FlightAudio.play` sound (guns and hits, explosions, thunder, the drive and docking, comms and alarms, on foot,
 the fauna's calls), the flight layers held steady (engines, supercruise, hyperspace, scooping, gliding, the beam),
 the ship's bed (every continuous layer of `engine.js`) and `synth.js`'s one-shot recipes. Each entry has a play/stop
