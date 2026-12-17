@@ -19,7 +19,8 @@ import { getSystem } from '../src/space/system.js';
 import { board, ports } from '../src/flight/missions.js';
 import { trackFromSpec } from '../src/flight/racetrack.js';
 
-const IDS = CRAFT.map((c) => c.id), flat = { ground: () => 0, g: 3.7, air: 0 }, GO = { steer: 0, throttle: 1, brake: 0, boost: false, drift: false };
+const IDS = CRAFT.map((c) => c.id).slice(0, 4), flat // (the first four, as these checks' characters are about them; the four newer hulls are in new-racers.test.mjs) 
+   = { ground: () => 0, g: 3.7, air: 0 }, GO = { steer: 0, throttle: 1, brake: 0, boost: false, drift: false };
 const sys = getSystem(MW1_SEED, 'real:sol', data.space), scene = systemScene(MW1_SEED, 'real:sol', data.space, sys.startMt);
 const base = scene.bases[0], body = scene.byId[base.bodyId], port = ports(scene).find((p) => p.id === base.id), missions = board(scene, port, sys.startMt, null);
 const circuit = trackFromSpec(scene, missions.find((x) => x.kind === 'race' && x.variant === 'circuit').track);
@@ -27,7 +28,7 @@ const run = trackFromSpec(scene, missions.find((x) => x.kind === 'race' && x.var
 const drive = (id, inp, secs, v0 = 0) => { const s = settle(newSpeeder(0, 0, 0, 0, craftSpec(id)), flat); s.vx = v0; for (let i = 0; i < secs * 60; i++) stepSpeeder(s, typeof inp === 'function' ? inp(i / 60) : inp, 1 / 60, flat); return s; };
 
 test('every craft has its own handling, resolved once from SPEEDER and its multipliers, the placeholder\'s being SPEEDER itself', () => {
-  assert.deepEqual(Object.keys(HANDLING).sort(), IDS.slice().sort());
+  assert.deepEqual(Object.keys(HANDLING).sort(), CRAFT.map((c) => c.id).sort()); // (every craft, the four newer ones too: IDS is the first four)
   const P0 = handlingOf('placeholder'); for (const k of Object.keys(SPEEDER)) if (typeof SPEEDER[k] === 'number') assert.equal(P0[k], SPEEDER[k], k);
   assert.equal(handlingOf('nonsense'), P0); assert.equal(handlingOf(null), P0); assert.equal(handlingOf('hover-racer'), handlingOf('hover-racer'), 'cached');
   assert.equal(newSpeeder().P, P0, 'no craft: the placeholder\'s');

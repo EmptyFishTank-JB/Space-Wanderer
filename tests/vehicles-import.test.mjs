@@ -86,10 +86,10 @@ test('the importer refuses what the format does not allow: another asset type, a
 });
 
 test('the craft to choose from: the placeholder, the racer, the saucer; the racer by default; any spelling of a name finds its craft', () => {
-  assert.deepEqual(CRAFT.map((c) => c.id), ['placeholder', 'hover-racer', 'hover-saucer', 'hover-sphere']); // (the sphere added to the choice)
+  assert.deepEqual(CRAFT.map((c) => c.id), ['placeholder', 'hover-racer', 'hover-saucer', 'hover-sphere', 'hover-talon', 'hover-outrigger', 'hover-eleven', 'hover-pill']); // (the sphere added to the choice, then the four hulls of the Blender session)
   assert.equal(DEFAULT_CRAFT, 'hover-racer');
   for (const [s, id] of [['hover-racer', 'hover-racer'], ['RACER', 'hover-racer'], ['saucer', 'hover-saucer'], ['Hover-Saucer', 'hover-saucer'], ['placeholder', 'placeholder'], ['', 'hover-racer'], [null, 'hover-racer'], ['nonsense', 'hover-racer']]) assert.equal(craftId(s), id, String(s));
-  assert.equal(cycleCraft('placeholder'), 'hover-racer'); assert.equal(cycleCraft('hover-racer'), 'hover-saucer'); assert.equal(cycleCraft('hover-saucer'), 'hover-sphere'); assert.equal(cycleCraft('hover-sphere'), 'placeholder'); // (the sphere now comes after the saucer) assert.equal(cycleCraft('hover-racer', -1), 'placeholder');
+  assert.equal(cycleCraft('placeholder'), 'hover-racer'); assert.equal(cycleCraft('hover-racer'), 'hover-saucer'); assert.equal(cycleCraft('hover-saucer'), 'hover-sphere'); assert.equal(cycleCraft('hover-sphere'), 'hover-talon'); assert.equal(cycleCraft('hover-pill'), 'placeholder'); // (the sphere now comes after the saucer; the four newer hulls after it, the placeholder after them) assert.equal(cycleCraft('hover-racer', -1), 'placeholder');
   assert.ok(isVehicle('hover-racer') && isVehicle('hover-saucer') && !isVehicle('placeholder') && !isVehicle(undefined));
   assert.equal(modelOf('placeholder'), null); assert.equal(craftSpec('placeholder'), null);
   // what the handling takes: the clearance from the landmark, a knock radius between a body's width and the full beam

@@ -133,12 +133,12 @@ export function newRace(track, opts = {}) {
 }
 
 /**
- * The craft rival i drives: a mix of the racer, the saucer and the sphere, going round them from a start the seed sets (so any field of three or more has each); the
+ * The craft rival i drives: a mix of the racer, the saucer, the sphere and the four newer hulls (talon, outrigger, eleven, pill; the budget in tubesession.js drops the extra ones to their light model), going round them from a start the seed sets (so any field of three or more has each); the
  * placeholder slab when the player has chosen it (an old-looking field for an old-looking craft).
  */
 export function rivalCraft(i, mine, seed = 0) {
   if (!isVehicle(mine)) return 'placeholder';
-  const ids = ['hover-racer', 'hover-saucer', 'hover-sphere'], first = Math.floor(rngOf(`${seed}:rivals:craft`)() * ids.length) % ids.length;
+  const ids = ['hover-racer', 'hover-saucer', 'hover-sphere', 'hover-talon', 'hover-outrigger', 'hover-eleven', 'hover-pill'], first = Math.floor(rngOf(`${seed}:rivals:craft`)() * ids.length) % ids.length;
   return ids[(first + i) % ids.length];
 }
 

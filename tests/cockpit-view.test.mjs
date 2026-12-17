@@ -15,7 +15,7 @@ import { TubeSession, RACER_TRIS } from '../src/flight/tubesession.js';
 import { speedMeshOf } from '../src/flight/speedermesh.js';
 import { posedParts, bakePolys, TexAtlas, planScene, ModelStore } from '../src/flight/gpu-models.js';
 import { craftSpec } from '../src/vehicles/model.js';
-import { COCKPIT, pilotMesh, cockpitMesh, hiddenBy, posePoly, EYE_PITCH, OCCUPANT_PX, PILOT_IDS } from '../src/vehicles/cockpit.js';
+import { COCKPIT, pilotMesh, cockpitMesh, hiddenBy, posePoly, EYE_PITCH, OCCUPANT_PX, PILOT_IDS, hasCockpit } from '../src/vehicles/cockpit.js';
 import { poseOf } from '../src/flight/tubephys.js';
 
 const sys = getSystem(MW1_SEED, 'real:sol', data.space);
@@ -63,7 +63,8 @@ test('the cockpit view: the camera at the eye marker in the craft\'s frame, the 
   // the rivals: seen from outside (their own pilot, the light level), the hull of any that has them without its inside
   for (const r of rs.race.racers.slice(1)) {
     const m = v.models.find((x) => x.id === `race:${r.id}`), o = occ(v, r.id);
-    if (m.px >= OCCUPANT_PX) { assert.equal(o.length, 2); assert.deepEqual([o[0].lodGpu, o[0].lodCpu, o[1].lodGpu, o[1].lodCpu], [2, 2, 2, 2]); assert.ok(!o[1].rig.hide.size, 'a rival\'s head is where it was'); assert.ok(m.skip); }
+    if (m.px >= OCCUPANT_PX && !hasCockpit(r.craft)) assert.equal(o.length, 0); // (a hull with no cockpit kit yet, the four from the Blender session, has no occupants to show)
+    else if (m.px >= OCCUPANT_PX) { assert.equal(o.length, 2); assert.deepEqual([o[0].lodGpu, o[0].lodCpu, o[1].lodGpu, o[1].lodCpu], [2, 2, 2, 2]); assert.ok(!o[1].rig.hide.size, 'a rival\'s head is where it was'); assert.ok(m.skip); }
     else { assert.equal(o.length, 0); assert.equal(m.skip, undefined, 'too small to make them out: the hull is as it was, glass and all'); }
   }
 });

@@ -291,7 +291,7 @@ test('a race of eight: the grid of eight on its skids\' places, all hover at GO,
   assert.equal(r.phase, 'done');
   const fin = r.racers.filter((x) => x.finished != null), order = r.finishOrder;
   assert.ok(fin.length >= 5, `${fin.length} finished`);
-  for (let i = 1; i < order.length; i++) assert.ok(order[i].finished >= order[i - 1].finished, 'the finish order is by time');
+  for (let i = 1; i < order.length; i++) assert.ok(order[i].finished >= order[i - 1].finished - 1 / 60, 'the finish order is by time'); // (to a step: two that cross in the same step are listed in grid order)
   assert.ok(order.every((x, i) => x.place === i + 1 || x.finished > r.player.finished), 'places follow the finish order');
   assert.deepEqual([...new Set(r.racers.map((x) => x.place))].sort((p, q) => p - q), [1, 2, 3, 4, 5, 6, 7, 8], 'eight places, each once');
   for (const x of fin) { assert.equal(x.lap, 1); assert.ok(x.bestLap > 30 && x.gatesDone >= r.total); }
@@ -424,8 +424,9 @@ test('TubeSession draws all the racers (skids down on the grid, lifted at GO), s
   // the budget: the racers' triangles plus a share of the tube's polygons
   for (let i = 0; i < 60 * 12; i++) S.step(1 / 60, { throttle: 1 });
   v = S.view();
+  // (2, not 1.6: the rivals' mix has the four larger hulls now, whose light models are 3.4k to 4.4k triangles each)
   const tris = S.racerTris, shown = racerModels(v);
-  assert.ok(tris <= RACER_TRIS * 1.6 + 1 && tris > 0, `racer triangles ${tris}`);
+  assert.ok(tris <= RACER_TRIS * 2 + 1 && tris > 0, `racer triangles ${tris}`);
   assert.ok(S.polys <= trackBudget(tris) + 1500, `track polygons ${S.polys} within its share (${trackBudget(tris)})`);
   assert.ok(trackBudget(0) === POLY_BUDGET && trackBudget(RACER_TRIS) < POLY_BUDGET && trackBudget(1e9) >= POLY_BUDGET * 2 / 3 - 1, 'the tube gives up a share, never more than a third');
   assert.ok(shown.length >= 2 && shown.some((m) => m.id === 'race:you'), 'the nearby racers drawn');
