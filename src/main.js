@@ -10,6 +10,7 @@
 import { bootSimulation, LiveRunner } from './sim/index.js';
 import { loadData, fetchJson } from './load.js';
 import { registerTubeTrack, registerTubeFile } from './flight/tubetrack.js';
+import { registerWaterFile } from './flight/watertrack.js';
 import { trackJsonOf } from './tracks/model.js';
 import { SnapshotStore } from './persist/snapshot.js';
 import { platform } from './platform.js';
@@ -143,10 +144,12 @@ async function main() {
     const trackFiles = [
     import('./tracks/data/the-plunge.js').then((m) => registerTubeFile('the-plunge', trackJsonOf(m.TRACK), { laps: 1 })).catch(() => {}), // (27 km a lap: one lap by default)
     import('./tracks/data/the-plunge-short.js').then((m) => registerTubeFile('the-plunge-short', trackJsonOf(m.TRACK))).catch(() => {}),
-    import('./tracks/data/lava-noodle.js').then((m) => registerTubeFile('lava-noodle', trackJsonOf(m.TRACK))).catch(() => {})
+    import('./tracks/data/lava-noodle.js').then((m) => registerTubeFile('lava-noodle', trackJsonOf(m.TRACK))).catch(() => {}),
+    // a water course made of the trackside kit: its course file (74 KB) now, its pieces (15 MB: assets/props/trackside) only when it is raced (src/flight/trackside.js Kit)
+    Promise.all(['assets/models/harbor-run/course.json', 'data/harbor-run-pieces.json'].map((u) => fetch(u).then((r) => r.json()))).then(([c, t]) => registerWaterFile('harbor-run', c, t)).catch(() => {})
     ]; // (the developer's ?speeder=tube&tube=<file> waits for them: a big module can load after the 1.2 s)
     // the developer's way onto a speeder track: ?speeder=circuit (or p2p) &world=luna &rivals=4 &effects=1 &seed=x &craft=hover-racer|hover-saucer|hover-sphere|placeholder (dev/speeder.html builds these addresses)
-    if (params.has('speeder')) Promise.all(trackFiles).then(() => setTimeout(() => { const why = renderer.pilot.devRace({ system: params.get('system'), storm: params.get('storm') === '1', kind: params.get('speeder'), world: params.get('world'), seed: params.get('seed') ?? 'dev', rivals: params.get('rivals'), effects: params.get('effects'), auto: params.has('auto'), view: params.get('view'), craft: params.get('craft'), difficulty: params.get('difficulty'), hazard: params.get('hazard'), night: params.get('night'), day: params.get('day'), file: params.get('tube'), laps: params.get('laps') }); if (why) console.warn('terrarium: no speeder track:', why); }, 1200));
+    if (params.has('speeder')) Promise.all(trackFiles).then(() => setTimeout(() => { const why = renderer.pilot.devRace({ system: params.get('system'), storm: params.get('storm') === '1', kind: params.get('speeder'), world: params.get('world'), seed: params.get('seed') ?? 'dev', rivals: params.get('rivals'), effects: params.get('effects'), auto: params.has('auto'), view: params.get('view'), craft: params.get('craft'), difficulty: params.get('difficulty'), hazard: params.get('hazard'), night: params.get('night'), day: params.get('day'), file: params.get('tube') || params.get('water'), laps: params.get('laps') }); if (why) console.warn('terrarium: no speeder track:', why); }, 1200));
     // the developer's way to the racing hub: ?racinghub=1 (the hub open at the first settlement with a venue), =menu (the docked menu with its RACING row), &page=events|tracks|garage|career|disciplines, &world=<a world's id>, &built=1 (a settlement with a built raceway)
     if (params.has('racinghub')) setTimeout(() => { const why = renderer.pilot.devHub({ system: params.get('system'), mode: params.get('racinghub'), page: params.get('page'), world: params.get('world'), built: params.has('built') }); if (why) console.warn('terrarium: no racing hub:', why); }, 1200);
     const grant = Number(params.get('credits'));

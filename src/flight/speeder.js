@@ -265,6 +265,16 @@ function sub(s, inp, h, env) {
     const rad = s.radius ?? P.radius;
     for (const o of env.obstacles(s.x, s.y, rad)) {
       if (s.z - (G(o.x, o.y)) > (o.h ?? 12) + 0.5) continue; // (over it)
+      if (o.box) { // (an oriented box: a trackside piece's footprint, trackside.js solidsOf; its sides u along the piece's X on the track, v along its Y)
+        const bx = s.x - o.x, by = s.y - o.y, u = bx * o.c + by * o.s, v = bx * o.s - by * o.c, qu = clamp(u, -o.hx, o.hx), qv = clamp(v, -o.hy, o.hy), du = u - qu, dv = v - qv, db = Math.hypot(du, dv);
+        if (db >= rad) continue;
+        let nu = du / (db || 1), nv = dv / (db || 1), eu = qu, ev = qv;
+        if (db < 1e-6) { if (o.hx - Math.abs(u) < o.hy - Math.abs(v)) { nu = Math.sign(u) || 1; nv = 0; eu = nu * o.hx; } else { nu = 0; nv = Math.sign(v) || 1; ev = nv * o.hy; } } // (inside it: out by the nearest side)
+        const nx = nu * o.c + nv * o.s, ny = nu * o.s - nv * o.c;
+        s.x = o.x + (eu * o.c + ev * o.s) + nx * rad; s.y = o.y + (eu * o.s - ev * o.c) + ny * rad;
+        knock(s, nx, ny, spd, o.kind, env);
+        continue;
+      }
       const dx = s.x - o.x, dy = s.y - o.y, d = Math.hypot(dx, dy), min = o.r + rad;
       if (d >= min) continue;
       const nx = d > 1e-6 ? dx / d : 1, ny = d > 1e-6 ? dy / d : 0;

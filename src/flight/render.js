@@ -439,7 +439,7 @@ export class SpaceRenderer {
     for (const m of bent) this.model(m, o);
     this.exotic(o);
     const stations = scene.stations || (scene.station ? [scene.station] : []);
-    this.rocksDone = false; this.stats.gpuScene = null; this.stats.gpuModels = null;
+    this.rocksDone = false; this.stats.gpuScene = null; this.stats.gpuModels = null; this.stats.gpuProps = null;
     // (the graphics card, where it's chosen, draws all the stations, ships and rocks in one pass: render-post.js sceneOnCard; a black hole's lens bending some of them keeps them here)
     if (bent.length || !this.sceneOnCard(o, stations, rest)) {
       for (const st of stations) this.station(o, st); // (each of the system's: the near one in full, the rest specks)
@@ -449,6 +449,7 @@ export class SpaceRenderer {
       rest.forEach((m, i) => { if (i === slot) for (const t of tk) this.model(t, o); this.model(m, o); });
       if (slot === rest.length) for (const t of tk) this.model(t, o);
     }
+    if (o.props) this.propsOnCard(o); // (a course from a file's trackside pieces: the card's alone, GPU-first; the processor draws none)
     this.shadows(o);
     this.plumes(o);
     if (o.rocks && o.rocks.length) { this.rocks(o); this.beltHaze(o); }
@@ -619,6 +620,7 @@ export class SpaceRenderer {
   holeOnCard() { return false; }
   /** The stations, models and rocks on the graphics card in one pass (render-post.js): false here, and where the card isn't chosen or can't draw them: the caller draws them. */
   sceneOnCard() { return false; }
+  propsOnCard() { return false; }
   exotic(o) {
     const st = o.scene.star, cls = st && st.b && st.b.cls;
     if (cls !== 'BH' && cls !== 'N') return;

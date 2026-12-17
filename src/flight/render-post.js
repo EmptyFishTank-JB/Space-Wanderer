@@ -50,6 +50,8 @@ import { gpuOverlays } from './gpu-overlays-draw.js';
 import { cloudShadeField } from './gpu-clouds.js';
 import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
 import { gpuFx } from './gpu-fx-draw.js';
+import { gpuProps } from './gpu-props-draw.js';
+import { planProps } from './trackside.js';
 import { planGround, canDrawGround } from './gpu-ground.js';
 import { gpuGround } from './gpu-ground-draw.js';
 import { groundGrids } from './ground.js';
@@ -954,6 +956,20 @@ export class GraphicsRenderer extends SpaceRenderer {
     for (const st of plan.cpuStations) this.station(o, st);
     for (const m of plan.cpu) this.model(m, o);
     return true;
+  }
+  /**
+   * The trackside pieces of a course made from a file (o.props: trackside.js, handed by the race session): the card's alone, one instanced draw a piece and level in the one GPU frame, after the
+   * models. this.stats.gpuProps: { triangles, draws, instances, placed, culled, byLevel, ms, ok }. False where the card is not the frame or fails: nothing is drawn.
+   */
+  propsOnCard(o) {
+    this.stats.gpuProps = null;
+    const h = o.props, D = o.post && o.post.gpu && h ? gpuProps() : null;
+    if (!D) return false;
+    this.flushLayers();
+    const R = this.R, t0 = performance.now(), plan = planProps(h.P, { eye: h.eye, f: h.f, r: h.r, u: h.u, W: R.w, H: R.h, focal: R.focal, lit: h.lit, arm: h.arm, sea: h.sea });
+    const ok = D.drawProps(R, plan, h);
+    this.stats.gpuProps = { triangles: plan.tris, draws: ok ? D.last.draws : 0, instances: plan.placed, placed: plan.placed, culled: plan.culled, byLevel: plan.byLevel, ms: +(performance.now() - t0).toFixed(2), ok, bytes: D.last.bytes };
+    return ok;
   }
   /**
    * What the models' pass reads to light a hull by the air, pixel by pixel (gpu-air.js packAirLight: the frame's block, the eye's place in the air, the bolts as lights; the air's tables are on the
