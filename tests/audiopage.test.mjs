@@ -50,7 +50,9 @@ test('it lists every score: the game\'s three moods, Codex\'s ten and Cosmic Sir
   assert.ok(ENTRIES.some((e) => e.how.type === 'sirens') && ENTRIES.some((e) => e.how.type === 'wav'));
   assert.ok(ENTRIES.find((e) => e.id === 'score-giant').depth, 'Crush Depth has its depth slider');
   // the ten that are not wired in say so
-  for (const e of ENTRIES.filter((x) => x.how.type === 'score' || x.how.type === 'sirens')) assert.match(e.use, /^Not in the game yet/, e.id);
+  // (the music director now plays six of them in the game, tests/music-director.test.mjs: those say "In the game")
+  const inGame = ['score-cosmic', 'score-planet', 'score-horizon', 'score-mining-rings', 'sirens'];
+  for (const e of ENTRIES.filter((x) => x.how.type === 'score' || x.how.type === 'sirens')) assert.match(e.use, inGame.includes(e.id) ? /^In the game/ : /^Not in the game yet/, e.id);
 });
 
 test('every entry has a group, a unique id and a line on where it is used', () => {
