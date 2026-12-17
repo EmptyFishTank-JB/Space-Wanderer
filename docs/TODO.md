@@ -250,6 +250,8 @@ The user's goal (2026-12-16): the game ships on Steam. VR on a Quest 2 comes lat
 - **Open items from the spike:** the shell isn't packaged yet; F11 toggled in the window isn't reported back to the page (`platform.isFullscreen()` is the last state it set);
   the shell serves the whole repo folder (a packaged build should bundle only the files the game loads, the same list as `precache-manifest.js`); `window.open` is denied.
 
+- [ ] **A field-of-view setting** (PC players on Steam expect one): when it is added, switch the flat cab and strut art to the reference lens in the same change (`gpu-last.js CABOPT.cabPinned`, built and off; the user's call 2026-12-17), so the rover cab, the ship struts and the visor keep their size on screen instead of shrinking to a window. Today only the free camera's zoom changes the lens, and the cab is never drawn there (comparison: `docs/cab-lens/`).
+
 ## Everything on the GPU (for the Quest)
 
 The user's direction (2026-12-16): the game is GPU-first and is to run on a Quest 2 (stereo, high resolution: no processor drawing, no readbacks). **The processor renderer is
