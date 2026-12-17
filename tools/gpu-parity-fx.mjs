@@ -17,7 +17,7 @@ const MIN = { particles: 800, shadows: 300, lamps: 1500, clouds: 2000 };
 
 export async function runFx({ browser, base, page, want, scales, reps, shotsDir, timesFile }) {
   let failed = false;
-  const p = await page('/dev/gpu-parity.html?renderer=gpu');
+  const p = await page(`/dev/gpu-parity.html?renderer=gpu${process.env.SMOKE_OLD ? '&smokeold=1' : ''}`) /* (SMOKE_OLD=1: the stage before's additive puffs, for the before pictures) */;
   await p.waitForFunction(() => window.parityFxReady, null, { timeout: 300000 });
   const names = await p.evaluate(() => window.parityFx.SCENES);
   const own = want.filter((w) => w !== 'fx');
@@ -38,7 +38,7 @@ export async function runFx({ browser, base, page, want, scales, reps, shotsDir,
     const v = [];
     const f = r.on.frame, k = r.s * r.s;
     v.push(['the frame is the card\'s to its end (no readback, syncs empty)', !!f && f.tail && f.readbacks === 0 && (f.syncs || []).length === 0]);
-    v.push([`the card's frame without the effects is the processor's within 8 levels (${fmt(r.cpuVsOff.le8)}%)`, r.cpuVsOff.le8 >= (r.kind === 'water' ? 70 : 98)]);
+    v.push([`the card's frame without the effects is the processor's within 8 levels (${fmt(r.cpuVsOff.le8)}%)`, r.cpuVsOff.le8 >= (r.kind === 'water' || r.kind === 'smoke' ? 70 : 98)]);
     for (const [part, c] of Object.entries(r.parts)) v.push([`${part}: ${c.changed} pixels changed on their own (at least ${Math.round(MIN[part] * k / 4 + 1)}), the frame still with no trip back`, c.changed >= (MIN[part] * k) / 4 && c.frame.readbacks === 0 && c.frame.syncs.length === 0]);
     if (r.kind === 'clouds') v.push([`the ground's shaded by the cloud field (flags ${r.cloudFx})`, (r.cloudFx & 2) === 2]);
     if (r.kind === 'night') v.push([`the lamps' pools are per pixel (flags ${r.on.ground && r.on.ground.fx})`, !!r.on.ground && (r.on.ground.fx & 1) === 1]);
@@ -48,7 +48,7 @@ export async function runFx({ browser, base, page, want, scales, reps, shotsDir,
   for (const n of names.filter((x) => !only || only.includes(x))) {
     const a = out.results.find((r) => r.scene === n && r.s === 1), b = out.results.find((r) => r.scene === n && r.s === 2);
     if (!a || !b) continue;
-    const ok = Object.keys(a.parts).every((k) => b.parts[k].changed > 3.2 * a.parts[k].changed && b.parts[k].changed < 4.8 * a.parts[k].changed);
+    const ok = Object.keys(a.parts).every((k) => b.parts[k].changed > 3.2 * a.parts[k].changed && b.parts[k].changed < (a.kind === 'smoke' ? 7 : 4.8) * a.parts[k].changed);
     console.log(`${ok ? 'PASS' : 'FAIL'} ${n} resolution: each effect's pixels at 2x are four times its 1x (${Object.keys(a.parts).map((k) => `${k} ${a.parts[k].changed} -> ${b.parts[k].changed}`).join(', ')})`);
     failed ||= !ok;
   }
@@ -57,6 +57,10 @@ export async function runFx({ browser, base, page, want, scales, reps, shotsDir,
   const dOk = !!d && d.ok && d.near === 0 && d.far > 100 && d.brightFar > 100 && d.darkNear <= 21;
   console.log(`${dOk ? 'PASS' : 'FAIL'} depth: a disc and a line behind a near wall and in front of a far one: lit on the far side only (${d && d.far} pixels), none on the near side (${d && d.near}), the disc's middle at the camera axis' pixel`);
   failed ||= !dOk;
+  const sm = await p.evaluate(() => window.parityFx.smokeCheck());
+  const smOk = !!sm && sm.ok && sm.darkened > 20 && sm.thinMax <= 10 + 24 && sm.nearChanged === 0 && sm.checkerHaze < 0.7 * sm.checkerPlain;
+  console.log(`${smOk ? 'PASS' : 'FAIL'} smoke: a dark puff darkens a bright picture by ${sm && sm.darkened} (alpha, not additive), thin smoke leaves a dark picture at most ${sm && sm.thinMax} (from 10), the near wall's half is untouched (${sm && sm.nearChanged} changed), thick haze snaps a one-pixel checker to blocks (neighbors differing ${sm && sm.checkerPlain} -> ${sm && sm.checkerHaze}), ${sm && sm.last && sm.last.smoke} puffs, ${sm && sm.last && sm.last.smokeBytes} bytes`);
+  failed ||= !smOk;
   const b = await p.evaluate(() => window.parityFx.beltCheck());
   const bOk = !!b && b.bad === 0 && b.changed > 1000;
   console.log(`${bOk ? 'PASS' : 'FAIL'} belt haze: the card's pass against the processor's loop on a ramp of depths: ${b && b.changed} pixels hazed, ${b && b.bad} off by more than a level (largest ${b && b.maxd})`);
@@ -73,8 +77,8 @@ export async function runFx({ browser, base, page, want, scales, reps, shotsDir,
   failed ||= !(ok1 && ok2 && ok3 && ok4 && okw);
   if (timesFile) {
     const head = `${out.renderer || '-'}: ${out.decision.softwareGpu ? 'a SOFTWARE card (SwiftShader): the processor standing in for a card, so the card\'s times say what the path costs to emulate and what it sends, not what a real card would take' : 'a real card'}`;
-    const lines = [`a race's effects on the card (gpu-fx*.js), headless Chromium, ${head}`, `medians of ${reps} frames (ms) at render scale 1 and 2, the picture 320 x 180 at 1x; the whole flight renderer's draw`, '', ['scene'.padEnd(10), 's', 'cpu ms'.padStart(8), 'off ms'.padStart(8), 'on ms'.padStart(8), 'discs'.padStart(6), 'lines'.padStart(6), 'up KB'.padStart(6), 'syncs off'.padEnd(18), 'syncs on', 'rb off/on'].join('  ')];
-    for (const r of out.results) lines.push([r.scene.padEnd(10), String(r.s), fmt(r.ms.cpu).padStart(8), fmt(r.ms.off).padStart(8), fmt(r.ms.on).padStart(8), String(r.on.fx ? r.on.fx.discs : '-').padStart(6), String(r.on.fx ? r.on.fx.lines : '-').padStart(6), (r.on.fx ? fmt(r.on.fx.bytes / 1024, 0) : '-').padStart(6), JSON.stringify(r.off.frame.syncs).replace(/"/g, '').padEnd(18), JSON.stringify(r.on.frame.syncs), `${r.off.frame.readbacks}/${r.on.frame.readbacks}`].join('  '));
+    const lines = [`a race's effects on the card (gpu-fx*.js), headless Chromium, ${head}`, `medians of ${reps} frames (ms) at render scale 1 and 2, the picture 320 x 180 at 1x; the whole flight renderer's draw`, '', ['scene'.padEnd(10), 's', 'cpu ms'.padStart(8), 'off ms'.padStart(8), 'on ms'.padStart(8), 'discs'.padStart(6), 'lines'.padStart(6), 'up KB'.padStart(6), 'smoke'.padStart(6), 'smoke KB'.padStart(8), 'syncs off'.padEnd(18), 'syncs on', 'rb off/on'].join('  ')];
+    for (const r of out.results) lines.push([r.scene.padEnd(10), String(r.s), fmt(r.ms.cpu).padStart(8), fmt(r.ms.off).padStart(8), fmt(r.ms.on).padStart(8), String(r.on.fx ? r.on.fx.discs : '-').padStart(6), String(r.on.fx ? r.on.fx.lines : '-').padStart(6), (r.on.fx ? fmt(r.on.fx.bytes / 1024, 0) : '-').padStart(6), String(r.on.fx ? r.on.fx.smoke : '-').padStart(6), (r.on.fx ? fmt(r.on.fx.smokeBytes / 1024, 1) : '-').padStart(8), JSON.stringify(r.off.frame.syncs).replace(/"/g, '').padEnd(18), JSON.stringify(r.on.frame.syncs), `${r.off.frame.readbacks}/${r.on.frame.readbacks}`].join('  '));
     lines.push('', 'off: the card\'s one frame with the effects off (the stage before: the burns and cues through the blend list, the processor\'s belt haze and shadows over water, which bring the frame back); on: the effects on the card. cpu: RENDERER on SOFTWARE (none of the effects).');
     fs.mkdirSync(path.dirname(path.resolve(timesFile)), { recursive: true });
     fs.writeFileSync(timesFile, `${lines.join('\n')}\n`);

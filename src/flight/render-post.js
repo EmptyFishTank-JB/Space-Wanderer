@@ -196,7 +196,7 @@ export class GraphicsRenderer extends SpaceRenderer {
       if (lay.fx && !lay.fx.empty) {
         // (the particles, projected and added by the card from the camera's axes: gpu-fx-draw.js; where it fails the same ones are laid in on the processor)
         const D = gpuFx(), ok = D && D.particles(lay.fx);
-        if (ok) { const L = D.last, A = this.fxLast || { rings: 0, discs: 0, lines: 0, draws: 0, bytes: 0 }; this.fxLast = { rings: A.rings + L.rings, discs: A.discs + L.discs, lines: A.lines + L.lines, draws: A.draws + L.draws, bytes: A.bytes + L.bytes }; } else this.fxLast = null; // (a frame's sum over its flushes)
+        if (ok) { const L = D.last, A = this.fxLast || { rings: 0, discs: 0, lines: 0, draws: 0, bytes: 0, smoke: 0, smokeBytes: 0 }; this.fxLast = { rings: A.rings + L.rings, discs: A.discs + L.discs, lines: A.lines + L.lines, draws: A.draws + L.draws, bytes: A.bytes + L.bytes, smoke: A.smoke + L.smoke, smokeBytes: A.smokeBytes + L.smokeBytes }; } else this.fxLast = null; // (a frame's sum over its flushes)
         if (!ok) { lay.fx.toBlend(lay.bl); this.G.C.blendList(F, lay.bl); lay.bl.clear(); }
         lay.fx.clear();
       }

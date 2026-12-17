@@ -178,7 +178,8 @@ test('the session: its models (gates by state, buoys, posts, the raft, a crest i
   const v = rs.view(), ids = v.models.map((m) => m.id);
   assert.ok(ids.some((x) => x === 'race:gate0') && ids.some((x) => x.startsWith('race:buoy')) && ids.some((x) => x.startsWith('race:post')), 'gate, buoys and light posts');
   assert.ok(v.models.filter((m) => m.id.startsWith('race:gate')).every((m) => m.mesh === 'built' && m.poly.length > 30));
-  assert.ok(rs.puffs.length > 10 && rs.puffs.every((p) => p.spray), 'spray in the air');
+  // (race smoke: the engines' exhaust puffs share the list with the spray, so every puff is spray or exhaust)
+  assert.ok(rs.puffs.length > 10 && rs.puffs.every((p) => p.spray || p.kind === 'exhaust') && rs.puffs.some((p) => p.spray), 'spray in the air');
   assert.ok(rs.wakes.get('you').length > 3, 'a wake left on the water');
   assert.ok(v.speedCues.lines.length > 20 && v.speedCues.puffs.length > 5);
   assert.ok((fired.waveSlap || 0) >= 4, `the swell's slap in the haptics: ${fired.waveSlap}`);

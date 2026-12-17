@@ -16,7 +16,7 @@ import { FxList, beltGain } from '../src/flight/gpu-fx.js';
 import { gpuPost } from '../src/render/gpu/post-gl.js';
 import { drawPicture } from '../src/render/film.js';
 import { W as W0, H as H0 } from '../src/render/gfx.js';
-import { raceShots, place, IDLE } from './gpu-races-shots.js';
+import { raceShots, place, IDLE, framed } from './gpu-races-shots.js';
 import { trackFromSpec } from '../src/flight/racetrack.js';
 import { RaceSession } from '../src/flight/racesession.js';
 import { groundShots, groundPoint, lookFrom, wetAround } from './gpu-ground-shots.js';
@@ -79,13 +79,37 @@ export async function installFxParity() {
     if (S) { for (let i = 0; i < 900 && S.race.phase === 'grid'; i++) S.step(1 / 60, GO); for (let i = 0; i < n; i++) S.step(1 / 60, GO); } // (the grid's countdown first, then the run)
     shot.cues = true; return shot;
   };
+  // the smoke's scenes (race-smoke.js): the same driven sessions looked at from another way: back (the look-around's yaw round), or close (the cockpit's eye, looking back through the trail)
+  // (a fresh session of the base's own track, driven `secs` seconds from the grid, so the smoke scenes leave the others' sessions as they were)
+  const fresh = (base, name, secs) => {
+    const B = base && base.session;
+    if (!B || !B.track || B.track.tube) return null;
+    const S = new RaceSession({ lead: 0, scene: B.scene, body: B.body, track: B.track, name: 'You', rivals: 3, seed: 'v', craft: 'hover-racer', camLag: 0 });
+    for (let i = 0; i < 900 && S.race.phase === 'grid'; i++) S.step(1 / 60, GO);
+    for (let i = 0; i < secs * 60; i++) S.step(1 / 60, GO);
+    const o = { ...base, name, session: S }; o.opts = (gpu, tune) => { const L = S.look, was = [L.yaw, L.pitch, S.viewName, S.showCam]; L.yaw = o.yaw ?? Math.PI; L.pitch = o.pitch ?? 0; if (o.cam) { S.viewName = 'show'; S.showCam = o.cam; } try { return framed(o, S, gpu, tune); } finally { [L.yaw, L.pitch, S.viewName, S.showCam] = was; } };
+    return o;
+  };
+  const lookBack = (base, name) => { const S = base && base.session; if (!S) return null; const o = { ...base, name }; o.opts = (...a) => { const L = S.look, was = L.yaw; L.yaw = Math.PI; try { return base.opts(...a); } finally { L.yaw = was; } }; return o; };
   const scenes = [
     { name: 'fxDay', base: 'groundCircuit', kind: 'day', parts: ['particles', 'shadows'], why: 'a ground circuit by day, the racer driven for 1.5 s: the dust and streaks as particles, the racers\' shadows on the ground, the burns, the belt haze among the rocks; no trip back' },
     { name: 'fxWater', base: 'waterRace', kind: 'water', parts: ['particles', 'shadows'], why: 'a water race round the ocean station: the spray, the wakes and the streaks over the card\'s sea, the racers\' shadows on the water, the burns; the ball drawn first, so no trip back' },
     { name: 'fxNight', base: 'groundNight', kind: 'night', parts: ['lamps', 'particles'], override: 'night', why: 'a ground circuit at night, the racers driven for 1.2 s: their lamps (underglow, headlamp) pooled per pixel on the ground, the dust and burns in their light' },
     { name: 'fxClouds', base: 'groundPlants', kind: 'clouds', parts: ['clouds'], override: true, why: 'Venus under its cloud deck by day, 3 m up: the clouds\' shadows on the ground (the sky\'s and the sea\'s cloud field, softened)' },
     { name: 'fxBuilt', base: 'builtRaceway', kind: 'built', parts: ['particles'], why: 'the built raceway by day: every drawer on the card, the belt haze and the shadows included: syncs empty, no readback' },
-  ].map((c) => { const b = c.override === 'night' ? (nightCircuit || by(c.base)) : c.override ? cloudy : by(c.base); return b ? { ...c, shot: c.kind === 'clouds' ? b : drive(b) } : null; }).filter(Boolean);
+    { name: 'fxSmokeBack', base: 'groundCircuit', kind: 'smoke', parts: ['particles'], again: 'back', why: 'a dusty ground circuit looked back at (the look-around turned right round): the pack\'s dust and exhaust as lit, alpha-blended smoke, the picture through the thick of it blocky and shimmering' },
+    { name: 'fxSmokeClose', base: 'groundCircuit', kind: 'smoke', parts: ['particles'], again: 'close', why: 'a close pass through the trail: the cockpit\'s eye looking back, the smoke within a few meters' },
+    { name: 'fxSmokeWater', base: 'waterRace', kind: 'water', parts: ['particles'], again: 'back', why: 'a water race looked back at: the white spray and the exhaust over the card\'s sea' },
+    { name: 'fxSmokeTube', base: 'tubeFloor', kind: 'smoke', parts: ['particles'], again: 'back', why: 'the tube looked back along the line: the exhaust of the racers in the closed tube' },
+  ].map((c) => {
+    if (c.again) {
+      const b = by(c.base); let v = null;
+      if (c.name === 'fxSmokeTube') v = b && lookBack(drive(b, 90), c.name);
+      else { v = fresh(b, c.name, c.again === 'close' ? 5 : 6); if (v && c.again === 'close') v.cam = { eye: [-4.2, 0.5, 0.8], look: [-30, -0.5, 1.4] }; }
+      return v ? { ...c, shot: v } : null;
+    }
+    const b = c.override === 'night' ? (nightCircuit || by(c.base)) : c.override ? cloudy : by(c.base); return b ? { ...c, shot: c.kind === 'clouds' ? b : drive(b) } : null;
+  }).filter(Boolean);
   const canvases = {};
   const canvasAt = (s, key) => canvases[`${key}:${s}`] || (canvases[`${key}:${s}`] = Object.assign(document.createElement('canvas'), { width: Math.round(W0 * s), height: Math.round(H0 * s) }));
   const sw = new GraphicsRenderer(), gp = new GraphicsRenderer();
@@ -98,7 +122,7 @@ export async function installFxParity() {
       let o = shot.session ? shot.opts(gpu, EQUAL_TUNE) : shot.opts(gpu);
       if (mod) o = mod(o);
       const t0 = performance.now();
-      r.render(c.getContext('2d'), { ...o, post: { ...POST, gpu, ...(gpu ? { frame: true, ground: true, sea: true } : {}), raceFx: how === 'on', ...(skip ? { fxSkip: skip } : {}) } }, s);
+      r.render(c.getContext('2d'), { ...o, post: { ...POST, gpu, ...(gpu ? { frame: true, ground: true, sea: true } : {}), raceFx: how === 'on', ...(how === 'on' && /smokeold/.test(location.search) ? { smokeOld: true } : {}), ...(skip ? { fxSkip: skip } : {}) } }, s);
       return performance.now() - t0;
     } finally { if (G) G.cost = cost; }
   }
@@ -175,6 +199,33 @@ export async function installFxParity() {
     return { ok, near, far, mid, brightFar: at(w / 2 + 1, h / 2), darkNear: at(w / 2 - 2, h / 2), last: D.last };
   }
   /**
+   * The smoke's own checks on a 64 x 36 frame of known pixels: the left half a wall 5 m away (the puff at 20 m is behind it), the right half far. A dark puff over a bright picture darkens it (alpha, not additive);
+   * thin smoke leaves a dark picture dark; the wall's half is untouched; and over a one-pixel checker the thick haze snaps the picture to blocks (fewer neighbors differ), none where there is no smoke.
+   */
+  function smokeCheck() {
+    gpuDecide('gpu', location.search);
+    const D = gpuFx(), dev = gpuDevice();
+    if (!D) return null;
+    const Fr = frameOf(dev), w = 64, h = 36, S = 4;
+    const run = (bg, puffs) => {
+      Fr.size(w, h);
+      const R = { w, h, focal: 64, buf: new ArrayBuffer(w * h * 4), depth: new Float32Array(w * h) };
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { R.depth[y * w + x] = x < w / 2 ? 1 / 5 : 1 / 100; new Uint8Array(R.buf).set([...bg(x, y), 255], (y * w + x) * 4); }
+      Fr.where = 'cpu'; Fr.deferred = true; Fr.upload(R);
+      const L = new FxList();
+      L.begin({ p: [0, 0, 0], f: [0, 0, 1], r: [1, 0, 0], u: [0, 1, 0] }, w, h, 64, 1);
+      for (const q of puffs) L.smoke([0.0036, 0, 0.02], q.r, q.c, q.dens, q.seed ?? 0.3, 0.2, q.hot ?? 0, 0);
+      const ok = D.particles(L), px = Fr.capture(); Fr.deferred = false;
+      return { ok, px, at: (x, y) => px[(y * w + x) * 4], last: D.last };
+    };
+    const many = (n, c, dens) => Array.from({ length: n }, (_, i) => ({ r: 6, c, dens, seed: 0.1 + i * 0.37 }));
+    const bright = () => [200, 200, 200], dark = () => [10, 10, 10], checker = (x, y) => ((x + y) & 1 ? [220, 220, 220] : [30, 30, 30]);
+    const a = run(bright, many(6, [20, 20, 20], 1)), t = run(dark, many(1, [200, 200, 200], 0.08)), c0 = run(checker, []), c1 = run(checker, many(8, [120, 120, 120], 1));
+    const diff = (r, x0, x1) => { let n = 0; for (let y = 12; y < 24; y++) for (let x = x0; x < x1; x++) if (Math.abs(r.at(x, y) - r.at(x + 1, y)) > 40) n++; return n; };
+    let nearChanged = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w / 2 - 1; x++) if (Math.abs(a.at(x, y) - 200) > 1) nearChanged++;
+    return { ok: a.ok && t.ok && c1.ok, darkened: 200 - a.at(w / 2 + 6, h / 2), thinMax: Math.max(...[...Array(w * h).keys()].map((k) => t.px[k * 4])), nearChanged, checkerPlain: diff(c0, 36, 56), checkerHaze: diff(c1, 36, 56), checkerFar: diff(c1, 58, 62), last: c1.last, S };
+  }
+  /**
    * The belt haze's pass against the processor's own loop (gpu-fx.js beltGain, render.js beltHaze's arithmetic) on a frame of known depths: the star ahead, a ramp of depths, the haze's numbers made strong; every pixel
    * within a level or two of the loop's, and the pixels where the loop adds light changed.
    */
@@ -215,6 +266,6 @@ export async function installFxParity() {
     const after = same();
     return { d0: d0.path, before, under, between, decisionLost: d1, decisionRestored: d3, after, wanted: { real: gpuFxWanted({ path: 'gpu', softwareGpu: false }, ''), software: gpuFxWanted({ path: 'gpu', softwareGpu: true }, '?renderer=gpu'), softwareAsked: gpuFxWanted({ path: 'gpu', softwareGpu: true }, '?renderer=gpu&gpufx=1'), onSoftware: gpuFxWanted({ path: 'software' }, '?gpufx=1') } };
   }
-  window.parityFx = { beltCheck, shotOf: (n) => scenes.find((x) => x.name === n).shot, run, picture, showAlone, depthCheck, beltCheck, lost, SCENES: scenes.map((s) => s.name), why: Object.fromEntries(scenes.map((s) => [s.name, s.why])) };
+  window.parityFx = { smokeCheck, beltCheck, shotOf: (n) => scenes.find((x) => x.name === n).shot, run, picture, showAlone, depthCheck, beltCheck, lost, SCENES: scenes.map((s) => s.name), why: Object.fromEntries(scenes.map((s) => [s.name, s.why])) };
   window.parityFxReady = true;
 }
