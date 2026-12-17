@@ -16,7 +16,7 @@ import { basesIn } from '../src/space/ports.js';
 export const IDLE = { steer: 0, throttle: 0, brake: 0, boost: false, drift: false };
 
 /** A session's frame options for a shot (the view, once: the camera and the clocks held, so the two ways see the same picture). */
-function framed(shot, S, gpu, tune) {
+export function framed(shot, S, gpu, tune) {
   S.gpuTrack = !!gpu; S.gpuTune = gpu ? tune : undefined; S.lastDt = 0;
   const v = S.view();
   return { scene: shot.scene, sky: shot.sky, cam: v.cam, fov: v.fov, t: shot.t, wt: 0, craft: null, models: v.models, track: v.track, rocks: v.rocks, lamps: v.lamps || [], orbits: false, figures: false, ...(shot.cues ? { speedCues: v.speedCues, vel: [0, 0, 0] } : {}) }; // (cues: the speeder's dust, sprays and streaks too, for the effects' scenes: dev/gpu-fx-shots.js)

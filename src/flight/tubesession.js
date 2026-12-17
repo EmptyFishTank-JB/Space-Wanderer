@@ -27,6 +27,7 @@ import { craftSpec, isVehicle, chaseHint, stepSwivel, screenLength, pickLod, tri
 import { newSkids, stepSkids, skidDrop } from '../vehicles/skids.js';
 import { viewsOf, airOf } from './racesession.js';
 import { hasCockpit, markersOf, EYE_PITCH } from '../vehicles/cockpit.js';
+import { SMOKE, newSmoke, smokeRecord } from './race-smoke.js';
 import { boardOnModel } from '../vehicles/boarding.js';
 import { feltFrame } from '../vehicles/floats.js';
 import { newOccupants, occupantModels, controlsOf, outsideTriangles, INTERIOR_MAX } from './occupants.js';
@@ -100,7 +101,7 @@ export class TubeSession {
     let inp = this.input;
     if (this.auto) { const ai = tubeInput(race, race.player, dt); inp = { ...ai, boost: ai.boost || this.input.boost }; } // (the developer's driver: the keys still boost, to show it)
     const ev = this.holdGrid(dt) ? [] : stepTubeRace(race, dt, inp);
-    this.stepSkids(dt);
+    this.stepSkids(dt); this.smokeStep(dt);
     this.events = ev.slice();
     this.hint = Math.round(c.s / 20) % this.track.pts.length;
     this.out = stepFx(this.fx, c, dt, { level: this.level, view: this.viewName, motionBlur: this.motionBlur, lookYaw: this.look.yaw, lookOff: offAxis(this.look), over: c.ov > 0 });
@@ -381,6 +382,23 @@ export class TubeSession {
     return out;
   }
 
+  /** The engines' exhaust in the tube (race-smoke.js): puffs in the tube's own local meters, drifting back along the line as the craft leaves them, thinning in a second or two. The racers near the player only. */
+  smokeStep(dt) {
+    const P = this.puffs || (this.puffs = []), me = this.speeder;
+    for (const q of P) { q.age += dt; const d = Math.exp(-(1.2 + SMOKE.drag.exhaust) * dt); for (let i = 0; i < 3; i++) { q.p[i] += q.v[i] * dt; q.v[i] *= d; } }
+    for (let i = P.length - 1; i >= 0; i--) if (P[i].age > P[i].sLife) P.splice(i, 1);
+    for (const r of this.race.racers) {
+      const c = r.c, d = Math.hypot(c.s - me.s, 0);
+      if ((!r.player && d > 160) || !(c.speed > 5)) continue;
+      r.smokeAcc = (r.smokeAcc || 0) + (r.player ? 30 : 16) * Math.min(1.2, c.speed / 110) * dt;
+      const pose = poseOf(c);
+      while (r.smokeAcc >= 1 && P.length < SMOKE.simCap) {
+        r.smokeAcc -= 1;
+        const j = () => (Math.random() - 0.5) * 0.9;
+        P.push({ p: [pose.p[0] - pose.f[0] * 3.3 + pose.r[0] * j(), pose.p[1] - pose.f[1] * 3.3 + pose.r[1] * j(), pose.p[2] - pose.f[2] * 3.3 + pose.r[2] * j()], v: [-pose.f[0] * 2 * Math.random(), -pose.f[1] * 2 * Math.random(), -pose.f[2] * 2 * Math.random()], age: 0, ...newSmoke('exhaust', r.player ? 1 : 0.8) });
+      }
+    }
+  }
   /** The streaks in the air: specks fixed inside the tube along the line ahead and about the craft, streaked along it (more and longer with the speed, the boost, the overcharge). */
   cues(cam, c, fx) {
     if (this.viewName === 'hood' && fx.streaks <= 0) return null;
@@ -396,7 +414,9 @@ export class TubeSession {
       }
     }
     void FXFLECK;
-    return { lines, puffs: [] };
+    const puffs = [], sun = { dir: [0, 0, 1], k: 0 }; // (inside the tube: the lamps' light, no star's: the ambient only)
+    for (const q of this.puffs || []) { const rec = smokeRecord(q); if (rec) { const p = toWorld(this.scene, this.fr, this.point(q.p)); puffs.push({ p, r: 0, c: rec.c, a: 0, sm: { p, ...rec } }); } }
+    return { lines, puffs, sun };
   }
 
   // ───────── the HUD's numbers ─────────

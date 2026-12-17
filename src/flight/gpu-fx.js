@@ -11,8 +11,9 @@
 //
 // Gate: `gpuFxWanted` (src/render/gpu/context.js): RENDERER on GPU and a real card; `?gpufx=1` asks for it on a software one. Off, every drawer is the processor's, byte for byte as before.
 
+import { SMOKE } from './race-smoke.js';
 /** The card's limits: particles a frame (more are dropped, nearest first kept by the order they were recorded in). */
-export const FX = { discs: 12000, lines: 8000, rings: 600, floats: 12, ringFloats: 16 };
+export const FX = { discs: 12000, lines: 8000, rings: 600, floats: 12, ringFloats: 16, smoke: SMOKE.max * 2 };
 /** The halos' own numbers (render.js halos: the card reads them from here): the floor and ceiling of a halo's radius in render-scale pixels, and its radius from the lamp's size. */
 export const HALO = { floor: 2.8, ceil: 8, reach: 0.9, near: 1.5, iz: 1.03, back: 0.5, min: 0.004 };
 const NZ_MIX = 0.1; // (m: orbitSeg's near plane, 1e-4 km)
@@ -23,11 +24,22 @@ export class FxList {
     this.D = new Float64Array(FX.floats * 256); this.nd = 0; // discs: [dx, dy, dz, rm][r, g, b, amp][zMin, cap, thr, mulK]
     this.L = new Float64Array(FX.floats * 256); this.nl = 0; // lines: [ax, ay, az, fade][bx, by, bz, w][r, g, b, zMin]
     this.Rg = new Float64Array(FX.ringFloats * 64); this.nr = 0; // rings: [cx, cy, cz, alpha][Ax, Ay, Az, dash][Bx, By, Bz, n][r, g, b, zMin]  (a point of it: C + A cos a + B sin a)
+    this.S = new Float64Array(FX.floats * 128); this.ns = 0; // smoke: [dx, dy, dz, rm][r, g, b, dens][seed, k, hot, wet]  (race-smoke.js; drawn by the smoke pass: alpha, lit, by depth)
+    this.sun = null; // { dir (world, toward the star), k (0..1: how much the star lights the puffs here) }
     this.view = null;
     this.dropped = 0;
   }
-  get empty() { return this.nd === 0 && this.nl === 0 && this.nr === 0; }
-  clear() { this.nd = 0; this.nl = 0; this.nr = 0; this.dropped = 0; }
+  get empty() { return this.nd === 0 && this.nl === 0 && this.nr === 0 && this.ns === 0; }
+  clear() { this.nd = 0; this.nl = 0; this.nr = 0; this.ns = 0; this.dropped = 0; }
+  /** A puff of smoke: world km P, radius rm (m), color c (0..255), density, noise seed, age share k, heat, wet (spray). The smoke pass draws it alpha-blended with the others sorted back to front. */
+  smoke(P, rm, c, dens, seed, k, hot, wet) {
+    if (this.ns >= FX.smoke) { this.dropped++; return; }
+    if ((this.ns + 1) * FX.floats > this.S.length) { const g = new Float64Array(this.S.length * 2); g.set(this.S); this.S = g; }
+    const cam = this.view, o = this.ns++ * FX.floats, S = this.S;
+    S[o] = (P[0] - cam.p[0]) * 1000; S[o + 1] = (P[1] - cam.p[1]) * 1000; S[o + 2] = (P[2] - cam.p[2]) * 1000; S[o + 3] = rm;
+    S[o + 4] = c[0]; S[o + 5] = c[1]; S[o + 6] = c[2]; S[o + 7] = dens;
+    S[o + 8] = seed; S[o + 9] = k; S[o + 10] = hot; S[o + 11] = wet;
+  }
   /** The frame's camera: cam { p (world km), f, r, u }, the picture's width and height and the lens' focal length (pixels); scale: the render scale (W / 320), what the halos' floor and ceiling are in. */
   begin(cam, W, H, FOCAL, scale = W / 320) { this.view = { p: cam.p, f: cam.f, r: cam.r, u: cam.u, W, H, FOCAL, scale }; }
   /**
@@ -98,6 +110,13 @@ export class FxList {
       const amp = pr < thr ? a * pr * D[o + 11] : a, rr = Math.max(thr, pr);
       BL.disc(sx, sy, rr, 1 / z, amp, [D[o + 4], D[o + 5], D[o + 6]]);
       nd++;
+    }
+    for (let i = 0; i < this.ns; i++) { // (smoke, where the card cannot draw it: a plain disc as the old puffs were)
+      const o = i * FX.floats, S = this.S, z = S[o] * f[0] + S[o + 1] * f[1] + S[o + 2] * f[2];
+      if (z < 0.6) continue;
+      const sx = W / 2 + (FOCAL * (S[o] * r[0] + S[o + 1] * r[1] + S[o + 2] * r[2])) / z, sy = H / 2 - (FOCAL * (S[o] * u[0] + S[o + 1] * u[1] + S[o + 2] * u[2])) / z, pr = Math.min(60, (FOCAL * S[o + 3]) / z);
+      if (sx < -pr || sy < -pr || sx > W + pr || sy > H + pr) continue;
+      BL.disc(sx, sy, Math.max(0.7, pr), 1 / z, S[o + 7] * 0.4, [S[o + 4], S[o + 5], S[o + 6]]); nd++;
     }
     for (let i = 0; i < this.nl; i++) {
       const o = i * FX.floats, c = [L[o + 8], L[o + 9], L[o + 10]], zMin = L[o + 11], wt = L[o + 7], fade = L[o + 3] > 0.5 && L[o + 3] < 1.5, mix = L[o + 3] > 1.5;

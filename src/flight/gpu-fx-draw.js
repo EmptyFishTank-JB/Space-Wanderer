@@ -2,10 +2,11 @@
 // frame (src/render/gpu/frame.js) the pass reads the frame's depth and adds the particles' light by it, with no readback. Anything wrong on the way (the card lost, an error) and the caller lays the same
 // particles in on the processor (FxList.toBlend).
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk } from '../render/gpu/context.js';
-import { frameOf } from '../render/gpu/frame.js';
+import { frameOf, UPLOAD_UNIT } from '../render/gpu/frame.js';
 import { build } from '../render/gpu/compose-gl.js';
-import { DISC_VS, DISC_FS, LINE_VS, LINE_FS, RING_VS, RING_FS } from './gpu-fx-glsl.js';
+import { DISC_VS, DISC_FS, LINE_VS, LINE_FS, RING_VS, RING_FS, SMOKE_VS, SMOKE_FS, HAZE_VS, HAZE_FS } from './gpu-fx-glsl.js';
 import { FX } from './gpu-fx.js';
+import { SMOKE, sortBack, obscure } from './race-smoke.js';
 
 const MAX_FAILS = 3;
 export class GpuFx {
@@ -14,10 +15,11 @@ export class GpuFx {
     this.dev = dev; this.gen = dev.generation; this.fails = 0;
     if (dev.zMode !== 'float') throw new Error('the effects want float render targets');
     this.prog = {};
-    for (const [n, vs, fs] of [['disc', DISC_VS, DISC_FS], ['line', LINE_VS, LINE_FS], ['ring', RING_VS, RING_FS]]) {
+    for (const [n, vs, fs] of [['disc', DISC_VS, DISC_FS], ['line', LINE_VS, LINE_FS], ['ring', RING_VS, RING_FS], ['smoke', SMOKE_VS, SMOKE_FS], ['haze', HAZE_VS, HAZE_FS]]) {
       const p = build(gl, vs, fs, dev.zMode, `fx ${n}`);
       gl.useProgram(p); gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), 0);
-      this.prog[n] = { p, u: { view: gl.getUniformLocation(p, 'uView'), f: gl.getUniformLocation(p, 'uF'), r: gl.getUniformLocation(p, 'uR'), u: gl.getUniformLocation(p, 'uU') } };
+      if (n === 'haze') for (const [k, v] of [['uBg', 1], ['uD0', 2], ['uD1', 3]]) gl.uniform1i(gl.getUniformLocation(p, k), v);
+      this.prog[n] = { p, u: { sunC: gl.getUniformLocation(p, 'uSunC'), sunV: gl.getUniformLocation(p, 'uSunV'), heat: gl.getUniformLocation(p, 'uHeat'), gain: gl.getUniformLocation(p, 'uGain'), view: gl.getUniformLocation(p, 'uView'), f: gl.getUniformLocation(p, 'uF'), r: gl.getUniformLocation(p, 'uR'), u: gl.getUniformLocation(p, 'uU') } };
     }
     this.buf = gl.createBuffer(); this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
@@ -26,13 +28,20 @@ export class GpuFx {
     gl.bindVertexArray(this.ringVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.ringBuf);
     for (let i = 0; i < 4; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 64, i * 16); gl.vertexAttribDivisor(i, 1); }
     gl.bindVertexArray(null);
-    this.last = { rings: 0, discs: 0, lines: 0, draws: 0, bytes: 0 };
+    this.smokeBuf = gl.createBuffer(); this.smokeVao = gl.createVertexArray();
+    gl.bindVertexArray(this.smokeVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.smokeBuf);
+    for (let i = 0; i < 3; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 48, i * 16); gl.vertexAttribDivisor(i, 1); }
+    gl.bindVertexArray(null);
+    this.last = { rings: 0, discs: 0, lines: 0, draws: 0, bytes: 0, smoke: 0, smokeBytes: 0 };
   }
   /** The list's particles added into the frame by depth (list: gpu-fx.js FxList). True once laid in; false (the frame untouched but for what is committed) where the card is lost or failed. */
   particles(list) {
     if (this.fails >= MAX_FAILS || this.dev.lost || this.dev.generation !== this.gen || this.gl.isContextLost()) return false;
     try {
-      this.draw(list); this.fails = 0; gpuOk(); return true;
+      if (list.nd || list.nl || list.nr) this.draw(list);
+      else this.last = { rings: 0, discs: 0, lines: 0, draws: 0, bytes: 0, smoke: 0, smokeBytes: 0 };
+      if (list.ns) this.smoke(list);
+      this.fails = 0; gpuOk(); return true;
     } catch (e) {
       this.error = String((e && e.message) || e);
       if (++this.fails >= MAX_FAILS) console.warn('The effects shader failed three times in a row: the processor lays the particles in until a reload.', e);
@@ -80,15 +89,77 @@ export class GpuFx {
     const err = gl.getError();
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the effects`);
   }
+  /** The density target (two half-float textures, the picture's size in retro pixels over the render scale), made for this size. */
+  densityTarget(w, h) {
+    const gl = this.gl;
+    if (this.dt && this.dt.w === w && this.dt.h === h) return this.dt;
+    if (this.dt) { gl.deleteTexture(this.dt.t0); gl.deleteTexture(this.dt.t1); gl.deleteFramebuffer(this.dt.fb); }
+    gl.activeTexture(gl.TEXTURE0 + UPLOAD_UNIT);
+    const tex = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, w, h); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
+    const t0 = tex(), t1 = tex(), fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t0, 0);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, t1, 0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('the smoke density target is incomplete');
+    return (this.dt = { w, h, t0, t1, fb });
+  }
+  /**
+   * The smoke, as a volume of haze (gpu-fx-glsl.js SMOKE_*, HAZE_*): the nearest SMOKE.max puffs (race-smoke.js sortBack: far to near) added into a density target the picture's size in retro pixels (one
+   * instanced quad each, one upload of 48 bytes a puff), then one pass laying the haze over the frame, which it reads as the picture behind it.
+   */
+  smoke(list) {
+    const gl = this.gl, Fr = frameOf(this.dev), v = list.view, sun = list.sun || { dir: [0, 0, 1], k: 0 };
+    const data = sortBack(list.S, list.ns, v.f);
+    if (!data.length) return;
+    const sc = v.scale ?? v.W / 320, dw = Math.max(1, Math.ceil(v.W / sc)), dh = Math.max(1, Math.ceil(v.H / sc)), T = this.densityTarget(dw, dh), d = sun.dir, F = v.f, R = v.r, U = v.u;
+    const view = (P) => { gl.uniform4f(P.u.view, v.W, v.H, v.FOCAL, sc); gl.uniform3fv(P.u.f, F); gl.uniform3fv(P.u.r, R); gl.uniform3fv(P.u.u, U); };
+    // one: the density (the frame's own depth is read where it stands; nothing of the frame is written)
+    const was = Fr.deferred; Fr.deferred = true;
+    Fr.begin([0, 0, Fr.w - 1, Fr.h - 1], { c: 1, z: 0 });
+    Fr.deferred = was;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, T.fb); gl.viewport(0, 0, dw, dh);
+    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST);
+    gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+    const P = this.prog.smoke;
+    gl.useProgram(P.p); view(P);
+    gl.uniform3f(P.u.sunV, d[0] * R[0] + d[1] * R[1] + d[2] * R[2], d[0] * U[0] + d[1] * U[1] + d[2] * U[2], d[0] * F[0] + d[1] * F[1] + d[2] * F[2]);
+    gl.uniform4f(P.u.sunC, 1.0, 0.95, 0.86, sun.k); gl.uniform1f(P.u.gain, SMOKE.gain);
+    gl.bindVertexArray(this.smokeVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.smokeBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, data.length / FX.floats);
+    gl.disable(gl.BLEND);
+    // two: the haze over the frame (the write slot; the pass writes every pixel)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, Fr.write().fb);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
+    gl.viewport(0, 0, Fr.w, Fr.h);
+    const H = this.prog.haze;
+    gl.useProgram(H.p); view(H);
+    gl.uniform4f(H.u.heat, (performance.now() / 1000) % 1000, SMOKE.block, SMOKE.wobble, SMOKE.opacity);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, T.t0);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, T.t1);
+    gl.bindVertexArray(this.vao);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    for (const u of [2, 3]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, null); }
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.bindVertexArray(null);
+    Fr.counts.uploads++; Fr.counts.px += data.length / FX.floats;
+    Fr.commit();
+    const L = this.last; this.last = { ...L, smoke: data.length / FX.floats, smokeBytes: data.byteLength, draws: L.draws + 2, bytes: L.bytes + data.byteLength };
+    const err = gl.getError();
+    if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the smoke`);
+  }
   /** Built and tried: one disc over a 1 x 1 frame. Throws where it won't build. */
   warm() {
     const Fr = frameOf(this.dev);
     Fr.size(1, 1);
     const R = { w: 1, h: 1, buf: new ArrayBuffer(4), depth: new Float32Array(1) };
     Fr.upload(R);
-    const l = { nd: 1, nl: 1, nr: 1, D: new Float64Array(12), L: new Float64Array(12), Rg: new Float64Array(16), view: { W: 1, H: 1, FOCAL: 1, scale: 1, f: [0, 0, 1], r: [1, 0, 0], u: [0, 1, 0] } };
+    const l = { nd: 1, nl: 1, nr: 1, ns: 1, S: new Float64Array([0, 0, 10, 1, 200, 200, 200, 0.5, 1, 0.3, 0, 0]), sun: null, D: new Float64Array(12), L: new Float64Array(12), Rg: new Float64Array(16), view: { W: 1, H: 1, FOCAL: 1, scale: 1, f: [0, 0, 1], r: [1, 0, 0], u: [0, 1, 0] } };
     l.D.set([0, 0, 10, 1, 0, 0, 0, 0, 0.4, 70, 0.6, 1.6]); l.L.set([0, 0, 10, 1, 0, 0, 12, 0, 0, 0, 0, 0.5]); l.Rg.set([0, 0, 10, 0.5, 1, 0, 0, 0, 0, 1, 0, 8, 255, 255, 255, 0.1]);
-    this.draw(l);
+    this.draw(l); this.smoke(l);
     Fr.where = 'cpu';
   }
 }

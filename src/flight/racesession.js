@@ -24,6 +24,7 @@ import { boardOnModel } from '../vehicles/boarding.js';
 import { feltFrame } from '../vehicles/floats.js';
 import { newOccupants, occupantModels, controlsOf, interiorRacers } from './occupants.js';
 import * as WM from './watermesh.js';
+import { SMOKE, newSmoke, smokeRecord } from './race-smoke.js';
 import { roguesNear, crestLine, rogueHeight } from './watersurface.js';
 
 const D2R = Math.PI / 180;
@@ -110,6 +111,7 @@ export class RaceSession {
     if (s.landing && s.landing.t !== this.lastLand) { this.lastLand = s.landing.t; if (s.landing.air > 0.35) this.msgs.push({ t: this.t, text: `AIR ${s.landing.air.toFixed(1)} S` }); }
     this.passes(s);
     if (this.sea) { this.sea.now = this.race.env.t0 + s.t; this.sprayStep(dt); this.rogueWarn(s); } else this.dust(dt);
+    this.smokeEmit(dt);
     return this.events;
   }
   /** Each Blender-made racer's skids a step on: down on the grid, up from the lights, down again after the finish (src/vehicles/skids.js); the knock radius without the skids' boxes while they are stowed. */
@@ -187,21 +189,52 @@ export class RaceSession {
   dust(dt) {
     const s = this.speeder, o = this.out, F = this.frame;
     // old ones age
-    for (const q of this.puffs) { q.age += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.vx *= Math.exp(-1.6 * dt); q.vy *= Math.exp(-1.6 * dt); q.vz += (q.up || 1.2) * dt; }
-    while (this.puffs.length && this.puffs[0].age > this.puffs[0].life) this.puffs.shift();
+    this.smokeAge(dt);
+    for (let i = this.puffs.length - 1; i >= 0; i--) if (this.puffs[i].age > this.puffs[i].sLife) this.puffs.splice(i, 1);
     // new ones at the thrusters, as many as the ground, the speed and the slide ask
     const rate = 70 * o.dust * (s.crash > 0 ? 0 : 1);
     this.puffAcc += rate * dt;
     const cf = Math.cos(s.psi), sf = Math.sin(s.psi);
-    while (this.puffAcc >= 1 && this.puffs.length < 160) {
+    while (this.puffAcc >= 1 && this.puffs.length < SMOKE.simCap) {
       this.puffAcc -= 1;
       const side = (Math.random() < 0.5 ? -1 : 1) * 1.25, g = this.track.ground(s.x - cf * 4, s.y - sf * 4);
       const x = s.x - cf * 4.2 - sf * side * -1, y = s.y - sf * 4.2 + cf * side * -1;
       void side;
       const spread = 4 + 6 * Math.min(1, s.speed / 120) + (s.drifting ? 5 : 0);
-      this.puffs.push({ x, y, z: g + 0.6 + Math.random() * 0.8, vx: s.vx * 0.55 + (Math.random() - 0.5) * spread, vy: s.vy * 0.55 + (Math.random() - 0.5) * spread, vz: 1 + Math.random() * 3, age: 0, life: 0.7 + Math.random() * 0.9, r0: 0.7 + Math.random() * 0.7, a0: (s.drifting ? 0.5 : 0.34) * (0.6 + Math.random() * 0.4), up: 0.8 });
+      this.puffs.push({ x, y, z: g + 0.6 + Math.random() * 0.8, vx: s.vx * 0.55 + (Math.random() - 0.5) * spread, vy: s.vy * 0.55 + (Math.random() - 0.5) * spread, vz: 1 + Math.random() * 3, age: 0, life: 0.7 + Math.random() * 0.9, r0: 0.7 + Math.random() * 0.7, a0: (s.drifting ? 0.5 : 0.34) * (0.6 + Math.random() * 0.4), up: 0.8, ...this.smokeOf('dust', s.drifting ? 1.2 : 1) });
     }
     void F;
+  }
+  /** What a puff keeps for the card's smoke (race-smoke.js): its kind, its longer life, its own radius and density, a seed for its noise. */
+  smokeOf(kind, dens = 1, r = 1) { return newSmoke(kind, dens, r); }
+  /** The puffs age: the sim's own motion (the old drag and rise) and, on top, the smoke's wind and extra slowing; the card's puff keeps on past the old one's life. */
+  smokeAge(dt) {
+    const w = this.wind || (this.wind = (() => { const a = hash(7, 13, 5) * Math.PI * 2; return [Math.cos(a), Math.sin(a)]; })());
+    for (const q of this.puffs) {
+      q.age += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt;
+      const d = Math.exp(-(q.spray ? 0.9 : 1.6) * dt - SMOKE.drag[q.kind || 'dust'] * dt * (q.spray ? 0 : 1));
+      q.vx = q.vx * d + w[0] * SMOKE.drift * dt; q.vy = q.vy * d + w[1] * SMOKE.drift * dt;
+      if (q.spray) q.vz -= 11 * dt; else q.vz += (q.up || 1.2) * dt * (q.kind === 'exhaust' ? 0.8 : 1);
+      if (q.age > q.life) q.vz *= Math.exp(-1.2 * dt); // (past the old puff's life it only billows and drifts)
+    }
+  }
+  /** The engines' exhaust and the rivals' dust (the player's own dust is dust()): near craft only, fewer for the far ones. Both worlds. */
+  smokeEmit(dt) {
+    const me = this.speeder, P = this.puffs, rnd = Math.random, S = this.sea;
+    this.race.racers.forEach((r) => {
+      const c = r.c, d = Math.hypot(c.x - me.x, c.y - me.y);
+      if (d > 180 && !r.player) return;
+      const thin = r.player ? 1 : d > 90 ? 0.35 : 0.6, speedK = Math.min(1.2, c.speed / 110), cf = Math.cos(c.psi), sf = Math.sin(c.psi);
+      const rate = (c.crash > 0 ? 0 : 1) * ((r.player ? 0 : (S ? 0 : 26 * speedK)) + 20 * thin * (0.4 + speedK) + (c.boosting ? 40 * thin : 0));
+      r.smokeAcc = (r.smokeAcc || 0) + rate * dt;
+      while (r.smokeAcc >= 1 && P.length < SMOKE.simCap) {
+        r.smokeAcc -= 1;
+        const lat = (rnd() < 0.5 ? -1 : 1) * 0.5, ex = c.x - cf * 3.4 - sf * lat, ey = c.y - sf * 3.4 + cf * lat;
+        const dust = !r.player && !S && rnd() < 0.55, kind = dust ? 'dust' : 'exhaust';
+        const z = (c.z ?? (S ? S.h(ex, ey, S.now) + 0.8 : this.track.ground(ex, ey) + 0.8)) + (dust ? 0.2 : 0.35);
+        P.push({ x: ex, y: ey, z: dust ? this.track.ground(ex, ey) + 0.7 : z, vx: c.vx * 0.6 - cf * (1 + rnd() * 3) + (rnd() - 0.5) * 2, vy: c.vy * 0.6 - sf * (1 + rnd() * 3) + (rnd() - 0.5) * 2, vz: 0.5 + rnd() * 1.5, age: 0, life: 0.01, r0: 0.3, a0: 0, up: 0.6, ...this.smokeOf(kind, (r.player ? 1 : 0.8) * thin ** 0.3, dust ? 1 : 1), smokeOnly: true });
+      }
+    });
   }
 
   // ───────── the sea: spray, wakes, splashes, rogue swells ─────────
@@ -211,8 +244,8 @@ export class RaceSession {
    */
   sprayStep(dt) {
     const P = this.puffs, S = this.sea, t = S.now, rnd = Math.random;
-    for (const q of P) { q.age += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.vx *= Math.exp(-0.9 * dt); q.vy *= Math.exp(-0.9 * dt); q.vz -= 11 * dt; }
-    for (let i = P.length - 1; i >= 0; i--) { const q = P[i]; if (q.age > q.life || q.z < S.h(q.x, q.y, t) - 0.3) P.splice(i, 1); }
+    this.smokeAge(dt);
+    for (let i = P.length - 1; i >= 0; i--) { const q = P[i]; if (q.age > q.sLife || (q.spray && q.z < S.h(q.x, q.y, t) - 0.3) || (!q.spray && q.z < S.h(q.x, q.y, t) - 0.3)) P.splice(i, 1); }
     const me = this.speeder, storm = S.storm ? 1.5 : 1;
     this.race.racers.forEach((r, ri) => {
       const c = r.c, d = Math.hypot(c.x - me.x, c.y - me.y);
@@ -230,13 +263,13 @@ export class RaceSession {
       while (r.sprayAcc >= 1 && P.length < 260) {
         r.sprayAcc -= 1;
         const side = rnd() < 0.5 ? -1 : 1, lat = side * (1.4 + rnd() * 0.8), back = 3.2 + rnd() * 1.5, x = c.x - cf * back - sf * lat, y = c.y - sf * back + cf * lat, spread = 2.5 + 3 * speedK;
-        P.push({ x, y, z: S.h(x, y, t) + 0.5 + rnd() * 0.7, vx: c.vx * 0.5 - cf * (3 + rnd() * 5) + (rnd() - 0.5) * spread - sf * side * 1.6, vy: c.vy * 0.5 - sf * (3 + rnd() * 5) + (rnd() - 0.5) * spread + cf * side * 1.6, vz: 4 + rnd() * (5 + 5 * speedK), age: 0, life: 0.45 + rnd() * 0.7, r0: 0.28 + rnd() * 0.4, a0: 0.4 + rnd() * 0.3, spray: true });
+        P.push({ x, y, z: S.h(x, y, t) + 0.5 + rnd() * 0.7, vx: c.vx * 0.5 - cf * (3 + rnd() * 5) + (rnd() - 0.5) * spread - sf * side * 1.6, vy: c.vy * 0.5 - sf * (3 + rnd() * 5) + (rnd() - 0.5) * spread + cf * side * 1.6, vz: 4 + rnd() * (5 + 5 * speedK), age: 0, life: 0.45 + rnd() * 0.7, r0: 0.28 + rnd() * 0.4, a0: 0.4 + rnd() * 0.3, spray: true, ...this.smokeOf('spray') });
       }
       // (a splash where it came down)
       if (c.landing && c.landing.t !== this.lastSplash.get(r.id) && c.landing.air > 0.18) {
         this.lastSplash.set(r.id, c.landing.t);
         const n = Math.min(70, Math.round(18 + Math.abs(c.landing.vn) * 3));
-        for (let k = 0; k < n && P.length < 300; k++) { const a = rnd() * Math.PI * 2, v = 2 + rnd() * 6; P.push({ x: c.x, y: c.y, z: S.h(c.x, c.y, t) + 0.4, vx: c.vx * 0.5 + Math.cos(a) * v, vy: c.vy * 0.5 + Math.sin(a) * v, vz: 3 + rnd() * (3 + Math.abs(c.landing.vn) * 0.5), age: 0, life: 0.5 + rnd() * 0.8, r0: 0.45 + rnd() * 0.6, a0: 0.55, spray: true }); }
+        for (let k = 0; k < n && P.length < 300; k++) { const a = rnd() * Math.PI * 2, v = 2 + rnd() * 6; P.push({ x: c.x, y: c.y, z: S.h(c.x, c.y, t) + 0.4, vx: c.vx * 0.5 + Math.cos(a) * v, vy: c.vy * 0.5 + Math.sin(a) * v, vz: 3 + rnd() * (3 + Math.abs(c.landing.vn) * 0.5), age: 0, life: 0.5 + rnd() * 0.8, r0: 0.45 + rnd() * 0.6, a0: 0.55, spray: true, ...this.smokeOf('spray', 1.1, 1.4) }); }
       }
       void ri;
     });
@@ -530,11 +563,15 @@ export class RaceSession {
     }
     // the dust: soft puffs behind, swelling as they fade
     const dc = this.dustTint;
+    // (the card's smoke: each puff's state from race-smoke.js, lit by the star; the processor draws the puffs as before, those still inside their old life)
+    const p0 = W3(s.x, s.y, s.z ?? 0), bc = this.body.c || [0, 0, 0], up = v3.norm(v3.sub(p0, bc)), L = v3.norm(v3.mul(p0, -1));
+    const sun = { dir: L, k: Math.min(1, Math.max(0.05, v3.dot(L, up) * 3 + 0.25)) };
     for (const q of this.puffs) {
-      const k = q.age / q.life;
-      puffs.push({ p: W3(q.x, q.y, q.z), r: q.r0 + q.age * (q.spray ? 0.8 : 2.4), c: dc, a: q.a0 * Math.pow(1 - k, q.spray ? 0.8 : 1.3) });
+      const k = q.age / q.life, rec = smokeRecord(q, dc), p = W3(q.x, q.y, q.z), sm = rec && { p, ...rec };
+      if (q.smokeOnly || k >= 1) { if (sm) puffs.push({ p, r: 0, c: dc, a: 0, sm }); continue; } // (an exhaust puff or a puff past its old life: the card's only)
+      puffs.push({ p, r: q.r0 + q.age * (q.spray ? 0.8 : 2.4), c: dc, a: q.a0 * Math.pow(1 - k, q.spray ? 0.8 : 1.3), sm });
     }
-    return { lines, puffs };
+    return { lines, puffs, sun };
   }
 
   // ───────── the HUD's numbers ─────────

@@ -126,3 +126,98 @@ void main() {
   if (zDecode(texelFetch(uBaseZ, ivec2(gl_FragCoord.xy), 0)) > vIz) discard;
   oColor = vec4(vC.rgb * vC.a / 255.0, vC.a);
 }`;
+
+/**
+ * Smoke as a volume of haze (race-smoke.js): the puffs are density samples. Pass one (SMOKE_*) adds each puff's density into a low-resolution target the size of the picture in retro (320 x 180) pixels
+ * times 1 / the render scale: the same angular size at any resolution, per eye. It is additive (order does not matter), noise-shaped, soft against the frame's depth, lit by the star: two textures,
+ * (lit color x density, density) and (heat x density, depth x density). Pass two (HAZE_*) lays the volume over the frame: blocky at the retro pixel, its opacity 1 - exp(-K density), the
+ * picture behind it only slightly obscured (a mild block snap and a light shimmer, scaled by the opacity, stronger where it is hot), and not over what stands nearer than the haze.
+ */
+export const SMOKE_HEAD = `${FX_HEAD}
+uniform vec4 uSunC;   // the star's color (rgb) at the puff, and the share the star lights it (a)
+uniform vec3 uSunV;   // toward the star, in the eye's axes (x right, y up, z ahead)
+`;
+export const SMOKE_VS = `${SMOKE_HEAD}
+layout(location = 0) in vec4 aA;
+layout(location = 1) in vec4 aB;
+layout(location = 2) in vec4 aC;
+flat out vec4 vA; // screen x, y of the middle, radius in pixels, z (m)
+flat out vec4 vB; // rgb (0..1), density
+flat out vec4 vC; // seed, k, hot, wet
+flat out vec4 vD; // the puff's middle in the eye's axes (m), radius (m)
+void main() {
+  vec3 d = aA.xyz;
+  float z = dot(d, uF);
+  if (z < 0.6 || aB.w <= 0.0) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); vA = vec4(0.0); vB = vec4(0.0); vC = vec4(0.0); vD = vec4(0.0); return; }
+  vec3 v = vec3(dot(d, uR), dot(d, uU), z);
+  vec2 s = vec2(uView.x * 0.5 + uView.z * v.x / z, uView.y * 0.5 - uView.z * v.y / z);
+  float rr = min(uView.y * 1.2, uView.z * aA.w * 1.3 / z);
+  vec2 lo = max(floor(s - rr), 0.0), hi = min(ceil(s + rr) + 1.0, uView.xy);
+  vec2 c = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1)), p = mix(lo, hi, c);
+  gl_Position = vec4(p / uView.xy * 2.0 - 1.0, 0.0, 1.0);
+  vA = vec4(s, rr, z); vB = vec4(aB.rgb / 255.0, aB.w); vC = aC; vD = vec4(v, aA.w);
+}`;
+export const SMOKE_FS = `${SMOKE_HEAD}
+uniform float uGain;
+flat in vec4 vA;
+flat in vec4 vB;
+flat in vec4 vC;
+flat in vec4 vD;
+layout(location = 0) out vec4 o0;
+layout(location = 1) out vec4 o1;
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+void main() {
+  vec2 Pf = gl_FragCoord.xy * uView.w;       // the density pixel's middle, in the picture's pixels
+  ivec2 P = clamp(ivec2(Pf), ivec2(0), textureSize(uBaseZ, 0) - 1);
+  vec2 p = (Pf - vA.xy) / vA.z;
+  float q = length(p) * 1.3;                 // 1 at the puff's edge (the quad is 1.3 radii wide)
+  if (q > 1.3) discard;
+  vec2 np = p * 2.4 + vC.x * 31.7 + vec2(vC.y * 0.9, -vC.y * 0.6);
+  float n = vn(np) * 0.55 + vn(np * 2.1 + 7.3) * 0.3 + vn(np * 4.3 + 3.1) * 0.15;
+  float qe = q * (1.25 - 0.6 * n);
+  float core = 1.0 - smoothstep(0.1, 1.0, qe);
+  float a = vB.w * uGain * pow(core, 1.1) * (0.55 + 0.9 * n);
+  float iz = zDecode(texelFetch(uBaseZ, P, 0));
+  float sceneZ = iz > 0.0 ? 1.0 / iz : 1.0e9;
+  float front = vA.w - vD.w * sqrt(max(0.0, 1.0 - min(q, 1.0) * min(q, 1.0)));
+  a *= clamp((sceneZ - front) / (vD.w * 0.7 + 0.5), 0.0, 1.0);
+  if (a < 0.001) discard;
+  vec3 nrm = normalize(vec3(p.x * 1.3, -p.y * 1.3, -sqrt(max(0.04, 1.0 - min(q, 1.0) * min(q, 1.0)))));
+  float lit = clamp(dot(nrm, uSunV) * 0.5 + 0.5, 0.0, 1.0);
+  vec3 vd = normalize(vD.xyz);
+  float scat = pow(max(dot(vd, uSunV), 0.0), 6.0) * 0.5;
+  vec3 smk = vB.rgb * (0.3 + 0.2 * (1.0 - uSunC.a) + 0.8 * uSunC.a * lit) * mix(vec3(1.0), uSunC.rgb, uSunC.a) + uSunC.rgb * uSunC.a * scat * vB.rgb;
+  smk += vec3(1.0, 0.5, 0.18) * vC.z * 0.45; // (the nozzle's heat)
+  o0 = vec4(smk * a, a);
+  o1 = vec4(vC.z * a, a / vA.w, 0.0, 0.0);
+}`;
+export const HAZE_VS = `#version 300 es
+void main() { vec2 c = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1)); gl_Position = vec4(c * 2.0 - 1.0, 0.0, 1.0); }`;
+export const HAZE_FS = `${FX_HEAD}
+uniform sampler2D uBg, uD0, uD1;
+uniform vec4 uHeat;   // time (s), block (retro pixels at full opacity: added to 1), wobble (retro pixels), the opacity per unit density
+layout(location = 0) out vec4 oColor;
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+void main() {
+  ivec2 P = ivec2(gl_FragCoord.xy), sz = textureSize(uBg, 0);
+  float sc = uView.w;
+  vec4 d0 = texelFetch(uD0, ivec2(floor(gl_FragCoord.xy / sc)), 0);
+  vec3 bg0 = texelFetch(uBg, P, 0).rgb;
+  if (d0.a < 0.002) { oColor = vec4(bg0, 1.0); return; }
+  vec4 d1 = texelFetch(uD1, ivec2(floor(gl_FragCoord.xy / sc)), 0);
+  float op = 1.0 - exp(-uHeat.w * d0.a);
+  // (not over what stands nearer than the haze's own depth: the haze is blocky, the hulls' edges are not)
+  float izH = d1.g / d0.a, iz = zDecode(texelFetch(uBaseZ, P, 0));
+  op *= 1.0 - smoothstep(0.96, 1.04, iz / max(izH, 1.0e-9));
+  if (op < 0.002) { oColor = vec4(bg0, 1.0); return; }
+  float hot = d1.r / d0.a, t = uHeat.x;
+  float blk = max(1.0, floor((1.0 + uHeat.y * op * (1.0 + 0.5 * hot)) * sc + 0.5));
+  vec2 cell = floor(vec2(P) / blk);
+  float amp = uHeat.z * op * (0.25 + 2.0 * hot) * sc;
+  vec2 wob = (vec2(vn(cell * 0.31 + vec2(t * 5.0, 1.7)), vn(cell * 0.29 + vec2(4.1, t * 6.0))) - 0.5) * 2.0 * amp;
+  vec3 bg = texelFetch(uBg, clamp(ivec2((cell + 0.5) * blk + wob), ivec2(0), sz - 1), 0).rgb;
+  vec3 haze = d0.rgb / d0.a * (1.0 - 0.3 * op); // (darker where it is thick)
+  oColor = vec4(mix(bg, haze, op), 1.0);
+}`;
