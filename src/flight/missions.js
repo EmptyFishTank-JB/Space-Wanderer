@@ -138,6 +138,9 @@ export function builtVenue(base, body) {
 export const NOODLE_VENUE = 'base:real:sol:luna';
 export const noodleVenue = (base, body) => tubeFileIds().includes('lava-noodle') && (lavaWorld(body) || base.id === NOODLE_VENUE); // (only once the game has loaded the track: main.js)
 
+/** Where the Plunge tracks (assets/models/the-plunge*, long: 27.4 km, one lap by default; short: 13.8 km) are raced: Tranquility Base, and a venue in four (the long) or in three (the short) by the settlement's own hash. */
+export const plungeVenue = (id, base) => tubeFileIds().includes(id) && (base.id === NOODLE_VENUE || strHash(`${base.id}:${id}`) % 100 < (id === 'the-plunge' ? 25 : 33));
+
 /** Whether a port is a settlement on solid ground with relief: where speeders are hired and raced. */
 export function hasVenue(scene, port) {
   if (!port || port.kind !== 'base') return false;
@@ -192,6 +195,9 @@ export function raceWork(scene, port, mt, period) {
   };
   out.push(tubeRace('race-tube', { kind: 'tube', seed: `${base.id}:tube`, baseId: base.id }, 8.8, 2, `Race: the ${port.name} TUBE`, `A TUBE race, 2 laps of about 9 km of tubes, half-pipes and open troughs laid over the ground near ${port.name}, with a loop, a corkscrew and power-ups on the line. The walls and the ceiling are the floor: the pack uses all of them, and the outside wall is the fast way round a bend.`));
   if (noodleVenue(base, body)) out.push(tubeRace('race-tube-lava-noodle', { kind: 'tube', seed: `${base.id}:lava-noodle`, baseId: base.id, file: 'lava-noodle' }, 10.9, 2, 'Race: the Lava Noodle', `The LAVA NOODLE as a race: 2 laps of 10.9 km of tube that dives, climbs, loops and stands on end, drops that speed a craft up and climbs that slow it, over the ground near ${port.name}.`));
+  for (const [id, name, km, laps, long] of [['the-plunge', 'the Plunge', 27.4, 1, true], ['the-plunge-short', 'the Plunge Short', 13.8, 2, false]]) {
+    if (plungeVenue(id, base)) out.push(tubeRace(`race-tube-${id}`, { kind: 'tube', seed: `${base.id}:${id}`, baseId: base.id, file: id }, km, laps, `Race: ${name}`, `${name.toUpperCase()} as a race: ${laps === 1 ? 'one lap' : `${laps} laps`} of ${km} km of tube with a long climb and ${long ? 'one great drop of 2,400 m' : 'a drop of 1,200 m'}, on tall pylons, over the ground near ${port.name}. You can set the laps on the racing board.`));
+  }
   return out;
 }
 

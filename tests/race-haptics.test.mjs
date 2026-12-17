@@ -19,7 +19,7 @@ const sys = getSystem(MW1_SEED, 'real:sol', data.space);
 const scene = systemScene(MW1_SEED, 'real:sol', data.space, sys.startMt);
 const base = scene.bases[0], body = scene.byId[base.bodyId];
 const T = trackFromSpec(scene, { kind: 'built', seed: 't1', baseId: base.id });
-const session = (o = {}) => new RaceSession({ scene, body, track: T, name: 'You', rivals: 3, seed: 'v', craft: 'hover-racer', level: 1, ...o });
+const session = (o = {}) => new RaceSession({ lead: 0, scene, body, track: T, name: 'You', rivals: 3, seed: 'v', craft: 'hover-racer', level: 1, ...o }); // (lead: 0: no parked grid before the count: the parked phase is tested in tests/board-long.test.mjs)
 
 /** A recording mixer: what the hooks ask for, without the pad. */
 const spy = () => {

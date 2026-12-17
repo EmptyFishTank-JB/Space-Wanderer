@@ -80,7 +80,7 @@ export async function seaShots(data) {
   if (O) {
     const tr = trackFromSpec(O.scene, { kind: 'water', shape: 'circuit', seed: 'a', baseId: O.base.id });
     const mkRace = (night, OO = O, trk = tr) => {
-      const S = new RaceSession({ scene: OO.scene, body: OO.body, track: trk, name: 'You', rivals: 3, seed: 'v', craft: 'hover-racer', camLag: 0 });
+      const S = new RaceSession({ lead: 0, scene: OO.scene, body: OO.body, track: trk, name: 'You', rivals: 3, seed: 'v', craft: 'hover-racer', camLag: 0 });
       S.forceNight = night; // (null: by the star's height at the speeder)
       const at = trk.pts[Math.floor(trk.pts.length * 0.06)];
       place(S, at); S.step(0.016, IDLE); place(S, at);

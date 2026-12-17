@@ -74,7 +74,7 @@ test('gravity along the line: a drop speeds a craft up past its top speed and a 
   const flat = (() => { for (let s = 0; s < tube.L - 400; s += 20) { let ok = true; for (let d = 0; d <= 400; d += 40) { const q = tube.tubeAt(s + d); if (q.span.open || Math.abs(q.tangent[2]) > 0.002 || Math.hypot(...q.curvature) > 3e-5) { ok = false; break; } } if (ok) return s; } return null; })();
   if (flat != null) { const c = newTubeCraft(tube, flat, 0, { id: 'hover-racer', hover: 1.6 }); c.v = 190; for (let i = 0; i < 60 * 3; i++) stepTube(c, { throttle: 1 }, 1 / 60, env(9.81)); assert.ok(c.v < 175 && c.v > handlingOf('hover-racer').top * 0.99, `bled back toward the top speed: ${c.v}`); }
   // in the HUD's numbers: the slope rides the speed readout
-  const S = new TubeSession({ scene, body, track: GEN, craft: 'hover-racer' });
+  const S = new TubeSession({ lead: 0, scene, body, track: GEN, craft: 'hover-racer' }); // (lead: 0: no parked grid before the count: the parked phase is tested in tests/board-long.test.mjs)
   S.put(dive, 0, 150); for (let i = 0; i < 20; i++) S.step(1 / 60, { throttle: 1 });
   assert.ok(S.hudData().slope > 1.5 && S.hudData().top === handlingOf('hover-racer').top, `${S.hudData().slope}`);
   const ctx = () => ({ fillStyle: '', calls: 0, fillRect() { this.calls++; }, save() {}, restore() {}, translate() {}, scale() {}, rotate() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, fill() {} });
@@ -229,7 +229,7 @@ test('the Lava Noodle in the game: registered by name, offered at Tranquility Ba
 });
 
 test('the Lava Noodle is drawn by the procedural tube along its ride line: chunks within their budgets with their levels of detail, the outside left out inside a closed tube, a frame inside the polygon budget', () => {
-  const S = new TubeSession({ scene, body, track: LAVA, craft: 'hover-racer', auto: true });
+  const S = new TubeSession({ lead: 0, scene, body, track: LAVA, craft: 'hover-racer', auto: true }); // (lead: 0: no parked grid before the count: the parked phase is tested in tests/board-long.test.mjs)
   let worst = 0, out = 0, frames = 0;
   for (let i = 0; i < 60 * 40; i++) {
     S.step(1 / 60, { throttle: 1 });
@@ -246,7 +246,7 @@ test('on a volcanic world the Lava Noodle has glowing channels on the ground und
   assert.ok(TV && TV.hazardKind === 'lava' && !LAVA.hazardKind, 'only a lava world has it');
   const strips = lavaStrips(TV); assert.ok(strips.length >= 8, `${strips.length} channels`);
   for (const lv of strips) { const st = meshStats(lv.poly); assert.ok(st.bad === 0 && st.polys >= 10 && lv.poly.some((p) => p.tag === 'glow') && lv.rad > 50); }
-  const S = new TubeSession({ scene, body: venus, track: TV, craft: 'hover-racer' });
+  const S = new TubeSession({ lead: 0, scene, body: venus, track: TV, craft: 'hover-racer' }); // (lead: 0: no parked grid before the count: the parked phase is tested in tests/board-long.test.mjs)
   S.put(3700, 0, 150); const v = S.view();
   assert.ok(v.models.some((m) => /^race:lava\d+$/.test(m.id)), 'the channels near the craft are handed over');
   S.put(10000, 0, 150); S.view();
@@ -260,7 +260,7 @@ test('on a volcanic world the Lava Noodle has glowing channels on the ground und
 
 // ───────── 6. the skids ─────────
 test('skids in a tube: on the grid the craft sits on them (drawn a clearance low), at GO it lifts and they retract, at the finish they come down and it settles', () => {
-  const S = new TubeSession({ scene, body, track: GEN, craft: 'hover-racer', auto: true });
+  const S = new TubeSession({ lead: 0, scene, body, track: GEN, craft: 'hover-racer', auto: true }); // (lead: 0: no parked grid before the count: the parked phase is tested in tests/board-long.test.mjs)
   const k = () => S.skids.get('you'), c = S.speeder;
   assert.ok(k() && k().t === 0 && k().lift === 0, 'on its skids on the grid');
   const v0 = S.view(), m0 = v0.models.find((m) => m.id === 'race:you');

@@ -9,7 +9,7 @@
 // An event or a track has a `discipline` field ('ground' | 'built' | 'water' | 'tube' now); the coming ones slot into DISCIPLINES and into events with no other change.
 import { hasVenue } from './missions.js';
 import { trackFromSpec } from './racetrack.js';
-import { bestOf } from './race.js';
+import { bestOf, clampLaps } from './race.js';
 import { craftBars } from './speeder.js';
 import { CRAFT, craftId, craftLabel, DEFAULT_CRAFT } from '../vehicles/model.js';
 import { DISCIPLINE_OF, LICENSES, ensureRacing, licenseOf, levelOfEvent, kindOfId, careerLines, RACES_OPEN, entryFee } from './racecareer.js';
@@ -133,7 +133,7 @@ export function craftRows(profile) {
 // ───────── the hub's state and keys ─────────
 /** A new hub state (the panel's). */
 export function newHub(o = {}) {
-  return { kind: 'racing', page: Math.max(0, Math.min(PAGES.length - 1, o.page || 0)), sels: [0, 0, 0, 0, 0], tops: [0, 0, 0, 0, 0], stage: null, pick: 0, note: null, noteUntil: 0, hits: [], hover: null, t: 0 };
+  return { kind: 'racing', page: Math.max(0, Math.min(PAGES.length - 1, o.page || 0)), sels: [0, 0, 0, 0, 0], tops: [0, 0, 0, 0, 0], laps: {}, stage: null, pick: 0, note: null, noteUntil: 0, hits: [], hover: null, t: 0 };
 }
 /** How many rows each page's list has, from the model: { events, tracks, crafts, disciplines }. */
 export const countOf = (ui, m) => [m.events.length, m.tracks.length, m.crafts.length, 0, m.disciplines.length][ui.page] || 0;
@@ -153,8 +153,12 @@ export function pickOf(ui, m) {
   ui.sels[ui.page] = Math.max(0, Math.min(Math.max(0, n - 1), ui.sels[ui.page] || 0));
   return ui.sels[ui.page];
 }
+/** Whether an event's laps can be chosen: a circuit (not a point to point run) with its course laid. */
+export const lapsChoosable = (ev) => !!ev && !!ev.track && ev.track.kind === 'circuit';
+/** The laps an event will run: the player's pick for it (left and right on the EVENTS page, 1 to 10), else the track's own. */
+export const lapsFor = (ui, ev) => (!ev ? null : lapsChoosable(ev) && ui.laps && ui.laps[ev.id] ? clampLaps(ui.laps[ev.id]) : ev.laps);
 const say = (ui, now, s, secs = 2.4) => { ui.note = s; ui.noteUntil = now + secs; };
-const TAB_KEYS = { tabNext: 1, e: 1, ArrowRight: 1, tabPrev: -1, q: -1, ArrowLeft: -1 };
+const TAB_KEYS = { tabNext: 1, e: 1, ArrowRight: 1, tabPrev: -1, q: -1, ArrowLeft: -1 }; // (on the EVENTS page the arrows left and right set the laps of a circuit instead: q, e and the shoulder buttons still turn the page)
 
 /**
  * A key on the hub (k: 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'tabNext', 'tabPrev', 'e', 'q'). Changes the state; returns what the pilot must do:
@@ -167,10 +171,14 @@ export function hubKey(ui, k, m, now = 0) {
     if (k === 'ArrowUp' || k === 'ArrowLeft' || k === 'q' || k === 'tabPrev') ui.pick = (ui.pick + n - 1) % n;
     else if (k === 'ArrowDown' || k === 'ArrowRight' || k === 'e' || k === 'tabNext') ui.pick = (ui.pick + 1) % n;
     else if (k === 'Escape' || k === 'Backspace') ui.stage = null;
-    else if (k === 'Enter') { const ev = m.events[pickOf({ ...ui, page: EVENTS }, m)]; ui.stage = null; if (ev) return { do: 'start', event: ev, craft: m.crafts[ui.pick].id }; }
+    else if (k === 'Enter') { const ev = m.events[pickOf({ ...ui, page: EVENTS }, m)]; ui.stage = null; if (ev) return { do: 'start', event: ev, craft: m.crafts[ui.pick].id, laps: lapsChoosable(ev) ? lapsFor(ui, ev) : 0 }; }
     return null;
   }
   if (k === 'Escape' || k === 'Backspace') return { do: 'close' };
+  if ((k === 'ArrowLeft' || k === 'ArrowRight') && ui.page === EVENTS) {
+    const ev = m.events[pickOf(ui, m)];
+    if (lapsChoosable(ev)) { const n = clampLaps(lapsFor(ui, ev) + (k === 'ArrowRight' ? 1 : -1)); (ui.laps = ui.laps || {})[ev.id] = n; return null; }
+  }
   if (TAB_KEYS[k]) { ui.page = (ui.page + TAB_KEYS[k] + PAGES.length) % PAGES.length; ui.note = null; return null; }
   const n = countOf(ui, m);
   if (k === 'ArrowUp' || k === 'ArrowDown') {

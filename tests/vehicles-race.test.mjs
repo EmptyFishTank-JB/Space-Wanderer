@@ -152,7 +152,7 @@ test('level of detail by screen size: the full model from LOD.up pixels, the lig
 const sys = getSystem(MW1_SEED, 'real:sol', data.space), scene = systemScene(MW1_SEED, 'real:sol', data.space, sys.startMt);
 const base = scene.bases[0], body = scene.byId[base.bodyId], port = ports(scene).find((p) => p.id === base.id);
 const mission = board(scene, port, sys.startMt, null).find((x) => x.kind === 'race' && x.variant === 'circuit');
-const session = (craft, o = {}) => new RaceSession({ scene, body, track: trackFromSpec(scene, mission.track), name: 'You', rivals: 3, seed: 'veh', level: 1, camLag: 0, craft, ...o });
+const session = (craft, o = {}) => new RaceSession({ lead: 0, scene, body, track: trackFromSpec(scene, mission.track), name: 'You', rivals: 3, seed: 'veh', level: 1, camLag: 0, craft, ...o }); // (lead: 0: no parked grid before the count: the parked phase is tested in tests/board-long.test.mjs)
 const IDLE = { steer: 0, throttle: 0, brake: 0, boost: false, drift: false };
 
 test('in a race: the player\'s craft is full when close and the rivals are light; a rival that comes close is full, and goes light again as it drops back; the swivel follows the steering and is on the model it hands the renderer', () => {

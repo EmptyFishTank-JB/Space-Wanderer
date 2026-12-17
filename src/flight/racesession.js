@@ -5,7 +5,7 @@
 // developer page both run one of these, so what's tested here is what's flown. Pure but for the clock it is given: no DOM.
 import { v3, rotate } from './world3d.js';
 import { toWorld, dirToWorld } from './craft.js';
-import { newRace, stepRace, rank, nextGate, lapOf, gateOf, splitTo, bestOf, envOf, fmtTime, afterOn } from './race.js';
+import { RACE, gridLead, newRace, stepRace, rank, nextGate, lapOf, gateOf, splitTo, bestOf, envOf, fmtTime, afterOn } from './race.js';
 import { pylonsNear, markersNear, obstaclesNear, nearestPoint, TRACK } from './racetrack.js';
 import { builtSource } from './gpu-track-src.js';
 import { meshesOf, builtGateMesh } from './builtmesh.js';
@@ -50,7 +50,8 @@ export class RaceSession {
     this.viewName = o.view || 'chase';
     this.profile = o.profile || null; this.mission = o.mission || null; this.fee = o.fee || 0;
     this.craft = isVehicle(o.craft) ? o.craft : 'placeholder';
-    this.race = newRace(o.track, { name: o.name || 'You', practice: o.practice, rivals: o.rivals, fee: o.fee || undefined, venue: o.venue, difficulty: o.difficulty, seed: o.seed ?? 0, craft: this.craft, env: { g: o.body.g || 3.7, air: airOf(o.body) } });
+    this.lead = o.lead ?? gridLead(); // (s the grid is held parked first, then boards: o.lead 0 for none)
+    this.race = newRace(o.track, { name: o.name || 'You', practice: o.practice, rivals: o.rivals, fee: o.fee || undefined, venue: o.venue, laps: o.laps, difficulty: o.difficulty, seed: o.seed ?? 0, craft: this.craft, env: { g: o.body.g || 3.7, air: airOf(o.body) } });
     this.gpuTrack = false; this.gpuTune = undefined; this.trackHand = null; // (the track drawn by the card: the pilot sets gpuTrack each frame; src/flight/gpu-track.js)
     this.occ = newOccupants(o.seed ?? 0, o.pilot || (o.profile && o.profile.racePilot) || null); // (each racer's pilot, the cockpit's screens)
     this.race.auto = !!o.auto; // (a driver standing in for the player all along: the post-race autopilot then never gives control back)
@@ -71,6 +72,13 @@ export class RaceSession {
   get speeder() { return this.race.player.c; }
 
   /** One frame: the race a step on the player's input, the effects, the dust. Returns the race's events. */
+  /** The parked grid before the count (RACE.park, then the boarding up to the lights, gridLead s in all): the race's own clock waits, nobody moves. True while it holds. */
+  holdGrid(dt) {
+    if (this.lead == null) this.lead = gridLead();
+    if (this.lead <= 0 || this.race.phase !== 'grid') return false;
+    this.lead -= dt;
+    return true;
+  }
   step(dt, input, lookIn = null) {
     dt = clamp(dt, 0, 0.1);
     this.t += dt;
@@ -78,7 +86,7 @@ export class RaceSession {
     stepLook(this.look, dt, lookIn ? { x: lookIn.x, y: lookIn.y } : { x: 0, y: 0 }, !!(lookIn && lookIn.behind), this.viewName);
     this.input = input || this.input;
     if (this.sea) this.waterClock();
-    const ev = stepRace(this.race, dt, this.input);
+    const ev = this.holdGrid(dt) ? [] : stepRace(this.race, dt, this.input);
     this.events = ev.slice();
     const s = this.speeder;
     this.hint = nearestPoint(this.track, s.x, s.y, this.hint, 30).i;
@@ -111,7 +119,7 @@ export class RaceSession {
       if (!isVehicle(r.craft)) continue;
       let k = this.skids.get(r.id);
       if (!k) { k = newSkids(r.craft); this.skids.set(r.id, k); this.skidsOfC.set(r.c, k); }
-      stepSkids(k, dt, { go, finished: r.finished != null && !(r.after && afterOn(this.race)), speed: r.c.speed, steer: r.c.steer, crash: r.c.crash > 0 }); // (a player handed to the autopilot after the line keeps flying)
+      stepSkids(k, dt, { go, untilGo: this.race.phase === 'grid' ? Math.max(0, this.lead || 0) - this.race.t : null, finished: r.finished != null && !(r.after && afterOn(this.race)), speed: r.c.speed, steer: r.c.steer, crash: r.c.crash > 0 }); // (a player handed to the autopilot after the line keeps flying)
       const sp = craftSpec(r.craft);
       r.c.radius = k.t >= 0.5 ? sp.radiusStowed : sp.radius;
     }
@@ -533,7 +541,7 @@ export class RaceSession {
   hudData() {
     const race = this.race, p = race.player, s = p.c, g = nextGate(race, p), L = lapOf(race, p), G = gateOf(race, p);
     // the arrow to the next gate: its bearing off the nose, and how far
-    const out = { phase: race.phase, t: race.t, speed: s.speed, boost: s.boost, boosting: s.boosting, drifting: s.drifting, hull: s.hull, place: p.place, of: race.racers.length, lap: L.lap, laps: L.laps, gate: G.k + 1, gates: G.of, practice: race.practice, name: this.track.name, kind: this.track.kind, finished: p.finished, crash: s.crash, bestLap: p.bestLap, split: this.t - this.splitT < 3.5 ? this.split : null, splitAge: this.t - this.splitT, best: this.best, miniT: s.miniT, driftT: s.driftT, record: !!this.recordNew, count: race.phase === 'grid' ? Math.ceil(-race.t) : null, go: race.phase === 'run' && race.t < 1.4, msg: this.msgs.length ? this.msgs[this.msgs.length - 1] : null, result: race.result, now: this.t };
+    const out = { phase: race.phase, t: race.t, speed: s.speed, boost: s.boost, boosting: s.boosting, drifting: s.drifting, hull: s.hull, place: p.place, of: race.racers.length, lap: L.lap, laps: L.laps, gate: G.k + 1, gates: G.of, practice: race.practice, name: this.track.name, kind: this.track.kind, finished: p.finished, crash: s.crash, bestLap: p.bestLap, split: this.t - this.splitT < 3.5 ? this.split : null, splitAge: this.t - this.splitT, best: this.best, miniT: s.miniT, driftT: s.driftT, record: !!this.recordNew, count: race.phase === 'grid' && !(this.lead > 0) ? Math.ceil(-race.t) : null, go: race.phase === 'run' && race.t < 1.4, msg: this.msgs.length ? this.msgs[this.msgs.length - 1] : null, result: race.result, now: this.t };
     if (g) {
       const alt = g.alt && Math.hypot(g.alt.x - s.x, g.alt.y - s.y) < Math.hypot(g.x - s.x, g.y - s.y) ? g.alt : g; // (a fork's gate: the branch you are nearer)
       const dx = alt.x - s.x, dy = alt.y - s.y, bearing = Math.atan2(dy, dx) - s.psi;

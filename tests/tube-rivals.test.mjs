@@ -410,7 +410,7 @@ test('the Lava Noodle race is on the board where the Noodle is (volcanic worlds,
 
 // ───────── 6. the session, the HUD, the minimaps ─────────
 test('TubeSession draws all the racers (skids down on the grid, lifted at GO), shares the polygon budget with the racers, and keeps the frame inside it', () => {
-  const S = new TubeSession({ scene, body, track: GEN, craft: 'hover-racer', rivals: 7, seed: 'v', level: 1, camLag: 1, difficulty: 'normal' });
+  const S = new TubeSession({ lead: 0, scene, body, track: GEN, craft: 'hover-racer', rivals: 7, seed: 'v', level: 1, camLag: 1, difficulty: 'normal' }); // (lead: 0: no parked grid before the count: the parked phase is tested in tests/board-long.test.mjs)
   assert.equal(S.race.racers.length, 8);
   let v = S.view();
   const racerModels = (v) => v.models.filter((m) => /^race:(you|r\d)$/.test(m.id));

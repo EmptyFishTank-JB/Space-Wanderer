@@ -243,6 +243,11 @@ export function cockpitInstances(ck, cam, MODE) {
 // ───────── the cab, the visor and the struts ─────────
 /** The reference picture the 2D art was drawn on (the view-angle coordinates are from its middle, in its own focal lengths). */
 export const REF = { w: W0, h: H0, focal: FOCAL0 };
+/**
+ * The cab art's option. pinned false (the default, as the game is): the art stays in the view's angles, so a wider lens (the free camera's, up to 2.2 rad) draws it smaller in pixels and a
+ * narrower one larger. pinned true: the art is pinned to the reference lens, its size on the screen the same at every field of view (the picture's height is what it scales with).
+ */
+export const CABOPT = { cabPinned: false };
 
 /** A CSS color ('#rrggbb', '#rgb', 'rgb(r,g,b)', 'rgba(r,g,b,a)') as [r, g, b, a] (0..255, a 0..1). */
 export function cssColor(s) {

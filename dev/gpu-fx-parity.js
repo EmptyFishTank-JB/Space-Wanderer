@@ -59,7 +59,7 @@ export async function installFxParity() {
     for (const b of scene.bases) {
       const tr = trackFromSpec(scene, { kind: 'circuit', seed: 'g1', baseId: b.id });
       if (!tr) continue;
-      const S = new RaceSession({ scene, body: scene.byId[b.bodyId], track: tr, name: 'You', rivals: 3, seed: 'v', craft: 'hover-racer', camLag: 0 });
+      const S = new RaceSession({ lead: 0, scene, body: scene.byId[b.bodyId], track: tr, name: 'You', rivals: 3, seed: 'v', craft: 'hover-racer', camLag: 0 });
       if (!S.nightNow()) continue;
       const at = tr.pts[Math.floor(tr.pts.length * 0.04)];
       place(S, at); S.step(0.016, IDLE); place(S, at);

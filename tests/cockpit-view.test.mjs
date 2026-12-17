@@ -23,9 +23,9 @@ const scene = systemScene(MW1_SEED, 'real:sol', data.space, sys.startMt);
 const base = scene.bases[0], body = scene.byId[base.bodyId], port = ports(scene).find((p) => p.id === base.id);
 const mission = board(scene, port, sys.startMt, null).find((x) => x.kind === 'race' && x.variant === 'circuit');
 const IDLE = { steer: 0, throttle: 0, brake: 0, boost: false, drift: false }, NOLOOK = { x: 0, y: 0, behind: false };
-const ground = (craft, o = {}) => new RaceSession({ scene, body, track: trackFromSpec(scene, mission.track), name: 'You', rivals: 3, seed: 'ck', level: 1, camLag: 0, craft, ...o });
+const ground = (craft, o = {}) => new RaceSession({ lead: 0, scene, body, track: trackFromSpec(scene, mission.track), name: 'You', rivals: 3, seed: 'ck', level: 1, camLag: 0, craft, ...o }); // (lead: 0: no parked grid before the count: the parked phase is tested in tests/board-long.test.mjs)
 const GEN = trackFromSpec(scene, { kind: 'tube', seed: 't1', baseId: base.id });
-const tube = (o = {}) => new TubeSession({ scene, body, track: GEN, craft: 'hover-racer', rivals: 3, seed: 'ck', camLag: 0, ...o });
+const tube = (o = {}) => new TubeSession({ lead: 0, scene, body, track: GEN, craft: 'hover-racer', rivals: 3, seed: 'ck', camLag: 0, ...o }); // (lead: 0: no parked grid before the count: the parked phase is tested in tests/board-long.test.mjs)
 const occ = (v, id) => v.models.filter((m) => m.id.startsWith(`occ:race:${id}:`));
 const warm = (rs, n = 40, inp = IDLE) => { for (let i = 0; i < n; i++) rs.step(1 / 60, inp, NOLOOK); return rs.view(); };
 

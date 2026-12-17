@@ -73,12 +73,12 @@ void main() {
  * anything, so the haze, the depth of field and the air leave it alone.
  */
 export const CAB_VS = `${LAST_HEAD}
-uniform vec4 uRef;     // the reference focal length, the middle of the reference picture (x, y), 0
+uniform vec4 uRef;     // the reference focal length, the middle of the reference picture (x, y), pinned (1: the art keeps its size on the screen at any lens)
 layout(location = 0) in vec2 aP;
 layout(location = 1) in vec4 aC;
 flat out vec4 vC;
 void main() {
-  float k = uView.z / uRef.x;
+  float k = uRef.w > 0.5 ? uView.y / (2.0 * uRef.z) : uView.z / uRef.x; // (pinned: the screen's scale to the reference picture's, whatever the lens)
   vec2 p = uView.xy * 0.5 + (aP - uRef.yz) * k;
   gl_Position = vec4(p / uView.xy * 2.0 - 1.0, 0.0, 1.0);
   vC = aC;
@@ -100,7 +100,7 @@ uniform vec4 uRect;    // x, y, w, h (reference pixels)
 out vec2 vUV;
 void main() {
   vec2 c = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1));
-  float k = uView.z / uRef.x;
+  float k = uRef.w > 0.5 ? uView.y / (2.0 * uRef.z) : uView.z / uRef.x;
   vec2 p = uView.xy * 0.5 + (uRect.xy + uRect.zw * c - uRef.yz) * k;
   gl_Position = vec4(p / uView.xy * 2.0 - 1.0, 0.0, 1.0);
   vUV = c;

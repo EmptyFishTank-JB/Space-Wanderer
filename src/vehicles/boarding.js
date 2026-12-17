@@ -13,7 +13,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = (s) => { const k = clamp(s, 0, 1); return k * k * (3 - 2 * k); };
 
 /** How fast the launch's sequence runs (sequence seconds per second): launching in the countdown (the pre-lift steps take 8.5 s modeled, the grid's lights 4.2), after the start (it must be done), landing (as modeled). */
-export const BOARD = { launchRate: 2.2, goRate: 8, landRate: 1 };
+export const BOARD = { launchRate: 2.2, goRate: 8, landRate: 1, window: 8.5 };
+// (in a race the grid is parked first and the launch starts as late as lets it end at the go at real time or a little over: stepBoard's st.untilGo, the seconds to the go; launchRate is the fallback for a clock outside a race)
 /** The side jets: how far the steer must be before they fire, how fast they come on and go off (1/s). */
 export const JETS = { from: 0.2, full: 0.7, attack: 18, release: 7 };
 const EPS = 1e-4;
@@ -78,7 +79,7 @@ export function boardRules(vals, tol = 0.01) {
 export function stepBoard(k, dt, st) {
   const B = boardingOf(k.craft);
   if (!B) return k;
-  const pre = boardPre(B), settled = !!st.finished && k.rise <= 0 && k.s <= 0, want = settled ? 0 : pre, rate = want > k.u ? (st.go ? BOARD.goRate : BOARD.launchRate) : BOARD.landRate;
+  const pre = boardPre(B), settled = !!st.finished && k.rise <= 0 && k.s <= 0, want = settled ? 0 : pre, rate = want > k.u ? (st.go ? BOARD.goRate : st.untilGo != null ? (st.untilGo > pre ? 0 : Math.max(1, (pre - k.u) / Math.max(st.untilGo, 0.05))) : BOARD.launchRate) : BOARD.landRate; // (a race's grid: still until the launch's own length is left to the go, then as fast as ends it there, at least real time)
   k.u += Math.sign(want - k.u) * Math.min(Math.abs(want - k.u), rate * Math.max(0, dt));
   // the side jets: the diagonal pairs by the way it steers, while it is flying
   const steer = clamp(st.steer || 0, -1, 1), fly = k.lift >= 0.95 && !st.crash ? 1 : 0;
