@@ -43,7 +43,7 @@
     RT (W) drives, LT (S) brakes, A (Shift) boosts, B (Space) drifts, Y (V) the camera, X (R) back to the last gate, Start (P) pauses. A race with rivals starts from the grid with a countdown;
     0 rivals is a time trial. TUBE (generated, or the LAVA NOODLE, a Blender-made track; gravity along the line: drops speed you up, climbs slow you): a closed circuit of tubes, half-pipes and open troughs (a loop, a corkscrew, a pinch), the walls and the ceiling the floor, glass and framed and solid looks, power-ups on the line: with 0 rivals a time trial alone, with 1 to 7 a race from the grid of eight (rivals that ride the outside wall of a bend, take the power-ups, pass on either side and bump you; RIVALS to 7, DIFFICULTY sets how good they are; the ring at the right of the HUD is the tube's cross-section with the racers near you on it); Space/Shift boost, steer round the walls; Y or V the camera, X (R) back to the last ring. BUILT: the elevated raceway (54 m deck on pylons, banked turns, a ramp jump, a fork, bridges over a chasm or lava; <code>&amp;speeder=built</code>; world <code>venus</code> has lava, or pick the hazard); LIGHT puts it on the day or night side. "Driver on" lets the rivals' driver steer you, to look at a speed without driving there (the keys still boost).</p>
   <div class="bar">
-    <label>Track <select id="kind"><option value="circuit">Circuit (round a settlement)</option><option value="p2p">Point to point</option><option value="built">BUILT raceway (raised deck, fork, jump, hazards)</option><option value="tube">TUBE (generated: tubes, half-pipes, loop, corkscrew, power-ups; rivals 0 = time trial)</option><option value="tube:lava-noodle">TUBE: LAVA NOODLE (the Blender ride line, 10.9 km; try world venus)</option><option value="water">WATER SURFACE circuit (open sea round an ocean station)</option><option value="water-p2p">WATER SURFACE run (to the drilling rig)</option></select></label>
+    <label>Track <select id="kind"><option value="circuit">Circuit (round a settlement)</option><option value="p2p">Point to point</option><option value="built">BUILT raceway (raised deck, fork, jump, hazards)</option><option value="tube">TUBE (generated: tubes, half-pipes, loop, corkscrew, power-ups; rivals 0 = time trial)</option><option value="tube:lava-noodle">TUBE: LAVA NOODLE (the Blender ride line, 10.9 km; try world venus)</option><option value="tube:the-plunge">TUBE: THE PLUNGE (Blender ride line, long, 1 lap)</option><option value="tube:the-plunge-short">TUBE: THE PLUNGE SHORT (Blender ride line)</option><option value="water">WATER SURFACE circuit (open sea round an ocean station)</option><option value="water-p2p">WATER SURFACE run (to the drilling rig)</option></select></label>
     <label>System <input id="system" type="text" placeholder="for WATER: a system with an ocean station" value="mw1:-1.-1.-1.0" title="the system id of a settled system with a water world (it has an ocean station): jumped to first"></label>
     <label><input id="storm" type="checkbox"> Storm (rogue swells)</label>
     <label>World <input id="world" type="text" placeholder="first with a settlement" title="a body id in the system: luna, mars, p0 ..."></label>
@@ -51,13 +51,14 @@
     <label>Light <select id="day" title="a built track on the day side or the night side of the world (its lamps and pools show at night)"><option value="">any</option><option value="1">day</option><option value="0">night</option></select></label>
     <label>Craft <select id="craft" title="the craft you drive (the rivals get a mix of the racer, the saucer and the sphere; with the placeholder, all placeholders)"><option value="placeholder">PLACEHOLDER</option><option value="hover-racer" selected>RACER</option><option value="hover-saucer">SAUCER</option><option value="hover-sphere">SPHERE</option></select></label>
     <label>Rivals <input id="rivals" type="number" min="0" max="7" value="3" title="0 is a time trial; the ground tracks take up to 5, a tube up to 7 (its grid has eight places)"></label>
+    <label>Laps <input id="laps" type="number" min="1" max="10" placeholder="track's" title="1 to 10 laps (empty: the track's own count)" style="width:4em"></label>
     <label>Difficulty <select id="difficulty" title="the rivals' skill (RACE DIFFICULTY): the same race, softer or harder rivals"><option value="easy">EASY</option><option value="normal" selected>NORMAL</option><option value="hard">HARD</option></select></label>
     <label>Speed effects <select id="effects"><option value="0">LOW</option><option value="1" selected>MEDIUM</option><option value="2">HIGH</option></select></label>
-    <label>Camera <select id="view"><option value="">behind</option><option value="close">close</option><option value="hood">hood</option><option value="show">model (3/4)</option></select></label>
+    <label>Camera <select id="view"><option value="">behind</option><option value="cockpit">cockpit</option><option value="close">close</option><option value="hood">hood</option><option value="show">model (3/4)</option></select></label>
     <label>Seed <input id="seed" type="text" value="dev"></label>
     <label>Renderer <select id="renderer"><option value="">as set in the game</option><option value="gpu">GPU</option></select></label>
     <label><input id="auto" type="checkbox"> Driver on</label>
-    <button id="start" class="go">Start</button>
+    <button id="start" class="go">Start</button> <button id="full" title="the game full screen (Esc to leave)">Full screen</button>
     <label>Racing hub <select id="hubpage" title="the racing hub (the docked menu's RACING row at a settlement): the ship put on the first settlement's pad with the hub open on this page"><option value="events">events</option><option value="tracks">tracks</option><option value="garage">garage</option><option value="career">career</option><option value="disciplines">disciplines</option><option value="menu">docked menu only</option></select></label>
     <button id="hub" class="go" title="the game reloaded into the racing hub (?racinghub=1&amp;page=...)">Open hub</button>
   </div>
@@ -81,7 +82,7 @@
     $('craft').addEventListener('change', stats);
     // the address's own settings fill the form (?kind=p2p&world=luna&rivals=4&effects=2&seed=x&auto=1&view=close&renderer=gpu&craft=hover-saucer), so a setup can be linked
     const Q = new URLSearchParams(location.search);
-    for (const k of ['kind', 'world', 'craft', 'rivals', 'difficulty', 'effects', 'view', 'seed', 'renderer', 'hazard', 'day', 'system']) if (Q.has(k)) $(k).value = Q.get(k);
+    for (const k of ['kind', 'world', 'craft', 'rivals', 'difficulty', 'effects', 'view', 'seed', 'renderer', 'hazard', 'day', 'system', 'laps']) if (Q.has(k)) $(k).value = Q.get(k);
     if (Q.has('storm')) $('storm').checked = true;
     if (Q.has('auto')) $('auto').checked = true;
     /** The game's address for what the form says (the game's own ?speeder= hooks: src/main.js). */
@@ -93,6 +94,7 @@
       p.set('rivals', String(Math.max(0, Math.min($('kind').value.startsWith('tube') ? 7 : 5, Number($('rivals').value) || 0)))); p.set('difficulty', $('difficulty').value);
       p.set('effects', $('effects').value); p.set('seed', $('seed').value || 'dev');
       if ($('view').value) p.set('view', $('view').value);
+      if ($('laps').value) p.set('laps', String(Math.max(1, Math.min(10, Math.round(+$('laps').value)))));
       if ($('auto').checked) p.set('auto', '1');
       if ($('renderer').value) p.set('renderer', $('renderer').value);
       if ($('hazard').value) p.set('hazard', $('hazard').value);
@@ -102,7 +104,8 @@
     }
     /** The racing hub (src/flight/racinghub.js): the game's own ?racinghub= hook puts the ship on a settlement's pad with the hub open (&built=1: a settlement with a built raceway). */
     $('hub').addEventListener('click', () => { const v = $('hubpage').value, q = new URLSearchParams({ skipmenu: '1', racinghub: v === 'menu' ? 'menu' : '1' }); if (v !== 'menu') q.set('page', v); if ($('world').value) q.set('world', $('world').value); if ($('kind').value === 'built') q.set('built', '1'); frame.src = `../index.html?${q}`; });
-    const start = () => { frame.src = address(); const q = new URLSearchParams(); for (const k of ['kind', 'world', 'craft', 'rivals', 'difficulty', 'effects', 'view', 'seed', 'renderer', 'hazard', 'day', 'system']) if ($(k).value) q.set(k, $(k).value); if ($('auto').checked) q.set('auto', '1'); if ($('storm').checked) q.set('storm', '1'); history.replaceState(null, '', `?${q}`); };
+    $('full').addEventListener('click', () => { const f = $('game'); (f.requestFullscreen || f.webkitRequestFullscreen || (() => {})).call(f); f.focus(); });
+    const start = () => { frame.src = address(); const q = new URLSearchParams(); for (const k of ['kind', 'world', 'craft', 'rivals', 'difficulty', 'effects', 'view', 'seed', 'renderer', 'hazard', 'day', 'system', 'laps']) if ($(k).value) q.set(k, $(k).value); if ($('auto').checked) q.set('auto', '1'); if ($('storm').checked) q.set('storm', '1'); history.replaceState(null, '', `?${q}`); };
     $('start').addEventListener('click', start);
     start(); stats();
     const row = (a, b, cls = '') => `<tr><td>${a}</td><td class="${cls}">${b}</td></tr>`;

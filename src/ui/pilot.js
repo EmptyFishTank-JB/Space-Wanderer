@@ -3636,7 +3636,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (o.hazard === 'lava' || o.hazard === 'chasm') trackSpec.hazard = o.hazard; // (the developer's say of the pit under a built track's bridges and gaps)
     const n = o.rivals == null || o.rivals === '' ? 0 : Math.max(0, Math.min(kind === 'tube' ? 7 : 5, Number(o.rivals))); // (a tube's grid has eight places)
     const m = { id: `dev:${kind}`, kind: 'race', variant: kind, track: trackSpec, practice: n === 0, fee: 0, prizes: [0, 0, 0], rivals: n, issuer: { id: base ? base.id : 'dev', name: base ? base.name : `${body.name} Test Field`, faction: base ? base.faction : null }, title: `Dev ${kind}`, stand: 0 };
-    const why = race.start(m, { dev: true, seed, auto: !!o.auto, view: o.view || undefined, craft: o.craft || undefined, difficulty: o.difficulty || undefined });
+    const why = race.start(m, { dev: true, seed, auto: !!o.auto, view: o.view || undefined, craft: o.craft || undefined, difficulty: o.difficulty || undefined, laps: +o.laps || undefined }); // (laps: the dev page's LAPS, 1 to 10)
     if (!why && o.night != null && race.race) race.race.forceNight = o.night === '1' || o.night === true ? true : o.night === '0' ? false : null; // (night=1: the lamps' pools on the deck whatever the hour)
     return why;
   }
