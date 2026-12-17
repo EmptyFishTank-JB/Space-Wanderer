@@ -88,7 +88,8 @@
     /** The game's address for what the form says (the game's own ?speeder= hooks: src/main.js). */
     function address() {
       const u = new URL('../index.html', location.href), p = u.searchParams;
-      p.set('skipmenu', '1'); p.set('speeder', $('kind').value.split(':')[0]); if ($('kind').value.startsWith('tube:')) p.set('tube', $('kind').value.slice(5)); // (a named tube track: ?tube=lava-noodle)
+      p.set('skipmenu', '1'); p.set('sandbox', '1'); // (a throwaway save: the player's own game is never touched, src/platform.js isSandbox)
+       p.set('speeder', $('kind').value.split(':')[0]); if ($('kind').value.startsWith('tube:')) p.set('tube', $('kind').value.slice(5)); // (a named tube track: ?tube=lava-noodle)
       if ($('world').value.trim()) p.set('world', $('world').value.trim());
       p.set('craft', $('craft').value);
       p.set('rivals', String(Math.max(0, Math.min($('kind').value.startsWith('tube') ? 7 : 5, Number($('rivals').value) || 0)))); p.set('difficulty', $('difficulty').value);
