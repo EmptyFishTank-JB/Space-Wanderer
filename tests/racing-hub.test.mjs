@@ -331,5 +331,5 @@ test('the pointer: rows and tabs and buttons are all recorded for it, and the cr
   assert.equal(out.hits.filter((h) => h.kind === 'row').length, Math.min(4, m.events.length));
   ui.stage = 'craft'; const o2 = check('320', m, ui);
   assert.deepEqual([...new Set(o2.hits.map((h) => h.kind))].sort(), ['cback', 'cgo', 'cpick']);
-  assert.equal(o2.hits.filter((h) => h.kind === 'cpick').length, m.crafts.length);
+  assert.equal(o2.hits.filter((h) => h.kind === 'cpick').length, Math.min(4, m.crafts.length)); // (the craft list shows a window of four rows once there are more craft than that: the four new hulls)
 });

@@ -7,6 +7,10 @@
 import { MODEL as RACER } from './data/hover-racer.js';
 import { MODEL as SAUCER } from './data/hover-saucer.js';
 import { MODEL as SPHERE } from './data/hover-sphere.js';
+import { MODEL as TALON } from './data/hover-talon.js';
+import { MODEL as OUTRIGGER } from './data/hover-outrigger.js';
+import { MODEL as ELEVEN } from './data/hover-eleven.js';
+import { MODEL as PILL } from './data/hover-pill.js';
 
 /** The craft the player can choose, in the order the choice goes round. 'placeholder' is the game's own slab (speedermesh.js). */
 export const CRAFT = [
@@ -14,10 +18,14 @@ export const CRAFT = [
   { id: 'hover-racer', label: 'RACER' },
   { id: 'hover-saucer', label: 'SAUCER' },
   { id: 'hover-sphere', label: 'SPHERE' },
+  { id: 'hover-talon', label: 'TALON' },
+  { id: 'hover-outrigger', label: 'OUTRIGGER' },
+  { id: 'hover-eleven', label: 'ELEVEN' },
+  { id: 'hover-pill', label: 'PILL' },
 ];
 /** The craft a race gives you when you haven't chosen. */
 export const DEFAULT_CRAFT = 'hover-racer';
-const MODELS = { 'hover-racer': RACER, 'hover-saucer': SAUCER, 'hover-sphere': SPHERE };
+const MODELS = { 'hover-racer': RACER, 'hover-saucer': SAUCER, 'hover-sphere': SPHERE, 'hover-talon': TALON, 'hover-outrigger': OUTRIGGER, 'hover-eleven': ELEVEN, 'hover-pill': PILL };
 /** A craft's id from what a person or an address may say ('racer', 'SAUCER', 'hover-saucer', 'placeholder'); the default for anything else. */
 export function craftId(s) {
   const k = String(s ?? '').trim().toLowerCase().replace(/^hover[-_ ]?/, '');
@@ -338,6 +346,11 @@ export const CHASE_LIFT = {
   'hover-racer': { back: 0, up: 1.1 },
   'hover-saucer': { back: 0, up: 1.3 },
   'hover-sphere': { back: -0.12, up: 2.0 },
+  // (the four from the Blender session, no cockpit kits yet: low, long hulls like the racer's, a little more up for the Outrigger's long cabin and the Pill's round back)
+  'hover-talon': { back: 0, up: 1.1 },
+  'hover-outrigger': { back: 0.05, up: 1.3 },
+  'hover-eleven': { back: 0, up: 1.1 },
+  'hover-pill': { back: 0, up: 1.5 },
 };
 /**
  * The chase camera's hint from a craft's chase landmark (m behind and above its origin): how much to scale the speed-feel camera's distance behind

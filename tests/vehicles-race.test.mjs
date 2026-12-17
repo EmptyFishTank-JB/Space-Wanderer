@@ -204,8 +204,9 @@ test('the craft choice: yours as asked, the placeholder by default for a session
   assert.equal(session(undefined).craft, 'placeholder'); assert.equal(session('nonsense').craft, 'placeholder');
   for (const c of IDS) { const rs = session(c); assert.equal(rs.craft, c); assert.equal(rs.race.player.craft, c); }
   for (const seed of ['a', 'b', 'c', 'd', 'e', 'f', 'g']) {
-    const list = [0, 1, 2, 3, 4].map((i) => rivalCraft(i, 'hover-racer', seed));
-    assert.deepEqual(list, [0, 1, 2, 3, 4].map((i) => rivalCraft(i, 'hover-saucer', seed)), 'the same whichever the player has');
+    // (seven rivals, a full round of the mix: there are seven craft in it now, so five would not hold both)
+    const list = [0, 1, 2, 3, 4, 5, 6].map((i) => rivalCraft(i, 'hover-racer', seed));
+    assert.deepEqual(list, [0, 1, 2, 3, 4, 5, 6].map((i) => rivalCraft(i, 'hover-saucer', seed)), 'the same whichever the player has');
     assert.ok(list.includes('hover-racer') && list.includes('hover-saucer'), `seed ${seed}: ${list}`);
     for (let i = 1; i < list.length; i++) assert.notEqual(list[i], list[i - 1], 'alternating');
   }

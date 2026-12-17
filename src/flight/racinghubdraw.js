@@ -309,11 +309,17 @@ function turntable(ctx, r, t) {
   pixelEllipse(ctx, C.dim2, cx, cy, rx, ry, 0.9); pixelEllipse(ctx, C.red, cx, cy, rx - 4, Math.max(1, ry - 2), 0.7);
   const a = t * 0.55; rect(ctx, C.yellow, cx + Math.round(Math.cos(a) * rx), cy + Math.round(Math.sin(a) * ry), 2, 2);
 }
+/** How many craft rows a list shows at once (the garage page and the craft stage), and the first row shown for a pick: the pick stays in the window. */
+const CRAFT_ROWS = 4;
+const windowTop = (sel, n) => Math.max(0, Math.min(sel - 2, n - CRAFT_ROWS));
 function pageGarage(ctx, io, ui, m, t) {
   const cr = m.crafts, sel = pickOf(ui, m), cur = cr[sel], RH = 15;
-  card(ctx, COL.l.x, 32, COL.l.w, 89, 'CRAFT FOR HIRE', io, `${cr.length}`);
+  card(ctx, COL.l.x, 32, COL.l.w, 89, 'CRAFT FOR HIRE', io, `${sel + 1}/${cr.length}`);
+  // (five rows to a page: the list scrolls with the pick, the rows after the fourth craft's moved up; the own-speeder row is the page's last)
+  const top = windowTop(sel, cr.length);
   cr.forEach((c, i) => {
-    const y = 43 + i * RH, on = i === sel, hov = ui.hover && ui.hover.kind === 'row' && ui.hover.i === i;
+    if (i < top || i >= top + CRAFT_ROWS) return;
+    const y = 43 + (i - top) * RH, on = i === sel, hov = ui.hover && ui.hover.kind === 'row' && ui.hover.i === i;
     rowGround(ctx, 6, y, 142, RH - 1, on, hov);
     T(ctx, io, c.label, 12, y + 1, 84, on ? C.white : C.dim);
     if (c.selected) T(ctx, io, 'NEXT RACE', 144 - 40, y + 1, 40, C.green, 1, true);
@@ -322,7 +328,7 @@ function pageGarage(ctx, io, ui, m, t) {
     if (on) offer(io, [6, y, 142, RH - 1], [textBox(c.label, 12, y + 2)], [4, 32, 146, 89]);
   });
   // (a speeder of your own, kept in the ship, is still to come: TODO)
-  const y = 43 + cr.length * RH;
+  const y = 43 + Math.min(cr.length, CRAFT_ROWS) * RH;
   rect(ctx, C.card, 6, y, 142, RH - 1, 0.5); hazard(ctx, 6, y + RH - 2, 142, 1, 0.3);
   T(ctx, io, 'YOUR OWN SPEEDER', 12, y + 1, 100, C.dim2); T(ctx, io, 'COMING', 144 - 24, y + 1, 24, C.dim2, 1, true); T(ctx, io, 'CARRIED IN THE SHIP', 12, y + 7, 130, C.dim2);
   card(ctx, COL.l.x, 124, COL.l.w, 39, null, io);
@@ -417,10 +423,12 @@ function craftStage(ctx, io, ui, m, t) {
   const x = 30, y = 36, w = 260, h = 118, ev = m.events[pickOf({ ...ui, page: EVENTS }, m)];
   rect(ctx, C.card, x, y, w, h, 0.99); frame(ctx, C.red, x, y, w, h, 1);
   rect(ctx, C.red, x, y, w, 11); slant(ctx, C.redD, x + w - 90, y, 94, 11, 6);
-  strong(ctx, io, 'CHOOSE YOUR CRAFT', x + 6, y + 3, 120, C.white);
+  strong(ctx, io, `CHOOSE YOUR CRAFT ${ui.pick + 1}/${m.crafts.length}`, x + 6, y + 3, 120, C.white);
   if (ev) T(ctx, io, ev.kind, x + w - 86, y + 3, 80, C.yellow, 1, true);
+  const top = windowTop(ui.pick, m.crafts.length); // (four rows to a window, as the blurb stands under them)
   m.crafts.forEach((c, i) => {
-    const yy = y + 15 + i * 14, on = i === ui.pick, hov = ui.hover && ui.hover.kind === 'cpick' && ui.hover.i === i;
+    if (i < top || i >= top + CRAFT_ROWS) return;
+    const yy = y + 15 + (i - top) * 14, on = i === ui.pick, hov = ui.hover && ui.hover.kind === 'cpick' && ui.hover.i === i;
     rowGround(ctx, x + 4, yy, 82, 13, on, hov);
     T(ctx, io, c.label, x + 10, yy + 4, 52, on ? C.white : C.dim);
     if (c.selected) T(ctx, io, 'LAST', x + 82 - 20, yy + 4, 20, C.green, 1, true);

@@ -35,9 +35,13 @@ export const DISCIPLINES = [
 /** What each craft is, in words that match its bars (craftBars). hire: what it costs to hire for a race beyond the entry (cr): none now, the entry covers a hired speeder. */
 export const CRAFT_INFO = {
   placeholder: { blurb: 'The old hire slab, a flat tile of a hull. Steady, plain, middling at everything.', hire: 0 },
-  'hover-racer': { blurb: 'Twin-engine racer: fastest on the straights, hardest boost, but heavy and slow off the line.', hire: 0 },
+  'hover-racer': { blurb: 'Twin-engine racer: fast on the straights, hardest boost, but heavy and slow off the line.', hire: 0 },
   'hover-saucer': { blurb: 'Round and sure-footed. Turns well, and nothing else stands out.', hire: 0 },
   'hover-sphere': { blurb: 'A light canopied pod: quick off the line, best round bends, low top speed, short boost.', hire: 0 },
+  'hover-talon': { blurb: 'Two long prongs: fast and precise, firm grip and quick to steer, but it takes a wide line round a bend.', hire: 0 },
+  'hover-outrigger': { blurb: 'A cabin towed behind two huge engines: the hardest pull and the top speed, but heavy and slow to turn.', hire: 0 },
+  'hover-eleven': { blurb: 'Number 11, the all-rounder: grips well, drifts well, no weak spot and no standout.', hire: 0 },
+  'hover-pill': { blurb: 'A sturdy capsule: slow off the line, very fast once it runs, and it shoves rivals aside.', hire: 0 },
 };
 
 const KIND_LABEL = { circuit: 'CIRCUIT', p2p: 'RUN', trial: 'TIME TRIAL', built: 'BUILT RACEWAY', tube: 'TUBE TRIAL' };

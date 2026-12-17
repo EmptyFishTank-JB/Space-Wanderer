@@ -58,6 +58,7 @@ export const SPEEDER = {
  *  - placeholder: the all-rounder, middle in everything.
  *  - hover-racer (twin hull, 10.9 m, six thrusters): the highest top speed and the strongest boost, heavy, a wide turn, steady at speed, grips on the straights.
  *  - hover-saucer (a disc, 10.7 m, four thrusters): grippy and balanced, a drift that holds and pays well, medium speed, sturdy in a knock.
+ *  - the four newer ones (talon, outrigger, eleven, pill) are described by their rows below.
  *  - hover-sphere (a 3.8 m ball, nine thrusters, light): the quickest to pick up speed and the sharpest to turn, the lowest top speed, pushed about by a knock, a twitchy drift.
  * They are tuned so no craft is more than a few percent quicker round a lap (tests: vehicles-race); the AI's line and braking take them from s.P.
  */
@@ -65,6 +66,15 @@ export const HANDLING = {
   placeholder: {},
   'hover-racer': { top: 1.03, thrust: 0.9, boostThrust: 1.14, boostUse: 1.0, boostRecharge: 0.9, boostDelay: 1.1, turn: 0.76, latMax: 0.96, grip: 1.12, driftGrip: 1.0, driftTurn: 0.9, miniTime: 1.1, hoverK: 1.2, hoverC: 1.25, mass: 1.7, restitution: 0.75, knockLoss: 0.8, bank: 0.7, steerRate: 0.75, brake: 0.9, crashSpeed: 1.1, crashHull: 0.85 },
   'hover-saucer': { top: 1.0, thrust: 1.0, boostThrust: 1.0, boostUse: 0.95, boostRecharge: 1.05, boostDelay: 0.95, turn: 1.02, latMax: 1.08, grip: 1.2, driftGrip: 0.95, driftTurn: 1.12, driftBleed: 0.7, miniTime: 0.75, miniThrust: 1.2, hoverK: 1.0, hoverC: 1.0, mass: 1.35, restitution: 0.6, knockLoss: 0.65, bank: 1.0, steerRate: 1.0, brake: 1.0, crashSpeed: 1.25, crashHull: 0.7 },
+  // the four from the Blender session (no cockpit kits yet), each with something the others lack and a price for it:
+  //  - hover-talon: fast and precise (quick steering, firm grip) but a wide turn; middling weight, light boost.
+  'hover-talon': { top: 1.02, thrust: 0.98, boostThrust: 1.05, boostUse: 1.05, boostRecharge: 1.0, boostDelay: 1.0, turn: 0.85, latMax: 1.0, grip: 1.2, driftGrip: 1.05, driftTurn: 0.95, miniTime: 1.0, hoverK: 1.1, hoverC: 1.1, mass: 1.2, restitution: 0.65, knockLoss: 0.75, bank: 0.85, steerRate: 1.25, brake: 1.0, crashSpeed: 1.0, crashHull: 0.9 },
+  //  - hover-outrigger: the strongest pull and the highest top speed, very heavy, slow to turn and to steer, brakes late.
+  'hover-outrigger': { top: 1.05, thrust: 1.1, boostThrust: 1.0, boostUse: 1.1, boostRecharge: 0.85, boostDelay: 1.15, turn: 0.64, latMax: 0.9, grip: 1.0, driftGrip: 0.9, driftTurn: 0.8, miniTime: 1.2, hoverK: 1.3, hoverC: 1.3, mass: 2.0, restitution: 0.65, knockLoss: 0.6, bank: 0.55, steerRate: 0.6, brake: 0.8, crashSpeed: 1.15, crashHull: 0.8 },
+  //  - hover-eleven: the all-rounder: a little over the placeholder in grip and drift, nothing extreme, a modest top speed.
+  'hover-eleven': { top: 0.99, thrust: 1.02, boostThrust: 1.03, boostUse: 1.0, boostRecharge: 1.05, boostDelay: 0.95, turn: 1.0, latMax: 1.08, grip: 1.3, driftGrip: 1.1, driftTurn: 1.05, driftBleed: 0.85, miniTime: 0.9, miniThrust: 1.1, hoverK: 1.0, hoverC: 1.0, mass: 1.2, restitution: 0.6, knockLoss: 0.7, bank: 1.0, steerRate: 1.0, brake: 1.0, crashSpeed: 1.1, crashHull: 0.85 },
+  //  - hover-pill: heavy and sturdy, shoves the others aside and keeps its speed in a knock, slow off the line, very fast once it runs (the best top speed bar the Outrigger's, a long boost), slow to turn.
+  'hover-pill': { top: 1.04, thrust: 0.7, boostThrust: 1.12, boostUse: 0.9, boostRecharge: 0.95, boostDelay: 1.05, turn: 0.8, latMax: 0.95, grip: 1.05, driftGrip: 0.95, driftTurn: 0.85, miniTime: 1.15, hoverK: 1.25, hoverC: 1.2, mass: 2.3, restitution: 0.5, knockLoss: 0.35, bank: 0.6, steerRate: 0.7, brake: 0.85, crashSpeed: 1.3, crashHull: 0.6 },
   'hover-sphere': { top: 0.975, thrust: 1.25, boostThrust: 1.1, boostUse: 1.1, boostRecharge: 1.2, boostDelay: 0.85, turn: 1.4, latMax: 1.15, grip: 1.25, driftGrip: 1.5, driftTurn: 1.35, driftBleed: 1.2, miniTime: 0.9, miniThrust: 1.0, hoverK: 0.9, hoverC: 0.8, mass: 0.5, restitution: 1.3, knockLoss: 1.1, bank: 1.4, steerRate: 1.6, brake: 1.1, crashSpeed: 0.9, crashHull: 1.2 },
 };
 const handlingCache = new Map();
