@@ -43,7 +43,7 @@ test('the gates and the grid are the file\'s: every gate where and as it says, t
   assert.equal(tr.gates.length, COURSE.gates.length);
   COURSE.gates.forEach((g, k) => {
     const t = tr.gates[k], p = tr.pts[t.i];
-    assert.deepEqual([t.k, t.x, t.y, t.hd, t.hw, t.role], [g.k, g.x, g.y, g.hd, g.halfWidth, g.role]);
+    assert.deepEqual([t.k, t.x, t.y, t.hd, t.role], [g.k, g.x, g.y, g.hd, g.role]); assert.ok(t.hw >= g.halfWidth); // (edited: a gate now counts across its whole structure, gateSpan, never less than the file's halfWidth; tests/gate-span.test.mjs)
     assert.ok(Math.hypot(p.x - g.x, p.y - g.y) < TRACK.lineStep, `gate ${k} sits on the line`);
   });
   assert.ok(tr.gates[0].start && tr.gates[0].role === 'start');

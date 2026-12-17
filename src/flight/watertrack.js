@@ -19,7 +19,7 @@ const TAU = Math.PI * 2;
 /** The water course's numbers. */
 export const WATER = {
   spacing: [480, 640], // between gates on a circuit, m
-  halfWidth: 14, // a gate counts within this far of its middle, m (the ring is 15 m across)
+  halfWidth: 20, // a gate counts within this far of its middle, m: the whole structure (the ring's frame reaches 19.6 m out, the arch's pontoons 19.1 m), so passing near its ends still counts
   circuitLength: [3300, 5600],
   keepStation: 360, // the least the line comes to the station's middle, m
   keepLeg: 75, // ...and to a column of the rig
@@ -185,7 +185,7 @@ export function waterTrack(body, base, kind, seed, storm = false) {
       for (const b of tr.buoys) b.i = (b.i - shift + n) % n;
       for (const q of tr.posts) q.i = (q.i - shift + n) % n;
     }
-  } else { const last = tr.gates[tr.gates.length - 1]; last.style = 'arch'; last.finish = true; last.hw = 14; }
+  } else { const last = tr.gates[tr.gates.length - 1]; last.style = 'arch'; last.finish = true; last.hw = WATER.halfWidth; }
   tr.gates[0].style = 'arch'; tr.gates[0].start = true;
   markGates(tr);
   tr.slots = gridOf(tr);
@@ -215,6 +215,8 @@ export const waterFileInfo = (id) => { const E = files.get(id); return E ? { nam
 export const waterFilePlacings = (id) => (files.get(id) || {}).placings || null;
 
 /** A water course made from a file: its line resampled to TRACK.lineStep, its gates and slots as given; no rocks, buoys, posts or gate meshes of its own (the pieces are all of that), and the pieces' footprints the obstacles. */
+/** How far across a file course's gate counts: the whole structure's half span (its piece's bounds across the way, +Y), never less than the file's own halfWidth. */
+export const gateSpan = (g, table) => { const P = table && (table.pieces || table)[g.prop], b = P && P.bounds; return Math.max(g.halfWidth || 0, b ? Math.max(Math.abs(b[0][1]), Math.abs(b[1][1])) : 0); };
 export function waterFileTrack(body, base, id) {
   const E = files.get(id);
   if (!E) return null;
@@ -223,7 +225,7 @@ export function waterFileTrack(body, base, id) {
   const nearest = (x, y) => { let b = 0, bd = Infinity; pts.forEach((p, i) => { const d = (p.x - x) ** 2 + (p.y - y) ** 2; if (d < bd) { bd = d; b = i; } }); return b; };
   const tr = { kind: 'circuit', seed: id, siteName: base.name, bodyId: body.id, nb: base.nb, frame: F, pts, length: line.length, laps: C.laps || 2, water, storm: false, discipline: 'water', hazardKind: 'swell', file: id };
   tr.ground = (x, y) => water.h(x, y, water.now);
-  tr.gates = C.gates.map((g) => { const i = nearest(g.x, g.y); return { k: g.k, i, x: g.x, y: g.y, hd: g.hd, s: pts[i].s, g: 0, style: /ring/.test(g.prop) ? 'ring' : 'arch', hw: g.halfWidth, role: g.role, prop: g.prop, ...(g.role === 'start' ? { start: true } : {}) }; });
+  tr.gates = C.gates.map((g) => { const i = nearest(g.x, g.y); return { k: g.k, i, x: g.x, y: g.y, hd: g.hd, s: pts[i].s, g: 0, style: /ring/.test(g.prop) ? 'ring' : 'arch', hw: gateSpan(g, E.table), role: g.role, prop: g.prop, ...(g.role === 'start' ? { start: true } : {}) }; });
   tr.gateCount = tr.gates.length;
   tr.buoys = []; tr.posts = []; tr.rocks = [];
   tr.slots = C.slots.map((q) => ({ x: q.x, y: q.y, psi: q.psi }));
