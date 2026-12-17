@@ -38,6 +38,8 @@ export const levelOf = (v) => LEVEL[SPEED_LEVELS.includes(v) ? v : SPEED_DEFAULT
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 
+/** How much of the shake each camera takes: the cockpit only a tenth (the user: the inside view was far too turbulent to drive from), the hood a little less than the chase. */
+export const VIEW_SHAKE = { cockpit: 0.1, hood: 0.7 };
 /** The state the effects keep between frames (eased values, the boost's kick, the knocks' shake). */
 export function newFx() {
   return { fov: FX.fov.base, back: FX.cam.back, up: FX.cam.up, boostK: 0, overK: 0, kick: 9, impulse: 0, acc: 0, hitSeen: -9, t: 0, out: null, wasBoost: false, landed: 0 };
@@ -81,7 +83,7 @@ export function stepFx(fx, s, dt, o = {}) {
   s.landed = 0;
   fx.impulse *= Math.exp(-dt / 0.45);
   const Sh = FX.shake;
-  const amp = (Sh.rest + Sh.speed * Math.pow(clamp(u, 0, 1.4), 1.6) + Sh.rough * clamp(s.rough * 0.6, 0, 1) * clamp(u * 1.4, 0, 1) + Sh.boost * fx.boostK + Sh.knock * fx.impulse + FX.over.shake * OV) * L.shake * (view === 'hood' ? 0.7 : 1);
+  const amp = (Sh.rest + Sh.speed * Math.pow(clamp(u, 0, 1.4), 1.6) + Sh.rough * clamp(s.rough * 0.6, 0, 1) * clamp(u * 1.4, 0, 1) + Sh.boost * fx.boostK + Sh.knock * fx.impulse + FX.over.shake * OV) * L.shake * (VIEW_SHAKE[view] ?? 1);
   const [h1, h2, h3] = Sh.hz, t = fx.t, T = 6.2832;
   const shake = [amp * (Math.sin(T * h1 * t) * 0.6 + Math.sin(T * h2 * t + 1.3) * 0.4), amp * (Math.sin(T * h2 * t + 0.4) * 0.5 + Math.sin(T * h3 * t + 2.1) * 0.5), amp * (Math.sin(T * h1 * t + 2.2) * 0.5 + Math.sin(T * h3 * t) * 0.5)];
   // the lens
