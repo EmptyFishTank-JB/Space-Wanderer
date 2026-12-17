@@ -30,6 +30,7 @@ import { p2pPairs, circuitLengthFor, rngOf } from './racetrack.js';
 import { prizesFor } from './race.js';
 import { lavaWorld } from './builttrack.js';
 import { tubeFileIds } from './tubetrack.js';
+import { waterFileIds, waterFileInfo } from './watertrack.js';
 import { seaState, beaufortOf } from './sea.js';
 
 const BOARD_S = 4 * 3600; // a fresh board every four hours
@@ -233,6 +234,12 @@ function waterWork(scene, port, base, body, mt, period) {
   if (stormAt(scene, base, period)) {
     const storm = { ...circuit, seed: `${base.id}:storm:${period}`, storm: true }, kmS = waterKm(storm.seed);
     out.push(mkRace('circuit', storm, kmS * 3, 1.5, `Water race: the ${port.name} STORM regatta`, `A regatta with the sea up: rogue swells run through the course, big crests that throw a craft into the air and bury it. ${3} laps of ${kmS.toFixed(1)} km. A dearer entry, a tougher field.`));
+  }
+  // a course made from a file (the trackside kit: Harbor Run), once the game has loaded it (main.js): a race with a field, and a free time trial on it
+  for (const file of waterFileIds()) {
+    const I = waterFileInfo(file), track = { kind: 'water', shape: 'circuit', seed: `${base.id}:${file}`, baseId: base.id, file }, fee = feeOf(I.km * I.laps, 1.3), prizes = prizesFor(fee);
+    out.push(mk('circuit', { id: `${port.id}:${period}:wrace-${file}`, venue: `${port.id}:water:${file}`, track, fee, prizes, reward: prizes[0], rivals: 3 + Math.floor(r(11) * 3), title: `Water race: ${I.name}`, text: `${I.laps} laps of ${I.name}, ${I.km.toFixed(1)} km on the open sea round ${port.name}, laid out with gantries, tubes, covers and floating walls. Entry ${fee.toLocaleString('en-US')} CR; prizes ${prizes.map((p) => p.toLocaleString('en-US')).join(', ')}.` }));
+    out.push({ ...mk('trial', { id: `${port.id}:wtrial-${file}`, track, fee: 0, prizes: [0, 0, 0], reward: 0, practice: true, rivals: 0, title: `Time trial: ${I.name}`, text: `Free practice on ${I.name} at ${port.name}: a hired speeder, the sea to yourself. Your best time is kept.` }), deadline: mt + 1e9 });
   }
   out.push({ ...mk('trial', { id: `${port.id}:wtrial`, track: circuit, fee: 0, prizes: [0, 0, 0], reward: 0, practice: true, rivals: 0, title: `Time trial: ${port.name} regatta course`, text: `Free practice on the ${port.name} regatta course: a hired speeder, the sea to yourself, no entry and no prize. Your best time is kept.` }), deadline: mt + 1e9 });
   return out;

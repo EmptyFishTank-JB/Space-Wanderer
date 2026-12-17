@@ -26,6 +26,12 @@ import { newOccupants, occupantModels, controlsOf, interiorRacers } from './occu
 import * as WM from './watermesh.js';
 import { SMOKE, newSmoke, smokeRecord } from './race-smoke.js';
 import { roguesNear, crestLine, rogueHeight } from './watersurface.js';
+import { Kit, startLights } from './trackside.js';
+import { waterFilePlacings } from './watertrack.js';
+
+/** The trackside kit's pieces for a course file: one kit a course, its files fetched (lazily: only when a card frame first wants them) the first time a race on it draws. */
+const kits = new Map();
+const kitOf = (id, P) => { if (!kits.has(id)) kits.set(id, new Kit(P.ids, (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.json(); }))); return kits.get(id); };
 
 const D2R = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -304,7 +310,7 @@ export class RaceSession {
       out.push({ id: `race:post${i}`, mesh: 'built', poly: WM.postMesh(dx * dx + dy * dy > LOD_M * LOD_M ? 1 : 0), ...at(b.x, b.y, 0), fr: this.fr, burn: false, noShadow: true, sun: 1, ...(night ? {} : { amb: 0.9 }) });
     }
     const G = tr.grid;
-    if (G && Math.hypot(G.x - s.x, G.y - s.y) < 700) out.push({ id: 'race:grid', mesh: 'built', poly: WM.gridMesh(G.len, G.wid, Math.hypot(G.x - s.x, G.y - s.y) > 300 ? 1 : 0, this.startLit || 0), ...at(G.x, G.y, G.hd), fr: this.fr, burn: false, noShadow: true, sun: 1 });
+    if (G && !(tr.file && this.gpuTrack) && Math.hypot(G.x - s.x, G.y - s.y) < 700) out.push({ id: 'race:grid', mesh: 'built', poly: WM.gridMesh(G.len, G.wid, Math.hypot(G.x - s.x, G.y - s.y) > 300 ? 1 : 0, this.startLit || 0), ...at(G.x, G.y, G.hd), fr: this.fr, burn: false, noShadow: true, sun: 1 });
     if (S.rogue) {
       const R = S.rogue, psi = Math.atan2(R.dir[1], R.dir[0]), v0 = Math.round((-s.x * R.dir[1] + s.y * R.dir[0]) / 90) * 90;
       for (const q of roguesNear(R, s.x, s.y, t, 700)) {
@@ -367,6 +373,10 @@ export class RaceSession {
     const roll = fx.roll + fx.rot;
     upv = v3.add(v3.mul(upv, Math.cos(roll)), v3.mul(rr, Math.sin(roll)));
     const r2 = v3.norm(v3.cross(f, upv));
+    { // the camera in the track's own frame (x east, y north, z up over the sea's sphere), for the trackside pieces the card draws (propsHand)
+      const eL = F.local(eye), upL = F.dir(eL[0], eL[1]), L = (v) => [v3.dot(v, F.e1), v3.dot(v, F.e2), v3.dot(v, upL)];
+      this.camLocal = { eye: [eL[0], eL[1], (v3.len(eye) - R) * 1000], f: L(f), r: L(r2), u: L(upv), up: upL };
+    }
     const sc = this.scene, fr = this.fr;
     const cam = { p: toWorld(sc, fr, eye), f: dirToWorld(sc, fr, f), r: dirToWorld(sc, fr, r2), u: dirToWorld(sc, fr, upv) };
     const sp = this.pose(s);
@@ -374,7 +384,22 @@ export class RaceSession {
     this.cam = cam; this.fovRad = fx.fov * D2R;
     this.eyeLocal = F.local(eye);
     const hud = this.hudData(), models = this.models(hood && !cockpit, cockpit, hud), rocks = this.rocks(), lamps = this.lamps();
-    return { cam, fov: fx.fov * D2R, models, track: this.trackHand || undefined, rocks, lamps, speedCues: this.cues(cam, s, fx), craft, post: { blur: fx.blur, caK: fx.caK, vig: fx.vig, flash: fx.flash }, fx, hud };
+    return { cam, fov: fx.fov * D2R, models, track: this.trackHand || undefined, props: this.propsHand(cam), rocks, lamps, speedCues: this.cues(cam, s, fx), craft, post: { blur: fx.blur, caK: fx.caK, vig: fx.vig, flash: fx.flash }, fx, hud };
+  }
+  /**
+   * What the card draws of a course made from a file (trackside.js): the placings, the camera and the sun in the track's frame, the swell, the start's lights. Null until the kit's files are in
+   * (they are fetched the first card frame that wants them), on a course without a file, or where the card does not draw the track (the processor draws the gates as it always did).
+   */
+  propsHand(cam) {
+    const tr = this.track, S = this.sea, L = this.camLocal;
+    if (!tr.file || !this.gpuTrack || !L) return null;
+    const P = waterFilePlacings(tr.file);
+    if (!P) return null;
+    const kit = this.kit || (this.kit = kitOf(tr.file, P));
+    if (typeof fetch === 'function') kit.start();
+    if (!kit.ready()) return null;
+    const F = this.frame, night = this.nightNow(), d = v3.norm(v3.mul(cam.p, -1)), W3 = (v) => dirToWorld(this.scene, this.fr, v), sun = [v3.dot(d, W3(F.e1)), v3.dot(d, W3(F.e2)), v3.dot(d, W3(L.up))];
+    return { id: tr.file, P, kit, eye: L.eye, f: L.f, r: L.r, u: L.u, sun, sunK: night ? 0.12 : 1, amb: night ? 0.3 : 0.42, lit: startLights(this.race.phase, this.race.t, RACE.countdown), arm: 0, sea: (x, y) => S.h(x, y, S.now) };
   }
   models(hideOwn, cockpitView = false, hud = null) {
     const out = [], tr = this.track, race = this.race;
@@ -406,6 +431,7 @@ export class RaceSession {
     this.nextK = nk; this.startLit = lit; // (the water course's marks: the next gate's checkpoint towers glow, the grid's start lights)
     const near = (g) => Math.hypot(g.x - this.speeder.x, g.y - this.speeder.y) < 3200;
     for (const g0 of tr.gates) {
+      if (tr.file && this.gpuTrack) break; // (a course from a file: its gates are the kit's pieces, drawn by the card: trackside.js)
       for (const alt of g0.alt ? [false, true] : [false]) {
         const g = alt ? { ...g0.alt, k: g0.k } : g0;
         if (!near(g)) continue;
@@ -496,7 +522,7 @@ export class RaceSession {
   rocks() {
     const s = this.speeder, tr = this.track, out = [];
     for (const o of obstaclesNear(tr, s.x, s.y, 900)) {
-      if (o.kind === 'dome' || o.kind === 'leg') continue; // (the settlement draws itself; so does a rig's column)
+      if (o.kind === 'dome' || o.kind === 'leg' || o.box) continue; // (the settlement draws itself; so does a rig's column)
       const g = tr.water ? 0 : (o.g ?? tr.ground(o.x, o.y)), rad = o.r * 1.15;
       out.push({ p: toWorld(this.scene, this.fr, this.frame.point(o.x, o.y, g + rad * 0.4)), r: rad / 1000, seed: o.seed || 1, tint: this.rockTint });
       if (out.length >= 48) break;

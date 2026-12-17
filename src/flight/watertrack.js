@@ -12,6 +12,7 @@ import { makeFrame, rngOf, TRACK, resample, spline, curvature, resetHeading, bui
 import { strHash } from '../render/gfx.js';
 import { waterSurface } from './watersurface.js';
 import { RING, PAD, RIG, rigLegs, padAt } from './oceanstation.js';
+import { placingsOf, solidsOf } from './trackside.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const TAU = Math.PI * 2;
@@ -198,11 +199,48 @@ export function waterTrack(body, base, kind, seed, storm = false) {
   return tr;
 }
 
+// ───────── a course from a file (assets/models/harbor-run/course.json): the line, the gates and the grid are the file's; the pieces along it are the trackside kit's (trackside.js), drawn by the card ─────────
+const files = new Map();
+/** Register a course file by name (a race spec's `file`): course.json parsed, and the pieces' table (data/harbor-run-pieces.json). False if it is not a course. */
+export function registerWaterFile(id, course, table) {
+  if (!course) { files.delete(id); return true; }
+  if (!course.line || !course.gates || !course.slots || !course.props || !table || course.kind !== 'circuit') return false;
+  files.set(id, { course, table, placings: placingsOf(course, table) });
+  return true;
+}
+export const waterFileIds = () => [...files.keys()];
+/** A registered course file's name, length (km) and laps, for the race board. */
+export const waterFileInfo = (id) => { const E = files.get(id); return E ? { name: E.course.name || id, km: E.course.length / 1000, laps: E.course.laps || 2 } : null; };
+/** The course file's placings (trackside.js placingsOf), or null. */
+export const waterFilePlacings = (id) => (files.get(id) || {}).placings || null;
+
+/** A water course made from a file: its line resampled to TRACK.lineStep, its gates and slots as given; no rocks, buoys, posts or gate meshes of its own (the pieces are all of that), and the pieces' footprints the obstacles. */
+export function waterFileTrack(body, base, id) {
+  const E = files.get(id);
+  if (!E) return null;
+  const C = E.course, F = makeFrame(body, base.nb), water = waterSurface(body, base.nb, F, { seed: `${id}:${base.id}`, storm: false }), obstacles = [...seaObstacles(), ...solidsOf(E.placings)];
+  const line = resample(C.line.map(([x, y]) => ({ x, y })), TRACK.lineStep, true), pts = line.pts;
+  const nearest = (x, y) => { let b = 0, bd = Infinity; pts.forEach((p, i) => { const d = (p.x - x) ** 2 + (p.y - y) ** 2; if (d < bd) { bd = d; b = i; } }); return b; };
+  const tr = { kind: 'circuit', seed: id, siteName: base.name, bodyId: body.id, nb: base.nb, frame: F, pts, length: line.length, laps: C.laps || 2, water, storm: false, discipline: 'water', hazardKind: 'swell', file: id };
+  tr.ground = (x, y) => water.h(x, y, water.now);
+  tr.gates = C.gates.map((g) => { const i = nearest(g.x, g.y); return { k: g.k, i, x: g.x, y: g.y, hd: g.hd, s: pts[i].s, g: 0, style: /ring/.test(g.prop) ? 'ring' : 'arch', hw: g.halfWidth, role: g.role, prop: g.prop, ...(g.role === 'start' ? { start: true } : {}) }; });
+  tr.gateCount = tr.gates.length;
+  tr.buoys = []; tr.posts = []; tr.rocks = [];
+  tr.slots = C.slots.map((q) => ({ x: q.x, y: q.y, psi: q.psi }));
+  const g0 = tr.gates[0];
+  tr.grid = { x: tr.slots.reduce((a, q) => a + q.x, 0) / tr.slots.length, y: tr.slots.reduce((a, q) => a + q.y, 0) / tr.slots.length, hd: g0.hd, len: 86, wid: 34 };
+  tr.id = `circuit:water:${body.id}:${base.id}:${id}`;
+  tr.name = C.name || id;
+  tr.obstacles = obstacles; tr.index = buildIndex(obstacles);
+  tr.marks = seaObstacles(); // (for the minimap)
+  return tr;
+}
+
 /** A track from a spec { kind: 'water', shape: 'circuit' | 'p2p', seed, baseId, storm }: the scene's ocean station is the place. Null where there is none. */
 export function waterFromSpec(scene, spec) {
   const base = spec.baseId ? scene.bases.find((b) => b.id === spec.baseId) : scene.bases.find((b) => b.ocean);
   if (!base || !base.ocean) return null;
-  const body = scene.byId[base.bodyId], tr = waterTrack(body, base, spec.shape === 'p2p' ? 'p2p' : 'circuit', spec.seed, !!spec.storm);
+  const body = scene.byId[base.bodyId], tr = spec.file ? waterFileTrack(body, base, spec.file) : waterTrack(body, base, spec.shape === 'p2p' ? 'p2p' : 'circuit', spec.seed, !!spec.storm);
   if (tr && scene.mt != null) { tr.water.t0 = scene.mt; tr.water.now = scene.mt; }
   return tr;
 }

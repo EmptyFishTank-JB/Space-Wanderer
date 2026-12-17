@@ -1,0 +1,76 @@
+{
+ "format": "trackside-materials",
+ "version": 1,
+ "materials": {
+  "AmberGlow": {
+   "color": "#ff951d",
+   "emissive": true
+  },
+  "ClearGlass": {
+   "color": "#c4d7dd",
+   "alpha": 0.16,
+   "doubleSided": true
+  },
+  "Concrete": {
+   "color": "#aaacad"
+  },
+  "ConcreteDark": {
+   "color": "#858689"
+  },
+  "CyanGlow": {
+   "color": "#45ddf9",
+   "emissive": true
+  },
+  "FloodLamp": {
+   "color": "#eff8ff",
+   "emissive": true
+  },
+  "Galvanized": {
+   "color": "#95979a"
+  },
+  "GreenGlow": {
+   "color": "#59f38b",
+   "emissive": true
+  },
+  "Gunmetal": {
+   "color": "#67696e"
+  },
+  "Orange": {
+   "color": "#ef972c"
+  },
+  "Panel": {
+   "color": "#404348"
+  },
+  "Recess": {
+   "color": "#222327"
+  },
+  "RedGlow": {
+   "color": "#ff3f30",
+   "emissive": true
+  },
+  "RedPaint": {
+   "color": "#bf352c"
+  },
+  "Rubber": {
+   "color": "#2d2e30"
+  },
+  "ScreenBack": {
+   "color": "#193c45"
+  },
+  "ScreenGlass": {
+   "color": "#1d2229"
+  },
+  "Solar": {
+   "color": "#273f65"
+  },
+  "Steel": {
+   "color": "#52565b"
+  },
+  "UnlitLens": {
+   "color": "#3c3535"
+  },
+  "White": {
+   "color": "#ced0d2"
+  }
+ }
+}

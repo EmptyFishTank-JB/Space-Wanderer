@@ -1277,7 +1277,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     /** The world from the speeder's camera, drawn as the flight draws it, with the race's own lens, lights, rocks and the dust. */
     drawWorld: (ctx, v) => {
       const c = session.speeder, ms = [...models(null, v.cam.p), ...v.models], ro0 = renderOpts(c, v.cam, ms);
-      const ro = { ...ro0, orbits: false, lamps: [...(ro0.lamps || []), ...v.lamps], rocks: v.rocks, fov: v.fov, speedCues: v.speedCues, vel: c.v, camFrame: c.p, track: v.track || undefined }; // (track: the race's track handed to the card, src/flight/gpu-track.js)
+      const ro = { ...ro0, orbits: false, lamps: [...(ro0.lamps || []), ...v.lamps], rocks: v.rocks, fov: v.fov, speedCues: v.speedCues, vel: c.v, camFrame: c.p, track: v.track || undefined, props: v.props || undefined }; // (props: a course from a file's trackside pieces, drawn by the card, src/flight/trackside.js; track: the race's track handed to the card, src/flight/gpu-track.js)
       spaceView(ctx, ro.post.frame ? { ...ro, post: { ...ro.post, quant: frameQuant(), fx: frameState.fx } } : ro);
     },
     drawHud: (ui, o) => drawHudAny(ui, o),
@@ -3632,7 +3632,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         if (o.day === '1' ? cs > 0.5 : cs < -0.15) { trackSpec.siteSeed = ss; break; }
       }
     }
-    if (kind === 'tube' && o.file) trackSpec.file = String(o.file); // (a named tube track: ?tube=lava-noodle, src/tracks/data)
+    if ((kind === 'tube' || water) && o.file) trackSpec.file = String(o.file); // (a named tube track: ?tube=lava-noodle, src/tracks/data; a water course from a file: ?water=harbor-run, watertrack.js)
     if (o.hazard === 'lava' || o.hazard === 'chasm') trackSpec.hazard = o.hazard; // (the developer's say of the pit under a built track's bridges and gaps)
     const n = o.rivals == null || o.rivals === '' ? 0 : Math.max(0, Math.min(kind === 'tube' ? 7 : 5, Number(o.rivals))); // (a tube's grid has eight places)
     const m = { id: `dev:${kind}`, kind: 'race', variant: kind, track: trackSpec, practice: n === 0, fee: 0, prizes: [0, 0, 0], rivals: n, issuer: { id: base ? base.id : 'dev', name: base ? base.name : `${body.name} Test Field`, faction: base ? base.faction : null }, title: `Dev ${kind}`, stand: 0 };
@@ -6549,7 +6549,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     grantCredits: (n) => { profile.credits = Math.max(profile.credits || 0, Math.floor(n)); save(); return profile.credits; },
     pause: () => hooks.leave(), boardSkiff, boardRover, goOutside: (s) => goOutside(s), enterInterior: (spot) => enterInterior(spot), goConcourse: (s) => goConcourse(s), step, renderer, profile, accept, setTarget, press: onKey,
     /** The speeder races: the race in progress, start one off a board entry or a spec, the frame times (the developer page, tests). */
-    get race() { return race; }, startRace: (m, opts) => race.start(m, opts), devRace: (o) => devRace(o), devOcean: (o) => devOcean(o), get walkUI() { return walk; },
+    get race() { return race; }, get renderer() { return renderer; }, startRace: (m, opts) => race.start(m, opts), devRace: (o) => devRace(o), devOcean: (o) => devOcean(o), get walkUI() { return walk; },
     /** The racing hub: its ops (open, key, click, hover, model), the panel's state, and the developer's way in (?racinghub=1). */
     hub, get hubPanel() { return panel && panel.kind === 'racing' ? panel : null; }, devHub: (o) => devHub(o),
     sound, targetAhead: () => targetAhead(), spawnPirates: (n = 1) => spawnPirates(n), fire: (on) => { mouseDown = on; }, interdict: () => startInterdiction(),
