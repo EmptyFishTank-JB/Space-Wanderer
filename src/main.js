@@ -143,6 +143,7 @@ async function main() {
     const trackFiles = [
     import('./tracks/data/the-plunge.js').then((m) => registerTubeFile('the-plunge', trackJsonOf(m.TRACK), { laps: 1 })).catch(() => {}), // (27 km a lap: one lap by default)
     import('./tracks/data/the-plunge-short.js').then((m) => registerTubeFile('the-plunge-short', trackJsonOf(m.TRACK))).catch(() => {}),
+    import('./tracks/data/grand-circuit.js').then((m) => registerTubeFile('grand-circuit', trackJsonOf(m.TRACK))).catch(() => {}), // (41.5 km a lap: the length's default, 2 laps, about 7 to 8 minutes)
     import('./tracks/data/lava-noodle.js').then((m) => registerTubeFile('lava-noodle', trackJsonOf(m.TRACK))).catch(() => {})
     ]; // (the developer's ?speeder=tube&tube=<file> waits for them: a big module can load after the 1.2 s)
     // the developer's way onto a speeder track: ?speeder=circuit (or p2p) &world=luna &rivals=4 &effects=1 &seed=x &craft=hover-racer|hover-saucer|hover-sphere|placeholder (dev/speeder.html builds these addresses)

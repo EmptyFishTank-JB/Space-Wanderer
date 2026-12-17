@@ -139,6 +139,8 @@ export const NOODLE_VENUE = 'base:real:sol:luna';
 export const noodleVenue = (base, body) => tubeFileIds().includes('lava-noodle') && (lavaWorld(body) || base.id === NOODLE_VENUE); // (only once the game has loaded the track: main.js)
 
 /** Where the Plunge tracks (assets/models/the-plunge*, long: 27.4 km, one lap by default; short: 13.8 km) are raced: Tranquility Base, and a venue in four (the long) or in three (the short) by the settlement's own hash. */
+/** Where the Grand Circuit (assets/models/grand-circuit, 41.5 km a lap over rolling hills, 2 laps, about 7 to 8 minutes) is raced: Tranquility Base, and a venue in five by its hash. */
+export const grandVenue = (base) => tubeFileIds().includes('grand-circuit') && (base.id === NOODLE_VENUE || strHash(`${base.id}:grand-circuit`) % 100 < 20);
 export const plungeVenue = (id, base) => tubeFileIds().includes(id) && (base.id === NOODLE_VENUE || strHash(`${base.id}:${id}`) % 100 < (id === 'the-plunge' ? 25 : 33));
 
 /** Whether a port is a settlement on solid ground with relief: where speeders are hired and raced. */
@@ -198,6 +200,7 @@ export function raceWork(scene, port, mt, period) {
   for (const [id, name, km, laps, long] of [['the-plunge', 'the Plunge', 27.4, 1, true], ['the-plunge-short', 'the Plunge Short', 13.8, 2, false]]) {
     if (plungeVenue(id, base)) out.push(tubeRace(`race-tube-${id}`, { kind: 'tube', seed: `${base.id}:${id}`, baseId: base.id, file: id }, km, laps, `Race: ${name}`, `${name.toUpperCase()} as a race: ${laps === 1 ? 'one lap' : `${laps} laps`} of ${km} km of tube with a long climb and ${long ? 'one great drop of 2,400 m' : 'a drop of 1,200 m'}, on tall pylons, over the ground near ${port.name}. You can set the laps on the racing board.`));
   }
+  if (grandVenue(base)) out.push(tubeRace('race-tube-grand-circuit', { kind: 'tube', seed: `${base.id}:grand-circuit`, baseId: base.id, file: 'grand-circuit' }, 41.5, 2, 'Race: the Grand Circuit', `THE GRAND CIRCUIT as a race: 2 laps of 41.5 km of fast tube over rolling hills near ${port.name}, about 7 to 8 minutes: a great banked bowl, a flyover that climbs round over its own way in, esses, two corkscrews, two hairpins, a ridge and a dip.`));
   return out;
 }
 

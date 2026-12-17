@@ -92,6 +92,15 @@ export function createGamepadRumble(navOf = () => globalThis.navigator, { minGap
  * The browser's platform. env: the globals it reads (a test passes fakes): window, document, navigator, and the
  * localStorage to use.
  */
+/** Whether the page is a developer's sandbox (the dev racer page's launches, ?speeder=..., or ?sandbox=1): the save is kept in memory and thrown away, the player's own untouched. */
+export function isSandbox(env = globalThis) {
+  try {
+    const loc = env.location || (env.window && env.window.location);
+    const q = new URLSearchParams((loc && loc.search) || '');
+    return q.has('speeder') || q.get('sandbox') === '1';
+  } catch { return false; }
+}
+
 export function createWebPlatform(env = globalThis) {
   const win = env.window || (env.document ? env : null);
   const doc = env.document || (win && win.document) || null;
@@ -103,6 +112,8 @@ export function createWebPlatform(env = globalThis) {
   // ── storage ──
   let store = null;
   const probe = () => {
+    // a developer's sandbox (the dev racer page's ?speeder=..., or ?sandbox=1): a throwaway save in memory, so a test race never reads or overwrites the player's own game
+    if (isSandbox(env)) return new MemoryStorage();
     try {
       const ls = env.localStorage !== undefined ? env.localStorage : win && win.localStorage;
       if (!ls) throw new Error('no localStorage');
