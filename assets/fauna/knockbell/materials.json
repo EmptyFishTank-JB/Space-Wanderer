@@ -1,0 +1,118 @@
+{
+  "format": "knockbell-materials",
+  "version": 1,
+  "materials": {
+    "vane": {
+      "label": "Vane",
+      "color": "#6c5d95",
+      "palette": {
+        ".": "#6c5d95"
+      },
+      "tile": [
+        "."
+      ],
+      "tileMeters": 1
+    },
+    "vane_rib": {
+      "label": "VaneRib",
+      "color": "#9589bc",
+      "palette": {
+        ".": "#9589bc"
+      },
+      "tile": [
+        "."
+      ],
+      "tileMeters": 1
+    },
+    "vane_edge": {
+      "label": "VaneEdge",
+      "color": "#b1a4c8",
+      "palette": {
+        ".": "#b1a4c8"
+      },
+      "tile": [
+        "."
+      ],
+      "tileMeters": 1
+    },
+    "vane_under": {
+      "label": "VaneUnder",
+      "color": "#55456c",
+      "palette": {
+        ".": "#55456c"
+      },
+      "tile": [
+        "."
+      ],
+      "tileMeters": 1
+    },
+    "cilia": {
+      "label": "Cilia",
+      "color": "#edad6c",
+      "palette": {
+        ".": "#edad6c"
+      },
+      "tile": [
+        "."
+      ],
+      "tileMeters": 1
+    },
+    "stem": {
+      "label": "Stem",
+      "color": "#ad7650",
+      "palette": {
+        ".": "#ad7650"
+      },
+      "tile": [
+        "."
+      ],
+      "tileMeters": 1
+    },
+    "glow": {
+      "label": "GlowGreen",
+      "color": "#7cffaa",
+      "palette": {
+        ".": "#7cffaa"
+      },
+      "tile": [
+        "."
+      ],
+      "tileMeters": 1,
+      "emissive": true,
+      "tag": "glow"
+    },
+    "antenna": {
+      "label": "Antenna",
+      "color": "#efe2c8",
+      "palette": {
+        ".": "#efe2c8"
+      },
+      "tile": [
+        "."
+      ],
+      "tileMeters": 1
+    },
+    "weight": {
+      "label": "Weight",
+      "color": "#a2694b",
+      "palette": {
+        ".": "#a2694b"
+      },
+      "tile": [
+        "."
+      ],
+      "tileMeters": 1
+    },
+    "crust": {
+      "label": "Crust",
+      "color": "#95694b",
+      "palette": {
+        ".": "#95694b"
+      },
+      "tile": [
+        "."
+      ],
+      "tileMeters": 1
+    }
+  }
+}
