@@ -31,7 +31,7 @@ Costs are agent tokens: **S** about 150k, **M** about 300k, **L** about 500k.
 |---|---|---|
 | B1 People | A `Person` derived from seed, door and slot (name, species, job, home, work, wealth, dialect); persistent named regulars per district (a noodle cook, a fixer, a beat cop); pedestrians as palette-swapped eight-view sprites near, boxes farther; walking the streets on foot | M |
 | B2 Chatter and eavesdropping | Barks, vendor calls, conversations you can stand near and hear, announcements; templates by context with a no-repeat ring, 600+ lines authored as data; dialect through `speech.js`; alien speech needs the translation device (which also turns on translated signs); a babble voice per species, no voice acting | M |
-| B3 Soundscape | Ambient beds by district and hour (market, housing, yard machinery, rain), room tone indoors, muffling through doors, music ducking | S–M |
+| B3 Soundscape (**done 2026-12-18**, README "City sound"; interiors' room tone and door muffling wait for stage E) | Ambient beds by district and hour (market, housing, yard machinery, rain), room tone indoors, muffling through doors, music ducking | S–M |
 | B4 Routines and events | Schedules by role and weather (people shelter under awnings); a seeded event calendar: market days, festivals, protests, police incidents with cordons | M |
 
 ### C. Cyberpunk verticality (about 0.8M)
@@ -85,6 +85,8 @@ A0 → A1 → A2 → A3 → B1 → B2 → B3 → A4 → B4 → C1 → C2 → D1 
 - **No renting** (no apartments to rent or own).
 
 **Stage S, streets with real features: done (2026-12-18).** Built: sidewalks and curbs, zebra crossings and stop lines, lane markings, medians with planting on arterials, curb ramps; grass verges, hedges, street trees by district and climate, planters, parks with paths, a ring, a plaza and a fountain; streetlights with lamp pools (card-only light), benches, bins, litter and bags (by district), bus stops with shelters, vending machines, food stalls and carts with lit signs and steam, bollards, signposts and street names in mixed scripts, hydrants, manholes, utility boxes, parked cars and scooters; people who eat at stalls, queue, sit on benches and lawns, wait for and board timetabled buses (the cars queue behind them), smoke and talk outside doors, look in shop windows, use bins, jog, walk dogs, work as cleaning crews (the litter goes as they pass), unload vans, tend stalls and crowd the clubs at night. See the README, "Streets and street life".
+
+**Stage B3, soundscape: done (2026-12-18).** `src/audio/city-ear.js` reads the sim (districts, hour, height, the cars, buses, monorail, flyers, people, clubs, lamps, signals) and `city-sound.js` plays it: a distant roar from orbit down, beds by district and hour, 24 spatial voices with air absorption, corner occlusion, doppler and HRTF, a street-canyon and a plaza reverb, rain on the `o.post.wet` hook, a limiter, the ambience slider and a music duck. Seven 20 s scenes are rendered and measured (`tools/city-sound-render.mjs`, `docs/cities/sound/`). Not yet heard by a person.
 
 **Stage S, what is left:** trams (rails in an arterial's median, platforms); puddles and wet surfaces wired to a weather state (the hook `o.post.wet` exists, nothing sets it: stage A3); a real collision for the player's ship against towers and props; people who react (step aside, look at the player's rover or ship) and talk (stage B2); pedestrians that board the monorail; a road for the rover to leave the lane; real-card numbers (all costs so far are SwiftShader's); interiors behind the doors (stage E).
 

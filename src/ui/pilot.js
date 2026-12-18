@@ -5786,6 +5786,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       music: held ? {} : musicSituation(), // (held still: only the calm rotation)
     };
     sound.update(su, dt);
+    sound.city(renderer.cityEar && performance.now() - renderer.cityEar.at < 400 && !held ? renderer.cityEar : null, dt, flying === 'ship' || !flying); // (the city's own sound, where one is near: src/audio/city-sound.js)
     const it = session.interdict && !session.interdict.drop ? session.interdict : null;
     feel.frame(su, { flying, shake: me.shake || 0, tug: it ? Math.min(1, 0.4 + it.them) : 0, rover: flying === 'rover' ? { speed: (me.speedRover || 0) * 1000, up: me.u, jolt: me.rockJolt || 0, hit: me.rockHit || 0 } : null }, dt);
     if (flying === 'rover') me.rockJolt = me.rockHit = 0; // (the rocks' knocks are felt once: rockdrive.js)
