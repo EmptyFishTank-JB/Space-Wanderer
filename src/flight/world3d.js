@@ -324,6 +324,15 @@ export const BOULDER_CELL_M = 40;
 const STONY = { rocky: 1, high_metal: 1, metal_rich: 1.1, icy: 0.6, ammonia: 0.5, earth_like: 0.35 };
 /** The rock layers the renderer draws and the touch finds: the grid cell (m), the share of cells holding one, the seed's offset (render.js's layer index times 977), the widest foot's reach (m). */
 const ROCK_LAYERS = { boulder: { cell: BOULDER_CELL_M, dens: 0.32, off: 0, far: 20 }, stone: { cell: 7, dens: 0.45, off: 977, far: 2 } };
+/** Whether the rock of a cell at (lat, lon) is one render.js detail() leaves out: in the sea, or within a city's flat (its streets and blocks). The same test, so what is felt is what is drawn. */
+function rockCleared(body, la, lo) {
+  const cities = body.flats && body.flats.some((fl) => fl.city);
+  if (!cities && !body.seas) return false;
+  const nn = atLatLon(body, la, lo);
+  if (body.seas && body.b.type === 'earth_like' && wetAt(body, nn)) return true; // (render.js detail() reads the sea on a living world only)
+  if (cities) for (const fl of body.flats) if (fl.city && Math.acos(Math.min(1, v3.dot(nn, fl.n))) * body.R < fl.r) return true;
+  return false;
+}
 function layerTop(body, n, kind) {
   if (!body || !body.b || !(body.relief > 0) || body.b.type === 'water_world') return 0;
   const L = ROCK_LAYERS[kind], R0 = body.R, dth = L.cell / 1000 / R0, seed = body.seed || 1, dens = L.dens * (STONY[body.b.type] ?? 0.7);
@@ -336,6 +345,7 @@ function layerTop(body, n, kind) {
       const la = (i + hash(i, j, seed + 11)) * dth, lo = (j + hash(i, j, seed + 12)) * dph;
       const dx = (lon - lo) * R0 * Math.cos(lat) * 1000, dy = (lat - la) * R0 * 1000;
       if (dx * dx + dy * dy > L.far * L.far) continue; // (a rock's widest foot is under 20 m, a stone's under 2: most are nowhere near)
+      if (rockCleared(body, la, lo)) continue; // (none stands in the sea or in a city: render.js detail() draws none there, so none is felt)
       // (the facets of the rock the renderer draws there: rocks.js)
       const t = rockHeight(rockOf(kind, i, j, seed), dx, dy) / 1000;
       if (t > top) top = t;
