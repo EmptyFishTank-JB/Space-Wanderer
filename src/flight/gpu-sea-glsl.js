@@ -7,8 +7,10 @@
 // every constant made from the numbers the processor reads. Depth is the raster's own (1/z in meters, the same encoding every pass of the frame writes: frame.js).
 import { OCEAN_LIB } from './gpu-ocean-glsl.js';
 import { SEA_LAMP } from './lighting.js';
+import { BLACKWATER } from './coast.js';
 import { SH, AN, AN_STRIDE, SEA_VEC4, SFLAG, GRID, NODES, MAX_TRAINS, MAX_ANCHORS } from './gpu-sea.js';
-import { FAR_M } from './sea-draw.js';
+import { FAR_M, STORM_SHAPE } from './sea-draw.js';
+import { STORM_LOOK } from './gpu-storm.js';
 import { NEAR } from '../walk/raster.js';
 import { WATER } from './sea.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
@@ -30,6 +32,11 @@ const DEFS = [
 const WAVES = `
 ${DEFS}
 const float S_TAU = 6.283185307179586;
+const float STORM_U = ${f(BLACKWATER.U)};
+const vec2 STORM_DIR = vec2(${f(Math.cos(BLACKWATER.dir))}, ${f(Math.sin(BLACKWATER.dir))});
+const vec3 FLASH_C = vec3(0.80, 0.90, 1.0);
+float gStorm = 0.0;   // Blackwater's reach at the pixel being shaded (0 elsewhere)
+const float STORM_X = ${f(BLACKWATER.x)}, STORM_Y = ${f(BLACKWATER.y)}, STORM_RX = ${f(BLACKWATER.ax)}, STORM_RY = ${f(BLACKWATER.ay)};
 layout(std140) uniform Sea { vec4 uS[SEA_N]; };
 uniform highp sampler2DArray uWA;   // the wind grids' mips, layer 2 k + c: RGBA32F, h, dh/dx, dh/dy, foam
 uniform highp sampler2DArray uWV;   // the same layers' slopes' hidden variance, R32F
@@ -102,10 +109,23 @@ float sBedAt(vec2 d) {
 }
 vec4 anA(int k, int j) { return uS[SH_AN + k * ANS + j]; }
 // a patch's weight at a plane point d (m from the plane's origin): the corner weights' bilinear over the coarsest grid's span, held at its edge (sea-field.js windAt)
+// Blackwater's reach at a point of the coast's plane (coast.js stormWeight): 1 in its middle, a smoothstep to nothing at its ellipse
+float stormWG(vec2 xy) {
+  float u = (xy.x - STORM_X) / STORM_RX, v = (xy.y - STORM_Y) / STORM_RY, r2 = u * u + v * v;
+  if (r2 >= 1.0) return 0.0;
+  float k = 1.0 - sqrt(r2);
+  return k * k * (3.0 - 2.0 * k);
+}
+// the storm's reach at plane point d (m from the eye's plane's origin) on patch k's own plane
+float anStorm(int k, vec2 d) {
+  vec4 S = anA(k, AN_S), M = anA(k, AN_M);
+  return stormWG(vec2(S.x + M.x * d.x + M.z * d.y, S.y + M.y * d.x + M.w * d.y));
+}
 float anW(int k, vec2 d) {
   vec4 w = anA(k, AN_W), p = anA(k, AN_P);
   float u = clamp((d.x + p.x) * p.z, 0.0, 1.0), v = clamp((d.y + p.y) * p.z, 0.0, 1.0);
-  return (w.x * (1.0 - u) + w.y * u) * (1.0 - v) + (w.z * (1.0 - u) + w.w * u) * v;
+  float r = (w.x * (1.0 - u) + w.y * u) * (1.0 - v) + (w.z * (1.0 - u) + w.w * u) * v;
+  return anA(k, AN_S).z > 0.5 ? r * anStorm(k, d) : r;
 }
 // one patch's trains, moved onto the eye's plane, at a plane point d, read at a texel s: [h, slope east, slope north], unweighted. ko: the depth's cut (openFactor's) on every train the reef does not turn;
 // coast (the eye's own patch on a surveyed coast, d on its grid at g): the long trains as the reef has made them (coastWavesOf: the height by C and S, the wave number by K), uncut
@@ -137,9 +157,22 @@ vec3 sSwellAtD(vec2 d, float foot, float cellFloor, float dep) {
   bool onCoast = coastAt(vec2(uS[SH_PL0].x, uS[SH_PL0].y) + d, g);
   vec3 r = vec3(0.0);
   if (b < 1.0) {
-    for (int k = 0; k < MAXA; k++) { if (k >= K) break; r += sTrainsK(k, d, sN, ko, onCoast && k == a0, g) * (anW(k, d) * (1.0 - b)); }
+    for (int k = 0; k < MAXA; k++) {
+      if (k >= K) break;
+      float wk = anW(k, d);
+      if (wk <= 0.0) continue;
+      bool st = anA(k, AN_S).z > 0.5;
+      r += sTrainsK(k, d, sN, st ? 1.0 : ko, onCoast && k == a0 && !st, g) * (wk * (1.0 - b));
+    }
   }
-  if (b > 0.0) r += sTrainsK(a0, d, sF, 1.0, false, g) * b;
+  if (b > 0.0) {
+    r += sTrainsK(a0, d, sF, 1.0, false, g) * b;
+    // Blackwater's trains past the grids, by the storm's reach alone (sea-draw.js farWaves)
+    for (int k = 0; k < MAXA; k++) {
+      if (k >= K) break;
+      if (anA(k, AN_S).w > 0.5) { float sw = anStorm(k, d); if (sw > 0.0) r += sTrainsK(k, d, sF, 1.0, false, g) * (sw * b); }
+    }
+  }
   return r;
 }
 vec3 sSwellAt(vec2 d, float foot, float cellFloor) { return sSwellAtD(d, foot, cellFloor, sBedAt(d)); }
@@ -182,7 +215,7 @@ void sWindAll(vec2 d, float foot, float ko, out float h, out float sx, out float
   for (int k = 0; k < MAXA; k++) {
     if (k >= K) break;
     float w = anW(k, d) * ko;
-    if (w <= 1e-4) continue;
+    if (w <= 1e-4 || anA(k, AN_S).z > 1.5) continue;
     float ah = 0.0, asx = 0.0, asy = 0.0, avv = 0.0, afo = 0.0;
     sWindC(k, 0, d, foot, ah, asx, asy, avv, afo); sWindC(k, 1, d, foot, ah, asx, asy, avv, afo);
     vec4 M = anA(k, AN_M);
@@ -377,16 +410,22 @@ float foamG(vec2 xy, float foot, float foot0, float fw, float shoreF, float surf
   }
   foam = max(foam, surfV);
   vec4 w = uS[SH_WIND], w2 = uS[SH_WIND2];
-  float streak = w.w;
+  float streak = w.w, spumeK = w2.x, U = w2.y;
+  vec2 wd = w.xy;
+  if (gStorm > 0.0) {
+    // (Blackwater's wind at this pixel: the open sea's toward the storm's by its reach: more and longer streaks, spume torn from the crests, the wind's way turned toward the storm's)
+    U = mix(U, STORM_U, gStorm); streak = smv((U - 6.5) / 5.0); spumeK = smv((U - 16.0) / 6.0);
+    wd = normalize(mix(wd, STORM_DIR, gStorm));
+  }
   if (streak > 0.0) {
-    float U = w2.y, across = -w.y * xy.x + w.x * xy.y, alongW = w.x * xy.x + w.y * xy.y - w.z;
+    float across = -wd.y * xy.x + wd.x * xy.y, alongW = wd.x * xy.x + wd.y * xy.y - w.z;
     float S1 = 14.0 + 1.5 * U, w1 = 0.7 + 0.04 * U, idx = floor(across / S1 + 0.5), dl = abs(across - idx * S1);
     float cover = max(0.0, min(dl + foot0 / 2.0, w1 / 2.0) - max(dl - foot0 / 2.0, -w1 / 2.0)) / max(foot0, 1e-3);
     if (cover > 0.0) foam = max(foam, min(1.0, cover) * streak * 0.45 * smv((detailN(alongW * 0.035 + 149.0, idx * 0.37) - 0.55) / 0.2) * smv(1.5 - foot0 / 6.0));
-    if (w2.x > 0.0) {
+    if (spumeK > 0.0) {
       float S2 = 5.5, w2w = 0.9, i2 = floor(across / S2 + 0.5 + 0.5), d2 = abs(across - (i2 - 0.5) * S2);
       float c2 = max(0.0, min(d2 + foot0 / 2.0, w2w / 2.0) - max(d2 - foot0 / 2.0, -w2w / 2.0)) / max(foot0, 1e-3);
-      if (c2 > 0.0) foam = max(foam, min(1.0, c2) * w2.x * smv((detailN(alongW * 0.012 + 211.0, i2 * 0.41 + 37.0) - 0.3) / 0.2));
+      if (c2 > 0.0) foam = max(foam, min(1.0, c2) * spumeK * smv((detailN(alongW * 0.012 + 211.0, i2 * 0.41 + 37.0) - 0.3) / 0.2));
     }
   }
   return foam;
@@ -499,17 +538,20 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
     float h = sw.x + wh, pe = sw.y + wsx, pn = sw.z + wsy;
     float sx = PL0.z * pe + PL1.x * pn, sy = PL0.w * pe + PL1.y * pn;
     float noSea = 1.0 - min(wsum, 1.0);
-    float sig2 = wvv + noSea * uS[SH_WIND2].w, Uw = uS[SH_WIND2].y, Upix = Uw;
+    gStorm = 0.0;
+    for (int ks = 0; ks < MAXA; ks++) { if (ks >= int(uS[SH_GRID2].z + 0.5)) break; if (anA(ks, AN_S).w > 0.5) gStorm = anStorm(ks, d); }
+    float cm0 = gStorm > 0.0 ? coxMunkG(STORM_U * gStorm + uS[SH_WIND2].y * (1.0 - gStorm)) : uS[SH_WIND2].w;
+    float sig2 = wvv + noSea * cm0, Uw = uS[SH_WIND2].y + (STORM_U - uS[SH_WIND2].y) * gStorm, Upix = Uw;
     vec4 sl;
     if (nvOk) sl = nv; else sl = nearClouds(q, tf, v, u, mu, foot0, fuv);
     float lit = sl.x, mir = sl.y, Ublk = sl.z, mot = sl.w;
     if (rho > S_FAR_M / 3.0) {
       float wF = smv((rho - S_FAR_M / 3.0) / ((S_FAR_M * 2.0) / 3.0));
       Upix += (Ublk - Upix) * wF;
-      sig2 += (coxMunkG(Upix) - uS[SH_WIND2].w) * wF;
+      sig2 += (coxMunkG(Upix) - cm0) * wF;
     }
     sig2 = max(sig2, 0.002);
-    float wcap = (Upix == Uw ? uS[SH_WIND2].z : whitecapCoverG(Upix)) * noSea;
+    float wcap = (Upix == Uw && gStorm <= 0.0 ? uS[SH_WIND2].z : whitecapCoverG(Upix)) * noSea;
     vec3 n = normalize(vec3(u.x - sx, u.y - sy, u.z));
     // the water's own color: deep water's, the floor through it where it's shallow (sea-draw.js near(): the depth is the floor's with the wave's height on it), and the shore's wash and the reef's surf
     float depthM = dep + h, n2w = S_WN * S_WN, cvw = sqrt(max(0.0, 1.0 - (1.0 - mu * mu) / n2w)), csw = sqrt(max(0.0, 1.0 - (1.0 - lamG * lamG) / n2w));
@@ -542,6 +584,16 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
       pool += B.w * lsRange(dl, A.w, 0.3) * cone * clamp(fc, 0.0, 1.0);
     }
     c += S_LAMP_TINT * (S_LAMP_K * pool);
+    // lightning: a stroke lights the sea by its distance from the bolt (the card's own: the processor draws none): a wash on the swell's faces, the crests' glitter, the sky's mirror
+    float fk = uS[SH_STORM2].z;
+    if (fk > 0.01) {
+      vec2 bp = uS[SH_STORM3].xy;
+      vec3 bl = vec3(bp, 500.0) - vec3(q.xy, 0.0);
+      float db = length(bl), att = 0.25 + 0.75 / (1.0 + (db / 2600.0) * (db / 2600.0));
+      vec3 bn = bl / db, hv = normalize(bn - v);
+      float face = max(dot(n, bn), 0.0), spec = pow(max(dot(n, hv), 0.0), 90.0);
+      c += FLASH_C * (fk * att * (26.0 * face + 210.0 * spec + 130.0 * F0));
+    }
     // the sky's clouds in the water, mirrored
     if (mir > 0.0 && F0 > 0.03) {
       float shC = 0.03 + lsSunSoft(L.z), ca = mir * F0 * 0.85;
@@ -718,4 +770,144 @@ void main() {
   oColor = vec4(floor(clamp(col, 0.0, 255.0)) / 255.0, base.a);
   oDepth = zEncode(a > 0.5 ? 1.0 / max(1.0, dist) : 0.0);
   gl_FragDepth = 1e-12;
+}`;
+
+/**
+ * Blackwater's towers, its rain and its lightning, along each pixel's ray (stage 3b, job 3; sea-draw.js stormPixel's march, kept, with the card's own rain and bolt on it). One full-screen pass in
+ * two draws over the frame the sea and the sky left:
+ *   uMode 0  the color, blended onto the frame (alpha: how much of it): the rain's veil (curtains of shafts hanging under the cloud's base, drifting with the wind, the denser the longer the ray is in them,
+ *            each lit by the flash), the tower the ray enters (dark in its body, bright at its sunward tops, lit from inside by a stroke), the haze between, and the bolt (a jagged column from the base to the
+ *            water, a cell wide);
+ *   uMode 1  the tower's depth alone, where it hides what is behind it (the processor's: past half opaque), by the same hit.
+ * A pixel's surface is what the frame already holds there (the ground, a ship) or the mean sea where its ray meets it: nothing past it is drawn.
+ */
+export const SEA_FS_STORM = `${COMMON}${INIT}
+uniform int uMode;
+const float TW_BASE = ${f(STORM_SHAPE.base)}, TW_TOP = ${f(STORM_SHAPE.top)}, TW_AX = ${f(STORM_SHAPE.ax)}, TW_AY = ${f(STORM_SHAPE.ay)};
+const float RAIN_CELL = ${f(STORM_LOOK.rainCell)}, RAIN_TOP = ${f(STORM_LOOK.rainTop)}, RAIN_SLANT = ${f(STORM_LOOK.drift)}, RAIN_WIND = ${f(STORM_LOOK.windDrift)};
+float twTop(vec2 p) { return TW_BASE + (TW_TOP - TW_BASE) * (0.55 + 0.45 * stormAt(p.x * 1.25, p.y * 1.25)) * (0.82 + 0.36 * detailN(p.x / 3100.0 + 17.9, p.y / 3100.0 + 61.3)); }
+// whether a track point (the storm's frame, height z) is inside a tower: its cloud there (0 outside)
+float twInside(vec2 p, float z) {
+  float c = stormAt(p.x, p.y);
+  return c > 0.04 && z > TW_BASE * 0.8 && z < twTop(p) ? c : 0.0;
+}
+// the rain's shafts at a point under the base: curtains a few hundred meters wide that lean downwind and drift (0..1)
+float rainAt(vec2 p, float z, float mt) {
+  vec2 q = (p + STORM_DIR * (z * RAIN_SLANT - mt * RAIN_WIND)) / RAIN_CELL;
+  float n = 0.62 * detailN(q.x + 71.0, q.y + 9.0) + 0.38 * detailN(q.x * 3.1 + 5.0, q.y * 3.1 + 40.0);
+  return smv((n - 0.5) / 0.28);
+}
+// the bolt's lateral jag at a height (m): two octaves of the stroke's own noise
+float boltJag(float z, float n) { return (detailN(z / 120.0 + n * 3.7, n * 1.3 + 0.5) - 0.5) * 260.0 + (detailN(z / 33.0 + n * 7.1, n * 2.9 + 3.5) - 0.5) * 70.0; }
+void main() {
+  seaInit();
+  ivec2 P = ivec2(gl_FragCoord.xy);
+  float W = uS[SH_VIEW].x, Hh = uS[SH_VIEW].y, FOC = uS[SH_VIEW].z, F1 = uS[SH_VIEW].w;
+  float dx = (gl_FragCoord.x - W / 2.0) / FOC, dy = -(gl_FragCoord.y - Hh / 2.0) / FOC;
+  vec3 v0 = uS[SH_CF].xyz + uS[SH_CR].xyz * dx + uS[SH_CU].xyz * dy;
+  float vh = length(v0.xy);
+  if (vh < 1e-6) discard;
+  float H = uS[SH_EYE].x, Rm = uS[SH_EYE].y, curve = uS[SH_EYE].z, mt = uS[SH_CCOL].w;
+  vec4 S0 = uS[SH_STORM], S1 = uS[SH_STORM2], S2 = uS[SH_STORM3];
+  // the surface: what the frame holds here, or the mean sea the ray meets
+  float tS = 1e9, zb = zDecode(texelFetch(uBaseZ, P, 0));
+  if (zb > 0.0) tS = 1.0 / zb;
+  { float a2 = dot(v0, v0), bq = v0.z * (Rm + H), cq = H * (2.0 * Rm + H), disc = bq * bq - a2 * cq; if (disc >= 0.0 && bq < 0.0) tS = min(tS, cq / (-bq + sqrt(disc))); }
+  float sMax = tS * vh;
+  vec2 u = v0.xy / vh, ce = S0.zw, cn = S1.xy;
+  float tanE = v0.z / vh, flash = S1.z;
+  vec2 o = -S0.xy, e = vec2(dot(o, ce), dot(o, cn)), dd = vec2(dot(u, ce), dot(u, cn));
+  // the ray's reach through the storm's ellipse, a little wider than its core for its ragged edge
+  float ax = TW_AX * 1.35, ay = TW_AY * 1.35, qa = dd.x * dd.x / (ax * ax) + dd.y * dd.y / (ay * ay), qb = 2.0 * (e.x * dd.x / (ax * ax) + e.y * dd.y / (ay * ay)), qc = e.x * e.x / (ax * ax) + e.y * e.y / (ay * ay) - 1.0, dsc = qb * qb - 4.0 * qa * qc;
+  float s0 = 0.0, s1 = -1.0;
+  if (dsc > 0.0) { s0 = max(0.0, (-qb - sqrt(dsc)) / (2.0 * qa)); s1 = min((-qb + sqrt(dsc)) / (2.0 * qa), sMax); }
+  vec3 CC = uS[SH_CCOL].xyz, L = uS[SH_L].xyz;
+  float skyK = uS[SH_SKY2].x, beta = uS[SH_SKY2].z, sunU = lsSunSoft(L.z);
+  // ── the march: the rain by the way, the first tower's edge ──
+  float tau = 0.0, rainLit = 0.0, rainS = 0.0, sHit = -1.0, cHit = 0.0, s = max(s0, 25.0), sPrev = s;
+  if (s1 > s) {
+    for (int i = 0; i < 120; i++) {
+      if (s > s1) break;
+      vec2 pw = e + dd * s;
+      float z = H + s * tanE - s * s * curve;
+      float c = twInside(pw, z);
+      if (c > 0.0) { sHit = s; cHit = c; break; }
+      if (uMode == 0 && z > 0.0 && z < TW_BASE * RAIN_TOP) {
+        float cv = stormAt(pw.x, pw.y);
+        if (cv > 0.25) {
+          float ds = max(30.0, 0.075 * s), dn = rainAt(pw, z, mt) * smv((cv - 0.25) / 0.5) * (1.0 - 0.55 * z / (TW_BASE * RAIN_TOP));
+          tau += 0.0014 * dn * ds;
+          rainLit += dn * ds; rainS += dn * ds * s;
+        }
+      }
+      sPrev = s;
+      s += max(30.0, 0.075 * s);
+    }
+  }
+  float sTow = -1.0, edge = 0.0, zT = 0.0, up = 0.0, cT = 0.0;
+  vec3 towC = vec3(0.0);
+  if (sHit > 0.0) {
+    // close in on the edge, so neighboring rays find the same one (no stripes)
+    float lo = sPrev, hi = sHit;
+    for (int q = 0; q < 6; q++) { float m = 0.5 * (lo + hi); if (twInside(e + dd * m, H + m * tanE - m * m * curve) > 0.0) hi = m; else lo = m; }
+    float sh = hi;
+    vec2 pw = e + dd * sh;
+    zT = H + sh * tanE - sh * sh * curve;
+    float top = twTop(pw);
+    cT = stormAt(pw.x, pw.y);
+    for (int q = 1; q <= 4; q++) { float cq = twInside(e + dd * (sh + float(q) * 600.0), H + (sh + float(q) * 600.0) * tanE - (sh + float(q) * 600.0) * (sh + float(q) * 600.0) * curve); if (cq > cT) cT = cq; }
+    up = clamp((zT - TW_BASE) / (top - TW_BASE), 0.0, 1.0);
+    float lightK = 0.16 + 0.1 * skyK + sunU * (0.85 * up * sqrt(up) + 0.2 * max(0.0, -dot(u, L.xy)) * up);
+    edge = min(1.0, cT * 2.2) * min(1.0, (top - zT) / 400.0 + 0.15);
+    towC = CC * vec3(lightK * 0.9, lightK * 0.94, lightK);
+    // a stroke lights the cloud from inside: the nearer the bolt, the more, the thick body glowing most
+    if (flash > 0.01) {
+      float db = length(u * sh - S2.xy), att = 0.3 + 0.7 / (1.0 + (db / 3200.0) * (db / 3200.0));
+      towC += FLASH_C * (flash * att * 255.0 * (0.25 + 0.55 * min(1.0, cT)) * (0.6 + 0.4 * (1.0 - up)));
+    }
+    sTow = sh;
+  }
+  float distT = sTow * sqrt(1.0 + tanE * tanE), Tt = sTow > 0.0 ? exp(-hazeTauG(beta, distT, H, zT)) : 0.0, aT = edge * Tt;
+  if (uMode == 1) {
+    if (!(sTow > 0.0 && edge > 0.5)) discard;
+    float tt = sTow / vh;
+    if (tt >= tS) discard;
+    float iz = 1.0 / tt;
+    oColor = vec4(0.0);
+    oDepth = zEncode(iz);
+    gl_FragDepth = iz / (1.0 + iz);
+    return;
+  }
+  if (sTow > 0.0 && sTow / vh >= tS) { aT = 0.0; }
+  // ── the veil: the rain along the ray up to the tower (or the end of the track) ──
+  // (the curtains are seen through the air between: the haze at their mean distance along the ray, and the height they hang at)
+  float rainD = rainLit > 0.0 ? (rainS / rainLit) * sqrt(1.0 + tanE * tanE) : 0.0;
+  float aR = min(0.82, 1.0 - exp(-tau)) * (rainLit > 0.0 ? exp(-hazeTauG(beta, rainD, H, 300.0)) : 1.0);
+  vec3 rainC = CC * (0.11 + 0.2 * skyK + sunU * 0.1);
+  if (aR > 0.0 && flash > 0.01) rainC += FLASH_C * (flash * 255.0 * 0.55);
+  // ── the bolt: a column from the base to the water at the stroke's foot ──
+  float aB = 0.0, glow = 0.0;
+  if (flash > 0.18) {
+    float sStar = dot(S2.xy, u);
+    if (sStar > 5.0 && sStar < sMax && (sTow < 0.0 || sStar < sTow)) {
+      float zS = H + sStar * tanE - sStar * sStar * curve;
+      if (zS > 0.0 && zS < TW_BASE * 0.84) {
+        vec2 perp = vec2(-u.y, u.x);
+        float sd = dot(S2.xy - sStar * u, perp) - boltJag(zS, S2.z), wM = 1.0 * sStar * sqrt(1.0 + tanE * tanE) / F1, ad = abs(sd);
+        aB = (1.0 - smv((ad / wM - 0.45) / 0.55)) * smv((flash - 0.18) / 0.3) * smv((TW_BASE * 0.84 - zS) / 120.0);
+        glow = flash * 0.32 * exp(-ad / (wM * 7.0)) * (1.0 - aB);
+      }
+    }
+  }
+  // the layers, far to near: the tower, then the veil over it, then the bolt (the veil is in front of the tower; the bolt is drawn in front of both, a bolt behind a tower is not drawn)
+  float aTv = aT * (1.0 - aR), a = aR + aTv;
+  vec3 col = a > 0.0 ? (rainC * aR + towC * aTv) / a : vec3(0.0);
+  vec3 boltC = vec3(238.0, 244.0, 255.0);
+  col = (col * a * (1.0 - aB) + boltC * aB + FLASH_C * 255.0 * glow * 0.5) ;
+  float aa = a * (1.0 - aB) + aB + glow;
+  aa = min(aa, 1.0);
+  if (aa <= 0.003) discard;
+  col /= aa;
+  oColor = vec4(floor(clamp(col, 0.0, 255.0)) / 255.0, aa);
+  oDepth = vec4(0.0);
 }`;

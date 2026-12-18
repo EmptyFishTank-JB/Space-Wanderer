@@ -1,0 +1,8 @@
+the coasts on the processor (render.js ground(), SeaPass) and on the card (gpu-ground.js, gpu-sea.js), headless Chromium, ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver): a SOFTWARE card (SwiftShader), not a real card: the card's times say what the path costs to emulate and what it sends
+medians of 3 frames (ms), 320 x 180 at 1x
+stormAir       1x  cpu frame 101.3  cpu ground 249.6  cpu sea 248.3  gpu frame 471.4  one GPU frame 496.3  gpu ground 4.5  gpu sea 456.1  syncs ["worlds p4d (cpu)"]  readbacks 1  up KB 1953
+stormAir       2x  cpu frame 141.4  cpu ground 148.1  cpu sea 147.1  gpu frame 751.4  one GPU frame 813.7  gpu ground 13.1  gpu sea 670.6  syncs ["worlds p4d (cpu)"]  readbacks 1  up KB 2593
+stormSea       1x  cpu frame 159.9  cpu ground 141.4  cpu sea 139.8  gpu frame 754.7  one GPU frame 788.9  gpu ground 4.7  gpu sea 731.3  syncs ["worlds p4d (cpu)"]  readbacks 1  up KB 2025
+stormSea       2x  cpu frame 136.9  cpu ground 164.7  cpu sea 158.1  gpu frame 1101.7  one GPU frame 1104.5  gpu ground 8.3  gpu sea 1035.5  syncs ["worlds p4d (cpu)"]  readbacks 1  up KB 2025
+stormNight     1x  cpu frame 125.5  cpu ground 159.0  cpu sea 157.0  gpu frame 757.7  one GPU frame 664.3  gpu ground 8.9  gpu sea 740.3  syncs ["worlds p4d (cpu)"]  readbacks 1  up KB 2023
+stormNight     2x  cpu frame 119.9  cpu ground 90.5  cpu sea 89.1  gpu frame 1001.7  one GPU frame 1056.9  gpu ground 11.6  gpu sea 965.5  syncs ["worlds p4d (cpu)"]  readbacks 1  up KB 2023

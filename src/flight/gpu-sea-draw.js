@@ -10,7 +10,7 @@
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
-import { SEA_VS, TRI_VS, SEA_FS_MESH, SEA_FS_FAR, SEA_FS_NODES, SEA_FS_SKY } from './gpu-sea-glsl.js';
+import { SEA_VS, TRI_VS, SEA_FS_MESH, SEA_FS_FAR, SEA_FS_NODES, SEA_FS_SKY, SEA_FS_STORM } from './gpu-sea-glsl.js';
 import { SEA_FLOATS, NODES, MAX_ANCHORS, COAST_LAYERS, BED, packSea, packSeaLib, packCascade, coastLayers } from './gpu-sea.js';
 import { seaMaskOf } from './sea.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
@@ -54,6 +54,8 @@ export class GpuSea {
     this.far = make(TRI_VS, SEA_FS_FAR, 'far');
     this.nodes = make(TRI_VS, SEA_FS_NODES, 'nodes');
     this.sky = make(TRI_VS, SEA_FS_SKY, 'sky');
+    this.storm = make(TRI_VS, SEA_FS_STORM, 'storm');
+    this.stormMode = gl.getUniformLocation(this.storm, 'uMode');
     this.vao = gl.createVertexArray();
     const ubo = (n) => { const b = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, b); gl.bufferData(gl.UNIFORM_BUFFER, n * 4, gl.DYNAMIC_DRAW); return b; };
     this.uboSea = ubo(SEA_FLOATS); this.uboLib = ubo(OCEAN_FLOATS);
@@ -169,6 +171,7 @@ export class GpuSea {
     const gl = this.gl;
     let bytes = 0;
     anchors.forEach((a, k) => {
+      if (a.storm && !a.windOn) return; // (Blackwater's reach is off the wind grids: its swell's trains alone, no spectrum worked out or sent)
       a.O.cascades.forEach((c, ci) => {
         const P = packCascade(c, mt, a.O.foamK), W = this.windTex(P), layer = k * 2 + ci;
         P.n.forEach((n, m) => {
@@ -250,16 +253,41 @@ export class GpuSea {
     draws++;
     // the clouds' underside over the sky pixels the sea left alone (the eye under the sheet)
     if (F.clouds && !F.above) { gl.useProgram(this.sky); gl.drawArrays(gl.TRIANGLES, 0, 3); draws++; }
+    // Blackwater's towers, rain and lightning (stage 3b, job 3), over the sea and the sky: the color blended on the frame, then the towers' depth alone
+    const storm = F.stormXY && this.stormBlockOn(run) ? this.drawStorm() : 0;
+    draws += storm;
     gl.bindVertexArray(null);
     gl.disable(gl.DEPTH_TEST);
     Fr.commit();
-    this.last = { draws: draws + 1, bytes, levels, quads };
+    this.last = { draws: draws + 1, bytes, levels, quads, storm: storm > 0 };
     this.uploads.frames++; this.uploads.bytes += bytes;
     if (gl.isContextLost()) return false;
     if (!Fr.end(R, box)) return false;
     const err = gl.getError();
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the near sea`);
     return true;
+  }
+  /** Whether this frame's block carries Blackwater's storm (its middle is in sight: packSea put it in). */
+  stormBlockOn(run) { return !run.warm && !!run.F.stormXY; }
+  /** The storm's two draws (the color blended on the frame, the towers' depth): 2 draw calls. */
+  drawStorm() {
+    const gl = this.gl;
+    gl.useProgram(this.storm);
+    gl.bindVertexArray(this.vao);
+    // the color: blended (alpha over the frame), no depth write, the second target left alone
+    gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
+    gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
+    gl.uniform1i(this.stormMode, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    // the towers' depth: where one hides what is behind it, into the depth target and the depth buffer, nothing in the color
+    gl.disable(gl.BLEND);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.depthMask(true);
+    gl.drawBuffers([gl.NONE, gl.COLOR_ATTACHMENT1]);
+    gl.uniform1i(this.stormMode, 1);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    return 2;
   }
   /** The warm-up's bindings: the far ocean's blank maps on its units (the shader reads none of them with an empty block). */
   warmBinds() {

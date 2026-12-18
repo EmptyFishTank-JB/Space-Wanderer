@@ -167,7 +167,8 @@ test('the beach\'s floor is the shore\'s profile and the open sea has none: Eart
   assert.ok(PS.ok, PS.reason); assert.equal(PS.bed, BED.OCEAN); assert.equal(PS.ko, null, 'open water: no depth cut');
 });
 
-test('Blackwater\'s storm stays the processor\'s: a coast frame whose near grids have the storm\'s weight on them is declined (a later job), the reef\'s own, far from it, is not', () => {
+// (GPU stage 3b, job 3: Blackwater's storm is the card's now, so the frame in its middle is NOT declined any more; this test's second half, the reef's own frame, is as it was. The storm's own checks: tests/gpu-storm.test.mjs.)
+test('Blackwater\'s storm is the card\'s since stage 3b, job 3: a coast frame in its middle is drawn (it was declined), with the storm\'s patch in; the reef\'s own, far from it, is drawn without one', () => {
   const shot = SHOTS.coastReef, o = shot.opts(false), body = REEF.body, F = coastFrame(body);
   const run = (x, y) => {
     const dir = coastToBody(body, x, y), up = v3.norm(rotate(dir, body.axis, body.spin)), p = v3.add(body.c, v3.mul(up, body.R + 0.03)), R = new SpaceRenderer();
@@ -178,7 +179,7 @@ test('Blackwater\'s storm stays the processor\'s: a coast frame whose near grids
   };
   void F;
   const bw = run(-4000, 42000), reefAgain = run(0, 0);
-  assert.equal(bw.ok, false); assert.match(bw.reason, /Blackwater/);
+  assert.equal(bw.ok, true, bw.reason); assert.ok(bw.anchors.some((a) => a.storm), 'the storm\'s patch'); // (job 3: was `ok false`, reason /Blackwater/)
   assert.equal(reefAgain.ok, true, reefAgain.reason);
 });
 
