@@ -16,6 +16,7 @@ import { bodyTexture, TEX_W, TEX_H, craterSpots } from '../render/celestial.js';
 import { coastDry, coastBedAt } from './coast.js';
 import { oceanSite } from './oceanstation.js';
 import { cityRadiusKm } from '../city/gen.js';
+import { terrainFor, terrainUnit } from './terrain.js';
 
 // ───────── vectors ─────────
 export const v3 = {
@@ -273,6 +274,8 @@ export const standOf = (body) => (body.type === 'water_world' ? 0.02 : body.reli
  */
 export function wetAt(body, n) {
   if (!body.seas) return false;
+  const P = terrainOf(body);
+  if (P && body.type !== 'water_world') return terrainUnit(P, tdir(body, n), false) < 0; // (plates: the sea lies where the plates' own ground is below its level)
   if (body.type === 'water_world') return !coastDry(body, n); // (one ocean, no shore: nowhere to set down; but Damian's coast's few islets, coast.js)
   const tex = bodyTexture(body.b, body.texSeed), [e1, e2, ax] = body.basis;
   const lat = Math.asin(Math.max(-1, Math.min(1, n[0] * ax[0] + n[1] * ax[1] + n[2] * ax[2]))), lon = Math.atan2(n[0] * e2[0] + n[1] * e2[1] + n[2] * e2[2], n[0] * e1[0] + n[1] * e1[1] + n[2] * e1[2]);
@@ -361,7 +364,16 @@ export function slopeAt(body, n, stepKm = 0.05) {
   const h0 = relief(body, n), ha = relief(body, v3.norm(v3.add(n, v3.mul(t1, e)))), hb = relief(body, v3.norm(v3.add(n, v3.mul(t2, e))));
   return Math.atan(Math.hypot(ha - h0, hb - h0) / stepKm);
 }
+/** A generated world's plates (terrain.js), or null: made once for the body. */
+function terrainOf(body) {
+  if (body._terr === undefined) body._terr = body.b && body.texSeed !== undefined && body.b.radiusKm ? terrainFor(body.b, body.texSeed) : null;
+  return body._terr;
+}
+/** A body-fixed direction in the terrain's frame (the map's: x toward longitude 0, y up the pole, z toward 90 degrees east). */
+function tdir(body, n) { const [e1, e2, ax] = body.basis; return [n[0] * e1[0] + n[1] * e1[1] + n[2] * e1[2], n[0] * ax[0] + n[1] * ax[1] + n[2] * ax[2], n[0] * e2[0] + n[1] * e2[1] + n[2] * e2[2]]; }
 function rawRelief(body, n) {
+  const P = terrainOf(body);
+  if (P) return body.relief * terrainUnit(P, tdir(body, n)) + (noise3(n[0] * 30000, n[1] * 30000, n[2] * 30000, body.seed + 11) - 0.5) * Math.min(0.02, body.relief * 0.0025) + craterRelief(body, n);
   const s = body.seed, R = body.relief, [x, y, z] = n;
   // (long ridged spines, a few hundred km apart: the crest of a folded noise, sharpened)
   const spine = (1 - Math.abs(fbm3(x * 9 + 3, y * 9, z * 9 - 2, s + 13, 3) * 2 - 1)) ** 4;

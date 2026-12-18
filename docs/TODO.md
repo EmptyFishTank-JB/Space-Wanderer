@@ -1205,3 +1205,7 @@ Their buttons are on the Controls screen already where noted; pressing them says
 
 - [x] The racer's rework (`assets/models/RACER_HANDOVER.md`): canopy boarding, side jets, the gravity-following level, player colors; grid pictures in `docs/racer/`. *(done, untested in the real window; the card path was checked in software on the grid)*
 - [x] The racer's canopy is closed before the lift-off by the 2.2x launch clock; with the canopy modeled to 3 s it would show open for the first ~1.4 s of the countdown only. Check the pace against the lights by eye. *done (superseded): the grid now sits parked with canopies open for `RACE.park` s and the boarding runs at about real time to the go (see the entry above); the by-eye check of the pace against the lights is still worth one look in the real window.*
+
+## World generator: plates (stage 1 of 4 done)
+- Done: plates and boundary types (src/flight/terrain.js), plate-driven heights in relief(), seas from the plates, biome map on the card (celestial.js plateTexture), docs/worlds/ before/after maps (tools/world-maps.mjs, `--legacy` for before).
+- Weak: continents are few and huge and their interiors flat; ranges are faint in the painted map; rain is crude; the near ground reads the biome map only (no per-point snow line); no in-game shots yet; icy/barren worlds only lightly tuned.
