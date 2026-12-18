@@ -13,6 +13,7 @@ import { strHash } from '../render/gfx.js';
 import { BLOCK, STREET, DISTRICT } from './gen.js';
 import { signFor } from './signs.js';
 import { CLASSES } from '../flight/traffic.js';
+import { emitFigure } from './figure.js';
 
 /** The caps and reaches (m), by distance from the player. Nothing beyond them is simulated or drawn. */
 export const LIFE = {
@@ -123,6 +124,7 @@ export class Traffic {
     const m = Traffic.nextNode({ u, d }), um = lat(m); if (Math.abs(u - um) < 14 || Math.abs(u - (um - d * 96)) < 14) return false;
     const [i, j] = a === 0 ? [m, k] : [k, m]; if (!g.ok(i, j)) return false;
     if (!this.free(a, k, d, u, 16)) return false;
+    if (this.obstacles && this.obstacles(this.t, eye).some((ob) => ob.a === a && ob.line === k && ob.d === d && Math.abs(ob.u - u) < 16 + ob.len / 2)) return false;
     this.addCar(a, k, d, u, 6 + r() * 4); return true;
   }
   /** Start (or restart) round an eye: fill the disc, then settle for WARM seconds. */
@@ -141,6 +143,7 @@ export class Traffic {
   }
   step(dt) {
     const t = (this.t += dt), g = this.g, cars = this.cars, lanes = new Map(), eye = this.eye, P = this.player;
+    const OB = this.obstacles ? this.obstacles(t, eye) : null; // (the street pass's buses: vehicles on a timetable that the cars queue behind: src/city/streets.js busObstacles)
     for (const c of cars) { const key = ((c.line + 1024) * 2 + (c.d > 0 ? 1 : 0)) * 2 + c.a; let l = lanes.get(key); if (!l) lanes.set(key, (l = [])); l.push(c); }
     for (const arr of lanes.values()) {
       const d = arr[0].d; arr.sort((p, q) => (q.u - p.u) * d);
@@ -151,6 +154,7 @@ export class Traffic {
         // the signal ahead: a stop line before the intersection, unless the car cannot stop for it
         const m = Traffic.nextNode(c), [ni, nj] = this.nodeOf(c, m), um = lat(m), stopU = um - d * (STREET / 2 + 0.8), ds = (stopU - (c.u + d * c.len / 2)) * d;
         if (ds > -0.6 && ds < 90 && g.ok(ni, nj) && !this.green(ni, nj, c.a, t) && ds > (c.v * c.v) / (2 * 7)) { if (ds < gap) { gap = ds; vl = 0; } }
+        if (OB) for (const ob of OB) if (ob.a === c.a && ob.line === c.line && ob.d === d) { const gp = (ob.u - c.u) * d - (ob.len + c.len) / 2; if (gp > -3 && gp < gap) { gap = gp; vl = ob.v; } }
         // a vehicle of the player's on the street (a rover): a wall
         if (P && P.z < LIFE.SEP_ROVER) {
           const lanePos = Traffic.place(c.a, c.line, c.d, c.u), across = c.a === 0 ? Math.abs(P.y - lanePos[1]) : Math.abs(P.x - lanePos[0]), ahead = ((c.a === 0 ? P.x : P.y) - c.u) * d;
@@ -491,11 +495,8 @@ export class CityLife {
     }
   }
   drawFigure(B, x, y, z, yaw, phase, moving, id, vest = false) {
-    const sw = moving ? Math.sin(phase) * 0.26 : 0, cl = vest ? HIVIS : CLOTHES[(H(id, 1) * CLOTHES.length) | 0], lg = CLOTHES[(H(id, 2) * 4) | 0];
-    const bob = moving ? Math.abs(Math.sin(phase)) * 0.04 : 0;
-    B.part(x, y, z, yaw, sw, 0.1, 0, 0.2, 0.17, 0.78, lg); B.part(x, y, z, yaw, -sw, -0.1, 0, 0.2, 0.17, 0.78, lg);
-    B.part(x, y, z + bob, yaw, 0, 0, 0.78, 0.26, 0.46, 0.62, cl, vest ? 0.25 : 0);
-    B.part(x, y, z + bob, yaw, 0.02, 0, 1.4, 0.22, 0.22, 0.24, SKIN[(H(id, 3) * SKIN.length) | 0]);
+    // (a figure of ten boxes now: legs, torso, arms, head and hair, a bag; src/city/figure.js)
+    emitFigure(B, { x, y, z, yaw, pose: moving ? 'walk' : 'stand', phase, id, vest });
   }
   drawPeds(B, t, hour, eye) {
     for (const p of pedestrians(this.plan, hour, eye)) {

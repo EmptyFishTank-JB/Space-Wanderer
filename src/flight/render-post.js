@@ -53,6 +53,8 @@ import { gpuFx } from './gpu-fx-draw.js';
 import { gpuProps } from './gpu-props-draw.js';
 import { gpuCity } from './gpu-city-draw.js';
 import { gpuCityLife } from './gpu-city-life-draw.js';
+import { gpuStreet } from './gpu-street-draw.js';
+import { busObstacles } from '../city/streets.js';
 import { lifeOf } from '../city/life.js';
 import { cityHand } from '../city/site.js';
 import { planProps } from './trackside.js';
@@ -993,10 +995,16 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.stats.gpuCityLife = null;
     const LD = ok && o.post.cityLife !== false ? gpuCityLife() : null;
     if (LD) {
-      const t1 = performance.now(), life = lifeOf(hand.plan), fr = life.frame(hand.time, hand.hour, hand.cam.e, { rover: o.post.cityRover !== false }), simMs = performance.now() - t1;
+      const t1 = performance.now(), life = lifeOf(hand.plan);
+      life.traffic.obstacles = o.post.cityStreets !== false && gpuStreet() ? (hand.plan._busObst ||= busObstacles(hand.plan)) : null; // (the street pass's buses: the cars queue behind them)
+      const fr = life.frame(hand.time, hand.hour, hand.cam.e, { rover: o.post.cityRover !== false }), simMs = performance.now() - t1;
       const ok2 = LD.drawLife(this.R, life, fr, hand);
       this.stats.gpuCityLife = { ok: ok2, ms: +(performance.now() - t1).toFixed(2), simMs: +simMs.toFixed(2), ...LD.last, counts: fr.counts, hour: +hand.hour.toFixed(2) };
     }
+    // (the streets: sidewalks, trees, lamps and their pools, benches, stalls, stops and the people who use them, one more pass after the city's life; o.post.cityStreets === false leaves it out)
+    this.stats.gpuStreets = null;
+    const SD = ok && o.post.cityStreets !== false ? gpuStreet() : null;
+    if (SD) { const t2 = performance.now(), ok3 = SD.drawStreets(this.R, hand, { wet: o.post.wet || 0, folk: o.post.cityFolk !== false }); this.stats.gpuStreets = { ok: ok3, ms: +(performance.now() - t2).toFixed(2), ...SD.last }; }
     return ok;
   }
   /**
