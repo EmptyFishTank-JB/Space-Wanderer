@@ -218,7 +218,7 @@ export function stageAerostat(space, S = AIR_SHOT) {
       const fixed = (q) => rotate(v3.sub(q, giant.c), giant.axis, -giant.spin);
       faunaStep(stage.pop, scene, giant, fixed(cam.p), T, scene.mt, []);
       for (const m of faunaNear(scene, giant, fixed(cam.p), T, scene.seed, scene.mt, stage.pop)) {
-        out.push(m.sp === 'glint' ? { mesh: 'speck', p: m.p, glint: m.glint } : { id: `fauna:${m.id}`, mesh: 'fauna', sp: m.sp, p: m.p, f: m.f, r: m.r, u: m.u, frame: m.frame, amb: m.sp === 'knockbell' ? 0.35 : m.sp === 'glintAdult' ? 0.6 : 0.5 });
+        out.push(m.sp === 'glint' ? { mesh: 'speck', p: m.p, glint: m.glint } : { id: `fauna:${m.id}`, mesh: 'fauna', sp: m.sp, p: m.p, f: m.f, r: m.r, u: m.u, frame: m.frame, kb: m.kb, amb: m.sp === 'knockbell' ? 0.35 : m.sp === 'glintAdult' ? 0.6 : 0.5 });
       }
       return out;
     },

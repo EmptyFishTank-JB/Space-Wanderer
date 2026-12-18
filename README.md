@@ -1616,11 +1616,25 @@ for its own view, the aerostat turning over the giant's clouds.
   head, rows of small hooked grappling feet. It grips hulls: fly slow near one and it latches on, a drag on the ship
   and a slow wear on the hull. A boost shakes them all off; a hard run tears them off one by one; up out of the thick
   air they let go.
-- **Knockbell** (8–18 bar, the lower clouds): 4 m, tiers of wavy resonant vanes on a stem, a forked crown, a balance
-  weight hanging under it. Open, feeding, it's a stack of mushroom caps; shut, diving, a green pinecone. It calls with a
-  double knock, its vanes snapping shut twice, heard through the hull. Its nodes glow green, pulsing, a light of their
+- **Knockbell** (8–18 bar, the lower clouds): 4.4 m, **your Blender model** (`assets/fauna/knockbell/`, the handover `KNOCKBELL_HANDOVER.md`): six tiers of
+  wavy resonant vanes on a stem, antennae at the crown, a balance weight growing out of the foot. Open, feeding, it's a stack of mushroom caps; shut,
+  diving, a green pinecone. It moves as you decided: knock 1 snaps the vanes shut in 0.12 s and jets it upward; it coasts up shut for a second; knock 2
+  snaps them open in 0.12 s (overshooting to 1.08, settling over 0.6 s), checking its rise; then it drifts open, sinking slowly, for a while that differs
+  each time, and sometimes repeats the pair 1.8 s after the first to climb higher (a pair climbs about 1.2 m, a repeated one about 2.7). The tiers follow
+  each other by 0.025 s, the top first; the stem squeezes at knock 1 and stretches at knock 2 (ringing on), sways, and leans while it's shut; the rim of
+  an open tier waves. **The double knock is those two snaps**, one hollow thump each heard through the hull (the first a touch firmer), about a second
+  apart; it has no other call. Its nodes glow green by your formula (dim shut, bright open, a slow pulse), a light of their
   own: in the dark of the deep they're seen as points of green, and the light they shed into the cloud as a soft green
   glow round it, out to 6 km, twice as far as its body; the thicker the air between, the fainter and wider the glow.
+  *How it is drawn (card first):* two levels by distance (the nearest two that are over 60 pixels tall the full model, 12,490 triangles; the rest the light one,
+  5,004), posed on the processor each frame in typed arrays (the morphs in rest space, then the bone chain: `src/fauna/knockbell-pose.js`; about 0.8 ms a full
+  creature, 0.3 ms a light one, nothing allocated per polygon) and streamed into the models' pass with the frame's other posed parts (`src/flight/gpu-skin.js`;
+  its rest mesh is baked once, the normals and the glow's brightness rewritten each frame; no readbacks); the per-pixel air light works on it as on any hull.
+  The processor's raster (the legacy path) draws the light level at the frame of its opening. Imported by `node tools/model-import.mjs knockbell`
+  (`tools/fauna-import.mjs`, into `src/fauna/data/knockbell.js`); the pictures are in `docs/fauna/knockbell/` (`node tools/knockbell-shots.mjs`, `dev/knockbell.html`).
+  **The old procedural Knockbell is archived, not deleted**: `src/flight/fauna/archive/knockbell-procedural.js` (its mesh, its `knockbellOpen`, its old
+  motion and its double knock 0.26 s apart). **To bring it back, add `?knockbell=procedural` to the game's address** (the developer's switch,
+  `KNOCKBELL.procedural` in `src/flight/fauna.js`).
 
 Apart from those at the aerostats they roam: a few live groups are kept round you, of each kind whose depth you're in
 or near (by the air's pressure where you are), each somewhere in its band near your own depth and moving on its own:

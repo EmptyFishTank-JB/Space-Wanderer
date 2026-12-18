@@ -1,5 +1,16 @@
-// The Knockbell's shape (fauna.js has its life), from its sheet (assets/concepts/fauna/knockbell/knockbell-sheet.webp). Pure: no DOM.
-import { v3, FLAP_FRAMES, faceOut, ringAt, meshCache } from './shape.js';
+// ARCHIVE: the procedural Knockbell (the one made in code from its concept sheet, assets/concepts/fauna/knockbell/knockbell-sheet.webp), kept as it was
+// when the user's Blender-made Knockbell (assets/fauna/knockbell/, src/fauna/) took its place. Pure: no DOM.
+//
+// What is here: knockbellMesh (its shape, 24 frames of opening), knockbellOpen (how open it was q seconds into its knock cycle: two snaps 0.26 s apart,
+// then three seconds opening), the motion constants of its old behavior (KNOCKBELL_OLD) and proceduralMembers, the Knockbell branch of fauna.js's membersOf
+// as it was (bobbing, sinking a little while shut, `calling` with a double knock every 8 to 9 s).
+//
+// To bring it back: open the game with ?knockbell=procedural in the address (a developer's switch: fauna.js KNOCKBELL.procedural; the tests flip it the same
+// way). fauna.js then draws knockbellMesh(frame) through the ordinary mesh path (the GPU's models pass and the processor's raster both) and moves the
+// creatures with proceduralMembers; the pilot hears the old double knock (flightsound.js 'knock' plays its pair of knocks 0.26 s apart when
+// it is not told which snap: pilot.js tells it only for the new creature's `knock`). Nothing else in the game refers to this file.
+import { v3, FLAP_FRAMES, faceOut, ringAt, meshCache } from '../shape.js';
+import { hash } from '../../../render/gfx.js';
 
 const VANE = [74, 62, 136], VANE_RIB = [108, 94, 168], GILL = [42, 32, 76], GILL_RIB = [70, 54, 110], CILIA = [232, 140, 70];
 const STEM = [212, 122, 66], STEM_DARK = [160, 86, 46], CROWN = [196, 116, 66], TINE = [238, 222, 188];
@@ -140,5 +151,40 @@ export function knockbellMesh(frame = 0) {
     faceOut(out, i === WR.length - 2 ? [A, B, D] : [A, B, C, D], WC, c);
   }
   meshCache.set(key, out);
+  return out;
+}
+
+/** The procedural Knockbell's motion as it was (fauna.js ROAM and membersOf): a cycle of 8 to 9 s, the first 1 s of it its call; sinks 3 m shut. */
+export const KNOCKBELL_OLD = { cycleS: 8, cycleSpread: 1, callS: 1, sinkM: 3, ringM: [30, 120], spreadZ: 60, tilt: 0.35 };
+
+/**
+ * How open a Knockbell is (0 shut, 1 open) q seconds into its knock cycle: snapped shut (the first knock, at 0.12 s),
+ * opened a crack, snapped shut again (the second, at 0.38 s), then opening slowly over three seconds to feed, and
+ * open the rest of the while, breathing a little.
+ */
+export function knockbellOpen(q, t = 0) {
+  const ease = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
+  if (q < 0.12) return 1 - q / 0.12;
+  if (q < 0.26) return 0.35 * ease((q - 0.12) / 0.14);
+  if (q < 0.38) return 0.35 * (1 - (q - 0.26) / 0.12);
+  if (q < 3.4) return ease((q - 0.38) / 3.02);
+  return 0.93 + 0.07 * Math.sin(t * 0.7);
+}
+
+/**
+ * The old Knockbell branch of membersOf: its vanes snap shut twice (the double knock: its call), then slowly open again to feed; it sinks a little on
+ * its weight while it's shut and floats back up as it opens. Drifting tilted, as it hangs in the slow air. `at(x, y, z)` puts a point in the world
+ * (the group's frame), `turned(B, a, b)` is fauna.js's turn of the frame B, B its frame.
+ */
+export function proceduralMembers(g, t, B, at, turned) {
+  const out = [];
+  for (let k = 0; k < g.size; k++) {
+    const h = g.seed + k * 733, a = hash(h, 1) * 6.28 + t * 0.008, rad = 30 + hash(h, 2) * 120;
+    const kn = 8 + hash(h, 7), q = ((t + hash(h, 8) * kn) % kn + kn) % kn, open = knockbellOpen(q, t + k);
+    const p = at(Math.cos(a) * rad, Math.sin(a) * rad, (hash(h, 5) - 0.5) * 60 - (1 - open) * 3 + Math.sin(t * 0.15 + k) * 2);
+    const fr = turned(B, hash(h, 6) * 6.28 + t * 0.02, 0), tilt = 0.35 + Math.sin(t * 0.05 + k) * 0.15;
+    const u = v3.norm(v3.add(v3.mul(fr.u, Math.cos(tilt)), v3.mul(fr.f, Math.sin(tilt)))), f = v3.norm(v3.cross(u, fr.r));
+    out.push({ id: `${g.id}:${k}`, sp: 'knockbell', p, f, r: v3.cross(f, u), u, frame: Math.round(open * (FLAP_FRAMES - 1)), open, calling: q < 1, callAt: Math.floor((t + hash(h, 8) * kn) / kn) });
+  }
   return out;
 }

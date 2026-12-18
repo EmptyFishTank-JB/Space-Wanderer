@@ -330,8 +330,16 @@ const GLOW_NODES = new Map();
 function glowNodes(sp, frame) {
   const key = `${sp}:${frame}`;
   if (!GLOW_NODES.has(key)) {
-    const out = [];
-    for (const p of faunaMesh(sp, frame)) if (p.tag === 'glow') { const n = p.pts.length, v = [0, 0, 0]; for (const q of p.pts) { v[0] += q[0] / n; v[1] += q[1] / n; v[2] += q[2] / n; } out.push({ v, c: p.c, i: p.i || 0 }); }
+    const out = [], by = new Map(); // (by: the Blender Knockbell's glowing faces are a hundred; they are gathered into one light a tier, p.node)
+    for (const p of faunaMesh(sp, frame)) if (p.tag === 'glow') {
+      const n = p.pts.length, v = [0, 0, 0];
+      for (const q of p.pts) { v[0] += q[0] / n; v[1] += q[1] / n; v[2] += q[2] / n; }
+      if (p.node == null) { out.push({ v, c: p.c, i: p.i || 0 }); continue; }
+      let g = by.get(p.node);
+      if (!g) { g = { v: [0, 0, 0], c: p.c, i: p.node, n: 0 }; by.set(p.node, g); out.push(g); }
+      g.n++; for (let a = 0; a < 3; a++) g.v[a] += v[a];
+    }
+    for (const g of by.values()) { for (let a = 0; a < 3; a++) g.v[a] /= g.n; }
     GLOW_NODES.set(key, out);
   }
   return GLOW_NODES.get(key);
@@ -2169,7 +2177,7 @@ export class SpaceRenderer {
     const nodes = glowNodes(m.sp, m.frame), z = -v3.dot(d, cam.f);
     let pulse = 0;
     for (const nd of nodes) {
-      const k = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 1.6 - nd.i)), w = v3.add(v3.add(v3.mul(m.f, nd.v[0]), v3.mul(m.r, nd.v[1])), v3.mul(m.u, nd.v[2]));
+      const k = m.kb ? m.kb.glowK : 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 1.6 - nd.i)), w = v3.add(v3.add(v3.mul(m.f, nd.v[0]), v3.mul(m.r, nd.v[1])), v3.mul(m.u, nd.v[2]));
       pulse += k / nodes.length;
       const dn = v3.sub(d, w);
       if (-v3.dot(dn, cam.f) > 0.3) this.faunaDot(m, dn, cam, mul(nd.c, k * GLOW_GAIN), a);

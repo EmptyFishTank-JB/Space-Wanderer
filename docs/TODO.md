@@ -600,6 +600,14 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 - [x] Aero-glint, Vesper Ray, Keelhook, Knockbell, each from its sheet (`assets/concepts/fauna/<creature>/<creature>-sheet.webp`), at its
       pressure: the Aero-glint's adults huge (56 m) with their spawn as swarms of specks round them; the Keelhook gripping
       hulls in the storm; the Knockbell's double knock its vanes snapping shut. *(done, untested)*
+- [x] **The Knockbell from your Blender model** (`assets/fauna/knockbell/`, `KNOCKBELL_HANDOVER.md`): imported (`tools/fauna-import.mjs`: bones, morphs, motion), both levels
+      by distance, posed on the processor and drawn by the models' pass on the card (`src/flight/gpu-skin.js`), your motion, height formula, spine, glow; its double knock is
+      the two snaps a second apart (no other call). The procedural one is archived (`src/flight/fauna/archive/knockbell-procedural.js`, `?knockbell=procedural`).
+      *(done; pictures in `docs/fauna/knockbell/`; `tests/knockbell-model.test.mjs`)* Left rough: a creature coming out of the haze is not faded (drawn whole at its edge,
+      where it is under four pixels, so it shows as its dot first); the glow's lights on the processor are placed by its rest shape, not the swaying spine; the posing is on
+      the processor (a full level about 0.8 ms and 1 MB a frame): the bones and morphs could move into the vertex shader for the Quest's two eyes.
+- [ ] More fauna from the Blender session, by the same importer: copy a folder into `assets/fauna/<id>/` with `assetType: "fauna"` and run `node tools/model-import.mjs <id>`; a new
+      creature needs its own pose and motion module (as `src/fauna/knockbell-*.js`).
 - [ ] Shapes made before the sheets were found, kept to reuse for more fauna (`src/flight/fauna/`): a manta-like
       flyer, 9 m (`mantaMesh`, the first Vesper Ray); a hooked beetle-like hanger, 3 m (`hookbeetleMesh`, the first
       Keelhook); a jellyfish-like drifting bell, 4 m (`driftbellMesh`, the first Knockbell); a great ribbed bell, 56 m

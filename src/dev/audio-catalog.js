@@ -116,7 +116,7 @@ export const ENTRIES = [
 
   // ───────────── creatures (what dev/fauna-calls.html plays) ─────────────
   { id: 'rayCall', group: 'creatures', title: 'rayCall: a Vesper Ray\'s contact call', use: 'A low moan sliding down, then a second note up, with breath. Heard within about 2.5 km of one calling.', how: fa('rayCall'), dur: 4 },
-  { id: 'knock', group: 'creatures', title: 'knock: a Knockbell\'s double knock', use: 'Its vanes snapping shut twice, hollow, through the hull, within about 600 m.', how: fa('knock'), dur: 1 },
+  { id: 'knock', group: 'creatures', title: 'knock: a Knockbell\'s knock (one snap)', use: 'One snap of its vanes, hollow, through the hull, within about 600 m: shut, then about a second later open (the second softer).', how: fa('knock', { snap: 1 }), dur: 0.5 },
   { id: 'hookClang', group: 'creatures', title: 'hookClang: a Keelhook takes hold', use: 'A clang through the hull as one grips the ship.', how: fa('hookClang', { k: 0.8 }), dur: 1 },
   { id: 'hookScrape', group: 'creatures', title: 'hookScrape: a Keelhook holds on', use: 'A slow scrape every few seconds while they cling.', how: fa('hookScrape'), dur: 1.5 },
   { id: 'hookOff', group: 'creatures', title: 'hookOff: a Keelhook torn off', use: 'A scraping tear as one lets go (shaken off by a boost, or by thin air or wind).', how: fa('hookOff', { k: 0.6 }), dur: 1 },
