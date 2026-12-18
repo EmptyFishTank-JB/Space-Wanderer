@@ -12,6 +12,8 @@ import { cityOf, siteHour } from '../src/city/site.js';
 import { worldLights } from '../src/city/site.js';
 import { FLAG } from '../src/city/gen.js';
 import { lifeOf, pedestrians, railAt, trainAt, blimpAt, shipAt, LIFE } from '../src/city/life.js';
+import { cellsNear, cellOf, routesOf, busAt, crewAt, ST, lat as lat0 } from '../src/city/streets.js';
+import { folkAt } from '../src/city/people.js';
 
 const data = await loadData();
 const at = mavisAt(MW1_SEED, data.space);
@@ -59,7 +61,7 @@ function frame(from, to, opts = {}) {
   const t0 = performance.now();
   rend.render(ctx, { scene, sky, cam, t: opts.t ?? 12.5, orbits: false, translate: !!opts.translate, fov: opts.fov, post: { ...POST, ...(opts.post || {}), ...(window.cityShotsPost || {}) } }, 1);
   const ms = performance.now() - t0, s = rend.stats;
-  return { ms: +ms.toFixed(1), city: s.gpuCity, life: s.gpuCityLife, hour: +siteHour(body, site).toFixed(2), frame: s.gpuFrame && { readbacks: s.gpuFrame.readbacks, uploads: s.gpuFrame.uploads, passes: s.gpuFrame.passes, tail: s.gpuFrame.tail }, ground: s.gpuGround && { ok: s.gpuGround.ok, reason: s.gpuGround.reason }, sunEl: +sunEl().toFixed(3), lights: s.gpuLights, smog: s.gpuSmog, syncs: s.gpuFrame && s.gpuFrame.syncs };
+  return { ms: +ms.toFixed(1), city: s.gpuCity, life: s.gpuCityLife, streets: s.gpuStreets, hour: +siteHour(body, site).toFixed(2), frame: s.gpuFrame && { readbacks: s.gpuFrame.readbacks, uploads: s.gpuFrame.uploads, passes: s.gpuFrame.passes, tail: s.gpuFrame.tail }, ground: s.gpuGround && { ok: s.gpuGround.ok, reason: s.gpuGround.reason }, sunEl: +sunEl().toFixed(3), lights: s.gpuLights, smog: s.gpuSmog, syncs: s.gpuFrame && s.gpuFrame.syncs };
 }
 /** The first sign in the plan of a kind near the middle (to look at close up): { x, y, z, yaw, w, alien }. */
 function signNear(pred) {
@@ -103,6 +105,7 @@ window.cityShots = {
   run: (name) => SHOTS[name](),
   /** The same shot with the city left out (the port's bases taken from the scene for the frame): its frame numbers, for the city's own cost. */
   /** The same shot with the city's life left out (the city itself drawn): its frame numbers. */
+  withoutStreets: (name, n = 5) => { window.cityShotsPost = { cityStreets: false }; try { SHOTS[name](); const a = []; let r; for (let i = 0; i < n; i++) { r = SHOTS[name](); a.push(r.ms); } a.sort((x, y) => x - y); return { median: a[a.length >> 1], frame: r.frame, city: r.city }; } finally { window.cityShotsPost = null; } },
   withoutLife: (name, n = 5) => { window.cityShotsPost = { cityLife: false }; try { SHOTS[name](); const a = []; let r; for (let i = 0; i < n; i++) { r = SHOTS[name](); a.push(r.ms); } a.sort((x, y) => x - y); return { median: a[a.length >> 1], frame: r.frame, city: r.city }; } finally { window.cityShotsPost = null; } },
   /** The same shot with the lights, the haze and the smoke left out (the city itself drawn): its frame numbers, for their own cost. */
   withoutLights: (name, n = 5) => { window.cityShotsPost = { lights: false, smog: false }; try { SHOTS[name](); const a = []; let r; for (let i = 0; i < n; i++) { r = SHOTS[name](); a.push(r.ms); } a.sort((x, y) => x - y); return { median: a[a.length >> 1], frame: r.frame }; } finally { window.cityShotsPost = null; } },
@@ -160,4 +163,32 @@ function sweep(kms, opts = {}) {
   return out;
 }
 Object.assign(window.cityShots, { sweep, names: Object.keys(SHOTS), run: (n) => SHOTS[n](), earthLights: () => { const L = worldLights(earth, solScene.bases); return { sites: L.sites.length, towns: L.towns }; } });
+// ── the streets (stage S): the shots find their own place: a stall at lunch, a park at noon, a stop with a bus in, a market street with a crew at work, a club's door at night ──
+const slotsWhere = (pred, x = 700, y = 100, r = 1400) => { const out = []; for (const { i, j } of cellsNear(plan, x, y, r)) { const c = cellOf(plan, i, j); for (const sl of c.slots) if (pred(sl, c)) out.push({ sl, c }); } return out.sort((p, q) => Math.hypot(p.sl.x - x, p.sl.y - y) - Math.hypot(q.sl.x - x, q.sl.y - y)); };
+/** A view of a slot from the road: back m along its street, looking at it; fov narrow. */
+const viewOf = (sl, back, lift = 2.0, look = 1.4, yawOff = 0) => { const al = sl.a === 0 ? [1, 0] : sl.a === 1 ? [0, 1] : [1, 0], ac = sl.a === 0 ? [0, 1] : [1, 0], s = sl.side || 1; return { from: [sl.x - al[0] * back + ac[0] * -s * 10 + yawOff, sl.y - al[1] * back + ac[1] * -s * 10, lift], to: [sl.x + al[0] * 1 + ac[0] * s * 0.5, sl.y + al[1] * 1 + ac[1] * s * 0.5, look] }; };
+const folkCount = (hour, x, y, role) => folkAt(plan, hour, 100, [x, y, 2]).figs.filter((f) => f.role === role).length;
+let stPick = null;
+const pickStall = () => stPick ||= (() => { let best = null; for (const { sl } of slotsWhere((q) => q.k === 'stall' && q.dist === 1, 700, 100, 900).slice(0, 40)) { const n = folkCount(12.8, sl.x, sl.y, 'eat') * 2 + folkCount(12.8, sl.x, sl.y, 'queue') + (folkAt(plan, 12.8, 100, [sl.x, sl.y, 2], { r: 40 }).figs.length > 6 ? 1 : 0); if (!best || n > best.n) best = { n, sl }; } return best.sl; })();
+const stFrame = (hour, sl, back, o = {}) => { timeForHour(hour); const v = viewOf(sl, back, o.lift ?? 2.1, o.look ?? 1.3); return frame(v.from, v.to, { fov: o.fov ?? 1.05, t: o.t ?? 4000 }); };
+Object.assign(SHOTS, {
+  stDay: () => stFrame(12.8, pickStall(), 12, { fov: 0.95 }),
+  stNight: () => stFrame(21.2, pickStall(), 12, { fov: 0.95 }),
+  stPark: () => { timeForHour(13.2); const pk = slotsWhere((q) => q.k === 'lawn', 700, 100, 1500)[0].sl, c = pk.ring; return frame([c.x - 36, c.y - 26, 2.1], [c.x + 6, c.y + 8, 1.0], { fov: 1.15, t: 4000 }); },
+  stBus: () => {
+    const stops = slotsWhere((q) => q.k === 'stop', 700, 100, 1200); let pick = null;
+    for (const { sl } of stops) { const R = routesOf(plan)[sl.route], e = R.ev.find((q) => q.stop === sl.m && q.leg === (sl.d > 0 ? 0 : 1)); if (!e) continue; const A = e.t0 - R.phase + R.T * 3; for (const dt of [3, 4.5, 6, 8]) { const n = folkAt(plan, 8.2, A + dt, [sl.x, sl.y, 2], { r: 30 }).figs.filter((f) => f.role === 'board' || f.role === 'alight' || f.role === 'wait').length; if (!pick || n > pick.n) pick = { n, sl, t: A + dt }; } if (pick && pick.n >= 8) break; }
+    timeForHour(8.2); const sl = pick.sl, al = sl.a === 0 ? [1, 0] : [0, 1], ac = sl.a === 0 ? [0, 1] : [1, 0], s = sl.side, P = sl.door;
+    return frame([P[0] + al[0] * 12 + ac[0] * s * 1.4, P[1] + al[1] * 12 + ac[1] * s * 1.4, 1.9], [P[0] - al[0] * 3 + ac[0] * s * 0.6, P[1] - al[1] * 3 + ac[1] * s * 0.6, 1.2], { fov: 1.0, t: pick.t });
+  },
+  stMarket: () => {
+    let pick = null; for (const { sl, c } of slotsWhere((q) => q.k === 'bin', 700, 100, 900)) { if (sl.dist !== 1) continue; const seg = c.segs.find((q) => q.id === sl.seg); if (!seg || !seg.crew || seg.crew.passes.length < 2) continue; pick = { seg, h: seg.crew.passes[1] + 0.03 }; break; }
+    timeForHour(pick.h); const hr = siteHour(body, site), cr = crewAt(pick.seg, hr), seg = pick.seg, al = seg.a === 0 ? [1, 0] : [0, 1], ac = seg.a === 0 ? [0, 1] : [1, 0], X = lat0(seg.i), Y = lat0(seg.j);
+    const at = (u, v) => (seg.a === 0 ? [X + u, Y + v] : [X + v, Y + u]), dir = cr.side;
+    const e = at(cr.u - dir * 15, cr.side * 5.6), tg = at(cr.u + dir * 9, cr.side * 7.8);
+    return frame([e[0], e[1], 2.2], [tg[0], tg[1], 0.9], { fov: 1.0, t: 4000 });
+  },
+  stClub: () => { const cl = slotsWhere((q) => q.k === 'door' && q.club, 650, 100, 900)[0].sl; timeForHour(23.3); const v = viewOf(cl, 13, 2.0, 1.2); v.to[1] += 3; return frame(v.from, v.to, { fov: 0.95, t: 4000 }); },
+});
+window.cityShots.names = Object.keys(SHOTS);
 window.cityShotsReady = true;

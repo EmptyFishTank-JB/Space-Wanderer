@@ -1,0 +1,708 @@
+[
+ {
+  "name": "stDay",
+  "ms": 92.7,
+  "city": {
+   "ok": true,
+   "ms": 0.9,
+   "draws": 60,
+   "tris": 18792,
+   "instances": 1566,
+   "bytes": 0,
+   "tiles": 60,
+   "culled": 187,
+   "buildings": 7645,
+   "signs": 3109
+  },
+  "life": {
+   "ok": true,
+   "ms": 6.2,
+   "simMs": 4.8,
+   "draws": 1,
+   "tris": 56580,
+   "instances": 4715,
+   "bytes": 226320,
+   "counts": {
+    "airDrawn": 80,
+    "boxes": {
+     "cars": 793,
+     "far": 1096,
+     "rail": 770,
+     "ped": 1545,
+     "air": 338,
+     "port": 134,
+     "blimp": 39
+    },
+    "cars": 206
+   },
+   "hour": 12.81
+  },
+  "streets": {
+   "ok": true,
+   "ms": 2.3,
+   "draws": 68,
+   "tris": 105132,
+   "instances": 8761,
+   "bytes": 21744,
+   "cells": 48,
+   "uploaded": 0,
+   "resident": 48,
+   "big": 6615,
+   "small": 1693,
+   "pool": 0,
+   "dyn": 453,
+   "counts": {
+    "figs": 47,
+    "buses": 2,
+    "litter": 28,
+    "dogs": 0,
+    "carts": 0,
+    "vans": 1,
+    "steam": 12,
+    "boxes": 453,
+    "wait": 2,
+    "sit": 10,
+    "vendor": 4,
+    "eat": 8,
+    "queue": 2,
+    "deliver": 1,
+    "drop": 3,
+    "lawn": 6,
+    "smoke": 2,
+    "chat": 6,
+    "window": 1,
+    "alight": 2,
+    "cells": 15
+   }
+  },
+  "hour": 12.81,
+  "frame": {
+   "readbacks": 1,
+   "uploads": 2,
+   "passes": 5,
+   "tail": true
+  },
+  "ground": {
+   "ok": true,
+   "reason": ""
+  },
+  "sunEl": 0.879,
+  "median": 80.1,
+  "without": {
+   "median": 30.6,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 2,
+    "tail": true
+   }
+  },
+  "withoutLife": null,
+  "withoutStreets": {
+   "median": 61.7,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 4,
+    "tail": true
+   },
+   "city": {
+    "ok": true,
+    "ms": 1,
+    "draws": 60,
+    "tris": 18792,
+    "instances": 1566,
+    "bytes": 0,
+    "tiles": 60,
+    "culled": 187,
+    "buildings": 7645,
+    "signs": 3109
+   }
+  }
+ },
+ {
+  "name": "stNight",
+  "ms": 77.1,
+  "city": {
+   "ok": true,
+   "ms": 0.9,
+   "draws": 60,
+   "tris": 18792,
+   "instances": 1566,
+   "bytes": 0,
+   "tiles": 60,
+   "culled": 187,
+   "buildings": 7645,
+   "signs": 3109
+  },
+  "life": {
+   "ok": true,
+   "ms": 3.1,
+   "simMs": 2.4,
+   "draws": 1,
+   "tris": 39852,
+   "instances": 3321,
+   "bytes": 159408,
+   "counts": {
+    "airDrawn": 80,
+    "boxes": {
+     "cars": 793,
+     "far": 1120,
+     "rail": 770,
+     "ped": 127,
+     "air": 338,
+     "port": 134,
+     "blimp": 39
+    },
+    "cars": 206
+   },
+   "hour": 21.19
+  },
+  "streets": {
+   "ok": true,
+   "ms": 1.4,
+   "draws": 90,
+   "tris": 107244,
+   "instances": 8937,
+   "bytes": 12912,
+   "cells": 48,
+   "uploaded": 0,
+   "resident": 48,
+   "big": 6615,
+   "small": 1693,
+   "pool": 360,
+   "dyn": 269,
+   "counts": {
+    "figs": 26,
+    "buses": 2,
+    "litter": 29,
+    "dogs": 1,
+    "carts": 0,
+    "vans": 0,
+    "steam": 0,
+    "boxes": 269,
+    "chat": 2,
+    "dog": 1,
+    "drop": 3,
+    "sit": 9,
+    "smoke": 2,
+    "club": 6,
+    "lawn": 1,
+    "alight": 2,
+    "cells": 15
+   }
+  },
+  "hour": 21.19,
+  "frame": {
+   "readbacks": 1,
+   "uploads": 2,
+   "passes": 5,
+   "tail": true
+  },
+  "ground": {
+   "ok": true,
+   "reason": ""
+  },
+  "sunEl": -0.747,
+  "median": 76.6,
+  "without": {
+   "median": 28.6,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 2,
+    "tail": true
+   }
+  },
+  "withoutLife": null,
+  "withoutStreets": {
+   "median": 56.1,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 4,
+    "tail": true
+   },
+   "city": {
+    "ok": true,
+    "ms": 0.8,
+    "draws": 60,
+    "tris": 18792,
+    "instances": 1566,
+    "bytes": 0,
+    "tiles": 60,
+    "culled": 187,
+    "buildings": 7645,
+    "signs": 3109
+   }
+  }
+ },
+ {
+  "name": "stPark",
+  "ms": 124.2,
+  "city": {
+   "ok": true,
+   "ms": 0.5,
+   "draws": 57,
+   "tris": 23724,
+   "instances": 1977,
+   "bytes": 0,
+   "tiles": 57,
+   "culled": 190,
+   "buildings": 7645,
+   "signs": 3109
+  },
+  "life": {
+   "ok": true,
+   "ms": 3.2,
+   "simMs": 2.6,
+   "draws": 1,
+   "tris": 44760,
+   "instances": 3730,
+   "bytes": 179040,
+   "counts": {
+    "airDrawn": 80,
+    "boxes": {
+     "cars": 806,
+     "far": 1114,
+     "rail": 770,
+     "ped": 517,
+     "air": 350,
+     "port": 134,
+     "blimp": 39
+    },
+    "cars": 206
+   },
+   "hour": 13.2
+  },
+  "streets": {
+   "ok": true,
+   "ms": 29.3,
+   "draws": 70,
+   "tris": 105456,
+   "instances": 8788,
+   "bytes": 20688,
+   "cells": 49,
+   "uploaded": 0,
+   "resident": 66,
+   "big": 6759,
+   "small": 1598,
+   "pool": 0,
+   "dyn": 431,
+   "counts": {
+    "figs": 49,
+    "buses": 1,
+    "litter": 17,
+    "dogs": 0,
+    "carts": 0,
+    "vans": 2,
+    "steam": 3,
+    "boxes": 431,
+    "buy": 1,
+    "sit": 14,
+    "jog": 1,
+    "lawn": 6,
+    "vendor": 1,
+    "eat": 1,
+    "queue": 1,
+    "smoke": 7,
+    "deliver": 2,
+    "drop": 8,
+    "chat": 4,
+    "wait": 1,
+    "alight": 2,
+    "cells": 15
+   }
+  },
+  "hour": 13.2,
+  "frame": {
+   "readbacks": 1,
+   "uploads": 2,
+   "passes": 5,
+   "tail": true
+  },
+  "ground": {
+   "ok": true,
+   "reason": ""
+  },
+  "sunEl": 0.853,
+  "median": 97.1,
+  "without": {
+   "median": 38.8,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 2,
+    "tail": true
+   }
+  },
+  "withoutLife": null,
+  "withoutStreets": {
+   "median": 66.1,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 4,
+    "tail": true
+   },
+   "city": {
+    "ok": true,
+    "ms": 0.9,
+    "draws": 57,
+    "tris": 23724,
+    "instances": 1977,
+    "bytes": 0,
+    "tiles": 57,
+    "culled": 190,
+    "buildings": 7645,
+    "signs": 3109
+   }
+  }
+ },
+ {
+  "name": "stBus",
+  "ms": 130.6,
+  "city": {
+   "ok": true,
+   "ms": 0.8,
+   "draws": 74,
+   "tris": 17940,
+   "instances": 1495,
+   "bytes": 0,
+   "tiles": 74,
+   "culled": 173,
+   "buildings": 7645,
+   "signs": 3109
+  },
+  "life": {
+   "ok": true,
+   "ms": 4.2,
+   "simMs": 3.3,
+   "draws": 1,
+   "tris": 57252,
+   "instances": 4771,
+   "bytes": 229008,
+   "counts": {
+    "airDrawn": 80,
+    "boxes": {
+     "cars": 2059,
+     "far": 1110,
+     "rail": 780,
+     "ped": 303,
+     "air": 356,
+     "port": 124,
+     "blimp": 39
+    },
+    "cars": 520
+   },
+   "hour": 8.36
+  },
+  "streets": {
+   "ok": true,
+   "ms": 16.3,
+   "draws": 66,
+   "tris": 90912,
+   "instances": 7576,
+   "bytes": 9888,
+   "cells": 46,
+   "uploaded": 0,
+   "resident": 107,
+   "big": 6011,
+   "small": 1359,
+   "pool": 0,
+   "dyn": 206,
+   "counts": {
+    "figs": 23,
+    "buses": 4,
+    "litter": 3,
+    "dogs": 0,
+    "carts": 0,
+    "vans": 0,
+    "steam": 0,
+    "boxes": 206,
+    "drop": 4,
+    "board": 2,
+    "wait": 3,
+    "alight": 4,
+    "sit": 4,
+    "chat": 4,
+    "smoke": 2,
+    "cells": 16
+   }
+  },
+  "hour": 8.36,
+  "frame": {
+   "readbacks": 1,
+   "uploads": 2,
+   "passes": 5,
+   "tail": true
+  },
+  "ground": {
+   "ok": true,
+   "reason": ""
+  },
+  "sunEl": 0.51,
+  "median": 132.6,
+  "without": {
+   "median": 40.5,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 2,
+    "tail": true
+   }
+  },
+  "withoutLife": null,
+  "withoutStreets": {
+   "median": 57,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 4,
+    "tail": true
+   },
+   "city": {
+    "ok": true,
+    "ms": 0.7,
+    "draws": 74,
+    "tris": 17940,
+    "instances": 1495,
+    "bytes": 0,
+    "tiles": 74,
+    "culled": 173,
+    "buildings": 7645,
+    "signs": 3109
+   }
+  }
+ },
+ {
+  "name": "stMarket",
+  "ms": 112.8,
+  "city": {
+   "ok": true,
+   "ms": 0.7,
+   "draws": 51,
+   "tris": 20856,
+   "instances": 1738,
+   "bytes": 0,
+   "tiles": 51,
+   "culled": 196,
+   "buildings": 7645,
+   "signs": 3109
+  },
+  "life": {
+   "ok": true,
+   "ms": 3.8,
+   "simMs": 3.2,
+   "draws": 1,
+   "tris": 45324,
+   "instances": 3777,
+   "bytes": 181296,
+   "counts": {
+    "airDrawn": 80,
+    "boxes": {
+     "cars": 1269,
+     "far": 1120,
+     "rail": 770,
+     "ped": 99,
+     "air": 356,
+     "port": 134,
+     "blimp": 29
+    },
+    "cars": 323
+   },
+   "hour": 15.25
+  },
+  "streets": {
+   "ok": true,
+   "ms": 9.4,
+   "draws": 68,
+   "tris": 97020,
+   "instances": 8085,
+   "bytes": 16944,
+   "cells": 48,
+   "uploaded": 0,
+   "resident": 152,
+   "big": 6200,
+   "small": 1532,
+   "pool": 0,
+   "dyn": 353,
+   "counts": {
+    "figs": 38,
+    "buses": 0,
+    "litter": 15,
+    "dogs": 0,
+    "carts": 3,
+    "vans": 0,
+    "steam": 3,
+    "boxes": 353,
+    "drop": 6,
+    "sit": 9,
+    "smoke": 5,
+    "crew": 4,
+    "chat": 11,
+    "vendor": 1,
+    "eat": 2,
+    "cells": 16
+   }
+  },
+  "hour": 15.25,
+  "frame": {
+   "readbacks": 1,
+   "uploads": 2,
+   "passes": 5,
+   "tail": true
+  },
+  "ground": {
+   "ok": true,
+   "reason": ""
+  },
+  "sunEl": 0.576,
+  "median": 113.9,
+  "without": {
+   "median": 28.7,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 2,
+    "tail": true
+   }
+  },
+  "withoutLife": null,
+  "withoutStreets": {
+   "median": 54.6,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 4,
+    "tail": true
+   },
+   "city": {
+    "ok": true,
+    "ms": 0.5,
+    "draws": 51,
+    "tris": 20856,
+    "instances": 1738,
+    "bytes": 0,
+    "tiles": 51,
+    "culled": 196,
+    "buildings": 7645,
+    "signs": 3109
+   }
+  }
+ },
+ {
+  "name": "stClub",
+  "ms": 82.1,
+  "city": {
+   "ok": true,
+   "ms": 0.7,
+   "draws": 71,
+   "tris": 20532,
+   "instances": 1711,
+   "bytes": 0,
+   "tiles": 71,
+   "culled": 176,
+   "buildings": 7645,
+   "signs": 3109
+  },
+  "life": {
+   "ok": true,
+   "ms": 2.8,
+   "simMs": 2,
+   "draws": 1,
+   "tris": 46344,
+   "instances": 3862,
+   "bytes": 185376,
+   "counts": {
+    "airDrawn": 80,
+    "boxes": {
+     "cars": 1185,
+     "far": 1120,
+     "rail": 770,
+     "ped": 216,
+     "air": 398,
+     "port": 134,
+     "blimp": 39
+    },
+    "cars": 323
+   },
+   "hour": 23.3
+  },
+  "streets": {
+   "ok": true,
+   "ms": 11.2,
+   "draws": 90,
+   "tris": 94812,
+   "instances": 7901,
+   "bytes": 6288,
+   "cells": 46,
+   "uploaded": 0,
+   "resident": 153,
+   "big": 6020,
+   "small": 1358,
+   "pool": 392,
+   "dyn": 131,
+   "counts": {
+    "figs": 14,
+    "buses": 0,
+    "litter": 18,
+    "dogs": 0,
+    "carts": 0,
+    "vans": 0,
+    "steam": 6,
+    "boxes": 131,
+    "smoke": 4,
+    "chat": 5,
+    "sit": 1,
+    "vendor": 2,
+    "drop": 2,
+    "cells": 16
+   }
+  },
+  "hour": 23.3,
+  "frame": {
+   "readbacks": 1,
+   "uploads": 2,
+   "passes": 5,
+   "tail": true
+  },
+  "ground": {
+   "ok": true,
+   "reason": ""
+  },
+  "sunEl": -0.974,
+  "median": 90.6,
+  "without": {
+   "median": 27,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 2,
+    "tail": true
+   }
+  },
+  "withoutLife": null,
+  "withoutStreets": {
+   "median": 53.9,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 4,
+    "tail": true
+   },
+   "city": {
+    "ok": true,
+    "ms": 0.6,
+    "draws": 71,
+    "tris": 20532,
+    "instances": 1711,
+    "bytes": 0,
+    "tiles": 71,
+    "culled": 176,
+    "buildings": 7645,
+    "signs": 3109
+   }
+  }
+ }
+]

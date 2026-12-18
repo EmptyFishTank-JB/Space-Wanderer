@@ -53,6 +53,8 @@ import { gpuFx } from './gpu-fx-draw.js';
 import { gpuProps } from './gpu-props-draw.js';
 import { gpuCity } from './gpu-city-draw.js';
 import { gpuCityLife } from './gpu-city-life-draw.js';
+import { gpuStreet } from './gpu-street-draw.js';
+import { busObstacles } from '../city/streets.js';
 import { lifeOf } from '../city/life.js';
 import { cityHand, worldLights } from '../city/site.js';
 import { gpuLights } from './gpu-lights-draw.js';
@@ -998,7 +1000,9 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.stats.gpuCityLife = null;
     const LD = ok && o.post.cityLife !== false ? gpuCityLife() : null;
     if (LD) {
-      const t1 = performance.now(), life = lifeOf(hand.plan), fr = life.frame(hand.time, hand.hour, hand.cam.e, { rover: o.post.cityRover !== false }), simMs = performance.now() - t1;
+      const t1 = performance.now(), life = lifeOf(hand.plan);
+      life.traffic.obstacles = o.post.cityStreets !== false && gpuStreet() ? (hand.plan._busObst ||= busObstacles(hand.plan)) : null; // (the street pass's buses: the cars queue behind them)
+      const fr = life.frame(hand.time, hand.hour, hand.cam.e, { rover: o.post.cityRover !== false }), simMs = performance.now() - t1;
       const ok2 = LD.drawLife(this.R, life, fr, hand);
       this.stats.gpuCityLife = { ok: ok2, ms: +(performance.now() - t1).toFixed(2), simMs: +simMs.toFixed(2), ...LD.last, counts: fr.counts, hour: +hand.hour.toFixed(2) };
     }
@@ -1011,6 +1015,10 @@ export class GraphicsRenderer extends SpaceRenderer {
       const ok3 = SD.drawSmoke(this.R, hand.plan, hand);
       this.stats.gpuSmog = { ok: ok3, ms: +(performance.now() - t2).toFixed(2), puffs: SD.last.puffs, bytes: SD.last.smokeBytes };
     }
+    // (the streets: sidewalks, trees, lamps and their pools, benches, stalls, stops and the people who use them, one more pass after the city's life; o.post.cityStreets === false leaves it out)
+    this.stats.gpuStreets = null;
+    const StD = ok && o.post.cityStreets !== false ? gpuStreet() : null;
+    if (StD) { const t4 = performance.now(), ok4 = StD.drawStreets(this.R, hand, { wet: o.post.wet || 0, folk: o.post.cityFolk !== false }); this.stats.gpuStreets = { ok: ok4, ms: +(performance.now() - t4).toFixed(2), ...StD.last }; }
     return ok;
   }
   /**
