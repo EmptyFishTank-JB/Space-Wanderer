@@ -20,10 +20,10 @@
 // Nothing here is 320 x 180: the picture's size and focal length are the caller's; the cell the processor shades the water in is `focal / scale` of the picture (F1), so a finer
 // render scale draws the same sea finer (the processor's cells are 320 x 180 at any scale; the card shades every pixel).
 //
-// WHAT IT DRAWS (canDrawSea): the sea in one anchor's patch of the world, or two where two meet: the open sea, deep, and (GPU stage 3b, job 1) the shallows and a surveyed coast: Damian 1020's reef
+// WHAT IT DRAWS (canDrawSea): the sea in one anchor's patch of the world, or up to four where patches meet (GPU stage 3b, job 2: a cube's corner has three, the middle of four cells' corners four): the open sea, deep, and (GPU stage 3b, job 1) the shallows and a surveyed coast: Damian 1020's reef
 // (the swell turned over its bed by the coast's table, the surf), a shore's wash and its depth's colors, the waves cut by the depth (openFactor's table). Declined to the processor's pass: Blackwater's
-// storm (its weight on the near grids), a cube's corner (more than two patches), and a card that fails. The CPU stays the fallback in every case, the same frame.
-import { anchorFor, anchorsAt, oceanOf, phaseNow, planeXY, trainFade, coxMunk, WATER, coastWavesOf, openFactor, COAST_LAM } from './sea.js';
+// storm (its weight on the near grids) and a card that fails. The CPU stays the fallback in every case, the same frame.
+import { anchorFor, anchorsAt, oceanOf, phaseNow, planeXY, trainFade, coxMunk, WATER, coastWavesOf, openFactor, COAST_LAM, seaMaskOf, deanDepth } from './sea.js';
 import { LEVELS, toBodyDir } from './sea-field.js';
 import { FAR_M, depthMapOf, hazeBeta } from './sea-draw.js';
 import { SEA_LAMP } from './lighting.js';
@@ -36,8 +36,8 @@ const TAU = Math.PI * 2;
 export const GRID = { cell: 1, G: 96, maxLevels: 16, footNear: 40, footFar: 80 };
 /** How deep the water must be everywhere the mesh reaches for the card to draw it (m): the processor's own `deep` (90 m, sea-draw.js near()) with a crest's height on top. */
 export const DEEP_M = 120;
-/** The trains an anchor's patch holds in the block (a world's sea has 3 swell trains, 5 of the wind's and up to 3 short ones), and how many patches' seas the card blends (where two meet). */
-export const MAX_TRAINS = 16, MAX_ANCHORS = 2;
+/** The trains an anchor's patch holds in the block (a world's sea has 3 swell trains, 5 of the wind's and up to 3 short ones), and how many patches' seas the card blends (anchorsAt gives one, two where two cells meet, three at a cube's corner and four where four cells' corners meet: the most there are). */
+export const MAX_TRAINS = 16, MAX_ANCHORS = 4;
 
 /** (BED, COAST_LAYERS, KO_N, KO_DEEP below.) The block's layout (vec4 indexes), the card's `uS`. The shader's #defines are made from this (SH_NAME), so none can drift. */
 const L = ['VIEW', 'EYE', 'CF', 'CR', 'CU', 'L', 'ET', 'NT', 'UT', 'LT', 'PL0', 'PL1', 'DF', 'INV', 'WIND', 'WIND2', 'SKY', 'SKY2', 'FLG', 'LIMB', 'RIM', 'CCOL', 'GRID', 'GRID2'];
@@ -106,9 +106,9 @@ export function trainTexel(dist, foot) {
 export const trainWeight = (lam, s) => trainFade(lam / s);
 
 /**
- * The patches whose seas are at the eye, as the processor's sea field blends them (sea-field.js windSeas, levelWaves): one, or two where two patches' cells meet. For each: its anchor, its sea
+ * The patches whose seas are at the eye, as the processor's sea field blends them (sea-field.js windSeas, levelWaves): one, or two to four where cells meet (three at a cube's corner). For each: its anchor, its sea
  * (the wind's spectrum), the weights of its sea at the four corners of the coarsest grid (its span laid round the eye: LEVELS), and its plane's map onto the eye's (xb = P0 + a dx + b dy, the
- * processor's own linear map over the grid, extended past it as the processor extends it). Null for the whole where a patch is a coast, or more than MAX_ANCHORS meet (a cube's corner).
+ * processor's own linear map over the grid, extended past it as the processor extends it). Null for the whole where a patch is Blackwater's own (its storm).
  */
 export function seaAnchors(body, A0, XY0) {
   const Lv = LEVELS[LEVELS.length - 1], { s, N } = Lv, span = s * (N - 1);
@@ -143,7 +143,7 @@ export function canDrawSea(F, f, view) {
   const A0 = anchorFor(body, F.nE);
   if (A0.stormSea && !A0.coast) return no('Blackwater\'s storm');
   const anchors = seaAnchors(body, A0, F.XY0);
-  if (!anchors) return no('Blackwater\'s storm or four patches');
+  if (!anchors) return no('Blackwater\'s storm');
   if (!anchors.some((a) => a.A === A0)) return no('the eye\'s patch is not in the blend');
   const F1 = view.FOCAL / (view.scale || 1);
   const plan = gridPlan(F1, F.H);
@@ -161,6 +161,37 @@ export function canDrawSea(F, f, view) {
 
 /** The floor's source for a body (BED): Damian's map and coast, a water world's ocean, the beach profile elsewhere. */
 export const bedMode = (body, A0) => (hasCoast(body) ? BED.MAP : body.type === 'water_world' ? BED.OCEAN : BED.BEACH);
+
+/**
+ * The floor's depth (m, down from the mean sea) at a plane point (dx, dy m from the plane's origin, the point under the eye) as the shader's sBedAt works it, in float64: the map's texels
+ * through the EYE's plane (F.T0, dfu, dfv: one linear map, whatever patches' seas lie over it, so the floor does not know of a patch seam), the map's depth (Damian's), a shore's beach
+ * profile by the mask's distance to land (Earth and the generated worlds), a water world's 4 km. The coast's own grid, where the point is on it, is the caller's (P.coast.bed).
+ */
+export function floorAt(F, P, dx, dy) {
+  const bed = P.bed ?? BED.DEEP;
+  if (bed === BED.DEEP) return 1e4;
+  if (bed === BED.OCEAN) return 4000;
+  const { T0, dfu, dfv, J } = F, det = J[0] * J[3] - J[1] * J[2], qx = (J[3] * dx - J[1] * dy) / det, qy = (-J[2] * dx + J[0] * dy) / det; // (the picture's frame the map is laid in: the shader's INV)
+  const fu0 = T0[0] + dfu[0] * qx + dfu[1] * qy, fv0 = T0[1] + dfv[0] * qx + dfv[1] * qy;
+  if (bed === BED.BEACH) {
+    const M = seaMaskOf(F.body), fu = ((fu0 % TEX_W) + TEX_W) % TEX_W, fv = Math.min(TEX_H - 1.001, Math.max(0, fv0)), i0 = fu | 0, j0 = fv | 0;
+    const lat = (fv / (TEX_H - 1) - 0.5) * Math.PI, Rm = F.Rm, du = (TAU * Rm * Math.max(0.05, Math.cos(lat))) / TEX_W, dv = (Math.PI * Rm) / (TEX_H - 1);
+    let best = 4e5;
+    for (let dj = -3; dj <= 3; dj++) {
+      const j = j0 + dj;
+      if (j < 0 || j >= TEX_H) continue;
+      for (let di = -3; di <= 3; di++) {
+        const i = (((i0 + di) % TEX_W) + TEX_W) % TEX_W;
+        if (M[j * TEX_W + i]) continue;
+        const cx = i0 + di, ex = Math.max(cx - fu, 0, fu - (cx + 1)) * du, ey = Math.max(j - fv, 0, fv - (j + 1)) * dv;
+        best = Math.min(best, Math.hypot(ex, ey));
+      }
+    }
+    return deanDepth(best);
+  }
+  const D = depthMapOf(F.body, F.tex), fu = ((fu0 % TEX_W) + TEX_W) % TEX_W, fv = Math.min(TEX_H - 1.001, Math.max(0, fv0)), i0 = fu | 0, j0 = fv | 0, i1 = i0 + 1 < TEX_W ? i0 + 1 : 0, a = fu - i0, b = fv - j0;
+  return (D[j0 * TEX_W + i0] * (1 - a) + D[j0 * TEX_W + i1] * a) * (1 - b) + (D[(j0 + 1) * TEX_W + i0] * (1 - a) + D[(j0 + 1) * TEX_W + i1] * a) * b;
+}
 
 /** openFactor's cut by depth as the card holds it: KO_N samples from 0 to KO_DEEP m (1 beyond), read with a linear blend (the shader's koOf). */
 export function koTable(body, A0, out = new Float32Array(KO_N)) {
