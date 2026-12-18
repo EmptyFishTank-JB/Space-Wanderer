@@ -100,10 +100,11 @@ export async function installFxParity() {
     { name: 'fxSmokeBack', base: 'groundCircuit', kind: 'smoke', parts: ['particles'], again: 'back', why: 'a dusty ground circuit looked back at (the look-around turned right round): the pack\'s dust and exhaust as lit, alpha-blended smoke, the picture through the thick of it blocky and shimmering' },
     { name: 'fxSmokeClose', base: 'groundCircuit', kind: 'smoke', parts: ['particles'], again: 'close', why: 'a close pass through the trail: the cockpit\'s eye looking back, the smoke within a few meters' },
     { name: 'fxSmokeWater', base: 'waterRace', kind: 'water', parts: ['particles'], again: 'back', why: 'a water race looked back at: the white spray and the exhaust over the card\'s sea' },
+    { name: 'fxSmokeNight', base: 'groundNight', kind: 'smoke', parts: ['particles'], again: 'back', why: 'a ground circuit at night looked back at: the pack\'s dust and exhaust lit by the racers\' headlamp and underglow (cone and range as the ground\'s pools), glowing in the beams; the star is down' },
     { name: 'fxSmokeTube', base: 'tubeFloor', kind: 'smoke', parts: ['particles'], again: 'back', why: 'the tube looked back along the line: the exhaust of the racers in the closed tube' },
   ].map((c) => {
     if (c.again) {
-      const b = by(c.base); let v = null;
+      const b = c.base === 'groundNight' ? (nightCircuit || by('groundCircuit')) : by(c.base); let v = null;
       if (c.name === 'fxSmokeTube') v = b && lookBack(drive(b, 90), c.name);
       else { v = fresh(b, c.name, c.again === 'close' ? 5 : 6); if (v && c.again === 'close') v.cam = { eye: [-4.2, 0.5, 0.8], look: [-30, -0.5, 1.4] }; }
       return v ? { ...c, shot: v } : null;

@@ -61,6 +61,10 @@ export class FlightAudio {
       speeder: tones(['sawtooth', 'sawtooth', 'square'], [70, 70.9, 35], 'lowpass', 500),
       wind: noise('pink', 'bandpass', 900, 0.5),
       hiss: noise('white', 'highpass', 3200, 0.7),
+      // the tube (src/flight/tubesession.js, through the speeder's `tube` state): the hollow roar of the air in a closed tube, the wall's grind, the overcharge's whine
+      hollow: noise('pink', 'bandpass', 180, 1.4),
+      grind: noise('brown', 'bandpass', 520, 2),
+      surge: tones(['sawtooth', 'sine'], [330, 660], 'bandpass', 1100, 3),
     };
     // the score goes through levels.js's bus (each mood's gain, the bass reinforcement, the limiter) into the music channel
     this.musicBus = createMusicBus(ctx, this.bus.music, 'mood-explore', { table: this.opts.musicTable, limiter: this.opts.musicLimiter !== false });
@@ -129,6 +133,16 @@ export class FlightAudio {
     this.set(L.wind.g.gain, sp ? (0.02 + 0.2 * (sp.wind || 0)) * windK : 0);
     this.set(L.wind.f.frequency, 500 + 1500 * (sp ? sp.wind || 0 : 0));
     this.set(L.hiss.g.gain, sp ? 0.1 * Math.max(0, (sp.speed || 0) - 0.55) * windK + 0.03 * (sp.boost || 0) : 0);
+    // the tube: the roar is deepest and loudest closed in (a half-pipe thinner, a trough mostly open air), louder with the speed; the wall's grind follows the press of the pads (tubephys c.wall);
+    // the overcharge's whine rises with the charge left (levels kept under the engines' 0.05..0.16 and the wind's 0.2)
+    const tb = sp && sp.tube;
+    const open = tb ? { tube: 1, half: 0.55, trough: 0.25 }[tb.section] ?? 1 : 0, spd = tb ? Math.min(1.4, tb.speed || 0) : 0;
+    this.set(L.hollow.g.gain, tb ? (0.015 + 0.13 * Math.min(1, spd)) * open : 0);
+    this.set(L.hollow.f.frequency, 120 + 260 * spd);
+    this.set(L.grind.g.gain, tb ? 0.16 * Math.min(1, tb.wall || 0) * Math.min(1, 0.3 + spd) : 0);
+    this.set(L.grind.f.frequency, 380 + 700 * spd);
+    this.set(L.surge.g.gain, tb && tb.over > 0 ? 0.035 + 0.04 * tb.over : 0);
+    L.surge.o.forEach((o, i) => this.set(o.frequency, (300 + 520 * (tb ? tb.over : 0)) * [1, 2.01][i]));
     // alarms: low shield, hull, heat
     if (s.alarm) { this.alarmT = (this.alarmT || 0) - dt; if (this.alarmT <= 0) { this.alarmT = 0.9; this.play('alarm'); } }
     this.playMusic(s, dt);
@@ -245,6 +259,9 @@ export class FlightAudio {
       case 'whoosh': burst('pink', 'bandpass', 2600 * (0.8 + 0.4 * k), 420, 0.22 * k, 0.01, 0.38, 1.1); burst('white', 'highpass', 3000, 900, 0.06 * k, 0.005, 0.2); tone('sine', 520, 230, 0.03 * k, 0.005, 0.3); break;
       case 'gate': tone('sine', 880, null, 0.06, 0.004, 0.09); tone('sine', 1320, null, 0.05, 0.004, 0.14, t + 0.07); burst('pink', 'bandpass', 2800, 500, 0.18 * k, 0.01, 0.5, 1); break;
       case 'kick': tone('sine', 110, 38, 0.5, 0.004, 0.32); burst('pink', 'bandpass', 300, 3200, 0.3, 0.03, 0.9, 1.1); tone('sawtooth', 80, 210, 0.1, 0.02, 0.7); break;
+      // the tube: a crystal taken (a bright bell over a short shimmer) and a ring gate passed (the air punched through the ring: a short, hollow, rising rush)
+      case 'chime': tone('sine', 1568, null, 0.07, 0.003, 0.5); tone('sine', 2349, null, 0.04, 0.003, 0.35, t + 0.05); tone('triangle', 3136, null, 0.015, 0.003, 0.6, t + 0.1); burst('white', 'highpass', 5000, 7000, 0.02, 0.02, 0.3, 0.7); break;
+      case 'ringpass': burst('pink', 'bandpass', 500, 1800, 0.2 * k, 0.05, 0.3, 1.1); burst('white', 'highpass', 3500, 1500, 0.05 * k, 0.02, 0.18); tone('sine', 180, 320, 0.05 * k, 0.04, 0.25); break;
       case 'count': tone('sine', 660, null, 0.09, 0.004, 0.16); break;
       case 'go': tone('sine', 1320, null, 0.1, 0.004, 0.5); tone('triangle', 1980, null, 0.04, 0.004, 0.4); break;
       case 'crash': burst('brown', 'lowpass', 700, 90, 0.5, 0.002, 0.5); burst('white', 'bandpass', 2400, 600, 0.2, 0.002, 0.2, 1.4); tone('sine', 85, 35, 0.4, 0.003, 0.4); break;

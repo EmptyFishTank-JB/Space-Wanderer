@@ -19,6 +19,7 @@ export function drawSpeedCues(o, env) {
     // (the card projects and draws them: gpu-fx.js FxList, from the camera's axes: nothing of the picture's size here)
     for (const L of C.lines || []) { FX.line(L.a, L.b, L.c, L.w, L.fade !== false, 0.5); nl++; }
     FX.sun = C.sun || null;
+    FX.setLamps(o.lamps); // (the racers' headlamp and underglow light the smoke too: gpu-fx-glsl.js SMOKE_FS)
     // (a puff with a smoke state is the card's smoke: lit, alpha-blended, sorted; one without is the old additive disc)
     for (const Q of C.puffs || []) { if (Q.sm && o.post && o.post.raceFx && !o.post.smokeOld) FX.smoke(Q.sm.p, Q.sm.r, Q.sm.c, Q.sm.dens, Q.sm.seed, Q.sm.k, Q.sm.hot, Q.sm.wet); else if (Q.a) FX.disc(Q.p, Q.r, Q.c, Q.a, 0.6, 60, 0.7, 1.4); np++; }
     return { lines: nl, puffs: np };

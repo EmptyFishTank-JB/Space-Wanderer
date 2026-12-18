@@ -19,7 +19,7 @@ export class GpuFx {
       const p = build(gl, vs, fs, dev.zMode, `fx ${n}`);
       gl.useProgram(p); gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), 0);
       if (n === 'haze') for (const [k, v] of [['uBg', 1], ['uD0', 2], ['uD1', 3]]) gl.uniform1i(gl.getUniformLocation(p, k), v);
-      this.prog[n] = { p, u: { sunC: gl.getUniformLocation(p, 'uSunC'), sunV: gl.getUniformLocation(p, 'uSunV'), heat: gl.getUniformLocation(p, 'uHeat'), gain: gl.getUniformLocation(p, 'uGain'), view: gl.getUniformLocation(p, 'uView'), f: gl.getUniformLocation(p, 'uF'), r: gl.getUniformLocation(p, 'uR'), u: gl.getUniformLocation(p, 'uU') } };
+      this.prog[n] = { p, u: { lamp: gl.getUniformLocation(p, 'uLamp'), nlamp: gl.getUniformLocation(p, 'uNLamp'), sunC: gl.getUniformLocation(p, 'uSunC'), sunV: gl.getUniformLocation(p, 'uSunV'), heat: gl.getUniformLocation(p, 'uHeat'), gain: gl.getUniformLocation(p, 'uGain'), view: gl.getUniformLocation(p, 'uView'), f: gl.getUniformLocation(p, 'uF'), r: gl.getUniformLocation(p, 'uR'), u: gl.getUniformLocation(p, 'uU') } };
     }
     this.buf = gl.createBuffer(); this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
@@ -127,6 +127,11 @@ export class GpuFx {
     gl.useProgram(P.p); view(P);
     gl.uniform3f(P.u.sunV, d[0] * R[0] + d[1] * R[1] + d[2] * R[2], d[0] * U[0] + d[1] * U[1] + d[2] * U[2], d[0] * F[0] + d[1] * F[1] + d[2] * F[2]);
     gl.uniform4f(P.u.sunC, 1.0, 0.95, 0.86, sun.k); gl.uniform1f(P.u.gain, SMOKE.gain);
+    { // the racers' lamps, into the eye's axes (the world's axes dotted with the eye's)
+      const nl = Math.min(FX.lamps, list.nlp || 0), Lw = list.Lp, A = new Float32Array(8 * FX.lamps), to = (x, y, z, o) => { A[o] = x * R[0] + y * R[1] + z * R[2]; A[o + 1] = x * U[0] + y * U[1] + z * U[2]; A[o + 2] = x * F[0] + y * F[1] + z * F[2]; };
+      for (let i = 0; i < nl; i++) { const o = i * 8; to(Lw[o], Lw[o + 1], Lw[o + 2], o); A[o + 3] = Lw[o + 3]; to(Lw[o + 4], Lw[o + 5], Lw[o + 6], o + 4); A[o + 7] = Lw[o + 7]; }
+      gl.uniform4fv(P.u.lamp, A); gl.uniform1f(P.u.nlamp, nl);
+    }
     gl.bindVertexArray(this.smokeVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.smokeBuf);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, data.length / FX.floats);
