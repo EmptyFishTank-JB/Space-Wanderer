@@ -273,6 +273,8 @@ export function createElectronPlatform(api, env = globalThis) {
   const setFs = async (on) => { if (!fs || !fs.set) return 'unsupported'; try { await fs.set(on); st.fullscreen = on; st.fsSet = true; return on ? 'on' : 'off'; } catch { return 'denied'; } };
   const refreshFs = () => { if (fs && fs.get) ask(() => fs.get(), st.fullscreen).then((v) => { if (!st.fsSet) st.fullscreen = !!v; }); };
   refreshFs();
+  // the shell reports every change of the window's full screen (F11 included): keep the state and tell onChange's listeners
+  if (fs && typeof fs.onChange === 'function') { try { fs.onChange((on) => { st.fullscreen = !!on; st.fsSet = true; for (const fn of [...listeners]) { try { fn(); } catch (e) { console.warn('platform: listener failed', e); } } }); } catch { /* an older shell */ } }
   const sw = (api && api.steam) || null;
   // Steam hooks: each answers false/null without Steam, never throws. Call them freely; the browser build has the same names (below).
   const steam = {

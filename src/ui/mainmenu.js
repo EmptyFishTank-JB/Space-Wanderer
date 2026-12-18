@@ -26,6 +26,7 @@ export const DEV_PAGES = [
   { id: 'aliens', label: 'ALIEN GALLERY', url: 'dev/aliens.html', desc: 'EVERY SPECIES, IN EVERY VIEW' },
   { id: 'gpuParity', label: 'GPU PARITY', url: 'dev/gpu-parity.html', desc: 'GPU PICTURE AGAINST THE PROCESSOR\'S' },
   { id: 'benchmark', label: 'BENCHMARK', url: 'dev/benchmark.html', desc: 'TIME THE CPU AND GPU ON THIS MACHINE' },
+  { id: 'scoreGenerator', label: 'SCORE GENERATOR', url: 'dev/score-generator.html', desc: 'SEEDED, DIRECTABLE MUSIC SCORES' },
 ];
 /** What a developer page says, in place of opening a page that isn't there or, offline (the installed app's cache holds the game, not these pages), that it needs a connection. */
 export const devMissing = (page, offline = false) => (offline ? `${page.label} NEEDS A CONNECTION` : `${page.label} ISN'T IN THIS BUILD YET`);

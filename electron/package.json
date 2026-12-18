@@ -6,9 +6,15 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "start:steam": "SW_STEAM=1 electron ."
+    "start:steam": "SW_STEAM=1 electron .",
+    "stage": "node build-files.mjs --stage",
+    "dist:linux": "node build-files.mjs --stage && electron-builder --linux dir --config electron-builder.json",
+    "dist:win": "node build-files.mjs --stage && electron-builder --win --config electron-builder.json",
+    "dist:mac": "node build-files.mjs --stage && electron-builder --mac --config electron-builder.json"
   },
   "devDependencies": {
-    "electron": "^33.0.0"
-  }
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "author": "Space Wanderer"
 }

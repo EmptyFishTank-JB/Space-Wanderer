@@ -3,3 +3,5 @@ node_modules/
 *.log
 terrarium-backup-*.json
 electron/node_modules
+electron/dist/
+electron/stage/

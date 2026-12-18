@@ -256,7 +256,7 @@ The user's goal (2026-12-16): the game ships on Steam. VR on a Quest 2 comes lat
   age ratings) and its review; build depots (SteamPipe, `steamcmd` with a build account) and a release branch; **code signing** (a Windows Authenticode certificate, an Apple Developer
   account and notarization for macOS, nothing for Linux); the achievement and Steam Input definitions on the partner site; and a decision on the name, which Steam checks.
   Packaging itself (electron-builder or electron-forge, with the game's files bundled and `electron/` as the app) is the next code step and needs none of these.
-- **Open items from the spike:** the shell isn't packaged yet; F11 toggled in the window isn't reported back to the page (`platform.isFullscreen()` is the last state it set);
+- **Open items from the spike:** *(done 2026-12-18: packaging, `electron/build-files.mjs` + `electron/electron-builder.json`, `npm run dist:linux`; F11 reported back, `fullscreen.onChange` in `electron/preload.js` and `src/platform.js`)*
   the shell serves the whole repo folder (a packaged build should bundle only the files the game loads, the same list as `precache-manifest.js`); `window.open` is denied.
 
 - [ ] **A field-of-view setting** (PC players on Steam expect one): when it is added, switch the flat cab and strut art to the reference lens in the same change (`gpu-last.js CABOPT.cabPinned`, built and off; the user's call 2026-12-17), so the rover cab, the ship struts and the visor keep their size on screen instead of shrinking to a window. Today only the free camera's zoom changes the lens, and the cab is never drawn there (comparison: `docs/cab-lens/`).
@@ -1043,9 +1043,10 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       itself farther off, faded over a short distance so it doesn't pop). Rules: sprites are rendered from the same Blender
       model as the 3D version (same light angle, same colors: `tools/blender/render_sprites.py`), both go through the game's
       palette and dither, and sprites have 8 directions and the height bands `spritechar.js` picks from.
-- [ ] **Speeders keep racing after the finish:** once you cross the line, the AI takes over your speeder and keeps it racing
+- [x] **Speeders keep racing after the finish:** once you cross the line, the AI takes over your speeder and keeps it racing
       (a cool-down lap or more, among the rivals still racing) while you're in the results, the menus or the UI; you take it
       back or leave when you choose.
+      *done:* `AFTER`, `handOver`, `afterInput` and `afterDrive` in `src/flight/race.js` (a cool-down lap at the AI's pace, taken back when the player lets go and then moves), and `afterDrive` in `src/flight/tuberace.js` for tube races.
 
 ## Side activities (a change of pace, never the game's focus)
 
@@ -1172,7 +1173,7 @@ Their buttons are on the Controls screen already where noted; pressing them says
 - [ ] The orb's clear panes (`hideWhenSeated`: garden bowl, water, ball glass, gyro glass) stay hidden until glass blends; then take them out of the list.
 - [ ] The orb has no eject action: `eject` and `eject_pull` poses (and the handle) are posable only; wire them when the game has one.
 - [ ] A menu row for the level option (`occ.level = 'ship'`), and for the player's craft color (the cockpit takes any tint the hull is given).
-- [ ] The boarding runs at 2.2 times real time to fit the grid's countdown; a longer grid (or a pre-race parked scene) would play it as modeled.
+- [x] The boarding runs at 2.2 times real time to fit the grid's countdown; a longer grid (or a pre-race parked scene) would play it as modeled. *done: a race's grid is parked first (`RACE.park`, `RACE.board`, `gridLead()` in `src/flight/race.js`) and `stepBoard` in `src/vehicles/boarding.js` times the launch to end at the go at about real time (`st.untilGo`); `BOARD.launchRate` 2.2 is only the fallback for a clock outside a race; `tests/board-long.test.mjs`.*
 
 - [x] The racer's rework (`assets/models/RACER_HANDOVER.md`): canopy boarding, side jets, the gravity-following level, player colors; grid pictures in `docs/racer/`. *(done, untested in the real window; the card path was checked in software on the grid)*
-- [ ] The racer's canopy is closed before the lift-off by the 2.2x launch clock; with the canopy modeled to 3 s it would show open for the first ~1.4 s of the countdown only. Check the pace against the lights by eye.
+- [x] The racer's canopy is closed before the lift-off by the 2.2x launch clock; with the canopy modeled to 3 s it would show open for the first ~1.4 s of the countdown only. Check the pace against the lights by eye. *done (superseded): the grid now sits parked with canopies open for `RACE.park` s and the boarding runs at about real time to the go (see the entry above); the by-eye check of the pace against the lights is still worth one look in the real window.*
