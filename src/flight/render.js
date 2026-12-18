@@ -447,7 +447,7 @@ export class SpaceRenderer {
     for (const m of bent) this.model(m, o);
     this.exotic(o);
     const stations = scene.stations || (scene.station ? [scene.station] : []);
-    this.rocksDone = false; this.stats.gpuScene = null; this.stats.gpuModels = null; this.stats.gpuProps = null;
+    this.rocksDone = false; this.stats.gpuScene = null; this.stats.gpuModels = null; this.stats.gpuProps = null; this.stats.gpuCity = null;
     // (the graphics card, where it's chosen, draws all the stations, ships and rocks in one pass: render-post.js sceneOnCard; a black hole's lens bending some of them keeps them here)
     if (bent.length || !this.sceneOnCard(o, stations, rest)) {
       for (const st of stations) this.station(o, st); // (each of the system's: the near one in full, the rest specks)
@@ -458,6 +458,7 @@ export class SpaceRenderer {
       if (slot === rest.length) for (const t of tk) this.model(t, o);
     }
     if (o.props) this.propsOnCard(o); // (a course from a file's trackside pieces: the card's alone, GPU-first; the processor draws none)
+    this.cityOnCard(o, near); // (a settled world's city, near it: the card's alone, GPU-first; the processor draws none)
     this.shadows(o);
     this.plumes(o);
     if (o.rocks && o.rocks.length) { this.rocks(o); this.beltHaze(o); }
@@ -629,6 +630,7 @@ export class SpaceRenderer {
   /** The stations, models and rocks on the graphics card in one pass (render-post.js): false here, and where the card isn't chosen or can't draw them: the caller draws them. */
   sceneOnCard() { return false; }
   propsOnCard() { return false; }
+  cityOnCard() { return false; }
   exotic(o) {
     const st = o.scene.star, cls = st && st.b && st.b.cls;
     if (cls !== 'BH' && cls !== 'N') return;
@@ -1848,6 +1850,7 @@ export class SpaceRenderer {
     const cache = this.detailCache.cells, seed = body.seed || 1;
     const face = (pts, c) => { const nn = v3.norm(v3.cross(v3.sub(pts[1], pts[0]), v3.sub(pts[2], pts[0]))); const lam = Math.abs(v3.dot(nn, Lb)); R.poly(pts, null, { color: pack(mul(c, 0.12 + 0.95 * lam)) }); };
     let drawn = 0;
+    const cityFlats = (body.flats || []).filter((fl) => fl.city);
     if (this.herdSink && !this.herdSink.frame) { const o2 = (v) => rotate(v, body.axis, -body.spin), cm = o.cam; this.herdSink.frame = { f: o2(cm.f), r: o2(cm.r), u: o2(cm.u), L: Lb }; this.herdSink.t = t; } // (the camera's axes and the star's direction in the ground's frame, which the herds' places are in)
     layers.forEach(([kind, cellM, reach, dens], li) => {
       if (mode && ((mode.herds && kind !== 'herd') || (sink && kind === 'herd'))) return;
@@ -1864,6 +1867,7 @@ export class SpaceRenderer {
             if (hash(i, j, seed + li * 977) < dens) {
               const la = (i + hash(i, j, seed + 11)) * dth, lo = (j + hash(i, j, seed + 12)) * dph, nn = atLatLon(body, la, lo);
               if (wet(nn)) { cache.set(key, null); continue; } // nothing stands in the sea
+              if (cityFlats.some((fl) => Math.acos(Math.min(1, v3.dot(nn, fl.n))) * R0 < fl.r)) { cache.set(key, null); continue; } // nor in a city (its streets and blocks)
               const G = v3.mul(nn, R0 + relief(body, nn));
               const east = v3.norm(v3.cross(body.basis[2], nn)), north = v3.cross(nn, east);
               it = { G, nn, east, north, h1: hash(i, j, seed + 13), h2: hash(i, j, seed + 14), h3: hash(i, j, seed + 15) };

@@ -15,6 +15,7 @@ import { rockOf, rockHeight } from './rocks.js';
 import { bodyTexture, TEX_W, TEX_H, craterSpots } from '../render/celestial.js';
 import { coastDry, coastBedAt } from './coast.js';
 import { oceanSite } from './oceanstation.js';
+import { cityRadiusKm } from '../city/gen.js';
 
 // ───────── vectors ─────────
 export const v3 = {
@@ -132,7 +133,7 @@ export function systemScene(seed, systemId, space, mt) {
     let lat = (hash(h, 2) - 0.5) * 1.2, lon = hash(h, 3) * Math.PI * 2;
     if (base.lat != null && base.lon != null) { lat = base.lat; lon = base.lon; }
     else if (base.ocean) for (let k = 0; k < 40 && !openSea(body, atLatLon(body, lat, lon)); k++) { lat = (hash(h, 10 + 2 * k) - 0.5) * 1.2; lon = hash(h, 11 + 2 * k) * Math.PI * 2; } // (an ocean station: open water the whole way round it)
-    else for (let k = 0; k < 40 && body.seas && !dryApron(body, atLatLon(body, lat, lon)); k++) { lat = (hash(h, 10 + 2 * k) - 0.5) * 1.2; lon = hash(h, 11 + 2 * k) * Math.PI * 2; }
+    else for (let k = 0; k < (base.city ? 120 : 40) && body.seas && !dryApron(body, atLatLon(body, lat, lon), base.city ? base.city.apronKm : 0); k++) { lat = (hash(h, 10 + 2 * k) - 0.5) * 1.2; lon = hash(h, 11 + 2 * k) * Math.PI * 2; } // (a city: dry ground well past its edge, apronKm)
     out.bases.push(base.ocean ? oceanSite({ ...base, lat, lon, bodyId: body.id }, body, { v3, atLatLon }) : siteOf({ ...base, lat, lon, bodyId: body.id }, body));
   }
   advance(out, mt);
@@ -152,9 +153,11 @@ function siteOf(base, body) {
   const north = v3.norm(v3.sub(body.basis[2], v3.mul(n, v3.dot(body.basis[2], n))));
   const f = v3.len(north) > 1e-6 ? north : body.basis[0], r = v3.norm(v3.cross(n, f));
   const at = (x, y) => v3.norm(v3.add(n, v3.mul(v3.add(v3.mul(f, x), v3.mul(r, y)), 1 / body.R))); // km along the ground
+  // a city: the ground level, at the port's height, as far as the city goes (its middle is 0.5 km out from the port, city.js CITY_AT), so the towers stand on it as the pads do
+  if (base.city) body.flats.push({ n: at(0.5, 0.1), r: Math.min(6, 0.3 + cityRadiusKm(base.city)), h, city: true }); // (city: no plants or boulders stand in it: render.js detail())
   // (pad 1 at the west end, 4 at the east: from the south, with north up, the numbers read 1 2 3 4 left to right, as the model's labels (models.js baseMesh) lie)
   const pads = [0.33, 0.11, -0.11, -0.33].map((y, i) => ({ n: i + 1, nb: at(-0.18, y), r: BASE_PAD_R }));
-  return { ...base, nb: n, f, r, u: n, h, pads };
+  return { ...base, nb: n, f, r, u: n, h, pads, ...(base.city ? { city: { ...base.city, radiusKm: cityRadiusKm(base.city) } } : {}) };
 }
 
 /** Open sea round a body-fixed direction, out well past an ocean station's skirt and its rig (about 1.5 km): water all the way round. */
@@ -168,8 +171,13 @@ function openSea(body, n) {
   return true;
 }
 /** Dry ground round a body-fixed direction, out past a settlement's pads and apron (about 0.6 km). */
-function dryApron(body, n) {
+function dryApron(body, n, wideKm = 0) {
   if (wetAt(body, n)) return false;
+  if (wideKm) { // (a city's: rings out to wideKm, in twelve directions)
+    const e = v3.norm(v3.cross(Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], n)), f = v3.cross(n, e);
+    for (let q = 1; q <= 6; q++) for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, rr = (wideKm * q) / 6 / body.R; if (wetAt(body, v3.norm(v3.add(n, v3.add(v3.mul(e, Math.cos(a) * rr), v3.mul(f, Math.sin(a) * rr)))))) return false; }
+    return true;
+  }
   const e = v3.norm(v3.cross(Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], n)), f = v3.cross(n, e);
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2, rr = (i % 2 ? 0.35 : 0.65) / body.R;
