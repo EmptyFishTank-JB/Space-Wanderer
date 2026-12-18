@@ -14,12 +14,13 @@
 //  - Power-ups (POWER): a boost refill and an overcharge (a few seconds of a speed over the boost's), floating on the line; each respawns.
 // Fixed steps of 1/120 s with the leftover carried, so the same input gives the same result at any frame rate.
 import { SPEEDER, handlingOf } from './speeder.js';
-import { wallAt, sectionOf, pickupsOf, wrapPi } from './tubetrack.js';
+import { wallAt, sectionOf, pickupsOf, PICKUP_EVERY, wrapPi } from './tubetrack.js';
 
 export const TUBEP = {
   step: 1 / 120,
   turnK: 0.78, // the share of the craft's own turn rate (rad/s) that is its theta rate at full stick
   bias: 0.28, // the share of the world's gravity that works along the wall in an open section
+  boostMin: 2.3, // the least boost thrust in a tube, times the craft's thrust (the base is 62 over 30, 2.07; the crafts are 2.07 to 2.65 over theirs, every one but the Sphere at 2.3 or more already)
   padPull: 0.8, // the pads' pull to the wall, a share of the craft's latMax (m/s^2)
   hmin: 0.3, // m: the least height (the pads fully pressed)
   detach: 3.4, // m over the hover height at which the pads have let go
@@ -47,10 +48,10 @@ export const TUBEP = {
 };
 /** The power-ups: a boost refill (the meter to full) and an overcharge (a surge of speed over the boost's for a few seconds). */
 export const POWER = {
-  every: 460, // m of line between two
+  every: PICKUP_EVERY, // m of line between two (800: sparse)
   respawn: 12, // s before a taken one is back
   reach: 6.5, // m (the craft's middle to the crystal's) that takes it
-  over: { time: 4.5, pull: 1.55 }, // seconds of overcharge; the boost's pull times this (a terminal speed of top * sqrt(boost pull * this / thrust): 215 -> about 268 m/s)
+  over: { time: 3, pull: 1.3 }, // seconds of overcharge; the boost's pull times this (a terminal speed of top * sqrt(boost pull * this / thrust): about 1.28 x top for the racer, 1.4 x before the nerf: an edge, not a race-winner)
   kinds: { boost: { name: 'BOOST REFILL', color: [255, 150, 50] }, over: { name: 'OVERCHARGE', color: [190, 90, 255] } },
   // What a pickup gives in a RACE (rivals on the grid) depends on where the racer is: the catch-up. f (0..1) is 0.65 of the gap to the leader (seconds, full at gapFull) and 0.35 of the place
   // (0 first, 1 last); the last place is at least lastMin. f under refillBelow gets the boost refill (the leader's); under weakBelow a short, weak overcharge; above, an overcharge from
@@ -58,7 +59,7 @@ export const POWER = {
   // boostShare of the strength); an OVERCHARGE crystal gives it from weakBelow. The solo time trial has none of this (the crystal's own kind, as before).
   catchup: {
     gapFull: 8, gapWeight: 0.65, lastMin: 0.9, refillBelow: 0.2, weakBelow: 0.35, boostOverFrom: 0.5, boostShare: 0.75, leaderSpeed: 60, jitter: 0.1,
-    weak: { time: 1.5, pull: 1.15 }, min: { time: 2.5, pull: 1.3 }, max: { time: 7, pull: 1.8 },
+    weak: { time: 1.2, pull: 1.1 }, min: { time: 2, pull: 1.2 }, max: { time: 4.5, pull: 1.45 },
   },
 };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -131,7 +132,8 @@ function sub(c, inp, h, env, ev) {
   let drag = k * c.v * Math.abs(c.v) * (1 + 0.5 * (c.drifting ? 1 : 0)) * (c.air ? 0.25 : 1);
   const D = TUBEP.drop;
   if (tz < 0 && c.v > P.top) { const flat = P.thrust; drag = flat + (drag - flat) * (1 - D.glide * -tz); } // (the drag at the top speed stays, the part over it is eased)
-  let a = (over ? P.boostThrust * (c.ovPull || POWER.over.pull) : wantBoost ? P.boostThrust : P.thrust * throttle + (c.miniT > 0 ? P.miniBoost.thrust * (c.miniT / P.miniBoost.time) : 0)) - drag;
+  const bT = Math.max(P.boostThrust, P.thrust * TUBEP.boostMin); // (a boost in a tube is at least this much over the flat thrust: the Sphere's, at 2.07 on the ground against the others' 2.3 to 2.65, was short of top speed in a tube)
+  let a = (over ? bT * (c.ovPull || POWER.over.pull) : wantBoost ? bT : P.thrust * throttle + (c.miniT > 0 ? P.miniBoost.thrust * (c.miniT / P.miniBoost.time) : 0)) - drag;
   if (brake > 0) a -= c.v > 0.5 ? P.brake * brake : brake > 0.3 ? P.reverse * 2.5 * brake : 0;
   else if (throttle === 0 && c.miniT <= 0) a -= Math.sign(c.v) * 4;
   let slope = 0;

@@ -62,7 +62,7 @@ test('what a pickup gives goes by place and gap: leaders a refill, the farther b
   const eL = takePowerupsFor(race.power, last, (q, r) => grantFor(race, r, q))[0], eF = takePowerupsFor(race.power, lead, (q, r) => grantFor(race, r, q))[0];
   assert.equal(eF.kind, 'boost'); assert.equal(lead.c.boost, 1);
   assert.equal(eL.kind, 'over'); assert.ok(last.c.ov > POWER.over.time && last.c.ovPull > POWER.over.pull && last.c.ov > 1e-9);
-  assert.ok(eL.time > 5, `the last place's overcharge is long: ${eL.time}`);
+  assert.ok(eL.time > 3.5, `the last place's overcharge is long: ${eL.time}`); // (> 3.5, was > 5: the catch-up overcharge tops out at 4.5 s now, not 7)
 });
 
 test('the overcharge pulls harder in the craft when it is stronger (the grant\'s pull is used by the physics)', () => {
@@ -82,7 +82,7 @@ test('the grant is deterministic per race seed: the same race gives the same ove
 test('the time trial is as it was: the pickup is shared, the overcharge standard (4.5 s, the boost pull times 1.55), the boost refills', () => {
   const tt = newTubeRace(GEN, { craft: 'hover-racer', laps: 1, seed: 'tt' });
   assert.ok(tt.practice && tt.racers.length === 1);
-  assert.deepEqual(powerGrant('over', null), { kind: 'over', tier: 'standard', time: 4.5, pull: 1.55, f: 1 });
+  assert.deepEqual(powerGrant('over', null), { kind: 'over', tier: 'standard', time: 3, pull: 1.3, f: 1 }); // (3 s and 1.3, were 4.5 and 1.55: the overcharge is weaker now)
   const over = tt.power.find((p) => p.kind === 'over'), boost = tt.power.find((p) => p.kind === 'boost'), c = tt.player.c;
   atPickup(tt.player, over); tt.phase = 'run';
   const evs = []; for (let k = 0; k < 2; k++) { evs.push(...takePowerups(tt.power, c)); }

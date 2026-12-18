@@ -175,7 +175,7 @@ test('the crafts keep their feel: top speed and boost from their handling, a qui
 
 test('power-ups: taken on the line (a boost refill fills the meter, an overcharge adds a surge past the boost top for 4.5 s), then back after the respawn time', () => {
   const list = powerupsOf(tube).map((p) => ({ ...p })), over = list.find((p) => p.kind === 'over'), boost = list.find((p) => p.kind === 'boost');
-  assert.ok(list.length >= 12 && over && boost && list.filter((p) => p.kind === 'over').length >= 3);
+  assert.ok(list.length >= 6 && over && boost && list.filter((p) => p.kind === 'over').length >= 2); // (>= 6 and 2, were 12 and 3: the power-ups are every 800 m now, not 460)
   const c = newTubeCraft(tube, boost.s - 3, boost.th, { id: 'hover-racer', hover: 1.6 }); c.boost = 0.2; c.v = 100;
   let taken = [];
   for (let i = 0; i < 100 && !taken.length; i++) { stepTube(c, { throttle: 1 }, 0.016, env); taken = stepPowerups(list, c, 0.016); }
@@ -188,7 +188,7 @@ test('power-ups: taken on the line (a boost refill fills the meter, an overcharg
   assert.equal(got[0].kind, 'over'); stepTube(o, { throttle: 1 }, 0.016, env); assert.ok(Math.abs(o.ov - POWER.over.time) < 0.2 && o.boosting);
   const t0 = o.t; let peak = 0; while (o.ov > 0) { stepTube(o, { throttle: 0 }, 0.016, env); peak = Math.max(peak, o.v); }
   assert.ok(Math.abs(o.t - t0 - POWER.over.time) < 0.3, `lasts ${o.t - t0}`);
-  assert.ok(peak > topSpeed(true, 'hover-racer') * 1.05, `a surge past the boost's top: ${peak}`);
+  assert.ok(peak > topSpeed(true, 'hover-racer') * 1.03, `a surge past the boost's top: ${peak}`); // (1.03, was 1.05: the overcharge is weaker, pull 1.3 not 1.55)
   const after = o.v; run(o, 3, { throttle: 1 }); assert.ok(o.v < after, 'and it falls back to the boost-free top');
 });
 
@@ -227,7 +227,9 @@ test('track.json: the generator\'s output in the file format loads (the same len
   const L = loadTubeJson(J);
   assert.ok(L && Math.abs(L.tube.L - J.length) / J.length < 0.01, `${L.tube.L} ${J.length}`);
   assert.equal(L.fixed.checks.length, names.filter((n) => n.startsWith('check_')).length); assert.equal(L.fixed.grid.length, 8);
-  assert.equal(L.fixed.pickups.length, names.filter((n) => n.startsWith('pickup_')).length);
+  // (the importer thins a file's pickups to at least PICKUP_MIN m apart, so the boosts are sparse: this fixture has ~460 m spacing, 17 markers, and keeps about half)
+  const nPick = names.filter((n) => n.startsWith('pickup_')).length;
+  assert.ok(L.fixed.pickups.length < nPick && L.fixed.pickups.length >= nPick / 2 - 1 && L.fixed.pickups.every((p, i, a) => !i || Math.abs(p.s - a[i - 1].s) >= 600 - 1e-6));
   const at = L.tube.tubeAt(L.fixed.start); assert.ok(Math.abs(at.hw - 44) < 0.3 && Math.abs(at.n - 2.449) < 0.01, 'the start section is the wide oval');
   // the file used as the track: same line, the sections kept
   registerTubeTrack(J);

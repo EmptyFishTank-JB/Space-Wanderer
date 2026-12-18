@@ -7,18 +7,18 @@
 //  - STEERING: it aims at the line a moment ahead and works out the sideways speed that closes the gap, then the stick that makes it: the craft's own turn rate, its grip, the bend's pull along the
 //    wall (the feel a driver has in the stick: the press and the slide), so the line is held in a hard bend as on a straight;
 //  - the THROTTLE and the BRAKE hold the plan's speed, the BOOST goes where the way ahead is open (a straight, a drop), the power-ups it chooses to take are taken;
-//  - OVERTAKING: it sees a slower racer in its way, picks the side with the room (left or right round the wall, up it or down it), holds that line until it is clear, and goes back to its own;
+//  - OVERTAKING: it sees a slower racer in its way, picks the side with the room (left or right round the wall, up it or down it), holds that line until it is clear, and goes back to its own; and DEFENDING: a faster racer close behind is covered once (the line moves toward him a little, for 2 s at most, then a rest), no rubber band, no speed it does not have;
 //  - a SKILL (0 to 1, race.js TIERS) sets how well: its reaction, how far ahead it looks, its line's error and noise, how close to the pads' limit it dares (its nerve), how late it brakes,
 //    how it uses the boost, whether it sees a power-up and how well it aims at one, and how often it slips (a bend taken too fast or too wide: a scrape, a long way up the wall, a fall).
-//  - the RUBBER BAND of the ground races (race.js RACE.band): behind the player by more than 250 m it presses a little harder (up to +3%), ahead of him by that much it eases (up to -1.2%).
+//  - NO RUBBER BAND any more (race.js RACE.band is 0 and 0): a rival drives its own pace, behind the player or ahead.
 import { wallAt, wrapPi } from './tubetrack.js';
-import { TUBEP, powerStanding, powerGrant } from './tubephys.js';
+import { TUBEP, POWER, powerStanding, powerGrant } from './tubephys.js';
 import { tubeLine, speedPlan, lineAt } from './tubeline.js';
 import { rngOf } from './racetrack.js';
 import { hash } from '../render/gfx.js';
 import { RACE, slipChance } from './race.js';
 
-const POWER_OVER_TIME = 4.5; // s (tubephys.js POWER.over.time: the overcharge a plan is checked for)
+const POWER_OVER_TIME = POWER.over.time; // s (the overcharge a plan is checked for)
 /** The skill of the balance expert (tubeExpert below): above every rival's (race.js TIERS top out at 1.2 with HARD), so what it adds is its own and the rivals' pace is as it was. */
 export const EXPERT_SKILL = 1.4;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -33,7 +33,7 @@ export function tubeSkill(s) {
     s, u,
     q: 0.5 + 0.41 * u + 0.04 * over, // its nerve: the share of the pads' load it takes a bend at
     brakeUse: 0.5 + 0.3 * u + 0.1 * over, // the share of the craft's brake it trusts to brake with (the plan's braking points)
-    cap: 0.8 + 0.2 * u, // the share of its top speed it holds on the throttle on the flat (a drop and the boost take it over)
+    cap: 0.9 + 0.1 * u, // the share of its top speed it holds on the throttle on the flat (a drop and the boost take it over)
     react: 0.3 - 0.24 * u, // s: how long its hands take
     look: 0.6 - 0.24 * u, // s ahead it aims
     noise: 3.4 * (1 - u) ** 1.6 + 0.3, // m: the line's wander
@@ -47,6 +47,7 @@ export function tubeSkill(s) {
     tol: 1.5 + 12 * (1 - u), // m/s over the plan it lets itself run before it brakes
     // the expert's economy (skill over the best rival's 1.2 only): it boosts wherever the way ahead is open for a short stretch (not a long one), and takes an overcharge only where most of the
     // next kilometer is fast (one spent in bends is braked against)
+    econ: s > 0.55, // a driver this good carries its speed (no cap on the throttle) and lights the boost wherever the plan wants more than it has
     openK: s > 1.25 ? 1.0 : 1.45, openW: s > 1.25 ? 250 : 440, overK: s > 1.25 ? 1.4 : 1.2, overF: s > 1.25 ? 0.15 : 0,
   };
 }
@@ -101,8 +102,8 @@ export function tubeInput(race, r, dt) {
       // what this crystal would give HIM now (a race's pickups give by place and gap: tubephys.js powerGrant): one that is only a refill is not worth a detour to one in front (a leader
       // keeps his line); one that is an overcharge is, the more the farther back he is
       const u = L.ups[pk], gr = race.practice ? powerGrant(u.kind, null) : powerGrant(u.kind, powerStanding(race.racers, r)); let free = true;
-      // (an overcharge cannot be braked against for 4.5 s, about a kilometer: one is not taken into a hard bend)
-      if (gr.kind === 'over') for (let k = 0, n = Math.round((1100 * Math.max(0.4, gr.time / POWER_OVER_TIME)) / L.ds), slow = 0; k <= n; k++) if (plan.lim[(Math.round(u.s / L.ds) + k) % L.N] * Math.sqrt(0.9 / D.q) < P.top * D.overK && ++slow > n * D.overF) { free = false; break; }
+      // (an overcharge cannot be braked against for its seconds, about 700 m: one is not taken into a hard bend)
+      if (gr.kind === 'over') for (let k = 0, n = Math.round((800 * Math.max(0.4, gr.time / POWER_OVER_TIME)) / L.ds), slow = 0; k <= n; k++) if (plan.lim[(Math.round(u.s / L.ds) + k) % L.N] * Math.sqrt(0.9 / D.q) < P.top * D.overK && ++slow > n * D.overF) { free = false; break; }
       const worth = gr.kind === 'over' || gr.f >= 0.1 || race.practice; // (a refill is for one who is not leading; the leader's only when it is on his line anyway)
       const want = hash(r.lap * 97 + pk, D0.idh, 5) < clamp(D.seek * (gr.tier === 'catchup' ? 0.6 + 0.8 * gr.f : 1), 0, 1);
       D0.seek.set(key, { avoid: !free, go: free && worth && want, err: (hash(r.lap + 3, pk, D0.idh) - 0.5) * 2 * D.aim });
@@ -130,9 +131,9 @@ export function tubeInput(race, r, dt) {
   }
   if (blocker) {
     const o = blocker, qo = tube.tubeAt(o.c.s), dlo = Math.max(8, wallAt(qo, o.c.th).dl), clear = rsum(o) * 1.25 + D.margin;
-    const lim = qo.span.open ? Math.max(0.2, qo.span.half - 0.2) : Math.PI;
+    const lim = qo.span.open ? Math.max(0.2, qo.span.half - 0.2) : 2.0; // (a closed tube: up the wall to a little over the side, never over the ceiling, where the pads cannot hold a craft at speed: that was a fall)
     const cand = (dir) => {
-      const th = o.c.th + (dir * clear) / dlo, out = Math.abs(th) > lim ? 1e3 : 0;
+      const th = wrapPi(o.c.th + (dir * clear) / dlo), out = Math.abs(th) > lim ? 1e3 : 0;
       let cost = Math.abs(wrapPi(th - thT)) * dl + out;
       for (const p of race.racers) {
         if (p === r || p === o || p.c.fell || p.c.air) continue;
@@ -148,6 +149,20 @@ export function tubeInput(race, r, dt) {
     else { vCap = Math.min(vCap, o.c.v + 2); } // (no room either side: it follows)
     if (bd < 16 && c.v > o.c.v + 4) vCap = Math.min(vCap, o.c.v + 6); // (and it does not drive through him)
   } else if (D0.pass && t - D0.passT > 0.8) D0.pass = null;
+  // DEFENDING: a faster racer close behind, in reach sideways, is covered once (the line moves toward him by a craft's width or so, no more than 2 s of it, then a rest of 3 s: a driver defends a position, he does not weave)
+  if (!blocker && D.s > 0.5) {
+    let ch = null, cd = Infinity;
+    for (const o of race.racers) {
+      if (o === r || o.c.fell || o.c.air || o.finished != null) continue;
+      const ds = -wrapS(L.L, o.c.s - c.s);
+      if (ds < 6 || ds > 30 || o.c.v < c.v + 2 || ds >= cd || Math.abs(wrapPi(o.c.th - c.th)) * dl > 16) continue;
+      ch = o; cd = ds;
+    }
+    if (ch && t - (D0.defEnd ?? -9) > 3) {
+      D0.defT = D0.defT ?? t;
+      if (t - D0.defT < 2) { const gap = wrapPi(ch.c.th - thT), room = (4.5 * D.s) / dl; thT += clamp(gap, -room, room); D0.dbg.defend = ch.id; } else { D0.defEnd = t; D0.defT = null; }
+    } else if (!ch && D0.defT != null) { D0.defEnd = t; D0.defT = null; }
+  }
   // a racer alongside: the line is kept clear of him (a driver does not turn into the craft beside him)
   for (const o of race.racers) {
     if (o === r || o.c.fell || o.c.air || o.out) continue;
@@ -170,14 +185,14 @@ export function tubeInput(race, r, dt) {
   vt = Math.min(vt, vCap);
   const tz = q.tangent[2], onDrop = tz < -0.1, top = c.P.top, capV = top * D.cap * band;
   let throttle = 1, brake = 0;
-  if (!c.boosting && !onDrop && c.v > capV && c.ov <= 0) throttle = 0.15;
+  if (!c.boosting && !onDrop && c.v > capV && c.ov <= 0 && !D.econ) throttle = 0.15; // (the expert has no cap: speed carried is speed kept, the drag takes what it takes)
   const overRun = c.v - (vt + D.tol);
   if (overRun > 0) { throttle = 0; brake = clamp(0.25 + overRun / 10, 0, 1); } else if (c.v > vt) throttle = Math.min(throttle, 0.3);
   // the boost: where the way ahead lets the craft go fast, or on a drop
   let boost = false;
   if (brake === 0 && c.ov <= 0) {
     let open = Infinity; for (let k = 0, n = Math.round(D.openW / L.ds); k <= n; k++) open = Math.min(open, plan.v[(i0 + k - Math.round(look / L.ds) + L.N * 4) % L.N] || 0);
-    const clearAhead = open >= Math.min(top * D.openK, 215) && Math.abs(e) < 0.3 && vt > top * 1.05;
+    const clearAhead = D.econ ? Math.abs(e) < 0.9 && vt > c.v + 12 : open >= Math.min(top * D.openK, 215) && Math.abs(e) < 0.3 && vt > top * 1.05;
     if (D0.boosting) D0.boosting = c.boost > 0.04 && clearAhead && throttle > 0.5;
     else D0.boosting = clearAhead && throttle > 0.5 && c.boost >= D.boostMin && (D.boost > 0.8 || (D.boost > 0.5 && c.boost >= 0.8) || tz < -0.15 * (1 + 2 * (1 - D.boost)) || c.boost >= 0.99);
     boost = D0.boosting;

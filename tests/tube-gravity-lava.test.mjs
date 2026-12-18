@@ -151,9 +151,10 @@ test('a loaded track with no grid or pickup markers gets the generator\'s own: 4
   for (const g of LAVA.grid) { const q = LAVA.tube.tubeAt(g.s); assert.ok(Math.abs(g.th) < 1.0, 'on the floor'); assert.ok(q.hw > 40 && q.span.kind === 'tube', 'in the start section'); assert.ok(Math.abs(q.tangent[2]) < 0.05); }
   assert.ok(Math.abs(q0.hw - 44) < 0.5);
   // the power-ups: every ~460 m of the lap, none in the loop, each within the craft's reach of where it drives (the wall's floor line within a few meters), boost and overcharge both
-  assert.ok(LAVA.pickups.length >= 15 && LAVA.pickups.some((p) => p.kind === 'over') && LAVA.pickups.some((p) => p.kind === 'boost'));
+  assert.ok(LAVA.pickups.length >= 8 && // (>= 8, was >= 15: the power-ups are every 800 m now, not 460)
+     LAVA.pickups.some((p) => p.kind === 'over') && LAVA.pickups.some((p) => p.kind === 'boost'));
   const ss = LAVA.pickups.map((p) => p.s).sort((a, b) => a - b);
-  for (let i = 1; i < ss.length; i++) assert.ok(ss[i] - ss[i - 1] > 300 && ss[i] - ss[i - 1] < 1000, `spread along the lap (${ss[i] - ss[i - 1]})`);
+  for (let i = 1; i < ss.length; i++) assert.ok(ss[i] - ss[i - 1] > 500 && ss[i] - ss[i - 1] < 1800, `spread along the lap (${ss[i] - ss[i - 1]})`);
   for (const p of LAVA.pickups) { const q = LAVA.tube.tubeAt(p.s), so = sectionOf(q, p.p); assert.ok(so.k < 1 && so.k > 0.8, `on the wall side, ${so.k}`); assert.ok(Math.abs(so.theta) < 0.9, 'near the floor line'); assert.ok(Math.abs(q.tangent[2]) < 0.6, 'not in the loop or the tower'); }
   // and a craft driving the line takes some
   const r = newTubeRace(LAVA, { craft: 'hover-racer', laps: 1, env: { g: 3.7 } }); let taken = 0;
@@ -221,7 +222,7 @@ test('the Lava Noodle in the game: registered by name, offered at Tranquility Ba
     const ev = eventsOf(work, { credits: 0, racing: null }, B, 0), e = ev.find((x) => x.m === noodle), g = ev.find((x) => x.variant === 'tube' && x !== e);
     assert.ok(e.ready && e.name === 'Lava Noodle' && e.length > 10000 && e.laps === 2 && e.trackId !== g.trackId, `${e.name} ${e.length}`);
     // the track over the site: from the file, its checkpoints, the generated grid and pickups
-    const tr = e.track; assert.ok(tr.fromFile && tr.gates.length === 18 && tr.slots.length === 8 && tr.pickups.length >= 15 && tr.tube.L > 10800);
+    const tr = e.track; assert.ok(tr.fromFile && tr.gates.length === 18 && tr.slots.length === 8 && tr.pickups.length >= 8 && tr.tube.L > 10800);
     // a spec naming a file the game does not have is no course (no silent other track)
     assert.equal(trackFromSpec(scene, { kind: 'tube', seed: 'x', baseId: base.id, file: 'nope' }), null);
   } finally { registerTubeFile('lava-noodle', null); }

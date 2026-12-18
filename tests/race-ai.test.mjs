@@ -113,7 +113,9 @@ test('the slip rate scales with skill: a rookie slips on a good share of laps, a
 });
 
 test('the rubber band is small and only at a gap: nothing within 250 m, a rival far behind you up to 3% quicker, a leader far ahead up to 1.2% slower; never more', () => {
-  assert.equal(RACE.band.behind, 0.03); assert.equal(RACE.band.ahead, 0.012); assert.equal(RACE.band.start, 250);
+  // (the rubber band is OFF in the game now, no speed cheats: RACE.band.behind and .ahead are 0. The machinery is still checked, with the old numbers switched on for this test and put back at its end)
+  assert.equal(RACE.band.behind, 0); assert.equal(RACE.band.ahead, 0); assert.equal(RACE.band.start, 250);
+  const bandWas = { ...RACE.band }; Object.assign(RACE.band, { behind: 0.03, ahead: 0.012 });
   const race = newRace(circuit, { seed: 'band', rivals: 2, env: { g: body.g } }), me = race.player, r = race.racers[1];
   race.phase = 'run'; race.t = 1;
   // (set by the progress itself: the rival some gates behind you, both half way along a leg, so the gap is the gates' own spacing)
@@ -126,6 +128,7 @@ test('the rubber band is small and only at a gap: nothing within 250 m, a rival 
   assert.ok(part > near && part <= 1.03, `${part}`); assert.ok(Math.abs(far - 1.03) < 1e-9, `${far}: the full push, 3%`);
   assert.ok(lead < 1 && Math.abs(lead - (1 - 0.012)) < 1e-9, `${lead}: a leader well ahead eases by 1.2% at most`); assert.ok(easeSome <= 1 && easeSome > lead);
   me.finished = 100; assert.equal(bandOf(race, r), 1, 'no band once you are home');
+  Object.assign(RACE.band, bandWas);
 });
 
 test('a higher fee is a tougher field, and the difficulty shifts the whole field: the rating rises with the fee, the best rival with the rating, EASY under NORMAL under HARD; the board\'s label says it', () => {

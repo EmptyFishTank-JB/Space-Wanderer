@@ -29,6 +29,7 @@ test('scrapes cost the centered driver time: the lap with the friction off is qu
     TUBEP.scrape.mu = 0; TUBEP.scrape.knock = 0;
     try { r[n + '0'] = lap('hover-racer', d); } finally { TUBEP.scrape.mu = mu; TUBEP.scrape.knock = knock; }
   }
-  assert.ok(r.c - r.c0 > 3, `centered: ${r.c0.toFixed(1)} free, ${r.c.toFixed(1)} with the cost`);
+  // (> 0.3 s, was > 3: with the weaker, sparser overcharge the centered driver is slower and presses the walls less, so 2 knocks cost about 0.6 s, not 4 s or more)
+  assert.ok(r.c - r.c0 > 0.3, `centered: ${r.c0.toFixed(1)} free, ${r.c.toFixed(1)} with the cost`);
   assert.ok(r.e - r.e0 < (r.c - r.c0) / 2, `expert loses ${(r.e - r.e0).toFixed(1)} s, centered ${(r.c - r.c0).toFixed(1)} s`);
 });
