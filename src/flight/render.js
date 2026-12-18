@@ -459,6 +459,7 @@ export class SpaceRenderer {
     }
     if (o.props) this.propsOnCard(o); // (a course from a file's trackside pieces: the card's alone, GPU-first; the processor draws none)
     this.cityOnCard(o, near); // (a settled world's city, near it: the card's alone, GPU-first; the processor draws none)
+    this.lightsOnCard(o); // (the settled worlds' night lights and the haze over their cities, from orbit to the ground: the card's alone)
     this.shadows(o);
     this.plumes(o);
     if (o.rocks && o.rocks.length) { this.rocks(o); this.beltHaze(o); }
@@ -631,6 +632,7 @@ export class SpaceRenderer {
   sceneOnCard() { return false; }
   propsOnCard() { return false; }
   cityOnCard() { return false; }
+  lightsOnCard() { return false; }
   exotic(o) {
     const st = o.scene.star, cls = st && st.b && st.b.cls;
     if (cls !== 'BH' && cls !== 'N') return;

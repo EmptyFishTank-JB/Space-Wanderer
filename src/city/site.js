@@ -1,6 +1,8 @@
 // A city on its world: the plan for a port's site (world3d.js siteOf: its frame f, r, u, its level h, its pads), made once, and each frame's hand for the card (gpu-city-draw.js):
 // the port's axes in the camera's frame, the star in the port's frame, the palette. Pure but for the one WeakMap of plans.
-import { v3, rotate, relief } from '../flight/world3d.js';
+import { v3, rotate, relief, wetAt } from '../flight/world3d.js';
+import { bodyTexture, TEX_W, TEX_H } from '../render/celestial.js';
+import { lightsOf } from './lights.js';
 import { planCity } from './gen.js';
 import { paletteOf } from './palette.js';
 import { hourOf } from './life.js';
@@ -46,4 +48,26 @@ export function cityHand(o, body, raster) {
     plan, cam: { e, f: cf, r: cr, u: cu }, org: [-(e[0] * cr[0] + e[1] * cr[1] + e[2] * cr[2]), -(e[0] * cu[0] + e[1] * cu[1] + e[2] * cu[2]), -(e[0] * cf[0] + e[1] * cf[1] + e[2] * cf[2])],
     F: [cr[0], cu[0], cf[0]], R: [cr[1], cu[1], cf[1]], N: [cr[2], cu[2], cf[2]], Rm, sunS, sunEl: sunS[2], time: o.t || 0, hour: hourOf(Lb, site.nb, ax), translate: !!o.translate, pal: paletteOf(site.city.palette),
   };
+}
+
+/** What a body-fixed direction is on, from the world's own map (the one it is drawn with, world3d.js wetAt): 'sea', 'ice' (white), 'desert' (sand) or 'land'. Bodies without seas count as land. */
+export function groundKindOf(body) {
+  if (!body.seas) return () => 'land';
+  const tex = bodyTexture(body.b, body.texSeed), [e1, e2, ax] = body.basis;
+  return (n) => {
+    if (wetAt(body, n)) return 'sea';
+    const lat = Math.asin(Math.max(-1, Math.min(1, v3.dot(n, ax)))), lon = Math.atan2(v3.dot(n, e2), v3.dot(n, e1));
+    let fu = ((lon / (Math.PI * 2)) * TEX_W) % TEX_W; if (fu < 0) fu += TEX_W;
+    const fv = Math.max(0, Math.min(TEX_H - 1, Math.round((lat / Math.PI + 0.5) * (TEX_H - 1)))), k = (fv * TEX_W + (fu | 0)) * 3, r = tex.data[k], g = tex.data[k + 1], b = tex.data[k + 2];
+    if (r > 190 && g > 190 && b > 190) return 'ice';
+    if (r > g * 1.12 && g > b * 1.2 && r > 140) return 'desert';
+    return 'land';
+  };
+}
+const lightSets = new WeakMap();
+/** A world's lights (lights.js lightsOf), made once: its ports from the scene's bases, the scatter of towns over its land. */
+export function worldLights(body, bases) {
+  let L = lightSets.get(body);
+  if (!L) { L = lightsOf(body, (bases || []).filter((b) => b.bodyId === body.id), groundKindOf(body), { relief: (n) => relief(body, n) }); lightSets.set(body, L); }
+  return L;
 }

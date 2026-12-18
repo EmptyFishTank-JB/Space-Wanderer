@@ -19,7 +19,7 @@ export const CITY_AT = [500, 100];
 export const KIND = { building: 0, sign: 1, beacon: 2, slab: 3, park: 4 };
 export const DISTRICT = { core: 0, mid: 1, industrial: 2, housing: 3, park: 4 };
 /** The flags of a building (C.w). */
-export const FLAG = { trim: 1, corners: 2, stack: 4, crown: 8, shed: 16 };
+export const FLAG = { trim: 1, corners: 2, stack: 4, crown: 8, shed: 16, merged: 32 };
 
 /** The city's reach (km) from its middle: from how many live there and how rich it is. */
 export function cityRadiusKm(city) {
@@ -143,19 +143,20 @@ export function planCity(city, opts = {}) {
     for (const s of t.s) push([s.x, s.y, s.z, s.yaw], [s.w, 0.5, s.h, s.slot], [KIND.sign, s.neon, s.alt, s.alien]);
     for (const k of t.k) push([k.x, k.y, k.z, 0], [k.s, k.s, k.s, (k.x * 7.1 + k.y * 3.3) % 6.28], [KIND.beacon, 0, 0, 0]);
     t.n0 = out.length / STRIDE - t.o0;
-    // the far level: the tall ones kept, the rest merged to a box a quarter of the tile
+    // the far level: the tall ones kept, the rest merged to ONE box a block (BLOCK m: the street grid's rhythm stays, a block of one building is that building), its height the area-weighted mean
+    // (the card draws its windows as an impostor with the near windows' own lit share, gpu-city-draw.js, so the city reads as lit windows at any range)
     t.o1 = out.length / STRIDE; slab();
     for (const q of t.p) push([q.x, q.y, q.base, 0], [BLOCK - STREET, BLOCK - STREET, 0.6, q.seed], [KIND.park, 0, 0, 0]);
-    const merged = new Map();
+    const merged = new Map(), bx0 = Math.round(cx / BLOCK) * BLOCK, by0 = Math.round(cy / BLOCK) * BLOCK;
     for (const b of t.b) {
       if (b.h + (b.z0 || 0) > 120) { pushBuilding(b); continue; }
       if (b.z0) continue; // (a shaft's podium merges; the shaft is kept above when tall, skipped when not)
-      const q = `${b.x >= t.cx ? 1 : 0}${b.y >= t.cy ? 1 : 0}`;
-      let m = merged.get(q); if (!m) { m = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, hs: 0, as: 0, dist: b.dist, wall: b.wall, base: b.base, seed: b.seed, n: 0 }; merged.set(q, m); }
+      const q = `${Math.round((b.x - bx0) / BLOCK)},${Math.round((b.y - by0) / BLOCK)}`;
+      let m = merged.get(q); if (!m) { m = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, hs: 0, as: 0, dist: b.dist, wall: b.wall, base: b.base, seed: b.seed, n: 0, flags: b.flags }; merged.set(q, m); }
       m.x0 = Math.min(m.x0, b.x - b.w / 2); m.x1 = Math.max(m.x1, b.x + b.w / 2); m.y0 = Math.min(m.y0, b.y - b.d / 2); m.y1 = Math.max(m.y1, b.y + b.d / 2); m.hs += b.h * b.w * b.d; m.as += b.w * b.d; m.n++;
       if (b.dist < m.dist) m.dist = b.dist;
     }
-    for (const m of merged.values()) pushBuilding({ x: (m.x0 + m.x1) / 2, y: (m.y0 + m.y1) / 2, base: m.base, yaw: 0, w: m.x1 - m.x0, d: m.y1 - m.y0, h: m.hs / m.as, seed: m.seed, dist: m.dist, wall: m.wall, flags: m.dist === DISTRICT.core ? FLAG.trim : 0 });
+    for (const m of merged.values()) pushBuilding({ x: (m.x0 + m.x1) / 2, y: (m.y0 + m.y1) / 2, base: m.base, yaw: 0, w: m.x1 - m.x0, d: m.y1 - m.y0, h: m.hs / m.as, seed: m.seed, dist: m.dist, wall: m.wall, flags: m.n > 1 ? (m.dist === DISTRICT.core ? FLAG.trim : 0) | FLAG.merged : (m.flags || 0) });
     for (const k of t.k) push([k.x, k.y, k.z, 0], [k.s, k.s, k.s, (k.x * 7.1 + k.y * 3.3) % 6.28], [KIND.beacon, 0, 0, 0]);
     t.n1 = out.length / STRIDE - t.o1;
     t.counts = { buildings: t.b.length, signs: t.s.length };
