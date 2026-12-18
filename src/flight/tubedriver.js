@@ -19,13 +19,15 @@ import { hash } from '../render/gfx.js';
 import { RACE, slipChance } from './race.js';
 
 const POWER_OVER_TIME = 4.5; // s (tubephys.js POWER.over.time: the overcharge a plan is checked for)
+/** The skill of the balance expert (tubeExpert below): above every rival's (race.js TIERS top out at 1.2 with HARD), so what it adds is its own and the rivals' pace is as it was. */
+export const EXPERT_SKILL = 1.4;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** What a skill (0..1.2) makes of the driving. Every number is a share of what the craft can do, so a craft keeps its character at any skill. */
 export function tubeSkill(s) {
-  s = clamp(s, 0, 1.2);
+  s = clamp(s, 0, EXPERT_SKILL + 0.1);
   const u = clamp(s, 0, 1), over = (s - u) / 0.2;
   return {
     s, u,
@@ -43,6 +45,9 @@ export function tubeSkill(s) {
     notice: 38 + 62 * u, // m ahead it sees a slower racer
     margin: 0.8 + 3.2 * u, // m it leaves a racer it passes
     tol: 1.5 + 12 * (1 - u), // m/s over the plan it lets itself run before it brakes
+    // the expert's economy (skill over the best rival's 1.2 only): it boosts wherever the way ahead is open for a short stretch (not a long one), and takes an overcharge only where most of the
+    // next kilometer is fast (one spent in bends is braked against)
+    openK: s > 1.25 ? 1.0 : 1.45, openW: s > 1.25 ? 250 : 440, overK: s > 1.25 ? 1.4 : 1.2, overF: s > 1.25 ? 0.15 : 0,
   };
 }
 
@@ -65,6 +70,7 @@ function brainOf(race, r) {
 
 /** The slips of a rival's lap (or null): { kind: 'late' (it carries too much speed into a bend), 'wide' (it runs wide, up the outside wall), a, b (the stretch of the line, m) }. Seeded by the track, the race, the rival and the lap. */
 export function tubeSlip(race, r, line) {
+  if (r.skill > 1.25) return null; // (the balance expert never slips)
   const tr = race.track, rr = rngOf(`${tr.id}:${race.seed}:${r.id}:tslip:${r.lap}`), chance = slipChance(r.skill) * 1.15, out = [], rolls = Math.max(1, Math.round(tr.length / 4500)), N = line.N;
   for (let k = 0; k < rolls; k++) {
     if (rr() >= chance) continue;
@@ -96,7 +102,7 @@ export function tubeInput(race, r, dt) {
       // keeps his line); one that is an overcharge is, the more the farther back he is
       const u = L.ups[pk], gr = race.practice ? powerGrant(u.kind, null) : powerGrant(u.kind, powerStanding(race.racers, r)); let free = true;
       // (an overcharge cannot be braked against for 4.5 s, about a kilometer: one is not taken into a hard bend)
-      if (gr.kind === 'over') for (let k = 0, n = Math.round((1100 * Math.max(0.4, gr.time / POWER_OVER_TIME)) / L.ds); k <= n; k++) if (plan.lim[(Math.round(u.s / L.ds) + k) % L.N] * Math.sqrt(0.9 / D.q) < P.top * 1.2) { free = false; break; }
+      if (gr.kind === 'over') for (let k = 0, n = Math.round((1100 * Math.max(0.4, gr.time / POWER_OVER_TIME)) / L.ds), slow = 0; k <= n; k++) if (plan.lim[(Math.round(u.s / L.ds) + k) % L.N] * Math.sqrt(0.9 / D.q) < P.top * D.overK && ++slow > n * D.overF) { free = false; break; }
       const worth = gr.kind === 'over' || gr.f >= 0.1 || race.practice; // (a refill is for one who is not leading; the leader's only when it is on his line anyway)
       const want = hash(r.lap * 97 + pk, D0.idh, 5) < clamp(D.seek * (gr.tier === 'catchup' ? 0.6 + 0.8 * gr.f : 1), 0, 1);
       D0.seek.set(key, { avoid: !free, go: free && worth && want, err: (hash(r.lap + 3, pk, D0.idh) - 0.5) * 2 * D.aim });
@@ -170,12 +176,22 @@ export function tubeInput(race, r, dt) {
   // the boost: where the way ahead lets the craft go fast, or on a drop
   let boost = false;
   if (brake === 0 && c.ov <= 0) {
-    let open = Infinity; for (let k = 0, n = Math.round(440 / L.ds); k <= n; k++) open = Math.min(open, plan.v[(i0 + k - Math.round(look / L.ds) + L.N * 4) % L.N] || 0);
-    const clearAhead = open >= Math.min(top * 1.45, 215) && Math.abs(e) < 0.3 && vt > top * 1.05;
+    let open = Infinity; for (let k = 0, n = Math.round(D.openW / L.ds); k <= n; k++) open = Math.min(open, plan.v[(i0 + k - Math.round(look / L.ds) + L.N * 4) % L.N] || 0);
+    const clearAhead = open >= Math.min(top * D.openK, 215) && Math.abs(e) < 0.3 && vt > top * 1.05;
     if (D0.boosting) D0.boosting = c.boost > 0.04 && clearAhead && throttle > 0.5;
     else D0.boosting = clearAhead && throttle > 0.5 && c.boost >= D.boostMin && (D.boost > 0.8 || (D.boost > 0.5 && c.boost >= 0.8) || tz < -0.15 * (1 + 2 * (1 - D.boost)) || c.boost >= 0.99);
     boost = D0.boosting;
   } else D0.boosting = false;
   D0.dbg.vt = vt; D0.dbg.thT = thT; D0.dbg.e = e; D0.dbg.passing = passing ? passing.id : null; D0.dbg.slip = slip ? slip.kind : null;
   return { steer, throttle, brake, boost, drift: false };
+}
+
+/**
+ * The balance expert (tests/craft-balance.test.mjs): the rivals' driver at EXPERT_SKILL. Deterministic (no dice, no slips, a wander of 0.3 m), the same line and the same physics as a
+ * rival's, per craft: its turn, grip, top speed, brake and boost all come from the craft's own handling (tubeline.js), so its lap is what the craft can do, without the scrapes of a centered driver.
+ */
+export function tubeExpert(race) {
+  const r = race.player;
+  if (r.skill !== EXPERT_SKILL) r.skill = EXPERT_SKILL;
+  return tubeInput(race, r, 1 / 60);
 }
