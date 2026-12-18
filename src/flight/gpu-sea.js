@@ -30,6 +30,7 @@ import { SEA_LAMP } from './lighting.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { OH, OFLAG, OCEAN_FLOATS, stormOf } from './gpu-ocean.js';
 import { BLACKWATER, hasCoast, stormWeight } from './coast.js';
+import { stormBlock } from './gpu-storm.js';
 
 const TAU = Math.PI * 2;
 /** The mesh's numbers: the first grid's cell (m) and cells a side, the rings' count and cell grow by two; where the processor's near and far shading meet (a pixel's size on the water, m). */
@@ -40,7 +41,7 @@ export const DEEP_M = 120;
 export const MAX_TRAINS = 16, MAX_ANCHORS = 4;
 
 /** (BED, COAST_LAYERS, KO_N, KO_DEEP below.) The block's layout (vec4 indexes), the card's `uS`. The shader's #defines are made from this (SH_NAME), so none can drift. */
-const L = ['VIEW', 'EYE', 'CF', 'CR', 'CU', 'L', 'ET', 'NT', 'UT', 'LT', 'PL0', 'PL1', 'DF', 'INV', 'WIND', 'WIND2', 'SKY', 'SKY2', 'FLG', 'LIMB', 'RIM', 'CCOL', 'GRID', 'GRID2'];
+const L = ['VIEW', 'EYE', 'CF', 'CR', 'CU', 'L', 'ET', 'NT', 'UT', 'LT', 'PL0', 'PL1', 'DF', 'INV', 'WIND', 'WIND2', 'SKY', 'SKY2', 'FLG', 'LIMB', 'RIM', 'CCOL', 'GRID', 'GRID2', 'STORM', 'STORM2', 'STORM3'];
 export const SH = {};
 L.forEach((n, i) => { SH[n] = i; });
 SH.LAMPS = L.length; // the lamps: two vec4 each (p, range; d, k)
@@ -49,7 +50,8 @@ SH.SNAP = SH.LAMPS + 2 * SEA_LAMP.max; // each level's lattice origin (plane met
 SH.COAST = SH.SNAP + (GRID.maxLevels >> 1); SH.KO = SH.COAST + 1; SH.CI = SH.KO + 16;
 SH.AN = SH.CI + 4; // the patches' seas, AN_STRIDE vec4s each (below)
 /** An anchor's vec4s: its corner weights, its weight field's origin and 1 / span and its train count, its plane's map onto the eye's, each wind grid's offset and size (two vec4s a grid), its trains (two vec4s each). */
-export const AN = { W: 0, P: 1, M: 2, C0: 3, C0B: 4, C1: 5, C1B: 6, TR: 7 };
+export const AN = { W: 0, P: 1, M: 2, C0: 3, C0B: 4, C1: 5, C1B: 6, S: 7, TR: 8 };
+/** (S, stage 3b job 3: the point of the patch's plane under the eye's plane origin (x, y), z 1 where the patch is Blackwater's own sea (its trains and its spectrum, weighted by the storm's reach; 2 where its reach is off the wind grids: its trains alone), w 1 where it is the eye's own anchor's storm: its trains reach past the grids too.) */
 export const AN_STRIDE = AN.TR + 2 * MAX_TRAINS;
 SH.N = SH.AN + MAX_ANCHORS * AN_STRIDE;
 export const SEA_VEC4 = SH.N;
@@ -116,7 +118,7 @@ export function seaAnchors(body, A0, XY0) {
   toBodyDir(A0, x0 + span / 2, y0 + span / 2, d);
   const set = anchorsAt(body, d, []).map((o) => o.A);
   // (GPU stage 3b: a coast's anchor is the card's: the reef's turned trains are its own table; the storm's reach is canDrawSea's test, and Blackwater's own patch the processor's)
-  if (set.some((B) => B.stormSea && !B.coast) || set.length > MAX_ANCHORS) return null;
+  if (set.length > MAX_ANCHORS) return null;
   const corners = [[x0, y0], [x0 + span, y0], [x0, y0 + span], [x0 + span, y0 + span]];
   const cw = corners.map(([x, y]) => { toBodyDir(A0, x, y, d); const an = anchorsAt(body, d, []); return set.map((B) => { const f = an.find((o) => o.A === B); return f ? f.w : 0; }); });
   const out = [];
@@ -127,9 +129,34 @@ export function seaAnchors(body, A0, XY0) {
     toBodyDir(A0, x0, y0, d); planeXY(B, d, P0);
     toBodyDir(A0, x0 + span, y0, d); planeXY(B, d, Pi);
     toBodyDir(A0, x0, y0 + span, d); planeXY(B, d, Pj);
-    out.push({ A: B, O: oceanOf(B), w: one ? [1, 1, 1, 1] : w, x0, y0, span, P0: one ? [x0, y0] : P0, M: one ? [1, 0, 0, 1] : [(Pi[0] - P0[0]) / span, (Pi[1] - P0[1]) / span, (Pj[0] - P0[0]) / span, (Pj[1] - P0[1]) / span], one });
+    const e = { A: B, O: oceanOf(B), w: one ? [1, 1, 1, 1] : w, x0, y0, span, P0: one ? [x0, y0] : P0, M: one ? [1, 0, 0, 1] : [(Pi[0] - P0[0]) / span, (Pi[1] - P0[1]) / span, (Pj[0] - P0[0]) / span, (Pj[1] - P0[1]) / span], one };
+    out.push(e);
+    // (stage 3b, job 3: Blackwater's own sea on the coast's anchor's plane, a patch of its own: its three swell trains and its 28 m/s spectrum, weighted by the storm's reach at each point as the
+    // processor's grids weight them, wS; the trains past the grids too, farWaves, at the eye's own anchor's plane. Only where the reach is within the far sea of the eye.)
+    if (B.stormSea && B.coast && stormInReach(e, [x0, y0])) out.push({ ...e, O: oceanOf(B, true), storm: true, trains: stormTrains(B), windOn: stormOnGrid(e) });
   });
-  return out;
+  return out.length > MAX_ANCHORS ? null : out;
+}
+/**
+ * Whether the storm's reach comes onto the coarsest grid (sea-field.js windSeas' own test, on the patch's plane): where it does not, its spectrum's grids are not worked out or sent (no pixel reads them: the
+ * far points read the trains alone), and only its swell's trains are in the patch.
+ */
+export function stormOnGrid(e) {
+  const [ax, ay, bx, by] = e.M, x = [], y = [];
+  for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { x.push(e.P0[0] + (ax * i + bx * j) * e.span); y.push(e.P0[1] + (ay * i + by * j) * e.span); }
+  const x0 = Math.min(...x), x1 = Math.max(...x), y0 = Math.min(...y), y1 = Math.max(...y);
+  return !(x1 < BLACKWATER.x - BLACKWATER.ax || x0 > BLACKWATER.x + BLACKWATER.ax || y1 < BLACKWATER.y - BLACKWATER.ay || y0 > BLACKWATER.y + BLACKWATER.ay);
+}
+/** Blackwater's swell trains, longest first (sea-draw.js farS's order: the card sums them as the processor's far sea does). */
+export const stormTrains = (A) => (A.farS ??= A.storm && A.coast ? A.storm.slice().sort((a, b) => b.lam - a.lam) : null);
+/**
+ * Whether Blackwater's sea can be anywhere the card draws round the eye: the storm's ellipse (its reach) within the far sea's reach (FAR_M) of the point under the eye, or on the coarsest grid's span,
+ * on the patch's own plane. (a is a seaAnchors entry: where its plane is the eye's own, XY0 is the point under the eye.)
+ */
+export function stormInReach(a, XY0) {
+  const R = FAR_M + a.span, bx = BLACKWATER.x, by = BLACKWATER.y;
+  const x = a.one ? XY0[0] : a.P0[0], y = a.one ? XY0[1] : a.P0[1];
+  return !(x + R < bx - BLACKWATER.ax || x - R > bx + BLACKWATER.ax || y + R < by - BLACKWATER.ay || y - R > by + BLACKWATER.ay);
 }
 
 /**
@@ -141,20 +168,11 @@ export function canDrawSea(F, f, view) {
   const body = F.body;
   if (!body || !body.seas) return no('no sea');
   const A0 = anchorFor(body, F.nE);
-  if (A0.stormSea && !A0.coast) return no('Blackwater\'s storm');
   const anchors = seaAnchors(body, A0, F.XY0);
-  if (!anchors) return no('Blackwater\'s storm');
-  if (!anchors.some((a) => a.A === A0)) return no('the eye\'s patch is not in the blend');
+  if (!anchors) return no('more patches than the card holds (with Blackwater\'s sea)');
+  if (!anchors.some((a) => a.A === A0 && !a.storm)) return no('the eye\'s patch is not in the blend');
   const F1 = view.FOCAL / (view.scale || 1);
   const plan = gridPlan(F1, F.H);
-  // (the coast's own anchor carries Blackwater's storm trains, weighted by its reach: where the storm's weight is on the near grids the card declines, a later job: Blackwater's storm)
-  if (A0.coast && A0.storm) {
-    const half = Math.min(plan.half, 700); // (the processor's grids reach 480 m from the eye: the storm's weight only enters there; its far waves past them are the far sea's trains)
-    for (const r of [0, 0.5, 1]) for (let k = 0; k < (r ? 12 : 1); k++) {
-      const a = (k / 12) * TAU;
-      if (stormWeight(F.XY0[0] + r * half * Math.cos(a), F.XY0[1] + r * half * Math.sin(a)) > 0.02) return no('Blackwater\'s storm');
-    }
-  }
   const bed = bedMode(body, A0);
   return { ok: true, reason: '', A0, anchors, plan, bed, ko: bed === BED.OCEAN ? null : (A0.koT ??= koTable(body, A0)), coast: A0.coast ? coastWavesOf(body, A0) : null };
 }
@@ -238,7 +256,7 @@ export function packCascade(c, mt, foamK) {
  * How tall the sea's crests stand (m): the processor's field.amax is its grids' highest swell plus each wind grid's highest wave; here the swell's trains summed at a grid of points
  * round the eye (33 x 33 spaced 8 m: the 2 m grid's own span) and the wind grids' highest texel (their surface worked out for now). Held to 0.3 m at the least, as setup() does.
  */
-export function waveAmax(A0, O, mt) {
+export function waveAmax(A0, O, mt, storm = null) {
   const T = A0.farT || (A0.farT = A0.trains.slice().sort((a, b) => b.lam - a.lam));
   let top = 0;
   for (let j = -16; j <= 16; j++) for (let i = -16; i <= 16; i++) {
@@ -252,6 +270,16 @@ export function waveAmax(A0, O, mt) {
     let a = 0;
     for (let o = 0; o < H.length; o++) { const v = H[o] < 0 ? -H[o] : H[o]; if (v > a) a = v; }
     wind += a;
+  }
+  // (Blackwater's own: its three trains and its spectrum's highest texels, on top where the storm's sea is in reach)
+  if (storm) {
+    for (const t of storm.trains) top += t.a;
+    for (const c of storm.windOn ? storm.O.cascades : []) {
+      const H = c.surface(mt, storm.O.foamK).mips[0].h;
+      let a = 0;
+      for (let o = 0; o < H.length; o++) { const v = H[o] < 0 ? -H[o] : H[o]; if (v > a) a = v; }
+      wind += a;
+    }
   }
   return Math.max(0.3, top + wind);
 }
@@ -280,7 +308,7 @@ export function packSea(F, P, view, out = new Float32Array(SEA_FLOATS)) {
   put(SH.WIND2, F.spume, F.U, F.wc, F.sig2CM);
   put(SH.SKY, F.skyC[0], F.skyC[1], F.skyC[2], F.skyA);
   put(SH.SKY2, F.skyK, F.atmo, F.beta, F.sheetK);
-  put(SH.FLG, flags, F.wOrb, waveAmax(A0, anchors.find((a) => a.A === A0).O, F.mt), F.mt);
+  put(SH.FLG, flags, F.wOrb, waveAmax(A0, anchors.find((a) => a.A === A0 && !a.storm).O, F.mt, anchors.find((a) => a.storm) || null), F.mt);
   put(SH.LIMB, ...(F.limb || [0, 0, 0]), 0); put(SH.RIM, ...(F.rimC || [0, 0, 0]), 0);
   put(SH.CCOL, F.CC[0], F.CC[1], F.CC[2], F.mt);
   put(SH.GRID, 0, 0, plan.cell, plan.G);
@@ -288,8 +316,11 @@ export function packSea(F, P, view, out = new Float32Array(SEA_FLOATS)) {
     const c2 = 2 * plan.cell * 2 ** l, ox = Math.round(XY0[0] / c2) * c2 - XY0[0], oy = Math.round(XY0[1] / c2) * c2 - XY0[1], k = (SH.SNAP + (l >> 1)) * 4 + (l & 1) * 2;
     out[k] = ox; out[k + 1] = oy;
   }
-  const a0 = Math.max(0, anchors.findIndex((a) => a.A === A0));
+  const a0 = Math.max(0, anchors.findIndex((a) => a.A === A0 && !a.storm));
   put(SH.GRID2, plan.half, plan.levels, anchors.length, a0);
+  // Blackwater's towers, rain and lightning (gpu-storm.js): where the storm is in sight (SeaPass.setup's stormXY)
+  const sb = A0.coast && A0.stormSea ? stormBlock(F, XY0) : null;
+  if (sb) { put(SH.STORM, ...sb.storm); put(SH.STORM2, ...sb.storm2); put(SH.STORM3, ...sb.storm3); }
   // each patch's sea: the weights at the grid's corners and where the eye is in it, its plane's map, its wind grids, its trains moved onto the eye's plane (wave numbers by the map, the
   // phase now taken to the plane's origin: float64, reduced to a turn) so the card sums every patch's waves in one set of coordinates
   anchors.forEach((a, k) => {
@@ -299,13 +330,14 @@ export function packSea(F, P, view, out = new Float32Array(SEA_FLOATS)) {
     put(b + AN.M, ax, ay, bx, by);
     // (the point of this patch's plane under the eye's plane origin)
     const xb = a.P0[0] + ax * off[0] + bx * off[1], yb = a.P0[1] + ay * off[0] + by * off[1];
-    const tail = Math.max(0, coxMunk(a.A.st.U) - a.O.sig2), mod = (v, Lm) => ((v % Lm) + Lm) % Lm;
+    const tail = Math.max(0, coxMunk(a.storm ? BLACKWATER.U : a.A.st.U) - a.O.sig2), mod = (v, Lm) => ((v % Lm) + Lm) % Lm;
     a.O.cascades.forEach((c, ci) => {
       put(b + (ci ? AN.C1 : AN.C0), mod(xb, c.L), mod(yb, c.L), 1 / c.L, c.texel);
       put(b + (ci ? AN.C1B : AN.C0B), c.N, Math.log2(c.N) + 1, tail, 0);
     });
-    const T = (a.A.farT ??= a.A.trains.slice().sort((p, q) => q.lam - p.lam)), n = Math.min(MAX_TRAINS, T.length);
+    const T = a.storm ? a.trains : (a.A.farT ??= a.A.trains.slice().sort((p, q) => q.lam - p.lam)), n = Math.min(MAX_TRAINS, T.length);
     out[(b + AN.P) * 4 + 3] = n;
+    put(b + AN.S, xb, yb, a.storm ? (a.windOn ? 1 : 2) : 0, a.storm && a.A === A0 ? 1 : 0);
     for (let i = 0; i < n; i++) {
       const t = T[i], kx = t.kx * ax + t.ky * ay, ky = t.kx * bx + t.ky * by;
       let ph = (t.kx * xb + t.ky * yb + phaseNow(t, F.mt)) % TAU; if (ph < 0) ph += TAU;
@@ -389,18 +421,28 @@ export function waveAt(B, dx, dy, foot, cascades = null, cellFloor = 0, floor = 
     }
     return [h, he, hn];
   };
+  // (Blackwater's patch: the storm's reach at the point on the patch's plane, the shader's stormWG)
+  const stormAtK = (k) => {
+    const base = SH.AN + k * AN_STRIDE, x = g(base + AN.S, 0) + g(base + AN.M, 0) * dx + g(base + AN.M, 2) * dy, y = g(base + AN.S, 1) + g(base + AN.M, 1) * dx + g(base + AN.M, 3) * dy;
+    return stormWeight(x, y);
+  };
   const weight = (k) => {
     const base = SH.AN + k * AN_STRIDE, u = clamp01((dx + g(base + AN.P, 0)) * g(base + AN.P, 2)), v = clamp01((dy + g(base + AN.P, 1)) * g(base + AN.P, 2));
-    return (g(base, 0) * (1 - u) + g(base, 1) * u) * (1 - v) + (g(base, 2) * (1 - u) + g(base, 3) * u) * v;
+    const w = (g(base, 0) * (1 - u) + g(base, 1) * u) * (1 - v) + (g(base, 2) * (1 - u) + g(base, 3) * u) * v;
+    return g(base + AN.S, 2) > 0.5 ? w * stormAtK(k) : w;
   };
   let h = 0, he = 0, hn = 0;
-  if (b < 1) for (let k = 0; k < K; k++) { const w = weight(k), t = trains(k, sN, ko, !!G && k === a0); h += w * t[0] * (1 - b); he += w * t[1] * (1 - b); hn += w * t[2] * (1 - b); }
-  if (b > 0) { const t = trains(a0, sF); h += b * t[0]; he += b * t[1]; hn += b * t[2]; }
+  if (b < 1) for (let k = 0; k < K; k++) { const w = weight(k), isStorm = g(SH.AN + k * AN_STRIDE + AN.S, 2) > 0.5, t = trains(k, sN, isStorm ? 1 : ko, !!G && k === a0 && !isStorm); h += w * t[0] * (1 - b); he += w * t[1] * (1 - b); hn += w * t[2] * (1 - b); }
+  if (b > 0) {
+    const t = trains(a0, sF); h += b * t[0]; he += b * t[1]; hn += b * t[2];
+    // (Blackwater's trains past the grids, by the storm's reach alone: farWaves)
+    for (let k = 0; k < K; k++) if (g(SH.AN + k * AN_STRIDE + AN.S, 3) > 0.5) { const w = stormAtK(k), ts = trains(k, sF); h += b * w * ts[0]; he += b * w * ts[1]; hn += b * w * ts[2]; }
+  }
   let hw = 0, sx = 0, sy = 0;
   if (cascades) {
     for (let k = 0; k < K; k++) {
       const base = SH.AN + k * AN_STRIDE, w = weight(k) * ko;
-      if (w <= 1e-4) continue;
+      if (w <= 1e-4 || g(base + AN.S, 2) > 1.5) continue;
       const ax = g(base + AN.M, 0), ay = g(base + AN.M, 1), bx = g(base + AN.M, 2), by = g(base + AN.M, 3);
       let ah = 0, asx = 0, asy = 0;
       cascades[k].forEach((c, ci) => {

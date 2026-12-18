@@ -6,6 +6,9 @@
 //   coastReef      Damian 1020's surveyed coast, 30 m up over the reef's water: the swell turned and broken over the bed, the surf
 //   coastStation   the ocean station's pads from the sea 34 m up: open deep water (unchanged by stage 3b)
 //   coastCorner    (stage 3b, job 2) Earth's open sea 20 m over a cube's corner, where three patches' seas meet (the star well up: found by a search over the corners and the day)
+//   stormAir       (stage 3b, job 3) Blackwater from 900 m up, 21 km south of its middle by day: the storm's towers on the horizon, the rain's curtains under its base, the big swell and the wind-torn sea
+//   stormSea       (stage 3b, job 3) Blackwater's southern edge from 5 m over the water by day: a tower's dark wall over the sea, the spume, the rain's veil
+//   stormNight     (stage 3b, job 3) the same shore at night with a stroke falling in front of the eye: the bolt, the towers lit from inside, the sea flashing
 //   coastSeam      (stage 3b, job 2) Earth's shallows off a beach inside a seam's blend band (two or more patches' seas), seen from the water with the star low: the depth read across the patches' seam
 // A shot: { name, kind, why, opts(gpu) -> frame options without post }.
 import { MW1_SEED } from '../src/space/world.js';
@@ -14,7 +17,8 @@ import { systemScene, advance, v3, fromBody, rotate, wetAt, atLatLon } from '../
 import { ortho } from '../src/flight/craft.js';
 import { mavisAt } from '../src/space/authored.js';
 import { anchorsAt, seaMaskOf, wetFrac, texelOf } from '../src/flight/sea.js';
-import { coastFrame } from '../src/flight/coast.js';
+import { coastFrame, coastToBody, BLACKWATER } from '../src/flight/coast.js';
+import { lightningAt } from '../src/flight/gpu-storm.js';
 import { skyFor } from '../src/render/sky.js';
 import { groundGrids, groundMemo } from '../src/flight/ground.js';
 import { groundPoint, lookFrom } from './gpu-ground-shots.js';
@@ -151,6 +155,46 @@ export async function coastShots(data) {
       still('coastReef', 'reef', `Damian 1020's surveyed coast with the star ${sun.toFixed(0)} degrees up, 12 m over the water 160 m from the reef's islet: the swell turned and broken over the bed (the reef's own table on the card), the surf, the shallows' colors`, msc, skyD, cam, 0);
     }
   } catch (err) { console.warn('the reef shot:', err); }
+  // Blackwater (stage 3b, job 3): Damian's squall 42 km north of the coast, from the air, from the water and at night
+  try {
+    const at = mavisAt(MW1_SEED, data.space), msc = systemScene(MW1_SEED, at.systemId, data.space, 0);
+    msc.wlead = 0;
+    const damianAt = (mt) => { advance(msc, mt); return msc.bodies.find((x) => x.b && x.b.authored === 'damian'); };
+    const upOf = (d, x, y) => v3.norm(rotate(coastToBody(d, x, y), d.axis, d.spin));
+    const posOf = (d, x, y, h) => v3.add(d.c, v3.mul(upOf(d, x, y), d.R + h / 1000));
+    const sunAt = (d, x, y) => Math.asin(Math.max(-1, Math.min(1, v3.dot(upOf(d, x, y), v3.norm(v3.mul(d.c, -1)))))) / D2R;
+    const camTo = (d, x, y, h, tx, ty, th) => { const P = posOf(d, x, y, h), T = posOf(d, tx, ty, th); return { p: P, ...ortho(v3.norm(v3.sub(T, P)), upOf(d, x, y)) }; };
+    const skyD = skyFor(MW1_SEED, msc.sys, data.space);
+    // a mission time with the star up (or down) at the place, then one without a stroke (day) or with one falling ahead of the eye (night)
+    const when = (x, y, test) => { for (let mt = 0; mt < 1500000; mt += 1500) { const d = damianAt(mt); if (d && test(sunAt(d, x, y))) return mt; } return null; };
+    const quiet = (mt, eye) => { for (let j = 0; j < 400; j++) if (lightningAt(mt + j * 0.1, eye).k === 0) return mt + j * 0.1; return mt; };
+    const strike = (mt, eye, az) => {
+      for (let j = 0; j < 12000; j++) {
+        const t = mt + j * 0.05, L = lightningAt(t, eye);
+        if (L.k < 0.9) continue;
+        const b = Math.atan2(L.y - eye[1], L.x - eye[0]), dd = Math.abs(((b - az + 3 * Math.PI) % (2 * Math.PI)) - Math.PI), r = Math.hypot(L.x - eye[0], L.y - eye[1]);
+        if (dd < 0.35 && r > 1200 && r < 7000) return t;
+      }
+      return null;
+    };
+    const bw = (name, kind, why, mt, cam, opts = {}) => {
+      const d = damianAt(mt);
+      out.push({ name, kind, why, t: 0, scene: msc, sky: skyD, mtAt: mt, opts: () => { advance(msc, mt); return { scene: msc, sky: skyD, cam: camFor(d, cam), t: 0, orbits: false, models: [], rocks: [], lamps: [], figures: false, ...opts }; } });
+    };
+    // (the camera is placed at the time of the frame: the world turns under the star)
+    const camFor = (d, c) => camTo(damianAt(msc.mt ?? 0) || d, c.x, c.y, c.h, c.tx, c.ty, c.th);
+    const E1 = { x: -4000, y: 21000, h: 900, tx: -4000, ty: 40000, th: 3000 }, E2 = { x: -5000, y: 25500, h: 6, tx: -4000, ty: 36000, th: 2500 }, E3 = { x: -5000, y: 25500, h: 12, tx: -4500, ty: 36000, th: 2000 };
+    const mtDay = when(-4000, 30000, (sun) => sun > 28), mtNight = when(-4000, 30000, (sun) => sun < -14);
+    if (mtDay != null) {
+      const t1 = quiet(mtDay, [E1.x, E1.y]), t2 = quiet(mtDay + 1000, [E2.x, E2.y]);
+      bw('stormAir', 'storm', 'Blackwater from 900 m up, 21 km south of its middle, by day, looking north: the storm\'s towers on the horizon, the rain\'s curtains under its base, the wind-torn sea and its big swell (the processor draws the towers and the cloud, not the sea\'s own storm, the rain or the lightning)', t1, E1);
+      bw('stormSea', 'storm', 'Blackwater\'s southern edge from 6 m over the water by day, looking into the squall: a tower\'s dark wall over the sea, the swell\'s big faces, the spume torn off the crests, the rain\'s veil', t2, E2);
+    }
+    if (mtNight != null) {
+      const az = Math.atan2(E3.ty - E3.y, E3.tx - E3.x), tS = strike(mtNight, [E3.x, E3.y], az);
+      if (tS != null) bw('stormNight', 'storm', 'the same shore from 12 m at night with a stroke falling ahead of the eye: the bolt, the cloud lit from inside, the sea flashing', tS + 0.03, E3);
+    }
+  } catch (err) { console.warn('the storm shots:', err); }
   // the ocean station: the sea's own shot
   for (const s of await seaShots(data)) {
     if (s.name === 'seaStation') out.push({ ...s, name: 'coastStation', kind: 'station', why: 'the ocean station\'s pads from the sea 34 m up: open deep water, unchanged by the coast\'s work' });
