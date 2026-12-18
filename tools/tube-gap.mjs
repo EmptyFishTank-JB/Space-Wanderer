@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The tube rivals' pace, headless (no browser): the lap time of each skill tier alone on a tube track, in each craft, against the EXPERT (the same driver at skill 1), on the generated tube and the Lava Noodle.
+// The tube rivals' pace, headless (no browser): the lap time of each skill tier alone on a tube track, in each craft, against the EXPERT (the same driver at EXPERT_SKILL, the balance expert), on the generated tube and the Lava Noodle.
 // Alone means no rubber band and no traffic; the power-ups are on the line (the drivers choose which to take). The table is the tube counterpart of tools/race-gap.mjs's.
 //
 //   node tools/tube-gap.mjs                      the table: lap times (s), the share over the expert's, wall knocks (scrapes) and falls, per tier, craft and track
@@ -12,7 +12,7 @@ import { MW1_SEED } from '../src/space/world.js';
 import { getSystem } from '../src/space/system.js';
 import { trackFromSpec } from '../src/flight/racetrack.js';
 import { newTubeRace, stepTubeRace } from '../src/flight/tuberace.js';
-import { tubeInput } from '../src/flight/tubedriver.js';
+import { tubeInput, EXPERT_SKILL } from '../src/flight/tubedriver.js';
 import { TIERS } from '../src/flight/race.js';
 
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
@@ -31,12 +31,12 @@ function lap(track, craft, skill) {
 }
 
 const out = { g: G, solo: {}, field: {} };
-console.log(`TUBE rivals' pace alone (g ${G} m/s2): lap time in s, share over the expert (skill 1), wall knocks and falls\n`);
+console.log(`TUBE rivals' pace alone (g ${G} m/s2): lap time in s, share over the expert (EXPERT_SKILL), wall knocks and falls\n`);
 for (const [name, tr] of Object.entries(TRACKS)) {
   console.log(`${name} (${(tr.length / 1000).toFixed(1)} km)`);
   console.log(`  ${'craft'.padEnd(13)}${'EXPERT'.padEnd(16)}${TIERS.map((t) => `${t.name} ${t.s}`.padEnd(24)).join('')}`);
   for (const craft of CRAFTS) {
-    const e = lap(tr, craft, 1), row = [`${e.t.toFixed(1)} s`.padEnd(16)];
+    const e = lap(tr, craft, EXPERT_SKILL), row = [`${e.t.toFixed(1)} s`.padEnd(16)];
     out.solo[`${name}:${craft}`] = { expert: e, tiers: {} };
     for (const T of TIERS) { const l = lap(tr, craft, T.s); out.solo[`${name}:${craft}`].tiers[T.id] = l; row.push(`${l.t.toFixed(1)} s +${((l.t / e.t - 1) * 100).toFixed(1)}% k${l.knocks} f${l.falls}`.padEnd(24)); }
     console.log(`  ${craft.padEnd(13)}${row.join('')}`);
@@ -48,7 +48,7 @@ if (FIELD) {
     const row = [];
     for (let seed = 0; seed < 3; seed++) {
       const r = newTubeRace(tr, { craft: 'hover-racer', laps: 1, env: { g: G }, rivals: 7, seed: `f${seed}`, difficulty });
-      r.player.skill = 1;
+      r.player.skill = EXPERT_SKILL;
       let bumps = 0;
       for (let i = 0; i < 60 * 400 && r.phase !== 'done'; i++) for (const e of stepTubeRace(r, 1 / 60, tubeInput(r, r.player, 1 / 60))) if (e.type === 'bump') bumps++;
       const w = r.finishOrder[0];

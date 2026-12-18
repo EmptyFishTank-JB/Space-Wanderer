@@ -77,8 +77,9 @@ test('in a bend the line climbs the outside wall (the wall the press bears strai
       let inside = steep(i); for (let d = -25; d <= 25 && inside; d += 5) inside = steep(i + d);
       if (inside) { if (piece.type === 'loop') loopN++; else dropN++; if (Math.abs(th) > 0.12) floorFail++; }
       if (q.span.open || piece.type === 'loop' || Math.abs(q.tangent[2]) > 0.2) continue;
+      // (-0.8 k, was -0.6 k: the line's sideways speed is held to what the craft can follow, so it swings across an S-bend a little later)
       // a hard bend: the line is high on the wall, and the wall it is on takes the press (k . n close to the whole of the bend's curvature)
-      if (k > 1 / 330) { hard++; hardSum += Math.abs(th); if (Math.abs(th) > 0.3) { hardUp++; assert.ok(pressK(q, th) > -0.6 * k, `${name} s=${i * L.ds}: not the inside wall (an S-bend swings across) (press ${pressK(q, th)} of a bend of ${k})`); if (pressK(q, th) > 0.5 * k) onOutside++; } }
+      if (k > 1 / 330) { hard++; hardSum += Math.abs(th); if (Math.abs(th) > 0.3) { hardUp++; assert.ok(pressK(q, th) > -0.8 * k, `${name} s=${i * L.ds}: not the inside wall (an S-bend swings across) (press ${pressK(q, th)} of a bend of ${k})`); if (pressK(q, th) > 0.5 * k) onOutside++; } }
       else if (k < 1 / 1500) { gentle++; gentleSum += Math.abs(th); }
     }
     assert.ok(hard > 30, `${name}: bends to test (${hard})`);
@@ -136,7 +137,8 @@ test('lap times are ordered by tier: the expert, then ACE, PRO and ROOKIE, in ev
     assert.ok(e.t <= a.t + 0.05 && a.t < p.t && p.t < r.t, `${name} ${id}: ${e.t.toFixed(1)} <= ${a.t.toFixed(1)} < ${p.t.toFixed(1)} < ${r.t.toFixed(1)}`);
     assert.ok(a.t / e.t < 1.12, `${name} ${id}: an ace is within 12% of the expert (${(a.t / e.t).toFixed(3)})`);
     assert.ok(r.t / e.t > 1.06 && r.t / e.t < 1.35, `${name} ${id}: a rookie is 6 to 35% slower (${(r.t / e.t).toFixed(3)})`);
-    assert.ok(p.t / e.t > 1.03, `${name} ${id}: a pro is 3% or more slower (${(p.t / e.t).toFixed(3)})`);
+    // (1.5%, was 3%: a pro drives the expert's economy now (the boost and the throttle uncapped), so it is 2 to 10% off, not 15 to 25%)
+    assert.ok(p.t / e.t > 1.015, `${name} ${id}: a pro is 1.5% or more slower (${(p.t / e.t).toFixed(3)})`);
   }
   // (the numbers behind it: reaction, nerve, line noise and the boost's use all follow the skill)
   const R = tubeSkill(0.3), P = tubeSkill(0.6), A = tubeSkill(0.9);
@@ -151,9 +153,11 @@ test('RACE DIFFICULTY shifts the field\'s skills as on the ground (EASY -0.25, N
   assert.ok(Math.abs(n[0] - e[0] - 0.25) < 0.06 || e[0] <= 0.06, 'the shift');
   assert.ok(n.every((v, i) => i === 0 || v < n[i - 1]), 'the field is best first');
   assert.ok(Math.min(...n) > 0.1, 'no hopeless back marker on a grid of eight');
-  assert.equal(DIFFICULTY.easy.shift, -0.25); assert.equal(DIFFICULTY.hard.shift, 0.15);
+  assert.equal(DIFFICULTY.easy.shift, -0.25); assert.equal(DIFFICULTY.hard.shift, 0.2); // (0.15 before the retune: HARD is the expert's pace now)
   // the band: the ground's own numbers, on the arc length between the racers
-  assert.deepEqual(RACE.band, { start: 250, span: 700, behind: 0.03, ahead: 0.012 });
+  // (the rubber band is OFF now, 0 and 0: no speed cheats; the machinery is checked with the old numbers switched on and put back after)
+  assert.deepEqual(RACE.band, { start: 250, span: 700, behind: 0, ahead: 0 });
+  const bandWas = { ...RACE.band }; Object.assign(RACE.band, { behind: 0.03, ahead: 0.012 });
   const r = newTubeRace(GEN, { craft: 'hover-racer', rivals: 2, seed: 'b' }), [me, a, b] = r.racers;
   me.c.sTotal = 1000; a.c.sTotal = 1000 - 250; b.c.sTotal = 1000 + 250;
   assert.equal(tubeBand(r, a), 1); assert.equal(tubeBand(r, b), 1);
@@ -161,13 +165,15 @@ test('RACE DIFFICULTY shifts the field\'s skills as on the ground (EASY -0.25, N
   assert.ok(Math.abs(tubeBand(r, a) - 1.03) < 1e-9 && Math.abs(tubeBand(r, b) - 0.988) < 1e-9, `${tubeBand(r, a)} ${tubeBand(r, b)}`);
   assert.equal(tubeBand(r, me), 1, 'not on the player');
   assert.equal(tubeBand(newTubeRace(GEN, { craft: 'hover-racer' }), r.racers[0]), 1, 'not in a time trial');
+  Object.assign(RACE.band, bandWas);
 });
 
 test('a rival takes the power-ups it can and misses some at low skill; it does not take an overcharge into a hard bend', () => {
   const r = newTubeRace(GEN, { craft: 'hover-racer', rivals: 0, seed: 'p' });
   const got = (skill) => { const q = newTubeRace(GEN, { craft: 'hover-racer', laps: 1, seed: 'p' }); q.player.skill = skill; let n = 0; for (let i = 0; i < 60 * 400 && q.phase !== 'done'; i++) for (const e of stepTubeRace(q, 1 / 60, tubeInput(q, q.player, 1 / 60))) if (e.type === 'power') n++; return n; };
   const ace = got(0.95), rook = got(0.2);
-  assert.ok(ace >= 8 && ace >= rook, `ace ${ace}, rookie ${rook}`);
+  // (>= 5, was >= 8: the power-ups are sparser now, every 800 m not 460, so a lap has about 9 on the generated track, not 17)
+  assert.ok(ace >= 5 && ace >= rook, `ace ${ace}, rookie ${rook}`);
   assert.ok(rook >= 2 && rook < 16, `a rookie takes some by the line and by chance (${rook})`);
   assert.ok(tubeSkill(0.2).seek < 0.5 && tubeSkill(0.95).seek === 1 && tubeSkill(0.2).aim > 3, 'it sees fewer and aims worse at low skill');
   // (the detours: a power-up within reach of the line has a bump toward it, and one it does not want a step round it)
@@ -438,7 +444,8 @@ test('TubeSession draws all the racers (skids down on the grid, lifted at GO), s
 test('the HUD of a tube race: place of eight, the standings, the gap to the racer ahead and behind, the cross-section gauge; the finish card lists the standings; a time trial has none of it', () => {
   const S = new TubeSession({ scene, body, track: GEN, craft: 'hover-racer', rivals: 7, seed: 'h', level: 1 });
   S.auto = true;
-  for (let i = 0; i < 60 * 12; i++) S.step(1 / 60, { throttle: 1 });
+  // (16 s, was 12: with no rubber band the field is still bunched with the unsteered player 12 s in, a rival level with it, so the gap to the racer ahead is 0 until the pack has spread)
+  for (let i = 0; i < 60 * 16; i++) S.step(1 / 60, { throttle: 1 });
   const h = S.hudData(), p = S.player;
   assert.equal(h.of, 8); assert.equal(h.place, p.place); assert.equal(h.practice, false); assert.equal(h.board.length, 8); assert.deepEqual(h.board.map((b) => b.place), [1, 2, 3, 4, 5, 6, 7, 8]);
   assert.ok(h.board.find((b) => b.you).place === p.place);

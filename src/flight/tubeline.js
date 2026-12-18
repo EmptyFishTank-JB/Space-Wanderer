@@ -21,7 +21,8 @@ export const LINE = {
   edge: 0.34, // rad: the line stays this far inside the edge of a half-pipe or a trough
   steep: [0.22, 0.55], // |tangent z| over which the line goes to the floor (a drop, a climb)
   smooth: { span: 60, passes: 3 }, // m: the moving average's half width, and how many times
-  slope: 0.3, // the most sideways meters the line moves per meter along
+  slope: 0.3, // the most sideways meters the line moves per meter along (and no more than the craft's own sideways speed allows at slopeV x its top: see smooth)
+  slopeV: 1.6, // the speed (x the craft's top) at which the sideways speed a craft can make (its turn rate over the section's width) is held to the line's slope
   detour: { reach: 16, window: 150, clear: 9.5 }, // m: a power-up this far (sideways) from the line has a detour; the detour's half length; the sideways room a driver gives one it does not want
   crest: 0.8, // the share of the pads' pull a crest's press (away from the wall) may use
   top: 400, // m/s: the search's ceiling for a limit
@@ -67,7 +68,7 @@ export function tubeLine(track, P) {
 }
 
 function build(track, P) {
-  const tube = track.tube, N = tube.N, ds = tube.ds, th = new Float32Array(N), K = new Float32Array(N), thStar = new Float32Array(N), bound = new Float32Array(N), dl = new Float32Array(N), pull = new Float32Array(N);
+  const tube = track.tube, N = tube.N, ds = tube.ds, th = new Float32Array(N), K = new Float32Array(N), thStar = new Float32Array(N), bound = new Float32Array(N), dl = new Float32Array(N), pull = new Float32Array(N), flat = new Uint8Array(N);
   const vRef = P.top * LINE.ride.ref, scan = 96;
   for (let i = 0; i < N; i++) {
     const q = tube.tubeAt(i * ds), open = q.span.open, lim = open ? Math.max(0.2, q.span.half - LINE.edge) : LINE.thetaMax;
@@ -84,9 +85,13 @@ function build(track, P) {
     pull[i] = vRef * vRef * Math.max(0, bv);
     const w = sm(LINE.ride.from, LINE.ride.to, pull[i]) * (1 - sm(LINE.steep[0], LINE.steep[1], Math.abs(q.tangent[2]))) * (loop ? 0 : 1);
     th[i] = best * w;
+    flat[i] = w === 0 ? 1 : 0;
     dl[i] = wallAt(q, th[i]).dl;
   }
-  smooth(th, ds, bound, dl);
+  // (the floor stays the floor inside a loop or a steep stretch: where the way is flat (w = 0) 25 m either side too, the line is held at 0 through the sideways-speed passes, so it is down in time)
+  const hold = new Float32Array(N).fill(Infinity), er = Math.round(25 / ds);
+  for (let i = 0; i < N; i++) { let all = 1; for (let j = -er; j <= er && all; j++) all = flat[(((i + j) % N) + N) % N]; if (all) hold[i] = 0; }
+  smooth(th, ds, bound, dl, P, hold);
   // the press under the line, and the same with each power-up's detour
   const thP = Float32Array.from(th), thA = Float32Array.from(th), pick = new Int16Array(N).fill(-1), ups = [];
   const pk = track.pickups || [];
@@ -117,17 +122,18 @@ function build(track, P) {
 }
 
 /** The line's theta smoothed round the loop (a moving average a few times) and its sideways speed limited: kept inside the bounds. */
-function smooth(th, ds, bound, dl) {
+function smooth(th, ds, bound, dl, P, hold) {
   const N = th.length, w = Math.max(1, Math.round(LINE.smooth.span / ds)), tmp = new Float32Array(N);
   for (let p = 0; p < LINE.smooth.passes; p++) {
     for (let i = 0; i < N; i++) { let s = 0; for (let j = -w; j <= w; j++) s += th[(((i + j) % N) + N) % N]; tmp[i] = s / (2 * w + 1); }
     th.set(tmp);
   }
   // (the sideways speed: forward and back round the loop, twice)
-  const step = (i) => (LINE.slope * ds) / Math.max(8, dl[i]);
+  // (the slope is the most the craft can make: its turn rate times the width it turns over, at a speed it carries; a line it cannot follow is a line it is off)
+  const step = (i) => (Math.min(LINE.slope, (0.7 * P.turn * TUBEP.turnK * Math.max(1, dl[i] - 0.5)) / (P.top * LINE.slopeV)) * ds) / Math.max(8, dl[i]);
   for (let r = 0; r < 2; r++) {
-    for (let k = 1; k <= N + 2; k++) { const i = k % N, h = (k - 1) % N; th[i] = clamp(th[i], th[h] - step(i), th[h] + step(i)); }
-    for (let k = N; k >= -1; k--) { const i = ((k % N) + N) % N, h = (((k + 1) % N) + N) % N; th[i] = clamp(th[i], th[h] - step(i), th[h] + step(i)); }
+    for (let k = 1; k <= N + 2; k++) { const i = k % N, h = (k - 1) % N; th[i] = Math.min(hold[i], Math.abs(clamp(th[i], th[h] - step(i), th[h] + step(i)))) * Math.sign(clamp(th[i], th[h] - step(i), th[h] + step(i))); }
+    for (let k = N; k >= -1; k--) { const i = ((k % N) + N) % N, h = (((k + 1) % N) + N) % N; th[i] = Math.min(hold[i], Math.abs(clamp(th[i], th[h] - step(i), th[h] + step(i)))) * Math.sign(clamp(th[i], th[h] - step(i), th[h] + step(i))); }
   }
   for (let i = 0; i < N; i++) th[i] = clamp(th[i], -bound[i], bound[i]);
 }

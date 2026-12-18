@@ -16,7 +16,7 @@ export const RACE = {
   bump: 4.2, // two speeders closer than this (m) bump
   dnfAfter: 75, // s after the winner, and you're done
   rivals: [3, 5],
-  band: { start: 250, span: 700, behind: 0.03, ahead: 0.012 }, // the rubber band: from this gap (m) to you, over this much more, how much faster (behind you) or slower (ahead of you) a rival drives, as a share of its speed
+  band: { start: 250, span: 700, behind: 0, ahead: 0 }, // the rubber band, OFF (a rival drives its own pace, no speed cheats: it was +3% behind you and -1.2% ahead): from this gap (m) to you, over this much more, how much faster (behind you) or slower (ahead of you) a rival drives, as a share of its speed
   respawnGrace: 1.2, // s of no knocks after a respawn
   finishRun: 7, // s the speeder keeps going after the line before the result is shown
 };
@@ -64,7 +64,7 @@ export const TIERS = [{ id: 'rookie', name: 'ROOKIE', s: 0.3, upTo: 0.45 }, { id
 /** The tier of a skill. */
 export const tierOf = (s) => TIERS.find((t) => s < t.upTo);
 /** The RACE DIFFICULTY option: it shifts the whole field's skill (the same race, softer or harder rivals). */
-export const DIFFICULTY = { easy: { name: 'EASY', shift: -0.25 }, normal: { name: 'NORMAL', shift: 0 }, hard: { name: 'HARD', shift: 0.15 } };
+export const DIFFICULTY = { easy: { name: 'EASY', shift: -0.25 }, normal: { name: 'NORMAL', shift: 0 }, hard: { name: 'HARD', shift: 0.2 } };
 export const DIFFICULTIES = ['easy', 'normal', 'hard'];
 export const difficultyOf = (d) => (DIFFICULTY[d] ? d : 'normal');
 /** How tough a race's field is by what it costs to enter and where it is held (0..1): a higher fee, tougher rivals; the venue (a hash of its name) moves it a little either way. */
@@ -72,18 +72,18 @@ export function ratingFor(fee, venue = '') {
   let h = 0; for (const ch of String(venue)) h = (h * 31 + ch.charCodeAt(0)) | 0;
   return Math.max(0, Math.min(1, (fee - 300) / 1500 + (((h >>> 0) % 1000) / 1000 - 0.5) * 0.16));
 }
-/** The best rival's skill in a field of a rating at a difficulty: from 0.80 (the cheapest races) to 0.97 (the dearest) on NORMAL, so the best rival is about 3 to under 1 percent off the expert's pace (2 at a usual fee); EASY takes 0.25 off, HARD puts 0.15 on. */
-export const fieldTop = (rating, difficulty = 'normal') => Math.max(0.05, Math.min(1.1, 0.8 + 0.17 * rating + DIFFICULTY[difficultyOf(difficulty)].shift));
-/** The skills of a field of n, the best first: each below the one before by a step (0.07 to 0.15, wider in the cheap races and narrower in the dear ones, where the field is a pack of aces). rnd: a generator. */
+/** The best rival's skill in a field of a rating at a difficulty: from 0.90 (the cheapest races) to 1.04 (the dearest) on NORMAL, so the best rival is about 2 percent off the expert to level with it's pace; EASY takes 0.25 off, HARD puts 0.2 on (the expert's pace and a little over). */
+export const fieldTop = (rating, difficulty = 'normal') => Math.max(0.05, Math.min(1.1, 0.9 + 0.14 * rating + DIFFICULTY[difficultyOf(difficulty)].shift));
+/** The skills of a field of n, the best first: each below the one before by a step (0.05 to 0.12, wider in the cheap races and narrower in the dear ones, where the field is a pack of aces). rnd: a generator. */
 export function fieldSkills(rating, difficulty, n, rnd) {
   const out = [];
   let s = fieldTop(rating, difficulty);
-  for (let i = 0; i < n; i++) { out.push(Math.max(0.02, s)); s -= (0.07 + 0.08 * rnd()) * (1.3 - 0.6 * rating); }
+  for (let i = 0; i < n; i++) { out.push(Math.max(0.02, s)); s -= (0.05 + 0.07 * rnd()) * (1.3 - 0.6 * rating); }
   return out;
 }
 /** What the race board says about a race's field at a difficulty: { tier (the best rival's), tiers (each rival's), label }. */
 export function fieldLabel(fee, venue, difficulty = 'normal', rivals = 4) {
-  const rating = ratingFor(fee, venue), top = fieldTop(rating, difficulty), n = Math.max(1, rivals), last = Math.max(0.02, top - (0.11 * (1.3 - 0.6 * rating)) * (n - 1));
+  const rating = ratingFor(fee, venue), top = fieldTop(rating, difficulty), n = Math.max(1, rivals), last = Math.max(0.02, top - (0.085 * (1.3 - 0.6 * rating)) * (n - 1));
   const a = tierOf(top), b = tierOf(last);
   return { rating, top, tier: a, label: a === b ? a.name : `${a.name} TO ${b.name}` };
 }
@@ -248,13 +248,41 @@ function afterDrive(race, r, A, dt) {
 export function rivalInput(race, r, dt) {
   const D = r.drv && r.drv.s === r.skill ? r.drv : (r.drv = driverOf(r.skill));
   if (r.player && race.track.routes && r.lapRoute !== r.lap) { r.lapRoute = r.lap; r.route = pickRoute(race, r); }
-  const lane = r.lane + Math.sin(race.t * 0.13 + r.skill * 9) * D.wander * 0.35;
-  return drive(race, r, dt, D, { band: r.player ? 1 : bandOf(race, r), mistake: r.player ? null : r.mistake, lane });
+  const T = r.player ? null : trafficOf(race, r, D, dt);
+  const lane = r.lane + Math.sin(race.t * 0.13 + r.skill * 9) * D.wander * 0.35 + (T ? T.lane : 0);
+  return drive(race, r, dt, D, { band: (r.player ? 1 : bandOf(race, r)) * (T ? T.cap : 1), mistake: r.player ? null : r.mistake, lane });
 }
 
 /**
- * The rubber band: a factor on a rival's speed, 1 for most of a race. Behind you by more than RACE.band.start (m) it presses a little (up to +3% over a further 700 m), and a
- * leader of more than that eases (up to -1.2%): a rival is never held back much and never given a rocket, so the field stays in sight of you without the race being fixed.
+ * The rivals racing each other (a rival's, never the player's own driver): a slower racer in its way is PASSED (the aim moves out to the side with the room by a craft's width and a half, back when it is
+ * clear) and with no room it lifts to his speed and does not drive into him; a faster one close behind is DEFENDED against once (the aim moves toward him by up to 4 m, for 2 s at most, then a rest of
+ * 3 s: a driver covers a position, he does not weave). On a built raceway the deck's edge is close, so there it only lifts (no sideways moves). No speed it does not have: a cap at most, never a boost.
+ * State on r.tr: { lane (m, eased), t (the defense), end }. Returns { lane (m, left +), cap (a factor on the plan's speed) }.
+ */
+export function trafficOf(race, r, D, dt) {
+  const c = r.c, st = r.tr || (r.tr = { lane: 0, t: null, end: -9 }), cf = Math.cos(c.psi), sf = Math.sin(c.psi), free = !race.track.built && race.phase === 'run';
+  let block = null, bd = Infinity, chase = null, cd = Infinity;
+  for (const o of race.racers) {
+    if (o === r || o.finished != null || o.c.air || o.c.fell) continue;
+    const dx = o.c.x - c.x, dy = o.c.y - c.y, ahead = dx * cf + dy * sf, left = -dx * sf + dy * cf;
+    if (ahead > 2 && ahead < 42 && Math.abs(left) < 9 && (c.fwd - o.c.fwd > 2 || ahead < 16) && ahead < bd) { bd = ahead; block = { o, left, ahead }; }
+    if (ahead < -6 && ahead > -30 && Math.abs(left) < 14 && o.c.fwd > c.fwd + 2 && -ahead < cd) { cd = -ahead; chase = { o, left }; }
+  }
+  let want = 0, cap = 1;
+  if (block) {
+    if (free) want = (block.left > 0 ? -1 : 1) * (12 - Math.min(5, Math.abs(block.left) * 0.4));
+    if (block.ahead < 14 && Math.abs(block.left) < 6) cap = Math.max(0.7, Math.min(1, (block.o.c.fwd + 6) / Math.max(c.fwd, 10)));
+  } else if (free && chase && D.s > 0.5) {
+    if (st.t == null && race.t - st.end > 3) st.t = race.t;
+    if (st.t != null) { if (race.t - st.t < 2) want = Math.sign(chase.left || 1) * Math.min(4, Math.abs(chase.left)); else { st.end = race.t; st.t = null; } }
+  } else if (st.t != null) { st.end = race.t; st.t = null; }
+  st.lane += (want - st.lane) * (1 - Math.exp(-dt * 1.6));
+  return { lane: st.lane, cap };
+}
+
+/**
+ * The rubber band: a factor on a rival's speed, 1 always now (RACE.band.behind and .ahead are 0: the rivals race at their own pace, no speed cheats; the machinery stays for a developer who wants it,
+ * behind you by more than RACE.band.start (m) pressing up to `behind` over a further `span`, a leader of more than that easing up to `ahead`).
  */
 export function bandOf(race, r) {
   const B = RACE.band, P = race.player;

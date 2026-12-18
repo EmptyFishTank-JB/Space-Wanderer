@@ -306,8 +306,10 @@ export function place(raw, rot, ox, oy, oz) {
   return finish(T);
 }
 
-/** The pickups along a tube's line: every `every` m, off any loop: [{ id, kind ('boost' | 'over'), s, th, p, up, back }], an overcharge every third. */
-export function pickupsOf(tube, every = 460, fill = false) {
+/** The pickups along a tube's line: every `every` m (PICKUP_EVERY), off any loop: [{ id, kind ('boost' | 'over'), s, th, p, up, back }], an overcharge every third. */
+export const PICKUP_MIN = 600; // m: the least spacing of a file's pickups (closer ones are thinned)
+export const PICKUP_EVERY = 800; // m of line between two power-ups (was 460: the boosts are sparse, so a pickup is worth planning for)
+export function pickupsOf(tube, every = PICKUP_EVERY, fill = false) {
   const out = [], at = (s, n) => {
     const q = tube.tubeAt(s), th = (n % 2 ? 1 : -1) * 0.18 * (n % 4 < 2 ? 1 : 2) * (q.span.open ? 0.5 : 1), w = wallAt(q, th);
     return { id: `pw${n}`, kind: n % 3 === 2 ? 'over' : 'boost', s, th, p: [q.center[0] + w.off[0] + w.n[0] * 2.6, q.center[1] + w.off[1] + w.n[1] * 2.6, q.center[2] + w.off[2] + w.n[2] * 2.6], up: w.n.slice(), back: 0 };
@@ -322,7 +324,10 @@ export function pickupsOf(tube, every = 460, fill = false) {
   if (fill && out.length > 1) {
     const gaps = [];
     for (let i = 0; i + 1 < out.length; i++) { const a = out[i].s, b = out[i + 1].s; if (b - a > every * 1.6) gaps.push([a, b]); } // (not the one over the start line)
-    for (const [a, b] of gaps) { const k = Math.round((b - a) / every); for (let j = 1; j < k; j++) out.push(at(a + ((b - a) * j) / k, n++)); }
+    // (a fill point is not put on a steep stretch or a loop: it moves along the lap to the nearest place that is not, up to 240 m either way)
+    const flatAt = (s) => { const q = tube.tubeAt(s); return tube.pieces[tube.pcAt[q.i]].type !== 'loop' && Math.abs(q.tangent[2]) < 0.45; };
+    const nudge = (s) => { for (let d = 0; d <= 240; d += 30) for (const sg of d ? [1, -1] : [1]) if (flatAt(s + sg * d)) return s + sg * d; return s; };
+    for (const [a, b] of gaps) { const k = Math.round((b - a) / every); for (let j = 1; j < k; j++) out.push(at(nudge(a + ((b - a) * j) / k), n++)); }
     out.sort((p, q) => p.s - q.s);
     out.forEach((p, i) => { p.id = `pw${i}`; p.kind = i % 3 === 2 ? 'over' : 'boost'; });
   }
@@ -432,7 +437,7 @@ function furnish(tr, G, fixed = null) {
   tr.pts = pts;
   tr.pylons = pylonsOf(tube, G);
   // (a file's pickups: where they float is from their line position and theta, on the placed tube)
-  tr.pickups = (fixed && fixed.pickups ? fixed.pickups : pickupsOf(tube, 460, !!fixed)).map((pk) => { const q = tube.tubeAt(pk.s), w = wallAt(q, pk.th), h = Number.isFinite(pk.h) ? pk.h : 2.6; return { ...pk, p: [q.center[0] + w.off[0] + w.n[0] * h, q.center[1] + w.off[1] + w.n[1] * h, q.center[2] + w.off[2] + w.n[2] * h], up: w.n.slice() }; });
+  tr.pickups = (fixed && fixed.pickups ? fixed.pickups : pickupsOf(tube, PICKUP_EVERY, !!fixed)).map((pk) => { const q = tube.tubeAt(pk.s), w = wallAt(q, pk.th), h = Number.isFinite(pk.h) ? pk.h : 2.6; return { ...pk, p: [q.center[0] + w.off[0] + w.n[0] * h, q.center[1] + w.off[1] + w.n[1] * h, q.center[2] + w.off[2] + w.n[2] * h], up: w.n.slice() }; });
   const g0 = gates[0];
   tr.grid = fixed && fixed.grid ? fixed.grid : gridOf(tube, g0.s);
   tr.slots = tr.grid.map((g) => { const q = tube.tubeAt(g.s); return { x: q.center[0], y: q.center[1], psi: Math.atan2(q.tangent[1], q.tangent[0]), s: g.s, th: g.th }; });
@@ -585,7 +590,9 @@ export function loadTubeJson(J) {
   const checks = named(/^check_\d+$/).map((q) => near(...q.p)).sort((a, b) => ((a - s0 + total) % total) - ((b - s0 + total) % total));
   // (a marker that carries its own tube coordinates { s, theta, h }, as the importer's module has them, is taken at its word)
   const placed = (q) => (Number.isFinite(q.s) && Number.isFinite(q.theta) ? { s: wrapSeam(total, q.s), th: q.theta, h: Number.isFinite(q.h) ? q.h : 2.6 } : station(q.p));
-  const pickups = named(/^pickup_(boost|overcharge)_[A-Za-z0-9_]+$/).map((q, i) => { const st = placed(q); return { id: `pw${i}`, kind: q.name.includes('overcharge') ? 'over' : 'boost', s: st.s, th: st.th, h: st.h, p: q.p, up: tube.tubeAt(st.s).normal.slice(), back: 0 }; });
+  let pickups = named(/^pickup_(boost|overcharge)_[A-Za-z0-9_]+$/).map((q, i) => { const st = placed(q); return { id: `pw${i}`, kind: q.name.includes('overcharge') ? 'over' : 'boost', s: st.s, th: st.th, h: st.h, p: q.p, up: tube.tubeAt(st.s).normal.slice(), back: 0 }; });
+  // (the boosts are sparse: of the file's pickups, any within PICKUP_MIN m of one kept before it (along the line, from the start of the file's list) is dropped)
+  { const kept = []; for (const p of [...pickups].sort((a, b) => a.s - b.s)) if (kept.every((k) => Math.abs(k.s - p.s) >= PICKUP_MIN)) kept.push(p); pickups = pickups.filter((p) => kept.includes(p)); }
   // the grid: the file's slots where it has them, the generator's own (four across 11 m apart, two staggered rows, on the floor of the start section) for the rest
   const marked = new Map(named(/^grid_[1-8]$/).map((q) => { const st = placed(q); return [parseInt(q.name.replace(/\D+/g, ''), 10), { s: st.s, th: st.th, k: parseInt(q.name.replace(/\D+/g, ''), 10) }]; }));
   const grid = gridOf(tube, s0).map((g) => marked.get(g.k) || g);
