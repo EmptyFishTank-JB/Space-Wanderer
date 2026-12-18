@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   fullscreen: {
     get: () => ipcRenderer.invoke('sw:fs:get'),
     set: (on) => ipcRenderer.invoke('sw:fs:set', !!on),
+    // the window's own enter/leave-full-screen (F11, the OS), so the page's state follows: fn(boolean); returns an unsubscribe
+    onChange: (fn) => { const h = (e, on) => { try { fn(!!on); } catch { /* the page's listener failed */ } }; ipcRenderer.on('sw:fs:changed', h); return () => ipcRenderer.removeListener('sw:fs:changed', h); },
   },
   quit: () => ipcRenderer.send('sw:quit'),
   steam: {

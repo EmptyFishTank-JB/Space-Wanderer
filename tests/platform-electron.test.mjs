@@ -82,3 +82,17 @@ test('the browser path is unchanged: localStorage, no quit, the service worker s
   assert.equal(p.canQuit(), false); assert.equal(p.canInstall(), false);
   assert.equal(await p.start(), null); // (no serviceWorker in this env)
 });
+
+// F11 (or the OS) changes the window's full screen without the page asking: the shell's onChange keeps isFullscreen() right and notifies onChange.
+test('the shell reports full screen changes it made itself (F11)', async () => {
+  const { api } = fakeApi();
+  let push = null;
+  api.fullscreen.onChange = (fn) => { push = fn; return () => { push = null; }; };
+  const p = createElectronPlatform(api, webEnv());
+  let n = 0; p.onChange(() => { n++; });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(p.isFullscreen(), false);
+  push(true); assert.equal(p.isFullscreen(), true); assert.equal(n, 1);
+  push(false); assert.equal(p.isFullscreen(), false); assert.equal(n, 2);
+  assert.equal(await p.toggleFullscreen(), 'on'); // (the toggle still works from the reported state)
+});

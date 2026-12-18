@@ -9,7 +9,8 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 
-const GAME_ROOT = path.resolve(process.env.SW_GAME_ROOT || path.join(__dirname, '..'));
+// packaged: the staged game files sit in resources/game (electron/build-files.mjs); in development, the repo folder
+const GAME_ROOT = path.resolve(process.env.SW_GAME_ROOT || (app.isPackaged ? path.join(process.resourcesPath, 'game') : path.join(__dirname, '..')));
 const SHOT = (process.argv.find((a) => a.startsWith('--screenshot=')) || '').slice(13) || process.env.SW_SCREENSHOT || '';
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
@@ -74,6 +75,8 @@ function createWindow() {
     },
   });
   win.setMenuBarVisibility(false);
+  // tell the page whenever the window's full screen changes (F11, the OS's own key or button), so platform.isFullscreen() stays right
+  for (const [ev, on] of [['enter-full-screen', true], ['leave-full-screen', false]]) win.on(ev, () => { if (!win.isDestroyed()) win.webContents.send('sw:fs:changed', on); });
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type === 'keyDown' && input.key === 'F11') { win.setFullScreen(!win.isFullScreen()); e.preventDefault(); }
   });

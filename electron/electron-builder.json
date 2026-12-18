@@ -1,0 +1,13 @@
+{
+  "appId": "com.spacewanderer.game",
+  "productName": "Space Wanderer",
+  "directories": { "output": "dist" },
+  "files": ["main.js", "preload.js", "package.json"],
+  "extraResources": [{ "from": "stage/game", "to": "game" }],
+  "asar": true,
+  "publish": null,
+  "forceCodeSigning": false,
+  "linux": { "target": ["dir"], "category": "Game", "executableName": "space-wanderer" },
+  "win": { "target": ["dir"], "signAndEditExecutable": false },
+  "mac": { "target": ["dir"], "category": "public.app-category.games", "identity": null }
+}

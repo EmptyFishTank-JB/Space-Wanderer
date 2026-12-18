@@ -65,6 +65,7 @@ test('DEVELOPER: speeder racing, the audio tests and the pages that remain, then
     'dev/speeder.html', // (SPEEDER RACING, added at the top)
     'dev/audio.html', 'dev/fauna-calls.html', 'dev/aliens.html', 'dev/gpu-parity.html', // (the feed gallery, ship tester, ocean preview and ship layout pages are retired)
     'dev/benchmark.html', // (the benchmark page, appended to the developer list)
+    'dev/score-generator.html', // (the score generator's page, appended: the developer pages are listed in the menu)
   ]);
   assert.deepEqual(DEV_PAGES.slice(0, 2).map((p) => p.label), ['SPEEDER RACING', 'AUDIO TESTS']); // (was AUDIO TESTS, FEED GALLERY)
   assert.equal(DEVELOPER.length, DEV_PAGES.length + 2); // (+ MENU SCENES, then BACK: was + 1)
