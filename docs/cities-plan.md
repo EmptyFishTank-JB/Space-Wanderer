@@ -78,6 +78,14 @@ Costs are agent tokens: **S** about 150k, **M** about 300k, **L** about 500k.
 
 A0 → A1 → A2 → A3 → B1 → B2 → B3 → A4 → B4 → C1 → C2 → D1 → D2 → D3 → D4 → D5 → D6 → D7 → E1 → E2 → E3 → E4 → E5 → E6 → E7, with F1 whenever Earth matters and F2 before the VR work. Interiors (E) could move ahead of transport (D) if walking into places matters more than more cities; E3 (GPU interiors) must come before E4.
 
+## Decisions so far (2026-12-18)
+
+- **Interiors wait;** street-level infrastructure and a population that lives and uses the streets come first (stage S below, ahead of the rest of milestone B).
+- **Ships fly within the city** (on the lanes); rovers stay for rocky and barren ground. Developed areas on some worlds have their own life and traffic.
+- **No renting** (no apartments to rent or own).
+
+**Stage S, streets with real features (next):** sidewalks and curbs, crossings and road markings, grassy verges, medians and parks, street trees and foliage, streetlights with lamp pools, benches, bins, trash and litter, bus and tram stops, vending machines, food stalls and carts, planters, bollards, signposts, parked cars, scooters; and the people using them: eating at stalls and benches, sitting, queuing, shopping, waiting at stops, smoking outside doors, talking in small groups, walking dogs, cleaning crews, deliveries.
+
 ## Open questions for you
 
 1. **Real-card numbers:** can you run `dev/benchmark.html` on your PC (and later the Quest) once the city cases exist?
