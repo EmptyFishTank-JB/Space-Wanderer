@@ -11,12 +11,14 @@ import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk } from '../render/gpu/cont
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { SEA_VS, TRI_VS, SEA_FS_MESH, SEA_FS_FAR, SEA_FS_NODES, SEA_FS_SKY } from './gpu-sea-glsl.js';
-import { SEA_FLOATS, NODES, MAX_ANCHORS, packSea, packSeaLib, packCascade } from './gpu-sea.js';
+import { SEA_FLOATS, NODES, MAX_ANCHORS, COAST_LAYERS, BED, packSea, packSeaLib, packCascade, coastLayers } from './gpu-sea.js';
+import { seaMaskOf } from './sea.js';
+import { TEX_W, TEX_H } from '../render/celestial.js';
 import { OCEAN_FLOATS } from './gpu-ocean.js';
 import { gpuOceanReal as gpuOcean, SAMPLERS as OCEAN_SAMPLERS } from './gpu-ocean-draw.js';
 
 /** The sea's own samplers' units (the far ocean's are 0 to 7: its drawer binds them). */
-export const SEA_SAMPLERS = { uWA: 8, uWV: 9, uNodeS: 10, uNodeF: 11 };
+export const SEA_SAMPLERS = { uWA: 8, uWV: 9, uNodeS: 10, uNodeF: 11, uCoast: 12, uShore: 13 };
 const MAX_FAILS = 3;
 
 function shader(gl, type, src, mode, what) {
@@ -58,8 +60,73 @@ export class GpuSea {
     this.seaBlock = new Float32Array(SEA_FLOATS); this.libBlock = new Float32Array(OCEAN_FLOATS);
     this.wind = null; // the wind grids' texture arrays { n0, a, v }
     this.makeNodes();
+    this.makeShallows();
     this.last = { draws: 0, bytes: 0, levels: 0, quads: 0 };
     this.uploads = { frames: 0, bytes: 0 };
+  }
+  /** The shallows' tables (stage 3b): the coast's grid as a texture array (the floor and surf, then a turned train's C, S, K each), the map's sea mask. Empty ones until a frame has a coast or a shore. */
+  makeShallows() {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uCoast);
+    this.coastTex = gl.createTexture(); this.coastN = 0; this.coastFor = null;
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.coastTex);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA32F, 1, 1, 1);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v);
+    gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uShore);
+    this.shoreTex = gl.createTexture(); this.shoreFor = null; this.shoreSized = false;
+    gl.bindTexture(gl.TEXTURE_2D, this.shoreTex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, 1, 1);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  }
+  /** The coast's table up where this frame has a coast and it is not already there (the grid never changes: once a coast, sent again only if another one comes). Returns the bytes sent. */
+  sendShallows(P, F) {
+    const gl = this.gl;
+    let bytes = 0;
+    const G = P.coast;
+    if (G && this.coastFor !== G) {
+      const n = G.n, layers = COAST_LAYERS;
+      if (this.coastN !== n) {
+        gl.deleteTexture(this.coastTex);
+        gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uCoast);
+        this.coastTex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.coastTex);
+        gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA32F, n, n, layers);
+        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v);
+        this.coastN = n;
+      }
+      gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uCoast); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.coastTex);
+      const buf = new Float32Array(n * n * 4), cl = coastLayers(G, P.A0.trains);
+      for (let o = 0; o < n * n; o++) { buf[o * 4] = G.bed[o]; buf[o * 4 + 1] = G.surf[o] / 255; }
+      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, n, n, 1, gl.RGBA, gl.FLOAT, buf);
+      cl.order.forEach((ti, k) => {
+        buf.fill(0);
+        for (let o = 0; o < n * n; o++) { buf[o * 4] = G.C[ti][o] / 8192; buf[o * 4 + 1] = G.S[ti][o] / 8192; buf[o * 4 + 2] = G.K[ti][o] / 32; }
+        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 1 + k, n, n, 1, gl.RGBA, gl.FLOAT, buf);
+      });
+      this.coastFor = G; bytes += n * n * 16 * (1 + cl.order.length);
+    }
+    if (P.bed === BED.BEACH) {
+      const M = seaMaskOf(F.body);
+      if (this.shoreFor !== M) {
+        gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uShore);
+        if (!this.shoreSized) {
+          gl.deleteTexture(this.shoreTex);
+          this.shoreTex = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, this.shoreTex);
+          gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, TEX_W, TEX_H);
+          for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+          this.shoreSized = true;
+        }
+        gl.bindTexture(gl.TEXTURE_2D, this.shoreTex);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, TEX_W, TEX_H, gl.RED, gl.UNSIGNED_BYTE, M);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+        this.shoreFor = M; bytes += M.length;
+      }
+    }
+    gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uCoast); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.coastTex);
+    gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uShore); gl.bindTexture(gl.TEXTURE_2D, this.shoreTex);
+    return bytes;
   }
   /** The nodes' two float textures and their framebuffer. */
   makeNodes() {
@@ -145,6 +212,7 @@ export class GpuSea {
       if (!OO) throw new Error('the near sea wants the far ocean\'s drawer for its maps');
       OO.slot({ tex: F.tex, b: F.body }, ++OO.stamp); // (the world's maps and the light's tables on units 2 to 7)
       bytes += this.sendWind(P.anchors, F.mt);
+      bytes += this.sendShallows(P, F);
       packSea(F, P, view, this.seaBlock);
       packSeaLib(F, view, this.libBlock);
     } else { this.seaBlock.fill(0); this.libBlock.fill(0); this.warmBinds(); }

@@ -1,0 +1,10 @@
+the coasts on the processor (render.js ground(), SeaPass) and on the card (gpu-ground.js, gpu-sea.js), headless Chromium, ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver): a SOFTWARE card (SwiftShader), not a real card: the card's times say what the path costs to emulate and what it sends
+medians of 3 frames (ms), 320 x 180 at 1x
+coastRivers    1x  cpu frame 55.5  cpu ground 79.4  cpu sea 26.3  gpu frame 50.4  one GPU frame 79.9  gpu ground 22.3  gpu sea 21.4  syncs []  readbacks 0  up KB 1315
+coastRivers    2x  cpu frame 67.3  cpu ground 98.2  cpu sea 55.7  gpu frame 155.1  one GPU frame 196.4  gpu ground 46.1  gpu sea 84.7  syncs []  readbacks 0  up KB 1315
+coastBeach     1x  cpu frame 52.7  cpu ground 89.5  cpu sea 67.6  gpu frame 751.0  one GPU frame 812.0  gpu ground 16.2  gpu sea 726.3  syncs []  readbacks 0  up KB 2003
+coastBeach     2x  cpu frame 57.2  cpu ground 47.2  cpu sea 34.0  gpu frame 860.2  one GPU frame 953.5  gpu ground 21.2  gpu sea 817.2  syncs []  readbacks 0  up KB 2003
+coastReef      1x  cpu frame 89.6  cpu ground 95.0  cpu sea 91.9  gpu frame 404.5  one GPU frame 441.2  gpu ground 7.1  gpu sea 386.9  syncs []  readbacks 0  up KB 1170
+coastReef      2x  cpu frame 94.7  cpu ground 70.7  cpu sea 67.6  gpu frame 549.2  one GPU frame 582.6  gpu ground 13.2  gpu sea 510.3  syncs ["worlds p4d (cpu)"]  readbacks 1  up KB 1170
+coastStation   1x  cpu frame 80.9  cpu ground 68.4  cpu sea 66.3  gpu frame 612.1  one GPU frame 652.8  gpu ground 12.2  gpu sea 576.0  syncs []  readbacks 0  up KB 2022
+coastStation   2x  cpu frame 72.9  cpu ground 50.7  cpu sea 48.8  gpu frame 822.0  one GPU frame 974.1  gpu ground 13.0  gpu sea 760.0  syncs []  readbacks 0  up KB 2022

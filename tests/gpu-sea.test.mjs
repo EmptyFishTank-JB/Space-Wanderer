@@ -207,12 +207,11 @@ test('the hook hands the card the frame\'s plan (the rings, the patches, the len
     assert.ok(run.P.ok && run.P.plan.levels >= 9 && run.P.anchors.length === 2 && run.F.waves && run.view.W === r.R.w);
     assert.equal(r.stats.gpuSea.ok, true); assert.equal(r.stats.gpuSea.levels, run.P.plan.levels); assert.equal(r.stats.gpuSea.draws, 4);
     assert.equal(r.stats.seaPass, undefined, 'the processor\'s pass was not run');
-    // (a surveyed coast is the processor's: the card is not even asked)
+    // (GPU stage 3b: a surveyed coast is the card's now, asked like any sea; Blackwater's storm and a cube's corner stay the processor's: tests/gpu-coast.test.mjs)
     seen.length = 0;
     const c = new GraphicsRenderer();
     c.render(null, { ...SHOTS.seaCoast.opts(true), post: { ...POST, sea: true } }, 1);
-    assert.equal(seen.length, 0); assert.equal(c.stats.gpuSea.ok, false); assert.match(c.stats.gpuSea.reason, /coast/);
-    assert.ok(c.stats.seaPass, 'the processor drew it');
+    assert.equal(seen.length, 1); assert.ok(seen[0].P.ok && seen[0].P.coast, 'the coast was handed to the card');
   } finally { setGpuSeaForTest(undefined); }
 });
 
@@ -229,7 +228,7 @@ test('what the card draws and what it hands back: the open deep sea of one or tw
   }
   const q = new SpaceRenderer(); q.render(null, { ...SHOTS.seaCoast.opts(false) }, 1);
   const C = canDrawSea(q.seaPass.F, null, { W: q.R.w, H: q.R.h, FOCAL: q.R.focal, scale: 1 });
-  assert.equal(C.ok, false); assert.match(C.reason, /coast/);
+  assert.equal(C.ok, true, C.reason); assert.ok(C.coast, 'the coast\'s grid is handed over'); // (stage 3b: the surveyed coast is the card's)
 });
 
 test('the parity scenes run: each goes through the hook as the game does and, with the card declining, comes out the same as SOFTWARE (colors and depths)', () => {

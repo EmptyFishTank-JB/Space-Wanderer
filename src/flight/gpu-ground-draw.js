@@ -218,7 +218,7 @@ export class GpuGround {
     const R = { w: 1, h: 1, focal: 1, buf: new ArrayBuffer(4), depth: new Float32Array(1) };
     new Uint8Array(R.buf).set([10, 20, 30, 255]);
     R.depth[0] = 0.5;
-    const body = { b: { type: 'rocky' }, R: 1, relief: 1 }, S = { T: new Float32Array(TRIS * STAT_TEXELS * 4), Pc: [0, 0, 0], cell: new Uint16Array(TRIS * 2), idx: new Uint16Array(TRIS * 3), nn: new Float64Array(TRIS * 3), tf: [] };
+    const body = { b: { type: 'rocky' }, R: 1, relief: 1 }, S = { T: new Float32Array(TRIS * STAT_TEXELS * 4), Pc: [0, 0, 0], cell: new Uint16Array(TRIS * 2), idx: new Uint16Array(TRIS * 3), nn: new Float64Array(TRIS * 3), tf: [], skip: new Uint8Array(TRIS), disp: new Float64Array(TRIS * 9) };
     const g = { n: 17, g: 1, cu: 0, cv: 0, hole: [0, 16, 0, 16] };
     const run = { warm: true, plan: { slots: [{ g, S, vx: new Float64Array(17 * 17 * 3), ringTile: 1 }] }, view: { W: 1, H: 1, focal: 1 }, origin: { Rm: 1, u0: 0, w0: 0 }, sink: { rocks: [], plants: [] }, c: { body, eyeB: [0, 0, 0], fB: [0, 0, 1], rB: [1, 0, 0], uB: [0, 1, 0], Lb: [0, 0, 1], landC: [0, 0, 0], lamps: [] } };
     if (!this.draw(R, run, null)) throw new Error('the card was lost while the near ground\'s shaders were tried');

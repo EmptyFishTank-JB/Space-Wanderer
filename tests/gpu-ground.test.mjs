@@ -86,9 +86,10 @@ test('the rings that the card is given are the ones the processor draws from thi
   assert.ok(F.grids.length <= MAX_GRIDS, 'the block holds the rings of a low eye on a big world');
 });
 
-test('a ring with water in it (a coast, a river) is the processor\'s; so are more lamps than the block holds; dry ground on a world with seas is drawn by the card', () => {
+test('a ring with water in it (a coast, a river) is the card\'s now (stage 3b); more lamps than the block holds; dry ground on a world with seas is drawn by the card', () => {
   const c = frameOfShot('groundCoast'), planC = planGround({ body: c.body, tex: c.tex, grids: c.grids, eyeB: c.eyeB, nearAlt: c.nearAlt, rockC: ROCK_C, lamps: [] });
-  assert.equal(planC.ok, false); assert.match(planC.reason, /coast/);
+  // (GPU stage 3b: a ring with sea or a river is the card's now: the plan is ok and the wet rings say so; tests/gpu-coast.test.mjs holds the water's own checks)
+  assert.equal(planC.ok, true); assert.ok(planC.slots.some((s) => s.S.wet), 'a wet ring');
   const d = frameOfShot('groundPlants');
   assert.ok(d.body.seas, 'Earth has seas');
   const planD = planGround({ body: d.body, tex: d.tex, grids: d.grids, eyeB: d.eyeB, nearAlt: d.nearAlt, rockC: ROCK_C, lamps: [] });
@@ -260,7 +261,8 @@ test('a card that is lost, fails, has no drawer or is not asked for gives the sa
       // (asked for, the card says no: lost under the frame, an error: the processor draws it, the hook has touched nothing)
       const r = new GraphicsRenderer(), a = draw(r, shot, { ...POST, ground: true });
       assert.ok(same(a, soft), `${name}: the processor drew it, byte for byte`);
-      if (name === 'groundCoast') { assert.equal(calls, 0, 'a coast is not even asked of the card'); assert.match(r.stats.gpuGround.reason, /coast/); } else { assert.equal(calls, 1, `${name}: the card was asked once`); assert.equal(r.stats.gpuGround.ok, false); assert.match(r.stats.gpuGround.reason, /card failed/); }
+      // (stage 3b: the coast is asked of the card like any other ground)
+      if (false) { /* the coast's old case */ } else { assert.equal(calls, 1, `${name}: the card was asked once`); assert.equal(r.stats.gpuGround.ok, false); assert.match(r.stats.gpuGround.reason, /card failed/); }
       // (not asked for: the card is never called)
       calls = 0;
       assert.ok(same(draw(new GraphicsRenderer(), shot, { ...POST, ground: false }), soft)); assert.equal(calls, 0);
@@ -303,7 +305,7 @@ test('the parity scenes run: each goes through the hook as the game does, asks t
     for (const n of names) {
       seen.run = null;
       const r = new GraphicsRenderer(); r.render(null, { ...SHOTS[n].opts(true), post: { ...POST, ground: true } }, 1);
-      if (n === 'groundCoast') assert.equal(seen.run, null, n); else assert.ok(seen.run && seen.run.plan.ok, n);
+      assert.ok(seen.run && seen.run.plan.ok, n); // (stage 3b: the coast too)
       if (n === 'groundHandoff') assert.equal(seen.run.sink.rocks.length + seen.run.sink.plants.length, 0, 'too high for the rocks');
     }
   } finally { setGpuGroundForTest(undefined); }
@@ -322,7 +324,7 @@ test('one GPU frame, the ground drawn after the world\'s ball: the order is kept
     const at = order.indexOf('ground'); assert.ok(at >= 0 && order[at + 1] === 'ball', 'the ground, then the ground\'s world\'s ball');
     // (the plan is made early, once: asked, the order is changed only where the card can draw the ground, and only in the one frame)
     const r = new GraphicsRenderer();
-    for (const [name, late] of [['groundRover', true], ['groundRace', true], ['groundPlants', true], ['groundCoast', false], ['groundHandoff', true]]) {
+    for (const [name, late] of [['groundRover', true], ['groundRace', true], ['groundPlants', true], ['groundCoast', true], ['groundHandoff', true]]) {
       const o = { ...SHOTS[name].opts(true), post: { ...POST, ground: true } }, near = new SpaceRenderer().groundBody(o);
       r.F = null; assert.equal(r.groundLate(near, o, null), false, `${name}: no frame, not late`);
       r.F = {}; r.o = o; assert.equal(r.groundLate(near, o, null), late, `${name}: late ${late}`);
