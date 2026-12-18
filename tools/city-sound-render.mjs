@@ -16,7 +16,7 @@ import { levels, spectrum, tonality, bandShare, clicks, envelopeDb, mono, decima
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(`--${k}`); return i < 0 ? d : (args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true); };
-const KEYS = ['roar', 'traffic', 'crowd', 'hum', 'yard', 'room', 'tv', 'bleed', 'rain', 'car', 'ped', 'bus', 'rail', 'air', 'club', 'fixed', 'amb'];
+const KEYS = ['roar', 'traffic', 'crowd', 'hum', 'yard', 'room', 'tv', 'bleed', 'rain', 'wind', 'car', 'ped', 'bus', 'rail', 'air', 'club', 'fixed', 'amb'];
 const SECS = Number(opt('seconds', 20)), outDir = path.resolve(root, opt('out', 'docs/cities/sound')), only = opt('scenes', null), wantWav = !opt('no-wav', false), wantPng = !opt('no-png', false) && !opt('no-wav', false), check = !!opt('check', false), LEVELS = JSON.parse(opt('levels', '{}') === true ? '{}' : opt('levels', '{}')), solo = opt('solo', null);
 if (solo && solo !== true) for (const k of KEYS) if (!String(solo).split(',').includes(k)) LEVELS[k] = 0; // (--solo roar,car: only those layers sound)
 
@@ -28,6 +28,7 @@ export const SCENES = [
   { id: 'club', title: 'A street at night, walking toward a club\'s door', place: 'club', hour: 23.4, rms: [-44, -14] },
   { id: 'housing', title: 'The stacks in the evening: TVs through the walls, a dog, far traffic', place: 'housing', hour: 21.3, rms: [-52, -18] },
   { id: 'rain', title: 'The market street in the rain, mid-afternoon', place: 'market', hour: 15.2, rain: 0.8, rms: [-44, -14] },
+  { id: 'storm', title: 'The market street in a thunderstorm, afternoon: heavy rain, gusts, thunder', place: 'market', hour: 15.2, rain: 1, wind: 0.8, storm: 0.9, rms: [-44, -8] },
   { id: 'yard', title: 'The industrial yard by day', place: 'yard', hour: 11.0, rms: [-44, -14] },
 ];
 
@@ -95,7 +96,7 @@ async function pageRender({ scene, secs, base, levels }) {
   const frame = (tt) => {
     const t = t0 + tt, p = path(tt), f = (() => { const n = Math.hypot(...p.f) || 1; return p.f.map((v) => v / n); })(), r = cross(Z, f), u = cross(f, r);
     lf.frame(t, scene.hour, p.e, { rover: false });
-    return { t, hour: scene.hour, e: p.e, f, r, u, plan, life: lf, air: 1, rain: scene.rain || 0, cabin: false };
+    return { t, hour: scene.hour, e: p.e, f, r, u, plan, life: lf, air: 1, rain: scene.rain || 0, wind: scene.wind || 0, storm: scene.storm || 0, gust: 0.5 + 0.5 * Math.sin(t * 0.4), cond: scene.storm ? { seed: 4242, storm: scene.storm } : null, cabin: false };
   };
   const ms = []; const tick = () => { const tt = nextAt / sr, f = frame(tt), p0 = performance.now(); city.update(f, STEP / sr); ms.push(performance.now() - p0); const i = city.info; if (infos.length < 200) infos.push({ t: +tt.toFixed(2), voices: i.voices, by: i.byKind, duck: +(i.duck || 0).toFixed(2), shots: i.shots, wet: i.canyon ? +i.canyon.wet.toFixed(2) : 0, roar: i.beds ? +i.beds.roar.toFixed(2) : 0, traffic: i.beds ? +i.beds.traffic.toFixed(2) : 0, crowd: i.beds ? +i.beds.crowd.toFixed(2) : 0, bleed: i.beds ? +i.beds.bleed.toFixed(2) : 0, yard: i.beds ? +i.beds.yard.toFixed(2) : 0 }); };
   tick();

@@ -1,0 +1,891 @@
+[
+ {
+  "name": "wxRainStreet",
+  "ms": 213.5,
+  "city": {
+   "ok": true,
+   "ms": 0.9,
+   "draws": 60,
+   "tris": 23496,
+   "instances": 1958,
+   "bytes": 0,
+   "tiles": 60,
+   "culled": 187,
+   "buildings": 7645,
+   "signs": 3109
+  },
+  "life": {
+   "ok": true,
+   "ms": 15.1,
+   "simMs": 13.8,
+   "draws": 1,
+   "tris": 45384,
+   "instances": 3782,
+   "bytes": 181536,
+   "counts": {
+    "airDrawn": 80,
+    "boxes": {
+     "cars": 1272,
+     "far": 1120,
+     "rail": 780,
+     "ped": 99,
+     "air": 338,
+     "port": 134,
+     "blimp": 39
+    },
+    "cars": 329
+   },
+   "hour": 19.39
+  },
+  "streets": {
+   "ok": true,
+   "ms": 7,
+   "draws": 90,
+   "tris": 112956,
+   "instances": 9413,
+   "bytes": 35760,
+   "cells": 48,
+   "uploaded": 0,
+   "resident": 48,
+   "big": 6615,
+   "small": 1693,
+   "pool": 360,
+   "dyn": 745,
+   "counts": {
+    "figs": 18,
+    "buses": 2,
+    "litter": 24,
+    "dogs": 1,
+    "carts": 0,
+    "vans": 0,
+    "steam": 0,
+    "boxes": 212,
+    "streaks": 461,
+    "wait": 2,
+    "sit": 4,
+    "chat": 3,
+    "dog": 1,
+    "smoke": 2,
+    "drop": 1,
+    "club": 3,
+    "alight": 1,
+    "window": 1,
+    "cells": 15
+   }
+  },
+  "hour": 19.39,
+  "frame": {
+   "readbacks": 1,
+   "uploads": 2,
+   "passes": 7,
+   "tail": true
+  },
+  "ground": {
+   "ok": true,
+   "reason": ""
+  },
+  "sunEl": -0.384,
+  "lights": {
+   "ok": true,
+   "ms": 1.1,
+   "bodies": [
+    {
+     "id": "pw",
+     "sites": 63,
+     "haze": 2,
+     "ok": true
+    }
+   ],
+   "bytes": 10368
+  },
+  "smog": {
+   "ok": true,
+   "ms": 0.2,
+   "puffs": 1296,
+   "bytes": 0
+  },
+  "syncs": [
+   "sea"
+  ],
+  "median": 190,
+  "without": {
+   "median": 70.9,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 3,
+    "tail": true
+   }
+  },
+  "withoutLife": null,
+  "withoutLights": null,
+  "withoutStreets": null
+ },
+ {
+  "name": "wxRainNight",
+  "ms": 149.9,
+  "city": {
+   "ok": true,
+   "ms": 0.6,
+   "draws": 96,
+   "tris": 30852,
+   "instances": 2571,
+   "bytes": 0,
+   "tiles": 96,
+   "culled": 151,
+   "buildings": 7645,
+   "signs": 3109
+  },
+  "life": {
+   "ok": true,
+   "ms": 6.6,
+   "simMs": 5.4,
+   "draws": 1,
+   "tris": 47100,
+   "instances": 3925,
+   "bytes": 188400,
+   "counts": {
+    "airDrawn": 80,
+    "boxes": {
+     "cars": 1199,
+     "far": 1114,
+     "rail": 770,
+     "ped": 247,
+     "air": 422,
+     "port": 134,
+     "blimp": 39
+    },
+    "cars": 329
+   },
+   "hour": 19.85
+  },
+  "streets": {
+   "ok": true,
+   "ms": 0.6,
+   "draws": 37,
+   "tris": 41928,
+   "instances": 3494,
+   "bytes": 23376,
+   "cells": 26,
+   "uploaded": 0,
+   "resident": 74,
+   "big": 2274,
+   "small": 579,
+   "pool": 154,
+   "dyn": 487,
+   "counts": {
+    "figs": 1,
+    "buses": 1,
+    "litter": 8,
+    "dogs": 0,
+    "carts": 0,
+    "vans": 0,
+    "steam": 0,
+    "boxes": 23,
+    "streaks": 448,
+    "drop": 1,
+    "cells": 10
+   }
+  },
+  "hour": 19.85,
+  "frame": {
+   "readbacks": 1,
+   "uploads": 2,
+   "passes": 7,
+   "tail": true
+  },
+  "ground": {
+   "ok": true,
+   "reason": ""
+  },
+  "sunEl": -0.501,
+  "lights": {
+   "ok": true,
+   "ms": 0.3,
+   "bodies": [
+    {
+     "id": "pw",
+     "sites": 63,
+     "haze": 2,
+     "ok": true
+    }
+   ],
+   "bytes": 10368
+  },
+  "smog": {
+   "ok": true,
+   "ms": 0.6,
+   "puffs": 1296,
+   "bytes": 0
+  },
+  "syncs": [
+   "sea"
+  ],
+  "median": 120.4,
+  "without": {
+   "median": 99.6,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 3,
+    "tail": true
+   }
+  },
+  "withoutLife": null,
+  "withoutLights": null,
+  "withoutStreets": null
+ },
+ {
+  "name": "wxFogCore",
+  "ms": 184.3,
+  "city": {
+   "ok": true,
+   "ms": 6.1,
+   "draws": 159,
+   "tris": 41172,
+   "instances": 3431,
+   "bytes": 0,
+   "tiles": 159,
+   "culled": 88,
+   "buildings": 7645,
+   "signs": 3109
+  },
+  "life": {
+   "ok": true,
+   "ms": 4.5,
+   "simMs": 3.9,
+   "draws": 1,
+   "tris": 45876,
+   "instances": 3823,
+   "bytes": 183504,
+   "counts": {
+    "airDrawn": 40,
+    "boxes": {
+     "cars": 1574,
+     "far": 1120,
+     "rail": 357,
+     "ped": 99,
+     "air": 112,
+     "port": 89,
+     "work": 453,
+     "blimp": 19
+    },
+    "cars": 403
+   },
+   "hour": 15.88
+  },
+  "streets": {
+   "ok": true,
+   "ms": 0.8,
+   "draws": 69,
+   "tris": 81072,
+   "instances": 6756,
+   "bytes": 15456,
+   "cells": 49,
+   "uploaded": 0,
+   "resident": 123,
+   "big": 5181,
+   "small": 1253,
+   "pool": 0,
+   "dyn": 322,
+   "counts": {
+    "figs": 21,
+    "buses": 1,
+    "litter": 59,
+    "dogs": 0,
+    "carts": 0,
+    "vans": 2,
+    "steam": 3,
+    "boxes": 250,
+    "drop": 5,
+    "sit": 4,
+    "smoke": 3,
+    "chat": 6,
+    "vendor": 1,
+    "deliver": 2,
+    "cells": 16
+   }
+  },
+  "hour": 15.88,
+  "frame": {
+   "readbacks": 1,
+   "uploads": 2,
+   "passes": 7,
+   "tail": true
+  },
+  "ground": {
+   "ok": true,
+   "reason": ""
+  },
+  "sunEl": 0.451,
+  "lights": {
+   "ok": true,
+   "ms": 0.3,
+   "bodies": [
+    {
+     "id": "pw",
+     "sites": 63,
+     "haze": 2,
+     "ok": true
+    }
+   ],
+   "bytes": 10368
+  },
+  "smog": {
+   "ok": true,
+   "ms": 0.2,
+   "puffs": 1296,
+   "bytes": 0
+  },
+  "syncs": [
+   "sea"
+  ],
+  "median": 160.5,
+  "without": {
+   "median": 42.9,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 3,
+    "tail": true
+   }
+  },
+  "withoutLife": null,
+  "withoutLights": null,
+  "withoutStreets": null
+ },
+ {
+  "name": "wxFogNight",
+  "ms": 148.3,
+  "city": {
+   "ok": true,
+   "ms": 0.7,
+   "draws": 134,
+   "tris": 35736,
+   "instances": 2978,
+   "bytes": 0,
+   "tiles": 134,
+   "culled": 113,
+   "buildings": 7645,
+   "signs": 3109
+  },
+  "life": {
+   "ok": true,
+   "ms": 4.6,
+   "simMs": 4,
+   "draws": 1,
+   "tris": 43632,
+   "instances": 3636,
+   "bytes": 174528,
+   "counts": {
+    "airDrawn": 55,
+    "boxes": {
+     "cars": 1480,
+     "far": 1120,
+     "rail": 502,
+     "ped": 178,
+     "air": 205,
+     "port": 89,
+     "work": 43,
+     "blimp": 19
+    },
+    "cars": 403
+   },
+   "hour": 19.85
+  },
+  "streets": {
+   "ok": true,
+   "ms": 1,
+   "draws": 89,
+   "tris": 78900,
+   "instances": 6575,
+   "bytes": 17952,
+   "cells": 45,
+   "uploaded": 0,
+   "resident": 164,
+   "big": 4505,
+   "small": 1397,
+   "pool": 299,
+   "dyn": 374,
+   "counts": {
+    "figs": 26,
+    "buses": 1,
+    "litter": 67,
+    "dogs": 2,
+    "carts": 0,
+    "vans": 0,
+    "steam": 3,
+    "boxes": 302,
+    "drop": 4,
+    "chat": 11,
+    "wait": 2,
+    "buy": 1,
+    "window": 1,
+    "dog": 2,
+    "vendor": 1,
+    "eat": 2,
+    "queue": 1,
+    "smoke": 1,
+    "cells": 16
+   }
+  },
+  "hour": 19.85,
+  "frame": {
+   "readbacks": 2,
+   "uploads": 3,
+   "passes": 9,
+   "tail": true
+  },
+  "ground": {
+   "ok": true,
+   "reason": ""
+  },
+  "sunEl": -0.501,
+  "lights": {
+   "ok": true,
+   "ms": 0.3,
+   "bodies": [
+    {
+     "id": "pw",
+     "sites": 63,
+     "haze": 2,
+     "ok": true
+    }
+   ],
+   "bytes": 10368
+  },
+  "smog": {
+   "ok": true,
+   "ms": 0.2,
+   "puffs": 1296,
+   "bytes": 0
+  },
+  "syncs": [
+   "worlds p4m0+p4m2+p2+p1+star (disc)+p0",
+   "sea"
+  ],
+  "median": 122.8,
+  "without": {
+   "median": 46.9,
+   "frame": {
+    "readbacks": 2,
+    "uploads": 3,
+    "passes": 5,
+    "tail": true
+   }
+  },
+  "withoutLife": null,
+  "withoutLights": null,
+  "withoutStreets": null
+ },
+ {
+  "name": "wxStorm",
+  "ms": 228.1,
+  "city": {
+   "ok": true,
+   "ms": 5.4,
+   "draws": 206,
+   "tris": 51192,
+   "instances": 4266,
+   "bytes": 0,
+   "tiles": 206,
+   "culled": 41,
+   "buildings": 7645,
+   "signs": 3109
+  },
+  "life": {
+   "ok": true,
+   "ms": 2.6,
+   "simMs": 1.7,
+   "draws": 1,
+   "tris": 35412,
+   "instances": 2951,
+   "bytes": 141648,
+   "counts": {
+    "airDrawn": 76,
+    "boxes": {
+     "cars": 1480,
+     "far": 1118,
+     "rail": 63,
+     "ped": 7,
+     "air": 112,
+     "work": 162,
+     "blimp": 9
+    },
+    "cars": 403
+   },
+   "hour": 18.52
+  },
+  "streets": {
+   "ok": true,
+   "ms": 1.6,
+   "draws": 32,
+   "tris": 37464,
+   "instances": 3122,
+   "bytes": 5280,
+   "cells": 24,
+   "uploaded": 0,
+   "resident": 188,
+   "big": 2434,
+   "small": 468,
+   "pool": 110,
+   "dyn": 110,
+   "counts": {
+    "figs": 9,
+    "buses": 0,
+    "litter": 3,
+    "dogs": 0,
+    "carts": 0,
+    "vans": 0,
+    "steam": 0,
+    "boxes": 86,
+    "chat": 5,
+    "drop": 2,
+    "smoke": 2,
+    "cells": 9
+   }
+  },
+  "hour": 18.52,
+  "frame": {
+   "readbacks": 2,
+   "uploads": 3,
+   "passes": 9,
+   "tail": true
+  },
+  "ground": {
+   "ok": true,
+   "reason": ""
+  },
+  "sunEl": -0.202,
+  "lights": {
+   "ok": true,
+   "ms": 0.2,
+   "bodies": [
+    {
+     "id": "pw",
+     "sites": 63,
+     "haze": 2,
+     "ok": true
+    }
+   ],
+   "bytes": 10368
+  },
+  "smog": {
+   "ok": true,
+   "ms": 0.3,
+   "puffs": 1296,
+   "bytes": 0
+  },
+  "syncs": [
+   "worlds p4m2+p2+p1+star (disc)+p0",
+   "sea"
+  ],
+  "median": 167.8,
+  "without": {
+   "median": 72.1,
+   "frame": {
+    "readbacks": 2,
+    "uploads": 3,
+    "passes": 5,
+    "tail": true
+   }
+  },
+  "withoutLife": null,
+  "withoutLights": null,
+  "withoutStreets": null
+ },
+ {
+  "name": "wxOvercastDay",
+  "ms": 211.3,
+  "city": {
+   "ok": true,
+   "ms": 0.7,
+   "draws": 228,
+   "tris": 54060,
+   "instances": 4505,
+   "bytes": 0,
+   "tiles": 228,
+   "culled": 19,
+   "buildings": 7645,
+   "signs": 3109
+  },
+  "life": {
+   "ok": true,
+   "ms": 1.6,
+   "simMs": 1,
+   "draws": 1,
+   "tris": 32196,
+   "instances": 2683,
+   "bytes": 128784,
+   "counts": {
+    "airDrawn": 80,
+    "boxes": {
+     "cars": 1480,
+     "far": 1108,
+     "air": 86,
+     "blimp": 9
+    },
+    "cars": 403
+   },
+   "hour": 15.23
+  },
+  "streets": {
+   "ok": true,
+   "ms": 0.2,
+   "draws": 0,
+   "tris": 0,
+   "instances": 0,
+   "bytes": 0,
+   "cells": 0,
+   "uploaded": 0,
+   "resident": 188,
+   "big": 0,
+   "small": 0,
+   "pool": 0,
+   "dyn": 0,
+   "counts": {
+    "figs": 0,
+    "buses": 0,
+    "litter": 0,
+    "dogs": 0,
+    "carts": 0,
+    "vans": 0,
+    "steam": 0,
+    "boxes": 0,
+    "cells": 0
+   }
+  },
+  "hour": 15.23,
+  "frame": {
+   "readbacks": 1,
+   "uploads": 2,
+   "passes": 8,
+   "tail": true
+  },
+  "ground": {
+   "ok": true,
+   "reason": ""
+  },
+  "sunEl": 0.551,
+  "lights": {
+   "ok": true,
+   "ms": 0.3,
+   "bodies": [
+    {
+     "id": "pw",
+     "sites": 63,
+     "haze": 2,
+     "ok": true
+    }
+   ],
+   "bytes": 10368
+  },
+  "smog": {
+   "ok": true,
+   "ms": 0.2,
+   "puffs": 1296,
+   "bytes": 0
+  },
+  "syncs": [
+   "sea"
+  ],
+  "median": 102.8,
+  "without": {
+   "median": 46.8,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 4,
+    "tail": true
+   }
+  },
+  "withoutLife": null,
+  "withoutLights": null,
+  "withoutStreets": null
+ },
+ {
+  "name": "wxClearDay",
+  "ms": 99.6,
+  "city": {
+   "ok": true,
+   "ms": 0.6,
+   "draws": 228,
+   "tris": 54060,
+   "instances": 4505,
+   "bytes": 0,
+   "tiles": 228,
+   "culled": 19,
+   "buildings": 7645,
+   "signs": 3109
+  },
+  "life": {
+   "ok": true,
+   "ms": 3.6,
+   "simMs": 1.7,
+   "draws": 1,
+   "tris": 32196,
+   "instances": 2683,
+   "bytes": 128784,
+   "counts": {
+    "airDrawn": 80,
+    "boxes": {
+     "cars": 1480,
+     "far": 1108,
+     "air": 86,
+     "blimp": 9
+    },
+    "cars": 403
+   },
+   "hour": 15.23
+  },
+  "streets": {
+   "ok": true,
+   "ms": 0.2,
+   "draws": 0,
+   "tris": 0,
+   "instances": 0,
+   "bytes": 0,
+   "cells": 0,
+   "uploaded": 0,
+   "resident": 188,
+   "big": 0,
+   "small": 0,
+   "pool": 0,
+   "dyn": 0,
+   "counts": {
+    "figs": 0,
+    "buses": 0,
+    "litter": 0,
+    "dogs": 0,
+    "carts": 0,
+    "vans": 0,
+    "steam": 0,
+    "boxes": 0,
+    "cells": 0
+   }
+  },
+  "hour": 15.23,
+  "frame": {
+   "readbacks": 1,
+   "uploads": 2,
+   "passes": 8,
+   "tail": true
+  },
+  "ground": {
+   "ok": true,
+   "reason": ""
+  },
+  "sunEl": 0.551,
+  "lights": {
+   "ok": true,
+   "ms": 0,
+   "bodies": [
+    {
+     "id": "pw",
+     "sites": 63,
+     "haze": 2,
+     "ok": true
+    }
+   ],
+   "bytes": 10368
+  },
+  "smog": {
+   "ok": true,
+   "ms": 0.2,
+   "puffs": 1296,
+   "bytes": 0
+  },
+  "syncs": [
+   "sea"
+  ],
+  "median": 214.9,
+  "without": {
+   "median": 88.5,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 4,
+    "tail": true
+   }
+  },
+  "withoutLife": null,
+  "withoutLights": null,
+  "withoutStreets": null
+ },
+ {
+  "name": "wxOrbitClear",
+  "ms": 108.5,
+  "lights": {
+   "ok": true,
+   "ms": 0.4,
+   "bodies": [
+    {
+     "id": "pw",
+     "sites": 63,
+     "haze": 2,
+     "ok": true
+    }
+   ],
+   "bytes": 10368
+  },
+  "smog": null,
+  "city": null,
+  "frame": {
+   "readbacks": 0,
+   "uploads": 1,
+   "passes": 3
+  },
+  "syncs": [],
+  "sunEl": -0.752,
+  "median": 93.6,
+  "without": {
+   "median": 84.1,
+   "frame": {
+    "readbacks": 0,
+    "uploads": 1,
+    "passes": 3
+   }
+  },
+  "withoutLife": null,
+  "withoutLights": null,
+  "withoutStreets": null
+ },
+ {
+  "name": "wxOrbitCloud",
+  "ms": 109.8,
+  "lights": {
+   "ok": true,
+   "ms": 0.3,
+   "bodies": [
+    {
+     "id": "pw",
+     "sites": 63,
+     "haze": 2,
+     "ok": true
+    }
+   ],
+   "bytes": 10368
+  },
+  "smog": null,
+  "city": null,
+  "frame": {
+   "readbacks": 0,
+   "uploads": 1,
+   "passes": 3
+  },
+  "syncs": [],
+  "sunEl": -0.752,
+  "median": 33.7,
+  "without": {
+   "median": 32.1,
+   "frame": {
+    "readbacks": 0,
+    "uploads": 1,
+    "passes": 3
+   }
+  },
+  "withoutLife": null,
+  "withoutLights": null,
+  "withoutStreets": null
+ }
+]

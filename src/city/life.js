@@ -14,6 +14,7 @@ import { BLOCK, STREET, DISTRICT } from './gen.js';
 import { signFor } from './signs.js';
 import { CLASSES } from '../flight/traffic.js';
 import { emitFigure } from './figure.js';
+import { trafficOf, skyTrafficOf, outdoorShare, umbrellaIn, personRoll } from './conditions.js';
 
 /** The caps and reaches (m), by distance from the player. Nothing beyond them is simulated or drawn. */
 export const LIFE = {
@@ -24,6 +25,7 @@ export const LIFE = {
   RAIL_R: 2600, WORK_R: 700, PORT_R: 1800, BLIMP_R: 9000, SEP_R: 70, SEP_ROVER: 4.5,
   DT: 0.25, WARM: 28,
 };
+const SKY_DRY = { drop: 0, speed: 1, reach: 6500 };
 const NFLY = 70, NSHUTTLE = 10, NBLIMP = 3, NTRAIN = 3, TRAIN_CARS = 4, CAR_L = 15;
 export const SIGNAL = { cycle: 44, green0: 18, green1Start: 22, green1End: 40 };
 
@@ -88,17 +90,19 @@ const districtAt = (g, x, y) => { const rho = Math.hypot(x - g.cx, y - g.cy) / g
 const TYPES = [{ id: 'car', len: 4.4, wid: 1.85, hgt: 1.45, v0: 13 }, { id: 'van', len: 5.6, wid: 2.0, hgt: 2.0, v0: 12 }, { id: 'truck', len: 9.5, wid: 2.5, hgt: 3.1, v0: 10 }];
 const B_DEC = 4.5, TAU = 0.9, MIN_GAP = 1.4;
 /** Krauss's safe speed: the fastest a car can go and still stop behind a leader going vl at a gap. */
-export const safeSpeed = (gap, vl) => { const b = B_DEC * TAU; return -b + Math.sqrt(b * b + vl * vl + 2 * B_DEC * Math.max(0, gap - MIN_GAP)); };
+/** The speed a car may keep with `gap` m to a leader doing `vl` m/s (the longest headway wins). k: the weather's longer headway (1 in the dry; conditions.js trafficOf().gap): both the time gap and the standing gap grow by it. */
+export const safeSpeed = (gap, vl, k = 1) => { const b = B_DEC * TAU * k; return -b + Math.sqrt(b * b + vl * vl + 2 * B_DEC * Math.max(0, gap - MIN_GAP * k)); };
 
+const DRY = { speed: 1, gap: 1, density: 1 };
 export class Traffic {
   constructor(plan, seed) {
     this.plan = plan; this.g = streetGraph(plan); this.seedN = this.g.seedN ^ (strHash(String(seed ?? '')) >>> 0);
-    this.cars = []; this.t = 0; this.nextId = 1; this.rnd = mulberry(this.seedN); this.started = false; this.player = null; this.hour = 12;
+    this.cars = []; this.slow = { speed: 1, gap: 1, density: 1 }; this.t = 0; this.nextId = 1; this.rnd = mulberry(this.seedN); this.started = false; this.player = null; this.hour = 12;
   }
   green(i, j, a, t) { return signalGreen(this.seedN, i, j, a, t); }
   target(eye) {
     const d = Math.hypot(eye[0] - this.g.cx, eye[1] - this.g.cy), inCity = Math.min(1, Math.max(0.12, (this.g.R - d) / LIFE.SIM_R * 0.5 + 0.5));
-    return Math.round(LIFE.CAR_CAP * density(this.hour) * inCity);
+    return Math.round(LIFE.CAR_CAP * density(this.hour) * inCity * this.slow.density);
   }
   /** A lane's world position: x, y of a car on axis a, line k, direction d, at u along it. */
   static place(a, k, d, u) { return a === 0 ? [u, lat(k) + d * 4.5] : [lat(k) - d * 4.5, u]; }
@@ -136,8 +140,8 @@ export class Traffic {
     while (this.t + LIFE.DT <= t + 1e-6) this.step(LIFE.DT);
   }
   /** Advance to time t with the eye at `eye` (port frame) and the clock's hour; the player: { x, y, z } or null (a rover on the street). */
-  update(t, eye, hour, player = null) {
-    this.player = player; this.hour = hour; this.eye = eye;
+  update(t, eye, hour, player = null, slow = null) {
+    this.slow = slow || DRY; this.player = player; this.hour = hour; this.eye = eye;
     if (!this.started || t < this.t - 1 || t - this.t > 40) { this.reset(t, eye, hour); return; }
     let n = 0; while (this.t + LIFE.DT <= t + 1e-6 && n++ < 200) this.step(LIFE.DT);
   }
@@ -160,7 +164,7 @@ export class Traffic {
           const lanePos = Traffic.place(c.a, c.line, c.d, c.u), across = c.a === 0 ? Math.abs(P.y - lanePos[1]) : Math.abs(P.x - lanePos[0]), ahead = ((c.a === 0 ? P.x : P.y) - c.u) * d;
           if (across < 3.4 && ahead > 0 && ahead - 2.4 - c.len / 2 < gap) { gap = ahead - 2.4 - c.len / 2; vl = 0; }
         }
-        const vs = safeSpeed(gap, vl), nv = Math.max(0, Math.min(c.v0, vs, c.v + 2.6 * dt));
+        const SL = this.slow, vs = safeSpeed(gap, vl, SL.gap), nv = Math.max(0, Math.min(c.v0 * SL.speed, vs, c.v + 2.6 * (0.6 + 0.4 * SL.speed) * dt));
         c.brake = nv < c.v - 0.02 * dt || nv < 0.4; c.v = nv;
         const before = (c.u - um) * d;
         c.u += d * c.v * dt;
@@ -369,7 +373,7 @@ export function pedAt(trips, hour) {
   return null;
 }
 /** The pedestrians within PED_R of the eye (nearest PED_CAP): [{ x, y, yaw, moving, phase, id }]. */
-export function pedestrians(plan, hour, eye, out = []) {
+export function pedestrians(plan, hour, eye, out = [], rain = 0) {
   const P = placesOf(plan), R = LIFE.PED_R, start = out.length;
   for (const d of near(P, eye[0], eye[1], R + LIFE.WALK_MAX)) {
     const D = P.doors[d], n = HOME[D.dist]; if (!n) continue;
@@ -377,7 +381,8 @@ export function pedestrians(plan, hour, eye, out = []) {
       const tr = tripsOf(plan, d, k); if (!tr.length) continue;
       const p = pedAt(tr, hour); if (!p) continue;
       const dx = p.x - eye[0], dy = p.y - eye[1], r2 = dx * dx + dy * dy; if (r2 > R * R) continue;
-      out.push({ ...p, id: d * 16 + k, r2 });
+      const id = d * 16 + k; if (rain > 0.05 && personRoll(id, 1) >= outdoorShare('walk', rain)) continue; // (the rain keeps most indoors)
+      out.push({ ...p, id, r2, umbrella: rain > 0.1 && umbrellaIn('walk', true, rain, personRoll(id, 2)) });
     }
   }
   if (out.length - start > LIFE.PED_CAP) { const part = out.splice(start).sort((a, b) => a.r2 - b.r2).slice(0, LIFE.PED_CAP); out.push(...part); }
@@ -439,8 +444,10 @@ export class CityLife {
    */
   frame(t, hour, eye, opts = {}) {
     const B = this.boxes, c = (this.counts = {}); B.reset();
-    const player = opts.rover === false ? null : { x: eye[0], y: eye[1], z: eye[2] };
-    B.tag = 'cars'; this.traffic.update(t, eye, hour, player); this.drawCars(B, t, eye);
+    const player = opts.rover === false ? null : { x: eye[0], y: eye[1], z: eye[2] }, cond = opts.cond || null;
+    this.rain = cond ? cond.rain : 0; this.sky = cond ? skyTrafficOf(cond) : SKY_DRY;
+    this.airLagTo(t, this.sky.speed);
+    B.tag = 'cars'; this.traffic.update(t, eye, hour, player, cond ? trafficOf(cond) : null); this.drawCars(B, t, eye);
     B.tag = 'far'; this.drawFar(B, t, hour, eye);
     B.tag = 'rail'; this.drawRail(B, t, hour, eye);
     B.tag = 'ped'; this.drawPeds(B, t, hour, eye);
@@ -451,6 +458,12 @@ export class CityLife {
     Object.assign(c, { boxes: { ...B.by }, cars: this.traffic.cars.length });
     return { inst: B.a, n: B.n, counts: c };
   }
+  /** The flyers' own clock: slower in weather (a lag that grows while the sky is slow; a clock jump adds none), so a flyer never jumps as the fog comes in. airT(t) is what the flyers' paths are read at. */
+  airLagTo(t, speed) {
+    const dt = t - (this.airLast ?? t); this.airLast = t;
+    if (dt > 0 && dt < 3) this.airLag = (this.airLag || 0) + dt * (1 - speed);
+  }
+  airT(t) { return t - (this.airLag || 0); }
   drawCars(B, t, eye) {
     for (const c of this.traffic.cars) {
       const [x, y, yaw] = this.traffic.pose(c, Math.min(LIFE.DT, Math.max(0, t - this.traffic.t))), tp = c.tp, d2 = (x - eye[0]) ** 2 + (y - eye[1]) ** 2, base = 0.35;
@@ -494,14 +507,14 @@ export class CityLife {
       }
     }
   }
-  drawFigure(B, x, y, z, yaw, phase, moving, id, vest = false) {
+  drawFigure(B, x, y, z, yaw, phase, moving, id, vest = false, umbrella = false) {
     // (a figure of ten boxes now: legs, torso, arms, head and hair, a bag; src/city/figure.js)
-    emitFigure(B, { x, y, z, yaw, pose: moving ? 'walk' : 'stand', phase, id, vest });
+    emitFigure(B, { x, y, z, yaw, pose: moving ? 'walk' : 'stand', phase, id, vest, umbrella });
   }
   drawPeds(B, t, hour, eye) {
-    for (const p of pedestrians(this.plan, hour, eye)) {
+    for (const p of pedestrians(this.plan, hour, eye, [], this.rain)) {
       // (they keep to the sidewalk: not in front of a player's rover on the lane, which they never are: the sidewalks are 7 m off the street's middle)
-      this.drawFigure(B, p.x, p.y, 0.3, p.yaw, p.phase + t * 0, p.moving, p.id);
+      this.drawFigure(B, p.x, p.y, 0.3, p.yaw, p.phase + t * 0, p.moving, p.id, false, p.umbrella);
     }
     // the port's concourse walkers: back and forth along the terminal's front
     const F = this.plan.field, w = LIFE.PORT_R;
@@ -512,8 +525,8 @@ export class CityLife {
   }
   drawAir(B, t, eye) {
     let drawn = 0;
-    const list = [];
-    for (let k = 0; k < this.flyers.length; k++) { const f = this.flyers[k], p = separate(flyerAt(f, t), eye), d = Math.hypot(p.x - eye[0], p.y - eye[1], p.z - eye[2]); if (d < LIFE.AIR_R) list.push({ k, f, p, d }); }
+    const list = [], sky = this.sky || SKY_DRY, reach = Math.min(LIFE.AIR_R, sky.reach);
+    for (let k = 0; k < this.flyers.length; k++) { const f = this.flyers[k], p0 = flyerAt(f, this.airT(t)), p = separate(sky.drop ? { ...p0, z: Math.max(35, p0.z - sky.drop) } : p0, eye), d = Math.hypot(p.x - eye[0], p.y - eye[1], p.z - eye[2]); if (d < reach) list.push({ k, f, p, d }); }
     list.sort((a, b) => a.d - b.d);
     for (const { f, p, d } of list) {
       if (drawn++ >= LIFE.AIR_CAP) break;

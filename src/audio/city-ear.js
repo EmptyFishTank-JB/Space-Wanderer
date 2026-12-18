@@ -87,6 +87,8 @@ export function bedsOf(fr) {
     tv: scene * street * (dm.housing * 1 + dm.markets * 0.1) * behindWalls(hour),
     bleed: scene * (0.6 * street + 0.4 * mid) * (dm.core * 0.7 + dm.markets * 0.7 + dm.housing * 0.12) * night, // (clubs' bass through walls, from many doors)
     rain: scene * rain * (0.35 + 0.65 * mid),
+    wind: scene * clamp(fr.wind || 0) * (0.3 + 0.7 * mid) * (0.55 + 0.45 * clamp(fr.gust ?? 0.5)), // (weather: the wind's own bed, swelling with the gusts)
+    storm: scene * clamp(fr.storm || 0),
     open: dm.open,
   };
   b.crowd = b.crowd_; delete b.crowd_;
@@ -248,7 +250,7 @@ export class CityEar {
   sky(fr, cand, push) {
     const { life, t, e } = fr;
     for (let k = 0; k < life.flyers.length; k++) {
-      const f = life.flyers[k], p = flyerAt(f, t), dx = p.x - e[0], dy = p.y - e[1], dz = p.z - e[2], d2 = dx * dx + dy * dy + dz * dz; if (d2 > 1500 * 1500) continue;
+      const f = life.flyers[k], p = flyerAt(f, life.airT ? life.airT(t) : t), dx = p.x - e[0], dy = p.y - e[1], dz = p.z - e[2], d2 = dx * dx + dy * dy + dz * dz; if (d2 > 1500 * 1500) continue;
       const sp = f.shuttle ? 40 : 28;
       push('air', { id: `a${k}`, kind: f.shuttle ? 'shuttle' : 'flyer', x: p.x, y: p.y, z: p.z, vx: p.hx * sp, vy: p.hy * sp, v: sp, w: f.shuttle ? 12 : 1.6, ref: EAR.REF.air, k });
     }
@@ -305,7 +307,7 @@ export function assign(cand, prev, pools = EAR.POOL, cap = EAR.VOICES) {
 
 // ───────── events: one-shots from the clock ─────────
 /**
- * Rates (events per second) of each stream, from the beds. Streams: clatter (a stall's pots and coins), press (the yard's stamp), clank, steam, siren, dog, honk (far horns), laugh (a crowd's), drip (rain).
+ * Rates (events per second) of each stream, from the beds. Streams: clatter (a stall's pots and coins), press (the yard's stamp), clank, steam, siren, dog, honk (far horns), laugh (a crowd's), drip (rain), splash (rain near), gust (wind).
  */
 export function ratesOf(b) {
   const dm = b.dm;
@@ -316,9 +318,11 @@ export function ratesOf(b) {
     honk: b.scene * b.mid * (dm.core + 0.6 * dm.markets) * b.dens * 0.22 * (b.street > 0.3 ? 1 : 0.25),
     laugh: b.crowd * b.street * 0.1,
     drip: b.rain * 26,
+    splash: b.rain * b.street * 6, // (drops on the surfaces round the listener: ticks and plinks with a place)
+    gust: b.wind * b.street * 0.09 + b.wind * 0.03,
   };
 }
-const STREAMS = Object.keys(ratesOf({ dm: {}, scene: 0, mid: 0, street: 0, night: 0, dens: 0, stalls: 0, yard: 0, crowd: 0, rain: 0 }));
+const STREAMS = Object.keys(ratesOf({ dm: {}, scene: 0, mid: 0, street: 0, night: 0, dens: 0, stalls: 0, yard: 0, crowd: 0, rain: 0, wind: 0 }));
 /**
  * The events of each stream falling in [t0, t1) of the scene clock, drawn by hash from `seed` (a stream's slot is 0.25 s, so a rate over 4/s is capped): the same ones every replay at any frame rate.
  * Returns [{ at, stream, r (a hash 0..1 for the caller's choices), n (the slot) }] sorted by time.

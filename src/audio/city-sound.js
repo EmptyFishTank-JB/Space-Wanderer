@@ -11,11 +11,12 @@
 // update(frame, dt) takes a frame as city-ear.js describes; with no frame (no city near) it fades and disconnects, and then costs nothing.
 import { makeKit, noiseSrc, wander, biquad, osc, glide, Talker, SHOT, siren } from './city-synth.js';
 import { EAR, CityEar, assign, ratesOf, eventsBetween, clubClock, clubSteps, doorOpen, doppler, distGain, absorbHz, occlusion, canyonIR, H } from './city-ear.js';
+import { thunderBetween } from '../city/conditions.js';
 
 /** The levels of the layers (linear, before the mix's limiter); the numbers were set by rendering scenes and measuring them (tools/city-sound-render.mjs). */
 export const CITY_LEVELS = {
   master: 0.7,
-  roar: 0.02, traffic: 0.20, crowd: 0.55, hum: 0.03, yard: 0.30, room: 0.10, tv: 0.10, bleed: 0.08, rain: 0.11,
+  roar: 0.02, traffic: 0.20, crowd: 0.55, hum: 0.03, yard: 0.30, room: 0.10, tv: 0.10, bleed: 0.08, rain: 0.11, wind: 0.16,
   car: 0.3, ped: 0.8, bus: 1.0, rail: 1.0, air: 0.25, club: 0.9, fixed: 1.2, amb: 0.35,
 };
 const LOOK = 0.2; // how far ahead (s) the beats and events are scheduled
@@ -50,7 +51,7 @@ export class CitySound {
       buf.copyToChannel(ir.L, 0); buf.copyToChannel(ir.R, 1); c.buffer = buf; const g = ctx.createGain(); g.gain.value = 0; this.revIn.connect(c); c.connect(g).connect(this.revWet); return { c, g };
     });
     this.revWet.connect(this.revBus);
-    this.buildBeds(); this.buildVoices();
+    this.buildBeds(); this.buildWind(); this.buildVoices();
   }
   /** A bed's lowpass'd, leveled chain helper: noise -> [filters] -> gain -> dest. Returns the gain node. */
   chain(kind, filters, dest, level = 1, rate = 1) {
@@ -91,6 +92,11 @@ export class CitySound {
     // rain on surfaces: the sheet's hiss, the patter, a low drum on the roofs; the drops are scheduled in update()
     { const r = bed('rain'), lp = biquad(S, 'lowpass', 9000, 0.5); lp.connect(r.out); r.in = lp;
       for (const [k, type, f, Q, lv, wr] of [['white', 'highpass', 1800, 0.6, 1.0, 0.2], ['pink', 'bandpass', 3400, 0.9, 1.3, 0.17], ['pink', 'bandpass', 900, 0.6, 0.5, 0.12], ['brown', 'lowpass', 220, 0.7, 0.3, 0.08]]) { const g = this.chain(k, [[type, f, Q]], lp, lv); wander(S, g.gain, lv * 0.3, wr); } }
+  }
+  buildWind() {
+    const { S } = this, B = this.B, g = this.ctx.createGain(); g.gain.value = 0; g.connect(this.bedBus); B.wind = { out: g };
+    const lp = biquad(S, 'lowpass', 2200, 0.5); lp.connect(g); B.wind.in = lp;
+    for (const [k, type, f, Q, lv, wr] of [['pink', 'bandpass', 320, 0.5, 1.0, 0.12], ['pink', 'bandpass', 900, 0.8, 0.5, 0.2], ['brown', 'lowpass', 140, 0.7, 0.8, 0.07]]) { const n = this.chain(k, [[type, f, Q]], lp, lv); wander(S, n.gain, lv * 0.5, wr); }
   }
   buildVoices() {
     const P = EAR.POOL, hr = this.hrtf; this.voices = [];
@@ -138,7 +144,7 @@ export class CitySound {
     g('traffic', b.traffic * L.traffic); glide(B.traffic.lp.frequency, 900 + 2700 * b.street, now, 0.6);
     g('crowd', b.crowd * L.crowd); glide(B.crowd.lp.frequency, 1500 + 2500 * b.street, now, 0.6);
     g('hum', b.hum * L.hum); g('yard', b.yard * L.yard);
-    g('room', b.room * L.room); g('tv', b.tv * L.tv); g('bleed', b.bleed * L.bleed); g('rain', b.rain * L.rain);
+    g('room', b.room * L.room); g('tv', b.tv * L.tv); g('bleed', b.bleed * L.bleed); g('rain', b.rain * L.rain); g('wind', b.wind * L.wind); glide(B.wind.in.frequency, 900 + 1900 * b.wind, now, 0.8);
     glide(B.rain.in.frequency, 9000 - 4500 * (1 - b.street), now, 0.5);
     // the talkers: schedule their syllables (the crowd's number by its level)
     const until = now + LOOK;
@@ -170,6 +176,7 @@ export class CitySound {
   shots(ear, r, fr, now) {
     const b = r.beds, hi = fr.t + LOOK; let lo = this.evT == null ? fr.t : this.evT; this.evT = hi; if (hi - lo > 1) lo = hi - LOOK; if (hi <= lo) return;
     const evs = eventsBetween(ear.seedN, ratesOf(b), lo, hi), at = (t) => Math.max(now + 0.005, now + (t - fr.t)), S = this.S;
+    this.thunder(fr, now, lo, hi);
     for (const ev of evs) {
       if (this.budget <= 0) break;
       const t = at(ev.at), pick = (list, n = 3) => list.length ? list[Math.min(list.length - 1, Math.floor(ev.r * Math.min(n, list.length)))] : null;
@@ -184,8 +191,19 @@ export class CitySound {
         case 'honk': this.ambient(ring(30, 170, 1), t, 'horn', { k: 0.9, long: ev.r > 0.8 }); break;
         case 'laugh': { const p = pick(ear.folk ? ear.folk.figs.filter((q) => q.pose === 'talk' || q.role === 'club') : []); this.ambient(p ? [p.x, p.y, 1.6] : ring(15, 70, 1.6), t, 'laugh', { k: 0.8 }); break; }
         case 'drip': SHOT.drip(S, this.B.rain.in, t, { k: 1 }); this.budget--; break;
+        case 'splash': this.ambient(ring(2, 16, 0.3 + 2 * (ev.r * 5 % 1)), t, 'splash', { k: 1.4 }); break;
+        case 'gust': SHOT.gust(S, this.B.wind.in, t, { k: 0.5 + 0.5 * b.wind }); this.budget -= 2; break;
         default: break;
       }
+    }
+  }
+  /** Thunder of the storm's bolts (conditions.js: the same bolts the picture flashes with), arriving after the flash by the sound's travel: at a place in the bolt's direction, as loud and as long as it is near. */
+  thunder(fr, now, lo, hi) {
+    const c = fr.cond; if (!c || !(c.storm > 0.15)) return;
+    for (const b of thunderBetween(c.seed, lo, hi, c.storm)) {
+      if (this.budget <= 2) break;
+      const a = (b.at * 7.31) % 6.283, d = Math.min(520, b.dist), far = Math.min(1, b.dist / 4500), t = Math.max(now + 0.005, now + (b.at - fr.t));
+      this.ambient([fr.e[0] + Math.cos(a) * d, fr.e[1] + Math.sin(a) * d, 90], t, 'thunder', { k: b.k * (1.5 - far), far });
     }
   }
   /** A point in the yard (the yard's blocks nearest the ear, one chosen by the event's draw), or a ring point when there are none. */
@@ -198,8 +216,8 @@ export class CitySound {
   /** A one-shot at a place: through a free ambient voice (none free: dropped; the cap holds). */
   ambient(pos, at, what, o) {
     const v = this.byKind.amb.find((q) => q.busyUntil < this.ctx.currentTime); if (!v) return;
-    v.claim(this, `amb:${what}`, pos); v.busyUntil = at + (what === 'steam' ? 3.2 : what === 'press' ? 1.2 : what === 'bark' ? 1.4 : what === 'laugh' ? 1.2 : 1);
-    const S = this.S, f = { clatter: SHOT.clatter, press: SHOT.press, clank: SHOT.clank, steam: SHOT.steam, bark: SHOT.bark, horn: SHOT.horn, laugh: SHOT.laugh }[what]; if (f) f(S, v.in, at, o);
+    v.claim(this, `amb:${what}`, pos); v.busyUntil = at + (what === 'steam' ? 3.2 : what === 'press' ? 1.2 : what === 'bark' ? 1.4 : what === 'laugh' ? 1.2 : what === 'thunder' ? 7 : 1);
+    const S = this.S, f = { clatter: SHOT.clatter, press: SHOT.press, clank: SHOT.clank, steam: SHOT.steam, bark: SHOT.bark, horn: SHOT.horn, laugh: SHOT.laugh, splash: SHOT.drip, thunder: SHOT.thunder }[what]; if (f) f(S, v.in, at, o);
     this.budget -= 2;
   }
   /** A siren passing at 100 to 450 m, along a line through the neighbourhood, for 8 to 16 s. */

@@ -56,7 +56,8 @@ import { gpuCityLife } from './gpu-city-life-draw.js';
 import { gpuStreet } from './gpu-street-draw.js';
 import { busObstacles } from '../city/streets.js';
 import { lifeOf } from '../city/life.js';
-import { cityHand, worldLights } from '../city/site.js';
+import { getConditionsOverride } from '../city/conditions.js';
+import { cityHand, worldLights, cloudCoverOf, cityConditionsAt } from '../city/site.js';
 import { gpuLights } from './gpu-lights-draw.js';
 import { packSites, MAX_SITES } from '../city/lights.js';
 import { paletteOf } from '../city/palette.js';
@@ -993,18 +994,22 @@ export class GraphicsRenderer extends SpaceRenderer {
     if (!D) return false;
     const hand = cityHand(o, near.body, this.R);
     if (!hand) return false;
+    // (the city's weather: one conditions struct for the frame (src/city/conditions.js, in the hand), read by every pass, the people, the traffic and the sound; o.post.wet stays the hook it was and now carries the streets' wet)
+    const cond = hand.cond, wh = strHash(`${hand.plan.seed}:wind`) >>> 0, wang = ((wh & 0xffff) / 65536) * Math.PI * 2;
+    hand.windDir = [Math.cos(wang), Math.sin(wang)];
+    if (o.post.wet == null || o.post.wetFromWeather) { o.post.wet = cond.wet; o.post.wetFromWeather = true; }
     this.flushLayers();
     const t0 = performance.now(), ok = D.drawCity(this.R, hand.plan, hand);
     this.stats.gpuCity = { ok, ms: +(performance.now() - t0).toFixed(2), ...D.last, buildings: hand.plan.stats.buildings, signs: hand.plan.stats.signs };
     // (what the city sounds like from here: the ear's place and axes in the port's frame, the clock and the hour, the city's life; src/audio/city-ear.js, read by the flight's sound each frame; weather is o.post.wet until a weather source exists)
-    this.cityEar = { plan: hand.plan, life: lifeOf(hand.plan), t: hand.time, hour: hand.hour, e: hand.cam.e, f: hand.cam.f, r: hand.cam.r, u: hand.cam.u, air: near.body.atmosphere === 'thin' ? 0.8 : 1, rain: o.post.wet || 0, at: performance.now() };
+    this.cityEar = { plan: hand.plan, life: lifeOf(hand.plan), t: hand.time, hour: hand.hour, e: hand.cam.e, f: hand.cam.f, r: hand.cam.r, u: hand.cam.u, air: near.body.atmosphere === 'thin' ? 0.8 : 1, rain: o.post.wet || 0, storm: cond.storm, wind: cond.wind, gust: cond.gust, fog: cond.fog, snow: cond.snow, cond, at: performance.now() };
     // (the city's life: its traffic, trains, people, flyers, ships and blimps as boxes in one more instanced draw; o.post.cityLife === false leaves it out)
     this.stats.gpuCityLife = null;
     const LD = ok && o.post.cityLife !== false ? gpuCityLife() : null;
     if (LD) {
       const t1 = performance.now(), life = lifeOf(hand.plan);
       life.traffic.obstacles = o.post.cityStreets !== false && gpuStreet() ? (hand.plan._busObst ||= busObstacles(hand.plan)) : null; // (the street pass's buses: the cars queue behind them)
-      const fr = life.frame(hand.time, hand.hour, hand.cam.e, { rover: o.post.cityRover !== false }), simMs = performance.now() - t1;
+      const fr = life.frame(hand.time, hand.hour, hand.cam.e, { rover: o.post.cityRover !== false, cond }), simMs = performance.now() - t1;
       const ok2 = LD.drawLife(this.R, life, fr, hand);
       this.stats.gpuCityLife = { ok: ok2, ms: +(performance.now() - t1).toFixed(2), simMs: +simMs.toFixed(2), ...LD.last, counts: fr.counts, hour: +hand.hour.toFixed(2) };
     }
@@ -1012,15 +1017,15 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.stats.gpuSmog = null;
     const SD = ok && o.post.smog !== false ? gpuLights() : null;
     if (SD) {
-      const t2 = performance.now(), h = strHash(`${hand.plan.seed}:wind`) >>> 0, ang = ((h & 0xffff) / 65536) * Math.PI * 2, sp = 3.5 + 3.5 * (((h >>> 16) & 0xff) / 255);
-      hand.smog = { wind: [Math.cos(ang) * sp, Math.sin(ang) * sp], day: smoothDay(hand.sunEl), glow: hand.pal.lit[0], glowK: 0.45 };
+      const t2 = performance.now(), h = strHash(`${hand.plan.seed}:wind`) >>> 0, ang = ((h & 0xffff) / 65536) * Math.PI * 2, sp = (3.5 + 3.5 * (((h >>> 16) & 0xff) / 255)) * (0.4 + 0.8 * cond.wind);
+      hand.smog = { wind: [Math.cos(ang) * sp, Math.sin(ang) * sp], day: smoothDay(hand.sunEl), glow: hand.pal.lit[0], glowK: 0.45 * (1 - 0.6 * cond.fog) };
       const ok3 = SD.drawSmoke(this.R, hand.plan, hand);
       this.stats.gpuSmog = { ok: ok3, ms: +(performance.now() - t2).toFixed(2), puffs: SD.last.puffs, bytes: SD.last.smokeBytes };
     }
     // (the streets: sidewalks, trees, lamps and their pools, benches, stalls, stops and the people who use them, one more pass after the city's life; o.post.cityStreets === false leaves it out)
     this.stats.gpuStreets = null;
     const StD = ok && o.post.cityStreets !== false ? gpuStreet() : null;
-    if (StD) { const t4 = performance.now(), ok4 = StD.drawStreets(this.R, hand, { wet: o.post.wet || 0, folk: o.post.cityFolk !== false }); this.stats.gpuStreets = { ok: ok4, ms: +(performance.now() - t4).toFixed(2), ...StD.last }; }
+    if (StD) { const t4 = performance.now(), ok4 = StD.drawStreets(this.R, hand, { wet: o.post.wet || 0, rain: cond.rain, folk: o.post.cityFolk !== false }); this.stats.gpuStreets = { ok: ok4, ms: +(performance.now() - t4).toFixed(2), ...StD.last }; }
     return ok;
   }
   /**
@@ -1045,6 +1050,10 @@ export class GraphicsRenderer extends SpaceRenderer {
       const haze = air ? L.haze.filter((s) => v3.dot(s.dir, eyeDir) > -0.2).sort((a, b) => v3.dot(b.dir, eyeDir) * b.haze - v3.dot(a.dir, eyeDir) * a.haze).slice(0, 4).map((s) => ({ dir: s.dir, reach: (s.reachKm * 0.9) / body.R, tau: 0.26 * s.haze, power: s.power, height: 900, elev: s.elev })) : [];
       this.lightsBlock = this.lightsBlock || new Float32Array(MAX_SITES * 16);
       const n = packSites(L, body.R, this.lightsBlock);
+      // (clouds hide the lights: the world's cloud field over each site, and over the city its own weather's cloud; refreshed every two seconds of the clock, the field drifts slowly)
+      const ck = `${body.id}:${Math.floor((o.t || 0) / 2)}:${String(Object.values(getConditionsOverride() || {}))}`, cc = (this.cloudCache ||= {});
+      if (cc.key !== ck) { cc.key = ck; cc.cover = new Float32Array(MAX_SITES); const cf = cloudCoverOf(body); L.sites.forEach((s, i) => { if (i < MAX_SITES) cc.cover[i] = cf(s.dir); }); if (city) { const cn = cityConditionsAt(body, city, scene.star, o.t || 0, Lb).cloud; L.sites.forEach((s, i) => { if (i < MAX_SITES && s.geom) cc.cover[i] = Math.max(cc.cover[i], cn); }); } }
+      for (let i = 0; i < n; i++) { const k = i * 16, v = 1 - 0.97 * cc.cover[i]; this.lightsBlock[k + 4] *= v; this.lightsBlock[k + 7] *= v; } // (the power and the highway's; the geometry flag and the haze stay: the glow under a cloud shows on it)
       this.flushLayers();
       const ok = D.drawLights(R, { n, sites: this.lightsBlock, haze, eye: eyeB, Rm: body.R * 1000, f: rotate(cam.f, ax, sp), r: rotate(cam.r, ax, sp), u: rotate(cam.u, ax, sp), sun: Lb, warm: pal.lit[0], cool: pal.lit[1], gain: 1.15 });
       done.push({ id: body.id, sites: n, haze: haze.length, ok });

@@ -8,6 +8,7 @@ import { NEAR } from '../walk/raster.js';
 import { boxVerts } from './gpu-city-draw.js';
 import { bakeSignAtlas, SLOT_W, SLOT_H, PER_ROW } from '../city/signs.js';
 import { REC } from '../city/life.js';
+import { WX_DECL, WX_FN, wxLocs, wxBind } from './gpu-city-wx.js';
 
 export const LIFE_VS = `#version 300 es
 precision highp float;
@@ -55,7 +56,9 @@ uniform vec3 uSunS;
 uniform float uSunEl;
 uniform vec2 uAtlas;
 uniform vec4 uSlot;
+${WX_DECL}
 /*Z_GLSL*/
+${WX_FN}
 void main() {
   float iz = gl_FragCoord.w;
   if (iz <= zDecode(texelFetch(uBaseZ, ivec2(gl_FragCoord.xy), 0))) discard;
@@ -81,6 +84,7 @@ void main() {
     vec3 lamp = vec3(0.55, 0.4, 0.22) * night * 0.85 * smoothstep(9.0, 0.0, vLoc.z);
     col = vC.rgb * (amb + vec3(sun * 0.85) + lamp) + vC.rgb * vC.w;
   }
+  col = wxApply(col, 1.0 / iz, vLoc.z);
   oC = vec4(floor(clamp(col, 0.0, 1.0) * 255.0 + 0.5) / 255.0, 1.0);
   oZ = zEncode(iz);
   gl_FragDepth = iz / (1.0 + iz);
@@ -102,7 +106,7 @@ export class GpuCityLife {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the city life's shader: ${gl.getProgramInfoLog(p)}`);
     gl.useProgram(p);
     gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), 4); gl.uniform1i(gl.getUniformLocation(p, 'uAds'), 5);
-    this.u = Object.fromEntries(['uView', 'uOrg', 'uF', 'uR', 'uN', 'uRm', 'uSunS', 'uSunEl', 'uAtlas', 'uSlot'].map((n) => [n, gl.getUniformLocation(p, n)]));
+    this.u = Object.fromEntries(['uView', 'uOrg', 'uF', 'uR', 'uN', 'uRm', 'uSunS', 'uSunEl', 'uAtlas', 'uSlot'].map((n) => [n, gl.getUniformLocation(p, n)])); Object.assign(this.u, wxLocs(gl, p));
     this.vao = gl.createVertexArray(); this.box = gl.createBuffer(); this.inst = gl.createBuffer(); this.atlas = null; this.adsKey = null; this.cap = 0;
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.box); gl.bufferData(gl.ARRAY_BUFFER, boxVerts(), gl.STATIC_DRAW);
@@ -138,7 +142,7 @@ export class GpuCityLife {
     gl.uniform4f(u.uView, R.w, R.h, R.focal, NEAR);
     gl.uniform3fv(u.uOrg, hand.org); gl.uniform3fv(u.uF, hand.F); gl.uniform3fv(u.uR, hand.R); gl.uniform3fv(u.uN, hand.N);
     gl.uniform1f(u.uRm, hand.Rm); gl.uniform3fv(u.uSunS, hand.sunS); gl.uniform1f(u.uSunEl, hand.sunEl);
-    gl.uniform2f(u.uAtlas, this.atlasSize[0], this.atlasSize[1]); gl.uniform4f(u.uSlot, SLOT_W, SLOT_H, PER_ROW, 0);
+    gl.uniform2f(u.uAtlas, this.atlasSize[0], this.atlasSize[1]); gl.uniform4f(u.uSlot, SLOT_W, SLOT_H, PER_ROW, 0); wxBind(gl, u, hand);
     gl.activeTexture(gl.TEXTURE0 + 4); gl.bindTexture(gl.TEXTURE_2D, F.read().z);
     gl.activeTexture(gl.TEXTURE0 + 5); gl.bindTexture(gl.TEXTURE_2D, this.atlas);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);

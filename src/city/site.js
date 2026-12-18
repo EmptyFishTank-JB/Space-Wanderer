@@ -6,8 +6,20 @@ import { lightsOf } from './lights.js';
 import { planCity } from './gen.js';
 import { paletteOf } from './palette.js';
 import { hourOf } from './life.js';
+import { climateOf, conditionsNow, lookOf } from './conditions.js';
+import { cloudsOf, cloudAt, texUV } from '../flight/sea-draw.js';
 
-const plans = new WeakMap();
+const plans = new WeakMap(), climates = new WeakMap();
+/** A site's climate (conditions.js, cached): from its latitude on the body (its axis), the star's class and the city's seed. */
+export function climateOfSite(body, site, star) {
+  let c = climates.get(site);
+  if (!c) {
+    const lat = (Math.asin(Math.max(-1, Math.min(1, v3.dot(v3.norm(site.nb), v3.norm(body.axis))))) * 180) / Math.PI;
+    c = climateOf({ seed: `${(site.city && site.city.seed) || site.id || site.name}:climate`, lat, star: { cls: (star && (star.cls || (star.b && star.b.cls))) || 'M' }, atmosphere: body.atmosphere === 'thin' ? 'thin' : body.atmosphere === 'none' ? 'none' : 'thick' });
+    climates.set(site, c);
+  }
+  return c;
+}
 /** The port's frame helpers: a point (x north, y east, m) of the port's plane as a body-fixed direction, and the pads in that frame. */
 export function frameOf(body, site) {
   const Rm = body.R * 1000;
@@ -43,10 +55,10 @@ export function cityHand(o, body, raster) {
   const inP = (v) => [v3.dot(v, site.f), v3.dot(v, site.r), v3.dot(v, site.nb)];
   const e = inP(rel).map((x) => x * 1000), cf = inP(fB), cr = inP(rB), cu = inP(uB);
   if (Math.hypot(e[0] - plan.center[0], e[1] - plan.center[1]) > SHOW_M) return null;
-  const sunS = inP(Lb);
+  const sunS = inP(Lb), hour = hourOf(Lb, site.nb, ax), cond = conditionsNow(climateOfSite(body, site, o.scene.star), o.t || 0, hour), pal = paletteOf(site.city.palette);
   return {
     plan, cam: { e, f: cf, r: cr, u: cu }, org: [-(e[0] * cr[0] + e[1] * cr[1] + e[2] * cr[2]), -(e[0] * cu[0] + e[1] * cu[1] + e[2] * cu[2]), -(e[0] * cf[0] + e[1] * cf[1] + e[2] * cf[2])],
-    F: [cr[0], cu[0], cf[0]], R: [cr[1], cu[1], cf[1]], N: [cr[2], cu[2], cf[2]], Rm, sunS, sunEl: sunS[2], time: o.t || 0, hour: hourOf(Lb, site.nb, ax), translate: !!o.translate, pal: paletteOf(site.city.palette),
+    F: [cr[0], cu[0], cf[0]], R: [cr[1], cu[1], cf[1]], N: [cr[2], cu[2], cf[2]], Rm, sunS, sunEl: sunS[2], time: o.t || 0, hour, translate: !!o.translate, pal, cond, look: lookOf(cond, sunS[2], pal.lit[0]),
   };
 }
 
@@ -70,4 +82,29 @@ export function worldLights(body, bases) {
   let L = lightSets.get(body);
   if (!L) { L = lightsOf(body, (bases || []).filter((b) => b.bodyId === body.id), groundKindOf(body), { relief: (n) => relief(body, n) }); lightSets.set(body, L); }
   return L;
+}
+
+const coverFns = new WeakMap();
+/**
+ * The world's cloud cover over a body-fixed direction (0..1) at a spin: the same field the sea, the sky and the cloud shadows use (sea-draw.js cloudAt: the world's map, the fair-weather cumulus, a storm), read at the
+ * ground's footprint. For the lights seen from orbit: a lit city under cloud is not seen. Bodies without clouds give 0.
+ */
+export function cloudCoverOf(body) {
+  let f = coverFns.get(body);
+  if (!f) {
+    try {
+      const tex = bodyTexture(body.b, body.texSeed), K = cloudsOf(body, tex), [e1, e2, ax] = body.basis, UV = [0, 0];
+      f = K.C || K.cu > 0 || K.storm ? (n) => {
+        const tx = n[0] * e1[0] + n[1] * e1[1] + n[2] * e1[2], ty = n[0] * e2[0] + n[1] * e2[1] + n[2] * e2[2], tz = n[0] * ax[0] + n[1] * ax[1] + n[2] * ax[2];
+        texUV(tx, ty, tz, UV);
+        return Math.max(0, Math.min(1, cloudAt(K, ((body.spin * 0.35) / (Math.PI * 2)) * 384, UV[0], UV[1], tx, ty, tz, 700, 3)));
+      } : () => 0;
+    } catch { f = () => 0; }
+    coverFns.set(body, f);
+  }
+  return f;
+}
+/** A city site's conditions from where the lights are drawn (orbit): the same struct the streets use, for the site, the clock t (s) and the star in the body's frame (sunB). */
+export function cityConditionsAt(body, site, star, t, sunB) {
+  return conditionsNow(climateOfSite(body, site, star), t, hourOf(sunB, site.nb, body.axis));
 }
