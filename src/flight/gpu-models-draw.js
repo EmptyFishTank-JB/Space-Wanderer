@@ -12,10 +12,10 @@ import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk } from '../render/gpu/cont
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { MODELS_VS, MODELS_FS } from './gpu-models-glsl.js';
-import { ModelStore, COST, bakeDynamic, ROW, VERT, planScene, MODE, packInstance, instAt } from './gpu-models.js';
+import { ModelStore, COST, bakeDynamic, ROW, VERT, SKIN_BLOCK, planScene, MODE, packInstance, instAt } from './gpu-models.js';
 
 /** The shaders' samplers and the units they're bound to. */
-export const SAMPLERS = { uPoly: 0, uInst: 1, uAtlas: 2, uRects: 3, uBaseZ: 4 };
+export const SAMPLERS = { uPoly: 0, uInst: 1, uAtlas: 2, uRects: 3, uBaseZ: 4, uCorner: 5, uSkin: 6 };
 /** The air's own tables, read by the fragment shader for a hull's light in a giant's air (GPU stage 5f): the units gpu-air-draw.js keeps them on, bound again here (no table is sent for a model). */
 export const AIR_SAMPLERS = { uNT: 16, uTab: 17, uColD: 18 };
 const RECT_W = 4096; // (two texels an atlas entry)
@@ -43,10 +43,11 @@ export class GpuModels {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the models' shader: ${gl.getProgramInfoLog(p)}`);
     gl.useProgram(p);
     for (const [name, unit] of Object.entries({ ...SAMPLERS, ...AIR_SAMPLERS })) gl.uniform1i(gl.getUniformLocation(p, name), unit);
-    this.u = Object.fromEntries(['uView', 'uPhA', 'uPhB', 'uMod', 'uT', 'uBase', 'uDyn', 'uFilter', 'uU', 'uQE', 'uAL'].map((n) => [n, gl.getUniformLocation(p, n)]));
+    this.u = Object.fromEntries(['uView', 'uPhA', 'uPhB', 'uMod', 'uT', 'uBase', 'uDyn', 'uSkin0', 'uFilter', 'uU', 'uQE', 'uAL'].map((n) => [n, gl.getUniformLocation(p, n)]));
     this.store = new ModelStore();
     this.meshes = new Map(); // a mesh's id -> { version, vao, vbo, tex }
     this.inst = null; this.instRows = 0;
+    this.skinTex = null; this.skinRows = 0; // (the posed creatures' blocks, gpu-skin.js)
     this.dyn = null;
     this.atlas = null; this.atlasSent = 0; this.rects = null;
     /** What the last frame did: meshes uploaded, instances, polygons, posed polygons. */
@@ -90,12 +91,13 @@ export class GpuModels {
     const rows = Math.ceil(entry.table.length / (ROW * 4));
     const va = this.vertexArray(entry.verts, gl.STATIC_DRAW);
     g = { version: entry.version, ...va, tex: this.table(entry.table, rows), n: entry.nVerts };
+    if (entry.skin) g.corner = this.table(entry.skin.corners, entry.skin.rows); // (a creature the card poses: its corners' rest points, bones and morph deltas, once)
     this.meshes.set(entry.id, g);
-    const bytes = entry.verts.byteLength + entry.table.byteLength;
+    const bytes = entry.verts.byteLength + entry.table.byteLength + (entry.skin ? entry.skin.bytes : 0);
     this.uploads.meshes++; this.last.uploads++; this.uploads.bytes += bytes; this.last.bytes += bytes;
     return g;
   }
-  dropMesh(g) { const gl = this.gl; gl.deleteVertexArray(g.vao); gl.deleteBuffer(g.vbo); gl.deleteTexture(g.tex); }
+  dropMesh(g) { const gl = this.gl; gl.deleteVertexArray(g.vao); gl.deleteBuffer(g.vbo); gl.deleteTexture(g.tex); if (g.corner) gl.deleteTexture(g.corner); }
   /** The atlas's new textures up, and its rectangle table. */
   sendAtlas() {
     const gl = this.gl, A = this.store.atlas;
@@ -144,6 +146,21 @@ export class GpuModels {
     gl.bindTexture(gl.TEXTURE_2D, this.inst);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ROW, rows, gl.RGBA, gl.FLOAT, plan.inst);
   }
+  /** The posed creatures' blocks up (plan.skin.data: a block a creature, gpu-skin.js; the table grown as needed): about a kilobyte a creature. */
+  sendSkins(plan) {
+    const gl = this.gl, rows = Math.ceil(plan.skin.data.length / (ROW * 4));
+    if (!this.skinTex || rows > this.skinRows) {
+      if (this.skinTex) gl.deleteTexture(this.skinTex);
+      this.skinRows = Math.max(rows, 2);
+      this.skinTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.skinTex);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, ROW, this.skinRows);
+      this.nearest(gl.TEXTURE_2D);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, this.skinTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ROW, rows, gl.RGBA, gl.FLOAT, plan.skin.data);
+    this.uploads.skins = (this.uploads.skins || 0) + 1; this.last.skinBytes = plan.skin.n * SKIN_BLOCK.texels * 16;
+  }
   /**
    * A scene (gpu-models.js planScene's) drawn into the raster R: true once it's in; false, with R untouched, where the
    * card is lost or anything failed (counted: three in a row and the GPU is off until a reload, context.js), for the
@@ -172,6 +189,7 @@ export class GpuModels {
     if (S.droppedTrack) { for (const id of S.droppedTrack) { const g = this.meshes.get(id); if (g) { this.dropMesh(g); this.meshes.delete(id); } } S.droppedTrack = null; } // (a race's track that is over: its parts let go)
     this.sendAtlas();
     this.sendInstances(plan);
+    if (plan.skin) this.sendSkins(plan);
     let dyn = null;
     if (plan.dyn.length) {
       dyn = bakeDynamic(plan.dyn, S.env);
@@ -191,6 +209,7 @@ export class GpuModels {
     gl.uniform1f(u.uFilter, this.filtered ? 1 : 0);
     const bind = (unit, tex) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); };
     bind(SAMPLERS.uInst, this.inst); bind(SAMPLERS.uAtlas, this.atlas); bind(SAMPLERS.uRects, this.rects); bind(SAMPLERS.uBaseZ, F.read().z);
+    if (plan.skin) { bind(SAMPLERS.uSkin, this.skinTex); gl.uniform1i(u.uSkin0, plan.skin.first); }
     // a giant's air (plan.airLight, render-post.js airLightOf): the frame's block, the eye's place and the bolts as uniforms, the air's tables on their units (bound, not sent)
     const AL = plan.airLight;
     if (AL) {
@@ -209,6 +228,7 @@ export class GpuModels {
         gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
       }
       bind(SAMPLERS.uPoly, g.tex);
+      if (g.corner) bind(SAMPLERS.uCorner, g.corner);
       gl.bindVertexArray(g.vao);
       gl.uniform1i(u.uBase, d.first);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, g.n, d.count);

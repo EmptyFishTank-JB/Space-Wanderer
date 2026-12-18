@@ -180,3 +180,35 @@ export function posedPolys(lod, state) {
   out.tris = rig.tris;
   return out;
 }
+
+// ───────── the card's skin (src/flight/gpu-skin.js): the same pose as numbers a shader can take ─────────
+/** Morph channels the card's block carries: shut_T1..6 (0..5), the rim wave's sin part a tier (6..11: wave90 weight), its flip part (12..17: waveflip weight). */
+export const CHANNELS = 18;
+const skinRigs = [];
+/**
+ * A level as the card's skin wants it (the general shape every fauna gives it): { nC, rest (3 a corner), bone (a corner's bone), faces: [{ corners }],
+ * ch (Int8Array, 3 a corner: the channels of the up to three morph deltas the corner has, -1 none), d (Float32Array, 9 a corner: those deltas, rest space) }.
+ * Here every corner of a tier's vanes has its tier's shut morph and the two wave morphs; the weights of the channels are the creature's (skinFill).
+ */
+export function skinRigOf(lod) {
+  if (skinRigs[lod]) return skinRigs[lod];
+  const rig = rigOf(lod), n = rig.nC, ch = new Int8Array(n * 3).fill(-1), d = new Float32Array(n * 9);
+  const slots = { wave90: [1, 6], waveflip: [2, 12] };
+  for (const [name, m] of Object.entries(rig.morphs)) {
+    const shut = /^shut_T(\d)$/.exec(name);
+    for (let i = 0; i < m.idx.length; i++) {
+      const q = m.idx[i], tier = (rig.part[q] - NODE_BONE[0]) >> 1;
+      const slot = shut ? 0 : slots[name][0], channel = shut ? +shut[1] - 1 : slots[name][1] + tier;
+      ch[q * 3 + slot] = channel;
+      d[q * 9 + slot * 3] = m.d[i * 3]; d[q * 9 + slot * 3 + 1] = m.d[i * 3 + 1]; d[q * 9 + slot * 3 + 2] = m.d[i * 3 + 2];
+    }
+  }
+  return (skinRigs[lod] = { nC: n, rest: rig.rest, bone: rig.part, faces: rig.faces, ch, d });
+}
+/** A creature's pose as the card takes it: the bones' matrices into bones (BONE_COUNT * 12 floats), the morph channels' weights into chan (CHANNELS floats), and the glow's brightness (returned). */
+export function skinFill(state, bones, chan) {
+  boneMats(state, bones);
+  const sn = Math.sin(state.phase), cs = Math.cos(state.phase), fb = (1 - sn - cs) / 2;
+  for (let k = 0; k < 6; k++) { chan[k] = state.shut[k]; chan[6 + k] = state.wave[k] * sn; chan[12 + k] = state.wave[k] * fb; }
+  return Math.max(0, state.glowK);
+}

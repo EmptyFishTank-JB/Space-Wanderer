@@ -945,7 +945,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const ok = G.drawScene(R, plan, o);
     if (!ok) return false;
     this.stats.gpuModels = +(performance.now() - t0).toFixed(2);
-    Object.assign(this.stats.gpuScene, { ok: true, uploads: F ? F.counts.uploads - c0.uploads : 1, readbacks: F ? F.counts.readbacks - c0.readbacks : 1, meshUploads: G.last ? G.last.uploads : null, bytesUp: G.last ? G.last.bytes : null });
+    Object.assign(this.stats.gpuScene, { ok: true, uploads: F ? F.counts.uploads - c0.uploads : 1, readbacks: F ? F.counts.readbacks - c0.readbacks : 1, meshUploads: G.last ? G.last.uploads : null, bytesUp: G.last ? G.last.bytes : null, skinBytes: G.last ? G.last.skinBytes || 0 : 0 });
     for (const m of plan.on) if (m.flash > 0) this.flashes.push({ p: m.p, k: m.flash });
     // (the creatures the card drew: their own light is still the processor's, recorded as blends)
     for (const m of plan.on) if (m.mesh === 'fauna') { this.inBlend(() => this.faunaLight(m, o)); this.leftovers.fauna = (this.leftovers.fauna || 0) + 1; }

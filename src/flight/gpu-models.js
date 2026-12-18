@@ -26,7 +26,7 @@ import { posePoly, groupMoves } from '../vehicles/cockpit.js';
 import { hullPosePoly, hullGroupMoves } from '../vehicles/boarding.js';
 import { NEAR } from '../walk/raster.js';
 import { faunaFade, SPECIES, KNOCKBELL } from './fauna.js';
-import { skinEntry, skinLod, writeSkin } from './gpu-skin.js';
+import { skinEntry, gpuSkinEntry, skinLod, writeSkin, packSkin, skinAt, skinFloats, SKIN } from './gpu-skin.js';
 import { beastMesh } from './gpu-last.js';
 
 // ───────── what the processor and the card share ─────────
@@ -59,9 +59,14 @@ export const TAG = { nav: 1, beacon: 2, thrust: 3, glow: 4, sparkle: 5, padring:
 /** How an instance is lit: a model (models.js polygons), the survey ship's triangles, a station's drum, a ring's rock. */
 export const MODE = { model: 0, ship: 1, station: 2, rock: 3, herd: 4 }; // (herd, GPU stage 5g: a grazing beast, its hide in the instance's tint, lit on either face by |n . L| as render.js detail's face())
 /** A polygon's flags (bits of its record's flags). */
-export const FLAG = { CULL: 1, HASN: 2, GEAR: 4, FINE: 8, FAR: 16, INNER: 32, BOTH: 64, EXTRA: 128, SPIN: 256, EXTTEX: 512, WHEEL: 1024, TWO: 2048 }; // (TWO: the face is turned toward the eye before it is lit: a cockpit's panels and glass, GPU stage 5g)
+export const FLAG = { CULL: 1, HASN: 2, GEAR: 4, FINE: 8, FAR: 16, INNER: 32, BOTH: 64, EXTRA: 128, SPIN: 256, EXTTEX: 512, WHEEL: 1024, TWO: 2048, SKIN: 4096 }; // (TWO: the face is turned toward the eye before it is lit: a cockpit's panels and glass, GPU stage 5g)
 /** Texels of a poly record, of an instance record; floats of a vertex; the row width of every table texture. */
 export const PT = 11, IT = 12, VERT = 7, ROW = 1024;
+/**
+ * A posed creature's block in the skin texture (gpu-skin.js, the vertex shader's F_SKIN): texels of four floats; the bones' matrices (3 texels a bone, rows of the 3x3 and the offset, at most 16 bones),
+ * the morph channels' weights from chanAt (up to 60 floats), the glow's brightness at glowAt.
+ */
+export const SKIN_BLOCK = { texels: 64, boneTexels: 48, chanAt: 48, glowAt: 63, maxBones: 16, maxChannels: 60 };
 /** Most groups of moving parts a mesh keeps apart (their bit in an instance's mask), at most 24 (a float's bits). */
 export const GROUPS = 24;
 
@@ -434,6 +439,7 @@ export function posedParts(entry, m) {
  * megabytes), and are views of what was used.
  */
 const scratch = { verts: new Float32Array(0), table: new Float32Array(0) };
+let skinScratch = new Float32Array(0);
 export function bakeDynamic(list, env) {
   const polys = list.filter((d) => d.p), skins = list.filter((d) => d.skin), per = Math.floor(ROW / PT);
   const cuts = polys.map((d) => trianglesOf(d.p)), nvP = cuts.reduce((n, t) => n + t.length, 0) * 3;
@@ -534,29 +540,32 @@ export function planScene(store, o, env) {
   // the creatures that are posed (gpu-skin.js): the nearest tall ones at the full level, the rest the light one; drawn opaque (the haze's fade is for the shapes that are meshes)
   skins.sort((a, b) => a.I.dm - b.I.dm);
   skins.forEach((it, rank) => {
-    const px = (view.FOCAL * SPECIES[it.m.sp].size) / Math.max(1, it.I.dm);
+    const px = (view.FOCAL * SPECIES[it.m.sp].size) / Math.max(1, it.I.dm), lod = skinLod(px, rank);
     it.I.fade = 0;
-    items.push({ I: it.I, m: it.m, entry: skinEntry(store, skinLod(px, rank)), skin: { state: it.m.kb } });
+    items.push({ I: it.I, m: it.m, entry: SKIN.gpu ? gpuSkinEntry(store, lod) : skinEntry(store, lod), skin: { state: it.m.kb } });
   });
   if (!items.length) return null;
   const nRocks = items.filter((it) => it.I.mode === MODE.rock).length;
   // instanced by mesh: the instances of one mesh together, their slots in order
   const by = new Map(), byF = new Map(); // (the faded creatures' own groups: drawn after, mixed in)
-  const skinned = items.filter((it) => it.skin);
-  for (const it of items) { if (it.skin) continue; const B = it.I.fade > 0 ? byF : by; if (!B.has(it.entry)) B.set(it.entry, []); B.get(it.entry).push(it); }
-  const draws = [], dyn = [], inst = new Float32Array(instFloats(items.length));
+  // (the creatures the card poses are instanced like any mesh, after the others: their slots run on from one, the skin table's rows are indexed from it; the processor's posed ones are dynamic)
+  const skinned = items.filter((it) => it.skin && !SKIN.gpu), bySk = new Map();
+  for (const it of items) { if (it.skin && !SKIN.gpu) continue; const B = it.skin ? bySk : it.I.fade > 0 ? byF : by; if (!B.has(it.entry)) B.set(it.entry, []); B.get(it.entry).push(it); }
+  const draws = [], dyn = [], inst = new Float32Array(instFloats(items.length)), skinList = [];
+  let skin0 = -1;
   let slot = 0, polys = 0, box = null;
   const join = (b) => { if (!b) return; box = box ? [Math.min(box[0], b[0]), Math.min(box[1], b[1]), Math.max(box[2], b[2]), Math.max(box[3], b[3])] : b; };
-  for (const [entry, list, faded] of [...[...by].map((e) => [...e, false]), ...[...byF].map((e) => [...e, true])]) {
+  for (const [entry, list, faded] of [...[...by].map((e) => [...e, false]), ...[...byF].map((e) => [...e, true]), ...[...bySk].map((e) => [...e, false])]) {
     const first = slot;
     for (const it of list) {
       const I = it.I, b = it.box !== undefined ? it.box : boxOf(I, entry.radius, view); // (a track chunk's box is its own, conservative: gpu-track.js sphereBox)
       if (!b) continue; // (behind the eye)
       if (it.m && entry.groups.size) { const P = posedParts(entry, it.m); I.excl = P.excl; for (const p of P.polys) dyn.push({ p, slot }); }
       packInstance(I, inst, instAt(slot));
+      if (it.skin) { I.excl = 0; if (skin0 < 0) skin0 = slot; skinList.push({ entry, state: it.skin.state, slot }); }
       slot++; polys += entry.nPolys; join(b);
     }
-    if (slot > first) draws.push({ entry, first, count: slot - first, faded });
+    if (slot > first) draws.push({ entry, first, count: slot - first, faded, skin: !!entry.skin });
   }
   for (const it of skinned) {
     const b = boxOf(it.I, it.entry.radius, view);
@@ -567,7 +576,16 @@ export function planScene(store, o, env) {
     slot++; polys += it.entry.nPolys; join(b);
   }
   if (!draws.length && !dyn.length) return null;
-  return { view, t: o.t || 0, draws, inst, n: slot, dyn, box, polys, px: (box[2] - box[0] + 1) * (box[3] - box[1] + 1), cpu, cpuStations, on, nRocks, last: (env.beasts && env.beasts.length) || (env.cockpit && env.cockpit.length) ? { beasts: (env.beasts || []).length, cockpit: (env.cockpit || []).length } : null, phases: phasesOf(o.t || 0), track: TS ? { stats: track, parts: TS.parts.size, bytes: TS.bytes, tris: TS.tris, bakes: TS.bakes } : null };
+  // the creatures' blocks (gpu-skin.js packSkin), one a creature, into one table the card takes (kept between frames, and a view of what is used)
+  let skin = null;
+  if (skinList.length) {
+    const need = skinFloats(skinList[skinList.length - 1].slot - skin0 + 1);
+    if (skinScratch.length < need) skinScratch = new Float32Array(need);
+    const data = skinScratch.subarray(0, need);
+    for (const q of skinList) packSkin(q.entry, q.state, data, skinAt(q.slot - skin0));
+    skin = { first: skin0, n: skinList.length, data, bytes: data.byteLength };
+  }
+  return { view, t: o.t || 0, draws, inst, n: slot, dyn, skin, box, polys, px: (box[2] - box[0] + 1) * (box[3] - box[1] + 1), cpu, cpuStations, on, nRocks, last: (env.beasts && env.beasts.length) || (env.cockpit && env.cockpit.length) ? { beasts: (env.beasts || []).length, cockpit: (env.cockpit || []).length } : null, phases: phasesOf(o.t || 0), track: TS ? { stats: track, parts: TS.parts.size, bytes: TS.bytes, tris: TS.tris, bakes: TS.bakes } : null };
 }
 
 /** The clock's phases, worked out in float64 here and handed over small (the card's float32 holds a big t too coarsely for a blink): the sines' angles and the chase lights' moduli. */

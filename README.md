@@ -1627,9 +1627,15 @@ for its own view, the aerostat turning over the giant's clouds.
   own: in the dark of the deep they're seen as points of green, and the light they shed into the cloud as a soft green
   glow round it, out to 6 km, twice as far as its body; the thicker the air between, the fainter and wider the glow.
   *How it is drawn (card first):* two levels by distance (the nearest two that are over 60 pixels tall the full model, 12,490 triangles; the rest the light one,
-  5,004), posed on the processor each frame in typed arrays (the morphs in rest space, then the bone chain: `src/fauna/knockbell-pose.js`; about 0.8 ms a full
-  creature, 0.3 ms a light one, nothing allocated per polygon) and streamed into the models' pass with the frame's other posed parts (`src/flight/gpu-skin.js`;
-  its rest mesh is baked once, the normals and the glow's brightness rewritten each frame; no readbacks); the per-pixel air light works on it as on any hull.
+  5,004), **posed by the card** (`src/flight/gpu-skin.js`, the models' vertex shader `F_SKIN`; written as a general fauna skinning path, the Knockbell its first *kind*, the other Blender
+  creatures to come the same way with bones and morphs). A level's rest mesh goes up once as static data: the vertices carry a corner number, a corner table (a texture, four texels a corner:
+  its rest point and bone, up to three morph deltas with the channel that weighs each) and the poly records. Each frame a creature costs **one block of 1 KB** in the skin table (the 15 bones'
+  matrices `boneMats` works out, 18 morph weights (the six `shut_T` and, a tier each, the rim wave's two), the glow's brightness; about 12 microseconds of processor, the five-creature group 5 KB
+  against 6.7 MB streamed before). The vertex shader poses each corner as the handover has it (the morphs in rest space, then its bone's matrix: children follow the turn, not the scale), a face's
+  normal from three or four of its posed corners (the same as Newell's sum, so the flat-shaded look is kept) and the glow's color; the creatures of a level are **one instanced draw** with the rest of the
+  models' pass, with the per-pixel air light, culling and levels as for any hull; no readbacks. The older way (the processor poses the corners each frame in `knockbell-pose.js` and streams them,
+  about 0.8 ms and 1 MB a full creature) stays as the measuring stick: `?skin=cpu` in the address (`SKIN.gpu`). The block's layout and kinds: `SKIN_BLOCK` (`gpu-models.js`), `gpuSkinEntry` and
+  `packSkin` (`gpu-skin.js`); `tests/fauna-skin.test.mjs` runs the shader's math from the card's own tables against the processor's pose; `node tools/knockbell-shots.mjs --parity` draws both and compares the pixels.
   The processor's raster (the legacy path) draws the light level at the frame of its opening. Imported by `node tools/model-import.mjs knockbell`
   (`tools/fauna-import.mjs`, into `src/fauna/data/knockbell.js`); the pictures are in `docs/fauna/knockbell/` (`node tools/knockbell-shots.mjs`, `dev/knockbell.html`).
   **The old procedural Knockbell is archived, not deleted**: `src/flight/fauna/archive/knockbell-procedural.js` (its mesh, its `knockbellOpen`, its old
