@@ -71,8 +71,10 @@ export async function installCoastParity() {
    *   beach    the shallows' colors, the wash and the wet sand: the card's, by the floor's depth at every pixel
    *   reef     the swell turned over the reef and the surf: the processor's own function (the card's table of it)
    *   station  open deep water: as in stage 2
+   *   corner   (stage 3b, job 2) a cube's corner, three patches' open sea: as the station's, the three summed by the sea field's weights
+   *   seam     (stage 3b, job 2) a beach inside a seam's blend band: as the beach, the floor read across the patches
    */
-  const TOL = { rivers: { cov: 0.5, tile: 70, le24: 80 }, beach: { cov: 1.5, tile: 60, le24: 75 }, reef: { cov: 0.5, tile: 70, le24: 80 }, station: { cov: 0.2, tile: 90, le24: 95 } };
+  const TOL = { rivers: { cov: 0.5, tile: 70, le24: 80 }, beach: { cov: 1.5, tile: 60, le24: 75 }, reef: { cov: 0.5, tile: 70, le24: 80 }, station: { cov: 0.2, tile: 90, le24: 95 }, corner: { cov: 0.2, tile: 90, le24: 95 }, seam: { cov: 1.5, tile: 60, le24: 75 } };
   const verdicts = (r) => {
     const c = r.cmp, t = TOL[r.kind] || TOL.station;
     return [

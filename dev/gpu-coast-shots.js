@@ -5,12 +5,15 @@
 //   coastBeach     Earth at a shore with the star 5 degrees over the horizon, 2 m up, looking along the sand to the star: the sunk water side, the sea's shallows by depth, the wash's lace, the wet sand
 //   coastReef      Damian 1020's surveyed coast, 30 m up over the reef's water: the swell turned and broken over the bed, the surf
 //   coastStation   the ocean station's pads from the sea 34 m up: open deep water (unchanged by stage 3b)
+//   coastCorner    (stage 3b, job 2) Earth's open sea 20 m over a cube's corner, where three patches' seas meet (the star well up: found by a search over the corners and the day)
+//   coastSeam      (stage 3b, job 2) Earth's shallows off a beach inside a seam's blend band (two or more patches' seas), seen from the water with the star low: the depth read across the patches' seam
 // A shot: { name, kind, why, opts(gpu) -> frame options without post }.
 import { MW1_SEED } from '../src/space/world.js';
 import { getSystem } from '../src/space/system.js';
-import { systemScene, advance, v3, fromBody, rotate, wetAt } from '../src/flight/world3d.js';
+import { systemScene, advance, v3, fromBody, rotate, wetAt, atLatLon } from '../src/flight/world3d.js';
 import { ortho } from '../src/flight/craft.js';
 import { mavisAt } from '../src/space/authored.js';
+import { anchorsAt, seaMaskOf, wetFrac, texelOf } from '../src/flight/sea.js';
 import { coastFrame } from '../src/flight/coast.js';
 import { skyFor } from '../src/render/sky.js';
 import { groundGrids, groundMemo } from '../src/flight/ground.js';
@@ -71,6 +74,63 @@ export async function coastShots(data) {
     if (w.best.sea && w.best.sea.d > 0.06 && val > beachVal) { beach = pt; beachW = w; beachD = w.best.sea.d; beachScore = w.nearSea; beachVal = val; }
   }
   if (beach) still('coastBeach', 'beach', `Earth at a shore with the star ${beach.sun.toFixed(0)} degrees up, 6 m over the sand, looking at the water (${(beachD * 1000).toFixed(0)} m off, ${beachScore} sea vertices within 1.2 km): the shore's sunk water side, the sea's water by depth (turquoise shallows to the deep), the wash's lace, the wet sand`, sc, sky, lookFrom(earth, beach, azToward(earth, beach, beachW.best.sea.w), -3));
+  // a cube's corner on the open sea (stage 3b, job 2): the eight corners of the sea field's cube in the body-fixed frame; one that is open water all round, the star 30 to 65 degrees up at some hour of the day
+  {
+    const sc2 = systemScene(MW1_SEED, 'real:sol', data.space, sol.startMt), e2 = sc2.byId.earth, M = seaMaskOf(e2), l3 = Math.sqrt(3);
+    let found = null;
+    for (let mt = sol.startMt; mt < sol.startMt + 86400 && !found; mt += 1800) {
+      advance(sc2, mt);
+      for (let c = 0; c < 8 && !found; c++) {
+        const nb = [(c & 1 ? 1 : -1) / l3, (c & 2 ? 1 : -1) / l3, (c & 4 ? 1 : -1) / l3], [fu, fv] = texelOf(e2, nb), up = fromBody(e2, nb), Ld = v3.norm(v3.mul(e2.c, -1));
+        const sunH = Math.asin(Math.max(-1, Math.min(1, v3.dot(up, Ld)))) / D2R;
+        let wet = wetFrac(e2, fu, fv, M) >= 1;
+        for (let dv = -2; dv <= 2 && wet; dv++) for (let du = -2; du <= 2 && wet; du++) wet = wetFrac(e2, fu + du, fv + dv, M) >= 1;
+        if (wet && sunH > 30 && sunH < 65 && anchorsAt(e2, nb, []).length >= 3) found = { nb, up, sun: sunH, mt, n: anchorsAt(e2, nb, []).length };
+      }
+    }
+    if (found) {
+      const scC = systemScene(MW1_SEED, 'real:sol', data.space, found.mt), eC = scC.byId.earth, sky2 = skyFor(MW1_SEED, scC.sys, data.space);
+      advance(scC, found.mt);
+      // (3 km off the corner, toward the side where all three patches weigh most: at the exact point the weights jump, the face a tie falls on decides, in sea.js anchorsAt as on the card; round it the weights are smooth over a grid's span)
+      const t1 = v3.norm(v3.cross(found.nb, [0.3, 0.2, 0.93])), t2 = v3.cross(found.nb, t1);
+      let bestW = -1;
+      for (let a = 0; a < 360; a += 15) {
+        const tg = v3.add(v3.mul(t1, Math.cos(a * D2R)), v3.mul(t2, Math.sin(a * D2R))), nb2 = v3.norm(v3.add(found.nb, v3.mul(tg, 3 / eC.R))), an = anchorsAt(eC, nb2, []);
+        if (an.length >= 3 && an[2].w > bestW) { bestW = an[2].w; found.nb = nb2; }
+      }
+      found.up = fromBody(eC, found.nb);
+      const pt = { up: found.up, nb: found.nb, p: v3.add(eC.c, v3.mul(found.up, eC.R + 0.020)), sun: found.sun };
+      still('coastCorner', 'corner', `Earth's open sea 20 m over a cube's corner, where ${found.n} patches' seas meet, the star ${found.sun.toFixed(0)} degrees up, looking across the swell: the three patches' trains and wind grids summed on the card by the sea field's own weights`, scC, sky2, lookFrom(eC, pt, 40, -3));
+    }
+  }
+  // a beach inside a seam's band (stage 3b, job 2): two or more patches' seas meet at the shore, the shallows' depth read across them. The patches' cells are body-fixed, so the shore is found first (any hour),
+  // then the hour of the day when the star is 8 to 18 degrees up there
+  {
+    let seam = null, seamW = null, seamVal = -1, seamN = 0;
+    for (let la = -60; la <= 70; la += 2.5) for (let ln = 0; ln < 360; ln += 0.5) {
+      const nb = atLatLon(earth, la * D2R, ln * D2R), an = anchorsAt(earth, nb, []), n = an.length;
+      if (n < 2 || an[1].w < 0.2 || wetAt(earth, nb)) continue; // (a real blend: the second patch's weight at least 0.2 of the pair's unit)
+      const pt = groundPoint(earth, la * D2R, ln * D2R, 6), w = waterAround(earth, pt, 0.006);
+      const val = w.best.sea ? 1e6 + w.nearSea : -1;
+      if (w.best.sea && w.nearSea > 0 && w.best.sea.d > 0.06 && w.best.sea.d < 1.2 && val > seamVal) { seam = { la, ln }; seamW = w; seamVal = val; seamN = n; }
+    }
+    if (seam) {
+      let at = null;
+      for (let mt = sol.startMt; mt < sol.startMt + 86400 && !at; mt += 900) {
+        const scT = systemScene(MW1_SEED, 'real:sol', data.space, mt);
+        advance(scT, mt);
+        const pt = groundPoint(scT.byId.earth, seam.la * D2R, seam.ln * D2R, 6);
+        if (pt.sun >= 8 && pt.sun <= 18) at = { scT, pt, mt };
+      }
+      if (at) {
+        const eT = at.scT.byId.earth, w2 = waterAround(eT, at.pt, 0.006).best.sea.w;
+        // the eye 200 m out over the water from the nearest sea vertex, 25 m up, looking out to sea, away from the land (a cliff or a tree line stands on the land side: the shallows are what is in view)
+        const dir = v3.norm(v3.sub(w2, at.pt.p)), q = v3.add(w2, v3.mul(dir, 0.2)), nbq = rotate(v3.norm(v3.sub(q, eT.c)), eT.axis, -eT.spin), upq = fromBody(eT, nbq);
+        const pt = { up: upq, nb: nbq, p: v3.add(eT.c, v3.mul(upq, eT.R + 0.025)), sun: at.pt.sun }, skyT = skyFor(MW1_SEED, at.scT.sys, data.space);
+        still('coastSeam', 'seam', `Earth's shallows off a shore inside a seam's blend band (${seamN} patches' seas there), the star ${at.pt.sun.toFixed(0)} degrees up, 25 m over the water, 200 m past the shore's nearest sea vertex, looking out to sea across the shallows: the shallows' depth, colors and wash read across the patches' seam`, at.scT, skyT, lookFrom(eT, pt, azToward(eT, pt, v3.add(w2, v3.mul(dir, 2))), -9));
+      }
+    }
+  }
   // Damian's reef by day: the coast's islet and its surf, from 160 m off, 12 m up (a mission time with the star well up there)
   try {
     const at = mavisAt(MW1_SEED, data.space), msc = systemScene(MW1_SEED, at.systemId, data.space, 0);

@@ -1,0 +1,10 @@
+Stage 3b, job 2 (up to four patches; shallows across a seam). SwiftShader (a software card), ms of a shared machine; 320 x 180 at 1x.
+BEFORE (main b17270d, MAX_ANCHORS 2: the card declines three patches):
+scene         s  tris  levels  cov%   <=8%  <=24%  mean  tiles%  syncs  readbk  up KB  cpu ground  cpu sea  cpu frame  gpu frame  1-frame
+coastCorner   1     0       -  0.00  100.0  100.0  0.00   100.0  [sea]       1    362       125.7    123.4       75.4       87.1     86.7     (the processor's sea; the picture is the processor's)
+coastSeam     1  3110       7  0.00   99.9   99.9  0.02   100.0     []       0   2169        95.0     41.8       39.0      512.1    512.9     (an earlier search's seam scene, two patches: already the card's)
+AFTER (this commit; the seam scene was re-found with a stronger blend, the second patch 0.7 at the eye):
+coastCorner   1     0      10  0.00   95.5   99.9  0.59   100.0     []       0   2926       148.0    145.0       61.7      820.4    836.7
+coastCorner   2     0      10  0.00   94.9   99.9  0.62    99.8     []       0   2926        57.8     56.5       68.8     1008.2   1029.2
+coastSeam     1   426      10  0.00   73.9   93.3  2.67    85.1     []       0   2074        58.2     42.4       47.8      725.6    772.8
+coastSeam     2   426      10  0.00   73.6   93.1  2.72    82.1     []       0   2074        57.7     36.2       77.2      935.1    992.7
