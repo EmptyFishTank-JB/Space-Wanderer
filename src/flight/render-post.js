@@ -52,6 +52,8 @@ import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
 import { gpuFx } from './gpu-fx-draw.js';
 import { gpuProps } from './gpu-props-draw.js';
 import { gpuCity } from './gpu-city-draw.js';
+import { gpuCityLife } from './gpu-city-life-draw.js';
+import { lifeOf } from '../city/life.js';
 import { cityHand } from '../city/site.js';
 import { planProps } from './trackside.js';
 import { planGround, canDrawGround } from './gpu-ground.js';
@@ -987,6 +989,14 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.flushLayers();
     const t0 = performance.now(), ok = D.drawCity(this.R, hand.plan, hand);
     this.stats.gpuCity = { ok, ms: +(performance.now() - t0).toFixed(2), ...D.last, buildings: hand.plan.stats.buildings, signs: hand.plan.stats.signs };
+    // (the city's life: its traffic, trains, people, flyers, ships and blimps as boxes in one more instanced draw; o.post.cityLife === false leaves it out)
+    this.stats.gpuCityLife = null;
+    const LD = ok && o.post.cityLife !== false ? gpuCityLife() : null;
+    if (LD) {
+      const t1 = performance.now(), life = lifeOf(hand.plan), fr = life.frame(hand.time, hand.hour, hand.cam.e, { rover: o.post.cityRover !== false }), simMs = performance.now() - t1;
+      const ok2 = LD.drawLife(this.R, life, fr, hand);
+      this.stats.gpuCityLife = { ok: ok2, ms: +(performance.now() - t1).toFixed(2), simMs: +simMs.toFixed(2), ...LD.last, counts: fr.counts, hour: +hand.hour.toFixed(2) };
+    }
     return ok;
   }
   /**

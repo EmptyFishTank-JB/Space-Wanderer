@@ -3,6 +3,7 @@
 import { v3, rotate, relief } from '../flight/world3d.js';
 import { planCity } from './gen.js';
 import { paletteOf } from './palette.js';
+import { hourOf } from './life.js';
 
 const plans = new WeakMap();
 /** The port's frame helpers: a point (x north, y east, m) of the port's plane as a body-fixed direction, and the pads in that frame. */
@@ -20,6 +21,8 @@ export function cityOf(body, site) {
   if (!p) { const F = frameOf(body, site); p = planCity(site.city, { pads: F.pads, ground: F.ground }); plans.set(site, p); }
   return p;
 }
+/** The local hour (0..24, 12 at the star's noon) at a site on its world now. */
+export const siteHour = (body, site) => hourOf(rotate(v3.norm(v3.mul(body.c, -1)), body.axis, -body.spin), site.nb, body.axis);
 /** The reach (m) from the city's middle within which it is drawn at all. */
 export const SHOW_M = 26000;
 /**
@@ -41,6 +44,6 @@ export function cityHand(o, body, raster) {
   const sunS = inP(Lb);
   return {
     plan, cam: { e, f: cf, r: cr, u: cu }, org: [-(e[0] * cr[0] + e[1] * cr[1] + e[2] * cr[2]), -(e[0] * cu[0] + e[1] * cu[1] + e[2] * cu[2]), -(e[0] * cf[0] + e[1] * cf[1] + e[2] * cf[2])],
-    F: [cr[0], cu[0], cf[0]], R: [cr[1], cu[1], cf[1]], N: [cr[2], cu[2], cf[2]], Rm, sunS, sunEl: sunS[2], time: o.t || 0, translate: !!o.translate, pal: paletteOf(site.city.palette),
+    F: [cr[0], cu[0], cf[0]], R: [cr[1], cu[1], cf[1]], N: [cr[2], cu[2], cf[2]], Rm, sunS, sunEl: sunS[2], time: o.t || 0, hour: hourOf(Lb, site.nb, ax), translate: !!o.translate, pal: paletteOf(site.city.palette),
   };
 }

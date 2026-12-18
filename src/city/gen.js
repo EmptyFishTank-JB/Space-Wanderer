@@ -165,7 +165,7 @@ export function planCity(city, opts = {}) {
   const entrances = []; // (index into recs, x, y of the door, the way it faces: onto the block's -x street)
   recs.forEach((b, i) => { if (!(b.z0) && !(b.flags & FLAG.stack) && b.h <= 90) entrances.push(i, b.x - b.w / 2, b.y, Math.PI); });
   const streets = { pitch: BLOCK, width: STREET, offset: BLOCK / 2, center: CITY_AT.slice(), radius: R, field };
-  return { radius: R, center: CITY_AT.slice(), field, districts: counts, buildings: recs.length, inst: new Float32Array(out), count: out.length / STRIDE, tiles: list, signTexts, streets, entrances: new Float32Array(entrances), stats, recs, signs, beacons, parks, seed: city.seed };
+  return { radius: R, center: CITY_AT.slice(), field, districts: counts, buildings: recs.length, inst: new Float32Array(out), count: out.length / STRIDE, tiles: list, signTexts, streets, entrances: new Float32Array(entrances), stats, recs, signs, beacons, parks, seed: city.seed, pads: opts.pads || [], peoples: city.peoples || [] };
 }
 
 /** The first tiles within reach of a point in the port's frame, nearest first (for the culling's tests and the street-level hooks). */

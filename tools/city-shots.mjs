@@ -1,7 +1,7 @@
 // The city generator's pictures and numbers (dev/city-shots.html): Port Merrow on Tamsin at night from low flight, at dusk, by day, at street level, a sign close up (and an alien one, in its script and
 // translated), and the world from orbit, taken in headless Chromium on a software card (SwiftShader: the picture and the counts are the game's, the times are the processor standing in for a card).
 //
-//   node tools/city-shots.mjs [--out docs/cities]
+//   node tools/city-shots.mjs [--out docs/cities] [shot names]   (the life* shots, job 2: numbers-life.json)
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -38,8 +38,9 @@ try {
     await p.locator('#c').screenshot({ path: path.join(OUT, `${name}.png`) });
     const ms = await p.evaluate((n) => window.cityShots.time(n, 5), name);
     const off = name === 'orbit' ? null : await p.evaluate((n) => window.cityShots.without(n, 5), name);
-    rows.push({ name, ...r, median: ms, without: off });
-    console.log(name, JSON.stringify({ ms: r.ms, median: ms, city: r.city, frame: r.frame, without: off, ground: r.ground, sunEl: r.sunEl }));
+    const offLife = name.startsWith('life') ? await p.evaluate((n) => window.cityShots.withoutLife(n, 5), name) : null;
+    rows.push({ name, ...r, median: ms, without: off, withoutLife: offLife });
+    console.log(name, JSON.stringify({ ms: r.ms, median: ms, hour: r.hour, life: r.life, city: r.city, frame: r.frame, without: off, withoutLife: offLife, ground: r.ground, sunEl: r.sunEl }));
   }
 } finally { await browser.close(); srv.close(); }
-fs.writeFileSync(path.join(OUT, 'numbers.json'), `${JSON.stringify(rows, null, 1)}\n`);
+fs.writeFileSync(path.join(OUT, rows.length && rows.every((r) => r.name.startsWith('life')) ? 'numbers-life.json' : 'numbers.json'), `${JSON.stringify(rows, null, 1)}\n`);

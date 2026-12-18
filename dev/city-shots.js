@@ -8,7 +8,8 @@ import { ortho } from '../src/flight/craft.js';
 import { skyFor } from '../src/render/sky.js';
 import { GraphicsRenderer } from '../src/flight/render-post.js';
 import { gpuDecide, gpuDevice } from '../src/render/gpu/context.js';
-import { cityOf } from '../src/city/site.js';
+import { cityOf, siteHour } from '../src/city/site.js';
+import { lifeOf, pedestrians, railAt, trainAt, blimpAt, shipAt, LIFE } from '../src/city/life.js';
 
 const data = await loadData();
 const at = mavisAt(MW1_SEED, data.space);
@@ -35,6 +36,13 @@ function timeFor(want, falling) {
   advance(scene, best.mt);
   return best;
 }
+/** Turn the world to a local hour (0..24) of the port's day: scanned over one spin (the day is 25.2 h long). */
+function timeForHour(h) {
+  let best = null;
+  for (let mt = 0; mt < 90720; mt += 120) { advance(scene, mt); const d = Math.abs(((siteHour(body, site) - h + 36) % 24) - 12); const e = d; if (!best || e < best.e) best = { mt, e }; }
+  advance(scene, best.mt);
+  return best;
+}
 /** A point of the port's frame as world km. */
 function world(x, y, z) {
   const up = fromBody(body, site.nb), f = fromBody(body, site.f), r = fromBody(body, site.r), P0 = v3.add(body.c, v3.mul(up, body.R + site.h));
@@ -47,9 +55,9 @@ const POST = { fog: false, shafts: false, dof: 0, shadows: false, detail: true, 
 function frame(from, to, opts = {}) {
   const p = world(...from), d = v3.norm(v3.sub(world(...to), p)), cam = { p, ...ortho(d, upW()) };
   const t0 = performance.now();
-  rend.render(ctx, { scene, sky, cam, t: opts.t ?? 12.5, orbits: false, translate: !!opts.translate, fov: opts.fov, post: { ...POST } }, 1);
+  rend.render(ctx, { scene, sky, cam, t: opts.t ?? 12.5, orbits: false, translate: !!opts.translate, fov: opts.fov, post: { ...POST, ...(opts.post || {}), ...(window.cityShotsPost || {}) } }, 1);
   const ms = performance.now() - t0, s = rend.stats;
-  return { ms: +ms.toFixed(1), city: s.gpuCity, frame: s.gpuFrame && { readbacks: s.gpuFrame.readbacks, uploads: s.gpuFrame.uploads, passes: s.gpuFrame.passes, tail: s.gpuFrame.tail }, ground: s.gpuGround && { ok: s.gpuGround.ok, reason: s.gpuGround.reason }, sunEl: +sunEl().toFixed(3) };
+  return { ms: +ms.toFixed(1), city: s.gpuCity, life: s.gpuCityLife, hour: +siteHour(body, site).toFixed(2), frame: s.gpuFrame && { readbacks: s.gpuFrame.readbacks, uploads: s.gpuFrame.uploads, passes: s.gpuFrame.passes, tail: s.gpuFrame.tail }, ground: s.gpuGround && { ok: s.gpuGround.ok, reason: s.gpuGround.reason }, sunEl: +sunEl().toFixed(3) };
 }
 /** The first sign in the plan of a kind near the middle (to look at close up): { x, y, z, yaw, w, alien }. */
 function signNear(pred) {
@@ -59,7 +67,26 @@ function signNear(pred) {
 const faceSign = (s, d) => ({ from: [s.x - Math.sin(s.yaw) * d, s.y + Math.cos(s.yaw) * d, s.z + 0.5], to: [s.x, s.y, s.z] });
 // (the signs face along their local +y turned by yaw: outward = (-sin yaw, cos yaw); x north, y east)
 
+// ── the city's life (job 2): the clock t (seconds) and the local hour pick what is out; each shot runs a few frames first so the cars settle ──
+const life = lifeOf(plan);
+const settle = (n, from, to, opts) => { for (let i = 0; i < n; i++) frame(from, to, { ...opts, t: opts.t - (n - i) * 1.5 }); return frame(from, to, opts); };
+/** The first time from t0 on when train k's head is within `r` m of (x, y). */
+function trainTime(k, x, y, r, t0 = 100) { for (let t = t0; t < t0 + 1200; t += 0.5) { const st = trainAt(life.rail, k, t), p = railAt(life.rail, st.s - 30); if (st.state === 'run' && Math.hypot(p.x - x, p.y - y) < r) return t; } return t0; }
+function shipTime(pad, state, minLen, t0 = 0) { for (let t = t0; t < t0 + 4000; t += 2) { const s = shipAt(plan, plan.pads[pad], pad, t); if (s && s.state === state && s.cls.len >= minLen) return t + 6; } return t0; }
+/** The clock time (from t0, a minute apart) at which the most cars stand in the view from `eye` along +x: a reset seeds the traffic from the minute. */
+function bestMoment(eye, hour, t0) { let best = { t: t0, n: -1 }; for (let i = 0; i < 12; i++) { const t = t0 + i * 60; life.traffic.started = false; life.frame(t, hour, eye); const n = life.traffic.cars.filter((c) => { const q = c.a === 0 ? [c.u, 48 + c.d * 4.5] : [48 - c.d * 4.5, c.u]; return q[0] > eye[0] + 12 && q[0] < eye[0] + 190 && Math.abs(q[1] - eye[1]) < 14; }).length; if (n > best.n) best = { t, n }; } return best.t; }
 const SHOTS = {
+  lifeStreet: () => {
+    timeForHour(19.0); const hr = siteHour(body, site), all = pedestrians(plan, hr, [560, 48, 2]).filter((q) => q.moving && Math.abs(q.y - 48) < 9 && q.x > 520 && q.x < 640);
+    const q = all.sort((a, b) => a.x - b.x)[0] || { x: 580 }, eye = [q.x - 22, 48, 2.6];
+    return settle(0, eye, [q.x + 60, 48, 6], { fov: 1.3, t: bestMoment(eye, hr, 1000) });
+  },
+  lifeJam: () => { timeForHour(8.2); return settle(0, [520, 48 + 96, 7], [1000, 48 + 96, 14], { fov: 1.2, t: 2000 }); },
+  lifeAir: () => { timeForHour(20.2); return settle(0, [-120, -60, 430], [620, 120, 150], { t: 3000, fov: 1.5 }); },
+  lifeRail: () => { timeForHour(19.6); const t = trainTime(0, 144, -300, 14, 3000), h = railAt(life.rail, trainAt(life.rail, 0, t).s); return settle(0, [h.x + 3, h.y + 46, 26], [h.x, h.y - 6, 14], { fov: 1.2, t }); },
+  lifeBlimp: () => { timeForHour(20.4); const b = blimpAt(plan, 0, 4000); return settle(0, [b.x - 130, b.y - 130, b.z - 20], [b.x, b.y, b.z + 4], { fov: 1.0, t: 4000 }); },
+  lifePort: () => { timeForHour(20.0); const t = shipTime(1, 'landed', 40, 0), p = plan.pads[1]; return settle(0, [p.x - 150, p.y - 100, 30], [p.x, p.y, 10], { t, fov: 1.3 }); },
+
   night: () => { timeFor(-0.5, true); return frame([-3000, -900, 150], [500, 100, 100]); },
   dusk: () => { timeFor(-0.03, true); return frame([-3000, -900, 150], [500, 100, 100]); },
   day: () => { timeFor(0.55, true); return frame([-3000, -900, 150], [500, 100, 100]); },
@@ -73,6 +100,8 @@ window.cityShots = {
   decision, renderer: gpuDevice() && gpuDevice().probe.renderer, names: Object.keys(SHOTS), plan: { stats: plan.stats, districts: plan.districts, radius: plan.radius, signTexts: plan.signTexts.length },
   run: (name) => SHOTS[name](),
   /** The same shot with the city left out (the port's bases taken from the scene for the frame): its frame numbers, for the city's own cost. */
+  /** The same shot with the city's life left out (the city itself drawn): its frame numbers. */
+  withoutLife: (name, n = 5) => { window.cityShotsPost = { cityLife: false }; try { SHOTS[name](); const a = []; let r; for (let i = 0; i < n; i++) { r = SHOTS[name](); a.push(r.ms); } a.sort((x, y) => x - y); return { median: a[a.length >> 1], frame: r.frame, city: r.city }; } finally { window.cityShotsPost = null; } },
   without: (name, n = 5) => { const keep = scene.bases; scene.bases = []; try { SHOTS[name](); const a = []; let r; for (let i = 0; i < n; i++) { r = SHOTS[name](); a.push(r.ms); } a.sort((x, y) => x - y); return { median: a[a.length >> 1], frame: r.frame }; } finally { scene.bases = keep; } },
   /** Frame time, median of n draws of a shot (ms, SwiftShader). */
   time: (name, n = 5) => { SHOTS[name](); const a = []; for (let i = 0; i < n; i++) a.push(SHOTS[name]().ms); a.sort((x, y) => x - y); return a[a.length >> 1]; },
