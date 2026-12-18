@@ -11,6 +11,7 @@ import { SH, AN, AN_STRIDE, SEA_VEC4, SFLAG, GRID, NODES, MAX_TRAINS, MAX_ANCHOR
 import { FAR_M } from './sea-draw.js';
 import { NEAR } from '../walk/raster.js';
 import { WATER } from './sea.js';
+import { TEX_W, TEX_H } from '../render/celestial.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 const DEFS = [
@@ -20,7 +21,7 @@ const DEFS = [
   ...Object.entries(SFLAG).map(([k, v]) => `#define SF_${k} ${v}`),
   `#define S_FAR_M ${f(FAR_M)}`, `#define S_FOOT_NEAR ${f(GRID.footNear)}`, `#define S_FOOT_FAR ${f(GRID.footFar)}`, `#define S_NEAR ${f(NEAR)}`,
   `#define NG_W ${NODES.w}`, `#define NG_H ${NODES.h}`, `#define MAXLAMP ${SEA_LAMP.max}`,
-  `#define S_FOAMA ${f(WATER.foamA)}`, `#define S_CREST_T ${f(Math.exp(-WATER.Kd[1] * 1.5))}`,
+  `#define S_WN ${f(WATER.n)}`, `#define S_TEXW ${f(TEX_W)}`, `#define S_TEXH ${f(TEX_H)}`, `#define S_FOAMA ${f(WATER.foamA)}`, `#define S_CREST_T ${f(Math.exp(-WATER.Kd[1] * 1.5))}`,
   `const vec3 S_LAMP_TINT = vec3(${SEA_LAMP.tint.map(f).join(', ')});`, `#define S_LAMP_K ${f(SEA_LAMP.k)}`, `#define S_LAMP_FACE ${f(SEA_LAMP.face)}`,
   `#define S_CONE_O ${f(SEA_LAMP.cone[0])}`, `#define S_CONE_I ${f(SEA_LAMP.cone[1])}`,
 ].join('\n');
@@ -35,6 +36,70 @@ uniform highp sampler2DArray uWV;   // the same layers' slopes' hidden variance,
 float smv(float t) { t = clamp(t, 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 // sea.js trainFade: none under four texels a wave, all of it from eight
 float trainFadeG(float r) { return r <= 4.0 ? 0.0 : r >= 8.0 ? 1.0 : ((r - 4.0) / 4.0) * ((r - 4.0) / 4.0) * (3.0 - (2.0 * (r - 4.0)) / 4.0); }
+uniform highp sampler2DArray uCoast;   // RGBA32F, the coast's grid: layer 0 floor (m, up) and surf (0..1), layer 1+ a turned train's C, S, K (gpu-sea-draw.js)
+uniform highp sampler2D uShore;        // R8: the map's sea mask (a byte 1 where open water: read as 1 / 255), for a shore's beach profile
+// openFactor's cut by depth (the table's linear blend)
+float koOf(float dep) {
+  if (dep >= 15.0) return 1.0;
+  float t = max(dep, 0.0) * (63.0 / 15.0);
+  int i = int(t);
+  float a = t - float(i);
+  int j = min(i + 1, 63);
+  return uS[SH_KO + (i >> 2)][i & 3] * (1.0 - a) + uS[SH_KO + (j >> 2)][j & 3] * a;
+}
+// the coast's grid at a plane point xy (its anchor's plane): the grid's texel place g, and whether it is on the grid
+bool coastAt(vec2 xy, out vec2 g) {
+  vec4 c = uS[SH_COAST];
+  g = (xy - vec2(c.y)) / c.z;
+  return c.w > 1.0 && g.x >= 0.0 && g.y >= 0.0 && g.x < c.w - 1.0 && g.y < c.w - 1.0;
+}
+vec4 coastTex(int layer, vec2 g) {
+  ivec2 i0 = ivec2(floor(g));
+  vec2 f = g - vec2(i0);
+  return mix(mix(texelFetch(uCoast, ivec3(i0, layer), 0), texelFetch(uCoast, ivec3(i0 + ivec2(1, 0), layer), 0), f.x), mix(texelFetch(uCoast, ivec3(i0 + ivec2(0, 1), layer), 0), texelFetch(uCoast, ivec3(i0 + ivec2(1, 1), layer), 0), f.x), f.y);
+}
+// the map's texels at a plane point d (meters from the plane's origin, the point under the eye)
+vec2 sFuv(vec2 d) {
+  vec4 inv = uS[SH_INV];
+  vec2 q = vec2(inv.x * d.x + inv.y * d.y, inv.z * d.x + inv.w * d.y);
+  return vec2(uS[SH_PL1].z + uS[SH_DF].x * q.x + uS[SH_DF].y * q.y, uS[SH_PL1].w + uS[SH_DF].z * q.x + uS[SH_DF].w * q.y);
+}
+// the depth map's value at texels (fu, fv), bilinear, wrapping east and west (sea-draw.js depthAt)
+float sDepthMap(vec2 f) {
+  float fu = f.x - S_TEXW * floor(f.x / S_TEXW), fv = clamp(f.y, 0.0, S_TEXH - 1.001);
+  int i0 = int(fu), j0 = int(fv), i1 = i0 + 1 < int(S_TEXW) ? i0 + 1 : 0;
+  float a = fu - float(i0), b = fv - float(j0);
+  return (texelFetch(uDepth, ivec2(i0, j0), 0).r * (1.0 - a) + texelFetch(uDepth, ivec2(i1, j0), 0).r * a) * (1.0 - b) + (texelFetch(uDepth, ivec2(i0, j0 + 1), 0).r * (1.0 - a) + texelFetch(uDepth, ivec2(i1, j0 + 1), 0).r * a) * b;
+}
+// sea.js shoreDistM: how far (m) a point is from the nearest dry texel of the map, looking a few texels round
+float sShoreDist(vec2 f) {
+  int i0 = int(f.x), j0 = int(f.y);
+  float lat = (f.y / (S_TEXH - 1.0) - 0.5) * 3.141592653589793, Rm = uS[SH_EYE].y;
+  float du = (S_TAU * Rm * max(0.05, cos(lat))) / S_TEXW, dv = (3.141592653589793 * Rm) / (S_TEXH - 1.0), best = 4e5;
+  for (int dj = -3; dj <= 3; dj++) {
+    int j = j0 + dj;
+    if (j < 0 || j >= int(S_TEXH)) continue;
+    for (int di = -3; di <= 3; di++) {
+      int i = ((i0 + di) % int(S_TEXW) + int(S_TEXW)) % int(S_TEXW);
+      if (texelFetch(uShore, ivec2(i, j), 0).r > 0.002) continue;
+      float cx = float(i0 + di), ex = max(max(cx - f.x, 0.0), f.x - (cx + 1.0)) * du, ey = max(max(float(j) - f.y, 0.0), f.y - (float(j) + 1.0)) * dv;
+      best = min(best, sqrt(ex * ex + ey * ey));
+    }
+  }
+  return best;
+}
+// the floor's depth (m, down from the mean sea; negative where an islet stands out of it) at a plane point d: the coast's surveyed bed on its grid, else the map's
+float sBedAt(vec2 d) {
+  int mode = int(uS[SH_COAST].x + 0.5);
+  if (mode == 0) return 1e4;
+  vec2 g;
+  if (coastAt(vec2(uS[SH_PL0].x, uS[SH_PL0].y) + d, g)) return -coastTex(0, g).r;
+  if (mode == 3) return 4000.0;
+  vec2 fuv = sFuv(d);
+  float dm = sDepthMap(fuv);
+  if (mode == 2 && dm < 300.0) { float s = sShoreDist(fuv); return min(4000.0, 0.1 * pow(s * s, 1.0 / 3.0) + max(0.0, s - 1e5) * 0.03); }
+  return dm;
+}
 vec4 anA(int k, int j) { return uS[SH_AN + k * ANS + j]; }
 // a patch's weight at a plane point d (m from the plane's origin): the corner weights' bilinear over the coarsest grid's span, held at its edge (sea-field.js windAt)
 float anW(int k, vec2 d) {
@@ -42,8 +107,9 @@ float anW(int k, vec2 d) {
   float u = clamp((d.x + p.x) * p.z, 0.0, 1.0), v = clamp((d.y + p.y) * p.z, 0.0, 1.0);
   return (w.x * (1.0 - u) + w.y * u) * (1.0 - v) + (w.z * (1.0 - u) + w.w * u) * v;
 }
-// one patch's trains, moved onto the eye's plane, at a plane point d, read at a texel s: [h, slope east, slope north], unweighted
-vec3 sTrainsK(int k, vec2 d, float s) {
+// one patch's trains, moved onto the eye's plane, at a plane point d, read at a texel s: [h, slope east, slope north], unweighted. ko: the depth's cut (openFactor's) on every train the reef does not turn;
+// coast (the eye's own patch on a surveyed coast, d on its grid at g): the long trains as the reef has made them (coastWavesOf: the height by C and S, the wave number by K), uncut
+vec3 sTrainsK(int k, vec2 d, float s, float ko, bool coast, vec2 g) {
   int n = int(anA(k, AN_P).w + 0.5);
   vec3 r = vec3(0.0);
   for (int i = 0; i < MAXTR; i++) {
@@ -51,24 +117,32 @@ vec3 sTrainsK(int k, vec2 d, float s) {
     vec4 A = anA(k, AN_TR + 2 * i), B = anA(k, AN_TR + 2 * i + 1);
     float w = trainFadeG(B.y / s);
     if (w <= 0.0) continue;
-    float p = A.x * d.x + A.y * d.y + A.w, a = A.z * w, c = cos(p);
-    r += vec3(a * sin(p), a * A.x * c, a * A.y * c);
+    float p = A.x * d.x + A.y * d.y + A.w, a = A.z * w, sn = sin(p), c = cos(p);
+    int li = coast ? int(uS[SH_CI + (i >> 2)][i & 3] + 0.5) : 0;
+    if (li > 0) {
+      vec4 t = coastTex(li, g);
+      r += vec3(a * (sn * t.x + c * t.y), a * A.x * t.z * (c * t.x - sn * t.y), a * A.y * t.z * (c * t.x - sn * t.y));
+    } else r += vec3(a * sn, a * A.x * c, a * A.y * c) * ko;
   }
   return r;
 }
 // the swell at a plane point: the patches' trains weighted where the processor has grids (2 m texels to 96 m, 8 m to 480 m: eased where they step), the eye's own patch's alone, unweighted, past them
-// at the pixel's half; cellFloor: the vertex's cell, under which no wave is held
-vec3 sSwellAt(vec2 d, float foot, float cellFloor) {
+// at the pixel's half; cellFloor: the vertex's cell, under which no wave is held; dep: the floor's depth there (sBedAt), which cuts the near grids' waves (the shallows) and turns the coast's
+vec3 sSwellAtD(vec2 d, float foot, float cellFloor, float dep) {
   float dist = max(abs(d.x), abs(d.y)), a = smv((dist - 96.0) / 32.0), b = smv((dist - 480.0) / 32.0);
   float sN = max(2.0 + 6.0 * a, cellFloor), sF = max(max(foot * 0.5, 0.01), cellFloor);
   int K = int(uS[SH_GRID2].z + 0.5), a0 = int(uS[SH_GRID2].w + 0.5);
+  float ko = dep >= 15.0 ? 1.0 : koOf(dep);
+  vec2 g;
+  bool onCoast = coastAt(vec2(uS[SH_PL0].x, uS[SH_PL0].y) + d, g);
   vec3 r = vec3(0.0);
   if (b < 1.0) {
-    for (int k = 0; k < MAXA; k++) { if (k >= K) break; r += sTrainsK(k, d, sN) * (anW(k, d) * (1.0 - b)); }
+    for (int k = 0; k < MAXA; k++) { if (k >= K) break; r += sTrainsK(k, d, sN, ko, onCoast && k == a0, g) * (anW(k, d) * (1.0 - b)); }
   }
-  if (b > 0.0) r += sTrainsK(a0, d, sF) * b;
+  if (b > 0.0) r += sTrainsK(a0, d, sF, 1.0, false, g) * b;
   return r;
 }
+vec3 sSwellAt(vec2 d, float foot, float cellFloor) { return sSwellAtD(d, foot, cellFloor, sBedAt(d)); }
 // one patch's wind grid (cascade ci) at a plane point d: the processor's windAt for one grid: its mips blended as the pixel's foot says, adding h, the slopes, the hidden variance and the foam
 void sWindC(int k, int ci, vec2 d, float foot, inout float h, inout float sx, inout float sy, inout float vv, inout float fo) {
   vec4 a = anA(k, ci == 0 ? AN_C0 : AN_C1), b = anA(k, ci == 0 ? AN_C0B : AN_C1B), M = anA(k, AN_M);
@@ -102,12 +176,12 @@ void sWindC(int k, int ci, vec2 d, float foot, inout float h, inout float sx, in
   }
 }
 // the wind's sea at a plane point: every patch's two grids, weighted (windAt): h, the slopes on the eye's plane, the variance the pixel can't show, the foam, the weights' sum
-void sWindAll(vec2 d, float foot, out float h, out float sx, out float sy, out float vv, out float fo, out float wsum) {
+void sWindAll(vec2 d, float foot, float ko, out float h, out float sx, out float sy, out float vv, out float fo, out float wsum) {
   h = 0.0; sx = 0.0; sy = 0.0; vv = 0.0; fo = 0.0; wsum = 0.0;
   int K = int(uS[SH_GRID2].z + 0.5);
   for (int k = 0; k < MAXA; k++) {
     if (k >= K) break;
-    float w = anW(k, d);
+    float w = anW(k, d) * ko;
     if (w <= 1e-4) continue;
     float ah = 0.0, asx = 0.0, asy = 0.0, avv = 0.0, afo = 0.0;
     sWindC(k, 0, d, foot, ah, asx, asy, avv, afo); sWindC(k, 1, d, foot, ah, asx, asy, avv, afo);
@@ -123,13 +197,14 @@ export const SEA_VS = `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
+uniform sampler2D uDepth;
 ${WAVES}
 out vec3 vQ;         // the point in the eye's frame: m east, north, up from the point under the eye's own tangent plane
 // the swell and the wind's grids at a plane point, at a texel (the vertex's cell, eased as the processor's grids are)
 float sHeight(vec2 d, float cell, float foot) {
-  float wh, a, b, c, e, ws;
-  sWindAll(d, cell, wh, a, b, c, e, ws);
-  return sSwellAt(d, foot, cell).x + wh;
+  float wh, a, b, c, e, ws, dep = sBedAt(d);
+  sWindAll(d, cell, koOf(dep), wh, a, b, c, e, ws);
+  return sSwellAtD(d, foot, cell, dep).x + wh;
 }
 vec2 sSnap(int l) {
   // the level's lattice origin in plane meters from the eye's: packed two to a vec4 after the block's end
@@ -293,13 +368,14 @@ float fade2G(float x, float y, float t) {
   return a + (b - a) * fr * fr * (3.0 - 2.0 * fr);
 }
 // sea-draw.js foam(): whitecaps (the grids' foam), the wind's streaks and the gale's spume; xp, yp the plane's own meters
-float foamG(vec2 xy, float foot, float foot0, float fw) {
-  float mt = uS[SH_CCOL].w, foam = 0.0;
+float foamG(vec2 xy, float foot, float foot0, float fw, float shoreF, float surfV) {
+  float mt = uS[SH_CCOL].w, foam = shoreF;
   if (fw > 0.01) {
     float far = smv((foot - 1.5) / 6.0), v = fw * far;
     if (far < 1.0) { float lace = fade2G(xy.x * 0.9 + 91.0, xy.y * 0.9 + 13.0, mt * 0.25); v += smv((fw * (0.6 + 0.8 * lace) - 0.42) / max(0.05, min(0.5, foot * 0.2))) * (1.0 - far); }
     foam = max(foam, v);
   }
+  foam = max(foam, surfV);
   vec4 w = uS[SH_WIND], w2 = uS[SH_WIND2];
   float streak = w.w;
   if (streak > 0.0) {
@@ -415,9 +491,11 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
     vec2 xy = vec2(PL0.x, PL0.y) + d;
     vec2 fuv = vec2(PL1.z + uS[SH_DF].x * q.x + uS[SH_DF].y * q.y, PL1.w + uS[SH_DF].z * q.x + uS[SH_DF].w * q.y);
     float slide = uS[SH_EYE].w, foot = sqrt(footA * footA + slide * slide);
-    vec3 sw = sSwellAt(d, foot, 0.0);
+    // the floor under it (the shallows' cut on the waves, the coast's turned swell: stage 3b)
+    float dep = sBedAt(d);
+    vec3 sw = sSwellAtD(d, foot, 0.0, dep);
     float wh, wsx, wsy, wvv, wfo, wsum;
-    sWindAll(d, foot, wh, wsx, wsy, wvv, wfo, wsum);
+    sWindAll(d, foot, koOf(dep), wh, wsx, wsy, wvv, wfo, wsum);
     float h = sw.x + wh, pe = sw.y + wsx, pn = sw.z + wsy;
     float sx = PL0.z * pe + PL1.x * pn, sy = PL0.w * pe + PL1.y * pn;
     float noSea = 1.0 - min(wsum, 1.0);
@@ -433,9 +511,24 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
     sig2 = max(sig2, 0.002);
     float wcap = (Upix == Uw ? uS[SH_WIND2].z : whitecapCoverG(Upix)) * noSea;
     vec3 n = normalize(vec3(u.x - sx, u.y - sy, u.z));
+    // the water's own color: deep water's, the floor through it where it's shallow (sea-draw.js near(): the depth is the floor's with the wave's height on it), and the shore's wash and the reef's surf
+    float depthM = dep + h, n2w = S_WN * S_WN, cvw = sqrt(max(0.0, 1.0 - (1.0 - mu * mu) / n2w)), csw = sqrt(max(0.0, 1.0 - (1.0 - lamG * lamG) / n2w));
+    float pat = depthM < 40.0 && foot < 8.0 ? (detailN(xy.x * 0.11 + 31.0, xy.y * 0.11) - 0.5) * (1.0 - foot / 8.0) : 0.0;
     vec3 Wc = DEEP * mot;
+    float bedK = 0.0;
+    if (depthM <= 90.0) { vec4 wb = waterBody(depthM, cvw, csw, smv(0.35 + pat * 2.2)); Wc = wb.rgb * mot; bedK = wb.w; }
+    float mtw = uS[SH_CCOL].w, shoreF = 0.0, surfV = 0.0;
+    if (depthM < 2.6) {
+      float lace = fade2G(xy.x * 0.44 + 57.0, xy.y * 0.44, mtw * 0.12) + 0.2 * sin(depthM * 3.0 + h * 2.0 - mtw);
+      shoreF = (1.0 - smv((depthM - 0.1) / 2.3)) * smv((lace - 0.3) / max(0.08, min(0.4, foot * 0.4)));
+    }
+    vec2 cg;
+    if (coastAt(xy, cg)) {
+      float sf = coastTex(0, cg).g;
+      if (sf > 0.0) surfV = sf * smv(0.35 + h / uS[SH_FLG].z) * smv((fade2G(xy.x * 0.3 + 7.0, xy.y * 0.3 + 101.0, mtw * 0.2) + sf - 0.55) / max(0.2, min(0.5, foot * 0.2)));
+    }
     float F0;
-    vec3 c = seaLightN(Wc, 0.0, n, u, v, L, sig2, uS[SH_SKY].xyz, uS[SH_SKY].w, lit, wcap, F0);
+    vec3 c = seaLightN(Wc, bedK, n, u, v, L, sig2, uS[SH_SKY].xyz, uS[SH_SKY].w, lit, wcap, F0);
     // the lamps' pools
     vec3 lampC = vec3(0.0);
     float pool = 0.0;
@@ -464,7 +557,7 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
     }
     // foam
     float direct = lit >= 1.0 ? 1.0 : lit > 0.28 ? (lit - 0.28) / 0.72 : 0.0;
-    float foam = foamG(xy, foot, foot0, wfo);
+    float foam = foamG(xy, foot, foot0, wfo, shoreF, surfV);
     if (foam > 0.0) {
       float sk0 = lamG * 2.5 + 0.3, skyK = uS[SH_SKY].w * cl01(sk0), amb = 0.45 + 0.55 * direct;
       float sunF = lsSunSoft(lamG) * lit, fl2 = S_FOAMA * 255.0 * ((0.3 * amb + 0.03) + sunF) + 0.12 * skyK * uS[SH_SKY].z * amb;

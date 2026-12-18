@@ -20,16 +20,16 @@
 // Nothing here is 320 x 180: the picture's size and focal length are the caller's; the cell the processor shades the water in is `focal / scale` of the picture (F1), so a finer
 // render scale draws the same sea finer (the processor's cells are 320 x 180 at any scale; the card shades every pixel).
 //
-// WHAT IT DRAWS (canDrawSea): the open sea, deep, in one anchor's patch of the world: the ocean station and its races, any water world, the open ocean of a world with seas away from
-// its shores. Where the eye's patch is a surveyed coast (Damian 1020's reef: the swell refracted over a bed, surf, Blackwater's own sea), shallows, or a band where two patches' seas
-// meet, the processor's pass draws it as ever. The CPU stays the fallback in every case, the same frame.
-import { anchorFor, anchorsAt, oceanOf, phaseNow, planeXY, trainFade, coxMunk, WATER } from './sea.js';
+// WHAT IT DRAWS (canDrawSea): the sea in one anchor's patch of the world, or two where two meet: the open sea, deep, and (GPU stage 3b, job 1) the shallows and a surveyed coast: Damian 1020's reef
+// (the swell turned over its bed by the coast's table, the surf), a shore's wash and its depth's colors, the waves cut by the depth (openFactor's table). Declined to the processor's pass: Blackwater's
+// storm (its weight on the near grids), a cube's corner (more than two patches), and a card that fails. The CPU stays the fallback in every case, the same frame.
+import { anchorFor, anchorsAt, oceanOf, phaseNow, planeXY, trainFade, coxMunk, WATER, coastWavesOf, openFactor, COAST_LAM } from './sea.js';
 import { LEVELS, toBodyDir } from './sea-field.js';
 import { FAR_M, depthMapOf, hazeBeta } from './sea-draw.js';
 import { SEA_LAMP } from './lighting.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { OH, OFLAG, OCEAN_FLOATS, stormOf } from './gpu-ocean.js';
-import { BLACKWATER } from './coast.js';
+import { BLACKWATER, hasCoast, stormWeight } from './coast.js';
 
 const TAU = Math.PI * 2;
 /** The mesh's numbers: the first grid's cell (m) and cells a side, the rings' count and cell grow by two; where the processor's near and far shading meet (a pixel's size on the water, m). */
@@ -39,13 +39,15 @@ export const DEEP_M = 120;
 /** The trains an anchor's patch holds in the block (a world's sea has 3 swell trains, 5 of the wind's and up to 3 short ones), and how many patches' seas the card blends (where two meet). */
 export const MAX_TRAINS = 16, MAX_ANCHORS = 2;
 
-/** The block's layout (vec4 indexes), the card's `uS`. The shader's #defines are made from this (SH_NAME), so none can drift. */
+/** (BED, COAST_LAYERS, KO_N, KO_DEEP below.) The block's layout (vec4 indexes), the card's `uS`. The shader's #defines are made from this (SH_NAME), so none can drift. */
 const L = ['VIEW', 'EYE', 'CF', 'CR', 'CU', 'L', 'ET', 'NT', 'UT', 'LT', 'PL0', 'PL1', 'DF', 'INV', 'WIND', 'WIND2', 'SKY', 'SKY2', 'FLG', 'LIMB', 'RIM', 'CCOL', 'GRID', 'GRID2'];
 export const SH = {};
 L.forEach((n, i) => { SH[n] = i; });
 SH.LAMPS = L.length; // the lamps: two vec4 each (p, range; d, k)
 SH.SNAP = SH.LAMPS + 2 * SEA_LAMP.max; // each level's lattice origin (plane meters from the point under the eye), two to a vec4
-SH.AN = SH.SNAP + (GRID.maxLevels >> 1); // the patches' seas, AN_STRIDE vec4s each (below)
+/** The shallows and the coast (stage 3b): COAST (the floor's source, the coast grid's origin, texel and size), KO (the depth's cut on the waves, openFactor, KO_N samples over 0 to 15 m: four a vec4), CI (each of the 16 trains' layer in the coast table, 0 none). */
+SH.COAST = SH.SNAP + (GRID.maxLevels >> 1); SH.KO = SH.COAST + 1; SH.CI = SH.KO + 16;
+SH.AN = SH.CI + 4; // the patches' seas, AN_STRIDE vec4s each (below)
 /** An anchor's vec4s: its corner weights, its weight field's origin and 1 / span and its train count, its plane's map onto the eye's, each wind grid's offset and size (two vec4s a grid), its trains (two vec4s each). */
 export const AN = { W: 0, P: 1, M: 2, C0: 3, C0B: 4, C1: 5, C1B: 6, TR: 7 };
 export const AN_STRIDE = AN.TR + 2 * MAX_TRAINS;
@@ -54,6 +56,10 @@ export const SEA_VEC4 = SH.N;
 export const SEA_FLOATS = SH.N * 4;
 
 /** The flags (FLG.w's bits): the eye is over the clouds' sheet, the world has clouds, waves show at all, a limb color, a rim color. */
+/** The floor's source (SH.COAST.x): the open sea's deep (no floor to look up), the map's depth (Damian's own), a shore's beach profile by its distance (Earth and the generated worlds), a water world's 4 km. */
+export const BED = { DEEP: 0, MAP: 1, BEACH: 2, OCEAN: 3 };
+/** Layers of the coast's table: the floor and surf, and a layer for each of the long trains the reef turns. */
+export const COAST_LAYERS = 1 + 4, KO_N = 64, KO_DEEP = 15;
 export const SFLAG = { ABOVE: 1, CLOUDS: 2, WAVES: 4, LIMB: 8, RIM: 16, ATMO: 32 };
 
 /** The nodes: every four cells of the 320 x 180 picture (sea-draw.js NG_W x NG_H). */
@@ -109,7 +115,8 @@ export function seaAnchors(body, A0, XY0) {
   const x0 = Math.round(XY0[0] / (2 * s)) * 2 * s - (N / 2) * s, y0 = Math.round(XY0[1] / (2 * s)) * 2 * s - (N / 2) * s, d = [0, 0, 0];
   toBodyDir(A0, x0 + span / 2, y0 + span / 2, d);
   const set = anchorsAt(body, d, []).map((o) => o.A);
-  if (set.some((B) => B.coast || B.stormSea) || set.length > MAX_ANCHORS) return null;
+  // (GPU stage 3b: a coast's anchor is the card's: the reef's turned trains are its own table; the storm's reach is canDrawSea's test, and Blackwater's own patch the processor's)
+  if (set.some((B) => B.stormSea && !B.coast) || set.length > MAX_ANCHORS) return null;
   const corners = [[x0, y0], [x0 + span, y0], [x0, y0 + span], [x0 + span, y0 + span]];
   const cw = corners.map(([x, y]) => { toBodyDir(A0, x, y, d); const an = anchorsAt(body, d, []); return set.map((B) => { const f = an.find((o) => o.A === B); return f ? f.w : 0; }); });
   const out = [];
@@ -134,23 +141,45 @@ export function canDrawSea(F, f, view) {
   const body = F.body;
   if (!body || !body.seas) return no('no sea');
   const A0 = anchorFor(body, F.nE);
-  if (A0.coast || A0.stormSea) return no('coast');
+  if (A0.stormSea && !A0.coast) return no('Blackwater\'s storm');
   const anchors = seaAnchors(body, A0, F.XY0);
-  if (!anchors) return no('coast or four patches');
+  if (!anchors) return no('Blackwater\'s storm or four patches');
   if (!anchors.some((a) => a.A === A0)) return no('the eye\'s patch is not in the blend');
   const F1 = view.FOCAL / (view.scale || 1);
   const plan = gridPlan(F1, F.H);
-  // (deep all round: the depth map at the eye and eight ways out to the mesh's reach, as far as the map's texels run linear)
-  const D = depthMapOf(body, F.tex), R = Math.min(plan.reach, FAR_M);
-  const at = (px, py) => {
-    let fu = F.T0[0] + F.dfu[0] * px + F.dfu[1] * py, fv = F.T0[1] + F.dfv[0] * px + F.dfv[1] * py;
-    fu = ((fu % TEX_W) + TEX_W) % TEX_W; fv = Math.max(0, Math.min(TEX_H - 1, fv));
-    return D[Math.round(fv) * TEX_W + (Math.round(fu) % TEX_W)];
-  };
-  let shallowest = at(0, 0);
-  for (const r of [60, 400, 2000, 8000, R]) for (let k = 0; k < 8; k++) { const a = (k / 8) * TAU, d = at(r * Math.cos(a), r * Math.sin(a)); if (d < shallowest) shallowest = d; }
-  if (shallowest < DEEP_M) return no(`shallow (${shallowest.toFixed(0)} m)`);
-  return { ok: true, reason: '', A0, anchors, plan };
+  // (the coast's own anchor carries Blackwater's storm trains, weighted by its reach: where the storm's weight is on the near grids the card declines, a later job: Blackwater's storm)
+  if (A0.coast && A0.storm) {
+    const half = Math.min(plan.half, 700); // (the processor's grids reach 480 m from the eye: the storm's weight only enters there; its far waves past them are the far sea's trains)
+    for (const r of [0, 0.5, 1]) for (let k = 0; k < (r ? 12 : 1); k++) {
+      const a = (k / 12) * TAU;
+      if (stormWeight(F.XY0[0] + r * half * Math.cos(a), F.XY0[1] + r * half * Math.sin(a)) > 0.02) return no('Blackwater\'s storm');
+    }
+  }
+  const bed = bedMode(body, A0);
+  return { ok: true, reason: '', A0, anchors, plan, bed, ko: bed === BED.OCEAN ? null : (A0.koT ??= koTable(body, A0)), coast: A0.coast ? coastWavesOf(body, A0) : null };
+}
+
+/** The floor's source for a body (BED): Damian's map and coast, a water world's ocean, the beach profile elsewhere. */
+export const bedMode = (body, A0) => (hasCoast(body) ? BED.MAP : body.type === 'water_world' ? BED.OCEAN : BED.BEACH);
+
+/** openFactor's cut by depth as the card holds it: KO_N samples from 0 to KO_DEEP m (1 beyond), read with a linear blend (the shader's koOf). */
+export function koTable(body, A0, out = new Float32Array(KO_N)) {
+  for (let i = 0; i < KO_N; i++) out[i] = openFactor(body, A0, (i / (KO_N - 1)) * KO_DEEP);
+  return out;
+}
+/** The shader's koOf, in float64: the open factor at a depth (m) from the table. */
+export function koAt(T, depth) {
+  if (depth >= KO_DEEP) return 1;
+  const t = (Math.max(depth, 0) / KO_DEEP) * (KO_N - 1), i = t | 0, a = t - i;
+  return T[i] + (T[Math.min(i + 1, KO_N - 1)] - T[i]) * a;
+}
+/** The coast's table for the card: the layers (floor and surf, then each turned train's C, S, K as the processor holds them: gpu-sea-draw.js uploads them) and the trains' index into it. */
+export function coastLayers(G, trains) {
+  const layer = new Array(trains.length).fill(0);
+  let k = 1;
+  const order = [];
+  trains.forEach((t, i) => { if (G.C[i] && k < COAST_LAYERS) { layer[i] = k++; order.push(i); } });
+  return { layer, order };
 }
 
 // ───────── the wind's sea on the card ─────────
@@ -252,6 +281,14 @@ export function packSea(F, P, view, out = new Float32Array(SEA_FLOATS)) {
       put(b + AN.TR + 2 * i, kx, ky, t.a, ph); put(b + AN.TR + 2 * i + 1, t.q, t.lam, 0, 0);
     }
   });
+  // the floor: its source, the coast's grid, the depth's cut on the waves, which of the long trains the reef turns (the sorted order the trains are held in)
+  const G = P.coast || null;
+  put(SH.COAST, P.bed ?? BED.DEEP, G ? G.x0 : 0, G ? G.s : 1, G ? G.n : 0);
+  if (P.ko) for (let i = 0; i < KO_N; i++) out[SH.KO * 4 + i] = P.ko[i]; else for (let i = 0; i < KO_N; i++) out[SH.KO * 4 + i] = 1;
+  if (G) {
+    const T = A0.farT ?? (A0.farT = A0.trains.slice().sort((p, q) => q.lam - p.lam)), cl = coastLayers(G, A0.trains);
+    T.forEach((t, i) => { if (i < MAX_TRAINS) out[SH.CI * 4 + i] = cl.layer[A0.trains.indexOf(t)]; });
+  }
   // the lamps' pools
   const lamps = F.lamps || [];
   for (let i = 0; i < Math.min(SEA_LAMP.max, lamps.length); i++) {
@@ -291,20 +328,33 @@ const clamp01 = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t);
  * The swell and the wind sea's height and slopes at a plane point (dx, dy m from the plane's origin, the point under the eye), as gpu-sea-glsl.js sums them from the block packSea made (B):
  * every patch's trains weighted by its corner weights' bilinear (near: the processor's grids), the eye's own patch's alone beyond them (the processor's trains past its grids), and the
  * wind grids (cascades: [per anchor, [cascade surfaces]], their mips read as the pixel's foot says). cell: the vertex's cell or the pixel's footprint (m). Returns { h, he, hn, hw (the wind's
- * height alone) }.
+ * height alone) }. floor (stage 3b: the shallows and the coast): { G (the coast's grid, coastWavesOf's), order (coastLayers' order), depthOf(dx, dy) (the floor's depth off the coast's grid, m) }:
+ * the depth cuts the trains the reef does not turn (the block's open-factor table) and the wind's sea, the coast's trains are turned by its table.
  */
-export function waveAt(B, dx, dy, foot, cascades = null, cellFloor = 0) {
+export function waveAt(B, dx, dy, foot, cascades = null, cellFloor = 0, floor = null) {
   const g = (j, k) => B[j * 4 + k], K = g(SH.GRID2, 2) | 0, a0 = g(SH.GRID2, 3) | 0, dist = Math.max(Math.abs(dx), Math.abs(dy));
   const sm = (t) => { t = clamp01(t); return t * t * (3 - 2 * t); }, a = sm((dist - 96) / 32), b = sm((dist - 480) / 32);
   const sN = Math.max(2 + 6 * a, cellFloor), sF = Math.max(Math.max(foot * 0.5, 0.01), cellFloor);
-  const trains = (k, s) => {
+  // (the floor: the coast's grid where the point is on it, else the map's depth; ko the depth's cut, koAt's)
+  let dep = 1e4, gi = -1, ga = 0, gb = 0;
+  const G = floor && floor.G;
+  if (floor) {
+    if (G) { const fx = (g(SH.PL0, 0) + dx - G.x0) / G.s, fy = (g(SH.PL0, 1) + dy - G.x0) / G.s; if (fx >= 0 && fy >= 0 && fx < G.n - 1 && fy < G.n - 1) { const i = fx | 0, j = fy | 0; gi = j * G.n + i; ga = fx - i; gb = fy - j; } }
+    dep = gi >= 0 ? -(G.bed[gi] * (1 - ga) + G.bed[gi + 1] * ga) * (1 - gb) - (G.bed[gi + G.n] * (1 - ga) + G.bed[gi + G.n + 1] * ga) * gb : floor.depthOf ? floor.depthOf(dx, dy) : 1e4;
+  }
+  const KOT = (() => { const T = new Float32Array(KO_N); for (let i = 0; i < KO_N; i++) T[i] = B[SH.KO * 4 + i]; return T; })(), ko = floor ? koAt(KOT, dep) : 1;
+  const bil = (A, n) => (A[gi] * (1 - ga) + A[gi + 1] * ga) * (1 - gb) + (A[gi + n] * (1 - ga) + A[gi + n + 1] * ga) * gb;
+  const trains = (k, s, kk = 1, coast = false) => {
     const base = SH.AN + k * AN_STRIDE, n = g(base + AN.P, 3) | 0;
     let h = 0, he = 0, hn = 0;
     for (let i = 0; i < n; i++) {
       const T = base + AN.TR + 2 * i, w = trainFade(g(T + 1, 1) / s);
       if (w <= 0) continue;
-      const p = g(T, 0) * dx + g(T, 1) * dy + g(T, 3), c = Math.cos(p), am = g(T, 2) * w;
-      h += am * Math.sin(p); he += am * g(T, 0) * c; hn += am * g(T, 1) * c;
+      const p = g(T, 0) * dx + g(T, 1) * dy + g(T, 3), c = Math.cos(p), sn = Math.sin(p), am = g(T, 2) * w, li = coast && gi >= 0 ? (B[SH.CI * 4 + i] + 0.5) | 0 : 0;
+      if (li > 0) {
+        const ti = floor.order[li - 1], C = bil(G.C[ti], G.n) / 8192, S = bil(G.S[ti], G.n) / 8192, K = bil(G.K[ti], G.n) / 32, q = c * C - sn * S;
+        h += am * (sn * C + c * S); he += am * g(T, 0) * K * q; hn += am * g(T, 1) * K * q;
+      } else { h += am * sn * kk; he += am * g(T, 0) * c * kk; hn += am * g(T, 1) * c * kk; }
     }
     return [h, he, hn];
   };
@@ -313,12 +363,12 @@ export function waveAt(B, dx, dy, foot, cascades = null, cellFloor = 0) {
     return (g(base, 0) * (1 - u) + g(base, 1) * u) * (1 - v) + (g(base, 2) * (1 - u) + g(base, 3) * u) * v;
   };
   let h = 0, he = 0, hn = 0;
-  if (b < 1) for (let k = 0; k < K; k++) { const w = weight(k), t = trains(k, sN); h += w * t[0] * (1 - b); he += w * t[1] * (1 - b); hn += w * t[2] * (1 - b); }
+  if (b < 1) for (let k = 0; k < K; k++) { const w = weight(k), t = trains(k, sN, ko, !!G && k === a0); h += w * t[0] * (1 - b); he += w * t[1] * (1 - b); hn += w * t[2] * (1 - b); }
   if (b > 0) { const t = trains(a0, sF); h += b * t[0]; he += b * t[1]; hn += b * t[2]; }
   let hw = 0, sx = 0, sy = 0;
   if (cascades) {
     for (let k = 0; k < K; k++) {
-      const base = SH.AN + k * AN_STRIDE, w = weight(k);
+      const base = SH.AN + k * AN_STRIDE, w = weight(k) * ko;
       if (w <= 1e-4) continue;
       const ax = g(base + AN.M, 0), ay = g(base + AN.M, 1), bx = g(base + AN.M, 2), by = g(base + AN.M, 3);
       let ah = 0, asx = 0, asy = 0;

@@ -19,9 +19,10 @@
 //     stands (the cell's own seeded place, the processor's `detail()` finds them) and its colors. A plant's few triangles come from its instance alone.
 // Nothing here is 320 x 180: the picture's size and focal length are the caller's (the grain's tile is chosen from the focal length, as the processor chooses it).
 //
-// WHAT STAYS THE PROCESSOR'S (canDrawGround says why, stats.gpuGround.reason): a world with a sea or a river in any ring (a coast: the water's side of the shore is sunk and the sea pass
-// draws the water there), more lamps than the block holds, a frame the card can't take. The herds grazing (animated beasts) are drawn by the processor into the frame's opaque layer.
-// The processor's frame is the fallback in every case, the same bytes as before.
+// WATER (GPU stage 3b, job 1): a ring with a sea or river vertex is the card's too: the shore's water side sunk as render.js ground() sinks it, the all-water triangles left to the sea's pass, each
+// triangle's corner water bits handed to the shader, which lays a river's water and the shore's wet sand per pixel (the card's own look: gpu-ground-glsl.js WATER_LOOK).
+// WHAT STAYS THE PROCESSOR'S (canDrawGround says why, stats.gpuGround.reason): more lamps than the block holds, a frame the card can't take. The herds grazing (animated beasts) are drawn by the
+// processor into the frame's opaque layer. The processor's frame is the fallback in every case, the same bytes as before.
 import { CELLS, groundMemo, groundColor, cellTransform } from './ground.js';
 import { GRAIN } from './grain.js';
 import { mix, mul, clamp01 } from '../render/gfx.js';
@@ -61,15 +62,21 @@ const m64 = (x) => ((x % 64) + 64) % 64;
 export function staticTris(body, tex, g, nearAlt, rockC) {
   const n = g.n, M = groundMemo(body, g, nearAlt), sea = M.sea, river = M.river, T = new Float32Array(TRIS * STAT_TEXELS * 4);
   const c = (n >> 1) * n + (n >> 1), Pc = [g.pos[c * 3], g.pos[c * 3 + 1], g.pos[c * 3 + 2]];
-  const loc = (i, o) => [(g.pos[i * 3] - Pc[0]) * 1000, (g.pos[i * 3 + 1] - Pc[1]) * 1000, (g.pos[i * 3 + 2] - Pc[2]) * 1000][o];
-  const S = { Pc, T, idx: new Uint16Array(TRIS * 3), nn: new Float64Array(TRIS * 3), cell: new Uint16Array(TRIS * 2), tf: new Array(TRIS), wet: false };
+  const S = { Pc, T, idx: new Uint16Array(TRIS * 3), nn: new Float64Array(TRIS * 3), cell: new Uint16Array(TRIS * 2), tf: new Array(TRIS), skip: new Uint8Array(TRIS), disp: new Float64Array(TRIS * 9), wet: false, seaTris: 0, riverTris: 0 };
   let t = 0;
   for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
     const a = j * n + i, b = a + 1, cc = a + n + 1, d = a + n;
     let tf = null;
     for (const [p, q, s] of [[a, b, cc], [a, cc, d]]) {
-      if (sea[p] || sea[q] || sea[s] || river[p] || river[q] || river[s]) S.wet = true;
-      const P = (k) => [g.pos[k * 3], g.pos[k * 3 + 1], g.pos[k * 3 + 2]], A = P(p), B = P(q), C = P(s);
+      const anySea = sea[p] || sea[q] || sea[s], anyRiver = river[p] || river[q] || river[s];
+      if (anySea || anyRiver) S.wet = true;
+      // (all water: the sea's pass draws it, no land here: the processor leaves the triangle out)
+      if (sea[p] && sea[q] && sea[s]) { S.skip[t] = 1; S.idx[t * 3] = p; S.idx[t * 3 + 1] = q; S.idx[t * 3 + 2] = s; S.cell[t * 2] = i; S.cell[t * 2 + 1] = j; t++; continue; }
+      // the shore: its water's side sunk below the lowest trough, as deep as its dry side stands (so the water meets the land about halfway across): render.js ground()
+      const sink = anySea ? Math.max(6, (Math.max(sea[p] ? 0 : g.h[p], sea[q] ? 0 : g.h[q], sea[s] ? 0 : g.h[s]) || 0) * 1000) : 0;
+      const ws = [p, q, s];
+      const V = ws.map((w, k) => { const o = [(g.pos[w * 3] - Pc[0]) * 1000, (g.pos[w * 3 + 1] - Pc[1]) * 1000, (g.pos[w * 3 + 2] - Pc[2]) * 1000]; if (sea[w]) { const dd = [-g.dir[w * 3] * sink, -g.dir[w * 3 + 1] * sink, -g.dir[w * 3 + 2] * sink]; for (let z = 0; z < 3; z++) { o[z] += dd[z]; S.disp[t * 9 + k * 3 + z] = dd[z]; } } return o; });
+      const [A, B, C] = V;
       const e1 = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], e2 = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
       let nn = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
       const nl = Math.hypot(nn[0], nn[1], nn[2]) || 1;
@@ -82,8 +89,12 @@ export function staticTris(body, tex, g, nearAlt, rockC) {
       let col = mix(mix(groundColor(body, tex, g, M, nearAlt, p), groundColor(body, tex, g, M, nearAlt, q), 0.5), groundColor(body, tex, g, M, nearAlt, s), 0.33);
       if (slope < 0.82) col = mix(col, rockC, clamp01((0.82 - slope) * 3));
       if (slope < 0.95 && slope >= 0.82) col = mul(mix(col, rockC, 0.3), 0.8 + 0.4 * (((tf.ou / 64) + (q === b ? 0 : 0.37)) % 1));
+      // the corners' water, one bit each (the first three the river's, the next three the sea's): the card's own look reads them per pixel (a river's water, the shore's wet sand); the processor's flat river is the first's
+      const bits = (river[p] ? 1 : 0) | (river[q] ? 2 : 0) | (river[s] ? 4 : 0) | (sea[p] ? 8 : 0) | (sea[q] ? 16 : 0) | (sea[s] ? 32 : 0);
+      if (anySea) S.seaTris++;
+      if (anyRiver) S.riverTris++;
       const o = t * STAT_TEXELS * 4, put = (k, x, y, z, w = 0) => { T[o + k * 4] = x; T[o + k * 4 + 1] = y; T[o + k * 4 + 2] = z; T[o + k * 4 + 3] = w; };
-      put(0, loc(p, 0), loc(p, 1), loc(p, 2), i); put(1, loc(q, 0), loc(q, 1), loc(q, 2), j); put(2, loc(s, 0), loc(s, 1), loc(s, 2), river[p] ? 1 : 0);
+      put(0, A[0], A[1], A[2], i); put(1, B[0], B[1], B[2], j); put(2, C[0], C[1], C[2], bits);
       put(3, nn[0], nn[1], nn[2]); put(4, dp[0], dp[1], dp[2]); put(5, col[0], col[1], col[2]); put(6, tf.m[0], tf.m[1], tf.m[2], tf.m[3]);
       S.idx[t * 3] = p; S.idx[t * 3 + 1] = q; S.idx[t * 3 + 2] = s;
       S.nn[t * 3] = nn[0]; S.nn[t * 3 + 1] = nn[1]; S.nn[t * 3 + 2] = nn[2];
@@ -108,11 +119,12 @@ export function frameRecords(body, g, S, vx, view, origin, ringTile, out, row0) 
   for (let t = 0; t < TRIS; t++) {
     const o = (row0 + t) * DYN_TEXELS * 4, ci = S.cell[t * 2], cj = S.cell[t * 2 + 1];
     out[o + 8] = 0; out[o + 9] = 0; out[o + 10] = 0; out[o + 11] = 0;
-    if (ci >= hi0 && ci < hi1 && cj >= hj0 && cj < hj1) continue; // (the finer ring's)
-    const p = S.idx[t * 3], q = S.idx[t * 3 + 1], s = S.idx[t * 3 + 2];
-    const ax = vx[p * 3], ay = vx[p * 3 + 1], az = vx[p * 3 + 2];
+    if (S.skip[t] || (ci >= hi0 && ci < hi1 && cj >= hj0 && cj < hj1)) continue; // (all water, the sea's: or the finer ring's)
+    const p = S.idx[t * 3], q = S.idx[t * 3 + 1], s = S.idx[t * 3 + 2], dq = S.disp, d9 = t * 9;
+    // (a shore's water side is sunk: the processor's face test and distance read the sunk corners)
+    const ax = vx[p * 3] + dq[d9], ay = vx[p * 3 + 1] + dq[d9 + 1], az = vx[p * 3 + 2] + dq[d9 + 2];
     if (S.nn[t * 3] * ax + S.nn[t * 3 + 1] * ay + S.nn[t * 3 + 2] * az > 0) continue; // (facing away from the eye: the eye is at the origin)
-    const dm = Math.min(Math.hypot(ax, ay, az), Math.hypot(vx[q * 3], vx[q * 3 + 1], vx[q * 3 + 2]), Math.hypot(vx[s * 3], vx[s * 3 + 1], vx[s * 3 + 2]));
+    const dm = Math.min(Math.hypot(ax, ay, az), Math.hypot(vx[q * 3] + dq[d9 + 3], vx[q * 3 + 1] + dq[d9 + 4], vx[q * 3 + 2] + dq[d9 + 5]), Math.hypot(vx[s * 3] + dq[d9 + 6], vx[s * 3 + 1] + dq[d9 + 7], vx[s * 3 + 2] + dq[d9 + 8]));
     const tile = tileFor(dm, view.focal, ringTile), tf = S.tf[t];
     const uv = (i) => {
       let u = ((g.cu + ((i % n) - half) * step) * Rm - u0) / tile * GRAIN, v = ((g.cv + (((i / n) | 0) - half) * step) * Rm - w0) / tile * GRAIN;
@@ -132,7 +144,7 @@ export function frameRecords(body, g, S, vx, view, origin, ringTile, out, row0) 
   return drawn;
 }
 
-/** Whether a ring holds any water the processor draws its own way (a vertex in the sea, in a river): the card leaves such a world to the processor. */
+/** Whether a ring holds any water (a vertex in the sea, in a river): the card draws it as the processor's mesh does (the shore's water side sunk, the all-water triangles left to the sea) with its own water look (gpu-coast, stage 3b). */
 export const wetRing = (S) => S.wet;
 
 /**
@@ -221,7 +233,6 @@ export function planGround(c) {
   for (const g of grids) {
     const M = groundMemo(body, g, c.nearAlt), key = g.stitched ? 1 : 0;
     const S = ((M.gpu ??= {})[key] ??= staticTris(body, c.tex, g, c.nearAlt, c.rockC));
-    if (S.wet) return no('coast');
     const n = g.n, vx = new Float64Array(n * n * 3), P = g.pos;
     for (let i = 0; i < n * n; i++) { vx[i * 3] = (P[i * 3] - eyeB[0]) * 1000; vx[i * 3 + 1] = (P[i * 3 + 1] - eyeB[1]) * 1000; vx[i * 3 + 2] = (P[i * 3 + 2] - eyeB[2]) * 1000; }
     slots.push({ g, S, vx, ringTile: pow2(g.g * 4000) });
@@ -238,7 +249,6 @@ export function canDrawGround(c, statics) {
   if (!c.body || !c.body.relief) return no('no relief');
   if (c.grids.length > MAX_GRIDS) return no('too many rings');
   if ((c.lamps || []).length > MAX_LAMPS) return no(`more than ${MAX_LAMPS} lamps`);
-  if (statics.some((S) => wetRing(S))) return no('coast');
   return { ok: true, reason: '' };
 }
 

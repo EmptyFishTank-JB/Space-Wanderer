@@ -63,6 +63,29 @@ const FX_PIXEL = `
     tint += vLampK * lp;
   }`;
 
+
+/** The card's own water look on the ground (stage 3b: nothing in the processor's frame): a river as water, the shore's wet sand. Takes the pixel's color c (land, lit and grained) and returns it with them laid in. */
+const WATER_LOOK = `
+  if (vW.x > 0.0 || vW.y > 0.0) {
+    // the shore's sand, wet where the water's side begins: darker and a little cooler, a sheen toward the sky (the sea's own pass draws the water over the sunk side)
+    float wet = smoothstep(0.08, 0.7, vW.y);
+    c = mix(c, c * vec3(0.66, 0.68, 0.72), wet);
+    // a river: water where the corners' weight is past half, the land's color kept for the bank. Fresnel sky, the star's glint, a lighter shallow at the bank, a lace of foam at its edge
+    float wr = vW.x, water = smoothstep(0.4, 0.6, wr);
+    if (wr > 0.38) {
+      vec3 v = normalize(vPW);
+      float mu = clamp(-dot(v, vUp), 0.03, 1.0), fr = 0.02 + 0.98 * pow(1.0 - mu, 5.0);
+      vec3 Ls = uG[SH_LB].xyz, sky = uG[SH_HZ].w > 0.5 ? uG[SH_HZC].xyz * 1.4 : vec3(6.0, 8.0, 12.0);
+      float deepK = mix(1.18, 0.78, smoothstep(0.6, 1.0, wr));
+      vec3 cwat = vWC * deepK * (1.0 - fr) + sky * fr;
+      float up = max(dot(vUp, Ls), 0.0), gl = pow(max(dot(reflect(v, vUp), Ls), 0.0), 140.0) * smoothstep(0.0, 0.12, up) * 210.0;
+      cwat += vec3(gl);
+      float edge = smoothstep(0.38, 0.44, wr) * (1.0 - smoothstep(0.46, 0.56, wr));
+      cwat = mix(cwat, vec3(235.0, 240.0, 240.0) * clamp(0.25 + up, 0.0, 1.0), edge * 0.45);
+      c = mix(c, min(vec3(255.0), floor(cwat)), water);
+    }
+  }`;
+
 /** The rings' triangles. */
 /** The rings' vertex shader; fx: the lamps' pools and the clouds' shadows are the pixel's (the card's only: the fragment shader), the vertex keeps the star's and the haze. */
 export const groundVS = (fx) => `${HEAD}${PROJECT}
@@ -74,12 +97,16 @@ flat out vec4 vM;
 flat out float vMode;
 flat out vec2 vNeg;
 out vec2 vD;
+out vec2 vW;          // the water's weight at each corner (the river's, the sea's), by the card's own look: smooth over the triangle
+flat out vec3 vWC;    // the river's water, lit and hazed as the triangle is
+flat out vec3 vUp;
+out vec3 vPW;         // the point eye-relative (the view's ray for the water's sky)
 ${fx ? 'flat out vec3 vSunK;\nflat out vec3 vLampK;\nflat out vec3 vN;\nout vec3 vPos;' : ''}
 void main() {
   int vid = gl_VertexID, tri = vid / 3, corner = vid - tri * 3, slot = gl_InstanceID;
   vec4 grid = uG[SH_GRIDS + slot];
   vec4 rec2 = texelFetch(uDyn, ivec2(2, slot * TRIS + tri), 0);
-  if (rec2.x < 0.5) { gl_Position = GONE; ${fx ? 'vSunK = vec3(0.0); vLampK = vec3(0.0); vN = vec3(0.0); vPos = vec3(0.0);' : ''} vTint = vec3(0.0); vBase = vec4(0.0); vM = vec4(0.0); vMode = 0.0; vNeg = vec2(0.0); vD = vec2(0.0); return; }
+  if (rec2.x < 0.5) { gl_Position = GONE; ${fx ? 'vSunK = vec3(0.0); vLampK = vec3(0.0); vN = vec3(0.0); vPos = vec3(0.0);' : ''} vTint = vec3(0.0); vBase = vec4(0.0); vM = vec4(0.0); vMode = 0.0; vNeg = vec2(0.0); vD = vec2(0.0); vW = vec2(0.0); vWC = vec3(0.0); vUp = vec3(0.0); vPW = vec3(0.0); return; }
   int layer = int(grid.w + 0.5);
   vec4 s0 = texelFetch(uStat, ivec3(0, tri, layer), 0), s1 = texelFetch(uStat, ivec3(1, tri, layer), 0), s2 = texelFetch(uStat, ivec3(2, tri, layer), 0);
   vec3 nn = texelFetch(uStat, ivec3(3, tri, layer), 0).xyz, cc = texelFetch(uStat, ivec3(5, tri, layer), 0).xyz;
@@ -113,8 +140,14 @@ void main() {
     c = mix(c, uG[SH_HZC].xyz * hk, hz);
   }
   vTint = c;
+  // the water in the triangle (stage 3b): the corners' river and sea bits, the river's water color lit as the land is (the card's own look: gpu-coast.test.mjs)
+  int wb = int(s2.w + 0.5);
+  vW = vec2(float(((wb >> corner) & 1)), float(((wb >> (3 + corner)) & 1)));
+  vec3 cw = vec3(60.0, 110.0, 150.0) * 0.95 * lit;
+  if (uG[SH_HZ].w > 0.5) cw = mix(cw, uG[SH_HZC].xyz * (1.0 + FS_HAZE * uG[SH_HZ].z * fsFwd(FS_G, dot(A, Lb) / max(length(A), 1e-9))), hz);
+  vWC = cw; vUp = texelFetch(uStat, ivec3(4, tri, layer), 0).xyz; vPW = cen + P;
   ${fx ? 'vSunK = cc * sunT * (1.0 - hz); vLampK = cc * (1.0 - hz); vN = nn; vPos = cen + P;' : ''}
-  vMode = (hz < 0.6 && s2.w < 0.5) ? 1.0 : 0.0;
+  vMode = (hz < 0.6 && (wb & 1) == 0) ? 1.0 : 0.0;
   vBase = r0; vM = mm; vNeg = rec2.zw;
   vD = corner == 0 ? vec2(0.0) : (corner == 1 ? r1.xy : r1.zw);
   gl_Position = project(cen + P);
@@ -132,6 +165,10 @@ flat in vec4 vM;
 flat in float vMode;
 flat in vec2 vNeg;
 in vec2 vD;
+in vec2 vW;
+flat in vec3 vWC;
+flat in vec3 vUp;
+in vec3 vPW;
 ${fx ? 'flat in vec3 vSunK;\nflat in vec3 vLampK;\nflat in vec3 vN;\nin vec3 vPos;\nuniform highp sampler2D uCloud;' : ''}
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oDepth;
@@ -152,6 +189,7 @@ void main() {
     dd = (dd * int(texelFetch(uBroad, ivec2(cx, cy), 0).r)) >> 7;
     c = min(vec3(255.0), floor(tint / 128.0 * float(dd)));
   } else c = floor(clamp(tint, 0.0, 255.0));
+  ${WATER_LOOK}
   oColor = vec4(c / 255.0, 1.0);
   oDepth = zEncode(iz);
   gl_FragDepth = iz / (1.0 + iz);
