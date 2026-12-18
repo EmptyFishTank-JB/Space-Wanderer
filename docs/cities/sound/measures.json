@@ -1,0 +1,408 @@
+[
+ {
+  "id": "descent",
+  "title": "A descent from 3 km to the street, over the core, midday",
+  "note": "core block 5,2",
+  "hour": 13.2,
+  "rmsDb": -32,
+  "peakDb": -17,
+  "dc": -0.000028,
+  "clipped": 0,
+  "tonalityDb": 3.9,
+  "tonalityHz": 2099,
+  "clicks": 0,
+  "clickWorst": 0,
+  "bands": {
+   "sub": 16,
+   "low": 42,
+   "mid": 37,
+   "high": 4
+  },
+  "first": {
+   "rmsDb": -44.4,
+   "sub": 73,
+   "low": 26,
+   "mid": 0,
+   "high": 0
+  },
+  "last": {
+   "rmsDb": -29.5,
+   "sub": 15,
+   "low": 45,
+   "mid": 36,
+   "high": 4
+  },
+  "updateMs": {
+   "avg": 0.55,
+   "p95": 1.5,
+   "max": 15.6
+  },
+  "maxVoices": 16,
+  "stereoCorr": 0.91,
+  "env": [
+   -48,
+   -43,
+   -41,
+   -36,
+   -31,
+   -30,
+   -31,
+   -30,
+   -30,
+   -29
+  ],
+  "seconds": 13,
+  "fails": [],
+  "png": "docs/cities/sound/descent.png",
+  "wav": "docs/cities/sound/descent.wav",
+  "bytes": 882044
+ },
+ {
+  "id": "market",
+  "title": "A market street at lunch, beside an open stall",
+  "note": "stall -588779:stall:-1",
+  "hour": 12.8,
+  "rmsDb": -27.1,
+  "peakDb": -11.4,
+  "dc": -0.000046,
+  "clipped": 0,
+  "tonalityDb": 22.7,
+  "tonalityHz": 9518,
+  "clicks": 0,
+  "clickWorst": 0,
+  "bands": {
+   "sub": 13,
+   "low": 35,
+   "mid": 31,
+   "high": 21
+  },
+  "first": {
+   "rmsDb": -28.1,
+   "sub": 19,
+   "low": 49,
+   "mid": 28,
+   "high": 3
+  },
+  "last": {
+   "rmsDb": -27.2,
+   "sub": 8,
+   "low": 41,
+   "mid": 35,
+   "high": 16
+  },
+  "updateMs": {
+   "avg": 0.75,
+   "p95": 2,
+   "max": 30.5
+  },
+  "maxVoices": 20,
+  "stereoCorr": 0.78,
+  "env": [
+   -29,
+   -28,
+   -27,
+   -29,
+   -27,
+   -27,
+   -25,
+   -27,
+   -28,
+   -27
+  ],
+  "seconds": 16,
+  "fails": [],
+  "png": "docs/cities/sound/market.png",
+  "wav": "docs/cities/sound/market.wav",
+  "bytes": 882044
+ },
+ {
+  "id": "core",
+  "title": "A core street at the morning rush hour, a bus pulling into the stop",
+  "note": "stop 144324:stop:1 bus arrives at t=9.0s",
+  "hour": 8.2,
+  "rmsDb": -23.8,
+  "peakDb": -7.5,
+  "dc": -0.00012,
+  "clipped": 0,
+  "tonalityDb": 6.9,
+  "tonalityHz": 991,
+  "clicks": 0,
+  "clickWorst": 0,
+  "bands": {
+   "sub": 31,
+   "low": 48,
+   "mid": 18,
+   "high": 2
+  },
+  "first": {
+   "rmsDb": -25.3,
+   "sub": 20,
+   "low": 60,
+   "mid": 18,
+   "high": 2
+  },
+  "last": {
+   "rmsDb": -23.3,
+   "sub": 34,
+   "low": 47,
+   "mid": 17,
+   "high": 2
+  },
+  "updateMs": {
+   "avg": 0.88,
+   "p95": 2.5,
+   "max": 17
+  },
+  "maxVoices": 20,
+  "stereoCorr": 0.65,
+  "env": [
+   -28,
+   -24,
+   -23,
+   -22,
+   -23,
+   -24,
+   -24,
+   -24,
+   -23,
+   -23
+  ],
+  "seconds": 18,
+  "fails": [],
+  "png": "docs/cities/sound/core.png",
+  "wav": "docs/cities/sound/core.wav",
+  "bytes": 882044
+ },
+ {
+  "id": "club",
+  "title": "A street at night, walking toward a club's door",
+  "note": "club door 1031679:door:3382",
+  "hour": 23.4,
+  "rmsDb": -25.4,
+  "peakDb": -10.2,
+  "dc": 0.000065,
+  "clipped": 0,
+  "tonalityDb": 2.4,
+  "tonalityHz": 786,
+  "clicks": 0,
+  "clickWorst": 0,
+  "bands": {
+   "sub": 50,
+   "low": 46,
+   "mid": 3,
+   "high": 0
+  },
+  "first": {
+   "rmsDb": -28.5,
+   "sub": 54,
+   "low": 41,
+   "mid": 4,
+   "high": 0
+  },
+  "last": {
+   "rmsDb": -23.3,
+   "sub": 48,
+   "low": 49,
+   "mid": 2,
+   "high": 0
+  },
+  "updateMs": {
+   "avg": 0.74,
+   "p95": 1.9,
+   "max": 16.9
+  },
+  "maxVoices": 24,
+  "stereoCorr": 0.85,
+  "env": [
+   -30,
+   -28,
+   -27,
+   -27,
+   -26,
+   -25,
+   -24,
+   -24,
+   -24,
+   -23
+  ],
+  "seconds": 17,
+  "fails": [],
+  "png": "docs/cities/sound/club.png",
+  "wav": "docs/cities/sound/club.wav",
+  "bytes": 882044
+ },
+ {
+  "id": "housing",
+  "title": "The stacks in the evening: TVs through the walls, a dog, far traffic",
+  "note": "housing block 8,18",
+  "hour": 21.3,
+  "rmsDb": -32,
+  "peakDb": -17.6,
+  "dc": -0.000015,
+  "clipped": 0,
+  "tonalityDb": 3.8,
+  "tonalityHz": 2099,
+  "clicks": 0,
+  "clickWorst": 0,
+  "bands": {
+   "sub": 34,
+   "low": 54,
+   "mid": 10,
+   "high": 1
+  },
+  "first": {
+   "rmsDb": -31.6,
+   "sub": 35,
+   "low": 56,
+   "mid": 8,
+   "high": 0
+  },
+  "last": {
+   "rmsDb": -32.2,
+   "sub": 35,
+   "low": 56,
+   "mid": 8,
+   "high": 1
+  },
+  "updateMs": {
+   "avg": 0.66,
+   "p95": 1.6,
+   "max": 33.6
+  },
+  "maxVoices": 20,
+  "stereoCorr": 0.82,
+  "env": [
+   -33,
+   -31,
+   -32,
+   -32,
+   -32,
+   -31,
+   -32,
+   -33,
+   -32,
+   -32
+  ],
+  "seconds": 14,
+  "fails": [],
+  "png": "docs/cities/sound/housing.png",
+  "wav": "docs/cities/sound/housing.wav",
+  "bytes": 882044
+ },
+ {
+  "id": "rain",
+  "title": "The market street in the rain, mid-afternoon",
+  "note": "stall -588779:stall:-1",
+  "hour": 15.2,
+  "rmsDb": -26.3,
+  "peakDb": -13,
+  "dc": -0.000037,
+  "clipped": 0,
+  "tonalityDb": 5.8,
+  "tonalityHz": 2659,
+  "clicks": 0,
+  "clickWorst": 0,
+  "bands": {
+   "sub": 12,
+   "low": 23,
+   "mid": 20,
+   "high": 44
+  },
+  "first": {
+   "rmsDb": -26.3,
+   "sub": 11,
+   "low": 21,
+   "mid": 16,
+   "high": 51
+  },
+  "last": {
+   "rmsDb": -26,
+   "sub": 9,
+   "low": 24,
+   "mid": 22,
+   "high": 45
+  },
+  "updateMs": {
+   "avg": 0.61,
+   "p95": 1.6,
+   "max": 13.9
+  },
+  "maxVoices": 20,
+  "stereoCorr": 0.9,
+  "env": [
+   -28,
+   -26,
+   -26,
+   -26,
+   -26,
+   -27,
+   -27,
+   -26,
+   -26,
+   -26
+  ],
+  "seconds": 13,
+  "fails": [],
+  "png": "docs/cities/sound/rain.png",
+  "wav": "docs/cities/sound/rain.wav",
+  "bytes": 882044
+ },
+ {
+  "id": "yard",
+  "title": "The industrial yard by day",
+  "note": "yard block 1,12",
+  "hour": 11,
+  "rmsDb": -27.7,
+  "peakDb": -13.1,
+  "dc": -0.00001,
+  "clipped": 0,
+  "tonalityDb": 25.4,
+  "tonalityHz": 10853,
+  "clicks": 0,
+  "clickWorst": 0,
+  "bands": {
+   "sub": 34,
+   "low": 38,
+   "mid": 22,
+   "high": 5
+  },
+  "first": {
+   "rmsDb": -28.4,
+   "sub": 45,
+   "low": 34,
+   "mid": 19,
+   "high": 2
+  },
+  "last": {
+   "rmsDb": -28.2,
+   "sub": 28,
+   "low": 39,
+   "mid": 28,
+   "high": 4
+  },
+  "updateMs": {
+   "avg": 0.6,
+   "p95": 1.7,
+   "max": 30
+  },
+  "maxVoices": 19,
+  "stereoCorr": 0.87,
+  "env": [
+   -30,
+   -28,
+   -28,
+   -28,
+   -26,
+   -27,
+   -27,
+   -28,
+   -29,
+   -28
+  ],
+  "seconds": 15,
+  "fails": [],
+  "png": "docs/cities/sound/yard.png",
+  "wav": "docs/cities/sound/yard.wav",
+  "bytes": 882044
+ }
+]

@@ -988,7 +988,7 @@ export class GraphicsRenderer extends SpaceRenderer {
    * card is not the frame or it fails: nothing is drawn.
    */
   cityOnCard(o, near) {
-    this.stats.gpuCity = null; this.stats.gpuSmog = null;
+    this.stats.gpuCity = null; this.stats.gpuSmog = null; this.cityEar = null;
     const D = o.post && o.post.gpu && near && near.body && o.scene.bases ? gpuCity() : null;
     if (!D) return false;
     const hand = cityHand(o, near.body, this.R);
@@ -996,6 +996,8 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.flushLayers();
     const t0 = performance.now(), ok = D.drawCity(this.R, hand.plan, hand);
     this.stats.gpuCity = { ok, ms: +(performance.now() - t0).toFixed(2), ...D.last, buildings: hand.plan.stats.buildings, signs: hand.plan.stats.signs };
+    // (what the city sounds like from here: the ear's place and axes in the port's frame, the clock and the hour, the city's life; src/audio/city-ear.js, read by the flight's sound each frame; weather is o.post.wet until a weather source exists)
+    this.cityEar = { plan: hand.plan, life: lifeOf(hand.plan), t: hand.time, hour: hand.hour, e: hand.cam.e, f: hand.cam.f, r: hand.cam.r, u: hand.cam.u, air: near.body.atmosphere === 'thin' ? 0.8 : 1, rain: o.post.wet || 0, at: performance.now() };
     // (the city's life: its traffic, trains, people, flyers, ships and blimps as boxes in one more instanced draw; o.post.cityLife === false leaves it out)
     this.stats.gpuCityLife = null;
     const LD = ok && o.post.cityLife !== false ? gpuCityLife() : null;

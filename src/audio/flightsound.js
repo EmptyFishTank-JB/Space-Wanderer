@@ -17,6 +17,7 @@ import { PlanetScore } from './planet-score.js';
 import { MiningRingsScore } from './mining-rings-score.js';
 import { MiningScoreV2 } from './improved/mining-v2.js';
 import { SirensScore } from './sirens-score.js';
+import { CitySound } from './city-sound.js';
 
 /** The composed scores the music director (music-director.js) can play, by their levels.js ids (Unbounded is the original, not the improved one). */
 export const DIRECTED_SCORES = { 'score-cosmic': CosmicScore, 'score-horizon': HorizonScore, 'score-planet': PlanetScore, 'score-mining-rings': MiningRingsScore, 'improved-score-mining': MiningScoreV2, sirens: SirensScore };
@@ -79,11 +80,23 @@ export class FlightAudio {
 
   set(p, v) { p.setTargetAtTime(v, this.ctx.currentTime, TC); }
 
+  /**
+   * The city's sound (city-sound.js), once a frame: `ear` is what the renderer saw (render-post.js cityEar: the ear in the city's frame, the clock and the hour, the city's life) or null where no city
+   * is near, `cabin` whether the player is shut in a cockpit. It plays through the ambience channel (under its slider), and takes the music down a little in dense streets (the duck, 0..0.34).
+   */
+  city(ear, dt, cabin = false) {
+    if (!this.ctx) return;
+    if (!this.citySound) { if (!ear) return; this.citySound = new CitySound(this.ctx, this.bus.ambience); }
+    this.citySound.update(ear ? { ...ear, cabin } : null, dt);
+    const want = ear ? this.citySound.info.duck || 0 : 0; this.duck = (this.duck || 0) + (want - (this.duck || 0)) * Math.min(1, dt * (want > (this.duck || 0) ? 0.7 : 0.35)); // (in slowly, out slower: the music does not pump)
+    this.set(this.bus.music.gain, gainOf(this.levels.music) * (1 - this.duck));
+  }
+
   /** The channels' levels (volume.js: { music, effects, ambience }, percent), at once, whether attached yet or not. */
   setLevels(levels) {
     this.levels = { ...this.levels, ...levels };
     if (!this.ctx) return;
-    for (const ch of ['music', 'effects', 'ambience']) this.set(this.bus[ch].gain, gainOf(this.levels[ch]));
+    for (const ch of ['music', 'effects', 'ambience']) this.set(this.bus[ch].gain, gainOf(this.levels[ch]) * (ch === 'music' ? 1 - (this.duck || 0) : 1));
   }
 
   /**
