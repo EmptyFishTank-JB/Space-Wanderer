@@ -19,7 +19,7 @@ test('every port of a system: the first of each as before, more in a busier one,
     const st0 = stationIn(seed, id, data.space), b0 = baseIn(seed, id, data.space);
     if (st0) assert.deepEqual(sts[0], st0, 'the first station as it always was');
     if (b0) assert.deepEqual(bs[0], b0, 'the first settlement as it always was');
-    assert.ok(id === 'real:sol' || (sts.length <= 4 && bs.filter((b) => !b.ocean).length <= 4)); // (an ocean station, a water world's port, comes on top of the settlements) // (Sol's ports are placed by hand: five stations)
+    assert.ok(id === 'real:sol' || (sts.length <= 4 && bs.filter((b) => !b.ocean && !b.city).length <= 4)); // (the city: Port Merrow on Tamsin, authored.js, comes on top of the generated settlements in Mavis 1102's system); // (an ocean station, a water world's port, comes on top of the settlements) // (Sol's ports are placed by hand: five stations)
     if (who.outpost) { assert.ok(sts.length <= 1, 'an outpost has its one station'); assert.ok(bs.length <= 1); }
     const all = [...sts, ...bs];
     assert.equal(new Set(all.map((p) => p.id)).size, all.length, 'ids their own');

@@ -10,6 +10,7 @@
 // derived from the galaxy seed except what the voyage did (the state).
 import { hrng, starById, neighbors, dist3, systemName, nearestStar, starVariant } from './galaxy.js';
 import { getSystem, authoredSystemAt } from './system.js';
+import { authoredBase } from './authored.js';
 import { rand, range, int, chance, pick } from '../sim/rng.js';
 import { clamp } from '../sim/util.js';
 import { emit } from '../sim/events.js';
@@ -108,7 +109,7 @@ export function baseIn(seed, starId, space) {
     const st = hrng(seed, 'base', starId);
     if (rand(st) < 0.55) {
       const sys = getSystem(seed, starId, space);
-      const site = sys.bodies.find((b) => b.landable && b.kind !== 'belt' && b.gravity > 0.1 && b.gravity < 1.6 && b.a < 4000);
+      const site = sys.bodies.find((b) => !b.authored && b.landable && b.kind !== 'belt' && b.gravity > 0.1 && b.gravity < 1.6 && b.a < 4000); // (authored: a world put in by hand is no site for a generated base: saved games stay where they were)
       if (site) base = { id: `base:${starId}`, starId, body: site.id, faction: who.faction, kind: 'base', name: `${pick(st, FOUNDERS)} ${pick(st, BASE_SUFFIX)}`, system: sys.name, world: site.name };
     }
   }
@@ -134,7 +135,7 @@ export function stationsIn(seed, starId, space) {
   if (first && who && !who.outpost) {
     const st = hrng(seed, 'stations', starId), sys = getSystem(seed, starId, space);
     const n = Math.min(4, 1 + Math.floor((who.pop || 0) * 2.6 + rand(st) * 0.9));
-    const hosts = sys.bodies.filter((b) => (b.kind === 'planet' || b.kind === 'moon') && b.radius > 0 && b.id !== first.body && reachOf(sys, b) < 4000)
+    const hosts = sys.bodies.filter((b) => b.authored !== 'tamsin' && (b.kind === 'planet' || b.kind === 'moon') && b.radius > 0 && b.id !== first.body && reachOf(sys, b) < 4000) // (Tamsin is no host for a generated station: they stay where they were)
       .sort((a, c) => (c.type === 'gas_giant') - (a.type === 'gas_giant') || c.radius - a.radius);
     const names = new Set([first.name]);
     for (let k = 2; k <= n; k++) {
@@ -164,7 +165,7 @@ export function basesIn(seed, starId, space) {
   if (who && !who.outpost) {
     const st = hrng(seed, 'bases', starId), sys = getSystem(seed, starId, space);
     const n = Math.min(3, Math.floor((who.pop || 0) * 3.4 + rand(st) * 0.9));
-    const sites = sys.bodies.filter((b) => b.landable && b.kind !== 'belt' && b.gravity > 0.1 && b.gravity < 1.6 && reachOf(sys, b) < 4000);
+    const sites = sys.bodies.filter((b) => b.authored !== 'tamsin' && b.landable && b.kind !== 'belt' && b.gravity > 0.1 && b.gravity < 1.6 && reachOf(sys, b) < 4000);
     const names = new Set(out.map((b) => b.name));
     for (let k = 2; k <= n + 1 && sites.length; k++) {
       const site = sites[(k - 1 + (first ? 0 : 1)) % sites.length];
@@ -180,6 +181,8 @@ export function basesIn(seed, starId, space) {
       out.push({ id: `base:${starId}:ocean`, starId, body: sea.id, faction: who.faction, kind: 'base', ocean: true, name: `${pick(so, FOUNDERS)} ${pick(so, OCEAN_SUFFIX)}`, system: sys.name, world: sea.name });
     }
   }
+  const city = who && !who.outpost && authoredBase(seed, starId, space, who); // (Port Merrow on Tamsin, in Mavis 1102's system: after the generated ones, so theirs stay)
+  if (city) out.push(city);
   if (basesCache.size > 200) basesCache.delete(basesCache.keys().next().value);
   basesCache.set(key, out);
   return out;

@@ -51,6 +51,8 @@ import { cloudShadeField } from './gpu-clouds.js';
 import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
 import { gpuFx } from './gpu-fx-draw.js';
 import { gpuProps } from './gpu-props-draw.js';
+import { gpuCity } from './gpu-city-draw.js';
+import { cityHand } from '../city/site.js';
 import { planProps } from './trackside.js';
 import { planGround, canDrawGround } from './gpu-ground.js';
 import { gpuGround } from './gpu-ground-draw.js';
@@ -969,6 +971,22 @@ export class GraphicsRenderer extends SpaceRenderer {
     const R = this.R, t0 = performance.now(), plan = planProps(h.P, { eye: h.eye, f: h.f, r: h.r, u: h.u, W: R.w, H: R.h, focal: R.focal, lit: h.lit, arm: h.arm, sea: h.sea });
     const ok = D.drawProps(R, plan, h);
     this.stats.gpuProps = { triangles: plan.tris, draws: ok ? D.last.draws : 0, instances: plan.placed, placed: plan.placed, culled: plan.culled, byLevel: plan.byLevel, ms: +(performance.now() - t0).toFixed(2), ok, bytes: D.last.bytes };
+    return ok;
+  }
+  /**
+   * A settled world's city (src/city/, gpu-city-draw.js) near the eye: the card's alone (the processor draws none), one instanced draw a visible tile in the one GPU frame, after the
+   * models and the trackside pieces. this.stats.gpuCity: { ok, ms, draws, tris, instances, tiles, culled, bytes (records sent: the first frame only), buildings, signs }. False where there is no city near, the
+   * card is not the frame or it fails: nothing is drawn.
+   */
+  cityOnCard(o, near) {
+    this.stats.gpuCity = null;
+    const D = o.post && o.post.gpu && near && near.body && o.scene.bases ? gpuCity() : null;
+    if (!D) return false;
+    const hand = cityHand(o, near.body, this.R);
+    if (!hand) return false;
+    this.flushLayers();
+    const t0 = performance.now(), ok = D.drawCity(this.R, hand.plan, hand);
+    this.stats.gpuCity = { ok, ms: +(performance.now() - t0).toFixed(2), ...D.last, buildings: hand.plan.stats.buildings, signs: hand.plan.stats.signs };
     return ok;
   }
   /**

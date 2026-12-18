@@ -1,0 +1,268 @@
+[
+ {
+  "name": "night",
+  "ms": 82.7,
+  "city": {
+   "ok": true,
+   "ms": 0.9,
+   "draws": 228,
+   "tris": 22116,
+   "instances": 1843,
+   "bytes": 0,
+   "tiles": 228,
+   "culled": 19,
+   "buildings": 7645,
+   "signs": 3109
+  },
+  "frame": {
+   "readbacks": 2,
+   "uploads": 3,
+   "passes": 6,
+   "tail": true
+  },
+  "ground": {
+   "ok": true,
+   "reason": ""
+  },
+  "sunEl": -0.501,
+  "median": 58.5,
+  "without": {
+   "median": 37.1,
+   "frame": {
+    "readbacks": 2,
+    "uploads": 3,
+    "passes": 5,
+    "tail": true
+   }
+  }
+ },
+ {
+  "name": "dusk",
+  "ms": 49.5,
+  "city": {
+   "ok": true,
+   "ms": 0.7,
+   "draws": 228,
+   "tris": 22116,
+   "instances": 1843,
+   "bytes": 0,
+   "tiles": 228,
+   "culled": 19,
+   "buildings": 7645,
+   "signs": 3109
+  },
+  "frame": {
+   "readbacks": 1,
+   "uploads": 2,
+   "passes": 4,
+   "tail": true
+  },
+  "ground": {
+   "ok": true,
+   "reason": ""
+  },
+  "sunEl": -0.029,
+  "median": 47,
+  "without": {
+   "median": 42,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 3,
+    "tail": true
+   }
+  }
+ },
+ {
+  "name": "day",
+  "ms": 47,
+  "city": {
+   "ok": true,
+   "ms": 0.7,
+   "draws": 228,
+   "tris": 22116,
+   "instances": 1843,
+   "bytes": 0,
+   "tiles": 228,
+   "culled": 19,
+   "buildings": 7645,
+   "signs": 3109
+  },
+  "frame": {
+   "readbacks": 1,
+   "uploads": 2,
+   "passes": 4,
+   "tail": true
+  },
+  "ground": {
+   "ok": true,
+   "reason": ""
+  },
+  "sunEl": 0.551,
+  "median": 52,
+  "without": {
+   "median": 34.1,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 3,
+    "tail": true
+   }
+  }
+ },
+ {
+  "name": "street",
+  "ms": 45.8,
+  "city": {
+   "ok": true,
+   "ms": 0.7,
+   "draws": 96,
+   "tris": 20712,
+   "instances": 1726,
+   "bytes": 0,
+   "tiles": 96,
+   "culled": 151,
+   "buildings": 7645,
+   "signs": 3109
+  },
+  "frame": {
+   "readbacks": 1,
+   "uploads": 2,
+   "passes": 3,
+   "tail": true
+  },
+  "ground": {
+   "ok": true,
+   "reason": ""
+  },
+  "sunEl": -0.501,
+  "median": 45.4,
+  "without": {
+   "median": 24,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 2,
+    "tail": true
+   }
+  }
+ },
+ {
+  "name": "sign",
+  "ms": 47.8,
+  "city": {
+   "ok": true,
+   "ms": 0.9,
+   "draws": 76,
+   "tris": 15996,
+   "instances": 1333,
+   "bytes": 0,
+   "tiles": 76,
+   "culled": 171,
+   "buildings": 7645,
+   "signs": 3109
+  },
+  "frame": {
+   "readbacks": 1,
+   "uploads": 2,
+   "passes": 3,
+   "tail": true
+  },
+  "ground": {
+   "ok": true,
+   "reason": ""
+  },
+  "sunEl": -0.501,
+  "median": 43.1,
+  "without": {
+   "median": 25.7,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 2,
+    "tail": true
+   }
+  }
+ },
+ {
+  "name": "signAlien",
+  "ms": 44,
+  "city": {
+   "ok": true,
+   "ms": 0.6,
+   "draws": 62,
+   "tris": 18552,
+   "instances": 1546,
+   "bytes": 0,
+   "tiles": 62,
+   "culled": 185,
+   "buildings": 7645,
+   "signs": 3109
+  },
+  "frame": {
+   "readbacks": 1,
+   "uploads": 2,
+   "passes": 3,
+   "tail": true
+  },
+  "ground": {
+   "ok": true,
+   "reason": ""
+  },
+  "sunEl": -0.501,
+  "median": 42.5,
+  "without": {
+   "median": 23.8,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 2,
+    "tail": true
+   }
+  }
+ },
+ {
+  "name": "signAlienTranslated",
+  "ms": 46,
+  "city": {
+   "ok": true,
+   "ms": 0.7,
+   "draws": 62,
+   "tris": 18552,
+   "instances": 1546,
+   "bytes": 0,
+   "tiles": 62,
+   "culled": 185,
+   "buildings": 7645,
+   "signs": 3109
+  },
+  "frame": {
+   "readbacks": 1,
+   "uploads": 2,
+   "passes": 3,
+   "tail": true
+  },
+  "ground": {
+   "ok": true,
+   "reason": ""
+  },
+  "sunEl": -0.501,
+  "median": 43.3,
+  "without": {
+   "median": 24,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 2,
+    "tail": true
+   }
+  }
+ },
+ {
+  "name": "orbit",
+  "ms": 0,
+  "city": null,
+  "median": 0,
+  "without": null
+ }
+]
