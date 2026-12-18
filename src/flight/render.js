@@ -447,7 +447,7 @@ export class SpaceRenderer {
     for (const m of bent) this.model(m, o);
     this.exotic(o);
     const stations = scene.stations || (scene.station ? [scene.station] : []);
-    this.rocksDone = false; this.stats.gpuScene = null; this.stats.gpuModels = null; this.stats.gpuProps = null; this.stats.gpuCity = null;
+    this.rocksDone = false; this.stats.gpuScene = null; this.stats.gpuModels = null; this.stats.gpuProps = null; this.stats.gpuCity = null; this.stats.gpuCityLife = null; this.stats.gpuCityLife = null;
     // (the graphics card, where it's chosen, draws all the stations, ships and rocks in one pass: render-post.js sceneOnCard; a black hole's lens bending some of them keeps them here)
     if (bent.length || !this.sceneOnCard(o, stations, rest)) {
       for (const st of stations) this.station(o, st); // (each of the system's: the near one in full, the rest specks)
