@@ -150,7 +150,7 @@ const START = {
   },
   fa(e) {
     const a = fa(), b = playBus();
-    viaBus(a, b, () => a.play(e.how.name, { k: e.how.k ?? 1, size: e.how.size ?? 60 }));
+    viaBus(a, b, () => a.play(e.how.name, { k: e.how.k ?? 1, size: e.how.size ?? 60, snap: e.how.snap ?? 0 }));
     return b;
   },
   thunder(e) {

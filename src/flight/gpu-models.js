@@ -25,7 +25,8 @@ import { turnMatrix, turned, turnAbout, gearPose, gearPoint, gearDir } from '../
 import { posePoly, groupMoves } from '../vehicles/cockpit.js';
 import { hullPosePoly, hullGroupMoves } from '../vehicles/boarding.js';
 import { NEAR } from '../walk/raster.js';
-import { faunaFade, SPECIES } from './fauna.js';
+import { faunaFade, SPECIES, KNOCKBELL } from './fauna.js';
+import { skinEntry, skinLod, writeSkin } from './gpu-skin.js';
 import { beastMesh } from './gpu-last.js';
 
 // ───────── what the processor and the card share ─────────
@@ -426,13 +427,30 @@ export function posedParts(entry, m) {
   return { excl, polys: out };
 }
 
-/** A dynamic stream of posed polygons: { verts, table, nVerts, nPolys }, each polygon's vertices tagged with its instance's slot. */
+/**
+ * A dynamic stream of posed polygons: { verts, table, nVerts, nPolys }, each polygon's vertices tagged with its instance's slot. The list's items are
+ * { p, slot } (a polygon) or { skin: { entry, state }, slot } (a creature whose body bends, gpu-skin.js: its rest records copied and posed each frame, a
+ * block of them at a multiple of a row's polygons). With creatures in it the arrays are kept between frames and grown, not made new (the stream is
+ * megabytes), and are views of what was used.
+ */
+const scratch = { verts: new Float32Array(0), table: new Float32Array(0) };
 export function bakeDynamic(list, env) {
-  const cuts = list.map((d) => trianglesOf(d.p)), nv = cuts.reduce((n, t) => n + t.length, 0) * 3;
-  const rec = new Float32Array(Math.max(1, Math.ceil(list.length / Math.floor(ROW / PT))) * ROW * 4), verts = new Float32Array(nv * VERT);
+  const polys = list.filter((d) => d.p), skins = list.filter((d) => d.skin), per = Math.floor(ROW / PT);
+  const cuts = polys.map((d) => trianglesOf(d.p)), nvP = cuts.reduce((n, t) => n + t.length, 0) * 3;
+  let nPolys = polys.length;
+  const bases = skins.map((d) => { nPolys = Math.ceil(nPolys / per) * per; const b = nPolys; nPolys += d.skin.entry.nPolys; return b; });
+  const rows = Math.max(1, Math.ceil(nPolys / per)), nv = nvP + skins.reduce((n, d) => n + d.skin.entry.nVerts, 0);
+  let rec, verts;
+  if (skins.length) {
+    if (scratch.table.length < rows * ROW * 4) scratch.table = new Float32Array(Math.ceil(rows * 1.5) * ROW * 4);
+    if (scratch.verts.length < nv * VERT) scratch.verts = new Float32Array(Math.ceil(nv * 1.5) * VERT);
+    rec = scratch.table.subarray(0, rows * ROW * 4); verts = scratch.verts.subarray(0, nv * VERT);
+    rec.fill(0, 0, Math.ceil(polys.length / per) * ROW * 4);
+  } else { rec = new Float32Array(rows * ROW * 4); verts = new Float32Array(nv * VERT); }
   let k = 0;
-  list.forEach((d, i) => { writeRecord(d.p, env, rec, recordAt(i), 0); k += writeVerts(cuts[i], i, d.slot, verts, k); });
-  return { verts, table: rec, nVerts: nv, nPolys: list.length };
+  polys.forEach((d, i) => { writeRecord(d.p, env, rec, recordAt(i), 0); k += writeVerts(cuts[i], i, d.slot, verts, k); });
+  skins.forEach((d, i) => { k += writeSkin(d.skin.entry, d.skin.state, d.slot, bases[i], verts, k, rec); });
+  return { verts, table: rec, nVerts: nv, nPolys };
 }
 
 // ───────── the scene: what goes in the card's one pass ─────────
@@ -477,7 +495,7 @@ export function boxOf(I, radius, view) {
  * or null where nothing is for the card.
  */
 export function planScene(store, o, env) {
-  const { view } = env, items = [], cpu = [], on = [], cpuStations = [];
+  const { view } = env, items = [], cpu = [], on = [], cpuStations = [], skins = [];
   store.frame();
   const TS = o.track ? store.trackFor(o.track.key) : (store.endTrack(), null); // (a race's track: its pieces' meshes are the track store's, kept for the race)
   for (const st of env.stations || []) {
@@ -488,6 +506,8 @@ export function planScene(store, o, env) {
   for (const m of env.models || []) {
     const I = modelInstance(m, o, env);
     if (!I) { cpu.push(m); continue; }
+    // the Blender Knockbell (src/fauna/, gpu-skin.js): its body bends, so it is posed each frame into the dynamic stream rather than drawn as a mesh as it stands
+    if (m.mesh === 'fauna' && m.kb && m.sp === 'knockbell' && !KNOCKBELL.procedural) { skins.push({ I, m }); on.push(m); continue; }
     const s = meshOf(m, env.M);
     if (!s) { cpu.push(m); continue; }
     items.push({ I, m, entry: TS && TRACK_MESHES.has(m.mesh) ? TS.partOf(s.src) : store.mesh(s.unique ? `${s.label}#${store.uid(s.src)}` : s.label, s.src, s.kind) });
@@ -511,11 +531,19 @@ export function planScene(store, o, env) {
   // the herds' beasts and a cockpit (GPU stage 5g): instances of meshes made once, handed over by the renderer (env.beasts: gpu-last.js herdBeasts; env.cockpit: [{ id, which, polys, I }])
   for (const b of env.beasts || []) items.push({ I: b.I, entry: store.mesh(`herd:${b.step}`, beastMesh(b.step)) });
   for (const c of env.cockpit || []) items.push({ I: c.I, entry: store.mesh(`cockpit:${c.id}:${c.which}`, c.polys) });
+  // the creatures that are posed (gpu-skin.js): the nearest tall ones at the full level, the rest the light one; drawn opaque (the haze's fade is for the shapes that are meshes)
+  skins.sort((a, b) => a.I.dm - b.I.dm);
+  skins.forEach((it, rank) => {
+    const px = (view.FOCAL * SPECIES[it.m.sp].size) / Math.max(1, it.I.dm);
+    it.I.fade = 0;
+    items.push({ I: it.I, m: it.m, entry: skinEntry(store, skinLod(px, rank)), skin: { state: it.m.kb } });
+  });
   if (!items.length) return null;
   const nRocks = items.filter((it) => it.I.mode === MODE.rock).length;
   // instanced by mesh: the instances of one mesh together, their slots in order
   const by = new Map(), byF = new Map(); // (the faded creatures' own groups: drawn after, mixed in)
-  for (const it of items) { const B = it.I.fade > 0 ? byF : by; if (!B.has(it.entry)) B.set(it.entry, []); B.get(it.entry).push(it); }
+  const skinned = items.filter((it) => it.skin);
+  for (const it of items) { if (it.skin) continue; const B = it.I.fade > 0 ? byF : by; if (!B.has(it.entry)) B.set(it.entry, []); B.get(it.entry).push(it); }
   const draws = [], dyn = [], inst = new Float32Array(instFloats(items.length));
   let slot = 0, polys = 0, box = null;
   const join = (b) => { if (!b) return; box = box ? [Math.min(box[0], b[0]), Math.min(box[1], b[1]), Math.max(box[2], b[2]), Math.max(box[3], b[3])] : b; };
@@ -530,7 +558,15 @@ export function planScene(store, o, env) {
     }
     if (slot > first) draws.push({ entry, first, count: slot - first, faded });
   }
-  if (!draws.length) return null;
+  for (const it of skinned) {
+    const b = boxOf(it.I, it.entry.radius, view);
+    if (!b) continue; // (behind the eye)
+    it.I.excl = 0;
+    packInstance(it.I, inst, instAt(slot));
+    dyn.push({ skin: { entry: it.entry, state: it.skin.state }, slot });
+    slot++; polys += it.entry.nPolys; join(b);
+  }
+  if (!draws.length && !dyn.length) return null;
   return { view, t: o.t || 0, draws, inst, n: slot, dyn, box, polys, px: (box[2] - box[0] + 1) * (box[3] - box[1] + 1), cpu, cpuStations, on, nRocks, last: (env.beasts && env.beasts.length) || (env.cockpit && env.cockpit.length) ? { beasts: (env.beasts || []).length, cockpit: (env.cockpit || []).length } : null, phases: phasesOf(o.t || 0), track: TS ? { stats: track, parts: TS.parts.size, bytes: TS.bytes, tris: TS.tris, bakes: TS.bakes } : null };
 }
 

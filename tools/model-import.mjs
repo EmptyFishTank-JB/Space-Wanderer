@@ -15,6 +15,8 @@
 // pilots, each in three levels: <name>.json, <name>-lod1.json, <name>-lod2.json; assets/models/COCKPIT_HANDOVER.md) gets those packed too, as
 // src/vehicles/data/<id>-cockpit.js and <id>-pilot-m.js, <id>-pilot-f.js (importCockpit, importPilot below).
 //
+// A folder whose geometry.json says assetType "fauna" (a creature: assets/fauna/<id>/ or assets/models/<id>/, with bones, morphs and motion) is packed
+// by tools/fauna-import.mjs as src/fauna/data/<id>.js instead; with no names given this scans assets/fauna/ too.
 // A folder whose geometry.json says assetType "track" is a tube track (track.json, geometry.json, materials.json, textures/): it is checked and
 // packed by tools/track-import.mjs as src/tracks/data/<id>.js instead (assets/models/README.md, "Tracks"; the README, "Importing a track").
 import fs from 'node:fs';
@@ -22,6 +24,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { importTrack } from './track-import.mjs';
+import { importFaunaTo } from './fauna-import.mjs';
 import { decodePng } from './png.mjs';
 import { pack } from '../src/walk/raster.js';
 
@@ -465,9 +468,11 @@ export function assetTypeOf(dir) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const dirs = path.join(root, 'assets', 'models');
-  const ids = process.argv.length > 2 ? process.argv.slice(2) : fs.readdirSync(dirs).filter((d) => fs.existsSync(path.join(dirs, d, 'geometry.json')) || fs.existsSync(path.join(dirs, d, 'track.json')));
+  const faunaDirs = path.join(root, 'assets', 'fauna'), has = (d, id) => fs.existsSync(path.join(d, id, 'geometry.json')) || fs.existsSync(path.join(d, id, 'track.json'));
+  const ids = process.argv.length > 2 ? process.argv.slice(2) : [...new Set([...fs.readdirSync(dirs).filter((d) => has(dirs, d)), ...(fs.existsSync(faunaDirs) ? fs.readdirSync(faunaDirs).filter((d) => has(faunaDirs, d)) : [])])];
   for (const id of ids) {
-    const dir = path.join(dirs, id), kind = assetTypeOf(dir);
+    const dir = has(dirs, id) || !has(faunaDirs, id) ? path.join(dirs, id) : path.join(faunaDirs, id), kind = assetTypeOf(dir); // (a creature's folder may be under assets/fauna/)
+    if (kind === 'fauna') { importFaunaTo(id, dir); continue; }
     if (kind === 'track') {
       const { src, track, warnings } = importTrack(id, dir);
       const out = path.join(root, 'src', 'tracks', 'data', `${id}.js`);

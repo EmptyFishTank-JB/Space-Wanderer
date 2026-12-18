@@ -3812,7 +3812,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (session.target && session.target.startsWith('fauna:')) keep.push(session.target.slice(6));
       faunaStep(pop, sc, giant, fixed(W(session[flying] || session.ship).p), session.t, sc.mt, keep);
       session.fauna = faunaNear(sc, giant, fixed(from), session.t, session.seed, sc.mt, pop).filter((m) => !gone.has(m.id));
-      for (const m of session.fauna) out.push(m.sp === 'glint' ? { mesh: 'speck', p: m.p, glint: m.glint } : { id: `fauna:${m.id}`, mesh: 'fauna', sp: m.sp, p: m.p, f: m.f, r: m.r, u: m.u, frame: m.frame, amb: m.sp === 'knockbell' ? 0.35 : m.sp === 'glintAdult' ? 0.6 : 0.5 });
+      for (const m of session.fauna) out.push(m.sp === 'glint' ? { mesh: 'speck', p: m.p, glint: m.glint } : { id: `fauna:${m.id}`, mesh: 'fauna', sp: m.sp, p: m.p, f: m.f, r: m.r, u: m.u, frame: m.frame, kb: m.kb, amb: m.sp === 'knockbell' ? 0.35 : m.sp === 'glintAdult' ? 0.6 : 0.5 });
     } else session.fauna = [];
     for (const h of session.hooks || []) {
       const w = W(session.ship), N = v3.norm(v3.add(v3.add(v3.mul(w.f, h.n[0]), v3.mul(w.r, h.n[1])), v3.mul(w.u, h.n[2]))), f0 = Math.abs(v3.dot(N, w.f)) < 0.9 ? w.f : w.u;
@@ -5744,14 +5744,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       else if (sh.mode === 'landed' && lastMode === 'normal') sound.play('gear');
       lastMode = sh.mode;
     }
-    // a Vesper Ray's contact call, now and then, from the nearest calling within a couple of km; a Knockbell's double
-    // knock, through the hull, from one within a few hundred meters
+    // a Vesper Ray's contact call, now and then, from the nearest calling within a couple of km; a Knockbell's knock (each
+    // of its two snaps), through the hull, from one within a few hundred meters
     if (session.fauna && session.fauna.length) {
       const calls = (sp) => session.fauna.filter((r) => r.sp === sp && r.calling).map((r) => ({ r, d: faunaDist(r, here) })).sort((a, b) => a.d - b.d)[0];
       const cl = calls('vesper'), key = cl && `${cl.r.group}:${Math.floor(session.t / 11)}`;
       if (cl && cl.d < 2.5 && session.rayHeard !== key) { session.rayHeard = key; sound.play('rayCall', { k: Math.min(1, 0.25 + 0.6 / Math.max(0.1, cl.d)) }); }
       const kb = calls('knockbell'), kkey = kb && `${kb.r.id}:${kb.r.callAt}`;
-      if (kb && kb.d < 0.6 && session.knockHeard !== kkey) { session.knockHeard = kkey; sound.play('knock', { k: Math.min(1, 0.2 + 0.08 / Math.max(0.02, kb.d)) }); }
+      // (the Knockbell's knock is its two snaps, shut then open, a second apart: one sound each, the second softer; the archived procedural one has the old pair in one)
+      if (kb && kb.d < 0.6 && session.knockHeard !== kkey) { session.knockHeard = kkey; sound.play('knock', { k: Math.min(1, 0.2 + 0.08 / Math.max(0.02, kb.d)), snap: kb.r.knock ? kb.r.knock.kind : 0 }); }
     }
     // thunder from the storm's bolts round you, each heard as its own channel lay (lightning.js)
     if (renderer.thunder && renderer.thunder.length) { for (const th of renderer.thunder) sound.thunder(th, { inside: flying !== 'suit' }); renderer.thunder.length = 0; }

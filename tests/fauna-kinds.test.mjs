@@ -7,7 +7,8 @@ import { mavisAt } from '../src/space/authored.js';
 import { systemScene, v3, latLon, atLatLon } from '../src/flight/world3d.js';
 import { aerostatsOf } from '../src/flight/aerostat.js';
 import { sampleAir, weatherOf, PA_PER_BAR } from '../src/flight/atmosphere.js';
-import { SPECIES, faunaGroupsNear, faunaNear, membersOf, keelhookMesh, knockbellMesh, gripStep, HOOK, FLAP_FRAMES, faunaPop, faunaStep, faunaRng } from '../src/flight/fauna.js'; // (edited: the roaming spawns' population)
+import { SPECIES, faunaGroupsNear, faunaNear, membersOf, keelhookMesh, gripStep, HOOK, FLAP_FRAMES, faunaPop, faunaStep, faunaRng, KNOCKBELL } from '../src/flight/fauna.js'; // (edited: the roaming spawns' population; and KNOCKBELL, the archive's switch)
+import { knockbellMesh, knockbellOpen } from '../src/flight/fauna/archive/knockbell-procedural.js'; // (edited: the procedural Knockbell is archived; these tests keep checking it there)
 // (edited for the roaming spawns: a population stepped once where you are, seeded, as a session's would be)
 const popAt = (sc, mavis, P, mt = 0, pop = faunaPop(faunaRng(5))) => { faunaStep(pop, sc, mavis, P, mt, mt); return pop; };
 
@@ -52,10 +53,13 @@ test('the Keelhooks keep to the storm: riding its wind, found wherever it is now
 });
 
 test('a Knockbell calls with a double knock on its own beat', () => {
-  const { mavis } = setup(), g = { id: 'knockbell:t', sp: 'knockbell', n: [1, 0, 0], altKm: -100, size: 3, seed: 99 };
-  const calls = new Set();
-  for (let t = 0; t < 40; t += 0.25) for (const m of membersOf(mavis, g, t)) if (m.calling) calls.add(`${m.id}:${m.callAt}`);
-  assert.ok(calls.size >= 3 * 3, `${calls.size}`);
+  KNOCKBELL.procedural = true; // (edited: the archived procedural Knockbell is the one with this call; the Blender one's knock is tests/knockbell-model.test.mjs)
+  try {
+    const { mavis } = setup(), g = { id: 'knockbell:t', sp: 'knockbell', n: [1, 0, 0], altKm: -100, size: 3, seed: 99 };
+    const calls = new Set();
+    for (let t = 0; t < 40; t += 0.25) for (const m of membersOf(mavis, g, t)) if (m.calling) calls.add(`${m.id}:${m.callAt}`);
+    assert.ok(calls.size >= 3 * 3, `${calls.size}`);
+  } finally { KNOCKBELL.procedural = false; }
 });
 
 test('their shapes: a Keelhook some 3 m long, its claws opening; a Knockbell 4 m long, a pinecone shut, caps open', () => {
@@ -69,7 +73,7 @@ test('their shapes: a Keelhook some 3 m long, its claws opening; a Knockbell 4 m
 });
 
 test('a Knockbell snaps shut twice for its double knock, then opens slowly to feed', async () => {
-  const { knockbellOpen } = await import('../src/flight/fauna.js');
+  // (edited: knockbellOpen is imported from the archive, above)
   assert.equal(knockbellOpen(0), 1);
   assert.ok(knockbellOpen(0.12) < 0.02 && knockbellOpen(0.26) > 0.3 && knockbellOpen(0.38) < 0.02, 'shut, a crack, shut');
   assert.ok(knockbellOpen(1.5) > 0.1 && knockbellOpen(1.5) < 0.8, 'opening');

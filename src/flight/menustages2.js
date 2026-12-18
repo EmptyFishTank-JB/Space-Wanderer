@@ -238,7 +238,7 @@ export function stageMavisDeep(space, S = DEEP_SHOT) {
     id: 'mavisdeep', seed: MW1_SEED, scene, st: null, giant, base, drift: { period: 120, side: 0.04, rise: 0.012, dolly: 0.05, pan: 0.015 }, fps: 8, wt0: 0, wtRate: 1, pop, shot: S,
     models(t, cam) {
       const out = [];
-      for (const m of faunaNear(scene, giant, fixed(cam.p), t, scene.seed, scene.mt, pop)) out.push({ id: `fauna:${m.id}`, mesh: 'fauna', sp: m.sp, p: m.p, f: m.f, r: m.r, u: m.u, frame: m.frame, amb: 0.35 });
+      for (const m of faunaNear(scene, giant, fixed(cam.p), t, scene.seed, scene.mt, pop)) out.push({ id: `fauna:${m.id}`, mesh: 'fauna', sp: m.sp, p: m.p, f: m.f, r: m.r, u: m.u, frame: m.frame, kb: m.kb, amb: 0.35 });
       return out;
     },
   };

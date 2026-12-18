@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Knockbell (dev)</title>
+  <style>
+    body { margin: 0; padding: 12px 16px; background: #0b0c10; color: #cfe3dc; font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+    h1 { font-size: 13px; margin: 0 0 6px; color: #6fd3b5; }
+    p { color: #7d8f8a; max-width: 900px; }
+    canvas { image-rendering: pixelated; display: block; max-width: 100%; }
+  </style>
+  <script type="module" src="backbar.js"></script>
+</head>
+<body>
+  <h1>The Knockbell, on the graphics card</h1>
+  <p>The Blender Knockbell (src/fauna/) in Mavis 1102's lower clouds (menu scene "the deep"), drawn by the flight renderer with the models' pass on the card.
+  <code>?pose=open|shut|mid|group</code>, <code>&amp;t=</code> the clock (mid: a moment in the knock cycle), <code>&amp;scale=3</code> the render scale, <code>&amp;shot=1</code> the canvas alone.
+  <code>window.knockbellShot()</code> draws it; <code>window.knockbellStats()</code> says what the card did.</p>
+  <canvas id="c"></canvas>
+<script type="module">
+import { loadData } from '../src/load.js';
+import { GraphicsRenderer } from '../src/flight/render-post.js';
+import { gpuDecide } from '../src/render/gpu/context.js';
+import { gpuModels } from '../src/flight/gpu-models-draw.js';
+import { COST } from '../src/flight/gpu-models.js';
+import { driftCam } from '../src/flight/menustages.js';
+import { stageMavisDeep, DEEP_SHOT } from '../src/flight/menustages2.js';
+import { skyFor } from '../src/render/sky.js';
+import { v3 } from '../src/flight/world3d.js';
+import { W as W0, H as H0 } from '../src/render/gfx.js';
+import { knockbellState } from '../src/fauna/knockbell-motion.js';
+import { restState } from '../src/fauna/knockbell-pose.js';
+
+const q = new URLSearchParams(location.search), pose = q.get('pose') || 'group', scale = +(q.get('scale') || 3), T = +(q.get('t') || 3);
+const data = await loadData();
+const decision = gpuDecide('gpu', location.search);
+// (the deep of Mavis 1102: menu scene 9's sky, air and camera)
+const S = stageMavisDeep(data.space, DEEP_SHOT);
+const sky0 = skyFor(S.seed, S.scene.sys, data.space), sky = S.skyOf ? S.skyOf(sky0) : sky0;
+const R = new GraphicsRenderer(), canvas = document.getElementById('c');
+canvas.width = Math.round(W0 * scale); canvas.height = Math.round(H0 * scale);
+canvas.style.width = `${canvas.width / (scale > 1 ? 1 : 1)}px`;
+if (q.get('shot')) { document.body.style.cssText = 'margin:0;padding:0'; document.querySelectorAll('h1,p').forEach((e) => e.remove()); }
+/** A creature at a place in the camera's terms (m ahead, right, up), turned round its up by `yaw`, tilted as they hang in the slow air, in a pose. */
+function bell(cam, id, [ahead, right, up], yaw, kb, tilt = 0.2) {
+  const at = v3.add(cam.p, v3.mul(v3.add(v3.add(v3.mul(cam.f, ahead), v3.mul(cam.r, right)), v3.mul(cam.u, up)), 0.001));
+  const f0 = v3.add(v3.mul(cam.r, Math.cos(yaw)), v3.mul(cam.f, Math.sin(yaw))), u = v3.norm(v3.add(v3.mul(cam.u, Math.cos(tilt)), v3.mul(f0, Math.sin(tilt))));
+  const f = v3.norm(v3.cross(u, v3.cross(f0, u))), r = v3.cross(f, u);
+  return { id: `fauna:${id}`, mesh: 'fauna', sp: 'knockbell', p: at, f, r, u, frame: Math.round(Math.max(0, Math.min(1, kb.open)) * 23), kb, amb: 0.5, sun: 1 };
+}
+/** The poses: 'open' / 'shut' (as the model stands), 'mid' (the knock cycle at t of seed 11's own: a snap in the middle of it), 'group' (five on their own cycles, hand-placed a few meters to a few tens off). */
+function models(cam, t) {
+  if (pose === 'group') return [[[11, -3.2, 0.8], 0.4, 5], [[16, 3.5, -1.2], 2.0, 6], [[23, -0.8, 2.8], 4.0, 7], [[30, 8, -2], 1.2, 8], [[38, -9, 3], 5.1, 9]].map(([at, yaw, seed], i) => bell(cam, `g${i}`, at, yaw, knockbellState(seed, t + seed * 1.3)));
+  const kb = pose === 'open' ? restState(1) : pose === 'shut' ? restState(0) : knockbellState(+(q.get('seed') || 11), t);
+  return [bell(cam, 'one', [7.5, 0, -0.3], 0, kb)];
+}
+const dbg = {};
+R.airCardOk = ((f) => function (...a) { const r = f.apply(this, a); dbg.air = !!r; dbg.F = !!this.F; dbg.G = !!this.G; dbg.inLayer = !!this.inLayer; dbg.pa = this.o && this.o.post && this.o.post.air; return r; })(R.airCardOk);
+const frame = (t) => {
+  const cam = S.camAt ? S.camAt(t) : driftCam(S, t);
+  if (S.update) S.update(t, cam);
+  const list = models(cam, t);
+  const G = gpuModels(), cost = G && G.cost;
+  if (G) G.cost = COST.always;
+  try {
+    R.render(canvas.getContext('2d'), { scene: S.scene, sky, cam, t, wt: (S.mt0 || 0) + t * (S.wtRate ?? 40), craft: null, models: list, lamps: S.lamps ? S.lamps(t, cam) : [], spots: [], rocks: [], beams: [], cockpit: null, orbits: false, figures: false, rounds: [], impacts: [], booms: [], frameXf: S.frameXf, frameToWorld: (d) => d,
+      post: { fog: false, shafts: false, shadows: false, detail: true, dof: 0, gpu: true, frame: true, ...(S.post || {}) } }, scale);
+  } finally { if (G) G.cost = cost; }
+};
+window.knockbellShot = (t = T) => { frame(t); frame(t); return true; };
+window.knockbellStats = () => ({ decision, scene: R.stats.gpuScene, ms: R.stats.gpuModels, air: R.stats.gpuAir, F: !!R.F, G: !!R.G, airFrame: !!R.airFrame, airCard: !!R.airCard, dbg });
+window.knockbellShot(T);
+window.knockbellReady = true;
+</script>
+</body>
+</html>

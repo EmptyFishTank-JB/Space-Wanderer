@@ -13,7 +13,8 @@
 //   a slow scraping wear on the hull until a boost or a hard pull of speed shakes it off.
 // - Knockbell (8–18 bar, the lower clouds, in the gloom): 4 m, tiers of wavy resonant vanes on a stem, a forked
 //   crown, a balance weight hanging under it. Open it's a stack of mushroom caps, feeding; shut it's a green pinecone,
-//   diving. It calls with a double knock, its vanes snapping shut twice, heard through the hull.
+//   diving. Its double knock is its vanes snapping shut, then open, about a second apart, heard through the hull (it has no other call). Now the
+//   user's Blender model (assets/fauna/knockbell/, src/fauna/); the procedural one is archived (fauna/archive/knockbell-procedural.js, ?knockbell=procedural).
 //
 // (Each kind's shape, from its sheet in assets/concepts/fauna/, is in its own file under fauna/.)
 //
@@ -29,6 +30,15 @@ import { v3, rotate, latLon } from './world3d.js';
 import { sampleAir, weatherOf, PA_PER_BAR, DEEP_KM } from './atmosphere.js';
 import { aerostatsOf } from './aerostat.js';
 import { hash, strHash } from '../render/gfx.js';
+import { knockbellState, SLOT_S } from '../fauna/knockbell-motion.js';
+import { posedPolys, restState } from '../fauna/knockbell-pose.js';
+import { proceduralMembers } from './fauna/archive/knockbell-procedural.js';
+
+/**
+ * The developer's switch for the Knockbell: `?knockbell=procedural` in the address brings back the archived procedural one (src/flight/fauna/archive/knockbell-procedural.js:
+ * its mesh, its motion, its double knock 0.26 s apart); otherwise it is the user's Blender model. A flag, not a setting: tests flip `KNOCKBELL.procedural`.
+ */
+export const KNOCKBELL = { procedural: /[?&]knockbell=procedural\b/.test((globalThis.location && globalThis.location.search) || '') };
 
 /**
  * The kinds: name, size (m), bar (the band), group (how many in one), seenKm (how far they're listed from, for the
@@ -293,19 +303,6 @@ export function vesperRaysOf(body, pod, t) {
   return out;
 }
 
-/**
- * How open a Knockbell is (0 shut, 1 open) q seconds into its knock cycle: snapped shut (the first knock, at 0.12 s),
- * opened a crack, snapped shut again (the second, at 0.38 s), then opening slowly over three seconds to feed, and
- * open the rest of the while, breathing a little.
- */
-export function knockbellOpen(q, t = 0) {
-  const ease = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
-  if (q < 0.12) return 1 - q / 0.12;
-  if (q < 0.26) return 0.35 * ease((q - 0.12) / 0.14);
-  if (q < 0.38) return 0.35 * (1 - (q - 0.26) / 0.12);
-  if (q < 3.4) return ease((q - 0.38) / 3.02);
-  return 0.93 + 0.07 * Math.sin(t * 0.7);
-}
 /** A frame turned about its up by a, and tipped by b about its new right. */
 const turned = (B, a, b) => {
   const f0 = v3.add(v3.mul(B.east, Math.cos(a)), v3.mul(B.north, Math.sin(a))), f = v3.norm(v3.add(v3.mul(f0, Math.cos(b)), v3.mul(B.up, Math.sin(b))));
@@ -316,8 +313,8 @@ const turned = (B, a, b) => {
  * The members of any group at time t, body-fixed, as vesperRaysOf's: { id, sp, p, f, r, u, frame, calling, glint? }.
  * Aero-glint: each a speck milling in the swarm's cloud (some 25 m across), the cloud drifting round in slow loops;
  * glint is the moment it catches the light (0..1). Keelhook: hanging in the eddies, turning slowly, its limbs
- * opening and closing. Knockbell: bobbing as it pulses, drifting round its group's middle; calling (a double knock)
- * every eight or nine seconds, each on its own beat.
+ * opening and closing. Knockbell: rising and sinking as it knocks, drifting round its group's middle; its two
+ * snaps (shut, open) are its knock, each creature on its own beat.
  */
 export function membersOf(body, g, t) {
   if (g.sp === 'vesper') return vesperRaysOf(body, g, t);
@@ -360,15 +357,17 @@ export function membersOf(body, g, t) {
     return out;
   }
   if (g.sp === 'knockbell') {
-    // its vanes snap shut twice (the double knock: its call), then slowly open again to feed; it sinks a little on
-    // its weight while it's shut and floats back up as it opens. Drifting tilted, as it hangs in the slow air
+    if (KNOCKBELL.procedural) return proceduralMembers(g, t, B, at, turned); // (the archived Knockbell: ?knockbell=procedural)
+    // the Blender Knockbell (src/fauna/knockbell-motion.js): its vanes snap shut (jetting it up), it coasts, they snap open, it drifts open, sinking slowly,
+    // sometimes repeating the pair. Each on its own beat, drifting tilted as it hangs in the slow air round its group's middle. `kb` is its pose's numbers
+    // (the card poses it: gpu-models.js); calling is its snap's moment, for the sound: the double knock is the two snaps (no other call)
     for (let k = 0; k < g.size; k++) {
       const h = g.seed + k * 733, a = hash(h, 1) * 6.28 + t * 0.008, rad = 30 + hash(h, 2) * 120;
-      const kn = 8 + hash(h, 7), q = ((t + hash(h, 8) * kn) % kn + kn) % kn, open = knockbellOpen(q, t + k);
-      const p = at(Math.cos(a) * rad, Math.sin(a) * rad, (hash(h, 5) - 0.5) * 60 - (1 - open) * 3 + Math.sin(t * 0.15 + k) * 2);
+      const kb = knockbellState(h, t + hash(h, 8) * SLOT_S);
+      const p = at(Math.cos(a) * rad, Math.sin(a) * rad, (hash(h, 5) - 0.5) * 60 + kb.z + Math.sin(t * 0.15 + k) * 2);
       const fr = turned(B, hash(h, 6) * 6.28 + t * 0.02, 0), tilt = 0.35 + Math.sin(t * 0.05 + k) * 0.15;
       const u = v3.norm(v3.add(v3.mul(fr.u, Math.cos(tilt)), v3.mul(fr.f, Math.sin(tilt)))), f = v3.norm(v3.cross(u, fr.r));
-      out.push({ id: `${g.id}:${k}`, sp: 'knockbell', p, f, r: v3.cross(f, u), u, frame: Math.round(open * (FLAP_FRAMES - 1)), open, calling: q < 1, callAt: Math.floor((t + hash(h, 8) * kn) / kn) });
+      out.push({ id: `${g.id}:${k}`, sp: 'knockbell', p, f, r: v3.cross(f, u), u, frame: Math.round(Math.min(1, Math.max(0, kb.open)) * (FLAP_FRAMES - 1)), open: kb.open, kb, calling: !!kb.knock, callAt: kb.knock ? kb.knock.key : 0, knock: kb.knock });
     }
     return out;
   }
@@ -409,7 +408,7 @@ export function vesperRaysNear(scene, body, pFixed, t, seed = 0) {
 // ───────── their shapes (each in its own file under fauna/) ─────────
 export { vesperMesh } from './fauna/vesper.js';
 export { keelhookMesh } from './fauna/keelhook.js';
-export { knockbellMesh } from './fauna/knockbell.js';
+export { knockbellMesh } from './fauna/archive/knockbell-procedural.js'; // (the archived procedural Knockbell)
 // (and the shapes made before the sheets were found, kept for more fauna: a manta, a hooked beetle, a jellyfish-like
 // drifting bell, a great ribbed bell)
 export { mantaMesh } from './fauna/manta.js';
@@ -419,12 +418,19 @@ export { veilbellMesh } from './fauna/veilbell.js';
 export { glintMesh, glintAdultMesh } from './fauna/glint.js';
 import { vesperMesh } from './fauna/vesper.js';
 import { keelhookMesh } from './fauna/keelhook.js';
-import { knockbellMesh } from './fauna/knockbell.js';
+import { knockbellMesh } from './fauna/archive/knockbell-procedural.js';
 import { glintMesh, glintAdultMesh } from './fauna/glint.js';
 
+const bellFrames = new Map();
+/** The Blender Knockbell's polygons for the processor's raster (the legacy path, and the menus' holograms) at a frame of its opening: the light level, posed with its vanes that open. */
+function knockbellFrame(frame) {
+  const f = Math.max(0, Math.min(FLAP_FRAMES - 1, Math.round(frame)));
+  if (!bellFrames.has(f)) bellFrames.set(f, posedPolys(1, restState(f / (FLAP_FRAMES - 1))));
+  return bellFrames.get(f);
+}
 /** A kind's mesh at a frame (the Aero-glint spawn's, for its hologram). */
 export function faunaMesh(sp, frame = 0) {
-  return sp === 'keelhook' ? keelhookMesh(frame) : sp === 'knockbell' ? knockbellMesh(frame) : sp === 'glintAdult' ? glintAdultMesh(frame) : sp === 'glint' ? glintMesh() : vesperMesh(frame);
+  return sp === 'keelhook' ? keelhookMesh(frame) : sp === 'knockbell' ? (KNOCKBELL.procedural ? knockbellMesh(frame) : knockbellFrame(frame)) : sp === 'glintAdult' ? glintAdultMesh(frame) : sp === 'glint' ? glintMesh() : vesperMesh(frame);
 }
 
 // ───────── the Keelhook's grip ─────────

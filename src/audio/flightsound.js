@@ -223,7 +223,7 @@ export class FlightAudio {
   }
 
   /** A one-shot. k: loudness (0..1), for distance. */
-  play(name, { k = 1, size = 60, pan = 0 } = {}) {
+  play(name, { k = 1, size = 60, pan = 0, snap = 0 } = {}) {
     if (!this.ctx || k <= 0.01) return;
     const c = this.ctx, t = c.currentTime + 0.01;
     let out = this.sfx;
@@ -235,8 +235,9 @@ export class FlightAudio {
       case 'burst': tone('sawtooth', 1300, 240, 0.09, 0.002, 0.13); tone('square', 2600, 600, 0.03, 0.002, 0.08); break;
       // a Vesper Ray's contact call: a low moan sliding down, then a second note up, soft, with breath through it
       case 'rayCall': tone('sine', 150, 96, 0.1, 0.35, 1.3); tone('triangle', 300, 190, 0.025, 0.35, 1.2); tone('sine', 118, 176, 0.08, 0.3, 1.1, t + 1.5); tone('triangle', 236, 352, 0.02, 0.3, 1.0, t + 1.5); burst('pink', 'bandpass', 420, 260, 0.025, 0.4, 2.2, 1.2); break;
-      // a Knockbell's call, through the hull: a double knock, hollow and low, the second a touch softer
-      case 'knock': for (const [w, g] of [[0, 1], [0.24, 0.75]]) { tone('sine', 190, 120, 0.16 * g, 0.004, 0.22, t + w); tone('triangle', 410, 260, 0.05 * g, 0.003, 0.12, t + w); burst('brown', 'bandpass', 700, 300, 0.12 * g, 0.002, 0.1, 1.4, t + w); } break;
+      // a Knockbell's knock, through the hull, hollow and low: one snap of its vanes (snap 1 shut, 2 open, a touch softer and lower; the double knock is the two, about
+      // a second apart: fauna.js). With no snap named (the archived procedural Knockbell's call) it is the old pair 0.24 s apart.
+      case 'knock': for (const [w, g] of snap ? [[0, snap === 2 ? 0.75 : 1]] : [[0, 1], [0.24, 0.75]]) { tone('sine', 190, 120, 0.16 * g, 0.004, 0.22, t + w); tone('triangle', 410, 260, 0.05 * g, 0.003, 0.12, t + w); burst('brown', 'bandpass', 700, 300, 0.12 * g, 0.002, 0.1, 1.4, t + w); } break;
       // a Keelhook taking hold: a clang through the hull; letting go: a scraping tear; holding on: a slow scrape
       case 'hookClang': tone('square', 260, 120, 0.06, 0.002, 0.25); tone('triangle', 1170, 900, 0.04, 0.002, 0.6); burst('white', 'bandpass', 1800, 900, 0.1, 0.002, 0.18, 2); break;
       case 'hookOff': burst('pink', 'bandpass', 900, 2400, 0.1, 0.01, 0.35, 1.2); tone('triangle', 700, 300, 0.03, 0.005, 0.3); break;
