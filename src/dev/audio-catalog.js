@@ -87,6 +87,8 @@ export const ENTRIES = [
   { id: 'sp-count', group: 'drive', title: 'count: a start light (the speeder)', use: 'The start lights counting down on the grid, once a second.', how: fa('count'), dur: 0.3 },
   { id: 'sp-go', group: 'drive', title: 'go: the start (the speeder)', use: 'The lights go green and the race starts.', how: fa('go'), dur: 0.7 },
   { id: 'sp-crash', group: 'drive', title: 'crash: a hard knock (the speeder)', use: 'The speeder hitting a rock, a building or a wall hard.', how: fa('crash'), dur: 0.9 },
+  { id: 'sp-chime', group: 'drive', title: 'chime: a crystal taken (the tube)', use: 'A power-up crystal taken in a tube race: a bright bell and a shimmer.', how: fa('chime'), dur: 0.8 },
+  { id: 'sp-ringpass', group: 'drive', title: 'ringpass: a ring gate passed (the tube)', use: 'The tube\'s ring gate taken: the air punched through it, a short hollow rising rush.', how: fa('ringpass', { k: 0.9 }), dur: 0.6 },
   { id: 'sp-scrape', group: 'drive', title: 'scrape: a light knock (the speeder)', use: 'A nudge: a scrape against a rock or another racer.', how: fa('scrape'), dur: 0.5 },
 
   // ───────────── comms, alarms, menus ─────────────
@@ -123,6 +125,9 @@ export const ENTRIES = [
   { id: 'fl-idle', group: 'flight', title: 'Engines at a low throttle', use: 'Flying in normal space with the throttle low: a quiet low drone and thrust.', how: flight({ mode: 'normal', throttle: 0.15 }) },
   { id: 'fl-full', group: 'flight', title: 'Engines at full throttle with boost', use: 'Full throttle and the boost: the engine\'s pitch and the thrust rise.', how: flight({ mode: 'normal', throttle: 1, boost: true }) },
   { id: 'fl-speeder', group: 'flight', title: 'The speeder at a high speed', use: 'On a speeder at its top speed: the engines\' note high, the wind rushing past, the hiss of the air.', how: flight({ mode: 'ground', speeder: { throttle: 1, boost: 0, pitch: 1.3, speed: 1, wind: 1, air: 0.8 } }) },
+  { id: 'fl-tube', group: 'flight', title: 'The tube at speed (closed)', use: 'In a closed tube at speed: the hollow roar over the engines and the wind.', how: flight({ mode: 'ground', speeder: { throttle: 1, boost: 0, pitch: 1.3, speed: 1, wind: 0.8, air: 0.8, tube: { section: 'tube', speed: 1, wall: 0, over: 0 } } }) },
+  { id: 'fl-tube-grind', group: 'flight', title: 'The tube: the wall\'s grind', use: 'The pads pressed on the wall: a grinding scrape under the roar.', how: flight({ mode: 'ground', speeder: { throttle: 1, boost: 0, pitch: 1.3, speed: 1, wind: 0.8, air: 0.8, tube: { section: 'tube', speed: 1, wall: 1, over: 0 } } }) },
+  { id: 'fl-tube-over', group: 'flight', title: 'The tube: the overcharge\'s whine', use: 'Under an overcharge: a rising whine on top (half-pipe: a thinner roar).', how: flight({ mode: 'ground', speeder: { throttle: 1, boost: 1, pitch: 1.6, speed: 1.3, wind: 1.1, air: 0.8, tube: { section: 'half', speed: 1.3, wall: 0, over: 0.8 } } }) },
   { id: 'fl-speeder-boost', group: 'flight', title: 'The speeder on the boost', use: 'On the boost: the engines\' note higher again and a louder hiss.', how: flight({ mode: 'ground', speeder: { throttle: 1, boost: 1, pitch: 1.6, speed: 1.3, wind: 1.3, air: 0.8 } }) },
   { id: 'fl-inside', group: 'flight', title: 'Engines heard from inside the ship', use: 'Walking about the ship while it flies: the drive felt more than heard (45%).', how: flight({ mode: 'normal', throttle: 0.5, inside: true }) },
   { id: 'fl-sc-slow', group: 'flight', title: 'Supercruise, slow (3 km/s)', use: 'In supercruise a drone climbs with speed: slow, near a mass.', how: flight({ mode: 'super', sc: 3 }) },

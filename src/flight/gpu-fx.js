@@ -13,7 +13,7 @@
 
 import { SMOKE } from './race-smoke.js';
 /** The card's limits: particles a frame (more are dropped, nearest first kept by the order they were recorded in). */
-export const FX = { discs: 12000, lines: 8000, rings: 600, floats: 12, ringFloats: 16, smoke: SMOKE.max * 2 };
+export const FX = { discs: 12000, lines: 8000, rings: 600, floats: 12, ringFloats: 16, smoke: SMOKE.max * 2, lamps: 8 };
 /** The halos' own numbers (render.js halos: the card reads them from here): the floor and ceiling of a halo's radius in render-scale pixels, and its radius from the lamp's size. */
 export const HALO = { floor: 2.8, ceil: 8, reach: 0.9, near: 1.5, iz: 1.03, back: 0.5, min: 0.004 };
 const NZ_MIX = 0.1; // (m: orbitSeg's near plane, 1e-4 km)
@@ -25,12 +25,25 @@ export class FxList {
     this.L = new Float64Array(FX.floats * 256); this.nl = 0; // lines: [ax, ay, az, fade][bx, by, bz, w][r, g, b, zMin]
     this.Rg = new Float64Array(FX.ringFloats * 64); this.nr = 0; // rings: [cx, cy, cz, alpha][Ax, Ay, Az, dash][Bx, By, Bz, n][r, g, b, zMin]  (a point of it: C + A cos a + B sin a)
     this.S = new Float64Array(FX.floats * 128); this.ns = 0; // smoke: [dx, dy, dz, rm][r, g, b, dens][seed, k, hot, wet]  (race-smoke.js; drawn by the smoke pass: alpha, lit, by depth)
+    this.Lp = new Float64Array(2 * 4 * FX.lamps); this.nlp = 0; // lamps that light the smoke: [x, y, z (m from the eye, world axes), range][dx, dy, dz, k] each (race-smoke.js lampGlow)
     this.sun = null; // { dir (world, toward the star), k (0..1: how much the star lights the puffs here) }
     this.view = null;
     this.dropped = 0;
   }
   get empty() { return this.nd === 0 && this.nl === 0 && this.nr === 0 && this.ns === 0; }
-  clear() { this.nd = 0; this.nl = 0; this.nr = 0; this.ns = 0; this.dropped = 0; }
+  clear() { this.nd = 0; this.nl = 0; this.nr = 0; this.ns = 0; this.nlp = 0; this.dropped = 0; }
+  /** The racers' lamps for the smoke (render.js o.lamps: { p world km, d, range m, k }): at most FX.lamps kept, the headlamp (a long range) first and then the nearest to the eye. */
+  setLamps(lamps) {
+    const cam = this.view, a = (lamps || []).filter((l) => l && l.d && l.k > 0 && l.range > 0).map((l) => ({ l, dist: Math.hypot(l.p[0] - cam.p[0], l.p[1] - cam.p[1], l.p[2] - cam.p[2]) * 1000 }));
+    a.sort((x, y) => (x.l.range > 100 ? -1e9 : x.dist) - (y.l.range > 100 ? -1e9 : y.dist));
+    this.nlp = 0;
+    for (const { l, dist } of a.slice(0, FX.lamps)) {
+      if (dist > l.range + 400) continue; // (out of any puff's reach of the eye's neighborhood: not worth a slot)
+      const o = this.nlp++ * 8, L = this.Lp;
+      L[o] = (l.p[0] - cam.p[0]) * 1000; L[o + 1] = (l.p[1] - cam.p[1]) * 1000; L[o + 2] = (l.p[2] - cam.p[2]) * 1000; L[o + 3] = l.range;
+      L[o + 4] = l.d[0]; L[o + 5] = l.d[1]; L[o + 6] = l.d[2]; L[o + 7] = l.k;
+    }
+  }
   /** A puff of smoke: world km P, radius rm (m), color c (0..255), density, noise seed, age share k, heat, wet (spray). The smoke pass draws it alpha-blended with the others sorted back to front. */
   smoke(P, rm, c, dens, seed, k, hot, wet) {
     if (this.ns >= FX.smoke) { this.dropped++; return; }

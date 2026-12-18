@@ -883,7 +883,7 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       - [ ] **Stage 3, polish:** the **glass that shows the planet** below, the **tube sounds**, the **ring gates and ramps from the kit**, **tube-trough transitions** (a tube that opens into a banked trough and
         back, drawn and driven as one), **chunk mesh drawing for the Blender-made tracks** (below), and a field's play-testing on a controller (the tiers' pace is set by the numbers in `tools/tube-gap.mjs`).
       - [ ] **Glass that shows the planet in detail** (the clear sections show what the renderer draws behind them; a lit, refracting look, reflections).
-      - [ ] **Tube-specific sounds** (the hollow roar of a closed tube, the wall's scrape, the crystal's chime, the overcharge's whine, ring gates; the rumble is done).
+      - [x] **Tube-specific sounds** (done: `flightsound.js` layers `hollow` (by section and speed), `grind` (the wall's press, `c.wall`), `surge` (the overcharge's whine), one-shots `chime` (crystal) and `ringpass` (ring gates); driven by `pilot-race.js` `audio()`; on the audio test page).
       - [ ] **The Blender-made track in the game** (`assets/racing/tube/track.json` and its meshes: the loader takes the line, markers and sections; its own seg_NNN meshes are not read yet), skids and lift-off on the grid, collisions with ring frames (optional), a tube venue that is not a settlement's ground (a station, an arcade).
 - [ ] **Race circuits with more variety:** today's seeded circuits are loose loops; give them real shapes: hairpins,
       chicanes, sweepers and S-bends, long straights into braking zones, elevation (crests, dips, jumps where the

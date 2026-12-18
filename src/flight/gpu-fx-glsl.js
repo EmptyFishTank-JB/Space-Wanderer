@@ -1,7 +1,8 @@
 // A race's particles on the graphics card (GLSL ES 3.00, WebGL2): gpu-fx.js's FxList drawn into the one GPU frame. The vertex shaders project each particle from its eye-relative meters with the camera's
 // axes (uniforms: nothing is 320 x 180, a second eye is another set of uniforms), the fragment shaders add its light where the frame's depth is no nearer than the particle's (the blend layer's own
 // arithmetic: a disc's radial falloff 1 - q, a line's whole levels floor(c w)).
-import { HALO } from './gpu-fx.js';
+import { HALO, FX } from './gpu-fx.js';
+import { GLSL_LIGHT, SEA_LAMP } from './lighting.js';
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 export const FX_HEAD = `#version 300 es
 precision highp float;
@@ -133,9 +134,15 @@ void main() {
  * (lit color x density, density) and (heat x density, depth x density). Pass two (HAZE_*) lays the volume over the frame: blocky at the retro pixel, its opacity 1 - exp(-K density), the
  * picture behind it only slightly obscured (a mild block snap and a light shimmer, scaled by the opacity, stronger where it is hot), and not over what stands nearer than the haze.
  */
+/** How strongly a lamp's pool lights the haze (the pool's strength, 1 at the lamp's core: the ground's own is SEA_LAMP.k = 0.42 of the picture). */
+const LAMP_SMOKE_K = 1.1;
 export const SMOKE_HEAD = `${FX_HEAD}
 uniform vec4 uSunC;   // the star's color (rgb) at the puff, and the share the star lights it (a)
 uniform vec3 uSunV;   // toward the star, in the eye's axes (x right, y up, z ahead)
+#define SMK_LAMPS ${FX.lamps}
+uniform vec4 uLamp[${2 * FX.lamps}];  // each lamp: (its place in the eye's axes (m), range)(its direction, k)
+uniform float uNLamp;
+${GLSL_LIGHT}
 `;
 export const SMOKE_VS = `${SMOKE_HEAD}
 layout(location = 0) in vec4 aA;
@@ -188,6 +195,18 @@ void main() {
   vec3 vd = normalize(vD.xyz);
   float scat = pow(max(dot(vd, uSunV), 0.0), 6.0) * 0.5;
   vec3 smk = vB.rgb * (0.3 + 0.2 * (1.0 - uSunC.a) + 0.8 * uSunC.a * lit) * mix(vec3(1.0), uSunC.rgb, uSunC.a) + uSunC.rgb * uSunC.a * scat * vB.rgb;
+  // the racers' lamps (headlamp, underglow): the same cone and range as the ground's pools, lighting the haze all through the puff (no surface to face: the haze takes it from every side)
+  vec3 lampL = vec3(0.0);
+  for (int i = 0; i < SMK_LAMPS; i++) {
+    if (float(i) >= uNLamp) break;
+    vec4 LA = uLamp[2 * i], LB = uLamp[2 * i + 1];
+    vec3 la = vD.xyz - LA.xyz;
+    float dl = length(la);
+    if (dl > LA.w + vD.w || dl < 0.01) continue;
+    float cone = lsCone(dot(la, LB.xyz) / dl, 0.3125, 0.9375);
+    lampL += LB.w * lsRange(max(dl - vD.w * 0.5, 0.0), LA.w, 0.3) * cone;
+  }
+  smk += vec3(${SEA_LAMP.tint.map((x) => (x / 255).toFixed(3)).join(', ')}) * (lampL * ${LAMP_SMOKE_K}) * (0.35 + 0.65 * vB.rgb);
   smk += vec3(1.0, 0.5, 0.18) * vC.z * 0.45; // (the nozzle's heat)
   o0 = vec4(smk * a, a);
   o1 = vec4(vC.z * a, a / vA.w, 0.0, 0.0);

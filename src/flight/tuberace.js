@@ -108,8 +108,14 @@ const takeGate = (race, r, k, at) => {
   }
   if (r.gatesDone >= race.total) finish(race, r, at);
 };
+/** Put a racer in the finish order by the time it crossed (interpolated within the step), not the order the step handled it in: two that cross in the same step are placed by their times, and the places (and the player's result) follow. */
+function enterFinish(race, r) {
+  const o = race.finishOrder; let i = o.length; while (i > 0 && o[i - 1].finished > r.finished) i--;
+  o.splice(i, 0, r); o.forEach((x, j) => { x.place = j + 1; });
+  const P = race.player; if (P && P !== r && P.finished != null && race.result) { race.result.place = P.place; const e = race.events.find((x) => x.type === 'finish'); if (e) e.place = P.place; }
+}
 function finish(race, r, at) {
-  r.finished = at; race.finishOrder.push(r); r.place = race.finishOrder.length;
+  r.finished = at; enterFinish(race, r);
   if (r.player) {
     race.events.push({ type: 'finish', t: race.t, time: at, place: r.place });
     race.pending = { at: race.t + RACE.finishRun };

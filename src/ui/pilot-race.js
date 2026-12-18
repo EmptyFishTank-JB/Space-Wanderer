@@ -136,12 +136,12 @@ export function raceOps(env) {
     for (const e of ev) {
       if (e.type === 'count') sound.play('count');
       else if (e.type === 'go') { sound.play('go'); }
-      else if (e.type === 'gate') { sound.play('gate', { k: clamp(e.speed / 150, 0.3, 1) }); }
+      else if (e.type === 'gate') { sound.play('gate', { k: clamp(e.speed / 150, 0.3, 1) }); if (rs.isTube) sound.play('ringpass', { k: clamp(e.speed / 150, 0.3, 1) }); }
       else if (e.type === 'lap') say(`Lap ${e.lap}: ${fmtTime(e.time)}`, 2.5);
       else if (e.type === 'knock') sound.play(e.impact > 30 ? 'crash' : 'scrape', { k: clamp(e.impact / 60, 0.3, 1) });
       else if (e.type === 'bump') sound.play('scrape', { k: 0.5 });
       else if (e.type === 'respawn') say('Back on the line', 1.6);
-      else if (e.type === 'power') sound.play('kick');
+      else if (e.type === 'power') sound.play(rs.isTube ? 'chime' : 'kick');
       else if (e.type === 'pass' && now() - lastPass > 0.05) { lastPass = now(); sound.play('whoosh', { k: clamp(e.speed / 160, 0.25, 1) * clamp(1 - e.dist / 60, 0.3, 1), pan: e.side * 0.8 }); }
       else if (e.type === 'finish' || (e.type === 'done' && !settled)) finished();
     }
@@ -195,7 +195,9 @@ export function raceOps(env) {
   function audio() {
     if (!rs || !rs.out) return null;
     const o = rs.out, c = rs.speeder;
-    return { throttle: c.thr, boost: o.boostK, pitch: o.engine, speed: o.speed, wind: o.wind, air: airOf(rs.body) };
+    const a = { throttle: c.thr, boost: o.boostK, pitch: o.engine, speed: o.speed, wind: o.wind, air: airOf(rs.body) };
+    if (rs.isTube) a.tube = { section: c.section, speed: o.speed, wall: c.wall, over: c.ov > 0 ? clamp(c.ov / (c.ovTotal || 1), 0.2, 1) : 0 }; // (the tube's roar, grind and overcharge whine: flightsound.js)
+    return a;
   }
   /** Frame times in ms for the developer page: average, worst, and the count. */
   const perfReset = () => { frameMs = []; };
