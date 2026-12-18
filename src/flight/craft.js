@@ -12,6 +12,7 @@
 // Units: km, km/s, seconds. Attitudes are { f (fore), r (starboard), u (up) }
 // with u = f × r, the same basis the cameras use. Pure: no DOM.
 import { STATION_TYPES } from './stationtypes.js';
+import { cityContact } from '../city/contact.js';
 import { ringAt, ringDensity } from './rings.js';
 /** How near a ring's plane (km), over its band, supercruise drops you out. */
 const RING_DROP_KM = 150;
@@ -426,7 +427,12 @@ export function flyStep(scene, c, input, dt) {
   const prev = c.p;
   c.p = v3.add(c.p, v3.mul(c.v, dt));
   if (scene.station) stationContact(scene, c, prev);
-  if (c.fr.kind === 'spin') { groundContact(scene, c, input, dt); oceanContact(scene, c, prev); }
+  if (c.fr.kind === 'spin') {
+    // the city's towers and monorail (src/city/contact.js): slid along, knocked by, or a roof landed on; then the ground below it
+    if (cityContact(scene, c, prev, input, dt, say) === 2) { const up = c.cityUp, b = ortho(v3.sub(c.f, v3.mul(up, v3.dot(c.f, up))), up); c.f = b.f; c.r = b.r; c.u = b.u; }
+    if (c.mode !== 'landed') groundContact(scene, c, input, dt);
+    oceanContact(scene, c, prev);
+  }
   // the star: its heat pushes you back
   W = toWorld(scene, c.fr, c.p);
   if (v3.len(W) < scene.star.R * 1.15) { c.p = prev; c.v = v3.mul(c.v, -0.2); say(c, 'Heat critical: pull away from the star', 2); }

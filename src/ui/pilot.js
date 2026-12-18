@@ -2556,6 +2556,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     pending.sc = false; pending.gear = false; pending.launch = false; pending.jump = false; pending.boost = false;
     if (sh.mode === 'hyper' && sh.hyperT >= HYPER_S) return arrive(sh.jumpTo);
     if (sh.overheat) { sh.hull = Math.max(0, sh.hull - 0.02 * dt); if (sh.hull <= 0) hullFailure(); }
+    // the city's walls (src/city/contact.js): a knock thuds, rubbing along one scrapes (the sounds' own work comes after this)
+    if (sh.cityHit > 3) { sound.play('thud', { k: Math.min(1, sh.cityHit / 60) }); sh.cityHit = 0; }
+    if (sh.cityScrape > 4 && now() - (session.scrapeAt || 0) > 0.3) { session.scrapeAt = now(); sound.play('scrape', { k: Math.min(1, sh.cityScrape / 120) }); }
     // knocks: the hull takes them
     if (sh.impact) {
       const dmg = damageFor(sh.impact, sh.fr.kind === 'spin');
