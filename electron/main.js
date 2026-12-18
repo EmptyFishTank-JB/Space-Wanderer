@@ -113,6 +113,8 @@ app.whenReady().then(() => {
   ipcMain.handle('sw:fs:get', () => !!(win() && win().isFullScreen()));
   ipcMain.handle('sw:fs:set', (e, on) => { if (win()) win().setFullScreen(!!on); return !!on; });
   ipcMain.on('sw:quit', () => app.quit());
+  // the developer pages ship only in development or a build staged with SW_DEV_PAGES=1 (build-files.mjs): a packaged build hides the DEVELOPER menu
+  ipcMain.on('sw:devpages', (e) => { e.returnValue = !app.isPackaged || process.env.SW_DEV_PAGES === '1'; });
   ipcMain.handle('sw:steam:status', () => ({ available: steamOk(), note: steamNote }));
   ipcMain.handle('sw:steam:achievement', (e, id) => { try { return steamOk() ? !!steam.achievement.activate(id) : false; } catch { return false; } });
   ipcMain.handle('sw:steam:cloud-write', (e, name, text) => { try { return steamOk() ? !!steam.cloud.writeFile(name, text) : false; } catch { return false; } });

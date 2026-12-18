@@ -13,6 +13,7 @@
 //   canInstall()       the browser offered its install prompt and the app isn't installed yet
 //   promptInstall()    'accepted' | 'dismissed' | 'denied' (needs a click or key) | 'unavailable'
 //   canQuit(), quit()  an EXIT item is shown only where the platform can really quit (not in a browser tab)
+//   hasDevPages()      whether the developer pages (dev/) are there: false in a packaged desktop build without them, and the DEVELOPER menu hides
 //   start()            register the offline cache (the service worker) and listen for install and update
 //   updateReady()      a newer version has been downloaded and waits for a restart;  applyUpdate() restarts into it
 //   onChange(fn)       called when canInstall, updateReady or the storage status change
@@ -242,6 +243,7 @@ export function createWebPlatform(env = globalThis) {
     toggleFullscreen, enterFullscreen, isFullscreen,
     isInstalled, canInstall, promptInstall,
     canQuit: () => false, // (a browser tab can't be closed by the page it didn't open)
+    hasDevPages: () => true, // (the browser build serves dev/)
     quit() { try { if (win) win.close(); } catch { /* not allowed */ } },
     start,
     updateReady: () => st.updateReady, applyUpdate,
@@ -295,6 +297,7 @@ export function createElectronPlatform(api, env = globalThis) {
     isFullscreen: () => st.fullscreen,
     isInstalled: () => true, canInstall: () => false, promptInstall: async () => 'unavailable',
     canQuit: () => !!(api && api.quit),
+    hasDevPages: () => { try { return api && typeof api.devPages === 'function' ? !!api.devPages() : true; } catch { return true; } }, // (a packaged build without dev/: false)
     quit() { try { api.quit(); } catch { /* shell gone */ } },
     start: async () => null,
     updateReady: () => false, applyUpdate() {},

@@ -722,7 +722,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   }
   // ── the app around the game (src/platform.js): installing it, updates, quitting, and whether the saved game is safe from eviction ──
   /** Which of the menu's conditional items show: read live, so one appearing (the browser offers to install, an update lands) shows at once. */
-  const menuHas = { get update() { return platform.updateReady(); }, get install() { return platform.canInstall(); }, get exit() { return platform.canQuit(); }, get storage() { return platform.canPersist(); } };
+  const menuHas = { get update() { return platform.updateReady(); }, get install() { return platform.canInstall(); }, get exit() { return platform.canQuit(); }, get dev() { return platform.hasDevPages ? platform.hasDevPages() : true; }, get storage() { return platform.canPersist(); } };
   let storageOn = null, storageAt = -99;
   /** The saved game's storage, as the browser has it (asked again every few seconds while the line shows). */
   const storageLine = () => {

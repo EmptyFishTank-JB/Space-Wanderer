@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     onChange: (fn) => { const h = (e, on) => { try { fn(!!on); } catch { /* the page's listener failed */ } }; ipcRenderer.on('sw:fs:changed', h); return () => ipcRenderer.removeListener('sw:fs:changed', h); },
   },
   quit: () => ipcRenderer.send('sw:quit'),
+  devPages: () => !!sync('sw:devpages'), // (false in a packaged build without the dev pages: the DEVELOPER menu hides)
   steam: {
     status: () => ipcRenderer.invoke('sw:steam:status'),
     unlockAchievement: (id) => ipcRenderer.invoke('sw:steam:achievement', String(id)),

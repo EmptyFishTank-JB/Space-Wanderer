@@ -126,6 +126,7 @@ export function menuItems(m) {
     const out = [];
     for (const it of list) {
       if (it.id === 'newCareer' && !m.newCareer) continue;
+      if (it.id === 'developer' && has.dev === false) continue; // (a packaged desktop build ships no dev pages: platform.hasDevPages)
       out.push(it);
       if (it.id === 'continue' && has.update) out.push(UPDATE_ITEM);
     }
