@@ -69,8 +69,11 @@ export class Kit {
    * One note: `partials` oscillators ([type, ratio, level, detuneCents]) through a low-pass whose cutoff moves from
    * `cutoff` to `cutoff2` over the attack (a brass or string swell) or the whole note, then an amplitude envelope.
    */
-  note(freq, when, { parts = [['sawtooth', 1, 1, 0]], peak = 0.05, attack = 0.02, hold = 0, release = 0.6, cutoff = 2000, cutoff2 = null, q = 0.7, pan = 0, send = 0, hp = 0 } = {}) {
+  note(freq, when, { parts = [['sawtooth', 1, 1, 0]], peak = 0.05, attack = 0.02, hold = 0, release = 0.6, cutoff = 2000, cutoff2 = null, q = 0.7, pan = 0, send = 0, hp = 0, vib = null } = {}) {
     const c = this.ctx, amp = gain(c, 0), lp = filter(c, 'lowpass', cutoff, q), end = when + attack + hold + release * 1.7;
+    // vib: [hz, cents], an optional vibrato that fades in over the attack (the generator's strings use it; nothing else does)
+    let vibNode = null;
+    if (vib) { const l = c.createOscillator(), d = gain(c, 0); l.frequency.value = vib[0]; d.gain.setValueAtTime(0, when); d.gain.linearRampToValueAtTime(vib[1], when + attack + 0.15); l.connect(d); l.start(when); l.stop(end + 0.05); vibNode = d; }
     if (cutoff2 !== null) lp.frequency.setValueAtTime(cutoff, when), lp.frequency.linearRampToValueAtTime(cutoff2, when + attack + hold + release * 0.5);
     let head = lp;
     if (hp) { const h = filter(c, 'highpass', hp, 0.7); lp.connect(h); head = h; }
@@ -78,6 +81,7 @@ export class Kit {
       const o = c.createOscillator(), g = gain(c, lvl / parts.length);
       o.type = type; o.frequency.setValueAtTime(freq * ratio, when); o.detune.value = det;
       o.connect(g).connect(lp); o.start(when); o.stop(end + 0.05);
+      if (vibNode) vibNode.connect(o.detune);
     }
     head.connect(amp);
     amp.gain.setValueAtTime(0.0001, when);

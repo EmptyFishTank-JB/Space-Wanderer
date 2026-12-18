@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Score generator (dev)</title>
+  <style>
+    :root { color-scheme: dark; --bg: #050807; --panel: #0b120f; --line: #1e3a2e; --text: #bff5d6; --green: #96f0be; --amber: #f0c878; --blue: #8cbeff; --red: #ff6e5a; --dim: #7fa592; --on: #12301f; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+    a { color: var(--blue); }
+    header { position: sticky; top: 0; z-index: 5; background: #000; border-bottom: 1px solid var(--line); padding: 10px 16px; }
+    h1 { margin: 0 0 4px; font-size: 18px; color: var(--green); letter-spacing: 0.06em; font-weight: normal; }
+    h1 small { color: var(--dim); font-size: 12px; letter-spacing: 0; }
+    h2 { margin: 0 0 6px; font-size: 15px; font-weight: normal; color: var(--amber); border-bottom: 1px solid var(--line); padding: 4px 0; }
+    main { max-width: 1000px; margin: 0 auto; padding: 8px 16px 80px; }
+    .panel { margin: 14px 0; padding: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 3px; }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 6px 0; }
+    .axis { display: grid; grid-template-columns: 5.5em 1fr 5.5em 3em; align-items: center; gap: 8px; margin: 4px 0; }
+    .axis .l { text-align: right; color: var(--dim); } .axis .r { color: var(--dim); } .axis output { color: var(--text); }
+    .pal { display: inline-flex; align-items: center; gap: 6px; color: var(--amber); margin-right: 14px; }
+    button, select, input[type=text], input[type=number] { font: inherit; color: var(--green); background: #0a1a12; border: 1px solid #2c5a45; border-radius: 3px; padding: 3px 10px; }
+    input[type=number] { width: 5em; } input[type=text] { width: 12em; }
+    button { cursor: pointer; } button:hover:not(:disabled) { background: #14402c; border-color: var(--green); }
+    button.go { background: #1d5a3a; color: #fff; } button.stop { color: var(--red); border-color: #6b2a22; background: #1a0c0a; }
+    button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+    input[type=range] { accent-color: var(--green); vertical-align: middle; }
+    label { color: var(--amber); }
+    #status { color: var(--dim); min-height: 1.5em; } #status.bad { color: var(--red); }
+    pre { margin: 6px 0; white-space: pre-wrap; color: var(--text); font: inherit; }
+    .sections { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+    .sec { border: 1px solid #14281f; padding: 2px 10px; border-radius: 3px; background: #08100c; color: var(--dim); }
+    .sec.now { border-color: var(--green); background: var(--on); color: var(--text); }
+    .dim { color: var(--dim); } .stale { color: var(--amber); }
+    ul { list-style: none; margin: 0; padding: 0; } li.preset { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 4px 0; border-bottom: 1px solid #0f1d16; align-items: baseline; }
+    li.preset b { color: var(--green); font-weight: normal; } li.preset span { flex: 1 1 18em; color: var(--dim); font-size: 13px; }
+    @media (max-width: 600px) { body { font-size: 13px; } .axis { grid-template-columns: 4em 1fr 4em 2.6em; } }
+  </style>
+  <script type="module" src="backbar.js" data-esc="off"></script>
+</head>
+<body>
+  <header>
+    <h1>SCORE GENERATOR <small>a seeded, directable score; stage 1 (the game does not play it yet)</small></h1>
+    <div class="row">
+      <label for="volume">Volume <input id="volume" type="range" min="0" max="100" value="60" aria-label="Music volume"> <output id="volume-out">60%</output></label>
+      <button id="play" class="go" type="button">▶ Play</button>
+      <button id="stop" class="stop" type="button">■ Stop</button>
+      <span id="pos" class="dim">stopped</span>
+      <a href="audio.html">audio tests</a>
+    </div>
+    <div id="status" role="status">Ready.</div>
+  </header>
+  <main>
+    <section class="panel" aria-label="Seed">
+      <h2>Seed</h2>
+      <div class="row">
+        <label for="seed">Seed <input id="seed" type="text" value="dusk-1" autocomplete="off"></label>
+        <button id="random" type="button">🎲 Random seed</button>
+        <button id="generate" type="button">Generate</button>
+        <button id="regenerate" type="button" title="A new seed, the same settings">Regenerate (new seed)</button>
+        <label for="intensity">Intensity <input id="intensity" type="range" min="0" max="100" value="100" aria-label="Intensity, live"> <output id="intensity-out">100%</output></label>
+      </div>
+    </section>
+    <section class="panel" aria-label="Feel">
+      <h2>Feel</h2>
+      <div id="axes"></div>
+      <div class="row">
+        <label for="drive">Drive <select id="drive"><option>drone</option><option selected>pulse</option><option>groove</option></select></label>
+        <label for="tempoLo">Tempo <input id="tempoLo" type="number" min="40" max="200" value="70"> to <input id="tempoHi" type="number" min="40" max="200" value="110"> BPM</label>
+        <label for="key">Key <select id="key"></select></label>
+        <label for="scale">Scale <select id="scale"></select></label>
+        <label for="bars">Bars a section <input id="bars" type="number" min="2" max="32" value="8"></label>
+        <label for="sections">Sections <input id="sections" type="number" min="2" max="8" value="4"></label>
+      </div>
+      <div class="row" id="palette" role="group" aria-label="Instrument palette"></div>
+    </section>
+    <section class="panel" aria-label="Plan">
+      <h2>Plan <span id="stale" class="stale"></span></h2>
+      <div id="sections-bar" class="sections"></div>
+      <pre id="plan">Press Generate.</pre>
+    </section>
+    <section class="panel" aria-label="Compare">
+      <h2>Compare with a track from the game</h2>
+      <div class="row">
+        <label for="ab">Track <select id="ab"></select></label>
+        <button id="ab-play" type="button">▶ Play it instead</button>
+        <button id="ab-back" type="button">⇄ Back to the generated piece</button>
+        <span class="dim">both play at the same loudness (src/audio/levels.js)</span>
+      </div>
+    </section>
+    <section class="panel" aria-label="Presets">
+      <h2>Presets</h2>
+      <div class="row">
+        <label for="pname">Name <input id="pname" type="text" value="My preset"></label>
+        <button id="save" type="button">⭳ Save preset (download JSON)</button>
+        <button id="copy" type="button">Copy JSON</button>
+        <span class="dim">add the downloaded entry to data/score-presets.json to keep it</span>
+      </div>
+      <ul id="presets"></ul>
+    </section>
+  </main>
+  <script type="module" src="../src/dev/score-generator.js"></script>
+</body>
+</html>

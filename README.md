@@ -4329,6 +4329,8 @@ src/dev/audio-catalog.js  every music track and sound the audio test page plays,
 src/dev/audiotest.js  the audio test page (dev/audio.html): play/stop for each entry, one thing at a time per group, the master
                       volume, Cosmic Sirens' panel and the original recording's file input
 dev/audio.html        the audio test page
+src/audio/generator/  the score generator (plan.js the seeded planner, theory.js modes, chords and voice leading, score.js GeneratedScore, rng.js)
+src/dev/score-generator.js, dev/score-generator.html  its dev page; data/score-presets.json its presets; tools/score-render.mjs renders one to a WAV
 dev/menuscene.html    the main menu's backdrop at a moment of your choosing (`?menuscene=6&t=1.45`), for pictures and for timing
 tools/menuscene-shots.mjs the menu scenes photographed (docs/menuscenes/, 320x180 and 3x) and timed in Chromium (Playwright)
 dev/scores.json       the scores delivered in proposals/scores/, as tools/scores-index.mjs lists them (the audio test page reads it)
@@ -4523,6 +4525,47 @@ music track plays through `src/audio/levels.js` (see below), so the level meter 
 all of them, and the four tracks with an improved version have a second entry labeled "(improved)" under the original.
 `tests/audiopage.test.mjs` checks the page lists every sound the audio code has, so a new sound that is not on it
 fails the tests.
+
+#### The score generator
+
+`src/audio/generator/` makes a piece of music from a seed and some settings, and `dev/score-generator.html` (linked from the
+audio test page) is where you steer it. Stage 1: nothing in the game plays it yet (the music director is untouched).
+
+* **A pure planner** (`plan.js`: `generatePlan(seed, settings)`): the same seed and settings give the same plan, as plain JSON
+  (nothing uses `Math.random`; each concern, such as the harmony, the melody, the bass and every section's kit, has a random of its own
+  so moving one slider does not reshuffle everything). The plan is a form of 2 to 8 sections (A, B, A2 ...: intro, lift, peak, return,
+  bridge, outro; the dynamics rise to a peak and fall back so the last section leads into the first), a mode and key, a tempo,
+  a chord progression per section with voice leading (the first chord is voiced against the last, so the loop's seam is a chord change like
+  any other), a melody built from a motif that comes back as a sequence, an inversion, a shifted or a changed rhythm and a closing phrase,
+  a bass line, an arpeggio, string and bell layers, kit patterns with fills, risers and impacts, and each section's layer levels.
+* **The settings**: five axes from 0 to 1, **calm to tense** (rougher chords: sevenths, flat ninths, a cluster and tritones; chords change
+  every bar; notes come faster; a faster tempo within the range; chromatic neighbors in the melody; chords that hang), **warm to cold**
+  (saws and triangles under a low filter against hollow squares and glassy partials with more resonance; major modes against minor and
+  phrygian; hollow fifths; shakers against ticks), **sparse to dense** (how many layers play in each section, how often the melody rests),
+  **dark to bright** (every filter 0.45x to 2.2x, the melody up to 8 semitones higher, brighter hats and bells, a sparkle layer), **grounded
+  to vast** (notes 0.8x to 2.4x as long, a 1.8 to 8 s room with up to 0.42 wet, the echo, wider and higher pads with a slow attack, a chord
+  every two bars); a **drive** (drone, pulse or groove), a **tempo range**, a **key and scale** (or "seed picks"), a **palette** (pads, plucked,
+  bells, strings, percussion, each 0 to 1) and the **length** (bars a section, number of sections). The whole mapping is written at the top of
+  `plan.js`, and `tests/score-generator.test.mjs` checks that each axis moves the plan that way.
+* **The player** (`score.js`: `GeneratedScore`, the same shape as the other scores: `new GeneratedScore(ctx, out, { seed, settings })`,
+  `setActive`, `dispose`, plus `setIntensity(0..1)`, which thins the high layers live, and `position()`): it schedules the plan 2 s ahead on the
+  audio clock through `src/audio/improved/kit.js` (the improved scores' voices, room and echo; the kit gained an optional vibrato that nothing
+  else uses). Timing and velocity are humanized from a hash of the seed, the lap and the event, so a render is repeatable. Each pad starts half
+  its attack before its chord, so the loop's seam is a crossfade like every chord change; notes ring on over it, with no gap or click.
+* **Loudness**: generated pieces play through `createMusicBus` with their own level id (`generated`, gain 1) and each plan carries its own gain,
+  worked out **at runtime from the plan** (`planLoudness`: the layers' levels, weights and how long they play, the section dynamics, through a
+  fitted line and the bus's measured slope of about 0.6 dB a dB), so a seed typed into the page is at the target too. It was fitted on offline
+  renders of random settings (`node tools/score-render.mjs --fit 16 --gain 17`), and each preset's own offline measurement is kept in
+  `data/score-presets.json`; the tests fail if a preset is more than 1.5 LU from -17 LUFS-eq, or if the generator changed since it was measured.
+* **Presets** (`data/score-presets.json`: `{ id, name, seed, settings, measured }`; four to start from: open space calm and vast, planet surface
+  curious, mining groove, tense standoff). On the page: Load, Save (downloads one preset's JSON, or Copy), paste an entry into the file to keep it.
+* **The page**: the sliders and choices, a seed box with a random button, Generate / Play / Stop / Regenerate (a new seed, the same settings), a live
+  intensity slider, a readout of the lap, section and bar, the plan as text (key, tempo, each section's chords and layers), a volume control,
+  and **Compare**, which plays any of the audio test page's tracks at its own calibrated loudness.
+* **`node tools/score-render.mjs <preset | --seed N [--settings json]> out.wav`** renders a piece to a WAV file in Chromium (Playwright, as
+  `measure-audio.mjs` does: Node has no Web Audio, and the repo's stand-ins only record calls), through the music bus, and reports its loudness,
+  peak and the loop seam (`--all dir` renders every preset, `--measure` writes the measurements into the presets file, `--fit` is for refitting
+  the loudness model).
 
 #### Music levels and small speakers
 
