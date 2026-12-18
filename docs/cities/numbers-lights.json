@@ -1,0 +1,639 @@
+[
+ {
+  "name": "lightsOrbit",
+  "ms": 29,
+  "lights": {
+   "ok": true,
+   "ms": 0.8,
+   "bodies": [
+    {
+     "id": "pw",
+     "sites": 63,
+     "haze": 2,
+     "ok": true
+    }
+   ],
+   "bytes": 10368
+  },
+  "smog": null,
+  "city": null,
+  "frame": {
+   "readbacks": 0,
+   "uploads": 1,
+   "passes": 3
+  },
+  "syncs": [],
+  "sunEl": -0.752,
+  "median": 18.7,
+  "without": {
+   "median": 18.1,
+   "frame": {
+    "readbacks": 0,
+    "uploads": 1,
+    "passes": 3
+   }
+  },
+  "withoutLife": null,
+  "withoutLights": {
+   "median": 7.2,
+   "frame": {
+    "readbacks": 0,
+    "uploads": 1,
+    "passes": 2
+   }
+  }
+ },
+ {
+  "name": "lightsTerminator",
+  "ms": 19.6,
+  "lights": {
+   "ok": true,
+   "ms": 0.5,
+   "bodies": [
+    {
+     "id": "pw",
+     "sites": 63,
+     "haze": 2,
+     "ok": true
+    }
+   ],
+   "bytes": 10368
+  },
+  "smog": null,
+  "city": null,
+  "frame": {
+   "readbacks": 0,
+   "uploads": 1,
+   "passes": 3
+  },
+  "syncs": [],
+  "sunEl": 0,
+  "median": 16.1,
+  "without": {
+   "median": 15.4,
+   "frame": {
+    "readbacks": 0,
+    "uploads": 1,
+    "passes": 3
+   }
+  },
+  "withoutLife": null,
+  "withoutLights": {
+   "median": 7.8,
+   "frame": {
+    "readbacks": 0,
+    "uploads": 1,
+    "passes": 2
+   }
+  }
+ },
+ {
+  "name": "lightsDescent50",
+  "ms": 74.1,
+  "city": null,
+  "life": null,
+  "hour": 20.33,
+  "frame": {
+   "readbacks": 2,
+   "uploads": 3,
+   "passes": 5,
+   "tail": true
+  },
+  "ground": {
+   "ok": true,
+   "reason": ""
+  },
+  "sunEl": -0.601,
+  "lights": {
+   "ok": true,
+   "ms": 0.5,
+   "bodies": [
+    {
+     "id": "pw",
+     "sites": 63,
+     "haze": 2,
+     "ok": true
+    }
+   ],
+   "bytes": 10368
+  },
+  "smog": null,
+  "syncs": [
+   "worlds pw (cpu)",
+   "sea"
+  ],
+  "median": 52.6,
+  "without": {
+   "median": 51.9,
+   "frame": {
+    "readbacks": 2,
+    "uploads": 3,
+    "passes": 5,
+    "tail": true
+   }
+  },
+  "withoutLife": null,
+  "withoutLights": {
+   "median": 41,
+   "frame": {
+    "readbacks": 2,
+    "uploads": 3,
+    "passes": 4,
+    "tail": true
+   }
+  }
+ },
+ {
+  "name": "lightsDescent10",
+  "ms": 77.5,
+  "city": {
+   "ok": true,
+   "ms": 2,
+   "draws": 247,
+   "tris": 52248,
+   "instances": 4354,
+   "bytes": 0,
+   "tiles": 247,
+   "culled": 0,
+   "buildings": 7645,
+   "signs": 3109
+  },
+  "life": {
+   "ok": true,
+   "ms": 0.8,
+   "simMs": 0.8,
+   "draws": 0,
+   "tris": 0,
+   "instances": 0,
+   "bytes": 0,
+   "counts": {
+    "airDrawn": 0,
+    "boxes": {},
+    "cars": 0
+   },
+   "hour": 20.33
+  },
+  "hour": 20.33,
+  "frame": {
+   "readbacks": 2,
+   "uploads": 3,
+   "passes": 7,
+   "tail": true
+  },
+  "ground": {
+   "ok": true,
+   "reason": ""
+  },
+  "sunEl": -0.601,
+  "lights": {
+   "ok": true,
+   "ms": 0.3,
+   "bodies": [
+    {
+     "id": "pw",
+     "sites": 63,
+     "haze": 2,
+     "ok": true
+    }
+   ],
+   "bytes": 10368
+  },
+  "smog": {
+   "ok": true,
+   "ms": 1.3,
+   "puffs": 1296,
+   "bytes": 0
+  },
+  "syncs": [
+   "worlds pw (cpu)",
+   "sea"
+  ],
+  "median": 75,
+  "without": {
+   "median": 55.6,
+   "frame": {
+    "readbacks": 2,
+    "uploads": 3,
+    "passes": 5,
+    "tail": true
+   }
+  },
+  "withoutLife": null,
+  "withoutLights": {
+   "median": 56.1,
+   "frame": {
+    "readbacks": 2,
+    "uploads": 3,
+    "passes": 5,
+    "tail": true
+   }
+  }
+ },
+ {
+  "name": "lightsDescent3",
+  "ms": 86.2,
+  "city": {
+   "ok": true,
+   "ms": 0.7,
+   "draws": 247,
+   "tris": 52248,
+   "instances": 4354,
+   "bytes": 0,
+   "tiles": 247,
+   "culled": 0,
+   "buildings": 7645,
+   "signs": 3109
+  },
+  "life": {
+   "ok": true,
+   "ms": 2.6,
+   "simMs": 0.9,
+   "draws": 1,
+   "tris": 3744,
+   "instances": 312,
+   "bytes": 14976,
+   "counts": {
+    "airDrawn": 53,
+    "boxes": {
+     "far": 250,
+     "air": 53,
+     "blimp": 9
+    },
+    "cars": 0
+   },
+   "hour": 20.33
+  },
+  "hour": 20.33,
+  "frame": {
+   "readbacks": 2,
+   "uploads": 3,
+   "passes": 8,
+   "tail": true
+  },
+  "ground": {
+   "ok": true,
+   "reason": ""
+  },
+  "sunEl": -0.601,
+  "lights": {
+   "ok": true,
+   "ms": 0.4,
+   "bodies": [
+    {
+     "id": "pw",
+     "sites": 63,
+     "haze": 2,
+     "ok": true
+    }
+   ],
+   "bytes": 10368
+  },
+  "smog": {
+   "ok": true,
+   "ms": 0.7,
+   "puffs": 1296,
+   "bytes": 0
+  },
+  "syncs": [
+   "worlds pw (cpu)",
+   "sea"
+  ],
+  "median": 92.4,
+  "without": {
+   "median": 61.5,
+   "frame": {
+    "readbacks": 2,
+    "uploads": 3,
+    "passes": 5,
+    "tail": true
+   }
+  },
+  "withoutLife": null,
+  "withoutLights": {
+   "median": 68.1,
+   "frame": {
+    "readbacks": 2,
+    "uploads": 3,
+    "passes": 6,
+    "tail": true
+   }
+  }
+ },
+ {
+  "name": "smogDay",
+  "ms": 122,
+  "city": {
+   "ok": true,
+   "ms": 0.9,
+   "draws": 161,
+   "tris": 41304,
+   "instances": 3442,
+   "bytes": 0,
+   "tiles": 161,
+   "culled": 86,
+   "buildings": 7645,
+   "signs": 3109
+  },
+  "life": {
+   "ok": true,
+   "ms": 5.5,
+   "simMs": 2.3,
+   "draws": 1,
+   "tris": 33108,
+   "instances": 2759,
+   "bytes": 132432,
+   "counts": {
+    "airDrawn": 80,
+    "boxes": {
+     "cars": 1177,
+     "far": 1082,
+     "rail": 142,
+     "air": 104,
+     "work": 225,
+     "blimp": 29
+    },
+    "cars": 299
+   },
+   "hour": 15.23
+  },
+  "hour": 15.23,
+  "frame": {
+   "readbacks": 1,
+   "uploads": 2,
+   "passes": 6,
+   "tail": true
+  },
+  "ground": {
+   "ok": true,
+   "reason": ""
+  },
+  "sunEl": 0.551,
+  "lights": {
+   "ok": true,
+   "ms": 0.7,
+   "bodies": [
+    {
+     "id": "pw",
+     "sites": 63,
+     "haze": 2,
+     "ok": true
+    }
+   ],
+   "bytes": 10368
+  },
+  "smog": {
+   "ok": true,
+   "ms": 0.7,
+   "puffs": 1296,
+   "bytes": 0
+  },
+  "syncs": [
+   "sea"
+  ],
+  "median": 70.6,
+  "without": {
+   "median": 30.6,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 3,
+    "tail": true
+   }
+  },
+  "withoutLife": null,
+  "withoutLights": {
+   "median": 54.7,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 4,
+    "tail": true
+   }
+  }
+ },
+ {
+  "name": "hazeDusk",
+  "ms": 71.9,
+  "city": {
+   "ok": true,
+   "ms": 0.7,
+   "draws": 247,
+   "tris": 52248,
+   "instances": 4354,
+   "bytes": 0,
+   "tiles": 247,
+   "culled": 0,
+   "buildings": 7645,
+   "signs": 3109
+  },
+  "life": {
+   "ok": true,
+   "ms": 1.2,
+   "simMs": 0.5,
+   "draws": 1,
+   "tris": 684,
+   "instances": 57,
+   "bytes": 2736,
+   "counts": {
+    "airDrawn": 46,
+    "boxes": {
+     "far": 2,
+     "air": 46,
+     "blimp": 9
+    },
+    "cars": 0
+   },
+   "hour": 17.87
+  },
+  "hour": 17.87,
+  "frame": {
+   "readbacks": 1,
+   "uploads": 2,
+   "passes": 6,
+   "tail": true
+  },
+  "ground": {
+   "ok": true,
+   "reason": ""
+  },
+  "sunEl": -0.036,
+  "lights": {
+   "ok": true,
+   "ms": 0.4,
+   "bodies": [
+    {
+     "id": "pw",
+     "sites": 63,
+     "haze": 2,
+     "ok": true
+    }
+   ],
+   "bytes": 10368
+  },
+  "smog": {
+   "ok": true,
+   "ms": 0.3,
+   "puffs": 1296,
+   "bytes": 0
+  },
+  "syncs": [
+   "sea"
+  ],
+  "median": 68.8,
+  "without": {
+   "median": 42.6,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 3,
+    "tail": true
+   }
+  },
+  "withoutLife": null,
+  "withoutLights": {
+   "median": 54.5,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 4,
+    "tail": true
+   }
+  }
+ },
+ {
+  "name": "hazeInside",
+  "ms": 76.3,
+  "city": {
+   "ok": true,
+   "ms": 0.5,
+   "draws": 86,
+   "tris": 28500,
+   "instances": 2375,
+   "bytes": 0,
+   "tiles": 86,
+   "culled": 161,
+   "buildings": 7645,
+   "signs": 3109
+  },
+  "life": {
+   "ok": true,
+   "ms": 2.3,
+   "simMs": 1.9,
+   "draws": 1,
+   "tris": 28176,
+   "instances": 2348,
+   "bytes": 112704,
+   "counts": {
+    "airDrawn": 80,
+    "boxes": {
+     "far": 1056,
+     "rail": 780,
+     "ped": 56,
+     "air": 338,
+     "port": 79,
+     "blimp": 39
+    },
+    "cars": 0
+   },
+   "hour": 17.8
+  },
+  "hour": 17.8,
+  "frame": {
+   "readbacks": 1,
+   "uploads": 2,
+   "passes": 6,
+   "tail": true
+  },
+  "ground": {
+   "ok": true,
+   "reason": ""
+  },
+  "sunEl": -0.029,
+  "lights": {
+   "ok": true,
+   "ms": 0.3,
+   "bodies": [
+    {
+     "id": "pw",
+     "sites": 63,
+     "haze": 2,
+     "ok": true
+    }
+   ],
+   "bytes": 10368
+  },
+  "smog": {
+   "ok": true,
+   "ms": 0.2,
+   "puffs": 1296,
+   "bytes": 0
+  },
+  "syncs": [
+   "sea"
+  ],
+  "median": 74.9,
+  "without": {
+   "median": 33.5,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 3,
+    "tail": true
+   }
+  },
+  "withoutLife": null,
+  "withoutLights": {
+   "median": 56.3,
+   "frame": {
+    "readbacks": 1,
+    "uploads": 2,
+    "passes": 4,
+    "tail": true
+   }
+  }
+ },
+ {
+  "name": "earthNight",
+  "ms": 16.2,
+  "lights": {
+   "ok": true,
+   "ms": 0.5,
+   "bodies": [
+    {
+     "id": "earth",
+     "sites": 128,
+     "haze": 4,
+     "ok": true
+    }
+   ],
+   "bytes": 10368
+  },
+  "smog": null,
+  "city": null,
+  "frame": {
+   "readbacks": 0,
+   "uploads": 1,
+   "passes": 3
+  },
+  "syncs": [],
+  "sunEl": null,
+  "median": 15.8,
+  "without": {
+   "median": 15.9,
+   "frame": {
+    "readbacks": 0,
+    "uploads": 1,
+    "passes": 3
+   }
+  },
+  "withoutLife": null,
+  "withoutLights": {
+   "median": 5.2,
+   "frame": {
+    "readbacks": 0,
+    "uploads": 1,
+    "passes": 2
+   }
+  }
+ }
+]

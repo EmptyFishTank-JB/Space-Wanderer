@@ -141,11 +141,31 @@ void main() {
         pix = (open && vUV.y > 0.4) ? (night > 0.5 ? litC * 0.9 : glassDay) : col * 0.8;
       }
       if (stack) { float band = step(0.5, fract(vUV.y / 14.0)); pix = mix(vec3(0.75, 0.12, 0.1), vec3(0.85), band) * (amb + sun) * (vUV.y > vSz.y * 0.35 ? 1.0 : 0.0) + (vUV.y > vSz.y * 0.35 ? vec3(0.0) : col); }
-      vec3 litMean = (uLit[0] + uLit[1] + uLit[2] + uLit[3] + uLit[4]) * 0.2;
-      float dk = dusk * 0.8 + duskLate * 0.2;
-      float pat = hh(vB.w, floor(vUV.x / 14.0) + float(face) * 31.0, floor(vUV.y / 10.0)); // (far off the facade is patches of light and dark, not the windows)
-      vec3 avg = mix(col * 0.6, litMean * 0.8, clamp(dk * (occ * 0.8 + (pat - 0.5) * 0.6), 0.0, 0.7));
-      col = mix(pix, avg, aa);
+      vec3 litMean = (uLit[0] * 0.4476 + uLit[1] * 0.1857 + uLit[2] * 0.1424 + uLit[3] * 0.1197 + uLit[4] * 0.105); // (the mean of the pick's weights: pick^2 * 4.99 over 0..1)
+      float fw = max(fwidth(vUV.x), fwidth(vUV.y));
+      if (shed || stack) { // (a shed's strip and a stack's bands keep the old average)
+        float dk = dusk * 0.8 + duskLate * 0.2;
+        float pat = hh(vB.w, floor(vUV.x / 14.0) + float(face) * 31.0, floor(vUV.y / 10.0));
+        vec3 avg = mix(col * 0.6, litMean * 0.8, clamp(dk * (occ * 0.8 + (pat - 0.5) * 0.6), 0.0, 0.7));
+        col = mix(pix, avg, aa);
+      } else {
+        // THE WINDOW IMPOSTOR (the far and the mid distance, and the merged blocks): the windows are a coarser and coarser grid as the pixel grows (two levels blended, a mip's way), each cell
+        // holding the lit share of the windows in it: the near windows' own share (occ x (0.75 dusk + 0.25 late dusk): the same rule as above, lights.js windowShare) with the sparkle a distant window has, the windows' palette (litMean), and the share of the wall the glass takes (WF). So the mean is what the near pattern's mean is, and nothing pops as you come in.
+        float share = clamp(occ, 0.0, 1.0) * (0.75 * dusk + 0.25 * duskLate);
+        float lod = log2(max(fw, 1.7) / 1.7), l0 = floor(lod), lf = lod - l0, mean = 0.0;
+        for (int k = 0; k < 2; k++) {
+          float L = l0 + float(k), sc = exp2(L);
+          vec2 cg = floor(vec2(vUV.x / (3.0 * sc), vUV.y / (3.4 * sc)));
+          // (sparkle: a cell is lit at full strength with the chance p and dark otherwise, p * strength = the share, so the mean is exact; coarser than ~40 m a pixel the sparkle gives way to its mean)
+          float q = mix(0.4, 1.0, smoothstep(3.0, 6.0, L)), fv = min(1.0, share / max(q, 1e-3)), p = share / max(fv, 1e-3);
+          float f = hh(vB.w + 3.0 * L, cg.x + float(face) * 57.0, cg.y) < p ? fv : 0.0;
+          mean += f * (k == 0 ? 1.0 - lf : lf);
+        }
+        mean *= 1.0 - smoothstep(12000.0, 20000.0, 1.0 / iz); // (past 12 km the city's light is the lights' pass's, on the ground: cross-faded into it by 20 km)
+        vec3 glass = glassDay * (0.2 + 0.8 * day);
+        vec3 imp = col * (1.0 - 0.336) + 0.336 * (mean * litMean * 0.89 + (1.0 - mean) * glass);
+        col = mix(pix, imp, aa);
+      }
       float cu = min(vUV.x, vSz.x - vUV.x);
       if (corners && cu < 0.6) col = uNeon[int(vB.w + 1.0) % 5] * (0.3 + 1.2 * night);
       if (crown && vUV.y > vSz.y - 6.0 && vUV.y < vSz.y - 3.5) col = uNeon[int(vB.w + 2.0) % 5] * (0.4 + 1.6 * night);

@@ -54,7 +54,11 @@ import { gpuProps } from './gpu-props-draw.js';
 import { gpuCity } from './gpu-city-draw.js';
 import { gpuCityLife } from './gpu-city-life-draw.js';
 import { lifeOf } from '../city/life.js';
-import { cityHand } from '../city/site.js';
+import { cityHand, worldLights } from '../city/site.js';
+import { gpuLights } from './gpu-lights-draw.js';
+import { packSites, MAX_SITES } from '../city/lights.js';
+import { paletteOf } from '../city/palette.js';
+import { strHash } from '../render/gfx.js';
 import { planProps } from './trackside.js';
 import { planGround, canDrawGround } from './gpu-ground.js';
 import { gpuGround } from './gpu-ground-draw.js';
@@ -68,6 +72,7 @@ const STREAKS_MAX = 12;
 /** Thrown inside a frame when the card is lost under it: render() draws the frame again on the processor. */
 const FRAME_LOST = new Error('the GPU frame was lost');
 
+const smoothDay = (el) => { const t = Math.min(1, Math.max(0, (el + 0.06) / 0.28)); return t * t * (3 - 2 * t); };
 export class GraphicsRenderer extends SpaceRenderer {
   constructor() {
     super();
@@ -981,7 +986,7 @@ export class GraphicsRenderer extends SpaceRenderer {
    * card is not the frame or it fails: nothing is drawn.
    */
   cityOnCard(o, near) {
-    this.stats.gpuCity = null;
+    this.stats.gpuCity = null; this.stats.gpuSmog = null;
     const D = o.post && o.post.gpu && near && near.body && o.scene.bases ? gpuCity() : null;
     if (!D) return false;
     const hand = cityHand(o, near.body, this.R);
@@ -997,7 +1002,45 @@ export class GraphicsRenderer extends SpaceRenderer {
       const ok2 = LD.drawLife(this.R, life, fr, hand);
       this.stats.gpuCityLife = { ok: ok2, ms: +(performance.now() - t1).toFixed(2), simMs: +simMs.toFixed(2), ...LD.last, counts: fr.counts, hour: +hand.hour.toFixed(2) };
     }
+    // (the industrial yard's smoke: puffs on each stack, drifting with the city's wind, lit by the star; o.post.smog === false leaves it out)
+    this.stats.gpuSmog = null;
+    const SD = ok && o.post.smog !== false ? gpuLights() : null;
+    if (SD) {
+      const t2 = performance.now(), h = strHash(`${hand.plan.seed}:wind`) >>> 0, ang = ((h & 0xffff) / 65536) * Math.PI * 2, sp = 3.5 + 3.5 * (((h >>> 16) & 0xff) / 255);
+      hand.smog = { wind: [Math.cos(ang) * sp, Math.sin(ang) * sp], day: smoothDay(hand.sunEl), glow: hand.pal.lit[0], glowK: 0.45 };
+      const ok3 = SD.drawSmoke(this.R, hand.plan, hand);
+      this.stats.gpuSmog = { ok: ok3, ms: +(performance.now() - t2).toFixed(2), puffs: SD.last.puffs, bytes: SD.last.smokeBytes };
+    }
     return ok;
+  }
+  /**
+   * The lights of the settled worlds in view (src/city/lights.js, gpu-lights-draw.js): ONE pass over the picture for each world with lights, after everything the card has drawn: the night side lit from the
+   * world's sites (a generated city, its ports, a scatter of towns over its land with their highways), fading across the terminator by the star as the windows do, and the haze domes over its big cities.
+   * Card only. o.post.lights === false leaves it out. this.stats.gpuLights: { ok, ms, bodies: [{ id, sites, haze }], bytes }, or null.
+   */
+  lightsOnCard(o) {
+    this.stats.gpuLights = null;
+    const D = o.post && o.post.gpu && o.post.lights !== false ? gpuLights() : null;
+    if (!D) return false;
+    const R = this.R, { cam, scene } = o, t0 = performance.now(), done = [];
+    for (const body of scene.bodies) {
+      if (!solid(body) || body.kind === 'star' || !body.basis) continue;
+      const dist = v3.len(v3.sub(body.c, cam.p));
+      if ((body.R / dist) * R.focal < 1.5 && dist - body.R > body.R * 0.5) continue; // (a speck: a pixel or two)
+      const L = worldLights(body, scene.bases || []);
+      if (!L.sites.length) continue;
+      const ax = body.axis, sp = -body.spin, Lb = rotate(v3.norm(v3.mul(body.c, -1)), ax, sp), eyeB = v3.mul(rotate(v3.sub(cam.p, body.c), ax, sp), 1 / body.R);
+      const city = (scene.bases || []).find((b) => b.bodyId === body.id && b.city), pal = paletteOf(city && city.city.palette);
+      const eyeDir = v3.norm(eyeB), air = !!(body.b && body.b.atmosphere && body.b.atmosphere !== 'none' && body.b.atmosphere !== 'trace');
+      const haze = air ? L.haze.filter((s) => v3.dot(s.dir, eyeDir) > -0.2).sort((a, b) => v3.dot(b.dir, eyeDir) * b.haze - v3.dot(a.dir, eyeDir) * a.haze).slice(0, 4).map((s) => ({ dir: s.dir, reach: (s.reachKm * 0.9) / body.R, tau: 0.26 * s.haze, power: s.power, height: 900, elev: s.elev })) : [];
+      this.lightsBlock = this.lightsBlock || new Float32Array(MAX_SITES * 16);
+      const n = packSites(L, body.R, this.lightsBlock);
+      this.flushLayers();
+      const ok = D.drawLights(R, { n, sites: this.lightsBlock, haze, eye: eyeB, Rm: body.R * 1000, f: rotate(cam.f, ax, sp), r: rotate(cam.r, ax, sp), u: rotate(cam.u, ax, sp), sun: Lb, warm: pal.lit[0], cool: pal.lit[1], gain: 1.15 });
+      done.push({ id: body.id, sites: n, haze: haze.length, ok });
+    }
+    if (done.length) this.stats.gpuLights = { ok: done.every((d) => d.ok), ms: +(performance.now() - t0).toFixed(2), bodies: done, bytes: D.last.bytes };
+    return !!done.length;
   }
   /**
    * What the models' pass reads to light a hull by the air, pixel by pixel (gpu-air.js packAirLight: the frame's block, the eye's place in the air, the bolts as lights; the air's tables are on the

@@ -39,8 +39,9 @@ try {
     const ms = await p.evaluate((n) => window.cityShots.time(n, 5), name);
     const off = name === 'orbit' ? null : await p.evaluate((n) => window.cityShots.without(n, 5), name);
     const offLife = name.startsWith('life') ? await p.evaluate((n) => window.cityShots.withoutLife(n, 5), name) : null;
-    rows.push({ name, ...r, median: ms, without: off, withoutLife: offLife });
-    console.log(name, JSON.stringify({ ms: r.ms, median: ms, hour: r.hour, life: r.life, city: r.city, frame: r.frame, without: off, withoutLife: offLife, ground: r.ground, sunEl: r.sunEl }));
+    const offLights = /^(lights|smog|haze|earth)/.test(name) ? await p.evaluate((n) => window.cityShots.withoutLights(n, 5), name) : null;
+    rows.push({ name, ...r, median: ms, without: off, withoutLife: offLife, withoutLights: offLights });
+    console.log(name, JSON.stringify({ lights: r.lights, smog: r.smog, syncs: r.syncs, ms: r.ms, median: ms, hour: r.hour, life: r.life, city: r.city, frame: r.frame, without: off, withoutLife: offLife, withoutLights: offLights, ground: r.ground, sunEl: r.sunEl }));
   }
 } finally { await browser.close(); srv.close(); }
-fs.writeFileSync(path.join(OUT, rows.length && rows.every((r) => r.name.startsWith('life')) ? 'numbers-life.json' : 'numbers.json'), `${JSON.stringify(rows, null, 1)}\n`);
+fs.writeFileSync(path.join(OUT, rows.length && rows.every((r) => r.name.startsWith('life')) ? 'numbers-life.json' : rows.length && rows.every((r) => /^(lights|smog|haze|earth)/.test(r.name)) ? 'numbers-lights.json' : 'numbers.json'), `${JSON.stringify(rows, null, 1)}\n`);

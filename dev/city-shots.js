@@ -9,6 +9,8 @@ import { skyFor } from '../src/render/sky.js';
 import { GraphicsRenderer } from '../src/flight/render-post.js';
 import { gpuDecide, gpuDevice } from '../src/render/gpu/context.js';
 import { cityOf, siteHour } from '../src/city/site.js';
+import { worldLights } from '../src/city/site.js';
+import { FLAG } from '../src/city/gen.js';
 import { lifeOf, pedestrians, railAt, trainAt, blimpAt, shipAt, LIFE } from '../src/city/life.js';
 
 const data = await loadData();
@@ -57,7 +59,7 @@ function frame(from, to, opts = {}) {
   const t0 = performance.now();
   rend.render(ctx, { scene, sky, cam, t: opts.t ?? 12.5, orbits: false, translate: !!opts.translate, fov: opts.fov, post: { ...POST, ...(opts.post || {}), ...(window.cityShotsPost || {}) } }, 1);
   const ms = performance.now() - t0, s = rend.stats;
-  return { ms: +ms.toFixed(1), city: s.gpuCity, life: s.gpuCityLife, hour: +siteHour(body, site).toFixed(2), frame: s.gpuFrame && { readbacks: s.gpuFrame.readbacks, uploads: s.gpuFrame.uploads, passes: s.gpuFrame.passes, tail: s.gpuFrame.tail }, ground: s.gpuGround && { ok: s.gpuGround.ok, reason: s.gpuGround.reason }, sunEl: +sunEl().toFixed(3) };
+  return { ms: +ms.toFixed(1), city: s.gpuCity, life: s.gpuCityLife, hour: +siteHour(body, site).toFixed(2), frame: s.gpuFrame && { readbacks: s.gpuFrame.readbacks, uploads: s.gpuFrame.uploads, passes: s.gpuFrame.passes, tail: s.gpuFrame.tail }, ground: s.gpuGround && { ok: s.gpuGround.ok, reason: s.gpuGround.reason }, sunEl: +sunEl().toFixed(3), lights: s.gpuLights, smog: s.gpuSmog, syncs: s.gpuFrame && s.gpuFrame.syncs };
 }
 /** The first sign in the plan of a kind near the middle (to look at close up): { x, y, z, yaw, w, alien }. */
 function signNear(pred) {
@@ -102,8 +104,60 @@ window.cityShots = {
   /** The same shot with the city left out (the port's bases taken from the scene for the frame): its frame numbers, for the city's own cost. */
   /** The same shot with the city's life left out (the city itself drawn): its frame numbers. */
   withoutLife: (name, n = 5) => { window.cityShotsPost = { cityLife: false }; try { SHOTS[name](); const a = []; let r; for (let i = 0; i < n; i++) { r = SHOTS[name](); a.push(r.ms); } a.sort((x, y) => x - y); return { median: a[a.length >> 1], frame: r.frame, city: r.city }; } finally { window.cityShotsPost = null; } },
+  /** The same shot with the lights, the haze and the smoke left out (the city itself drawn): its frame numbers, for their own cost. */
+  withoutLights: (name, n = 5) => { window.cityShotsPost = { lights: false, smog: false }; try { SHOTS[name](); const a = []; let r; for (let i = 0; i < n; i++) { r = SHOTS[name](); a.push(r.ms); } a.sort((x, y) => x - y); return { median: a[a.length >> 1], frame: r.frame }; } finally { window.cityShotsPost = null; } },
   without: (name, n = 5) => { const keep = scene.bases; scene.bases = []; try { SHOTS[name](); const a = []; let r; for (let i = 0; i < n; i++) { r = SHOTS[name](); a.push(r.ms); } a.sort((x, y) => x - y); return { median: a[a.length >> 1], frame: r.frame }; } finally { scene.bases = keep; } },
   /** Frame time, median of n draws of a shot (ms, SwiftShader). */
   time: (name, n = 5) => { SHOTS[name](); const a = []; for (let i = 0; i < n; i++) a.push(SHOTS[name]().ms); a.sort((x, y) => x - y); return a[a.length >> 1]; },
 };
+
+// ── city lights, smog and haze (job 3): the world from orbit and down the descent at night, the plumes by day, the dome at dusk, Earth's night ──
+const solScene = systemScene(MW1_SEED, 'real:sol', data.space, 0), solSky = skyFor(MW1_SEED, solScene.sys, data.space), earth = solScene.byId.earth;
+const star = (b) => v3.norm(v3.mul(b.c, -1));
+/** One frame of any scene: the eye at `eye` (world km) looking at `at`, up the north of the body given. */
+function shot(sc, skx, eye, at, up, opts = {}) {
+  const d = v3.norm(v3.sub(at, eye)), cam = { p: eye, ...ortho(d, up) };
+  const t0 = performance.now();
+  rend.render(ctx, { scene: sc, sky: skx, cam, t: opts.t ?? 12.5, orbits: false, fov: opts.fov, post: { ...POST, ...(opts.post || {}), ...(window.cityShotsPost || {}) } }, 1);
+  const ms = performance.now() - t0, s = rend.stats;
+  return { ms: +ms.toFixed(1), lights: s.gpuLights, smog: s.gpuSmog, city: s.gpuCity, frame: s.gpuFrame && { readbacks: s.gpuFrame.readbacks, uploads: s.gpuFrame.uploads, passes: s.gpuFrame.passes }, syncs: s.gpuFrame && s.gpuFrame.syncs, sunEl: sc === scene ? +sunEl().toFixed(3) : null };
+}
+/** Orbit view of a world: from `dirW` (a world-frame unit direction from its middle) at `k` radii, looking at its middle. */
+const orbitOf = (sc, skx, b, dirW, k, opts) => shot(sc, skx, v3.add(b.c, v3.mul(dirW, b.R * k)), b.c, b.axis, opts);
+/** The time (mission seconds) when a body-fixed direction of a body in a scene has the star at `want` (sine of elevation), scanned over its day. */
+function timeOf(sc, b, nb, want) {
+  let best = null;
+  for (let mt = 0; mt < 90000; mt += 300) { advance(sc, mt); const e = Math.abs(v3.dot(fromBody(b, nb), star(b)) - want); if (!best || e < best.e) best = { mt, e }; }
+  advance(sc, best.mt);
+  return best;
+}
+const stacks = plan.recs.filter((b) => b.flags & FLAG.stack);
+const heavy = stacks.map((a) => ({ a, n: stacks.filter((b) => Math.hypot(a.x - b.x, a.y - b.y) < 420).length })).sort((p, q) => q.n - p.n)[0].a;
+const DESC = { 50: [[-70000, -22000, 50000], [500, 100, 0]], 10: [[-14000, -4500, 10000], [500, 100, 0]], 3: [[-4600, -1400, 3000], [500, 100, 0]] };
+Object.assign(SHOTS, {
+  lightsOrbit: () => { timeFor(-0.75, true); return orbitOf(scene, sky, body, upW(), 1.9); },
+  lightsTerminator: () => { timeFor(0.0, true); const s = star(body), u = upW(), pr = v3.norm(v3.sub(u, v3.mul(s, v3.dot(u, s)))); return orbitOf(scene, sky, body, v3.norm(v3.add(v3.mul(pr, 0.96), v3.mul(v3.cross(s, [0, 0, 1]), 0.28))), 1.9); },
+  lightsDescent50: () => { timeFor(-0.6, true); return frame(...DESC[50], { fov: 1.1 }); },
+  lightsDescent10: () => { timeFor(-0.6, true); return frame(...DESC[10], { fov: 1.1 }); },
+  lightsDescent3: () => { timeFor(-0.6, true); return frame(...DESC[3], { fov: 1.1 }); },
+  smogDay: () => { timeFor(0.55, true); return frame([heavy.x - 520, heavy.y - 380, 150], [heavy.x, heavy.y, heavy.base + heavy.h + 70], { fov: 1.0, t: 400 }); },
+  hazeDusk: () => { timeFor(-0.035, true); return frame([-5200, -2200, 900], [500, 100, 80], { fov: 1.0 }); },
+  hazeInside: () => { timeFor(-0.03, true); return frame([300, 48, 120], [3400, 900, 40], { fov: 1.2 }); },
+  earthNight: () => { const L = worldLights(earth, solScene.bases), top = L.sites[0]; timeOf(solScene, earth, top.dir, -0.7); return orbitOf(solScene, solSky, earth, fromBody(earth, top.dir), 2.7); },
+});
+/** The descent's light as a number: the sum of the picture's luminance (0..255 mean of the channels) at each distance along the approach (km from the middle), at night; a pop is a step in it. */
+function sweep(kms, opts = {}) {
+  timeFor(-0.6, true);
+  const out = [], dir = [-14000, -4500, 10000], len = Math.hypot(...dir);
+  for (const km of kms) {
+    const k = (km * 1000) / len;
+    frame(dir.map((v) => v * k), [500, 100, 0], { fov: 1.1, post: opts.post });
+    const d = ctx.getImageData(0, 0, 320, 180).data;
+    let sum = 0, bright = 0;
+    for (let i = 0; i < d.length; i += 4) { const l = (d[i] + d[i + 1] + d[i + 2]) / 3; sum += l; if (l > 90) bright++; }
+    out.push({ km, sum: Math.round(sum), bright });
+  }
+  return out;
+}
+Object.assign(window.cityShots, { sweep, names: Object.keys(SHOTS), run: (n) => SHOTS[n](), earthLights: () => { const L = worldLights(earth, solScene.bases); return { sites: L.sites.length, towns: L.towns }; } });
 window.cityShotsReady = true;
