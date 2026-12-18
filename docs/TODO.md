@@ -6,6 +6,15 @@ Items tagged *(done, untested)* are built and waiting for you to try; once tried
 open with what's wrong).
 
 ## Next up
+- [ ] **Score generator, stage 2** (stage 1 is built: `src/audio/generator/`, `dev/score-generator.html`, `data/score-presets.json`,
+      `tools/score-render.mjs`; README: *The score generator*, *(done, untested)*: it has not been heard by the user yet). Next: wire
+      the presets into the music director (a preset per situation, played through `createMusicBus` with the `generated` level id, each
+      plan's own gain from `planLoudness`), a seed per star system (from the system's id, with the system's character nudging the axes:
+      a quiet dim star calmer and darker, a binary or a hazard tenser) so every place has its own score, crossfades between generated
+      and composed pieces, `setIntensity` driven by what is happening (a quiet cruise to a fight), more presets from the user's
+      ears, and the generator's loudness model refitted when its voices change (`node tools/score-render.mjs --fit 16 --gain 17`,
+      then `--all <dir> --measure`). Not yet: other time signatures, a melody that follows the player's actions, saving the user's own
+      presets inside the game.
 - [ ] After the HUD styles (CONSOLE, VISOR, CLUSTER, HALO) are in: the in-game menus. The pause menu, options,
       station services, ship panels and the rest read plain; clear up their layout (grouping, spacing, what's on
       which page) and give them a style of their own that matches the HUD look the user settles on. Start with

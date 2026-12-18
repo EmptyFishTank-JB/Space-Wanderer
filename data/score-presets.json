@@ -1,0 +1,154 @@
+{
+  "version": 1,
+  "note": "Score generator presets (src/audio/generator/): { id, name, seed, settings }. The plan is generated again from the seed and settings; `measured` is the offline render's loudness through the music bus (node tools/score-render.mjs --measure), checked by tests/score-generator.test.mjs.",
+  "presets": [
+    {
+      "id": "open-space-calm",
+      "name": "Open space, calm and vast",
+      "note": "Slow lydian drone, long pads and strings, bells in a big room, almost no kit. For crossing empty space.",
+      "seed": 7,
+      "settings": {
+        "tense": 0.1,
+        "cold": 0.45,
+        "dense": 0.3,
+        "bright": 0.55,
+        "vast": 0.95,
+        "drive": "drone",
+        "tempo": [
+          56,
+          68
+        ],
+        "key": "seed",
+        "scale": "lydian",
+        "palette": {
+          "pads": 1,
+          "plucked": 0.5,
+          "bells": 0.85,
+          "strings": 0.8,
+          "percussion": 0.25
+        },
+        "barsPerSection": 8,
+        "sections": 5
+      },
+      "measured": {
+        "lufs": -17.44,
+        "peakDb": -1.4,
+        "gainDb": 22.4,
+        "genVersion": 1,
+        "seamClickRatio": 0.59,
+        "seamLevelJumpDb": 0.82
+      }
+    },
+    {
+      "id": "planet-curious",
+      "name": "Planet surface, curious",
+      "note": "A warm mixolydian pulse with plucked lines and bells, a soft kit. For walking about a new world.",
+      "seed": 6,
+      "settings": {
+        "tense": 0.3,
+        "cold": 0.3,
+        "dense": 0.45,
+        "bright": 0.6,
+        "vast": 0.45,
+        "drive": "pulse",
+        "tempo": [
+          84,
+          100
+        ],
+        "key": "seed",
+        "scale": "seed",
+        "palette": {
+          "pads": 0.8,
+          "plucked": 0.95,
+          "bells": 0.8,
+          "strings": 0.4,
+          "percussion": 0.4
+        },
+        "barsPerSection": 8,
+        "sections": 4
+      },
+      "measured": {
+        "lufs": -16.95,
+        "peakDb": -1.3,
+        "gainDb": 19.99,
+        "genVersion": 1,
+        "seamClickRatio": 0.5,
+        "seamLevelJumpDb": 1.54
+      }
+    },
+    {
+      "id": "mining-groove",
+      "name": "Mining groove",
+      "note": "A syncopated minor groove: a chord a bar, a busy bass, a full kit, a hard peak. For ore runs.",
+      "seed": 3,
+      "settings": {
+        "tense": 0.55,
+        "cold": 0.6,
+        "dense": 0.75,
+        "bright": 0.5,
+        "vast": 0.25,
+        "drive": "groove",
+        "tempo": [
+          112,
+          126
+        ],
+        "key": "seed",
+        "scale": "seed",
+        "palette": {
+          "pads": 0.6,
+          "plucked": 0.8,
+          "bells": 0.4,
+          "strings": 0.5,
+          "percussion": 1
+        },
+        "barsPerSection": 8,
+        "sections": 6
+      },
+      "measured": {
+        "lufs": -17.16,
+        "peakDb": -1.2,
+        "gainDb": 19.39,
+        "genVersion": 1,
+        "seamClickRatio": 0.14,
+        "seamLevelJumpDb": 0.57
+      }
+    },
+    {
+      "id": "tense-standoff",
+      "name": "Tense standoff",
+      "note": "Dark phrygian: diminished chords, a cluster, hollow cold timbres and a held pulse that never resolves. For a stand-off.",
+      "seed": 4,
+      "settings": {
+        "tense": 0.92,
+        "cold": 0.8,
+        "dense": 0.55,
+        "bright": 0.3,
+        "vast": 0.5,
+        "drive": "pulse",
+        "tempo": [
+          88,
+          100
+        ],
+        "key": "seed",
+        "scale": "seed",
+        "palette": {
+          "pads": 0.8,
+          "plucked": 0.4,
+          "bells": 0.5,
+          "strings": 0.9,
+          "percussion": 0.6
+        },
+        "barsPerSection": 8,
+        "sections": 4
+      },
+      "measured": {
+        "lufs": -17.71,
+        "peakDb": -2,
+        "gainDb": 19.52,
+        "genVersion": 1,
+        "seamClickRatio": 0.1,
+        "seamLevelJumpDb": 2.5
+      }
+    }
+  ]
+}
