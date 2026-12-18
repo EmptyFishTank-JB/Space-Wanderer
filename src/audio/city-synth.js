@@ -213,6 +213,19 @@ export const SHOT = {
     burst(S, dest, at, { f: R(S, 2500, 7000), Q: 1.2, a: 0.0004, d: hard ? 0.02 : 0.012, peak: 0.3 * k, pan: R(S, -0.9, 0.9) });
     if (hard) tone(S, dest, at, { f: R(S, 1800, 4200), fEnd: R(S, 2500, 5200), a: 0.0005, d: 0.014, peak: 0.07 * k });
   },
+  /** A gust of wind: a swell of band-passed noise rising and falling over a few seconds, its pitch sweeping up and down. */
+  gust(S, dest, at, o = {}) {
+    const k = o.k ?? 1, d = R(S, 1.8, 3.6);
+    burst(S, dest, at, { kind: 'pink', f: R(S, 260, 420), fEnd: R(S, 650, 1100), Q: 0.7, a: d * 0.4, d, peak: 0.55 * k, pan: R(S, -0.4, 0.4), rate: R(S, 0.8, 1.2) });
+    burst(S, dest, at + d * 0.2, { kind: 'brown', type: 'lowpass', f: 300, Q: 0.6, a: d * 0.35, d: d * 0.8, peak: 0.4 * k });
+  },
+  /** Thunder: a crack that fades into a long rumble (low brown noise swelling and rolling), the farther the duller and longer. o.far 0..1. */
+  thunder(S, dest, at, o = {}) {
+    const k = o.k ?? 1, far = o.far ?? 0.5, d = 2.4 + 3.6 * far;
+    if (far < 0.4) burst(S, dest, at, { kind: 'white', type: 'bandpass', f: 2600, fEnd: 500, Q: 0.6, a: 0.002, d: 0.12, peak: 0.5 * k * (1 - far) });
+    burst(S, dest, at + 0.02, { kind: 'brown', type: 'lowpass', f: 420 - 220 * far, fEnd: 70, Q: 0.7, a: 0.12 + 0.5 * far, d, peak: 1.3 * k });
+    for (let i = 0; i < 3; i++) burst(S, dest, at + R(S, 0.4, d * 0.9), { kind: 'brown', type: 'lowpass', f: 220 - 100 * far, fEnd: 60, Q: 0.7, a: 0.3, d: d * 0.6, peak: 0.6 * k * (0.5 + 0.5 * S.rnd()) });
+  },
   /** Joints in the monorail's rail: a 'tak' as a bogie passes. */
   rail(S, dest, at, o = {}) { const k = o.k ?? 1; burst(S, dest, at, { f: 900 * R(S, 0.9, 1.15), Q: 2, a: 0.001, d: 0.05, peak: 0.5 * k }); tone(S, dest, at, { f: 95, fEnd: 62, a: 0.002, d: 0.06, peak: 0.35 * k }); },
 };

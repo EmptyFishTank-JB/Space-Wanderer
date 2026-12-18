@@ -14,6 +14,7 @@ import { FLAG } from '../src/city/gen.js';
 import { lifeOf, pedestrians, railAt, trainAt, blimpAt, shipAt, LIFE } from '../src/city/life.js';
 import { cellsNear, cellOf, routesOf, busAt, crewAt, ST, lat as lat0 } from '../src/city/streets.js';
 import { folkAt } from '../src/city/people.js';
+import { setConditionsOverride } from '../src/city/conditions.js';
 
 const data = await loadData();
 const at = mavisAt(MW1_SEED, data.space);
@@ -190,5 +191,19 @@ Object.assign(SHOTS, {
   },
   stClub: () => { const cl = slotsWhere((q) => q.k === 'door' && q.club, 650, 100, 900)[0].sl; timeForHour(23.3); const v = viewOf(cl, 13, 2.0, 1.2); v.to[1] += 3; return frame(v.from, v.to, { fov: 0.95, t: 4000 }); },
 });
+// ── the weather (stage A3): each shot lays a preset of conditions over the city's own (conditions.js setConditionsOverride); every other shot runs under 'clear', so the old pictures stay what they were ──
+const wx = (preset, extra) => setConditionsOverride(extra ? { ...extra } : preset);
+Object.assign(SHOTS, {
+  wxRainStreet: () => { wx('rain'); return stFrame(19.4, pickStall(), 12, { fov: 0.95 }); },
+  wxRainNight: () => { wx('rain'); timeFor(-0.5, true); return frame([100, 48, 2.6], [900, 48, 20], { fov: 1.3, t: 4000 }); },
+  wxFogCore: () => { wx('fog'); timeFor(0.45, true); return frame([-1500, -500, 70], [500, 100, 120], { fov: 1.15 }); },
+  wxFogNight: () => { wx('fog'); timeFor(-0.5, true); return frame([-900, -300, 40], [500, 100, 100], { fov: 1.2 }); },
+  wxStorm: () => { wx('storm'); timeFor(-0.2, true); return frame([-2400, -800, 650], [500, 100, 60], { fov: 1.2, t: 12.5 }); },
+  wxOvercastDay: () => { wx('overcast'); timeFor(0.55, true); return frame([-3000, -900, 150], [500, 100, 100]); },
+  wxClearDay: () => { wx('clear'); timeFor(0.55, true); return frame([-3000, -900, 150], [500, 100, 100]); },
+  wxOrbitClear: () => { wx('clear'); timeFor(-0.75, true); return orbitOf(scene, sky, body, upW(), 1.28); },
+  wxOrbitCloud: () => { wx('storm'); timeFor(-0.75, true); return orbitOf(scene, sky, body, upW(), 1.28); },
+});
+for (const k of Object.keys(SHOTS)) if (!k.startsWith('wx')) { const f = SHOTS[k]; SHOTS[k] = () => { setConditionsOverride('clear'); return f(); }; }
 window.cityShots.names = Object.keys(SHOTS);
 window.cityShotsReady = true;

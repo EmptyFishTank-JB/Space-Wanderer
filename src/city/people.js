@@ -9,6 +9,7 @@
 import { strHash } from '../render/gfx.js';
 import { DISTRICT } from './gen.js';
 import { emitFigure } from './figure.js';
+import { outdoorShare, umbrellaIn, personRoll } from './conditions.js';
 import { cellOf, cellsNear, routesOf, busesNear, busAt, litterPresent, crewAt, segPoint, segYaw, lat, BUS, ST, STREET, KIND, PROFILE } from './streets.js';
 
 export const FOLK = { R: 150, CAP: 280, WALK: 1.3, DOGS: 6, BUS_R: 340 };
@@ -175,6 +176,12 @@ export function folkAt(plan, hour, t, eye, opts = {}) {
   }
   // (the buses)
   out.buses = busesNear(plan, t, eye[0], eye[1], FOLK.BUS_R);
+  const rain = opts.rain || 0;
+  if (rain > 0.05) { // (the rain: who stays out is a roll of their own look, the same in and out of their spot; the rest carry an umbrella)
+    out.figs = out.figs.filter((f) => personRoll(f.id, 1) < outdoorShare(f.role, rain));
+    for (const f of out.figs) if (umbrellaIn(f.role, f.moving, rain, personRoll(f.id, 2))) f.umbrella = true;
+    const dogs = new Set(out.figs.filter((f) => f.role === 'dog').map((f) => f.slot)); out.dogs = out.dogs.filter((d) => dogs.has(`${d.id}:dog`));
+  }
   out.figs = out.figs.filter((f) => (f.x - eye[0]) ** 2 + (f.y - eye[1]) ** 2 <= R * R); // (a person walking in from past the reach is not drawn until inside it)
   if (out.figs.length > FOLK.CAP) out.figs = out.figs.map((f) => ({ f, d: (f.x - eye[0]) ** 2 + (f.y - eye[1]) ** 2 })).sort((p, q) => p.d - q.d).slice(0, FOLK.CAP).map((q) => q.f);
   for (const f of out.figs) cnt[f.role] = (cnt[f.role] || 0) + 1;
@@ -206,7 +213,7 @@ const BUS_BODY = [rgb(40, 90, 150), rgb(200, 70, 60), rgb(60, 140, 100), rgb(220
 /** The frame's records for the street's people and things: into `B` (a box sink with `box` and `part`, like life.js's). hour: the local hour. Returns the counts by kind. */
 export function emitFolk(B, folk, t, hour) {
   const c = { figs: 0, buses: 0, litter: 0, dogs: 0, carts: 0, vans: 0, steam: 0 }, n0 = B.n;
-  for (const f of folk.figs) { emitFigure(B, { x: f.x, y: f.y, z: f.z ?? ST.Z + ST.SIDEWALK_H, yaw: f.yaw, pose: f.pose, phase: f.phase, id: f.id, vest: f.vest, scale: f.scale, item: f.item === 'food' ? undefined : f.item }); c.figs++; }
+  for (const f of folk.figs) { emitFigure(B, { x: f.x, y: f.y, z: f.z ?? ST.Z + ST.SIDEWALK_H, yaw: f.yaw, pose: f.pose, phase: f.phase, id: f.id, vest: f.vest, scale: f.scale, item: f.item === 'food' ? undefined : f.item, umbrella: f.umbrella }); c.figs++; }
   for (const b of folk.buses) {
     const col = BUS_BODY[b.route % BUS_BODY.length], night = hour < 6 || hour > 18.5;
     B.part(b.x, b.y, 0.45, b.yaw, 0, 0, 0, BUS.len, BUS.wid, BUS.hgt - 0.45, col); B.part(b.x, b.y, 0.45, b.yaw, 0, 0, 1.3, BUS.len - 0.4, BUS.wid + 0.04, 1.0, GLASS, night ? 1.3 : 0.25);
@@ -235,10 +242,30 @@ export class FolkBoxes {
   }
   part(x, y, z, yaw, ox, oy, oz, sx, sy, sz, c, em = 0, kind = 0) { const cy = Math.cos(yaw), sn = Math.sin(yaw); this.box(x + ox * cy - oy * sn, y + ox * sn + oy * cy, z + oz, yaw, sx, sy, sz, c, em, kind); }
 }
+/**
+ * The rain's streaks round the eye (kind 7 boxes: thin, a meter long, falling 11 m/s, a fraction of the cells' by the rain): a pure function of the clock, so a streak is where it should be as the eye moves. Two grids,
+ * fine near (3 m cells within 15 m) and coarse out to 40 m, each cell with three layers. Returns how many were written.
+ */
+export function rainStreaks(sink, eye, t, rain) {
+  const n0 = sink.n, ZS = 26, FALL = 11, col = [0.66, 0.74, 0.84];
+  for (const [cs, half, keep] of [[3, 5, 1], [8, 5, 0.8]]) {
+    const i0 = Math.floor(eye[0] / cs), j0 = Math.floor(eye[1] / cs);
+    for (let i = i0 - half; i <= i0 + half; i++) for (let j = j0 - half; j <= j0 + half; j++) {
+      if (cs === 8 && Math.abs(i - i0) <= 1 && Math.abs(j - j0) <= 1) continue; // (the near cells are the fine grid's)
+      for (let k = 0; k < 3; k++) {
+        if (H(i, j, k, 41) >= rain * 0.9 * keep) continue;
+        const x = (i + H(i, j, k, 42)) * cs, y = (j + H(i, j, k, 43)) * cs, z = ST.Z + mod(H(i, j, k, 44) * ZS - t * FALL * (0.9 + 0.2 * H(i, j, k, 45)), ZS);
+        sink.box(x, y, z, 0, 0.012, 0.012, 0.95, col, 1, 7);
+      }
+    }
+  }
+  return sink.n - n0;
+}
 /** One frame of the street's moving things for the card: { n (boxes), inst (Float32Array), counts, folk } (puddles: when it rains, o.wet 0..1). */
 export function streetFrame(plan, hour, t, eye, sink, o = {}) {
   sink.reset();
-  const folk = folkAt(plan, hour, t, eye, o), counts = emitFolk(sink, folk, t, hour);
+  const folk = folkAt(plan, hour, t, eye, o), counts = emitFolk(sink, folk, t, hour), c = counts;
+  if (o.rain > 0.04 && eye[2] < 140) c.streaks = rainStreaks(sink, eye, t, o.rain);
   if (o.wet > 0.25) for (const { i, j } of cellsNear(plan, eye[0], eye[1], 90)) for (const p of cellOf(plan, i, j).puddles) sink.box(p.x, p.y, ST.Z + 0.035, p.yaw, p.w, p.d, 0.012, [0.1, 0.13, 0.18], 0, KIND.puddle);
   return { n: sink.n, inst: sink.a, counts: { ...counts, ...folk.counts }, folk };
 }

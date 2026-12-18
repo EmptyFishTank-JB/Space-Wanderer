@@ -22,7 +22,7 @@ Costs are agent tokens: **S** about 150k, **M** about 300k, **L** about 500k.
 | A0 Measure | City cases in `dev/benchmark.html` (night street, core flythrough, orbit approach, rain, jam, crowd); budgets per frame; the user runs it on a real card | S |
 | A1 Tiers and districts | `tierOf` (outpost, town, city, megacity, arcology) from population, economy and the world; about 10 district types (corporate core, market, stacks, industrial, docks, nightlife, cultural, alien quarter, undercity, housing), each with heights, grain, palette, sign mix, window occupancy and hologram density; districts by seeded Voronoi | M |
 | A2 Neon and readability | Neon per district (market strips, nightlife verticals, corporate lines, industrial sodium), the readability rule, contrast tests | S |
-| A3 City conditions and weather | `conditions.js` from the world's weather plus a per-city climate; wet streets mirroring the neon (a cheap vertical smear, no reflection pass); rain, fog and smog haze; fewer people and slower traffic in rain; snow, dust, heat shimmer later | M |
+| A3 City conditions and weather (**done 2026-12-18**, README "City conditions and weather") | `conditions.js` from the world's weather plus a per-city climate; wet streets mirroring the neon (a cheap vertical smear, no reflection pass); rain, fog and smog haze; fewer people and slower traffic in rain; snow, dust, heat shimmer later | M |
 | A4 Holograms | Giant ad holograms over core and nightlife, holographic signage, projected figures, street holo-kiosks; additive, flickering, from the sign atlas | M |
 
 ### B. Feels inhabited (about 1.1M)
@@ -88,7 +88,7 @@ A0 → A1 → A2 → A3 → B1 → B2 → B3 → A4 → B4 → C1 → C2 → D1 
 
 **Stage B3, soundscape: done (2026-12-18).** `src/audio/city-ear.js` reads the sim (districts, hour, height, the cars, buses, monorail, flyers, people, clubs, lamps, signals) and `city-sound.js` plays it: a distant roar from orbit down, beds by district and hour, 24 spatial voices with air absorption, corner occlusion, doppler and HRTF, a street-canyon and a plaza reverb, rain on the `o.post.wet` hook, a limiter, the ambience slider and a music duck. Seven 20 s scenes are rendered and measured (`tools/city-sound-render.mjs`, `docs/cities/sound/`). Not yet heard by a person.
 
-**Stage S, what is left:** trams (rails in an arterial's median, platforms); puddles and wet surfaces wired to a weather state (the hook `o.post.wet` exists, nothing sets it: stage A3); (done: the player's ship against towers, the monorail and roofs, `src/city/collide.js`; props and signs still not) people who react (step aside, look at the player's rover or ship) and talk (stage B2); pedestrians that board the monorail; a road for the rover to leave the lane; real-card numbers (all costs so far are SwiftShader's); interiors behind the doors (stage E).
+**Stage S, what is left:** trams (rails in an arterial's median, platforms); (done: puddles and wet surfaces wired to a weather state, stage A3); (done: the player's ship against towers, the monorail and roofs, `src/city/collide.js`; props and signs still not) people who react (step aside, look at the player's rover or ship) and talk (stage B2); pedestrians that board the monorail; a road for the rover to leave the lane; real-card numbers (all costs so far are SwiftShader's); interiors behind the doors (stage E).
 
 ## Open questions for you
 

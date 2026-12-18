@@ -4,18 +4,18 @@
   "title": "A descent from 3 km to the street, over the core, midday",
   "note": "core block 5,2",
   "hour": 13.2,
-  "rmsDb": -32,
-  "peakDb": -17,
-  "dc": -0.000028,
+  "rmsDb": -32.1,
+  "peakDb": -16.5,
+  "dc": -0.000035,
   "clipped": 0,
-  "tonalityDb": 3.9,
-  "tonalityHz": 2099,
+  "tonalityDb": 3.5,
+  "tonalityHz": 2110,
   "clicks": 0,
   "clickWorst": 0,
   "bands": {
    "sub": 16,
-   "low": 42,
-   "mid": 37,
+   "low": 41,
+   "mid": 38,
    "high": 4
   },
   "first": {
@@ -26,16 +26,16 @@
    "high": 0
   },
   "last": {
-   "rmsDb": -29.5,
+   "rmsDb": -29.6,
    "sub": 15,
-   "low": 45,
+   "low": 44,
    "mid": 36,
    "high": 4
   },
   "updateMs": {
-   "avg": 0.55,
-   "p95": 1.5,
-   "max": 15.6
+   "avg": 0.71,
+   "p95": 2.4,
+   "max": 25.3
   },
   "maxVoices": 16,
   "stereoCorr": 0.91,
@@ -47,11 +47,11 @@
    -31,
    -30,
    -31,
-   -30,
+   -31,
    -30,
    -29
   ],
-  "seconds": 13,
+  "seconds": 14,
   "fails": [],
   "png": "docs/cities/sound/descent.png",
   "wav": "docs/cities/sound/descent.wav",
@@ -62,52 +62,52 @@
   "title": "A market street at lunch, beside an open stall",
   "note": "stall -588779:stall:-1",
   "hour": 12.8,
-  "rmsDb": -27.1,
-  "peakDb": -11.4,
-  "dc": -0.000046,
+  "rmsDb": -27,
+  "peakDb": -11.6,
+  "dc": -0.0001,
   "clipped": 0,
-  "tonalityDb": 22.7,
-  "tonalityHz": 9518,
+  "tonalityDb": 24.2,
+  "tonalityHz": 12909,
   "clicks": 0,
   "clickWorst": 0,
   "bands": {
-   "sub": 13,
-   "low": 35,
+   "sub": 12,
+   "low": 38,
    "mid": 31,
-   "high": 21
+   "high": 18
   },
   "first": {
-   "rmsDb": -28.1,
+   "rmsDb": -28.2,
    "sub": 19,
-   "low": 49,
-   "mid": 28,
+   "low": 47,
+   "mid": 30,
    "high": 3
   },
   "last": {
-   "rmsDb": -27.2,
-   "sub": 8,
-   "low": 41,
-   "mid": 35,
-   "high": 16
+   "rmsDb": -25.6,
+   "sub": 6,
+   "low": 43,
+   "mid": 32,
+   "high": 19
   },
   "updateMs": {
-   "avg": 0.75,
-   "p95": 2,
-   "max": 30.5
+   "avg": 0.74,
+   "p95": 2.5,
+   "max": 25.8
   },
   "maxVoices": 20,
-  "stereoCorr": 0.78,
+  "stereoCorr": 0.77,
   "env": [
    -29,
    -28,
    -27,
    -29,
-   -27,
-   -27,
-   -25,
-   -27,
    -28,
-   -27
+   -27,
+   -26,
+   -27,
+   -26,
+   -25
   ],
   "seconds": 16,
   "fails": [],
@@ -121,45 +121,45 @@
   "note": "stop 144324:stop:1 bus arrives at t=9.0s",
   "hour": 8.2,
   "rmsDb": -23.8,
-  "peakDb": -7.5,
-  "dc": -0.00012,
+  "peakDb": -7.6,
+  "dc": -0.000081,
   "clipped": 0,
-  "tonalityDb": 6.9,
+  "tonalityDb": 5.2,
   "tonalityHz": 991,
   "clicks": 0,
   "clickWorst": 0,
   "bands": {
-   "sub": 31,
-   "low": 48,
+   "sub": 32,
+   "low": 47,
    "mid": 18,
    "high": 2
   },
   "first": {
-   "rmsDb": -25.3,
-   "sub": 20,
-   "low": 60,
-   "mid": 18,
+   "rmsDb": -25.5,
+   "sub": 21,
+   "low": 57,
+   "mid": 20,
    "high": 2
   },
   "last": {
-   "rmsDb": -23.3,
-   "sub": 34,
+   "rmsDb": -23.1,
+   "sub": 35,
    "low": 47,
-   "mid": 17,
+   "mid": 16,
    "high": 2
   },
   "updateMs": {
-   "avg": 0.88,
-   "p95": 2.5,
-   "max": 17
+   "avg": 0.95,
+   "p95": 3.5,
+   "max": 38.7
   },
   "maxVoices": 20,
-  "stereoCorr": 0.65,
+  "stereoCorr": 0.62,
   "env": [
    -28,
-   -24,
+   -25,
    -23,
-   -22,
+   -23,
    -23,
    -24,
    -24,
@@ -167,7 +167,7 @@
    -23,
    -23
   ],
-  "seconds": 18,
+  "seconds": 17,
   "fails": [],
   "png": "docs/cities/sound/core.png",
   "wav": "docs/cities/sound/core.wav",
@@ -179,11 +179,11 @@
   "note": "club door 1031679:door:3382",
   "hour": 23.4,
   "rmsDb": -25.4,
-  "peakDb": -10.2,
-  "dc": 0.000065,
+  "peakDb": -10.4,
+  "dc": 0.000063,
   "clipped": 0,
-  "tonalityDb": 2.4,
-  "tonalityHz": 786,
+  "tonalityDb": 3,
+  "tonalityHz": 861,
   "clicks": 0,
   "clickWorst": 0,
   "bands": {
@@ -193,7 +193,7 @@
    "high": 0
   },
   "first": {
-   "rmsDb": -28.5,
+   "rmsDb": -28.6,
    "sub": 54,
    "low": 41,
    "mid": 4,
@@ -207,9 +207,9 @@
    "high": 0
   },
   "updateMs": {
-   "avg": 0.74,
-   "p95": 1.9,
-   "max": 16.9
+   "avg": 0.81,
+   "p95": 2.2,
+   "max": 43.4
   },
   "maxVoices": 24,
   "stereoCorr": 0.85,
@@ -225,7 +225,7 @@
    -24,
    -23
   ],
-  "seconds": 17,
+  "seconds": 20,
   "fails": [],
   "png": "docs/cities/sound/club.png",
   "wav": "docs/cities/sound/club.wav",
@@ -236,54 +236,54 @@
   "title": "The stacks in the evening: TVs through the walls, a dog, far traffic",
   "note": "housing block 8,18",
   "hour": 21.3,
-  "rmsDb": -32,
-  "peakDb": -17.6,
-  "dc": -0.000015,
+  "rmsDb": -31.9,
+  "peakDb": -17.7,
+  "dc": 0.0000059,
   "clipped": 0,
-  "tonalityDb": 3.8,
+  "tonalityDb": 4.2,
   "tonalityHz": 2099,
   "clicks": 0,
   "clickWorst": 0,
   "bands": {
    "sub": 34,
-   "low": 54,
+   "low": 55,
    "mid": 10,
    "high": 1
   },
   "first": {
-   "rmsDb": -31.6,
-   "sub": 35,
+   "rmsDb": -31.9,
+   "sub": 36,
    "low": 56,
    "mid": 8,
    "high": 0
   },
   "last": {
-   "rmsDb": -32.2,
+   "rmsDb": -32,
    "sub": 35,
    "low": 56,
    "mid": 8,
-   "high": 1
+   "high": 0
   },
   "updateMs": {
-   "avg": 0.66,
-   "p95": 1.6,
-   "max": 33.6
+   "avg": 0.89,
+   "p95": 2.3,
+   "max": 103.2
   },
   "maxVoices": 20,
-  "stereoCorr": 0.82,
+  "stereoCorr": 0.81,
   "env": [
    -33,
+   -32,
+   -32,
+   -32,
+   -32,
    -31,
    -32,
    -32,
-   -32,
-   -31,
-   -32,
-   -33,
    -32,
    -32
   ],
-  "seconds": 14,
+  "seconds": 18,
   "fails": [],
   "png": "docs/cities/sound/housing.png",
   "wav": "docs/cities/sound/housing.wav",
@@ -294,57 +294,115 @@
   "title": "The market street in the rain, mid-afternoon",
   "note": "stall -588779:stall:-1",
   "hour": 15.2,
-  "rmsDb": -26.3,
-  "peakDb": -13,
-  "dc": -0.000037,
+  "rmsDb": -26.4,
+  "peakDb": -12.6,
+  "dc": -0.000032,
   "clipped": 0,
-  "tonalityDb": 5.8,
-  "tonalityHz": 2659,
+  "tonalityDb": 3.2,
+  "tonalityHz": 2110,
   "clicks": 0,
   "clickWorst": 0,
   "bands": {
    "sub": 12,
-   "low": 23,
+   "low": 22,
    "mid": 20,
-   "high": 44
-  },
-  "first": {
-   "rmsDb": -26.3,
-   "sub": 11,
-   "low": 21,
-   "mid": 16,
-   "high": 51
-  },
-  "last": {
-   "rmsDb": -26,
-   "sub": 9,
-   "low": 24,
-   "mid": 22,
    "high": 45
   },
+  "first": {
+   "rmsDb": -26.2,
+   "sub": 11,
+   "low": 20,
+   "mid": 16,
+   "high": 52
+  },
+  "last": {
+   "rmsDb": -26.1,
+   "sub": 9,
+   "low": 23,
+   "mid": 21,
+   "high": 46
+  },
   "updateMs": {
-   "avg": 0.61,
-   "p95": 1.6,
-   "max": 13.9
+   "avg": 0.88,
+   "p95": 3,
+   "max": 35.6
   },
   "maxVoices": 20,
-  "stereoCorr": 0.9,
+  "stereoCorr": 0.89,
   "env": [
    -28,
    -26,
    -26,
    -26,
-   -26,
+   -27,
    -27,
    -27,
    -26,
    -26,
    -26
   ],
-  "seconds": 13,
+  "seconds": 17,
   "fails": [],
   "png": "docs/cities/sound/rain.png",
   "wav": "docs/cities/sound/rain.wav",
+  "bytes": 882044
+ },
+ {
+  "id": "storm",
+  "title": "The market street in a thunderstorm, afternoon: heavy rain, gusts, thunder",
+  "note": "stall -588779:stall:-1",
+  "hour": 15.2,
+  "rmsDb": -24.7,
+  "peakDb": -11.7,
+  "dc": 0.00032,
+  "clipped": 0,
+  "tonalityDb": 1.6,
+  "tonalityHz": 2842,
+  "clicks": 0,
+  "clickWorst": 0,
+  "bands": {
+   "sub": 17,
+   "low": 21,
+   "mid": 18,
+   "high": 42
+  },
+  "first": {
+   "rmsDb": -24.4,
+   "sub": 18,
+   "low": 19,
+   "mid": 15,
+   "high": 46
+  },
+  "last": {
+   "rmsDb": -23.9,
+   "sub": 17,
+   "low": 23,
+   "mid": 19,
+   "high": 38
+  },
+  "updateMs": {
+   "avg": 1.05,
+   "p95": 3.7,
+   "max": 56.1
+  },
+  "maxVoices": 20,
+  "stereoCorr": 0.93,
+  "env": [
+   -26,
+   -24,
+   -24,
+   -25,
+   -25,
+   -25,
+   -25,
+   -25,
+   -24,
+   -24
+  ],
+  "seconds": 19,
+  "fails": [],
+  "png": "docs/cities/sound/storm.png",
+  "wav": "docs/cities/sound/storm.wav",
   "bytes": 882044
  },
  {
@@ -353,44 +411,44 @@
   "note": "yard block 1,12",
   "hour": 11,
   "rmsDb": -27.7,
-  "peakDb": -13.1,
-  "dc": -0.00001,
+  "peakDb": -11.6,
+  "dc": -0.000042,
   "clipped": 0,
-  "tonalityDb": 25.4,
-  "tonalityHz": 10853,
+  "tonalityDb": 19.7,
+  "tonalityHz": 6438,
   "clicks": 0,
   "clickWorst": 0,
   "bands": {
    "sub": 34,
-   "low": 38,
+   "low": 37,
    "mid": 22,
-   "high": 5
+   "high": 6
   },
   "first": {
    "rmsDb": -28.4,
    "sub": 45,
    "low": 34,
-   "mid": 19,
+   "mid": 20,
    "high": 2
   },
   "last": {
-   "rmsDb": -28.2,
+   "rmsDb": -28.3,
    "sub": 28,
-   "low": 39,
-   "mid": 28,
-   "high": 4
+   "low": 37,
+   "mid": 30,
+   "high": 5
   },
   "updateMs": {
-   "avg": 0.6,
-   "p95": 1.7,
-   "max": 30
+   "avg": 0.72,
+   "p95": 1.8,
+   "max": 76.1
   },
   "maxVoices": 19,
-  "stereoCorr": 0.87,
+  "stereoCorr": 0.86,
   "env": [
    -30,
    -28,
-   -28,
+   -27,
    -28,
    -26,
    -27,

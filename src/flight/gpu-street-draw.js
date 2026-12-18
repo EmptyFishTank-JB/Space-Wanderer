@@ -2,7 +2,7 @@
 // trees, lamps, benches, stalls, stops, litter's bins ...) sit in a buffer each, uploaded once when a cell first comes near and drawn instanced (big things within BIG_R, small ones within SMALL_R), the
 // frame's moving things (people, buses, carts, dogs, litter, steam) in one more buffer uploaded each frame, and the streetlights' pools last, added onto the ground (blended, color only: the depth is left
 // as it was). Same frame, same depth rules as the city's own passes (it reads the newest depth and writes into it); nothing is read back. The night's lights come on with one uniform (uNight).
-// Kinds: 0 a lit box (its glow dimmed by day), 1000+ a text panel (a street name, a stall's sign), 2 a light, 3 a lamp pool, 4 a dashed line, 5 a zebra, 6 a puddle.
+// Kinds (7: a rain streak, thin and tall, at least a pixel wide): 0 a lit box (its glow dimmed by day), 1000+ a text panel (a street name, a stall's sign), 2 a light, 3 a lamp pool, 4 a dashed line, 5 a zebra, 6 a puddle.
 import { gpuDevice, gpuMade, gpuFailed, gpuOk } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { NEAR } from '../walk/raster.js';
@@ -10,6 +10,7 @@ import { boxVerts } from './gpu-city-draw.js';
 import { bakeSignAtlas, SLOT_W, SLOT_H, PER_ROW } from '../city/signs.js';
 import { cellsNear, cellOf, streetTexts, STREET, REC } from '../city/streets.js';
 import { FolkBoxes, streetFrame } from '../city/people.js';
+import { WX_DECL, WX_FN, WX_SMEAR, wxLocs, wxBind } from './gpu-city-wx.js';
 
 export const STREET_VS = `#version 300 es
 precision highp float;
@@ -21,6 +22,7 @@ layout(location = 4) in vec4 iC;       // color, glow
 uniform vec4 uView;
 uniform vec3 uOrg, uF, uR, uN;
 uniform float uRm;
+${WX_DECL}
 flat out vec4 vB; flat out vec4 vC; flat out float vFace; flat out vec3 vNs;
 out vec3 vLoc; out vec2 vUV; out vec2 vSz; out vec3 vL;
 void main() {
@@ -32,8 +34,17 @@ void main() {
     float zc = dot(uOrg + P0.x * uF + P0.y * uR + P0.z * uN, vec3(0.0, 0.0, 1.0));
     size = max(size, vec3(max(zc, 1.0) * 1.7 / uView.z));
   }
+  if (kind > 6.5 && kind < 7.5) { // a rain streak: its width never under about a pixel
+    vec2 c0 = iA.xy; vec3 P0 = vec3(c0, iA.z - dot(c0, c0) / (2.0 * uRm));
+    float zc = dot(uOrg + P0.x * uF + P0.y * uR + P0.z * uN, vec3(0.0, 0.0, 1.0));
+    size.xy = max(size.xy, vec2(max(zc, 1.0) * 1.1 / uView.z));
+  }
   vec3 lp = vec3(aPos.x * size.x, aPos.y * size.y, aPos.z * size.z);
   vec2 xy = vec2(lp.x * cy - lp.y * sy, lp.x * sy + lp.y * cy) + iA.xy;
+  if (kind < 0.5 && iC.g > iC.r * 1.1 && iC.g > iC.b * 1.1 && iA.z + lp.z > 1.8 && uWxB.z > 0.02) { // a tree's leaves in the wind: lean and sway, with the height
+    float ph = iA.x * 0.37 + iA.y * 0.53;
+    xy += uWxW.xy * uWxB.z * (0.16 + 0.1 * sin(uWxW.z * 2.1 + ph) + 0.06 * sin(uWxW.z * 5.3 + ph * 2.0)) * clamp((iA.z + lp.z - 1.5) / 5.0, 0.0, 1.0);
+  }
   vec3 P = vec3(xy, iA.z + lp.z - dot(xy, xy) / (2.0 * uRm));
   int f = int(aFace + 0.5);
   vec2 nl = f == 0 ? vec2(1, 0) : f == 1 ? vec2(-1, 0) : f == 2 ? vec2(0, 1) : f == 3 ? vec2(0, -1) : vec2(0);
@@ -58,7 +69,11 @@ uniform vec3 uSunS;
 uniform float uSunEl, uNight;
 uniform vec2 uAtlas;
 uniform vec4 uSlot;
+uniform vec3 uNeon[5];
+${WX_DECL}
 /*Z_GLSL*/
+${WX_FN}
+${WX_SMEAR}
 void main() {
   float iz = gl_FragCoord.w;
   if (iz <= zDecode(texelFetch(uBaseZ, ivec2(gl_FragCoord.xy), 0))) discard;
@@ -75,6 +90,8 @@ void main() {
     float m = face == 2 ? texture(uAds, vec2(tx, ty) / uAtlas).r : 0.0;
     if (vC.w < 0.01) col = mix(vec3(0.07, 0.2, 0.42) * (lit + 0.12), vec3(0.95), m) ;
     else col = face == 2 ? vC.rgb * (0.12 + m * 1.7) * vC.w * mix(0.5, 1.0, night) : vec3(0.03, 0.035, 0.045);
+  } else if (kind > 6.5) { // a rain streak: pale, a little lighter by day
+    col = vC.rgb * mix(0.62, 0.95, day);
   } else if (kind > 5.5) { // a puddle: dark water, the sky in it by day, the lamps' glow at night
     if (face != 4) discard;
     vec2 q = (vL.xy / vB.xy - 0.5) * 2.0; if (dot(q, q) > 1.0) discard;
@@ -96,7 +113,16 @@ void main() {
     if (m > 1.0) col = col / m + vec3(min(0.4, (m - 1.0) * 0.14));
   } else {
     col = vC.rgb * lit + vC.rgb * vC.w * mix(0.3, 1.0, night);
+    float wet = uWxB.x;
+    if (wet > 0.02 && face == 4) {
+      float dist = 1.0 / iz;
+      if (abs(vC.r - 0.1333) < 0.004 && abs(vC.b - 0.1647) < 0.004 && vB.x > 6.0) { // wet asphalt: darker, the sky's sheen far off, and the neon and the lamps smeared along the road (the view's vertical)
+        col *= 1.0 - 0.5 * wet;
+        col += wxSmear(vL.y - vB.y * 0.5, vL.x, night, day, wet, dist);
+      } else col *= 1.0 - 0.3 * wet;
+    }
   }
+  col = wxApply(col, 1.0 / iz, vLoc.z);
   oC = vec4(floor(clamp(col, 0.0, 1.0) * 255.0 + 0.5) / 255.0, 1.0);
   oZ = zEncode(iz);
   gl_FragDepth = iz / (1.0 + iz);
@@ -118,7 +144,7 @@ export class GpuStreet {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the streets' shader: ${gl.getProgramInfoLog(p)}`);
     gl.useProgram(p);
     gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), 4); gl.uniform1i(gl.getUniformLocation(p, 'uAds'), 5);
-    this.u = Object.fromEntries(['uView', 'uOrg', 'uF', 'uR', 'uN', 'uRm', 'uSunS', 'uSunEl', 'uNight', 'uAtlas', 'uSlot'].map((n) => [n, gl.getUniformLocation(p, n)]));
+    this.u = Object.fromEntries(['uView', 'uOrg', 'uF', 'uR', 'uN', 'uRm', 'uSunS', 'uSunEl', 'uNight', 'uAtlas', 'uSlot', 'uNeon'].map((n) => [n, gl.getUniformLocation(p, n)])); Object.assign(this.u, wxLocs(gl, p));
     this.vao = gl.createVertexArray(); this.box = gl.createBuffer(); this.dyn = gl.createBuffer(); this.cap = 0; this.cells = new Map(); this.plan = null; this.atlas = null; this.dynBoxes = new FolkBoxes(9000);
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.box); gl.bufferData(gl.ARRAY_BUFFER, boxVerts(), gl.STATIC_DRAW);
@@ -151,7 +177,7 @@ export class GpuStreet {
     if (this.plan !== plan) { if (this.atlas) gl.deleteTexture(this.atlas); const A = bakeSignAtlas(streetTexts(plan).texts); this.atlas = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.atlas); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, A.w, A.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, A.data); gl.generateMipmap(gl.TEXTURE_2D); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); this.plan = plan; this.atlasSize = [A.w, A.h]; for (const v of this.cells.values()) for (const k of ['big', 'small', 'pool']) if (v[k]) gl.deleteBuffer(v[k]); this.cells.clear(); }
     const list = cellsNear(plan, eye[0], eye[1], o.bigR ?? STREET.BIG_R).slice(0, STREET.MAX_CELLS), smallR = o.smallR ?? STREET.SMALL_R;
     const night = 1 - Math.min(1, Math.max(0, (hand.sunEl + 0.06) / 0.28));
-    const fr = o.folk === false ? null : streetFrame(plan, hour, hand.time, eye, this.dynBoxes, { wet: o.wet || 0 });
+    const fr = o.folk === false ? null : streetFrame(plan, hour, hand.time, eye, this.dynBoxes, { wet: o.wet || 0, rain: o.rain ?? (hand.cond ? hand.cond.rain : 0), cond: hand.cond });
     const L = this.last = { draws: 0, tris: 0, instances: 0, bytes: 0, cells: list.length, uploaded: 0, resident: 0, big: 0, small: 0, pool: 0, dyn: 0, counts: fr ? fr.counts : null };
     const cellsDrawn = list.map((c) => { const cell = cellOf(plan, c.i, c.j); L.bytes += this.load(plan, cell); return { cell, e: this.cells.get(`${c.i},${c.j}`), d: c.d }; });
     L.resident = this.cells.size;
@@ -163,6 +189,7 @@ export class GpuStreet {
     gl.uniform3fv(u.uOrg, hand.org); gl.uniform3fv(u.uF, hand.F); gl.uniform3fv(u.uR, hand.R); gl.uniform3fv(u.uN, hand.N);
     gl.uniform1f(u.uRm, hand.Rm); gl.uniform3fv(u.uSunS, hand.sunS); gl.uniform1f(u.uSunEl, hand.sunEl); gl.uniform1f(u.uNight, night);
     gl.uniform2f(u.uAtlas, this.atlasSize[0], this.atlasSize[1]); gl.uniform4f(u.uSlot, SLOT_W, SLOT_H, PER_ROW, 0);
+    gl.uniform3fv(u.uNeon, hand.pal.neon.flat()); wxBind(gl, u, hand);
     gl.activeTexture(gl.TEXTURE0 + 4); gl.bindTexture(gl.TEXTURE_2D, F.read().z);
     gl.activeTexture(gl.TEXTURE0 + 5); gl.bindTexture(gl.TEXTURE_2D, this.atlas);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);

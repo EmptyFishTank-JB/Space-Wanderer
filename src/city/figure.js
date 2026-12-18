@@ -8,12 +8,13 @@ export const CLOTHES = [rgb(70, 80, 100), rgb(160, 60, 70), rgb(70, 130, 110), r
 export const TROUSERS = [rgb(40, 44, 56), rgb(70, 74, 90), rgb(110, 96, 78), rgb(30, 30, 34), rgb(84, 100, 120), rgb(120, 62, 56)];
 export const HAIR = [rgb(24, 20, 20), rgb(70, 46, 30), rgb(150, 110, 60), rgb(200, 190, 170), rgb(150, 60, 50), rgb(60, 140, 200), rgb(210, 70, 150)];
 export const HIVIS = rgb(255, 150, 20);
+const UMB = [rgb(200, 40, 70), rgb(40, 60, 130), rgb(30, 30, 36), rgb(230, 190, 50), rgb(40, 130, 120), rgb(150, 70, 170), rgb(230, 230, 236)], DARK_POLE = rgb(30, 30, 34);
 const FOOD = rgb(255, 190, 90), CUP = rgb(240, 240, 235), PHONE = rgb(120, 220, 255), EMBER = rgb(255, 120, 40), BOX = rgb(190, 150, 100), BAG = [rgb(90, 60, 40), rgb(40, 60, 90), rgb(120, 40, 50)];
 const hh = (a, b = 0) => { let h = (Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263)) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 /** The poses a figure takes (the first is the default). */
 export const POSES = ['stand', 'walk', 'sit', 'eat', 'queue', 'talk', 'jog', 'smoke', 'lawn', 'clean', 'carry', 'drop', 'tend'];
 /** Boxes a figure takes (at most): for the caps and the tests. */
-export const FIGURE_BOXES = 17;
+export const FIGURE_BOXES = 19; // (with an umbrella: a pole and two layers of canopy)
 /**
  * One figure: { x, y, z (feet), yaw (facing: forward is (cos yaw, sin yaw)), pose, phase (radians: the walk or the gesture cycle), id (the look), vest, scale (0..1 shrinks into a door), item (override the hand's) }.
  * Returns the number of boxes written.
@@ -68,6 +69,11 @@ export function emitFigure(B, f) {
   };
   arm(1, armR); arm(-1, armL);
   if (item === 'bag' && pose !== 'sit' && pose !== 'lawn') P(-0.08, 0.3, hip - 0.1, 0.1, 0.12, 0.3, BAG[(hh(id, 10) * BAG.length) | 0]);
+  if (f.umbrella && pose !== 'lawn') { // an umbrella held over the head: a pole in the hand, a flat canopy and a smaller crown
+    const uc = UMB[(hh(id, 12) * UMB.length) | 0], top = hip + torsoH + 0.62 + ty;
+    P(0.12, 0.3, hip + 0.1 + ty, 0.03, 0.03, top - hip - 0.1 - ty, DARK_POLE);
+    P(0.1, 0.3, top, 0.92, 0.92, 0.04, uc); P(0.1, 0.3, top + 0.04, 0.5, 0.5, 0.05, uc);
+  }
   if (pose === 'carry') P(0.34, 0, hip + 0.18 + ty, 0.34, 0.4, 0.26, BOX);
   if (pose === 'eat' && armR === 2 && hh(id, 11) < 0.4) P(0.2, -0.28, shoulder - 0.4, 0.1, 0.1, 0.14, CUP, 0.1);
   void mouth; void ground;

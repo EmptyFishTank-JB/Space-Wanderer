@@ -14,6 +14,7 @@ import { STRIDE } from '../city/gen.js';
 import { drawList } from '../city/view.js';
 import { bakeSignAtlas, SLOT_W, SLOT_H, PER_ROW } from '../city/signs.js';
 import { OCCUPANCY } from '../city/palette.js';
+import { WX_DECL, WX_FN, WX_SMEAR, wxLocs, wxBind } from './gpu-city-wx.js';
 
 export const CITY_VS = `#version 300 es
 precision highp float;
@@ -63,7 +64,10 @@ uniform vec4 uOcc;            // the share of windows lit at deep night, by dist
 uniform vec3 uCity;           // the disc: the middle's x, y and its radius (m)
 uniform vec2 uAtlas;          // the atlas's size (texels)
 uniform vec4 uSlot;           // slot width, height, slots a row, 0
+${WX_DECL}
 /*Z_GLSL*/
+${WX_FN}
+${WX_SMEAR}
 float hh(float a, float b, float c) {
   uint x = uint(int(a)) * 747796405u + uint(int(b) + 4096) * 2891336453u + uint(int(c) + 65536) * 277803737u;
   x = ((x >> ((x >> 28u) + 4u)) ^ x) * 277803737u; x = (x >> 22u) ^ x;
@@ -85,6 +89,8 @@ void main() {
     bool street = m.x < 9.0 || m.y < 9.0;
     vec3 base = street ? vec3(0.07, 0.07, 0.085) : vec3(0.15, 0.15, 0.16);
     col = base * (amb * 1.4 + vec3(sun * 0.8));
+    col *= 1.0 - 0.38 * uWxB.x * (street ? 1.0 : 0.6);
+    if (street && uWxB.x > 0.02) { bool alongY = m.x < m.y; col += wxSmear(alongY ? mod(vLoc.x, 96.0) - 48.0 : mod(vLoc.y, 96.0) - 48.0, alongY ? vLoc.y : vLoc.x, night, day, uWxB.x, 1.0 / iz); }
     if (street) {
       float lampLine = (m.x < 9.0) ? mod(vLoc.y, 24.0) : mod(vLoc.x, 24.0);
       float edge = (m.x < 9.0) ? 9.0 - m.x : 9.0 - m.y;
@@ -171,6 +177,7 @@ void main() {
       if (crown && vUV.y > vSz.y - 6.0 && vUV.y < vSz.y - 3.5) col = uNeon[int(vB.w + 2.0) % 5] * (0.4 + 1.6 * night);
     }
   }
+  col = wxApply(col, 1.0 / iz, vLoc.z);
   oC = vec4(floor(clamp(col, 0.0, 1.0) * 255.0 + 0.5) / 255.0, 1.0);
   oZ = zEncode(iz);
   gl_FragDepth = iz / (1.0 + iz);
@@ -203,7 +210,7 @@ export class GpuCity {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the city's shader: ${gl.getProgramInfoLog(p)}`);
     gl.useProgram(p);
     gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), 4); gl.uniform1i(gl.getUniformLocation(p, 'uSigns'), 5);
-    this.u = Object.fromEntries(['uView', 'uOrg', 'uF', 'uR', 'uN', 'uRm', 'uSunS', 'uSunEl', 'uTime', 'uTrans', 'uLit', 'uNeon', 'uWall', 'uOcc', 'uCity', 'uAtlas', 'uSlot'].map((n) => [n, gl.getUniformLocation(p, n)]));
+    this.u = Object.fromEntries(['uView', 'uOrg', 'uF', 'uR', 'uN', 'uRm', 'uSunS', 'uSunEl', 'uTime', 'uTrans', 'uLit', 'uNeon', 'uWall', 'uOcc', 'uCity', 'uAtlas', 'uSlot'].map((n) => [n, gl.getUniformLocation(p, n)])); Object.assign(this.u, wxLocs(gl, p));
     this.vao = gl.createVertexArray(); this.box = gl.createBuffer(); this.inst = null; this.atlas = null; this.planKey = null;
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.box);
@@ -250,7 +257,7 @@ export class GpuCity {
     gl.uniform1f(u.uRm, hand.Rm); gl.uniform3fv(u.uSunS, hand.sunS); gl.uniform1f(u.uSunEl, hand.sunEl); gl.uniform1f(u.uTime, hand.time || 0); gl.uniform1f(u.uTrans, hand.translate ? 1 : 0);
     gl.uniform3fv(u.uLit, hand.pal.lit.flat()); gl.uniform3fv(u.uNeon, hand.pal.neon.flat()); gl.uniform3fv(u.uWall, hand.pal.wall.flat());
     gl.uniform4fv(u.uOcc, OCCUPANCY); gl.uniform3f(u.uCity, plan.center[0], plan.center[1], plan.radius);
-    gl.uniform2f(u.uAtlas, this.atlasSize[0], this.atlasSize[1]); gl.uniform4f(u.uSlot, SLOT_W, SLOT_H, PER_ROW, 0);
+    gl.uniform2f(u.uAtlas, this.atlasSize[0], this.atlasSize[1]); gl.uniform4f(u.uSlot, SLOT_W, SLOT_H, PER_ROW, 0); wxBind(gl, u, hand);
     gl.activeTexture(gl.TEXTURE0 + 4); gl.bindTexture(gl.TEXTURE_2D, F.read().z);
     gl.activeTexture(gl.TEXTURE0 + 5); gl.bindTexture(gl.TEXTURE_2D, this.atlas);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
