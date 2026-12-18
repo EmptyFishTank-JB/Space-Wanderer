@@ -111,8 +111,8 @@ test('a small body and its partner side by side on their belt\'s stem: Orcus and
 });
 
 test('a binary star on the chart: the companion at the left of the star, on its line, joined to it; a generated world and its partner', () => {
-  let sc = null;
-  for (const c of neighbors(MW1_SEED, [0, 0, 0], 15, data.space)) { const x = systemScene(MW1_SEED, c.id, data.space, 0); if (binaryPairs(x).some((p) => p.kind === 'star') && binaryPairs(x).some((p) => p.kind === 'moon')) { sc = x; break; } }
+  let sc = null; // (40 ly, not 15: the second pass made the real stars within 13 ly by hand, whose binaries have no moon pairs)
+  for (const c of neighbors(MW1_SEED, [0, 0, 0], 40, data.space)) { const x = systemScene(MW1_SEED, c.id, data.space, 0); if (binaryPairs(x).some((p) => p.kind === 'star') && binaryPairs(x).some((p) => p.kind === 'moon')) { sc = x; break; } }
   assert.ok(sc, 'a system with both');
   const tree = systemTree(sc), items = tree.items, S = items[0], K = items.find((i) => i.id === 'companion');
   assert.equal(K.col, -1); assert.equal(K.mate, S);

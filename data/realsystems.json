@@ -1,5 +1,5 @@
 {
- "_comment": "Real star systems made by hand, first pass (src/space/realsys.js turns each into the game's system, as sol.js does Sol): Alpha Centauri (A, B), Proxima Centauri (b, c, d), Sirius (A, B the white dwarf), Barnard's Star and Wolf 359, each the star of id 'real:<key>' the Milky Way's catalog (src/space/milkyway.js) puts where it is. Units: galactic l and b in degrees and distance in ly (the catalog turns J2000 right ascension and declination into the game's frame; tests check the two agree to 1%); stars' tempK in K, massSun, radiusSun and lumSun in the Sun's; planets: periodD in days, aAU in AU (from the period by Kepler's third law where the data has none), e, iDeg, nodeDeg, periDeg, MDeg (mean anomaly at J2000) in degrees, massEarth (a minimum mass from radial velocity: massIsMinimum), radiusKm, tempK (equilibrium, unless published). A binary's companion has the relative orbit's published elements (aAU, e, periodYr, iDeg, nodeDeg, periDeg, periapsisYear: from the sky plane, Omega from north through east), put in the galaxy's frame by the star's direction. Where real data is missing the value is filled in plausibly (a rocky world's radius from its mass, an unknown angle from a hash of the planet's id, an equilibrium temperature at an albedo of 0.3) and its field named in that body's `generated` list. A planet's status is 'confirmed' or 'candidate'. `ports`: stations and settlements by hand where the game's story has people (the Meridian Compact has Alpha Centauri and Proxima); null: no one lives there. Numbers are from the papers named in each `source`.",
+ "_comment": "Real star systems made by hand, first and second passes (src/space/realsys.js turns each into the game's system, as sol.js does Sol): Alpha Centauri (A, B), Proxima Centauri (b, c, d), Sirius (A, B the white dwarf), Barnard's Star and Wolf 359, then Lalande 21185, Luyten 726-8, Ross 154, Epsilon Eridani, Lacaille 9352, Ross 128, Epsilon Indi (with its brown dwarf), 61 Cygni, Procyon, Tau Ceti, Luyten's Star and Teegarden's Star, each the star of id 'real:<key>' the Milky Way's catalog (src/space/milkyway.js) puts where it is. Units: galactic l and b in degrees and distance in ly (the catalog turns J2000 right ascension and declination into the game's frame; tests check the two agree to 1%); stars' tempK in K, massSun, radiusSun and lumSun in the Sun's; planets: periodD in days, aAU in AU (from the period by Kepler's third law where the data has none), e, iDeg, nodeDeg, periDeg, MDeg (mean anomaly at J2000) in degrees, massEarth (a minimum mass from radial velocity: massIsMinimum), radiusKm, tempK (equilibrium, unless published). A binary's companion has the relative orbit's published elements (aAU, e, periodYr, iDeg, nodeDeg, periDeg, periapsisYear: from the sky plane, Omega from north through east), put in the galaxy's frame by the star's direction. Where real data is missing the value is filled in plausibly (a rocky world's radius from its mass, an unknown angle from a hash of the planet's id, an equilibrium temperature at an albedo of 0.3) and its field named in that body's `generated` list. A planet's status is 'confirmed' or 'candidate'. `ports`: stations and settlements by hand where the game's story has people (the Meridian Compact has Alpha Centauri and Proxima); null: no one lives there. Numbers are from the papers named in each `source`. A companion may carry `pair` (a brown dwarf's own companion, noted and not drawn) and its orbit's `source` names what is made up. Second-pass values from memory of the papers named, not re-read: see docs/real-systems/VERIFICATION.md.",
  "systems": {
   "alpha-centauri": {
    "name": "Alpha Centauri",
@@ -454,6 +454,770 @@
      "tempK": 343,
      "atmosphere": "none",
      "source": "Tuomi et al. 2019 (arXiv:1906.04644): P = 2.6869 d, 3.8 Earth masses; refuted by Lafarga et al. 2021 (the signal is the star's 2.7 d rotation)",
+     "generated": [
+      "iDeg",
+      "nodeDeg",
+      "periDeg",
+      "MDeg",
+      "radiusKm",
+      "tempK",
+      "atmosphere"
+     ]
+    }
+   ],
+   "ports": null
+  },
+  "lalande-21185": {
+   "name": "Lalande 21185",
+   "galactic": {
+    "l": 185.1185,
+    "b": 65.4309,
+    "ly": 8.31
+   },
+   "source": "SIMBAD / Gaia DR3 parallax 392.75 mas",
+   "star": {
+    "name": "Lalande 21185",
+    "cls": "M",
+    "spec": "M2V",
+    "tempK": 3601,
+    "massSun": 0.39,
+    "radiusSun": 0.392,
+    "lumSun": 0.0213,
+    "source": "Wikipedia infobox (GJ 411): Teff 3601 K, M 0.39, R 0.392, L 0.0213 Lsun; Mann et al. 2015 radius"
+   },
+   "bodies": [
+    {
+     "id": "lalande-21185-b",
+     "name": "Lalande 21185 b",
+     "type": "rocky",
+     "status": "confirmed",
+     "periodD": 12.946,
+     "aAU": 0.07883,
+     "e": 0.0,
+     "iDeg": 0,
+     "nodeDeg": 246.6,
+     "periDeg": 31.0,
+     "MDeg": 12.5,
+     "massEarth": 2.69,
+     "massIsMinimum": true,
+     "radiusKm": 8405,
+     "tempK": 354,
+     "atmosphere": "none",
+     "source": "Stock et al. 2020 (A&A 643, A112) and Diaz et al. 2019 (MNRAS 487, 559): P = 12.95 d, minimum mass about 2.7-3.8 Earth masses depending on the analysis (2.69 used); the 2.9 d and long-period signals are not included (not settled)",
+     "generated": [
+      "iDeg",
+      "nodeDeg",
+      "periDeg",
+      "MDeg",
+      "radiusKm",
+      "tempK",
+      "atmosphere"
+     ]
+    }
+   ],
+   "ports": null
+  },
+  "luyten-726-8": {
+   "name": "Luyten 726-8",
+   "galactic": {
+    "l": 175.4817,
+    "b": -75.7006,
+    "ly": 8.73
+   },
+   "source": "SIMBAD / Gaia DR3 parallax about 373.7 mas",
+   "star": {
+    "name": "BL Ceti",
+    "cls": "M",
+    "spec": "M5.5Ve",
+    "tempK": 2670,
+    "massSun": 0.102,
+    "radiusSun": 0.14,
+    "lumSun": 0.0009,
+    "source": "Kervella et al. 2016 / Wikipedia: M 0.102 Msun; radius about 0.14 Rsun and Teff about 2670 K are approximate; luminosity from R and Teff (Stefan-Boltzmann)"
+   },
+   "companion": {
+    "name": "UV Ceti",
+    "cls": "M",
+    "spec": "M6Ve",
+    "tempK": 2650,
+    "massSun": 0.1,
+    "radiusSun": 0.14,
+    "lumSun": 0.0009,
+    "source": "Kervella et al. 2016 / Wikipedia: M about 0.100 Msun; radius and Teff approximate (a flare star)",
+    "orbit": {
+     "aAU": 5.2,
+     "e": 0.62,
+     "periodYr": 26.5,
+     "iDeg": 49,
+     "nodeDeg": 120,
+     "periDeg": 230,
+     "periapsisYear": 2031.0,
+     "source": "Period 26.5 yr and eccentricity about 0.62 as commonly quoted (Geyer et al. 1988; Wikipedia); a from Kepler's third law (published a is about 5.3 AU); inclination, node, periapsis argument and epoch are NOT known to the author and are made up"
+    }
+   },
+   "bodies": [],
+   "ports": null
+  },
+  "ross-154": {
+   "name": "Ross 154",
+   "galactic": {
+    "l": 11.3067,
+    "b": -10.2832,
+    "ly": 9.7
+   },
+   "source": "SIMBAD / Hipparcos-Gaia parallax about 336 mas; a flare star, no confirmed planets",
+   "star": {
+    "name": "Ross 154",
+    "cls": "M",
+    "spec": "M3.5Ve",
+    "tempK": 3340,
+    "massSun": 0.17,
+    "radiusSun": 0.19,
+    "lumSun": 0.0038,
+    "source": "Approximate: M about 0.17 Msun, Teff about 3340 K, L about 0.0038 Lsun; radius (0.19) is from L and Teff and uncertain (published values run 0.19-0.24)"
+   },
+   "bodies": [],
+   "ports": null
+  },
+  "epsilon-eridani": {
+   "name": "Epsilon Eridani",
+   "galactic": {
+    "l": 195.8446,
+    "b": -48.0515,
+    "ly": 10.48
+   },
+   "source": "SIMBAD / Gaia DR3 parallax 310.58 mas",
+   "star": {
+    "name": "Epsilon Eridani",
+    "cls": "K",
+    "spec": "K2V",
+    "tempK": 5084,
+    "massSun": 0.82,
+    "radiusSun": 0.738,
+    "lumSun": 0.34,
+    "rotH": 268.8,
+    "source": "Baines et al. 2012 (ApJ 761, 57) interferometric radius 0.738 Rsun; M 0.82, L 0.34, Teff 5084 K (Wikipedia infobox)"
+   },
+   "bodies": [
+    {
+     "id": "epsilon-eridani-b",
+     "name": "Epsilon Eridani b (AEgir)",
+     "type": "gas_giant",
+     "status": "confirmed",
+     "periodD": 2692,
+     "aAU": 3.54478,
+     "e": 0.07,
+     "iDeg": 78.8,
+     "nodeDeg": 126.3,
+     "periDeg": 99.2,
+     "MDeg": 155.4,
+     "massEarth": 210,
+     "massIsMinimum": false,
+     "radiusKm": 70000,
+     "tempK": 102,
+     "atmosphere": "giant",
+     "source": "Llop-Sayson et al. 2021 (AJ 162, 181): radial velocity plus Hipparcos-Gaia astrometry: P = 7.37 yr, e = 0.07, i = 78.8 deg, M = 0.66 Jupiter masses (210 Earth masses), a = 3.5 AU; first claimed by Hatzes et al. 2000, imaged limits Mawet et al. 2019. The two debris belts and the candidate inner planets are not modeled",
+     "generated": [
+      "nodeDeg",
+      "periDeg",
+      "MDeg",
+      "tempK"
+     ]
+    }
+   ],
+   "ports": null
+  },
+  "lacaille-9352": {
+   "name": "Lacaille 9352",
+   "galactic": {
+    "l": 5.1009,
+    "b": -65.957,
+    "ly": 10.72
+   },
+   "source": "SIMBAD / Gaia DR3 parallax about 304.2 mas",
+   "star": {
+    "name": "Lacaille 9352",
+    "cls": "M",
+    "spec": "M0.5V",
+    "tempK": 3688,
+    "massSun": 0.47,
+    "radiusSun": 0.474,
+    "lumSun": 0.0375,
+    "source": "Gaia DR2/Jeffers et al. 2020 (Science 368, 1477): M about 0.47 Msun, R about 0.47 Rsun, Teff about 3688 K; luminosity from R and Teff"
+   },
+   "bodies": [
+    {
+     "id": "lacaille-9352-b",
+     "name": "Lacaille 9352 b",
+     "type": "rocky",
+     "status": "confirmed",
+     "periodD": 9.26,
+     "aAU": 0.0671,
+     "e": 0.0,
+     "iDeg": 0,
+     "nodeDeg": 320.9,
+     "periDeg": 346.9,
+     "MDeg": 68.5,
+     "massEarth": 4.2,
+     "massIsMinimum": true,
+     "radiusKm": 9522,
+     "tempK": 432,
+     "atmosphere": "none",
+     "source": "Jeffers et al. 2020 (Science 368, 1477): P = 9.26 d, minimum mass 4.2 Earth masses",
+     "generated": [
+      "iDeg",
+      "nodeDeg",
+      "periDeg",
+      "MDeg",
+      "radiusKm",
+      "tempK",
+      "atmosphere"
+     ]
+    },
+    {
+     "id": "lacaille-9352-c",
+     "name": "Lacaille 9352 c",
+     "type": "rocky",
+     "status": "confirmed",
+     "periodD": 21.8,
+     "aAU": 0.11874,
+     "e": 0.0,
+     "iDeg": 0,
+     "nodeDeg": 173.3,
+     "periDeg": 178.2,
+     "MDeg": 254.8,
+     "massEarth": 7.6,
+     "massIsMinimum": true,
+     "radiusKm": 11242,
+     "tempK": 325,
+     "atmosphere": "none",
+     "source": "Jeffers et al. 2020 (Science 368, 1477): P = 21.8 d, minimum mass 7.6 Earth masses. A third signal (about 50 d) is probably stellar and not included",
+     "generated": [
+      "iDeg",
+      "nodeDeg",
+      "periDeg",
+      "MDeg",
+      "radiusKm",
+      "tempK",
+      "atmosphere"
+     ]
+    }
+   ],
+   "ports": null
+  },
+  "ross-128": {
+   "name": "Ross 128",
+   "galactic": {
+    "l": 270.1443,
+    "b": 59.5582,
+    "ly": 11.01
+   },
+   "source": "SIMBAD / Gaia DR3 parallax about 296.3 mas",
+   "star": {
+    "name": "Ross 128",
+    "cls": "M",
+    "spec": "M4V",
+    "tempK": 3192,
+    "massSun": 0.168,
+    "radiusSun": 0.1966,
+    "lumSun": 0.00362,
+    "source": "Bonfils et al. 2018 (A&A 613, A25) and Mann et al. 2015: Teff 3192 K, M 0.168, R 0.197, L 0.00362"
+   },
+   "bodies": [
+    {
+     "id": "ross-128-b",
+     "name": "Ross 128 b",
+     "type": "rocky",
+     "status": "confirmed",
+     "periodD": 9.8658,
+     "aAU": 0.04967,
+     "e": 0.0,
+     "iDeg": 0,
+     "nodeDeg": 131.2,
+     "periDeg": 38.5,
+     "MDeg": 138.4,
+     "massEarth": 1.4,
+     "massIsMinimum": true,
+     "radiusKm": 7000,
+     "tempK": 294,
+     "atmosphere": "none",
+     "source": "Bonfils et al. 2018 (A&A 613, A25): P = 9.866 d, minimum mass 1.40 Earth masses, a = 0.0496 AU, equilibrium temperature about 294 K at an albedo of 0.3 (e < 0.12, taken 0)",
+     "generated": [
+      "iDeg",
+      "nodeDeg",
+      "periDeg",
+      "MDeg",
+      "radiusKm",
+      "atmosphere"
+     ]
+    }
+   ],
+   "ports": null
+  },
+  "epsilon-indi": {
+   "name": "Epsilon Indi",
+   "galactic": {
+    "l": 336.1919,
+    "b": -48.0455,
+    "ly": 11.87
+   },
+   "source": "SIMBAD / Gaia DR3 parallax about 274.8 mas",
+   "star": {
+    "name": "Epsilon Indi A",
+    "cls": "K",
+    "spec": "K5V",
+    "tempK": 4649,
+    "massSun": 0.76,
+    "radiusSun": 0.732,
+    "lumSun": 0.22,
+    "source": "Demory et al. 2009 (A&A 505, 205) radius 0.732 Rsun; M about 0.76 Msun, L about 0.22 Lsun, Teff about 4650 K (approximate)"
+   },
+   "companion": {
+    "name": "Epsilon Indi Ba",
+    "cls": "T",
+    "spec": "T1V",
+    "tempK": 1300,
+    "massSun": 0.0639,
+    "radiusSun": 0.09,
+    "lumSun": 2e-05,
+    "source": "Chen et al. 2022 (A&A 668, A98) dynamical masses: Ba 66.9 and Bb 53.3 Jupiter masses; T1V and T6V, about 1460 AU from A; Teff, radius and luminosity are approximate. Bb (T6V, 0.0508 Msun, Teff about 880 K) circles Ba every ~11 yr at ~2.6 AU and is not modeled as a body of its own",
+    "pair": {
+     "name": "Epsilon Indi Bb",
+     "spec": "T6V",
+     "massSun": 0.0508,
+     "tempK": 880,
+     "periodYr": 11.0,
+     "aAU": 2.6
+    },
+    "orbit": {
+     "aAU": 1460,
+     "e": 0.3,
+     "periodYr": 61460,
+     "iDeg": 60,
+     "nodeDeg": 100,
+     "periDeg": 200,
+     "periapsisYear": -20000,
+     "source": "The pair's projected separation from A is about 1460 AU (Scholz et al. 2003); the orbit is unknown: a is that separation, the period from Kepler's third law, and e, inclination, node, periapsis argument and epoch are made up"
+    }
+   },
+   "bodies": [
+    {
+     "id": "epsilon-indi-ab",
+     "name": "Epsilon Indi Ab",
+     "type": "gas_giant",
+     "status": "confirmed",
+     "periodD": 63400,
+     "aAU": 28.4,
+     "e": 0.4,
+     "iDeg": 0,
+     "nodeDeg": 275.7,
+     "periDeg": 331.3,
+     "MDeg": 158.2,
+     "massEarth": 2005,
+     "massIsMinimum": false,
+     "radiusKm": 70000,
+     "tempK": 275,
+     "atmosphere": "giant",
+     "source": "Matthews et al. 2024 (Nature 633, 789): JWST/MIRI image of a cold giant, about 6.3 Jupiter masses, about 275 K, about 28 AU from A (period about 170 yr by Kepler), e about 0.4 (made up here). Feng et al. 2023 found a lighter planet (3.25 Jupiter masses, 11.55 AU, P 45.2 yr) from radial velocities: the two papers disagree, kept the imaged one",
+     "generated": [
+      "iDeg",
+      "nodeDeg",
+      "periDeg",
+      "MDeg",
+      "e"
+     ]
+    }
+   ],
+   "ports": null
+  },
+  "61-cygni": {
+   "name": "61 Cygni",
+   "galactic": {
+    "l": 82.3199,
+    "b": -5.8182,
+    "ly": 11.4
+   },
+   "source": "SIMBAD / Gaia DR3 parallax about 286 mas; no confirmed planets (claims were refuted)",
+   "star": {
+    "name": "61 Cygni A",
+    "cls": "K",
+    "spec": "K5V",
+    "tempK": 4526,
+    "massSun": 0.7,
+    "radiusSun": 0.665,
+    "lumSun": 0.153,
+    "source": "Kervella et al. 2008 interferometric radius; M about 0.70 Msun, L about 0.153 Lsun, Teff 4526 K (Wikipedia infobox, approximate)"
+   },
+   "companion": {
+    "name": "61 Cygni B",
+    "cls": "K",
+    "spec": "K7V",
+    "tempK": 4077,
+    "massSun": 0.63,
+    "radiusSun": 0.595,
+    "lumSun": 0.085,
+    "source": "Kervella et al. 2008 and Wikipedia infobox: M about 0.63 Msun, R 0.595, L 0.085, Teff 4077 K (approximate)",
+    "orbit": {
+     "aAU": 85.0,
+     "e": 0.48,
+     "periodYr": 678,
+     "iDeg": 52,
+     "nodeDeg": 175,
+     "periDeg": 25,
+     "periapsisYear": 1850.0,
+     "source": "Period about 678 yr and e about 0.48 as commonly quoted (the literature runs 650-720 yr); a from Kepler's third law; inclination, node, periapsis argument and epoch are approximate or made up"
+    }
+   },
+   "bodies": [],
+   "ports": null
+  },
+  "procyon": {
+   "name": "Procyon",
+   "galactic": {
+    "l": 213.702,
+    "b": 13.019,
+    "ly": 11.46
+   },
+   "source": "SIMBAD / Hipparcos-Gaia parallax about 284.6 mas; no confirmed planets",
+   "star": {
+    "name": "Procyon A",
+    "cls": "F",
+    "spec": "F5IV-V",
+    "tempK": 6530,
+    "massSun": 1.478,
+    "radiusSun": 2.048,
+    "lumSun": 6.93,
+    "source": "Bond et al. 2015 (ApJ 813, 106) masses 1.478 and 0.592 Msun; Kervella et al. 2004 radius 2.048 Rsun; Teff 6530 K, L 6.93 Lsun (Wikipedia infobox)"
+   },
+   "companion": {
+    "name": "Procyon B",
+    "cls": "D",
+    "spec": "DQZ",
+    "tempK": 7740,
+    "massSun": 0.592,
+    "radiusSun": 0.01234,
+    "lumSun": 0.00049,
+    "source": "Bond et al. 2015 (ApJ 813, 106): M 0.592 Msun; radius 0.01234 Rsun, Teff 7740 K, L 0.00049 Lsun (Wikipedia infobox)",
+    "orbit": {
+     "aAU": 15.11,
+     "e": 0.407,
+     "periodYr": 40.84,
+     "iDeg": 31.1,
+     "nodeDeg": 104,
+     "periDeg": 95,
+     "periapsisYear": 1927.8,
+     "source": "Period 40.84 yr and e about 0.41 (Girard et al. 2000; Bond et al. 2015); a from Kepler's third law (about 4.3 arcsec); inclination about 31 deg; node, periapsis argument and epoch are approximate or made up"
+    }
+   },
+   "bodies": [],
+   "ports": null
+  },
+  "tau-ceti": {
+   "name": "Tau Ceti",
+   "galactic": {
+    "l": 173.0999,
+    "b": -73.44,
+    "ly": 11.91
+   },
+   "source": "SIMBAD / Hipparcos-Gaia parallax about 273.8 mas; a debris disc is not modeled",
+   "star": {
+    "name": "Tau Ceti",
+    "cls": "G",
+    "spec": "G8V",
+    "tempK": 5344,
+    "massSun": 0.783,
+    "radiusSun": 0.793,
+    "lumSun": 0.488,
+    "rotH": 816,
+    "source": "Teixeira et al. 2009 interferometric radius 0.79 Rsun; M about 0.78, Teff 5344 K, L about 0.49 Lsun (Wikipedia infobox)"
+   },
+   "bodies": [
+    {
+     "id": "tau-ceti-g",
+     "name": "Tau Ceti g",
+     "type": "rocky",
+     "status": "candidate",
+     "periodD": 20.0,
+     "aAU": 0.13291,
+     "e": 0.0,
+     "iDeg": 0,
+     "nodeDeg": 40.0,
+     "periDeg": 207.2,
+     "MDeg": 275.8,
+     "massEarth": 1.75,
+     "massIsMinimum": true,
+     "radiusKm": 7452,
+     "tempK": 576,
+     "atmosphere": "none",
+     "source": "Feng et al. 2017 (AJ 154, 135): radial velocity candidate, P = 20.0 d, minimum mass about 1.75 Earth masses; disputed (Dumusque et al. 2019 and Cretignier et al. 2021 find the signals of the weaker planets doubtful). The 2013 candidates (Tuomi et al.) are not included",
+     "generated": [
+      "iDeg",
+      "nodeDeg",
+      "periDeg",
+      "MDeg",
+      "radiusKm",
+      "tempK",
+      "atmosphere"
+     ]
+    },
+    {
+     "id": "tau-ceti-h",
+     "name": "Tau Ceti h",
+     "type": "rocky",
+     "status": "candidate",
+     "periodD": 49.41,
+     "aAU": 0.24288,
+     "e": 0.0,
+     "iDeg": 0,
+     "nodeDeg": 169.0,
+     "periDeg": 90.1,
+     "MDeg": 64.5,
+     "massEarth": 1.83,
+     "massIsMinimum": true,
+     "radiusKm": 7546,
+     "tempK": 426,
+     "atmosphere": "none",
+     "source": "Feng et al. 2017 (AJ 154, 135): radial velocity candidate, P = 49.41 d, minimum mass about 1.83 Earth masses; disputed (Dumusque et al. 2019 and Cretignier et al. 2021 find the signals of the weaker planets doubtful). The 2013 candidates (Tuomi et al.) are not included",
+     "generated": [
+      "iDeg",
+      "nodeDeg",
+      "periDeg",
+      "MDeg",
+      "radiusKm",
+      "tempK",
+      "atmosphere"
+     ]
+    },
+    {
+     "id": "tau-ceti-e",
+     "name": "Tau Ceti e",
+     "type": "rocky",
+     "status": "candidate",
+     "periodD": 162.87,
+     "aAU": 0.53796,
+     "e": 0.0,
+     "iDeg": 0,
+     "nodeDeg": 230.4,
+     "periDeg": 223.0,
+     "MDeg": 85.1,
+     "massEarth": 3.93,
+     "massIsMinimum": true,
+     "radiusKm": 9346,
+     "tempK": 286,
+     "atmosphere": "none",
+     "source": "Feng et al. 2017 (AJ 154, 135): radial velocity candidate, P = 162.87 d, minimum mass about 3.93 Earth masses; disputed (Dumusque et al. 2019 and Cretignier et al. 2021 find the signals of the weaker planets doubtful). The 2013 candidates (Tuomi et al.) are not included",
+     "generated": [
+      "iDeg",
+      "nodeDeg",
+      "periDeg",
+      "MDeg",
+      "radiusKm",
+      "tempK",
+      "atmosphere"
+     ]
+    },
+    {
+     "id": "tau-ceti-f",
+     "name": "Tau Ceti f",
+     "type": "rocky",
+     "status": "candidate",
+     "periodD": 636.13,
+     "aAU": 1.3342,
+     "e": 0.0,
+     "iDeg": 0,
+     "nodeDeg": 97.8,
+     "periDeg": 213.4,
+     "MDeg": 269.0,
+     "massEarth": 3.93,
+     "massIsMinimum": true,
+     "radiusKm": 9346,
+     "tempK": 182,
+     "atmosphere": "none",
+     "source": "Feng et al. 2017 (AJ 154, 135): radial velocity candidate, P = 636.13 d, minimum mass about 3.93 Earth masses; disputed (Dumusque et al. 2019 and Cretignier et al. 2021 find the signals of the weaker planets doubtful). The 2013 candidates (Tuomi et al.) are not included",
+     "generated": [
+      "iDeg",
+      "nodeDeg",
+      "periDeg",
+      "MDeg",
+      "radiusKm",
+      "tempK",
+      "atmosphere"
+     ]
+    }
+   ],
+   "ports": null
+  },
+  "luyten": {
+   "name": "Luyten's Star",
+   "galactic": {
+    "l": 212.3436,
+    "b": 10.3717,
+    "ly": 12.35
+   },
+   "source": "SIMBAD / Gaia DR3 parallax about 264 mas",
+   "star": {
+    "name": "Luyten's Star",
+    "cls": "M",
+    "spec": "M3.5V",
+    "tempK": 3382,
+    "massSun": 0.29,
+    "radiusSun": 0.293,
+    "lumSun": 0.0088,
+    "source": "Astudillo-Defru et al. 2017 (A&A 605, L11): M 0.29 Msun, R 0.29 Rsun, Teff about 3380 K, L about 0.0088 Lsun"
+   },
+   "bodies": [
+    {
+     "id": "luyten-c",
+     "name": "Luyten's Star c",
+     "type": "rocky",
+     "status": "confirmed",
+     "periodD": 4.7234,
+     "aAU": 0.03647,
+     "e": 0.0,
+     "iDeg": 0,
+     "nodeDeg": 235.6,
+     "periDeg": 62.1,
+     "MDeg": 41.2,
+     "massEarth": 1.18,
+     "massIsMinimum": true,
+     "radiusKm": 6673,
+     "tempK": 423,
+     "atmosphere": "none",
+     "source": "Astudillo-Defru et al. 2017 (A&A 605, L11): P = 4.7234 d, minimum mass 1.18 Earth masses",
+     "generated": [
+      "iDeg",
+      "nodeDeg",
+      "periDeg",
+      "MDeg",
+      "radiusKm",
+      "tempK",
+      "atmosphere"
+     ]
+    },
+    {
+     "id": "luyten-b",
+     "name": "Luyten's Star b",
+     "type": "rocky",
+     "status": "confirmed",
+     "periodD": 18.65,
+     "aAU": 0.0911,
+     "e": 0.0,
+     "iDeg": 0,
+     "nodeDeg": 129.0,
+     "periDeg": 300.7,
+     "MDeg": 67.8,
+     "massEarth": 2.89,
+     "massIsMinimum": true,
+     "radiusKm": 8575,
+     "tempK": 268,
+     "atmosphere": "none",
+     "source": "Astudillo-Defru et al. 2017 (A&A 605, L11): P = 18.650 d, minimum mass 2.89 Earth masses, in the habitable zone. The candidates d and e of Tuomi et al. 2019 are not included",
+     "generated": [
+      "iDeg",
+      "nodeDeg",
+      "periDeg",
+      "MDeg",
+      "radiusKm",
+      "tempK",
+      "atmosphere"
+     ]
+    }
+   ],
+   "ports": null
+  },
+  "teegarden": {
+   "name": "Teegarden's Star",
+   "galactic": {
+    "l": 160.2636,
+    "b": -37.0258,
+    "ly": 12.5
+   },
+   "source": "SIMBAD / Gaia DR3 parallax about 261 mas",
+   "star": {
+    "name": "Teegarden's Star",
+    "cls": "M",
+    "spec": "M7V",
+    "tempK": 2904,
+    "massSun": 0.097,
+    "radiusSun": 0.107,
+    "lumSun": 0.00073,
+    "source": "Zechmeister et al. 2019 (A&A 627, A49) and Dreizler et al. 2024 (A&A 684, A117): M about 0.097 Msun, R about 0.107 Rsun, Teff 2904 K, L about 0.00073 Lsun"
+   },
+   "bodies": [
+    {
+     "id": "teegarden-b",
+     "name": "Teegarden's Star b",
+     "type": "rocky",
+     "status": "confirmed",
+     "periodD": 4.91,
+     "aAU": 0.02598,
+     "e": 0.0,
+     "iDeg": 0,
+     "nodeDeg": 309.3,
+     "periDeg": 128.9,
+     "MDeg": 190.9,
+     "massEarth": 1.16,
+     "massIsMinimum": true,
+     "radiusKm": 6641,
+     "tempK": 260,
+     "atmosphere": "none",
+     "source": "Dreizler et al. 2024 (A&A 684, A117): P = 4.91 d, minimum mass 1.16 Earth masses (the 2019 discovery paper, Zechmeister et al., had slightly different masses; d was a candidate there)",
+     "generated": [
+      "iDeg",
+      "nodeDeg",
+      "periDeg",
+      "MDeg",
+      "radiusKm",
+      "tempK",
+      "atmosphere"
+     ]
+    },
+    {
+     "id": "teegarden-c",
+     "name": "Teegarden's Star c",
+     "type": "rocky",
+     "status": "confirmed",
+     "periodD": 11.41,
+     "aAU": 0.04557,
+     "e": 0.0,
+     "iDeg": 0,
+     "nodeDeg": 61.2,
+     "periDeg": 56.1,
+     "MDeg": 35.4,
+     "massEarth": 1.05,
+     "massIsMinimum": true,
+     "radiusKm": 6459,
+     "tempK": 196,
+     "atmosphere": "none",
+     "source": "Dreizler et al. 2024 (A&A 684, A117): P = 11.41 d, minimum mass 1.05 Earth masses (the 2019 discovery paper, Zechmeister et al., had slightly different masses; d was a candidate there)",
+     "generated": [
+      "iDeg",
+      "nodeDeg",
+      "periDeg",
+      "MDeg",
+      "radiusKm",
+      "tempK",
+      "atmosphere"
+     ]
+    },
+    {
+     "id": "teegarden-d",
+     "name": "Teegarden's Star d",
+     "type": "rocky",
+     "status": "confirmed",
+     "periodD": 26.13,
+     "aAU": 0.07918,
+     "e": 0.0,
+     "iDeg": 0,
+     "nodeDeg": 78.1,
+     "periDeg": 307.1,
+     "MDeg": 343.7,
+     "massEarth": 0.82,
+     "massIsMinimum": true,
+     "radiusKm": 6027,
+     "tempK": 149,
+     "atmosphere": "none",
+     "source": "Dreizler et al. 2024 (A&A 684, A117): P = 26.13 d, minimum mass 0.82 Earth masses (the 2019 discovery paper, Zechmeister et al., had slightly different masses; d was a candidate there)",
      "generated": [
       "iDeg",
       "nodeDeg",

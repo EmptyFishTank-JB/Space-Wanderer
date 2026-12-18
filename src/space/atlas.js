@@ -54,7 +54,26 @@ const AUTHORITARIAN = ['Imperial', 'Dictatorship', 'Communist', 'Detention Cente
 const MIDDLING = ['Corporate', 'Patronage', 'Private Ownership', 'Feudal', 'Megaconstruction', 'Workshop', 'Theocracy'];
 const FREE = ['Democracy', 'Confederacy', 'Cooperative'];
 const MILITARY_RULE = ['Imperial', 'Dictatorship', 'Feudal', 'Communist', 'Theocracy', 'Detention Center', 'Prison Colony'];
-const STATES = ['None', 'None', 'None', 'Boom', 'Expansion', 'Investment', 'Election', 'Civil unrest', 'Bust', 'Lockdown', 'Outbreak', 'War', 'Famine', 'Retreat'];
+/**
+ * Every state a minor faction can be in, with how common each is (weights): None most of the time, the economic ones
+ * (Boom, Expansion, Bust, Investment), the political (Election, Civil Liberty, Public Holiday), the troubles (War, Civil War,
+ * Civil Unrest, Lockdown, Retreat, Incursion, Counterstrike, Terrorist Attack) and the disasters (Outbreak, Famine, Blight,
+ * Drought, Natural Disaster, Infrastructure Failure). The map's State mode lists them in this order.
+ */
+export const STATE_WEIGHTS = {
+  None: 26, Retreat: 2, War: 3, Lockdown: 2.5, 'Civil Unrest': 3, 'Civil War': 1.2, Boom: 5, Expansion: 5, Bust: 3, Outbreak: 2, Famine: 1.5,
+  Election: 4, Investment: 4, 'Civil Liberty': 3, Incursion: 1.2, Blight: 1.2, 'Natural Disaster': 1.2, 'Infrastructure Failure': 1.2,
+  Drought: 1.5, 'Terrorist Attack': 0.8, 'Public Holiday': 3, Counterstrike: 0.8,
+};
+export const STATE_LIST = Object.keys(STATE_WEIGHTS);
+/**
+ * A minor faction's state in a period (a week of the game's calendar, 0 by default): seeded from the galaxy, the system and the
+ * faction's place in it, so the same for a given period and changing as the periods turn. Its own random stream, so no other part
+ * of a profile moves with it.
+ */
+export function stateOf(seed, starId, index, period = 0) {
+  return pickWeighted(hrng(seed, 'state', starId, index, period), STATE_WEIGHTS);
+}
 const KINDS = ['Free Traders', 'Mining Consortium', 'Survey Guild', 'Shipwrights', 'Liberation Front', 'Holdings', 'Transport Co.', 'Colonial Council', 'Security Services', 'Brotherhood', 'Party', 'Collective', 'Industries', 'Pilots Union'];
 const FOUNDERS = ['Okafor', 'Lindqvist', 'Haldane', 'Moreau', 'Tanaka', 'Achebe', 'Varga', 'Ibarra', 'Kowalczyk', 'Nakamura', 'Ferreira', 'Osei', 'Brandt', 'Quill', 'Serrano', 'Ashby', 'Mbeki', 'Castellan', 'Rook', 'Vance'];
 
@@ -119,7 +138,7 @@ function economyFor(seed, star, who, bodies, government, pop, st, space) {
  * security, population, minor: [{ name, influence (%), state, controlling }], station, base, bodies }.
  * Uninhabited systems have no faction, population 0 and no minor factions.
  */
-export function systemProfile(seed, starId, space) {
+export function systemProfile(seed, starId, space, period = 0) {
   const star = starById(seed, starId, space);
   if (!star) return null;
   const who = inhabited(seed, star);
@@ -147,7 +166,7 @@ export function systemProfile(seed, starId, space) {
     let name;
     do name = `${pick(st, FOUNDERS)} ${pick(st, KINDS)}`; while (used.has(name));
     used.add(name);
-    return { name, influence: Math.round((x / sum) * 1000) / 10, state: pick(st, STATES), controlling: i === 0 };
+    return { name, influence: Math.round((x / sum) * 1000) / 10, state: (rand(st), stateOf(seed, starId, i, period)), controlling: i === 0 };
   });
   prof.minor = [prof.minor[0], ...prof.minor.slice(1).sort((a, b) => b.influence - a.influence)];
   prof.faction = prof.minor[0].name;

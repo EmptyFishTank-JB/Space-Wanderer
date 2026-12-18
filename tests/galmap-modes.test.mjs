@@ -20,8 +20,8 @@ const profs = new Map();
 const ctx = { profileOf: (r) => { if (!profs.has(r.id)) profs.set(r.id, systemProfile(seed, r.id, data.space)); return profs.get(r.id); }, visited: (id) => id === 'real:sol' || id === 'real:proxima' };
 
 test('the modes: default, allegiance, economy, government, security, star class, visited', () => {
-  assert.deepEqual(MODE_IDS, ['default', 'allegiance', 'economy', 'government', 'security', 'class', 'visited']);
-  assert.equal(MAP_MODES.length, 7);
+  assert.deepEqual(MODE_IDS, ['default', 'allegiance', 'economy', 'government', 'security', 'state', 'class', 'visited']); // (State, the faction states' mode, sits after Security)
+  assert.equal(MAP_MODES.length, 8); // (8 with State)
   assert.deepEqual(modeCategories('default'), [], 'the default look has no legend of its own');
 });
 

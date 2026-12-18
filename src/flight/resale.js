@@ -48,7 +48,7 @@ const ECON = [
   ['Tourism', ['core'], -0.03, 'ship systems'], ['Agriculture', ['core'], -0.02, 'ship systems'],
 ];
 // the controlling faction's state: [weapons, everything else]
-const STATE = { War: [0.08, 0], Lockdown: [0.03, 0], 'Civil unrest': [0.03, -0.02], Boom: [0.03, 0.03], Expansion: [0.02, 0.02], Investment: [0.02, 0.02], Bust: [-0.04, -0.04], Famine: [-0.02, -0.02], Retreat: [-0.02, -0.02] };
+export const STATE_EFFECTS = { War: [0.08, 0], Lockdown: [0.03, 0], 'Civil Unrest': [0.03, -0.02], 'Civil War': [0.07, -0.03], Incursion: [0.04, 0], Counterstrike: [0.05, 0], Outbreak: [-0.01, -0.03], Blight: [-0.02, -0.02], Drought: [-0.02, -0.02], 'Natural Disaster': [-0.02, -0.03], 'Infrastructure Failure': [-0.01, -0.03], 'Terrorist Attack': [0.02, -0.01], Boom: [0.03, 0.03], Expansion: [0.02, 0.02], Investment: [0.02, 0.02], Bust: [-0.04, -0.04], Famine: [-0.02, -0.02], Retreat: [-0.02, -0.02] };
 const LAWLESS = (s) => /Criminal$/.test(s) || s === 'Unpoliced';
 const KIND_DELTA = { outpost: -0.06, base: -0.03, orbital: 0, spire: 0.01 };
 const KIND_WHY = { outpost: 'Outposts pay less', base: 'A settlement pays a little less' };
@@ -94,7 +94,7 @@ export function resaleOf(module, place = null) {
     if (e) factors.push({ key: `economy:${e[0]}`, delta: e[2], why: whyEcon(e[0], e[2], e[3]) });
     const kd = KIND_DELTA[place.kind] || 0, st = place.type && STATION_TYPES[place.type], rd = st ? (st.reach - 2.4) * 0.012 : 0, sd = Math.round((kd + rd) * 1000) / 1000;
     if (sd) factors.push({ key: 'station', delta: sd, why: kd && Math.abs(kd) >= Math.abs(rd) ? KIND_WHY[place.kind] || 'A big station pays more' : sd > 0 ? 'A big station pays more' : 'A small station pays less' });
-    const S = STATE[place.state];
+    const S = STATE_EFFECTS[place.state];
     if (S) { const d = isWeapon(cls) ? S[0] : S[1]; if (d) factors.push({ key: `state:${place.state}`, delta: d, why: place.state === 'War' ? 'War raises weapon prices' : `${place.state} ${d > 0 ? 'lifts' : 'lowers'} prices` }); }
     if (isWeapon(cls) && place.security) { const d = LAWLESS(place.security) ? 0.04 : place.security === 'High' ? -0.02 : 0; if (d) factors.push({ key: 'security', delta: d, why: d > 0 ? 'Lawless space pays more for weapons' : 'A well policed system pays less for weapons' }); }
     if (stocks(place, module, cls)) factors.push({ key: 'stock', delta: 0.03, why: 'The outfitter stocks it itself' });

@@ -30,3 +30,19 @@ Barnard's periods 2.340, 3.154, 4.124, 6.739 d; Barnard c 0.34 and e 0.193 Earth
 - Proxima b period 11.18465 d (a source attributes it to Suárez Mascareño et al. 2024; the 2020 paper has 11.18427) and Proxima d's "confirmed" status (Faria 2022 called it a candidate).
 - Galactic l, b and the distances: not re-derived (the tests check them against RA/Dec); the Wolf 359 l, b are rounded.
 - Wolf 359 b's e (0.1) and temperature, and all generated fields.
+
+## Second pass (Lalande 21185 to Teegarden's Star)
+
+Written from memory of the papers named in each body's `source`, **not re-read or looked up**: treat every value as to be checked. Confident: the stars' types, masses and distances; the planets' periods and minimum masses for Lacaille 9352 (Jeffers 2020), Ross 128 b, Luyten's Star b and c, Teegarden's Star b, c and d (Dreizler 2024), Epsilon Eridani b (Llop-Sayson 2021), and Tau Ceti e and f (Feng 2017, disputed).
+
+Uncertain (also in the data's `source` text):
+
+- Lalande 21185 b's mass (2.69 here; 2.7 to 3.8 Earth masses by analysis); its other claimed signals are left out.
+- BL Ceti and UV Ceti: radii, temperatures and luminosities approximate (luminosity from R and Teff); the orbit's period (26.5 yr) and e (0.62) as commonly quoted, a from Kepler; **inclination, node, periapsis argument and epoch made up**.
+- Ross 154: radius (0.19; the literature runs 0.19 to 0.24), luminosity and temperature approximate.
+- 61 Cygni: period (678 yr; literature 650 to 720), e 0.48, a from Kepler; the angles and epoch approximate or made up.
+- Procyon: a from Kepler (the published 4.3 arcsec gives about the same), e 0.407 and the inclination about 31 degrees as remembered; node, periapsis argument (95) and epoch (1927.8) approximate or made up.
+- Epsilon Indi Ab: imaged mass 6.3 Jupiter masses and 28 AU (Matthews 2024) against the radial-velocity planet of Feng 2023 (3.25 Jupiter masses, 11.55 AU, 45.2 yr); the imaged one is kept, e made up. Ba's temperature, radius and luminosity are approximate, its orbit about A is unknown beyond the 1460 AU projected separation (e, angles and epoch made up); Bb is noted in the data as `pair`, not drawn.
+- Epsilon Eridani: only b; the candidate inner planets and the two debris belts are not modeled.
+- Tau Ceti: the four 2017 candidates are the weakly supported ones; period and mass of g and h in particular.
+- Every planet's inclination, node, periapsis and mean anomaly where the papers give none, radius from mass (R = M^0.28 Earth radii for rocky worlds), and equilibrium temperature at an albedo of 0.3 are generated and named in `generated`.

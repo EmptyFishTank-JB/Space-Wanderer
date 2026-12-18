@@ -1,9 +1,9 @@
 // The galaxy map's modes: one at a time, each recolors every star by one category of its own (who holds it, what it lives
-// by, how it is governed and policed, what kind of star it is, whether you have been there), with its own legend. Each
+// by, how it is governed and policed, what state its ruling faction is in, what kind of star it is, whether you have been there), with its own legend. Each
 // category can be switched off to hide those systems, and a mode's filter can be applied to the route planner, which then
 // goes round the hidden systems. Kept with the pilot's record (profile.mapMode). Pure: no DOM.
 import { factionName } from '../space/ports.js';
-import { GOVERNMENT_LIST, ECONOMY_LIST, SECURITY_LIST } from '../space/atlas.js';
+import { GOVERNMENT_LIST, ECONOMY_LIST, SECURITY_LIST, STATE_LIST } from '../space/atlas.js';
 import { spectralOf } from './galview.js';
 
 /** The modes, in the order the picker steps through them. */
@@ -13,6 +13,7 @@ export const MAP_MODES = [
   { id: 'economy', label: 'Economy' },
   { id: 'government', label: 'Government' },
   { id: 'security', label: 'Security' },
+  { id: 'state', label: 'State' },
   { id: 'class', label: 'Star class' },
   { id: 'visited', label: 'Visited' },
 ];
@@ -29,6 +30,8 @@ const CATS = {
   economy: ECONOMY_LIST.map((n, i) => [n, n, [GRAY, [200, 140, 60], [240, 110, 50], [175, 180, 195], [110, 200, 90], [60, 190, 170], [90, 150, 255], [230, 220, 90], [240, 130, 200], [225, 60, 60], [180, 130, 230]][i]]),
   government: GOVERNMENT_LIST.map((n, i) => [n, n, [GRAY, [170, 90, 230], [250, 250, 245], [210, 230, 60], [110, 230, 60], [40, 220, 110], [40, 215, 160], [40, 210, 220], [50, 160, 240], [60, 100, 255], [110, 70, 250], [240, 90, 150], [230, 60, 240], [235, 60, 60], [240, 130, 40], [150, 150, 155], [140, 40, 40], [50, 130, 50], [255, 60, 110]][i]]),
   security: SECURITY_LIST.map((n, i) => [n, n, [[80, 210, 120], [230, 220, 80], [240, 150, 60], GRAY, [190, 120, 240], [230, 70, 170], [240, 50, 60]][i]]),
+  // the state of the system's controlling minor faction (atlas.js STATE_LIST, in its order)
+  state: STATE_LIST.map((n, i) => [n, n, [GRAY, [150, 120, 90], [240, 50, 50], [190, 120, 240], [250, 170, 60], [170, 20, 60], [90, 230, 110], [60, 200, 170], [160, 160, 40], [170, 240, 40], [200, 150, 60], [90, 150, 255], [230, 220, 90], [240, 240, 250], [255, 90, 170], [110, 130, 50], [200, 80, 30], [140, 150, 170], [215, 190, 120], [255, 40, 200], [120, 230, 255], [60, 90, 230]][i]]),
   class: [
     ['O', 'O-type stars', [90, 120, 255]], ['B', 'B-type stars', [110, 150, 255]], ['A', 'A-type stars', [200, 215, 255]], ['F', 'F-type stars', [248, 247, 225]],
     ['G', 'G-type stars', [255, 230, 120]], ['K', 'K-type stars', [255, 170, 80]], ['M', 'M-type stars', [235, 80, 60]],
@@ -69,6 +72,7 @@ export function categoryOf(mode, rec, ctx) {
     case 'economy': return rec.inhabited ? String(ctx.profileOf(rec).economy).split(' / ')[0] : 'None';
     case 'government': return rec.inhabited ? ctx.profileOf(rec).government : 'None';
     case 'security': return rec.inhabited ? ctx.profileOf(rec).security : 'Unpoliced';
+    case 'state': { if (!rec.inhabited) return 'None'; const m = ctx.profileOf(rec).minor; return (m && m[0] && m[0].state) || 'None'; } // (the controlling faction's state)
     case 'visited': return ctx.visited(rec.id) ? 'yes' : 'no';
     case 'class': {
       if (['L', 'T', 'D', 'N', 'BH'].includes(rec.cls)) return rec.cls;
