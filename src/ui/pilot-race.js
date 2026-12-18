@@ -69,7 +69,7 @@ export function raceOps(env) {
     const level = env.gfx('speedFx');
     // the craft: the one asked for (the developer's ?craft=), else the one chosen at the board (profile.raceCraft), else the racer
     const craft = opts.craft ? craftId(opts.craft) : craftId((env.profile && env.profile.raceCraft) || DEFAULT_CRAFT);
-    const common = { scene: sc, body, track, name: 'You', practice: !!m.practice, seed: opts.seed ?? m.id ?? 0, level: level ?? 1, camLag: env.gfx('camLag'), motionBlur: env.gfx('motionBlur'), raceMap: env.raceMap(), auto: !!opts.auto, view: opts.view, craft, profile: env.profile, mission, fee: m.fee || 0 };
+    const common = { scene: sc, body, track, name: 'You', practice: !!m.practice, seed: opts.seed ?? m.id ?? 0, level: level ?? 1, camLag: env.gfx('camLag'), motionBlur: env.gfx('motionBlur'), raceMap: env.raceMap(), auto: !!opts.auto, view: opts.view ?? (env.raceView ? env.raceView() : undefined), craft, profile: env.profile, mission, fee: m.fee || 0 };
     // (a tube track, a time trial alone in it or a race with rivals: src/flight/tubesession.js; any other: the race)
     const difficulty = opts.difficulty || (env.raceDifficulty ? env.raceDifficulty() : 'normal');
     const laps = track.kind === 'circuit' && opts.laps ? clampLaps(opts.laps) : undefined; // (the player's choice on the racing hub; else the track's own)
@@ -117,6 +117,8 @@ export function raceOps(env) {
     save();
   }
 
+  /** The race camera the player picked, kept in the saved controls for the next race and the next launch. */
+  const keepView = (v) => { if (env.setRaceView) env.setRaceView(v); return v; };
   // ───────── a step ─────────
   function step(dt) {
     if (!rs) return;
@@ -124,7 +126,7 @@ export function raceOps(env) {
     if (paused) return;
     // buttons: the camera, back to the last gate, pause
     if (env.ctap('speeder.map')) { const g = env.stepRaceMap(); rs.mapSetting = g; say(`Race map: ${String(g).toUpperCase()}`, 1.2); }
-    if (env.ctap('speeder.camera')) say(`Camera: ${rs.cycleView()}`, 1.2);
+    if (env.ctap('speeder.camera')) say(`Camera: ${keepView(rs.cycleView())}`, 1.2);
     if (env.ctap('speeder.respawn') && race.phase === 'run') { if (rs.respawnPlayer) rs.respawnPlayer(); else env.respawn(race, race.player); }
     if (env.ctap('speeder.pause') || env.ctap('speeder.leave')) { paused = true; rh.stop(); return; }
     if (race.phase === 'done' && (env.ctap('speeder.boost') || env.ctap('menu.choose'))) return abandon();
@@ -166,7 +168,7 @@ export function raceOps(env) {
       return;
     }
     if (race.phase === 'done') { if (k === 'Enter' || k === ' ' || k === 'Escape') abandon(); return; }
-    if (k === 'v') say(`Camera: ${rs.cycleView()}`, 1.2);
+    if (k === 'v') say(`Camera: ${keepView(rs.cycleView())}`, 1.2);
     else if (k === 'n') { const g = env.stepRaceMap(); rs.mapSetting = g; say(`Race map: ${String(g).toUpperCase()}`, 1.2); }
     else if (k === 'r' && race.phase === 'run') { if (rs.respawnPlayer) rs.respawnPlayer(); else env.respawn(race, race.player); }
     else if (k === 'p' || k === 'Escape' || k === 'Backspace') { paused = true; rh.stop(); sound.play('ui'); }

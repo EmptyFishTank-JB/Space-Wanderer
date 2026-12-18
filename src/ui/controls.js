@@ -280,6 +280,7 @@ export function loadControls(storage = globalThis.localStorage) {
   controls.invertWalk = !!(o && (o.invertWalk ?? o.invertY));
   controls.invertFly = !!(o && (o.invertFly ?? o.invertY));
   controls.invertFlyX = !!(o && o.invertFlyX); controls.invertLookX = !!(o && o.invertLookX); controls.invertLookY = !!(o && o.invertLookY);
+  controls.views = o && o.views && typeof o.views === 'object' ? { ...o.views } : {}; controls.raceView = o && typeof o.raceView === 'string' ? o.raceView : undefined; // (the camera views last chosen: each craft's, and the race's; kept across launches)
   controls.invertChaseX = !!(o && o.invertChaseX); controls.invertChaseY = !!(o && o.invertChaseY); controls.raceMap = o && (o.raceMap === '2d' || o.raceMap === '3d') ? o.raceMap : 'auto'; // (the speeder's minimap: 2D, 3D or AUTO) // (the chase camera's own: free look in the ship, and the speeder's look-around)
   controls.raceDifficulty = o && (o.raceDifficulty === 'easy' || o.raceDifficulty === 'hard') ? o.raceDifficulty : 'normal'; // (the race rivals' skill: EASY, NORMAL, HARD)
   controls.buttons = o && BUTTON_STYLES.includes(o.buttons) ? o.buttons : 'auto';
@@ -290,7 +291,7 @@ export function loadControls(storage = globalThis.localStorage) {
   return controls;
 }
 export function saveControls() {
-  try { if (controls.storage) controls.storage.setItem(KEY, JSON.stringify({ v: VERSION, kv: KEYS_REV, bind: controls.bind, bind2: controls.bind2, keys: controls.keys, axes: controls.axes, inv: controls.inv, invertWalk: controls.invertWalk, invertFly: controls.invertFly, invertFlyX: controls.invertFlyX, invertLookX: controls.invertLookX, invertLookY: controls.invertLookY, invertChaseX: controls.invertChaseX, invertChaseY: controls.invertChaseY, raceMap: controls.raceMap, raceDifficulty: controls.raceDifficulty, buttons: controls.buttons, rumble: controls.rumble, triggerRumble: controls.triggerRumble })); } catch { /* private window */ }
+  try { if (controls.storage) controls.storage.setItem(KEY, JSON.stringify({ v: VERSION, kv: KEYS_REV, bind: controls.bind, bind2: controls.bind2, keys: controls.keys, axes: controls.axes, inv: controls.inv, invertWalk: controls.invertWalk, invertFly: controls.invertFly, invertFlyX: controls.invertFlyX, invertLookX: controls.invertLookX, invertLookY: controls.invertLookY, invertChaseX: controls.invertChaseX, invertChaseY: controls.invertChaseY, raceMap: controls.raceMap, raceDifficulty: controls.raceDifficulty, views: controls.views, raceView: controls.raceView, buttons: controls.buttons, rumble: controls.rumble, triggerRumble: controls.triggerRumble })); } catch { /* private window */ }
 }
 /** The rumble settings to the mixer (src/ui/haptics.js). */
 export function applyRumble() { haptics.configure({ level: controls.rumble, triggers: controls.triggerRumble }); }

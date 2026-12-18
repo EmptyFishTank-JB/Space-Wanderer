@@ -485,7 +485,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       target = st ? 'station' : W0 ? scene.bodies.filter((b) => b.kind !== 'star' && !(b.b && b.b.minor)).sort((a, b) => v3.len(v3.sub(a.c, W0)) - v3.len(v3.sub(b.c, W0)))[0]?.id || 'star' : 'star';
     }
     ship.fuel = profile.fuel; ship.hull = profile.hull; ship.shield = 1; ship.cap = 1; ship.lastHit = -99;
-    session = { seed: sp.galaxySeed, scene, sky: skyFor(sp.galaxySeed, scene.sys, data.space), ship, skiff: null, rover: null, mt0: mt, t: 0, views: { ship: 'bridge', skiff: 'chase', rover: 'cockpit' }, target, systemId, traffic: [], phases: {}, comms: [], at: null, lowFuel: false, fighters: [], beams: [], booms: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, loot: [], wlead: 0 };
+    session = { seed: sp.galaxySeed, scene, sky: skyFor(sp.galaxySeed, scene.sys, data.space), ship, skiff: null, rover: null, mt0: mt, t: 0, views: savedViews(), target, systemId, traffic: [], phases: {}, comms: [], at: null, lowFuel: false, fighters: [], beams: [], booms: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, loot: [], wlead: 0 };
     scene.wlead = 0;
     // (the map's visited stars: the pilot's records; a save from before they were kept is filled in from what it knows: the charted
     // systems, this one, the one the career began in)
@@ -1268,7 +1268,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   const raceMouse = { held: false, x: 0, y: 0 }; // the right mouse button's look-around in a race: held, and where it has been moved to (-1..1)
   const race = raceOps({
     session: () => session, profile, say, comm, save, now, sound, keys, touch: new Proxy({}, { get: (_, k) => touch[k] }), keysOf, caxis, cheld, ctap, gfx,
-    raceDifficulty: () => controls.raceDifficulty || 'normal', raceMap: () => controls.raceMap || 'auto', stepRaceMap: () => { const L = ['auto', '2d', '3d']; controls.raceMap = L[(L.indexOf(controls.raceMap || 'auto') + 1) % 3]; saveControls(); return controls.raceMap; },
+    raceDifficulty: () => controls.raceDifficulty || 'normal', raceMap: () => controls.raceMap || 'auto', raceView: () => controls.raceView, setRaceView: (v) => { if (controls.raceView !== v) { controls.raceView = v; saveControls(); } }, stepRaceMap: () => { const L = ['auto', '2d', '3d']; controls.raceMap = L[(L.indexOf(controls.raceMap || 'auto') + 1) % 3]; saveControls(); return controls.raceMap; },
     mouseLook: raceMouse, invertChase: () => ({ x: !!controls.invertChaseX, y: !!controls.invertChaseY }),
     earn: (cr) => earn(cr), panelUp: () => !!panel, flying: () => flying, setFlying: (f) => { flying = f; }, closePanel: () => { panel = null; },
     respawn: respawnRacer,
@@ -5957,6 +5957,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   // out by its binding, Esc or B (back to the view you came from), or the view key (on to the next view).
   /** The views the view key cycles through for a craft, the free camera last. */
   const viewOrder = (kind) => (kind === 'ship' ? ['bridge', 'chase', 'free'] : ['cockpit', 'chase', 'free']);
+  /** The views kept in the saved controls (controls.views), one per craft: what the view key last chose, the free camera never (it's left for the view it came from). */
+  function savedViews() {
+    const v = controls.views || {}, pick = (kind, d) => (viewOrder(kind).includes(v[kind]) && v[kind] !== 'free' ? v[kind] : d);
+    return { ship: pick('ship', 'bridge'), skiff: pick('skiff', 'chase'), rover: pick('rover', 'cockpit') };
+  }
+  function rememberView(kind, view) {
+    if (!kind || !view || view === 'free' || (controls.views && controls.views[kind] === view)) return;
+    controls.views = { ...(controls.views || {}), [kind]: view }; saveControls();
+  }
   const camLook = { dx: 0, dy: 0, wheelAt: 0 }; // the mouse's turn since the last frame (pixels)
   function camNote(fc, text, secs = 2.5) { fc.note = { text, until: now() + secs }; }
   const camSpeedText = (fc) => { const v = speedOf(fc.speed); return `${v < 1 ? v : Math.round(v)} M/S`; };
@@ -5974,7 +5983,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   function leaveFreeCam(to) {
     const fc = session && session.fcam;
     if (!fc) return;
-    session.views[fc.kind] = to ?? fc.from; session.look = fc.look; session.fcam = null;
+    session.views[fc.kind] = to ?? fc.from; session.look = fc.look; session.fcam = null; rememberView(fc.kind, to ?? fc.from);
     camLook.dx = 0; camLook.dy = 0;
     if (to ?? fc.from) say(`View: ${to ?? fc.from}`, 1.2);
   }
@@ -6214,7 +6223,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         // the views in turn: the seat, behind, and the free camera (which takes you out of the seat to roam, the game held; its way back is the same key)
         const v = session.views, order = viewOrder(flying), next = order[(order.indexOf(v[flying]) + 1) % order.length];
         if (next === 'free') return enterFreeCam();
-        v[flying] = next; return say(`View: ${next}`, 1.2);
+        v[flying] = next; rememberView(flying, next); return say(`View: ${next}`, 1.2);
       }
       case 'hudStyle': { const st = stepHudStyle(1); return say(`HUD style: ${HUD_STYLE_NAMES[st].toLowerCase()}`, 1.6); }
       case 'freecam': return session.fcam ? leaveFreeCam() : enterFreeCam();
