@@ -29,7 +29,7 @@ export const TUBEP = {
   padLoad: 165, // m/s^2: the bend's press the pads take at the placeholder's pull (a craft's own is this times its latMax over the placeholder's); past it they bottom out
   padSpeed: 0.2, // the pads' capacity grows with the speed over the craft's top, by this times (v / top)^2 - 1 (the faster it goes, the harder the pads are driven: a drop's speed is not met by a pad of a flat run's)
   stiff: 0.25, // how much stiffer the spring is at that load than at none (it hardens in proportion to the load)
-  scrape: { from: 4, span: 60, gap: 0.9, clear: 0.5, every: 2.5 }, // m/s^2 of press beyond padLoad that is a scrape, the one that is a full one; the least seconds between two knocks, the pads' clear time that ends a scrape, the seconds a long one knocks again after
+  scrape: { from: 4, span: 60, gap: 0.9, clear: 0.5, every: 2.5, mu: 3, knock: 0.3 }, // m/s^2 of press beyond padLoad that is a scrape, the one that is a full one; the least seconds between two knocks, the pads' clear time that ends a scrape, the seconds a long one knocks again after; the COST: mu is the wall's friction (the craft slows by this times the press, in m/s^2, for as long as the pads are on the wall: a graze takes a little, a grind or a hard hit a lot), knock the share of its speed a knock takes at a full scrape (times the press)
   land: { crash: 60 }, // m/s into a wall from the air that is a knock
   gMin: 4.5, // the world gravity in the air (and along the line) is at least this (m/s^2), so a fall and a drop read on a low-gravity world
   slope: 1, // the master gain of gravity along the line (0 turns drops and climbs off): drops speed the craft up, climbs lower its top speed a little
@@ -182,9 +182,10 @@ function rideStep(c, tube, env, g, h, ev, P, inp) {
     c.h = TUBEP.hmin; c.hd = Math.max(0, c.hd);
     const press = clamp((c.pressed - TUBEP.scrape.from) / TUBEP.scrape.span, 0, 1);
     c.wall = press;
+    if (c.v > 0) c.v = Math.max(0, c.v - TUBEP.scrape.mu * c.pressed * h); // (the scrape's friction)
     // (one knock for a scrape, not one for every step of it: a new one only after the pads were clear for a moment, or every few seconds of a long one; the grind goes on as c.wall, the rumble's continuous layer)
     const fresh = c.t - c.scrapeT > TUBEP.scrape.clear || c.t - c.hitT > TUBEP.scrape.every;
-    if (press > 0.05) { if (fresh && c.t - c.hitT > TUBEP.scrape.gap && c.speed > 20) { c.hit = { kind: 'wall', impact: 14 + 70 * press, t: c.t }; c.hitT = c.t; ev.push({ type: 'knock', kind: 'wall', impact: c.hit.impact }); } c.scrapeT = c.t; }
+    if (press > 0.05) { if (fresh && c.t - c.hitT > TUBEP.scrape.gap && c.speed > 20) { c.hit = { kind: 'wall', impact: 14 + 70 * press, t: c.t }; c.hitT = c.t; c.v *= 1 - TUBEP.scrape.knock * press; ev.push({ type: 'knock', kind: 'wall', impact: c.hit.impact }); } c.scrapeT = c.t; }
   } else c.wall += (0 - c.wall) * (1 - Math.exp(-6 * h));
   c.s = wrapS(tube, c.s + (c.v / f) * h); c.sTotal += (c.v / f) * h;
   // where it is now, and what is there to hold it
