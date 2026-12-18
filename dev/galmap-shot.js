@@ -17,6 +17,7 @@
 //   { smooth: ly }                                       the blend of one faction's overlapping bubbles (render/bubbles3d.js: a smooth union, bridging gaps up to half of it); 0 for the hard seams; the default BUBBLE_SMOOTH
 //   { territory: 'haze' | 'bubbles' }                   how the map shows territory (src/flight/territory.js); the shooter's own default is the bubbles, as the tools that use it were made for
 //   { noWalls: true }                                    the card's bubbles with no walls (the probe page's)
+//   { mode: 'state' }                                    a map mode (src/flight/mapmode.js) coloring the stars by its category (the legend is the side panel's, not drawn here)
 //   { frames: n }                                        draws it n times (the sight eases in; 3 by default)
 import { loadData } from '../src/load.js';
 import { MW1_SEED } from '../src/space/world.js';
@@ -25,6 +26,7 @@ import { systemProfile } from '../src/space/atlas.js';
 import { systemName } from '../src/space/galaxy.js';
 import { starField, mapView, microTier, starAlpha, macroAlpha, labelAlpha, DEFAULT_YAW, DEFAULT_PITCH, landmarks, STAR_BUDGET_CPU, STEM_RADIUS_DEFAULT, MARK_RADIUS_DEFAULT } from '../src/flight/galview.js';
 import { drawGalaxy, bubbleStats, geoStats, setMapGpu } from '../src/flight/panels.js';
+import { modeColor } from '../src/flight/mapmode.js';
 import { hex } from '../src/render/gfx.js';
 import { setBubbleClose, BUBBLE_CLOSE } from '../src/render/bubblefill.js';
 import { setBubbleSmooth, BUBBLE_SMOOTH } from '../src/render/bubbles3d.js';
@@ -62,6 +64,7 @@ export const galmapShooter = (ctx) => (o) => {
     for (const { st, w } of field.drawn(0)) { const r = recOf(st, o.focus); r.vis = starAlpha(v, tier, r.pos) * tier.k * Math.max(w, 1); stars.push(r); }
   }
   for (const s of stars) { s.labelA = s.vis > 0 ? labelAlpha(cam.dist, s.pos, v.center, v.planeZ) * Math.min(1, s.vis * 1.5) : 0; if (!s.name && s.labelA > 0.01 && !o.synthetic) s.name = systemName(seed, s.id); }
+  if (o.mode && o.mode !== 'default') { const MM = { mode: o.mode, hidden: {}, route: {} }, mc = { profileOf: (r) => systemProfile(seed, r.id, space), visited: () => false }; for (const s of stars) s.mcolor = modeColor(MM, s, mc); }
   let sel = -1;
   if (o.pick) sel = stars.findIndex((s) => Math.hypot(...s.pos.map((x, i) => x - o.pick[i])) < 0.05);
   if (o.pickLines && sel >= 0) stars[sel].lines = o.pickLines; // (the picked star's info lines, for the side panel)

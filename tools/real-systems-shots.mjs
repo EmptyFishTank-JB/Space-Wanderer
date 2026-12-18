@@ -23,7 +23,7 @@ const srv = http.createServer((req, res) => {
 });
 await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
 const base = `http://127.0.0.1:${srv.address().port}`;
-const KEYS = ['alpha-centauri', 'proxima', 'sirius', 'barnard', 'wolf-359'].filter((k) => !only || only.split(',').includes(k));
+const KEYS = ['alpha-centauri', 'proxima', 'sirius', 'barnard', 'wolf-359', 'lalande-21185', 'luyten-726-8', 'ross-154', 'epsilon-eridani', 'lacaille-9352', 'ross-128', 'epsilon-indi', '61-cygni', 'procyon', 'tau-ceti', 'luyten', 'teegarden'].filter((k) => !only || only.split(',').includes(k));
 const browser = await chromium.launch({ headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 try {
   fs.mkdirSync(OUT, { recursive: true });

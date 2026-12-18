@@ -20,10 +20,10 @@ const LEVELS = ['Low', 'Low', 'Medium', 'Medium', 'High'];
 export function warIn(seed, sysId, space) {
   const P = systemProfile(seed, sysId, space);
   if (!P || !P.inhabited || P.minor.length < 2) return null;
-  const at = P.minor.filter((m) => m.state === 'War' || m.state === 'Civil unrest');
+  const at = P.minor.filter((m) => m.state === 'War' || m.state === 'Civil Unrest' || m.state === 'Civil War');
   if (!at.length) return null;
   const a = at[0], b = at[1] || P.minor.find((m) => m !== a);
-  return { a: a.name, b: b.name, civil: a.state === 'Civil unrest' };
+  return { a: a.name, b: b.name, civil: a.state === 'Civil Unrest' || a.state === 'Civil War' };
 }
 
 /**

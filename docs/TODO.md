@@ -531,7 +531,11 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       the plane plus 24,000 proxy points, faded in from 150 to 1,000 ly; the arms, Sol, Sagittarius A* and the settled
       regions named zoomed out; every catalog star found by the search at any distance, the map flying there)*
 - [ ] Real star systems, added in passes (nearest and best known first): ~~Alpha Centauri, Sirius, Barnard's Star,
-      Wolf 359~~ *(first pass done: Alpha Centauri A and B, Proxima Centauri with b, c and d, Sirius A and the white
+      Wolf 359~~ ~~Lalande 21185, Luyten 726-8, Ross 154, Epsilon Eridani, Lacaille 9352, Ross 128, Epsilon Indi, 61 Cygni,
+      Procyon, Tau Ceti, Luyten's Star, Teegarden's Star~~ *(second pass done: values from the papers' published numbers, uncertain ones
+      named in the data; none settled; screenshots in docs/real-systems/)* Still to come: Ross 248, EZ Aquarii, Struve 2398,
+      Groombridge 34, DX Cancri, GJ 1061, YZ Ceti, Kapteyn's Star, Lacaille 8760, Kruger 60, Wolf 1061, Van Maanen's Star, Altair, Vega,
+      Fomalhaut ... *(first pass done: Alpha Centauri A and B, Proxima Centauri with b, c and d, Sirius A and the white
       dwarf B, Barnard's four worlds, Wolf 359: data/realsystems.json, src/space/realsys.js, the binaries on their
       published orbits; stations at Alpha Centauri and Proxima only; screenshots in docs/real-systems/)* ... then
       Betelgeuse, Polaris, Sagittarius A*. Zeta² Reticuli with LV-426 in it, where it really is.
@@ -812,11 +816,16 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       purifiers, mining and farm machinery, fuel and robotics; Colony makes Algae and Handicrafts and wants Prefab
       Habitats (made by Industrial), purifiers, medicines, clothing, grain and fuel. Mixed economies blend as before.
       *(`src/flight/market.js`, tests/market-new-economies.test.mjs)*
-- [ ] **Map mode: State** (a mode with the minor factions' states, and the states themselves reaching the map's
+- [x] **Map mode: State** (a mode with the minor factions' states, and the states themselves reaching the map's
       legend): None, Retreat, War, Lockdown, Civil Unrest, Civil War, Boom, Expansion, Bust, Outbreak, Famine,
       Election, Investment, Civil Liberty, Incursion, Blight, Natural Disaster, Infrastructure Failure, Drought,
       Terrorist Attack, Public Holiday, Counterstrike. (Today a system's factions have None, Boom, Expansion,
-      Investment, Election, Civil unrest, Bust, Lockdown, Outbreak, War, Famine and Retreat.)
+      Investment, Election, Civil unrest, Bust, Lockdown, Outbreak, War, Famine and Retreat.) *(done: all 22 in
+      `STATE_WEIGHTS` (`src/space/atlas.js`), seeded per system, faction and period (`systemProfile`'s `period`, 0 for now: nothing
+      turns it yet); the State mode colors a star by its ruling faction's state (None for empty systems); the sale price reads
+      the new troubles and disasters (`STATE_EFFECTS`, `resale.js`); Civil War is a war for the combat zones. Left for later:
+      Lockdown and Civil War raising a system's security, Famine, Drought and Blight touching the market's food prices, Election
+      and Public Holiday on the boards, and a period that turns with the game's calendar. docs/galaxy-map/state-mode.png)*
 - [x] **Galactic sectors and sector names** on the galaxy map (a DISPLAY switch for each: the sectors drawn, and their
       names): 1,300 ly cubes on the galaxy's frame (Sol and Sagittarius A* each at a sector's center), named from
       their index, the 26 round Sol by constellation; the pick's sector in its info.

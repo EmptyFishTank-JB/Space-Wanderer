@@ -1336,7 +1336,7 @@ comets, each its real size:
 The bodies' looks (each by its `look` in `data/sol.json`) are their own work; until they come, each is drawn as its
 type is.
 
-**The real star systems**, first pass, are made by hand too (`data/realsystems.json`, built by `src/space/realsys.js`),
+**The real star systems**, first and second passes, are made by hand too (`data/realsystems.json`, built by `src/space/realsys.js`),
 each the catalog star of its id (`real:alpha-centauri`, `real:proxima`, `real:sirius`, `real:barnard`, `real:wolf-359`)
 where it really is, replacing any generated star there: Alpha Centauri A and B on their published 79.9-year orbit
 (with a candidate giant, Ab, and the Meridian Compact's Bussard Station round it), Proxima Centauri with b, d and the
@@ -1344,7 +1344,12 @@ candidate c (Anglada Station and Pale Dot Camp on Proxima b), Sirius A and the w
 Barnard's Star with its four close worlds, Wolf 359 with its two candidates. A binary's companion moves on its orbit
 (`companionPos` in `system.js`: the sky's elements turned into the galaxy's frame by the star's direction); a world's
 fields the papers lack are filled in plausibly and named in its `generated` list. Without the file they're generated as
-any star is. Screenshots: docs/real-systems/ (`node tools/real-systems-shots.mjs`).
+any star is. The second pass added Lalande 21185 (b), Luyten 726-8 (BL and UV Ceti on their 26.5-year orbit), Ross 154,
+Epsilon Eridani (the giant b at 3.5 AU), Lacaille 9352 (b, c), Ross 128 (b), Epsilon Indi (its imaged giant Ab, and the brown
+dwarf Ba about 1,460 AU out; its own companion Bb is noted in the data, not drawn), 61 Cygni A and B, Procyon A and the white
+dwarf B, Tau Ceti (the four disputed candidates), Luyten's Star (b, c) and Teegarden's Star (b, c, d), none settled, so with no
+stations; what a paper lacks or the author did not know is named in the data (`generated`, and a binary orbit's `source`).
+Screenshots: docs/real-systems/ (`node tools/real-systems-shots.mjs`).
 
 **Mavis 1102** is a place made by hand: a huge deep red gas giant, from a painting.
 It's 2.023 times Jupiter's radius
@@ -2621,7 +2626,7 @@ mode's filter hides (never the goal itself; if there is no way round, it says
 so). Each mode keeps its own hidden categories and its own route switch. The
 modes: **Default** (stars in their class's color; its route switch applies the
 FILTERS page's filter), **Allegiance** (none, independent, and each of the four
-major factions), **Economy**, **Government**, **Security**, **Star class** (O to
+major factions), **Economy**, **Government**, **Security**, **State** (the state of the system's ruling minor faction: None, Retreat, War, Lockdown, Civil Unrest, Civil War, Boom, Expansion, Bust, Outbreak, Famine, Election, Investment, Civil Liberty, Incursion, Blight, Natural Disaster, Infrastructure Failure, Drought, Terrorist Attack, Public Holiday and Counterstrike, seeded from the galaxy, the system and the week, `systemProfile`'s `period`; systems with no one in them are None; see `docs/galaxy-map/state-mode.png`), **Star class** (O to
 M, the giants and supergiants the catalog has, brown and methane dwarfs, white
 dwarfs, neutron stars, black holes) and **Visited** (systems you have been in,
 charted or jumped to, from your record, and not; cyan against red, you where
@@ -2847,7 +2852,7 @@ in points of the rate (the biggest of them is what the menu's reason line names)
 - **the station**: an outpost -6, a settlement -3, a spire station +1; and its type's size (`stationtypes.js` reach: a habitat
   cylinder about +4, a patchwork station about -0.5, a drum about -1)
 - **the state** of the controlling faction (`systemProfile` `minor[0].state`): War +8 for weapons, Lockdown +3, Boom +3, Expansion and
-  Investment +2 for everything, Bust -4, Famine and Retreat -2, Civil unrest +3 weapons and -2 the rest
+  Investment +2 for everything, Bust -4, Famine and Retreat -2, Civil Unrest +3 weapons and -2 the rest, Civil War +7 weapons and -3 the rest, Incursion +4 and Counterstrike +5 for weapons, Outbreak, Blight, Drought, Natural Disaster, Infrastructure Failure -1 to -3, Terrorist Attack +2 weapons and -1
 - **security**: lawless space (the criminal tiers, Unpoliced) +4 for weapons, a High security system -2
 - **whether the station stocks it** (`stockAt`: its kinds and the largest size it carries; every station has the whole utility
   kit): +3

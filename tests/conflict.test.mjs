@@ -12,7 +12,7 @@ test('combat zones only where two factions are at war, near the system\'s worlds
   let war = 0, peace = 0;
   for (const c of neighbors(seed, s.space.pos, 50, data.space).slice(0, 150)) {
     const P = systemProfile(seed, c.id, data.space), w = warIn(seed, c.id, data.space);
-    const fighting = P.inhabited && P.minor.some((m) => m.state === 'War' || m.state === 'Civil unrest');
+    const fighting = P.inhabited && P.minor.some((m) => m.state === 'War' || m.state === 'Civil Unrest' || m.state === 'Civil War'); // (the state is now 'Civil Unrest', and a Civil War is a war too: the State map mode)
     assert.equal(!!w, fighting && P.minor.length >= 2, c.id);
     const sc = systemScene(seed, c.id, data.space, 3e6), zones = zonesIn(sc, seed, data.space);
     if (!w) { assert.equal(zones.length, 0); peace++; continue; }
