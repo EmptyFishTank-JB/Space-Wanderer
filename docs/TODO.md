@@ -220,6 +220,15 @@ open with what's wrong).
       rings, the one meant filled; L/R/ZL/ZR), generic (the diamonds by position, L1/R1); auto by the pad's name.
 - [x] The galaxy map names systems in full; hints and controls set apart with dots.
 
+## Cities that feel alive (planned 2026-12-18, from the user's references; our own style, nothing copied)
+
+Detailed but seen at 320x180; life from systems more than art. Hybrid: a few hand-made hero places, the rest generated from a kit.
+- [ ] **1. City generator** for settled worlds: districts of towers, blocks and industrial yards round the ports (size by population and economy), instanced on the card; seeded lit-window patterns in a palette per world, faction or colony (a mining colony's own colors, a capital's), roof trims, beacons, signs in the peoples' own scripts (the translation device reads them).
+- [ ] **2. City life:** pedestrians and workers with routines by time of day (going to work, shops, home; workers at rigs and solar arrays), ground traffic that can bunch up, air traffic and monorails or trains between districts, ad ships drifting between cities, shopfronts at street level.
+- [ ] **3. City lights from orbit** on the night side, where the generated cities are; industrial smog plumes lit by the star; haze over cities.
+- [ ] **4. Ambient city sound** by district and time of day (traffic, voices, machinery).
+- [ ] **5. Later:** hero places hand-built from a Blender building kit (like the trackside kit); walkable shop interiors; taxis and shuttles the player can hire.
+
 ## Shipping on Steam
 
 The user's goal (2026-12-16): the game ships on Steam. VR on a Quest 2 comes later. The decided route, in order:
