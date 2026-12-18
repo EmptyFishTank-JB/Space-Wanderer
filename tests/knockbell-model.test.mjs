@@ -13,7 +13,7 @@ import * as K from '../src/fauna/knockbell-motion.js';
 import { KNOCKBELL, membersOf, faunaMesh, FLAP_FRAMES, SPECIES } from '../src/flight/fauna.js';
 import { knockbellMesh, knockbellOpen } from '../src/flight/fauna/archive/knockbell-procedural.js';
 import { ModelStore, bakeDynamic, planScene, GROUPS, ROW, PT, VERT, recordAt } from '../src/flight/gpu-models.js';
-import { skinEntry, skinLod, LOD0_PX, LOD0_MAX, rowPolys } from '../src/flight/gpu-skin.js';
+import { skinEntry, skinLod, LOD0_PX, LOD0_MAX, rowPolys, SKIN } from '../src/flight/gpu-skin.js';
 import { importFauna } from '../tools/fauna-import.mjs';
 import { systemScene, v3 } from '../src/flight/world3d.js';
 import { mavisAt } from '../src/space/authored.js';
@@ -250,7 +250,9 @@ function planBells(bells, store = new ModelStore()) {
   const plan = planScene(store, { ...o, models, rocks: [], scene: { ...o.scene, stations: [], station: null } }, { view: { W: r.R.w, H: r.R.h, FOCAL: r.R.focal }, AF: null, stations: [], models, M, rockShapes: SpaceRenderer.shapes(), fauna: true });
   return { plan, store, view: { FOCAL: r.R.focal } };
 }
-test('on the card a Knockbell is posed into the dynamic stream: its rest mesh kept once, the near ones the full level, no draw of its own', () => {
+test('on the card a Knockbell is posed into the dynamic stream: its rest mesh kept once, the near ones the full level, no draw of its own', (t) => {
+  SKIN.gpu = false; // (this is the processor's stream, kept as the legacy way: the card's own skin is tests/fauna-skin.test.mjs's)
+  t.after(() => { SKIN.gpu = true; });
   const kb = restState(1), far = 60 + 40 * 8;
   const { plan, store } = planBells([[8, 0, 0, kb], [12, 3, 0, kb], [16, -3, 1, kb], [20, 5, 2, kb], [24, -5, 1, kb]]);
   assert.ok(plan, 'planned');

@@ -6,7 +6,7 @@
 // and writes the color and the depth the processor's raster keeps (1/z, its four bytes), plus the hardware depth that sorts
 // the models among themselves. Every number that is also the processor's is made from gpu-models.js's own (LIGHT, KIND, TAG,
 // FLAG), so none can drift. The picture's size and focal length are uniforms: nothing is 320 x 180.
-import { LIGHT, KIND, TAG, MODE, FLAG, PT, IT, ROW } from './gpu-models.js';
+import { LIGHT, KIND, TAG, MODE, FLAG, PT, IT, ROW, SKIN_BLOCK } from './gpu-models.js';
 import { NEAR } from '../walk/raster.js';
 import { STATION } from './world3d.js';
 import { GLSL_LIGHT, GLSL_GLASS } from './lighting.js';
@@ -21,6 +21,7 @@ export const HEAD = [
   ...Object.entries(MODE).map(([k, v]) => `#define MODE_${k.toUpperCase()} ${v}`),
   ...Object.entries(FLAG).map(([k, v]) => `#define F_${k} ${v}`),
   `#define PT ${PT}`, `#define IT ${IT}`, `#define ROW ${ROW}`,
+  `#define SKT ${SKIN_BLOCK.texels}`, `#define SK_CHAN ${SKIN_BLOCK.chanAt}`, `#define SK_GLOW ${SKIN_BLOCK.glowAt}`,
   `#define NEAR ${f(NEAR)}`,
   `#define L_SUN_DARK ${f(LIGHT.sunDark)}`,
   `#define L_DARK_HULL ${f(LIGHT.darkHull)}`,
@@ -59,6 +60,9 @@ uniform vec4 uMod;         // the chase lights' moduli: t*6 mod 10, t*6 mod 12, 
 uniform float uT;          // t mod 4096 (the spinning parts only)
 uniform int uBase;         // the first instance of this draw
 uniform int uDyn;          // 1: the instance is the vertex's own (aInst), the posed polygons' stream
+uniform sampler2D uCorner; // a skinned mesh's corners (gpu-skin.js): 4 texels each: the rest point and its bone; three morph deltas, each with its channel + 1 (0: none)
+uniform sampler2D uSkin;   // the skinned creatures' blocks: SKT texels each (the bones' matrices, the morph weights, the glow's brightness)
+uniform int uSkin0;        // the instance the first block is of
 
 flat out vec4 vCol;        // the polygon's flat color (0..255)
 flat out vec4 vTex;        // the atlas entry (-1: none), the shade, the level's number
@@ -77,6 +81,20 @@ float wheelAngle(float front, float dx, float side, float halfTrack, float L) {
   if (front == 0.0 || dx == 0.0) return 0.0;
   float k = tan(front) / L;
   return atan((dx * k) / (1.0 - side * halfTrack * k));
+}
+vec4 CT(int c, int k) { return texelFetch(uCorner, ivec2((c % (ROW / 4)) * 4 + k, c / (ROW / 4)), 0); }
+vec4 SKB(int s, int k) { int per = ROW / SKT; return texelFetch(uSkin, ivec2((s % per) * SKT + k, s / per), 0); }
+float skinChan(int s, int ch) { return SKB(s, SK_CHAN + ch / 4)[ch % 4]; }
+// a corner posed as the processor does (knockbell-pose.js pose): its morphs in rest space, then its bone's matrix and offset
+vec3 skinCorner(int c, int s) {
+  vec4 a = CT(c, 0), m1 = CT(c, 1), m2 = CT(c, 2), m3 = CT(c, 3);
+  vec3 p = a.xyz;
+  if (m1.w > 0.5) p += skinChan(s, int(m1.w + 0.5) - 1) * m1.xyz;
+  if (m2.w > 0.5) p += skinChan(s, int(m2.w + 0.5) - 1) * m2.xyz;
+  if (m3.w > 0.5) p += skinChan(s, int(m3.w + 0.5) - 1) * m3.xyz;
+  int b = int(a.w + 0.5) * 3;
+  vec4 t0 = SKB(s, b), t1 = SKB(s, b + 1), t2 = SKB(s, b + 2);
+  return vec3(dot(t0.xyz, p), dot(vec3(t0.w, t1.xy), p), dot(vec3(t1.zw, t2.x), p)) + t2.yzw;
 }
 vec3 rot(vec3 v, vec3 ax, float a) { float c = cos(a), s = sin(a); return v * c + cross(ax, v) * s + ax * dot(ax, v) * (1.0 - c); }
 
@@ -125,6 +143,18 @@ void main() {
     pos = p5.xyz + rot(pos - p5.xyz, p6.xyz, a);
     cullP = p5.xyz + rot(cullP - p5.xyz, p6.xyz, a);
     n = rot(n, p6.xyz, a); // (its faces' normals turn with it: a ring's, lit and culled as it turns)
+  }
+
+  // a creature posed by the card (gpu-skin.js): the point, the face's normal from its posed corners, the cull point, the glow's brightness
+  if (has(fl, F_SKIN)) {
+    int s = inst - uSkin0;
+    vec3 a = skinCorner(int(p9.x + 0.5), s), b = skinCorner(int(p9.y + 0.5), s), cc = skinCorner(int(p9.z + 0.5), s);
+    vec3 nrm = p9.w > -0.5 ? cross(cc - a, skinCorner(int(p9.w + 0.5), s) - b) : cross(b - a, cc - a);
+    float nl = length(nrm);
+    if (nl > 1e-12) n = nrm / nl;
+    cullP = a;
+    pos = skinCorner(int(aPos.x + 0.5), s);
+    if (p10.x > 0.5) c = min(vec3(255.0), c * SKB(s, SK_GLOW).x);
   }
 
   // whether it's drawn at all
