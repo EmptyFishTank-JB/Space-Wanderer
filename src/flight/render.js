@@ -1714,7 +1714,9 @@ export class SpaceRenderer {
     let tris = 0;
     // (the graphics card may draw the mesh, the rocks and the plants instead: GraphicsRenderer.groundOnCard, gpu-ground.js; here never)
     const overG = Math.max(0, near.alt - relief(body, nb));
-    const gc = this.groundOnCard({ near, o, air, body, grids, eyeB, nb, fB, rB, uB, Lb, tex, pal, rock, atmo, hazeC, dust, hor, lamps, overG, detail: (mode) => this.detail(body, eyeB, Lb, pal, o, overG, tex, mode) });
+    // (the ball's own aerial perspective, for the card's mesh to meet it at the handoff, aerial-glsl.js: its haze only where its ball has one, a world with seas and air (sphereSetup's seaS); the limb and the air's rim on every world that has them)
+    const L0 = atmo ? lookOfAny(body.b) : null, aer = { beta: atmo && body.seas ? hazeBeta(atmo) : 0, skyC: atmo ? skyColor(body) : null, skyA: atmo ? (L0 && L0.skyK != null ? L0.skyK : atmo) : 0, atmo, limb: pal.limb || null, rimC: atmo ? rimColor(body) : null, zE: near.alt * 1000, zG: Math.max(0, relief(body, nb)) * 1000 };
+    const gc = this.groundOnCard({ near, o, air, body, grids, eyeB, nb, fB, rB, uB, Lb, tex, pal, rock, atmo, hazeC, dust, hor, lamps, overG, aer, detail: (mode) => this.detail(body, eyeB, Lb, pal, o, overG, tex, mode) });
     // the ground's grain, close up: laid by the grids' own face coordinates (m), a tile every four cells of each ring, so
     // each nearer, finer ring shows finer grain; all from one origin, snapped to the coarsest tile, so the tiles line up
     // (each triangle takes the tile that puts about two pixels to a texel where it is, so close up, to your feet, the

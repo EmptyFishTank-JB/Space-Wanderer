@@ -6,7 +6,7 @@
 //
 // Made on the card context.js keeps, afresh each time the card comes back after a loss; built and tried while you choose the GPU (onWarm). A card whose compiler won't build it, with no
 // float render targets, or whose limits are too small, only loses the near ground.
-import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk } from '../render/gpu/context.js';
+import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuAerialWanted } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { GROUND_VS, GROUND_FS, groundVS, groundFS, ROCK_VS, ROCK_FS, PLANT_VS, FLAT_FS } from './gpu-ground-glsl.js';
 import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
@@ -237,7 +237,7 @@ export class GpuGround {
     }
     // the crisp look (bit 4): the world's maps on the card, read per pixel (the 384 map always, the fine map where the world has one)
     let maps = null;
-    if (run.crisp && c.tex && c.tex.data && !run.warm) { flags |= 4; maps = this.mapsFor(c.tex); }
+    if (run.crisp && c.tex && c.tex.data && !run.warm) { flags |= 4; maps = this.mapsFor(c.tex); if (gpuAerialWanted()) flags |= 8; } // (bit 8: the ball's aerial perspective and light, aerial-glsl.js)
     packGround(c, { ...view, fx: fx || maps ? flags : 0, hi: !!(maps && maps.hi) }, { slots }, this.block);
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.block);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 5, this.ubo);

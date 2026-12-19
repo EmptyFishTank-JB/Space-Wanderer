@@ -25,7 +25,7 @@
 // processor into the frame's opaque layer. The processor's frame is the fallback in every case, the same bytes as before.
 import { CELLS, groundMemo, groundColor, cellTransform } from './ground.js';
 import { seaBedAt, riverShare } from './world3d.js';
-import { GRAIN } from './grain.js';
+import { GRAIN, grainFor, grainBroad } from './grain.js';
 import { mix, mul, clamp01 } from '../render/gfx.js';
 
 /** Triangles a ring: two a cell. */
@@ -44,8 +44,8 @@ export const INST_TEXELS = 5;
 export const MAX_FACETS = 24;
 
 /** The block's layout (vec4 indexes), the card's `uG`. The shaders' #defines are made from this (SH_NAME). */
-// (BAS1..3: the world's map frame; MAPK: the maps' flags and the relief in meters; ROCK: the bare rock's color; the crisp look's own, gpu-ground-glsl.js)
-const L = ['VIEW', 'CF', 'CR', 'CU', 'LB', 'HZ', 'HZC', 'LAND', 'NL', 'BAS1', 'BAS2', 'BAS3', 'MAPK', 'ROCK', 'GRIDS'];
+// (BAS1..3: the world's map frame; MAPK: the maps' flags and the relief in meters; ROCK: the bare rock's color; the crisp look's own, gpu-ground-glsl.js; AER0..3: the ball's aerial perspective, aerial-glsl.js)
+const L = ['VIEW', 'CF', 'CR', 'CU', 'LB', 'HZ', 'HZC', 'LAND', 'NL', 'BAS1', 'BAS2', 'BAS3', 'MAPK', 'ROCK', 'AER0', 'AER1', 'AER2', 'AER3', 'GRIDS'];
 export const SH = {};
 L.forEach((n, i) => { SH[n] = i; });
 SH.GRIDS = L.indexOf('GRIDS');
@@ -224,6 +224,13 @@ export function packGround(c, view, plan, out = new Float32Array(GROUND_FLOATS))
   put(SH.BAS1, ...bs[0]); put(SH.BAS2, ...bs[1]); put(SH.BAS3, ...bs[2]);
   put(SH.MAPK, view.hi ? 1 : 0, (body.relief || 0) * 1000, body.b && body.b.type === 'earth_like' ? 1 : 0, body.b && body.b.type === 'water_world' ? 1 : 0);
   put(SH.ROCK, rk[0], rk[1], rk[2], 0);
+  // the ball's aerial perspective (aerial-glsl.js), so the mesh meets it at the handoff: the haze where the ball has one (a world with seas and air: beta the air's optical depth per meter, its sky and the sky's
+  // strength: render.js ground()'s aer), the eye's height and the ground's under it over the sea's level (m), the ball's limb and air's rim colors, and the grain's mean (the crisp look keeps the mean of the ground)
+  const ae = c.aer || {};
+  put(SH.AER0, ae.beta || 0, ae.skyA || 0, ae.zE || 0, ae.zG || 0);
+  put(SH.AER1, ...(ae.skyC || [0, 0, 0]), ae.atmo || 0);
+  put(SH.AER2, ...(ae.limb || [0, 0, 0]), ae.limb ? 1 : 0);
+  put(SH.AER3, ...(ae.rimC || [0, 0, 0]), grainMean(body));
   const lamps = c.lamps || [];
   put(SH.NL, Math.min(MAX_LAMPS, lamps.length));
   for (let i = 0; i < Math.min(MAX_LAMPS, lamps.length); i++) { const l = lamps[i]; put(SH.LAMPS + 2 * i, l.p[0], l.p[1], l.p[2], l.range); put(SH.LAMPS + 2 * i + 1, l.d[0], l.d[1], l.d[2], l.k); }
@@ -233,6 +240,19 @@ export function packGround(c, view, plan, out = new Float32Array(GROUND_FLOATS))
     put(SH.RING + k, ...R.dir, R.invR); put(SH.RING + MAX_GRIDS + k, ...R.K, 0); put(SH.RING + 2 * MAX_GRIDS + k, ...R.off, 0);
   });
   return out;
+}
+
+/** How bright the grain leaves a pixel on average: the mean of the first texture times the second's, over 128 squared (below 1: the textures darken the ground; the card's crisp look takes it back out). */
+const grainMeans = new Map();
+export function grainMean(body) {
+  const type = (body && body.b && body.b.type) || 'rocky';
+  let m = grainMeans.get(type);
+  if (m === undefined) {
+    const mean = (g) => { let t = 0; for (let i = 0; i < g.data.length; i++) t += g.data[i]; return t / g.data.length; };
+    m = (mean(grainFor(type)) * mean(grainBroad(type))) / 16384;
+    grainMeans.set(type, m);
+  }
+  return m;
 }
 
 // ───────── the rocks and the plants ─────────
