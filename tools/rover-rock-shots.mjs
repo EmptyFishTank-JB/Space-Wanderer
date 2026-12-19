@@ -56,7 +56,7 @@ const shotScene = (q) => p.evaluate(async ([q, BODY, SPOT]) => {
   const stepRover = (r, n, from, toward) => { for (let i = 0; i < n; i++) C.flyStep(sc, r, { pitch: 0, yaw: 0, roll: 0, up: 0, side: 0 }, 1 / 60); };
   const make = (la, lo, rk, bearing, v, aim) => {
     const top = rk.verts[2 * rk.N], at = (e, n) => W.atLatLon(body, la + (top[1] + n) / (R0 * 1000), lo + (top[0] + e) / (R0 * 1000 * Math.cos(la)));
-    const dx = Math.cos(bearing), dy = Math.sin(bearing), off2 = aim ? 1.62 : 0, from = q.from || 14;
+    const dx = Math.cos(bearing), dy = Math.sin(bearing), off2 = aim ? 1.62 * 0.65 : 0, /* (the starboard track: the design's 1.62 m times BEETLE_SCALE, src/flight/beetle-scale.js) */ from = q.from || 14;
     const start = at(dx * from - dy * off2, dy * from + dx * off2), east = W.v3.norm(W.v3.cross(body.basis[2], start)), north = W.v3.cross(start, east);
     const r = C.makeCraft('rover', [0, 0, 0]); C.placeOnGround(sc, r, body.id, start, W.v3.add(W.v3.mul(east, -dx), W.v3.mul(north, -dy)));
     r.assist = true; r.throttle = 0; r.speedRover = v / 1000;

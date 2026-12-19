@@ -44,7 +44,7 @@ test('home, whole samples go into the hold as far as it has room; the rest stays
 test('the Beetle\'s mesh carries its rear kit on the deck socket, its tires on the ground line', () => {
   for (const k of BEETLE_KIT_IDS) {
     const m = beetleMesh('survey', k), zs = m.flatMap((f) => f.pts.map((p) => p[2]));
-    assert.ok(Math.abs(Math.min(...zs) + 1.3) < 0.02, `${k}: tires at the craft's 1.3 m clearance`);
+    assert.ok(Math.abs(Math.min(...zs) + 1.3 * 0.65) < 0.02, `${k}: tires at the craft's clearance (1.3 m of the design times BEETLE_SCALE 0.65, src/flight/beetle-scale.js)`);
     if (k !== 'empty') assert.ok(m.length > beetleMesh('survey', 'empty').length, `${k} adds its kit`);
   }
 });
