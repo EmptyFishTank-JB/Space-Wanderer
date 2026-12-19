@@ -1,0 +1,66 @@
+console: Failed to load resource: the server responded with a status of 404 (Not Found)
+earth1 day sheet spot {"coast":null,"R":8064,"sun":0.76}
+  earth1 day sheet:
+   frame earth1 day sheet 50 km: 98 ms
+   frame earth1 day sheet 10 km: 162 ms
+   frame earth1 day sheet over the deck: 258 ms
+   frame earth1 day sheet among the towers: 246 ms
+   frame earth1 day sheet in the deck: 325 ms
+   frame earth1 day sheet under the deck: 316 ms
+   frame earth1 day sheet on the ground: 441 ms
+earth1 low sheet spot {"coast":33.1298828125,"R":8064,"sun":0.24}
+  earth1 low sheet:
+   frame earth1 low sheet 50 km: 85 ms
+   frame earth1 low sheet 10 km: 194 ms
+   frame earth1 low sheet over the deck: 250 ms
+   frame earth1 low sheet among the towers: 231 ms
+   frame earth1 low sheet in the deck: 270 ms
+   frame earth1 low sheet under the deck: 246 ms
+   frame earth1 low sheet on the ground: 300 ms
+earth1 dusk sheet spot {"coast":18.5986328125,"R":8064,"sun":0.03}
+  earth1 dusk sheet:
+   frame earth1 dusk sheet 50 km: 82 ms
+   frame earth1 dusk sheet 10 km: 191 ms
+   frame earth1 dusk sheet over the deck: 73 ms
+   frame earth1 dusk sheet among the towers: 184 ms
+   frame earth1 dusk sheet in the deck: 186 ms
+   frame earth1 dusk sheet under the deck: 188 ms
+   frame earth1 dusk sheet on the ground: 216 ms
+console: Failed to load resource: the server responded with a status of 404 (Not Found)
+earth1 day new spot {"coast":null,"R":8064,"sun":0.76}
+  earth1 day new:
+   frame earth1 day new 50 km: 205 ms
+   frame earth1 day new 10 km: 306 ms
+   frame earth1 day new over the deck: 441 ms
+   frame earth1 day new among the towers: 479 ms
+   frame earth1 day new in the deck: 570 ms
+   frame earth1 day new under the deck: 537 ms
+   frame earth1 day new on the ground: 671 ms
+earth1 low new spot {"coast":33.1298828125,"R":8064,"sun":0.24}
+  earth1 low new:
+   frame earth1 low new 50 km: 226 ms
+   frame earth1 low new 10 km: 328 ms
+   frame earth1 low new over the deck: 524 ms
+   frame earth1 low new among the towers: 386 ms
+   frame earth1 low new in the deck: 458 ms
+   frame earth1 low new under the deck: 360 ms
+   frame earth1 low new on the ground: 383 ms
+earth1 dusk new spot {"coast":18.5986328125,"R":8064,"sun":0.03}
+  earth1 dusk new:
+   frame earth1 dusk new 50 km: 226 ms
+   frame earth1 dusk new 10 km: 360 ms
+   frame earth1 dusk new over the deck: 295 ms
+   frame earth1 dusk new among the towers: 391 ms
+   frame earth1 dusk new in the deck: 400 ms
+   frame earth1 dusk new under the deck: 274 ms
+   frame earth1 dusk new on the ground: 404 ms
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+page.evaluate: Target page, context or browser has been closed
+    at /home/user/space-wanderer/.claude/worktrees/agent-aeb39e2529a6518ab/tools/near-clouds.mjs:191:15 {
+  log: []
+}
+
+Node.js v22.23.5

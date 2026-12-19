@@ -24,6 +24,7 @@ export const GFX = [
   { id: 'ao', label: 'AMBIENT OCCLUSION', values: [false, true], names: ['OFF', 'ON'], note: 'ON FOOT, CORNERS AND CREASES DARKER: THE STAND-IN FOR GLOBAL ILLUMINATION' },
   { id: 'shadows', label: 'SHADOWS', values: [false, true], names: ['OFF', 'ON'], note: 'SHIPS CAST THEIR SHADOWS ON THE GROUND' },
   { id: 'detail', label: 'GROUND DETAIL', values: ['low', 'high'], names: ['LOW', 'HIGH'], note: 'HIGH: ROCKS, PLANTS AND HERDS ON THE GROUND CLOSE UP' },
+  { id: 'clouds3d', label: 'CLOUDS', values: ['sheet', 'low', 'high'], names: ['FLAT SHEET', 'VOLUME LOW', 'VOLUME HIGH'], note: 'GPU: CLOUDS A DECK TO FLY THROUGH, LIT, WITH SHADOWS. THE SHEET IS CHEAPER' },
   { id: 'dof', label: 'DEPTH OF FIELD', values: [false, true], names: ['OFF', 'ON'], note: 'THE CHASE CAMERA ONLY: IN FOCUS AT YOUR CRAFT, WHAT IS FAR BEHIND IT BLURRED' },
   { id: 'upscale', label: 'UPSCALING', values: ['pixel', 'sharp', 'smooth'], names: ['PIXEL', 'SHARP', 'SMOOTH'], note: 'PIXEL: HARD SQUARES. SHARP: SQUARES ALL ONE SIZE, SOFT JOINS. SMOOTH: BLENDED' },
   { id: 'sharpen', label: 'SHARPENING', values: [false, true], names: ['OFF', 'ON'], note: 'EDGES AND DETAIL CRISPER, AFTER THE ANTI-ALIASING' },
@@ -47,15 +48,15 @@ export const NOT_HERE = 'DLSS, XESS, FSR 2+, RAY TRACING, LIVE GLOBAL ILLUMINATI
  * renderer (yours to pick).
  */
 export const PRESETS = {
-  LOW: { renderScale: 1, aa: 'off', bloom: 0, fog: 'faces', shafts: false, ao: false, shadows: false, detail: 'low', dof: false },
-  MEDIUM: { renderScale: 1.5, aa: 'off', bloom: 1, fog: 'faces', shafts: false, ao: false, shadows: true, detail: 'high', dof: false },
-  HIGH: { renderScale: 2, aa: 'fxaa', bloom: 2, fog: 'pixels', shafts: true, ao: false, shadows: true, detail: 'high', dof: true },
-  ULTRA: { renderScale: 2, aa: 'ssaa', bloom: 2, fog: 'pixels', shafts: true, ao: true, shadows: true, detail: 'high', dof: true },
+  LOW: { renderScale: 1, aa: 'off', bloom: 0, fog: 'faces', shafts: false, ao: false, shadows: false, detail: 'low', clouds3d: 'low', dof: false },
+  MEDIUM: { renderScale: 1.5, aa: 'off', bloom: 1, fog: 'faces', shafts: false, ao: false, shadows: true, detail: 'high', clouds3d: 'low', dof: false },
+  HIGH: { renderScale: 2, aa: 'fxaa', bloom: 2, fog: 'pixels', shafts: true, ao: false, shadows: true, detail: 'high', clouds3d: 'high', dof: true },
+  ULTRA: { renderScale: 2, aa: 'ssaa', bloom: 2, fog: 'pixels', shafts: true, ao: true, shadows: true, detail: 'high', clouds3d: 'high', dof: true },
 };
 export const PRESET_NAMES = Object.keys(PRESETS);
 
 /** A new player's settings: the picture as it always was (the render scale and film look from their own keys), on the processor. */
-const DEFAULTS = { aa: 'off', upscale: 'pixel', fpsCap: 0, bloom: 0, fog: 'faces', shafts: false, ao: false, shadows: true, detail: 'high', sharpen: false, dof: false, motionBlur: 0, camLag: 1, speedFx: 1, palette: 'off', dither: 0, renderer: 'software' };
+const DEFAULTS = { aa: 'off', upscale: 'pixel', fpsCap: 0, bloom: 0, fog: 'faces', shafts: false, ao: false, shadows: true, detail: 'high', clouds3d: 'high', sharpen: false, dof: false, motionBlur: 0, camLag: 1, speedFx: 1, palette: 'off', dither: 0, renderer: 'software' };
 let held = { ...DEFAULTS }, auto = false;
 try {
   const s = JSON.parse((globalThis.localStorage && globalThis.localStorage.getItem(KEY)) || 'null');

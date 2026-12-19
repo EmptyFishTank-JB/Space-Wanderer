@@ -3938,7 +3938,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
    */
   function postOpts(c, cam) {
     const chase = !!flying && session[flying] === c && (session.views[flying] === 'chase' || session.views[flying] === 'free'); // (the free camera too: in focus at your craft)
-    return { fog: gfx('fog') === 'pixels', shafts: gfx('shafts'), shadows: gfx('shadows'), detail: gfx('detail') === 'high', dof: gfx('dof') && chase ? v3.len(v3.sub(W(c).p, cam.p)) * 1000 : 0, gpu: gfxLive.renderer.path === 'gpu', frame: gpuFrameOn(), sea: gpuSeaWanted(gfxLive.renderer), ground: gpuGroundWanted(gfxLive.renderer), crisp: gpuCrispWanted(gfxLive.renderer), raceFx: gpuFxWanted(gfxLive.renderer) };
+    return { fog: gfx('fog') === 'pixels', shafts: gfx('shafts'), shadows: gfx('shadows'), detail: gfx('detail') === 'high', cloud3d: gfx('clouds3d'), dof: gfx('dof') && chase ? v3.len(v3.sub(W(c).p, cam.p)) * 1000 : 0, gpu: gfxLive.renderer.path === 'gpu', frame: gpuFrameOn(), sea: gpuSeaWanted(gfxLive.renderer), ground: gpuGroundWanted(gfxLive.renderer), crisp: gpuCrispWanted(gfxLive.renderer), raceFx: gpuFxWanted(gfxLive.renderer) };
   }
   /**
    * The one GPU frame (src/flight/render-post.js: every pass of the card in one frame, nothing read back): with RENDERER on GPU and a

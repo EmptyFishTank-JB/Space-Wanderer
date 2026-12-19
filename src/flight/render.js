@@ -1800,7 +1800,7 @@ export class SpaceRenderer {
     if (overG < 3) this.detail(body, eyeB, Lb, pal, o, overG, tex, gc ? { herds: true } : undefined);
     R.look([0, 0, 0], cam.f, cam.r, cam.u);
     // the sea, wherever the land's mesh left the water to it (sea-draw.js)
-    if (body.seas) {
+    if (body.seas || this.cloudWorld(body, tex, atmo, o)) {
       const t1 = performance.now(), c = o.craft, L0 = lookOfAny(body.b);
       const vel = c && c.fr && c.fr.kind === 'spin' && c.fr.id === body.id && c.v ? v3.len(c.v) * 1000 : 0;
       this.seaPass ??= new SeaPass();
@@ -1809,8 +1809,10 @@ export class SpaceRenderer {
         skyC: skyColor(body), skyA: atmo ? (L0 && L0.skyK != null ? L0.skyK : atmo) : 0, airD: atmo ? airDepth(body) : 100,
         lamps, limb: pal.limb, rimC: atmo ? rimColor(body) : null, cloudOff: ((body.spin * 0.35) / TAU) * TEX_W, CC: tex.cloudC || CLOUD_C, seed: body.seed % 977, seaK: seaKOf(body),
       };
+      // (a world with clouds and air and no sea: the card's cloud volume alone, gpu-cloud3d.js; nothing to draw here)
+      if (!body.seas) this.cloudsOnCard(R, sf, o);
       // (the graphics card may draw it instead: GraphicsRenderer.seaOnCard, gpu-sea.js; here never)
-      if (this.seaOnCard(R, sf, o)) this.stats.sea = since(t1);
+      else if (this.seaOnCard(R, sf, o)) this.stats.sea = since(t1);
       else { this.seaBefore(); this.seaPass.draw(R, sf); this.stats.sea = since(t1); this.stats.seaPass = this.seaPass.stats; this.seaSun = this.seaPass.sunShare; }
     }
   }
@@ -1820,6 +1822,10 @@ export class SpaceRenderer {
   groundLate() { return false; }
   /** The near ground on the graphics card (its rings, rocks and plants: gpu-ground.js): false here (the processor's ground() draws it); render-post.js's renderer draws it there where it can, and returns { tris }. */
   groundOnCard() { return false; }
+  /** Whether a world with no sea has clouds in an air for the card's cloud volume to draw (gpu-cloud3d.js): false here (the processor draws no clouds below the ball's handoff). */
+  cloudWorld() { return false; }
+  /** The card's cloud volume over a world with no sea: false here; render-post.js's renderer draws it there where it can. */
+  cloudsOnCard() { return false; }
   /** The near sea on the graphics card: false here (the processor's SeaPass draws it); render-post.js's renderer draws it there where it can. */
   seaOnCard() { return false; }
 

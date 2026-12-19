@@ -7,13 +7,15 @@
 //
 // Made on the card context.js keeps, afresh each time the card comes back after a loss; built and tried while you choose the GPU (onWarm). A card whose compiler won't build
 // it, with no float render targets (the nodes' textures), or whose limits are too small, only loses the near sea.
-import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuShelfWanted, gpuAerialWanted, gpuNearCloudWanted } from '../render/gpu/context.js';
+import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuShelfWanted, gpuAerialWanted, gpuNearCloudWanted, gpuCloud3dSteps } from '../render/gpu/context.js';
 import { fineMap } from './gpu-fine-map.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { SEA_VS, TRI_VS, SEA_FS_MESH, SEA_FS_FAR, SEA_FS_NODES, SEA_FS_SKY, SEA_FS_TOP, SEA_FS_STORM } from './gpu-sea-glsl.js';
 import { SEA_FLOATS, NODES, MAX_ANCHORS, COAST_LAYERS, BED, SH, SFLAG, packSea, packSeaLib, packCascade, coastLayers } from './gpu-sea.js';
 import { seaMaskOf } from './sea.js';
+import { SEA_FS_CLOUD3D } from './gpu-cloud3d-glsl.js';
+import { cloudFrame, packCloudBlock } from './gpu-cloud3d.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { OCEAN_FLOATS } from './gpu-ocean.js';
 import { gpuOceanReal as gpuOcean, SAMPLERS as OCEAN_SAMPLERS } from './gpu-ocean-draw.js';
@@ -59,6 +61,8 @@ export class GpuSea {
     this.sky = make(TRI_VS, SEA_FS_SKY, 'sky');
     this.top = make(TRI_VS, SEA_FS_TOP, 'top');
     this.topMode = gl.getUniformLocation(this.top, 'uMode');
+    // the clouds' volume (gpu-cloud3d.js): its own program, and where the card won't build it the sheet and the sea's own underside stay as they were
+    try { this.cloud3d = make(TRI_VS, SEA_FS_CLOUD3D, 'cloud3d'); this.c3Mode = gl.getUniformLocation(this.cloud3d, 'uMode'); } catch (e) { this.cloud3d = null; console.warn('The cloud volume shader would not build here: the sheet draws the clouds.', e); }
     this.storm = make(TRI_VS, SEA_FS_STORM, 'storm');
     this.stormMode = gl.getUniformLocation(this.storm, 'uMode');
     this.vao = gl.createVertexArray();
@@ -227,11 +231,15 @@ export class GpuSea {
       for (const [pr, loc] of this.hiKs) if (loc) { gl.useProgram(pr); gl.uniform4f(loc, hk ? 1 : 0, hk ? hk[0] : 0, hk ? hk[1] : 1, hk ? hk[2] : 0); }
       bytes += this.sendWind(P.anchors, F.mt);
       bytes += this.sendShallows(P, F);
+      P.c3steps = this.c3 = this.cloud3dSteps(F, o); // (the clouds' volume's step budget this frame: 0 draws the sheet and the sea's own underside)
       packSea(F, P, view, this.seaBlock);
       if (gpuAerialWanted() && gpuShelfWanted()) this.seaBlock[SH.FLG * 4] += SFLAG.BALLAIR; // (the ball's haze from high up, as the near mesh has it: ?nearair=0 or ?nearshelf=0 give the processor's back)
       if (this.nearCloud(F)) this.seaBlock[SH.FLG * 4] += SFLAG.NCLOUD; // (the sheet from above is the top pass's below: one layer over the land and the sea; ?nearcloud=0 leaves it to the sea's own)
+      if (this.c3) this.seaBlock[SH.FLG * 4] += SFLAG.C3D; // (the sea's shade under the clouds from the volume's optical depth along the sun's ray)
       packSeaLib(F, view, this.libBlock);
-    } else { this.seaBlock.fill(0); this.libBlock.fill(0); this.warmBinds(); }
+    } else {
+      this.c3 = 0;
+      this.seaBlock.fill(0); this.libBlock.fill(0); this.warmBinds(); }
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.uboSea); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.seaBlock);
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.uboLib); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.libBlock);
     bytes += (SEA_FLOATS + OCEAN_FLOATS) * 4;
@@ -265,9 +273,10 @@ export class GpuSea {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     draws++;
     // the clouds' underside over the sky pixels the sea left alone (the eye under the sheet)
-    if (F.clouds && !F.above) { gl.useProgram(this.sky); gl.drawArrays(gl.TRIANGLES, 0, 3); draws++; }
+    if (F.clouds && !F.above && !this.c3) { gl.useProgram(this.sky); gl.drawArrays(gl.TRIANGLES, 0, 3); draws++; }
     // the clouds' sheet from above, over the land, the sea and what stands behind it (one layer continuing the ball's: gpu-sea-glsl.js SEA_FS_TOP)
-    if (!run.warm && this.nearCloud(F)) draws += this.drawTop();
+    if (!run.warm && this.c3) draws += this.drawCloud3d();
+    else if (!run.warm && this.nearCloud(F)) draws += this.drawTop();
     // Blackwater's towers, rain and lightning (stage 3b, job 3), over the sea and the sky: the color blended on the frame, then the towers' depth alone
     const storm = F.stormXY && this.stormBlockOn(run) ? this.drawStorm() : 0;
     draws += storm;
@@ -280,6 +289,82 @@ export class GpuSea {
     if (!Fr.end(R, box)) return false;
     const err = gl.getError();
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the near sea`);
+    return true;
+  }
+  /**
+   * The clouds' volume's step budget this frame (gpu-cloud3d.js): the world has clouds and air, the program built, ?nearcloud=0 has not asked for the old split, and the quality (?cloud3d=, else the graphics
+   * setting o.post.cloud3d: sheet, low, high) is not the sheet. 0: the sheet from above (SEA_FS_TOP) and the sea's underside from below (SEA_FS_SKY), as before.
+   */
+  cloud3dSteps(F, o) { return F && F.clouds && F.atmo > 0 && this.cloud3d && gpuNearCloudWanted() ? gpuCloud3dSteps(o && o.post && o.post.cloud3d) : 0; }
+  /** The volume's two draws (the color, premultiplied, blended on the frame; then the depth alone where it is past half opaque): 2 draw calls, whatever the eye's height. */
+  drawCloud3d() {
+    const gl = this.gl;
+    gl.useProgram(this.cloud3d);
+    gl.bindVertexArray(this.vao);
+    gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
+    gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
+    gl.uniform1i(this.c3Mode, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.BLEND);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.depthMask(true);
+    gl.drawBuffers([gl.NONE, gl.COLOR_ATTACHMENT1]);
+    gl.uniform1i(this.c3Mode, 1);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    return 2;
+  }
+  /**
+   * A world with clouds and air and no sea: the volume (and the sheet over it from high up) alone, into the frame by the same pass. run: { f (render.js ground()'s numbers), view }. True once it is in; false,
+   * with R untouched, where the card is lost or fails (the processor's frame has no clouds below the handoff there: the ball's sheet only), or where there is nothing to draw (the budget is 0).
+   */
+  drawClouds(R, run, o) {
+    if (this.fails >= MAX_FAILS || this.dev.lost || this.dev.generation !== this.gen || this.gl.isContextLost() || !this.cloud3d) return false;
+    const F = frameOf(this.dev);
+    try {
+      this.error = null;
+      const ok = this.cloudsOnly(R, run, o);
+      if (ok === null) return false;
+      if (!ok) { F.recover(R); this.error = 'the card was lost'; return false; }
+      this.fails = 0; gpuOk();
+      return true;
+    } catch (e) {
+      F.recover(R);
+      this.error = String((e && e.message) || e);
+      if (++this.fails >= MAX_FAILS) console.warn('The cloud pass failed three times in a row: the processor draws until a reload.', e);
+      gpuFailed(e);
+      return false;
+    }
+  }
+  /** drawClouds' work: null where there is nothing to draw, false where the card was lost, true once drawn; throws on an error. */
+  cloudsOnly(R, run, o) {
+    const gl = this.gl, Fr = frameOf(this.dev), { f, view } = run, W = R.w, H = R.h;
+    const OO = gpuOcean();
+    if (!OO) throw new Error('the cloud pass wants the far ocean\'s drawer for its maps');
+    const Fc = cloudFrame(R, f, run.F || {});
+    const steps = Fc.clouds && Fc.atmo > 0 && gpuNearCloudWanted() ? gpuCloud3dSteps(o && o.post && o.post.cloud3d) : 0;
+    if (!steps) return null;
+    Fr.size(W, H);
+    OO.slot({ tex: f.tex, b: f.body }, ++OO.stamp);
+    this.c3 = steps;
+    packCloudBlock(Fc, view, SH, SFLAG, this.seaBlock, steps, (gpuAerialWanted() && gpuShelfWanted() ? SFLAG.BALLAIR : 0) | SFLAG.C3D | (Fc.above ? SFLAG.NCLOUD : 0));
+    packSeaLib(Fc, view, this.libBlock);
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.uboSea); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.seaBlock);
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.uboLib); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.libBlock);
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 3, this.uboLib);
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 4, this.uboSea);
+    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND);
+    const box = [0, 0, W - 1, H - 1];
+    Fr.begin(box, { c: OCEAN_SAMPLERS.uBase, z: OCEAN_SAMPLERS.uBaseZ }, R);
+    const draws = this.drawCloud3d();
+    gl.bindVertexArray(null);
+    gl.disable(gl.DEPTH_TEST);
+    Fr.commit();
+    this.last = { draws: draws + 1, bytes: (SEA_FLOATS + OCEAN_FLOATS) * 4, levels: 0, quads: 0, storm: false, clouds: true };
+    if (gl.isContextLost()) return false;
+    if (!Fr.end(R, box)) return false;
+    const err = gl.getError();
+    if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the clouds`);
     return true;
   }
   /** Whether the sheet is drawn from above by the top pass this frame: the world has clouds, the eye is over the deck, and ?nearcloud=0 has not asked for the old split. */

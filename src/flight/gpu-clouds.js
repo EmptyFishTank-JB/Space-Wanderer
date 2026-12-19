@@ -4,6 +4,7 @@
 // pixel's place on the screen (bilinear: a shadow's edge is a hundred meters wide anyway). Where each node's ray meets the ground is the sphere under the eye (a ray-sphere hit: the relief is a few
 // meters, a cloud's shadow tens of meters at the least). Pure, importable in Node. A GPU pass over the same nodes (the sea's own `nodes` program) would take the evaluations from the processor: noted in docs/TODO.md.
 import { cloudsOf, cloudAt, texUV, offTexel, CLOUD_H } from './sea-draw.js';
+import { sunTau } from './gpu-cloud3d.js';
 
 export const CLOUD_NODES = 48;
 export const CLOUD_NODES_H = 27;
@@ -39,7 +40,8 @@ export function cloudShadeField(c, view, out = new Uint8Array((CLOUD_NODES + 1) 
     texUV(tx, ty, tz, UV);
     offTexel(tx, ty, tz, Lx * s, Ly * s, Lz * s, km, OT);
     const foot = Math.max(FOOT, (t * 1000 * (view.W / CLOUD_NODES)) / view.focal);
-    const lit = 1 - 0.72 * cloudAt(K, c.cloudOff, UV[0] + OT[0], UV[1] + OT[1], tx + (Lx * s) / km, ty + (Ly * s) / km, tz + (Lz * s) / km, foot, 2);
+    // (c.clim: the clouds are the volume (gpu-cloud3d.js): the shade is the sun's optical depth along its ray through the layer, a tower's longer than a deck's; else the sheet's one tap)
+    const lit = c.clim ? sunTau(K, c.cloudOff, tx, ty, tz, Lx, Ly, Lz, c.clim, foot) : 1 - 0.72 * cloudAt(K, c.cloudOff, UV[0] + OT[0], UV[1] + OT[1], tx + (Lx * s) / km, ty + (Ly * s) / km, tz + (Lz * s) / km, foot, 2);
     const v = Math.round(Math.max(0, Math.min(1, lit)) * 255);
     out[j * (CLOUD_NODES + 1) + i] = v;
     if (v < 250) any = true;
