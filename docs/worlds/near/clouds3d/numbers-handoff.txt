@@ -1,0 +1,132 @@
+console: Failed to load resource: the server responded with a status of 404 (Not Found)
+earth1 day old spot {"coast":null,"R":8064,"sun":0.76}
+   frame earth1 day old 295 km: 51 ms
+   frame earth1 day old 280 km: 48 ms
+  earth1 day old:
+      sea-clear   320: 66,101,169 sd5.7 | 305: 65,100,167 sd5.9 | 295: 67,102,169 sd5.5 | 280: 66,101,167 sd6.1
+                  step 305->295 mean 2,2,2 sd -0.4
+      sea-cloud   320: 141,157,186 sd8.6 | 305: 140,156,185 sd8.3 | 295: 133,149,179 sd6.6 | 280: 132,147,177 sd6.9
+                  step 305->295 mean -7,-7,-6 sd -1.7
+earth1 low old spot {"coast":33.1298828125,"R":8064,"sun":0.24}
+   frame earth1 low old 295 km: 72 ms
+   frame earth1 low old 280 km: 72 ms
+  earth1 low old:
+      land-clear  320: - | 305: 82,98,124 sd4 | 295: 67,89,125 sd20.4 | 280: 47,69,110 sd15.7
+                  step 305->295 mean -15,-9,1 sd 16.4
+      land-cloud  320: 80,93,115 sd7.9 | 305: 80,93,116 sd9.5 | 295: 79,94,120 sd10.7 | 280: 77,90,112 sd9.2
+                  step 305->295 mean -1,1,4 sd 1.2
+      sea-clear   320: 112,134,170 sd7.3 | 305: 113,134,171 sd8 | 295: 112,133,170 sd7.5 | 280: 111,133,169 sd14.2
+                  step 305->295 mean -1,-1,-1 sd -0.5
+      sea-cloud   320: - | 305: 69,82,108 sd3.3 | 295: 60,74,100 sd2.8 | 280: 63,77,103 sd3
+                  step 305->295 mean -9,-8,-8 sd -0.5
+earth1 dusk old spot {"coast":18.5986328125,"R":8064,"sun":0.03}
+   frame earth1 dusk old 295 km: 63 ms
+   frame earth1 dusk old 280 km: 64 ms
+  earth1 dusk old:
+      land-cloud  320: 21,26,36 sd4 | 305: 21,27,37 sd4.2 | 295: 16,21,31 sd4.3 | 280: 16,21,30 sd4.5
+                  step 305->295 mean -5,-6,-6 sd 0.1
+      sea-cloud   320: 25,32,45 sd19.2 | 305: 27,34,48 sd20.9 | 295: 23,30,43 sd19.3 | 280: 24,31,44 sd19.7
+                  step 305->295 mean -4,-4,-5 sd -1.6
+      sea-shadow  320: 32,42,62 sd4.2 | 305: 33,44,62 sd4 | 295: 34,45,66 sd6.7 | 280: 38,49,68 sd11.1
+                  step 305->295 mean 1,1,4 sd 2.7
+console: Failed to load resource: the server responded with a status of 404 (Not Found)
+earth1 day new spot {"coast":null,"R":8064,"sun":0.76}
+   frame earth1 day new 295 km: 61 ms
+   frame earth1 day new 280 km: 63 ms
+  earth1 day new:
+      sea-clear   320: 66,102,169 sd5.7 | 305: 66,101,168 sd5.7 | 295: 65,100,167 sd6 | 280: 64,99,166 sd5.6
+                  step 305->295 mean -1,-1,-1 sd 0.3
+      sea-cloud   320: 142,158,187 sd8.1 | 305: 140,156,185 sd8.2 | 295: 140,156,185 sd7.8 | 280: 139,155,184 sd6.8
+                  step 305->295 mean 0,0,0 sd -0.4
+earth1 low new spot {"coast":33.1298828125,"R":8064,"sun":0.24}
+   frame earth1 low new 295 km: 78 ms
+   frame earth1 low new 280 km: 77 ms
+  earth1 low new:
+      land-clear  320: - | 305: 82,97,124 sd3.7 | 295: 65,87,124 sd20.2 | 280: 45,67,108 sd17.1
+                  step 305->295 mean -17,-10,0 sd 16.5
+      land-cloud  320: 73,85,107 sd8.6 | 305: 74,87,110 sd10.1 | 295: 81,96,122 sd11.4 | 280: 79,92,114 sd9.8
+                  step 305->295 mean 7,9,12 sd 1.3
+      sea-clear   320: 112,133,170 sd7.7 | 305: 113,134,171 sd7.5 | 295: 111,132,169 sd11.6 | 280: 114,135,171 sd8
+                  step 305->295 mean -2,-2,-2 sd 4.1
+      sea-cloud   320: - | 305: 91,113,151 sd31.4 | 295: 68,82,107 sd2.9 | 280: 67,81,105 sd3.3
+                  step 305->295 mean -23,-31,-44 sd -28.5
+earth1 dusk new spot {"coast":18.5986328125,"R":8064,"sun":0.03}
+   frame earth1 dusk new 295 km: 71 ms
+   frame earth1 dusk new 280 km: 71 ms
+  earth1 dusk new:
+      land-cloud  320: 21,26,36 sd4 | 305: 21,27,36 sd4.1 | 295: 20,26,35 sd4.1 | 280: 20,26,35 sd4.3
+                  step 305->295 mean -1,-1,-1 sd 0.0
+      sea-cloud   320: 25,32,45 sd18.9 | 305: 26,33,46 sd20 | 295: 24,31,43 sd19.2 | 280: 25,32,46 sd21
+                  step 305->295 mean -2,-2,-3 sd -0.8
+      sea-shadow  320: 31,42,61 sd4.2 | 305: 33,43,62 sd3.9 | 295: 34,46,66 sd7 | 280: 38,49,69 sd11.5
+                  step 305->295 mean 1,3,4 sd 3.1
+console: Failed to load resource: the server responded with a status of 404 (Not Found)
+earth2 day old spot {"coast":16.1865234375,"R":7302,"sun":0.73}
+   frame earth2 day old 295 km: 67 ms
+   frame earth2 day old 280 km: 66 ms
+  earth2 day old:
+      land-clear  320: 75,111,107 sd11.6 | 305: 75,112,108 sd11.4 | 295: 77,113,110 sd15.9 | 280: 78,113,112 sd16.5
+                  step 305->295 mean 2,1,2 sd 4.5
+      land-cloud  320: 149,170,192 sd5.8 | 305: 150,171,192 sd5.7 | 295: 104,135,144 sd28.8 | 280: 96,129,135 sd27.1
+                  step 305->295 mean -46,-36,-48 sd 23.1
+      sea-clear   320: 72,101,156 sd15.1 | 305: 78,106,158 sd18.6 | 295: 73,103,160 sd16.8 | 280: 67,99,162 sd3.9
+                  step 305->295 mean -5,-3,2 sd -1.8
+      sea-cloud   320: 149,168,200 sd12 | 305: 146,166,199 sd12.8 | 295: 146,165,198 sd12.5 | 280: 145,164,198 sd12.8
+                  step 305->295 mean 0,-1,-1 sd -0.3
+earth2 low old spot {"coast":31.640625,"R":7302,"sun":0.28}
+   frame earth2 low old 295 km: 67 ms
+   frame earth2 low old 280 km: 66 ms
+  earth2 low old:
+      land-clear  320: - | 305: - | 295: - | 280: 67,80,99 sd3.4
+      land-cloud  320: 79,89,107 sd4.6 | 305: 78,89,106 sd4.5 | 295: 56,64,78 sd3.6 | 280: 56,64,78 sd3.5
+                  step 305->295 mean -22,-25,-28 sd -0.9
+      sea-clear   320: 57,86,138 sd3.6 | 305: 57,85,137 sd3.7 | 295: 58,87,139 sd4 | 280: -
+                  step 305->295 mean 1,2,2 sd 0.3
+      sea-cloud   320: 74,91,120 sd7.4 | 305: 72,87,114 sd8.1 | 295: 66,80,105 sd5.9 | 280: 66,80,105 sd6
+                  step 305->295 mean -6,-7,-9 sd -2.2
+earth2 dusk old spot {"coast":12.802734375,"R":7302,"sun":0.08}
+   frame earth2 dusk old 295 km: 67 ms
+   frame earth2 dusk old 280 km: 70 ms
+  earth2 dusk old:
+      land-clear  320: 32,43,60 sd12 | 305: 32,42,58 sd11.8 | 295: 31,41,58 sd11 | 280: 30,41,57 sd11
+                  step 305->295 mean -1,-1,0 sd -0.8
+      land-cloud  320: 57,73,101 sd3 | 305: 56,71,99 sd3.3 | 295: - | 280: -
+      sea-cloud   320: 45,58,82 sd6.4 | 305: 43,56,79 sd6.4 | 295: 41,54,77 sd7.1 | 280: 41,54,77 sd8.4
+                  step 305->295 mean -2,-2,-2 sd 0.7
+      sea-shadow  320: 15,22,37 sd4 | 305: 14,21,35 sd2.6 | 295: 14,21,35 sd1 | 280: 14,21,35 sd0.9
+                  step 305->295 mean 0,0,0 sd -1.6
+console: Failed to load resource: the server responded with a status of 404 (Not Found)
+earth2 day new spot {"coast":16.1865234375,"R":7302,"sun":0.73}
+   frame earth2 day new 295 km: 69 ms
+   frame earth2 day new 280 km: 68 ms
+  earth2 day new:
+      land-clear  320: 75,111,107 sd11.2 | 305: 75,112,108 sd11.5 | 295: 77,113,111 sd15.8 | 280: 78,113,111 sd16.6
+                  step 305->295 mean 2,1,3 sd 4.3
+      land-cloud  320: 145,163,187 sd7.1 | 305: 145,163,187 sd6.9 | 295: 150,169,192 sd6 | 280: 150,170,191 sd5.9
+                  step 305->295 mean 5,6,5 sd -0.9
+      sea-clear   320: 72,101,157 sd15.3 | 305: 77,106,158 sd18 | 295: 77,106,161 sd18.8 | 280: 66,99,162 sd3.6
+                  step 305->295 mean 0,0,3 sd 0.8
+      sea-cloud   320: 148,167,199 sd12.3 | 305: 146,165,199 sd12.8 | 295: 147,166,199 sd12.7 | 280: 147,166,199 sd12.7
+                  step 305->295 mean 1,1,0 sd -0.1
+earth2 low new spot {"coast":31.640625,"R":7302,"sun":0.28}
+   frame earth2 low new 295 km: 81 ms
+   frame earth2 low new 280 km: 80 ms
+  earth2 low new:
+      land-clear  320: - | 305: - | 295: - | 280: 66,79,99 sd3
+      land-cloud  320: 75,86,104 sd4.4 | 305: 75,86,104 sd4.7 | 295: 79,89,107 sd4.4 | 280: 78,88,105 sd4.3
+                  step 305->295 mean 4,3,3 sd -0.3
+      sea-clear   320: 58,86,138 sd3.5 | 305: 58,86,138 sd3.6 | 295: 58,86,138 sd3.3 | 280: -
+                  step 305->295 mean 0,0,0 sd -0.3
+      sea-cloud   320: 74,90,120 sd7.7 | 305: 71,86,112 sd7.7 | 295: 70,83,108 sd5 | 280: 70,83,107 sd6.1
+                  step 305->295 mean -1,-3,-4 sd -2.7
+earth2 dusk new spot {"coast":12.802734375,"R":7302,"sun":0.08}
+   frame earth2 dusk new 295 km: 90 ms
+   frame earth2 dusk new 280 km: 79 ms
+  earth2 dusk new:
+      land-clear  320: 32,43,60 sd11.9 | 305: 32,42,59 sd12 | 295: 31,41,58 sd11 | 280: 30,41,57 sd11.2
+                  step 305->295 mean -1,-1,-1 sd -1.0
+      land-cloud  320: 56,72,101 sd3.3 | 305: 55,71,99 sd3.4 | 295: - | 280: -
+      sea-cloud   320: 45,58,82 sd6.2 | 305: 42,54,77 sd8.2 | 295: 42,55,77 sd8 | 280: 42,55,77 sd7.9
+                  step 305->295 mean 0,1,0 sd -0.2
+      sea-shadow  320: 15,22,37 sd3.9 | 305: 14,21,35 sd2.7 | 295: 13,20,34 sd1.1 | 280: 13,20,34 sd1
+                  step 305->295 mean -1,-1,-1 sd -1.6

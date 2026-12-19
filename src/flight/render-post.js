@@ -9,7 +9,7 @@ import { SpaceRenderer, atmoOf, inClouds, coronaOf } from './render.js';
 import { Raster, pack } from '../walk/raster.js';
 import { makeCanvas } from '../render/celestial.js';
 import { solid, groundUnder } from './world3d.js';
-import { gpuMade, gpuDevice, gpuFailed, frameState } from '../render/gpu/context.js';
+import { gpuMade, gpuDevice, gpuFailed, frameState, gpuNearCloudWanted, gpuCloud3dSteps } from '../render/gpu/context.js';
 import { frameOf } from '../render/gpu/frame.js';
 import { gpuCompose, BlendList } from '../render/gpu/compose-gl.js';
 import { gpuPost } from '../render/gpu/post-gl.js';
@@ -43,6 +43,7 @@ const MESHES = { faunaMesh, shipModel, stationMesh, skiffMesh, beetleMesh, npcMe
 import { planOcean } from './gpu-ocean.js';
 import { gpuOcean } from './gpu-ocean-draw.js';
 import { canDrawSea } from './gpu-sea.js';
+import { hasCloud, climateOf } from './gpu-cloud3d.js';
 import { gpuSea } from './gpu-sea-draw.js';
 import { FxList } from './gpu-fx.js';
 import { OverlayList, OV } from './gpu-overlays.js';
@@ -586,6 +587,24 @@ export class GraphicsRenderer extends SpaceRenderer {
     if (ok) this.seaSun = this.seaShare(R);
     return ok;
   }
+  /** Whether a world with no sea has clouds in an air for the card's volume (gpu-cloud3d.js), the settings and the quality asking for it: the card draws them over its ball, the ground and the sky. */
+  cloudWorld(body, tex, atmo, o) {
+    if (!(atmo > 0 && o.post && o.post.gpu && o.post.sea && gpuNearCloudWanted() && gpuCloud3dSteps(o.post.cloud3d) > 0 && hasCloud(body, tex))) return false;
+    const G = gpuSea();
+    return !!(G && G.cloud3d);
+  }
+  /**
+   * The clouds' volume over a world with clouds and no sea (the sea's pass without the sea: gpu-sea-draw.js drawClouds): the deck from 120 km down to the ground, in the one GPU frame by depth over what
+   * is in it. False where the card won't (nothing was drawn: the world's ball has its sheet from orbit and the near ground none below the handoff, as before). this.stats.gpuSea: { ok, reason, ms, draws, px, clouds }.
+   */
+  cloudsOnCard(R, f, o) {
+    this.stats.gpuSea = null;
+    const G = gpuSea();
+    if (!G || !(o.post && o.post.gpu && o.post.sea)) return false;
+    const view = { W: R.w, H: R.h, FOCAL: R.focal, scale: R.scale || 1 }, t0 = performance.now(), ok = G.drawClouds(R, { f, view }, o);
+    this.stats.gpuSea = { ok, reason: ok ? '' : `the card failed or had nothing: ${G.error || '-'}`, ms: +(performance.now() - t0).toFixed(2), ...(G.last || {}), px: R.w * R.h };
+    return ok;
+  }
   /**
    * The near ground on the graphics card (gpu-ground.js), where the RENDERER is GPU, the settings ask for it (o.post.ground: a real card, or ?gpuground=1) and the card can draw this frame's
    * ground (no ring with water in it: canDrawGround): the rings, the rocks and the plants drawn into the frame by depth over what the processor had drawn, in one pass. Returns { tris }
@@ -618,7 +637,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     // (the card's own light, where the effects are on: the lamps' pools per pixel, the clouds' shadows from a coarse field of the same cloud field the sky and the sea use)
     let fx = null;
     if (this.fxOn(o)) {
-      const cloudC = { body: c.body, tex: c.tex, eyeB: c.eyeB, fB: c.fB, rB: c.rB, uB: c.uB, Lb: c.Lb, overG: c.overG, cloudOff: ((c.body.spin * 0.35) / (Math.PI * 2)) * 384 };
+      const cloudC = { body: c.body, tex: c.tex, eyeB: c.eyeB, fB: c.fB, rB: c.rB, uB: c.uB, Lb: c.Lb, overG: c.overG, cloudOff: ((c.body.spin * 0.35) / (Math.PI * 2)) * 384, clim: gpuNearCloudWanted() && gpuCloud3dSteps(o.post.cloud3d) > 0 && c.body.atmosphere !== 'none' ? climateOf(c.body) : null };
       const cloud = !this.fxOn(o, 'clouds') ? false : cloudShadeField(cloudC, { W: R.w, H: R.h, focal: R.focal }, this.cloudBuf || (this.cloudBuf = new Uint8Array((CLOUD_NODES + 1) * (CLOUD_NODES_H + 1))));
       fx = { cloud: cloud ? this.cloudBuf : null, lamps: this.fxOn(o, 'lamps') };
     }
@@ -641,7 +660,7 @@ export class GraphicsRenderer extends SpaceRenderer {
   groundLate(near, o, air) {
     this.gplan = null;
     // (a world whose water the card draws, its ground the processor's or none (a water race over open sea): the ball first too, so the sea goes into the frame after it and nothing is brought back)
-    const seaLate = !!(this.fxOn(o) && o.post.sea && near.body.seas && gpuSea());
+    const seaLate = !!(this.fxOn(o) && o.post.sea && (near.body.seas || this.cloudWorld(near.body, bodyTexture(near.body.b, this.o.scene.texSeed), atmoOf(near.body), o)) && gpuSea());
     if (!(this.F && o.post && o.post.gpu && o.post.ground) || !gpuGround()) return seaLate;
     const c = this.groundNumbers(near, o, air);
     if (!c) return seaLate;

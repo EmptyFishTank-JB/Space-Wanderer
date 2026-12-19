@@ -296,6 +296,17 @@ export function cloudAt(K, off, fu, fv, tx, ty, tz, footM, octaves = 5) {
   if (K.storm) { const s = stormCover(K.storm, tx, ty, tz); if (s > 0) a = a + s - a * s; }
   return a;
 }
+/**
+ * cloudAt's three parts apart (the 3D deck's kinds of cloud: gpu-cloud3d.js): out = [the map's broad cover, the fair-weather cumulus, Blackwater's storm], each 0..1; the same fields, the same
+ * footprint rules, so their union (a + b - a * b) is cloudAt's own value.
+ */
+export function cloudParts(K, off, fu, fv, tx, ty, tz, footM, octaves, out) {
+  out[0] = K.C ? cloudCover(K.C, fu + off, fv, footM, K.rKm, K.seed, octaves) : 0;
+  out[1] = 0;
+  if (K.cu > 0) { const cl = COSLAT[fv < 0 ? 0 : fv > TEX_H - 1 ? TEX_H - 1 : fv | 0]; out[1] = cumulusAt(K, (fu + off) * K.kmT * cl, fv * K.kmT, footM / 1000); }
+  out[2] = K.storm ? stormCover(K.storm, tx, ty, tz) : 0;
+  return out;
+}
 /** Blackwater's cloud at a point (its up in the map's frame): its core, its edge ragged, fading out over 30% of its reach. */
 function stormCover(S, tx, ty, tz) {
   const w = tx * S.n0[0] + ty * S.n0[1] + tz * S.n0[2];

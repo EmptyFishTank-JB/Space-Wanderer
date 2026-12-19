@@ -1,0 +1,40 @@
+console: Failed to load resource: the server responded with a status of 404 (Not Found)
+page error: no star mw1:-1.-7.3.2:p4
+thick1 day sheet spot {"coast":null,"R":7107,"sun":0.76}
+  thick1 day sheet:
+   frame thick1 day sheet 50 km: 82 ms
+   frame thick1 day sheet 10 km: 37 ms
+   frame thick1 day sheet over the deck: 32 ms
+   frame thick1 day sheet among the towers: 30 ms
+   frame thick1 day sheet in the deck: 27 ms
+   frame thick1 day sheet under the deck: 23 ms
+   frame thick1 day sheet on the ground: 27 ms
+thick1 dusk sheet spot {"coast":null,"R":7107,"sun":0.03}
+  thick1 dusk sheet:
+   frame thick1 dusk sheet 50 km: 37 ms
+   frame thick1 dusk sheet 10 km: 36 ms
+   frame thick1 dusk sheet over the deck: 33 ms
+   frame thick1 dusk sheet among the towers: 31 ms
+   frame thick1 dusk sheet in the deck: 36 ms
+   frame thick1 dusk sheet under the deck: 24 ms
+   frame thick1 dusk sheet on the ground: 26 ms
+console: Failed to load resource: the server responded with a status of 404 (Not Found)
+page error: no star mw1:-1.-7.3.2:p4
+thick1 day new spot {"coast":null,"R":7107,"sun":0.76}
+  thick1 day new:
+   frame thick1 day new 50 km: 230 ms
+   frame thick1 day new 10 km: 204 ms
+   frame thick1 day new over the deck: 212 ms
+   frame thick1 day new among the towers: 218 ms
+   frame thick1 day new in the deck: 191 ms
+   frame thick1 day new under the deck: 134 ms
+   frame thick1 day new on the ground: 150 ms
+thick1 dusk new spot {"coast":null,"R":7107,"sun":0.03}
+  thick1 dusk new:
+   frame thick1 dusk new 50 km: 169 ms
+   frame thick1 dusk new 10 km: 199 ms
+   frame thick1 dusk new over the deck: 63 ms
+   frame thick1 dusk new among the towers: 69 ms
+   frame thick1 dusk new in the deck: 71 ms
+   frame thick1 dusk new under the deck: 117 ms
+   frame thick1 dusk new on the ground: 138 ms

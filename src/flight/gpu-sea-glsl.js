@@ -6,6 +6,7 @@
 // Every wave and every light function is the processor's, in the same steps; the shared library is gpu-ocean-glsl.js's (the clouds, the water's color, seaLight's pieces, the haze),
 // every constant made from the numbers the processor reads. Depth is the raster's own (1/z in meters, the same encoding every pass of the frame writes: frame.js).
 import { OCEAN_LIB } from './gpu-ocean-glsl.js';
+import { CLOUD3D_LIB } from './gpu-cloud3d-lib-glsl.js';
 import { SEA_LAMP } from './lighting.js';
 import { BLACKWATER } from './coast.js';
 import { SH, AN, AN_STRIDE, SEA_VEC4, SFLAG, GRID, NODES, MAX_TRAINS, MAX_ANCHORS } from './gpu-sea.js';
@@ -302,7 +303,7 @@ void main() {
  * The fragment shaders' common part: the library (the far ocean's), the waves, and the sea's own steps (sea-draw.js near(), pixel(), nearClouds(), foam(), air()), each a function of what
  * its processor twin takes, in the eye's own frame (x east, y north, z up from the point under the eye; the camera's axes in it).
  */
-const COMMON = `${OCEAN_LIB}
+export const COMMON = `${OCEAN_LIB}
 ${WAVES}
 uniform sampler2D uNodeS;   // the near sea's slow terms at the nodes: lit, mir, wind, mottle (w: 1 where the node's ray meets the sea)
 uniform sampler2D uNodeF;   // the far sea's color at the nodes (w: 1 where it was worked out)
@@ -336,6 +337,7 @@ vec2 mapAtG(float px, float py, float pz, out vec3 up) {
 // the Etc. frame's latitude's sine at a point whose up is (ux, uy, uz) in the eye's frame
 float sinLat(vec3 u) { return clamp(dot(vec3(uS[SH_ET].z, uS[SH_NT].z, uS[SH_UT].z), u), -1.0, 1.0); }
 
+${CLOUD3D_LIB}
 // sea-draw.js nearClouds: [lit, the sheet's reflection, 0, the far wind, the mottle], from the point (q) on the mean sea (or the surface's), t the forward distance
 vec4 nearClouds(vec3 q, float t, vec3 v, vec3 u, float mu, float foot0, vec2 fuv) {
   vec3 L = uS[SH_L].xyz;
@@ -349,7 +351,7 @@ vec4 nearClouds(vec3 q, float t, vec3 v, vec3 u, float mu, float foot0, vec2 fuv
   if (L.z > 0.02) {
     float s = min(CLOUD_H / L.z, 165000.0);
     vec3 up2; vec2 uv2 = mapAtG(q.x + L.x * s, q.y + L.y * s, CLOUD_H, up2);
-    lit = 1.0 - 0.72 * cloudAt(uv2.x, uv2.y, up2, max(foot0, SHADE_FOOT), 3);
+    lit = (fl & SF_C3D) != 0 ? c3SunLit(q, L, max(foot0, SHADE_FOOT)) : 1.0 - 0.72 * cloudAt(uv2.x, uv2.y, up2, max(foot0, SHADE_FOOT), 3); // (SF_C3D: the volume's shade, the sun's optical depth through the layer: gpu-cloud3d.js)
   }
   float rz = v.z + 2.0 * mu * u.z;
   if (rz > 0.02 && (fl & SF_ABOVE) == 0) {
@@ -458,6 +460,8 @@ vec3 seaAir(vec3 c, float dist, vec3 v, vec3 u, float zpt, float mu, float lamG)
     float m1 = 1.0 - mu;
     if ((fl & SF_LIMB) != 0) { float lw = m1 * sqrt(sqrt(m1)) * 0.85 * clamp(lamG * 1.3 + 0.45, 0.0, 1.0) * wOrb; c += (uS[SH_LIMB].xyz - c) * lw; }
     if ((fl & SF_RIM) != 0) { float rim = m1 * m1 * m1 * atmo * clamp(lamG + 0.35, 0.0, 1.0) * wOrb; c += (uS[SH_RIM].xyz - c) * rim; }
+    // the air's forward-scattered light round the star, the ball's own (gpu-ocean-glsl.js worldColor: fsBack of the dust, by the rim's edge and the star's height): without it the mesh at low sun was 6 to 11 darker than the ball at the handoff
+    if ((fl & SF_RIM) != 0) { float wb = fsBack(FSD, dot(v, L), m1 * m1 * m1, lamG) * wOrb; if (wb > 0.0) c += mix(uS[SH_RIM].xyz, FS_TINT, FS_TINTK) * wb; }
   }
   return c;
 }
@@ -500,7 +504,7 @@ vec3 nodeFar(vec2 cxy, out bool ok, out bool shelf) {
 `;
 
 /** Setting the library's globals from the block (the far ocean's main does the same from its own). */
-const INIT = `
+export const INIT = `
 void seaInit() {
   FLAGS = int(uO[11].w);
   KM = uO[8].y; KSEED = uO[8].z;

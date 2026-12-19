@@ -1,0 +1,49 @@
+console: Failed to load resource: the server responded with a status of 404 (Not Found)
+earth2 day sheet spot {"coast":16.1865234375,"R":7302,"sun":0.73}
+  earth2 day sheet:
+   frame earth2 day sheet 50 km: 125 ms
+   frame earth2 day sheet 10 km: 328 ms
+   frame earth2 day sheet over the deck: 376 ms
+   frame earth2 day sheet among the towers: 418 ms
+   frame earth2 day sheet in the deck: 392 ms
+   frame earth2 day sheet under the deck: 401 ms
+   frame earth2 day sheet on the ground: 503 ms
+earth2 low sheet spot {"coast":31.640625,"R":7302,"sun":0.28}
+  earth2 low sheet:
+   frame earth2 low sheet 50 km: 98 ms
+   frame earth2 low sheet 10 km: 372 ms
+   frame earth2 low sheet over the deck: 448 ms
+   frame earth2 low sheet among the towers: 456 ms
+   frame earth2 low sheet in the deck: 462 ms
+   frame earth2 low sheet under the deck: 478 ms
+   frame earth2 low sheet on the ground: 591 ms
+console: Failed to load resource: the server responded with a status of 404 (Not Found)
+earth2 day new spot {"coast":16.1865234375,"R":7302,"sun":0.73}
+  earth2 day new:
+   frame earth2 day new 50 km: 217 ms
+   frame earth2 day new 10 km: 443 ms
+   frame earth2 day new over the deck: 532 ms
+   frame earth2 day new among the towers: 516 ms
+   frame earth2 day new in the deck: 533 ms
+   frame earth2 day new under the deck: 496 ms
+   frame earth2 day new on the ground: 590 ms
+earth2 low new spot {"coast":31.640625,"R":7302,"sun":0.28}
+  earth2 low new:
+   frame earth2 low new 50 km: 174 ms
+   frame earth2 low new 10 km: 502 ms
+   frame earth2 low new over the deck: 610 ms
+   frame earth2 low new among the towers: 629 ms
+   frame earth2 low new in the deck: 672 ms
+   frame earth2 low new under the deck: 629 ms
+   frame earth2 low new on the ground: 737 ms
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+page.evaluate: Target page, context or browser has been closed
+    at strip (/home/user/space-wanderer/.claude/worktrees/agent-aeb39e2529a6518ab/tools/near-clouds.mjs:162:27)
+    at /home/user/space-wanderer/.claude/worktrees/agent-aeb39e2529a6518ab/tools/near-clouds.mjs:240:101 {
+  log: []
+}
+
+Node.js v22.23.5

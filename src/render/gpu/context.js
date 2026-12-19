@@ -97,6 +97,14 @@ export function gpuAerialWanted(search = (typeof location !== 'undefined' && loc
 export function gpuNearCloudWanted(search = (typeof location !== 'undefined' && location.search) || '') {
   return !/[?&]nearcloud=0\b/.test(search || '');
 }
+/**
+ * The clouds' volume below the handoff (src/flight/gpu-cloud3d.js: a deck with a thickness grown from the same coverage, raymarched on the card, its shadows from the same volume) instead of the sheet: the step
+ * budget of its quality, 0 for the sheet alone. ?cloud3d=0 (or sheet) gives the sheet, ?cloud3d=low or high picks the quality, else the graphics setting's (setting: 'sheet', 'low', 'high'; unset: high).
+ */
+export function gpuCloud3dSteps(setting, search = (typeof location !== 'undefined' && location.search) || '') {
+  const m = /[?&]cloud3d=(\w+)/.exec(search || ''), q = m ? m[1] : setting || 'high';
+  return q === '0' || q === 'sheet' || q === 'off' ? 0 : q === 'low' ? 22 : 40;
+}
 /** Whether the near sea reads the fine map's shelf (gpu-sea-glsl.js: the ball's own shallows at the handoff, and the shelf's shore below it) and takes the ball's haze from high up: unless ?nearshelf=0 asks for the 384 map's depth and the sea's own haze (the pictures' "before"). */
 export function gpuShelfWanted(search = (typeof location !== 'undefined' && location.search) || '') {
   return !/[?&]nearshelf=0\b/.test(search || '');

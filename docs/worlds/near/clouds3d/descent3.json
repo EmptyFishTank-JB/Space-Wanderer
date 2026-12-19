@@ -1,0 +1,201 @@
+{
+ "results": [],
+ "timing": [
+  {
+   "world": "thick1",
+   "sun": "day",
+   "look": "sheet",
+   "h": "50 km",
+   "ms": 81.6
+  },
+  {
+   "world": "thick1",
+   "sun": "day",
+   "look": "sheet",
+   "h": "10 km",
+   "ms": 37
+  },
+  {
+   "world": "thick1",
+   "sun": "day",
+   "look": "sheet",
+   "h": "over the deck",
+   "ms": 31.8
+  },
+  {
+   "world": "thick1",
+   "sun": "day",
+   "look": "sheet",
+   "h": "among the towers",
+   "ms": 29.7
+  },
+  {
+   "world": "thick1",
+   "sun": "day",
+   "look": "sheet",
+   "h": "in the deck",
+   "ms": 26.9
+  },
+  {
+   "world": "thick1",
+   "sun": "day",
+   "look": "sheet",
+   "h": "under the deck",
+   "ms": 22.9
+  },
+  {
+   "world": "thick1",
+   "sun": "day",
+   "look": "sheet",
+   "h": "on the ground",
+   "ms": 26.7
+  },
+  {
+   "world": "thick1",
+   "sun": "dusk",
+   "look": "sheet",
+   "h": "50 km",
+   "ms": 37
+  },
+  {
+   "world": "thick1",
+   "sun": "dusk",
+   "look": "sheet",
+   "h": "10 km",
+   "ms": 35.8
+  },
+  {
+   "world": "thick1",
+   "sun": "dusk",
+   "look": "sheet",
+   "h": "over the deck",
+   "ms": 33.3
+  },
+  {
+   "world": "thick1",
+   "sun": "dusk",
+   "look": "sheet",
+   "h": "among the towers",
+   "ms": 31.2
+  },
+  {
+   "world": "thick1",
+   "sun": "dusk",
+   "look": "sheet",
+   "h": "in the deck",
+   "ms": 35.7
+  },
+  {
+   "world": "thick1",
+   "sun": "dusk",
+   "look": "sheet",
+   "h": "under the deck",
+   "ms": 24
+  },
+  {
+   "world": "thick1",
+   "sun": "dusk",
+   "look": "sheet",
+   "h": "on the ground",
+   "ms": 26.3
+  },
+  {
+   "world": "thick1",
+   "sun": "day",
+   "look": "new",
+   "h": "50 km",
+   "ms": 229.9
+  },
+  {
+   "world": "thick1",
+   "sun": "day",
+   "look": "new",
+   "h": "10 km",
+   "ms": 204.2
+  },
+  {
+   "world": "thick1",
+   "sun": "day",
+   "look": "new",
+   "h": "over the deck",
+   "ms": 212.3
+  },
+  {
+   "world": "thick1",
+   "sun": "day",
+   "look": "new",
+   "h": "among the towers",
+   "ms": 218.3
+  },
+  {
+   "world": "thick1",
+   "sun": "day",
+   "look": "new",
+   "h": "in the deck",
+   "ms": 190.9
+  },
+  {
+   "world": "thick1",
+   "sun": "day",
+   "look": "new",
+   "h": "under the deck",
+   "ms": 134.1
+  },
+  {
+   "world": "thick1",
+   "sun": "day",
+   "look": "new",
+   "h": "on the ground",
+   "ms": 149.9
+  },
+  {
+   "world": "thick1",
+   "sun": "dusk",
+   "look": "new",
+   "h": "50 km",
+   "ms": 169.3
+  },
+  {
+   "world": "thick1",
+   "sun": "dusk",
+   "look": "new",
+   "h": "10 km",
+   "ms": 199.4
+  },
+  {
+   "world": "thick1",
+   "sun": "dusk",
+   "look": "new",
+   "h": "over the deck",
+   "ms": 62.7
+  },
+  {
+   "world": "thick1",
+   "sun": "dusk",
+   "look": "new",
+   "h": "among the towers",
+   "ms": 69
+  },
+  {
+   "world": "thick1",
+   "sun": "dusk",
+   "look": "new",
+   "h": "in the deck",
+   "ms": 70.7
+  },
+  {
+   "world": "thick1",
+   "sun": "dusk",
+   "look": "new",
+   "h": "under the deck",
+   "ms": 116.9
+  },
+  {
+   "world": "thick1",
+   "sun": "dusk",
+   "look": "new",
+   "h": "on the ground",
+   "ms": 138
+  }
+ ]
+}

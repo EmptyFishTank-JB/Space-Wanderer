@@ -31,6 +31,7 @@ import { TEX_W, TEX_H } from '../render/celestial.js';
 import { OH, OFLAG, OCEAN_FLOATS, stormOf } from './gpu-ocean.js';
 import { BLACKWATER, hasCoast, stormWeight } from './coast.js';
 import { stormBlock } from './gpu-storm.js';
+import { cloud3dSlots } from './gpu-cloud3d.js';
 
 const TAU = Math.PI * 2;
 /** The mesh's numbers: the first grid's cell (m) and cells a side, the rings' count and cell grow by two; where the processor's near and far shading meet (a pixel's size on the water, m). */
@@ -41,7 +42,7 @@ export const DEEP_M = 120;
 export const MAX_TRAINS = 16, MAX_ANCHORS = 4;
 
 /** (BED, COAST_LAYERS, KO_N, KO_DEEP below.) The block's layout (vec4 indexes), the card's `uS`. The shader's #defines are made from this (SH_NAME), so none can drift. */
-const L = ['VIEW', 'EYE', 'CF', 'CR', 'CU', 'L', 'ET', 'NT', 'UT', 'LT', 'PL0', 'PL1', 'DF', 'INV', 'WIND', 'WIND2', 'SKY', 'SKY2', 'FLG', 'LIMB', 'RIM', 'CCOL', 'GRID', 'GRID2', 'STORM', 'STORM2', 'STORM3'];
+const L = ['VIEW', 'EYE', 'CF', 'CR', 'CU', 'L', 'ET', 'NT', 'UT', 'LT', 'PL0', 'PL1', 'DF', 'INV', 'WIND', 'WIND2', 'SKY', 'SKY2', 'FLG', 'LIMB', 'RIM', 'CCOL', 'GRID', 'GRID2', 'STORM', 'STORM2', 'STORM3', 'CLV', 'CLV2'];
 export const SH = {};
 L.forEach((n, i) => { SH[n] = i; });
 SH.LAMPS = L.length; // the lamps: two vec4 each (p, range; d, k)
@@ -62,7 +63,7 @@ export const SEA_FLOATS = SH.N * 4;
 export const BED = { DEEP: 0, MAP: 1, BEACH: 2, OCEAN: 3 };
 /** Layers of the coast's table: the floor and surf, and a layer for each of the long trains the reef turns. */
 export const COAST_LAYERS = 1 + 4, KO_N = 64, KO_DEEP = 15;
-export const SFLAG = { ABOVE: 1, CLOUDS: 2, WAVES: 4, LIMB: 8, RIM: 16, ATMO: 32, BALLAIR: 64, NCLOUD: 128 };
+export const SFLAG = { ABOVE: 1, CLOUDS: 2, WAVES: 4, LIMB: 8, RIM: 16, ATMO: 32, BALLAIR: 64, NCLOUD: 128, C3D: 256 };
 
 /** The nodes: every four cells of the 320 x 180 picture (sea-draw.js NG_W x NG_H). */
 export const NODES = { w: 81, h: 46, step: 4 };
@@ -311,6 +312,7 @@ export function packSea(F, P, view, out = new Float32Array(SEA_FLOATS)) {
   put(SH.FLG, flags, F.wOrb, waveAmax(A0, anchors.find((a) => a.A === A0 && !a.storm).O, F.mt, anchors.find((a) => a.storm) || null), F.mt);
   put(SH.LIMB, ...(F.limb || [0, 0, 0]), 0); put(SH.RIM, ...(F.rimC || [0, 0, 0]), 0);
   put(SH.CCOL, F.CC[0], F.CC[1], F.CC[2], F.mt);
+  { const c3 = cloud3dSlots(F.body, F.H, P.c3steps || 0); put(SH.CLV, c3[0], c3[1], c3[2], c3[3]); put(SH.CLV2, c3[4], c3[5], c3[6], c3[7]); } // (the cloud volume's: gpu-cloud3d.js; no steps, the sheet alone)
   put(SH.GRID, 0, 0, plan.cell, plan.G);
   for (let l = 0; l < plan.levels; l++) {
     const c2 = 2 * plan.cell * 2 ** l, ox = Math.round(XY0[0] / c2) * c2 - XY0[0], oy = Math.round(XY0[1] / c2) * c2 - XY0[1], k = (SH.SNAP + (l >> 1)) * 4 + (l & 1) * 2;

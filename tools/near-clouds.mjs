@@ -19,6 +19,10 @@ const WORLDS = opt('--worlds', 'earth1:mw1:-1.-7.3.2:p4,earth2:mw1:6.-4.6.4:p2')
 const SUNS = { day: 0.75, low: 0.3, dusk: 0.06 };
 const SUNLIST = opt('--suns', 'day,low,dusk').split(',');
 const LOOKS = opt('--looks', 'old,new').split(',');
+// (the looks' addresses: old = the ball's sheet alone, the mesh with none; sheet = the one flat sheet to the ground (?cloud3d=0); new = the volume (the default); low = its cheaper quality)
+const LOOKURL = { old: '&nearcloud=0', sheet: '&cloud3d=0', new: '', low: '&cloud3d=low' };
+const LOOKNAME = { old: 'old (none)', sheet: 'sheet', new: 'volume', low: 'volume low' };
+const ONLYDESCENT = args.includes('--only-descent');
 const SHADOW = [+opt('--shadow-lit', '0.85'), +opt('--shadow-cover', '0.15')]; // (what counts as shadow: the sun's ray finds the sheet with the lit share under the first, no more cloud than the second over the pixel)
 const DESCENT = opt('--descent', 'day').split(',').filter(Boolean);
 const FULL = opt('--full', 'day').split(',');
@@ -177,11 +181,25 @@ const frames = (n) => p.evaluate(async (n) => {
 
 const fmt = (s) => (s ? `${s.rgb.join(',')} sd${s.sd}` : '-');
 const results = [], timing = [];
+// (--strips-only: the descent strips rebuilt from the single pictures already in the folder, no game run)
+if (args.includes('--strips-only')) {
+  const names = ['50 km', '10 km', 'over the deck', 'among the towers', 'in the deck', 'under the deck', 'on the ground'];
+  for (const w of WORLDS) {
+    const descent = [];
+    for (const look of LOOKS) for (const sun of DESCENT) {
+      const pngs = names.map((n) => fs.readFileSync(path.join(OUT, `${w.name}-${sun}-${look}-${n.replace(/ /g, '-')}.png`)).toString('base64'));
+      const cm = await measure(pngs, pngs.map(() => new Array(160 * 90).fill(255)));
+      descent.push({ label: [`${w.name} ${sun}`, LOOKNAME[look]], heights: names, cells: cm.cells });
+    }
+    fs.writeFileSync(path.join(OUT, `${w.name}-descent.png`), Buffer.from(await strip(descent), 'base64'));
+  }
+  await browser.close(); srv.close(); process.exit(0);
+}
 try {
   for (const w of WORLDS) {
     const rows = [], descent = [];
     for (const look of LOOKS) {
-      await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${w.system}&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1${look === 'old' ? '&nearcloud=0' : ''}`);
+      await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${w.system}&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1${LOOKURL[look] || ''}`);
       await p.waitForFunction(() => window.__pilot && window.__pilot.session && window.__pilot.session.scene, null, { timeout: 90000 });
       await p.waitForTimeout(2500);
       await p.evaluate(() => window.__pilot.devOcean({ mode: 'ground' }));
@@ -191,8 +209,9 @@ try {
         console.log(w.name, sun, look, 'spot', JSON.stringify(spot));
         if (!spot) continue;
         const pngs = [], alts = [], masks = [];
-        await put(w.body, HEIGHTS[0], PITCH); await frames(12); // (a few frames at the ball's height first: the fine map reaches the card in slices, and a first picture would show the coarse one)
-        for (const h of HEIGHTS) {
+        if (!ONLYDESCENT) await put(w.body, HEIGHTS[0], PITCH);
+        if (!ONLYDESCENT) await frames(12); // (a few frames at the ball's height first: the fine map reaches the card in slices, and a first picture would show the coarse one)
+        for (const h of ONLYDESCENT ? [] : HEIGHTS) {
           const r = await put(w.body, h, PITCH); alts.push(r.alt);
           await p.waitForFunction(async ([BODY]) => { let P; try { P = await import('/src/flight/world-prep.js'); } catch { return true; } const b = window.__pilot.session.scene.byId[BODY]; return P.prepState(b).hi || (b.b.type === 'gas_giant'); }, [w.body], { timeout: 120000, polling: 500 }).catch(() => console.log('no fine map for', w.body));
           await frames(1); await frames(3);
@@ -205,11 +224,11 @@ try {
           pngs.push((await p.screenshot()).toString('base64'));
           if (FULL.includes(sun) && (h === 305 || h === 295)) fs.writeFileSync(path.join(OUT, `${w.name}-${sun}-${look}-${h}.png`), Buffer.from(pngs[pngs.length - 1], 'base64'));
         }
-        const m = await measure(pngs, masks);
-        results.push({ world: w.name, sun, look, alts, stats: m.stats });
-        rows.push({ label: [`${w.name} ${sun}`, look === 'new' ? 'new layer' : 'old (none)'], heights: alts.map((a) => Math.round(a) + ' km'), cells: m.cells });
+        const m = ONLYDESCENT ? { stats: [], cells: [] } : await measure(pngs, masks);
+        if (!ONLYDESCENT) { results.push({ world: w.name, sun, look, alts, stats: m.stats });
+        rows.push({ label: [`${w.name} ${sun}`, LOOKNAME[look]], heights: alts.map((a) => Math.round(a) + ' km'), cells: m.cells }); }
         console.log(`  ${w.name} ${sun} ${look}:`);
-        for (const key of ['land-clear', 'land-cloud', 'land-shadow', 'sea-clear', 'sea-cloud', 'sea-shadow']) {
+        for (const key of ONLYDESCENT ? [] : ['land-clear', 'land-cloud', 'land-shadow', 'sea-clear', 'sea-cloud', 'sea-shadow']) {
           const row = HEIGHTS.map((h, i) => `${h}: ${fmt(m.stats[i][key])}`).join(' | ');
           if (m.stats.some((q) => q[key])) console.log(`      ${key.padEnd(11)} ${row}`);
           const a = m.stats[1][key], b = m.stats[2][key];
@@ -217,14 +236,18 @@ try {
         }
         // the descent: the same spot from 50 km down to the ground
         if (DESCENT.includes(sun)) {
-          const DS = [[50, 0.5, '50 km'], [10, 0.4, '10 km'], [2.6, -0.1, 'over the deck'], [2.0, 0.0, 'in the deck'], [1.4, -0.3, 'under the deck'], [0.003, -0.45, 'on the ground']], dp = [];
+          const DS = [[50, 0.5, '50 km'], [10, 0.4, '10 km'], [3.2, 0.12, 'over the deck'], [2.2, -0.02, 'among the towers'], [1.7, 0.0, 'in the deck'], [0.9, -0.3, 'under the deck'], [0.003, -0.5, 'on the ground']], dp = [];
           for (const [alt, pitch, name] of DS) {
             await putAlt(w.body, alt, pitch); await frames(2); await frames(2);
+            if (args.includes('--time')) { // (ms a frame over 8 frames at this height: SwiftShader's, so the looks' ratio is what means anything)
+              const ms = await p.evaluate(async () => { const f0 = window.__frames, t0 = performance.now(); await new Promise((ok) => { const t = () => (window.__frames >= f0 + 8 ? ok() : setTimeout(t, 20)); t(); }); return (performance.now() - t0) / (window.__frames - f0); });
+              console.log(`   frame ${w.name} ${sun} ${look} ${name}: ${ms.toFixed(0)} ms`); timing.push({ world: w.name, sun, look, h: name, ms: +ms.toFixed(1) });
+            }
             const png = (await p.screenshot()).toString('base64'); dp.push(png);
             fs.writeFileSync(path.join(OUT, `${w.name}-${sun}-${look}-${name.replace(/ /g, '-')}.png`), Buffer.from(png, 'base64'));
           }
           const cm = await measure(dp, dp.map(() => new Array(160 * 90).fill(255)));
-          descent.push({ label: [`${w.name} ${sun}`, look === 'new' ? 'new layer' : 'old (none)'], heights: DS.map((d) => d[2]), cells: cm.cells });
+          descent.push({ label: [`${w.name} ${sun}`, LOOKNAME[look]], heights: DS.map((d) => d[2]), cells: cm.cells });
         }
       }
     }
