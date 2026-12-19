@@ -7,7 +7,7 @@
 import { hash, strHash, fbm3, noise3 } from '../render/gfx.js';
 
 const LEGACY = typeof process !== 'undefined' && !!process.env && process.env.SW_LEGACY_TERRAIN === '1';
-const N = 64, PAD = 2, M = N + 2 * PAD, CH = 4;
+const N = 64, PAD = 4, M = N + 2 * PAD, CH = 4;
 const NO = ['gas_giant', 'ice_giant', 'water_world', 'star'];
 /** The relief (km) a generated world's terrain stands to (the same as world3d.js systemScene's). */
 export const reliefKmOf = (b) => (NO.includes(b.type) || b.kind === 'star' ? 0 : Math.min(8, (b.radiusKm || 3000) * 0.0012) * (b.type === 'icy' ? 0.6 : 1));
@@ -36,33 +36,89 @@ export function terrainFor(b, sysSeed) {
 function buildPlanet(b, seed) {
   const R = b.radiusKm, living = b.type === 'earth_like', icy = b.type === 'icy' || b.type === 'ammonia';
   const r = (k) => hash(k, 77, seed);
-  const np = (R >= 5000 ? 16 + Math.floor(r(1) * 9) : R >= 3000 ? 10 + Math.floor(r(1) * 7) : 5 + Math.floor(r(1) * 4));
-  // seeds spread by best candidate: each the farthest of a few tries from those placed
-  const plates = [];
+  const np = (R >= 5000 ? 14 + Math.floor(r(1) * 15) : R >= 3000 ? 9 + Math.floor(r(1) * 8) : 5 + Math.floor(r(1) * 4));
+  // seeds spread by best candidate (from one try, a clumped scatter, to four, an even one) and each plate with a weight: a few big plates and many small (weighted Voronoi)
+  const tries = 1 + Math.floor(r(14) * 4), plates = [];
   for (let i = 0; i < np; i++) {
     let best = null, bd = -1;
-    for (let t = 0; t < 3; t++) {
+    for (let t = 0; t < tries; t++) {
       const z = r(100 + i * 40 + t * 3) * 2 - 1, a = r(101 + i * 40 + t * 3) * Math.PI * 2, rr = Math.sqrt(1 - z * z), c = [rr * Math.cos(a), rr * Math.sin(a), z];
       let md = 9; for (const p of plates) md = Math.min(md, Math.hypot(c[0] - p.c[0], c[1] - p.c[1], c[2] - p.c[2]));
       if (md > bd) { bd = md; best = c; }
     }
-    const az = r(5000 + i * 7) * 2 - 1, aa = r(5001 + i * 7) * Math.PI * 2, ar = Math.sqrt(1 - az * az), sp = 0.35 + 0.65 * r(5002 + i * 7);
-    plates.push({ c: best, om: [ar * Math.cos(aa) * sp, ar * Math.sin(aa) * sp, az * sp], cont: r(6000 + i) < (living ? 0.42 : 0.5), base: 0 });
+    const az = r(5000 + i * 7) * 2 - 1, aa = r(5001 + i * 7) * Math.PI * 2, ar = Math.sqrt(1 - az * az), sp = 0.35 + 0.65 * r(5002 + i * 7), q = r(5003 + i * 7);
+    plates.push({ c: best, om: [ar * Math.cos(aa) * sp, ar * Math.sin(aa) * sp, az * sp], cont: false, base: 0, w: 0.13 * q * q * q - 0.045 });
   }
-  if (!plates.some((p) => p.cont)) plates[0].cont = true;
-  if (!plates.some((p) => !p.cont)) plates[plates.length - 1].cont = false;
-  for (const [i, p] of plates.entries()) p.base = living ? (p.cont ? 0.12 + 0.1 * r(7000 + i) : -0.42 - 0.1 * r(7001 + i)) : (p.cont ? 0.3 + 0.12 * r(7000 + i) : -0.34 - 0.1 * r(7001 + i));
-  const pairs = [];
-  for (let i = 0; i < np; i++) { pairs.push([]); for (let j = 0; j < np; j++) { const d = [plates[i].c[0] - plates[j].c[0], plates[i].c[1] - plates[j].c[1], plates[i].c[2] - plates[j].c[2]], l = Math.hypot(...d) || 1; pairs[i].push([d[0] / l, d[1] / l, d[2] / l]); } }
-  const hot = []; // hotspots: shield volcanoes
-  if (b.volcanism || r(9) < 0.25) for (let i = 0; i < 2 + Math.floor(r(10) * 3); i++) { const z = r(200 + i) * 2 - 1, a = r(210 + i) * Math.PI * 2, rr = Math.sqrt(1 - z * z); hot.push({ c: [rr * Math.cos(a), rr * Math.sin(a), z], h: 0.22 + 0.25 * r(220 + i), s: 0.035 + 0.03 * r(230 + i) }); }
-  const P = { seed, plates, pairs, hot, living, icy, amp: icy ? 0.55 : 1, grid: null, stripe: 0.02 + 0.01 * r(11), seaFrac: 0.55 + 0.2 * r(12), k1: 0.34, k2: 0.16 };
+  const P = { seed, plates, chord: null, hot: [], isl: [], living, icy, amp: icy ? 0.55 : 1, grid: null, stripe: 0.02 + 0.01 * r(11), seaFrac: 0.6 + 0.12 * r(12), k1: 0.34, k2: 0.16, shift: 0 };
+  const chord = [];
+  for (let i = 0; i < np; i++) { chord.push([]); for (let j = 0; j < np; j++) chord[i].push(Math.hypot(plates[i].c[0] - plates[j].c[0], plates[i].c[1] - plates[j].c[1], plates[i].c[2] - plates[j].c[2]) || 1); }
+  P.chord = chord;
+  // each plate's share of the sphere and who its neighbors are, from an even scatter of points (no warp: the shares are only a guide)
+  const area = new Float64Array(np), adj = [], NS = 1400;
+  for (let i = 0; i < np; i++) adj.push(new Float64Array(np));
+  for (let k = 0; k < NS; k++) {
+    const z = 1 - (2 * k + 1) / NS, a = k * 2.399963, rr = Math.sqrt(1 - z * z), x = rr * Math.cos(a), y = rr * Math.sin(a);
+    let a1 = -1, d1 = -9, a2 = -1, d2 = -9;
+    for (let i = 0; i < np; i++) { const d = x * plates[i].c[0] + y * plates[i].c[1] + z * plates[i].c[2] + plates[i].w; if (d > d1) { a2 = a1; d2 = d1; a1 = i; d1 = d; } else if (d > d2) { a2 = i; d2 = d; } }
+    area[a1] += 1 / NS; if (d1 - d2 < 0.05) { adj[a1][a2]++; adj[a2][a1]++; }
+  }
+  // which plates carry continents: one or two big ones grown over neighbors (sometimes a single supercontinent), then the rest scattered as medium and small ones
+  const cf = (living ? 0.4 + 0.1 * r(15) : 0.42 + 0.12 * r(15)), super_ = r(16) < 0.2, parts = super_ ? [0.8, 0.07, 0.05] : r(17) < 0.5 ? [0.5, 0.25, 0.1, 0.06] : [0.42, 0.28, 0.12, 0.06, 0.04];
+  const isCont = new Uint8Array(np), grp = new Int32Array(np).fill(-1); let share = 0, ng = 0;
+  const order = [...plates.keys()].sort((p, q) => r(8000 + p) - r(8000 + q));
+  const touches = (i, g) => { for (let j = 0; j < np; j++) if (isCont[j] && adj[i][j] > 0 && (g < 0 || grp[j] !== g)) return true; return false; }; // (plate i borders a continental plate, of another group than g)
+  const gs = [], quota = [];
+  // the continents' seeds first (the biggest plates that touch no other continent), then all of them grow together over their neighbors
+  for (const pc of parts) {
+    const free = order.filter((i) => !isCont[i]), apart = free.filter((i) => !touches(i, -1)), pool = (apart.length ? apart : free).sort((p, q) => area[q] - area[p]).slice(0, gs.length ? 4 : 3), s0 = pool[Math.floor(r(18 + gs.length) * pool.length)];
+    if (s0 === undefined) break;
+    isCont[s0] = 1; grp[s0] = gs.length; share += area[s0]; gs.push([s0]); quota.push(cf * pc);
+  }
+  const gsh = gs.map((g) => area[g[0]]);
+  for (let guard = 0; guard < 60; guard++) {
+    let grew = false;
+    for (let g = 0; g < gs.length; g++) {
+      if (gsh[g] >= quota[g]) continue;
+      let bj = -1, bs = -1;
+      for (const i of gs[g]) for (const j of order) if (!isCont[j] && adj[i][j] > 0 && !touches(j, g) && gsh[g] + area[j] < quota[g] * 1.3 && adj[i][j] + 3 * r(8100 + j) > bs) { bs = adj[i][j] + 3 * r(8100 + j); bj = j; }
+      if (bj < 0) { gsh[g] = quota[g]; continue; }
+      isCont[bj] = 1; grp[bj] = g; gs[g].push(bj); gsh[g] += area[bj]; share += area[bj]; grew = true;
+    }
+    if (!grew) break;
+  }
+  ng = gs.length;
+  for (const i of order) if (share < cf * 0.97 && !isCont[i] && area[i] < 0.09 && share + area[i] < cf * 1.15 && (!touches(i, -1) || r(8200 + i) < 0.2)) { isCont[i] = 1; grp[i] = ng++; share += area[i]; }
+  if (!isCont.some((x) => x)) isCont[order[0]] = 1;
+  if (isCont.every((x) => x)) isCont[order[order.length - 1]] = 0;
+  for (const [i, p] of plates.entries()) { p.cont = !!isCont[i]; p.grp = grp[i]; p.base = living ? (p.cont ? 0.12 + 0.1 * r(7000 + i) : -0.42 - 0.12 * r(7001 + i)) : (p.cont ? 0.3 + 0.12 * r(7000 + i) : -0.34 - 0.1 * r(7001 + i)); }
+  P.seaFrac = 1 - Math.max(0.24, Math.min(0.42, share * 0.78 + 0.03 * (r(12) - 0.5))); // (the land about four fifths of the continental crust: the rest is shelf)
+  // hotspots (shield volcanoes) and island chains: a hotspot's track across the sea floor, the islands older and smaller along it
+  if (b.volcanism || r(9) < 0.25) for (let i = 0; i < 2 + Math.floor(r(10) * 3); i++) { const z = r(200 + i) * 2 - 1, a = r(210 + i) * Math.PI * 2, rr = Math.sqrt(1 - z * z); P.hot.push({ c: [rr * Math.cos(a), rr * Math.sin(a), z], h: 0.22 + 0.25 * r(220 + i), s: 0.035 + 0.03 * r(230 + i) }); }
+  if (living) {
+    const addIsl = (c, h, s) => P.isl.push({ c, h, s, cut: Math.cos(Math.min(3.2 * s, 1)) });
+    const nCh = 2 + Math.floor(r(300) * 4);
+    for (let i = 0; i < nCh; i++) {
+      const z = r(310 + i) * 2 - 1, a = r(320 + i) * Math.PI * 2, rr = Math.sqrt(1 - z * z), c0 = [rr * Math.cos(a), rr * Math.sin(a), z], ta = r(330 + i) * Math.PI * 2;
+      let t1 = [-c0[1], c0[0], 0]; const tl = Math.hypot(...t1) || 1; t1 = [t1[0] / tl, t1[1] / tl, t1[2] / tl]; const t2 = [c0[1] * t1[2] - c0[2] * t1[1], c0[2] * t1[0] - c0[0] * t1[2], c0[0] * t1[1] - c0[1] * t1[0]];
+      const hd = [t1[0] * Math.cos(ta) + t2[0] * Math.sin(ta), t1[1] * Math.cos(ta) + t2[1] * Math.sin(ta), t1[2] * Math.cos(ta) + t2[2] * Math.sin(ta)], n = 4 + Math.floor(r(340 + i) * 6), sp = 0.03 + 0.03 * r(350 + i), bend = (r(360 + i) - 0.5) * 0.5;
+      for (let k = 0; k < n; k++) {
+        const ang = k * sp, off = (r(370 + i * 20 + k) - 0.5) * sp * 0.7 + bend * ang, pc = [c0[0] * Math.cos(ang) + hd[0] * Math.sin(ang), c0[1] * Math.cos(ang) + hd[1] * Math.sin(ang), c0[2] * Math.cos(ang) + hd[2] * Math.sin(ang)];
+        const nx = [pc[1] * hd[2] - pc[2] * hd[1], pc[2] * hd[0] - pc[0] * hd[2], pc[0] * hd[1] - pc[1] * hd[0]], c = [pc[0] + nx[0] * off, pc[1] + nx[1] * off, pc[2] + nx[2] * off], l = Math.hypot(...c);
+        addIsl([c[0] / l, c[1] / l, c[2] / l], 0.95 - 0.5 * (k / n) + 0.15 * (r(380 + i * 20 + k) - 0.5), 0.022 - 0.01 * (k / n) + 0.006 * r(390 + i * 20 + k));
+      }
+    }
+    for (let i = 0; i < 18; i++) { const z = r(400 + i) * 2 - 1, a = r(420 + i) * Math.PI * 2, rr = Math.sqrt(1 - z * z); addIsl([rr * Math.cos(a), rr * Math.sin(a), z], 0.55 + 0.35 * r(440 + i), 0.008 + 0.014 * r(460 + i)); }
+  }
   P.grid = new Float32Array(6 * M * M * CH); P.built = new Uint8Array(6);
-  // the sea's level: a share of the ground under it (a world with seas), else the middle of the heights, from a coarse sample of every face
-  const tmp = new Float64Array(CH), tot = [], K = 12;
-  for (let f = 0; f < 6; f++) for (let j = 0; j < K; j++) for (let i = 0; i < K; i++) { const d = faceDir(f, (2 * i + 1) / K - 1, (2 * j + 1) / K - 1); fieldAt(P, d[0], d[1], d[2], tmp); tot.push(tmp[0] + tmp[1]); }
-  tot.sort((p, q) => p - q);
-  P.shift = tot[Math.floor(tot.length * (living ? P.seaFrac : 0.5))] || 0;
+  // the sea's level: the share of the ground under it (a world with seas), else the middle of the heights, from a coarse sample of every face; twice, as the lowlands' shape depends on the level
+  const K = 14;
+  for (let pass = 0; pass < 3; pass++) {
+    const tot = [];
+    for (let f = 0; f < 6; f++) for (let j = 0; j < K; j++) for (let i = 0; i < K; i++) { const d = faceDir(f, (2 * i + 1) / K - 1, (2 * j + 1) / K - 1); fieldAt(P, d[0], d[1], d[2], G); tot.push(shape(P, d[0], d[1], d[2], false)); }
+    tot.sort((p, q) => p - q);
+    const q = tot[Math.floor(tot.length * (living ? P.seaFrac : 0.5))] || 0;
+    P.shift += q * (pass < 2 ? 0.9 : 1);
+  }
   return P;
 }
 
@@ -91,14 +147,14 @@ function fieldAt(P, x, y, z, out) {
   const pl = P.plates, np = pl.length;
   let a = 0, da = -2;
   const dots = DOTS;
-  for (let i = 0; i < np; i++) { const d = qx * pl[i].c[0] + qy * pl[i].c[1] + qz * pl[i].c[2]; dots[i] = d; if (d > da) { da = d; a = i; } }
+  for (let i = 0; i < np; i++) { const d = qx * pl[i].c[0] + qy * pl[i].c[1] + qz * pl[i].c[2] + pl[i].w; dots[i] = d; if (d > da) { da = d; a = i; } }
   let sw = 0, sb = 0;
   for (let i = 0; i < np; i++) { const dd = dots[i] - da; if (dd < -0.4) continue; const e = Math.exp(dd / 0.05); sw += e; sb += e * pl[i].base; }
   let up = 0, mt = 0, dsel = 0.5, best = 0;
   const A = pl[a], amp = P.amp;
   for (let b = 0; b < np; b++) {
     if (b === a || dots[b] < da - 0.45) continue;
-    const m = P.pairs[a][b], d = Math.asin(Math.max(-1, Math.min(1, qx * m[0] + qy * m[1] + qz * m[2])));
+    const d = Math.asin(Math.min(1, (da - dots[b]) / P.chord[a][b])); // (from the weighted boundary)
     if (d > 0.3) continue;
     // the boundary's direction of travel: from a toward b along the ground, and the plates' motions there
     const B = pl[b];
@@ -110,7 +166,8 @@ function fieldAt(P, x, y, z, out) {
     const Wc = smooth(0.0, 0.3, cl), Wd = smooth(0.15, 0.5, -cl), Wt = Math.max(0, 1 - Wc - Wd);
     let u = 0, mm = 0;
     if (A.cont && B.cont) { // folded range, a plateau behind it; apart, a rift
-      u += Wc * (0.75 * gauss(d, 0.08) + 0.14 * gauss(d, 0.18)); mm += Wc * gauss(d, 0.09);
+      const kk = A.grp === B.grp ? 0.45 : 1; // (within one continent a boundary is an old, worn belt; between continents a collision)
+      u += kk * Wc * (0.75 * gauss(d, 0.08) + 0.14 * gauss(d, 0.18)); mm += kk * Wc * gauss(d, 0.09);
       u += Wd * (-0.09 * gauss(d, 0.07) + 0.1 * hump(d, 0.08)); mm += Wd * 0.2 * hump(d, 0.08);
     } else if (A.cont) { // coastal range over a trench
       u += Wc * 0.62 * hump(d, 0.035); mm += Wc * hump(d, 0.04);
@@ -122,7 +179,7 @@ function fieldAt(P, x, y, z, out) {
       u += Wd * 0.24 * gauss(d, 0.09); mm += Wd * 0.2 * gauss(d, 0.08); // the mid-ocean ridge
     }
     if (!(A.cont && B.cont) && A.cont !== B.cont) u += 0; // (a margin pulling apart: nothing more than the base's own slope)
-    const jog = (noise3(x * 30, y * 30, z * 30, s + 19) > 0.5 ? 1 : -1) * 0.012; // transform: a fault whose line steps aside
+    const jog = (noise3(x * 12, y * 12, z * 12, s + 19) - 0.5) * 0.06; // transform: a fault whose line wanders (smoothly: no step)
     u -= Wt * 0.03 * gauss(d + jog, 0.02); mm += Wt * 0.12 * gauss(d, 0.03);
     up += u * amp; mt += mm;
     const sc = Math.abs(u) + mm;
@@ -142,42 +199,170 @@ export function plateInfo(P, n) {
 const G = new Float64Array(CH);
 var DOTS = new Float64Array(64);
 const cub = (t, p0, p1, p2, p3) => p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
-/** The cube map's four fields, bicubic, at a unit direction (into G). */
-function sample(P, x, y, z) {
-  const ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z);
-  const f = ax >= ay && ax >= az ? (x > 0 ? 0 : 1) : ay >= az ? (y > 0 ? 2 : 3) : (z > 0 ? 4 : 5);
+/** One face's four fields, bicubic, at a unit direction (into out); returns the larger of the direction's |u| and |v| on that face (1 at the face's edge). */
+function sampleFace(P, f, x, y, z, out) {
   if (!P.built[f]) buildFace(P, f);
   const [nn, ss, tt] = FACES[f], dn = x * nn[0] + y * nn[1] + z * nn[2];
   const u = Math.atan((x * ss[0] + y * ss[1] + z * ss[2]) / dn) * 4 / Math.PI, v = Math.atan((x * tt[0] + y * tt[1] + z * tt[2]) / dn) * 4 / Math.PI;
   const gu = (u + 1) * 0.5 * N - 0.5 + PAD, gv = (v + 1) * 0.5 * N - 0.5 + PAD, i0 = Math.floor(gu), j0 = Math.floor(gv), fu = gu - i0, fv = gv - j0, g = P.grid, base = f * M * M;
   for (let c = 0; c < CH; c++) {
     const col = (j) => { const o = (base + j * M + i0 - 1) * CH + c; return cub(fu, g[o], g[o + CH], g[o + 2 * CH], g[o + 3 * CH]); };
-    G[c] = cub(fv, col(j0 - 1), col(j0), col(j0 + 1), col(j0 + 2));
+    out[c] = cub(fv, col(j0 - 1), col(j0), col(j0 + 1), col(j0 + 2));
   }
+  return Math.max(Math.abs(u), Math.abs(v));
+}
+const G2 = new Float64Array(CH), SEAM = 0.075; // (the blend zone: a face's own grid gives way to its neighbor's over the last 0.075 of u, v, so the two grids' small differences don't show as a step at the edge)
+const faceIdx = (x, y, z) => { const ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z); return ax >= ay && ax >= az ? (x > 0 ? 0 : 1) : ay >= az ? (y > 0 ? 2 : 3) : (z > 0 ? 4 : 5); };
+/** The cube map's four fields, bicubic, at a unit direction (into G), the two grids cross-faded near a face's edge. */
+function sample(P, x, y, z) {
+  const f = faceIdx(x, y, z), m = sampleFace(P, f, x, y, z, G);
+  if (m < 1 - SEAM) return;
+  // the neighbor across the nearer edge: the face of the direction's next largest axis
+  const a = f >> 1; // (the face's axis)
+  const o1 = a === 0 ? 1 : 0, o2 = a === 2 ? 1 : 2, v = [x, y, z], k = Math.abs(v[o1]) >= Math.abs(v[o2]) ? o1 : o2, f2 = k * 2 + (v[k] > 0 ? 0 : 1);
+  sampleFace(P, f2, x, y, z, G2);
+  let w = (1 - m) / SEAM; w = w < 0 ? 0 : w; const t = 0.5 + 0.5 * (w * w * (3 - 2 * w)); // (1 at 1 - SEAM, a half at the edge itself)
+  for (let c = 0; c < CH; c++) G[c] = G[c] * t + G2[c] * (1 - t);
 }
 
-/**
- * The ground's height at a unit direction, in units of the world's relief (sea level 0 on a world with seas): the plates'
- * fields, the folded ridges along a range, the lowlands smooth and the mountains rough. fine: the small scales too (the
- * ground's own; the painted map takes the coarse).
- */
-export function terrainUnit(P, n, fine = true) {
-  const x = n[0], y = n[1], z = n[2], s = P.seed;
-  sample(P, x, y, z);
-  const m = Math.max(0, Math.min(1, G[3])), d = G[2];
+/** The shape of the ground from the fields in G at (x, y, z) (without rivers): the plates' fields, the folded ridges along a range, plateaus, basins and eroded belts inland, the shelves and slopes of the sea floor, the lowlands smooth and the mountains rough. */
+function shape(P, x, y, z, fine) {
+  const s = P.seed, m = Math.max(0, Math.min(1, G[3])), d = G[2];
   let h = G[0] + G[1] - P.shift;
   h += (fbm3(x * 2.6 + 11, y * 2.6 + 7, z * 2.6, s + 1, 3) - 0.5) * P.k1 + (fbm3(x * 9 + 4, y * 9, z * 9 - 3, s + 2, 3) - 0.5) * P.k2;
-  const land = smooth(0.02, 0.14, h), old = 1 - Math.abs(fbm3(x * 4 + 2, y * 4, z * 4 - 1, s + 6, 3) * 2 - 1), basin = fbm3(x * 3.2 - 5, y * 3.2 + 1, z * 3.2, s + 8, 2) - 0.5;
-  h += land * (old * old * old * 0.2 - 0.05 + basin * 0.22); // (fossil belts, eroded; low basins)
+  const isl = P.isl;
+  for (let i = 0; i < isl.length; i++) { const c = isl[i], dd = x * c.c[0] + y * c.c[1] + z * c.c[2]; if (dd > c.cut) { const t = 2 - 2 * dd; h += c.h * Math.exp(-t / (c.s * c.s)); } }
+  const land = smooth(0.02, 0.14, h), inland = smooth(0.08, 0.3, h), old = 1 - Math.abs(fbm3(x * 4 + 2, y * 4, z * 4 - 1, s + 6, 3) * 2 - 1), basin = fbm3(x * 3.2 - 5, y * 3.2 + 1, z * 3.2, s + 8, 2) - 0.5;
+  const plat = smooth(0.54, 0.64, fbm3(x * 1.8 + 5, y * 1.8, z * 1.8 + 3, s + 31, 2)), old2 = 1 - Math.abs(fbm3(x * 7 - 3, y * 7 + 2, z * 7, s + 32, 3) * 2 - 1);
+  h += land * (old * old * old * 0.26 - 0.05 + basin * 0.3) + inland * (plat * 0.15 + 0.07 * old2 * old2 * old2 * old2 * (1 - plat * 0.6)); // (fossil belts, eroded; low basins; tablelands)
+  if (h < 0) { const a = -h; h = -a * (0.45 + 0.55 * smooth(0.08, 0.4, a)); } // (a shelf off the coast, then the slope)
   const hi = clamp01((h - 0.02) / 0.5), rough = (h < -0.05 ? 0.2 : 0.32 + 0.68 * Math.max(m, hi)) * (P.icy ? 0.7 : 1);
   if (m > 0.02) {
     const warp = fbm3(x * 24, y * 24, z * 24, s + 3, 2) - 0.5, st = 1 - Math.abs(Math.sin(Math.PI * (d / P.stripe + warp * 1.6)));
     const rr = 1 - Math.abs(fbm3(x * 80 + 9, y * 80, z * 80 - 5, s + 4, 3) * 2 - 1);
     h += m * (0.3 * rr * rr + 0.16 * st * st * (0.4 + rr) - 0.06);
   }
+  if (h > 0.3) h = 0.3 + (h - 0.3) * 0.6; // (the high ground eased: ranges stand out of a lower, wider country, and the tallest peaks are few)
+  if (P.riv) h = carve(P, x, y, z, h);
   if (fine) {
     const mid = fbm3(x * 40, y * 40, z * 40, s + 5, 3) - 0.5, ridge = 0.5 - Math.abs(fbm3(x * 300, y * 300, z * 300, s + 7, 3) - 0.5) * 2, hill = fbm3(x * 2500, y * 2500, z * 2500, s + 9, 2) - 0.5;
     h += rough * (mid * 0.3 + ridge * 0.24 * (0.5 + Math.max(0, mid) * 3) + hill * 0.08);
   }
   const a = Math.abs(h); return a > 0.7 ? Math.sign(h) * (0.7 + 0.3 * Math.tanh((a - 0.7) / 0.3)) : h; // (the highest peaks and deepest trenches soften toward 1: relief stays within its bounds)
+}
+/**
+ * The ground's height at a unit direction, in units of the world's relief (sea level 0 on a world with seas): the plates'
+ * fields, the folded ridges along a range, the lowlands smooth and the mountains rough, river valleys and lake basins cut in.
+ * fine: the small scales too (the ground's own; the painted map takes the coarse).
+ */
+export function terrainUnit(P, n, fine = true) {
+  if (P.living && P.riv === undefined) buildRivers(P);
+  sample(P, n[0], n[1], n[2]);
+  return shape(P, n[0], n[1], n[2], fine);
+}
+
+// ---- drainage: rivers and lakes on a coarse map, worked out once per living world (lazily, on the first height asked for) ----
+const HW = 384, HH = 192, RW = 1024, RH = 512, SX = RW / HW, SY = RH / HH;
+const rowOf = (y) => (Math.asin(Math.max(-1, Math.min(1, y))) / Math.PI + 0.5) * RH - 0.5;
+/** A raster (RW x RH, equirectangular: row 0 the south pole, interleaved `ch` channels) sampled bilinearly at a unit direction into out. */
+function rasterAt(arr, ch, x, y, z, out) {
+  let fu = Math.atan2(z, x) / (Math.PI * 2) * RW - 0.5; if (fu < 0) fu += RW;
+  let fv = rowOf(y); fv = fv < 0 ? 0 : fv > RH - 1 ? RH - 1 : fv;
+  const i0 = Math.floor(fu), j0 = Math.floor(fv), i1 = i0 + 1 >= RW ? 0 : i0 + 1, j1 = j0 + 1 >= RH ? RH - 1 : j0 + 1, a = fu - i0, b = fv - j0;
+  for (let c = 0; c < ch; c++) out[c] = (arr[(j0 * RW + i0) * ch + c] * (1 - a) + arr[(j0 * RW + i1) * ch + c] * a) * (1 - b) + (arr[(j1 * RW + i0) * ch + c] * (1 - a) + arr[(j1 * RW + i1) * ch + c] * a) * b;
+}
+const RV = new Float64Array(2);
+/** The ground lowered along a river (a valley, gentler near the sea so a bed never drops below the sea's level) and under a lake (a basin below the sea). */
+function carve(P, x, y, z, h) {
+  rasterAt(P.riv.vl, 2, x, y, z, RV);
+  const v = RV[0], l = RV[1];
+  if (v > 0 && h > 0) h -= Math.min(0.034 * v, 0.6 * h);
+  if (l > 0) h += (-0.045 - h) * l;
+  return h;
+}
+/** Rivers and lakes of a living world: a flow down from high ground to the sea over a 384 x 192 map (depressions filled, lakes where deep), the big flows drawn as lines into a 1024 x 512 raster. P.riv = { vl: valley and lake carve, r: river share 0..255 for painting }. */
+function buildRivers(P) {
+  P.riv = null; // (while the heights are asked: no carve)
+  const N = HW * HH, h = new Float32Array(N), d = [0, 0, 0], s = P.seed;
+  const dirOf = (i, j) => { const lat = ((j + 0.5) / HH - 0.5) * Math.PI, lon = ((i + 0.5) / HW) * Math.PI * 2, cl = Math.cos(lat); return [cl * Math.cos(lon), Math.sin(lat), cl * Math.sin(lon)]; };
+  const wt = new Float32Array(N);
+  for (let j = 0; j < HH; j++) for (let i = 0; i < HW; i++) {
+    const dd = dirOf(i, j), k = j * HW + i; h[k] = terrainUnit(P, dd, false);
+    const lat = Math.abs(Math.asin(dd[1])) * 180 / Math.PI;
+    wt[k] = Math.max(0.12, (0.3 + 0.9 * Math.exp(-((lat / 16) ** 2)) + 0.7 * Math.exp(-(((lat - 52) / 15) ** 2)) - 0.45 * Math.exp(-(((lat - 27) / 8) ** 2))) * (0.55 + 0.9 * fbm3(dd[0] * 3 + 7, dd[1] * 3, dd[2] * 3, s + 41, 2)));
+  }
+  // priority flood from the sea: every land cell drains to the neighbor it was reached from; a depression is filled to its lowest rim
+  const lev = new Float32Array(N), down = new Int32Array(N).fill(-1), closed = new Uint8Array(N), ord = new Int32Array(N); let no = 0;
+  const heap = new Int32Array(N + 8); let hn = 0;
+  const less = (a, b) => lev[a] < lev[b], push = (k) => { let i = hn++; heap[i] = k; while (i > 0) { const p = (i - 1) >> 1; if (!less(heap[i], heap[p])) break; const t = heap[i]; heap[i] = heap[p]; heap[p] = t; i = p; } };
+  const pop = () => { const top = heap[0]; heap[0] = heap[--hn]; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < hn && less(heap[l], heap[m])) m = l; if (r < hn && less(heap[r], heap[m])) m = r; if (m === i) break; const t = heap[i]; heap[i] = heap[m]; heap[m] = t; i = m; } return top; };
+  const nb = (k, f) => { const i = k % HW, j = (k / HW) | 0; for (let dj = -1; dj <= 1; dj++) { const jj = j + dj; if (jj < 0 || jj >= HH) continue; for (let di = -1; di <= 1; di++) { if (!di && !dj) continue; f(jj * HW + ((i + di + HW) % HW)); } } };
+  for (let k = 0; k < N; k++) if (h[k] <= 0) { closed[k] = 1; lev[k] = 0; }
+  for (let k = 0; k < N; k++) if (closed[k]) { let edge = false; nb(k, (q) => { if (!closed[q]) edge = true; }); if (edge) push(k); }
+  if (hn === 0) { P.riv = { vl: new Float32Array(RW * RH * 2), r: new Uint8Array(RW * RH) }; return; }
+  while (hn) {
+    const c = pop(); ord[no++] = c;
+    nb(c, (q) => { if (closed[q]) return; closed[q] = 1; lev[q] = Math.max(h[q], lev[c] + 1e-6); down[q] = c; push(q); });
+  }
+  const acc = new Float32Array(N); for (let k = 0; k < N; k++) acc[k] = h[k] > 0 ? wt[k] : 0;
+  for (let t = no - 1; t >= 0; t--) { const k = ord[t], q = down[k]; if (q >= 0 && h[k] > 0) acc[q] += acc[k]; }
+  // lakes: flooded depressions deep enough, not at the coast and not high, the biggest few
+  const lakeId = new Int32Array(N).fill(-1), lakes = [];
+  for (let k = 0; k < N; k++) {
+    if (lakeId[k] >= 0 || h[k] <= 0 || lev[k] - h[k] < 0.022 || lev[k] > 0.4) continue;
+    const id = lakes.length, cells = [k], stack = [k]; lakeId[k] = id;
+    while (stack.length) { const c = stack.pop(); nb(c, (q) => { if (lakeId[q] < 0 && h[q] > 0 && lev[q] - h[q] >= 0.022 && Math.abs(lev[q] - lev[k]) < 0.02) { lakeId[q] = id; cells.push(q); stack.push(q); } }); }
+    lakes.push(cells);
+  }
+  lakes.sort((p, q) => q.length - p.length);
+  const nearSea = (k) => { let r = false; for (let dj = -3; dj <= 3 && !r; dj++) for (let di = -3; di <= 3; di++) { const jj = ((k / HW) | 0) + dj; if (jj < 0 || jj >= HH) continue; if (h[jj * HW + ((k % HW) + di + HW) % HW] <= 0) { r = true; break; } } return r; };
+  const vl = new Float32Array(RW * RH * 2), rv = new Uint8Array(RW * RH), V = new Float32Array(RW * RH), L = new Float32Array(RW * RH);
+  let nLake = 0;
+  for (const cells of lakes) {
+    if (nLake >= 9 || cells.length < 2 || cells.length > 900) continue;
+    if (cells.some((k) => { const lat = Math.abs(((((k / HW) | 0) + 0.5) / HH - 0.5)) * 180; return lat > 72 || nearSea(k); })) continue;
+    nLake++;
+    for (const k of cells) { const i = k % HW, j = (k / HW) | 0; for (let yy = Math.round(j * SY); yy < Math.round((j + 1) * SY); yy++) for (let xx = Math.round(i * SX); xx < Math.round((i + 1) * SX); xx++) L[yy * RW + xx] = 1; }
+  }
+  // rivers: from where the flow gathers to the sea, each cell's line to its downstream neighbor, bent a little, widening with the flow
+  let T = 0; { const land = []; for (let k = 0; k < N; k++) if (h[k] > 0) land.push(acc[k]); land.sort((p, q) => p - q); T = Math.max(25, land[Math.floor(land.length * 0.965)] || 25); }
+  const seg = (x0, y0, x1, y1, w, dep) => {
+    if (x1 - x0 > RW / 2) x1 -= RW; else if (x0 - x1 > RW / 2) x1 += RW;
+    const xa = Math.floor(Math.min(x0, x1) - w - 2), xb = Math.ceil(Math.max(x0, x1) + w + 2), ya = Math.max(0, Math.floor(Math.min(y0, y1) - w - 2)), yb = Math.min(RH - 1, Math.ceil(Math.max(y0, y1) + w + 2)), dx = x1 - x0, dy = y1 - y0, ll = dx * dx + dy * dy || 1;
+    for (let yy = ya; yy <= yb; yy++) for (let xx = xa; xx <= xb; xx++) {
+      const px = xx + 0.5, py = yy + 0.5; let t = ((px - x0) * dx + (py - y0) * dy) / ll; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const dist = Math.hypot(px - x0 - dx * t, py - y0 - dy * t), cov = Math.max(0, Math.min(1, w + 0.5 - dist)); if (cov <= 0) continue;
+      const o = yy * RW + ((xx % RW) + RW) % RW, v = Math.round(cov * 255); if (v > rv[o]) rv[o] = v; if (cov * dep > V[o]) V[o] = cov * dep;
+    }
+  };
+  for (let k = 0; k < N; k++) {
+    if (h[k] <= 0 || acc[k] < T || lakeId[k] >= 0) continue;
+    const q = down[k]; if (q < 0) continue;
+    const i = k % HW, j = (k / HW) | 0, lat = Math.abs(((j + 0.5) / HH - 0.5)) * 180; if (lat > 78) continue;
+    const i2 = q % HW, j2 = (q / HW) | 0, x0 = (i + 0.5) * SX, y0 = (j + 0.5) * SY; let x1 = (i2 + 0.5) * SX, y1 = (j2 + 0.5) * SY;
+    if (x1 - x0 > RW / 2) x1 -= RW; else if (x0 - x1 > RW / 2) x1 += RW;
+    const f = Math.log2(acc[k] / T), w = 0.35 + 0.3 * Math.min(4, f), dep = 0.45 + 0.14 * Math.min(4, f), nx = -(y1 - y0), ny = x1 - x0, jit = (hash(k, 3, s) - 0.5) * 0.8;
+    const mx = (x0 + x1) / 2 + nx * jit * 0.5, my = (y0 + y1) / 2 + ny * jit * 0.5;
+    seg(x0, y0, mx, my, w, dep); seg(mx, my, x1, y1, w, dep);
+  }
+  // the valley is wider and softer than the river: a blur of the line; the lake's edge softened too
+  const blur = (a, r, passes) => { const tmp = new Float32Array(RW * RH); for (let p = 0; p < passes; p++) { for (let j = 0; j < RH; j++) for (let i = 0; i < RW; i++) { let t = 0; for (let k = -r; k <= r; k++) t += a[j * RW + ((i + k + RW) % RW)]; tmp[j * RW + i] = t / (2 * r + 1); } for (let j = 0; j < RH; j++) for (let i = 0; i < RW; i++) { let t = 0; for (let k = -r; k <= r; k++) t += tmp[Math.max(0, Math.min(RH - 1, j + k)) * RW + i]; a[j * RW + i] = t / (2 * r + 1); } } };
+  blur(V, 2, 2); blur(L, 2, 2);
+  for (let o = 0; o < RW * RH; o++) { vl[o * 2] = Math.min(1, V[o] * 2.4); const l = clamp01((L[o] - 0.2) / 0.5); vl[o * 2 + 1] = l * l * (3 - 2 * l); }
+  P.riv = { vl, r: rv, lakes: nLake };
+}
+/** The river's share (0..1) and the lake's (0..1) at a unit direction of a living world, for painting the map and the ground (the river as a line of the drainage; the lake as the basin cut into the terrain). */
+export function riverAt(P, n) {
+  if (!P.living) return 0;
+  if (P.riv === undefined) buildRivers(P);
+  if (!P.riv) return 0;
+  rasterAt1(P.riv.r, n[0], n[1], n[2]);
+  return RV1;
+}
+let RV1 = 0;
+function rasterAt1(arr, x, y, z) {
+  let fu = Math.atan2(z, x) / (Math.PI * 2) * RW - 0.5; if (fu < 0) fu += RW;
+  let fv = rowOf(y); fv = fv < 0 ? 0 : fv > RH - 1 ? RH - 1 : fv;
+  const i0 = Math.floor(fu), j0 = Math.floor(fv), i1 = i0 + 1 >= RW ? 0 : i0 + 1, j1 = j0 + 1 >= RH ? RH - 1 : j0 + 1, a = fu - i0, b = fv - j0;
+  RV1 = ((arr[j0 * RW + i0] * (1 - a) + arr[j0 * RW + i1] * a) * (1 - b) + (arr[j1 * RW + i0] * (1 - a) + arr[j1 * RW + i1] * a) * b) / 255;
 }

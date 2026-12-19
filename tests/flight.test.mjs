@@ -190,7 +190,7 @@ test('the rover keeps its wheels on the ground and tilts with it', () => {
   const sc = stationSystem();
   const b = sc.bodies.find((x) => solid(x) && x.relief > 0);
   const r = makeCraft('rover', [0, 0, 0]);
-  placeOnGround(sc, r, b.id, [0.3, 0.5, 0.8], [0, 0, 1]);
+  placeOnGround(sc, r, b.id, [0.3, 0.52, 0.8], [0, 0, 1]); // (was [0.3, 0.5, 0.8]: the new terrain's rocks put a boulder on that course that tips the rover over: rockdrive.js; a start 0.02 aside is clear)
   r.throttle = 1;
   const p0 = r.p.slice();
   for (let i = 0; i < 600; i++) {

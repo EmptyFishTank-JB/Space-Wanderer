@@ -5,7 +5,7 @@
 // the world's surface and step as the eye moves, so the hills don't swim, and
 // each grid's rim is pinned to the coarser grid outside it, so there are no
 // cracks. Pure: no DOM.
-import { relief, standOf, wetAt, v3 } from './world3d.js';
+import { relief, standOf, wetAt, riverShare, v3 } from './world3d.js';
 import { mix, mul, clamp01, noise3, hash } from '../render/gfx.js';
 import { TEX_W, TEX_H, groundBiome } from '../render/celestial.js';
 
@@ -106,7 +106,11 @@ export function groundMemo(body, g, nearAlt) {
       if (ocean) { if (!(g.h[i] > 0)) sea[i] = 1; continue; } // (a water world's sea, but where its coast's islets stand out of it)
       const d = [g.dir[i * 3], g.dir[i * 3 + 1], g.dir[i * 3 + 2]];
       if (wetAt(body, d)) sea[i] = 1;
-      else if (alive && g.h[i] / (body.relief * 1.6 + 0.01) < 0.12 && Math.abs(noise3(d[0] * body.R / 3, d[1] * body.R / 3, d[2] * body.R / 3, 25) - 0.5) < 0.014) river[i] = 1; // (rivers winding through the low land)
+      else if (alive) { // rivers: a world with drainage (terrain.js) has its real ones, wobbled at the ground's own scale so the banks wind; else noise winding through the low land
+        const rs = riverShare(body, d);
+        if (rs >= 0) { if (rs + 0.35 * (noise3(d[0] * body.R / 1.2, d[1] * body.R / 1.2, d[2] * body.R / 1.2, 26) - 0.5) > 0.5) river[i] = 1; }
+        else if (g.h[i] / (body.relief * 1.6 + 0.01) < 0.12 && Math.abs(noise3(d[0] * body.R / 3, d[1] * body.R / 3, d[2] * body.R / 3, 25) - 0.5) < 0.014) river[i] = 1;
+      }
     }
   }
   return M;
@@ -121,7 +125,7 @@ export function groundColor(body, tex, g, M, nearAlt, i) {
   let fu = ((lon / (Math.PI * 2)) * TEX_W) % TEX_W; if (fu < 0) fu += TEX_W;
   const fv = Math.max(0, Math.min(TEX_H - 1, Math.round((lat / Math.PI + 0.5) * (TEX_H - 1))));
   const o3 = (fv * TEX_W + (fu | 0)) * 3;
-  const gb = tex.clim ? groundBiome(tex, fv * TEX_W + (fu | 0), g.h[i]) : null; // (a world with a climate: its biome at the ground's own height)
+  const gb = tex.clim ? groundBiome(tex, lat, lon, g.h[i]) : null; // (a world with a climate: its biome at the ground's own height)
   const base = gb || [tex.data[o3], tex.data[o3 + 1], tex.data[o3 + 2]];
   // the map's color, varied on the ground's own scales: patches, streaks, grit; lighter up high
   const hk = clamp01(0.5 + g.h[i] / (body.relief * 1.6 + 0.01));
