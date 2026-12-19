@@ -3,7 +3,7 @@
 import { W, H, hex, mix, mul, css, rect, px, glow, hash, strHash, fbm3, noise3, clamp01, line, text, GRAIN } from './gfx.js';
 import { registerSkyPick } from './picks.js';
 import { lookOf, lookKey, lookCraters, lookAir } from './looks.js';
-import { terrainFor, terrainUnit, reliefKmOf } from '../flight/terrain.js';
+import { terrainFor, terrainUnit, reliefKmOf, riverAt } from '../flight/terrain.js';
 
 export const FOV = 1.25; // horizontal field of view (radians)
 export const FOCAL = W / 2 / Math.tan(FOV / 2);
@@ -437,16 +437,23 @@ export function biomeColor(tc, rain) {
 }
 /** The name of the biome at a temperature (deg C) and rain (0..1). */
 export function biomeName(tc, rain) { const [i, ft] = bk(BT, tc), [j, fp] = bk(BP, rain); return BNAME[fp > 0.5 ? j + 1 : j][ft > 0.5 ? i + 1 : i]; }
+/** The mean temperature (deg C) of a living world, from its star's warmth: Earth's 288 K is 15 deg C. */
+export const meanTempC = (b) => Math.max(-20, Math.min(36, 15 + 0.5 * ((b.tempK || 288) - 288)));
+/** A slow wobble of the temperature over the globe (deg C, +-4), so the ice's edge and the snow line aren't ruled along a latitude. */
+const tWobble = (seed, x, y, z) => (fbm3(x * 2.4 + 3, y * 2.4, z * 2.4 - 1, seed + 71, 3) - 0.5) * 8;
+/** The ground's temperature (deg C) at a latitude (rad), at sea level, for a living world of mean temperature M deg C: flat across the tropics and falling steeply toward the poles (about -29 at the poles for 15 deg C, so the ice sits near 70 degrees; a cold world's caps reach lower, a warm one's have none). */
+export const tempAtLat = (M, lat) => (M + 14) - 58 * Math.sin(lat) ** 4;
+const LAPSE = 6.5 * 0.8; // deg C per km of height
 /** A world's climate on its map (TEX_W x TEX_H, row 0 the south pole): { h (heights, relief units), tc (deg C at the ground), rain (0..1) }, from its plates' heights, its latitude and star, and winds that carry the sea's water over the land and drop it on the windward slopes. */
 export function climateMap(b, P) {
   const N = TEX_W * TEX_H, h = new Float32Array(N), tc = new Float32Array(N), rain = new Float32Array(N), relKm = reliefKmOf(b), living = b.type === 'earth_like';
-  const T0 = living ? Math.max(10, Math.min(26, 17 + 0.5 * ((b.tempK || 288) - 288))) : (b.tempK || 270) - 273.15, thick = b.atmosphere === 'thick' || b.atmosphere === 'crushing';
+  const M = meanTempC(b), T0 = living ? M : (b.tempK || 270) - 273.15, thick = b.atmosphere === 'thick' || b.atmosphere === 'crushing';
   for (let j = 0; j < TEX_H; j++) {
     const lat = (j / (TEX_H - 1) - 0.5) * Math.PI, cl = Math.cos(lat), sl = Math.sin(lat);
     for (let i = 0; i < TEX_W; i++) {
       const lon = (i / TEX_W) * Math.PI * 2, k = j * TEX_W + i;
       h[k] = terrainUnit(P, [cl * Math.cos(lon), sl, cl * Math.sin(lon)], false);
-      tc[k] = T0 + (living ? 18 : thick ? 15 : 28) * (1 - 3 * sl * sl) * (thick ? 1 : 0.9) - 6.5 * Math.max(0, h[k] - 0.04) * relKm * 0.55;
+      tc[k] = (living ? tempAtLat(M, lat) + tWobble(P.seed, cl * Math.cos(lon), sl, cl * Math.sin(lon)) : T0 + (thick ? 15 : 28) * (1 - 3 * sl * sl) * (thick ? 1 : 0.9)) - LAPSE * Math.max(0, h[k] - 0.04) * relKm;
     }
   }
   if (living) {
@@ -461,17 +468,37 @@ export function climateMap(b, P) {
       }
     }
   }
-  return { h, tc, rain, relKm };
+  if (living) { // (the rain smoothed over the land: the winds' steps shouldn't show as squares)
+    const tmp = new Float32Array(N);
+    for (let pass = 0; pass < 2; pass++) {
+      for (let j = 0; j < TEX_H; j++) for (let i = 0; i < TEX_W; i++) {
+        const k = j * TEX_W + i; if (h[k] < 0) { tmp[k] = 0; continue; }
+        let sw = 0, sr = 0;
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const jj = j + dj; if (jj < 0 || jj >= TEX_H) continue; const q = jj * TEX_W + ((i + di + TEX_W) % TEX_W); if (h[q] < 0) continue; const w = (di ? 1 : 2) * (dj ? 1 : 2); sw += w; sr += w * rain[q]; }
+        tmp[k] = sr / sw;
+      }
+      rain.set(tmp);
+    }
+  }
+  return { h, tc, rain, relKm, M: living ? M : null, seed: P.seed };
 }
 const smooth01 = (a, b2, v) => { const t = clamp01((v - a) / (b2 - a)); return t * t * (3 - 2 * t); };
 const living0 = (b) => b.type === 'earth_like';
-/** The land's color at a map texel (index k) for ground at hKm above the sea: the biome again at the ground's own height (so snow lines and valleys follow the relief), or null where the map has no climate. */
-export function groundBiome(tex, k, hKm) {
+const SNOW = [238, 241, 246];
+/** Snow over a land color at a temperature (deg C, at the ground's own height): the peaks above the snow line and the polar ground, less where it's dry or steep rock. */
+function snowOver(c, tc, rain, steep) { const k = smooth01(-3, -11, tc) * (0.45 + 0.55 * clamp01(rain * 2.2 + 0.1)) * (1 - 0.7 * steep); return k > 0.01 ? mix(c, SNOW, k) : c; }
+/** The land's color at a latitude and longitude (rad) for ground hKm above the sea: the climate fields sampled smoothly (the rain bilinear over the map's land texels, the temperature from the latitude itself) and the biome again at the ground's own height, so colors blend and the snow line follows the relief; null where the map has no climate. */
+export function groundBiome(tex, lat, lon, hKm, steep = 0) {
   const C = tex && tex.clim;
-  if (!C || !tex.sea || tex.sea[k] === 1) return null;
-  const dh = hKm - Math.max(0, C.h[k]) * C.relKm, tc = C.tc[k] - 6.5 * 0.55 * dh;
-  const c = biomeColor(tc, C.rain[k]);
-  return mix(c, [128, 116, 104], clamp01((hKm / C.relKm - 0.5) * 2.2) * (tc > -4 ? 0.7 : 0.2));
+  if (!C || !tex.sea) return null;
+  let fu = (lon / (Math.PI * 2)) * TEX_W - 0.5; fu = ((fu % TEX_W) + TEX_W) % TEX_W;
+  const fv = Math.max(0, Math.min(TEX_H - 1, (lat / Math.PI + 0.5) * (TEX_H - 1))), i0 = Math.floor(fu), j0 = Math.min(TEX_H - 2, Math.floor(fv)), a = fu - i0, b2 = fv - j0, i1 = (i0 + 1) % TEX_W;
+  let sw = 0, sr = 0;
+  for (let q = 0; q < 4; q++) { const k = (j0 + (q >> 1)) * TEX_W + (q & 1 ? i1 : i0), w = ((q & 1) ? a : 1 - a) * ((q >> 1) ? b2 : 1 - b2) * (C.h[k] >= 0 ? 1 : 0.02); sw += w; sr += w * C.rain[k]; }
+  const rain = sw > 0 ? sr / sw : 0, cl = Math.cos(lat), tc = (C.M != null ? tempAtLat(C.M, lat) + tWobble(C.seed, cl * Math.cos(lon), Math.sin(lat), cl * Math.sin(lon)) : 15) - LAPSE * Math.max(0, hKm - 0.04 * C.relKm);
+  let c = biomeColor(tc, rain);
+  c = mix(c, [128, 116, 104], clamp01((hKm / C.relKm - 0.5) * 2.2) * (tc > -4 ? 0.7 : 0.2));
+  return snowOver(c, tc, rain, steep);
 }
 /** A generated world's face from its plates: land by biome on a living one (its rain and cold from latitude, height and winds), mineral highlands and dark basins on a barren one. */
 function plateTexture(b, s, P, sysSeed) {
@@ -484,17 +511,20 @@ function plateTexture(b, s, P, sysSeed) {
       const gx = u - C.h[j * TEX_W + (i + 1) % TEX_W], gy = u - C.h[Math.min(TEX_H - 1, j + 1) * TEX_W + i], steep = clamp01(Math.hypot(gx, gy) * 7 - 0.15);
       let c;
       if (living) {
-        if (u < 0) { c = mix(pal.ocean, pal.shallow, clamp01(1 + u * 5) ** 2); if (C.tc[k] < -8) c = mix(c, pal.ice, clamp01((-8 - C.tc[k]) / 6)); sea[k] = 1; }
+        if (u < 0) { c = mix(pal.ocean, pal.shallow, clamp01(1 + u * 5) ** 2); if (C.tc[k] < -7) c = mix(c, pal.ice, clamp01((-7 - C.tc[k]) / 9)); sea[k] = 1; } // (sea ice only where the sea is frozen: the poles)
         else {
           c = biomeColor(C.tc[k], C.rain[k]);
           c = mix(c, [128, 116, 104], clamp01((u - 0.5) * 2.2) * (C.tc[k] > -4 ? 0.7 : 0.2)); // alpine rock above the trees
           if (u < 0.012 && C.tc[k] > 0) c = mix(c, [206, 190, 146], 0.7); // beach
           c = mix(c, [118, 108, 98], steep * 0.8 * (u > 0.2 ? 1 : 0.5));
+          c = snowOver(c, C.tc[k], C.rain[k], steep); // (snow on the peaks above the snow line, apart from the polar ice)
+          const rv = riverAt(P, [x, y, z]); if (rv > 0.08 && C.tc[k] > -8) c = mix(c, [64, 112, 158], Math.min(1, rv * 1.2) * 0.85); // (rivers)
           c = mul(c, 0.9 + 0.2 * fbm3(x * 14, y * 14, z * 14, s + 3, 3));
         }
       } else {
-        const v = fbm3(x * 9, y * 9, z * 9, s + 4, 3), t = clamp01(0.15 + 0.7 * smooth01(-0.08, 0.1, u) + (b.type === 'icy' ? 0 : steep * 0.2) + u * 0.2);
-        c = mix(pal.dark, pal.base, t); c = mul(c, 0.86 + 0.28 * v);
+        const v = fbm3(x * 9, y * 9, z * 9, s + 4, 3), t = clamp01(0.12 + 0.5 * smooth01(-0.2, 0.3, u) + 0.3 * smooth01(0.3, 0.9, u) + (b.type === 'icy' ? 0 : steep * 0.2) + (fbm3(x * 2.2 + 5, y * 2.2, z * 2.2, s + 61, 3) - 0.5) * 0.35);
+        const dxh = C.h[j * TEX_W + (i + 1) % TEX_W] - C.h[j * TEX_W + (i + TEX_W - 1) % TEX_W], dyh = C.h[Math.min(TEX_H - 1, j + 1) * TEX_W + i] - C.h[Math.max(0, j - 1) * TEX_W + i];
+        c = mix(pal.dark, pal.base, t); c = mul(c, (0.86 + 0.28 * v) * Math.max(0.72, Math.min(1.28, 1 + (dxh - dyh) * 1.6))); // (a little relief shading baked in, so ranges and basins read from orbit)
         if (b.type === 'icy') { if (steep > 0.5) c = mix(c, pal.dark, 0.5); } else c = [c[0] * (1 + 0.1 * (v - 0.5)), c[1], c[2] * (1 - 0.1 * (v - 0.5))];
         for (const { c: cs, rad } of spots) { const rim = 1 - (x * cs[0] + y * cs[1] + z * cs[2]); if (rim < rad * rad * 0.5) c = mul(c, rim < rad * rad * 0.35 ? 0.82 : 1.12); }
       }

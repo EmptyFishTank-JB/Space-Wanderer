@@ -11,7 +11,7 @@ const dir = (lat, lon) => [Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.co
 test('plates are cached per world and deterministic from the seed', () => {
   const a = terrainFor(body('t1'), 'sysA'), b = terrainFor(body('t1'), 'sysA'), c = terrainFor(body('t2'), 'sysA');
   assert.equal(a, b, 'cached');
-  assert.ok(a.plates.length >= 8 && a.plates.length <= 24);
+  assert.ok(a.plates.length >= 8 && a.plates.length <= 28); // (was 24: the generator now seeds up to 28 plates on big worlds, for smaller continents and more of them)
   assert.ok(a.plates.some((p) => p.cont) && a.plates.some((p) => !p.cont));
   assert.notDeepEqual(a.plates.map((p) => p.c), c.plates.map((p) => p.c));
   assert.equal(terrainUnit(a, dir(0.3, 1.1)), terrainUnit(b, dir(0.3, 1.1)));

@@ -16,7 +16,7 @@ import { bodyTexture, TEX_W, TEX_H, craterSpots } from '../render/celestial.js';
 import { coastDry, coastBedAt } from './coast.js';
 import { oceanSite } from './oceanstation.js';
 import { cityRadiusKm } from '../city/gen.js';
-import { terrainFor, terrainUnit } from './terrain.js';
+import { riverAt, terrainFor, terrainUnit } from './terrain.js';
 
 // ───────── vectors ─────────
 export const v3 = {
@@ -288,6 +288,8 @@ export function wetAt(body, n) {
   if (tex.sea) return tex.sea[k / 3] === 1; // (a world drawn from a map: the map's own seas, Earth's)
   return tex.data[k + 2] > tex.data[k] * 1.6 && tex.data[k + 2] > tex.data[k + 1] * 1.08;
 }
+/** How much of a river a body-fixed direction is on, 0..1, from the world's drainage (terrain.js); -1 where the world has none (no plates, or no rivers: use the noise's). */
+export function riverShare(body, n) { const P = terrainOf(body); return P && P.living && body.seas ? riverAt(P, tdir(body, n)) : -1; }
 export function relief(body, n) { return reliefOver(body, n, body.flats); }
 /** The ground's height with only the given flats leveled in (a settlement's own height is taken over the ones laid before it). */
 function reliefOver(body, n, flats) {
