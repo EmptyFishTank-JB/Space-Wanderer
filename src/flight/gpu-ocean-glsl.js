@@ -275,6 +275,8 @@ vec4 waterBody(float depthM, float cv, float cs, float rock) {
   }
   return vec4(out3, all > 0.0 ? bed / all : 0.0);
 }
+// (the ball's fine map sets this: the water's depth from the fine heights, so a shore the map draws sharp shoals as it does: min'd with the coarse map's; -1 for none)
+float HID = -1.0;
 float depthAt(float fu, float fv) {
   if (fu < 0.0 || fu >= TEX_W) fu -= TEX_W * floor(fu / TEX_W);
   fv = clamp(fv, 0.0, TEX_H - 1.001);
@@ -346,7 +348,9 @@ vec3 seaFar(vec3 t, float fu, float fv, vec3 v, vec3 L, float footM, float cloud
   float mu = -dot(v, t);
   if (mu < 0.001) mu = 0.001;
   float n2 = WATER_N * WATER_N, cv = sqrt(max(0.0, 1.0 - (1.0 - mu * mu) / n2)), cs = sqrt(max(0.0, 1.0 - (1.0 - lam * lam) / n2));
-  vec4 wb = waterBody(depthAt(fu, fv), cv, cs, 0.35);
+  float dm = depthAt(fu, fv);
+  if (HID >= 0.0) dm = min(dm, HID);
+  vec4 wb = waterBody(dm, cv, cs, 0.35);
   vec3 W = wb.xyz * waterMottle(fu, fv, footM);
   float cl0 = 0.0, lit = 1.0;
   if ((FLAGS & (CLOUDS | CUMULUS | STORM)) != 0) {
@@ -389,6 +393,43 @@ vec3 faceAt(int i, int j) { return floor(texelFetch(uFace, ivec2(i, j), 0).rgb *
 `;
 
 export const OCEAN_FS = OCEAN_LIB + `
+// the fine map of a plate world (celestial.js plateHiGen: 1024 x 512, RGBA8: its color, its height as a code in alpha, 128 the sea's level, 1000 to the relief unit), read with the card's own
+// filtering. uHiK: x 1 where the world has one, y the terrain's seed, z its roughness's factor, w its relief in meters
+uniform sampler2D uHi;
+uniform vec4 uHiK;
+const float HIWF = 1024.0, HIHF = 512.0;
+float hiHeight(vec2 st) { return (textureLod(uHi, st, 0.0).a * 255.0 - 128.0) / 1000.0; }
+float fbmg(vec3 p, int s, int oct) {
+  float a = 0.5, f = 1.0, v = 0.0, n = 0.0;
+  for (int i = 0; i < 3; i++) { if (i >= oct) break; v += a * noise3(p * f, s + i * 31); n += a; a *= 0.5; f *= 2.03; }
+  return v / n;
+}
+// a point's color from the fine map, and how much of it is water: the coast is where the filtered height crosses the sea's level (a contour, sharp and smooth at any zoom), the ground's own fine terms
+// (terrain.js shape: the folded noises, as many octaves as a pixel can show) added where the shore is, so it falls where relief() puts it. c: out, the color; HID is set for the water's depth.
+float hiWorld(vec3 bp, float t, float a, float F, out vec3 c) {
+  float lat = asin(clamp(bp.z, -1.0, 1.0)), lon = atan(bp.y, bp.x);
+  float x = lon / TAU; if (x < 0.0) x += 1.0;
+  vec2 st = vec2(x + 0.5 / HIWF, ((lat / PI + 0.5) * (HIHF - 1.0) + 0.5) / HIHF);
+  float foot = t * sqrt(a) / F, footTex = foot * HIWF / TAU;
+  float lod = max(0.0, log2(max(footTex * 0.7, 1.0)));
+  vec4 s0 = textureLod(uHi, st, lod);
+  c = s0.rgb * 255.0;
+  float dl = clamp(footTex * 0.7, 0.05, 1.5);
+  float u0 = (s0.a * 255.0 - 128.0) / 1000.0, ux = hiHeight(st + vec2(dl / HIWF, 0.0)), uy = hiHeight(st + vec2(0.0, dl / HIHF));
+  float gr = abs(ux - u0) + abs(uy - u0), u = u0;
+  if (abs(u0) < 0.16) {
+    vec3 T = vec3(bp.x, bp.z, bp.y);
+    int sd = int(uHiK.y);
+    float kM = clamp((1.0 / 40.0) / (foot * 1.5) - 1.0, 0.0, 1.0), kR = clamp((1.0 / 300.0) / (foot * 1.5) - 1.0, 0.0, 1.0), kH = clamp((1.0 / 2500.0) / (foot * 1.5) - 1.0, 0.0, 1.0);
+    float mid = (fbmg(T * 40.0, sd + 5, 3) - 0.5) * kM;
+    float ridge = mix(0.28, 0.5 - abs(fbmg(T * 300.0, sd + 7, 3) - 0.5) * 2.0, kR);
+    float hill = kH > 0.0 ? (fbmg(T * 2500.0, sd + 9, 2) - 0.5) * kH : 0.0;
+    float rough = (0.32 + 0.68 * clamp((u0 - 0.02) / 0.5, 0.0, 1.0)) * uHiK.z;
+    u += rough * (mid * 0.3 + ridge * 0.24 * (0.5 + max(0.0, mid) * 3.0) + hill * 0.08);
+  }
+  HID = max(0.0, -u) * uHiK.w;
+  return clamp(0.5 - u / max(gr, 0.0015), 0.0, 1.0);
+}
 // the world's pixel (render.js sphereFill, the seaS branch): bp its point turned with it, nn the same from the eye's axes,
 // d the pixel's ray (1, dx, dy), mu the cosine to the eye, t how far along the ray (in its radius), a |d|^2, F the focal length
 vec3 worldColor(vec3 bp, vec3 nn, vec3 d, float mu, float t, float a, float F) {
@@ -401,12 +442,13 @@ vec3 worldColor(vec3 bp, vec3 nn, vec3 d, float mu, float t, float a, float F) {
   int i0 = min(int(fu), TEX_WI - 1), j0 = int(fv), i1 = (i0 + 1) % TEX_WI, j1 = min(j0 + 1, TEX_HI - 1);
   float wu = fu - float(i0), wv = fv - float(j0);
   vec3 c = (faceAt(i0, j0) * (1.0 - wu) + faceAt(i1, j0) * wu) * (1.0 - wv) + (faceAt(i0, j1) * (1.0 - wu) + faceAt(i1, j1) * wu) * wv;
+  float wf = wetFrac(fu, fv);
+  if (uHiK.x > 0.5) wf = hiWorld(bp, t, a, F, c);
   vec3 Ld = uO[6].xyz;
   float lam = dot(nn, Ld);
   float il = 1.0 / sqrt(a);
   vec3 w = vec3(dot(d, uO[3].xyz), dot(d, uO[4].xyz), dot(d, uO[5].xyz)) * il;
   float footM = (t * R * 1000.0 * sqrt(a)) / F;
-  float wf = wetFrac(fu, fv);
   float ca = (FLAGS & (CLOUDS | CUMULUS | STORM)) != 0 ? cloudSheet(bp, fu, fv, w, footM) : 0.0;
   float sh = 0.03 + lsSunSoft(lam);
   vec3 CC = uO[9].xyz;

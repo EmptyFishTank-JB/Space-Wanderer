@@ -16,9 +16,10 @@ import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { OCEAN_VS, OCEAN_FS } from './gpu-ocean-glsl.js';
 import { packOcean, packOceanAux, packDepth, packDetail, packTables, stormOf, OCEAN_FLOATS, COST_OCEAN, TAB, DETAIL_N, OFLAG } from './gpu-ocean.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
+import { terrainFor, reliefKmOf } from './terrain.js';
 
 /** The shader's samplers and the units they're bound to (each draw binds them afresh: the other drawers use the same units). */
-export const SAMPLERS = { uBase: 0, uBaseZ: 1, uFace: 2, uAux: 3, uDepth: 4, uDetail: 5, uTab: 6, uStorm: 7 };
+export const SAMPLERS = { uBase: 0, uBaseZ: 1, uFace: 2, uAux: 3, uDepth: 4, uDetail: 5, uTab: 6, uStorm: 7, uHi: 8 };
 /** How many worlds' maps the card keeps at once (a frame with two or three water worlds loses none). */
 const SLOTS = 3;
 /** Three failures running and the card's water worlds are the processor's until a reload (the other drawers' counts are their own). */
@@ -45,6 +46,7 @@ export class GpuOcean {
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the ocean's shader: ${gl.getProgramInfoLog(p)}`);
     gl.useProgram(p);
+    this.locHiK = gl.getUniformLocation(p, 'uHiK');
     for (const [name, unit] of Object.entries(SAMPLERS)) gl.uniform1i(gl.getUniformLocation(p, name), unit);
     gl.uniformBlockBinding(p, gl.getUniformBlockIndex(p, 'Ocean'), 3);
     this.vao = gl.createVertexArray();
@@ -62,6 +64,27 @@ export class GpuOcean {
     this.up(SAMPLERS.uStorm, this.storm, G.nx, G.ny, gl.RED, gl.FLOAT, G.data);
     this.slots = new Map(); // a world's texture → { face, aux, depth, used }
     this.stamp = 0;
+  }
+  /** A plate world's fine map (celestial.js plateHiGen's { w, h, rgba }) on the card: RGBA8, mipmapped, linear in both ways, wrapping round the world (S) and clamped at the poles (T). */
+  hiTable(hi) {
+    const gl = this.gl, t = gl.createTexture(), levels = Math.floor(Math.log2(Math.max(hi.w, hi.h))) + 1;
+    gl.activeTexture(gl.TEXTURE0 + SAMPLERS.uHi);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA8, hi.w, hi.h);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, hi.w, hi.h, gl.RGBA, gl.UNSIGNED_BYTE, hi.rgba);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    return t;
+  }
+  /** A 1 x 1 map for the fine map's unit where a world has none (the shader never reads it then). */
+  blankHi() {
+    if (this.blankH) return this.blankH;
+    const gl = this.gl, t = (this.blankH = gl.createTexture());
+    gl.activeTexture(gl.TEXTURE0 + SAMPLERS.uHi);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 1, 1);
+    this.nearest();
+    return t;
   }
   /** A texture on its unit, read texel by texel. */
   table(unit, fmt, w, h) {
@@ -90,7 +113,7 @@ export class GpuOcean {
       if (this.slots.size >= SLOTS) {
         let old = null;
         for (const [t, v] of this.slots) if (v.used !== stamp && (!old || v.used < old[1].used)) old = [t, v];
-        for (const k of ['face', 'aux', 'depth']) gl.deleteTexture(old[1][k]);
+        for (const k of ['face', 'aux', 'depth', 'hi']) if (old[1][k]) gl.deleteTexture(old[1][k]);
         this.slots.delete(old[0]);
       }
       const P = packOceanAux(tex, S.b), D = packDepth(S.b, tex);
@@ -101,8 +124,14 @@ export class GpuOcean {
       this.slots.set(tex, s);
     }
     s.used = stamp;
+    // (the fine map of a plate world (celestial.js plateHiGen), 1024 x 512 with mips, sent when it's been built and let go of when the world gives it up)
+    const hi = tex.hi || null;
+    if (hi && s.hiSrc !== hi) {
+      if (s.hi) gl.deleteTexture(s.hi);
+      s.hi = this.hiTable(hi); s.hiSrc = hi;
+    } else if (!hi && s.hi) { gl.deleteTexture(s.hi); s.hi = null; s.hiSrc = null; }
     // (this world's on its units, with the shared tables)
-    for (const [unit, t] of [[SAMPLERS.uFace, s.face], [SAMPLERS.uAux, s.aux], [SAMPLERS.uDepth, s.depth], [SAMPLERS.uDetail, this.detail], [SAMPLERS.uTab, this.tab], [SAMPLERS.uStorm, this.storm]]) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); }
+    for (const [unit, t] of [[SAMPLERS.uFace, s.face], [SAMPLERS.uAux, s.aux], [SAMPLERS.uDepth, s.depth], [SAMPLERS.uDetail, this.detail], [SAMPLERS.uTab, this.tab], [SAMPLERS.uStorm, this.storm], [SAMPLERS.uHi, s.hi || this.blankHi()]]) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); }
   }
   /**
    * A water world (gpu-ocean.js planOcean's run) drawn into the raster R: true once it's in; false, with R untouched, where
@@ -132,6 +161,7 @@ export class GpuOcean {
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.block);
     F.begin(run.box, { c: SAMPLERS.uBase, z: SAMPLERS.uBaseZ }, R);
     gl.useProgram(this.prog);
+    if (this.locHiK) { const hk = run.warm ? null : this.hiK(run.S); gl.uniform4f(this.locHiK, hk ? 1 : 0, hk ? hk[0] : 0, hk ? hk[1] : 1, hk ? hk[2] : 0); }
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 3, this.ubo);
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -141,11 +171,17 @@ export class GpuOcean {
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing a water world`);
     return true;
   }
+  /** What the shader needs about a world's fine map beyond the texels: [the terrain's seed, its roughness's factor, its relief in meters], or null where the world has none. */
+  hiK(S) {
+    if (!S.tex || !S.tex.hi) return null;
+    const P = terrainFor(S.b.b, S.b.texSeed);
+    return P ? [P.seed, P.icy ? 0.7 : 1, reliefKmOf(S.b.b) * 1000] : null;
+  }
   /** The warm-up's: the shared tables on their units and a map of zeros on the world's (the shader reads none of it). */
   warmBinds() {
     const gl = this.gl;
     if (!this.blank) this.blank = { face: this.table(SAMPLERS.uFace, gl.RGBA8, TEX_W, TEX_H), aux: this.table(SAMPLERS.uAux, gl.RGBA8, TEX_W, TEX_H), depth: this.table(SAMPLERS.uDepth, gl.R32F, TEX_W, TEX_H) };
-    for (const [unit, t] of [[SAMPLERS.uFace, this.blank.face], [SAMPLERS.uAux, this.blank.aux], [SAMPLERS.uDepth, this.blank.depth], [SAMPLERS.uDetail, this.detail], [SAMPLERS.uTab, this.tab], [SAMPLERS.uStorm, this.storm]]) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); }
+    for (const [unit, t] of [[SAMPLERS.uFace, this.blank.face], [SAMPLERS.uAux, this.blank.aux], [SAMPLERS.uDepth, this.blank.depth], [SAMPLERS.uDetail, this.detail], [SAMPLERS.uTab, this.tab], [SAMPLERS.uStorm, this.storm], [SAMPLERS.uHi, this.blankHi()]]) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); }
   }
   /**
    * The shader built and tried (the first draw is when a browser really builds it): one pixel drawn with nothing for a world

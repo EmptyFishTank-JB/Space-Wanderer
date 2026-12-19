@@ -343,8 +343,8 @@ test("the shader's text: its version first, its precisions, no discard, one Run 
   assert.match(WORLDS_FS, /layout\(std140\) uniform Run \{ vec4 uView; vec4 uE\[MAX_E \* ENTRY\]; \};/);
   const samplers = [...WORLDS_FS.matchAll(/^uniform\s+(?:highp\s+)?(sampler\w+)\s+(\w+);/gm)].map((m) => m[2]).sort();
   assert.deepEqual(samplers, Object.keys(SAMPLERS).sort());
-  assert.deepEqual(Object.values(SAMPLERS).sort(), [0, 1, 2, 3], 'a unit each');
-  assert.equal([...WORLDS_FS.matchAll(/^uniform\s/gm)].length, 4, 'no loose uniforms but the samplers');
+  assert.deepEqual(Object.values(SAMPLERS).sort(), [0, 1, 2, 3, 4], 'a unit each'); // (4: uHi, the fine map of a plate world's ball: world-prep round)
+  assert.equal([...WORLDS_FS.matchAll(/^uniform\s/gm)].length, 5, 'no loose uniforms but the samplers'); // (5: with uHi)
   assert.match(WORLDS_FS, /layout\(location = 0\) out vec4 oColor;/);
   assert.match(WORLDS_FS, /layout\(location = 1\) out vec4 oDepth;/);
 });

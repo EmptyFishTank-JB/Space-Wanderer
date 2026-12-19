@@ -11,6 +11,8 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'worlds', 'orbit')));
 const WORLDS = opt('--worlds', 'earth1:mw1:-1.-7.3.2:p4,earth2:mw1:6.-4.6.4:p2,rocky1:mw1:4.-7.1.3:p1').split(',').map((s) => { const [name, ...r] = s.split(':'); return { name, body: r.pop(), system: r.join(':') }; });
+const TIME = args.includes('--time'); // (--time: also the card's ball pass in ms a frame at each distance, wrapped round the drawers' draw())
+const SOFT = args.includes('--software'); // (--software: the processor's renderer instead of the card's)
 const CLEAR = args.includes('--clear'); // (--clear: the cloud layer left off the map as the page loads it, to see the ground)
 const ALTS = opt('--alts', 'far:1.8,mid:0.5,near:0.03').split(',').map((s) => { const [n, v] = s.split(':'); return { n, v: +v }; }); // (altitude in radii)
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/json' };
@@ -57,13 +59,30 @@ const put = (BODY, alt, lat) => p.evaluate(async ([BODY, alt, lat]) => {
 }, [BODY, alt, lat]);
 try {
   for (const w of WORLDS) {
-    await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${w.system}`);
+    await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${w.system}${SOFT ? '' : '&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1'}`);
     await p.waitForFunction(() => window.__pilot && window.__pilot.session && window.__pilot.session.scene, null, { timeout: 90000 });
     await p.waitForTimeout(2500);
     await p.evaluate(() => window.__pilot.devOcean({ mode: 'ground' }));
+    await p.evaluate(async () => { try { const P = await import('/src/flight/world-prep.js'); P.PREP.budgetMs = 40; P.PREP.nearK = 1; } catch { /* (before world-prep.js) */ } }); // (a software card draws a frame in a third of a second: the worlds' maps are made between frames, so give the slices room)
     for (const a of ALTS) {
       const r = await put(w.body, a.v, 0.35);
+      // (wait for the fine map of the world, made in slices between frames: world-prep.js)
+      await p.waitForFunction(async ([BODY]) => { let P; try { P = await import('/src/flight/world-prep.js'); } catch { return true; } const sc = window.__pilot.session.scene, b = sc.byId[BODY]; return P.prepState(b).hi || (b.b.type === 'gas_giant'); }, [w.body], { timeout: 120000, polling: 500 }).catch(() => console.log('no fine map for', w.body));
       await p.waitForTimeout(2200);
+      if (TIME) {
+        const T = await p.evaluate(async () => {
+          const O = await import('/src/flight/gpu-ocean-draw.js'), Wd = await import('/src/flight/gpu-worlds-draw.js'), out = {};
+          for (const [name, d] of [['ocean', O.gpuOceanReal()], ['worlds', Wd.gpuWorlds && Wd.gpuWorlds()]]) {
+            if (!d || !d.draw) continue;
+            if (!d._t) { const f = d.draw.bind(d); d._t = { n: 0, ms: 0 }; d.draw = (...a) => { const t0 = performance.now(); const r = f(...a); d._t.n++; d._t.ms += performance.now() - t0; return r; }; }
+            d._t.n = 0; d._t.ms = 0;
+          }
+          await new Promise((ok) => setTimeout(ok, 3500));
+          for (const [name, d] of [['ocean', O.gpuOceanReal()], ['worlds', Wd.gpuWorlds && Wd.gpuWorlds()]]) if (d && d._t) out[name] = { frames: d._t.n, ms: d._t.n ? +(d._t.ms / d._t.n).toFixed(2) : 0 };
+          return out;
+        });
+        console.log(`ball pass ${w.name} ${a.n}: ${JSON.stringify(T)}`);
+      }
       const file = path.join(OUT, `${w.name}-${a.n}${CLEAR ? '-clear' : ''}.png`); await p.screenshot({ path: file }); console.log(path.relative(ROOT, file), JSON.stringify(r));
     }
   }

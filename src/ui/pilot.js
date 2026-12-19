@@ -126,6 +126,7 @@ import { rendererNote } from '../render/gpu/choose.js';
 import { gpuFrameWanted, gpuTrackWanted, gpuSeaWanted, gpuGroundWanted, gpuFxWanted, frameState } from '../render/gpu/context.js';
 import { drawBehind } from '../render/hold.js';
 import { GraphicsRenderer } from '../flight/render-post.js';
+import { prepTick, enableWorldPrep } from '../flight/world-prep.js';
 import { say } from '../aliens/speech.js';
 import { heard, buyParley, PARLEY } from '../aliens/tongue.js';
 import { crewBoard, hire, dismiss, aboard, crewEffects, takeShare, CREW_ROLES, MAX_CREW, BERTHS } from '../flight/crew.js';
@@ -218,6 +219,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   const profile = loadProfile(storage);
   // (a record with the old galaxy's systems in it, as an imported file's: made whole in the Milky Way as a moved career is)
   if (moveProfile(profile, () => startPort(data.space))) { if (game) saveProfile(profile, storage); if (game) movedNote = MOVED_NOTICE; }
+  enableWorldPrep(); // (plate worlds' maps are built between frames; a cheap stand-in till then: world-prep.js)
   let session = null, flying = null, toast = null, helpUntil = 0, showOrbits = true, panel = null, savedAt = 0;
   const keys = new Set();
   const stick = [0, 0];
@@ -2447,6 +2449,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const jt = session.ship.jumpTo;
     if (jt && !jt.dir) { const st = neighbors(session.seed, sc.sys.pos, jumpRange() + 2, data.space).find((x) => x.id === jt.id); if (st) jt.dir = sysDir(sc.sys, jumpDir(sc.sys.pos, st.pos)); }
     advance(sc, session.mt0 + session.t);
+    { const c0 = (flying && session[flying]) || session.ship; if (c0) prepTick(sc, W(c0).p, dt, { targetId: session.target }); } // (worlds' ground and maps made ready in slices as they're approached: world-prep.js)
     // the weather clock (giantflow.js): a giant's clouds run up to 1200 times faster than life seen from afar and at
     // life's own pace low over them, by how high you are over the nearest giant; what they've gained on the mission's
     // time is kept with the flight (and saved), and the scene carries it for the renderer
@@ -5996,6 +5999,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   function fcamStep(dt) {
     const fc = session.fcam, c = session[fc.kind];
     if (!c) return leaveFreeCam();
+    prepTick(session.scene, fc.p, dt, { targetId: session.target });
     const cl = (v) => Math.max(-1, Math.min(1, v));
     const kh = (id) => keysOf(id).some((n) => n && keys.has(n)), kv = (plus, minus) => (kh(plus) ? 1 : 0) - (kh(minus) ? 1 : 0);
     const A = (id) => caxis(id), H = (id) => cheld(id) || kh(id);
