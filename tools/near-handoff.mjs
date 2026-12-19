@@ -155,7 +155,7 @@ try {
   for (const w of WORLDS) {
     const rows = [];
     for (const look of LOOKS) {
-      await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${w.system}&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1${look === 'old' ? '&nearair=0' : ''}`);
+      await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${w.system}&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1${look === 'old' ? '&nearair=0' : look === 'sea0' ? '&nearshelf=0' : ''}`);
       await p.waitForFunction(() => window.__pilot && window.__pilot.session && window.__pilot.session.scene, null, { timeout: 90000 });
       await p.waitForTimeout(2500);
       await p.evaluate(() => window.__pilot.devOcean({ mode: 'ground' }));
@@ -181,7 +181,7 @@ try {
         }
         const m = await measure(pngs, mask);
         results.push({ world: w.name, sun, look, alts, two: m.two, stats: m.stats });
-        rows.push({ label: [`${w.name} ${sun}`, look === 'old' ? 'before' : 'after'], heights: alts.map((a) => Math.round(a)), cells: m.cells });
+        rows.push({ label: [`${w.name} ${sun}`, look === 'new' ? 'after' : 'before'], heights: alts.map((a) => Math.round(a)), cells: m.cells });
         const step = (k) => (m.stats[2][k] && m.stats[1][k] ? m.stats[2][k].rgb.map((v, i) => v - m.stats[1][k].rgb[i]) : null);
         console.log(`  ${w.name} ${sun} ${look}: ` + HEIGHTS.map((h, i) => `${h}km land ${fmt(m.stats[i].land)} | sea ${fmt(m.stats[i].sea)}`).join('\n      '));
         console.log(`    step 305->295 land ${JSON.stringify(step('land'))} sea ${JSON.stringify(step('sea'))}`);

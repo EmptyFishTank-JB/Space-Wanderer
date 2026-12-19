@@ -13,6 +13,7 @@ import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
 import { TRIS, STAT_TEXELS, DYN_TEXELS, MAX_GRIDS, MAX_ROCKS, MAX_PLANTS, MAX_SHAPES, LAYERS, SHAPE_W, INST_TEXELS, GROUND_FLOATS, MAX_FACETS, packGround, frameRecords, packShape, packRock, packPlant, ShapeTable } from './gpu-ground.js';
 import { grainFor, grainBroad, grainRock } from './grain.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
+import { fineMap, fineMapStats } from './gpu-fine-map.js';
 
 /** The program's samplers and the units they're bound to (the frame's own depth is the first). */
 export const GROUND_SAMPLERS = { uBaseZ: 0, uGrain: 1, uBroad: 2, uRockGrain: 3, uStat: 4, uDyn: 5, uShapes: 6, uRocks: 7, uPlants: 8, uCloud: 9, uMap: 10, uHi: 11 };
@@ -92,7 +93,7 @@ export class GpuGround {
     this.last = { draws: 0, bytes: 0, grids: 0, tris: 0, rocks: 0, plants: 0 };
     this.uploads = { frames: 0, bytes: 0 };
     this.setGrains('rocky');
-    this.maps = new Map(); // a world's texture → { map, hi, hiSrc, used } on the card (the crisp look's color source: the 384 map, and the fine map where the world has one)
+    this.maps = new Map(); // a world's texture → { map, hi } on the card (the crisp look's color source: the 384 map, and the fine map where the world has one)
     this.blank = null;
   }
   /** A 1 x 1 texture for a map unit nothing reads (the program wants every sampler bound). */
@@ -113,7 +114,7 @@ export class GpuGround {
     const gl = this.gl;
     let m = this.maps.get(tex);
     if (!m) {
-      for (const [k, v] of this.maps) { gl.deleteTexture(v.map); if (v.hi) gl.deleteTexture(v.hi); this.maps.delete(k); } // (one world at a time: the ground is over one)
+      for (const [k, v] of this.maps) { gl.deleteTexture(v.map); this.maps.delete(k); } // (one world at a time: the ground is over one; its fine map is gpu-fine-map.js's, shared with the ball and the sea)
       const w = TEX_W, h = TEX_H, rgba = new Uint8Array(w * h * 4);
       for (let i = 0; i < w * h; i++) { rgba[i * 4] = tex.data[i * 3]; rgba[i * 4 + 1] = tex.data[i * 3 + 1]; rgba[i * 4 + 2] = tex.data[i * 3 + 2]; rgba[i * 4 + 3] = 255; }
       const t = gl.createTexture();
@@ -123,25 +124,12 @@ export class GpuGround {
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
       gl.generateMipmap(gl.TEXTURE_2D);
       this.mapParams(gl.LINEAR_MIPMAP_LINEAR);
-      m = { map: t, hi: null, hiSrc: null };
+      m = { map: t, hi: null };
       this.maps.set(tex, m);
       this.sent += rgba.byteLength;
     }
-    const hi = tex.hi || null;
-    if (hi !== m.hiSrc) {
-      if (m.hi) gl.deleteTexture(m.hi);
-      m.hi = null; m.hiSrc = hi;
-      if (hi) {
-        const t = gl.createTexture();
-        gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uHi);
-        gl.bindTexture(gl.TEXTURE_2D, t);
-        gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(hi.w, hi.h))) + 1, gl.RGBA8, hi.w, hi.h);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, hi.w, hi.h, gl.RGBA, gl.UNSIGNED_BYTE, hi.rgba);
-        gl.generateMipmap(gl.TEXTURE_2D);
-        this.mapParams(gl.LINEAR_MIPMAP_LINEAR);
-        m.hi = t; this.sent += hi.rgba.byteLength;
-      }
-    }
+    // (the fine map: the one texture the ball and the near sea read too; asked for every frame, sent the first time)
+    if (tex.hi) { const b0 = fineMapStats.bytes; m.hi = fineMap(this.dev, tex.hi, GROUND_SAMPLERS.uHi); this.sent += fineMapStats.bytes - b0; } else m.hi = null;
     return m;
   }
   mapParams(min) {

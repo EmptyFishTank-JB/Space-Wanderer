@@ -62,7 +62,7 @@ export const SEA_FLOATS = SH.N * 4;
 export const BED = { DEEP: 0, MAP: 1, BEACH: 2, OCEAN: 3 };
 /** Layers of the coast's table: the floor and surf, and a layer for each of the long trains the reef turns. */
 export const COAST_LAYERS = 1 + 4, KO_N = 64, KO_DEEP = 15;
-export const SFLAG = { ABOVE: 1, CLOUDS: 2, WAVES: 4, LIMB: 8, RIM: 16, ATMO: 32 };
+export const SFLAG = { ABOVE: 1, CLOUDS: 2, WAVES: 4, LIMB: 8, RIM: 16, ATMO: 32, BALLAIR: 64 };
 
 /** The nodes: every four cells of the 320 x 180 picture (sea-draw.js NG_W x NG_H). */
 export const NODES = { w: 81, h: 46, step: 4 };

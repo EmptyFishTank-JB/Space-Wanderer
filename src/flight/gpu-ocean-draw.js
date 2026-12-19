@@ -17,6 +17,7 @@ import { OCEAN_VS, OCEAN_FS } from './gpu-ocean-glsl.js';
 import { packOcean, packOceanAux, packDepth, packDetail, packTables, stormOf, OCEAN_FLOATS, COST_OCEAN, TAB, DETAIL_N, OFLAG } from './gpu-ocean.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { terrainFor, reliefKmOf } from './terrain.js';
+import { fineMap } from './gpu-fine-map.js';
 
 /** The shader's samplers and the units they're bound to (each draw binds them afresh: the other drawers use the same units). */
 export const SAMPLERS = { uBase: 0, uBaseZ: 1, uFace: 2, uAux: 3, uDepth: 4, uDetail: 5, uTab: 6, uStorm: 7, uHi: 8 };
@@ -65,17 +66,6 @@ export class GpuOcean {
     this.slots = new Map(); // a world's texture → { face, aux, depth, used }
     this.stamp = 0;
   }
-  /** A plate world's fine map (celestial.js plateHiGen's { w, h, rgba }) on the card: RGBA8, mipmapped, linear in both ways, wrapping round the world (S) and clamped at the poles (T). */
-  hiTable(hi) {
-    const gl = this.gl, t = gl.createTexture(), levels = Math.floor(Math.log2(Math.max(hi.w, hi.h))) + 1;
-    gl.activeTexture(gl.TEXTURE0 + SAMPLERS.uHi);
-    gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA8, hi.w, hi.h);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, hi.w, hi.h, gl.RGBA, gl.UNSIGNED_BYTE, hi.rgba);
-    gl.generateMipmap(gl.TEXTURE_2D);
-    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-    return t;
-  }
   /** A 1 x 1 map for the fine map's unit where a world has none (the shader never reads it then). */
   blankHi() {
     if (this.blankH) return this.blankH;
@@ -113,7 +103,7 @@ export class GpuOcean {
       if (this.slots.size >= SLOTS) {
         let old = null;
         for (const [t, v] of this.slots) if (v.used !== stamp && (!old || v.used < old[1].used)) old = [t, v];
-        for (const k of ['face', 'aux', 'depth', 'hi']) if (old[1][k]) gl.deleteTexture(old[1][k]);
+        for (const k of ['face', 'aux', 'depth']) if (old[1][k]) gl.deleteTexture(old[1][k]);
         this.slots.delete(old[0]);
       }
       const P = packOceanAux(tex, S.b), D = packDepth(S.b, tex);
@@ -124,14 +114,10 @@ export class GpuOcean {
       this.slots.set(tex, s);
     }
     s.used = stamp;
-    // (the fine map of a plate world (celestial.js plateHiGen), 1024 x 512 with mips, sent when it's been built and let go of when the world gives it up)
-    const hi = tex.hi || null;
-    if (hi && s.hiSrc !== hi) {
-      if (s.hi) gl.deleteTexture(s.hi);
-      s.hi = this.hiTable(hi); s.hiSrc = hi;
-    } else if (!hi && s.hi) { gl.deleteTexture(s.hi); s.hi = null; s.hiSrc = null; }
+    // (the fine map of a plate world (celestial.js plateHiGen), 1024 x 512 with mips: the one texture the near ground and the near sea read too, gpu-fine-map.js)
+    const hi = tex.hi ? fineMap(this.dev, tex.hi, SAMPLERS.uHi) : this.blankHi();
     // (this world's on its units, with the shared tables)
-    for (const [unit, t] of [[SAMPLERS.uFace, s.face], [SAMPLERS.uAux, s.aux], [SAMPLERS.uDepth, s.depth], [SAMPLERS.uDetail, this.detail], [SAMPLERS.uTab, this.tab], [SAMPLERS.uStorm, this.storm], [SAMPLERS.uHi, s.hi || this.blankHi()]]) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); }
+    for (const [unit, t] of [[SAMPLERS.uFace, s.face], [SAMPLERS.uAux, s.aux], [SAMPLERS.uDepth, s.depth], [SAMPLERS.uDetail, this.detail], [SAMPLERS.uTab, this.tab], [SAMPLERS.uStorm, this.storm], [SAMPLERS.uHi, hi]]) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); }
   }
   /**
    * A water world (gpu-ocean.js planOcean's run) drawn into the raster R: true once it's in; false, with R untouched, where
