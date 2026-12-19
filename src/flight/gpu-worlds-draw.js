@@ -13,12 +13,12 @@ import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk } from '../render/gpu/cont
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { WORLDS_VS, WORLDS_FS } from './gpu-worlds-glsl.js';
-import { packRun, packTextures, RUN_FLOATS, MAX_E, KIND, COST } from './gpu-worlds.js';
+import { packRun, packTextures, hiEntryOf, RUN_FLOATS, MAX_E, KIND, COST } from './gpu-worlds.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { gpuRings } from './gpu-rings-draw.js';
 
 /** The shader's samplers and the texture units they're bound to (the raster's colors and depths, the worlds' faces and extras). */
-export const SAMPLERS = { uBase: 0, uBaseZ: 1, uFace: 2, uAux: 3 };
+export const SAMPLERS = { uBase: 0, uBaseZ: 1, uFace: 2, uAux: 3, uHi: 4 };
 /** How many worlds' textures the card keeps at once: a run's most. */
 const LAYERS = MAX_E;
 
@@ -60,6 +60,25 @@ export class GpuWorlds {
     this.face = arr(); this.aux = arr();
     this.slots = new Map(); // a world's texture → { layer, used }
     this.stamp = 0;
+  }
+  /** The fine map of the run's world that has one (a 1024 x 512 RGBA8, mipmapped, linear, wrapping round the world), sent the first time and kept for the two latest; a 1 x 1 one where there is none. */
+  hiTable(e) {
+    const gl = this.gl;
+    if (!this.hiSlots) { this.hiSlots = new Map(); this.hiBlank = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.hiBlank); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 1, 1); this.nearest(gl.TEXTURE_2D); }
+    if (!e) return this.hiBlank;
+    const hi = e.S.tex.hi;
+    let s = this.hiSlots.get(hi);
+    if (!s) {
+      if (this.hiSlots.size >= 2) { const [k, v] = this.hiSlots.entries().next().value; gl.deleteTexture(v); this.hiSlots.delete(k); }
+      s = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, s);
+      gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(hi.w, hi.h))) + 1, gl.RGBA8, hi.w, hi.h);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, hi.w, hi.h, gl.RGBA, gl.UNSIGNED_BYTE, hi.rgba);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      this.hiSlots.set(hi, s);
+    } else { this.hiSlots.delete(hi); this.hiSlots.set(hi, s); }
+    return s;
   }
   nearest(target) {
     const gl = this.gl;
@@ -118,6 +137,7 @@ export class GpuWorlds {
     F.begin(run.box, { c: SAMPLERS.uBase, z: SAMPLERS.uBaseZ }, R);
     gl.activeTexture(gl.TEXTURE0 + SAMPLERS.uFace); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.face);
     gl.activeTexture(gl.TEXTURE0 + SAMPLERS.uAux); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.aux);
+    gl.activeTexture(gl.TEXTURE0 + SAMPLERS.uHi); gl.bindTexture(gl.TEXTURE_2D, this.hiTable(hiEntryOf(run)));
     gl.useProgram(this.prog);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.ubo);
     gl.bindVertexArray(this.vao);

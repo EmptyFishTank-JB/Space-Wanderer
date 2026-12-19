@@ -3,7 +3,7 @@
 import { W, H, hex, mix, mul, css, rect, px, glow, hash, strHash, fbm3, noise3, clamp01, line, text, GRAIN } from './gfx.js';
 import { registerSkyPick } from './picks.js';
 import { lookOf, lookKey, lookCraters, lookAir } from './looks.js';
-import { terrainFor, terrainUnit, reliefKmOf, riverAt } from '../flight/terrain.js';
+import { terrainFor, terrainUnit, reliefKmOf, riverAt, startRivers } from '../flight/terrain.js';
 
 export const FOV = 1.25; // horizontal field of view (radians)
 export const FOCAL = W / 2 / Math.tan(FOV / 2);
@@ -342,6 +342,77 @@ function surface(b, pal, s, x, y, z) {
   }
 }
 
+// ---- plate worlds' textures made between frames (world-prep.js), with a cheap map standing in until they're ready ----
+let lazy = false;
+const wanted = new Map(), coarseMaps = new Map(), now = { force: false };
+/** With lazy on (the game does this) a plate world's texture asked for before it's built comes back as a cheap coarse map, and the real one waits in wantedTextures() for world-prep.js to build in slices; off (Node, tests), it's built whole at once. */
+export const setLazyTextures = (on) => { lazy = !!on; };
+/** The textures waiting to be built: [{ b, sysSeed, key }]. */
+export const wantedTextures = () => [...wanted].map(([key, v]) => ({ ...v, key }));
+/** A world's texture built whole now, whatever lazy says (the player is low over it). */
+export function textureNow(b, sysSeed) { now.force = true; try { const t = texture(b, sysSeed); wanted.delete(texKey(b, sysSeed)); return t; } finally { now.force = false; } }
+/** Whether a body's real texture is built. */
+export const textureReady = (b, sysSeed) => texCache.has(texKey(b, sysSeed));
+const CW = 64, CH2 = 32;
+/** A cheap stand-in for a plate world's texture (64 x 32 from the plates without rivers, bilinear to the full size): its coasts, biomes by latitude, clouds. */
+function coarseTexture(b, sysSeed, key, P) {
+  let t = coarseMaps.get(key);
+  if (t) return t;
+  const s = strHash(key) % 100000, pal = typePalette(b), living = b.type === 'earth_like', relKm = reliefKmOf(b), M = meanTempC(b), cloudy = b.atmosphere === 'thick', N = TEX_W * TEX_H;
+  startRivers(P); // (so nothing here builds the drainage whole)
+  const col = new Float32Array(CW * CH2 * 4);
+  for (let j = 0; j < CH2; j++) for (let i = 0; i < CW; i++) {
+    const lat = (j / (CH2 - 1) - 0.5) * Math.PI, lon = (i / CW) * Math.PI * 2, x = Math.cos(lat) * Math.cos(lon), y = Math.sin(lat), z = Math.cos(lat) * Math.sin(lon), u = terrainUnit(P, [x, y, z], false), o = (j * CW + i) * 4;
+    let c;
+    if (living) {
+      const tc = tempAtLat(M, lat) - LAPSE * Math.max(0, u - 0.04) * relKm;
+      if (u < 0) { c = mix(pal.ocean, pal.shallow, clamp01(1 + u * 5) ** 2); if (tc < -7) c = mix(c, pal.ice, clamp01((-7 - tc) / 9)); } else c = landColor(tc, clamp01(0.55 + 0.4 * Math.exp(-((lat / 0.2) ** 2)) - 0.3 * Math.exp(-(((Math.abs(lat) - 0.47) / 0.15) ** 2))), u, 0);
+    } else c = rockColor(b, pal, s, [], x, y, z, u, 0, 0, 0);
+    col[o] = c[0]; col[o + 1] = c[1]; col[o + 2] = c[2]; col[o + 3] = u < 0 ? 1 : 0;
+  }
+  const data = new Uint8ClampedArray(N * 3), clouds = new Uint8ClampedArray(N), sea = living ? new Uint8Array(N) : null;
+  for (let j = 0; j < TEX_H; j++) {
+    const fv = (j / (TEX_H - 1)) * (CH2 - 1), j0 = Math.min(CH2 - 2, Math.floor(fv)), bj = fv - j0, lat = (j / (TEX_H - 1) - 0.5) * Math.PI;
+    for (let i = 0; i < TEX_W; i++) {
+      const fu = (i / TEX_W) * CW, i0 = Math.floor(fu) % CW, i1 = (i0 + 1) % CW, ai = fu - Math.floor(fu), k = j * TEX_W + i;
+      for (let c = 0; c < 4; c++) {
+        const v = (col[(j0 * CW + i0) * 4 + c] * (1 - ai) + col[(j0 * CW + i1) * 4 + c] * ai) * (1 - bj) + (col[((j0 + 1) * CW + i0) * 4 + c] * (1 - ai) + col[((j0 + 1) * CW + i1) * 4 + c] * ai) * bj;
+        if (c < 3) data[k * 3 + c] = v; else if (sea) sea[k] = v > 0.5 ? 1 : 0;
+      }
+      if (cloudy) { const lon = (i / TEX_W) * Math.PI * 2; clouds[k] = clamp01((fbm3(Math.cos(lat) * Math.cos(lon) * 3 + 4, Math.sin(lat) * 5, Math.cos(lat) * Math.sin(lon) * 3, s + 50, 4) - 0.52) * 3) * 230; }
+    }
+  }
+  t = { data, clouds: cloudy ? clouds : null, glow: null, glowC: null, sea, clim: null, coarse: true };
+  coarseMaps.set(key, t);
+  if (coarseMaps.size > 12) coarseMaps.delete(coarseMaps.keys().next().value);
+  return t;
+}
+/** A plate world's texture as a job in slices (a generator; yields between slices): the base map, put in the cache when done. Null where it's built already or isn't a plate world's. */
+export function textureJob(b, sysSeed) {
+  const key = texKey(b, sysSeed), L = lookOf(b);
+  if (texCache.has(key) || L || sysSeed === undefined || !terrainFor(b, sysSeed)) return null;
+  return (function* () {
+    const t = yield* typeTextureGen(b, strHash(key) % 100000, sysSeed);
+    if (texCache.size >= TEX_KEPT) texCache.delete(texCache.keys().next().value);
+    texCache.set(key, t); wanted.delete(key); coarseMaps.delete(key);
+    return t;
+  })();
+}
+/** The fine map of a built plate world as a job in slices; null where it has one or can't. */
+export function hiTextureJob(b, sysSeed) {
+  const key = texKey(b, sysSeed), t = texCache.get(key);
+  if (!t || t.hi || !t.clim || sysSeed === undefined) return null;
+  const P = terrainFor(b, sysSeed);
+  if (!P) return null;
+  return (function* () { t.hi = yield* plateHiGen(b, strHash(key) % 100000, P, t); return t.hi; })();
+}
+/** Whether a built world has its fine map. */
+export const textureHasHi = (b, sysSeed) => { const t = texCache.get(texKey(b, sysSeed)); return !!(t && t.hi); };
+/** Let go of a world's fine map (it is far: 2 MB a world). */
+export function dropHiTexture(b, sysSeed) { const t = texCache.get(texKey(b, sysSeed)); if (t && t.hi) { t.hi = null; return true; } return false; }
+/** The bytes a built world's maps take (base color, clouds, fine map): for the memory report. */
+export function textureBytes(b, sysSeed) { const t = texCache.get(texKey(b, sysSeed)); return t ? t.data.length + (t.clouds ? t.clouds.length : 0) + (t.sea ? t.sea.length : 0) + (t.hi ? t.hi.rgba.length : 0) : 0; }
+
 /** The texture's key for a body: its cache key and the source of its seed (a look's own, or the system's and the body's). */
 const texKey = (b, sysSeed, L = lookOf(b)) => (L ? lookKey(b, L, sysSeed) : `${sysSeed}:${b.id}`);
 /** The seed a body's texture is painted with (its face's s): what reads the face again (the sea's depth) uses it too. */
@@ -376,6 +447,7 @@ function texture(b, sysSeed) {
   const key = texKey(b, sysSeed, L);
   let t = texCache.get(key);
   if (t) { texCache.delete(key); texCache.set(key, t); return t; } // (the last used kept longest)
+  if (lazy && !L && sysSeed !== undefined && !now.force) { const P = terrainFor(b, sysSeed); if (P) { wanted.set(key, { b, sysSeed }); return coarseTexture(b, sysSeed, key, P); } } // (a plate world asked for before its texture is built: a cheap map now, the real one made between frames)
   const s = strHash(key) % 100000;
   t = L ? lookTexture(b, L, s) : typeTexture(b, s, sysSeed);
   if (texCache.size >= TEX_KEPT) texCache.delete(texCache.keys().next().value);
@@ -398,9 +470,10 @@ export function bodyTextureLater(b, sysSeed) {
   return null;
 }
 /** A generated world's texture: its type's surface, and white clouds if its air is thick (and it isn't a giant). */
-function typeTexture(b, s, sysSeed) {
+function typeTexture(b, s, sysSeed) { return runSync(typeTextureGen(b, s, sysSeed)); }
+function* typeTextureGen(b, s, sysSeed) {
   const P = sysSeed !== undefined ? terrainFor(b, sysSeed) : null;
-  if (P) return plateTexture(b, s, P, sysSeed);
+  if (P) return yield* plateTextureGen(b, s, P, sysSeed);
   const pal = typePalette(b);
   const data = new Uint8ClampedArray(TEX_W * TEX_H * 3);
   const clouds = new Uint8ClampedArray(TEX_W * TEX_H);
@@ -408,6 +481,7 @@ function typeTexture(b, s, sysSeed) {
   for (let j = 0; j < TEX_H; j++) {
     const lat = (j / (TEX_H - 1) - 0.5) * Math.PI;
     for (let i = 0; i < TEX_W; i++) {
+      if ((i & 127) === 127) yield;
       const lon = (i / TEX_W) * Math.PI * 2;
       const x = Math.cos(lat) * Math.cos(lon), y = Math.sin(lat), z = Math.cos(lat) * Math.sin(lon);
       const c = surface(b, pal, s, x, y, z);
@@ -445,12 +519,17 @@ const tWobble = (seed, x, y, z) => (fbm3(x * 2.4 + 3, y * 2.4, z * 2.4 - 1, seed
 export const tempAtLat = (M, lat) => (M + 14) - 58 * Math.sin(lat) ** 4;
 const LAPSE = 6.5 * 0.8; // deg C per km of height
 /** A world's climate on its map (TEX_W x TEX_H, row 0 the south pole): { h (heights, relief units), tc (deg C at the ground), rain (0..1) }, from its plates' heights, its latitude and star, and winds that carry the sea's water over the land and drop it on the windward slopes. */
-export function climateMap(b, P) {
+export function climateMap(b, P) { return runSync(climateGen(b, P)); }
+/** Drive a generator to its end in one go (the one-shot builds are the sliced ones run whole). */
+function runSync(g) { let r; while (!(r = g.next()).done); return r.value; }
+/** climateMap as a generator, a slice at a time (yields between slices; the value is the map). */
+function* climateGen(b, P) {
   const N = TEX_W * TEX_H, h = new Float32Array(N), tc = new Float32Array(N), rain = new Float32Array(N), relKm = reliefKmOf(b), living = b.type === 'earth_like';
   const M = meanTempC(b), T0 = living ? M : (b.tempK || 270) - 273.15, thick = b.atmosphere === 'thick' || b.atmosphere === 'crushing';
   for (let j = 0; j < TEX_H; j++) {
     const lat = (j / (TEX_H - 1) - 0.5) * Math.PI, cl = Math.cos(lat), sl = Math.sin(lat);
     for (let i = 0; i < TEX_W; i++) {
+      if ((i & 127) === 127) yield;
       const lon = (i / TEX_W) * Math.PI * 2, k = j * TEX_W + i;
       h[k] = terrainUnit(P, [cl * Math.cos(lon), sl, cl * Math.sin(lon)], false);
       tc[k] = (living ? tempAtLat(M, lat) + tWobble(P.seed, cl * Math.cos(lon), sl, cl * Math.sin(lon)) : T0 + (thick ? 15 : 28) * (1 - 3 * sl * sl) * (thick ? 1 : 0.9)) - LAPSE * Math.max(0, h[k] - 0.04) * relKm;
@@ -459,7 +538,7 @@ export function climateMap(b, P) {
   if (living) {
     for (let j = 0; j < TEX_H; j++) {
       const lat = Math.abs((j / (TEX_H - 1) - 0.5) * 180), dir = lat < 30 || lat > 60 ? -1 : 1, shadow = 1 - 0.55 * Math.exp(-(((lat - 27) / 8) ** 2)), itcz = 0.42 * Math.exp(-((lat / 10) ** 2)) + 0.2 * Math.exp(-(((lat - 52) / 12) ** 2)) + 0.1;
-      let q = 0.5;
+      let q = 0.5; yield;
       for (let pass = 0; pass < 2; pass++) for (let s = 0; s < TEX_W; s++) {
         const i = dir > 0 ? s : TEX_W - 1 - s, k = j * TEX_W + i, prev = j * TEX_W + ((i - dir + TEX_W) % TEX_W), cap = 0.2 + 0.8 * clamp01((tc[k] + 5) / 35);
         if (h[k] < 0) { q += (cap - q) * 0.22; if (pass) rain[k] = 0; continue; }
@@ -472,6 +551,7 @@ export function climateMap(b, P) {
     const tmp = new Float32Array(N);
     for (let pass = 0; pass < 2; pass++) {
       for (let j = 0; j < TEX_H; j++) for (let i = 0; i < TEX_W; i++) {
+        if (i === 0) yield;
         const k = j * TEX_W + i; if (h[k] < 0) { tmp[k] = 0; continue; }
         let sw = 0, sr = 0;
         for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const jj = j + dj; if (jj < 0 || jj >= TEX_H) continue; const q = jj * TEX_W + ((i + di + TEX_W) % TEX_W); if (h[q] < 0) continue; const w = (di ? 1 : 2) * (dj ? 1 : 2); sw += w; sr += w * rain[q]; }
@@ -500,39 +580,102 @@ export function groundBiome(tex, lat, lon, hKm, steep = 0) {
   c = mix(c, [128, 116, 104], clamp01((hKm / C.relKm - 0.5) * 2.2) * (tc > -4 ? 0.7 : 0.2));
   return snowOver(c, tc, rain, steep);
 }
+/** The color of dry land on a living world at a temperature (deg C, at the ground) and rain, height u (relief units) and steepness: its biome, alpine rock above the trees, a beach at the shore, bare rock on steep ground, snow above the snow line. */
+function landColor(tc, rain, u, steep, beach = 0.012) {
+  let c = biomeColor(tc, rain);
+  c = mix(c, [128, 116, 104], clamp01((u - 0.5) * 2.2) * (tc > -4 ? 0.7 : 0.2)); // alpine rock above the trees
+  if (u < beach && tc > 0) c = mix(c, [206, 190, 146], 0.7); // beach (the fine map's is a thinner strip: its shore is drawn sharp)
+  c = mix(c, [118, 108, 98], steep * 0.8 * (u > 0.2 ? 1 : 0.5));
+  return snowOver(c, tc, rain, steep); // (snow on the peaks above the snow line, apart from the polar ice)
+}
 /** A generated world's face from its plates: land by biome on a living one (its rain and cold from latitude, height and winds), mineral highlands and dark basins on a barren one. */
-function plateTexture(b, s, P, sysSeed) {
+function plateTexture(b, s, P, sysSeed) { return runSync(plateTextureGen(b, s, P, sysSeed)); }
+function* plateTextureGen(b, s, P, sysSeed) {
   const pal = typePalette(b), N = TEX_W * TEX_H, data = new Uint8ClampedArray(N * 3), clouds = new Uint8ClampedArray(N), cloudy = b.atmosphere === 'thick';
-  const spots = living0(b) ? [] : craterSpots(b, sysSeed), C = climateMap(b, P), living = b.type === 'earth_like', sea = living ? new Uint8Array(N) : null;
+  const spots = living0(b) ? [] : craterSpots(b, sysSeed), C = yield* climateGen(b, P), living = b.type === 'earth_like', sea = living ? new Uint8Array(N) : null;
   for (let j = 0; j < TEX_H; j++) {
     const lat = (j / (TEX_H - 1) - 0.5) * Math.PI;
     for (let i = 0; i < TEX_W; i++) {
+      if ((i & 63) === 63) yield;
       const lon = (i / TEX_W) * Math.PI * 2, x = Math.cos(lat) * Math.cos(lon), y = Math.sin(lat), z = Math.cos(lat) * Math.sin(lon), k = j * TEX_W + i, u = C.h[k];
       const gx = u - C.h[j * TEX_W + (i + 1) % TEX_W], gy = u - C.h[Math.min(TEX_H - 1, j + 1) * TEX_W + i], steep = clamp01(Math.hypot(gx, gy) * 7 - 0.15);
       let c;
       if (living) {
         if (u < 0) { c = mix(pal.ocean, pal.shallow, clamp01(1 + u * 5) ** 2); if (C.tc[k] < -7) c = mix(c, pal.ice, clamp01((-7 - C.tc[k]) / 9)); sea[k] = 1; } // (sea ice only where the sea is frozen: the poles)
         else {
-          c = biomeColor(C.tc[k], C.rain[k]);
-          c = mix(c, [128, 116, 104], clamp01((u - 0.5) * 2.2) * (C.tc[k] > -4 ? 0.7 : 0.2)); // alpine rock above the trees
-          if (u < 0.012 && C.tc[k] > 0) c = mix(c, [206, 190, 146], 0.7); // beach
-          c = mix(c, [118, 108, 98], steep * 0.8 * (u > 0.2 ? 1 : 0.5));
-          c = snowOver(c, C.tc[k], C.rain[k], steep); // (snow on the peaks above the snow line, apart from the polar ice)
+          c = landColor(C.tc[k], C.rain[k], u, steep);
           const rv = riverAt(P, [x, y, z]); if (rv > 0.08 && C.tc[k] > -8) c = mix(c, [64, 112, 158], Math.min(1, rv * 1.2) * 0.85); // (rivers)
           c = mul(c, 0.9 + 0.2 * fbm3(x * 14, y * 14, z * 14, s + 3, 3));
         }
       } else {
-        const v = fbm3(x * 9, y * 9, z * 9, s + 4, 3), t = clamp01(0.12 + 0.5 * smooth01(-0.2, 0.3, u) + 0.3 * smooth01(0.3, 0.9, u) + (b.type === 'icy' ? 0 : steep * 0.2) + (fbm3(x * 2.2 + 5, y * 2.2, z * 2.2, s + 61, 3) - 0.5) * 0.35);
-        const dxh = C.h[j * TEX_W + (i + 1) % TEX_W] - C.h[j * TEX_W + (i + TEX_W - 1) % TEX_W], dyh = C.h[Math.min(TEX_H - 1, j + 1) * TEX_W + i] - C.h[Math.max(0, j - 1) * TEX_W + i];
-        c = mix(pal.dark, pal.base, t); c = mul(c, (0.86 + 0.28 * v) * Math.max(0.72, Math.min(1.28, 1 + (dxh - dyh) * 1.6))); // (a little relief shading baked in, so ranges and basins read from orbit)
-        if (b.type === 'icy') { if (steep > 0.5) c = mix(c, pal.dark, 0.5); } else c = [c[0] * (1 + 0.1 * (v - 0.5)), c[1], c[2] * (1 - 0.1 * (v - 0.5))];
-        for (const { c: cs, rad } of spots) { const rim = 1 - (x * cs[0] + y * cs[1] + z * cs[2]); if (rim < rad * rad * 0.5) c = mul(c, rim < rad * rad * 0.35 ? 0.82 : 1.12); }
+        c = rockColor(b, pal, s, spots, x, y, z, u, steep, C.h[j * TEX_W + (i + 1) % TEX_W] - C.h[j * TEX_W + (i + TEX_W - 1) % TEX_W], C.h[Math.min(TEX_H - 1, j + 1) * TEX_W + i] - C.h[Math.max(0, j - 1) * TEX_W + i]);
       }
       const o = k * 3; data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2];
       if (cloudy) clouds[k] = clamp01((fbm3(x * 3 + 4, y * 5, z * 3, s + 50, 4) - 0.52) * 3) * 230;
     }
   }
-  return { data, clouds: cloudy ? clouds : null, glow: null, glowC: null, sea, clim: C };
+  return { data, clouds: cloudy ? clouds : null, glow: null, glowC: null, sea, clim: C, sysSeed };
+}
+/** A barren world's color at a point from its height u and steepness, with a little relief shading from the height's differences across and down (dxh, dyh over the map's own step). */
+function rockColor(b, pal, s, spots, x, y, z, u, steep, dxh, dyh) {
+  const v = fbm3(x * 9, y * 9, z * 9, s + 4, 3), t = clamp01(0.12 + 0.5 * smooth01(-0.2, 0.3, u) + 0.3 * smooth01(0.3, 0.9, u) + (b.type === 'icy' ? 0 : steep * 0.2) + (fbm3(x * 2.2 + 5, y * 2.2, z * 2.2, s + 61, 3) - 0.5) * 0.35);
+  let c = mix(pal.dark, pal.base, t); c = mul(c, (0.86 + 0.28 * v) * Math.max(0.72, Math.min(1.28, 1 + (dxh - dyh) * 1.6))); // (a little relief shading baked in, so ranges and basins read from orbit)
+  if (b.type === 'icy') { if (steep > 0.5) c = mix(c, pal.dark, 0.5); } else c = [c[0] * (1 + 0.1 * (v - 0.5)), c[1], c[2] * (1 - 0.1 * (v - 0.5))];
+  for (const { c: cs, rad } of spots) { const rim = 1 - (x * cs[0] + y * cs[1] + z * cs[2]); if (rim < rad * rad * 0.5) c = mul(c, rim < rad * rad * 0.35 ? 0.82 : 1.12); }
+  return c;
+}
+
+// ---- the finer map of a plate world: seen from orbit the 384 x 192 one is magnified to blocks, so a living or barren world also gets 1024 x 512 texels (RGBA8: its color, and its height as a code in alpha, 128 the sea's level, 1000 to the relief unit) read with the card's own filtering, the coast a sharp smooth contour of the height ----
+export const HI_W = 1024, HI_H = 512, HI_SEA = 128, HI_K = 1000;
+/** The fine map as a generator, a slice at a time: heights from the plates (rivers and lakes carved), then colors with the 384 map's climate and the heights' own steepness. The value is { w, h, rgba }. */
+function* plateHiGen(b, s, P, tex) {
+  const C = tex.clim, pal = typePalette(b), living = b.type === 'earth_like', N = HI_W * HI_H, hh = new Float32Array(N), rgba = new Uint8Array(N * 4), spots = living ? [] : craterSpots(b, tex.sysSeed);
+  const sxy = HI_W / TEX_W, rowLat = (j) => (j / (HI_H - 1) - 0.5) * Math.PI;
+  for (let j = 0; j < HI_H; j++) {
+    const lat = rowLat(j), cl = Math.cos(lat), sl = Math.sin(lat);
+    for (let i = 0; i < HI_W; i++) {
+      if ((i & 127) === 127) yield;
+      const lon = (i / HI_W) * Math.PI * 2;
+      hh[j * HI_W + i] = terrainUnit(P, [cl * Math.cos(lon), sl, cl * Math.sin(lon)], false);
+    }
+  }
+  const M = C.M, relKm = C.relKm;
+  for (let j = 0; j < HI_H; j++) {
+    const lat = rowLat(j), cl = Math.cos(lat), sl = Math.sin(lat);
+    for (let i = 0; i < HI_W; i++) {
+      if ((i & 127) === 127) yield;
+      const lon = (i / HI_W) * Math.PI * 2, x = cl * Math.cos(lon), z = cl * Math.sin(lon), k = j * HI_W + i, u = hh[k];
+      const ie = j * HI_W + (i + 1) % HI_W, iw = j * HI_W + (i + HI_W - 1) % HI_W, is = Math.min(HI_H - 1, j + 1) * HI_W + i, ino = Math.max(0, j - 1) * HI_W + i;
+      let c, code;
+      if (living) {
+        const steep = clamp01(Math.hypot(u - hh[ie], u - hh[is]) * 7 * sxy - 0.15);
+        const tc = tempAtLat(M, lat) + tWobble(P.seed, x, sl, z) - LAPSE * Math.max(0, u - 0.04) * relKm, rain = rainNear(C, lat, lon);
+        const rv = riverAt(P, [x, sl, z]);
+        if (u >= 0) { c = landColor(tc, rain, u, steep, 0.004); if (rv > 0.08 && tc > -8) c = mix(c, [64, 112, 158], Math.min(1, rv * 1.2) * 0.85); }
+        else { // (under the sea: the shore's land color run out under the water, so the filter doesn't bleed blue over the beach; deeper, the sea's)
+          c = landColor(tc, rain, 0.002, 0, 0.004);
+          let w = mix(pal.ocean, pal.shallow, clamp01(1 + u * 5) ** 2); if (tc < -7) w = mix(w, pal.ice, clamp01((-7 - tc) / 9));
+          c = mix(c, w, smooth01(0, 0.05, -u));
+        }
+        c = mul(c, 0.9 + 0.2 * fbm3(x * 14, sl * 14, z * 14, s + 3, 2));
+        code = Math.max(1, Math.min(255, Math.round(HI_SEA + u * HI_K)));
+      } else {
+        const steep = clamp01(Math.hypot(u - hh[ie], u - hh[is]) * 7 * sxy - 0.15);
+        c = rockColor(b, pal, s, spots, x, sl, z, u, steep, (hh[ie] - hh[iw]) * sxy, (hh[is] - hh[ino]) * sxy);
+        code = 255;
+      }
+      const o = k * 4; rgba[o] = c[0]; rgba[o + 1] = c[1]; rgba[o + 2] = c[2]; rgba[o + 3] = code;
+    }
+  }
+  return { w: HI_W, h: HI_H, rgba };
+}
+/** The rain at a latitude and longitude from the 384 map's, bilinear over the land's texels (the sea's zeros count for next to nothing, as groundBiome has it). */
+function rainNear(C, lat, lon) {
+  let fu = (lon / (Math.PI * 2)) * TEX_W - 0.5; fu = ((fu % TEX_W) + TEX_W) % TEX_W;
+  const fv = Math.max(0, Math.min(TEX_H - 1, (lat / Math.PI + 0.5) * (TEX_H - 1))), i0 = Math.floor(fu), j0 = Math.min(TEX_H - 2, Math.floor(fv)), a = fu - i0, b2 = fv - j0, i1 = (i0 + 1) % TEX_W;
+  let sw = 0, sr = 0;
+  for (let q = 0; q < 4; q++) { const k = (j0 + (q >> 1)) * TEX_W + (q & 1 ? i1 : i0), w = ((q & 1) ? a : 1 - a) * ((q >> 1) ? b2 : 1 - b2) * (C.h[k] >= 0 ? 1 : 0.02); sw += w; sr += w * C.rain[k]; }
+  return sw > 0 ? sr / sw : 0;
 }
 /** A world's texture from its look: its face's colors, and its clouds, glow and seas where the look has them. */
 function lookTexture(b, L, s) {

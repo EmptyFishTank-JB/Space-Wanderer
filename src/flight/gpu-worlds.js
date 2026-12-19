@@ -22,7 +22,7 @@ export const RUN_FLOATS = (1 + MAX_E * ENTRY) * 4;
 /** What an entry is: a star's disc, a world's, a corona (cloud()'s glow) or a speck. */
 export const KIND = { DISC_STAR: 1, DISC_PLANET: 2, GLOW: 3, SPECK: 4 };
 /** What a world's disc has: clouds, a glow of its own (city lights, lava), detail, air (its rim), a halo round it, a limb color. */
-export const FLAG = { CLOUDS: 1, GLOWTEX: 2, DETAIL: 4, ATMO: 8, HALO: 16, LIMB: 32 };
+export const FLAG = { CLOUDS: 1, GLOWTEX: 2, DETAIL: 4, ATMO: 8, HALO: 16, LIMB: 32, HI: 64 };
 /** The finest detail octave the card draws (its cells a 6144th of the world's radius): finer ones lose too much in float32. */
 export const DETAIL_MAX = 6144;
 /**
@@ -149,6 +149,8 @@ export function planRun(steps, view) {
   return { i0, i1, box: [x0, y0, x1, y1], px, work, cpu, entries, stars, ring, steps };
 }
 
+/** The entry of a run whose world's fine map (celestial.js plateHiGen) the pass reads: the first with one (the pass has one slot for it). */
+export const hiEntryOf = (run) => run.entries.find((e) => e.kind === KIND.DISC_PLANET && e.S && e.S.tex && e.S.tex.hi && !e.S.star) || null;
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const ZERO = [0, 0, 0];
 
@@ -171,7 +173,7 @@ const ZERO = [0, 0, 0];
 export function packRun(run, view, layers = [], out = new Float32Array(RUN_FLOATS)) {
   out.fill(0);
   out[0] = view.W; out[1] = view.H; out[2] = view.FOCAL; out[3] = run.entries.length;
-  const cam = view.cam;
+  const cam = view.cam, hiE = hiEntryOf(run);
   run.entries.forEach((e, i) => {
     const at = 4 + i * ENTRY * 4, S = e.S;
     const put = (j, a, b, c, d) => { const k = at + j * 4; out[k] = a; out[k + 1] = b; out[k + 2] = c; out[k + 3] = d; };
@@ -180,7 +182,7 @@ export function packRun(run, view, layers = [], out = new Float32Array(RUN_FLOAT
     if (e.kind === KIND.SPECK) { put(0, e.kind, 0, 0, 0); put(2, S.x, S.y, S.iz, S.a); put(3, S.c[0], S.c[1], S.c[2], 0); return; }
     const R = S.rad, ax = (v) => [dot(v, cam.f), dot(v, cam.r), dot(v, cam.u)];
     const tex = S.tex || {};
-    const flags = S.star ? 0 : (tex.clouds ? FLAG.CLOUDS : 0) | (tex.glow ? FLAG.GLOWTEX : 0) | (S.detail ? FLAG.DETAIL : 0) | (S.atmo ? FLAG.ATMO : 0) | (S.halo ? FLAG.HALO : 0) | (S.limbW ? FLAG.LIMB : 0);
+    const flags = S.star ? 0 : (tex.clouds ? FLAG.CLOUDS : 0) | (tex.glow ? FLAG.GLOWTEX : 0) | (S.detail ? FLAG.DETAIL : 0) | (S.atmo ? FLAG.ATMO : 0) | (S.halo ? FLAG.HALO : 0) | (S.limbW ? FLAG.LIMB : 0) | (e === hiE ? FLAG.HI : 0);
     put(0, e.kind, flags, layers[i] || 0, S.seedD);
     put(2, S.ocf / R, S.ocr / R, S.ocu / R, S.c2 / (R * R));
     put(3, ...ax(S.T0), 0); put(4, ...ax(S.T1), 0); put(5, ...ax(S.T2), 0); put(6, ...ax(S.Ld), 0);

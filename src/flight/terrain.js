@@ -27,13 +27,37 @@ export function terrainFor(b, sysSeed) {
   const key = `${sysSeed}:${b.id}`;
   let P = cache.get(key);
   if (P) return P;
-  P = buildPlanet(b, strHash(key) % 100000);
-  if (cache.size >= 24) cache.delete(cache.keys().next().value);
-  cache.set(key, P);
+  P = runWhole(planetGen(b, strHash(key) % 100000));
+  keep(key, P);
   return P;
 }
+/** A world's plates if they're made already, else null (never builds them). */
+export const peekTerrain = (b, sysSeed) => cache.get(`${sysSeed}:${b.id}`) || null;
+const keep = (key, P) => { if (cache.size >= 24) cache.delete(cache.keys().next().value); cache.set(key, P); };
+const runWhole = (g) => { let r; while (!(r = g.next()).done); return r.value; };
+/** A world's plates made as a job in slices (a generator, its value the plates); null where it has none or already has them. world-prep.js drives it between frames. */
+export function terrainJob(b, sysSeed) {
+  if (!hasPlates(b)) return null;
+  const key = `${sysSeed}:${b.id}`;
+  if (cache.has(key)) return null;
+  return (function* () { const P = yield* planetGen(b, strHash(key) % 100000); keep(key, P); return P; })();
+}
+/** The cube map's six faces of a world as a job in slices (the faces are otherwise made one at a time as the ground over them is first asked for, a face about 20 ms). */
+export function* facesGen(P) {
+  const tmp = new Float64Array(CH);
+  for (let f = 0; f < 6; f++) {
+    if (P.built[f]) continue;
+    for (let j = 0; j < M; j++) {
+      if ((j & 7) === 7) yield;
+      for (let i = 0; i < M; i++) { const d = faceDir(f, -1 + (2 * (i - PAD) + 1) / N, -1 + (2 * (j - PAD) + 1) / N), o = ((f * M + j) * M + i) * CH; fieldAt(P, d[0], d[1], d[2], tmp); P.grid[o] = tmp[0]; P.grid[o + 1] = tmp[1]; P.grid[o + 2] = tmp[2]; P.grid[o + 3] = tmp[3]; }
+    }
+    P.built[f] = 1;
+  }
+}
+/** Whether all six faces are made. */
+export const facesBuilt = (P) => P.built.every((v) => v === 1);
 
-function buildPlanet(b, seed) {
+function* planetGen(b, seed) {
   const R = b.radiusKm, living = b.type === 'earth_like', icy = b.type === 'icy' || b.type === 'ammonia';
   const r = (k) => hash(k, 77, seed);
   const np = (R >= 5000 ? 14 + Math.floor(r(1) * 15) : R >= 3000 ? 9 + Math.floor(r(1) * 8) : 5 + Math.floor(r(1) * 4));
@@ -57,6 +81,7 @@ function buildPlanet(b, seed) {
   const area = new Float64Array(np), adj = [], NS = 1400;
   for (let i = 0; i < np; i++) adj.push(new Float64Array(np));
   for (let k = 0; k < NS; k++) {
+    if ((k & 255) === 255) yield;
     const z = 1 - (2 * k + 1) / NS, a = k * 2.399963, rr = Math.sqrt(1 - z * z), x = rr * Math.cos(a), y = rr * Math.sin(a);
     let a1 = -1, d1 = -9, a2 = -1, d2 = -9;
     for (let i = 0; i < np; i++) { const d = x * plates[i].c[0] + y * plates[i].c[1] + z * plates[i].c[2] + plates[i].w; if (d > d1) { a2 = a1; d2 = d1; a1 = i; d1 = d; } else if (d > d2) { a2 = i; d2 = d; } }
@@ -114,7 +139,7 @@ function buildPlanet(b, seed) {
   const K = 14;
   for (let pass = 0; pass < 3; pass++) {
     const tot = [];
-    for (let f = 0; f < 6; f++) for (let j = 0; j < K; j++) for (let i = 0; i < K; i++) { const d = faceDir(f, (2 * i + 1) / K - 1, (2 * j + 1) / K - 1); fieldAt(P, d[0], d[1], d[2], G); tot.push(shape(P, d[0], d[1], d[2], false)); }
+    for (let f = 0; f < 6; f++) for (let j = 0; j < K; j++) for (let i = 0; i < K; i++) { if (!i && !(j & 3)) yield; const d = faceDir(f, (2 * i + 1) / K - 1, (2 * j + 1) / K - 1); fieldAt(P, d[0], d[1], d[2], G); tot.push(shape(P, d[0], d[1], d[2], false)); }
     tot.sort((p, q) => p - q);
     const q = tot[Math.floor(tot.length * (living ? P.seaFrac : 0.5))] || 0;
     P.shift += q * (pass < 2 ? 0.9 : 1);
@@ -243,7 +268,7 @@ function shape(P, x, y, z, fine) {
     h += m * (0.3 * rr * rr + 0.16 * st * st * (0.4 + rr) - 0.06);
   }
   if (h > 0.3) h = 0.3 + (h - 0.3) * 0.6; // (the high ground eased: ranges stand out of a lower, wider country, and the tallest peaks are few)
-  if (P.riv) h = carve(P, x, y, z, h);
+  if (P.riv) h = carve(P, x, y, z, h, fine && P.rivK !== undefined ? P.rivK : 1); // (the ground's own heights fade the carving in while a world's drainage lands in slices; the map's never do)
   if (fine) {
     const mid = fbm3(x * 40, y * 40, z * 40, s + 5, 3) - 0.5, ridge = 0.5 - Math.abs(fbm3(x * 300, y * 300, z * 300, s + 7, 3) - 0.5) * 2, hill = fbm3(x * 2500, y * 2500, z * 2500, s + 9, 2) - 0.5;
     h += rough * (mid * 0.3 + ridge * 0.24 * (0.5 + Math.max(0, mid) * 3) + hill * 0.08);
@@ -273,20 +298,46 @@ function rasterAt(arr, ch, x, y, z, out) {
 }
 const RV = new Float64Array(2);
 /** The ground lowered along a river (a valley, gentler near the sea so a bed never drops below the sea's level) and under a lake (a basin below the sea). */
-function carve(P, x, y, z, h) {
+function carve(P, x, y, z, h, k) {
   rasterAt(P.riv.vl, 2, x, y, z, RV);
-  const v = RV[0], l = RV[1];
+  const v = RV[0] * k, l = RV[1] * k;
   if (v > 0 && h > 0) h -= Math.min(0.034 * v, 0.6 * h);
   if (l > 0) h += (-0.045 - h) * l;
   return h;
 }
+/** The drainage worked out in one go (the first height asked of a world nobody prepared: the old, hitching way). */
+function buildRivers(P) { const g = riversGen(P); while (!g.next().done); P.rivJob = null; }
+/** Start a living world's drainage as a job to be done in slices (stepRivers); until it lands its heights carry no rivers or lakes. */
+export function startRivers(P) { if (!P || !P.living || P.riv !== undefined) return; P.riv = null; P.rivJob = (function* () { yield* facesGen(P); yield* riversGen(P); P.rivJob = null; P.rivK = 0; })(); }
+/** Work at the drainage job for about ms milliseconds; true once it's done (the carving then fades in over a couple of seconds: fadeRivers). */
+export function stepRivers(P, ms) {
+  if (!P.rivJob) return true;
+  const end = performance.now() + ms;
+  for (;;) {
+    const r = P.rivJob.next();
+    if (r.done) return true;
+    if (performance.now() >= end) return false;
+  }
+}
+/** Fade the ground's river and lake carving in (dt seconds of a 2.5 s ramp), so the relief doesn't pop when the drainage lands. */
+export function fadeRivers(P, dt) { if (P.rivK !== undefined && P.rivK < 1) P.rivK = Math.min(1, P.rivK + dt / 2.5); }
+/** Finish a world's drainage now, whole (the player is low over it: the ground must not change under them from here on). */
+export function settleRivers(P) {
+  if (!P || !P.living) return;
+  if (P.riv === undefined) buildRivers(P);
+  else if (P.rivJob) { while (!P.rivJob.next().done); }
+  P.rivJob = null; P.rivK = 1;
+}
+/** Where a world's drainage stands: 'none' (no rivers here), 'idle', 'building', 'fading', 'ready'. */
+export const riversState = (P) => (!P || !P.living ? 'none' : P.riv === undefined ? 'idle' : P.rivJob ? 'building' : P.rivK !== undefined && P.rivK < 1 ? 'fading' : 'ready');
 /** Rivers and lakes of a living world: a flow down from high ground to the sea over a 384 x 192 map (depressions filled, lakes where deep), the big flows drawn as lines into a 1024 x 512 raster. P.riv = { vl: valley and lake carve, r: river share 0..255 for painting }. */
-function buildRivers(P) {
+function* riversGen(P) {
   P.riv = null; // (while the heights are asked: no carve)
   const N = HW * HH, h = new Float32Array(N), d = [0, 0, 0], s = P.seed;
   const dirOf = (i, j) => { const lat = ((j + 0.5) / HH - 0.5) * Math.PI, lon = ((i + 0.5) / HW) * Math.PI * 2, cl = Math.cos(lat); return [cl * Math.cos(lon), Math.sin(lat), cl * Math.sin(lon)]; };
   const wt = new Float32Array(N);
   for (let j = 0; j < HH; j++) for (let i = 0; i < HW; i++) {
+    if ((i & 127) === 127) yield; // (a slice every 128 cells: well under a millisecond)
     const dd = dirOf(i, j), k = j * HW + i; h[k] = terrainUnit(P, dd, false);
     const lat = Math.abs(Math.asin(dd[1])) * 180 / Math.PI;
     wt[k] = Math.max(0.12, (0.3 + 0.9 * Math.exp(-((lat / 16) ** 2)) + 0.7 * Math.exp(-(((lat - 52) / 15) ** 2)) - 0.45 * Math.exp(-(((lat - 27) / 8) ** 2))) * (0.55 + 0.9 * fbm3(dd[0] * 3 + 7, dd[1] * 3, dd[2] * 3, s + 41, 2)));
@@ -298,17 +349,19 @@ function buildRivers(P) {
   const pop = () => { const top = heap[0]; heap[0] = heap[--hn]; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < hn && less(heap[l], heap[m])) m = l; if (r < hn && less(heap[r], heap[m])) m = r; if (m === i) break; const t = heap[i]; heap[i] = heap[m]; heap[m] = t; i = m; } return top; };
   const nb = (k, f) => { const i = k % HW, j = (k / HW) | 0; for (let dj = -1; dj <= 1; dj++) { const jj = j + dj; if (jj < 0 || jj >= HH) continue; for (let di = -1; di <= 1; di++) { if (!di && !dj) continue; f(jj * HW + ((i + di + HW) % HW)); } } };
   for (let k = 0; k < N; k++) if (h[k] <= 0) { closed[k] = 1; lev[k] = 0; }
-  for (let k = 0; k < N; k++) if (closed[k]) { let edge = false; nb(k, (q) => { if (!closed[q]) edge = true; }); if (edge) push(k); }
+  for (let k = 0; k < N; k++) if (closed[k]) { if ((k & 2047) === 0) yield; let edge = false; nb(k, (q) => { if (!closed[q]) edge = true; }); if (edge) push(k); }
   if (hn === 0) { P.riv = { vl: new Float32Array(RW * RH * 2), r: new Uint8Array(RW * RH) }; return; }
   while (hn) {
+    if ((no & 511) === 511) yield;
     const c = pop(); ord[no++] = c;
     nb(c, (q) => { if (closed[q]) return; closed[q] = 1; lev[q] = Math.max(h[q], lev[c] + 1e-6); down[q] = c; push(q); });
   }
   const acc = new Float32Array(N); for (let k = 0; k < N; k++) acc[k] = h[k] > 0 ? wt[k] : 0;
-  for (let t = no - 1; t >= 0; t--) { const k = ord[t], q = down[k]; if (q >= 0 && h[k] > 0) acc[q] += acc[k]; }
+  for (let t = no - 1; t >= 0; t--) { if ((t & 8191) === 0) yield; const k = ord[t], q = down[k]; if (q >= 0 && h[k] > 0) acc[q] += acc[k]; }
   // lakes: flooded depressions deep enough, not at the coast and not high, the biggest few
   const lakeId = new Int32Array(N).fill(-1), lakes = [];
   for (let k = 0; k < N; k++) {
+    if ((k & 4095) === 0) yield;
     if (lakeId[k] >= 0 || h[k] <= 0 || lev[k] - h[k] < 0.022 || lev[k] > 0.4) continue;
     const id = lakes.length, cells = [k], stack = [k]; lakeId[k] = id;
     while (stack.length) { const c = stack.pop(); nb(c, (q) => { if (lakeId[q] < 0 && h[q] > 0 && lev[q] - h[q] >= 0.022 && Math.abs(lev[q] - lev[k]) < 0.02) { lakeId[q] = id; cells.push(q); stack.push(q); } }); }
@@ -325,7 +378,7 @@ function buildRivers(P) {
     for (const k of cells) { const i = k % HW, j = (k / HW) | 0; for (let yy = Math.round(j * SY); yy < Math.round((j + 1) * SY); yy++) for (let xx = Math.round(i * SX); xx < Math.round((i + 1) * SX); xx++) L[yy * RW + xx] = 1; }
   }
   // rivers: from where the flow gathers to the sea, each cell's line to its downstream neighbor, bent a little, widening with the flow
-  let T = 0; { const land = []; for (let k = 0; k < N; k++) if (h[k] > 0) land.push(acc[k]); land.sort((p, q) => p - q); T = Math.max(25, land[Math.floor(land.length * 0.965)] || 25); }
+  yield; let T = 0; { const land = []; for (let k = 0; k < N; k++) if (h[k] > 0) land.push(acc[k]); const sorted = Float32Array.from(land).sort(); land.length = 0; for (let k = 0; k < sorted.length; k++) land.push(sorted[k]); T = Math.max(25, land[Math.floor(land.length * 0.965)] || 25); }
   const seg = (x0, y0, x1, y1, w, dep) => {
     if (x1 - x0 > RW / 2) x1 -= RW; else if (x0 - x1 > RW / 2) x1 += RW;
     const xa = Math.floor(Math.min(x0, x1) - w - 2), xb = Math.ceil(Math.max(x0, x1) + w + 2), ya = Math.max(0, Math.floor(Math.min(y0, y1) - w - 2)), yb = Math.min(RH - 1, Math.ceil(Math.max(y0, y1) + w + 2)), dx = x1 - x0, dy = y1 - y0, ll = dx * dx + dy * dy || 1;
@@ -336,6 +389,7 @@ function buildRivers(P) {
     }
   };
   for (let k = 0; k < N; k++) {
+    if ((k & 63) === 0) yield;
     if (h[k] <= 0 || acc[k] < T || lakeId[k] >= 0) continue;
     const q = down[k]; if (q < 0) continue;
     const i = k % HW, j = (k / HW) | 0, lat = Math.abs(((j + 0.5) / HH - 0.5)) * 180; if (lat > 78) continue;
@@ -346,9 +400,9 @@ function buildRivers(P) {
     seg(x0, y0, mx, my, w, dep); seg(mx, my, x1, y1, w, dep);
   }
   // the valley is wider and softer than the river: a blur of the line; the lake's edge softened too
-  const blur = (a, r, passes) => { const tmp = new Float32Array(RW * RH); for (let p = 0; p < passes; p++) { for (let j = 0; j < RH; j++) for (let i = 0; i < RW; i++) { let t = 0; for (let k = -r; k <= r; k++) t += a[j * RW + ((i + k + RW) % RW)]; tmp[j * RW + i] = t / (2 * r + 1); } for (let j = 0; j < RH; j++) for (let i = 0; i < RW; i++) { let t = 0; for (let k = -r; k <= r; k++) t += tmp[Math.max(0, Math.min(RH - 1, j + k)) * RW + i]; a[j * RW + i] = t / (2 * r + 1); } } };
-  blur(V, 2, 2); blur(L, 2, 2);
-  for (let o = 0; o < RW * RH; o++) { vl[o * 2] = Math.min(1, V[o] * 2.4); const l = clamp01((L[o] - 0.2) / 0.5); vl[o * 2 + 1] = l * l * (3 - 2 * l); }
+  const blur = function* (a, r, passes) { const tmp = new Float32Array(RW * RH); for (let p = 0; p < passes; p++) { for (let j = 0; j < RH; j++) { if ((j & 7) === 0) yield; for (let i = 0; i < RW; i++) { let t = 0; for (let k = -r; k <= r; k++) t += a[j * RW + ((i + k + RW) % RW)]; tmp[j * RW + i] = t / (2 * r + 1); } } for (let j = 0; j < RH; j++) { if ((j & 7) === 0) yield; for (let i = 0; i < RW; i++) { let t = 0; for (let k = -r; k <= r; k++) t += tmp[Math.max(0, Math.min(RH - 1, j + k)) * RW + i]; a[j * RW + i] = t / (2 * r + 1); } } } };
+  yield* blur(V, 2, 2); yield* blur(L, 2, 2);
+  for (let o = 0; o < RW * RH; o++) { if ((o & 32767) === 0) yield; vl[o * 2] = Math.min(1, V[o] * 2.4); const l = clamp01((L[o] - 0.2) / 0.5); vl[o * 2 + 1] = l * l * (3 - 2 * l); }
   P.riv = { vl, r: rv, lakes: nLake };
 }
 /** The river's share (0..1) and the lake's (0..1) at a unit direction of a living world, for painting the map and the ground (the river as a line of the drainage; the lake as the basin cut into the terrain). */

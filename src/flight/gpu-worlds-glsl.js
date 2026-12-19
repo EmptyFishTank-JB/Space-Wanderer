@@ -41,6 +41,7 @@ const int DETAIL = 4;
 const int ATMO = 8;
 const int HALO = 16;
 const int LIMB = 32;
+const int HI = 64;
 const int TEX_WI = 384;
 const int TEX_HI = 192;
 const float TEX_W = 384.0;
@@ -57,6 +58,7 @@ uniform sampler2D uBaseZ;
 /*Z_GLSL*/
 uniform sampler2DArray uFace;
 uniform sampler2DArray uAux;
+uniform sampler2D uHi; // (the fine map of the one world in the run that has it: 1024 x 512, RGBA8, linear, mipmapped)
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oDepth;
 
@@ -114,6 +116,10 @@ vec3 planetColor(int e, int flags, int layer, int seed, vec3 bp, vec3 nn, float 
   int i0 = int(fu), j0 = int(fv), i1 = (i0 + 1) % TEX_WI, j1 = min(j0 + 1, TEX_HI - 1);
   float wu = fu - float(i0), wv = fv - float(j0);
   vec3 c = (face(i0, j0, layer) * (1.0 - wu) + face(i1, j0, layer) * wu) * (1.0 - wv) + (face(i0, j1, layer) * (1.0 - wu) + face(i1, j1, layer) * wu) * wv;
+  if ((flags & HI) != 0) { // (a plate world's fine map: its color read with the card's own filtering, in place of the 384 map's blocks)
+    float footTex = (t / F) * 1024.0 / TAU;
+    c = textureLod(uHi, vec2(lon / TAU + (lon < 0.0 ? 1.0 : 0.0) + 0.5 / 1024.0, ((lat / PI + 0.5) * 511.0 + 0.5) / 512.0), max(0.0, log2(max(footTex * 0.7, 1.0)))).rgb * 255.0;
+  }
   if ((flags & DETAIL) != 0) {
     float foot = (t * R) / F, dk = 0.0, Fq = 96.0;
     for (int q = 0; q < 4; q++) {
