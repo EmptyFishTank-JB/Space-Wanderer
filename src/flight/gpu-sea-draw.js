@@ -7,11 +7,11 @@
 //
 // Made on the card context.js keeps, afresh each time the card comes back after a loss; built and tried while you choose the GPU (onWarm). A card whose compiler won't build
 // it, with no float render targets (the nodes' textures), or whose limits are too small, only loses the near sea.
-import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuShelfWanted, gpuAerialWanted } from '../render/gpu/context.js';
+import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuShelfWanted, gpuAerialWanted, gpuNearCloudWanted } from '../render/gpu/context.js';
 import { fineMap } from './gpu-fine-map.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
-import { SEA_VS, TRI_VS, SEA_FS_MESH, SEA_FS_FAR, SEA_FS_NODES, SEA_FS_SKY, SEA_FS_STORM } from './gpu-sea-glsl.js';
+import { SEA_VS, TRI_VS, SEA_FS_MESH, SEA_FS_FAR, SEA_FS_NODES, SEA_FS_SKY, SEA_FS_TOP, SEA_FS_STORM } from './gpu-sea-glsl.js';
 import { SEA_FLOATS, NODES, MAX_ANCHORS, COAST_LAYERS, BED, SH, SFLAG, packSea, packSeaLib, packCascade, coastLayers } from './gpu-sea.js';
 import { seaMaskOf } from './sea.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
@@ -57,6 +57,8 @@ export class GpuSea {
     this.far = make(TRI_VS, SEA_FS_FAR, 'far');
     this.nodes = make(TRI_VS, SEA_FS_NODES, 'nodes');
     this.sky = make(TRI_VS, SEA_FS_SKY, 'sky');
+    this.top = make(TRI_VS, SEA_FS_TOP, 'top');
+    this.topMode = gl.getUniformLocation(this.top, 'uMode');
     this.storm = make(TRI_VS, SEA_FS_STORM, 'storm');
     this.stormMode = gl.getUniformLocation(this.storm, 'uMode');
     this.vao = gl.createVertexArray();
@@ -227,6 +229,7 @@ export class GpuSea {
       bytes += this.sendShallows(P, F);
       packSea(F, P, view, this.seaBlock);
       if (gpuAerialWanted() && gpuShelfWanted()) this.seaBlock[SH.FLG * 4] += SFLAG.BALLAIR; // (the ball's haze from high up, as the near mesh has it: ?nearair=0 or ?nearshelf=0 give the processor's back)
+      if (this.nearCloud(F)) this.seaBlock[SH.FLG * 4] += SFLAG.NCLOUD; // (the sheet from above is the top pass's below: one layer over the land and the sea; ?nearcloud=0 leaves it to the sea's own)
       packSeaLib(F, view, this.libBlock);
     } else { this.seaBlock.fill(0); this.libBlock.fill(0); this.warmBinds(); }
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.uboSea); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.seaBlock);
@@ -263,6 +266,8 @@ export class GpuSea {
     draws++;
     // the clouds' underside over the sky pixels the sea left alone (the eye under the sheet)
     if (F.clouds && !F.above) { gl.useProgram(this.sky); gl.drawArrays(gl.TRIANGLES, 0, 3); draws++; }
+    // the clouds' sheet from above, over the land, the sea and what stands behind it (one layer continuing the ball's: gpu-sea-glsl.js SEA_FS_TOP)
+    if (!run.warm && this.nearCloud(F)) draws += this.drawTop();
     // Blackwater's towers, rain and lightning (stage 3b, job 3), over the sea and the sky: the color blended on the frame, then the towers' depth alone
     const storm = F.stormXY && this.stormBlockOn(run) ? this.drawStorm() : 0;
     draws += storm;
@@ -276,6 +281,25 @@ export class GpuSea {
     const err = gl.getError();
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the near sea`);
     return true;
+  }
+  /** Whether the sheet is drawn from above by the top pass this frame: the world has clouds, the eye is over the deck, and ?nearcloud=0 has not asked for the old split. */
+  nearCloud(F) { return !!(F && F.clouds && F.above && gpuNearCloudWanted()); }
+  /** The sheet's two draws (the color blended on the frame by depth, then the depth alone where the sheet is past half opaque): 2 draw calls. */
+  drawTop() {
+    const gl = this.gl;
+    gl.useProgram(this.top);
+    gl.bindVertexArray(this.vao);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.depthMask(false);
+    gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
+    gl.uniform1i(this.topMode, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.BLEND); gl.depthMask(true);
+    gl.drawBuffers([gl.NONE, gl.COLOR_ATTACHMENT1]);
+    gl.uniform1i(this.topMode, 1);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    return 2;
   }
   /** Whether this frame's block carries Blackwater's storm (its middle is in sight: packSea put it in). */
   stormBlockOn(run) { return !run.warm && !!run.F.stormXY; }

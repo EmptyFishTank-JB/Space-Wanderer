@@ -93,6 +93,10 @@ export function gpuCrispWanted(r, search = (typeof location !== 'undefined' && l
 export function gpuAerialWanted(search = (typeof location !== 'undefined' && location.search) || '') {
   return !/[?&]nearair=0\b/.test(search || '');
 }
+/** Whether the clouds' sheet is one layer from orbit down to the ground (gpu-sea-glsl.js SEA_FS_TOP: the sheet over the land and the sea below the handoff, and the ball's land under the clouds' shadows): unless ?nearcloud=0 asks for the old split (the ball's sheet alone, the mesh with none). */
+export function gpuNearCloudWanted(search = (typeof location !== 'undefined' && location.search) || '') {
+  return !/[?&]nearcloud=0\b/.test(search || '');
+}
 /** Whether the near sea reads the fine map's shelf (gpu-sea-glsl.js: the ball's own shallows at the handoff, and the shelf's shore below it) and takes the ball's haze from high up: unless ?nearshelf=0 asks for the 384 map's depth and the sea's own haze (the pictures' "before"). */
 export function gpuShelfWanted(search = (typeof location !== 'undefined' && location.search) || '') {
   return !/[?&]nearshelf=0\b/.test(search || '');
