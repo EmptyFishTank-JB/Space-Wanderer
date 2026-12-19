@@ -7,7 +7,7 @@
 // cracks. Pure: no DOM.
 import { relief, standOf, wetAt, v3 } from './world3d.js';
 import { mix, mul, clamp01, noise3, hash } from '../render/gfx.js';
-import { TEX_W, TEX_H } from '../render/celestial.js';
+import { TEX_W, TEX_H, groundBiome } from '../render/celestial.js';
 
 export const CELLS = 16; // cells along each side of each grid
 const cache = new Map();
@@ -121,7 +121,8 @@ export function groundColor(body, tex, g, M, nearAlt, i) {
   let fu = ((lon / (Math.PI * 2)) * TEX_W) % TEX_W; if (fu < 0) fu += TEX_W;
   const fv = Math.max(0, Math.min(TEX_H - 1, Math.round((lat / Math.PI + 0.5) * (TEX_H - 1))));
   const o3 = (fv * TEX_W + (fu | 0)) * 3;
-  const base = [tex.data[o3], tex.data[o3 + 1], tex.data[o3 + 2]];
+  const gb = tex.clim ? groundBiome(tex, fv * TEX_W + (fu | 0), g.h[i]) : null; // (a world with a climate: its biome at the ground's own height)
+  const base = gb || [tex.data[o3], tex.data[o3 + 1], tex.data[o3 + 2]];
   // the map's color, varied on the ground's own scales: patches, streaks, grit; lighter up high
   const hk = clamp01(0.5 + g.h[i] / (body.relief * 1.6 + 0.01));
   // and close up, grit at a few tens of meters, so the ground has a grain to it

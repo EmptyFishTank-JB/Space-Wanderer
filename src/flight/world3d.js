@@ -149,16 +149,20 @@ export function systemScene(seed, systemId, space, mt) {
 export const BASE_PAD_R = 0.09; // km
 function siteOf(base, body) {
   const n = atLatLon(body, base.lat, base.lon);
-  const h = relief(body, n);
-  body.flats = [...(body.flats || []), { n, r: 1.3, h }]; // (another settlement on the same world keeps its own)
+  // (its height is worked out when first read, over the flats laid before it: a scene made for its ports alone never asks the ground, so builds no plates for it)
+  const before = body.flats ? body.flats.slice() : [];
+  let hv; const H = () => (hv ??= reliefOver(body, n, before));
+  body.flats = [...before, { n, r: 1.3, get h() { return H(); } }]; // (another settlement on the same world keeps its own)
   const north = v3.norm(v3.sub(body.basis[2], v3.mul(n, v3.dot(body.basis[2], n))));
   const f = v3.len(north) > 1e-6 ? north : body.basis[0], r = v3.norm(v3.cross(n, f));
   const at = (x, y) => v3.norm(v3.add(n, v3.mul(v3.add(v3.mul(f, x), v3.mul(r, y)), 1 / body.R))); // km along the ground
   // a city: the ground level, at the port's height, as far as the city goes (its middle is 0.5 km out from the port, city.js CITY_AT), so the towers stand on it as the pads do
-  if (base.city) body.flats.push({ n: at(0.5, 0.1), r: Math.min(6, 0.3 + cityRadiusKm(base.city)), h, city: true }); // (city: no plants or boulders stand in it: render.js detail())
+  if (base.city) body.flats.push({ n: at(0.5, 0.1), r: Math.min(6, 0.3 + cityRadiusKm(base.city)), get h() { return H(); }, city: true }); // (city: no plants or boulders stand in it: render.js detail())
   // (pad 1 at the west end, 4 at the east: from the south, with north up, the numbers read 1 2 3 4 left to right, as the model's labels (models.js baseMesh) lie)
   const pads = [0.33, 0.11, -0.11, -0.33].map((y, i) => ({ n: i + 1, nb: at(-0.18, y), r: BASE_PAD_R }));
-  return { ...base, nb: n, f, r, u: n, h, pads, ...(base.city ? { city: { ...base.city, radiusKm: cityRadiusKm(base.city) } } : {}) };
+  const site = { ...base, nb: n, f, r, u: n, pads, ...(base.city ? { city: { ...base.city, radiusKm: cityRadiusKm(base.city) } } : {}) };
+  Object.defineProperty(site, 'h', { get: H, enumerable: true, configurable: true });
+  return site;
 }
 
 /** Open sea round a body-fixed direction, out well past an ocean station's skirt and its rig (about 1.5 km): water all the way round. */
@@ -284,13 +288,15 @@ export function wetAt(body, n) {
   if (tex.sea) return tex.sea[k / 3] === 1; // (a world drawn from a map: the map's own seas, Earth's)
   return tex.data[k + 2] > tex.data[k] * 1.6 && tex.data[k + 2] > tex.data[k + 1] * 1.08;
 }
-export function relief(body, n) {
+export function relief(body, n) { return reliefOver(body, n, body.flats); }
+/** The ground's height with only the given flats leveled in (a settlement's own height is taken over the ones laid before it). */
+function reliefOver(body, n, flats) {
   if (!body.relief) return 0;
   // a world with seas: the water lies flat at its level, the land stands at least a little above it
   const raw = body.seas ? (wetAt(body, n) ? SEA_H : body.type === 'water_world' ? Math.max(SEA_H + 0.0005, (coastBedAt(body, n) ?? 0) / 1000) : Math.max(rawRelief(body, n), SEA_H + 0.004)) : rawRelief(body, n);
-  if (!body.flats) return raw;
+  if (!flats) return raw;
   let h = raw;
-  for (const fl of body.flats) {
+  for (const fl of flats) {
     const d = Math.acos(Math.max(-1, Math.min(1, v3.dot(n, fl.n)))) * body.R; // km along the ground
     if (d < fl.r * 2.2) { const k = Math.min(1, Math.max(0, (fl.r * 2.2 - d) / (fl.r * 1.2))); h = h + (fl.h - h) * k * k * (3 - 2 * k); }
   }
@@ -373,7 +379,7 @@ function terrainOf(body) {
 function tdir(body, n) { const [e1, e2, ax] = body.basis; return [n[0] * e1[0] + n[1] * e1[1] + n[2] * e1[2], n[0] * ax[0] + n[1] * ax[1] + n[2] * ax[2], n[0] * e2[0] + n[1] * e2[1] + n[2] * e2[2]]; }
 function rawRelief(body, n) {
   const P = terrainOf(body);
-  if (P) return body.relief * terrainUnit(P, tdir(body, n)) + (noise3(n[0] * 30000, n[1] * 30000, n[2] * 30000, body.seed + 11) - 0.5) * Math.min(0.02, body.relief * 0.0025) + craterRelief(body, n);
+  if (P) { const R = body.relief, h = R * terrainUnit(P, tdir(body, n)) + (noise3(n[0] * 30000, n[1] * 30000, n[2] * 30000, body.seed + 11) - 0.5) * Math.min(0.02, R * 0.0025) + craterRelief(body, n); return Math.max(-1.09 * R, Math.min(1.09 * R, h)); } // (craters on deep ground stay within the world's bounds)
   const s = body.seed, R = body.relief, [x, y, z] = n;
   // (long ridged spines, a few hundred km apart: the crest of a folded noise, sharpened)
   const spine = (1 - Math.abs(fbm3(x * 9 + 3, y * 9, z * 9 - 2, s + 13, 3) * 2 - 1)) ** 4;

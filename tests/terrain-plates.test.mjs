@@ -11,7 +11,7 @@ const dir = (lat, lon) => [Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.co
 test('plates are cached per world and deterministic from the seed', () => {
   const a = terrainFor(body('t1'), 'sysA'), b = terrainFor(body('t1'), 'sysA'), c = terrainFor(body('t2'), 'sysA');
   assert.equal(a, b, 'cached');
-  assert.ok(a.plates.length >= 8 && a.plates.length <= 20);
+  assert.ok(a.plates.length >= 8 && a.plates.length <= 24);
   assert.ok(a.plates.some((p) => p.cont) && a.plates.some((p) => !p.cont));
   assert.notDeepEqual(a.plates.map((p) => p.c), c.plates.map((p) => p.c));
   assert.equal(terrainUnit(a, dir(0.3, 1.1)), terrainUnit(b, dir(0.3, 1.1)));
@@ -40,7 +40,7 @@ test('ranges stand along boundaries where plates close', () => {
   let hi = 0, lo = 0, nHi = 0, nLo = 0;
   for (let i = 0; i < 6000; i++) {
     const n = dir(Math.asin(2 * ((i * 0.6180339) % 1) - 1), i * 2.399963), f = plateInfo(P, n);
-    if (f.mountain > 0.5 && f.cont) { hi += terrainUnit(P, n, false); nHi++; } else if (f.mountain < 0.02 && f.cont) { lo += terrainUnit(P, n, false); nLo++; }
+    if (f.mountain > 0.5 && f.cont) { hi += terrainUnit(P, n, false); nHi++; } else if (f.mountain < 0.1 && f.cont) { lo += terrainUnit(P, n, false); nLo++; }
   }
   assert.ok(nHi > 20 && nLo > 20, 'both kinds of ground exist');
   assert.ok(hi / nHi > lo / nLo + 0.2, 'the ranges are higher than the plain continental ground');

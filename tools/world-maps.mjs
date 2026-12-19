@@ -14,7 +14,7 @@ const seed = (await import('../tests/helpers.mjs')).fresh().space.galaxySeed;
 // an earth-like world: search a few systems for one
 const { getSystem } = await import('../src/space/system.js');
 let earth = null;
-for (let i = 0; i < 400 && !earth; i++) { const id = `mw1:${i % 9 - 4}.${(i * 7) % 9 - 4}.${(i * 3) % 9 - 4}.${i % 5}`; try { const sc = systemScene(seed, id, data.space, 1e6); const b = sc.bodies.find((x) => x.type === 'earth_like'); if (b) earth = [b, sc]; } catch { /* no such system */ } }
+for (let i = 0; i < 400 && !earth; i++) { const id = `mw1:${i % 9 - 4}.${(i * 7) % 9 - 4}.${(i * 3) % 9 - 4}.${i % 5}`; try { const sc = systemScene(seed, id, data.space, 1e6); const b = sc.bodies.find((x) => x.type === 'earth_like'); if (b) { earth = [b, sc]; console.log('earth', id, b.id); } } catch { /* no such system */ } }
 const out = [];
 for (const [name, , sid, bid] of worlds) { const sc = systemScene(seed, sid, data.space, 1e6); out.push([name, sc.byId[bid]]); }
 if (earth) out.push(['earthlike', earth[0]]);

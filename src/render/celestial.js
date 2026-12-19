@@ -440,30 +440,39 @@ export function biomeName(tc, rain) { const [i, ft] = bk(BT, tc), [j, fp] = bk(B
 /** A world's climate on its map (TEX_W x TEX_H, row 0 the south pole): { h (heights, relief units), tc (deg C at the ground), rain (0..1) }, from its plates' heights, its latitude and star, and winds that carry the sea's water over the land and drop it on the windward slopes. */
 export function climateMap(b, P) {
   const N = TEX_W * TEX_H, h = new Float32Array(N), tc = new Float32Array(N), rain = new Float32Array(N), relKm = reliefKmOf(b), living = b.type === 'earth_like';
-  const T0 = (b.tempK || 270) - 273.15, thick = b.atmosphere === 'thick' || b.atmosphere === 'crushing';
+  const T0 = living ? Math.max(10, Math.min(26, 17 + 0.5 * ((b.tempK || 288) - 288))) : (b.tempK || 270) - 273.15, thick = b.atmosphere === 'thick' || b.atmosphere === 'crushing';
   for (let j = 0; j < TEX_H; j++) {
     const lat = (j / (TEX_H - 1) - 0.5) * Math.PI, cl = Math.cos(lat), sl = Math.sin(lat);
     for (let i = 0; i < TEX_W; i++) {
       const lon = (i / TEX_W) * Math.PI * 2, k = j * TEX_W + i;
       h[k] = terrainUnit(P, [cl * Math.cos(lon), sl, cl * Math.sin(lon)], false);
-      tc[k] = T0 + (thick ? 15 : 28) * (1 - 3 * sl * sl) * (thick ? 1 : 0.9) - 6.5 * Math.max(0, h[k]) * relKm;
+      tc[k] = T0 + (living ? 18 : thick ? 15 : 28) * (1 - 3 * sl * sl) * (thick ? 1 : 0.9) - 6.5 * Math.max(0, h[k] - 0.04) * relKm * 0.55;
     }
   }
   if (living) {
     for (let j = 0; j < TEX_H; j++) {
-      const lat = Math.abs((j / (TEX_H - 1) - 0.5) * 180), dir = lat < 30 || lat > 60 ? -1 : 1, shadow = 1 - 0.45 * Math.exp(-(((lat - 28) / 9) ** 2)), itcz = 0.3 * Math.exp(-((lat / 9) ** 2));
+      const lat = Math.abs((j / (TEX_H - 1) - 0.5) * 180), dir = lat < 30 || lat > 60 ? -1 : 1, shadow = 1 - 0.55 * Math.exp(-(((lat - 27) / 8) ** 2)), itcz = 0.42 * Math.exp(-((lat / 10) ** 2)) + 0.2 * Math.exp(-(((lat - 52) / 12) ** 2)) + 0.1;
       let q = 0.5;
       for (let pass = 0; pass < 2; pass++) for (let s = 0; s < TEX_W; s++) {
         const i = dir > 0 ? s : TEX_W - 1 - s, k = j * TEX_W + i, prev = j * TEX_W + ((i - dir + TEX_W) % TEX_W), cap = 0.2 + 0.8 * clamp01((tc[k] + 5) / 35);
-        if (h[k] < 0) { q += (cap - q) * 0.14; if (pass) rain[k] = 0; continue; }
-        const up = Math.max(0, (h[k] - Math.max(0, h[prev])) * relKm), drop = Math.min(0.7, 0.03 + up * 0.6) * q;
-        q -= drop; if (pass) rain[k] = clamp01((drop * 26 + itcz) * shadow * (0.35 + 0.65 * cap) + 0.05);
+        if (h[k] < 0) { q += (cap - q) * 0.22; if (pass) rain[k] = 0; continue; }
+        const up = Math.max(0, (h[k] - Math.max(0, h[prev])) * relKm), drop = Math.min(0.6, 0.012 + up * 0.6) * q;
+        q -= drop; if (pass) rain[k] = clamp01((drop * 30 + itcz) * shadow * (0.45 + 0.55 * cap) + 0.1);
       }
     }
   }
   return { h, tc, rain, relKm };
 }
+const smooth01 = (a, b2, v) => { const t = clamp01((v - a) / (b2 - a)); return t * t * (3 - 2 * t); };
 const living0 = (b) => b.type === 'earth_like';
+/** The land's color at a map texel (index k) for ground at hKm above the sea: the biome again at the ground's own height (so snow lines and valleys follow the relief), or null where the map has no climate. */
+export function groundBiome(tex, k, hKm) {
+  const C = tex && tex.clim;
+  if (!C || !tex.sea || tex.sea[k] === 1) return null;
+  const dh = hKm - Math.max(0, C.h[k]) * C.relKm, tc = C.tc[k] - 6.5 * 0.55 * dh;
+  const c = biomeColor(tc, C.rain[k]);
+  return mix(c, [128, 116, 104], clamp01((hKm / C.relKm - 0.5) * 2.2) * (tc > -4 ? 0.7 : 0.2));
+}
 /** A generated world's face from its plates: land by biome on a living one (its rain and cold from latitude, height and winds), mineral highlands and dark basins on a barren one. */
 function plateTexture(b, s, P, sysSeed) {
   const pal = typePalette(b), N = TEX_W * TEX_H, data = new Uint8ClampedArray(N * 3), clouds = new Uint8ClampedArray(N), cloudy = b.atmosphere === 'thick';
@@ -478,12 +487,13 @@ function plateTexture(b, s, P, sysSeed) {
         if (u < 0) { c = mix(pal.ocean, pal.shallow, clamp01(1 + u * 5) ** 2); if (C.tc[k] < -8) c = mix(c, pal.ice, clamp01((-8 - C.tc[k]) / 6)); sea[k] = 1; }
         else {
           c = biomeColor(C.tc[k], C.rain[k]);
+          c = mix(c, [128, 116, 104], clamp01((u - 0.5) * 2.2) * (C.tc[k] > -4 ? 0.7 : 0.2)); // alpine rock above the trees
           if (u < 0.012 && C.tc[k] > 0) c = mix(c, [206, 190, 146], 0.7); // beach
-          c = mix(c, [118, 108, 98], steep * 0.7 * (u > 0.3 ? 1 : 0.5));
+          c = mix(c, [118, 108, 98], steep * 0.8 * (u > 0.2 ? 1 : 0.5));
           c = mul(c, 0.9 + 0.2 * fbm3(x * 14, y * 14, z * 14, s + 3, 3));
         }
       } else {
-        const v = fbm3(x * 9, y * 9, z * 9, s + 4, 3), t = clamp01(0.5 + u * 0.8 + (b.type === 'icy' ? 0 : steep * 0.2));
+        const v = fbm3(x * 9, y * 9, z * 9, s + 4, 3), t = clamp01(0.15 + 0.7 * smooth01(-0.08, 0.1, u) + (b.type === 'icy' ? 0 : steep * 0.2) + u * 0.2);
         c = mix(pal.dark, pal.base, t); c = mul(c, 0.86 + 0.28 * v);
         if (b.type === 'icy') { if (steep > 0.5) c = mix(c, pal.dark, 0.5); } else c = [c[0] * (1 + 0.1 * (v - 0.5)), c[1], c[2] * (1 - 0.1 * (v - 0.5))];
         for (const { c: cs, rad } of spots) { const rim = 1 - (x * cs[0] + y * cs[1] + z * cs[2]); if (rim < rad * rad * 0.5) c = mul(c, rim < rad * rad * 0.35 ? 0.82 : 1.12); }
