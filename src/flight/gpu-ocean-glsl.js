@@ -40,6 +40,7 @@ const int LIMB = 32;
 const int CUMULUS = 64;
 const int STORM = 128;
 const int HAZE = 256;
+const int LSHADE = 512;
 const int TEX_WI = 384;
 const int TEX_HI = 192;
 const float TEX_W = 384.0;
@@ -455,7 +456,14 @@ vec3 worldColor(vec3 bp, vec3 nn, vec3 d, float mu, float t, float a, float F) {
   vec3 w = vec3(dot(d, uO[3].xyz), dot(d, uO[4].xyz), dot(d, uO[5].xyz)) * il;
   float footM = (t * R * 1000.0 * sqrt(a)) / F;
   float ca = (FLAGS & (CLOUDS | CUMULUS | STORM)) != 0 ? cloudSheet(bp, fu, fv, w, footM) : 0.0;
-  float sh = 0.03 + lsSunSoft(lam);
+  float sh = 0.03 + lsSunSoft(lam), shG = sh;
+  // (the clouds' shadow on the land: the sea's own rule (seaFar), as the near mesh has it from the same sheet: the sun's ray up to the sheet 2 km over the point, a footprint of 700 m at least)
+  if ((FLAGS & LSHADE) != 0 && lam > 0.02) {
+    float ss = min(CLOUD_H / 1000.0 / lam, 165.0);
+    vec3 Lm = uO[7].xyz;
+    vec2 so = offTexel(bp, Lm * ss);
+    shG = 0.03 + lsSunSoft(lam) * (1.0 - 0.72 * cloudAt(fu + so.x, fv + so.y, bp + Lm * (ss / KM), footM > SHADE_FOOT ? footM : SHADE_FOOT, 2));
+  }
   vec3 CC = uO[9].xyz;
   if (wf < 1.0) {
     if ((FLAGS & DETAIL) != 0) {
@@ -468,8 +476,7 @@ vec3 worldColor(vec3 bp, vec3 nn, vec3 d, float mu, float t, float a, float F) {
       }
       c *= 1.0 + dk;
     }
-    if (ca > 0.0) c += (CC - c) * ca;
-    c *= sh;
+    c = c * (1.0 - ca) * shG + CC * (sh * ca);
     if (ca > 0.0) c += CC * (fsSilver(dot(w, uO[7].xyz), lam) * ca);
   }
   if (wf > 0.0) c += (seaFar(bp, fu, fv, w, uO[7].xyz, footM, ca) - c) * wf;

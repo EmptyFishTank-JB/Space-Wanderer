@@ -527,7 +527,7 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
   // (the processor shades a pixel a block of two by two cells (and four by four where the pixel is 3 m across) when it is 0.3 m across or more on the water, and reads the clouds' sheet as wide as the block: sea-draw.js blended)
   float blockN = footA >= 3.0 ? 4.0 : footA >= 0.3 ? 2.0 : 1.0;
   int fl = int(uS[SH_FLG].x + 0.5);
-  bool waves = (fl & SF_WAVES) != 0, above = (fl & SF_ABOVE) != 0, clouds = (fl & SF_CLOUDS) != 0;
+  bool waves = (fl & SF_WAVES) != 0, above = (fl & SF_ABOVE) != 0 && (fl & SF_NCLOUD) == 0, clouds = (fl & SF_CLOUDS) != 0; // (SF_NCLOUD: the sheet from above is SEA_FS_TOP's, one layer over the land and the sea)
   float wFar = !waves || rho >= S_FAR_M ? 1.0 : smv((footA - S_FOOT_NEAR) / (S_FOOT_FAR - S_FOOT_NEAR));
   float sheetK = uS[SH_SKY2].w, F1 = uS[SH_VIEW].w;
   vec4 cc = uS[SH_CCOL];
@@ -788,6 +788,49 @@ void main() {
   oColor = vec4(floor(clamp(col, 0.0, 255.0)) / 255.0, base.a);
   oDepth = zEncode(a > 0.5 ? 1.0 / max(1.0, dist) : 0.0);
   gl_FragDepth = 1e-12;
+}`;
+
+/**
+ * The clouds' sheet seen from above it, over everything the frame holds (the land the mesh drew, the sea, the ships behind it): one full-screen pass after the sea and the sky, the layer the ball's sheet
+ * (gpu-ocean-glsl.js cloudSheet) continues below the handoff. Each pixel's ray meets the sphere 2 km over the mean sea (exact, not the ball's flat parallax: the two agree to the first order), the cloud
+ * there is `cloudAt` (the world's map, the cumulus, Blackwater's storm: the library's one function) at the pixel's own footprint, so the sheet gains detail as the eye comes down, and it is lit and hazed as
+ * the ball lights and hazes it (the star's soft sun at the sheet's point, the silver lining from high up, then the air between by the sea's own seaAir: from high up the ball's column, lower the
+ * processor's path to the sheet), thinning to nothing as the eye comes up to the deck (sheetK). uMode 0: the color, blended onto the frame (alpha: the cloud's cover), depth-tested against it;
+ * uMode 1: the depth alone where the sheet is past half opaque (what is behind it is hidden for what is drawn after). The eye under the deck is SEA_FS_SKY's.
+ */
+export const SEA_FS_TOP = `${COMMON}${INIT}
+uniform int uMode;
+void main() {
+  seaInit();
+  float W = uS[SH_VIEW].x, Hh = uS[SH_VIEW].y, FOC = uS[SH_VIEW].z;
+  float dx = (gl_FragCoord.x - W / 2.0) / FOC, dy = -(gl_FragCoord.y - Hh / 2.0) / FOC;
+  vec3 v0 = uS[SH_CF].xyz + uS[SH_CR].xyz * dx + uS[SH_CU].xyz * dy;
+  float H = uS[SH_EYE].x, Rm = uS[SH_EYE].y;
+  float a2 = dot(v0, v0), bq = v0.z * (Rm + H), cq = (H - CLOUD_H) * (2.0 * Rm + H + CLOUD_H), disc = bq * bq - a2 * cq;
+  if (disc < 0.0 || bq >= 0.0 || cq <= 0.0) discard;
+  float t = cq / (-bq + sqrt(disc));
+  vec3 q = vec3(v0.x * t, v0.y * t, H + v0.z * t);
+  float rc = sqrt(q.x * q.x + q.y * q.y), vl = sqrt(a2), dist = t * vl;
+  vec3 up = vec3(q.x, q.y, Rm + q.z);
+  up /= length(up);
+  vec3 v = v0 / vl, tm = toMap(up);
+  vec2 fuv = rc < S_FAR_M ? vec2(uS[SH_PL1].z + uS[SH_DF].x * q.x + uS[SH_DF].y * q.y, uS[SH_PL1].w + uS[SH_DF].z * q.x + uS[SH_DF].w * q.y) : texUVG(tm);
+  float a = cloudAt(fuv.x, fuv.y, tm, dist / FOC, 5) * uS[SH_SKY2].w;
+  if (a <= 0.004) discard;
+  float iz = 1.0 / t;
+  gl_FragDepth = iz / (1.0 + iz); // (the sheet's own depth in both draws: the test is against what the frame holds, and a path that leaves it unwritten leaves it undefined)
+  if (uMode == 1) {
+    if (a <= 0.5) discard;
+    oColor = vec4(0.0);
+    oDepth = zEncode(iz);
+    return;
+  }
+  vec3 L = uS[SH_L].xyz;
+  float lamG = dot(L, up), mu = max(-dot(v, up), 0.0005);
+  float sh = 0.03 + lsSunSoft(lamG) + fsSilver(dot(v, L), lamG) * uS[SH_FLG].y;
+  vec3 c = seaAir(uS[SH_CCOL].xyz * sh, dist, v, up, CLOUD_H, mu, lamG);
+  oColor = vec4(floor(clamp(c, 0.0, 255.0)) / 255.0, a);
+  oDepth = vec4(0.0);
 }`;
 
 /**

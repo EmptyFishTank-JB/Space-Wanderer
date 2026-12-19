@@ -155,7 +155,7 @@ try {
   for (const w of WORLDS) {
     const rows = [];
     for (const look of LOOKS) {
-      await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${w.system}&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1${look === 'old' ? '&nearair=0' : look === 'sea0' ? '&nearshelf=0' : ''}`);
+      await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${w.system}&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1${look === 'old' ? '&nearair=0' : look === 'sea0' ? '&nearshelf=0' : look === 'nc0' ? '&nearcloud=0' : ''}`);
       await p.waitForFunction(() => window.__pilot && window.__pilot.session && window.__pilot.session.scene, null, { timeout: 90000 });
       await p.waitForTimeout(2500);
       await p.evaluate(() => window.__pilot.devOcean({ mode: 'ground' }));

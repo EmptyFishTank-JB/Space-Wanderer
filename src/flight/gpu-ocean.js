@@ -23,6 +23,7 @@ import { ballPx } from './gpu-giant.js';
 import { seaMaskOf, BELTS } from './sea.js';
 import { DETAIL, DETAIL_N, FRES, GK, SUN_LOW, roughTable, RL_M, RL_S, depthMapOf, stormGrid } from './sea-draw.js';
 import { hasCoast, BLACKWATER } from './coast.js';
+import { gpuNearCloudWanted } from '../render/gpu/context.js';
 
 /** How near a world the card's pass stops, and the processor's ground (a mesh, the sea's near pass) takes over: min(HANDOFF_KM, HANDOFF_R of its radius) of altitude (render.js groundBody). */
 export const HANDOFF_KM = 300, HANDOFF_R = 0.08;
@@ -41,7 +42,7 @@ export const OH = {
 export const OCEAN_VEC4 = OH.N;
 export const OCEAN_FLOATS = OCEAN_VEC4 * 4;
 /** What a world has: the map's clouds, a glow of its own, detail (a solid ground), air (the rim), its halo, a limb color, the cumulus, Blackwater's storm, the haze (air to see through). */
-export const OFLAG = { CLOUDS: 1, GLOWTEX: 2, DETAIL: 4, ATMO: 8, HALO: 16, LIMB: 32, CUMULUS: 64, STORM: 128, HAZE: 256 };
+export const OFLAG = { CLOUDS: 1, GLOWTEX: 2, DETAIL: 4, ATMO: 8, HALO: 16, LIMB: 32, CUMULUS: 64, STORM: 128, HAZE: 256, LSHADE: 512 };
 
 /** What the tables texture holds: its width, its rows (the Fresnel and glint tables; the sun's colors; the rough sea's reflectance by roughness; the winds' belts) and where each is. */
 export const TAB = { W: 1026, FRES: 0, SUN: 1, ROUGH: 2, BELTS: 2 + RL_S, H: 3 + RL_S };
@@ -112,7 +113,8 @@ export function packOcean(run, view, out = new Float32Array(OCEAN_FLOATS)) {
   const put = (j, a = 0, b = 0, c = 0, d = 0) => { const k = j * 4; out[k] = a; out[k + 1] = b; out[k + 2] = c; out[k + 3] = d; };
   const ax = (v) => [dot(v, cam.f), dot(v, cam.r), dot(v, cam.u)];
   const flags = (K.C ? OFLAG.CLOUDS : 0) | (tex.glow ? OFLAG.GLOWTEX : 0) | (S.detail ? OFLAG.DETAIL : 0) | (S.atmo ? OFLAG.ATMO : 0) | (S.halo ? OFLAG.HALO : 0) | (S.limbW ? OFLAG.LIMB : 0)
-    | (K.cu > 0 ? OFLAG.CUMULUS : 0) | (K.storm ? OFLAG.STORM : 0) | (S.seaS.beta ? OFLAG.HAZE : 0);
+    | (K.cu > 0 ? OFLAG.CUMULUS : 0) | (K.storm ? OFLAG.STORM : 0) | (S.seaS.beta ? OFLAG.HAZE : 0)
+    | ((K.C || K.cu > 0 || K.storm) && gpuNearCloudWanted() ? OFLAG.LSHADE : 0); // (the clouds' shadow on the land too, as the near mesh has it: ?nearcloud=0 gives the sea's alone)
   put(OH.VIEW, view.W, view.H, view.FOCAL);
   put(OH.BOX, ...run.box);
   put(OH.OC, S.ocf / R, S.ocr / R, S.ocu / R, S.c2 / (R * R));

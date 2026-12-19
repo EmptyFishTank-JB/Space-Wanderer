@@ -1,0 +1,183 @@
+# tools/near-clouds.mjs --descent '' --time (default shadow: lit < 0.85, cover < 0.15); SwiftShader, 320 x 180 raster; step = the mesh + layer at 295 km minus the ball at 305 km
+earth1 day old spot {"coast":null,"R":8064,"sun":0.76}
+   frame earth1 day old 295 km: 49 ms
+   frame earth1 day old 280 km: 57 ms
+  earth1 day old:
+      sea-clear   320: 66,102,169 sd5.7 | 305: 66,101,168 sd5.8 | 295: 67,102,169 sd5.6 | 280: 66,100,166 sd6.1
+                  step 305->295 mean 1,1,1 sd -0.2
+      sea-cloud   320: 141,157,186 sd8.7 | 305: 140,156,185 sd8.3 | 295: 133,149,179 sd6.5 | 280: 131,147,177 sd6.8
+                  step 305->295 mean -7,-7,-6 sd -1.8
+earth1 low old spot {"coast":33.1298828125,"R":8064,"sun":0.24}
+   frame earth1 low old 295 km: 75 ms
+   frame earth1 low old 280 km: 75 ms
+  earth1 low old:
+      land-clear  320: - | 305: 83,98,125 sd4.4 | 295: 67,89,125 sd20.6 | 280: 46,69,109 sd15.5
+                  step 305->295 mean -16,-9,0 sd 16.2
+      land-cloud  320: 79,92,115 sd8.2 | 305: 80,93,116 sd9.4 | 295: 79,94,120 sd10.7 | 280: 77,89,111 sd8.9
+                  step 305->295 mean -1,1,4 sd 1.3
+      sea-clear   320: 113,134,170 sd7.8 | 305: 113,134,171 sd7.9 | 295: 112,133,169 sd6.9 | 280: 111,132,168 sd14.1
+                  step 305->295 mean -1,-1,-2 sd -1.0
+      sea-cloud   320: - | 305: 69,83,108 sd2.3 | 295: 62,76,103 sd3.2 | 280: 63,77,102 sd2.8
+                  step 305->295 mean -7,-7,-5 sd 0.9
+earth1 dusk old spot {"coast":18.5986328125,"R":8064,"sun":0.03}
+   frame earth1 dusk old 295 km: 60 ms
+   frame earth1 dusk old 280 km: 62 ms
+  earth1 dusk old:
+      land-cloud  320: 21,26,36 sd4 | 305: 21,27,37 sd4.1 | 295: 16,21,30 sd4.3 | 280: 16,21,30 sd4.5
+                  step 305->295 mean -5,-6,-7 sd 0.2
+      sea-cloud   320: 25,32,45 sd18.9 | 305: 27,34,48 sd21 | 295: 22,29,42 sd17.2 | 280: 22,29,42 sd17.3
+                  step 305->295 mean -5,-5,-6 sd -3.8
+      sea-shadow  320: 32,42,62 sd4.5 | 305: 33,44,62 sd4.1 | 295: 32,43,64 sd6.3 | 280: 36,47,66 sd10.6
+                  step 305->295 mean -1,-1,2 sd 2.2
+earth1 day new spot {"coast":null,"R":8064,"sun":0.76}
+   frame earth1 day new 295 km: 52 ms
+   frame earth1 day new 280 km: 49 ms
+  earth1 day new:
+      sea-clear   320: 66,102,169 sd5.7 | 305: 66,101,168 sd5.7 | 295: 65,100,167 sd5.9 | 280: 64,99,166 sd5.9
+                  step 305->295 mean -1,-1,-1 sd 0.2
+      sea-cloud   320: 142,158,186 sd8.2 | 305: 140,156,185 sd8.2 | 295: 140,156,185 sd7.9 | 280: 139,155,184 sd6.9
+                  step 305->295 mean 0,0,0 sd -0.3
+earth1 low new spot {"coast":33.1298828125,"R":8064,"sun":0.24}
+   frame earth1 low new 295 km: 73 ms
+   frame earth1 low new 280 km: 80 ms
+  earth1 low new:
+      land-clear  320: - | 305: 81,97,123 sd3.6 | 295: 65,87,124 sd21.5 | 280: 44,67,108 sd16.8
+                  step 305->295 mean -16,-10,1 sd 17.9
+      land-cloud  320: 73,85,108 sd8.7 | 305: 74,87,110 sd10.1 | 295: 81,96,121 sd11.4 | 280: 79,92,114 sd9.1
+                  step 305->295 mean 7,9,11 sd 1.3
+      sea-clear   320: 112,133,170 sd7.6 | 305: 113,134,170 sd7.8 | 295: 110,132,168 sd11.8 | 280: 113,134,170 sd7.9
+                  step 305->295 mean -3,-2,-2 sd 4.0
+      sea-cloud   320: - | 305: 93,115,153 sd31.3 | 295: 67,81,106 sd3 | 280: 67,81,105 sd3.1
+                  step 305->295 mean -26,-34,-47 sd -28.3
+earth1 dusk new spot {"coast":18.5986328125,"R":8064,"sun":0.03}
+   frame earth1 dusk new 295 km: 66 ms
+   frame earth1 dusk new 280 km: 65 ms
+  earth1 dusk new:
+      land-cloud  320: 21,26,36 sd4 | 305: 21,27,36 sd4.1 | 295: 20,26,35 sd4.1 | 280: 20,25,35 sd4.3
+                  step 305->295 mean -1,-1,-1 sd 0.0
+      sea-cloud   320: 25,32,45 sd18.9 | 305: 25,33,46 sd20.2 | 295: 23,30,42 sd17.2 | 280: 24,31,44 sd18.7
+                  step 305->295 mean -2,-3,-4 sd -3.0
+      sea-shadow  320: 31,42,61 sd4.3 | 305: 33,44,63 sd3.9 | 295: 32,44,64 sd6.3 | 280: 37,47,67 sd11.1
+                  step 305->295 mean -1,0,1 sd 2.4
+earth2 day old spot {"coast":16.1865234375,"R":7302,"sun":0.73}
+   frame earth2 day old 295 km: 59 ms
+   frame earth2 day old 280 km: 62 ms
+  earth2 day old:
+      land-clear  320: 75,111,107 sd11.4 | 305: 75,112,108 sd11.6 | 295: 77,113,110 sd16 | 280: 78,113,111 sd16.4
+                  step 305->295 mean 2,1,2 sd 4.4
+      land-cloud  320: 150,171,192 sd5.7 | 305: 150,171,192 sd5.4 | 295: 105,135,144 sd28.9 | 280: 96,129,134 sd27.3
+                  step 305->295 mean -45,-36,-48 sd 23.5
+      sea-clear   320: 72,101,156 sd15.4 | 305: 78,107,158 sd18.7 | 295: 73,103,160 sd16.4 | 280: 66,98,161 sd3.4
+                  step 305->295 mean -5,-4,2 sd -2.3
+      sea-cloud   320: 148,167,200 sd12 | 305: 146,166,199 sd12.8 | 295: 146,165,198 sd12.8 | 280: 145,165,198 sd12.8
+                  step 305->295 mean 0,-1,-1 sd 0.0
+earth2 low old spot {"coast":31.640625,"R":7302,"sun":0.28}
+   frame earth2 low old 295 km: 63 ms
+   frame earth2 low old 280 km: 62 ms
+  earth2 low old:
+      land-clear  320: - | 305: - | 295: - | 280: 66,79,98 sd3
+      land-cloud  320: 79,89,107 sd4.6 | 305: 79,89,107 sd4.6 | 295: 56,65,79 sd3.4 | 280: 56,64,78 sd3.6
+                  step 305->295 mean -23,-24,-28 sd -1.2
+      sea-clear   320: 58,86,138 sd3.6 | 305: 57,85,137 sd3.3 | 295: 58,86,139 sd3.3 | 280: -
+                  step 305->295 mean 1,1,2 sd 0.0
+      sea-cloud   320: 73,90,119 sd7.3 | 305: 71,87,114 sd7.8 | 295: 66,80,106 sd6.3 | 280: 66,80,105 sd6.4
+                  step 305->295 mean -5,-7,-8 sd -1.5
+earth2 dusk old spot {"coast":12.802734375,"R":7302,"sun":0.08}
+   frame earth2 dusk old 295 km: 63 ms
+   frame earth2 dusk old 280 km: 66 ms
+  earth2 dusk old:
+      land-clear  320: 32,43,60 sd12 | 305: 32,42,58 sd11.8 | 295: 31,41,58 sd11 | 280: 30,41,57 sd10.9
+                  step 305->295 mean -1,-1,0 sd -0.8
+      land-cloud  320: 57,73,102 sd2.9 | 305: 56,72,100 sd2.9 | 295: - | 280: -
+      sea-cloud   320: 45,58,82 sd6.4 | 305: 43,56,79 sd6.5 | 295: 40,53,76 sd6.7 | 280: 40,53,76 sd7.4
+                  step 305->295 mean -3,-3,-3 sd 0.2
+      sea-shadow  320: 15,22,37 sd3.9 | 305: 14,21,35 sd2.7 | 295: 14,21,34 sd1 | 280: 14,21,34 sd1
+                  step 305->295 mean 0,0,-1 sd -1.7
+earth2 day new spot {"coast":16.1865234375,"R":7302,"sun":0.73}
+   frame earth2 day new 295 km: 62 ms
+   frame earth2 day new 280 km: 71 ms
+  earth2 day new:
+      land-clear  320: 75,111,107 sd11.3 | 305: 75,112,108 sd11.5 | 295: 77,113,111 sd15.9 | 280: 78,113,112 sd16.5
+                  step 305->295 mean 2,1,3 sd 4.4
+      land-cloud  320: 145,163,187 sd6.8 | 305: 145,163,187 sd7 | 295: 150,169,192 sd5.8 | 280: 150,170,191 sd6
+                  step 305->295 mean 5,6,5 sd -1.2
+      sea-clear   320: 72,101,156 sd14.8 | 305: 77,106,158 sd17.8 | 295: 77,106,161 sd18.8 | 280: 64,97,160 sd3.6
+                  step 305->295 mean 0,0,3 sd 1.0
+      sea-cloud   320: 148,166,199 sd12.3 | 305: 146,165,199 sd12.9 | 295: 147,166,199 sd12.7 | 280: 147,166,199 sd12.7
+                  step 305->295 mean 1,1,0 sd -0.2
+earth2 low new spot {"coast":31.640625,"R":7302,"sun":0.28}
+   frame earth2 low new 295 km: 66 ms
+   frame earth2 low new 280 km: 67 ms
+  earth2 low new:
+      land-clear  320: - | 305: - | 295: - | 280: 66,79,98 sd3.6
+      land-cloud  320: 75,86,105 sd4.3 | 305: 75,85,104 sd4.5 | 295: 79,89,107 sd4.6 | 280: 79,88,106 sd4.1
+                  step 305->295 mean 4,4,3 sd 0.1
+      sea-clear   320: 58,86,138 sd3.7 | 305: 58,86,138 sd3.4 | 295: 58,86,139 sd3.3 | 280: -
+                  step 305->295 mean 0,0,1 sd -0.1
+      sea-cloud   320: 73,90,119 sd7.3 | 305: 71,86,112 sd7.9 | 295: 70,84,108 sd4.9 | 280: 69,83,106 sd5.8
+                  step 305->295 mean -1,-2,-4 sd -3.0
+earth2 dusk new spot {"coast":12.802734375,"R":7302,"sun":0.08}
+   frame earth2 dusk new 295 km: 66 ms
+   frame earth2 dusk new 280 km: 63 ms
+  earth2 dusk new:
+      land-clear  320: 32,43,60 sd11.9 | 305: 32,42,59 sd12 | 295: 31,41,58 sd11 | 280: 30,41,57 sd11.2
+                  step 305->295 mean -1,-1,-1 sd -1.0
+      land-cloud  320: 56,72,100 sd3.2 | 305: 55,71,99 sd2.8 | 295: - | 280: -
+      sea-cloud   320: 45,58,82 sd6.3 | 305: 42,54,77 sd8 | 295: 41,54,76 sd7.8 | 280: 41,54,76 sd7.5
+                  step 305->295 mean -1,0,-1 sd -0.2
+      sea-shadow  320: 15,22,37 sd3.9 | 305: 14,21,35 sd2.8 | 295: 13,20,34 sd1.2 | 280: 13,20,34 sd1.1
+                  step 305->295 mean -1,-1,-1 sd -1.6
+
+# tools/near-clouds.mjs --suns low --shadow-lit 0.95 --shadow-cover 0.35 (the clouds' shadow regions at low sun)
+earth1 low old spot {"coast":33.1298828125,"R":8064,"sun":0.24}
+  earth1 low old:
+      land-clear  320: - | 305: 81,97,122 sd3.7 | 295: 67,89,126 sd18.6 | 280: 47,70,111 sd15.9
+                  step 305->295 mean -14,-8,4 sd 14.9
+      land-cloud  320: 79,92,115 sd8.2 | 305: 80,93,116 sd9.6 | 295: 79,93,119 sd10.8 | 280: 76,89,111 sd9.2
+                  step 305->295 mean -1,0,3 sd 1.2
+      land-shadow 320: 89,107,138 sd15.4 | 305: 90,109,141 sd13.7 | 295: 87,106,137 sd13.7 | 280: 87,106,137 sd14.6
+                  step 305->295 mean -3,-3,-4 sd 0.0
+      sea-clear   320: 112,133,170 sd7.8 | 305: 113,134,171 sd8.1 | 295: 111,132,169 sd7.4 | 280: 111,132,168 sd14.2
+                  step 305->295 mean -2,-2,-2 sd -0.7
+      sea-cloud   320: - | 305: 92,113,151 sd33.2 | 295: 61,75,102 sd3.4 | 280: 63,77,103 sd2.9
+                  step 305->295 mean -31,-38,-49 sd -29.8
+      sea-shadow  320: 93,112,142 sd22.1 | 305: 92,111,142 sd23.3 | 295: 91,110,141 sd23.4 | 280: 89,108,140 sd22.7
+                  step 305->295 mean -1,-1,-1 sd 0.1
+earth1 low new spot {"coast":33.1298828125,"R":8064,"sun":0.24}
+  earth1 low new:
+      land-clear  320: - | 305: 82,97,124 sd3.7 | 295: 64,86,124 sd19.3 | 280: 44,67,108 sd16.6
+                  step 305->295 mean -18,-11,0 sd 15.6
+      land-cloud  320: 72,85,107 sd8.2 | 305: 75,88,111 sd10.4 | 295: 81,96,122 sd11.7 | 280: 79,92,114 sd9.5
+                  step 305->295 mean 6,8,11 sd 1.3
+      land-shadow 320: 83,101,132 sd17 | 305: 85,103,135 sd15 | 295: 88,107,139 sd13.7 | 280: 87,107,138 sd14.9
+                  step 305->295 mean 3,4,4 sd -1.3
+      sea-clear   320: 112,133,170 sd7.9 | 305: 113,134,171 sd7.7 | 295: 110,131,168 sd11.4 | 280: 113,134,170 sd8
+                  step 305->295 mean -3,-3,-3 sd 3.7
+      sea-cloud   320: - | 305: 93,115,152 sd32 | 295: - | 280: 67,80,105 sd3.3
+      sea-shadow  320: 93,112,142 sd22 | 305: 92,111,142 sd23.2 | 295: 91,110,141 sd23.1 | 280: 89,108,140 sd22.2
+                  step 305->295 mean -1,-1,-1 sd -0.1
+earth2 low old spot {"coast":31.640625,"R":7302,"sun":0.28}
+  earth2 low old:
+      land-clear  320: - | 305: - | 295: - | 280: 67,79,99 sd2.2
+      land-cloud  320: 79,89,108 sd4.5 | 305: 79,89,107 sd4.5 | 295: 56,64,78 sd3.5 | 280: 56,64,78 sd3.4
+                  step 305->295 mean -23,-25,-29 sd -1.0
+      land-shadow 320: 71,84,106 sd8.4 | 305: 72,86,109 sd8.6 | 295: 67,80,102 sd8.3 | 280: 67,80,101 sd7.9
+                  step 305->295 mean -5,-6,-7 sd -0.3
+      sea-clear   320: 58,86,138 sd3.5 | 305: 58,85,138 sd3.4 | 295: 58,85,138 sd3.3 | 280: -
+                  step 305->295 mean 0,0,0 sd -0.1
+      sea-cloud   320: 73,89,119 sd7.6 | 305: 71,86,113 sd7.4 | 295: 66,80,105 sd5.9 | 280: 65,79,104 sd6.3
+                  step 305->295 mean -5,-6,-8 sd -1.5
+      sea-shadow  320: 52,74,114 sd9.5 | 305: 52,74,114 sd8.8 | 295: 54,75,115 sd7.9 | 280: 53,73,112 sd7.9
+                  step 305->295 mean 2,1,1 sd -0.9
+earth2 low new spot {"coast":31.640625,"R":7302,"sun":0.28}
+  earth2 low new:
+      land-cloud  320: 75,86,104 sd4.5 | 305: 75,86,104 sd4.3 | 295: 79,89,107 sd4.5 | 280: 79,89,106 sd4.1
+                  step 305->295 mean 4,3,3 sd 0.2
+      land-shadow 320: 68,82,104 sd8.3 | 305: 69,83,106 sd8.4 | 295: 72,85,108 sd8.3 | 280: 72,85,108 sd7.9
+                  step 305->295 mean 3,2,2 sd -0.1
+      sea-clear   320: 57,85,137 sd3.4 | 305: 57,85,137 sd4 | 295: 59,87,140 sd3.5 | 280: -
+                  step 305->295 mean 2,2,3 sd -0.5
+      sea-cloud   320: 73,90,119 sd7.4 | 305: 71,86,112 sd7.8 | 295: 70,83,106 sd5 | 280: 70,83,107 sd6
+                  step 305->295 mean -1,-3,-6 sd -2.8
+      sea-shadow  320: 52,73,113 sd9.6 | 305: 52,74,114 sd9 | 295: 52,73,113 sd8.5 | 280: 51,72,111 sd8.4
+                  step 305->295 mean 0,-1,-1 sd -0.5
