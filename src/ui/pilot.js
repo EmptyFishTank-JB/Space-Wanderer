@@ -86,6 +86,7 @@ import { SpaceRenderer } from '../flight/render.js';
 import { giantHeight, leadAfter } from '../flight/giantflow.js';
 import { visorArt, strutsArt } from '../flight/cab-art.js';
 import { drawRoverCab, roverStatus, ROVER_EYE, ROVER_REAR_LENS, ROVER_UTILITIES, roverUtility } from '../flight/rover-cab.js';
+import { BEETLE_SCALE } from '../flight/beetle-scale.js';
 import { drawHudAny } from '../flight/hudstyles/index.js';
 import { fmtDist, RETICLES, reticle, setReticle, targetBig } from '../flight/hud.js';
 import { northUp } from '../flight/holo.js';
@@ -3752,7 +3753,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     if (view === 'chase') {
       const L = c.kind === 'ship' ? typeOf(c.type).len : 0; // behind and above, by the ship's own length (the survey ship's 138 m: 230 m back)
-      const big = L > 100, back = c.kind === 'ship' ? L * (big ? 0.00167 : 0.0027) : c.kind === 'skiff' ? 0.022 : 0.015, up = c.kind === 'ship' ? L * (big ? 0.00036 : 0.00062) : c.kind === 'skiff' ? 0.006 : 0.005;
+      const big = L > 100, back = c.kind === 'ship' ? L * (big ? 0.00167 : 0.0027) : c.kind === 'skiff' ? 0.022 : 0.015 * BEETLE_SCALE, up = c.kind === 'ship' ? L * (big ? 0.00036 : 0.00062) : c.kind === 'skiff' ? 0.006 : 0.005 * BEETLE_SCALE; // (the rover's chase: its 15 m and 5 m set for the design's size, scaled with it, beetle-scale.js)
       const p = keepInside(c, v3.add(w.p, v3.add(v3.mul(a.f, -back), v3.mul(a.u, up)))); // (behind and above along the lagged axes: the ship drifts a little in frame)
       const look = v3.norm(v3.sub(v3.add(w.p, v3.mul(a.f, back * 0.6)), p));
       const o = ortho(look, a.u);
