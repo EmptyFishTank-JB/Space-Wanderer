@@ -7,6 +7,7 @@
 // Every constant is the processor's: lighting.js's GLSL, scatter.js's lobe, the near plane (raster.js). Depth is the raster's own (1/z in meters, the same encoding every pass of the
 // frame writes: frame.js).
 import { GLSL_LIGHT } from './lighting.js';
+import { AERIAL_GLSL } from './aerial-glsl.js';
 import { AIR_GLSL } from '../render/scatter.js';
 import { NEAR } from '../walk/raster.js';
 import { SH, GROUND_VEC4, TRIS, MAX_GRIDS, MAX_LAMPS, SHAPE_TINT, SHAPE_HEAD, MAX_FACETS } from './gpu-ground.js';
@@ -30,6 +31,9 @@ precision highp usampler2D;
 ${DEFS}
 ${GLSL_LIGHT}
 ${AIR_GLSL}
+const float HZ = 1200.0;   // (the air's scale height in meters: the ball's own, gpu-ocean-glsl.js)
+float cl01(float x) { return x <= 0.0 ? 0.0 : x >= 1.0 ? 1.0 : x; }
+${AERIAL_GLSL}
 layout(std140) uniform Ground { vec4 uG[GR_N]; };
 `;
 
@@ -130,10 +134,15 @@ flat in float vSlot;
 `;
 const crispFn = (fx) => `
 // the pixel's lit color: returns the tint (the albedo times the light, hazed), the water's weights in wv, whether the grain is laid
-vec3 crispTint(int fl, out vec2 wv, out float gk) {
+vec3 crispTint(int fl, out vec2 wv, out float gk, out vec4 aer, out vec4 vl) {
   int slot = int(vSlot + 0.5);
   vec4 rg = uG[SH_RING + slot], kk = uG[SH_RING + MAXG + slot], of = uG[SH_RING + 2 * MAXG + slot];
   vec3 nP = normalize(vNH.xyz), K = kk.xyz, loc = of.xyz + vLR.xyz;
+  // the normal the star's light and the bare rock read (with the ball's look, bit 8): the ball shades by the sphere's normal alone, so just under the handoff so does the mesh, and the relief's slopes
+  // come in as the eye comes down (all of them by half the handoff's height): a shaded slope the ball never showed would be a step in the picture
+  bool aerK = (fl & 8) != 0;
+  vec3 dd0 = normalize(rg.xyz + vLR.xyz * rg.w), nS = nP;
+  if (aerK && uG[SH_AER0].z > 0.0) { float sw = min(300000.0, 0.08 / rg.w); nS = normalize(mix(dd0, nP, 1.0 - smoothstep(0.5 * sw, sw, uG[SH_AER0].z))); }
   float zf = 1.0 / max(gl_FragCoord.w, 1e-9), foot = zf / uG[SH_VIEW].z, hm = vNH.w;
   vec3 dd = normalize(rg.xyz + vLR.xyz * rg.w);
   vec3 bp = vec3(dot(dd, uG[SH_BAS1].xyz), dot(dd, uG[SH_BAS2].xyz), dot(dd, uG[SH_BAS3].xyz));
@@ -142,7 +151,7 @@ vec3 crispTint(int fl, out vec2 wv, out float gk) {
   float Rm = 1.0 / rg.w, live = uG[SH_MAPK].z;
   vec3 base; float mapH = hm;
   if (uG[SH_MAPK].x > 0.5) {
-    vec4 s0 = textureLod(uHi, vec2(xs + 0.5 / HI_WF, ((lat / C_PI + 0.5) * (HI_HF - 1.0) + 0.5) / HI_HF), max(0.0, log2(max(foot / (C_TAU * Rm / HI_WF), 1.0))));
+    vec4 s0 = textureLod(uHi, vec2(xs + 0.5 / HI_WF, ((lat / C_PI + 0.5) * (HI_HF - 1.0) + 0.5) / HI_HF), max(0.0, log2(max(foot * ((fl & 8) != 0 ? 0.7 : 1.0) / (C_TAU * Rm / HI_WF), 1.0))));
     base = s0.rgb * 255.0;
     if (live > 0.5) mapH = (s0.a * 255.0 - 128.0) / 1000.0 * uG[SH_MAPK].y;
   } else base = textureLod(uMap, vec2(xs + 0.5 / TEX_WF, ((lat / C_PI + 0.5) * (TEX_HF - 1.0) + 0.5) / TEX_HF), max(0.0, log2(max(foot / (C_TAU * Rm / TEX_WF), 1.0)))).rgb * 255.0;
@@ -161,7 +170,7 @@ vec3 crispTint(int fl, out vec2 wv, out float gk) {
   float wm = ((n256 - 0.5) * f256 + (n1k - 0.5) * f1k) * 0.16;
   vec3 c = base * (1.0 + dk) * vec3(1.0 + wm, 1.0, 1.0 - wm);
   // bare rock where the face is steep (the pixel's own normal: not the triangle's), tinted by the world's rock
-  float slope = dot(nP, dd), rk = clamp((0.88 - slope) * 4.5, 0.0, 1.0);
+  float slope = dot(nS, dd), rk = clamp((0.88 - slope) * 4.5, 0.0, 1.0);
   vec3 rock = uG[SH_ROCK].xyz * (0.8 + 0.4 * n64) * (1.0 + 0.5 * dk);
   float cold = smoothstep(196.0, 232.0, min(base.r, min(base.g, base.b)));
   c = mix(c, rock, rk * (1.0 - 0.4 * cold));
@@ -177,7 +186,9 @@ vec3 crispTint(int fl, out vec2 wv, out float gk) {
   }
   // the light: the star through sunSoft's terminator on the pixel's normal, the starlight floor, the racers' lamps
   vec3 Lb = uG[SH_LB].xyz;
-  float lit = 0.06 + lsSunSoft((dot(nP, Lb) * 1.2 - 0.09) / 1.05), sunT = lit - 0.06;
+  // (with the ball's aerial look, bit 8: the ball's own light: its floor and its terminator, so the light is the same each side of the handoff: gpu-worlds-glsl.js planetColor)
+  float lam0 = dot(nS, Lb), flr = aerK ? 0.03 : 0.06;
+  float lit = flr + lsSunSoft(aerK ? lam0 : (lam0 * 1.2 - 0.09) / 1.05), sunT = lit - flr;
   int nl = int(uG[SH_NL].x + 0.5);
   for (int l = 0; l < MAXL; l++) {
     if (l >= nl) break;
@@ -187,18 +198,35 @@ vec3 crispTint(int fl, out vec2 wv, out float gk) {
     if (dl > a.w || dl < 0.01) continue;
     lit += b.w * lsRange(dl, a.w, 0.3) * lsCone(dot(v, b.xyz) / dl, 0.3125, 0.9375) * clamp(-dot(v, nP) / dl + 0.3, 0.0, 1.0);
   }
-  float hz = 0.0;
+  float hz = 0.0, hzT = 0.0;
   vec3 tint = c * lit;
+  aer = vec4(0.0); vl = vec4(0.0);
+  float dA = max(length(vPW), 1e-9);
+  if (aerK && uG[SH_AER0].z > 0.0) {
+    // the ball's limb and air's rim (gpu-worlds-glsl.js planetColor), by the share of the air the eye has under it (none from the ground, all from space), so they fade as the haze does
+    float mu = clamp(-dot(vPW / dA, dd), 0.0, 1.0), zP = hazeFloor(min(max(hm, 0.0), uG[SH_AER0].w), uG[SH_AER0].z), colF = clamp(abs(exp(-zP / HZ) - exp(-uG[SH_AER0].z / HZ)), 0.0, 1.0), lamS = dot(dd, Lb), m = 1.0 - mu;
+    if (uG[SH_AER2].w > 0.5) vl.x = pow(max(0.0, m), 1.25) * 0.85 * clamp(lamS * 1.3 + 0.45, 0.0, 1.0) * colF;
+    if (uG[SH_AER1].w > 0.0) vl.y = m * m * m * uG[SH_AER1].w * clamp(lamS + 0.35, 0.0, 1.0) * colF;
+  }
   if (uG[SH_HZ].w > 0.5) {
-    float dA = max(length(vPW), 1e-9), dist = dA / 1000.0;
-    hz = pow(clamp(dist / (uG[SH_HZ].x * 1.2), 0.0, 1.0), 1.6) * uG[SH_HZ].y;
-    float hk = 1.0 + FS_HAZE * uG[SH_HZ].z * fsFwd(FS_G, dot(vPW, Lb) / dA);
-    tint = mix(tint, uG[SH_HZC].xyz * hk, hz);
+    if ((fl & 8) != 0 && uG[SH_AER0].x > 0.0) {
+      // the ball's own haze (aerial-glsl.js), through the air between the eye and this point: laid over the pixel's finished color (the grain and the water first: haze takes contrast away, it does not carry it)
+      float mu = clamp(-dot(vPW / dA, dd), 0.0, 1.0), zP = hazeFloor(min(max(hm, 0.0), uG[SH_AER0].w), uG[SH_AER0].z);
+      float k = 1.0 - exp(-hazeTo(uG[SH_AER0].x, dA, mu, zP, uG[SH_AER0].z));
+      aer = vec4(hazeSky(uG[SH_AER1].xyz, uG[SH_AER0].y, dd, vPW, Lb), k);
+      hz = k;
+    } else {
+      float dist = dA / 1000.0;
+      hz = pow(clamp(dist / (uG[SH_HZ].x * 1.2), 0.0, 1.0), 1.6) * uG[SH_HZ].y;
+      float hk = 1.0 + FS_HAZE * uG[SH_HZ].z * fsFwd(FS_G, dot(vPW, Lb) / dA);
+      tint = mix(tint, uG[SH_HZC].xyz * hk, hz);
+      hzT = hz;
+    }
   }
   ${fx ? `if ((fl & 2) != 0) {
     vec2 cu = (gl_FragCoord.xy / uG[SH_VIEW].xy) * vec2(CLOUD_NODES, CLOUD_NODES_H);
     float cl = texture(uCloud, (cu + 0.5) / (vec2(CLOUD_NODES, CLOUD_NODES_H) + 1.0)).r;
-    tint -= (1.0 - cl) * c * sunT * (1.0 - hz);
+    tint -= (1.0 - cl) * c * sunT * (1.0 - hzT);
   }` : ''}
   // the grain (pebbles, cracks, speckle: the world's two grain textures) read by the world's own meters, so it runs on unbroken across cells and rings: a texel two pixels wide, two sizes crossfaded
   gk = -1.0;
@@ -210,6 +238,9 @@ vec3 crispTint(int fl, out vec2 wv, out float gk) {
     float g0 = float(texelFetch(uGrain, gcell(loc, K, ax, lo) & 63, 0).r), g1 = float(texelFetch(uGrain, gcell(loc, K, ax, lo + 1) & 63, 0).r);
     float b0 = float(texelFetch(uBroad, gcell(loc, K, ax.yx, lo + 2) & 63, 0).r), b1 = float(texelFetch(uBroad, gcell(loc, K, ax.yx, lo + 3) & 63, 0).r);
     gk = floor(mix(g0, g1, fe) * mix(b0, b1, fe) / 128.0);
+    // (with the ball's look: the grain is detail, it leaves the mean as it found it (the textures' own mean is below 128: they would darken the ground by a tenth), and a texel wider than a few hundred meters is
+    // no grain of the surface: its contrast goes as the texel grows, so the ball, which has none, and the mesh come to the same picture)
+    if ((fl & 8) != 0) gk = 128.0 + (gk / max(uG[SH_AER3].w, 0.3) - 128.0) * (1.0 - smoothstep(64.0, 2048.0, 2.0 * foot));
   }
   return tint;
 }`;
@@ -275,7 +306,7 @@ void main() {
   int wb = int(s2.w + 0.5);
   vW = vec2(float(((wb >> corner) & 1)), float(((wb >> (3 + corner)) & 1)));
   vec3 cw = vec3(60.0, 110.0, 150.0) * 0.95 * lit;
-  if (uG[SH_HZ].w > 0.5) cw = mix(cw, uG[SH_HZC].xyz * (1.0 + FS_HAZE * uG[SH_HZ].z * fsFwd(FS_G, dot(A, Lb) / max(length(A), 1e-9))), hz);
+  if (uG[SH_HZ].w > 0.5 && !(((int(uG[SH_VIEW].w + 0.5) & 12) == 12) && uG[SH_AER0].x > 0.0)) cw = mix(cw, uG[SH_HZC].xyz * (1.0 + FS_HAZE * uG[SH_HZ].z * fsFwd(FS_G, dot(A, Lb) / max(length(A), 1e-9))), hz);
   vWC = cw; vUp = texelFetch(uStat, ivec3(4, tri, layer), 0).xyz; vPW = cen + P;
   {
     vec4 t7 = texelFetch(uStat, ivec3(7, tri, layer), 0), t8 = texelFetch(uStat, ivec3(8, tri, layer), 0);
@@ -319,7 +350,8 @@ void main() {
   vec2 wv = vW;
   float mode = vMode;
   float gk = -1.0;
-  if ((fl & 4) != 0) { tint = crispTint(fl, wv, gk); mode = 0.0; }
+  vec4 aer = vec4(0.0), vl = vec4(0.0);
+  if ((fl & 4) != 0) { tint = crispTint(fl, wv, gk, aer, vl); mode = 0.0; }
   ${fx ? 'else {' + FX_PIXEL + '\n  }' : ''}
   vec3 c;
   if (gk >= 0.0) c = min(vec3(255.0), floor(tint / 128.0 * gk));
@@ -334,6 +366,12 @@ void main() {
     c = min(vec3(255.0), floor(tint / 128.0 * float(dd)));
   } else c = floor(clamp(tint, 0.0, 255.0));
   ${WATER_LOOK}
+  if (aer.w > 0.0 || vl.x > 0.0 || vl.y > 0.0) {
+    c = mix(c, aer.xyz, aer.w);
+    c += (uG[SH_AER2].xyz - c) * vl.x;
+    c += (uG[SH_AER3].xyz - c) * vl.y;
+    c = floor(clamp(c, 0.0, 255.0));
+  }
   oColor = vec4(c / 255.0, 1.0);
   oDepth = zEncode(iz);
   gl_FragDepth = iz / (1.0 + iz);

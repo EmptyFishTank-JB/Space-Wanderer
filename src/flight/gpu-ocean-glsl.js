@@ -11,6 +11,7 @@
 
 import { AIR_GLSL } from '../render/scatter.js';
 import { GLSL_LIGHT } from './lighting.js';
+import { AERIAL_GLSL } from './aerial-glsl.js';
 
 /** One triangle covering the screen, from the vertex's index alone (no buffers). */
 export const OCEAN_VS = `#version 300 es
@@ -256,10 +257,7 @@ vec3 roughRefl(float mu, float sigma) {
   float u = fa - float(a), v = fb - float(b);
   return (roughAt(a, b) * (1.0 - u) + roughAt(a + 1, b) * u) * (1.0 - v) + (roughAt(a, b + 1) * (1.0 - u) + roughAt(a + 1, b + 1) * u) * v;
 }
-vec3 skyLight(vec3 c, float k, float el, float s, float dust) {
-  float h = 1.0 - (el > 0.0 ? el : 0.0), s2 = s * s, s4 = s2 * s2, kk = k * (0.4 + 0.6 * h * h) + (s > 0.0 ? k * s4 * s4 * s4 * 0.8 : 0.0) + (dust > 0.0 ? k * FS_AUREOLE * dust * fsFwd(FS_G, s) : 0.0);
-  return vec3(3.0 + c.x * kk, 4.0 + c.y * kk, 9.0 + c.z * kk);
-}
+${AERIAL_GLSL}
 float expN(float x) { return x >= 16.0 ? 0.0 : x <= 0.0 ? 1.0 : exp(-float(int(x * 256.0)) / 256.0); }
 // the water's own color over a floor depthM deep (waterBody): into rgb; w the floor's share of it
 vec4 waterBody(float depthM, float cv, float cs, float rock) {
@@ -369,17 +367,6 @@ vec3 seaFar(vec3 t, float fu, float fv, vec3 v, vec3 L, float footM, float cloud
     c += (uO[9].xyz * sh - c) * cloudA;
   }
   return c;
-}
-// the haze seen down through the air from above (hazeOver): [r, g, b, how much of it]
-vec4 hazeOver(float beta, float mu, vec3 n, vec3 d, vec3 L, vec3 skyC, float skyA) {
-  float dl = length(d), m = mu > 0.02 ? mu : 0.02, lam = dot(L, n);
-  float k = 1.0 - exp(-(beta * HZ) / m);
-  float vd = dot(d, n) / dl;
-  vec3 hv = d / dl - vd * n;
-  float hl = length(hv);
-  if (hl == 0.0) hl = 1.0;
-  float sk0 = lam * 2.5 + 0.3;
-  return vec4(skyLight(skyC, skyA * cl01(sk0), 0.0, dot(hv, L) / hl, 0.0), k);
 }
 // how much of the map is open water round a point (sea.js wetFrac)
 float wetFrac(float fu, float fv) {
