@@ -7,18 +7,19 @@
 //
 // Made on the card context.js keeps, afresh each time the card comes back after a loss; built and tried while you choose the GPU (onWarm). A card whose compiler won't build
 // it, with no float render targets (the nodes' textures), or whose limits are too small, only loses the near sea.
-import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk } from '../render/gpu/context.js';
+import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuShelfWanted, gpuAerialWanted } from '../render/gpu/context.js';
+import { fineMap } from './gpu-fine-map.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { SEA_VS, TRI_VS, SEA_FS_MESH, SEA_FS_FAR, SEA_FS_NODES, SEA_FS_SKY, SEA_FS_STORM } from './gpu-sea-glsl.js';
-import { SEA_FLOATS, NODES, MAX_ANCHORS, COAST_LAYERS, BED, packSea, packSeaLib, packCascade, coastLayers } from './gpu-sea.js';
+import { SEA_FLOATS, NODES, MAX_ANCHORS, COAST_LAYERS, BED, SH, SFLAG, packSea, packSeaLib, packCascade, coastLayers } from './gpu-sea.js';
 import { seaMaskOf } from './sea.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { OCEAN_FLOATS } from './gpu-ocean.js';
 import { gpuOceanReal as gpuOcean, SAMPLERS as OCEAN_SAMPLERS } from './gpu-ocean-draw.js';
 
-/** The sea's own samplers' units (the far ocean's are 0 to 7: its drawer binds them). */
-export const SEA_SAMPLERS = { uWA: 8, uWV: 9, uNodeS: 10, uNodeF: 11, uCoast: 12, uShore: 13 };
+/** The sea's own samplers' units (the far ocean's are 0 to 7: its drawer binds them; uHi is the fine map of the ball's shelf, the one texture gpu-fine-map.js keeps, here on a unit the ocean's own 8 is not). */
+export const SEA_SAMPLERS = { uWA: 8, uWV: 9, uNodeS: 10, uNodeF: 11, uCoast: 12, uShore: 13, uHi: 14 };
 const MAX_FAILS = 3;
 
 function shader(gl, type, src, mode, what) {
@@ -36,7 +37,7 @@ export class GpuSea {
     this.dev = dev; this.gen = dev.generation; this.fails = 0;
     this.software = SOFTWARE_GPU.test((dev.probe && dev.probe.renderer) || '');
     if (dev.zMode !== 'float') throw new Error('the near sea wants float render targets (its nodes\' textures)');
-    if (!(gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) >= SEA_FLOATS * 4) || !(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) >= 14)) throw new Error('the card\'s limits are too small for the near sea');
+    if (!(gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) >= SEA_FLOATS * 4) || !(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) >= 15)) throw new Error('the card\'s limits are too small for the near sea');
     const make = (vs, fs, what) => {
       const p = gl.createProgram();
       gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, vs, dev.zMode, `${what} vertex`));
@@ -48,8 +49,10 @@ export class GpuSea {
       const o = gl.getUniformBlockIndex(p, 'Ocean'), s = gl.getUniformBlockIndex(p, 'Sea');
       if (o !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, o, 3);
       if (s !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, s, 4);
+      this.hiKs.push([p, gl.getUniformLocation(p, 'uHiK')]);
       return p;
     };
+    this.hiKs = []; // (each program's uHiK: the fine map's constants, set a draw)
     this.mesh = make(SEA_VS, SEA_FS_MESH, 'mesh');
     this.far = make(TRI_VS, SEA_FS_FAR, 'far');
     this.nodes = make(TRI_VS, SEA_FS_NODES, 'nodes');
@@ -214,9 +217,16 @@ export class GpuSea {
     if (!run.warm) {
       if (!OO) throw new Error('the near sea wants the far ocean\'s drawer for its maps');
       OO.slot({ tex: F.tex, b: F.body }, ++OO.stamp); // (the world's maps and the light's tables on units 2 to 7)
+      // the fine map's shelf (the ball's own shallows: gpu-ocean-glsl.js hiShelf): the world's one fine-map texture on its unit and its constants, unless ?nearshelf=0 or the world has none
+      const hk = F.tex && F.tex.hi && gpuShelfWanted() ? OO.hiK({ tex: F.tex, b: F.body }) : null;
+      this.shelfOn = !!hk;
+      gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uHi);
+      gl.bindTexture(gl.TEXTURE_2D, hk ? fineMap(this.dev, F.tex.hi, SEA_SAMPLERS.uHi) : OO.blankHi());
+      for (const [pr, loc] of this.hiKs) if (loc) { gl.useProgram(pr); gl.uniform4f(loc, hk ? 1 : 0, hk ? hk[0] : 0, hk ? hk[1] : 1, hk ? hk[2] : 0); }
       bytes += this.sendWind(P.anchors, F.mt);
       bytes += this.sendShallows(P, F);
       packSea(F, P, view, this.seaBlock);
+      if (gpuAerialWanted() && gpuShelfWanted()) this.seaBlock[SH.FLG * 4] += SFLAG.BALLAIR; // (the ball's haze from high up, as the near mesh has it: ?nearair=0 or ?nearshelf=0 give the processor's back)
       packSeaLib(F, view, this.libBlock);
     } else { this.seaBlock.fill(0); this.libBlock.fill(0); this.warmBinds(); }
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.uboSea); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.seaBlock);
@@ -293,6 +303,7 @@ export class GpuSea {
   warmBinds() {
     const OO = gpuOcean();
     if (OO && OO.warmBinds) OO.warmBinds();
+    if (OO && OO.blankHi) { const b = OO.blankHi(); this.gl.activeTexture(this.gl.TEXTURE0 + SEA_SAMPLERS.uHi); this.gl.bindTexture(this.gl.TEXTURE_2D, b); }
   }
   /**
    * The programs built and tried (the first draw is when a browser really builds them): one pixel drawn with an empty block (no sea in it); it must come back as it went in,

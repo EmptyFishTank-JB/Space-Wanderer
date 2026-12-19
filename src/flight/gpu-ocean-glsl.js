@@ -377,9 +377,8 @@ float wetFrac(float fu, float fv) {
   return (m00 * (1.0 - a) + m10 * a) * (1.0 - b) + (m01 * (1.0 - a) + m11 * a) * b;
 }
 vec3 faceAt(int i, int j) { return floor(texelFetch(uFace, ivec2(i, j), 0).rgb * 255.0 + 0.5); }
-`;
 
-export const OCEAN_FS = OCEAN_LIB + `
+// ───────── the fine map's shelf, one piece of GLSL for the ball and the near sea (the way aerial-glsl.js is shared) ─────────
 // the fine map of a plate world (celestial.js plateHiGen: 1024 x 512, RGBA8: its color, its height as a code in alpha, 128 the sea's level, 1000 to the relief unit), read with the card's own
 // filtering. uHiK: x 1 where the world has one, y the terrain's seed, z its roughness's factor, w its relief in meters
 uniform sampler2D uHi;
@@ -391,13 +390,15 @@ float fbmg(vec3 p, int s, int oct) {
   for (int i = 0; i < 3; i++) { if (i >= oct) break; v += a * noise3(p * f, s + i * 31); n += a; a *= 0.5; f *= 2.03; }
   return v / n;
 }
-// a point's color from the fine map, and how much of it is water: the coast is where the filtered height crosses the sea's level (a contour, sharp and smooth at any zoom), the ground's own fine terms
-// (terrain.js shape: the folded noises, as many octaves as a pixel can show) added where the shore is, so it falls where relief() puts it. c: out, the color; HID is set for the water's depth.
-float hiWorld(vec3 bp, float t, float a, float F, out vec3 c) {
+// a point's color from the fine map, and how much of it is water: the coast is where the filtered height crosses the sea's level (a contour, sharp and smooth at any zoom); the ground's own fine terms
+// (terrain.js shape: the folded noises, as many octaves as a pixel can show) are added to the water's depth (the shelf's floor), not to the coast. bp: the point in the map's frame, foot: the pixel's size in
+// the world's radii (the ball: t * sqrt(a) / F; the sea: the distance over the focal length over the radius). c: out, the color; HID is set for the water's depth (m): the shelf the ball and the
+// near sea both show, from the same heights. Needs uHiK.x > 0.5.
+float hiShelf(vec3 bp, float foot, out vec3 c) {
   float lat = asin(clamp(bp.z, -1.0, 1.0)), lon = atan(bp.y, bp.x);
   float x = lon / TAU; if (x < 0.0) x += 1.0;
   vec2 st = vec2(x + 0.5 / HIWF, ((lat / PI + 0.5) * (HIHF - 1.0) + 0.5) / HIHF);
-  float foot = t * sqrt(a) / F, footTex = foot * HIWF / TAU;
+  float footTex = foot * HIWF / TAU;
   float lod = max(0.0, log2(max(footTex * 0.7, 1.0)));
   vec4 s0 = textureLod(uHi, st, lod);
   c = s0.rgb * 255.0;
@@ -413,10 +414,27 @@ float hiWorld(vec3 bp, float t, float a, float F, out vec3 c) {
     float hill = kH > 0.0 ? (fbmg(T * 2500.0, sd + 9, 2) - 0.5) * kH : 0.0;
     float rough = (0.32 + 0.68 * clamp((u0 - 0.02) / 0.5, 0.0, 1.0)) * uHiK.z;
     u += rough * (mid * 0.3 + ridge * 0.24 * (0.5 + max(0.0, mid) * 3.0) + hill * 0.08);
+    // (and the ground's last term, world3d.js rawRelief's bump: up to 20 m in cells of a few hundred meters, there when a pixel is under ~180 m: the shore a pixel shows from low down has its fine edge,
+    // as the mesh's does; the ball at 300 km never reaches it)
+    float kB = clamp((1.0 / 30000.0) / (foot * 1.5) - 1.0, 0.0, 1.0);
+    if (kB > 0.0) u += (noise3(T * 30000.0, sd + 11) - 0.5) * min(20.0 / uHiK.w, 0.0025) * kB;
   }
   HID = max(0.0, -u) * uHiK.w;
-  return clamp(0.5 - u / max(gr, 0.0015), 0.0, 1.0);
+  // (the coast is the map's own contour, u0: where the game puts it, wetAt's terrainUnit(fine = false) < 0, the same line the near mesh's sunk cells follow. The fine terms are the ground's, added to the
+  // land's heights and to the water's depth, never to where the sea ends: with them in the contour the shelf drew water over low land the game stands on, flat plains the mesh then showed as pale lobes in it)
+  return clamp(0.5 - u0 / max(gr, 0.0015), 0.0, 1.0);
 }
+float hiWorld(vec3 bp, float t, float a, float F, out vec3 c) { return hiShelf(bp, t * sqrt(a) / F, c); }
+// the water's depth (m) under a point of the map's frame, from the fine map: HID (-1 where the world has no fine map). The near sea's: the shelf at the pixel's own size
+float shelfDepth(vec3 bp, float foot) {
+  if (uHiK.x < 0.5) { HID = -1.0; return -1.0; }
+  vec3 c;
+  hiShelf(bp, foot, c);
+  return HID;
+}
+`;
+
+export const OCEAN_FS = OCEAN_LIB + `
 // the world's pixel (render.js sphereFill, the seaS branch): bp its point turned with it, nn the same from the eye's axes,
 // d the pixel's ray (1, dx, dy), mu the cosine to the eye, t how far along the ray (in its radius), a |d|^2, F the focal length
 vec3 worldColor(vec3 bp, vec3 nn, vec3 d, float mu, float t, float a, float F) {

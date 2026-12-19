@@ -16,12 +16,14 @@ import { WATER } from './sea.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
+/** The depth (m) below which the water's color is deep water's alone (blue 0.03 a meter, a path of two to three depths: nothing of a floor shows from 100 m): the shelf's pixels are worked out above it, not blended from the nodes. */
+export const SHELF_M = 100;
 const DEFS = [
   ...Object.entries(SH).filter(([k]) => k !== 'N').map(([k, v]) => `#define SH_${k} ${v}`),
   ...Object.entries(AN).map(([k, v]) => `#define AN_${k} ${v}`), `#define ANS ${AN_STRIDE}`, `#define MAXA ${MAX_ANCHORS}`,
   `#define SEA_N ${SEA_VEC4}`, `#define MAXTR ${MAX_TRAINS}`,
   ...Object.entries(SFLAG).map(([k, v]) => `#define SF_${k} ${v}`),
-  `#define S_FAR_M ${f(FAR_M)}`, `#define S_FOOT_NEAR ${f(GRID.footNear)}`, `#define S_FOOT_FAR ${f(GRID.footFar)}`, `#define S_NEAR ${f(NEAR)}`,
+  `#define S_FAR_M ${f(FAR_M)}`, `#define SHELF_M ${f(SHELF_M)}`, `#define S_FOOT_NEAR ${f(GRID.footNear)}`, `#define S_FOOT_FAR ${f(GRID.footFar)}`, `#define S_NEAR ${f(NEAR)}`,
   `#define NG_W ${NODES.w}`, `#define NG_H ${NODES.h}`, `#define MAXLAMP ${SEA_LAMP.max}`,
   `#define S_WN ${f(WATER.n)}`, `#define S_TEXW ${f(TEX_W)}`, `#define S_TEXH ${f(TEX_H)}`, `#define S_FOAMA ${f(WATER.foamA)}`, `#define S_CREST_T ${f(Math.exp(-WATER.Kd[1] * 1.5))}`,
   `const vec3 S_LAMP_TINT = vec3(${SEA_LAMP.tint.map(f).join(', ')});`, `#define S_LAMP_K ${f(SEA_LAMP.k)}`, `#define S_LAMP_FACE ${f(SEA_LAMP.face)}`,
@@ -431,19 +433,27 @@ float foamG(vec2 xy, float foot, float foot0, float fw, float shoreF, float surf
   return foam;
 }
 // sea-draw.js air(): the haze between the eye and the point, and from high up the ball's limb and rim
-vec3 seaAir(vec3 c, float dist, vec3 v, float zpt, float mu, float lamG) {
+vec3 seaAir(vec3 c, float dist, vec3 v, vec3 u, float zpt, float mu, float lamG) {
   vec4 s2 = uS[SH_SKY2];
   float atmo = s2.y, H = uS[SH_EYE].x;
   if (atmo <= 0.0) return c;
   vec3 L = uS[SH_L].xyz;
+  float wOrb = uS[SH_FLG].y;
+  int fl = int(uS[SH_FLG].x + 0.5);
+  vec3 c0 = c;
   float T = exp(-hazeTauG(s2.z, dist, H, zpt)), hz = 1.0 - T;
   if (hz > 0.002) {
     float s = v.z > 0.0 ? dot(v, L) : (v.x * L.x + v.y * L.y) / (sqrt(v.x * v.x + v.y * v.y) > 0.0 ? sqrt(v.x * v.x + v.y * v.y) : 1.0);
     vec3 hzc = skyLight(uS[SH_SKY].xyz, s2.x, v.z > 0.0 ? v.z : 0.0, s, 0.0);
     c += (hzc - c) * hz;
   }
-  float wOrb = uS[SH_FLG].y;
-  int fl = int(uS[SH_FLG].x + 0.5);
+  // from high up the haze is the ball's (aerial-glsl.js hazeOver, the same GLSL the ball and the near mesh read): the air's whole column along the sphere's own slant, in the sky's color by the star's
+  // height at the POINT (the processor's own takes it under the eye, and its flat path), so the sea at the handoff (300 km) and the ball's agree at any sun; it gives way to the processor's as the eye
+  // comes down into the air (wOrb: none under 20 km), where the flat path is the right one
+  if ((fl & SF_BALLAIR) != 0 && wOrb > 0.0) {
+    vec4 hb = hazeOver(s2.z, mu, u, v, L, uS[SH_SKY].xyz, uS[SH_SKY].w);
+    c += (c0 + (hb.xyz - c0) * hb.w - c) * wOrb;
+  }
   if (wOrb > 0.0) {
     float m1 = 1.0 - mu;
     if ((fl & SF_LIMB) != 0) { float lw = m1 * sqrt(sqrt(m1)) * 0.85 * clamp(lamG * 1.3 + 0.45, 0.0, 1.0) * wOrb; c += (uS[SH_LIMB].xyz - c) * lw; }
@@ -471,16 +481,17 @@ vec4 nodeSlow(vec2 cxy, out bool ok) {
   }
   return s;
 }
-vec3 nodeFar(vec2 cxy, out bool ok) {
+vec3 nodeFar(vec2 cxy, out bool ok, out bool shelf) {
   float gx = cxy.x / 4.0, gy = cxy.y / 4.0;
   int i = clamp(int(floor(gx)), 0, NG_W - 2), j = clamp(int(floor(gy)), 0, NG_H - 2);
   float a = gx - float(i), b = gy - float(j);
   vec3 s = vec3(0.0);
-  ok = true;
+  ok = true; shelf = false;
   for (int q = 0; q < 4; q++) {
     ivec2 p = ivec2(i + (q & 1), j + (q >> 1));
     vec4 f = texelFetch(uNodeF, p, 0);
     if (f.w < 0.5) ok = false;
+    if (f.w > 1.5) shelf = true;   // (a node over the fine map's shelf: the pixels round it are worked out, not blended: a shelf's edge is sharper than a node's spacing)
     float w = ((q & 1) == 1 ? a : 1.0 - a) * ((q >> 1) == 1 ? b : 1.0 - b);
     s += f.rgb * w;
   }
@@ -554,7 +565,10 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
     float wcap = (Upix == Uw && gStorm <= 0.0 ? uS[SH_WIND2].z : whitecapCoverG(Upix)) * noSea;
     vec3 n = normalize(vec3(u.x - sx, u.y - sy, u.z));
     // the water's own color: deep water's, the floor through it where it's shallow (sea-draw.js near(): the depth is the floor's with the wave's height on it), and the shore's wash and the reef's surf
-    float depthM = dep + h, n2w = S_WN * S_WN, cvw = sqrt(max(0.0, 1.0 - (1.0 - mu * mu) / n2w)), csw = sqrt(max(0.0, 1.0 - (1.0 - lamG * lamG) / n2w));
+    // (the shelf of the fine map under the pixel, where the world has one: the water's color reads the shallower of the two floors, as the ball's does; the waves' cut keeps the map's)
+    float depC = dep, hdn = shelfDepth(toMap(u), dist / (uS[SH_VIEW].z * Rm));
+    if (hdn >= 0.0 && hdn < depC) depC = hdn;
+    float depthM = depC + h, n2w = S_WN * S_WN, cvw = sqrt(max(0.0, 1.0 - (1.0 - mu * mu) / n2w)), csw = sqrt(max(0.0, 1.0 - (1.0 - lamG * lamG) / n2w));
     float pat = depthM < 40.0 && foot < 8.0 ? (detailN(xy.x * 0.11 + 31.0, xy.y * 0.11) - 0.5) * (1.0 - foot / 8.0) : 0.0;
     vec3 Wc = DEEP * mot;
     float bedK = 0.0;
@@ -636,8 +650,11 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
     vec3 tm = toMap(u), wm = toMap(v), Lt = uS[SH_LT].xyz;
     vec2 fuv2 = texUVG(tm);
     bool fok;
-    vec3 fc = nodeFar(cxy, fok);
-    if (!fok) fc = seaFar(tm, fuv2.x, fuv2.y, wm, Lt, foot0, 0.0);
+    bool fsh;
+    vec3 fc = nodeFar(cxy, fok, fsh);
+    // the fine map's shelf, as the ball has it (the same GLSL: gpu-ocean-glsl.js hiShelf): the depth under the pixel at its own size sets HID, which seaFar takes the water's color from
+    float hd = shelfDepth(tm, dist / (uS[SH_VIEW].z * Rm));
+    if (!fok || fsh || (hd >= 0.0 && hd < SHELF_M)) fc = seaFar(tm, fuv2.x, fuv2.y, wm, Lt, foot0, 0.0);
     float a = 0.0;
     if (above && clouds) {
       a = cloudSheet(tm, fuv2.x, fuv2.y, wm, foot0 * (blockN > 1.0 ? blockN * 1.6 : 1.0)) * sheetK;
@@ -648,7 +665,7 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
   }
   vec3 c = wFar >= 1.0 ? farC : wFar <= 0.0 ? nearC : nearC + (farC - nearC) * wFar;
   if (wFar < 1.0 && nearIz > 0.0) izOver = max(izOver, nearIz);
-  return seaAir(c, dist, v, max(0.0, q.z), mu, lamG);
+  return seaAir(c, dist, v, u, max(0.0, q.z), mu, lamG);
 }
 `;
 
@@ -730,7 +747,8 @@ void main() {
   oColor = nearClouds(q, t, v, u, mu, foot0, fuv);
   vec3 tm = toMap(u), wm = toMap(v);
   vec2 f2 = texUVG(tm);
-  oDepth = vec4(seaFar(tm, f2.x, f2.y, wm, uS[SH_LT].xyz, foot0, 0.0), 1.0);
+  float hd = shelfDepth(tm, (t * vl) / (uS[SH_VIEW].z * Rm));
+  oDepth = vec4(seaFar(tm, f2.x, f2.y, wm, uS[SH_LT].xyz, foot0, 0.0), hd >= 0.0 && hd < SHELF_M ? 2.0 : 1.0);
 }`;
 
 /**
