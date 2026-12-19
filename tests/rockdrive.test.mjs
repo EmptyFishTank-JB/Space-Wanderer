@@ -47,7 +47,7 @@ function clear(b, la, lo, rk, radius, other) {
 function run(b, sc, rock, { v, bearing = 0, aim = 1, from = 12, seconds = 4, noRocks = false } = {}) {
   const { rk, la, lo } = rock, top = rk.verts[2 * rk.N];
   const ll = (e, n) => at(b, la, lo, top[0] + e, top[1] + n);
-  const dx = Math.cos(bearing), dy = Math.sin(bearing), off = aim ? 1.62 : 0;
+  const dx = Math.cos(bearing), dy = Math.sin(bearing), off = aim ? 1.62 * 0.65 : 0; // (the starboard track: the design's 1.62 m times BEETLE_SCALE (0.65, src/flight/beetle-scale.js), since the Beetle was set at the city's scale)
   // (the start: `from` m out along the bearing, off to the side so that a wheel's line goes over the crown; the rover heads back along the bearing)
   const start = ll(dx * from - dy * off, dy * from + dx * off);
   const east = v3.norm(v3.cross(b.basis[2], start)), north = v3.cross(start, east), toward = v3.add(v3.mul(east, -dx), v3.mul(north, -dy));

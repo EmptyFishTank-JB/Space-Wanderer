@@ -9,10 +9,11 @@
 // Heights in meters, speeds in the craft's own km/s (speedRover) unless named m/s. Pure: no DOM.
 import { v3, rotate, rockTop } from './world3d.js';
 import { beetleWheels, beetleStance, beetleWheelRadius, solveBeetleStance } from './beetle-suspension.js';
+import { BEETLE_SCALE, inWorld } from './beetle-scale.js';
 
 export const ROCK = {
-  wheel: beetleWheelRadius, // m: the tire's radius
-  clear: 0.82, // m: the hull's belly over the ground (the floor at -0.48 over the axle line 1.30 over the ground): a face higher than this is no step
+  wheel: inWorld(beetleWheelRadius), // m: the tire's radius (the design's times BEETLE_SCALE, beetle-scale.js: the stance's numbers below are the design's too, set in the world the same way)
+  clear: 0.82, // m (kept as tuned, not scaled: the hull rides up on its wheels' climb): the hull's belly over the ground (the floor at -0.48 over the axle line 1.30 over the ground): a face higher than this is no step
   crawl: 0.0035, // km/s: the most it climbs a big rock's shallow face at
   loss: 0.3, // the share of the speed a wheel loses climbing a height h: loss * (h / wheel)^2.5 / 2.5 (the three wheels of a side cross a rock in turn)
   bump: 0.5, // the hull wear (as an impact, m/s) for each m/s a wheel is lifted at
@@ -26,7 +27,7 @@ export const rockMeters = (body) => (n) => rockTop(body, n) * 1000;
 
 /** The direction (body-fixed, unit) of the point x m ahead and y m to starboard of a craft. */
 const at = (c, x, y) => v3.norm(v3.add(c.p, v3.mul(v3.add(v3.mul(c.f, x), v3.mul(c.r, y)), 0.001)));
-const ENV = [-0.45, -0.22, 0, 0.22, 0.45];
+const ENV = [-0.45, -0.22, 0, 0.22, 0.45]; // (where the rocks are read under a tire, m along its way: a sampling patch as tuned, not a size; past the tire's own radius it is the tire's edge)
 
 /**
  * Each wheel's own ground: the height its axle is held at by the rocks under its tire (m): the tire a circle of the wheel's radius rolling
@@ -35,19 +36,19 @@ const ENV = [-0.45, -0.22, 0, 0.22, 0.45];
  * height over the ground plane), travel (each wheel's, m) }.
  */
 export function rockPose(c, hm) {
-  const R = ROCK.wheel, e = beetleWheels.map((w) => {
+  const R = ROCK.wheel, K = BEETLE_SCALE, e = beetleWheels.map((w) => {
     let top = 0;
-    for (const dx of ENV) { const h = hm(at(c, w.center[0] + dx, w.center[1])); if (h > 0) top = Math.max(top, h + Math.sqrt(R * R - dx * dx) - R); }
+    for (const dx of ENV) { const h = hm(at(c, w.center[0] * K + dx, w.center[1] * K)); if (h > 0) top = Math.max(top, h + Math.sqrt(Math.max(0, R * R - dx * dx)) - R); }
     return top;
   });
   if (e.every((v) => v === 0)) return { e, a: 0, b: 0, c: 0, rel: e.map(() => 0), G: 0, travel: e.map(() => 0) };
   let sx = 0, sxx = 0, sy = 0, sye = 0, se = 0, sxe = 0;
-  beetleWheels.forEach((w, i) => { const [x, y] = w.center; sx += x; sy += y * y; se += e[i]; sxe += x * e[i]; sye += y * e[i]; sxx += x * x; });
+  beetleWheels.forEach((w, i) => { const x = w.center[0] * K, y = w.center[1] * K; sx += x; sy += y * y; se += e[i]; sxe += x * e[i]; sye += y * e[i]; sxx += x * x; });
   const n = e.length, xm = sx / n, em = se / n, vx = sxx - n * xm * xm;
   const b = vx > 0 ? (sxe - n * xm * em) / vx : 0, cc = sy > 0 ? sye / sy : 0, a = em - b * xm;
-  const rel = e.map((v, i) => v - (a + b * beetleWheels[i].center[0] + cc * beetleWheels[i].center[1]));
-  const sol = solveBeetleStance(rel);
-  return { e, a, b, c: cc, rel, G: a + sol.body, travel: sol.wheels.map((w) => w.travel) };
+  const rel = e.map((v, i) => v - (a + b * beetleWheels[i].center[0] * K + cc * beetleWheels[i].center[1] * K));
+  const sol = solveBeetleStance(rel.map((v) => v / K)); // (the suspension's travel is the design's: solved in its meters, set in the world's)
+  return { e, a, b, c: cc, rel, G: a + sol.body * K, travel: sol.wheels.map((w) => w.travel * K) };
 }
 
 /**
@@ -57,9 +58,9 @@ export function rockPose(c, hm) {
  * hop: how high the craft is off the ground (m).
  */
 export function rockBlock(c, sgn, hm, slopeMax, hop = 0) {
-  const lead = sgn > 0 ? beetleStance.axles[2] + ROCK.wheel : beetleStance.axles[0] - ROCK.wheel, d = ROCK.face, tan = Math.tan(slopeMax);
+  const K = BEETLE_SCALE, lead = sgn > 0 ? beetleStance.axles[2] * K + ROCK.wheel : beetleStance.axles[0] * K - ROCK.wheel, d = ROCK.face, tan = Math.tan(slopeMax);
   let worst = null;
-  for (const y of [-beetleStance.halfTrack, 0, beetleStance.halfTrack]) {
+  for (const y of [-beetleStance.halfTrack * K, 0, beetleStance.halfTrack * K]) {
     const h = hm(at(c, lead, y)) - hop;
     if (h <= ROCK.clear || (worst && h <= worst.h)) continue;
     const rise = (hm(at(c, lead, y)) - hm(at(c, lead - sgn * d, y))) / d;
@@ -90,7 +91,7 @@ export function rockGlance(speed, sgn, blk) {
  * at speed it leaves the ground (c.hop, c.vh) as a body thrown up would. g: the world's pull (m/s2).
  */
 export function rockRide(c, hm, dt, g) {
-  const P = rockPose(c, hm), prevE = c.rockE || P.e, G0 = c.rockG || 0, R = ROCK.wheel;
+  const P = rockPose(c, hm), prevE = c.rockE || P.e, G0 = c.rockG || 0, R = beetleWheelRadius; // (R: the design's tire, for how much speed a climb costs: the rover's grip on a rock is as it was tuned, the smaller rover set in the world only changes what it sees and fits under)
   c.rockE = P.e; c.rockG = P.G; c.wheelTravel = P.travel;
   const dG = P.G - G0;
   if ((c.hop || 0) > 0) { c.hop = Math.max(0, c.hop - dG); c.rockVz = 0; return P; } // (the rock catches it, or it clears it: the same height over the sea level of it)

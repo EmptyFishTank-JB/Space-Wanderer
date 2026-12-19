@@ -29,7 +29,8 @@ import { airAt, airDrag, overPressure, PA_PER_BAR, DEEP_KM } from './atmosphere.
 import { aerostatsOf, aerostatNear, kindOf } from './aerostat.js';
 import { deckAt, padRoom, oceanSolidAt, localOf, SOLID_REACH } from './oceanstation.js';
 import { surfaceAt } from './sea.js';
-import { frontAngleFor } from './beetle-suspension.js';
+import { frontAngleFor, beetleWheelRadius } from './beetle-suspension.js';
+import { inWorld, pointInWorld } from './beetle-scale.js';
 import { padState, stationPad, DOCK_TOL, deg } from './padview.js';
 import { hasRocks, rockMeters, rockBlock, rockGlance, rockRide, rockTilt } from './rockdrive.js';
 import { v3, rotate, relief, wetAt, nearestSurface, stationFrame, stationClear, inHangar, solid, PADS, PARKED, GUEST, STATION, FACES, octR, faceOf, padFrame, overPad, sizeOf, fitsPad, PAD_SIZES, SIZE_RANK, boulderTop } from './world3d.js';
@@ -42,7 +43,7 @@ export const C_KMS = 299792.458;
 export const SPEC = {
   ship: { vmax: 0.26, boost: 0.46, rev: 0.1, accel: 0.045, lat: 0.06, rates: [0.75, 0.4, 1.3], sc: true, box: [70.5, 31, 13.7], boxC: [3, 0, 3.9], clear: 0.0098, name: 'the ship' },
   skiff: { vmax: 0.12, boost: 0.18, rev: 0.04, accel: 0.06, lat: 0.04, rates: [1.3, 0.9, 2.0], sc: false, box: [4, 3.2, 1.15], boxC: [0, 0, 0], clear: 0.00155, name: 'the skiff' },
-  rover: { vmax: 0.025, rev: 0.008, accel: 0.006, turn: 0.7, box: [3.45, 2.05, 2.22], boxC: [-0.15, 0, 0.92], clear: 0.0013, name: 'the Trailglass Beetle' }, // (the Beetle: models.js beetleMesh)
+  rover: { vmax: 0.025, rev: 0.008, accel: 0.006, turn: 0.7, box: pointInWorld([3.45, 2.05, 2.22]), boxC: pointInWorld([-0.15, 0, 0.92]), clear: inWorld(0.0013), name: 'the Trailglass Beetle' }, // (the Beetle: models.js beetleMesh; its design's lengths times BEETLE_SCALE, beetle-scale.js)
   suit: { vmax: 0.0016, run: 0.0042, box: [0.3, 0.3, 0.9], boxC: [0, 0, 0], clear: 0, name: 'your suit' },
 };
 export const CHARGE_S = 4;
@@ -1304,7 +1305,7 @@ function drive(scene, c, input, dt) {
   c.v = v3.add(v3.mul(fwd, c.speedRover), v3.mul(n0, (c.vh || 0) / 1000)); // (and up or down, on its thrusters)
   // the sea: the rover stops at the water's edge
   if (wetAt(body, v3.norm(c.p)) && !wetAt(body, n0)) { c.p = was; c.v = [0, 0, 0]; c.speedRover = 0; say(c, 'The rover stops at the water\'s edge', 2); }
-  c.wheelRoll = ((c.wheelRoll || 0) + c.speedRover * dt * 1000 / .64) % (2 * Math.PI);
+  c.wheelRoll = ((c.wheelRoll || 0) + c.speedRover * dt * 1000 / inWorld(beetleWheelRadius)) % (2 * Math.PI); // (the tire's turns: its radius, scaled with the rover)
   // the wheels as the path turns: the front angle that turn asks for at this speed (sharp slow, slight fast)
   const want = air ? 0 : frontAngleFor(c.yawRate || 0, c.speedRover * 1000);
   c.wheelSteer = (c.wheelSteer || 0) + (want - (c.wheelSteer || 0)) * Math.min(1, dt * 12);
