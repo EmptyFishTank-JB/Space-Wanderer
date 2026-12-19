@@ -12,9 +12,10 @@ import { GROUND_VS, GROUND_FS, groundVS, groundFS, ROCK_VS, ROCK_FS, PLANT_VS, F
 import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
 import { TRIS, STAT_TEXELS, DYN_TEXELS, MAX_GRIDS, MAX_ROCKS, MAX_PLANTS, MAX_SHAPES, LAYERS, SHAPE_W, INST_TEXELS, GROUND_FLOATS, MAX_FACETS, packGround, frameRecords, packShape, packRock, packPlant, ShapeTable } from './gpu-ground.js';
 import { grainFor, grainBroad, grainRock } from './grain.js';
+import { TEX_W, TEX_H } from '../render/celestial.js';
 
 /** The program's samplers and the units they're bound to (the frame's own depth is the first). */
-export const GROUND_SAMPLERS = { uBaseZ: 0, uGrain: 1, uBroad: 2, uRockGrain: 3, uStat: 4, uDyn: 5, uShapes: 6, uRocks: 7, uPlants: 8, uCloud: 9 };
+export const GROUND_SAMPLERS = { uBaseZ: 0, uGrain: 1, uBroad: 2, uRockGrain: 3, uStat: 4, uDyn: 5, uShapes: 6, uRocks: 7, uPlants: 8, uCloud: 9, uMap: 10, uHi: 11 };
 const MAX_FAILS = 3;
 
 function shader(gl, type, src, mode, what) {
@@ -31,7 +32,7 @@ export class GpuGround {
     const gl = (this.gl = dev.gl);
     this.dev = dev; this.gen = dev.generation; this.fails = 0;
     if (dev.zMode !== 'float') throw new Error('the near ground wants float render targets');
-    if (!(gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) >= GROUND_FLOATS * 4) || !(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) >= 4) || !(gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) >= 5)) throw new Error('the card\'s limits are too small for the near ground');
+    if (!(gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) >= GROUND_FLOATS * 4) || !(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) >= 12) || !(gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) >= 5)) throw new Error('the card\'s limits are too small for the near ground');
     if (!(gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) >= LAYERS)) throw new Error('the card\'s texture arrays are too short for the near ground');
     const make = (vs, fs, what) => {
       const p = gl.createProgram();
@@ -91,6 +92,61 @@ export class GpuGround {
     this.last = { draws: 0, bytes: 0, grids: 0, tris: 0, rocks: 0, plants: 0 };
     this.uploads = { frames: 0, bytes: 0 };
     this.setGrains('rocky');
+    this.maps = new Map(); // a world's texture → { map, hi, hiSrc, used } on the card (the crisp look's color source: the 384 map, and the fine map where the world has one)
+    this.blank = null;
+  }
+  /** A 1 x 1 texture for a map unit nothing reads (the program wants every sampler bound). */
+  blankMap() {
+    if (this.blank) return this.blank;
+    const gl = this.gl, t = (this.blank = gl.createTexture());
+    gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uMap);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 1, 1);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    return t;
+  }
+  /**
+   * A world's maps on the card (kept for the world the ground is over; the others let go): the 384 x 192 color map (RGB8 made RGBA8, linear, mipmapped, wrapping round the world), and the
+   * fine map (RGBA8 with the height in alpha, mipmapped) where it exists. Sent once a texture (the fine map again if it has been remade). Returns { map, hi } (hi null where there is none).
+   */
+  mapsFor(tex) {
+    const gl = this.gl;
+    let m = this.maps.get(tex);
+    if (!m) {
+      for (const [k, v] of this.maps) { gl.deleteTexture(v.map); if (v.hi) gl.deleteTexture(v.hi); this.maps.delete(k); } // (one world at a time: the ground is over one)
+      const w = TEX_W, h = TEX_H, rgba = new Uint8Array(w * h * 4);
+      for (let i = 0; i < w * h; i++) { rgba[i * 4] = tex.data[i * 3]; rgba[i * 4 + 1] = tex.data[i * 3 + 1]; rgba[i * 4 + 2] = tex.data[i * 3 + 2]; rgba[i * 4 + 3] = 255; }
+      const t = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uMap);
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(w, h))) + 1, gl.RGBA8, w, h);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      this.mapParams(gl.LINEAR_MIPMAP_LINEAR);
+      m = { map: t, hi: null, hiSrc: null };
+      this.maps.set(tex, m);
+      this.sent += rgba.byteLength;
+    }
+    const hi = tex.hi || null;
+    if (hi !== m.hiSrc) {
+      if (m.hi) gl.deleteTexture(m.hi);
+      m.hi = null; m.hiSrc = hi;
+      if (hi) {
+        const t = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uHi);
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(hi.w, hi.h))) + 1, gl.RGBA8, hi.w, hi.h);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, hi.w, hi.h, gl.RGBA, gl.UNSIGNED_BYTE, hi.rgba);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        this.mapParams(gl.LINEAR_MIPMAP_LINEAR);
+        m.hi = t; this.sent += hi.rgba.byteLength;
+      }
+    }
+    return m;
+  }
+  mapParams(min) {
+    const gl = this.gl;
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, min], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   }
   /** The grains for a kind of world (grain.js: made once a kind, tiny). */
   setGrains(type) {
@@ -179,7 +235,10 @@ export class GpuGround {
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
       this.sent += fx.cloud.byteLength;
     }
-    packGround(c, { ...view, fx: fx ? flags : 0 }, { slots }, this.block);
+    // the crisp look (bit 4): the world's maps on the card, read per pixel (the 384 map always, the fine map where the world has one)
+    let maps = null;
+    if (run.crisp && c.tex && c.tex.data && !run.warm) { flags |= 4; maps = this.mapsFor(c.tex); }
+    packGround(c, { ...view, fx: fx || maps ? flags : 0, hi: !!(maps && maps.hi) }, { slots }, this.block);
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.block);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 5, this.ubo);
     this.sent += GROUND_FLOATS * 4;
@@ -188,6 +247,7 @@ export class GpuGround {
     bind(GROUND_SAMPLERS.uGrain, gl.TEXTURE_2D, this.grains.g); bind(GROUND_SAMPLERS.uBroad, gl.TEXTURE_2D, this.grains.b); bind(GROUND_SAMPLERS.uRockGrain, gl.TEXTURE_2D, this.grains.r);
     bind(GROUND_SAMPLERS.uStat, gl.TEXTURE_2D_ARRAY, this.stat); bind(GROUND_SAMPLERS.uDyn, gl.TEXTURE_2D, this.dyn); bind(GROUND_SAMPLERS.uShapes, gl.TEXTURE_2D, this.shapes);
     bind(GROUND_SAMPLERS.uRocks, gl.TEXTURE_2D, this.rockTab); bind(GROUND_SAMPLERS.uPlants, gl.TEXTURE_2D, this.plantTab);
+    bind(GROUND_SAMPLERS.uMap, gl.TEXTURE_2D, maps ? maps.map : this.blankMap()); bind(GROUND_SAMPLERS.uHi, gl.TEXTURE_2D, maps && maps.hi ? maps.hi : this.blankMap());
     // the frame's pass: the picture as it stands, the ground drawn into it by depth
     const box = [0, 0, W - 1, H - 1];
     Fr.begin(box, { z: GROUND_SAMPLERS.uBaseZ }, R);
@@ -202,7 +262,7 @@ export class GpuGround {
     gl.bindVertexArray(null);
     gl.disable(gl.DEPTH_TEST);
     Fr.commit();
-    this.last = { draws, bytes: this.sent, grids: slots.length, tris, rocks: nr, plants: np, fx: fx ? flags : 0, layers: this.layerOwner.filter(Boolean).length };
+    this.last = { draws, bytes: this.sent, grids: slots.length, tris, rocks: nr, plants: np, fx: flags, crisp: !!maps, layers: this.layerOwner.filter(Boolean).length };
     this.uploads.frames++; this.uploads.bytes += this.sent;
     if (gl.isContextLost()) return false;
     if (!Fr.end(R, box)) return false;

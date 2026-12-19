@@ -85,6 +85,10 @@ export function gpuSeaWanted(r, search = (typeof location !== 'undefined' && loc
 export function gpuGroundWanted(r, search = (typeof location !== 'undefined' && location.search) || '') {
   return !!r && r.path === 'gpu' && (!r.softwareGpu || /[?&]gpuground=1\b/.test(search || ''));
 }
+/** Whether the near ground takes the crisp look (per-pixel color from the world's maps, light and detail: gpu-ground-glsl.js): where the card draws the ground, unless ?nearlook=0 asks for the old per-triangle one (the pictures' "before"). */
+export function gpuCrispWanted(r, search = (typeof location !== 'undefined' && location.search) || '') {
+  return gpuGroundWanted(r, search) && !/[?&]nearlook=0\b/.test(search || '');
+}
 /**
  * Whether a race's effects are drawn by the card (src/flight/gpu-fx.js: the lamps' light pools and the clouds' shadows on the ground, the dust, sprays and streaks and the drives' burn as particles in the world,
  * the racers' shadows, the belt haze): RENDERER on GPU and a real card; a software one (the processor standing in for it) keeps them on the processor, and ?gpufx=1 asks for the card's anyway (the tests,

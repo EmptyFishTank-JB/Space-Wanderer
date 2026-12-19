@@ -622,14 +622,14 @@ export class GraphicsRenderer extends SpaceRenderer {
       const cloud = !this.fxOn(o, 'clouds') ? false : cloudShadeField(cloudC, { W: R.w, H: R.h, focal: R.focal }, this.cloudBuf || (this.cloudBuf = new Uint8Array((CLOUD_NODES + 1) * (CLOUD_NODES_H + 1))));
       fx = { cloud: cloud ? this.cloudBuf : null, lamps: this.fxOn(o, 'lamps') };
     }
-    const run = { plan, view: { W: R.w, H: R.h, focal: R.focal }, origin, sink, fx, c: { ...c, landC } };
+    const run = { plan, view: { W: R.w, H: R.h, focal: R.focal }, origin, sink, fx, crisp: !!o.post.crisp, c: { ...c, landC } };
     const ok = G.drawGround(R, run, o);
     this.stats.gpuGround = { ok, reason: ok ? '' : `the card failed: ${G.error || '?'}`, ms: +(performance.now() - t0).toFixed(2), ...(G.last || {}), px: R.w * R.h };
     return ok ? { tris: G.last.tris } : false;
   }
   /** The plan for a frame's ground (planGround's, and whether the card can draw it: canDrawGround): { ok, reason, plan }. c: render.js ground()'s numbers. */
   groundPlan(c) {
-    const plan = planGround({ body: c.body, tex: c.tex, grids: c.grids, eyeB: c.eyeB, nearAlt: c.near.alt, rockC: c.rock, lamps: c.lamps });
+    const plan = planGround({ body: c.body, tex: c.tex, grids: c.grids, eyeB: c.eyeB, nearAlt: c.near.alt, rockC: c.rock, lamps: c.lamps, crisp: !!(c.o && c.o.post && c.o.post.crisp) });
     const P = plan.ok ? canDrawGround(c, plan.slots.map((s) => s.S)) : plan;
     return { ok: P.ok, reason: P.reason, plan };
   }
