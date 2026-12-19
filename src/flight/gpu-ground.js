@@ -24,13 +24,14 @@
 // WHAT STAYS THE PROCESSOR'S (canDrawGround says why, stats.gpuGround.reason): more lamps than the block holds, a frame the card can't take. The herds grazing (animated beasts) are drawn by the
 // processor into the frame's opaque layer. The processor's frame is the fallback in every case, the same bytes as before.
 import { CELLS, groundMemo, groundColor, cellTransform } from './ground.js';
+import { seaBedAt, riverShare } from './world3d.js';
 import { GRAIN } from './grain.js';
 import { mix, mul, clamp01 } from '../render/gfx.js';
 
 /** Triangles a ring: two a cell. */
 export const TRIS = CELLS * CELLS * 2;
 /** Texels a triangle holds in the static table (corners, normal, radial, albedo, the second grain's matrix) and in the frame's record. */
-export const STAT_TEXELS = 8, DYN_TEXELS = 3;
+export const STAT_TEXELS = 12, DYN_TEXELS = 3; // (texels 7 to 11 are the crisp look's: the corners' heights, river shares and normals)
 /** The rings the block holds (a ring a power of two of the cell: 13 or 14 in practice; 16 rows of triangles fit the card's smallest texture, 8192), the lamps (SEA_LAMP.max: the same racers' lamps), the rocks and plants a frame, the rock shapes the table holds. */
 export const MAX_GRIDS = 16, MAX_LAMPS = 8, MAX_ROCKS = 4096, MAX_PLANTS = 4096, MAX_SHAPES = 1536;
 /** The static layers the card keeps (grids with their triangles' data). More than a frame needs (one a ring): the rest keep a grid the eye has just left. */
@@ -43,12 +44,14 @@ export const INST_TEXELS = 5;
 export const MAX_FACETS = 24;
 
 /** The block's layout (vec4 indexes), the card's `uG`. The shaders' #defines are made from this (SH_NAME). */
-const L = ['VIEW', 'CF', 'CR', 'CU', 'LB', 'HZ', 'HZC', 'LAND', 'NL', 'GRIDS'];
+// (BAS1..3: the world's map frame; MAPK: the maps' flags and the relief in meters; ROCK: the bare rock's color; the crisp look's own, gpu-ground-glsl.js)
+const L = ['VIEW', 'CF', 'CR', 'CU', 'LB', 'HZ', 'HZC', 'LAND', 'NL', 'BAS1', 'BAS2', 'BAS3', 'MAPK', 'ROCK', 'GRIDS'];
 export const SH = {};
 L.forEach((n, i) => { SH[n] = i; });
 SH.GRIDS = L.indexOf('GRIDS');
 SH.LAMPS = SH.GRIDS + MAX_GRIDS; // two vec4 each (p, range; d, k)
-SH.N = SH.LAMPS + 2 * MAX_LAMPS;
+SH.RING = SH.LAMPS + 2 * MAX_LAMPS; // (three vec4s a ring, the crisp look's: the ring's middle as a direction and 1 / its radius, its noise lattice cell, its offset in it)
+SH.N = SH.RING + 3 * MAX_GRIDS;
 export const GROUND_VEC4 = SH.N;
 export const GROUND_FLOATS = SH.N * 4;
 
@@ -59,10 +62,13 @@ export const tileFor = (dm, focal, ringTile) => Math.max(0.5, Math.min(ringTile,
 const m64 = (x) => ((x % 64) + 64) % 64;
 
 /** What the card needs to know of a grid's triangles that never changes with the eye: the static table's texels, and the arrays the frame's records are made from. Kept with the grid. */
-export function staticTris(body, tex, g, nearAlt, rockC) {
+export function staticTris(body, tex, g, nearAlt, rockC, crisp = false) {
   const n = g.n, M = groundMemo(body, g, nearAlt), sea = M.sea, river = M.river, T = new Float32Array(TRIS * STAT_TEXELS * 4);
   const c = (n >> 1) * n + (n >> 1), Pc = [g.pos[c * 3], g.pos[c * 3 + 1], g.pos[c * 3 + 2]];
   const S = { Pc, T, idx: new Uint16Array(TRIS * 3), nn: new Float64Array(TRIS * 3), cell: new Uint16Array(TRIS * 2), tf: new Array(TRIS), skip: new Uint8Array(TRIS), disp: new Float64Array(TRIS * 9), wet: false, seaTris: 0, riverTris: 0 };
+  // (the crisp look: the corners' real heights, river shares and smooth normals; a shore's water side sunk to the sea's real floor, so the coast is the terrain's own contour across a cell)
+  const CV = crisp ? crispVerts(body, g, M, Pc) : null;
+  S.ring = ringOf(Pc);
   let t = 0;
   for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
     const a = j * n + i, b = a + 1, cc = a + n + 1, d = a + n;
@@ -75,7 +81,7 @@ export function staticTris(body, tex, g, nearAlt, rockC) {
       // the shore: its water's side sunk below the lowest trough, as deep as its dry side stands (so the water meets the land about halfway across): render.js ground()
       const sink = anySea ? Math.max(6, (Math.max(sea[p] ? 0 : g.h[p], sea[q] ? 0 : g.h[q], sea[s] ? 0 : g.h[s]) || 0) * 1000) : 0;
       const ws = [p, q, s];
-      const V = ws.map((w, k) => { const o = [(g.pos[w * 3] - Pc[0]) * 1000, (g.pos[w * 3 + 1] - Pc[1]) * 1000, (g.pos[w * 3 + 2] - Pc[2]) * 1000]; if (sea[w]) { const dd = [-g.dir[w * 3] * sink, -g.dir[w * 3 + 1] * sink, -g.dir[w * 3 + 2] * sink]; for (let z = 0; z < 3; z++) { o[z] += dd[z]; S.disp[t * 9 + k * 3 + z] = dd[z]; } } return o; });
+      const V = ws.map((w, k) => { const o = [(g.pos[w * 3] - Pc[0]) * 1000, (g.pos[w * 3 + 1] - Pc[1]) * 1000, (g.pos[w * 3 + 2] - Pc[2]) * 1000]; if (sea[w]) { const sk = CV && CV.depth ? CV.depth[w] : sink, dd = [-g.dir[w * 3] * sk, -g.dir[w * 3 + 1] * sk, -g.dir[w * 3 + 2] * sk]; for (let z = 0; z < 3; z++) { o[z] += dd[z]; S.disp[t * 9 + k * 3 + z] = dd[z]; } } return o; });
       const [A, B, C] = V;
       const e1 = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], e2 = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
       let nn = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
@@ -86,9 +92,13 @@ export function staticTris(body, tex, g, nearAlt, rockC) {
       const slope = nn[0] * dp[0] + nn[1] * dp[1] + nn[2] * dp[2];
       tf ??= cellTransform(body, g, i, j);
       // the albedo as the processor works it (render.js ground()): the corners' colors, the bare rock on a steep face, the scree where it steepens
-      let col = mix(mix(groundColor(body, tex, g, M, nearAlt, p), groundColor(body, tex, g, M, nearAlt, q), 0.5), groundColor(body, tex, g, M, nearAlt, s), 0.33);
-      if (slope < 0.82) col = mix(col, rockC, clamp01((0.82 - slope) * 3));
-      if (slope < 0.95 && slope >= 0.82) col = mul(mix(col, rockC, 0.3), 0.8 + 0.4 * (((tf.ou / 64) + (q === b ? 0 : 0.37)) % 1));
+      // (the crisp look takes its color per pixel, from the maps: no per-vertex color is worked out)
+      let col = [0, 0, 0];
+      if (!CV) {
+        col = mix(mix(groundColor(body, tex, g, M, nearAlt, p), groundColor(body, tex, g, M, nearAlt, q), 0.5), groundColor(body, tex, g, M, nearAlt, s), 0.33);
+        if (slope < 0.82) col = mix(col, rockC, clamp01((0.82 - slope) * 3));
+        if (slope < 0.95 && slope >= 0.82) col = mul(mix(col, rockC, 0.3), 0.8 + 0.4 * (((tf.ou / 64) + (q === b ? 0 : 0.37)) % 1));
+      }
       // the corners' water, one bit each (the first three the river's, the next three the sea's): the card's own look reads them per pixel (a river's water, the shore's wet sand); the processor's flat river is the first's
       const bits = (river[p] ? 1 : 0) | (river[q] ? 2 : 0) | (river[s] ? 4 : 0) | (sea[p] ? 8 : 0) | (sea[q] ? 16 : 0) | (sea[s] ? 32 : 0);
       if (anySea) S.seaTris++;
@@ -96,6 +106,10 @@ export function staticTris(body, tex, g, nearAlt, rockC) {
       const o = t * STAT_TEXELS * 4, put = (k, x, y, z, w = 0) => { T[o + k * 4] = x; T[o + k * 4 + 1] = y; T[o + k * 4 + 2] = z; T[o + k * 4 + 3] = w; };
       put(0, A[0], A[1], A[2], i); put(1, B[0], B[1], B[2], j); put(2, C[0], C[1], C[2], bits);
       put(3, nn[0], nn[1], nn[2]); put(4, dp[0], dp[1], dp[2]); put(5, col[0], col[1], col[2]); put(6, tf.m[0], tf.m[1], tf.m[2], tf.m[3]);
+      if (CV) {
+        put(7, CV.h[p], CV.h[q], CV.h[s], 0); put(8, CV.rs[p], CV.rs[q], CV.rs[s], 0);
+        put(9, CV.nv[p * 3], CV.nv[p * 3 + 1], CV.nv[p * 3 + 2]); put(10, CV.nv[q * 3], CV.nv[q * 3 + 1], CV.nv[q * 3 + 2]); put(11, CV.nv[s * 3], CV.nv[s * 3 + 1], CV.nv[s * 3 + 2]);
+      }
       S.idx[t * 3] = p; S.idx[t * 3 + 1] = q; S.idx[t * 3 + 2] = s;
       S.nn[t * 3] = nn[0]; S.nn[t * 3 + 1] = nn[1]; S.nn[t * 3 + 2] = nn[2];
       S.cell[t * 2] = i; S.cell[t * 2 + 1] = j; S.tf[t] = tf;
@@ -103,6 +117,49 @@ export function staticTris(body, tex, g, nearAlt, rockC) {
     }
   }
   return S;
+}
+
+/** A ring's constants for the crisp look's noise and map lookups, in float64 and handed small: its middle's direction and 1 / its radius (m), the lattice cell (1024 m, taken mod 4096) it is in and where in that cell. */
+export function ringOf(Pc) {
+  const m = [Pc[0] * 1000, Pc[1] * 1000, Pc[2] * 1000], r = Math.hypot(m[0], m[1], m[2]) || 1;
+  const k = m.map((v) => Math.floor(v / 1024)), off = m.map((v, z) => v - k[z] * 1024);
+  return { dir: [m[0] / r, m[1] / r, m[2] / r], invR: 1 / r, K: k.map((v) => ((v % 4096) + 4096) % 4096), off };
+}
+
+/**
+ * The crisp look's per-vertex data of a grid: height in meters above the sea (a sea vertex beside land at the sea's real floor, so the coast is the terrain's own contour), the river's share
+ * (the drainage's own where the world has it, else the vertex's river bit), the smooth normal (from the mesh as drawn, central differences), and how deep each shore vertex is sunk (m, null where
+ * the world has no plates and the old sink serves).
+ */
+export function crispVerts(body, g, M) {
+  const n = g.n, N = n * n, sea = M.sea, river = M.river, h = new Float32Array(N), rs = new Float32Array(N), depth = body.seas && body.type !== 'water_world' ? new Float64Array(N) : null;
+  const alive = body.b && body.b.type === 'earth_like', bed = depth && seaBedAt(body, [g.dir[0], g.dir[1], g.dir[2]]) != null;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const v = j * n + i;
+    if (sea[v]) {
+      let shore = false;
+      for (let dj = -1; dj <= 1 && !shore; dj++) for (let di = -1; di <= 1; di++) { const x = i + di, y = j + dj; if (x >= 0 && y >= 0 && x < n && y < n && !sea[y * n + x]) { shore = true; break; } }
+      let d = 6;
+      if (shore && bed) { const b = seaBedAt(body, [g.dir[v * 3], g.dir[v * 3 + 1], g.dir[v * 3 + 2]]); d = Math.max(1.5, Math.min(3000, -b * 1000)); }
+      if (depth) depth[v] = d;
+      h[v] = -d;
+    } else {
+      h[v] = g.h[v] * 1000;
+      if (alive) { const r = riverShare(body, [g.dir[v * 3], g.dir[v * 3 + 1], g.dir[v * 3 + 2]]); rs[v] = r >= 0 ? r : river[v] ? 1 : 0; } else rs[v] = river[v] ? 1 : 0;
+    }
+  }
+  // (the mesh's points as drawn, to the grid's own middle: the corners' heights over the sea-level mesh the grid holds)
+  const P = new Float64Array(N * 3);
+  for (let v = 0; v < N; v++) { const dh = (h[v] - g.h[v] * 1000) / 1000; for (let z = 0; z < 3; z++) P[v * 3 + z] = (g.pos[v * 3 + z] + g.dir[v * 3 + z] * dh) * 1000; }
+  const nv = new Float32Array(N * 3);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const v = j * n + i, x0 = j * n + Math.max(0, i - 1), x1 = j * n + Math.min(n - 1, i + 1), y0 = Math.max(0, j - 1) * n + i, y1 = Math.min(n - 1, j + 1) * n + i;
+    const ax = P[x1 * 3] - P[x0 * 3], ay = P[x1 * 3 + 1] - P[x0 * 3 + 1], az = P[x1 * 3 + 2] - P[x0 * 3 + 2], bx = P[y1 * 3] - P[y0 * 3], by = P[y1 * 3 + 1] - P[y0 * 3 + 1], bz = P[y1 * 3 + 2] - P[y0 * 3 + 2];
+    let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+    const l = Math.hypot(nx, ny, nz) || 1, up = nx * g.dir[v * 3] + ny * g.dir[v * 3 + 1] + nz * g.dir[v * 3 + 2] < 0 ? -1 : 1;
+    nv[v * 3] = (nx / l) * up; nv[v * 3 + 1] = (ny / l) * up; nv[v * 3 + 2] = (nz / l) * up;
+  }
+  return { h, rs, nv, depth: bed ? depth : null };
 }
 
 /**
@@ -163,10 +220,18 @@ export function packGround(c, view, plan, out = new Float32Array(GROUND_FLOATS))
   const hk = here ? air.k : 0.5, hc = c.hazeC || [0, 0, 0];
   put(SH.HZC, hc[0] * hk, hc[1] * hk, hc[2] * hk, 0);
   put(SH.LAND, ...c.landC, 0);
+  const bs = body.basis || [[1, 0, 0], [0, 1, 0], [0, 0, 1]], rk = c.rock || [110, 100, 90];
+  put(SH.BAS1, ...bs[0]); put(SH.BAS2, ...bs[1]); put(SH.BAS3, ...bs[2]);
+  put(SH.MAPK, view.hi ? 1 : 0, (body.relief || 0) * 1000, body.b && body.b.type === 'earth_like' ? 1 : 0, body.b && body.b.type === 'water_world' ? 1 : 0);
+  put(SH.ROCK, rk[0], rk[1], rk[2], 0);
   const lamps = c.lamps || [];
   put(SH.NL, Math.min(MAX_LAMPS, lamps.length));
   for (let i = 0; i < Math.min(MAX_LAMPS, lamps.length); i++) { const l = lamps[i]; put(SH.LAMPS + 2 * i, l.p[0], l.p[1], l.p[2], l.range); put(SH.LAMPS + 2 * i + 1, l.d[0], l.d[1], l.d[2], l.k); }
-  plan.slots.forEach(({ S, layer }, k) => put(SH.GRIDS + k, (S.Pc[0] - eyeB[0]) * 1000, (S.Pc[1] - eyeB[1]) * 1000, (S.Pc[2] - eyeB[2]) * 1000, layer));
+  plan.slots.forEach(({ S, layer }, k) => {
+    put(SH.GRIDS + k, (S.Pc[0] - eyeB[0]) * 1000, (S.Pc[1] - eyeB[1]) * 1000, (S.Pc[2] - eyeB[2]) * 1000, layer);
+    const R = S.ring || ringOf(S.Pc);
+    put(SH.RING + k, ...R.dir, R.invR); put(SH.RING + MAX_GRIDS + k, ...R.K, 0); put(SH.RING + 2 * MAX_GRIDS + k, ...R.off, 0);
+  });
   return out;
 }
 
@@ -232,7 +297,7 @@ export function planGround(c) {
   const slots = [];
   for (const g of grids) {
     const M = groundMemo(body, g, c.nearAlt), key = g.stitched ? 1 : 0;
-    const S = ((M.gpu ??= {})[key] ??= staticTris(body, c.tex, g, c.nearAlt, c.rockC));
+    const S = ((M.gpu ??= {})[key + (c.crisp ? 2 : 0)] ??= staticTris(body, c.tex, g, c.nearAlt, c.rockC, !!c.crisp));
     const n = g.n, vx = new Float64Array(n * n * 3), P = g.pos;
     for (let i = 0; i < n * n; i++) { vx[i * 3] = (P[i * 3] - eyeB[0]) * 1000; vx[i * 3 + 1] = (P[i * 3 + 1] - eyeB[1]) * 1000; vx[i * 3 + 2] = (P[i * 3 + 2] - eyeB[2]) * 1000; }
     slots.push({ g, S, vx, ringTile: pow2(g.g * 4000) });

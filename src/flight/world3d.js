@@ -291,6 +291,11 @@ export function wetAt(body, n) {
 /** How much of a river a body-fixed direction is on, 0..1, from the world's drainage (terrain.js); -1 where the world has none (no plates, or no rivers: use the noise's). */
 export function riverShare(body, n) { const P = terrainOf(body); return P && P.living && body.seas ? riverAt(P, tdir(body, n)) : -1; }
 export function relief(body, n) { return reliefOver(body, n, body.flats); }
+/**
+ * Where a plate world's sea has a floor: the ground's own height there (km, negative under the sea; relief() holds the sea flat at its level), or null on a world with no plates or no sea.
+ * VISUAL ONLY (the near ground on the card sinks a shore's water side to this, so the coast is the contour of the real terrain across a cell); collision never reads it.
+ */
+export function seaBedAt(body, n) { return body.seas && body.type !== 'water_world' && terrainOf(body) ? rawRelief(body, n) : null; }
 /** The ground's height with only the given flats leveled in (a settlement's own height is taken over the ones laid before it). */
 function reliefOver(body, n, flats) {
   if (!body.relief) return 0;

@@ -10,6 +10,7 @@ import { GLSL_LIGHT } from './lighting.js';
 import { AIR_GLSL } from '../render/scatter.js';
 import { NEAR } from '../walk/raster.js';
 import { SH, GROUND_VEC4, TRIS, MAX_GRIDS, MAX_LAMPS, SHAPE_TINT, SHAPE_HEAD, MAX_FACETS } from './gpu-ground.js';
+import { TEX_W, TEX_H, HI_W, HI_H } from '../render/celestial.js';
 import { GRAIN } from './grain.js';
 import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
 
@@ -17,7 +18,7 @@ const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 const DEFS = [
   ...Object.entries(SH).filter(([k]) => k !== 'N').map(([k, v]) => `#define SH_${k} ${v}`),
   `#define GR_N ${GROUND_VEC4}`, `#define TRIS ${TRIS}`, `#define MAXG ${MAX_GRIDS}`, `#define MAXL ${MAX_LAMPS}`, `#define S_NEAR ${f(NEAR)}`, `#define GRAIN ${f(GRAIN)}`,
-  `#define CLOUD_NODES ${CLOUD_NODES}.0`, `#define CLOUD_NODES_H ${CLOUD_NODES_H}.0`, `#define SHAPE_TINT ${SHAPE_TINT}`, `#define SHAPE_HEAD ${SHAPE_HEAD}`, `#define MAXF ${MAX_FACETS}`,
+  `#define CLOUD_NODES ${CLOUD_NODES}.0`, `#define CLOUD_NODES_H ${CLOUD_NODES_H}.0`, `#define SHAPE_TINT ${SHAPE_TINT}`, `#define SHAPE_HEAD ${SHAPE_HEAD}`, `#define MAXF ${MAX_FACETS}`, `#define TEX_WF ${f(TEX_W)}`, `#define TEX_HF ${f(TEX_H)}`, `#define HI_WF ${f(HI_W)}`, `#define HI_HF ${f(HI_H)}`,
 ].join('\n');
 
 const HEAD = `#version 300 es
@@ -43,7 +44,6 @@ const vec4 GONE = vec4(0.0, 0.0, -2.0, 1.0);
 
 /** The pixel's own light in the rings' fragment shader (the card's only): each racer's lamp by cone and range and how squarely the surface faces it, at this pixel; the clouds' shadow (a coarse field by screen position) on the star's part. */
 const FX_PIXEL = `
-  int fl = int(uG[SH_VIEW].w + 0.5);
   if ((fl & 2) != 0) {
     vec2 cu = (gl_FragCoord.xy / uG[SH_VIEW].xy) * vec2(CLOUD_NODES, CLOUD_NODES_H);
     float cl = texture(uCloud, (cu + 0.5) / (vec2(CLOUD_NODES, CLOUD_NODES_H) + 1.0)).r;
@@ -66,12 +66,12 @@ const FX_PIXEL = `
 
 /** The card's own water look on the ground (stage 3b: nothing in the processor's frame): a river as water, the shore's wet sand. Takes the pixel's color c (land, lit and grained) and returns it with them laid in. */
 const WATER_LOOK = `
-  if (vW.x > 0.0 || vW.y > 0.0) {
+  if (wv.x > 0.0 || wv.y > 0.0) {
     // the shore's sand, wet where the water's side begins: darker and a little cooler, a sheen toward the sky (the sea's own pass draws the water over the sunk side)
-    float wet = smoothstep(0.08, 0.7, vW.y);
+    float wet = smoothstep(0.08, 0.7, wv.y);
     c = mix(c, c * vec3(0.66, 0.68, 0.72), wet);
     // a river: water where the corners' weight is past half, the land's color kept for the bank. Fresnel sky, the star's glint, a lighter shallow at the bank, a lace of foam at its edge
-    float wr = vW.x, water = smoothstep(0.4, 0.6, wr);
+    float wr = wv.x, water = smoothstep(0.4, 0.6, wr);
     if (wr > 0.38) {
       vec3 v = normalize(vPW);
       float mu = clamp(-dot(v, vUp), 0.03, 1.0), fr = 0.02 + 0.98 * pow(1.0 - mu, 5.0);
@@ -85,6 +85,134 @@ const WATER_LOOK = `
       c = mix(c, min(vec3(255.0), floor(cwat)), water);
     }
   }`;
+
+
+/**
+ * The crisp look (the card's own; view.fx bit 4): the ground's color, light and normal per PIXEL instead of per triangle, so the near ground has no tiles or diamonds from 300 km to the surface.
+ *   - the normal is the vertices' smooth ones interpolated (the sun's terminator, the lamps and the haze are worked per pixel from it, the processor's own formulas);
+ *   - the color is the world's map read per pixel (the fine map where the world has one, else the 384 map; linear, mipmapped by the pixel's footprint), the same source the ball is drawn from, so the
+ *     handoff at 300 km does not change color; over it the ground's own terms from the real height and slope: bare rock on steep ground, a thin beach near the sea's level, wet sand,
+ *     and detail noise at every scale from 16 m to 16 km (an octave only where a pixel can show it, so it neither shimmers nor aliases);
+ *   - a river is the vertices' drainage share, wobbled per pixel, so its banks wind between the vertices.
+ * The noise lattice is the world's own meters: a ring hands its middle's lattice cell (1024 m cells, taken mod 4096, in float64 on the processor) and where in it, so float32 keeps a meter at any size of world.
+ */
+const CRISP_LIB = `
+float hsh(ivec3 p) {
+  uint h = (uint(p.x) * 73856093u) ^ (uint(p.y) * 19349663u) ^ (uint(p.z) * 83492791u);
+  h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16;
+  return float(h & 65535u) * (1.0 / 65535.0);
+}
+// value noise on cells of 2^e meters: loc the point in meters from the ring's lattice cell, K that cell (1024 m, mod 4096)
+// a texel (integer) of the grain on the ground's plane (the ring's cube face: the two axes ax of the body's), texels 2^lo meters wide
+ivec2 gcell(vec3 loc, vec3 K, ivec2 ax, int lo) {
+  float s = exp2(float(lo));
+  vec2 l = vec2(loc[ax.x], loc[ax.y]), k = vec2(K[ax.x], K[ax.y]);
+  if (lo <= 10) return ivec2(k + 0.5) * (1 << (10 - lo)) + ivec2(floor(l / s));
+  return ivec2(floor((k * 1024.0 + l) / s));
+}
+float lnoise(vec3 loc, vec3 K, int e) {
+  float s = exp2(float(e));
+  int mask = (1 << (22 - e)) - 1;
+  ivec3 i0; vec3 f;
+  if (e <= 10) { vec3 q = loc / s, fl = floor(q); i0 = ivec3(K + 0.5) * (1 << (10 - e)) + ivec3(fl); f = q - fl; }
+  else { vec3 q = (K * 1024.0 + loc) / s, fl = floor(q); i0 = ivec3(fl); f = q - fl; }
+  f = f * f * (3.0 - 2.0 * f);
+  float a = mix(mix(hsh((i0) & mask), hsh((i0 + ivec3(1, 0, 0)) & mask), f.x), mix(hsh((i0 + ivec3(0, 1, 0)) & mask), hsh((i0 + ivec3(1, 1, 0)) & mask), f.x), f.y);
+  float b = mix(mix(hsh((i0 + ivec3(0, 0, 1)) & mask), hsh((i0 + ivec3(1, 0, 1)) & mask), f.x), mix(hsh((i0 + ivec3(0, 1, 1)) & mask), hsh((i0 + ivec3(1, 1, 1)) & mask), f.x), f.y);
+  return mix(a, b, f.z);
+}
+const float C_TAU = 6.28318530718, C_PI = 3.14159265359;
+uniform highp sampler2D uMap;
+uniform highp sampler2D uHi;
+in vec4 vNH;
+in vec4 vLR;
+flat in float vSlot;
+`;
+const crispFn = (fx) => `
+// the pixel's lit color: returns the tint (the albedo times the light, hazed), the water's weights in wv, whether the grain is laid
+vec3 crispTint(int fl, out vec2 wv, out float gk) {
+  int slot = int(vSlot + 0.5);
+  vec4 rg = uG[SH_RING + slot], kk = uG[SH_RING + MAXG + slot], of = uG[SH_RING + 2 * MAXG + slot];
+  vec3 nP = normalize(vNH.xyz), K = kk.xyz, loc = of.xyz + vLR.xyz;
+  float zf = 1.0 / max(gl_FragCoord.w, 1e-9), foot = zf / uG[SH_VIEW].z, hm = vNH.w;
+  vec3 dd = normalize(rg.xyz + vLR.xyz * rg.w);
+  vec3 bp = vec3(dot(dd, uG[SH_BAS1].xyz), dot(dd, uG[SH_BAS2].xyz), dot(dd, uG[SH_BAS3].xyz));
+  float lat = asin(clamp(bp.z, -1.0, 1.0)), lon = atan(bp.y, bp.x), xs = lon / C_TAU;
+  if (xs < 0.0) xs += 1.0;
+  float Rm = 1.0 / rg.w, live = uG[SH_MAPK].z;
+  vec3 base; float mapH = hm;
+  if (uG[SH_MAPK].x > 0.5) {
+    vec4 s0 = textureLod(uHi, vec2(xs + 0.5 / HI_WF, ((lat / C_PI + 0.5) * (HI_HF - 1.0) + 0.5) / HI_HF), max(0.0, log2(max(foot / (C_TAU * Rm / HI_WF), 1.0))));
+    base = s0.rgb * 255.0;
+    if (live > 0.5) mapH = (s0.a * 255.0 - 128.0) / 1000.0 * uG[SH_MAPK].y;
+  } else base = textureLod(uMap, vec2(xs + 0.5 / TEX_WF, ((lat / C_PI + 0.5) * (TEX_HF - 1.0) + 0.5) / TEX_HF), max(0.0, log2(max(foot / (C_TAU * Rm / TEX_WF), 1.0)))).rgb * 255.0;
+  // detail at every scale a pixel can show: a lightness and a little warm and cool
+  // (an octave a pixel can't show is not worked: its fade is exactly 0 there)
+  float fa = foot * 1.5, fb = foot * 5.0;
+  float f16 = smoothstep(fa, fb, 16.0), f64 = smoothstep(fa, fb, 64.0), f256 = smoothstep(fa, fb, 256.0), f1k = smoothstep(fa, fb, 1024.0), f4k = smoothstep(fa, fb, 4096.0), f16k = smoothstep(fa, fb, 16384.0);
+  float n16 = 0.5, n64 = 0.5, n256 = 0.5, n1k = 0.5, n4k = 0.5, n16k = 0.5;
+  if (f16 > 0.0) n16 = lnoise(loc, K, 4);
+  if (f64 > 0.0) n64 = lnoise(loc, K, 6);
+  if (f256 > 0.0) n256 = lnoise(loc, K, 8);
+  if (f1k > 0.0) n1k = lnoise(loc, K, 10);
+  if (f4k > 0.0) n4k = lnoise(loc, K, 12);
+  if (f16k > 0.0) n16k = lnoise(loc, K, 14);
+  float dk = (n16 - 0.5) * 0.20 * f16 + (n64 - 0.5) * 0.24 * f64 + (n256 - 0.5) * 0.28 * f256 + (n1k - 0.5) * 0.28 * f1k + (n4k - 0.5) * 0.26 * f4k + (n16k - 0.5) * 0.2 * f16k;
+  float wm = ((n256 - 0.5) * f256 + (n1k - 0.5) * f1k) * 0.16;
+  vec3 c = base * (1.0 + dk) * vec3(1.0 + wm, 1.0, 1.0 - wm);
+  // bare rock where the face is steep (the pixel's own normal: not the triangle's), tinted by the world's rock
+  float slope = dot(nP, dd), rk = clamp((0.88 - slope) * 4.5, 0.0, 1.0);
+  vec3 rock = uG[SH_ROCK].xyz * (0.8 + 0.4 * n64) * (1.0 + 0.5 * dk);
+  float cold = smoothstep(196.0, 232.0, min(base.r, min(base.g, base.b)));
+  c = mix(c, rock, rk * (1.0 - 0.4 * cold));
+  // a thin beach at the sea's level and the sand wet where the water's edge is (a living world; not under snow)
+  float lv = live * (1.0 - cold) * (1.0 - rk);
+  float sandK = lv * (1.0 - smoothstep(1.5, 9.0, hm));
+  c = mix(c, vec3(206.0, 190.0, 146.0) * (0.88 + 0.24 * n16), 0.78 * sandK);
+  wv = vec2(0.0);
+  if (live > 0.5) {
+    float rw = vLR.w + 0.35 * ((0.55 * lnoise(loc, K, 7) + 0.45 * lnoise(loc, K, 5)) - 0.5);
+    wv.x = vLR.w > 0.02 ? rw : 0.0;
+    wv.y = (1.0 - smoothstep(0.3, 3.2, hm)) * 0.9;
+  }
+  // the light: the star through sunSoft's terminator on the pixel's normal, the starlight floor, the racers' lamps
+  vec3 Lb = uG[SH_LB].xyz;
+  float lit = 0.06 + lsSunSoft((dot(nP, Lb) * 1.2 - 0.09) / 1.05), sunT = lit - 0.06;
+  int nl = int(uG[SH_NL].x + 0.5);
+  for (int l = 0; l < MAXL; l++) {
+    if (l >= nl) break;
+    vec4 a = uG[SH_LAMPS + 2 * l], b = uG[SH_LAMPS + 2 * l + 1];
+    vec3 v = vPW - a.xyz;
+    float dl = length(v);
+    if (dl > a.w || dl < 0.01) continue;
+    lit += b.w * lsRange(dl, a.w, 0.3) * lsCone(dot(v, b.xyz) / dl, 0.3125, 0.9375) * clamp(-dot(v, nP) / dl + 0.3, 0.0, 1.0);
+  }
+  float hz = 0.0;
+  vec3 tint = c * lit;
+  if (uG[SH_HZ].w > 0.5) {
+    float dA = max(length(vPW), 1e-9), dist = dA / 1000.0;
+    hz = pow(clamp(dist / (uG[SH_HZ].x * 1.2), 0.0, 1.0), 1.6) * uG[SH_HZ].y;
+    float hk = 1.0 + FS_HAZE * uG[SH_HZ].z * fsFwd(FS_G, dot(vPW, Lb) / dA);
+    tint = mix(tint, uG[SH_HZC].xyz * hk, hz);
+  }
+  ${fx ? `if ((fl & 2) != 0) {
+    vec2 cu = (gl_FragCoord.xy / uG[SH_VIEW].xy) * vec2(CLOUD_NODES, CLOUD_NODES_H);
+    float cl = texture(uCloud, (cu + 0.5) / (vec2(CLOUD_NODES, CLOUD_NODES_H) + 1.0)).r;
+    tint -= (1.0 - cl) * c * sunT * (1.0 - hz);
+  }` : ''}
+  // the grain (pebbles, cracks, speckle: the world's two grain textures) read by the world's own meters, so it runs on unbroken across cells and rings: a texel two pixels wide, two sizes crossfaded
+  gk = -1.0;
+  if (hz < 0.6 && wv.x < 0.4) {
+    vec3 ad = abs(rg.xyz);
+    ivec2 ax = (ad.x >= ad.y && ad.x >= ad.z) ? ivec2(1, 2) : (ad.y >= ad.z ? ivec2(2, 0) : ivec2(0, 1));
+    float e = clamp(log2(2.0 * foot), -6.0, 14.0), fe = fract(e);
+    int lo = int(floor(e));
+    float g0 = float(texelFetch(uGrain, gcell(loc, K, ax, lo) & 63, 0).r), g1 = float(texelFetch(uGrain, gcell(loc, K, ax, lo + 1) & 63, 0).r);
+    float b0 = float(texelFetch(uBroad, gcell(loc, K, ax.yx, lo + 2) & 63, 0).r), b1 = float(texelFetch(uBroad, gcell(loc, K, ax.yx, lo + 3) & 63, 0).r);
+    gk = floor(mix(g0, g1, fe) * mix(b0, b1, fe) / 128.0);
+  }
+  return tint;
+}`;
 
 /** The rings' triangles. */
 /** The rings' vertex shader; fx: the lamps' pools and the clouds' shadows are the pixel's (the card's only: the fragment shader), the vertex keeps the star's and the haze. */
@@ -101,12 +229,15 @@ out vec2 vW;          // the water's weight at each corner (the river's, the sea
 flat out vec3 vWC;    // the river's water, lit and hazed as the triangle is
 flat out vec3 vUp;
 out vec3 vPW;         // the point eye-relative (the view's ray for the water's sky)
+out vec4 vNH;         // the crisp look's: the corner's smooth normal and its height (m)
+out vec4 vLR;         // the point's meters from the ring's middle and the river's share
+flat out float vSlot;
 ${fx ? 'flat out vec3 vSunK;\nflat out vec3 vLampK;\nflat out vec3 vN;\nout vec3 vPos;' : ''}
 void main() {
   int vid = gl_VertexID, tri = vid / 3, corner = vid - tri * 3, slot = gl_InstanceID;
   vec4 grid = uG[SH_GRIDS + slot];
   vec4 rec2 = texelFetch(uDyn, ivec2(2, slot * TRIS + tri), 0);
-  if (rec2.x < 0.5) { gl_Position = GONE; ${fx ? 'vSunK = vec3(0.0); vLampK = vec3(0.0); vN = vec3(0.0); vPos = vec3(0.0);' : ''} vTint = vec3(0.0); vBase = vec4(0.0); vM = vec4(0.0); vMode = 0.0; vNeg = vec2(0.0); vD = vec2(0.0); vW = vec2(0.0); vWC = vec3(0.0); vUp = vec3(0.0); vPW = vec3(0.0); return; }
+  if (rec2.x < 0.5) { gl_Position = GONE; ${fx ? 'vSunK = vec3(0.0); vLampK = vec3(0.0); vN = vec3(0.0); vPos = vec3(0.0);' : ''} vTint = vec3(0.0); vBase = vec4(0.0); vM = vec4(0.0); vMode = 0.0; vNeg = vec2(0.0); vD = vec2(0.0); vW = vec2(0.0); vWC = vec3(0.0); vUp = vec3(0.0); vPW = vec3(0.0); vNH = vec4(0.0); vLR = vec4(0.0); vSlot = 0.0; return; }
   int layer = int(grid.w + 0.5);
   vec4 s0 = texelFetch(uStat, ivec3(0, tri, layer), 0), s1 = texelFetch(uStat, ivec3(1, tri, layer), 0), s2 = texelFetch(uStat, ivec3(2, tri, layer), 0);
   vec3 nn = texelFetch(uStat, ivec3(3, tri, layer), 0).xyz, cc = texelFetch(uStat, ivec3(5, tri, layer), 0).xyz;
@@ -146,6 +277,12 @@ void main() {
   vec3 cw = vec3(60.0, 110.0, 150.0) * 0.95 * lit;
   if (uG[SH_HZ].w > 0.5) cw = mix(cw, uG[SH_HZC].xyz * (1.0 + FS_HAZE * uG[SH_HZ].z * fsFwd(FS_G, dot(A, Lb) / max(length(A), 1e-9))), hz);
   vWC = cw; vUp = texelFetch(uStat, ivec3(4, tri, layer), 0).xyz; vPW = cen + P;
+  {
+    vec4 t7 = texelFetch(uStat, ivec3(7, tri, layer), 0), t8 = texelFetch(uStat, ivec3(8, tri, layer), 0);
+    vNH = vec4(texelFetch(uStat, ivec3(9 + corner, tri, layer), 0).xyz, corner == 0 ? t7.x : (corner == 1 ? t7.y : t7.z));
+    vLR = vec4(P, corner == 0 ? t8.x : (corner == 1 ? t8.y : t8.z));
+    vSlot = float(slot);
+  }
   ${fx ? 'vSunK = cc * sunT * (1.0 - hz); vLampK = cc * (1.0 - hz); vN = nn; vPos = cen + P;' : ''}
   vMode = (hz < 0.6 && (wb & 1) == 0) ? 1.0 : 0.0;
   vBase = r0; vM = mm; vNeg = rec2.zw;
@@ -154,7 +291,7 @@ void main() {
 }`;
 
 /** The grain, a pixel at a time (fx: with the racers' lamps' pools worked per pixel, and the clouds' shadow on the star's light). */
-export const groundFS = (fx) => `${HEAD}
+export const groundFS = (fx) => `${HEAD}${CRISP_LIB}
 uniform highp sampler2D uBaseZ;
 uniform highp usampler2D uGrain;
 uniform highp usampler2D uBroad;
@@ -170,16 +307,23 @@ flat in vec3 vWC;
 flat in vec3 vUp;
 in vec3 vPW;
 ${fx ? 'flat in vec3 vSunK;\nflat in vec3 vLampK;\nflat in vec3 vN;\nin vec3 vPos;\nuniform highp sampler2D uCloud;' : ''}
+${crispFn(fx)}
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oDepth;
 void main() {
   ivec2 P = ivec2(gl_FragCoord.xy);
   float iz = gl_FragCoord.w;
   if (iz <= zDecode(texelFetch(uBaseZ, P, 0))) discard;
+  int fl = int(uG[SH_VIEW].w + 0.5);
   vec3 tint = vTint;
-  ${fx ? FX_PIXEL : ''}
+  vec2 wv = vW;
+  float mode = vMode;
+  float gk = -1.0;
+  if ((fl & 4) != 0) { tint = crispTint(fl, wv, gk); mode = 0.0; }
+  ${fx ? 'else {' + FX_PIXEL + '\n  }' : ''}
   vec3 c;
-  if (vMode > 0.5) {
+  if (gk >= 0.0) c = min(vec3(255.0), floor(tint / 128.0 * gk));
+  else if (mode > 0.5) {
     // the first grain by the triangle's own meters, the second over it at its own scale and turn: Raster.tri's texel and its (a * b) >> 7
     float tu = vBase.x + vD.x, tv = vBase.y + vD.y;
     int ix = int(vNeg.x > 0.5 ? ceil(tu) : floor(tu)) & 63, iy = int(vNeg.y > 0.5 ? ceil(tv) : floor(tv)) & 63;
