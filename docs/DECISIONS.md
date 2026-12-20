@@ -15,6 +15,10 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 
 ## 2026-12-21
 
+- **VR on hold, possibly dropped.** The owner may drop VR altogether. Nothing is designed around it any more: no stereo path, no
+  two-view frame budget. The target is a flat desktop game on Steam at 60 fps on a desktop GPU, keeping the fixed 320 x 180 look
+  (which VR would have had to give up), controller first. This supersedes the PC VR entry above for planning; the WebXR/OpenXR
+  options in `docs/TODO.md` "Shipping on Steam" stay only as notes. *Source: the owner.*
 - **VR target: PC VR streamed to the headset, not standalone Quest.** The game runs on the PC and streams to the headset (Air Link,
   Virtual Desktop, SteamVR), so budgets are desktop GPU budgets. Large textures (8192) and high polygon counts are acceptable where
   they earn their place; for VR the concern is frame time (two views at 72-90 Hz), not memory. This supersedes the earlier
