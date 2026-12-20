@@ -1,0 +1,61 @@
+{
+ "format": "xyren-materials",
+ "version": 1,
+ "materials": {
+  "ClawRed": {
+   "color": "#e72216",
+   "emissive": true
+  },
+  "GlowDeep": {
+   "color": "#da1912",
+   "emissive": true
+  },
+  "GlowHot": {
+   "color": "#ff7c61",
+   "emissive": true
+  },
+  "GlowMagenta": {
+   "color": "#ff1d52",
+   "emissive": true
+  },
+  "GlowRed": {
+   "color": "#ff1912",
+   "emissive": true
+  },
+  "Groove": {
+   "color": "#19181b",
+   "metallic": 0.2,
+   "roughness": 0.7
+  },
+  "Joint": {
+   "color": "#4d4b50",
+   "metallic": 0.85,
+   "roughness": 0.3
+  },
+  "Plate": {
+   "color": "#918a91",
+   "metallic": 0.62,
+   "roughness": 0.4
+  },
+  "PlateDark": {
+   "color": "#635e65",
+   "metallic": 0.6,
+   "roughness": 0.46
+  },
+  "PlateEdge": {
+   "color": "#cec8cb",
+   "metallic": 0.8,
+   "roughness": 0.34
+  },
+  "PlateInside": {
+   "color": "#353237",
+   "metallic": 0.5,
+   "roughness": 0.55
+  },
+  "Sinew": {
+   "color": "#29272b",
+   "metallic": 0.15,
+   "roughness": 0.48
+  }
+ }
+}
