@@ -4,7 +4,7 @@
 // hangar, flies back out through the slot, charges and is gone. Who is on which of the forty pads, and when, is the
 // pad board's (padboard.js): every pad has its own schedule, a pure function of the station and the time, so there's
 // nothing to step and nothing to save, no two ships share a pad, and the pads you're cleared for are yours. Pure: no DOM.
-import { v3, stationFrame, fromStation, PADS } from './world3d.js';
+import { v3, stationFrame, fromStation, PADS, STATION } from './world3d.js';
 import { hash, strHash } from '../render/gfx.js';
 import { visitLift } from './bays.js';
 import { CLASSES, ADJ, NOUN, SLOT, T_SC, T_APP, T_OUT, T_CH, T_AWAY, DEFAULT_LOAD, visitOn, visitsAt as boardVisits, busyPads, padKey, padLoadOf, padTime } from './padboard.js';
@@ -12,6 +12,7 @@ import { CLASSES, ADJ, NOUN, SLOT, T_SC, T_APP, T_OUT, T_CH, T_AWAY, DEFAULT_LOA
 export { CLASSES };
 export const SLOT_S = SLOT; // each pad has a slot this long: at most one visit in it
 const DROP_M = 6000; // the drop point, out along the station's axis (m)
+const XF = STATION.L / 2 + 350, XT = STATION.hangar.x[1] - 20; // (the way in: 350 m out in front of the slot, and just inside the hangar's front wall; as it was for the old drum's 900 and 380)
 
 const ease = (u) => u * u * (3 - 2 * u);
 const lerp = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
@@ -65,7 +66,7 @@ export function trafficAt(scene, t, held = null) {
     } else if (T < v.t.pad) {
       const u = (T - v.t.app) / T_APP;
       o.phase = 'approach';
-      local = along([[0, [DROP_M, 0, 0]], [0.45, [900, 0, 0]], [0.62, [380, 0, 0]], [0.85, hover], [1, sit]], u);
+      local = along([[0, [DROP_M, 0, 0]], [0.45, [XF, 0, 0]], [0.62, [XT, 0, 0]], [0.85, hover], [1, sit]], u);
       up = tilt(ease(Math.max(0, Math.min(1, (u - 0.62) / 0.23))));
       o.status = `on approach, pad ${v.pad}`;
     } else if (T < v.t.out) {
@@ -74,7 +75,7 @@ export function trafficAt(scene, t, held = null) {
     } else if (T < v.t.charge) {
       const u = (T - v.t.out) / T_OUT;
       o.phase = 'out';
-      local = along([[0, sit], [0.14, hover], [0.3, hover], [0.55, [380, 0, 0]], [0.7, [900, 0, 0]], [1, [DROP_M, 0, 0]]], u);
+      local = along([[0, sit], [0.14, hover], [0.3, hover], [0.55, [XT, 0, 0]], [0.7, [XF, 0, 0]], [1, [DROP_M, 0, 0]]], u);
       // turning about over its pad (round the pad's up) before heading out, and rolling back to the slot's up
       const yaw = u < 0.14 ? 0 : u < 0.3 ? ease((u - 0.14) / 0.16) * Math.PI : Math.PI, side = v3.cross(U, [-1, 0, 0]);
       face = v3.add(v3.mul([-1, 0, 0], Math.cos(yaw)), v3.mul(side, Math.sin(yaw)));

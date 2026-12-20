@@ -3892,6 +3892,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (c.fr.kind !== 'station' || !st) return p;
     const fr = stationFrame(st, session.scene.t), w = W(c).p, H = STATION.hangar;
     const loc = (x) => { const d = v3.sub(x, fr.c); return [v3.dot(d, fr.f) * 1000, v3.dot(d, fr.r) * 1000, v3.dot(d, fr.u) * 1000]; };
+    // down in its bay (the hatch shut over it, bays.js): the camera kept inside the bay's room, on the pad's frame
+    if (c.mode === 'docked' && c.lift && c.lift.settled && c.lift.dir === 'down') {
+      const pad = PADS.find((q0) => q0.n === c.lift.pad), T = [0, pad.up[2], -pad.up[1]], m = STATION.bay.margin - 3, D = STATION.bay.depth[pad.size];
+      const rel = v3.sub(loc(p), pad.c), x = rel[0], t = v3.dot(rel, T), h = v3.dot(rel, pad.up), cl = (v, a, b) => Math.max(a, Math.min(b, v));
+      const X = cl(x, -(pad.len / 2 + m), pad.len / 2 + m), Tt = cl(t, -(pad.wid / 2 + m), pad.wid / 2 + m), Hh = cl(h, -D + 3, -6);
+      if (X === x && Tt === t && Hh === h) return p;
+      const q = [pad.c[0] + X, pad.c[1] + T[1] * Tt + pad.up[1] * Hh, pad.c[2] + T[2] * Tt + pad.up[2] * Hh];
+      return v3.add(fr.c, v3.mul(v3.add(v3.add(v3.mul(fr.f, q[0]), v3.mul(fr.r, q[1])), v3.mul(fr.u, q[2])), 0.001));
+    }
     // (a craft on a pad is a few meters off its face: the camera may come that close too)
     const ok = (q) => (q[0] > H.x[0] + 6 && q[0] < H.x[1] - 4 && octR(q[1], q[2]) < H.A - 2) || (q[0] >= H.x[1] - 8 && q[0] < STATION.L / 2 + 400 && Math.abs(q[1]) < STATION.slotW / 2 - 6 && Math.abs(q[2]) < STATION.slotH / 2 - 4);
     if (ok(loc(p))) return p;

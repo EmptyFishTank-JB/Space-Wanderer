@@ -35,7 +35,7 @@ import { padState, stationPad, DOCK_TOL, deg } from './padview.js';
 import { hasRocks, rockMeters, rockBlock, rockGlance, rockRide, rockTilt } from './rockdrive.js';
 import { hash, strHash } from '../render/gfx.js';
 import { padKey, padLoadOf, padTime, busyPads, occupied, queueStatus, waitersAhead, HOLD_S, CLEAR_S } from './padboard.js';
-import { liftPose, LIFT_TOTAL, travelOf } from './bays.js';
+import { liftPose, visitLift, LIFT_TOTAL, travelOf } from './bays.js';
 import { v3, rotate, relief, wetAt, nearestSurface, stationFrame, stationClear, inHangar, solid, PADS, STATION, FACES, octR, faceOf, padFrame, overPad, sizeOf, fitsPad, PAD_SIZES, SIZE_RANK, boulderTop } from './world3d.js';
 /** A craft's size class (the pads it can use), from its hull's footprint. */
 export const craftSize = (c) => sizeOf(c.spec.box[0] * 2, c.spec.box[1] * 2);
@@ -846,8 +846,9 @@ export const padHeld = (c) => {
  */
 const parkedHit = (scene, q, sup, c) => {
   const st = scene.station;
-  return !!st && occupied(padKey(scene, st), padLoadOf(st), padTime(scene), padHeld(c)).some(({ pad, cls }) => {
+  return !!st && occupied(padKey(scene, st), padLoadOf(st), padTime(scene), padHeld(c)).some(({ pad, cls, visit }) => {
     const p = PADS[pad - 1], F = padFrame(p), rel = v3.sub(q, p.c), V = { len: cls.len, wid: cls.wid, top: cls.hgt + 3 };
+    if (visitLift(visit, padTime(scene), p.size).depth > 0.5) return false; // (its pad has taken it down into its bay: nothing stands on the pad, bays.js)
     return Math.abs(rel[0]) < V.len / 2 + sup(F.x) && Math.abs(v3.dot(rel, F.t)) < V.wid / 2 + sup(F.t) && v3.dot(rel, F.up) < V.top + sup(F.up);
   });
 };

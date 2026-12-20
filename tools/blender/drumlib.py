@@ -256,7 +256,7 @@ def build_hull(B, lod, attach=True):
         def mat_of(i, j, k=k):
             h = hsel(k, i, j, 1)
             return 'hull_w' if h < .55 else 'hull_g' if h < .85 else 'orange'
-        S.cells(region, us, vs, 5.0, 0.0, 2.6, mat_of, 'sides', flat=(det == 1))
+        S.cells(region, us, vs, 5.0, 0.0, 2.6, mat_of, 'sides', flat=(det == 0))      # (LOD 1 keeps the raised panels: the shading of the edges is what makes LODs match)
         for j in (2, 6):                                      # orange armor bands along two of the gutters
             S.slab(-U, U, vs[j] - 2.2, vs[j] + 2.2, 0.5, 4.2 if det == 2 else 2.0, 'orange', 'trim')
         if det == 1:
@@ -335,7 +335,7 @@ def build_hull(B, lod, attach=True):
             nu, nv = 5, 4
             us = [-U + 2 * U * i / nu for i in range(nu + 1)]
             vs = [slant * j / nv for j in range(nv + 1)]
-            C.cells(reg, us, vs, 5.0, 0.0, 2.4, lambda i, j, k=k, f=front: ('hull_w' if hsel(k, i, j, 5 if f else 6) < .6 else 'hull_g'), 'chamfer', flat=(det == 1))
+            C.cells(reg, us, vs, 5.0, 0.0, 2.4, lambda i, j, k=k, f=front: ('hull_w' if hsel(k, i, j, 5 if f else 6) < .6 else 'hull_g'), 'chamfer', flat=(det == 0))
             if det == 2:
                 for j in (1, 3):                              # window strips
                     v = (vs[j] + vs[j + 1]) / 2; hw = U - (U - uplate) * v / slant - 26
@@ -403,7 +403,7 @@ def build_front(B, lod, attach):
         us = [-PLATE * 1.1 + step * i for i in range(0, int(2.2 * PLATE / step) + 2)]
         for poly in (top, bot, lef, rig):
             reg = halfplanes(S._ccw(poly))
-            S.cells(reg, us, us, 6.0, 0.0, 2.6, lambda i, j: 'hull_w' if hsel(i, j, 77) < .5 else 'hull_g', 'front', flat=(det == 1))
+            S.cells(reg, us, us, 6.0, 0.0, 2.6, lambda i, j: 'hull_w' if hsel(i, j, 77) < .5 else 'hull_g', 'front', flat=(det == 0))
     # the slot's frame, heavy and layered, the trim colour, with hazard chevrons on its lower lip
     if det >= 1:
         for (u0, u1, v0, v1) in ((-hw - FW, hw + FW, hh, hh + FW), (-hw - FW, hw + FW, -hh - FW, -hh), (-hw - FW, -hw, -hh, hh), (hw, hw + FW, -hh, hh)):
@@ -625,7 +625,9 @@ def build_bay(B, size, F=None, lod=0, attach=True):
     def P(x, y, z): return F.pt(x, y, z)
     def inside_pt(): return F.pt(0, 0, (zc + zf) / 2)
     def quad_in(pts, mat, part='bay'):
-        B.poly_out([P(*p) for p in pts], inside_pt(), mat, part)
+        # (poly_out winds a face away from a point: a point beyond the face, on the room's far side of it, makes it look into the room)
+        q = [P(*p) for p in pts]; c = tuple(sum(v[i] for v in q) / len(q) for i in range(3)); r = inside_pt()
+        B.poly_out(q, (2 * c[0] - r[0], 2 * c[1] - r[1], 2 * c[2] - r[2]), mat, part)
     # the room's four walls and floor and ceiling (a ceiling with the opening)
     def wallq(x0, x1, y0, y1, z0, z1, mat, part='bay'):
         quad_in([(x0, y0, z0), (x1, y1, z0), (x1, y1, z1), (x0, y0, z1)], mat, part)
@@ -660,6 +662,28 @@ def build_bay(B, size, F=None, lod=0, attach=True):
         for q in range(nrib + 1):
             y = -hy + 2 * hy * q / nrib
             obox(B, P(sx * (hx - 1.0), y, (zf + zc) / 2), F.axes(), (1.0, .9, (zc - zf) / 2 - .2), 'rib', 'bay')
+    # wall plates between the ribs on the long walls (raised a little, alternating), the floor's plating, a fuel line and a cable tray along each long wall
+    if det >= 1:
+        for sy in (-1, 1):
+            nrib = max(2, int(2 * hx / 14.0))
+            for q in range(nrib):
+                x0 = -hx + 2 * hx * q / nrib + 1.4; x1 = -hx + 2 * hx * (q + 1) / nrib - 1.4
+                for (za, zb) in ((zf + 3.5, zf + (zc - zf) * .45), (zf + (zc - zf) * .45 + 1.0, zc - 8.5)):
+                    obox(B, P((x0 + x1) / 2, sy * (hy - .35), (za + zb) / 2), F.axes(), ((x1 - x0) / 2, .35, (zb - za) / 2), 'wall_b' if (q + int(za)) % 2 else 'wall_a', 'bay')
+        nx = max(2, int((2 * hx) / 12.0)); ny = max(2, int((2 * hy) / 12.0))
+        for i in range(nx):
+            for j in range(ny):
+                x0 = -hx + 2 * hx * i / nx + .8; x1 = -hx + 2 * hx * (i + 1) / nx - .8; y0 = -hy + 2 * hy * j / ny + .8; y1 = -hy + 2 * hy * (j + 1) / ny - .8
+                if abs((x0 + x1) / 2) < ln / 2 - 4 and abs((y0 + y1) / 2) < wd / 2 - 4: continue      # (under the cradle: its own plating)
+                obox(B, P((x0 + x1) / 2, (y0 + y1) / 2, zf + .15), F.axes(), ((x1 - x0) / 2, (y1 - y0) / 2, .15), 'deck' if (i + j) % 2 else 'rib', 'bayfloor', skip=(5,))
+        for sy in (-1, 1):
+            B.cyl(P(-hx + 1, sy * (hy - 5.6), zf + 7.5), P(hx - 1, sy * (hy - 5.6), zf + 7.5), .55, .55, 8, 'orange' if sy > 0 else 'hazard', 'bayarms')
+            for q in range(7):
+                x = -hx + 6 + q * ((2 * hx - 12) / 6)
+                obox(B, P(x, sy * (hy - 4.3), zf + 6.2), F.axes(), (.4, 1.3, .4), 'steel', 'bayarms')
+            obox(B, P(0, sy * (hy - 2.6), zc - 8.0), F.axes(), (hx - 2, 1.6, .25), 'dark', 'bay')
+            for q in range(int(2 * hx / 6)):
+                obox(B, P(-hx + 3 + q * 6, sy * (hy - 2.6), zc - 8.0), F.axes(), (.2, 1.7, .3), 'steel', 'bay')
     # louver banks high on the end walls
     for sx in (-1, 1):
         for q in range(4):

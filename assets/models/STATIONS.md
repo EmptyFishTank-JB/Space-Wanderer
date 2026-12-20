@@ -1,5 +1,7 @@
 # Stations from Blender: exteriors
 
+> **drum2 (2026-12-20):** the default drum below is built (`tools/blender/models/drum*.py`, `src/models/hd/drum*.js`, README "The station"): the numbers in the tables are the redesigned drum's. The importer for `assetType: "station"` is still to come; the game reads the built models through the hd pipeline (`src/flight/drumhd.js`), the lamps from the landmarks in code (`src/flight/drumlamps.js`) and the pads' lifts and bays from `src/flight/bays.js`.
+
 How to model a station's **outside** in Blender and hand it over, in the same spirit as the vehicles in [README.md](README.md):
 meters, the same axes, polygons and parts, pivots in the same format, and landmarks the game can read. **The importer for
 stations is coming** (`tools/model-import.mjs` takes `assetType: "vehicle"` only today); this is written so you can model to it now,
@@ -14,11 +16,11 @@ The default station is a **drum** turning on its axis, with a **slot** in its fr
 
 | | meters |
 |---|---|
-| Drum | radius 900, length 1100, an octagonal prism on its axis (the hangar's shape too) |
-| Slot (the docking mouth) | 200 wide x 54 high, in the front face, centered on the axis; a **tunnel** 150 long leads from it into the hangar |
-| Hangar | an octagonal prism, apothem (axis to each face) 330, from x = -480 to x = 400 |
+| Drum | a cube 1800 long and 1800 across (drum2, 2026-12-20): the 4 long edges chamfered to a regular octagon (apothem 900, a side 745.6), every rim edge chamfered back half a side (372.8) into both faces; the end plates are octagons of apothem 527.2. It is the collision solid (`hullDepth`) |
+| Slot (the docking mouth) | 200 wide x 54 high, in the front plate (x = +900), centered on the axis; a **tunnel** 150 long leads from it into the hangar |
+| Hangar | an octagonal prism, apothem (axis to each face) 330, from x = -760 to x = 750 (1510 m) |
 | Spin | 360 degrees in 75 s (4.8 degrees a second) about the axis, the whole drum, the slot turning with it |
-| Pads | 40 of them: five down each of the hangar's eight faces (floor, walls and ceiling: there is no gravity in the hangar), see section 4 |
+| Pads | 40 of them: five down each of the hangar's eight faces (floor, walls and ceiling: there is no gravity in the hangar), see section 4. Each is a lift over a bay (36, 48 and 66 m deep by class) in the wall between the hulls (`bays.js`; models `drum-bay-s|m|l`) |
 
 The aerostat carrier (five 140 m square pads on a truss deck slung between two gas envelopes) and the aerostat spire (four pads
 on a tower) are the other two station kinds, in `src/flight/carrier.js` and `aerostat.js`; the same rules apply to them, with
@@ -29,10 +31,10 @@ their own pads and no slot.
 - **Units**: meters, true size. A station is hundreds of meters to kilometers across; do not scale it down to "look right" in Blender:
   the game's craft are 10 to 170 m long, pads are 40 to 170 m, and the pad sizes and the slot are what ships are fitted against.
 - **Axes** (as the vehicles: **+X fore, +Y starboard, +Z up**, with Blender's +Y to port so the exporter turns Y over). For a
-  station, **+X is the axis of the drum, pointing out of the docking slot** (the front face is at the +X end), **+Z is up as you
+  station, **+X is the axis of the drum, pointing out of the docking slot** (the front plate is at the +X end), **+Z is up as you
   fly in** (the "up" of the station's own frame at spin angle zero), +Y starboard.
-- **Origin**: on the axis, at the middle of the drum's length (x = 0 is half way along; the front face is at x = +550 for the default
-  drum, the hangar's back wall at x = -480). Never at a corner or on the ground.
+- **Origin**: on the axis, at the middle of the drum's length (x = 0 is half way along; the front plate is at x = +900 for the default
+  drum, the hangar's back wall at x = -760). Never at a corner or on the ground.
 - **Spin**: a station's whole body turns about +X; angles and rates are Blender's, **positive counterclockwise seen from the +X end**
   (the same statement the vehicles make about +Z). The importer settles the sign once against the game's own station and a test
   pins it. Model the station at **spin angle 0**, with the slot's long side along Y.
@@ -47,9 +49,9 @@ Three models, one frame (the same origin, axes, landmarks, pads, pivots). All th
 
 | LOD | Triangles | Interior | Use | Switches |
 |---|---|---|---|---|
-| `lod0` full | 40,000 to 150,000 | yes: hangar, tunnel, pads, their lamps | within about 3.3 km of the 1.8 km drum, and always when inside it | to `lod1` when the drum's apparent diameter falls below **120 px** |
-| `lod1` medium | 6,000 to 20,000 | no | out to about 17 km | to `lod2` below **24 px** |
-| `lod2` silhouette | 300 to 800 | no | farther than that: a single material, the outline and the slot's dark mouth, the spin visible in its marks | to a point light (the beacons only) below **3 px** |
+| `lod0` full | 40,000 to 150,000 (the built drum: 33.5k hull + 32k hangar and tunnel, a separate model drawn only near the slot) | yes: hangar, tunnel (the pads are lifts, their own models) | within about 4 km of the 1.8 km drum, and always when inside it | to `lod1` when the drum's apparent diameter falls below **90 px** (a dithered crossfade over a band of +-25 %) |
+| `lod1` medium | 6,000 to 20,000 (built: 10.3k) | no | out to about 25 km | to `lod2` below **16 px** (crossfaded) |
+| `lod2` silhouette | 300 to 800 (built: 738) | no | farther than that: a single material, the outline and the slot's dark mouth, the spin visible in its marks | to a point light (the beacons only) below **3 px** |
 
 The distances are for the default drum (a diameter of 1800 m): **apparent diameter in pixels = 2 R x 222 / distance** on the 320 x 180
 picture (the camera's focal length is 222 px). Scale the distances with the station's size, not the pixels. Switch with about 15%
@@ -83,22 +85,22 @@ The files, as for vehicles: `geometry.json` (lod0), `geometry-lod1.json`, `geome
 ```jsonc
 "landmarks": {
   "slot": {                                          // the docking slot
-    "mouth": [550, 0, 0],                            // the center of the opening, in the front face
+    "mouth": [900, 0, 0],                            // the center of the opening, in the front face
     "axis": [1, 0, 0],                               // out of the slot, away from the station: ships fly in along -axis
     "width": 200, "height": 54,                      // the opening, across (Y) and high (Z)
-    "tunnel": { "length": 150, "end": [400, 0, 0] }, // from the mouth to the hangar's front wall
+    "tunnel": { "length": 150, "end": [750, 0, 0] }, // from the mouth to the hangar's front wall
     "frame": 14                                      // the trim round it, m
   },
   "approach": {                                      // the approach corridor, out along the axis from the mouth
     "axis": [1, 0, 0], "from": 250, "spacing": 250, "count": 12   // a ring of lamps every 250 m, to 3 km
   },
   "pads": [
-    { "n": 1, "c": [-360, 0, -330], "up": [0, 0, 1], "facing": [1, 0, 0],
-      "size": "L", "len": 170, "wid": 90, "face": 6 }
+    { "n": 1, "c": [-620, 0, -330], "up": [0, 0, 1], "facing": [1, 0, 0],
+      "size": "L", "len": 170, "wid": 127.5, "face": 6 }
   ],
   "lamps":   [ ... ],                                // section 4.2
   "lanes":   [ ... ],                                // section 4.3
-  "hangar":  { "faces": 8, "apothem": 330, "x": [-480, 400] }
+  "hangar":  { "faces": 8, "apothem": 330, "x": [-760, 750] }
 }
 ```
 
@@ -110,9 +112,9 @@ The files, as for vehicles: `geometry.json` (lod0), `geometry-lod1.json`, `geome
   across the pad (sideways on its face, at right angles to `facing` and `up`); `face`: which of the hangar's eight faces, numbered round
   the axis in 45 degree steps (0 the +Y wall, 2 the +Z ceiling, 4 the -Y wall, 6 the floor, the odd ones the diagonals); `n`: the pad's number, painted on it and read by the game's traffic and your
   clearance ("pad 14").
-- Sizes (`PAD_SIZES`): **S** 40 x 30 m, **M** 80 x 50 m, **L** 170 x 90 m. A ship fits the smallest pad it is within 4 m of. The
-  default hangar has, on every face, one L (x = -360), two M (-215, -120) and two S (-35, 25): the large deepest in, the small
-  nearest the tunnel. A new station may have any number of pads; give every one a size from the table, since the game's fitting
+- Sizes (`PAD_SIZES`, drum2: 3:4 across to along, the width grown): **S** 40 x 30 m, **M** 80 x 60 m, **L** 170 x 127.5 m. A ship fits the smallest pad it is within 4 m of. The
+  default hangar has, on every face, one L (x = -620), two M (-420, -250) and two S (-90, 60): the large deepest in, the small
+  nearest the tunnel; nothing stands over a pad or in the column above it to the axis. A new station may have any number of pads; give every one a size from the table, since the game's fitting
   rule (`fitsPad`) works on S, M and L.
 - Marked as in the game today: a hazard-yellow border (4 strips, 2.5 / 4 / 6 m wide by size), a dark deck, lamps round the edge
   (3, 5 or 8 along each long side by size), the size letter and number, a chevron toward the slot.
@@ -135,7 +137,8 @@ Lamps are small emissive quads (`material` with `emissive: true`) **and** entrie
 | `chase` (the tunnel's runway lights) | `run` | a light every few meters down the tunnel, 6 steps a second over 10, 1.5 of 10 lit, the rest at 25%; `index` along the run |
 | `beacon` (red, on the mast tips and the ends) | `blink` | on while `sin(2.2 t) > 0.7` (about a third of every 2.9 s), off at 20% |
 | `approach` (the corridor's rings: green on the +Y side, red on -Y, white-blue above and below) | `run` | 12 rings, `index` 1 (nearest) to 12; the lit one runs **in toward the slot** at 6 rings a second, 1.6 lit of 12, the rest at 28% |
-| `padlight` | `flash` | steady at 45% normally; flashing (8 a second, 4 of 16 on) on the pad the pilot is cleared to |
+| `padlight` | `flash` | steady at 45% normally; flashing (8 a second, 4 of 16 on) on the pad the pilot is cleared to, and on a pad whose lift is moving (they are the pad lift model's lamps: `bays.js`) |
+| `chase` in the hangar (guidance lanes, new in drum2) | `run` | two rows of small cyan lamps either side of each face's pads, every 30 m from the tunnel's end back, the run lights' pattern |
 | (none: `kind: "steady"`) | `steady` | always on: windows, name strip, hangar wall rings |
 
 Give your own lamps one of these kinds with `period` (s), `duty` (0 to 1, the lit part), `phase` (s) and a `group` (lamps of a

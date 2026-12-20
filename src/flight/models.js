@@ -265,7 +265,7 @@ function rock(out, C, r, seed) {
   const P = V.map((d, i) => {
     const k = 0.82 + 0.3 * hash(seed, i) * (0.6 + 0.4 * hash(seed, i + 999));
     let p = [C[0] + d[0] * r[0] * k, C[1] + d[1] * r[1] * k, C[2] + d[2] * r[2] * k];
-    if (Math.hypot(p[1], p[2]) < 1100 && p[0] > STATION.L / 2 - 40) p = [STATION.L / 2 - 40, p[1], p[2]]; // the drum's face stays clear
+    if (Math.hypot(p[1], p[2]) < 1100 && p[0] > 510) p = [510, p[1], p[2]]; // the drum's face stays clear
     return p;
   });
   const tones = [[112, 104, 94], [96, 90, 84], [128, 118, 104], [84, 80, 78]];

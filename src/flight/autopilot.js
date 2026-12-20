@@ -11,8 +11,8 @@ import { v3, rotate, stationFrame, STATION, PADS } from './world3d.js';
 const capV = (v, m) => Math.max(-m, Math.min(m, v));
 import { dirToWorld, dirFromWorld, inStation, toWorld } from './craft.js';
 
-const HOLD_M = 2600; // the hold point, out along the axis (m)
-const CLEAR_M = 3000;
+const HOLD_M = STATION.L / 2 + 2050; // the hold point, out along the axis (m): 2050 m from the front plate, inside the approach corridor's 3 km
+const CLEAR_M = STATION.L / 2 + 2450; // (2450 m out from the front plate: as it was for the old drum's 3000)
 const TURN = 0.55; // rad/s the computer turns the ship at
 
 /** Turn a craft's attitude toward a wanted one (in its frame's coordinates), at most `rate` rad/s; with no `uWant`, the roll is held. */
