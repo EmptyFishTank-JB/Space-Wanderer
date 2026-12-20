@@ -8,6 +8,6 @@
   "publish": null,
   "forceCodeSigning": false,
   "linux": { "target": ["dir"], "category": "Game", "executableName": "space-wanderer" },
-  "win": { "target": ["dir"], "signAndEditExecutable": false },
+  "win": { "target": [{ "target": "zip", "arch": ["x64"] }], "signAndEditExecutable": false, "artifactName": "Space-Wanderer-${version}-win-x64.${ext}" },
   "mac": { "target": ["dir"], "category": "public.app-category.games", "identity": null }
 }

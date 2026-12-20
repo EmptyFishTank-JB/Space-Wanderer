@@ -19,6 +19,9 @@
 //   onChange(fn)       called when canInstall, updateReady or the storage status change
 //   steam              hooks for the Steam build, safe no-ops elsewhere (a promise each): available(), refresh(), unlockAchievement(id),
 //                      cloudSave(name, text) -> bool, cloudLoad(name) -> text | null
+//   saveFile(name, text)  save a text file the player can find: { ok, where: 'file' | 'download', path } (Electron: into the user data folder's
+//                      reports/ folder through the shell; a browser: a download). showFolder() opens that folder where the platform can ({ ok })
+//                      (the in-game benchmark's report: src/bench/save.js)
 //   rumble             the controller's motors (src/ui/haptics.js is the one caller): caps() says what the pad can do
 //                      ({ available, mode: 'trigger' | 'dual' | 'pulse' | 'none', dual, trigger, pulse, id }); play({ strong, weak,
 //                      lt, rt, duration }) sends one short slice (0..1 each, ms; lt and rt only where caps().trigger) and answers
@@ -100,6 +103,20 @@ export function isSandbox(env = globalThis) {
     const q = new URLSearchParams((loc && loc.search) || '');
     return q.has('speeder') || q.get('sandbox') === '1';
   } catch { return false; }
+}
+
+/** A text file handed to the browser's downloads (an anchor with a blob address): { ok, where: 'download', path: the name }. env: the globals it reads (a test passes fakes). */
+export async function downloadText(env, name, text, type = 'application/json') {
+  try {
+    const doc = env.document || (env.window && env.window.document), URLo = env.URL || (env.window && env.window.URL), BlobC = env.Blob || (env.window && env.window.Blob);
+    if (!doc || !URLo || !BlobC || !URLo.createObjectURL) return { ok: false, where: 'download', path: null };
+    const a = Object.assign(doc.createElement('a'), { href: URLo.createObjectURL(new BlobC([text], { type })), download: name });
+    if (doc.body && doc.body.appendChild) doc.body.appendChild(a);
+    a.click();
+    if (a.remove) a.remove();
+    setTimeout(() => { try { URLo.revokeObjectURL(a.href); } catch { /* gone */ } }, 4000);
+    return { ok: true, where: 'download', path: name };
+  } catch { return { ok: false, where: 'download', path: null }; }
 }
 
 export function createWebPlatform(env = globalThis) {
@@ -242,6 +259,8 @@ export function createWebPlatform(env = globalThis) {
     canPersist: () => !!(nav && nav.storage && nav.storage.persist),
     toggleFullscreen, enterFullscreen, isFullscreen,
     isInstalled, canInstall, promptInstall,
+    saveFile: (name, text) => downloadText(env, name, text),
+    showFolder: async () => ({ ok: false }),
     canQuit: () => false, // (a browser tab can't be closed by the page it didn't open)
     hasDevPages: () => true, // (the browser build serves dev/)
     quit() { try { if (win) win.close(); } catch { /* not allowed */ } },
@@ -296,6 +315,8 @@ export function createElectronPlatform(api, env = globalThis) {
     enterFullscreen: () => setFs(true),
     isFullscreen: () => st.fullscreen,
     isInstalled: () => true, canInstall: () => false, promptInstall: async () => 'unavailable',
+    saveFile: async (name, text) => { const r = await ask(() => api.files.save(String(name), String(text)), null); return r && r.ok ? { ok: true, where: 'file', path: r.path || null } : { ok: false, where: 'file', path: null }; },
+    showFolder: async () => { const r = await ask(() => api.files.showFolder(), null); return { ok: !!(r && r.ok) }; },
     canQuit: () => !!(api && api.quit),
     hasDevPages: () => { try { return api && typeof api.devPages === 'function' ? !!api.devPages() : true; } catch { return true; } }, // (a packaged build without dev/: false)
     quit() { try { api.quit(); } catch { /* shell gone */ } },

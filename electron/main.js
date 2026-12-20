@@ -4,7 +4,7 @@
 // Steam: off unless SW_STEAM=1, and SW_STEAM_APPID (or --steam-appid=N) names the app; steamworks.js is optional and
 // its absence or failure only turns Steam off.
 'use strict';
-const { app, BrowserWindow, ipcMain, protocol, net, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, net, Menu, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
@@ -40,6 +40,10 @@ const flush = () => {
   });
 };
 const flushSync = () => { try { fs.writeFileSync(saveFile + '.tmp', JSON.stringify(saves)); fs.renameSync(saveFile + '.tmp', saveFile); } catch { /* disk gone */ } };
+
+// ── report files: the page's text files (the benchmark's report) into <user data>/reports, a plain file name only ──
+const reportsDir = () => path.join(app.getPath('userData'), 'reports');
+const safeName = (n) => { const b = path.basename(String(n || '')); return /^[A-Za-z0-9._-]{1,120}$/.test(b) && !b.startsWith('.') ? b : null; };
 
 // ── Steam: soft ──
 let steam = null, steamNote = 'off';
@@ -112,6 +116,12 @@ app.whenReady().then(() => {
   ipcMain.on('sw:storage:length', (e) => { e.returnValue = Object.keys(saves).length; });
   ipcMain.handle('sw:fs:get', () => !!(win() && win().isFullScreen()));
   ipcMain.handle('sw:fs:set', (e, on) => { if (win()) win().setFullScreen(!!on); return !!on; });
+  ipcMain.handle('sw:files:save', async (e, name, text) => {
+    const n = safeName(name);
+    if (!n) return { ok: false, error: 'bad name' };
+    try { fs.mkdirSync(reportsDir(), { recursive: true }); const file = path.join(reportsDir(), n); await fs.promises.writeFile(file, String(text), 'utf8'); return { ok: true, path: file }; } catch (err) { return { ok: false, error: String(err && err.message || err) }; }
+  });
+  ipcMain.handle('sw:files:folder', async () => { try { fs.mkdirSync(reportsDir(), { recursive: true }); const bad = await shell.openPath(reportsDir()); return { ok: !bad }; } catch { return { ok: false }; } });
   ipcMain.on('sw:quit', () => app.quit());
   // the developer pages ship only in development or a build staged with SW_DEV_PAGES=1 (build-files.mjs): a packaged build hides the DEVELOPER menu
   ipcMain.on('sw:devpages', (e) => { e.returnValue = !app.isPackaged || process.env.SW_DEV_PAGES === '1'; });

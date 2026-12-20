@@ -8,7 +8,7 @@ import { PAUSED_STATES, isSuspended, musicMood, SUSPENDED_MOOD } from '../src/fl
 test('the main menu, the pause and the screens off them hold the game still; flying and walking do not', () => {
   for (const s of ['menu', 'pause', 'optmenu', 'audio', 'controls', 'options', 'graphics']) assert.ok(isSuspended(s), s);
   for (const s of [null, 'ship', 'skiff', 'rover', 'suit', 'kiosk']) assert.ok(!isSuspended(s), String(s));
-  assert.equal(PAUSED_STATES.length, 7);
+  assert.equal(PAUSED_STATES.length, 8); // (8: the in-game benchmark's 'bench' state joined the list, src/bench/; it holds the game still too)
 });
 
 test('held still, the music is calm whatever is happening: hostile ships near, a site on alert', () => {

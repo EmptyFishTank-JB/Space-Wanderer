@@ -1507,7 +1507,7 @@ export const GRAPHICS_ROWS = ['preset', 'renderScale', 'aa', 'bloom', 'fog', 'sh
  * the FPS counter, which came from the old general options, and the HUD's style), in order. Their ids besides graphics.js's are the
  * options' own (src/ui/pilot.js graphicsRows).
  */
-export const VIDEO_ROWS = [...GRAPHICS_ROWS.slice(0, GRAPHICS_ROWS.indexOf('renderer')), 'uiSize', 'screen', 'fps', 'hudStyle', ...GRAPHICS_ROWS.slice(GRAPHICS_ROWS.indexOf('renderer'))];
+export const VIDEO_ROWS = [...GRAPHICS_ROWS.slice(0, GRAPHICS_ROWS.indexOf('renderer')), 'uiSize', 'screen', 'fps', 'hudStyle', ...GRAPHICS_ROWS.slice(GRAPHICS_ROWS.indexOf('renderer'), GRAPHICS_ROWS.indexOf('browser')), 'bench', ...GRAPHICS_ROWS.slice(GRAPHICS_ROWS.indexOf('browser'))];
 /** The rows as shown for a HUD style: VISOR adds its own two (the compass and the radar) after HUD STYLE; any other style is VIDEO_ROWS. */
 export const videoRows = (style) => (style === 'visor' ? VIDEO_ROWS.flatMap((id) => (id === 'hudStyle' ? [id, 'visorCompass', 'visorRadar'] : [id])) : VIDEO_ROWS);
 

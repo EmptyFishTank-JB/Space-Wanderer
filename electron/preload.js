@@ -8,6 +8,7 @@ const sync = (ch, ...a) => ipcRenderer.sendSync(ch, ...a);
 
 contextBridge.exposeInMainWorld('electronAPI', {
   version: 1,
+  versions: { electron: process.versions.electron || '', chrome: process.versions.chrome || '' }, // (the benchmark's report says which shell it ran in)
   storage: {
     getItem: (k) => sync('sw:storage:get', String(k)),
     setItem: (k, v) => { sync('sw:storage:set', String(k), String(v)); },
@@ -20,6 +21,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     set: (on) => ipcRenderer.invoke('sw:fs:set', !!on),
     // the window's own enter/leave-full-screen (F11, the OS), so the page's state follows: fn(boolean); returns an unsubscribe
     onChange: (fn) => { const h = (e, on) => { try { fn(!!on); } catch { /* the page's listener failed */ } }; ipcRenderer.on('sw:fs:changed', h); return () => ipcRenderer.removeListener('sw:fs:changed', h); },
+  },
+  // text files the page makes for the player (the in-game benchmark's report): into <user data>/reports, and that folder shown in the system's file manager
+  files: {
+    save: (name, text) => ipcRenderer.invoke('sw:files:save', String(name), String(text)),
+    showFolder: () => ipcRenderer.invoke('sw:files:folder'),
   },
   quit: () => ipcRenderer.send('sw:quit'),
   devPages: () => !!sync('sw:devpages'), // (false in a packaged build without the dev pages: the DEVELOPER menu hides)

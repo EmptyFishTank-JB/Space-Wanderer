@@ -15,6 +15,7 @@ export const LAZY_ASSETS = [
   'assets/props/trackside/', // the trackside kit (KIT_URL in src/flight/trackside.js)
   'assets/models/harbor-run/course.json', // the harbor-run water course (src/main.js)
   'assets/racing/tube/track.json', // the Blender-made tube track (src/main.js)
+  'build-info.json', // the commit a CI build was made from (the in-game benchmark's report reads it; absent from a checkout)
 ];
 export const DEV_PREFIXES = ['dev/', 'proposals/'];
 

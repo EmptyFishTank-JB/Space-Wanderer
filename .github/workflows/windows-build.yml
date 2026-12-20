@@ -1,0 +1,83 @@
+# An unsigned Windows build of the desktop game (electron/), made on every push to main and on demand.
+# Download: the repo's Actions tab, the latest run of "Windows build", Artifacts, unzip, run "Space Wanderer.exe".
+# Steam stays off: the build needs no Steam SDK and no app ID (electron/main.js starts Steam only with SW_STEAM=1).
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: electron/package-lock.json
+
+      # Electron's own download and electron-builder's tool downloads (several hundred MB each time without this)
+      - name: Cache Electron and electron-builder downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~\AppData\Local\electron\Cache
+            ~\AppData\Local\electron-builder\Cache
+          key: electron-dl-${{ runner.os }}-${{ hashFiles('electron/package-lock.json') }}
+          restore-keys: electron-dl-${{ runner.os }}-
+
+      # the list of files the game loads (electron/build-files.mjs reads precache-manifest.js)
+      - name: Refresh the file manifest
+        run: node tools/sw-manifest.mjs
+
+      # which commit this is, for the in-game benchmark's report (electron/build-files.mjs carries the file; a checkout run from source has none)
+      - name: Record the commit
+        shell: bash
+        run: echo "{\"sha\":\"$GITHUB_SHA\",\"ref\":\"$GITHUB_REF_NAME\"}" > build-info.json
+
+      - name: Build the Windows package
+        working-directory: electron
+        run: |
+          npm ci
+          npm run dist:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false" # unsigned
+
+      - name: Short sha
+        id: sha
+        shell: bash
+        run: echo "short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      # the zip only (electron/dist also holds the unpacked folder the zip was made from: the same files twice)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: space-wanderer-windows-${{ steps.sha.outputs.short }}
+          path: electron/dist/*.zip
+          retention-days: 14
+          compression-level: 0 # already a zip
+          if-no-files-found: error
+
+  # A fast subset of the unit tests, on Linux, in parallel with the build. The whole suite takes 20+ minutes
+  # (node --test --test-concurrency=2 tests/*.test.mjs), so it is run by hand; these are the files that cover
+  # the desktop shell, the platform adapter and the in-game benchmark.
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/platform.test.mjs tests/platform-electron.test.mjs tests/electron-build.test.mjs tests/bench-*.test.mjs
