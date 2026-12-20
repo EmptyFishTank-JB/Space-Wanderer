@@ -224,7 +224,7 @@ test('the rocks and plants the card is handed are the processor\'s detail(): the
   // the instance table: place, slot, axes, near flag, tile, offsets, colors
   const out = new Float32Array(INST_TEXELS * 4), a = sink.rocks[0];
   packRock(a, 7, out, 0);
-  assert.equal(out[3], 7); assert.equal(out[7], a.near ? 1 : 0); assert.ok(Math.abs(out[11] - a.tile) < 1e-6 && Math.abs(out[15] - a.it.h2 * 64) < 1e-4 && Math.abs(out[19] - a.it.h1 * 64) < 1e-4);
+  assert.equal(out[3], 7); assert.equal(out[7], a.sc === undefined ? (a.near ? 1 : 0) : Math.round(a.sc * 255) * 256 + (a.near ? Math.max(1, Math.round(a.w * 255)) : 0)); /* (the seamless look's: a rock carries its growth and its near shape's weight in the flag: tests/near-ground-seamless.test.mjs) */ assert.ok(Math.abs(out[11] - a.tile) < 1e-6 && Math.abs(out[15] - a.it.h2 * 64) < 1e-4 && Math.abs(out[19] - a.it.h1 * 64) < 1e-4);
   assert.ok([0, 1, 2].every((d) => Math.abs(out[d] - a.rel[d]) < 1e-3 && Math.abs(out[4 + d] - a.it.east[d]) < 1e-6 && Math.abs(out[16 + d] - a.c0[d]) < 1e-4));
 });
 
@@ -359,7 +359,7 @@ test('the block: its layout is one set of names the shaders\' #defines are made 
   const F = frameOfShot('groundNight'), body = F.body, c = { body, eyeB: F.eyeB, fB: [0, 0, 1], rB: [1, 0, 0], uB: [0, 1, 0], Lb: [0.6, 0, 0.8], atmo: 0.5, hazeC: [100, 120, 150], dust: 1, hor: 77, air: null, lamps: [{ p: [1, 2, 3], d: [0, 0, 1], range: 40, k: 0.9 }], landC: [100, 90, 80] };
   const plan = planGround({ body, tex: F.tex, grids: F.grids, eyeB: F.eyeB, nearAlt: F.nearAlt, rockC: ROCK_C, lamps: c.lamps });
   const B = packGround(c, { W: 320, H: 180, focal: 222 }, { slots: plan.slots.map((s, k) => ({ ...s, layer: k })) }, new Float64Array(GROUND_FLOATS)), g = (j, k) => B[j * 4 + k];
-  assert.equal(SH.N, GROUND_VEC4); assert.equal(SH.GRIDS + MAX_GRIDS + 2 * MAX_LAMPS + 3 * MAX_GRIDS, SH.N); /* (+ 3 * MAX_GRIDS: the crisp look's three vec4s a ring, after the lamps) */ assert.equal(GROUND_FLOATS, GROUND_VEC4 * 4);
+  assert.equal(SH.N, GROUND_VEC4); assert.equal(SH.GRIDS + MAX_GRIDS + 2 * MAX_LAMPS + 4 * MAX_GRIDS, SH.N); /* (+ 4 * MAX_GRIDS: the crisp look's three vec4s a ring, after the lamps, and the seamless look's morph row) */ assert.equal(GROUND_FLOATS, GROUND_VEC4 * 4);
   assert.deepEqual([g(SH.VIEW, 0), g(SH.VIEW, 1), g(SH.VIEW, 2)], [320, 180, 222]);
   assert.deepEqual([g(SH.LB, 0), g(SH.LB, 1), g(SH.LB, 2), g(SH.LB, 3)], [0.6, 0, 0.8, 0.5]);
   assert.equal(g(SH.NL, 0), 1); assert.deepEqual([g(SH.LAMPS, 0), g(SH.LAMPS, 3), g(SH.LAMPS + 1, 2), g(SH.LAMPS + 1, 3)], [1, 40, 1, 0.9]);
@@ -373,7 +373,7 @@ test('the block: its layout is one set of names the shaders\' #defines are made 
     for (const m of src.matchAll(/\bSH_[A-Z0-9]+\b/g)) assert.ok(src.includes(`#define ${m[0]} `), `${m[0]} is defined`);
   }
   assert.ok(GROUND_VS.includes(`#define SH_GRIDS ${SH.GRIDS}`) && GROUND_VS.includes(`#define GR_N ${GROUND_VEC4}`) && GROUND_VS.includes(`#define TRIS ${TRIS}`));
-  assert.equal(STAT_TEXELS, 12); /* (the crisp look adds texels 7 to 11: heights, river shares, smooth normals) */ assert.equal(DYN_TEXELS, 3); assert.equal(INST_TEXELS, 5);
+  assert.equal(STAT_TEXELS, 17); /* (the crisp look adds texels 7 to 11: heights, river shares, smooth normals; the seamless look 12 to 16: the morph's targets and places) */ assert.equal(DYN_TEXELS, 3); assert.equal(INST_TEXELS, 5);
   assert.ok(MAX_GRIDS * TRIS <= 8192, 'the records fit the smallest texture a card must have');
 });
 

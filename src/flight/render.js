@@ -392,6 +392,8 @@ function lampPoints(mesh) {
 /** How far off a lamp's halo is seen (m), and how it eases out to nothing there. */
 const HALO_FAR0 = 1500, HALO_FAR1 = 6000, HALO_MAX = 56;
 
+/** 0 to 1 smoothly over x in 0..1 (clamped). */
+const smooth01 = (x) => { const t = x < 0 ? 0 : x > 1 ? 1 : x; return t * t * (3 - 2 * t); };
 export class SpaceRenderer {
   constructor() {
     this.bufs = {};
@@ -1895,7 +1897,8 @@ export class SpaceRenderer {
             // each facet shaded by the light on it and tinted its own way, a grain of rock laid on near ones; from afar, just the feet and the crown
             const rk = it.rock || (it.rock = rockOf(kind, i, j, seed)), near = dist < ROCK_NEAR[kind], tris = near ? rk.hi : rk.lo, off = near ? 0 : rk.hi.length;
             const base = mix(mix(rockC, mul(pal.land || pal.base || [120, 110, 100], 0.95), 0.75), it.h3 > 0.5 ? [92, 76, 64] : [70, 74, 82], 0.1 + 0.2 * it.h1), c0 = mul(base, 0.85 + it.h2 * 0.5);
-            if (sink) { sink.rocks.push({ key: `${kind}:${seed}:${i}:${j}`, it, rk, rel, near, c0, tile: Math.min(3, Math.max(0.5, rk.s0 * 0.4)) }); continue; }
+            // (the card's seamless look: a rock grows out of the ground over the last quarter of its reach instead of standing there at once, and its shape morphs to the far one over the last third of its near range)
+            if (sink) { const sm = o.post && o.post.seamless, sc = sm ? 1 - smooth01((dist / reach - 0.75) / 0.25) : 1, w = sm ? 1 - smooth01((dist / ROCK_NEAR[kind] - 0.65) / 0.35) : near ? 1 : 0; sink.rocks.push({ key: `${kind}:${seed}:${i}:${j}`, it, rk, rel, near: near && w > 0, w, sc, c0, tile: Math.min(3, Math.max(0.5, rk.s0 * 0.4)) }); continue; }
             const L = rk.verts, V = new Array(L.length), vt = (q) => V[q] || (V[q] = at(L[q][0], L[q][1], L[q][2])), tile = Math.min(3, Math.max(0.5, rk.s0 * 0.4));
             const mid = at(0, 0, rk.peak * 0.3), landC = mul(pal.land || pal.base || [120, 110, 100], 0.9);
             for (let f = 0; f < tris.length; f++) {
@@ -1920,7 +1923,7 @@ export class SpaceRenderer {
           } else if (kind === 'plant') {
             // a tuft, a shrub or a small tree: two crossed blades, a crown on the biggest
             const tree = it.h2 > 0.8, s0 = tree ? 3 + it.h1 * 5 : 0.5 + it.h1 * 1.6, c = plantC[Math.floor(it.h3 * plantC.length)], a = it.h2 * 3;
-            if (sink) { sink.plants.push({ rel, east: it.east, north: it.north, nn: it.nn, s0, c, tree, a }); continue; }
+            if (sink) { sink.plants.push({ rel, east: it.east, north: it.north, nn: it.nn, s0: o.post && o.post.seamless ? s0 * (1 - smooth01((dist / reach - 0.75) / 0.25)) : s0, c, tree, a }); continue; } // (seamless: grown out of the ground at the last of its reach)
             for (const b of [a, a + Math.PI / 2]) face([at(Math.cos(b) * s0 * 0.4, Math.sin(b) * s0 * 0.4, 0), at(-Math.cos(b) * s0 * 0.4, -Math.sin(b) * s0 * 0.4, 0), at(0, 0, s0)], c);
             if (tree) for (let k = 0; k < 3; k++) { const b = (k * 2 * Math.PI) / 3; face([at(0, 0, s0 * 1.3), at(Math.cos(b) * s0 * 0.5, Math.sin(b) * s0 * 0.5, s0 * 0.75), at(Math.cos(b + 2.1) * s0 * 0.5, Math.sin(b + 2.1) * s0 * 0.5, s0 * 0.75)], mul(c, 0.8)); }
           } else {

@@ -191,7 +191,7 @@ export class GpuGround {
     const slots = plan.slots.map((s) => ({ ...s, layer: this.layerOf(s.S) }));
     if (slots.some((s) => s.layer < 0)) throw new Error('no layer for a ring');
     let tris = 0;
-    slots.forEach((s, k) => { tris += frameRecords(c.body, s.g, s.S, s.vx, view, origin, s.ringTile, this.dynBuf, k * TRIS); });
+    slots.forEach((s, k) => { tris += frameRecords(c.body, s.g, s.S, s.vx, { ...view, seam: !!run.seamless }, origin, s.ringTile, this.dynBuf, k * TRIS); });
     const rows = slots.length * TRIS;
     gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uDyn); gl.bindTexture(gl.TEXTURE_2D, this.dyn);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, DYN_TEXELS, rows, gl.RGBA, gl.FLOAT, this.dynBuf, 0);
@@ -225,7 +225,7 @@ export class GpuGround {
     }
     // the crisp look (bit 4): the world's maps on the card, read per pixel (the 384 map always, the fine map where the world has one)
     let maps = null;
-    if (run.crisp && c.tex && c.tex.data && !run.warm) { flags |= 4; maps = this.mapsFor(c.tex); if (gpuAerialWanted()) flags |= 8; } // (bit 8: the ball's aerial perspective and light, aerial-glsl.js)
+    if (run.crisp && c.tex && c.tex.data && !run.warm) { flags |= 4; maps = this.mapsFor(c.tex); if (gpuAerialWanted()) flags |= 8; if (run.seamless) flags |= 16; } // (bit 16: the seamless look, gpu-ground-glsl.js) // (bit 8: the ball's aerial perspective and light, aerial-glsl.js)
     packGround(c, { ...view, fx: fx || maps ? flags : 0, hi: !!(maps && maps.hi) }, { slots }, this.block);
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.block);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 5, this.ubo);

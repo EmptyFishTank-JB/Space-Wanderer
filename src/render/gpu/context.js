@@ -89,6 +89,10 @@ export function gpuGroundWanted(r, search = (typeof location !== 'undefined' && 
 export function gpuCrispWanted(r, search = (typeof location !== 'undefined' && location.search) || '') {
   return gpuGroundWanted(r, search) && !/[?&]nearlook=0\b/.test(search || '');
 }
+/** Whether the crisp near ground is seamless (gpu-ground-glsl.js: its meshes' rings morph into one another by distance and height, the grain is laid with no repeat, the maps' texels are broken up, rocks grow in): unless ?seamless=0 asks for the old look (the pictures' "before"). */
+export function gpuSeamlessWanted(r, search = (typeof location !== 'undefined' && location.search) || '') {
+  return gpuCrispWanted(r, search) && !/[?&]seamless=0\b/.test(search || '');
+}
 /** Whether the crisp near ground takes the ball's aerial perspective and light (aerial-glsl.js: the handoff from the ball at 300 km shows no step): unless ?nearair=0 asks for the mesh's own haze (the handoff pictures' "before"). */
 export function gpuAerialWanted(search = (typeof location !== 'undefined' && location.search) || '') {
   return !/[?&]nearair=0\b/.test(search || '');
