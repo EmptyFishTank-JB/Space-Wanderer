@@ -39,6 +39,7 @@ import { tintOf, TINT } from './gpu-overlays.js';
 import { boomRecords } from './gpu-last.js';
 import { shipModel } from '../render/hull3d.js';
 import { LIGHT } from './gpu-models.js';
+import { wpBeaconMesh } from './wpbeacon.js';
 import { hullOf } from '../ships/index.js';
 import { grainFor, grainBroad, grainRock, GRAIN } from './grain.js';
 import { rockOf, ROCK_NEAR } from './rocks.js';
@@ -347,7 +348,7 @@ function glowNodes(sp, frame) {
 
 /** A model's mesh (the polygons of its kind, in its own axes). */
 export function modelMeshOf(m) {
-  return isSpeedMesh(m) ? speedMeshOf(m) : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'oceanbase' ? oceanStationMesh(m.lod || 0) : m.mesh === 'bastion' ? bastionMesh(m.doorK || 0, m.size || 'outpost', m.style || 'spire') : m.mesh === 'satellite' ? satelliteMesh() : m.mesh === 'charon' ? charonMesh() : m.mesh === 'fauna' ? faunaMesh(m.sp, m.frame) : m.mesh === 'aerostat' ? AERO_KINDS[m.kind].mesh() : m.mesh === 'aerotube' ? AERO_KINDS[m.kind].tube(m.padN, m.k) : m.mesh === 'settler' ? settlerMesh(m.suit, m.frame) : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh, m.fit) || markerMesh();
+  return isSpeedMesh(m) ? speedMeshOf(m) : m.mesh === 'wpbeacon' ? wpBeaconMesh() : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'oceanbase' ? oceanStationMesh(m.lod || 0) : m.mesh === 'bastion' ? bastionMesh(m.doorK || 0, m.size || 'outpost', m.style || 'spire') : m.mesh === 'satellite' ? satelliteMesh() : m.mesh === 'charon' ? charonMesh() : m.mesh === 'fauna' ? faunaMesh(m.sp, m.frame) : m.mesh === 'aerostat' ? AERO_KINDS[m.kind].mesh() : m.mesh === 'aerotube' ? AERO_KINDS[m.kind].tube(m.padN, m.k) : m.mesh === 'settler' ? settlerMesh(m.suit, m.frame) : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh, m.fit) || markerMesh();
 }
 /** A model's lamp polygon, lit as it is at t (s): the thrust by the burn, a glow breathing, a sparkle, a nav light or beacon easing on and off (softOn), the rest steady. */
 export function modelLamp(p, m, t) {

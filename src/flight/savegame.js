@@ -12,6 +12,7 @@ import { systemScene, advance } from './world3d.js';
 import { SPEC, ortho } from './craft.js';
 import { specFor } from './combat.js';
 import { typeOf } from './shiptypes.js';
+import { packMarks, unpackMarks, wpNum, markById } from './waypoint.js';
 
 export const FLIGHT_KEY = 'terrarium.flight';
 export const SAVE_VERSION = 1;
@@ -55,6 +56,7 @@ export function packSession(s, extra = {}) {
   const out = {
     v: SAVE_VERSION, world: MW1, seed: s.seed, systemId: s.systemId, mt0: s.mt0, t: s.t, // (the galaxy it's in: world.js; a save carries it as the version tag of its world)
     wlead: s.wlead || 0, // (the weather clock's lead on the mission's time: how far a giant's clouds have flowed)
+    marks: packMarks(s.marks), // (the surface waypoints, with the one in use as the target 'wp:N')
     target: s.target, views: clone(s.fcam ? { ...s.views, [s.fcam.kind]: s.fcam.from } : s.views), comms: clone(s.comms.slice(-12)),
     fighters: s.fighters.filter((f) => !f.dead).map((f) => packCraft(f, names)),
     loot: clone(s.loot), diverted: [...s.diverted], calm: s.calm, scT: s.scT, interdict: clone(s.interdict), lowFuel: !!s.lowFuel, inside: !!s.inside, route: clone(s.route || null), nv: !!s.nv, policeAt: s.policeAt ?? null,
@@ -86,8 +88,9 @@ export function unpackSession(o, space) {
   scene.t = o.t;
   advance(scene, mt);
   if (o.station) scene.station = (scene.stations || []).find((x) => x.id === o.station) || scene.station;
+  const marks = unpackMarks(o.marks); // (a save from before the waypoints: none)
   const s = {
-    seed: o.seed, scene, systemId: o.systemId, mt0: o.mt0, t: o.t, target: o.target || null, wlead: Number.isFinite(o.wlead) ? o.wlead : 0,
+    seed: o.seed, scene, systemId: o.systemId, mt0: o.mt0, t: o.t, marks, target: wpNum(o.target) != null && !markById(marks, o.target) ? null : o.target || null, wlead: Number.isFinite(o.wlead) ? o.wlead : 0,
     views: { ship: 'bridge', skiff: 'chase', rover: 'cockpit', ...(o.views || {}) }, comms: o.comms || [],
     traffic: [], phases: {}, at: null, lowFuel: !!o.lowFuel, inside: !!o.inside,
     fighters: (o.fighters || []).map(unpackCraft), beams: [], booms: [], diverted: new Set(o.diverted || []),

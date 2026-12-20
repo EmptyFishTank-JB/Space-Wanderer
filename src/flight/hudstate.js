@@ -34,7 +34,7 @@ export function hudState(o) {
   S.shieldsOff = !!(c.off && c.off.shield);
   // the target, and how it is closing
   if (tg) {
-    const d = v3.len(v3.sub(tg.p, W0)), toT = v3.norm(v3.sub(tg.p, W0));
+    const toT = v3.norm(v3.sub(tg.p, W0)), d = tg.surf ? tg.surf.d : v3.len(v3.sub(tg.p, W0)); // (a waypoint near its world: the way over the ground)
     const vel = sc ? v3.mul((o.nose || cam).f, c.sc || 0) : c.v && c.fr ? dirToWorld(scene, c.fr, c.v) : [0, 0, 0];
     const closing = c.mode === 'docked' || c.mode === 'landed' || v3.len(vel) < 0.001 ? null : v3.dot(vel, toT);
     S.target = { ...tg, d, closing, eta: closing !== null && closing > 1e-9 ? d / closing : null, dir: v3.norm(v3.sub(tg.p, cam.p)) };

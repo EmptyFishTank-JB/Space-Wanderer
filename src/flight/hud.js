@@ -14,6 +14,7 @@ export function setReticle(v) { reticleStyle = RETICLES.includes(v) ? v : 'cross
 import { UW as W, UH as H, UK } from '../render/ui.js'; // (drawn on the UI layer, in its units: the picture's pixel is UK of them)
 import { FOCAL } from '../render/celestial.js';
 import { v3, solid } from './world3d.js';
+import { fmtGround } from './waypoint.js';
 import { holoRaster, holoGlobe } from './holo.js';
 import { DOCK_TOL, deg } from './padview.js';
 import { pipGeom, pipBlock } from './hudtiles.js';
@@ -150,7 +151,7 @@ export function rimArrow(ctx, a, c, label) {
  * (0 north, toward the world's north pole; 90 east), its ticks every 5 degrees, the quarters lettered, the rest
  * numbered every 30, a caret over the middle and the heading itself under it.
  */
-export function compass(ctx, hz, nose, y = 4) {
+export function compass(ctx, hz, nose, y = 4, wp = null) {
   const up = hz.up, ax = hz.body.axis;
   let north = v3.sub(ax, v3.mul(up, v3.dot(ax, up)));
   if (v3.len(north) < 1e-6) return; // (right over a pole: no north to point to)
@@ -167,6 +168,13 @@ export function compass(ctx, hz, nose, y = 4) {
     rect(ctx, AMBER, x, y, 1, major ? 4 : 2, 0.75 * a);
     if (major) { const lab = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[dd] ?? String(dd / 10).padStart(2, '0'); text(ctx, lab, x - Math.floor(textWidth(lab) / 2), y + 5, AMBER, 0.85 * a); }
   }
+  // the waypoint's bearing (src/flight/waypoint.js): a lit diamond on the tape, or an arrow at its end when it is off the tape
+  if (wp != null && Number.isFinite(wp)) {
+    const df = ((wp - hd + 540) % 360) - 180, on = Math.abs(df) <= span, X = Math.round(cx + Math.max(-span, Math.min(span, df)) / span * half), WC = [255, 214, 90];
+    rect(ctx, [0, 0, 0], X - 3, y - 1, 7, 7, 0.45);
+    for (const [dx, dy] of [[0, 0], [-1, 1], [1, 1], [-2, 2], [2, 2], [-1, 3], [1, 3], [0, 4]]) px(ctx, WC, X + dx, y - 1 + dy, on ? 1 : 0.8);
+    if (!on) rect(ctx, WC, X + (df > 0 ? 3 : -4), y + 1, 1, 3, 0.9);
+  }
   rect(ctx, [255, 255, 255], cx, y - 1, 1, 5, 0.9);
   const hs = String(Math.round(hd) % 360).padStart(3, '0');
   box(ctx, cx - Math.ceil(textWidth(hs) / 2) - 2, y + 12, textWidth(hs) + 4, 8);
@@ -177,6 +185,8 @@ export function compass(ctx, hz, nose, y = 4) {
  * its answer for the craft's own place), on the HUD's dark backing, centered. y the compass tape's top (4 by default): the
  * heading box ends 20 under it. Returns the line's bottom, for what hangs under it (the glide's readout).
  */
+/** The target's distance as its tag says it: the way over the ground to a waypoint (and its bearing) when near its world, else the straight way. */
+export const tagDist = (tg, d) => (tg.surf ? `${fmtGround(tg.surf.d)} ${String(Math.round(tg.surf.bearing ?? 0) % 360).padStart(3, '0')}` : fmtDist(d));
 export function coordsLine(ctx, K, y = 4) {
   if (!K || !K.text) return y + 20;
   const s = K.text, w = textWidth(s) + 6, x = Math.round(W / 2 - w / 2), top = y + 22;
@@ -1103,7 +1113,7 @@ export function drawHud(ctx, o) {
       const rr = tg.R ? Math.max(5, Math.min(60, (FOCAL * UK * tg.R) / Math.max(1e-6, s.z))) + 2 : 6;
       brackets(ctx, s.x, s.y, rr, tc, tg.behind ? 0.75 : 1);
       // beside it: its name, how far, and how long at the speed you're closing on it
-      const tl = [tg.name.toUpperCase().slice(0, 24), fmtDist(d)];
+      const tl = [tg.name.toUpperCase().slice(0, 24), tagDist(tg, d)];
       if (closing !== null) tl.push(fmtEta(closing > 1e-9 ? d / closing : -1));
       const tw2 = Math.max(...tl.map(textWidth)), right = s.x + rr + 6 + tw2 < W - 14;
       const lx0 = Math.round(right ? s.x + rr + 6 : s.x - rr - 6 - tw2), lx = Math.max(2, Math.min(W - 14 - tw2, lx0)), ly = Math.round(Math.max(24, Math.min(H - 52, s.y - rr - 1)));
@@ -1114,7 +1124,7 @@ export function drawHud(ctx, o) {
     } else rimArrow(ctx, s.a, tc, tg.behind ? 'FAR SIDE' : null);
     if (!dash) {
     const eta = c.mode === 'super' && c.sc > 0 ? d / c.sc : null;
-    const l = [tg.name.toUpperCase().slice(0, 40), `${tg.subLine ? `> ${tg.subLine}` : tg.kindLabel || ''}`.toUpperCase().slice(0, 40), `${fmtDist(d)}${eta !== null ? ` · ${eta < 3600 ? `${Math.floor(eta / 60)}:${String(Math.floor(eta % 60)).padStart(2, '0')}` : '>1 H'}` : ''}`];
+    const l = [tg.name.toUpperCase().slice(0, 40), `${tg.subLine ? `> ${tg.subLine}` : tg.kindLabel || ''}`.toUpperCase().slice(0, 40), `${tagDist(tg, d)}${eta !== null ? ` · ${eta < 3600 ? `${Math.floor(eta / 60)}:${String(Math.floor(eta % 60)).padStart(2, '0')}` : '>1 H'}` : ''}`];
     const tw = Math.max(...l.map(textWidth), tg.hull !== undefined ? 70 : 0) + 28;
     box(ctx, 2, H - 27 - (tg.hull !== undefined ? 6 : 0), tw, 25 + (tg.hull !== undefined ? 6 : 0));
     l.forEach((s2, i) => text(ctx, s2, 25, H - 25 + i * 7 - (tg.hull !== undefined ? 6 : 0), i ? (i === 1 && tg.hostile ? RED : DIM) : tg.hostile ? RED : AMBER));
@@ -1202,7 +1212,7 @@ export function drawHud(ctx, o) {
   }
   // near a world: the pitch ladder in front of you, and the altitude gauge with the line supercruise needs
   if (o.horizon) ladder(ctx, cam, o.horizon, o.nose || cam, aim);
-  if (o.horizon && o.horizon.body && o.horizon.body.axis) compass(ctx, o.horizon, o.nose || cam);
+  if (o.horizon && o.horizon.body && o.horizon.body.axis) compass(ctx, o.horizon, o.nose || cam, 4, o.wp ? o.wp.bearing : null);
   if (o.coords) coordsLine(ctx, o.coords); // (under the heading box; the glide's readout steps down below it)
   // (a ship's status block up at the right, where the layer's too narrow to have it beside the hologram: the gauge stops above it)
   const RL = c.kind === 'ship' ? dashRight(W, H, true) : null, upRight = RL && !RL.beside ? RL.sy : null;

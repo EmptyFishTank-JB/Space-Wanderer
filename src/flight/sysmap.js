@@ -800,6 +800,7 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
     return best;
   };
   if (map.bookmarked) for (const it of items) if (it.at && map.bookmarked.has(it.id)) ribbon(ctx, it.at[0] - 1, it.at[1] - (it.r || 2) - 10, BOOKMARK_C);
+  wpGlyph(ctx, items, map); // (surface waypoints: a diamond by the world they're on)
   for (const mk of map.marks || []) {
     const it = nearestTo(mk.p);
     if (!it || !it.at) continue;
@@ -956,6 +957,18 @@ export const focusBack = (F) => (F && F.back) || null;
  */
 /** Your own marker's color on the maps: a pale cyan, apart from the ports' and the settlements'. */
 const YOU_C = [190, 255, 235];
+/** A surface waypoint's color on the globe, and the one in use (src/flight/waypoint.js). */
+const WP_C = [150, 200, 255], WP_ACT = [255, 214, 90];
+/** A small waypoint diamond by a world's icon on the chart and the orrery: the worlds in map.wpBodies (id -> true if its mark is the one in use) carry one. */
+function wpGlyph(ctx, items, map) {
+  if (!map.wpBodies) return;
+  for (const it of items) {
+    if (!it.at || !map.wpBodies.has(it.id)) continue;
+    const col = map.wpBodies.get(it.id) ? WP_ACT : WP_C, x = Math.round(it.at[0] + (it.r || 2) + 3), y = Math.round(it.at[1] - (it.r || 2) - 3);
+    for (const [dx, dy] of [[0, -2], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, 2], [-2, 0], [2, 0]]) rectOf(ctx, [0, 0, 0], x + dx, y + dy, 1, 1, 0.4);
+    for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) rectOf(ctx, col, x + dx, y + dy, 1, 1, 1);
+  }
+}
 /** How near a world your marker's coordinates are shown on its map: in its radii. */
 const COORD_NEAR = 3;
 export function drawWorldFocus(ctx, map, ui, target, size = null) {
@@ -1139,6 +1152,16 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
     rect(ctx, SETTLE_C, x, y, 1, 1);
     label(String(th.name).toUpperCase().slice(0, 18), x + 8, y - 6, th.id === target ? AMBER : SETTLE_C, true); // (clear of its icon)
   }
+  // its surface waypoints (src/flight/waypoint.js): a pin and diamond on the ground where each is, the one in use lit, with its name and coordinates (round the far side, not shown)
+  for (const m of map.wpMarks || []) {
+    const q = toScreen(v3.mul(fromBody(b, dirOf(b, m.lat, m.lon)), b.R), 1);
+    if (hidden(q) || q.z < -0.02 * Rpx) continue;
+    const x = Math.round(q.x), y = Math.round(q.y), col = m.active ? WP_ACT : WP_C;
+    for (const [dx, dy] of [[0, -1], [-1, -2], [1, -2], [0, -3], [-2, -2], [2, -2], [-1, -4], [1, -4], [0, -5], [0, 0]]) rectOf(ctx, [0, 0, 0], x + dx - 1, y + dy - 1, 3, 3, 0.35); // (a dark backing)
+    for (const [dx, dy] of [[0, -3], [-1, -4], [1, -4], [-2, -5], [2, -5], [-1, -6], [1, -6], [0, -7]]) rectOf(ctx, col, x + dx, y + dy, 1, 1, 1); // (the diamond, up on its pin)
+    rectOf(ctx, col, x, y - 2, 1, 2, 1); rectOf(ctx, col, x, y, 1, 1, 1);
+    if (Rpx >= 18) label(`${m.name} ${fmtLatLon(m.lat, m.lon, Math.min(3, Math.max(1, decimalsRes(b, b.R / Rpx))))}`, x + 5, y - 9, col, true);
+  }
   if (target === b.id) corners(ctx, bx0, by0, Rpx + 5, AMBER);
   // you, where you are over it (on it, or round it out to its farthest moon): small, in your own color. Zoomed out, a
   // pointer down to the spot; zoomed in, an arrowhead turned the way you're heading. Faded and set to one side where it
@@ -1194,13 +1217,15 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
   {
     const Cc = ui.cursorOn && ui.cur && Number.isFinite(ui.cur.x) ? ui.cur : { x: cx, y: cy }, ddx = (Cc.x - bx0) / (Rpx + 0.5), ddy = (by0 - Cc.y) / (Rpx + 0.5);
     const ll = ui.cursorOn || ui.cursorXY ? latLonOnBall(b, cam, ddx, ddy) : null;
-    ui.readout = { cursor: null, you: youLL ? youLL.text : null }; // (what the foot of the view says, for whoever wants it)
+    ui.readout = { cursor: null, you: youLL ? youLL.text : null, ll: null }; // (what the foot of the view says, for whoever wants it; ll: the reticle's own place, for marking)
     if (ll) {
+      ui.readout.ll = ll;
       const dec = Math.min(4, decimalsRes(b, b.R / Rpx / 2));
       ui.readout.cursor = fmtLatLon(ll.lat, ll.lon, dec);
       text(ctx, 'CURSOR', 4, H - 16, DIM);
       text(ctx, ui.readout.cursor, 32, H - 16, WHITE);
     }
+    if (map.wpLine) { rect(ctx, [4, 8, 10], 3, H - 24, textWidth(map.wpLine) + 2, 7, 0.8); text(ctx, map.wpLine, 4, H - 23, WP_ACT); } // (the waypoint in use on this world: its place, how far and which way)
     if (youLL) { const l = `YOU ${youLL.text}`; text(ctx, l, MW - 4 - textWidth(l), H - 16, YOU_C); }
   }
   // the header and the panel: the pick's facts (the world's), or what the pick is
@@ -1525,6 +1550,7 @@ export function drawOrrery(ctx, map, ui, target, size = null) {
   }
   // bookmarked, a ribbon over it
   if (map.bookmarked) for (const it of items) if (map.bookmarked.has(it.id)) ribbon(ctx, it.at[0] - 1, it.at[1] - 8);
+  wpGlyph(ctx, items, map); // (surface waypoints: a diamond by the world they're on)
   // mission goals and the ship
   for (const mk of map.marks || []) { const [x, y] = mk.at || to(mk.p); px(ctx, [240, 170, 110], x, y - 1); px(ctx, [240, 170, 110], x - 1, y); px(ctx, [240, 170, 110], x + 1, y); px(ctx, [240, 170, 110], x, y + 1); }
   const sh = map.ship ? to(map.ship.p) : null;
@@ -1767,7 +1793,7 @@ export function drawMapCursor(ctx, cur, t = 0) {
   if (cur.hold) {
     const c = cur.hold.action === 'clear' ? RED : AMBER, n = 32, lit = Math.floor(cur.hold.k * n), R = s + 4;
     for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (i / n) * Math.PI * 2; px(ctx, c, x + Math.cos(a) * R, y + Math.sin(a) * R, i < lit ? 1 : 0.22); }
-    const l = cur.hold.action === 'clear' ? 'CLEARING' : 'PLOTTING';
+    const l = cur.hold.label || (cur.hold.action === 'clear' ? 'CLEARING' : 'PLOTTING');
     text(ctx, l, Math.round(x - textWidth(l) / 2), Math.round(y + R + 3), c);
   }
 }
