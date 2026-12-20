@@ -188,17 +188,17 @@ def beam(B, p0, p1, w, h, up, mat, part='hull'):
 # ───────── the materials and parts: the same list in every LOD (a triangle carries its material's index) ─────────
 def mats(B):
     cell = (24.0, 16.0)
-    B.mat('hull_w', (226, 226, 220), .65, .1, style='hull', cell=cell, seed=11, vary=.10, grime=.30, line=.25)
-    B.mat('hull_g', (164, 168, 178), .6, .2, style='hull', cell=cell, seed=13, vary=.12, grime=.34, line=.25)
-    B.mat('hull_d', (84, 88, 100), .55, .3, style='hull', cell=cell, seed=17, vary=.14, grime=.40, line=.25)
-    B.mat('orange', (224, 116, 44), .55, .1, style='hull', cell=cell, seed=19, vary=.08, grime=.22, line=.2)
-    B.mat('trim', (186, 172, 118), .55, .2, style='hull', cell=cell, seed=21, vary=.1, grime=.26, line=.2)
-    B.mat('rad', (206, 210, 220), .5, .4, style='hull', cell=(8.0, 6.0), seed=23, vary=.10, grime=.2, line=.2)
-    B.mat('wall_a', (104, 108, 118), .6, .2, style='hull', cell=(14.0, 10.0), seed=25, vary=.12, grime=.36, line=.2)
-    B.mat('wall_b', (92, 96, 106), .6, .2, style='hull', cell=(14.0, 10.0), seed=27, vary=.14, grime=.36, line=.2)
-    B.mat('rib', (62, 64, 72), .5, .4, style='hull', cell=(10.0, 8.0), seed=29, vary=.16, grime=.4, line=.2)
-    B.mat('steel', (130, 134, 144), .45, .6, style='hull', cell=(8.0, 6.0), seed=31, vary=.14, grime=.3, line=.2)
-    B.mat('deck', (58, 62, 70), .7, .1, style='hull', cell=(12.0, 8.0), seed=33, vary=.12, grime=.4, line=.2)
+    B.mat('hull_w', (226, 226, 220), .65, .1, style='hull', cell=cell, seed=11, vary=.10, grime=.30, line=.14)
+    B.mat('hull_g', (164, 168, 178), .6, .2, style='hull', cell=cell, seed=13, vary=.12, grime=.34, line=.14)
+    B.mat('hull_d', (84, 88, 100), .55, .3, style='hull', cell=cell, seed=17, vary=.14, grime=.40, line=.14)
+    B.mat('orange', (224, 116, 44), .55, .1, style='hull', cell=cell, seed=19, vary=.08, grime=.22, line=.12)
+    B.mat('trim', (186, 172, 118), .55, .2, style='hull', cell=cell, seed=21, vary=.1, grime=.26, line=.12)
+    B.mat('rad', (206, 210, 220), .5, .4, style='hull', cell=(8.0, 6.0), seed=23, vary=.10, grime=.2, line=.12)
+    B.mat('wall_a', (104, 108, 118), .6, .2, style='hull', cell=(14.0, 10.0), seed=25, vary=.12, grime=.36, line=.12)
+    B.mat('wall_b', (92, 96, 106), .6, .2, style='hull', cell=(14.0, 10.0), seed=27, vary=.14, grime=.36, line=.12)
+    B.mat('rib', (62, 64, 72), .5, .4, style='hull', cell=(10.0, 8.0), seed=29, vary=.16, grime=.4, line=.12)
+    B.mat('steel', (130, 134, 144), .45, .6, style='hull', cell=(8.0, 6.0), seed=31, vary=.14, grime=.3, line=.12)
+    B.mat('deck', (58, 62, 70), .7, .1, style='hull', cell=(12.0, 8.0), seed=33, vary=.12, grime=.4, line=.12)
     B.mat('hazard', (232, 188, 44), .6, 0, tex=False)
     B.mat('glass', (70, 120, 150), .1, 0, kind='glass', tex=False)
     B.mat('win', (255, 214, 150), .3, 0, kind='lamp', tex=False)
@@ -206,6 +206,8 @@ def mats(B):
     B.mat('flood', (255, 246, 222), .3, 0, kind='lamp', tex=False)
     B.mat('beacon', (255, 80, 70), .3, 0, kind='lamp', tag='beacon', tex=False)
     B.mat('nozzle', (150, 200, 255), .3, 0, kind='lamp', tex=False)
+    B.mat('lens_g', (90, 255, 140), .3, 0, kind='lamp', tex=False)
+    B.mat('lens_r', (255, 90, 80), .3, 0, kind='lamp', tex=False)
     B.mat('dark', (34, 36, 42), .5, .3, tex=False)
     B.mat('solar', (36, 54, 96), .3, .5, tex=False)
 
@@ -238,7 +240,12 @@ def chamfer_surf(B, k, front):
     return Surf(B, (sx * (HALF_L - RIM), A_OUT * d[1], A_OUT * d[2]), e2, n)
 
 def build_hull(B, lod, attach=True):
-    """The exterior: sides, chamfers, end plates, trim, windows, masts, radiators, engines. lod 0 full, 1 flat panels, 2 the silhouette."""
+    """The exterior (drum3: drumhull.py builds it at the high-detail bar). lod 0 full, 1 the big forms, 2 the silhouette."""
+    import drumhull
+    return drumhull.build_hull(B, lod, attach)
+
+def build_hull_drum2(B, lod, attach=True):
+    """The drum2 exterior, kept for reference (sides, chamfers, end plates, trim, windows, masts, radiators, engines)."""
     det = 2 - lod
     rnd = Rnd(7)
     U, V = SIDE / 2, PLATE                                   # a side's half extents (across, along)

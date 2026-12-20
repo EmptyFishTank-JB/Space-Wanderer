@@ -59,6 +59,8 @@ class Builder:
         self.partIndex = {'hull': 0}
         self.attach = {}
         self.partLayer = self.bm.faces.layers.int.new('part')
+        self.wearLayer = self.bm.faces.layers.int.new('wear')   # 1 on a bevel or a worn edge (the paint lightens it)
+        self.wear = 0
 
     # materials: kind ext|glass|lamp, tag (the game's lamp tag) or None, tex True when it is painted in the atlas
     def mat(self, name, color, rough=0.6, metal=0.0, emissive=None, kind='ext', tag=None, tex=True, style='hull', player=None, **style_args):
@@ -82,6 +84,7 @@ class Builder:
             return None
         f.material_index = self.matIndex[mat] if isinstance(mat, str) else mat
         f[self.partLayer] = self.partIndex[part] if isinstance(part, str) else part
+        f[self.wearLayer] = self.wear
         f.smooth = False
         return f
 
@@ -139,6 +142,7 @@ class Builder:
             for f in r['faces']:
                 f.material_index = self.matIndex[mat] if isinstance(mat, str) else mat
                 f[self.partLayer] = self.partIndex[part] if isinstance(part, str) else part
+        f[self.wearLayer] = self.wear
         return created
 
     def prism(self, ring, z0, z1, mat, part='hull', cap_top=True, cap_bottom=True, top_ring=None):
@@ -223,12 +227,12 @@ class Builder:
         return bm
 
 # ───────────────────────── baking and painting ─────────────────────────
-def unwrap(ob, margin):
+def unwrap(ob, margin, angle=52):
     bpy.ops.object.select_all(action='DESELECT')
     ob.select_set(True); bpy.context.view_layer.objects.active = ob
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.smart_project(angle_limit=math.radians(52), island_margin=margin, area_weight=0.6, correct_aspect=True, scale_to_bounds=False)
+    bpy.ops.uv.smart_project(angle_limit=math.radians(angle), island_margin=margin, area_weight=0.6, correct_aspect=True, scale_to_bounds=False)
     bpy.ops.uv.average_islands_scale()
     bpy.ops.uv.pack_islands(margin=margin, rotate=True, margin_method="FRACTION")
     bpy.ops.object.mode_set(mode='OBJECT')
@@ -391,16 +395,64 @@ def paint(builder, tri, P, N, ao, matid, res, ctx):
             s = np.clip(1 - dd / sr, 0, 1)[:, None]
             c3 = c3 * (1 - 0.55 * s) + np.array([40, 30, 24], np.float32) * 0.55 * s
         out[sel] = c3
+    # edge wear: bevels show bare metal, lighter and less saturated
+    if 'wear' in ctx and ctx['wear'] is not None:
+        wm = (ctx['wear'][np.clip(tri, 0, None)] > 0) & (tri >= 0)
+        if wm.any():
+            lum = out[wm].mean(-1, keepdims=True)
+            out[wm] = out[wm] * 0.55 + lum * 0.45 + 22.0
     # decals: functions of position and normal that the model script gives (stripes, chevrons, numbers) -> recolor texels
     for fn in ctx.get('decals', []):
         fn(out, P, N, matid, tri >= 0)
     return np.clip(out, 0, 255)
 
 # ───────────────────────── the build of one LOD ─────────────────────────
-def bake_lod(B, res, ctx, work):
+def transfer(B, src, tri, P, N, texmat, res):
+    """The color of a LOD from the first one (src): for every texel the finest LOD's surface seen from straight above it (a ray along the texel's normal,
+    from 12 m out), its painted texel read from the finest atlas at the mip that matches this atlas's size (so the baked detail is a mean, not one sample).
+    A texel the ray misses takes the nearest point. A material that is not painted (a lamp, glass) takes its own color."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    pos0, uv0, mat0, q0 = src['pos'], src['uv'], src['matid'], src['qimg']
+    if 'bvh' not in src:
+        verts = [Vector(map(float, p)) for p in pos0.reshape(-1, 3)]
+        src['bvh'] = BVHTree.FromPolygons(verts, [(3 * t, 3 * t + 1, 3 * t + 2) for t in range(len(pos0))])
+    bvh = src['bvh']
+    # the first atlas's mips: 2 x 2 means, by the share of its filled texels (so empty texels do not darken the mean)
+    R0 = q0.shape[0]; lv = max(0, int(round(math.log2(R0 / res)))); w = src['fill'].astype(np.float32); c = q0 * w[..., None]
+    for _ in range(lv):
+        c = c.reshape(c.shape[0] // 2, 2, c.shape[1] // 2, 2, 3).sum((1, 3)); w = w.reshape(w.shape[0] // 2, 2, w.shape[1] // 2, 2).sum((1, 3))
+    mip = c / np.maximum(w[..., None], 1e-6); mw = w > 0
+    S0 = R0 >> lv
+    out = np.zeros((res, res, 3), np.float32)
+    ys, xs = np.nonzero(tri >= 0)
+    mats0 = B.mats
+    for y, x in zip(ys.tolist(), xs.tolist()):
+        p, n = P[y, x], N[y, x]
+        o = Vector((p[0] + n[0] * 12.0, p[1] + n[1] * 12.0, p[2] + n[2] * 12.0))
+        hit = bvh.ray_cast(o, Vector((-n[0], -n[1], -n[2])), 30.0)
+        if hit[0] is None:
+            hit = bvh.find_nearest(Vector((float(p[0]), float(p[1]), float(p[2]))))
+        if hit[0] is None: continue
+        t = hit[2]; m = mats0[mat0[t]]
+        if not m['tex']: out[y, x] = m['color']; continue
+        a, b, c3 = pos0[t]; l = hit[0]
+        v0, v1, v2 = b - a, c3 - a, np.array([l.x, l.y, l.z], np.float32) - a
+        d00, d01, d11, d20, d21 = v0 @ v0, v0 @ v1, v1 @ v1, v2 @ v0, v2 @ v1
+        den = d00 * d11 - d01 * d01
+        if abs(den) < 1e-12: continue
+        bv = (d11 * d20 - d01 * d21) / den; bw = (d00 * d21 - d01 * d20) / den; bu = 1 - bv - bw
+        uvp = uv0[t, 0] * bu + uv0[t, 1] * bv + uv0[t, 2] * bw
+        px = min(S0 - 1, max(0, int(uvp[0] * S0))); py = min(S0 - 1, max(0, int((1 - uvp[1]) * S0)))
+        out[y, x] = mip[py, px] if mw[py, px] else m['color']
+    return out
+
+def bake_lod(B, res, ctx, work, src=None):
+    import time as _t; T0 = _t.time()
+    def say(m): print(f'  [{_t.time() - T0:6.1f}s] {m}', flush=True)
     ob = B.to_object()
-    margin = 1.6 / res
-    unwrap(ob, margin)
+    margin = ctx.get('margin_px', 1.6) / res
+    unwrap(ob, margin, ctx.get('unwrap_angle', 52))
     me = ob.data
     nT = len(me.polygons)
     uvl = me.uv_layers.active.data
@@ -408,7 +460,8 @@ def bake_lod(B, res, ctx, work):
     pos = np.zeros((nT, 3, 3), np.float32)
     matid = np.zeros(nT, np.int32)
     part = np.zeros(nT, np.int32)
-    lay = me.attributes.get('part')
+    lay = me.attributes.get('part'); wlay = me.attributes.get('wear')
+    wear = np.zeros(nT, np.int32)
     for t, p in enumerate(me.polygons):
         for k, li in enumerate(p.loop_indices):
             uv[t, k] = uvl[li].uv
@@ -416,10 +469,13 @@ def bake_lod(B, res, ctx, work):
             pos[t, k] = (v.x, -v.y, v.z)            # back to the game frame
         matid[t] = p.material_index
         if lay is not None: part[t] = lay.data[t].value
+        if wlay is not None: wear[t] = wlay.data[t].value
     # triangle winding: Blender's CCW-outward becomes clockwise in the game frame; the game wants the Newell normal outward
     pos = pos[:, ::-1].copy(); uv = uv[:, ::-1].copy()
-    ao = bake_ao(ob, res, ctx.get('ao_distance', 7.0), ctx.get('ao_samples', 24))
-    tri, P, N = raster(uv, pos, matid, res)
+    say('unwrapped'); ctx['wear'] = wear
+    tri, P, N = raster(uv, pos, matid, res); say('rastered')
+    ao = bake_ao(ob, res, ctx.get('ao_distance', 7.0), ctx.get('ao_samples', 24)) if src is None else np.ones((res, res), np.float32)
+    say('ao')
     filled = tri >= 0
     # the baked occlusion is noisy at a few samples: a 3 x 3 average over the texels of the same material's island (a masked box blur), so the quantizer does not speckle it
     w = filled.astype(np.float32); acc = np.where(filled, ao, 0).astype(np.float32); cnt = w.copy()
@@ -428,11 +484,11 @@ def bake_lod(B, res, ctx, work):
             if dy or dx: acc += np.roll(np.roll(np.where(filled, ao, 0), dy, 0), dx, 1) * np.roll(np.roll(w, dy, 0), dx, 1); cnt += np.roll(np.roll(w, dy, 0), dx, 1)
     ao = np.where(filled, acc / np.maximum(cnt, 1), ao)
     texmat = np.where(filled, matid[np.clip(tri, 0, None)], 0)
-    img = paint(B, tri, P, N, ao, texmat, res, ctx)
-    fill_idx = dilate([img], filled, 5)
-    # palette
-    pal = kmeans_palette(img[filled], 256, seed=1)
-    idx = quantize(img, pal)
+    img = paint(B, tri, P, N, ao, texmat, res, ctx) if src is None else transfer(B, src, tri, P, N, texmat, res)
+    say('painted'); fill_idx = dilate([img], filled, 5)
+    # palette (a LOD baked from the first keeps its palette: the same colors)
+    pal = kmeans_palette(img[filled], 256, seed=1) if src is None else src['palette_f']
+    say('palette'); idx = quantize(img, pal); say('quantized')
     qimg = pal[idx]
     # per-triangle color: the mean of the painted (quantized) texels it owns, else a sample at its middle
     tid = tri[filled]
@@ -476,7 +532,8 @@ def bake_lod(B, res, ctx, work):
     return {
         'texM': texM, 'res': res, 'tris': nT, 'verts': verts, 'idx': np.array(idxs, np.uint32 if len(verts) > 65535 else np.uint16), 'mat': matid.astype(np.uint8), 'part': part.astype(np.uint8),
         'color': np.clip(np.round(avg), 0, 255).astype(np.uint8), 'palette': np.clip(np.round(pal), 0, 255).astype(np.uint8),
-        'atlas': idx.astype(np.uint8), 'ob': ob, 'ao': ao, 'qimg': qimg, 'fill': fill_idx,
+        'atlas': idx.astype(np.uint8), 'ob': ob, 'ao': ao, 'qimg': np.where(fill_idx[..., None], qimg, 0), 'fill': fill_idx,
+        'pos': pos, 'uv': uv, 'matid': matid, 'palette_f': pal,
     }
 
 def lod_bytes(L):
@@ -513,7 +570,7 @@ def run(module_name, out_dir):
         ctx['line_scale'] = (cfg['atlas'][0] / res) ** 0.85
         ctx['texm'] = cfg.get('texm', 0.08) * cfg['atlas'][0] / res
         ctx.setdefault('decals', getattr(mod, 'decals', lambda lod: [])(lod))
-        L = bake_lod(B, res, ctx, out_dir)
+        L = bake_lod(B, res, ctx, out_dir, src=(results[0][1] if (lod > 0 and cfg.get('bake_from_lod0')) else None))
         data, off = lod_bytes(L)
         blobs.append((data, off, L))
         if manifest_mats is None:

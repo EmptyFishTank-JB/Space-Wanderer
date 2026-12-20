@@ -1,4 +1,4 @@
-"""Renders for the drum2 station (Cycles, CPU): the exterior turntable, the front with the slot and the approach lights lit, a cutaway showing the hangar
+"""Renders for the drum2 and drum3 station (Cycles, CPU): the exterior turntable, the front with the slot and the approach lights lit, a cutaway showing the hangar
 and the ring of bays between the hulls, the inside of the hangar with its clear wide pads, and a bay with a ship lowered into it. Each at full size and in the
 game's pixel look (320 x 180 through the game's palette and dither, x4). The geometry is drumlib.py's, the same functions the game's models are built from
 (no bake: plain colors per material).
@@ -16,7 +16,7 @@ from hdlib import Builder, G
 
 spec = importlib.util.spec_from_file_location('drum_pixel', os.path.join(HERE, 'drum_pixel.py')); PX = importlib.util.module_from_spec(spec); spec.loader.exec_module(PX)
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
-opt = {'out': '.', 'what': 'turntable,front,cutaway,hangar,bay', 'samples': '24', 'size': '1280'}
+opt = {'out': '.', 'what': 'turntable,front,cutaway,hangar,bay', 'samples': '24', 'size': '1280', 'glb': '', 'lod': '0'}   # (--glb file: the built hull with its baked atlas instead of the plain colors; --lod n: which of its LODs)
 for i, a in enumerate(argv):
     if a.startswith('--') and i + 1 < len(argv): opt[a[2:]] = argv[i + 1]
 OUT = opt['out']; os.makedirs(OUT, exist_ok=True)
@@ -153,7 +153,12 @@ def clear():
 # ───────── the exterior: a turntable of the hull and the front with its lights ─────────
 def hull_scene(front_lamps=False):
     clear(); world(); camera()
-    B, hull = build('hull', lambda B: D.build_hull(B, 0, attach=False))
+    if opt['glb']:
+        bpy.ops.import_scene.gltf(filepath=opt['glb'])
+        for ob in list(bpy.data.objects):
+            if ob.type == 'MESH' and ob.name != f"lod{opt['lod']}": bpy.data.objects.remove(ob, do_unlink=True)
+    else:
+        B, hull = build('hull', lambda B: D.build_hull(B, int(opt['lod']), attach=False))
     light('sun', 4.5, (1.0, 0.96, 0.9), rot=(0.9, 0.3, 0.8)); light('sun', 0.5, (0.55, 0.7, 1.0), rot=(2.2, 0.2, -2.0))
     if front_lamps:
         L = lamps()
@@ -164,6 +169,12 @@ if 'turntable' in WHAT:
     for i in range(6):
         a = i * math.pi / 3 + 0.5
         shoot(f'exterior-{i + 1}', (4300 * math.cos(a) * 0.55 + 1400, 4300 * math.sin(a), 1500 + 300 * math.sin(a)), (0, 0, 0), 32)
+if 'detail' in WHAT:
+    hull_scene(True)
+    for name, pos, tgt, lens in (('d-front-300', (1200, 150, 70), (900, 0, 20), 28), ('d-side-100', (330, 1000, 150), (-120, 900, 30), 28), ('d-corner', (1260, 760, 560), (820, 400, 330), 28),
+                                 ('d-name', (-250, 1900, 100), (-100, 900, 20), 35), ('d-back', (-3200, 1500, 900), (-600, 0, 0), 35), ('d-back-close', (-1500, 700, 380), (-900, 120, 80), 30),
+                                 ('d-slot', (1080, 60, 30), (900, 0, 0), 30), ('d-girder', (700, 1180, 520), (527, 900, 380), 30), ('d-hull-side', (300, 2600, 500), (0, 0, 0), 35)):
+        shoot(name, pos, tgt, lens)
 if 'front' in WHAT:
     hull_scene(True)
     shoot('front', (4700, 700, 520), (900, 0, 0), 35)

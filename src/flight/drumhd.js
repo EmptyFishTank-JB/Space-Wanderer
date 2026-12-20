@@ -2,7 +2,7 @@
 // station mode, and which of them to draw at a distance. The hull's LOD plan is the models' (src/models/hdm.js lodPlan: switches by the drum's size in the
 // actual picture's pixels, a dithered crossfade over a band, hysteresis); the hangar is drawn only near the slot; each LOD, with what the station's kind builds
 // round it and the lamps, is one mesh made once. Until the models have loaded (or where ?models=classic) it answers null and the hand-coded drum is drawn (models.js).
-import { hdModel, planFor } from '../models/index.js';
+import { hdModel, planFor, loadHdModel } from '../models/index.js';
 import { stationExtras } from './models.js';
 import { drumLamps } from './drumlamps.js';
 
@@ -51,8 +51,8 @@ function inside(hang) {
   return a;
 }
 
-/** Past this distance (m) of the station the hangar is not drawn at all (it is seen only through the slot, a few pixels wide). */
-export const HANGAR_DRAW_M = 7000;
+/** Past this distance (m) of the station the hangar is not drawn at all (it is seen only through the slot, 3 pixels wide here; drum3: was 7 km, where the lit inside dropped out of a 6 pixel slot and made the biggest step of the fly-away). */
+export const HANGAR_DRAW_M = 16000;
 
 /**
  * What to draw of a station at a distance, as meshes of the models pass: [{ label, src, kind }] with a dither share where two LODs cross (t: the finer
@@ -70,3 +70,32 @@ export function stationParts(type, dm, focal, key, front, inside_) {
   return out;
 }
 export const resetDrumCache = () => cache.clear();
+
+/** A station nearer than this (km) has its built model loaded and its polygons made, before it can be drawn at all (it is a speck beyond 90 km, drawn as ever). */
+export const PRELOAD_KM = 600;
+const warm = new Map(); // type -> { state: 'loading' | 'ready' }
+/**
+ * Bring a station's built model in ahead of its first draw (the load of the hull's and hangar's modules, the polygons of its LODs made one a task so no frame holds a long one): a
+ * game that starts docked, or a flight that comes within PRELOAD_KM of a drum, never shows the hand-coded drum swapped for the built one. st: a station of the scene (type, c);
+ * cam: the eye ({ p } km), or null for "now": the save's own location. Safe to call every frame (it does its work once a type).
+ */
+export function preloadStation(st, cam = null) {
+  if (!st || (st.type && st.type !== 'drum' && !STATION_KINDS.has(st.type))) return null;
+  if (cam && st.c && Math.hypot(st.c[0] - cam.p[0], st.c[1] - cam.p[1], st.c[2] - cam.p[2]) > PRELOAD_KM) return null;
+  const type = st.type || 'drum';
+  let w = warm.get(type);
+  if (w) return w.promise;
+  w = { state: 'loading' };
+  warm.set(type, w);
+  const later = () => new Promise((ok) => setTimeout(ok, 0));
+  w.promise = Promise.all([loadHdModel('drum'), loadHdModel('drum-hangar')]).then(async ([hull, hang]) => {
+    if (!hull || !hang) { w.state = 'failed'; return null; }
+    for (const lod of [1, 2, 0]) { outside(type, lod, hull); await later(); }
+    inside(hang); await later();
+    w.state = 'ready';
+    return true;
+  }).catch(() => { w.state = 'failed'; return null; });
+  return w.promise;
+}
+/** Every station kind builds on the drum (stationtypes.js): they all draw the same built hull. */
+const STATION_KINDS = new Set(['drum', 'wheel', 'pylons', 'spire', 'orb', 'cylinder', 'rock', 'patchwork']);

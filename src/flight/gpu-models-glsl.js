@@ -229,6 +229,7 @@ void main() {
       tex = texIdx + lvl;
       shade = min(L_TEX_MAX, tone * k);
       uv = (aUV - org) / exp2(lvl); uvOrg = org / exp2(lvl);
+      mipN = -1.0; // (a station's plating: the fragment shader's detail layer, the half-texel grain that fades by the texel's size on the screen)
     }
   } else {
     // a model of models.js (a hull, a rover, a base, the Latchwing...)
@@ -353,7 +354,21 @@ void main() {
     } else tx = texel(e, ivec2(uvT)); // (the whole part toward zero, as the raster's | 0)
     if (floor(tx.a * 255.0 + 0.5) < 128.0) discard;
     float sh = floor((airA ? lamA : vSm.y > 0.5 ? vSm.x : vTex.y) * 256.0 + 0.5);
-    c = min(vec3(255.0), floor(floor(tx.rgb * 255.0 + 0.5) * sh / 256.0));
+    // the detail layer (drum3): a station's plating, close enough that a texel covers a few pixels, gets a half-texel grain (a tone a cell, a darker seam on some), fading out
+    // as the texel shrinks toward a pixel, by the same footprint that picks the mip: the finer than the atlas's meter is a fade and no cutoff
+    float grain = 1.0;
+    if (vTex.w < -0.5) {
+      float rho2 = max(length(dFdx(vUV)), length(dFdy(vUV)));
+      float amt = clamp((1.0 / max(rho2, 1e-4) - 1.5) * 0.5, 0.0, 1.0);
+      if (amt > 0.0) {
+        vec2 g0 = (vUV + vOrg) * exp2(vTex.z), g = g0 * 2.0, ig = floor(g), fg = g - ig, g4 = g0 * 4.0, ig4 = floor(g4);
+        float hh = fract(sin(dot(ig, vec2(12.9898, 78.233))) * 43758.5453), h4 = fract(sin(dot(ig4, vec2(39.3468, 11.135))) * 24634.6345);
+        float seam = step(min(min(fg.x, 1.0 - fg.x), min(fg.y, 1.0 - fg.y)), 0.07);
+        // two grains: the half texel (a tone a cell, a darker seam on some) and, where a texel covers six pixels or more, the quarter texel's finer tone
+        grain = 1.0 + amt * ((hh - 0.5) * 0.14 - seam * 0.10 * step(0.55, hh)) + clamp((1.0 / max(rho2, 1e-4) - 5.0) * 0.25, 0.0, 1.0) * (h4 - 0.5) * 0.10;
+      }
+    }
+    c = min(vec3(255.0), floor(floor(tx.rgb * 255.0 + 0.5) * (sh * grain) / 256.0));
   } else c = floor(clamp(airA ? vCol.rgb * lamA : vSm.y > 0.5 ? vCol.rgb * vSm.x : vCol.rgb, 0.0, 255.0));
   oC = vec4(c / 255.0, vFade > 0.0 ? vFade : 1.0); // (a faded creature is blended by the share in the alpha, with the depth left alone: its own draw)
   oZ = encode(vNear > 0.5 ? iz + 1000.0 : iz); // (the cockpit's depth is nearer than anything: the haze, the air and the depth of field leave it alone)

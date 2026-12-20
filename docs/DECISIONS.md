@@ -68,3 +68,22 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
     32-bit indices for a LOD of over 65,535 vertices). The card draws the hull by LOD at 90 px and 16 px (crossfaded) and the hangar only
     within 7 km and in front of the slot or inside; the processor draws the hand-coded chamfered cube.
   *Source: the owner, built by Claude.*
+- **Drum hull detail pass (drum3).** The owner asked for "drum hull detail": the hull is brought to the racers' bar, the approved shape and every collision and
+  gameplay number unchanged (a test and the drum2 tests hold them). Chosen, with the numbers:
+  - **Geometry:** LOD 0 is 141.8k triangles (was 33.5k), within the "up to 120k to 150k" the brief set, from `tools/blender/drumhull.py`: plates with thickness and
+    beveled edges in layers (large plate, a second layer, sub-panels, hatches, louvers, tanks, clamp sockets, vents, domes, floodlights), a heavy beveled girder on every edge of the
+    chamfered cube (56 runs, in segments with flanges and conduits) with corner nodes and RCS blocks, the front plate's deep rim, eight heavy buttresses, panel rings, the slot's
+    frame with pockets for the game's lamps, light housings and guidance bars, the back plate's reactor face with trusses, gantries, heat exchangers, an interface flange for the other
+    station kinds (attach point `mounts`) and a service port (`ports`). The twelve "corner facets" of the brief are the corner nodes at the junctions (the solid has no facets there:
+    it is 2 plates, 8 sides and 16 chamfers). The bed under a plate is only made where it can be seen (the seams and borders), which more than halved the area to texture.
+  - **Texture:** the LOD 0 atlas is 4096 square (was 2048); the average texel is 1.7 m over every surface (2.0 m before the unseen bed was dropped), denser on plate tops. The finer grain
+    comes from a **detail layer in the card's shader** (a half-texel and a quarter-texel grain, 0.85 m and 0.43 m, faded by the texel's size on the screen like the mips) rather than from more
+    unique atlases: eight 4096 atlases would have been 1 GB. The models' atlas on the card is 8192 square (256 MB) for it. Baked: occlusion, edge wear on every bevel, grime,
+    the name HALCYON and STN-07 stenciled large, plate numbers, chevrons. An invented name, no real brands.
+  - **LODs:** 1 and 2 are the big forms of the same geometry (14.5k and 0.6k triangles) with their atlases **baked from LOD 0** (a ray down each texel, read at the matching mip,
+    one shared palette). The fly-away measure (`docs/models/drum3/lod-flyaway.json`, `.svg`): the biggest step between two frames is **1.54 with the crossfade** (drum2: 10.8), 10.1 for a
+    hard switch at the same sizes (12.9). The hangar's drop-out at 7 km was the biggest step left, and is gone: it is drawn to 16 km (the slot is 3 px there).
+  - **Load:** `preloadStation()` fetches the models and makes every LOD's polygons, a task each, when the save starts at a station or a station is within 600 km of the eye, so the
+    hand-coded drum is not seen swapped. The module is 35.6 MB (was 9.9): the cost of a 4096 atlas as palette indexes in base64.
+  - **Pylons:** the pylon kind's tips stand 870 m past the front plate again (they had stopped at 170 m when everything moved back 350 m): `PYLON` in `stationtypes.js`, the reach 3.0 km.
+  *Source: the owner's request, built by Claude.*

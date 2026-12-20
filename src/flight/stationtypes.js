@@ -15,8 +15,12 @@
 import { hash, strHash } from '../render/gfx.js';
 
 const spokes = (x, r0, r1, n, w, a0 = Math.PI / 4) => Array.from({ length: n }, (_, k) => { const a = a0 + (k * Math.PI * 2) / n, c = Math.cos(a), s = Math.sin(a); return { k: 'cap', a: [x, r0 * c, r0 * s], b: [x, r1 * c, r1 * s], r: w }; });
-/** A pylon's curve, at an angle round the axis: [radius, x] points. */
-export const PYLON = [[2200, -250], [2380, 350], [2340, 1000], [2160, 1420]];
+/**
+ * A pylon's curve, at an angle round the axis: [radius, x] points, in the old drum's frame (EXTRAS_DX moves them back with the rear face). drum3: the three forward points
+ * keep the old drum's reach past the front plate (it stood at 550: the tips were 870 m past it; with the drum 350 m longer and the points moved back with it they stopped at 170),
+ * so they are 350 m further forward here, and the tips stand 870 m out from the new front plate again.
+ */
+export const PYLON = [[2200, -250], [2380, 1050], [2340, 1700], [2160, 2120]];
 const at = (a, r, x) => [x, r * Math.cos(a), r * Math.sin(a)];
 
 export const STATION_TYPES = {
@@ -27,7 +31,7 @@ export const STATION_TYPES = {
   },
   pylons: {
     name: 'Pylon ring station', text: 'A ring round the drum on six spokes, and three docking pylons curving forward from it, ships moored at their tips.',
-    reach: 2.8, solids: [{ k: 'torus', x: -250, R: 2200, r: 150 }, ...spokes(-250, 850, 2060, 6, 50, 0), ...[Math.PI / 2, Math.PI * 7 / 6, Math.PI * 11 / 6].flatMap((a) => PYLON.slice(1).map((p, i) => ({ k: 'cap', a: at(a, PYLON[i][0], PYLON[i][1]), b: at(a, p[0], p[1]), r: 80 })))],
+    reach: 3.0, solids: [{ k: 'torus', x: -250, R: 2200, r: 150 }, ...spokes(-250, 850, 2060, 6, 50, 0), ...[Math.PI / 2, Math.PI * 7 / 6, Math.PI * 11 / 6].flatMap((a) => PYLON.slice(1).map((p, i) => ({ k: 'cap', a: at(a, PYLON[i][0], PYLON[i][1]), b: at(a, p[0], p[1]), r: 80 })))],
   },
   spire: {
     name: 'Spire station', text: 'A long spine run back from the drum, three towers of decks along it and a crown of antennas at its end. Corridors for days.',
