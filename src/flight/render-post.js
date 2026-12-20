@@ -5,11 +5,11 @@
 // rover's rear view, say) it draws exactly as SpaceRenderer does. With RENDERER on GPU (o.post.gpu), the worlds the
 // graphics card can draw are drawn there (gpu-worlds.js), the same pixels, the rest here as ever. Kept apart from
 // render.js, which stays the drawing.
-import { SpaceRenderer, atmoOf, inClouds, coronaOf } from './render.js';
+import { SpaceRenderer, atmoOf, inClouds, coronaOf, airDepth } from './render.js';
 import { Raster, pack } from '../walk/raster.js';
 import { makeCanvas } from '../render/celestial.js';
 import { solid, groundUnder } from './world3d.js';
-import { gpuMade, gpuDevice, gpuFailed, frameState, gpuNearCloudWanted, gpuCloud3dSteps } from '../render/gpu/context.js';
+import { gpuMade, gpuDevice, gpuFailed, frameState, gpuNearCloudWanted, gpuCloud3dSteps, gpuCloudShadow } from '../render/gpu/context.js';
 import { frameOf } from '../render/gpu/frame.js';
 import { gpuCompose, BlendList } from '../render/gpu/compose-gl.js';
 import { gpuPost } from '../render/gpu/post-gl.js';
@@ -68,7 +68,9 @@ import { planGround, canDrawGround } from './gpu-ground.js';
 import { gpuGround } from './gpu-ground-draw.js';
 import { gpuUnder } from './gpu-under-draw.js';
 import { planUnder, UNDER_FLOATS } from './gpu-under.js';
-import { skyOf } from '../render/celestial.js';
+import { skyOf, rimOf, CLOUD_C } from '../render/celestial.js';
+import { lookOfAny } from '../render/looks.js';
+import { seaKOf } from './sea.js';
 import { groundGrids } from './ground.js';
 import { rotate, relief } from './world3d.js';
 import { typePalette, bodyTexture } from '../render/celestial.js';
@@ -641,13 +643,24 @@ export class GraphicsRenderer extends SpaceRenderer {
     let fx = null;
     if (this.fxOn(o)) {
       const cloudC = { body: c.body, tex: c.tex, eyeB: c.eyeB, fB: c.fB, rB: c.rB, uB: c.uB, Lb: c.Lb, overG: c.overG, cloudOff: ((c.body.spin * 0.35) / (Math.PI * 2)) * 384, clim: gpuNearCloudWanted() && gpuCloud3dSteps(o.post.cloud3d) > 0 && c.body.atmosphere !== 'none' ? climateOf(c.body) : null };
-      const cloud = !this.fxOn(o, 'clouds') ? false : cloudShadeField(cloudC, { W: R.w, H: R.h, focal: R.focal }, this.cloudBuf || (this.cloudBuf = new Uint8Array((CLOUD_NODES + 1) * (CLOUD_NODES_H + 1))));
-      fx = { cloud: cloud ? this.cloudBuf : null, lamps: this.fxOn(o, 'lamps') };
+      // (the layered weather on: the ground's shade is the sun's optical depth through all ten genera, drawn on the card this frame (gpu-sea-draw.js shadowField); else the coarse field below)
+      const cloudTex = this.fxOn(o, 'clouds') ? this.shadowOnCard(c, R, o) : null;
+      const cloud = !this.fxOn(o, 'clouds') || cloudTex ? false : cloudShadeField(cloudC, { W: R.w, H: R.h, focal: R.focal }, this.cloudBuf || (this.cloudBuf = new Uint8Array((CLOUD_NODES + 1) * (CLOUD_NODES_H + 1))));
+      fx = { cloud: cloud ? this.cloudBuf : null, cloudTex, lamps: this.fxOn(o, 'lamps') };
     }
     const run = { plan, view: { W: R.w, H: R.h, focal: R.focal }, origin, sink, fx, crisp: !!o.post.crisp, seamless: !!(o.post.crisp && o.post.seamless), seabed: !!(o.post.crisp && o.post.seabed), fill: !!(o.post.crisp && o.post.fill), c: { ...c, landC } };
     const ok = G.drawGround(R, run, o);
     this.stats.gpuGround = { ok, reason: ok ? '' : `the card failed: ${G.error || '?'}`, ms: +(performance.now() - t0).toFixed(2), ...(G.last || {}), px: R.w * R.h };
     return ok ? { tris: G.last.tris } : false;
+  }
+  /** The ground's cloud shade as a card texture (gpu-sea-draw.js shadowField), from the numbers groundOnCard has: null where the layered weather is off or there is nothing to shade (the coarse field serves). */
+  shadowOnCard(c, R, o) {
+    const G = gpuSea();
+    if (!G || !G.shade || !gpuCloudShadow() || !(o.post && o.post.gpu && o.post.sea) || !(c.atmo > 0) || !(gpuNearCloudWanted() && gpuCloud3dSteps(o.post.cloud3d) > 0) || !hasCloud(c.body, c.tex)) return null;
+    const body = c.body, L0 = lookOfAny(body.b);
+    const f = { body, eyeB: c.eyeB, fB: c.fB, rB: c.rB, uB: c.uB, Lb: c.Lb, mt: this.o.scene.mt ?? o.t ?? 0, tex: c.tex, atmo: c.atmo, skyC: skyOf(body.b), skyA: L0 && L0.skyK != null ? L0.skyK : c.atmo, airD: airDepth(body), limb: c.pal.limb || null, rimC: rimOf(body.b), cloudOff: ((body.spin * 0.35) / (Math.PI * 2)) * 384, CC: c.tex.cloudC || CLOUD_C, seaK: seaKOf(body) };
+    const eyeLen = Math.hypot(c.eyeB[0], c.eyeB[1], c.eyeB[2]), H = (eyeLen - body.R) * 1000;
+    return G.shadowField(R, f, { W: R.w, H: R.h, FOCAL: R.focal, scale: R.scale || 1 }, o, Math.max(0, H - c.overG * 1000));
   }
   /** The plan for a frame's ground (planGround's, and whether the card can draw it: canDrawGround): { ok, reason, plan }. c: render.js ground()'s numbers. */
   groundPlan(c) {
@@ -1002,6 +1015,8 @@ export class GraphicsRenderer extends SpaceRenderer {
     if (plan.nRocks) this.rocksDone = true;
     if (hp) { hp.drawn = true; this.leftovers.herds = (this.leftovers.herds || 0) + beasts.length; }
     if (cockpit) { this.cockpitDone = true; this.leftovers.cockpit = (this.leftovers.cockpit || 0) + cockpit.length; }
+    // (inside a cloud the cockpit's pixels, drawn after the clouds, are veiled toward the cloud behind them: gpu-sea-draw.js cockpitVeil)
+    if (cockpit) { const S = gpuSea(); if (S) S.cockpitVeil(R); }
     // (what the card can't draw: the far stations' specks, the creatures, the points of light: here, over it)
     for (const st of plan.cpuStations) this.station(o, st);
     for (const m of plan.cpu) this.model(m, o);

@@ -98,3 +98,11 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
     hand-coded drum is not seen swapped. The module is 35.6 MB (was 9.9): the cost of a 4096 atlas as palette indexes in base64.
   - **Pylons:** the pylon kind's tips stand 870 m past the front plate again (they had stopped at 170 m when everything moved back 350 m): `PYLON` in `stationtypes.js`, the reach 3.0 km.
   *Source: the owner's request, built by Claude.*
+
+## 2026-12-20: the clouds, polished (genus shapes, the ground's shade, speed)
+- **Own noise for the genera.** `wxN` is a hash on the lattice; the library's table noise (`c3n3`) stays for the old deck (`?cloudlayers=low` must stay exact) and the broad weather fields (so the places of the first gallery are the same places).
+- **The ground's shade is the card's, and the sea's function.** One function `c3SunLitG` (seven columns along the sun's ray; thin ice at a quarter of its depth) serves the sea's nodes and a new small R8 texture the ground reads as `uCloud`; the processor's 48 x 27 field is kept only as the fallback (`?cloudshadow=0`, the old deck, the sheet). It is on where the card's effects are (`raceFx`), as the old field was: on a software card pictures need `?gpufx=1`.
+- **Speed over the extra approaches.** Taps reuse the cover, LOW takes one tap and a smaller budget and 90 km, longer broad-field reuse. Not built: occupancy texture, quarter size, reprojection (jitter and ghosting on fast turns would show at 320 x 180). The targets are met at 50 and 10 km, missed by 5 to 10% (LOW) among clouds and on the ground. The target is a flat desktop game at 60 fps on a desktop GPU (the user dropped VR); the software card's numbers are relative only.
+- **The cockpit's fog** is a veil pass after the models' pass (pixels within 8 m, toward the cloud behind, up to 60%), HUD untouched.
+- **A nimbostratus's top is over the ground**, not the sea.
+  *Source: the owner's request, built by Claude.*

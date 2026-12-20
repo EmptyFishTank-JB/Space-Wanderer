@@ -1,0 +1,92 @@
+[
+ {
+  "field": {
+   "old": 0.887,
+   "new": 0.98,
+   "oldMin": 0.682,
+   "newMin": 0.475
+  },
+  "world": "earth1",
+  "genus": "nimbostratus",
+  "lat": -56.25,
+  "lon": 208.75000000000003,
+  "sun": 0.5715453421465728,
+  "groundLumaOld": 89.5,
+  "groundLumaNew": 88.5
+ },
+ {
+  "field": {
+   "old": 0.907,
+   "new": 0.983,
+   "oldMin": 0.753,
+   "newMin": 0.278
+  },
+  "world": "earth1",
+  "genus": "altostratus",
+  "lat": -63.75,
+  "lon": 183.75,
+  "sun": 0.46749167493224897,
+  "groundLumaOld": 98.9,
+  "groundLumaNew": 112.4
+ },
+ {
+  "field": {
+   "old": 1,
+   "new": 0.755,
+   "oldMin": 1,
+   "newMin": 0.278
+  },
+  "world": "earth1",
+  "genus": "cirrus and cirrostratus",
+  "lat": -63.75,
+  "lon": 178.75,
+  "sun": 0.45819406582464106,
+  "groundLumaOld": 111,
+  "groundLumaNew": 68.5
+ },
+ {
+  "field": {
+   "old": 0.938,
+   "new": 0.536,
+   "oldMin": 0.604,
+   "newMin": 0.278
+  },
+  "world": "earth1",
+  "genus": "cumulonimbus",
+  "lat": -43.75,
+  "lon": 141.25,
+  "sun": 0.45122109841398783,
+  "groundLumaOld": 84.2,
+  "groundLumaNew": 82.7
+ },
+ {
+  "field": {
+   "old": 0.679,
+   "new": 0.996,
+   "oldMin": 0.392,
+   "newMin": 0.278
+  },
+  "world": "earth1",
+  "genus": "cumulus",
+  "lat": 1.25,
+  "lon": 143.75,
+  "sun": 0.6217029583879512,
+  "groundLumaOld": 63,
+  "groundLumaNew": 80
+ },
+ {
+  "field": {
+   "old": 1,
+   "new": 0.723,
+   "oldMin": 1,
+   "newMin": 0.278
+  },
+  "world": "earth1",
+  "genus": "clear",
+  "lat": -63.75,
+  "lon": 146.25,
+  "sun": 0.3245516263498706,
+  "groundLumaOld": 94.8,
+  "groundLumaNew": 61.4
+ }
+]

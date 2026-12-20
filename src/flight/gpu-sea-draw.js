@@ -16,8 +16,9 @@ import { SEA_FLOATS, NODES, MAX_ANCHORS, COAST_LAYERS, BED, SH, SFLAG, packSea, 
 import { seaMaskOf } from './sea.js';
 import { SEA_FS_CLOUD3D } from './gpu-cloud3d-glsl.js';
 import { cloudFrame, packCloudBlock, layerState } from './gpu-cloud3d.js';
-import { SEA_FS_CLOUDL, SEA_FS_CLOUDL_UP, SEA_FS_WXDBG } from './gpu-cloud-layers-glsl.js';
+import { SEA_FS_CLOUDL, SEA_FS_CLOUDL_UP, SEA_FS_WXDBG, SEA_FS_SHADOW, SEA_FS_VEIL } from './gpu-cloud-layers-glsl.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
+import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
 import { OCEAN_FLOATS } from './gpu-ocean.js';
 import { gpuOceanReal as gpuOcean, SAMPLERS as OCEAN_SAMPLERS } from './gpu-ocean-draw.js';
 
@@ -71,9 +72,12 @@ export class GpuSea {
       this.cloudL = make(TRI_VS, SEA_FS_CLOUDL, 'cloud layers'); this.clScl = gl.getUniformLocation(this.cloudL, 'uScl'); this.clDbg = gl.getUniformLocation(this.cloudL, 'uDbg');
       this.cloudUp = make(TRI_VS, SEA_FS_CLOUDL_UP, 'cloud upsample'); this.clMode = gl.getUniformLocation(this.cloudUp, 'uMode');
       gl.useProgram(this.cloudUp); gl.uniform1i(gl.getUniformLocation(this.cloudUp, 'uBaseZ'), 1); gl.uniform1i(gl.getUniformLocation(this.cloudUp, 'uCh'), HALF_UNIT);
+      this.shade = make(TRI_VS, SEA_FS_SHADOW, 'cloud shadow'); this.shU = gl.getUniformLocation(this.shade, 'uGs');
+      this.veil = make(TRI_VS, SEA_FS_VEIL, 'cockpit veil');
+      gl.useProgram(this.veil); gl.uniform1i(gl.getUniformLocation(this.veil, 'uCh'), HALF_UNIT); gl.uniform1i(gl.getUniformLocation(this.veil, 'uZ'), HALF_UNIT - 1);
       layerState.ok = true;
-    } catch (e) { this.cloudL = null; this.cloudUp = null; layerState.ok = false; console.warn('The cloud layers shader would not build here: the old deck draws.', e); }
-    this.hf = null; this.dbg = null;
+    } catch (e) { this.cloudL = null; this.cloudUp = null; this.shade = null; this.veil = null; layerState.ok = false; console.warn('The cloud layers shader would not build here: the old deck draws.', e); }
+    this.hf = null; this.dbg = null; this.shTex = null; this.shFb = null;
     this.storm = make(TRI_VS, SEA_FS_STORM, 'storm');
     this.stormMode = gl.getUniformLocation(this.storm, 'uMode');
     this.vao = gl.createVertexArray();
@@ -210,6 +214,7 @@ export class GpuSea {
    * where the card is lost or anything failed (three in a row and the card's near sea is the processor's until a reload), for the processor to draw it instead.
    */
   drawSea(R, run, o) {
+    this.hfFresh = false;
     if (this.fails >= MAX_FAILS || this.dev.lost || this.dev.generation !== this.gen || this.gl.isContextLost()) return false;
     const F = frameOf(this.dev);
     try {
@@ -327,6 +332,96 @@ export class GpuSea {
     return 2;
   }
   /**
+   * The ground's shade under the clouds from the full weather volume (the sun's optical depth through all ten genera: SEA_FS_SHADOW), one small R8 texture a frame, drawn before the ground so its `uCloud`
+   * reads it (the ground and the sea darken by the same function). f: render.js's numbers (the sea pass's `sf`), groundH (m): the ground under the eye over the sea. Returns the texture, or null where the layered
+   * weather is not on or there is nothing to shade (the ground then keeps the old coarse field from gpu-clouds.js). Zero readbacks.
+   */
+  shadowField(R, f, view, o, groundH) {
+    if (!(this.shade && this.cloudL && layerState.ok && gpuCloudLayers()) || this.fails >= MAX_FAILS || this.dev.lost || this.dev.generation !== this.gen || this.gl.isContextLost()) return null;
+    const gl = this.gl;
+    try {
+      const OO = gpuOcean();
+      if (!OO) return null;
+      const Fc = cloudFrame(R, f, {});
+      const steps = Fc.clouds && Fc.atmo > 0 && gpuNearCloudWanted() ? gpuCloud3dSteps(o && o.post && o.post.cloud3d) : 0;
+      if (!steps || Fc.L[2] < -0.1) return null;
+      OO.slot({ tex: f.tex, b: f.body }, ++OO.stamp);
+      packCloudBlock(Fc, view, SH, SFLAG, this.seaBlock, steps, (gpuAerialWanted() && gpuShelfWanted() ? SFLAG.BALLAIR : 0) | SFLAG.C3D | (Fc.above ? SFLAG.NCLOUD : 0));
+      packSeaLib(Fc, view, this.libBlock);
+      gl.bindBuffer(gl.UNIFORM_BUFFER, this.uboSea); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.seaBlock);
+      gl.bindBuffer(gl.UNIFORM_BUFFER, this.uboLib); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.libBlock);
+      gl.bindBufferBase(gl.UNIFORM_BUFFER, 3, this.uboLib);
+      gl.bindBufferBase(gl.UNIFORM_BUFFER, 4, this.uboSea);
+      if (!this.shTex) {
+        gl.activeTexture(gl.TEXTURE0 + HALF_UNIT);
+        this.shTex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, this.shTex);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, CLOUD_NODES + 1, CLOUD_NODES_H + 1);
+        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+        gl.bindTexture(gl.TEXTURE_2D, null);
+        this.shFb = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.shFb);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.shTex, 0);
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('the cloud shadow\'s framebuffer is incomplete');
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.shFb);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+      gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(false);
+      gl.viewport(0, 0, CLOUD_NODES + 1, CLOUD_NODES_H + 1);
+      gl.useProgram(this.shade); gl.uniform4f(this.shU, groundH, CLOUD_NODES, CLOUD_NODES_H, 0);
+      gl.bindVertexArray(this.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindVertexArray(null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.depthMask(true);
+      return this.shTex;
+    } catch (e) {
+      this.error = String((e && e.message) || e);
+      if (++this.fails >= MAX_FAILS) console.warn('The cloud shadow pass failed three times in a row: the old coarse field serves until a reload.', e);
+      return null;
+    }
+  }
+  /** The last frame's ground shade read back (tools and tests only, never a frame): CLOUD_NODES + 1 by CLOUD_NODES_H + 1 bytes, 255 lit; null before the first. */
+  debugShadow() {
+    const gl = this.gl;
+    if (!this.shFb) return null;
+    const n = (CLOUD_NODES + 1) * (CLOUD_NODES_H + 1), rgba = new Uint8Array(n * 4), out = new Uint8Array(n);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.shFb);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    gl.readPixels(0, 0, CLOUD_NODES + 1, CLOUD_NODES_H + 1, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    for (let i = 0; i < n; i++) out[i] = rgba[i * 4];
+    return out;
+  }
+  /**
+   * The cockpit inside a cloud (SEA_FS_VEIL): after the models' pass, the pixels within 8 m of the eye are veiled toward the cloud's color behind them by the cloud's nearness. Only where the layered march drew
+   * this frame (its half-size targets are this frame's); one draw, no readback. True where it drew.
+   */
+  cockpitVeil(R) {
+    if (!this.veil || !this.hfFresh || !this.hf || this.fails >= MAX_FAILS || this.dev.lost || this.dev.generation !== this.gen || this.gl.isContextLost()) return false;
+    this.hfFresh = false;
+    const gl = this.gl, Fr = frameOf(this.dev), W = Fr.w, H = Fr.h;
+    try {
+      const box = [0, 0, W - 1, H - 1];
+      Fr.begin(box, { c: OCEAN_SAMPLERS.uBase, z: OCEAN_SAMPLERS.uBaseZ }, R);
+      gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
+      gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
+      gl.activeTexture(gl.TEXTURE0 + HALF_UNIT); gl.bindTexture(gl.TEXTURE_2D, this.hf.c);
+      gl.activeTexture(gl.TEXTURE0 + HALF_UNIT - 1); gl.bindTexture(gl.TEXTURE_2D, this.hf.z);
+      gl.useProgram(this.veil); gl.bindVertexArray(this.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindVertexArray(null);
+      gl.disable(gl.BLEND); gl.depthMask(true);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+      gl.activeTexture(gl.TEXTURE0 + HALF_UNIT); gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.activeTexture(gl.TEXTURE0 + HALF_UNIT - 1); gl.bindTexture(gl.TEXTURE_2D, null);
+      Fr.commit();
+      if (gl.isContextLost()) return false;
+      return Fr.end(R, box);
+    } catch (e) { this.error = String((e && e.message) || e); return false; }
+  }
+  /**
    * The weather field read out (tools and tests only, never a frame): the covers over a lat/lon box (deg), nx by ny cells, at a sun height, from the last frame's blocks and maps. Returns a Float32Array of
    * nx * ny * 16: per cell four packets of four: (cirrus, cirrostratus, altostratus, nimbostratus), (altocumulus, cirrocumulus, cumulonimbus, cumulus), (system, humidity, instability, terrain m), (map cover, stratus share, lift, lee).
    */
@@ -420,6 +515,7 @@ export class GpuSea {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     gl.bindTexture(gl.TEXTURE_2D, null);
+    this.hfFresh = true; // (the march's targets are this frame's: the cockpit's veil may read them)
     return 3;
   }
   /**
@@ -427,6 +523,7 @@ export class GpuSea {
    * with R untouched, where the card is lost or fails (the processor's frame has no clouds below the handoff there: the ball's sheet only), or where there is nothing to draw (the budget is 0).
    */
   drawClouds(R, run, o) {
+    this.hfFresh = false;
     if (this.fails >= MAX_FAILS || this.dev.lost || this.dev.generation !== this.gen || this.gl.isContextLost() || !this.cloud3d) return false;
     const F = frameOf(this.dev);
     try {
