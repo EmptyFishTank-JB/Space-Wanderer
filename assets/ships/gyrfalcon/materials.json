@@ -1,0 +1,245 @@
+{
+ "format": "gyrfalcon-materials",
+ "version": 1,
+ "materials": {
+  "BedBlanket": {
+   "color": "#596c79",
+   "metallic": 0.0,
+   "roughness": 0.95
+  },
+  "BedLinen": {
+   "color": "#bcbcb6",
+   "metallic": 0.0,
+   "roughness": 0.9
+  },
+  "BrushedSteel": {
+   "color": "#a2a4a7",
+   "metallic": 0.85,
+   "roughness": 0.28
+  },
+  "CabinDark": {
+   "color": "#3a3d40",
+   "metallic": 0.3,
+   "roughness": 0.45
+  },
+  "CabinFloor": {
+   "color": "#5b5e61",
+   "metallic": 0.55,
+   "roughness": 0.36
+  },
+  "CabinFloorDark": {
+   "color": "#525558",
+   "metallic": 0.55,
+   "roughness": 0.42
+  },
+  "CabinGrey": {
+   "color": "#717377",
+   "metallic": 0.25,
+   "roughness": 0.4
+  },
+  "CabinLight": {
+   "color": "#fffaf1",
+   "emissive": true
+  },
+  "CabinLightCool": {
+   "color": "#a0edff",
+   "emissive": true
+  },
+  "CabinRubber": {
+   "color": "#242427",
+   "metallic": 0.0,
+   "roughness": 0.7
+  },
+  "CabinWhite": {
+   "color": "#afb0af",
+   "metallic": 0.1,
+   "roughness": 0.4
+  },
+  "CableRust": {
+   "color": "#8b5230",
+   "metallic": 0.0,
+   "roughness": 0.55
+  },
+  "CrateGreen": {
+   "color": "#4b523f",
+   "metallic": 0.0,
+   "roughness": 0.7
+  },
+  "EngineGlow": {
+   "color": "#95ddff",
+   "emissive": true
+  },
+  "GunMetal": {
+   "color": "#4d5054",
+   "metallic": 0.6,
+   "roughness": 0.42
+  },
+  "HandrailAmber": {
+   "color": "#ce9335",
+   "metallic": 0.05,
+   "roughness": 0.4
+  },
+  "HullDark": {
+   "color": "#34363a",
+   "metallic": 0.3,
+   "roughness": 0.5
+  },
+  "HullGrey": {
+   "color": "#63666b",
+   "metallic": 0.2,
+   "roughness": 0.48
+  },
+  "HullGreyPale": {
+   "color": "#71757b",
+   "metallic": 0.2,
+   "roughness": 0.48
+  },
+  "HullPale": {
+   "color": "#aaaaa8",
+   "metallic": 0.05,
+   "roughness": 0.5
+  },
+  "HullWhite": {
+   "color": "#bfbfbc",
+   "metallic": 0.05,
+   "roughness": 0.5
+  },
+  "InkDark": {
+   "color": "#303235",
+   "metallic": 0.0,
+   "roughness": 0.7
+  },
+  "InkPale": {
+   "color": "#c4c4bf",
+   "metallic": 0.0,
+   "roughness": 0.7
+  },
+  "InteriorWarm": {
+   "color": "#ffddad",
+   "emissive": true
+  },
+  "KeyAmber": {
+   "color": "#f9ad50",
+   "emissive": true
+  },
+  "KeyGreen": {
+   "color": "#61e1a2",
+   "emissive": true
+  },
+  "KeyRed": {
+   "color": "#f35938",
+   "emissive": true
+  },
+  "LampAmber": {
+   "color": "#ffbc61",
+   "emissive": true
+  },
+  "LampRed": {
+   "color": "#ff5938",
+   "emissive": true
+  },
+  "LampWhite": {
+   "color": "#fffcf1",
+   "emissive": true
+  },
+  "MarkAmber": {
+   "color": "#bc8d4d",
+   "metallic": 0.05,
+   "roughness": 0.55
+  },
+  "Metal": {
+   "color": "#9b9ea2",
+   "metallic": 0.8,
+   "roughness": 0.35
+  },
+  "Mirror": {
+   "color": "#e1e5e7",
+   "metallic": 1.0,
+   "roughness": 0.04
+  },
+  "NozzleGlow": {
+   "color": "#59addd",
+   "emissive": true
+  },
+  "PanelLine": {
+   "color": "#525457",
+   "metallic": 0.1,
+   "roughness": 0.7
+  },
+  "Porcelain": {
+   "color": "#ced0ce",
+   "metallic": 0.0,
+   "roughness": 0.18
+  },
+  "ReactorBeam": {
+   "color": "#61cbff",
+   "emissive": true,
+   "alpha": 0.22,
+   "doubleSided": true
+  },
+  "ReactorGlow": {
+   "color": "#59ceff",
+   "emissive": true
+  },
+  "ReactorGlowSoft": {
+   "color": "#50b3ed",
+   "emissive": true
+  },
+  "Rubber": {
+   "color": "#2d2e30",
+   "metallic": 0.0,
+   "roughness": 0.85
+  },
+  "SafetyRed": {
+   "color": "#ad3027",
+   "metallic": 0.0,
+   "roughness": 0.4
+  },
+  "ScreenDark": {
+   "color": "#0d272f",
+   "metallic": 0.0,
+   "roughness": 0.18
+  },
+  "ScreenDim": {
+   "color": "#38a2bc",
+   "emissive": true
+  },
+  "ScreenFill": {
+   "color": "#27768e",
+   "emissive": true
+  },
+  "ScreenLine": {
+   "color": "#65ddf6",
+   "emissive": true
+  },
+  "SeatBlue": {
+   "color": "#293740",
+   "metallic": 0.0,
+   "roughness": 0.6
+  },
+  "SeatGrey": {
+   "color": "#454649",
+   "metallic": 0.0,
+   "roughness": 0.65
+  },
+  "ShipGlass": {
+   "color": "#303f45",
+   "metallic": 0.0,
+   "roughness": 0.04,
+   "alpha": 0.38,
+   "doubleSided": true
+  },
+  "ShowerGlass": {
+   "color": "#c4dadf",
+   "metallic": 0.0,
+   "roughness": 0.05,
+   "alpha": 0.18,
+   "doubleSided": true
+  },
+  "Void": {
+   "color": "#121316",
+   "metallic": 0.0,
+   "roughness": 0.9
+  }
+ }
+}
