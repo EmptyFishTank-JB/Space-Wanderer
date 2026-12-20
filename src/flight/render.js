@@ -469,6 +469,7 @@ export class SpaceRenderer {
     tm('things', t0);
     if (o.spots && o.spots.length) { t0 = performance.now(); this.spotlight(o); tm('lights', t0); }
     t0 = performance.now(); this.halos(o); tm('halos', t0);
+    this.underOver(o, near); // (an eye under a world's sea: the water between it and what is drawn, the card's alone, gpu-under.js)
     if (this.airFrame) {
       // in a giant's air: everything drawn so far (the ships, the aerostats, the fauna, your own hull) fogged by the air
       // between it and the eye, then the cockpit you look out of
@@ -1831,6 +1832,8 @@ export class SpaceRenderer {
   cloudsOnCard() { return false; }
   /** The near sea on the graphics card: false here (the processor's SeaPass draws it); render-post.js's renderer draws it there where it can. */
   seaOnCard() { return false; }
+  /** The underwater view (gpu-under.js): the card's alone, nothing here. */
+  underOver() {}
 
   /**
    * Close to the ground: boulders and stones, and on a living world plants and grazing herds, scattered on

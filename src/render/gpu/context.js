@@ -93,6 +93,14 @@ export function gpuCrispWanted(r, search = (typeof location !== 'undefined' && l
 export function gpuSeamlessWanted(r, search = (typeof location !== 'undefined' && location.search) || '') {
   return gpuCrispWanted(r, search) && !/[?&]seamless=0\b/.test(search || '');
 }
+/** Whether the near ground continues under the sea as a real seabed (gpu-ground.js crispVerts, the underwater pass gpu-under.js, world3d.js bedDepthM): unless ?seabed=0 asks for the old shore-only sink (the pictures' "before"). */
+export function gpuSeabedWanted(r, search = (typeof location !== 'undefined' && location.search) || '') {
+  return gpuCrispWanted(r, search) && !/[?&]seabed=0\b/.test(search || '');
+}
+/** Whether faces the star does not reach get the sky's fill and the bare rock its strata (gpu-ground-glsl.js crispTint): unless ?nearfill=0 asks for the old look (a face turned from the star was the starlight floor, black). */
+export function gpuFillWanted(r, search = (typeof location !== 'undefined' && location.search) || '') {
+  return gpuCrispWanted(r, search) && !/[?&]nearfill=0\b/.test(search || '');
+}
 /** Whether the crisp near ground takes the ball's aerial perspective and light (aerial-glsl.js: the handoff from the ball at 300 km shows no step): unless ?nearair=0 asks for the mesh's own haze (the handoff pictures' "before"). */
 export function gpuAerialWanted(search = (typeof location !== 'undefined' && location.search) || '') {
   return !/[?&]nearair=0\b/.test(search || '');

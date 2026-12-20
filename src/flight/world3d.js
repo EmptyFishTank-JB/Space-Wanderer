@@ -14,7 +14,7 @@ import { starById } from '../space/galaxy.js';
 import { hash, strHash, fbm3, noise3 } from '../render/gfx.js';
 import { rockOf, rockHeight } from './rocks.js';
 import { bodyTexture, TEX_W, TEX_H, craterSpots } from '../render/celestial.js';
-import { coastDry, coastBedAt } from './coast.js';
+import { coastDry, coastBedAt, coastBedXY, coastPlateau, hasCoast, bodyToCoast, DAMIAN_COAST } from './coast.js';
 import { oceanSite } from './oceanstation.js';
 import { cityRadiusKm } from '../city/gen.js';
 import { riverAt, terrainFor, terrainUnit } from './terrain.js';
@@ -314,6 +314,65 @@ export function relief(body, n) { return reliefOver(body, n, body.flats); }
  * VISUAL ONLY (the near ground on the card sinks a shore's water side to this, so the coast is the contour of the real terrain across a cell); collision never reads it.
  */
 export function seaBedAt(body, n) { return body.seas && body.type !== 'water_world' && terrainOf(body) ? rawRelief(body, n) : null; }
+/**
+ * THE SEABED (card only, for what swims: the sea's floor under the water everywhere, in meters under the sea's level). relief() holds the sea flat at its level, so ships and rovers treat the
+ * sea as they always did (the floating and landing rules); this is the solid ground UNDER it, which the near mesh draws below the surface and a future submarine drives or collides on.
+ *   - a world with plates: the terrain's own ground below its level (seaBedAt), the continental shelves, slopes, abyssal plains, ridges and trenches the plates make, to a few km on a big world;
+ *   - a water world: no plates, so a floor made here (a swell of the plain, mid-ocean ridges, trenches, hills), kilometers deep and scaled to the world's relief; Damian's coast keeps its own shelf
+ *     (coast.js) and falls away from the reef's edge over 60 km to the deep;
+ *   - any other sea (a world drawn from a map): a shelf by the distance to the nearest land, falling to the deep plain.
+ * Null where the ground is dry (or the world has no sea).
+ */
+export function bedDepthM(body, n, wet = false) {
+  if (!body.seas || !(wet || wetAt(body, n))) return null;
+  let d;
+  if (body.type === 'water_world') d = waterWorldBedM(body, n);
+  else { const b = seaBedAt(body, n); d = b != null ? -b * 1000 : shelfBedM(body, n); }
+  return Math.max(1.5, Math.min(14000, d));
+}
+/** The solid ground's height (km over the world's radius; under the sea below zero): what a submarine drives on. Where it is dry, relief(); the two agree on land. */
+export function floorAt(body, n) { const d = bedDepthM(body, n); return d == null ? relief(body, n) : -d / 1000; }
+/** The ground under a world point (groundUnder's): { body, n, floor (km, under the sea below zero), depth (m of water over the floor under the point, 0 on land), alt (km above the floor) }. */
+export function floorUnder(scene, p) {
+  const g = groundUnder(scene, p);
+  if (!g) return null;
+  const nb = toBody(g.body, g.n), fl = floorAt(g.body, nb), d = bedDepthM(g.body, nb);
+  return { body: g.body, n: g.n, floor: fl, depth: d == null ? 0 : d, alt: v3.len(v3.sub(p, g.body.c)) - g.body.R - fl };
+}
+/** The deep plain's mean depth on a world (m): a fraction of its relief and a base, so a big world's ocean is deeper than a small one's. */
+export const abyssM = (body) => Math.max(1500, Math.min(5200, 1200 + 0.38 * (body.relief || 3) * 1000));
+/** The plain's own depth at a point (m): a swell, mid-ocean ridges lifting it, trenches cutting it, hills and a bump. */
+function deepBedM(body, n) {
+  const s = body.seed || 1, [x, y, z] = n, A = abyssM(body);
+  const big = fbm3(x * 2.2 + 4, y * 2.2, z * 2.2 - 3, s + 31, 4) - 0.5;
+  const ridge = (1 - Math.abs(fbm3(x * 5 + 9, y * 5, z * 5 + 1, s + 33, 3) * 2 - 1)) ** 3;
+  const trench = (1 - Math.abs(fbm3(x * 9 - 5, y * 9 + 2, z * 9, s + 35, 3) * 2 - 1)) ** 14;
+  const hills = fbm3(x * 220, y * 220, z * 220, s + 37, 3) - 0.5, bump = noise3(x * 4000, y * 4000, z * 4000, s + 39) - 0.5;
+  return Math.max(0.25 * A, Math.min(1.9 * A, A * (0.95 + 0.5 * big) - 0.38 * A * ridge + 0.55 * A * trench + A * 0.07 * hills + 40 * bump));
+}
+function waterWorldBedM(body, n) {
+  const deep = deepBedM(body, n);
+  if (!hasCoast(body)) return deep;
+  const xy = bodyToCoast(body, n);
+  if (!xy) return deep;
+  const { outer } = DAMIAN_COAST, pl = coastPlateau(body), r = Math.max(Math.abs(xy[0]), Math.abs(xy[1]));
+  if (r < outer) return -coastBedXY(xy[0], xy[1], pl);
+  const t = Math.min(1, (r - outer) / 60000), w = t * t * (3 - 2 * t); // (the shelf's edge: down to the plain over 60 km)
+  return pl + (deep - pl) * w;
+}
+/** A sea with no plates, by its shore: the distance to the nearest land (eight ways, seven reaches) gives a shelf (a few meters at the beach to ~130 m at 18 km), then a slope to the plain by 80 km. */
+function shelfBedM(body, n) {
+  const e = v3.norm(v3.cross(Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], n)), f = v3.cross(n, e);
+  let dkm = 100;
+  scan: for (const r of [0.4, 1, 2.5, 6, 14, 30, 60]) {
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2, q = v3.norm(v3.add(n, v3.mul(v3.add(v3.mul(e, Math.cos(a)), v3.mul(f, Math.sin(a))), r / body.R)));
+      if (!wetAt(body, q)) { dkm = r * 0.75; break scan; }
+    }
+  }
+  const shelf = 3 + 125 * Math.min(1, dkm / 18) ** 0.7, t = Math.max(0, Math.min(1, (dkm - 18) / 62)), w = t * t * (3 - 2 * t);
+  return shelf + (deepBedM(body, n) - shelf) * w;
+}
 /** The ground's height with only the given flats leveled in (a settlement's own height is taken over the ones laid before it). */
 function reliefOver(body, n, flats) {
   if (!body.relief) return 0;
