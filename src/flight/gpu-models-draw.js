@@ -11,8 +11,9 @@
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk } from '../render/gpu/context.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
+import { diag, diagEvent } from '../render/gpu/diagnostics.js';
 import { MODELS_VS, MODELS_FS } from './gpu-models-glsl.js';
-import { ModelStore, COST, bakeDynamic, ROW, VERT, SKIN_BLOCK, planScene, MODE, packInstance, instAt } from './gpu-models.js';
+import { ModelStore, atlasSizeFor, COST, bakeDynamic, ROW, VERT, SKIN_BLOCK, planScene, MODE, packInstance, instAt } from './gpu-models.js';
 
 /** The shaders' samplers and the units they're bound to. */
 export const SAMPLERS = { uPoly: 0, uInst: 1, uAtlas: 2, uRects: 3, uBaseZ: 4, uCorner: 5, uSkin: 6 };
@@ -44,12 +45,29 @@ export class GpuModels {
     gl.useProgram(p);
     for (const [name, unit] of Object.entries({ ...SAMPLERS, ...AIR_SAMPLERS })) gl.uniform1i(gl.getUniformLocation(p, name), unit);
     this.u = Object.fromEntries(['uView', 'uPhA', 'uPhB', 'uMod', 'uT', 'uBase', 'uDyn', 'uSkin0', 'uFilter', 'uU', 'uQE', 'uAL'].map((n) => [n, gl.getUniformLocation(p, n)]));
-    this.store = new ModelStore();
+    // the atlas is allocated here, in the warm-up (not at the first model drawn, in the middle of a frame): as big as the card's MAX_TEXTURE_SIZE and its memory allow
+    const nav = typeof navigator !== 'undefined' ? navigator : {};
+    let size = atlasSizeFor(gl.getParameter(gl.MAX_TEXTURE_SIZE), nav.deviceMemory || 0, typeof location !== 'undefined' ? location.search : '');
+    for (;;) {
+      const t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.getError();
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, size, size);
+      const err = gl.getError();
+      if (!err) { this.atlas = t; break; }
+      gl.deleteTexture(t);
+      diagEvent(`the models' atlas of ${size} x ${size} could not be allocated (GL error 0x${err.toString(16)})`);
+      if (size <= 2048 || gl.isContextLost()) throw new Error(`the models' atlas could not be allocated (GL error 0x${err.toString(16)})`);
+      size >>= 1;
+    }
+    diag.atlas = { size, bytesMB: Math.round(size * size * 4 / 1048576), maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE) };
+    diagEvent(`the models' atlas: ${size} x ${size} (${diag.atlas.bytesMB} MB)`);
+    this.store = new ModelStore(undefined, size);
     this.meshes = new Map(); // a mesh's id -> { version, vao, vbo, tex }
     this.inst = null; this.instRows = 0;
     this.skinTex = null; this.skinRows = 0; // (the posed creatures' blocks, gpu-skin.js)
     this.dyn = null;
-    this.atlas = null; this.atlasSent = 0; this.rects = null;
+    this.atlasSent = 0; this.rects = null; // (this.atlas: made above)
     /** What the last frame did: meshes uploaded, instances, polygons, posed polygons. */
     this.last = { uploads: 0, instances: 0, dyn: 0, bytes: 0, draws: 0 };
     this.uploads = { meshes: 0, atlas: 0, bytes: 0 };
@@ -101,10 +119,8 @@ export class GpuModels {
   /** The atlas's new textures up, and its rectangle table. */
   sendAtlas() {
     const gl = this.gl, A = this.store.atlas;
-    if (!this.atlas) {
-      this.atlas = gl.createTexture();
+    if (!this.rects) {
       gl.bindTexture(gl.TEXTURE_2D, this.atlas);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, A.size, A.size);
       this.nearest(gl.TEXTURE_2D);
       this.rects = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, this.rects);

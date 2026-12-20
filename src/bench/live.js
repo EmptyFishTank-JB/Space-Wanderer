@@ -27,6 +27,7 @@ import { systemName } from '../space/galaxy.js';
 import { hex, rect } from '../render/gfx.js';
 import { gfxAll, presetOf, live as gfxLive } from '../render/graphics.js';
 import { gpuDevice } from '../render/gpu/context.js';
+import { gpuDiagnosticsShort } from '../render/gpu/diagnostics.js';
 import * as UI from '../render/ui.js';
 
 const D2R = Math.PI / 180;
@@ -198,6 +199,7 @@ function machine(platform, env = globalThis) {
     runtime: platform && platform.name === 'electron' ? 'electron' : 'browser', os: (nav.userAgentData && nav.userAgentData.platform) || nav.platform || '', userAgent: nav.userAgent || '',
     renderer, vendor, glVersion, screen: { w: scr.width || 0, h: scr.height || 0, dpr }, canvas: { w: cv ? cv.width : 0, h: cv ? cv.height : 0 }, renderScale: gfxLive.scale, fullscreen: !!(platform && platform.isFullscreen && platform.isFullscreen()), hz: Math.round(gfxLive.hz || 0),
     gpuPath: gfxLive.renderer && gfxLive.renderer.path === 'gpu' ? 'gpu' : 'software',
+    gpuDiag: (() => { try { return gpuDiagnosticsShort(env); } catch { return null; } })(),
   };
 }
 async function buildInfo(env = globalThis) {

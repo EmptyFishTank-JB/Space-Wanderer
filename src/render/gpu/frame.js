@@ -45,8 +45,25 @@ vec4 zEncode(float z) { return vec4(z, 0.0, 0.0, 1.0); }`;
   return `float zDecode(vec4 t) { uvec4 b = uvec4(t * 255.0 + 0.5); return uintBitsToFloat(b.x | (b.y << 8u) | (b.z << 16u) | (b.w << 24u)); }
 vec4 zEncode(float z) { uint u = floatBitsToUint(z); return vec4(float(u & 255u), float((u >> 8u) & 255u), float((u >> 16u) & 255u), float(u >> 24u)) / 255.0; }`;
 }
-/** A shader's source with the depth snippet put where it has the placeholder. */
-export const withZ = (src, mode) => src.split(Z_PLACEHOLDER).join(zGlsl(mode));
+/**
+ * Loops the compiler cannot unroll (a fragment shader's `for (int i = a; i < N; i++)` becomes `i < N + uNoUnroll`, the uniform never set, so always 0). On Windows ANGLE turns GLSL into HLSL
+ * and Microsoft's FXC unrolls a loop with a constant count, and unrolls the ones inside it: the cloud march (steps x light taps x genera), the sea's 7 x 7 wave grid and 120-step march
+ * come out as hundreds of thousands of instructions and take minutes to build (the freeze on switching RENDERER to GPU). With a count it can't see, FXC keeps the loop as a loop. The result
+ * is the same (the bound is the same), no loop has a texture() with an implicit derivative in it (tests/gpu-shader-build.test.mjs checks), and ?unroll=1 gives the sources as written (a comparison).
+ */
+export const NO_UNROLL_UNIFORM = 'uniform highp int uNoUnroll;';
+const LOOP_RE = /for\s*\(\s*int\s+(\w+)\s*=\s*([^;{}]+?);\s*\1\s*(<=|<)\s*([^;{}&|?!=<>]+?)\s*;/g;
+export function noUnroll(src) {
+  if (/\bgl_Position\b/.test(src) || src.includes(NO_UNROLL_UNIFORM)) return src; // (a vertex shader's loops are small; and never twice)
+  let n = 0;
+  const out = src.replace(LOOP_RE, (m, v, a, op, b) => { n++; return `for (int ${v} = ${a}; ${v} ${op} (${b}) + uNoUnroll;`; });
+  if (!n) return src;
+  const at = src.indexOf('\n', src.indexOf('#version'));
+  return at < 0 ? src : out.slice(0, at + 1) + NO_UNROLL_UNIFORM + '\n' + out.slice(at + 1);
+}
+const UNROLL_ASKED = () => typeof location !== 'undefined' && /[?&]unroll=1\b/.test(location.search || '');
+/** A shader's source with the depth snippet put where it has the placeholder (and its loops made un-unrollable: noUnroll). */
+export const withZ = (src, mode) => { const z = src.split(Z_PLACEHOLDER).join(zGlsl(mode)); return UNROLL_ASKED() ? z : noUnroll(z); };
 
 /** The mode a card takes: 'float' where it renders to float textures and the page address doesn't ask for 'bytes' (?gpuz=bytes, a test). */
 export function zModeFor(gl, search = '') {

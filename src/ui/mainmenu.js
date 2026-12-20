@@ -81,7 +81,9 @@ export const SAVEDATA = [
 export const SCENES_ITEM = { id: 'scenes', label: 'MENU SCENES', desc: `PICK THE MENU'S BACKDROP: ${MENU_SCENES.length} SCENES` };
 /** The in-game benchmark (src/bench/): runs in the game itself, on the player's own settings, and writes a report. Also a row on the VIDEO screen. */
 export const BENCH_ITEM = { id: 'benchRun', label: 'RUN BENCHMARK', desc: 'A 2 MINUTE TOUR ON YOUR SETTINGS, A REPORT FILE' };
-export const DEVELOPER = [...DEV_PAGES.map((p) => ({ id: p.id, label: p.label, url: p.url })), BENCH_ITEM, SCENES_ITEM, { id: 'back', label: 'BACK' }];
+/** The GPU diagnostics file (src/render/gpu/diagnostics.js): the card's limits and extensions and each shader's build time on this machine, saved like the benchmark's report, for a player to send. */
+export const DIAG_ITEM = { id: 'gpuDiag', label: 'GPU DIAGNOSTICS', desc: 'SAVE A FILE: THE CARD, ITS LIMITS, EACH SHADER\'S BUILD TIME. SEND IT' };
+export const DEVELOPER = [...DEV_PAGES.map((p) => ({ id: p.id, label: p.label, url: p.url })), BENCH_ITEM, DIAG_ITEM, SCENES_ITEM, { id: 'back', label: 'BACK' }];
 /** The scene list's items: each scene numbered, the one showing marked, then BACK (cur: the showing scene's index). */
 export const sceneItems = (cur = -1) => [...MENU_SCENES.map((s, i) => ({ id: `scene:${i}`, label: `${String(i + 1).padStart(2, '0')} ${s.label}${i === cur ? ' <' : ''}` })), { id: 'back', label: 'BACK' }];
 /** The id of a scene item ('scene:7') as the scene's index, or null. */

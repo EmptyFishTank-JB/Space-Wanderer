@@ -37,6 +37,7 @@ test('in no preset: applying one leaves the renderer as it was, and the renderer
 test('picked and kept under the settings\' key, read back on the next visit; a value it does not take refused', async () => {
   assert.equal(G.setGfx('renderer', 'gpu'), 'gpu');
   assert.equal(JSON.parse(store.get('space-wanderer.graphics')).renderer, 'gpu');
+  store.delete('space-wanderer.gpuGuard'); // (choosing GPU arms the GPU guard until 180 frames are drawn; a visit after those frames, not after a freeze, is what this reads back)
   const G2 = await import('../src/render/graphics.js?visit=2');
   assert.equal(G2.gfx('renderer'), 'gpu');
   assert.equal(G.setGfx('renderer', 'auto'), 'gpu', 'no AUTO (yet)');

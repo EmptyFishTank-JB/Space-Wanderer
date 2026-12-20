@@ -4567,6 +4567,34 @@ Every push to `main` makes an unsigned Windows build (`.github/workflows/windows
 download `space-wanderer-windows-<short sha>` (kept 14 days), unzip it, run `Space Wanderer.exe`. **Windows SmartScreen will warn** because the build is unsigned: **More info**, then **Run anyway**. Steam is off in this build
 (no Steam SDK or app ID needed). Details in `electron/README.md`.
 
+## The GPU warm-up and the watchdogs
+
+Switching RENDERER to GPU on a real card used to build every program of the graphics layer at once, in one frame, on the page's main thread, and try each with a draw and a read-back; on Windows (ANGLE's Direct3D 11,
+Microsoft's FXC) that froze the game, and because the choice is saved the next start hung too. Now (`src/render/gpu/context.js`):
+
+- **A step a frame.** `onWarm(fn, label)` warmers run one step a frame, in the order they were registered; a generator warmer gives the frame back at each `yield` (the sea's polls its builds). While it runs
+  `gpuDecide` answers `{ path: 'software', reason: 'preparing', warming: { done, total, label } }`: the processor draws, the options' RENDERER note says `PREPARING THE GPU SHADERS, 4 OF 15 (SEA)`, and the game's
+  toast and a status line say it too (`docs/gpu-warmup/preparing.png`). The GPU takes over when the last step is done. Only the game stages it (`gpuDecide(setting, search, true)`) and only on a card that is not a
+  software one; a software card standing in, the dev pages and parity tools, and `?warm=sync` build it all at once as they did. `?warm=staged` stages it on a software card too (to see it).
+- **Programs built side by side.** `src/render/gpu/shader-build.js`: `kickProgram` compiles and links without asking, `programsReady` polls `KHR_parallel_shader_compile`'s `COMPLETION_STATUS_KHR`, `finishProgram`
+  asks for the result when it is there. The near sea's eleven programs (the biggest shaders) go through it; the others are small and build in their own step.
+- **Loops the Direct3D compiler cannot unroll.** `withZ` (`src/render/gpu/frame.js`) rewrites each fragment shader's counted loop `for (int i = a; i < N; i++)` to `i < (N) + uNoUnroll`, a uniform never set (so 0): the same
+  loop, but FXC cannot see its count and keeps it a loop (it unrolls the cloud march's 150 steps with their taps and the sea's 7 x 7 grid into minutes of building). Loops with `&&` in the condition, down-counts and vertex
+  shaders are left alone; `tests/gpu-no-unroll.test.mjs` checks that no loop in any shader holds a `texture()` or derivative (those must unroll). `?unroll=1` gives the sources as written.
+- **The models' atlas** (8192 x 8192, 256 MB) is allocated in the warm-up, at the card's `MAX_TEXTURE_SIZE` or less, 4096 on a machine of 2 GB or less, and halved again if the card cannot allocate it (`?atlas=2048|4096|8192` for a test).
+- **Watchdogs.** The whole warm-up over 150 s, one step that blocked the page for 45 s, or four frames in a row over 1.5 s on the GPU: the game goes to SOFTWARE with a notice (the note says `TOO SLOW TO PREPARE`; a reload
+  tries again). A context lost three times in five minutes is off until a reload; a restored one is built again through the same steps. The saved-flag guard (`armGpuGuard`) counts only frames drawn after the warm-up.
+  The desktop shell (`electron/main.js`) restarts a page that does not answer for 45 s on `?renderer=software` (once), names `use-angle=d3d11` on Windows (`SW_ANGLE=d3d11on12|gl|vulkan` tries another backend; `SW_GPU_CACHE_OFF=1`
+  measures a cold start; Chromium's shader cache is otherwise on), and writes GPU and page process deaths to `reports/gpu-events.log` in the user data folder.
+- **Rehearsing a real card with none.** `?gpureal=1` hides a software card's name from the choice, so every pass switches on at once as on a player's card. `node tools/gpu-boot-probe.mjs [--switch] [--shaders] [--shot f.png]`
+  boots the game that way in headless Chromium (SwiftShader), times every WebGL call that can block, lists the longest calls with their stacks, the long tasks, the longest gap between frames, each warm-up step and, with
+  `--shaders`, each program built and drawn on its own. SwiftShader's compiler is not Windows': it says what is large and where the page blocks, not what FXC costs.
+
+**GPU DIAGNOSTICS.** DEVELOPER, **GPU DIAGNOSTICS** saves `space-wanderer-gpu-diagnostics-<date>-<time>.txt` (the desktop build: the `reports` folder next to the benchmark's, a browser: a download; `src/render/gpu/diagnostics.js`):
+the renderer string, the ANGLE backend, `MAX_TEXTURE_SIZE` and the other limits, every extension, the browser and machine, the models' atlas size, then every program with its compile, link and wait milliseconds, fragment
+source size and loops (slowest first), every warm-up step's time, and an event log (the atlas, context losses, the watchdog), ending in the same data as JSON. Send that file when the game freezes on GPU. The benchmark's
+report carries a short form as `env.gpuDiag` (see the Benchmark section).
+
 ## Benchmark
 
 **VIDEO, RUN BENCHMARK** (also **DEVELOPER, RUN BENCHMARK**) runs a fixed tour of the heaviest scenes on your own card with your own graphics settings, then writes a report. Start it and cancel it with the controller
@@ -4584,7 +4612,7 @@ folder), in a browser as a download. Send me that file (attach it, or paste its 
 (AUTO moves the scale as it runs). To read one yourself: `node tools/bench-read.mjs report.json`; to compare two: `node tools/bench-read.mjs before.json after.json`; `--json` prints the compact numbers.
 
 **The report's keys** (the full list with meanings is `REPORT_KEYS` in `src/bench/report.js`): `format`, `version`, `tour` (compare only reports with the same tour), `seed`, `startedAt`, `durationS`, `completed`, `budgetMs`, `slackMs`;
-`build.{sha,manifest,version}`; `env.{runtime,os,userAgent,renderer,vendor,glVersion,screen,canvas,renderScale,fullscreen,hz,gpuPath,gpuTimer}`; `settings.{preset,all}`; `summary.{scenes,frames,meanFrameMs,fps,worstScene,over16,text}`;
+`build.{sha,manifest,version}`; `env.{runtime,os,userAgent,renderer,vendor,glVersion,screen,canvas,renderScale,fullscreen,hz,gpuPath,gpuTimer,gpuDiag}`; `settings.{preset,all}`; `summary.{scenes,frames,meanFrameMs,fps,worstScene,over16,text}`;
 and `scenes[]` with `id`, `name`, `status` (`ok`, `skipped` with a `reason`, `cancelled`), `seconds`, `firstFrameMs`, `frame`, `cpu`, `gpu` (each `{ n, mean, median, p95, p99, worst, over16, fps }`; `gpu` is null without timer queries),
 `readbacks`, `passesMs`, `on`. A frame is late when its gap is over `budgetMs + slackMs` (16.7 plus 1 ms of vsync jitter). `summary.text` is the short readable version.
 
