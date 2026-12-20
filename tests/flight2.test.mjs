@@ -3,9 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { data, fresh } from './helpers.mjs';
-import { systemScene, v3, relief, PADS, PARKED, GUEST, fromBody } from '../src/flight/world3d.js';
+import { systemScene, v3, relief, PADS, GUEST, fromBody } from '../src/flight/world3d.js'; // (PARKED is gone: no ship is parked for good, every pad is a guest pad)
 import { makeCraft, flyStep, requestDocking, placeOnGround, toWorld, FUEL_SC, baseNear } from '../src/flight/craft.js';
 import { trafficAt, visitsAt, padsBusy, visit, SLOT_S } from '../src/flight/traffic.js';
+import { padTime } from '../src/flight/padboard.js'; // (the pad board runs on mission time, so a loaded game finds the same ships on the same pads)
 import { board, ports, check, goalPoint, nextStep } from '../src/flight/missions.js';
 import { newProfile, rankOf, standingWord, pay, spend, fuelCost, repairCost, damageFor, adjustStanding } from '../src/flight/career.js';
 import { stationIn, baseIn } from '../src/space/ports.js';
@@ -28,16 +29,17 @@ test('traffic comes and goes, and no two ships (nor you) share a pad', () => {
     const now = trafficAt(sc, t);
     for (const n of now) { phases.add(n.phase); assert.ok(n.p.every(Number.isFinite), 'a real position'); }
     // on (or coming down to) a pad at the same moment: never the same pad twice, never yours, never a parked one
-    const onPad = visitsAt(sc.sys.id, t).filter((v) => t > v.t.app + 0.8 * 150 && t < v.t.out + 0.2 * 80).map((v) => v.pad);
+    const T = padTime(sc, t), onPad = visitsAt(sc.sys.id, T, sc.station.load).filter((v) => T > v.t.app + 0.8 * 150 && T < v.t.out + 0.2 * 80).map((v) => v.pad);
     assert.equal(new Set(onPad).size, onPad.length, `pads shared at t=${t}`);
-    for (const p of onPad) assert.ok(!GUEST.includes(p) && !PARKED.includes(p));
+    // (was: never one of yours or a parked ship's: every pad is a guest pad now, and the pad you hold is kept from traffic by `held`: tests/padboard.test.mjs)
   }
   for (const ph of ['in', 'approach', 'docked', 'out', 'charging', 'away']) assert.ok(phases.has(ph), `seen ${ph}`);
   // docked traffic sits in the hangar
-  const v = visit(sc.sys.id, 5), mid = (v.t.pad + v.t.out) / 2, n = trafficAt(sc, mid).find((x) => x.id === v.id);
+  // (was visit(sys, 5): a visit is a pad's in a slot now, and a pad has a visit only some slots: take one that's under way)
+  const v = visitsAt(sc.sys.id, padTime(sc, 1000), sc.station.load)[0], mid = (v.t.pad + v.t.out) / 2, n = trafficAt(sc, mid - padTime(sc, 0)).find((x) => x.id === v.id);
   assert.equal(n.phase, 'docked');
   assert.ok(v3.len(v3.sub(n.p, sc.station.c)) < 1, 'inside the station');
-  assert.deepEqual(padsBusy(sc.sys.id, 0).filter((p) => GUEST.includes(p)), []);
+  // (was: none of your pads busy: every pad is a guest pad now)
   assert.ok(SLOT_S > 0);
 });
 

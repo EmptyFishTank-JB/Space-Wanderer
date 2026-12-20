@@ -9,7 +9,8 @@
 // function for the eye and the wheels. Pure: no DOM.
 import { STATION_TYPES, stationTypeOf, solidHit } from './stationtypes.js';
 import { getSystem, bodyPos, KM_PER_LS, keplerAt, keplerEAt } from '../space/system.js';
-import { stationsIn, basesIn } from '../space/ports.js';
+import { stationsIn, basesIn, inhabited } from '../space/ports.js';
+import { starById } from '../space/galaxy.js';
 import { hash, strHash, fbm3, noise3 } from '../render/gfx.js';
 import { rockOf, rockHeight } from './rocks.js';
 import { bodyTexture, TEX_W, TEX_H, craterSpots } from '../render/celestial.js';
@@ -120,7 +121,7 @@ export function systemScene(seed, systemId, space, mt) {
     // (one placed by hand (Sol's) at its own angle round its world, and distance out where it says)
     const ang = stn.angle ?? hash(h, 1) * Math.PI * 2, rOrb = stn.orbitKm ?? host.R * (first ? 1.5 : 1.5 + hash(h, 3) * 1.2) + 1800;
     const off = [rOrb * Math.cos(ang), rOrb * Math.sin(ang), host.R * 0.05];
-    out.stations.push({ ...stn, type: stn.type || stationTypeOf(stn), host: host.id, off, c: [0, 0, 0], axis: v3.norm(off), spin: hash(h, 2) * Math.PI * 2, rate: STATION.spin });
+    out.stations.push({ ...stn, type: stn.type || stationTypeOf(stn), load: padLoad(seed, stn, space), host: host.id, off, c: [0, 0, 0], axis: v3.norm(off), spin: hash(h, 2) * Math.PI * 2, rate: STATION.spin });
   }
   out.station = out.stations[0] || null;
   // the settlements, each on its own ground
@@ -507,9 +508,22 @@ export function stationClear(q, e = [20, 20, 20], type = 'drum', sup = null) {
 export const inDrum = (q, m = 0) => q[0] < STATION.L / 2 && q[0] > -STATION.L / 2 && Math.max(Math.abs(q[1]), Math.abs(q[2]), (Math.abs(q[1]) + Math.abs(q[2])) * Math.SQRT1_2) < STATION.R * Math.cos(Math.PI / 8) - m;
 export const inHangar = (q) => q[0] > STATION.hangar.x[0] && q[0] < STATION.L / 2 && octR(q[1], q[2]) < STATION.hangar.A;
 
-/** Pads with someone else's ship on them (never assigned), and the pads kept for you, large first (traffic uses the rest). */
-export const PARKED = [11, 18, 27, 37, 39];
-export const GUEST = [1, 6, 2, 7, 3, 8, 4, 9, 5, 10];
+/**
+ * The pads you're first placed on (a new game, a load that has to put you somewhere): the floor's, large first. Not a
+ * restriction: every pad of the hangar is a guest pad, and what's free is the pad board's (padboard.js) to say. GUEST
+ * is the old name, kept for what still asks for these.
+ */
+export const HOME_PADS = [1, 6, 2, 7, 3, 8, 4, 9, 5, 10];
+export const GUEST = HOME_PADS;
+/**
+ * How busy a station's pads are, 0..1: its system's people (ports.js inhabited: from a frontier outpost's none to the
+ * heart of a settled region's most) and a trade of its own seeded from its id; a bigger, richer port is fuller.
+ */
+export function padLoad(seed, stn, space) {
+  const star = starById(seed, stn.starId, space), who = star && inhabited(seed, star);
+  const pop = who ? who.pop || 0 : 0, trade = hash(strHash(stn.id), 21);
+  return Math.round(Math.max(0.2, Math.min(0.92, 0.25 + 0.45 * pop + 0.22 * trade + (who && who.outpost ? -0.1 : 0))) * 100) / 100;
+}
 /** The pads' sizes (m: along the axis, across the face), and the ships' size classes, small to large. */
 export const PAD_SIZES = { S: { len: 40, wid: 30, name: 'small' }, M: { len: 80, wid: 50, name: 'medium' }, L: { len: 170, wid: 90, name: 'large' } };
 export const SIZE_RANK = { S: 0, M: 1, L: 2 };

@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { data, fresh } from './helpers.mjs';
-import { systemScene, advance, v3, stationFrame, stationClear, relief, PADS, PARKED, STATION, solid, latLon, atLatLon, boulderTop } from '../src/flight/world3d.js'; // (boulderTop: the rover drives over rocks now, rocks.js)
+import { systemScene, advance, v3, stationFrame, stationClear, relief, PADS, STATION, solid, latLon, atLatLon, boulderTop } from '../src/flight/world3d.js'; // (boulderTop: the rover drives over rocks now, rocks.js; PARKED is gone: no ship is parked for good, every pad is a guest pad)
 import { makeCraft, flyStep, wellLimit, requestDocking, toWorld, fromWorld, inStation, altitude, placeOnGround, placeOnPad, CHARGE_S, ortho } from '../src/flight/craft.js';
 import { groundGrids, CELLS } from '../src/flight/ground.js';
 import { stationIn } from '../src/space/ports.js';
@@ -108,7 +108,7 @@ test('supercruise: charge, mass lock, the well limit, a safe drop at the station
   const d = v3.len(v3.sub(toWorld(sc, c.fr, c.p), st.c));
   assert.ok(Math.abs(d - d0) < 0.1, `a safe drop leaves you where you were (${d.toFixed(2)} km, from ${d0.toFixed(2)})`);
   assert.match(requestDocking(sc, c), /cleared for pad/);
-  assert.ok(!PARKED.includes(c.dock), 'never a pad someone is parked on');
+  assert.ok(PADS.some((p) => p.n === c.dock), 'a real pad'); // (was: never a pad someone is parked on; no one is parked for good now, the board's busy pads are left out of the clearance)
 });
 
 test('supercruise drops you out low over a world', () => {
@@ -138,6 +138,7 @@ test('the slot takes the ship only square to it, and the pad takes it docked', (
   const fr0 = stationFrame(st, 0);
   const c = makeCraft('ship', v3.add(st.c, v3.mul(st.axis, 6)), v3.mul(st.axis, -1), fr0.u);
   assert.match(requestDocking(sc, c), /cleared/);
+  c.dock = 1; // (this flight is scripted for a floor pad; the station may now clear a ship to a pad on any face)
   let hits = 0;
   for (let i = 0; i < 20000 && c.mode !== 'docked'; i++) {
     sc.t += 0.05;
