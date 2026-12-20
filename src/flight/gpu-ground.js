@@ -23,15 +23,17 @@
 // triangle's corner water bits handed to the shader, which lays a river's water and the shore's wet sand per pixel (the card's own look: gpu-ground-glsl.js WATER_LOOK).
 // WHAT STAYS THE PROCESSOR'S (canDrawGround says why, stats.gpuGround.reason): more lamps than the block holds, a frame the card can't take. The herds grazing (animated beasts) are drawn by the
 // processor into the frame's opaque layer. The processor's frame is the fallback in every case, the same bytes as before.
-import { CELLS, groundMemo, groundColor, cellTransform } from './ground.js';
-import { seaBedAt, riverShare } from './world3d.js';
+import { CELLS, groundMemo, groundColor, cellTransform, faceOf, dirOn } from './ground.js';
+import { seaBedAt, riverShare, relief } from './world3d.js';
 import { GRAIN, grainFor, grainBroad } from './grain.js';
 import { mix, mul, clamp01 } from '../render/gfx.js';
 
 /** Triangles a ring: two a cell. */
 export const TRIS = CELLS * CELLS * 2;
 /** Texels a triangle holds in the static table (corners, normal, radial, albedo, the second grain's matrix) and in the frame's record. */
-export const STAT_TEXELS = 12, DYN_TEXELS = 3; // (texels 7 to 11 are the crisp look's: the corners' heights, river shares and normals)
+export const STAT_TEXELS = 17, DYN_TEXELS = 3; // (texels 7 to 11 are the crisp look's: the corners' heights, river shares and normals; 12 to 16 the seamless look's: the heights, normals and river shares the ring morphs to, and the corners' places in the ring)
+/** Vertices a side of a ring. */
+export const GN = CELLS + 1;
 /** The rings the block holds (a ring a power of two of the cell: 13 or 14 in practice; 16 rows of triangles fit the card's smallest texture, 8192), the lamps (SEA_LAMP.max: the same racers' lamps), the rocks and plants a frame, the rock shapes the table holds. */
 export const MAX_GRIDS = 16, MAX_LAMPS = 8, MAX_ROCKS = 4096, MAX_PLANTS = 4096, MAX_SHAPES = 1536;
 /** The static layers the card keeps (grids with their triangles' data). More than a frame needs (one a ring): the rest keep a grid the eye has just left. */
@@ -51,7 +53,8 @@ L.forEach((n, i) => { SH[n] = i; });
 SH.GRIDS = L.indexOf('GRIDS');
 SH.LAMPS = SH.GRIDS + MAX_GRIDS; // two vec4 each (p, range; d, k)
 SH.RING = SH.LAMPS + 2 * MAX_LAMPS; // (three vec4s a ring, the crisp look's: the ring's middle as a direction and 1 / its radius, its noise lattice cell, its offset in it)
-SH.N = SH.RING + 3 * MAX_GRIDS;
+SH.MORPH = SH.RING + 3 * MAX_GRIDS; // (a vec4 a ring, the seamless look's: the eye's place in the ring's cells (u, v), the height in its cells where the ring is the finest, its cell in meters)
+SH.N = SH.MORPH + MAX_GRIDS;
 export const GROUND_VEC4 = SH.N;
 export const GROUND_FLOATS = SH.N * 4;
 
@@ -109,6 +112,9 @@ export function staticTris(body, tex, g, nearAlt, rockC, crisp = false) {
       if (CV) {
         put(7, CV.h[p], CV.h[q], CV.h[s], 0); put(8, CV.rs[p], CV.rs[q], CV.rs[s], 0);
         put(9, CV.nv[p * 3], CV.nv[p * 3 + 1], CV.nv[p * 3 + 2]); put(10, CV.nv[q * 3], CV.nv[q * 3 + 1], CV.nv[q * 3 + 2]); put(11, CV.nv[s * 3], CV.nv[s * 3 + 1], CV.nv[s * 3 + 2]);
+        // (the seamless look's: the heights and normals the corners morph to, the ring's coarser lattice's own, and where in the ring each corner is)
+        put(12, CV.hT[p], CV.hT[q], CV.hT[s], 0); put(16, CV.rT[p], CV.rT[q], CV.rT[s], 0);
+        put(13, CV.nT[p * 3], CV.nT[p * 3 + 1], CV.nT[p * 3 + 2], p); put(14, CV.nT[q * 3], CV.nT[q * 3 + 1], CV.nT[q * 3 + 2], q); put(15, CV.nT[s * 3], CV.nT[s * 3 + 1], CV.nT[s * 3 + 2], s);
       }
       S.idx[t * 3] = p; S.idx[t * 3 + 1] = q; S.idx[t * 3 + 2] = s;
       S.nn[t * 3] = nn[0]; S.nn[t * 3 + 1] = nn[1]; S.nn[t * 3 + 2] = nn[2];
@@ -159,7 +165,43 @@ export function crispVerts(body, g, M) {
     const l = Math.hypot(nx, ny, nz) || 1, up = nx * g.dir[v * 3] + ny * g.dir[v * 3 + 1] + nz * g.dir[v * 3 + 2] < 0 ? -1 : 1;
     nv[v * 3] = (nx / l) * up; nv[v * 3 + 1] = (ny / l) * up; nv[v * 3 + 2] = (nz / l) * up;
   }
-  return { h, rs, nv, depth: bed ? depth : null };
+  // the SEAMLESS look's targets: where each vertex goes as the ring gives way to the coarser one (its odd vertices at the middle of the two even ones a coarser cell's edge or diagonal joins), the surface and the
+  // normals the coarser ring itself has there. A ring's vertices fully morphed are exactly the coarser ring's triangles (the same lattice, the same diagonals), so a vertex slides into its new height
+  // instead of popping (CDLOD's geomorphing). The pinned rim of a stitched ring is already there.
+  const hT = new Float32Array(N), rT = new Float32Array(N), at = (i, j) => h[j * n + i], rat = (i, j) => rs[j * n + i];
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const v = j * n + i, oi = i & 1, oj = j & 1;
+    if ((!oi && !oj) || ((i === 0 || j === 0 || i === n - 1 || j === n - 1) && g.stitched)) { hT[v] = h[v]; rT[v] = rs[v]; }
+    else if (oi && !oj) { hT[v] = (at(i - 1, j) + at(i + 1, j)) / 2; rT[v] = (rat(i - 1, j) + rat(i + 1, j)) / 2; }
+    else if (!oi && oj) { hT[v] = (at(i, j - 1) + at(i, j + 1)) / 2; rT[v] = (rat(i, j - 1) + rat(i, j + 1)) / 2; }
+    else { hT[v] = (at(i - 1, j - 1) + at(i + 1, j + 1)) / 2; rT[v] = (rat(i - 1, j - 1) + rat(i + 1, j + 1)) / 2; }
+  }
+  // (the coarser ring's normals at the even vertices: its central differences, two of this ring's cells either side, so past the rim they are the world's own relief at the ghost points)
+  const ghost = new Map(), F = g.F, step = g.step, R = body.R;
+  const Pa = (i, j) => {
+    if (i >= 0 && j >= 0 && i < n && j < n) { const v = j * n + i; return [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]]; }
+    const key = j * 64 + i + 4096;
+    let q = ghost.get(key);
+    if (!q) { const d = dirOn(F, g.cu + (i - CELLS / 2) * step, g.cv + (j - CELLS / 2) * step), r = (R + relief(body, d)) * 1000; q = [d[0] * r, d[1] * r, d[2] * r]; ghost.set(key, q); }
+    return q;
+  };
+  const nT = new Float32Array(N * 3), ev = new Float32Array(N * 3);
+  for (let j = 0; j < n; j += 2) for (let i = 0; i < n; i += 2) {
+    const v = j * n + i, a = Pa(i - 2, j), b = Pa(i + 2, j), c = Pa(i, j - 2), d = Pa(i, j + 2);
+    const ax = b[0] - a[0], ay = b[1] - a[1], az = b[2] - a[2], bx = d[0] - c[0], by = d[1] - c[1], bz = d[2] - c[2];
+    let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+    const l = Math.hypot(nx, ny, nz) || 1, up = nx * g.dir[v * 3] + ny * g.dir[v * 3 + 1] + nz * g.dir[v * 3 + 2] < 0 ? -1 : 1;
+    ev[v * 3] = (nx / l) * up; ev[v * 3 + 1] = (ny / l) * up; ev[v * 3 + 2] = (nz / l) * up;
+  }
+  const mixN = (a, b, v) => { let x = ev[a * 3] + ev[b * 3], y = ev[a * 3 + 1] + ev[b * 3 + 1], z = ev[a * 3 + 2] + ev[b * 3 + 2]; const l = Math.hypot(x, y, z) || 1; nT[v * 3] = x / l; nT[v * 3 + 1] = y / l; nT[v * 3 + 2] = z / l; };
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const v = j * n + i, oi = i & 1, oj = j & 1;
+    if (!oi && !oj) { nT[v * 3] = ev[v * 3]; nT[v * 3 + 1] = ev[v * 3 + 1]; nT[v * 3 + 2] = ev[v * 3 + 2]; }
+    else if (oi && !oj) mixN(j * n + i - 1, j * n + i + 1, v);
+    else if (!oi && oj) mixN((j - 1) * n + i, (j + 1) * n + i, v);
+    else mixN((j - 1) * n + i - 1, (j + 1) * n + i + 1, v);
+  }
+  return { h, rs, nv, hT, rT, nT, depth: bed ? depth : null };
 }
 
 /**
@@ -180,7 +222,9 @@ export function frameRecords(body, g, S, vx, view, origin, ringTile, out, row0) 
     const p = S.idx[t * 3], q = S.idx[t * 3 + 1], s = S.idx[t * 3 + 2], dq = S.disp, d9 = t * 9;
     // (a shore's water side is sunk: the processor's face test and distance read the sunk corners)
     const ax = vx[p * 3] + dq[d9], ay = vx[p * 3 + 1] + dq[d9 + 1], az = vx[p * 3 + 2] + dq[d9 + 2];
-    if (S.nn[t * 3] * ax + S.nn[t * 3 + 1] * ay + S.nn[t * 3 + 2] * az > 0) continue; // (facing away from the eye: the eye is at the origin)
+    // (facing away from the eye: the eye is at the origin; the seamless look's rings morph, so a triangle is let through to a margin past edge-on, its depth test hides the rest)
+    const away = S.nn[t * 3] * ax + S.nn[t * 3 + 1] * ay + S.nn[t * 3 + 2] * az;
+    if (view.seam ? away > 0.3 * Math.hypot(ax, ay, az) : away > 0) continue;
     const dm = Math.min(Math.hypot(ax, ay, az), Math.hypot(vx[q * 3] + dq[d9 + 3], vx[q * 3 + 1] + dq[d9 + 4], vx[q * 3 + 2] + dq[d9 + 5]), Math.hypot(vx[s * 3] + dq[d9 + 6], vx[s * 3 + 1] + dq[d9 + 7], vx[s * 3 + 2] + dq[d9 + 8]));
     const tile = tileFor(dm, view.focal, ringTile), tf = S.tf[t];
     const uv = (i) => {
@@ -212,6 +256,7 @@ export function packGround(c, view, plan, out = new Float32Array(GROUND_FLOATS))
   out.fill(0);
   const put = (j, a = 0, b = 0, d = 0, e = 0) => { const k = j * 4; out[k] = a; out[k + 1] = b; out[k + 2] = d; out[k + 3] = e; };
   const { body, eyeB, atmo, air } = c;
+  const el = Math.hypot(eyeB[0], eyeB[1], eyeB[2]) || 1, eyeF = faceOf([eyeB[0] / el, eyeB[1] / el, eyeB[2] / el]);
   put(SH.VIEW, view.W, view.H, view.focal, view.fx || 0); // (w: the card's own light, bit 1 the lamps' pools per pixel, bit 2 the clouds' shadows: gpu-ground-glsl.js)
   put(SH.CF, ...c.fB); put(SH.CR, ...c.rB); put(SH.CU, ...c.uB);
   put(SH.LB, c.Lb[0], c.Lb[1], c.Lb[2], atmo || 0);
@@ -238,6 +283,13 @@ export function packGround(c, view, plan, out = new Float32Array(GROUND_FLOATS))
     put(SH.GRIDS + k, (S.Pc[0] - eyeB[0]) * 1000, (S.Pc[1] - eyeB[1]) * 1000, (S.Pc[2] - eyeB[2]) * 1000, layer);
     const R = S.ring || ringOf(S.Pc);
     put(SH.RING + k, ...R.dir, R.invR); put(SH.RING + MAX_GRIDS + k, ...R.K, 0); put(SH.RING + 2 * MAX_GRIDS + k, ...R.off, 0);
+    const g = plan.slots[k].g;
+    if (g.F && eyeF) {
+      // (the seamless look: where the eye is among the ring's cells, in the cube face's own coordinates, as the grids' windows are laid; and, for the finest ring, how many cells high: it is given up for a
+      // coarser one at 23.6 and put back at 11.8 (ground.js baseCell), and fades into the coarser lattice between, so the swap shows nothing. The top one, held at 4 km a cell, is never swapped)
+      const hi = !g.hole && g.g < 3.99;
+      put(SH.MORPH + k, (eyeF.u - g.cu) / g.step, (eyeF.v - g.cv) / g.step, hi ? Math.max(0.0005, c.overG ?? 0) / g.g : -1, g.g * 1000);
+    }
   });
   return out;
 }
@@ -289,7 +341,8 @@ export class ShapeTable {
 export function packRock(r, slot, out, k) {
   const o = k * INST_TEXELS * 4, it = r.it;
   out[o] = r.rel[0]; out[o + 1] = r.rel[1]; out[o + 2] = r.rel[2]; out[o + 3] = slot;
-  out[o + 4] = it.east[0]; out[o + 5] = it.east[1]; out[o + 6] = it.east[2]; out[o + 7] = r.near ? 1 : 0;
+  // (w: 0 for the far shape, else the near shape's weight and the size it has grown to, one number: size's 255ths times 256, plus the weight's: the seamless look's morph and growth)
+  out[o + 4] = it.east[0]; out[o + 5] = it.east[1]; out[o + 6] = it.east[2]; out[o + 7] = r.sc === undefined ? (r.near ? 1 : 0) : Math.max(1, Math.round(r.sc * 255)) * 256 + (r.near ? Math.max(1, Math.round((r.w ?? 1) * 255)) : 0);
   out[o + 8] = it.north[0]; out[o + 9] = it.north[1]; out[o + 10] = it.north[2]; out[o + 11] = r.tile;
   out[o + 12] = it.nn[0]; out[o + 13] = it.nn[1]; out[o + 14] = it.nn[2]; out[o + 15] = it.h2 * 64;
   out[o + 16] = r.c0[0]; out[o + 17] = r.c0[1]; out[o + 18] = r.c0[2]; out[o + 19] = it.h1 * 64;

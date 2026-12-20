@@ -1,7 +1,7 @@
 // The near ground from 300 km down to the surface, in the real game (index.html in headless Chromium on the card, SwiftShader here; the free camera put where the picture wants it), over a COAST of the
 // sunlit side so the ground's color, its light and its shore all show: the series 296 km (just under the switch), 100 km, 20 km, 2 km and on the ground, and a handoff pair just above and below the switch from the world's ball
 // to the near mesh (min(300 km, 8% of the radius)). The same script makes the "before" (--look old: the per-triangle look, ?nearlook=0) and the "after" (--look new, the crisp look).
-//   node tools/near-shots.mjs [--out docs/worlds/near] [--look new|old] [--worlds earth1:mw1:-1.-7.3.2:p4,earth2:mw1:6.-4.6.4:p2,rocky1:mw1:4.-7.1.3:p1] [--only a300,d2] [--time]
+//   node tools/near-shots.mjs [--out docs/worlds/near] [--look new|old|noseam] [--worlds earth1:mw1:-1.-7.3.2:p4,earth2:mw1:6.-4.6.4:p2,rocky1:mw1:4.-7.1.3:p1] [--only a300,d2] [--time]
 //   -> <out>/<name>-<step>-<look>.png; --time prints the frame's and the card's ground pass's milliseconds (SwiftShader: relative, not a card's) and the readbacks a frame
 import http from 'node:http';
 import fs from 'node:fs';
@@ -94,7 +94,7 @@ const timing = (ms) => p.evaluate(async (ms) => {
 
 try {
   for (const w of WORLDS) {
-    await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${w.system}&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1${LOOK === 'old' ? '&nearlook=0' : ''}`);
+    await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${w.system}&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1${LOOK === 'old' ? '&nearlook=0' : LOOK === 'noseam' ? '&seamless=0' : ''}`);
     await p.waitForFunction(() => window.__pilot && window.__pilot.session && window.__pilot.session.scene, null, { timeout: 90000 });
     await p.waitForTimeout(2500);
     await p.evaluate(() => window.__pilot.devOcean({ mode: 'ground' }));

@@ -13,13 +13,13 @@ export const CELLS = 16; // cells along each side of each grid
 const cache = new Map();
 
 /** Which cube face a body-fixed direction lies on, and where on it. */
-function faceOf(n) {
+export function faceOf(n) {
   const a = [Math.abs(n[0]), Math.abs(n[1]), Math.abs(n[2])];
   const i = a[0] >= a[1] && a[0] >= a[2] ? 0 : a[1] >= a[2] ? 1 : 2;
   const j = (i + 1) % 3, k = (i + 2) % 3, s = Math.sign(n[i]) || 1;
   return { i, j, k, s, u: n[j] / a[i], v: n[k] / a[i] };
 }
-function dirOn(F, u, v) {
+export function dirOn(F, u, v) {
   const d = [0, 0, 0];
   d[F.i] = F.s; d[F.j] = u; d[F.k] = v;
   const l = Math.hypot(d[0], d[1], d[2]);
@@ -75,7 +75,7 @@ function build(body, F, cu, cv, step, level) {
     dir[o] = d[0]; dir[o + 1] = d[1]; dir[o + 2] = d[2];
     h[j * n + i] = hh;
   }
-  return { level, n, pos, h, dir, cu, cv, memo: {} }; // (memo: what render.js ground() works out for a grid once, by how near the eye is: its sea and river vertices and its colors)
+  return { level, n, pos, h, dir, cu, cv, F, step, memo: {} }; // (memo: what render.js ground() works out for a grid once, by how near the eye is: its sea and river vertices and its colors)
 }
 
 function stitched(grid) {

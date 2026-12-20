@@ -98,7 +98,7 @@ test('the block holds each ring\'s noise lattice and the map frame, and the shad
   assert.ok(plan.ok);
   const B = packGround({ body: F.body, eyeB: F.eyeB, fB: [0, 0, 1], rB: [1, 0, 0], uB: [0, 1, 0], Lb: [0, 0, 1], landC: [1, 2, 3], hor: 100, rock: [5, 6, 7] }, { W: 320, H: 180, focal: 222, hi: true, fx: 4 }, { slots: plan.slots.map((s, k) => ({ ...s, layer: k })) }, new Float64Array(GROUND_FLOATS));
   const g = (j, k) => B[j * 4 + k];
-  assert.equal(SH.N, SH.RING + 3 * MAX_GRIDS); assert.equal(GROUND_FLOATS, SH.N * 4);
+  assert.equal(SH.N, SH.RING + 4 * MAX_GRIDS); /* (the seamless look's morph row, one more vec4 a ring) */ assert.equal(GROUND_FLOATS, SH.N * 4);
   assert.deepEqual([g(SH.ROCK, 0), g(SH.ROCK, 1), g(SH.ROCK, 2)], [5, 6, 7]);
   assert.equal(g(SH.MAPK, 0), 1); assert.equal(g(SH.VIEW, 3), 4);
   assert.deepEqual([g(SH.BAS1, 0), g(SH.BAS1, 1), g(SH.BAS1, 2)].map((x) => +x.toFixed(9)), F.body.basis[0].map((x) => +x.toFixed(9)));
