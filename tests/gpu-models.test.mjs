@@ -12,9 +12,11 @@ import { modelShots } from '../dev/gpu-models-shots.js';
 import { GraphicsRenderer } from '../src/flight/render-post.js';
 import { SpaceRenderer, lampColor } from '../src/flight/render.js';
 import { Raster } from '../src/walk/raster.js';
-import { v3, STATION } from '../src/flight/world3d.js';
+import { v3, STATION, PADS } from '../src/flight/world3d.js';
 import { hand } from '../src/flight/craft.js';
 import { stationMesh, skiffMesh, beetleMesh, npcMesh } from '../src/flight/models.js';
+import { liftPolysInStation } from '../src/flight/bays.js'; // (drum2: the pads are lifts, models of their own)
+import { setModelsMode } from '../src/models/index.js';
 import { stationTextures } from '../src/flight/stationtex.js';
 import { CLASSES } from '../src/flight/traffic.js';
 import { hullOf } from '../src/ships/index.js';
@@ -370,7 +372,7 @@ test('the card\'s projection is the raster\'s, right-handed: a point to the eye\
 test('the hangar\'s pad glyphs are unmirrored on the card: the same winding as the raster\'s, glyph by glyph', () => {
   const shot = SHOTS.hangar, o = shot.opts(shot.t), st = o.scene.station, I = stationInstance(st, o);
   const view = { W: 320, H: 180, FOCAL };
-  const mesh = stationMesh(st.type), R = new Raster(320, 180, FOCAL);
+  const mesh = PADS.flatMap((pad) => liftPolysInStation(pad)), R = new Raster(320, 180, FOCAL); // (drum2: the glyphs are on the pads' lifts, no longer in the station's mesh)
   R.look(I.q, I.rows[2], I.rows[0], I.rows[1]);
   const area = (pts) => { let s = 0; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; s += a[0] * b[1] - b[0] * a[1]; } return s; };
   let glyphs = 0, seen = 0;
@@ -388,6 +390,7 @@ test('the hangar\'s pad glyphs are unmirrored on the card: the same winding as t
 
 // ── 8. resolution ──
 test('nothing is the picture\'s size: the shader and the code know no 320 or 180, and the same scene at two sizes makes the same plan', () => {
+  setModelsMode('classic'); // (the built drum's LOD follows the picture's pixels by design, drum2: this is about the hand-coded one; restored at the end)
   for (const f of ['../src/flight/gpu-models.js', '../src/flight/gpu-models-glsl.js', '../src/flight/gpu-models-draw.js', '../src/render/gpu/frame.js']) {
     const src = fs.readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
     assert.ok(!/\b(320|180|640|360)\b/.test(src), `${f}: no literal picture size`);
@@ -419,6 +422,7 @@ test('nothing is the picture\'s size: the shader and the code know no 320 or 180
   const a = clipOf(I, p, v1), b = clipOf(I, p, v2);
   assert.ok(Math.abs(b.win[0] - 2 * a.win[0]) < 1e-9 && Math.abs(b.win[1] - 2 * a.win[1]) < 1e-9);
   assert.ok(plan.box);
+  setModelsMode(null);
 });
 
 test('textures are read by the texel (nearest, the look) with a switch for bilinear; neither is tied to a size', () => {

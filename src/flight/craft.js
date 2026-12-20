@@ -35,6 +35,7 @@ import { padState, stationPad, DOCK_TOL, deg } from './padview.js';
 import { hasRocks, rockMeters, rockBlock, rockGlance, rockRide, rockTilt } from './rockdrive.js';
 import { hash, strHash } from '../render/gfx.js';
 import { padKey, padLoadOf, padTime, busyPads, occupied, queueStatus, waitersAhead, HOLD_S, CLEAR_S } from './padboard.js';
+import { liftPose, visitLift, LIFT_TOTAL, travelOf } from './bays.js';
 import { v3, rotate, relief, wetAt, nearestSurface, stationFrame, stationClear, inHangar, solid, PADS, STATION, FACES, octR, faceOf, padFrame, overPad, sizeOf, fitsPad, PAD_SIZES, SIZE_RANK, boulderTop } from './world3d.js';
 /** A craft's size class (the pads it can use), from its hull's footprint. */
 export const craftSize = (c) => sizeOf(c.spec.box[0] * 2, c.spec.box[1] * 2);
@@ -301,7 +302,19 @@ export function flyStep(scene, c, input, dt) {
   }
   // docked or landed, only a deliberate launch takes it up: the throttle and the thrusters do nothing there
   if (c.mode === 'docked') {
-    if (input.launch) { c.mode = 'normal'; c.v = v3.mul(c.u, 0.012); if (c.dock && scene.station) c.padRel = { pad: c.dock, from: c.dockT, until: padTime(scene) }; c.dock = null; // (up off the pad: its own up, whichever face it's on)
+    const L = c.lift;
+    if (L && !L.settled) {
+      // the pad's lift is moving the ship (bays.js): pressing launch again skips the rest of it; collisions are off while it runs
+      if (input.launch || c.liftSkip) L.skip = true;
+      liftStep(scene, c);
+      if (L.settled && L.dir === 'up') { c.lift = null; c.liftLaunch = true; } else return;
+    } else if (L && L.settled && L.dir === 'down' && input.launch) {
+      // down in its bay: the launch begins with the pad rising, and the hatch opening above
+      c.lift = { dir: 'up', t0: scene.t, pad: L.pad, p0: L.p0, skip: !!c.liftSkip };
+      say(c, 'Hatch opening: the pad is rising', 4);
+      return;
+    }
+    if (input.launch || c.liftLaunch) { c.liftLaunch = false; c.mode = 'normal'; c.v = v3.mul(c.u, 0.012); if (c.dock && scene.station) c.padRel = { pad: c.dock, from: c.dockT, until: padTime(scene) }; c.dock = null; c.lift = null; // (up off the pad: its own up, whichever face it's
       say(c, 'Launching: up off the pad, then out through the slot', 4); }
     else return;
   }
@@ -833,8 +846,9 @@ export const padHeld = (c) => {
  */
 const parkedHit = (scene, q, sup, c) => {
   const st = scene.station;
-  return !!st && occupied(padKey(scene, st), padLoadOf(st), padTime(scene), padHeld(c)).some(({ pad, cls }) => {
+  return !!st && occupied(padKey(scene, st), padLoadOf(st), padTime(scene), padHeld(c)).some(({ pad, cls, visit }) => {
     const p = PADS[pad - 1], F = padFrame(p), rel = v3.sub(q, p.c), V = { len: cls.len, wid: cls.wid, top: cls.hgt + 3 };
+    if (visitLift(visit, padTime(scene), p.size).depth > 0.5) return false; // (its pad has taken it down into its bay: nothing stands on the pad, bays.js)
     return Math.abs(rel[0]) < V.len / 2 + sup(F.x) && Math.abs(v3.dot(rel, F.t)) < V.wid / 2 + sup(F.t) && v3.dot(rel, F.up) < V.top + sup(F.up);
   });
 };
@@ -931,7 +945,8 @@ function stationContact(scene, c, prev) {
         c.p = v3.sub(P, v3.mul(pad.up, h - clear)).map((x) => x / 1000);
         // the clamps square it up: along the pad's line, the end it was nearer, and level
         const b = ortho([ps.back ? -1 : 1, 0, 0], pad.up); c.f = b.f; c.r = b.r; c.u = b.u;
-        say(c, `Docked: pad ${pad.n}, ${st.name}`, 6);
+        c.lift = { dir: 'down', t0: scene.t, pad: pad.n, p0: c.p.slice(), skip: !!c.liftSkip };
+        say(c, `Docked: pad ${pad.n}, ${st.name}. The pad is taking you down to its bay (launch skips it)`, 6);
       } else {
         c.p = v3.add(P, v3.mul(pad.up, 0.6 - above)).map((x) => x / 1000);
         const vn = v3.dot(c.v, pad.up);
@@ -1480,12 +1495,23 @@ export function placeOnGround(scene, c, bodyId, nBody, heading = [1, 0, 0]) {
 }
 
 /** Put a craft on a pad in the station, docked. */
-export function placeOnPad(scene, c, n = 1) {
+export function placeOnPad(scene, c, n = 1, opts = {}) {
   const pad = PADS.find((p) => p.n === n) || PADS[0];
   c.fr = { kind: 'station' };
   c.p = v3.add(pad.c, v3.mul(pad.up, c.spec.clear * 1000)).map((x) => x / 1000);
   const o = ortho([1, 0, 0], pad.up); c.f = o.f; c.r = o.r; c.u = o.u;
   c.v = [0, 0, 0]; c.mode = 'docked'; c.dock = pad.n; c.gear = true; c.throttle = 0; c.undock = false; // (on the pad: nothing's taking it out until you launch)
+  // (opts.down, a game that loads docked or a new one: the pad has already taken the ship down to its bay, bays.js; else it is at the pad's top, no lift in play)
+  c.lift = opts.down ? { dir: 'down', t0: -1e9, pad: pad.n, p0: c.p.slice(), settled: true } : null;
+  if (opts.down) c.p = c.p.map((x, i) => x - (pad.up[i] * travelOf(pad.size)) / 1000);
+}
+/** The craft on its pad's lift at scene time t (c.lift): its place along the pad's up. Returns whether it is still moving. */
+function liftStep(scene, c) {
+  const L = c.lift, pad = PADS.find((q) => q.n === L.pad);
+  const pose = liftPose(pad.size, L.dir, L.skip ? LIFT_TOTAL : Math.max(0, scene.t - L.t0));
+  c.p = L.p0.map((x, i) => x - (pad.up[i] * pose.depth) / 1000);
+  if (pose.done) L.settled = true;
+  return !pose.done;
 }
 
 export { ortho };

@@ -44,3 +44,27 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   *Source: the owner.*
 - **The Trailglass Beetle is modeled in the owner's Blender session.** Claude wires it in when it is done and does not model it.
   *Source: the owner.*
+- **Drum station redesign: built (drum2).** The owner approved the shape and said "build the drum. Add the lane lighting that the old
+  drum has as well." What was built, with the numbers chosen:
+  - **Shape:** a cube 1800 m on a side (the length grew from 1100 to 1800 to equal the width), the four long edges chamfered to a
+    regular octagon (apothem 900, side 745.6), every rim edge chamfered back half a side, 372.8 m, into both faces (end plates of
+    apothem 527.2). The slot moved out to x = +900, the tunnel stays 150 m. The collision volume is that convex solid (`hullDepth`).
+    `STATION.R` is now the corners' radius, 974 m. What the other station types build round the drum moved back 350 m with its rear
+    face, and the reach of four kinds grew by as much (`EXTRAS_DX`).
+  - **Hangar: lengthened.** It keeps its apothem 330 but runs 1510 m (x from -760 to the tunnel's end at 750, was 880 m), because the
+    pads at 3:4 and the gaps for gantries between them want the room, and the front 670 m stay clear for the way in. Still 5 pads a
+    face (40): L at x = -620, M at -420 and -250, S at -90 and 60.
+  - **Pads: 3:4, width grown, length kept:** L 170 x 127.5, M 80 x 60, S 40 x 30. A ship of up to 56 m across now fits an M pad (was 46).
+    Nothing stands over a pad or in the column above it (a test reads the built hangar); gantry arches and ribs stand in the gaps.
+  - **Bays:** each pad is a lift over a bay 36, 48 or 66 m deep (S, M, L; the platform travels 4 m less) between the hangar wall and the
+    outer hull. Docking takes the ship down in 11 s (hatch 2.5 s, platform 6 s, hatch 2.5 s); launching plays it backward; the launch button
+    again skips it; `profile.padLift = false` skips it always. Collisions are off while it runs. The board's ships lower and rise too.
+    The rest of the 570 m ring (corridors, tanks, the utilities spine) is modeled in the Blender source for the cutaway and is not
+    in the game's meshes (nothing in the game can see it).
+  - **Lights:** everything the old drum lit is kept (slot lamps, tunnel run, 12 approach rings, beacons, pad lights, hangar wall rings),
+    placed for the new geometry and drawn from the landmarks in code; new guidance lanes in the hangar (subtle, cyan, the run pattern)
+    and the status post at each pad (free, assigned, taken, from the pad board); lanes for traffic as polylines (`drumLanes()`).
+  - **Model:** hull 33.5k / 10.3k / 0.7k triangles, hangar 32k, bays 2.0k to 4.5k, baked with AO through the hd pipeline (which gained
+    32-bit indices for a LOD of over 65,535 vertices). The card draws the hull by LOD at 90 px and 16 px (crossfaded) and the hangar only
+    within 7 km and in front of the slot or inside; the processor draws the hand-coded chamfered cube.
+  *Source: the owner, built by Claude.*

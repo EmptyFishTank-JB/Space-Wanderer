@@ -5,6 +5,7 @@
 // film look. Liberties with scale are taken where the truth would be a few pixels (a companion star brought in, a
 // moon enlarged); each is said where it's taken.
 import { systemScene, v3, stationFrame, fromStation, PADS, STATION, rotate, atLatLon } from './world3d.js';
+import { liftModels } from './bays.js';
 import { MW1_SEED } from '../space/world.js';
 import { FOCAL } from '../render/celestial.js';
 import { hash } from '../render/gfx.js';
@@ -315,7 +316,7 @@ export function stageSirius(space, S = SIRIUS_SHOT) {
 
 // ───────── 12: a ship in a hangar ─────────
 /**
- * The inside of a drum station's hangar (the game's: an octagonal prism 880 m long, 660 across, a pad on every face),
+ * The inside of a drum station's hangar (the game's: an octagonal prism 1510 m long, 660 across, a pad on every face),
  * the survey ship on the large pad in the floor at the back, two other ships on pads round the walls, and the camera
  * circling the ship at some 160 m, a little above it, the way a docked player's camera might.
  */
@@ -335,7 +336,7 @@ export function stageHangar(space, S = HANGAR_SHOT) {
     camAt(t) {
       const fr = stationFrame(st0, t), a = (2 * Math.PI * t) / S.period + 0.5, c = Math.cos(a), sn = Math.sin(a);
       // (round the ship, a little above it, higher over its tail, where the back wall is close)
-      const q = [Math.max(-448, mid[0] + S.orbit[0] * c), mid[1] + S.orbit[1] * sn, mid[2] + pad.up[2] * (S.height + 95 * (1 - c) / 2)];
+      const q = [Math.max(STATION.hangar.x[0] + 32, mid[0] + S.orbit[0] * c), mid[1] + S.orbit[1] * sn, mid[2] + pad.up[2] * (S.height + 95 * (1 - c) / 2)];
       const look = [mid[0] + 5, mid[1], mid[2] + pad.up[2] * S.look];
       const p = fromStation(fr, q), f = v3.norm(Wd(fr, v3.sub(look, q))), u = Wd(fr, pad.up);
       return { p, ...ortho(f, u) };
@@ -345,6 +346,7 @@ export function stageHangar(space, S = HANGAR_SHOT) {
       const put = (id, q, up, extra) => out.push({ id, p: fromStation(fr, q), ...mframe(Wd(fr, [1, 0, 0]), Wd(fr, up)), fr: { kind: 'station' }, gearDown: true, thrust: 0, ...extra });
       put('ship', [mid[0], mid[1], mid[2] + pad.up[2] * 14], pad.up, { mesh: 'ship', amb: 0.4 });
       S.others.forEach(([n, c], i) => { const q = PADS.find((x) => x.n === n), k = cls(c); put(`npc:${i}`, [q.c[0], q.c[1] + q.up[1] * (k.hgt / 2 + 2), q.c[2] + q.up[2] * (k.hgt / 2 + 2)], q.up, { mesh: 'npc', cls: k, amb: 0.8 }); });
+      for (const m of liftModels(sc, t, { traffic: [], ship: null })) out.push(m); // (the pads are lifts now: bays.js)
       return out;
     },
   };

@@ -3,7 +3,7 @@
 // tag, tex, uv, gear }), so the card (gpu-models.js) and the processor both draw it. Pure: no DOM, no Blender, runs in Node.
 //
 // A model is a manifest (JSON: materials, parts, attach points, the LODs' sizes) and one binary of little-endian arrays, a block a LOD:
-//   pos f32x3, nrm i8x4 (the vertex normal, smoothed within 38 degrees), uv u16x2 (1/16 texel), idx u16x3 (a triangle each, wound so Newell's
+//   pos f32x3, nrm i8x4 (the vertex normal, smoothed within 38 degrees), uv u16x2 (1/16 texel), idx u16x3 (u32x3 where a LOD's manifest says idx32; a triangle each, wound so Newell's
 //   normal points out of the solid in the GAME's frame: x fore, y starboard, z up), mat u8 / part u8 (a triangle's material and part), color
 //   u8x3 (a triangle's average painted color: what it is drawn in beyond the texture's reach), palette u8x3 x 256 and atlas u8 (w*h indices,
 //   the baked texture: plating, panel lines, grime, decals and ambient occlusion painted in Blender).
@@ -56,7 +56,7 @@ export function decodeModel(manifest, bytes) {
     atlas.mips = mipsOf(atlas); // (the atlas and its smaller copies: the card reads the level a pixel's footprint asks for, so detail fades by texel size, and does not alias)
     return {
       tris: L.tris, verts: L.verts,
-      pos: view(Float32Array, bytes, S.pos), nrm: view(Int8Array, bytes, S.nrm), uv: view(Uint16Array, bytes, S.uv), idx: view(Uint16Array, bytes, S.idx),
+      pos: view(Float32Array, bytes, S.pos), nrm: view(Int8Array, bytes, S.nrm), uv: view(Uint16Array, bytes, S.uv), idx: view(L.idx32 ? Uint32Array : Uint16Array, bytes, S.idx), // (idx32: a LOD of more than 65,535 vertices, as a station's)
       mat: view(Uint8Array, bytes, S.mat), part: view(Uint8Array, bytes, S.part), color: view(Uint8Array, bytes, S.color),
       atlas,
     };

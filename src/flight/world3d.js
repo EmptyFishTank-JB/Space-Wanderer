@@ -40,7 +40,19 @@ const G0 = 9.81;
 // sized for the ship (141 m long, 62 m across, 27 m deep): the slot takes it only turned square to it
 // the hangar inside: an octagonal prism round the axis, the drum's own shape (A: the distance from the axis to each face),
 // pads on every face; y and z are its bounds
-export const STATION = { R: 900, L: 1100, slotW: 200, slotH: 54, spin: (Math.PI * 2) / 75, hangar: { x: [-480, 400], A: 330, y: [-330, 330], z: [-330, 330] }, tunnel: 150 };
+export const STATION = (() => {
+  // the drum (drum2, 2026-12-20): a cube 1800 m on a side (its length equals its face width), the four long edges chamfered into a regular
+  // octagon (apothem 900, side 1800 / (1 + sqrt 2)), then every rim edge chamfered back half its own span, into both faces: the end plates
+  // are octagons of apothem 900 - side / 2. R is the circumference's radius (its corners): what the old code calls R still means that.
+  const W = 1800, side = W / (1 + Math.SQRT2), rim = side / 2, apo = W / 2;
+  return {
+    R: apo / Math.cos(Math.PI / 8), L: W, apothem: apo, rim, plate: apo - rim, side, slotW: 200, slotH: 54, spin: (Math.PI * 2) / 75,
+    // the hangar: apothem 330, from 140 m ahead of the back face to the tunnel's end; the tunnel 150 m, from the front plate to the hangar's front wall
+    hangar: { x: [-W / 2 + 140, W / 2 - 150], A: 330, y: [-330, 330], z: [-330, 330] }, tunnel: 150,
+    // the bays between the hulls: each pad is a lift that lowers its ship into a bay of its own (bays.js)
+    bay: { depth: { S: 36, M: 48, L: 66 }, deck: 4, margin: 6 }, // (each bay: its height below the hangar wall; the lift's travel is depth - deck; the bay's walls stand margin m outside the pad's edge)
+  };
+})();
 /** The hangar's eight faces: each one's outward direction from the axis (station m: y right, z up); face 6 is the floor. */
 export const FACES = Array.from({ length: 8 }, (_, k) => [0, Math.cos((k * Math.PI) / 4), Math.sin((k * Math.PI) / 4)]);
 /** How far a point is out from the axis, as the octagon measures it (its distance to the nearest face's plane, from the axis). */
@@ -548,13 +560,11 @@ export function fromStation(fr, q) { return v3.add(fr.c, v3.mul(v3.add(v3.add(v3
  * reaches along a direction d, when it's known: a craft tilted to a diagonal face reaches toward it by its own shape).
  */
 export function stationClear(q, e = [20, 20, 20], type = 'drum', sup = null) {
-  const { R, L, slotW, slotH, hangar, tunnel } = STATION;
+  const { L, slotW, slotH, hangar } = STATION;
   const [x, y, z] = q, [ex, ey, ez] = typeof e === 'number' ? [e, e, e] : e;
-  // the drum's outline: an octagon of circumradius R, so its inner radius is R cos(22.5°)
-  const ax = Math.abs(y), az = Math.abs(z), m = Math.max(ey, ez);
-  const inOct = Math.max(ax, az, (ax + az) * Math.SQRT1_2) <= R * Math.cos(Math.PI / 8) + m;
-  // outside the drum: clear, but for what its kind has built round it (stationtypes.js)
-  if (x > L / 2 + ex || x < -L / 2 - ex || !inOct) { const T = STATION_TYPES[type]; return !T || !T.solids.some((sd) => solidHit(sd, q, [ex, ey, ez])); }
+  const ax = Math.abs(y), az = Math.abs(z);
+  // outside the drum's solid (the chamfered cube, hullDepth) by more than the craft's reach: clear, but for what its kind has built round it (stationtypes.js)
+  if (x > L / 2 + ex || x < -L / 2 - ex || hullDepth(q) < -Math.max(ex, ey, ez) * 1.42) { const T = STATION_TYPES[type]; return !T || !T.solids.some((sd) => solidHit(sd, q, [ex, ey, ez])); }
   const inSlot = ax < slotW / 2 - ey && az < slotH / 2 - ez;
   // the slot, down the tunnel into the hangar
   if (x > hangar.x[1] - ex - 1 && inSlot) return true;
@@ -563,8 +573,21 @@ export function stationClear(q, e = [20, 20, 20], type = 'drum', sup = null) {
   const reach = sup || ((d) => Math.hypot(ey * d[1], ez * d[2]));
   return FACES.every((d) => y * d[1] + z * d[2] < hangar.A - reach(d));
 }
-/** Inside the drum's outline, between its faces (the hangar, the tunnel, or the hull itself): its octagon, not a box round it (a box takes in 340 m beyond its diagonal faces). */
-export const inDrum = (q, m = 0) => q[0] < STATION.L / 2 && q[0] > -STATION.L / 2 && Math.max(Math.abs(q[1]), Math.abs(q[2]), (Math.abs(q[1]) + Math.abs(q[2])) * Math.SQRT1_2) < STATION.R * Math.cos(Math.PI / 8) - m;
+/**
+ * How far inside the drum's solid a station-local point is (m; negative outside it): the chamfered cube. Eight side planes (apothem 900) and, from
+ * the rim chamfer, eight more that slope at 45 degrees from each end plate's edge to the side's: the solid is their intersection, convex.
+ */
+export function hullDepth(q) {
+  const { apothem, plate, L } = STATION, ax = Math.abs(q[0]);
+  let d = L / 2 - ax; // (the end plates)
+  for (let k = 0; k < 8; k++) {
+    const u = q[1] * FACES[k][1] + q[2] * FACES[k][2];
+    d = Math.min(d, apothem - u, (apothem + plate - u - ax) * Math.SQRT1_2);
+  }
+  return d;
+}
+/** Inside the drum's solid (the chamfered cube), m inside its skin. */
+export const inDrum = (q, m = 0) => hullDepth(q) > m;
 export const inHangar = (q) => q[0] > STATION.hangar.x[0] && q[0] < STATION.L / 2 && octR(q[1], q[2]) < STATION.hangar.A;
 
 /**
@@ -584,7 +607,8 @@ export function padLoad(seed, stn, space) {
   return Math.round(Math.max(0.2, Math.min(0.92, 0.25 + 0.45 * pop + 0.22 * trade + (who && who.outpost ? -0.1 : 0))) * 100) / 100;
 }
 /** The pads' sizes (m: along the axis, across the face), and the ships' size classes, small to large. */
-export const PAD_SIZES = { S: { len: 40, wid: 30, name: 'small' }, M: { len: 80, wid: 50, name: 'medium' }, L: { len: 170, wid: 90, name: 'large' } };
+// (drum2: the width grew to a 3:4 ratio of the length, the length unchanged: L 170 x 127.5, M 80 x 60, S 40 x 30)
+export const PAD_SIZES = { S: { len: 40, wid: 30, name: 'small' }, M: { len: 80, wid: 60, name: 'medium' }, L: { len: 170, wid: 127.5, name: 'large' } };
 export const SIZE_RANK = { S: 0, M: 1, L: 2 };
 /** A ship's size class from its footprint (m: length, width): the smallest pad it fits, a few meters to spare. */
 export const sizeOf = (len, wid) => (len <= PAD_SIZES.S.len - 4 && wid <= PAD_SIZES.S.wid - 4 ? 'S' : len <= PAD_SIZES.M.len - 4 && wid <= PAD_SIZES.M.wid - 4 ? 'M' : 'L');
@@ -597,12 +621,18 @@ export const fitsPad = (size, pad) => SIZE_RANK[size] <= SIZE_RANK[pad.size];
  * size ('S' | 'M' | 'L'), len (along the axis), wid (across the face), r (half its diagonal) }. There's no gravity in the
  * hangar: a pad on the ceiling takes a ship as the floor's do, and from yours, other ships sit above you and on the walls.
  */
+/**
+ * Where a face's five pads stand along the axis (drum2: the hangar runs 1510 m from x = -760 to the tunnel's end at 750, so the pads have room): the large one
+ * deepest in, the small nearest the tunnel, a gap of 90 to 150 m between neighbors (the gantries stand in the gaps, never over a pad) and 670 m of
+ * clear air in front of them for the way in.
+ */
+export const PAD_X = [[-620, 'L'], [-420, 'M'], [-250, 'M'], [-90, 'S'], [60, 'S']];
 export const PADS = (() => {
   const out = [], A = STATION.hangar.A;
   let n = 1;
   for (const k of [6, 7, 5, 0, 4, 1, 3, 2]) {
     const d = FACES[k];
-    for (const [x, size] of [[-360, 'L'], [-215, 'M'], [-120, 'M'], [-35, 'S'], [25, 'S']]) {
+    for (const [x, size] of PAD_X) {
       const { len, wid } = PAD_SIZES[size];
       out.push({ n: n++, c: [x, d[1] * A, d[2] * A].map((v) => Math.round(v * 1000) / 1000), up: [0, -d[1], -d[2]], face: k, size, len, wid, r: Math.hypot(len, wid) / 2 });
     }

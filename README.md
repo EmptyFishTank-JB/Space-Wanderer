@@ -48,7 +48,7 @@ tools/hd-turntable.mjs         Blender stills of a build, full size and at 320×
 
 Blender: the `bpy` module (pip, 5.x) in a venv; point `SW_BPY_PYTHON` at that python. The built files are committed, so nobody needs Blender to run the game or the tests.
 
-**The format** ("hd-model", schema 1; `src/models/hdm.js` documents it): a manifest (materials, parts, attach points, each LOD's sizes) and one binary of little-endian arrays, a block a LOD:
+**The format** ("hd-model", schema 1; `src/models/hdm.js` documents it; a LOD of over 65,535 vertices, the drum's, has 32-bit indices, `idx32` in its manifest entry): a manifest (materials, parts, attach points, each LOD's sizes) and one binary of little-endian arrays, a block a LOD:
 positions (f32), vertex normals (i8, smoothed within 38°), texels (u16, 1/16), triangles (u16, wound so Newell's normal points out in the game's frame), each triangle's material and part (u8),
 its average painted color (u8×3: what the card draws it in beyond `LIGHT.closeM`, 450 m, where the texture is not read), a 256-color palette and the atlas as indices. A **material** says how a
 triangle is drawn: `kind` (`ext` lit and textured; `glass`; `lamp`), the game's lamp `tag` (`nav`, `thrust`, `beacon`, `glow`...), whether it is painted in the atlas, its color, roughness/metal and emissive.
@@ -972,13 +972,50 @@ and warning bands, hazard stripes round the slot, a ribbed tunnel with guide
 lights, and in the hangar deck plates with scuffs and stains, tall wall panels
 with lit control windows, and a grated ceiling.
 
-The hangar has the drum's own shape: an octagonal prism round the axis, its
-eight faces all floors. The pads are rectangles in three sizes: small
-(40×30 m), medium (80×50 m) and large (170×90 m). Each face has one large
-pad deepest in, two medium and two small nearest the tunnel, 40 in all.
+The station is a **cube 1800 m on a side** (its length equals its width), its four long edges
+chamfered into a regular octagon (apothem 900 m, a side of 745.6 m), then every rim edge chamfered
+back half its own span, 372.8 m, into both faces: the end plates are octagons of apothem 527 m with
+the slot (200×54 m) in the front one, at x = +900 on the axis, the tunnel 150 m long. That chamfered
+cube is the collision solid (`hullDepth`, `inDrum`, `stationClear` in `src/flight/world3d.js`;
+`src/flight/drumshape.js` has its 26 faces): the rim corners are not hull, the plate round the slot is.
+
+The hangar has the drum's own octagonal shape round the axis (apothem 330 m), now 1510 m long (x from
+-760 to the tunnel's end at 750), its eight faces all floors. The pads are rectangles in three sizes at
+**3:4 across to along** (the width grew, the length did not): small (40×30 m), medium (80×60 m) and large
+(170×127.5 m). Each face has one large pad deepest in (x = -620), two medium (-420, -250) and two small
+nearest the tunnel (-90, 60), 40 in all, with 60 to 150 m between neighbors and 20 m or more of clear
+wall either side, and 670 m of open air in front of them for the way in. Nothing stands over a pad: the
+hangar's ribs and gantry arches are in the gaps between the pads, and a test holds the built hangar to it.
 Every ship has a size class from its hull: the Linnet and the Latchwing are
 small, the Kestrel and Courser medium, the survey ship large (the shipyard
 shows each ship's).
+
+**Every pad is a lift.** In the 570 m thick wall between the hangar and the outer hull, under each pad, is a bay
+sized for the pad's class (36, 48 and 66 m deep), closed by a hatch. Set down on your pad and it takes you
+down: the hatch opens, the platform carries the ship down its shaft with the hazard lights flashing,
+the hatch shuts above it, about 11 s in all; then the docked menu opens with the bay round you (the
+cockpit's view, or the chase camera kept inside the room). Launching plays it backward: the hatch opens, the pad rises,
+the ship is released and flies out. Press the launch button again while it moves to skip it (or switch it off
+for good: `profile.padLift = false`). Collisions are off while it runs; a game saved docked loads you in the bay;
+the pad board's ships take their pads' lifts too (down five seconds after touching down, up before leaving), and
+a pad whose ship is below has nothing on it to hit (`src/flight/bays.js`; its models are the Blender bays,
+`drum-bay-s|m|l`).
+
+**The lights** (from the landmarks, `src/flight/drumlamps.js`): the slot's green (+Y) and red (-Y) lamps trading,
+the tunnel's run lights, twelve approach rings every 250 m out to 3 km (green +Y, red -Y, white-blue above and
+below, a bright one running in), the beacons on the mast tips, the pad lights (45 % steady, flashing on the pad you
+are cleared to, and while its lift is moving), the hangar's wall rings, and, new, guidance lanes of small cyan
+lamps either side of each face's pads running in from the tunnel. Each pad's status post (green free,
+amber assigned, red taken) is read from the pad board. The traffic lanes (`drumLanes()`: an inbound and an
+outbound per pad, a holding loop) are in STATIONS.md 4.3's format.
+
+**The built model** (`tools/blender/drumlib.py`, `models/drum.py`, `drum-hangar.py`, `drum-bay-s|m|l.py`): the hull
+in three LODs (33.5k, 10.3k and 0.7k triangles; 2048, 1024 and 256 texel atlases with baked occlusion), the hangar and
+tunnel (32k), a bay for each pad class (2.0k, 2.9k, 4.5k), the ring of machinery between the hulls (cutaway renders only).
+The card draws it by the drum's size in the picture (90 px and 16 px, a dithered crossfade over a band round each, the
+hangar only within 7 km and in front of the slot or inside), and the hand-coded drum until it has loaded and on the processor.
+`docs/models/drum2/` has the renders and in-game shots.
+
 **Every pad is a guest pad.** Nothing is parked there for good and nothing is
 kept for you: other ships use all forty, on every face, and you wait your turn
 for one like anyone. Each pad has its own schedule of visits (`src/flight/padboard.js`,

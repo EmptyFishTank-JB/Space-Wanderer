@@ -98,6 +98,7 @@ import { MW1_SEED, worldStore, seedLine } from '../space/world.js';
 import { moveLegacyCareer, moveProfile, startPort, MOVED_NOTICE } from '../persist/legacy.js';
 import { padView } from '../flight/padview.js';
 import { trafficAt, supercruiseAt, CLASSES as SHIP_CLASSES } from '../flight/traffic.js';
+import { liftModels } from '../flight/bays.js';
 import { padKey, padLoadOf, padTime, busyPads, setPadsFull, HOLD_S } from '../flight/padboard.js';
 import { spireTrafficAt, spirePadsTaken } from '../flight/spiretraffic.js';
 import { ringAt, rocksNear, rockAt, sitesInSystem, INTENSITY } from '../flight/rings.js';
@@ -383,8 +384,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** The game's own actions, for the menu's items. */
   const DOCK_ACT = { refuel: refuelHere, repair: repairHere, restock: restockHere, hangar: () => { const h = hangarHere(); return h && h.go ? h.go() : null; }, services: openServices, racing: () => hub.open(), launch: launchHere, disembark: disembarkHere };
   /** Whether it's wanted now: at the helm, the ship down on a port's pad, no panel or help over it, not looking round, not lifting off. */
-  function dockWanted() {
-    return !!session && wantDock({ helm: flying === 'ship', at: session.at, mode: session.ship.mode, panel: !!panel, look: !!(session.look && session.look.on) || !!session.fcam, help: now() < helpUntil, leaving: now() < dock.goneUntil });
+  function dockWanted() { // (mode 'lift': the pad's lift is carrying the ship down to its bay, or up: the menu waits for the bay)
+    return !!session && wantDock({ helm: flying === 'ship', at: session.at, mode: session.ship.lift && !session.ship.lift.settled ? 'lift' : session.ship.mode, panel: !!panel, look: !!(session.look && session.look.on) || !!session.fcam, help: now() < helpUntil, leaving: now() < dock.goneUntil });
   }
   /** It's up (or coming up): its keys, the D-pad and the pointer are its, not the ship's. */
   const dockLive = () => dockWanted();
@@ -463,7 +464,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     let target = null;
     const facing = (P, toward) => { const o = ortho(v3.sub(toward, P), [0, 0, 1]); ship.f = o.f; ship.r = o.r; ship.u = o.u; };
     if (inJump) { placeArrival(scene, ship, [1, 0, 0]); target = st ? 'station' : 'star'; }
-    else if (st && (f.mode === 'docked' || (f.mode === 'docking' && f.phases && f.phases.list[f.phases.i].name === 'pad'))) { placeOnPad(scene, ship, 1); target = 'station'; }
+    else if (st && (f.mode === 'docked' || (f.mode === 'docking' && f.phases && f.phases.list[f.phases.i].name === 'pad'))) { placeOnPad(scene, ship, 1, { down: true }); target = 'station'; }
     else if (st && (f.mode === 'docking' || f.mode === 'undocking')) { const P = v3.add(st.c, v3.mul(st.axis, 5)); ship.p = P; facing(P, st.c); target = 'station'; }
     else if (at && f.mode === 'landed') {
       const port = f.port ? portHere(s, data) : null;
@@ -540,7 +541,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (s.rover) s.rover.spec = beetleSpec(s.rover.spec, s.rover.roverKit); // (the Beetle's handling with what's on its deck)
     session = s;
     // a clearance (or a pad) this ship doesn't fit, kept from before the pads had sizes: asked for again, or moved
-    if (!fitsOwnPad(s.ship)) { if (s.ship.mode === 'docked') placeOnPad(s.scene, s.ship, (padFor(s.scene, s.ship) || PADS[0]).n); else s.ship.dock = null; }
+    if (!fitsOwnPad(s.ship)) { if (s.ship.mode === 'docked') placeOnPad(s.scene, s.ship, (padFor(s.scene, s.ship) || PADS[0]).n, { down: true }); else s.ship.dock = null; }
     session.at = portAt();
     hooks.outside = outside;
     lastMode = s.ship.mode;
@@ -2663,6 +2664,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     session.ap = null;
     if (profile.dockComputer !== false && sc.station) {
+      sh.liftSkip = profile.padLift === false; // (the setting: the pads' lifts skipped)
       if (sh.mode === 'docked' && pending.launch && me === sh) sh.undock = true; // (only when you launch: the throttle on the pad does nothing)
       const near = sh.fr.kind === 'station' || v3.len(v3.sub(W(sh).p, sc.station.c)) < 8.5;
       if ((sh.dock && near && sh.mode === 'normal' && !sh.apOff) || sh.undock) {
@@ -2766,7 +2768,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const sh = session.ship, sc = session.scene, fee = Math.min(profile.credits, PRICES.salvage);
     profile.credits -= fee;
     sh.hull = 1; sh.fuel = Math.max(sh.fuel, 0.3);
-    if (sc.station) placeOnPad(sc, sh, GUEST[0]);
+    if (sc.station) placeOnPad(sc, sh, GUEST[0], { down: true });
     say(`Hull failure. Towed in to ${sc.station ? sc.station.name : 'safety'} and patched up: ${fee.toLocaleString('en-US')} CR`, 6);
     comm(sc.station ? sc.station.name : 'Rescue', 'We have you. Hold still while we tow you in.');
   }
@@ -3575,7 +3577,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     sound.play('boom', { size: 160 });
     session.fighters = [];
     sh.hull = 1; sh.shield = 1; sh.fuel = Math.max(sh.fuel, 0.5);
-    if (sc.station && !wantedHere()) placeOnPad(sc, sh, GUEST[0]);
+    if (sc.station && !wantedHere()) placeOnPad(sc, sh, GUEST[0], { down: true });
     say(`Ship destroyed. The insurer has you back, for ${fee.toLocaleString('en-US')} cr${lost ? `; ${lost} unclaimed bount${lost > 1 ? 'ies' : 'y'} lost` : ''}`, 7);
     comm('Insurer', 'Claim settled. Try to bring this one back in one piece.');
     save();
@@ -3890,6 +3892,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (c.fr.kind !== 'station' || !st) return p;
     const fr = stationFrame(st, session.scene.t), w = W(c).p, H = STATION.hangar;
     const loc = (x) => { const d = v3.sub(x, fr.c); return [v3.dot(d, fr.f) * 1000, v3.dot(d, fr.r) * 1000, v3.dot(d, fr.u) * 1000]; };
+    // down in its bay (the hatch shut over it, bays.js): the camera kept inside the bay's room, on the pad's frame
+    if (c.mode === 'docked' && c.lift && c.lift.settled && c.lift.dir === 'down') {
+      const pad = PADS.find((q0) => q0.n === c.lift.pad), T = [0, pad.up[2], -pad.up[1]], m = STATION.bay.margin - 3, D = STATION.bay.depth[pad.size];
+      const rel = v3.sub(loc(p), pad.c), x = rel[0], t = v3.dot(rel, T), h = v3.dot(rel, pad.up), cl = (v, a, b) => Math.max(a, Math.min(b, v));
+      const X = cl(x, -(pad.len / 2 + m), pad.len / 2 + m), Tt = cl(t, -(pad.wid / 2 + m), pad.wid / 2 + m), Hh = cl(h, -D + 3, -6);
+      if (X === x && Tt === t && Hh === h) return p;
+      const q = [pad.c[0] + X, pad.c[1] + T[1] * Tt + pad.up[1] * Hh, pad.c[2] + T[2] * Tt + pad.up[2] * Hh];
+      return v3.add(fr.c, v3.mul(v3.add(v3.add(v3.mul(fr.f, q[0]), v3.mul(fr.r, q[1])), v3.mul(fr.u, q[2])), 0.001));
+    }
     // (a craft on a pad is a few meters off its face: the camera may come that close too)
     const ok = (q) => (q[0] > H.x[0] + 6 && q[0] < H.x[1] - 4 && octR(q[1], q[2]) < H.A - 2) || (q[0] >= H.x[1] - 8 && q[0] < STATION.L / 2 + 400 && Math.abs(q[1]) < STATION.slotW / 2 - 6 && Math.abs(q[2]) < STATION.slotH / 2 - 4);
     if (ok(loc(p))) return p;
@@ -3960,6 +3971,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       out.push({ id: f.id, mesh: 'npc', cls: f.cls, ...W(f), fr: f.fr, thrust: Math.max(0.2, f.throttle), flash: Math.max(jump, session.t - f.lastHit < 0.1 ? (f.shield > 0 ? 0.3 : 0.6) : 0) });
     }
     for (const n of session.traffic) out.push({ id: n.id, mesh: 'npc', cls: n.cls, p: n.p, f: n.f, r: n.r, u: n.u, thrust: n.thrust, charge: n.charge, flash: n.flash, sc: n.sc, ...(n.spire ? { fr: { kind: 'spin', id: n.host }, gearDown: n.gearDown } : { fr: n.phase === 'docked' || n.phase === 'approach' || n.phase === 'out' ? { kind: 'station' } : null }) });
+    // the drum's pad lifts, hatches and the bay of the pad in use (src/flight/bays.js): the pads are models now, each going down with its ship
+    if (sc.station) for (const m of liftModels(sc, sc.t, { traffic: session.traffic, ship: session.ship, eye: from })) out.push(m);
     // the surface waypoints near you: a marker post on the ground with its column of light (src/flight/wpbeacon.js)
     for (const m of marksOn(wpMarks(), session.systemId)) {
       const b = sc.byId[m.body];
@@ -4542,8 +4555,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     c.type = activeShip(profile).type;
     applyShip(c);
     // on the pad the old ship had, if the new one fits it; else on one it does
-    placeOnPad(session.scene, c, old.dock || 1);
-    if (!fitsOwnPad(c)) placeOnPad(session.scene, c, (padFor(session.scene, c, padsTaken(session.scene)) || PADS[0]).n);
+    placeOnPad(session.scene, c, old.dock || 1, { down: true });
+    if (!fitsOwnPad(c)) placeOnPad(session.scene, c, (padFor(session.scene, c, padsTaken(session.scene)) || PADS[0]).n, { down: true });
     Object.assign(c, { fuel: profile.fuel, hull: profile.hull, shield: 1, cap: 1, lastHit: -99, pips: [4, 4, 4] });
     session.ship = c; session.route = null; session.views.ship = 'bridge';
     session.at = portAt();
