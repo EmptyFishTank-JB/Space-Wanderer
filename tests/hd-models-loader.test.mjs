@@ -13,7 +13,7 @@ test('base64 to bytes, and a model decoded from the module', () => {
   assert.deepEqual([...bytesOfBase64('AQID')], [1, 2, 3]);
   const m = decodeModel(MANIFEST, bytesOfBase64(BIN));
   assert.equal(m.id, 'courser'); assert.equal(m.lods.length, 3);
-  assert.equal(m.lods[0].tris, MANIFEST.lods[0].tris); assert.equal(m.lods[0].atlas.w, 512);
+  assert.equal(m.lods[0].tris, MANIFEST.lods[0].tris); assert.equal(m.lods[0].atlas.w, 1024); // (the racer-level Courser's atlas)
   assert.ok(m.lods[0].pos instanceof Float32Array && m.lods[0].idx instanceof Uint16Array && m.lods[0].atlas.data instanceof Uint32Array);
 });
 
@@ -32,7 +32,7 @@ test('polygons: the models pass\'s fields, unit outward normals, one shared atla
     assert.equal(f.pts.length, 3); assert.ok(Math.abs(Math.hypot(...f.n) - 1) < 1e-6);
     assert.ok(['ext', 'glass', 'lamp'].includes(f.kind)); assert.equal(f.c.length, 3);
     assert.ok(f.c.every((x) => Number.isInteger(x) && x >= 0 && x <= 255));
-    if (f.tex) { tex.add(f.tex); assert.equal(f.kind, 'ext'); assert.equal(f.uv.length, 3); assert.equal(f.tex.w, 512); assert.equal(f.tex.wrap, false); }
+    if (f.tex) { tex.add(f.tex); assert.equal(f.kind, 'ext'); assert.equal(f.uv.length, 3); assert.equal(f.tex.w, 1024) /* (the racer-level Courser's atlas) */; assert.equal(f.tex.wrap, false); }
     if (f.gear) gear++;
     if (f.tag) tagged.add(f.tag);
   }
@@ -68,6 +68,6 @@ test('attach points by kind and id', async () => {
 
 test('lodFor: the first LOD whose size the model reaches', async () => {
   const m = await loadHdModel('courser');
-  assert.deepEqual(m.lodPx, [90, 26, 0]);
-  assert.equal(lodFor(m, 500), 0); assert.equal(lodFor(m, 90), 0); assert.equal(lodFor(m, 89), 1); assert.equal(lodFor(m, 26), 1); assert.equal(lodFor(m, 25), 2); assert.equal(lodFor(m, 0), 2);
+  assert.deepEqual(m.lodPx, [24, 9, 0]); // (the fine LOD stays until the ship is a few pixels long)
+  assert.equal(lodFor(m, 500), 0); assert.equal(lodFor(m, 24), 0); assert.equal(lodFor(m, 23), 1); assert.equal(lodFor(m, 9), 1); assert.equal(lodFor(m, 8), 2); assert.equal(lodFor(m, 0), 2); // (the sizes of the first policy were 90 and 26)
 });

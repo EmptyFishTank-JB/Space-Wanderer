@@ -2,7 +2,7 @@
 // A ship type, a settlement's tower... has an entry here when a model was built for it (tools/model-build.mjs); until its module has loaded (the
 // first ask starts the load; Node tests await loadHdModel), and wherever the gate is off, nothing here answers and the caller draws the hand-coded mesh
 // as ever (that is also what the processor renderer draws: a model of thousands of polygons is the card's).
-import { decodeModel, bytesOfBase64, lodFor, polysOf } from './hdm.js';
+import { decodeModel, bytesOfBase64, lodFor, lodPlan, polysOf } from './hdm.js';
 
 /** id -> the module that holds the model (dynamic: a model's bytes are only fetched where it is drawn). */
 export const HD_MODULES = {
@@ -12,9 +12,22 @@ export const HD_MODULES = {
 /** The ship types (shiptypes.js ids, models.js mesh names) that have a built model. */
 export const HD_SHIPS = ['courser'];
 
-/** The picture width the LOD sizes (lodPx) are given at: a model's size in pixels is worked out at this width whatever the render scale, so one scene makes one plan at every size. */
-export const REF_W = 320;
-const pxOf = (len, v) => (len * (v.focal / (v.w || REF_W)) * REF_W) / Math.max(1, v.dm);
+/** A model's size in the actual picture's pixels (its length, or its height, at the focal length and the distance; v.dm in m, v.focal in px of the picture drawn): the LOD sizes (lodPx) are these, so a hull keeps its fine LOD until it is a few pixels across at any render scale. */
+const pxOf = (len, v) => (len * v.focal) / Math.max(1, v.dm);
+const lodMem = new Map(); // key -> { px, at }: the size each model's last plan worked from (hysteresis); forgotten when not asked for a while
+let lodTick = 0;
+/** The plan for a model (a key to remember its size by: its id, else none) at a size, with the memory kept. */
+function planFor(model, px, key) {
+  lodTick++;
+  const mem = key != null ? lodMem.get(key) : null, p = lodPlan(model, px, mem ? mem.px : null);
+  if (key != null) {
+    lodMem.set(key, { px: p.px, at: lodTick });
+    if (lodMem.size > 512) for (const [k, v] of lodMem) if (lodTick - v.at > 2048) lodMem.delete(k);
+  }
+  return p;
+}
+/** Forget the hysteresis memory (tests). */
+export const resetLodMemory = () => { lodMem.clear(); lodTick = 0; };
 
 let mode = null;
 /** 'hd' (the default) or 'classic', from the page's ?models= unless set by setModelsMode (tests, a settings screen). */
@@ -69,20 +82,29 @@ const baseCache = new Map(); // `${lod}` -> { classic, polys }
 /** The mesh the card draws for a model entry of the scene: { label, src, kind, unique } or null (draw the hand-coded one). v: { dm (m), focal (px), w (the picture's width, px) }; classic: models.js's meshes, for the parts a built piece joins. */
 export function hdMeshOf(m, v, classic) {
   if (!v) return null;
+  const key = m.id != null ? m.id : null;
   if (m.mesh === 'base' && classic) {
     const mod = hdModel('control-tower');
     if (!mod) return null;
-    const lod = lodFor(mod, pxOf(mod.size.height, v)), src0 = classic.baseMesh();
-    let c = baseCache.get(lod);
-    if (!c || c.classic !== src0) { c = { classic: src0, polys: composeBase(src0, hdPolys('control-tower', lod)) }; baseCache.set(lod, c); }
-    return { label: `base:hd${lod}`, src: c.polys, kind: 'poly', unique: true, hd: lod };
+    const plan = planFor(mod, pxOf(mod.size.height, v), key != null ? `base:${key}` : 'base'), src0 = classic.baseMesh();
+    const of = (lod) => {
+      let c = baseCache.get(lod);
+      if (!c || c.classic !== src0) { c = { classic: src0, polys: composeBase(src0, hdPolys('control-tower', lod)) }; baseCache.set(lod, c); }
+      return { label: `base:hd${lod}`, src: c.polys, kind: 'poly', unique: true, hd: lod };
+    };
+    const r = of(plan.lod);
+    if (plan.other !== undefined) r.blend = { ...of(plan.other), t: plan.t };
+    return r;
   }
   const id = m.mesh === 'npc' && m.cls ? m.cls.id : m.mesh;
   if (HD_SHIPS.includes(id)) {
     const mod = hdModel(id);
     if (!mod) return null;
-    const lod = lodFor(mod, pxOf(mod.size.length, v));
-    return { label: `${id}:hd${lod}`, src: hdPolys(id, lod), kind: 'poly', unique: true, hd: lod };
+    const plan = planFor(mod, pxOf(mod.size.length, v), key != null ? `${id}:${key}` : id);
+    const of = (lod) => ({ label: `${id}:hd${lod}`, src: hdPolys(id, lod), kind: 'poly', unique: true, hd: lod });
+    const r = of(plan.lod);
+    if (plan.other !== undefined) r.blend = { ...of(plan.other), t: plan.t }; // (both LODs are drawn, the finer by the share t of a screen-door dither: planScene)
+    return r;
   }
   return null;
 }

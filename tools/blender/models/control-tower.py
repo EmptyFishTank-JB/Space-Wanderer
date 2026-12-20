@@ -11,7 +11,7 @@ from hdlib import Builder
 import numpy as np
 
 CONFIG = {
-    'id': 'control-tower', 'name': 'Control tower', 'atlas': [512, 256, 128], 'lodPx': [110, 28, 0],
+    'id': 'control-tower', 'name': 'Control tower', 'atlas': [512, 256, 128], 'lodPx': [28, 9, 0],
     'size': {'length': 92, 'span': 30, 'height': 92},
     'bounds': None,
     'paint': {'ao_distance': 9.0, 'ao_samples': 24, 'soot': []},

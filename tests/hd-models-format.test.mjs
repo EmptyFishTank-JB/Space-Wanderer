@@ -96,7 +96,8 @@ for (const id of IDS) {
 
   test(`${id}: the counts the docs quote`, () => {
     const c = costOf(decodeModel(manifestOf(id), binOf(id)));
-    assert.equal(c.length, 3); assert.ok(c[0].tris >= 2000 && c[0].tris <= 12000, `${c[0].tris} triangles at full detail`); assert.ok(c[2].tris < c[0].tris / 3);
+    assert.equal(c.length, 3); assert.ok(c[0].tris >= 2000 && c[0].tris <= 26000, // (the high-detail Courser is racer-level: 15k-25k triangles at LOD 0)
+     `${c[0].tris} triangles at full detail`); assert.ok(c[2].tris < c[0].tris / 3);
   });
 }
 

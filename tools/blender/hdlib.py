@@ -61,12 +61,12 @@ class Builder:
         self.partLayer = self.bm.faces.layers.int.new('part')
 
     # materials: kind ext|glass|lamp, tag (the game's lamp tag) or None, tex True when it is painted in the atlas
-    def mat(self, name, color, rough=0.6, metal=0.0, emissive=None, kind='ext', tag=None, tex=True, style='hull', **style_args):
+    def mat(self, name, color, rough=0.6, metal=0.0, emissive=None, kind='ext', tag=None, tex=True, style='hull', player=None, **style_args):
         if name in self.matIndex:
             return self.matIndex[name]
         self.matIndex[name] = len(self.mats)
         self.mats.append({'name': name, 'color': list(color), 'rough': rough, 'metal': metal, 'emissive': emissive, 'kind': kind,
-                          'tag': tag, 'tex': bool(tex), 'style': style, 'style_args': style_args})
+                          'tag': tag, 'tex': bool(tex), 'style': style, 'style_args': style_args, 'player': player})
         return self.matIndex[name]
 
     def part(self, name, **flags):
@@ -85,6 +85,10 @@ class Builder:
         f.smooth = False
         return f
 
+    def tri_count(self):
+        """Triangles the mesh will have once triangulated."""
+        return sum(len(f.verts) - 2 for f in self.bm.faces)
+
     def add_attach(self, kind, **item):
         self.attach.setdefault(kind, []).append(item)
 
@@ -93,6 +97,17 @@ class Builder:
         """A planar polygon from game-frame points, wound outward as seen in the GAME frame; Blender needs the reverse."""
         vs = [self.bm.verts.new(G(*p)) for p in reversed(pts)]
         return self._face(vs, mat, part)
+
+    def poly_out(self, pts, inside, mat, part='hull'):
+        """A polygon whose outward side is the one away from the game-frame point `inside` (the winding is worked out here)."""
+        n = [0.0, 0.0, 0.0]
+        for i in range(len(pts)):
+            a, b = pts[i], pts[(i + 1) % len(pts)]
+            n[0] += (a[1] - b[1]) * (a[2] + b[2]); n[1] += (a[2] - b[2]) * (a[0] + b[0]); n[2] += (a[0] - b[0]) * (a[1] + b[1])
+        c = [sum(p[k] for p in pts) / len(pts) for k in range(3)]
+        if sum(n[k] * (c[k] - inside[k]) for k in range(3)) < 0:
+            pts = list(reversed(pts))
+        return self.poly(list(pts), mat, part)
 
     def box(self, cx, cy, cz, sx, sy, sz, mat, part='hull', bevel=0.0, mats=None, rot_z=0.0, taper=None):
         """A box centered at (cx,cy,cz), full sizes sx,sy,sz. mats: optional {'top','bottom','front','back','port','starboard'} overrides.
@@ -347,13 +362,15 @@ def paint(builder, tri, P, N, ao, matid, res, ctx):
         fa, fb = a / cell_a - ia, b / cell_b - ib
         h = hashn(ia.astype(np.int64) + ax[sel] * 97, ib.astype(np.int64), sa.get('seed', 3))
         shade = 1.0 + (h - 0.5) * sa.get('vary', 0.16)
-        # panel seams: darker line on the cell edge, a thin light edge beside it
+        # panel seams: a dark line on the cell edge with a one-texel soft edge (so a line off the texel grid shades, it does not stair-step), a thin light edge beside it
+        tm = ctx.get('texm', 0.08)
+        soft = lambda d, w: np.clip((w + 0.5 * tm - d) / tm, 0, 1)
         da = np.minimum(fa, 1 - fa) * cell_a
         db = np.minimum(fb, 1 - fb) * cell_b
         dline = np.minimum(da, db)
-        seam = dline < lw
-        edge = (dline >= lw) & (dline < lw * 2.0) & (np.minimum(fa, fb) < 0.5)
-        shade = np.where(seam, shade * 0.52, np.where(edge, shade * 1.1, shade))
+        seam = soft(dline, lw * 0.5)
+        edge = soft(np.abs(dline - lw * 1.5), lw * 0.5) * (np.minimum(fa, fb) < 0.5)
+        shade = shade * (1 - 0.48 * seam) * (1 + 0.1 * edge * (1 - seam))
         # fasteners along the seams
         rv = (np.abs(((a * 3.1) % 1.0) - 0.5) < 0.12) & (np.abs(((b * 3.1) % 1.0) - 0.5) < 0.12) & (dline > lw * 2.2) & (dline < lw * 3.6)
         shade = np.where(rv, shade * 0.72, shade)
@@ -404,6 +421,12 @@ def bake_lod(B, res, ctx, work):
     ao = bake_ao(ob, res, ctx.get('ao_distance', 7.0), ctx.get('ao_samples', 24))
     tri, P, N = raster(uv, pos, matid, res)
     filled = tri >= 0
+    # the baked occlusion is noisy at a few samples: a 3 x 3 average over the texels of the same material's island (a masked box blur), so the quantizer does not speckle it
+    w = filled.astype(np.float32); acc = np.where(filled, ao, 0).astype(np.float32); cnt = w.copy()
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dy or dx: acc += np.roll(np.roll(np.where(filled, ao, 0), dy, 0), dx, 1) * np.roll(np.roll(w, dy, 0), dx, 1); cnt += np.roll(np.roll(w, dy, 0), dx, 1)
+    ao = np.where(filled, acc / np.maximum(cnt, 1), ao)
     texmat = np.where(filled, matid[np.clip(tri, 0, None)], 0)
     img = paint(B, tri, P, N, ao, texmat, res, ctx)
     fill_idx = dilate([img], filled, 5)
@@ -447,8 +470,10 @@ def bake_lod(B, res, ctx, work):
                 verts.append((pos[t, j], vn[t, j], uv[t, j]))
             tri_idx.append(vmap[key])
         idxs.append(tri_idx)
+    area = 0.5 * np.linalg.norm(np.cross(pos[:, 1] - pos[:, 0], pos[:, 2] - pos[:, 0]), axis=1).sum()
+    texM = float(math.sqrt(area / max(1, filled.sum())))      # meters a texel covers, on average
     return {
-        'res': res, 'tris': nT, 'verts': verts, 'idx': np.array(idxs, np.uint16), 'mat': matid.astype(np.uint8), 'part': part.astype(np.uint8),
+        'texM': texM, 'res': res, 'tris': nT, 'verts': verts, 'idx': np.array(idxs, np.uint16), 'mat': matid.astype(np.uint8), 'part': part.astype(np.uint8),
         'color': np.clip(np.round(avg), 0, 255).astype(np.uint8), 'palette': np.clip(np.round(pal), 0, 255).astype(np.uint8),
         'atlas': idx.astype(np.uint8), 'ob': ob, 'ao': ao, 'qimg': qimg, 'fill': fill_idx,
     }
@@ -485,12 +510,13 @@ def run(module_name, out_dir):
         mod.build(B, lod)
         ctx = dict(cfg.get('paint', {}))
         ctx['line_scale'] = (cfg['atlas'][0] / res) ** 0.85
+        ctx['texm'] = cfg.get('texm', 0.08) * cfg['atlas'][0] / res
         ctx.setdefault('decals', getattr(mod, 'decals', lambda lod: [])(lod))
         L = bake_lod(B, res, ctx, out_dir)
         data, off = lod_bytes(L)
         blobs.append((data, off, L))
         if manifest_mats is None:
-            manifest_mats = [{k: v for k, v in m.items() if k not in ('style', 'style_args')} for m in B.mats]
+            manifest_mats = [{k: v for k, v in m.items() if k not in ('style', 'style_args') and not (k == 'player' and v is None)} for m in B.mats]
         results.append((B, L))
         print(f'lod{lod}: {L["tris"]} tris, {len(L["verts"])} verts, atlas {res}')
         if lod == 0:
@@ -499,7 +525,7 @@ def run(module_name, out_dir):
     bin_all, lods_meta = b'', []
     for data, off, L in blobs:
         base = len(bin_all)
-        lods_meta.append({'tris': L['tris'], 'verts': len(L['verts']), 'atlas': L['res'], 'bytes': [base, len(data)],
+        lods_meta.append({'tris': L['tris'], 'verts': len(L['verts']), 'atlas': L['res'], 'texM': round(L['texM'], 4), 'bytes': [base, len(data)],
                           'sections': {k: [base + o[0], o[1]] for k, o in off.items()}})
         bin_all += data
     manifest = {
