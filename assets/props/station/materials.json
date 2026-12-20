@@ -1,0 +1,244 @@
+{
+ "format": "station-materials",
+ "version": 1,
+ "materials": {
+  "Agave": {
+   "color": "#81adb1",
+   "metallic": 0.0,
+   "roughness": 0.55
+  },
+  "AmberCore": {
+   "color": "#ffdd90",
+   "emissive": true
+  },
+  "AmberGlow": {
+   "color": "#ff951d",
+   "emissive": true
+  },
+  "BioYellow": {
+   "color": "#f9dd59",
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  "BlueGrey": {
+   "color": "#95aabc",
+   "metallic": 0.3,
+   "roughness": 0.45
+  },
+  "BottleGlow": {
+   "color": "#b3eda0",
+   "emissive": true
+  },
+  "BronzePipe": {
+   "color": "#aa906f",
+   "metallic": 0.6,
+   "roughness": 0.45
+  },
+  "Cactus": {
+   "color": "#90b87c",
+   "metallic": 0.0,
+   "roughness": 0.6
+  },
+  "Canvas": {
+   "color": "#999e81",
+   "metallic": 0.0,
+   "roughness": 0.9
+  },
+  "Concrete": {
+   "color": "#aaacad",
+   "metallic": 0.0,
+   "roughness": 0.8
+  },
+  "ConcreteDark": {
+   "color": "#858689",
+   "metallic": 0.0,
+   "roughness": 0.85
+  },
+  "ContainerGreen": {
+   "color": "#819e81",
+   "metallic": 0.2,
+   "roughness": 0.6
+  },
+  "ContainerRust": {
+   "color": "#b37350",
+   "metallic": 0.2,
+   "roughness": 0.6
+  },
+  "Copper": {
+   "color": "#dda67c",
+   "metallic": 0.8,
+   "roughness": 0.35
+  },
+  "CrossGreen": {
+   "color": "#59c489",
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  "CyanGlow": {
+   "color": "#45ddf9",
+   "emissive": true
+  },
+  "Fabric": {
+   "color": "#9599a0",
+   "metallic": 0.0,
+   "roughness": 0.9
+  },
+  "FloodLamp": {
+   "color": "#eff8ff",
+   "emissive": true
+  },
+  "FridgeLight": {
+   "color": "#edf9ff",
+   "emissive": true
+  },
+  "Galvanized": {
+   "color": "#95979a",
+   "metallic": 0.35,
+   "roughness": 0.42
+  },
+  "Gunmetal": {
+   "color": "#67696e",
+   "metallic": 0.25,
+   "roughness": 0.5
+  },
+  "Holo": {
+   "color": "#89e1ff",
+   "emissive": true
+  },
+  "InsulatorBrown": {
+   "color": "#a07659",
+   "metallic": 0.0,
+   "roughness": 0.4
+  },
+  "KegSteel": {
+   "color": "#ced1d4",
+   "metallic": 0.8,
+   "roughness": 0.3
+  },
+  "Leaf": {
+   "color": "#7cad59",
+   "metallic": 0.0,
+   "roughness": 0.6
+  },
+  "LeafPale": {
+   "color": "#adcb89",
+   "metallic": 0.0,
+   "roughness": 0.6
+  },
+  "Linen": {
+   "color": "#efefec",
+   "metallic": 0.0,
+   "roughness": 0.8
+  },
+  "NeonPink": {
+   "color": "#ff89cb",
+   "emissive": true
+  },
+  "Orange": {
+   "color": "#ef972c",
+   "metallic": 0.0,
+   "roughness": 0.55
+  },
+  "PalletWood": {
+   "color": "#bcad95",
+   "metallic": 0.0,
+   "roughness": 0.8
+  },
+  "Panel": {
+   "color": "#404348",
+   "metallic": 0.15,
+   "roughness": 0.55
+  },
+  "PanelWhite": {
+   "color": "#e7e8ea",
+   "metallic": 0.05,
+   "roughness": 0.5
+  },
+  "Recess": {
+   "color": "#222327",
+   "metallic": 0.1,
+   "roughness": 0.65
+  },
+  "RedGlow": {
+   "color": "#ff3f30",
+   "emissive": true
+  },
+  "RedPaint": {
+   "color": "#bf352c",
+   "metallic": 0.0,
+   "roughness": 0.55
+  },
+  "Rubber": {
+   "color": "#2d2e30",
+   "metallic": 0.0,
+   "roughness": 0.85
+  },
+  "RustSteel": {
+   "color": "#a27c59",
+   "metallic": 0.3,
+   "roughness": 0.7
+  },
+  "SafetyYellow": {
+   "color": "#efd450",
+   "metallic": 0.1,
+   "roughness": 0.5
+  },
+  "ScreenBack": {
+   "color": "#193c45",
+   "metallic": 0.0,
+   "roughness": 0.25
+  },
+  "ScreenGlass": {
+   "color": "#1d2229",
+   "metallic": 0.0,
+   "roughness": 0.15
+  },
+  "SeatTan": {
+   "color": "#ceb38b",
+   "metallic": 0.0,
+   "roughness": 0.55
+  },
+  "SkyBlueGlass": {
+   "color": "#c4e1e7",
+   "metallic": 0.0,
+   "roughness": 0.15
+  },
+  "Soil": {
+   "color": "#7c614b",
+   "metallic": 0.0,
+   "roughness": 0.95
+  },
+  "Solar": {
+   "color": "#273f65",
+   "metallic": 0.2,
+   "roughness": 0.25
+  },
+  "Steel": {
+   "color": "#52565b",
+   "metallic": 0.3,
+   "roughness": 0.5
+  },
+  "Stem": {
+   "color": "#95866f",
+   "metallic": 0.0,
+   "roughness": 0.8
+  },
+  "TrimGrey": {
+   "color": "#898e95",
+   "metallic": 0.2,
+   "roughness": 0.5
+  },
+  "White": {
+   "color": "#ced0d2",
+   "metallic": 0.0,
+   "roughness": 0.55
+  },
+  "WindowGlass": {
+   "color": "#a0bcc4",
+   "metallic": 0.0,
+   "roughness": 0.05,
+   "alpha": 0.25,
+   "doubleSided": true
+  }
+ }
+}
