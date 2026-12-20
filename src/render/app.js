@@ -14,7 +14,7 @@ import { makeCanvas } from './celestial.js';
 import * as UI from './ui.js';
 import { drawPicture, filmLook, filmPlan, menuLook, MENU_FX } from './film.js';
 import { speedPost, radialBlur, speedPostOn } from './speedpost.js';
-import { gfx, gfxAll, autoScale, quantOf, live as gfxLive } from './graphics.js';
+import { gfx, gfxAll, autoScale, quantOf, live as gfxLive, gpuFrameOk } from './graphics.js';
 import { gpuDecide, gpuFrameWanted, frameState } from './gpu/context.js';
 import { gpuPost } from './gpu/post-gl.js';
 import { bloomPass, fxaaPass, sharpenPass, quantizePass } from './post.js';
@@ -333,5 +333,6 @@ export class TerrariumRenderer {
     this.hold.took(took);
     if (this.holding) gfxLive.ms = this.hold.drawnMs() ?? gfxLive.ms;
     else { this.msAvg = this.msAvg ? this.msAvg * 0.9 + took * 0.1 : took; gfxLive.ms = this.msAvg; }
+    gpuFrameOk(); // (a frame drawn: the GPU guard clears after enough of them, src/render/graphics.js)
   }
 }

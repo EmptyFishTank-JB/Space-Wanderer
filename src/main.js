@@ -30,6 +30,7 @@ import { menuAtBoot, takeAboardOnce } from './ui/mainmenu.js';
 import { setBubbleClose, bubbleCloseFrom } from './render/bubblefill.js';
 import { setBubbleSmooth, bubbleSmoothFrom } from './render/bubbles3d.js';
 import { lockFromAddress } from './flight/tolerances.js';
+import { gpuRecovered } from './render/graphics.js';
 
 async function openJournal() {
   try {
@@ -123,6 +124,8 @@ async function main() {
     setTimeout(() => el.classList.remove('shown'), secs * 1000);
     setTimeout(() => el.remove(), secs * 1000 + 3000);
   };
+  // the GPU guard: the last start or switch to GPU froze before drawing its frames, so this one is on SOFTWARE (src/render/graphics.js)
+  if (gpuRecovered) hint('the GPU renderer froze last time, so the game started on SOFTWARE · OPTIONS › VIDEO › RENDERER to try GPU again', 14);
   // one quiet hint for a first-time viewer of the wanderer, then never again
   if (firstVisit && !game) hint('move the mouse for cameras · W walk the ship · S select things · T telemetry · F fullscreen', 11);
   // the game: aboard, as you left it (or the first time, where the voyage has the ship), under the main menu, held still

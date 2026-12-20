@@ -69,6 +69,38 @@ function keep() {
   try { if (globalThis.localStorage) globalThis.localStorage.setItem(KEY, JSON.stringify({ ...held, autoScale: auto })); } catch { /* fine */ }
 }
 
+// ── the GPU guard ──
+// Choosing GPU (or starting on it) arms a flag in storage; drawing GPU_OK_FRAMES frames clears it. A game that froze on
+// the card (and was killed) finds the flag still there at its next start, and starts on SOFTWARE instead, saying so
+// (gpuRecovered), rather than freezing again on every start.
+const GUARD = 'space-wanderer.gpuGuard';
+export const GPU_OK_FRAMES = 180;
+let guardFrames = -1;
+/** True when this start found the guard armed (the last GPU start or switch never drew its frames) and fell back to SOFTWARE. */
+export let gpuRecovered = false;
+try {
+  const ls = globalThis.localStorage;
+  if (ls && ls.getItem(GUARD)) {
+    ls.removeItem(GUARD);
+    if (held.renderer === 'gpu') { held.renderer = 'software'; keep(); gpuRecovered = true; }
+  }
+} catch { /* no storage: no guard */ }
+/** Arm the guard (only while the renderer is GPU): cleared once GPU_OK_FRAMES frames have been drawn (gpuFrameOk). */
+export function armGpuGuard() {
+  if (held.renderer !== 'gpu') return;
+  try { if (globalThis.localStorage) globalThis.localStorage.setItem(GUARD, String(Date.now())); } catch { return; }
+  guardFrames = 0;
+}
+/** A frame was drawn: after GPU_OK_FRAMES of them the armed guard is cleared. Cheap when nothing is armed. */
+export function gpuFrameOk() {
+  if (guardFrames < 0) return;
+  if (++guardFrames >= GPU_OK_FRAMES) {
+    guardFrames = -1;
+    try { if (globalThis.localStorage) globalThis.localStorage.removeItem(GUARD); } catch { /* fine */ }
+  }
+}
+armGpuGuard(); // (a start on GPU is guarded until it has drawn its frames)
+
 /** A setting's value now (the render scale's is 'auto' while the game picks it). */
 export function gfx(id) {
   if (id === 'renderScale') return auto ? 'auto' : renderScale();
@@ -83,7 +115,7 @@ export function setGfx(id, v) {
   if (!row || !row.values.includes(v)) return row ? gfx(id) : undefined;
   if (id === 'renderScale') { auto = v === 'auto'; if (!auto) setRenderScale(v); keep(); }
   else if (id === 'film') setFilmLook(v);
-  else { held[id] = v; keep(); }
+  else { held[id] = v; keep(); if (id === 'renderer' && v === 'gpu') armGpuGuard(); }
   return gfx(id);
 }
 /** The next or the previous value of a row (d: +1 or -1), round in a loop. */
