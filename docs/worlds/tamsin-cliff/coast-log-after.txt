@@ -1,0 +1,29 @@
+Tamsin: relief 7.72 km, port at 24 m
+nearest sea: 12 km from the port
+km-from-port  wet  relief(m)  seabed(m)
+     6.0 land        14         4
+     6.5 land        11         5
+     7.0 land        10         7
+     7.5 land         5         3
+     8.0 land         4         1
+     8.5 land         4        -1
+     9.0 land         7         7
+     9.5 land         4         1
+    10.0 land        10        10
+    10.5 land         4        -3
+    11.0 land         4         2
+    11.5 land         5         5
+    12.0 sea          0        -7
+    12.5 sea          0        -1
+    13.0 sea          0        -3
+    13.5 sea          0         2
+    14.0 sea          0         0
+    14.5 sea          0        -7
+    15.0 sea          0        -1
+    15.5 sea          0        -4
+    16.0 sea          0        -3
+    16.5 sea          0         1
+    17.0 sea          0         0
+    17.5 sea          0        -6
+    18.0 sea          0        -8
+biggest step between 500 m samples: 6 m

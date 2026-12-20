@@ -12,7 +12,7 @@ const NO = ['gas_giant', 'ice_giant', 'water_world', 'star'];
 /** The relief (km) a generated world's terrain stands to (the same as world3d.js systemScene's). */
 export const reliefKmOf = (b) => (NO.includes(b.type) || b.kind === 'star' ? 0 : Math.min(8, (b.radiusKm || 3000) * 0.0012) * (b.type === 'icy' ? 0.6 : 1));
 /** Whether a world gets plates: generated (no look of its own), solid, and big enough to have had a crust that moved. */
-export const hasPlates = (b) => !LEGACY && !!b && !b.look && !b.authored && !NO.includes(b.type) && b.kind !== 'star' && (b.radiusKm || 0) >= 1500;
+export const hasPlates = (b) => !LEGACY && !!b && !b.look && (!b.authored || b.authored === 'tamsin') && !NO.includes(b.type) && b.kind !== 'star' && (b.radiusKm || 0) >= 1500;
 
 const FACES = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 1, 0], [0, 0, 1]], [[0, 1, 0], [1, 0, 0], [0, 0, 1]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [1, 0, 0], [0, 1, 0]]];
 const cache = new Map();

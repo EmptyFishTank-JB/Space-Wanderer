@@ -996,7 +996,7 @@ function groundContact(scene, c, input, dt) {
     return;
   }
   // open water: the moving sea (sea.js, the same surface the picture draws), the one contact decision for it
-  if (body.seas && !deck && wetAt(body, n)) { seaContact(scene, body, c, input, dt, n, r); return; }
+  if (body.seas && !deck && wetAt(body, n)) { seaContact(scene, body, c, input, dt, n, r); c.safeP = c.p.slice(); return; }
   const hAt = scene.bases && scene.bases.some((b) => b.ocean) ? (m) => { const d = deckAt(scene, body, m); return d ? d.h : relief(body, m) + boulderTop(body, m); } : undefined; // (the deck's height under the feet that stand on it)
   const alt = r - body.R - h - c.spec.clear;
   // landing assist: with the gear down near the ground, the ship levels itself (unless that's switched off: autoLevel)
@@ -1008,8 +1008,18 @@ function groundContact(scene, c, input, dt) {
   }
   // and the last few tens of meters down are gentle, whatever the thrusters were told
   if (c.gear && alt < 0.06) { const vd = v3.dot(c.v, n); if (vd < -0.004) c.v = v3.add(c.v, v3.mul(n, -0.004 - vd)); }
-  if (alt >= 0) return;
+  if (alt >= 0) { c.safeP = c.p.slice(); return; }
   const vr = v3.dot(c.v, n);
+  // a wall, not a slope: the ground has risen far more over one step than a slope can (a cliff, a coast's edge): the craft hits it, stays where it was and bounces off, and is never lifted up onto the top
+  if (-alt > 0.03 + 2 * v3.len(c.v) * dt && c.safeP && v3.len(v3.sub(c.safeP, c.p)) < 2) {
+    const sn = v3.norm(c.safeP), wall = v3.sub(c.p, c.safeP), wn = v3.sub(wall, v3.mul(sn, v3.dot(wall, sn))), wl = v3.len(wn);
+    c.p = c.safeP.slice();
+    const wv = wl > 1e-9 ? v3.mul(wn, 1 / wl) : null, into = wv ? v3.dot(c.v, wv) : 0;
+    if (wv && into > 0) c.v = v3.sub(c.v, v3.mul(wv, into * 1.3));
+    c.impact = Math.max(c.impact || 0, Math.max(into, 0) * 1000 * (c.gear ? 0.5 : 1)); c.shake = 0.4;
+    say(c, 'Collision with the cliff: pull up and go round', 1.5);
+    return;
+  }
   c.p = v3.mul(n, body.R + h + c.spec.clear);
   const st = c.gear && c.kind !== 'rover' ? settleOn(body, c, hAt) : null;
   if (st && !st.ok && -vr < 0.007) {
