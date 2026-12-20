@@ -13,6 +13,13 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 
 ---
 
+## 2026-12-21
+
+- **VR target: PC VR streamed to the headset, not standalone Quest.** The game runs on the PC and streams to the headset (Air Link,
+  Virtual Desktop, SteamVR), so budgets are desktop GPU budgets. Large textures (8192) and high polygon counts are acceptable where
+  they earn their place; for VR the concern is frame time (two views at 72-90 Hz), not memory. This supersedes the earlier
+  "WebXR/Quest 2 later" note and the "compress before Quest" worries. *Source: the owner.*
+
 ## 2026-12-20
 
 - **Reviews: dated Markdown files, Claude implements.** Codex, Grok and Gemini read the code and write findings to
