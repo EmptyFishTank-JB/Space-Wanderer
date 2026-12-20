@@ -28,7 +28,7 @@ export const WX = {
   st: { base: 80, baseVar: 380, th: 260, thVar: 420, tau: 5.5 }, sc: { base: 500, th: 420, thVar: 520, tau: 6.5 },
   cu: { tau: 9 }, cb: { tau: 40, cell: 4.2, p: 0.42, anvil: 1700, tauAnvil: 3.2 },
   ac: { base: 3700, th: 480, tau: 2.6 }, as_: { base: 3300, th: 1500, tau: 3.4 }, ns_: { th: 4200, tau: 16 },
-  ci_: { base: 8600, th: 1300, tau: 0.38 }, cc: { base: 6900, th: 420, tau: 0.9 }, cs_: { base: 7500, th: 1100, tau: 0.8 },
+  ci_: { base: 8600, th: 1300, tau: 0.7 }, cc: { base: 6900, th: 420, tau: 1.3 }, cs_: { base: 7500, th: 1100, tau: 0.8 },
   // the winds: the level's drift (a multiple of the map's own drift) and its turn from the surface wind (rad)
   drift: { low: 1, mid: 1.5, high: 2.2 }, turn: { low: 0, mid: 0.25, high: 0.55 },
   tropo: { equator: 12500, pole: 8500 },
@@ -92,3 +92,12 @@ export function skyOfFront(front, hum = 0.6) {
 
 /** The dominant genus of a mix (the gallery's search, the labels). */
 export function dominantOf(m) { let b = GENERA[0], v = -1; for (const g of GENERA) if (m[g] > v) { v = m[g]; b = g; } return b; }
+
+/**
+ * The lightning inside a cumulonimbus cell, the card's `wxFlash` in JS (gpu-cloud-wx-glsl.js): a cell (its id 0..1) flashes every 5 to 14 s at its own phase, a stroke and a second one 0.2 s later, lighting the
+ * cloud from inside. t the scene's clock (s). Returns the brightness (0 .. about 1.1). The thunder's hook is the game's own (city/conditions.js flashAt, thunderBetween).
+ */
+export function flashOf(id, t) {
+  const fr = (x) => x - Math.floor(x), P = 5 + 9 * fr(id * 7.31), u = (((t + P * fr(id * 13.7)) % P) + P) % P;
+  return Math.exp(-u * 11) + (u >= 0.15 ? 0.7 * Math.exp(-Math.abs(u - 0.2) * 16) : 0);
+}

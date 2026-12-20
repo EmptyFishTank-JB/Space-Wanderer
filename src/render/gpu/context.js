@@ -125,6 +125,13 @@ export function gpuCloudLayers(search = (typeof location !== 'undefined' && loca
   const m = /[?&]cloudlayers=(\w+)/.exec(search || '');
   return !(m && (m[1] === 'low' || m[1] === '0' || m[1] === 'off'));
 }
+/**
+ * Whether the ground's shade under the clouds is the card's (the sun's optical depth through all ten genera of the layered weather, gpu-sea-draw.js shadowField): unless ?cloudshadow=0 asks for the coarse
+ * 48 x 27 field of the old low deck (gpu-clouds.js: the pictures' "before"), which is also what the ground has where the layered weather is off.
+ */
+export function gpuCloudShadow(search = (typeof location !== 'undefined' && location.search) || '') {
+  return !/[?&]cloudshadow=0\b/.test(search || '');
+}
 /** Whether the near sea reads the fine map's shelf (gpu-sea-glsl.js: the ball's own shallows at the handoff, and the shelf's shore below it) and takes the ball's haze from high up: unless ?nearshelf=0 asks for the 384 map's depth and the sea's own haze (the pictures' "before"). */
 export function gpuShelfWanted(search = (typeof location !== 'undefined' && location.search) || '') {
   return !/[?&]nearshelf=0\b/.test(search || '');

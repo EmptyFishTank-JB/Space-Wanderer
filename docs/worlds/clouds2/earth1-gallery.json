@@ -1,0 +1,192 @@
+[
+ {
+  "name": "stratus",
+  "file": "earth1-gallery-stratus.png",
+  "lat": 23.75,
+  "lon": 128.75,
+  "sun": 0.34995847414053705,
+  "cover": {
+   "stratus": 0.34725712129423414,
+   "stratocumulus": 0.11357896140268053,
+   "cumulus": 0,
+   "cumulonimbus": 0,
+   "altocumulus": 0,
+   "altostratus": 0.07423295825719833,
+   "nimbostratus": 0,
+   "cirrus": 1,
+   "cirrocumulus": 0.2499999850988388,
+   "cirrostratus": 0.949999988079071
+  }
+ },
+ {
+  "name": "stratocumulus",
+  "file": "earth1-gallery-stratocumulus.png",
+  "lat": 33.75,
+  "lon": 211.25,
+  "sun": 0.7772279437652386,
+  "cover": {
+   "stratus": 0.27524853818125194,
+   "stratocumulus": 0.4080728185921245,
+   "cumulus": 0.44532471895217896,
+   "cumulonimbus": 0.00020251345995347947,
+   "altocumulus": 0.6415009498596191,
+   "altostratus": 0,
+   "nimbostratus": 0,
+   "cirrus": 0.9872087836265564,
+   "cirrocumulus": 0.21489618718624115,
+   "cirrostratus": 0.8585326671600342
+  }
+ },
+ {
+  "name": "cumulus",
+  "file": "earth1-gallery-cumulus.png",
+  "lat": 1.25,
+  "lon": 176.25,
+  "sun": 0.9440223113981318,
+  "cover": {
+   "stratus": 0,
+   "stratocumulus": 0,
+   "cumulus": 0.7669304013252258,
+   "cumulonimbus": 0.36178404092788696,
+   "altocumulus": 0.21760554611682892,
+   "altostratus": 0,
+   "nimbostratus": 0,
+   "cirrus": 0.04875056818127632,
+   "cirrocumulus": 0,
+   "cirrostratus": 0
+  }
+ },
+ {
+  "name": "cumulonimbus",
+  "file": "earth1-gallery-cumulonimbus.png",
+  "lat": -1.25,
+  "lon": 251.25,
+  "sun": 0.5588311664116027,
+  "cover": {
+   "stratus": 0,
+   "stratocumulus": 0,
+   "cumulus": 0.7442182898521423,
+   "cumulonimbus": 0.4324910044670105,
+   "altocumulus": 0,
+   "altostratus": 0,
+   "nimbostratus": 0,
+   "cirrus": 0.05827835574746132,
+   "cirrocumulus": 0,
+   "cirrostratus": 0
+  }
+ },
+ {
+  "name": "altocumulus",
+  "file": "earth1-gallery-altocumulus.png",
+  "lat": -48.75,
+  "lon": 183.75,
+  "sun": 0.674522505480419,
+  "cover": {
+   "stratus": 0,
+   "stratocumulus": 0,
+   "cumulus": 0.32523974776268005,
+   "cumulonimbus": 4.787415832652187e-7,
+   "altocumulus": 0.748472273349762,
+   "altostratus": 0,
+   "nimbostratus": 0,
+   "cirrus": 0.4029204845428467,
+   "cirrocumulus": 0.07587843388319016,
+   "cirrostratus": 0.010124004445970058
+  }
+ },
+ {
+  "name": "altostratus",
+  "file": "earth1-gallery-altostratus.png",
+  "lat": -61.25,
+  "lon": 181.25,
+  "sun": 0.5000088997190217,
+  "cover": {
+   "stratus": 0,
+   "stratocumulus": 0,
+   "cumulus": 0.054910946637392044,
+   "cumulonimbus": 1.5586829604785635e-9,
+   "altocumulus": 0,
+   "altostratus": 1,
+   "nimbostratus": 0,
+   "cirrus": 0.5760071277618408,
+   "cirrocumulus": 0,
+   "cirrostratus": 0
+  }
+ },
+ {
+  "name": "nimbostratus",
+  "file": "earth1-gallery-nimbostratus.png",
+  "lat": -51.25,
+  "lon": 241.24999999999997,
+  "sun": 0.4639801946187494,
+  "cover": {
+   "stratus": 0.02266085967422171,
+   "stratocumulus": 0.18337213173508005,
+   "cumulus": 0,
+   "cumulonimbus": 3.937689427857549e-7,
+   "altocumulus": 0,
+   "altostratus": 0.6000000238418579,
+   "nimbostratus": 1,
+   "cirrus": 0.538972020149231,
+   "cirrocumulus": 0,
+   "cirrostratus": 0
+  }
+ },
+ {
+  "name": "cirrus",
+  "file": "earth1-gallery-cirrus.png",
+  "lat": -36.25,
+  "lon": 193.75,
+  "sun": 0.8282270737346671,
+  "cover": {
+   "stratus": 0,
+   "stratocumulus": 0,
+   "cumulus": 0.0532892607152462,
+   "cumulonimbus": 0.000038208512705750763,
+   "altocumulus": 0.01356545090675354,
+   "altostratus": 0,
+   "nimbostratus": 0,
+   "cirrus": 0.49016669392585754,
+   "cirrocumulus": 0.09550204128026962,
+   "cirrostratus": 0.0680871233344078
+  }
+ },
+ {
+  "name": "cirrocumulus",
+  "file": "earth1-gallery-cirrocumulus.png",
+  "lat": 36.25,
+  "lon": 196.24999999999997,
+  "sun": 0.7830856759350731,
+  "cover": {
+   "stratus": 0,
+   "stratocumulus": 0,
+   "cumulus": 0,
+   "cumulonimbus": 9.999230599078146e-8,
+   "altocumulus": 0,
+   "altostratus": 0,
+   "nimbostratus": 0,
+   "cirrus": 0.5949927568435669,
+   "cirrocumulus": 0.12054451555013657,
+   "cirrostratus": 0.19360226392745972
+  }
+ },
+ {
+  "name": "cirrostratus",
+  "file": "earth1-gallery-cirrostratus.png",
+  "lat": 18.75,
+  "lon": 243.75,
+  "sun": 0.6141319203122062,
+  "cover": {
+   "stratus": 0,
+   "stratocumulus": 0,
+   "cumulus": 0,
+   "cumulonimbus": 0.0004452902649063617,
+   "altocumulus": 0,
+   "altostratus": 0,
+   "nimbostratus": 0,
+   "cirrus": 1,
+   "cirrocumulus": 0.2454584389925003,
+   "cirrostratus": 0.949999988079071
+  }
+ }
+]

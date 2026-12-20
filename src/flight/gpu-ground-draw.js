@@ -215,7 +215,10 @@ export class GpuGround {
     const fx = run.fx || null;
     let flags = 0;
     if (fx && fx.lamps && c.lamps && c.lamps.length) flags |= 1;
-    if (fx && fx.cloud) {
+    // (fx.cloudTex: the card's own shade from the full weather volume (gpu-sea-draw.js shadowField, drawn this frame before the ground), read as it is; else the coarse field's bytes)
+    const cloudTex = fx && fx.cloudTex ? fx.cloudTex : this.cloudTex;
+    if (fx && fx.cloudTex) flags |= 2;
+    if (fx && fx.cloud && !fx.cloudTex) {
       flags |= 2;
       gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uCloud); gl.bindTexture(gl.TEXTURE_2D, this.cloudTex);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -242,7 +245,7 @@ export class GpuGround {
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.depthMask(true); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
     gl.bindVertexArray(this.vao);
     let draws = 0;
-    gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uCloud); gl.bindTexture(gl.TEXTURE_2D, this.cloudTex);
+    gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uCloud); gl.bindTexture(gl.TEXTURE_2D, cloudTex);
     gl.useProgram(fx ? this.meshFx : this.mesh);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, TRIS * 3, slots.length); draws++;
     if (nr) { gl.useProgram(this.rocks); gl.drawArraysInstanced(gl.TRIANGLES, 0, MAX_FACETS * 3, nr); draws++; }
