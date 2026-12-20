@@ -946,7 +946,7 @@ function stationContact(scene, c, prev) {
         // the clamps square it up: along the pad's line, the end it was nearer, and level
         const b = ortho([ps.back ? -1 : 1, 0, 0], pad.up); c.f = b.f; c.r = b.r; c.u = b.u;
         c.lift = { dir: 'down', t0: scene.t, pad: pad.n, p0: c.p.slice(), skip: !!c.liftSkip };
-        say(c, `Docked: pad ${pad.n}, ${st.name}. The pad is taking you down to its bay`, 6);
+        say(c, `Docked: pad ${pad.n}, ${st.name}. The pad is taking you down to its bay (launch skips it)`, 6);
       } else {
         c.p = v3.add(P, v3.mul(pad.up, 0.6 - above)).map((x) => x / 1000);
         const vn = v3.dot(c.v, pad.up);

@@ -98,6 +98,16 @@ try {
   if (want('hangar-ceiling')) await at('hangar-ceiling', [600, 0, 40], [-200, 0, 330], [1, 0, 0], 1.2, { keepShip: true });
   if (want('hull-side')) await at('hull-side', [300, 2600, 500], [0, 0, 0], [0, 0, 1], 0.9);
   if (want('hull-back')) await at('hull-back', [-3200, 1500, 900], [-600, 0, 0], [0, 0, 1], 0.9);
+  // landing: your ship over its pad, gear down, a few meters up, in the clear hangar
+  if (want('landing')) {
+    await p.evaluate(async () => {
+      const L = await window.padsLab({ load: 0.4, t: 200, keepShip: true }), { W, C, s, sc } = L, sh = s.ship, pad = W.PADS.find((q) => q.face === 6 && q.size === 'M');
+      C.placeOnPad(sc, sh, pad.n); sh.mode = 'normal'; sh.dock = pad.n; sh.gear = true;
+      sh.p = sh.p.map((x, i) => x + (pad.up[i] * 22) / 1000);
+      window.padsCam(L, [pad.c[0] + 130, pad.c[1] + 110, pad.c[2] + 55], [pad.c[0], pad.c[1], pad.c[2] + 10], [0, 0, 1], 0.9);
+    });
+    await p.waitForTimeout(1800); await shot(p, 'landing');
+  }
   // your ship on its pad's lift, e seconds into going down: the hatch opening, the platform on its way, the hatch closing, shut
   if (['lowering-1', 'lowering-2', 'lowering-3', 'lowering-4', 'lowering-5'].some(want)) {
     const frames = [['lowering-1', 1.4], ['lowering-2', 4.2], ['lowering-3', 6.4], ['lowering-4', 9.6], ['lowering-5', 12]];

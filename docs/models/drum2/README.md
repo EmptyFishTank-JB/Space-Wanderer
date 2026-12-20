@@ -19,7 +19,7 @@ Blender (Cycles; full size and at 320x180 through the game's palette and dither,
 | `hangar.png`, `hangar-wall.png` | inside the hangar: the clear wide pads, the gantry arches in the gaps |
 | `bay.png`, `bay-2.png` | a bay with a ship lowered into it |
 
-In the game (`tools/drum2-shots.mjs`, the card at 320x180 upscaled; `ingame/`): `approach-10km`, `approach-3km`, `approach-1km`, `slot`, `hangar`,
+In the game (`tools/drum2-shots.mjs`, the card at 320x180 upscaled; `ingame/`): `landing`, `approach-10km`, `approach-3km`, `approach-1km`, `slot`, `hangar`,
 `hangar-ceiling`, `hull-side`, `hull-back`, `lowering-1` to `lowering-5` (the hatch opening, the platform going down, the hatch closing, shut),
 `bay`, `bay-menu` (docked in the bay with the docked menu), `lod-x-*.png` (the crossfade's frames) and `lod-flyaway.json` (the measure). `before/` has the
 old drum from the same cameras (`--root` a tree of main, `--xoff -350`).

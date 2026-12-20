@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { data, fresh } from './helpers.mjs';
 import { GLYPHS } from '../src/render/gfx.js';
 import { stationMesh, baseMesh } from '../src/flight/models.js';
+import { liftPolysInStation } from '../src/flight/bays.js';
 import { PADS, systemScene, advance, stationFrame, walkInto, v3, atLatLon, fromBody } from '../src/flight/world3d.js';
 import { Raster } from '../src/walk/raster.js';
 import { trafficAt, visitsAt } from '../src/flight/traffic.js';
@@ -47,7 +48,7 @@ const same = (a, b) => a.size === b.size && [...a].every((k) => b.has(k));
 const show = (s) => { const rows = []; for (const k of s) { const [r, c] = k.split(',').map(Number); (rows[r] ||= [])[c] = '#'; } return rows.map((r) => [...r].map((x) => x || '.').join('')).join('\n'); };
 
 test('a pad\'s number and size letter read left to right, the right way up, as the pilot looks down on it (the chevron toward the slot at the bottom)', () => {
-  const mesh = stationMesh('drum');
+  const mesh = PADS.flatMap((p) => liftPolysInStation(p)); // (drum2: the pads are lifts, models of their own, no longer in the station's mesh)
   for (const n of [1, 2, 3, 9, 13, 22, 30, 40]) {
     const pad = PADS.find((p) => p.n === n), label = `${pad.size}${pad.n}`;
     const quads = mesh.filter((p) => p.kind === 'int' && p.n && v3.len(v3.sub(p.n, pad.up)) < 1e-9 && !p.tex && !p.tag && (p.c[0] === 255 || p.c[0] === 230) && p.pts.length === 4

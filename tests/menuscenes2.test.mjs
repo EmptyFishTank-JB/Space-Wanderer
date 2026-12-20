@@ -147,8 +147,9 @@ test('12: a ship in the hangar: the camera always inside the hangar, circling th
     assert.ok(sp && sp.x > 100 && sp.x < 260 && sp.y > 30 && sp.y < 150, `the ship in view at ${t}: ${JSON.stringify(sp)}`);
     assert.ok(ms.length >= 3 && ms.every((m) => m.fr && m.fr.kind === 'station'));
   }
+  // (drum2: the large pad the camera circles is at x = -620 now, not -360)
   // it goes right round the ship over the loop
-  const ang = (t) => { const fr = stationFrame(S, t), q = toStation(fr, st.camAt(t).p); return Math.atan2(q[1], q[0] + 360); };
+  const ang = (t) => { const fr = stationFrame(S, t), q = toStation(fr, st.camAt(t).p); return Math.atan2(q[1], q[0] + 620); };
   assert.ok(Math.abs(ang(30) - ang(0)) > 0.5 && Math.abs(ang(60) - ang(0)) > 1, 'circling');
   assert.equal(FACES.length, 8);
 });

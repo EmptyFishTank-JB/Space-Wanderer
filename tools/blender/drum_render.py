@@ -191,7 +191,7 @@ if 'hangar' in WHAT:
     def hang(B): D.build_hangar(B, 0); platforms(B)
     build('hangar', hang)
     for x in (600, 350, 100, -150, -400, -650):
-        for (y, z) in ((0, 0), (200, 100), (-200, 100), (200, -100), (-200, -100)): light('point', 9e4, (1.0, 0.96, 0.88), loc=(x, y, z), size=14)
+        for (y, z) in ((0, 0), (200, 100), (-200, 100), (200, -100), (-200, -100)): light('point', 2.2e4, (1.0, 0.96, 0.88), loc=(x, y, z), size=14)
     shoot('hangar', (690, 0, -60), (-420, 0, -330), 30)
     shoot('hangar-wall', (300, -60, 40), (-300, 160, 40), 28, up=(0, 0, 1))
 
@@ -203,7 +203,7 @@ if 'bay' in WHAT:
         # the platform on its cradle
         D.obox(B, F.pt(0, 0, -.6), F.axes(), (85, 63.75, 1.2), 'steel', 'hull'); D.obox(B, F.pt(0, 0, .15), F.axes(), (79, 57.75, .12), 'deck', 'hull', skip=(5,))
     build('bay', bay)
-    for (x, y) in ((60, -40), (-60, 40), (0, 0), (60, 40), (-60, -40)): light('point', 8e4, (1.0, 0.96, 0.88), loc=(x, y, -14), size=6)
+    for (x, y) in ((60, -40), (-60, 40), (0, 0), (60, 40), (-60, -40)): light('point', 1.6e4, (1.0, 0.96, 0.88), loc=(x, y, -14), size=6)
     shoot('bay', (80, -50, -28), (-30, 12, -44), 32)
     shoot('bay-2', (-85, 55, -22), (30, -10, -46), 30)
 print('done', flush=True)
