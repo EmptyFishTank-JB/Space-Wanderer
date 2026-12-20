@@ -1,0 +1,145 @@
+{
+ "format": "ice-dome-materials",
+ "version": 1,
+ "materials": {
+  "Barrel": {
+   "color": "#c4763f",
+   "metallic": 0.2,
+   "roughness": 0.5
+  },
+  "BoardAmber": {
+   "color": "#ffc461",
+   "emissive": true
+  },
+  "BoardBack": {
+   "color": "#272727",
+   "metallic": 0.0,
+   "roughness": 0.4
+  },
+  "CoreGlow": {
+   "color": "#ffb361",
+   "emissive": true
+  },
+  "Crate": {
+   "color": "#adaaa2",
+   "metallic": 0.0,
+   "roughness": 0.7
+  },
+  "DomeGlass": {
+   "color": "#adbcc8",
+   "metallic": 0.0,
+   "roughness": 0.08,
+   "alpha": 0.1,
+   "doubleSided": true
+  },
+  "Frost": {
+   "color": "#eff3f9",
+   "metallic": 0.0,
+   "roughness": 0.6
+  },
+  "Grating": {
+   "color": "#7c7e84",
+   "metallic": 0.4,
+   "roughness": 0.5
+  },
+  "GrowLight": {
+   "color": "#edffe1",
+   "emissive": true
+  },
+  "Gunmetal": {
+   "color": "#67696e",
+   "metallic": 0.25,
+   "roughness": 0.5
+  },
+  "HotRock": {
+   "color": "#f38138",
+   "emissive": true
+  },
+  "Ice": {
+   "color": "#90b3c8",
+   "metallic": 0.0,
+   "roughness": 0.25
+  },
+  "IceDark": {
+   "color": "#4b5561",
+   "metallic": 0.0,
+   "roughness": 0.6
+  },
+  "Leaf": {
+   "color": "#59ad61",
+   "metallic": 0.0,
+   "roughness": 0.6
+  },
+  "LeafLight": {
+   "color": "#81c46f",
+   "metallic": 0.0,
+   "roughness": 0.6
+  },
+  "Magma": {
+   "color": "#ffa245",
+   "emissive": true
+  },
+  "Mechanical": {
+   "color": "#79797a",
+   "metallic": 0.45,
+   "roughness": 0.45
+  },
+  "Orange": {
+   "color": "#ef972c",
+   "metallic": 0.0,
+   "roughness": 0.55
+  },
+  "PadLight": {
+   "color": "#ffbf61",
+   "emissive": true
+  },
+  "Pale": {
+   "color": "#b6b8bc",
+   "metallic": 0.0,
+   "roughness": 0.52
+  },
+  "Recess": {
+   "color": "#222327",
+   "metallic": 0.1,
+   "roughness": 0.65
+  },
+  "Screen": {
+   "color": "#273f42",
+   "metallic": 0.0,
+   "roughness": 0.3
+  },
+  "Snow": {
+   "color": "#e5eaf1",
+   "metallic": 0.0,
+   "roughness": 0.7
+  },
+  "Soil": {
+   "color": "#594538",
+   "metallic": 0.0,
+   "roughness": 0.9
+  },
+  "Steel": {
+   "color": "#52565b",
+   "metallic": 0.3,
+   "roughness": 0.5
+  },
+  "StoveGlow": {
+   "color": "#ff9945",
+   "emissive": true
+  },
+  "Tabletop": {
+   "color": "#998169",
+   "metallic": 0.0,
+   "roughness": 0.6
+  },
+  "White": {
+   "color": "#ced0d2",
+   "metallic": 0.0,
+   "roughness": 0.55
+  },
+  "WindowWarm": {
+   "color": "#ffd489",
+   "emissive": true
+  }
+ }
+}
