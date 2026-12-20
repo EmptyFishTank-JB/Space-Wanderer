@@ -11,6 +11,7 @@ import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuShelfWanted, gpuAerial
 import { fineMap } from './gpu-fine-map.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
+import { kickProgram, programsReady, finishProgram } from '../render/gpu/shader-build.js';
 import { SEA_VS, TRI_VS, SEA_FS_MESH, SEA_FS_FAR, SEA_FS_NODES, SEA_FS_SKY, SEA_FS_TOP, SEA_FS_STORM } from './gpu-sea-glsl.js';
 import { SEA_FLOATS, NODES, MAX_ANCHORS, COAST_LAYERS, BED, SH, SFLAG, packSea, packSeaLib, packCascade, coastLayers } from './gpu-sea.js';
 import { seaMaskOf } from './sea.js';
@@ -36,20 +37,39 @@ function shader(gl, type, src, mode, what) {
   return s;
 }
 
+/** The sea's programs by name: [vertex, fragment] (kicked together, GpuSea.kick; made from the kicked ones in the constructor). */
+const PROGRAMS = {
+  mesh: [SEA_VS, SEA_FS_MESH], far: [TRI_VS, SEA_FS_FAR], nodes: [TRI_VS, SEA_FS_NODES], sky: [TRI_VS, SEA_FS_SKY], top: [TRI_VS, SEA_FS_TOP], cloud3d: [TRI_VS, SEA_FS_CLOUD3D],
+  'cloud layers': [TRI_VS, SEA_FS_CLOUDL], 'cloud upsample': [TRI_VS, SEA_FS_CLOUDL_UP], 'cloud shadow': [TRI_VS, SEA_FS_SHADOW], 'cockpit veil': [TRI_VS, SEA_FS_VEIL], storm: [TRI_VS, SEA_FS_STORM],
+};
+
 export class GpuSea {
-  /** On a card (context.js gpuDevice's): its programs, blocks and textures. Throws where they can't be made. */
-  constructor(dev) {
+  /**
+   * All the sea's programs compiled and linked at once, none asked about (shader-build.js): the browser builds them side by side on its own threads while the game goes on, and
+   * programsReady says when they are all there. { name: program }. The constructor takes them as its second argument.
+   */
+  static kick(dev) {
+    const out = {};
+    for (const [what, [vs, fs]] of Object.entries(PROGRAMS)) out[what] = kickProgram(dev.gl, withZ(vs, dev.zMode), withZ(fs, dev.zMode));
+    return out;
+  }
+  /** On a card (context.js gpuDevice's): its programs, blocks and textures. Throws where they can't be made. kicked: GpuSea.kick's programs, built by now (else each is built here, one after another). */
+  constructor(dev, kicked = null) {
     const gl = (this.gl = dev.gl);
     this.dev = dev; this.gen = dev.generation; this.fails = 0;
     this.software = SOFTWARE_GPU.test((dev.probe && dev.probe.renderer) || '');
     if (dev.zMode !== 'float') throw new Error('the near sea wants float render targets (its nodes\' textures)');
     if (!(gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) >= SEA_FLOATS * 4) || !(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) >= 15)) throw new Error('the card\'s limits are too small for the near sea');
     const make = (vs, fs, what) => {
-      const p = gl.createProgram();
-      gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, vs, dev.zMode, `${what} vertex`));
-      gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, fs, dev.zMode, `${what} fragment`));
-      gl.linkProgram(p);
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the near sea's ${what} program: ${gl.getProgramInfoLog(p)}`);
+      let p;
+      if (kicked && kicked[what]) p = finishProgram(gl, kicked[what], `the near sea's ${what} program`);
+      else {
+        p = gl.createProgram();
+        gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, vs, dev.zMode, `${what} vertex`));
+        gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, fs, dev.zMode, `${what} fragment`));
+        gl.linkProgram(p);
+        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the near sea's ${what} program: ${gl.getProgramInfoLog(p)}`);
+      }
       gl.useProgram(p);
       for (const [name, unit] of Object.entries({ ...OCEAN_SAMPLERS, ...SEA_SAMPLERS })) { const l = gl.getUniformLocation(p, name); if (l) gl.uniform1i(l, unit); }
       const o = gl.getUniformBlockIndex(p, 'Ocean'), s = gl.getUniformBlockIndex(p, 'Sea');
@@ -654,6 +674,15 @@ export function setGpuSeaForTest(s) { stand = s; }
 export const seaBroken = (generation) => brokeGen === generation;
 
 // built and tried as the GPU is first chosen on a card (context.js gpuDecide), apart from the others': one that won't build here is only the near sea lost (the processor draws it)
-onWarm((dev) => {
-  try { const g = new GpuSea(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The near sea shader would not build here: the processor draws the sea.', e); }
-});
+onWarm(function* warmSea(dev) {
+  try {
+    // every program kicked at once and built side by side by the browser; the frame is given back until they are all there (the sea's are the biggest shaders of the game)
+    const kicked = GpuSea.kick(dev);
+    while (!programsReady(dev.gl, Object.values(kicked))) yield;
+    yield;
+    const g = new GpuSea(dev, kicked);
+    yield;
+    g.warm();
+    current = g;
+  } catch (e) { current = null; brokeGen = dev.generation; console.warn('The near sea shader would not build here: the processor draws the sea.', e); }
+}, 'sea');

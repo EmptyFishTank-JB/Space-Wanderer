@@ -31,6 +31,7 @@ import { setBubbleClose, bubbleCloseFrom } from './render/bubblefill.js';
 import { setBubbleSmooth, bubbleSmoothFrom } from './render/bubbles3d.js';
 import { lockFromAddress } from './flight/tolerances.js';
 import { gpuRecovered } from './render/graphics.js';
+import { gpuWarmState, takeGpuNotice } from './render/gpu/context.js';
 
 async function openJournal() {
   try {
@@ -126,6 +127,21 @@ async function main() {
   };
   // the GPU guard: the last start or switch to GPU froze before drawing its frames, so this one is on SOFTWARE (src/render/graphics.js)
   if (gpuRecovered) hint('the GPU renderer froze last time, so the game started on SOFTWARE · OPTIONS › VIDEO › RENDERER to try GPU again', 14);
+  if (/[?&]gpurescue=1\b/.test(location.search)) hint('the game stopped answering while it prepared the GPU, so it was restarted on SOFTWARE · OPTIONS › VIDEO › RENDERER to try GPU again (DEVELOPER › GPU DIAGNOSTICS saves a file to send)', 16);
+  // the GPU's shaders are built a step a frame while the processor draws (src/render/gpu/context.js): a line on screen says so, and says when it is done; the watchdog's notices come through here too
+  {
+    let status = null, was = 'idle';
+    setInterval(() => {
+      const w = gpuWarmState(), n = takeGpuNotice();
+      if (n) { hint(n.toLowerCase(), 14); try { if (renderer.pilot && renderer.pilot.tell) renderer.pilot.tell(n, 8); } catch { /* the toast is a courtesy */ } }
+      if (w.state === 'running') {
+        if (!status) { status = Object.assign(document.createElement('div'), { className: 'boot-status hint' }); document.body.appendChild(status); setTimeout(() => status && status.classList.add('shown'), 50); }
+        status.textContent = `preparing the GPU shaders ${w.done}/${w.total}${w.label ? ' · ' + w.label : ''} · the processor draws meanwhile`;
+        try { if (renderer.pilot && renderer.pilot.tell) renderer.pilot.tell(`PREPARING THE GPU SHADERS ${w.done}/${w.total}: THE PROCESSOR DRAWS MEANWHILE`.toUpperCase(), 1.2); } catch { /* the game's own toast is a courtesy */ }
+      } else if (status) { status.remove(); status = null; if (w.state === 'ready' && was === 'running') { hint('the GPU renderer is ready', 3); try { if (renderer.pilot && renderer.pilot.tell) renderer.pilot.tell('GPU RENDERER READY', 3); } catch { /* a courtesy */ } } }
+      was = w.state;
+    }, 400);
+  }
   // one quiet hint for a first-time viewer of the wanderer, then never again
   if (firstVisit && !game) hint('move the mouse for cameras · W walk the ship · S select things · T telemetry · F fullscreen', 11);
   // the game: aboard, as you left it (or the first time, where the voyage has the ship), under the main menu, held still

@@ -24,7 +24,8 @@ export function urlRenderer(search) {
  * card can do (context.js: { webgl2, renderer, highpBits, maxLayers, maxUbo }), null when none was made. health:
  * { lost (the card lost and not back yet), broken (three failures in a row: off until a reload), shader (its warm-up
  * build failed) }. Returns { path: 'gpu' | 'software', reason, softwareGpu }: the reason who asked ('setting' or
- * 'url'), or why the GPU asked for can't be used ('no-webgl2', 'lost', 'errors', 'shader', 'precision', 'limits').
+ * 'url'), or why the GPU asked for can't be used ('no-webgl2', 'lost', 'errors', 'shader', 'slow' (the watchdog gave up), 'precision', 'limits'); 'preparing' (context.js: the warm-up
+ * is still under way) is made there, not here.
  */
 export function chooseRenderer(want, probe, health = {}) {
   const by = want.url ? 'url' : 'setting';
@@ -34,6 +35,7 @@ export function chooseRenderer(want, probe, health = {}) {
   if (health.lost) return off('lost');
   if (health.broken) return off('errors');
   if (health.shader) return off('shader');
+  if (health.slow) return off('slow');
   if (!(probe.highpBits >= NEEDS.highpBits)) return off('precision');
   if (!(probe.maxLayers >= NEEDS.maxLayers) || !(probe.maxUbo >= NEEDS.maxUbo)) return off('limits');
   return { path: 'gpu', reason: by, softwareGpu: SOFTWARE_GPU.test(probe.renderer || '') };
@@ -50,6 +52,7 @@ export const RENDERER_NOTES = {
   lost: `${ASKED}THE GRAPHICS CARD WAS LOST. BACK WHEN IT IS`,
   errors: `${ASKED}IT FAILED THREE TIMES. OFF UNTIL A RELOAD`,
   shader: `${ASKED}ITS SHADER WOULD NOT BUILD HERE`,
+  slow: `${ASKED}TOO SLOW TO PREPARE. A RELOAD TRIES AGAIN`,
   precision: `${ASKED}THIS CARD'S FLOATS ARE TOO SHORT`,
   limits: `${ASKED}THIS CARD IS TOO SMALL FOR IT`,
 };
@@ -73,5 +76,7 @@ export function rendererNote(setting, state) {
     return s.softwareGpu ? softwareGpuNote(s.gpu) : RENDERER_NOTES.gpu;
   }
   if (s.reason === 'setting') return RENDERER_NOTES.software;
+  // (the card's shaders are being built, a step a frame, while the processor draws: how far it is)
+  if (s.reason === 'preparing') { const w = s.warming || { done: 0, total: 0 }; return `PREPARING THE GPU SHADERS, ${w.done} OF ${w.total}${w.label ? ' (' + String(w.label).toUpperCase().slice(0, 12) + ')' : ''}: THE PROCESSOR DRAWS MEANWHILE`; }
   return RENDERER_NOTES[s.reason] || RENDERER_NOTES.software;
 }

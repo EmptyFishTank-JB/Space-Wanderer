@@ -84,6 +84,18 @@ const TAU = Math.PI * 2;
  */
 /** The side of the models' texture atlas (RGBA8: 256 MB of card memory at 8192; a card whose textures are smaller is not one for the built drum's 4096 hull atlas). */
 export const ATLAS_SIZE = 8192;
+/**
+ * The atlas side for a card: ATLAS_SIZE, halved until the card's MAX_TEXTURE_SIZE holds it, and 4096 (64 MB) on a machine the browser says has 2 GB or less. (gpu-models-draw.js then halves it
+ * again where the card cannot allocate it, GL_OUT_OF_MEMORY.) At 4096 the built drum's 4096 hull atlas and its mips cannot all fit: the textures that do not are left out and the drum
+ * is drawn with its plain colors, never a freeze. ?atlas=2048|4096|8192 asks for one (a test).
+ */
+export function atlasSizeFor(maxTexture, memoryGB = 0, search = '') {
+  const m = /[?&]atlas=(2048|4096|8192)\b/.exec(search || '');
+  let n = m ? Number(m[1]) : ATLAS_SIZE;
+  while (n > 2048 && n > (maxTexture || 0)) n >>= 1;
+  if (!m && memoryGB > 0 && memoryGB <= 2 && n > 4096) n = 4096;
+  return n;
+}
 export class TexAtlas {
   constructor(size = 2048) {
     this.size = size;
@@ -242,8 +254,8 @@ export const recordAt = (i) => { const per = Math.floor(ROW / PT); return (Math.
  * loaded again). A mesh is baked the first time it's wanted and not again; the draw layer uploads each (id, version) once.
  */
 export class ModelStore {
-  constructor(cap = 288) {
-    this.atlas = new TexAtlas(ATLAS_SIZE); this.meshes = new Map(); this.cap = cap; this.stamp = 0; // (8192: the built drum's hull atlas is 4096 square (drum3), its mips under it, the hangar's 2048 beside it and the racers' textures after)
+  constructor(cap = 288, atlasSize = ATLAS_SIZE) {
+    this.atlas = new TexAtlas(atlasSize); this.meshes = new Map(); this.cap = cap; this.stamp = 0; // (8192: the built drum's hull atlas is 4096 square (drum3), its mips under it, the hangar's 2048 beside it and the racers' textures after)
     this.bakes = 0; this.ids = new WeakMap(); this.nextId = 1;
     this.env = { atlas: this.atlas, stationTex: null };
   }

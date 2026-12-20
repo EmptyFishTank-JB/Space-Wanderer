@@ -717,6 +717,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     else if (sceneOfAction(a) != null) { if (menuView) menuView.switchTo(sceneOfAction(a), now() - mmAt); } // (MENU SCENES: the backdrop fades out and the chosen scene in)
     else optionDo(a);
   }
+  /** DEVELOPER, GPU DIAGNOSTICS: the card's limits and the shaders' build times into a text file (the desktop build's reports folder, or a download), and where it went on screen. */
+  function saveGpuDiagnostics() {
+    import('../render/gpu/diagnostics.js').then(async (D) => {
+      try { (await import('../render/gpu/context.js')).gpuDevice(); } catch { /* no card to ask */ }
+      const r = await D.saveDiagnostics(platform);
+      tell(r.ok ? (r.path ? `GPU diagnostics saved: ${r.path}` : `GPU diagnostics saved as ${r.name}`) : 'GPU diagnostics could not be saved', 6);
+    }).catch(() => tell('GPU diagnostics could not be saved', 4));
+  }
   /** What the options' items do (the main menu's OPTIONS page and the pause menu's the same): their screens, FULLSCREEN, the progress export and import. */
   function optionDo(a) {
     if (a === 'audio') { flying = 'audio'; audSel = 0; }
@@ -724,6 +732,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     else if (a === 'game') { flying = 'options'; optSel = 0; fetchCommit(); }
     else if (a === 'controls') { flying = 'controls'; ctlUi = newControlsUi(); }
     else if (a === 'benchRun') benchStart();
+    else if (a === 'gpuDiag') saveGpuDiagnostics();
     else if (a === 'fullscreen') toggleFullscreen();
     else if (a === 'export') exportSave();
     else if (a === 'import') importSave();
@@ -6854,6 +6863,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     get flying() { return flying; },
     get panel() { return panel; },
     start, end, resume, saveGame, takeHelm, game,
+    /** A line in the game's own toast (the walk's, the menu's note): the GPU's warm-up status and the watchdog's notices (src/main.js). */
+    tell: (text, secs) => tell(text, secs),
     /** The main menu: up (in the game), whether it's showing (or a screen opened from it), and its state (for tests). */
     runBenchmark: () => benchStart(), get bench() { return bench; }, // (the in-game benchmark: the developer pages and tests start it; src/bench/)
     showMenu, get menuShown() { return !!mm; }, get mainMenu() { return mm; }, menuKey: (k) => menuNav(k),

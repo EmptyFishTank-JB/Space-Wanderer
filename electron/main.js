@@ -20,6 +20,13 @@ app.commandLine.appendSwitch('ignore-gpu-blocklist');
 app.commandLine.appendSwitch('enable-gpu-rasterization');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-background-timer-throttling');
+// ANGLE on Windows: Direct3D 11 asked for by name (it is Chromium's default there; named, a driver or a flag that would pick the d3d9 or the OpenGL backend is not followed). The shader builds that
+// the game's big programs ask of it (FXC) run on the browser's own threads once the page polls them (KHR_parallel_shader_compile: src/render/gpu/shader-build.js), and Chromium keeps the built
+// programs in its GPU cache in the user data folder between runs, so only the first start on a card pays for them: nothing here turns that cache off (no disable-gpu-shader-disk-cache), and
+// SW_GPU_CACHE_OFF=1 is only for measuring a cold start.
+if (process.platform === 'win32' && !process.env.SW_SOFTWARE_GL && !process.env.SW_ANGLE) app.commandLine.appendSwitch('use-angle', 'd3d11');
+if (process.env.SW_ANGLE) app.commandLine.appendSwitch('use-angle', process.env.SW_ANGLE); // (d3d11, d3d11on12, gl, vulkan: to try another backend when a card hangs on the default)
+if (process.env.SW_GPU_CACHE_OFF === '1') app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
 if (process.env.SW_SOFTWARE_GL) { app.commandLine.appendSwitch('use-gl', 'angle'); app.commandLine.appendSwitch('use-angle', 'swiftshader'); app.commandLine.appendSwitch('enable-unsafe-swiftshader'); }
 
 // ── saves: one JSON file in the user data folder, held in memory, written atomically ──
@@ -44,6 +51,12 @@ const flushSync = () => { try { fs.writeFileSync(saveFile + '.tmp', JSON.stringi
 // ── report files: the page's text files (the benchmark's report) into <user data>/reports, a plain file name only ──
 const reportsDir = () => path.join(app.getPath('userData'), 'reports');
 const safeName = (n) => { const b = path.basename(String(n || '')); return /^[A-Za-z0-9._-]{1,120}$/.test(b) && !b.startsWith('.') ? b : null; };
+
+// ── the graphics process's troubles, in <user data>/reports/gpu-events.log (the page's GPU DIAGNOSTICS file says the rest) ──
+const gpuLog = (text) => {
+  try { fs.mkdirSync(reportsDir(), { recursive: true }); fs.appendFileSync(path.join(reportsDir(), 'gpu-events.log'), `${new Date().toISOString()} ${text}\n`); } catch { /* no disk */ }
+  console.warn('gpu:', text);
+};
 
 // ── Steam: soft ──
 let steam = null, steamNote = 'off';
@@ -85,6 +98,19 @@ function createWindow() {
     if (input.type === 'keyDown' && input.key === 'F11') { win.setFullScreen(!win.isFullScreen()); e.preventDefault(); }
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // A page that stops answering (a shader build or a card that hangs while the game waits for it) is given 45 s; then it is stopped and the game starts again on SOFTWARE (the page's ?renderer=software wins over
+  // the saved setting; the GPU guard in src/render/graphics.js keeps the next start on SOFTWARE too). Once only: a second hang is left to the player.
+  let hangTimer = null, rescued = false;
+  win.on('unresponsive', () => {
+    gpuLog('the window stopped responding');
+    if (hangTimer || rescued || SHOT) return;
+    hangTimer = setTimeout(() => {
+      hangTimer = null; rescued = true; gpuLog('still not responding after 45 s: restarting the page on SOFTWARE');
+      try { win.webContents.forcefullyCrashRenderer(); } catch { /* gone already */ }
+      setTimeout(() => { try { if (!win.isDestroyed()) win.loadURL('app://game/index.html?renderer=software&gpurescue=1'); } catch { /* closing */ } }, 600);
+    }, 45000);
+  });
+  win.on('responsive', () => { if (hangTimer) { clearTimeout(hangTimer); hangTimer = null; } gpuLog('the window answers again'); });
   win.loadURL('app://game/index.html');
   if (SHOT) {
     win.webContents.once('did-finish-load', () => setTimeout(async () => {
@@ -132,5 +158,7 @@ app.whenReady().then(() => {
 
   createWindow();
 });
+app.on('child-process-gone', (e, d) => { if (d && (d.type === 'GPU' || d.reason !== 'clean-exit')) gpuLog(`${d.type || 'child'} process gone: ${d.reason}${d.exitCode !== undefined ? ` (exit ${d.exitCode})` : ''}${d.name ? ` ${d.name}` : ''}`); });
+app.on('render-process-gone', (e, wc, d) => { gpuLog(`the page's process is gone: ${d && d.reason}`); });
 app.on('before-quit', () => { if (saves) flushSync(); });
 app.on('window-all-closed', () => app.quit());

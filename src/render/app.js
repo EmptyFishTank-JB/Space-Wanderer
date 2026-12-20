@@ -15,7 +15,7 @@ import * as UI from './ui.js';
 import { drawPicture, filmLook, filmPlan, menuLook, MENU_FX } from './film.js';
 import { speedPost, radialBlur, speedPostOn } from './speedpost.js';
 import { gfx, gfxAll, autoScale, quantOf, live as gfxLive, gpuFrameOk } from './graphics.js';
-import { gpuDecide, gpuFrameWanted, frameState } from './gpu/context.js';
+import { gpuDecide, gpuFrameWanted, frameState, gpuFrameTook } from './gpu/context.js';
 import { gpuPost } from './gpu/post-gl.js';
 import { bloomPass, fxaaPass, sharpenPass, quantizePass } from './post.js';
 import { bloomOptions, SHARPEN_OPTIONS } from './picture-fx.js';
@@ -222,7 +222,7 @@ export class TerrariumRenderer {
     if (this.walk) this.walk.see(state);
     // what draws the worlds this frame: the processor, or the graphics card when RENDERER says GPU (or the address's
     // ?renderer=) and it can run (src/render/gpu/context.js: no card made unless it's asked for)
-    gfxLive.renderer = gpuDecide(gfx('renderer'), location.search);
+    gfxLive.renderer = gpuDecide(gfx('renderer'), location.search, true);
     // the game under way at a render scale: the picture drawn on a bigger canvas (in its own 320×180 terms, scaled; the
     // 3D, flying and walking, in the canvas's own pixels: src/flight/render.js, src/walk/render.js). The scale as set,
     // or AUTO's pick; with SSAA drawn twice as fine again (at most 4X) and averaged down to it after
@@ -333,6 +333,7 @@ export class TerrariumRenderer {
     this.hold.took(took);
     if (this.holding) gfxLive.ms = this.hold.drawnMs() ?? gfxLive.ms;
     else { this.msAvg = this.msAvg ? this.msAvg * 0.9 + took * 0.1 : took; gfxLive.ms = this.msAvg; }
-    gpuFrameOk(); // (a frame drawn: the GPU guard clears after enough of them, src/render/graphics.js)
+    if (gfxLive.renderer.reason !== 'preparing') gpuFrameOk(); // (a frame drawn: the GPU guard clears after enough of them, src/render/graphics.js; not the frames drawn while the card's shaders are still being built: the freeze it guards against can be in them)
+    gpuFrameTook(took, gfxLive.renderer.path === 'gpu'); // (the frame watchdog: frames that stall again and again drop the GPU for the processor, src/render/gpu/context.js)
   }
 }
