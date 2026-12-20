@@ -1,0 +1,90 @@
+{
+ "format": "hardpoints-materials",
+ "version": 1,
+ "materials": {
+  "AmmoGreen": {
+   "color": "#5d634b",
+   "metallic": 0.1,
+   "roughness": 0.6
+  },
+  "BareSteel": {
+   "color": "#95979b",
+   "metallic": 0.8,
+   "roughness": 0.32
+  },
+  "Brass": {
+   "color": "#ad8e59",
+   "metallic": 0.75,
+   "roughness": 0.35
+  },
+  "Copper": {
+   "color": "#ad7955",
+   "metallic": 0.75,
+   "roughness": 0.38
+  },
+  "GlowCyan": {
+   "color": "#21bce7",
+   "emissive": true
+  },
+  "GlowCyanSoft": {
+   "color": "#27a2c4",
+   "emissive": true
+  },
+  "GunMetal": {
+   "color": "#4d5054",
+   "metallic": 0.6,
+   "roughness": 0.42
+  },
+  "HoseBlack": {
+   "color": "#303033",
+   "metallic": 0.0,
+   "roughness": 0.6
+  },
+  "HullDark": {
+   "color": "#34363a",
+   "metallic": 0.3,
+   "roughness": 0.5
+  },
+  "HullGrey": {
+   "color": "#63666b",
+   "metallic": 0.2,
+   "roughness": 0.48
+  },
+  "HullGreyPale": {
+   "color": "#71757b",
+   "metallic": 0.2,
+   "roughness": 0.48
+  },
+  "HullPale": {
+   "color": "#aaaaa8",
+   "metallic": 0.05,
+   "roughness": 0.5
+  },
+  "HullWhite": {
+   "color": "#bfbfbc",
+   "metallic": 0.05,
+   "roughness": 0.5
+  },
+  "MarkAmber": {
+   "color": "#bc8d4d",
+   "metallic": 0.05,
+   "roughness": 0.55
+  },
+  "Metal": {
+   "color": "#9b9ea2",
+   "metallic": 0.8,
+   "roughness": 0.35
+  },
+  "Void": {
+   "color": "#121316",
+   "metallic": 0.0,
+   "roughness": 0.9
+  }
+ },
+ "paints": {
+  "grey": {
+   "HullWhite": "HullGreyPale",
+   "HullPale": "HullGrey"
+  }
+ }
+}
