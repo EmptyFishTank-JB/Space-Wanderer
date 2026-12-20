@@ -1,0 +1,91 @@
+[
+ {
+  "name": "map-earth",
+  "o": {
+   "sys": "real:sol",
+   "mode": "world",
+   "world": "earth",
+   "cursor": true,
+   "focus": {
+    "yaw": 0.6,
+    "pitch": 0.35,
+    "zoom": 1.6
+   },
+   "ship": {
+    "at": "earth",
+    "off": [
+     5200,
+     4400,
+     3300
+    ],
+    "f": [
+     1,
+     0,
+     0
+    ]
+   }
+  }
+ },
+ {
+  "name": "map-earth-grid",
+  "o": {
+   "sys": "real:sol",
+   "mode": "world",
+   "world": "earth",
+   "cursor": true,
+   "grid": true,
+   "focus": {
+    "yaw": 2.4,
+    "pitch": 0.3,
+    "zoom": 1.6
+   },
+   "ship": {
+    "at": "earth",
+    "off": [
+     5200,
+     4400,
+     3300
+    ],
+    "f": [
+     1,
+     0,
+     0
+    ]
+   }
+  }
+ },
+ {
+  "name": "map-earth-offcenter",
+  "o": {
+   "sys": "real:sol",
+   "mode": "world",
+   "world": "earth",
+   "cursor": true,
+   "grid": true,
+   "cursorAt": [
+    135,
+    70
+   ],
+   "focus": {
+    "yaw": 4.0,
+    "pitch": 0.2,
+    "zoom": 1.8
+   }
+  }
+ },
+ {
+  "name": "map-mars-settlement",
+  "o": {
+   "sys": "real:sol",
+   "mode": "world",
+   "world": "mars",
+   "cursor": true,
+   "focus": {
+    "yaw": -2.21,
+    "pitch": 0.5,
+    "zoom": 2.2,
+    "pick": "base:real:sol:mars"
+   }
+  }
+ }
+]

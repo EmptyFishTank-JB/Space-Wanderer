@@ -29,7 +29,8 @@ const rectOf = rect; // (rect by another name, where a local rect gathers pixels
 import { bodyTextureLater, typePalette, TEX_W, TEX_H, makeCanvas, ringGeom, ringletK, ringProfile, ringTintAt, CLOUD_C, rimOf, airK } from '../render/celestial.js';
 import { lookOf, lookAir } from '../render/looks.js';
 import { backdrop } from '../render/ui.js';
-import { v3, rotate, solid, orbitOffset, orbitAngle, stationById, stationKey, stationsOf, stationFrame, PADS } from './world3d.js';
+import { latLonOnBall, latLonOf, latLonOfDir, fmtLatLon, decimalsFor, decimalsRes, dirOf } from './geo.js';
+import { v3, rotate, toBody, fromBody, solid, orbitOffset, orbitAngle, stationById, stationKey, stationsOf, stationFrame, PADS } from './world3d.js';
 import { KM_PER_LS, LS_PER_AU, LS_PER_RSUN } from '../space/system.js';
 import { beltClusters } from './belts.js';
 import { aerostatsOf, AERO_KINDS } from './aerostat.js';
@@ -955,6 +956,8 @@ export const focusBack = (F) => (F && F.back) || null;
  */
 /** Your own marker's color on the maps: a pale cyan, apart from the ports' and the settlements'. */
 const YOU_C = [190, 255, 235];
+/** How near a world your marker's coordinates are shown on its map: in its radii. */
+const COORD_NEAR = 3;
 export function drawWorldFocus(ctx, map, ui, target, size = null) {
   const W = size ? size.w : 320, H = size ? size.h : 180, SX = W - 320, MW = W - 108;
   const { scene } = map, F = ui.focus, b = scene.byId[F.id], t = map.t || 0;
@@ -1094,6 +1097,12 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
   // the axis through the poles, the equator as a ring round it, rings if it has them
   const e1 = (b.basis || [[1, 0, 0]])[0], e2 = v3.cross(ax, e1);
   rings.push({ pts: Array.from({ length: 97 }, (_, i) => { const a = (i / 96) * Math.PI * 2; return toScreen(v3.add(v3.mul(e1, Math.cos(a) * b.R), v3.mul(e2, Math.sin(a) * b.R)), 1.12); }), c: LAND_C, a: 0.8 });
+  // (a light graticule on the ground, every 30 degrees, when it's on: Z, or the map view's button; the same frame as the coordinates)
+  if (map.grid) {
+    const surf = (lat, lon) => toScreen(v3.mul(fromBody(b, dirOf(b, lat, lon)), b.R), 1);
+    for (const lat of [-60, -30, 30, 60]) rings.push({ pts: Array.from({ length: 73 }, (_, i) => surf(lat, (i / 72) * 360)), c: LAND_C, a: 0.22 });
+    for (let lon = 0; lon < 360; lon += 30) rings.push({ pts: Array.from({ length: 49 }, (_, i) => surf(-90 + (i / 48) * 180, lon)), c: LAND_C, a: lon === 0 ? 0.4 : 0.22 });
+  }
   for (const [sgn, lab] of [[1, 'N'], [-1, 'S']]) {
     const pts = [1, 1.1, 1.2, 1.3, 1.4, 1.5].map((k) => toScreen(v3.mul(ax, sgn * b.R), k));
     rings.push({ pts, c: LAND_C, a: 0.9 });
@@ -1135,6 +1144,7 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
   // pointer down to the spot; zoomed in, an arrowhead turned the way you're heading. Faded and set to one side where it
   // would sit on another icon, and round the far side, a faint caret at the edge in its direction.
   const you = map.ship && map.ship.p ? v3.sub(map.ship.p, b.c) : null;
+  const youLL = you && v3.len(you) < b.R * COORD_NEAR ? (() => { const q = latLonOf(b, map.ship.p), dec = decimalsFor(b, q.alt); return { ...q, text: fmtLatLon(q.lat, q.lon, dec), short: fmtLatLon(q.lat, q.lon, Math.min(dec, 2)) }; })() : null; // (on or near this world: its coordinates by the marker and under the view)
   if (you && v3.len(you) < b.R * far * 1.2) {
     const q = toScreen(you), x = Math.round(q.x), y = Math.round(q.y);
     // (its pixels gathered, then laid on a thin dark backing so it reads over the orbit lines and the world)
@@ -1147,7 +1157,7 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
       const crowd = things.some((th) => th.kind !== 'world' && !th.hidden && Math.hypot(th.at[0] - x, th.at[1] - y) < 9), a = crowd ? 0.8 : 0.95;
       rect(ctx, YOU_C, x, y, 1, 1, a); // (the spot itself)
       dart = { x: crowd ? x - 5 : x, y: crowd ? y - 4 : y - 5, size: Rpx < 40 ? 5 : 7 }; // (a small solid dart over it, pointing the way you're going: laid on once the backing is)
-      if (!crowd && Rpx >= 24) label('YOU', x + 4, y + 2, YOU_C, true, 0.85);
+      if (!crowd && Rpx >= 24) label(youLL ? `YOU ${youLL.short}` : 'YOU', x + 4, y + 2, YOU_C, true, 0.85);
     }
     for (const [px, py, al] of pix) rectOf(ctx, [0, 0, 0], px - 1, py - 1, 3, 3, 0.35 * al);
     for (const [px, py, al] of pix) rectOf(ctx, YOU_C, px, py, 1, 1, al);
@@ -1180,6 +1190,19 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
     if (!F.seekTo) F.seek = false;
   }
   ctx.restore();
+  // the coordinates: under the cursor where it's over the ball (to what a pixel of the ball is worth), and yours
+  {
+    const Cc = ui.cursorOn && ui.cur && Number.isFinite(ui.cur.x) ? ui.cur : { x: cx, y: cy }, ddx = (Cc.x - bx0) / (Rpx + 0.5), ddy = (by0 - Cc.y) / (Rpx + 0.5);
+    const ll = ui.cursorOn || ui.cursorXY ? latLonOnBall(b, cam, ddx, ddy) : null;
+    ui.readout = { cursor: null, you: youLL ? youLL.text : null }; // (what the foot of the view says, for whoever wants it)
+    if (ll) {
+      const dec = Math.min(4, decimalsRes(b, b.R / Rpx / 2));
+      ui.readout.cursor = fmtLatLon(ll.lat, ll.lon, dec);
+      text(ctx, 'CURSOR', 4, H - 16, DIM);
+      text(ctx, ui.readout.cursor, 32, H - 16, WHITE);
+    }
+    if (youLL) { const l = `YOU ${youLL.text}`; text(ctx, l, MW - 4 - textWidth(l), H - 16, YOU_C); }
+  }
   // the header and the panel: the pick's facts (the world's), or what the pick is
   text(ctx, `SYSTEM MAP · ${scene.sys.name.toUpperCase()} · ${String(b.name).toUpperCase()}`, 4, 3, GREEN);
   text(ctx, map.bookmarked && map.bookmarked.has(pick.id) ? 'BOOKMARKED' : '', 4, 10, BOOKMARK_C);
@@ -1201,6 +1224,12 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
     }
   } else {
     (map.describe ? map.describe(pick.item) : [pick.name]).forEach((l, i) => { for (const s2 of wrap(l, 24)) { if (yy > H - 34) return; text(ctx, s2.toUpperCase(), 218 + SX, yy, i === 0 ? AMBER : i === 1 ? WHITE : DIM); yy += 7; } if (i === 1) yy += 2; });
+    // where it is: a settlement's or an aerostat's coordinates, a station's over the ground below it
+    if ((pick.kind === 'settlement' || pick.kind === 'aerostat' || pick.kind === 'station') && pick.dir) {
+      const ll = latLonOfDir(b, toBody(b, pick.dir)), l = fmtLatLon(ll.lat, ll.lon, pick.kind === 'station' ? 1 : 3);
+      text(ctx, pick.kind === 'station' ? 'OVER' : 'AT', 218 + SX, H - 32, DIM);
+      text(ctx, l, 312 + SX - textWidth(l), H - 32, WHITE);
+    }
     // (a moon, or a port: zoomed on in, its own view; map.intoLine says how with a controller)
     text(ctx, map.intoLine || `${map.zoomKey || 'SPACE'}: ZOOM INTO IT`, 218 + SX, H - 24, LAND_C);
   }

@@ -3,7 +3,7 @@
 //   { sys: 'real:sol' | a system's id, t }            the system (the real galaxy's seed), the map's clock
 //   { ship: { at: body id, off: [x, y, z] km, f, v } }   your ship on the map
 //   { mode: 'orrery3d' }                              the 3D orrery:  { o3: { yaw, pitch, dist (km), at: [x, y, z] km }, sel: index, free: true (the camera held where it is, as a pan leaves it), hz: false, cursor: true }
-//   { mode: 'world', world: id }                      a world's close-up: { focus: { yaw, pitch, zoom, pan: [x, y, z], pick }, cursor: true }
+//   { mode: 'world', world: id }                      a world's close-up: { focus: { yaw, pitch, zoom, pan: [x, y, z], pick }, cursor: true, grid: true (its graticule), cursorAt: [x, y] (the cursor reads the coordinates there) }
 //   { mode: 'port', world: id, port: id }             a port's own view: { focus: { yaw, pitch, zoom } }
 // With cursor, the map's reticle is drawn at the middle of the view, over what's nearest it (the pilot's own does the same).
 import { loadData } from '../src/load.js';
@@ -23,6 +23,8 @@ export const sysmapShooter = (ctx) => (o) => {
   ctx.clearRect(0, 0, 320, 180);
   let items = [];
   const ui = { sel: o.sel ?? 0, cursorOn: !!o.cursor };
+  if (o.grid) map.grid = true; // (a world's view: the latitude and longitude lines)
+  if (o.cursorAt) ui.cur = { x: o.cursorAt[0], y: o.cursorAt[1] }; // (a world's view: where the cursor reads the coordinates)
   if (o.mode === 'orrery3d') {
     if (o.o3) ui.o3 = { yaw: o.o3.yaw, pitch: o.o3.pitch, dist: o.o3.dist, at: o.o3.at === 'ship' && map.ship ? map.ship.p.slice() : o.o3.at && o.o3.at.slice(), t: map.t };
     if (o.free) ui.follow = false;
@@ -41,7 +43,7 @@ export const sysmapShooter = (ctx) => (o) => {
     items = drawPortFocus(ctx, map, ui, null, size);
   }
   if (o.cursor && o.mode !== 'port') {
-    const [cx, cy] = orreryCenter(320, 180), best = cursorPick(items.filter((it) => it.at && !it.hidden), cx, cy, o.mode === 'world');
+    const [cx, cy] = o.cursorAt || orreryCenter(320, 180), best = cursorPick(items.filter((it) => it.at && !it.hidden), cx, cy, o.mode === 'world');
     ctx.save(); ctx.beginPath(); ctx.rect(0, 14, 212, 148); ctx.clip();
     drawMapCursor(ctx, best ? { x: best.at[0], y: best.at[1], k: 1, s: pickSize(best, 180) } : { x: cx, y: cy, k: 0, s: 6 }, map.t);
     ctx.restore();

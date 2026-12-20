@@ -88,6 +88,7 @@ import { visorArt, strutsArt } from '../flight/cab-art.js';
 import { drawRoverCab, roverStatus, ROVER_EYE, ROVER_REAR_LENS, ROVER_UTILITIES, roverUtility } from '../flight/rover-cab.js';
 import { BEETLE_SCALE } from '../flight/beetle-scale.js';
 import { drawHudAny } from '../flight/hudstyles/index.js';
+import { coordsAt } from '../flight/geo.js';
 import { fmtDist, RETICLES, reticle, setReticle, targetBig } from '../flight/hud.js';
 import { northUp } from '../flight/holo.js';
 import { MW1_SEED, worldStore, seedLine } from '../space/world.js';
@@ -4175,6 +4176,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         if (c.kind !== 'rover') o.gauge = { ...g, shown: gu && gu.body === g.body ? gu.alt - (c.spec.clear || 0) : g.alt };
       }
     }
+    // where you are over a world (src/flight/geo.js): under the compass, from orbital range down; not in deep space, not in the tunnel, not inside a station
+    if (c.mode !== 'hyper' && c.fr.kind !== 'station' && !session.inside && !(c.kind !== 'rover' && c.kind !== 'suit' && st && v3.len(v3.sub(cw, st.c)) < 20)) o.coords = coordsAt(sc, cw);
     // gliding: the glide's own instruments (craft.js glideInfo): its band on the pitch ladder, its end on the altitude
     // gauge (in the gauge's own terms: over the ground, or over a giant's 1-bar level), the target and the height
     if (c.kind === 'ship' && c.mode === 'glide') {
@@ -4591,6 +4594,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       // (a controller: the cursor picks, its brackets the selector; a port's own view has nothing else to pick)
       panel.cursorOn = (pad.connected || lockedView()) && !(panel.focus && panel.focus.kind === 'port'); // (the 3D orrery's and a world's view: a reticle locked at the middle, with the keys and the mouse too)
       M.hz = profile.mapHz !== false;
+      M.grid = profile.mapGrid === true; // (a world's view: its latitude and longitude lines, off unless asked)
       if (!panel.cursorOn && panel.focus) panel.focus.sweep = false;
       if (panel.focus && panel.focus.kind === 'port') {
         M.hint = pad.connected ? `STICKS TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  HOLD ${L('menu.choose')} PLOT  ${L('menu.bookmark')} MARK  ${L('menu.back')} BACK` : 'DRAG OR WASD TURN  WHEEL OR +/- ZOOM  ENTER TARGET  B MARK  ESC BACK';
@@ -4599,7 +4603,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         M.cycleKeys = pad.connected ? `${L('menu.tabPrev')}/${L('menu.tabNext')}` : 'Q/E';
         M.zoomKey = pad.connected ? L('map.zoomIn') : 'SPACE';
         M.intoLine = pad.connected ? `${L('map.zoomIn')} ALL THE WAY: INTO IT` : null; // (all the way in, a fresh pull goes in)
-        M.hint = pad.connected ? `LEFT STICK MOVE  RIGHT STICK TURN  ${L('menu.tabPrev')}/${L('menu.tabNext')} STEP  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  HOLD ${L('menu.choose')} PLOT  ${L('menu.bookmark')} MARK  ${L('menu.back')} BACK` : 'DRAG OR SHIFT+ARROWS MOVE  RIGHT-DRAG OR WASD TURN  Q/E PICK  WHEEL +/- ZOOM (ALL IN: INTO IT)  ENTER TARGET  B MARK  ESC BACK';
+        M.hint = pad.connected ? `LEFT STICK MOVE  RIGHT STICK TURN  ${L('menu.tabPrev')}/${L('menu.tabNext')} STEP  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  ${L('map.view')} GRID  HOLD ${L('menu.choose')} PLOT  ${L('menu.bookmark')} MARK  ${L('menu.back')} BACK` : 'DRAG OR SHIFT+ARROWS MOVE  RIGHT-DRAG OR WASD TURN  Q/E PICK  WHEEL +/- ZOOM (ALL IN: INTO IT)  Z GRID  ENTER TARGET  B MARK  ESC BACK';
         panel.things = drawWorldFocus(ctx, M, panel, tgt, size);
       } else {
         // the chart, or the orrery (the map's first look): switched with the tabs' keys, the choice kept
@@ -5411,6 +5415,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         else if (k === ' ' && into) zoomInto(pick.id);
         else if (k === '+' || k === '=' || k === ' ') { if ((F.zoom || 1) >= ZOOM_HI && into) zoomInto(pick.id); else F.zoom = Math.min(ZOOM_HI, (F.zoom || 1) * 1.25); }
         else if (k === '-' || k === '_') { if ((F.zoom || 1) <= ZOOM_LO + 0.02) zoomBack(); else F.zoom = Math.max(ZOOM_LO, (F.zoom || 1) / 1.25); }
+        else if (k === 'z' && F.kind !== 'port') { profile.mapGrid = profile.mapGrid !== true; say(`Latitude and longitude lines ${profile.mapGrid ? 'shown' : 'hidden'}`, 1.4); save(); } // (a world's view: its graticule, kept with the record)
         else if (k === 'Enter') startMapHold(pick ? { id: pick.id, name: pick.name, kind: pick.kind } : { id: F.id, name: (session.scene.byId[F.id] || {}).name || '' });
         return;
       }
@@ -5678,7 +5683,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (n) onKey(n);
       if (ctap('menu.choose')) onKey('Enter');
       if (ctap('menu.back')) onKey('Escape');
-      if (panel && panel.kind === 'map' && !panel.focus && mapView() === '3d' && ctap('map.view')) panelKey('z'); // (the habitable zone band, on or off)
+      if (panel && panel.kind === 'map' && (panel.focus ? panel.focus.kind !== 'port' : mapView() === '3d') && ctap('map.view')) panelKey('z'); // (the habitable zone band, on or off)
       if (ctap('menu.tabNext')) onKey('e');
       if (ctap('menu.tabPrev')) onKey('q');
       if (ctap('menu.bookmark') && panel && (panel.kind === 'map' || (panel.kind === 'nav' && !(panel.tab > 0)))) panelKey('bookmark');

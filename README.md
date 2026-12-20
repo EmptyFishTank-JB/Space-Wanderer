@@ -25,6 +25,31 @@ living details. Open with `?debug` for a developer-only inspector, or
 
 ---
 
+
+## Coordinates on the worlds
+
+One latitude and longitude for every world, from `src/flight/geo.js`, read the same by the HUD and the maps. The frame is the world's own,
+turning with it (`toBody`/`fromBody` in `world3d.js`): **north** is toward its spin axis (the poles the world map draws; the compass's 0),
+**longitude 0** is the first axis of `body.basis` (the frame `relief()`, the ground's texture and the map's ball all use; for Mars, the
+authored settlements land on their real coordinates: Jezero Settlement reads 18.38°N 77.58°E), **east** is positive, so a place keeps its
+coordinates as its world goes round. Degrees out, kilometers for heights. `latLonOf(body, worldPos)` gives `{ lat, lon, alt }`,
+`posOf(body, lat, lon, alt)` is its inverse, `dirOf` the body-fixed direction `relief()` takes, `latLonOnBall` the place under a point of the
+map's ball, `fmtLatLon` the text (`12.345°N 101.230°W`; the equator, the prime meridian and the date line carry no letter, 180 never reads -180),
+`decimalsFor(body, height)` the digits, `coordsAt(scene, pos)` what the HUD says (null in deep space, at a star, and beyond 3 radii of a world).
+
+- **The HUD** (`coordsLine` in `hud.js`, `o.coords` from `pilot.js`, in every HUD style): a compact line under the compass's heading box, in the
+  HUD's font and amber. The glide's readout steps down below it. The `°` is a glyph of the HUD font now. It scales with the UI as the rest
+  of the HUD does and has no controls.
+- **The world map's world view**: the foot of the view says `CURSOR` and the coordinates under the cursor (the reticle locked at the middle,
+  or the controller's cursor), to what one pixel of the ball is worth; `YOU` and yours when you're within three radii (and by your marker
+  when there's room); a settlement's or an aerostat's own (`AT`) and a station's ground track (`OVER`) in the panel when it's the pick. `Z`
+  (the view button, Y+RB, on a controller) puts a light latitude and longitude grid on the ball (every 30°, the prime meridian brighter); the
+  choice is kept with the record (`profile.mapGrid`).
+- Not done: bookmarks name ports, not places on the ground, so they have nothing to add; the target's panel does not say coordinates yet.
+
+Screenshots are in `docs/hud/coords/` (made by `node tools/geo-coords-shots.mjs`; the world map ones go through `dev/sysmap-shot.html`),
+tests in `tests/geo-coords.test.mjs`.
+
 ## AI Contribution Policy
 
 Notes, reviews, and documentation added by AI assistants other than Claude are considered **final**. They should not be edited afterwards.
@@ -3407,6 +3432,7 @@ their own.
 | click (mouse captured) | fire the lasers | |
 | `O` or `=` | orbit and gravity well lines on or off: round each world and the star, rings where its well holds supercruise to light speed and to a tenth of it, and dashed, the lowest supercruise holds | |
 | near a world | the pitch ladder (horizon and every 10°) in front of you, fading toward the edges of the view, and an altitude gauge marking the height supercruise needs; near a star (within three of its radii) the same gauge marks DROP, where supercruise throws you out of it, and warns as you come close | |
+| near a world | **coordinates** under the compass's heading box, `12.345°N 101.230°W`: where you are over the world, in its own turning frame (the same latitude and longitude as the world map and the ground's relief), from three radii of it down, in orbital cruise, glide, flight, the rover and on foot. The digits grow as you come down, to a fiftieth of your height over the ground: none from high orbit, 3 at 10 km, 5 (a meter or so) on the ground. Hidden in deep space, in the tunnel, inside a station and near a star | |
 | gliding | GLIDE; under the compass the target, how far, and your height (over the ground, or over an aerostat's level); on the pitch ladder the glide's band (its LIMIT 5° down, its STEEPEST 60°) and how far you can still pull up; on the altitude gauge END, where the glide ends; past the limit, red, NOSE DOWN with the seconds left before it breaks | |
 | a target | beside its brackets, its name, how far it is and how long to get there at the speed you're closing on it (0:17:20; > 1 YEAR when you're barely closing, or not at all) | |
 | supercruise | a line across the view at the nose, and either side of the middle ticks streaming outward as you go, like posts along a road: a light-second apart, and farther out, taller and fainter, a light-minute apart; each set fades when its ticks pass too fast to follow | |
@@ -4437,6 +4463,7 @@ src/ui/walk.js        the walk mode: keys, mouse, touch, what E and Q do
 src/flight/           flying in the system yourself, and the saved game — the physics is pure, no DOM
 src/ships/            hulls built from their own authored parts (the builder, the finishes, each ship's module, its controls): flown, walked and sat in as built
   world3d.js          the system in 3D at true scale, moving; relief; the station's drum, slot, hangar and pads
+  geo.js              latitude and longitude on the worlds (the HUD's coordinates, the world map's readout), one frame
   craft.js            ship, skiff and rover: frames, flight assist, supercruise and drops, docking, landing, driving
   ground.js           the ground near the eye as nested, stitched grids fixed to the world
   sea.js              the sea: its waves over depth (the one wave function the picture and the flight read), the winds
