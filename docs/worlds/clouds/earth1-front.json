@@ -1,0 +1,47 @@
+{
+ "line": {
+  "score": 0.9886155724525452,
+  "i0": 67,
+  "j": 43,
+  "lat": 38.75,
+  "lon": 168.75
+ },
+ "stations": [
+  {
+   "station": 1,
+   "lon": 188.12,
+   "sys": 0.29733356833457947,
+   "cirrus": 0.33112990856170654,
+   "cirrostratus": 0,
+   "altostratus": 0,
+   "nimbostratus": 0
+  },
+  {
+   "station": 2,
+   "lon": 189.59,
+   "sys": 0.4550296366214752,
+   "cirrus": 1,
+   "cirrostratus": 0.9473065733909607,
+   "altostratus": 0,
+   "nimbostratus": 0
+  },
+  {
+   "station": 3,
+   "lon": 197.57,
+   "sys": 0.6379967331886292,
+   "cirrus": 1,
+   "cirrostratus": 0.9234093427658081,
+   "altostratus": 0.725780725479126,
+   "nimbostratus": 0
+  },
+  {
+   "station": 4,
+   "lon": 208.07,
+   "sys": 0.8539949059486389,
+   "cirrus": 0.6039843559265137,
+   "cirrostratus": 0,
+   "altostratus": 1,
+   "nimbostratus": 0.5790705680847168
+  }
+ ]
+}

@@ -28,13 +28,13 @@ export async function run(c) {
       const cand = [];
       for (let j = 2; j < ny - 2; j++) for (let i = 0; i < nx; i++) {
         const v = cell(i, j), cv = covers(v); let other = 0; for (const [k, x] of Object.entries(cv)) if (k !== name) other = Math.max(other, x);
-        const cvv = fn(v); if (cvv < (name === 'cirrocumulus' ? 0.12 : 0.35)) continue;
+        const cvv = fn(v); if (cvv < (name === 'cirrocumulus' ? 0.12 : name === 'stratus' ? 0.1 : 0.35)) continue;
         const wet = v[11] < 1; // (sea or lowland)
         cand.push({ score: cvv - 0.55 * other + 0.001 * (wet ? 1 : 0), lat: lat0 + ((j + 0.5) / ny) * (lat1 - lat0), lon: ((i + 0.5) / nx) * 360, cv });
       }
       cand.sort((a, b) => b.score - a.score);
       let pick = null;
-      for (const cd of cand.slice(0, 80)) { const sun = await c.sunAt(w.body, cd.lat, cd.lon); if (sun > 0.4) { pick = { ...cd, sun }; break; } }
+      for (const cd of cand.slice(0, 80)) { const sun = await c.sunAt(w.body, cd.lat, cd.lon); if (sun > (name === 'stratus' ? 0.25 : 0.4)) { pick = { ...cd, sun }; break; } }
       if (!pick) { console.log(w.name, name, 'no daylit spot', cand.length); continue; }
       await c.pose(w.body, pick.lat, pick.lon, cam.alt, cam.head ?? 90, cam.pitch, cam.sunOff || 0, cam.back);
       await c.frames(5);

@@ -26,7 +26,7 @@ vec3 wxShade(vec3 pos, vec3 up, float h, vec4 d, in Wx w, vec3 v, float foot, in
   float tauL = wxTauAbove(w, h) / max(0.12, lamU + 0.05) * 0.9;
   for (int k = 0; k < 4; k++) {
     if (k >= taps) break;
-    float dist = k == 0 ? 110.0 : k == 1 ? 380.0 : k == 2 ? 950.0 : 2100.0, seg = k == 0 ? 150.0 : k == 1 ? 330.0 : k == 2 ? 700.0 : 1500.0;
+    float dist = k == 0 ? 130.0 : k == 1 ? 520.0 : 1500.0, seg = k == 0 ? 190.0 : k == 1 ? 450.0 : 1200.0;
     if (taps < 3) { dist = k == 0 ? 220.0 : 1100.0; seg = k == 0 ? 400.0 : 1500.0; }
     vec3 p2 = pos + L * dist;
     float r2 = length(p2);
@@ -66,7 +66,7 @@ void main() {
   vec3 v = v0 / vl, L = uS[SH_L].xyz;
   vec4 clv2 = uS[SH_CLV2];
   float vk = clv2.y;
-  int steps = int(clv2.x + 0.5), taps = clv2.z > 0.5 ? 4 : 2;
+  int steps = int(clv2.x + 0.5), taps = clv2.z > 0.5 ? 3 : 2;
   vec3 o = vec3(0.0, 0.0, Rm + H);
   float bq = dot(o, v), co = dot(o, o);
   float tS = 1e9, zb = zDecode(texelFetch(uBaseZ, P, 0));
@@ -126,7 +126,7 @@ void main() {
         vec3 wP = vec3(0.0);
         t += jit * 40.0;
         for (int i = 0; i < 150; i++) {
-          if (nf >= steps + steps / 2) break;
+          if (nf >= steps + steps / 2 || i > steps * 3 + 30) break;
           if (t >= segEnd) {
             if (seg == 0 && len1 > 0.0) { seg = 1; t = s1 + jit * 40.0; segEnd = e1; } else break;
             if (t >= segEnd) break;
@@ -156,7 +156,12 @@ void main() {
           if (d.x > 2e-5) {
             nf++; dbgN = float(nf);
             float Ts = exp(-d.x * ds), wt = T * (1.0 - Ts);
-            if (d.x * ds > 0.004) acc += wt * wxShade(pos, up, h, d, w, v, foot, taps, Rm, uS[SH_CCOL].xyz);
+            if (d.x * ds > 0.03) acc += wt * wxShade(pos, up, h, d, w, v, foot, taps, Rm, uS[SH_CCOL].xyz);
+            else if (d.x * ds > 0.0004) { // (a faint wisp: its light is the sky's and the sun's through the layers above, no taps)
+              float lamE = dot(L, up) + sqrt(2.0 * max(h, 0.0) / Rm), tAb = wxTauAbove(w, h) / max(0.12, dot(L, up) + 0.05) * 0.9;
+              float skyK2 = uS[SH_SKY2].x, warm2 = (1.0 - smoothstep(0.04, 0.32, lamE)) * min(1.0, uS[SH_SKY2].y * 40.0);
+              acc += wt * uS[SH_CCOL].xyz * ((0.04 + skyK2 * 0.55) * 1.0 + lsSunSoft(lamE) * (exp(-tAb) * 0.8 + 0.1) * mix(vec3(1.0), vec3(1.0, 0.6, 0.36), warm2) + fsSilver(dot(v, L), lamE) * 0.5 * lsSunSoft(lamE));
+            }
             wsum += wt; dsum += wt * tj;
             tauIce += d.z * ds;
             if (tHalf < 0.0 && 1.0 - T * Ts > 0.5) tHalf = tj;

@@ -1,0 +1,21 @@
+[
+ {
+  "name": "stratus",
+  "file": "earth1-gallery-stratus.png",
+  "lat": -26.25,
+  "lon": 211.25,
+  "sun": 0.8782314808994872,
+  "cover": {
+   "stratus": 0.2458523594623614,
+   "stratocumulus": 0.11573874123038763,
+   "cumulus": 0,
+   "cumulonimbus": 4.527906867224374e-7,
+   "altocumulus": 0,
+   "altostratus": 0,
+   "nimbostratus": 0,
+   "cirrus": 0.07783004641532898,
+   "cirrocumulus": 0.014746788889169693,
+   "cirrostratus": 0
+  }
+ }
+]

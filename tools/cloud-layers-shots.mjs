@@ -114,7 +114,12 @@ const strip = async (name, rows, cw = 320) => {
 };
 const ms = (n = 8) => p.evaluate(async (n) => { const f0 = window.__frames, t0 = performance.now(); await new Promise((ok) => { const t = () => (window.__frames >= f0 + n ? ok() : setTimeout(t, 20)); t(); }); return (performance.now() - t0) / (window.__frames - f0); }, n);
 export { };
-const ctxo = { strip, grid, spots, sunMany, p, open, frames, sunAt, pose, shot, wxGrid, lumaDiff, ms, OUT, W, H, fs, path, args, opt, WORLDS, LOOK };
+/** The mean luma of a picture's middle part (a cloud in the way is bright against the blue sky). */
+const lumaMean = (a, x0 = 0.35, x1 = 0.65, y0 = 0.35, y1 = 0.65) => p.evaluate(async ([a, x0, x1, y0, y1]) => {
+  const bm = await createImageBitmap(await (await fetch('data:image/png;base64,' + a)).blob()), c = new OffscreenCanvas(bm.width, bm.height), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bm, 0, 0);
+  const d = g.getImageData(Math.floor(x0 * bm.width), Math.floor(y0 * bm.height), Math.floor((x1 - x0) * bm.width), Math.floor((y1 - y0) * bm.height)).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; return s / (d.length / 4);
+}, [a.toString('base64'), x0, x1, y0, y1]);
+const ctxo = { lumaMean, strip, grid, spots, sunMany, get p() { return p; }, open, frames, sunAt, pose, shot, wxGrid, lumaDiff, ms, OUT, W, H, fs, path, args, opt, WORLDS, LOOK };
 
 try {
   await freshPage();

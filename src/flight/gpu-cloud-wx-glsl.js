@@ -125,7 +125,7 @@ Wx wxBroad(vec3 tm, vec2 f, float lamG, vec3 pc) {
   float hz = w.hz;
   // (the low window: only where some low genus can be: the map's cover, the cumulus's cells, a front's nimbostratus or cumulonimbus, the storm)
   bool lowAny = mpB > 0.003 || w.cCu > 0.02 || w.cCb > 0.02 || w.cNs > 0.02 || (FLAGS & STORM) != 0;
-  w.lowTop = lowAny ? max(w.zSt + 700.0, max(w.lcl + 4200.0, max(w.cCb > 0.02 ? w.tropo - zt : 0.0, w.cNs > 0.02 ? ${f(WX.ns_.th)} : 0.0))) : -1e9;
+  w.lowTop = !lowAny ? -1e9 : max(max(mpB > 0.003 ? max(w.zSt + 800.0, w.lcl * 0.75 + 1400.0) : 0.0, w.cCu > 0.02 ? w.lcl + 3200.0 : 0.0), max(w.cCb > 0.02 ? w.tropo - zt : 0.0, w.cNs > 0.02 ? ${f(WX.ns_.th)} : 0.0));
   w.midLo = (w.cAc > 0.02 || w.cAs > 0.02) ? ${f(WX.as_.base - 400)} * hz : 1e9;
   w.midHi = (w.cAc > 0.02 || w.cAs > 0.02) ? (${f(WX.as_.base + WX.as_.th + 300)}) * hz : -1.0;
   w.hiLo = (w.cCi > 0.02 || w.cCs > 0.02 || w.cCc > 0.02) ? ${f(WX.cc.base - 400)} * hz : 1e9;

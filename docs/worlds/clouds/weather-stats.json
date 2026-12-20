@@ -1,0 +1,206 @@
+{
+ "earth1": {
+  "nx": 192,
+  "ny": 96,
+  "st": {
+   "cirrus": {
+    "mean": 0.332,
+    "min": 0,
+    "max": 1,
+    "over03": 0.422
+   },
+   "cirrostratus": {
+    "mean": 0.172,
+    "min": 0,
+    "max": 0.95,
+    "over03": 0.202
+   },
+   "altostratus": {
+    "mean": 0.205,
+    "min": 0,
+    "max": 1,
+    "over03": 0.247
+   },
+   "nimbostratus": {
+    "mean": 0.061,
+    "min": 0,
+    "max": 1,
+    "over03": 0.076
+   },
+   "altocumulus": {
+    "mean": 0.084,
+    "min": 0,
+    "max": 1,
+    "over03": 0.111
+   },
+   "cirrocumulus": {
+    "mean": 0.046,
+    "min": 0,
+    "max": 0.25,
+    "over03": 0
+   },
+   "cumulonimbus": {
+    "mean": 0.049,
+    "min": 0,
+    "max": 0.9,
+    "over03": 0.055
+   },
+   "cumulus": {
+    "mean": 0.167,
+    "min": 0,
+    "max": 0.96,
+    "over03": 0.219
+   },
+   "system": {
+    "mean": 0.315,
+    "min": 0,
+    "max": 1,
+    "over03": 0.417
+   },
+   "humidity": {
+    "mean": 0.291,
+    "min": 0.02,
+    "max": 1,
+    "over03": 0.479
+   },
+   "instability": {
+    "mean": 0.389,
+    "min": 0.14,
+    "max": 1,
+    "over03": 0.675
+   },
+   "terrain m": {
+    "mean": 629.902,
+    "min": 0,
+    "max": 7962.31,
+    "over03": 0.356
+   },
+   "map cover": {
+    "mean": 0.093,
+    "min": 0,
+    "max": 0.9,
+    "over03": 0.107
+   },
+   "stratus share": {
+    "mean": 0.487,
+    "min": 0,
+    "max": 0.83,
+    "over03": 0.808
+   },
+   "lift": {
+    "mean": 0,
+    "min": -1,
+    "max": 1,
+    "over03": 0.029
+   },
+   "lee": {
+    "mean": 0.037,
+    "min": 0,
+    "max": 1,
+    "over03": 0.039
+   }
+  }
+ },
+ "earth2": {
+  "nx": 192,
+  "ny": 96,
+  "st": {
+   "cirrus": {
+    "mean": 0.367,
+    "min": 0,
+    "max": 1,
+    "over03": 0.47
+   },
+   "cirrostratus": {
+    "mean": 0.187,
+    "min": 0,
+    "max": 0.95,
+    "over03": 0.22
+   },
+   "altostratus": {
+    "mean": 0.235,
+    "min": 0,
+    "max": 1,
+    "over03": 0.287
+   },
+   "nimbostratus": {
+    "mean": 0.073,
+    "min": 0,
+    "max": 1,
+    "over03": 0.089
+   },
+   "altocumulus": {
+    "mean": 0.086,
+    "min": 0,
+    "max": 1,
+    "over03": 0.115
+   },
+   "cirrocumulus": {
+    "mean": 0.049,
+    "min": 0,
+    "max": 0.25,
+    "over03": 0
+   },
+   "cumulonimbus": {
+    "mean": 0.056,
+    "min": 0,
+    "max": 0.9,
+    "over03": 0.064
+   },
+   "cumulus": {
+    "mean": 0.193,
+    "min": 0,
+    "max": 0.84,
+    "over03": 0.283
+   },
+   "system": {
+    "mean": 0.352,
+    "min": 0,
+    "max": 1,
+    "over03": 0.463
+   },
+   "humidity": {
+    "mean": 0.295,
+    "min": 0.02,
+    "max": 1,
+    "over03": 0.485
+   },
+   "instability": {
+    "mean": 0.452,
+    "min": 0.15,
+    "max": 0.98,
+    "over03": 0.88
+   },
+   "terrain m": {
+    "mean": 742.733,
+    "min": 0,
+    "max": 7658.17,
+    "over03": 0.409
+   },
+   "map cover": {
+    "mean": 0.1,
+    "min": 0,
+    "max": 0.9,
+    "over03": 0.126
+   },
+   "stratus share": {
+    "mean": 0.414,
+    "min": 0,
+    "max": 0.8,
+    "over03": 0.76
+   },
+   "lift": {
+    "mean": 0.001,
+    "min": -1,
+    "max": 1,
+    "over03": 0.044
+   },
+   "lee": {
+    "mean": 0.039,
+    "min": 0,
+    "max": 1,
+    "over03": 0.041
+   }
+  }
+ }
+}
