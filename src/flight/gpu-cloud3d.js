@@ -14,13 +14,15 @@
 // shadows are this volume's optical depth along the sun's ray (sunTau: four taps through the layer), a tall tower throws a longer shadow than a deck.
 import { cloudsOf, cloudParts, texUV, offTexel, seaFarCtx, hazeBeta } from './sea-draw.js';
 import { lookOfAny } from '../render/looks.js';
+import { gpuCloudLayers } from '../render/gpu/context.js';
+import { heightCodeM } from './gpu-ocean.js';
 
 /** The model's numbers (GLSL reads the same from here). Heights in m over the mean sea level, optical depths per column. */
 export const CL3 = {
   base: 1300, baseVar: 140, stratMin: 300, stratVar: 500, cuLift: 450, cuTop: 2300, stormThick: 1500, maxThick: 6000, zMin: 800, zMax: 7500,
   tauMax: 4, tauK: 0.985, erode: 1.15,
   // the cross-fade from the ball's sheet: none above FADE_HI (m over the sea), all of it from FADE_LO down
-  fadeHi: 120000, fadeLo: 20000,
+  fadeHi: 120000, fadeHiLayers: 300000, fadeLo: 20000,
   // the shadow's taps (m over the sea: the layer's own heights above the base) and the height each stands for
   tapZ: [60, 420, 950, 1800], tapDz: [300, 400, 700, 1100], shadowK: 0.72, shadowFloor: 0.12,
   // the quality steps (the march's step budget, whether the sun's tap is taken)
@@ -38,6 +40,8 @@ const clamp01 = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t);
 const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 /** How much of the deck the volume owns at an eye height (m over the sea): 0 from 120 km up (the sheet alone, the ball's), 1 from 20 km down. */
 export const volK = (H) => smooth(CL3.fadeHi, CL3.fadeLo, H);
+/** The same for the layered weather (weather.js): the volume reaches up to the handoff (300 km), so the layers show from orbit's edge down; eased so the first ten kilometers of the fade are a few percent. */
+export const volKLayers = (H) => { const t = smooth(CL3.fadeHiLayers, CL3.fadeLo, H); return t * t * (3 - 2 * t) * 0.5 + t * 0.5; };
 /** The quality's step budget (0 for the sheet alone), from a graphics setting's value or ?cloud3d= (0, low, high). */
 export function cloud3dSteps(q) { return q === 'low' ? CL3.steps.low : q === 'sheet' || q === 'off' || q === '0' ? 0 : CL3.steps.high; }
 
@@ -84,9 +88,24 @@ export function sunTau(K, off, tx, ty, tz, Lx, Ly, Lz, clim, footM) {
 
 // ───────── the block's slots (gpu-sea.js SH.CLV, SH.CLV2) and the frame of a world with no sea ─────────
 /** The two vec4s the volume reads: CLV (base m, thickness scale, towers scale, tau scale), CLV2 (the step budget, the volume's share by the eye's height, the quality's tap flag, the footprint floor). */
-export function cloud3dSlots(body, H, steps) {
-  const c = climateOf(body);
-  return [c.base, c.thick, c.towers, c.tau, steps, volK(H), steps >= CL3.steps.high ? 1 : 0, 0];
+/** Whether the layered program built on this card (gpu-sea-draw.js clears it where it did not: the old deck draws). */
+export const layerState = { ok: true };
+const meanOf = new WeakMap();
+/** The mean cover of a world's baked cloud map (0..1): a Venus-like world's is most of the sky, an Earth-like's a fifth to a half. */
+export function coverMean(tex) {
+  if (!tex || !tex.clouds) return 0;
+  let m = meanOf.get(tex);
+  if (m === undefined) { let s = 0; const C = tex.clouds; for (let k = 0; k < C.length; k += 7) s += C[k]; m = s / Math.ceil(C.length / 7) / 255; meanOf.set(tex, m); }
+  return m;
+}
+/** Whether a world's sky is one total deck (weather.js thick): most of its map is cloud. */
+export const totalDeck = (tex) => coverMean(tex) > 0.5;
+export function cloud3dSlots(body, H, steps, tex = null, off = 0, layers = gpuCloudLayers() && layerState.ok) {
+  const c = climateOf(body), b = body && (body.b || body), thick = totalDeck(tex) ? 1 : 0, ice = b && b.type === 'icy' ? 1 : 0;
+  // (CLV3: the layered weather's switch, the terrain's meters a height code, the ice world's share, a thick air's one deck; the sheet's and the old deck's fade as they were)
+  // (CLV4: the layers' drifts as turns (the map's drift OFF texels over TEX_W, times each level's rate), kept as a fraction in float64 here so the card's float32 holds them to a thousandth of a cell)
+  const T = off / 384, fr = (k) => { const x = T * k; return x - Math.floor(x); };
+  return [c.base, c.thick, c.towers, c.tau, steps, layers ? volKLayers(H) : volK(H), steps >= CL3.steps.high ? 1 : 0, 0, layers ? 1 : 0, heightCodeM(tex), ice, thick, fr(1), fr(1.25), fr(1.5), fr(2)];
 }
 
 /** Whether a world has any cloud for the volume to grow from: a map's clouds, the cumulus or the storm, in an air (a world without air has none; one without clouds draws none). */
@@ -144,7 +163,7 @@ export function packCloudBlock(F, view, SH, SFLAG, out, steps, extraFlags = 0) {
   put(SH.FLG, flags, F.wOrb, 0, F.mt);
   put(SH.LIMB, ...(F.limb || [0, 0, 0]), 0); put(SH.RIM, ...(F.rimC || [0, 0, 0]), 0);
   put(SH.CCOL, F.CC[0], F.CC[1], F.CC[2], F.mt);
-  const [a, b, c, d, e, g, h, i] = cloud3dSlots(F.body, F.H, steps);
-  put(SH.CLV, a, b, c, d); put(SH.CLV2, e, g, h, i);
+  const [a, b, c, d, e, g, h, i, j, k, l, m, n1, n2, n3, n4] = cloud3dSlots(F.body, F.H, steps, F.tex, F.cloudOff || 0);
+  put(SH.CLV, a, b, c, d); put(SH.CLV2, e, g, h, i); put(SH.CLV3, j, k, l, m); put(SH.CLV4, n1, n2, n3, n4);
   return out;
 }

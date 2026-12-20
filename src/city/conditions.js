@@ -9,6 +9,7 @@
 // ramps up and down with a smoothstep over a quarter of its length (never under 7 minutes), so a front is never an instant. The fronts never cross a slot's edge, so only one slot is looked at.
 // Everything on top (the overcast, the clouds a city hides its lights under, the wet streets that dry after the rain) is derived from the same few numbers.
 import { strHash } from '../render/gfx.js';
+import { skyOfFront } from '../flight/weather.js';
 
 export const SLOT = 2400; // s: one slot of the weather clock
 const RAMP_MIN = 420;
@@ -70,6 +71,13 @@ export function frontAt(cl, t) {
   return env > 0 ? { kind: f.kind, k: f.k * env } : null;
 }
 const rainAt = (cl, t) => { const f = frontAt(cl, t); return f ? (f.kind === 'rain' ? f.k * 0.8 : f.kind === 'storm' ? clamp(1.3 * f.k) : 0) : 0; };
+
+/**
+ * The sky over the city at clock t as the clouds' ten genera (src/flight/weather.js: the same rule the world's layered volume reads, so a city's rain and the cloud over it agree): { s (the system's
+ * intensity), mix (each genus's cover 0..1), rain (nimbostratus and cumulonimbus rain) }. The city's front is the system passing over: a rain front is nimbostratus, a storm cumulonimbus under its anvil,
+ * a fog front a stratus deck, no front fair-weather cumulus and a little cirrus.
+ */
+export function skyAt(cl, t) { return skyOfFront(frontAt(cl, t), clamp(0.35 + 0.5 * cl.p.rain + 0.4 * cl.p.fog)); }
 
 /** The conditions at clock t (s) and local hour (0..24): the struct every system reads. All 0..1 but hour. */
 export function conditionsAt(cl, t, hour = 12) {

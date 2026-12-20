@@ -1,0 +1,58 @@
+{
+ "50 km": {
+  "sheet": 47,
+  "old deck (volume high)": 122,
+  "old deck (volume low)": 102,
+  "layers (high)": 113,
+  "layers (low)": 110,
+  "relative": {
+   "sheet": 1,
+   "old deck (volume high)": 2.6,
+   "old deck (volume low)": 2.17,
+   "layers (high)": 2.4,
+   "layers (low)": 2.34
+  }
+ },
+ "10 km": {
+  "sheet": 131,
+  "old deck (volume high)": 213,
+  "old deck (volume low)": 197,
+  "layers (high)": 428,
+  "layers (low)": 212,
+  "relative": {
+   "sheet": 1,
+   "old deck (volume high)": 1.63,
+   "old deck (volume low)": 1.5,
+   "layers (high)": 3.27,
+   "layers (low)": 1.62
+  }
+ },
+ "among clouds": {
+  "sheet": 197,
+  "old deck (volume high)": 335,
+  "old deck (volume low)": 289,
+  "layers (high)": 363,
+  "layers (low)": 340,
+  "relative": {
+   "sheet": 1,
+   "old deck (volume high)": 1.7,
+   "old deck (volume low)": 1.47,
+   "layers (high)": 1.84,
+   "layers (low)": 1.73
+  }
+ },
+ "ground": {
+  "sheet": 392,
+  "old deck (volume high)": 462,
+  "old deck (volume low)": 453,
+  "layers (high)": 575,
+  "layers (low)": 527,
+  "relative": {
+   "sheet": 1,
+   "old deck (volume high)": 1.18,
+   "old deck (volume low)": 1.16,
+   "layers (high)": 1.47,
+   "layers (low)": 1.34
+  }
+ }
+}

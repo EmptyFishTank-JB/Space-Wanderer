@@ -42,7 +42,7 @@ export const DEEP_M = 120;
 export const MAX_TRAINS = 16, MAX_ANCHORS = 4;
 
 /** (BED, COAST_LAYERS, KO_N, KO_DEEP below.) The block's layout (vec4 indexes), the card's `uS`. The shader's #defines are made from this (SH_NAME), so none can drift. */
-const L = ['VIEW', 'EYE', 'CF', 'CR', 'CU', 'L', 'ET', 'NT', 'UT', 'LT', 'PL0', 'PL1', 'DF', 'INV', 'WIND', 'WIND2', 'SKY', 'SKY2', 'FLG', 'LIMB', 'RIM', 'CCOL', 'GRID', 'GRID2', 'STORM', 'STORM2', 'STORM3', 'CLV', 'CLV2'];
+const L = ['VIEW', 'EYE', 'CF', 'CR', 'CU', 'L', 'ET', 'NT', 'UT', 'LT', 'PL0', 'PL1', 'DF', 'INV', 'WIND', 'WIND2', 'SKY', 'SKY2', 'FLG', 'LIMB', 'RIM', 'CCOL', 'GRID', 'GRID2', 'STORM', 'STORM2', 'STORM3', 'CLV', 'CLV2', 'CLV3', 'CLV4'];
 export const SH = {};
 L.forEach((n, i) => { SH[n] = i; });
 SH.LAMPS = L.length; // the lamps: two vec4 each (p, range; d, k)
@@ -312,7 +312,7 @@ export function packSea(F, P, view, out = new Float32Array(SEA_FLOATS)) {
   put(SH.FLG, flags, F.wOrb, waveAmax(A0, anchors.find((a) => a.A === A0 && !a.storm).O, F.mt, anchors.find((a) => a.storm) || null), F.mt);
   put(SH.LIMB, ...(F.limb || [0, 0, 0]), 0); put(SH.RIM, ...(F.rimC || [0, 0, 0]), 0);
   put(SH.CCOL, F.CC[0], F.CC[1], F.CC[2], F.mt);
-  { const c3 = cloud3dSlots(F.body, F.H, P.c3steps || 0); put(SH.CLV, c3[0], c3[1], c3[2], c3[3]); put(SH.CLV2, c3[4], c3[5], c3[6], c3[7]); } // (the cloud volume's: gpu-cloud3d.js; no steps, the sheet alone)
+  { const c3 = cloud3dSlots(F.body, F.H, P.c3steps || 0, F.tex, F.cloudOff ?? (F.X && F.X.off) ?? 0); put(SH.CLV4, c3[12], c3[13], c3[14], c3[15]); put(SH.CLV, c3[0], c3[1], c3[2], c3[3]); put(SH.CLV2, c3[4], c3[5], c3[6], c3[7]); put(SH.CLV3, c3[8], c3[9], c3[10], c3[11]); } // (the cloud volume's: gpu-cloud3d.js; no steps, the sheet alone)
   put(SH.GRID, 0, 0, plan.cell, plan.G);
   for (let l = 0; l < plan.levels; l++) {
     const c2 = 2 * plan.cell * 2 ** l, ox = Math.round(XY0[0] / c2) * c2 - XY0[0], oy = Math.round(XY0[1] / c2) * c2 - XY0[1], k = (SH.SNAP + (l >> 1)) * 4 + (l & 1) * 2;

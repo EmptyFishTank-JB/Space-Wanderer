@@ -1,0 +1,70 @@
+[
+ {
+  "lat": -48.75,
+  "lon": 213.75,
+  "west": {
+   "terrain": 1611,
+   "hum": 0.79,
+   "lift": 0.65,
+   "lee": 0,
+   "nimbostratus": 0.45,
+   "altocumulus": 0,
+   "altostratus": 1,
+   "map": 0.39
+  },
+  "at": {
+   "terrain": 5293,
+   "hum": 0.91,
+   "lift": 1,
+   "lee": 0,
+   "nimbostratus": 0.7,
+   "altocumulus": 0.18,
+   "altostratus": 0.96,
+   "map": 0.39
+  },
+  "east": {
+   "terrain": 0,
+   "hum": 0.54,
+   "lift": 0,
+   "lee": 0,
+   "nimbostratus": 0,
+   "altocumulus": 0.9,
+   "altostratus": 0,
+   "map": 0.31
+  }
+ },
+ {
+  "lat": 51.25,
+  "lon": 243.75,
+  "west": {
+   "terrain": 0,
+   "hum": 0.62,
+   "lift": 0,
+   "lee": 0,
+   "nimbostratus": 1,
+   "altocumulus": 0,
+   "altostratus": 0.63,
+   "map": 0.39
+  },
+  "at": {
+   "terrain": 3118,
+   "hum": 0.97,
+   "lift": 1,
+   "lee": 0,
+   "nimbostratus": 1,
+   "altocumulus": 0,
+   "altostratus": 0.6,
+   "map": 0.46
+  },
+  "east": {
+   "terrain": 5164,
+   "hum": 0.62,
+   "lift": -0.55,
+   "lee": 0.28,
+   "nimbostratus": 1,
+   "altocumulus": 0.22,
+   "altostratus": 0.75,
+   "map": 0.52
+  }
+ }
+]

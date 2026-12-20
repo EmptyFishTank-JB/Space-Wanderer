@@ -17,6 +17,7 @@ import { planGiant } from '../src/flight/gpu-giant.js';
 import {
   OH, OCEAN_VEC4, OCEAN_FLOATS, OFLAG, TAB, HANDOFF_KM, HANDOFF_R, handoffAlt, MIN_OCEAN_PX, OCEAN_LIMITS, OCEAN_K, COST_OCEAN,
   canDrawOcean, planOcean, packOcean, packTables, packOceanAux, packDepth, packDetail, stormOf,
+  heightCode,
 } from '../src/flight/gpu-ocean.js';
 import { OCEAN_FS, OCEAN_VS } from '../src/flight/gpu-ocean-glsl.js';
 import { SAMPLERS, setGpuOceanForTest } from '../src/flight/gpu-ocean-draw.js';
@@ -115,7 +116,7 @@ test('a world\'s layers: the face, the clouds, the glow, the open-water mask and
   assert.equal(P.aux.length, TEX_W * TEX_H * 4); assert.equal(P.face.length, TEX_W * TEX_H * 4);
   for (const k of [0, 77, 5000, TEX_W * TEX_H - 1, 40000]) {
     assert.equal(P.aux[k * 4], tex.clouds ? tex.clouds[k] : 0, `cloud ${k}`); assert.equal(P.aux[k * 4 + 1], tex.glow ? tex.glow[k] : 0, `glow ${k}`);
-    assert.equal(P.aux[k * 4 + 2], M[k], `mask ${k}`); assert.equal(P.aux[k * 4 + 3], 255);
+    assert.equal(P.aux[k * 4 + 2], M[k], `mask ${k}`); assert.equal(P.aux[k * 4 + 3], heightCode(tex, k)); // (the map's alpha is the terrain's height code now: the weather's orography reads it, it was a constant 255 nothing read)
     assert.deepEqual([...P.face.slice(k * 4, k * 4 + 3)], [...tex.data.slice(k * 3, k * 3 + 3)], `face ${k}`);
   }
   assert.ok(M.some((v) => v === 1) && M.some((v) => v === 0), 'Earth has seas and land');

@@ -1,0 +1,377 @@
+// The weather and the ten genera on the card (weather.js says what and why; the numbers are its WX). Included in the sea's common part after the clouds' volume library (gpu-cloud3d-lib-glsl.js: c3n3, c3Erode,
+// the old deck's helpers), so the nodes' shade of the water, the march (gpu-cloud-layers-glsl.js) and the old deck all read one source. Three tiers:
+//   wxBroad  the slow fields of a column (terrain, humidity, instability, the system's intensity, lift and lee, the lifting level, each genus's cover): worked out once per ~3.5 km of a ray and kept;
+//   wxFine   the covers that need the pixel's footprint (the map's cover with its detail, the cumulus cells, the storm, the cumulonimbus cells);
+//   wxDens   the density of all ten at a point: (extinction 1/m, the share of it that is dark (rain-bearing), ice, rain).
+// The slots: CLV3 = (layers 1 / 0, meters per height code of the map's alpha, the world's ice 0..1, thick air 0 / 1). The map's alpha (gpu-ocean.js packOceanAux) is the terrain's height.
+import { WX, tropopauseOf } from './weather.js';
+
+const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
+const seqC = (r) => `${f(r[0])}, ${f(r[1])}, ${f(r[2])}, ${f(r[3])}, ${f(r[4])}`;
+export const WX_LIB = `
+// ───────── the weather and the ten genera (weather.js) ─────────
+const float WX_CELL = ${f(WX.cb.cell)}, WX_CBP = ${f(WX.cb.p)}, WX_ANV = ${f(WX.cb.anvil)};
+const float WX_TSt = ${f(WX.st.tau)}, WX_TSc = ${f(WX.sc.tau)}, WX_TCu = ${f(WX.cu.tau)}, WX_TCb = ${f(WX.cb.tau)}, WX_TAn = ${f(WX.cb.tauAnvil)}, WX_TAc = ${f(WX.ac.tau)}, WX_TAs = ${f(WX.as_.tau)}, WX_TNs = ${f(WX.ns_.tau)};
+const float WX_TCi = ${f(WX.ci_.tau)}, WX_TCc = ${f(WX.cc.tau)}, WX_TCs = ${f(WX.cs_.tau)};
+const float WX_TROE = ${f(WX.tropo.equator)}, WX_TROP = ${f(WX.tropo.pole)};
+const float WX_TURNM = ${f(WX.turn.mid)}, WX_TURNH = ${f(WX.turn.high)};
+const float WX_HALO = ${f(WX.halo.ang)}, WX_HALOW = ${f(WX.halo.width)};
+struct Wx {
+  vec3 pc;                          // where it was worked out (the eye's frame)
+  float zt, sea, hum, ins, sys, lift, lee, lcl, heat, tropo, hz, shSt, zSt, thaw, dry;
+  float cCi, cCc, cCs, cAc, cAs, cNs, cCb, cCu;
+  float lowTop, midLo, midHi, hiLo, hiHi;
+  vec2 wl, wm, wh;                  // the winds (east, north): low, mid, high
+  vec3 ev, nv;                      // east and north in the map's frame
+};
+struct WxF { float mp, cu, st, cb, anv; vec2 cxy; };
+
+float wxSq(float x) { return x * x; }
+float wxSeq(float a, float b, float c, float d, float keep, float s) { float up = smoothstep(a, b, s); return d > 1.0 ? up : up * (1.0 - (1.0 - keep) * smoothstep(c, d, s)); }
+vec2 wxWind(float sl, float lev) {
+  float a = abs(sl), w = smoothstep(0.35, 0.55, a), sg = sl < 0.0 ? -1.0 : 1.0;
+  float u = 0.9 * w - 0.7 * (1.0 - w);
+  u *= 1.0 - smoothstep(0.88, 0.98, a) * 1.6;
+  float v = 0.22 * sin(a * 6.2832) * sg;
+  float k = lev > 1.5 ? 1.9 : lev > 0.5 ? 1.3 : 1.0, tn = (lev > 1.5 ? WX_TURNH : lev > 0.5 ? WX_TURNM : 0.0) * sg;
+  u *= k; v *= k;
+  float c = cos(tn), s = sin(tn);
+  return vec2(u * c - v * s, u * s + v * c);
+}
+// the map turned about its axis by a level's drift (the map's own drift OFF, the high winds faster)
+float wxTurn(float k) { vec4 K4 = uS[SH_CLV4]; return k < 1.1 ? K4.x : k < 1.4 ? K4.y : k < 1.8 ? K4.z : K4.w; }
+vec3 wxDrift(vec3 p, float k) { float a = wxTurn(k) * S_TAU, c = cos(a), s = sin(a); return vec3(c * p.x - s * p.y, s * p.x + c * p.y, p.z); }
+// a point's place for a noise that is lamH across and lamV deep: the sphere's radius in cells grows with the height (a vertical streak is lamV / lamH long)
+vec3 wxP(vec3 tm, float h, float lamH, float lamV, float k) { return wxDrift(tm, k) * (uS[SH_EYE].y / lamH + h / lamV); }
+// the longitude and latitude as cells (a fiber: along cells east, across cells north), the longitude cells whole in 256s so the date line has no seam
+vec2 wxFib(vec3 tm, float k, float alongKm, float acrossKm) {
+  float Rkm = uS[SH_EYE].y / 1000.0, X = atan(tm.y, tm.x) / S_TAU + wxTurn(k);
+  float N = 256.0 * max(1.0, floor(S_TAU * Rkm * 0.707 / (256.0 * alongKm) + 0.5));
+  // (the sine of the latitude for the north coordinate: asin on a software card is quantized, and a quantized north is streaks along the east)
+  return vec2(X * N, clamp(tm.z, -1.0, 1.0) * Rkm / acrossKm);
+}
+float wxMask(float n, float cov, float soft) { return smoothstep(0.0, 1.0, (n - (1.0 - cov) + 0.5 * soft) / soft); }
+float wxTrop(float sl) { return mix(WX_TROE, WX_TROP, pow(smoothstep(0.0, 1.0, abs(sl)), 1.4)); }
+
+// the terrain at texels f: height (m over the sea), its slope (m per m, east and north) and the sea's share
+void wxTerrain(vec2 f, out float zt, out vec2 gr, out float sea) {
+  float fu = f.x - TEX_W * floor(f.x / TEX_W), fv = clamp(f.y, 0.0, TEX_H - 1.001);
+  int i0 = min(int(fu), TEX_WI - 1), j0 = int(fv), i1 = i0 + 1 < TEX_WI ? i0 + 1 : 0;
+  float wu = fu - float(i0), wv = fv - float(j0), k = uS[SH_CLV3].y * 255.0;
+  vec4 a00 = texelFetch(uAux, ivec2(i0, j0), 0), a10 = texelFetch(uAux, ivec2(i1, j0), 0), a01 = texelFetch(uAux, ivec2(i0, j0 + 1), 0), a11 = texelFetch(uAux, ivec2(i1, j0 + 1), 0);
+  float h00 = a00.a * k, h10 = a10.a * k, h01 = a01.a * k, h11 = a11.a * k, Rm = uS[SH_EYE].y;
+  zt = mix(mix(h00, h10, wu), mix(h01, h11, wu), wv);
+  float dx = S_TAU * Rm * cosLat(j0) / TEX_W, dy = PI * Rm / (TEX_H - 1.0);
+  gr = vec2(mix(h10 - h00, h11 - h01, wv) / dx, mix(h01 - h00, h11 - h10, wu) / dy);
+  sea = mix(mix(a00.b, a10.b, wu), mix(a01.b, a11.b, wu), wv);
+}
+float wxSeaAt(vec2 f) {
+  float fu = f.x - TEX_W * floor(f.x / TEX_W), fv = clamp(f.y, 0.0, TEX_H - 1.001);
+  return texelFetch(uAux, ivec2(min(int(fu), TEX_WI - 1), int(fv)), 0).b;
+}
+
+// the slow fields of a column (tm: its up in the map's frame, f: its texels, lamG: the sun's height there)
+Wx wxBroad(vec3 tm, vec2 f, float lamG, vec3 pc) {
+  Wx w;
+  vec4 K3 = uS[SH_CLV3];
+  float sl = tm.z, al = abs(sl), Rm = uS[SH_EYE].y;
+  w.pc = pc;
+  float zt, sea; vec2 gr;
+  wxTerrain(f, zt, gr, sea);
+  float rh = max(length(tm.xy), 0.05);
+  w.ev = vec3(-tm.y, tm.x, 0.0) / rh; w.nv = cross(tm, w.ev);
+  w.wl = wxWind(sl, 0.0); w.wm = wxWind(sl, 1.0); w.wh = wxWind(sl, 2.0);
+  float cl = max(sqrt(max(1.0 - sl * sl, 0.0)), 0.2);
+  float zUp, sUp; vec2 gUp;
+  wxTerrain(f - vec2(w.wl.x / cl, w.wl.y) * 1.3, zUp, gUp, sUp);
+  // sea share over a wider ring (the marine air)
+  float seaW = 0.4 * sea + 0.15 * (wxSeaAt(f + vec2(2.5, 0.0)) + wxSeaAt(f - vec2(2.5, 0.0)) + wxSeaAt(f + vec2(0.0, 2.5)) + wxSeaAt(f - vec2(0.0, 2.5)));
+  vec3 fc = texelFetch(uFace, ivec2(min(int(f.x - TEX_W * floor(f.x / TEX_W)), TEX_WI - 1), int(clamp(f.y, 0.0, TEX_H - 1.001))), 0).rgb;
+  float dry = clamp((fc.r - fc.g) * 4.0 + (fc.r - fc.b) * 0.9 - 0.12, 0.0, 1.0) * (1.0 - sea);
+  float iceG = smoothstep(0.78, 0.9, min(min(fc.r, fc.g), fc.b)) * (1.0 - sea);
+  float mpB = (FLAGS & CLOUDS) != 0 ? cloudCover(f.x + OFF, f.y, 1e9, 1) : 0.0;
+  float thick = K3.w, ice = K3.z;
+  float tw = OFF * 0.02;
+  vec3 ps = wxDrift(tm * Rm, 1.25);
+  float n1 = 0.62 * c3n3(vec3(ps.xy / 1.9e6, ps.z / 1.9e6 + tw)) + 0.38 * c3n3(vec3(ps.xy / 0.75e6 + 5.1, ps.z / 0.75e6 + tw * 2.0));
+  float nH = c3n3(vec3(ps.xy / 1.2e6 + 9.3, ps.z / 1.2e6 + 4.0 + tw * 0.7)), nI = c3n3(vec3(ps.xy / 0.4e6 + 2.7, ps.z / 0.4e6 + 8.1 + tw * 1.4));
+  float itcz = exp(-sl * sl / 0.045), trk = exp(-wxSq((al - 0.75) / 0.2)), sub = exp(-wxSq((al - 0.45) / 0.14));
+  float lift = clamp(dot(gr, w.wl) * 70.0, -1.0, 1.0), lee = clamp((zUp - zt) / 1800.0, 0.0, 1.0) * (1.0 - sea);
+  float hum = 0.32 + 0.3 * itcz + 0.25 * trk - 0.28 * sub + 0.32 * seaW + 0.55 * (mpB - 0.3) - 0.42 * dry + 0.45 * (nH - 0.5) + 0.28 * max(lift, 0.0) - 0.4 * lee;
+  hum = clamp(hum, 0.02, 1.0);
+  float heat = clamp((lamG - 0.04) * 1.8, 0.0, 1.0);
+  float ins = clamp(0.1 + 0.55 * heat * (1.0 - 0.55 * seaW) * (1.0 - 0.25 * dry) + 0.3 * itcz * hum + 0.3 * max(lift, 0.0) + 0.25 * (nI - 0.5) - 0.25 * iceG - 0.2 * ice, 0.0, 1.0) * (0.35 + 0.65 * sqrt(hum));
+  float sR = n1 + 0.38 * (mpB - 0.3) + 0.2 * trk - 0.16 * sub + 0.1 * itcz * hum - 0.1 * dry;
+  float sys = smoothstep(0.36, 0.76, sR);
+  if (thick > 0.5) { sys = 1.0; hum = 1.0; ins = 0.05; }
+  w.zt = zt; w.sea = sea; w.hum = hum; w.ins = ins; w.sys = sys; w.lift = lift; w.lee = lee; w.heat = heat; w.dry = dry;
+  w.lcl = clamp(${f(WX.lcl.wet)} + ${f(WX.lcl.dryAdd)} * pow(1.0 - hum, 1.3) + ${f(WX.lcl.heat)} * heat * (1.0 - hum * 0.5) - 420.0 * max(lift, 0.0), ${f(WX.lcl.min)}, ${f(WX.lcl.max)});
+  float fogF = smoothstep(0.55, 0.9, hum) * (1.0 - heat) * (1.0 - ins);
+  w.zSt = mix(${f(WX.st.base)} + ${f(WX.st.baseVar)} * (1.0 - hum), 30.0, fogF);
+  w.shSt = pow(1.0 - ins, 1.3) * (1.0 - 0.7 * smoothstep(0.7, 0.92, sys));
+  w.tropo = wxTrop(sl); w.hz = w.tropo / 10500.0;
+  float ns = wxSeq(${seqC(WX.ns)}, sys) * smoothstep(0.3, 0.6, hum) + 0.7 * max(lift, 0.0) * smoothstep(0.55, 0.8, hum);
+  w.cCi = clamp(wxSeq(${seqC(WX.ci)}, sys) * (1.0 + 0.8 * ice) + 0.12 * ins * hum, 0.0, 1.0);
+  w.cCs = wxSeq(${seqC(WX.cs)}, sys) * 0.95;
+  w.cAs = clamp(wxSeq(${seqC(WX.as)}, sys), 0.0, 1.0);
+  w.cNs = clamp(ns, 0.0, 1.0);
+  w.cAc = clamp((smoothstep(0.1, 0.35, sys) * (1.0 - smoothstep(0.5, 0.75, sys)) * 0.9 + 0.8 * lee) * smoothstep(0.2, 0.55, hum), 0.0, 1.0);
+  w.cCc = clamp(smoothstep(0.2, 0.5, sys) * (1.0 - smoothstep(0.55, 0.8, sys)) * 0.5 * (0.5 + ice), 0.0, 1.0);
+  w.cCu = clamp(ins * (1.0 - w.cNs) * smoothstep(0.15, 0.5, hum), 0.0, 1.0);
+  // the cold front's line: a ridge of a second noise inside the system, and the wet tropics' afternoon towers
+  float rd = 1.0 - abs(2.0 * c3n3(vec3(ps.xy / 0.55e6 + 21.0, ps.z / 0.55e6 + tw * 1.6)) - 1.0);
+  w.cCb = clamp(max(smoothstep(0.82, 0.95, rd) * smoothstep(0.45, 0.7, sys) * (1.0 - smoothstep(0.95, 1.0, sys)) * (0.35 + 0.65 * ins), itcz * hum * ins * 0.9) * smoothstep(0.25, 0.5, ins + 0.3 * hum), 0.0, 1.0);
+  if (thick > 0.5) w.cCb = 0.0;
+  float hz = w.hz;
+  // (the low window: only where some low genus can be: the map's cover, the cumulus's cells, a front's nimbostratus or cumulonimbus, the storm)
+  bool lowAny = mpB > 0.003 || w.cCu > 0.02 || w.cCb > 0.02 || w.cNs > 0.02 || (FLAGS & STORM) != 0;
+  w.lowTop = !lowAny ? -1e9 : max(max(mpB > 0.003 ? max(w.zSt + 800.0, w.lcl * 0.75 + 1400.0) : 0.0, w.cCu > 0.02 ? w.lcl + 3200.0 : 0.0), max(w.cCb > 0.02 ? w.tropo - zt : 0.0, w.cNs > 0.02 ? ${f(WX.ns_.th)} : 0.0));
+  w.midLo = (w.cAc > 0.02 || w.cAs > 0.02) ? ${f(WX.as_.base - 400)} * hz : 1e9;
+  w.midHi = (w.cAc > 0.02 || w.cAs > 0.02) ? (${f(WX.as_.base + WX.as_.th + 300)}) * hz : -1.0;
+  w.hiLo = (w.cCi > 0.02 || w.cCs > 0.02 || w.cCc > 0.02) ? ${f(WX.cc.base - 400)} * hz : 1e9;
+  w.hiHi = (w.cCi > 0.02 || w.cCs > 0.02 || w.cCc > 0.02) ? ${f(WX.ci_.base + WX.ci_.th + 400)} * hz : -1.0;
+  w.thaw = 0.0;
+  return w;
+}
+
+float cbCells(float gx, float gy, int s, float pr, float bil, float soft) {
+  int i0 = int(floor(gx)), j0 = int(floor(gy));
+  float best = 0.0;
+  for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) {
+    int i = i0 + di, j = j0 + dj;
+    if (hash3(i, j, s) > pr) continue;
+    float cx = float(i) + 0.15 + 0.7 * hash3(i, j, s + 2), cy = float(j) + 0.15 + 0.7 * hash3(i, j, s + 4), R = 0.2 + 0.25 * hash3(i, j, s + 6);
+    float ex = gx - cx, ey = gy - cy, d = sqrt(ex * ex + ey * ey) / R, v = (1.0 - d + 0.35 * bil) / soft;
+    if (v > 0.0) { float c = v >= 1.0 ? 1.0 : v * v * (3.0 - 2.0 * v); if (c > best) best = c; }
+  }
+  return best;
+}
+// the covers of a column that wait on the pixel's footprint: the map's, the cumulus's, the storm's (the old deck's), the cumulonimbus cells (and the anvil's spread downwind, worked out where it is read)
+WxF wxFine(vec3 tm, vec2 f, float foot, int oct, in Wx w) {
+  WxF q;
+  q.mp = 0.0; q.cu = 0.0; q.st = 0.0; q.cb = 0.0; q.anv = 0.0;
+  int j = f.y < 0.0 ? 0 : f.y > TEX_H - 1.0 ? TEX_HI - 1 : int(f.y);
+  q.cxy = vec2((f.x + OFF) * KMT * cosLat(j), f.y * KMT);
+  if ((FLAGS & CLOUDS) != 0) q.mp = cloudCover(f.x + OFF, f.y, foot, oct);
+  if ((FLAGS & CUMULUS) != 0) q.cu = cumulusAt(q.cxy.x, q.cxy.y, foot / 1000.0);
+  // the weather's own fair-weather cumulus (a world with no cumulus look has none of the old field): cells where the air is unstable and humid, their share by the column's cover, the mean beyond the footprint's resolve
+  if (w.cCu > 0.02) {
+    float fk = foot / 1000.0 / CU_KM, mean = 0.1 * w.cCu, own = mean;
+    if (fk < 0.4) {
+      float bil = detailN(q.cxy.x / 0.45 + 13.1, q.cxy.y / 0.45 + 7.7) - 0.5;
+      own = cbCells(q.cxy.x / CU_KM, q.cxy.y / CU_KM, 601, 0.6 * w.cCu, bil, 0.14 + fk * 0.8) * 0.92;
+      if (fk > 0.12) own += (mean - own) * ((fk - 0.12) / 0.28);
+    }
+    q.cu = max(q.cu, own);
+  }
+  if ((FLAGS & STORM) != 0) q.st = stormCover(tm);
+  if (w.cCb > 0.02) {
+    float bil = detailN(q.cxy.x / 0.9 + 3.3, q.cxy.y / 0.9 + 1.7) - 0.5;
+    q.cb = cbCells(q.cxy.x / (CU_KM * WX_CELL), q.cxy.y / (CU_KM * WX_CELL), 811, WX_CBP * w.cCb, bil, 1.15);
+  }
+  return q;
+}
+// the anvil's cover at a column: the cells upwind spread downwind (the high wind), thinning with the distance
+float wxAnvil(in WxF q, in Wx w) {
+  float a = q.cb;
+  for (int m = 1; m < 4; m++) {
+    float d = float(m) * 5.5 / (CU_KM * WX_CELL);
+    a = max(a, cbCells(q.cxy.x / (CU_KM * WX_CELL) - w.wh.x * d, q.cxy.y / (CU_KM * WX_CELL) - w.wh.y * d, 811, WX_CBP * w.cCb, 0.0, 1.15) * (1.0 - 0.24 * float(m)));
+  }
+  return a;
+}
+
+// which levels hold cloud at height h over this column: bit 0 low, 1 mid, 2 high
+int wxLevels(in Wx w, float h) {
+  float g = h - w.zt;
+  int b = 0;
+  if (g > -40.0 && g < w.lowTop) b |= 1;
+  if (h > w.midLo && h < w.midHi) b |= 2;
+  if (h > w.hiLo && h < w.hiHi) b |= 4;
+  return b;
+}
+// the nearest edge of a level's window above or below h (m): how far the ray may skip when none holds it
+float wxGap(in Wx w, float h) {
+  float g = h - w.zt, d = 1e9;
+  d = min(d, g < -40.0 ? -40.0 - g : g > w.lowTop ? g - w.lowTop : 0.0);
+  if (w.midHi > 0.0) d = min(d, h < w.midLo ? w.midLo - h : h > w.midHi ? h - w.midHi : 0.0);
+  if (w.hiHi > 0.0) d = min(d, h < w.hiLo ? w.hiLo - h : h > w.hiHi ? h - w.hiHi : 0.0);
+  return d;
+}
+
+// the profile of a layer by x (0..1 up it): up in over a, off over b..1
+float wxProf(float x, float a, float b) { return x <= 0.0 || x >= 1.0 ? 0.0 : smoothstep(0.0, a, x) * (1.0 - smoothstep(b, 1.0, x)); }
+
+// the density of all ten genera at a point: (extinction 1/m, its dark share, its ice, its rain). pm: the point in the map's frame (m from the center), tm its up, h its height over the sea
+vec4 wxDens(vec3 pm, vec3 tm, float h, in Wx w, in WxF q, int oct) {
+  float rho = 0.0, dark = 0.0, ice = 0.0, rain = 0.0;
+  float g = h - w.zt, hz = w.hz, clvw = uS[SH_CLV].w;
+  vec2 cxy = q.cxy;
+  // ── low ──
+  if (g > -40.0 && g < w.lowTop) {
+    float mp = q.mp;
+    // stratus: a gray low uniform deck, fog-like at the ground
+    if (mp > 0.01 && w.shSt > 0.01) {
+      float th = ${f(WX.st.th)} + ${f(WX.st.thVar)} * pow(mp, 0.6), x = (g - w.zSt) / th;
+      if (x > 0.0 && x < 1.0) {
+        float cov = clamp(mp * w.shSt * 1.35, 0.0, 1.0);
+        float n = 0.7 * c3n3(wxP(tm, h, 3000.0, 450.0, 1.0)) + 0.3 * c3n3(wxP(tm, h, 700.0, 220.0, 1.0) + 3.7);
+        rho += cov > 0.01 ? WX_TSt / (0.62 * th) * wxProf(x, 0.3, 0.55) * wxMask(n, cov, 0.55) : 0.0;
+      }
+    }
+    // stratocumulus: lumpy rolls and cells with gaps, base over the lifting level
+    if (mp > 0.01 && w.shSt < 0.99) {
+      float gb = max(${f(WX.sc.base)}, w.lcl * 0.75 + 250.0), th = ${f(WX.sc.th)} + ${f(WX.sc.thVar)} * pow(mp, 0.7), x = (g - gb) / th;
+      if (x > 0.0 && x < 1.0) {
+        float cov = clamp(mp * (1.0 - w.shSt) * 1.3 + 0.1 * w.ins, 0.0, 1.0);
+        vec2 fb = wxFib(tm, 1.0, 5.0, 1.3);
+        float n = 0.5 * c3n3(vec3(fb, h / 260.0)) + 0.3 * c3n3(wxP(tm, h, 520.0, 260.0, 1.0) + 7.7) + 0.2 * c3n3(wxP(tm, h, 190.0, 130.0, 1.0) + 2.1);
+        float m = wxMask(n, cov, 0.32) * (1.0 - 0.45 * smoothstep(0.5, 1.0, x) * (1.0 - n));
+        rho += WX_TSc / (0.6 * th) * wxProf(x, 0.18, 0.7) * m;
+      }
+    }
+    // cumulus: separate cells with flat bases and cauliflower tops, sized by the instability
+    if (q.cu > 0.01) {
+      float nh = c3n3(pm / 2400.0), th = (${f(300)} + ${f(1500)} * uS[SH_CLV].z * pow(q.cu, 0.6) * (0.7 + 0.6 * nh)) * (0.35 + 0.9 * w.ins) * min(uS[SH_CLV].y, 1.2), x = (g - w.lcl) / min(th, 6000.0);
+      if (x > 0.0 && x < 1.0) {
+        float tau = -log(1.0 - C3_TAUK * q.cu) * clvw * WX_TCu / 4.0;
+        rho += c3Bump(x, 1.0) * tau / min(th, 6000.0) * C3_ERODE * c3Erode(pm, q.cu, x);
+      }
+    }
+    // the storm's dark base (Blackwater: gpu-storm.js draws its towers)
+    if (q.st > 0.01) {
+      float zB = uS[SH_CLV].x, th = ${f(1500)} * (0.6 + 0.4 * q.st) * uS[SH_CLV].y, x = (h - zB) / th;
+      if (x > 0.0 && x < 1.0) { float d = c3Bump(x, 0.0) * (-log(1.0 - C3_TAUK * q.st) * clvw) / th * C3_ERODE * c3Erode(pm, q.st, x); rho += d; dark += d; }
+    }
+    // cumulonimbus: towers to the tropopause, an anvil spread downwind at the top, a dark base and rain under it
+    if (w.cCb > 0.02 && q.cb > 0.02) {
+      float gb = w.lcl * 0.9 + 250.0, top = gb + (w.tropo - w.zt - gb) * (0.4 + 0.6 * pow(q.cb, 0.6) * (0.6 + 0.4 * w.cCb)), x = (g - gb) / (top - gb);
+      if (x > 0.0 && x < 1.0) {
+        float core = q.cb * (1.15 - 0.35 * x), nb = 0.5 * c3n3(wxP(tm, h, 2400.0, 1800.0, 1.0)) + 0.35 * c3n3(wxP(tm, h, 900.0, 700.0, 1.0) + 6.1) + 0.15 * c3n3(wxP(tm, h, 300.0, 300.0, 1.0) + 2.7);
+        float m = smoothstep(0.26, 0.5, core + 0.6 * (nb - 0.5) + 0.12 * (1.0 - x));
+        float d = WX_TCb / (top - gb) * 1.6 * (0.25 + 0.75 * smoothstep(0.0, 0.1, x)) * (1.0 - smoothstep(0.9, 1.0, x)) * m;
+        rho += d; dark += d * (1.0 - smoothstep(0.0, 0.7, x) * 0.6);
+      }
+      if (g < gb + 200.0 && g > 0.0) {
+        float rm = smoothstep(0.35, 0.8, q.cb) * (1.0 - smoothstep(0.0, gb, g));
+        float d = rm * 0.0009 * smoothstep(0.35, 0.75, c3n3(wxP(tm, h, 140.0, 4000.0, 1.0) + 9.9));
+        rho += d; rain += d;
+      }
+    }
+    // nimbostratus: a thick dark rain layer from low to mid, with rain under it
+    if (w.cNs > 0.02 && h < ${f(WX.ns_.th + 600)}) {
+      float zb = w.zt + 250.0 + 250.0 * (1.0 - w.hum), top = ${f(WX.ns_.th)} * (0.7 + 0.3 * w.sys) * hz, x = (h - zb) / (top - zb);
+      float nn = 0.65 * c3n3(wxP(tm, h, 2800.0, 900.0, 1.25)) + 0.35 * c3n3(wxP(tm, h, 800.0, 360.0, 1.25) + 4.4);
+      if (x > 0.0 && x < 1.0) {
+        float d = WX_TNs / (0.7 * (top - zb)) * wxProf(x, 0.2, 0.6) * wxMask(nn, w.cNs, 0.7);
+        rho += d; dark += d;
+      }
+      if (h > w.zt && h < zb) {
+        float d = w.cNs * 0.0005 * smoothstep(0.3, 0.7, c3n3(wxP(tm, h, 200.0, 3000.0, 1.0) + 1.3)) * (1.0 - smoothstep(w.zt + 40.0, zb, h));
+        rho += d; rain += d; dark += d * 0.5;
+      }
+    }
+  }
+  // ── the anvil (ice, at the tropopause) ──
+  if (w.cCb > 0.02 && g > w.tropo - w.zt - WX_ANV * 1.2) {
+    float ta = w.tropo - w.zt, x = (g - (ta - WX_ANV)) / WX_ANV;
+    if (x > 0.0 && x < 1.0) {
+      float a = wxAnvil(q, w);
+      if (a > 0.02) {
+        vec2 fb = wxFib(tm, 2.0, 4.0, 1.1);
+        float n = 0.6 * c3n3(vec3(fb, h / 400.0)) + 0.4 * c3n3(wxP(tm, h, 500.0, 300.0, 2.0) + 3.1);
+        float d = WX_TAn / (0.55 * WX_ANV) * wxProf(x, 0.3, 0.5) * wxMask(n, a, 0.5);
+        rho += d; ice += d;
+      }
+    }
+  }
+  // ── mid ──
+  if (h > w.midLo && h < w.midHi) {
+    // altocumulus: patches or rows of small wavy puffs, a lenticular lens downwind of a ridge
+    if (w.cAc > 0.02) {
+      float wave = 140.0 * sin(dot(cxy, vec2(w.wm.y, -w.wm.x)) * 0.8) * (1.0 - w.lee * 0.6);
+      float x = (h - (${f(WX.ac.base)} * hz + wave)) / ${f(WX.ac.th)};
+      if (x > 0.0 && x < 1.0) {
+        vec2 fb = wxFib(tm, 1.5, 3.2, 1.0 - 0.0);
+        float len = c3n3(vec3(fb.x / 3.0, fb.y / 3.0, h / 300.0) + vec3(0.0, 0.0, 0.0));
+        float puff = 0.55 * c3n3(wxP(tm, h, 420.0, 250.0, 1.5)) + 0.45 * c3n3(wxP(tm, h, 150.0, 110.0, 1.5) + 5.5);
+        float n = mix(puff, len, w.lee * 0.65);
+        float pch = c3n3(wxP(tm, h, 14000.0, 14000.0, 1.5) + 8.8);
+        rho += WX_TAc / (0.62 * ${f(WX.ac.th)}) * wxProf(x, 0.3, 0.6) * wxMask(n, clamp(w.cAc * (0.35 + 1.1 * pch), 0.0, 1.0), 0.3 + 0.2 * w.lee);
+      }
+    }
+    // altostratus: a gray-blue, fairly uniform layer
+    if (w.cAs > 0.02) {
+      float x = (h - ${f(WX.as_.base)} * hz) / (${f(WX.as_.th)} * hz);
+      if (x > 0.0 && x < 1.0) {
+        float n = 0.7 * c3n3(wxP(tm, h, 6000.0, 1500.0, 1.5) + 2.2) + 0.3 * c3n3(wxP(tm, h, 1300.0, 600.0, 1.5));
+        float d = WX_TAs / (0.62 * ${f(WX.as_.th)} * hz) * wxProf(x, 0.3, 0.5) * wxMask(n, w.cAs, 0.8);
+        rho += d; dark += d * 0.35;
+      }
+    }
+  }
+  // ── high (ice) ──
+  if (h > w.hiLo && h < w.hiHi) {
+    // cirrus: fibrous streaks and hooks along the high wind
+    if (w.cCi > 0.02) {
+      float x = (h - ${f(WX.ci_.base)} * hz) / (${f(WX.ci_.th)} * hz);
+      if (x > 0.0 && x < 1.0) {
+        vec2 fb = wxFib(tm, 2.0, 8.0, 0.7);
+        float hook = 2.4 * (c3n3(vec3(fb.x / 5.0 + 3.0, fb.y / 40.0, h / 9000.0)) - 0.5);
+        float fib = 0.55 * c3n3(vec3(fb.x / 3.0, fb.y + hook * 2.0, h / 6000.0)) + 0.3 * c3n3(vec3(fb.x / 1.2 + 9.0, fb.y * 2.3 + hook * 3.0, h / 4000.0)) + 0.15 * c3n3(vec3(fb.x / 0.5, fb.y * 5.0, h / 3000.0));
+        float pch = c3n3(vec3(fb.x / 20.0 + 5.0, fb.y / 60.0, h / 20000.0));
+        float d = WX_TCi / (0.6 * ${f(WX.ci_.th)} * hz) * wxProf(x, 0.3, 0.5) * wxMask(fib, clamp(w.cCi * (0.4 + 1.0 * pch), 0.0, 1.0), 0.3);
+        rho += d; ice += d;
+      }
+    }
+    // cirrocumulus: fine ripples and grains in patches
+    if (w.cCc > 0.02) {
+      float x = (h - ${f(WX.cc.base)} * hz) / (${f(WX.cc.th)} * hz);
+      if (x > 0.0 && x < 1.0) {
+        float grain = 0.6 * c3n3(wxP(tm, h, 420.0, 320.0, 2.0)) + 0.4 * c3n3(wxP(tm, h, 160.0, 130.0, 2.0) + 4.0);
+        float pch = c3n3(wxP(tm, h, 9000.0, 9000.0, 2.0) + 11.0);
+        float d = WX_TCc / (0.6 * ${f(WX.cc.th)} * hz) * wxProf(x, 0.3, 0.6) * wxMask(grain, clamp(w.cCc * (0.3 + 1.4 * pch), 0.0, 1.0), 0.3);
+        rho += d; ice += d;
+      }
+    }
+    // cirrostratus: a thin veil (its halo is the march's)
+    if (w.cCs > 0.02) {
+      float x = (h - ${f(WX.cs_.base)} * hz) / (${f(WX.cs_.th)} * hz);
+      if (x > 0.0 && x < 1.0) {
+        float n = 0.75 * c3n3(wxP(tm, h, 9000.0, 1800.0, 2.0) + 6.0) + 0.25 * c3n3(wxP(tm, h, 2200.0, 900.0, 2.0));
+        float d = WX_TCs / (0.62 * ${f(WX.cs_.th)} * hz) * wxProf(x, 0.35, 0.5) * wxMask(n, w.cCs, 0.9);
+        rho += d; ice += d;
+      }
+    }
+  }
+  return vec4(rho, dark, ice, rain);
+}
+
+// the sun's optical depth through the layers ABOVE a height in this column (analytic: the mid and high layers' covers), a thin veil's share by how much of it is above
+float wxTauAbove(in Wx w, float h) {
+  float hz = w.hz, t = 0.0;
+  t += w.cCs * WX_TCs * (1.0 - smoothstep(${f(WX.cs_.base)} * hz, (${f(WX.cs_.base + WX.cs_.th)}) * hz, h)) * 0.8;
+  t += w.cCi * WX_TCi * 0.55 * (1.0 - smoothstep(${f(WX.ci_.base)} * hz, (${f(WX.ci_.base + WX.ci_.th)}) * hz, h));
+  t += w.cCc * WX_TCc * 0.5 * (1.0 - smoothstep(${f(WX.cc.base)} * hz, (${f(WX.cc.base + WX.cc.th)}) * hz, h));
+  t += w.cAs * WX_TAs * 0.8 * (1.0 - smoothstep(${f(WX.as_.base)} * hz, (${f(WX.as_.base + WX.as_.th)}) * hz, h));
+  t += w.cAc * WX_TAc * 0.4 * (1.0 - smoothstep(${f(WX.ac.base)} * hz, (${f(WX.ac.base + WX.ac.th)}) * hz, h));
+  return t;
+}
+
+// how lit the water or the ground is at q (the eye's plane, m): the sun's optical depth along its ray through the stack, one column worked out at each of five heights (the nodes' water shade)
+float c3SunLitL(vec3 q, vec3 L, float footM) {
+  float slant = max(0.06, L.z), tau = 0.0;
+  for (int k = 0; k < 5; k++) {
+    float z = k == 0 ? 350.0 : k == 1 ? 1100.0 : k == 2 ? 2400.0 : k == 3 ? 3900.0 : 8200.0, s = min(z / slant, 165000.0);
+    vec3 up2;
+    vec2 uv2 = mapAtG(q.x + L.x * s, q.y + L.y * s, z, up2);
+    vec3 tm = toMap(up2);
+    Wx w = wxBroad(tm, uv2, dot(L, up2), up2);
+    WxF fq = wxFine(tm, uv2, footM, 2, w);
+    vec4 d = wxDens(tm * (uS[SH_EYE].y + z), tm, z, w, fq, 2);
+    float dz = k == 0 ? 500.0 : k == 1 ? 900.0 : k == 2 ? 1700.0 : k == 3 ? 1900.0 : 3500.0;
+    tau += d.x * dz / slant;
+  }
+  return 1.0 - C3_SHADOWK * (1.0 - exp(-tau * C3_ERODE));
+}
+`;

@@ -351,7 +351,7 @@ vec4 nearClouds(vec3 q, float t, vec3 v, vec3 u, float mu, float foot0, vec2 fuv
   if (L.z > 0.02) {
     float s = min(CLOUD_H / L.z, 165000.0);
     vec3 up2; vec2 uv2 = mapAtG(q.x + L.x * s, q.y + L.y * s, CLOUD_H, up2);
-    lit = (fl & SF_C3D) != 0 ? c3SunLit(q, L, max(foot0, SHADE_FOOT)) : 1.0 - 0.72 * cloudAt(uv2.x, uv2.y, up2, max(foot0, SHADE_FOOT), 3); // (SF_C3D: the volume's shade, the sun's optical depth through the layer: gpu-cloud3d.js)
+    lit = (fl & SF_C3D) != 0 ? c3SunLitX(q, L, max(foot0, SHADE_FOOT)) : 1.0 - 0.72 * cloudAt(uv2.x, uv2.y, up2, max(foot0, SHADE_FOOT), 3); // (SF_C3D: the volume's shade, the sun's optical depth through the layer: gpu-cloud3d.js)
   }
   float rz = v.z + 2.0 * mu * u.z;
   if (rz > 0.02 && (fl & SF_ABOVE) == 0) {
