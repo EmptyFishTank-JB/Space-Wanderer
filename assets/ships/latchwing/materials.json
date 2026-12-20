@@ -1,0 +1,208 @@
+{
+ "format": "latchwing-materials",
+ "version": 1,
+ "materials": {
+  "BareSteel": {
+   "color": "#95979b",
+   "metallic": 0.8,
+   "roughness": 0.32
+  },
+  "BayGrey": {
+   "color": "#85898c",
+   "metallic": 0.15,
+   "roughness": 0.5
+  },
+  "Blanket": {
+   "color": "#45656f",
+   "metallic": 0.0,
+   "roughness": 0.95
+  },
+  "CanopyGlass": {
+   "color": "#3f6165",
+   "metallic": 0.0,
+   "roughness": 0.03,
+   "alpha": 0.16,
+   "doubleSided": true
+  },
+  "CoolLight": {
+   "color": "#cef6ff",
+   "emissive": true
+  },
+  "Copper": {
+   "color": "#ad7955",
+   "metallic": 0.75,
+   "roughness": 0.38
+  },
+  "Cream": {
+   "color": "#bcb4a0",
+   "metallic": 0.05,
+   "roughness": 0.5
+  },
+  "CreamPale": {
+   "color": "#aaa494",
+   "metallic": 0.05,
+   "roughness": 0.5
+  },
+  "DeckPlate": {
+   "color": "#525658",
+   "metallic": 0.45,
+   "roughness": 0.5
+  },
+  "GlowCyan": {
+   "color": "#21bce7",
+   "emissive": true
+  },
+  "Graphite": {
+   "color": "#383c40",
+   "metallic": 0.25,
+   "roughness": 0.5
+  },
+  "GunMetal": {
+   "color": "#4d5054",
+   "metallic": 0.6,
+   "roughness": 0.42
+  },
+  "HoseBlack": {
+   "color": "#303033",
+   "metallic": 0.0,
+   "roughness": 0.6
+  },
+  "HullDark": {
+   "color": "#34363a",
+   "metallic": 0.3,
+   "roughness": 0.5
+  },
+  "HullGrey": {
+   "color": "#63666b",
+   "metallic": 0.2,
+   "roughness": 0.48
+  },
+  "HullGreyPale": {
+   "color": "#71757b",
+   "metallic": 0.2,
+   "roughness": 0.48
+  },
+  "LampAmber": {
+   "color": "#ffbc61",
+   "emissive": true
+  },
+  "LampWhite": {
+   "color": "#fffcf1",
+   "emissive": true
+  },
+  "Linen": {
+   "color": "#c4bfb3",
+   "metallic": 0.0,
+   "roughness": 0.9
+  },
+  "MarkAmber": {
+   "color": "#bc8d4d",
+   "metallic": 0.05,
+   "roughness": 0.55
+  },
+  "Metal": {
+   "color": "#9b9ea2",
+   "metallic": 0.8,
+   "roughness": 0.35
+  },
+  "NavGreen": {
+   "color": "#3fff89",
+   "emissive": true
+  },
+  "NavRed": {
+   "color": "#ff3f30",
+   "emissive": true
+  },
+  "Padding": {
+   "color": "#3f4243",
+   "metallic": 0.0,
+   "roughness": 0.78
+  },
+  "Petrol": {
+   "color": "#296062",
+   "metallic": 0.1,
+   "roughness": 0.45
+  },
+  "PetrolDark": {
+   "color": "#1f4c4f",
+   "metallic": 0.1,
+   "roughness": 0.5
+  },
+  "RescueOrange": {
+   "color": "#c56e32",
+   "metallic": 0.05,
+   "roughness": 0.5
+  },
+  "ScreenDark": {
+   "color": "#0d1d1f",
+   "metallic": 0.0,
+   "roughness": 0.15
+  },
+  "SeamDark": {
+   "color": "#1d2224",
+   "metallic": 0.1,
+   "roughness": 0.8
+  },
+  "SeatCloth": {
+   "color": "#3c4d4b",
+   "metallic": 0.0,
+   "roughness": 0.9
+  },
+  "SeatLeather": {
+   "color": "#7c4d2f",
+   "metallic": 0.0,
+   "roughness": 0.55
+  },
+  "ShipGlass": {
+   "color": "#303f45",
+   "metallic": 0.0,
+   "roughness": 0.04,
+   "alpha": 0.38,
+   "doubleSided": true
+  },
+  "UiAmber": {
+   "color": "#ffad45",
+   "emissive": true
+  },
+  "UiCyan": {
+   "color": "#3fdde7",
+   "emissive": true
+  },
+  "UiGreen": {
+   "color": "#61ed89",
+   "emissive": true
+  },
+  "UiPale": {
+   "color": "#ededdd",
+   "emissive": true
+  },
+  "UiRed": {
+   "color": "#ff5938",
+   "emissive": true
+  },
+  "Void": {
+   "color": "#121316",
+   "metallic": 0.0,
+   "roughness": 0.9
+  },
+  "WallCream": {
+   "color": "#b6b0a0",
+   "metallic": 0.0,
+   "roughness": 0.55
+  },
+  "WallWarm": {
+   "color": "#958a79",
+   "metallic": 0.0,
+   "roughness": 0.6
+  },
+  "WarmLight": {
+   "color": "#ffe7bf",
+   "emissive": true
+  },
+  "WoodTrim": {
+   "color": "#7e5b3c",
+   "metallic": 0.0,
+   "roughness": 0.45
+  }
+ }
+}
