@@ -2,6 +2,7 @@
 // cloudCover, cumulusAt, stormCover), its density at a height, the sun's light through it, and the ground's shade by the sun's optical depth through four taps of the layer. Included in the sea's
 // common part (gpu-sea-glsl.js), after toMap, texUVG and mapAtG, before the sea's own clouds; the march that draws it is gpu-cloud3d-glsl.js.
 import { CL3 } from './gpu-cloud3d.js';
+import { WX_LIB } from './gpu-cloud-wx-glsl.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 export const CLOUD3D_LIB = `
@@ -70,4 +71,7 @@ float c3SunLit(vec3 q, vec3 L, float footM) {
   }
   return 1.0 - C3_SHADOWK * (1.0 - exp(-tau * C3_ERODE));
 }
+${WX_LIB}
+// the volume's shade of the water: the layered weather's (CLV3.x 1) or the old deck's
+float c3SunLitX(vec3 q, vec3 L, float footM) { return uS[SH_CLV3].x > 0.5 ? c3SunLitL(q, L, footM) : c3SunLit(q, L, footM); }
 `;

@@ -142,15 +142,20 @@ let storm = null;
 export function stormOf() { return storm || (storm = stormGrid()); }
 
 const auxOf = new WeakMap();
+/** The terrain's height as a byte (the map's alpha: the weather's orography reads it): 0 for the sea and a world with no climate, else the relief unit's 1/200ths (the clouds' lift and lee, weather.js). */
+export const HEIGHT_CODES = 200;
+export function heightCode(tex, k) { const C = tex && tex.clim; if (!C || !C.h) return 0; const u = C.h[k]; return u > 0 ? Math.max(1, Math.min(255, Math.round(u * HEIGHT_CODES))) : 0; }
+/** The meters one height code stands for on a world (the map's relief in km over 200): 0 where it has none. */
+export const heightCodeM = (tex) => (tex && tex.clim && tex.clim.relKm ? (tex.clim.relKm * 1000) / HEIGHT_CODES : 0);
 /**
  * A world's map as the card's second layer (made once a texture): RGBA8, R the map's clouds, G its glow, B where the map is
- * open water (the mask sea.js seaMaskOf: 0 or 1), A 255. The face is the worlds' own (gpu-worlds.js packTextures).
+ * open water (the mask sea.js seaMaskOf: 0 or 1), A the terrain's height code (heightCode). The face is the worlds' own (gpu-worlds.js packTextures).
  */
 export function packOceanAux(tex, body) {
   let P = auxOf.get(tex);
   if (P) return P;
   const N = TEX_W * TEX_H, aux = new Uint8Array(N * 4), M = seaMaskOf(body);
-  for (let k = 0; k < N; k++) { aux[k * 4] = tex.clouds ? tex.clouds[k] : 0; aux[k * 4 + 1] = tex.glow ? tex.glow[k] : 0; aux[k * 4 + 2] = M[k]; aux[k * 4 + 3] = 255; }
+  for (let k = 0; k < N; k++) { aux[k * 4] = tex.clouds ? tex.clouds[k] : 0; aux[k * 4 + 1] = tex.glow ? tex.glow[k] : 0; aux[k * 4 + 2] = M[k]; aux[k * 4 + 3] = heightCode(tex, k); }
   P = { aux, face: packTextures(tex).face };
   auxOf.set(tex, P);
   return P;

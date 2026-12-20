@@ -105,6 +105,14 @@ export function gpuCloud3dSteps(setting, search = (typeof location !== 'undefine
   const m = /[?&]cloud3d=(\w+)/.exec(search || ''), q = m ? m[1] : setting || 'high';
   return q === '0' || q === 'sheet' || q === 'off' ? 0 : q === 'low' ? 22 : 40;
 }
+/**
+ * Whether the clouds are the ten genera in three layers (src/flight/weather.js, gpu-cloud-layers-glsl.js: the weather model drives low, mid and high layers, marched at half the picture's size) or only the old
+ * low deck (?cloudlayers=low: the comparison, the deck of "The clouds as a volume" exactly). Default: the layers.
+ */
+export function gpuCloudLayers(search = (typeof location !== 'undefined' && location.search) || '') {
+  const m = /[?&]cloudlayers=(\w+)/.exec(search || '');
+  return !(m && (m[1] === 'low' || m[1] === '0' || m[1] === 'off'));
+}
 /** Whether the near sea reads the fine map's shelf (gpu-sea-glsl.js: the ball's own shallows at the handoff, and the shelf's shore below it) and takes the ball's haze from high up: unless ?nearshelf=0 asks for the 384 map's depth and the sea's own haze (the pictures' "before"). */
 export function gpuShelfWanted(search = (typeof location !== 'undefined' && location.search) || '') {
   return !/[?&]nearshelf=0\b/.test(search || '');

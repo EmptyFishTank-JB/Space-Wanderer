@@ -123,7 +123,7 @@ test('the block\'s slots: CLV and CLV2 have their own vec4s, the C3D flag its ow
   assert.equal(new Set(bits).size, bits.length);
   assert.ok(SFLAG.C3D > 0 && (SFLAG.C3D & (SFLAG.C3D - 1)) === 0);
   const s = cloud3dSlots({ b: { type: 'earth_like' } }, 5000, 40);
-  assert.equal(s.length, 8); assert.equal(s[0], CL3.base); assert.equal(s[4], 40); assert.equal(s[5], 1); assert.equal(s[6], 1);
+  assert.equal(s.length, 16); /* (16: CLV3 and CLV4 follow now: the layered weather's slots, cloud-layers.test.mjs) */ assert.equal(s[0], CL3.base); assert.equal(s[4], 40); assert.equal(s[5], 1); assert.equal(s[6], 1);
   assert.equal(cloud3dSlots({ b: { type: 'earth_like' } }, 500000, 22)[5], 0);
   assert.equal(cloud3dSlots({ b: { type: 'earth_like' } }, 5000, 22)[6], 0, 'the low quality takes no sun tap');
   assert.ok(climateOf({ b: { atmosphere: 'thick' } }).thick > 1 && climateOf({ b: { atmosphere: 'thick' } }).base < CL3.base);
@@ -151,7 +151,7 @@ test('the library\'s numbers are the model\'s, and the nodes\' shade, the mesh a
   for (const [k, v] of [['C3_TAUK', CL3.tauK], ['C3_ERODE', CL3.erode], ['C3_STRATMIN', CL3.stratMin], ['C3_CUTOP', CL3.cuTop], ['C3_STORMTH', CL3.stormThick], ['C3_SHADOWK', CL3.shadowK]]) assert.ok(CLOUD3D_LIB.includes(`${k} = ${Number.isInteger(v) ? v + '.0' : v}`), k);
   assert.ok(CLOUD3D_LIB.includes(`float[4](${CL3.tapZ.map((x) => x + '.0').join(', ')})`));
   assert.ok(CLOUD3D_LIB.includes(`float[4](${CL3.tapDz.map((x) => x + '.0').join(', ')})`));
-  assert.match(SEA_FS_NODES, /\(fl & SF_C3D\) != 0 \? c3SunLit\(q, L, max\(foot0, SHADE_FOOT\)\) : 1\.0 - 0\.72 \* cloudAt\(/);
+  assert.match(SEA_FS_NODES, /\(fl & SF_C3D\) != 0 \? c3SunLitX\(q, L, max\(foot0, SHADE_FOOT\)\) : 1\.0 - 0\.72 \* cloudAt\(/); // (c3SunLitX: the layered weather's or the old deck's shade by CLV3.x, gpu-cloud3d-lib-glsl.js)
   for (const src of [SEA_FS_NODES, SEA_FS_MESH, SEA_FS_TOP, SEA_FS_SKY, SEA_FS_CLOUD3D]) assert.ok(src.includes('struct C3Col'), 'one library everywhere');
   // the old sheet pass and underside are untouched (the fallback is the exact old picture)
   assert.match(SEA_FS_TOP, /cloudAt\(fuv\.x, fuv\.y, tm, dist \/ FOC, 5\)/);

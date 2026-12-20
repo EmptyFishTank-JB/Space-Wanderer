@@ -7,7 +7,7 @@
 //
 // Made on the card context.js keeps, afresh each time the card comes back after a loss; built and tried while you choose the GPU (onWarm). A card whose compiler won't build
 // it, with no float render targets (the nodes' textures), or whose limits are too small, only loses the near sea.
-import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuShelfWanted, gpuAerialWanted, gpuNearCloudWanted, gpuCloud3dSteps } from '../render/gpu/context.js';
+import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuShelfWanted, gpuAerialWanted, gpuNearCloudWanted, gpuCloud3dSteps, gpuCloudLayers } from '../render/gpu/context.js';
 import { fineMap } from './gpu-fine-map.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
@@ -15,7 +15,8 @@ import { SEA_VS, TRI_VS, SEA_FS_MESH, SEA_FS_FAR, SEA_FS_NODES, SEA_FS_SKY, SEA_
 import { SEA_FLOATS, NODES, MAX_ANCHORS, COAST_LAYERS, BED, SH, SFLAG, packSea, packSeaLib, packCascade, coastLayers } from './gpu-sea.js';
 import { seaMaskOf } from './sea.js';
 import { SEA_FS_CLOUD3D } from './gpu-cloud3d-glsl.js';
-import { cloudFrame, packCloudBlock } from './gpu-cloud3d.js';
+import { cloudFrame, packCloudBlock, layerState } from './gpu-cloud3d.js';
+import { SEA_FS_CLOUDL, SEA_FS_CLOUDL_UP, SEA_FS_WXDBG } from './gpu-cloud-layers-glsl.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { OCEAN_FLOATS } from './gpu-ocean.js';
 import { gpuOceanReal as gpuOcean, SAMPLERS as OCEAN_SAMPLERS } from './gpu-ocean-draw.js';
@@ -23,6 +24,8 @@ import { gpuOceanReal as gpuOcean, SAMPLERS as OCEAN_SAMPLERS } from './gpu-ocea
 /** The sea's own samplers' units (the far ocean's are 0 to 7: its drawer binds them; uHi is the fine map of the ball's shelf, the one texture gpu-fine-map.js keeps, here on a unit the ocean's own 8 is not). */
 export const SEA_SAMPLERS = { uWA: 8, uWV: 9, uNodeS: 10, uNodeF: 11, uCoast: 12, uShore: 13, uHi: 14 };
 const MAX_FAILS = 3;
+/** The one texture unit the layered clouds' upsample reads the half-size march from (the last of the 16 a card has: no sea table keeps it). */
+const HALF_UNIT = 15;
 
 function shader(gl, type, src, mode, what) {
   const s = gl.createShader(type);
@@ -63,6 +66,14 @@ export class GpuSea {
     this.topMode = gl.getUniformLocation(this.top, 'uMode');
     // the clouds' volume (gpu-cloud3d.js): its own program, and where the card won't build it the sheet and the sea's own underside stay as they were
     try { this.cloud3d = make(TRI_VS, SEA_FS_CLOUD3D, 'cloud3d'); this.c3Mode = gl.getUniformLocation(this.cloud3d, 'uMode'); } catch (e) { this.cloud3d = null; console.warn('The cloud volume shader would not build here: the sheet draws the clouds.', e); }
+    // the layered weather's march (half the picture's size) and its depth-aware upsample (weather.js, gpu-cloud-layers-glsl.js)
+    try {
+      this.cloudL = make(TRI_VS, SEA_FS_CLOUDL, 'cloud layers'); this.clScl = gl.getUniformLocation(this.cloudL, 'uScl'); this.clDbg = gl.getUniformLocation(this.cloudL, 'uDbg');
+      this.cloudUp = make(TRI_VS, SEA_FS_CLOUDL_UP, 'cloud upsample'); this.clMode = gl.getUniformLocation(this.cloudUp, 'uMode');
+      gl.useProgram(this.cloudUp); gl.uniform1i(gl.getUniformLocation(this.cloudUp, 'uBaseZ'), 1); gl.uniform1i(gl.getUniformLocation(this.cloudUp, 'uCh'), HALF_UNIT);
+      layerState.ok = true;
+    } catch (e) { this.cloudL = null; this.cloudUp = null; layerState.ok = false; console.warn('The cloud layers shader would not build here: the old deck draws.', e); }
+    this.hf = null; this.dbg = null;
     this.storm = make(TRI_VS, SEA_FS_STORM, 'storm');
     this.stormMode = gl.getUniformLocation(this.storm, 'uMode');
     this.vao = gl.createVertexArray();
@@ -299,6 +310,7 @@ export class GpuSea {
   /** The volume's two draws (the color, premultiplied, blended on the frame; then the depth alone where it is past half opaque): 2 draw calls, whatever the eye's height. */
   drawCloud3d() {
     const gl = this.gl;
+    if (this.cloudL && layerState.ok && gpuCloudLayers()) return this.drawCloudL();
     gl.useProgram(this.cloud3d);
     gl.bindVertexArray(this.vao);
     gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
@@ -313,6 +325,102 @@ export class GpuSea {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     return 2;
+  }
+  /**
+   * The weather field read out (tools and tests only, never a frame): the covers over a lat/lon box (deg), nx by ny cells, at a sun height, from the last frame's blocks and maps. Returns a Float32Array of
+   * nx * ny * 16: per cell four packets of four: (cirrus, cirrostratus, altostratus, nimbostratus), (altocumulus, cirrocumulus, cumulonimbus, cumulus), (system, humidity, instability, terrain m), (map cover, stratus share, lift, lee).
+   */
+  debugWeather(lat0, lat1, lon0, lon1, nx, ny, sun = 0.7) {
+    const gl = this.gl;
+    if (!this.dbg) {
+      const p = gl.createProgram();
+      gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, TRI_VS, this.dev.zMode, 'wx debug vertex'));
+      gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, SEA_FS_WXDBG, this.dev.zMode, 'wx debug fragment'));
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the weather debug program: ${gl.getProgramInfoLog(p)}`);
+      gl.useProgram(p);
+      for (const [name, unit] of Object.entries({ ...OCEAN_SAMPLERS, ...SEA_SAMPLERS })) { const l = gl.getUniformLocation(p, name); if (l) gl.uniform1i(l, unit); }
+      const o = gl.getUniformBlockIndex(p, 'Ocean'), s = gl.getUniformBlockIndex(p, 'Sea');
+      if (o !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, o, 3);
+      if (s !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, s, 4);
+      this.dbg = { p, box: gl.getUniformLocation(p, 'uBox'), grid: gl.getUniformLocation(p, 'uGrid'), pack: gl.getUniformLocation(p, 'uPack'), size: null };
+    }
+    const D = this.dbg;
+    if (!D.size || D.size[0] !== nx || D.size[1] !== ny) {
+      if (D.fb) { gl.deleteTexture(D.t0); gl.deleteTexture(D.t1); gl.deleteFramebuffer(D.fb); }
+      gl.activeTexture(gl.TEXTURE0 + HALF_UNIT);
+      const mk = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, nx, ny); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); return t; };
+      D.t0 = mk(); D.t1 = mk(); gl.bindTexture(gl.TEXTURE_2D, null);
+      D.fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, D.fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, D.t0, 0);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, D.t1, 0);
+      D.size = [nx, ny];
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, D.fb);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+    gl.viewport(0, 0, nx, ny);
+    gl.useProgram(D.p); gl.bindVertexArray(this.vao);
+    const d = Math.PI / 180;
+    gl.uniform4f(D.box, lat0 * d, lat1 * d, lon0 * d, lon1 * d); gl.uniform3f(D.grid, nx, ny, sun);
+    const out = new Float32Array(nx * ny * 16), one = new Float32Array(nx * ny * 4);
+    for (let k = 0; k < 4; k++) {
+      gl.uniform1i(D.pack, k); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(0, 0, nx, ny, gl.RGBA, gl.FLOAT, one);
+      for (let i = 0; i < nx * ny; i++) for (let c = 0; c < 4; c++) out[i * 16 + k * 4 + c] = one[i * 4 + c];
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return out;
+  }
+  /** The half-size targets of the layered march: the premultiplied color (RGBA16F) and the cloud's inverse distance (R32F). Made again where the picture's size changes. */
+  halfTargets(w, h) {
+    const gl = this.gl;
+    if (this.hf && this.hf.w === w && this.hf.h === h) return this.hf;
+    if (this.hf) { gl.deleteTexture(this.hf.c); gl.deleteTexture(this.hf.z); gl.deleteFramebuffer(this.hf.fb); }
+    gl.activeTexture(gl.TEXTURE0 + HALF_UNIT);
+    const mk = (fmt) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, fmt, w, h); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
+    const c = mk(gl.RGBA16F), z = mk(gl.R32F), fb = gl.createFramebuffer();
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, c, 0);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, z, 0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('the cloud layers\' half-size framebuffer is incomplete');
+    return (this.hf = { w, h, c, z, fb });
+  }
+  /**
+   * The layers' three draws: the march at half the picture's size into the half-size targets (the frame's textures are read, not written: no loop), then the depth-aware upsample into the frame, the
+   * color blended on and the depth alone by the depth test. 3 draw calls, whatever the eye's height.
+   */
+  drawCloudL() {
+    const gl = this.gl, Fr = frameOf(this.dev), W = Fr.w, H = Fr.h, w2 = (W + 1) >> 1, h2 = (H + 1) >> 1, frame = Fr.write().fb;
+    const hf = this.halfTargets(w2, h2);
+    gl.bindVertexArray(this.vao);
+    gl.activeTexture(gl.TEXTURE0 + HALF_UNIT); gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, hf.fb);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(false);
+    gl.viewport(0, 0, w2, h2);
+    gl.useProgram(this.cloudL); gl.uniform1f(this.clScl, 2); gl.uniform1i(this.clDbg, (typeof window !== 'undefined' && window.__c3dbg) | 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+    gl.viewport(0, 0, W, H);
+    gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, W, H);
+    gl.useProgram(this.cloudUp);
+    gl.activeTexture(gl.TEXTURE0 + HALF_UNIT); gl.bindTexture(gl.TEXTURE_2D, hf.c);
+    gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
+    gl.uniform1i(this.clMode, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.BLEND);
+    gl.bindTexture(gl.TEXTURE_2D, hf.z);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.depthMask(true);
+    gl.drawBuffers([gl.NONE, gl.COLOR_ATTACHMENT1]);
+    gl.uniform1i(this.clMode, 1);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    return 3;
   }
   /**
    * A world with clouds and air and no sea: the volume (and the sheet over it from high up) alone, into the frame by the same pass. run: { f (render.js ground()'s numbers), view }. True once it is in; false,
