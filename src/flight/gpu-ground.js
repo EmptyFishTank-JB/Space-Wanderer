@@ -24,7 +24,7 @@
 // WHAT STAYS THE PROCESSOR'S (canDrawGround says why, stats.gpuGround.reason): more lamps than the block holds, a frame the card can't take. The herds grazing (animated beasts) are drawn by the
 // processor into the frame's opaque layer. The processor's frame is the fallback in every case, the same bytes as before.
 import { CELLS, groundMemo, groundColor, cellTransform, faceOf, dirOn } from './ground.js';
-import { seaBedAt, riverShare, relief } from './world3d.js';
+import { seaBedAt, bedDepthM, riverShare, relief } from './world3d.js';
 import { GRAIN, grainFor, grainBroad } from './grain.js';
 import { mix, mul, clamp01 } from '../render/gfx.js';
 
@@ -65,12 +65,12 @@ export const tileFor = (dm, focal, ringTile) => Math.max(0.5, Math.min(ringTile,
 const m64 = (x) => ((x % 64) + 64) % 64;
 
 /** What the card needs to know of a grid's triangles that never changes with the eye: the static table's texels, and the arrays the frame's records are made from. Kept with the grid. */
-export function staticTris(body, tex, g, nearAlt, rockC, crisp = false) {
+export function staticTris(body, tex, g, nearAlt, rockC, crisp = false, seabed = false) {
   const n = g.n, M = groundMemo(body, g, nearAlt), sea = M.sea, river = M.river, T = new Float32Array(TRIS * STAT_TEXELS * 4);
   const c = (n >> 1) * n + (n >> 1), Pc = [g.pos[c * 3], g.pos[c * 3 + 1], g.pos[c * 3 + 2]];
   const S = { Pc, T, idx: new Uint16Array(TRIS * 3), nn: new Float64Array(TRIS * 3), cell: new Uint16Array(TRIS * 2), tf: new Array(TRIS), skip: new Uint8Array(TRIS), disp: new Float64Array(TRIS * 9), wet: false, seaTris: 0, riverTris: 0 };
   // (the crisp look: the corners' real heights, river shares and smooth normals; a shore's water side sunk to the sea's real floor, so the coast is the terrain's own contour across a cell)
-  const CV = crisp ? crispVerts(body, g, M, Pc) : null;
+  const CV = crisp ? crispVerts(body, g, M, Pc, seabed) : null;
   S.ring = ringOf(Pc);
   let t = 0;
   for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
@@ -80,7 +80,8 @@ export function staticTris(body, tex, g, nearAlt, rockC, crisp = false) {
       const anySea = sea[p] || sea[q] || sea[s], anyRiver = river[p] || river[q] || river[s];
       if (anySea || anyRiver) S.wet = true;
       // (all water: the sea's pass draws it, no land here: the processor leaves the triangle out)
-      if (sea[p] && sea[q] && sea[s]) { S.skip[t] = 1; S.idx[t * 3] = p; S.idx[t * 3 + 1] = q; S.idx[t * 3 + 2] = s; S.cell[t * 2] = i; S.cell[t * 2 + 1] = j; t++; continue; }
+      // (with the seabed the sea's own triangles are the floor, drawn below the water: the sea pass is nearer everywhere, so they show only to an eye under it)
+      if (sea[p] && sea[q] && sea[s] && !(seabed && CV)) { S.skip[t] = 1; S.idx[t * 3] = p; S.idx[t * 3 + 1] = q; S.idx[t * 3 + 2] = s; S.cell[t * 2] = i; S.cell[t * 2 + 1] = j; t++; continue; }
       // the shore: its water's side sunk below the lowest trough, as deep as its dry side stands (so the water meets the land about halfway across): render.js ground()
       const sink = anySea ? Math.max(6, (Math.max(sea[p] ? 0 : g.h[p], sea[q] ? 0 : g.h[q], sea[s] ? 0 : g.h[s]) || 0) * 1000) : 0;
       const ws = [p, q, s];
@@ -137,8 +138,8 @@ export function ringOf(Pc) {
  * (the drainage's own where the world has it, else the vertex's river bit), the smooth normal (from the mesh as drawn, central differences), and how deep each shore vertex is sunk (m, null where
  * the world has no plates and the old sink serves).
  */
-export function crispVerts(body, g, M) {
-  const n = g.n, N = n * n, sea = M.sea, river = M.river, h = new Float32Array(N), rs = new Float32Array(N), depth = body.seas && body.type !== 'water_world' ? new Float64Array(N) : null;
+export function crispVerts(body, g, M, Pc = null, seabed = false) {
+  const n = g.n, N = n * n, sea = M.sea, river = M.river, h = new Float32Array(N), rs = new Float32Array(N), depth = body.seas && (seabed || body.type !== 'water_world') ? new Float64Array(N) : null;
   const alive = body.b && body.b.type === 'earth_like', bed = depth && seaBedAt(body, [g.dir[0], g.dir[1], g.dir[2]]) != null;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const v = j * n + i;
@@ -146,13 +147,21 @@ export function crispVerts(body, g, M) {
       let shore = false;
       for (let dj = -1; dj <= 1 && !shore; dj++) for (let di = -1; di <= 1; di++) { const x = i + di, y = j + dj; if (x >= 0 && y >= 0 && x < n && y < n && !sea[y * n + x]) { shore = true; break; } }
       let d = 6;
-      if (shore && bed) { const b = seaBedAt(body, [g.dir[v * 3], g.dir[v * 3 + 1], g.dir[v * 3 + 2]]); d = Math.max(1.5, Math.min(3000, -b * 1000)); }
+      // (the seabed: every sea vertex at the floor's real depth, a shelf's meters to the deep's kilometers: world3d.js bedDepthM)
+      if (seabed && depth) d = bedDepthM(body, [g.dir[v * 3], g.dir[v * 3 + 1], g.dir[v * 3 + 2]], true) ?? 6;
+      else if (shore && bed) { const b = seaBedAt(body, [g.dir[v * 3], g.dir[v * 3 + 1], g.dir[v * 3 + 2]]); d = Math.max(1.5, Math.min(3000, -b * 1000)); }
       if (depth) depth[v] = d;
       h[v] = -d;
     } else {
       h[v] = g.h[v] * 1000;
       if (alive) { const r = riverShare(body, [g.dir[v * 3], g.dir[v * 3 + 1], g.dir[v * 3 + 2]]); rs[v] = r >= 0 ? r : river[v] ? 1 : 0; } else rs[v] = river[v] ? 1 : 0;
     }
+  }
+  // (the seabed's stitched rim: a ring's odd rim vertices are pinned to the middle of the two even ones beside them (ground.js stitched), so the sunk floor there is the mean of their depths, where the coarser
+  // ring's edge runs: else a crack the width of the depth between the two rings, which an eye under the water sees as a dark band)
+  if (seabed && depth && g.stitched) {
+    const D = (x) => (sea[x] ? depth[x] : 0), pin = (v, a, b) => { if (sea[v]) { depth[v] = (D(a) + D(b)) / 2; h[v] = -depth[v]; } };
+    for (let k = 1; k < n - 1; k += 2) { pin(k, k - 1, k + 1); pin((n - 1) * n + k, (n - 1) * n + k - 1, (n - 1) * n + k + 1); pin(k * n, (k - 1) * n, (k + 1) * n); pin(k * n + n - 1, (k - 1) * n + n - 1, (k + 1) * n + n - 1); }
   }
   // (the mesh's points as drawn, to the grid's own middle: the corners' heights over the sea-level mesh the grid holds)
   const P = new Float64Array(N * 3);
@@ -201,7 +210,7 @@ export function crispVerts(body, g, M) {
     else if (!oi && oj) mixN((j - 1) * n + i, (j + 1) * n + i, v);
     else mixN((j - 1) * n + i - 1, (j + 1) * n + i + 1, v);
   }
-  return { h, rs, nv, hT, rT, nT, depth: bed ? depth : null };
+  return { h, rs, nv, hT, rT, nT, depth: bed || (seabed && depth) ? depth : null };
 }
 
 /**
@@ -370,7 +379,7 @@ export function planGround(c) {
   const slots = [];
   for (const g of grids) {
     const M = groundMemo(body, g, c.nearAlt), key = g.stitched ? 1 : 0;
-    const S = ((M.gpu ??= {})[key + (c.crisp ? 2 : 0)] ??= staticTris(body, c.tex, g, c.nearAlt, c.rockC, !!c.crisp));
+    const S = ((M.gpu ??= {})[key + (c.crisp ? 2 : 0) + (c.crisp && c.seabed ? 4 : 0)] ??= staticTris(body, c.tex, g, c.nearAlt, c.rockC, !!c.crisp, !!(c.crisp && c.seabed)));
     const n = g.n, vx = new Float64Array(n * n * 3), P = g.pos;
     for (let i = 0; i < n * n; i++) { vx[i * 3] = (P[i * 3] - eyeB[0]) * 1000; vx[i * 3 + 1] = (P[i * 3 + 1] - eyeB[1]) * 1000; vx[i * 3 + 2] = (P[i * 3 + 2] - eyeB[2]) * 1000; }
     slots.push({ g, S, vx, ringTile: pow2(g.g * 4000) });

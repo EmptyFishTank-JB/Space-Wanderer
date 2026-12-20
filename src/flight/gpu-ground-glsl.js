@@ -222,14 +222,35 @@ vec3 crispTint(int fl, out vec2 wv, out float gk, out vec4 aer, out vec4 vl) {
   // bare rock where the face is steep (the pixel's own normal: not the triangle's), tinted by the world's rock
   float slope = dot(nS, dd), rk = clamp((0.88 - slope) * 4.5, 0.0, 1.0);
   vec3 rock = uG[SH_ROCK].xyz * (0.8 + 0.4 * n64) * (1.0 + 0.5 * dk);
+  // the seabed (bit 64): below the sea's level the ground is the floor, sand on the shelf, silt and then dark ooze with the depth, and it is lit through the water (below)
+  bool bed = (fl & 64) != 0 && hm < -0.3;
+  float dpt = max(0.0, -hm);
+  if (bed) {
+    float ripple = 0.5 + 0.5 * sin((loc.x * 0.9 + loc.z * 0.5 + (n16 - 0.5) * 5.0) * 2.4);
+    vec3 sand = vec3(198.0, 184.0, 142.0) * (0.86 + 0.28 * n16 + 0.06 * ripple * (1.0 - smoothstep(2.0, 20.0, dpt))), silt = vec3(104.0, 106.0, 98.0) * (0.8 + 0.4 * n64), ooze = vec3(66.0, 68.0, 76.0) * (0.8 + 0.4 * n256);
+    c = mix(mix(silt, sand, 1.0 - smoothstep(5.0, 90.0, dpt)), ooze, smoothstep(250.0, 2500.0, dpt)) * (1.0 + 0.7 * dk);
+    rk = clamp((0.9 - slope) * 4.5, 0.0, 1.0);
+  }
+  // strata in the bare rock (the nearer faces first: a band a pixel can't show is not worked): beds of a few meters, tens and a hundred or so, each its own lightness and warmth, by the real height with the
+  // noise bending them, so a face reads as layered rock (a steep face now shows rock from 21 degrees up)
+  float rks = clamp((0.975 - slope) * 7.0, 0.0, 1.0) * 0.75;
+  rk = max(rk, rks);
+  if (rk > 0.0) {
+    float hs = hm + (n64 - 0.5) * 7.0 + (n256 - 0.5) * 34.0 + (n16 - 0.5) * 1.6;
+    float b1 = hsh(ivec3(int(floor(hs / 2.7)), 7, 1)), b2 = hsh(ivec3(int(floor(hs / 14.0)), 3, 2)), b3 = hsh(ivec3(int(floor(hs / 83.0)), 5, 3));
+    float sb = (b1 - 0.5) * 0.22 * smoothstep(fa, fb, 2.7) + (b2 - 0.5) * 0.3 * smoothstep(fa, fb, 14.0) + (b3 - 0.5) * 0.34 * smoothstep(fa, fb, 83.0);
+    rock *= vec3(1.0 + sb * 1.15, 1.0 + sb * 0.9, 1.0 + sb * 0.55);
+    float seam1 = 1.0 - smoothstep(0.0, 0.05, abs(fract(hs / 14.0) - 0.5) - 0.45);
+    rock *= 1.0 - 0.16 * seam1 * smoothstep(fa, fb, 14.0);
+  }
   float cold = smoothstep(196.0, 232.0, min(base.r, min(base.g, base.b)));
   c = mix(c, rock, rk * (1.0 - 0.4 * cold));
   // a thin beach at the sea's level and the sand wet where the water's edge is (a living world; not under snow)
-  float lv = live * (1.0 - cold) * (1.0 - rk);
+  float lv = live * (1.0 - cold) * (1.0 - rk) * (bed ? 0.0 : 1.0);
   float sandK = lv * (1.0 - smoothstep(1.5, 9.0, hm));
   c = mix(c, vec3(206.0, 190.0, 146.0) * (0.88 + 0.24 * n16), 0.78 * sandK);
   wv = vec2(0.0);
-  if (live > 0.5) {
+  if (live > 0.5 && !bed) {
     float rw = vLR.w + 0.35 * ((0.55 * lnoise(loc, K, 7) + 0.45 * lnoise(loc, K, 5)) - 0.5);
     wv.x = vLR.w > 0.02 ? rw : 0.0;
     wv.y = (1.0 - smoothstep(0.3, 3.2, hm)) * 0.9;
@@ -249,7 +270,30 @@ vec3 crispTint(int fl, out vec2 wv, out float gk, out vec4 aer, out vec4 vl) {
     lit += b.w * lsRange(dl, a.w, 0.3) * lsCone(dot(v, b.xyz) / dl, 0.3125, 0.9375) * clamp(-dot(v, nP) / dl + 0.3, 0.0, 1.0);
   }
   float hz = 0.0, hzT = 0.0;
-  vec3 tint = c * lit;
+  // the sky's fill (bit 32): a face the star does not reach is lit by the sky and by the ground round it, not left to the starlight floor (black). Only the DEFICIT against flat ground here is added, so level
+  // ground (and the ball's own look at the handoff) is exactly as it was: the fill is what a tilted face lacks of the light a level one has, by the air's strength, the star's height and how much sky the face sees
+  vec3 litV = vec3(lit);
+  float lamF = dot(dd0, Lb);
+  if ((fl & 32) != 0) {
+    float litFlat = flr + lsSunSoft(aerK ? lamF : (lamF * 1.2 - 0.09) / 1.05);
+    float deficit = max(0.0, litFlat - (flr + sunT)), day = smoothstep(-0.12, 0.3, lamF);
+    bool air = uG[SH_HZ].w > 0.5;
+    vec3 skyC = uG[SH_AER1].w > 0.0 ? uG[SH_AER1].xyz : vec3(0.0);
+    vec3 tintS = mix(vec3(1.0), skyC / max(max(skyC.r, max(skyC.g, skyC.b)), 1.0), skyC.r + skyC.g + skyC.b > 0.0 ? 0.5 : 0.0);
+    float seen = 0.55 + 0.45 * clamp(dot(nP, dd0), 0.0, 1.0);
+    // (and a tilted face's own share of the sky and the lit ground round it, whatever the star does on level ground: a face is never left to the floor)
+    float tilt = smoothstep(0.02, 0.3, 1.0 - clamp(dot(nP, dd0), 0.0, 1.0));
+    litV += tintS * ((air ? 0.8 : 0.18) * deficit * seen * (0.4 + 0.6 * day) + (air ? 0.4 : 0.07) * tilt * (0.3 + 0.7 * day) * (1.0 - 0.7 * sunT));
+  }
+  if (bed) {
+    // through the water: the star's light by the path down to the point (slanted by the star's height), red first, and the sky's fill straight down; a deep floor keeps a faint blue glow of the scattered light
+    vec3 KW = vec3(0.2, 0.026, 0.009);
+    float up = max(0.45, lamF);
+    vec3 attS = exp(-KW * dpt / up), attA = exp(-KW * dpt);
+    vec3 glow = vec3(0.04, 0.2, 0.3) * 0.13 * smoothstep(-0.1, 0.3, lamF) * exp(-0.012 * dpt);
+    litV = (litV - vec3(flr)) * attS + vec3(flr) * attA + glow;
+  }
+  vec3 tint = c * litV;
   aer = vec4(0.0); vl = vec4(0.0);
   float dA = max(length(vPW), 1e-9);
   if (aerK && uG[SH_AER0].z > 0.0) {
@@ -258,7 +302,7 @@ vec3 crispTint(int fl, out vec2 wv, out float gk, out vec4 aer, out vec4 vl) {
     if (uG[SH_AER2].w > 0.5) vl.x = pow(max(0.0, m), 1.25) * 0.85 * clamp(lamS * 1.3 + 0.45, 0.0, 1.0) * colF;
     if (uG[SH_AER1].w > 0.0) vl.y = m * m * m * uG[SH_AER1].w * clamp(lamS + 0.35, 0.0, 1.0) * colF;
   }
-  if (uG[SH_HZ].w > 0.5) {
+  if (uG[SH_HZ].w > 0.5 && !((fl & 64) != 0 && uG[SH_AER0].z < 0.0)) { // (an eye under the sea: no air between, the water's own fog is the underwater pass's)
     if ((fl & 8) != 0 && uG[SH_AER0].x > 0.0) {
       // the ball's own haze (aerial-glsl.js), through the air between the eye and this point: laid over the pixel's finished color (the grain and the water first: haze takes contrast away, it does not carry it)
       float mu = clamp(-dot(vPW / dA, dd), 0.0, 1.0), zP = hazeFloor(min(max(hm, 0.0), uG[SH_AER0].w), uG[SH_AER0].z);

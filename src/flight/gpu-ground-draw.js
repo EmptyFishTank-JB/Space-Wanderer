@@ -225,7 +225,7 @@ export class GpuGround {
     }
     // the crisp look (bit 4): the world's maps on the card, read per pixel (the 384 map always, the fine map where the world has one)
     let maps = null;
-    if (run.crisp && c.tex && c.tex.data && !run.warm) { flags |= 4; maps = this.mapsFor(c.tex); if (gpuAerialWanted()) flags |= 8; if (run.seamless) flags |= 16; } // (bit 16: the seamless look, gpu-ground-glsl.js) // (bit 8: the ball's aerial perspective and light, aerial-glsl.js)
+    if (run.crisp && c.tex && c.tex.data && !run.warm) { flags |= 4; maps = this.mapsFor(c.tex); if (gpuAerialWanted()) flags |= 8; if (run.seamless) flags |= 16; if (run.fill) flags |= 32; if (run.seabed) flags |= 64; } // (bit 16: the seamless look, gpu-ground-glsl.js) // (bit 8: the ball's aerial perspective and light, aerial-glsl.js)
     packGround(c, { ...view, fx: fx || maps ? flags : 0, hi: !!(maps && maps.hi) }, { slots }, this.block);
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.block);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 5, this.ubo);

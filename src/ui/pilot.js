@@ -125,7 +125,7 @@ import { BEETLE_KITS, BEETLE_NAME, kitOf as beetleKit, roofOf, nextKit, nextRoof
 import { shipModel } from '../render/hull3d.js';
 import { GFX, gfx, setGfx, stepGfx, gfxName, presetOf, stepPreset, NOT_HERE, quantOf, live as gfxLive } from '../render/graphics.js';
 import { rendererNote } from '../render/gpu/choose.js';
-import { gpuFrameWanted, gpuTrackWanted, gpuSeaWanted, gpuGroundWanted, gpuCrispWanted, gpuSeamlessWanted, gpuFxWanted, frameState } from '../render/gpu/context.js';
+import { gpuFrameWanted, gpuTrackWanted, gpuSeaWanted, gpuGroundWanted, gpuCrispWanted, gpuSeamlessWanted, gpuSeabedWanted, gpuFillWanted, gpuFxWanted, frameState } from '../render/gpu/context.js';
 import { drawBehind } from '../render/hold.js';
 import { GraphicsRenderer } from '../flight/render-post.js';
 import { prepTick, enableWorldPrep } from '../flight/world-prep.js';
@@ -3939,7 +3939,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
    */
   function postOpts(c, cam) {
     const chase = !!flying && session[flying] === c && (session.views[flying] === 'chase' || session.views[flying] === 'free'); // (the free camera too: in focus at your craft)
-    return { fog: gfx('fog') === 'pixels', shafts: gfx('shafts'), shadows: gfx('shadows'), detail: gfx('detail') === 'high', cloud3d: gfx('clouds3d'), dof: gfx('dof') && chase ? v3.len(v3.sub(W(c).p, cam.p)) * 1000 : 0, gpu: gfxLive.renderer.path === 'gpu', frame: gpuFrameOn(), sea: gpuSeaWanted(gfxLive.renderer), ground: gpuGroundWanted(gfxLive.renderer), crisp: gpuCrispWanted(gfxLive.renderer), seamless: gpuSeamlessWanted(gfxLive.renderer), raceFx: gpuFxWanted(gfxLive.renderer) };
+    return { fog: gfx('fog') === 'pixels', shafts: gfx('shafts'), shadows: gfx('shadows'), detail: gfx('detail') === 'high', cloud3d: gfx('clouds3d'), dof: gfx('dof') && chase ? v3.len(v3.sub(W(c).p, cam.p)) * 1000 : 0, gpu: gfxLive.renderer.path === 'gpu', frame: gpuFrameOn(), sea: gpuSeaWanted(gfxLive.renderer), ground: gpuGroundWanted(gfxLive.renderer), crisp: gpuCrispWanted(gfxLive.renderer), seamless: gpuSeamlessWanted(gfxLive.renderer), seabed: gpuSeabedWanted(gfxLive.renderer), fill: gpuFillWanted(gfxLive.renderer), raceFx: gpuFxWanted(gfxLive.renderer) };
   }
   /**
    * The one GPU frame (src/flight/render-post.js: every pass of the card in one frame, nothing read back): with RENDERER on GPU and a
@@ -5732,6 +5732,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (session && panel && panel.kind === 'fss' && flying === 'ship') fssStep(dt);
     if (session && panel && panel.kind === 'map' && panel.focus && !held) focusStep(dt);
     else if (session && panel && panel.kind === 'map' && !panel.focus && !held) chartStep(dt);
+    if (subcamAsk != null && session && walk.view && walk.on && !held && !panel && flying) { const d = subcamAsk; subcamAsk = null; devSubCam(d); } // (?subcam=<m>: the free camera under the sea, once)
     if (session && walk.view && walk.on && !held) { if (session.fcam) fcamStep(dt); else step(dt); } // (the free camera roams with the game held still)
     if (siteRun.here() && walk.on && !flying) siteRun.tick(dt);
     if (walk.on && inInterior()) cabinPose(dt);
@@ -5988,6 +5989,23 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     session.look = null; session.fcam = fc; session.views[flying] = 'free';
     camLook.dx = 0; camLook.dy = 0;
     camNote(fc, `FREE CAMERA  ${camSpeedText(fc)}  ${promptOf('cam.exit', 'ESC')} BACK  ${promptOf('cam.hud', 'H')} HUD`, 4);
+  }
+  /**
+   * Dev: the free camera `depth` m under the sea's level, where it is (the sea under it: the nearest world with seas), looking along the horizon `pitch` degrees down, so the seabed and the underwater view can be checked
+   * (the underwater pass, gpu-under.js, needs nothing else; no vehicle). `?subcam=<m>` on the page address does it once, on the first frame of a flight. Returns null, or why not.
+   */
+  let subcamAsk = (() => { try { const m = /[?&]subcam=([0-9.]*)/.exec(location.search || ''); return m ? Number(m[1] || 20) || 20 : null; } catch { return null; } })();
+  function devSubCam(depth = 20, pitch = 4) {
+    if (!session) return 'no flight';
+    if (!session.fcam) enterFreeCam();
+    const fc = session.fcam;
+    if (!fc) return 'no free camera';
+    const g = groundUnder(session.scene, fc.p);
+    if (!g || !g.body.seas) return 'no sea here';
+    const up = g.n, h0 = v3.sub(fc.f, v3.mul(up, v3.dot(fc.f, up))), hl = v3.len(h0), a = (pitch * Math.PI) / 180;
+    const h = hl > 1e-6 ? v3.mul(h0, 1 / hl) : v3.norm(v3.cross(up, [0, 0, 1])), f = v3.norm(v3.add(v3.mul(h, Math.cos(a)), v3.mul(up, -Math.sin(a)))), r = v3.norm(v3.cross(f, up));
+    Object.assign(fc, { p: v3.add(g.body.c, v3.mul(up, g.body.R - depth / 1000)), f, r, u: v3.cross(r, f) });
+    return null;
   }
   function leaveFreeCam(to) {
     const fc = session && session.fcam;
@@ -6583,7 +6601,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     grantCredits: (n) => { profile.credits = Math.max(profile.credits || 0, Math.floor(n)); save(); return profile.credits; },
     pause: () => hooks.leave(), boardSkiff, boardRover, goOutside: (s) => goOutside(s), enterInterior: (spot) => enterInterior(spot), goConcourse: (s) => goConcourse(s), step, renderer, profile, accept, setTarget, press: onKey,
     /** The speeder races: the race in progress, start one off a board entry or a spec, the frame times (the developer page, tests). */
-    get race() { return race; }, get renderer() { return renderer; }, startRace: (m, opts) => race.start(m, opts), devRace: (o) => devRace(o), devOcean: (o) => devOcean(o), get walkUI() { return walk; },
+    get race() { return race; }, get renderer() { return renderer; }, startRace: (m, opts) => race.start(m, opts), devRace: (o) => devRace(o), devOcean: (o) => devOcean(o), devSubCam: (d, p) => devSubCam(d, p), get walkUI() { return walk; },
     /** The racing hub: its ops (open, key, click, hover, model), the panel's state, and the developer's way in (?racinghub=1). */
     hub, get hubPanel() { return panel && panel.kind === 'racing' ? panel : null; }, devHub: (o) => devHub(o),
     sound, targetAhead: () => targetAhead(), spawnPirates: (n = 1) => spawnPirates(n), fire: (on) => { mouseDown = on; }, interdict: () => startInterdiction(),

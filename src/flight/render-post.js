@@ -66,6 +66,9 @@ import { strHash } from '../render/gfx.js';
 import { planProps } from './trackside.js';
 import { planGround, canDrawGround } from './gpu-ground.js';
 import { gpuGround } from './gpu-ground-draw.js';
+import { gpuUnder } from './gpu-under-draw.js';
+import { planUnder, UNDER_FLOATS } from './gpu-under.js';
+import { skyOf } from '../render/celestial.js';
 import { groundGrids } from './ground.js';
 import { rotate, relief } from './world3d.js';
 import { typePalette, bodyTexture } from '../render/celestial.js';
@@ -641,14 +644,14 @@ export class GraphicsRenderer extends SpaceRenderer {
       const cloud = !this.fxOn(o, 'clouds') ? false : cloudShadeField(cloudC, { W: R.w, H: R.h, focal: R.focal }, this.cloudBuf || (this.cloudBuf = new Uint8Array((CLOUD_NODES + 1) * (CLOUD_NODES_H + 1))));
       fx = { cloud: cloud ? this.cloudBuf : null, lamps: this.fxOn(o, 'lamps') };
     }
-    const run = { plan, view: { W: R.w, H: R.h, focal: R.focal }, origin, sink, fx, crisp: !!o.post.crisp, seamless: !!(o.post.crisp && o.post.seamless), c: { ...c, landC } };
+    const run = { plan, view: { W: R.w, H: R.h, focal: R.focal }, origin, sink, fx, crisp: !!o.post.crisp, seamless: !!(o.post.crisp && o.post.seamless), seabed: !!(o.post.crisp && o.post.seabed), fill: !!(o.post.crisp && o.post.fill), c: { ...c, landC } };
     const ok = G.drawGround(R, run, o);
     this.stats.gpuGround = { ok, reason: ok ? '' : `the card failed: ${G.error || '?'}`, ms: +(performance.now() - t0).toFixed(2), ...(G.last || {}), px: R.w * R.h };
     return ok ? { tris: G.last.tris } : false;
   }
   /** The plan for a frame's ground (planGround's, and whether the card can draw it: canDrawGround): { ok, reason, plan }. c: render.js ground()'s numbers. */
   groundPlan(c) {
-    const plan = planGround({ body: c.body, tex: c.tex, grids: c.grids, eyeB: c.eyeB, nearAlt: c.near.alt, rockC: c.rock, lamps: c.lamps, crisp: !!(c.o && c.o.post && c.o.post.crisp) });
+    const plan = planGround({ body: c.body, tex: c.tex, grids: c.grids, eyeB: c.eyeB, nearAlt: c.near.alt, rockC: c.rock, lamps: c.lamps, crisp: !!(c.o && c.o.post && c.o.post.crisp), seabed: !!(c.o && c.o.post && c.o.post.crisp && c.o.post.seabed) });
     const P = plan.ok ? canDrawGround(c, plan.slots.map((s) => s.S)) : plan;
     return { ok: P.ok, reason: P.reason, plan };
   }
@@ -678,6 +681,22 @@ export class GraphicsRenderer extends SpaceRenderer {
     const pal = typePalette(body.b), rock = pal.dark || mul(pal.land || pal.base || [120, 110, 100], 0.7);
     const lamps = (o.lamps || []).map((l) => ({ p: v3.mul(v3.sub(rotate(v3.sub(l.p, body.c), body.axis, -body.spin), eyeB), 1000), d: rotate(l.d, body.axis, -body.spin), range: l.range, k: l.k }));
     return { near, o, air, body, grids, eyeB, nb, tex: bodyTexture(body.b, this.o.scene.texSeed), pal, rock, lamps };
+  }
+  /**
+   * The water between an eye under a world's sea and what the frame holds (gpu-under.js): one pass over the frame by its depth, fog by depth and color absorption, the surface seen from below with its Snell window and the star's
+   * shafts. Only where the eye is below the sea's level of a world with seas (near.body, the nearest ground) and the card's sea is wanted; nothing is drawn, nothing read back, otherwise. this.stats.gpuUnder: { ok, ms, depth }.
+   */
+  underOver(o, near) {
+    this.stats.gpuUnder = null;
+    if (!(this.F && near && near.body && near.body.seas && o.post && o.post.gpu && o.post.sea && o.post.seabed)) return;
+    const G = gpuUnder();
+    if (!G) return;
+    const { body } = near, { cam } = o, spin = -body.spin;
+    const eyeB = rotate(v3.sub(cam.p, body.c), body.axis, spin);
+    const P = planUnder({ body, eyeB, fB: rotate(cam.f, body.axis, spin), rB: rotate(cam.r, body.axis, spin), uB: rotate(cam.u, body.axis, spin), Lb: rotate(v3.norm(v3.mul(body.c, -1)), body.axis, spin), skyC: skyOf(body.b), atmo: atmoOf(body), t: (this.o.scene.mt ?? o.t ?? 0) % 3600 }, { W: this.R.w, H: this.R.h, focal: this.R.focal }, this.underBlock || (this.underBlock = new Float32Array(UNDER_FLOATS)));
+    if (!P) return;
+    const t0 = performance.now();
+    try { G.over(this.forCard(), this.underBlock); G.ok(); this.stats.gpuUnder = { ok: true, ms: +(performance.now() - t0).toFixed(2), depth: +P.depth.toFixed(1) }; } catch (e) { G.failed(e); this.gpuProblem(e); }
   }
   /** The processor's sea pass reads the picture: the frame the card holds is brought back first (a ground the card drew). */
   seaBefore() { this.cpuSync('sea'); }
