@@ -135,6 +135,13 @@ export function systemScene(seed, systemId, space, mt) {
     if (base.lat != null && base.lon != null) { lat = base.lat; lon = base.lon; }
     else if (base.ocean) for (let k = 0; k < 40 && !openSea(body, atLatLon(body, lat, lon)); k++) { lat = (hash(h, 10 + 2 * k) - 0.5) * 1.2; lon = hash(h, 11 + 2 * k) * Math.PI * 2; } // (an ocean station: open water the whole way round it)
     else for (let k = 0; k < (base.city ? 120 : 40) && body.seas && !dryApron(body, atLatLon(body, lat, lon), base.city ? base.city.apronKm : 0); k++) { lat = (hash(h, 10 + 2 * k) - 0.5) * 1.2; lon = hash(h, 11 + 2 * k) * Math.PI * 2; } // (a city: dry ground well past its edge, apronKm)
+    // a city on a world with seas is a PORT: low ground (under 60 m) with the sea in reach (a few km past its apron, within 40), the first of the seeded places that is; failing that, the dry place found above
+    if (base.city && !base.ocean && base.lat == null && body.seas && body.relief && !portGround(body, atLatLon(body, lat, lon), base.city.apronKm)) {
+      for (let k = 0; k < 900; k++) {
+        const la = (hash(h, 300 + 2 * k) - 0.5) * 1.2, lo = hash(h, 301 + 2 * k) * Math.PI * 2;
+        if (portGround(body, atLatLon(body, la, lo), base.city.apronKm)) { lat = la; lon = lo; break; }
+      }
+    }
     out.bases.push(base.ocean ? oceanSite({ ...base, lat, lon, bodyId: body.id }, body, { v3, atLatLon }) : siteOf({ ...base, lat, lon, bodyId: body.id }, body));
   }
   advance(out, mt);
@@ -174,6 +181,16 @@ function openSea(body, n) {
     if (!wetAt(body, v3.norm(v3.add(n, v3.add(v3.mul(e, Math.cos(a) * rr), v3.mul(f, Math.sin(a) * rr)))))) return false;
   }
   return true;
+}
+/** Whether a body-fixed direction is ground for a port city: dry past its apron, under 60 m above the sea, and a coast 2 to 40 km beyond the apron in some direction. */
+function portGround(body, n, apronKm = 0) {
+  if (wetAt(body, n) || reliefOver(body, n, null) > 0.06 || !dryApron(body, n, apronKm)) return false;
+  const e = v3.norm(v3.cross(Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], n)), f = v3.cross(n, e);
+  for (let q = 0; q < 12; q++) for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2, rr = (apronKm + 2 + q * 3.5) / body.R;
+    if (wetAt(body, v3.norm(v3.add(n, v3.add(v3.mul(e, Math.cos(a) * rr), v3.mul(f, Math.sin(a) * rr)))))) return true;
+  }
+  return false;
 }
 /** Dry ground round a body-fixed direction, out past a settlement's pads and apron (about 0.6 km). */
 function dryApron(body, n, wideKm = 0) {
@@ -386,7 +403,13 @@ function terrainOf(body) {
 function tdir(body, n) { const [e1, e2, ax] = body.basis; return [n[0] * e1[0] + n[1] * e1[1] + n[2] * e1[2], n[0] * ax[0] + n[1] * ax[1] + n[2] * ax[2], n[0] * e2[0] + n[1] * e2[1] + n[2] * e2[2]]; }
 function rawRelief(body, n) {
   const P = terrainOf(body);
-  if (P) { const R = body.relief, h = R * terrainUnit(P, tdir(body, n)) + (noise3(n[0] * 30000, n[1] * 30000, n[2] * 30000, body.seed + 11) - 0.5) * Math.min(0.02, R * 0.0025) + craterRelief(body, n); return Math.max(-1.09 * R, Math.min(1.09 * R, h)); } // (craters on deep ground stay within the world's bounds)
+  if (P) {
+    const R = body.relief, td = tdir(body, n);
+    let u = terrainUnit(P, td);
+    // the coast: the sea lies where the smooth map (fine = false) is below its level, so the small scales' noise (up to ~7% of the relief, hundreds of meters on a tall world) must die out toward it, or the land stands
+    // as a cliff over the water. Within 0.06 of the relief of the smooth ground's own level, the ground follows the smooth map, and the noise comes back inland.
+    if (body.seas && u < 0.55) { const c = terrainUnit(P, td, false), k = c <= 0 ? 0 : c >= 0.06 ? 1 : (c / 0.06) ** 2 * (3 - 2 * (c / 0.06)); u = c + (u - c) * k; }
+    const h = R * u + (noise3(n[0] * 30000, n[1] * 30000, n[2] * 30000, body.seed + 11) - 0.5) * Math.min(0.02, R * 0.0025) + craterRelief(body, n); return Math.max(-1.09 * R, Math.min(1.09 * R, h)); } // (craters on deep ground stay within the world's bounds)
   const s = body.seed, R = body.relief, [x, y, z] = n;
   // (long ridged spines, a few hundred km apart: the crest of a folded noise, sharpened)
   const spine = (1 - Math.abs(fbm3(x * 9 + 3, y * 9, z * 9 - 2, s + 13, 3) * 2 - 1)) ** 4;
