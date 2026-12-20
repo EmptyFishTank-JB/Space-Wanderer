@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { data, fresh } from './helpers.mjs';
-import { systemScene, stationFrame, v3, PADS, PAD_SIZES, GUEST, PARKED, STATION, sizeOf, fitsPad } from '../src/flight/world3d.js';
+import { systemScene, stationFrame, v3, PADS, PAD_SIZES, GUEST, STATION, sizeOf, fitsPad } from '../src/flight/world3d.js'; // (PARKED is gone: no ship is parked for good, every pad is a guest pad)
 import { makeCraft, flyStep, requestDocking, craftSize, placeOnPad } from '../src/flight/craft.js';
 import { dockingStep } from '../src/flight/autopilot.js';
 import { SHIP_TYPES, shipSize } from '../src/flight/shiptypes.js';
@@ -45,7 +45,7 @@ test('every ship has a size class, and the pads it fits', () => {
   for (let k = 0; k < 200; k++) for (const v of visitsAt(sc.sys.id, k * 400)) {
     const pad = PADS.find((p) => p.n === v.pad);
     assert.ok(fitsPad(sizeOf(v.cls.len, v.cls.wid), pad), `${v.cls.id} on pad ${pad.n} (${pad.size})`);
-    assert.ok(!GUEST.includes(pad.n) && !PARKED.includes(pad.n));
+    // (was: never your pads or a parked ship's: every pad is a guest pad now)
     seen.add(pad.size);
   }
   assert.deepEqual([...seen].sort(), ['L', 'M', 'S']);

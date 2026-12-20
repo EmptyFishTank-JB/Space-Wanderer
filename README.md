@@ -875,11 +875,43 @@ pad deepest in, two medium and two small nearest the tunnel, 40 in all.
 Every ship has a size class from its hull: the Linnet and the Latchwing are
 small, the Kestrel and Courser medium, the survey ship large (the shipyard
 shows each ship's).
-Asking for a pad gets you the smallest free one your ship fits, and a pad
-too small turns you away. A clearance your ship doesn't fit (kept from
-another ship, or from before the pads had sizes) is given up when you ask
-again, for one it does; a ship you switch to at a station is set down on a
-pad it fits. Each pad has its size letter and number painted
+**Every pad is a guest pad.** Nothing is parked there for good and nothing is
+kept for you: other ships use all forty, on every face, and you wait your turn
+for one like anyone. Each pad has its own schedule of visits (`src/flight/padboard.js`,
+a pure function of the station, the pad and the mission's time, so nothing is stepped or
+saved, and a loaded game finds the same ships on the same pads): a ship drops out
+of supercruise, flies in through the slot, sets down on its pad (a ship of a size the pad fits, as for you),
+stays four to seven minutes, lifts off, turns about and flies out (`traffic.js`
+flies it; the ships sitting on pads are those same ships, and solid). How often a pad
+has a visitor is the station's load (`padLoad`: its system's people and a trade of
+its own, 0.2 to 0.92), swelling and ebbing over the hours, so a busy port is fuller.
+Ships landing and lifting give way to you: one that would pass within 90 m of you
+is eased aside.
+
+Asking for a pad (`B`, or REQUEST DOCKING in the contacts tab) gets you the smallest free one
+your ship fits, on any face, no visitor on it or due within four minutes: of the
+smallest, the quickest to reach (nearest the tunnel and the least roll from the
+slot's up), one of the best three by the minute, so the faces are shared out. A pad
+too small turns you away. A clearance your ship doesn't fit (kept from another ship,
+or from before the pads had sizes) is given up when you ask again, for one it does; a
+ship you switch to at a station is set down on a pad it fits. The pad is yours
+for ten minutes to be on it (the HUD warns in the last three; then the clearance
+lapses and you ask again), and no visitor is given it while it is, nor while you are
+docked on it; it is free again when you launch.
+
+**When none fits is free, you queue.** The answer is "no pad free for a
+medium ship, you're number 2 in the queue, hold outside the slot", with an estimate of the
+wait, and the HUD keeps the line in its prompts (`QUEUE 2 · MEDIUM PAD · EST. WAIT 1:37`). Some
+ships are in front of you (seeded, more at a busy port); each pad that frees goes to the
+next in line, and yours is given to you automatically, with a message from the
+station and a chime, when your turn comes (then the ten minutes run as above). Asking
+again keeps your place; flying more than 12 km off, or docking, leaves the line.
+`?padsfull=1` (developer) has every pad taken as the session begins, freeing a few at a time over the first
+ten minutes, to see it. Pictures: `docs/stations/pads/` (`tools/pads-shots.mjs`: the hangar with ships on every face,
+a ship landing and another lifting off, a clearance to a ceiling pad with the pad held still in the radar's place,
+the docking computer setting down on it, and the queue on the HUD); tests `tests/padboard.test.mjs` (the
+pads, the board's determinism and loads, the queue and its automatic grant, the lapse, a save and load, and the
+docking computer to a pad on each of the eight faces). Each pad has its size letter and number painted
 on it and a chevron pointing out to the slot. They're numbered from the
 floor round to the ceiling, with floodlights down the seams between faces.
 There's no gravity in there, so a pad on the wall or the ceiling takes a ship

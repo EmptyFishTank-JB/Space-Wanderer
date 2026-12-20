@@ -22,7 +22,7 @@ import { STATION_TYPES, stationTypeOf } from '../flight/stationtypes.js';
 import { systemScene, advance, groundUnder, v3, stationFrame, fromStation, walkInto, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR, FACES, faceOf, PAD_SIZES, wetAt, stationById, stationKey, stationsOf, occluder } from '../flight/world3d.js';
 import { spireOf, spireWorld, SPIRE, aerostatsOf, aerostatById, aerostatNear, kindOf } from '../flight/aerostat.js';
 import { devSite } from '../flight/racetrack.js';
-import { SPEC, makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip, JET_S, glideToFor, siteGlideFor, glideInfo, FUEL_SC } from '../flight/craft.js';
+import { SPEC, makeCraft, flyStep, requestDocking, padFor, padStep, padHeld, queueLine, clearanceLeft, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip, JET_S, glideToFor, siteGlideFor, glideInfo, FUEL_SC } from '../flight/craft.js';
 import { dockItems, dockNav, dockChoose, dockWanted as wantDock, fadeStep, drawDockMenu, dockRect, DOCK_FIRST, TILES as DOCK_TILES } from '../flight/dockmenu.js';
 import { neighbors, systemName, starById } from '../space/galaxy.js';
 import { sectorOf } from '../flight/sectors.js';
@@ -94,7 +94,8 @@ import { northUp } from '../flight/holo.js';
 import { MW1_SEED, worldStore, seedLine } from '../space/world.js';
 import { moveLegacyCareer, moveProfile, startPort, MOVED_NOTICE } from '../persist/legacy.js';
 import { padView } from '../flight/padview.js';
-import { trafficAt, padsBusy, supercruiseAt, CLASSES as SHIP_CLASSES } from '../flight/traffic.js';
+import { trafficAt, supercruiseAt, CLASSES as SHIP_CLASSES } from '../flight/traffic.js';
+import { padKey, padLoadOf, padTime, busyPads, setPadsFull, HOLD_S } from '../flight/padboard.js';
 import { spireTrafficAt, spirePadsTaken } from '../flight/spiretraffic.js';
 import { ringAt, rocksNear, rockAt, sitesInSystem, INTENSITY } from '../flight/rings.js';
 import { rockContent, beamHit, MINE_S, MINE_RANGE, ORES } from '../flight/mining.js';
@@ -489,6 +490,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       target = st ? 'station' : W0 ? scene.bodies.filter((b) => b.kind !== 'star' && !(b.b && b.b.minor)).sort((a, b) => v3.len(v3.sub(a.c, W0)) - v3.len(v3.sub(b.c, W0)))[0]?.id || 'star' : 'star';
     }
     ship.fuel = profile.fuel; ship.hull = profile.hull; ship.shield = 1; ship.cap = 1; ship.lastHit = -99;
+    try { if (new URLSearchParams(location.search).get('padsfull') === '1') setPadsFull(mt); } catch { /* no address: the pads fill as they will */ } // (developer: every pad taken as you arrive, freeing a few at a time, to see the queue)
     session = { seed: sp.galaxySeed, scene, sky: skyFor(sp.galaxySeed, scene.sys, data.space), ship, skiff: null, rover: null, mt0: mt, t: 0, views: savedViews(), target, systemId, traffic: [], phases: {}, comms: [], at: null, lowFuel: false, fighters: [], beams: [], booms: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, loot: [], wlead: 0 };
     scene.wlead = 0;
     // (the map's visited stars: the pilot's records; a save from before they were kept is filled in from what it knows: the charted
@@ -945,6 +947,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     sc.station = best;
     if (session.target === 'station') session.target = old.id; else if (session.target === best.id) session.target = 'station';
     if (sh.dock && !sh.dockBase) sh.dock = null;
+    sh.queue = null; // (the line is a station's own)
   }
   /** Once a career: word of Mavis 1102, the painted red giant (authored.js), bookmarked on the galaxy map, with where it is. */
   function markMavis() {
@@ -3495,10 +3498,25 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     session.trigP = P; session.trigS = S;
   }
 
+  /** The pads a visitor is on or wants soon, at the scene's station (every pad is a guest pad: this is all that stands between you and one). */
+  const padsTaken = (sc) => (sc.station ? busyPads(padKey(sc), padLoadOf(sc.station), padTime(sc), HOLD_S) : []);
   /** The station's traffic, and what its control says to it while you're near enough to hear. */
   function traffic() {
     const sc = session.scene;
-    session.traffic = trafficAt(sc, sc.t).filter((n) => !session.diverted.has(n.k));
+    // the pad you hold is yours: no visitor is given it (and a pad you're docked on is yours until you launch)
+    const sh0 = session.ship, held = sh0 && sc.station ? padHeld(sh0) : null;
+    session.traffic = trafficAt(sc, sc.t, held).filter((n) => !session.diverted.has(n.k));
+    // ships landing and lifting give way to you: one that would pass within SAFE_M of you in the hangar or the slot is eased aside
+    if (sc.station && flying !== 'walk') {
+      const me = W(session[flying] || sh0).p, SAFE_M = 90;
+      for (const n of session.traffic) {
+        if (n.phase !== 'approach' && n.phase !== 'out') continue;
+        const d = v3.sub(n.p, me), L = v3.len(d) * 1000;
+        if (L < SAFE_M) n.p = v3.add(me, v3.mul(L < 1e-3 ? n.u : v3.norm(d), SAFE_M / 1000));
+      }
+    }
+    // the line for a pad: your turn comes, or your clearance lapses
+    { const r = padStep(sc, sh0); if (r) { comm(sc.station.name, r.text.replace(/^[^:]+: /, '')); if (r.kind === 'granted') { sound.play('beep', { k: 1 }); say(r.text, 4); } else if (r.kind === 'expired') say(r.text, 4); } }
     session.scShips = supercruiseAt(sc, sc.mt, session.systemId); // ships crossing the system in supercruise, on their own errands
     // an aerostat's own, down to its pads and away (one given your pad, before it's left, goes elsewhere)
     for (const sp of aerostatsOf(sc)) {
@@ -4198,7 +4216,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (session.ap) o.prompts.push(`${K('Y', 'ship.dock')} OR TAKE THE STICK: FLY IT YOURSELF`);
       else if (c.dock && c.mode === 'normal' && c.apOff && profile.dockComputer !== false) o.prompts.push(`${K('Y', 'ship.dockpc')} DOCKING COMPUTER: TAKE ME IN`);
       else if (c.dock && c.mode === 'normal') o.prompts.push(`${K('Y', 'ship.dockpc')} DOCKING COMPUTER: ${profile.dockComputer !== false ? 'ON (WITHIN 8 KM)' : 'OFF'}`);
-      if (c.mode === 'normal' && !session.ap && !c.dock && !c.dockBase && ((st && v3.len(v3.sub(cw, st.c)) < 8) || c.fr.kind === 'station' || near)) o.prompts.push(`${K('B', 'ship.dock')} REQUEST DOCKING`);
+      { const ql = queueLine(c), left = clearanceLeft(sc, c); if (ql) o.prompts.push(`${ql}: HOLD OUTSIDE THE SLOT`); else if (left != null && left < 180) o.prompts.push(`CLEARANCE FOR PAD ${c.dock} LAPSES IN ${Math.ceil(left)} S`); }
+      if (c.mode === 'normal' && !session.ap && !c.dock && !c.queue && !c.dockBase && ((st && v3.len(v3.sub(cw, st.c)) < 8) || c.fr.kind === 'station' || near)) o.prompts.push(`${K('B', 'ship.dock')} REQUEST DOCKING`);
       let lined = false;
       if (c.jcharge != null) o.prompts.push(`${K('J', 'ship.sc')} CANCEL THE JUMP`);
       else if (c.jumpTo && (c.mode === 'normal' || c.mode === 'super')) {
@@ -4353,7 +4372,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     applyShip(c);
     // on the pad the old ship had, if the new one fits it; else on one it does
     placeOnPad(session.scene, c, old.dock || 1);
-    if (!fitsOwnPad(c)) placeOnPad(session.scene, c, (padFor(session.scene, c, padsBusy(session.systemId, session.scene.t)) || PADS[0]).n);
+    if (!fitsOwnPad(c)) placeOnPad(session.scene, c, (padFor(session.scene, c, padsTaken(session.scene)) || PADS[0]).n);
     Object.assign(c, { fuel: profile.fuel, hull: profile.hull, shield: 1, cap: 1, lastHit: -99, pips: [4, 4, 4] });
     session.ship = c; session.route = null; session.views.ship = 'bridge';
     session.at = portAt();
@@ -6182,7 +6201,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         { const q = (session.pois || []).find((x) => x.kind === 'relic' && v3.len(v3.sub(x.p, W(c).p)) < 50); if (q) { const nm = relicLabel(q.relic, relicKnown(profile, session.systemId, q.relic.id)); say(`${nm}: no docking facilities, no port to call`, 4); comm(nm, 'Nothing answers. Essential power only: a beacon, and no one to clear you.'); return; } }
         if (wantedHere()) { const w = profile.wanted[session.systemId]; say(`Docking denied: there is a bounty of ${w.fine.toLocaleString('en-US')} cr on you here`, 4); comm(sc.station ? sc.station.name : 'Authority', 'Docking denied. Leave the system or face the patrols.'); return; }
         c.apOff = false;
-        const r = requestDocking(sc, c, padsBusy(session.systemId, sc.t), (ap) => spirePadsTaken(session.systemId, sc.t, ap)); // (a pad no ship is on or coming down to: one due later goes elsewhere)
+        const r = requestDocking(sc, c, [], (ap) => spirePadsTaken(session.systemId, sc.t, ap)); // (a pad no ship is on or coming down to: one due later goes elsewhere)
         say(r, 4);
         const who = baseNear(sc, c), sp = aerostatNear(sc, c, 8), atSpire = sp && r.startsWith(sp.name);
         comm(atSpire ? sp.name : who ? who.name : sc.station ? sc.station.name : 'you', r.replace(/^[^:]+: /, ''));

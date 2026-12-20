@@ -5,7 +5,7 @@
 // for culling; null to draw both sides), c (color), kind: 'ext' (lit by the
 // star), 'int' (lit by the hangar), 'lamp' (lights itself), plus a tag the
 // renderer animates by: 'slotL', 'slotR', 'chase', 'pad' }. Pure: no DOM.
-import { STATION, PADS, PARKED } from './world3d.js';
+import { STATION, PADS } from './world3d.js';
 import { GLYPHS } from '../render/gfx.js';
 import { TEX_M, TEX_BASE } from './stationtex.js';
 import { PYLON } from './stationtypes.js';
@@ -226,13 +226,7 @@ export function stationMesh(type = 'drum') {
         out.push({ pts: [P(x0 - cell, y0, 0.22), P(x0, y0, 0.22), P(x0, y0 - cell, 0.22), P(x0 - cell, y0 - cell, 0.22)], n: U, c: di === 0 ? [255, 200, 90] : [230, 230, 220], kind: 'int' });
       }
     });
-    // someone else's ship on it, sitting on its face
-    if (PARKED.includes(pad.n)) {
-      const vis = [], V = { len: pad.len * 0.62, wid: pad.wid * 0.55 };
-      visitor(vis, [0, 0, 4 + V.len * 0.09], pad.n, V);
-      const to = (q) => P(q[0], q[1], q[2]), dir = (v) => [v[0], T[1] * v[1] + U[1] * v[2], T[2] * v[1] + U[2] * v[2]];
-      for (const q of vis) out.push({ ...q, pts: q.pts.map(to), n: q.n ? dir(q.n) : q.n });
-    }
+    // (the ships on the pads are the pad board's: traffic.js flies them in and parks them, padboard.js)
   }
   // what's inside the drum shows only from inside it, or through the slot
   const inner = (pt) => pt[0] < xf - 0.5 && pt[0] > hg.x[0] - 1 && Math.max(Math.abs(pt[1]), Math.abs(pt[2]), (Math.abs(pt[1]) + Math.abs(pt[2])) * Math.SQRT1_2) <= hg.A / Math.cos(Math.PI / 8) + 1;

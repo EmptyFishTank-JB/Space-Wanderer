@@ -33,7 +33,9 @@ import { frontAngleFor, beetleWheelRadius } from './beetle-suspension.js';
 import { inWorld, pointInWorld } from './beetle-scale.js';
 import { padState, stationPad, DOCK_TOL, deg } from './padview.js';
 import { hasRocks, rockMeters, rockBlock, rockGlance, rockRide, rockTilt } from './rockdrive.js';
-import { v3, rotate, relief, wetAt, nearestSurface, stationFrame, stationClear, inHangar, solid, PADS, PARKED, GUEST, STATION, FACES, octR, faceOf, padFrame, overPad, sizeOf, fitsPad, PAD_SIZES, SIZE_RANK, boulderTop } from './world3d.js';
+import { hash, strHash } from '../render/gfx.js';
+import { padKey, padLoadOf, padTime, busyPads, occupied, queueStatus, waitersAhead, HOLD_S, CLEAR_S } from './padboard.js';
+import { v3, rotate, relief, wetAt, nearestSurface, stationFrame, stationClear, inHangar, solid, PADS, STATION, FACES, octR, faceOf, padFrame, overPad, sizeOf, fitsPad, PAD_SIZES, SIZE_RANK, boulderTop } from './world3d.js';
 /** A craft's size class (the pads it can use), from its hull's footprint. */
 export const craftSize = (c) => sizeOf(c.spec.box[0] * 2, c.spec.box[1] * 2);
 
@@ -299,7 +301,7 @@ export function flyStep(scene, c, input, dt) {
   }
   // docked or landed, only a deliberate launch takes it up: the throttle and the thrusters do nothing there
   if (c.mode === 'docked') {
-    if (input.launch) { c.mode = 'normal'; c.v = v3.mul(c.u, 0.012); c.dock = null; // (up off the pad: its own up, whichever face it's on)
+    if (input.launch) { c.mode = 'normal'; c.v = v3.mul(c.u, 0.012); if (c.dock && scene.station) c.padRel = { pad: c.dock, from: c.dockT, until: padTime(scene) }; c.dock = null; // (up off the pad: its own up, whichever face it's on)
       say(c, 'Launching: up off the pad, then out through the slot', 4); }
     else return;
   }
@@ -815,19 +817,32 @@ export function inStation(scene, c) {
 }
 /** How far a craft reaches from its middle along a direction d (station terms), by its hull (an ellipsoid in its box): f, r, u its axes there. */
 const reachOf = (c, f, r, u) => { const [hl, hw, hh] = c.spec.box; return (d) => Math.hypot(hl * v3.dot(f, d), hw * v3.dot(r, d), hh * v3.dot(u, d)); };
-/** Whether a craft (center q, its reach) is into a ship parked on its pad (each one solid, in its pad's own frame). */
-const parkedHit = (q, sup) => PARKED.some((n) => {
-  const p = PADS.find((x) => x.n === n), F = padFrame(p), rel = v3.sub(q, p.c), V = visitorSize(p);
-  return Math.abs(rel[0]) < V.len / 2 + sup(F.x) && Math.abs(v3.dot(rel, F.t)) < V.wid / 2 + sup(F.t) && v3.dot(rel, F.up) < V.top + sup(F.up);
-});
-/** The ship parked on a pad, by the pad's size: its length, width, and how high it stands (m). */
-export const visitorSize = (p) => ({ len: p.len * 0.62, wid: p.wid * 0.55, top: 10 + p.len * 0.12 });
-
+/**
+ * The pads a ship has or has had, as the pad board (padboard.js skipped) takes them: the one it's cleared for or sits on
+ * (no visitor is given it), and the one it launched from (a visitor that would have been on it by then isn't).
+ */
+export const padHeld = (c) => {
+  const out = [];
+  if (c.dock && !c.dockBase) out.push({ pad: c.dock, from: c.dockT, until: Infinity });
+  if (c.padRel) out.push(c.padRel);
+  return out.length ? out : null;
+};
+/**
+ * Whether a craft (center q, its reach) is into a ship sitting on its pad (each one solid, in its pad's own frame, by its own
+ * size). The ships on the pads are the pad board's (padboard.js), at the scene's time.
+ */
+const parkedHit = (scene, q, sup, c) => {
+  const st = scene.station;
+  return !!st && occupied(padKey(scene, st), padLoadOf(st), padTime(scene), padHeld(c)).some(({ pad, cls }) => {
+    const p = PADS[pad - 1], F = padFrame(p), rel = v3.sub(q, p.c), V = { len: cls.len, wid: cls.wid, top: cls.hgt + 3 };
+    return Math.abs(rel[0]) < V.len / 2 + sup(F.x) && Math.abs(v3.dot(rel, F.t)) < V.wid / 2 + sup(F.t) && v3.dot(rel, F.up) < V.top + sup(F.up);
+  });
+};
 /** Whether a craft (in the station's frame) is clear of the walls and the ships parked on their pads. */
 function clearInside(scene, c) {
   const { q, e, sup } = inStation(scene, c);
   if (!stationClear(q, e, scene.station.type, sup)) return false;
-  return !parkedHit(q, sup);
+  return !parkedHit(scene, q, sup, c);
 }
 /**
  * Inside the station, touching a wall: slide along it. Whatever part of the move along the station's axes
@@ -882,7 +897,7 @@ function stationContact(scene, c, prev) {
   if (c.fr.kind !== 'station' && v3.len(v3.sub(toWorld(scene, c.fr, c.p), st.c)) > Math.max(2.5, stationReach(st) + 0.3)) return;
   const { q, e, sup } = inStation(scene, c);
   // the ships parked on their pads are solid too
-  const parked = c.fr.kind === 'station' && parkedHit(q, sup);
+  const parked = c.fr.kind === 'station' && parkedHit(scene, q, sup, c);
   if (!stationClear(q, e, st.type, sup) || parked) {
     if (c.fr.kind === 'station') return slideInside(scene, c, prev);
     // struck the hull or the slot's frame: back off, bounce, a jolt
@@ -1208,25 +1223,81 @@ export function requestDocking(scene, c, busy = [], spireBusy = []) {
   if (c.mode !== 'normal') return 'Drop to normal space first';
   const W = toWorld(scene, c.fr, c.p);
   if (v3.len(v3.sub(W, st.c)) > 8 && c.fr.kind !== 'station') return `Too far from ${st.name}: come within 8 km`;
-  const size = craftSize(c);
+  const size = craftSize(c), key = padKey(scene, st), load = padLoadOf(st), T = padTime(scene);
   if (c.dock) {
     // a clearance kept from before (another ship's, or one given before the pads had sizes) that this ship doesn't fit:
     // asked for again
     const held = PADS.find((p) => p.n === c.dock);
     if (held && fitsPad(size, held)) return `Already cleared for pad ${c.dock}, ${PAD_SIZES[held.size].name}`;
-    c.dock = null;
+    c.dock = null; c.clearUntil = null;
   }
-  const pad = padFor(scene, c, busy);
-  if (!pad) return `${st.name}: no ${PAD_SIZES[size].name} pad free. Hold off the slot and ask again`;
-  c.dock = pad.n;
+  // in the line already: your turn comes as the pads in front of you free, one at a time (padStep gives it to you)
+  if (c.queue && c.queue.size === size) {
+    const q = queueStatus(key, load, c.queue, T);
+    if (!q.pad) return queueText(st, c, q);
+    return grantPad(scene, c, st, q.pad);
+  }
+  c.queue = null;
+  // every pad is a guest pad: any face, whichever your size fits and no ship has or wants soon
+  const pad = padFor(scene, c, [...busy, ...busyPads(key, load, T, HOLD_S)]);
+  if (!pad) {
+    c.queue = { size, since: T, ahead: waitersAhead(key, load, size, T) };
+    return queueText(st, c, queueStatus(key, load, c.queue, T));
+  }
+  return grantPad(scene, c, st, pad.n);
+}
+/** Gives the craft a pad, for CLEAR_S seconds to be on it. */
+function grantPad(scene, c, st, n) {
+  const pad = PADS[n - 1];
+  c.dock = n; c.queue = null; c.dockT = padTime(scene); c.clearUntil = c.dockT + CLEAR_S;
   return `${st.name}: cleared for pad ${c.dock}, ${PAD_SIZES[pad.size].name}. Roll to the slot's turn and fly in`;
 }
-/** The pad a station gives a craft: the smallest size it fits, of those free (busy: pad numbers taken); null if none. */
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+/** What the station says to a ship in its line, and what the HUD shows: { n (their place), wait (s, or null) }. */
+function queueText(st, c, q) {
+  c.queue.n = q.n; c.queue.wait = q.wait;
+  return `${st.name}: no pad free for a ${PAD_SIZES[c.queue.size].name} ship, you're number ${q.n} in the queue, hold outside the slot${q.wait != null ? `. About ${mmss(q.wait)} to wait` : ''}`;
+}
+/** The HUD's line for a ship in the line, or null. */
+export const queueLine = (c) => (c.queue && c.queue.n ? `QUEUE ${c.queue.n} · ${PAD_SIZES[c.queue.size].name.toUpperCase()} PAD · ${c.queue.wait != null ? `EST. WAIT ${mmss(c.queue.wait)}` : 'WAIT UNKNOWN'}` : null);
+/** The HUD's line for a clearance that runs out (s left), or null. */
+export const clearanceLeft = (scene, c) => (c.dock && c.clearUntil != null && c.mode === 'normal' ? Math.max(0, c.clearUntil - padTime(scene)) : null);
+/**
+ * Once a frame: a ship in the line is given the pad whose turn it is (returns { kind: 'granted', text, pad }), and a
+ * clearance that wasn't used within CLEAR_S lapses ({ kind: 'expired', text }); a ship that has left the station's
+ * neighborhood leaves the line. null when nothing happened.
+ */
+export function padStep(scene, c) {
+  const st = scene.station;
+  if (!st || c.kind !== 'ship') return null;
+  const T = padTime(scene);
+  if (c.mode === 'docked') { c.queue = null; c.clearUntil = null; return null; }
+  if (c.queue) {
+    if (c.fr.kind !== 'station' && v3.len(v3.sub(toWorld(scene, c.fr, c.p), st.c)) > 12) { c.queue = null; return { kind: 'left', text: `${st.name}: you've left the queue` }; }
+    const q = queueStatus(padKey(scene, st), padLoadOf(st), c.queue, T);
+    if (q.pad) { const text = grantPad(scene, c, st, q.pad); return { kind: 'granted', text, pad: c.dock }; }
+    c.queue.n = q.n; c.queue.wait = q.wait;
+    return null;
+  }
+  if (c.dock && c.clearUntil != null && T > c.clearUntil) {
+    const n = c.dock; c.dock = null; c.clearUntil = null; c.ap = null;
+    return { kind: 'expired', text: `${st.name}: your clearance for pad ${n} has lapsed. Request docking again` };
+  }
+  return null;
+}
+/**
+ * The pad a station gives a craft: the smallest size it fits, of those free (busy: pad numbers taken); null if none. Of the
+ * smallest, the quickest to reach (from the mouth of the tunnel, and the less it asks you to roll from the slot's up),
+ * one of the three best by the minute, so the faces are shared out rather than the floor's always going first.
+ */
 export function padFor(scene, c, busy = []) {
-  const size = craftSize(c), free = PADS.filter((p) => GUEST.includes(p.n) && !busy.includes(p.n) && fitsPad(size, p));
+  const size = craftSize(c), free = PADS.filter((p) => !busy.includes(p.n) && fitsPad(size, p));
   if (!free.length) return null;
   const least = Math.min(...free.map((p) => SIZE_RANK[p.size])), pick = free.filter((p) => SIZE_RANK[p.size] === least);
-  return pick[Math.floor(((scene.t || 0) * 7.3) % pick.length)];
+  const cost = (p) => Math.hypot(STATION.hangar.x[1] - p.c[0], STATION.hangar.A) + 160 * Math.acos(Math.max(-1, Math.min(1, p.up[2]))) / Math.PI;
+  pick.sort((a, b) => cost(a) - cost(b) || a.n - b.n);
+  const k = Math.min(3, pick.length), h = strHash(`${scene.sys ? scene.sys.id : ''}:pick:${Math.floor((scene.t || 0) / 60)}:${c.type || ''}`);
+  return pick[Math.floor(hash(h, 1) * k)];
 }
 /** Whether a craft fits the pad it's cleared for (or sits on); true with none. */
 export const fitsOwnPad = (c) => { const p = c.dock && PADS.find((q) => q.n === c.dock); return !p || fitsPad(craftSize(c), p); };
