@@ -6,6 +6,7 @@
 // nothing to step and nothing to save, no two ships share a pad, and the pads you're cleared for are yours. Pure: no DOM.
 import { v3, stationFrame, fromStation, PADS } from './world3d.js';
 import { hash, strHash } from '../render/gfx.js';
+import { visitLift } from './bays.js';
 import { CLASSES, ADJ, NOUN, SLOT, T_SC, T_APP, T_OUT, T_CH, T_AWAY, DEFAULT_LOAD, visitOn, visitsAt as boardVisits, busyPads, padKey, padLoadOf, padTime } from './padboard.js';
 
 export { CLASSES };
@@ -51,7 +52,7 @@ export function trafficAt(scene, t, held = null) {
     // the pad, whichever face of the hangar it's on: sitting on it, and hovering 120 m off it, along its up
     const pad = PADS.find((p) => p.n === v.pad), U = pad.up, off = (h) => v3.add(pad.c, v3.mul(U, h));
     const sit = off(v.cls.hgt / 2 + 2), hover = off(120);
-    const o = { ...v, sc: false, flash: 0, thrust: 0.4 };
+    const o = { ...v, sc: false, flash: 0, thrust: 0.4, lift: visitLift(v, T, pad.size) }; // (its pad's lift, bays.js: down in its bay for most of the stay)
     let local = null, face = [-1, 0, 0], up = [0, 0, 1];
     const tilt = (k) => v3.norm(v3.add(v3.mul([0, 0, 1], 1 - k), v3.mul(U, k))); // rolling from the slot's up to the pad's
     if (T < v.t.app) {
@@ -68,7 +69,7 @@ export function trafficAt(scene, t, held = null) {
       up = tilt(ease(Math.max(0, Math.min(1, (u - 0.62) / 0.23))));
       o.status = `on approach, pad ${v.pad}`;
     } else if (T < v.t.out) {
-      o.phase = 'docked'; o.thrust = 0; local = sit; up = U;
+      o.phase = 'docked'; o.thrust = 0; local = off(v.cls.hgt / 2 + 2 - o.lift.depth); up = U;
       o.status = `docked, pad ${v.pad}`;
     } else if (T < v.t.charge) {
       const u = (T - v.t.out) / T_OUT;

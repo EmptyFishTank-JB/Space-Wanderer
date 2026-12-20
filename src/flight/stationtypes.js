@@ -31,19 +31,19 @@ export const STATION_TYPES = {
   },
   spire: {
     name: 'Spire station', text: 'A long spine run back from the drum, three towers of decks along it and a crown of antennas at its end. Corridors for days.',
-    reach: 4.6, solids: [{ k: 'cyl', x0: -4300, x1: -550, r: 260 }, ...[0, 1, 2].map((i) => { const a = Math.PI / 2 + (i * Math.PI * 2) / 3; return { k: 'cap', a: at(a, 250, -2400), b: at(a, 1500, -2400), r: 300 }; }), { k: 'torus', x: -4300, R: 700, r: 60 }],
+    reach: 4.95, solids: [{ k: 'cyl', x0: -4300, x1: -550, r: 260 }, ...[0, 1, 2].map((i) => { const a = Math.PI / 2 + (i * Math.PI * 2) / 3; return { k: 'cap', a: at(a, 250, -2400), b: at(a, 1500, -2400), r: 300 }; }), { k: 'torus', x: -4300, R: 700, r: 60 }],
   },
   orb: {
     name: 'Refinery orb', text: 'The drum set in the face of a great sphere of tanks and refineries, a trench of lights round its middle.',
-    reach: 3.1, solids: [{ k: 'sphere', c: [-1300, 0, 0], r: 1700 }],
+    reach: 3.5, solids: [{ k: 'sphere', c: [-1300, 0, 0], r: 1700 }],
   },
   cylinder: {
     name: 'Habitat cylinder', text: 'A long cylinder behind the drum, turning with it: inside, fields and towns on its curving floor, sunlight down its window strips.',
-    reach: 5.9, solids: [{ k: 'cyl', x0: -5600, x1: -550, r: 1300 }],
+    reach: 6.3, solids: [{ k: 'cyl', x0: -5600, x1: -550, r: 1300 }],
   },
   rock: {
     name: 'Asteroid base', text: 'An asteroid hollowed out, the drum sunk into its face. Miners\' stations, mostly, out where the rock is.',
-    reach: 3.6, solids: [{ k: 'ell', c: [-1600, 0, 0], r: [1750, 1850, 1700] }],
+    reach: 4.0, solids: [{ k: 'ell', c: [-1600, 0, 0], r: [1750, 1850, 1700] }],
   },
   patchwork: {
     name: 'Patchwork station', text: 'Old hulls, tanks and cabins welded on round the drum by whoever needed the room, a dish on a mast, warm lights in the windows.',
@@ -51,6 +51,23 @@ export const STATION_TYPES = {
       { k: 'cap', a: [-200, -150, -880], b: [-200, -150, -1300], r: 170 }, { k: 'cap', a: [-700, 0, 0], b: [-1500, 0, 0], r: 120 }],
   },
 };
+/**
+ * What each kind builds round the drum was laid out for the old drum (1100 m long, its back face at x = -550). The drum is now 1800 m long (drum2),
+ * its back face at -900: everything built round it moves back with it, 350 m (the mesh's extras by the same amount, models.js).
+ */
+export const EXTRAS_DX = -350; // (so each kind's reach below grew by it where its structure reaches back)
+const shifted = (s) => {
+  const d = EXTRAS_DX;
+  switch (s.k) {
+    case 'torus': return { ...s, x: s.x + d };
+    case 'cyl': return { ...s, x0: s.x0 + d, x1: s.x1 + d };
+    case 'sphere': case 'ell': return { ...s, c: [s.c[0] + d, s.c[1], s.c[2]] };
+    case 'box': return { ...s, min: [s.min[0] + d, s.min[1], s.min[2]], max: [s.max[0] + d, s.max[1], s.max[2]] };
+    case 'cap': return { ...s, a: [s.a[0] + d, s.a[1], s.a[2]], b: [s.b[0] + d, s.b[1], s.b[2]] };
+    default: return s;
+  }
+};
+for (const T of Object.values(STATION_TYPES)) T.solids = T.solids.map(shifted);
 export const STATION_TYPE_IDS = Object.keys(STATION_TYPES);
 
 /** A station's kind, from its id: frontier outposts mostly asteroid bases and patchwork, the rest any kind. */

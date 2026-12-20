@@ -29,6 +29,7 @@ import { NEAR } from '../walk/raster.js';
 import { faunaFade, SPECIES, KNOCKBELL } from './fauna.js';
 import { skinEntry, gpuSkinEntry, skinLod, writeSkin, packSkin, skinAt, skinFloats, SKIN } from './gpu-skin.js';
 import { beastMesh } from './gpu-last.js';
+import { stationParts } from './drumhd.js';
 import { hdMeshOf } from '../models/index.js'; // (the Blender-built models: ?models=hd, the default; the hand-coded meshes below stay as the fallback)
 
 // ───────── what the processor and the card share ─────────
@@ -162,7 +163,7 @@ function writeRecord(p, o, out, off, group) {
   const uv = p.uvs || p.uv;
   if (tex && uv) {
     if (typeof tex === 'string') { const L = o.stationTex[tex]; texIdx = o.atlas.addSet(L); levels = L.length; }
-    else if (ext && tex.mips && tex.mips.length > 1) { texIdx = o.atlas.addSet(tex.mips); levels = tex.mips.length; } // (a built hull's atlas and its smaller copies: the card picks the level per pixel)
+    else if ((ext || p.kind === 'int') && tex.mips && tex.mips.length > 1) { texIdx = o.atlas.addSet(tex.mips); levels = tex.mips.length; } // (a built hull's atlas and its smaller copies: the card picks the level per pixel)
     else if ((ext || p.kind === 'shield')) texIdx = o.atlas.add(tex);
   }
   const vn = p.vn;
@@ -240,7 +241,7 @@ export const recordAt = (i) => { const per = Math.floor(ROW / PT); return (Math.
  */
 export class ModelStore {
   constructor(cap = 288) {
-    this.atlas = new TexAtlas(); this.meshes = new Map(); this.cap = cap; this.stamp = 0;
+    this.atlas = new TexAtlas(4096); this.meshes = new Map(); this.cap = cap; this.stamp = 0; // (4096: the built drum's hull atlas is 2048 square, and its mips beside it)
     this.bakes = 0; this.ids = new WeakMap(); this.nextId = 1;
     this.env = { atlas: this.atlas, stationTex: null };
   }
@@ -286,6 +287,8 @@ export class ModelStore {
 /** The mesh a model draws and its label, as model() chooses (hull3d's survey ship, models.js's, the built hulls'); null where it draws nothing. */
 export function meshOf(m, M, v) {
   const mm = m.mesh;
+  if (m.polys) return { label: m.polysLabel || 'polys', src: m.polys, kind: 'poly', unique: true }; // (a model that brings its own polygons: the pad lifts, hatches and bays, bays.js)
+  if (m.polys) return { label: m.polysLabel || 'polys', src: m.polys, kind: 'poly', unique: true }; // (a model that brings its own polygons: the pad lifts, hatches and bays, bays.js)
   const hd = hdMeshOf(m, v, M); // (a model built in Blender for this one, once loaded and with the gate on: src/models/; null draws the hand-coded one)
   if (hd) return hd;
   if (mm === 'ship') return M.shipModel() ? { label: 'ship', src: M.shipModel(), kind: 'ship' } : null;
@@ -525,8 +528,12 @@ export function planScene(store, o, env) {
   const TS = o.track ? store.trackFor(o.track.key) : (store.endTrack(), null); // (a race's track: its pieces' meshes are the track store's, kept for the race)
   for (const st of env.stations || []) {
     const I = stationInstance(st, o);
-    if (I) items.push({ I, entry: store.mesh(`station:${st.type}`, env.M.stationMesh(st.type)) });
-    else cpuStations.push(st); // (a speck: drawn as ever)
+    if (!I) { cpuStations.push(st); continue; } // (a speck: drawn as ever)
+    // the built drum (Blender: src/models/hd/drum*.js, drumhd.js) in the LOD its size in the picture asks for, a dithered crossfade between two where it is changing, and the hangar near the slot;
+    // until it has loaded (or with ?models=classic) the hand-coded one
+    const parts = stationParts(st.type, I.dm, view.FOCAL, st.id || st.type, I.front, I.inside);
+    if (!parts) { items.push({ I, entry: store.mesh(`station:${st.type}`, env.M.stationMesh(st.type)) }); continue; }
+    for (const q of parts) items.push({ I: q.t !== undefined ? { ...I, dither: q.fine ? q.t : -q.t } : I, entry: store.mesh(q.label, q.src, q.kind), blend: q.t !== undefined && !q.fine });
   }
   for (const m of env.models || []) {
     const I = modelInstance(m, o, env);

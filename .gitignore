@@ -5,3 +5,4 @@ terrarium-backup-*.json
 electron/node_modules
 electron/dist/
 electron/stage/
+__pycache__/

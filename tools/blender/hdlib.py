@@ -472,8 +472,9 @@ def bake_lod(B, res, ctx, work):
         idxs.append(tri_idx)
     area = 0.5 * np.linalg.norm(np.cross(pos[:, 1] - pos[:, 0], pos[:, 2] - pos[:, 0]), axis=1).sum()
     texM = float(math.sqrt(area / max(1, filled.sum())))      # meters a texel covers, on average
+    # (a station's LOD has more than 65,535 vertices: its indices are 32 bit and the manifest says so: idx32)
     return {
-        'texM': texM, 'res': res, 'tris': nT, 'verts': verts, 'idx': np.array(idxs, np.uint16), 'mat': matid.astype(np.uint8), 'part': part.astype(np.uint8),
+        'texM': texM, 'res': res, 'tris': nT, 'verts': verts, 'idx': np.array(idxs, np.uint32 if len(verts) > 65535 else np.uint16), 'mat': matid.astype(np.uint8), 'part': part.astype(np.uint8),
         'color': np.clip(np.round(avg), 0, 255).astype(np.uint8), 'palette': np.clip(np.round(pal), 0, 255).astype(np.uint8),
         'atlas': idx.astype(np.uint8), 'ob': ob, 'ao': ao, 'qimg': qimg, 'fill': fill_idx,
     }
@@ -525,7 +526,7 @@ def run(module_name, out_dir):
     bin_all, lods_meta = b'', []
     for data, off, L in blobs:
         base = len(bin_all)
-        lods_meta.append({'tris': L['tris'], 'verts': len(L['verts']), 'atlas': L['res'], 'texM': round(L['texM'], 4), 'bytes': [base, len(data)],
+        lods_meta.append({'tris': L['tris'], 'verts': len(L['verts']), 'idx32': bool(L['idx'].dtype == np.uint32), 'atlas': L['res'], 'texM': round(L['texM'], 4), 'bytes': [base, len(data)],
                           'sections': {k: [base + o[0], o[1]] for k, o in off.items()}})
         bin_all += data
     manifest = {

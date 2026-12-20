@@ -90,7 +90,7 @@ function castTris(m) {
     if (!t) { t = shadowTriangles(m.craft, m.skid >= 0.5); t.size = Math.max(5, ...t.flat().map((p) => Math.hypot(p[0], p[1], p[2]))); castVehicle.set(ck, t); }
     return t;
   }
-  const mesh = isSpeedMesh(m) ? speedMeshOf(m) : m.mesh === 'ship' ? shipModel() : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : shipTypeMesh(m.mesh, m.fit);
+  const mesh = m.polys ? m.polys : isSpeedMesh(m) ? speedMeshOf(m) : m.mesh === 'ship' ? shipModel() : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : shipTypeMesh(m.mesh, m.fit);
   if (!mesh) return null;
   let t = castCache.get(mesh);
   if (t) return t;
@@ -134,7 +134,7 @@ export function exhaustsOf(m) {
   if (m.mesh === 'speeder' && m.craft && isVehicle(m.craft)) return vehicleExhausts(m.craft, m.swivel || null); // (its nozzles, where its pivots have them now)
   const HB = hullOf(m.mesh === 'npc' && m.cls ? m.cls.id : m.mesh);
   if (HB && HB.exhausts) return HB.exhausts(m.pose || {});
-  const mesh = isSpeedMesh(m) ? speedMeshOf(m) : m.mesh === 'ship' ? shipModel() : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? null : m.mesh === 'npc' ? npcMesh(m.cls) : shipTypeMesh(m.mesh);
+  const mesh = m.polys ? m.polys : isSpeedMesh(m) ? speedMeshOf(m) : m.mesh === 'ship' ? shipModel() : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? null : m.mesh === 'npc' ? npcMesh(m.cls) : shipTypeMesh(m.mesh);
   if (!mesh) return [];
   let ex = exCache.get(mesh);
   if (ex) return ex;
@@ -348,7 +348,7 @@ function glowNodes(sp, frame) {
 
 /** A model's mesh (the polygons of its kind, in its own axes). */
 export function modelMeshOf(m) {
-  return isSpeedMesh(m) ? speedMeshOf(m) : m.mesh === 'wpbeacon' ? wpBeaconMesh() : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'oceanbase' ? oceanStationMesh(m.lod || 0) : m.mesh === 'bastion' ? bastionMesh(m.doorK || 0, m.size || 'outpost', m.style || 'spire') : m.mesh === 'satellite' ? satelliteMesh() : m.mesh === 'charon' ? charonMesh() : m.mesh === 'fauna' ? faunaMesh(m.sp, m.frame) : m.mesh === 'aerostat' ? AERO_KINDS[m.kind].mesh() : m.mesh === 'aerotube' ? AERO_KINDS[m.kind].tube(m.padN, m.k) : m.mesh === 'settler' ? settlerMesh(m.suit, m.frame) : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh, m.fit) || markerMesh();
+  return m.polys ? m.polys : isSpeedMesh(m) ? speedMeshOf(m) : m.mesh === 'wpbeacon' ? wpBeaconMesh() : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'oceanbase' ? oceanStationMesh(m.lod || 0) : m.mesh === 'bastion' ? bastionMesh(m.doorK || 0, m.size || 'outpost', m.style || 'spire') : m.mesh === 'satellite' ? satelliteMesh() : m.mesh === 'charon' ? charonMesh() : m.mesh === 'fauna' ? faunaMesh(m.sp, m.frame) : m.mesh === 'aerostat' ? AERO_KINDS[m.kind].mesh() : m.mesh === 'aerotube' ? AERO_KINDS[m.kind].tube(m.padN, m.k) : m.mesh === 'settler' ? settlerMesh(m.suit, m.frame) : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh, m.fit) || markerMesh();
 }
 /** A model's lamp polygon, lit as it is at t (s): the thrust by the burn, a glow breathing, a sparkle, a nav light or beacon easing on and off (softOn), the rest steady. */
 export function modelLamp(p, m, t) {

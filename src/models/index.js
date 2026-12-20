@@ -8,6 +8,12 @@ import { decodeModel, bytesOfBase64, lodFor, lodPlan, polysOf } from './hdm.js';
 export const HD_MODULES = {
   courser: () => import('./hd/courser.js'),
   'control-tower': () => import('./hd/control-tower.js'),
+  // the drum station (drum2, tools/blender/models/drum*.py): the hull (3 LODs), the hangar, and a bay for each pad class
+  drum: () => import('./hd/drum.js'),
+  'drum-hangar': () => import('./hd/drum-hangar.js'),
+  'drum-bay-s': () => import('./hd/drum-bay-s.js'),
+  'drum-bay-m': () => import('./hd/drum-bay-m.js'),
+  'drum-bay-l': () => import('./hd/drum-bay-l.js'),
 };
 /** The ship types (shiptypes.js ids, models.js mesh names) that have a built model. */
 export const HD_SHIPS = ['courser'];
@@ -17,7 +23,7 @@ const pxOf = (len, v) => (len * v.focal) / Math.max(1, v.dm);
 const lodMem = new Map(); // key -> { px, at }: the size each model's last plan worked from (hysteresis); forgotten when not asked for a while
 let lodTick = 0;
 /** The plan for a model (a key to remember its size by: its id, else none) at a size, with the memory kept. */
-function planFor(model, px, key) {
+export function planFor(model, px, key) {
   lodTick++;
   const mem = key != null ? lodMem.get(key) : null, p = lodPlan(model, px, mem ? mem.px : null);
   if (key != null) {
