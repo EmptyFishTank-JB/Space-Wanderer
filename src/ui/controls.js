@@ -142,6 +142,7 @@ export const ACTIONS = [
   ['menu.up', 'menu', 'Up', k(B.UP)], ['menu.down', 'menu', 'Down', k(B.DOWN)], ['menu.left', 'menu', 'Left', k(B.LEFT)], ['menu.right', 'menu', 'Right', k(B.RIGHT)],
   ['menu.choose', 'menu', 'Choose', k(B.A)], ['menu.back', 'menu', 'Back', k(B.B)], ['menu.tabNext', 'menu', 'Next tab', k(B.RB)], ['menu.tabPrev', 'menu', 'Previous tab', k(B.LB)],
   ['menu.bookmark', 'menu', 'Bookmark (the system map, navigation); sell (the market)', k(B.X)],
+  ['menu.waypoint', 'menu', 'Waypoint on a world\'s map: hold to mark the reticle\'s spot (or clear the mark there); tap for the marks and typed coordinates', k(B.RS)],
 ].map(([id, place, label, def, hold = false]) => ({ id, place, label, def, hold }));
 
 /** The sticks and triggers. `y`: a look or pitch, which invert Y flips; `inv`: inverted by default. */

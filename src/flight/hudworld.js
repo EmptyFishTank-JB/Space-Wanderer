@@ -6,7 +6,7 @@ import { rect, text, textWidth, line, px, clamp01, pixelEllipse } from '../rende
 import { UW as W, UH as H, UK } from '../render/ui.js';
 import { FOCAL } from '../render/celestial.js';
 import { v3 } from './world3d.js';
-import { coordsLine, fmtDist, fmtEta, screenOf, brackets, rimArrow, distanceTicks, compass, ladder, gauge, glidePanel, box, reticle, GREEN, AMBER, BLUE, RED, DIM, FAR } from './hud.js';
+import { coordsLine, tagDist, fmtDist, fmtEta, screenOf, brackets, rimArrow, distanceTicks, compass, ladder, gauge, glidePanel, box, reticle, GREEN, AMBER, BLUE, RED, DIM, FAR } from './hud.js';
 
 const diamond = (ctx, x, y, r, c, a = 1) => { for (let k = 0; k < 4; k++) { const a0 = (k * Math.PI) / 2, a1 = a0 + Math.PI / 2; line(ctx, c, x + Math.cos(a0) * r, y + Math.sin(a0) * r, x + Math.cos(a1) * r, y + Math.sin(a1) * r, a); } };
 /** The target's marker, in the shape the style asks for (corner brackets, a box, a ring with ticks, a diamond), r out from its middle. */
@@ -36,7 +36,7 @@ export function drawWorld(ctx, o, S, cfg = {}) {
     if (s.on) {
       const rr = Math.min(cfg.maxSize ?? 60, tg.R ? Math.max(5, Math.min(60, (FOCAL * UK * tg.R) / Math.max(1e-6, s.z))) + 2 : 6);
       marker(ctx, shape, s.x, s.y, rr, tc, tg.behind ? 0.75 : 1);
-      const tl = cfg.tag === 'none' ? [] : cfg.tag === 'dist' ? [fmtDist(d)] : [tg.name.toUpperCase().slice(0, 24), fmtDist(d)];
+      const tl = cfg.tag === 'none' ? [] : cfg.tag === 'dist' ? [tagDist(tg, d)] : [tg.name.toUpperCase().slice(0, 24), tagDist(tg, d)];
       if (cfg.tag === 'full' || !cfg.tag) { if (tg.closing !== null) tl.push(fmtEta(tg.closing > 1e-9 ? d / tg.closing : -1)); }
       if (tl.length) {
         const tw2 = Math.max(...tl.map(textWidth)), right = s.x + rr + 6 + tw2 < W - 14;
@@ -94,7 +94,7 @@ export function drawWorld(ctx, o, S, cfg = {}) {
     else rimArrow(ctx, s6.a, BLUE, 'ESCAPE');
   }
   if (o.horizon) ladder(ctx, cam, o.horizon, o.nose || cam, aim);
-  if (o.horizon && o.horizon.body && o.horizon.body.axis) compass(ctx, o.horizon, o.nose || cam, cfg.compassY ?? 4);
+  if (o.horizon && o.horizon.body && o.horizon.body.axis) compass(ctx, o.horizon, o.nose || cam, cfg.compassY ?? 4, o.wp ? o.wp.bearing : null);
   if (o.coords) coordsLine(ctx, o.coords, cfg.compassY ?? 4);
   if (o.gauge && cfg.gaugeAt !== null) gauge(ctx, o.gauge, cfg.gaugeFoot ?? null, ...(cfg.gaugeAt || []));
   if (o.glide) glidePanel(ctx, o.glide, t, (cfg.glideY ?? 26) + (o.coords ? 10 : 0));

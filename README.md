@@ -104,6 +104,42 @@ map's ball, `fmtLatLon` the text (`12.345°N 101.230°W`; the equator, the prime
 Screenshots are in `docs/hud/coords/` (made by `node tools/geo-coords-shots.mjs`; the world map ones go through `dev/sysmap-shot.html`),
 tests in `tests/geo-coords.test.mjs`.
 
+## Waypoints on the ground
+
+Mark a spot on a world and fly to it. A mark is a latitude and longitude on a world (`src/flight/waypoint.js`, pure: parsing, great-circle
+distance and bearing, the limits, arrival, the save), and the one in use is **the target** (`wp:N`), so everything that works for a settlement
+works for it: the target marker and its tag, the navigation list and contacts, the compass, and the drop out of supercruise.
+
+- **Marking, on a world's map** (zoom into a world on the system map, `2`). Hold the mark button with the reticle where you want it: a ring
+  fills round the reticle (`MARKING`), and at its second the mark is dropped and targeted; held over a mark (within about six pixels of the
+  ball), it fills red (`CLEARING MARK`) and clears it. The globe is turned, as ever, to put the reticle there. A tap of the button opens the
+  panel (`src/flight/wppanel.js`): a **coordinate line** (typed, `12.5N 101.2W`, `-12.5 -101.2`, `101.2W 12.5N`; or with a controller, picked
+  key by key from the on-screen digits, hemisphere letters and `GO`) and the list of **this world's marks and settlements**: pick a mark to
+  target it, a settlement to mark it by name. Keyboard: `G` (hold or tap), `Tab` between the line and the list, `Enter`, `Del` clears the
+  mark, `Esc`. Controller: **right stick click** (`menu.waypoint`, remappable on the Controls screen), D-pad and `A` in the panel, `X`
+  backspaces or clears, `B` closes. A gas giant or a star has no ground to mark.
+- **On the globe and the maps**: a pin with a diamond and `NAME lat lon` where the mark is (the one in use gold, the others blue; round the
+  far side, not shown), the foot of the view says `NAME lat lon · distance bearing` for the one in use, and a small diamond sits by the
+  world's icon on the chart and the orrery.
+- **Navigating**: in **supercruise** the target marker says the name, how far, and the time to arrive, as for a settlement, and a drop out of
+  supercruise toward it **glides** you down onto it (`glideToFor` takes it as a point on the ground; the glide ends beside it). In normal
+  flight, glide, the rover and on foot, near its world (within three radii): the target brackets sit on the spot (a rim arrow when off screen),
+  the tag reads the **way over the ground** (great circle) and the **bearing** (`12.3 KM 045`, `500 M 270`), the compass tape has a gold
+  **diamond tick** at its bearing (an arrow at the tape's end past 50°), the readout's coordinates sit under it, and the radar shows a blip
+  within 8 km. Marks that are not the target show as small marks on the ground. Within 8 km a **beacon** stands at the spot (`src/flight/wpbeacon.js`: a
+  bolted footing, a paneled eight-sided housing with vents, a hatch and a hazard stripe, a ribbed mast with collars and fins, a lantern with a
+  pulsing lens ring, an antenna with a red tip light, and a 140 m column of light), drawn as a model by the card.
+- **Arrival**: within 50 m over the ground and under 120 m up, a chime, `Arrived: MARK 1` and a line in the comms; the mark stays until cleared
+  (and chimes again if you leave and come back).
+- **Saved**: the marks and the target ride in the flight save (`marks` in `savegame.js`; a save from before them loads with none, and a
+  target on a mark the save lacks is dropped). Up to 12 marks, named `MARK n` (a settlement's own name when picked from the list), kept per
+  system.
+- Not done: the marks are not in the bookmarks list (bookmarks are of ports, by system); no free mouse hover on the globe; the beacon stands on
+  the world's coarse relief, so on rough ground the near-ground detail can put it a meter or two off the surface; the beacon's colour is the
+  same for the target and the others.
+
+Screenshots are in `docs/hud/waypoint/` (made by `node tools/waypoint-shots.mjs`, in the real game); tests in `tests/waypoints.test.mjs`.
+
 ## AI Contribution Policy
 
 Notes, reviews, and documentation added by AI assistants other than Claude are considered **final**. They should not be edited afterwards.

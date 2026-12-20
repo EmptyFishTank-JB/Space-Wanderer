@@ -17,6 +17,7 @@
 import { isSpeedMesh, speedMeshOf } from './speedermesh.js';
 import { v3, rotate, stationFrame, STATION, inDrum } from './world3d.js';
 import { oceanStationMesh } from './oceanmesh.js';
+import { wpBeaconMesh } from './wpbeacon.js';
 import { TEX_M, stationTextures } from './stationtex.js';
 import { beetleStance } from './beetle-suspension.js';
 import { hullOf } from '../ships/index.js';
@@ -273,7 +274,7 @@ export function meshOf(m, M, v) {
   const hd = hdMeshOf(m, v, M); // (a model built in Blender for this one, once loaded and with the gate on: src/models/; null draws the hand-coded one)
   if (hd) return hd;
   if (mm === 'ship') return M.shipModel() ? { label: 'ship', src: M.shipModel(), kind: 'ship' } : null;
-  const src = isSpeedMesh(m) ? speedMeshOf(m, true) : mm === 'skiff' ? M.skiffMesh() : mm === 'rover' ? M.beetleMesh(m.roverUtility, m.roverKit) : mm === 'npc' ? M.npcMesh(m.cls) : mm === 'base' ? M.baseMesh() : mm === 'oceanbase' ? oceanStationMesh(m.lod || 0) : mm === 'bastion' ? M.bastionMesh(m.doorK || 0, m.size || 'outpost', m.style || 'spire') : mm === 'satellite' ? M.satelliteMesh() : mm === 'charon' ? M.charonMesh() : mm === 'aerostat' ? M.AERO_KINDS[m.kind].mesh() : mm === 'aerotube' ? M.AERO_KINDS[m.kind].tube(m.padN, m.k) : mm === 'settler' ? M.settlerMesh(m.suit, m.frame) : mm === 'fauna' ? M.faunaMesh(m.sp, m.frame) : mm === 'canister' ? M.canisterMesh() : (M.shipTypeMesh(mm, m.fit) || M.markerMesh());
+  const src = isSpeedMesh(m) ? speedMeshOf(m, true) : mm === 'wpbeacon' ? wpBeaconMesh() : mm === 'skiff' ? M.skiffMesh() : mm === 'rover' ? M.beetleMesh(m.roverUtility, m.roverKit) : mm === 'npc' ? M.npcMesh(m.cls) : mm === 'base' ? M.baseMesh() : mm === 'oceanbase' ? oceanStationMesh(m.lod || 0) : mm === 'bastion' ? M.bastionMesh(m.doorK || 0, m.size || 'outpost', m.style || 'spire') : mm === 'satellite' ? M.satelliteMesh() : mm === 'charon' ? M.charonMesh() : mm === 'aerostat' ? M.AERO_KINDS[m.kind].mesh() : mm === 'aerotube' ? M.AERO_KINDS[m.kind].tube(m.padN, m.k) : mm === 'settler' ? M.settlerMesh(m.suit, m.frame) : mm === 'fauna' ? M.faunaMesh(m.sp, m.frame) : mm === 'canister' ? M.canisterMesh() : (M.shipTypeMesh(mm, m.fit) || M.markerMesh());
   return src ? { label: `${mm === 'npc' && m.cls ? `npc:${m.cls.id}` : mm === 'oceanbase' ? `oceanbase${m.lod || 0}` : mm}`, src, kind: 'poly', unique: true } : null;
 }
 

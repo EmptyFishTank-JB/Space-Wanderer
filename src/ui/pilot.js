@@ -88,7 +88,10 @@ import { visorArt, strutsArt } from '../flight/cab-art.js';
 import { drawRoverCab, roverStatus, ROVER_EYE, ROVER_REAR_LENS, ROVER_UTILITIES, roverUtility } from '../flight/rover-cab.js';
 import { BEETLE_SCALE } from '../flight/beetle-scale.js';
 import { drawHudAny } from '../flight/hudstyles/index.js';
-import { coordsAt } from '../flight/geo.js';
+import { coordsAt, latLonOf, fmtLatLon, dirOf } from '../flight/geo.js';
+import { newMarks, placeMark, removeMark, markNear, marksOn, markById, markPos, markText, markable, surfaceTo, arrivedAt, headingTo, placesOn, parseLatLon, fmtGround, greatCircle, wpNum, MAX_MARKS } from '../flight/waypoint.js';
+import { wpPanelDraw, newPanel as newWpPanel, entryType, entryBack, entryKey, ENTRY_ROWS } from '../flight/wppanel.js';
+import { BEACON_RANGE_KM } from '../flight/wpbeacon.js';
 import { fmtDist, RETICLES, reticle, setReticle, targetBig } from '../flight/hud.js';
 import { northUp } from '../flight/holo.js';
 import { MW1_SEED, worldStore, seedLine } from '../space/world.js';
@@ -1049,6 +1052,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (!id) return null;
     if (id !== 'station' && id.startsWith('stn:')) { const o = stationById(sc, id); return o ? { name: o.name, kind: 'station', kindLabel: `${(STATION_TYPES[o.type] || STATION_TYPES.drum).name.toLowerCase()} · orbiting ${sc.byId[o.host].name}`, p: o.c, R: 1 } : null; }
     if (id === 'station') return sc.station ? { name: sc.station.name, kind: 'station', kindLabel: `${(STATION_TYPES[sc.station.type] || STATION_TYPES.drum).name.toLowerCase()} · orbiting ${sc.byId[sc.station.host].name}`, p: sc.station.c, R: 0.9 } : null;
+    if (wpNum(id) != null) {
+      // a surface waypoint (src/flight/waypoint.js): a spot on a world's ground, going round with it; its coordinates and the ground between you and it ride on the target
+      const m = markById(wpMarks(), id), body = m && m.sys === session.systemId ? sc.byId[m.body] : null, p = body ? markPos(sc, m) : null;
+      return p ? { name: m.name, kind: 'waypoint', kindLabel: `${markText(m, 2)} · ${body.name}`, p, R: 0, wp: m } : null;
+    }
     const base = sc.bases.find((b) => b.id === id);
     if (base) return { name: base.name, kind: 'base', kindLabel: `settlement on ${sc.byId[base.bodyId].name}`, p: portPoint(id), R: 0.5 };
     if (id.startsWith('spire:')) { const sp = aerostatById(sc, id.slice(6)); return sp ? { name: sp.name, kind: 'base', kindLabel: `${kindOf(sp).label} · over the clouds of ${sp.body.name}`, p: spireWorld(sc, sp).p, R: 0.6 } : null; }
@@ -1110,6 +1118,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     for (const n of session.scShips || []) if (v3.len(v3.sub(n.p, from)) < 6e6) add(n.id, 'ship');
     for (const f of session.fighters) add(f.id, f.role);
     for (const l of session.loot) add(l.id, 'cargo');
+    for (const m of marksOn(wpMarks(), session.systemId)) add(m.id, 'waypoint');
     for (const m of missionsHere()) add(`mission:${m.id}`, 'mission');
     for (const st of session.sites || []) add(st.id, 'signal');
     for (const c of beltClusters(sc)) add(c.id, 'signal');
@@ -1145,6 +1154,136 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (b.kind === 'star' || knownBody(b)) continue;
       if (v3.len(v3.sub(b.c, here)) < Math.max(30 * b.R, 2e5) && chart(profile, session.systemId, b.id, 1, scanOpts())) { comm('Scanner', `Found: ${b.name}, close enough to resolve. ${worldValue(b.type, 1, scanOpts()).toLocaleString('en-US')} cr of data`); save(); }
     }
+  }
+  // ───────── surface waypoints (src/flight/waypoint.js, wppanel.js) ─────────
+  // A mark dropped on a world's ground: from its map (hold the mark button with the reticle where you want it; again over
+  // it to clear), typed coordinates, or a settlement from the list. The one in use is the target ('wp:N'): in supercruise the
+  // target marker and the drop work as for a settlement, near its world the HUD says how far over the ground and which way.
+  const wpMarks = () => session.marks || (session.marks = newMarks());
+  /** The mark that's the target, with its world: { m, body }, or null. */
+  function activeWp() {
+    if (!session || wpNum(session.target) == null) return null;
+    const m = markById(wpMarks(), session.target), body = m && m.sys === session.systemId ? session.scene.byId[m.body] : null;
+    return body ? { m, body } : null;
+  }
+  /** Drop a mark on a world at a latitude and longitude and make it the target. Returns it, or null (said why). */
+  function dropMark(body, lat, lon, name = null) {
+    if (!markable(body)) { say(`${body.name} has no ground to mark`, 2); return null; }
+    const r = placeMark(wpMarks(), { sys: session.systemId, body: body.id, lat, lon, name, R: body.R }, 0.05);
+    if (!r.ok) { say(r.why === 'full' ? `Marks are full (${MAX_MARKS}): clear one first` : 'That is not a place on the world', 2.4); return null; }
+    session.target = r.mark.id; session.wpHit = null;
+    say(`${r.fresh ? 'Marked' : 'Waypoint'}: ${r.mark.name}, ${markText(r.mark, 3)}`, 2.6);
+    sound.play('beep', { k: 0.8 }); save();
+    return r.mark;
+  }
+  function clearMark(m) {
+    removeMark(wpMarks(), m.id);
+    if (session.target === m.id) { session.target = null; session.wpHit = null; }
+    say(`Mark cleared: ${m.name}`, 1.8); sound.play('beep', { k: 0.5 }); save();
+  }
+  /** The waypoint, each frame: arrived (on the ground within 50 m) it chimes once and says so; it stays until cleared. */
+  function waypointStep() {
+    const a = activeWp(), c = session[flying] || session.ship;
+    if (!a || !c) { if (session) session.wpHit = null; return; }
+    const p = W(c).p, sf = surfaceTo(session.scene, a.m, p);
+    if (!sf) return;
+    if (arrivedAt(session.scene, a.m, p)) {
+      if (session.wpHit !== a.m.id) { session.wpHit = a.m.id; say(`Arrived: ${a.m.name}`, 4); comm('Navigation', `Arrived at ${a.m.name}, ${markText(a.m, 3)}`); sound.play('arrive'); }
+    } else if (session.wpHit === a.m.id && sf.d > 0.2) session.wpHit = null; // (well off it again: it chimes again on the way back)
+  }
+  /** The world's marks and settlements as the panel lists them. */
+  function wpItems(b) {
+    const c = session[flying] || session.ship, here = c && v3.len(v3.sub(W(c).p, b.c)) < b.R * 3 ? latLonOf(b, W(c).p) : null, dist = (m) => (here ? fmtGround(greatCircle(b.R, here, m).d) : null);
+    return [
+      ...marksOn(wpMarks(), session.systemId, b.id).map((m) => ({ kind: 'mark', m, name: m.name, text: markText(m, 2), active: session.target === m.id, dist: dist(m) })),
+      ...placesOn(session.scene, b).map((pl) => ({ kind: 'place', place: pl, name: pl.name, text: fmtLatLon(pl.lat, pl.lon, 2), dist: dist(pl) })),
+    ];
+  }
+  /** Turn the world's view toward a place on it (as the pick's seek does). */
+  function wpSeek(b, lat, lon) {
+    const F = panel && panel.focus;
+    if (!F) return;
+    const d = fromBody(b, dirOf(b, lat, lon));
+    F.seekTo = { yaw: Math.atan2(d[0], -d[1]), pitch: Math.max(-1.2, Math.min(1.2, Math.asin(Math.max(-1, Math.min(1, d[2]))))) }; F.seek = true;
+  }
+  /** The mark button pressed over a world's map: held, a mark is dropped at the reticle (over a mark, cleared); tapped, the list and the entry open. */
+  function startWpHold(src) {
+    const F = panel && panel.focus;
+    if (!F || F.kind === 'port' || panel.wp || panel.wpHold) return; // (the key's repeat: the hold's going already)
+    const b = session.scene.byId[F.id], ll = panel.readout && panel.readout.ll;
+    if (!b || !markable(b)) return say(`${b ? b.name : 'That'} has no ground to mark`, 1.8);
+    const R = Math.max(8, F.rpx || 60), km = (b.R / R) * 6;
+    const near = ll ? markNear(wpMarks(), session.systemId, b.id, b.R, ll.lat, ll.lon, km) : null;
+    panel.wpHold = { src, t0: now(), k: 0, ll, near, km, action: near ? 'clear' : 'place', done: false, bodyId: b.id };
+  }
+  function wpHoldStep() {
+    const h = panel && panel.wpHold;
+    if (!h) return;
+    const still = h.src === 'pad' ? cheld('menu.waypoint') : keys.has('g');
+    if (!still) { panel.wpHold = null; if (!h.done && now() - h.t0 < TAP_S) openWpPanel(); return; }
+    if (h.done) return;
+    const at = panel.readout && panel.readout.ll, body = session.scene.byId[h.bodyId];
+    if (h.ll && at && body && greatCircle(body.R, h.ll, at).d > h.km * 2) { panel.wpHold = null; return; } // (the globe was turned: no mark)
+    if (!h.ll) { panel.wpHold = null; return say('Put the reticle on the ground first', 1.4); }
+    h.k = Math.min(1, (now() - h.t0) / HOLD_S);
+    if (h.k < 1) return;
+    h.done = true;
+    if (h.action === 'clear') clearMark(h.near); else dropMark(body, h.ll.lat, h.ll.lon);
+  }
+  function openWpPanel() {
+    const F = panel && panel.focus;
+    if (!F || F.kind === 'port') return;
+    panel.wp = newWpPanel(); panel.wpHold = null; sound.play('ui', { k: 0.5 });
+  }
+  const closeWp = () => { panel.wp = null; sound.play('ui', { k: 0.4 }); };
+  /** The panel's go: what's typed, parsed and marked. */
+  function wpSubmit() {
+    const S = panel.wp, b = session.scene.byId[panel.focus.id], ll = parseLatLon(S.q);
+    if (!ll) { S.msg = 'Not a place: try 12.5N 101.2W'; sound.play('ui', { k: 0.3 }); return; }
+    const m = dropMark(b, ll.lat, ll.lon);
+    if (m) { wpSeek(b, m.lat, m.lon); panel.wp = null; }
+  }
+  /** The list's pick: a mark becomes the target, a settlement is marked; the globe turns to it. */
+  function wpPick() {
+    const S = panel.wp, b = session.scene.byId[panel.focus.id], it = (panel.wpItems || [])[S.sel];
+    if (!it) return;
+    if (it.kind === 'mark') { session.target = it.m.id; session.wpHit = null; say(`Target: ${it.m.name}`, 1.6); sound.play('beep', { k: 0.6 }); wpSeek(b, it.m.lat, it.m.lon); panel.wp = null; return; }
+    const m = dropMark(b, it.place.lat, it.place.lon, it.place.name);
+    if (m) { wpSeek(b, m.lat, m.lon); panel.wp = null; }
+  }
+  /** A key for the open panel (the keyboard, and the pad's directions as arrows). */
+  function wpKey(k) {
+    const S = panel.wp, items = panel.wpItems || [], pad2 = pad.connected;
+    if (k === 'Escape') return closeWp();
+    if (k === 'Tab') { S.focus = S.focus === 'entry' && items.length ? 'list' : 'entry'; return; }
+    if (S.focus === 'list') {
+      if (k === 'ArrowUp') { if (S.sel <= 0) S.focus = 'entry'; else S.sel--; }
+      else if (k === 'ArrowDown') S.sel = Math.min(items.length - 1, S.sel + 1);
+      else if (k === 'Enter') wpPick();
+      else if ((k === 'Delete' || k === 'x') && items[S.sel] && items[S.sel].kind === 'mark') { clearMark(items[S.sel].m); S.sel = Math.max(0, S.sel - 1); }
+      else if (k.length === 1 && entryType(S, k)) S.focus = 'entry'; // (typing goes to the entry)
+      return;
+    }
+    if (k === 'Enter') return wpSubmit();
+    if (k === 'Backspace') return entryBack(S);
+    if (pad2 && k === 'ArrowLeft') S.kc = Math.max(0, S.kc - 1);
+    else if (pad2 && k === 'ArrowRight') S.kc = Math.min(ENTRY_ROWS[S.kr].length - 1, S.kc + 1);
+    else if (pad2 && k === 'ArrowUp') S.kr = Math.max(0, S.kr - 1);
+    else if (k === 'ArrowDown') { if (pad2 && S.kr < ENTRY_ROWS.length - 1) S.kr++; else if (items.length) S.focus = 'list'; }
+    else if (k.length === 1) entryType(S, k);
+  }
+  /** The controller's pad over the open panel: the D-pad moves, A picks a key or an item, X backs a character out or clears a mark, B closes. */
+  function wpPad() {
+    const S = panel.wp, items = panel.wpItems || [];
+    for (const [id, kk] of [['menu.up', 'ArrowUp'], ['menu.down', 'ArrowDown'], ['menu.left', 'ArrowLeft'], ['menu.right', 'ArrowRight']]) if (cnav(id)) wpKey(kk);
+    if (!panel.wp) return;
+    if (ctap('menu.choose')) {
+      if (S.focus === 'list') wpPick();
+      else { const key = entryKey(S); if (key === 'GO') wpSubmit(); else if (key === '<') entryBack(S); else entryType(S, key); }
+    }
+    if (!panel.wp) return;
+    if (ctap('menu.bookmark')) { if (S.focus === 'list') { const it = items[S.sel]; if (it && it.kind === 'mark') { clearMark(it.m); S.sel = Math.max(0, S.sel - 1); } } else entryBack(S); }
+    if (ctap('menu.back') || ctap('menu.waypoint')) closeWp();
   }
   /** Whether a thing can be targeted from here: a ship or a canister only within the sensors' reach (TARGET_KM). */
   function lockable(id, from = W(session[flying] || session.ship).p) {
@@ -2388,7 +2527,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     C.ox *= 1 - g; C.oy *= 1 - g; C.s += (sT - C.s) * g;
     const x = T[0] + C.ox, y = T[1] + C.oy;
     C.dx = x; C.dy = y; // (where it's drawn: what the zoom goes about)
-    const hold = panel.mhold && best && panel.mhold.id === best.id ? panel.mhold : null;
+    const wh = panel.wpHold && !panel.wpHold.done ? panel.wpHold : null; // (the waypoint button held: its ring fills round the reticle)
+    const hold = wh ? { k: wh.k, action: wh.action, label: wh.action === 'clear' ? 'CLEARING MARK' : 'MARKING' } : panel.mhold && best && panel.mhold.id === best.id ? panel.mhold : null;
     ctx.save(); ctx.beginPath(); ctx.rect(0, 14, MW, H - 32); ctx.clip();
     drawMapCursor(ctx, { x, y, k: C.k, s: C.s, hold }, session.t);
     ctx.restore();
@@ -2469,6 +2609,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     for (const z of session.zones) sc.signals.push({ p: z.p, name: z.name });
     // and the system's points of interest: satellites, debris fields, escape pods, distress calls
     discoverStep();
+    waypointStep();
     session.pois = poisIn(sc, session.seed);
     for (const q of session.pois) sc.signals.push({ p: q.p, name: q.kind === 'relic' ? relicLabel(q.relic, relicKnown(profile, session.systemId, q.relic.id)) : q.name });
     poiStep();
@@ -3801,6 +3942,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       out.push({ id: f.id, mesh: 'npc', cls: f.cls, ...W(f), fr: f.fr, thrust: Math.max(0.2, f.throttle), flash: Math.max(jump, session.t - f.lastHit < 0.1 ? (f.shield > 0 ? 0.3 : 0.6) : 0) });
     }
     for (const n of session.traffic) out.push({ id: n.id, mesh: 'npc', cls: n.cls, p: n.p, f: n.f, r: n.r, u: n.u, thrust: n.thrust, charge: n.charge, flash: n.flash, sc: n.sc, ...(n.spire ? { fr: { kind: 'spin', id: n.host }, gearDown: n.gearDown } : { fr: n.phase === 'docked' || n.phase === 'approach' || n.phase === 'out' ? { kind: 'station' } : null }) });
+    // the surface waypoints near you: a marker post on the ground with its column of light (src/flight/wpbeacon.js)
+    for (const m of marksOn(wpMarks(), session.systemId)) {
+      const b = sc.byId[m.body];
+      if (!b || !markable(b) || v3.len(v3.sub(from, b.c)) > b.R + 400) continue;
+      const p = markPos(sc, m), up = v3.norm(v3.sub(p, b.c));
+      if (v3.len(v3.sub(p, from)) > BEACON_RANGE_KM) continue;
+      let north = v3.sub(b.axis, v3.mul(up, v3.dot(b.axis, up)));
+      north = v3.len(north) < 1e-6 ? [1, 0, 0] : v3.norm(north);
+      const fr = ortho(north, up);
+      out.push({ mesh: 'wpbeacon', id: `wpbeacon:${m.id}`, p, f: fr.f, r: fr.r, u: fr.u });
+    }
     // an aerostat station high in a giant's air, turning with its world
     for (const sp of aerostatsOf(sc)) {
       const w = spireWorld(sc, sp), sh = session.ship, mine = (sh.spireId || 'sagan') === sp.id;
@@ -4185,6 +4337,24 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       o.glide = glideInfo(sc, c);
       if (o.glide && !o.glide.site && o.horizon) o.horizon.glide = o.glide; // (a site glide has no band or ground)
       if (o.glide && !o.glide.site && o.gauge) o.gauge.glideEnd = o.glide.endAlt;
+    }
+    // the waypoint (src/flight/waypoint.js): near its world the tag reads the way over the ground and the bearing; the compass tape gets a tick; the others in the system show as marks on the ground
+    {
+      const a = activeWp(), nearW = (b) => c.mode !== 'hyper' && c.fr.kind !== 'station' && !session.inside && v3.len(v3.sub(cw, b.c)) < b.R * COORD_NEAR_R;
+      if (a && nearW(a.body) && c.mode !== 'super') {
+        const sf = surfaceTo(sc, a.m, cw), up = v3.norm(v3.sub(cw, a.body.c)), pm = markPos(sc, a.m);
+        if (sf && pm) {
+          const bearing = headingTo(a.body.axis, up, cw, pm) ?? sf.bearing;
+          o.wp = { id: a.m.id, name: a.m.name, d: sf.d, bearing, text: markText(a.m, 3), arrived: session.wpHit === a.m.id };
+          if (o.target && o.target.wp && o.target.wp.id === a.m.id) o.target = { ...o.target, surf: { d: sf.d, bearing } };
+          if (sf.d < BEACON_RANGE_KM) o.blips.push({ p: pm, kind: 'object' });
+        }
+      }
+      for (const m of marksOn(wpMarks(), session.systemId)) {
+        if (m.id === session.target) continue;
+        const b = sc.byId[m.body], pm = b && nearW(b) ? markPos(sc, m) : null;
+        if (pm) o.marks.push({ p: pm, label: m.name });
+      }
     }
     if (session.interdict && !session.interdict.drop) o.interdict = session.interdict;
     for (const kind of ['ship', 'skiff', 'rover']) { const x = session[kind]; if (x && x !== c) { const w = W(x); o.blips.push({ p: w.p, kind: 'ship', f: w.f, own: true }); } }
@@ -4596,6 +4766,20 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       panel.cursorOn = (pad.connected || lockedView()) && !(panel.focus && panel.focus.kind === 'port'); // (the 3D orrery's and a world's view: a reticle locked at the middle, with the keys and the mouse too)
       M.hz = profile.mapHz !== false;
       M.grid = profile.mapGrid === true; // (a world's view: its latitude and longitude lines, off unless asked)
+      // surface waypoints (src/flight/waypoint.js): a diamond by each world that has one on the chart, the pins and the foot's line on a world's own view
+      if (!M.other) {
+        M.wpBodies = new Map();
+        for (const m of marksOn(wpMarks(), session.systemId)) M.wpBodies.set(m.body, !!M.wpBodies.get(m.body) || session.target === m.id);
+        const WB = panel.focus && panel.focus.kind !== 'port' ? session.scene.byId[panel.focus.id] : null;
+        if (WB) {
+          M.wpMarks = marksOn(wpMarks(), session.systemId, WB.id).map((m) => ({ ...m, active: session.target === m.id }));
+          const a = activeWp(), c0 = session[flying] || session.ship;
+          if (a && a.body.id === WB.id) {
+            const gc = c0 && v3.len(v3.sub(W(c0).p, WB.c)) < WB.R * 3 ? greatCircle(WB.R, latLonOf(WB, W(c0).p), a.m) : null;
+            M.wpLine = `${a.m.name} ${markText(a.m, 2)}${gc ? ` · ${fmtGround(gc.d)} ${String(Math.round(gc.bearing) % 360).padStart(3, '0')}` : ''}`.toUpperCase();
+          }
+        }
+      }
       if (!panel.cursorOn && panel.focus) panel.focus.sweep = false;
       if (panel.focus && panel.focus.kind === 'port') {
         M.hint = pad.connected ? `STICKS TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  HOLD ${L('menu.choose')} PLOT  ${L('menu.bookmark')} MARK  ${L('menu.back')} BACK` : 'DRAG OR WASD TURN  WHEEL OR +/- ZOOM  ENTER TARGET  B MARK  ESC BACK';
@@ -4604,7 +4788,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         M.cycleKeys = pad.connected ? `${L('menu.tabPrev')}/${L('menu.tabNext')}` : 'Q/E';
         M.zoomKey = pad.connected ? L('map.zoomIn') : 'SPACE';
         M.intoLine = pad.connected ? `${L('map.zoomIn')} ALL THE WAY: INTO IT` : null; // (all the way in, a fresh pull goes in)
-        M.hint = pad.connected ? `LEFT STICK MOVE  RIGHT STICK TURN  ${L('menu.tabPrev')}/${L('menu.tabNext')} STEP  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  ${L('map.view')} GRID  HOLD ${L('menu.choose')} PLOT  ${L('menu.bookmark')} MARK  ${L('menu.back')} BACK` : 'DRAG OR SHIFT+ARROWS MOVE  RIGHT-DRAG OR WASD TURN  Q/E PICK  WHEEL +/- ZOOM (ALL IN: INTO IT)  Z GRID  ENTER TARGET  B MARK  ESC BACK';
+        M.hint = pad.connected ? `STICKS MOVE/TURN  ${L('menu.tabPrev')}/${L('menu.tabNext')} STEP  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  ${L('map.view')} GRID  HOLD ${L('menu.choose')} PLOT  HOLD ${L('menu.waypoint')} WAYPOINT  ${L('menu.bookmark')} MARK  ${L('menu.back')} BACK` : 'WASD TURN  Q/E PICK  +/- ZOOM  Z GRID  HOLD G WAYPOINT  ENTER TARGET';
         panel.things = drawWorldFocus(ctx, M, panel, tgt, size);
       } else {
         // the chart, or the orrery (the map's first look): switched with the tabs' keys, the choice kept
@@ -4630,6 +4814,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         panel.wantId = null;
       }
       if (panel.cursorOn) mapCursor(ctx, size);
+      if (panel.focus && panel.focus.kind !== 'port' && panel.wp) {
+        const WB = session.scene.byId[panel.focus.id];
+        panel.wpItems = WB ? wpItems(WB) : [];
+        panel.wp.sel = Math.max(0, Math.min(panel.wpItems.length - 1, panel.wp.sel));
+        wpPanelDraw(ctx, panel.wp, { title: `WAYPOINTS · ${WB ? String(WB.name).toUpperCase() : ''}`, items: panel.wpItems, pad: pad.connected, hint: pad.connected ? `${L('menu.choose')} PICK  ${L('menu.bookmark')} BACKSPACE/CLEAR  ${L('menu.back')} CLOSE` : 'ENTER GO  TAB LIST  DEL CLEAR  ESC CLOSE' }, size);
+      }
       else if (panel.mhold) drawMapCursor(ctx, { ...mapHoldAt(), k: 1, hold: panel.mhold }, session.t); // (the keyboard's hold: its ring round the pick)
     }
     else if (panel.kind === 'galaxy') {
@@ -4841,6 +5031,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (isBookmarked(profile, sc.sys.id, id)) lines.push(['bookmarked']);
     return { lines, ship: f ? { shield: f.shield, hull: f.hull, subs: subView(f, session.target === f.id ? selSub() : null).list } : null };
   }
+  const COORD_NEAR_R = 3; // (how far out from a world, in its radii, its waypoint reads over the ground)
   const CONTACT_KM = 30; // how near a ship, a canister or a port is to be among the contacts
   const CONTACT_ACTS = ['Request docking', 'Target'];
   /** From the contacts: ask the port picked for a pad (it must be the one in range), and target it. */
@@ -4876,7 +5067,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     for (const v of profile.bonds || []) missions.push({ title: `Combat bond: ${v.faction}`, status: v.system === session.systemId ? 'claim here' : 'elsewhere', col: [240, 200, 120], reward: v.amount, text: v.system === session.systemId ? 'Redeem it at a port in this system' : `Redeem it at a port in ${systemName(session.seed, v.system)}` });
     for (const v of profile.vouchers || []) missions.push({ title: `Bounty voucher: ${v.name}`, status: v.system === session.systemId ? 'claim here' : 'elsewhere', col: [240, 200, 120], reward: v.amount, text: v.system === session.systemId ? 'Claim it at a port in this system' : `Claim it at a port in ${systemName(session.seed, v.system)}` });
     for (const [sys, w] of Object.entries(profile.wanted || {})) if (w.until > sc.mt) missions.push({ title: `A bounty on you in ${systemName(session.seed, sys)}`, status: 'wanted', col: C_RED, reward: w.fine, left: `lapses in ${Math.round((w.until - sc.mt) / 60)} min`, text: 'Patrols there will come for you, and its ports turn you away' });
-    const contacts = all.filter((e) => (isShip(e) || isPort(e) || e.kind === 'cargo' || e.kind === 'fauna') && e.d < CONTACT_KM).map((e) => {
+    const contacts = all.filter((e) => (isShip(e) || isPort(e) || e.kind === 'cargo' || e.kind === 'fauna' || e.kind === 'waypoint') && e.d < CONTACT_KM).map((e) => {
+      if (e.kind === 'waypoint') return { ...e, what: 'waypoint', col: [255, 214, 90] };
       if (isPort(e)) return { ...e, what: e.kind, port: true, col: [150, 220, 255] };
       if (e.kind === 'fauna') return { ...e, what: 'fauna', col: [150, 230, 170] }; // (a creature in the air, within the 3 km the air shows them at)
       if (e.kind === 'cargo') return { ...e, what: 'canister', col: [250, 200, 120] };
@@ -5204,6 +5396,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     const zIn = caxis('map.zoomIn') - caxis('map.zoomOut');
     mapHoldStep();
+    wpHoldStep();
     F.yaw += yawIn * 1.6 * dt;
     F.pitch = Math.max(-1.45, Math.min(1.45, F.pitch + pitchIn * 1.2 * dt));
     if (Math.abs(zIn) > 0.1) {
@@ -5679,6 +5872,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (panel) {
       // the menus' bindings, and a flick of the left stick (not on the system map, where the left stick moves the cursor:
       // a flick there stepped the pick along the chart's tree under it, and the cursor jumped after it)
+      if (panel.kind === 'map' && panel.wp) { wpPad(); return; }
+      if (panel.kind === 'map' && panel.focus && panel.focus.kind !== 'port' && ctap('menu.waypoint')) startWpHold('pad');
       const flick = panel.kind === 'map' ? null : pad.flick;
       const n = cnav('menu.up') ? 'ArrowUp' : cnav('menu.down') ? 'ArrowDown' : cnav('menu.left') ? 'ArrowLeft' : cnav('menu.right') ? 'ArrowRight' : flick ? { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }[flick] : null;
       if (n) onKey(n);
@@ -5934,12 +6129,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (!c) return;
     if (session.fcam) return camKey(c, k, shift);
     if (panel && panel.kind === 'fss') { if (["'", 'Escape', 'Backspace', ' ', 'Enter', 't', 'h'].includes(k)) return fssKey(k); if (!['a', 'd', 'q', 'e', 'ArrowLeft', 'ArrowRight'].includes(k)) { const cmd = keyCmd(c, k, shift); if (cmd && !['nav', 'sysmap', 'galaxy', 'right'].includes(cmd)) return command(cmd); } return; }
+    if (panel && panel.kind === 'map' && panel.wp) return wpKey(k);
     if (panel && panel.kind === 'galaxy' && panel.search) return searchKey(k);
     if (panel && panel.kind === 'galaxy' && k === '/') return openSearch();
     if (panel && panel.kind === 'galaxy' && (PANEL_KEYS.includes(k) || ['2', '3', '+', '=', '-', '_', 'r', 'f', 'w', 'a', 's', 'd', 'c', ' ', 'q', 'e', 't', 'g', 'h', 'Home', 'x', 'j', 'l', 'b', 'm', 'n', 'o', 'i', 'v', 'Backspace', 'Tab'].includes(k))) return panelKey(k === 'Backspace' ? 'Escape' : k === 'Tab' && shift ? 'shiftTab' : k);
     if (panel && panel.kind !== 'galaxy') {
       const kk = panel.kind === 'map' && k === ' ' ? ' ' : PANEL_ALIAS[k] || k; // (Space zooms the system map in)
       if (panel.kind === 'map' && !panel.focus && shift && k.startsWith('Arrow')) return; // (held: Shift and the arrows move the chart)
+      if (panel.kind === 'map' && panel.focus && panel.focus.kind !== 'port' && k === 'g') return startWpHold('key'); // (a world's map: the waypoint button)
       if (PANEL_KEYS.includes(kk) || ['tabNext', 'tabPrev'].includes(kk) || (k === '1' && panel.kind === 'nav') || (k === '2' && panel.kind === 'map') || (k === '4' && panel.kind === 'ship')) return panelKey(kk);
       if (panel.kind === 'map' && [' ', 'f', '+', '=', '-', '_', 'v', 'z'].includes(k)) return panelKey(k);
       // B bookmarks on a system map; Shift+B on the navigation list (B alone still requests docking)
@@ -6595,6 +6792,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     get freeCam() { return session && session.fcam || null; }, enterFreeCam: () => enterFreeCam(), leaveFreeCam: () => leaveFreeCam(),
     /** For tests and the tester: the docked menu (its fade, pick and boxes), and a key on it ('up', 'down', 'left', 'right', 'choose'). */
     dockMenu: dock, dockKey: (k) => dockKey(k),
+    /** For tests and the screenshots: the surface waypoints (marks, drop one, clear one, the one in use, the panel, a step of arrival, the target as the HUD has it). */
+    wp: { marks: () => wpMarks(), drop: (body, lat, lon, name) => dropMark(session.scene.byId[body], lat, lon, name), clear: (id) => { const m = markById(wpMarks(), id); if (m) clearMark(m); }, active: () => activeWp(), open: () => openWpPanel(), step: () => waypointStep(), info: (id) => targetInfo(id), opts: () => hudOpts(session[flying] || session.ship, session.cam) },
   };
 }
 
