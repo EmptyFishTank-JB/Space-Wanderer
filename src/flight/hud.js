@@ -172,6 +172,18 @@ export function compass(ctx, hz, nose, y = 4) {
   box(ctx, cx - Math.ceil(textWidth(hs) / 2) - 2, y + 12, textWidth(hs) + 4, 8);
   text(ctx, hs, cx - Math.floor(textWidth(hs) / 2), y + 13, [255, 255, 255], 0.95);
 }
+/**
+ * Where you are over a world, under the compass's heading box: "12.345°N 101.230°W" (src/flight/geo.js coordsAt; o.coords is
+ * its answer for the craft's own place), on the HUD's dark backing, centered. y the compass tape's top (4 by default): the
+ * heading box ends 20 under it. Returns the line's bottom, for what hangs under it (the glide's readout).
+ */
+export function coordsLine(ctx, K, y = 4) {
+  if (!K || !K.text) return y + 20;
+  const s = K.text, w = textWidth(s) + 6, x = Math.round(W / 2 - w / 2), top = y + 22;
+  box(ctx, x, top, w, 9);
+  text(ctx, s, x + 3, top + 2, AMBER, 0.95);
+  return top + 9;
+}
 export function ladder(ctx, cam, hz, nose, aim = null) {
   const up = hz.up, ax = aim ? aim.x : W / 2, ay = aim ? aim.y : H / 2;
   // (round the nose's heading, not the camera's: from behind the ship, the camera looks down at it)
@@ -1191,10 +1203,11 @@ export function drawHud(ctx, o) {
   // near a world: the pitch ladder in front of you, and the altitude gauge with the line supercruise needs
   if (o.horizon) ladder(ctx, cam, o.horizon, o.nose || cam, aim);
   if (o.horizon && o.horizon.body && o.horizon.body.axis) compass(ctx, o.horizon, o.nose || cam);
+  if (o.coords) coordsLine(ctx, o.coords); // (under the heading box; the glide's readout steps down below it)
   // (a ship's status block up at the right, where the layer's too narrow to have it beside the hologram: the gauge stops above it)
   const RL = c.kind === 'ship' ? dashRight(W, H, true) : null, upRight = RL && !RL.beside ? RL.sy : null;
   if (o.gauge) gauge(ctx, o.gauge, upRight);
-  if (o.glide) glidePanel(ctx, o.glide, t);
+  if (o.glide) glidePanel(ctx, o.glide, t, o.coords ? 36 : 26);
   // the reticle: on the ship's boresight (the nose's line, far ahead), which is the middle unless you're looking round or from behind
   const bsk = o.boresight ? { x: o.boresight.x * UK, y: o.boresight.y * UK } : null; // (projected in the picture's pixels)
   const bs = bsk && bsk.x > 4 && bsk.x < W - 4 && bsk.y > 4 && bsk.y < H - 4 ? bsk : bsk ? null : { x: W / 2, y: H / 2 };

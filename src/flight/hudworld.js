@@ -6,7 +6,7 @@ import { rect, text, textWidth, line, px, clamp01, pixelEllipse } from '../rende
 import { UW as W, UH as H, UK } from '../render/ui.js';
 import { FOCAL } from '../render/celestial.js';
 import { v3 } from './world3d.js';
-import { fmtDist, fmtEta, screenOf, brackets, rimArrow, distanceTicks, compass, ladder, gauge, glidePanel, box, reticle, GREEN, AMBER, BLUE, RED, DIM, FAR } from './hud.js';
+import { coordsLine, fmtDist, fmtEta, screenOf, brackets, rimArrow, distanceTicks, compass, ladder, gauge, glidePanel, box, reticle, GREEN, AMBER, BLUE, RED, DIM, FAR } from './hud.js';
 
 const diamond = (ctx, x, y, r, c, a = 1) => { for (let k = 0; k < 4; k++) { const a0 = (k * Math.PI) / 2, a1 = a0 + Math.PI / 2; line(ctx, c, x + Math.cos(a0) * r, y + Math.sin(a0) * r, x + Math.cos(a1) * r, y + Math.sin(a1) * r, a); } };
 /** The target's marker, in the shape the style asks for (corner brackets, a box, a ring with ticks, a diamond), r out from its middle. */
@@ -95,8 +95,9 @@ export function drawWorld(ctx, o, S, cfg = {}) {
   }
   if (o.horizon) ladder(ctx, cam, o.horizon, o.nose || cam, aim);
   if (o.horizon && o.horizon.body && o.horizon.body.axis) compass(ctx, o.horizon, o.nose || cam, cfg.compassY ?? 4);
+  if (o.coords) coordsLine(ctx, o.coords, cfg.compassY ?? 4);
   if (o.gauge && cfg.gaugeAt !== null) gauge(ctx, o.gauge, cfg.gaugeFoot ?? null, ...(cfg.gaugeAt || []));
-  if (o.glide) glidePanel(ctx, o.glide, t, cfg.glideY ?? 26);
+  if (o.glide) glidePanel(ctx, o.glide, t, (cfg.glideY ?? 26) + (o.coords ? 10 : 0));
   // the reticle on the boresight, the hardpoint arcs, the course ring, the lead ring, the guns' dots
   const bsk = o.boresight ? { x: o.boresight.x * UK, y: o.boresight.y * UK } : null;
   const bs = bsk && bsk.x > 4 && bsk.x < W - 4 && bsk.y > 4 && bsk.y < H - 4 ? bsk : bsk ? null : { x: W / 2, y: H / 2 };
