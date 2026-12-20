@@ -1,0 +1,185 @@
+{
+ "rows": [
+  {
+   "shot": "chase",
+   "mode": "classic",
+   "frameMs": 202,
+   "passMs": 22.5,
+   "polys": 121,
+   "atlasEntries": 0
+  },
+  {
+   "shot": "chase",
+   "mode": "hd",
+   "frameMs": 223.6,
+   "passMs": 37.4,
+   "polys": 6076,
+   "atlasEntries": 1
+  },
+  {
+   "shot": "chase-aft",
+   "mode": "classic",
+   "frameMs": 222,
+   "passMs": 35.3,
+   "polys": 121,
+   "atlasEntries": 1
+  },
+  {
+   "shot": "chase-aft",
+   "mode": "hd",
+   "frameMs": 145,
+   "passMs": 47.5,
+   "polys": 6076,
+   "atlasEntries": 1
+  },
+  {
+   "shot": "close",
+   "mode": "classic",
+   "frameMs": 150.2,
+   "passMs": 25.4,
+   "polys": 121,
+   "atlasEntries": 1
+  },
+  {
+   "shot": "close",
+   "mode": "hd",
+   "frameMs": 143.8,
+   "passMs": 33.5,
+   "polys": 6076,
+   "atlasEntries": 1
+  },
+  {
+   "shot": "far",
+   "mode": "classic",
+   "frameMs": 102.9,
+   "passMs": 2,
+   "polys": 242,
+   "atlasEntries": 1
+  },
+  {
+   "shot": "far",
+   "mode": "hd",
+   "frameMs": 96.3,
+   "passMs": 3.6,
+   "polys": 3772,
+   "atlasEntries": 2
+  },
+  {
+   "shot": "under",
+   "mode": "classic",
+   "frameMs": 144.1,
+   "passMs": 24,
+   "polys": 121,
+   "atlasEntries": 2
+  },
+  {
+   "shot": "under",
+   "mode": "hd",
+   "frameMs": 147.6,
+   "passMs": 31.2,
+   "polys": 6076,
+   "atlasEntries": 2
+  },
+  {
+   "shot": "landed",
+   "mode": "classic",
+   "frameMs": 219.6,
+   "passMs": 21.7,
+   "polys": 121,
+   "atlasEntries": 2
+  },
+  {
+   "shot": "landed",
+   "mode": "hd",
+   "frameMs": 132.6,
+   "passMs": 20.7,
+   "polys": 6076,
+   "atlasEntries": 2
+  },
+  {
+   "shot": "tower",
+   "mode": "classic",
+   "frameMs": 129.4,
+   "passMs": 29,
+   "polys": 395,
+   "atlasEntries": 2
+  },
+  {
+   "shot": "tower",
+   "mode": "hd",
+   "frameMs": 189.1,
+   "passMs": 55.5,
+   "polys": 2935,
+   "atlasEntries": 3
+  },
+  {
+   "shot": "tower-far",
+   "mode": "classic",
+   "frameMs": 393.9,
+   "passMs": 31.6,
+   "polys": 395,
+   "atlasEntries": 3
+  },
+  {
+   "shot": "tower-far",
+   "mode": "hd",
+   "frameMs": 155.2,
+   "passMs": 17.5,
+   "polys": 1511,
+   "atlasEntries": 4
+  },
+  {
+   "shot": "tower-foot",
+   "mode": "classic",
+   "frameMs": 67.1,
+   "passMs": 17.5,
+   "polys": 395,
+   "atlasEntries": 4
+  },
+  {
+   "shot": "tower-foot",
+   "mode": "hd",
+   "frameMs": 90.2,
+   "passMs": 44.7,
+   "polys": 2935,
+   "atlasEntries": 4
+  }
+ ],
+ "meshes": [
+  {
+   "id": "warm",
+   "tris": 1,
+   "bytes": 16468
+  },
+  {
+   "id": "courser#1",
+   "tris": 246,
+   "bytes": 53432
+  },
+  {
+   "id": "courser:hd0#2",
+   "tris": 6076,
+   "bytes": 1591728
+  },
+  {
+   "id": "courser:hd1#3",
+   "tris": 1886,
+   "bytes": 502488
+  },
+  {
+   "id": "base#4",
+   "tris": 838,
+   "bytes": 152312
+  },
+  {
+   "id": "base:hd0#5",
+   "tris": 3354,
+   "bytes": 806024
+  },
+  {
+   "id": "base:hd1#6",
+   "tris": 1930,
+   "bytes": 440648
+  }
+ ]
+}

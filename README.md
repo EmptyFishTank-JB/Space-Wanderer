@@ -26,6 +26,60 @@ living details. Open with `?debug` for a developer-only inspector, or
 ---
 
 
+## Models from Blender
+
+The game's models are drawn in the retro pixel style at 320×180 (or any render scale), but they are *modeled* at a higher quality: real panel lines, bevels, greebles, plating, a baked occlusion, proper proportions. A general
+pipeline takes a model written in Blender (`bpy`, headless) to a compact game file, and the card's models pass draws it in place of the hand-coded mesh of `src/flight/models.js`, which stays as the fallback.
+Gate: **`?models=hd`** (the default) or **`?models=classic`** (the old meshes); `setModelsMode()` in `src/models/index.js` does the same from code.
+
+**How it works**
+
+```
+tools/blender/models/<id>.py   the model, in bpy (procedural: rebuildable, diffable), in the game's frame (+X fore, +Y starboard, +Z up, meters)
+tools/blender/hdlib.py         the shared half: Builder (box, cyl, prism, loft, inset, materials, parts, attach points), UV unwrap, Cycles AO bake,
+                               texel painting (panel lines, plating, grime, decals, soot, baked AO), a 256-color palette, LODs, the GLB
+tools/model-build.mjs          node tools/model-build.mjs <id>: runs Blender, then packs   (--pack <id>: only pack; --list)
+assets/models/hd/<id>/         <id>.hdm.json (manifest), <id>.hdm.bin (arrays), <id>.glb (the inspection model, atlases on it), atlas0..2.png
+src/models/hd/<id>.js          GENERATED: the manifest and the bytes in base64 (what the game imports; in the offline list); never edited by hand
+src/models/hdm.js              the reader: decodeModel, polysOf (the models pass's own polygons), lodFor, attachOf, costOf; pure, runs in Node
+src/models/index.js            the registry (HD_MODULES, HD_SHIPS), the gate, the async load (the hand-coded mesh draws until it has loaded), hdMeshOf, the base's tower
+tools/hd-turntable.mjs         Blender stills of a build, full size and at 320×180 through the game's palette and dither;  tools/hd-model-shots.mjs: in-game, old against new
+```
+
+Blender: the `bpy` module (pip, 5.x) in a venv; point `SW_BPY_PYTHON` at that python. The built files are committed, so nobody needs Blender to run the game or the tests.
+
+**The format** ("hd-model", schema 1; `src/models/hdm.js` documents it): a manifest (materials, parts, attach points, each LOD's sizes) and one binary of little-endian arrays, a block a LOD:
+positions (f32), vertex normals (i8, smoothed within 38°), texels (u16, 1/16), triangles (u16, wound so Newell's normal points out in the game's frame), each triangle's material and part (u8),
+its average painted color (u8×3: what the card draws it in beyond `LIGHT.closeM`, 450 m, where the texture is not read), a 256-color palette and the atlas as indices. A **material** says how a
+triangle is drawn: `kind` (`ext` lit and textured; `glass`; `lamp`), the game's lamp `tag` (`nav`, `thrust`, `beacon`, `glow`...), whether it is painted in the atlas, its color, roughness/metal and emissive.
+A **part** (`gear: true`) groups what moves or stows (the models pass hides gear with the gear up). **Attach points** (named, in the model's frame): `seat`, `eye`, `hardpoints` (muzzle `p`, direction `d`, size), `thrusters`
+(nozzle `p`, `d`, `r`), `lights` (tag, `p`), `gear` (foot `p`), `utility`, `dock`, `wheels` (for a later vehicle), whatever a model needs; tests hold them to the registry (`shiptypes.js`).
+**LODs**: three, a high mesh for near and simpler ones for far, chosen by the model's length in pixels (`lodPx`, near to far: the smallest size each is for); every LOD has its own baked atlas (512, 256, 128).
+**Texture**: baked in Blender and numpy at a density the pixel scale can show (about 8 cm a texel at the full level): ambient occlusion (Cycles), panel seams a hand-wide with a light edge beside them, fasteners,
+grime streaks, soot behind the engines, orange lines and grey blocking by decals, all in the albedo; the card reads the texels nearest, as it does the hulls' own textures, then the retro palette and dither post sees it.
+Collision and gameplay sizes stay the registry's: the model is built to them (a test holds the body inside the Courser's box and to its length).
+
+**Add a model**: write `tools/blender/models/<id>.py` (`CONFIG` with the id, atlas sizes, `lodPx`, size; `build(B, lod)` using the Builder, adding the attach points the registry has; optional `decals(lod)`),
+run `node tools/model-build.mjs <id>`, add it to `HD_MODULES` (and `HD_SHIPS` for a ship type) in `src/models/index.js`, hook its mesh (`hdMeshOf`), and write the attach-point test. Look at it with `node tools/hd-turntable.mjs <id>` and `node tools/hd-model-shots.mjs`.
+
+**Made so far** (concepts followed: `assets/concepts/ships/small-civilian-aged-multi-purpose-001.webp`, the catalog's player starter ship: white and gray faceted gunship, long canopy, nose guns, turret mount on the back, rear nacelles, thin orange lines, splayed legs;
+`assets/concepts/stations/surface/canyon-spaceport/canyon-spaceport-view.jpg`: the cream octagonal control tower, banded shaft, glazed cab, mast and dishes, lattice mast. Ideas, not copies; nothing Beetle-related is touched)
+- **The Courser** (`courser`, 28 m, the multi-role ship; its 3D cockpit stays as is): hull in cream, grey and orange panel blocking with recessed panels, a faceted three-pane canopy with seats and a lit console, two utility turret mounts, intake scoops with grilles,
+  conduits, radiator fins, RCS clusters, a stub wing and pod with a cooled barrel each for the medium guns (muzzles at the registry's), chin guns, three engine nacelles with bells, ribs and thrust discs at the registry's nozzles, three splayed landing legs with bays (they stow),
+  red and green nav lamps on the wing tips, a beacon. 6,076 / 1,886 / 780 triangles (LOD 0/1/2). Drawn in place of `courserMesh()` for the player's Courser and every NPC Courser, on the card, and as the shipyard's turning preview (LOD 1).
+- **The settlement's control tower** (`control-tower`, 92 m; a station exterior module): octagonal shaft with ribs, orange bands and lit slits, a corbelled gallery with rail, a slanted-glass cab, roof dishes, radar blade, mast with its beacon, a lattice mast with a red lamp, tanks and a shed;
+  in the settlement's own frame where the old tower stood, so `baseMesh()` is composed with it (the old tower's faces left out; `composeBase`). 2,564 / 1,140 / 484 triangles.
+
+**Numbers** (SwiftShader, so only relative; `docs/models/hd/game-numbers.json`): the card holds the Courser's LOD 0 as 6,076 poly records (1.5 MB of vertices and records) and its 512² atlas (1 MB), LOD 1 0.5 MB + 0.25 MB, against the hand-coded 246 polygons (52 KB);
+the tower LOD 0 0.8 MB + 1 MB. The models pass (JS side) over the chase and close shots: about 21-47 ms with the HD Courser against 22-35 ms with the classic one on SwiftShader (the whole frame is about the same: the world dominates); the far shot (LOD 1) 3.6 against 2 ms. The shipyard's preview (96×54 on the processor):
+1,886 faces 12 ms against 121 faces 8 ms. The processor renderer keeps drawing the hand-coded meshes (a model of thousands of polygons is the card's).
+
+**Pictures** (`docs/models/hd/`): `turntable-<id>-<view>.png` (Blender, 1280×720) and `turntable-<id>-<view>-320x180-c256.png` (320×180, the game's c256 palette with the 4×4 dither, shown 3×); `game-<shot>-classic.png` against `-hd.png` (the flight renderer on the card at render scale 3:
+chase, chase-aft, close, far, under, landed on Mars with the gear down, the tower near, far and at its foot); `yard-courser-classic.png`/`-hd.png` (the shipyard's preview, 96×54 shown 8×).
+Tests: `tests/hd-models-format.test.mjs` (the build's output and that the committed module is exactly its pack), `-loader`, `-attach` (seat, hardpoints, thrusters, gear, nav lamps, box and length against the registry), `-lod`, `-gate`.
+Still weak: only the Courser and the tower are built (`docs/TODO.md`, "Models from Blender: what to upgrade next"); the model is lit flat per triangle (the models pass has one normal a polygon, so the vertex normals in the file are for later); a texture reads beyond 450 m only as each triangle's average color;
+the NPC ships of other classes, the stations' drums, the survey ship and the Beetle (another session's) are still hand-coded.
+
 ## Coordinates on the worlds
 
 One latitude and longitude for every world, from `src/flight/geo.js`, read the same by the HUD and the maps. The frame is the world's own,
