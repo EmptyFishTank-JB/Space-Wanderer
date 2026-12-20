@@ -131,6 +131,8 @@ async function main() {
   if (game && walk && renderer.pilot) {
     walk.enter(runner.state);
     renderer.pilot.resume(runner.state);
+    // a save's own station (docked at it, or the nearest of its system): its built model is fetched and its polygons made now, so the hand-coded drum is never seen swapped for it (src/flight/drumhd.js preloadStation)
+    try { const ps = renderer.pilot.session; if (ps && ps.scene && ps.scene.station && ps.at) import('./flight/drumhd.js').then((m) => m.preloadStation(ps.scene.station, null)).catch(() => {}); } catch (e) { /* it loads when first drawn */ }
     const aboardOnce = takeAboardOnce((() => { try { return sessionStorage; } catch { return null; } })());
     if (menuAtBoot({ game, params, aboardOnce })) renderer.pilot.showMenu();
     renderer.pilot.onCameras = () => hint('the wanderer: the ship\'s own voyage, apart from your game · W or Start to go back to it', 9);

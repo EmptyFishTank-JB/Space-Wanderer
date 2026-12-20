@@ -1009,12 +1009,40 @@ lamps either side of each face's pads running in from the tunnel. Each pad's sta
 amber assigned, red taken) is read from the pad board. The traffic lanes (`drumLanes()`: an inbound and an
 outbound per pad, a holding loop) are in STATIONS.md 4.3's format.
 
-**The built model** (`tools/blender/drumlib.py`, `models/drum.py`, `drum-hangar.py`, `drum-bay-s|m|l.py`): the hull
-in three LODs (33.5k, 10.3k and 0.7k triangles; 2048, 1024 and 256 texel atlases with baked occlusion), the hangar and
-tunnel (32k), a bay for each pad class (2.0k, 2.9k, 4.5k), the ring of machinery between the hulls (cutaway renders only).
+**The built model** (`tools/blender/drumlib.py`, `drumhull.py`, `drumdecals.py`, `models/drum.py`, `drum-hangar.py`, `drum-bay-s|m|l.py`): the hull
+in three LODs (141.8k, 14.5k and 0.6k triangles; atlases of 4096, 1024 and 256 texels), the hangar and tunnel (32k), a bay for each pad class
+(2.0k, 2.9k, 4.5k), the ring of machinery between the hulls (cutaway renders only).
 The card draws it by the drum's size in the picture (90 px and 16 px, a dithered crossfade over a band round each, the
-hangar only within 7 km and in front of the slot or inside), and the hand-coded drum until it has loaded and on the processor.
-`docs/models/drum2/` has the renders and in-game shots.
+hangar in front of the slot out to 16 km, or inside), and the hand-coded drum until it has loaded and on the processor.
+`docs/models/drum2/` has the renders and in-game shots of the shape; `docs/models/drum3/` the detail pass below.
+
+**The hull in detail (drum3).** *Concept files followed:* `assets/concepts/ships/station-orbital-drum-001.webp` to `-004.webp` (the plated hull with
+dark ribs and orange trim, the armored rim, the front plate round the slot, the radial back wall). The shape is the approved one and unchanged
+(collision and gameplay numbers too). What the hull has now, as geometry:
+
+- **Plates with thickness.** The eight sides are a grid of 48 large plates each (124 x 132 m, 3.2 m thick, bevel 1.4 m, a seam 6 m wide between them with conduits
+  and clamps), each with a second layer stepped in and one of: sub-panels (3 x 3, raised), louvers with a hatch, tanks and boxes with a cowl, a hatch with
+  hazard edging and floodlights, a docking-clamp socket (octagonal collar, dark throat, four lugs), vents, or a sensor dome; bolt blocks at the corners;
+  window rows (lit panes in frames with mullions) and orange armor bands with hazard edging. The sixteen chamfers have the same language on their trapezoids.
+- **Framing.** A heavy beveled girder along every edge of the chamfered cube (8 axial edges, 16 hips, 16 rim edges, 16 plate edges), in segments with
+  a second layer, hazard ends, flanges every fourth block and conduits alongside; corner nodes at the 32 junctions, with RCS thruster blocks (four nozzles) on the rim nodes.
+- **Front plate.** A deep armored rim (two steps, lamp pods), eight heavy radial buttresses (wedges 36 to 62 m wide climbing to 27 m, ribbed, with conduits),
+  recessed panel rings in 120 sectors with hatches, louvers and vents, the slot's frame with five lamp pockets a side (the game's lamps sit in them), hazard
+  stripes, four approach-light housings with lenses, guidance light bars (green and red either side, white-blue below), the name strip and floodlights.
+- **Back plate.** The reactor face: the armored rim, the interface flange (24 lugs at r 310 m, where the other station kinds plug in: attach point `mounts`),
+  the hub with its ribbed housing and lit core, four engines with cooling bands and gimbal struts, eight radial trusses with maintenance gantries (grating, posts,
+  railings), four heat-exchanger banks with fins and headers, a service docking port (collar, throat, lenses; attach point `ports`), the aft mast.
+- **Fittings.** Radiator banks with fins and a manifold, four lattice masts (legs, braces, platforms, cross-arm, the beacon block) and six dishes (a bowl with its
+  feed arm and horn) on the sides.
+- **Texture.** A 4096 atlas for LOD 0 (1.7 m a texel on average over all the surface; the plates' tops are denser), with baked ambient occlusion, edge wear on every
+  bevel (lighter, bare metal), grime streaks, **the name HALCYON and STN-07 stenciled large on the +Y side, the number 07 on two more, a letter and digit on every plate,
+  hazard chevrons on the orange bands** (`drumdecals.py`; an invented station, no real marks). LODs 1 and 2 are *baked from LOD 0* (hdlib `transfer`: a ray down on every
+  texel finds LOD 0's surface, and its texel is read from LOD 0's atlas at the matching mip), so the color is LOD 0's and the one palette is shared. The card's
+  shader adds a **detail layer** to a station's plating (`gpu-models-glsl.js`: a half-texel grain and, nearer, a quarter-texel one, 0.85 m and 0.43 m, a tone a cell and a darker
+  seam on some) that fades out by the texel's size on the screen, the same footprint that picks the mip, so there is no distance at which it switches.
+- **Preload.** `preloadStation()` (`drumhd.js`) fetches the two modules and makes the polygons of every LOD, a task each, when the save's station is the
+  place it starts (docked) or a station is within 600 km of the eye (`planScene`), so the hand-coded drum is not seen swapped out.
+- The models' texture atlas is now 8192 square (`ATLAS_SIZE`, 256 MB of card memory), for the hull's 4096 and its mips, the hangar's 2048, and the racers.
 
 **Every pad is a guest pad.** Nothing is parked there for good and nothing is
 kept for you: other ships use all forty, on every face, and you wait your turn

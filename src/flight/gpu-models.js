@@ -29,7 +29,7 @@ import { NEAR } from '../walk/raster.js';
 import { faunaFade, SPECIES, KNOCKBELL } from './fauna.js';
 import { skinEntry, gpuSkinEntry, skinLod, writeSkin, packSkin, skinAt, skinFloats, SKIN } from './gpu-skin.js';
 import { beastMesh } from './gpu-last.js';
-import { stationParts } from './drumhd.js';
+import { stationParts, preloadStation } from './drumhd.js';
 import { hdMeshOf } from '../models/index.js'; // (the Blender-built models: ?models=hd, the default; the hand-coded meshes below stay as the fallback)
 
 // ───────── what the processor and the card share ─────────
@@ -82,6 +82,8 @@ const TAU = Math.PI * 2;
  * atlas texture, a rectangle each, found again by the index it was given; a station's levels of one texture are given
  * consecutive indices (the shader picks one by distance). `rects` is the table the shader reads (x, y, w, h; wrap).
  */
+/** The side of the models' texture atlas (RGBA8: 256 MB of card memory at 8192; a card whose textures are smaller is not one for the built drum's 4096 hull atlas). */
+export const ATLAS_SIZE = 8192;
 export class TexAtlas {
   constructor(size = 2048) {
     this.size = size;
@@ -241,7 +243,7 @@ export const recordAt = (i) => { const per = Math.floor(ROW / PT); return (Math.
  */
 export class ModelStore {
   constructor(cap = 288) {
-    this.atlas = new TexAtlas(4096); this.meshes = new Map(); this.cap = cap; this.stamp = 0; // (4096: the built drum's hull atlas is 2048 square, and its mips beside it)
+    this.atlas = new TexAtlas(ATLAS_SIZE); this.meshes = new Map(); this.cap = cap; this.stamp = 0; // (8192: the built drum's hull atlas is 4096 square (drum3), its mips under it, the hangar's 2048 beside it and the racers' textures after)
     this.bakes = 0; this.ids = new WeakMap(); this.nextId = 1;
     this.env = { atlas: this.atlas, stationTex: null };
   }
@@ -527,6 +529,7 @@ export function planScene(store, o, env) {
   store.frame();
   const TS = o.track ? store.trackFor(o.track.key) : (store.endTrack(), null); // (a race's track: its pieces' meshes are the track store's, kept for the race)
   for (const st of env.stations || []) {
+    preloadStation(st, o.cam); // (a station within range has its built model loaded and its polygons made before it is near enough to draw: the hand-coded one is never seen to be swapped)
     const I = stationInstance(st, o);
     if (!I) { cpuStations.push(st); continue; } // (a speck: drawn as ever)
     // the built drum (Blender: src/models/hd/drum*.js, drumhd.js) in the LOD its size in the picture asks for, a dithered crossfade between two where it is changing, and the hangar near the slot;
