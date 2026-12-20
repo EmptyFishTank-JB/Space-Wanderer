@@ -117,6 +117,7 @@ import { getSystem, sysDir } from '../space/system.js';
 import { settlersOf, settlerAt } from '../flight/settlers.js';
 import { quote, buyOnPlan, payPlan, accrue, planState, reminder, repossess, PLAN, DAY as PLAN_DAY } from '../flight/finance.js';
 import { previewShip } from '../flight/preview.js';
+import { hdPreviewFaces } from '../models/index.js';
 import { shipTypeMesh, npcMesh, stationMesh, baseMesh, canisterMesh, beetleMesh } from '../flight/models.js';
 import { oceanStationMesh } from '../flight/oceanmesh.js';
 import { oceanLod } from '../flight/oceanstation.js';
@@ -3410,7 +3411,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   let yardCanvas = null, surveyFaces = null;
   function yardPreview(type) {
     if (!type) return null;
-    let faces = type.id === 'survey' ? surveyFaces : shipTypeMesh(type.mesh);
+    let faces = type.id === 'survey' ? surveyFaces : (hdPreviewFaces(type.mesh) || shipTypeMesh(type.mesh)); // (a Blender-built model's light LOD where there is one: src/models/)
     if (type.id === 'survey' && !faces) { const M = shipModel(); if (M) faces = surveyFaces = M.tris.map((t) => ({ pts: [t.a, t.b, t.c], n: t.n, noCull: t.noCull, c: t.color, kind: t.kind === 'window' ? 'lamp' : t.kind })); }
     if (!faces) return null;
     const w = 96, h = 54, bytes = previewShip(faces, w, h, now() * 0.55);

@@ -28,6 +28,7 @@ import { NEAR } from '../walk/raster.js';
 import { faunaFade, SPECIES, KNOCKBELL } from './fauna.js';
 import { skinEntry, gpuSkinEntry, skinLod, writeSkin, packSkin, skinAt, skinFloats, SKIN } from './gpu-skin.js';
 import { beastMesh } from './gpu-last.js';
+import { hdMeshOf } from '../models/index.js'; // (the Blender-built models: ?models=hd, the default; the hand-coded meshes below stay as the fallback)
 
 // ───────── what the processor and the card share ─────────
 /**
@@ -267,8 +268,10 @@ export class ModelStore {
 
 // ───────── a model's, a station's, a rock's instance ─────────
 /** The mesh a model draws and its label, as model() chooses (hull3d's survey ship, models.js's, the built hulls'); null where it draws nothing. */
-export function meshOf(m, M) {
+export function meshOf(m, M, v) {
   const mm = m.mesh;
+  const hd = hdMeshOf(m, v, M); // (a model built in Blender for this one, once loaded and with the gate on: src/models/; null draws the hand-coded one)
+  if (hd) return hd;
   if (mm === 'ship') return M.shipModel() ? { label: 'ship', src: M.shipModel(), kind: 'ship' } : null;
   const src = isSpeedMesh(m) ? speedMeshOf(m, true) : mm === 'skiff' ? M.skiffMesh() : mm === 'rover' ? M.beetleMesh(m.roverUtility, m.roverKit) : mm === 'npc' ? M.npcMesh(m.cls) : mm === 'base' ? M.baseMesh() : mm === 'oceanbase' ? oceanStationMesh(m.lod || 0) : mm === 'bastion' ? M.bastionMesh(m.doorK || 0, m.size || 'outpost', m.style || 'spire') : mm === 'satellite' ? M.satelliteMesh() : mm === 'charon' ? M.charonMesh() : mm === 'aerostat' ? M.AERO_KINDS[m.kind].mesh() : mm === 'aerotube' ? M.AERO_KINDS[m.kind].tube(m.padN, m.k) : mm === 'settler' ? M.settlerMesh(m.suit, m.frame) : mm === 'fauna' ? M.faunaMesh(m.sp, m.frame) : mm === 'canister' ? M.canisterMesh() : (M.shipTypeMesh(mm, m.fit) || M.markerMesh());
   return src ? { label: `${mm === 'npc' && m.cls ? `npc:${m.cls.id}` : mm === 'oceanbase' ? `oceanbase${m.lod || 0}` : mm}`, src, kind: 'poly', unique: true } : null;
@@ -514,7 +517,7 @@ export function planScene(store, o, env) {
     if (!I) { cpu.push(m); continue; }
     // the Blender Knockbell (src/fauna/, gpu-skin.js): its body bends, so it is posed each frame into the dynamic stream rather than drawn as a mesh as it stands
     if (m.mesh === 'fauna' && m.kb && m.sp === 'knockbell' && !KNOCKBELL.procedural) { skins.push({ I, m }); on.push(m); continue; }
-    const s = meshOf(m, env.M);
+    const s = meshOf(m, env.M, { dm: I.dm, focal: view.FOCAL, w: view.W });
     if (!s) { cpu.push(m); continue; }
     items.push({ I, m, entry: TS && TRACK_MESHES.has(m.mesh) ? TS.partOf(s.src) : store.mesh(s.unique ? `${s.label}#${store.uid(s.src)}` : s.label, s.src, s.kind) });
     on.push(m);
