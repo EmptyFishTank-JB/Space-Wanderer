@@ -271,6 +271,13 @@ The user's goal (2026-12-16): the game ships on Steam. VR on a Quest 2 comes lat
   presents it as an Xbox pad, so the Gamepad API keeps working; a Steam Input action-set config (menus, flight, walking, vehicles) would give players rebinding and the right glyphs
   (the button styles in the options already switch by pad name; Steam's pad reports as Xbox). Native Steam Input calls through steamworks.js are limited: start with the
   Gamepad API route, add a default controller configuration in the Steamworks partner site, and only go native if rumble or glyphs need it (`platform.rumble` is the swap point).
+- **The Windows build on every push (done).** `.github/workflows/windows-build.yml`: an unsigned x64 zip as the artifact `space-wanderer-windows-<sha>` (14 days), Steam off, npm and Electron downloads cached, a fast Linux test job beside it
+  (see `electron/README.md`). Still to do: code signing (a certificate: SmartScreen warns until the file has reputation or a signature), a tagged release that attaches the zip, a Linux and a macOS job, and the Steam depot build
+  (steamcmd and the app ID as repository secrets) once the app exists.
+- **The in-game benchmark (done, first version).** VIDEO, RUN BENCHMARK (`src/bench/`, README "Benchmark"): a nine-scene tour, a JSON report with the card, settings, per-scene frame statistics and the card's timer queries, saved through
+  `platform.saveFile` (the desktop build: `<user data>/reports/`; a browser: a download). Weak or missing: the descent through the clouds and the galaxy map were only checked on a software card (SwiftShader), never on a real one;
+  the card's time is one number for the whole frame (the renderer's per-pass times are the processor's side of each pass: per-pass card timers would need a query round each pass, which the frame does not do in normal play);
+  the drum scenes' lamps blink in a 2D overlay the menu draws and the tour does not; no scene for a race, the ground at night away from a city, or a fight; the report is not yet read by anything but `tools/bench-read.mjs`.
 - **VR later.** Stock Electron has **no working WebXR sessions** (Chromium's XR runtime isn't built into it). Options and costs:
   1. **WebXR in the Quest's own browser** (the cheap first test): the game served over HTTPS (GitHub Pages already is), `immersive-vr`, two views from the GPU renderer. No Steam, no
      build work beyond the stereo path. Cost: the stereo layer in the GPU frame (two views, no fixed 320x180), plus VR input. This tells us if a Quest 2 can hold the frame rate at all.

@@ -4527,6 +4527,35 @@ preload (no Node in the page). `src/platform.js` uses its Electron backend only 
 window's, and `platform.steam.*` (achievements, cloud saves) are safe no-ops until Steam is up. In a browser nothing changes. Steam is off unless `SW_STEAM=1`; with no app ID or no
 `steamworks.js` it stays off and the game runs. The plan and the accounts it needs are in `docs/TODO.md`, "Shipping on Steam".
 
+### Windows build (GitHub Actions)
+
+Every push to `main` makes an unsigned Windows build (`.github/workflows/windows-build.yml`; also "Run workflow" by hand). To get it: the repo's **Actions** tab, the latest **Windows build** run, **Artifacts**,
+download `space-wanderer-windows-<short sha>` (kept 14 days), unzip it, run `Space Wanderer.exe`. **Windows SmartScreen will warn** because the build is unsigned: **More info**, then **Run anyway**. Steam is off in this build
+(no Steam SDK or app ID needed). Details in `electron/README.md`.
+
+## Benchmark
+
+**VIDEO, RUN BENCHMARK** (also **DEVELOPER, RUN BENCHMARK**) runs a fixed tour of the heaviest scenes on your own card with your own graphics settings, then writes a report. Start it and cancel it with the controller
+(**A** on the row starts it; **B** or **Start** cancels, and leaves the results screen; **A** on the results opens the report's folder in the desktop build). It takes about two minutes and the game is held still under it.
+
+The tour (`src/bench/scenes.js`; fixed seed, fixed clock, fixed camera paths; 10 to 15 seconds each after 1.5 s of warm-up that is not counted): orbit over Earth; down through the 300 km handoff; the descent through the 3D clouds to the
+ground; a city at night (Port Merrow on Tamsin); the drum station's approach; the drum's hangar; the HD Courser close up; the galaxy map; deep space (the baseline).
+
+It records, per scene: the frame gaps (mean, median, 95th and 99th percentile, worst, the frames over 16.7 ms), the draw call's own time on the processor, the card's time for the frame where the browser has
+`EXT_disjoint_timer_query_webgl2` (timer queries only: no pixel readbacks), the renderer's per-pass times and the frame's readbacks. With vsync the gaps are capped by the screen's rate, which is why the other two are there.
+For the machine: the card (`WEBGL_debug_renderer_info`), screen size, render scale, the preset and **every graphics setting** (CLOUDS included), the build (commit and file hash), the OS and user agent, and whether it ran in the desktop build or a browser.
+
+**How to send me your benchmark.** Run it once with your usual settings. When it ends it saves `space-wanderer-benchmark-<date>-<time>.json`: in the desktop build into a `reports` folder in the app's user data folder under `%APPDATA%` (the results screen shows the path; press **A** to open the
+folder), in a browser as a download. Send me that file (attach it, or paste its contents). For a fair comparison between two settings, change one thing, run it again, and send both files. Set RENDER SCALE to a number rather than AUTO
+(AUTO moves the scale as it runs). To read one yourself: `node tools/bench-read.mjs report.json`; to compare two: `node tools/bench-read.mjs before.json after.json`; `--json` prints the compact numbers.
+
+**The report's keys** (the full list with meanings is `REPORT_KEYS` in `src/bench/report.js`): `format`, `version`, `tour` (compare only reports with the same tour), `seed`, `startedAt`, `durationS`, `completed`, `budgetMs`, `slackMs`;
+`build.{sha,manifest,version}`; `env.{runtime,os,userAgent,renderer,vendor,glVersion,screen,canvas,renderScale,fullscreen,hz,gpuPath,gpuTimer}`; `settings.{preset,all}`; `summary.{scenes,frames,meanFrameMs,fps,worstScene,over16,text}`;
+and `scenes[]` with `id`, `name`, `status` (`ok`, `skipped` with a `reason`, `cancelled`), `seconds`, `firstFrameMs`, `frame`, `cpu`, `gpu` (each `{ n, mean, median, p95, p99, worst, over16, fps }`; `gpu` is null without timer queries),
+`readbacks`, `passesMs`, `on`. A frame is late when its gap is over `budgetMs + slackMs` (16.7 plus 1 ms of vsync jitter). `summary.text` is the short readable version.
+
+Check it works without a card: `node tools/bench-shots.mjs --seconds 3` runs the tour in headless Chromium (SwiftShader: the numbers mean nothing there) and saves a picture of each scene to `docs/bench/`.
+
 ## Install as an app
 
 The game is a web app. It plays in a browser tab as ever, and it can also be installed, to run in a window of its own with

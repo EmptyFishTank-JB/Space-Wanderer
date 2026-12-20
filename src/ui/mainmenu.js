@@ -79,7 +79,9 @@ export const SAVEDATA = [
 ];
 /** The MENU SCENES item, last on the developer page before BACK: a numbered list of the backdrops (its own page: SCENES). */
 export const SCENES_ITEM = { id: 'scenes', label: 'MENU SCENES', desc: `PICK THE MENU'S BACKDROP: ${MENU_SCENES.length} SCENES` };
-export const DEVELOPER = [...DEV_PAGES.map((p) => ({ id: p.id, label: p.label, url: p.url })), SCENES_ITEM, { id: 'back', label: 'BACK' }];
+/** The in-game benchmark (src/bench/): runs in the game itself, on the player's own settings, and writes a report. Also a row on the VIDEO screen. */
+export const BENCH_ITEM = { id: 'benchRun', label: 'RUN BENCHMARK', desc: 'A 2 MINUTE TOUR ON YOUR SETTINGS, A REPORT FILE' };
+export const DEVELOPER = [...DEV_PAGES.map((p) => ({ id: p.id, label: p.label, url: p.url })), BENCH_ITEM, SCENES_ITEM, { id: 'back', label: 'BACK' }];
 /** The scene list's items: each scene numbered, the one showing marked, then BACK (cur: the showing scene's index). */
 export const sceneItems = (cur = -1) => [...MENU_SCENES.map((s, i) => ({ id: `scene:${i}`, label: `${String(i + 1).padStart(2, '0')} ${s.label}${i === cur ? ' <' : ''}` })), { id: 'back', label: 'BACK' }];
 /** The id of a scene item ('scene:7') as the scene's index, or null. */

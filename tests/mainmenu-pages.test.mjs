@@ -68,7 +68,7 @@ test('DEVELOPER: speeder racing, the audio tests and the pages that remain, then
     'dev/score-generator.html', // (the score generator's page, appended: the developer pages are listed in the menu)
   ]);
   assert.deepEqual(DEV_PAGES.slice(0, 2).map((p) => p.label), ['SPEEDER RACING', 'AUDIO TESTS']); // (was AUDIO TESTS, FEED GALLERY)
-  assert.equal(DEVELOPER.length, DEV_PAGES.length + 2); // (+ MENU SCENES, then BACK: was + 1)
+  assert.equal(DEVELOPER.length, DEV_PAGES.length + 3); // (+ RUN BENCHMARK (the in-game benchmark, src/bench/), MENU SCENES, then BACK: was + 2)
   assert.equal(DEVELOPER[DEVELOPER.length - 1].id, 'back');
   assert.equal(new Set(DEVELOPER.map((x) => x.id)).size, DEVELOPER.length);
   for (const p of DEV_PAGES) {
@@ -129,11 +129,11 @@ test('the old general options\' rows: UI SIZE, SCREEN and FPS COUNTER went to VI
   for (const moved of ['uiSize', 'screen', 'fps']) { assert.ok(!game.includes(moved), `${moved} left GAME`); assert.equal(VIDEO_ROWS.filter((id) => id === moved).length, 1, `${moved} is on VIDEO`); }
   assert.deepEqual(game, ['buttons', 'invertWalk', 'invertFly', 'invertFlyX', 'invertLookX', 'invertLookY', 'reticle', 'invertChaseX', 'invertChaseY', 'raceMap', 'raceDifficulty', 'rumble', 'triggerRumble', 'testRumble', 'version', 'back']); // (raceMap: the speeder's minimap, 2D, 3D or AUTO; raceDifficulty: the rivals' skill, EASY, NORMAL or HARD; rumble, triggerRumble, testRumble: the controller's rumble settings, src/ui/haptics.js)
   // VIDEO: the graphics' own rows, the display's three before the renderer rows, the preset first and back last
-  assert.equal(VIDEO_ROWS.length, GRAPHICS_ROWS.length + 4); // (+4: the HUD STYLE row joined the display's rows)
+  assert.equal(VIDEO_ROWS.length, GRAPHICS_ROWS.length + 5); // (+5: the HUD STYLE row joined the display's rows; and RUN BENCHMARK (src/bench/) sits before the note row)
   assert.equal(VIDEO_ROWS[0], 'preset'); assert.equal(VIDEO_ROWS[VIDEO_ROWS.length - 1], 'back');
   const i = VIDEO_ROWS.indexOf('uiSize');
   assert.deepEqual(VIDEO_ROWS.slice(i, i + 5), ['uiSize', 'screen', 'fps', 'hudStyle', 'renderer']); // (hudStyle: the HUD STYLE row, after the FPS counter)
-  assert.deepEqual(VIDEO_ROWS.filter((id) => !['uiSize', 'screen', 'fps', 'hudStyle'].includes(id)), GRAPHICS_ROWS); // (hudStyle is the display's too)
+  assert.deepEqual(VIDEO_ROWS.filter((id) => !['uiSize', 'screen', 'fps', 'hudStyle', 'bench'].includes(id)), GRAPHICS_ROWS); // (hudStyle is the display's too; 'bench' is the in-game benchmark's row, src/bench/)
 });
 
 test('the screens draw on their own rows: GAME (default), AUDIO\'s sliders, VIDEO\'s list with its own title', () => {

@@ -723,6 +723,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     else if (a === 'video') { flying = 'graphics'; gfxSel = 0; }
     else if (a === 'game') { flying = 'options'; optSel = 0; fetchCommit(); }
     else if (a === 'controls') { flying = 'controls'; ctlUi = newControlsUi(); }
+    else if (a === 'benchRun') benchStart();
     else if (a === 'fullscreen') toggleFullscreen();
     else if (a === 'export') exportSave();
     else if (a === 'import') importSave();
@@ -858,9 +859,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     else if (k === 'Escape' || k === 'p' || k === 'Backspace') flying = backTo();
     else if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'Enter' || k === 'e' || k === ' ') {
       const d = k === 'ArrowLeft' ? -1 : 1, side = k === 'ArrowLeft' || k === 'ArrowRight';
-      if (side && (id === 'back' || id === 'fps' || id === 'browser' || isGfxSwitch(id))) return; // (left and right step what has several values; A switches an ON/OFF row, and BACK is B's)
+      if (side && (id === 'back' || id === 'bench' || id === 'fps' || id === 'browser' || isGfxSwitch(id))) return; // (left and right step what has several values; A switches an ON/OFF row, and BACK is B's)
       if (id === 'preset') stepPreset(d);
       else if (id === 'back') flying = backTo();
+      else if (id === 'bench') benchStart();
       else if (id === 'uiSize') setUiSize(uiSize() + d * UI_STEP);
       else if (id === 'screen') setScreenFit(SCREEN_FITS[(SCREEN_FITS.indexOf(screenFit()) + d + SCREEN_FITS.length) % SCREEN_FITS.length]);
       else if (id === 'fps') setFpsShown(!fpsShown());
@@ -869,6 +871,27 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       else if (id === 'visorRadar') stepVisorRadar(d);
       else if (id !== 'browser') stepGfx(id, d);
     }
+  }
+  // ── the in-game benchmark (src/bench/): RUN BENCHMARK on the VIDEO screen and the DEVELOPER page. Loaded when first run; the game is held still (the 'bench' state) while its tour draws ──
+  let bench = null, benchBack = 'graphics', benchScreen = null;
+  function benchStart() {
+    if (flying === 'bench' || !session) return;
+    benchBack = flying; flying = 'bench'; bench = null;
+    Promise.all([import('../bench/live.js'), import('../bench/screen.js')]).then(([L, S]) => {
+      if (flying !== 'bench') return;
+      benchScreen = S;
+      bench = L.createLiveBench({ renderer, data, platform, post: (cam) => ({ ...postOpts(session.ship, cam), dof: 0 }) });
+      bench.start();
+    }).catch((e) => { console.warn('benchmark: could not start', e); bench = null; flying = benchBack; });
+  }
+  function benchKey(k) {
+    if (!bench) { if (k === 'Escape') flying = benchBack; return; } // (still loading its code: B leaves)
+    if (bench.key(k) === 'leave') { bench = null; flying = benchBack; }
+  }
+  function benchFrame(ctx, ui) {
+    if (!bench) { rect(ctx, [0, 0, 0], 0, 0, FW, FH, 1); return; }
+    bench.frame(ctx, ui);
+    onPanel(ui, () => benchScreen.drawBench(ui, benchScreen.screenState(bench)), 0);
   }
   const HUD_STYLE_NOTES = { classic: 'THE HUD AS IT WAS: THE DASHBOARD ALONG THE FOOT. LEFT/RIGHT PICKS A STYLE', console: 'A COCKPIT CONSOLE ALONG THE FOOT, LAMPS ON ITS LIP, A RAIL ACROSS THE TOP', visor: 'A HELMET VISOR: ARCS ON ITS RIM, CARDS WHEN THERE IS NEWS, LOUDER WITH DANGER', cluster: 'TWO COLUMNS OF TITLED TILES: SHIP, ARMS, MODULES / TARGET, NAV, MISSION', halo: 'A RING ROUND THE NOSE; CONTACTS ON A BEARING RING; BUSIER WITH DANGER' };
   /** The GRAPHICS screen's rows by id: each its label, its value and its note (some saying what it comes to here, now). */
@@ -891,6 +914,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     rows.hudStyle = { label: 'HUD STYLE', value: HUD_STYLE_NAMES[hudStyle()], note: HUD_STYLE_NOTES[hudStyle()] };
     rows.visorCompass = { label: 'VISOR COMPASS', value: VISOR_OPTION_NAMES[visorCompass()], note: { oval: 'THE VISOR OVAL IS THE COMPASS: MIDDLE AHEAD, THE RIM 90 DEGREES OFF', ball: 'A SMALL COMPASS BALL BESIDE THE TARGET\'S HOLOGRAM', both: 'THE OVAL COMPASS AND THE SMALL BALL TOGETHER' }[visorCompass()] };
     rows.visorRadar = { label: 'VISOR RADAR', value: VISOR_OPTION_NAMES[visorRadar()], note: { scope: 'THE RADAR SCOPE AT THE FOOT', rim: 'CONTACTS AS TICKS ON THE RIM. THE SCOPE STAYS IN SUPERCRUISE', both: 'THE SCOPE AND THE TICKS ON THE RIM' }[visorRadar()] };
+    rows.bench = { label: 'RUN BENCHMARK', value: null, note: 'A FIXED 2 MINUTE TOUR OF THE HEAVY SCENES ON THIS CARD, THEN A REPORT FILE TO SEND. B OR START CANCELS' };
     rows.browser = { label: 'NOT IN A BROWSER', value: null, note: NOT_HERE };
     rows.back = { label: 'BACK', value: null, note: null };
     return rows;
@@ -5836,6 +5860,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (controlsInput(ctlUi, now()) === 'close') { flying = backTo(); pad.consume(BTN.A); pad.consume(BTN.B); pad.consume(BTN.START); }
       return;
     }
+    if (flying === 'bench') { // (the in-game benchmark: A opens the report's folder when it is over, B or Start cancels it or leaves)
+      if (pad.tap(BTN.A)) { pad.consume(BTN.A); benchKey('Enter'); }
+      else if (pad.tap(BTN.B) || pad.tap(BTN.START)) { pad.consume(BTN.B); pad.consume(BTN.START); benchKey('Escape'); }
+      return;
+    }
     if (flying === 'options' || flying === 'graphics' || flying === 'audio' || flying === 'optmenu') {
       const key = flying === 'options' ? optionsKey : flying === 'audio' ? audioDo : flying === 'optmenu' ? hubKey : graphicsKey, n = pad.nav();
       if (n) key(n);
@@ -6058,6 +6087,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (document.body.classList.contains('flying') !== fl) document.body.classList.toggle('flying', fl);
       if (document.body.classList.contains('panel-up') !== !!panel) document.body.classList.toggle('panel-up', !!panel);
     }
+    if (flying === 'bench') { benchFrame(ctx, ui); return; } // (the in-game benchmark's tour: its own scenes, the game held still)
     if (PAUSED.includes(flying)) {
       // the game held still behind the pause screen: drawn a few frames, then kept (src/render/hold.js), drawn again
       // only once a setting, the window or the scale changes
@@ -6155,6 +6185,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (flying === 'optmenu') return hubKey(PANEL_ALIAS[k] && !['tabNext', 'tabPrev'].includes(PANEL_ALIAS[k]) ? PANEL_ALIAS[k] : k);
     if (flying === 'audio') return audioDo(PANEL_ALIAS[k] && !['tabNext', 'tabPrev'].includes(PANEL_ALIAS[k]) ? PANEL_ALIAS[k] : k);
     if (flying === 'options') return optionsKey(PANEL_ALIAS[k] && !['tabNext', 'tabPrev'].includes(PANEL_ALIAS[k]) ? PANEL_ALIAS[k] : k);
+    if (flying === 'bench') return benchKey(k === 'Backspace' || k === 'p' ? 'Escape' : k === 'e' || k === ' ' ? 'Enter' : k);
     if (flying === 'graphics') return graphicsKey(PANEL_ALIAS[k] && !['tabNext', 'tabPrev'].includes(PANEL_ALIAS[k]) ? PANEL_ALIAS[k] : k);
     if (flying === 'kiosk') { if (k === 'e' && performance.now() - kioskAt < 60) return; const kk = PANEL_ALIAS[k] || k; if (panel && (PANEL_KEYS.includes(kk) || ['Enter', 'tabNext', 'tabPrev'].includes(kk))) panelKey(kk); if (!panel) flying = null; return; }
     if (flying === 'speeder') return race.key(k, shift);
@@ -6824,6 +6855,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     get panel() { return panel; },
     start, end, resume, saveGame, takeHelm, game,
     /** The main menu: up (in the game), whether it's showing (or a screen opened from it), and its state (for tests). */
+    runBenchmark: () => benchStart(), get bench() { return bench; }, // (the in-game benchmark: the developer pages and tests start it; src/bench/)
     showMenu, get menuShown() { return !!mm; }, get mainMenu() { return mm; }, menuKey: (k) => menuNav(k),
     /** Called when the pause screen hands over to the cameras. */
     set onCameras(fn) { onCameras = fn; },

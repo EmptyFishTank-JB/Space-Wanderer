@@ -6,3 +6,4 @@ electron/node_modules
 electron/dist/
 electron/stage/
 __pycache__/
+build-info.json
