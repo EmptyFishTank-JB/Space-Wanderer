@@ -73,6 +73,8 @@ flat out vec4 vAir;        // lit by the air per pixel (GPU stage 5f): 0, or the
 flat out vec3 vAirN;       // its face's normal, in the eye's axes (x right, y up, z ahead)
 flat out vec3 vAirL;       // the star's direction there
 out vec2 vUV;
+flat out float vDith;     // a LOD crossfade's screen-door share (instance record: i9.w): 0 none; +t keeps the pixels whose Bayer threshold is under t, -t the others (the other LOD's)
+out vec2 vSm;              // a smooth-shaded face (F_SMOOTH): its light at this corner (interpolated) and 1; 0, 0 otherwise
 
 vec4 P(int poly, int k) { int per = ROW / PT; return texelFetch(uPoly, ivec2((poly % per) * PT + k, poly / per), 0); }
 vec4 I(int inst, int k) { int per = ROW / IT; return texelFetch(uInst, ivec2((inst % per) * IT + k, inst / per), 0); }
@@ -95,6 +97,11 @@ vec3 skinCorner(int c, int s) {
   int b = int(a.w + 0.5) * 3;
   vec4 t0 = SKB(s, b), t1 = SKB(s, b + 1), t2 = SKB(s, b + 2);
   return vec3(dot(t0.xyz, p), dot(vec3(t0.w, t1.xy), p), dot(vec3(t1.zw, t2.x), p)) + t2.yzw;
+}
+vec3 octDecode(vec2 e) {
+  vec3 v = vec3(e.x, e.y, 1.0 - abs(e.x) - abs(e.y));
+  if (v.z < 0.0) v.xy = (1.0 - abs(v.yx)) * vec2(v.x >= 0.0 ? 1.0 : -1.0, v.y >= 0.0 ? 1.0 : -1.0);
+  return normalize(v);
 }
 vec3 rot(vec3 v, vec3 ax, float a) { float c = cos(a), s = sin(a); return v * c + cross(ax, v) * s + ax * dot(ax, v) * (1.0 - c); }
 
@@ -173,8 +180,15 @@ void main() {
   if (has(fl, F_CULL) && dot(q - cullP * sc, n) <= 0.0) vis = false;
   if (has(fl, F_TWO) && dot(q - cullP * sc, n) < 0.0) { n = -n; ln = -ln; } // (a cockpit's panel: its face turned toward the eye, then lit)
 
+  // a smooth-shaded face (a Blender-built hull: vertex normals, packed octahedral in the record's last two texels, this corner's by the vertex's place in its triangle)
+  vec3 lnS = ln; bool smoothF = has(fl, F_SMOOTH);
+  if (smoothF) {
+    int cn = gl_VertexID % 3;
+    vec2 e = cn == 0 ? p9.xy : cn == 1 ? p9.zw : p10.xy;
+    lnS = octDecode(e);
+  }
   vec3 col = c;
-  float shade = 1.0, tex = -1.0, lvl = 0.0;
+  float shade = 1.0, tex = -1.0, lvl = 0.0, smK = 0.0, mipN = 0.0;
   vec2 uv = aUV - org; vec2 uvOrg = org;
   vec3 nn = hasN ? n : vec3(0.0, 0.0, 1.0);
 
@@ -223,13 +237,16 @@ void main() {
       if (texIdx >= 0.0) { tex = texIdx; shade = 0.8 + 0.2 * sin(uPhA.z + cullP.z * 0.05); } else vis = false;
     } else if (has(fl, F_EXTTEX)) {
       // a flat plate, turned either way, is lit from whichever side the star is
-      float lam = hasN ? max(0.0, dot(ln, L)) : abs(dot(ln, L));
-      float k = (amb + (1.0 - amb) * lam * sun + (top != 0.0 ? top * (hasN ? max(0.0, dot(ln, U)) : abs(dot(ln, U))) : 0.0)) * sh;
+      float lam = hasN ? max(0.0, dot(lnS, L)) : abs(dot(lnS, L));
+      float k = (amb + (1.0 - amb) * lam * sun + (top != 0.0 ? top * (hasN ? max(0.0, dot(lnS, U)) : abs(dot(lnS, U))) : 0.0)) * sh;
       if (tag == TAG_SCREEN) k = sh; // (a cockpit's screen glows: its own light, whatever the star does; render.js model())
       if (dark) k *= L_DARK_HULL;
       // (lit by the air per pixel: the lamp's number, not this one, times what is left of k: the plate's own shade, and a derelict's dark)
       if (tag != TAG_SCREEN) { airLit = true; airTwo = !hasN; airNrm = ln; airK = (dark ? L_DARK_HULL : 1.0) * (dm < L_CLOSE && texIdx >= 0.0 ? sh : 1.0); }
-      if (dm < L_CLOSE && texIdx >= 0.0) { tex = texIdx; shade = k; } else col = c * (k / sh);
+      // a hull built with mips (levels > 1) reads its texture from as far as it is drawn, the level by the pixel's footprint (the fragment shader); one with a single level only within L_CLOSE
+      if ((dm < L_CLOSE || levels > 1.5) && texIdx >= 0.0) { tex = texIdx; shade = k; smK = k; } else { col = c * (k / sh); smK = k / sh; }
+      if (tex >= 0.0 && levels > 1.5) mipN = levels;
+      if (smoothF) { col = c; }
     } else {
       if (tag == TAG_PADRING && ipadI == ppad) col = mix(C_PAD_OFF, C_PAD_ON, lsSoftOn(sin4, -0.2, 0.2));
       else if (tag == TAG_PADLIGHT) col = (ipadI == ppad) ? (mod(uMod.z + i_, 16.0) < 4.0 ? C_PAD_LIGHT : C_PAD_DIM) : c * 0.45;
@@ -247,7 +264,9 @@ void main() {
   }
 
   vCol = vec4(airLit && airB != 0 ? c : col, 0.0);
-  vTex = vec4(tex, shade, lvl, 0.0);
+  vTex = vec4(tex, shade, lvl, mipN);
+  vSm = smoothF && has(fl, F_EXTTEX) ? vec2(smK, 1.0) : vec2(0.0);
+  vDith = i9.w;
   vAir = airLit && airB != 0 ? vec4(float(airB + (airTwo ? 4 : 0)), airK, amb0, sun0) : vec4(0.0);
   vAirN = vec3(dot(rowR, airNrm), dot(rowU, airNrm), dot(rowF, airNrm));
   vAirL = vec3(dot(rowR, L), dot(rowU, L), dot(rowF, L));
@@ -271,6 +290,8 @@ flat in vec4 vTex;
 flat in vec2 vOrg;
 flat in float vFade;
 flat in float vNear;
+flat in float vDith;
+in vec2 vSm;
 flat in vec4 vAir;
 flat in vec3 vAirN;
 flat in vec3 vAirL;
@@ -287,6 +308,13 @@ ${AIR_DEFS}
 ${AIR_SAMPLE}
 ${AIR_LIGHT}
 
+// a 4 x 4 Bayer threshold in (0, 1) for a pixel: the screen door of a LOD crossfade
+float bayer4(vec2 fc) {
+  ivec2 p = ivec2(fc) & 3;
+  int i = p.x + p.y * 4;
+  int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+  return (float(m[i]) + 0.5) / 16.0;
+}
 float baseIz(ivec2 p) {
   return vNear > 0.5 ? 0.0 : zDecode(texelFetch(uBaseZ, p, 0)); // (a cockpit is in front of what is drawn: it is the eye's own, nothing to be behind)
 }
@@ -303,6 +331,7 @@ vec4 texel(int e, ivec2 t) {
 void main() {
   float iz = gl_FragCoord.w;
   if (iz <= baseIz(ivec2(gl_FragCoord.xy))) discard;
+  if (vDith != 0.0) { float b = bayer4(gl_FragCoord.xy); if (vDith > 0.0 ? b >= vDith : b < -vDith) discard; }
   vec3 c;
   // (a hull in a giant's air: the lamp's number for this pixel, from the air at the point it is)
   bool airA = vAir.x > 0.5;
@@ -312,14 +341,20 @@ void main() {
     int e = int(vTex.x + 0.5);
     vec4 tx;
     vec2 uvT = vUV + vOrg; // (the polygon's texel origin added back: its own texels were interpolated small, so a coarse interpolator can't shift them)
+    if (vTex.w > 1.5) {
+      // a texture with its smaller copies (the Blender-built hulls): the level by how many texels a pixel covers, so the detail fades by texel size and does not alias
+      float rho = max(length(dFdx(vUV)), length(dFdy(vUV)));
+      float lv = clamp(floor(log2(max(rho, 1e-4)) + 0.35), 0.0, vTex.w - 1.0);
+      e += int(lv); uvT = uvT / exp2(lv);
+    }
     if (uFilter > 0.5) {
       vec2 f = uvT - 0.5; ivec2 i0 = ivec2(floor(f)); vec2 w = f - floor(f);
       tx = mix(mix(texel(e, i0), texel(e, i0 + ivec2(1, 0)), w.x), mix(texel(e, i0 + ivec2(0, 1)), texel(e, i0 + ivec2(1, 1)), w.x), w.y);
     } else tx = texel(e, ivec2(uvT)); // (the whole part toward zero, as the raster's | 0)
     if (floor(tx.a * 255.0 + 0.5) < 128.0) discard;
-    float sh = floor((airA ? lamA : vTex.y) * 256.0 + 0.5);
+    float sh = floor((airA ? lamA : vSm.y > 0.5 ? vSm.x : vTex.y) * 256.0 + 0.5);
     c = min(vec3(255.0), floor(floor(tx.rgb * 255.0 + 0.5) * sh / 256.0));
-  } else c = floor(clamp(airA ? vCol.rgb * lamA : vCol.rgb, 0.0, 255.0));
+  } else c = floor(clamp(airA ? vCol.rgb * lamA : vSm.y > 0.5 ? vCol.rgb * vSm.x : vCol.rgb, 0.0, 255.0));
   oC = vec4(c / 255.0, vFade > 0.0 ? vFade : 1.0); // (a faded creature is blended by the share in the alpha, with the depth left alone: its own draw)
   oZ = encode(vNear > 0.5 ? iz + 1000.0 : iz); // (the cockpit's depth is nearer than anything: the haze, the air and the depth of field leave it alone)
   gl_FragDepth = iz / (1.0 + iz);

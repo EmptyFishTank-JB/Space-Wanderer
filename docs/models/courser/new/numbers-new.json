@@ -1,0 +1,88 @@
+{
+ "rows": [
+  {
+   "shot": "chase",
+   "mode": "hd",
+   "frameMs": 182.4,
+   "passMs": 44.8,
+   "polys": 15578,
+   "atlasEntries": 8
+  },
+  {
+   "shot": "chase-aft",
+   "mode": "hd",
+   "frameMs": 215.4,
+   "passMs": 25,
+   "polys": 15578,
+   "atlasEntries": 8
+  },
+  {
+   "shot": "close",
+   "mode": "hd",
+   "frameMs": 157.7,
+   "passMs": 43.7,
+   "polys": 15578,
+   "atlasEntries": 8
+  },
+  {
+   "shot": "far",
+   "mode": "hd",
+   "frameMs": 127,
+   "passMs": 15.4,
+   "polys": 31156,
+   "atlasEntries": 8
+  },
+  {
+   "shot": "hero",
+   "mode": "hd",
+   "frameMs": 151.4,
+   "passMs": 52.7,
+   "polys": 15578,
+   "atlasEntries": 8
+  },
+  {
+   "shot": "hero-side",
+   "mode": "hd",
+   "frameMs": 125.8,
+   "passMs": 35.3,
+   "polys": 15578,
+   "atlasEntries": 8
+  },
+  {
+   "shot": "hero-rear",
+   "mode": "hd",
+   "frameMs": 149.7,
+   "passMs": 65.2,
+   "polys": 15578,
+   "atlasEntries": 8
+  },
+  {
+   "shot": "under",
+   "mode": "hd",
+   "frameMs": 197.4,
+   "passMs": 61.7,
+   "polys": 15578,
+   "atlasEntries": 8
+  },
+  {
+   "shot": "landed",
+   "mode": "hd",
+   "frameMs": 262.1,
+   "passMs": 35.9,
+   "polys": 15578,
+   "atlasEntries": 8
+  }
+ ],
+ "meshes": [
+  {
+   "id": "warm",
+   "tris": 1,
+   "bytes": 16468
+  },
+  {
+   "id": "courser:hd0#1",
+   "tris": 15578,
+   "bytes": 4061064
+  }
+ ]
+}

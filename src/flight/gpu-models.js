@@ -60,7 +60,7 @@ export const TAG = { nav: 1, beacon: 2, thrust: 3, glow: 4, sparkle: 5, padring:
 /** How an instance is lit: a model (models.js polygons), the survey ship's triangles, a station's drum, a ring's rock. */
 export const MODE = { model: 0, ship: 1, station: 2, rock: 3, herd: 4 }; // (herd, GPU stage 5g: a grazing beast, its hide in the instance's tint, lit on either face by |n . L| as render.js detail's face())
 /** A polygon's flags (bits of its record's flags). */
-export const FLAG = { CULL: 1, HASN: 2, GEAR: 4, FINE: 8, FAR: 16, INNER: 32, BOTH: 64, EXTRA: 128, SPIN: 256, EXTTEX: 512, WHEEL: 1024, TWO: 2048, SKIN: 4096 }; // (TWO: the face is turned toward the eye before it is lit: a cockpit's panels and glass, GPU stage 5g)
+export const FLAG = { CULL: 1, HASN: 2, GEAR: 4, FINE: 8, FAR: 16, INNER: 32, BOTH: 64, EXTRA: 128, SPIN: 256, EXTTEX: 512, WHEEL: 1024, TWO: 2048, SKIN: 4096, SMOOTH: 8192 }; // (SMOOTH: a built hull's face shaded by its vertex normals, in the record's last texels; TWO: the face is turned toward the eye before it is lit: a cockpit's panels and glass, GPU stage 5g)
 /** Texels of a poly record, of an instance record; floats of a vertex; the row width of every table texture. */
 export const PT = 11, IT = 12, VERT = 7, ROW = 1024;
 /**
@@ -161,8 +161,11 @@ function writeRecord(p, o, out, off, group) {
   const uv = p.uvs || p.uv;
   if (tex && uv) {
     if (typeof tex === 'string') { const L = o.stationTex[tex]; texIdx = o.atlas.addSet(L); levels = L.length; }
+    else if (ext && tex.mips && tex.mips.length > 1) { texIdx = o.atlas.addSet(tex.mips); levels = tex.mips.length; } // (a built hull's atlas and its smaller copies: the card picks the level per pixel)
     else if ((ext || p.kind === 'shield')) texIdx = o.atlas.add(tex);
   }
+  const vn = p.vn;
+  if (vn && p.pts.length === 3) fl |= FLAG.SMOOTH;
   const ln = p.ln || p.n || [0, 0, 1], sp = p.spin;
   const r = [
     n[0], n[1], n[2], p.n ? 1 : 0,
@@ -173,12 +176,24 @@ function writeRecord(p, o, out, off, group) {
     sp ? sp.c[0] : 0, sp ? sp.c[1] : 0, sp ? sp.c[2] : 0, sp ? sp.w : 0,
     sp ? sp.ax[0] : 0, sp ? sp.ax[1] : 0, sp ? sp.ax[2] : 0, fl,
     texIdx, levels, p.tone || 0, (p.i || 0) + 4096 * ((p.pad != null ? p.pad : -1) + 1),
-    typeof tex === 'string' ? TEX_M[tex] : 0, group, texIdx >= 0 ? uv[0][0] : 0, texIdx >= 0 ? uv[0][1] : 0, // (the texel origin: the polygon's first corner, so the shader interpolates small numbers and adds it back)
+    typeof tex === 'string' ? TEX_M[tex] : (tex && tex.texM) || 0, group, texIdx >= 0 ? uv[0][0] : 0, texIdx >= 0 ? uv[0][1] : 0, // (the texel origin: the polygon's first corner, so the shader interpolates small numbers and adds it back)
     // a wheel (the rover's): its middle, how it's steered (1: the front axle's own angle, 2: from its place by wheelAngle), where
     p.wheel ? p.wheel.center[0] : 0, p.wheel ? p.wheel.center[1] : 0, p.wheel ? p.wheel.center[2] : 0, p.wheel ? (p.wheel.dx != null ? 2 : p.wheel.steer ? 1 : 0) : 0,
     p.wheel && p.wheel.dx != null ? p.wheel.dx : 0, p.wheel ? p.wheel.side || 0 : 0, p.wheel ? p.wheel.halfTrack ?? beetleStance.halfTrack : 0, p.wheel ? p.wheel.L ?? beetleStance.axles[2] - beetleStance.axles[1] : 0,
   ];
+  if (vn && p.pts.length === 3) {
+    // (the vertex normals, octahedral, two floats each, in the texels a wheel and a posed creature use; a face with them is a triangle: its corners are the vertices 0, 1, 2 of its draw)
+    const e = vn.map(octEncode);
+    r[36] = e[0][0]; r[37] = e[0][1]; r[38] = e[1][0]; r[39] = e[1][1]; r[40] = e[2][0]; r[41] = e[2][1]; r[42] = 0; r[43] = 0;
+  }
   out.set(r, off);
+}
+/** A unit vector as two numbers in -1..1 (octahedral), the shader's octDecode undoes it. */
+export function octEncode(n) {
+  const l = Math.abs(n[0]) + Math.abs(n[1]) + Math.abs(n[2]) || 1;
+  let x = n[0] / l, y = n[1] / l;
+  if (n[2] < 0) { const ox = (1 - Math.abs(y)) * (x >= 0 ? 1 : -1), oy = (1 - Math.abs(x)) * (y >= 0 ? 1 : -1); x = ox; y = oy; }
+  return [x, y];
 }
 /** A polygon's triangles, a fan from its first point: [[[x, y, z, u, v] x 3]...] (the processor's raster fans a polygon the same way). */
 export function trianglesOf(p) {
@@ -367,7 +382,7 @@ export function packInstance(I, out, off) {
     I.amb, I.env, I.thrust, I.charge,
     I.dm, I.fineAt, I.gear, I.dark,
     I.pad, I.lights, I.excl, I.amb0 || 0, // (the ambient before the air's: the per-pixel air's)
-    I.inside, I.front, I.fade || 0, 0, // (a creature coming out of the haze: the share of it that shows, the card blends it; 0: opaque)
+    I.inside, I.front, I.fade || 0, I.dither || 0, // (the share of a LOD crossfade this instance shows by screen door: +t the Bayer cells under t, -t the rest; a creature coming out of the haze: the share of it that shows, the card blends it; 0: opaque)
     I.tint[0], I.tint[1], I.tint[2], 0,
     I.roll || 0, I.steer || 0, (I.air || 0) + (I.near ? 8 : 0), I.sun0 || 0, // (whether the air lights it per pixel, bit 1; the air gives it its ambient, bit 2; the sun before the air's; bit 8: drawn in the cockpit's own depth range, in front of the world)
   ], off);
@@ -520,6 +535,11 @@ export function planScene(store, o, env) {
     const s = meshOf(m, env.M, { dm: I.dm, focal: view.FOCAL, w: view.W });
     if (!s) { cpu.push(m); continue; }
     items.push({ I, m, entry: TS && TRACK_MESHES.has(m.mesh) ? TS.partOf(s.src) : store.mesh(s.unique ? `${s.label}#${store.uid(s.src)}` : s.label, s.src, s.kind) });
+    if (s.blend) {
+      // a LOD crossfade (src/models/hdm.js lodPlan): both LODs, each by its share of a screen-door dither (the finer one the pixels under t, the coarser the rest), so no LOD pops in
+      const b = s.blend;
+      I.dither = b.t; items.push({ I: { ...I, dither: -b.t }, m, entry: store.mesh(b.unique ? `${b.label}#${store.uid(b.src)}` : b.label, b.src, b.kind), blend: true });
+    }
     on.push(m);
   }
   // the track's chunks (a tube's, a built deck's, a Blender track's): culled, leveled by distance and budgeted here, their meshes the track store's

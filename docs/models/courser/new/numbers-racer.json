@@ -1,0 +1,29 @@
+{
+ "rows": [
+  {
+   "shot": "with-racer",
+   "mode": "hd",
+   "frameMs": 143.9,
+   "passMs": 33.6,
+   "polys": 24034,
+   "atlasEntries": 8
+  }
+ ],
+ "meshes": [
+  {
+   "id": "warm",
+   "tris": 1,
+   "bytes": 16468
+  },
+  {
+   "id": "courser:hd0#1",
+   "tris": 15578,
+   "bytes": 4061064
+  },
+  {
+   "id": "speeder#2",
+   "tris": 16580,
+   "bytes": 2883664
+  }
+ ]
+}

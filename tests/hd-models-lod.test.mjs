@@ -16,15 +16,17 @@ const ship = { id: 's', mesh: 'courser' };
 test('a ship\'s LOD follows its length in pixels (28 m at the camera\'s focal length)', () => {
   const at = (dm) => hdMeshOf(ship, { dm, focal: FOCAL }).hd;
   assert.equal(at(30), 0); assert.equal(at(60), 0);                    // 28 * 230 / 60 = 107 px
-  assert.equal(at(100), 1); assert.equal(at(240), 1);                  // 64 px .. 27 px
-  assert.equal(at(260), 2); assert.equal(at(5000), 2);
+  // (the fine LODs now hold to a few pixels, in the actual picture's pixels, with a crossfade band round each size: src/models/hdm.js lodPlan)
+  assert.equal(at(100), 0); assert.equal(at(200), 0);                  // 64 px .. 32 px
+  assert.equal(at(400), 1); assert.equal(at(500), 1);                  // 16 px .. 13 px
+  assert.equal(at(1100), 2); assert.equal(at(5000), 2);
   // the render scale changes nothing (focal and width twice: the same angular size, the same LOD, so one scene makes one plan); a zoom (focal twice, same width) keeps the finer LOD twice as far
   assert.equal(hdMeshOf(ship, { dm: 120, focal: FOCAL * 2, w: 640 }).hd, at(120));
   assert.equal(hdMeshOf(ship, { dm: 120, focal: FOCAL * 2, w: 320 }).hd, 0);
 });
 
 test('a LOD is one mesh: the same polygons, the same label, a different one for each LOD', () => {
-  const a = hdMeshOf(ship, { dm: 40, focal: FOCAL }), b = hdMeshOf(ship, { dm: 45, focal: FOCAL }), c = hdMeshOf(ship, { dm: 150, focal: FOCAL });
+  const a = hdMeshOf(ship, { dm: 40, focal: FOCAL }), b = hdMeshOf(ship, { dm: 45, focal: FOCAL }), c = hdMeshOf(ship, { dm: 450, focal: FOCAL }); // (LOD 1 now starts at 450 m)
   assert.equal(a.src, b.src); assert.equal(a.label, b.label); assert.notEqual(a.src, c.src); assert.notEqual(a.label, c.label);
   assert.equal(a.kind, 'poly'); assert.equal(a.unique, true);
   const store = new ModelStore(), e1 = store.mesh(`${a.label}#${store.uid(a.src)}`, a.src), e2 = store.mesh(`${b.label}#${store.uid(b.src)}`, b.src);
