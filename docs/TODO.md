@@ -1319,3 +1319,10 @@ Their buttons are on the Controls screen already where noted; pressing them says
 ## Survey ship's bridge (simplified for the helm view)
 - Done: consoles, their screens and the canopy's center rib and mullions gone; a bollard on the centerline (docs/ship/bridge-simplify/).
 - Open: the bridge still draws the log terminal; a real helm model for the high-detail pass (concept art in assets/concepts/interiors/) will replace the bollard later.
+
+## Beetle holo HUD
+- [ ] `CAB HUD` GLASS / HOLOGRAM has no row on the GRAPHICS screen yet (`src/render/graphics.js` `cabHud`, `?cabhud=`): the screen's layout tests pin its rows; add the row with a scroll or a second page.
+- [ ] The hologram's transparency is a scanline backing (the card drops texels under half alpha and the models pass does not blend): a real blended, glowing panel needs a blended pass for these quads.
+- [ ] The optional projector line from a dash emitter is not built.
+- [ ] The hologram's HUD area (`HOLO.area`) was chosen by eye against the pillars and header; the Blender layout could state it (`readouts.holo_area`, read now).
+- [ ] The owner's six tiles keep their cyan palette in the hologram (not the HUD color).

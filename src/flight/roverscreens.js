@@ -2,9 +2,9 @@
 // the speed, the power distributor and the hull (pips_speed_hull), the wave scanner strip (waves), the wheels (wheels), the map (map), the aft camera (aft_camera) and the ship's distance
 // and bearing (ship). Each is a little texture of texels (a plain Uint32Array, the card sends it up again when its `rev` moves: a live texture, as the racers' cockpit screens,
 // src/vehicles/screens.js); the model draws a quad for each where the layout puts it (src/vehicles/trailglass-draw.js). The drawing is the game's own pixel drawing (src/render/gfx.js). Pure: no DOM.
-import { rect, text, textWidth, line } from '../render/gfx.js';
-import { PixelCtx } from '../vehicles/screens.js';
-import { newGlassHud } from './glasshud.js';
+import { rect } from '../render/gfx.js';
+import { text, textWidth, line, HiCtx } from './hudfont.js';
+import { newGlassHud, holoFinish } from './glasshud.js';
 
 /** Each tile's texels (w x h): about two to a pixel at the 320 wide picture (the tile's size at arm's length from the layout, doubled). */
 export const TILE_SIZE = { pips_speed_hull: [80, 32], waves: [80, 8], wheels: [32, 30], map: [40, 32], aft_camera: [64, 30], ship: [36, 30] };
@@ -17,10 +17,11 @@ export const TILE_HZ = 10;
  * The live textures: { name: { w, h, data, wrap: false, live: true, rev }, ... } with their drawing contexts (.ctx by name): the six tiles of the first handover, and the glass HUD's
  * (src/flight/glasshud.js: the text tiles and the markers' sheet; S.glass), their places the layout's over the defaults (layout: the model's layout.json; style: the HUD style set).
  */
-export function newRoverScreens(layout = null, style = 'classic') {
-  const S = { tex: {}, ctx: {}, keys: {}, lastT: undefined };
-  for (const [name, [w, h]] of Object.entries(TILE_SIZE)) { const ctx = new PixelCtx(w, h); ctx.clear(C.bg); S.ctx[name] = ctx; S.tex[name] = { w, h, data: ctx.data, wrap: false, live: true, rev: 1 }; }
-  S.glass = newGlassHud(layout, style);
+export function newRoverScreens(layout = null, style = 'classic', opts = {}) {
+  const k = opts.scale > 1 ? opts.scale : 1, S = { tex: {}, ctx: {}, keys: {}, lastT: undefined, k, holo: !!opts.holo };
+  // (opts: { scale (the render scale: k texels to a picture pixel, and the font and strokes finer with them), holo (the hologram placement) }; the tile's picture pixels are the texels it had at 1x)
+  for (const [name, [w, h]] of Object.entries(TILE_SIZE)) { const ctx = new HiCtx(w, h, k); ctx.clear(C.bg); S.ctx[name] = ctx; S.tex[name] = { w: ctx.tw, h: ctx.th, data: ctx.data, wrap: false, live: true, rev: 1 }; }
+  S.glass = newGlassHud(layout, style, opts);
   Object.assign(S.tex, S.glass.tex); Object.assign(S.ctx, S.glass.ctx);
   return S;
 }
@@ -34,7 +35,9 @@ export const roverScreensDue = (S, t) => S.lastT === undefined || !(t - S.lastT 
 export function drawRoverScreens(S, d) {
   if (!roverScreensDue(S, d.t || 0)) return S.tex;
   S.lastT = d.t || 0;
-  const fresh = (n) => { const c = S.ctx[n]; c.clear(C.bg); S.tex[n].rev++; return c; };
+  if (S.holo && (S.glass.power < 1 || !S.glass.settled)) S.keys = {}; // (the hologram powering on: every tile drawn again, with its shimmer, until it is up, and once clean after)
+  const fresh = (n) => { const c = S.ctx[n]; c.clear(C.bg); S.tex[n].rev++; if (S.holo) pending.push(c); return c; };
+  const pending = [], fin = () => { if (S.holo) for (const c of pending) holoFinish(c, { dim: C.dim, bright: C.white }, S.glass.power); }; // (the hologram's frame on each tile drawn)
   // (a tile is drawn again only when what it shows moved: a key of its numbers, rounded to what its texels can say)
   const q = (x, k = 1) => Math.round((x || 0) * k);
   const moved = (n, key) => { if (S.keys[n] === key) return false; S.keys[n] = key; return true; };
@@ -42,7 +45,8 @@ export function drawRoverScreens(S, d) {
     const c = fresh('pips_speed_hull'), W = c.w, kmh = Math.abs(d.speed || 0) * 3.6, k = clamp01(Math.abs(d.speed || 0) / Math.max(1, d.top || 25));
     text(c, 'SPEED', 2, 2, C.dim); text(c, 'KM/H', W - 2 - textWidth('KM/H'), 2, C.dim);
     const big = String(Math.round(kmh)), k2 = 3; let cx = Math.round(W / 2 - (textWidth(big) * k2) / 2);
-    for (const ch of big) { text(c, ch, cx, 9, C.white); cx += 4 * k2; } // (the pixel font's own size, the digits spaced out)
+    if (c.k > 1) { const wd = (textWidth(big) + 1) * 2 - 1; text(c, big, Math.round(W / 2 - wd / 2), 9, C.white, 1, 2); } // (a finer picture: the digits drawn at twice the size, in the finer font)
+    else for (const ch of big) { text(c, ch, cx, 9, C.white); cx += 4 * k2; } // (the pixel font's own size, the digits spaced out)
     rect(c, C.grid, 2, 18, W - 4, 3); rect(c, (d.speed || 0) < -0.01 ? C.amber : C.cyan, 3, 19, Math.round((W - 6) * k), 1);
     const pips = d.pips || [4, 4, 4];
     ['SYS', 'ENG', 'WPN'].forEach((n, i) => { const x = 2 + i * 26; text(c, n, x, 23, C.dim); for (let j = 0; j < 4; j++) rect(c, j < Math.round(pips[i] / 2) ? C.cyan : C.grid, x + j * 5 + 11, 24, 4, 3); });
@@ -78,7 +82,7 @@ export function drawRoverScreens(S, d) {
   }
   if (moved('aft_camera', `${q(d.t, 10)}`)) { // the aft camera: the picture of the rear camera, scaled to the tile
     const c = fresh('aft_camera'), W = c.w, H = c.h, r = d.rear;
-    if (r && r.data) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const sx = Math.min(r.w - 1, Math.floor((x * r.w) / W)), sy = Math.min(r.h - 1, Math.floor((y * r.h) / H)), k = (sy * r.w + sx) * 4; c.data[y * W + x] = (255 << 24) | (r.data[k + 2] << 16) | (r.data[k + 1] << 8) | r.data[k]; }
+    if (r && r.data) { const TW = c.tw, TH = c.th; for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) { const sx = Math.min(r.w - 1, Math.floor((x * r.w) / TW)), sy = Math.min(r.h - 1, Math.floor((y * r.h) / TH)), k = (sy * r.w + sx) * 4; c.data[y * TW + x] = (255 << 24) | (r.data[k + 2] << 16) | (r.data[k + 1] << 8) | r.data[k]; } } // (every texel of the finer tile samples the picture)
     else text(c, 'NO SIGNAL', 4, 12, C.dim);
     text(c, 'AFT', 2, 1, C.white);
   }
@@ -92,5 +96,6 @@ export function drawRoverScreens(S, d) {
       line(c, C.green, cx, cy, Math.round(cx + Math.sin(a) * 7), Math.round(cy - Math.cos(a) * 7)); rect(c, C.white, cx - 1, cy - 1, 2, 2);
     } else text(c, 'NO LIFT', 3, 14, C.dim);
   }
+  fin();
   return S.tex;
 }

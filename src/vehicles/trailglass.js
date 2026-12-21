@@ -3,7 +3,7 @@
 // records models.js makes by hand), and what moves it: the doors, the steps, the hatch, the steering wheel and each wheel's arms, dampers and spring, posed from a
 // small state (the rig). Frame: meters, +X fore, +Y starboard, +Z up, the ground at z 0 (the game's craft origin is where its tires meet the ground). Pure: no DOM.
 import { SWITCHES } from './beetle-switches.js';
-import { hudTiles } from './beetle-hud-layout.js';
+import { hudTiles, HOLO, holoDist } from './beetle-hud-layout.js';
 
 export { SWITCHES };
 /** The model's own facts (the handover): the driver's eye, wheel and axle numbers, kneeling, steering. Read from the layout once it is loaded; these are the same numbers, so the game's data can use them before the load. */
@@ -308,5 +308,39 @@ export function glassFit(hit, dirOf, area, margin = 8) {
   const c = new Array(N).fill(0);
   for (let i = N - 1; i >= 0; i--) { let v = A[i][N]; for (let j = i + 1; j < N; j++) v -= A[i][j] * c[j]; c[i] = v / A[i][i]; }
   return (r, u) => { const b = f(r / 30, u / 30), v = c.reduce((s, x, i) => s + x * b[i], 0); return Math.max(0.45, Math.min(1.3, v)); };
+}
+
+// ───────── the hologram placement ─────────
+/**
+ * Where each HUD block's panel floats (the hologram placement, beetle-hud-layout.js HOLO): at its angles from the driver's eye, a flat panel at the hologram's distance there, turned to face the eye
+ * and leaning back (its top away from the driver) by HOLO.lean degrees, as if it rose off a panel of the dash; the size is the glass's angular size. Same shape as readoutTiles: { name: { corners (4,
+ * top-left first), center, w, h, dist, normal } } in the model's frame.
+ */
+export function holoTiles(model, opts = {}) {
+  const eye = model.layout.readouts.seen_from, R0 = opts.radius ?? HOLO.radius, lean = Math.tan((opts.lean ?? HOLO.lean) * Math.PI / 180), out = {};
+  const dirOf = (rd, ud) => { const a = rd * Math.PI / 180, b = ud * Math.PI / 180; return unit([Math.cos(b) * Math.cos(a), Math.cos(b) * Math.sin(a), Math.sin(b)]); };
+  for (const [name, t] of Object.entries(hudTiles(model.layout))) {
+    if (![t.right_degrees, t.up_degrees, t.width_at_1m, t.height_at_1m].every(Number.isFinite)) continue;
+    const c = dirOf(t.right_degrees, t.up_degrees), d = holoDist(R0, t.up_degrees, opts.rake ?? HOLO.rake), center = [eye[0] + c[0] * d, eye[1] + c[1] * d, eye[2] + c[2] * d];
+    // the panel's axis: from the eye, tipped so the panel's face looks a little up (its top leaning back)
+    const c2 = unit([c[0], c[1], c[2] - lean]), right = unit(cross([0, 0, 1], c2)), upv = cross(c2, right), w = t.width_at_1m * d, h = t.height_at_1m * d;
+    const P = (sx, sy) => [center[0] + right[0] * sx * w / 2 + upv[0] * sy * h / 2, center[1] + right[1] * sx * w / 2 + upv[1] * sy * h / 2, center[2] + right[2] * sx * w / 2 + upv[2] * sy * h / 2];
+    out[name] = { corners: [P(-1, 1), P(1, 1), P(1, -1), P(-1, -1)], center, w, h, dist: d, normal: [-c2[0], -c2[1], -c2[2]] };
+  }
+  return out;
+}
+/**
+ * The hologram's marker band: a grid of cols x rows quads over the HUD area's angular box, each corner on the ray from the eye at its angles, at the band's distance (HOLO.markerRadius: behind the
+ * panels), the texture's texels running linearly in those angles, as hudGrid's. Returns { quads: [{ corners, uv }], texelAt }.
+ */
+export function holoGrid(model, area, cols = 12, rows = 8, opts = {}) {
+  const eye = model.layout.readouts.seen_from, R0 = opts.radius ?? HOLO.markerRadius, [r0, r1] = area.right_degrees, [u0, u1] = area.up_degrees;
+  const P = (i, j) => {
+    const r = r0 + (r1 - r0) * (i / cols), u = u1 - (u1 - u0) * (j / rows), a = r * Math.PI / 180, b = u * Math.PI / 180, d = holoDist(R0, u, opts.rake ?? HOLO.rake), v = unit([Math.cos(b) * Math.cos(a), Math.cos(b) * Math.sin(a), Math.sin(b)]);
+    return [eye[0] + v[0] * d, eye[1] + v[1] * d, eye[2] + v[2] * d];
+  };
+  const quads = [];
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) quads.push({ corners: [P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], uv: [[i / cols, j / rows], [(i + 1) / cols, j / rows], [(i + 1) / cols, (j + 1) / rows], [i / cols, (j + 1) / rows]] });
+  return { quads, texelAt: (right, up) => [(right - r0) / (r1 - r0), (u1 - up) / (u1 - u0)] };
 }
 export { TAU };

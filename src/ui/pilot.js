@@ -137,7 +137,7 @@ import { oceanLod } from '../flight/oceanstation.js';
 import { probesFor, probeRange, probeSpeed, coverage, hitSphere, faceOf as probeFace, MAPPED } from '../flight/probes.js';
 import { BEETLE_KITS, BEETLE_NAME, kitOf as beetleKit, roofOf, nextKit, nextRoof, beetleSpec, gatherStep, unload, takeLeft, putLeft, roverBlockedAt } from '../flight/beetle.js';
 import { shipModel } from '../render/hull3d.js';
-import { GFX, gfx, setGfx, stepGfx, gfxName, presetOf, stepPreset, NOT_HERE, quantOf, live as gfxLive } from '../render/graphics.js';
+import { cabHud, GFX, gfx, setGfx, stepGfx, gfxName, presetOf, stepPreset, NOT_HERE, quantOf, live as gfxLive } from '../render/graphics.js';
 import { rendererNote } from '../render/gpu/choose.js';
 import { angleBackendOf, backendLine, nextPick, backendName } from '../render/gpu/backend-ui.js';
 import { gpuFrameWanted, gpuTrackWanted, gpuSeaWanted, gpuGroundWanted, gpuCrispWanted, gpuSeamlessWanted, gpuSeabedWanted, gpuFillWanted, gpuFxWanted, frameState } from '../render/gpu/context.js';
@@ -4023,7 +4023,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   const nightAt = (c) => { const w = W(c); return v3.dot(w.u, v3.norm(v3.mul(w.p, -1))) < 0.05; };
   /** The Beetle's windshield readouts, drawn from the rover's numbers (src/flight/roverscreens.js): its live textures, the model draws them on the glass where the layout puts them. */
   function roverScreens(c) {
-    const S = session.roverScreens || (session.roverScreens = newRoverScreens(beetleModel() && beetleModel().layout, hudStyle()));
+    // (the cab HUD's placement and the render scale make its textures: made again when either changes; the finer the picture, the finer the font and the gauges: src/flight/hudfont.js)
+    const hs = (() => { const v = gfx('renderScale') === 'auto' ? gfxLive.scale : gfx('renderScale'); return v >= 3 ? 3 : v >= 2 ? 2 : v >= 1.5 ? 1.5 : 1; })(), holo = cabHud() === 'hologram', cfg = `${hs}|${holo}`;
+    if (session.roverScreens && session.roverScreens.cfg !== cfg) session.roverScreens = null;
+    const S = session.roverScreens || (session.roverScreens = Object.assign(newRoverScreens(beetleModel() && beetleModel().layout, hudStyle(), { scale: hs, holo }), { cfg }));
     // (the six tiles at 10 Hz: the aft camera's picture is read back only when they are due)
     if (roverScreensDue(S, session.t)) {
       let rear = null;
