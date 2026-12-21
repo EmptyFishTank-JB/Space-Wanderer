@@ -1,137 +1,122 @@
 # Design and Architecture: Grok review, 2026-12-21
 
-- **Reviewer:** Grok (Grok 4.7)
+- **Reviewer:** Grok (xAI)
 - **Date:** 2026-12-21
-- **Commit inspected:** 3c3c5b7a5b990038abd394ebb8a345f6e8b57942
-- **Scope:** Play loop and player experience (golden slice in docs/golden/README.md), HUD/UI readability at 320x180 and render scales, visual direction against Alien Isolation principles (docs/DECISIONS.md, docs/TODO.md lighting track, docs/lighting/), architecture readiness for docs/TODO.md roadmap items (unified terrain stages 3-4, Continuum travel, per-ship cockpit HUD styles, Blender pipelines). Reading only; no tests run, no tools executed.
-- **How it was checked:** Reading of docs/golden/README.md, docs/DECISIONS.md, docs/TODO.md, docs/lighting/README.md, docs/vehicles/beetle/holo-hud/README.md, src/flight/hud.js, src/flight/glasshud.js, src/flight/driver.js, and related structure. Codex is reviewing correctness and frame time separately.
+- **Commit inspected:** 172349fdef3553552e857b15b606e6452f9057e5
+- **Scope:** Play loop and player experience (station → flight → gravity drive → landing → Trailglass Beetle → return, via `docs/golden/README.md` and related flight code); HUD/UI readability at 320×180 (and scales), focusing on flight HUD and Beetle glass HUD (`src/flight/glasshud.js`, `docs/vehicles/beetle/`); visual direction against Alien Isolation-level atmosphere while staying pixelated (`docs/DECISIONS.md`, lighting track in `docs/TODO.md` and `docs/lighting/`); architecture for the roadmap in `docs/TODO.md` (unified terrain stages 3–4, Continuum travel, per-ship cockpit HUD styles, Blender pipelines in `tools/blender/` and `tools/blender/mat2glsl`). Left out: correctness bugs and frame-time (Codex scope), full source of every system.
+- **How it was checked:** Reading only (golden run docs, DECISIONS, TODO, lighting README, glasshud.js, terrain/unified notes, and related files via GitHub). No runs, tests, or measurements.
 
 ## Summary
 
-The golden slice already proves the core loop (station/gravity cruise → drop/glide → land → Beetle deploy/drive/stow → lift-off) works end-to-end through real controls, but several moments still feel incomplete or under-explained to a player: the glide ends kilometers short of the mark with no clear “steer the last leg” cue, the survey step is a skipped slot, and transitions lack persistent status or tutorial prompts. At 320x180 the flight HUD and especially the Beetle hologram cab are readable only because of careful backing and scale-aware fonts, yet 1x remains blocky and the hologram placement has no GRAPHICS-screen row. The biggest visual gains sit in the lighting track already under way (float frame + clustered lights + a few shadow maps) rather than new systems; those steps unlock the Alien Isolation atmosphere principles without abandoning the pixel look. Architecturally the terrain material pipeline and Beetle HUD prototype are solid foundations, but unified terrain stages 3–4, Continuum travel, and per-ship HUD styles will each require a deliberate abstraction layer before the existing CPU-side and per-vehicle code becomes a blocker.
+The golden run proves the core loop (gravitational cruise → automatic drop/glide → descent/landing → module fit → Beetle deploy → map mark → drive → stow → liftoff) is mechanically complete and scriptable, but several hand-offs still feel thin on feedback or require precise key sequences that are easy to miss on a controller or at low resolution. The Beetle’s glass HUD is a strong model for readability at 320×180 (texel-matched fonts, conformal markers, holo scanlines, scale-aware). The lighting track is the correct backbone for the Alien Isolation atmosphere target while preserving the retro look via the final palette/dither pass; finishing clustered local lights + a float frame would give the largest visual gain. Architecture is well set for unified terrain stages 1–2 and Blender pipelines, but stage 3–4 generators and Continuum seamless loading need shared, deterministic designs now to avoid later rework.
 
 ## Findings
 
-### P1-1. Glide-to-landing hand-off leaves the player without a clear “steer the last kilometers” cue
+### P1-1. Thin feedback on key loop transitions (drop, role panel, waypoint entry, stow/liftoff)
 
-- **Where:** docs/golden/README.md (glide ends 5–7 km short of mark; run lands where glide leaves it); src/flight/hud.js glidePanel and ladder; the gravity-drive drop logic in craft.js (implied by golden steps).
-- **What:** The glide ends autonomously several kilometers from the landing mark. The HUD shows glide status and a pitch band, but nothing persistently tells the player “you are now in normal flight; the mark is X km ahead; pitch/roll to steer.” The golden pilot simply sets down where it is.
-- **Why it matters:** First-time players following a mark or waypoint will overshoot or land far away and not understand why the ship stopped guiding them. It breaks the “follow the instruments” feel the rest of the HUD aims for.
-- **Proposed fix:** On glide end, keep a short-lived (8–10 s) “GLIDE COMPLETE — STEER TO MARK” banner plus a persistent distance/bearing line under the compass (reuse the existing waypoint diamond and coordsLine). Optionally pulse the reticle or add a soft “nose to mark” hint until the player is under 1 km and gear is down.
-- **Trade-offs:** Extra HUD text at a resolution that is already dense; the banner must be short and non-blocking so it does not fight the existing pitch/limit warnings.
-- **Risk check:** Retro look preserved (same pixel font and backing). No impact on card-first, determinism, controller-first, or processor fallback.
-- **How to verify:** Extend the golden-run descend/land steps to assert the new status string appears, or manually drop and watch the HUD after glide end.
+- **Where:** `docs/golden/README.md` (step descriptions and key list); flight control layer and HUD prompt paths (referenced as `pilot.wp.drop`, role panel via `SHIFT+C` / `E` / arrows, map waypoint entry); `src/flight/hud.js` and glass HUD prompts.
+- **What:** The golden run shows the sequence works when driven by exact keys, but several transitions are either fully automatic with little acknowledgment (drop at altitude, glide ending short of the mark) or require multi-key sequences (role panel for module fit, typed coordinates on the map for a waypoint, `B` to stow, `SHIFT+L` to lift). Prompts exist but are easy to miss at 320×180 or on a controller. The glide ending 5–7 km short of the mark and the need to land wherever the pilot ends up further reduce a sense of deliberate control.
+- **Why it matters:** New players (or anyone returning after a break) can lose the thread between “I am in gravitational cruise” and “I have a rover on the ground and a clear next action.” Missing a prompt or a key combination turns a working system into a frustrating one. Controller users are especially exposed because Elite-style defaults must stay the game’s own and still feel discoverable.
+- **Proposed fix:** Add short, high-contrast state banners or one-line toasts that appear for 2–3 s on the important transitions (gravity drive engage/disengage, drop initiated, glide ended, gear down, landed, module fitted, Beetle deployed, waypoint set, stowed, liftoff). Surface the next suggested action in the existing prompt system when the player is idle for a few seconds after a state change. For the map waypoint entry, add a controller-friendly “drop pin at crosshair / current position” option alongside typed coordinates. Keep the automatic drop, but make the altitude and remaining distance to the mark visible earlier.
+- **Trade-offs:** Extra HUD elements cost a little screen space and drawing time; must stay readable at 1× and not fight the pixel aesthetic. Risk of over-prompting if not carefully gated.
+- **Risk check:**
+  - Retro look: low (text tiles and existing font; can reuse glass HUD style).
+  - Card-first rule: none (HUD is already a separate layer).
+  - Determinism: none.
+  - Controller-first input: positive if new actions are bound and shown with the current input glyph.
+  - Processor fallback: none (HUD drawing already works on both paths).
+- **How to verify:** Extend the golden run assertions to check that the expected toast/banner appears after each transition, and manually drive the loop with a controller looking only at the HUD.
 - **Confidence:** high
 
-### P1-2. Beetle hologram cab HUD is readable but still feels like a preview, and has no in-game settings entry
+### P1-2. Flight HUD density and contrast at 320×180 (outside the Beetle glass)
 
-- **Where:** docs/vehicles/beetle/holo-hud/README.md; src/flight/glasshud.js (newGlassHud, holo path, TEXT_HZ, scale-aware fonts); src/render/graphics.js (setCabHud mentioned, no GRAPHICS row).
-- **What:** The hologram placement (scanlines, frames, raked panels) and render-scale fonts are a clear improvement over the glass checker, especially at 1.5x/2x. At native 1x the 3	imes5 font remains blocky and scanlines eat into letter edges. There is still no GRAPHICS-screen row, so players cannot switch placements without a query string or localStorage key.
-- **Why it matters:** The Beetle is the first vehicle with a distinct cockpit HUD style; if the default feels unfinished or unreachable, later per-ship styles will inherit the same “preview” problem. 320x180 is the target resolution.
-- **Proposed fix:** Add the CAB HUD row to the GRAPHICS screen (glass / hologram) and default to hologram. At 1x, slightly thicken the solid text bars or drop the scanline density from 1-in-3 to 1-in-4 so letters keep their edges. Keep the 10 Hz redraw and no-readback rules.
-- **Trade-offs:** One more settings row (layout tests will need updating). Minor extra overdraw on the hologram panels.
-- **Risk check:** Retro look kept (still pixel font, emissive, no anti-aliasing). Card-first and zero-readback unchanged. Determinism and controller-first unaffected. Processor fallback already skips the glass/holo textures.
-- **How to verify:** Toggle the setting, capture 1x/1.5x/2x screenshots of the same waypoint, confirm text remains legible and the row appears in the menu.
-- **Confidence:** high
-
-### P1-3. Flight HUD density and missing persistent mode feedback during gravity-cruise / drop / landed transitions
-
-- **Where:** src/flight/hud.js (compass, ladder, glidePanel, altitude, distanceTicks, messages); golden-run step table (gravitational cruise, drop, land, liftoff).
-- **What:** The instruments are carefully backed and color-coded, but mode changes (gravity drive engage/disengage, glide start/end, touchdown, gear) rely on transient messages or the absence of a tape. There is no always-visible mode pill or short status strip that says “GRAVITY CRUISE”, “GLIDE”, “LANDED”, or “BEETLE”.
-- **Why it matters:** At 320x180 a player looking at the world can miss a one-frame toast. The golden run works because it is scripted; a human can lose track of which drive is active, especially after the rename away from Elite terms.
-- **Proposed fix:** Add a small, always-on mode indicator (top-left or under the compass) that shows the current flight mode in the same amber/green palette, plus a one-line “what the buttons do now” prompt area that the existing promptOf already feeds. Keep it two lines max.
-- **Trade-offs:** A few more pixels of HUD; must not overlap the reticle or target brackets.
-- **Risk check:** Retro look preserved. No engine or determinism impact.
-- **How to verify:** Walk the golden slice manually and confirm the mode text updates on each transition without covering critical instruments.
+- **Where:** Main flight HUD drawing (referenced alongside `src/flight/hud.js`, `hudfont.js`); menus and maps at the locked resolution; 1.5×/2× render scale path.
+- **What:** The Beetle glass HUD is carefully designed for the resolution (texel-to-pixel, dark backing or scanlines, conformal markers). The broader flight HUD, role panel, and map waypoint entry appear denser and more reliant on small text. At pure 1× some labels and status lines risk becoming hard to parse, especially against bright terrain or in the hangar.
+- **Why it matters:** The stated visual target keeps the 320×180 picture as the source of truth. If core flight information (speed, altitude, gravity-drive state, target, prompts) is hard to read, the otherwise solid loop feels worse than it is. Scale options help but should not be required.
+- **Proposed fix:** Audit the main flight HUD against the same rules used for the glass HUD: minimum glyph size, dark backing or outline on every text element, and a clear hierarchy (bright for critical, dim for secondary). Add a short “HUD readability” checklist to the lighting/visual track so new elements inherit it. Prefer the existing prompt and status systems over adding more free-floating text.
+- **Trade-offs:** Slightly larger HUD elements reduce free screen space; must be tested at both 1× and 2×.
+- **Risk check:**
+  - Retro look: positive if done with the existing pixel font and dither-friendly colors.
+  - Card-first / determinism / controller / processor: none.
+- **How to verify:** Capture 320×180 frames of the main flight HUD in space, on approach, landed, and in the hangar; check that every critical number remains legible without zooming.
 - **Confidence:** medium
 
-### P2-1. Controller prompts and Elite-style defaults are present but under-surfaced in the golden flow
+### P1-3. Biggest visual gain is completing the lighting track (clustered lights + float frame)
 
-- **Where:** Golden-run key list (W, L, X, C, SHIFT+C, Enter, 2, Space, G, B, SHIFT+L, J, arrows); controller-first decision in docs/DECISIONS.md; glasshud prompts that already accept “glyphs of the input in use.”
-- **What:** The binds are the game’s own and follow Elite-style defaults, and the Beetle glass/holo already draws the active input’s glyphs. The golden slice and early flight do not prominently show the controller glyphs or a “controller connected” state, so a controller-first player may not know which face buttons map to deploy, stow, or map.
-- **Why it matters:** The project rule is controller-first. If the first ten minutes only teach keyboard, controller players feel second-class.
-- **Proposed fix:** When a gamepad is present, replace the text prompts in the help/role panel and Beetle status with the glyph versions already supported by promptOf. Add a one-time “controller ready” line on first detection.
-- **Trade-offs:** Glyph atlas must stay small and pixel-perfect at 1x.
-- **Risk check:** Controller-first reinforced. Retro look kept. No other risks.
-- **How to verify:** Connect a controller, walk the Beetle deploy/stow steps, confirm glyphs appear in the role panel and cab HUD.
-- **Confidence:** medium
-
-### P1-4. Biggest visual gain per unit of work is finishing the lighting track’s float frame + clustered lights
-
-- **Where:** docs/TODO.md lighting track steps 1–3; docs/lighting/README.md (filmic done, Beetle bake done, RGBA8 limitation explicit; clustered lights need RGBA16F).
-- **What:** Filmic tone mapping and the Beetle AO/bounce bake are in, but the frame is still RGBA8 so lights cannot exceed 1. The next two steps (float frame, then clustered small lights from model light slots + emissive strips) are exactly the “heavy local lighting with real shadows” and “flickering lights” principles listed for Alien Isolation atmosphere. Shadow maps for a few key lights (step 4) follow naturally.
-- **Why it matters:** These changes affect every interior and the Beetle cab at night—the places the owner already showed Blender references for. They give the largest atmosphere lift without new geometry or breaking the 320x180 pixel look.
-- **Proposed fix:** Prioritize the RGBA16F frame (the open item of step 1) and the clustered-light pass (step 3) before expanding volumetric haze or particle steam. Keep the palette/dither as the final pass so the retro look is unchanged.
-- **Trade-offs:** Higher VRAM and a slightly longer GPU frame; the processor path stays untouched as designed.
-- **Risk check:** Retro look preserved by final palette/dither. Card-first rule held (still one GPU frame, no readback). Determinism unaffected. Processor fallback unchanged.
-- **How to verify:** Compare night cab and hangar shots before/after the float frame + clustered lights; confirm bright lamps roll off through the existing filmic curve.
+- **Where:** `docs/TODO.md` lighting track (steps 3–5); `docs/lighting/README.md` (steps 1–2 done); `docs/DECISIONS.md` visual target.
+- **What:** The stated target is Alien Isolation-level atmosphere (heavy local lighting, real shadows, volumetric haze/shafts, steam/dust, flickering lights, CRT screens, filmic tone mapping) kept pixelated. Steps 1 (filmic tone mapping) and 2 (Beetle baked lighting) are in. The largest remaining jump is step 3 (clustered small lights from model light slots + emissive strips) plus the open item of a float (RGBA16F) frame so lights can exceed 1 and the tone curve can roll them off properly, followed by a few shadow maps.
+- **Why it matters:** Local lights and contact shadows are what turn a correctly lit but flat scene into one that feels inhabited and atmospheric. Because the final palette and dither pass stays, the pixel look is protected. Doing this before more scatter or weather keeps the visual investment focused.
+- **Proposed fix:** Prioritize the float frame and the clustered-light gather (nearest few lights per surface, from the existing `lights` slots and emissive paints). Keep it card-only and inside the one GPU frame. Once that is stable, add shadow maps for the handful of key lights already marked. Leave volumetric fog and particles for after the local lights read.
+- **Trade-offs:** Float frame and light clustering add memory and shader cost; must stay inside the frame budget on a desktop GPU. Processor path remains unchanged (as already decided).
+- **Risk check:**
+  - Retro look: protected by the existing palette/dither pass after tone mapping.
+  - Card-first rule: must stay one frame, zero readbacks (already the plan).
+  - Determinism / controller / processor: none (card-only).
+- **How to verify:** Before/after shots of the Beetle cab at night, hangar, and a dark city street; confirm bright lights roll off instead of clipping and that corners/recesses read as shapes.
 - **Confidence:** high
 
-### P2-2. Volumetric haze and light shafts are high-value but should wait until local lights exist
+### P1-4. Unified terrain stages 3–4 need a shared generator contract before implementation
 
-- **Where:** docs/TODO.md visual target list; existing cloud and haze code (gpu-clouds, haze.js, atmosphere.js).
-- **What:** Light shafts and room-scale volumetric fog are listed as Alien Isolation principles. The engine already has cloud volumes and atmospheric scattering, but room-scale haze needs the clustered lights of step 3 to look motivated rather than decorative.
-- **Why it matters:** Doing haze first would look good in screenshots but feel disconnected from the lighting the owner wants.
-- **Proposed fix:** After clustered lights, add a cheap per-room or per-volume fog density that the same light list can illuminate. Reuse the existing cloud-shade techniques where possible.
-- **Trade-offs:** Extra GPU cost; must stay behind the same card-only flag as the rest of the lighting track.
-- **Risk check:** Same as P1-4.
-- **How to verify:** Night hangar or cab with a searchlight showing a visible shaft once the lights are live.
-- **Confidence:** medium
-
-### P1-5. Unified terrain stages 3–4 need a shared instancing and wind abstraction before the generators land
-
-- **Where:** docs/TODO.md unified terrain stages 3 and 4; existing rocks.js, plants, weather field, gpu-ground.js.
-- **What:** Stage 3 wants generated trees/rocks with GPU instancing, deterministic placement from the world seed, LODs + impostors, and vertex-shader wind that reads the same weather field as the clouds. Stage 4 adds rain, snow, wet surfaces, and lightning driven by that same field. Today rocks and plants are still largely CPU-noted (the perf notes call out 1,300 notes a frame). There is no single “scatter instance + wind” interface that both the Blender generators and the game can share.
-- **Why it matters:** Without the abstraction, each new species or rock type will re-implement placement, LOD, and wind, and the CPU notes will remain a frame-time problem when density rises.
-- **Proposed fix:** Introduce a small scatter registry (species/rock parameter sets from the Blender converter, seed → instance list per ground cell, GPU instanced draw with a wind uniform from the existing weather field). Port the current rocks/plants onto it first so the golden-run drive-out numbers improve as a side effect. Keep collision for large boulders in JS as already planned.
-- **Trade-offs:** One-time refactor; the processor path can keep a simpler billboard fallback.
-- **Risk check:** Determinism preserved by seed-based placement. Retro look unchanged. Card-first holds if the instances stay in the existing models/ground pass.
-- **How to verify:** Same world seed produces identical tree/rock positions; wind visibly sweeps a stand; drive-out frame time does not regress.
+- **Where:** `docs/TODO.md` (unified terrain stage 3: world scatter and craters; stage 4: weather on the ground); `tools/blender/mat2glsl` and the stage-2 material path; `docs/terrain/unified/`.
+- **What:** Stages 1–2 are in good shape (cube-sphere surface, Blender procedural materials converted to GLSL and baked on the card). Stage 3 asks for generated trees/rocks/outcrops (parameter sets authored in Blender, same generator code in Python and JS, deterministic placement from world seed) plus wind in the vertex shader. Stage 4 adds weather-driven rain/snow, wet surfaces, rivers, etc., also fed by Blender nodes through the same converter. Without an explicit shared contract (seeded generators, LOD/impostor rules, wind field interface, collision subset for large rocks), the two implementations will drift.
+- **Why it matters:** These stages are the largest remaining visual and gameplay additions for planetary surfaces. A mismatch between Blender preview and in-game result, or non-deterministic placement, would force rework and break the “generated, not stored” rule.
+- **Proposed fix:** Before coding the generators, write a short contract document (or extend the existing terrain notes) that defines: (1) the parameter JSON schema for a species/rock type, (2) the exact seeding and placement rules (per ground cell, yaw/scale/lean ranges), (3) which instances also produce JS collision, (4) the wind field inputs the vertex shader will read, and (5) how LODs and impostors are generated from the same parameters. Implement the rock displacement and a minimal tree generator in both places against that contract first, then expand.
+- **Trade-offs:** Up-front design time; the generators themselves will still be non-trivial.
+- **Risk check:**
+  - Retro look: positive if LODs and impostors respect the existing dithered-crossfade and size-on-screen rules.
+  - Card-first: generators should feed GPU instancing; avoid per-frame CPU mesh rebuilds.
+  - Determinism: must be exact from the world seed (already the stated intent).
+  - Controller / processor: none for the generation itself.
+- **How to verify:** A small test that runs the same seed through the Blender Python generator and the JS generator and checks vertex positions / placement within tolerance; visual check that wind moves foliage without popping.
 - **Confidence:** high
 
-### P1-6. Continuum travel (seamless jumps) needs an explicit system-preload contract
+### P1-5. Continuum travel (seamless warp) needs a hitch-free system load path
 
-- **Where:** docs/TODO.md Continuum travel; existing prepTick / world-prep.js style loading.
-- **What:** The jump is specified as a live cockpit trip with stars streaming while the destination system loads behind it, then a blend on arrival. Gravity drive between near systems is also planned. Today systems are still built per-system. There is no documented “preload this system while the jump animation runs” API or budget.
-- **Why it matters:** Without a clear preload window and fallback, the first implementation will either hitch on arrival or require a loading screen the owner does not want.
-- **Proposed fix:** Define a SystemPreloader that can be handed a destination ID and a time budget (the jump duration). It reuses the existing prepTick work but runs it off the main simulation thread or in slices. The jump animation only completes when the preloader reports ready; otherwise it holds the star-stream a little longer.
-- **Trade-offs:** Extra complexity in the jump state machine; must stay deterministic for saves.
-- **Risk check:** Determinism must be preserved (seeded systems load the same way). No visual or input risks.
-- **How to verify:** Jump between two known systems; arrival has no hitch and the sky matches the destination.
+- **Where:** `docs/TODO.md` Continuum travel entry; existing system preparation (`prepTick`-style loading mentioned).
+- **What:** The goal is a live jump from the cockpit (stars streaming and interpolating to the destination sky) with the next system loading behind it and no cut on arrival, plus gravity-drive travel between near systems. Systems are still built per system. A hitch or a visible load will break the “seamless” promise.
+- **Why it matters:** This is a signature travel fantasy. If the jump stutters or the arrival pops, the feature fails even if the interpolation looks good.
+- **Proposed fix:** Design the jump as a timed sequence that starts the destination system’s background preparation the moment the jump is committed, using the existing preparation machinery but with a hard budget and progress reporting into the jump animation. Keep the visual interpolation independent of load completion so the stars can finish even if the system is a few frames late (then blend). Cap the gravity-drive inter-system range so a trip stays short enough that loading can finish in the background.
+- **Trade-offs:** More complex loading state; must not regress the current per-system determinism or save compatibility.
+- **Risk check:**
+  - Retro look: none if the star field stays pixelated.
+  - Card-first: the interpolation should be a shader or existing star path, not a CPU readback.
+  - Determinism: the destination system must be identical to a normal load.
+  - Controller / processor: none.
+- **How to verify:** A test jump between two known systems that measures frame time during the jump and confirms no visible pop on arrival; golden-run style check that the ship ends in the correct system with matching state.
 - **Confidence:** medium
 
-### P2-3. Per-ship cockpit HUD styles should copy the Beetle’s data/presentation split
+### P2-1. Per-ship cockpit HUD styles should reuse the glass HUD data model
 
-- **Where:** docs/TODO.md “Cockpit HUD styles per ship”; src/flight/glasshud.js and beetle-hud-layout.js (tiles, holoArea, hudColor, style).
-- **What:** The Beetle already separates HUD data (glassData) from presentation (glass vs hologram, layout angles, colors). The roadmap wants each ship type to declare its style and block placement while sharing the same data. The current code is Beetle-specific in naming and layout loading.
-- **Why it matters:** If the next ship copies glasshud.js wholesale, the styles will diverge and the shared-data goal will be lost.
-- **Proposed fix:** Extract a small HudStyle interface (placement: glass | hologram | panel, tile layout, color, scale rules) that glasshud and a future panel-HUD can both implement. Ship types declare which style they use. Keep the Beetle as the first implementation.
-- **Trade-offs:** Small refactor now; saves larger divergence later.
-- **Risk check:** Retro look and controller glyphs stay in the shared data path. No other risks.
-- **How to verify:** A second dummy style renders the same glassData with different placement and still receives controller glyphs.
+- **Where:** `docs/TODO.md` “Cockpit HUD styles per ship”; `src/flight/glasshud.js` and `src/vehicles/beetle-hud-layout.js`.
+- **What:** The Beetle hologram dash is a working example of shared HUD data rendered in a ship-specific style (glass vs hologram panels, layout from JSON). The roadmap wants other ships to declare their own style and block placement while sharing the same data.
+- **Why it matters:** Avoids duplicating HUD logic per ship and keeps the pixel-resolution constraints consistent.
+- **Proposed fix:** Extract the data-gathering side of `glassData` / `hudOpts` into a ship-agnostic source, then let each craft type supply only a style flag and a layout (as the Beetle already does). Physical panel readouts become another style that draws into screen textures instead of glass.
+- **Trade-offs:** Small refactor; must not break the current Beetle HUD.
+- **Risk check:** All low; stays inside existing HUD drawing.
+- **How to verify:** A second ship style that consumes the same data and produces a different presentation without changing flight code.
 - **Confidence:** high
 
-### P2-4. Blender pipelines (mat2glsl, bake scripts) are in good shape; keep the hash-for-hash check as the gate
+### P2-2. Blender pipelines are in good shape; keep the converter as the single source of procedural truth
 
-- **Where:** tools/blender/mat2glsl/; docs/DECISIONS.md stage-2 materials entry; docs/lighting/README.md bake script.
-- **What:** The material converter and Beetle light bake already produce GLSL / vertex data that the game checks against Blender. Stage 3 generators are specified to follow the same “author in Blender, export parameters, run the same generator in Python and JS, check against each other” pattern.
-- **Why it matters:** This is the right architecture. The risk is that new generators skip the cross-check and drift.
-- **Proposed fix:** Make the existing mat-check / bake-check pattern a required step in any new Blender tool README, and add a one-line test that the generated JS matches the Python reference for a fixed seed.
-- **Trade-offs:** None significant.
-- **Risk check:** Determinism reinforced. No visual or performance risk.
-- **How to verify:** A new rock or tree parameter set fails CI if the JS and Python generators disagree.
+- **Where:** `tools/blender/`, `tools/blender/mat2glsl`, stage-2 materials, Beetle bake scripts.
+- **What:** The material converter and bake tools already demonstrate the desired workflow (author in Blender, convert or bake, check against reference, use in the card path). This is the right foundation for stage 3 generators and future weather nodes.
+- **Why it matters:** Prevents the “generated, not stored” rule from becoming two divergent implementations.
+- **Proposed fix:** When adding tree/rock generators or weather shaders, route them through the same converter/check pattern rather than hand-writing matching GLSL. Document the expected node subset the converter supports.
+- **Trade-offs:** Converter may need modest extensions; worth it.
+- **Risk check:** None material.
+- **How to verify:** Existing mat-check style tolerance test extended to any new procedural assets.
 - **Confidence:** high
 
 ## Things checked and found fine
 
-- The golden-run harness itself (tools/golden-run.mjs, docs/golden/README.md) is a strong, repeatable way to exercise the full loop and capture both correctness and frame-time shape. The slope-launch grace fix is already recorded.
-- Drive rename (gravity drive / gravitational cruise) is complete and tested; the HUD strings match the decision.
-- The lighting track’s first two steps (filmic, Beetle bake) correctly leave the processor path and the final palette/dither untouched.
-- Beetle HUD already respects render scale, redraws at most 10 Hz, and never reads back.
-- Engine decision (stay with the custom JS/WebGL2 engine) is clear and respected; no engine-switch suggestions made.
+- The golden run itself as a regression and timing harness (steps, assertions, screenshots, both render paths).
+- Beetle glass HUD design (texel matching, conformal markers, holo scanlines, scale and lens awareness) as a model for low-resolution readability.
+- Lighting track steps 1–2 (tone mapping before palette/dither; baked AO + bounce on the Beetle) and the decision to keep the processor path unchanged.
+- Unified terrain stages 1–2 architecture (cube-sphere, card-baked materials via mat2glsl, flag-gated).
+- Project rules respected throughout: retro 320×180 look, custom engine, US English, principles only from other games.
 
 ## Open questions for Claude or the owner
 
-- Should the glide-end “steer to mark” cue be a permanent feature or only appear when a landing mark or waypoint is active?
-- Is the hologram cab HUD intended to become the default for the Beetle, or will glass remain an option long-term?
-- For Continuum travel, is a hard time budget (e.g., jump animation never shorter than the preload) acceptable, or must arrival always be seamless even if that means holding the star-stream?
+- How aggressive should the new state-transition toasts be? Prefer always-on for the first few sessions, or only after idle time?
+- For Continuum, is a short, intentional “jump tunnel” visual acceptable if it buys hitch-free loading, or must the star field stay continuous with no special effect?
+- Should the shared generator contract for stage 3 be a short markdown in `docs/terrain/` before any code, or is an interface comment in the existing files enough?
