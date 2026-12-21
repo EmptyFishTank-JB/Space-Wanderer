@@ -639,7 +639,7 @@ Their buttons are on the Controls screen already where noted; pressing them says
 
 ## On hold
 
-The owner parked these (VR on 2026-12-21: it may be dropped altogether, so no design work for stereo or a headset's frame budget; the oceans rework earlier). Kept as written.
+The owner parked these (VR on 2026-12-21: it may be dropped altogether, so no design work for stereo or a headset's frame budget). The oceans rework is no longer on hold: Grok Bot is writing an ocean, storm and underwater spec (2026-12-22), and Claude implements from it. Kept as written.
 
 - **VR later.** Stock Electron has **no working WebXR sessions** (Chromium's XR runtime isn't built into it). Options and costs:
   1. **WebXR in the Quest's own browser** (the cheap first test): the game served over HTTPS (GitHub Pages already is), `immersive-vr`, two views from the GPU renderer. No Steam, no
