@@ -1297,3 +1297,10 @@ Their buttons are on the Controls screen already where noted; pressing them says
 - [ ] The markers' sheet is not shown for a second observer (`mate_eye`); the passenger's side readouts are not built.
 - [ ] Waypoints: `markPos` puts a waypoint at the world's radius, not on the ground (a kilometer off in a basin); the beacon in the world floats there.
 
+
+## Beetle holo HUD
+- [ ] `CAB HUD` GLASS / HOLOGRAM has no row on the GRAPHICS screen yet (`src/render/graphics.js` `cabHud`, `?cabhud=`): the screen's layout tests pin its rows; add the row with a scroll or a second page.
+- [ ] The hologram's transparency is a scanline backing (the card drops texels under half alpha and the models pass does not blend): a real blended, glowing panel needs a blended pass for these quads.
+- [ ] The optional projector line from a dash emitter is not built.
+- [ ] The hologram's HUD area (`HOLO.area`) was chosen by eye against the pillars and header; the Blender layout could state it (`readouts.holo_area`, read now).
+- [ ] The owner's six tiles keep their cyan palette in the hologram (not the HUD color).

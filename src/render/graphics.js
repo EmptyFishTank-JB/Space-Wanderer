@@ -101,6 +101,21 @@ export function gpuFrameOk() {
 }
 armGpuGuard(); // (a start on GPU is guarded until it has drawn its frames)
 
+// ── the cab HUD's placement ──
+/**
+ * Where the Beetle's HUD is in its cab: 'glass' (on the windshield) or 'hologram' (flat panels floating in front of it, src/vehicles/trailglass.js holoTiles). Its own key, outside the rows above:
+ * the GRAPHICS screen has no room for another (its layout tests pin the rows), so for now it is set by ?cabhud=glass|hologram, setCabHud, or the key (docs/vehicles/beetle/holo-hud/README.md).
+ */
+export const CAB_HUDS = ['glass', 'hologram'];
+const CAB_KEY = 'space-wanderer.cabHud';
+let cabHudNow = 'hologram';
+try {
+  const q = (globalThis.location && globalThis.location.search) || '', m = /[?&]cabhud=(glass|hologram)\b/.exec(q), v = m ? m[1] : globalThis.localStorage && globalThis.localStorage.getItem(CAB_KEY);
+  if (CAB_HUDS.includes(v)) cabHudNow = v;
+} catch { /* the default */ }
+export const cabHud = () => cabHudNow;
+export function setCabHud(v) { if (!CAB_HUDS.includes(v)) return cabHudNow; cabHudNow = v; try { if (globalThis.localStorage) globalThis.localStorage.setItem(CAB_KEY, v); } catch { /* fine */ } return v; }
+
 /** A setting's value now (the render scale's is 'auto' while the game picks it). */
 export function gfx(id) {
   if (id === 'renderScale') return auto ? 'auto' : renderScale();

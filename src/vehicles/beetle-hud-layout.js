@@ -45,3 +45,13 @@ export function hudColor(layout, style = 'classic') {
   if (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)) return [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
   return { visor: [150, 215, 255], halo: [170, 235, 220], cluster: [150, 240, 190] }[style] || [240, 200, 120];
 }
+
+/**
+ * The hologram placement (docs/vehicles/beetle/holo-hud/README.md): each HUD block a flat panel floating in the cab, at its angle from the driver's eye (the same layout as the glass), in front of the
+ * glass and behind the steering wheel, each turned to face the eye and leaning back a few degrees as if it rose off a panel of the dash. Distances are horizontal m from the eye at the horizon, `rake` 1: the
+ * surface leans back with the windshield (a distance of radius / (1 + rake tan(up)): 0.62 m level, 0.5 m at +12 degrees, 0.8 m at -12 and no farther), so it stays nearer than the glass, which is raked toward the roof.
+ * The conformal markers are a band behind the panels (markerRadius), where the line from the eye to a target crosses it. `area`: the markers' box, clear of the pillars and header.
+ */
+export const HOLO = { radius: 0.62, markerRadius: 0.67, rake: 1.0, lean: 5, area: { right_degrees: [-26, 28], up_degrees: [-9.5, 11] } };
+/** The distance along the ray at (up degrees) to the hologram surface of horizontal radius R0: R0 / (1 + rake tan up) / cos up. */
+export const holoDist = (R0, upDeg, rake = HOLO.rake) => { const b = upDeg * Math.PI / 180; return Math.min(R0 + 0.18, R0 / (1 + rake * Math.tan(b)) / Math.cos(b)); }; // (not farther than 0.18 m past the radius, low in the view)

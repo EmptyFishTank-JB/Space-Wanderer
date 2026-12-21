@@ -8,12 +8,12 @@
 //                in degrees from the driver's eye (src/vehicles/trailglass.js hudGrid), so a marker is on the glass where the thing it marks is seen through it.
 // Where the places are is the layout's (assets/vehicles/trailglass-beetle/layout.json `readouts`) over the game's defaults (src/vehicles/beetle-hud-layout.js). Texels left clear (alpha 0) are not
 // drawn (the card drops texels under half alpha), and a text tile's backing is a 50% checker of dark texels: the HUD is part see-through, and reads on bright sky and on dark ground alike. Pure: no DOM.
-import { rect, text, textWidth } from '../render/gfx.js';
-import { PixelCtx } from '../vehicles/screens.js';
+import { rect, hash } from '../render/gfx.js';
+import { text, textWidth, HiCtx, line as fline, vtick, ring } from './hudfont.js';
 import { wrapLines, flagList, fmtEta, fmtAlt, RED } from './hud.js';
 import { altitude } from './craft.js';
 import { fmtGround } from './waypoint.js';
-import { hudTiles, hudArea, tileTexels, hudColor, DEFAULT_TILES } from '../vehicles/beetle-hud-layout.js';
+import { hudTiles, hudArea, tileTexels, hudColor, DEFAULT_TILES, HOLO } from '../vehicles/beetle-hud-layout.js';
 
 export const TEXT_TILES = Object.keys(DEFAULT_TILES);
 /** The marker sheet's name among the screens' textures, and its texels to a degree (a degree is about 3.9 px at the picture's 320: celestial.js FOCAL). */
@@ -27,17 +27,32 @@ const mulc = (c, k) => [Math.round(c[0] * k), Math.round(c[1] * k), Math.round(c
 /** The one HUD color in its three strengths: lit, dim, and bright (toward white, for the thing to look at). */
 export const inks = (hud) => ({ lit: hud, dim: mulc(hud, 0.72), bright: [Math.round(hud[0] + (255 - hud[0]) * 0.55), Math.round(hud[1] + (255 - hud[1]) * 0.55), Math.round(hud[2] + (255 - hud[2]) * 0.55)] });
 
-/** The glass HUD's textures and what they were last drawn from: { tex, ctx, layout: tiles, area, ink, at (per tile: when drawn), key (per tile), marks: { w, h, area } }. */
-export function newGlassHud(layout = null, style = 'classic') {
-  const tiles = hudTiles(layout), area = hudArea(layout), S = { tex: {}, ctx: {}, tiles, area, hud: hudColor(layout, style), style, at: {}, key: {}, drawn: {} };
+/**
+ * The cab HUD's textures and what they were last drawn from: { tex, ctx, tiles, area, hud, at (per tile: when drawn), key (per tile), k (texels to a picture pixel: the render scale), holo, pw0 }.
+ * opts: { scale (the render scale: the textures have that many texels to a picture pixel, and the font and the gauges get finer with them), holo (the hologram placement: panels with scanlines and a frame,
+ * and its own, smaller HUD area) }. The default is the glass placement at 1x, as it was.
+ */
+export function newGlassHud(layout = null, style = 'classic', opts = {}) {
+  const k = opts.scale > 1 ? opts.scale : 1, holo = !!opts.holo, tiles = hudTiles(layout), area = holo ? holoArea(layout) : hudArea(layout), hud = hudColor(layout, style);
+  const S = { tex: {}, ctx: {}, tiles, area, hud, style, at: {}, key: {}, drawn: {}, k, holo, pw0: undefined };
   for (const name of TEXT_TILES) {
-    const [w, h] = tileTexels(tiles[name]), ctx = new PixelCtx(w, h);
-    S.ctx[name] = ctx; S.tex[name] = { w, h, data: ctx.data, wrap: false, live: true, rev: 1 };
+    const [w, h] = tileTexels(tiles[name]), ctx = new HiCtx(w, h, k);
+    S.ctx[name] = ctx; S.tex[name] = { w: ctx.tw, h: ctx.th, data: ctx.data, wrap: false, live: true, rev: 1 };
   }
-  const mw = Math.round((area.right_degrees[1] - area.right_degrees[0]) * TEXELS_PER_DEG), mh = Math.round((area.up_degrees[1] - area.up_degrees[0]) * TEXELS_PER_DEG), mc = new PixelCtx(mw, mh);
-  S.ctx[MARKER_TILE] = mc; S.tex[MARKER_TILE] = { w: mw, h: mh, data: mc.data, wrap: false, live: true, rev: 1 };
+  for (const c of Object.values(S.ctx)) { c.holo = holo; c.back = backOf(hud, holo); }
+  const mw = Math.round((area.right_degrees[1] - area.right_degrees[0]) * TEXELS_PER_DEG), mh = Math.round((area.up_degrees[1] - area.up_degrees[0]) * TEXELS_PER_DEG), mc = new HiCtx(mw, mh, k);
+  mc.holo = holo; mc.back = backOf(hud, holo);
+  S.ctx[MARKER_TILE] = mc; S.tex[MARKER_TILE] = { w: mc.tw, h: mc.th, data: mc.data, wrap: false, live: true, rev: 1 };
   return S;
 }
+/** The hologram's HUD area (its markers' box): the layout's own `readouts.holo_area` over the default, clear of the wheel and the pillars. */
+export function holoArea(layout) {
+  const g = (layout && layout.readouts && layout.readouts.holo_area) || {};
+  const r = (a, d) => (Array.isArray(a) && a.length === 2 && a.every(Number.isFinite) ? [Math.min(a[0], a[1]), Math.max(a[0], a[1])] : d);
+  return { right_degrees: r(g.right_degrees, HOLO.area.right_degrees), up_degrees: r(g.up_degrees, HOLO.area.up_degrees) };
+}
+/** The panel's dark: near black, a hair of the HUD's own color in the hologram. */
+export const backOf = (hud, holo) => (holo ? [Math.round(BACK[0] + hud[0] * 0.035), Math.round(BACK[1] + hud[1] * 0.035), Math.round(BACK[2] + hud[2] * 0.035)] : BACK);
 
 // ───────── the numbers ─────────
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -111,16 +126,23 @@ export function glassData(o, g) {
 // ───────── the drawing ─────────
 const fit = (s, px) => { let r = String(s); while (r.length > 1 && textWidth(r) > px) r = r.slice(0, -1); return r; };
 const ink = (S) => inks(S.hud);
-/** A text tile cleared: transparent, with the dark checker under what is to be drawn (the whole tile). */
+const pack = (c) => (255 << 24) | (c[2] << 16) | (c[1] << 8) | c[0];
+const backOfCtx = (ctx) => ctx.back || BACK;
+/** Whether a texel row is a dark scanline of a panel: a picture pixel's rows, `dark` in every `period` of them (the hologram's panels: lines, not a checker). */
+const scan = (ctx, row, period, dark) => (Math.floor(row / ctx.k) % period) < dark;
+/**
+ * A text tile cleared: transparent, with the dark under what is to be drawn (the whole tile). Glass: a 50% checker of texels (a quarter, every other texel of every other row, for a thin tile such
+ * as the heading tape over the road ahead); the hologram: scanlines, a picture pixel's rows, one in three dark (one in four for the thin tape).
+ */
 function clearBack(ctx, quarter = false) {
   ctx.data.fill(0);
-  const dark = (255 << 24) | (BACK[2] << 16) | (BACK[1] << 8) | BACK[0];
-  // (half the texels dark, a checker; or a quarter, every other texel of every other row: a thin tile such as the heading tape, over the road ahead)
-  if (quarter) { for (let y = 0; y < ctx.h; y += 2) for (let x = (y & 2) ? 1 : 0; x < ctx.w; x += 2) ctx.data[y * ctx.w + x] = dark; return; }
-  for (let y = 0; y < ctx.h; y++) for (let x = (y & 1); x < ctx.w; x += 2) ctx.data[y * ctx.w + x] = dark;
+  const dark = pack(backOfCtx(ctx)), tw = ctx.tw, th = ctx.th;
+  if (ctx.holo) { for (let y = 0; y < th; y++) if (quarter ? scan(ctx, y, 4, 1) : scan(ctx, y, 3, 1)) ctx.data.fill(dark, y * tw, y * tw + tw); return; }
+  if (quarter) { for (let y = 0; y < th; y += 2) for (let x = (y & 2) ? 1 : 0; x < tw; x += 2) ctx.data[y * tw + x] = dark; return; }
+  for (let y = 0; y < th; y++) for (let x = (y & 1); x < tw; x += 2) ctx.data[y * tw + x] = dark;
 }
-/** A solid dark box (the text's own ground, where a checker would make it noisy). */
-const solid = (ctx, x, y, w, h) => rect(ctx, BACK, x, y, w, h);
+/** A solid dark box: the text's own ground, where scanlines or a checker would make the letters noisy (the hologram's panel round it keeps its lines). */
+const solid = (ctx, x, y, w, h) => rect(ctx, backOfCtx(ctx), x, y, w, h);
 const blink = (t, hz = 3) => Math.sin(t * hz * 2 * Math.PI) > 0;
 
 function drawHeading(ctx, d, I, t) {
@@ -129,14 +151,17 @@ function drawHeading(ctx, d, I, t) {
   if (d.heading == null) { text(ctx, '---', cx - 5, tall ? 0 : 1, I.dim); return; }
   const hd = d.heading;
   for (let a = Math.ceil((hd - span) / 5) * 5; a <= hd + span; a += 5) {
-    const x = Math.round(cx + (a - hd) * kpd), dd = ((a % 360) + 360) % 360, major = dd % 30 === 0, mid = dd % 10 === 0;
-    rect(ctx, major ? I.lit : I.dim, x, y0, 1, major ? 3 : mid ? 2 : 1);
+    const xf = cx + (a - hd) * kpd, x = Math.round(xf), dd = ((a % 360) + 360) % 360, major = dd % 30 === 0, mid = dd % 10 === 0;
+    vtick(ctx, major ? I.lit : I.dim, ctx.k > 1 ? xf : x, y0, major ? 3 : mid ? 2 : 1); // (one texel wide: thinner as the picture gets finer)
     if (major && h >= y0 + 8) { const lab = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[dd] ?? String(dd / 10).padStart(2, '0'); text(ctx, lab, x - Math.floor(textWidth(lab) / 2), y0 + 4, I.lit); }
   }
+  // (finer pictures: a tick every 2.5 degrees between the fives)
+  if (ctx.k > 1) for (let a = Math.ceil((hd - span) / 2.5) * 2.5; a <= hd + span; a += 2.5) if (a % 5 !== 0) vtick(ctx, I.dim, cx + (a - hd) * kpd, y0, 0.6);
   // the waypoint's bearing: a diamond on the tape, or at its end with an arrow when it is off the tape
   if (d.wpBearing != null) {
     const df = ((d.wpBearing - hd + 540) % 360) - 180, on = Math.abs(df) <= span, X = Math.round(cx + Math.max(-span, Math.min(span, df)) * kpd), y = y0 - (tall ? 1 : 0);
-    for (const [dx, dy] of [[0, 0], [-1, 1], [1, 1], [-2, 2], [2, 2], [-1, 3], [1, 3], [0, 4]]) rect(ctx, I.bright, X + dx, y + dy - 0, 1, 1);
+    if (ctx.k > 1) { fline(ctx, I.bright, X, y, X + 2.5, y + 2.2); fline(ctx, I.bright, X + 2.5, y + 2.2, X, y + 4.4); fline(ctx, I.bright, X, y + 4.4, X - 2.5, y + 2.2); fline(ctx, I.bright, X - 2.5, y + 2.2, X, y); }
+    else for (const [dx, dy] of [[0, 0], [-1, 1], [1, 1], [-2, 2], [2, 2], [-1, 3], [1, 3], [0, 4]]) rect(ctx, I.bright, X + dx, y + dy - 0, 1, 1);
     if (!on) rect(ctx, I.bright, X + (df > 0 ? 3 : -4), y + 1, 1, 3);
   }
   if (tall) { const hs = String(Math.round(hd) % 360).padStart(3, '0'); solid(ctx, cx - Math.floor(textWidth(hs) / 2) - 1, 0, textWidth(hs) + 2, 7); text(ctx, hs, cx - Math.floor(textWidth(hs) / 2), 0, I.bright); rect(ctx, I.bright, cx, 5, 1, 1); } else rect(ctx, I.bright, cx, 0, 1, 3);
@@ -163,13 +188,22 @@ function drawAttitude(ctx, d, I, t) {
   solid(ctx, cx - R - 1, cy - R - 1, R * 2 + 3, R * 2 + 3);
   // the horizon in the ball: tilted by the roll, moved by the pitch (a pixel to 2 degrees)
   const ro = (a.roll * D2R), off = Math.max(-R + 1, Math.min(R - 1, a.pitch / 2.5)), co = Math.cos(ro), si = Math.sin(ro);
-  for (let i = -R; i <= R; i++) {
-    const x = Math.round(cx + i * co + off * si), y = Math.round(cy - i * si + off * co);
-    if (Math.hypot(x - cx, y - cy) <= R + 0.5) rect(ctx, I.lit, x, y, 1, 1);
+  if (ctx.k > 1) {
+    // (a finer picture: the horizon a texel-thin line across the ball, the rim a texel-thin circle, a pitch ladder's two rungs, the wings thin)
+    const hx = cx + off * si, hy = cy + off * co, half = Math.sqrt(Math.max(0, R * R - off * off));
+    fline(ctx, I.lit, hx - co * half, hy + si * half, hx + co * half, hy - si * half);
+    for (const r of [-1, 1]) { const o2 = off + r * R * 0.5, hw = Math.sqrt(Math.max(0, R * R - o2 * o2)) * 0.4; if (Math.abs(o2) < R - 1) fline(ctx, I.dim, cx + o2 * si - co * hw, cy + o2 * co + si * hw, cx + o2 * si + co * hw, cy + o2 * co - si * hw); }
+    ring(ctx, warn && flash ? I.bright : I.dim, cx, cy, R + 1);
+    fline(ctx, I.bright, cx - 3, cy, cx - 1.5, cy); fline(ctx, I.bright, cx + 1.5, cy, cx + 3, cy); fline(ctx, I.bright, cx, cy - 1, cx, cy);
+  } else {
+    for (let i = -R; i <= R; i++) {
+      const x = Math.round(cx + i * co + off * si), y = Math.round(cy - i * si + off * co);
+      if (Math.hypot(x - cx, y - cy) <= R + 0.5) rect(ctx, I.lit, x, y, 1, 1);
+    }
+    // the ball's rim, and the rover's wings
+    for (let k = 0; k < 24; k++) { const q = (k / 24) * Math.PI * 2; rect(ctx, warn && flash ? I.bright : I.dim, Math.round(cx + Math.cos(q) * (R + 1)), Math.round(cy + Math.sin(q) * (R + 1)), 1, 1); }
+    rect(ctx, I.bright, cx - 3, cy, 2, 1); rect(ctx, I.bright, cx + 2, cy, 2, 1); rect(ctx, I.bright, cx, cy - 1, 1, 1);
   }
-  // the ball's rim, and the rover's wings
-  for (let k = 0; k < 24; k++) { const q = (k / 24) * Math.PI * 2; rect(ctx, warn && flash ? I.bright : I.dim, Math.round(cx + Math.cos(q) * (R + 1)), Math.round(cy + Math.sin(q) * (R + 1)), 1, 1); }
-  rect(ctx, I.bright, cx - 3, cy, 2, 1); rect(ctx, I.bright, cx + 2, cy, 2, 1); rect(ctx, I.bright, cx, cy - 1, 1, 1);
   const x0 = cx + R + 4, sg = (v) => `${v < 0 ? '-' : '+'}${String(Math.min(99, Math.abs(Math.round(v)))).padStart(2, '0')}`;
   solid(ctx, x0 - 1, 1, Math.min(w - x0 + 1, textWidth('P+00') + 2), 15);
   text(ctx, `P${sg(a.pitch)}`, x0, 2, Math.abs(a.pitch) >= TIP.warn ? I.bright : I.lit);
@@ -217,22 +251,45 @@ export function tileKeys(d, t) {
  * Draw what changed. Each text tile is redrawn when its key moved, and not oftener than TEXT_HZ times a second; the marker sheet whenever a marker moved a texel. Returns the names redrawn.
  * d: glassData(...), t: seconds.
  */
+/** The hologram's power-on, seconds. */
+export const POWER_ON = 0.8;
+/** The hologram's finish on a drawn tile: a thin frame (dim, with bright corners) and, while it powers on (p < 1), rows swept in from the middle with a few shifted: a flicker, gone at rest. */
+export function holoFinish(ctx, I, p = 1) {
+  const k = ctx.k, tw = ctx.tw, th = ctx.th, d = ctx.data, put = (x, y, c) => { if (x >= 0 && y >= 0 && x < tw && y < th) d[y * tw + x] = pack(c); }, L = Math.max(3, Math.round(3 * k));
+  for (let x = 0; x < tw; x++) { put(x, 0, I.dim); put(x, th - 1, I.dim); }
+  for (let y = 0; y < th; y++) { put(0, y, I.dim); put(tw - 1, y, I.dim); }
+  for (let i = 0; i < L; i++) for (const [x, y, dx, dy] of [[0, 0, 1, 1], [tw - 1, 0, -1, 1], [0, th - 1, 1, -1], [tw - 1, th - 1, -1, -1]]) { put(x + dx * i, y, I.bright); put(x, y + dy * i, I.bright); }
+  if (p >= 1) return;
+  const tick = Math.floor(p * 40);
+  for (let y = 0; y < th; y++) {
+    const r = Math.abs(y / th - 0.5) * 2, h = hash(y, tick, 7), row = y * tw;
+    if (r > p * 1.15 || h < 0.3 * (1 - p)) d.fill(0, row, row + tw);
+    else if (h > 0.9 + 0.1 * p) d.copyWithin(row, row + 2, row + tw);
+  }
+}
 export function drawGlassHud(S, d, t) {
   const I = ink(S), keys = tileKeys(d, t), done = [];
+  // (the hologram powering on: for POWER_ON s its tiles are drawn again every tick, with a few rows shimmering; at rest, none)
+  if (S.holo && S.pw0 === undefined) S.pw0 = t;
+  if (S.holo) S.power = Math.max(0, Math.min(1, (t - S.pw0) / POWER_ON));
+  const powering = S.holo && (S.power < 1 || !S.settled);
   for (const name of TEXT_TILES) {
     const last = S.at[name];
-    if (last !== undefined && (t - last < 1 / TEXT_HZ - 1e-9 || S.key[name] === keys[name])) continue;
-    DRAW[name](S.ctx[name], d, I, t); S.tex[name].rev++; S.at[name] = t; S.key[name] = keys[name]; done.push(name);
+    if (last !== undefined && (t - last < 1 / TEXT_HZ - 1e-9 || (S.key[name] === keys[name] && !powering))) continue;
+    DRAW[name](S.ctx[name], d, I, t); if (S.holo) holoFinish(S.ctx[name], I, S.power); S.tex[name].rev++; S.at[name] = t; S.key[name] = keys[name]; done.push(name);
   }
+  if (S.holo && S.power >= 1) S.settled = true;
   if (drawMarkers(S, d, I, t)) done.push(MARKER_TILE);
   return done;
 }
 
 // ───────── the conformal markers ─────────
 function diamond(ctx, x, y, r, c) {
+  if (ctx.k > 1) { fline(ctx, c, x - r, y, x, y - r); fline(ctx, c, x, y - r, x + r, y); fline(ctx, c, x + r, y, x, y + r); fline(ctx, c, x, y + r, x - r, y); return; } // (a finer picture: the outline a texel thin)
   for (let i = 0; i <= r; i++) for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) rect(ctx, c, x + sx * i, y + sy * (r - i), 1, 1);
 }
 function brackets(ctx, x, y, s, c) {
+  if (ctx.k > 1) { for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { fline(ctx, c, x + dx * s, y + dy * s, x + dx * (s - 2.4), y + dy * s); fline(ctx, c, x + dx * s, y + dy * s, x + dx * s, y + dy * (s - 2.4)); } return; }
   for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { rect(ctx, c, x + dx * s - (dx > 0 ? 2 : 0), y + dy * s, 3, 1); rect(ctx, c, x + dx * s, y + dy * s - (dy > 0 ? 2 : 0), 1, 3); }
 }
 /** A label in a dark box, centered at x (or its left at x if left), clear of the sheet's edge. */
@@ -245,7 +302,7 @@ function tag(ctx, s, x, y, c, left = false) {
 export function drawMarkers(S, d, I, t) {
   const ctx = S.ctx[MARKER_TILE], A = S.area, [r0] = A.right_degrees, [, u1] = A.up_degrees, list = [];
   for (const m of d.markers) {
-    const x = Math.round((m.right - r0) * TEXELS_PER_DEG), y = Math.round((u1 - m.up) * TEXELS_PER_DEG);
+    const kk = ctx.k, x = Math.round((m.right - r0) * TEXELS_PER_DEG * kk) / kk, y = Math.round((u1 - m.up) * TEXELS_PER_DEG * kk) / kk; // (a texel's step, in picture pixels)
     if (x < 2 || y < 2 || x > ctx.w - 3 || y > ctx.h - 3) continue; // (clipped to the HUD area: not drawn over a pillar)
     list.push({ ...m, x, y });
   }
@@ -255,9 +312,11 @@ export function drawMarkers(S, d, I, t) {
   ctx.data.fill(0);
   for (const m of list) {
     const c = m.behind ? I.dim : I.bright;
-    if (m.kind === 'wp') { diamond(ctx, m.x, m.y, 4, c); diamond(ctx, m.x, m.y, 5, pulse ? I.lit : I.dim); rect(ctx, c, m.x, m.y, 1, 1); tag(ctx, m.label, m.x, m.y + 8, c); }
+    if (m.kind === 'wp') { diamond(ctx, m.x, m.y, 4, c); diamond(ctx, m.x, m.y, 5, pulse ? I.lit : I.dim); if (ctx.k > 1) fline(ctx, c, m.x - 0.7, m.y, m.x + 0.7, m.y); else rect(ctx, c, m.x, m.y, 1, 1); tag(ctx, m.label, m.x, m.y + 8, c); }
+    else if (m.kind === 'home' && ctx.k > 1) { fline(ctx, c, m.x - 3, m.y - 3, m.x + 3, m.y - 3); fline(ctx, c, m.x - 3, m.y + 3, m.x + 3, m.y + 3); fline(ctx, c, m.x - 3, m.y - 3, m.x - 3, m.y + 3); fline(ctx, c, m.x + 3, m.y - 3, m.x + 3, m.y + 3); fline(ctx, c, m.x, m.y, m.x, m.y); tag(ctx, `${m.sub} ${m.label}`, m.x, m.y + 6, c); }
     else if (m.kind === 'home') { rect(ctx, c, m.x - 3, m.y - 3, 7, 1); rect(ctx, c, m.x - 3, m.y + 3, 7, 1); rect(ctx, c, m.x - 3, m.y - 2, 1, 5); rect(ctx, c, m.x + 3, m.y - 2, 1, 5); rect(ctx, c, m.x, m.y, 1, 1); tag(ctx, `${m.sub} ${m.label}`, m.x, m.y + 6, c); }
     else if (m.kind === 'target') { brackets(ctx, m.x, m.y, 6, c); tag(ctx, m.sub, m.x, m.y - 14, c); tag(ctx, m.label, m.x, m.y + 8, c); }
+    else if (ctx.k > 1) { fline(ctx, I.lit, m.x - 2, m.y, m.x + 2, m.y); fline(ctx, I.lit, m.x, m.y - 2, m.x, m.y + 2); tag(ctx, m.sub, m.x + 4, m.y - 3, I.lit, true); }
     else { rect(ctx, I.lit, m.x - 2, m.y, 5, 1); rect(ctx, I.lit, m.x, m.y - 2, 1, 5); tag(ctx, m.sub, m.x + 4, m.y - 3, I.lit, true); }
   }
   S.tex[MARKER_TILE].rev++;
