@@ -18,7 +18,7 @@ CONFIG = {
     'id': 'drum', 'name': 'Drum station hull', 'atlas': [4096, 1024, 256], 'lodPx': [90, 16, 0], 'bake_from_lod0': True,
     'size': {'length': 1800, 'span': 1800, 'height': 1800, 'diameter': 1800},
     'bounds': None, 'texm': 0.9,
-    'paint': {'unwrap_angle': 80, 'margin_px': 1.2, 'ao_distance': 14.0, 'ao_samples': int(os.environ.get('SW_AO_SAMPLES', '12')), 'soot': []},
+    'paint': {'mirror_y': True, 'unwrap_angle': 80, 'margin_px': 1.2, 'ao_distance': 14.0, 'ao_samples': int(os.environ.get('SW_AO_SAMPLES', '12')), 'soot': []},
 }
 
 def decals(lod):

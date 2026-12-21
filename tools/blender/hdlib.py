@@ -4,6 +4,11 @@ A model script (tools/blender/models/<id>.py) describes a model with the Builder
 +Y starboard, +Z up). The Builder keeps the Blender scene itself right-handed (it flips Y on the way in, so port is +Y in
 Blender and a turntable looks right) and flips it back, and the winding with it, on the way out.
 
+mirror_y (a model's CONFIG paint): the model's frame is the mirror of the game frame the model is DRAWN in. A station is drawn in its own frame (world3d.js stationFrame), whose
+r is the mirror of a ship's (f x r = u), so a station model made +Y starboard would be seen as in a mirror (its stenciled name reversed). With mirror_y the exported triangles
+are turned over in Y and re-wound (the atlas, the paint and the materials are untouched, and the next LOD still transfers from the model's own frame), and the attach points'
+Y is negated; the glb keeps the model as the designer sees it.
+
 run(model_module, out_dir) does the whole build, headless:
   for each LOD the module asks for: build the mesh -> triangulate -> UV unwrap -> bake ambient occlusion with Cycles ->
   rasterize position/normal/material per texel -> paint the atlas (panel lines, plating, grime, decals, baked AO) in numpy ->
@@ -502,7 +507,15 @@ def bake_lod(B, res, ctx, work, src=None):
     for t in range(nT):
         m = B.mats[matid[t]]
         if not m['tex']: avg[t] = m['color']
+    # the export's own copy of the triangles (`pos` and `uv` stay in the model's frame: the next LOD's transfer reads them). With ctx['mirror_y'] (CONFIG paint) the copy is
+    # turned over in Y and its winding reversed with it (a mirror makes the Newell normal point inward, a swap of two corners makes it outward again): see mirror_y in
+    # the module docstring. The atlas, the per-triangle colors and the materials are the same either way.
+    pos_m, uv_m = pos, uv
+    vpos, vuv = pos, uv
+    if ctx.get('mirror_y'):
+        vpos = (pos * np.array([1, -1, 1], np.float32))[:, ::-1].copy(); vuv = uv[:, ::-1].copy()
     # vertex normals: smooth between faces within 38 degrees, so a consumer can shade round things round
+    pos, uv = vpos, vuv
     fn = np.cross(pos[:, 1] - pos[:, 0], pos[:, 2] - pos[:, 0]); fl = np.linalg.norm(fn, axis=1, keepdims=True); fn = fn / np.maximum(fl, 1e-12)
     keyp = np.round(pos.reshape(-1, 3) * 1e4).astype(np.int64)
     groups = {}
@@ -533,7 +546,7 @@ def bake_lod(B, res, ctx, work, src=None):
         'texM': texM, 'res': res, 'tris': nT, 'verts': verts, 'idx': np.array(idxs, np.uint32 if len(verts) > 65535 else np.uint16), 'mat': matid.astype(np.uint8), 'part': part.astype(np.uint8),
         'color': np.clip(np.round(avg), 0, 255).astype(np.uint8), 'palette': np.clip(np.round(pal), 0, 255).astype(np.uint8),
         'atlas': idx.astype(np.uint8), 'ob': ob, 'ao': ao, 'qimg': np.where(fill_idx[..., None], qimg, 0), 'fill': fill_idx,
-        'pos': pos, 'uv': uv, 'matid': matid, 'palette_f': pal,
+        'pos': pos_m, 'uv': uv_m, 'matid': matid, 'palette_f': pal,
     }
 
 def lod_bytes(L):
@@ -586,6 +599,9 @@ def run(module_name, out_dir):
         lods_meta.append({'tris': L['tris'], 'verts': len(L['verts']), 'idx32': bool(L['idx'].dtype == np.uint32), 'atlas': L['res'], 'texM': round(L['texM'], 4), 'bytes': [base, len(data)],
                           'sections': {k: [base + o[0], o[1]] for k, o in off.items()}})
         bin_all += data
+    mirror = bool(cfg.get('paint', {}).get('mirror_y'))
+    if mirror:   # the attach points go with the triangles (their Y turned over); the glb is given the flag to put the model back as the designer sees it
+        attach = {k: [{kk: ([vv[0], -vv[1], vv[2]] if kk in ('p', 'd', 'center', 'n') else vv) for kk, vv in it.items()} for it in items] for k, items in attach.items()}
     manifest = {
         'schema': 1, 'assetType': 'hd-model', 'id': cfg['id'], 'name': cfg.get('name', cfg['id']), 'units': 'meters',
         'axes': {'x': 'fore', 'y': 'starboard', 'z': 'up'},
@@ -601,10 +617,10 @@ def run(module_name, out_dir):
     with open(os.path.join(out_dir, f"{cfg['id']}.hdm.bin"), 'wb') as f:
         f.write(bin_all)
     # inspection output: the atlases as PNGs and a GLB
-    glb_scene(results, manifest, out_dir)
+    glb_scene(results, manifest, out_dir, mirror)
     return manifest
 
-def glb_scene(results, manifest, out_dir):
+def glb_scene(results, manifest, out_dir, mirror=False):
     """Rebuild the final models (every LOD with its baked atlas) and write them as a GLB, next to PNGs of the atlases."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     ids = manifest['id']
@@ -634,8 +650,9 @@ def glb_scene(results, manifest, out_dir):
             mats.append(bm)
         V = L['verts']
         me = bpy.data.meshes.new(f'{ids}_lod{lod}')
-        co = [(v[0][0], -v[0][1], v[0][2]) for v in V]
-        faces = [tuple(reversed(t)) for t in L['idx'].tolist()]   # back to Blender's outward winding
+        sy = 1.0 if mirror else -1.0     # (mirror_y: the exported Y is already Blender's: the mirror of the game frame is the model's own frame)
+        co = [(v[0][0], sy * v[0][1], v[0][2]) for v in V]
+        faces = [tuple(t) if mirror else tuple(reversed(t)) for t in L['idx'].tolist()]   # back to Blender's outward winding
         me.from_pydata(co, [], faces)
         for m in mats: me.materials.append(m)
         for p, k in zip(me.polygons, L['mat']): p.material_index = int(k)
@@ -654,7 +671,7 @@ def glb_scene(results, manifest, out_dir):
                     if not p: continue
                     e = bpy.data.objects.new(f"{kind}:{it.get('id', '')}", None)
                     e.empty_display_size = 0.4
-                    e.location = (p[0], -p[1], p[2])
+                    e.location = (p[0], (1.0 if mirror else -1.0) * p[1], p[2])
                     bpy.context.scene.collection.objects.link(e)
     try:
         bpy.ops.export_scene.gltf(filepath=os.path.join(out_dir, f"{ids}.glb"), export_format='GLB', export_apply=True)

@@ -18,6 +18,11 @@ What it builds (game frame, meters; LOD 0 the full thing, 1 the big forms only, 
 import math
 from drumlib import *
 
+# The station's local frame is the MIRROR of the model's frame (src/flight/world3d.js stationFrame: f x r = u, right-handed, so a model with +Y starboard shows its starboard on
+# the viewer's left): the build is turned over in Y on export (drum.py CONFIG paint mirror_y, hdlib bake_lod), which is what makes the stenciled name read left to right. The
+# slot's lamps are the game's (drumlamps.js: green +Y, red -Y of the station's frame), so the lenses on the hull are built swapped here and the export puts them right.
+LENS_PLUS, LENS_MINUS = 'lens_r', 'lens_g'
+
 # ───────── frames and solids ─────────
 def frame(B, o, e2, n):
     """A Surf at o whose heights run along n and whose v along e2 (made square to n); u is e2 x n."""
@@ -558,7 +563,7 @@ def build_front(B, lod, attach):
             S.quad(i * 12 - 3.2, i * 12 + 3.2, -hh - FW + 2.5, -hh - 2.5, FH + .05, 'hazard' if i % 2 else 'dark', 'slot')
             S.quad(i * 12 - 3.2, i * 12 + 3.2, hh + 2.5, hh + FW - 2.5, FH + .05, 'hazard' if i % 2 == 0 else 'dark', 'slot')
         # the approach-light housings at the four corners: heavy boxes with a lens, green to port (+y), red to starboard (-y)
-        for (uu, vv, lens) in ((hw + FW + 26, hh + 4, 'lens_g'), (hw + FW + 26, -hh - 4, 'lens_g'), (-hw - FW - 26, hh + 4, 'lens_r'), (-hw - FW - 26, -hh - 4, 'lens_r')):
+        for (uu, vv, lens) in ((hw + FW + 26, hh + 4, LENS_PLUS), (hw + FW + 26, -hh - 4, LENS_PLUS), (-hw - FW - 26, hh + 4, LENS_MINUS), (-hw - FW - 26, -hh - 4, LENS_MINUS)):
             frust_rect(S, uu - 10, uu + 10, vv - 10, vv + 10, 0, 12.0, 2.6, 'steel', 'slot')
             frust_rect(S, uu - 7, uu + 7, vv - 7, vv + 7, 12.0, 14.0, 1.0, 'hull_d', 'slot')
             S.quad(uu - 4.5, uu + 4.5, vv - 4.5, vv + 4.5, 14.1, lens, 'slot')
@@ -570,7 +575,7 @@ def build_front(B, lod, attach):
                 if along_u: S.quad(u0 + 2 + q * (u1 - u0 - 4) / n + 1.2, u0 + 2 + (q + 1) * (u1 - u0 - 4) / n - 1.2, v0 + 1.1, v1 - 1.1, 3.45, mat, 'slot')
                 else: S.quad(u0 + 1.1, u1 - 1.1, v0 + 2 + q * (v1 - v0 - 4) / n + 1.2, v0 + 2 + (q + 1) * (v1 - v0 - 4) / n - 1.2, 3.45, mat, 'slot')
         for sg in (-1, 1):
-            m = 'lens_g' if sg > 0 else 'lens_r'
+            m = LENS_PLUS if sg > 0 else LENS_MINUS
             lightbar(sg * (hw + FW + 62) - (0 if sg > 0 else 78), sg * (hw + FW + 62) + (78 if sg > 0 else 0), -3.0, 3.0, m, True)
         lightbar(-3.0, 3.0, -hh - FW - 105, -hh - FW - 26, 'winblue', False)
         # the name strip over the slot: a row of lit panels in a frame
