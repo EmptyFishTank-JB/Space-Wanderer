@@ -24,6 +24,19 @@ The work order (from `claude_review/Space-Wanderer_Claude_Reply_to_Grok_Bot_and_
 
 Also in progress, outside the numbered order: **[x] Done 2026-12-22: the Beetle leave-behind** (park it in-system, a confirmation when jumping out loses it, a replacement for 6,500 cr at stations and settlements). Open: pictures of it parked, seen from orbit; a golden-run step that leaves it, lifts off and comes back; a lost Beetle's samples are lost with it.
 
+## Ideas planned (owner)
+
+- **Redline Burn** (owner, 2026-12-22): pushing the main drive past its limit to escape a gravity well or a gas giant's depths.
+  - **Who has it:** only ships with a suitable drive. Strength and duration vary by ship; a heavy survey ship gets a weaker, shorter burn than a light hull.
+  - **Cost:** fuel use jumps sharply (about 8–15× while it runs) and heat climbs fast. Past a threshold, systems take damage (thrusters, power plant, drive coils), with the risk growing the longer it's held. Gas giant depths add pressure stress on the hull and seals. A cooldown follows.
+  - **No guarantee:** whether it gets you out depends on where you are (gravity, depth, pressure, mass and thrust).
+  - **On the HUD:**
+    - a live **escape margin** (green, amber, red) from the ship's thrust against gravity and drag at its position;
+    - an **escape vector**, the best direction to burn, as a steering cue.
+  - **Autopilot and manual steering:** the autopilot holds the escape vector up to a point. Turbulence, gas giant storms, damage or a guidance failure overwhelm it, and the ship starts veering, so the player must take over and steer against it, guided by the vector cue. Left uncorrected past a limit, the ship loses control: it tumbles and spins like an unbalanced bottle rocket, and with heat and stress it can tear itself apart.
+  - **Feel:** a straining engine sound, a redline glow and heat warnings on the HUD, camera shake, vibration, and pad rumble.
+  - **Fits with:** the gravity drive, boost, the gas giant stages 2–5 (Codex's spec), and the ocean storms (escaping a giant swell).
+
 ## Waiting on the owner or the Blender session
 
 Nothing here moves until the owner answers or the Blender session delivers. (Entries are kept as written.)

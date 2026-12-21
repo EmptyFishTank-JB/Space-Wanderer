@@ -70,7 +70,7 @@ export const ACTIONS = [
   ['ship.right', 'ship', 'The ship\'s panel (status, modules, inventory, functions)', k(B.X, B.RIGHT)], ['ship.fa', 'ship', 'Flight assist on, off', k(B.B, B.LB)],
   ['ship.hatch', 'ship', 'Cargo scoop out, in', k(B.B, B.UP)], ['ship.launch', 'ship', 'Launch: off the pad, or up off the ground', k(B.RS, B.UP)],
   ['ship.rover', 'ship', 'The Beetle: deploy it when landed, recall it when it is parked near', k(B.RS, B.A)],
-  ['ship.lights', 'ship', 'Ship lights on, off', k(B.B, B.LEFT)], ['ship.nv', 'ship', 'Night vision on, off', k(B.RS, B.RIGHT)],
+  ['ship.lights', 'ship', 'Ship lights on, off', k(B.B, B.LEFT)], ['ship.nv', 'ship', 'Night vision on, off', k(B.B, B.RS, B.LEFT)],
   ['ship.groupNext', 'ship', 'Next fire group (A: lasers, B: mining laser)', k(B.X, B.RB)], ['ship.groupPrev', 'ship', 'Previous fire group', k(B.X, B.LB)],
   ['ship.fss', 'ship', 'The full-spectrum scanner (exploration)', k(B.Y, B.RB)], ['ship.probe', 'ship', 'Fire a surface mapping probe at the world targeted', k(B.LS, B.RIGHT)],
   ['ship.heatsink', 'ship', 'Heat sink', k(B.LS, B.A)], ['ship.chaff', 'ship', 'Chaff', k(B.LS, B.Y)], ['ship.cell', 'ship', 'Shield cell', k(B.LS, B.B)],
@@ -86,7 +86,7 @@ export const ACTIONS = [
   ['ship.quickComms', 'ship', 'Quick comms (the comms panel)', null],
   ['ship.subNext', 'ship', 'Next subsystem of the target (drives, power plant, shields, weapons, sensors)', k(B.A, B.RB)], ['ship.subPrev', 'ship', 'Previous subsystem of the target', k(B.A, B.LB)],
   ['ship.wing1', 'ship', 'Target wingman 1 (not in the game yet)', null], ['ship.wing2', 'ship', 'Target wingman 2 (not in the game yet)', null], ['ship.wing3', 'ship', 'Target wingman 3 (not in the game yet)', null],
-  ['ship.targetsTarget', 'ship', 'Target the target\'s target (not in the game yet)', null], ['ship.wingNav', 'ship', 'Wing nav lock (not in the game yet)', null],
+  ['ship.targetsTarget', 'ship', 'Target the target\'s target (not in the game yet)', null], ['ship.wingNav', 'ship', 'Wing nav lock (not in the game yet)', k(B.LB, B.RB, B.DOWN)],
   ['ship.hudMode', 'ship', 'HUD mode: combat, analysis (not in the game yet)', null], ['ship.codex', 'ship', 'Codex (not in the game yet)', null],
   ['ship.mic', 'ship', 'Microphone mute (not in the game yet)', null], ['ship.hmd', 'ship', 'Reset the headset\'s view (not in the game yet)', null],
   ['ship.orderDock', 'ship', 'Fighter: request dock (not in the game yet)', null], ['ship.orderDefend', 'ship', 'Fighter: defend (not in the game yet)', null],
@@ -99,18 +99,18 @@ export const ACTIONS = [
   ['rover.stow', 'rover', 'Stow at the ship (at its lift); far from it, recall the ship (twice)', k(B.B, B.DOWN)], ['rover.view', 'rover', 'View (unbound on the pad: its combination went to the free camera)', null], ['rover.look', 'rover', 'Free look (again: look ahead)', k(B.RS)],
   ['rover.nav', 'rover', 'Navigation (the left panel)', k(B.X, B.LEFT)], ['rover.sysmap', 'rover', 'System map', k(B.Y, B.RIGHT)], ['rover.help', 'rover', 'Help', k(B.Y, B.LB)], ['rover.leave', 'rover', 'Leave the seat (parked)', k(B.BACK)],
   ['rover.utility', 'rover', 'Swap roof utility at the lift', k(B.B, B.UP)],
-  ['rover.lights', 'rover', 'Headlights on, off', k(B.B, B.LEFT)], ['rover.nv', 'rover', 'Night vision on, off', k(B.RS, B.RIGHT)],
+  ['rover.lights', 'rover', 'Headlights on, off', k(B.B, B.LEFT)], ['rover.nv', 'rover', 'Night vision on, off', k(B.B, B.RS, B.LEFT)],
   // the rest of Elite's SRV binds (its Buggy section): the panels and maps, the power distributor on the D-pad, drive
   // assist, the vertical thrusters; and, not in the game yet, what needs a turret or a scoop on the Beetle
   ['rover.galaxy', 'rover', 'Galaxy map', k(B.Y, B.LEFT)], ['rover.comms', 'rover', 'The comms panel (messages)', k(B.X, B.UP)],
   ['rover.role', 'rover', 'The role panel (vehicles)', k(B.X, B.DOWN)], ['rover.right', 'rover', 'The rover\'s panel (status, the ship\'s hold)', k(B.X, B.RIGHT)],
   ['rover.pipSys', 'rover', 'Power to systems (thrusters\' recharge)', k(B.LEFT)], ['rover.pipEng', 'rover', 'Power to engines (top speed)', k(B.UP)],
-  ['rover.pipWep', 'rover', 'Power to weapons (none on the Beetle yet)', null], ['rover.pipReset', 'rover', 'Power balanced', k(B.DOWN)],
+  ['rover.pipWep', 'rover', 'Power to weapons (none on the Beetle yet)', k(B.RIGHT)], ['rover.pipReset', 'rover', 'Power balanced', k(B.DOWN)],
   ['rover.assist', 'rover', 'Drive assist on, off', k(B.B, B.LB)], ['rover.thrust', 'rover', 'Vertical thrusters (hold)', k(B.LS), true],
-  ['rover.fire', 'rover', 'Primary fire (not in the game yet)', null, true], ['rover.fire2', 'rover', 'Secondary fire (not in the game yet)', null, true],
-  ['rover.turret', 'rover', 'Turret view (not in the game yet)', null], ['rover.groupNext', 'rover', 'Next fire group (not in the game yet)', null],
-  ['rover.groupPrev', 'rover', 'Previous fire group (not in the game yet)', null], ['rover.scoop', 'rover', 'Cargo scoop (not in the game yet)', null],
-  ['rover.hudMode', 'rover', 'HUD mode (not in the game yet)', null], ['rover.codex', 'rover', 'Codex (not in the game yet)', null],
+  ['rover.fire', 'rover', 'Primary fire (not in the game yet)', k(B.RB), true], ['rover.fire2', 'rover', 'Secondary fire (not in the game yet)', k(B.LB), true],
+  ['rover.turret', 'rover', 'Turret view (not in the game yet)', k(B.X)], ['rover.groupNext', 'rover', 'Next fire group (not in the game yet)', k(B.X, B.RB)],
+  ['rover.groupPrev', 'rover', 'Previous fire group (not in the game yet)', k(B.X, B.LB)], ['rover.scoop', 'rover', 'Cargo scoop (not in the game yet)', null],
+  ['rover.hudMode', 'rover', 'HUD mode (not in the game yet)', k(B.Y, B.UP)], ['rover.codex', 'rover', 'Codex (not in the game yet)', null],
   ['rover.camera', 'rover', 'Camera suite (not in the game yet)', null], ['rover.freecam', 'rover', 'Free camera (again: back)', k(B.B, B.RIGHT)], ['rover.eject', 'rover', 'Jettison all cargo (not in the game yet)', null],
 
   // the speeder (src/flight/speeder.js, src/ui/pilot-race.js): the left stick steers, RT drives, LT brakes, A boosts, B drifts (and, held straight, brakes), Y the camera
@@ -261,11 +261,9 @@ const same = (a, b) => !!a && !!b && a.b === b.b && modsOf(a).length === modsOf(
  */
 const MOVED = {
   'ship.launch': [k(B.X, B.UP)], 'ship.dock': [k(B.X, B.DOWN)], 'ship.view': [k(B.B, B.RIGHT)], 'rover.view': [k(B.B, B.RIGHT)], // (the views' B+D-RIGHT is the free camera's now)
-  // freed: the buttons held by controls that aren't in the game (the Beetle has no weapons, turret or fire groups; there's no wing nav), now unbound
-  'rover.fire': [k(B.RB)], 'rover.fire2': [k(B.LB)], 'rover.turret': [k(B.X)], 'rover.groupNext': [k(B.X, B.RB)], 'rover.groupPrev': [k(B.X, B.LB)],
-  'rover.hudMode': [k(B.Y, B.UP)], 'ship.wingNav': [k(B.LB, B.RB, B.DOWN)], 'rover.pipWep': [k(B.RIGHT)],
-  // night vision off its three-button chord (B and the right stick's click are both under the right thumb): RS+D-RIGHT, in the ship and the Beetle
-  'rover.nv': [k(B.B, B.RS, B.LEFT)], 'ship.nv': [k(B.B, B.RS, B.LEFT)],
+  // (the owner's Elite binds restored, 2026-12-22: night vision back on B+RS+D-LEFT from the short-lived RS+D-RIGHT; the Beetle's weapon, turret, fire-group and HUD-mode
+  // buttons and the wing nav lock keep their Elite chords for when those features exist)
+  'rover.nv': [k(B.RS, B.RIGHT)], 'ship.nv': [k(B.RS, B.RIGHT)],
 };
 /** The controls that were moved on this load but whose new binding is already another function's in their place: they kept the old one (the Controls screen shows the clash). */
 export const movedClash = [];

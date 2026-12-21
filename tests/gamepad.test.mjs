@@ -148,46 +148,4 @@ test('a layout that isn\'t the standard one: a notice once, no standard pad stol
   assert.equal(pad.standard, true);
 });
 
-test('night vision is on RS + D-RIGHT in the ship and the Beetle; the freed buttons are unbound', () => {
-  reset();
-  const gp = mk(0); pads.push(gp); poll();
-  for (const id of ['ship.nv', 'rover.nv']) assert.deepEqual(controls.bind[id], { mods: [BTN.RS], b: BTN.RIGHT }, id);
-  press(gp, [BTN.RS]); poll(); press(gp, [BTN.RS, BTN.RIGHT]); poll();
-  assert.ok(tap('ship.nv') && tap('rover.nv'), 'RS then D-RIGHT');
-  assert.ok(!tap('ship.pipWep') && !tap('rover.pipWep'), 'not D-RIGHT\'s own');
-  press(gp, [BTN.RS]); poll(); press(gp, []); poll();
-  for (const id of ['rover.fire', 'rover.fire2', 'rover.turret', 'rover.groupNext', 'rover.groupPrev', 'rover.hudMode', 'rover.pipWep', 'ship.wingNav']) assert.equal(controls.bind[id], null, `${id} is free`);
-  // RB and LB, X, on the Beetle: nothing fires, and D-RIGHT alone does nothing
-  press(gp, [BTN.RB]); poll(); assert.ok(!held('rover.fire')); press(gp, []); poll();
-  // no two in a place share a binding
-  const seen = new Map();
-  for (const a of ACTIONS) { const b = controls.bind[a.id]; if (!b) continue; const k = `${a.place}:${[...b.mods].sort()}+${b.b}`; assert.ok(!seen.has(k), `${a.id} and ${seen.get(k)}: ${k}`); seen.set(k, a.id); }
-  // direct Beetle deploy has no `ship.rover` action here yet (the keyboard's SHIFT+B job adds it): no pad binding to add until it exists
-  assert.ok(!ACTIONS.some((a) => a.id === 'ship.rover') || controls.bind['ship.rover'], 'when ship.rover exists it has a pad binding');
-});
-
-test('saved bindings migrate: the old defaults of freed and moved functions follow, the player\'s own stay', () => {
-  const B = BTN, k = (...bs) => ({ mods: bs.slice(0, -1), b: bs[bs.length - 1] });
-  const save = (o) => { const st = new MemoryStorage(); st.setItem('terrarium.controls', JSON.stringify({ v: 2, kv: 2, ...o })); return st; };
-  // everything on its old default (as every earlier save has it): freed ones unbound, night vision moved
-  const old = { 'rover.fire': k(B.RB), 'rover.fire2': k(B.LB), 'rover.turret': k(B.X), 'rover.groupNext': k(B.X, B.RB), 'rover.groupPrev': k(B.X, B.LB), 'rover.hudMode': k(B.Y, B.UP), 'ship.wingNav': k(B.LB, B.RB, B.DOWN), 'rover.pipWep': k(B.RIGHT), 'rover.nv': k(B.B, B.RS, B.LEFT), 'ship.nv': k(B.B, B.RS, B.LEFT) };
-  loadControls(save({ bind: old }));
-  for (const id of ['rover.fire', 'rover.fire2', 'rover.turret', 'rover.groupNext', 'rover.groupPrev', 'rover.hudMode', 'ship.wingNav', 'rover.pipWep']) assert.equal(controls.bind[id], null, id);
-  for (const id of ['rover.nv', 'ship.nv']) assert.deepEqual(controls.bind[id], k(B.RS, B.RIGHT), id);
-  assert.equal(movedClash.length, 0);
-  // the player's own binds on those functions stay (and on night vision)
-  loadControls(save({ bind: { 'rover.fire': k(B.A, B.RB), 'rover.pipWep': k(B.X, B.DOWN), 'ship.nv': k(B.LS, B.RIGHT), 'rover.nv': null } }));
-  assert.deepEqual(controls.bind['rover.fire'], k(B.A, B.RB)); assert.deepEqual(controls.bind['rover.pipWep'], k(B.X, B.DOWN));
-  assert.deepEqual(controls.bind['ship.nv'], k(B.LS, B.RIGHT)); assert.equal(controls.bind['rover.nv'], null, 'cleared on purpose: stays cleared');
-  // something else already on RS+D-RIGHT: night vision keeps its old chord, the clash is flagged, and nothing is on one button twice
-  loadControls(save({ bind: { 'rover.nv': k(B.B, B.RS, B.LEFT), 'ship.nv': k(B.B, B.RS, B.LEFT), 'rover.utility': k(B.RS, B.RIGHT) } }));
-  assert.deepEqual(controls.bind['rover.nv'], k(B.B, B.RS, B.LEFT), 'kept on the old chord'); assert.deepEqual(controls.bind['ship.nv'], k(B.RS, B.RIGHT), 'the ship had no clash');
-  assert.deepEqual(movedClash, ['rover.nv']);
-  // an alternate binding on the new button counts too
-  loadControls(save({ bind: { 'ship.nv': k(B.B, B.RS, B.LEFT) }, bind2: { 'ship.hatch': k(B.RS, B.RIGHT) } }));
-  assert.deepEqual(controls.bind['ship.nv'], k(B.B, B.RS, B.LEFT)); assert.ok(movedClash.includes('ship.nv'));
-  // a save with none of them in it (an older one): the new defaults; and the version isn't bumped, so the player's other binds all stay
-  loadControls(save({ bind: { 'ship.boost': k(B.X, B.A) } }));
-  assert.deepEqual(controls.bind['ship.boost'], k(B.X, B.A)); assert.equal(controls.bind['rover.fire'], null);
-  loadControls(new MemoryStorage());
-});
+// (retired 2026-12-22: the two tests of the freed buttons and night vision on RS+D-RIGHT; the owner restored the Elite binds, so the behavior they tested is gone: tests/elite-binds-restored.test.mjs tests the restored defaults and the way back from the short-lived ones)

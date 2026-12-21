@@ -1365,7 +1365,7 @@ means hold X, press D-down.
 | X held | the panels and fire groups, shown round the D-pad while you hold it: D-UP the comms panel, D-LEFT the external panel (navigation and the rest), D-RIGHT the internal panel (the ship's systems), D-DOWN the role panel (the helm, the crew, the vehicles); LB, RB the previous, next fire group. In a panel RB, LB change tab |
 | Y+D-LEFT, Y+D-RIGHT | galaxy map, system map |
 | B+LB, B+D-UP | flight assist on, off; cargo scoop out, in |
-| B+D-LEFT, RS+D-RIGHT | ship lights (the rover's headlights) on, off; night vision on, off (the same two on the Beetle) |
+| B+D-LEFT, B+RS+D-LEFT | ship lights (the rover's headlights) on, off; night vision on, off (the same two on the Beetle) |
 | RS+D-LEFT, RS+D-UP | request docking (the skiff: dock with the ship); while the docking computer flies, take over. Launch: off the pad or up off the ground |
 | RS+D-DOWN | docking computer on, off |
 | B+D-DOWN, B+D-RIGHT | landing gear; the free camera (again: back; see The free camera). The view (bridge, behind) has no pad combination by default: bind it on the Controls screen |
@@ -1393,16 +1393,15 @@ means hold X, press D-down.
 | combos | X+RB deck plan, X+LB find the traveler, X+D-RIGHT every shutter, X+D-UP help | B+D-DOWN stow at the ship (far from it: recall the ship), B+LB drive assist, B+D-RIGHT free camera (the rover's view has no pad combination by default), RS free look, RS+D-RIGHT night vision, X+D-LEFT/UP/DOWN/RIGHT the left, comms, role and rover panels, Y+D-LEFT galaxy map, Y+D-RIGHT system map | X+D-LEFT navigation, X+RB system map |
 | Back, Start | (Start) pause | leave at the ship | back aboard at the hatch |
 
-The rover's buttons are Elite's SRV binds. What the Beetle hasn't got yet (primary and
-secondary fire, the turret, the fire groups, the HUD mode, power to weapons) is listed on
-the Controls screen, unbound, so RB, LB, X, X+RB, X+LB, Y+D-UP and D-RIGHT are free; the
-ship's wing nav lock is unbound too. The cargo scoop, the codex, the camera suite and
-jettisoning cargo are listed unbound as well (Elite's own buttons for them are the roof kit
-swap, help and view here). Saved bindings still on one of those old defaults move with them
-(freed ones unbound, night vision to RS+D-RIGHT); a function you bound yourself stays, and
-night vision keeps its old chord if you had put something else on RS+D-RIGHT (the Controls
-screen shows the clash in red). Direct deploy of the Beetle (SHIFT+B on the keyboard) has no
-pad button yet: it is added under the action `ship.rover` once that exists.
+The rover's buttons are Elite's SRV binds, kept as the owner's Elite file has them. What the
+Beetle hasn't got yet (primary and secondary fire on RB and LB, the turret on X, the fire
+groups on X+RB and X+LB, the HUD mode on Y+D-UP, power to weapons on D-RIGHT) keeps its
+Elite button for when it exists, and so does the ship's wing nav lock (LB+RB+D-DOWN). The
+cargo scoop, the codex, the camera suite and jettisoning cargo are listed unbound (Elite's
+own buttons for them are the roof kit swap, help and view here). Night vision is on
+B+RS+D-LEFT in the ship and the Beetle, as in the Elite file; a save from the short build
+that had it on RS+D-RIGHT comes back to it. Direct deploy or recall of the Beetle is SHIFT+B
+on the keyboard and RS+A on the pad (`ship.rover`).
 
 **Sticks and pads.** Each stick has a radial deadzone: the magnitude is found first, the
 0.16 deadzone is taken off it and the rest remapped to 0..1 (full at 0.96), so a diagonal
