@@ -66,7 +66,8 @@ import { beltClusters, nearestCluster } from '../flight/belts.js';
 import { hasFauna, faunaNear, faunaMesh, SPECIES, HOOK, gripStep, faunaPop, faunaStep, faunaRng } from '../flight/fauna.js';
 const FAUNA_KM = 3; // (fauna in the nav list and to target: within 3 km, the most the air shows them at)
 import { roverOps } from './pilot-rover.js';
-import { deployWhy, parkedStep, syncParkedMark, jumpWarning, loseRover, offerWhy, buyBeetle, BEETLE_PRICE, RECALL_RANGE_M } from '../flight/rover-parked.js'; // (the Beetle left parked, lost on a jump, bought again: docs/DECISIONS.md)
+import { createFeedback } from '../flight/landing-feedback.js'; // (landing and transition feedback: the mode chip, banners, the steer-to-mark cue, the ground check, the idle hint; docs/hud/landing-feedback/README.md)
+import { deployWhy, recallWhy, parkedStep, syncParkedMark, jumpWarning, loseRover, offerWhy, buyBeetle, BEETLE_PRICE, RECALL_RANGE_M } from '../flight/rover-parked.js'; // (the Beetle left parked, lost on a jump, bought again: docs/DECISIONS.md)
 import { raceOps } from './pilot-race.js';
 import { hubOps } from './pilot-racinghub.js';
 import { racingOffered, PAGES as HUB_PAGES } from '../flight/racinghub.js';
@@ -182,7 +183,7 @@ const CMDS = {
     ['ship.threat', 'threat'], ['ship.hostile', 'hostile'], ['ship.pipSys', 'pipSys'], ['ship.pipEng', 'pipEng'], ['ship.pipWep', 'pipWep'], ['ship.pipReset', 'pipReset'],
     ['ship.nav', 'nav'], ['ship.galaxy', 'galaxy'], ['ship.sysmap', 'sysmap'], ['ship.dock', 'dock'], ['ship.dockpc', 'dockpc'], ['ship.gear', 'gear'], ['ship.view', 'view'],
     ['ship.look', 'look'], ['ship.freecam', 'freecam'], ['ship.alt', 'alt'], ['ship.orbits', 'orbits'], ['ship.help', 'help'], ['ship.leave', 'leave'], ['ship.start', 'start'],
-    ['ship.right', 'right'], ['ship.comms', 'comms'], ['ship.role', 'role'], ['ship.fa', 'fa'], ['ship.hatch', 'hatch'], ['ship.launch', 'launch'], ['ship.lights', 'lights'], ['ship.nv', 'nv'], ['ship.groupNext', 'groupNext'], ['ship.groupPrev', 'groupPrev'], ['ship.fss', 'fss'], ['ship.probe', 'probe'],
+    ['ship.right', 'right'], ['ship.comms', 'comms'], ['ship.role', 'role'], ['ship.fa', 'fa'], ['ship.hatch', 'hatch'], ['ship.launch', 'launch'], ['ship.rover', 'roverOut'], ['ship.lights', 'lights'], ['ship.nv', 'nv'], ['ship.groupNext', 'groupNext'], ['ship.groupPrev', 'groupPrev'], ['ship.fss', 'fss'], ['ship.probe', 'probe'],
     ['ship.hudStyle', 'hudStyle'], ['ship.heatsink', 'heatsink'], ['ship.chaff', 'chaff'], ['ship.cell', 'cell'], ['ship.ecm', 'ecm'], ['ship.silent', 'silent'],
     ['ship.hardpoints', 'hardpoints'], ['ship.hostilePrev', 'hostilePrev'], ['ship.routeNext', 'routeNext'], ['ship.rotcorr', 'rotcorr'], ['ship.radarUp', 'radarUp'], ['ship.radarDown', 'radarDown'], ['ship.quickComms', 'comms'],
     // not in the game yet: each says so
@@ -251,6 +252,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   let frozen = false;
   const save = () => { if (frozen) return; if (session) { if (session.at) profile.lastAt = portHere(); profile.fuel = session.ship.fuel; profile.hull = session.ship.hull; if (session.ship.mags) (profile.outfit || (profile.outfit = {})).mags = { ...session.ship.mags }; } saveProfile(profile, storage); saveGame(); savedAt = now(); };
   const comm = (who, text) => { if (session) { session.comms.push({ who, text, t: session.t, mt: session.scene && session.scene.mt }); if (session.comms.length > 80) session.comms.shift(); if (now() - beepAt > 0.6) { beepAt = now(); sound.play('beep'); } } };
+  // (the feedback: its log line is the comms log's, without the beep; HINTS is the GAME screen's setting, on unless switched off)
+  const feedback = createFeedback({ K: (id, f) => promptOf(id, f), log: (who, text) => { if (session) { session.comms.push({ who, text, t: session.t, mt: session.scene && session.scene.mt }); if (session.comms.length > 80) session.comms.shift(); } }, hints: () => controls.hints !== false });
 
   // ───────── the ship you fly: its type (the survey ship, or one from a shipyard) and what that makes of it ─────────
   fleetOf(profile);
@@ -865,7 +868,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       .finally(() => { commitInfo.busy = false; });
   }
   /** The options' invert rows: each id is the controls' own setting of that name, on or off. */
-  const INVERTS = ['invertWalk', 'invertFly', 'invertFlyX', 'invertLookX', 'invertLookY', 'invertChaseX', 'invertChaseY'];
+  const INVERTS = ['invertWalk', 'invertFly', 'invertFlyX', 'invertLookX', 'invertLookY', 'invertChaseX', 'invertChaseY', 'hints']; // (hints: HINTS, the idle next-action line: a switch like the inverts, ON by default)
   function optionsKey(k) {
     const N = OPTION_ROWS.length, id = (OPTION_ROWS[optSel] || OPTION_ROWS[N - 1]).id;
     if (k === 'ArrowUp') optSel = (optSel + N - 1) % N;
@@ -1254,6 +1257,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (!r.ok) { say(r.why === 'full' ? `Marks are full (${MAX_MARKS}): clear one first` : 'That is not a place on the world', 2.4); return null; }
     session.target = r.mark.id; session.wpHit = null;
     say(`${r.fresh ? 'Marked' : 'Waypoint'}: ${r.mark.name}, ${markText(r.mark, 3)}`, 2.6);
+    feedback.push({ kind: 'waypointSet', name: r.mark.name, coords: markText(r.mark, 2), said: toast && toast.text }, () => { toast = null; });
     sound.play('beep', { k: 0.8 }); save();
     return r.mark;
   }
@@ -1448,6 +1452,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     panel = null;
     flying = 'rover';
     say(`The lift sets the ${BEETLE_NAME} down on the ground: ${BEETLE_KITS[r.roverKit].name.toLowerCase()} on its deck`, 3);
+    feedback.push({ kind: 'beetleDeployed', kit: BEETLE_KITS[r.roverKit].name, said: toast && toast.text }, () => { toast = null; }); // (the banner says it: the toast goes, the log keeps it)
   }
   /**
    * The mapping probes in flight, a step: each on along its line; one that meets its world's ground maps the cap round
@@ -1893,6 +1898,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   }
   function stowSteps(kind) {
     if (kind === 'rover' && session.rover) unloadBeetle(session.rover);
+    if (kind === 'rover') feedback.push({ kind: 'beetleStowed', helm: !!session.roverFromHelm });
     session[kind] = null;
     if (kind === 'rover') syncParkedMark(session, true); // (back up its lift: no longer parked, its waypoint goes)
     flying = null; panel = null;
@@ -2633,7 +2639,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     profile.jumps = (profile.jumps || 0) + 1;
     (profile.visited || (profile.visited = {}))[dest.id] = 1;
     // a Beetle still parked in the system you left stays there: lost for good, the rover bay empty (docs/DECISIONS.md)
-    if (session.rover) { const was = loseRover(session, profile); comm('Rover bay', `The Beetle was left behind on ${was}. The bay is empty: a new one is bought at a station or settlement.`); }
+    if (session.rover) { const was = loseRover(session, profile); comm('Rover bay', `The Beetle was left behind on ${was}. The bay is empty: a new one is bought at a station or settlement.`); feedback.push({ kind: 'beetleLost' }); }
     // plotted from this system's map at a port or a world: that's the target now
     const AT = session.arriveTarget;
     if (AT && AT.sys === dest.id) {
@@ -2776,7 +2782,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       let inp = c === me ? { ...input(kind, dt), sc: pending.sc, gear: pending.gear, launch: pending.launch, jump: pending.jump } : kind === 'rover' ? { ...IDLE, brake: true } : IDLE; // (a Beetle nobody drives sits parked, brake on)
       if (c === sh && session.ap) inp = { ...session.apInput, sc: false, jump: false, launch: !!session.apInput.launch }; // (the computer launches off the pad when it's taking you out)
       flyStep(sc, c, inp, dt);
+      if (c === me && (inp.pitch || inp.yaw || inp.roll || inp.up || inp.side || inp.sc || inp.gear || inp.launch || keys.size)) feedback.poke(); // (any input: the idle hint goes)
     }
+    if (sh.event) feedback.craftEvent(sh, { deployable: !deployWhy(profile) && (survey() || !!shipType().roverAt) && !session.rover && !roverBlocked(), ceilMin: scCeiling(sc, W(sh).p).min, parked: session.rover && session.rover.fr && session.rover.fr.kind === 'spin' ? { body: (sc.byId[session.rover.fr.id] || {}).name, system: sc.sys.name } : null }); // (the banner for what the ship just did: src/flight/landing-feedback.js)
     if (sh.mode === 'docked') { sh.undock = false; sh.apOff = false; }
     ringStep(dt);
     zoneStep(dt);
@@ -4337,6 +4345,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const n = v3.norm(v3.sub(p, body.c));
     return v3.add(body.c, v3.mul(n, body.R + relief(body, toBody(body, n))));
   }
+  /** The Beetle as the landed prompts need it: { bay (the ship carries one), out, why (it cannot go out, or null), recall (the parked one can be called), text (where it is, for the idle hint) }. */
+  function beetleState() {
+    const bay = survey() || !!shipType().roverAt, r = session.rover;
+    if (!bay) return null;
+    return { bay, out: !!r, why: r ? null : deployWhy(profile) || roverBlocked(), recall: !!r && !recallWhy(session, W), text: r ? `BEETLE ${fmtDist(v3.len(v3.sub(W(r).p, W(session.ship).p)))}` : null };
+  }
   function hudOpts(c, cam) {
     const sc = session.scene, cw = W(c).p;
     const o = { scene: sc, craft: c, cam, nose: W(c), t: session.t, craftWorld: cw, target: targetInfo(session.target), stick, prompts: [], blips: [], marks: [], comms: session.comms.slice(-6).map((m) => ({ ...m, age: session.t - m.t })) };
@@ -4525,12 +4539,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       // the jump marker: where the star is, and whether the way to it is clear
       if (c.jumpTo && c.mode !== 'hyper') { const jc = jumpCheck(sc, c); if (jc) o.jump = { dir: jc.dir, aligned: jc.off <= JUMP_ALIGN, block: jc.block && jc.block.name, name: c.jumpTo.name }; }
       const ceil = scCeiling(sc, cw), scKey = lined ? K('SHIFT+J', 'ship.gravity') : K('J', 'ship.drive'); // lined up with a jump, the combination jumps: gravity drive is its own key then
-      if (c.mode === 'normal' && !(st && v3.len(v3.sub(cw, st.c)) < 5) && c.fr.kind !== 'station') o.prompts.push(ceil.below ? `CLIMB ABOVE ${fmtDist(ceil.min)} FOR GRAVITY DRIVE` : c.gear ? `${K('L', 'ship.gear')} GEAR UP, THEN ${scKey} GRAVITY DRIVE` : `${scKey} GRAVITY DRIVE`);
+      if (c.mode === 'normal' && !(st && v3.len(v3.sub(cw, st.c)) < 5) && c.fr.kind !== 'station') o.prompts.push(...(ceil.below && feedback.approach(o, c, sc) || [ceil.below ? `CLIMB ABOVE ${fmtDist(ceil.min)} FOR GRAVITY DRIVE` : c.gear ? `${K('L', 'ship.gear')} GEAR UP, THEN ${scKey} GRAVITY DRIVE` : `${scKey} GRAVITY DRIVE`]));
       if (c.mode === 'gravity') o.prompts.push(`${scKey} DISENGAGE GRAVITY DRIVES`);
       if (c.mode === 'glide') o.prompts.push(c.glide && c.glide.site ? 'GLIDE: PITCH AND YAW STEER, OR PICK ANOTHER TARGET' : 'GLIDE: PITCH AND YAW STEER');
       // something to scoop near: the cargo scoop
       if (c.mode === 'normal' && !c.hatch && session.loot.some((l) => v3.len(v3.sub(toWorld(sc, l.fr, l.p), cw)) < 1.5)) o.prompts.push(`${K('HOME', 'ship.hatch')} DEPLOY THE CARGO SCOOP`);
-      if (c.mode === 'landed' && !dockUp) o.prompts.push(`${K('SHIFT+L', 'ship.launch')} LIFT OFF`);
+      if (c.mode === 'landed' && !dockUp) {
+        // (landed: the Beetle's prompt first, deploy it or recall it; then lift off)
+        const dp = feedback.deploy(c, beetleState());
+        if (dp) o.prompts.push(dp);
+        o.prompts.push(`${K('SHIFT+L', 'ship.launch')} LIFT OFF`);
+      }
       // an aerostat near: request docking for a pad (and, down on one uncleared, for the boarding tube)
       { const sp = aerostatNear(sc, c, 8); if (sp && !(c.dockSpire && c.spireId === sp.id) && (c.mode === 'normal' || c.mode === 'landed')) o.prompts.push(`${K('B', 'ship.dock')} REQUEST DOCKING`); }
     } else {
@@ -4555,6 +4574,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (globalThis.__hudProbe) globalThis.__hudProbe.o = o; // (tools/hud-styles-shots.mjs --measure: the last options, to time the styles' drawing on)
     if (toast && now() < toast.until) o.toast = toast.text;
     if (now() < helpUntil) o.help = helpFor(c.kind, pad.connected ? [] : ['P PAUSE']); // from the bindings as they are
+    feedback.decorate(o, c, { t: session.t, scene: sc, paused: !!panel && !['nav', 'ship', 'comms', 'role'].includes(panel.kind), panelOpen: !!panel, beetle: c.kind === 'ship' && c.mode === 'landed' ? beetleState() : null, beetleParked: !!session.rover && flying !== 'rover', hasTarget: !!session.target, approachText: c.kind === 'ship' && o.horizon && c.mode === 'normal' ? (feedback.approach(o, c, sc) || [])[0] : null, nearLift: c.kind === 'rover' && nearHome(c).ok }); // (the mode chip, banner, cue, ground check and idle hint: src/flight/landing-feedback.js)
     return o;
   }
 
@@ -4704,6 +4724,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (session.ship.mags) (profile.outfit || (profile.outfit = {})).mags = { ...session.ship.mags };
     const msg = outfitDo(act, ctx), done = /^(Fitted|Sold|Moved|Stored|Transfer)/.test(msg || '');
     note(msg);
+    if (done && /^Fitted/.test(msg || '')) feedback.push({ kind: 'moduleFitted', text: msg });
     if (done) { sound.play('beep', { k: 0.5 }); if (act.type === 'fit' || /^u(buy|fit|unfit|sell)$/.test(act.type) || act.type === 'ufit') session.ship.ammo = null; }
     applyShip(session.ship); save();
     if (done && act.up) { const a = afterAct(panel.out, act, panel.sel); panel.out = a.nav; panel.sel = a.sel; }
@@ -6659,7 +6680,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         // the Beetle out (or back) from wherever you are aboard: the lift does it, you take the wheel
         if (!survey() && !shipType().roverAt) return say('No rover in this ship', 1.6);
         if (session.rover && flying === 'rover') return say(`You're driving it: take it to the lift (${promptOf('rover.stow', 'B')} far off calls the ship to you)`, 2.5);
-        if (session.rover) { if (recallRover()) say(`The ${BEETLE_NAME} drives itself home and up its lift`, 3); return; } // (only with the ship landed within reach of it)
+        if (session.rover) { if (recallRover()) { say(`The ${BEETLE_NAME} drives itself home and up its lift`, 3); feedback.push({ kind: 'beetleRecalled' }); } return; } // (only with the ship landed within reach of it)
         { const why = deployWhy(profile) || roverBlocked(); if (why) return say(why, 3); } // (no rover aboard: bought at a station or a settlement)
         session.roverFromHelm = flying === 'ship'; // (stowed again, you're back at the helm)
         return boardRover();
@@ -6969,7 +6990,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     sound, targetAhead: () => targetAhead(), spawnPirates: (n = 1) => spawnPirates(n), fire: (on) => { mouseDown = on; }, interdict: () => startInterdiction(),
     goSite: (m, from = 'concourse') => goSite(m, from), siteRun,
     /** For tests and the screenshots: the rover out (the lift sets it down), what is flown now and the view, the seat left and taken again. */
-    dev: { roverWalk, boardRover: (s) => boardRover(s), frameOn: () => gpuFrameOn(), stats: () => renderer.stats, /* (the last frame's numbers: tools/golden-run.mjs --inspect) */ beetleOn: () => beetleOn(), roverBt: () => { const c = session.rover; return c && c.btState; }, get flying() { return flying; }, set flying(v) { flying = v; }, setView: (k, v) => { session.views[k] = v; } },
+    dev: { landing: feedback, roverWalk, boardRover: (s) => boardRover(s), frameOn: () => gpuFrameOn(), stats: () => renderer.stats, /* (the last frame's numbers: tools/golden-run.mjs --inspect) */ beetleOn: () => beetleOn(), roverBt: () => { const c = session.rover; return c && c.btState; }, get flying() { return flying; }, set flying(v) { flying = v; }, setView: (k, v) => { session.views[k] = v; } },
     /** For tests and the tester: fly a craft by hand. */
     keys, stick,
     /** For tests and the tester: the free camera (its state, or null), in and out. */

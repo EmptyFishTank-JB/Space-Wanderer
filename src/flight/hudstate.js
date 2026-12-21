@@ -3,14 +3,13 @@
 import { v3 } from './world3d.js';
 import { clamp01 } from '../render/gfx.js';
 import { speedZone, massLocked, flagList, fmtRate, fmtAlt } from './hud.js';
-import { altitude, dirToWorld, HYPER_S, JUMP_CHARGE_S, CHARGE_S, BOOST_COOL, DROP_KM, SAFE_DROP_KMS } from './craft.js';
+import { altitude, dirToWorld, BOOST_COOL, DROP_KM, SAFE_DROP_KMS } from './craft.js';
+import { modeChip, whereLine } from './transitions.js';
 
-/** The mode's words: what the drive is doing, and its color class ('gravity' blue, 'warn' amber, else 'ok'). */
+/** The mode's words: what the drive is doing, and its color class ('gravity' blue, 'warn' amber, else 'ok'). One source with the classic HUD's chip (transitions.js modeChip). */
 export function modeWords(c, o) {
-  const t = c.mode;
-  const line = t === 'hyper' ? `HYPERSPACE ${Math.max(0, HYPER_S - (c.hyperT || 0)).toFixed(0)}` : c.jcharge != null ? `JUMP CHARGE ${Math.max(0, JUMP_CHARGE_S - c.jcharge).toFixed(1)}` : t === 'gravity' ? 'GRAVITY DRIVE' : t === 'glide' ? 'GLIDE' : t === 'charging' ? `WARP ${Math.max(0, CHARGE_S - c.charge).toFixed(1)}` : t === 'docked' ? `DOCKED: PAD ${c.dock || ''}` : t === 'landed' ? 'LANDED' : 'NORMAL SPACE';
-  const cls = t === 'gravity' || t === 'glide' ? 'gravity' : t === 'charging' ? 'warn' : 'ok';
-  return { line, cls, breaking: t === 'glide' && o.glide && o.glide.breakIn != null };
+  const m = modeChip(c, o);
+  return { line: m.line, cls: m.cls === 'alert' ? 'warn' : m.cls, breaking: m.breaking };
 }
 /** Flag lines the lamps and plates of a style stand for (a style passes the ones it shows itself, so they are not written twice). */
 export const FLAG_LAMPS = { lights: /^LIGHTS ON$/, fa: /^FLIGHT ASSIST OFF$/, wanted: /^WANTED HERE$/, hard: /^HARDPOINTS /, dockpc: /^DOCK COMPUTER: / };
@@ -23,7 +22,8 @@ export function hudState(o) {
   const fwd = sc ? clamp01((c.sc || 0) / Math.max(1e-6, c.scLim || c.sc || 1)) : glide ? clamp01(v3.len(c.v) / Math.max(1e-6, c.glide.v0 || 1)) : c.spec && c.spec.vmax ? v3.dot(c.v, c.f) / c.spec.vmax : 0;
   const S = { o, c, t, cam, W0, mode: c.mode, super: sc, glide: !!glide, speed, fwd, throttle: c.throttle || 0, zone: speedZone(c, tg, W0) };
   const m = modeWords(c, o); S.modeLine = m.line; S.modeCls = m.cls; S.modeBreaking = m.breaking;
-  S.where = String(c.fr.kind === 'station' ? scene.station.name : c.fr.kind === 'spin' || c.fr.kind === 'body' ? `NEAR ${scene.byId[c.fr.id].name}` : scene.sys.name).toUpperCase().slice(0, 40);
+  S.where = whereLine(c.fr.kind === 'station' ? scene.station.name : c.fr.kind === 'spin' || c.fr.kind === 'body' ? `NEAR ${scene.byId[c.fr.id].name}` : scene.sys.name, false); // (40 glyphs: the styles have room)
+  S.chip = o.chip || modeChip(c, o); S.chipT = o.chipT ?? null; S.banner = o.banner || null;
   S.boostOn = c.boostT > 0; S.boostFill = c.boostCD > 0 ? 1 - c.boostCD / BOOST_COOL : null;
   S.pips = c.pips || null;
   S.shielded = c.shield !== undefined; S.shield = c.off && c.off.shield ? 0 : clamp01(c.shield ?? 1); S.hull = clamp01(c.hull ?? 1);

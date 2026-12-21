@@ -1446,7 +1446,7 @@ export { clamp01, css };
 export const OPTION_ROWS = [
   { id: 'buttons', label: 'CONTROLLER' },
   { id: 'invertWalk', label: 'INVERT Y ON FOOT' }, { id: 'invertFly', label: 'INVERT Y FLYING' }, { id: 'invertFlyX', label: 'INVERT X FLYING' },
-  { id: 'invertLookX', label: 'INVERT FREE LOOK X' }, { id: 'invertLookY', label: 'INVERT FREE LOOK Y' }, { id: 'reticle', label: 'RETICLE' },
+  { id: 'invertLookX', label: 'INVERT FREE LOOK X' }, { id: 'invertLookY', label: 'INVERT FREE LOOK Y' }, { id: 'reticle', label: 'RETICLE' }, { id: 'hints', label: 'HINTS' },
   { id: 'invertChaseX', label: 'INVERT CHASE LOOK X' }, { id: 'invertChaseY', label: 'INVERT CHASE LOOK Y' }, { id: 'raceMap', label: 'RACE MAP' }, { id: 'raceDifficulty', label: 'RACE DIFFICULTY' },
   { id: 'rumble', label: 'CONTROLLER RUMBLE' }, { id: 'triggerRumble', label: 'TRIGGER RUMBLE' }, { id: 'testRumble', label: 'TEST RUMBLE' },
   { id: 'version', label: 'VERSION' }, { id: 'back', label: 'BACK' },
@@ -1462,6 +1462,7 @@ function optionNote(id, o) {
   if (id === 'testRumble') return 'ENTER: THE MOTORS IN TURN, STRONG, WEAK, BOTH, THEN THE TRIGGERS WHERE THE PAD HAS THEM';
   if (id === 'version') return o.versionNote || 'THE LATEST COMMIT ON GITHUB';
   if (id === 'reticle') return 'THE GUNS\' OWN AIM DOTS SHOW EITHER WAY';
+  if (id === 'hints') return 'AFTER A FEW IDLE SECONDS, A LINE SAYS WHAT TO DO NEXT. ON OR OFF; BANNERS AND THE MODE ARE ALWAYS ON';
   if (id === 'invertLookX' || id === 'invertLookY') return 'YOUR HEAD IN FREE LOOK, APART FROM THE SHIP\'S AIM';
   if (id === 'invertFlyX') return 'THE SHIP\'S YAW: THE STICK AND THE MOUSE';
   if (id === 'buttons') return `THE BUTTONS SHOWN AS: ${o.buttonSample || ''}`;

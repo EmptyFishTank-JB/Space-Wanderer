@@ -203,6 +203,8 @@ export function altitude(scene, c) {
 }
 
 const say = (c, m, t = 3) => { c.msg = m; c.msgT = t; };
+/** A transition the HUD banners (src/flight/transitions.js `transitionOf`): the last one of this step, read and cleared by the pilot. Its sentence is still said, for the log; no rule changes with it. */
+const event = (c, kind, facts) => { c.event = { kind, ...facts }; };
 /** Square a craft's attitude again, keeping its hand (a right-handed frame stays so; an old one stays as it was). */
 export const square = (c) => { const h = hand(c), b = ortho(c.f, c.u); c.f = b.f; c.u = b.u; c.r = h > 0 ? v3.mul(b.r, -1) : b.r; };
 export const turn = (c, axis, a) => { c.f = rotate(c.f, axis, a); c.r = rotate(c.r, axis, a); c.u = rotate(c.u, axis, a); square(c); };
@@ -300,7 +302,7 @@ export function flyStep(scene, c, input, dt) {
   if (!sameFrame(want, c.fr) && c.mode !== 'landed' && c.mode !== 'docked' && c.mode !== 'glide') rehome(scene, c, want); // (a glide keeps to its world's turning frame)
   if (input.gear) {
     if (c.mode === 'glide') say(c, 'No gear in the glide: it comes down after', 1.5);
-    else { c.gear = !c.gear; say(c, c.gear ? 'Landing gear down' : 'Landing gear up', 1.5); }
+    else { c.gear = !c.gear; say(c, c.gear ? 'Landing gear down' : 'Landing gear up', 1.5); event(c, c.gear ? 'gearDown' : 'gearUp'); }
   }
   // docked or landed, only a deliberate launch takes it up: the throttle and the thrusters do nothing there
   if (c.mode === 'docked') {
@@ -317,11 +319,11 @@ export function flyStep(scene, c, input, dt) {
       return;
     }
     if (input.launch || c.liftLaunch) { c.liftLaunch = false; c.mode = 'normal'; c.v = v3.mul(c.u, 0.012); if (c.dock && scene.station) c.padRel = { pad: c.dock, from: c.dockT, until: padTime(scene) }; c.dock = null; c.lift = null; // (up off the pad: its own up, whichever face it's
-      say(c, 'Launching: up off the pad, then out through the slot', 4); }
+      say(c, 'Launching: up off the pad, then out through the slot', 4); event(c, 'launch', { pad: c.padRel && c.padRel.pad }); }
     else return;
   }
   if (c.mode === 'landed') {
-    if (input.launch) { c.mode = 'normal'; c.liftOffT = 1; /* (a second of grace: resting on a slope the hull's feet are a little under the ground's mean height, and the same step's ground contact set it down again, so SHIFT+L did nothing unless the up thruster was held: found by the golden run) */ c.v = v3.mul(c.u, 0.01); if (c.atBase) { c.atBase = null; c.dockBase = null; } c.atSpire = null; c.dockSpire = null; c.spireId = null; c.tubeT = 0; say(c, 'Lifting off', 1.5); }
+    if (input.launch) { c.mode = 'normal'; c.liftOffT = 1; /* (a second of grace: resting on a slope the hull's feet are a little under the ground's mean height, and the same step's ground contact set it down again, so SHIFT+L did nothing unless the up thruster was held: found by the golden run) */ c.v = v3.mul(c.u, 0.01); if (c.atBase) { c.atBase = null; c.dockBase = null; } c.atSpire = null; c.dockSpire = null; c.spireId = null; c.tubeT = 0; say(c, 'Lifting off', 1.5); event(c, 'liftoff'); }
     else {
       // down on an aerostat's pad: the air round you still read (pressure, wind), the ship held where it stands
       const lb = c.fr.kind === 'spin' && scene.byId[c.fr.id];
@@ -352,7 +354,7 @@ export function flyStep(scene, c, input, dt) {
       c.mode = 'gravity'; c.sc = scFloor(scene, W); c.v = [0, 0, 0]; c.shake = 0.7; c.flash = 0.6; c.throttle = Math.max(0, c.throttle);
       if (c.fuel !== undefined) c.fuel = Math.max(0, c.fuel - FUEL_CHARGE * (S.fuelK ?? 1)); // a smaller tank: a bigger share of it
       c.dock = null;
-      say(c, 'Gravity drive engaged', 1.5);
+      say(c, 'Gravity drive engaged', 1.5); event(c, 'gravity');
     }
   }
   // ── turning: flight assist damps it; gravity drive turns slowly ──
@@ -479,10 +481,10 @@ function siteDrop(scene, c, W, from, tgt) {
     const v = siteGlideSpeed(dd);
     c.mode = 'glide'; c.glide = { to: tgt.id, name: tgt.name, site: true, t: 0, v, v0: v, bank: 0 };
     c.v = v3.mul(c.f, v); c.throttle = 0;
-    say(c, `Gliding in to ${tgt.name}, ${kmText(dd)} off`, 5);
+    say(c, `Gliding in to ${tgt.name}, ${kmText(dd)} off`, 5); event(c, 'glide', { name: tgt.name, km: dd, site: true });
   } else {
     c.v = v3.mul(c.f, 0.1); c.throttle = 0.35;
-    say(c, `Dropped out ${kmText(dd)} from ${tgt.name}`, 5);
+    say(c, `Dropped out ${kmText(dd)} from ${tgt.name}`, 5); event(c, 'dropped', { km: dd });
   }
 }
 
@@ -514,13 +516,13 @@ function dropOut(scene, c, W, why = null, opts = {}) {
     rehome(scene, c, frameFor(scene, c, P));
     const behind = v3.dot(away, st.axis) < -0.2;
     const dd = Math.max(d0, safeDropMin(st));
-    say(c, `Dropped out ${dd.toFixed(1)} km from ${st.name}${behind ? ', behind it' : ''}. Request docking within 8 km`, 5);
+    say(c, `Dropped out ${dd.toFixed(1)} km from ${st.name}${behind ? ', behind it' : ''}. Request docking within 8 km`, 5); event(c, 'dropped', { km: dd, station: st.name });
     return;
   }
   const fast = c.sc > 1500;
   c.v = v3.mul(c.f, Math.min(0.2, c.sc)); c.throttle = Math.min(Math.max(0, c.throttle), 0.7); c.sc = 0;
   rehome(scene, c, frameFor(scene, c, W));
-  say(c, why || (fast ? 'Emergency drop' : 'Dropped to normal space'), 2.5);
+  say(c, why || (fast ? 'Emergency drop' : 'Dropped to normal space'), 2.5); event(c, fast || why ? 'emergency' : 'dropped', { why });
 }
 
 // ───────── the glide: down from gravity drive to a target on a world ─────────
@@ -647,6 +649,7 @@ function startGlide(scene, c, body, gl) {
   c.sc = 0; c.rot = [0, 0, 0]; c.v = v3.mul(c.f, c.glide.v);
   c.shake = Math.max(c.shake, 0.6); c.flash = Math.max(c.flash, 0.35);
   say(c, `Gliding down to ${to.name}, ${kmText(v3.len(v3.sub(to.p, c.p)))} off. Keep the nose ${GLIDE_BAND[0]} to ${GLIDE_BAND[1]} degrees down`, 5);
+  event(c, 'glide', { name: to.name, km: v3.len(v3.sub(to.p, c.p)), band: GLIDE_BAND.slice() });
 }
 
 /**
@@ -779,7 +782,8 @@ function endGlide(scene, c, how) {
     const d = to ? v3.len(v3.sub(to.p, c.p)) : null;
     if (g.site) say(c, to ? `Glide complete: ${to.name} ${kmText(v3.len(v3.sub(to.p, toWorld(scene, c.fr, c.p))))} ahead` : 'Glide complete', 5);
     else say(c, to ? `Glide complete: ${to.name} ${kmText(d)} ${whereFrom(c, v3.norm(c.p), to.p)}` : 'Glide complete', 5);
-  } else say(c, how === 'changed' ? 'Glide ended: the target changed' : `Glide ended: no target${g.site ? '' : ` on ${body ? body.name : 'the world'}`}`, 4);
+    event(c, 'glideDone', { name: to ? to.name : null, km: !to ? null : g.site ? v3.len(v3.sub(to.p, toWorld(scene, c.fr, c.p))) : d, site: !!g.site });
+  } else { say(c, how === 'changed' ? 'Glide ended: the target changed' : `Glide ended: no target${g.site ? '' : ` on ${body ? body.name : 'the world'}`}`, 4); event(c, 'glideEnded', { changed: how === 'changed' }); }
 }
 
 /** The glide broken (the nose held up out of it): an emergency drop. A hard shake, a little of the hull, normal flight at a low speed, and the drive a moment to recover. */
@@ -791,6 +795,7 @@ function breakGlide(scene, c) {
   if (c.hull !== undefined) c.hull = Math.max(Math.min(c.hull, 0.01), c.hull - GLIDE_BREAK_HULL);
   c.warpCool = (scene.t || 0) + 10;
   say(c, `Emergency drop: pulled up out of the glide. ${c.hull !== undefined ? `Hull ${Math.round(c.hull * 100)}%` : 'The hull shaken'}`, 5);
+  event(c, 'glideBroken', { hull: c.hull });
 }
 
 /**
@@ -924,7 +929,7 @@ function stationContact(scene, c, prev) {
   // through the slot: into the station's turning frame; back out: into the star's
   const inSlot = Math.abs(q[1]) < STATION.slotW / 2 && Math.abs(q[2]) < STATION.slotH / 2;
   if (c.fr.kind !== 'station' && q[0] < STATION.L / 2 - 5 && inSlot) { rehome(scene, c, { kind: 'station' }); say(c, `Entering ${st.name}`, 2); }
-  else if (c.fr.kind === 'station' && q[0] > STATION.L / 2 + 60) { rehome(scene, c, openFrame(scene, toWorld(scene, c.fr, c.p))); say(c, `Clear of ${st.name}`, 2); }
+  else if (c.fr.kind === 'station' && q[0] > STATION.L / 2 + 60) { rehome(scene, c, openFrame(scene, toWorld(scene, c.fr, c.p))); say(c, `Clear of ${st.name}`, 2); event(c, 'clear', { name: st.name }); }
   // a pad: gear down, slow, level, on your assigned pad
   // (whichever face it's on: a pad's "level" is its own up, toward the axis)
   if (c.fr.kind === 'station' && inHangar(q)) {
@@ -948,7 +953,7 @@ function stationContact(scene, c, prev) {
         // the clamps square it up: along the pad's line, the end it was nearer, and level
         const b = ortho([ps.back ? -1 : 1, 0, 0], pad.up); c.f = b.f; c.r = b.r; c.u = b.u;
         c.lift = { dir: 'down', t0: scene.t, pad: pad.n, p0: c.p.slice(), skip: !!c.liftSkip };
-        say(c, `Docked: pad ${pad.n}, ${st.name}. The pad is taking you down to its bay (launch skips it)`, 6);
+        say(c, `Docked: pad ${pad.n}, ${st.name}. The pad is taking you down to its bay (launch skips it)`, 6); event(c, 'docked', { pad: pad.n, name: st.name });
       } else {
         c.p = v3.add(P, v3.mul(pad.up, 0.6 - above)).map((x) => x / 1000);
         const vn = v3.dot(c.v, pad.up);
@@ -1021,6 +1026,7 @@ function groundContact(scene, c, input, dt) {
         const b = ortho(v3.sub(c.f, v3.mul(sp.u, v3.dot(c.f, sp.u))), sp.u); c.f = b.f; c.r = b.r; c.u = b.u;
         if (c.dockSpire && c.dockSpire !== hit.pad) { c.dockSpire = hit.pad; say(c, `Down on pad ${hit.pad}, not the one given: ${sp.name} lets it go. The boarding tube is coming out to you`, 5); }
         else say(c, c.dockSpire ? `Landed at ${sp.name}, pad ${hit.pad}. The boarding tube is coming out to you` : `Down on ${sp.name}'s pad ${hit.pad}, uncleared: request docking for the boarding tube`, 5);
+        event(c, 'landed', { body: body.name, spire: sp.name, pad: hit.pad, cleared: !!c.dockSpire });
         c.tubeT = 0;
         break;
       }
@@ -1074,8 +1080,8 @@ function groundContact(scene, c, input, dt) {
     const pad = base && base.pads.find((p) => p.n === c.dockBase.pad);
     const padD = pad ? Math.acos(Math.min(1, v3.dot(n, pad.nb))) * body.R : 0; // (km)
     if (pad && padD < pad.r && base.ocean && padD * 1000 > padRoom(Math.max(c.spec.box[0], c.spec.box[1]))) say(c, `Hanging over the edge of pad ${pad.n}: lift and set down nearer its middle`, 5);
-    else if (pad && padD < pad.r) { c.atBase = base.id; say(c, `Landed at ${base.name}, pad ${pad.n}`, 5); }
-    else say(c, `Touchdown on ${body.name}`, 3);
+    else if (pad && padD < pad.r) { c.atBase = base.id; say(c, `Landed at ${base.name}, pad ${pad.n}`, 5); event(c, 'landed', { body: body.name, base: base.name, pad: pad.n }); }
+    else { say(c, `Touchdown on ${body.name}`, 3); event(c, 'landed', { body: body.name }); }
   } else {
     c.impact = Math.max(c.impact || 0, -vr * 1000 * (c.gear ? 0.5 : 1));
     c.v = v3.sub(c.v, v3.mul(n, vr * 1.3)); c.shake = 0.4;

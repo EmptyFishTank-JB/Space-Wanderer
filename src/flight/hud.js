@@ -18,6 +18,8 @@ import { fmtGround } from './waypoint.js';
 import { holoRaster, holoGlobe } from './holo.js';
 import { DOCK_TOL, deg } from './padview.js';
 import { pipGeom, pipBlock } from './hudtiles.js';
+import { drawModeBox, drawFeedback, groundScope, fitPrompt, promptBudget } from './landing-draw.js'; // (the chip, banners, cue, ground check: landing and transition feedback)
+import { whereLine } from './transitions.js';
 import { C_KMS, altitude, MASS_LOCK_KM, CHARGE_S, JUMP_CHARGE_S, HYPER_S, scCeiling, BOOST_COOL, dirToWorld, DROP_KM, SAFE_DROP_KMS } from './craft.js';
 
 export const GREEN = [150, 240, 190], AMBER = [240, 200, 120], BLUE = [140, 190, 255], RED = [255, 110, 90], DIM = [110, 150, 130], FAR = [140, 160, 215];
@@ -288,7 +290,7 @@ export function glidePanel(ctx, G, t, y = 26) {
  */
 export function gauge(ctx, g, foot = null, x = W - 22, y0 = 44) {
   const at = g.shown ?? g.alt, off = g.alt - at;
-  const hgt = foot != null ? Math.max(24, Math.min(70, foot - 6 - y0)) : 70; // (foot: where something below it starts)
+  const hgt = foot != null ? Math.max(18, Math.min(70, foot - 6 - y0)) : 70; // (foot: where something below it starts)
   // (by a star, its own scale round the drop line: a quarter of it up to twelve times it)
   const lo = g.star ? Math.log10(g.min * 0.25) : Math.log10(0.01), hi = g.star ? Math.log10(g.min * 12) : Math.log10(Math.max(g.min * 30, 50));
   const yOf = (km) => y0 + hgt - ((Math.log10(Math.max(10 ** lo, km)) - lo) / (hi - lo)) * hgt;
@@ -706,6 +708,7 @@ export function radarScope(ctx, o, c, tg, W0, t, rcx, rcy, rx, ry, opt = {}) {
   // close to the pad you've been given, the radar turns into it (padScope)
   const padK = o.padView ? clamp01(o.padMorph ?? 1) : 0;
   if (padK > 0) padScope(ctx, o.padView, o.holo, rcx, rcy, rx, ry, padK, t);
+  else if (o.groundScan) groundScope(ctx, o.groundScan, rcx, rcy, rx, ry, t); // (the last kilometer of a geared approach: what the ground under the gear would do; landing-scan.js)
   else {
   for (const k of opt.rings === false ? [1] : [1, 0.66, 0.33]) pixelEllipse(ctx, opt.ring || DASH, rcx, rcy, rx * k, ry * k, k === 1 ? 0.75 : 0.3);
   rect(ctx, opt.ring || DASH, rcx, rcy - ry, 1, ry * 2, 0.2); rect(ctx, opt.ring || DASH, rcx - rx, rcy, rx * 2, 1, 0.2);
@@ -1004,14 +1007,8 @@ export function drawHud(ctx, o) {
   }
   // ── top left: what the drive is doing, and where you are ──
   const where = c.fr.kind === 'station' ? scene.station.name : c.fr.kind === 'spin' || c.fr.kind === 'body' ? `NEAR ${scene.byId[c.fr.id].name}` : scene.sys.name;
-  const modeLine = c.kind === 'rover' ? 'ROVER' : c.mode === 'hyper' ? `HYPERSPACE ${Math.max(0, HYPER_S - (c.hyperT || 0)).toFixed(0)}` : c.jcharge != null ? `JUMP CHARGE ${Math.max(0, JUMP_CHARGE_S - c.jcharge).toFixed(1)}` : c.mode === 'gravity' ? 'GRAVITY DRIVE' : c.mode === 'glide' ? 'GLIDE' : c.mode === 'charging' ? `WARP ${Math.max(0, CHARGE_S - c.charge).toFixed(1)}` : c.mode === 'docked' ? `DOCKED: PAD ${c.dock || ''}` : c.mode === 'landed' ? 'LANDED' : 'NORMAL SPACE';
-  const head = c.kind === 'suit' ? 'ON FOOT' : c.kind === 'rover' ? 'ROVER' : `${c.kind === 'ship' ? '' : c.kind.toUpperCase() + ' · '}${modeLine}`;
-  const lines = [head, String(where).toUpperCase().slice(0, 40)];
-  const w = Math.max(...lines.map(textWidth)) + 6;
-  box(ctx, 2, 2, w, 17);
-  const breaking = c.mode === 'glide' && o.glide && o.glide.breakIn != null; // (the glide's nose past its limit: the mode flashes)
-  text(ctx, lines[0], 5, 4, breaking ? (Math.sin(t * 10) > 0 ? RED : AMBER) : c.mode === 'gravity' || c.mode === 'glide' ? BLUE : c.mode === 'charging' ? AMBER : GREEN);
-  text(ctx, lines[1], 5, 11, DIM);
+  // (the mode chip: one word for what the ship is doing, always on, the class color down its edge; src/flight/transitions.js modeChip. The where-line is cut to 22 glyphs while the compass is drawn, so the box clears its tape)
+  drawModeBox(ctx, c, o, whereLine(where, !!(o.horizon && o.horizon.body && o.horizon.body.axis)), t);
   // what just happened (the ship's messages, the toasts): under where you are, clear of the middle (the modifiers'
   // overlays, the target, the help); four lines at most, wrapped to under half the screen; the flags go below it
   const msg = c.msgT > 0 && c.msg ? c.msg : o.toast;
@@ -1216,7 +1213,10 @@ export function drawHud(ctx, o) {
   if (o.coords) coordsLine(ctx, o.coords); // (under the heading box; the glide's readout steps down below it)
   // (a ship's status block up at the right, where the layer's too narrow to have it beside the hologram: the gauge stops above it)
   const RL = c.kind === 'ship' ? dashRight(W, H, true) : null, upRight = RL && !RL.beside ? RL.sy : null;
-  if (o.gauge) gauge(ctx, o.gauge, upRight);
+  // (the prompts' box first: the altitude gauge stops above it, and the box keeps to two lines and the budget under it, so it never draws over the gauge's foot or the reticle's column)
+  const pBudget = promptBudget(W), psAll = (o.prompts || []).slice(0, 3).map((q) => fitPrompt(q, pBudget - 6)), ps = o.gauge && psAll.length > 2 ? psAll.slice(0, 2) : psAll;
+  const pyBase = upRight != null ? upRight - 3 : RL ? Math.min(H - 50, RL.hy - 14) : H - 4 - (dash ? 46 : 0), pTop = ps.length ? pyBase - ps.length * 7 - 3 : null;
+  if (o.gauge) gauge(ctx, o.gauge, pTop != null && (upRight == null || pTop < upRight) ? pTop : upRight);
   if (o.glide) glidePanel(ctx, o.glide, t, o.coords ? 36 : 26);
   // the reticle: on the ship's boresight (the nose's line, far ahead), which is the middle unless you're looking round or from behind
   const bsk = o.boresight ? { x: o.boresight.x * UK, y: o.boresight.y * UK } : null; // (projected in the picture's pixels)
@@ -1276,13 +1276,12 @@ export function drawHud(ctx, o) {
   }
 
   // ── what you can do, and what just happened ──
-  const ps = (o.prompts || []).slice(0, 3);
   if (ps.length) {
     const pw = Math.max(...ps.map(textWidth)) + 6;
     // (over the dashboard: above the ship's shield percent, or the status block when that's up at the right)
-    const py = upRight != null ? upRight - 3 : RL ? Math.min(H - 50, RL.hy - 14) : H - 4 - (dash ? 46 : 0);
+    const py = pyBase;
     box(ctx, W - pw - 2, py - ps.length * 7 - 3, pw, ps.length * 7 + 4);
-    ps.forEach((s, i) => text(ctx, s, W - pw + 1, py - ps.length * 7 + i * 7, AMBER));
+    ps.forEach((q, i) => text(ctx, q, W - pw + 1, py - ps.length * 7 + i * 7, AMBER));
   }
   if (o.help) {
     const help = o.help;
@@ -1297,4 +1296,5 @@ export function drawHud(ctx, o) {
     box(ctx, 2, 21, mw + 6, msgLs.length * 7 + 2);
     msgLs.forEach((m, i) => text(ctx, m, 5, 23 + i * 7, [230, 240, 235], clamp01(c.msgT > 0 ? c.msgT * 2 : 1)));
   }
+  drawFeedback(ctx, o, t, H, W); // (the banner, the steer-to-mark cue, the ground word, the idle hint)
 }

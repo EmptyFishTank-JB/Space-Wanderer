@@ -145,6 +145,7 @@ export const WIDE_GLYPHS = {
   '\uE001': { rows: ['01110', '10001', '10001', '10001', '01110'], dy: 0 }, // ○
   '\uE002': { rows: ['11111', '10001', '10001', '10001', '11111'], dy: 0 }, // □
   '\uE003': { rows: ['00100', '01010', '01010', '10001', '11111'], dy: 0 }, // △
+  '\uE030': { rows: ['00100', '01010', '10001', '01110', '01110'], dy: 0 }, // ⇧ (the Shift key in a prompt: SHIFT+L reads as this and L; controls.js promptOf)
 };
 // the diamonds: each button a single dot, the one meant a bigger, round one (a plus, at this size)
 {
