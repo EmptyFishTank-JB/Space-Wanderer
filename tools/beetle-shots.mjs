@@ -1,6 +1,6 @@
 // The Trailglass Beetle in the real game, photographed (docs/vehicles/beetle/): index.html in headless Chromium (Playwright from $PLAYWRIGHT or /opt/node-tools/node_modules/playwright),
 // a software card treated as a real one (?gpureal=1), the rover put on the ground by the game's own craft code and the free camera or the seat put where each picture wants it.
-//   node tools/beetle-shots.mjs [--out DIR] [--only name,name] [--beetle classic] [--measure]
+//   node tools/beetle-shots.mjs [--out DIR] [--only name,name] [--beetle classic] [--measure] [--render 1|1.5|2]
 //   -> DIR/<name>.png (docs/vehicles/beetle by default); --measure prints the models pass's cost and frame times for each.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'vehicles', 'beetle'))), SYSTEM = opt('--system', 'mw1:0.-1.-1.4'), BODY = opt('--body', 'p4'), ONLY = opt('--only', '').split(',').filter(Boolean);
+const RSCALE = opt('--render', ''); // (--render 1|1.5|2: the game's RENDER SCALE setting)
 const CLASSIC = opt('--beetle', '') === 'classic', MEASURE = args.includes('--measure'), W3 = Number(opt('--scale', 3));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/json' };
 let chromium;
@@ -23,7 +24,7 @@ await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
 const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 fs.mkdirSync(OUT, { recursive: true });
 const ctx = await browser.newContext({ viewport: { width: 320 * W3, height: 180 * W3 } });
-await ctx.addInitScript(() => { try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); localStorage.setItem('space-wanderer.graphics', JSON.stringify({ renderer: 'gpu' })); } catch { /* fine */ } });
+await ctx.addInitScript((rs) => { try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); localStorage.setItem('space-wanderer.graphics', JSON.stringify(rs ? { renderer: 'gpu', renderScale: Number(rs) } : { renderer: 'gpu' })); if (rs) localStorage.setItem('space-wanderer.renderScale', rs); } catch { /* fine */ } }, RSCALE);
 const p = await ctx.newPage();
 p.on('pageerror', (e) => console.log('page error:', e.message));
 p.on('console', (m) => { if (m.type() === 'error' || /beetle/i.test(m.text())) console.log('console', m.type(), m.text().slice(0, 240)); });
