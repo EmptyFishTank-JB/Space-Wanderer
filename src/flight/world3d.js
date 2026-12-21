@@ -12,7 +12,7 @@ import { getSystem, bodyPos, KM_PER_LS, keplerAt, keplerEAt } from '../space/sys
 import { stationsIn, basesIn, inhabited } from '../space/ports.js';
 import { starById } from '../space/galaxy.js';
 import { hash, strHash, fbm3, noise3 } from '../render/gfx.js';
-import { rockOf, rockHeight } from './rocks.js';
+import { rockOf, rockFacetZ, tangentFrame } from './rocks.js';
 import { bodyTexture, TEX_W, TEX_H, craterSpots } from '../render/celestial.js';
 import { coastDry, coastBedAt, coastBedXY, coastPlateau, hasCoast, bodyToCoast, DAMIAN_COAST } from './coast.js';
 import { oceanSite } from './oceanstation.js';
@@ -438,21 +438,42 @@ function rockCleared(body, la, lo) {
   if (cities) for (const fl of body.flats) if (fl.city && Math.acos(Math.min(1, v3.dot(nn, fl.n))) * body.R < fl.r) return true;
   return false;
 }
+/** The tangent frame (east, north; up is nn) the rock standing at the unit direction nn is drawn and felt in: pole-safe (rocks.js tangentFrame). */
+export function rockFrame(body, nn) { return tangentFrame(body.basis[2], nn); }
+/**
+ * Where a body-fixed direction q is on a rock's tangent plane: [east, north] meters from the rock's center, the plane being the one render.js detail() lays the facets on (through
+ * G = nn * (R + reliefNN), square to nn). The line from the world's center along q meets that plane there.
+ */
+export function rockOffsetM(body, nn, fr, q, reliefNN) {
+  const k = ((body.R + reliefNN) * 1000) / Math.max(1e-6, v3.dot(q, nn));
+  return [v3.dot(q, fr.east) * k, v3.dot(q, fr.north) * k];
+}
+/**
+ * Km that a rock's facets stand over the ground at reliefQ (the relief where the query is), at (dx, dy) m east and north of its center in its frame; 0 where no facet is over it.
+ * The facets are offsets from the ground at the rock's center (reliefNN = relief(nn), up along nn), exactly as render.js detail() places their vertices, so on a slope the felt top is the drawn one.
+ */
+export function rockSurfaceKm(rock, reliefNN, dx, dy, reliefQ) {
+  const z = rockFacetZ(rock, dx, dy);
+  return z === -Infinity ? 0 : Math.max(0, reliefNN + z / 1000 - reliefQ);
+}
 function layerTop(body, n, kind) {
   if (!body || !body.b || !(body.relief > 0) || body.b.type === 'water_world') return 0;
   const L = ROCK_LAYERS[kind], R0 = body.R, dth = L.cell / 1000 / R0, seed = body.seed || 1, dens = L.dens * (STONY[body.b.type] ?? 0.7);
   const { lat, lon } = latLon(body, n), i0 = Math.floor(lat / dth);
-  let top = 0;
+  const far2 = (L.far * (1.02 + (1.1 * Math.abs(body.relief)) / R0)) ** 2;
+  let top = 0, rq; // (rq: the relief under the query, found when a rock is near enough)
   for (let i = i0 - 1; i <= i0 + 1; i++) {
     const rowLat = (i + 0.5) * dth, dph = dth / Math.max(0.15, Math.cos(rowLat)), j0 = Math.floor(lon / dph);
     for (let j = j0 - 1; j <= j0 + 1; j++) {
       if (hash(i, j, seed + L.off) >= dens) continue;
       const la = (i + hash(i, j, seed + 11)) * dth, lo = (j + hash(i, j, seed + 12)) * dph;
-      const dx = (lon - lo) * R0 * Math.cos(lat) * 1000, dy = (lat - la) * R0 * 1000;
+      const nn = atLatLon(body, la, lo), fr = rockFrame(body, nn), [ex, ey] = rockOffsetM(body, nn, fr, n, 0); // (a first look at the world's radius, to leave out the far ones before the ground's height is asked for)
+      if (ex * ex + ey * ey > far2) continue;
+      const rN = relief(body, nn), [dx, dy] = rockOffsetM(body, nn, fr, n, rN); // (meters east and north of the rock's center, in its own tangent plane: the renderer's frame)
       if (dx * dx + dy * dy > L.far * L.far) continue; // (a rock's widest foot is under 20 m, a stone's under 2: most are nowhere near)
       if (rockCleared(body, la, lo)) continue; // (none stands in the sea or in a city: render.js detail() draws none there, so none is felt)
       // (the facets of the rock the renderer draws there: rocks.js)
-      const t = rockHeight(rockOf(kind, i, j, seed), dx, dy) / 1000;
+      const t = rockSurfaceKm(rockOf(kind, i, j, seed), rN, dx, dy, rq === undefined ? (rq = relief(body, n)) : rq);
       if (t > top) top = t;
     }
   }

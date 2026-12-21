@@ -13,6 +13,16 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 
 ---
 
+## 2026-12-22: Felt rocks are measured from the rock's own ground, in the renderer's own frame (Claude, terrain contract fix 0)
+
+**Decided (Claude, on Grok Bot's terrain contract spec 1.3 and the answers to it, item 0):** the touch of a rock (`boulderTop`, `rockTop`, the Beetle's `rockMeters`) takes its height from the same ground and the same frame the renderer draws the facets in.
+- **The bug.** The facets are drawn as offsets from the ground at the rock's center (`relief(nn)`, an east/north/up frame there). The touch measured `rockHeight` as a height over the ground at the query point, with small-angle latitude/longitude offsets. On a slope the two differ by about slope times distance from the center (3 to 5 m at 6 m out on 20 to 35 degrees, a boulder's far side floating or sunk).
+- **The fix.** One shared helper in `world3d.js` (`rockFrame`, `rockOffsetM`, `rockSurfaceKm`, with `rocks.js` `tangentFrame` and `rockFacetZ`): the felt top is `max(0, relief(center) + facetZ - relief(query))`, the offsets are where the line from the world's center through the query meets the rock's tangent plane. `render.js detail()` takes its east/north from the same `rockFrame`. Placement (cells, positions, sizes, shapes) is unchanged.
+- **Pole-safe.** Where `axis x nn` degenerates (exactly at a pole) a fixed fallback axis (x, else y) stands in; the picture and the touch share it. A rock within a nanoradian of the pole may sit turned from its neighbors; both agree on it.
+- **The card needs nothing else:** `gpu-ground.js packRock` packs the same `it.east/north/nn` and rel from the renderer's cache, and its shader lays the facets out as `rel + east x + north y + up z`.
+- **Left:** the contract's exact-polytope pool (fixes 1 and following) is not this change; the older test `tests/rocks.test.mjs` is untouched (it passes), the sloped cases are in `tests/rock-slope.test.mjs`.
+*Source: Claude, `docs/terrain/rock-slope-fix/README.md`.*
+
 ## 2026-12-21: Driving the Beetle toward 60 fps: the frame's processor work, measured and cut (Claude, on the owner's golden-run report)
 
 **Decided (Claude, from the owner's golden run on the RTX 3060 Ti: drive-out 32.6 ms median, parked 22-25 ms, deploy 475 ms, first gravitational-cruise frame 309 ms):** profile the driving frame with the golden run itself (`tools/golden-run.mjs --step drive-out --profile f.cpuprofile`, ranked by `tools/profile-summary.mjs --frame-only --game`) and fix what the profile ranks, without changing a picture. The numbers, rankings and the list of what is left are in `docs/perf/rover-drive/README.md`. What was decided on the way:

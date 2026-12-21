@@ -6,6 +6,8 @@ Items tagged *(done, untested)* are built and waiting for you to try; once tried
 open with what's wrong).
 
 ## Next up
+
+- [x] Rocks on slopes: felt = drawn (one shared helper, pole-safe frame), done 2026-12-22 (`docs/terrain/rock-slope-fix/`); the exact-polytope pool is stage 3.
 - **From Grok's and Codex's reviews (2026-12-22), in order** (details in `claude_review/Space-Wanderer_Claude_Reply_to_Grok_and_Codex_2026-12-22.md`):
   1. transition banners, an always-on mode indicator and a glide "steer to mark" cue;
   2. the CAB HUD row, 1x scanlines, a flight HUD readability audit and controller glyphs;

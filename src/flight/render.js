@@ -17,7 +17,7 @@ import { ringShadowSoft, planetShadow } from '../render/ringlight.js';
 import { fovRad } from '../render/fov.js';
 import { lookAir, lookOfAny } from '../render/looks.js';
 import { Raster, pack } from '../walk/raster.js';
-import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief, wetAt, standOf, inDrum, groundUnder, occluder, orbitOffset } from './world3d.js';
+import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief, rockFrame, wetAt, standOf, inDrum, groundUnder, occluder, orbitOffset } from './world3d.js';
 import { KM_PER_LS, companionPos } from '../space/system.js';
 import { AERO_KINDS } from './aerostat.js';
 import { wheelAngle } from './beetle-suspension.js';
@@ -1941,7 +1941,7 @@ export class SpaceRenderer {
             if (wet(nn)) { cache.set(key, null); return null; } // nothing stands in the sea
             if (cityFlats.some((fl) => Math.acos(Math.min(1, v3.dot(nn, fl.n))) * R0 < fl.r)) { cache.set(key, null); return null; } // nor in a city (its streets and blocks)
             const G = v3.mul(nn, R0 + relief(body, nn));
-            const east = v3.norm(v3.cross(body.basis[2], nn)), north = v3.cross(nn, east);
+            const { east, north } = rockFrame(body, nn); // (the touch's own frame, pole-safe: world3d.js rockFrame)
             it = { G, nn, east, north, h1: hash(i, j, seed + 13), h2: hash(i, j, seed + 14), h3: hash(i, j, seed + 15) };
           }
           cache.set(key, it);
