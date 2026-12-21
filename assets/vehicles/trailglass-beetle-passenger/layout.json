@@ -1,0 +1,73 @@
+{
+"schema":1,
+"id":"trailglass-beetle-passenger",
+"axes":{"x":"fore","y":"starboard","z":"up"},
+"units":"meters",
+"assetType":"layout",
+"moves":{
+ "pax_exit":[{"part":"pax_rear_door_port","slide":[0.0,-0.4275,0.0]},{"part":"pax_rear_door_stbd","slide":[0.0,0.4275,0.0]},{"part":"pax_stair_upper","axis":[0.0,-1.0,0.0],"degrees":140.0},{"part":"pax_stair_lower","axis":[0.0,-1.0,0.0],"degrees":180.0},{"part":"pax_stair_tread_1","axis":[0.0,1.0,0.0],"degrees":50.0},{"part":"pax_stair_tread_2","axis":[0.0,1.0,0.0],"degrees":50.0},{"part":"pax_stair_tread_3","axis":[0.0,1.0,0.0],"degrees":50.0},{"part":"pax_stair_tread_4","axis":[0.0,1.0,0.0],"degrees":50.0},{"part":"pax_stair_tread_5","axis":[0.0,1.0,0.0],"degrees":50.0},{"part":"pax_stair_tread_6","axis":[0.0,1.0,0.0],"degrees":50.0},{"part":"pax_hoop_port","axis":[0.0,0.0,-1.0],"degrees":90.0},{"part":"pax_hoop_stbd","axis":[0.0,0.0,1.0],"degrees":90.0}],
+ "pax_front_door":[{"part":"pax_front_door_port","slide":[0.0,-0.5715,0.0]},{"part":"pax_front_door_stbd","slide":[0.0,0.5715,0.0]}]
+},
+"fits":"trailglass-beetle",
+"module_connection":[
+ -0.878,
+ 0.0,
+ 1.89
+],
+"seats":[
+ [-1.957,-1.041,2.039],
+ [-1.957,-0.529,2.039],
+ [-1.957,1.041,2.039],
+ [-2.914,-1.041,2.039],
+ [-2.914,-0.529,2.039],
+ [-2.914,0.529,2.039],
+ [-2.914,1.041,2.039],
+ [-3.87,-1.041,2.039],
+ [-3.87,-0.529,2.039],
+ [-3.87,0.529,2.039],
+ [-3.87,1.041,2.039]
+],
+"controls":{
+ "pax_exit":"0 to 1: stair unfolds (0 to .40), rails swing out (.45 to .70), doors slide open (.65 to 1)",
+ "pax_front_door":"0 to 1: the sliding doors behind the bellows"
+},
+"lights":[
+ {"name":"pax_amber_bounce","kind":"area","at":[-2.756,0.0,2.194],"color":"#ff9535","watts":9.0,"aim":[0.0,0.0,1.0],"size":[0.9,2.925],"switch":"amber_lights","fill":true},
+ {"name":"pax_beam_reverse_port","kind":"spot","at":[-4.83,-1.136,2.329],"color":"#effaff","watts":0.0,"aim":[-0.928,-0.107,-0.357],"cone":70,"switch":"reverse_lights"},
+ {"name":"pax_beam_reverse_stbd","kind":"spot","at":[-4.83,1.136,2.329],"color":"#effaff","watts":0.0,"aim":[-0.928,0.107,-0.357],"cone":70,"switch":"reverse_lights"},
+ {"name":"pax_bounce","kind":"area","at":[-2.756,0.0,2.194],"color":"#fff6e7","watts":18.0,"aim":[0.0,0.0,1.0],"size":[0.9,2.925],"switch":"cabin_lights","fill":true},
+ {"name":"pax_ceiling_1","kind":"area","at":[-2.098,-0.585,3.959],"color":"#fff6e7","watts":13.0,"aim":[0.0,0.0,-1.0],"size":[0.072,0.81],"switch":"cabin_lights"},
+ {"name":"pax_ceiling_2","kind":"area","at":[-2.098,0.585,3.959],"color":"#fff6e7","watts":13.0,"aim":[0.0,0.0,-1.0],"size":[0.072,0.81],"switch":"cabin_lights"},
+ {"name":"pax_ceiling_3","kind":"area","at":[-3.178,-0.585,3.959],"color":"#fff6e7","watts":13.0,"aim":[0.0,0.0,-1.0],"size":[0.072,0.81],"switch":"cabin_lights"},
+ {"name":"pax_ceiling_4","kind":"area","at":[-3.178,0.585,3.959],"color":"#fff6e7","watts":13.0,"aim":[0.0,0.0,-1.0],"size":[0.072,0.81],"switch":"cabin_lights"},
+ {"name":"pax_ceiling_5","kind":"area","at":[-4.095,-0.585,3.959],"color":"#fff6e7","watts":9.0,"aim":[0.0,0.0,-1.0],"size":[0.072,0.585],"switch":"cabin_lights"},
+ {"name":"pax_ceiling_6","kind":"area","at":[-4.095,0.585,3.959],"color":"#fff6e7","watts":9.0,"aim":[0.0,0.0,-1.0],"size":[0.072,0.585],"switch":"cabin_lights"},
+ {"name":"pax_glow_brake_port","kind":"point","at":[-4.872,-1.136,2.486],"color":"#ff3f38","watts":0.0,"switch":"brake_lights"},
+ {"name":"pax_glow_brake_stbd","kind":"point","at":[-4.872,1.136,2.486],"color":"#ff3f38","watts":0.0,"switch":"brake_lights"},
+ {"name":"pax_glow_tail_port","kind":"point","at":[-4.892,-1.136,2.486],"color":"#ff5945","watts":1.8,"switch":"headlights"},
+ {"name":"pax_glow_tail_stbd","kind":"point","at":[-4.892,1.136,2.486],"color":"#ff5945","watts":1.8,"switch":"headlights"},
+ {"name":"pax_glow_turn_port","kind":"point","at":[-4.861,-1.136,2.655],"color":"#ffa23f","watts":0.0,"switch":"turn_port"},
+ {"name":"pax_glow_turn_stbd","kind":"point","at":[-4.861,1.136,2.655],"color":"#ffa23f","watts":0.0,"switch":"turn_stbd"},
+ {"name":"pax_guide_1","kind":"point","at":[-1.221,-0.292,2.1],"color":"#ff9535","watts":0.3,"switch":"amber_lights"},
+ {"name":"pax_guide_10","kind":"point","at":[-2.855,0.292,2.1],"color":"#ff9535","watts":0.3,"switch":"amber_lights"},
+ {"name":"pax_guide_11","kind":"point","at":[-3.322,-0.292,2.1],"color":"#ff9535","watts":0.3,"switch":"amber_lights"},
+ {"name":"pax_guide_12","kind":"point","at":[-3.322,0.292,2.1],"color":"#ff9535","watts":0.3,"switch":"amber_lights"},
+ {"name":"pax_guide_13","kind":"point","at":[-3.782,-0.292,2.1],"color":"#ff9535","watts":0.3,"switch":"amber_lights"},
+ {"name":"pax_guide_14","kind":"point","at":[-3.782,0.292,2.1],"color":"#ff9535","watts":0.3,"switch":"amber_lights"},
+ {"name":"pax_guide_15","kind":"point","at":[-4.212,-0.292,2.1],"color":"#ff9535","watts":0.3,"switch":"amber_lights"},
+ {"name":"pax_guide_16","kind":"point","at":[-4.212,0.292,2.1],"color":"#ff9535","watts":0.3,"switch":"amber_lights"},
+ {"name":"pax_guide_2","kind":"point","at":[-1.221,0.292,2.1],"color":"#ff9535","watts":0.3,"switch":"amber_lights"},
+ {"name":"pax_guide_3","kind":"point","at":[-1.462,-0.292,2.1],"color":"#ff9535","watts":0.3,"switch":"amber_lights"},
+ {"name":"pax_guide_4","kind":"point","at":[-1.462,0.292,2.1],"color":"#ff9535","watts":0.3,"switch":"amber_lights"},
+ {"name":"pax_guide_5","kind":"point","at":[-1.921,-0.292,2.1],"color":"#ff9535","watts":0.3,"switch":"amber_lights"},
+ {"name":"pax_guide_6","kind":"point","at":[-1.921,0.292,2.1],"color":"#ff9535","watts":0.3,"switch":"amber_lights"},
+ {"name":"pax_guide_7","kind":"point","at":[-2.388,-0.292,2.1],"color":"#ff9535","watts":0.3,"switch":"amber_lights"},
+ {"name":"pax_guide_8","kind":"point","at":[-2.388,0.292,2.1],"color":"#ff9535","watts":0.3,"switch":"amber_lights"},
+ {"name":"pax_guide_9","kind":"point","at":[-2.855,-0.292,2.1],"color":"#ff9535","watts":0.3,"switch":"amber_lights"},
+ {"name":"pax_low_1","kind":"area","at":[-2.098,-1.342,2.089],"color":"#ff9535","watts":1.5,"aim":[0.0,0.876,-0.482],"size":[0.011,0.855],"switch":"amber_lights"},
+ {"name":"pax_low_2","kind":"area","at":[-2.098,1.342,2.089],"color":"#ff9535","watts":1.5,"aim":[0.0,-0.876,-0.482],"size":[0.011,0.855],"switch":"amber_lights"},
+ {"name":"pax_low_3","kind":"area","at":[-3.178,-1.342,2.089],"color":"#ff9535","watts":1.5,"aim":[0.0,0.876,-0.482],"size":[0.011,0.855],"switch":"amber_lights"},
+ {"name":"pax_low_4","kind":"area","at":[-3.178,1.342,2.089],"color":"#ff9535","watts":1.5,"aim":[0.0,-0.876,-0.482],"size":[0.011,0.855],"switch":"amber_lights"},
+ {"name":"pax_stair","kind":"area","at":[-4.898,0.0,3.713],"color":"#eff9ff","watts":9.0,"aim":[-0.243,0.0,-0.97],"size":[0.032,0.697],"switch":"cabin_lights"}
+]
+}

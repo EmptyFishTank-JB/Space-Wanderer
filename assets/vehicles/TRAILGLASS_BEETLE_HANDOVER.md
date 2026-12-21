@@ -22,7 +22,7 @@ Meters; **+X fore, +Y starboard, +Z up, the ground at z 0** (the game's Beetle h
 - `outside`, `wheels`, `springs`: the rover from outside. The light versions have only these.
 - `inside`: draw it only from inside or close by.
 - `frit`: the black dots on the windows' edges (47,000 triangles). Leave them out from afar.
-- `readouts`: a **picture** of what the windshield should show. Draw the real thing live in its place and hide this. Some of it may move to the upper glass; that is not settled.
+- `readouts`: a **picture** of what the windshield should show. Draw the real thing live in its place and hide this. Since 2026-12-21 each tile is placed by angle from the driver's eye (`layout.json` > `readouts.tiles`: right and up in degrees, size at arm's length) and carried along the line of sight onto the bent windshield: map, rear camera and ship distance above the horizon, speed, power, hull, signals and wheels below it.
 - `hooks`: the flatbed's tie-downs. Hide them under a module.
 
 ## How it moves
@@ -42,3 +42,8 @@ Meters; **+X fore, +Y starboard, +Z up, the ground at z 0** (the game's Beetle h
 | Kneeling | 0.51 m | 0.25 m |
 | Driver's eye | in the middle | (2.317, -0.472, 2.70), the port seat |
 | Drive | | electric, motor under the flatbed, batteries by the steps |
+
+## Changes on 2026-12-21
+- **Windows**: the one-hoop design (the user's choice): the windshield runs from the ledge up over the brow and round both corners in one bent sheet, with one bar per side moved up and back like a roll hoop. The frames are rounded, inside and out.
+- The cab's air comes in through a slim louver in each storage pod's diagonal face; the old intake under the brow is gone.
+- **Passenger module** (`assets/vehicles/trailglass-beetle-passenger/`): a second asset, drawn in the rover's own frame, so it is placed by the same transform as the rover and sits on its flatbed (its plug at `module_connection`). 11 seats in three rows (`layout.json` > `seats`), luggage racks, rear lockers, a rear stair, its own lamps (`lights`, on the rover's switches). `moves`: `pax_exit` (0 to 1: stair, rails, doors in that order), `pax_front_door` (the sliding doors behind the bellows; open them before the rover's `hatch` swings in). With the module on, the rover's hatch also rises 3.8 cm as it opens (not in the rover's own `moves`).

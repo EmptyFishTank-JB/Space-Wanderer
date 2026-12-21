@@ -58,14 +58,9 @@
  "driven_wheels":6
 },
 "readouts":{
- "pips_speed_hull":{"middle":[3.461,-0.271,2.372],"width":0.362,"height_up_the_glass":0.223},
- "waves":{"middle":[3.369,-0.271,2.484],"width":0.362,"height_up_the_glass":0.043},
- "map":{"middle":[3.461,0.02,2.372],"width":0.165,"height_up_the_glass":0.218},
- "wheels":{"middle":[3.461,0.205,2.372],"width":0.145,"height_up_the_glass":0.218},
- "ship":{"middle":[3.461,0.368,2.372],"width":0.155,"height_up_the_glass":0.218},
- "aft_camera":{"middle":[3.287,0.0,2.584],"width":0.25,"height_up_the_glass":0.128},
- "right_for_the_driver":[-0.0,1.0,0.0],
- "up_the_glass":[-0.635,0.0,0.772]
+ "tiles":{"pips_speed_hull":{"right_degrees":0,"up_degrees":-14.3,"width_at_1m":0.29,"height_at_1m":0.112},"waves":{"right_degrees":0,"up_degrees":-8.6,"width_at_1m":0.29,"height_at_1m":0.024},"wheels":{"right_degrees":-14.5,"up_degrees":-14.3,"width_at_1m":0.11,"height_at_1m":0.105},"map":{"right_degrees":6.0,"up_degrees":8.8,"width_at_1m":0.13,"height_at_1m":0.106},"aft_camera":{"right_degrees":-8.0,"up_degrees":8.6,"width_at_1m":0.215,"height_at_1m":0.098},"ship":{"right_degrees":-22.0,"up_degrees":8.4,"width_at_1m":0.124,"height_at_1m":0.104}},
+ "seen_from":[2.317,-0.472,2.7],
+ "note":"each tile is drawn square to the driver's eye at the given angles (right is +y here) and carried along the line of sight onto the bent windshield"
 },
 "lights":[
  {"name":"amber_bounce","kind":"area","at":[0.506,0.0,1.643],"color":"#ff9535","watts":10.0,"aim":[0.0,0.0,1.0],"size":[0.788,1.462],"switch":"amber_lights","fill":true},
