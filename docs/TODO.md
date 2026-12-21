@@ -6,6 +6,7 @@ Items tagged *(done, untested)* are built and waiting for you to try; once tried
 open with what's wrong).
 
 ## Next up
+- **Rover driving runs at about 30 fps on the owner's RTX** (golden run, `docs/golden/README.md`): drive-out has a 32.6 ms median and 564 of 1189 frames over 33 ms; parked on the ground is 22–25 ms. Profile drive-out on the card. Suspects are near-ground processor work (ground rings, statics, records) and the Beetle's draw. Also prepare the Beetle ahead so deploy's 475 ms first frame goes away.
 - **Continuum travel (owner, 2026-12-21): seamless jumps, no loading screen.**
   - *The jump as a live trip:* the jump plays from the cockpit. Stars stream past, and the sky's stars move to where they sit seen from the destination, interpolated along the jump, while the next system loads behind it (systems are still built per system, `prepTick`-style). Arrival blends into the new system with no cut.
   - *Gravity drive between near systems:* the in-system drive can carry the ship across to a close enough neighbor, with the target system loading in as you near it. Choose the range limit so a trip stays under a few minutes.

@@ -125,3 +125,27 @@ Earth, viewport 640x360, 2026-12-21, Intel(R) Xeon(R) Processor @ 2.30GHz x4, li
 - A harmless 404 at boot: `assets/racing/tube/track.json` (`src/main.js` fetches it for the tube track and ignores a miss).
 - The glide ends 5 to 7 km from the landing mark, so the run lands where the glide leaves it (about 1.6 km over the sea, a slope of 7 to 9 degrees): a real approach to the mark
   would steer the last km. Not done: the run's job is to check the game, not fly it well.
+
+## On the owner's RTX 3060 Ti (2026-12-22)
+
+`node tools/golden-run.mjs --realgpu --renderer gpu --shots` (installed Chrome, ANGLE OpenGL, vsync off, 640x360). The terrain is the default path, not `?terrain=unified`. Every step passes.
+
+| step | result | median ms | p95 ms | worst ms | frames >33 ms |
+|---|---|---:|---:|---:|---:|
+| gravity-cruise | PASS | 14.6 | 30.5 | 309.2 | 4 of 267 |
+| drop | PASS | 11.9 | 21.5 | 116.9 | 209 of 6133 |
+| descend | PASS | 19.7 | 33.8 | 70.2 | 83 of 1643 |
+| land | PASS | 22.5 | 26.2 | 47.7 | 1 of 371 |
+| module | PASS | 22.5 | 24.9 | 26.2 | 0 of 80 |
+| deploy | PASS | 28.8 | 68.6 | 474.5 | 18 of 60 |
+| survey | SKIPPED | - | - | - | - |
+| mark | PASS | 30.0 | 50.1 | 52.9 | 65 of 185 |
+| drive-out | PASS | 32.6 | 65.9 | 140.3 | 564 of 1189 |
+| drive-back | PASS | 31.6 | 51.2 | 119.2 | 527 of 1231 |
+| stow | PASS | 25.1 | 29.3 | 45.2 | 1 of 66 |
+| liftoff | PASS | 21.3 | 34.0 | 129.1 | 168 of 3161 |
+
+- **In space and the glide:** comfortably over 60 fps.
+- **On the ground:** 40–45 fps parked.
+- **Driving the Beetle:** about 30 fps, the weakest part of the slice and the next performance target. The next step is to profile drive-out on the card.
+- **Hitches:** the Beetle's first frame on deploy, 475 ms, and the first frame of gravitational cruise, 309 ms.
