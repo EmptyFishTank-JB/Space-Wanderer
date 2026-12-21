@@ -201,6 +201,12 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   *Source: the owner, 2026-12-21.*
 - **Continuum is the name of TerraForge's seamless-scale system**: one continuous space from the galaxy to the ground, with
   the unified terrain, the orbit-to-ground handoff, and jumps without a loading screen. *Source: the owner, 2026-12-21.*
-- **The drives are renamed: supercruise becomes the gravity drive, the frame shift drive becomes the FTL drive**, to set the
+- **The drives are renamed: supercruise becomes the gravity drive, the frame shift drive becomes the warp drive**, to set the
   game further apart from Elite. Jumps become seamless trips, and the gravity drive can reach near systems
   (`docs/TODO.md`). *Source: the owner, 2026-12-21.*
+- **Drive terms (owner, 2026-12-21).**
+  - *Warp drive:* jumps between systems. "Hyperjump", "jump" and "jump range" stay as they are.
+  - *Gravity drive:* travel inside a system. It rides gravity wells, which is why a world's mass sets the ship's speed near it.
+  - *Gravitational cruise:* the kind of travel the gravity drive gives.
+  - *HUD and voice lines:* "Gravity Drive Engaged" and "Disengage Gravity Drives".
+  - *Outfitting module:* the warp core, replacing the frame shift drive. *Source: the owner.*

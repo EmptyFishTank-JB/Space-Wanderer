@@ -10,7 +10,7 @@ open with what's wrong).
   - *The jump as a live trip:* the jump plays from the cockpit. Stars stream past, and the sky's stars move to where they sit seen from the destination, interpolated along the jump, while the next system loads behind it (systems are still built per system, `prepTick`-style). Arrival blends into the new system with no cut.
   - *Gravity drive between near systems:* the in-system drive can carry the ship across to a close enough neighbor, with the target system loading in as you near it. Choose the range limit so a trip stays under a few minutes.
 - **Rename the drives (owner, 2026-12-21), to set the game further apart from Elite.**
-  - Supercruise becomes the **gravity drive**. The frame shift drive (FSD) becomes the **FTL drive**.
+  - Supercruise becomes the **gravity drive**, and the travel itself is **gravitational cruise**. The frame shift drive (FSD) becomes the **warp drive**, with the warp core as its module. Hyperjump, jump and jump range stay. HUD lines: "Gravity Drive Engaged" and "Disengage Gravity Drives". See `docs/DECISIONS.md`.
   - This touches code identifiers, the HUD, binds, the docs and the README. About 280 "supercruise" and 90 "FSD" mentions.
   - The flight mode string `'supercruise'` is in saves, so it needs a save migration: keep reading the old value and write the new one, with a test.
   - Elite bind-file import keeps mapping Elite's own action names to our new ones.
