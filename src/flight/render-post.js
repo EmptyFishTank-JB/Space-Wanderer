@@ -161,7 +161,7 @@ export class GraphicsRenderer extends SpaceRenderer {
   /** The layers of this raster's size (made once, kept). */
   layers() {
     const R = this.R;
-    if (!this.lay || this.lay.R !== R) this.lay = { R, op: new Raster(R.w, R.h, R.focal), bl: new BlendList(), fx: new FxList(), pt: new PointList(), dirty: false, fd: null, fdDirty: false };
+    if (!this.lay || this.lay.R !== R) this.lay = { R, op: new Raster(R.w, R.h, R.focal, R.scale), bl: new BlendList(), fx: new FxList(), pt: new PointList(), dirty: false, fd: null, fdDirty: false };
     this.lay.op.focal = R.focal; // (the lens may have changed since: the speeder's field of view)
     return this.lay;
   }
@@ -815,7 +815,7 @@ export class GraphicsRenderer extends SpaceRenderer {
    */
   faded(m, o, a) {
     if (!this.F || (this.airFrame && !this.airCard) || !this.leftoverX(o)) { this.cpuSync('creature'); return super.faded(m, o, a); }
-    const lay = this.inLayer ? this.lay : this.layers(), main = lay.R, L = lay.fd || (lay.fd = new Raster(main.w, main.h, main.focal)), W = main.w, P = this.fadedPatch(m, o); // (called from model's own layer: the picture's raster is the layers' R)
+    const lay = this.inLayer ? this.lay : this.layers(), main = lay.R, L = lay.fd || (lay.fd = new Raster(main.w, main.h, main.focal, main.scale)), W = main.w, P = this.fadedPatch(m, o); // (called from model's own layer: the picture's raster is the layers' R)
     if (!P) return;
     const [x0, y0, x1, y1] = P;
     L.focal = main.focal; L.look(main.at, main.f, main.r, main.u);

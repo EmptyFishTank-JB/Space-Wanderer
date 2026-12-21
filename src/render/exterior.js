@@ -7,7 +7,7 @@
 // radiators glowing under thermal load, the scoop drinking plasma, shield
 // shimmer in a corona, frost after a void crossing, gear down on the ground.
 import { W, H, mix, mul, rect, px, glow, hash, line, clamp01, css } from './gfx.js';
-import { drawSpaceScene } from './celestial.js';
+import { drawSpaceScene, setLens, FOV, FOV_REF } from './celestial.js';
 import { drawSurfaceScene } from './terrain.js';
 import { picks } from './picks.js';
 import { shipModel, renderShip, camAngles } from './hull3d.js';
@@ -29,7 +29,13 @@ function poly(ctx, c, pts, a = 1) {
 const additive = (ctx, fn) => { ctx.globalCompositeOperation = 'lighter'; fn(); ctx.globalCompositeOperation = 'source-over'; };
 const gearDown = (f) => ['landed', 'descent', 'ascent'].includes(f.mode);
 
+/** A hull camera's feed: drawn at the reference lens, whatever the FIELD OF VIEW setting has put in celestial.js for the frame (the ship's own pictures are drawn at it too). */
 export function renderExteriorFeed(ctx, m, def = {}) {
+  const keep = FOV;
+  setLens(FOV_REF);
+  try { return drawExteriorFeed(ctx, m, def); } finally { setLens(keep); }
+}
+function drawExteriorFeed(ctx, m, def = {}) {
   const { state, view, t } = m;
   const mount = typeof def.exterior === 'string' ? def.exterior : 'dorsal';
   // the real ship, seen from the camera's own mount, whenever the 3D layout is loaded

@@ -1335,3 +1335,8 @@ Their buttons are on the Controls screen already where noted; pressing them says
 - [ ] The optional projector line from a dash emitter is not built.
 - [ ] The hologram's HUD area (`HOLO.area`) was chosen by eye against the pillars and header; the Blender layout could state it (`readouts.holo_area`, read now).
 - [ ] The owner's six tiles keep their cyan palette in the hologram (not the HUD color).
+## Field of view (docs/settings/fov/)
+- Done: the FIELD OF VIEW row (VIDEO screen), the live lens for flight, chase, free, the helm and walk views, the Beetle's cab and glass HUD, racing (as an offset), the HUD's markers and picks.
+- [ ] The flat cab art on the processor (the suit's visor, the old rover cab) is drawn in view angles, so a wider lens makes it smaller on screen; `CABOPT.cabPinned` pins it. Decide per ship once the HUD hologram panels replace it.
+- [ ] A separate value for cockpit and chase views, and a per-ship default, are not built (one value for all views).
+- [ ] The menus' backdrops and the hull cameras stay on the reference lens on purpose; a wide setting does not widen them.

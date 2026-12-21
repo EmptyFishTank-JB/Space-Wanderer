@@ -254,3 +254,9 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   - *The bake is per corner, in the Beetle's own levels, not a lightmap:* the model is dense (a face's corner is a vertex of the card's mesh) and the game draws flat-shaded polygons, so a value per face corner needs no new texture, no UVs and no change to the vertex format (the five bytes travel as three floats in the instance and texel slots a plain polygon leaves empty: `src/vehicles/beetle-bake.js`). Where a face is big and flat a lightmap is the answer (asked of the Blender session).
   - *Three bakes, not one:* ambient occlusion (always on), the lamps' bounce (by the lamp switches, less by day) and a neutral sky (by daylight), so the cab reads right at night, by day and with the lamps on at noon.
   - *The export is only read:* the bake rebuilds the whole model in Blender from `geometry*.json`, and the importer's own rules find each game face's corners again (`tools/beetle-bake.mjs`); a bake that is not this model's (the fingerprint of each level) is not used.
+- **FIELD OF VIEW is a setting (60-110 degrees across, steps of 5, default the exact 71.6), and every 3D view reads it.** It lives on the VIDEO screen
+  (src/render/fov.js, key `space-wanderer.fov`; the presets do not carry it, a setting of taste). celestial.js `FOV`/`FOCAL` are now the frame's
+  lens (live bindings, put there by `setLens` at the start of each flight or walk frame); `FOV_REF`/`FOCAL_REF` are the fixed reference lens for the
+  menus, previews, hull cameras and the cab art's reference picture. Views with their own widening (the speeder's, the free camera's zoom) add it
+  as an offset on the setting. The glass HUD's texels follow the lens (a texel to a picture pixel). Maps keep their own cameras. See docs/settings/fov/.
+  *Source: the owner, 2026-12-21.*

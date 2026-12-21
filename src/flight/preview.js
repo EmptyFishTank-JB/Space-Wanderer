@@ -6,7 +6,7 @@
 // clear. Pure: no DOM; the picture is RGBA bytes, for the caller to put on a
 // canvas.
 import { Raster, pack } from '../walk/raster.js';
-import { FOCAL } from '../render/celestial.js';
+import { FOCAL_REF as FOCAL } from '../render/celestial.js'; // (the previews are drawn at the reference lens)
 
 const v = {
   sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],

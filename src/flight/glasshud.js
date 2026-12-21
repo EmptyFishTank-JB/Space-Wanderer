@@ -13,12 +13,18 @@ import { text, textWidth, HiCtx, line as fline, vtick, ring } from './hudfont.js
 import { wrapLines, flagList, fmtEta, fmtAlt, RED } from './hud.js';
 import { altitude } from './craft.js';
 import { fmtGround } from './waypoint.js';
+import { FOV_REF } from '../render/celestial.js';
 import { hudTiles, hudArea, tileTexels, hudColor, DEFAULT_TILES, HOLO } from '../vehicles/beetle-hud-layout.js';
 
 export const TEXT_TILES = Object.keys(DEFAULT_TILES);
 /** The marker sheet's name among the screens' textures, and its texels to a degree (a degree is about 3.9 px at the picture's 320: celestial.js FOCAL). */
 export const MARKER_TILE = 'hud_markers';
 export const TEXELS_PER_DEG = 3.9;
+/** The same at a lens (k: its focal length over the default's, celestial.js FOCAL / FOCAL_REF): the sheet's and the tiles' texels follow the live lens, so they stay a texel to a picture pixel (the FIELD OF VIEW setting). */
+export const texelsPerDeg = (k = 1) => TEXELS_PER_DEG * (k > 0 ? k : 1);
+/** A lens's (radians across) focal length over the default's, and in the steps the HUD's textures are made again at (a twentieth of it): rebuilt when the step changes. */
+export const lensK = (rad = FOV_REF) => Math.tan(FOV_REF / 2) / Math.tan(rad / 2);
+export const lensStep = (rad = FOV_REF) => Math.round(lensK(rad) * 20);
 export const TEXT_HZ = 10;
 const BACK = [3, 5, 5];
 const D2R = Math.PI / 180;
@@ -33,14 +39,16 @@ export const inks = (hud) => ({ lit: hud, dim: mulc(hud, 0.72), bright: [Math.ro
  * and its own, smaller HUD area) }. The default is the glass placement at 1x, as it was.
  */
 export function newGlassHud(layout = null, style = 'classic', opts = {}) {
+  if (typeof opts === 'number') opts = { lens: opts }; // (a bare number: the lens, as lensK gives it)
+  const lens = opts.lens > 0 ? opts.lens : 1, tpd = texelsPerDeg(lens); // (opts.lens: the FIELD OF VIEW's focal length over the default's)
   const k = opts.scale > 1 ? opts.scale : 1, holo = !!opts.holo, tiles = hudTiles(layout), area = holo ? holoArea(layout) : hudArea(layout), hud = hudColor(layout, style);
-  const S = { tex: {}, ctx: {}, tiles, area, hud, style, at: {}, key: {}, drawn: {}, k, holo, pw0: undefined };
+  const S = { tex: {}, ctx: {}, tiles, area, hud, style, at: {}, key: {}, drawn: {}, k, holo, pw0: undefined, lens: Math.round(lens * 20), tpd };
   for (const name of TEXT_TILES) {
-    const [w, h] = tileTexels(tiles[name]), ctx = new HiCtx(w, h, k);
+    const [w, h] = tileTexels(tiles[name], lens), ctx = new HiCtx(w, h, k);
     S.ctx[name] = ctx; S.tex[name] = { w: ctx.tw, h: ctx.th, data: ctx.data, wrap: false, live: true, rev: 1 };
   }
   for (const c of Object.values(S.ctx)) { c.holo = holo; c.back = backOf(hud, holo); }
-  const mw = Math.round((area.right_degrees[1] - area.right_degrees[0]) * TEXELS_PER_DEG), mh = Math.round((area.up_degrees[1] - area.up_degrees[0]) * TEXELS_PER_DEG), mc = new HiCtx(mw, mh, k);
+  const mw = Math.round((area.right_degrees[1] - area.right_degrees[0]) * tpd), mh = Math.round((area.up_degrees[1] - area.up_degrees[0]) * tpd), mc = new HiCtx(mw, mh, k);
   mc.holo = holo; mc.back = backOf(hud, holo);
   S.ctx[MARKER_TILE] = mc; S.tex[MARKER_TILE] = { w: mc.tw, h: mc.th, data: mc.data, wrap: false, live: true, rev: 1 };
   return S;
@@ -302,7 +310,7 @@ function tag(ctx, s, x, y, c, left = false) {
 export function drawMarkers(S, d, I, t) {
   const ctx = S.ctx[MARKER_TILE], A = S.area, [r0] = A.right_degrees, [, u1] = A.up_degrees, list = [];
   for (const m of d.markers) {
-    const kk = ctx.k, x = Math.round((m.right - r0) * TEXELS_PER_DEG * kk) / kk, y = Math.round((u1 - m.up) * TEXELS_PER_DEG * kk) / kk; // (a texel's step, in picture pixels)
+    const kk = ctx.k, tpd = S.tpd || TEXELS_PER_DEG, x = Math.round((m.right - r0) * tpd * kk) / kk, y = Math.round((u1 - m.up) * tpd * kk) / kk; // (a texel's step, in picture pixels)
     if (x < 2 || y < 2 || x > ctx.w - 3 || y > ctx.h - 3) continue; // (clipped to the HUD area: not drawn over a pillar)
     list.push({ ...m, x, y });
   }

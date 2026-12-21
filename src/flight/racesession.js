@@ -4,6 +4,7 @@
 // the rocks, the ground lights, the streaks and dust, and the HUD's numbers. The pilot (src/ui/pilot-race.js) and the
 // developer page both run one of these, so what's tested here is what's flown. Pure but for the clock it is given: no DOM.
 import { v3, rotate } from './world3d.js';
+import { fovOffset } from '../render/fov.js';
 import { toWorld, dirToWorld } from './craft.js';
 import { RACE, gridLead, newRace, stepRace, rank, nextGate, lapOf, gateOf, splitTo, bestOf, envOf, fmtTime, afterOn } from './race.js';
 import { pylonsNear, markersNear, obstaclesNear, nearestPoint, TRACK } from './racetrack.js';
@@ -381,10 +382,10 @@ export class RaceSession {
     const cam = { p: toWorld(sc, fr, eye), f: dirToWorld(sc, fr, f), r: dirToWorld(sc, fr, r2), u: dirToWorld(sc, fr, upv) };
     const sp = this.pose(s);
     const craft = { kind: 'speeder', fr, p: sp.p, v: v3.mul(v3.add(v3.mul(F.e1, s.vx), v3.mul(F.e2, s.vy)), 0.001), f: sp.f, r: sp.r, u: sp.u, spec: { clear: 0 }, mode: 'ground', throttle: s.thr, hull: s.hull, speedRover: 0 };
-    this.cam = cam; this.fovRad = fx.fov * D2R;
+    this.cam = cam; this.fovRad = Math.min(2.5, fx.fov * D2R + fovOffset()); // (the race's own widening, on top of the FIELD OF VIEW setting's difference from the default: 0 at the default)
     this.eyeLocal = F.local(eye);
     const hud = this.hudData(), models = this.models(hood && !cockpit, cockpit, hud), rocks = this.rocks(), lamps = this.lamps();
-    return { cam, fov: fx.fov * D2R, models, track: this.trackHand || undefined, props: this.propsHand(cam), rocks, lamps, speedCues: this.cues(cam, s, fx), craft, post: { blur: fx.blur, caK: fx.caK, vig: fx.vig, flash: fx.flash }, fx, hud };
+    return { cam, fov: this.fovRad, models, track: this.trackHand || undefined, props: this.propsHand(cam), rocks, lamps, speedCues: this.cues(cam, s, fx), craft, post: { blur: fx.blur, caK: fx.caK, vig: fx.vig, flash: fx.flash }, fx, hud };
   }
   /**
    * What the card draws of a course made from a file (trackside.js): the placings, the camera and the sun in the track's frame, the swell, the start's lights. Null until the kit's files are in

@@ -1504,11 +1504,11 @@ export function drawOptions(ctx, o) {
  */
 export const GRAPHICS_ROWS = ['preset', 'renderScale', 'aa', 'bloom', 'fog', 'shafts', 'ao', 'shadows', 'detail', 'clouds3d', 'dof', 'upscale', 'sharpen', 'motionBlur', 'camLag', 'speedFx', 'film', 'tone', 'bakedLight', 'palette', 'dither', 'fpsCap', 'renderer', 'browser', 'back'];
 /**
- * The VIDEO screen's rows (the graphics' above, with the display's: the UI's size, how the picture fills the screen,
+ * The VIDEO screen's rows (the graphics' above, with the display's: the FIELD OF VIEW, the UI's size, how the picture fills the screen,
  * the FPS counter, which came from the old general options, and the HUD's style), in order. Their ids besides graphics.js's are the
  * options' own (src/ui/pilot.js graphicsRows).
  */
-export const VIDEO_ROWS = [...GRAPHICS_ROWS.slice(0, GRAPHICS_ROWS.indexOf('renderer')), 'uiSize', 'screen', 'fps', 'hudStyle', ...GRAPHICS_ROWS.slice(GRAPHICS_ROWS.indexOf('renderer'), GRAPHICS_ROWS.indexOf('browser')), 'bench', ...GRAPHICS_ROWS.slice(GRAPHICS_ROWS.indexOf('browser'))];
+export const VIDEO_ROWS = [...GRAPHICS_ROWS.slice(0, GRAPHICS_ROWS.indexOf('renderer')), 'fov', 'uiSize', 'screen', 'fps', 'hudStyle', ...GRAPHICS_ROWS.slice(GRAPHICS_ROWS.indexOf('renderer'), GRAPHICS_ROWS.indexOf('browser')), 'bench', ...GRAPHICS_ROWS.slice(GRAPHICS_ROWS.indexOf('browser'))];
 /** The rows as shown for a HUD style: VISOR adds its own two (the compass and the radar) after HUD STYLE; any other style is VIDEO_ROWS. */
 export const videoRows = (style) => (style === 'visor' ? VIDEO_ROWS.flatMap((id) => (id === 'hudStyle' ? [id, 'visorCompass', 'visorRadar'] : [id])) : VIDEO_ROWS);
 
@@ -1542,7 +1542,7 @@ export function drawGraphics(ctx, o) {
     const yy = y0 + k * ROW, box = [x + 4, yy - 2, rw, ROW], on = i === sel;
     box.id = id;
     // a faint line under the preset, between the settings it sets and the matters of taste, and above what draws
-    if (k > 0 && (id === 'renderScale' || id === 'upscale' || id === 'renderer' || id === 'uiSize')) rect(ctx, DIM, x + 6, yy - 2, rw - 4, 1, 0.3);
+    if (k > 0 && (id === 'renderScale' || id === 'upscale' || id === 'renderer' || id === 'fov')) rect(ctx, DIM, x + 6, yy - 2, rw - 4, 1, 0.3);
     if (on) { rect(ctx, [36, 70, 58], ...box, 0.9); ptrOffer(box, [textBox(r.label, x + 10, yy)], bnd); }
     text(ctx, r.label, x + 10, yy, on ? WHITE : id === 'browser' ? DIM : GREEN);
     if (r.value != null) { const s = String(r.value); text(ctx, s, x + 4 + rw - 6 - textWidth(s), yy, on || id === 'preset' ? WHITE : AMBER); if (on) ptrOffer(box, [textBox(r.label, x + 10, yy), textBox(s, x + 4 + rw - 6 - textWidth(s), yy)], bnd); }

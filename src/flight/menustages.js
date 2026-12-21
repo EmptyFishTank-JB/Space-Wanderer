@@ -15,7 +15,7 @@ import { spireTrafficAt } from './spiretraffic.js';
 import { hasFauna, faunaNear, faunaStep, faunaPop, faunaRng } from './fauna.js';
 import { MW1_SEED } from '../space/world.js';
 import { mavisAt } from '../space/authored.js';
-import { FOCAL } from '../render/celestial.js';
+import { FOCAL_REF as FOCAL } from '../render/celestial.js'; // (the menus are drawn at the reference lens, not the FIELD OF VIEW setting)
 import { rotate } from './world3d.js';
 import { NEW_STAGES } from './menustages2.js';
 import { NEW_STAGES3 } from './menustages3.js';

@@ -1,7 +1,7 @@
 // Planetary surfaces: skies, horizons, parallax ridges, ground clutter and
 // EVA features. Used by the descent/landed hull camera and the helmet cam.
 import { W, H, hex, mix, mul, css, rect, px, glow, hash, strHash, noise1, clamp01, line, disc, GRAIN } from './gfx.js';
-import { drawStarfield, drawStar, drawBody, FOCAL } from './celestial.js';
+import { drawStarfield, drawStar, drawBody, FOCAL } from './celestial.js'; // (live: the walk view's, or the hull cameras' at the reference lens: exterior.js)
 
 const GROUND = {
   rocky: [128, 116, 100], metal_rich: [92, 66, 54], high_metal: [124, 106, 92], icy: [196, 210, 224],

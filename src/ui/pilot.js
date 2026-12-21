@@ -39,7 +39,8 @@ import { FILL_ROW, JOIN_ROW, SMOOTH_ROW, nextSmoothing, smoothingLabel, stepFill
 import { cleanMapMode, showOn, setShowKey, mapModeRows, mapModeRowState, chooseModeRow, modeColor, modeHides, modeFiltering, modeAppliesToRoute, modeSummary, modeLabel, isValueRow, backfillVisited, VIEW_RADIUS_ROWS } from '../flight/mapmode.js';
 import { inhabited, stationIn, baseIn, mw1Start, MW1_REGIONS } from '../space/ports.js';
 import { SIZE_ROW, POP_ROW, sizeOf as sysSizeOf, stepSize, sizeAt, sizeFrac, sizeText, popScaleOf, stepPopScale, popScaleAt, popScaleFrac, popScaleText, MAP_FAR_MW, BUDGET, DEFAULT_YAW, DEFAULT_PITCH, mapView as galView, microTier, starAlpha, stemRadiusOf, stepStemRadius, stemRadiusAt, stemRadiusFrac, stemRadiusText, markRadiusOf, stepMarkRadius, markRadiusFrac, markRadiusText, markerOf, nextMarker, MARKERS, starField, labelAlpha, macroAlpha, clampFocus, focusFor, flyPlan, flyAt, farFrom, landmarks, smoothstep, exemptIds, GAL_VIEWS, GLINT, galViewOf, namesOf, bubblesOf, pickAt } from '../flight/galview.js';
-import { drawHyperspace, makeCanvas, zoomBlur } from '../render/celestial.js';
+import { drawHyperspace, makeCanvas, zoomBlur, setLens } from '../render/celestial.js';
+import { fovRad, fovText, stepFov, fovIsDefault } from '../render/fov.js';
 import { FlightAudio } from '../audio/flightsound.js';
 import { dockingStep } from '../flight/autopilot.js';
 import { pad, BTN, REPEAT_DELAY, REPEAT_EVERY } from './gamepad.js';
@@ -90,7 +91,7 @@ import { drawRoverCab, roverStatus, ROVER_EYE, ROVER_REAR_LENS, ROVER_UTILITIES,
 import { BEETLE_SCALE } from '../flight/beetle-scale.js';
 import { btOf } from '../flight/roverbody.js';
 import { newRoverScreens, drawRoverScreens, roverScreensDue } from '../flight/roverscreens.js';
-import { glassData, drawGlassHud } from '../flight/glasshud.js';
+import { glassData, drawGlassHud, lensK, lensStep } from '../flight/glasshud.js';
 import { hudColor } from '../vehicles/beetle-hud-layout.js';
 import { roverWalkOps } from './pilot-rover-walk.js';
 import { beetleOn } from '../vehicles/trailglass-draw.js';
@@ -901,6 +902,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (id === 'preset') stepPreset(d);
       else if (id === 'back') flying = backTo();
       else if (id === 'bench') benchStart();
+      else if (id === 'fov') stepFov(d);
       else if (id === 'uiSize') setUiSize(uiSize() + d * UI_STEP);
       else if (id === 'screen') setScreenFit(SCREEN_FITS[(SCREEN_FITS.indexOf(screenFit()) + d + SCREEN_FITS.length) % SCREEN_FITS.length]);
       else if (id === 'fps') setFpsShown(!fpsShown());
@@ -946,6 +948,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     rows.renderer.note = rendererNote(gfx('renderer'), gfxLive.renderer) + (gfxLive.renderer.path === 'gpu' && angleBackendOf(gfxLive.renderer.gpu) ? ` · ${angleBackendOf(gfxLive.renderer.gpu).toUpperCase()}` : ''); // (the ANGLE backend the card runs on: D3D11, OPENGL...)
     // the display's rows, from the old general options (the UI's size, how the picture fills the screen, the FPS counter)
     const sf = SCREEN_FIT_NAMES[screenFit()];
+    rows.fov = { label: 'FIELD OF VIEW', value: fovText(), note: fovIsDefault() ? 'HOW WIDE THE 3D VIEWS SEE: 60 TO 110 DEGREES. THE GAME\'S OWN IS 71.6' : 'HOW WIDE THE 3D VIEWS SEE: 60 TO 110, STEPS OF 5. THE GAME\'S OWN IS 71.6' };
     rows.uiSize = { label: 'UI SIZE', value: `${Math.round(uiSize() * 100)}%`, note: Math.abs(uiSizeShown() - uiSize()) > 0.02 ? `THIS SCREEN DRAWS IT AT ${Math.round(uiSizeShown() * 100)}% (WHOLE PIXELS)` : 'HOW BIG THE MENUS, THE HUD AND THE PANELS ARE' };
     rows.screen = { label: 'SCREEN', value: sf, note: sf === 'FILL SCREEN' ? 'THE WHOLE SCREEN, THE PICTURE STRETCHED TO IT' : sf === 'PIXEL PERFECT' ? 'EVERY PIXEL THE SAME SIZE, BLACK BARS ROUND IT' : 'AS BIG AS FITS, ITS SHAPE KEPT' };
     rows.fps = { label: 'FPS COUNTER', value: fpsShown() ? 'ON' : 'OFF', note: 'FRAMES A SECOND, AT THE TOP OF THE SCREEN' };
@@ -4026,9 +4029,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** The Beetle's windshield readouts, drawn from the rover's numbers (src/flight/roverscreens.js): its live textures, the model draws them on the glass where the layout puts them. */
   function roverScreens(c) {
     // (the cab HUD's placement and the render scale make its textures: made again when either changes; the finer the picture, the finer the font and the gauges: src/flight/hudfont.js)
-    const hs = (() => { const v = gfx('renderScale') === 'auto' ? gfxLive.scale : gfx('renderScale'); return v >= 3 ? 3 : v >= 2 ? 2 : v >= 1.5 ? 1.5 : 1; })(), holo = cabHud() === 'hologram', cfg = `${hs}|${holo}`;
+    const hs = (() => { const v = gfx('renderScale') === 'auto' ? gfxLive.scale : gfx('renderScale'); return v >= 3 ? 3 : v >= 2 ? 2 : v >= 1.5 ? 1.5 : 1; })(), holo = cabHud() === 'hologram', lens = lensK(fovRad()), cfg = `${hs}|${holo}|${lensStep(fovRad())}`; // (and the FIELD OF VIEW: a texel to a picture pixel at its lens)
     if (session.roverScreens && session.roverScreens.cfg !== cfg) session.roverScreens = null;
-    const S = session.roverScreens || (session.roverScreens = Object.assign(newRoverScreens(beetleModel() && beetleModel().layout, hudStyle(), { scale: hs, holo }), { cfg }));
+    const S = session.roverScreens || (session.roverScreens = Object.assign(newRoverScreens(beetleModel() && beetleModel().layout, hudStyle(), { scale: hs, holo, lens }), { cfg }));
     // (the six tiles at 10 Hz: the aft camera's picture is read back only when they are due)
     if (roverScreensDue(S, session.t)) {
       let rear = null;
@@ -6223,6 +6226,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         // (the cab round the view: the helmet's visor, the rover's cab, the struts and dash: the card draws them inside the frame where it can (src/flight/gpu-last.js, GPU stage 5g: `cabin` is the drawing, run on a recorder there), else on the canvas after it, as before)
         const cab = c.kind === 'suit' ? (c.inRover ? null : { key: 'visor', draw: visor }) : rear && btCab ? null : rear ? { draw: (x) => drawRoverCab(x, rear, c, roverLift(c), promptOf('rover.utility', 'M'), waveScan(c), session.t) } : !outer && !(c.kind === 'ship' && typeOf(c.type).cockpit) ? { key: `frame:${c.kind}`, draw: (x) => cockpitFrame(x, c.kind) } : null; // (a shipyard ship's cockpit is drawn in 3D, in the scene)
         renderer.cabinDrawn = false;
+        setLens(view === 'free' && session.fcam && session.fcam.fov ? session.fcam.fov : fovRad()); // (this frame's lens, before anything projects (the glass HUD's boresight): the FIELD OF VIEW setting, or the free camera's zoom)
         session.cabGlass = btCab && glassHudOn(btCab, session.roverScreens) ? hudOpts(c, cam) : null; // (the rover's HUD on the glass: its options, once for the frame; the screen HUD below stays off)
         { const ro = renderOpts(c, cam, models(outer || btCab ? null : c, cam.p, btCab || !!(c.kind === 'suit' && c.inRover))); ro.cabin = cab; if (view === 'free' && session.fcam && session.fcam.fov) ro.fov = session.fcam.fov; /* (the free camera's lens) */ spaceView(ctx, ro.post.frame ? { ...ro, post: { ...ro.post, quant: frameQuant(), fx: frameState.fx } } : ro); } // (the jump's ways in and out with it; the palette and, where the app asked (frameState.fx), the picture's own effects on the card with the one GPU frame)
         if (cab && !renderer.cabinDrawn) cab.draw(ctx);

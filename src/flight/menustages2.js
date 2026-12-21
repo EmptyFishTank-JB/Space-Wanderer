@@ -7,7 +7,7 @@
 import { systemScene, v3, stationFrame, fromStation, PADS, STATION, rotate, atLatLon } from './world3d.js';
 import { liftModels } from './bays.js';
 import { MW1_SEED } from '../space/world.js';
-import { FOCAL } from '../render/celestial.js';
+import { FOCAL_REF as FOCAL } from '../render/celestial.js'; // (the menus are drawn at the reference lens, not the FIELD OF VIEW setting)
 import { hash } from '../render/gfx.js';
 import { CLASSES } from './traffic.js';
 import { aimed, placed, rayAt, driftOf, solScene, ortho } from './menustages.js';

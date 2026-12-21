@@ -5,7 +5,7 @@
 // triangles into the 320×180 framebuffer with a depth buffer; the sky (or the
 // ground) drawn behind it shows wherever there is no ship.
 import { W as W0, H as H0, mix, mul, css } from './gfx.js';
-import { FOCAL as FOCAL0 } from './celestial.js';
+import { FOCAL_REF as FOCAL0 } from './celestial.js'; // (the hull cameras' pictures keep the reference lens)
 import { hullParts, station, profile, partY, moduleExtent, windowQuads, insideHull } from '../ship3d/geometry.js';
 
 let MODEL = null;
@@ -189,7 +189,7 @@ export function camAngles(cam) {
 export function renderShip(ctx, cam, o = {}) {
   const M = MODEL;
   if (!M) return [];
-  const s = o.scale > 0 ? o.scale : 1, W = Math.round(W0 * s), H = Math.round(H0 * s), FOCAL = FOCAL0 * s;
+  const s = o.scale > 0 ? o.scale : 1, W = Math.round(W0 * s), H = Math.round(H0 * s), FOCAL = (o.focal0 > 0 ? o.focal0 : FOCAL0) * s; // (o.focal0: the walk view's own lens, the FIELD OF VIEW setting's)
   if (!img || img.width !== W || img.height !== H) { img = new ImageData(W, H); layer = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W, H) : Object.assign(document.createElement('canvas'), { width: W, height: H }); }
   const px = img.data;
   px.fill(0);

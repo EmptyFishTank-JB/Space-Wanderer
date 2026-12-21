@@ -130,11 +130,11 @@ test('the old general options\' rows: UI SIZE, SCREEN and FPS COUNTER went to VI
   for (const moved of ['uiSize', 'screen', 'fps']) { assert.ok(!game.includes(moved), `${moved} left GAME`); assert.equal(VIDEO_ROWS.filter((id) => id === moved).length, 1, `${moved} is on VIDEO`); }
   assert.deepEqual(game, ['buttons', 'invertWalk', 'invertFly', 'invertFlyX', 'invertLookX', 'invertLookY', 'reticle', 'invertChaseX', 'invertChaseY', 'raceMap', 'raceDifficulty', 'rumble', 'triggerRumble', 'testRumble', 'version', 'back']); // (raceMap: the speeder's minimap, 2D, 3D or AUTO; raceDifficulty: the rivals' skill, EASY, NORMAL or HARD; rumble, triggerRumble, testRumble: the controller's rumble settings, src/ui/haptics.js)
   // VIDEO: the graphics' own rows, the display's three before the renderer rows, the preset first and back last
-  assert.equal(VIDEO_ROWS.length, GRAPHICS_ROWS.length + 5); // (+5: the HUD STYLE row joined the display's rows; and RUN BENCHMARK (src/bench/) sits before the note row)
+  assert.equal(VIDEO_ROWS.length, GRAPHICS_ROWS.length + 6); // (+6: the HUD STYLE row joined the display's rows; and RUN BENCHMARK (src/bench/) sits before the note row; and FIELD OF VIEW (src/render/fov.js) opens the display's rows)
   assert.equal(VIDEO_ROWS[0], 'preset'); assert.equal(VIDEO_ROWS[VIDEO_ROWS.length - 1], 'back');
   const i = VIDEO_ROWS.indexOf('uiSize');
   assert.deepEqual(VIDEO_ROWS.slice(i, i + 5), ['uiSize', 'screen', 'fps', 'hudStyle', 'renderer']); // (hudStyle: the HUD STYLE row, after the FPS counter)
-  assert.deepEqual(VIDEO_ROWS.filter((id) => !['uiSize', 'screen', 'fps', 'hudStyle', 'bench'].includes(id)), GRAPHICS_ROWS); // (hudStyle is the display's too; 'bench' is the in-game benchmark's row, src/bench/)
+  assert.deepEqual(VIDEO_ROWS.filter((id) => !['fov', 'uiSize', 'screen', 'fps', 'hudStyle', 'bench'].includes(id)), GRAPHICS_ROWS); // ('fov': the FIELD OF VIEW row, the display's too) // (hudStyle is the display's too; 'bench' is the in-game benchmark's row, src/bench/)
 });
 
 test('the screens draw on their own rows: GAME (default), AUDIO\'s sliders, VIDEO\'s list with its own title', () => {

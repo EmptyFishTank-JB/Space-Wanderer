@@ -4,8 +4,10 @@
 // a `hud_area` it gives replaces the default box (axis by axis), and a tile only layout.json knows is drawn with the plain text drawing's blank. So the Blender
 // update drops in with no code change. Pure: no DOM.
 
-/** Texels to a meter at 1 m: the picture is 320 px across 71.6 degrees (celestial.js FOCAL), so a tile `width_at_1m` wide is that many x 222 px, and a texel is a pixel. */
+/** Texels to a meter at 1 m at the default lens: the picture is 320 px across 71.6 degrees (celestial.js FOCAL_REF), so a tile `width_at_1m` wide is that many x 222 px, and a texel is a pixel. */
 export const TEXELS_PER_M1 = 222;
+/** The same at a lens: k is the lens's focal length over the default's (celestial.js FOCAL / FOCAL_REF; 1 at 71.6 degrees). A narrower lens shows a tile larger, so it takes more texels to stay a pixel to a texel; a wider one fewer. */
+export const texelsPerM1 = (k = 1) => TEXELS_PER_M1 * (k > 0 ? k : 1);
 
 /** The default tiles, sized so the game's 3 x 5 pixel font is a pixel to a texel (the least it reads at): the heading tape 79 x 14, the text blocks of 14 to 23 characters. */
 export const DEFAULT_TILES = {
@@ -35,8 +37,9 @@ export function hudArea(layout) {
   return { right_degrees: range(g.right_degrees, DEFAULT_HUD_AREA.right_degrees), up_degrees: range(g.up_degrees, DEFAULT_HUD_AREA.up_degrees) };
 }
 /** A tile's texels (w x h) for the tiles the first handover did not have: a texel to a picture pixel (at least 8 x 8). */
-export function tileTexels(t) {
-  return [Math.max(8, Math.round((t.width_at_1m || 0.1) * TEXELS_PER_M1)), Math.max(8, Math.round((t.height_at_1m || 0.05) * TEXELS_PER_M1))];
+export function tileTexels(t, k = 1) {
+  const tp = texelsPerM1(k);
+  return [Math.max(8, Math.round((t.width_at_1m || 0.1) * tp)), Math.max(8, Math.round((t.height_at_1m || 0.05) * tp))];
 }
 /** The HUD's color: the layout's `readouts.hud_color` ('#rrggbb' or [r, g, b]) or the style's (amber for the classic HUD and the console, the others' own ink). */
 export function hudColor(layout, style = 'classic') {
