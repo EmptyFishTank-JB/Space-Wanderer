@@ -74,7 +74,8 @@ test('a wheel\'s polygons carry its center for the card\'s spin and steer; a mov
 });
 test('the windshield readouts lie on the glass where the layout puts them, by angle from the driver\'s eye', () => {
   const m = beetleModel(), glass = beetlePolys({ level: 'near', glass: true }).filter((p) => p.part === 'cab_glass'), tiles = readoutTiles(m, glass);
-  assert.deepEqual(Object.keys(tiles).sort(), ['aft_camera', 'map', 'pips_speed_hull', 'ship', 'waves', 'wheels']);
+  // (the glass HUD's six new tiles have default places now, src/vehicles/beetle-hud-layout.js: the layout's six plus them)
+  assert.deepEqual(Object.keys(tiles).sort(), ['aft_camera', 'attitude', 'comms', 'heading', 'map', 'nav', 'pips_speed_hull', 'prompts', 'ship', 'status', 'waves', 'wheels']);
   const eye = m.layout.readouts.seen_from;
   for (const [name, t] of Object.entries(tiles)) {
     const d = [t.center[0] - eye[0], t.center[1] - eye[1], t.center[2] - eye[2]];

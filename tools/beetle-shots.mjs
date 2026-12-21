@@ -74,7 +74,8 @@ const scene = (q) => p.evaluate(async ([q, BODY]) => {
     pl.session.t += q.dt || 0;
     return { walk: e.inRover, p: e.p.map((x) => +x.toFixed(6)) };
   }
-  if (q.seat) { if (pl.session.fcam) pl.leaveFreeCam(); pl.dev.flying = 'rover'; pl.session.views.rover = q.seat; pl.session.look = q.head ? { on: true, yaw: q.head[0], pitch: q.head[1], roll: 0 } : null; pl.session.t += q.dt || 0; return { seat: q.seat, frameOn: pl.dev.frameOn(), on: pl.dev.beetleOn() }; }
+  if (q.seat) { if (pl.session.fcam) pl.leaveFreeCam(); pl.dev.flying = 'rover'; pl.session.views.rover = q.seat; pl.session.look = q.head ? { on: true, yaw: q.head[0], pitch: q.head[1], roll: 0 } : null; pl.session.t += q.dt || 0;
+    return { seat: q.seat, frameOn: pl.dev.frameOn(), on: pl.dev.beetleOn() }; }
   const n = W.v3.norm(r.p), m = (a) => W.v3.add(r.p, W.v3.mul(W.v3.add(W.v3.add(W.v3.mul(r.f, a[0]), W.v3.mul(r.r, a[1])), W.v3.mul(n, a[2])), 0.001));
   const P = m(q.cam), at = m(q.look || [0, 0, 1.6]);
   const look = W.v3.norm(W.v3.sub(at, P)), rr = W.v3.norm(W.v3.cross(look, n)), uu = W.v3.cross(rr, look), fc = pl.session.fcam;
@@ -100,6 +101,13 @@ const SHOTS = {
   'cockpit-down': { seat: 'cockpit', head: [0, 0.55] },
   'cockpit-left': { seat: 'cockpit', head: [0.9, 0.25] },
   'cockpit-right': { seat: 'cockpit', head: [-0.9, 0.25] },
+  // the glass HUD (docs/vehicles/beetle/glass-hud/): day and night, ahead, looking left, with a waypoint set
+  'glass-day-ahead': { seat: 'cockpit' },
+  'glass-night-ahead': { seat: 'cockpit', sun: -0.95, fresh: true },
+  'glass-day-left': { seat: 'cockpit', head: [0.9, 0.12] },
+  'glass-night-left': { seat: 'cockpit', head: [0.9, 0.12], sun: -0.95, fresh: true },
+  'glass-day-waypoint': { seat: 'cockpit', wp: 160, wpSide: 22 },
+  'glass-night-waypoint': { seat: 'cockpit', sun: -0.95, fresh: true, wp: 160, wpSide: 22 },
   'chase-day': { cam: [-18.5, 0, 6.5], look: [3, 0, 1.6] },
   'three-quarter': { cam: [11, 8, 3.6], look: [-0.4, 0, 1.7] },
   'side-doors-open': { cam: [0.9, -7.5, 2.6], look: [0.6, 0, 1.9], lock: { phase: 'open', side: 'port', kneel: 1, door: { port: 1 }, steps: { port: 1 }, pressure: 0 } },
@@ -116,7 +124,18 @@ try {
     console.log(name, JSON.stringify(r));
     await p.waitForTimeout(MEASURE ? 6000 : 3500);
     // (the world turns while the passes settle: put the rover where the sun is right, now, and take the picture soon after)
-    if (!q.walk && !q.suit && !MEASURE) { await scene({ ...q, fresh: true }); await p.waitForTimeout(1500); }
+    if (!q.walk && !q.suit && !MEASURE && q.wp == null) { await scene({ ...q, fresh: true }); await p.waitForTimeout(1500); }
+    if (q.wp != null) {
+      // a waypoint `q.wp` m ahead (and `q.wpSide` m to starboard) of the rover, made the target (the glass HUD's diamond, bearing and nav tile): dropped now, as the world turns while the passes settle
+      console.log('waypoint', JSON.stringify(await p.evaluate(async ([q, BODY]) => {
+        const W = await import('/src/flight/world3d.js'), G = await import('/src/flight/geo.js'), pl = window.__pilot, body = pl.session.scene.byId[BODY], o = pl.wp.opts(), cw = o.craftWorld;
+        const P = W.v3.add(cw, W.v3.mul(W.v3.add(W.v3.mul(o.nose.f, q.wp), W.v3.mul(o.nose.r, q.wpSide || 0)), 0.001)), ll = G.latLonOf(body, P);
+        for (const m of pl.wp.marks().list.slice()) pl.wp.clear(m.id); // (marks within 50 m of a new one merge into it: start clean)
+        const m = pl.wp.drop(body.id, ll.lat, ll.lon, 'CAMP ONE');
+        return m ? { id: m.id } : null;
+      }, [q, BODY])));
+      await p.waitForTimeout(1500);
+    }
     const file = path.join(OUT, `${CLASSIC ? 'classic-' : ''}${name}.png`);
     await p.screenshot({ path: file });
     console.log(path.relative(ROOT, file));

@@ -1288,3 +1288,12 @@ Their buttons are on the Controls screen already where noted; pressing them says
 ## World generator: plates (round 2 done)
 - Done: plates and boundary types (src/flight/terrain.js, lazy per-face cube map), plate-driven heights and tectonic seas, climate and biome map (celestial.js plateTexture), near-ground biome at the ground's own height (ground.js), before/after maps in docs/worlds/ (tools/world-maps.mjs, `--legacy` for before), in-game shots there (surface-*.png). Authored worlds (Sol, Mavis, Damian) keep the old generator; Tamsin gets plates since 2026-12-20 (README "Tamsin's ground and its coast").
 - Weak: continents are still few and large; rivers and lakes are not tectonic; the near ground's biome uses the 384 x 192 map's rain, so it is coarse; no orbit shot tool; icy and barren worlds only have the dichotomy and maria.
+
+## Beetle glass HUD
+- Done: the HUD on the windshield in the cockpit view (`docs/vehicles/beetle/glass-hud/`), defaults in `src/vehicles/beetle-hud-layout.js`, `layout.json` overrides.
+- [ ] When the Blender session's layout arrives (`heading`, `nav`, `attitude`, `comms`, `prompts`, `status`, `hud_area`, `hud_color`): look at the pictures again (`node tools/beetle-shots.mjs --body p1 --out docs/vehicles/beetle/glass-hud --only glass-day-ahead,glass-night-ahead,glass-day-left,glass-night-left,glass-day-waypoint,glass-night-waypoint`); read `mate_eye`'s box, the glass tint and the combiner strip; keep clear of the pillars it lists.
+- [ ] The `cab_glass` mesh has gaps in front of the driver (no triangles to hit): the tiles use a 0.9 m plane and the marker sheet a fit; ask for the smooth subdivided inner surface the brief names.
+- [ ] The aft camera's tile still reads a 2D canvas back (now 10 Hz): a render-to-texture of the rear camera on the card would remove the last readback (with the rover frame-rate job).
+- [ ] The markers' sheet is not shown for a second observer (`mate_eye`); the passenger's side readouts are not built.
+- [ ] Waypoints: `markPos` puts a waypoint at the world's radius, not on the ground (a kilometer off in a basin); the beacon in the world floats there.
+

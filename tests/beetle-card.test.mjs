@@ -88,16 +88,19 @@ test('?beetle=classic gives the hand-coded rover back', () => {
 });
 test('the windshield readouts are live textures the card sends again when they change', () => {
   const S = newRoverScreens();
-  assert.deepEqual(Object.keys(S.tex).sort(), Object.keys(TILE_SIZE).sort());
-  const revs = Object.values(S.tex).map((t) => t.rev);
+  // (the glass HUD's tiles and marker sheet are among the textures now: the first six are TILE_SIZE's)
+  assert.deepEqual(Object.keys(S.tex).filter((k) => k in TILE_SIZE).sort(), Object.keys(TILE_SIZE).sort());
+  const six = Object.keys(TILE_SIZE), revs = six.map((k) => S.tex[k].rev);
   drawRoverScreens(S, { speed: 12, top: 25, hull: 0.8, pips: [4, 4, 4], steer: 0.2, travel: [0, 0, 0, 0, 0, 0], scan: [{ a: 0.5, k: 0.6, c: [255, 120, 90] }], lift: { distance: 211, bearing: -30 }, rear: null, t: 1 });
-  Object.values(S.tex).forEach((t, i) => assert.equal(t.rev, revs[i] + 1));
+  six.forEach((k, i) => assert.equal(S.tex[k].rev, revs[i] + 1)); // (the six, as the glass HUD's tiles are drawn by their own pass)
   assert.ok(S.tex.pips_speed_hull.data.some((v) => v !== S.tex.map.data[0]), 'something drawn');
   const lit = (tex) => tex.data.filter((v) => (v & 0xffffff) !== (S.tex[tex === S.tex.map ? 'map' : 'ship'].data[0] & 0xffffff)).length;
   assert.ok(lit(S.tex.map) > 10 && lit(S.tex.ship) > 10);
   // the quads where the layout puts them, with their textures
   return import('../src/vehicles/trailglass-draw.js').then(({ readoutPolys }) => {
     const q = readoutPolys(S);
-    assert.equal(q.length, 6); assert.ok(q.every((p) => p.tex && p.tag === 'screen' && p.uv.length === 4 && p.pts.length === 4));
+    // (the six tiles' quads; the glass HUD's own are more: glass-hud.test.mjs)
+    const six6 = q.filter((p) => six.some((k) => p.part === `readout_${k}`));
+    assert.equal(six6.length, 6); assert.ok(six6.every((p) => p.tex && p.tag === 'screen' && p.uv.length === 4 && p.pts.length === 4));
   });
 });
