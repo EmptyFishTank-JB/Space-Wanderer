@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as M from '../src/flight/models.js';
-import { ModelStore, planScene, modelInstance, packInstance, instAt, TAG, FLAG } from '../src/flight/gpu-models.js';
+import { ModelStore, planScene, modelInstance, packInstance, instAt, TAG, FLAG, setBeetleXf } from '../src/flight/gpu-models.js'; // (setBeetleXf: the dynamic-stream test below turns the card's posing off)
 import { loadBeetle, restState, BEETLE } from '../src/vehicles/trailglass.js';
 import { beetleMeshOf, setBeetleClassic, lodOf, resetBeetleLods, LOD_PX, eyeInCab } from '../src/vehicles/trailglass-draw.js';
 import { btOf } from '../src/flight/roverbody.js';
@@ -50,6 +50,7 @@ test('the eye in the cab: no glass pane in the way, and the eye\'s place reads a
   assert.ok(eyeInCab(BEETLE.eye) && !eyeInCab([10, 0, 2]));
 });
 test('doors, steps and wheels away from rest are posed into the dynamic stream; the static draw leaves their groups out', () => {
+  setBeetleXf(false); // (this test is of the processor's own posing, ?btxf=0; the card's posing, the default, is tested in tests/rover-drive-perf.test.mjs)
   const c = { wheelSteer: 0, speedRover: 0, lights: true, lock: newLock(), wheelTravel: [0, 0, 0, 0, 0, 0] };
   const rest = scene(rover(c), cam(6, 2.5));
   assert.equal(rest.dyn.length, 0, 'at rest nothing is dynamic');
@@ -63,7 +64,9 @@ test('doors, steps and wheels away from rest are posed into the dynamic stream; 
   assert.ok(open.draws.some((d) => open.inst[instAt(d.first) + 8] !== 0 || true));
   const near = open.draws.find((d) => d.entry.id.startsWith('bt:near')), excl = open.inst[instAt(near.first) + 4 * 8 + 2];
   assert.ok(excl > 0, 'the moved groups are masked out of the static draw');
-  assert.ok(open.dyn.every((d) => d.p.grp === undefined), 'a posed polygon is not in a group');
+  // (a posed part is now { xf: { p (its rest polygon), A (the map that poses it) } }, bakeDynamic writes it with no group: so only a polygon of the old shape is checked here; tests/rover-drive-perf.test.mjs checks the new)
+  assert.ok(open.dyn.every((d) => d.xf || d.p.grp === undefined), 'a posed polygon is not in a group');
+  setBeetleXf(true);
 });
 test('the lamps are lit by the mask on the instance; a tail lamp has two levels', () => {
   const c = { wheelSteer: 0, speedRover: 0, lights: true };

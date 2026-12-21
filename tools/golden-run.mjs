@@ -9,6 +9,8 @@
 //     --json file          the run's numbers as JSON (default <out>/numbers-<renderer>.json when --shots or --report is given)
 //     --step name          the one step (the steps before it are played first, unrecorded: each needs the state the one before leaves)
 //     --shortcut           (developing a later step) replace the first four steps (gravitational cruise to landed) with a placement on the ground; never for a report
+//     --profile out.cpuprofile   (with --step) a V8 sampling profile (CDP, 0.5 ms) of that step only; rank it with `node tools/profile-summary.mjs out.cpuprofile --frame-only --game`
+//     --inspect "expr"   (with --step) after that step, print JSON of the page expression (e.g. "window.__pilot.dev.stats().gpuSea") a few times, a second apart
 //     --report             write <out>/README.md's tables (numbers.json is merged from the renderers run so far)
 //
 // What is scripted and what is not: the ship starts in gravitational cruise over Earth (the system's arrival puts it in gravitational cruise; the start is set up 30,000 km above the
@@ -26,6 +28,8 @@ import { STEPS, GOLDEN_WORLD, planFor, stepById, frameStats, distanceM, offsetLa
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, flag = (n) => args.includes(n);
 const RENDERER = opt('--renderer', 'gpu'), SHOTS = flag('--shots'), ONLY = opt('--step', ''), VP = opt('--viewport', '640x360').split('x').map(Number), OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'golden')));
+const PROFILE = opt('--profile', ''), INSPECT = opt('--inspect', '');
+if (PROFILE && !ONLY) { console.log('--profile needs --step <name> (it profiles that one step)'); process.exit(2); }
 const SHORTCUT = flag('--shortcut'), JSON_OUT = opt('--json', ''), KEEP_GOING = flag('--keep-going'), VERBOSE = flag('--verbose');
 if (!['gpu', 'software'].includes(RENDERER)) { console.log('--renderer gpu|software'); process.exit(2); }
 if (ONLY && !stepById(ONLY)) { console.log(`unknown step ${ONLY}; steps: ${STEPS.map((s) => s.id).join(', ')}`); process.exit(2); }
@@ -41,10 +45,24 @@ await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
 const browser = await chromium.launch(realGpu() ? launchOptions(true) : { args: ['--use-gl=swiftshader', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const ctx = await browser.newContext({ viewport: { width: VP[0], height: VP[1] } });
 await ctx.addInitScript(() => { try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); } catch { /* fine */ } });
+// The frame's JS-side time (what transfers to a real card): every requestAnimationFrame callback is timed, minus the calls that make the page wait for the card (SwiftShader draws
+// inside them, a real card does not): drawImage of the card's canvas, getError, finish, readPixels, ... (the same set tools/scene-perf.mjs leaves out). Kept as window.__gold.js.
+await ctx.addInitScript(() => {
+  window.__wait = 0; window.__js = []; window.__fall = [];
+  const wrap = (proto, name) => { const f = proto && proto[name]; if (!f) return; proto[name] = function (...a) { const t = performance.now(); try { return f.apply(this, a); } finally { window.__wait += performance.now() - t; } }; };
+  wrap(CanvasRenderingContext2D.prototype, 'drawImage'); wrap(CanvasRenderingContext2D.prototype, 'getImageData');
+  if (typeof OffscreenCanvasRenderingContext2D !== 'undefined') { wrap(OffscreenCanvasRenderingContext2D.prototype, 'drawImage'); wrap(OffscreenCanvasRenderingContext2D.prototype, 'getImageData'); }
+  for (const P of [typeof WebGL2RenderingContext !== 'undefined' && WebGL2RenderingContext.prototype, typeof WebGLRenderingContext !== 'undefined' && WebGLRenderingContext.prototype]) for (const n of ['readPixels', 'finish', 'getError', 'getSyncParameter', 'clientWaitSync']) wrap(P, n);
+  const raf = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (cb) => raf((ts) => { const t0 = performance.now(), w0 = window.__wait; try { cb(ts); } finally { try { const st = window.__pilot && window.__pilot.dev && window.__pilot.dev.stats && window.__pilot.dev.stats(); const gf = st && st.gpuFrame; window.__fall.push(st ? `${window.__pilot.dev.frameOn() ? '' : 'frameOff '}${st.gpuSea && st.gpuSea.ok ? '' : 'sea:' + ((st.gpuSea && st.gpuSea.reason) || 'none') + ' '}${st.gpuGround && st.gpuGround.ok ? '' : 'ground:' + ((st.gpuGround && st.gpuGround.reason) || 'none') + ' '}${gf && gf.readPixels ? 'readPixels:' + gf.readPixels : ''}`.trim() : '') } catch (e) { window.__fall.push('?'); } window.__js.push(Math.max(0, performance.now() - t0 - (window.__wait - w0))); if (window.__js.length > 200000) window.__js.splice(0, 100000); } });
+});
 const p = await ctx.newPage();
 const pageErrors = [];
+// The page's main-thread CPU time (CDP Performance.ThreadTime: the thread's own run time, not the wall time it waited or was preempted for): on a machine whose cores the software card (SwiftShader) shares, wall times of the JS are inflated by it, this is not.
+let perfCdp = null;
+const threadMs = async () => { try { perfCdp ??= await ctx.newCDPSession(p); if (!perfCdp.on_) { await perfCdp.send('Performance.enable'); perfCdp.on_ = true; } const { metrics } = await perfCdp.send('Performance.getMetrics'); const m = metrics.find((x) => x.name === 'ThreadTime'); return m ? m.value * 1000 : 0; } catch { return 0; } };
 p.on('pageerror', (e) => { pageErrors.push(e.message); console.log('page error:', e.message); });
-p.on('console', (m) => { if (m.type() === 'error') console.log('console error:', m.text().slice(0, 200)); });
+p.on('console', (m) => { if (m.type() === 'error') console.log('console error:', m.text().slice(0, 200)); else if (VERBOSE && m.type() === 'warning') console.log('console warning:', m.text().slice(0, 300)); });
 p.on('response', (r) => { if (r.status() >= 400) console.log('http', r.status(), r.url().replace(/^http:\/\/127.0.0.1:\d+/, '')); });
 
 const shotDir = path.join(OUT, RENDERER);
@@ -355,6 +373,7 @@ const STEP_BODIES = {
     await tapKey('Enter');
     const ok = await until(async () => { const s = await snap(); return s.rover && s.flying === 'rover'; }, 20000);
     await sleep(1500);
+    await until(async () => { const x = await snap(); return !x.rv || x.rv.aglM < 3; }, 15000, 250); // (the lift sets it down over some game seconds: on a slow card that is more than 1.5 s of waiting)
     const s = await snap();
     check(c, 'a rover craft exists and is the one flown', ok && s.flying === 'rover', `${s.rover} ${s.flying}`, 'rover');
     if (s.rv) {
@@ -427,6 +446,11 @@ await sleep(2500);
 await installProbe();
 if (RENDERER === 'gpu') await p.waitForFunction(() => window.__pilot.dev && window.__pilot.dev.frameOn(), null, { timeout: 180000 }).catch(() => console.log('the card frame did not come on'));
 await ev(() => import('/src/vehicles/trailglass.js').then((T) => T.loadBeetle()).catch(() => {}));
+// A pass the warm-up left on the processor (its time ran out on a busy or slow machine) makes the run's numbers the processor's: say so, and which.
+if (RENDERER === 'gpu') {
+  const off = await ev(async () => { const C = await import('/src/render/gpu/context.js'); return ['sea', 'ground', 'models', 'ocean', 'sea clouds'].filter((f) => !C.gpuFeatureOn(f)); }).catch(() => []);
+  if (off.length) console.log(`WARNING: the warm-up left these passes on the processor: ${off.join(', ')}; the numbers below are not the card's (run again on a quieter machine).`);
+}
 
 const plan = planFor(ONLY || null), results = [];
 if (SHOTS) fs.mkdirSync(shotDir, { recursive: true });
@@ -436,17 +460,25 @@ for (const st of STEPS) {
   if (!plan.includes(st.id)) continue;
   const recorded = !ONLY || ONLY === st.id;
   const body = SHORTCUT && ONLY && ['gravity-cruise', 'drop', 'descend'].includes(st.id) ? async () => {} : st.id === 'land' && SHORTCUT && ONLY ? STEP_BODIES.shortcutLand : STEP_BODIES[st.id];
-  const checks = [], i0 = await ev(() => window.__gold.f.length), t0 = Date.now();
+  const checks = [], i0 = await ev(() => window.__gold.f.length), j0 = await ev(() => window.__js.length), t0 = Date.now(), th0 = await threadMs();
   if (failed && !KEEP_GOING) { if (recorded) results.push({ id: st.id, title: st.title, status: 'skipped', note: 'an earlier step failed', checks: [], wallS: 0, frames: null }); continue; }
-  let err = null;
+  let err = null, cdp = null;
+  if (PROFILE && recorded) { cdp = await ctx.newCDPSession(p); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await cdp.send('Profiler.start'); }
   try { if (!body) throw new Error('no body for this step yet'); await body(checks); } catch (e) { err = e; checks.push({ name: 'the step ran', ok: false, value: String(e && e.message || e).slice(0, 200), expect: 'no error' }); }
+  if (INSPECT && recorded) for (let k = 0; k < 3; k++) { try { console.log(`inspect ${st.id}:`, JSON.stringify(await ev((x) => (0, eval)(x), INSPECT)).slice(0, 3000)); } catch (e) { console.log('inspect failed:', String(e.message).slice(0, 200)); } await sleep(700); }
   await releaseAll();
+  if (cdp) { const { profile } = await cdp.send('Profiler.stop'); fs.writeFileSync(PROFILE, JSON.stringify(profile)); console.log(`profile of ${st.id}: ${PROFILE}`); }
   const f = await ev((i0) => window.__gold.f.slice(i0), i0), frames = frameStats(f.slice(2)); // (the first two intervals of a step include the step's own waits' start)
+  // (the page's own rAF callbacks of the step: the game's frame, and the probe's tick, which is a few microseconds; the odd ones out are the game's)
+  const jsAll = await ev((j0) => window.__js.slice(j0), j0), js = frameStats(jsAll.filter((x) => x > 0.3)); frames.js = { n: js.n, median: js.median, mean: js.mean, p95: js.p95, worst: js.worst, over8: jsAll.filter((x) => x > 8).length };
+  const fall = await ev((j0) => window.__fall.slice(j0), j0), fc = new Map(); for (const f of fall) if (f) fc.set(f, (fc.get(f) || 0) + 1);
+  frames.fallbacks = Object.fromEntries([...fc].sort((a, b) => b[1] - a[1]).slice(0, 6)); // (frames where the card's sea or ground was not what drew, or the frame was read back: why)
+  const th1 = await threadMs(); frames.thread = { ms: Math.round(th1 - th0), perFrame: +((th1 - th0) / Math.max(1, jsAll.filter((x) => x > 0.3).length)).toFixed(2) }; // (main-thread CPU ms for the step, and a frame's share of it)
   const ok = checks.every((x) => x.ok) && !err, wallS = Math.round((Date.now() - t0) / 100) / 10;
   let shot = null;
   if (SHOTS && recorded) { await sleep(300); shot = `${RENDERER}/${String(STEPS.indexOf(st) + 1).padStart(2, '0')}-${st.id}.png`; await p.screenshot({ path: path.join(OUT, shot) }); }
   if (recorded) results.push({ id: st.id, title: st.title, status: ok ? 'pass' : 'fail', checks, wallS, frames, shot });
-  console.log(`${recorded ? '' : '(prereq) '}${st.id}: ${ok ? 'PASS' : 'FAIL'}  ${wallS}s  frames ${frames.n} median ${frames.median} p95 ${frames.p95} worst ${frames.worst}`);
+  console.log(`${recorded ? '' : '(prereq) '}${st.id}: ${ok ? 'PASS' : 'FAIL'}  ${wallS}s  frames ${frames.n} median ${frames.median} p95 ${frames.p95} worst ${frames.worst}  js median ${frames.js.median} p95 ${frames.js.p95} worst ${frames.js.worst} over8 ${frames.js.over8}  thread ${frames.thread.perFrame} ms/frame${Object.keys(frames.fallbacks).length ? '  fallbacks ' + JSON.stringify(frames.fallbacks) : ''}`);
   if (VERBOSE || !ok) for (const x of checks) console.log(`   ${x.ok ? 'ok  ' : 'FAIL'} ${x.name}: ${x.value} (${x.expect})`);
   if (!ok) failed = true;
 }

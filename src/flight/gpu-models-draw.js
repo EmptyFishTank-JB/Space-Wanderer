@@ -16,10 +16,11 @@ import { MODELS_VS, MODELS_FS } from './gpu-models-glsl.js';
 import { ModelStore, atlasSizeFor, COST, bakeDynamic, ROW, VERT, SKIN_BLOCK, planScene, MODE, packInstance, instAt } from './gpu-models.js';
 
 /** The shaders' samplers and the units they're bound to. */
-export const SAMPLERS = { uPoly: 0, uInst: 1, uAtlas: 2, uRects: 3, uBaseZ: 4, uCorner: 5, uSkin: 6 };
+export const SAMPLERS = { uPoly: 0, uInst: 1, uAtlas: 2, uRects: 3, uBaseZ: 4, uCorner: 5, uSkin: 6, uXf: 7 };
 /** The air's own tables, read by the fragment shader for a hull's light in a giant's air (GPU stage 5f): the units gpu-air-draw.js keeps them on, bound again here (no table is sent for a model). */
 export const AIR_SAMPLERS = { uNT: 16, uTab: 17, uColD: 18 };
 const RECT_W = 4096; // (two texels an atlas entry)
+const XF_ROWS = 8; // (instances a frame that have the Beetle's parts posed by the card)
 
 function shader(gl, type, src, mode) {
   const s = gl.createShader(type);
@@ -67,6 +68,11 @@ export class GpuModels {
     this.inst = null; this.instRows = 0;
     this.skinTex = null; this.skinRows = 0; // (the posed creatures' blocks, gpu-skin.js)
     this.dyn = null;
+    // the Beetle's moving parts' poses (F_XF): a row an instance, ROW texels wide; XF_ROWS rows, written each frame it is on
+    this.xfTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.xfTex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, ROW, XF_ROWS);
+    this.nearest(gl.TEXTURE_2D);
     this.atlasSent = 0; this.rects = null; // (this.atlas: made above)
     /** What the last frame did: meshes uploaded, instances, polygons, posed polygons. */
     this.last = { uploads: 0, instances: 0, dyn: 0, bytes: 0, draws: 0 };
@@ -209,15 +215,28 @@ export class GpuModels {
     let dyn = null;
     if (!plan.dyn.length && this.dyn) { this.dropMesh(this.dyn); this.dyn = null; this.dynKey = null; } // (nothing posed now: the last frame's posed polygons are not drawn again)
     // (the same polygons in the same slots as the frame before, as the Beetle's doors and wheels held where they are: the card's copy is kept, not baked and sent again)
-    const same = plan.dyn.length && this.dyn && this.dynKey && this.dynKey.length === plan.dyn.length && plan.dyn.every((d, i) => d.p && d.p === this.dynKey[i].p && d.slot === this.dynKey[i].slot);
+    const idOf = (d) => d.p || d.xf; // (a polygon, or a posed one: its rest shape and map, which the Beetle's rig keeps the same while its state does not move)
+    const same = plan.dyn.length && this.dyn && this.dynKey && this.dynKey.length === plan.dyn.length && plan.dyn.every((d, i) => idOf(d) && idOf(d) === this.dynKey[i].p && d.slot === this.dynKey[i].slot);
     if (plan.dyn.length && !same) {
-      this.dynKey = plan.dyn.every((d) => d.p) ? plan.dyn.map((d) => ({ p: d.p, slot: d.slot })) : null;
+      this.dynKey = plan.dyn.every((d) => idOf(d)) ? plan.dyn.map((d) => ({ p: idOf(d), slot: d.slot })) : null;
       dyn = bakeDynamic(plan.dyn, S.env);
       this.sendAtlas(); // (a posed polygon may bring a texture of its own)
       const rows = Math.ceil(dyn.table.length / (ROW * 4));
-      if (this.dyn) { this.dropMesh(this.dyn); this.dyn = null; }
-      const va = this.vertexArray(dyn.verts, gl.STREAM_DRAW);
-      this.dyn = { ...va, tex: this.table(dyn.table, rows), n: dyn.nVerts };
+      if (this.dyn && this.dyn.cap >= rows && this.dyn.vbo) {
+        // (the stream's buffer and record table are kept and written over (the buffer orphaned): no object made and let go of each frame it moves)
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.dyn.vbo); gl.bufferData(gl.ARRAY_BUFFER, dyn.verts, gl.STREAM_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, null);
+        gl.bindTexture(gl.TEXTURE_2D, this.dyn.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ROW, rows, gl.RGBA, gl.FLOAT, dyn.table);
+        this.dyn.n = dyn.nVerts;
+      } else {
+        if (this.dyn) { this.dropMesh(this.dyn); this.dyn = null; }
+        const cap = Math.ceil(rows * 1.5), va = this.vertexArray(dyn.verts, gl.STREAM_DRAW);
+        const t = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, ROW, cap);
+        this.nearest(gl.TEXTURE_2D);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ROW, rows, gl.RGBA, gl.FLOAT, dyn.table);
+        this.dyn = { ...va, tex: t, n: dyn.nVerts, cap };
+      }
     }
     F.begin(plan.box, null, R); // (the raster up first if the processor drew since; what the other passes left on the card is read where it is)
     gl.useProgram(this.prog);
@@ -230,6 +249,12 @@ export class GpuModels {
     const bind = (unit, tex) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); };
     bind(SAMPLERS.uInst, this.inst); bind(SAMPLERS.uAtlas, this.atlas); bind(SAMPLERS.uRects, this.rects); bind(SAMPLERS.uBaseZ, F.read().z);
     if (plan.skin) { bind(SAMPLERS.uSkin, this.skinTex); gl.uniform1i(u.uSkin0, plan.skin.first); }
+    bind(SAMPLERS.uXf, this.xfTex);
+    if (plan.xf) {
+      const rows = plan.xf.slice(0, XF_ROWS), data = rows.length === 1 ? rows[0] : Float32Array.from(rows.flatMap((r) => Array.from(r)));
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ROW, rows.length, gl.RGBA, gl.FLOAT, data);
+      this.last.bytes += data.byteLength;
+    }
     // a giant's air (plan.airLight, render-post.js airLightOf): the frame's block, the eye's place and the bolts as uniforms, the air's tables on their units (bound, not sent)
     const AL = plan.airLight;
     if (AL) {

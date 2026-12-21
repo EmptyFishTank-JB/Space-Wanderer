@@ -24,6 +24,13 @@ import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
 import { OCEAN_FLOATS } from './gpu-ocean.js';
 import { gpuOceanReal as gpuOcean, SAMPLERS as OCEAN_SAMPLERS } from './gpu-ocean-draw.js';
 
+export const WIND_FAR_KM = 1.5, WIND_FAR_EVERY = 4, WIND_STILL_KM = 8; // (water nearer than 1.5 km: every frame; farther: one grid in four a frame; farther than 8 km, or none: kept as it is)
+/** Whether a wind grid (layer) is worked out and sent this frame: always for water within WIND_FAR_KM (or a grid not sent yet: kept false), then one frame in WIND_FAR_EVERY, the layers' turns staggered, and not again past WIND_STILL_KM. */
+export function windDue(seaD, tick, layer, kept) {
+  if (!kept || !(seaD > WIND_FAR_KM)) return true;
+  if (seaD > WIND_STILL_KM) return false;
+  return (tick + layer) % WIND_FAR_EVERY === 0;
+}
 /** The sea's own samplers' units (the far ocean's are 0 to 7: its drawer binds them; uHi is the fine map of the ball's shelf, the one texture gpu-fine-map.js keeps, here on a unit the ocean's own 8 is not). */
 export const SEA_SAMPLERS = { uWA: 8, uWV: 9, uNodeS: 10, uNodeF: 11, uCoast: 12, uShore: 13, uHi: 14 };
 const MAX_FAILS = 3;
@@ -274,13 +281,17 @@ export class GpuSea {
     return (this.wind = { n0: P.n[0], a: mk(SEA_SAMPLERS.uWA, gl.RGBA32F), v: mk(SEA_SAMPLERS.uWV, gl.R32F) });
   }
   /** The grids of this frame up: every mip of each patch's two (the spectrum's FFT worked out by the processor, packed by gpu-sea.js packCascade). Returns the bytes sent. */
-  sendWind(anchors, mt) {
-    const gl = this.gl;
+  sendWind(anchors, mt, seaD = 0, plan = null) {
+    const gl = this.gl, tick = (this.windTick = (this.windTick || 0) + 1), kept = (this.windLayer ??= new Map());
+    // (water far off, its waves under a pixel or two: each grid is worked out and sent every WIND_FAR_EVERY frames, the grids staggered (the frame's cost no longer all in one), and for water out of sight (WIND_STILL_KM) not again
+    // after the first: the swell's trains and the foam's age are the frame's own, in the block's numbers)
     let bytes = 0;
     anchors.forEach((a, k) => {
       if (a.storm && !a.windOn) return; // (Blackwater's reach is off the wind grids: its swell's trains alone, no spectrum worked out or sent)
       a.O.cascades.forEach((c, ci) => {
-        const P = packCascade(c, mt, a.O.foamK), W = this.windTex(P), layer = k * 2 + ci;
+        const layer = k * 2 + ci, L = kept.get(layer);
+        if (L && L.c === c && L.tex === this.wind && !windDue(seaD, tick, layer, true)) { if (plan) plan.windAt.set(c, L.mt); return; }
+        const P = packCascade(c, mt, a.O.foamK), W = this.windTex(P);
         P.n.forEach((n, m) => {
           gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uWA); gl.bindTexture(gl.TEXTURE_2D_ARRAY, W.a);
           gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, m, 0, 0, layer, n, n, 1, gl.RGBA, gl.FLOAT, P.rgba[m]);
@@ -288,6 +299,8 @@ export class GpuSea {
           gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, m, 0, 0, layer, n, n, 1, gl.RED, gl.FLOAT, P.v[m]);
         });
         bytes += P.bytes;
+        kept.set(layer, { c, mt, tex: this.wind });
+        if (plan) plan.windAt.set(c, mt);
       });
     });
     return bytes;
@@ -328,7 +341,8 @@ export class GpuSea {
       gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uHi);
       gl.bindTexture(gl.TEXTURE_2D, hk ? fineMap(this.dev, F.tex.hi, SEA_SAMPLERS.uHi) : OO.blankHi());
       for (const [pr, loc] of this.hiKs) if (loc) { gl.useProgram(pr); gl.uniform4f(loc, hk ? 1 : 0, hk ? hk[0] : 0, hk ? hk[1] : 1, hk ? hk[2] : 0); }
-      bytes += this.sendWind(P.anchors, F.mt);
+      P.windAt = new Map(); // (the moment each wind grid was last worked out: the frame's, or an earlier one for far water)
+      bytes += this.sendWind(P.anchors, F.mt, run.seaD || 0, P);
       bytes += this.sendShallows(P, F);
       P.c3steps = this.c3 = this.cloud3dSteps(F, o); // (the clouds' volume's step budget this frame: 0 draws the sheet and the sea's own underside)
       packSea(F, P, view, this.seaBlock);

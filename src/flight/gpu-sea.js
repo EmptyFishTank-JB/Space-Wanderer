@@ -257,7 +257,7 @@ export function packCascade(c, mt, foamK) {
  * How tall the sea's crests stand (m): the processor's field.amax is its grids' highest swell plus each wind grid's highest wave; here the swell's trains summed at a grid of points
  * round the eye (33 x 33 spaced 8 m: the 2 m grid's own span) and the wind grids' highest texel (their surface worked out for now). Held to 0.3 m at the least, as setup() does.
  */
-export function waveAmax(A0, O, mt, storm = null) {
+export function waveAmax(A0, O, mt, storm = null, windAt = null) {
   const T = A0.farT || (A0.farT = A0.trains.slice().sort((a, b) => b.lam - a.lam));
   let top = 0;
   for (let j = -16; j <= 16; j++) for (let i = -16; i <= 16; i++) {
@@ -267,7 +267,7 @@ export function waveAmax(A0, O, mt, storm = null) {
   }
   let wind = 0;
   for (const c of O.cascades) {
-    const H = c.surface(mt, O.foamK).mips[0].h; // (kept for mt: the frame's own upload has worked it out already)
+    const H = c.surface(windAt && windAt.has(c) ? windAt.get(c) : mt, O.foamK).mips[0].h; // (kept for the moment the grid was last worked out: the frame's own upload has done it already)
     let a = 0;
     for (let o = 0; o < H.length; o++) { const v = H[o] < 0 ? -H[o] : H[o]; if (v > a) a = v; }
     wind += a;
@@ -276,7 +276,7 @@ export function waveAmax(A0, O, mt, storm = null) {
   if (storm) {
     for (const t of storm.trains) top += t.a;
     for (const c of storm.windOn ? storm.O.cascades : []) {
-      const H = c.surface(mt, storm.O.foamK).mips[0].h;
+      const H = c.surface(windAt && windAt.has(c) ? windAt.get(c) : mt, storm.O.foamK).mips[0].h;
       let a = 0;
       for (let o = 0; o < H.length; o++) { const v = H[o] < 0 ? -H[o] : H[o]; if (v > a) a = v; }
       wind += a;
@@ -309,7 +309,7 @@ export function packSea(F, P, view, out = new Float32Array(SEA_FLOATS)) {
   put(SH.WIND2, F.spume, F.U, F.wc, F.sig2CM);
   put(SH.SKY, F.skyC[0], F.skyC[1], F.skyC[2], F.skyA);
   put(SH.SKY2, F.skyK, F.atmo, F.beta, F.sheetK);
-  put(SH.FLG, flags, F.wOrb, waveAmax(A0, anchors.find((a) => a.A === A0 && !a.storm).O, F.mt, anchors.find((a) => a.storm) || null), F.mt);
+  put(SH.FLG, flags, F.wOrb, waveAmax(A0, anchors.find((a) => a.A === A0 && !a.storm).O, F.mt, anchors.find((a) => a.storm) || null, P.windAt || null), F.mt);
   put(SH.LIMB, ...(F.limb || [0, 0, 0]), 0); put(SH.RIM, ...(F.rimC || [0, 0, 0]), 0);
   put(SH.CCOL, F.CC[0], F.CC[1], F.CC[2], F.mt);
   { const c3 = cloud3dSlots(F.body, F.H, P.c3steps || 0, F.tex, F.cloudOff ?? (F.X && F.X.off) ?? 0); put(SH.CLV4, c3[12], c3[13], c3[14], c3[15]); put(SH.CLV, c3[0], c3[1], c3[2], c3[3]); put(SH.CLV2, c3[4], c3[5], c3[6], c3[7]); put(SH.CLV3, c3[8], c3[9], c3[10], c3[11]); } // (the cloud volume's: gpu-cloud3d.js; no steps, the sheet alone)
