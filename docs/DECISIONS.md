@@ -262,3 +262,13 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   *Source: the owner, 2026-12-21.*
 
 - **The Beetle is drawn whole on the card (2026-12-21):** the importer kept only faces over an area threshold (a rule from the processor renderer), which dropped the thin trim strips, the steering wheel's rim and the cab glass. Owner's decision: `near` and `inside` keep every face of the export (`KEEP_ALL`); the old area/edge rules stay behind `keepFace(..., thin)` for a slower path. Cost: the cockpit view goes from 258k to 798k triangles; the module from 8.8 MB to 22 MB; see `docs/vehicles/beetle/trim-fix/README.md`.
+- **Grok's and Codex's reviews of 2026-12-21 and 2026-12-15: every finding taken**, in this order:
+  1. transition feedback;
+  2. readability, including the CAB HUD row and controller glyphs;
+  3. near-ground processor work, starting from a real-card profile;
+  4. an HDR (RGBA16F) frame before clustered lights;
+  5. a terrain contract (shared CPU sampler, stable scatter identity) before stages 3 and 4;
+  6. per-ship presentation metadata;
+  7. Continuum's state contract: one live system, destination prepared during the jump, an atomic switch, no saves mid-jump.
+
+  Reply: `claude_review/Space-Wanderer_Claude_Reply_to_Grok_and_Codex_2026-12-22.md`. *Source: Claude, approved by the owner's request for the reviews.*

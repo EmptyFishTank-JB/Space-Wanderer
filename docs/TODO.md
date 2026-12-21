@@ -6,6 +6,14 @@ Items tagged *(done, untested)* are built and waiting for you to try; once tried
 open with what's wrong).
 
 ## Next up
+- **From Grok's and Codex's reviews (2026-12-22), in order** (details in `claude_review/Space-Wanderer_Claude_Reply_to_Grok_and_Codex_2026-12-22.md`):
+  1. transition banners, an always-on mode indicator and a glide "steer to mark" cue;
+  2. the CAB HUD row, 1x scanlines, a flight HUD readability audit and controller glyphs;
+  3. a real-card drive-out profile, then the sky as a card pass, record reuse and cloud-shade caching;
+  4. an RGBA16F frame, then clustered lights, then shadows;
+  5. `docs/terrain/contract.md` before stages 3 and 4;
+  6. per-ship presentation metadata;
+  7. Continuum's state contract.
 - **Cockpit HUD styles per ship (owner, 2026-12-22):** if the Beetle's hologram dash works, use it as one of several cockpit HUD designs. Some ships get physical panel readouts (screens in the dash), others hologram panels, others their own designs. Each ship type declares its style and its blocks' placement, from the same HUD data, so the content is shared and only the presentation differs.
 - **Visual target: Alien Isolation's fidelity, at our pixel resolution (owner, 2026-12-22).** Taking principles only:
   - heavy local lighting with real shadows;
