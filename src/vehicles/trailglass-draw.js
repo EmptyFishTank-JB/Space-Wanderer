@@ -2,7 +2,7 @@
 // (the exports' own three, with the LOD rule's dithered crossfade between them: src/models/hdm.js lodPlan), its glass drawn apart and dithered (the card's glass is solid:
 // a screen door shows the cabin through it, and none at all with the eye inside), its cabin only from inside or close by, its rear kit and roof kit, and the rig's posed
 // polygons for what is away from rest. Pure: no DOM.
-import { beetleModel, beetlePolys, rigOf, posePoly, restState, readoutTiles, BEETLE } from './trailglass.js';
+import { beetleModel, beetlePolys, rigOf, posePoly, restState, readoutTiles, hudGrid, BEETLE } from './trailglass.js';
 import { lodPlan } from '../models/hdm.js';
 
 /** Whether the Beetle model replaces the hand-coded rover: on unless the page asks ?beetle=classic (or the module has not loaded: the hand-coded one is drawn till it has). */
@@ -26,7 +26,7 @@ export function lodOf(px, id) {
   mem.set(id, p.px);
   return p;
 }
-export const resetBeetleLods = () => { mem.clear(); tilesAt = null; };
+export const resetBeetleLods = () => { mem.clear(); tilesAt = null; gridAt = null; };
 
 /** Is the eye in the cabin or close enough to look into it through a door (q: the eye in the model's frame, m). */
 export function eyeNearCab(q) {
@@ -66,7 +66,7 @@ export function kitPolys(kit, M) {
 }
 
 const readoutCache = new WeakMap();
-let tilesAt = null;
+let tilesAt = null, gridAt = null;
 /** The windshield readouts as quads, each with its live texture (src/flight/roverscreens.js newRoverScreens): where the layout puts them on the bent glass, turned to the driver's eye. */
 export function readoutPolys(screens) {
   let out = readoutCache.get(screens);
@@ -79,6 +79,15 @@ export function readoutPolys(screens) {
     if (!tex) continue;
     const [a, b, c] = t.corners, n0 = [(b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])], l = Math.hypot(...n0) || 1;
     out.push({ pts: t.corners, n: [n0[0] / l, n0[1] / l, n0[2] / l], c: [255, 255, 255], kind: 'ext', tag: 'screen', tex, uv: [[0, 0], [tex.w, 0], [tex.w, tex.h], [0, tex.h]], two: true, noCull: true, part: `readout_${name}` });
+  }
+  // the glass HUD's marker sheet: a grid of quads on the glass over the HUD area, its texels running in degrees from the eye (trailglass.js hudGrid; src/flight/glasshud.js draws the markers in it)
+  const mk = screens.tex.hud_markers, area = screens.glass && screens.glass.area;
+  if (mk && area) {
+    if (!gridAt) gridAt = hudGrid(model, beetlePolys({ level: 'near', glass: true }).filter((p) => p.part === 'cab_glass'), area);
+    for (const q of gridAt.quads) {
+      const [a, b, c] = q.corners, n0 = [(b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])], l = Math.hypot(...n0) || 1;
+      out.push({ pts: q.corners, n: [n0[0] / l, n0[1] / l, n0[2] / l], c: [255, 255, 255], kind: 'ext', tag: 'screen', tex: mk, uv: q.uv.map(([u, v]) => [u * mk.w, v * mk.h]), two: true, noCull: true, part: 'readout_hud_markers' });
+    }
   }
   out.beetle = true; readoutCache.set(screens, out);
   return out;

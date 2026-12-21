@@ -3,6 +3,7 @@
 // records models.js makes by hand), and what moves it: the doors, the steps, the hatch, the steering wheel and each wheel's arms, dampers and spring, posed from a
 // small state (the rig). Frame: meters, +X fore, +Y starboard, +Z up, the ground at z 0 (the game's craft origin is where its tires meet the ground). Pure: no DOM.
 import { SWITCHES } from './beetle-switches.js';
+import { hudTiles } from './beetle-hud-layout.js';
 
 export { SWITCHES };
 /** The model's own facts (the handover): the driver's eye, wheel and axle numbers, kneeling, steering. Read from the layout once it is loaded; these are the same numbers, so the game's data can use them before the load. */
@@ -240,7 +241,20 @@ export function switchMask(on) { let m = 0; SWITCHES.forEach((n, i) => { if (on[
  */
 export function readoutTiles(model, glassPolys) {
   const R = model.layout.readouts, eye = R.seen_from, out = {};
-  // the eye's axes: looking fore along +x, right is +y, up z
+  const { dirOf, hit } = glassRays(eye, glassPolys);
+  // (the layout's tiles, and the game's defaults for the glass HUD's tiles it has none of yet: src/vehicles/beetle-hud-layout.js)
+  for (const [name, t] of Object.entries(hudTiles(model.layout))) {
+    if (![t.right_degrees, t.up_degrees, t.width_at_1m, t.height_at_1m].every(Number.isFinite)) continue;
+    // (right is +y, the starboard: the model's frame is left-handed, and a tile's texels run left to right for the driver; cross(c, z) had them the other way, mirroring every tile's text)
+    const c = dirOf(t.right_degrees, t.up_degrees), t0 = hit(c) || 0.9, center = [eye[0] + c[0] * t0, eye[1] + c[1] * t0, eye[2] + c[2] * t0];
+    const right = unit(cross([0, 0, 1], c)), upv = cross(c, right), w = t.width_at_1m * t0, h = t.height_at_1m * t0, push = 0.004;
+    const P = (sx, sy) => [center[0] + right[0] * sx * w / 2 + upv[0] * sy * h / 2 - c[0] * push, center[1] + right[1] * sx * w / 2 + upv[1] * sy * h / 2 - c[1] * push, center[2] + right[2] * sx * w / 2 + upv[2] * sy * h / 2 - c[2] * push];
+    out[name] = { corners: [P(-1, 1), P(1, 1), P(1, -1), P(-1, -1)], center, w, h, dist: t0 };
+  }
+  return out;
+}
+/** From an eye (looking fore along +x, right +y, up z): dirOf(rightDeg, upDeg) the unit direction, hit(dir) the distance to the nearest glass polygon along it (or null). */
+export function glassRays(eye, glassPolys) {
   const dirOf = (rightDeg, upDeg) => { const a = rightDeg * Math.PI / 180, b = upDeg * Math.PI / 180; return unit([Math.cos(b) * Math.cos(a), Math.cos(b) * Math.sin(a), Math.sin(b)]); };
   const hit = (d) => {
     let best = null;
@@ -256,12 +270,43 @@ export function readoutTiles(model, glassPolys) {
     }
     return best;
   };
-  for (const [name, t] of Object.entries(R.tiles)) {
-    const c = dirOf(t.right_degrees, t.up_degrees), t0 = hit(c) || 0.9, center = [eye[0] + c[0] * t0, eye[1] + c[1] * t0, eye[2] + c[2] * t0];
-    const right = unit(cross(c, [0, 0, 1])), upv = cross(right, c), w = t.width_at_1m * t0, h = t.height_at_1m * t0, push = 0.004;
-    const P = (sx, sy) => [center[0] + right[0] * sx * w / 2 + upv[0] * sy * h / 2 - c[0] * push, center[1] + right[1] * sx * w / 2 + upv[1] * sy * h / 2 - c[1] * push, center[2] + right[2] * sx * w / 2 + upv[2] * sy * h / 2 - c[2] * push];
-    out[name] = { corners: [P(-1, 1), P(1, 1), P(1, -1), P(-1, -1)], center, w, h, dist: t0 };
+  return { dirOf, hit };
+}
+/**
+ * The conformal sheet: a grid of cols x rows quads laid on the glass over the HUD area's angular box (area: { right_degrees: [min, max], up_degrees: [min, max] }), each corner where the
+ * ray from the eye at its angles meets the glass (a hair toward the eye), the texture's texels running linearly in those angles: so a marker drawn at (right, up) degrees in the
+ * texture is on the glass exactly where that direction crosses it, whatever the glass's bend. Returns { quads: [{ corners (4, top-left first), uv: [[u,v] x4] in unit coordinates }], texelAt(right, up) -> [u, v] unit }.
+ */
+export function hudGrid(model, glassPolys, area, cols = 12, rows = 8, push = 0.002) {
+  const eye = model.layout.readouts.seen_from, { dirOf, hit } = glassRays(eye, glassPolys), [r0, r1] = area.right_degrees, [u0, u1] = area.up_degrees;
+  const t = glassFit(hit, dirOf, area);
+  const P = (i, j) => {
+    const r = r0 + (r1 - r0) * (i / cols), u = u1 - (u1 - u0) * (j / rows), d = dirOf(r, u), k = t(r, u) - push;
+    return [eye[0] + d[0] * k, eye[1] + d[1] * k, eye[2] + d[2] * k];
+  };
+  const quads = [];
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) quads.push({ corners: [P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], uv: [[i / cols, j / rows], [(i + 1) / cols, j / rows], [(i + 1) / cols, (j + 1) / rows], [i / cols, (j + 1) / rows]] });
+  return { quads, texelAt: (right, up) => [(right - r0) / (r1 - r0), (u1 - up) / (u1 - u0)] };
+}
+/**
+ * The glass's distance from the eye as a smooth function of the angles, t(right, up) in m: the quadratic that best fits where rays from the eye meet the glass polygons over (and a margin round) the
+ * area. The glass mesh has gaps where a ray finds nothing, and the sheet must not kink or tear: a marker is where its direction crosses the sheet, whatever the distance along that ray, so a smooth
+ * stand-in for the glass puts it right for the eye and keeps it between the eye and the cab's frame. With too few hits: a flat 0.9 m (readoutTiles' own).
+ */
+export function glassFit(hit, dirOf, area, margin = 8) {
+  const [r0, r1] = area.right_degrees, [u0, u1] = area.up_degrees, pts = [];
+  for (let r = r0 - margin; r <= r1 + margin; r += 2) for (let u = u0 - margin; u <= u1 + margin; u += 2) { const t = hit(dirOf(r, u)); if (t) pts.push([r / 30, u / 30, t]); }
+  if (pts.length < 12) return () => 0.9;
+  const f = (r, u) => [1, r, u, r * r, r * u, u * u], N = 6, A = Array.from({ length: N }, () => new Array(N + 1).fill(0));
+  for (const [r, u, t] of pts) { const b = f(r, u); for (let i = 0; i < N; i++) { for (let j = 0; j < N; j++) A[i][j] += b[i] * b[j]; A[i][N] += b[i] * t; } }
+  for (let i = 0; i < N; i++) A[i][i] += 1e-9; // (a hair of ridge: a degenerate sample stays solvable)
+  for (let i = 0; i < N; i++) {
+    let p = i; for (let k = i + 1; k < N; k++) if (Math.abs(A[k][i]) > Math.abs(A[p][i])) p = k;
+    [A[i], A[p]] = [A[p], A[i]];
+    for (let k = i + 1; k < N; k++) { const m = A[k][i] / A[i][i]; for (let j = i; j <= N; j++) A[k][j] -= m * A[i][j]; }
   }
-  return out;
+  const c = new Array(N).fill(0);
+  for (let i = N - 1; i >= 0; i--) { let v = A[i][N]; for (let j = i + 1; j < N; j++) v -= A[i][j] * c[j]; c[i] = v / A[i][i]; }
+  return (r, u) => { const b = f(r / 30, u / 30), v = c.reduce((s, x, i) => s + x * b[i], 0); return Math.max(0.45, Math.min(1.3, v)); };
 }
 export { TAU };

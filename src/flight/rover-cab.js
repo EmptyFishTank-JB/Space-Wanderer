@@ -80,3 +80,11 @@ export function drawRoverCab(ctx, rear, rover, lift, swapKey, scan = null, t = 0
   // (the roof kit's swap at the lift is among the HUD's prompts: the dashboard has the console's middle)
   ctx.restore();
 }
+
+/**
+ * Whether the rover's HUD is on its windshield this frame (src/flight/glasshud.js): the card draws the Beetle's cab round the eye (btCab: cockpit view, the model on, the frame on) and the glass has its
+ * screens. Not in the chase and free views (they keep the screen HUD), and not where the cab is the flat one.
+ */
+export const glassHudOn = (btCab, screens = null) => !!btCab && (!screens || !!screens.glass);
+/** What glassData wants of the rover, from its world frame (w: { p, f, r, u }), the local ground (g: { n, body } from groundUnder, or null), its speed (m/s) and the clock. */
+export const glassInputs = (w, g, speed, t, eye = ROVER_EYE) => ({ fr: w, eye, up: g ? g.n : null, axis: g && g.body ? g.body.axis : null, speed, t });

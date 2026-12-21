@@ -85,13 +85,15 @@ import { makeFighter, aiInput, shoot, recover, behind, sizeOf, damage, LASER } f
 import { SpaceRenderer } from '../flight/render.js';
 import { giantHeight, leadAfter } from '../flight/giantflow.js';
 import { visorArt, strutsArt } from '../flight/cab-art.js';
-import { drawRoverCab, roverStatus, ROVER_EYE, ROVER_REAR_LENS, ROVER_UTILITIES, roverUtility } from '../flight/rover-cab.js';
+import { drawRoverCab, roverStatus, ROVER_EYE, ROVER_REAR_LENS, ROVER_UTILITIES, roverUtility, glassHudOn, glassInputs } from '../flight/rover-cab.js';
 import { BEETLE_SCALE } from '../flight/beetle-scale.js';
 import { btOf } from '../flight/roverbody.js';
-import { newRoverScreens, drawRoverScreens } from '../flight/roverscreens.js';
+import { newRoverScreens, drawRoverScreens, roverScreensDue } from '../flight/roverscreens.js';
+import { glassData, drawGlassHud } from '../flight/glasshud.js';
+import { hudColor } from '../vehicles/beetle-hud-layout.js';
 import { roverWalkOps } from './pilot-rover-walk.js';
 import { beetleOn } from '../vehicles/trailglass-draw.js';
-import { loadBeetle } from '../vehicles/trailglass.js';
+import { loadBeetle, beetleModel } from '../vehicles/trailglass.js';
 import { drawHudAny } from '../flight/hudstyles/index.js';
 import { coordsAt, latLonOf, fmtLatLon, dirOf } from '../flight/geo.js';
 import { newMarks, placeMark, removeMark, markNear, marksOn, markById, markPos, markText, markable, surfaceTo, arrivedAt, headingTo, placesOn, parseLatLon, fmtGround, greatCircle, wpNum, MAX_MARKS } from '../flight/waypoint.js';
@@ -4020,10 +4022,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   const nightAt = (c) => { const w = W(c); return v3.dot(w.u, v3.norm(v3.mul(w.p, -1))) < 0.05; };
   /** The Beetle's windshield readouts, drawn from the rover's numbers (src/flight/roverscreens.js): its live textures, the model draws them on the glass where the layout puts them. */
   function roverScreens(c) {
-    const S = session.roverScreens || (session.roverScreens = newRoverScreens());
-    let rear = null;
-    try { if (rearCamera && rearCamera.canvas) { const cv = rearCamera.canvas, x = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height); rear = { w: x.width, h: x.height, data: x.data }; } } catch (e) { rear = null; }
-    drawRoverScreens(S, { speed: (c.speedRover || 0) * 1000, top: (c.spec.vmax || 0.025) * 1000, hull: c.hull ?? 1, pips: c.pips, steer: c.wheelSteer || 0, travel: c.wheelTravel, scan: waveScan(c), lift: roverLift(c), rear, t: session.t });
+    const S = session.roverScreens || (session.roverScreens = newRoverScreens(beetleModel() && beetleModel().layout, hudStyle()));
+    // (the six tiles at 10 Hz: the aft camera's picture is read back only when they are due)
+    if (roverScreensDue(S, session.t)) {
+      let rear = null;
+      try { if (rearCamera && rearCamera.canvas) { const cv = rearCamera.canvas, x = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height); rear = { w: x.width, h: x.height, data: x.data }; } } catch (e) { rear = null; }
+      drawRoverScreens(S, { speed: (c.speedRover || 0) * 1000, top: (c.spec.vmax || 0.025) * 1000, hull: c.hull ?? 1, pips: c.pips, steer: c.wheelSteer || 0, travel: c.wheelTravel, scan: waveScan(c), lift: roverLift(c), rear, t: session.t });
+    }
+    // the glass HUD (src/flight/glasshud.js): what the screen HUD says in the cockpit view, drawn on the windshield's textures; the HUD's own options of this frame (cabGlass, set where the view is drawn)
+    if (session.cabGlass) { const sc = session.scene, w = W(c), gd = glassData(session.cabGlass, glassInputs(w, groundUnder(sc, w.p), Math.abs(c.speedRover || 0) * 1000, session.t, (beetleModel() && beetleModel().layout.readouts.seen_from) || ROVER_EYE)); S.glass.hud = hudColor(beetleModel() && beetleModel().layout, hudStyle()); drawGlassHud(S.glass, gd, session.t); }
     return S;
   }
   function models(except, from, eyeCab = false) {
@@ -4298,6 +4305,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
   }
 
+  /** A world point moved along its radial to the ground there (relief), for what the glass HUD marks: markPos puts a waypoint at the world's radius, the ground can be a kilometer under or over it. */
+  function groundPointOf(body, p) {
+    const n = v3.norm(v3.sub(p, body.c));
+    return v3.add(body.c, v3.mul(n, body.R + relief(body, toBody(body, n))));
+  }
   function hudOpts(c, cam) {
     const sc = session.scene, cw = W(c).p;
     const o = { scene: sc, craft: c, cam, nose: W(c), t: session.t, craftWorld: cw, target: targetInfo(session.target), stick, prompts: [], blips: [], marks: [], comms: session.comms.slice(-6).map((m) => ({ ...m, age: session.t - m.t })) };
@@ -4448,7 +4460,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         const sf = surfaceTo(sc, a.m, cw), up = v3.norm(v3.sub(cw, a.body.c)), pm = markPos(sc, a.m);
         if (sf && pm) {
           const bearing = headingTo(a.body.axis, up, cw, pm) ?? sf.bearing;
-          o.wp = { id: a.m.id, name: a.m.name, d: sf.d, bearing, text: markText(a.m, 3), arrived: session.wpHit === a.m.id };
+          o.wp = { id: a.m.id, name: a.m.name, p: groundPointOf(a.body, pm), d: sf.d, bearing, text: markText(a.m, 3), arrived: session.wpHit === a.m.id };
           if (o.target && o.target.wp && o.target.wp.id === a.m.id) o.target = { ...o.target, surf: { d: sf.d, bearing } };
           if (sf.d < BEACON_RANGE_KM) o.blips.push({ p: pm, kind: 'object' });
         }
@@ -6201,6 +6213,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         // (the cab round the view: the helmet's visor, the rover's cab, the struts and dash: the card draws them inside the frame where it can (src/flight/gpu-last.js, GPU stage 5g: `cabin` is the drawing, run on a recorder there), else on the canvas after it, as before)
         const cab = c.kind === 'suit' ? (c.inRover ? null : { key: 'visor', draw: visor }) : rear && btCab ? null : rear ? { draw: (x) => drawRoverCab(x, rear, c, roverLift(c), promptOf('rover.utility', 'M'), waveScan(c), session.t) } : !outer && !(c.kind === 'ship' && typeOf(c.type).cockpit) ? { key: `frame:${c.kind}`, draw: (x) => cockpitFrame(x, c.kind) } : null; // (a shipyard ship's cockpit is drawn in 3D, in the scene)
         renderer.cabinDrawn = false;
+        session.cabGlass = btCab && glassHudOn(btCab, session.roverScreens) ? hudOpts(c, cam) : null; // (the rover's HUD on the glass: its options, once for the frame; the screen HUD below stays off)
         { const ro = renderOpts(c, cam, models(outer || btCab ? null : c, cam.p, btCab || !!(c.kind === 'suit' && c.inRover))); ro.cabin = cab; if (view === 'free' && session.fcam && session.fcam.fov) ro.fov = session.fcam.fov; /* (the free camera's lens) */ spaceView(ctx, ro.post.frame ? { ...ro, post: { ...ro.post, quant: frameQuant(), fx: frameState.fx } } : ro); } // (the jump's ways in and out with it; the palette and, where the app asked (frameState.fx), the picture's own effects on the card with the one GPU frame)
         if (cab && !renderer.cabinDrawn) cab.draw(ctx);
       }
@@ -6211,7 +6224,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const fc = session.fcam, wheel = !panel && !fc && comboHud(placeOf(c));
     if (fc) drawCamNote(ui, fc);
     let hudDrew = null; // (the style that drew the HUD: a new style draws the hold menu itself)
-    if ((!panel || ['nav', 'ship', 'comms', 'role'].includes(panel.kind)) && !(fc && !fc.hud)) { const o = hudOpts(c, cam); if (wheel) { o.help = null; o.holdWheel = wheel; } hudDrew = drawHudAny(ui, o); }
+    if ((!panel || ['nav', 'ship', 'comms', 'role'].includes(panel.kind)) && !(fc && !fc.hud) && !(draw && session.cabGlass)) { const o = hudOpts(c, cam); if (wheel) { o.help = null; o.holdWheel = wheel; } hudDrew = drawHudAny(ui, o); }
     // the docked menu, over the dashboard's middle: up by itself on a port's pad, fading as it comes and goes
     dock.boxes = c === session.ship && !panel && !fc && session.at && dock.a > 0.02 ? drawDockMenu(ui, { items: dockState(), sel: dock.sel, a: dock.a, header: dockHeader(), info: dock.note && now() < dock.noteUntil ? dock.note : null }, UI.UW, UI.UH) : [];
     if (wheel && (hudDrew === null || hudDrew === 'classic')) drawComboHud(ui, wheel, Math.round(UI.UW / 2), wheelY(UI.UH));

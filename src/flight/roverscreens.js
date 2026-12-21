@@ -4,26 +4,41 @@
 // src/vehicles/screens.js); the model draws a quad for each where the layout puts it (src/vehicles/trailglass-draw.js). The drawing is the game's own pixel drawing (src/render/gfx.js). Pure: no DOM.
 import { rect, text, textWidth, line } from '../render/gfx.js';
 import { PixelCtx } from '../vehicles/screens.js';
+import { newGlassHud } from './glasshud.js';
 
 /** Each tile's texels (w x h): about two to a pixel at the 320 wide picture (the tile's size at arm's length from the layout, doubled). */
 export const TILE_SIZE = { pips_speed_hull: [80, 32], waves: [80, 8], wheels: [32, 30], map: [40, 32], aft_camera: [64, 30], ship: [36, 30] };
 const C = { bg: [6, 18, 24], grid: [18, 44, 54], white: [226, 244, 250], dim: [96, 140, 150], cyan: [100, 220, 255], amber: [245, 190, 90], green: [120, 240, 170], red: [255, 96, 80] };
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 
-/** The six live textures: { name: { w, h, data, wrap: false, live: true, rev }, ... } with their drawing contexts (.ctx by name). */
-export function newRoverScreens() {
-  const S = { tex: {}, ctx: {} };
+/** How often the six tiles are drawn again at most (a second's tenth: the numbers on them do not move faster than that can be read), and the glass HUD's text tiles (glasshud.js TEXT_HZ) the same. */
+export const TILE_HZ = 10;
+/**
+ * The live textures: { name: { w, h, data, wrap: false, live: true, rev }, ... } with their drawing contexts (.ctx by name): the six tiles of the first handover, and the glass HUD's
+ * (src/flight/glasshud.js: the text tiles and the markers' sheet; S.glass), their places the layout's over the defaults (layout: the model's layout.json; style: the HUD style set).
+ */
+export function newRoverScreens(layout = null, style = 'classic') {
+  const S = { tex: {}, ctx: {}, keys: {}, lastT: undefined };
   for (const [name, [w, h]] of Object.entries(TILE_SIZE)) { const ctx = new PixelCtx(w, h); ctx.clear(C.bg); S.ctx[name] = ctx; S.tex[name] = { w, h, data: ctx.data, wrap: false, live: true, rev: 1 }; }
+  S.glass = newGlassHud(layout, style);
+  Object.assign(S.tex, S.glass.tex); Object.assign(S.ctx, S.glass.ctx);
   return S;
 }
+/** Whether the six tiles are due (the first time, then each TILE_HZ-th of a second; time run back counts as due): ask before the aft camera's picture is read for them. */
+export const roverScreensDue = (S, t) => S.lastT === undefined || !(t - S.lastT < 1 / TILE_HZ - 1e-9) || t < S.lastT;
 
 /**
  * Draw the tiles from the rover's numbers: d = { speed (m/s), top (m/s), hull (0..1), pips [sys, eng, wpn] (half pips, 0..8), steer (rad, front wheels), travel [six wheels' m], scan: [{ a, k, c }],
  * lift: { distance (m), bearing (deg) } or null, rear: { w, h, data (Uint8ClampedArray RGBA) } or null (the aft camera's picture), t (s) }.
  */
 export function drawRoverScreens(S, d) {
+  if (!roverScreensDue(S, d.t || 0)) return S.tex;
+  S.lastT = d.t || 0;
   const fresh = (n) => { const c = S.ctx[n]; c.clear(C.bg); S.tex[n].rev++; return c; };
-  { // speed, power, hull
+  // (a tile is drawn again only when what it shows moved: a key of its numbers, rounded to what its texels can say)
+  const q = (x, k = 1) => Math.round((x || 0) * k);
+  const moved = (n, key) => { if (S.keys[n] === key) return false; S.keys[n] = key; return true; };
+  if (moved('pips_speed_hull', `${q(Math.abs(d.speed || 0) * 3.6)}|${q(d.speed) < 0}|${q(d.top)}|${(d.pips || []).join()}|${q(d.hull ?? 1, 100)}`)) { // speed, power, hull
     const c = fresh('pips_speed_hull'), W = c.w, kmh = Math.abs(d.speed || 0) * 3.6, k = clamp01(Math.abs(d.speed || 0) / Math.max(1, d.top || 25));
     text(c, 'SPEED', 2, 2, C.dim); text(c, 'KM/H', W - 2 - textWidth('KM/H'), 2, C.dim);
     const big = String(Math.round(kmh)), k2 = 3; let cx = Math.round(W / 2 - (textWidth(big) * k2) / 2);
@@ -33,7 +48,7 @@ export function drawRoverScreens(S, d) {
     ['SYS', 'ENG', 'WPN'].forEach((n, i) => { const x = 2 + i * 26; text(c, n, x, 23, C.dim); for (let j = 0; j < 4; j++) rect(c, j < Math.round(pips[i] / 2) ? C.cyan : C.grid, x + j * 5 + 11, 24, 4, 3); });
     const hull = clamp01(d.hull ?? 1); text(c, 'HULL', 2, 28, C.dim); rect(c, C.grid, 22, 28, W - 25, 3); rect(c, hull < 0.3 ? C.red : hull < 0.6 ? C.amber : C.green, 23, 29, Math.round((W - 27) * hull), 1);
   }
-  { // the wave scanner strip: the signals round the rover as peaks, the nose at the middle
+  if (moved('waves', `${q(d.t, 10)}`)) { // the wave scanner strip: the signals round the rover as peaks, the nose at the middle
     const c = fresh('waves'), w = c.w, h = c.h, col = new Array(w).fill(null);
     for (const sg of d.scan || []) for (let i = -3; i <= 3; i++) { const xi = Math.round(w / 2 + (sg.a / Math.PI) * (w / 2) + i); if (xi < 0 || xi >= w) continue; const v = sg.k * Math.exp(-(i * i) / 3); if (!col[xi] || v > col[xi].v) col[xi] = { v, c: sg.c }; }
     for (let i = 0; i < w; i++) {
@@ -42,7 +57,7 @@ export function drawRoverScreens(S, d) {
     }
     rect(c, [174, 120, 68], w / 2, 0, 1, 2);
   }
-  { // the wheels from above: each steered by its own angle, its travel as a mark
+  if (moved('wheels', `${q(d.steer, 60)}|${(d.travel || []).map((x) => q(x, 20)).join()}`)) { // the wheels from above: each steered by its own angle, its travel as a mark
     const c = fresh('wheels'), W = c.w, H = c.h, st = d.steer || 0, xs = [8, 16, 24];
     text(c, 'WHEELS', 2, 2, C.dim);
     const mid = 1.417, L = 3.926, k = Math.tan(st) / L, ang = (dx, side) => (st && dx ? Math.atan((dx * k) / (1 - side * 1.688 * k)) : 0);
@@ -53,7 +68,7 @@ export function drawRoverScreens(S, d) {
     }));
     line(c, C.dim, W / 2, 9, W / 2, H - 4);
   }
-  { // the map: heading up, the signals round it, the ship's lift
+  if (moved('map', JSON.stringify([(d.scan || []).map((g) => [q(g.a, 30), q(g.k, 30)]), d.lift && [q(d.lift.bearing), q(d.lift.distance / 4)]]))) { // the map: heading up, the signals round it, the ship's lift
     const c = fresh('map'), W = c.w, H = c.h, cx = W / 2, cy = H / 2 + 2, R = 12;
     text(c, 'MAP', 2, 1, C.dim);
     for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; rect(c, C.grid, Math.round(cx + Math.sin(a) * R), Math.round(cy - Math.cos(a) * R), 1, 1); }
@@ -61,13 +76,13 @@ export function drawRoverScreens(S, d) {
     if (d.lift) { const a = (d.lift.bearing * Math.PI) / 180, r = Math.min(R, 2 + d.lift.distance / 80); rect(c, C.green, Math.round(cx + Math.sin(a) * r), Math.round(cy - Math.cos(a) * r), 2, 2); }
     rect(c, C.white, cx - 1, cy - 1, 3, 3); rect(c, C.amber, cx, cy - 4, 1, 3);
   }
-  { // the aft camera: the picture of the rear camera, scaled to the tile
+  if (moved('aft_camera', `${q(d.t, 10)}`)) { // the aft camera: the picture of the rear camera, scaled to the tile
     const c = fresh('aft_camera'), W = c.w, H = c.h, r = d.rear;
     if (r && r.data) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const sx = Math.min(r.w - 1, Math.floor((x * r.w) / W)), sy = Math.min(r.h - 1, Math.floor((y * r.h) / H)), k = (sy * r.w + sx) * 4; c.data[y * W + x] = (255 << 24) | (r.data[k + 2] << 16) | (r.data[k + 1] << 8) | r.data[k]; }
     else text(c, 'NO SIGNAL', 4, 12, C.dim);
     text(c, 'AFT', 2, 1, C.white);
   }
-  { // the ship: its distance and the bearing, an arrow
+  if (moved('ship', JSON.stringify(d.lift && [q(d.lift.bearing), q(d.lift.distance)]))) { // the ship: its distance and the bearing, an arrow
     const c = fresh('ship'), W = c.w;
     text(c, 'SHIP', 2, 2, C.dim);
     if (d.lift) {
