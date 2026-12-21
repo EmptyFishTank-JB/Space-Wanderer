@@ -78,6 +78,7 @@ import { moonpoolLayout, moonpoolSpot, moonpoolArrival } from '../walk/moonpool.
 import { seaSample } from '../flight/sea.js';
 import { CARRIER } from '../flight/carrier.js';
 import { interiorLayout } from '../walk/shipint.js';
+import { HELM_SEAT_D } from '../walk/furniture.js';
 import { siteLayout, OPS } from '../walk/site.js';
 import { kitOf, buyFoot } from '../walk/fight.js';
 import { siteRunner } from './infiltrate.js';
@@ -220,7 +221,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   // where things are aboard (ship frame, m): the helm seat, the skiff and the rover in their bays
   const bridge = world.rooms.bridge, helmItem = bridge && bridge.items.find((i) => i.kind === 'helm');
   const helmU = helmItem ? (helmItem.u0 + helmItem.u1) / 2 : bridge ? bridge.len / 2 : 0;
-  const seat = bridge ? roomPoint(bridge, helmU, (helmItem ? helmItem.d : 0.7) + 1.1) : [0, 0, 0];
+  const seat = bridge ? roomPoint(bridge, helmU, helmItem ? helmItem.d + 1.1 : HELM_SEAT_D) : [0, 0, 0]; // (the bridge has no helm console now: the seat is on its centerline, HELM_SEAT_D back)
   const consoleAt = bridge ? roomPoint(bridge, helmU, 0.2) : [1, 0, 0];
   const seatYaw = Math.atan2(consoleAt[1] - seat[1], consoleAt[0] - seat[0]);
   const mod = (id) => (ship3d.modules || []).find((m) => m.id === id);

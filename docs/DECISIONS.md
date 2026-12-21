@@ -228,3 +228,7 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   the game's own synth), not by a mood generator. Existing Codex scores are kept until Claude's pass reworks them. A ship-sound
   pass is planned too: principles from favorite games, nothing copied. *Source: the owner, 2026-12-22.*
 - **The Beetle's HUD is on its windshield in the cockpit view** (2026-12-21, owner): the rover's screen HUD goes away there and the same facts are drawn onto the bent glass from the driver's eye (heading tape, nav, attitude and tip warning, comms, prompts, status, plus the six tiles), in one emissive HUD color, see-through (alpha 0 clear, a checker backing), a texel to a picture pixel at least, text tiles at 10 Hz and only when changed. The conformal markers (waypoint diamond, ship and lift, target brackets, marks) are one angular sheet over `hud_area`, drawn per move. The layout's tiles, `hud_area` and `hud_color` override the game-side defaults (`src/vehicles/beetle-hud-layout.js`), so the Blender update needs no code. The chase and free views keep the screen HUD. See `docs/vehicles/beetle/glass-hud/README.md`.
+- **The survey ship's bridge is stripped for the helm view:** no helm, nav or scanner console blocks (the HUD carries what they showed),
+  one plain bollard (a 11 cm post, 0.95 m, with a 20 cm ball) on the centerline instead, the seat moved onto the centerline 2.9 m back
+  from the forward wall, and no mullions in the canopy glass (the outer frame stays). Shipyard ships' cockpits are untouched.
+  *Source: the owner, 2026-12-22.*

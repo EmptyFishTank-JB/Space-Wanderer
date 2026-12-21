@@ -29,6 +29,13 @@ export const STATION = {
   hoist: { w: 26, top: 110, d: 0.5, shape: 'box' },
 };
 // the same kind, shaped differently in a particular room
+// stations the 3D layout leaves out (the sim still has them): the survey ship's bridge shows a bare bollard instead of the helm, nav and
+// scanner consoles, since the HUD carries what they showed and the cockpit view draws less
+export const NO_BOX = new Set(['bridge:helm', 'bridge:nav', 'bridge:scanner']);
+/** The bridge's bollard: a plain column with a ball on top, on the centerline, this far (m) off the forward wall. Sizes in m. */
+/** The helm seat's distance (m) off the bridge's forward wall: far enough back that the bollard's ball sits in the lower middle of the view. */
+export const HELM_SEAT_D = 2.9;
+export const BOLLARD = { d: 0.6, r: 0.055, h: 0.95, ball: 0.1, hit: 0.12 };
 const OVERRIDE = {
   'gallery_s:bench': { w: 30, top: 14, d: 0.5, shape: 'table' }, 'gallery_p:bench': { w: 30, top: 14, d: 0.5, shape: 'table' },
   'firecontrol:console': { w: 70, top: 30, d: 0.7, shape: 'box' },
@@ -118,7 +125,7 @@ export function furnitureOf(room, simDef, avoid = []) {
     for (const [name, u] of Object.entries(simDef.stations)) {
       const kind = name.replace(/_\d+$/, '');
       const spec = OVERRIDE[`${room.id}:${kind}`] || STATION[kind];
-      if (!spec || inSpace(u)) continue;
+      if (!spec || inSpace(u) || NO_BOX.has(`${room.id}:${kind}`)) continue;
       const hpx = spec.h ?? spec.top;
       add({ id: `${room.id}:${name}`, kind, station: name, u0: u - spec.w / 2 / PPM, u1: u + spec.w / 2 / PPM, z0: (spec.top - hpx) / PPM, z1: spec.top / PPM, d: spec.d, shape: spec.shape });
     }

@@ -1297,3 +1297,6 @@ Their buttons are on the Controls screen already where noted; pressing them says
 - [ ] The markers' sheet is not shown for a second observer (`mate_eye`); the passenger's side readouts are not built.
 - [ ] Waypoints: `markPos` puts a waypoint at the world's radius, not on the ground (a kilometer off in a basin); the beacon in the world floats there.
 
+## Survey ship's bridge (simplified for the helm view)
+- Done: consoles, their screens and the canopy's center rib and mullions gone; a bollard on the centerline (docs/ship/bridge-simplify/).
+- Open: the bridge still draws the log terminal; a real helm model for the high-detail pass (concept art in assets/concepts/interiors/) will replace the bollard later.
