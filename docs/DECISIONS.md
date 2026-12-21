@@ -180,6 +180,8 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 
 - **The survey ship gets a remodel at the racers' and the Beetle's level of detail, built around boarding the rover.** The rover
   must either drive under the ship to a belly lift (the ship's ground clearance has to fit the Beetle: 8.3 m long, 4.05 m wide,
-  about 3.6–4.1 m tall at BEETLE_SCALE 1) or drive up a ramp into a bay. Today the ship's clearance is 1.3 m, so neither works.
+  about 3.6–4.1 m tall at BEETLE_SCALE 1) or drive up a ramp into a bay. The 3D layout (`data/ship3d.json`, 138 m long) already
+  has a rover bay with a lowering platform, but the belly sits only about 3.2–3.4 m above the ground there (gear to z -9.8,
+  belly at -6.4 to -6.6), less than the Beetle's height, so the Beetle can't drive out from under the hull yet.
   The owner will produce the concept with Gemini and the model with the Blender session; Claude wires it in, with the boarding
   path (lift or ramp, the drive-on, stowing) and the golden run's stow step using it. *Source: the owner, 2026-12-21.*
