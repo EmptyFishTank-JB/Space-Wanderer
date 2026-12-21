@@ -1,5 +1,7 @@
 # Deep-Space Wanderer
 
+*Built on **TerraForge**, the game's own engine (JavaScript, WebGL2, Electron).*
+
 A retro 3D space game in a 320×180 pixel window: fly your ship through
 systems at their real scale, dock in turning stations, land on worlds, walk
 the ship and the stations' concourses, take work, fight pirates and jump
