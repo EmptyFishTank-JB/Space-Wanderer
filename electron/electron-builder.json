@@ -2,7 +2,7 @@
   "appId": "com.spacewanderer.game",
   "productName": "Space Wanderer",
   "directories": { "output": "dist" },
-  "files": ["main.js", "preload.js", "package.json"],
+  "files": ["main.js", "backend.js", "preload.js", "package.json"],
   "extraResources": [{ "from": "stage/game", "to": "game" }],
   "asar": true,
   "publish": null,

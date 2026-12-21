@@ -136,6 +136,7 @@ import { BEETLE_KITS, BEETLE_NAME, kitOf as beetleKit, roofOf, nextKit, nextRoof
 import { shipModel } from '../render/hull3d.js';
 import { GFX, gfx, setGfx, stepGfx, gfxName, presetOf, stepPreset, NOT_HERE, quantOf, live as gfxLive } from '../render/graphics.js';
 import { rendererNote } from '../render/gpu/choose.js';
+import { angleBackendOf, backendLine, nextPick, backendName } from '../render/gpu/backend-ui.js';
 import { gpuFrameWanted, gpuTrackWanted, gpuSeaWanted, gpuGroundWanted, gpuCrispWanted, gpuSeamlessWanted, gpuSeabedWanted, gpuFillWanted, gpuFxWanted, frameState } from '../render/gpu/context.js';
 import { drawBehind } from '../render/hold.js';
 import { GraphicsRenderer } from '../flight/render-post.js';
@@ -731,6 +732,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       tell(r.ok ? (r.path ? `GPU diagnostics saved: ${r.path}` : `GPU diagnostics saved as ${r.name}`) : 'GPU diagnostics could not be saved', 6);
     }).catch(() => tell('GPU diagnostics could not be saved', 4));
   }
+  /** DEVELOPER, GRAPHICS BACKEND: shows the ANGLE backend in use (the line under the row) and each press picks the next one (AUTO, OPENGL, D3D11, ...), saved by the shell for the next start. */
+  let backendInfo = null;
+  const refreshBackend = () => { if (platform.gpuBackend) platform.gpuBackend.status().then((s) => { backendInfo = s; }); };
+  refreshBackend();
+  function pickGpuBackend() {
+    if (!platform.gpuBackend || !backendInfo) { tell('GRAPHICS BACKEND: THE DESKTOP BUILD CHOOSES IT', 4); return; }
+    const want = nextPick(backendInfo);
+    platform.gpuBackend.set(want).then((s) => { if (s && s.ok) { backendInfo = s; tell(`GRAPHICS BACKEND: ${backendName(want)}. RESTART TO APPLY`, 6); } else tell('GRAPHICS BACKEND COULD NOT BE SAVED', 4); });
+  }
   /** DEVELOPER, RETRY SKIPPED GPU PASSES: forget the passes kept as too slow on this card and prepare them again (the processor draws meanwhile); says how many. */
   function retryGpuPasses() {
     import('../render/gpu/context.js').then((C) => {
@@ -747,6 +757,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     else if (a === 'benchRun') benchStart();
     else if (a === 'gpuDiag') saveGpuDiagnostics();
     else if (a === 'gpuRetry') retryGpuPasses();
+    else if (a === 'gpuBackend') pickGpuBackend();
     else if (a === 'fullscreen') toggleFullscreen();
     else if (a === 'export') exportSave();
     else if (a === 'import') importSave();
@@ -800,7 +811,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (picked && devOk[picked.id] === undefined) devCheck(picked); // (a developer page picked: dimmed at once if the build has none)
     const items = menuItems(mm).map((it) => (it.id === 'fullscreen' || it.id === 'storage' ? { ...it, label: itemLabel(it, fsOn) } : devOk[it.id] === false ? { ...it, off: true } : it));
     const note = mm.note && now() < (mm.noteUntil || 0) ? mm.note : pauseNote;
-    drawMenu(ctx, { items, sel: mm.sel, page: mm.page, boxes: menuBoxes(mm), desc: picked ? (devOk[picked.id] === false ? devMissing(picked, devOffline[picked.id]) : picked.desc) : mm.page === 'developer' && here && here.desc ? here.desc : null, note: note ? String(note).toUpperCase().slice(0, 70) : null, foot: session ? `${session.scene.sys.name}: ${whereabouts()}`.toUpperCase().slice(0, 70) : null, t: now() - mmAt });
+    drawMenu(ctx, { items, sel: mm.sel, page: mm.page, boxes: menuBoxes(mm), desc: picked ? (devOk[picked.id] === false ? devMissing(picked, devOffline[picked.id]) : picked.desc) : mm.page === 'developer' && here && here.id === 'gpuBackend' ? backendLine(backendInfo, angleBackendOf(gfxLive.renderer.gpu)) : mm.page === 'developer' && here && here.desc ? here.desc : null, note: note ? String(note).toUpperCase().slice(0, 70) : null, foot: session ? `${session.scene.sys.name}: ${whereabouts()}`.toUpperCase().slice(0, 70) : null, t: now() - mmAt });
   }
   function pauseKey(k) {
     if (k === 'ArrowUp') pauseSel = (pauseSel + PAUSE.length - 1) % PAUSE.length;
@@ -928,7 +939,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (gfx('dither') && gfx('palette') === 'off') rows.dither.note = 'NO PALETTE: A LIGHT DITHER, 32 SHADES A CHANNEL, SEEN IN SMOOTH SHADING';
     // the renderer: GPU asked for but the processor drawing (no WebGL2, the card lost, ...), and why, in the note
     rows.renderer.value = gfx('renderer') === 'gpu' && gfxLive.renderer.path !== 'gpu' ? 'GPU (OFF)' : gfxName('renderer');
-    rows.renderer.note = rendererNote(gfx('renderer'), gfxLive.renderer);
+    rows.renderer.note = rendererNote(gfx('renderer'), gfxLive.renderer) + (gfxLive.renderer.path === 'gpu' && angleBackendOf(gfxLive.renderer.gpu) ? ` · ${angleBackendOf(gfxLive.renderer.gpu).toUpperCase()}` : ''); // (the ANGLE backend the card runs on: D3D11, OPENGL...)
     // the display's rows, from the old general options (the UI's size, how the picture fills the screen, the FPS counter)
     const sf = SCREEN_FIT_NAMES[screenFit()];
     rows.uiSize = { label: 'UI SIZE', value: `${Math.round(uiSize() * 100)}%`, note: Math.abs(uiSizeShown() - uiSize()) > 0.02 ? `THIS SCREEN DRAWS IT AT ${Math.round(uiSizeShown() * 100)}% (WHOLE PIXELS)` : 'HOW BIG THE MENUS, THE HUD AND THE PANELS ARE' };

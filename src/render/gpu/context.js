@@ -5,6 +5,7 @@
 // nothing runs as it loads, and with no WebGL2 there the GPU is never chosen.
 import { chooseRenderer, urlRenderer, SOFTWARE_GPU } from './choose.js';
 import { zModeFor } from './frame.js';
+import { report as reportBackend } from './backend-ui.js';
 import { instrumentGl, setBuildLabel, diagEvent, diagSlice, diag, diagSkips } from './diagnostics.js';
 import { skipFor, storeSkip, clearSkips, hashText, featureName, skippedNote } from './skips.js';
 
@@ -92,7 +93,7 @@ export function gpuDevice() {
   const canvases = [() => (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(1, 1) : null), () => (typeof document !== 'undefined' ? document.createElement('canvas') : null)];
   for (const make of canvases) {
     let canvas = null, gl = null;
-    try { canvas = make(); gl = canvas && canvas.getContext('webgl2', ATTRS); } catch { gl = null; }
+    try { canvas = make(); if (canvas && canvas.addEventListener) canvas.addEventListener('webglcontextcreationerror', (e) => { reportBackend('context-error', String((e && e.statusMessage) || '').slice(0, 160)); }); gl = canvas && canvas.getContext('webgl2', ATTRS); } catch { gl = null; } // (a context that would not be made is told to the desktop shell: it moves the ANGLE backend on)
     if (!gl) continue;
     // (zMode: how the shared frame holds depth, 'float' where the card renders to float textures, else 'bytes': frame.js)
     try { instrumentGl(gl); } catch { /* (the builds timed: diagnostics.js; not worth a card) */ }
@@ -113,6 +114,7 @@ export function gpuDevice() {
     try { globalThis.__swGpuContext = { gl, rendererTrue: rawRendererName(gl), warm: () => ({ ...warm, it: undefined }), choice: () => decided }; } catch { /* no global */ }
     break;
   }
+  if (!dev) reportBackend('no-webgl2', null); // (no card could be made by any canvas: the desktop shell tries the next ANGLE backend at the next start)
   return dev;
 }
 /**
