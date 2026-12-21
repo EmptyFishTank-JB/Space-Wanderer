@@ -272,3 +272,14 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   7. Continuum's state contract: one live system, destination prepared during the jump, an atomic switch, no saves mid-jump.
 
   Reply: `claude_review/Space-Wanderer_Claude_Reply_to_Grok_and_Codex_2026-12-22.md`. *Source: Claude, approved by the owner's request for the reviews.*
+- **Follow-up reviews (Grok Bot design and research, Codex algorithms): taken.** Highlights:
+  - rocks and scatter use seeded shapes shared by JS and GLSL on the cube-face lattice (`terrainVersion` 2), so what you see is what you collide with;
+  - `src/ui/pilot.js` is split into modules one subsystem at a time;
+  - HUD text uses one pixel grid that follows render scale;
+  - controller fixes: radial deadzone, the active pad, the mapping check;
+  - landing guidance and a deploy prompt;
+  - the golden run covers docking;
+  - the TODO is trimmed, with finished items moved to `docs/DONE.md`;
+  - Codex's algorithm notes become engineering rules.
+
+  Reply: `claude_review/Space-Wanderer_Claude_Reply_to_Grok_Bot_and_Codex_Followups_2026-12-22.md`. *Source: Claude.*
