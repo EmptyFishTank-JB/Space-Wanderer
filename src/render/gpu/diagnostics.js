@@ -5,7 +5,7 @@
 
 /** The numbers kept (a day of play never grows them past these). */
 const MAX_PROGRAMS = 200, MAX_EVENTS = 80;
-export const diag = { t0: 0, programs: [], slices: [], events: [], warmMs: 0, atlas: null };
+export const diag = { t0: 0, programs: [], slices: [], events: [], warmMs: 0, atlas: null, skipped: [] };
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 let labelNow = ''; // the warm-up step (or 'late') a program is being built in
 
@@ -17,6 +17,8 @@ export function diagEvent(text) {
   if (diag.events.length < MAX_EVENTS) diag.events.push({ at: Math.round(now() - diag.t0), text: String(text).slice(0, 300) });
   else if (diag.events.length === MAX_EVENTS) diag.events.push({ at: Math.round(now() - diag.t0), text: '(more events not kept)' });
 }
+/** The passes left on the processor (context.js gpuSkippedList): { feature, name, why, ms, kept } each, for the diagnostics file and the benchmark's report. */
+export function diagSkips(list) { diag.skipped = (list || []).map((x) => ({ ...x })); }
 /** One warm-up step finished (context.js): its name, its time in ms, how many times it was stepped. */
 export function diagSlice(label, ms, steps) {
   const s = diag.slices.find((x) => x.label === label);
@@ -108,6 +110,7 @@ export function gpuDiagnostics(env = globalThis) {
     choice,
     warm,
     atlas: diag.atlas,
+    skipped: diag.skipped.map((x) => ({ ...x })),
     totals: { programs: progs.length, buildMs: progs.reduce((n, p) => n + p.totalMs, 0), slowestMs: progs.reduce((n, p) => Math.max(n, p.totalMs), 0), warmMs: Math.round(diag.warmMs) },
     slices: diag.slices.map((s) => ({ ...s, ms: Math.round(s.ms) })).sort((a, b) => b.ms - a.ms),
     programs: progs.sort((a, b) => b.totalMs - a.totalMs),
@@ -121,7 +124,7 @@ export function gpuDiagnosticsShort(env = globalThis) {
   if (!d.gpu.renderer) return null;
   return {
     angleBackend: d.gpu.angleBackend, maxTextureSize: d.gpu.limits.MAX_TEXTURE_SIZE || 0, extensions: d.gpu.extensions.length, atlas: d.atlas,
-    programs: d.totals.programs, buildMs: d.totals.buildMs, warmMs: d.totals.warmMs,
+    programs: d.totals.programs, buildMs: d.totals.buildMs, warmMs: d.totals.warmMs, skipped: d.skipped.map((x) => ({ feature: x.feature, why: x.why, ms: x.ms, kept: x.kept, early: x.early })),
     slowest: d.programs.slice(0, 5).map((p) => ({ label: p.label, fsChars: p.fsChars, totalMs: p.totalMs })), warm: d.slices.slice(0, 8).map((s) => ({ label: s.label, ms: s.ms })),
   };
 }
@@ -141,6 +144,9 @@ export function gpuDiagnosticsText(d = gpuDiagnostics()) {
   for (const p of d.programs.slice(0, 25)) L.push(`  ${String(p.totalMs).padStart(7)} ms  ${String(p.label).padEnd(14)} fs ${String(p.fsChars).padStart(6)} chars ${String(p.fsLoops).padStart(3)} loops  compile ${p.compileMs}  link ${p.linkMs}  wait ${p.waitMs}  ${p.ok === false ? 'FAILED' : ''}`);
   L.push('', 'WARM-UP STEPS (ms, slowest first):');
   for (const s of d.slices) L.push(`  ${String(s.ms).padStart(7)} ms  ${s.label}  (${s.steps} step${s.steps === 1 ? '' : 's'})`);
+  L.push('', `PASSES LEFT ON THE PROCESSOR (${(d.skipped || []).length}): each was too slow to prepare on this card, or would not build, so the processor draws it and the rest runs on the card`);
+  for (const x of d.skipped || []) L.push(`  ${String(x.ms).padStart(7)} ms  ${String(x.feature).padEnd(12)} ${x.why}${x.early ? '  (from an earlier start: DEVELOPER, RETRY SKIPPED GPU PASSES tries it again)' : x.kept ? '  (kept for this card and build)' : ''}`);
+  if (!(d.skipped || []).length) L.push('  (none)');
   L.push('', 'EVENTS:');
   for (const e of d.events) L.push(`  ${String(e.at).padStart(8)} ms  ${e.text}`);
   if (!d.events.length) L.push('  (none)');

@@ -725,6 +725,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       tell(r.ok ? (r.path ? `GPU diagnostics saved: ${r.path}` : `GPU diagnostics saved as ${r.name}`) : 'GPU diagnostics could not be saved', 6);
     }).catch(() => tell('GPU diagnostics could not be saved', 4));
   }
+  /** DEVELOPER, RETRY SKIPPED GPU PASSES: forget the passes kept as too slow on this card and prepare them again (the processor draws meanwhile); says how many. */
+  function retryGpuPasses() {
+    import('../render/gpu/context.js').then((C) => {
+      const r = C.retrySkippedGpuPasses();
+      tell(r.retried.length ? `Preparing ${r.retried.length} skipped GPU pass${r.retried.length === 1 ? '' : 'es'} again: ${r.retried.join(', ')}` : r.cleared ? `${r.cleared} kept skip${r.cleared === 1 ? '' : 's'} forgotten: they are tried at the next start` : 'No GPU pass is skipped', 6);
+    }).catch(() => tell('The skipped GPU passes could not be retried', 4));
+  }
   /** What the options' items do (the main menu's OPTIONS page and the pause menu's the same): their screens, FULLSCREEN, the progress export and import. */
   function optionDo(a) {
     if (a === 'audio') { flying = 'audio'; audSel = 0; }
@@ -733,6 +740,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     else if (a === 'controls') { flying = 'controls'; ctlUi = newControlsUi(); }
     else if (a === 'benchRun') benchStart();
     else if (a === 'gpuDiag') saveGpuDiagnostics();
+    else if (a === 'gpuRetry') retryGpuPasses();
     else if (a === 'fullscreen') toggleFullscreen();
     else if (a === 'export') exportSave();
     else if (a === 'import') importSave();

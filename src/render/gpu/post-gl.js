@@ -12,7 +12,7 @@
 //
 // Float render targets are needed (EXT_color_buffer_float: the frame's 'float' mode, every desktop card); where there are none the frame
 // keeps the processor's effects, as before. Importable in Node: nothing runs on load.
-import { gpuDevice, gpuMade, onWarm } from './context.js';
+import { gpuDevice, gpuMade, onWarm, gpuFeatureOn } from './context.js';
 import { UPLOAD_UNIT, GpuFrame } from './frame.js';
 import { build, VS } from './compose-gl.js';
 import { SEA_SHARE, SHADOW_K } from '../../flight/gpu-fx.js';
@@ -991,7 +991,7 @@ export function setGpuPostOff(off) { forcedOff = !!off; }
 export function gpuPost() {
   if (!gpuMade() || forcedOff) return null;
   const dev = gpuDevice();
-  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation || dev.zMode !== 'float') return null;
+  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation || !gpuFeatureOn('post') || dev.zMode !== 'float') return null;
   if (!current || current.gen !== dev.generation) {
     try { current = new GpuPost(dev); current.warm(); } catch (e) { current = null; brokeGen = dev.generation; console.warn('The post effects\' shaders would not build here: the processor does them.', e); return null; }
   }
@@ -1001,5 +1001,5 @@ export function gpuPost() {
 export const postBroken = (generation) => brokeGen === generation;
 onWarm((dev) => {
   if (dev.zMode !== 'float') return;
-  try { const g = new GpuPost(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The post effects\' shaders would not build here: the processor does them.', e); }
+  try { const g = new GpuPost(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The post effects\' shaders would not build here: the processor does them.', e); throw e; }
 });

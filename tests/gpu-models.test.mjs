@@ -612,7 +612,8 @@ test('a shader that will not build loses only the models: the warm-up catches it
     get(t, k) { if (k in t) return t[k]; if (k === 'getShaderParameter') return () => false; if (k === 'getShaderInfoLog') return () => 'boom'; if (k === 'isContextLost') return () => false; return () => ({}); },
   });
   const dev = { gl, generation: 41, probe: { renderer: 'SwiftShader' }, lost: false };
-  try { assert.doesNotThrow(() => warmModels(dev)); } finally { console.warn = was; }
+  // (warmModels now cleans up and rethrows, so context.js can record the models pass as left on the processor and go on with the others: tests/gpu-warm-skip.test.mjs)
+  try { assert.throws(() => warmModels(dev), /boom/); } finally { console.warn = was; }
   assert.equal(modelsBroken(41), true);
   assert.equal(modelsBroken(42), false, 'another generation of the card (restored after a loss) tries again');
   assert.ok(warns.length === 1 && /would not build/.test(warns[0][0]));

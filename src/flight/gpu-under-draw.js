@@ -1,6 +1,6 @@
 // The underwater pass on the graphics card, drawn (gpu-under.js, gpu-under-glsl.js): one program, one full-screen triangle over the newest slot of the frame, the frame's depth read and kept. Made on the card context.js
 // keeps, apart from the other passes: a card whose compiler won't build it only loses the underwater view (the sea seen from below is then whatever the passes drew). Importable in Node: nothing runs on load.
-import { gpuDevice, gpuMade, onWarm } from '../render/gpu/context.js';
+import { gpuDevice, gpuMade, onWarm, gpuFeatureOn } from '../render/gpu/context.js';
 import { build, VS } from '../render/gpu/compose-gl.js';
 import { UNDER_FS } from './gpu-under-glsl.js';
 import { UNDER_FLOATS } from './gpu-under.js';
@@ -51,7 +51,7 @@ export function gpuUnder() {
   if (stand !== undefined) return stand;
   if (!gpuMade()) return null;
   const dev = gpuDevice();
-  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation) return null;
+  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation || !gpuFeatureOn('under')) return null;
   if (!current || current.gen !== dev.generation) {
     try { current = new GpuUnder(dev); current.warm(); } catch (e) { current = null; brokeGen = dev.generation; console.warn('The underwater shader would not build here.', e); return null; }
   }
@@ -62,5 +62,5 @@ export function setGpuUnderForTest(s) { stand = s; }
 export { UNDER_FLOATS };
 
 onWarm((dev) => {
-  try { const g = new GpuUnder(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The underwater shader would not build here.', e); }
-});
+  try { const g = new GpuUnder(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The underwater shader would not build here.', e); throw e; }
+}, 'under', { heavy: true }); // (heavy: left on the processor, not kept, when the warm-up's whole time is used up before its turn)

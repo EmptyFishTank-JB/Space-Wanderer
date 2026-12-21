@@ -1,7 +1,7 @@
 // A race's particles on the graphics card, drawn: the WebGL2 side of gpu-fx.js. Two programs (gpu-fx-glsl.js: discs as instanced quads, lines as GL lines), each particle one instance of 12 floats; in the one GPU
 // frame (src/render/gpu/frame.js) the pass reads the frame's depth and adds the particles' light by it, with no readback. Anything wrong on the way (the card lost, an error) and the caller lays the same
 // particles in on the processor (FxList.toBlend).
-import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk } from '../render/gpu/context.js';
+import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
 import { frameOf, UPLOAD_UNIT } from '../render/gpu/frame.js';
 import { build } from '../render/gpu/compose-gl.js';
 import { DISC_VS, DISC_FS, LINE_VS, LINE_FS, RING_VS, RING_FS, SMOKE_VS, SMOKE_FS, HAZE_VS, HAZE_FS } from './gpu-fx-glsl.js';
@@ -174,7 +174,7 @@ export function gpuFx() {
   if (stand !== undefined) return stand;
   if (!gpuMade()) return null;
   const dev = gpuDevice();
-  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation) return null;
+  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation || !gpuFeatureOn('fx')) return null;
   if (!current || current.gen !== dev.generation) {
     try { current = new GpuFx(dev); } catch (e) { current = null; brokeGen = dev.generation; console.warn('The effects shader would not build here: the processor lays the particles in.', e); return null; }
   }
@@ -182,4 +182,4 @@ export function gpuFx() {
 }
 /** For the tests: a stand-in for the drawer (particles(list)), null for none, undefined for the real one again. */
 export function setGpuFxForTest(s) { stand = s; }
-onWarm((dev) => { try { const g = new GpuFx(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The effects shader would not build here: the processor lays the particles in.', e); } });
+onWarm((dev) => { try { const g = new GpuFx(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The effects shader would not build here: the processor lays the particles in.', e); throw e; } });

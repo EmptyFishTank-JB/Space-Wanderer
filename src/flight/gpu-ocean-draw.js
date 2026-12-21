@@ -10,7 +10,7 @@
 // compiler won't build it, or whose limits are too small, only loses the water worlds (the processor draws those). The
 // draw takes the raster's colors and depths as the two input textures and writes the two outputs, which is all a shared
 // GPU frame (stage 4a) has to provide: the up and back are the only parts that go when the passes chain on the card.
-import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk } from '../render/gpu/context.js';
+import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { OCEAN_VS, OCEAN_FS } from './gpu-ocean-glsl.js';
@@ -197,7 +197,7 @@ export function gpuOcean() {
 export function gpuOceanReal() {
   if (!gpuMade()) return null;
   const dev = gpuDevice();
-  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation) return null;
+  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation || !gpuFeatureOn('ocean')) return null;
   if (!current || current.gen !== dev.generation) {
     try { current = new GpuOcean(dev); } catch (e) { current = null; brokeGen = dev.generation; console.warn('The ocean shader would not build here: the processor draws the water worlds.', e); return null; }
   }
@@ -209,6 +209,6 @@ export function setGpuOceanForTest(s) { stand = s; }
 // built and tried as the GPU is first chosen on a card (context.js gpuDecide), apart from the others': one that won't build
 // here is only the water worlds lost (the processor draws them), never the GPU
 onWarm((dev) => {
-  try { const g = new GpuOcean(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The ocean shader would not build here: the processor draws the water worlds.', e); }
+  try { const g = new GpuOcean(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The ocean shader would not build here: the processor draws the water worlds.', e); throw e; }
 });
 export { OFLAG };

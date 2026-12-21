@@ -156,7 +156,7 @@ test('GPU asked for: one card, made once; lost and back; its shader built once a
     assert.equal(C.gpuDecide('gpu', '').path, 'gpu');
     assert.equal(warmed.length, 2);
     // a shader that won't build on it, after the next loss: the processor, 'shader'
-    C.onWarm(() => { throw new Error('no'); });
+    C.onWarm(() => { throw new Error('no'); }, 'bad', { core: true }); // (core: a throw in the core frame is the GPU's end; a pass's is only that pass left on the processor, tests/gpu-warm-skip.test.mjs)
     made[0].lose(); made[0].restore();
     const warn = console.warn; console.warn = () => {};
     try { d = C.gpuDecide('gpu', ''); } finally { console.warn = warn; }

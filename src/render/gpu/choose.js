@@ -5,6 +5,8 @@
 // or a card too small, the frame is drawn on the processor and the row's note says why. Pure: context.js probes the
 // browser and keeps the card's health, and hands them here.
 
+import { skippedNote } from './skips.js';
+
 /** A GPU that is really the processor (SwiftShader, llvmpipe and the like): still allowed, faster than the JS here. */
 export const SOFTWARE_GPU = /swiftshader|llvmpipe|lavapipe|softpipe|software|basic render/i;
 
@@ -71,6 +73,8 @@ export function softwareGpuNote(renderer) {
 export function rendererNote(setting, state) {
   const s = state || { path: 'software', reason: 'setting' };
   if (s.path === 'gpu') {
+    // (some passes left on the processor, for being too slow to prepare on this card or not building: the rest is on the card; skips.js)
+    if (s.skipped && s.skipped.length) return `GPU · ${skippedNote(s.skipped)}`;
     // (the address overriding the row says so first, whatever the card: it's how a test on a software card asks)
     if (s.reason === 'url' && setting !== 'gpu') return RENDERER_NOTES.gpuUrl;
     return s.softwareGpu ? softwareGpuNote(s.gpu) : RENDERER_NOTES.gpu;

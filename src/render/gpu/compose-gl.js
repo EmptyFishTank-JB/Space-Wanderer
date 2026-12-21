@@ -576,5 +576,5 @@ export function gpuCompose() {
 export const composeBroken = (generation) => brokeGen === generation;
 onWarm((dev) => {
   try { const g = new GpuCompose(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The frame\'s composing shaders would not build here: no GPU frame, the passes read back as they did.', e); }
-});
+}, 'compose', { core: true }); // (the one frame itself: a throw here is not a pass left on the processor but no GPU frame at all)
 export { frameOf };

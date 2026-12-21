@@ -7,7 +7,7 @@
 //
 // Made on the card context.js keeps, apart from the worlds' drawer (gpu-worlds-draw.js): a card whose limits are too small for
 // it, or whose compiler won't build it, only loses the holes (the processor draws those) and keeps the worlds.
-import { gpuDevice, gpuMade, onWarm } from '../render/gpu/context.js';
+import { gpuDevice, gpuMade, onWarm, gpuFeatureOn } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { HOLE_VS, HOLE_FS, HOLE_FLOATS } from './gpu-hole-glsl.js';
@@ -148,7 +148,7 @@ export function gpuHole() {
   if (stand !== undefined) return stand;
   if (!gpuMade()) return null;
   const dev = gpuDevice();
-  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation) return null;
+  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation || !gpuFeatureOn('hole')) return null;
   // (a software card, the processor standing in for one, traces the holes slower than the processor's own grid does: left to it)
   if (!softwareOk && SOFTWARE_GPU.test((dev.probe && dev.probe.renderer) || '')) return null;
   if (!current || current.gen !== dev.generation) {
@@ -164,5 +164,5 @@ export function allowSoftwareHoleForTest(on = true) { softwareOk = !!on; }
 // built and tried as the GPU is first chosen on a card (context.js gpuDecide), apart from the worlds': one that won't build
 // here is only the holes lost (the processor draws them), never the GPU
 onWarm((dev) => {
-  try { const h = new GpuHole(dev); h.warm(); current = h; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The black hole shader would not build here: the processor draws the holes.', e); }
+  try { const h = new GpuHole(dev); h.warm(); current = h; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The black hole shader would not build here: the processor draws the holes.', e); throw e; }
 });

@@ -6,7 +6,7 @@
 //
 // Made on the card context.js keeps, apart from the other drawers' programs: a card whose compiler won't build it only loses
 // the rings (the ringed worlds are then the processor's whole, as they were), never the GPU.
-import { gpuDevice, gpuMade, onWarm } from '../render/gpu/context.js';
+import { gpuDevice, gpuMade, onWarm, gpuFeatureOn } from '../render/gpu/context.js';
 import { GpuFrame, withZ } from '../render/gpu/frame.js';
 import { RING_VS, RING_FS } from './gpu-rings-glsl.js';
 import { packRing, packProfile, PROF_W, RING_FLOATS } from './gpu-rings.js';
@@ -107,7 +107,7 @@ export function gpuRings() {
   if (stand !== undefined) return stand;
   if (!gpuMade()) return null;
   const dev = gpuDevice();
-  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation) return null;
+  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation || !gpuFeatureOn('rings')) return null;
   if (!current || current.gen !== dev.generation) {
     try { current = new GpuRings(dev); } catch (e) { current = null; brokeGen = dev.generation; console.warn('The rings shader would not build here: the processor draws the rings.', e); return null; }
   }
@@ -119,5 +119,5 @@ export function setGpuRingsForTest(s) { stand = s; }
 // built and tried as the GPU is first chosen on a card (context.js gpuDecide), apart from the worlds': a shader that won't build
 // here is only the rings lost, never the GPU
 onWarm((dev) => {
-  try { const g = new GpuRings(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The rings shader would not build here: the processor draws the rings.', e); }
+  try { const g = new GpuRings(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The rings shader would not build here: the processor draws the rings.', e); throw e; }
 });

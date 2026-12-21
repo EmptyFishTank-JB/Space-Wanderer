@@ -5,24 +5,50 @@
 // nothing runs as it loads, and with no WebGL2 there the GPU is never chosen.
 import { chooseRenderer, urlRenderer, SOFTWARE_GPU } from './choose.js';
 import { zModeFor } from './frame.js';
-import { instrumentGl, setBuildLabel, diagEvent, diagSlice, diag } from './diagnostics.js';
+import { instrumentGl, setBuildLabel, diagEvent, diagSlice, diag, diagSkips } from './diagnostics.js';
+import { skipFor, storeSkip, clearSkips, hashText, featureName, skippedNote } from './skips.js';
 
 /** The context's attributes: no alpha, depth or stencil of its own, nothing kept between frames. */
 const ATTRS = { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' };
 
 let dev = null, made = false, generation = 0, failures = 0, broken = false;
-const warmers = []; // { fn, label }: what is built and tried when the GPU is first chosen on a card (onWarm)
+const warmers = []; // { fn, label, feature, core, heavy, budgetMs, sources }: what is built and tried when the GPU is first chosen on a card (onWarm)
 let shaderGen = -1, slowGen = -1, decided = null, decidedKey = [], lastSearch = null, lastUrl = null;
 /**
  * The warm-up of a card's generation: state 'idle' (not asked yet), 'running' (one step a frame: the processor draws meanwhile), 'ready', 'failed' (a step threw) or 'slow' (the watchdog gave up).
  * A step is one warmer, or one yield of a warmer that is a generator (a shader build polled each frame, not waited for).
  */
-const warm = { gen: -1, state: 'idle', i: 0, it: null, label: '', startedAt: 0, ms: 0, steps: 0, longest: 0, sync: false };
+const warm = { gen: -1, state: 'idle', i: 0, it: null, label: '', startedAt: 0, ms: 0, steps: 0, longest: 0, sync: false, w: null, itStart: 0, late: false, only: null, persist: true };
 const tnow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
-/** The watchdog's limits (ms): the whole warm-up, and one step that blocked the page this long (the page cannot be interrupted, but the card is not trusted after it: the next start is on SOFTWARE). */
-export let WARM_LIMIT_MS = 150000, STEP_LIMIT_MS = 45000;
+/**
+ * The watchdog's limits (ms): the whole warm-up (past it the slow passes still to prepare are left on the processor), one step that blocked the page this long (the pass it was is left on the processor; a core step
+ * gives the GPU up), and the time a generator warmer (a parallel shader build, polled a frame at a time) is given for itself (past it its programs are deleted and the pass is left on the processor).
+ */
+export let WARM_LIMIT_MS = 150000, STEP_LIMIT_MS = 45000, BUDGET_MS = 60000;
 /** For the tests: the watchdog's limits. */
-export function setWarmLimitsForTest(warmMs, stepMs) { WARM_LIMIT_MS = warmMs; STEP_LIMIT_MS = stepMs; }
+export function setWarmLimitsForTest(warmMs, stepMs, budgetMs = 60000) { WARM_LIMIT_MS = warmMs; STEP_LIMIT_MS = stepMs; BUDGET_MS = budgetMs; }
+const testHooks = {}; // label -> { budgetMs, stepMs, throws, slow }: a warmer made to go over its time, or to throw (the tests)
+/**
+ * ?gpuwarm=sea:budget=1,ground:throw,models:slow=60000 (a dev flag, the pages' and the probe's way to make a warmer behave badly, as setWarmerForTest does): label:key[=value] entries, comma apart
+ * (budget: its time in ms, step: its step limit, throw, slow: the ms its step reports). A label with a space is written with %20 (sea%20clouds).
+ */
+export function parseWarmHooks(search) {
+  const out = {};
+  const m = /[?&]gpuwarm=([^&]*)/.exec(search || '');
+  if (!m) return out;
+  let text = m[1];
+  try { text = decodeURIComponent(text); } catch { /* as written */ }
+  for (const e of text.split(',')) {
+    const [label, spec = ''] = e.split(':');
+    if (!label) continue;
+    const h = (out[label.trim()] = out[label.trim()] || {});
+    const [k, v] = spec.split('=');
+    if (k === 'budget') h.budgetMs = Number(v) || 1; else if (k === 'step') h.stepMs = Number(v) || 1; else if (k === 'throw') h.throws = true; else if (k === 'slow') h.slow = Number(v) || 1e9;
+  }
+  return out;
+}
+/** For the tests: make one warmer behave badly. { budgetMs } its own time budget, { stepMs } its step limit, { throws: true } it throws before it runs, { slow: ms } it reports that many ms as its step's time. null clears. */
+export function setWarmerForTest(label, hook) { if (hook) testHooks[label] = hook; else delete testHooks[label]; }
 let notice = '';
 /** A line for the player the game is to show once (the watchdog fell back, the card was lost for good): src/main.js polls it. */
 export const takeGpuNotice = () => { const n = notice; notice = ''; return n; };
@@ -70,7 +96,7 @@ export function gpuDevice() {
     if (!gl) continue;
     // (zMode: how the shared frame holds depth, 'float' where the card renders to float textures, else 'bytes': frame.js)
     try { instrumentGl(gl); } catch { /* (the builds timed: diagnostics.js; not worth a card) */ }
-    const d = { gl, canvas, probe: probeOf(gl), lost: false, generation, zMode: zModeFor(gl, typeof location !== 'undefined' ? location.search : '') };
+    const d = { gl, canvas, probe: probeOf(gl), rendererTrue: rawRendererName(gl), lost: false, generation, zMode: zModeFor(gl, typeof location !== 'undefined' ? location.search : '') };
     // Lost (the driver reset it: on Windows a TDR after a shader ran too long, or the card was unplugged): marked so and the generation moves on, so whatever was built on it is built again by its owner
     // once it is back, through the same step-by-step warm-up (never all at once in one frame). A card lost three times in five minutes is not trusted again until a reload: a driver that resets on every
     // build would otherwise be asked to build everything again forever.
@@ -83,6 +109,7 @@ export function gpuDevice() {
     // (a restored context has none of its extensions on: the float targets are asked for again, and the depth mode settled afresh)
     canvas.addEventListener('webglcontextrestored', () => { d.lost = false; d.zMode = zModeFor(gl, typeof location !== 'undefined' ? location.search : ''); d.generation = ++generation; diagEvent('the graphics context was restored'); });
     dev = d;
+    fetchBuildId();
     try { globalThis.__swGpuContext = { gl, rendererTrue: rawRendererName(gl), warm: () => ({ ...warm, it: undefined }), choice: () => decided }; } catch { /* no global */ }
     break;
   }
@@ -116,14 +143,14 @@ export function gpuTrackWanted(r, search = (typeof location !== 'undefined' && l
  * and ?gpusea=1 asks for the card's anyway (the tests, and the pictures taken on a software card).
  */
 export function gpuSeaWanted(r, search = (typeof location !== 'undefined' && location.search) || '') {
-  return !!r && r.path === 'gpu' && (!r.softwareGpu || /[?&]gpusea=1\b/.test(search || ''));
+  return !!r && r.path === 'gpu' && gpuFeatureOn('sea') && (!r.softwareGpu || /[?&]gpusea=1\b/.test(search || ''));
 }
 /**
  * Whether the near ground is drawn by the card (src/flight/gpu-ground.js): RENDERER on GPU and a real card; a software one (the processor standing in for it) keeps the ground on the
  * processor, and ?gpuground=1 asks for the card's anyway (the tests, and the pictures taken on a software card).
  */
 export function gpuGroundWanted(r, search = (typeof location !== 'undefined' && location.search) || '') {
-  return !!r && r.path === 'gpu' && (!r.softwareGpu || /[?&]gpuground=1\b/.test(search || ''));
+  return !!r && r.path === 'gpu' && gpuFeatureOn('ground') && (!r.softwareGpu || /[?&]gpuground=1\b/.test(search || ''));
 }
 /** Whether the near ground takes the crisp look (per-pixel color from the world's maps, light and detail: gpu-ground-glsl.js): where the card draws the ground, unless ?nearlook=0 asks for the old per-triangle one (the pictures' "before"). */
 export function gpuCrispWanted(r, search = (typeof location !== 'undefined' && location.search) || '') {
@@ -154,6 +181,7 @@ export function gpuNearCloudWanted(search = (typeof location !== 'undefined' && 
  * budget of its quality, 0 for the sheet alone. ?cloud3d=0 (or sheet) gives the sheet, ?cloud3d=low or high picks the quality, else the graphics setting's (setting: 'sheet', 'low', 'high'; unset: high).
  */
 export function gpuCloud3dSteps(setting, search = (typeof location !== 'undefined' && location.search) || '') {
+  if (!gpuFeatureOn('sea clouds')) return 0; // (the volume's programs were left on the processor: the sheet)
   const m = /[?&]cloud3d=(\w+)/.exec(search || ''), q = m ? m[1] : setting || 'high';
   return q === '0' || q === 'sheet' || q === 'off' ? 0 : q === 'low' ? 22 : 40;
 }
@@ -162,6 +190,7 @@ export function gpuCloud3dSteps(setting, search = (typeof location !== 'undefine
  * low deck (?cloudlayers=low: the comparison, the deck of "The clouds as a volume" exactly). Default: the layers.
  */
 export function gpuCloudLayers(search = (typeof location !== 'undefined' && location.search) || '') {
+  if (!gpuFeatureOn('sea clouds')) return false;
   const m = /[?&]cloudlayers=(\w+)/.exec(search || '');
   return !(m && (m[1] === 'low' || m[1] === '0' || m[1] === 'off'));
 }
@@ -182,7 +211,7 @@ export function gpuShelfWanted(search = (typeof location !== 'undefined' && loca
  * and the pictures taken on a software card).
  */
 export function gpuFxWanted(r, search = (typeof location !== 'undefined' && location.search) || '') {
-  return !!r && r.path === 'gpu' && (!r.softwareGpu || /[?&]gpufx=1\b/.test(search || ''));
+  return !!r && r.path === 'gpu' && gpuFeatureOn('fx') && (!r.softwareGpu || /[?&]gpufx=1\b/.test(search || ''));
 }
 /** Whether a card has been made (with RENDERER on SOFTWARE, never). */
 export const gpuMade = () => made && !!dev;
@@ -192,13 +221,84 @@ function labelFromStack() {
   try { const m = /([\w-]+)\.js:\d+:\d+\)?\s*$/m.exec(new Error().stack.split('\n').slice(3).join('\n')); return m ? m[1].replace(/^gpu-/, '').replace(/-(draw|gl)$/, '') : ''; } catch { return ''; }
 }
 /**
- * fn(dev), run once a generation when the GPU is first chosen on it (a shader built and tried): a throw, and it isn't. fn may be a generator: each `yield` gives the frame back (a program's
- * build is polled with KHR_parallel_shader_compile, never waited for), and it carries on at the next. Warmers run one step a frame, in the order they were registered, while the processor draws
- * the worlds (gpuDecide says 'preparing'); the GPU is chosen when the last has finished. label: its name in the notes and the diagnostics (by default, its file's).
+ * fn(dev), run once a generation when the GPU is first chosen on it (a shader built and tried): a throw, and that pass is not on the card (opts.core: the GPU is not at all). fn may be a generator: each `yield` gives the
+ * frame back (a program's build is polled with KHR_parallel_shader_compile, never waited for), and it carries on at the next; it should clean up in a `finally` (the programs it kicked) as it may be stopped between two
+ * yields. Warmers run one step a frame, in the order they were registered, while the processor draws the worlds (gpuDecide says 'preparing'); the GPU is chosen when the last has finished. label: its name in the
+ * notes and the diagnostics (by default, its file's), and the pass's feature id (gpuFeatureOn(label) is the gate its drawer and the passes' wanted-functions ask).
+ * opts: { core: true } the one frame itself (a failure or a stall gives the GPU up); { heavy: true } a slow one, left on the processor when the whole warm-up's time is out; { budgetMs } its own time (BUDGET_MS);
+ * { sources: () => [GLSL...] } the shaders it builds, hashed for the record of a skip (else the game's build id, else the code's own text).
  */
-export function onWarm(fn, label) { warmers.push({ fn, label: label || labelFromStack() || `warm${warmers.length}` }); }
+export function onWarm(fn, label, opts = {}) {
+  const name = label || labelFromStack() || `warm${warmers.length}`;
+  warmers.push({ fn, label: name, feature: name, core: !!opts.core, heavy: !!opts.heavy, budgetMs: opts.budgetMs || 0, sources: opts.sources || null, hash: '' });
+}
+/** The labels of the warmers, in the order they run. */
+export const gpuWarmLabels = () => warmers.map((w) => w.label);
 /** How far the warm-up has got: { state, done, total, label, ms } (the options' note, the status line on screen, the diagnostics). */
-export const gpuWarmState = () => ({ state: warm.state, done: warm.i, total: warmers.length, label: warm.label, ms: warm.state === 'running' ? Math.round(tnow() - warm.startedAt) : Math.round(warm.ms) });
+export const gpuWarmState = () => ({ state: warm.state, done: warm.i, total: warmers.length, label: warm.label, ms: warm.state === 'running' ? Math.round(tnow() - warm.startedAt) : Math.round(warm.ms), skipped: skipped.size });
+
+
+// ── the passes left on the processor (skips.js) ──
+const skipped = new Map(); // feature -> { why, ms, kept (stored for the next start), early (it came from an earlier start's record, not found out now), at }: this session's passes left on the processor
+let skipGen = 0, buildId = '', idPending = false;
+/** Whether a pass of the GPU is on the card (false: it was too slow to prepare, or would not build here, and its drawer is off; the processor draws it). Every pass is on until the warm-up skips it. */
+export const gpuFeatureOn = (feature) => !skipped.has(feature);
+/** The game's build (a version or a hash of its files): a skip is kept for it, so a new game, whose shaders may be different, tries the pass again. */
+export function setGpuBuildId(id) { buildId = String(id || ''); for (const w of warmers) w.hash = ''; }
+/** The game's build, read from the app's own file list (precache-manifest.js's version: a hash of every file): the key a kept skip is good for where its pass has no shaders of its own to hash. Where there is no page, none. */
+function fetchBuildId() {
+  try {
+    if (buildId || idPending || typeof fetch !== 'function' || typeof location === 'undefined') return;
+    idPending = true; // (the warm-up waits a moment for it: a kept skip is looked up by it)
+    fetch('precache-manifest.js', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((t) => { const m = /"version":\s*"([0-9a-f]+)"/.exec(t); if (m) setGpuBuildId(m[1]); }).catch(() => { /* no list: the code's own text keys it */ }).finally(() => { idPending = false; });
+  } catch { /* no fetch */ }
+}
+/** The passes left on the processor, as { feature, name, why, ms, kept }, for the note, the diagnostics and the benchmark. */
+export const gpuSkippedList = () => [...skipped].map(([feature, v]) => ({ feature, name: featureName(feature), why: v.why, ms: v.ms, kept: !!v.kept, early: !!v.early }));
+const hashOf = (w) => w.hash || (w.hash = w.sources ? hashText([].concat(w.sources()).join('\n')) : buildId || hashText(w.fn.toString()));
+const cardName = () => (dev && (dev.rendererTrue || (dev.probe && dev.probe.renderer))) || '';
+const persistWanted = () => warm.persist && !(typeof location !== 'undefined' && /[?&]gpuskips=off\b/.test(location.search || ''));
+/**
+ * A pass is left on the processor (this session, and kept for this card and shader build unless why is 'budget' or the page asks ?gpuskips=off): its gate says false from now, nothing is built for it at the
+ * next start, and the options say so. why: 'slow', 'blocked', 'error' or 'budget' (skips.js). hash: the shader build's, where the caller has it (a pass built later than the warm-up: the storm).
+ */
+export function gpuSkipFeature(feature, why, ms = 0, hash = '') {
+  const w = warmers.find((x) => x.feature === feature);
+  let kept = false;
+  if (why !== 'budget' && persistWanted() && (hash || w)) kept = storeSkip(cardName(), feature, hash || hashOf(w), { why, ms });
+  skipped.set(feature, { why, ms: Math.round(ms), kept, early: false, at: Date.now() });
+  skipGen++;
+  diagEvent(`${feature}: left on the processor (${why}, ${Math.round(ms)} ms${kept ? ', kept for this card and build' : ''})`);
+  diagSkips(gpuSkippedList());
+}
+/** Whether a pass built later than the warm-up (the storm's program) was skipped for this card and shader build in an earlier start (and so is not to be built). hash: its shaders'. */
+export function gpuSkipKept(feature, hash) {
+  if (skipped.has(feature)) return true;
+  if (!persistWanted()) return false;
+  const k = skipFor(cardName(), feature, hash);
+  if (!k) return false;
+  skipped.set(feature, { why: k.why, ms: k.ms, kept: true, early: true, at: k.at }); skipGen++; diagSkips(gpuSkippedList());
+  return true;
+}
+/**
+ * DEVELOPER, RETRY SKIPPED GPU PASSES: forget what was kept about passes left on the processor (every card's) and what this session skipped, and prepare those passes again now (the processor draws meanwhile:
+ * the same steps, only the skipped warmers). Returns { cleared (entries removed from storage), retried (the features prepared again) }.
+ */
+export function retrySkippedGpuPasses() {
+  const cleared = clearSkips();
+  // (prepared again only where the warm-up can be run now: with a card, not in the middle of a warm-up; else the kept skips are forgotten for the next start and this session's stay)
+  if (!(dev && skipped.size && warm.state !== 'running' && warm.gen === generation)) {
+    diagEvent(`retry: ${cleared} kept skips forgotten; nothing to prepare again now`);
+    return { cleared, retried: [] };
+  }
+  const features = [...skipped.keys()];
+  skipped.clear(); skipGen++; diagSkips([]);
+  diagEvent(`retry: ${features.length} skipped passes will be prepared again (${cleared} kept skips forgotten)`);
+  const sync = warm.sync;
+  beginWarm(dev, new Set(features)); warm.sync = sync;
+  if (sync) while (warm.state === 'running') stepWarm();
+  return { cleared, retried: features };
+}
 
 /** A GPU run failed (the frame drawn on the processor instead): at three in a row, off until a reload. */
 export function gpuFailed(err) {
@@ -218,13 +318,13 @@ export function gpuDecide(setting, search = '', staged = false) {
   if (search !== lastSearch) { lastSearch = search; lastUrl = urlRenderer(search); }
   const url = lastUrl, set = setting === 'gpu' ? 'gpu' : 'software';
   if (warm.state === 'running') stepWarm();
-  if (decided && decidedKey[0] === set && decidedKey[1] === url && decidedKey[2] === generation && decidedKey[3] === broken && decidedKey[4] === warm.state && decidedKey[5] === slowGen && decidedKey[6] === shaderGen) {
+  if (decided && decidedKey[0] === set && decidedKey[1] === url && decidedKey[2] === generation && decidedKey[3] === broken && decidedKey[4] === warm.state && decidedKey[5] === slowGen && decidedKey[6] === shaderGen && decidedKey[7] === skipGen) {
     if (warm.state !== 'running') return decided;
     // (preparing: the same answer, its progress kept up to date)
     decided.warming = { done: warm.i, total: warmers.length, label: warm.label };
     return decided;
   }
-  const want = { setting: set, url }, key = [set, url, generation, broken, warm.state, slowGen, shaderGen];
+  const want = { setting: set, url };
   let probe = null;
   const health = { lost: false, broken, shader: false, slow: slowGen === generation };
   if ((url || want.setting) === 'gpu') {
@@ -235,6 +335,8 @@ export function gpuDecide(setting, search = '', staged = false) {
       // the first time it'd be chosen on this card: the warm-up begins (a step a frame from now: the processor draws until it is done)
       if (chooseRenderer(want, probe, health).path === 'gpu' && warm.gen !== generation) {
         beginWarm(d);
+        warm.persist = !/[?&]gpuskips=off\b/.test(search || '');
+        Object.assign(testHooks, parseWarmHooks(search));
         // the game (staged: app.js) on a real card builds a step a frame while the processor draws; a software card standing in (the tests, the dev pages, the pictures) and ?warm=sync build it all now, as it always did
         warm.sync = !(staged && (!SOFTWARE_GPU.test(probe.renderer || '') || /[?&]warm=staged\b/.test(search || '')) && !/[?&]warm=sync\b/.test(search || ''));
         if (warm.sync) while (warm.state === 'running') stepWarm();
@@ -246,25 +348,62 @@ export function gpuDecide(setting, search = '', staged = false) {
   let r = chooseRenderer(want, probe, health);
   if (r.path === 'gpu' && warm.state === 'running') r = { path: 'software', reason: 'preparing', softwareGpu: false, warming: { done: warm.i, total: warmers.length, label: warm.label } };
   decided = { ...r, gpu: (probe && probe.renderer) || '' };
-  decidedKey = [set, url, generation, broken, warm.state, slowGen, shaderGen];
+  if (r.path === 'gpu' && skipped.size) decided.skipped = gpuSkippedList(); // (the passes left on the processor: the options' note says which, and why)
+  decidedKey = [set, url, generation, broken, warm.state, slowGen, shaderGen, skipGen];
   return decided;
 }
 
-function beginWarm(d) {
-  warm.gen = generation; warm.state = 'running'; warm.i = 0; warm.it = null; warm.label = ''; warm.startedAt = tnow(); warm.ms = 0; warm.steps = 0; warm.longest = 0;
-  diagEvent(`warm-up begins: ${warmers.length} steps on ${d.probe.renderer}`);
+function beginWarm(d, only = null) {
+  warm.gen = generation; warm.state = 'running'; warm.i = 0; warm.it = null; warm.label = ''; warm.startedAt = tnow(); warm.ms = 0; warm.steps = 0; warm.longest = 0; warm.w = null; warm.late = false; warm.only = only;
+  diagEvent(only ? `warm-up again for ${[...only].join(', ')}` : `warm-up begins: ${warmers.length} steps on ${d.probe.renderer}`);
 }
-/** One step of the warm-up: the next of the warmer in hand (a generator's yield), or the next warmer. Then the watchdog. */
+/** The next warmer to run, passing by the ones not wanted (a retry's others) and the passes already known to be too slow here (kept from an earlier start) or with no time left for them. Null at the end. */
+function nextWarmer() {
+  while (warm.i < warmers.length) {
+    const w = warmers[warm.i];
+    if (warm.only && !warm.only.has(w.feature)) { warm.i++; continue; }
+    if (!warm.only && !w.core && skipped.has(w.feature)) { warm.i++; continue; } // (left on the processor earlier in this session, before a lost card came back: not built again)
+    if (!w.core && !warm.only && persistWanted()) {
+      const k = skipFor(cardName(), w.feature, hashOf(w));
+      if (k) { skipped.set(w.feature, { why: k.why, ms: k.ms, kept: true, early: true, at: k.at }); skipGen++; diagSkips(gpuSkippedList()); diagEvent(`${w.label}: left on the processor, as kept for this card and build (${k.why}, ${k.ms} ms)`); warm.i++; continue; }
+    }
+    if (warm.late && !w.core && w.heavy) { gpuSkipFeature(w.feature, 'budget', 0); warm.i++; continue; }
+    return w;
+  }
+  return null;
+}
+/** The pass in hand is left on the processor and the warm-up goes on with the next (its generator is closed: its `finally` deletes the programs it kicked). */
+function leavePass(w, why, ms) {
+  try { if (warm.it && typeof warm.it.return === 'function') warm.it.return(); } catch { /* its clean-up failed: the programs are the context's to lose */ }
+  warm.it = null; warm.i++; setBuildLabel('');
+  gpuSkipFeature(w.feature, why, ms);
+}
+/** One step of the warm-up: the next of the warmer in hand (a generator's yield), or the next warmer. Then the watchdogs: each pass has its own time and is left on the processor past it; the whole GPU is given up only for the core frame. */
 function stepWarm() {
   const d = dev;
   if (!d || d.generation !== warm.gen) { warm.state = 'idle'; return; } // (the card changed under it: gpuDecide begins again)
   const t0 = tnow();
-  if (!warm.sync && t0 - warm.startedAt > WARM_LIMIT_MS) return giveUp(`the GPU took more than ${Math.round(WARM_LIMIT_MS / 1000)} s to prepare`);
+  if (idPending && !warm.sync && t0 - warm.startedAt < 1000) return; // (the game's build id is still coming: a second at most)
+  if (!warm.sync && !warm.late && t0 - warm.startedAt > WARM_LIMIT_MS) { warm.late = true; diagEvent(`the warm-up's ${Math.round(WARM_LIMIT_MS / 1000)} s are used: the slow passes still to come are left on the processor`); }
+  const inHand = warm.it ? warm.w : null;
+  // (a generator warmer in hand has had its time, or the warm-up has: its builds are given up and the pass left on the processor, the rest goes on)
+  if (inHand && !warm.sync) {
+    const hook = testHooks[inHand.label] || {}, budget = hook.budgetMs || inHand.budgetMs || BUDGET_MS, spent = t0 - warm.itStart;
+    if (!inHand.core && (spent > budget || (warm.late && inHand.heavy))) { leavePass(inHand, spent > budget ? 'slow' : 'budget', spent); return; }
+    if (inHand.core && warm.late) return giveUp(`the GPU took more than ${Math.round(WARM_LIMIT_MS / 1000)} s to prepare`);
+  }
+  let w = inHand;
   try {
     if (!warm.it) {
-      if (warm.i >= warmers.length) { warm.state = 'ready'; warm.ms = tnow() - warm.startedAt; diag.warmMs = warm.ms; diagEvent(`warm-up done in ${Math.round(warm.ms)} ms`); setBuildLabel(''); return; }
-      const w = warmers[warm.i];
-      warm.label = w.label; setBuildLabel(w.label);
+      w = nextWarmer();
+      if (!w) { warm.state = 'ready'; warm.ms = tnow() - warm.startedAt; diag.warmMs = warm.ms; diagEvent(`warm-up done in ${Math.round(warm.ms)} ms${skipped.size ? `, ${skipped.size} passes left on the processor` : ''}`); setBuildLabel('');
+        const fresh = gpuSkippedList().filter((x) => !x.early);
+        if (fresh.length) say(`THE GPU IS ON, BUT ${skippedNote(fresh)}`); // (said once: the game's toast; the options' note keeps saying it)
+        return; }
+      if (w.core && !warm.sync && warm.late) return giveUp(`the GPU took more than ${Math.round(WARM_LIMIT_MS / 1000)} s to prepare`);
+      warm.w = w; warm.label = w.label; warm.itStart = t0; setBuildLabel(w.label);
+      const hook = testHooks[w.label] || {};
+      if (hook.throws) throw new Error(`${w.label}: made to throw (a test)`);
       const r = w.fn(d);
       if (r && typeof r.next === 'function') { warm.it = r; warm.itLabel = w.label; warm.itSteps = 1; if (r.next().done) { warm.it = null; warm.i++; } }
       else warm.i++;
@@ -274,18 +413,33 @@ function stepWarm() {
       if (warm.it.next().done) { warm.it = null; warm.i++; }
     }
   } catch (e) {
+    const why = String((e && e.message) || e).split('\n')[0].slice(0, 200);
+    // (a pass that throws is left on the processor; the core frame's throw, or any throw while the card is lost, is the GPU's: as before)
+    if (w && !w.core && !d.lost && !d.gl.isContextLost()) {
+      diagEvent(`a warm-up step threw (${w.label}): ${why}`);
+      warm.it = null; warm.i++; setBuildLabel('');
+      gpuSkipFeature(w.feature, 'error', tnow() - t0);
+      return;
+    }
     shaderGen = generation; warm.state = 'failed'; warm.ms = tnow() - warm.startedAt; warm.it = null; setBuildLabel('');
     console.warn('The GPU renderer\'s shader would not build here: the processor draws.', e);
-    diagEvent(`a warm-up step threw (${warm.label}): ${String(e && e.message || e).split('\n')[0].slice(0, 200)}`);
+    diagEvent(`a warm-up step threw (${warm.label}): ${why}`);
     return;
   }
-  const ms = tnow() - t0;
+  let ms = tnow() - t0;
+  const hook = (w && testHooks[w.label]) || {};
+  if (hook.slow) ms = hook.slow;
   diagSlice(warm.label, ms, 1); warm.steps++; if (ms > warm.longest) warm.longest = ms;
-  if (!warm.sync && ms > STEP_LIMIT_MS) giveUp(`one step (${warm.label}) blocked the game for ${Math.round(ms / 1000)} s`);
+  // (one step held the page too long: a core one is the GPU's end; another is that pass's, left on the processor, whether or not it got built in the end)
+  if (!warm.sync && w && ms > (hook.stepMs || STEP_LIMIT_MS)) {
+    if (w.core) giveUp(`one step (${warm.label}) blocked the game for ${Math.round(ms / 1000)} s`);
+    else if (warm.it) leavePass(w, 'blocked', ms); // (a generator's step: it is closed and its programs deleted)
+    else gpuSkipFeature(w.feature, 'blocked', ms); // (a warmer that ran to its end: it is built, but it held the page this long, and would at every start)
+  }
 }
-/** The watchdog: this card is too slow to build the shaders (or one build froze the page for long): the processor draws, with a note, until the card is asked for again after a reload. */
+/** The watchdog: this card is too slow to build the core frame (or one build of it froze the page for long): the processor draws, with a note, until the card is asked for again after a reload. */
 function giveUp(why) {
-  slowGen = generation; warm.state = 'slow'; warm.ms = tnow() - warm.startedAt; warm.it = null; setBuildLabel('');
+  slowGen = generation; warm.state = 'slow'; warm.ms = tnow() - warm.startedAt; try { if (warm.it && warm.it.return) warm.it.return(); } catch { /* fine */ } warm.it = null; setBuildLabel('');
   say(`THE GPU RENDERER WAS TOO SLOW TO PREPARE (${why.toUpperCase()}), SO THE GAME IS ON SOFTWARE`);
   console.warn(`GPU watchdog: ${why}.`);
 }
@@ -302,4 +456,4 @@ export function gpuFrameTook(ms, onGpu) {
   if (++stalls >= FRAME_STALLS && slowGen !== generation) { stalls = 0; giveUp(`${FRAME_STALLS} frames in a row took over ${FRAME_STALL_MS} ms`); }
 }
 /** For the tests: forget the card (a new context is made at the next request), as a fresh page would have it. */
-export function resetGpuForTest() { dev = null; made = false; generation = 0; failures = 0; broken = false; shaderGen = -1; slowGen = -1; decided = null; decidedKey = []; lastSearch = null; lastUrl = null; stalls = 0; loses.length = 0; notice = ''; Object.assign(warm, { gen: -1, state: 'idle', i: 0, it: null, label: '', startedAt: 0, ms: 0, steps: 0, longest: 0, sync: false }); }
+export function resetGpuForTest() { dev = null; made = false; generation = 0; failures = 0; broken = false; shaderGen = -1; slowGen = -1; decided = null; decidedKey = []; lastSearch = null; lastUrl = null; stalls = 0; loses.length = 0; notice = ''; Object.assign(warm, { gen: -1, state: 'idle', i: 0, it: null, label: '', startedAt: 0, ms: 0, steps: 0, longest: 0, sync: false, w: null, itStart: 0, late: false, only: null, persist: true }); skipped.clear(); skipGen = 0; buildId = ''; idPending = false; for (const k of Object.keys(testHooks)) delete testHooks[k]; for (const w of warmers) w.hash = ''; }

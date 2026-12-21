@@ -7,7 +7,7 @@
 //
 // Made on the card context.js keeps, apart from the worlds' drawer and the holes' (their own programs): a card whose
 // compiler won't build it, or whose limits are too small, only loses the giants (the processor draws those).
-import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk } from '../render/gpu/context.js';
+import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { GIANT_VS, GIANT_FS } from './gpu-giant-glsl.js';
@@ -160,7 +160,7 @@ export function gpuGiant() {
   if (stand !== undefined) return stand;
   if (!gpuMade()) return null;
   const dev = gpuDevice();
-  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation) return null;
+  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation || !gpuFeatureOn('giant')) return null;
   if (!current || current.gen !== dev.generation) {
     try { current = new GpuGiant(dev); } catch (e) { current = null; brokeGen = dev.generation; console.warn('The giant shader would not build here: the processor draws the giants.', e); return null; }
   }
@@ -172,5 +172,5 @@ export function setGpuGiantForTest(s) { stand = s; }
 // built and tried as the GPU is first chosen on a card (context.js gpuDecide), apart from the worlds': one that won't build
 // here is only the giants lost (the processor draws them), never the GPU
 onWarm((dev) => {
-  try { const g = new GpuGiant(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The giant shader would not build here: the processor draws the giants.', e); }
+  try { const g = new GpuGiant(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The giant shader would not build here: the processor draws the giants.', e); throw e; }
 });

@@ -35,7 +35,7 @@ export const REPORT_KEYS = {
   'env.hz': 'the screen\'s refresh rate as the game measured it (Hz), 0 if unknown',
   'env.gpuPath': '"gpu" if the graphics card drew the worlds, "software" if the processor did (a software card or the RENDERER setting)',
   'env.gpuTimer': 'true if EXT_disjoint_timer_query_webgl2 was there, so gpu rows hold the card\'s own milliseconds',
-  'env.gpuDiag': 'the GPU diagnostics in short (src/render/gpu/diagnostics.js): { angleBackend, maxTextureSize, extensions (a count), atlas, programs, buildMs, slowest (the five slowest programs: label, fsChars, totalMs), warm (the warm-up steps, ms) }, or null when no card was made',
+  'env.gpuDiag': 'the GPU diagnostics in short (src/render/gpu/diagnostics.js): { angleBackend, maxTextureSize, extensions (a count), atlas, programs, buildMs, slowest (the five slowest programs: label, fsChars, totalMs), warm (the warm-up steps, ms), skipped (the GPU passes left on the processor: [{ feature, why: slow|blocked|error|budget, ms, kept, early }]) }, or null when no card was made',
   'settings.preset': 'the graphics preset (LOW, MEDIUM, HIGH, ULTRA or CUSTOM)',
   'settings.all': 'every graphics setting by id (renderScale, aa, bloom, fog, shafts, ao, shadows, detail, clouds3d (CLOUDS: sheet, low, high), dof, upscale, sharpen, motionBlur, camLag, speedFx, film, palette, dither, fpsCap, renderer)',
   'summary.scenes': 'how many scenes ran',
