@@ -11,6 +11,7 @@ import { NEAR } from '../walk/raster.js';
 import { STATION } from './world3d.js';
 import { GLSL_LIGHT, GLSL_GLASS } from './lighting.js';
 import { AIR_DEFS, AIR_SAMPLE, AIR_LIGHT } from './gpu-air-glsl.js';
+import { BK } from '../vehicles/beetle-bake.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 const v3 = (c) => `vec3(${c.map(f).join(', ')})`;
@@ -33,6 +34,7 @@ export const HEAD = [
   `#define L_TEX_MAX ${f(LIGHT.texMax)}`,
   `#define L_NOZZLE_COLD ${f(LIGHT.nozzleCold)}`, `#define L_NOZZLE_ON ${f(LIGHT.nozzleOn)}`,
   `#define ST_HALF_L ${f(STATION.L / 2)}`,
+  `#define BK_AO ${f(BK.ao)}`, `#define BK_BOUNCE ${f(BK.bounce)}`, `#define BK_SKY ${f(BK.sky)}`, `#define BK_NIGHT ${f(BK.night)}`, `#define BK_CAB ${f(BK.cabBit)}`, `#define BK_AMBER ${f(BK.amberBit)}`,
   `#define C_WINDOW ${v3(LIGHT.windowC)}`, `#define C_NOZZLE_HOT ${v3(LIGHT.nozzleHot)}`,
   `#define C_GLASS_DARK ${v3(LIGHT.glassDark)}`, `#define C_GLASS_LIT ${v3(LIGHT.glassLit)}`,
   `#define C_PAD_ON ${v3(LIGHT.padOn)}`, `#define C_PAD_OFF ${v3(LIGHT.padOff)}`, `#define C_PAD_LIGHT ${v3(LIGHT.padLight)}`, `#define C_PAD_DIM ${v3(LIGHT.padDim)}`,
@@ -74,6 +76,7 @@ flat out vec3 vAirN;       // its face's normal, in the eye's axes (x right, y u
 flat out vec3 vAirL;       // the star's direction there
 out vec2 vUV;
 flat out float vDith;     // a LOD crossfade's screen-door share (instance record: i9.w): 0 none; +t keeps the pixels whose Bayer threshold is under t, -t the others (the other LOD's)
+out vec4 vBk;             // the Beetle's baked light, per corner (rgb: light added, 0..255; a: what is left of the base light by occlusion); 0, 0, 0, 1 where there is none
 out vec2 vSm;              // a smooth-shaded face (F_SMOOTH): its light at this corner (interpolated) and 1; 0, 0 otherwise
 
 vec4 P(int poly, int k) { int per = ROW / PT; return texelFetch(uPoly, ivec2((poly % per) * PT + k, poly / per), 0); }
@@ -266,6 +269,19 @@ void main() {
     }
   }
 
+  // the Beetle's baked light (src/vehicles/beetle-bake.js; the words ride in the corner's instance and texel: a static mesh's, never a posed polygon's): the occlusion over the light the model has,
+  // the cab lamps' bounce (its lamp switches on, less by day) and the sky's, each times the paint's own color
+  vec4 bk = vec4(0.0, 0.0, 0.0, 1.0);
+  if (uDyn == 0 && aInst > 1.5 && i3.w > 0.5 && kind == KIND_EXT && mode == MODE_MODEL) {
+    float wa = floor((aInst - 2.0) * 4194304.0 + 0.5), wb = floor((aUV.x - 2.0) * 4194304.0 + 0.5), wc = floor((aUV.y - 2.0) * 4194304.0 + 0.5);
+    float ao = mod(wa, 256.0) / 255.0, sk = floor(wa / 256.0) / 255.0;
+    vec3 bn = vec3(mod(wb, 256.0), floor(wb / 256.0), wc) / 255.0;
+    bn *= bn; sk *= sk;
+    float swm = i2.w, cabOn = mod(floor(swm / BK_CAB), 2.0), amberOn = mod(floor(swm / BK_AMBER), 2.0);
+    float day = smoothstep(-0.05, 0.35, L.z), lamps = max(cabOn, 0.85 * amberOn) * (1.0 - BK_NIGHT * day);
+    bk = vec4(c * (bn * (BK_BOUNCE * lamps) + vec3(sk * BK_SKY * day)), mix(1.0, ao, BK_AO));
+  }
+  vBk = bk;
   vCol = vec4(airLit && airB != 0 ? c : col, 0.0);
   vTex = vec4(tex, shade, lvl, mipN);
   vSm = smoothF && has(fl, F_EXTTEX) ? vec2(smK, 1.0) : vec2(0.0);
@@ -295,6 +311,7 @@ flat in float vFade;
 flat in float vNear;
 flat in float vDith;
 in vec2 vSm;
+in vec4 vBk;
 flat in vec4 vAir;
 flat in vec3 vAirN;
 flat in vec3 vAirL;
@@ -371,7 +388,7 @@ void main() {
       }
     }
     c = min(vec3(255.0), floor(floor(tx.rgb * 255.0 + 0.5) * (sh * grain) / 256.0));
-  } else c = floor(clamp(airA ? vCol.rgb * lamA : vSm.y > 0.5 ? vCol.rgb * vSm.x : vCol.rgb, 0.0, 255.0));
+  } else c = floor(clamp((airA ? vCol.rgb * lamA : vSm.y > 0.5 ? vCol.rgb * vSm.x : vCol.rgb) * vBk.a + vBk.rgb, 0.0, 255.0));
   oC = vec4(c / 255.0, vFade > 0.0 ? vFade : 1.0); // (a faded creature is blended by the share in the alpha, with the depth left alone: its own draw)
   oZ = encode(vNear > 0.5 ? iz + 1000.0 : iz); // (the cockpit's depth is nearer than anything: the haze, the air and the depth of field leave it alone)
   gl_FragDepth = iz / (1.0 + iz);

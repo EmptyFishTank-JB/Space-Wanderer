@@ -1,0 +1,58 @@
+{
+ "cockpit-night": {
+  "before": {
+   "modelsMs": 0.7,
+   "toneMs": null,
+   "frameMs": 300,
+   "n": 14
+  },
+  "after": {
+   "modelsMs": 0.4,
+   "toneMs": 0.1,
+   "frameMs": 133.3,
+   "n": 14
+  }
+ },
+ "orbit": {
+  "before": {
+   "modelsMs": null,
+   "toneMs": null,
+   "frameMs": 50,
+   "n": 0
+  },
+  "after": {
+   "modelsMs": null,
+   "toneMs": 0.2,
+   "frameMs": 33.4,
+   "n": 0
+  }
+ },
+ "hangar": {
+  "before": {
+   "modelsMs": 0.9,
+   "toneMs": null,
+   "frameMs": 133.4,
+   "n": 14
+  },
+  "after": {
+   "modelsMs": 0.7,
+   "toneMs": 0.1,
+   "frameMs": 133.3,
+   "n": 14
+  }
+ },
+ "mars": {
+  "before": {
+   "modelsMs": null,
+   "toneMs": null,
+   "frameMs": 50,
+   "n": 0
+  },
+  "after": {
+   "modelsMs": null,
+   "toneMs": 0.2,
+   "frameMs": 66.6,
+   "n": 0
+  }
+ }
+}

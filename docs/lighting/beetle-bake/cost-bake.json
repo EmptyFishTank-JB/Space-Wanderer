@@ -1,0 +1,100 @@
+{
+ "cab-day": {
+  "before": {
+   "modelsMs": 0.5,
+   "toneMs": 0.1,
+   "frameMs": 150,
+   "n": 14
+  },
+  "after": {
+   "modelsMs": 0.5,
+   "toneMs": 0.1,
+   "frameMs": 150,
+   "n": 14
+  }
+ },
+ "cab-night": {
+  "before": {
+   "modelsMs": 0.3,
+   "toneMs": 0,
+   "frameMs": 100,
+   "n": 14
+  },
+  "after": {
+   "modelsMs": 0.6,
+   "toneMs": 0.1,
+   "frameMs": 183.3,
+   "n": 14
+  }
+ },
+ "cabin-night": {
+  "before": {
+   "modelsMs": 0.4,
+   "toneMs": 0.1,
+   "frameMs": 200,
+   "n": 14
+  },
+  "after": {
+   "modelsMs": 0.4,
+   "toneMs": 0.2,
+   "frameMs": 200,
+   "n": 14
+  }
+ },
+ "cabin-night-front": {
+  "before": {
+   "modelsMs": 0.5,
+   "toneMs": 0,
+   "frameMs": 166.7,
+   "n": 14
+  },
+  "after": {
+   "modelsMs": 0.6,
+   "toneMs": 0.1,
+   "frameMs": 250,
+   "n": 14
+  }
+ },
+ "cockpit-night": {
+  "before": {
+   "modelsMs": 0.7,
+   "toneMs": 0.2,
+   "frameMs": 200,
+   "n": 14
+  },
+  "after": {
+   "modelsMs": 0.4,
+   "toneMs": 0.1,
+   "frameMs": 216.7,
+   "n": 14
+  }
+ },
+ "outside-night": {
+  "before": {
+   "modelsMs": 0.3,
+   "toneMs": 0.1,
+   "frameMs": 116.7,
+   "n": 14
+  },
+  "after": {
+   "modelsMs": 0.3,
+   "toneMs": 0.1,
+   "frameMs": 133.4,
+   "n": 14
+  }
+ },
+ "outside-night-rear": {
+  "before": {
+   "modelsMs": 0.3,
+   "toneMs": 0.1,
+   "frameMs": 100,
+   "n": 14
+  },
+  "after": {
+   "modelsMs": 0.3,
+   "toneMs": 0.1,
+   "frameMs": 133.3,
+   "n": 14
+  }
+ }
+}

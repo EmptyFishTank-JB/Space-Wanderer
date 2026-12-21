@@ -12,6 +12,7 @@ import { solid, groundUnder } from './world3d.js';
 import { gpuMade, gpuDevice, gpuFailed, frameState, gpuNearCloudWanted, gpuCloud3dSteps, gpuCloudShadow } from '../render/gpu/context.js';
 import { frameOf } from '../render/gpu/frame.js';
 import { gpuCompose, BlendList } from '../render/gpu/compose-gl.js';
+import { toneUniform } from '../render/tone.js';
 import { gpuPost } from '../render/gpu/post-gl.js';
 import { bloomOptions, SHARPEN_OPTIONS } from '../render/picture-fx.js';
 import { v3 } from './world3d.js';
@@ -322,6 +323,9 @@ export class GraphicsRenderer extends SpaceRenderer {
       if (fx.sharpen) { X.sharpen(G2, SHARPEN_OPTIONS); done.sharpen = true; }
       if (fx.motionBlur) { X.motionBlur(G2, { k: fx.motionBlur === 1 ? 0.3 : 0.5, dt: fx.dt, frame: fx.frame }); done.motionBlur = true; } else X.motionBlurOff();
     }
+    // (the filmic tone curve, graphics setting TONE MAPPING: the picture's light, before the palette and dither; card-only)
+    const tu = toneUniform(P.tone, P.exposure);
+    if (tu) C.tone(G2, tu);
     const quant = fx ? fx.quant : P.quant;
     if (quant && C.quant(G2, quant)) { frameState.quantDone = true; done.quant = true; }
     frameState.fxDone = fx ? done : null;
@@ -1062,7 +1066,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const hp = this.herdPend && this.herdPend.herds.length && !this.herdPend.drawn && this.herdsOn(o) ? this.herdPend : null, beasts = hp ? herdBeasts(hp, MODE) : null;
     const ck = o.cockpit && lastOn(o.post, 'cockpit') && this.F && this.G ? o.cockpit : null, ckSets = ck ? cockpitSet(ck.mesh) : null;
     const ckInst = ck ? cockpitInstances(ck, o.cam, MODE) : null, cockpit = ck ? ckSets.map((e) => ({ ...e, I: ckInst.find((x) => x.which === e.which).I })) : null;
-    const plan = planScene(store, o, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes(), fauna, airLight: !!AL, beasts, cockpit });
+    const plan = planScene(store, o, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes(), fauna, airLight: !!AL, beasts, cockpit, baked: !!(o.post && o.post.baked) });
     if (!plan) return false;
     if (AL) plan.airLight = AL;
     const sent = plan.track || plan.last ? true : sceneWorth(plan, G.cost); // (a race's track was handed over for the card by a session that knew it could: always sent; so is a cockpit or a herd, which the processor would have to draw into a layer of its own)

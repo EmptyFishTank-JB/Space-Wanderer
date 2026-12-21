@@ -42,7 +42,7 @@ test('on a 180-high layer the rows don\'t all fit: a window that scrolls with th
 });
 
 test('on a taller layer (a smaller UI) every row shows at once, no bar', () => {
-  UI.layoutUi(1600, 900, 5); // (at 70%: a UI unit of 4 pixels, the layer 225 high)
+  UI.layoutUi(1920, 1080, 5); // (at 70%: a UI unit of 4 pixels, the layer 270 high: the TONE MAPPING and BAKED LIGHTING rows came, 225 no longer holds every row)
   assert.ok(UI.UH > 200);
   const boxes = drawGraphics(ctx(), { sel: 3, rows: rowsOf() });
   assert.deepEqual(shown(boxes), GRAPHICS_ROWS);

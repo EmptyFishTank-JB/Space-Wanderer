@@ -21,7 +21,12 @@ let state = null; // { status: 'loading' | 'ready' | 'failed', model, promise }
 export function loadBeetle() {
   if (state) return state.promise;
   state = { status: 'loading', model: null };
-  state.promise = import('./data/trailglass-beetle.js').then((mod) => { state.model = decode(mod.MANIFEST, mod.BIN); state.status = 'ready'; return state.model; }).catch((e) => { state.status = 'failed'; state.error = e; return null; });
+  // (the baked light, src/vehicles/beetle-bake.js, is loaded with it so every polygon is made with its corners' light; a bake that is missing or not this model's leaves the model as it was)
+  state.promise = import('./data/trailglass-beetle.js').then(async (mod) => {
+    const model = decode(mod.MANIFEST, mod.BIN);
+    try { const [B, K] = await Promise.all([import('./data/trailglass-beetle-bake.js'), import('./beetle-bake.js')]); model.bake = await K.decodeBake(B.MANIFEST, B.BIN, model); } catch (e) { model.bake = null; }
+    state.model = model; state.status = 'ready'; return model;
+  }).catch((e) => { state.status = 'failed'; state.error = e; return null; });
   return state.promise;
 }
 /** The model now, or null (not loaded yet: the first ask starts the load). */
@@ -83,14 +88,16 @@ export function beetlePolys(opts) {
   const L = model.levels[opts.level], mats = model.materials, P = L.pos, S = model.scale, st = L.stream;
   out = [];
   const want = new Set(opts.groups || OUTSIDE);
-  for (const part of L.parts) {
+  const BKL = model.bake && model.bake.levels[opts.level]; // (this level's baked light: a polygon's `bk`, three numbers a corner)
+  for (let pi = 0; pi < L.parts.length; pi++) {
+    const part = L.parts[pi];
     if (!want.has(part.group)) continue; // (the readouts' picture is never drawn: the game draws the real ones)
     const grp = groupOf(part.name), wheel = wheelOf(model, part.name);
-    let at = part.start;
+    let at = part.start, cc = BKL ? BKL.partBase[pi] : 0;
     for (let s = 0; s < 2; s++) {
       for (let f = 0, nf = s ? part.ns : part.nf; f < nf; f++) {
-        const mat = mats[st[at]], n = st[at + 1], c0 = at + 2;
-        at += 2 + n;
+        const mat = mats[st[at]], n = st[at + 1], c0 = at + 2, ci = cc;
+        at += 2 + n; cc += n;
         if ((mat.kind === 'glass') !== !!opts.glass) continue;
         const pts = [];
         for (let j = 0; j < n; j++) { const v = st[c0 + j] * 3; pts.push([P[v] / S, P[v + 1] / S, P[v + 2] / S]); }
@@ -102,6 +109,7 @@ export function beetlePolys(opts) {
         const poly = { pts, n: [nx / l, ny / l, nz / l], c: mat.color, kind: mat.kind, part: part.name };
         if (mat.kind === 'lamp' && mat.sw) { poly.tag = 'btsw'; poly.i = mat.sw[0]; poly.pad = mat.sw[1]; }
         if (grp) poly.grp = grp;
+        if (BKL && mat.kind === 'ext') poly.bk = BKL.words.subarray(3 * ci, 3 * (ci + n));
         if (wheel) poly.wheel = wheel;
         if (s) { poly.two = true; poly.noCull = true; }
         out.push(poly);
