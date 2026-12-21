@@ -261,6 +261,7 @@ export function createWebPlatform(env = globalThis) {
     isInstalled, canInstall, promptInstall,
     saveFile: (name, text) => downloadText(env, name, text),
     showFolder: async () => ({ ok: false }),
+    gpuBackend: { status: async () => null, set: async () => null, report() {} }, // (the desktop build's ANGLE backend: a browser has none)
     canQuit: () => false, // (a browser tab can't be closed by the page it didn't open)
     hasDevPages: () => true, // (the browser build serves dev/)
     quit() { try { if (win) win.close(); } catch { /* not allowed */ } },
@@ -317,6 +318,12 @@ export function createElectronPlatform(api, env = globalThis) {
     isInstalled: () => true, canInstall: () => false, promptInstall: async () => 'unavailable',
     saveFile: async (name, text) => { const r = await ask(() => api.files.save(String(name), String(text)), null); return r && r.ok ? { ok: true, where: 'file', path: r.path || null } : { ok: false, where: 'file', path: null }; },
     showFolder: async () => { const r = await ask(() => api.files.showFolder(), null); return { ok: !!(r && r.ok) }; },
+    // the ANGLE backend (the DEVELOPER page's GRAPHICS BACKEND): a browser has none (status null)
+    gpuBackend: {
+      status: () => (api && api.gpu && api.gpu.status ? ask(() => api.gpu.status(), null) : Promise.resolve(null)),
+      set: (name) => (api && api.gpu && api.gpu.set ? ask(() => api.gpu.set(String(name)), null) : Promise.resolve(null)),
+      report: (kind, detail) => { try { if (api && api.gpu && api.gpu.report) api.gpu.report(String(kind), detail); } catch { /* a courtesy */ } },
+    },
     canQuit: () => !!(api && api.quit),
     hasDevPages: () => { try { return api && typeof api.devPages === 'function' ? !!api.devPages() : true; } catch { return true; } }, // (a packaged build without dev/: false)
     quit() { try { api.quit(); } catch { /* shell gone */ } },

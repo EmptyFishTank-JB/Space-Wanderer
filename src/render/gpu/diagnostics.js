@@ -3,6 +3,8 @@
 // to compile and link on THEIR driver (on Windows: ANGLE's Direct3D 11 and Microsoft's FXC, which a developer without that machine cannot reproduce), how long each warm-up step took, the limits
 // and extensions, and what the watchdog and the context-loss handler did. Importable in Node: nothing runs as it loads; instrumentGl() is what context.js puts on a context it makes.
 
+import { angleBackendOf } from './backend-ui.js';
+
 /** The numbers kept (a day of play never grows them past these). */
 const MAX_PROGRAMS = 200, MAX_EVENTS = 80;
 export const diag = { t0: 0, programs: [], slices: [], events: [], warmMs: 0, atlas: null, skipped: [] };
@@ -84,7 +86,8 @@ export function describeGl(gl) {
     out.shadingLanguage = String(get(gl.SHADING_LANGUAGE_VERSION) || '');
     // ("ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)": the last word is the backend)
     const m = /^ANGLE \((.*)\)\s*$/.exec(out.renderer);
-    out.angleBackend = m ? (m[1].split(',').pop() || '').trim() : /direct3d11|d3d11/i.test(out.renderer) ? 'D3D11' : '';
+    // (named from the string's own words: D3D11, OpenGL, Vulkan, Metal, SwiftShader; the last word as before for a backend not known)
+    out.angleBackend = angleBackendOf(out.renderer) || (m ? (m[1].split(',').pop() || '').trim() : '');
   } catch { /* the card would not say */ }
   for (const k of ['MAX_TEXTURE_SIZE', 'MAX_3D_TEXTURE_SIZE', 'MAX_ARRAY_TEXTURE_LAYERS', 'MAX_RENDERBUFFER_SIZE', 'MAX_TEXTURE_IMAGE_UNITS', 'MAX_COMBINED_TEXTURE_IMAGE_UNITS', 'MAX_VERTEX_TEXTURE_IMAGE_UNITS',
     'MAX_UNIFORM_BLOCK_SIZE', 'MAX_UNIFORM_BUFFER_BINDINGS', 'MAX_FRAGMENT_UNIFORM_VECTORS', 'MAX_FRAGMENT_UNIFORM_COMPONENTS', 'MAX_VERTEX_UNIFORM_VECTORS', 'MAX_VARYING_VECTORS', 'MAX_VERTEX_ATTRIBS',
@@ -130,10 +133,10 @@ export function gpuDiagnosticsShort(env = globalThis) {
 }
 
 /** The diagnostics as the plain text file a player sends: a header, the card, the slowest steps and programs, the events, then the JSON for a tool to read. */
-export function gpuDiagnosticsText(d = gpuDiagnostics()) {
+export function gpuDiagnosticsText(d = gpuDiagnostics(), shell = null) {
   const g = d.gpu || {}, L = [];
   L.push('SPACE WANDERER GPU DIAGNOSTICS', `taken ${d.when}`, '');
-  L.push(`renderer:    ${g.renderer || '(none: no card was made)'}${g.rendererSimulated ? `   [shown to the game as ${g.rendererSimulated}]` : ''}`, `vendor:      ${g.vendor}`, `ANGLE:       ${g.angleBackend || '(not shown)'}`, `GL version:  ${g.glVersion}`, `GLSL:        ${g.shadingLanguage}`);
+  L.push(`renderer:    ${g.renderer || '(none: no card was made)'}${g.rendererSimulated ? `   [shown to the game as ${g.rendererSimulated}]` : ''}`, `vendor:      ${g.vendor}`, `ANGLE:       ${g.angleBackend || '(not shown)'}`, ...(shell ? [`backend:     chosen ${shell.current} (${shell.source}); vendor ${shell.vendor || '?'}; pick ${shell.pinned || 'auto'}; next start ${shell.next || '-'}`] : []), `GL version:  ${g.glVersion}`, `GLSL:        ${g.shadingLanguage}`);
   L.push(`MAX_TEXTURE_SIZE ${g.limits && g.limits.MAX_TEXTURE_SIZE}   MAX_3D_TEXTURE_SIZE ${g.limits && g.limits.MAX_3D_TEXTURE_SIZE}   MAX_ARRAY_TEXTURE_LAYERS ${g.limits && g.limits.MAX_ARRAY_TEXTURE_LAYERS}   MAX_UNIFORM_BLOCK_SIZE ${g.limits && g.limits.MAX_UNIFORM_BLOCK_SIZE}`);
   L.push(`browser:     ${d.browser.userAgent}`, `machine:     ${d.browser.platform}, ${d.browser.cores} cores, ${d.browser.deviceMemoryGB || '?'} GB (browser's figure), screen ${d.browser.screen.w}x${d.browser.screen.h} @${d.browser.dpr}x`);
   if (d.choice) L.push(`the game's choice: ${JSON.stringify(d.choice)}`);
@@ -165,7 +168,9 @@ export async function saveDiagnostics(platform, env = globalThis, date = new Dat
   const name = diagnosticsFileName(date);
   try {
     if (!platform || typeof platform.saveFile !== 'function') return { ok: false, name, where: 'none', path: null };
-    const r = await platform.saveFile(name, gpuDiagnosticsText(gpuDiagnostics(env)));
+    let shell = null;
+    try { shell = platform.gpuBackend ? await platform.gpuBackend.status() : null; } catch { shell = null; } // (the desktop build's ANGLE choice: electron/backend.js)
+    const r = await platform.saveFile(name, gpuDiagnosticsText(gpuDiagnostics(env), shell));
     return { ok: !!(r && r.ok), name, where: (r && r.where) || 'download', path: (r && r.path) || null };
   } catch { return { ok: false, name, where: 'none', path: null }; }
 }

@@ -14,6 +14,7 @@ import { registerWaterFile } from './flight/watertrack.js';
 import { trackJsonOf } from './tracks/model.js';
 import { SnapshotStore } from './persist/snapshot.js';
 import { platform } from './platform.js';
+import { setReportPlatform, report as reportBackend } from './render/gpu/backend-ui.js';
 import { IndexedDBJournal, MemoryJournal } from './persist/journal.js';
 import { buildBackup, importVoyage } from './persist/backup.js';
 import { TerrariumRenderer } from './render/app.js';
@@ -43,6 +44,7 @@ async function openJournal() {
 }
 
 async function main() {
+  setReportPlatform(platform); // (the card's code reports to the desktop shell: the ANGLE backend, electron/backend.js)
   platform.start(); // (the offline cache and its updates; the install prompt is listened for from the moment platform.js loads)
   const [data, cameras] = await Promise.all([loadData(), fetchJson('cameras')]);
   // the hull cameras draw the ship from its 3D layout (they fall back to sketches until it loads)
@@ -138,7 +140,7 @@ async function main() {
         if (!status) { status = Object.assign(document.createElement('div'), { className: 'boot-status hint' }); document.body.appendChild(status); setTimeout(() => status && status.classList.add('shown'), 50); }
         status.textContent = `preparing the GPU shaders ${w.done}/${w.total}${w.label ? ' · ' + w.label : ''} · the processor draws meanwhile`;
         try { if (renderer.pilot && renderer.pilot.tell) renderer.pilot.tell(`PREPARING THE GPU SHADERS ${w.done}/${w.total}: THE PROCESSOR DRAWS MEANWHILE`.toUpperCase(), 1.2); } catch { /* the game's own toast is a courtesy */ }
-      } else if (status) { status.remove(); status = null; if (w.state === 'ready' && was === 'running') { hint('the GPU renderer is ready', 3); try { if (renderer.pilot && renderer.pilot.tell) renderer.pilot.tell('GPU RENDERER READY', 3); } catch { /* a courtesy */ } } }
+      } else if (status) { status.remove(); status = null; if (w.state === 'ready' && was === 'running') { reportBackend('warm', { ms: w.ms, skipped: w.skipped, software: false }); hint('the GPU renderer is ready', 3); try { if (renderer.pilot && renderer.pilot.tell) renderer.pilot.tell('GPU RENDERER READY', 3); } catch { /* a courtesy */ } } }
       was = w.state;
     }, 400);
   }

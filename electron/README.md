@@ -8,6 +8,16 @@ See the repo README, "Desktop build (Electron)", and `docs/TODO.md`, "Shipping o
 `build-files.mjs` lists what the game loads (`precache-manifest.js` minus `dev/` and `proposals/`, plus the lazily fetched assets: `assets/props/trackside/`,
 the harbor-run course, the tube track) and `--stage` copies it to `electron/stage/game/`, which electron-builder packs as `resources/game` (`main.js` serves that when packaged).
 Run `node tools/sw-manifest.mjs` first if the game's files changed. `SW_DEV_PAGES=1` also carries `dev/` (the DEVELOPER menu's pages are otherwise absent from a packaged build).
+## The ANGLE backend (Windows)
+
+`main.js` picks the ANGLE backend before `app.ready` with `backend.js` (pure logic, tested by `tests/electron-backend.test.mjs`): **OpenGL (`use-angle=gl`) by default**, then `d3d11`, then software, per machine.
+It reads `<user data>/gpu-backend.json` (`{ backend, pinned, triedAt, failures, proven, vendor, lastFailure }`) synchronously. A GPU process crash in the first 90 s, a page that cannot make a WebGL2 context
+(reported over the preload's `electronAPI.gpu.report`), or the 45 s hang rescue records the backend as failed; the next start uses the next one, and a startup crash relaunches the app once (`--sw-relaunched`).
+On a non-NVIDIA card the first OpenGL run is a trial (a warm-up over 60 s or a skipped pass counts as a failure; the vendor comes from `app.getGPUInfo('basic')`).
+Overrides, strongest first: `SW_SOFTWARE_GL=1`, `SW_ANGLE=gl|d3d11|d3d11on12|vulkan`, `--angle=<name>` (`npm start -- --angle=d3d11`), the DEVELOPER page's GRAPHICS BACKEND pick (`pinned`), the chain.
+Delete `gpu-backend.json` to start over. Every decision goes to `reports/gpu-events.log`. Linux and macOS keep ANGLE's own default (only an explicit override is followed).
+The Steam overlay hooks the graphics API of the GPU process: with OpenGL it must be re-checked (see `docs/TODO.md`, "Shipping on Steam").
+
 ## The Windows build on every push
 
 `.github/workflows/windows-build.yml` builds the desktop game for Windows on every push to `main` (and by hand from the Actions tab: "Run workflow") on `windows-latest` with Node 22:

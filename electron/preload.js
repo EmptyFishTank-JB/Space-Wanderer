@@ -27,6 +27,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     save: (name, text) => ipcRenderer.invoke('sw:files:save', String(name), String(text)),
     showFolder: () => ipcRenderer.invoke('sw:files:folder'),
   },
+  // the ANGLE backend (electron/backend.js): status() says which is in use and the player's pick, set(name | 'auto') saves a pick for the next start, report(kind, detail) tells the shell how the card went
+  gpu: {
+    status: () => ipcRenderer.invoke('sw:gpu:backend'),
+    set: (name) => ipcRenderer.invoke('sw:gpu:set', String(name)),
+    report: (kind, detail) => { try { ipcRenderer.send('sw:gpu:report', { kind: String(kind), detail: detail === undefined ? null : JSON.parse(JSON.stringify(detail)) }); } catch { /* a report is a courtesy */ } },
+  },
   quit: () => ipcRenderer.send('sw:quit'),
   devPages: () => !!sync('sw:devpages'), // (false in a packaged build without the dev pages: the DEVELOPER menu hides)
   steam: {

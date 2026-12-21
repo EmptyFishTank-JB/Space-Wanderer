@@ -85,7 +85,9 @@ export const BENCH_ITEM = { id: 'benchRun', label: 'RUN BENCHMARK', desc: 'A 2 M
 export const DIAG_ITEM = { id: 'gpuDiag', label: 'GPU DIAGNOSTICS', desc: 'SAVE A FILE: THE CARD, ITS LIMITS, EACH SHADER\'S BUILD TIME. SEND IT' };
 /** The GPU passes the card was too slow to prepare (or would not build) are kept as skipped for this card and game build; this forgets that and prepares them again now (src/render/gpu/context.js retrySkippedGpuPasses). */
 export const RETRY_ITEM = { id: 'gpuRetry', label: 'RETRY SKIPPED GPU', desc: 'RETRY SKIPPED GPU PASSES: FORGET THE KEPT SKIPS, PREPARE THEM' }; // (the row's box holds 96 pixels of letters: the whole name is in the line under it)
-export const DEVELOPER = [...DEV_PAGES.map((p) => ({ id: p.id, label: p.label, url: p.url })), BENCH_ITEM, DIAG_ITEM, RETRY_ITEM, SCENES_ITEM, { id: 'back', label: 'BACK' }];
+/** The ANGLE backend (Windows desktop build: electron/backend.js): the row shows the one in use in its line (src/render/gpu/backend-ui.js), pressing it picks the next (AUTO, OPENGL, D3D11, ...) for the next start. */
+export const BACKEND_ITEM = { id: 'gpuBackend', label: 'GRAPHICS BACKEND', desc: 'THE ANGLE BACKEND: PRESS TO PICK THE NEXT. RESTART TO APPLY' };
+export const DEVELOPER = [...DEV_PAGES.map((p) => ({ id: p.id, label: p.label, url: p.url })), BENCH_ITEM, DIAG_ITEM, BACKEND_ITEM, RETRY_ITEM, SCENES_ITEM, { id: 'back', label: 'BACK' }];
 /** The scene list's items: each scene numbered, the one showing marked, then BACK (cur: the showing scene's index). */
 export const sceneItems = (cur = -1) => [...MENU_SCENES.map((s, i) => ({ id: `scene:${i}`, label: `${String(i + 1).padStart(2, '0')} ${s.label}${i === cur ? ' <' : ''}` })), { id: 'back', label: 'BACK' }];
 /** The id of a scene item ('scene:7') as the scene's index, or null. */
@@ -198,7 +200,8 @@ export function menuClick(m, i) {
  * page, with its twelve items, is set tighter (dev), the picked page's description on the line under it (descY); the
  * scene list (eighteen rows) tighter still (scenes), the title block kept over it and no foot under it.
  */
-export const LAYOUT = { x: 18, titleY: 20, y0: 84, row: 11, w: 96, h: 9, confirmY0: 130, dev: { y0: 70, row: 8 }, scenes: { y0: 44, row: 6, h: 6, w: 140, titleY: 4 }, descY: 166 };
+export const LAYOUT = { x: 18, titleY: 20, y0: 84, row: 11, w: 96, h: 9, confirmY0: 130, dev: { y0: 70, row: 7, h: 6, w: 96 }, // (13 rows with GRAPHICS BACKEND: 7 apart, boxes 6 tall as the scenes list's)
+   scenes: { y0: 44, row: 6, h: 6, w: 140, titleY: 4 }, descY: 166 };
 /** Where a page's list starts and how far apart its items are. */
 export function pageLayout(m) {
   const L = LAYOUT;

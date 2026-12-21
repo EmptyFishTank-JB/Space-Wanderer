@@ -68,7 +68,8 @@ test('DEVELOPER: speeder racing, the audio tests and the pages that remain, then
     'dev/score-generator.html', // (the score generator's page, appended: the developer pages are listed in the menu)
   ]);
   assert.deepEqual(DEV_PAGES.slice(0, 2).map((p) => p.label), ['SPEEDER RACING', 'AUDIO TESTS']); // (was AUDIO TESTS, FEED GALLERY)
-  assert.equal(DEVELOPER.length, DEV_PAGES.length + 5); // (+ RETRY SKIPPED GPU (the GPU passes left on the processor as too slow: prepared again), then: + RUN BENCHMARK (the in-game benchmark, src/bench/), GPU DIAGNOSTICS (src/render/gpu/diagnostics.js: the file a player sends when the GPU freezes), MENU SCENES, then BACK: was + 3)
+  assert.equal(DEVELOPER.length, DEV_PAGES.length + 6); // (GRAPHICS BACKEND added: the ANGLE backend pick, electron/backend.js)
+  // was + 5: // (+ RETRY SKIPPED GPU (the GPU passes left on the processor as too slow: prepared again), then: + RUN BENCHMARK (the in-game benchmark, src/bench/), GPU DIAGNOSTICS (src/render/gpu/diagnostics.js: the file a player sends when the GPU freezes), MENU SCENES, then BACK: was + 3)
   assert.equal(DEVELOPER[DEVELOPER.length - 1].id, 'back');
   assert.equal(new Set(DEVELOPER.map((x) => x.id)).size, DEVELOPER.length);
   for (const p of DEV_PAGES) {
