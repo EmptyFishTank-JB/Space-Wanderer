@@ -150,6 +150,10 @@ async function installProbe() {
   }, [GOLDEN_WORLD.body]);
 }
 const snap = () => ev(() => window.__gold.snap());
+/** What the HUD showed since the step began (landing and transition feedback: src/flight/landing-feedback.js `seen`): banner ids, the chip's words, the cue and prompt shapes (digits folded to 9), ground-check states. */
+const seen = () => ev(() => { const s = window.__pilot.dev.landing.seen; return { banners: [...s.banners], chips: [...s.chips], cues: [...s.cues], prompts: [...s.prompts], scans: [...s.scans] }; });
+/** Whether `want` appears in `list` in that order (not necessarily next to each other). */
+const inOrder = (list, want) => { let i = 0; for (const x of list) if (x === want[i]) i++; return i === want.length; };
 
 // ───────── the steps ─────────
 const state = { site: null, shipLL: null, mark: null, rLog: {} };
@@ -199,6 +203,12 @@ const STEP_BODIES = {
     check(c, 'within 8 km of the mark (m)', dm < 8000, dm, '< 8000');
     check(c, 'gravity drive speed gone', last.sc === 0, last.sc, 0);
     state.afterDrop = { aglM: last.ship.aglM };
+    // the feedback: the GLIDE banner came up, and the cue under the compass named the mark and its bearing
+    await sleep(700); // (the GLIDE COMPLETE banner comes up a few frames after the glide's end)
+    const sn = await seen();
+    check(c, 'the GLIDE banner came up', sn.banners.includes('glide'), sn.banners.join(','), 'glide');
+    check(c, 'the glide cue reads "MARK 999° · ..."', sn.cues.some((q) => /^MARK 9+° · /.test(q)), sn.cues.slice(0, 3).join(' | '), 'MARK 999° · ...');
+    check(c, 'the GLIDE COMPLETE banner (steer to the mark) came up', sn.banners.includes('glideDone'), sn.banners.join(','), 'glideDone');
   },
   async descend(c) {
     await tap('l'); // gear down
@@ -215,6 +225,12 @@ const STEP_BODIES = {
     check(c, 'height over the ground under 60 m (m)', s.ship.aglM < 61, s.ship.aglM, '< 60');
     check(c, 'vertical speed under the touchdown limit (m/s)', s.ship.vz > -7.5, s.ship.vz, '> -7');
     state.descentEnd = s;
+    // the feedback: the approach prompt points at the mark (never back up to the gravity drive line), and the ground check ran before touchdown
+    const sn = await seen();
+    check(c, 'the approach prompt names the mark (MARK / SLOW / OVER THE ...)', sn.prompts.some((q) => /^(MARK|SLOW|OVER THE)/.test(q)), sn.prompts.join(' | ').slice(0, 160), 'MARK ...');
+    check(c, 'no "CLIMB ABOVE" while descending', !sn.prompts.some((q) => /CLIMB ABOVE/.test(q)), sn.prompts.filter((q) => /CLIMB/.test(q)).join(' | '), 'none');
+    check(c, 'the ground check ran before touchdown (a state was shown)', sn.scans.length > 0, sn.scans.join(','), 'some state');
+    check(c, 'the GEAR DOWN banner came up', sn.banners.includes('gear'), sn.banners.join(','), 'gear');
   },
   async land(c) {
     let s = await snap(), t0 = Date.now();
@@ -234,6 +250,11 @@ const STEP_BODIES = {
     const dm = distanceM(s.R, s.ship.ll, { lat: state.site.lat, lon: state.site.lon });
     c.push({ name: 'landed this far from the mark (m), for the record', ok: true, value: Math.round(dm), expect: '' });
     state.landedAt = s.ship.ll;
+    await sleep(600);
+    const sn = await seen();
+    check(c, 'the LANDED banner came up', sn.banners.includes('landed'), sn.banners.join(','), 'landed');
+    check(c, 'the chip says LANDED', sn.chips.includes('LANDED'), sn.chips.join(','), 'LANDED');
+    check(c, 'the prompt box says DEPLOY THE BEETLE', sn.prompts.some((q) => /DEPLOY THE BEETLE/.test(q)), sn.prompts.join(' | ').slice(0, 160), 'DEPLOY THE BEETLE');
     c.push({ name: 'landed at this height over the sea (km), tilt of the hull from the ground (deg), for the record', ok: true, value: `${s.ship.altKm.toFixed(2)} km, ${(Math.acos(Math.min(1, s.ship.up)) * 180 / Math.PI).toFixed(1)} deg`, expect: '' });
   },
   async mark(c) {
@@ -301,6 +322,8 @@ const STEP_BODIES = {
     check(c, 'no rover out', ok && !s.rover, s.rover, false);
     check(c, 'the helm is flown again', s.flying === 'ship', s.flying, 'ship');
     check(c, 'the ship is still landed', s.mode === 'landed', s.mode, 'landed');
+    const sn = await seen();
+    check(c, 'the BEETLE STOWED banner came up', sn.banners.includes('beetleStowed'), sn.banners.join(','), 'beetleStowed');
   },
   async liftoff(c) {
     const s0 = await snap();
@@ -338,6 +361,9 @@ const STEP_BODIES = {
     const e = await snap();
     check(c, 'the gravity drive engages above the ceiling (clear of the air)', sc, e.mode, 'gravity');
     check(c, 'flying free of the ground (km)', e.ship.altKm > ceil, e.ship.altKm, '> ceiling');
+    const sn = await seen();
+    check(c, 'the LIFT OFF and GRAVITY CRUISE banners came up', sn.banners.includes('liftoff') && sn.banners.includes('gravity'), sn.banners.join(','), 'liftoff, gravity');
+    check(c, 'the chip went LANDED, FLIGHT, GRAVITY CRUISE', inOrder(sn.chips, ['LANDED', 'FLIGHT', 'GRAVITY CRUISE']), sn.chips.join(' > '), 'LANDED > FLIGHT > GRAVITY CRUISE');
   },
   async shortcutLand() {
     // dev only: the ship set down on the landing site (the first four steps, which take minutes, skipped)
@@ -369,8 +395,9 @@ const STEP_BODIES = {
     const rows = await vehicleRows(), out = rows.findIndex((r) => r.id === 'roverOut');
     check(c, 'the role panel offers the Beetle', out >= 0, out, '>= 0');
     if (out < 0) return;
-    await selectRow(out);
-    await tapKey('Enter');
+    // (the direct binding, SHIFT+B: the role panel closed first; the panel's own row stays offered, as the check above says)
+    for (let i = 0; i < 3 && (await ev(() => !!window.__pilot.panel)); i++) { await tap('Escape'); await sleep(300); }
+    await tapKey('b', 80, true);
     const ok = await until(async () => { const s = await snap(); return s.rover && s.flying === 'rover'; }, 20000);
     await sleep(1500);
     await until(async () => { const x = await snap(); return !x.rv || x.rv.aglM < 3; }, 15000, 250); // (the lift sets it down over some game seconds: on a slow card that is more than 1.5 s of waiting)
@@ -381,6 +408,9 @@ const STEP_BODIES = {
       check(c, 'on the ground within 60 m of the ship (m)', d < 60 && s.rv.aglM < 3, `${Math.round(d)} m, ${s.rv.aglM.toFixed(1)} m up`, '< 60');
     } else check(c, 'on the ground within 60 m of the ship (m)', false, 'no rover', '< 60');
     check(c, 'it carries the module fitted', s.roverKit === 'cargo' && s.roverRoof === 'survey', `${s.roverKit}/${s.roverRoof}`, 'cargo/survey');
+    const sn = await seen();
+    check(c, 'the BEETLE DEPLOYED banner came up', sn.banners.includes('beetleDeployed'), sn.banners.join(','), 'beetleDeployed');
+    check(c, 'the chip says BEETLE', sn.chips.includes('BEETLE'), sn.chips.join(','), 'BEETLE');
   },
 };
 
@@ -463,6 +493,7 @@ for (const st of STEPS) {
   const checks = [], i0 = await ev(() => window.__gold.f.length), j0 = await ev(() => window.__js.length), t0 = Date.now(), th0 = await threadMs();
   if (failed && !KEEP_GOING) { if (recorded) results.push({ id: st.id, title: st.title, status: 'skipped', note: 'an earlier step failed', checks: [], wallS: 0, frames: null }); continue; }
   let err = null, cdp = null;
+  await ev(() => window.__pilot.dev.landing.seen.reset()); // (what the HUD shows is read per step)
   if (PROFILE && recorded) { cdp = await ctx.newCDPSession(p); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await cdp.send('Profiler.start'); }
   try { if (!body) throw new Error('no body for this step yet'); await body(checks); } catch (e) { err = e; checks.push({ name: 'the step ran', ok: false, value: String(e && e.message || e).slice(0, 200), expect: 'no error' }); }
   if (INSPECT && recorded) for (let k = 0; k < 3; k++) { try { console.log(`inspect ${st.id}:`, JSON.stringify(await ev((x) => (0, eval)(x), INSPECT)).slice(0, 3000)); } catch (e) { console.log('inspect failed:', String(e.message).slice(0, 200)); } await sleep(700); }

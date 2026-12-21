@@ -69,6 +69,7 @@ export const ACTIONS = [
   ['ship.leave', 'ship', 'Leave the seat (skiff: at the ship)', k(B.BACK)], ['ship.start', 'ship', 'Pause (docked, in free look: services)', k(B.START)],
   ['ship.right', 'ship', 'The ship\'s panel (status, modules, inventory, functions)', k(B.X, B.RIGHT)], ['ship.fa', 'ship', 'Flight assist on, off', k(B.B, B.LB)],
   ['ship.hatch', 'ship', 'Cargo scoop out, in', k(B.B, B.UP)], ['ship.launch', 'ship', 'Launch: off the pad, or up off the ground', k(B.RS, B.UP)],
+  ['ship.rover', 'ship', 'The Beetle: deploy it when landed, recall it when it is parked near', k(B.RS, B.A)],
   ['ship.lights', 'ship', 'Ship lights on, off', k(B.B, B.LEFT)], ['ship.nv', 'ship', 'Night vision on, off', k(B.RS, B.RIGHT)],
   ['ship.groupNext', 'ship', 'Next fire group (A: lasers, B: mining laser)', k(B.X, B.RB)], ['ship.groupPrev', 'ship', 'Previous fire group', k(B.X, B.LB)],
   ['ship.fss', 'ship', 'The full-spectrum scanner (exploration)', k(B.Y, B.RB)], ['ship.probe', 'ship', 'Fire a surface mapping probe at the world targeted', k(B.LS, B.RIGHT)],
@@ -190,7 +191,7 @@ export const KEY_DEFAULTS = {
   'ship.boost': ['Tab'], 'ship.drive': ['j'], 'ship.gravity': ['shift+j'], 'ship.jump': ['k'], 'ship.thrUp': ['w'], 'ship.thrDown': ['s'], 'ship.stop': ['x'],
   'ship.ahead': ['t'], 'ship.next': ['g'], 'ship.prev': ['shift+g'], 'ship.threat': ['h'], 'ship.hostile': ['shift+h'], 'ship.pipSys': ['5'], 'ship.pipEng': ['6'], 'ship.pipWep': ['7'], 'ship.pipReset': ['8'],
   'ship.nav': ['1'], 'ship.sysmap': ['2'], 'ship.galaxy': ['3'], 'ship.right': ['4'], 'ship.dock': ['b'], 'ship.dockpc': ['y'], 'ship.gear': ['l'], 'ship.view': ['v'], 'ship.look': ['u'],
-  'ship.orbits': ['o', '='], 'ship.help': ['?', '/'], 'ship.leave': ['Escape', 'Backspace'], 'ship.start': ['Enter'], 'ship.fa': ['z'], 'ship.hatch': ['Home'], 'ship.launch': ['shift+l'], 'ship.comms': ['m'], 'ship.role': ['shift+c'],
+  'ship.orbits': ['o', '='], 'ship.help': ['?', '/'], 'ship.leave': ['Escape', 'Backspace'], 'ship.start': ['Enter'], 'ship.fa': ['z'], 'ship.hatch': ['Home'], 'ship.launch': ['shift+l'], 'ship.rover': ['shift+b'], 'ship.comms': ['m'], 'ship.role': ['shift+c'],
   'ship.lights': ['i', 'Insert'], 'ship.nv': ['shift+i'], 'ship.groupNext': ['n'], 'ship.groupPrev': ['shift+n'], 'ship.fss': ["'"], 'ship.probe': ['shift+m'],
   'ship.subNext': ['.'], 'ship.subPrev': [','], 'ship.heatsink': ['9'], 'ship.chaff': ['0'], 'ship.cell': ['-'], 'ship.ecm': [']'], 'ship.silent': ['Delete'], 'ship.mic': ['\\'],
   'rover.utility': ['m'],
@@ -271,7 +272,7 @@ export const movedClash = [];
 // ───────── the bindings as they stand, kept in the browser ─────────
 const byId = Object.fromEntries([...KEY_ACTIONS, ...ACTIONS, ...AXES].map((a) => [a.id, a])); // (ship.ahead: the stick's, the button's place the same)
 // the inverts: Y on foot, Y and X flying (the ship's aim), and free look's own X and Y (your head, apart from the ship's aim)
-export const controls = { bind: {}, bind2: {}, keys: {}, axes: {}, inv: {}, invertWalk: false, invertFly: false, invertFlyX: false, invertLookX: false, invertLookY: false, invertChaseX: false, invertChaseY: false, raceMap: 'auto', raceDifficulty: 'normal', rumble: RUMBLE_DEFAULT, triggerRumble: true, response: 'linear', padTrust: {}, storage: null };
+export const controls = { bind: {}, bind2: {}, keys: {}, axes: {}, inv: {}, invertWalk: false, invertFly: false, invertFlyX: false, invertLookX: false, invertLookY: false, invertChaseX: false, invertChaseY: false, raceMap: 'auto', raceDifficulty: 'normal', hints: true, rumble: RUMBLE_DEFAULT, triggerRumble: true, response: 'linear', padTrust: {}, storage: null };
 // (invertY, from before the two were split: both at once)
 Object.defineProperty(controls, 'invertY', { get() { return controls.invertWalk && controls.invertFly; }, set(v) { controls.invertWalk = controls.invertFly = !!v; }, enumerable: false });
 /** Invert Y for a page of functions: on foot (walking, the suit) or flying (the ship, the skiff, the rover, the galaxy map). */
@@ -307,6 +308,7 @@ export function loadControls(storage = globalThis.localStorage) {
   controls.invertChaseX = !!(o && o.invertChaseX); controls.invertChaseY = !!(o && o.invertChaseY); controls.raceMap = o && (o.raceMap === '2d' || o.raceMap === '3d') ? o.raceMap : 'auto'; // (the speeder's minimap: 2D, 3D or AUTO) // (the chase camera's own: free look in the ship, and the speeder's look-around)
   controls.raceDifficulty = o && (o.raceDifficulty === 'easy' || o.raceDifficulty === 'hard') ? o.raceDifficulty : 'normal'; // (the race rivals' skill: EASY, NORMAL, HARD)
   controls.buttons = o && BUTTON_STYLES.includes(o.buttons) ? o.buttons : 'auto';
+  controls.hints = !(o && o.hints === false); // (HINTS on the GAME screen: the idle next-action hint; on unless switched off)
   // the controller's rumble: OFF, LOW, MEDIUM (the default) or HIGH, and the triggers' own motors on or off
   controls.rumble = o && Number.isInteger(o.rumble) && o.rumble >= 0 && o.rumble < RUMBLE_LEVELS.length ? o.rumble : RUMBLE_DEFAULT;
   controls.triggerRumble = !(o && o.triggerRumble === false);
@@ -317,7 +319,7 @@ export function loadControls(storage = globalThis.localStorage) {
   return controls;
 }
 export function saveControls() {
-  try { if (controls.storage) controls.storage.setItem(KEY, JSON.stringify({ v: VERSION, kv: KEYS_REV, bind: controls.bind, bind2: controls.bind2, keys: controls.keys, axes: controls.axes, inv: controls.inv, invertWalk: controls.invertWalk, invertFly: controls.invertFly, invertFlyX: controls.invertFlyX, invertLookX: controls.invertLookX, invertLookY: controls.invertLookY, invertChaseX: controls.invertChaseX, invertChaseY: controls.invertChaseY, raceMap: controls.raceMap, raceDifficulty: controls.raceDifficulty, views: controls.views, raceView: controls.raceView, buttons: controls.buttons, rumble: controls.rumble, triggerRumble: controls.triggerRumble, response: controls.response, padTrust: controls.padTrust })); } catch { /* private window */ }
+  try { if (controls.storage) controls.storage.setItem(KEY, JSON.stringify({ v: VERSION, kv: KEYS_REV, bind: controls.bind, bind2: controls.bind2, keys: controls.keys, axes: controls.axes, inv: controls.inv, invertWalk: controls.invertWalk, invertFly: controls.invertFly, invertFlyX: controls.invertFlyX, invertLookX: controls.invertLookX, invertLookY: controls.invertLookY, invertChaseX: controls.invertChaseX, invertChaseY: controls.invertChaseY, raceMap: controls.raceMap, raceDifficulty: controls.raceDifficulty, views: controls.views, raceView: controls.raceView, buttons: controls.buttons, hints: controls.hints, rumble: controls.rumble, triggerRumble: controls.triggerRumble, response: controls.response, padTrust: controls.padTrust })); } catch { /* private window */ }
 }
 /** STICK RESPONSE one step round (LINEAR, FINE), kept. */
 export function stepResponse(d = 1) { const L = Object.keys(RESPONSE); controls.response = L[(L.indexOf(controls.response) + d + L.length) % L.length]; saveControls(); return controls.response; }
@@ -479,8 +481,10 @@ export const labelOf = (id) => {
  */
 export function promptOf(id, fallback = '-') {
   if (pad.connected) { const b = bindsOf(id)[0]; if (b) return bindLabel(b); }
-  return keyText(id) || fallback;
+  return shiftGlyph(keyText(id) || fallback);
 }
+/** A prompt's Shift key as the glyph (gfx.js \uE030, 6 px with the key after it): SHIFT+L reads as an arrow and L. Only prompts: the Controls screen keeps the words. */
+const shiftGlyph = (s) => String(s).replace(/^SHIFT\+/, '\uE030');
 
 /**
  * A hint line written for the keyboard, with a controller connected: each part ("ENTER BUY IT", "1 CLOSE") that

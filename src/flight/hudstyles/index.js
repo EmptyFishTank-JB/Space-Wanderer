@@ -2,7 +2,8 @@
 // approach to a port, combat); the docked menu, the skiff, the rover and the suit have no design in the new styles yet and keep the classic HUD.
 import { drawHud } from '../hud.js';
 import { drawSpeederHud } from '../speederhud.js';
-import { hudStyle } from '../../render/ui.js';
+import { hudStyle, UW, UH } from '../../render/ui.js';
+import { drawFeedback } from '../landing-draw.js';
 import { hudState } from '../hudstate.js';
 import * as consoleStyle from './console.js';
 import * as visorStyle from './visor.js';
@@ -24,5 +25,6 @@ export function drawHudAny(ctx, o) {
   if (st === 'speeder') { drawSpeederHud(ctx, o.race); return st; }
   if (st === 'classic') { drawHud(ctx, o); return st; }
   STYLES[st].draw(ctx, o, hudState(o));
+  drawFeedback(ctx, o, o.t || 0, UH, UW); // (the banner, the steer-to-mark cue, the ground word and the idle hint, over whichever style drew; the chip is the style's own, from S.modeLine)
   return st;
 }

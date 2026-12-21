@@ -121,6 +121,9 @@ export function glassData(o, g) {
   { const al = sc ? altitude(sc, c) : null; if (al && al.alt < 200) { if (al.alt > 0.003) out.status.push({ s: `ALT ${fmtAlt(al.alt, al.body)}`, warn: false }, { s: `V/S ${Math.round(al.vs * 1000)} M/S`, warn: al.vs < -0.007 && al.alt < 1 }); out.status.push({ s: `G ${(al.body.g / 9.81).toFixed(2)}`, dim: true }); } }
   if (typeof c.hull === 'number' && c.hull < 0.4) out.status.push({ s: `HULL ${Math.round(c.hull * 100)}%`, warn: true });
   out.status.push(...flags);
+  // (the mode chip first in the status tile: BEETLE in the cab; and a transition banner as the comms tile's newest line: landing feedback, src/flight/landing-feedback.js)
+  if (o.chip) out.status.unshift({ s: o.chip.line, warn: o.chip.cls === 'alert' });
+  if (o.banner && o.banner.text) out.comms.push({ s: `${o.banner.b.title}${o.banner.b.sub ? `: ${o.banner.b.sub}` : ''}`, age: 0, you: true });
   // the markers: the waypoint, the ship and its lift, the target, the marks; each where its direction crosses the glass, if it is in the HUD area
   const at = (p) => (p ? anglesTo(p, g.fr, g.eye) : null);
   if (o.wp && o.wp.p) { const a = at(o.wp.p); if (a) out.markers.push({ kind: 'wp', ...a, label: fmtGround(o.wp.d), sub: out.nav && out.nav.name }); }
