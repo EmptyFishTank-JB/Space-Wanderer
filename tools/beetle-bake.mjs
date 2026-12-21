@@ -13,13 +13,14 @@ import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { KEEP_AREA } from './beetle-import.mjs';
+import { keepFace, longestEdge } from './beetle-import.mjs';
 import { decode } from '../src/vehicles/trailglass.js';
 import { fingerprint } from '../src/vehicles/beetle-bake.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = path.join(root, 'assets/vehicles/trailglass-beetle'), OUT = path.join(root, 'src/vehicles/data/trailglass-beetle-bake.js');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
+const MATERIALS = JSON.parse(fs.readFileSync(path.join(SRC, 'materials.json'), 'utf8')).materials;
 const DIR = path.resolve(opt('--dir', path.join(root, 'tmp-bake')));
 const sha = (p) => crypto.createHash('sha1').update(fs.readFileSync(p)).digest('hex');
 const outsideGroups = new Set(['outside', 'wheels', 'springs', 'hooks']);
@@ -42,6 +43,7 @@ function areaOf(V, S, f) {
 /** For a level: the python corner index of each corner of each game face, in the game stream's order. */
 function mapLevel(geo, spec) {
   const V = geo.vertices, S = geo.scale, out = [];
+  const glassIdx = new Set(Object.entries(MATERIALS).filter(([, m]) => m.alpha != null && m.alpha < 1).map(([n]) => n)); // (the importer's glass: a tile of it is not kept for a long edge)
   let corner = 0, parts = 0;
   for (const p of geo.parts) {
     if (p.group === 'readouts') continue; // (the bake script leaves the readouts' picture out)
@@ -50,7 +52,7 @@ function mapLevel(geo, spec) {
     for (const list of [p.faces, p.sheets || []]) {
       for (const f of list) {
         const n = f.length - 1;
-        if (take && (!spec.keep || areaOf(V, S, f) >= (KEEP_AREA[p.group] ?? 3e-4))) { for (let j = 0; j < n; j++) out.push(corner + j); nf++; }
+        if (take && (!spec.keep || keepFace(p.group, areaOf(V, S, f), longestEdge(V, S, f), glassIdx.has(geo.materials[f[0]])))) { for (let j = 0; j < n; j++) out.push(corner + j); nf++; }
         corner += n;
       }
     }

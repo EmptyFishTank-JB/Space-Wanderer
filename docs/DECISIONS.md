@@ -260,3 +260,5 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   menus, previews, hull cameras and the cab art's reference picture. Views with their own widening (the speeder's, the free camera's zoom) add it
   as an offset on the setting. The glass HUD's texels follow the lens (a texel to a picture pixel). Maps keep their own cameras. See docs/settings/fov/.
   *Source: the owner, 2026-12-21.*
+
+- **The Beetle is drawn whole on the card (2026-12-21):** the importer kept only faces over an area threshold (a rule from the processor renderer), which dropped the thin trim strips, the steering wheel's rim and the cab glass. Owner's decision: `near` and `inside` keep every face of the export (`KEEP_ALL`); the old area/edge rules stay behind `keepFace(..., thin)` for a slower path. Cost: the cockpit view goes from 258k to 798k triangles; the module from 8.8 MB to 22 MB; see `docs/vehicles/beetle/trim-fix/README.md`.

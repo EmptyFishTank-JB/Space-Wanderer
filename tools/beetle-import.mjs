@@ -8,7 +8,7 @@
 //
 // What is in the module (a manifest and one base64 binary: the same two-part shape as src/models/hd/*.js):
 //   - three levels of the outside: `near` (the full model's faces that are big enough to be seen at the game's own 320 x 180 from close by: a face under a few
-//     square centimeters is a sub-pixel greeble from inside the cab, so it is dropped: the exports' own geometry is not edited, only what is drawn of it),
+//     square centimeters is a sub-pixel greeble from inside the cab, so it was dropped (now every face is kept, KEEP_ALL: see keepFace): the exports' own geometry is not edited),
 //     `lod1` and `lod2` (the exports' own light versions, whole);
 //   - the `inside` of the cabin, in its own level (the near one only: it is drawn from inside or close by);
 //   - the parts' table (name, group, origin, parent, where its faces are), the materials as the game draws them (a flat color; a lamp wired to its switches; glass),
@@ -26,6 +26,16 @@ const OUT = path.join(root, 'src/vehicles/data/trailglass-beetle.js');
 
 /** The smallest face (m2) each group keeps in the near level: what is under it is a bolt, a thread or a vent slot, a pixel or less from the cab's own eye. */
 export const KEEP_AREA = { outside: 3e-4, inside: 1.5e-4, wheels: 1e-3, springs: 3e-4, hooks: 3e-4, frit: 3e-4 };
+/**
+ * A face is also kept when its longest edge is at least this long (m), whatever its area: a long thin strip (a dash's top trim, a bevel, a window frame's lip) is under the area
+ * threshold yet is seen as a line; dropping it left gaps in the trim (docs/vehicles/beetle/trim-fix/). Glass tiles are not counted by this rule (a mesh of 22000 small tiles, no trim).
+ */
+export const KEEP_EDGE = 0.015;
+/**
+ * Owner decision (2026-12-21): the card draws the Beetle whole, every face of the export (the owner's graphics card handles it). The area and edge rules above stay as the thinning a
+ * slower path (the processor renderer) may ask for: keepFace(..., thin = true).
+ */
+export const KEEP_ALL = true;
 /** The switches that drive their lamps to full (the others glow low): the brakes' and the signals' paints are low with the markers and the headlights. */
 const BRIGHT = new Set(['brake_lights', 'turn_port', 'turn_stbd', 'cabin_green', 'cabin_red']);
 const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
@@ -54,6 +64,22 @@ export function gameMaterials(names, materials, layout) {
     if (m.alpha != null && m.alpha < 1) return { name, color, kind: 'glass', alpha: m.alpha };
     return { name, color, kind: 'ext' };
   });
+}
+
+/** The longest edge (m) of a face. */
+export function longestEdge(V, S, f) {
+  let m = 0;
+  for (let i = 1; i < f.length; i++) {
+    const a = i, b = i === f.length - 1 ? 1 : i + 1;
+    m = Math.max(m, Math.hypot((V[f[a] * 3] - V[f[b] * 3]) / S, (V[f[a] * 3 + 1] - V[f[b] * 3 + 1]) / S, (V[f[a] * 3 + 2] - V[f[b] * 3 + 2]) / S));
+  }
+  return m;
+}
+
+/** Whether the near and inside levels keep a face: its area is over the group's threshold, or (but a glass tile) its longest edge is at least KEEP_EDGE. */
+export function keepFace(group, area, longest, glass, thin = !KEEP_ALL) {
+  if (!thin) return true;
+  return area >= (KEEP_AREA[group] ?? 3e-4) || (!glass && longest >= KEEP_EDGE);
 }
 
 function areaOf(V, S, f) {
@@ -152,8 +178,8 @@ export function build() {
   const levels = [], bins = [];
   const add = (name, L, extra = {}) => { levels.push({ name, ...extra, nverts: L.verts.length / 3, nface: L.parts.reduce((n, p) => n + p.nf + p.ns, 0), parts: L.parts, _L: L }); };
   const g0 = geo[0], outsideGroups = new Set(['outside', 'wheels', 'springs', 'hooks']);
-  const keepArea = (p, a) => a >= (KEEP_AREA[p.group] ?? 3e-4);
-  add('near', packLevel(g0, matIdx, (p) => outsideGroups.has(p.group), keepArea), { what: 'outside, wheels, springs, hooks: faces over the threshold' });
+  const keepArea = (p, a, f) => keepFace(p.group, a, longestEdge(g0.vertices, g0.scale, f), isAlpha(f, g0));
+  add('near', packLevel(g0, matIdx, (p) => outsideGroups.has(p.group), keepArea), { what: 'outside, wheels, springs, hooks: every face' });
   add('inside', packLevel(g0, matIdx, (p) => p.group === 'inside' || p.group === 'frit', keepArea), { what: 'the cabin' });
   add('lod1', packLevel(geo[1], matIdx, (p) => outsideGroups.has(p.group), null), { what: 'the exports\' own lod1' });
   add('lod2', packLevel(geo[2], matIdx, (p) => outsideGroups.has(p.group), null), { what: 'the exports\' own lod2' });
