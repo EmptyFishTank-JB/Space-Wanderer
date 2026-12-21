@@ -283,4 +283,11 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   - Codex's algorithm notes become engineering rules.
 
   Reply: `claude_review/Space-Wanderer_Claude_Reply_to_Grok_Bot_and_Codex_Followups_2026-12-22.md`. *Source: Claude.*
-- **The Beetle must be stowed before a jump.** A warp jump is refused while the rover is deployed; the prompt says to stow it first. Terrain-version pins therefore only cover the current system. *Source: the owner, 2026-12-22 (answering Grok Bot's terrain spec question 2).*
+- **The Beetle can be left behind** (replaces the earlier "stow before a jump", same day):
+  - The player can leave the rover parked, board the ship and take off.
+  - The rover stays where it was left for as long as the player stays in the system.
+  - Jumping out of the system with the rover still parked loses it, after a confirmation warning.
+  - A replacement Beetle is bought at a station or settlement.
+  - Terrain-version pins only need the current system.
+
+  *Source: the owner, 2026-12-22.*
