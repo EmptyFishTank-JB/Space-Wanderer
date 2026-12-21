@@ -88,7 +88,11 @@ Also in progress, outside the numbered order: **[x] Done 2026-12-22: the Beetle 
          - **Audio:** music cuts at the line. Ship sounds warp and slow, then die. The last thing heard is the hull, then silence.
       3. **The end:** a sudden cut to black and complete silence for several seconds (about 4 to 6), held long enough to feel like death. Then a slow fade to the "lost" screen: what happened, where, and the respawn or rebuy options.
       4. **Accessibility:** the FLICKER / REDUCED setting tones down the shake and the strobing light. The stretch, freeze and black still play, since they're the point.
-      5. **Physics notes for the design:** a falling observer wouldn't see their own time freeze; that's how an outside observer sees them. The freeze is used deliberately as the final beat. The squeezed, blue-shifted sky ahead, the redshift behind and the tidal stretch are real effects.
+      5. **Physics notes for the design:**
+         - **The freeze:** a falling observer wouldn't see their own time freeze; that's how an outside observer sees them. The freeze is used deliberately as the final beat.
+         - **The sky:** the bright blue-shifted patch of sky is real for a ship hovering near the horizon, but it appears directly away from the hole. A freely falling ship sees the sky behind it redshifted. The game puts the blue disk ahead as dramatic license.
+         - **The stretch:** tidal stretching is real. Around a stellar-mass hole it would kill the pilot well before the horizon; a supermassive one lets a ship cross intact.
+         - **The storyboard:** `docs/concepts/blackhole-death/`.
 
 ## Waiting on the owner or the Blender session
 
