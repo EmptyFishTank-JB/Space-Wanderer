@@ -75,6 +75,10 @@ import { groundGrids } from './ground.js';
 import { rotate, relief } from './world3d.js';
 import { typePalette, bodyTexture } from '../render/celestial.js';
 import { mul } from '../render/gfx.js';
+import { terrainWanted, terrainFarWanted, terrainBody, terrainParamsOf, selectPatches, maxLevel, coverAt, TAU } from './gpu-terrain.js';
+import { gpuTerrain } from './gpu-terrain-draw.js';
+import { hazeBeta } from './sea-draw.js';
+import { dustOf } from '../render/scatter.js';
 
 /** How many ships in supercruise a frame lays on the card as streaks (each a canvas of its own, made when first needed and kept, tested against the depth at its head): more, the processor's end. Stage 5c raised it from 4: a canvas is the picture's size, one upload each. */
 const STREAKS_MAX = 12;
@@ -675,6 +679,7 @@ export class GraphicsRenderer extends SpaceRenderer {
    */
   groundLate(near, o, air) {
     this.gplan = null;
+    if (this.terr && near && near.body === this.terr.body) return true; // (?terrain=unified: the one surface is drawn after the ball, by ground()'s hook: unifiedGround)
     // (a world whose water the card draws, its ground the processor's or none (a water race over open sea): the ball first too, so the sea goes into the frame after it and nothing is brought back)
     const seaLate = !!(this.fxOn(o) && o.post.sea && (near.body.seas || this.cloudWorld(near.body, bodyTexture(near.body.b, this.o.scene.texSeed), atmoOf(near.body), o)) && gpuSea());
     if (!(this.F && o.post && o.post.gpu && o.post.ground) || !gpuGround()) return seaLate;
@@ -863,6 +868,61 @@ export class GraphicsRenderer extends SpaceRenderer {
    * the trips read back this frame (the worlds' runs and the giants' passes that went through); gpuRingPasses: those that carried rings.
    */
   worlds(o, air, list, near) {
+    this.terrDone = false; this.stats.terrain = null;
+    this.terr = this.terrainPick(o);
+    this.worlds0(o, air, list, near);
+    if (this.terr && !this.terrDone) this.terrDone = this.terrainDraw(o, air); // (a world too high for the ground's own handoff: the surface is drawn here, after every world's ball)
+  }
+  /**
+   * THE UNIFIED TERRAIN (?terrain=unified, gpu-terrain.js; stage 1, visual only): the nearest solid world with a relief and a ground, where the card draws and the surface is wanted at this height. { body, alt (km) } or null.
+   * One surface from orbit to the ground: it replaces the world's ball (dither-faded over it from FULL_KM to NONE_KM of altitude, the ball's cloud sheet is under it where it is full) and the near ground's rings.
+   */
+  terrainPick(o) {
+    if (!terrainWanted() || !(o.post && o.post.gpu && o.post.ground) || !this.F) return null;
+    const far = terrainFarWanted(), { cam } = o;
+    let best = null;
+    for (const b of o.scene.bodies) {
+      if (!solid(b) || !terrainBody(b)) continue;
+      const d = v3.len(v3.sub(cam.p, b.c)), alt = d - b.R;
+      if (b.R * this.R.focal / Math.max(d, 1e-6) < 5) continue; // (a speck: the ball's)
+      if (!far && coverAt(alt) <= 0) continue;
+      if (!best || alt < best.alt) best = { body: b, alt };
+    }
+    return best && gpuTerrain() ? best : null;
+  }
+  /** The unified terrain's frame: true once drawn into the one GPU frame (stats.terrain says how it went). */
+  terrainDraw(o, air) {
+    const T = this.terr, G = gpuTerrain();
+    if (!T || !G) return false;
+    const { body } = T, { cam } = o, R = this.R, t0 = performance.now();
+    const params = terrainParamsOf(body);
+    if (!params) return false;
+    const rel = v3.sub(cam.p, body.c), eyeB = rotate(rel, body.axis, -body.spin), nb = v3.norm(eyeB), Rm = body.R * 1000;
+    const eye = [eyeB[0] * 1000, eyeB[1] * 1000, eyeB[2] * 1000];
+    const fB = rotate(cam.f, body.axis, -body.spin), rB = rotate(cam.r, body.axis, -body.spin), uB = rotate(cam.u, body.axis, -body.spin);
+    const E = Math.max(body.relief * 1.15, 0.05) * 1000;
+    const t1 = performance.now();
+    const sel = selectPatches({ Rm, E, eye, f: fB, r: rB, u: uB, focal: R.focal, W: R.w, H: R.h, maxL: maxLevel(Rm), heightM: (d) => relief(body, d) * 1000, tag: `${body.id}:${body.seed}` });
+    const tSel = performance.now() - t1;
+    const Lb = rotate(v3.norm(v3.mul(body.c, -1)), body.axis, -body.spin);
+    const tex = bodyTexture(body.b, this.o.scene.texSeed), pal = typePalette(body.b), rock = pal.dark || mul(pal.land || pal.base || [120, 110, 100], 0.7);
+    const atmo = atmoOf(body), hazeC = atmo ? skyOf(body.b) : null, dust = atmo ? dustOf(body.b) : 0, alt = T.alt;
+    const hor = Math.sqrt(2 * body.R * Math.max(0.05, alt) + 1);
+    const L0 = atmo ? lookOfAny(body.b) : null;
+    const aer = { beta: atmo && body.seas ? hazeBeta(atmo) : 0, skyC: atmo ? skyOf(body.b) : null, skyA: atmo ? (L0 && L0.skyK != null ? L0.skyK : atmo) : 0, atmo, limb: pal.limb || null, rimC: atmo ? rimOf(body.b) : null, zE: alt * 1000, zG: Math.max(0, relief(body, nb)) * 1000 };
+    const c = { body, eyeB, atmo, air, fB, rB, uB, Lb, tex, pal, rock, hazeC, dust, hor, lamps: [], landC: mul(pal.land || pal.base || [120, 110, 100], 0.9), aer };
+    const cover = coverAt(alt, terrainFarWanted());
+    const ok = G.drawTerrain(R, { c, view: { W: R.w, H: R.h, focal: R.focal }, body, eye, patches: sel.list, cover, params });
+    this.stats.terrain = { ok, reason: ok ? '' : `the card failed: ${G.error || '?'}`, ms: +(performance.now() - t0).toFixed(2), selMs: +tSel.toFixed(2), patches: sel.list.length, visited: sel.visited, culled: sel.culled, tau: +sel.tau.toFixed(2), alt: +alt.toFixed(3), cover: +cover.toFixed(2), ...(G.last || {}), px: R.w * R.h };
+    return ok;
+  }
+  /** ground()'s hook (render.js): the unified surface of the near world, drawn once a frame, over the ball the card has drawn; false (the old ground draws) where it was not drawn. */
+  unifiedGround(near, o, air) {
+    if (!this.terr || !near || near.body !== this.terr.body) return false;
+    if (!this.terrDone) this.terrDone = this.terrainDraw(o, air);
+    return this.terrDone;
+  }
+  worlds0(o, air, list, near) {
     const gpu = !!(o.post && o.post.gpu), G = gpu ? gpuWorlds() : null, GG = gpu ? gpuGiant() : null, OO = gpu ? gpuOcean() : null;
     this.stats.gpuWorlds = null; this.stats.gpuRun = null; this.stats.gpuGiant = null; this.stats.gpuGiantRun = null; this.stats.gpuOcean = null; this.stats.gpuOceanRun = null;
     this.stats.gpuReadbacks = 0; this.stats.gpuRingPasses = 0;

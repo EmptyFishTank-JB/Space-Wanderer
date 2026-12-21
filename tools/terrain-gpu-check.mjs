@@ -1,0 +1,96 @@
+// The card's height function against the world's own (tests/gpu-terrain.test.mjs checks the JS twin; this checks the GLSL itself): headless Chromium, SwiftShader as the card. For a few worlds of the bench's
+// systems (Mars: craters, no plates; Earth: a map's seas; Tamsin: plates, islands, rivers, a plate world's sea; a dry plate world) it sends the same tables the game sends (gpu-terrain-draw.js worldTables),
+// runs gpu-terrain-glsl.js's HEIGHT_LIB over a few hundred random directions, reads the heights back (this tool only: the game reads nothing back) and prints the worst difference from world3d.js relief().
+//   node tools/terrain-gpu-check.mjs [--points 400] [--json out.json]
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { data } from '../tests/helpers.mjs';
+import { systemScene, relief } from '../src/flight/world3d.js';
+import { mavisAt } from '../src/space/authored.js';
+import { MW1_SEED } from '../src/space/world.js';
+import { getSystem } from '../src/space/system.js';
+import { terrainParams } from '../src/flight/gpu-terrain.js';
+import { terrainAtRef } from '../src/flight/gpu-terrain-ref.js';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
+const K = Number(opt('--points', 400)), JSON_OUT = opt('--json', '');
+let chromium;
+try { const at = process.env.PLAYWRIGHT || '/opt/node-tools/node_modules/playwright/index.mjs'; ({ chromium } = await import(at.startsWith('/') ? pathToFileURL(at).href : at)); } catch { console.log('skipped: no Playwright (set PLAYWRIGHT)'); process.exit(0); }
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json' };
+const srv = http.createServer((req, res) => {
+  const u = decodeURIComponent(new URL(req.url, 'http://x').pathname), file = path.join(ROOT, u === '/' ? 'index.html' : u);
+  fs.readFile(file, (err, buf) => { if (err) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' }); res.end(buf); });
+});
+await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const p = await (await browser.newContext()).newPage();
+p.on('pageerror', (e) => console.log('page error:', e.message));
+p.on('console', (m) => { if (m.type() === 'error') console.log(m.text().slice(0, 300)); });
+await p.goto(`http://127.0.0.1:${srv.address().port}/tools/blank.html`).catch(() => {});
+await p.setContent('<canvas id=c width=8 height=8></canvas>');
+
+// the worlds
+const sol = getSystem(MW1_SEED, 'real:sol', data.space), S1 = systemScene(MW1_SEED, 'real:sol', data.space, sol.startMt);
+const S2 = systemScene(MW1_SEED, mavisAt(MW1_SEED, data.space).systemId, data.space, 0);
+const worlds = [['mars', S1.byId.mars], ['earth', S1.byId.earth], ['tamsin', S2.byId.pw], ['p0 (dry plates)', S2.byId.p0], ['p4m1 (icy plates)', S2.byId.p4m1]];
+const b64 = (a) => (a ? Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64') : null);
+const results = [];
+for (const [name, body] of worlds) {
+  const params = terrainParams(body); // (for Tamsin the drainage is made by the relief() calls below, so ask after them)
+  const dirs = [];
+  for (let k = 0; k < K; k++) { const z = Math.random() * 2 - 1, a = Math.random() * 6.2831853, r = Math.sqrt(1 - z * z); dirs.push([r * Math.cos(a), r * Math.sin(a), z]); }
+  const js = dirs.map((d) => relief(body, d));
+  const P2 = terrainParams(body), ref = dirs.map((d) => terrainAtRef(P2, d).hKm);
+  const ser = { ...P2, grid: b64(P2.grid), riv: b64(P2.riv), sea: P2.sea ? b64(Uint8Array.from(P2.sea)) : null, tex: undefined };
+  const out = await p.evaluate(async ([ser, dirs, base]) => {
+    const { HEIGHT_LIB, HEIGHT_VS } = await import(`${base}/src/flight/gpu-terrain-glsl.js`);
+    const { GpuTerrain } = await import(`${base}/src/flight/gpu-terrain-draw.js`);
+    const un = (s, T) => { if (!s) return null; const b = Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); return new T(b.buffer); };
+    const params = { ...ser, grid: un(ser.grid, Float32Array), riv: un(ser.riv, Float32Array), sea: un(ser.sea, Uint8Array) };
+    const gl = document.getElementById('c').getContext('webgl2');
+    gl.getExtension('EXT_color_buffer_float');
+    const dev = { gl, generation: 1, zMode: 'float', lost: false };
+    const G = Object.create(GpuTerrain.prototype);
+    G.gl = gl; G.sent = 0; G.world = null; G.slots = new Map(); G.owner = []; G.maps = new Map();
+    G.tex = (unit, target, fmt, w, h, layers = 0) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(target, t); if (layers) gl.texStorage3D(target, 1, fmt, w, h, layers); else gl.texStorage2D(target, 1, fmt, w, h); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST]]) gl.texParameteri(target, k, v); return t; };
+    const W = G.worldTables(params, 'x');
+    const src = `#version 300 es
+precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DArray;
+#define TEX_WF ${params.TEX[0]}.0
+#define TEX_HF ${params.TEX[1]}.0
+#define MAX_ISL 128
+#define MAX_CR 160
+${HEIGHT_LIB}
+uniform sampler2D uDirs;
+layout(location = 0) out vec4 o;
+void main() { vec3 n = texelFetch(uDirs, ivec2(gl_FragCoord.xy), 0).xyz; float h, w; terrainAt(n, h, w); o = vec4(h, w, 0.0, 1.0); }`;
+    const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+    const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, HEIGHT_VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, src)); gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+    gl.useProgram(pr);
+    const n = dirs.length, units = { uGrid: 6, uRiv: 7, uIsl: 8, uCrat: 9, uSea: 10, uDirs: 11 };
+    for (const [k, u] of Object.entries(units)) gl.uniform1i(gl.getUniformLocation(pr, k), u);
+    W.tex.forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + 6 + i); gl.bindTexture(i === 0 ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, t); });
+    const dt = G.tex(11, gl.TEXTURE_2D, gl.RGBA32F, n, 1), buf = new Float32Array(n * 4); dirs.forEach((d, i) => buf.set(d, i * 4));
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, 1, gl.RGBA, gl.FLOAT, buf);
+    const P = params.P || { seed: 0, k1: 0, k2: 0, stripe: 1, shift: 0, icy: 0 }, U = (k) => gl.getUniformLocation(pr, k);
+    gl.uniform4f(U('uT0'), params.plates ? 1 : 0, params.relief, P.seed, params.bodySeed); gl.uniform4f(U('uT1'), P.k1, P.k2, P.stripe, P.shift); gl.uniform4f(U('uT2'), P.icy, params.seas, params.rivOn, params.craters.length); gl.uniform4f(U('uT3'), params.isl.length, params.R, 0, 0);
+    gl.uniform3fv(U('uE1'), params.e1); gl.uniform3fv(U('uAX'), params.ax); gl.uniform3fv(U('uE2'), params.e2);
+    const rt = G.tex(12, gl.TEXTURE_2D, gl.RGBA32F, n, 1), fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, rt, 0);
+    gl.viewport(0, 0, n, 1); gl.bindVertexArray(gl.createVertexArray()); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const out = new Float32Array(n * 4); gl.readPixels(0, 0, n, 1, gl.RGBA, gl.FLOAT, out);
+    if (gl.getError()) throw new Error('GL error');
+    return Array.from(out);
+  }, [ser, dirs, `http://127.0.0.1:${srv.address().port}`]);
+  if (process.env.DBG) for (let i = 0; i < 6; i++) console.log(name, i, 'gpu', out[i * 4].toFixed(4), 'js', js[i].toFixed(4), 'twin', ref[i].toFixed(4), 'wet', out[i * 4 + 1].toFixed(2));
+  let worst = 0, sum = 0, bad = 0, wetBad = 0, worstRef = 0;
+  for (let i = 0; i < K; i++) { const e = Math.abs(out[i * 4] - js[i]) * 1000; worst = Math.max(worst, e); sum += e; if (e > 5) bad++; worstRef = Math.max(worstRef, Math.abs(ref[i] - js[i]) * 1000); }
+  results.push({ world: name, plates: P2.plates, seas: P2.seas, islands: P2.isl.length, rivers: P2.rivOn, craters: P2.craters.length, points: K, worstM: +worst.toFixed(3), meanM: +(sum / K).toFixed(4), over5m: bad, jsTwinWorstM: +worstRef.toFixed(3), reliefKm: +body.relief.toFixed(2) });
+  console.log(JSON.stringify(results[results.length - 1]));
+}
+if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify(results, null, 1));
+await browser.close(); srv.close();

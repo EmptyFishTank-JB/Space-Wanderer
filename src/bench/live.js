@@ -92,6 +92,9 @@ async function buildGround(spec, data) {
   // the world turned to a time when the star is high over the chosen spot: scanned over one day in fixed steps, the first hit kept
   let mt = S.startMt, spot = null;
   for (let i = 0; i < 48 && !spot; i++) { mt = S.startMt + i * 1800; advance(S.scene, mt); const s = groundSpot(S.scene, b, spec); if (!s.fallback) spot = s; }
+  if (!spot && spec.sunHigh) { // (a world with no clouds to search under, the dry descent: the spec's own place, turned to a time the star is high over it)
+    for (let i = 0; i < 48 && !spot; i++) { mt = S.startMt + i * 1800; advance(S.scene, mt); const n = atLatLon(b, spec.path.lat, spec.path.lon), c = v3.dot(n, toBody(b, v3.norm(v3.mul(b.c, -1)))); if (c > 0.6 && c < 0.9) spot = { n, lat: spec.path.lat, lon: spec.path.lon }; }
+  }
   if (!spot) { advance(S.scene, S.startMt); spot = groundSpot(S.scene, b, spec); }
   const up = fromBody(b, spot.n), east = v3.norm(v3.cross(b.axis, up)), north = v3.cross(up, east), a = spec.path.headingDeg * D2R;
   const head = v3.norm(v3.add(v3.mul(east, Math.sin(a)), v3.mul(north, Math.cos(a))));
@@ -197,7 +200,7 @@ async function buildMap(spec, data) {
     key,
   };
 }
-const BUILDERS = { 'earth-orbit': buildEarthOrbit, 'handoff-300km': buildGround, 'cloud-descent': buildGround, 'city-night': buildCity, 'drum-approach': buildDrum, 'drum-hangar': buildHangar, 'courser-close': buildCourser, 'galaxy-map': buildMap, 'deep-space': buildDeep };
+const BUILDERS = { 'earth-orbit': buildEarthOrbit, 'handoff-300km': buildGround, 'cloud-descent': buildGround, 'terrain-descent-seas': buildGround, 'terrain-descent-dry': buildGround, 'city-night': buildCity, 'drum-approach': buildDrum, 'drum-hangar': buildHangar, 'courser-close': buildCourser, 'galaxy-map': buildMap, 'deep-space': buildDeep };
 
 // ───────── what is recorded about the machine ─────────
 const COUNT = /readbacks|passes|steps|quads|levels|uploads|draws|count/i; // (counts, not times)
