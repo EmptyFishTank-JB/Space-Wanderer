@@ -40,7 +40,7 @@ import { AERO_KINDS } from './aerostat.js';
 import { faunaMesh } from './fauna.js';
 /** The mesh makers the card's scene reads (render.js model() chooses among the same). */
 const MESHES = { faunaMesh, shipModel, stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, bastionMesh, satelliteMesh, charonMesh, AERO_KINDS, settlerMesh, canisterMesh, markerMesh, shipTypeMesh };
-import { planOcean } from './gpu-ocean.js';
+import { planOcean, canDrawOcean } from './gpu-ocean.js';
 import { gpuOcean } from './gpu-ocean-draw.js';
 import { canDrawSea } from './gpu-sea.js';
 import { hasCloud, climateOf } from './gpu-cloud3d.js';
@@ -868,13 +868,16 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.stats.gpuReadbacks = 0; this.stats.gpuRingPasses = 0;
     this.stats.gpuGround = null; // (set by groundOnCard where this frame has a near ground)
     if (!G && !GG && !OO) return super.worlds(o, air, list, near);
-    const R = this.R, view = { W: R.w, H: R.h, FOCAL: R.focal, cam: o.cam, rings: !!gpuRings() };
+    const R = this.R, view = { W: R.w, H: R.h, FOCAL: R.focal, cam: o.cam, rings: !!gpuRings(), meshed: !!G && o.post.ball !== false };
     // (the ground's own world and a giant you're down in drawn as ever, where they fall in the order)
     // (the ground's own world: set up as the ground's ball for the card's pass, o.post.ball, where the card draws worlds; drawn as ever (ball, or ground then ball) where the pass isn't sent: worldsSpan)
     const steps = list.map(({ b }) => {
       if (inClouds(b, o.cam)) return this.airStep(b, o, air); // (a giant you're in the air of: on the card's air where it can, airStep)
       if (!(near && near.body === b)) return { b, S: this.sphereSetup(b, o, false, air) };
       const ball = G && o.post.ball !== false ? this.sphereSetup(b, o, true, air) : null;
+      // (a ground's world with seas: its ball is the card's ocean pass's (gpu-ocean.js canDrawOcean), the ground drawn over it by groundAfter; the processor's seaFar for a screenful of ball was
+      // 100 to 150 ms a frame on the way down: docs/perf/cpu-hotspots/)
+      if (ball && ball.kind === 'disc' && OO && canDrawOcean(ball, { W: R.w, H: R.h, FOCAL: R.focal, meshed: true })) return { b, S: ball, ground: true };
       return ball && ball.kind === 'disc' ? { b, cpu: true, ball } : { b, cpu: true };
     });
     let pos = 0, gi = -2, gr = null; // (gi: the next giant the card can draw; -2 not looked for from here on, -1 none left)
@@ -921,7 +924,8 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.stats.gpuOceanRun = { box: gr.box, px: gr.px, work: gr.work, body: gr.S.b.id, sent, ok: false };
     if (!sent) return this.drawSteps(steps, gi, gi + 1, o, air, near);
     const t0 = performance.now(), ok = OO.drawOcean(this.R, gr, o);
-    if (!ok) this.drawSteps(steps, gi, gi + 1, o, air, near);
+    if (!ok) this.drawSteps(steps, gi, gi + 1, o, air, near); // (a ground's ball: drawSteps lays its ground over it)
+    else if (steps[gi].ground) this.groundAfter(o, air, near); // (the ball the card drew: the ground over it, as worldsSpan has it)
     this.stats.gpuOcean = +(performance.now() - t0).toFixed(2);
     this.stats.gpuOceanRun.ok = ok;
   }

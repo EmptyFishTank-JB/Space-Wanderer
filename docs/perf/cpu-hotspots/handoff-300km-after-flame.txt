@@ -1,0 +1,71 @@
+
+== self (total 1030 ms)
+    356 ms  34.5%  present src/render/gpu/compose-gl.js:524
+     84 ms   8.2%  put src/flight/render.js:531
+     54 ms   5.3%  drawSky src/flight/render.js:509
+     30 ms   2.9%  add src/flight/render.js:898
+     20 ms   1.9%  rows src/render/gpu/compose-gl.js:372
+     17 ms   1.6%  prepTick src/flight/world-prep.js:49
+     12 ms   1.2%  texture src/render/celestial.js:445
+     12 ms   1.2%  texSubImage2D :0
+     11 ms   1.1%  diff4 src/flight/sea-fft.js:381
+     11 ms   1.0%  render src/flight/render.js:422
+      9 ms   0.9%  sphereSetup src/flight/render.js:1183
+      9 ms   0.9%  jacobianAt src/flight/sea-fft.js:366
+      9 ms   0.9%  snapAt src/flight/sea-fft.js:356
+      9 ms   0.9%  beginBasis src/walk/raster.js:42
+      8 ms   0.7%  wetAt src/flight/world3d.js:309
+      7 ms   0.7%  surface src/flight/sea-fft.js:285
+      7 ms   0.7%  lightsOnCard src/flight/render-post.js:1093
+      7 ms   0.7%  getShaderParameter :0
+      6 ms   0.6%  frame src/bench/live.js:276
+      6 ms   0.6%  norm src/flight/world3d.js:30
+      6 ms   0.6%  staticTris src/flight/gpu-ground.js:68
+      6 ms   0.6%  (anon) src/flight/world-prep.js:40
+
+== inclusive (total 1030 ms)
+   1030 ms 100.0%  frame src/bench/live.js:276
+   1030 ms 100.0%  benchFrame src/ui/pilot.js:908
+   1030 ms 100.0%  hooks.frame src/ui/pilot.js:6098
+   1030 ms 100.0%  frame src/ui/walk.js:314
+   1030 ms 100.0%  frame src/render/app.js:200
+   1030 ms 100.0%  frame src/render/app.js:96
+   1030 ms 100.0%  (root) :0
+    967 ms  93.9%  render src/flight/render-post.js:115
+    960 ms  93.2%  render src/flight/render.js:422
+    386 ms  37.5%  compose src/flight/render-post.js:1179
+    384 ms  37.3%  gpuTail src/flight/render-post.js:282
+    364 ms  35.3%  present src/render/gpu/compose-gl.js:524
+    254 ms  24.7%  worlds src/flight/render-post.js:865
+    201 ms  19.5%  oceanPass src/flight/render-post.js:922
+    173 ms  16.8%  drawSky src/flight/render.js:509
+    161 ms  15.6%  groundAfter src/flight/render-post.js:387
+    111 ms  10.8%  put src/flight/render.js:531
+    100 ms   9.7%  ground src/flight/render.js:1698
+     78 ms   7.6%  lightsOnCard src/flight/render-post.js:1093
+     69 ms   6.7%  seaOnCard src/flight/render-post.js:580
+     66 ms   6.4%  drawSea src/flight/gpu-sea-draw.js:299
+     65 ms   6.3%  draw src/flight/gpu-sea-draw.js:317
+
+== 337 frames in the profile, 3 over 20 ms of JS
+-- 54 ms
+       6 ms  diff4 src/flight/sea-fft.js:381
+       5 ms  snapAt src/flight/sea-fft.js:356
+       4 ms  surface src/flight/sea-fft.js:285
+       3 ms  texSubImage2D :0
+       3 ms  frameRecords src/flight/gpu-ground.js:225
+       2 ms  h src/flight/grain.js:16
+-- 50 ms
+       7 ms  jacobianAt src/flight/sea-fft.js:366
+       7 ms  getShaderParameter :0
+       5 ms  diff4 src/flight/sea-fft.js:381
+       4 ms  snapAt src/flight/sea-fft.js:356
+       4 ms  surface src/flight/sea-fft.js:285
+       3 ms  present src/render/gpu/compose-gl.js:524
+-- 39 ms
+       8 ms  texture src/render/celestial.js:445
+       4 ms  planGround src/flight/gpu-ground.js:377
+       4 ms  staticTris src/flight/gpu-ground.js:68
+       4 ms  shelfBedM src/flight/world3d.js:376
+       3 ms  wetAt src/flight/world3d.js:309
+       2 ms  put src/flight/gpu-ground.js:76

@@ -9,6 +9,7 @@ import { createGpuTimer } from './gputimer.js';
 import { buildReport } from './report.js';
 import { saveReport, showReportFolder, canShowFolder } from './save.js';
 import { loadHdModel } from '../models/index.js';
+import { prepTick } from '../flight/world-prep.js';
 import { systemScene, advance, v3, atLatLon, fromBody, toBody, wetAt } from '../flight/world3d.js';
 import { ortho } from '../flight/craft.js';
 import { skyFor } from '../render/sky.js';
@@ -34,6 +35,19 @@ const D2R = Math.PI / 180;
 const cls = (id) => CLASSES.find((c) => c.id === id);
 const ahead = (cam, r, u, f) => v3.add(cam.p, v3.mul(v3.add(v3.add(v3.mul(cam.r, r), v3.mul(cam.u, u)), v3.mul(cam.f, f)), 0.001));
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+/**
+ * A world made ready as the game makes it ready while the player is still far off (world-prep.js prepTick: its plates, faces, drainage, maps, its seas' spectra), in slices between
+ * frames, until nothing is left or `maxS` seconds have gone. The scenes that start close to a world (the handoff, the descent, the city) would otherwise pay for all of it inside the
+ * measured frames, a stall the game never shows (a player comes down from orbit over minutes). camP: where the scene's camera starts (km).
+ */
+async function readyWorld(scene, camP, targetId, maxS = 18) {
+  const t0 = now();
+  for (let i = 0; i < 4000 && now() - t0 < maxS * 1000; i++) {
+    const r = prepTick(scene, camP, 0.016, { targetId, budgetMs: 8 });
+    if (!r.pending) return;
+    await new Promise((ok) => setTimeout(ok, 0));
+  }
+}
 
 /** k radii from a world, `phase` degrees round from its sunward side, looking past its middle (the dev pages' far()). */
 function far(b, k, phase, nudge) {
@@ -81,6 +95,7 @@ async function buildGround(spec, data) {
   if (!spot) { advance(S.scene, S.startMt); spot = groundSpot(S.scene, b, spec); }
   const up = fromBody(b, spot.n), east = v3.norm(v3.cross(b.axis, up)), north = v3.cross(up, east), a = spec.path.headingDeg * D2R;
   const head = v3.norm(v3.add(v3.mul(east, Math.sin(a)), v3.mul(north, Math.cos(a))));
+  await readyWorld(S.scene, v3.add(b.c, v3.mul(up, b.R + spec.path.altKm[0])), b.id);
   return {
     kind: 'flight', spot: { lat: +spot.lat.toFixed(3), lon: +spot.lon.toFixed(3), mt },
     opts: (u, el, clock) => {
@@ -100,6 +115,7 @@ async function buildCity(spec, data) {
   advance(scene, best.mt);
   const upW = fromBody(body, site.nb), fW = fromBody(body, site.f), rW = fromBody(body, site.r), P0 = v3.add(body.c, v3.mul(upW, body.R + site.h));
   const world = ([x, y, z]) => v3.add(P0, v3.mul(v3.add(v3.add(v3.mul(fW, x), v3.mul(rW, y)), v3.mul(upW, z)), 0.001));
+  await readyWorld(scene, world(cityEye(spec, 0)), body.id);
   return { kind: 'flight', opts: (u, el, clock) => { const p = world(cityEye(spec, u)), d = v3.norm(v3.sub(world(cityTarget(spec, u)), p)); return { scene, sky, cam: { p, ...ortho(d, upW) }, t: clock, orbits: false }; } };
 }
 /** One of the menu's staged scenes (src/flight/menustages.js) as frame options, as MenuBackdrop.render builds them. */
@@ -280,11 +296,13 @@ export function createLiveBench(o) {
         return tk;
       }
       const opts = built.opts(tk.u, tk.elapsed, clock);
+      if (opts.scene && opts.cam) prepTick(opts.scene, opts.cam.p, lastGap / 1000 || 0.016, {}); // (as the game's own frame does it: the worlds' slices and seas, a millisecond or two, not in the frame's cpu number below)
       opts.post = { ...o.post(opts.cam), ...(built.post || {}) };
       const timed = !tk.warm && timer && timer.begin();
       const p1 = now();
       try { o.renderer.render(ctx, opts); } finally { if (timed) timer.end(tk.frame); }
       const cpuMs = now() - p1, st = o.renderer.stats || {};
+      if (typeof window !== 'undefined') window.__benchStats = st; // (the last frame's stats, for tools/scene-perf.mjs's per-frame breakdown)
       runner.record({ frame: tk.frame, now: t, cpuMs, readbacks: readbacksOf(st), passes: passesOf(st), on: { gpuPath: !!opts.post.gpu, frame: !!opts.post.frame } });
       return tk;
     },

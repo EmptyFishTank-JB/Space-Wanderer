@@ -1,0 +1,134 @@
+
+== self (total 1072 ms)
+    124 ms  11.5%  sphereFill src/flight/render.js:1250
+    110 ms  10.2%  h src/render/gfx.js:107
+     48 ms   4.5%  frameRecords src/flight/gpu-ground.js:224
+     45 ms   4.2%  present src/render/gpu/compose-gl.js:524
+     43 ms   4.0%  fbm3 src/render/gfx.js:114
+     41 ms   3.9%  (anon) src/flight/render.js:1871
+     41 ms   3.8%  hash src/render/gfx.js:90
+     26 ms   2.4%  put src/flight/gpu-ground.js:110
+     25 ms   2.3%  cloudCover src/flight/sea-draw.js:209
+     22 ms   2.1%  hgRel src/render/scatter.js:21
+     22 ms   2.0%  texAt src/flight/render.js:205
+     22 ms   2.0%  staticTris src/flight/gpu-ground.js:68
+     20 ms   1.9%  seaFar src/flight/sea-draw.js:532
+     18 ms   1.6%  col src/flight/terrain.js:234
+     17 ms   1.6%  sphereFill src/flight/render-post.js:394
+     17 ms   1.6%  genCell src/city/streets.js:178
+     16 ms   1.5%  near src/city/life.js:323
+     14 ms   1.3%  sampleFace src/flight/terrain.js:228
+     13 ms   1.2%  tripsOf src/city/life.js:334
+     13 ms   1.2%  (anon) src/flight/gpu-sea.js:249
+     13 ms   1.2%  pedAt src/city/life.js:360
+     12 ms   1.1%  (anon) src/city/streets.js:357
+
+== inclusive (total 1072 ms)
+   1072 ms 100.0%  frame src/bench/live.js:260
+   1072 ms 100.0%  benchFrame src/ui/pilot.js:908
+   1072 ms 100.0%  hooks.frame src/ui/pilot.js:6098
+   1072 ms 100.0%  frame src/ui/walk.js:314
+   1072 ms 100.0%  frame src/render/app.js:200
+   1072 ms 100.0%  frame src/render/app.js:96
+   1072 ms 100.0%  (root) :0
+   1061 ms  98.9%  render src/flight/render.js:422
+   1061 ms  98.9%  render src/flight/render-post.js:115
+    798 ms  74.4%  worlds src/flight/render-post.js:865
+    795 ms  74.1%  drawSteps src/flight/render-post.js:376
+    795 ms  74.1%  worldsSpan src/flight/render-post.js:929
+    794 ms  74.0%  drawSteps src/flight/render.js:1539
+    342 ms  31.8%  groundLate src/flight/render-post.js:676
+    293 ms  27.3%  sphere src/flight/render.js:1167
+    292 ms  27.2%  sphereFill src/flight/render-post.js:394
+    274 ms  25.5%  sphereFill src/flight/render.js:1250
+    205 ms  19.2%  relief src/flight/world3d.js:323
+    205 ms  19.1%  reliefOver src/flight/world3d.js:389
+    197 ms  18.4%  groundGrids src/flight/ground.js:40
+    196 ms  18.3%  shape src/flight/terrain.js:254
+    192 ms  17.9%  groundNumbers src/flight/render-post.js:689
+
+== 70 frames in the profile, 22 over 20 ms of JS
+-- 42 ms
+       6 ms  present src/render/gpu/compose-gl.js:524
+       5 ms  sphereFill src/flight/render.js:1250
+       3 ms  (anon) src/flight/render.js:1871
+       3 ms  h src/render/gfx.js:107
+       2 ms  pedAt src/city/life.js:360
+       2 ms  frameRecords src/flight/gpu-ground.js:224
+-- 36 ms
+       5 ms  sphereFill src/flight/render.js:1250
+       3 ms  crispVerts src/flight/gpu-ground.js:141
+       3 ms  h src/render/gfx.js:107
+       2 ms  hash src/render/gfx.js:90
+       2 ms  cloudCover src/flight/sea-draw.js:209
+       1 ms  present src/render/gpu/compose-gl.js:524
+-- 35 ms
+       3 ms  (anon) src/flight/render.js:1871
+       3 ms  sphereFill src/flight/render.js:1250
+       3 ms  h src/render/gfx.js:107
+       2 ms  frameRecords src/flight/gpu-ground.js:224
+       2 ms  put src/flight/gpu-ground.js:110
+       1 ms  (anon) src/city/streets.js:357
+-- 34 ms
+       3 ms  h src/render/gfx.js:107
+       2 ms  hgRel src/render/scatter.js:21
+       2 ms  genCell src/city/streets.js:178
+       2 ms  seaFar src/flight/sea-draw.js:532
+       2 ms  present src/render/gpu/compose-gl.js:524
+       2 ms  frameRecords src/flight/gpu-ground.js:224
+-- 34 ms
+       5 ms  sphereFill src/flight/render.js:1250
+       3 ms  frameRecords src/flight/gpu-ground.js:224
+       2 ms  bx src/city/streets.js:214
+       1 ms  (anon) src/city/streets.js:357
+       1 ms  tripsOf src/city/life.js:334
+       1 ms  hazeOver src/flight/sea-draw.js:633
+-- 32 ms
+       3 ms  sphereFill src/flight/render.js:1250
+       2 ms  cloudCover src/flight/sea-draw.js:209
+       2 ms  frameRecords src/flight/gpu-ground.js:224
+       1 ms  present src/render/gpu/compose-gl.js:524
+       1 ms  genCell src/city/streets.js:178
+       1 ms  now src/bench/live.js:36
+-- 31 ms
+       6 ms  sphereFill src/flight/render.js:1250
+       2 ms  frameRecords src/flight/gpu-ground.js:224
+       2 ms  present src/render/gpu/compose-gl.js:524
+       2 ms  (anon) src/flight/render.js:1871
+       1 ms  cloudCover src/flight/sea-draw.js:209
+       1 ms  roughRefl src/flight/sea-draw.js:132
+-- 30 ms
+       3 ms  sphereFill src/flight/render.js:1250
+       2 ms  frameRecords src/flight/gpu-ground.js:224
+       2 ms  (anon) src/flight/render.js:1871
+       2 ms  put src/flight/gpu-ground.js:110
+       2 ms  present src/render/gpu/compose-gl.js:524
+       1 ms  pedAt src/city/life.js:360
+-- 28 ms
+       8 ms  sphereFill src/flight/render.js:1250
+       2 ms  seaFar src/flight/sea-draw.js:532
+       2 ms  hgRel src/render/scatter.js:21
+       2 ms  farWind src/flight/sea-draw.js:441
+       1 ms  hazeOver src/flight/sea-draw.js:633
+       1 ms  cloudCover src/flight/sea-draw.js:209
+-- 28 ms
+       5 ms  sphereFill src/flight/render.js:1250
+       3 ms  texAt src/flight/render.js:205
+       2 ms  h src/render/gfx.js:107
+       1 ms  tripsOf src/city/life.js:334
+       1 ms  hgRel src/render/scatter.js:21
+       1 ms  hash src/render/gfx.js:90
+-- 27 ms
+       6 ms  h src/render/gfx.js:107
+       4 ms  hash src/render/gfx.js:90
+       4 ms  fbm3 src/render/gfx.js:114
+       2 ms  staticTris src/flight/gpu-ground.js:68
+       2 ms  cellTransform src/flight/ground.js:158
+       1 ms  relief src/flight/world3d.js:323
+-- 25 ms
+       5 ms  sphereFill src/flight/render.js:1250
+       2 ms  hash src/render/gfx.js:90
+       1 ms  cloudCover src/flight/sea-draw.js:209
+       1 ms  h src/render/gfx.js:107
+       1 ms  present src/render/gpu/compose-gl.js:524
+       1 ms  staticTris src/flight/gpu-ground.js:68

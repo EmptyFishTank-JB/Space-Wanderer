@@ -38,6 +38,14 @@ export function baseCell(altKm) {
  * h: Float32Array (relief km), dir: Float64Array, hole: [i0, i1, j0, j1] | null, memo }.
  */
 export function groundGrids(body, nb, altKm) {
+  const job = groundGridsGen(body, nb, altKm, false);
+  for (;;) { const r = job.next(); if (r.done) return r.value; }
+}
+/**
+ * groundGrids as a job: the same grids in the same order, handing the frame back after a few rows of each grid it has to make (a grid is 289 heights of the world's relief: 5 to 9 ms in one go). warm: only to have
+ * the grids made and kept for the first frame that asks for them (world-prep.js), so the rim pinning is left to that frame. Returns the grids.
+ */
+export function* groundGridsGen(body, nb, altKm, warm = true) {
   const F = faceOf(nb);
   const g0 = baseCell(altKm);
   // (a water world's ground is its sea, and the few islets on it: no hills past the horizon to see over it to)
@@ -47,12 +55,12 @@ export function groundGrids(body, nb, altKm) {
   for (let L = 0; L < 18; L++) {
     const g = g0 * 2 ** L, step = g / body.R;
     if (step * CELLS / 2 > 0.9) break; // the grid would wrap too far round the cube
-    const cu = Math.round(F.u / (2 * step)) * 2 * step, cv = Math.round(F.v / (2 * step)) * 2 * step;
+    const mu = Math.round(F.u / (2 * step)), mv = Math.round(F.v / (2 * step)), cu = mu * 2 * step, cv = mv * 2 * step;
     // (a body by its system too: p0 is a world's local name, the same in every system; and by its level ground's sites)
     const key = `${body.texSeed ?? ''}:${body.id}:${(body.flats || []).length}:${F.i}${F.s}:${g}:${cu.toFixed(9)}:${cv.toFixed(9)}`;
     let grid = cache.get(key);
     if (!grid) {
-      grid = build(body, F, cu, cv, step, L);
+      grid = yield* buildGen(body, F, cu, cv, step, L, mu, mv, `${body.texSeed ?? ''}:${body.id}:${(body.flats || []).length}:${F.i}${F.s}:${g}`);
       cache.set(key, grid);
       if (cache.size > 160) cache.delete(cache.keys().next().value);
     }
@@ -61,21 +69,63 @@ export function groundGrids(body, nb, altKm) {
     prev = { cu, cv };
     if (g * CELLS / 2 >= hor) break;
   }
+  if (warm) return out;
   // pin each grid's rim to the next one out: its in-between rim vertices onto the coarser edge
   for (let k = 0; k < out.length - 1; k++) out[k] = stitched(out[k]);
   return out;
 }
 
-function build(body, F, cu, cv, step, level) {
+/**
+ * The grids of the ground under an eye (and what the first frame that draws them asks of them: the sea and river bits of each) made ahead of it, a slice at a time until `until` (a performance.now() time, ms):
+ * true when everything is made. Anything made is kept (the grid cache, the vertex caches), so a call that runs out of time loses nothing, and the next picks up where it stopped. Called by world-prep.js
+ * while the eye is still above the altitude where the ground takes over (the first frame of the handoff made 7 rings of 289 heights in one go: docs/perf/cpu-hotspots/).
+ */
+export function warmGround(body, nb, altKm, until) {
+  const job = groundGridsGen(body, nb, altKm, true);
+  let grids;
+  for (;;) { const r = job.next(); if (r.done) { grids = r.value; break; } if (performance.now() >= until) return false; }
+  for (const g of grids) {
+    if (body.seas && !g.memo[0]) { groundMemo(body, g, 1e3); if (performance.now() >= until) return false; }
+  }
+  return true;
+}
+
+/**
+ * A level's vertices' heights, by their place on the level's lattice (the face's coordinates in whole steps): a grid that the eye's move has shifted by a cell or two shares most of its
+ * vertices with the one it replaces, and the world's relief (six noises a vertex on a world without plates) was most of what a rebuild cost, a few milliseconds each, one or two a frame
+ * at low flight speed. Kept by level, the oldest let go past VERTEX_CAP a level. A height is the same whichever grid asks for it (the vertex's place is worked out from its lattice
+ * numbers, not from the grid's middle), so the mesh does not depend on the path the eye took.
+ */
+const vertexCache = new Map(), wetCache = new Map();
+export const VERTEX_CAP = 6000;
+const LAT = 8388608; // (2^23: lattice numbers are offset by it so that the key is one number)
+/** A lattice point of a grid's level, by its place in the grid (i, j in cells from its corner, outside 0..CELLS too): [its direction, the world's relief there (km)], the height from the level's kept ones. */
+export function latticeVertex(body, g, i, j) {
+  const I = 2 * g.mu + i - CELLS / 2, J = 2 * g.mv + j - CELLS / 2, d = dirOn(g.F, I * g.step, J * g.step), V = g.lkey ? vertexCache.get(g.lkey) : null;
+  if (!V) return [d, relief(body, d)];
+  const vk = (I + LAT) * 16777216 + (J + LAT);
+  let hh = V.get(vk);
+  if (hh === undefined) { hh = relief(body, d); V.set(vk, hh); }
+  return [d, hh];
+}
+function* buildGen(body, F, cu, cv, step, level, mu, mv, lkey) {
   const n = CELLS + 1, pos = new Float64Array(n * n * 3), h = new Float32Array(n * n), dir = new Float64Array(n * n * 3);
+  let V = vertexCache.get(lkey);
+  if (!V) { V = new Map(); vertexCache.set(lkey, V); if (vertexCache.size > 96) vertexCache.delete(vertexCache.keys().next().value); }
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const d = dirOn(F, cu + (i - CELLS / 2) * step, cv + (j - CELLS / 2) * step);
-    const hh = relief(body, d), r = body.R + hh, o = (j * n + i) * 3;
+    if (i === 0 && (j & 3) === 3) yield; // (every four rows: a slice for world-prep's warm-up)
+    const I = 2 * mu + i - CELLS / 2, J = 2 * mv + j - CELLS / 2, d = dirOn(F, I * step, J * step), vk = (I + LAT) * 16777216 + (J + LAT);
+    let hh = V.get(vk);
+    if (hh === undefined) {
+      hh = relief(body, d); V.set(vk, hh);
+      if (V.size > VERTEX_CAP) { let k = 0; for (const key of V.keys()) { V.delete(key); if (++k >= VERTEX_CAP / 4) break; } }
+    }
+    const r = body.R + hh, o = (j * n + i) * 3;
     pos[o] = d[0] * r; pos[o + 1] = d[1] * r; pos[o + 2] = d[2] * r;
     dir[o] = d[0]; dir[o + 1] = d[1]; dir[o + 2] = d[2];
     h[j * n + i] = hh;
   }
-  return { level, n, pos, h, dir, cu, cv, F, step, memo: {} }; // (memo: what render.js ground() works out for a grid once, by how near the eye is: its sea and river vertices and its colors)
+  return { level, n, pos, h, dir, cu, cv, F, step, mu, mv, lkey, memo: {} }; // (memo: what render.js ground() works out for a grid once, by how near the eye is: its sea and river vertices and its colors)
 }
 
 function stitched(grid) {
@@ -102,8 +152,13 @@ export function groundMemo(body, g, nearAlt) {
   const ocean = body.b.type === 'water_world', alive = body.b.type === 'earth_like';
   const fresh = !M.sea, sea = M.sea ??= new Uint8Array(n * n), river = M.river ??= new Uint8Array(n * n);
   if (body.seas && fresh) {
+    // (a vertex's water and river bits are the same whichever grid holds it: kept by its place on the level's lattice as its height is, so a grid the eye has shifted works out only its new edge)
+    let W = g.lkey ? wetCache.get(g.lkey) : null;
+    if (g.lkey && !W) { W = new Map(); wetCache.set(g.lkey, W); if (wetCache.size > 96) wetCache.delete(wetCache.keys().next().value); }
     for (let i = 0; i < n * n; i++) {
       if (ocean) { if (!(g.h[i] > 0)) sea[i] = 1; continue; } // (a water world's sea, but where its coast's islets stand out of it)
+      const wk = W ? (2 * g.mu + (i % n) - CELLS / 2 + LAT) * 16777216 + (2 * g.mv + ((i / n) | 0) - CELLS / 2 + LAT) : 0, got = W ? W.get(wk) : undefined;
+      if (got !== undefined) { sea[i] = got & 1; river[i] = got >> 1; continue; }
       const d = [g.dir[i * 3], g.dir[i * 3 + 1], g.dir[i * 3 + 2]];
       if (wetAt(body, d)) sea[i] = 1;
       else if (alive) { // rivers: a world with drainage (terrain.js) has its real ones, wobbled at the ground's own scale so the banks wind; else noise winding through the low land
@@ -111,6 +166,7 @@ export function groundMemo(body, g, nearAlt) {
         if (rs >= 0) { if (rs + 0.35 * (noise3(d[0] * body.R / 1.2, d[1] * body.R / 1.2, d[2] * body.R / 1.2, 26) - 0.5) > 0.5) river[i] = 1; }
         else if (g.h[i] / (body.relief * 1.6 + 0.01) < 0.12 && Math.abs(noise3(d[0] * body.R / 3, d[1] * body.R / 3, d[2] * body.R / 3, 25) - 0.5) < 0.014) river[i] = 1;
       }
+      if (W) { W.set(wk, sea[i] | (river[i] << 1)); if (W.size > VERTEX_CAP) { let q = 0; for (const key of W.keys()) { W.delete(key); if (++q >= VERTEX_CAP / 4) break; } } }
     }
   }
   return M;

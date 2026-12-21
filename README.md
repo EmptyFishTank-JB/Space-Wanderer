@@ -2460,6 +2460,15 @@ bodies) for each settled star, which the game's map never does (it keeps them: `
 `buildMap`): 178 to 23 ms a frame at 1211 x 681, render scale 1, MEDIUM on the processor, headless (the map's own drawing is 12 to 13 ms, 43 fps; the card's
 stages, `?mapgpu=1`, stay opt-in until a real card's benchmark beats that: `docs/DECISIONS.md`). `node tools/galmap-perf.mjs --renderer cpu|gpu [--mapgpu]
 [--viewport WxH] [--preset MEDIUM] [--profile f.cpuprofile] [--shots dir]` runs just that scene, with the sampling profiler on request.
+**The processor side of the descent, the city and the 300 km handoff** (2026-12-21, `docs/perf/cpu-hotspots/`). On the owner's RTX 3060 Ti the card was nearly idle and the processor
+took 143 ms (cloud-descent), 50 ms (city-night) and spiked to 623 ms (handoff-300km). Profiled headless with the card's passes on (`node tools/scene-perf.mjs --scene <id> --renderer gpu --gpureal
+[--profile f.cpuprofile]`, ranked by `node tools/profile-summary.mjs f.cpuprofile --frame-only --spikes 20`; the JS-side time is the draw's cpu minus the calls a software card makes the page wait in): about
+75% of the descent was the ground's own world's ball, a world with seas, drawn by the processor under a mesh that hides it (`gpu-worlds.js` `canDraw` refuses worlds with seas). It is the card's ocean pass's now
+(`gpu-ocean.js` `canDrawOcean`, `render-post.js` `worlds()`: the pass, then the ground over it; the same pictures, `?oceanball=0` for the old way). The spikes were things built on the frame that wanted them and now
+are built ahead a slice a frame by `prepTick` (`world-prep.js`): the sea's wind spectra (`sea-fft.js` `makeOceanGen`, `sea.js` `warmSea`), the ground's grids (`ground.js` `groundGridsGen`, `warmGround`; a level's
+vertices are kept by lattice place, so a shifted grid costs its new edge, not 289 heights), the plain worlds' maps (`celestial.js` `plainTextureJob`). The benchmark itself now makes its worlds ready and
+ticks `prepTick` every frame as the game does (the tour's version is 2: do not compare with older reports). On this machine's processor, JS-side ms a frame (median): descent 42 to 8, city 30 to 17 to 23 (runs vary), handoff
+spikes of 60 to 100 ms gone; the city is not under 10 ms yet (the README of that folder says what is left).
 **Filled pockets** (`src/render/bubblefill.js`, drawn by both paths). Where a faction's union closes round a
 pocket of empty space (an inverted bubble whose inner surface used to show through the glass) the pocket is now that
 faction's territory: it fills, and no inner surface is drawn. Only a pocket the union really closes round counts; a
@@ -4623,7 +4632,7 @@ report carries a short form as `env.gpuDiag` (see the Benchmark section).
 **VIDEO, RUN BENCHMARK** (also **DEVELOPER, RUN BENCHMARK**) runs a fixed tour of the heaviest scenes on your own card with your own graphics settings, then writes a report. Start it and cancel it with the controller
 (**A** on the row starts it; **B** or **Start** cancels, and leaves the results screen; **A** on the results opens the report's folder in the desktop build). It takes about two minutes and the game is held still under it.
 
-The tour (`src/bench/scenes.js`; fixed seed, fixed clock, fixed camera paths; 10 to 15 seconds each after 1.5 s of warm-up that is not counted): orbit over Earth; down through the 300 km handoff; the descent through the 3D clouds to the
+The tour (`src/bench/scenes.js`, `BENCH_VERSION` 2: the scenes' worlds are made ready first and `prepTick` runs each frame, as in the game; fixed seed, fixed clock, fixed camera paths; 10 to 15 seconds each after 1.5 s of warm-up that is not counted): orbit over Earth; down through the 300 km handoff; the descent through the 3D clouds to the
 ground; a city at night (Port Merrow on Tamsin); the drum station's approach; the drum's hangar; the HD Courser close up; the galaxy map; deep space (the baseline).
 
 It records, per scene: the frame gaps (mean, median, 95th and 99th percentile, worst, the frames over 16.7 ms), the draw call's own time on the processor, the card's time for the frame where the browser has

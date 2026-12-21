@@ -27,6 +27,8 @@ import { gpuNearCloudWanted } from '../render/gpu/context.js';
 
 /** How near a world the card's pass stops, and the processor's ground (a mesh, the sea's near pass) takes over: min(HANDOFF_KM, HANDOFF_R of its radius) of altitude (render.js groundBody). */
 export const HANDOFF_KM = 300, HANDOFF_R = 0.08;
+/** ?oceanball=0 (a dev flag, for A/B shots): the ground's own world's ball stays the processor's, as it was before the card's ocean pass took it (canDrawOcean). */
+export const oceanBallWanted = (search = (typeof location !== 'undefined' && location.search) || '') => !/[?&]oceanball=0\b/.test(search || '');
 /** The altitude (km) under which a world is the processor's whole, by its radius (km): groundBody's own threshold. */
 export const handoffAlt = (R) => Math.min(HANDOFF_KM, R * HANDOFF_R);
 /** The least box worth the trip (px): a smaller world stays the processor's. */
@@ -70,7 +72,11 @@ export const COST_OCEAN = {
  * screen (as gpu-worlds.js canDraw). view: { W, H, FOCAL }.
  */
 export function canDrawOcean(S, view) {
-  if (!S || S.kind !== 'disc' || S.star || S.meshed || S.ringsOnly || S.ring || S.flow || !S.seaS || !S.tex) return false;
+  if (!S || S.kind !== 'disc' || S.star || S.ringsOnly || S.ring || S.flow || !S.seaS || !S.tex) return false;
+  // (the ground's own world, S.meshed: its ball sits at the lowest the ground goes, behind the mesh everywhere, so it is drawn at any height over the world, by the card where the frame is the one GPU frame
+  // (view.meshed: the ball first, the ground by depth over it, as gpu-worlds.js canDraw has it). Its pixels show only past the mesh's reach, from the horizon up, where the detail the shader keeps (four octaves) is all
+  // there is. Not where the ball is within a kilometer of the eye: a water world's, whose ball sits 20 m under the sea (standOf), is a float32's worth of nothing to subtract.)
+  if (S.meshed) return !!view.meshed && S.hgt >= 1 && oceanBallWanted();
   if (!(S.hgt >= handoffAlt(S.b.R))) return false;
   const corner = Math.sqrt(1 + (view.W / 2 / view.FOCAL) ** 2 + (view.H / 2 / view.FOCAL) ** 2);
   return !(S.detail && (S.rad * view.FOCAL * corner) / (1.5 * S.hgt) > DETAIL_MAX * 4);

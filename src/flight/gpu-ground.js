@@ -23,7 +23,7 @@
 // triangle's corner water bits handed to the shader, which lays a river's water and the shore's wet sand per pixel (the card's own look: gpu-ground-glsl.js WATER_LOOK).
 // WHAT STAYS THE PROCESSOR'S (canDrawGround says why, stats.gpuGround.reason): more lamps than the block holds, a frame the card can't take. The herds grazing (animated beasts) are drawn by the
 // processor into the frame's opaque layer. The processor's frame is the fallback in every case, the same bytes as before.
-import { CELLS, groundMemo, groundColor, cellTransform, faceOf, dirOn } from './ground.js';
+import { CELLS, groundMemo, groundColor, cellTransform, faceOf, dirOn, latticeVertex } from './ground.js';
 import { seaBedAt, bedDepthM, riverShare, relief } from './world3d.js';
 import { GRAIN, grainFor, grainBroad } from './grain.js';
 import { mix, mul, clamp01 } from '../render/gfx.js';
@@ -72,7 +72,8 @@ export function staticTris(body, tex, g, nearAlt, rockC, crisp = false, seabed =
   // (the crisp look: the corners' real heights, river shares and smooth normals; a shore's water side sunk to the sea's real floor, so the coast is the terrain's own contour across a cell)
   const CV = crisp ? crispVerts(body, g, M, Pc, seabed) : null;
   S.ring = ringOf(Pc);
-  let t = 0;
+  let t = 0, o = 0; // (o: the triangle's row in T, which put writes at; made once, not for every triangle)
+  const put = (k, x, y, z, w = 0) => { T[o + k * 4] = x; T[o + k * 4 + 1] = y; T[o + k * 4 + 2] = z; T[o + k * 4 + 3] = w; };
   for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
     const a = j * n + i, b = a + 1, cc = a + n + 1, d = a + n;
     let tf = null;
@@ -107,7 +108,7 @@ export function staticTris(body, tex, g, nearAlt, rockC, crisp = false, seabed =
       const bits = (river[p] ? 1 : 0) | (river[q] ? 2 : 0) | (river[s] ? 4 : 0) | (sea[p] ? 8 : 0) | (sea[q] ? 16 : 0) | (sea[s] ? 32 : 0);
       if (anySea) S.seaTris++;
       if (anyRiver) S.riverTris++;
-      const o = t * STAT_TEXELS * 4, put = (k, x, y, z, w = 0) => { T[o + k * 4] = x; T[o + k * 4 + 1] = y; T[o + k * 4 + 2] = z; T[o + k * 4 + 3] = w; };
+      o = t * STAT_TEXELS * 4;
       put(0, A[0], A[1], A[2], i); put(1, B[0], B[1], B[2], j); put(2, C[0], C[1], C[2], bits);
       put(3, nn[0], nn[1], nn[2]); put(4, dp[0], dp[1], dp[2]); put(5, col[0], col[1], col[2]); put(6, tf.m[0], tf.m[1], tf.m[2], tf.m[3]);
       if (CV) {
@@ -191,7 +192,7 @@ export function crispVerts(body, g, M, Pc = null, seabed = false) {
     if (i >= 0 && j >= 0 && i < n && j < n) { const v = j * n + i; return [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]]; }
     const key = j * 64 + i + 4096;
     let q = ghost.get(key);
-    if (!q) { const d = dirOn(F, g.cu + (i - CELLS / 2) * step, g.cv + (j - CELLS / 2) * step), r = (R + relief(body, d)) * 1000; q = [d[0] * r, d[1] * r, d[2] * r]; ghost.set(key, q); }
+    if (!q) { const [d, hh] = latticeVertex(body, g, i, j), r = (R + hh) * 1000; q = [d[0] * r, d[1] * r, d[2] * r]; ghost.set(key, q); } // (a point past the rim is a lattice point of the level too: its height kept with the grids')
     return q;
   };
   const nT = new Float32Array(N * 3), ev = new Float32Array(N * 3);
@@ -224,6 +225,7 @@ export function crispVerts(body, g, M, Pc = null, seabed = false) {
 export function frameRecords(body, g, S, vx, view, origin, ringTile, out, row0) {
   const n = g.n, step = g.g / body.R, half = CELLS / 2, { Rm, u0, w0 } = origin, [hi0, hi1, hj0, hj1] = g.hole || [-1, -1, -1, -1];
   let drawn = 0;
+  const A = new Float64Array(2), B = new Float64Array(2), C = new Float64Array(2);
   for (let t = 0; t < TRIS; t++) {
     const o = (row0 + t) * DYN_TEXELS * 4, ci = S.cell[t * 2], cj = S.cell[t * 2 + 1];
     out[o + 8] = 0; out[o + 9] = 0; out[o + 10] = 0; out[o + 11] = 0;
@@ -232,18 +234,20 @@ export function frameRecords(body, g, S, vx, view, origin, ringTile, out, row0) 
     // (a shore's water side is sunk: the processor's face test and distance read the sunk corners)
     const ax = vx[p * 3] + dq[d9], ay = vx[p * 3 + 1] + dq[d9 + 1], az = vx[p * 3 + 2] + dq[d9 + 2];
     // (facing away from the eye: the eye is at the origin; the seamless look's rings morph, so a triangle is let through to a margin past edge-on, its depth test hides the rest)
-    const away = S.nn[t * 3] * ax + S.nn[t * 3 + 1] * ay + S.nn[t * 3 + 2] * az;
-    if (view.seam ? away > 0.3 * Math.hypot(ax, ay, az) : away > 0) continue;
-    const dm = Math.min(Math.hypot(ax, ay, az), Math.hypot(vx[q * 3] + dq[d9 + 3], vx[q * 3 + 1] + dq[d9 + 4], vx[q * 3 + 2] + dq[d9 + 5]), Math.hypot(vx[s * 3] + dq[d9 + 6], vx[s * 3 + 1] + dq[d9 + 7], vx[s * 3 + 2] + dq[d9 + 8]));
+    const away = S.nn[t * 3] * ax + S.nn[t * 3 + 1] * ay + S.nn[t * 3 + 2] * az, la = Math.sqrt(ax * ax + ay * ay + az * az); // (sqrt of the sum, not Math.hypot: the same length, several times faster, and this runs for every triangle of every ring every frame)
+    if (view.seam ? away > 0.3 * la : away > 0) continue;
+    const bx = vx[q * 3] + dq[d9 + 3], by = vx[q * 3 + 1] + dq[d9 + 4], bz = vx[q * 3 + 2] + dq[d9 + 5], cx = vx[s * 3] + dq[d9 + 6], cy = vx[s * 3 + 1] + dq[d9 + 7], cz = vx[s * 3 + 2] + dq[d9 + 8];
+    const dm = Math.min(la, Math.sqrt(bx * bx + by * by + bz * bz), Math.sqrt(cx * cx + cy * cy + cz * cz));
     const tile = tileFor(dm, view.focal, ringTile), tf = S.tf[t];
-    const uv = (i) => {
+    const uv = (i, r) => { // (into r: no array a call, this runs for every triangle of every ring every frame)
       let u = ((g.cu + ((i % n) - half) * step) * Rm - u0) / tile * GRAIN, v = ((g.cv + (((i / n) | 0) - half) * step) * Rm - w0) / tile * GRAIN;
       if (tf.sw) { const x = u; u = v; v = x; }
       if (tf.fu) u = -u;
       if (tf.fv) v = -v;
-      return [u + tf.ou, v + tf.ov];
+      r[0] = u + tf.ou; r[1] = v + tf.ov;
     };
-    const A = uv(p), B = uv(q), C = uv(s), m = tf.m;
+    uv(p, A); uv(q, B); uv(s, C);
+    const m = tf.m;
     out[o] = m64(A[0]); out[o + 1] = m64(A[1]);
     out[o + 2] = m64(m[0] * A[0] + m[1] * A[1] + m[4]); out[o + 3] = m64(m[2] * A[0] + m[3] * A[1] + m[5]);
     out[o + 4] = B[0] - A[0]; out[o + 5] = B[1] - A[1]; out[o + 6] = C[0] - A[0]; out[o + 7] = C[1] - A[1];
