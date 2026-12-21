@@ -2,10 +2,11 @@
 
 - **Reviewer:** Grok Bot
 - **Date:** 2026-12-21
-- **Timestamp:** 2026-12-21 02:49 PM CST (Central Time, America/Chicago)
+- **Timestamp:** 2026-12-21 03:01 PM CST (Central Time, America/Chicago); revision 2. First version 2026-12-21 02:49 PM CST.
 - **Commit inspected:** `1dbf6aa5ccbb35a5af4cd2287c909d33e741b24e` (head of `main` when this was written, from `list_commits` on `main`)
 - **Branch:** pushed to `grok/specs-2026-12-21`, not `main`. This is the only file added. No code, test, data or doc outside `claude_review/` was touched.
 - **Status:** Proposed spec for Claude to review. Claude implements all code.
+- **Revision:** 2 (same day). Locks in the owner's four answers (section 12): wave impacts can damage or sink a ship by wave strength against ship size; ships hover over water by default and can be set to land on it, with a float rating per ship; the deep goes truly pitch black outside your own lights; storm frequency depends on each world and its season.
 - **Scope:** the sea's surface from calm to storm, storm systems and how they drive the sea, the world below the waterline for future aquatic vehicles, one sea-height contract for physics, and the constraints (320 x 180, one GPU frame, processor fallback, float frame). Left out: river flow (terrain stage 4), tides, and aquatic vehicle models and art.
 - **How it was checked:** reading only, at the commit above. Read: `src/flight/sea.js`, `sea-fft.js`, `sea-field.js`, `sea-draw.js`, `gpu-sea.js`, `gpu-sea-glsl.js`, `gpu-sea-draw.js`, `gpu-ocean.js`, `gpu-ocean-glsl.js`, `gpu-ocean-draw.js`, `oceanmesh.js`, `watermesh.js`, `watersurface.js`, `watertrack.js`, `gpu-under.js`, `gpu-under-glsl.js`, `gpu-under-draw.js`, `weather.js`, `gpu-storm.js`, `lightning.js`, `coast.js`, the three cloud layers (`gpu-cloud-wx-glsl.js`, `gpu-cloud-layers-glsl.js`, `gpu-cloud3d.js`, plus `gpu-clouds.js`), `world3d.js` (the seabed), `craft.js` (sea contact, air and pressure), `atmosphere.js`, `shiptypes.js`, `savegame.js`, `hud.js`, `render-post.js`, `docs/TODO.md`, `docs/DECISIONS.md`, `docs/gpu-sea/` (the frame-time files and the shot list), `docs/perf/rover-drive/README.md`, the seabed shots in `docs/worlds/near/seabed/`, `claude_review/Planet_Environments_Handoff.md`, and the adopted specs (`Space-Wanderer_Grok_Bot_Terrain_Contract_Spec_2026-12-21.md`, `Space-Wanderer_Grok_Bot_Float_Frame_Spec_2026-12-21.md`, `Space-Wanderer_Claude_Answers_to_Grok_Bot_Specs_2026-12-22.md`). The web sources are listed at the end.
 - **Project rules followed:** the retro pixel look (320 x 180, 1.5x and 2x render scale; the look comes from rendering, `DECISIONS.md:74`), US English, the custom TerraForge engine, published algorithms only, nothing copied from other games.
@@ -20,7 +21,8 @@ TerraForge's sea is already strong. It has linear (Airy) wave trains with real d
 2. **"Swallowed by a swell" needs three things that don't exist yet:** wave groups and rogue crests in the shared sea function, a waterline that follows the waves instead of mean sea level (`gpu-under.js:32-33`), and a craft that can be pushed under instead of held over the water by thrusters (`craft.js:1100-1130`).
 3. **Two different sea floors.** The waves shoal on `sea.js bedAt` (a Dean beach profile from a lat/lon map distance, or a flat 4 km on a water world, `sea.js:468-510`). The drawn seabed is `world3d.js bedDepthM` (the plates' own relief, `world3d.js:328-346`). The TODO already notes they disagree (`TODO.md:128` item 2). One floor, on the v2 cube-face lattice, has to feed both.
 4. **One sea-height contract**, `seaAt(body, nB, mt)`, gives height, slopes, breaking, depth, floor and optics. The vertex shader, the processor, ship contact, buoyancy, the underwater pass and the HUD all read it. It is deterministic in mission time, with no GPU readbacks.
-5. **Below the waterline:** one optics table in linear light for the float frame, depth-driven darkness, wave-aware Snell window and caustics, screen-stable particles, and vehicle lights through lighting phase 2's clustered lights. Hull pressure reuses the `ratedBar` rule that today only applies in a giant's air (`craft.js:979`, `atmosphere.js:217`).
+5. **Owner decisions (locked):** a wave can damage or sink a ship, by its strength against the ship's size (5.4); ships hover over water by default, and a per-ship WATER LANDING setting lets them set down and float or sink by a new float rating (5.5); the deep is truly pitch black outside your own lights (4.2); storms come by each world's storm climate and season (3.2.1).
+6. **Below the waterline:** one optics table in linear light for the float frame, depth-driven darkness, wave-aware Snell window and caustics, screen-stable particles, and vehicle lights through lighting phase 2's clustered lights. Hull pressure reuses the `ratedBar` rule that today only applies in a giant's air (`craft.js:979`, `atmosphere.js:217`).
 
 ---
 
@@ -149,6 +151,30 @@ Fronts come from `sys`. Strong storms need a shape the noise can't give: a cyclo
 - Blackwater becomes the first authored cell (a stationary squall with Vmax 28 m/s at its current place, `coast.js:45`), so Damian's look and tests keep their numbers.
 - The hurricane world (`TODO.md:808-811`) is one permanent planet-scale cell with its eye at the port.
 
+#### 3.2.1 Storm climate and seasons (owner decision)
+
+How often storms come **depends on the world and its time of year**. Some worlds are much stormier than others, and storm seasons drive the rate. Each world with seas gets a seeded **storm climate**:
+
+```js
+// weather.js (sketch): pure, seeded per world
+stormClimate(body) -> {
+  rate,        // mean storm cells per local year, 0 (a still world) .. 40+ (a storm world); the hurricane world is a permanent cell
+  strength,    // scales Vmax: a mild world's storms are gales, a storm world's are hurricanes
+  season: {    // when they come
+    peak,      // phase of the world's year (0..1) of the peak, per hemisphere (the other hemisphere is half a year off)
+    width,     // how sharp the season is: wide on a low-tilt world, sharp on a high-tilt one
+    floor      // the off-season share of the peak rate (0.05 .. 1; 1 = no seasons)
+  }
+}
+// the rate at time mt, hemisphere h:
+seasonRate(C, body, mt, h) = C.rate * (C.season.floor + (1 - C.season.floor) * bump(yearPhase(body, mt) - C.season.peak - 0.5 * h, C.season.width))
+```
+
+- **The year** is the world's own orbit around its star. `yearPhase` comes from the orbit angle the scene already computes (`world3d.js:262 orbitAngle`). Seasons need axial tilt: a world with little tilt (or a tidally locked one) gets `floor` near 1, so storms come at a steady rate all year.
+- **The climate comes from the world:** the share of the surface that is sea, warm seas (the tropics' sea temperature from the climate bands `weather.js` already uses), the world's `seaK`, and its axial tilt. Warm, wet, tilted worlds are stormy in their late summer, a pattern real tropical cyclones follow. Cold or small seas get mostly winter gales. An authored world can override any field (Damian keeps Blackwater as a permanent squall on top).
+- **Determinism:** the cells are drawn from a hashed schedule per world and season slot (Poisson in time at `seasonRate`), so the same world on the same date has the same storms, and a save needs only the clock and `wlead` (`savegame.js:59`).
+- **The player can read it:** the system map's world card shows the storm climate as one line (for example `STORMS: SEVERE · SEASON NOW` or `STORMS: RARE`), and active cells are drawn on the world from orbit (3.4). A storm season is something to plan a trip around.
+
 ### 3.3 How a storm drives the sea
 
 | Input | From | Into |
@@ -204,7 +230,7 @@ waterOptics(body, nB, depthM) -> {
 - Presets per world from the Jerlov water types (clear ocean I to coastal 3C, from Solonenko and Mobley 2015). Shallow coasts and storm-stirred water blend toward the coastal types; a storm raises turbidity for a few game hours. That fixes the "no turbidity at a river's mouth" gap (`TODO.md:128` item 3).
 - **Depth darkness** is `E(d) = E0 * exp(-Kd * d)` per channel. Red is gone in a few meters, green by tens of meters, blue by a couple of hundred. With Kd blue near 0.03, the light at 150 m is exp(-4.5), about 1%, and at 300 m about 0.01%. In the float frame that is still a value. **After the tone curve it is black,** which matches the existing "near black under ~150 m by design".
 - **Pass order:** the underwater pass belongs in float frame step 2 (depth effects), **replacing** the haze for pixels under the waterline, before shafts and bloom. So a vehicle lamp in murky water is fogged first and then blooms, as the float frame spec intends for fog over lights.
-- **Readability rule:** the abyss is never pure black on the screen. A floor of about 1.5% of the scatter color stays (a dark indigo), and the palette keeps two or three indigo steps, so silhouettes read against it. Darkness, not void.
+- **Pitch black past a few hundred meters (owner decision).** There is no visibility floor. Sunlight and skylight at depth follow `exp(-Kd * d)` with no minimum, and below the depth where the blue channel falls under 1/1024 of the surface value (about 230 m in clear ocean water with Kd blue 0.03; shallower in murky water) the ambient term is cut to exactly 0, with a smooth fade over the last 20% so there is no visible step. Past that depth the only light in the frame is what the player and the world bring: the vehicle's lamps (4.5), bioluminescence, vents and other emissives. The palette's black stays black: the tone curve and dither must output exactly 0,0,0 for zero input (no dither noise lifts pure black). Navigation in the dark is by the lights, the sonar (4.8) and the HUD, which are display-referred and always readable.
 
 ### 4.3 Caustics and god rays
 
@@ -213,7 +239,7 @@ waterOptics(body, nB, depthM) -> {
 
 ### 4.4 Particles: marine snow
 
-Screen-stable, world-anchored points: hash a 3D cell grid around the camera (2 m cells), one to two points per cell, drawn as single pixels with brightness by `exp(-c * dist)` and lit by vehicle lights only when deep. They give a sense of motion in pitch-dark water, which matters more than any other cue down there. They are seeded by cell, so they don't flicker and don't move when the camera stops.
+Screen-stable, world-anchored points: hash a 3D cell grid around the camera (2 m cells), one to two points per cell, drawn as single pixels with brightness by `exp(-c * dist)`. Below the pitch-black depth (4.2) they are lit **only** by vehicle lights and emissives, so with the lamps off they vanish. They give a sense of motion in pitch-dark water, which matters more than any other cue down there. They are seeded by cell, so they don't flicker and don't move when the camera stops.
 
 ### 4.5 Vehicle lights matter in the deep
 
@@ -234,7 +260,7 @@ Lights come from lighting phase 2's clustered forward lights (float frame phase 
 | Survey ship | 10 (`:26`) | 90 m | 100 m |
 | Kestrel | 12 (`:42`) | 109 m | 123 m |
 
-So spaceships can dive to the shallow shelf and no farther, and that comes from data already in the game. Aquatic vehicles get their own ratings (for example 40 to 400 bar) as an outfitting stat. The warnings reuse the existing wording rule ("Hull stress ... Climb", `craft.js:994-995`) with "Surface" in place of "Climb", plus hull creaks in audio from 75% of the rating and a red depth bar in the HUD.
+So spaceships can dive to the shallow shelf and no farther, and that comes from data already in the game. A ship pushed under by a wave (5.4) is subject to the same rule: a big enough crest over deep water can drive a light ship past its crush depth. Aquatic vehicles get their own ratings (for example 40 to 400 bar) as an outfitting stat. The warnings reuse the existing wording rule ("Hull stress ... Climb", `craft.js:994-995`) with "Surface" in place of "Climb", plus hull creaks in audio from 75% of the rating and a red depth bar in the HUD.
 
 ### 4.7 The seabed and what sits on it
 
@@ -295,11 +321,58 @@ The contact becomes a small state machine in `craft.js`:
 
 - **AIR:** as today.
 - **SKIM** (thrusters holding over the water): today's hover-hold (`craft.js:1100-1130`), unchanged in calm water.
-- **SWAMPED:** a breaking crest (`brk > 0.4`, or a group's crest) whose height over the hull exceeds the craft's height. Today the code holds the craft at most 30 m under and lets it climb out (`:1123`). Instead: the craft is carried by the crest's orbital velocity (`a * ω` at the surface), pushed down, takes impact damage by the relative speed, and the engines lose thrust for 1 to 3 s while submerged (spaceships are not built for water). The player sees the wall come, the screen goes green-black for a moment, and the craft surfaces downwave. That is the "swallowed" moment, and it is survivable unless the hull is low or the craft is pushed past its crush depth.
-- **FLOAT** (aquatic vehicles and the ship set down on purpose on calm water, if the owner wants that): buoyancy from N sample points on the hull (8 to 16), each with the displaced volume of its cell. Per-point is the robust way for boats (Kerner, 2015), and the triangle-based version gives correct moments. Reuse `seaUnder`'s points (`craft.js:1136`), extended. Damping by the wetted area. Heave, pitch and roll follow the swell.
+- **SWAMPED:** a breaking crest (`brk > 0.4`, or a group's crest) whose height over the hull exceeds the craft's height. Today the code holds the craft at most 30 m under and lets it climb out (`:1123`). Instead: the craft is carried by the crest's orbital velocity (`a * ω` at the surface), pushed down, and the engines lose thrust for 1 to 3 s while submerged (spaceships are not built for water). The player sees the wall come and the screen goes green-black. **What happens next depends on the wave's strength against the ship's size (owner decision): damage is possible, and losing the ship is possible. A healthy ship is not guaranteed to survive.** See 5.4.1.
+- **WATER-LANDED / FLOAT:** see 5.5 for when a spaceship may sit on the water.
+- **FLOAT** (aquatic vehicles, and a spaceship set down on purpose with WATER LANDING on, 5.5): buoyancy from N sample points on the hull (8 to 16), each with the displaced volume of its cell. Per-point is the robust way for boats (Kerner, 2015), and the triangle-based version gives correct moments. Reuse `seaUnder`'s points (`craft.js:1136`), extended. Damping by the wetted area. Heave, pitch and roll follow the swell.
 - **SUBMERGED:** aquatic vehicles only. 6-DOF with neutral buoyancy trim, ballast as a slow vertical control, water drag by velocity squared, and current from the wind's surface drift decaying with depth. Pressure as in 4.6.
 
+#### 5.4.1 How a wave impact plays out (owner decision: strength against size)
+
+A crest's effect is decided from four numbers the contract already has, all deterministic:
+
+- **Crest height over the hull** `Hc` (from `seaAt` at the hull's points), against the hull's height and beam (`spec.box`, `shiptypes.js:32, 41`).
+- **Crest speed** `c = ω / k` of the group's peak and the breaking share `brk`. A breaking crest moves water at close to the crest speed, so the slam pressure is about `0.5 * ρ * c²` (about 2.5 bar for a 22 m/s storm crest), over the hull's exposed side area.
+- **Ship size and mass:** length against the wavelength, and a mass from the hull volume (the formula `seaContact` already uses, `craft.js:1111`), scaled by `armor`.
+- **Depth pushed:** how far the crest drives the hull down, against the crush depth from `ratedBar` (4.6).
+
+The outcome is a smooth function, with four bands the player can learn:
+
+| Band | Roughly when | Result |
+|---|---|---|
+| **Ride it** | Ship longer than about half the wavelength, or the crest under about a third of the hull's height, not breaking | Heave and pitch, shake, no damage |
+| **Battered** | Breaking crest about half the hull's beam or more | Hull damage from the slam (impulse / (mass × armor)), subsystems knocked (`subsys.js`), engines out 1 to 3 s |
+| **Rolled and buried** | Breaking crest about as high as the beam or more, or a rogue group | The ship is rolled or pitched past its righting angle and carried under by several meters to tens of meters; heavy damage; it surfaces downwave if it still has hull and thrust |
+| **Lost** | Hull reaches zero, or pushed past crush depth, or (when floating) flooded past its reserve buoyancy (5.5) | The ship sinks. Its wreck stays on the seabed at that spot |
+
+The "half the beam" and "about the beam" thresholds follow small-craft model tests run after the 1979 Fastnet race, which found that a breaking wave around half a boat's beam high can roll it and one as high as the beam reliably does. They are starting values for Claude to tune in play, not hard rules. Small ships such as the Linnet (9.85 m) are at real risk in a 15 m hurricane sea. The survey ship (138 m) rides most of it and only fears authored rogue groups on the hurricane world.
+
+**Readability before the hit:** the SET INBOUND cue (2.4, 7.1) gives 20 to 40 s of warning, so loss is the price of staying low in a storm, not a surprise. The HUD adds a red `BREAKING · CLIMB` flash when a breaking crest higher than the "battered" band is under 10 s away. Climbing above the crest is always the escape for a flying ship.
+
+**Ship loss:** a lost ship is gone, like any ship destroyed today. What insurance, rebuy or salvage applies is the game's existing loss rule (review question 13). The wreck as a dive site for an aquatic vehicle is a natural follow-up.
+
 **Controller (controller-first):** on aquatic vehicles, the triggers are ballast and thrust, the left stick turns and pitches, and the right stick looks. Rumble on wave impacts uses the existing race haptics (`racehaptics.js`). No new chords.
+
+### 5.5 Spaceships on water: hover by default, land by choice (owner decision)
+
+- **Default: hover.** Over water a ship keeps today's SKIM hold (`craft.js:1100-1130`). The message stays close to today's (`craft.js:1129`), adjusted to `Open water: holding hover. Set WATER LANDING to set down` when the ship's setting is off.
+- **The override:** a per-ship setting, `WATER LANDING: HOVER / ALLOW`, in the ship's systems panel, saved with that ship in the fleet (default HOVER). With ALLOW, lowering the gear over water and descending gently enters **WATER-LANDED**, which runs FLOAT physics (5.4) on the ship's hull.
+- **Every ship gets a float rating.** A new `water` block in `shiptypes.js`, next to `ratedBar`:
+
+```js
+water: {
+  reserve,    // reserve buoyancy: share of extra lift past the ship's weight when sealed (> 0 floats; <= 0 sinks)
+  freeboard,  // m of hull above the waterline at rest: how high a wave must be to put water over it
+  seaCode,    // the highest WMO sea code (3700) it rides safely while floating
+  flood,      // seconds to flood past its reserve once water is over the freeboard (how forgiving it is)
+}
+```
+
+Starting values to tune (a proposal, not measured): survey ship `reserve 0.4, seaCode 7`; Latchwing (salvage) `0.3, 5`; Courser `0.15, 5`; Linnet `0.1, 4`; Kestrel `-0.2` (heavy armor: **sinks**). The outfitting screen shows the rating as one line: `FLOATS · SEA 5` or `SINKS`.
+
+- **A ship that sinks** (reserve <= 0) with WATER LANDING on: the panel warns before landing (`This hull does not float`). If it lands anyway, it settles at a rate set by its negative reserve and is lost if it can't lift off before it passes crush depth (4.6) or floods.
+- **Large waves still claim a floating ship.** While WATER-LANDED: when the sea code exceeds the ship's `seaCode`, or a crest puts water over the `freeboard`, water floods in at `1 / flood` of the reserve a second and the ship sits lower (so more water comes over). It recovers by lifting off, or by draining once the sea calms. Past the reserve, or when a breaking crest rolls it past its righting angle (5.4.1), it is lost. Lifting off from the water needs a few seconds of thrust to break free, so leaving it late is a real risk.
+- **Aquatic vehicles** use the same block, with large reserves and their own `ratedBar` (4.6).
+- **Save:** the setting and any flood level are saved with the ship; the sea under it is re-sampled on load (5.2).
 
 ---
 
@@ -400,11 +473,12 @@ These are estimates to check with the real-card profile that Claude's order alre
 | **O0** | Storm readback fix (P0-1); waterline from `seaSample` (P0-2); one optics table, bytes kept on the LDR path (P1-5); HUD sea-state line | none | S-M |
 | **O1** | GPU FFT with the same seeds; CPU keeps the top waves; far-sea cadence back to every frame on the card | none | M |
 | **O2** | `weatherAt` JS twin with the parity test; `seaStateAt(tick)` with crossfade; duration-limited `windSea`; spectrum bank | O1 | M |
-| **O3** | Storm cells (Holland wind, Young fetch), swell sources with travel time, Blackwater as the first cell; clouds and far ocean read cells | O2 | L |
+| **O3** | Storm cells (Holland wind, Young fetch), swell sources with travel time, Blackwater as the first cell; per-world storm climate and seasons (3.2.1) and the system map line; clouds and far ocean read cells | O2 | L |
 | **O4** | `sea-groups.js` in JS and GLSL; the race's rogue moves onto it; "SET INBOUND"; horizontal chop for the swell and groups | O2 | M |
-| **O5** | `water.js seaAt` contract; one floor on `terrainVersion >= 2`; contact states SKIM, SWAMPED; pressure under water | Terrain contract v2, O4 | M |
+| **O5** | `water.js seaAt` contract; one floor on `terrainVersion >= 2`; contact states SKIM, SWAMPED with the impact bands and ship loss (5.4.1); pressure under water | Terrain contract v2, O4 | M |
+| **O5b** | The `water` float rating in `shiptypes.js`, the WATER LANDING setting, WATER-LANDED / FLOAT with flooding and sinking (5.5); outfitting and HUD lines | O5 | M |
 | **O6** | Unified lightning with `emissive.lightning`, ambient flash, flash cap setting | Float frame phase 4, O3 | S |
-| **O7** | Underwater look: wave-aware surface from below, projected caustics and shafts, marine snow, Jerlov presets and turbidity | O5, float frame phase 2 | M |
+| **O7** | Underwater look: wave-aware surface from below, projected caustics and shafts, marine snow, Jerlov presets and turbidity, the pitch-black cutoff (4.2) | O5, float frame phase 2 | M |
 | **O8** | Aquatic vehicle foundations: FLOAT and SUBMERGED, sonar, crush warnings; beams with clustered lights | O5, lighting phase 2 | L |
 | **O9** | Seabed scatter layers and vents; the hurricane world | Terrain stage 3 registry, O3 | L |
 
@@ -414,11 +488,13 @@ O0 can start now on the default path. O5 waits on the terrain contract, matching
 
 - **Determinism:** `seaAt`, `weatherAt`, groups and lightning return identical values for the same inputs, across a save and reload (`tests/savegame.test.mjs` with `wlead`).
 - **Parity:** `tools/gpu-parity.mjs sea` adds `stormGroup`, `hurricane`, `underShallow`, `underDeep` and `waterline` scenes; height tolerances from 5.3; JS vs GLSL `sys` within 1e-4.
-- **Physics:** a group focused on a hovering Kestrel swamps it (the hull is under the crest for > 0.5 s), it resurfaces downwave, and with full hull it survives. A craft at rest on a calm FLOAT doesn't drift or tip (the moment rule).
-- **Optics:** at 0, 20, 150 and 300 m the tone-mapped scatter color matches a table within ±2 bytes; the abyss floor never reads 0,0,0.
+- **Physics, wave impacts:** a table test over wave height x ship sets the bands of 5.4.1: a 4 m crest leaves every ship in "ride it"; a 10 m breaking crest batters the Linnet and the Kestrel; a 28 m rogue group rolls and buries the Linnet and can sink it; the survey ship rides a 15 m sea. The same inputs always give the same band (determinism). A lost ship leaves a wreck at a fixed seabed spot.
+- **Physics, water landing:** with WATER LANDING on HOVER the ship never enters FLOAT; with ALLOW a floating ship holds still on calm water (no drift or tip, the moment rule); above its `seaCode` it floods and is lost unless it lifts off; a ship with `reserve <= 0` sinks. A craft at rest on a calm FLOAT doesn't drift or tip (the moment rule).
+- **Optics:** at 0, 20, 150 and 300 m the tone-mapped scatter color matches a table within ±2 bytes; with no lights at 300 m in clear water, every pixel that is not an emissive or a HUD element reads exactly 0,0,0 after tone, palette and dither; with the lamps on, the lit area matches the beam's extinction curve.
 - **Frame time:** `tools/golden-run.mjs` and the real-card profile: storm scenes at 0 readbacks, budgets in 6.5.
 - **Pictures:** new shots in `docs/gpu-sea/` at 1x, 1.5x and 2x: calm, gale, hurricane wall, flash on a wave wall, eye under a crest, 20 m caustics, 200 m headlights.
 - **Flash cap:** a test that no 1 s window has more than 3 full-screen flashes.
+- **Storm seasons:** over 100 simulated local years per test world, the count of storm cells per season phase matches `seasonRate` within statistical bounds; a zero-tilt world shows no season; the same world and date give the same cells.
 
 ---
 
@@ -446,12 +522,12 @@ Already cited in the code and kept: Pierson-Moskowitz and JONSWAP growth, Mitsuy
 
 ---
 
-## 12. Questions for Jason (owner)
+## 12. Owner decisions (Jason, locked 2026-12-21)
 
-1. **Swallowed but alive?** In a SWAMPED moment, should a healthy ship always survive, with damage, or can a big enough storm wave destroy it outright?
-2. **Setting down on water:** may a spaceship float on calm water on purpose (FLOAT), or should only aquatic vehicles float, with ships always held by thrusters?
-3. **How dark is the deep?** This spec keeps a faint indigo floor so shapes read. Do you want true pitch black past a few hundred meters, with only your lights?
-4. **Storm frequency:** how often should a player run into a dangerous storm on a living world: rare events (once in several visits) or common on certain worlds?
+1. **Wave impacts:** realistic, by the wave's strength against the ship's size. Damage is possible and losing the ship is possible; a healthy ship is not guaranteed to survive. *Folded into 5.4 and 5.4.1, the verification plan and O5.*
+2. **Spaceships on water:** ships hover over water by default. A ship setting can be overridden to actually land on the water, at the risk of sinking. Every ship has a float or sink rating, and large waves can still claim a ship that floats. *Folded into 5.5, 4.6, the verification plan and O5b.*
+3. **The deep:** true pitch black past a few hundred meters, outside your own lights. *Folded into 4.2, 4.4 and the optics test.*
+4. **Storm frequency:** depends on the world. Some worlds have more storms than others, by their season. *Folded into 3.2.1, the storm season test and O3.*
 
 ## Review questions for Claude
 
@@ -465,5 +541,9 @@ Already cited in the code and kept: Pierson-Moskowitz and JONSWAP growth, Mitsuy
 8. The underwater pass in float frame step 2, replacing the haze under the line: does that fit the pass order as implemented in `render-post.js:709-722`?
 9. `SEA_REV` to 3 with no pinning for the sea: any tests or tools (`tools/gpu-parity.mjs`, `moonpool.js`'s pool tide) that need the old sea frozen?
 10. Is `floorAt` fast enough to be the wave depth everywhere (it calls `rawRelief`; `TODO.md:128` item 6 notes ring statics at 3-7x), or should the waves read a cached cube-face depth raster built with drainage?
-11. Storm cells: a fixed seeded list per world and season, or generated from `sys` maxima on the fly? The list is easier to test and to show on the system map.
+11. Storm cells: a hashed Poisson schedule per world from `seasonRate` (3.2.1), or generated from `sys` maxima on the fly? The schedule is easier to test and to show on the system map. And should the year phase come from `orbitAngle` (`world3d.js:262`) directly, or from a cached per-world calendar?
 12. Flash cap at 3 per second plus a dimming setting: is the graphics screen the right place, given you said it is already crowded (Float Frame answer 6)?
+13. Ship loss at sea (5.4.1): which existing loss rule applies (insurance, rebuy, salvage), and should the wreck persist on the seabed as a site for later aquatic play?
+14. The `water` float block in `shiptypes.js` (5.5): are the starting values reasonable, should `reserve` be derived from the hull volume and mass instead of authored, and where should the WATER LANDING setting live (the ship's systems panel or the outfitting screen)?
+15. The impact bands in 5.4.1 use beam-relative thresholds from small-craft model tests. Do you want them as a continuous damage function tuned in play, or as discrete bands the HUD can name?
+16. Pitch black (4.2): confirm the tone curve, palette and Bayer dither map zero input to exactly 0,0,0 on both the RGBA8 and RGBA16F paths, so nothing lifts the deep's black.
