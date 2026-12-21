@@ -12,8 +12,8 @@ import { beetleWheels, beetleStance, beetleWheelRadius, solveBeetleStance } from
 import { BEETLE_SCALE, inWorld } from './beetle-scale.js';
 
 export const ROCK = {
-  wheel: inWorld(beetleWheelRadius), // m: the tire's radius (the design's times BEETLE_SCALE, beetle-scale.js: the stance's numbers below are the design's too, set in the world the same way)
-  clear: 0.82, // m (kept as tuned, not scaled: the hull rides up on its wheels' climb): the hull's belly over the ground (the floor at -0.48 over the axle line 1.30 over the ground): a face higher than this is no step
+  wheel: inWorld(beetleWheelRadius), // m: the tire's radius (0.72: the Beetle's own size, BEETLE_SCALE 1, beetle-scale.js)
+  clear: 0.83, // m: the hull's belly over the ground (the Beetle's frame rails, 0.83 m up at rest): a face higher than this is no step
   crawl: 0.0035, // km/s: the most it climbs a big rock's shallow face at
   loss: 0.3, // the share of the speed a wheel loses climbing a height h: loss * (h / wheel)^2.5 / 2.5 (the three wheels of a side cross a rock in turn)
   bump: 0.5, // the hull wear (as an impact, m/s) for each m/s a wheel is lifted at

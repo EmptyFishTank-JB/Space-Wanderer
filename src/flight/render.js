@@ -2020,6 +2020,7 @@ export class SpaceRenderer {
     const d = v3.mul(v3.sub(cam.p, m.p), 1000), dm = v3.len(d);
     if (m.flash > 0) this.flashes.push({ p: m.p, k: m.flash });
     if (m.mesh === 'settler' && dm > 1500) return;
+    if (m.bt && m.bt.eye === 'cab') return; // (the eye in the Trailglass Beetle's cabin: the card draws the cabin round it; the old hand-coded rover is not drawn round the camera)
     let dotA = null;
     if (m.mesh === 'fauna' && !m.whole) {
       // (lost in the haze past a few km, each kind its own reach: coming out of it over the last part, going back in;

@@ -2673,9 +2673,35 @@ lift while driving (`M`). With the ship landed, the rover goes out from the helm
 the role panel's HELM or VEHICLES tab, Enter; it drives itself back up its lift from
 there, and stowed, you're back at the helm.
 
+**The Beetle is the user's Blender model** (`assets/vehicles/trailglass-beetle/`, the handover `assets/vehicles/TRAILGLASS_BEETLE_HANDOVER.md` is its spec), at its **real size**:
+8.31 m long, 4.05 m wide on its wheels (wider than a city lane), 3.62 m high, the driver's eye in the port seat 2.70 m over the ground. `BEETLE_SCALE` is 1 now
+(`src/flight/beetle-scale.js`) and the craft's origin is where its tires meet the ground (`SPEC.rover.clear` 2 cm). On the card (the RENDERER row's GPU) the rover is the model
+(`src/vehicles/trailglass.js`, `trailglass-draw.js`, packed by `node tools/beetle-import.mjs` into `src/vehicles/data/trailglass-beetle.js`; run it again when the exports move,
+`--check` says whether they have); on the processor, and with `?beetle=classic`, it is the old hand-coded mesh (`models.js beetleMesh`, drawn at `CLASSIC_SCALE` of its design to
+stand about as big).
+- **Levels.** The full model is 802,000 triangles, too many for a models pass whose every polygon is a record. The importer keeps, of the full model, the faces big enough to be seen
+  at the game's own 320 x 180 from close by (the outside from 3 cm2 up, the cabin from 1.5 cm2, the tires from 10 cm2: a bolt or a thread is a sub-pixel greeble from the cab), the
+  exports' own `lod1` (56,000 triangles) and `lod2` (19,000) whole. The level is chosen by the rover's length in the picture's own pixels (the LOD rule: full from 64 px, lod1 to 24 px,
+  then lod2; a dithered crossfade across a band of a quarter either way, with hysteresis: `src/models/hdm.js lodPlan`), so none pops. The cabin (`inside`, with the black frit on the glass) is
+  drawn only from inside or within 6 m; the glass is its own pass at half a screen door (none from the cab, where it would be a pane in the way); the flatbed's hooks only on the bare deck.
+- **What moves.** Wheels roll and steer in the shader (the front and rear axles opposite ways, up to 26 degrees, the six-wheel geometry of `beetle-suspension.js`; the knuckle steers but does not
+  roll); everything else a rig poses into the card's dynamic stream only while it is away from rest (`trailglass.js rigOf`): the doors and hatch about their hinges, the steps unfolding one on
+  the next, the steering wheel 3.4 times the front wheels, and each wheel's two equal arms, knuckle, half shaft, tie rod, lever, damper and spring following that wheel's travel (a wheel over a rock,
+  or the body kneeling). Lamps are lit by a mask on the instance (`SWITCHES`: headlights, markers, brakes, reverse, the signals blinking when it steers at speed, the cabin lamps, the cabin air's green
+  and red, the thrusters); the headlamps, searchlights and reverse lamps throw their light on the ground as the game's lamps do.
+- **The cockpit view is the model's cab**: the camera at the driver's eye, the dash, the one-hoop windshield and the roll hoop around you, head look, the steering wheel turning with the steering
+  (the old flat cab is not drawn). The windshield's six readouts are live textures laid where the layout puts them by angle from the eye (`src/flight/roverscreens.js`): the speed with the power
+  distributor and the hull, the wave scanner, the wheels' steering and travel, a heading-up map, the aft camera and the ship's distance and bearing. The chase camera stands 18.5 m back and 6.5 m up.
+- **Leaving the seat** (the LEAVE button, `rover.leave`: Back on the pad, Escape or Backspace on the keys), when the rover is stopped: you stand in the aisle and walk the cabin (the left stick,
+  the suit's own controls) over a floor worked out of the model's inside (a grid of cells where a hunched walk fits, with the side doors' step wells and the aisle between the seats); the rover is held
+  parked. `E` at the seat takes it again; `E` in a side door's step well works the airlock (`src/flight/roverlock.js`): the rover **kneels 0.25 m**, the cabin **pumps down** (the red lamps), the door
+  opens and the steps fold down; walk out and you are on the ground in your suit, the door stays open for you (it shuts by itself when you are 12 m away or off the ground). `E` outside at an open
+  door steps in; `E` at the door inside shuts it: the steps stow, the door shuts, the cabin **fills** (the green lamps) and it rises. Your place in the rover's frame is saved with the walker.
+  Not yet: the passenger module (`assets/vehicles/trailglass-beetle-passenger/`) on the flatbed (the old pod, pallet and lab stand on it, a fifth bigger).
+
 **Rocks are terrain** (`src/flight/rockdrive.js`, from `craft.js`'s drive): the boulders and stones are the faceted lumps drawn (`rocks.js`, found
-under a wheel by `rockTop` in `world3d.js`), and what they do to the Beetle depends on their size against its wheels (0.64 m in radius) and its belly
-(0.82 m over the ground). Each of the six wheels rolls over the highest facet in its own patch of tire (so each stands on its own ground) and
+under a wheel by `rockTop` in `world3d.js`), and what they do to the Beetle depends on their size against its wheels (0.72 m in radius) and its belly
+(0.83 m over the ground). Each of the six wheels rolls over the highest facet in its own patch of tire (so each stands on its own ground) and
 the hull rides the plane through the six: it pitches and rolls as a wheel climbs, the suspension (`beetle-suspension.js`) taking what is left over.
 
 | Rock | What it does |

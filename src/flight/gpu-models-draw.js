@@ -207,7 +207,11 @@ export class GpuModels {
     this.sendInstances(plan);
     if (plan.skin) this.sendSkins(plan);
     let dyn = null;
-    if (plan.dyn.length) {
+    if (!plan.dyn.length && this.dyn) { this.dropMesh(this.dyn); this.dyn = null; this.dynKey = null; } // (nothing posed now: the last frame's posed polygons are not drawn again)
+    // (the same polygons in the same slots as the frame before, as the Beetle's doors and wheels held where they are: the card's copy is kept, not baked and sent again)
+    const same = plan.dyn.length && this.dyn && this.dynKey && this.dynKey.length === plan.dyn.length && plan.dyn.every((d, i) => d.p && d.p === this.dynKey[i].p && d.slot === this.dynKey[i].slot);
+    if (plan.dyn.length && !same) {
+      this.dynKey = plan.dyn.every((d) => d.p) ? plan.dyn.map((d) => ({ p: d.p, slot: d.slot })) : null;
       dyn = bakeDynamic(plan.dyn, S.env);
       this.sendAtlas(); // (a posed polygon may bring a texture of its own)
       const rows = Math.ceil(dyn.table.length / (ROW * 4));
