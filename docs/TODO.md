@@ -26,6 +26,20 @@ Also in progress, outside the numbered order: **[x] Done 2026-12-22: the Beetle 
 
 ## Ideas planned (owner)
 
+- **Death and respawn: clones and insured ships** (owner, 2026-12-22).
+  - **The character:** each respawn is a literal clone of the original pilot, not the same person.
+  - **The ship:** insured and reproduced at the respawn station.
+  - **Backups:** each time the player docks or lands at a station, the ship's configuration is backed up (hull type, modules and outfitting, paint, weapons, the Beetle and its kits), so it can be rebuilt exactly on respawn.
+  - **Proposed defaults, for the owner to confirm:**
+    - **Lost on death:** cargo, the samples and exploration data not yet sold, and anything bought or fitted since the last backup.
+    - **Kept:** credits, reputation, missions, the galaxy and system maps, bookmarks, crew contracts, and owned ships stored elsewhere.
+    - **Rebuild cost:** the existing insurance rebuy.
+    - **The Beetle:** comes back with the ship if it was aboard at the last backup.
+  - **The lost screen:** shows the clone number ("CLONE 7 ACTIVATED"), where the pilot died, the backup being restored ("SHIP RESTORED FROM BACKUP: <station>, <date>"), and the rebuy cost.
+  - **The respawn:** wake in a clone bay at the station (a short sequence, later), then walk to the hangar where the rebuilt ship waits.
+  - **Flavor, optional:** a clone counter in the pilot profile. A small text note says memories are restored from the last neural backup taken with the ship's backup. No story beyond that.
+  - **Fits with:** the black hole death sequence, Redline Burn, waves sinking ships, and the existing rebuy and repossession rules.
+
 - **Holographic HUD in the world** (owner, 2026-12-22): every HUD element becomes a hologram placed around the ship, like the gravity cruise distance ticks and the hardpoint aim dots already are. It reads correctly from the chase view behind the ship and can be seen from other angles with the free camera. Nothing is drawn flat on the screen.
   - **The radar:** a real disk under or ahead of the ship, with blips standing on stems.
   - **The compass:** a hologram sphere with the target marked on its surface.

@@ -322,3 +322,4 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   - Pause is a floating "PAUSED" with its menu, in front of a lens-shaped dimming field that keeps darkening from an angle.
   - Camera mode can be entered from pause.
   - Prototyped first as the HOLOGRAPHIC style, after the HUD pixel grid and the per-ship presentation work. A menu redesign is planned.
+- **Death means a clone and an insured ship** (owner, 2026-12-22): each respawn is a clone of the original pilot. The ship is insured and rebuilt at the respawn station from a configuration backup taken at every docking or landing at a station. The details and the proposed defaults are in `docs/TODO.md`, "Ideas planned". *Source: the owner.*
