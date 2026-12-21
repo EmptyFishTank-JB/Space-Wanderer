@@ -2454,6 +2454,12 @@ added to the haze (optional; the glow is steady and the picture is reused until 
 (`docs/territory-haze/*-3x.png`, deviceScaleFactor 3). The benchmark (`dev/benchmark.html`) runs the three map views in both
 looks: `map-sol`, `map-thal` and `map-route` are the bubbles, `map-sol-haze`, `map-thal-haze` and `map-route-haze` the haze (the
 report's `hz` is the haze's own time).
+**The map's speed, and the benchmark's map scene** (2026-12-21, `docs/galmap-perf/`). The in-game benchmark's THE GALAXY MAP scene took 200 ms a frame on a
+player's processor path, and 71% of it was the scene itself: it rebuilt every drawn star's record each frame, a whole `systemProfile` (economy, neighbors,
+bodies) for each settled star, which the game's map never does (it keeps them: `pilot.js` `mwRec`). The scene keeps its records now (`src/bench/live.js`
+`buildMap`): 178 to 23 ms a frame at 1211 x 681, render scale 1, MEDIUM on the processor, headless (the map's own drawing is 12 to 13 ms, 43 fps; the card's
+stages, `?mapgpu=1`, stay opt-in until a real card's benchmark beats that: `docs/DECISIONS.md`). `node tools/galmap-perf.mjs --renderer cpu|gpu [--mapgpu]
+[--viewport WxH] [--preset MEDIUM] [--profile f.cpuprofile] [--shots dir]` runs just that scene, with the sampling profiler on request.
 **Filled pockets** (`src/render/bubblefill.js`, drawn by both paths). Where a faction's union closes round a
 pocket of empty space (an inverted bubble whose inner surface used to show through the glass) the pocket is now that
 faction's territory: it fills, and no inner surface is drawn. Only a pocket the union really closes round counts; a

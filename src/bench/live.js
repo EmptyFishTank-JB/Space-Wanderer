@@ -147,7 +147,18 @@ async function buildDeep(spec, data) {
 async function buildMap(spec, data) {
   const seed = BENCH_SEED, space = data.space, key = 'bench:map';
   let field = null;
+  // (a star's record is worked out once and kept, as the game's own map keeps its records (pilot.js mwRec): the focus is fixed in this scene, so a record's
+  // distance never changes. Building them anew every frame ran systemProfile (a whole economy: its neighbors, its bodies) for each settled star, 70% of the
+  // 200 ms the scene took on the processor, none of it the map's drawing: docs/galmap-perf/)
+  const recs = new Map();
   const recOf = (s, pos) => {
+    let r = recs.get(s.id);
+    if (r) return r;
+    r = recMake(s, pos);
+    recs.set(s.id, r);
+    return r;
+  };
+  const recMake = (s, pos) => {
     const c = space.starClasses[s.cls] || {}, who = inhabited(seed, s);
     const r = { id: s.id, pos: s.pos, cls: s.cls, color: hex(c.color || '#ffffff'), d: Math.hypot(...s.pos.map((x, i) => x - pos[i])), fuel: 0.1, reach: true, inhabited: !!who, faction: who && who.faction, frontier: !!(who && who.frontier), scoop: false, station: false, name: null, lines: null, raw: s };
     if (who) r.pop = (systemProfile(seed, s.id, space) || { population: 0 }).population;

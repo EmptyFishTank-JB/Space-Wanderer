@@ -390,14 +390,15 @@ export class FillCache {
    * the same and 95% of the spheres are the same: a turning camera drops and adds a few stars at the view's edge all the time, and without this the
    * pockets and the bridged gaps would be gone for as long as the map moves and for seconds after.
    */
-  constructor(budgetMs = 4, settle = 12) { this.budget = budgetMs; this.settle = settle; this.done = new Map(); this.job = null; this.sig = ''; this.active = false; this.seen = ''; this.stable = 0; this.spent = 0; this.last = null; this.stale = false; }
+  constructor(budgetMs = 4, settle = 12) { this.budget = budgetMs; this.settle = settle; this.done = new Map(); this.job = null; this.sig = ''; this.active = false; this.seen = ''; this.stable = 0; this.spent = 0; this.last = null; this.stale = false; this.kSet = ''; this.kKeys = null; }
   /** The spheres as a set of numbers (what the stale fill's likeness is judged by). */
   static keys(spheres) { const k = new Set(); for (const s of spheres) k.add((Math.imul(Math.round(s.pos[0] * 100), 73856093) ^ Math.imul(Math.round(s.pos[1] * 100), 19349663) ^ Math.imul(Math.round(s.pos[2] * 100), 83492791) ^ Math.imul(Math.round(s.r * 100), 2654435761) ^ s.fi) | 0); return k; }
   /** The last fill, when it is near enough to this sphere set to be shown until the right one is in (else null). */
   staleFor(spheres, close) {
     const L = this.last;
     if (!L || L.close !== close) return null;
-    const k = FillCache.keys(spheres); let same = 0;
+    // (the set's keys are made once while the set stands: a still map asks every frame, a turning one asks with the set it has)
+    const k = this.kSet === this.seen && this.kSet !== '' ? this.kKeys : (this.kKeys = FillCache.keys(spheres), this.kSet = this.seen, this.kKeys); let same = 0;
     for (const v of k) if (L.keys.has(v)) same++;
     return same >= 0.95 * Math.max(k.size, L.keys.size) ? L.res : null;
   }

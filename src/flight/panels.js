@@ -49,6 +49,7 @@ export const FILL_MS = 5; // (a frame's share of the fill's work, ms: was 3, whi
  * The map's card is opt-in for now (?mapgpu=1, or setMapGpu): the benchmark (dev/benchmark.html) had it slower than the processor on a
  * real card, with a drawImage of a whole WebGL canvas into the map's context for each of eight or more passes a frame. It is one
  * composite a frame now (render/gpu/mapgeo-gl.js); until a real card's benchmark shows it faster the RENDERER row's GPU leaves the map on the processor.
+ * (2026-12-21: the processor draws the benchmark's map scene in 12 to 13 ms at 1211 x 681, and SwiftShader as the card takes 40 with ?mapgpu=1: docs/galmap-perf/, docs/DECISIONS.md.)
  */
 export let MAP_GPU = typeof location !== 'undefined' && /[?&]mapgpu=1\b/.test(location.search || '');
 /** Switch the map's card on or off (the tests; the page's ?mapgpu=1 sets the first value). */

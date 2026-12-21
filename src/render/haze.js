@@ -132,20 +132,23 @@ export function rasterHaze(sc, acc = null) {
   const sxs = new Float64Array(bw), sys = new Float64Array(bh), near = MAP_NEAR;
   for (let i = 0; i < bw; i++) sxs[i] = ((i + 0.5) * S - cx) / foc;
   for (let j = 0; j < bh; j++) sys[j] = ((j + 0.5) * S - cy) / foc;
+  // (what a texel's ray is, whatever the sphere: a = 1 + sx^2 + sy^2 and its root, once for the picture and not for each sphere that reaches the texel)
+  const rowA = new Float64Array(bw * bh), rowN = new Float64Array(bw * bh);
+  for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) { const a = 1 + sxs[i] * sxs[i] + sys[j] * sys[j]; rowA[j * bw + i] = a; rowN[j * bw + i] = Math.sqrt(a); }
   for (let e = 0; e < n; e++) {
     const o = e * STRIDE, mf = inst[o], mr = inst[o + 1], mu = inst[o + 2], r = inst[o + 3], ir2 = 1 / (r * r);
     const i0 = inst[o + 4], j0 = inst[o + 5], i1 = inst[o + 6], j1 = inst[o + 7], cr = inst[o + 8], cg = inst[o + 9], cb = inst[o + 10], cw = inst[o + 11];
     for (let j = j0; j < j1; j++) {
-      const sy = sys[j];
+      const sy = sys[j], row = j * bw;
       for (let i = i0; i < i1; i++) {
-        const sx = sxs[i], a = 1 + sx * sx + sy * sy, bq = mf + sx * mr - sy * mu;
+        const sx = sxs[i], a = rowA[row + i], bq = mf + sx * mr - sy * mu;
         const c0 = -mr * sy - mu * sx, c1 = mu + mf * sy, c2 = mf * sx - mr, w = 1 - ((c0 * c0 + c1 * c1 + c2 * c2) / a) * ir2; // (the squared miss distance, from the cross product: no cancellation far off)
         if (w <= 0) continue;
-        const h = r * Math.sqrt(w), na = Math.sqrt(a);
+        const h = r * Math.sqrt(w), na = rowN[row + i];
         let u0 = near * na - bq / na; // (the integral starts at the eye's near plane, or the sphere's near side)
         if (u0 < -h) u0 = -h;
         if (u0 >= h) continue;
-        const x = ((2 / 3) * w * h - (w * u0 - (u0 * u0 * u0 * ir2) / 3)) * invDN, x2 = x * x, wq = (HAZE_Q === 1 ? x : x2) * cw, k = (j * bw + i) * ACC;
+        const x = ((2 / 3) * w * h - (w * u0 - (u0 * u0 * u0 * ir2) / 3)) * invDN, x2 = x * x, wq = (HAZE_Q === 1 ? x : x2) * cw, k = (row + i) * ACC;
         acc[k] += wq * cr; acc[k + 1] += wq * cg; acc[k + 2] += wq * cb; acc[k + 3] += wq; acc[k + 4] += x2 * x2;
       }
     }
