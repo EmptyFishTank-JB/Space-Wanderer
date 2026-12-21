@@ -221,3 +221,6 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   - *HUD and voice lines:* "Gravity Drive Engaged" and "Disengage Gravity Drives".
   - *Outfitting module:* the warp core, replacing the frame shift drive. *Source: the owner.*
   - *Done (2026-12-21):* the HUD, panels, binds, README and docs say gravity drive, gravitational cruise, warp drive and warp core; the flight mode string `'super'` is now `'gravity'` and the action ids `ship.sc` and `ship.sconly` are `ship.drive` and `ship.gravity`. Saves from before still load (`src/persist/rename-drives.js`, tested in `tests/rename-drives.test.mjs` against `tests/fixtures/pre-rename-flight.json`).
+- **Terrain stage 4 is weather on the ground** (rain and snow, rain on glass, wet surfaces, puddles, flowing rivers, storm seas),
+  after stage 3. Blender supplies procedural looks through the converter and designs the sea states; the motion stays live in
+  the game. *Source: the owner, 2026-12-22.*

@@ -17,6 +17,17 @@ open with what's wrong).
   - Elite bind-file import keeps mapping Elite's own action names to our new ones.
 - **Unified terrain, stage 2: Blender materials (owner, 2026-12-21).** Seamless material swatches baked in Blender: albedo, normal, height and roughness, about 512–1024 px. Regolith, rock, basalt, cooled and glowing lava, grass, dry grass, soot, dirt, sand, mud, snow, ice. All go in one texture array. The terrain shader blends them by slope, altitude, latitude, biome and moisture, with height-based blending, triplanar mapping on cliffs, and anti-tiling (two or three scales, random offset and rotation, under the planet's large-scale color).
   - *Generated, not stored (owner, 2026-12-21):* the materials are built procedurally in Blender (noise, Voronoi, wave, color ramps, mixes, bump), and `tools/blender/mat2glsl` converts each material's node tree to GLSL. The game bakes them into the texture array on the graphics card at load, a few milliseconds, then caches them. To update a material, edit it in Blender and rerun the converter. Converted nodes are checked against Blender's own bake (pixel difference within tolerance). Materials that need painted or photo input stay as compressed images (KTX2, 512²). Defaults: 512², compressed format, materials shared and tinted per world.
+- **Unified terrain, stage 4: weather on the ground (owner, 2026-12-22), after stage 3.** All driven by the planet's weather field, the same one that moves the clouds and the wind in the trees:
+  - rain and snow falling around the camera, with wind-driven sheets;
+  - rain streaks and drops on the Beetle's windshield and the cockpit glass;
+  - wet-surface looks while it rains, drying afterward, and puddle ripples;
+  - snow building up on surfaces;
+  - rivers that flow as water, not just valleys;
+  - storm sea states with foam and spray;
+  - splash and impact flipbooks;
+  - lightning shapes.
+
+  Procedural looks come from Blender shader nodes through the stage 2 converter (`tools/blender/mat2glsl`). Blender's ocean modifier, the same FFT method as `sea-fft.js`, is used to design the sea states. Everything moving runs live in the game's shaders and particles.
 - **Unified terrain, stage 3: world scatter and craters (owner, 2026-12-21).** Today's trees are too simple and the rocks are pyramids.
   - *Asset library from Blender:* several tree species per biome; bushes and grass clumps; rocks from pebbles to boulders; outcrops and cliff chunks; per-planet looks (alien flora, ice spires, lava rock). Each gets LODs chosen by size on screen, with dithered crossfade, plus a baked impostor (billboards seen from several angles) for far away.
   - *Generated, not stored (owner, 2026-12-21):* trees, rocks and outcrops come from generators in the game, with Blender as the place to design and preview them. Each species or rock type is a parameter set authored in Blender, exported to JSON by a converter, and run by the same generator code in Blender (Python) and the game (JS), checked against each other.
