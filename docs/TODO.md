@@ -6,6 +6,14 @@ Items tagged *(done, untested)* are built and waiting for you to try; once tried
 open with what's wrong).
 
 ## Next up
+- **Continuum travel (owner, 2026-12-21): seamless jumps, no loading screen.**
+  - *The jump as a live trip:* the jump plays from the cockpit. Stars stream past, and the sky's stars move to where they sit seen from the destination, interpolated along the jump, while the next system loads behind it (systems are still built per system, `prepTick`-style). Arrival blends into the new system with no cut.
+  - *Gravity drive between near systems:* the in-system drive can carry the ship across to a close enough neighbor, with the target system loading in as you near it. Choose the range limit so a trip stays under a few minutes.
+- **Rename the drives (owner, 2026-12-21), to set the game further apart from Elite.**
+  - Supercruise becomes the **gravity drive**. The frame shift drive (FSD) becomes the **FTL drive**.
+  - This touches code identifiers, the HUD, binds, the docs and the README. About 280 "supercruise" and 90 "FSD" mentions.
+  - The flight mode string `'supercruise'` is in saves, so it needs a save migration: keep reading the old value and write the new one, with a test.
+  - Elite bind-file import keeps mapping Elite's own action names to our new ones.
 - **Unified terrain, stage 2: Blender materials (owner, 2026-12-21).** Seamless material swatches baked in Blender: albedo, normal, height and roughness, about 512–1024 px. Regolith, rock, basalt, cooled and glowing lava, grass, dry grass, soot, dirt, sand, mud, snow, ice. All go in one texture array. The terrain shader blends them by slope, altitude, latitude, biome and moisture, with height-based blending, triplanar mapping on cliffs, and anti-tiling (two or three scales, random offset and rotation, under the planet's large-scale color).
   - *Generated, not stored (owner, 2026-12-21):* the materials are built procedurally in Blender (noise, Voronoi, wave, color ramps, mixes, bump), and `tools/blender/mat2glsl` converts each material's node tree to GLSL. The game bakes them into the texture array on the graphics card at load, a few milliseconds, then caches them. To update a material, edit it in Blender and rerun the converter. Converted nodes are checked against Blender's own bake (pixel difference within tolerance). Materials that need painted or photo input stay as compressed images (KTX2, 512²). Defaults: 512², compressed format, materials shared and tinted per world.
 - **Unified terrain, stage 3: world scatter and craters (owner, 2026-12-21).** Today's trees are too simple and the rocks are pyramids.
