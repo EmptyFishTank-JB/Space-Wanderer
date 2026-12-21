@@ -22,7 +22,7 @@ The work order (from `claude_review/Space-Wanderer_Claude_Reply_to_Grok_Bot_and_
 9. **Per-ship presentation:** presentation metadata per ship type, including the cockpit HUD styles (see "Cockpit HUD styles per ship" in Next up).
 10. **Continuum:** the state contract (one live system, the destination prepared during the jump, an atomic switch, no saves mid-jump), then the seamless jump itself (Next up).
 
-Also in progress, outside the numbered order: **the Beetle leave-behind** (owner, 2026-12-22, `docs/DECISIONS.md`): the player can leave the rover parked, board the ship and take off; it stays on the planet until the player leaves the system; jumping out with it still parked loses it, after a confirmation warning; a replacement is bought at a station or settlement. It replaces the earlier "stow before a jump" rule.
+Also in progress, outside the numbered order: **[x] Done 2026-12-22: the Beetle leave-behind** (park it in-system, a confirmation when jumping out loses it, a replacement for 6,500 cr at stations and settlements). Open: pictures of it parked, seen from orbit; a golden-run step that leaves it, lifts off and comes back; a lost Beetle's samples are lost with it.
 
 ## Waiting on the owner or the Blender session
 
