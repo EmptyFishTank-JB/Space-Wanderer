@@ -6,7 +6,7 @@ Covers `Space-Wanderer_Grok_Bot_Terrain_Contract_Spec_2026-12-21.md` and `Space-
 
 0. **New bug, fixed first.** Finding 1.3 is a real bug on today's default path: drawn and felt rocks disagree on slopes, by about 1.8 m 5 m from the center of a 10 m boulder on a 20° slope. It's fixed in v1 behavior before the contract work: both sides measure from the rock center's ground, in the same frame. A sloped-ground case is added to `tests/rocks.test.mjs`. The east/north frame gets a defined fallback at the poles.
 1. **Migration timing:** apply on load, or when the eye is past 3 radii, as specified. Nothing changes near the player.
-2. **Rover left behind across a jump:** the owner's call (asked). Until it's answered, pins are keyed `<systemId>:<bodyId>`, which works either way.
+2. **Rover left behind across a jump:** no. The owner decided the Beetle must be stowed before a jump, so a jump is refused while it's deployed. Current-system pins are enough. The `<systemId>:<bodyId>` key is kept anyway, since it costs nothing.
 3. **Pool or unique rocks:** the pool, 64 + 32 shapes per world with affine variation, plus surface detail in the shader that doesn't change the silhouette. The owner confirmed the pool is what they wanted. The TODO line "every rock unique" is reworded.
 4. **Power-of-two `K`:** fine. The spacing variation between worlds is acceptable and arguably natural.
 5. **Plants:** they move with rocks in v2. Plants have no collision, so moving them is only a look change, and stage 3 replaces them anyway. One lattice is simpler.

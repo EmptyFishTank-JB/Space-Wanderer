@@ -6487,7 +6487,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       case 'galaxy': panel = { kind: 'galaxy', sel: 0 }; return;
       case 'jump':
         if (!ship) return say('The skiff and the rover have no hyperspace drive', 2);
-        if (session.skiff || session.rover) return say(`Recall the ${session.skiff ? 'skiff' : 'rover'} before jumping`, 3);
+        if (session.skiff || session.rover) return say(session.skiff ? 'Recall the skiff before jumping' : 'Stow the Beetle before jumping', 3); // (the rover never stays behind on a world across a jump: docs/DECISIONS.md)
         pending.jump = true; return;
       case 'sc': {
         // Elite's combination: hyperspace when you're lined up with a jump target (or to cancel its charge), else gravity drive

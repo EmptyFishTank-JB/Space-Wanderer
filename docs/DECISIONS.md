@@ -283,3 +283,4 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   - Codex's algorithm notes become engineering rules.
 
   Reply: `claude_review/Space-Wanderer_Claude_Reply_to_Grok_Bot_and_Codex_Followups_2026-12-22.md`. *Source: Claude.*
+- **The Beetle must be stowed before a jump.** A warp jump is refused while the rover is deployed; the prompt says to stow it first. Terrain-version pins therefore only cover the current system. *Source: the owner, 2026-12-22 (answering Grok Bot's terrain spec question 2).*
