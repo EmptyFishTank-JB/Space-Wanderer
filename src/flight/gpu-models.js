@@ -214,15 +214,20 @@ export function octEncode(n) {
 }
 /** A polygon's triangles, a fan from its first point: [[[x, y, z, u, v] x 3]...] (the processor's raster fans a polygon the same way). */
 export function trianglesOf(p) {
-  const uv = p.uvs || p.uv, out = [];
-  const V = (j) => { const q = p.pts[j], t = uv ? uv[j] : null; return [q[0], q[1], q[2], t ? t[0] : 0, t ? t[1] : 0]; };
+  const uv = p.uvs || p.uv, bk = p.bk, out = [];
+  // (bk: a baked-light polygon's three words a corner, src/vehicles/beetle-bake.js: carried as the vertex's 6th to 8th numbers, written by writeVerts of a static mesh only)
+  const V = (j) => { const q = p.pts[j], t = uv ? uv[j] : null; return bk ? [q[0], q[1], q[2], t ? t[0] : 0, t ? t[1] : 0, bk[3 * j], bk[3 * j + 1], bk[3 * j + 2]] : [q[0], q[1], q[2], t ? t[0] : 0, t ? t[1] : 0]; };
   for (let i = 1; i + 1 < p.pts.length; i++) out.push([V(0), V(i), V(i + 1)]);
   return out;
 }
 /** A polygon's triangles into verts at floats off (VERT each: point, texel, poly, instance); returns floats written. */
-function writeVerts(tris, poly, inst, out, off) {
+function writeVerts(tris, poly, inst, out, off, baked = false) {
   let k = off;
-  for (const t of tris) for (const v of t) { out[k++] = v[0]; out[k++] = v[1]; out[k++] = v[2]; out[k++] = v[3]; out[k++] = v[4]; out[k++] = poly; out[k++] = inst; }
+  for (const t of tris) for (const v of t) {
+    out[k++] = v[0]; out[k++] = v[1]; out[k++] = v[2];
+    // a static mesh's baked-light corner (a Beetle's): its words ride in the texel (two) and the instance (one) of a vertex whose polygon has neither; the shader reads them back (gpu-models-glsl.js BK)
+    if (baked && v.length > 5) { out[k++] = v[6]; out[k++] = v[7]; out[k++] = poly; out[k++] = v[5]; } else { out[k++] = v[3]; out[k++] = v[4]; out[k++] = poly; out[k++] = inst; }
+  }
   return k - off;
 }
 
@@ -241,7 +246,7 @@ export function bakePolys(polys, env) {
     const name = p.grp || null; // (a wheel is posed by the shader: its flag and numbers, no group)
     if (name) { if (!groups.has(name) && groups.size < GROUPS) groups.set(name, groups.size + 1); g = groups.get(name) || 0; if (g) { if (!byGroup.has(g)) byGroup.set(g, []); byGroup.get(g).push(i); } }
     writeRecord(p, env, rec, recordAt(i), g);
-    k += writeVerts(cuts[i], i, 0, verts, k);
+    k += writeVerts(cuts[i], i, 0, verts, k, true);
     for (const q of p.pts) radius = Math.max(radius, Math.hypot(q[0], q[1], q[2]));
   });
   return { verts, table: rec, nVerts: nv, nPolys: polys.length, tris: nTri, radius, groups, byGroup, polys };
@@ -363,7 +368,7 @@ export function modelInstance(m, o, g) {
   return {
     mode: mm === 'ship' ? MODE.ship : MODE.model, m, q: e.q, rows: e.rows, L, U, sun, top, amb, env, sc: 1,
     thrust: m.thrust || 0, charge: m.charge || 0, dm, fineAt: mm === 'aerostat' ? 10000 : mm === 'bastion' ? 6000 : 4000, gear: gearDown ? 1 : 0, dark: m.dark ? 1 : 0,
-    pad: m.pad != null ? m.pad : -1, lights: m.lights === false ? 0 : 1, excl: 0, inside: 0, front: 0, tint: [0, 0, 0], roll: m.wheelRoll || 0, steer: m.wheelSteer || 0, fade, air, sun0, amb0, sw: m.bt ? m.bt.mask : 0,
+    pad: m.pad != null ? m.pad : -1, lights: m.lights === false ? 0 : 1, excl: 0, inside: 0, front: 0, tint: [0, 0, 0], roll: m.wheelRoll || 0, steer: m.wheelSteer || 0, fade, air, sun0, amb0, sw: m.bt ? m.bt.mask : 0, bake: g.baked && m.bt && !m.dark ? 1 : 0, // (bake: the Beetle's baked light on: the BAKED LIGHTING setting, o.post.baked)
   };
 }
 /** A station's instance (render.js station(): within 90 km, else it's a speck), or null. */
@@ -397,7 +402,7 @@ export function packInstance(I, out, off) {
     I.q[0], I.q[1], I.q[2], I.sc,
     I.rows[0][0], I.rows[0][1], I.rows[0][2], I.mode,
     I.rows[1][0], I.rows[1][1], I.rows[1][2], I.sw || 0, // (the Beetle's lamp mask: the bits of the switches that are on, SWITCHES in src/vehicles/beetle-switches.js)
-    I.rows[2][0], I.rows[2][1], I.rows[2][2], 0,
+    I.rows[2][0], I.rows[2][1], I.rows[2][2], I.bake || 0, // (the baked light's switch: 1 on)
     I.L[0], I.L[1], I.L[2], I.sun,
     I.U[0], I.U[1], I.U[2], I.top,
     I.amb, I.env, I.thrust, I.charge,

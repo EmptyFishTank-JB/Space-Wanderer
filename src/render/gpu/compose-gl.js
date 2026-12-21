@@ -23,6 +23,7 @@
 import { gpuDevice, gpuMade, onWarm } from './context.js';
 import { frameOf, GpuFrame, withZ, UPLOAD_UNIT } from './frame.js';
 import { quantTables } from '../post.js';
+import { TONE, shoulderS } from '../tone.js';
 import { pack } from '../../walk/raster.js';
 
 /** The texture units: the frame's color and depth, then a layer's two textures, then the palette's three. */
@@ -129,6 +130,24 @@ void main() {${PRELUDE}
     c = floor(texelFetch(uTC, ivec2(n, 0), 0).rgb * 255.0 + 0.5);
   }
   oColor = vec4(c / 255.0, base.a);
+  oDepth = zEncode(bz);
+}`,
+  // the filmic tone curve (src/render/tone.js has its twin and the numbers): the picture's linear light through a knee and a shoulder, bright lights going toward white, before the palette
+  tone: `${HEAD}
+uniform vec4 uT;   // exposure, highlight desaturation, 0, 0
+const float KNEE = ${TONE.knee.toFixed(4)};
+const float WHITE = ${TONE.white.toFixed(4)};
+const float SH = ${shoulderS().toFixed(6)};
+const vec3 LW = vec3(${TONE.luma.join(', ')});
+vec3 shoulder(vec3 x) {
+  vec3 t = max(x - KNEE, 0.0) / (1.0 - KNEE);
+  return mix(x, KNEE + (WHITE - KNEE) * ((1.0 + SH) * t) / (1.0 + SH * t), step(KNEE, x));
+}
+void main() {${PRELUDE}
+  vec3 y = shoulder(pow(base.rgb, vec3(${TONE.gamma.toFixed(2)})) * uT.x);
+  float h = smoothstep(${TONE.shoulder.map((v) => v.toFixed(2)).join(', ')}, max(max(y.r, y.g), y.b)) * uT.y;
+  y = mix(y, vec3(dot(y, LW)), h);
+  oColor = vec4(pow(clamp(y, 0.0, 1.0), vec3(${(1 / TONE.gamma).toFixed(6)})), base.a);
   oDepth = zEncode(bz);
 }`,
 };
@@ -503,6 +522,11 @@ export class GpuCompose {
     t = { kind: X.kind, mask: X.mask, shift: X.shift, a: up(256, X.m, X.A), t: X.T4 ? up(256, 128, X.T4) : null, c: X.C4 ? up(X.nColors, 1, X.C4) : null };
     this.tabs.set(key, t);
     return t;
+  }
+  /** The filmic tone curve over the whole picture (src/render/tone.js: u = toneUniform's [exposure, desat, 0, 0]), before the palette. */
+  tone(F, u) {
+    this.pass(F, 'tone', [0, F.h - 1], (g, p) => g.uniform4f(g.getUniformLocation(p, 'uT'), u[0], u[1], u[2], u[3]));
+    return true;
   }
   /** The palette and the dither (q: { palette, dither }, graphics.js quantOf's), over the whole picture. */
   quant(F, q) {

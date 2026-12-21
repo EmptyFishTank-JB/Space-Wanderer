@@ -93,7 +93,7 @@ test('with the row, the screen stays 180 pixels high on a 180 layer, every row r
 });
 
 test('on a taller layer (a smaller UI) the rows all show at once, the renderer\'s with them', () => {
-  UI.layoutUi(1600, 900, 5);
+  UI.layoutUi(1920, 1080, 5); // (a layer 270 high: the TONE MAPPING and BAKED LIGHTING rows came, the 225 of 1600x900 no longer holds every row)
   try {
     const boxes = drawGraphics(ctx(), { sel: GRAPHICS_ROWS.indexOf('renderer'), rows: rowsOf(RENDERER_NOTES.software) });
     assert.deepEqual(boxes.filter((b) => b[3] > 0).map((b) => b.id), GRAPHICS_ROWS);

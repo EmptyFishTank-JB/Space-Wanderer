@@ -32,6 +32,8 @@ export const GFX = [
   { id: 'camLag', label: 'CAMERA LAG', values: [0, 1, 2], names: ['OFF', 'LOW', 'MEDIUM'], note: 'THE VIEW TURNS A LITTLE BEHIND THE SHIP: MOST IN CHASE, A HAIR FROM THE SEAT' },
   { id: 'speedFx', label: 'SPEED EFFECTS', values: [0, 1, 2], names: ['LOW', 'MEDIUM', 'HIGH'], note: 'THE SPEEDER: SHAKE, ROLL, EDGE BLUR, WIDER VIEW. LOW IF MOTION BOTHERS YOU' },
   { id: 'film', label: 'FILM LOOK', values: FILM_LOOKS, names: FILM_NAMES, note: 'GRAIN, COLOR FRINGES AT THE EDGES, DARK CORNERS' },
+  { id: 'tone', label: 'TONE MAPPING', values: ['off', 'filmic'], names: ['OFF', 'FILMIC'], note: 'GPU: BRIGHT LIGHTS ROLL OFF TOWARD WHITE INSTEAD OF CLIPPING' },
+  { id: 'bakedLight', label: 'BAKED LIGHTING', values: [false, true], names: ['OFF', 'ON'], note: 'GPU: THE ROVER\'S OCCLUSION AND BOUNCE LIGHT, BAKED IN BLENDER' },
   { id: 'palette', label: 'PALETTE', values: ['off', 'c256', 'c64', 'c16', 'gray', 'amber', 'green'], names: ['OFF', '256 COLORS', '64 COLORS', '16 COLORS', '4 GRAYS', 'AMBER', 'GREEN'], note: 'THE 3D IN FEWER COLORS: A 256 OR 64 CUBE, 16 OF ITS OWN, 4 GRAYS, AMBER, GREEN' },
   { id: 'dither', label: 'DITHER', values: [0, 2, 4], names: ['OFF', 'ORDERED 2X2', 'ORDERED 4X4'], note: 'THE SHADES BETWEEN TWO COLORS MADE OF A FIXED PATTERN OF BOTH. FINER: 4X4' },
   { id: 'fpsCap', label: 'FRAME RATE', values: [30, 60, 0], names: ['30', '60', 'DISPLAY'], note: 'AT MOST 30 OR 60 FRAMES A SECOND, OR AS MANY AS THE SCREEN SHOWS' },
@@ -48,15 +50,15 @@ export const NOT_HERE = 'DLSS, XESS, FSR 2+, RAY TRACING, LIVE GLOBAL ILLUMINATI
  * renderer (yours to pick).
  */
 export const PRESETS = {
-  LOW: { renderScale: 1, aa: 'off', bloom: 0, fog: 'faces', shafts: false, ao: false, shadows: false, detail: 'low', clouds3d: 'low', dof: false },
-  MEDIUM: { renderScale: 1.5, aa: 'off', bloom: 1, fog: 'faces', shafts: false, ao: false, shadows: true, detail: 'high', clouds3d: 'low', dof: false },
-  HIGH: { renderScale: 2, aa: 'fxaa', bloom: 2, fog: 'pixels', shafts: true, ao: false, shadows: true, detail: 'high', clouds3d: 'high', dof: true },
-  ULTRA: { renderScale: 2, aa: 'ssaa', bloom: 2, fog: 'pixels', shafts: true, ao: true, shadows: true, detail: 'high', clouds3d: 'high', dof: true },
+  LOW: { tone: 'filmic', bakedLight: true, renderScale: 1, aa: 'off', bloom: 0, fog: 'faces', shafts: false, ao: false, shadows: false, detail: 'low', clouds3d: 'low', dof: false },
+  MEDIUM: { tone: 'filmic', bakedLight: true, renderScale: 1.5, aa: 'off', bloom: 1, fog: 'faces', shafts: false, ao: false, shadows: true, detail: 'high', clouds3d: 'low', dof: false },
+  HIGH: { tone: 'filmic', bakedLight: true, renderScale: 2, aa: 'fxaa', bloom: 2, fog: 'pixels', shafts: true, ao: false, shadows: true, detail: 'high', clouds3d: 'high', dof: true },
+  ULTRA: { tone: 'filmic', bakedLight: true, renderScale: 2, aa: 'ssaa', bloom: 2, fog: 'pixels', shafts: true, ao: true, shadows: true, detail: 'high', clouds3d: 'high', dof: true },
 };
 export const PRESET_NAMES = Object.keys(PRESETS);
 
 /** A new player's settings: the picture as it always was (the render scale and film look from their own keys), on the processor. */
-const DEFAULTS = { aa: 'off', upscale: 'pixel', fpsCap: 0, bloom: 0, fog: 'faces', shafts: false, ao: false, shadows: true, detail: 'high', clouds3d: 'high', sharpen: false, dof: false, motionBlur: 0, camLag: 1, speedFx: 1, palette: 'off', dither: 0, renderer: 'software' };
+const DEFAULTS = { aa: 'off', upscale: 'pixel', fpsCap: 0, bloom: 0, fog: 'faces', shafts: false, ao: false, shadows: true, detail: 'high', clouds3d: 'high', sharpen: false, dof: false, motionBlur: 0, camLag: 1, speedFx: 1, palette: 'off', dither: 0, tone: 'filmic', bakedLight: true, renderer: 'software' };
 let held = { ...DEFAULTS }, auto = false;
 try {
   const s = JSON.parse((globalThis.localStorage && globalThis.localStorage.getItem(KEY)) || 'null');
