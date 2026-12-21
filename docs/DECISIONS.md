@@ -189,3 +189,6 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   cockpit, ring-module spine, swept wing arms, stacked rear thrusters), built by the owner's Blender session to the requirements
   in `docs/briefs/survey-ship-gemini.md` (Blender handoff): belly lift or ramp for the Beetle, at least 5 m belly clearance on the
   rover's path. *Source: the owner, 2026-12-21.*
+- **Terrain stages 2 and 3 use Blender-made assets** (planned 2026-12-21, owner): stage 2 adds baked material swatches blended in
+  the terrain shader; stage 3 adds a scatter library (trees, rocks, outcrops) placed by GPU instancing with per-instance random yaw,
+  scale and lean, plus crater decals with semi-transparent overlays. Details in `docs/TODO.md`. *Source: the owner.*
