@@ -95,3 +95,20 @@ descent to "30 m" ended 1.8 km inside a mountain and every picture under 1.9 km 
 - Lava and ice worlds (a hot rocky world, Io, an icy plate world) were not run in the descent; their blend rules are written and compiled, only the tiles are seen (`materials-glsl.png`).
 - Roughness is a sheen only (no environment reflection); emission is lava's only; no material is wet or shadowed.
 - Stage 3 hooks: `SurfIn` already carries the patch lattice cell (`K`, `loc`) for scatter hashes; the height gradient of the material (`so.grad`) is ready for crater decals to add to; trees and rocks want a per-patch cell hash and the same material weights (`matWeights`) to choose where they stand.
+
+## Measured on the owner's RTX 3060 Ti (2026-12-22)
+
+Run with `tools/terrain-descent.mjs --realgpu` (installed Chrome, ANGLE OpenGL, vsync off, 640x360, 60 steps, altitude over the ground). The unified runs use `--prebake`. The frame gap includes the tool's own per-step overhead.
+
+| run | JS ms mean / p95 | frame gap median / p95 (ms) | readbacks |
+|---|---|---|---|
+| Mars, old path | 3.3 / 6.1 | 8.5 / 17.6 | 0 |
+| Mars, stage 1 | 3.0 / 4.9 | 10.1 / 21.2 | 0 |
+| Mars, stage 2 | 2.5 / 4.3 | 8.7 / 18.1 | 0 |
+| Earth, old path | 4.7 / 8.0 | 12.2 / 24.0 | 3 |
+| Earth, stage 1 | 3.5 / 6.2 | 9.7 / 34.4 | 3 |
+| Earth, stage 2 | 3.6 / 5.7 | 11.7 / 31.4 | 3 |
+
+- **Cost:** on a real card the materials cost nothing measurable, about 85–130 fps through the whole descent. The 5–11x slowdown on SwiftShader was the software card running the per-pixel shader.
+- **Look, Mars at 1 km:** stage 2 has cracked plates and relief with no tiling. The old path still has finer pixel speckle and more contrast. Stage 2 reads softer but more natural.
+- **Look, Earth:** the 1 km shot is inside the cloud deck in every run. At 0.1 km the grass material is a soft green with little detail. Grass needs stage 3's blades and clumps, and more contrast in the material.
