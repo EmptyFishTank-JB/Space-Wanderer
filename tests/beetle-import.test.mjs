@@ -19,8 +19,10 @@ test('four levels: the near outside, the cabin, and the exports\' own two light 
   const names = MANIFEST.levels.map((l) => l.name);
   assert.deepEqual(names, ['near', 'inside', 'lod1', 'lod2']);
   const by = Object.fromEntries(MANIFEST.levels.map((l) => [l.name, l]));
-  assert.ok(by.near.nface > 40000 && by.near.nface < 80000, `near ${by.near.nface}`);
-  assert.ok(by.inside.nface > 25000 && by.inside.nface < 60000, `inside ${by.inside.nface}`);
+  // (the owner's decision: the card draws every face of the export, no thinning: near 59k faces before, 227k now; inside 40k before, 150k now: docs/vehicles/beetle/trim-fix/)
+  assert.ok(by.near.nface > 40000 && by.near.nface < 260000, `near ${by.near.nface}`);
+  // (the inside's ceiling raised from 60000 to 160000 for the same reason)
+  assert.ok(by.inside.nface > 25000 && by.inside.nface < 160000, `inside ${by.inside.nface}`);
   assert.ok(by.lod1.nface < by.near.nface && by.lod2.nface < by.lod1.nface);
   assert.ok(KEEP_AREA.outside > 0 && KEEP_AREA.inside > 0);
 });

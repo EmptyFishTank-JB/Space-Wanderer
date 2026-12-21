@@ -114,6 +114,9 @@ const SHOTS = {
   'holo-night-waypoint': { seat: 'cockpit', sun: -0.95, fresh: true, wp: 160, wpSide: 22 },
   'holo-day-left20': { seat: 'cockpit', head: [0.35, 0.5], wp: 160, wpSide: 22 },
   'holo-night-left20': { seat: 'cockpit', head: [0.35, 0.5], sun: -0.95, fresh: true, wp: 160, wpSide: 22 },
+  // the cab's trim (docs/vehicles/beetle/trim-fix/): the dash's top edge from the cabin and close from outside
+  'trim-cabin': { cam: [1.6, 0.0, 2.85], look: [3.1, 0.0, 2.35], fov: 1.3 },
+  'trim-close': { cam: [5.2, -3.2, 3.2], look: [2.9, -0.3, 2.45], fov: 0.9 },
   'chase-day': { cam: [-18.5, 0, 6.5], look: [3, 0, 1.6] },
   'three-quarter': { cam: [11, 8, 3.6], look: [-0.4, 0, 1.7] },
   'side-doors-open': { cam: [0.9, -7.5, 2.6], look: [0.6, 0, 1.9], lock: { phase: 'open', side: 'port', kneel: 1, door: { port: 1 }, steps: { port: 1 }, pressure: 0 } },

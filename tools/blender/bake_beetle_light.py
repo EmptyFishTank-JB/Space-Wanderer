@@ -67,17 +67,23 @@ for p in G['parts']:
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 sc.unit_settings.system = 'METRIC'
-# The game draws the faces over KEEP_AREA of each group (tools/beetle-import.mjs; a bolt or a thread under a few square centimeters is a sub-pixel greeble): those are the ones baked (the targets);
+# The game draws the faces over KEEP_AREA of each group (or with a long edge) (tools/beetle-import.mjs; a bolt or a thread under a few square centimeters is a sub-pixel greeble): those are the ones baked (the targets);
 # the rest stay in the scene as occluders and bounce light, in a second object that is not baked. The lower levels keep every face.
 KEEP = {'outside': 3e-4, 'inside': 1.5e-4, 'wheels': 1e-3, 'springs': 3e-4, 'hooks': 3e-4, 'frit': 3e-4}
+# ...and also each face with an edge of KEEP_EDGE meters or more, but a glass tile (the importer's KEEP_EDGE: a thin trim strip is under the area but is seen as a line)
+KEEP_EDGE = 0.015
+def longest_edge(f):
+    p = V[f]; return float(np.linalg.norm(p - np.roll(p, -1, axis=0), axis=1).max())
+glass_names = set(n for n, m in M.items() if m.get('alpha') is not None and m['alpha'] < 1)
 def face_area(f):
     p = V[f]; o = p[0]; n = np.cross(p[1:-1] - o, p[2:] - o).sum(axis=0)
     return float(np.linalg.norm(n) / 2)
 face_group = []
 for row in table:
     face_group += [row[1]] * row[3]
-if A.lod == 0:
-    target = np.array([face_area(f) >= KEEP.get(g, 3e-4) for f, g in zip(faces, face_group)])
+KEEP_ALL = True  # the importer's KEEP_ALL (tools/beetle-import.mjs): the card draws every face of the export, so every face is baked
+if A.lod == 0 and not KEEP_ALL:
+    target = np.array([face_area(f) >= KEEP.get(g, 3e-4) or (longest_edge(f) >= KEEP_EDGE and G['materials'][m] not in glass_names) for f, g, m in zip(faces, face_group, fmat)])
 else:
     target = np.ones(len(faces), dtype=bool)
 def make(name, idx):

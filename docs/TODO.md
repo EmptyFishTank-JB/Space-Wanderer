@@ -1333,3 +1333,6 @@ Their buttons are on the Controls screen already where noted; pressing them says
 - [ ] The optional projector line from a dash emitter is not built.
 - [ ] The hologram's HUD area (`HOLO.area`) was chosen by eye against the pillars and header; the Blender layout could state it (`readouts.holo_area`, read now).
 - [ ] The owner's six tiles keep their cyan palette in the hologram (not the HUD color).
+
+- [ ] Beetle drawn whole (`docs/vehicles/beetle/trim-fix/`): look for sub-pixel shimmer at 1x render scale in motion; if the dynamic wheels (139k triangles posed on the processor each frame) or the 129 MB cockpit upload bite, thin only the moving parts or ask for a thinned copy for the processor renderer (`keepFace(..., true)`).
+- [ ] The hologram's `aft_camera` panel has a corner 0.55 m from the eye where the whole cab glass is 0.50 m: move it in (`tests/holo-hud.test.mjs` skips that panel for now, commented).
