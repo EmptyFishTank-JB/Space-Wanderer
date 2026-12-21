@@ -26,6 +26,18 @@ Also in progress, outside the numbered order: **[x] Done 2026-12-22: the Beetle 
 
 ## Ideas planned (owner)
 
+- **Holographic HUD in the world** (owner, 2026-12-22): every HUD element becomes a hologram placed around the ship, like the gravity cruise distance ticks and the hardpoint aim dots already are. It reads correctly from the chase view behind the ship and can be seen from other angles with the free camera. Nothing is drawn flat on the screen.
+  - **The radar:** a real disk under or ahead of the ship, with blips standing on stems.
+  - **The compass:** a hologram sphere with the target marked on its surface.
+  - **Readouts:** panels around the ship.
+  - **The cockpit view:** uses the per-ship cab HUD styles (the hologram dash, panels, glass).
+  - **What has to work:**
+    - readability at 320×180 under perspective (panels turned to face the default chase camera, minimum texel sizes, backing behind text);
+    - text never reads mirrored from the front in free camera;
+    - critical warnings stay readable when the view swings.
+  - **The decision to make:** whether menus, subtitles and the pause screen stay flat. They're not part of the flight HUD; recommended yes.
+  - **When:** after the one HUD pixel grid (which structures the elements so they can render onto 3D panels) and the per-ship presentation work. Prototype it first as a HUD style (HOLOGRAPHIC) for comparison.
+
 - **Redline Burn** (owner, 2026-12-22): pushing the main drive past its limit to escape a gravity well or a gas giant's depths.
   - **Who has it:** only ships with a suitable drive. Strength and duration vary by ship; a heavy survey ship gets a weaker, shorter burn than a light hull.
   - **Cost:** fuel use jumps sharply (about 8–15× while it runs) and heat climbs fast. Past a threshold, systems take damage (thrusters, power plant, drive coils), with the risk growing the longer it's held. Gas giant depths add pressure stress on the hull and seals. A cooldown follows.
