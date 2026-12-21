@@ -177,3 +177,9 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **Not done: the city under 10 ms** (about 20 here, 30 before; `docs/TODO.md`). **Not measured: the real card**; this machine's processor is 1.6 to 3 times faster than the owner's, so the descent should be about 20 ms there, the city 35.
   *Source: the owner's real-card benchmark of 2026-12-20, built by Claude.*
 
+
+- **The survey ship gets a remodel at the racers' and the Beetle's level of detail, built around boarding the rover.** The rover
+  must either drive under the ship to a belly lift (the ship's ground clearance has to fit the Beetle: 8.3 m long, 4.05 m wide,
+  about 3.6–4.1 m tall at BEETLE_SCALE 1) or drive up a ramp into a bay. Today the ship's clearance is 1.3 m, so neither works.
+  The owner will produce the concept with Gemini and the model with the Blender session; Claude wires it in, with the boarding
+  path (lift or ramp, the drive-on, stowing) and the golden run's stow step using it. *Source: the owner, 2026-12-21.*
