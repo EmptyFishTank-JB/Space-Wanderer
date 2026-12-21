@@ -224,3 +224,6 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **Terrain stage 4 is weather on the ground** (rain and snow, rain on glass, wet surfaces, puddles, flowing rivers, storm seas),
   after stage 3. Blender supplies procedural looks through the converter and designs the sea states; the motion stays live in
   the game. *Source: the owner, 2026-12-22.*
+- **Claude makes the game's music, in place of Codex,** by hand in a score editor (seeing and editing every score, played through
+  the game's own synth), not by a mood generator. Existing Codex scores are kept until Claude's pass reworks them. A ship-sound
+  pass is planned too: principles from favorite games, nothing copied. *Source: the owner, 2026-12-22.*
