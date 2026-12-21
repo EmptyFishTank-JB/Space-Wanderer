@@ -2684,6 +2684,19 @@ lift while driving (`M`). With the ship landed, the rover goes out from the helm
 the role panel's HELM or VEHICLES tab, Enter; it drives itself back up its lift from
 there, and stowed, you're back at the helm.
 
+**Leaving the Beetle behind** (`src/flight/rover-parked.js`; docs/DECISIONS.md). The rover need not be stowed to take off: get up from the
+seat (`X`), step out, walk to the ship's hatch and board, and lift off. It stays exactly where it was left, parked (brake on, its lights off
+after 45 s), for as long as you stay in the system: it is drawn on its world when you fly back, kept in the save (the flight's `rover` craft),
+and boarded again by walking up to its door. A waypoint, **Beetle (parked)**, marks the spot on the system map and the navigation list
+(it follows the rover if it moves, and goes when you drive it or stow it). *Recall the rover* (the role panel, the bay, from the helm) is
+for a Beetle near the ship: it drives itself home only with the ship **landed within 300 m** of it; anywhere else it says the ship must
+land near it. **Jumping out of the system with it parked** asks first: "The Beetle is parked on Luna. It will be left behind. Jump anyway?";
+the same jump button again (within 6 s, so a controller does it too) confirms. The Beetle is then lost for good and the rover bay is
+empty (`roverLost` on the ship's record in the career, so it is saved; an older save has no flag: the rover is aboard): the role panel's
+and the helm's *Deploy the Beetle* say "No rover aboard: buy one at a station or settlement". Every port, station or settlement, has a
+**ROVER** entry in its services: a new Beetle for **6,500 cr** (Enter twice), **bare** (the bare deck, the survey antenna on the roof; kits are
+swapped at the bay as ever), offered only while the bay is empty. `tests/rover-parked.test.mjs` keeps all of it.
+
 **The Beetle is the user's Blender model** (`assets/vehicles/trailglass-beetle/`, the handover `assets/vehicles/TRAILGLASS_BEETLE_HANDOVER.md` is its spec), at its **real size**:
 8.31 m long, 4.05 m wide on its wheels (wider than a city lane), 3.62 m high, the driver's eye in the port seat 2.70 m over the ground. `BEETLE_SCALE` is 1 now
 (`src/flight/beetle-scale.js`) and the craft's origin is where its tires meet the ground (`SPEC.rover.clear` 2 cm). On the card (the RENDERER row's GPU) the rover is the model

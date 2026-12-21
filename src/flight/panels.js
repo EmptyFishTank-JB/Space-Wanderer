@@ -1174,7 +1174,7 @@ function drawBookmarks(ctx, bm, SX = 0, H = H0) {
 
 // ───────── a port's services ─────────
 const PLAN_DAYS = 14; // (as src/flight/finance.js has it)
-export const TABS = ['MISSIONS', 'HAND IN', 'ACTIVE', 'MARKET', 'CARTOGRAPHICS', 'OUTFIT', 'SHIPYARD', 'YOUR SHIPS', 'CREW', 'REFUEL', 'REPAIR', 'PILOT', 'CONCOURSE', 'LAUNCH'];
+export const TABS = ['MISSIONS', 'HAND IN', 'ACTIVE', 'MARKET', 'CARTOGRAPHICS', 'OUTFIT', 'SHIPYARD', 'YOUR SHIPS', 'CREW', 'REFUEL', 'REPAIR', 'ROVER', 'PILOT', 'CONCOURSE', 'LAUNCH'];
 /** Every outfitting option, by slot, as rows. */
 export function outfitRows(profile, mounts = 4) {
   // first, what's yours rather than the ship's: the translator
@@ -1402,6 +1402,20 @@ export function drawServices(ctx, svc, ui) {
     text(ctx, c > 0 ? `REPAIR THE HULL: ${c.toLocaleString('en-US')} CR` : 'THE HULL IS SOUND', X, Y + 22, AMBER);
     text(ctx, 'KNOCKS ON THE STATION AND HARD LANDINGS DAMAGE IT.', X, Y + 40, DIM);
     text(ctx, sep('ENTER REPAIR'), X, Y + 136, AMBER);
+  } else if (tab === 'ROVER') {
+    // the rover bay (src/flight/rover-parked.js): a replacement Beetle, sold when the bay is empty (left behind across a jump)
+    const R = svc.rover || { empty: false, price: 0 };
+    text(ctx, R.empty ? 'THE ROVER BAY IS EMPTY' : R.out ? 'YOUR BEETLE IS OUT ON A WORLD' : 'YOUR BEETLE IS IN ITS BAY', X, Y, R.empty ? RED : GREEN);
+    if (R.empty) {
+      text(ctx, `A NEW TRAILGLASS BEETLE: ${R.price.toLocaleString('en-US')} CR`, X, Y + 12, profile.credits >= R.price ? AMBER : RED);
+      text(ctx, 'SIX WHEELS, THE BARE DECK, THE SURVEY ANTENNA.', X, Y + 28, DIM);
+      text(ctx, 'FIT A REAR KIT AT THE BAY, AS BEFORE.', X, Y + 36, DIM);
+      text(ctx, sep('ENTER BUY IT (AGAIN TO BE SURE)'), X, Y + 136, AMBER);
+    } else {
+      text(ctx, 'A REPLACEMENT IS SOLD ONLY WITH THE BAY EMPTY:', X, Y + 12, DIM);
+      text(ctx, 'THE BEETLE IS LOST WHEN YOU JUMP FROM THE SYSTEM', X, Y + 20, DIM);
+      text(ctx, 'WITH IT STILL PARKED ON A WORLD.', X, Y + 28, DIM);
+    }
   } else if (tab === 'PILOT') {
     const rk = rankOf(profile.earned);
     const lines = [[`RANK: ${rk.name.toUpperCase()}`, WHITE], [rk.next ? `${rk.toNext.toLocaleString('en-US')} CR MORE TO ${rk.next.toUpperCase()}` : 'THE TOP RANK', DIM], [`CREDITS ${Math.round(profile.credits).toLocaleString('en-US')}  EARNED ${Math.round(profile.earned).toLocaleString('en-US')}`, DIM], [`MISSIONS DONE ${profile.done}  FAILED ${profile.failed}`, DIM], [`KILLS ${profile.kills || 0}  NOTORIETY ${profile.notoriety || 0}/10  JUMPS ${profile.jumps || 0}`, (profile.notoriety || 0) > 3 ? RED : DIM], [`BOUNTIES TO CLAIM: ${(profile.vouchers || []).reduce((a, v) => a + v.amount, 0).toLocaleString('en-US')} CR`, DIM], [`CARGO ${(profile.cargo || []).length}/${svc.cargoMax ?? CARGO_MAX}: ${(profile.cargo || []).reduce((a, v) => a + v.value, 0).toLocaleString('en-US')} CR OF SALVAGE`, DIM], [`CREW ${(profile.crew || []).length}  PAID IN SHARES ${Math.round(profile.crewPaid || 0).toLocaleString('en-US')} CR`, DIM], [profile.plan ? `PAYMENT PLAN: ${Math.round(profile.plan.owed).toLocaleString('en-US')} CR OWED ON THE ${profile.plan.name.toUpperCase()}` : 'NO PAYMENT PLAN', profile.plan ? AMBER : DIM], ['', DIM], ['STANDING', GREEN]];

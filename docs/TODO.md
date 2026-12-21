@@ -1351,3 +1351,7 @@ Their buttons are on the Controls screen already where noted; pressing them says
 
 - [ ] Beetle drawn whole (`docs/vehicles/beetle/trim-fix/`): look for sub-pixel shimmer at 1x render scale in motion; if the dynamic wheels (139k triangles posed on the processor each frame) or the 129 MB cockpit upload bite, thin only the moving parts or ask for a thinned copy for the processor renderer (`keepFace(..., true)`).
 - [ ] The hologram's panels (`aft_camera`, `ship`: 0.55 m out) have corners beyond the whole cab glass (0.48 to 0.50 m from the eye at the sides): move them in or onto the dash; `tests/holo-hud.test.mjs` has the glass check off meanwhile (commented).
+
+- [x] The Beetle can be left behind (2026-12-22): parked on its world while you take off, kept in the save, marked "Beetle (parked)", recalled from within 300 m, lost on a confirmed jump, bought again at a port for 6,500 cr (`src/flight/rover-parked.js`, `tests/rover-parked.test.mjs`).
+- [ ] The parked Beetle: no pictures yet of it on a world seen from orbit (a glint at distance), and the golden run has no step that leaves it parked, lifts off, lands and boards it again.
+- [ ] A lost Beetle's gathered samples are lost with it; the replacement's kit choice (a free swap at the bay) could cost something later.

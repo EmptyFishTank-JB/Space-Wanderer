@@ -9,6 +9,7 @@ import { ROVER_UTILITIES } from '../flight/rover-cab.js';
 import { BEETLE_KITS, kitOf as beetleKit, roofOf, nextKit, nextRoof, beetleSpec, gatherStep, unload, takeLeft, putLeft } from '../flight/beetle.js';
 import { aboard } from '../flight/crew.js';
 import { damageFor } from '../flight/career.js';
+import { recallWhy, jumpWarning } from '../flight/rover-parked.js';
 
 export function roverOps(env) {
   const { say, comm, save, now, fmtDist, W, portPoint, cargoMax, shipType, sound } = env;
@@ -118,5 +119,30 @@ export function roverOps(env) {
     return out;
   }
 
-  return { beetleFit, beetleLine, swapBeetle, roverWork, recallShip, recallStep, unloadBeetle, waveScan, SCAN_KM };
+  /**
+   * "Recall the rover" for a Beetle left parked: it drives itself home and up its lift, but only with the ship landed within reach of
+   * it (rover-parked.js recallWhy); else `sayFn` says the ship must land near it. True when it went.
+   */
+  function recallRover(sayFn = say) {
+    const why = recallWhy(env.session, W);
+    if (why) { sayFn(why, 3.5); return false; }
+    env.stow('rover');
+    return true;
+  }
+  /**
+   * The warp jump asked for with the Beetle still parked somewhere in the system: the first press says it will be left behind and
+   * asks again (the same button, within 6 s, so a controller does it too); the second goes. True when the jump may go.
+   */
+  function jumpGate() {
+    const s = env.session, warn = jumpWarning(s);
+    if (!warn) return true;
+    if ((s.jumpAsk || 0) > now()) { s.jumpAsk = 0; return true; }
+    s.jumpAsk = now() + 6;
+    say(warn, 6);
+    comm('Ship', `${warn} Press the jump again to leave it, or carry on.`);
+    sound.play('beep', { k: 0.5 });
+    return false;
+  }
+
+  return { beetleFit, beetleLine, swapBeetle, roverWork, recallShip, recallStep, unloadBeetle, waveScan, recallRover, jumpGate, SCAN_KM };
 }

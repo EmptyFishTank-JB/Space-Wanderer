@@ -291,3 +291,4 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   - Terrain-version pins only need the current system.
 
   *Source: the owner, 2026-12-22.*
+  - Built (Claude, 2026-12-22): `src/flight/rover-parked.js`. The parked rover is a waypoint, "Beetle (parked)"; *Recall the rover* works only with the ship landed within 300 m of it; the jump asks "The Beetle is parked on <body>. It will be left behind. Jump anyway?" (the jump button again within 6 s confirms); a confirmed jump sets `roverLost` on the ship's record in the career (an older save has none: rover aboard) and the deploy says "No rover aboard: buy one at a station or settlement". A station's or settlement's services have a ROVER entry: a new Beetle for 6,500 cr (under a Linnet at 9,000, over the insurer's 5,000 rebuy), **bare** (bare deck, survey antenna; kits are free to swap at the bay), sold only with the bay empty.
