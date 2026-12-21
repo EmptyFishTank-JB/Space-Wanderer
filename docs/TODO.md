@@ -6,6 +6,25 @@ Items tagged *(done, untested)* are built and waiting for you to try; once tried
 open with what's wrong).
 
 ## Next up
+- **Cockpit HUD styles per ship (owner, 2026-12-22):** if the Beetle's hologram dash works, use it as one of several cockpit HUD designs. Some ships get physical panel readouts (screens in the dash), others hologram panels, others their own designs. Each ship type declares its style and its blocks' placement, from the same HUD data, so the content is shared and only the presentation differs.
+- **Visual target: Alien Isolation's fidelity, at our pixel resolution (owner, 2026-12-22).** Taking principles only:
+  - heavy local lighting with real shadows;
+  - volumetric haze and light shafts;
+  - steam, smoke and dust particles;
+  - flickering and failing lights;
+  - CRT-style screens with scanlines and bloom;
+  - film grain and chromatic aberration (already in);
+  - lens flares and bloom on lights;
+  - industrial retro-futurist detail in interiors;
+  - filmic tone mapping.
+
+  The lighting track is the backbone. Next steps after it:
+  - volumetric fog and lights per room;
+  - shadowed local lights;
+  - screen-space AO;
+  - particle steam and dust;
+  - CRT screen material for in-world displays;
+  - a render scale of 2x so detail reads.
 - **Music: Claude writes and maintains the game's scores, in place of Codex (owner, 2026-12-22).** Not a mood-and-instrument generator that turns out similar pieces. Instead, a score editor where the owner and Claude see the music and keep working on each score by hand:
   - *The tool (dev page):* every score in the game in one list (today's `src/audio/*-score.js`, `improved/*-v2.js`, the arrangements, `dev/scores.json`, `data/score-presets.json`). Each score is shown as a piano roll or tracker per voice: notes, chords, drums, sections and loops, tempo and key, the instruments with their synth settings. It plays through the game's own synth (`src/audio/synth.js`, `mix.js`) with play/loop/solo/mute per voice. Notes and sections can be edited by hand. It saves back to one readable score format the game loads, diff-friendly so changes can be reviewed and committed.
   - *Moods and stems:* scores keep the music director's situations (exploring, combat, stations, mining, planets, giants, and so on) and their intensity layers. The tool can preview the transitions between them.

@@ -232,3 +232,6 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   one plain bollard (a 11 cm post, 0.95 m, with a 20 cm ball) on the centerline instead, the seat moved onto the centerline 2.9 m back
   from the forward wall, and no mullions in the canopy glass (the outer frame stays). Shipyard ships' cockpits are untouched.
   *Source: the owner, 2026-12-22.*
+- **Visual target: Alien Isolation-level atmosphere and fidelity, kept pixelated at 2x render scale.** The lighting track leads;
+  volumetrics, shadowed local lights, particles and CRT-style screens follow. Cockpit HUDs vary per ship (panels, holograms,
+  other designs) from shared HUD data. *Source: the owner, 2026-12-22.*
