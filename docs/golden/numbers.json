@@ -1,0 +1,1048 @@
+{
+ "runs": [
+  {
+   "renderer": "gpu",
+   "viewport": "640x360",
+   "machine": "Intel(R) Xeon(R) Processor @ 2.30GHz x4, linux (headless Chromium, SwiftShader)",
+   "when": "2026-12-21",
+   "world": "Earth",
+   "steps": [
+    {
+     "id": "supercruise",
+     "title": "In supercruise toward the world",
+     "status": "pass",
+     "note": null,
+     "wallS": 4.7,
+     "frames": {
+      "n": 108,
+      "mean": 43.05,
+      "median": 33.4,
+      "p95": 66.7,
+      "worst": 283.3,
+      "over16": 96,
+      "over33": 75,
+      "fps": 23.23
+     },
+     "checks": [
+      {
+       "name": "a flat dry sunlit landing site found",
+       "ok": true,
+       "value": "22.918, 88.500",
+       "expect": "found"
+      },
+      {
+       "name": "the ship is the survey ship",
+       "ok": true,
+       "value": "survey",
+       "expect": "survey"
+      },
+      {
+       "name": "mode is supercruise",
+       "ok": true,
+       "value": "super",
+       "expect": "super"
+      },
+      {
+       "name": "the landing mark is the target",
+       "ok": true,
+       "value": "wp:1",
+       "expect": "wp:1"
+      },
+      {
+       "name": "speed builds (km/s)",
+       "ok": true,
+       "value": 5614.64,
+       "expect": "> 1000"
+      },
+      {
+       "name": "the world gets closer (km)",
+       "ok": true,
+       "value": "29887 -> 22802",
+       "expect": "falls"
+      }
+     ],
+     "shot": "gpu/01-supercruise.png"
+    },
+    {
+     "id": "drop",
+     "title": "Drop out of supercruise into the glide",
+     "status": "pass",
+     "note": null,
+     "wallS": 96.5,
+     "frames": {
+      "n": 1916,
+      "mean": 50.26,
+      "median": 33.4,
+      "p95": 100,
+      "worst": 9466.3,
+      "over16": 1761,
+      "over33": 1515,
+      "fps": 19.9
+     },
+     "checks": [
+      {
+       "name": "the glide began by itself",
+       "ok": true,
+       "value": true,
+       "expect": true
+      },
+      {
+       "name": "the glide ended in normal flight",
+       "ok": true,
+       "value": "normal",
+       "expect": "normal"
+      },
+      {
+       "name": "within 8 km of the mark (m)",
+       "ok": true,
+       "value": 7076.58,
+       "expect": "< 8000"
+      },
+      {
+       "name": "supercruise speed gone",
+       "ok": true,
+       "value": 0,
+       "expect": 0
+      }
+     ],
+     "shot": "gpu/02-drop.png"
+    },
+    {
+     "id": "descend",
+     "title": "Descend through the air, gear down",
+     "status": "pass",
+     "note": null,
+     "wallS": 51.1,
+     "frames": {
+      "n": 319,
+      "mean": 159.08,
+      "median": 150,
+      "p95": 216.6,
+      "worst": 383.3,
+      "over16": 319,
+      "over33": 319,
+      "fps": 6.29
+     },
+     "checks": [
+      {
+       "name": "landing gear down",
+       "ok": true,
+       "value": true,
+       "expect": true
+      },
+      {
+       "name": "height over the ground under 60 m (m)",
+       "ok": true,
+       "value": 58.1,
+       "expect": "< 60"
+      },
+      {
+       "name": "vertical speed under the touchdown limit (m/s)",
+       "ok": true,
+       "value": -4,
+       "expect": "> -7"
+      }
+     ],
+     "shot": "gpu/03-descend.png"
+    },
+    {
+     "id": "land",
+     "title": "Set down on the surface",
+     "status": "pass",
+     "note": null,
+     "wallS": 8.8,
+     "frames": {
+      "n": 54,
+      "mean": 155.86,
+      "median": 150,
+      "p95": 200,
+      "worst": 200.1,
+      "over16": 54,
+      "over33": 54,
+      "fps": 6.42
+     },
+     "checks": [
+      {
+       "name": "mode is landed",
+       "ok": true,
+       "value": "landed",
+       "expect": "landed"
+      },
+      {
+       "name": "on the ground (m)",
+       "ok": true,
+       "value": 9.34,
+       "expect": "< 12"
+      },
+      {
+       "name": "not moving (m/s)",
+       "ok": true,
+       "value": 0,
+       "expect": "< 0.5"
+      },
+      {
+       "name": "dry ground under the ship",
+       "ok": true,
+       "value": true,
+       "expect": true
+      },
+      {
+       "name": "landed this far from the mark (m), for the record",
+       "ok": true,
+       "value": 6473,
+       "expect": ""
+      },
+      {
+       "name": "landed at this height over the sea (km), tilt of the hull from the ground (deg), for the record",
+       "ok": true,
+       "value": "1.58 km, 8.5 deg",
+       "expect": ""
+      }
+     ],
+     "shot": "gpu/04-land.png"
+    },
+    {
+     "id": "module",
+     "title": "Fit a module on the Beetle (the helm's role panel)",
+     "status": "pass",
+     "note": null,
+     "wallS": 5.8,
+     "frames": {
+      "n": 37,
+      "mean": 146.39,
+      "median": 133.3,
+      "p95": 216.8,
+      "worst": 233.3,
+      "over16": 37,
+      "over33": 37,
+      "fps": 6.83
+     },
+     "checks": [
+      {
+       "name": "the role panel lists the rear kit and the roof kit",
+       "ok": true,
+       "value": ",roverOut,roverKit,roverRoof",
+       "expect": "roverKit, roverRoof"
+      },
+      {
+       "name": "the rear kit is the cargo pallet",
+       "ok": true,
+       "value": "cargo",
+       "expect": "cargo"
+      },
+      {
+       "name": "the roof kit is the survey antenna",
+       "ok": true,
+       "value": "survey",
+       "expect": "survey"
+      }
+     ],
+     "shot": "gpu/05-module.png"
+    },
+    {
+     "id": "deploy",
+     "title": "Deploy the Trailglass Beetle",
+     "status": "pass",
+     "note": null,
+     "wallS": 4.5,
+     "frames": {
+      "n": 18,
+      "mean": 233.33,
+      "median": 166.7,
+      "p95": 1266.6,
+      "worst": 1266.6,
+      "over16": 18,
+      "over33": 18,
+      "fps": 4.29
+     },
+     "checks": [
+      {
+       "name": "the role panel offers the Beetle",
+       "ok": true,
+       "value": 1,
+       "expect": ">= 0"
+      },
+      {
+       "name": "a rover craft exists and is the one flown",
+       "ok": true,
+       "value": "true rover",
+       "expect": "rover"
+      },
+      {
+       "name": "on the ground within 60 m of the ship (m)",
+       "ok": true,
+       "value": "19 m, 0.0 m up",
+       "expect": "< 60"
+      },
+      {
+       "name": "it carries the module fitted",
+       "ok": true,
+       "value": "cargo/survey",
+       "expect": "cargo/survey"
+      }
+     ],
+     "shot": "gpu/06-deploy.png"
+    },
+    {
+     "id": "survey",
+     "title": "Survey module work (slot)",
+     "status": "skipped",
+     "note": "Skipped: the survey module is still being built by the owner. When it lands, add the step body in tools/golden-run.mjs (STEP_BODIES.survey) and delete `skip` here.",
+     "wallS": 0,
+     "frames": null,
+     "checks": [],
+     "shot": null
+    },
+    {
+     "id": "mark",
+     "title": "Mark a spot on the planet map",
+     "status": "pass",
+     "note": null,
+     "wallS": 16,
+     "frames": {
+      "n": 76,
+      "mean": 206.35,
+      "median": 200,
+      "p95": 266.7,
+      "worst": 350,
+      "over16": 76,
+      "over33": 76,
+      "fps": 4.85
+     },
+     "checks": [
+      {
+       "name": "a dry flat spot found for the mark",
+       "ok": true,
+       "value": "500 m at 90 deg",
+       "expect": "found"
+      },
+      {
+       "name": "the map opens",
+       "ok": true,
+       "value": true,
+       "expect": true
+      },
+      {
+       "name": "the map is on the world",
+       "ok": true,
+       "value": true,
+       "expect": true
+      },
+      {
+       "name": "the waypoint entry opens",
+       "ok": true,
+       "value": true,
+       "expect": true
+      },
+      {
+       "name": "a waypoint was made on the world",
+       "ok": true,
+       "value": "MARK 2",
+       "expect": "a mark"
+      },
+      {
+       "name": "it is 300 to 900 m from the Beetle (m)",
+       "ok": true,
+       "value": 496.63,
+       "expect": "300-900"
+      },
+      {
+       "name": "it is the target",
+       "ok": true,
+       "value": "wp:2",
+       "expect": "wp:2"
+      }
+     ],
+     "shot": "gpu/08-mark.png"
+    },
+    {
+     "id": "drive-out",
+     "title": "Drive the Beetle to the mark",
+     "status": "pass",
+     "note": null,
+     "wallS": 90,
+     "frames": {
+      "n": 415,
+      "mean": 215.85,
+      "median": 200.1,
+      "p95": 299.9,
+      "worst": 683.2,
+      "over16": 415,
+      "over33": 415,
+      "fps": 4.63
+     },
+     "checks": [
+      {
+       "name": "the Beetle is within 12 m of the mark (m)",
+       "ok": true,
+       "value": 10.65,
+       "expect": "< 12"
+      },
+      {
+       "name": "it drove on its wheels (m covered)",
+       "ok": true,
+       "value": 486.19,
+       "expect": "> 150"
+      },
+      {
+       "name": "detours round what stopped it (boulders stop the Beetle), for the record",
+       "ok": true,
+       "value": 0,
+       "expect": ""
+      }
+     ],
+     "shot": "gpu/09-drive-out.png"
+    },
+    {
+     "id": "drive-back",
+     "title": "Drive back to the ship",
+     "status": "pass",
+     "note": null,
+     "wallS": 101.8,
+     "frames": {
+      "n": 454,
+      "mean": 223.23,
+      "median": 216.7,
+      "p95": 300,
+      "worst": 633.3,
+      "over16": 454,
+      "over33": 454,
+      "fps": 4.48
+     },
+     "checks": [
+      {
+       "name": "the Beetle is within 14 m of where the lift set it down (m)",
+       "ok": true,
+       "value": 10.93,
+       "expect": "< 14"
+      }
+     ],
+     "shot": "gpu/10-drive-back.png"
+    },
+    {
+     "id": "stow",
+     "title": "Stow the Beetle (B)",
+     "status": "pass",
+     "note": null,
+     "wallS": 2.6,
+     "frames": {
+      "n": 12,
+      "mean": 181.93,
+      "median": 183.3,
+      "p95": 233.3,
+      "worst": 233.3,
+      "over16": 12,
+      "over33": 12,
+      "fps": 5.5
+     },
+     "checks": [
+      {
+       "name": "the Beetle is out before the stow",
+       "ok": true,
+       "value": "true rover",
+       "expect": "out"
+      },
+      {
+       "name": "no rover out",
+       "ok": true,
+       "value": false,
+       "expect": false
+      },
+      {
+       "name": "the helm is flown again",
+       "ok": true,
+       "value": "ship",
+       "expect": "ship"
+      },
+      {
+       "name": "the ship is still landed",
+       "ok": true,
+       "value": "landed",
+       "expect": "landed"
+      }
+     ],
+     "shot": "gpu/11-stow.png"
+    },
+    {
+     "id": "liftoff",
+     "title": "Lift off, climb out and into supercruise",
+     "status": "pass",
+     "note": null,
+     "wallS": 83,
+     "frames": {
+      "n": 1301,
+      "mean": 63.6,
+      "median": 50,
+      "p95": 150,
+      "worst": 450.1,
+      "over16": 1301,
+      "over33": 1155,
+      "fps": 15.72
+     },
+     "checks": [
+      {
+       "name": "landed before the lift-off",
+       "ok": true,
+       "value": "landed",
+       "expect": "landed"
+      },
+      {
+       "name": "mode is normal and clear of the ground (lifted off)",
+       "ok": true,
+       "value": true,
+       "expect": true
+      },
+      {
+       "name": "lift-off key presses it took (informational: more than 1 is a missed key)",
+       "ok": true,
+       "value": 2,
+       "expect": 1
+      },
+      {
+       "name": "the climb passes the supercruise ceiling (km)",
+       "ok": true,
+       "value": "13.0 > 11.0",
+       "expect": "> ceiling"
+      },
+      {
+       "name": "supercruise engages above the ceiling (clear of the air)",
+       "ok": true,
+       "value": "super",
+       "expect": "super"
+      },
+      {
+       "name": "flying free of the ground (km)",
+       "ok": true,
+       "value": 14.23,
+       "expect": "> ceiling"
+      }
+     ],
+     "shot": "gpu/12-liftoff.png"
+    }
+   ],
+   "pageErrors": []
+  },
+  {
+   "renderer": "software",
+   "viewport": "640x360",
+   "machine": "Intel(R) Xeon(R) Processor @ 2.30GHz x4, linux (headless Chromium, SwiftShader)",
+   "when": "2026-12-21",
+   "world": "Earth",
+   "steps": [
+    {
+     "id": "supercruise",
+     "title": "In supercruise toward the world",
+     "status": "pass",
+     "note": null,
+     "wallS": 4.3,
+     "frames": {
+      "n": 129,
+      "mean": 33.07,
+      "median": 33.3,
+      "p95": 50.1,
+      "worst": 216.6,
+      "over16": 96,
+      "over33": 60,
+      "fps": 30.24
+     },
+     "checks": [
+      {
+       "name": "a flat dry sunlit landing site found",
+       "ok": true,
+       "value": "22.918, 88.500",
+       "expect": "found"
+      },
+      {
+       "name": "the ship is the survey ship",
+       "ok": true,
+       "value": "survey",
+       "expect": "survey"
+      },
+      {
+       "name": "mode is supercruise",
+       "ok": true,
+       "value": "super",
+       "expect": "super"
+      },
+      {
+       "name": "the landing mark is the target",
+       "ok": true,
+       "value": "wp:1",
+       "expect": "wp:1"
+      },
+      {
+       "name": "speed builds (km/s)",
+       "ok": true,
+       "value": 5686.37,
+       "expect": "> 1000"
+      },
+      {
+       "name": "the world gets closer (km)",
+       "ok": true,
+       "value": "29838 -> 22606",
+       "expect": "falls"
+      }
+     ],
+     "shot": "software/01-supercruise.png"
+    },
+    {
+     "id": "drop",
+     "title": "Drop out of supercruise into the glide",
+     "status": "pass",
+     "note": null,
+     "wallS": 83.9,
+     "frames": {
+      "n": 2252,
+      "mean": 37.21,
+      "median": 33.3,
+      "p95": 66.7,
+      "worst": 266.7,
+      "over16": 1900,
+      "over33": 1485,
+      "fps": 26.87
+     },
+     "checks": [
+      {
+       "name": "the glide began by itself",
+       "ok": true,
+       "value": true,
+       "expect": true
+      },
+      {
+       "name": "the glide ended in normal flight",
+       "ok": true,
+       "value": "normal",
+       "expect": "normal"
+      },
+      {
+       "name": "within 8 km of the mark (m)",
+       "ok": true,
+       "value": 7119.96,
+       "expect": "< 8000"
+      },
+      {
+       "name": "supercruise speed gone",
+       "ok": true,
+       "value": 0,
+       "expect": 0
+      }
+     ],
+     "shot": "software/02-drop.png"
+    },
+    {
+     "id": "descend",
+     "title": "Descend through the air, gear down",
+     "status": "pass",
+     "note": null,
+     "wallS": 32.8,
+     "frames": {
+      "n": 1189,
+      "mean": 27.56,
+      "median": 33.3,
+      "p95": 33.5,
+      "worst": 250,
+      "over16": 777,
+      "over33": 587,
+      "fps": 36.29
+     },
+     "checks": [
+      {
+       "name": "landing gear down",
+       "ok": true,
+       "value": true,
+       "expect": true
+      },
+      {
+       "name": "height over the ground under 60 m (m)",
+       "ok": true,
+       "value": 59.35,
+       "expect": "< 60"
+      },
+      {
+       "name": "vertical speed under the touchdown limit (m/s)",
+       "ok": true,
+       "value": -4,
+       "expect": "> -7"
+      }
+     ],
+     "shot": "software/03-descend.png"
+    },
+    {
+     "id": "land",
+     "title": "Set down on the surface",
+     "status": "pass",
+     "note": null,
+     "wallS": 8.1,
+     "frames": {
+      "n": 240,
+      "mean": 33.4,
+      "median": 33.3,
+      "p95": 50,
+      "worst": 66.6,
+      "over16": 214,
+      "over33": 149,
+      "fps": 29.94
+     },
+     "checks": [
+      {
+       "name": "mode is landed",
+       "ok": true,
+       "value": "landed",
+       "expect": "landed"
+      },
+      {
+       "name": "on the ground (m)",
+       "ok": true,
+       "value": 9.38,
+       "expect": "< 12"
+      },
+      {
+       "name": "not moving (m/s)",
+       "ok": true,
+       "value": 0,
+       "expect": "< 0.5"
+      },
+      {
+       "name": "dry ground under the ship",
+       "ok": true,
+       "value": true,
+       "expect": true
+      },
+      {
+       "name": "landed this far from the mark (m), for the record",
+       "ok": true,
+       "value": 6551,
+       "expect": ""
+      },
+      {
+       "name": "landed at this height over the sea (km), tilt of the hull from the ground (deg), for the record",
+       "ok": true,
+       "value": "1.59 km, 7.5 deg",
+       "expect": ""
+      }
+     ],
+     "shot": "software/04-land.png"
+    },
+    {
+     "id": "module",
+     "title": "Fit a module on the Beetle (the helm's role panel)",
+     "status": "pass",
+     "note": null,
+     "wallS": 2.3,
+     "frames": {
+      "n": 54,
+      "mean": 41.97,
+      "median": 33.3,
+      "p95": 66.7,
+      "worst": 250,
+      "over16": 53,
+      "over33": 36,
+      "fps": 23.82
+     },
+     "checks": [
+      {
+       "name": "the role panel lists the rear kit and the roof kit",
+       "ok": true,
+       "value": ",roverOut,roverKit,roverRoof",
+       "expect": "roverKit, roverRoof"
+      },
+      {
+       "name": "the rear kit is the cargo pallet",
+       "ok": true,
+       "value": "cargo",
+       "expect": "cargo"
+      },
+      {
+       "name": "the roof kit is the survey antenna",
+       "ok": true,
+       "value": "survey",
+       "expect": "survey"
+      }
+     ],
+     "shot": "software/05-module.png"
+    },
+    {
+     "id": "deploy",
+     "title": "Deploy the Trailglass Beetle",
+     "status": "pass",
+     "note": null,
+     "wallS": 2.4,
+     "frames": {
+      "n": 39,
+      "mean": 59.83,
+      "median": 50,
+      "p95": 100,
+      "worst": 250,
+      "over16": 39,
+      "over33": 36,
+      "fps": 16.71
+     },
+     "checks": [
+      {
+       "name": "the role panel offers the Beetle",
+       "ok": true,
+       "value": 1,
+       "expect": ">= 0"
+      },
+      {
+       "name": "a rover craft exists and is the one flown",
+       "ok": true,
+       "value": "true rover",
+       "expect": "rover"
+      },
+      {
+       "name": "on the ground within 60 m of the ship (m)",
+       "ok": true,
+       "value": "19 m, 0.0 m up",
+       "expect": "< 60"
+      },
+      {
+       "name": "it carries the module fitted",
+       "ok": true,
+       "value": "cargo/survey",
+       "expect": "cargo/survey"
+      }
+     ],
+     "shot": "software/06-deploy.png"
+    },
+    {
+     "id": "survey",
+     "title": "Survey module work (slot)",
+     "status": "skipped",
+     "note": "Skipped: the survey module is still being built by the owner. When it lands, add the step body in tools/golden-run.mjs (STEP_BODIES.survey) and delete `skip` here.",
+     "wallS": 0,
+     "frames": null,
+     "checks": [],
+     "shot": null
+    },
+    {
+     "id": "mark",
+     "title": "Mark a spot on the planet map",
+     "status": "pass",
+     "note": null,
+     "wallS": 6.9,
+     "frames": {
+      "n": 121,
+      "mean": 56.61,
+      "median": 50,
+      "p95": 100,
+      "worst": 116.7,
+      "over16": 120,
+      "over33": 106,
+      "fps": 17.67
+     },
+     "checks": [
+      {
+       "name": "a dry flat spot found for the mark",
+       "ok": true,
+       "value": "500 m at 90 deg",
+       "expect": "found"
+      },
+      {
+       "name": "the map opens",
+       "ok": true,
+       "value": true,
+       "expect": true
+      },
+      {
+       "name": "the map is on the world",
+       "ok": true,
+       "value": true,
+       "expect": true
+      },
+      {
+       "name": "the waypoint entry opens",
+       "ok": true,
+       "value": true,
+       "expect": true
+      },
+      {
+       "name": "a waypoint was made on the world",
+       "ok": true,
+       "value": "MARK 2",
+       "expect": "a mark"
+      },
+      {
+       "name": "it is 300 to 900 m from the Beetle (m)",
+       "ok": true,
+       "value": 502.65,
+       "expect": "300-900"
+      },
+      {
+       "name": "it is the target",
+       "ok": true,
+       "value": "wp:2",
+       "expect": "wp:2"
+      }
+     ],
+     "shot": "software/08-mark.png"
+    },
+    {
+     "id": "drive-out",
+     "title": "Drive the Beetle to the mark",
+     "status": "pass",
+     "note": null,
+     "wallS": 42.2,
+     "frames": {
+      "n": 905,
+      "mean": 46.54,
+      "median": 49.9,
+      "p95": 83.3,
+      "worst": 266.5,
+      "over16": 874,
+      "over33": 716,
+      "fps": 21.49
+     },
+     "checks": [
+      {
+       "name": "the Beetle is within 12 m of the mark (m)",
+       "ok": true,
+       "value": 10.31,
+       "expect": "< 12"
+      },
+      {
+       "name": "it drove on its wheels (m covered)",
+       "ok": true,
+       "value": 492.42,
+       "expect": "> 150"
+      },
+      {
+       "name": "detours round what stopped it (boulders stop the Beetle), for the record",
+       "ok": true,
+       "value": 0,
+       "expect": ""
+      }
+     ],
+     "shot": "software/09-drive-out.png"
+    },
+    {
+     "id": "drive-back",
+     "title": "Drive back to the ship",
+     "status": "pass",
+     "note": null,
+     "wallS": 68.5,
+     "frames": {
+      "n": 1669,
+      "mean": 40.95,
+      "median": 33.4,
+      "p95": 66.7,
+      "worst": 216.7,
+      "over16": 1562,
+      "over33": 1138,
+      "fps": 24.42
+     },
+     "checks": [
+      {
+       "name": "the Beetle is within 14 m of where the lift set it down (m)",
+       "ok": true,
+       "value": 9.4,
+       "expect": "< 14"
+      }
+     ],
+     "shot": "software/10-drive-back.png"
+    },
+    {
+     "id": "stow",
+     "title": "Stow the Beetle (B)",
+     "status": "pass",
+     "note": null,
+     "wallS": 1.8,
+     "frames": {
+      "n": 41,
+      "mean": 41.46,
+      "median": 33.4,
+      "p95": 50.1,
+      "worst": 66.7,
+      "over16": 41,
+      "over33": 27,
+      "fps": 24.12
+     },
+     "checks": [
+      {
+       "name": "the Beetle is out before the stow",
+       "ok": true,
+       "value": "true rover",
+       "expect": "out"
+      },
+      {
+       "name": "no rover out",
+       "ok": true,
+       "value": false,
+       "expect": false
+      },
+      {
+       "name": "the helm is flown again",
+       "ok": true,
+       "value": "ship",
+       "expect": "ship"
+      },
+      {
+       "name": "the ship is still landed",
+       "ok": true,
+       "value": "landed",
+       "expect": "landed"
+      }
+     ],
+     "shot": "software/11-stow.png"
+    },
+    {
+     "id": "liftoff",
+     "title": "Lift off, climb out and into supercruise",
+     "status": "pass",
+     "note": null,
+     "wallS": 68.8,
+     "frames": {
+      "n": 3131,
+      "mean": 21.96,
+      "median": 16.7,
+      "p95": 33.4,
+      "worst": 233.3,
+      "over16": 2012,
+      "over33": 481,
+      "fps": 45.53
+     },
+     "checks": [
+      {
+       "name": "landed before the lift-off",
+       "ok": true,
+       "value": "landed",
+       "expect": "landed"
+      },
+      {
+       "name": "mode is normal and clear of the ground (lifted off)",
+       "ok": true,
+       "value": true,
+       "expect": true
+      },
+      {
+       "name": "lift-off key presses it took (informational: more than 1 is a missed key)",
+       "ok": true,
+       "value": 1,
+       "expect": 1
+      },
+      {
+       "name": "the climb passes the supercruise ceiling (km)",
+       "ok": true,
+       "value": "13.0 > 11.0",
+       "expect": "> ceiling"
+      },
+      {
+       "name": "supercruise engages above the ceiling (clear of the air)",
+       "ok": true,
+       "value": "super",
+       "expect": "super"
+      },
+      {
+       "name": "flying free of the ground (km)",
+       "ok": true,
+       "value": 13.76,
+       "expect": "> ceiling"
+      }
+     ],
+     "shot": "software/12-liftoff.png"
+    }
+   ],
+   "pageErrors": []
+  }
+ ]
+}

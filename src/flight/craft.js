@@ -240,6 +240,7 @@ export function dropAltitude(b) {
  */
 export function flyStep(scene, c, input, dt) {
   if (c.msgT > 0) c.msgT -= dt;
+  if (c.liftOffT > 0) c.liftOffT -= dt; // (the lift-off's grace: see the launch below and groundContact)
   c.shake = Math.max(0, c.shake - dt);
   c.flash = Math.max(0, c.flash - dt);
   if (c.kind === 'rover') return drive(scene, c, input, dt);
@@ -320,7 +321,7 @@ export function flyStep(scene, c, input, dt) {
     else return;
   }
   if (c.mode === 'landed') {
-    if (input.launch) { c.mode = 'normal'; c.v = v3.mul(c.u, 0.01); if (c.atBase) { c.atBase = null; c.dockBase = null; } c.atSpire = null; c.dockSpire = null; c.spireId = null; c.tubeT = 0; say(c, 'Lifting off', 1.5); }
+    if (input.launch) { c.mode = 'normal'; c.liftOffT = 1; /* (a second of grace: resting on a slope the hull's feet are a little under the ground's mean height, and the same step's ground contact set it down again, so SHIFT+L did nothing unless the up thruster was held: found by the golden run) */ c.v = v3.mul(c.u, 0.01); if (c.atBase) { c.atBase = null; c.dockBase = null; } c.atSpire = null; c.dockSpire = null; c.spireId = null; c.tubeT = 0; say(c, 'Lifting off', 1.5); }
     else {
       // down on an aerostat's pad: the air round you still read (pressure, wind), the ship held where it stands
       const lb = c.fr.kind === 'spin' && scene.byId[c.fr.id];
@@ -1052,6 +1053,7 @@ function groundContact(scene, c, input, dt) {
     return;
   }
   c.p = v3.mul(n, body.R + h + c.spec.clear);
+  if (c.liftOffT > 0) return; // (just lifted off: pushed up to the ground's height, not set down again)
   const st = c.gear && c.kind !== 'rover' ? settleOn(body, c, hAt) : null;
   if (st && !st.ok && -vr < 0.007) {
     // too steep for its gear: no settling here; it slides off down the slope

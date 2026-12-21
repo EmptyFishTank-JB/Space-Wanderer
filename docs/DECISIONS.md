@@ -19,6 +19,12 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 
 ## 2026-12-21
 
+- **The golden end-to-end run is built** (it follows the 2026-12-20 entry "A golden end-to-end run"; the Beetle is in, the survey module is not, so that step is a
+  skipped slot). `node tools/golden-run.mjs --shots [--renderer gpu|software] [--step name]` plays supercruise to Earth, the drop and glide, a descent and landing, a module
+  fitted and the Beetle deployed, a spot marked on the planet map and driven to, back and stowed (`B`), and a lift-off, through the real keys and controls; it asserts on game
+  state and records each step's frame times and a screenshot. Report, how to run it and this machine's numbers: `docs/golden/`; fast checks: `tests/golden-steps.test.mjs`.
+  It found a real bug, fixed: SHIFT+L did nothing on a slope unless the up thruster was held (`craft.js`, a second's grace after a launch; `tests/launch-slope.test.mjs`).
+  *Source: Claude, on the owner's request.*
 - **Engine: stay with the current one** (JavaScript, WebGL2, in Electron), not Unreal. A move would mean rewriting every system,
   and Unreal's binary assets can't be built, run or tested from here. The path forward is to finish the GPU paths, fix the processor
   hotspots, then move the heaviest systems to WebGPU in place if needed. Godot or Bevy would be the fallbacks to consider, only if the
