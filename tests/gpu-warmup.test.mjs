@@ -26,7 +26,7 @@ const { gpuDecide, onWarm, gpuWarmState, takeGpuNotice, gpuFrameTook, resetGpuFo
 const reset = () => { resetGpuForTest(); made.length = 0; takeGpuNotice(); setWarmLimitsForTest(150000, 45000); };
 const log = [];
 // the warmers of this test (the only ones registered: nothing else imports a drawer here)
-onWarm(() => { log.push('plain'); }, 'plain');
+onWarm(() => { log.push('plain'); }, 'plain', { core: true }); // (core: the warm-up now degrades a pass at a time; a core warmer's overrun or throw is still the GPU's end, which these watchdog tests are about: tests/gpu-warm-skip.test.mjs has the per-pass ones)
 onWarm(function* gen() { log.push('gen1'); yield; log.push('gen2'); yield; log.push('gen3'); }, 'gen');
 onWarm(() => { log.push('last'); }, 'last');
 
@@ -133,7 +133,7 @@ test('a warmer that throws leaves the processor drawing (reason shader), as befo
   withRealCard(() => {
     reset();
     const bad = () => { throw new Error('would not build'); };
-    onWarm(bad, 'bad');
+    onWarm(bad, 'bad', { core: true }); // (core: see the top of this file; a non-core throw is only that pass left on the processor)
     try {
       const warn = console.warn; console.warn = () => {};
       let d = gpuDecide('gpu', '', true), guard = 0;

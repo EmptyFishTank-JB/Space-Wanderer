@@ -6,7 +6,7 @@
 //
 // Made on the card context.js keeps, afresh each time the card comes back after a loss; built and tried while you choose the GPU (onWarm). A card whose compiler won't build it, with no
 // float render targets, or whose limits are too small, only loses the near ground.
-import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuAerialWanted } from '../render/gpu/context.js';
+import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuAerialWanted, gpuFeatureOn } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { GROUND_VS, GROUND_FS, groundVS, groundFS, ROCK_VS, ROCK_FS, PLANT_VS, FLAT_FS } from './gpu-ground-glsl.js';
 import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
@@ -287,7 +287,7 @@ export function gpuGround() {
   if (stand !== undefined) return stand;
   if (!gpuMade()) return null;
   const dev = gpuDevice();
-  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation) return null;
+  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation || !gpuFeatureOn('ground')) return null;
   if (!current || current.gen !== dev.generation) {
     try { current = new GpuGround(dev); } catch (e) { current = null; brokeGen = dev.generation; console.warn('The near ground shader would not build here: the processor draws the ground.', e); return null; }
   }
@@ -300,5 +300,5 @@ export const groundBroken = (generation) => brokeGen === generation;
 
 // built and tried as the GPU is first chosen on a card (context.js gpuDecide), apart from the others': one that won't build here is only the near ground lost (the processor draws it)
 onWarm((dev) => {
-  try { const g = new GpuGround(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The near ground shader would not build here: the processor draws the ground.', e); }
-});
+  try { const g = new GpuGround(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The near ground shader would not build here: the processor draws the ground.', e); throw e; }
+}, 'ground', { heavy: true }); // (heavy: left on the processor, not kept, when the warm-up's whole time is used up before its turn)

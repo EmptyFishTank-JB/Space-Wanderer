@@ -8,7 +8,7 @@
 //
 // Made on the card context.js keeps (made only once the GPU is chosen), afresh each time the card comes back after a loss;
 // built and tried while you're on the GRAPHICS screen choosing it (onWarm), not in the middle of a flight.
-import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk } from '../render/gpu/context.js';
+import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { diag, diagEvent } from '../render/gpu/diagnostics.js';
@@ -302,7 +302,7 @@ export function gpuModels() {
   if (stand !== undefined) return stand;
   if (!gpuMade()) return null;
   const dev = gpuDevice();
-  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation) return null;
+  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation || !gpuFeatureOn('models')) return null;
   if (!current || current.gen !== dev.generation) {
     try { current = new GpuModels(dev); } catch (e) { current = null; brokeGen = dev.generation; console.warn('The models\' shader would not build here: the processor draws the models.', e); return null; }
   }
@@ -318,7 +318,7 @@ export const modelsBroken = (generation) => brokeGen === generation;
  * build here, or a card that gives back the wrong pixel, is only the models lost (the processor draws them), never the GPU.
  */
 export function warmModels(dev) {
-  try { const g = new GpuModels(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The models\' shader would not build here: the processor draws the models.', e); }
+  try { const g = new GpuModels(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The models\' shader would not build here: the processor draws the models.', e); throw e; }
 }
-onWarm(warmModels);
+onWarm(warmModels, 'models', { heavy: true }); // (heavy: the atlas's 256 MB and the shader; left on the processor, not kept, when the warm-up's whole time is used up before its turn)
 export { planScene };

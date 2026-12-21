@@ -174,4 +174,4 @@ export function gpuWorlds() {
 export function setGpuWorldsForTest(s) { stand = s; }
 
 // built and tried as the GPU is first chosen on a card (context.js gpuDecide): a throw, and it isn't ('shader')
-onWarm((dev) => { const w = new GpuWorlds(dev); w.warm(); current = w; });
+onWarm((dev) => { const w = new GpuWorlds(dev); w.warm(); current = w; }, 'worlds', { core: true }); // (core: the worlds pass is the GPU's frame; it throws, and the GPU is not chosen)

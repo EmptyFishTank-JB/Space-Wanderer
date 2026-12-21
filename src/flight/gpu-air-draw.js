@@ -5,7 +5,7 @@
 //   bolts(F, segs, scale)     the lightning's segments as quads over the frame, blended, each dimmed by the cloud between it and you
 // Made on the card context.js keeps, apart from the other passes' programs: a card whose compiler won't build them, or whose limits are too small (draw buffers, array layers), only loses the air
 // (the processor marches it, as before). Importable in Node: nothing runs on load.
-import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk } from '../render/gpu/context.js';
+import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
 import { UPLOAD_UNIT } from '../render/gpu/frame.js';
 import { build, VS } from '../render/gpu/compose-gl.js';
 import { MARCH_FS, OVER_FS, BOLT_VS, BOLT_FS } from './gpu-air-glsl.js';
@@ -240,7 +240,7 @@ export function gpuAir() {
   if (stand !== undefined) return stand;
   if (!gpuMade()) return null;
   const dev = gpuDevice();
-  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation) return null;
+  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation || !gpuFeatureOn('air')) return null;
   if (!current || current.gen !== dev.generation) {
     try { current = new GpuAir(dev); current.warm(); } catch (e) { current = null; brokeGen = dev.generation; console.warn('The air\'s shaders would not build here: the processor marches the air.', e); return null; }
   }
@@ -251,5 +251,5 @@ export function setGpuAirForTest(s) { stand = s; }
 
 // built and tried as the GPU is first chosen on a card (context.js gpuDecide), apart from the others': one that won't build here is only the air lost (the processor marches it), never the GPU
 onWarm((dev) => {
-  try { const g = new GpuAir(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The air\'s shaders would not build here: the processor marches the air.', e); }
+  try { const g = new GpuAir(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The air\'s shaders would not build here: the processor marches the air.', e); throw e; }
 });

@@ -2,7 +2,7 @@
 // quads) and the cab (the visor, the struts, the rover's dash: triangles in the view's angles, and the aft camera's picture as a texture). Each is ONE pass of the shared GPU frame (src/render/gpu/frame.js): the picture's
 // color is blended into, its depth read and, for a point of light and the cab, written, with no readback. What goes up is the records (48 bytes a point) and the cab's triangles (24 bytes a vertex) and, a frame, the
 // small image of the rover's rear view. Anything wrong on the way (the card lost, an error) and the caller has the processor do it as it did before.
-import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk } from '../render/gpu/context.js';
+import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
 import { frameOf } from '../render/gpu/frame.js';
 import { build } from '../render/gpu/compose-gl.js';
 import { POINT_VS, POINT_FS, CAB_VS, CAB_FS, CABIMG_VS, CABIMG_FS } from './gpu-last-glsl.js';
@@ -172,7 +172,7 @@ export function gpuLast() {
   if (stand !== undefined) return stand;
   if (!gpuMade()) return null;
   const dev = gpuDevice();
-  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation) return null;
+  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation || !gpuFeatureOn('last')) return null;
   if (!current || current.gen !== dev.generation) {
     try { current = new GpuLast(dev); } catch (e) { current = null; brokeGen = dev.generation; console.warn('The last parts\' shader would not build here: the processor draws them.', e); return null; }
   }
@@ -180,4 +180,4 @@ export function gpuLast() {
 }
 /** For the tests: a stand-in for the drawer (points(list), cab(ops, view)), null for none, undefined for the real one again. */
 export function setGpuLastForTest(s) { stand = s; }
-onWarm((dev) => { try { const g = new GpuLast(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The last parts\' shader would not build here: the processor draws them.', e); } });
+onWarm((dev) => { try { const g = new GpuLast(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The last parts\' shader would not build here: the processor draws them.', e); throw e; } });

@@ -2,7 +2,7 @@
 // pass over the frame. All in ONE pass of the shared GPU frame (src/render/gpu/frame.js): the picture's color is blended into, its depth read (the streaks and the glare are tested against it) and left alone, with no
 // readback. What goes up is the records (48 bytes a streak or glow) and a handful of uniforms: no canvas, nothing the picture's size. Anything wrong on the way (the card lost, an error) and the caller has the
 // processor draw the canvases as it did before (render.js overlays).
-import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk } from '../render/gpu/context.js';
+import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
 import { frameOf } from '../render/gpu/frame.js';
 import { build } from '../render/gpu/compose-gl.js';
 import { STREAK_VS, STREAK_FS, STREAK_BENT_VS, STREAK_BENT_FS, GLOW_VS, GLOW_FS, SPARK_VS, SPARK_FS, TINT_VS, TINT_FS } from './gpu-overlays-glsl.js';
@@ -126,7 +126,7 @@ export function gpuOverlays() {
   if (stand !== undefined) return stand;
   if (!gpuMade()) return null;
   const dev = gpuDevice();
-  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation) return null;
+  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation || !gpuFeatureOn('overlays')) return null;
   if (!current || current.gen !== dev.generation) {
     try { current = new GpuOverlays(dev); } catch (e) { current = null; brokeGen = dev.generation; console.warn('The overlays\' shader would not build here: the processor draws them.', e); return null; }
   }
@@ -134,5 +134,5 @@ export function gpuOverlays() {
 }
 /** For the tests: a stand-in for the drawer (overlays(list)), null for none, undefined for the real one again. */
 export function setGpuOverlaysForTest(s) { stand = s; }
-onWarm((dev) => { try { const g = new GpuOverlays(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The overlays\' shader would not build here: the processor draws them.', e); } });
+onWarm((dev) => { try { const g = new GpuOverlays(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The overlays\' shader would not build here: the processor draws them.', e); throw e; } });
 export { tintLayers };

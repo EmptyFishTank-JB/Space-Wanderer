@@ -7,9 +7,10 @@
 //
 // Made on the card context.js keeps, afresh each time the card comes back after a loss; built and tried while you choose the GPU (onWarm). A card whose compiler won't build
 // it, with no float render targets (the nodes' textures), or whose limits are too small, only loses the near sea.
-import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuShelfWanted, gpuAerialWanted, gpuNearCloudWanted, gpuCloud3dSteps, gpuCloudLayers } from '../render/gpu/context.js';
+import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuShelfWanted, gpuAerialWanted, gpuNearCloudWanted, gpuCloud3dSteps, gpuCloudLayers, gpuFeatureOn, gpuSkipFeature, gpuSkipKept, BUDGET_MS } from '../render/gpu/context.js';
+import { hashText } from '../render/gpu/skips.js';
 import { fineMap } from './gpu-fine-map.js';
-import { frameOf, withZ } from '../render/gpu/frame.js';
+import { frameOf, withZLean } from '../render/gpu/frame.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { kickProgram, programsReady, finishProgram } from '../render/gpu/shader-build.js';
 import { SEA_VS, TRI_VS, SEA_FS_MESH, SEA_FS_FAR, SEA_FS_NODES, SEA_FS_SKY, SEA_FS_TOP, SEA_FS_STORM } from './gpu-sea-glsl.js';
@@ -31,7 +32,7 @@ const HALF_UNIT = 15;
 
 function shader(gl, type, src, mode, what) {
   const s = gl.createShader(type);
-  gl.shaderSource(s, withZ(src, mode));
+  gl.shaderSource(s, withZLean(src, mode));
   gl.compileShader(s);
   if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the near sea's ${what} shader: ${gl.getShaderInfoLog(s)}`);
   return s;
@@ -42,64 +43,55 @@ const PROGRAMS = {
   mesh: [SEA_VS, SEA_FS_MESH], far: [TRI_VS, SEA_FS_FAR], nodes: [TRI_VS, SEA_FS_NODES], sky: [TRI_VS, SEA_FS_SKY], top: [TRI_VS, SEA_FS_TOP], cloud3d: [TRI_VS, SEA_FS_CLOUD3D],
   'cloud layers': [TRI_VS, SEA_FS_CLOUDL], 'cloud upsample': [TRI_VS, SEA_FS_CLOUDL_UP], 'cloud shadow': [TRI_VS, SEA_FS_SHADOW], 'cockpit veil': [TRI_VS, SEA_FS_VEIL], storm: [TRI_VS, SEA_FS_STORM],
 };
+/**
+ * The eleven programs in the order of their need. The warm-up builds the first group (the water and the sheet: 5 programs) as the pass "sea", the second (the clouds' volume and its layers: 4) as the pass
+ * "sea clouds", each with its own time and its own place in the note; the last two are built when first wanted, a frame at a time (lazy: the cloud shadows' field, Blackwater's storm: rare), so a card whose
+ * compiler is slow with them never waits for them at the start. Each program is cut down to what its main() reaches before it is built (withZLean).
+ */
+export const SEA_GROUPS = { core: ['mesh', 'far', 'nodes', 'sky', 'top'], clouds: ['cloud3d', 'cloud layers', 'cloud upsample', 'cockpit veil'], lazy: ['cloud shadow', 'storm'] };
+/** The lazy programs: the pass each is (its own feature in the note and the record of skips), the property of the drawer that holds it, and what to set once it is there. */
+const LAZY = {
+  shade: { what: 'cloud shadow', feature: 'sea shade', set(p) { this.shU = this.gl.getUniformLocation(p, 'uGs'); } },
+  storm: { what: 'storm', feature: 'sea storm', set(p) { this.stormMode = this.gl.getUniformLocation(p, 'uMode'); } },
+};
+const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+/** The sources of the programs in a group, final (the depth snippet in, cut to what is used): what is built, and what is hashed for the record of a skip. */
+export function seaSources(names = Object.keys(PROGRAMS), mode = 'float') {
+  return names.map((n) => PROGRAMS[n]).flatMap(([vs, fs]) => [withZLean(vs, mode), withZLean(fs, mode)]);
+}
 
 export class GpuSea {
   /**
-   * All the sea's programs compiled and linked at once, none asked about (shader-build.js): the browser builds them side by side on its own threads while the game goes on, and
-   * programsReady says when they are all there. { name: program }. The constructor takes them as its second argument.
+   * The programs of a group compiled and linked at once, none asked about (shader-build.js): the browser builds them side by side on its own threads while the game goes on, and
+   * programsReady says when they are all there. { name: program }. The constructor and addClouds take them as their arguments. names: SEA_GROUPS' (all eleven by default).
    */
-  static kick(dev) {
+  static kick(dev, names = Object.keys(PROGRAMS)) {
     const out = {};
-    for (const [what, [vs, fs]] of Object.entries(PROGRAMS)) out[what] = kickProgram(dev.gl, withZ(vs, dev.zMode), withZ(fs, dev.zMode));
+    for (const what of names) { const [vs, fs] = PROGRAMS[what]; out[what] = kickProgram(dev.gl, withZLean(vs, dev.zMode), withZLean(fs, dev.zMode)); }
     return out;
   }
-  /** On a card (context.js gpuDevice's): its programs, blocks and textures. Throws where they can't be made. kicked: GpuSea.kick's programs, built by now (else each is built here, one after another). */
+  /**
+   * On a card (context.js gpuDevice's): its programs, blocks and textures. Throws where they can't be made. kicked: GpuSea.kick's core group, built by now (the clouds' group goes to addClouds, the lazy two
+   * are built when wanted); with none, each is built here, one after another, all eleven, as before.
+   */
   constructor(dev, kicked = null) {
     const gl = (this.gl = dev.gl);
     this.dev = dev; this.gen = dev.generation; this.fails = 0;
     this.software = SOFTWARE_GPU.test((dev.probe && dev.probe.renderer) || '');
     if (dev.zMode !== 'float') throw new Error('the near sea wants float render targets (its nodes\' textures)');
     if (!(gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) >= SEA_FLOATS * 4) || !(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) >= 15)) throw new Error('the card\'s limits are too small for the near sea');
-    const make = (vs, fs, what) => {
-      let p;
-      if (kicked && kicked[what]) p = finishProgram(gl, kicked[what], `the near sea's ${what} program`);
-      else {
-        p = gl.createProgram();
-        gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, vs, dev.zMode, `${what} vertex`));
-        gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, fs, dev.zMode, `${what} fragment`));
-        gl.linkProgram(p);
-        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the near sea's ${what} program: ${gl.getProgramInfoLog(p)}`);
-      }
-      gl.useProgram(p);
-      for (const [name, unit] of Object.entries({ ...OCEAN_SAMPLERS, ...SEA_SAMPLERS })) { const l = gl.getUniformLocation(p, name); if (l) gl.uniform1i(l, unit); }
-      const o = gl.getUniformBlockIndex(p, 'Ocean'), s = gl.getUniformBlockIndex(p, 'Sea');
-      if (o !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, o, 3);
-      if (s !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, s, 4);
-      this.hiKs.push([p, gl.getUniformLocation(p, 'uHiK')]);
-      return p;
-    };
     this.hiKs = []; // (each program's uHiK: the fine map's constants, set a draw)
-    this.mesh = make(SEA_VS, SEA_FS_MESH, 'mesh');
-    this.far = make(TRI_VS, SEA_FS_FAR, 'far');
-    this.nodes = make(TRI_VS, SEA_FS_NODES, 'nodes');
-    this.sky = make(TRI_VS, SEA_FS_SKY, 'sky');
-    this.top = make(TRI_VS, SEA_FS_TOP, 'top');
+    this.mesh = this.makeProg(SEA_VS, SEA_FS_MESH, 'mesh', kicked);
+    this.far = this.makeProg(TRI_VS, SEA_FS_FAR, 'far', kicked);
+    this.nodes = this.makeProg(TRI_VS, SEA_FS_NODES, 'nodes', kicked);
+    this.sky = this.makeProg(TRI_VS, SEA_FS_SKY, 'sky', kicked);
+    this.top = this.makeProg(TRI_VS, SEA_FS_TOP, 'top', kicked);
     this.topMode = gl.getUniformLocation(this.top, 'uMode');
-    // the clouds' volume (gpu-cloud3d.js): its own program, and where the card won't build it the sheet and the sea's own underside stay as they were
-    try { this.cloud3d = make(TRI_VS, SEA_FS_CLOUD3D, 'cloud3d'); this.c3Mode = gl.getUniformLocation(this.cloud3d, 'uMode'); } catch (e) { this.cloud3d = null; console.warn('The cloud volume shader would not build here: the sheet draws the clouds.', e); }
-    // the layered weather's march (half the picture's size) and its depth-aware upsample (weather.js, gpu-cloud-layers-glsl.js)
-    try {
-      this.cloudL = make(TRI_VS, SEA_FS_CLOUDL, 'cloud layers'); this.clScl = gl.getUniformLocation(this.cloudL, 'uScl'); this.clDbg = gl.getUniformLocation(this.cloudL, 'uDbg');
-      this.cloudUp = make(TRI_VS, SEA_FS_CLOUDL_UP, 'cloud upsample'); this.clMode = gl.getUniformLocation(this.cloudUp, 'uMode');
-      gl.useProgram(this.cloudUp); gl.uniform1i(gl.getUniformLocation(this.cloudUp, 'uBaseZ'), 1); gl.uniform1i(gl.getUniformLocation(this.cloudUp, 'uCh'), HALF_UNIT);
-      this.shade = make(TRI_VS, SEA_FS_SHADOW, 'cloud shadow'); this.shU = gl.getUniformLocation(this.shade, 'uGs');
-      this.veil = make(TRI_VS, SEA_FS_VEIL, 'cockpit veil');
-      gl.useProgram(this.veil); gl.uniform1i(gl.getUniformLocation(this.veil, 'uCh'), HALF_UNIT); gl.uniform1i(gl.getUniformLocation(this.veil, 'uZ'), HALF_UNIT - 1);
-      layerState.ok = true;
-    } catch (e) { this.cloudL = null; this.cloudUp = null; this.shade = null; this.veil = null; layerState.ok = false; console.warn('The cloud layers shader would not build here: the old deck draws.', e); }
+    this.cloud3d = null; this.cloudL = null; this.cloudUp = null; this.shade = null; this.veil = null; this.storm = null;
+    this.lz = { shade: { st: 'idle' }, storm: { st: 'idle' } };
     this.hf = null; this.dbg = null; this.shTex = null; this.shFb = null;
-    this.storm = make(TRI_VS, SEA_FS_STORM, 'storm');
-    this.stormMode = gl.getUniformLocation(this.storm, 'uMode');
+    // (no staged warm-up: everything now, as it always was)
+    if (!kicked) { this.addClouds(null); for (const name of Object.keys(LAZY)) this.buildNow(name); }
     this.vao = gl.createVertexArray();
     const ubo = (n) => { const b = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, b); gl.bufferData(gl.UNIFORM_BUFFER, n * 4, gl.DYNAMIC_DRAW); return b; };
     this.uboSea = ubo(SEA_FLOATS); this.uboLib = ubo(OCEAN_FLOATS);
@@ -109,6 +101,77 @@ export class GpuSea {
     this.makeShallows();
     this.last = { draws: 0, bytes: 0, levels: 0, quads: 0 };
     this.uploads = { frames: 0, bytes: 0 };
+  }
+  /** One program made (from the kicked one if it was kicked, else built here), its samplers and blocks bound. */
+  makeProg(vs, fs, what, kicked) {
+    const gl = this.gl, dev = this.dev;
+    let p;
+    if (kicked && kicked[what]) p = finishProgram(gl, kicked[what], `the near sea's ${what} program`);
+    else {
+      p = gl.createProgram();
+      gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, vs, dev.zMode, `${what} vertex`));
+      gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, fs, dev.zMode, `${what} fragment`));
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the near sea's ${what} program: ${gl.getProgramInfoLog(p)}`);
+    }
+    gl.useProgram(p);
+    for (const [name, unit] of Object.entries({ ...OCEAN_SAMPLERS, ...SEA_SAMPLERS })) { const l = gl.getUniformLocation(p, name); if (l) gl.uniform1i(l, unit); }
+    const o = gl.getUniformBlockIndex(p, 'Ocean'), s = gl.getUniformBlockIndex(p, 'Sea');
+    if (o !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, o, 3);
+    if (s !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, s, 4);
+    this.hiKs.push([p, gl.getUniformLocation(p, 'uHiK')]);
+    return p;
+  }
+  /**
+   * The clouds' group (the pass "sea clouds"): the volume's program (gpu-cloud3d.js: where the card won't build it the sheet and the sea's own underside stay as they were), and the layered weather's march (half the
+   * picture's size), its depth-aware upsample and the cockpit's veil (weather.js, gpu-cloud-layers-glsl.js). kicked: GpuSea.kick(dev, SEA_GROUPS.clouds)'s, built by now; none builds them here.
+   */
+  addClouds(kicked = null) {
+    const gl = this.gl;
+    try { this.cloud3d = this.makeProg(TRI_VS, SEA_FS_CLOUD3D, 'cloud3d', kicked); this.c3Mode = gl.getUniformLocation(this.cloud3d, 'uMode'); } catch (e) { this.cloud3d = null; console.warn('The cloud volume shader would not build here: the sheet draws the clouds.', e); }
+    try {
+      this.cloudL = this.makeProg(TRI_VS, SEA_FS_CLOUDL, 'cloud layers', kicked); this.clScl = gl.getUniformLocation(this.cloudL, 'uScl'); this.clDbg = gl.getUniformLocation(this.cloudL, 'uDbg');
+      this.cloudUp = this.makeProg(TRI_VS, SEA_FS_CLOUDL_UP, 'cloud upsample', kicked); this.clMode = gl.getUniformLocation(this.cloudUp, 'uMode');
+      gl.useProgram(this.cloudUp); gl.uniform1i(gl.getUniformLocation(this.cloudUp, 'uBaseZ'), 1); gl.uniform1i(gl.getUniformLocation(this.cloudUp, 'uCh'), HALF_UNIT);
+      this.veil = this.makeProg(TRI_VS, SEA_FS_VEIL, 'cockpit veil', kicked);
+      gl.useProgram(this.veil); gl.uniform1i(gl.getUniformLocation(this.veil, 'uCh'), HALF_UNIT); gl.uniform1i(gl.getUniformLocation(this.veil, 'uZ'), HALF_UNIT - 1);
+      layerState.ok = true;
+    } catch (e) { this.cloudL = null; this.cloudUp = null; this.veil = null; layerState.ok = false; console.warn('The cloud layers shader would not build here: the old deck draws.', e); }
+  }
+  /** A lazy program built here and now (no staged warm-up): the property is set, or stays null where it will not build (the pass is then not drawn). */
+  buildNow(name) {
+    const def = LAZY[name];
+    try { this[name] = this.makeProg(TRI_VS, name === 'storm' ? SEA_FS_STORM : SEA_FS_SHADOW, def.what, null); def.set.call(this, this[name]); } catch (e) { this[name] = null; console.warn(`The ${def.what} shader would not build here.`, e); }
+  }
+  /**
+   * A program the warm-up leaves to the first time it is wanted (the cloud shadows' field, the storm: LAZY): this frame it is kicked, in the frames after it is polled (never waited for), and it is there when its
+   * build is. Returns it, or null while it is not (the caller draws without it: the ground keeps the coarse shade, the storm is not drawn that frame). One that is not there within the pass's time (the warm-up's
+   * budget), or that will not build, or that an earlier start found too slow on this card (the record of skips), is left on the processor for good: its pass is skipped like the warm-up's.
+   */
+  lazy(name) {
+    if (this[name]) return this[name];
+    const def = LAZY[name], z = this.lz[name], gl = this.gl;
+    if (z.st === 'dead' || !gpuFeatureOn(def.feature) || this.dev.lost || this.dev.generation !== this.gen || gl.isContextLost()) return null;
+    const fs = def.what === 'storm' ? SEA_FS_STORM : SEA_FS_SHADOW;
+    try {
+      if (z.st === 'idle') {
+        z.hash = hashText(withZLean(fs, this.dev.zMode));
+        if (gpuSkipKept(def.feature, z.hash)) { z.st = 'dead'; return null; }
+        z.p = kickProgram(gl, withZLean(TRI_VS, this.dev.zMode), withZLean(fs, this.dev.zMode)); z.t0 = nowMs(); z.st = 'kicked';
+        return null;
+      }
+      if (!programsReady(gl, [z.p])) {
+        if (nowMs() - z.t0 > BUDGET_MS) { gl.deleteProgram(z.p); z.p = null; z.st = 'dead'; gpuSkipFeature(def.feature, 'slow', nowMs() - z.t0, z.hash); }
+        return null;
+      }
+      this[name] = this.makeProg(TRI_VS, fs, def.what, { [def.what]: z.p });
+      def.set.call(this, this[name]); z.st = 'done';
+      return this[name];
+    } catch (e) {
+      z.st = 'dead'; this[name] = null; console.warn(`The ${def.what} shader would not build here.`, e);
+      gpuSkipFeature(def.feature, 'error', z.t0 ? nowMs() - z.t0 : 0, z.hash || '');
+      return null;
+    }
   }
   /** The shallows' tables (stage 3b): the coast's grid as a texture array (the floor and surf, then a turned train's C, S, K each), the map's sea mask. Empty ones until a frame has a coast or a shore. */
   makeShallows() {
@@ -357,7 +420,7 @@ export class GpuSea {
    * weather is not on or there is nothing to shade (the ground then keeps the old coarse field from gpu-clouds.js). Zero readbacks.
    */
   shadowField(R, f, view, o, groundH) {
-    if (!(this.shade && this.cloudL && layerState.ok && gpuCloudLayers()) || this.fails >= MAX_FAILS || this.dev.lost || this.dev.generation !== this.gen || this.gl.isContextLost()) return null;
+    if (!(this.cloudL && layerState.ok && gpuCloudLayers() && this.lazy('shade')) || this.fails >= MAX_FAILS || this.dev.lost || this.dev.generation !== this.gen || this.gl.isContextLost()) return null;
     const gl = this.gl;
     try {
       const OO = gpuOcean();
@@ -616,7 +679,9 @@ export class GpuSea {
   /** The storm's two draws (the color blended on the frame, the towers' depth): 2 draw calls. */
   drawStorm() {
     const gl = this.gl;
-    gl.useProgram(this.storm);
+    const storm = this.lazy('storm');
+    if (!storm) return 0; // (its program is still being built, a frame at a time: no storm until it is there)
+    gl.useProgram(storm);
     gl.bindVertexArray(this.vao);
     // the color: blended (alpha over the frame), no depth write, the second target left alone
     gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
@@ -662,7 +727,7 @@ export function gpuSea() {
   if (stand !== undefined) return stand;
   if (!gpuMade()) return null;
   const dev = gpuDevice();
-  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation) return null;
+  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation || !gpuFeatureOn('sea')) return null;
   if (!current || current.gen !== dev.generation) {
     try { current = new GpuSea(dev); } catch (e) { current = null; brokeGen = dev.generation; console.warn('The near sea shader would not build here: the processor draws the sea.', e); return null; }
   }
@@ -673,16 +738,39 @@ export function setGpuSeaForTest(s) { stand = s; }
 /** Whether the shaders failed to build on a card's generation (the near sea only is lost). */
 export const seaBroken = (generation) => brokeGen === generation;
 
-// built and tried as the GPU is first chosen on a card (context.js gpuDecide), apart from the others': one that won't build here is only the near sea lost (the processor draws it)
-onWarm(function* warmSea(dev) {
+/**
+ * A group's programs kicked at once, polled a frame at a time (never waited for), then made. The programs it kicked are deleted if it is stopped before they are used (the pass's time ran out: context.js
+ * closes the generator, and the `finally` runs), so a pass left on the processor leaves nothing building behind it.
+ */
+function* kickedGroup(dev, names, use) {
+  let kicked = null, used = false;
   try {
-    // every program kicked at once and built side by side by the browser; the frame is given back until they are all there (the sea's are the biggest shaders of the game)
-    const kicked = GpuSea.kick(dev);
+    kicked = GpuSea.kick(dev, names);
     while (!programsReady(dev.gl, Object.values(kicked))) yield;
     yield;
-    const g = new GpuSea(dev, kicked);
-    yield;
-    g.warm();
-    current = g;
-  } catch (e) { current = null; brokeGen = dev.generation; console.warn('The near sea shader would not build here: the processor draws the sea.', e); }
-}, 'sea');
+    used = true;
+    use(kicked);
+  } finally {
+    if (kicked && !used) for (const p of Object.values(kicked)) { try { dev.gl.deleteProgram(p); } catch { /* the card is gone */ } }
+  }
+}
+// built and tried as the GPU is first chosen on a card (context.js gpuDecide), apart from the others': one that won't build here is only the near sea lost (the processor draws it). The sea is two passes with a
+// time of their own each (the water and the sheet; the clouds' volume), and two programs more are built when first wanted (GpuSea.lazy), so a slow compiler costs the clouds, not the water, and the storm never.
+onWarm(function* warmSea(dev) {
+  try {
+    yield* kickedGroup(dev, SEA_GROUPS.core, (kicked) => {
+      const g = new GpuSea(dev, kicked);
+      g.warm();
+      current = g;
+    });
+  } catch (e) { current = null; brokeGen = dev.generation; console.warn('The near sea shader would not build here: the processor draws the sea.', e); throw e; }
+}, 'sea', { heavy: true, sources: () => seaSources(SEA_GROUPS.core) });
+onWarm(function* warmSeaClouds(dev) {
+  if (!current || current.gen !== dev.generation) return; // (the water was left on the processor: no clouds' volume for it either)
+  yield* kickedGroup(dev, SEA_GROUPS.clouds, (kicked) => {
+    current.addClouds(kicked);
+    if (!current.cloud3d || !current.cloudL) throw new Error('the clouds\' programs would not build'); // (addClouds keeps the sheet and the old deck where one will not: that is this pass left on the processor)
+  });
+  // (a card the warm-up builds all at once, a software one standing in, has no use for waiting: the lazy two now, as the old constructor had them)
+  if (current.dev.probe && SOFTWARE_GPU.test(current.dev.probe.renderer || '')) for (const name of Object.keys(LAZY)) if (!current[name]) current.buildNow(name);
+}, 'sea clouds', { heavy: true, sources: () => seaSources(SEA_GROUPS.clouds) });

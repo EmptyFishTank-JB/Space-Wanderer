@@ -26,6 +26,8 @@
 // draw passes, and captures (a readback somebody asked for: a screenshot, the parity page; never part of a frame's own
 // work). resetCounts at a frame's start. A WebGL2 card; importable in Node, nothing runs on load.
 
+import { stripGlsl } from './glsl-strip.js';
+
 /** The texture units a pass can leave to the frame's own binding (the models' pass uses them as its base). */
 export const FRAME_UNITS = { z: 4 };
 /** The texture unit the raster's upload goes through (a high one: no pass keeps a table there). */
@@ -64,6 +66,22 @@ export function noUnroll(src) {
 const UNROLL_ASKED = () => typeof location !== 'undefined' && /[?&]unroll=1\b/.test(location.search || '');
 /** A shader's source with the depth snippet put where it has the placeholder (and its loops made un-unrollable: noUnroll). */
 export const withZ = (src, mode) => { const z = src.split(Z_PLACEHOLDER).join(zGlsl(mode)); return UNROLL_ASKED() ? z : noUnroll(z); };
+/**
+ * withZ for a shader made of a big shared library (the sea's): the depth snippet put in, then the comments and every function, const and uniform main() does not reach taken out (glsl-strip.js: a program
+ * is built from the part it uses, not the library's 80,000 characters), then the loops made un-unrollable. Cached by source and mode: the cut is done once. ?strip=0 gives withZ's (a comparison).
+ */
+const leanCache = new Map();
+export function withZLean(src, mode, keep = []) {
+  if (typeof location !== 'undefined' && /[?&]strip=0\b/.test(location.search || '')) return withZ(src, mode);
+  const key = mode + '\u0001' + src;
+  let out = leanCache.get(key);
+  if (out === undefined) {
+    const z = stripGlsl(src.split(Z_PLACEHOLDER).join(zGlsl(mode)), keep);
+    out = UNROLL_ASKED() ? z : noUnroll(z);
+    leanCache.set(key, out);
+  }
+  return out;
+}
 
 /** The mode a card takes: 'float' where it renders to float textures and the page address doesn't ask for 'bytes' (?gpuz=bytes, a test). */
 export function zModeFor(gl, search = '') {
