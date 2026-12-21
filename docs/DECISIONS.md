@@ -15,6 +15,10 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 
 ## 2026-12-21
 
+- **Engine: stay with the current one** (JavaScript, WebGL2, in Electron), not Unreal. A move would mean rewriting every system,
+  and Unreal's binary assets can't be built, run or tested from here. The path forward is to finish the GPU paths, fix the processor
+  hotspots, then move the heaviest systems to WebGPU in place if needed. Godot or Bevy would be the fallbacks to consider, only if the
+  browser engine hits a hard wall. *Source: the owner, on Claude's advice.*
 - **VR on hold, possibly dropped.** The owner may drop VR altogether. Nothing is designed around it any more: no stereo path, no
   two-view frame budget. The target is a flat desktop game on Steam at 60 fps on a desktop GPU, keeping the fixed 320 x 180 look
   (which VR would have had to give up), controller first. This supersedes the PC VR entry above for planning; the WebXR/OpenXR
