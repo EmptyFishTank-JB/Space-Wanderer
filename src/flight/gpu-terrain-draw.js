@@ -9,9 +9,10 @@ import { NS, N, PATCH_VERTS, INST_TEXELS, LAYERS, MAX_PATCHES, MAX_ISL, MAX_CRAT
 import { GROUND_FLOATS, packGround } from './gpu-ground.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { fineMap, fineMapStats } from './gpu-fine-map.js';
+import { TerrainMaterials, MAT_BUMP } from './gpu-terrain-materials.js';
 
 /** The units the terrain's textures are on (the frame's own depth is 0); the height pass reads its tables on the units after. */
-export const TERRAIN_SAMPLERS = { uBaseZ: 0, uH: 1, uO: 2, uInst: 3, uMap: 4, uHi: 5 };
+export const TERRAIN_SAMPLERS = { uBaseZ: 0, uH: 1, uO: 2, uInst: 3, uMap: 4, uHi: 5, uMatA: 6, uMatB: 7 };
 const HEIGHT_SAMPLERS = { uGrid: 6, uRiv: 7, uIsl: 8, uCrat: 9, uSea: 10 };
 const MAX_FAILS = 3;
 
@@ -72,6 +73,11 @@ export class GpuTerrain {
     // (the locations of the height pass's numbers)
     this.hu = {}; for (const n of ['uT0', 'uT1', 'uT2', 'uT3', 'uE1', 'uAX', 'uE2', 'uPatch', 'uStep']) this.hu[n] = gl.getUniformLocation(this.hp, n);
     this.du = gl.getUniformLocation(this.dp, 'uTr');
+    this.dMatK = gl.getUniformLocation(this.dp, 'uMatK'); this.dMatW = gl.getUniformLocation(this.dp, 'uMatW');
+    // the materials (stage 2): baked on the card a frame at a time; without them the stage 1 look
+    this.mats = null;
+    { const q = /[?&]matdebug=(\d)/.exec(typeof location !== 'undefined' ? location.search : ''), c = /[?&]matcost=(\d+)/.exec(typeof location !== 'undefined' ? location.search : ''); this.matDebug = q ? +q[1] : 0; this.matCost = c ? +c[1] : 0; }
+    if (!/[?&]terrainmat=0/.test(typeof location !== 'undefined' ? location.search : '')) { try { this.mats = new TerrainMaterials(gl, TERRAIN_SAMPLERS.uMatA, TERRAIN_SAMPLERS.uMatB); } catch (e) { console.warn('The terrain materials are off here.', e); } }
   }
   blankTex(unit) {
     const gl = this.gl;
@@ -230,17 +236,23 @@ export class GpuTerrain {
     const bind = (unit, target, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(target, t); };
     bind(TERRAIN_SAMPLERS.uH, gl.TEXTURE_2D_ARRAY, this.H); bind(TERRAIN_SAMPLERS.uO, gl.TEXTURE_2D_ARRAY, this.O); bind(TERRAIN_SAMPLERS.uInst, gl.TEXTURE_2D, this.inst);
     bind(TERRAIN_SAMPLERS.uMap, gl.TEXTURE_2D, maps ? maps.map : this.blankTex(TERRAIN_SAMPLERS.uMap)); bind(TERRAIN_SAMPLERS.uHi, gl.TEXTURE_2D, maps && maps.hi ? maps.hi : this.blankTex(TERRAIN_SAMPLERS.uMap));
+    if (this.mats) { try { this.mats.step(); } catch (e) { console.warn('A terrain material would not bake: the materials are off.', e); this.mats = null; } }
     const box = [0, 0, W - 1, H - 1];
     Fr.begin(box, { z: TERRAIN_SAMPLERS.uBaseZ }, R);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.depthMask(true); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
     gl.useProgram(this.dp);
     gl.uniform4f(this.du, body.R * 1000, 0.03, gpuAerialWanted() ? 1 : 0, 0);
+    const mats = this.mats;
+    if (mats) mats.bind();
+    const bb = body.b || body;
+    gl.uniform4f(this.dMatK, mats && mats.count ? 1 : 0, MAT_BUMP, mats ? mats.mask : 0, 0);
+    gl.uniform4f(this.dMatW, (bb.tempK || body.tempK || 0) > 600 ? 1 : (bb.volcanism || body.volcanism) && bb.type !== 'earth_like' ? 0.7 : 0, /* (a hot world is lava; a volcanic one that is not a living world, partly; Earth is not) */ params.P && params.P.icy ? 1 : 0, typeof window !== 'undefined' && window.__matCost !== undefined ? window.__matCost : this.matCost, this.matDebug);
     gl.bindVertexArray(this.vao);
     if (n) gl.drawArraysInstanced(gl.TRIANGLES, 0, PATCH_VERTS, n);
     gl.bindVertexArray(null);
     gl.disable(gl.DEPTH_TEST);
     Fr.commit();
-    this.last = { draws: n ? 1 : 0, patches: n, fresh: queue.length, bytes: this.sent, heightPx: queue.length * NS * NS, layers: this.owner.filter(Boolean).length };
+    this.last = { materials: this.mats ? this.mats.count : 0, matMs: this.mats ? +this.mats.ms.toFixed(1) : 0, draws: n ? 1 : 0, patches: n, fresh: queue.length, bytes: this.sent, heightPx: queue.length * NS * NS, layers: this.owner.filter(Boolean).length };
     this.totals.fresh += queue.length; this.totals.frames++;
     if (gl.isContextLost()) return false;
     if (!Fr.end(R, box)) return false;

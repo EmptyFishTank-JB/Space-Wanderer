@@ -14,6 +14,7 @@ import { NEAR } from '../walk/raster.js';
 import { SH, GROUND_VEC4, MAX_GRIDS, MAX_LAMPS } from './gpu-ground.js';
 import { N, NS, INST_TEXELS, MORPH0, MAX_ISL, MAX_CRATERS } from './gpu-terrain.js';
 import { TEX_W, TEX_H, HI_W, HI_H } from '../render/celestial.js';
+import { MATERIAL_SURFACE } from './gpu-terrain-materials.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 const DEFS = [
@@ -368,7 +369,8 @@ layout(location = 1) out vec4 oDepth;
 // THE SURFACE SLOT: the pixel's albedo from where it is (loc, K: its meters; nS: the normal the light reads; slope: dot(normal, up); hm: height over the sea, m; lat), what the map says there (base) and
 // what a pixel can show of each scale of noise (n16 .. n16k and their fades). Stage 2's Blender-baked material swatches (a texture array blended by slope, altitude and biome, triplanar on cliffs, anti-tiled)
 // and stage 3's crater decals replace the body of this function and nothing else: the normal, the light, the haze and the depth below take the color it returns.
-struct SurfIn { vec3 base; vec3 loc; vec3 K; vec3 nS; vec3 nP; vec3 dd; float slope, hm, foot, live, dk, wm, fa, fb, n16, n64, n256, n1k, n4k, n16k; };
+struct SurfIn { vec3 base; vec3 loc; vec3 K; vec3 nS; vec3 nP; vec3 dd; float slope, hm, foot, live, dk, wm, fa, fb, n16, n64, n256, n1k, n4k, n16k, lat; };
+${MATERIAL_SURFACE}
 vec3 surface(SurfIn s) {
   float dk = s.dk, wm = s.wm, hm = s.hm, fa = s.fa, fb = s.fb, n16 = s.n16, n64 = s.n64, n256 = s.n256, live = s.live, slope = s.slope;
   vec3 base = s.base;
@@ -449,8 +451,17 @@ void main() {
   else base = textureLod(uMap, vec2(xs + (0.5 + wp.x) / TEX_WF, ((lat / C_PI + 0.5) * (TEX_HF - 1.0) + 0.5 + wp.y) / TEX_HF), max(0.0, log2(max(foot / (C_TAU * Rm / TEX_WF), 1.0)))).rgb * 255.0;
   SurfIn si;
   si.base = base; si.loc = loc; si.K = K; si.nS = nS; si.nP = nP; si.dd = dd; si.slope = dot(nS, dd); si.hm = hm; si.foot = foot; si.live = live; si.dk = dk; si.wm = wm; si.fa = fa; si.fb = fb;
-  si.n16 = n16; si.n64 = n64; si.n256 = n256; si.n1k = n1k; si.n4k = n4k; si.n16k = n16k;
-  vec3 c = surface(si);
+  si.n16 = n16; si.n64 = n64; si.n256 = n256; si.n1k = n1k; si.n4k = n4k; si.n16k = n16k; si.lat = lat;
+  // the materials (stage 2) where they are baked; the stage 1 look where not (or the flag's materials off)
+  SurfOut so; so.grad = vec3(0.0); so.rough = 0.9; so.glow = vec3(0.0);
+  vec3 c = uMatK.x > 0.5 ? surfaceMat(si, so) : vec3(-1.0);
+  if (c.x < 0.0) c = surface(si);
+  else {
+    // the material's own bump on the normal the light reads (its mips flatten it with distance), then the aerial blend of it again
+    nP = normalize(nP - (so.grad - nP * dot(nP, so.grad)));
+    nS = nP;
+    if (aerK) { float sw2 = min(300000.0, 0.08 * Rm); nS = normalize(mix(dd, nP, 1.0 - smoothstep(0.5 * sw2, sw2, zE))); }
+  }
   // the light: the star through sunSoft's terminator on the pixel's normal (the ball's own floor and terminator with the aerial look)
   vec3 Lb = uG[SH_LB].xyz;
   float lam0 = dot(nS, Lb), flr = aerK ? 0.03 : 0.06;
@@ -469,6 +480,12 @@ void main() {
     litV += tintS * ((air ? 0.8 : 0.18) * deficit * seen * (0.4 + 0.6 * day) + (air ? 0.4 : 0.07) * tilt * (0.3 + 0.7 * day) * (1.0 - 0.7 * sunT));
   }
   vec3 tint = c * litV;
+  {
+    // a sheen on the smooth materials (ice, wet mud, snow) and the glow of lava (unlit)
+    vec3 Vv = -vPW / max(length(vPW), 1e-9), Hh = normalize(Lb + Vv);
+    float sh = (1.0 - so.rough), nh = max(dot(nS, Hh), 0.0);
+    tint += vec3(255.0, 246.0, 230.0) * (sh * sh * sh * 0.35 * pow(nh, 24.0 + 80.0 * sh) * sunT) + so.glow;
+  }
   vec4 aer = vec4(0.0); vec2 vl = vec2(0.0);
   float dA = max(length(vPW), 1e-9);
   if (aerK && uG[SH_AER0].z > 0.0) {

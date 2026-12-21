@@ -1,5 +1,7 @@
 # Unified planet terrain, stage 1 (`?terrain=unified`, visual only)
 
+*Stage 2 (materials from Blender, converted to GLSL, baked on the card): `stage2/README.md`.*
+
 One surface from orbit to the ground, on the card, replacing the world's ball and the near ground's rings. **Behind a flag**: without `?terrain=unified`
 every pixel and every byte is as it was (`tests/gpu-terrain.test.mjs` checks the hooks are inert; the old path is untouched). Collision, saves, landing and gameplay still use
 `relief()`. Needs the card's path with the near ground on (`?gpuground=1` on a software card) and the one GPU frame; a card that cannot build the shader keeps the old path.

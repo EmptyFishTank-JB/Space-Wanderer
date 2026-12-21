@@ -55,10 +55,10 @@ export const BENCH_SCENES = [
  * evenly in the logarithm of the height, over a world with seas (Earth) and a dry one (Mars), the camera easing from looking down to the horizon.
  */
 export const EXTRA_SCENES = [
-  { id: 'terrain-descent-seas', name: 'ORBIT TO GROUND, SEAS', kind: 'flight', seconds: 14, clock: 12.5, system: 'real:sol', body: 'earth', log: true,
+  { id: 'terrain-descent-seas', name: 'ORBIT TO GROUND, SEAS', kind: 'flight', seconds: 14, clock: 12.5, system: 'real:sol', body: 'earth', log: true, agl: true,
     why: 'from 4000 km down to 30 m over a world with seas, the unified terrain (?terrain=unified) against the ball and the near ground',
     path: { altKm: [4000, 0.03], pitchDeg: [-55, -8], lat: 0.33, lon: 1.2, headingDeg: 40 } },
-  { id: 'terrain-descent-dry', name: 'ORBIT TO GROUND, DRY', kind: 'flight', seconds: 14, clock: 12.5, system: 'real:sol', body: 'mars', log: true, sunHigh: true,
+  { id: 'terrain-descent-dry', name: 'ORBIT TO GROUND, DRY', kind: 'flight', seconds: 14, clock: 12.5, system: 'real:sol', body: 'mars', log: true, sunHigh: true, agl: true,
     why: 'from 4000 km down to 30 m over a dry world, the unified terrain (?terrain=unified) against the ball and the near ground',
     path: { altKm: [4000, 0.03], pitchDeg: [-55, -8], lat: 0.2, lon: 0.6, headingDeg: 40 } },
 ];

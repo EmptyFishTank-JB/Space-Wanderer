@@ -13,7 +13,7 @@ import { loadChromium, launchOptions, realGpu } from './browser-launch.mjs';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const SCENE = opt('--scene', 'terrain-descent-seas'), VP = opt('--viewport', '640x360').split('x').map(Number), SCALE = opt('--scale', '1'), EXTRA = opt('--query', ''), STEPS = Number(opt('--steps', 60)), SETTLE = Number(opt('--settle', 3));
-const SHOTS = opt('--shots', ''), ALTS = opt('--alts', '').split(',').filter(Boolean).map(Number), TAG = opt('--tag', 'run'), JSON_OUT = opt('--json', '');
+const UF = Number(opt('--ufrom', 0)), UT = Number(opt('--uto', 1)), PREBAKE = args.includes('--prebake'), SHOTS = opt('--shots', ''), ALTS = opt('--alts', '').split(',').filter(Boolean).map(Number), TAG = opt('--tag', 'run'), JSON_OUT = opt('--json', '');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/json' };
 let chromium;
 try { chromium = await loadChromium(); } catch { console.log('skipped: no Playwright (set PLAYWRIGHT)'); process.exit(0); }
@@ -63,9 +63,26 @@ await p.evaluate(() => {
 await p.waitForFunction(() => window.__pilot.bench.runner.phase === 'measure', null, { timeout: 300000 });
 const frames = async (n) => { const k = await p.evaluate(() => window.__jsf.length); await p.waitForFunction((t) => window.__jsf.length >= t, k + n, { timeout: 600000 }); };
 const altAt = (u) => p.evaluate((x) => window.__S.altitudeKm(window.__pilot.bench.runner.scene, x), u);
+// --prebake: with the unified terrain's materials (stage 2), sit at about 800 km until every material is baked on the card (a software card makes a few rows a frame), so the run and its pictures see them all
+if (PREBAKE) {
+  let u0 = 0; for (let k = 0; k <= 200 && (await altAt(k / 200)) > 800; k++) u0 = (k + 1) / 200;
+  await p.evaluate((x) => { window.__u = x; }, u0);
+  for (let i = 0; i < 4000; i++) { await frames(5); const m = await p.evaluate(() => { const t = (window.__benchStats || {}).terrain; return t ? t.materials : -1; }); if (i % 20 === 0) console.log('prebake: materials', m, 'frame', (i + 1) * 5);
+    if (m < 0 || m >= 13) { console.log('prebake: materials', m, 'after', (i + 1) * 5, 'frames'); break; } }
+}
+// --costs 0,15,...: at the first step's place, the frame's whole time with each of the materials' cost switches (window.__matCost bits: 1 no coarse scales, 2 no stochastic taps, 4 one projection, 8 one material)
+if (opt('--costs', '')) {
+  await p.evaluate((x) => { window.__u = x; }, UF);
+  for (const c of opt('--costs', '').split(',').map(Number)) {
+    await p.evaluate((x) => { window.__matCost = x; }, c); await frames(2);
+    const n0 = await p.evaluate(() => window.__jsf.length); await frames(3);
+    const rows = await p.evaluate((n) => window.__jsf.slice(n), n0); console.log('cost', c, 'gap ms', rows.map((r) => Math.round(r.gap)).join(' '));
+  }
+  await browser.close(); srv.close(); process.exit(0);
+}
 const steps = [], shotsDone = new Set();
 for (let k = 0; k < STEPS; k++) {
-  const u = STEPS > 1 ? k / (STEPS - 1) : 0;
+  const u = STEPS > 1 ? UF + (UT - UF) * k / (STEPS - 1) : UF;
   await p.evaluate((x) => { window.__u = x; }, u);
   const n0 = await p.evaluate(() => window.__jsf.length);
   await frames(1);
