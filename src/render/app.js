@@ -207,6 +207,7 @@ export class TerrariumRenderer {
     if (UI.screenFit() === 'fill' && (W !== W_BASE) !== !!(this.walk && this.walk.on) && innerWidth / innerHeight > W_BASE / H + 0.01) this.resize();
     pad.poll();
     if (pad.justConnected) { pad.justConnected = false; if (this.walk) this.walk.say(`Controller connected. ${this.walk.on ? '' : 'Start to walk the ship'}`, 4); }
+    if (pad.notice && this.walk) { this.walk.say(pad.notice, 6); pad.notice = null; } // (a pad whose layout isn't the standard one: say so once; the Controls and Options say more)
     if (this.walk && !this.walk.on && pad.tap(BTN.START)) { pad.consume(BTN.START); this.walk.enter(state); } // from the cameras, Start walks the ship
     const alpha = this.runner.alpha();
     const pos = this.tracker.update(state, alpha, now);

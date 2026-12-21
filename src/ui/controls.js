@@ -13,7 +13,7 @@
 // combos that match, only the most specific acts (B+RS+D-LEFT, not B+D-LEFT).
 import { backdrop, PX, PY, UW, UH } from '../render/ui.js';
 import { ptrReset, ptrOffer, drawPointer, textBox } from './ptrcursor.js';
-import { pad, BTN } from './gamepad.js';
+import { pad, BTN, RESPONSE, shape } from './gamepad.js';
 import { W, W_BASE, H, rect, text, textWidth, disc, sep, setHintFn, heading, wrapPx, cutPx } from '../render/gfx.js';
 import { panel } from '../flight/panels.js';
 import { haptics, LEVELS as RUMBLE_LEVELS, DEFAULT_LEVEL as RUMBLE_DEFAULT } from './haptics.js';
@@ -69,7 +69,7 @@ export const ACTIONS = [
   ['ship.leave', 'ship', 'Leave the seat (skiff: at the ship)', k(B.BACK)], ['ship.start', 'ship', 'Pause (docked, in free look: services)', k(B.START)],
   ['ship.right', 'ship', 'The ship\'s panel (status, modules, inventory, functions)', k(B.X, B.RIGHT)], ['ship.fa', 'ship', 'Flight assist on, off', k(B.B, B.LB)],
   ['ship.hatch', 'ship', 'Cargo scoop out, in', k(B.B, B.UP)], ['ship.launch', 'ship', 'Launch: off the pad, or up off the ground', k(B.RS, B.UP)],
-  ['ship.lights', 'ship', 'Ship lights on, off', k(B.B, B.LEFT)], ['ship.nv', 'ship', 'Night vision on, off', k(B.B, B.RS, B.LEFT)],
+  ['ship.lights', 'ship', 'Ship lights on, off', k(B.B, B.LEFT)], ['ship.nv', 'ship', 'Night vision on, off', k(B.RS, B.RIGHT)],
   ['ship.groupNext', 'ship', 'Next fire group (A: lasers, B: mining laser)', k(B.X, B.RB)], ['ship.groupPrev', 'ship', 'Previous fire group', k(B.X, B.LB)],
   ['ship.fss', 'ship', 'The full-spectrum scanner (exploration)', k(B.Y, B.RB)], ['ship.probe', 'ship', 'Fire a surface mapping probe at the world targeted', k(B.LS, B.RIGHT)],
   ['ship.heatsink', 'ship', 'Heat sink', k(B.LS, B.A)], ['ship.chaff', 'ship', 'Chaff', k(B.LS, B.Y)], ['ship.cell', 'ship', 'Shield cell', k(B.LS, B.B)],
@@ -85,7 +85,7 @@ export const ACTIONS = [
   ['ship.quickComms', 'ship', 'Quick comms (the comms panel)', null],
   ['ship.subNext', 'ship', 'Next subsystem of the target (drives, power plant, shields, weapons, sensors)', k(B.A, B.RB)], ['ship.subPrev', 'ship', 'Previous subsystem of the target', k(B.A, B.LB)],
   ['ship.wing1', 'ship', 'Target wingman 1 (not in the game yet)', null], ['ship.wing2', 'ship', 'Target wingman 2 (not in the game yet)', null], ['ship.wing3', 'ship', 'Target wingman 3 (not in the game yet)', null],
-  ['ship.targetsTarget', 'ship', 'Target the target\'s target (not in the game yet)', null], ['ship.wingNav', 'ship', 'Wing nav lock (not in the game yet)', k(B.LB, B.RB, B.DOWN)],
+  ['ship.targetsTarget', 'ship', 'Target the target\'s target (not in the game yet)', null], ['ship.wingNav', 'ship', 'Wing nav lock (not in the game yet)', null],
   ['ship.hudMode', 'ship', 'HUD mode: combat, analysis (not in the game yet)', null], ['ship.codex', 'ship', 'Codex (not in the game yet)', null],
   ['ship.mic', 'ship', 'Microphone mute (not in the game yet)', null], ['ship.hmd', 'ship', 'Reset the headset\'s view (not in the game yet)', null],
   ['ship.orderDock', 'ship', 'Fighter: request dock (not in the game yet)', null], ['ship.orderDefend', 'ship', 'Fighter: defend (not in the game yet)', null],
@@ -98,18 +98,18 @@ export const ACTIONS = [
   ['rover.stow', 'rover', 'Stow at the ship (at its lift); far from it, recall the ship (twice)', k(B.B, B.DOWN)], ['rover.view', 'rover', 'View (unbound on the pad: its combination went to the free camera)', null], ['rover.look', 'rover', 'Free look (again: look ahead)', k(B.RS)],
   ['rover.nav', 'rover', 'Navigation (the left panel)', k(B.X, B.LEFT)], ['rover.sysmap', 'rover', 'System map', k(B.Y, B.RIGHT)], ['rover.help', 'rover', 'Help', k(B.Y, B.LB)], ['rover.leave', 'rover', 'Leave the seat (parked)', k(B.BACK)],
   ['rover.utility', 'rover', 'Swap roof utility at the lift', k(B.B, B.UP)],
-  ['rover.lights', 'rover', 'Headlights on, off', k(B.B, B.LEFT)], ['rover.nv', 'rover', 'Night vision on, off', k(B.B, B.RS, B.LEFT)],
+  ['rover.lights', 'rover', 'Headlights on, off', k(B.B, B.LEFT)], ['rover.nv', 'rover', 'Night vision on, off', k(B.RS, B.RIGHT)],
   // the rest of Elite's SRV binds (its Buggy section): the panels and maps, the power distributor on the D-pad, drive
   // assist, the vertical thrusters; and, not in the game yet, what needs a turret or a scoop on the Beetle
   ['rover.galaxy', 'rover', 'Galaxy map', k(B.Y, B.LEFT)], ['rover.comms', 'rover', 'The comms panel (messages)', k(B.X, B.UP)],
   ['rover.role', 'rover', 'The role panel (vehicles)', k(B.X, B.DOWN)], ['rover.right', 'rover', 'The rover\'s panel (status, the ship\'s hold)', k(B.X, B.RIGHT)],
   ['rover.pipSys', 'rover', 'Power to systems (thrusters\' recharge)', k(B.LEFT)], ['rover.pipEng', 'rover', 'Power to engines (top speed)', k(B.UP)],
-  ['rover.pipWep', 'rover', 'Power to weapons (none on the Beetle yet)', k(B.RIGHT)], ['rover.pipReset', 'rover', 'Power balanced', k(B.DOWN)],
+  ['rover.pipWep', 'rover', 'Power to weapons (none on the Beetle yet)', null], ['rover.pipReset', 'rover', 'Power balanced', k(B.DOWN)],
   ['rover.assist', 'rover', 'Drive assist on, off', k(B.B, B.LB)], ['rover.thrust', 'rover', 'Vertical thrusters (hold)', k(B.LS), true],
-  ['rover.fire', 'rover', 'Primary fire (not in the game yet)', k(B.RB), true], ['rover.fire2', 'rover', 'Secondary fire (not in the game yet)', k(B.LB), true],
-  ['rover.turret', 'rover', 'Turret view (not in the game yet)', k(B.X)], ['rover.groupNext', 'rover', 'Next fire group (not in the game yet)', k(B.X, B.RB)],
-  ['rover.groupPrev', 'rover', 'Previous fire group (not in the game yet)', k(B.X, B.LB)], ['rover.scoop', 'rover', 'Cargo scoop (not in the game yet)', null],
-  ['rover.hudMode', 'rover', 'HUD mode (not in the game yet)', k(B.Y, B.UP)], ['rover.codex', 'rover', 'Codex (not in the game yet)', null],
+  ['rover.fire', 'rover', 'Primary fire (not in the game yet)', null, true], ['rover.fire2', 'rover', 'Secondary fire (not in the game yet)', null, true],
+  ['rover.turret', 'rover', 'Turret view (not in the game yet)', null], ['rover.groupNext', 'rover', 'Next fire group (not in the game yet)', null],
+  ['rover.groupPrev', 'rover', 'Previous fire group (not in the game yet)', null], ['rover.scoop', 'rover', 'Cargo scoop (not in the game yet)', null],
+  ['rover.hudMode', 'rover', 'HUD mode (not in the game yet)', null], ['rover.codex', 'rover', 'Codex (not in the game yet)', null],
   ['rover.camera', 'rover', 'Camera suite (not in the game yet)', null], ['rover.freecam', 'rover', 'Free camera (again: back)', k(B.B, B.RIGHT)], ['rover.eject', 'rover', 'Jettison all cargo (not in the game yet)', null],
 
   // the speeder (src/flight/speeder.js, src/ui/pilot-race.js): the left stick steers, RT drives, LT brakes, A boosts, B drifts (and, held straight, brakes), Y the camera
@@ -235,7 +235,8 @@ export function padMake(id = '') {
   return 'xbox';
 }
 /** The style the buttons are named in now: as set, or (auto) the connected pad's make; Xbox with none plugged in. */
-export const buttonStyle = () => (controls.buttons && controls.buttons !== 'auto' ? controls.buttons : pad.connected && pad.id ? padMake(pad.id) : 'xbox');
+// (a pad whose layout isn't the standard one isn't named as an Xbox's or a PlayStation's: its buttons are shown by position)
+export const buttonStyle = () => (controls.buttons && controls.buttons !== 'auto' ? controls.buttons : pad.connected && pad.id ? (pad.standard ? padMake(pad.id) : 'generic') : 'xbox');
 /** The GAME screen's sample of the buttons as they're named now (or in a style): "A B X Y  LB RB LT RT  BACK START". */
 export function buttonSample(style = buttonStyle()) {
   const n = BUTTON_NAMES[style] || BUTTON_NAMES.xbox;
@@ -253,12 +254,24 @@ export const bindLabel = (b) => (!b ? '-' : [...modsOf(b), b.b].map(nm).join('+'
 const modsOf = (b) => (b.mods ? b.mods : b.mod != null ? [b.mod] : []);
 const same = (a, b) => !!a && !!b && a.b === b.b && modsOf(a).length === modsOf(b).length && modsOf(a).every((m) => modsOf(b).includes(m));
 
-/** Defaults that have moved: [id]: the bindings it had by default before (X+D-UP and X+D-DOWN went to the comms and role panels). */
-const MOVED = { 'ship.launch': [k(B.X, B.UP)], 'ship.dock': [k(B.X, B.DOWN)], 'ship.view': [k(B.B, B.RIGHT)], 'rover.view': [k(B.B, B.RIGHT)] }; // (the views' B+D-RIGHT is the free camera's now)
+/**
+ * Defaults that have moved: [id]: the bindings it had by default before (X+D-UP and X+D-DOWN went to the comms and role panels).
+ * A function still on one of these, in a saved binding, goes to its current default (none, for the ones freed below).
+ */
+const MOVED = {
+  'ship.launch': [k(B.X, B.UP)], 'ship.dock': [k(B.X, B.DOWN)], 'ship.view': [k(B.B, B.RIGHT)], 'rover.view': [k(B.B, B.RIGHT)], // (the views' B+D-RIGHT is the free camera's now)
+  // freed: the buttons held by controls that aren't in the game (the Beetle has no weapons, turret or fire groups; there's no wing nav), now unbound
+  'rover.fire': [k(B.RB)], 'rover.fire2': [k(B.LB)], 'rover.turret': [k(B.X)], 'rover.groupNext': [k(B.X, B.RB)], 'rover.groupPrev': [k(B.X, B.LB)],
+  'rover.hudMode': [k(B.Y, B.UP)], 'ship.wingNav': [k(B.LB, B.RB, B.DOWN)], 'rover.pipWep': [k(B.RIGHT)],
+  // night vision off its three-button chord (B and the right stick's click are both under the right thumb): RS+D-RIGHT, in the ship and the Beetle
+  'rover.nv': [k(B.B, B.RS, B.LEFT)], 'ship.nv': [k(B.B, B.RS, B.LEFT)],
+};
+/** The controls that were moved on this load but whose new binding is already another function's in their place: they kept the old one (the Controls screen shows the clash). */
+export const movedClash = [];
 // ───────── the bindings as they stand, kept in the browser ─────────
 const byId = Object.fromEntries([...KEY_ACTIONS, ...ACTIONS, ...AXES].map((a) => [a.id, a])); // (ship.ahead: the stick's, the button's place the same)
 // the inverts: Y on foot, Y and X flying (the ship's aim), and free look's own X and Y (your head, apart from the ship's aim)
-export const controls = { bind: {}, bind2: {}, keys: {}, axes: {}, inv: {}, invertWalk: false, invertFly: false, invertFlyX: false, invertLookX: false, invertLookY: false, invertChaseX: false, invertChaseY: false, raceMap: 'auto', raceDifficulty: 'normal', rumble: RUMBLE_DEFAULT, triggerRumble: true, storage: null };
+export const controls = { bind: {}, bind2: {}, keys: {}, axes: {}, inv: {}, invertWalk: false, invertFly: false, invertFlyX: false, invertLookX: false, invertLookY: false, invertChaseX: false, invertChaseY: false, raceMap: 'auto', raceDifficulty: 'normal', rumble: RUMBLE_DEFAULT, triggerRumble: true, response: 'linear', padTrust: {}, storage: null };
 // (invertY, from before the two were split: both at once)
 Object.defineProperty(controls, 'invertY', { get() { return controls.invertWalk && controls.invertFly; }, set(v) { controls.invertWalk = controls.invertFly = !!v; }, enumerable: false });
 /** Invert Y for a page of functions: on foot (walking, the suit) or flying (the ship, the skiff, the rover, the galaxy map). */
@@ -273,6 +286,14 @@ export function loadControls(storage = globalThis.localStorage) {
   for (const a of ACTIONS) controls.bind[a.id] = o && o.bind && a.id in o.bind ? copy(o.bind[a.id]) : copy(a.def);
   // a function still on a default that has since moved goes with it (its old place is another's default now)
   for (const [id, olds] of Object.entries(MOVED)) if (o && o.bind && olds.some((b) => same(o.bind[id], b))) controls.bind[id] = copy(byId[id].def);
+  // ...unless the new default is on something else in the place already (the player's own bind, or an alternate): then the old one stays, shown as a clash
+  movedClash.length = 0;
+  for (const id of Object.keys(MOVED)) {
+    const b = controls.bind[id];
+    if (!b || !o || !o.bind || !o.bind[id] || same(o.bind[id], b)) continue;
+    const mine = ACTIONS.some((x) => x.id !== id && x.place === byId[id].place && (same(controls.bind[x.id], b) || same(o.bind2 && o.bind2[x.id], b)));
+    if (mine) { controls.bind[id] = copy(o.bind[id]); movedClash.push(id); }
+  }
   for (const a of ACTIONS) controls.bind2[a.id] = o && o.bind2 && o.bind2[a.id] ? copy(o.bind2[a.id]) : null;
   // (saved before the ship's keys were restored, and still the old defaults: the new defaults, not the saved ones)
   const moveShip = !!(o && o.keys && (o.kv ?? 1) < KEYS_REV && shipKeysUncustomized(o.keys));
@@ -289,12 +310,21 @@ export function loadControls(storage = globalThis.localStorage) {
   // the controller's rumble: OFF, LOW, MEDIUM (the default) or HIGH, and the triggers' own motors on or off
   controls.rumble = o && Number.isInteger(o.rumble) && o.rumble >= 0 && o.rumble < RUMBLE_LEVELS.length ? o.rumble : RUMBLE_DEFAULT;
   controls.triggerRumble = !(o && o.triggerRumble === false);
+  controls.response = o && o.response === 'fine' ? 'fine' : 'linear'; // (STICK RESPONSE)
+  controls.padTrust = o && o.padTrust && typeof o.padTrust === 'object' ? Object.fromEntries(Object.entries(o.padTrust).filter(([, v]) => v === true)) : {}; // (pads of another layout the player said to use anyway, by pad id)
+  pad.trust = controls.padTrust;
   applyRumble();
   return controls;
 }
 export function saveControls() {
-  try { if (controls.storage) controls.storage.setItem(KEY, JSON.stringify({ v: VERSION, kv: KEYS_REV, bind: controls.bind, bind2: controls.bind2, keys: controls.keys, axes: controls.axes, inv: controls.inv, invertWalk: controls.invertWalk, invertFly: controls.invertFly, invertFlyX: controls.invertFlyX, invertLookX: controls.invertLookX, invertLookY: controls.invertLookY, invertChaseX: controls.invertChaseX, invertChaseY: controls.invertChaseY, raceMap: controls.raceMap, raceDifficulty: controls.raceDifficulty, views: controls.views, raceView: controls.raceView, buttons: controls.buttons, rumble: controls.rumble, triggerRumble: controls.triggerRumble })); } catch { /* private window */ }
+  try { if (controls.storage) controls.storage.setItem(KEY, JSON.stringify({ v: VERSION, kv: KEYS_REV, bind: controls.bind, bind2: controls.bind2, keys: controls.keys, axes: controls.axes, inv: controls.inv, invertWalk: controls.invertWalk, invertFly: controls.invertFly, invertFlyX: controls.invertFlyX, invertLookX: controls.invertLookX, invertLookY: controls.invertLookY, invertChaseX: controls.invertChaseX, invertChaseY: controls.invertChaseY, raceMap: controls.raceMap, raceDifficulty: controls.raceDifficulty, views: controls.views, raceView: controls.raceView, buttons: controls.buttons, rumble: controls.rumble, triggerRumble: controls.triggerRumble, response: controls.response, padTrust: controls.padTrust })); } catch { /* private window */ }
 }
+/** STICK RESPONSE one step round (LINEAR, FINE), kept. */
+export function stepResponse(d = 1) { const L = Object.keys(RESPONSE); controls.response = L[(L.indexOf(controls.response) + d + L.length) % L.length]; saveControls(); return controls.response; }
+/** USE ANYWAY for the pad in use, when its layout isn't the standard one: on, off (by its id), kept. Returns the new setting. */
+export function toggleTrust(id = pad.id) { if (!id) return false; if (controls.padTrust[id]) delete controls.padTrust[id]; else controls.padTrust[id] = true; pad.trust = controls.padTrust; saveControls(); return !!controls.padTrust[id]; }
+/** What the options' CONTROLLER LAYOUT row says of the pad in use: STANDARD, NOT RECOGNIZED, or NOT RECOGNIZED: USING ANYWAY. Null with no pad. */
+export const layoutText = () => (!pad.connected ? null : pad.standard ? 'STANDARD' : controls.padTrust[pad.id] ? 'NOT RECOGNIZED: USING ANYWAY' : 'NOT RECOGNIZED');
 /** The rumble settings to the mixer (src/ui/haptics.js). */
 export function applyRumble() { haptics.configure({ level: controls.rumble, triggers: controls.triggerRumble }); }
 /** CONTROLLER RUMBLE one step (d: 1 or -1, round the four) and kept; TRIGGER RUMBLE on or off and kept. */
@@ -411,17 +441,27 @@ function heldOne(a, id, b) {
   // not while a combo on the same button, with more held, is in use (LB throttles down, but B+LB is flight assist)
   return !outdone(a.place, id, b, ms);
 }
+/** The active pad changed or connected: what was claimed or fired on the last one means nothing on this. */
+export function resetPadState() { claimed.clear(); firedMain.clear(); }
+pad.onReset = resetPadState;
 /** Whether a button function is held down. */
 export function held(id) {
   const a = byId[id];
   if (!a || !pad.connected) return false;
   return bindsOf(id).some((b) => heldOne(a, id, b));
 }
+/** The sticks' functions that take the square gate (pitch and yaw reach 1 together in a corner); the rover's steering and the rest stay round. */
+const GATED = new Set(['ship.pitch', 'ship.yaw']);
 /** A stick or trigger function, −1..1 (triggers 0..1), with its own inversion and invert Y. */
 export function axis(id) {
   const a = byId[id], src = controls.axes[id];
   if (!a || !pad.connected || !src || src === 'NONE') return 0;
-  const v = { LX: pad.lx, LY: pad.ly, RX: pad.rx, RY: pad.ry, LT: pad.lt, RT: pad.rt }[src] || 0;
+  let v = { LX: pad.lx, LY: pad.ly, RX: pad.rx, RY: pad.ry, LT: pad.lt, RT: pad.rt }[src] || 0;
+  if (src.length === 2 && (src[0] === 'L' || src[0] === 'R') && (src[1] === 'X' || src[1] === 'Y')) {
+    // a stick: its response curve on its travel, and (ship pitch and yaw) the square gate, with the stick's other axis taken with it
+    const [x, y] = src[0] === 'L' ? [pad.lx, pad.ly] : [pad.rx, pad.ry], q = shape(x, y, { curve: RESPONSE[controls.response] || 1, gate: GATED.has(id) });
+    v = src[1] === 'X' ? q[0] : q[1];
+  }
   return v * (controls.inv[id] ? -1 : 1) * (a.y && invertFor(a.place) ? -1 : 1);
 }
 /** A function's keys as they're written (the first, or the alternate), or null. */

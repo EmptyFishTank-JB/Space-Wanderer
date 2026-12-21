@@ -39,7 +39,7 @@ test('the order follows the controller\'s binds: D-pad left feeds SYS, up ENG, r
   const def = (id) => ACTIONS.find((a) => a.id === id).def;
   const dirOf = (b) => ({ [BTN.LEFT]: 'left', [BTN.UP]: 'up', [BTN.RIGHT]: 'right', [BTN.DOWN]: 'down' })[b.b];
   for (const place of ['ship', 'rover']) {
-    for (const s of PIP_SETS) { const d = def(`${place}.${s.cmd}`); assert.equal(d.mods.length, 0, `${s.cmd}: the D-pad alone`); assert.equal(dirOf(d), s.dir, `${place}.${s.cmd}`); }
+    for (const s of PIP_SETS) { const d = def(`${place}.${s.cmd}`); if (!d) { assert.ok(place === 'rover' && s.cmd === 'pipWep', 'only the Beetle\'s power to weapons is unbound (it has no weapons)'); continue; } /* (rover.pipWep freed: src/ui/controls.js MOVED) */ assert.equal(d.mods.length, 0, `${s.cmd}: the D-pad alone`); assert.equal(dirOf(d), s.dir, `${place}.${s.cmd}`); }
     assert.equal(dirOf(def(`${place}.${PIP_RESET.cmd}`)), PIP_RESET.dir, `${place}: down balances`);
   }
   assert.deepEqual(PIP_SETS.map((s) => s.dir), ['left', 'up', 'right'], 'the columns, left to right, are the D-pad directions in order');

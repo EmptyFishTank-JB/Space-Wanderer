@@ -1365,7 +1365,7 @@ means hold X, press D-down.
 | X held | the panels and fire groups, shown round the D-pad while you hold it: D-UP the comms panel, D-LEFT the external panel (navigation and the rest), D-RIGHT the internal panel (the ship's systems), D-DOWN the role panel (the helm, the crew, the vehicles); LB, RB the previous, next fire group. In a panel RB, LB change tab |
 | Y+D-LEFT, Y+D-RIGHT | galaxy map, system map |
 | B+LB, B+D-UP | flight assist on, off; cargo scoop out, in |
-| B+D-LEFT, B+RS+D-LEFT | ship lights (the rover's headlights) on, off; night vision on, off |
+| B+D-LEFT, RS+D-RIGHT | ship lights (the rover's headlights) on, off; night vision on, off (the same two on the Beetle) |
 | RS+D-LEFT, RS+D-UP | request docking (the skiff: dock with the ship); while the docking computer flies, take over. Launch: off the pad or up off the ground |
 | RS+D-DOWN | docking computer on, off |
 | B+D-DOWN, B+D-RIGHT | landing gear; the free camera (again: back; see The free camera). The view (bridge, behind) has no pad combination by default: bind it on the Controls screen |
@@ -1379,8 +1379,7 @@ means hold X, press D-down.
 | B+RB, LS+RB, LS+LB | rotational correction on, off; the scanner's range up, down |
 | LS+D-LEFT (key F8) | the next HUD style (classic, console...) |
 | A+RB, A+LB (keys `.` and `,`) | next, previous subsystem of the targeted ship: drives, power plant, shields, weapons, sensors, then the hull as a whole (see Subsystem targeting) |
-| LB+RB+D-DOWN | wing nav lock (not in the game yet) |
-| (unbound, to set) | quick comms (the comms panel); and, not in the game yet: wingmen 1 to 3, the target's target, HUD mode, codex, the microphone (`\`), the headset's view, the eight fighter orders, multicrew's mode and fire |
+| (unbound, to set) | quick comms (the comms panel); and, not in the game yet: wingmen 1 to 3, the target's target, HUD mode, codex, the microphone (`\`), the headset's view, wing nav lock, the eight fighter orders, multicrew's mode and fire |
 
 | | Walking the ship | The rover | On foot |
 |---|---|---|---|
@@ -1390,15 +1389,35 @@ means hold X, press D-down.
 | B | climb down (Q) | handbrake on, off | |
 | X | use, open, climb up (E) | | back aboard at the hatch |
 | LS click | run (on until you stop) | vertical thrusters (hold) | run |
-| D-pad | D-DOWN crouch | power: D-LEFT systems, D-UP engines, D-RIGHT weapons, D-DOWN balanced | |
-| combos | X+RB deck plan, X+LB find the traveler, X+D-RIGHT every shutter, X+D-UP help | B+D-DOWN stow at the ship (far from it: recall the ship), B+LB drive assist, B+D-RIGHT free camera (the rover's view has no pad combination by default), RS free look, X+D-LEFT/UP/DOWN/RIGHT the left, comms, role and rover panels, Y+D-LEFT galaxy map, Y+D-RIGHT system map | X+D-LEFT navigation, X+RB system map |
+| D-pad | D-DOWN crouch | power: D-LEFT systems, D-UP engines, D-DOWN balanced (D-RIGHT is free: the Beetle has no weapons) | |
+| combos | X+RB deck plan, X+LB find the traveler, X+D-RIGHT every shutter, X+D-UP help | B+D-DOWN stow at the ship (far from it: recall the ship), B+LB drive assist, B+D-RIGHT free camera (the rover's view has no pad combination by default), RS free look, RS+D-RIGHT night vision, X+D-LEFT/UP/DOWN/RIGHT the left, comms, role and rover panels, Y+D-LEFT galaxy map, Y+D-RIGHT system map | X+D-LEFT navigation, X+RB system map |
 | Back, Start | (Start) pause | leave at the ship | back aboard at the hatch |
 
-The rover's buttons are Elite's SRV binds. The ones for what the Beetle hasn't got yet
-are kept for it, and each says so when pressed: RB and LB fire, X the turret, X+RB and
-X+LB the fire groups, Y+D-UP the HUD mode. The cargo scoop, the codex, the camera suite
-and jettisoning cargo are listed on the Controls screen, unbound (Elite's own buttons for
-them are the roof kit swap, help and view here).
+The rover's buttons are Elite's SRV binds. What the Beetle hasn't got yet (primary and
+secondary fire, the turret, the fire groups, the HUD mode, power to weapons) is listed on
+the Controls screen, unbound, so RB, LB, X, X+RB, X+LB, Y+D-UP and D-RIGHT are free; the
+ship's wing nav lock is unbound too. The cargo scoop, the codex, the camera suite and
+jettisoning cargo are listed unbound as well (Elite's own buttons for them are the roof kit
+swap, help and view here). Saved bindings still on one of those old defaults move with them
+(freed ones unbound, night vision to RS+D-RIGHT); a function you bound yourself stays, and
+night vision keeps its old chord if you had put something else on RS+D-RIGHT (the Controls
+screen shows the clash in red). Direct deploy of the Beetle (SHIFT+B on the keyboard) has no
+pad button yet: it is added under the action `ship.rover` once that exists.
+
+**Sticks and pads.** Each stick has a radial deadzone: the magnitude is found first, the
+0.16 deadzone is taken off it and the rest remapped to 0..1 (full at 0.96), so a diagonal
+push is as strong as a straight one of the same travel. The ship's pitch and yaw then take
+the square gate, so a corner push reaches 1 on both axes (the rover's steering and the
+rest stay round). Options, STICK RESPONSE: LINEAR (the default) or FINE (the travel to the
+power 1.6: finer near the middle, still full at the edge). The triggers have their own
+deadzone and, as buttons, press at 0.5 and hold down to 0.4. With several pads connected
+the one in use is kept by its `Gamepad.index`; another takes over when it is used while
+the first has been idle for a second and a half, or when the first is unplugged, and a
+button held when a pad connects or takes over doesn't count until it's let go. A pad whose
+browser mapping isn't `standard` gets a notice ("controller layout not recognized"), its
+buttons are named by position, and it never takes over from a standard pad unless the
+Options row CONTROLLER LAYOUT (enter) is set to use it anyway (kept per pad). Its raw
+buttons and sticks can still be bound on the Controls screen.
 
 In any panel the D-pad (or a flick of the left stick) moves, A chooses, B
 goes back and the bumpers change tabs. Held, the D-pad (or the stick) moves
