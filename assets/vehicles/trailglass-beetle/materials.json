@@ -1,0 +1,527 @@
+{
+ "format": "trailglass-beetle-materials",
+ "version": 1,
+ "materials": {
+  "AidGreen": {
+   "color": "#308155",
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  "AmberThread": {
+   "color": "#ce933f",
+   "metallic": 0.0,
+   "roughness": 0.7
+  },
+  "BandBlue": {
+   "color": "#2c65ad",
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  "BlackFitting": {
+   "color": "#27282b",
+   "metallic": 0.15,
+   "roughness": 0.42
+  },
+  "BrushedAlloy": {
+   "color": "#adafb2",
+   "metallic": 0.85,
+   "roughness": 0.3
+  },
+  "CabGlass": {
+   "color": "#59868e",
+   "metallic": 0.0,
+   "roughness": 0.04,
+   "alpha": 0.3,
+   "doubleSided": true
+  },
+  "CabinLed": {
+   "color": "#fff1da",
+   "emissive": true
+  },
+  "CableOrange": {
+   "color": "#e5711d",
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  "CableTan": {
+   "color": "#7d6e5b",
+   "metallic": 0.35,
+   "roughness": 0.5
+  },
+  "CaseGrey": {
+   "color": "#525559",
+   "metallic": 0.1,
+   "roughness": 0.55
+  },
+  "CasePale": {
+   "color": "#b5b4af",
+   "metallic": 0.05,
+   "roughness": 0.6
+  },
+  "CaseSand": {
+   "color": "#9b988d",
+   "metallic": 0.05,
+   "roughness": 0.6
+  },
+  "CeramicFrit": {
+   "color": "#010101",
+   "metallic": 0.0,
+   "roughness": 0.6
+  },
+  "ChargeLamp": {
+   "color": "#59f390",
+   "emissive": true
+  },
+  "ChromeRod": {
+   "color": "#ced1d6",
+   "metallic": 1.0,
+   "roughness": 0.12
+  },
+  "CoolantGreen": {
+   "color": "#279581",
+   "metallic": 0.0,
+   "roughness": 0.12
+  },
+  "CoverGlass": {
+   "color": "#e1f1f6",
+   "metallic": 0.0,
+   "roughness": 0.02,
+   "alpha": 0.16,
+   "doubleSided": true
+  },
+  "DuffelCloth": {
+   "color": "#5e614f",
+   "metallic": 0.0,
+   "roughness": 0.88
+  },
+  "ExtinguisherRed": {
+   "color": "#ad2c27",
+   "metallic": 0.1,
+   "roughness": 0.35
+  },
+  "FloorPlate": {
+   "color": "#57595c",
+   "metallic": 0.45,
+   "roughness": 0.5
+  },
+  "FrameDark": {
+   "color": "#404246",
+   "metallic": 0.3,
+   "roughness": 0.5
+  },
+  "FrameGrey": {
+   "color": "#5f6165",
+   "metallic": 0.25,
+   "roughness": 0.48
+  },
+  "FrameInner": {
+   "color": "#737477",
+   "metallic": 0.1,
+   "roughness": 0.55
+  },
+  "FramePale": {
+   "color": "#808285",
+   "metallic": 0.3,
+   "roughness": 0.45
+  },
+  "FrostedGrip": {
+   "color": "#d4e7df",
+   "metallic": 0.0,
+   "roughness": 0.68,
+   "alpha": 0.52,
+   "doubleSided": true
+  },
+  "GripLight": {
+   "color": "#5def97",
+   "emissive": true
+  },
+  "HeadlampLed": {
+   "color": "#cef9ff",
+   "emissive": true
+  },
+  "HoseBlack": {
+   "color": "#303033",
+   "metallic": 0.0,
+   "roughness": 0.6
+  },
+  "InnerWall": {
+   "color": "#9ea1a3",
+   "metallic": 0.0,
+   "roughness": 0.6
+  },
+  "InnerWallDark": {
+   "color": "#5b5e62",
+   "metallic": 0.05,
+   "roughness": 0.6
+  },
+  "LampCyan": {
+   "color": "#45e5f6",
+   "emissive": true
+  },
+  "LampDiffuser": {
+   "color": "#fff2df",
+   "emissive": true
+  },
+  "LampRedB": {
+   "color": "#e7303f",
+   "emissive": true
+  },
+  "LensAmber": {
+   "color": "#905919",
+   "metallic": 0.0,
+   "roughness": 0.18
+  },
+  "LensClear": {
+   "color": "#597376",
+   "metallic": 0.0,
+   "roughness": 0.12
+  },
+  "LensDark": {
+   "color": "#276f86",
+   "emissive": true
+  },
+  "LensRed": {
+   "color": "#7c191d",
+   "metallic": 0.0,
+   "roughness": 0.18
+  },
+  "Letters": {
+   "color": "#424448",
+   "metallic": 0.0,
+   "roughness": 0.6
+  },
+  "LineSteel": {
+   "color": "#bcbdc0",
+   "metallic": 0.9,
+   "roughness": 0.26
+  },
+  "MarkAmberB": {
+   "color": "#dd9b3c",
+   "metallic": 0.05,
+   "roughness": 0.5
+  },
+  "MarkerAmber": {
+   "color": "#ffa238",
+   "emissive": true
+  },
+  "MarkerBlue": {
+   "color": "#45e5f6",
+   "emissive": true
+  },
+  "MotorCasing": {
+   "color": "#85878a",
+   "metallic": 0.6,
+   "roughness": 0.4
+  },
+  "NetCord": {
+   "color": "#71716f",
+   "metallic": 0.0,
+   "roughness": 0.8
+  },
+  "NightLampDiffuser": {
+   "color": "#ff9b21",
+   "emissive": true
+  },
+  "NightLampLed": {
+   "color": "#ffb545",
+   "emissive": true
+  },
+  "NozzleSteel": {
+   "color": "#6c6661",
+   "metallic": 0.85,
+   "roughness": 0.34
+  },
+  "Pilot_Black": {
+   "color": "#1d1e22",
+   "metallic": 0.0,
+   "roughness": 0.6
+  },
+  "Pilot_Glove": {
+   "color": "#565450",
+   "metallic": 0.0,
+   "roughness": 0.7
+  },
+  "Pilot_GloveLit": {
+   "color": "#676560",
+   "metallic": 0.0,
+   "roughness": 0.7
+  },
+  "Pilot_Leather": {
+   "color": "#675440",
+   "metallic": 0.0,
+   "roughness": 0.7
+  },
+  "Pilot_LeatherDim": {
+   "color": "#524334",
+   "metallic": 0.0,
+   "roughness": 0.75
+  },
+  "Pilot_Mask": {
+   "color": "#636567",
+   "metallic": 0.1,
+   "roughness": 0.5
+  },
+  "Pilot_MaskDim": {
+   "color": "#4b4d50",
+   "metallic": 0.1,
+   "roughness": 0.55
+  },
+  "Pilot_MaskLit": {
+   "color": "#808182",
+   "metallic": 0.1,
+   "roughness": 0.5
+  },
+  "Pilot_Metal": {
+   "color": "#95979b",
+   "metallic": 0.3,
+   "roughness": 0.42
+  },
+  "Pilot_Orange": {
+   "color": "#ef9b30",
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  "Pilot_Pale": {
+   "color": "#9da0a6",
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  "Pilot_Screen": {
+   "color": "#38657c",
+   "emissive": true
+  },
+  "Pilot_Suit": {
+   "color": "#4b5057",
+   "metallic": 0.0,
+   "roughness": 0.75
+  },
+  "Pilot_SuitDim": {
+   "color": "#444950",
+   "metallic": 0.0,
+   "roughness": 0.8
+  },
+  "Pilot_SuitLit": {
+   "color": "#535860",
+   "metallic": 0.0,
+   "roughness": 0.75
+  },
+  "Pilot_Tan": {
+   "color": "#aa7745",
+   "metallic": 0.0,
+   "roughness": 0.65
+  },
+  "Pilot_Visor": {
+   "color": "#27bcce",
+   "emissive": true
+  },
+  "Pilot_VisorLit": {
+   "color": "#61d7e5",
+   "emissive": true
+  },
+  "Pilot_White": {
+   "color": "#c9cbcf",
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  "Pilot_WhiteDim": {
+   "color": "#babdc1",
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  "PressureGreen": {
+   "color": "#59ff90",
+   "emissive": true
+  },
+  "PressureRed": {
+   "color": "#9e3027",
+   "metallic": 0.0,
+   "roughness": 0.3
+  },
+  "ProjectorLens": {
+   "color": "#3fcbe1",
+   "emissive": true
+  },
+  "Reflector": {
+   "color": "#e1e3e7",
+   "metallic": 0.95,
+   "roughness": 0.12
+  },
+  "ReverseWhite": {
+   "color": "#bccbd0",
+   "metallic": 0.0,
+   "roughness": 0.3
+  },
+  "RimAlloy": {
+   "color": "#95979a",
+   "metallic": 0.55,
+   "roughness": 0.38
+  },
+  "RingHeadlamp": {
+   "color": "#3fe5f9",
+   "emissive": true
+  },
+  "RingSearchlamp": {
+   "color": "#3fe5f9",
+   "emissive": true
+  },
+  "RollMat": {
+   "color": "#305e68",
+   "metallic": 0.0,
+   "roughness": 0.82
+  },
+  "RoofbarLed": {
+   "color": "#81efff",
+   "emissive": true
+  },
+  "ScreenBlack": {
+   "color": "#0d1d21",
+   "metallic": 0.0,
+   "roughness": 0.12
+  },
+  "SearchlampLed": {
+   "color": "#cef9ff",
+   "emissive": true
+  },
+  "SeatPad": {
+   "color": "#676c71",
+   "metallic": 0.0,
+   "roughness": 0.8
+  },
+  "SeatPiping": {
+   "color": "#bc863c",
+   "metallic": 0.0,
+   "roughness": 0.6
+  },
+  "SeatQuilt": {
+   "color": "#8f9194",
+   "metallic": 0.0,
+   "roughness": 0.85
+  },
+  "SeatShell": {
+   "color": "#404448",
+   "metallic": 0.1,
+   "roughness": 0.55
+  },
+  "ShellPale": {
+   "color": "#aaacae",
+   "metallic": 0.05,
+   "roughness": 0.5
+  },
+  "ShellWhite": {
+   "color": "#cbcdce",
+   "metallic": 0.05,
+   "roughness": 0.45
+  },
+  "SocketDark": {
+   "color": "#1d1e21",
+   "metallic": 0.0,
+   "roughness": 0.8
+  },
+  "SolarCell": {
+   "color": "#16223d",
+   "metallic": 0.2,
+   "roughness": 0.34
+  },
+  "SolarWire": {
+   "color": "#7c8086",
+   "metallic": 0.6,
+   "roughness": 0.42
+  },
+  "SpringSteel": {
+   "color": "#7c7d80",
+   "metallic": 0.75,
+   "roughness": 0.34
+  },
+  "SuitStand": {
+   "color": "#6f7174",
+   "metallic": 0.3,
+   "roughness": 0.5
+  },
+  "TailRed": {
+   "color": "#ff3030",
+   "emissive": true
+  },
+  "TankShell": {
+   "color": "#bfc0c0",
+   "metallic": 0.35,
+   "roughness": 0.36
+  },
+  "ThrusterGlow": {
+   "color": "#89cbff",
+   "metallic": 0.0,
+   "roughness": 0.4
+  },
+  "ToolFoam": {
+   "color": "#303235",
+   "metallic": 0.0,
+   "roughness": 0.95
+  },
+  "ToolSteel": {
+   "color": "#b5b6ba",
+   "metallic": 0.9,
+   "roughness": 0.28
+  },
+  "TurnAmberPort": {
+   "color": "#ffa238",
+   "emissive": true
+  },
+  "TurnAmberStbd": {
+   "color": "#ffa238",
+   "emissive": true
+  },
+  "TyreRubber": {
+   "color": "#2e2e2f",
+   "metallic": 0.0,
+   "roughness": 0.88
+  },
+  "TyreTread": {
+   "color": "#3d3d3d",
+   "metallic": 0.0,
+   "roughness": 0.85
+  },
+  "UiAmber": {
+   "color": "#ffad45",
+   "emissive": true
+  },
+  "UiCyan": {
+   "color": "#3fddea",
+   "emissive": true
+  },
+  "UiFaint": {
+   "color": "#30818e",
+   "emissive": true
+  },
+  "UiGreen": {
+   "color": "#61ed89",
+   "emissive": true
+  },
+  "UiPale": {
+   "color": "#e7f1f3",
+   "emissive": true
+  },
+  "UiRed": {
+   "color": "#ff5938",
+   "emissive": true
+  },
+  "Undercarriage": {
+   "color": "#2d2f32",
+   "metallic": 0.25,
+   "roughness": 0.6
+  },
+  "Webbing": {
+   "color": "#ad9161",
+   "metallic": 0.0,
+   "roughness": 0.85
+  },
+  "WheelLeather": {
+   "color": "#3f4043",
+   "metallic": 0.0,
+   "roughness": 0.62
+  },
+  "ZincScrew": {
+   "color": "#a2a4a7",
+   "metallic": 0.75,
+   "roughness": 0.34
+  }
+ }
+}
