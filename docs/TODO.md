@@ -44,6 +44,21 @@ Also in progress, outside the numbered order: **[x] Done 2026-12-22: the Beetle 
     5. **Controller-first turbulence:** steering feels good on a stick, with directional rumble showing which way the ship is being pushed.
     6. **Emergency abort:** cut the burn and vent heat at a cost (a brief loss of thrust, some damage), so there's always a last decision.
   - **Black holes** (owner, 2026-12-22): the same mechanic near black holes. The key case: you fly too close in gravitational cruise, the black hole's pull drops you out (as massive bodies already do), and you're in normal flight being dragged in. Warnings start well before the drop. After it, the escape margin and the escape vector show whether a Redline Burn can still get you out before the point of no return. Strong tidal forces and frame dragging are the turbulence. The escape margin includes a hard line, the point of no return, past which no burn can escape; it's drawn on the HUD and the map, and the warnings start well before it. Gravitational lensing already bends the view (the black hole lens). Inside that line the run ends, unless a far-future story mechanic says otherwise.
+    - **Crossing the point of no return** (owner, 2026-12-22): a death sequence designed to induce panic, with physics as the starting point and drama where it serves the moment. All of it runs as post-processing on the card at the pixel resolution.
+      1. **The approach:**
+         - the black hole lens grows to fill the view;
+         - the outside universe squeezes into a shrinking, brightening, blue-shifted disk ahead, with the sky behind dimming and reddening;
+         - stars streak;
+         - the radial stretch builds (tidal forces), the camera shakes, and the hull groans and creaks;
+         - alarms stack;
+         - comms garble and distort, then drop out.
+      2. **Past the line:**
+         - **Stretching:** the picture stretches harder toward the hole, accelerating (spaghettification shown as the image pulling apart).
+         - **Freezing:** distant things freeze in place, as time dilation seen from the outside, while the near cockpit still shakes. Then the whole picture freezes.
+         - **Audio:** music cuts at the line. Ship sounds warp and slow, then die. The last thing heard is the hull, then silence.
+      3. **The end:** a sudden cut to black and complete silence for several seconds (about 4 to 6), held long enough to feel like death. Then a slow fade to the "lost" screen: what happened, where, and the respawn or rebuy options.
+      4. **Accessibility:** the FLICKER / REDUCED setting tones down the shake and the strobing light. The stretch, freeze and black still play, since they're the point.
+      5. **Physics notes for the design:** a falling observer wouldn't see their own time freeze; that's how an outside observer sees them. The freeze is used deliberately as the final beat. The squeezed, blue-shifted sky ahead, the redshift behind and the tidal stretch are real effects.
 
 ## Waiting on the owner or the Blender session
 
