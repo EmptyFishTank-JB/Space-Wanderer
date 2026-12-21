@@ -50,6 +50,18 @@ export const BENCH_SCENES = [
     why: 'the baseline: stars and the Milky Way, far from any world, the camera turning slowly',
     path: { distKm: 6.0e9, yawDeg: [0, 40], pitchDeg: 8 } },
 ];
+/**
+ * Scenes outside the tour (the tour's list, its test and its numbers are untouched): tools/scene-perf.mjs asks for them by id. The unified terrain's descents (docs/terrain/unified/): from orbit to the ground,
+ * evenly in the logarithm of the height, over a world with seas (Earth) and a dry one (Mars), the camera easing from looking down to the horizon.
+ */
+export const EXTRA_SCENES = [
+  { id: 'terrain-descent-seas', name: 'ORBIT TO GROUND, SEAS', kind: 'flight', seconds: 14, clock: 12.5, system: 'real:sol', body: 'earth', log: true,
+    why: 'from 4000 km down to 30 m over a world with seas, the unified terrain (?terrain=unified) against the ball and the near ground',
+    path: { altKm: [4000, 0.03], pitchDeg: [-55, -8], lat: 0.33, lon: 1.2, headingDeg: 40 } },
+  { id: 'terrain-descent-dry', name: 'ORBIT TO GROUND, DRY', kind: 'flight', seconds: 14, clock: 12.5, system: 'real:sol', body: 'mars', log: true, sunHigh: true,
+    why: 'from 4000 km down to 30 m over a dry world, the unified terrain (?terrain=unified) against the ball and the near ground',
+    path: { altKm: [4000, 0.03], pitchDeg: [-55, -8], lat: 0.2, lon: 0.6, headingDeg: 40 } },
+];
 /** A scene by id, or null. */
 export const sceneById = (id) => BENCH_SCENES.find((s) => s.id === id) || null;
 /** The whole tour's measured time (s). */
@@ -67,7 +79,7 @@ export const pathU = (spec, elapsed) => clamp01(elapsed / spec.seconds);
 /** An orbit scene's angle round the world (degrees from its sunward side) at u. */
 export const orbitPhase = (spec, u) => lerp(spec.path.phase[0], spec.path.phase[1], u);
 /** A descent scene's altitude (km) at u: 'handoff' is level in distance (it crosses one height), the deep descent is logarithmic. */
-export const altitudeKm = (spec, u) => (spec.id === 'cloud-descent' ? logLerp(spec.path.altKm[0], spec.path.altKm[1], ease(u)) : lerp(spec.path.altKm[0], spec.path.altKm[1], u));
+export const altitudeKm = (spec, u) => (spec.id === 'cloud-descent' || spec.log ? logLerp(spec.path.altKm[0], spec.path.altKm[1], ease(u)) : lerp(spec.path.altKm[0], spec.path.altKm[1], u));
 /** A descent scene's camera pitch (degrees, negative: down) at u. */
 export const pitchDeg = (spec, u) => lerp(spec.path.pitchDeg[0], spec.path.pitchDeg[1], u);
 /** Along the city's street: the eye at u, in the port's frame (m: x north, y east, z up). */

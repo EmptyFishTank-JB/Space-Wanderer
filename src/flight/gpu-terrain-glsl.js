@@ -1,0 +1,501 @@
+// The unified planet terrain on the graphics card (GLSL ES 3.00, WebGL2): gpu-terrain.js says what and why. Programs:
+//   HEIGHT_VS + HEIGHT_FS  one patch's heights into a layer of a float texture (35 x 35 samples: its 33 x 33 vertices and a border of one): the height function of terrain.js + world3d.js (relief) in GLSL
+//   TERRAIN_VS + TERRAIN_FS  the patches, one instanced draw: a patch's grid and skirt from the vertex's index alone, the heights and offsets read from the layers, the geomorph, the light and haze
+//
+// WHAT IS PORTED of relief() (world3d.js reliefOver / rawRelief): the plates' fields (the cube map, bicubic, the two faces' cross-fade at an edge: terrain.js sample), shape() whole (the fbm octaves, the
+// folded belts, plateaus, the shelf and slope of the sea floor, the ridged mountains, the islands, the rivers' valleys and lakes carved from the drainage raster), the fine octaves, the coast's blend, the
+// 30000-per-radian bump, the craters, the world's sea (a plate world's where the smooth ground is below 0, a map world's from its sea mask), the sea's level and the land's least height. A world with no plates takes
+// rawRelief's own noise formula. NOT PORTED: a settlement's levelled flat (body.flats: a city's apron is flat in relief(), not in the card's mesh), and the sea's own floor (the ocean pass draws the sea).
+// Every noise is world3d.js's hash (the same integer arithmetic: a uint's wrap is Math.imul's) on the same lattice, so the heights agree with relief() to float32's rounding (tests/gpu-terrain.test.mjs).
+import { GLSL_LIGHT } from './lighting.js';
+import { AERIAL_GLSL } from './aerial-glsl.js';
+import { AIR_GLSL } from '../render/scatter.js';
+import { NEAR } from '../walk/raster.js';
+import { SH, GROUND_VEC4, MAX_GRIDS, MAX_LAMPS } from './gpu-ground.js';
+import { N, NS, INST_TEXELS, MORPH0, MAX_ISL, MAX_CRATERS } from './gpu-terrain.js';
+import { TEX_W, TEX_H, HI_W, HI_H } from '../render/celestial.js';
+
+const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
+const DEFS = [
+  ...Object.entries(SH).filter(([k]) => k !== 'N').map(([k, v]) => `#define SH_${k} ${v}`),
+  `#define GR_N ${GROUND_VEC4}`, `#define MAXG ${MAX_GRIDS}`, `#define MAXL ${MAX_LAMPS}`, `#define S_NEAR ${f(NEAR)}`, `#define GN ${N}`, `#define NS ${NS}`, `#define INST_TEXELS ${INST_TEXELS}`,
+  `#define MORPH0 ${f(MORPH0)}`, `#define MAX_ISL ${MAX_ISL}`, `#define MAX_CR ${MAX_CRATERS}`, `#define TEX_WF ${f(TEX_W)}`, `#define TEX_HF ${f(TEX_H)}`, `#define HI_WF ${f(HI_W)}`, `#define HI_HF ${f(HI_H)}`,
+].join('\n');
+
+const PREC = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+precision highp sampler2DArray;
+${DEFS}
+`;
+
+/**
+ * The height function. Inputs (uniforms): uGrid (the plates' cube map: RGBA32F, 72 x 72, six layers), uRiv (the drainage's valley and lake raster, RG32F 1024 x 512), uIsl (the islands: two texels each),
+ * uCrat (the craters: two texels each), uSea (a map world's sea mask, R8 TEX_W x TEX_H), and the numbers uT0..uT3 and the world's axes. terrainAt(n) takes a body-fixed unit direction and returns the
+ * ground's height in km over the sea's level as relief() does (hKm), and a signed number for where the sea is (wetM: under 0 is open sea; for a plate world the smooth ground's height in meters, for a map
+ * world the mask's bilinear share (a half less the mask's bilinear share: under 0 where it is mostly sea), times 1000).
+ */
+export const HEIGHT_LIB = `
+uniform highp sampler2DArray uGrid;
+uniform highp sampler2D uRiv;
+uniform highp sampler2D uIsl;
+uniform highp sampler2D uCrat;
+uniform highp sampler2D uSea;
+uniform vec4 uT0; // x: 1 where the world has plates, y: the world's relief (km), z: the plates' seed, w: the world's seed (body.seed)
+uniform vec4 uT1; // k1, k2, stripe, shift (the plates')
+uniform vec4 uT2; // x: the ice world's flag, y: the sea (0 none, 1 a map's mask, 2 the plates'), z: the rivers' carve on, w: the craters' count
+uniform vec4 uT3; // x: the islands' count, y: the world's radius (km)
+uniform vec3 uE1; uniform vec3 uAX; uniform vec3 uE2;
+const float PI = 3.14159265359;
+float hsh3(int x, int y, int s) {
+  uint h = uint(x) * 374761393u + uint(y) * 668265263u + uint(s) * 2147483647u;
+  h = (h ^ (h >> 13)) * 1274126177u;
+  return float(h ^ (h >> 16)) / 4294967296.0;
+}
+float vnoise(vec3 p, int s) {
+  vec3 fl = floor(p), t = p - fl;
+  ivec3 b = ivec3(fl);
+  t = t * t * (3.0 - 2.0 * t);
+  int x0 = b.x, y0 = b.y, z0 = b.z, za = z0 * 7919 + x0, zb = (z0 + 1) * 7919 + x0;
+  float a = mix(mix(hsh3(za, y0, s), hsh3(za + 1, y0, s), t.x), mix(hsh3(za, y0 + 1, s), hsh3(za + 1, y0 + 1, s), t.x), t.y);
+  float c = mix(mix(hsh3(zb, y0, s), hsh3(zb + 1, y0, s), t.x), mix(hsh3(zb, y0 + 1, s), hsh3(zb + 1, y0 + 1, s), t.x), t.y);
+  return mix(a, c, t.z);
+}
+float fbm(vec3 p, int s, int oct) {
+  float a = 0.5, fq = 1.0, v = 0.0, n = 0.0;
+  for (int i = 0; i < 4; i++) { if (i >= oct) break; v += a * vnoise(p * fq, s + i * 31); n += a; a *= 0.5; fq *= 2.03; }
+  return v / n;
+}
+float smth(float a, float b, float v) { float t = clamp((v - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+// ---- the plates' cube map (terrain.js sampleFace, sample) ----
+const vec3 FN[6] = vec3[6](vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 1, 0), vec3(0, -1, 0), vec3(0, 0, 1), vec3(0, 0, -1));
+const vec3 FSx[6] = vec3[6](vec3(0, 1, 0), vec3(0, 1, 0), vec3(1, 0, 0), vec3(1, 0, 0), vec3(1, 0, 0), vec3(1, 0, 0));
+const vec3 FTx[6] = vec3[6](vec3(0, 0, 1), vec3(0, 0, 1), vec3(0, 0, 1), vec3(0, 0, 1), vec3(0, 1, 0), vec3(0, 1, 0));
+vec4 cub4(float t, vec4 p0, vec4 p1, vec4 p2, vec4 p3) { return p1 + 0.5 * t * (p2 - p0 + t * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3 + t * (3.0 * (p1 - p2) + p3 - p0))); }
+vec4 gtex(int i, int j, int f) { return texelFetch(uGrid, ivec3(clamp(i, 0, 71), clamp(j, 0, 71), f), 0); }
+float sampleFace(int f, vec3 d, out vec4 o) {
+  float dn = dot(d, FN[f]);
+  float u = atan(dot(d, FSx[f]) / dn) * 4.0 / PI, v = atan(dot(d, FTx[f]) / dn) * 4.0 / PI;
+  float gu = (u + 1.0) * 0.5 * 64.0 - 0.5 + 4.0, gv = (v + 1.0) * 0.5 * 64.0 - 0.5 + 4.0, fi = floor(gu), fj = floor(gv);
+  int i0 = int(fi), j0 = int(fj);
+  float fu = gu - fi, fv = gv - fj;
+  vec4 r0 = cub4(fu, gtex(i0 - 1, j0 - 1, f), gtex(i0, j0 - 1, f), gtex(i0 + 1, j0 - 1, f), gtex(i0 + 2, j0 - 1, f));
+  vec4 r1 = cub4(fu, gtex(i0 - 1, j0, f), gtex(i0, j0, f), gtex(i0 + 1, j0, f), gtex(i0 + 2, j0, f));
+  vec4 r2 = cub4(fu, gtex(i0 - 1, j0 + 1, f), gtex(i0, j0 + 1, f), gtex(i0 + 1, j0 + 1, f), gtex(i0 + 2, j0 + 1, f));
+  vec4 r3 = cub4(fu, gtex(i0 - 1, j0 + 2, f), gtex(i0, j0 + 2, f), gtex(i0 + 1, j0 + 2, f), gtex(i0 + 2, j0 + 2, f));
+  o = cub4(fv, r0, r1, r2, r3);
+  return max(abs(u), abs(v));
+}
+int faceIdx(vec3 d) {
+  vec3 a = abs(d);
+  return (a.x >= a.y && a.x >= a.z) ? (d.x > 0.0 ? 0 : 1) : (a.y >= a.z ? (d.y > 0.0 ? 2 : 3) : (d.z > 0.0 ? 4 : 5));
+}
+vec4 plateField(vec3 d) {
+  int f = faceIdx(d);
+  vec4 G;
+  float m = sampleFace(f, d, G);
+  if (m < 1.0 - 0.075) return G;
+  int a = f >> 1, o1 = a == 0 ? 1 : 0, o2 = a == 2 ? 1 : 2;
+  int k = abs(d[o1]) >= abs(d[o2]) ? o1 : o2;
+  int f2 = k * 2 + (d[k] > 0.0 ? 0 : 1);
+  vec4 G2;
+  sampleFace(f2, d, G2);
+  float w = (1.0 - m) / 0.075; w = w < 0.0 ? 0.0 : w;
+  float t = 0.5 + 0.5 * (w * w * (3.0 - 2.0 * w));
+  return G * t + G2 * (1.0 - t);
+}
+// ---- the rivers' raster (terrain.js rasterAt, carve) ----
+vec2 rivAt(vec3 d) {
+  float fu = atan(d.z, d.x) / (PI * 2.0) * 1024.0 - 0.5;
+  if (fu < 0.0) fu += 1024.0;
+  float fv = (asin(clamp(d.y, -1.0, 1.0)) / PI + 0.5) * 512.0 - 0.5;
+  fv = clamp(fv, 0.0, 511.0);
+  float i0f = floor(fu), j0f = floor(fv);
+  int i0 = int(i0f), j0 = int(j0f), i1 = i0 + 1 >= 1024 ? 0 : i0 + 1, j1 = j0 + 1 >= 512 ? 511 : j0 + 1;
+  float a = fu - i0f, b = fv - j0f;
+  vec2 v00 = texelFetch(uRiv, ivec2(i0, j0), 0).rg, v10 = texelFetch(uRiv, ivec2(i1, j0), 0).rg, v01 = texelFetch(uRiv, ivec2(i0, j1), 0).rg, v11 = texelFetch(uRiv, ivec2(i1, j1), 0).rg;
+  return (v00 * (1.0 - a) + v10 * a) * (1.0 - b) + (v01 * (1.0 - a) + v11 * a) * b;
+}
+float softenU(float h) { float a = abs(h); return a > 0.7 ? sign(h) * (0.7 + 0.3 * tanh((a - 0.7) / 0.3)) : h; }
+// terrain.js shape() up to the fine octaves: returns the smooth ground (before the soft clamp) and the roughness the fine octaves scale by
+float shapeCoarse(vec3 d, out float rough) {
+  float x = d.x, y = d.y, z = d.z;
+  int s = int(uT0.z + 0.5);
+  vec4 G = plateField(d);
+  float m = clamp(G.w, 0.0, 1.0), dd = G.z;
+  float h = G.x + G.y - uT1.w;
+  h += (fbm(vec3(x * 2.6 + 11.0, y * 2.6 + 7.0, z * 2.6), s + 1, 3) - 0.5) * uT1.x + (fbm(vec3(x * 9.0 + 4.0, y * 9.0, z * 9.0 - 3.0), s + 2, 3) - 0.5) * uT1.y;
+  int ni = int(uT3.x + 0.5);
+  for (int i = 0; i < MAX_ISL; i++) {
+    if (i >= ni) break;
+    vec4 c = texelFetch(uIsl, ivec2(0, i), 0), q = texelFetch(uIsl, ivec2(1, i), 0);
+    float dt = x * c.x + y * c.y + z * c.z;
+    if (dt > c.w) { float t = 2.0 - 2.0 * dt; h += q.x * exp(-t / (q.y * q.y)); }
+  }
+  float land = smth(0.02, 0.14, h), inland = smth(0.08, 0.3, h);
+  float old = 1.0 - abs(fbm(vec3(x * 4.0 + 2.0, y * 4.0, z * 4.0 - 1.0), s + 6, 3) * 2.0 - 1.0), basin = fbm(vec3(x * 3.2 - 5.0, y * 3.2 + 1.0, z * 3.2), s + 8, 2) - 0.5;
+  float plat = smth(0.54, 0.64, fbm(vec3(x * 1.8 + 5.0, y * 1.8, z * 1.8 + 3.0), s + 31, 2)), old2 = 1.0 - abs(fbm(vec3(x * 7.0 - 3.0, y * 7.0 + 2.0, z * 7.0), s + 32, 3) * 2.0 - 1.0);
+  h += land * (old * old * old * 0.26 - 0.05 + basin * 0.3) + inland * (plat * 0.15 + 0.07 * old2 * old2 * old2 * old2 * (1.0 - plat * 0.6));
+  if (h < 0.0) { float a = -h; h = -a * (0.45 + 0.55 * smth(0.08, 0.4, a)); }
+  float hi = clamp((h - 0.02) / 0.5, 0.0, 1.0);
+  rough = (h < -0.05 ? 0.2 : 0.32 + 0.68 * max(m, hi)) * (uT2.x > 0.5 ? 0.7 : 1.0);
+  if (m > 0.02) {
+    float warp = fbm(vec3(x * 24.0, y * 24.0, z * 24.0), s + 3, 2) - 0.5, st = 1.0 - abs(sin(PI * (dd / uT1.z + warp * 1.6)));
+    float rr = 1.0 - abs(fbm(vec3(x * 80.0 + 9.0, y * 80.0, z * 80.0 - 5.0), s + 4, 3) * 2.0 - 1.0);
+    h += m * (0.3 * rr * rr + 0.16 * st * st * (0.4 + rr) - 0.06);
+  }
+  if (h > 0.3) h = 0.3 + (h - 0.3) * 0.6;
+  if (uT2.z > 0.5) {
+    vec2 rv = rivAt(d);
+    if (rv.x > 0.0 && h > 0.0) h -= min(0.034 * rv.x, 0.6 * h);
+    if (rv.y > 0.0) h += (-0.045 - h) * rv.y;
+  }
+  return h;
+}
+float shapeFine(vec3 d, float hCoarse, float rough) {
+  float x = d.x, y = d.y, z = d.z;
+  int s = int(uT0.z + 0.5);
+  float mid = fbm(vec3(x * 40.0, y * 40.0, z * 40.0), s + 5, 3) - 0.5, ridge = 0.5 - abs(fbm(vec3(x * 300.0, y * 300.0, z * 300.0), s + 7, 3) - 0.5) * 2.0, hill = fbm(vec3(x * 2500.0, y * 2500.0, z * 2500.0), s + 9, 2) - 0.5;
+  return hCoarse + rough * (mid * 0.3 + ridge * 0.24 * (0.5 + max(0.0, mid) * 3.0) + hill * 0.08);
+}
+float craterRelief(vec3 n) {
+  float h = 0.0;
+  int nc = int(uT2.w + 0.5);
+  float R = uT3.y, rel = uT0.y;
+  for (int i = 0; i < MAX_CR; i++) {
+    if (i >= nc) break;
+    vec4 c = texelFetch(uCrat, ivec2(0, i), 0), q = texelFetch(uCrat, ivec2(1, i), 0);
+    float dt = dot(n, c.xyz);
+    if (dt < c.w) continue;
+    float th = acos(min(1.0, dt)) / q.x, depth = min(R * q.x * 0.05, rel * 1.2);
+    h += th < 0.84 ? -depth * (1.0 - (th / 0.84) * (th / 0.84)) * 0.9 + depth * 0.1 : depth * 0.35 * max(0.0, 1.0 - abs(th - 0.92) / 0.23);
+  }
+  return h;
+}
+// the map world's sea: the mask's bilinear share (wetFrac's own convention) (a half less the mask's bilinear share: under 0 where it is mostly sea)
+float maskWet(vec3 td) {
+  float lat = asin(clamp(td.y, -1.0, 1.0)), lon = atan(td.z, td.x);
+  float fu = lon / (PI * 2.0) * TEX_WF; fu = fu - floor(fu / TEX_WF) * TEX_WF;
+  float fv = clamp((lat / PI + 0.5) * (TEX_HF - 1.0), 0.0, TEX_HF - 1.0);
+  int i0 = int(fu), j0 = int(fv), i1 = (i0 + 1) % int(TEX_WF), j1 = min(int(TEX_HF) - 1, j0 + 1);
+  float a = fu - float(i0), b = fv - float(j0);
+  float m00 = texelFetch(uSea, ivec2(i0, j0), 0).r, m10 = texelFetch(uSea, ivec2(i1, j0), 0).r, m01 = texelFetch(uSea, ivec2(i0, j1), 0).r, m11 = texelFetch(uSea, ivec2(i1, j1), 0).r;
+  return 0.5 - ((m00 * (1.0 - a) + m10 * a) * (1.0 - b) + (m01 * (1.0 - a) + m11 * a) * b);
+}
+// the ground's height (km over the sea's level) at a body-fixed unit direction, world3d.js reliefOver (without the settlements' flats), and where the sea is (see above)
+void terrainAt(vec3 n, out float hKm, out float wetM) {
+  float R = uT0.y, raw;
+  vec3 td = vec3(dot(n, uE1), dot(n, uAX), dot(n, uE2));
+  float coarseU = 1.0;
+  if (uT0.x > 0.5) {
+    float rough;
+    float hc = shapeCoarse(td, rough);
+    float c = softenU(hc), u = softenU(shapeFine(td, hc, rough));
+    coarseU = c;
+    if (uT2.y > 0.5 && u < 0.55) { float k = c <= 0.0 ? 0.0 : c >= 0.06 ? 1.0 : (c / 0.06) * (c / 0.06) * (3.0 - 2.0 * (c / 0.06)); u = c + (u - c) * k; }
+    int bs = int(uT0.w + 0.5);
+    float h = R * u + (vnoise(n * 30000.0, bs + 11) - 0.5) * min(0.02, R * 0.0025) + craterRelief(n);
+    raw = clamp(h, -1.09 * R, 1.09 * R);
+  } else {
+    float x = n.x, y = n.y, z = n.z;
+    int s = int(uT0.w + 0.5);
+    float spine = pow(1.0 - abs(fbm(vec3(x * 9.0 + 3.0, y * 9.0, z * 9.0 - 2.0), s + 13, 3) * 2.0 - 1.0), 4.0);
+    float big = fbm(vec3(x * 3.0 + 11.0, y * 3.0 + 7.0, z * 3.0), s, 4) - 0.5;
+    float mid = fbm(vec3(x * 40.0, y * 40.0, z * 40.0), s + 5, 3) - 0.5;
+    float ridge = 0.5 - abs(fbm(vec3(x * 300.0, y * 300.0, z * 300.0), s + 7, 3) - 0.5) * 2.0;
+    float hill = fbm(vec3(x * 2500.0, y * 2500.0, z * 2500.0), s + 9, 2) - 0.5;
+    float bump = vnoise(vec3(x * 30000.0, y * 30000.0, z * 30000.0), s + 11) - 0.5;
+    raw = R * (big * 1.4 + mid * 0.3 + ridge * 0.24 * (0.5 + max(0.0, mid) * 3.0) + hill * 0.08 + spine * 0.35) + bump * min(0.02, R * 0.0025) + craterRelief(n);
+  }
+  hKm = raw; wetM = 1000.0;
+  int sea = int(uT2.y + 0.5);
+  if (sea == 2) { wetM = coarseU * R * 1000.0; hKm = coarseU < 0.0 ? 0.0 : max(raw, 0.004); }
+  else if (sea == 1) { float w = maskWet(td); wetM = w * 1000.0; hKm = w < 0.0 ? 0.0 : max(raw, 0.004); }
+}
+`;
+
+/** The height pass: one patch's 35 x 35 samples into a layer, a screen-filling triangle. uPatch: the lattice origin (x, y), the face, the level; uStep: u's step a sample. */
+export const HEIGHT_VS = `${PREC}
+void main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
+export const HEIGHT_FS = `${PREC}${HEIGHT_LIB}
+uniform ivec4 uPatch;
+uniform float uStep;
+layout(location = 0) out vec4 oH;
+vec3 faceDirAt(int f, float u, float v) {
+  float a = tan(u * PI / 4.0), c = tan(v * PI / 4.0);
+  return normalize(FN[f] + FSx[f] * a + FTx[f] * c);
+}
+void main() {
+  ivec2 t = ivec2(gl_FragCoord.xy);
+  int i = t.x - 1, j = t.y - 1;
+  float u = -1.0 + float(uPatch.x + i) * uStep, v = -1.0 + float(uPatch.y + j) * uStep;
+  vec3 n = faceDirAt(uPatch.z, u, v);
+  float hKm, wetM;
+  terrainAt(n, hKm, wetM);
+  oH = vec4(hKm * 1000.0, wetM, 0.0, 1.0);
+}`;
+
+const HEAD = `${PREC}${GLSL_LIGHT}
+${AIR_GLSL}
+const float HZ = 1200.0;
+float cl01(float x) { return x <= 0.0 ? 0.0 : x >= 1.0 ? 1.0 : x; }
+${AERIAL_GLSL}
+layout(std140) uniform Ground { vec4 uG[GR_N]; };
+uniform vec4 uTr;  // x: the world's radius (m), y: the skirt's depth share of a patch's edge, z: flags (1 the ball's aerial look), w: the share of the screen the fade covers
+`;
+
+const PROJECT = `
+vec4 project(vec3 rel) {
+  float zf = dot(rel, uG[SH_CF].xyz);
+  return vec4(dot(rel, uG[SH_CR].xyz) * 2.0 * uG[SH_VIEW].z / uG[SH_VIEW].x, -dot(rel, uG[SH_CU].xyz) * 2.0 * uG[SH_VIEW].z / uG[SH_VIEW].y, zf - 2.0 * S_NEAR, zf);
+}
+const vec4 GONE = vec4(0.0, 0.0, -2.0, 1.0);
+`;
+
+/** The patches' vertex shader. A patch: a 34 x 34 grid of quads (the 32 x 32 of the patch and a ring of skirt); the vertex's place from the layers, morphed toward the parent's grid by its distance. */
+export const TERRAIN_VS = `${HEAD}${PROJECT}
+uniform highp sampler2D uInst;
+uniform highp sampler2DArray uH;
+uniform highp sampler2DArray uO;
+out vec3 vPW;
+out vec3 vN;
+out vec3 vDir;
+out vec3 vLoc;
+flat out vec3 vK;
+out float vH;
+out float vWet;
+flat out float vCover;
+const float PI = 3.14159265359;
+const vec3 FN[6] = vec3[6](vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 1, 0), vec3(0, -1, 0), vec3(0, 0, 1), vec3(0, 0, -1));
+const vec3 FSx[6] = vec3[6](vec3(0, 1, 0), vec3(0, 1, 0), vec3(1, 0, 0), vec3(1, 0, 0), vec3(1, 0, 0), vec3(1, 0, 0));
+const vec3 FTx[6] = vec3[6](vec3(0, 0, 1), vec3(0, 0, 1), vec3(0, 0, 1), vec3(0, 0, 1), vec3(0, 1, 0), vec3(0, 1, 0));
+int gLayer, gFace; float gStep; ivec2 gBase;
+vec3 dirAt(ivec2 ij) {
+  float u = -1.0 + float(gBase.x + ij.x) * gStep, v = -1.0 + float(gBase.y + ij.y) * gStep;
+  return normalize(FN[gFace] + FSx[gFace] * tan(u * PI / 4.0) + FTx[gFace] * tan(v * PI / 4.0));
+}
+// a sample's place: its offset from the patch's middle (the sea-level sphere) and the height along its direction
+vec3 posAt(ivec2 ij, out float h) {
+  ivec3 q = ivec3(ij + 1, gLayer);
+  h = texelFetch(uH, q, 0).x;
+  return texelFetch(uO, q, 0).xyz + dirAt(ij) * h;
+}
+vec3 posAt(ivec2 ij) { float h; return posAt(ij, h); }
+void main() {
+  int inst = gl_InstanceID;
+  vec4 t0 = texelFetch(uInst, ivec2(0, inst), 0), t1 = texelFetch(uInst, ivec2(1, inst), 0), t2 = texelFetch(uInst, ivec2(2, inst), 0), t3 = texelFetch(uInst, ivec2(3, inst), 0), t4 = texelFetch(uInst, ivec2(4, inst), 0);
+  gLayer = int(t0.x + 0.5); gFace = int(t0.y + 0.5); gStep = t0.w; gBase = ivec2(t1.xy + 0.5);
+  float level = t0.z;
+  int vid = gl_VertexID, cell = vid / 6, k = vid - cell * 6, cx = cell % (NS - 1), cy = cell / (NS - 1);
+  ivec2 o = k == 0 ? ivec2(0, 0) : k == 1 ? ivec2(1, 0) : k == 2 ? ivec2(1, 1) : k == 3 ? ivec2(0, 0) : k == 4 ? ivec2(1, 1) : ivec2(0, 1);
+  int gi = cx + o.x, gj = cy + o.y;
+  bool skirt = gi == 0 || gj == 0 || gi == NS - 1 || gj == NS - 1;
+  ivec2 ij = ivec2(clamp(gi - 1, 0, GN), clamp(gj - 1, 0, GN));
+  float h;
+  vec3 p = posAt(ij, h);
+  vec3 crel = t2.xyz;
+  // the geomorph: an odd vertex slides to the mean of the two even ones its parent's cell joins (the parent's own triangles), by its distance to the eye
+  ivec2 od = ij & 1;
+  vec3 target = p;
+  if (od.x == 1 && od.y == 0) target = 0.5 * (posAt(ij - ivec2(1, 0)) + posAt(ij + ivec2(1, 0)));
+  else if (od.x == 0 && od.y == 1) target = 0.5 * (posAt(ij - ivec2(0, 1)) + posAt(ij + ivec2(0, 1)));
+  else if (od.x == 1 && od.y == 1) target = 0.5 * (posAt(ij - ivec2(1, 1)) + posAt(ij + ivec2(1, 1)));
+  float dist = length(crel + p), mk = clamp((dist / t2.w - MORPH0) / (1.0 - MORPH0), 0.0, 1.0);
+  vec3 q = mix(p, target, mk);
+  vec3 dir = dirAt(ij);
+  // the normal: the smooth surface's, from the samples either side (the border's, so the patches agree on their edge)
+  vec3 du = posAt(ij + ivec2(1, 0)) - posAt(ij - ivec2(1, 0)), dv = posAt(ij + ivec2(0, 1)) - posAt(ij - ivec2(0, 1));
+  vec3 nn = cross(du, dv);
+  nn = normalize(nn) * (dot(nn, dir) < 0.0 ? -1.0 : 1.0);
+  if (skirt) q -= dir * max(1.0, uTr.y * uTr.x * (PI / 2.0) * exp2(-level));
+  vec3 rel = crel + q;
+  gl_Position = project(rel);
+  vPW = rel; vN = nn; vDir = dir; vLoc = t4.xyz + p; vK = t3.xyz;
+  vH = h; vWet = texelFetch(uH, ivec3(ij + 1, gLayer), 0).y; vCover = t4.w;
+}`;
+
+// ───────── the pixel ─────────
+const FS_LIB = `
+float hsh(ivec3 p) {
+  uint h = (uint(p.x) * 73856093u) ^ (uint(p.y) * 19349663u) ^ (uint(p.z) * 83492791u);
+  h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16;
+  return float(h & 65535u) * (1.0 / 65535.0);
+}
+// value noise on cells of 2^e meters: loc the point in meters from the patch's lattice cell, K that cell (1024 m, mod 4096)
+float lnoise(vec3 loc, vec3 K, int e) {
+  float s = exp2(float(e));
+  int mask = (1 << (22 - e)) - 1;
+  ivec3 i0; vec3 f;
+  if (e <= 10) { vec3 q = loc / s, fl = floor(q); i0 = ivec3(K + 0.5) * (1 << (10 - e)) + ivec3(fl); f = q - fl; }
+  else { vec3 q = (K * 1024.0 + loc) / s, fl = floor(q); i0 = ivec3(fl); f = q - fl; }
+  f = f * f * (3.0 - 2.0 * f);
+  float a = mix(mix(hsh((i0) & mask), hsh((i0 + ivec3(1, 0, 0)) & mask), f.x), mix(hsh((i0 + ivec3(0, 1, 0)) & mask), hsh((i0 + ivec3(1, 1, 0)) & mask), f.x), f.y);
+  float b = mix(mix(hsh((i0 + ivec3(0, 0, 1)) & mask), hsh((i0 + ivec3(1, 0, 1)) & mask), f.x), mix(hsh((i0 + ivec3(0, 1, 1)) & mask), hsh((i0 + ivec3(1, 1, 1)) & mask), f.x), f.y);
+  return mix(a, b, f.z);
+}
+const float C_TAU = 6.28318530718, C_PI = 3.14159265359;
+uniform highp sampler2D uMap;
+uniform highp sampler2D uHi;
+uniform highp sampler2D uBaseZ;
+float bayer4(ivec2 p) {
+  int x = p.x & 3, y = p.y & 3;
+  const float B[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+  return (B[(y << 2) + x] + 0.5) / 16.0;
+}
+`;
+
+/**
+ * The pixel's color, light and haze. The look is the near ground's crisp look (gpu-ground-glsl.js crispTint) on the ball's own light and haze (bit 8, the aerial look), taken to every altitude:
+ *   - the normal the star and the bare rock read is the sphere's up high and the relief's as the eye comes down, so the picture does not change as the relief comes in (the ball shades by the sphere alone);
+ *   - the color is the world's map read per pixel (the fine map where there is one), its lookup shifted a fraction of a texel by two smooth noises where the map is magnified past its texel, so no block shows;
+ *   - detail noise at every scale from 25 cm to 16 km, each octave only where a pixel can show it (its fade is exact 0 otherwise: it neither shimmers nor aliases), which also bumps the normal;
+ *   - bare rock on steep ground, strata in it, a beach at the sea's level;
+ * no texture tiles anywhere: every term is a noise of the point's own meters, or the map.
+ */
+export const TERRAIN_FS = `${HEAD}${FS_LIB}
+${'/*Z_GLSL*/'}
+in vec3 vPW;
+in vec3 vN;
+in vec3 vDir;
+in vec3 vLoc;
+flat in vec3 vK;
+in float vH;
+in float vWet;
+flat in float vCover;
+layout(location = 0) out vec4 oColor;
+layout(location = 1) out vec4 oDepth;
+// THE SURFACE SLOT: the pixel's albedo from where it is (loc, K: its meters; nS: the normal the light reads; slope: dot(normal, up); hm: height over the sea, m; lat), what the map says there (base) and
+// what a pixel can show of each scale of noise (n16 .. n16k and their fades). Stage 2's Blender-baked material swatches (a texture array blended by slope, altitude and biome, triplanar on cliffs, anti-tiled)
+// and stage 3's crater decals replace the body of this function and nothing else: the normal, the light, the haze and the depth below take the color it returns.
+struct SurfIn { vec3 base; vec3 loc; vec3 K; vec3 nS; vec3 nP; vec3 dd; float slope, hm, foot, live, dk, wm, fa, fb, n16, n64, n256, n1k, n4k, n16k; };
+vec3 surface(SurfIn s) {
+  float dk = s.dk, wm = s.wm, hm = s.hm, fa = s.fa, fb = s.fb, n16 = s.n16, n64 = s.n64, n256 = s.n256, live = s.live, slope = s.slope;
+  vec3 base = s.base;
+  vec3 c = base * (1.0 + dk) * vec3(1.0 + wm, 1.0, 1.0 - wm);
+  // bare rock where the face is steep, tinted by the world's rock, with strata
+  float rk = clamp((0.88 - slope) * 4.5, 0.0, 1.0);
+  vec3 rock = uG[SH_ROCK].xyz * (0.8 + 0.4 * n64) * (1.0 + 0.5 * dk);
+  float rks = clamp((0.975 - slope) * 7.0, 0.0, 1.0) * 0.75;
+  rk = max(rk, rks);
+  if (rk > 0.0) {
+    float hs = hm + (n64 - 0.5) * 7.0 + (n256 - 0.5) * 34.0 + (n16 - 0.5) * 1.6;
+    float b1 = hsh(ivec3(int(floor(hs / 2.7)), 7, 1)), b2 = hsh(ivec3(int(floor(hs / 14.0)), 3, 2)), b3 = hsh(ivec3(int(floor(hs / 83.0)), 5, 3));
+    float sb = (b1 - 0.5) * 0.22 * smoothstep(fa, fb, 2.7) + (b2 - 0.5) * 0.3 * smoothstep(fa, fb, 14.0) + (b3 - 0.5) * 0.34 * smoothstep(fa, fb, 83.0);
+    rock *= vec3(1.0 + sb * 1.15, 1.0 + sb * 0.9, 1.0 + sb * 0.55);
+    float seam1 = 1.0 - smoothstep(0.0, 0.05, abs(fract(hs / 14.0) - 0.5) - 0.45);
+    rock *= 1.0 - 0.16 * seam1 * smoothstep(fa, fb, 14.0);
+  }
+  float cold = smoothstep(196.0, 232.0, min(base.r, min(base.g, base.b)));
+  c = mix(c, rock, rk * (1.0 - 0.4 * cold));
+  // a thin beach at the sea's level (a living world; not under snow)
+  float sandK = live * (1.0 - cold) * (1.0 - rk) * (1.0 - smoothstep(1.5, 9.0, hm));
+  c = mix(c, vec3(206.0, 190.0, 146.0) * (0.88 + 0.24 * n16), 0.78 * sandK);
+  return c;
+}
+void main() {
+  ivec2 P = ivec2(gl_FragCoord.xy);
+  float iz = gl_FragCoord.w;
+  if (iz <= zDecode(texelFetch(uBaseZ, P, 0))) discard;
+  if (vWet < 0.0) discard;
+  if (vCover < 0.999 && vCover <= bayer4(P)) discard;
+  vec3 nP = normalize(vN), dd = normalize(vDir), loc = vLoc, K = vK;
+  float zf = 1.0 / max(gl_FragCoord.w, 1e-9), foot = zf / uG[SH_VIEW].z, hm = vH, Rm = uTr.x;
+  bool aerK = uTr.z > 0.5;
+  vec3 bp = vec3(dot(dd, uG[SH_BAS1].xyz), dot(dd, uG[SH_BAS2].xyz), dot(dd, uG[SH_BAS3].xyz));
+  float lat = asin(clamp(bp.z, -1.0, 1.0)), lon = atan(bp.y, bp.x), xs = lon / C_TAU;
+  if (xs < 0.0) xs += 1.0;
+  float live = uG[SH_MAPK].z;
+  // detail at every scale a pixel can show
+  float fa = foot * 1.5, fb = foot * 5.0;
+  float f16 = smoothstep(fa, fb, 16.0), f64 = smoothstep(fa, fb, 64.0), f256 = smoothstep(fa, fb, 256.0), f1k = smoothstep(fa, fb, 1024.0), f4k = smoothstep(fa, fb, 4096.0), f16k = smoothstep(fa, fb, 16384.0);
+  float n16 = 0.5, n64 = 0.5, n256 = 0.5, n1k = 0.5, n4k = 0.5, n16k = 0.5;
+  if (f16 > 0.0) n16 = lnoise(loc, K, 4);
+  if (f64 > 0.0) n64 = lnoise(loc, K, 6);
+  if (f256 > 0.0) n256 = lnoise(loc, K, 8);
+  if (f1k > 0.0) n1k = lnoise(loc, K, 10);
+  if (f4k > 0.0) n4k = lnoise(loc, K, 12);
+  if (f16k > 0.0) n16k = lnoise(loc, K, 14);
+  float dk = (n16 - 0.5) * 0.20 * f16 + (n64 - 0.5) * 0.24 * f64 + (n256 - 0.5) * 0.28 * f256 + (n1k - 0.5) * 0.28 * f1k + (n4k - 0.5) * 0.26 * f4k + (n16k - 0.5) * 0.2 * f16k;
+  float wm = ((n256 - 0.5) * f256 + (n1k - 0.5) * f1k) * 0.16;
+  float f4 = smoothstep(fa, fb, 4.0), f1 = smoothstep(fa, fb, 1.0), f025 = smoothstep(fa, fb, 0.25);
+  float n4 = 0.5, n1 = 0.5, n025 = 0.5;
+  if (f4 > 0.0) n4 = lnoise(loc, K, 2);
+  if (f1 > 0.0) n1 = lnoise(loc, K, 0);
+  if (f025 > 0.0) n025 = lnoise(loc, K, -2);
+  dk += (n4 - 0.5) * 0.2 * f4 + (n1 - 0.5) * 0.18 * f1 + (n025 - 0.5) * 0.16 * f025;
+  // a bump on the pixel's normal from the octaves 25 cm to 256 m (their height by their own size; none flickers: an octave is worked only where it spans a few pixels)
+  float hb = 0.09 * ((n025 - 0.5) * 0.25 * f025 + (n1 - 0.5) * f1 + (n4 - 0.5) * 4.0 * f4 + (n16 - 0.5) * 16.0 * f16 + (n64 - 0.5) * 64.0 * f64 + (n256 - 0.5) * 256.0 * f256);
+  {
+    vec3 sx = dFdx(vPW), sy = dFdy(vPW), r1 = cross(sy, nP), r2 = cross(nP, sx);
+    float det = dot(sx, r1);
+    if (abs(det) > 1e-12) nP = normalize(abs(det) * nP - sign(det) * (dFdx(hb) * r1 + dFdy(hb) * r2));
+  }
+  vec3 nS = nP;
+  float zE = uG[SH_AER0].z;
+  if (aerK) { float sw = min(300000.0, 0.08 * Rm); nS = normalize(mix(dd, nP, 1.0 - smoothstep(0.5 * sw, sw, zE))); }
+  // the map's color where the pixel is, its lookup shifted by two smooth noises where the map is magnified past its texel
+  float texM = C_TAU * Rm / (uG[SH_MAPK].x > 0.5 ? HI_WF : TEX_WF);
+  vec2 wp = vec2(0.0);
+  float wa = smoothstep(3.0, 16.0, texM / foot);
+  if (wa > 0.0) {
+    int e1 = clamp(int(floor(log2(texM * 2.0) + 0.5)), 8, 17);
+    vec3 o1 = vec3(7.3, 3.1, 5.7) * exp2(float(e1));
+    float wx = lnoise(loc + o1, K, e1), wy = lnoise(loc - o1.zxy, K, e1);
+    wp = vec2((wx - 0.5) * 0.7 + (n16k - 0.5) * 0.3, (wy - 0.5) * 0.7 + (n4k - 0.5) * 0.3) * 0.55 * wa;
+  }
+  vec3 base;
+  if (uG[SH_MAPK].x > 0.5) base = textureLod(uHi, vec2(xs + (0.5 + wp.x) / HI_WF, ((lat / C_PI + 0.5) * (HI_HF - 1.0) + 0.5 + wp.y) / HI_HF), max(0.0, log2(max(foot * 0.7 / (C_TAU * Rm / HI_WF), 1.0)))).rgb * 255.0;
+  else base = textureLod(uMap, vec2(xs + (0.5 + wp.x) / TEX_WF, ((lat / C_PI + 0.5) * (TEX_HF - 1.0) + 0.5 + wp.y) / TEX_HF), max(0.0, log2(max(foot / (C_TAU * Rm / TEX_WF), 1.0)))).rgb * 255.0;
+  SurfIn si;
+  si.base = base; si.loc = loc; si.K = K; si.nS = nS; si.nP = nP; si.dd = dd; si.slope = dot(nS, dd); si.hm = hm; si.foot = foot; si.live = live; si.dk = dk; si.wm = wm; si.fa = fa; si.fb = fb;
+  si.n16 = n16; si.n64 = n64; si.n256 = n256; si.n1k = n1k; si.n4k = n4k; si.n16k = n16k;
+  vec3 c = surface(si);
+  // the light: the star through sunSoft's terminator on the pixel's normal (the ball's own floor and terminator with the aerial look)
+  vec3 Lb = uG[SH_LB].xyz;
+  float lam0 = dot(nS, Lb), flr = aerK ? 0.03 : 0.06;
+  float lit = flr + lsSunSoft(aerK ? lam0 : (lam0 * 1.2 - 0.09) / 1.05), sunT = lit - flr;
+  // the sky's fill: a face the star does not reach is lit by the sky and the ground round it (only the deficit against level ground is added, so level ground is as the ball has it)
+  vec3 litV = vec3(lit);
+  float lamF = dot(dd, Lb);
+  {
+    float litFlat = flr + lsSunSoft(aerK ? lamF : (lamF * 1.2 - 0.09) / 1.05);
+    float deficit = max(0.0, litFlat - (flr + sunT)), day = smoothstep(-0.12, 0.3, lamF);
+    bool air = uG[SH_HZ].w > 0.5;
+    vec3 skyC = uG[SH_AER1].w > 0.0 ? uG[SH_AER1].xyz : vec3(0.0);
+    vec3 tintS = mix(vec3(1.0), skyC / max(max(skyC.r, max(skyC.g, skyC.b)), 1.0), skyC.r + skyC.g + skyC.b > 0.0 ? 0.5 : 0.0);
+    float seen = 0.55 + 0.45 * clamp(dot(nP, dd), 0.0, 1.0);
+    float tilt = smoothstep(0.02, 0.3, 1.0 - clamp(dot(nP, dd), 0.0, 1.0));
+    litV += tintS * ((air ? 0.8 : 0.18) * deficit * seen * (0.4 + 0.6 * day) + (air ? 0.4 : 0.07) * tilt * (0.3 + 0.7 * day) * (1.0 - 0.7 * sunT));
+  }
+  vec3 tint = c * litV;
+  vec4 aer = vec4(0.0); vec2 vl = vec2(0.0);
+  float dA = max(length(vPW), 1e-9);
+  if (aerK && uG[SH_AER0].z > 0.0) {
+    float mu = clamp(-dot(vPW / dA, dd), 0.0, 1.0), zP = hazeFloor(min(max(hm, 0.0), uG[SH_AER0].w), uG[SH_AER0].z), colF = clamp(abs(exp(-zP / HZ) - exp(-uG[SH_AER0].z / HZ)), 0.0, 1.0), lamS = dot(dd, Lb), m = 1.0 - mu;
+    if (uG[SH_AER2].w > 0.5) vl.x = pow(max(0.0, m), 1.25) * 0.85 * clamp(lamS * 1.3 + 0.45, 0.0, 1.0) * colF;
+    if (uG[SH_AER1].w > 0.0) vl.y = m * m * m * uG[SH_AER1].w * clamp(lamS + 0.35, 0.0, 1.0) * colF;
+  }
+  if (uG[SH_HZ].w > 0.5) {
+    if (aerK && uG[SH_AER0].x > 0.0) {
+      float mu = clamp(-dot(vPW / dA, dd), 0.0, 1.0), zP = hazeFloor(min(max(hm, 0.0), uG[SH_AER0].w), uG[SH_AER0].z);
+      float k = 1.0 - exp(-hazeTo(uG[SH_AER0].x, dA, mu, zP, uG[SH_AER0].z));
+      aer = vec4(hazeSky(uG[SH_AER1].xyz, uG[SH_AER0].y, dd, vPW, Lb), k);
+    } else {
+      float dist = dA / 1000.0;
+      float hz = pow(clamp(dist / (uG[SH_HZ].x * 1.2), 0.0, 1.0), 1.6) * uG[SH_HZ].y;
+      float hk = 1.0 + FS_HAZE * uG[SH_HZ].z * fsFwd(FS_G, dot(vPW, Lb) / dA);
+      tint = mix(tint, uG[SH_HZC].xyz * hk, hz);
+    }
+  }
+  c = floor(clamp(tint, 0.0, 255.0));
+  if (aer.w > 0.0 || vl.x > 0.0 || vl.y > 0.0) {
+    c = mix(c, aer.xyz, aer.w);
+    c += (uG[SH_AER2].xyz - c) * vl.x;
+    c += (uG[SH_AER3].xyz - c) * vl.y;
+    c = floor(clamp(c, 0.0, 255.0));
+  }
+  oColor = vec4(c / 255.0, 1.0);
+  oDepth = zEncode(iz);
+  gl_FragDepth = iz / (1.0 + iz);
+}`;

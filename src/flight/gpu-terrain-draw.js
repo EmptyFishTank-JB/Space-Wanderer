@@ -1,0 +1,263 @@
+// The unified planet terrain on the graphics card, drawn: the WebGL2 side of gpu-terrain.js. A layer of a float texture array for every patch the card holds (the least recently drawn given up): its
+// heights (made on the card by the height pass, gpu-terrain-glsl.js: the same function as relief(), once a patch, nothing read back) and its sea-level offsets from its middle (made here in float64 once a
+// patch). A frame sends only the patches' small records, the block of the light and the haze (the near ground's own block: gpu-ground.js packGround), and draws all of them in one instanced call into the
+// one GPU frame (src/render/gpu/frame.js) by depth, over the picture as it stands. Anything wrong on the way (the card lost, an error) and the raster is as it was: the caller carries on as without it.
+import { gpuDevice, gpuMade, gpuFailed, gpuOk, gpuAerialWanted } from '../render/gpu/context.js';
+import { frameOf, withZ } from '../render/gpu/frame.js';
+import { HEIGHT_VS, HEIGHT_FS, TERRAIN_VS, TERRAIN_FS } from './gpu-terrain-glsl.js';
+import { NS, N, PATCH_VERTS, INST_TEXELS, LAYERS, MAX_PATCHES, MAX_ISL, MAX_CRATERS, PLATE_M, RIV_W, RIV_H, patchKey, patchOffsets, packInstance } from './gpu-terrain.js';
+import { GROUND_FLOATS, packGround } from './gpu-ground.js';
+import { TEX_W, TEX_H } from '../render/celestial.js';
+import { fineMap, fineMapStats } from './gpu-fine-map.js';
+
+/** The units the terrain's textures are on (the frame's own depth is 0); the height pass reads its tables on the units after. */
+export const TERRAIN_SAMPLERS = { uBaseZ: 0, uH: 1, uO: 2, uInst: 3, uMap: 4, uHi: 5 };
+const HEIGHT_SAMPLERS = { uGrid: 6, uRiv: 7, uIsl: 8, uCrat: 9, uSea: 10 };
+const MAX_FAILS = 3;
+
+function shader(gl, type, src, mode, what) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, withZ(src, mode));
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the unified terrain's ${what} shader: ${gl.getShaderInfoLog(s)}`);
+  return s;
+}
+
+export class GpuTerrain {
+  /** On a card (context.js gpuDevice's): its programs and tables. Throws where they can't be made. */
+  constructor(dev) {
+    const gl = (this.gl = dev.gl);
+    this.dev = dev; this.gen = dev.generation; this.fails = 0;
+    if (dev.zMode !== 'float') throw new Error('the unified terrain wants float render targets');
+    if (!(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) >= 12) || !(gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) >= 4) || !(gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) >= 256)) throw new Error('the card\'s limits are too small for the unified terrain');
+    this.layers = Math.min(LAYERS, gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS));
+    const make = (vs, fs, what, samplers) => {
+      const p = gl.createProgram();
+      gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, vs, dev.zMode, `${what} vertex`));
+      gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, fs, dev.zMode, `${what} fragment`));
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the unified terrain's ${what} program: ${gl.getProgramInfoLog(p)}`);
+      gl.useProgram(p);
+      for (const [name, unit] of Object.entries(samplers)) { const l = gl.getUniformLocation(p, name); if (l) gl.uniform1i(l, unit); }
+      const b = gl.getUniformBlockIndex(p, 'Ground');
+      if (b !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, b, 5);
+      return p;
+    };
+    this.hp = make(HEIGHT_VS, HEIGHT_FS, 'height', HEIGHT_SAMPLERS);
+    this.dp = make(TERRAIN_VS, TERRAIN_FS, 'patch', TERRAIN_SAMPLERS);
+    this.vao = gl.createVertexArray();
+    this.fbo = gl.createFramebuffer();
+    this.ubo = gl.createBuffer();
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo);
+    gl.bufferData(gl.UNIFORM_BUFFER, GROUND_FLOATS * 4, gl.DYNAMIC_DRAW);
+    this.block = new Float32Array(GROUND_FLOATS);
+    const tex = (unit, target, fmt, w, h, layers = 0) => {
+      const t = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(target, t);
+      if (layers) gl.texStorage3D(target, 1, fmt, w, h, layers); else gl.texStorage2D(target, 1, fmt, w, h);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(target, k, v);
+      return t;
+    };
+    this.tex = tex;
+    this.H = tex(TERRAIN_SAMPLERS.uH, gl.TEXTURE_2D_ARRAY, gl.RGBA32F, NS, NS, this.layers);
+    this.O = tex(TERRAIN_SAMPLERS.uO, gl.TEXTURE_2D_ARRAY, gl.RGBA32F, NS, NS, this.layers);
+    this.inst = tex(TERRAIN_SAMPLERS.uInst, gl.TEXTURE_2D, gl.RGBA32F, INST_TEXELS, MAX_PATCHES);
+    this.instBuf = new Float32Array(MAX_PATCHES * INST_TEXELS * 4);
+    this.owner = new Array(this.layers).fill(null); this.used = new Int32Array(this.layers); this.slots = new Map(); this.stamp = 0;
+    this.world = null; this.maps = new Map(); this.blank = null;
+    this.last = { draws: 0, patches: 0, fresh: 0, bytes: 0, heightPx: 0 };
+    this.totals = { fresh: 0, frames: 0 };
+    this.sent = 0;
+    // (the locations of the height pass's numbers)
+    this.hu = {}; for (const n of ['uT0', 'uT1', 'uT2', 'uT3', 'uE1', 'uAX', 'uE2', 'uPatch', 'uStep']) this.hu[n] = gl.getUniformLocation(this.hp, n);
+    this.du = gl.getUniformLocation(this.dp, 'uTr');
+  }
+  blankTex(unit) {
+    const gl = this.gl;
+    if (this.blank) return this.blank;
+    const t = (this.blank = gl.createTexture());
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 1, 1);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    return t;
+  }
+  /** The world's tables on the card (made once a world; the last one's let go): the plates' cube map, the rivers, the islands, the craters, the sea's mask. */
+  worldTables(params, key) {
+    const gl = this.gl;
+    if (this.world && this.world.key === key) return this.world;
+    this.dropWorld();
+    const W = { key, params, tex: [] };
+    const f2 = (unit, target, fmt, w, h, layers, format, type, data) => {
+      const t = this.tex(unit, target, fmt, w, h, layers);
+      if (data) { if (layers) gl.texSubImage3D(target, 0, 0, 0, 0, w, h, layers, format, type, data); else gl.texSubImage2D(target, 0, 0, 0, w, h, format, type, data); this.sent += data.byteLength; }
+      W.tex.push(t);
+      return t;
+    };
+    f2(HEIGHT_SAMPLERS.uGrid, gl.TEXTURE_2D_ARRAY, gl.RGBA32F, params.grid ? PLATE_M : 1, params.grid ? PLATE_M : 1, 6, gl.RGBA, gl.FLOAT, params.grid || null);
+    f2(HEIGHT_SAMPLERS.uRiv, gl.TEXTURE_2D, gl.RG32F, params.riv ? RIV_W : 1, params.riv ? RIV_H : 1, 0, gl.RG, gl.FLOAT, params.riv || null);
+    const isl = new Float32Array(2 * 4 * Math.max(1, params.isl.length));
+    params.isl.forEach((c, i) => { isl.set([c.c[0], c.c[1], c.c[2], c.cut, c.h, c.s, 0, 0], i * 8); });
+    f2(HEIGHT_SAMPLERS.uIsl, gl.TEXTURE_2D, gl.RGBA32F, 2, Math.max(1, params.isl.length), 0, gl.RGBA, gl.FLOAT, isl);
+    const cr = new Float32Array(2 * 4 * Math.max(1, params.craters.length));
+    params.craters.forEach((c, i) => { cr.set([c.n[0], c.n[1], c.n[2], c.cosOut, c.rad, 0, 0, 0], i * 8); });
+    f2(HEIGHT_SAMPLERS.uCrat, gl.TEXTURE_2D, gl.RGBA32F, 2, Math.max(1, params.craters.length), 0, gl.RGBA, gl.FLOAT, cr);
+    let mask = null;
+    if (params.sea) { mask = new Uint8Array(TEX_W * TEX_H); for (let k = 0; k < mask.length; k++) mask[k] = params.sea[k] ? 255 : 0; }
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    f2(HEIGHT_SAMPLERS.uSea, gl.TEXTURE_2D, gl.R8, mask ? TEX_W : 1, mask ? TEX_H : 1, 0, gl.RED, gl.UNSIGNED_BYTE, mask);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    this.world = W;
+    // every height is this world's: the layers are not
+    this.slots.clear(); this.owner.fill(null);
+    return W;
+  }
+  dropWorld() {
+    const gl = this.gl;
+    if (!this.world) return;
+    for (const t of this.world.tex) gl.deleteTexture(t);
+    this.world = null;
+  }
+  /** A world's color maps on the card (the 384 map, the fine map where there is one); one world's kept at a time. */
+  mapsFor(tex) {
+    const gl = this.gl;
+    let m = this.maps.get(tex);
+    if (!m) {
+      for (const [k, v] of this.maps) { gl.deleteTexture(v.map); this.maps.delete(k); }
+      const w = TEX_W, h = TEX_H, rgba = new Uint8Array(w * h * 4);
+      for (let i = 0; i < w * h; i++) { rgba[i * 4] = tex.data[i * 3]; rgba[i * 4 + 1] = tex.data[i * 3 + 1]; rgba[i * 4 + 2] = tex.data[i * 3 + 2]; rgba[i * 4 + 3] = 255; }
+      const t = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0 + TERRAIN_SAMPLERS.uMap);
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(w, h))) + 1, gl.RGBA8, w, h);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      m = { map: t, hi: null };
+      this.maps.set(tex, m);
+      this.sent += rgba.byteLength;
+    }
+    if (tex.hi) { const b0 = fineMapStats.bytes; m.hi = fineMap(this.dev, tex.hi, TERRAIN_SAMPLERS.uHi); this.sent += fineMapStats.bytes - b0; } else m.hi = null;
+    return m;
+  }
+  /** The layer a patch's heights are in (made now if it is not there: its offsets sent, its height pass queued), the least recently drawn given up (none this frame used). -1 if none. */
+  layerOf(body, p, queue) {
+    const key = patchKey(body, p);
+    let s = this.slots.get(key);
+    if (s) { this.used[s.layer] = this.stamp; return s; }
+    let L = -1, best = this.stamp;
+    for (let k = 0; k < this.layers; k++) { if (!this.owner[k]) { L = k; break; } if (this.used[k] < best) { best = this.used[k]; L = k; } }
+    if (L < 0) return null;
+    if (this.owner[L]) this.slots.delete(this.owner[L]);
+    const off = patchOffsets(this.world.params.R * 1000, p.f, p.L, p.ix, p.iy);
+    s = { layer: L, off, key };
+    this.owner[L] = key; this.slots.set(key, s); this.used[L] = this.stamp;
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0 + TERRAIN_SAMPLERS.uO);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.O);
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, L, NS, NS, 1, gl.RGBA, gl.FLOAT, off.data);
+    this.sent += off.data.byteLength;
+    queue.push({ s, p });
+    return s;
+  }
+  /** The height pass: each new patch's samples into its layer of the heights. */
+  heights(queue) {
+    const gl = this.gl, params = this.world.params;
+    if (!queue.length) return;
+    gl.useProgram(this.hp);
+    const u = this.hu, P = params.P || { seed: 0, k1: 0, k2: 0, stripe: 1, shift: 0, icy: 0 };
+    gl.uniform4f(u.uT0, params.plates ? 1 : 0, params.relief, P.seed, params.bodySeed);
+    gl.uniform4f(u.uT1, P.k1, P.k2, P.stripe, P.shift);
+    gl.uniform4f(u.uT2, P.icy, params.seas, params.rivOn, params.craters.length);
+    gl.uniform4f(u.uT3, params.isl.length, params.R, 0, 0);
+    gl.uniform3fv(u.uE1, params.e1); gl.uniform3fv(u.uAX, params.ax); gl.uniform3fv(u.uE2, params.e2);
+    for (const [name, unit] of Object.entries(HEIGHT_SAMPLERS)) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(name === 'uGrid' ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, this.world.tex[Object.keys(HEIGHT_SAMPLERS).indexOf(name)]); }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+    gl.viewport(0, 0, NS, NS);
+    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
+    gl.bindVertexArray(this.vao);
+    for (const { s, p } of queue) {
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, this.H, 0, s.layer);
+      gl.uniform4i(u.uPatch, p.ix * N, p.iy * N, p.f, p.L);
+      gl.uniform1f(u.uStep, 2 ** (1 - p.L - 5));
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    gl.bindVertexArray(null);
+    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, null, 0, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+  /**
+   * A frame's terrain (run: { c (the near ground's numbers: gpu-ground.js packGround), view { W, H, focal }, body, eye (m, body-fixed), patches (gpu-terrain.js selectPatches' list), cover, params }) drawn into the raster R:
+   * true once it is in; false, with R untouched, where the card is lost or anything failed (three in a row and the unified terrain is off until a reload).
+   */
+  drawTerrain(R, run) {
+    if (this.fails >= MAX_FAILS || this.dev.lost || this.dev.generation !== this.gen || this.gl.isContextLost()) return false;
+    const F = frameOf(this.dev);
+    try {
+      this.error = null;
+      if (!this.draw(R, run)) { F.recover(R); this.error = 'the card was lost'; return false; }
+      this.fails = 0; gpuOk();
+      return true;
+    } catch (e) {
+      F.recover(R);
+      this.error = String((e && e.message) || e);
+      if (++this.fails >= MAX_FAILS) console.warn('The unified terrain failed three times in a row: off until a reload.', e);
+      gpuFailed(e);
+      return false;
+    }
+  }
+  draw(R, run) {
+    const gl = this.gl, Fr = frameOf(this.dev), W = R.w, H = R.h, { c, view, body, eye, patches, cover, params } = run;
+    Fr.size(W, H);
+    this.stamp++; this.sent = 0;
+    const key = `${body.id}:${body.seed}:${body.texSeed}:${params.plates ? 1 : 0}:${params.rivOn}`;
+    this.worldTables(params, key);
+    const queue = [], rows = [];
+    for (const p of patches) { if (rows.length >= MAX_PATCHES) break; const s = this.layerOf(body.id, p, queue); if (!s) break; rows.push([p, s]); }
+    this.heights(queue);
+    const n = rows.length;
+    rows.forEach(([p, s], k) => packInstance(p, s.layer, s.off, eye, cover, this.instBuf, k));
+    gl.activeTexture(gl.TEXTURE0 + TERRAIN_SAMPLERS.uInst); gl.bindTexture(gl.TEXTURE_2D, this.inst);
+    if (n) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, INST_TEXELS, n, gl.RGBA, gl.FLOAT, this.instBuf, 0);
+    this.sent += n * INST_TEXELS * 16;
+    const maps = c.tex && c.tex.data ? this.mapsFor(c.tex) : null;
+    packGround(c, { ...view, fx: 0, hi: !!(maps && maps.hi) }, { slots: [] }, this.block);
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.block);
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 5, this.ubo);
+    this.sent += GROUND_FLOATS * 4;
+    const bind = (unit, target, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(target, t); };
+    bind(TERRAIN_SAMPLERS.uH, gl.TEXTURE_2D_ARRAY, this.H); bind(TERRAIN_SAMPLERS.uO, gl.TEXTURE_2D_ARRAY, this.O); bind(TERRAIN_SAMPLERS.uInst, gl.TEXTURE_2D, this.inst);
+    bind(TERRAIN_SAMPLERS.uMap, gl.TEXTURE_2D, maps ? maps.map : this.blankTex(TERRAIN_SAMPLERS.uMap)); bind(TERRAIN_SAMPLERS.uHi, gl.TEXTURE_2D, maps && maps.hi ? maps.hi : this.blankTex(TERRAIN_SAMPLERS.uMap));
+    const box = [0, 0, W - 1, H - 1];
+    Fr.begin(box, { z: TERRAIN_SAMPLERS.uBaseZ }, R);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.depthMask(true); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
+    gl.useProgram(this.dp);
+    gl.uniform4f(this.du, body.R * 1000, 0.03, gpuAerialWanted() ? 1 : 0, 0);
+    gl.bindVertexArray(this.vao);
+    if (n) gl.drawArraysInstanced(gl.TRIANGLES, 0, PATCH_VERTS, n);
+    gl.bindVertexArray(null);
+    gl.disable(gl.DEPTH_TEST);
+    Fr.commit();
+    this.last = { draws: n ? 1 : 0, patches: n, fresh: queue.length, bytes: this.sent, heightPx: queue.length * NS * NS, layers: this.owner.filter(Boolean).length };
+    this.totals.fresh += queue.length; this.totals.frames++;
+    if (gl.isContextLost()) return false;
+    if (!Fr.end(R, box)) return false;
+    const err = gl.getError();
+    if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the unified terrain`);
+    return true;
+  }
+}
+
+let current = null, brokeGen = -1;
+/** The unified terrain's drawer on the card as it is now (made on the first ask; one a card), or null: no card made, it is lost, or its shaders would not build here. */
+export function gpuTerrain() {
+  if (!gpuMade()) return null;
+  const dev = gpuDevice();
+  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation) return null;
+  if (!current || current.gen !== dev.generation) {
+    try { current = new GpuTerrain(dev); } catch (e) { current = null; brokeGen = dev.generation; console.warn('The unified terrain shader would not build here.', e); return null; }
+  }
+  return current;
+}

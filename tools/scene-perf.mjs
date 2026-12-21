@@ -48,6 +48,7 @@ await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&hudshot=1${gpuQ
 await p.waitForFunction(() => window.__pilot && window.__pilot.session, null, { timeout: 120000 });
 await p.evaluate(async ([sec, geo, hz, scene]) => {
   const S = await import('/src/bench/scenes.js');
+  for (const s of S.EXTRA_SCENES || []) if (s.id === scene) S.BENCH_SCENES.push(s); // (scenes outside the tour: src/bench/scenes.js EXTRA_SCENES)
   for (const s of S.BENCH_SCENES) s.seconds = sec;
   for (let i = S.BENCH_SCENES.length - 1; i >= 0; i--) if (S.BENCH_SCENES[i].id !== scene) S.BENCH_SCENES.splice(i, 1);
   const P = await import('/src/flight/panels.js');

@@ -13,6 +13,10 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 
 ---
 
+## 2026-12-21: One planet surface on the card, behind `?terrain=unified` (stage 1)
+
+**Decided (Claude, on the owner's goal of a descent from orbit with no ball-to-mesh switch):** the ball and the near ground's rings become one cube-sphere quadtree of 33 x 33 patches drawn by the card with the tangent-warp cube mapping (no pole, area ratio 1.41), per-vertex geomorphing and skirts, heights made on the card once a patch by a GLSL port of `relief()`; stage 1 is visual only (collision, saves and landing keep `relief()`) and behind the flag; the old ball is dither-faded under it between 1600 and 400 km so the cloud sheet and limb stay until stage 2. **Why:** the card agrees with `relief()` to 0.6 m (`tools/terrain-gpu-check.mjs`) so the same terrain can later replace the JS mesh; the geomorph is by construction (CDLOD), not measured. **Rejected:** a normalized cube point (cells 5.2 times uneven near corners), heights from a face's u, v (stretch at seams), a CPU-built mesh for the unified surface (the rings' cost is what the hot-spot work removed). Details: `docs/terrain/unified/README.md`.
+
 ## 2026-12-21
 
 - **Engine: stay with the current one** (JavaScript, WebGL2, in Electron), not Unreal. A move would mean rewriting every system,

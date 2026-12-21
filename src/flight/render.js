@@ -1696,13 +1696,14 @@ export class SpaceRenderer {
 
   // ───────── the ground, near ─────────
   ground(near, o, air) {
+    const uni = this.unifiedGround(near, o, air); // (?terrain=unified: the card's one surface is the ground, gpu-terrain.js, so no rings are worked out or drawn; false here and wherever the flag is off)
     const { body } = near, { cam } = o, R = this.R;
     const rel = v3.sub(cam.p, body.c);
     const eyeB = rotate(rel, body.axis, -body.spin);
     const nb = v3.norm(eyeB);
     // (the mesh's fineness by the height over the GROUND under the eye, not over the sphere: over high ground (a plateau, a range) the sphere is kilometers
     // down, and the grids would be a hundred meters a cell, the ground drawn well off the relief the wheels and the speeder float on)
-    const grids = groundGrids(body, nb, Math.max(0.0005, near.alt - relief(body, nb)));
+    const grids = uni ? [] : groundGrids(body, nb, Math.max(0.0005, near.alt - relief(body, nb)));
     const Lb = rotate(v3.norm(v3.mul(body.c, -1)), body.axis, -body.spin);
     const tex = bodyTexture(body.b, this.o.scene.texSeed);
     const [e1, e2, ax] = body.basis;
@@ -1720,13 +1721,13 @@ export class SpaceRenderer {
     const overG = Math.max(0, near.alt - relief(body, nb));
     // (the ball's own aerial perspective, for the card's mesh to meet it at the handoff, aerial-glsl.js: its haze only where its ball has one, a world with seas and air (sphereSetup's seaS); the limb and the air's rim on every world that has them)
     const L0 = atmo ? lookOfAny(body.b) : null, aer = { beta: atmo && body.seas ? hazeBeta(atmo) : 0, skyC: atmo ? skyColor(body) : null, skyA: atmo ? (L0 && L0.skyK != null ? L0.skyK : atmo) : 0, atmo, limb: pal.limb || null, rimC: atmo ? rimColor(body) : null, zE: near.alt * 1000, zG: Math.max(0, relief(body, nb)) * 1000 };
-    const gc = this.groundOnCard({ near, o, air, body, grids, eyeB, nb, fB, rB, uB, Lb, tex, pal, rock, atmo, hazeC, dust, hor, lamps, overG, aer, detail: (mode) => this.detail(body, eyeB, Lb, pal, o, overG, tex, mode) });
+    const gc = uni ? { tris: 0 } : this.groundOnCard({ near, o, air, body, grids, eyeB, nb, fB, rB, uB, Lb, tex, pal, rock, atmo, hazeC, dust, hor, lamps, overG, aer, detail: (mode) => this.detail(body, eyeB, Lb, pal, o, overG, tex, mode) });
     // the ground's grain, close up: laid by the grids' own face coordinates (m), a tile every four cells of each ring, so
     // each nearer, finer ring shows finer grain; all from one origin, snapped to the coarsest tile, so the tiles line up
     // (each triangle takes the tile that puts about two pixels to a texel where it is, so close up, to your feet, the
     // grain keeps getting finer: powers of two meters, from half a meter to its ring's own)
     const grain = grainFor(body.b.type), broad = grainBroad(body.b.type), Rm = body.R * 1000, pow2 = (v) => 2 ** Math.round(Math.log2(v));
-    const Tmax = pow2(grids[grids.length - 1].g * 4000), u0 = Math.floor((grids[0].cu * Rm) / Tmax) * Tmax, w0 = Math.floor((grids[0].cv * Rm) / Tmax) * Tmax;
+    const Tmax = uni ? 1 : pow2(grids[grids.length - 1].g * 4000), u0 = uni ? 0 : Math.floor((grids[0].cu * Rm) / Tmax) * Tmax, w0 = uni ? 0 : Math.floor((grids[0].cv * Rm) / Tmax) * Tmax;
     for (const g of gc ? [] : grids) {
       const n = g.n, P = g.pos;
       const step = g.g / body.R, ringTile = pow2(g.g * 4000), half = CELLS / 2;
@@ -1824,6 +1825,8 @@ export class SpaceRenderer {
   seaBefore() {}
   /** Whether the graphics card draws the near ground this frame, after the world's ball instead of before it (gpu-ground.js): false here. */
   groundLate() { return false; }
+  /** The card's unified terrain (gpu-terrain.js, ?terrain=unified) drew this world's surface, ball and ground in one: false here, so ground() draws as ever. */
+  unifiedGround() { return false; }
   /** The near ground on the graphics card (its rings, rocks and plants: gpu-ground.js): false here (the processor's ground() draws it); render-post.js's renderer draws it there where it can, and returns { tris }. */
   groundOnCard() { return false; }
   /** Whether a world with no sea has clouds in an air for the card's cloud volume to draw (gpu-cloud3d.js): false here (the processor draws no clouds below the ball's handoff). */
