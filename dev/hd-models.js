@@ -53,6 +53,9 @@ const shots = [];
   shots.push({ name: 'hero-rear', t: 12.5, opts: (t) => ({ scene, sky, cam: camH, t, models: [ship('c', camH, 0, 2, 52, 35, -20, { gearDown: true })], orbits: false }) });
   // a hover racer (assets/models/hover-racer, the quality bar) beside the Courser, the same distance, the same light
   shots.push({ name: 'with-racer', t: 12.5, opts: (t) => ({ scene, sky, cam: camH, t, models: [ship('c', camH, -9, 1, 74, -145, -22, { gearDown: true }), { id: 'rc', mesh: 'speeder', craft: 'hover-racer', p: ahead(camH, 17, -5, 72), ...ortho(v3.norm(v3.add(v3.mul(camH.r, -0.9), v3.mul(camH.f, -0.35))), camH.u), thrust: 0.5, fr: null }], orbits: false }) });
+  // (the mirror fix: each flank square on and close, the stenciled MDW-04 must read left to right on both; the nose toward the camera's right shows the starboard side, turned half round the port)
+  shots.push({ name: 'flank-stbd', t: 12.5, opts: (t) => ({ scene, sky, cam: camH, t, models: [ship('c', camH, 0, 0, 15, 0, 0, { gearDown: true })], orbits: false }) });
+  shots.push({ name: 'flank-port', t: 12.5, opts: (t) => ({ scene, sky, cam: camH, t, models: [ship('c', camH, 0, 0, 15, 180, 0, { gearDown: true })], orbits: false }) });
   shots.push({ name: 'under', t: 12.5, opts: (t) => ({ scene, sky, cam, t, models: [ship('c', cam, 0, 7, 55, 20, -35, { gearDown: true })], orbits: false }) });
 }
 {

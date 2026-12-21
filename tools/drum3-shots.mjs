@@ -96,6 +96,11 @@ try {
   if (want('hull-side')) await at('hull-side', [300, 2600, 500], [0, 0, 0], [0, 0, 1], 0.9);
   if (want('hull-back')) await at('hull-back', [-3200, 1500, 900], [-600, 0, 0], [0, 0, 1], 0.9);
   if (want('slot')) await at('slot', [1080, 20, 8], [900, 0, 0], [0, 0, 1], 1.2);
+  // (the mirror fix: the same cameras as the Blender renders d-name, d-back-close and d-slot, to compare the orientation: HALCYON reads left to right, the service port on the same side)
+  // (the name is down the model's +Y face, which the mirror fix put on the station's -Y side: --name-y 1 for the hull as it was)
+  const NY = Number(opt('--name-y', -1));
+  if (want('name')) await at('name', [-250, 1900 * NY, 100], [-100, 900 * NY, 20], [0, 0, 1], 0.9, NY < 0 ? { t: 157.5 } : {}); // (half a spin on, 37.5 s, so the -Y side is the one in the sun)
+  if (want('back-close')) await at('back-close', [-1500, 700 * NY, 380], [-900, 120 * NY, 80], [0, 0, 1], 0.9);
   if (want('corner')) await at('corner', [1260, 760, 560], [820, 400, 330], [0, 0, 1], 1.0);
   // the LOD crossfade measured: a fly-away from 12 km to 1.8 km down the axis; at every distance the drum's own pixels against the finest LOD's (a pop is a step in that
   // distance from the finest picture between two frames), with the crossfade (the game's), a hard switch at the same sizes and a hard switch at the old drum's sizes (120 and 24 px)
