@@ -827,7 +827,7 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   before it is fully in) into a *faded* layer whose alpha byte is the share that shows, laid over by depth with the frame's depth left as it was; and **up to 12 ships in gravitational cruise** (was 4) end
   on the card. Each is gated by the frame having the post passes, `o.post.leftovers` (not false) and its own program having built (a failed shader turns off only these; `post.leftovers: false` is stage 5b's
   frame, which the parity page uses for the before), and falls back to the processor's loop with the frame brought back once. On a software card at scales 1 and 2 each leftover's frame is within 1
-  level of stage 5b's everywhere (100% within 2) and the syncs, readbacks and readPixels of the scenes it was in go to zero (`docs/TODO.md`, stage 5c, has the table). What is left on the processor (each brings the frame back once, `stats.gpuFrame.syncs` says which):
+  level of stage 5b's everywhere (100% within 2) and the syncs, readbacks and readPixels of the scenes it was in go to zero (`docs/DONE.md`, the GPU roadmap entry, stage 5c, has the table). What is left on the processor (each brings the frame back once, `stats.gpuFrame.syncs` says which):
   a ground the card cannot draw (water in a ring: stage 3) and the effects of a
   walking view's interior (on foot the ambient occlusion and fog run on the interior's own raster, and the picture's effects on a read back canvas: the card
   has the passes, `X.ao`, and the interior is the processor's, stage 7). (The cockpit's struts, the visor and the rover's cab are inside the frame since stage 5g, below.)
@@ -872,7 +872,7 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   with fewer than 6 draw buffers or 49 array layers, or no float targets, has none); `o.post.air: false` is stage 5c's frame (the parity page's before); a card trouble in the march
   or the pass has the processor march and lay the air the same frame (the frame brought back once). On a software card (SwiftShader), scenes at 1x and 2x: the card's frame is the
   processor's within 2 levels over 94.6 to 100% of the picture, within 8 over 97.5 to 100% and within 24 over 98.1 to 100% (the rest the lightning's own softer line and the models' light at
-  a hull's edge), the mean color within 1.4 levels; the syncs and readbacks of every scene go to none (`docs/TODO.md`, stage 5d, has the table). The frame times in that table are SwiftShader's
+  a hull's edge), the mean color within 1.4 levels; the syncs and readbacks of every scene go to none (`docs/DONE.md`, the GPU roadmap entry, stage 5d, has the table). The frame times in that table are SwiftShader's
   (a processor standing in for a card): they say where the work is, not what a card takes (49 small draws and a pass; a card's number is still to be taken). Still the processor's in
   the air: a giant with rings the card's ring pass cannot hold (more than 32 bands), and (on the processor's own path) `lightAt` per model.
   **The air's light on ships and creatures, per pixel** (stage 5f; `gpu-air-glsl.js` `AIR_LIGHT`, `gpu-air.js` `AIRLIGHT` `boltLights` `eyeSettings` `packAirLight`, `gpu-models-glsl.js`, `gpu-models-draw.js`,

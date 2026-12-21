@@ -291,3 +291,4 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   - Terrain-version pins only need the current system.
 
   *Source: the owner, 2026-12-22.*
+- **`docs/TODO.md` holds open work only (2026-12-22, review finding Grok Bot P2-4).** Finished items moved to `docs/DONE.md` under the same section headings, text and history as written; `TODO.md` went from about 200 KB to about 106 KB and now opens with a short "How this file works", the **Now** work order, one **Waiting on the owner or the Blender session** section and an **On hold** section for the parked VR and ocean items. The duplicate unified terrain stage 2 entries (three of them) are one "what is left" item. Stage 3's rocks are reworded from "every rock is unique" to a shape pool (64 + 32 shapes per world) with per-instance scale, rotation, tilt, depth and shader-only surface detail that does not change the silhouette. *Source: Claude, per the owner's confirmation of the pool.*
