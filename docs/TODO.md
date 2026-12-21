@@ -35,7 +35,11 @@ Also in progress, outside the numbered order: **[x] Done 2026-12-22: the Beetle 
     - **Kept:** credits, reputation, missions, the galaxy and system maps, bookmarks, crew contracts, and owned ships stored elsewhere.
     - **Rebuild cost:** the existing insurance rebuy.
     - **The Beetle:** comes back with the ship if it was aboard at the last backup.
-  - **The lost screen:** shows the clone number ("CLONE 7 ACTIVATED"), where the pilot died, the backup being restored ("SHIP RESTORED FROM BACKUP: <station>, <date>"), and the rebuy cost.
+  - **The lost screen:** shows the clone number, which counts the pilot's deaths ("CLONE 7 ACTIVATED"), where the pilot died, the backup ("SHIP RESTORED FROM BACKUP: <station>, <date>"), and the rebuy cost. The word "respawn" never appears. Two choices (owner, 2026-12-22):
+    1. **GENERATE CLONE 8 AT <station>:** the normal path. The ship is rebuilt from its last backup for the insurance rebuy, and progress is kept as the defaults say.
+    2. **GENERATE NEW CLONE:** start over with 0 credits and the base ship, with every memory intact. Maps, bookmarks, discoveries and codex knowledge are kept, and the clone count goes on. The pilot has no real peace in death and lives on without a choice; a deliberately grim note.
+    
+    If the rebuy is unaffordable, choice 1 is shown but disabled, with the reason, so choice 2 is the way on. Grim, and on purpose.
   - **The respawn:** wake in a clone bay at the station (a short sequence, later), then walk to the hangar where the rebuilt ship waits.
   - **Flavor, optional:** a clone counter in the pilot profile. A small text note says memories are restored from the last neural backup taken with the ship's backup. No story beyond that.
   - **Fits with:** the black hole death sequence, Redline Burn, waves sinking ships, and the existing rebuy and repossession rules.
