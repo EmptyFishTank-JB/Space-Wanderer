@@ -1,0 +1,130 @@
+{
+ "format": "trailglass-beetle-cargo-materials",
+ "version": 1,
+ "materials": {
+  "BlackFitting": {
+   "color": "#27282b",
+   "metallic": 0.15,
+   "roughness": 0.42
+  },
+  "BrushedAlloy": {
+   "color": "#adafb2",
+   "metallic": 0.85,
+   "roughness": 0.3
+  },
+  "CargoWorkLed": {
+   "color": "#cef9ff",
+   "emissive": true
+  },
+  "CaseGrey": {
+   "color": "#525559",
+   "metallic": 0.1,
+   "roughness": 0.55
+  },
+  "CasePale": {
+   "color": "#b5b4af",
+   "metallic": 0.05,
+   "roughness": 0.6
+  },
+  "CaseSand": {
+   "color": "#9b988d",
+   "metallic": 0.05,
+   "roughness": 0.6
+  },
+  "ChromeRod": {
+   "color": "#ced1d6",
+   "metallic": 1.0,
+   "roughness": 0.12
+  },
+  "ExtinguisherRed": {
+   "color": "#ad2c27",
+   "metallic": 0.1,
+   "roughness": 0.35
+  },
+  "FloorPlate": {
+   "color": "#57595c",
+   "metallic": 0.45,
+   "roughness": 0.5
+  },
+  "FrameDark": {
+   "color": "#404246",
+   "metallic": 0.3,
+   "roughness": 0.5
+  },
+  "FrameGrey": {
+   "color": "#5f6165",
+   "metallic": 0.25,
+   "roughness": 0.48
+  },
+  "FramePale": {
+   "color": "#808285",
+   "metallic": 0.3,
+   "roughness": 0.45
+  },
+  "HoseBlack": {
+   "color": "#303033",
+   "metallic": 0.0,
+   "roughness": 0.6
+  },
+  "LampDiffuser": {
+   "color": "#fff2df",
+   "emissive": true
+  },
+  "Letters": {
+   "color": "#424448",
+   "metallic": 0.0,
+   "roughness": 0.6
+  },
+  "LettersPale": {
+   "color": "#bfc0c2",
+   "metallic": 0.0,
+   "roughness": 0.6
+  },
+  "MarkAmberB": {
+   "color": "#dd9b3c",
+   "metallic": 0.05,
+   "roughness": 0.5
+  },
+  "MarkerAmber": {
+   "color": "#ffa238",
+   "emissive": true
+  },
+  "MarkerBlue": {
+   "color": "#45e5f6",
+   "emissive": true
+  },
+  "NightLampDiffuser": {
+   "color": "#ff9b21",
+   "emissive": true
+  },
+  "RampStrip": {
+   "color": "#ff9b21",
+   "emissive": true
+  },
+  "SocketDark": {
+   "color": "#1d1e21",
+   "metallic": 0.0,
+   "roughness": 0.8
+  },
+  "Undercarriage": {
+   "color": "#2d2f32",
+   "metallic": 0.25,
+   "roughness": 0.6
+  },
+  "Webbing": {
+   "color": "#ad9161",
+   "metallic": 0.0,
+   "roughness": 0.85
+  },
+  "WheelLeather": {
+   "color": "#3f4043",
+   "metallic": 0.0,
+   "roughness": 0.62
+  },
+  "ZincScrew": {
+   "color": "#a2a4a7",
+   "metallic": 0.75,
+   "roughness": 0.34
+  }
+ }
+}
