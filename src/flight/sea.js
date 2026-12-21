@@ -32,7 +32,7 @@ import { bodyTexture, TEX_W, TEX_H } from '../render/celestial.js';
 import { lookOfAny } from '../render/looks.js';
 import { hash, noise3 } from '../render/gfx.js';
 import { hasCoast, coastFrame, coastBedXY, coastPlateau, damianDepthM, stormWeight, BLACKWATER, DAMIAN_COAST } from './coast.js';
-import { makeOcean, sampleWaves, PHYS_K } from './sea-fft.js';
+import { makeOcean, makeOceanGen, sampleWaves, PHYS_K } from './sea-fft.js';
 
 /** The wave field's shape, as a number: raised when the sea's waves change, so a tool or a note can tell. */
 export const SEA_REV = 2;
@@ -418,7 +418,34 @@ export function oceanOf(A, storm = false) {
     if (!A.stormSea) return null;
     return (A.stormOcean ??= makeOcean(A.stormSea.wind, A.stormSea.U, A.g, Math.max(20, A.depth), A.seed + 55, whitecapCover(A.stormSea.U)));
   }
-  return (A.ocean ??= makeOcean(A.st.wind, A.st.U, A.g, A.depth, A.seed, A.st.whitecap));
+  if (A.ocean) return A.ocean;
+  // (made whole now, from wherever warmOcean's slices had got it to: the same work in the same order, so the same ocean)
+  const job = (A.oceanJob ??= makeOceanGen(A.st.wind, A.st.U, A.g, A.depth, A.seed, A.st.whitecap));
+  for (;;) { const r = job.next(); if (r.done) { A.oceanJob = null; return (A.ocean = r.value); } }
+}
+/**
+ * An anchor's wind-sea spectrum made a slice at a time, until `until` (a performance.now() time, ms): true when it is made. Making one whole is 50 to 90 ms, and a world's handoff
+ * wants up to four at once (the cells' blend): the spike of the 300 km handoff (docs/perf/cpu-hotspots/). oceanOf takes it from where this left it.
+ */
+export function warmOcean(A, until) {
+  if (A.ocean) return true;
+  const job = (A.oceanJob ??= makeOceanGen(A.st.wind, A.st.U, A.g, A.depth, A.seed, A.st.whitecap));
+  for (;;) {
+    const r = job.next();
+    if (r.done) { A.oceanJob = null; A.ocean = r.value; return true; }
+    if (performance.now() >= until) return false;
+  }
+}
+/**
+ * The seas at a body-fixed direction made ready ahead of the eye: the cell's own anchor, then the neighbors' it is within `reach` of a cell's width of (the cells blend over a band of 10% of a cell, so
+ * these are the ones it is about to need), each a slice at a time until `until`. True when all of them are made.
+ */
+export function warmSea(body, nB, until, reach = 0.4) {
+  const c = cellOf(body, nB), x = c.fu - c.i, y = c.fv - c.j;
+  if (!warmOcean(anchorOf(body, c.F, c.i, c.j), until)) return false;
+  const dx = x < reach ? [-1, 0] : x > 1 - reach ? [0, 1] : [0], dy = y < reach ? [-1, 0] : y > 1 - reach ? [0, 1] : [0];
+  for (const dj of dy) for (const di of dx) if ((di || dj) && !warmOcean(neighbor(body, c.F, c.i, c.j, di, dj, c.N), until)) return false;
+  return true;
 }
 /** An anchor's whole sea's significant height (m): its swell's and its wind sea's together. */
 export const anchorHs = (A) => Math.hypot(hsOf(A.trains), A.st.wind.Hs);

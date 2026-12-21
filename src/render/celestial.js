@@ -454,6 +454,21 @@ function texture(b, sysSeed) {
   texCache.set(key, t);
   return t;
 }
+/**
+ * A world's texture made in slices (a generator), for the worlds with a look of their own and the plain ones (not the plate worlds': textureJob), stored where texture() keeps it, so the first frame that draws the world
+ * (the Moon in a descent's sky) finds it made instead of building it whole (50 ms). Returns null where it is kept already or is a plate world's.
+ */
+export function plainTextureJob(b, sysSeed) {
+  const L = lookOf(b), key = texKey(b, sysSeed, L);
+  if (texCache.has(key) || (!L && sysSeed !== undefined && terrainFor(b, sysSeed))) return null;
+  const s = strHash(key) % 100000;
+  return (function* () {
+    const t = L ? yield* lookTextureGen(b, L, s) : yield* typeTextureGen(b, s, sysSeed);
+    if (!texCache.has(key)) { if (texCache.size >= TEX_KEPT) texCache.delete(texCache.keys().next().value); texCache.set(key, t); }
+    return t;
+  })();
+}
+
 /** How many textures are kept (about 0.45 MB each): all of Sol's (about 95) and a generated system's or two besides. */
 const TEX_KEPT = 160;
 const texLater = new Set();
@@ -678,13 +693,15 @@ function rainNear(C, lat, lon) {
   return sw > 0 ? sr / sw : 0;
 }
 /** A world's texture from its look: its face's colors, and its clouds, glow and seas where the look has them. */
-function lookTexture(b, L, s) {
+function lookTexture(b, L, s) { return runSync(lookTextureGen(b, L, s)); }
+function* lookTextureGen(b, L, s) {
   const pal = L.palette, N = TEX_W * TEX_H;
   const data = new Uint8ClampedArray(N * 3);
   const clouds = L.clouds === 'face' ? new Uint8ClampedArray(N) : null, cloudK = L.cloudK ?? 235;
   const glow = L.glow ? new Uint8ClampedArray(N) : null; // (what glows of its own, 0..255)
   const sea = L.sea ? new Uint8Array(N) : null;
   for (let j = 0; j < TEX_H; j++) {
+    if ((j & 7) === 7) yield; // (a slice every eight rows, for plainTextureJob: the whole map is 50 ms)
     const lat = (j / (TEX_H - 1) - 0.5) * Math.PI;
     for (let i = 0; i < TEX_W; i++) {
       const lon = (i / TEX_W) * Math.PI * 2;

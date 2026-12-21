@@ -9,12 +9,16 @@
 // player who is low over a world gets it finished at once (settle), so the ground never changes under a landed ship.
 // Pure apart from the clock: tick() works from a scene, a camera point and a time step.
 import { hasPlates, terrainFor, peekTerrain, terrainJob, startRivers, fadeRivers, settleRivers, riversState, facesGen, facesBuilt } from './terrain.js';
-import { textureJob, hiTextureJob, dropHiTexture, wantedTextures, textureNow, textureReady, setLazyTextures, textureBytes, textureHasHi as hiReady, HI_W, HI_H } from '../render/celestial.js';
+import { warmSea } from './sea.js';
+import { warmGround } from './ground.js';
+import { v3, rotate, relief } from './world3d.js';
+import { textureJob, plainTextureJob, hiTextureJob, dropHiTexture, wantedTextures, textureNow, textureReady, setLazyTextures, textureBytes, textureHasHi as hiReady, HI_W, HI_H } from '../render/celestial.js';
 
 /** The knobs: budgetMs a frame (more for a world the player is near: nearK), how far (in the world's radii) worlds are made ready from, how near the fine map is wanted, and when the player counts as low (settled whole). */
-export const PREP = { budgetMs: 1.5, nearK: 2, farR: 2500, hiR: 14, hiTargetR: 200, hiMs: 3, hiDropR: 100, lowR: 1.6, maxHi: 3, fadeLowR: 3 };
+export const PREP = { plainK: 1e-7, plainMs: 2, seaR: 4, seaMs: 2, groundK: 4, groundMs: 2, budgetMs: 1.5, nearK: 2, farR: 2500, hiR: 14, hiTargetR: 200, hiMs: 3, hiDropR: 100, lowR: 1.6, maxHi: 3, fadeLowR: 3 };
 
 const jobs = new Map(); // key → { gen, kind }
+const plainKept = new Set(); // (the plain worlds whose maps are made: not asked about again each frame)
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 /** What the last frames cost: the longest tick, the ticks' total, and the ticks run. */
 export const prepStats = { worst: 0, total: 0, ticks: 0, settled: 0 };
@@ -39,11 +43,12 @@ const keyOf = (body) => `${body.texSeed}:${body.b.id}`;
 /**
  * Called each frame with the scene, the camera's world point (km) and the step (s): picks the worlds in reach (the
  * target and anything within PREP.farR radii, or asked for by the renderer), nearest first, and runs their jobs for the
- * frame's budget. opts: { targetId, budgetMs }. Returns what was done: { ms, ran, settled }.
+ * frame's budget. opts: { targetId, budgetMs }. Returns what was done: { ms, ran, settled, pending (the unfinished jobs and seas of the worlds in reach: 0 when all is ready) }.
+ * A world with seas also has its sea's spectra made ready (sea.js warmSea: the patch under the eye and the ones it is about to need), PREP.seaMs a frame, from PREP.seaR radii out.
  */
 export function prepTick(scene, camP, dt, opts = {}) {
   const t0 = now(), budget = opts.budgetMs ?? PREP.budgetMs;
-  const out = { ms: 0, ran: 0, settled: 0 };
+  const out = { ms: 0, ran: 0, settled: 0, pending: 0 };
   if (!scene || !camP) return out;
   const ok = bodyOf(scene), asked = new Set(wantedTextures().map((w) => `${w.sysSeed}:${w.b.id}`));
   const cand = [];
@@ -80,12 +85,48 @@ export function prepTick(scene, camP, dt, opts = {}) {
       if (hj && !runJob(hk, hj, Math.max(end, t0 + PREP.hiMs))) break; // (the fine map is the long job, ~1.7 s of work: it gets a little more of a frame)
     }
   }
+  // the seas of the worlds that have them, made ready for the eye's patch and the ones next to it (the handoff to the near sea wants them in one frame)
+  for (const body of scene.bodies) {
+    if (!body.seas || !body.basis || !body.axis || body.kind === 'star') continue;
+    const d = v3.sub(camP, body.c);
+    if (Math.hypot(d[0], d[1], d[2]) / body.R > PREP.seaR) continue;
+    if (!warmSea(body, v3.norm(rotate(d, body.axis, -body.spin)), now() + PREP.seaMs)) out.pending++;
+  }
+  // the plain worlds of the system (apparent radius over PREP.plainK, the biggest first: the Moon from the ground, then the planets, then the far moons: all but the farthest specks), their maps made in slices before the first frame that draws them. Each is 50 ms whole;
+  // the flight renderer asks for the map of every world it sets up, down to a speck, so the first sight of each was a frame of its own.
+  const plain = [];
+  for (const body of scene.bodies) {
+    if (!body.b || body.kind === 'star' || body.texSeed === undefined || ok(body) || plainKept.has(keyOf(body))) continue;
+    const d = v3.sub(camP, body.c), dist = Math.hypot(d[0], d[1], d[2]), ang = body.R / Math.max(dist, 1e-9);
+    if (ang > PREP.plainK && dist >= body.R) plain.push([ang, body]);
+  }
+  if (plain.length) {
+    plain.sort((p, q) => q[0] - p[0]);
+    for (const [, body] of plain) {
+      const key = `${keyOf(body)}:plain`;
+      let job = jobs.get(key);
+      if (!job) { const g = plainTextureJob(body.b, body.texSeed); if (!g) { plainKept.add(keyOf(body)); continue; } job = { gen: g, kind: 'plain' }; jobs.set(key, job); }
+      out.pending++;
+      runJob(key, job, now() + PREP.plainMs);
+      break; // (one a frame)
+    }
+  }
+  // the ground of a world with a relief, its rings made ready while the eye is still above where the ground takes over (render.js groundBody: min(300 km, 8% of the radius)) and for as long as it is under it,
+  // so the grids it wants next are there. Only the first world in reach that still has some to make takes the frame's slice.
+  for (const body of scene.bodies) {
+    if (!body.relief || !body.basis || !body.axis || body.kind === 'star') continue;
+    const d = v3.sub(camP, body.c), alt = Math.hypot(d[0], d[1], d[2]) - body.R;
+    if (alt <= 0 || alt > PREP.groundK * Math.min(300, body.R * 0.08)) continue;
+    const nb = v3.norm(rotate(d, body.axis, -body.spin));
+    if (!warmGround(body, nb, Math.max(0.0005, alt - relief(body, nb)), now() + PREP.groundMs)) { out.pending++; break; }
+  }
   // far worlds let go of their fine maps
   for (const body of scene.bodies) {
     if (!ok(body)) continue;
     const dR = Math.hypot(camP[0] - body.c[0], camP[1] - body.c[1], camP[2] - body.c[2]) / body.R;
     if (dR > PREP.hiDropR) { if (dropHiTexture(body.b, body.texSeed)) jobs.delete(`${keyOf(body)}:hi`); }
   }
+  for (const c of cand) { const j = jobs.get(c.key); if (!j || !j.done) out.pending++; if (jobs.has(`${c.key}:hi`)) out.pending++; }
   out.ms = now() - t0;
   prepStats.total += out.ms; prepStats.ticks++; prepStats.worst = Math.max(prepStats.worst, out.ms);
   return out;

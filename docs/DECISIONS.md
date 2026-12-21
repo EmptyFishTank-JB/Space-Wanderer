@@ -162,3 +162,18 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **Control.** `SW_SOFTWARE_GL`, `SW_ANGLE`, `--angle=<name>`, then the player's pick (DEVELOPER, GRAPHICS BACKEND: a press cycles AUTO, OPENGL, D3D11, D3D11ON12, VULKAN, SOFTWARE; applied on the next start). A pick that fails twice is ignored, so a bad pick is not a crash loop. Overrides never move the chain. Linux and macOS are unchanged.
 - **Not verified.** Nothing here ran on Windows: the logic is unit-tested, the Electron wiring is syntax-checked, packaged on Linux and checked by reading. The Steam overlay's hook with OpenGL is untested (TODO).
   *Source: the owner's `gpu-events.log` and GPU diagnostics, built by Claude.*
+
+
+## 2026-12-21: the processor side of the descent, the city and the handoff: the ball to the card, and everything else built ahead
+- **The report.** On the owner's RTX 3060 Ti (ANGLE on OpenGL, MEDIUM, render scale 1) the card was idle and the processor took 143 ms (cloud-descent), 50 ms (city-night) and spiked to 623 ms (handoff-300km).
+- **The cause (profiled, `docs/perf/cpu-hotspots/`).** About 75% of the descent and a quarter of the city was `sphereFill` of the ground's own world's ball: `canDraw` leaves worlds with seas to the processor (water, cloud sheet, haze per pixel), and the ground's world
+  has seas, so the ball under the mesh was worked out per pixel by the processor every frame, hidden by the mesh nearly everywhere. Not the weather field, the cloud shade or `rawRelief` in hot loops, which the first guesses were: they were 1 to 3%.
+- **The ball is the card's ocean pass's** (`canDrawOcean`: a meshed ball where the frame is the one GPU frame and the eye is over a kilometer from it, the detail check dropped: the pass keeps four octaves and the finer ones are under the mesh). Pictures at three
+  altitudes of the descent, the same frozen camera, are the same (`docs/perf/cpu-hotspots/shots`). Rejected: skipping the ball's pixels where the mesh covers (needs the mesh's coverage per pixel, a readback); a coarser block for the ball (changes the picture).
+- **Built ahead, a slice a frame, not a worker.** The sea's spectra, the ground's grids and the plain worlds' maps are generators (the same work in the same order, so the same result: tests compare them whole against sliced), run by `prepTick` with 2 ms
+  each. A worker would have needed the world's terrain, plates and drainage on the other side (module state that does not cross), and the result is the same without it; the sea and ground are the places a worker would help if a slice is not enough.
+- **A grid's heights are a function of the vertex's lattice place** (`ground.js`), not of the grid's middle: the same vertex in two grids is one number, kept, so a shifted grid costs its new edge. The mesh's heights move by under a nanometer; `relief()`, collision and saves are not touched.
+- **The benchmark makes its worlds ready, as the game does** (version 2). Its 28 s and first-sight frames were a whole world's build inside the measured frames, which the game does between frames while the player is far off. Reports of version 1 and 2 are not comparable.
+- **Not done: the city under 10 ms** (about 20 here, 30 before; `docs/TODO.md`). **Not measured: the real card**; this machine's processor is 1.6 to 3 times faster than the owner's, so the descent should be about 20 ms there, the city 35.
+  *Source: the owner's real-card benchmark of 2026-12-20, built by Claude.*
+

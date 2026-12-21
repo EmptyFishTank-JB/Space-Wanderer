@@ -134,18 +134,29 @@ export const FOAM_DT = 0.5, FOAM_K = 10, FOAM_TAU = 3;
  * the sea white with foam (Monahan's, sea.js whitecapCover) the folds are tuned to.
  */
 export function makeOcean(ws, U, g, depth, seed, cover = 0) {
+  const job = makeOceanGen(ws, U, g, depth, seed, cover);
+  for (;;) { const r = job.next(); if (r.done) return r.value; }
+}
+/**
+ * makeOcean as a job (a generator): the same work in the same order, handing the frame back between its parts (each grid drawn, each transform of the foam's tuning), about a
+ * millisecond or three at a time instead of 50 to 90 in one go (a sea made as the eye reaches its patch was the spike of the 300 km handoff: docs/perf/cpu-hotspots/). Returns the ocean.
+ */
+export function* makeOceanGen(ws, U, g, depth, seed, cover = 0) {
   const Hs = ws.Hs, Tp = ws.Tp, wp = TAU / Tp, kp = (wp * wp) / g, lamP = TAU / kp;
   const LB = Math.max(160, Math.min(2400, 12 * lamP)), LA = LB / CASCADE_RATIO;
   // the split between them: the long grid's waves at least six of its texels long
   const kCut = TAU / (6 * (LB / FFT_N));
   const sea = { Hs, Tp, U, dir: ws.dir, g, depth, seed, lamP, kCut, cascades: [] };
   // the spectrum's scale: the variance (Hs/4)² over the waves both grids hold, found by summing it once unscaled
-  const parts = [new Cascade(LB, FFT_N, 0, kCut, sea, seed * 2 + 1, false), new Cascade(LA, FFT_N, kCut, Infinity, sea, seed * 2 + 2, false)];
+  const parts = [new Cascade(LB, FFT_N, 0, kCut, sea, seed * 2 + 1, false)];
+  yield;
+  parts.push(new Cascade(LA, FFT_N, kCut, Infinity, sea, seed * 2 + 2, false));
+  yield;
   const raw = parts.reduce((s, c) => s + c.var0, 0), k2 = raw > 0 ? (Hs / 4) ** 2 / raw : 0;
   for (const c of parts) c.scale(k2);
   sea.cascades = parts;
   sea.sig2 = parts.reduce((s, c) => s + c.slopeVar, 0);
-  sea.foamK = cover > 1e-5 ? foamBias(sea, cover) : null;
+  sea.foamK = cover > 1e-5 ? yield* foamBiasGen(sea, cover) : null;
   return sea;
 }
 
@@ -396,17 +407,26 @@ function diff2(F, N, s, DX, DY) {
  * moments) that leaves the two grids together as white as the cover. The ramp narrow (soft): a fold is foam or it isn't, no veil of faint white over the whole sea.
  */
 export function foamBias(sea, cover) {
-  const soft = 0.05, K = Math.floor((FOAM_TAU * Math.LN2) / FOAM_DT), need = [];
+  const job = foamBiasGen(sea, cover);
+  for (;;) { const r = job.next(); if (r.done) return r.value; }
+}
+/** foamBias as a job: it hands the frame back after each of its transforms (makeOceanGen). */
+export function* foamBiasGen(sea, cover) {
+  const soft = 0.05, K = Math.floor((FOAM_TAU * Math.LN2) / FOAM_DT), parts = [];
   for (const c of sea.cascades) for (const t0 of [7.5, 20]) {
     let B = null;
     for (let k = 0; k <= K; k++) {
       const J = c.jacobianAt(t0 - k * FOAM_DT), add = (0.5 * soft) / Math.exp((-k * FOAM_DT) / FOAM_TAU);
       if (!B) B = Float64Array.from(J, (v) => v + add);
       else for (let o = 0; o < J.length; o++) { const v = J[o] + add; if (v < B[o]) B[o] = v; }
+      yield;
     }
-    for (let o = 0; o < B.length; o++) need.push(B[o]);
+    parts.push(B);
   }
-  need.sort((p, q) => p - q);
+  // (one typed array, sorted numerically: the same order as the plain array's, at a fifth of the cost)
+  const need = new Float64Array(parts.reduce((n, B) => n + B.length, 0));
+  for (let q = 0, at = 0; q < parts.length; q++) { need.set(parts[q], at); at += parts[q].length; }
+  need.sort();
   // (the picture adds the two grids' foam at a point, each laid out apart: each white over p of the sea, the two together
   // over 1 − (1 − p)², the cover)
   const p = 1 - Math.sqrt(Math.max(0, 1 - cover)), bias = need[Math.min(need.length - 1, Math.max(0, Math.floor(p * need.length)))];

@@ -8,7 +8,7 @@
 import { MW1_SEED } from '../space/world.js';
 
 /** The tour's version: bump it when a scene, a path or its seed changes, so reports are only compared like with like. */
-export const BENCH_VERSION = 1;
+export const BENCH_VERSION = 2; // (2: the scenes' worlds are made ready first and prepTick runs each frame, as the game does it: the 300 km handoff and the descent no longer pay for a world's whole build inside the measured frames)
 /** The world every scene is drawn in: the Milky Way's seed (src/space/world.js). */
 export const BENCH_SEED = MW1_SEED;
 /** Seconds of each scene drawn before its measuring starts (shaders compiled, models and maps loaded, the first frames' hitches kept out of the numbers). */

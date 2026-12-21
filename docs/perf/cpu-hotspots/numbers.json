@@ -1,0 +1,74 @@
+{
+ "cloud-descent": {
+  "before": {
+   "frames": 15,
+   "jsMean": 68.9,
+   "jsMedian": 42.1,
+   "jsP95": 302.3,
+   "jsWorst": 302.3,
+   "over33": 15,
+   "over10": 15,
+   "hitchesOver3s": 0,
+   "benchCpuMedianInclSwiftShaderWaits": 121
+  },
+  "after": {
+   "frames": 71,
+   "jsMean": 11.2,
+   "jsMedian": 8.4,
+   "jsP95": 25.5,
+   "jsWorst": 74.2,
+   "over33": 2,
+   "over10": 21,
+   "hitchesOver3s": 0,
+   "benchCpuMedianInclSwiftShaderWaits": 94.3
+  }
+ },
+ "city-night": {
+  "before": {
+   "frames": 37,
+   "jsMean": 31.5,
+   "jsMedian": 30.4,
+   "jsP95": 49.7,
+   "jsWorst": 70.1,
+   "over33": 9,
+   "over10": 37,
+   "hitchesOver3s": 0,
+   "benchCpuMedianInclSwiftShaderWaits": 375.3
+  },
+  "after": {
+   "frames": 25,
+   "jsMean": 24.6,
+   "jsMedian": 22.7,
+   "jsP95": 40.3,
+   "jsWorst": 52.6,
+   "over33": 4,
+   "over10": 25,
+   "hitchesOver3s": 0,
+   "benchCpuMedianInclSwiftShaderWaits": 516.2
+  }
+ },
+ "handoff-300km": {
+  "before": {
+   "frames": 350,
+   "jsMean": 3.5,
+   "jsMedian": 2.5,
+   "jsP95": 3.5,
+   "jsWorst": 333.8,
+   "over33": 1,
+   "over10": 1,
+   "hitchesOver3s": 0,
+   "benchCpuMedianInclSwiftShaderWaits": 11.8
+  },
+  "after": {
+   "frames": 379,
+   "jsMean": 2.8,
+   "jsMedian": 2.2,
+   "jsP95": 4.1,
+   "jsWorst": 118.6,
+   "over33": 1,
+   "over10": 2,
+   "hitchesOver3s": 0,
+   "benchCpuMedianInclSwiftShaderWaits": 11.5
+  }
+ }
+}
