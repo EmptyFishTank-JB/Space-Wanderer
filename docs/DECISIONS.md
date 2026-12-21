@@ -302,3 +302,10 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 
   *Source: the owner, 2026-12-22.*
 - **`docs/TODO.md` holds open work only (2026-12-22, review finding Grok Bot P2-4).** Finished items moved to `docs/DONE.md` under the same section headings, text and history as written; `TODO.md` went from about 200 KB to about 106 KB and now opens with a short "How this file works", the **Now** work order, one **Waiting on the owner or the Blender session** section and an **On hold** section for the parked VR and ocean items. The duplicate unified terrain stage 2 entries (three of them) are one "what is left" item. Stage 3's rocks are reworded from "every rock is unique" to a shape pool (64 + 32 shapes per world) with per-instance scale, rotation, tilt, depth and shader-only surface detail that does not change the silhouette. *Source: Claude, per the owner's confirmation of the pool.*
+- **Owner decisions on oceans (recorded via Grok Bot's ocean spec, 2026-12-21):**
+  - a wave can damage or sink a ship, by its strength against the ship's size;
+  - ships hover over water by default, and a per-ship WATER LANDING setting lets them set down and float or sink by a float rating;
+  - the deep is truly pitch black outside your own lights;
+  - storms follow each world's storm climate and season.
+
+  Claude's answers to Grok Bot's second batch of specs: `claude_review/Space-Wanderer_Claude_Answers_to_Grok_Bot_Specs_Batch2_2026-12-22.md`.
