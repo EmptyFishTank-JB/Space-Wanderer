@@ -330,7 +330,7 @@ const ROOMS = {
     monitor(ctx, rc, M(3.0) - 10, FLOOR - 50, 20, 12, (x, y, w, h) => {
       const v = f.mode === 'cruise' ? Math.min(1, Math.log10(1 + f.v * 1000) / 6.3) : f.mode === 'scooping' ? 0.05 : 0;
       rect(ctx, [60, 200, 220], x + 2, y + h - 4, Math.max(1, (w - 4) * v), 2);
-      text(ctx, f.mode === 'hyperspace' ? 'FSD' : f.mode === 'cruise' ? 'SC' : f.mode === 'orbit' ? 'ORB' : f.mode === 'landed' ? 'LND' : 'IDL', x + 2, y + 2, [120, 220, 230]);
+      text(ctx, f.mode === 'hyperspace' ? 'WARP' : f.mode === 'cruise' ? 'GD' : f.mode === 'orbit' ? 'ORB' : f.mode === 'landed' ? 'LND' : 'IDL', x + 2, y + 2, [120, 220, 230]);
     });
     chair(ctx, M(3.0), 1);
     // nav: a little star map with the plotted route
@@ -608,12 +608,12 @@ const ROOMS = {
     if (heat > 0.5) rc.lights.push({ x: M(8.4), y: FLOOR - 34, c: [255, 110, 40], r: 40, a: clamp01(heat - 0.5) });
     blinkLed(ctx, rc, M(8.4) + 22, FLOOR - 66, ledFor(s, 'thermal_vents'));
     // drive coil: rings light up blue on charge and in hyperspace
-    const fsd = s.ship.flight.mode === 'charging' ? 0.5 + 0.5 * Math.sin(rc.t * 10) : s.ship.flight.mode === 'hyperspace' ? 1 : 0.08;
+    const warp = s.ship.flight.mode === 'charging' ? 0.5 + 0.5 * Math.sin(rc.t * 10) : s.ship.flight.mode === 'hyperspace' ? 1 : 0.08;
     for (let i = 0; i < 4; i++) {
-      ctx.strokeStyle = `rgba(${Math.round(60 + 140 * fsd)},${Math.round(90 + 140 * fsd)},255,${0.6 + 0.4 * fsd})`;
+      ctx.strokeStyle = `rgba(${Math.round(60 + 140 * warp)},${Math.round(90 + 140 * warp)},255,${0.6 + 0.4 * warp})`;
       ctx.beginPath(); ctx.ellipse(M(10.2), FLOOR - 42, 4 + i * 0.5, 22 - i * 4, 0, 0, Math.PI * 2); ctx.stroke();
     }
-    if (fsd > 0.1) rc.lights.push({ x: M(10.2), y: FLOOR - 42, c: [120, 160, 255], r: 50, a: 0.5 * fsd });
+    if (warp > 0.1) rc.lights.push({ x: M(10.2), y: FLOOR - 42, c: [120, 160, 255], r: 50, a: 0.5 * warp });
   },
 
   workshop(ctx, rc) {

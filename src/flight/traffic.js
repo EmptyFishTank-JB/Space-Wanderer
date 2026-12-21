@@ -1,5 +1,5 @@
 // The system's traffic: other ships coming and going at the station. Each visit is one ship that drops out of
-// hyperspace somewhere out in the system, supercruises in, drops a few km off the slot, flies it (turning with the
+// hyperspace somewhere out in the system, gravity-cruises in, drops a few km off the slot, flies it (turning with the
 // station, the way you have to) and sets down on its pad. It stays a few minutes, lifts off, turns about in the
 // hangar, flies back out through the slot, charges and is gone. Who is on which of the forty pads, and when, is the
 // pad board's (padboard.js): every pad has its own schedule, a pure function of the station and the time, so there's
@@ -38,7 +38,7 @@ export const padsBusy = (key, T, ahead = 240, load = DEFAULT_LOAD, held = null) 
 /**
  * Where each visiting ship is at session time t, in the world: { ...visit,
  * phase ('in' | 'approach' | 'docked' | 'out' | 'charging' | 'away'), p (km),
- * f, r, u, thrust (0..1), sc (in supercruise), flash (a jump's flash, 0..1), status }.
+ * f, r, u, thrust (0..1), sc (in gravitational cruise), flash (a jump's flash, 0..1), status }.
  */
 export function trafficAt(scene, t, held = null) {
   const st = scene.station;
@@ -84,7 +84,7 @@ export function trafficAt(scene, t, held = null) {
     } else if (T < v.t.away) {
       o.phase = 'charging'; o.thrust = 0.2; local = [DROP_M, 0, 0]; face = [1, 0, 0];
       o.charge = (T - v.t.charge) / T_CH;
-      o.status = 'charging its frame-shift drive';
+      o.status = 'charging its warp drive';
     } else {
       const u = (T - v.t.away) / T_AWAY, a = 9, g = (Math.exp(a * u) - 1) / (Math.exp(a) - 1);
       o.phase = 'away'; o.sc = true; o.flash = u > 0.92 ? (u - 0.92) / 0.08 : 0; o.thrust = 1;
@@ -109,16 +109,16 @@ function basis(f, up) {
 
 export { T_SC, T_APP };
 
-// ───────── ships in supercruise, on their own errands ─────────
+// ───────── ships in gravitational cruise, on their own errands ─────────
 const ERRANDS = { hauler: 'hauling freight', courier: 'running mail', liner: 'carrying passengers', miner: 'out to the belts', patrol: 'on patrol', salvage: 'out after salvage' };
 const LEG_S = 420; // each ship's leg: a trip of a few minutes, then a wait before the next
 /**
- * The ships crossing the system in supercruise at mission time mt: each slot flies legs between the
+ * The ships crossing the system in gravitational cruise at mission time mt: each slot flies legs between the
  * system's places (the station, the settlement, the worlds, the arrival point out from the star), slow at
  * either end, and drops out between them. A pure function of time. Each: { id, name, cls, role, errand,
  * from, to (names), p (km), dir, speed (km/s) }.
  */
-export function supercruiseAt(scene, mt, sysId) {
+export function gravityCruiseAt(scene, mt, sysId) {
   const places = [];
   for (const st of scene.stations || (scene.station ? [scene.station] : [])) places.push({ name: st.name, p: st.c, off: 4000 });
   for (const b of scene.bases || []) { const w = scene.byId[b.bodyId]; if (w) places.push({ name: b.name, p: w.c, off: w.R * 1.2 }); }

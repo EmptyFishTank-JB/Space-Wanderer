@@ -1,3 +1,4 @@
+// renamed: supercruise → gravity drive, frame shift drive (FSD) → warp drive: the strings, ids and mode below were edited line by line (tests/rename-drives.test.mjs)
 // The ships to own: their types and builds, the fleet kept with the record, buying, switching and selling at a port.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -63,7 +64,7 @@ test('a shipyard ship flies on its own spec: its tank, its armor, saved and rest
   const sc = systemScene(s.space.galaxySeed, s.space.systemId, data.space, 3e6);
   const c = makeCraft('ship', v3.mul([1, 0.2, 0], sc.star.R * 40), [0, 1, 0]);
   c.type = 'kestrel'; c.spec = SHIP_TYPES.kestrel.spec; c.armor = SHIP_TYPES.kestrel.armor;
-  c.fuel = 1; c.mode = 'super'; c.sc = 1000; c.throttle = 0.5; c.shield = 0; c.hull = 1;
+  c.fuel = 1; c.mode = 'gravity'; c.sc = 1000; c.throttle = 0.5; c.shield = 0; c.hull = 1;
   flyStep(sc, c, I, 1);
   assert.ok(Math.abs((1 - c.fuel) - FUEL_SC * SHIP_TYPES.kestrel.spec.fuelK) < 1e-9, 'its smaller tank drains faster');
   damage(sc, c, 0.2);

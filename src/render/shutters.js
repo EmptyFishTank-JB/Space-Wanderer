@@ -1,5 +1,5 @@
 // The windows' armored shutters. On its own the ship closes them for
-// supercruise, hyperspace, the frame-shift charge and scooping, and opens
+// gravity drive, hyperspace, the warp charge and scooping, and opens
 // them when it holds station somewhere safe ("auto"). Someone walking the
 // ship can open or close any window's shutters by hand, and that holds until
 // they set it back to auto. This is the viewer's setting, kept in the browser:

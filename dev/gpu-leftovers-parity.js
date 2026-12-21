@@ -72,7 +72,7 @@ export async function installLeftoversParity() {
         ...[0, 1, 2].map((i) => ({ mesh: 'speck', p: ahead(o.cam, -5 + 6 * i, 1 + i, 60 + 30 * i), glint: i === 1 ? 0.9 : 0.1 }))] };
     }, post: st.post || {} },
     { name: 'creaturesFaded', leftover: 'faded', show: true, scales: [3], why: 'a creature partly out of the haze, at a render scale where its shape is four pixels across (3x): drawn whole, laid over by its share', t: st.t, opts: (t) => { const o = st.opts(t); return { ...o, models: [...o.models, fauna(o, 'glintAdult', 0, 600, 9000), fauna(o, 'glintAdult', -3000, -400, 8200, 1)] }; }, post: st.post || {} },
-    { name: 'supercruise', leftover: 'streaks', why: 'a dogfight with six ships in supercruise (the card took four)', t: named('dogfight').t, opts: (t) => {
+    { name: 'gravityDrive', leftover: 'streaks', why: 'a dogfight with six ships in gravitational cruise (the card took four)', t: named('dogfight').t, opts: (t) => {
       const o = named('dogfight').opts(t), c = o.cam, V = (a, k) => a.map((x) => x * k), add = (a, b) => a.map((x, i) => x + b[i]), mk = (d, side, up) => ({ p: add(c.p, add(add(V(c.f, d), V(c.r, side)), V(c.u, up))), dir: c.f, speed: 3e6 });
       return { ...o, scShips: [mk(3000, 500, 200), mk(9000, -1500, 600), mk(60, 0.01, 0.005), mk(5000, 900, -300), mk(7000, -2500, 100), mk(12000, 0, 900)] };
     }, post: named('dogfight').post || {} },

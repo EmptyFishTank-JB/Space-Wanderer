@@ -1,5 +1,6 @@
+// renamed: supercruise → gravity drive, frame shift drive (FSD) → warp drive: the strings, ids and mode below were edited line by line (tests/rename-drives.test.mjs)
 // The HUD styles (src/flight/hudstyles/): the setting and its fall back to CLASSIC, the tile layer's no-overlap rule at every layer size, and each style
-// drawing a flight, a supercruise, a combat and a held-button frame from the game's own state without error.
+// drawing a flight, a gravity drive, a combat and a held-button frame from the game's own state without error.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { data, fresh } from './helpers.mjs';
@@ -19,7 +20,7 @@ function layer(name) { const [w, h, s, k] = SIZES[name]; UI.setUiSize(k); UI.lay
 function opts(kind = 'calm', over = {}) {
   const c = makeCraft('ship', v3.add(sc.station ? sc.station.c : [0, 0, 0], [5, 0, 0]), [1, 0, 0], [0, 0, 1]);
   c.fr = { kind: 'star' }; c.pips = [4, 2, 6]; c.v = [0.05, 0, 0]; c.throttle = 0.4; c.hardpoints = true; c.lights = true; c.gear = true; c.cap = 0.5;
-  if (kind === 'cruise') { c.mode = 'super'; c.sc = 40; c.scLim = 80; }
+  if (kind === 'cruise') { c.mode = 'gravity'; c.sc = 40; c.scLim = 80; }
   if (kind === 'combat') { c.shield = 0.3; c.hull = 0.5; c.heat = 0.8; }
   const cam = { p: c.p, f: c.f, r: c.r, u: c.u };
   const o = {
@@ -27,7 +28,7 @@ function opts(kind = 'calm', over = {}) {
     comms: [{ who: 'port', text: 'you are cleared inbound, pad four, mind the traffic', age: 2 }, { who: 'heron', text: 'holding at the lane', age: 5 }],
     target: { name: 'Korolev Port', kind: 'station', kindLabel: 'Drum station', p: v3.add(c.p, [20, 3, 0]) }, wanted: kind === 'combat', hardpoints: 'DEPLOYED', fireGroup: 'A',
     route: { name: 'Kepler', left: 3 }, mission: { title: 'DELIVER MEDICAL', where: 'KOROLEV PORT', left: '40 MIN LEFT', col: [240, 200, 120] }, cargo: { used: 12, cap: 48 },
-    modules: [{ n: 'PLANT', k: 1 }, { n: 'THRUST', k: 0.4 }, { n: 'FSD', k: 0.9 }, { n: 'SHLD', k: 0.3 }, { n: 'SENS', k: 1 }, { n: 'LIFE', k: 1 }], help: ['W S THROTTLE', 'A D YAW'], toast: 'SHIELDS AT 30%',
+    modules: [{ n: 'PLANT', k: 1 }, { n: 'THRUST', k: 0.4 }, { n: 'WARP', k: 0.9 }, { n: 'SHLD', k: 0.3 }, { n: 'SENS', k: 1 }, { n: 'LIFE', k: 1 }], help: ['W S THROTTLE', 'A D YAW'], toast: 'SHIELDS AT 30%',
     ...over,
   };
   if (kind === 'combat') o.blips = [{ p: v3.add(c.p, [-1, 0.5, 0]), kind: 'ship', hostile: true, f: [1, 0, 0] }, { p: v3.add(c.p, [3, 1, 0]), kind: 'ship', hostile: true, f: [-1, 0, 0] }];

@@ -7,7 +7,7 @@ export const SPEED_LO = 0.05, SPEED_HI = 0.6;
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /**
  * The unit vector the dart points along, for a ship { f (its forward axis), v (its velocity, km/s, in the same frame; none:
- * at rest) }: the velocity when the ship moves (supercruise too), its facing when it's nearly stopped or docked, a
+ * at rest) }: the velocity when the ship moves (gravity drive too), its facing when it's nearly stopped or docked, a
  * smooth blend of the two between (by speed: SPEED_LO to SPEED_HI). Flying backward (the velocity opposite its facing)
  * takes the velocity: it points where the ship is going.
  */

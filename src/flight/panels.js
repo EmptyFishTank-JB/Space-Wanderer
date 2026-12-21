@@ -1393,7 +1393,7 @@ export function drawServices(ctx, svc, ui) {
     text(ctx, `FUEL ${Math.round(profile.fuel * 100)}%`, X, Y, WHITE);
     rect(ctx, DIM, X, Y + 10, 100, 4, 0.4); rect(ctx, profile.fuel < 0.25 ? RED : GREEN, X, Y + 10, 100 * profile.fuel, 4);
     text(ctx, c > 0 ? `FILL THE TANK: ${c.toLocaleString('en-US')} CR` : 'THE TANK IS FULL', X, Y + 22, AMBER);
-    text(ctx, 'SUPERCRUISE BURNS FUEL; THE THRUSTERS DO NOT.', X, Y + 40, DIM);
+    text(ctx, 'GRAVITY DRIVE BURNS FUEL; THE THRUSTERS DO NOT.', X, Y + 40, DIM);
     text(ctx, sep('ENTER REFUEL'), X, Y + 136, AMBER);
   } else if (tab === 'REPAIR') {
     const c = repairCost(profile, svc.repairK);

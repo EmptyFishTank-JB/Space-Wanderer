@@ -65,7 +65,7 @@ export function fmtEta(s) {
 }
 
 /**
- * Supercruise's distance ticks: a line across the view at the nose, and either side of the middle two sets of ticks
+ * Gravity drive's distance ticks: a line across the view at the nose, and either side of the middle two sets of ticks
  * streaming outward as the ship goes, like posts along a road: one a light-second apart, and farther out, taller and
  * fainter, one a light-minute apart. Each set fades as its ticks pass too fast to follow (or hardly move at all).
  * Its run (light-seconds gone) is kept per craft, from the speed and the clock.
@@ -113,7 +113,7 @@ export function distanceTicks(ctx, c, t, cam, nose, at) {
     if (lp) text(ctx, u.label, Math.round(lp.x - textWidth(u.label) - 2), Math.round(lp.y) + 3, col, fade * 0.6);
   });
 }
-/** The supercruise ticks' color: the warm orange of a ship's instruments. */
+/** The gravity drive ticks' color: the warm orange of a ship's instruments. */
 const TICK_C = [255, 140, 40];
 
 /** Where a world point falls on screen, as seen by cam (or how to turn to it). */
@@ -208,7 +208,7 @@ export function ladder(ctx, cam, hz, nose, aim = null) {
     return [W / 2 + (FOCAL * UK * v3.dot(d, cam.r)) / z, H / 2 - (FOCAL * UK * v3.dot(d, cam.u)) / z];
   };
   const col = [150, 240, 190];
-  // faded toward the edges of the view, as the supercruise ticks are: full in the middle third, gone near the rim
+  // faded toward the edges of the view, as the gravity drive ticks are: full in the middle third, gone near the rim
   const fadeAt = (x, y) => clamp01((0.88 - Math.hypot((x - ax) / (W / 2), (y - ay) / (H / 2))) / 0.55);
   const fline = (p, q, a, c = col) => {
     const n = 6;
@@ -282,9 +282,9 @@ export function glidePanel(ctx, G, t, y = 26) {
 
 /**
  * Altitude, on a log scale from 10 m: where you are, and the line above which
- * supercruise will engage. g: { alt (km, over the world's sphere), min (km, over its sphere), shown (km: over the
- * ground under you, to your gear), body, star (by a star: the line where supercruise drops you), warn }: drawn over the
- * ground, the supercruise line moved to match.
+ * gravity drive will engage. g: { alt (km, over the world's sphere), min (km, over its sphere), shown (km: over the
+ * ground under you, to your gear), body, star (by a star: the line where gravity drive drops you), warn }: drawn over the
+ * ground, the gravity drive line moved to match.
  */
 export function gauge(ctx, g, foot = null, x = W - 22, y0 = 44) {
   const at = g.shown ?? g.alt, off = g.alt - at;
@@ -295,7 +295,7 @@ export function gauge(ctx, g, foot = null, x = W - 22, y0 = 44) {
   box(ctx, x - 2, y0 - 2, 7, hgt + 4);
   // decades
   for (let e = Math.floor(lo); e <= hi; e++) { const y = yOf(10 ** e); if (y >= y0 && y <= y0 + hgt) rect(ctx, DIM, x - 1, y, 2, 1, 0.6); }
-  // what supercruise needs (by a star: where it drops you out, an emergency drop, the heat with it)
+  // what gravity drive needs (by a star: where it drops you out, an emergency drop, the heat with it)
   // (gliding: where the glide ends, in its place)
   const glide = g.glideEnd != null, ys = yOf(Math.max(0.01, glide ? g.glideEnd : g.min - off)), lc = g.star ? RED : BLUE;
   rect(ctx, lc, x - 3, ys, 9, 1);
@@ -495,12 +495,12 @@ function targetGlyph(ctx, kind, x, y, r, t, col, ping = null) {
   }
 }
 /**
- * The safe speed range, as shares of the speed arc's scale ([lo, hi], 0..1.1; null when there's none): in supercruise
+ * The safe speed range, as shares of the speed arc's scale ([lo, hi], 0..1.1; null when there's none): in gravitational cruise
  * with a target, the speeds (over the well's limit here) that would reach it in twelve seconds and in six; without
  * one, a brisk cruise; in normal space, the band a ship turns best in.
  */
 export function speedZone(c, tg, W0) {
-  if (c.mode === 'super') {
+  if (c.mode === 'gravity') {
     const lim = Math.max(1e-6, c.scLim || c.sc || 1);
     let z = [0.6, 0.85];
     if (tg && tg.p) { const d = v3.len(v3.sub(tg.p, W0)); z = [Math.min(1, d / 12 / lim), Math.min(1, d / 6 / lim)]; }
@@ -511,9 +511,9 @@ export function speedZone(c, tg, W0) {
   return null;
 }
 // ───────── the ship's status beside its hologram: the fuel, and three lights; the hull's meter under it ─────────
-/** Whether the station's mass holds the drive (as craft.js refuses supercruise): inside it, or within MASS_LOCK_KM of it; docked too. */
+/** Whether the station's mass holds the drive (as craft.js refuses gravity drive): inside it, or within MASS_LOCK_KM of it; docked too. */
 export function massLocked(c, scene, W0) {
-  if (c.kind !== 'ship' || ['super', 'hyper', 'glide'].includes(c.mode)) return false;
+  if (c.kind !== 'ship' || ['gravity', 'hyper', 'glide'].includes(c.mode)) return false;
   if (c.fr && c.fr.kind === 'station') return true;
   const st = scene && scene.station;
   return !!(st && W0 && v3.len(v3.sub(W0, st.c)) < MASS_LOCK_KM);
@@ -686,13 +686,13 @@ export function padScope(ctx, pv, holo, cx, cy, rx, ry, k, t) {
   text(ctx, say[0], Math.round(cx - textWidth(say[0]) / 2), Math.round(cy - ry - 9), say[1], al * (say[1] === RED ? 0.75 + 0.25 * Math.sin(t * 8) : 1));
 }
 /**
- * The radar's scope: an ellipse (rx, ry) at (rcx, rcy), the contacts on their stems to its plane, the target's in < >; in supercruise the system on a log
+ * The radar's scope: an ellipse (rx, ry) at (rcx, rcy), the contacts on their stems to its plane, the target's in < >; in gravitational cruise the system on a log
  * scale; close to a pad you've been given, the pad (padScope). opt: { back, ba (the backing's color and alpha), ring (its lines' color), rings (false: the
  * outer ring only) }: the other HUD styles' skins. The classic dashboard draws it with none.
  */
 export function radarScope(ctx, o, c, tg, W0, t, rcx, rcy, rx, ry, opt = {}) {
   const A = o.nose && o.nose.f ? o.nose : c;
-  const sc = c.mode === 'super', range = 8 * (o.radarK || 1), SC_R0 = 3e4, SC_MAX = 6e7, LOGM = Math.log(1 + SC_MAX / SC_R0);
+  const sc = c.mode === 'gravity', range = 8 * (o.radarK || 1), SC_R0 = 3e4, SC_MAX = 6e7, LOGM = Math.log(1 + SC_MAX / SC_R0);
   const place = (p) => {
     const d = v3.sub(p, W0), lx = v3.dot(d, A.r), lz = v3.dot(d, A.f), ly = v3.dot(d, A.u);
     if (!sc) return Math.hypot(lx, lz) > range ? null : { lx: lx / range, lz: lz / range, ly: ly / range };
@@ -844,19 +844,19 @@ export function dashboard(ctx, o, c, tg, W0, t) {
   gr.addColorStop(0, 'rgba(10,6,2,0)'); gr.addColorStop(0.35, 'rgba(10,6,2,0.35)'); gr.addColorStop(1, 'rgba(10,6,2,0.6)');
   ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(Math.max(0, rcx - 160), H); ctx.lineTo(Math.max(0, rcx - 150), H - 52); ctx.lineTo(Math.min(W, rcx + 150), H - 52); ctx.lineTo(Math.min(W, rcx + 160), H); ctx.closePath(); ctx.fill();
   // ── the radar ──
-  // in normal space, what's within its range (8 km, as set), to scale; in supercruise, the system round you on a log
-  // scale out to about 200 light-seconds: the star, the worlds, the station, the ships in supercruise
+  // in normal space, what's within its range (8 km, as set), to scale; in gravitational cruise, the system round you on a log
+  // scale out to about 200 light-seconds: the star, the worlds, the station, the ships in gravitational cruise
   radarScope(ctx, o, c, tg, W0, t, rcx, rcy, rx, ry);
   // ── its speed, round the radar's right side: from about five o'clock up to one (the rover's over the ground) ──
-  const rover = c.kind === 'rover', speed = c.mode === 'super' ? c.sc : rover ? Math.abs(c.speedRover || 0) : v3.len(c.v), arcRx = rx + 6, arcRy = ry + 8;
+  const rover = c.kind === 'rover', speed = c.mode === 'gravity' ? c.sc : rover ? Math.abs(c.speedRover || 0) : v3.len(c.v), arcRx = rx + 6, arcRy = ry + 8;
   // (gliding: the speed as a share of what it started at, falling as it comes down)
   const glide = c.mode === 'glide' && c.glide;
-  const fwd = c.mode === 'super' ? clamp01((c.sc || 0) / Math.max(1e-6, c.scLim || c.sc || 1)) : glide ? clamp01(v3.len(c.v) / Math.max(1e-6, c.glide.v0 || 1)) : rover ? (c.speedRover || 0) / ((c.spec && c.spec.vmax) || 0.025) : c.spec && c.spec.vmax ? v3.dot(c.v, c.f) / c.spec.vmax : 0;
+  const fwd = c.mode === 'gravity' ? clamp01((c.sc || 0) / Math.max(1e-6, c.scLim || c.sc || 1)) : glide ? clamp01(v3.len(c.v) / Math.max(1e-6, c.glide.v0 || 1)) : rover ? (c.speedRover || 0) / ((c.spec && c.spec.vmax) || 0.025) : c.spec && c.spec.vmax ? v3.dot(c.v, c.f) / c.spec.vmax : 0;
   const ARC0 = Math.PI * 0.32, ARC1 = -Math.PI / 3; // (screen angles: y down, so the top is −π/2; one o'clock is −π/3)
   const at = (k) => { const a = ARC0 + k * (ARC1 - ARC0); return [rcx + Math.cos(a) * arcRx, rcy + Math.sin(a) * arcRy]; };
-  const N = 36, lit = Math.round(clamp01(Math.abs(fwd) / 1.1) * N), scol = fwd < 0 ? RED : c.mode === 'super' || glide ? BLUE : [255, 190, 110];
+  const N = 36, lit = Math.round(clamp01(Math.abs(fwd) / 1.1) * N), scol = fwd < 0 ? RED : c.mode === 'gravity' || glide ? BLUE : [255, 190, 110];
   for (let i = 0; i <= N; i++) { const [x, y] = at(i / N); rect(ctx, i <= lit && lit > 0 ? scol : DASH, Math.round(x), Math.round(y), 2, 2, i <= lit && lit > 0 ? 1 : 0.3); }
-  // the safe range, a blue band just outside the arc: where to hold the speed. In supercruise with a target, between
+  // the safe range, a blue band just outside the arc: where to hold the speed. In gravitational cruise with a target, between
   // arriving in about twelve seconds and in six, so it slides down the arc as you close on it; without one, a brisk
   // cruise you can still turn in; in normal space, the band the ship turns best in
   const zone = speedZone(c, tg, W0);
@@ -994,7 +994,7 @@ export function drawHud(ctx, o) {
   const W0 = o.craftWorld;
   const dash = c.kind === 'ship' || c.kind === 'rover'; // a ship and the rover have the dashboard along the foot; the suit keeps the old layout
   // where the nose aims, on screen: the middle from the helm, above the ship in the chase view. What reads off the nose
-  // (the pitch ladder, the supercruise ticks, the stick) is drawn round it, clear of the ship itself.
+  // (the pitch ladder, the gravity drive ticks, the stick) is drawn round it, clear of the ship itself.
   const aim0 = o.boresight ? { x: o.boresight.x * UK, y: o.boresight.y * UK } : null;
   const aim = aim0 && aim0.x > 30 && aim0.x < W - 30 && aim0.y > 20 && aim0.y < H - 60 ? aim0 : { x: W / 2, y: H / 2 };
   // the constellations' names, faint, under their figures on the sky (under everything else the HUD draws)
@@ -1004,13 +1004,13 @@ export function drawHud(ctx, o) {
   }
   // ── top left: what the drive is doing, and where you are ──
   const where = c.fr.kind === 'station' ? scene.station.name : c.fr.kind === 'spin' || c.fr.kind === 'body' ? `NEAR ${scene.byId[c.fr.id].name}` : scene.sys.name;
-  const modeLine = c.kind === 'rover' ? 'ROVER' : c.mode === 'hyper' ? `HYPERSPACE ${Math.max(0, HYPER_S - (c.hyperT || 0)).toFixed(0)}` : c.jcharge != null ? `JUMP CHARGE ${Math.max(0, JUMP_CHARGE_S - c.jcharge).toFixed(1)}` : c.mode === 'super' ? 'SUPERCRUISE' : c.mode === 'glide' ? 'GLIDE' : c.mode === 'charging' ? `FRAME SHIFT ${Math.max(0, CHARGE_S - c.charge).toFixed(1)}` : c.mode === 'docked' ? `DOCKED: PAD ${c.dock || ''}` : c.mode === 'landed' ? 'LANDED' : 'NORMAL SPACE';
+  const modeLine = c.kind === 'rover' ? 'ROVER' : c.mode === 'hyper' ? `HYPERSPACE ${Math.max(0, HYPER_S - (c.hyperT || 0)).toFixed(0)}` : c.jcharge != null ? `JUMP CHARGE ${Math.max(0, JUMP_CHARGE_S - c.jcharge).toFixed(1)}` : c.mode === 'gravity' ? 'GRAVITY DRIVE' : c.mode === 'glide' ? 'GLIDE' : c.mode === 'charging' ? `WARP ${Math.max(0, CHARGE_S - c.charge).toFixed(1)}` : c.mode === 'docked' ? `DOCKED: PAD ${c.dock || ''}` : c.mode === 'landed' ? 'LANDED' : 'NORMAL SPACE';
   const head = c.kind === 'suit' ? 'ON FOOT' : c.kind === 'rover' ? 'ROVER' : `${c.kind === 'ship' ? '' : c.kind.toUpperCase() + ' · '}${modeLine}`;
   const lines = [head, String(where).toUpperCase().slice(0, 40)];
   const w = Math.max(...lines.map(textWidth)) + 6;
   box(ctx, 2, 2, w, 17);
   const breaking = c.mode === 'glide' && o.glide && o.glide.breakIn != null; // (the glide's nose past its limit: the mode flashes)
-  text(ctx, lines[0], 5, 4, breaking ? (Math.sin(t * 10) > 0 ? RED : AMBER) : c.mode === 'super' || c.mode === 'glide' ? BLUE : c.mode === 'charging' ? AMBER : GREEN);
+  text(ctx, lines[0], 5, 4, breaking ? (Math.sin(t * 10) > 0 ? RED : AMBER) : c.mode === 'gravity' || c.mode === 'glide' ? BLUE : c.mode === 'charging' ? AMBER : GREEN);
   text(ctx, lines[1], 5, 11, DIM);
   // what just happened (the ship's messages, the toasts): under where you are, clear of the middle (the modifiers'
   // overlays, the target, the help); four lines at most, wrapped to under half the screen; the flags go below it
@@ -1057,29 +1057,29 @@ export function drawHud(ctx, o) {
   });
 
   // ── right: throttle and speed ──
-  const speed = c.mode === 'super' ? c.sc : c.kind === 'rover' ? Math.abs(c.speedRover) : v3.len(c.v);
+  const speed = c.mode === 'gravity' ? c.sc : c.kind === 'rover' ? Math.abs(c.speedRover) : v3.len(c.v);
   const sp = fmtSpeed(speed);
   const bx = W - 9, by = 44, bh = 70;
   if (!dash) {
   if (c.kind !== 'suit') box(ctx, bx - 2, by - 2, 7, bh + 4);
-  const zero = c.mode === 'super' ? by + bh : by + bh * (1 / 1.4);
+  const zero = c.mode === 'gravity' ? by + bh : by + bh * (1 / 1.4);
   const th = c.kind === 'suit' ? 0 : c.throttle;
   // the bar fills with the speed you're making (ahead up from the zero, astern down); a line across it is what the
   // throttle's set to, so you see the ship catching up to it
   const yOf = (k) => (k >= 0 ? zero - (zero - by) * Math.min(1.12, k) : zero + (by + bh - zero) * Math.min(1, -k / 0.4));
   if (c.kind !== 'suit' && c.kind !== 'rover') {
-    const actual = c.mode === 'super' ? (c.sc || 0) / Math.max(1e-6, c.scLim || c.sc || 1) : c.spec && c.spec.vmax ? v3.dot(c.v, c.f) / c.spec.vmax : 0;
+    const actual = c.mode === 'gravity' ? (c.sc || 0) / Math.max(1e-6, c.scLim || c.sc || 1) : c.spec && c.spec.vmax ? v3.dot(c.v, c.f) / c.spec.vmax : 0;
     const ya = yOf(actual);
-    if (actual >= 0) rect(ctx, c.mode === 'super' ? BLUE : GREEN, bx, Math.round(ya), 3, Math.max(0, Math.round(zero - ya)));
+    if (actual >= 0) rect(ctx, c.mode === 'gravity' ? BLUE : GREEN, bx, Math.round(ya), 3, Math.max(0, Math.round(zero - ya)));
     else rect(ctx, RED, bx, zero, 3, Math.round(ya - zero));
     const yt = Math.round(yOf(th));
     rect(ctx, [0, 0, 0], bx - 2, yt - 1, 7, 3, 0.6);
-    rect(ctx, th < 0 ? RED : c.mode === 'super' ? [200, 225, 255] : [230, 250, 235], bx - 2, yt, 7, 1);
+    rect(ctx, th < 0 ? RED : c.mode === 'gravity' ? [200, 225, 255] : [230, 250, 235], bx - 2, yt, 7, 1);
   } else if (c.kind === 'rover') { if (th >= 0) rect(ctx, GREEN, bx, zero - (zero - by) * th, 3, (zero - by) * th); else rect(ctx, RED, bx, zero, 3, (by + bh - zero) * (-th / 0.4)); }
   rect(ctx, [255, 255, 255], bx - 1, zero, 5, 1, 0.35);
-  if (c.mode === 'super') rect(ctx, BLUE, bx - 2, by + bh * 0.22, 1, bh * 0.12, 0.8); // the blue zone: where you can turn without overshooting
+  if (c.mode === 'gravity') rect(ctx, BLUE, bx - 2, by + bh * 0.22, 1, bh * 0.12, 0.8); // the blue zone: where you can turn without overshooting
   box(ctx, W - textWidth(sp) - 14, by + bh + 4, textWidth(sp) + 6, 9);
-  text(ctx, sp, W - textWidth(sp) - 11, by + bh + 6, c.mode === 'super' ? BLUE : GREEN);
+  text(ctx, sp, W - textWidth(sp) - 11, by + bh + 6, c.mode === 'gravity' ? BLUE : GREEN);
   // the boost: lit while it burns, then dim with its recharge filling in under it
   if (c.boostT > 0) { box(ctx, W - 33, by - 12, 26, 9); text(ctx, 'BOOST', W - 30, by - 10, AMBER); }
   else if (c.boostCD > 0 && c.kind !== 'suit' && c.kind !== 'rover') { text(ctx, 'BOOST', W - 30, by - 10, DIM); rect(ctx, AMBER, W - 30, by - 3, 19 * (1 - c.boostCD / BOOST_COOL), 1, 0.8); }
@@ -1096,16 +1096,16 @@ export function drawHud(ctx, o) {
     text(ctx, a3, W - ww + 1, 18, DIM);
   }
 
-  // ── supercruise: the distance ticks streaming past either side ──
-  if (c.mode === 'super' && c.kind === 'ship') distanceTicks(ctx, c, t, cam, o.nose || cam, o.chase && W0 ? W0 : cam.p);
+  // ── gravity drive: the distance ticks streaming past either side ──
+  if (c.mode === 'gravity' && c.kind === 'ship') distanceTicks(ctx, c, t, cam, o.nose || cam, o.chase && W0 ? W0 : cam.p);
 
   // ── the target: brackets on it, or an arrow on the rim; the panel, the compass ──
   const tg = o.target;
   if (tg) {
     const d = v3.len(v3.sub(tg.p, W0));
     const s = screenOf(cam, tg.p);
-    // how fast you're closing on it: supercruise along the nose, otherwise your velocity toward it (null sitting still)
-    const toT = v3.norm(v3.sub(tg.p, W0)), vel = c.mode === 'super' ? v3.mul((o.nose || cam).f, c.sc || 0) : c.v && c.fr ? dirToWorld(scene, c.fr, c.v) : [0, 0, 0];
+    // how fast you're closing on it: gravity drive along the nose, otherwise your velocity toward it (null sitting still)
+    const toT = v3.norm(v3.sub(tg.p, W0)), vel = c.mode === 'gravity' ? v3.mul((o.nose || cam).f, c.sc || 0) : c.v && c.fr ? dirToWorld(scene, c.fr, c.v) : [0, 0, 0];
     const closing = c.mode === 'docked' || c.mode === 'landed' || v3.len(vel) < 0.001 ? null : v3.dot(vel, toT);
     // round the far side of a world: in a cooler color, dimmer, and saying so
     const tc = tg.behind ? FAR : AMBER;
@@ -1123,7 +1123,7 @@ export function drawHud(ctx, o) {
       if (tg.behind) { const lab = `BEHIND ${tg.behind.toUpperCase()}`; text(ctx, lab, Math.max(2, Math.min(W - textWidth(lab) - 2, s.x - textWidth(lab) / 2)), s.y + rr + 3, FAR, 0.85); for (let a = 0; a < 8; a++) px(ctx, FAR, s.x + Math.cos(a * 0.785) * 2, s.y + Math.sin(a * 0.785) * 2, 0.8); }
     } else rimArrow(ctx, s.a, tc, tg.behind ? 'FAR SIDE' : null);
     if (!dash) {
-    const eta = c.mode === 'super' && c.sc > 0 ? d / c.sc : null;
+    const eta = c.mode === 'gravity' && c.sc > 0 ? d / c.sc : null;
     const l = [tg.name.toUpperCase().slice(0, 40), `${tg.subLine ? `> ${tg.subLine}` : tg.kindLabel || ''}`.toUpperCase().slice(0, 40), `${tagDist(tg, d)}${eta !== null ? ` · ${eta < 3600 ? `${Math.floor(eta / 60)}:${String(Math.floor(eta % 60)).padStart(2, '0')}` : '>1 H'}` : ''}`];
     const tw = Math.max(...l.map(textWidth), tg.hull !== undefined ? 70 : 0) + 28;
     box(ctx, 2, H - 27 - (tg.hull !== undefined ? 6 : 0), tw, 25 + (tg.hull !== undefined ? 6 : 0));
@@ -1141,7 +1141,7 @@ export function drawHud(ctx, o) {
     compassMark(ctx, cx, cy, 6, v3.norm(v3.sub(tg.p, cam.p)), o.nose || cam, AMBER, [255, 240, 200]);
     }
     // a safe drop at the station
-    if (c.mode === 'super' && tg.kind === 'station' && d < DROP_KM && c.sc < SAFE_DROP_KMS && Math.sin(t * 6) > -0.3) {
+    if (c.mode === 'gravity' && tg.kind === 'station' && d < DROP_KM && c.sc < SAFE_DROP_KMS && Math.sin(t * 6) > -0.3) {
       const s3 = 'SAFE DROP: J';
       box(ctx, W / 2 - textWidth(s3) / 2 - 3, H / 2 + 22, textWidth(s3) + 6, 9);
       text(ctx, s3, W / 2 - textWidth(s3) / 2, H / 2 + 24, BLUE);
@@ -1173,7 +1173,7 @@ export function drawHud(ctx, o) {
   if (o.home) { const s = screenOf(cam, o.home.p); if (s.on) brackets(ctx, s.x, s.y, 5, GREEN, 0.8); else rimArrow(ctx, s.a, GREEN, o.home.label); }
 
   // ── the scanner: what's near, in a flat ellipse below the view ──
-  const sx = W / 2, sy = H - 17, srx = 34, sry = 11, range = (c.kind === 'rover' ? 1.5 : c.mode === 'super' ? 0 : 8) * (o.radarK || 1);
+  const sx = W / 2, sy = H - 17, srx = 34, sry = 11, range = (c.kind === 'rover' ? 1.5 : c.mode === 'gravity' ? 0 : 8) * (o.radarK || 1);
   if (dash) dashboard(ctx, o, c, tg, W0, t);
   else if (range) {
     pixelEllipseFill(ctx, [0, 30, 20], sx, sy, srx, sry, 0.45);
@@ -1210,7 +1210,7 @@ export function drawHud(ctx, o) {
     if (s6.on) { for (let a = 0; a < Math.PI * 2; a += 0.4) px(ctx, BLUE, s6.x + Math.cos(a) * 6, s6.y + Math.sin(a) * 6); text(ctx, 'ESCAPE', s6.x - 11, s6.y + 9, BLUE); }
     else rimArrow(ctx, s6.a, BLUE, 'ESCAPE');
   }
-  // near a world: the pitch ladder in front of you, and the altitude gauge with the line supercruise needs
+  // near a world: the pitch ladder in front of you, and the altitude gauge with the line gravity drive needs
   if (o.horizon) ladder(ctx, cam, o.horizon, o.nose || cam, aim);
   if (o.horizon && o.horizon.body && o.horizon.body.axis) compass(ctx, o.horizon, o.nose || cam, 4, o.wp ? o.wp.bearing : null);
   if (o.coords) coordsLine(ctx, o.coords); // (under the heading box; the glide's readout steps down below it)

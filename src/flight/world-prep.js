@@ -3,7 +3,7 @@
 // 384 x 192 map (~290 ms), and the 1024 x 512 fine map the card reads from orbit (~3 s). Done whole on the first height or
 // the first look at the world, that is a stall of up to a second just as the player arrives. Here each is a job that
 // yields every fraction of a millisecond (terrain.js terrainJob / facesGen / startRivers, celestial.js textureJob /
-// hiTextureJob), and tick() runs the nearest world's job (the jump or supercruise target first) for a small budget a
+// hiTextureJob), and tick() runs the nearest world's job (the jump or gravity drive target first) for a small budget a
 // frame, so it's all done while the world is still far off. Until a map is ready celestial.js hands the renderer a cheap
 // coarse one; the drainage's carving fades in over 2.5 s when it lands (relief without rivers must not pop), and a
 // player who is low over a world gets it finished at once (settle), so the ground never changes under a landed ship.

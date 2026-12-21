@@ -5,11 +5,11 @@ import { clamp01 } from '../render/gfx.js';
 import { speedZone, massLocked, flagList, fmtRate, fmtAlt } from './hud.js';
 import { altitude, dirToWorld, HYPER_S, JUMP_CHARGE_S, CHARGE_S, BOOST_COOL, DROP_KM, SAFE_DROP_KMS } from './craft.js';
 
-/** The mode's words: what the drive is doing, and its color class ('super' blue, 'warn' amber, else 'ok'). */
+/** The mode's words: what the drive is doing, and its color class ('gravity' blue, 'warn' amber, else 'ok'). */
 export function modeWords(c, o) {
   const t = c.mode;
-  const line = t === 'hyper' ? `HYPERSPACE ${Math.max(0, HYPER_S - (c.hyperT || 0)).toFixed(0)}` : c.jcharge != null ? `JUMP CHARGE ${Math.max(0, JUMP_CHARGE_S - c.jcharge).toFixed(1)}` : t === 'super' ? 'SUPERCRUISE' : t === 'glide' ? 'GLIDE' : t === 'charging' ? `FRAME SHIFT ${Math.max(0, CHARGE_S - c.charge).toFixed(1)}` : t === 'docked' ? `DOCKED: PAD ${c.dock || ''}` : t === 'landed' ? 'LANDED' : 'NORMAL SPACE';
-  const cls = t === 'super' || t === 'glide' ? 'super' : t === 'charging' ? 'warn' : 'ok';
+  const line = t === 'hyper' ? `HYPERSPACE ${Math.max(0, HYPER_S - (c.hyperT || 0)).toFixed(0)}` : c.jcharge != null ? `JUMP CHARGE ${Math.max(0, JUMP_CHARGE_S - c.jcharge).toFixed(1)}` : t === 'gravity' ? 'GRAVITY DRIVE' : t === 'glide' ? 'GLIDE' : t === 'charging' ? `WARP ${Math.max(0, CHARGE_S - c.charge).toFixed(1)}` : t === 'docked' ? `DOCKED: PAD ${c.dock || ''}` : t === 'landed' ? 'LANDED' : 'NORMAL SPACE';
+  const cls = t === 'gravity' || t === 'glide' ? 'gravity' : t === 'charging' ? 'warn' : 'ok';
   return { line, cls, breaking: t === 'glide' && o.glide && o.glide.breakIn != null };
 }
 /** Flag lines the lamps and plates of a style stand for (a style passes the ones it shows itself, so they are not written twice). */
@@ -18,7 +18,7 @@ export const FLAG_LAMPS = { lights: /^LIGHTS ON$/, fa: /^FLIGHT ASSIST OFF$/, wa
 /** The state. o: drawHud's options. */
 export function hudState(o) {
   const { scene, craft: c, cam, t } = o, W0 = o.craftWorld, tg = o.target || null;
-  const sc = c.mode === 'super', speed = sc ? c.sc || 0 : v3.len(c.v || [0, 0, 0]);
+  const sc = c.mode === 'gravity', speed = sc ? c.sc || 0 : v3.len(c.v || [0, 0, 0]);
   const glide = c.mode === 'glide' && c.glide;
   const fwd = sc ? clamp01((c.sc || 0) / Math.max(1e-6, c.scLim || c.sc || 1)) : glide ? clamp01(v3.len(c.v) / Math.max(1e-6, c.glide.v0 || 1)) : c.spec && c.spec.vmax ? v3.dot(c.v, c.f) / c.spec.vmax : 0;
   const S = { o, c, t, cam, W0, mode: c.mode, super: sc, glide: !!glide, speed, fwd, throttle: c.throttle || 0, zone: speedZone(c, tg, W0) };
@@ -50,7 +50,7 @@ export function hudState(o) {
   S.help = o.help || null;
   // the new items: each only when the game has the data, else null (hidden)
   S.mission = o.mission || null; S.cargo = o.cargo || null; S.modules = o.modules && o.modules.length ? o.modules : null;
-  S.fsd = o.fsd || null; // { cool: s left, charge: s left } of the frame-shift drive, when it is doing something
+  S.warp = o.warp || null; // { cool: s left, charge: s left } of the warp drive, when it is doing something
   S.gravity = S.alt ? S.alt.body.g / 9.81 : null;
   S.route = o.route || null; S.jumpTo = c.jumpTo || null;
   // who is behind you, and who aims at you: hostile ships close by, in the nose's frame

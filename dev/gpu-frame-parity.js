@@ -65,8 +65,8 @@ export async function installFrameParity() {
     { name: 'feedingHole', why: 'a feeding black hole close up, its companion star', hole: true, ...(await worldCase('feed-close')) },
     { name: 'hangar', why: 'docked inside the hangar', ...(() => { const s = named('hangar'); return { opts: (i) => s.opts(s.t + i / 30), post: s.post || {} }; })() },
     { name: 'dogfight', why: 'a dogfight over Earth: seven ships under thrust, rounds and a flash', ...(() => { const s = named('dogfight'); return { opts: (i) => s.opts(s.t + i / 30), post: s.post || {} }; })() },
-    // ships in supercruise (their streaks are canvas overlays the card lays on where nothing nearer stands at their heads), over the dogfight's frame
-    { name: 'supercruise', why: 'the dogfight with three ships in supercruise: their streaks on the card, tested against the frame\'s depth', ...(() => {
+    // ships in gravitational cruise (their streaks are canvas overlays the card lays on where nothing nearer stands at their heads), over the dogfight's frame
+    { name: 'gravityDrive', why: 'the dogfight with three ships in gravitational cruise: their streaks on the card, tested against the frame\'s depth', ...(() => {
       const s = named('dogfight'), V = (a, k) => a.map((x) => x * k), add = (a, b) => a.map((x, i) => x + b[i]);
       return { opts: (i) => { const o = s.opts(s.t + i / 30), c = o.cam, mk = (d, side, up) => ({ p: add(c.p, add(add(V(c.f, d), V(c.r, side)), V(c.u, up))), dir: c.f, speed: 3e6 }); return { ...o, scShips: [mk(3000, 500, 200), mk(9000, -1500, 600), mk(60, 0.01, 0.005)] }; }, post: s.post || {} };
     })() },

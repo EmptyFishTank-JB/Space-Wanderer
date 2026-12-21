@@ -5,7 +5,7 @@
 //
 // A cluster is laid out as a ring is (rings.js: a ring-like object, its own plane through its middle, a density
 // falling off from its middle), so the rocks round you, knocking into them, mining them, the radar, dropping out of
-// supercruise into one and the sites in it all work as they do in a world's rings. Clusters sit still in the
+// gravity drive into one and the sites in it all work as they do in a world's rings. Clusters sit still in the
 // system's own plane (where the worlds go round), fixed for the system and its seed.
 //
 // Sol's belts are made by hand (sol.js: a belt's shape and its clusters by name): the main belt's clusters are its

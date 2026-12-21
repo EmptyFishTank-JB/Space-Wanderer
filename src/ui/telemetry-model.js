@@ -18,7 +18,7 @@ const ACTIVITY = {
   scoop_fuel: 'Scooping fuel', land: 'Landing', takeoff: 'Lifting off', eva: 'On EVA', rover_outing: 'Out in the rover', dock: 'Docking', study_sample: 'Studying a sample', arm_up: 'Fetching a sidearm', receive_prisoner: 'Bringing a prisoner aboard', lock_cell: 'Locking the cell', feed_prisoner: 'Feeding the prisoner', give_tour: 'Showing a passenger the bridge', fix_for_passenger: "Fixing a passenger's things", reassure_passenger: 'Hearing a passenger out', service_weapons: 'Servicing fire control', chat_passengers: 'Talking with a passenger', fight: 'Fighting at the helm', go_ashore: 'Ashore on the station', undock: 'Undocking', refine_samples: 'Refining samples', melt_ice: 'Melting ice',
   enter_torpor: 'In torpor',
 };
-const FLIGHT = { idle: 'Holding station', cruise: 'Supercruise', orbit: 'In orbit', landed: 'Landed', descent: 'Descending', ascent: 'Ascending', scooping: 'Scooping', charging: 'Charging jump drive', hyperspace: 'In hyperspace', void: 'Crossing the void' };
+const FLIGHT = { idle: 'Holding station', cruise: 'Gravitational cruise', orbit: 'In orbit', landed: 'Landed', descent: 'Descending', ascent: 'Ascending', scooping: 'Scooping', charging: 'Charging jump drive', hyperspace: 'In hyperspace', void: 'Crossing the void' };
 
 const pct = (v) => Math.round(Math.max(0, Math.min(1, v)) * 100);
 const titleRoom = (data, id) => (data.rooms[id] && data.rooms[id].name) || id;

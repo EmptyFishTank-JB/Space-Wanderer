@@ -32,7 +32,7 @@ export function shipModules(profile, c, type = null, hardpointSlots = null) {
   const out = [
     { id: 'plant', name: 'Power plant', cls: T ? small : '5A', power: 0, group: 'core', w: 0.4 },
     { id: 'thrusters', name: 'Thrusters', cls: T ? small : '4A', power: T ? 3.1 : 4.08, group: 'core', w: 0.7 },
-    { id: 'fsd', name: 'Frame-shift drive', cls: T ? small : '4A', power: T ? 2.9 : 4.2, group: 'core', w: 0.55 },
+    { id: 'warp', name: 'Warp drive', cls: T ? small : '4A', power: T ? 2.9 : 4.2, group: 'core', w: 0.55 },
     { id: 'life', name: 'Life support', cls: '3D', power: 0.32, group: 'core', w: 0.3 },
     { id: 'distributor', name: 'Power distributor', cls: '4A', power: 0.73, group: 'core', w: 0.5 },
     { id: 'sensors', name: 'Sensors', cls: '3D', power: 0.31, group: 'core', w: 0.45 },

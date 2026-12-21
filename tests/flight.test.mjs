@@ -1,4 +1,5 @@
-// Flying in the system: the worlds at their real size and moving, supercruise
+// renamed: supercruise → gravity drive, frame shift drive (FSD) → warp drive: the strings, ids and mode below were edited line by line (tests/rename-drives.test.mjs)
+// Flying in the system: the worlds at their real size and moving, gravity drive
 // and its drops, docking through the turning slot, landing, the rover on the
 // ground, and the ground mesh.
 import test from 'node:test';
@@ -71,7 +72,7 @@ test('the relief stays in its bounds and the ground grids nest without cracks', 
   }
 });
 
-test('supercruise: charge, mass lock, the well limit, a safe drop at the station', () => {
+test('gravity drive: charge, mass lock, the well limit, a safe drop at the station', () => {
   const sc = stationSystem(), st = sc.station;
   // mass locked beside the station
   const c0 = makeCraft('ship', v3.add(st.c, v3.mul(st.axis, 3)), v3.mul(st.axis, -1));
@@ -83,7 +84,7 @@ test('supercruise: charge, mass lock, the well limit, a safe drop at the station
   flyStep(sc, c, { ...I, sc: true }, 0.1);
   assert.equal(c.mode, 'charging');
   for (let t = 0; t < CHARGE_S + 0.2; t += 0.1) flyStep(sc, c, I, 0.1);
-  assert.equal(c.mode, 'super');
+  assert.equal(c.mode, 'gravity');
   // the limit rises as you climb out of the well
   const W1 = toWorld(sc, c.fr, c.p);
   assert.ok(wellLimit(sc, v3.add(W1, v3.mul(st.axis, 1e6))) > wellLimit(sc, W1) * 10);
@@ -103,7 +104,7 @@ test('supercruise: charge, mass lock, the well limit, a safe drop at the station
     const d = v3.len(v3.sub(toWorld(sc, c.fr, c.p), st.c));
     if (d < 7.8 && c.sc < 12) { d0 = d; flyStep(sc, c, { ...I, sc: true }, 0.1); dropped = true; }
   }
-  assert.ok(dropped, 'came in to the station in supercruise');
+  assert.ok(dropped, 'came in to the station in gravitational cruise');
   assert.equal(c.mode, 'normal');
   const d = v3.len(v3.sub(toWorld(sc, c.fr, c.p), st.c));
   assert.ok(Math.abs(d - d0) < 0.1, `a safe drop leaves you where you were (${d.toFixed(2)} km, from ${d0.toFixed(2)})`);
@@ -111,13 +112,13 @@ test('supercruise: charge, mass lock, the well limit, a safe drop at the station
   assert.ok(PADS.some((p) => p.n === c.dock), 'a real pad'); // (was: never a pad someone is parked on; no one is parked for good now, the board's busy pads are left out of the clearance)
 });
 
-test('supercruise drops you out low over a world', () => {
+test('gravity drive drops you out low over a world', () => {
   const sc = stationSystem();
   const b = sc.bodies.find((x) => solid(x) && x.relief > 0);
   const P = v3.add(b.c, [b.R * 3, 0, 0]);
   const c = makeCraft('ship', P, [-1, 0, 0]);
-  c.mode = 'super'; c.sc = 500; c.throttle = 1;
-  for (let i = 0; i < 3000 && c.mode === 'super'; i++) flyStep(sc, c, I, 0.1);
+  c.mode = 'gravity'; c.sc = 500; c.throttle = 1;
+  for (let i = 0; i < 3000 && c.mode === 'gravity'; i++) flyStep(sc, c, I, 0.1);
   assert.equal(c.mode, 'normal');
   assert.match(c.msg, /Dropped out over/);
   const alt = v3.len(v3.sub(toWorld(sc, c.fr, c.p), b.c)) - b.R;

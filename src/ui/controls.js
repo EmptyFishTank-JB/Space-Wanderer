@@ -17,6 +17,7 @@ import { pad, BTN } from './gamepad.js';
 import { W, W_BASE, H, rect, text, textWidth, disc, sep, setHintFn, heading, wrapPx, cutPx } from '../render/gfx.js';
 import { panel } from '../flight/panels.js';
 import { haptics, LEVELS as RUMBLE_LEVELS, DEFAULT_LEVEL as RUMBLE_DEFAULT } from './haptics.js';
+import { migrateControls } from '../persist/rename-drives.js';
 
 const KEY = 'terrarium.controls';
 const VERSION = 2; // the Elite layout; bindings saved under the old one are set aside
@@ -55,7 +56,7 @@ export const ACTIONS = [
   ['walk.arm', 'walk', 'Next weapon', k(B.UP)], ['walk.grenade', 'walk', 'Next grenade', k(B.RIGHT)], ['walk.medkit', 'walk', 'Use a medkit', k(B.LEFT)],
 
   ['ship.fire', 'ship', 'Fire (hold)', k(B.RT), true], ['ship.boost', 'ship', 'Boost', k(B.B)],
-  ['ship.sc', 'ship', 'Hyperspace when lined up with a jump, else supercruise', k(B.Y)], ['ship.sconly', 'ship', 'Supercruise only', k(B.Y, B.DOWN)], ['ship.jump', 'ship', 'Hyperspace jump only', null],
+  ['ship.drive', 'ship', 'Hyperspace when lined up with a jump, else gravity drive', k(B.Y)], ['ship.gravity', 'ship', 'Gravity drive only', k(B.Y, B.DOWN)], ['ship.jump', 'ship', 'Hyperspace jump only', null],
   ['ship.thrUp', 'ship', 'Throttle up (hold)', k(B.RB), true], ['ship.thrDown', 'ship', 'Throttle down, reverse (hold)', k(B.LB), true], ['ship.stop', 'ship', 'Cut the throttle', k(B.LB, B.RB)],
   ['ship.ahead', 'ship', 'Target ahead', k(B.A)], ['ship.next', 'ship', 'Next target', k(B.A, B.RIGHT)], ['ship.prev', 'ship', 'Previous target', k(B.A, B.LEFT)],
   ['ship.threat', 'ship', 'Highest threat', k(B.A, B.UP)], ['ship.hostile', 'ship', 'Next hostile', k(B.A, B.DOWN)],
@@ -186,7 +187,7 @@ export const KEY_ACTIONS = [
 export const KEY_DEFAULTS = {
   'walk.use': ['e'], 'walk.down': ['q'], 'walk.crouch': ['c'], 'walk.plan': ['p'], 'walk.find': ['g'], 'walk.shutters': ['h'], 'walk.help': ['?', '/'], 'walk.pause': ['Escape'],
   'walk.fire': [' '], 'walk.throw': ['x'], 'walk.reload': ['r'], 'walk.arm': ['1'], 'walk.grenade': ['z'], 'walk.medkit': ['m'],
-  'ship.boost': ['Tab'], 'ship.sc': ['j'], 'ship.sconly': ['shift+j'], 'ship.jump': ['k'], 'ship.thrUp': ['w'], 'ship.thrDown': ['s'], 'ship.stop': ['x'],
+  'ship.boost': ['Tab'], 'ship.drive': ['j'], 'ship.gravity': ['shift+j'], 'ship.jump': ['k'], 'ship.thrUp': ['w'], 'ship.thrDown': ['s'], 'ship.stop': ['x'],
   'ship.ahead': ['t'], 'ship.next': ['g'], 'ship.prev': ['shift+g'], 'ship.threat': ['h'], 'ship.hostile': ['shift+h'], 'ship.pipSys': ['5'], 'ship.pipEng': ['6'], 'ship.pipWep': ['7'], 'ship.pipReset': ['8'],
   'ship.nav': ['1'], 'ship.sysmap': ['2'], 'ship.galaxy': ['3'], 'ship.right': ['4'], 'ship.dock': ['b'], 'ship.dockpc': ['y'], 'ship.gear': ['l'], 'ship.view': ['v'], 'ship.look': ['u'],
   'ship.orbits': ['o', '='], 'ship.help': ['?', '/'], 'ship.leave': ['Escape', 'Backspace'], 'ship.start': ['Enter'], 'ship.fa': ['z'], 'ship.hatch': ['Home'], 'ship.launch': ['shift+l'], 'ship.comms': ['m'], 'ship.role': ['shift+c'],
@@ -266,7 +267,7 @@ const copy = (b) => (b ? { mods: [...modsOf(b)], b: b.b } : null);
 export function loadControls(storage = globalThis.localStorage) {
   controls.storage = storage;
   let o = null;
-  try { o = JSON.parse(storage && storage.getItem(KEY)); } catch { /* the defaults */ }
+  try { o = migrateControls(JSON.parse(storage && storage.getItem(KEY))); } catch { /* the defaults */ } // (bindings under the drives' old action ids move to the new)
   if (o && o.v !== VERSION) o = { invertY: o.invertY, invertWalk: o.invertWalk, invertFly: o.invertFly, invertFlyX: o.invertFlyX, invertLookX: o.invertLookX, invertLookY: o.invertLookY }; // an older layout: keep only the inverts
   controls.bind = {}; controls.bind2 = {}; controls.keys = {}; controls.axes = {}; controls.inv = {};
   for (const a of ACTIONS) controls.bind[a.id] = o && o.bind && a.id in o.bind ? copy(o.bind[a.id]) : copy(a.def);
@@ -470,7 +471,7 @@ const HELP_ITEMS = {
     [['walk.grenade'], 'GRENADE TYPE'], [['walk.arm'], 'WEAPON'], [['walk.medkit'], 'MEDKIT'], [['walk.plan'], 'PLAN'], [['walk.help'], 'HELP'], [['walk.pause'], 'PAUSE']],
   ship: [[null, 'MOUSE PITCH, YAW'], [['ship.kYawLeft', 'ship.kYawRight'], 'YAW', ['ship.yaw']], [['ship.kPitchUp', 'ship.kPitchDown'], 'PITCH', ['ship.pitch']], [['ship.kRollLeft', 'ship.kRollRight'], 'ROLL', ['ship.roll']],
     [['ship.thrUp', 'ship.thrDown'], 'THROTTLE (SHIFT: SET IT)'], [['ship.kLeft', 'ship.kRight'], 'SIDEWAYS', ['ship.lat']], [['ship.kUp', 'ship.kDown'], 'UP, DOWN', ['ship.vert']], [['ship.boost'], 'BOOST'], [['ship.stop'], 'STOP'],
-    [['ship.gear'], 'GEAR'], [['ship.launch'], 'LAUNCH'], [['ship.sc'], 'JUMP OR SUPERCRUISE'], [['ship.sconly'], 'SUPERCRUISE'], [['ship.jump'], 'JUMP'], [['ship.ahead'], 'TARGET AHEAD'], [['ship.next'], 'NEXT'],
+    [['ship.gear'], 'GEAR'], [['ship.launch'], 'LAUNCH'], [['ship.drive'], 'JUMP OR GRAVITY DRIVE'], [['ship.gravity'], 'GRAVITY DRIVE'], [['ship.jump'], 'JUMP'], [['ship.ahead'], 'TARGET AHEAD'], [['ship.next'], 'NEXT'],
     [['ship.threat'], 'THREAT'], [['ship.dock'], 'REQUEST DOCKING'], [['ship.dockpc'], 'DOCK PC'], [['ship.fire'], 'FIRE'], [['ship.nav'], 'NAV'], [['ship.sysmap'], 'SYSTEM'], [['ship.galaxy'], 'GALAXY'],
     [['ship.right'], 'SHIP'], [['ship.pipSys', 'ship.pipEng', 'ship.pipWep', 'ship.pipReset'], 'POWER'], [['ship.orbits'], 'ORBITS'], [['ship.fa'], 'FLIGHT ASSIST'], [['ship.hatch'], 'CARGO SCOOP'],
     [['ship.look'], 'FREE LOOK'], [['ship.view'], 'VIEW'], [['ship.lights'], 'LIGHTS'], [['ship.nv'], 'NIGHT VISION'], [['ship.groupNext'], 'FIRE GROUP'], [['ship.start'], 'SERVICES'], [['ship.leave'], 'LEAVE']],
@@ -523,7 +524,7 @@ export const WHEEL_S = 0.3;
 const SHORT_LABEL = {
   'walk.plan': 'DECK PLAN', 'walk.find': 'FIND TRAVELER', 'walk.shutters': 'SHUTTERS', 'walk.help': 'HELP',
   'walk.throw': 'THROW', 'walk.arm': 'NEXT WEAPON', 'walk.grenade': 'NEXT GRENADE', 'walk.medkit': 'MEDKIT',
-  'ship.sconly': 'SUPERCRUISE', 'ship.next': 'NEXT TARGET', 'ship.prev': 'PREV TARGET', 'ship.threat': 'TOP THREAT', 'ship.hostile': 'NEXT HOSTILE',
+  'ship.gravity': 'GRAVITY DRIVE', 'ship.next': 'NEXT TARGET', 'ship.prev': 'PREV TARGET', 'ship.threat': 'TOP THREAT', 'ship.hostile': 'NEXT HOSTILE',
   'ship.nav': 'EXTERNAL PANEL', 'ship.galaxy': 'GALAXY MAP', 'ship.sysmap': 'SYSTEM MAP', 'ship.dock': 'REQUEST DOCK', 'ship.dockpc': 'DOCK COMPUTER', 'ship.gear': 'LANDING GEAR',
   'ship.view': 'VIEW', 'ship.orbits': 'ORBIT LINES', 'ship.help': 'HELP', 'ship.right': 'INTERNAL PANEL', 'ship.comms': 'COMMS PANEL', 'ship.role': 'ROLE PANEL', 'ship.fa': 'FLIGHT ASSIST', 'ship.hatch': 'CARGO SCOOP', 'ship.launch': 'LAUNCH',
   'ship.lights': 'LIGHTS', 'ship.nv': 'NIGHT VISION', 'ship.groupNext': 'CYCLE NEXT FIRE GROUP', 'ship.groupPrev': 'CYCLE PREVIOUS FIRE GROUP', 'ship.fss': 'SCANNER (FSS)',

@@ -783,7 +783,7 @@
     },
     {
       "id": "drive_coil",
-      "name": "frame shift drive coil",
+      "name": "warp core coil",
       "room": "engineering",
       "station": "drive",
       "alarm": true,

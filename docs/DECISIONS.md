@@ -38,7 +38,7 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   `claude_review/` in the template's format. Only Claude edits code that affects the game, and Claude records the outcome of each
   suggestion here. *Source: the owner.*
 - **A "golden" end-to-end run, after the rover is done.** A scripted test and frame-time check would cover: drop out of
-  supercruise, land, deploy the Trailglass Beetle with a module, mark a spot (waypoints), and return to the ship. It waits until
+  gravity drive, land, deploy the Trailglass Beetle with a module, mark a spot (waypoints), and return to the ship. It waits until
   the owner finishes the Beetle and its survey module. *Source: the owner, from a Gemini suggestion.*
 - **Rejected from the same Gemini notes:**
   - "a fixed-camera / room-switching loop" (the game has free cameras: bridge, chase, free);
@@ -210,3 +210,4 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   - *Gravitational cruise:* the kind of travel the gravity drive gives.
   - *HUD and voice lines:* "Gravity Drive Engaged" and "Disengage Gravity Drives".
   - *Outfitting module:* the warp core, replacing the frame shift drive. *Source: the owner.*
+  - *Done (2026-12-21):* the HUD, panels, binds, README and docs say gravity drive, gravitational cruise, warp drive and warp core; the flight mode string `'super'` is now `'gravity'` and the action ids `ship.sc` and `ship.sconly` are `ship.drive` and `ship.gravity`. Saves from before still load (`src/persist/rename-drives.js`, tested in `tests/rename-drives.test.mjs` against `tests/fixtures/pre-rename-flight.json`).

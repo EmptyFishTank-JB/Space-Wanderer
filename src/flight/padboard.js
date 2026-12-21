@@ -29,7 +29,7 @@ export const CLASSES = [
 export const ADJ = ['Quiet', 'Second', 'Patient', 'Late', 'Small', 'Lucky', 'Long', 'Bright', 'Honest', 'Far', 'Slow', 'Brave', 'Gray', 'Kind', 'Last', 'Steady', 'Wandering', 'Early'];
 export const NOUN = ['Ledger', 'Thought', 'Harvest', 'Margin', 'Kettle', 'Promise', 'Errand', 'Compass', 'Lantern', 'Anchor', 'Sparrow', 'Ration', 'Harbor', 'Orchard', 'Verdict', 'Bargain', 'Remedy', 'Tide'];
 
-/** One pad's slot (s); a visit's legs (s): in by supercruise, the approach to the pad, the stay, out to the drop point, the charge, away. */
+/** One pad's slot (s); a visit's legs (s): in by gravity drive, the approach to the pad, the stay, out to the drop point, the charge, away. */
 export const SLOT = 800;
 export const T_SC = 55, T_APP = 150, T_OUT = 80, T_CH = 5, T_AWAY = 25;
 export const STAY = [240, 440];

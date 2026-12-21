@@ -54,7 +54,7 @@ export function appraise(state, ev) {
       const what = { won: `brought down ${ev.foe}`, foe_fled: `drove ${ev.foe} off`, fled: `ran from ${ev.foe}`, robbed: `lost the cargo to ${ev.foe}`, submitted: ev.toll ? `paid ${ev.foe} ${ev.toll.toLocaleString('en-US')} credits to go away` : `gave the cargo up to ${ev.foe}`, captured: `shot out ${ev.foe}'s drive and took them alive` }[ev.result];
       const who = ev.wing ? `a ${ev.cls} and ${ev.wing === 1 ? 'a wingman' : `${ev.wing} wingmen`}` : `a ${ev.cls}`;
       const help = ev.patrol ? `; ${ev.patrol} came in on our side` : '';
-      return { w: ev.result === 'won' ? 0.55 + 0.05 * (ev.downed || 0) : ev.result === 'captured' ? 0.6 : 0.5, v: ev.result === 'won' || ev.result === 'foe_fled' || ev.result === 'captured' ? 0.2 : ev.result === 'submitted' ? -0.5 : -0.7, subject: `the fight with ${ev.foe}`, summary: `Pulled out of supercruise by ${who}${help}; ${what}${ev.bounty ? `, ${ev.bounty.toLocaleString('en-US')} credits in bounties` : ''}.`, tags: ['combat', ev.result] };
+      return { w: ev.result === 'won' ? 0.55 + 0.05 * (ev.downed || 0) : ev.result === 'captured' ? 0.6 : 0.5, v: ev.result === 'won' || ev.result === 'foe_fled' || ev.result === 'captured' ? 0.2 : ev.result === 'submitted' ? -0.5 : -0.7, subject: `the fight with ${ev.foe}`, summary: `Pulled out of gravitational cruise by ${who}${help}; ${what}${ev.bounty ? `, ${ev.bounty.toLocaleString('en-US')} credits in bounties` : ''}.`, tags: ['combat', ev.result] };
     }
     case 'passenger_farewell':
       if (ev.tone === 'polite') return null;

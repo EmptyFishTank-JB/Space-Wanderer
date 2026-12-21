@@ -56,11 +56,11 @@ try {
   await p.waitForFunction(() => window.__pilot.session && window.__pilot.session.ship.fr.kind === 'body', null, { timeout: 90000 });
   await discover();
   await get(() => { const s = window.__pilot.session; s.target = 'station'; });
-  // climb away from the world's well so supercruise will engage: throttle up, boosting
+  // climb away from the world's well so gravity drive will engage: throttle up, boosting
   await p.keyboard.down('w'); for (let i = 0; i < 6; i++) { await p.keyboard.press('Tab'); await p.waitForTimeout(2500); } await p.keyboard.up('w');
   await p.waitForTimeout(1500);
   await shoot('calm');
-  // supercruise: J, the world's well far enough off
+  // gravity drive: J, the world's well far enough off
   await p.keyboard.press('j'); await p.waitForTimeout(6000);
   console.log('mode', await get(() => window.__pilot.session.ship.mode));
   await shoot('cruise');

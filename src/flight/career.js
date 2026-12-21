@@ -6,6 +6,7 @@
 import { factionName } from '../space/ports.js';
 import { STEM_RADIUS_DEFAULT, STEM_RADIUS_OLD_DEFAULT } from './galview.js';
 import { ensureRacing } from './racecareer.js';
+import { migrateProfile } from '../persist/rename-drives.js';
 
 const KEY = 'terrarium.pilot';
 export const RANKS = [[0, 'Greenhand'], [5000, 'Spacer'], [20000, 'Pilot'], [60000, 'Navigator'], [150000, 'Captain'], [400000, 'Commodore'], [1000000, 'Legend']];
@@ -72,7 +73,7 @@ export function newProfile() {
 }
 export function loadProfile(storage = globalThis.localStorage) {
   try {
-    const p = JSON.parse(storage && storage.getItem(KEY));
+    const p = migrateProfile(JSON.parse(storage && storage.getItem(KEY))); // (the drives' old module ids to the new)
     if (p && p.v === 1) {
       // (the map's stem radius default went from 10 to 50 ly with the distance fade: a record still on the old default moves
       // to the new one, once (galStemFade marks it done: a new record has it, so a 10 picked since stays); a customized radius stays)

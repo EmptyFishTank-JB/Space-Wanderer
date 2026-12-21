@@ -1,7 +1,8 @@
+// renamed: supercruise → gravity drive, frame shift drive (FSD) → warp drive: the strings, ids and mode below were edited line by line (tests/rename-drives.test.mjs)
 // GPU stage 5b: the post effects on the card. What Node can check without a card: the passes' own sequence on a stand-in card (how many draws
 // each is, that none reads anything back, that each is the frame's whole-picture pass), the numbers they are handed (the same as post.js's own: one source in
 // src/render/picture-fx.js and the renderer's hazeOf, shaftsOf, dofOf), the sizes taken from the render scale and never from a picture size, the world-depth
-// snapshot, the processor's haze after the refactor, the supercruise streak's depth test moved to the card, the film look's plan, and the frame's end deciding
+// snapshot, the processor's haze after the refactor, the gravity drive streak's depth test moved to the card, the film look's plan, and the frame's end deciding
 // what stays on the card. The card against the processor, pass by pass and whole frames, is dev/gpu-parity.html's frame section (node tools/gpu-parity.mjs frame).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -198,10 +199,10 @@ test('the frame\'s end: what stays on the card and what brings the picture back'
   r.airNow = { k: 0.5 }; assert.equal(r.tailOnCard_ok(mk({ fog: true })), true);
   r.snapOn = false; r.worldZ = new Float32Array(4); assert.equal(r.tailOnCard_ok(mk({ fog: true })), false, 'a haze whose depth the processor holds');
   r.worldZ = null;
-  // a giant's air is the processor's; supercruise ships are the card's (a few of them)
+  // a giant's air is the processor's; gravity drive ships are the card's (a few of them)
   r.airFrame = {}; assert.equal(r.tailOnCard_ok(mk()), false); r.airFrame = null;
   assert.equal(r.tailOnCard_ok(mk({}, { scShips: [{}, {}, {}] })), true);
-  // (GPU stage 5c raised the card's overlays for supercruise streaks from 4 to 12: five are the card's now, thirteen not; tests/gpu-leftovers.test.mjs)
+  // (GPU stage 5c raised the card's overlays for gravity drive streaks from 4 to 12: five are the card's now, thirteen not; tests/gpu-leftovers.test.mjs)
   assert.equal(r.tailOnCard_ok(mk({}, { scShips: [{}, {}, {}, {}, {}] })), true, 'five are the card\'s since stage 5c');
   assert.equal(r.tailOnCard_ok(mk({}, { scShips: Array.from({ length: 13 }, () => ({})) })), false, 'too many for the card\'s overlays');
   // light shafts are a pass too
@@ -210,7 +211,7 @@ test('the frame\'s end: what stays on the card and what brings the picture back'
   r.G = { X: {} }; assert.equal(r.tailOnCard_ok(mk({ shafts: true })), true);
 });
 
-test('a ship in supercruise: its streak notes the pixel at its head and the depth there for the card to test, and reads nothing of the raster', () => {
+test('a ship in gravitational cruise: its streak notes the pixel at its head and the depth there for the card to test, and reads nothing of the raster', () => {
   const r = new GraphicsRenderer();
   r.use(1);
   const R = r.R, ops = [], ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : (...a) => { ops.push(String(k)); }), set: (t, k, v) => { t[k] = v; return true; } });

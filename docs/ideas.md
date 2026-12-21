@@ -121,7 +121,7 @@ The hold already runs out to the belly wall and has room for trade cargo. The co
 The first step toward a game you play rather than watch: a space-trading-and-exploring game in these pixels, with its own names, ships and factions.
 
 - **The ship's own system, in 3D at its real size:** the star and every planet and moon as spheres of their true radius at their true distance, moving along their orbits and turning on their axes. Textures are fixed to each world's surface, with oceans, clouds, rings in the equator's plane with the world's shadow across them, and air that glows at the limb and fills the sky once you're down in it. The sky is this system's own: the neighboring stars by their real directions, the galaxy's band, the nebulae.
-- **Two ways of flying:** normal space has six axes with flight assist, dust drifting past, a boost and landing gear. Supercruise has a frame-shift drive that charges, then takes you in: always moving, its speed set by how deep you are in a gravity well, building and falling away exponentially, the ship turning like a liner, streaks pouring past and the light gone blue. Drops are by hand anywhere, or forced low over a world. Near the station a safe drop leaves you a few km off its slot. Mass lock applies near the station.
+- **Two ways of flying:** normal space has six axes with flight assist, dust drifting past, a boost and landing gear. Gravity drive has a warp drive that charges, then takes you in: always moving, its speed set by how deep you are in a gravity well, building and falling away exponentially, the ship turning like a liner, streaks pouring past and the light gone blue. Drops are by hand anywhere, or forced low over a world. Near the station a safe drop leaves you a few km off its slot. Mass lock applies near the station.
 - **The station:** an eight-sided drum turning on its axis, its slot turning with it, sized so the ship fits through only within about 24° of square. Inside, through the tunnel with its chaser lights, is the lit hangar with eight numbered pads and ships parked on three of them, all of it visible from outside through the slot. Ask for a pad (G) within 8 km and set down on it, gear down, slow and level.
 - **Landing on worlds:** the ground near the eye is a mesh of nested grids fixed to the surface, out past the horizon, lifted by the world's relief. The same relief carries the landing gear and the rover's wheels. Touch down gear down and gentle. The ship levels itself near the ground with the gear down. Landing lights and the rover's headlights light the ground on the night side. A giant's cloud deck turns you back, and so does the star's heat.
 - **From the walk:** take the helm on the bridge (the bridge around you, the system through the canopy, or a chase view), board the skiff in the flyer bay (the bay lift lowers it out through the doors, R docks it back under the bay), or take the rover down its lift once the ship has landed (R stows it). While a flight is going the ship's windows show where it really is.
@@ -129,10 +129,10 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 
 ### A lived-in system: milestone 2 (2026-11-28)
 
-- **Traffic:** a ship arrives every two and a half minutes. It drops in from hyperspace with a flash, supercruises to the station, drops off the slot, flies it turning with the station, and sets down on a pad. There are five classes of ship (Mule hauler, Wren courier, Heron liner, Barrow miner, Tern patrol), each with a name of its own. After its stay it lifts off, turns about in the hangar, flies back out, charges and jumps away. Each visit is a pure function of the session's time. Traffic has three pads, two are kept for you, and three hold parked ships. Ships show on the scanner and in the navigation list, and you can target them.
+- **Traffic:** a ship arrives every two and a half minutes. It drops in from hyperspace with a flash, gravity-cruises to the station, drops off the slot, flies it turning with the station, and sets down on a pad. There are five classes of ship (Mule hauler, Wren courier, Heron liner, Barrow miner, Tern patrol), each with a name of its own. After its stay it lifts off, turns about in the hangar, flies back out, charges and jumps away. Each visit is a pure function of the session's time. Traffic has three pads, two are kept for you, and three hold parked ships. Ships show on the scanner and in the navigation list, and you can target them.
 - **Comms:** the station's traffic control clears ships in and out and tells you which pad is lit for you. Ships answer. Ports welcome you and see you off. Mission news and low fuel show up there too.
 - **The settlement as a landing site:** the ground is leveled round it (the same relief the gear stands on). It has four numbered pads on an apron, domes, habitat blocks, tanks and a control tower with a beacon. Ask it for a pad (G) and set down on the one it lights.
-- **Fuel and the hull:** supercruise and the frame-shift charge burn fuel, and an empty tank drops you out. Knocks on the station and hard landings dent the hull. A hull failure gets you towed in and billed. With the gear down the last tens of meters of a landing are gentle.
+- **Fuel and the hull:** gravity drive and the warp charge burn fuel, and an empty tank drops you out. Knocks on the station and hard landings dent the hull. A hull failure gets you towed in and billed. With the gear down the last tens of meters of a landing are gentle.
 - **Services, docked or on a pad (Enter):**
   - the missions board, fresh every four hours and the same for anyone at the same hour
   - your missions in hand (set one as the target, or abandon it)
@@ -153,31 +153,31 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
   - orbit lines in the view (O)
   - mission goals marked on the HUD
   - a clearer compass: a solid dot when the target is in front of you, a hollow ring when it's behind
-- **Supercruise streaks** pour past along the ship's heading in the world, not out of the middle of whatever view you have.
+- **Gravity drive streaks** pour past along the ship's heading in the world, not out of the middle of whatever view you have.
 - The `krait` hull profile is now `flatdeck`.
 
 ### Jumps and scooping: milestone 3, first part (2026-11-28)
 
-- **Hyperspace jumps of your own:** the galaxy map (3) shows the stars round you from above the galactic plane, height on stalks. It marks the drive's reach (36 ly, the voyage's own drive) and the reach of the fuel aboard, zooms with + and -, and describes each star: class, distance, the fuel a jump takes, inhabited or not, its station and settlement, and whether its fuel can be scooped. Set a star (Enter) and jump (K). There's a 6-second charge (not near the station, not with the gear down, not with the skiff or rover out), then the tunnel, then you come out in supercruise near the new star on the side you came from. The fuel follows the voyage's own curve (8 t of 64 at full range).
-- **Fuel scooping:** in supercruise within 3.5 radii of an O, B, A, F, G, K or M star, fuel comes in faster the deeper you go, and so does the heat, with the star's light flooding the view. Past full heat the hull burns. The HUD shows SCOOPING and a heat bar.
+- **Hyperspace jumps of your own:** the galaxy map (3) shows the stars round you from above the galactic plane, height on stalks. It marks the drive's reach (36 ly, the voyage's own drive) and the reach of the fuel aboard, zooms with + and -, and describes each star: class, distance, the fuel a jump takes, inhabited or not, its station and settlement, and whether its fuel can be scooped. Set a star (Enter) and jump (K). There's a 6-second charge (not near the station, not with the gear down, not with the skiff or rover out), then the tunnel, then you come out in gravitational cruise near the new star on the side you came from. The fuel follows the voyage's own curve (8 t of 64 at full range).
+- **Fuel scooping:** in gravitational cruise within 3.5 radii of an O, B, A, F, G, K or M star, fuel comes in faster the deeper you go, and so does the heat, with the star's light flooding the view. Past full heat the hull burns. The HUD shows SCOOPING and a heat bar.
 
 ### Combat: milestone 3, second part (2026-11-28)
 
 - **Weapons and shields:** two forward lasers on a weapons capacitor (click with the mouse captured, or hold B) with a little aim assist. The shield takes hits before the hull and comes back a few seconds after the last one; a downed shield takes longer. HUD bars for shield, hull, fuel and guns. The view flares blue when the shield is hit and red when the hull is.
-- **Pirates:** away from the station, more often in lawless systems and more often the more notorious you are, a pirate or two finds you. In supercruise one can interdict you (a few seconds' warning, then you're out with it behind you). They press an attack, break off when close and come round again, and run when badly hurt. They fly the same physics you do. Z targets the nearest threat. The target panel shows its shield, hull and bounty.
+- **Pirates:** away from the station, more often in lawless systems and more often the more notorious you are, a pirate or two finds you. In gravitational cruise one can interdict you (a few seconds' warning, then you're out with it behind you). They press an attack, break off when close and come round again, and run when badly hurt. They fly the same physics you do. Z targets the nearest threat. The target panel shows its shield, hull and bounty.
 - **Bounties and the law:** a wanted ship destroyed is a bounty in hand, paid when you next dock in that system. Firing on a clean ship (a visiting ship leaves the schedule and runs for real, calling mayday) puts a bounty on you there for fifteen minutes. The station refuses you, and patrols launch from it to come for you. Patrols also come out to help against pirates near the station. A killing adds notoriety, which wears off. Destroyed, the insurer gets you back for a fee and the unclaimed bounties are lost. Your record shows kills, notoriety, jumps and the bounties waiting.
 - **Explosions** with a fireball and debris. **Laser beams** drawn in the scene, behind anything nearer.
 
 ### Combat, continued (2026-11-28)
 
-- **The interdiction is a contest:** an escape vector off your nose that drifts. Hold your nose on it to fill your bar before the pirate fills theirs. Win and you stay in supercruise. Lose and you're dragged out with a knock to the hull and the drive cooling down. Drop out yourself (J) to face them without the damage.
+- **The interdiction is a contest:** an escape vector off your nose that drifts. Hold your nose on it to fill your bar before the pirate fills theirs. Win and you stay in gravitational cruise. Lose and you're dragged out with a knock to the hull and the drive cooling down. Drop out yourself (J) to face them without the damage.
 - **Outfitting** (the OUTFIT tab at a port): burst and beam lasers, reinforced and prismatic shields, a charged capacitor, a wide-mouth fuel scoop. You pay the price and get half the old one's price back, and the ship's numbers change with what's fitted.
 - **Salvage:** destroyed pirates leave a canister or two. Scoop them slow and close (the hold takes eight), and they sell when you next dock.
 
 ### Flying by eye and ear (2026-11-29)
 
 - **Sound and music,** all synthesized:
-  - the drive under the throttle, the supercruise drone, a star's roar while scooping, the charge whine
+  - the drive under the throttle, the gravity drive drone, a star's roar while scooping, the charge whine
   - the guns (pulses zap, a beam hums), hits on the shield and on the hull
   - explosions with debris crackle, docking clamps, comms beeps, alarms
   - a score in three moods that crossfade: Lydian pads for exploring, a Phrygian riff with percussion for a fight, warm pentatonic chords near a port
@@ -187,11 +187,11 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - **The docking computer** (on from new, Y to switch): once given a pad within 8 km, it flies you out to a hold point on the axis, lines up square to the slot and rolls with it, flies the tunnel, crosses to your pad and sets you down. On launch it lifts you off, turns about and takes you out to 3 km clear. Its stages run one into the next, and it flies by the same thrusters and flight assist you do.
 - **On foot outside:** with the ship landed, E at the airlock's outer hatch takes you out and down to the ground. You walk, run and jump under the world's own gravity, boots on the real relief, through a helmet visor, with your air running down (about 25 minutes) and the hatch marked. E back at the hatch to come aboard.
 - **Distance at the station:** a corridor of beacons running in to the slot every 250 m out to 3 km, turning with it; the slot marker's distance and closing speed; the distance to the hull inside 3 km.
-- **The altitude gauge:** a log scale from 10 m, marking the height supercruise needs over the world below. The drive won't engage under it, and the prompt says how high to climb.
+- **The altitude gauge:** a log scale from 10 m, marking the height gravity drive needs over the world below. The drive won't engage under it, and the prompt says how high to climb.
 
 ### A controller (2026-11-29)
 
-- Any standard-layout game controller, polled each frame with a deadzone: walking (sticks to walk and look, A and B as E and Q, X crouch, Y the deck plan), flying (left stick pitch and roll, right stick yaw and vertical thrust, the triggers on the throttle, A fire, B boost, X supercruise, Y target ahead, the bumpers for targets, the D-pad for the panels and docking, Back to jump), the rover, on foot, and every panel (D-pad or stick flicks to move, A to choose, B back). Start walks the ship from the cameras. The table is in the README.
+- Any standard-layout game controller, polled each frame with a deadzone: walking (sticks to walk and look, A and B as E and Q, X crouch, Y the deck plan), flying (left stick pitch and roll, right stick yaw and vertical thrust, the triggers on the throttle, A fire, B boost, X gravity drive, Y target ahead, the bumpers for targets, the D-pad for the panels and docking, Back to jump), the rover, on foot, and every panel (D-pad or stick flicks to move, A to choose, B back). Start walks the ship from the cameras. The table is in the README.
 
 ### The station concourse (2026-11-29)
 
@@ -235,7 +235,7 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 
 ### Gravity well lines (2026-11-29)
 
-- With the orbit lines (O), round each world and the star: rings at the heights where its well holds supercruise to the speed of light (4c out, since the well caps it at a quarter of your height a second) and to a tenth of it, and dashed, the lowest supercruise holds before it drops you. Drawn as the shell's edge as seen from where you are; a ring you're inside isn't drawn; the target's are brighter.
+- With the orbit lines (O), round each world and the star: rings at the heights where its well holds gravity drive to the speed of light (4c out, since the well caps it at a quarter of your height a second) and to a tenth of it, and dashed, the lowest gravity drive holds before it drops you. Drawn as the shell's edge as seen from where you are; a ring you're inside isn't drawn; the target's are brighter.
 
 ### Lining up a jump (2026-11-29)
 
@@ -247,9 +247,9 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 
 ### Elite Dangerous's controls (2026-11-29)
 
-- The controller and keyboard defaults follow the player's own Elite Dangerous binds (Custom.4.2.binds, Steam pad): right stick pitch and yaw, left stick roll and the throttle (LS click switches it to sideways and vertical thrust), RB and LB the throttle (both: stop), RT fire, B boost, Y hyperspace-or-supercruise (Y+D-down supercruise only), A and A+D-pad targets, the D-pad alone the power distributor, X+D-pad and Y+D-pad the panels and maps, B+D-pad gear and view, RS click free look, Back leaves the seat, Start services or pause; landing (gear down) moves the left stick to sideways thrust, the bumpers to roll and the triggers to vertical thrust; the rover's handbrake on B, on foot X to use and LS to run, as Odyssey has them. The keyboard where the binds set it: A/D yaw, Q/E and R/F thrust, J, T, G, H, =, P, PageUp/PageDown.
+- The controller and keyboard defaults follow the player's own Elite Dangerous binds (Custom.4.2.binds, Steam pad): right stick pitch and yaw, left stick roll and the throttle (LS click switches it to sideways and vertical thrust), RB and LB the throttle (both: stop), RT fire, B boost, Y hyperspace-or-gravity drive (Y+D-down gravity drive only), A and A+D-pad targets, the D-pad alone the power distributor, X+D-pad and Y+D-pad the panels and maps, B+D-pad gear and view, RS click free look, Back leaves the seat, Start services or pause; landing (gear down) moves the left stick to sideways thrust, the bumpers to roll and the triggers to vertical thrust; the rover's handbrake on B, on foot X to use and LS to run, as Odyssey has them. The keyboard where the binds set it: A/D yaw, Q/E and R/F thrust, J, T, G, H, =, P, PageUp/PageDown.
 - Combos with two modifiers (B+RS+D-left); of two combos on one button the more specific acts. Any binding can be cleared. Old saved bindings are set aside (but invert Y kept).
-- New with it: the power distributor (systems speed the shields, engines the top speed and the boost's recharge, weapons the guns; four half-pip columns on the HUD), free look, pausing from the seat (and back to it), the scanner's range, next hostile, supercruise-only, a hyperspace-or-supercruise combination that jumps only when you're lined up, prompts naming the controller's buttons when one is connected. F and T no longer toggle fullscreen and telemetry while flying.
+- New with it: the power distributor (systems speed the shields, engines the top speed and the boost's recharge, weapons the guns; four half-pip columns on the HUD), free look, pausing from the seat (and back to it), the scanner's range, next hostile, gravity drive-only, a hyperspace-or-gravity drive combination that jumps only when you're lined up, prompts naming the controller's buttons when one is connected. F and T no longer toggle fullscreen and telemetry while flying.
 
 ### Undocking by hand (2026-11-29)
 
@@ -281,11 +281,11 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Within a few km of the ground: boulders out to 700 m and stones close by on every rocky world (more on bare rock and metal, fewer on living worlds), fixed to the world on a latitude and longitude grid from its seed; a finer grit in the ground's color. On earth-like worlds the seas move (ripples running over them, the sun's glint off them), rivers wind through the low land, and where there's life, plants (tufts, shrubs, small trees) and grazing herds, wandering with their legs going. Nothing stands in the sea.
 - The seas have a water level: where the world's texture is water (`wetAt` in `src/flight/world3d.js`, the same texels the renderer paints), the relief lies flat at `SEA_H`, and the land stands at least 4 m above it. The ship is held off open water ("no landing on the sea"), and the rover and the suit stop at its edge.
 
-### Pips, the stick's throttle, ships in supercruise (2026-11-29)
+### Pips, the stick's throttle, ships in gravitational cruise (2026-11-29)
 
 - Fixed: the power distributor's half pips. Each pip is a 2-pixel bar; a half pip fills its lower row across the whole width instead of half a bar.
 - The left stick's throttle is sprung, as it is in Elite with a stick throttle: it throttles only while you hold it, and back to zero when you let go. The bumpers and W/S still set a throttle that holds.
-- Ships in supercruise (`supercruiseAt` in `src/flight/traffic.js`): other pilots on their own errands (hauling freight, running mail, carrying passengers, out to the belts, on patrol) between the station, the settlement, the bigger worlds and the arrival point. Nine at a time where there's a station, three where there isn't, each a pure function of the system and the clock: a leg every seven minutes, in normal space for a little at each end. Drawn as a shooting star, a bright head with a dusty tail back along its course (longer the faster it goes), hidden behind worlds; in the navigation list within 6 million km, and targetable, with where it's going.
+- Ships in gravitational cruise (`gravityCruiseAt` in `src/flight/traffic.js`): other pilots on their own errands (hauling freight, running mail, carrying passengers, out to the belts, on patrol) between the station, the settlement, the bigger worlds and the arrival point. Nine at a time where there's a station, three where there isn't, each a pure function of the system and the clock: a leg every seven minutes, in normal space for a little at each end. Drawn as a shooting star, a bright head with a dusty tail back along its course (longer the faster it goes), hidden behind worlds; in the navigation list within 6 million km, and targetable, with where it's going.
 
 ### Bookmarks (2026-11-29)
 
@@ -295,7 +295,7 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 
 - The left panel (1, X+D-left) in tabs, as Elite's (Q/E, RB/LB): NAVIGATION; TRANSACTIONS (missions with pay, time left and where to hand in, bounty vouchers, bounties on you); CONTACTS (ships on the sensors, hostiles red); TARGET (the target's details, a ship's shields and hull).
 - The ship's panel (4, X+D-right, `src/flight/shipsys.js`): STATUS (ship and pilot), MODULES (core and fitted modules with class, power and integrity, wear following the hull; the guns, shields, fuel scoop and docking computer can be switched off), INVENTORY (the hold and mission cargo; jettison with Enter twice, the canister left drifting behind), FUNCTIONS (switches for the ship's systems).
-- New with it: flight assist off (Z, B+LB): speed and turns carry on until you counter them, the throttle a push; a cargo scoop to deploy (Home, B+D-up) before the ship can scoop cargo, stowed for supercruise and on the pad; rotational correction as a setting. HUD flags for flight assist off, the scoop out, shields and weapons off.
+- New with it: flight assist off (Z, B+LB): speed and turns carry on until you counter them, the throttle a push; a cargo scoop to deploy (Home, B+D-up) before the ship can scoop cargo, stowed for gravity drive and on the pad; rotational correction as a setting. HUD flags for flight assist off, the scoop out, shields and weapons off.
 
 ### The galaxy map: centering, and clearing the route (2026-11-29)
 
@@ -350,7 +350,7 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 
 ### Exploration (2026-11-29)
 
-- The full-spectrum scanner (`'`, Y+RB; `src/flight/explore.js`): a discovery scan (Space, A) lays the system's worlds out as signals along a band, colored by kind; tune the needle onto one (A/D, the left stick, slower as a signal comes in) and resolve it (Space, 1.2 s on it), the world drawn in the viewer with its name and kind. A close pass (within 0.6 radii, nine seconds, slower in supercruise) maps a world in detail. The record keeps each system's charting until sold at a station's CARTOGRAPHICS tab: by kind (earth-like 64,000 cr down to rocky 1,100), mapped ×3.5, first to chart an uninhabited system ×1.5, scanned from the survey ship ×1.5. The galaxy map's system panel shows what you've charted.
+- The full-spectrum scanner (`'`, Y+RB; `src/flight/explore.js`): a discovery scan (Space, A) lays the system's worlds out as signals along a band, colored by kind; tune the needle onto one (A/D, the left stick, slower as a signal comes in) and resolve it (Space, 1.2 s on it), the world drawn in the viewer with its name and kind. A close pass (within 0.6 radii, nine seconds, slower in gravitational cruise) maps a world in detail. The record keeps each system's charting until sold at a station's CARTOGRAPHICS tab: by kind (earth-like 64,000 cr down to rocky 1,100), mapped ×3.5, first to chart an uninhabited system ×1.5, scanned from the survey ship ×1.5. The galaxy map's system panel shows what you've charted.
 
 ### Missions with the new content (2026-11-29)
 
@@ -380,7 +380,7 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 
 - The SHIPYARD tab draws the selected row's ship turning in a 96×54 window (`src/flight/preview.js`): its mesh (the shipyard ships' from `models.js`, the survey ship's triangles from the 3D layout) through the walk's software rasterizer, the camera circling a little above at a distance set by the mesh's farthest point, lit from over the viewer's shoulder, the background clear.
 - Payment plans (`src/flight/finance.js`): 20% down, the rest owed to the issuing station at 1.5% a day (added each whole real day), due 14 real days after the purchase: the plan runs on the wall clock (`Date.now()`), not the game's, so it comes due whether you play or not (a plan opened on the game's clock is moved onto the real one). `p.plan` holds the ship, the issuer (system, port, name, faction), what's owed and paid, and the reminders sent. A plan row tops the shipyard list; Enter twice pays as much as you have. One plan at a time; a ship on a plan can't be sold. Reminders at 7, 3 and 1 day; a HUD flag in the last three days, red when overdue.
-- In default: a recovery team (two Kestrels, three for a ship over 50,000 cr) comes for you in normal space or by an interdiction in supercruise, every 150 s until it's dealt with; never on a pad. They're clean ships on a lawful claim, so firing on them is assault and destroying them is murder. Destroyed while in default: repossessed. The plan's ship and the one flown are taken, the hold emptied, no insurance charged, and you come round docked at the issuer's station (its system rebuilt if you were elsewhere) in a Linnet. The survey ship is never taken: it's stored there.
+- In default: a recovery team (two Kestrels, three for a ship over 50,000 cr) comes for you in normal space or by an interdiction in gravitational cruise, every 150 s until it's dealt with; never on a pad. They're clean ships on a lawful claim, so firing on them is assault and destroying them is murder. Destroyed while in default: repossessed. The plan's ship and the one flown are taken, the hold emptied, no insurance charged, and you come round docked at the issuer's station (its system rebuilt if you were elsewhere) in a Linnet. The survey ship is never taken: it's stored there.
 - The Linnet (`SHIP_TYPES.linnet`): 9,000 cr of ship, armor and shields ×0.7, two small guns, 4 t hold, 8 t tank, a 14 ly jump, one utility mount, a dart of a mesh, a cockpit of its own (a bubble canopy, clear ahead, one rib over your head to a hoop behind it, a small console with one screen and two dials), and a cockpit room and an airlock to walk. Sold at every shipyard (cheapest first) and flown about the stations in the traffic.
 
 ### Quick fixes: people on the concourse, the bumpers, the concourse from the helm (2026-11-30)
@@ -447,7 +447,7 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - The galaxy map's "you" (Y, H) also zooms to about 10 ly out on the way back.
 - The shipyard ships' cockpits are whole (`shell`, cockpit.js): behind the glass, the floor, walls sloping in toward the roof as a hull's section does (frames every half meter), the roof back to a bulkhead behind you with its hatch and a light over it, side consoles at your elbows with screens angled up at you, an overhead panel of switches, the seat, and a footwell under the console. Free look round from the seat shows the cockpit all the way round, not space. The front screens stand up toward you over the console, either side of the scanner plate, so the HUD's radar doesn't cover them.
 - The galaxy and system maps fill the whole UI layer at any UI size (`drawGalaxy`, `drawMap` take its size): a smaller UI shows more of the galaxy at the same zoom (the focal length is the same in UI units), and a larger system map, rather than a smaller window. Their side panels (the star's details, the filters, the bookmarks) keep to the right edge. Clicks and the controller's A pick in the layer's own coordinates, A at the map's middle.
-- Supercruise burns a ninth of what it did (`FUEL_SC`: 0.0001 of a tank a second, nearly three hours on a full tank): the jumps are what use the fuel now.
+- Gravity drive burns a ninth of what it did (`FUEL_SC`: 0.0001 of a tank a second, nearly three hours on a full tank): the jumps are what use the fuel now.
 - A jump's way in and out (`spaceView`, pilot.js; `zoomBlur`, celestial.js): for its first 1.3 s the system you're leaving is still drawn, a zoom blur growing over it so everything streaks past you, the tunnel coming up through it; arriving, for 1.6 s the new system starts streaked and bright and draws in and settles, the last of the tunnel fading off it. At the survey ship's helm the windows show it the same way.
 - The hangar follows the station's shape (world3d.js, models.js): an octagonal prism round the axis (apothem 330 m), its eight faces all floors, three pads down each (24: the floor's first, round to the ceiling), each pad's `up` toward the axis (`FACES`, `octR`, `faceOf`, `padFrame`). There's no gravity in the hangar: a wall or ceiling pad takes a ship as the floor's do. Landing is by the pad you're over and its up; placing on a pad puts the ship square to its face; a ship launching lifts off along its own up (it was the station's +z, into the ceiling from a ceiling pad); collision is against each face by the craft's own reach toward it (`reachOf`), and the parked ships are solid in their pads' frames. Flight assist levels you to the face you're over (to the slot's up near the axis and in the tunnel). The docking computer flies to a point 90 m off any pad along its up and sets down along it; leaving, it lifts off along it, comes in to the axis, then out to the slot. The traffic's paths and roll follow their pads' ups. Every free pad takes every ship type in and out without a scrape.
 - Pads in three sizes (`PAD_SIZES`, world3d.js): rectangles, small 40×30 m, medium 80×50, large 170×90, one large, two medium and two small down each face (40 pads; deepest in the large, nearest the tunnel the small). Every ship has a size class from its hull's footprint (`sizeOf`, `shipSize`, `craftSize`): Linnet small; Kestrel, Courser, Wren, Tern medium; survey ship, Mule, Heron, Barrow large. You're given the smallest free pad among yours (the floor's and the next face's) that the ship fits; a pad too small turns you away ("too small for the Kestrel"); landing goes by a pad's rectangle (`overPad`); the traffic keeps to pads of its own size; the parked ships are sized to their pads. Each pad is drawn with its hazard-yellow border, edge lights, a chevron out to the slot and its size letter and number. The shipyard shows each ship's pad size.
@@ -512,7 +512,7 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 
 - The ground's grain (`src/flight/grain.js`): a small fractal grayscale detail per kind of world, laid over the ground's triangles near the eye by the grids' own face coordinates, each triangle's tile chosen for about two pixels a texel (powers of two meters, half a meter at the finest), so it keeps showing more all the way down to your boots. The raster draws it as a new material: a grayscale detail times a tint.
 - Shadows: each ship near the ground casts its triangles along the star's light onto the ground's plane under it, filled into a mask only where the ground is drawn at that depth, then darkened, fading with height and a low sun. Your own ship casts its shadow from the seat too.
-- The altitude gauge reads over the ground under you to your gear (it read over the world's sphere: hundreds of meters off on high ground), its supercruise line moved to match; it and ALT read 0 at touchdown.
+- The altitude gauge reads over the ground under you to your gear (it read over the world's sphere: hundreds of meters off on high ground), its gravity drive line moved to match; it and ALT read 0 at touchdown.
 - Launching is its own control (Shift+L, X + D-pad up, LAUNCH in services): docked or landed, the throttle and thrusters no longer take you up.
 
 ### Fixes: launching with the docking computer, the Latchwing's drives and glass (2026-11-30)
@@ -527,7 +527,7 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Zooming into a world paints it as a ball from its own texture, turned by the player, lit from its star; its axis and poles, its equator as a ring, its moons' and station's orbits with each where it is now, the arc of its own orbit, its settlements on the ground; a panel of its facts (signals only once resolved).
 - The galaxy map: route settings (economical, the default: shorter hops for less fuel, up to 1,000 ly; fastest: the fewest jumps, up to 5,000 ly), the picked star's route drawn thin before it's plotted, faint jump lanes between neighboring stars (a relative neighborhood graph), and the grid's lines labeled with their coordinates along the view's foot and left side.
 - Holding X shows the four panels round the D-pad as Elite's does: comms (up, new: the messages heard), external (left), internal (right), role (down, new: the helm's duties, the crew, the vehicles), the fire groups on the bumpers. Launch and asking for a pad moved to RS+D-UP and RS+D-LEFT; bindings saved on the old defaults move with them. A press that closes a panel is used up, so B closing one no longer boosts as it's let go.
-- In flight the target's name, distance and time to arrive sit beside its brackets, and supercruise shows distance ticks streaming past either side, a light-second and a light-minute apart.
+- In flight the target's name, distance and time to arrive sit beside its brackets, and gravity drive shows distance ticks streaming past either side, a light-second and a light-minute apart.
 
 ### Fixes: pads a ship fits, and the orrery back (2026-12-01)
 
@@ -552,7 +552,7 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - The galaxy map names the stars round where the camera's looking, not only those in reach.
 - Left and right change the pick's value on the ship's panel and the role panel's switches (the scanner's range down and up, a switch off and on).
 - The speed bar fills with the speed you're making, and a line across it marks the throttle's setting.
-- Supercruise's ticks are a ship's orange, spread out farther as the ship speeds up, and their line is faint and fades before the screen's edges.
+- Gravity drive's ticks are a ship's orange, spread out farther as the ship speeds up, and their line is faint and fades before the screen's edges.
 - A wide companion star (the system map's second star) now shows in the sky as the brightest point, a small cross of light, out where it is in the system's plane.
 
 ### More fixes after a play (2026-12-01)
@@ -581,7 +581,7 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - The lists scroll only when the pick would leave them, not to keep it in the middle, so a row stays under the pointer.
 - Left and right no longer move a menu's pick up or down; they change values, columns or tabs only.
 - "Ask for a pad" is "Request docking" everywhere.
-- A safe drop is near the station now (within 25 km, under 12 km/s), and leaves you where you dropped, facing it; supercruise slows near the station so the window can be hit, and coming in closer than its structure drops you just outside it.
+- A safe drop is near the station now (within 25 km, under 12 km/s), and leaves you where you dropped, facing it; gravity drive slows near the station so the window can be hit, and coming in closer than its structure drops you just outside it.
 
 ### The film look, and the black hole's lens (2026-12-01)
 
@@ -603,9 +603,9 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 ### The dashboard, after a play (2026-12-01)
 
 - The target's chevrons point outward, `< • >`; the speed arc runs from about five o'clock to one, and the heat wraps the radar's left side up to eleven, as the reference cockpit has them; a blue safe-speed band slides along the speed arc with the target's distance.
-- The radar: ships as triangles on their heading, stations and things as squares, hostile red, the rest orange, gray past the 8 km lock (targeting holds to it); rocks to scale; in supercruise, the system on a log scale.
+- The radar: ships as triangles on their heading, stations and things as squares, hostile red, the rest orange, gray past the 8 km lock (targeting holds to it); rocks to scale; in gravitational cruise, the system on a log scale.
 - The target's hologram is the thing itself, turned as it faces you: a ship's, the station's, a settlement's or a canister's own faces in orange (red if hostile), a world as its lit, turning surface, a star in its light.
-- The black hole's lens bends the ships out in its field or beyond it, and the streaks of ships in supercruise, point by point (two images, as a point mass makes).
+- The black hole's lens bends the ships out in its field or beyond it, and the streaks of ships in gravitational cruise, point by point (two images, as a point mass makes).
 - The galaxy map's jump lanes run from your system as a route would: on fastest, everything within the longest jump allowed (and on, hop by hop, with it set shorter than the ship's reach, while the fuel lasts); on economical, short hops as far as the fuel goes.
 
 ### Your ship's hologram and its shield (2026-12-01)

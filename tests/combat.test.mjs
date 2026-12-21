@@ -1,4 +1,5 @@
-// Combat: pirates pull the ship out of supercruise in inhabited space; the
+// renamed: supercruise → gravity drive, frame shift drive (FSD) → warp drive: the strings, ids and mode below were edited line by line (tests/rename-drives.test.mjs)
+// Combat: pirates pull the ship out of gravitational cruise in inhabited space; the
 // traveler fights from the helm or runs; bounties are claimed at ports.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

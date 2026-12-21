@@ -12,7 +12,7 @@ const { C, rect, text, tw, clamp01, layout, drawTiles, pipGeom } = K;
 
 const STEEL = [74, 70, 64], EDGE = C.orange, GLASS = [10, 8, 6];
 const hullCol = (h) => (h < 0.3 ? C.red : h < 0.6 ? C.amber : C.green);
-const stateCol = { ok: C.green, super: C.blue, warn: C.amber };
+const stateCol = { ok: C.green, gravity: C.blue, warn: C.amber };
 
 /** The geometry of the console for a layer W x H. */
 export function geometry(W0 = W, H0 = H) {
@@ -57,7 +57,7 @@ export function tiles(S) {
     rect(ctx, STEEL, 0, 0, W, 1, 0.5);
     const mc = S.modeBreaking ? (Math.sin(t * 10) > 0 ? C.red : C.amber) : stateCol[S.modeCls];
     text(ctx, S.modeLine, 6, 3, mc); text(ctx, `· ${S.where}`.slice(0, Math.max(8, Math.floor((W / 2 - 40 - tw(S.modeLine)) / 4))), 6 + tw(S.modeLine) + 4, 3, C.dim);
-    const mid = [T && S.super && T.eta !== null ? `ETA ${fmtEta(T.eta)}` : null, S.fuelRate && S.super ? S.fuelRate : null, S.fsd && S.fsd.cool > 0 ? `FSD COOL ${Math.ceil(S.fsd.cool)} S` : null].filter(Boolean).join(' · ');
+    const mid = [T && S.super && T.eta !== null ? `ETA ${fmtEta(T.eta)}` : null, S.fuelRate && S.super ? S.fuelRate : null, S.warp && S.warp.cool > 0 ? `WARP COOL ${Math.ceil(S.warp.cool)} S` : null].filter(Boolean).join(' · ');
     if (mid && !o.horizon) K.ctext(ctx, mid, W / 2, 3, C.dim);
     if (S.route) K.rtext(ctx, `ROUTE: ${S.route.left} JUMP${S.route.left === 1 ? '' : 'S'} TO ${S.route.name.toUpperCase()}`.slice(0, Math.floor(W * 0.3 / 4)), W - 6, 3, C.blue, 0.9);
   } });

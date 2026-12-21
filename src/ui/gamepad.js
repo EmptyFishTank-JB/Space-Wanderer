@@ -4,7 +4,7 @@
 //
 // The layout follows Elite Dangerous's as the player has it (A, B, X and Y as
 // modifiers with the D-pad, the D-pad alone for power, RT fire, the bumpers on
-// the throttle, RS free look, Y jump or supercruise); controls.js has every
+// the throttle, RS free look, Y jump or gravity drive); controls.js has every
 // binding, and the Controls screen (pause, then Controls) changes any of them.
 export const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, LS: 10, RS: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 const DEAD = 0.16;

@@ -15,7 +15,7 @@ export function draw(ctx, o) {
   const at = (a, dr, s, c, al, dx = 0, dy = 0) => { const p = e(a, dr); text(ctx, s, Math.round(p[0] + dx), Math.round(p[1] + dy), c, al); };
   // ── the middle: markers and the nose ──
   ctx.save(); ctx.globalAlpha = hold ? 0.3 : 1;
-  if (S.mode === 'super') K.cruiseTicks(ctx, W, H, INK, 0.9);
+  if (S.mode === 'gravity') K.cruiseTicks(ctx, W, H, INK, 0.9);
   K.markers(ctx, S, o, { col: INK, hostCol: C.red, bracket: S.target && S.target.hostile ? 'ring' : 'diamond', tag: 'dist', maxSize: 26, hostiles: true, friends: false, sub: C.ice });
   if (!hold) K.nose(ctx, S, o, { col: INK });
   ctx.restore();
@@ -28,7 +28,7 @@ export function draw(ctx, o) {
   K.arcGauge(ctx, cm, cy, rx - 5, ry - 5 * ry / rx, 146 * D2R, 214 * D2R, S.hull, hc, 1, 0.18, INK);
   at(214, 0, `S${Math.round(S.shield * 100)}`, shc, 0.9, -1, -9); at(214, -5, `H${Math.round(S.hull * 100)}`, hc, 0.9, 5, -2);
   // right: speed (outer, filled) with the safe band and the throttle's mark
-  const spc = S.mode === 'super' ? C.blue : INK;
+  const spc = S.mode === 'gravity' ? C.blue : INK;
   K.arcGauge(ctx, cm, cy, rx, ry, 34 * D2R, -34 * D2R, S.fwd / 1.1, spc, 2, 0.18, INK);
   { const a = (34 - 68 * (S.zone[0] / 1.1)) * D2R, b = (34 - 68 * (S.zone[1] / 1.1)) * D2R; K.arc(ctx, cm, cy, rx - 5, ry - 5 * ry / rx, a, b, C.blue, 0.9, 1); }
   { const a = (34 - 68 * (S.throttle / 1.1)) * D2R, p = e(a / D2R, 2), q = e(a / D2R, -8); K.line(ctx, [255, 255, 255], p[0], p[1], q[0], q[1], 0.95); }
@@ -53,7 +53,7 @@ export function draw(ctx, o) {
   const tags = [S.mass && 'MASS LOCK', S.gear && 'GEAR', S.scoop && 'SCOOP', S.faOff && 'FA OFF', S.hardpoints && 'HARDPOINTS', S.id === 'combat' && 'WANTED'].filter(Boolean);
   if (tags.length) K.ctext(ctx, tags.join('  ·  '), cm, 12, C.amber, 0.85);
   const [mw, mc] = K.modeWord(S);
-  K.ctext(ctx, mw, cm, 3, mw === 'SUPERCRUISE' ? C.blue : INK, 0.8);
+  K.ctext(ctx, mw, cm, 3, mw === 'GRAVITY DRIVE' ? C.blue : INK, 0.8);
   text(ctx, S.where, 8, 3, INK, 0.5);
   if (S.route) K.rtext(ctx, `ROUTE ${S.route.left} JUMPS · ${S.route.name}`, W - 8, 3, INK, 0.5);
   void mc;

@@ -2489,7 +2489,7 @@
    "outerAU": 100000,
    "incl": 90,
    "ice": true,
-   "note": "hypothetical: an inner Hills cloud from about 2,000 to 20,000 AU and a spherical outer cloud to about 100,000 AU (1.6 ly), trillions of icy bodies. Only its near edge, 2,000 to 5,000 AU out, has places to drop out at; beyond, it is the sky. The supercruise out is long: about ten minutes from Earth to 2,000 AU and over twenty to 5,000, a seventh of a tank each way, with no star to scoop out there",
+   "note": "hypothetical: an inner Hills cloud from about 2,000 to 20,000 AU and a spherical outer cloud to about 100,000 AU (1.6 ly), trillions of icy bodies. Only its near edge, 2,000 to 5,000 AU out, has places to drop out at; beyond, it is the sky. The gravity drive out is long: about ten minutes from Earth to 2,000 AU and over twenty to 5,000, a seventh of a tank each way, with no star to scoop out there",
    "short": "OORT CLOUD",
    "shape": "shell",
    "au": 3500,

@@ -1,5 +1,5 @@
 // Surface waypoints (src/flight/waypoint.js), photographed in the real game (index.html in headless Chromium on the card, SwiftShader here):
-// the world map with the mark button held (its ring filling), the mark and its readout, the coordinate entry, the supercruise target marker on
+// the world map with the mark button held (its ring filling), the mark and its readout, the coordinate entry, the gravity drive target marker on
 // the waypoint, the drop arriving over it, the HUD marker and the compass tick in the glide, the beacon on the ground from the ship and from
 // the rover, and the arrival message.
 //
@@ -126,14 +126,14 @@ try {
       sh.fr = { kind: 'spin', id: body.id }; sh.p = P; sh.v = [0, 0, 0]; sh.mode = mode || 'normal'; sh.gear = false; sh.throttle = 0; sh.glide = null;
       const dir = V.norm(V.sub(T, P)), up = n, hd = V.norm(V.sub(dir, V.mul(up, V.dot(dir, up)))), f = pitchDown === null ? dir : V.norm(V.add(V.mul(hd, Math.cos(pitchDown)), V.mul(up, -Math.sin(pitchDown)))), r = V.norm(V.cross(f, up)), u = V.cross(r, f);
       sh.f = f; sh.r = r; sh.u = u;
-      if (mode === 'super') { sh.sc = speed; sh.v = [0, 0, 0]; }
+      if (mode === 'gravity') { sh.sc = speed; sh.v = [0, 0, 0]; }
       return true;
     }, [BODY, mk.id, along, alt, pitchDown, mode, speed]);
-    // in supercruise: the target marker on the waypoint, with its name, coordinates, distance and time to arrive
-    await place(2500, 600, null, 'super', 0.6);
+    // in gravitational cruise: the target marker on the waypoint, with its name, coordinates, distance and time to arrive
+    await place(2500, 600, null, 'gravity', 0.6);
     await shot('sc-target-marker', 2500);
-    // the drop: out of supercruise toward it, a glide down onto it
-    await place(30, 8, 0.25, 'super', 1.5);
+    // the drop: out of gravitational cruise toward it, a glide down onto it
+    await place(30, 8, 0.25, 'gravity', 1.5);
     await p.waitForTimeout(600);
     await ev(() => window.__pilot.press('j'));
     await shot('drop-glide-start', 1500);

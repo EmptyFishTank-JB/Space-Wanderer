@@ -11,7 +11,7 @@ export const UTIL = {
   heatsink: { name: 'Heat sink launcher', ammo: 3, rearm: 160, text: 'Throws out a sink that takes the ship\'s heat with it, and keeps it cool a while.' },
   chaff: { name: 'Chaff launcher', ammo: 5, rearm: 80, text: 'A cloud of chaff that spoils the aim of the ships shooting at you for eight seconds.' },
   cells: { name: 'Shield cell bank', ammo: 2, rearm: 450, text: 'Pours a cell into the shields over four seconds: most of a shield back, and a lot of heat.' },
-  ecm: { name: 'Electronic countermeasure', ammo: null, cool: 12, text: 'A pulse that breaks the lock of the hostiles near you, and an interdictor\'s pull in supercruise.' },
+  ecm: { name: 'Electronic countermeasure', ammo: null, cool: 12, text: 'A pulse that breaks the lock of the hostiles near you, and an interdictor\'s pull in gravitational cruise.' },
 };
 export const UTIL_IDS = Object.keys(UTIL);
 /** Heat (of the scale where 1 is critical): a second of each gun firing, a boost's kick, a shield cell's whole dose. */

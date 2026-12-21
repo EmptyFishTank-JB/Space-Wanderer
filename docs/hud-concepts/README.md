@@ -19,7 +19,7 @@ own `gfx` functions (`rect`, `line`, `text` in the 3x5 pixel font, `pixelEllipse
   Contacts are placed from the frame's own scene, so the radar agrees with the picture.
 - Every concept is laid out from the layer's width and height (like `hud.js` already does with `UW`/`UH`), so it works at any UI size; at 1080p more panels appear.
 
-The three scenes: **flight** (a drum station, 4.4 km off, traffic; calm), **combat** (a dogfight: a hostile targeted, one on the tail with a missile lock, shields at 55%, heat 62%), **cruise** (supercruise toward Jupiter, a route and a survey mission).
+The three scenes: **flight** (a drum station, 4.4 km off, traffic; calm), **combat** (a dogfight: a hostile targeted, one on the tail with a missile lock, shields at 55%, heat 62%), **cruise** (gravity drive toward Jupiter, a route and a survey mission).
 
 ## 1. What the HUD shows today
 
@@ -28,7 +28,7 @@ Positions are in the 320x180 layout (the layer is `UW` x `UH` units, so the righ
 
 | Element | Where it sits now | When it shows |
 |---|---|---|
-| **Mode line and place** | top left, two lines (mode: NORMAL SPACE, SUPERCRUISE, GLIDE, `JUMP CHARGE n.n`, `HYPERSPACE n`, frame-shift charge; and where: station, "NEAR world" or the system) | always; the mode flashes red when a glide is about to break |
+| **Mode line and place** | top left, two lines (mode: NORMAL SPACE, GRAVITY DRIVE, GLIDE, `JUMP CHARGE n.n`, `HYPERSPACE n`, warp charge; and where: station, "NEAR world" or the system) | always; the mode flashes red when a glide is about to break |
 | **Messages and toasts** | under the mode line, up to 4 lines, under a quarter of the width | `c.msgT` or a toast timer |
 | **Flag stack** | left, under the messages, 9 px a row: scooping or skimming, pressure and wind (giants), hull stress, route, jump target, wanted, plan debt, dock computer, free look, flight assist off, lights, night vision, fire group, hardpoints and mount mode, chaff, shield cell, silent running, keelhooks, mapping, probe line, site name, shields or weapons off, thrust-on-left-stick, rover flags | each only while true |
 | **Reticle** | the nose's boresight (cross, dot or off, an option) | flight; the guns' dots show either way |
@@ -37,30 +37,30 @@ Positions are in the 320x180 layout (the layer is `UW` x `UH` units, so the righ
 | **Utility kit line** | left stack: `HS 2 · CH 3 · SC 1 · ECM` (rounds; the ECM recharging) | a ship with kit |
 | **Pitch ladder** | rungs every 10 degrees, dashed below the horizon, fading toward the edges; the nose's pitch; gliding adds the limit and steepest lines and "n TO LIMIT" | within three radii of a world (not in rings); glide adds its band |
 | **Compass tape** | top center: heading every 5 degrees, the cardinals, the heading in a box | near a world with an axis |
-| **Altitude** | top right box: `ALT`, `V/S`, `G`; and a log-scale gauge down the right edge (x = W-22) with the supercruise line (`SC`), a star's `DROP` line, `END` for a glide | altitude under 200 km (box); the gauge within three radii |
-| **Star warning** | middle: `STAR CLOSE: PULL UP OR DROP` | in supercruise close to a star |
+| **Altitude** | top right box: `ALT`, `V/S`, `G`; and a log-scale gauge down the right edge (x = W-22) with the gravity drive line (`SC`), a star's `DROP` line, `END` for a glide | altitude under 200 km (box); the gauge within three radii |
+| **Star warning** | middle: `STAR CLOSE: PULL UP OR DROP` | in gravitational cruise close to a star |
 | **Glide panel** | under the compass: target, distance, height; `NOSE DOWN: THE GLIDE BREAKS IN n S` | gliding |
 | **Speed** | the dashboard's arc round the radar's right side (36 segments, 5 o'clock to 1 o'clock), the number above it, `BOOST` and its cooldown bar | ships and the rover (the skiff and suit have a bar down the right edge instead) |
 | **Throttle** | a white mark on the speed arc (the bar's set line on the skiff) | flight |
-| **Safe speed** | a blue band just outside the speed arc: in supercruise with a target, the speeds that arrive in 12 s to 6 s; otherwise a brisk cruise; in normal space the best turning band | normal space (spec) and supercruise |
-| **Supercruise ticks** | a faint line either side of the nose with tick posts streaming out (light-seconds, then light-minutes) | supercruise |
+| **Safe speed** | a blue band just outside the speed arc: in gravitational cruise with a target, the speeds that arrive in 12 s to 6 s; otherwise a brisk cruise; in normal space the best turning band | normal space (spec) and gravity drive |
+| **Gravity drive ticks** | a faint line either side of the nose with tick posts streaming out (light-seconds, then light-minutes) | gravity drive |
 | **Power distributor (pips)** | right of the radar: SYS, ENG, WEP columns of four pips (half pips) | ships and the rover |
 | **Heat** | an arc round the radar's left side with a percent | ships; the suit and skiff have a `HEAT` bar when it is above 2% |
 | **Shields and hull** | the own-ship hologram's three shield rings (the outer fades first), hull band under it with a percent; hits ripple on the bubble | ships |
 | **Own-ship hologram** | dashboard right, turning with your own turn | ships |
-| **Fuel and rate** | beside (or above) the hologram: `FUEL`, a bar in quarters, `T/H` use in supercruise | ships; the rover has `F` |
+| **Fuel and rate** | beside (or above) the hologram: `FUEL`, a bar in quarters, `T/H` use in gravitational cruise | ships; the rover has `F` |
 | **Status lights** | `MASS LOCKED`, `LANDING GEAR`, `CARGO SCOOP`, under the fuel bar | ships |
-| **Radar** | dashboard center, an ellipse 72x24 at the foot; contacts on stems to the plane, to scale within 8 km (x the radar zoom), log scale to about 200 light-seconds in supercruise | ships and the rover (range 1.5 km) |
+| **Radar** | dashboard center, an ellipse 72x24 at the foot; contacts on stems to the plane, to scale within 8 km (x the radar zoom), log scale to about 200 light-seconds in gravitational cruise | ships and the rover (range 1.5 km) |
 | **Blip shapes** | ship: a triangle pointing up; station: a 4 px square; wreck, canister, mission object: a 3 px square; star, planet, moon: discs (2.5, 2, 1.3); a close world: a hollow ball on the rim; rocks: gray ellipses to scale. Hostile red, the rest orange, gray beyond the sensors' lock; the target inside `< >` | as above |
 | **Target markers** | corner brackets that grow with the target's size, a tag (name, distance, closing ETA) with a lead line, a cooler color for the far side of a world; an arrow on the rim when it is off screen | a target set |
 | **Target hologram and card** | dashboard left: the hull, drum or base as a hologram turned as it faces you, a world as its lit turning surface, a star in its light; name, type, distance to its left; shield and hull bars for ships (`NO TARGET` otherwise) | ships and the rover |
 | **Target compass** | a ball of grid left of the radar: a solid dot ahead, a hollow ring behind (pushed to the rim) | a target set |
 | **Jump marker** | a diamond where the star lies (green aligned, amber, red blocked: `X IN THE WAY`), a rim arrow off screen; the `JUMP: name` flag and the jump-charge count in the mode line | a jump set |
-| **Safe drop** | `SAFE DROP: J` flashing near the station | supercruise, station targeted, under the safe speed |
+| **Safe drop** | `SAFE DROP: J` flashing near the station | gravity drive, station targeted, under the safe speed |
 | **Docking: slot, pad, marks** | `SLOT d`, `CLOSING/OPENING m/s`, `HULL n M` at the slot; `PAD n` brackets; mission-step and aerostat marks; `HATCH`/`SHIP` home marks on foot | near a station (20 km), with a pad, with missions here |
 | **Docking: pad scope** | the radar turns into the pad: its outline, deck, chevron, your ship as a hologram with its footprint, height off the deck, and one word of what is left (`GEAR DOWN`, `LEVEL n`, `TURN n`, `OFF PAD`, `ALIGNED`) | manual docking, near a pad you were given |
 | **Docked menu** (`src/flight/dockmenu.js`) | the console's middle: tiles (refuel, repair, restock, hangar), then services, launch, disembark | docked at a port |
-| **Interdiction** | middle: `INTERDICTION: name`, YOU and THEM bars, an `ESCAPE` vector | being pulled out of supercruise |
+| **Interdiction** | middle: `INTERDICTION: name`, YOU and THEM bars, an `ESCAPE` vector | being pulled out of gravitational cruise |
 | **Hit flash** | the layer's edges glow blue (shield) or red (hull), 0.15 s | taking hits |
 | **Comms** | bottom left above the dashboard, the last four messages, two lines each, fading over 14 s | traffic, station and crew speaking |
 | **Prompts** | bottom right above the dashboard, up to three amber lines with the key or button | contextual: dock, launch, jump, scoop |
@@ -77,7 +77,7 @@ Not on the HUD today: the free camera hides it (`fc.hud`), and the HUD-mode bind
 
 ## 2. What the HUD will need
 
-Judged from `docs/TODO.md` (wings, subsystem targeting, HUD modes, the rover's turret and fire groups, on-foot tools, the 1080p option, the physically based system generator) and from what the game already has (missions, crew, the ship's modules in `shipsys.js`, the frame-shift cooldown `c.fsdCool`, the FSS).
+Judged from `docs/TODO.md` (wings, subsystem targeting, HUD modes, the rover's turret and fire groups, on-foot tools, the 1080p option, the physically based system generator) and from what the game already has (missions, crew, the ship's modules in `shipsys.js`, the warp cooldown `c.warpCool`, the FSS).
 "Now" means the game already has the data or the feature, and the HUD is the missing half; "soon" means a feature on the TODO list; "later" waits on a system that is not built.
 
 | Item | Why | When |
@@ -87,7 +87,7 @@ Judged from `docs/TODO.md` (wings, subsystem targeting, HUD modes, the rover's t
 | **Fire groups and ammo as a readout** | the hardpoint arcs give charge but not names; kit rounds are a line of text | now |
 | **Danger direction** (a pulsing wedge toward a threat: a lock, a missile, a hostile behind you) | the radar is the only place a rear contact shows, and it is small; combat will get more of this | now |
 | **Time to the next jump or drop** | `JUMP CHARGE` and ETA exist in pieces; a single "arrive in 0:09 / charge 3.2 s / cooldown 7 s" line is missing | now |
-| **Jump cooldown and fuel scoop rate** | `fsdCool` is only a message; the scoop shows `SCOOPING` with no rate | now |
+| **Jump cooldown and fuel scoop rate** | `warpCool` is only a message; the scoop shows `SCOOPING` with no rate | now |
 | **System nav compass** (a bearing to the target, the star, the station, the next mark, all at once) | today only the target has a compass ball | now |
 | **1080p layouts** | the UI layer is already `UW` x `UH`; the HUD must fill 480x270 or 640x360 without scaling its type | now, as a rule for everything else |
 | **Module damage and malfunctions** | `shipsys.js` already tracks each module's integrity; nothing on the HUD says which one a hit hurt | soon |
@@ -102,7 +102,7 @@ Judged from `docs/TODO.md` (wings, subsystem targeting, HUD modes, the rover's t
 ## 3. The concepts
 
 All four draw the same state, so the same information is there; they differ in where it lives and what comes up only when it is needed.
-Colors are the game's: green and ice for "fine", amber for "look", red for "act", blue for shields, the drive and supercruise, orange for the ship's own instruments.
+Colors are the game's: green and ice for "fine", amber for "look", red for "act", blue for shields, the drive and gravity drive, orange for the ship's own instruments.
 Where a concept puts a **new** item, it says so.
 
 ### A. CONSOLE: the diegetic dashboard, refined
@@ -115,9 +115,9 @@ Where a concept puts a **new** item, it says so.
 
 *Busy: combat. A wedge on the canopy rim says who is behind you; the lamps on the console's lip show hardpoints and wanted.*
 
-![Console, supercruise](console-cruise.png)
+![Console, gravity drive](console-cruise.png)
 
-*Supercruise toward Jupiter: the posts stream either side of the nose, the radar is in log scale, the lamps are quiet.*
+*Gravity drive toward Jupiter: the posts stream either side of the nose, the radar is in log scale, the lamps are quiet.*
 
 | 1080p combat | Hold menu (X held) |
 |---|---|
@@ -156,7 +156,7 @@ The canopy rail carries the mode, the place, a clock and the route.
 
 *Busy: the arcs thicken with the danger, the pips and the radar come up at the foot, the damage inset appears at the top left after the hit, the threat is a pulsing wedge on the rim.*
 
-![Visor, supercruise](visor-cruise.png)
+![Visor, gravity drive](visor-cruise.png)
 
 | 1080p combat | Hold menu (X held) |
 |---|---|
@@ -194,7 +194,7 @@ The prompts and comms stack in the middle, above the radar, and fade.
 
 *Busy: arms with fire groups and rounds, module damage, wingmates named in green, a box on the target.*
 
-![Cluster, supercruise](cluster-cruise.png)
+![Cluster, gravity drive](cluster-cruise.png)
 
 | 1080p combat | Hold menu (X held) |
 |---|---|
@@ -232,7 +232,7 @@ Tiles can be collapsed, reordered or moved to the other column in a setting; a t
 
 *Busy: the ring thickens and lights, contacts off screen stand on a bearing ring at the direction they lie, the pips are three arcs in its foot, the threat flares the ring red where it lies.*
 
-![Halo, supercruise](halo-cruise.png)
+![Halo, gravity drive](halo-cruise.png)
 
 | 1080p combat | Hold menu (X held) |
 |---|---|

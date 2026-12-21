@@ -80,7 +80,7 @@ import { gpuTerrain } from './gpu-terrain-draw.js';
 import { hazeBeta } from './sea-draw.js';
 import { dustOf } from '../render/scatter.js';
 
-/** How many ships in supercruise a frame lays on the card as streaks (each a canvas of its own, made when first needed and kept, tested against the depth at its head): more, the processor's end. Stage 5c raised it from 4: a canvas is the picture's size, one upload each. */
+/** How many ships in gravitational cruise a frame lays on the card as streaks (each a canvas of its own, made when first needed and kept, tested against the depth at its head): more, the processor's end. Stage 5c raised it from 4: a canvas is the picture's size, one upload each. */
 const STREAKS_MAX = 12;
 /** Thrown inside a frame when the card is lost under it: render() draws the frame again on the processor. */
 const FRAME_LOST = new Error('the GPU frame was lost');
@@ -255,7 +255,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     if (!lay.bl.empty) { lay.bl.replay(R); lay.bl.clear(); }
   }
   /**
-   * A ship in supercruise, for the card's frame (render.js overlays calls it in place of drawing the streak on the lite canvas): its streak drawn on a canvas
+   * A ship in gravitational cruise, for the card's frame (render.js overlays calls it in place of drawing the streak on the lite canvas): its streak drawn on a canvas
    * of its own, with the pixel at its head and the depth there noted (`at`), so the card lays it on only where nothing nearer stands at that pixel: the
    * test the processor makes from the raster, made from the frame.
    */
@@ -364,7 +364,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     if (P.dof > 0) X.dof(F, { ...this.dofOf(o), keep: snap });
     if (P.ao) X.ao(F, { focal: R.focal, scale });
   }
-  /** Whether the frame's end can be the card's: nothing left that reads the picture on the processor (a giant's air layers, ships in supercruise; the haze, the depth of field and night vision where the card can't do them). early: asked at lensFor, before the world-depth snapshot is known. */
+  /** Whether the frame's end can be the card's: nothing left that reads the picture on the processor (a giant's air layers, ships in gravitational cruise; the haze, the depth of field and night vision where the card can't do them). early: asked at lensFor, before the world-depth snapshot is known. */
   tailOnCard_ok(o, early = false) {
     const P = o.post, X = this.G && this.G.X;
     if ((this.airFrame && !this.airCard) || (o.scShips && o.scShips.length > (P && P.leftovers === false ? 4 : this.ovOn(o) ? OV.streaks : STREAKS_MAX))) return false; // (4 with the leftovers off: stage 5b's own; the card's overlays take as many as their list holds)

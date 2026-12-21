@@ -1,3 +1,4 @@
+// renamed: supercruise → gravity drive, frame shift drive (FSD) → warp drive: the strings, ids and mode below were edited line by line (tests/rename-drives.test.mjs)
 // The ship's systems: its modules and their power, flight assist off, the
 // shield generator switched off.
 import test from 'node:test';
@@ -15,7 +16,7 @@ const scene = () => { const s = fresh('shipsys-tests'); return systemScene(s.spa
 test('the modules: the core ones and what is fitted, within the plant\'s output; worn as the hull is', () => {
   const p = newProfile(), c = { hull: 1 };
   const mods = shipModules(p, c);
-  for (const id of ['plant', 'thrusters', 'fsd', 'life', 'distributor', 'sensors', 'tank', 'weapons', 'shield', 'scoop', 'dockpc', 'hatch']) assert.ok(mods.some((m) => m.id === id), id);
+  for (const id of ['plant', 'thrusters', 'warp', 'life', 'distributor', 'sensors', 'tank', 'weapons', 'shield', 'scoop', 'dockpc', 'hatch']) assert.ok(mods.some((m) => m.id === id), id);
   assert.ok(mods.every((m) => m.on && m.health === 1));
   const P = powerUse(mods);
   assert.ok(P.used > 0 && P.used <= POWER_CAP, `${P.used} MW of ${POWER_CAP}`);

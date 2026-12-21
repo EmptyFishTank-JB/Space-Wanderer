@@ -14,7 +14,7 @@ export function draw(ctx, o) {
   const arc = (a0, a1, k, col, r = R, thick = th, back = 0.2) => K.arcGauge(ctx, cm, cy, r, r, a0 * D2R, a1 * D2R, k, col, thick, back * al + 0.06, INK);
   // ── the world: markers, the nose ──
   ctx.save(); ctx.globalAlpha = cs;
-  if (S.mode === 'super') K.cruiseTicks(ctx, W, H, [255, 140, 40], 1, cm, cy);
+  if (S.mode === 'gravity') K.cruiseTicks(ctx, W, H, [255, 140, 40], 1, cm, cy);
   K.markers(ctx, S, o, { col: INK, hostCol: C.red, bracket: S.target && S.target.hostile ? 'ring' : 'diamond', tag: 'dist', maxSize: 26, hostiles: true, friends: true });
   ctx.restore();
   // ── the ring ──
@@ -22,7 +22,7 @@ export function draw(ctx, o) {
   K.pixelEllipse(ctx, INK, cm, cy, R + 4, R + 4, 0.1 + 0.12 * al);
   const hc = S.hull < 0.3 ? C.red : S.hull < 0.6 ? C.amber : INK, shc = S.shield < 0.25 ? C.amber : C.blue;
   arc(145, 215, S.shield, shc, R, th + 1); arc(145, 215, S.hull, hc, R - 4, 1);
-  const spc = S.mode === 'super' ? C.blue : INK;
+  const spc = S.mode === 'gravity' ? C.blue : INK;
   arc(35, -35, S.fwd / 1.1, spc, R, th + 1);
   { const a = 35 - 70 * (S.zone[0] / 1.1), b = 35 - 70 * (S.zone[1] / 1.1); K.arc(ctx, cm, cy, R + 4, R + 4, a * D2R, b * D2R, C.blue, 0.9, 1); const q = 35 - 70 * (S.throttle / 1.1), p0 = e(q, R - 5), p1 = e(q, R + 6); K.line(ctx, [255, 255, 255], p0[0], p0[1], p1[0], p1[1], 0.95); }
   arc(128, 52, S.heat, S.heat > 0.75 ? C.red : S.heat > 0.5 ? C.amber : INK, R, 1); // (heat along the foot from the left, fuel from the right: one band, two readings)

@@ -1,3 +1,4 @@
+// renamed: supercruise → gravity drive, frame shift drive (FSD) → warp drive: the strings, ids and mode below were edited line by line (tests/rename-drives.test.mjs)
 // The ship's status on the dashboard (src/flight/hud.js): beside its hologram the fuel gauge (and the rate it's being
 // burned at) and three lights, MASS LOCKED, LANDING GEAR and CARGO SCOOP, in place of the same text flags; under the
 // hologram the hull's curved meter, its percent, green then amber then red. Where each goes at every UI size.
@@ -27,13 +28,13 @@ const cam = { p: [0, 0, 0], f: [1, 0, 0], r: [0, 1, 0], u: [0, 0, 1] };
 const station = { c: [0, 0, 0], name: 'Test Exchange' };
 const colorOf = (c) => (a) => a.c === `rgb(${c.join(',')})` || a.c.startsWith(`rgba(${c.join(',')},`);
 
-test('mass locked: inside the station, or within its lock of it, docked too; never in supercruise', () => {
+test('mass locked: inside the station, or within its lock of it, docked too; never in gravitational cruise', () => {
   const sc = { station };
   assert.ok(massLocked(ship({ fr: { kind: 'station' } }), sc, [0, 0, 0]), 'inside');
   assert.ok(massLocked(ship({ mode: 'docked', fr: { kind: 'station' } }), sc, [0, 0, 0]), 'docked');
   assert.ok(massLocked(ship(), sc, [MASS_LOCK_KM - 1, 0, 0]), 'just outside, near it');
   assert.ok(!massLocked(ship(), sc, [MASS_LOCK_KM + 1, 0, 0]), 'clear of it');
-  assert.ok(!massLocked(ship({ mode: 'super' }), sc, [1, 0, 0]), 'in supercruise');
+  assert.ok(!massLocked(ship({ mode: 'gravity' }), sc, [1, 0, 0]), 'in gravitational cruise');
   assert.ok(!massLocked({ ...ship(), kind: 'rover', fr: { kind: 'station' } }, sc, [0, 0, 0]), 'a ship\'s, not the rover\'s');
   assert.ok(!massLocked(ship(), { station: null }, [0, 0, 0]), 'no station in the system');
 });

@@ -1,3 +1,4 @@
+// renamed: supercruise → gravity drive, frame shift drive (FSD) → warp drive: the strings, ids and mode below were edited line by line (tests/rename-drives.test.mjs)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { data, fresh, runCollect, assertFinite, clone, DAY, HOUR } from './helpers.mjs';
@@ -67,7 +68,7 @@ test('rifts exist along the mission heading', () => {
   assert.ok(below > 5, `no rifts in 12,000 ly (${below})`);
 });
 
-test('supercruise: worlds take real minutes to reach, far ones longer, and speed is capped by gravity wells', () => {
+test('gravity drive: worlds take real minutes to reach, far ones longer, and speed is capped by gravity wells', () => {
   const s = fresh('cruise');
   // find a system with a distant world to make the long trip meaningful
   let pick = null;
@@ -94,7 +95,7 @@ test('supercruise: worlds take real minutes to reach, far ones longer, and speed
   assert.ok(near.secs >= 60 && near.secs < 15 * 60, `${Math.round(pick.near.a)} Ls trip took ${near.secs}s`);
   assert.ok(far.secs > near.secs, 'the outer world should take longer');
   assert.ok(far.secs < 40 * 60, `${Math.round(pick.far.a)} Ls trip took ${far.secs}s`);
-  assert.ok(far.vmax > 50 && far.vmax <= space.supercruise.maxLsPerSec, `peak ${far.vmax} Ls/s`);
+  assert.ok(far.vmax > 50 && far.vmax <= space.gravityDrive.maxLsPerSec, `peak ${far.vmax} Ls/s`);
 });
 
 test('hyperspace jump: charge, transit, emergence near a new star; fuel and drive coil pay for it', () => {

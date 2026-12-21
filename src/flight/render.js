@@ -1603,9 +1603,9 @@ export class SpaceRenderer {
   }
   /**
    * Gravity well lines: round each world and the star, rings at the heights
-   * where its well holds supercruise to the speed of light and to a tenth of
+   * where its well holds gravity drive to the speed of light and to a tenth of
    * it (the well caps it at a quarter of your height a second), and, dashed,
-   * the lowest supercruise holds before it drops you. Rings you're inside
+   * the lowest gravity drive holds before it drops you. Rings you're inside
    * aren't drawn; the target's are brighter. In a system with classes of body
    * (Sol's), only the star's, the planets', the dwarf planets', the big
    * moons' (1,000 km and more: they hold a ship back as a dwarf planet does)
@@ -2392,7 +2392,7 @@ export class SpaceRenderer {
    * The drives' burn, in normal space: from each exhaust a plume (a stream of glowing discs, white at the nozzle, blue
    * along it, longer the harder it's pushing, flickering), and behind the ship the trail of what it's burned (puffs
    * left where it was, swelling and fading over a second and a half). Added into the picture, behind anything nearer.
-   * A model's burn: m.burnK (0..1, its drives' push), or its thrust; none in supercruise (m.burn false, m.sc).
+   * A model's burn: m.burnK (0..1, its drives' push), or its thrust; none in gravitational cruise (m.burn false, m.sc).
    */
   plumes(o) {
     const { cam, t } = o, R = this.R, col = R.color, dep = R.depth, f = cam.f, r = cam.r, u = cam.u, BL = this.BL;
@@ -2507,7 +2507,7 @@ export class SpaceRenderer {
   }
 
   // ───────── motion ─────────
-  /** Dust drifting past in normal space; in supercruise, streaks pouring by. */
+  /** Dust drifting past in normal space; in gravitational cruise, streaks pouring by. */
   dust(o) {
     const c = o.craft;
     if (!c) return;
@@ -2531,13 +2531,13 @@ export class SpaceRenderer {
         col[k] = pack([(p & 255) + cc[0] * w, ((p >>> 8) & 255) + cc[1] * w, ((p >>> 16) & 255) + cc[2] * w]);
       }
     };
-    if (c.mode === 'super' || c.mode === 'charging') {
+    if (c.mode === 'gravity' || c.mode === 'charging') {
       // streaks in a long tube round the ship's line of travel, in the world: they pour past from where the ship is
       // heading, so looking ahead they come out of the vanishing point, looking aside they sweep across, looking back they recede
-      const k = c.mode === 'super' ? clamp01(0.35 + Math.log10(Math.max(1, c.sc)) / 8) : (c.charge / 4) * 0.25;
+      const k = c.mode === 'gravity' ? clamp01(0.35 + Math.log10(Math.max(1, c.sc)) / 8) : (c.charge / 4) * 0.25;
       const m = v3.norm(o.frameToWorld ? o.frameToWorld(c.f) : c.f);
       const a1 = v3.norm(v3.cross(Math.abs(m[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], m)), a2 = v3.cross(m, a1);
-      const sp = c.mode === 'super' ? 3000 + 7000 * k : 600, L = 8000;
+      const sp = c.mode === 'gravity' ? 3000 + 7000 * k : 600, L = 8000;
       const toView = (P) => [P[0] * r[0] + P[1] * r[1] + P[2] * r[2], P[0] * u[0] + P[1] * u[1] + P[2] * u[2], P[0] * f[0] + P[1] * f[1] + P[2] * f[2]];
       for (let i = 0; i < 140; i++) {
         const a = hash(i, 1, 55) * TAU, rr = 600 + hash(i, 2, 55) * 2200;
@@ -2886,8 +2886,8 @@ export class SpaceRenderer {
     void air;
   }
   /**
-   * What is laid over the picture with canvas operations: the star's glare, ships in supercruise, explosions and flashes, the
-   * tints of skimming a star, supercruise, charging and a jump's flash. The processor's compose draws them all on the one
+   * What is laid over the picture with canvas operations: the star's glare, ships in gravitational cruise, explosions and flashes, the
+   * tints of skimming a star, gravity drive, charging and a jump's flash. The processor's compose draws them all on the one
    * canvas; the GPU frame (render-post.js) draws them on three, to lay on the card's picture afterward: lite (the added light:
    * flashes, booms, streaks), tint (what's blended over: the fills) and glare (shown only where nothing nearer stands at the
    * star's pixel, which the card tests itself: gpu true leaves that to it and notes the pixel in this.glareAt).
@@ -2908,7 +2908,7 @@ export class SpaceRenderer {
         else { used.glare = true; glare.globalCompositeOperation = 'lighter'; glowS(glare, [255, 255, 255], s.x, s.y, Math.max(3, Math.min(60, s.r * 1.2)), 0.5 * k); glowS(glare, s.c, s.x, s.y, Math.max(10, Math.min(160, s.r * 3 + 12)), 0.35 * k); glare.globalCompositeOperation = 'source-over'; }
       }
     }
-    // ships in supercruise: too small to see at that scale, so each a shooting star, its dust trailing back along its course
+    // ships in gravitational cruise: too small to see at that scale, so each a shooting star, its dust trailing back along its course
     for (const sh of o.scShips || []) { if (gpu && this.streakLayer) this.streakLayer(o, sh); else { used.lite = true; this.streak(ctx, o, sh); } }
     // in a giant's air, each flash below seen through as much of it as lies between (as the star's glare is)
     const thru = (p, q) => (this.airFrame && q ? this.airFrame.A.through(Math.max(0, Math.min(W - 1, q.x)), Math.max(0, Math.min(H - 1, q.y)), v3.len(v3.sub(p, o.cam.p))) : 1);
@@ -2945,12 +2945,12 @@ export class SpaceRenderer {
       tint.fillStyle = `rgba(255,${Math.round(150 - 60 * hot)},60,${(0.06 + 0.16 * k + 0.12 * hot).toFixed(3)})`; tint.fillRect(0, 0, W, H);
       for (let i = 0; i < 10; i++) { rect(tint, [255, 140, 60], 0, 0, W, i, 0.02 * k); rect(tint, [255, 140, 60], 0, H - i, W, i, 0.02 * k); }
     }
-    if (c && c.mode === 'super') { used.tint = true; tint.fillStyle = 'rgba(40,80,170,0.10)'; tint.fillRect(0, 0, W, H); for (let i = 0; i < 14; i++) rect(tint, [60, 110, 220], 0, 0, W, i, 0.012); }
+    if (c && c.mode === 'gravity') { used.tint = true; tint.fillStyle = 'rgba(40,80,170,0.10)'; tint.fillRect(0, 0, W, H); for (let i = 0; i < 14; i++) rect(tint, [60, 110, 220], 0, 0, W, i, 0.012); }
     if (c && c.mode === 'charging') { used.lite = true; ctx.globalCompositeOperation = 'lighter'; glowS(ctx, [120, 170, 255], W / 2, H / 2, 40 + (c.charge / 4) * 120, 0.06 + (c.charge / 4) * 0.18); ctx.globalCompositeOperation = 'source-over'; }
     if (c && c.flash > 0) { used.tint = true; tint.fillStyle = `rgba(220,235,255,${Math.min(0.85, c.flash * 1.5)})`; tint.fillRect(0, 0, W, H); }
   }
 
-  /** A ship in supercruise: a bright head and a tail of dust behind it, longer the faster it goes; behind nearer things, hidden. */
+  /** A ship in gravitational cruise: a bright head and a tail of dust behind it, longer the faster it goes; behind nearer things, hidden. */
   streak(ctx, o, sh, at = null, rec = null) {
     const cam = o.cam, d = v3.len(v3.sub(sh.p, cam.p));
     if (d < 40 || d > 6e6) return false;

@@ -403,7 +403,7 @@ export function check(scene, m, crafts, at, mt, ctx = {}) {
   const g = goalPoint(scene, m);
   const reach = m.kind === 'salvage' ? 0.08 : 0.03;
   for (const { c, w, v } of crafts) {
-    if (v3.len(v3.sub(w, g)) < reach && (v === undefined || v < (m.kind === 'salvage' ? 0.03 : 0.006)) && c.mode !== 'super') { m.stage = 'return'; return 'collected'; }
+    if (v3.len(v3.sub(w, g)) < reach && (v === undefined || v < (m.kind === 'salvage' ? 0.03 : 0.006)) && c.mode !== 'gravity') { m.stage = 'return'; return 'collected'; }
   }
   return null;
 }

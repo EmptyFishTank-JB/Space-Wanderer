@@ -1,3 +1,4 @@
+// renamed: supercruise → gravity drive, frame shift drive (FSD) → warp drive: the strings, ids and mode below were edited line by line (tests/rename-drives.test.mjs)
 // The lived-in system: traffic at the station, the settlement's pads, the
 // missions board, your record, fuel and the hull.
 import test from 'node:test';
@@ -61,11 +62,11 @@ test('the settlement levels its ground, gives you a pad, and you can land on it'
   assert.equal(c.atBase, null, 'lifting off leaves the pad');
 });
 
-test('supercruise burns fuel, and an empty tank drops you out', () => {
+test('gravity drive burns fuel, and an empty tank drops you out', () => {
   const sc = sceneWith({ station: true });
   const c = makeCraft('ship', v3.add(sc.station.c, v3.mul(sc.station.axis, 30000)), sc.station.axis);
-  c.fuel = FUEL_SC * 10; c.mode = 'super'; c.sc = 1000; c.throttle = 0.5; // (ten seconds' worth of fuel)
-  for (let i = 0; i < 200 && c.mode === 'super'; i++) flyStep(sc, c, I, 0.1);
+  c.fuel = FUEL_SC * 10; c.mode = 'gravity'; c.sc = 1000; c.throttle = 0.5; // (ten seconds' worth of fuel)
+  for (let i = 0; i < 200 && c.mode === 'gravity'; i++) flyStep(sc, c, I, 0.1);
   assert.equal(c.mode, 'normal');
   assert.match(c.msg, /Fuel exhausted/);
   flyStep(sc, c, { ...I, sc: true }, 0.1);
@@ -137,13 +138,13 @@ test('your record: pay, spend, ranks, standing, the price of fuel and repairs, k
   assert.ok(damageFor(30) > damageFor(10));
 });
 
-test('a salvage signal: drop out of supercruise right beside it', () => {
+test('a salvage signal: drop out of gravitational cruise right beside it', () => {
   const sc = sceneWith({ station: true });
   const b = sc.bodies.find((x) => x.kind === 'planet');
   const sig = v3.add(b.c, [b.R * 3, 0, 0]);
   sc.signals = [{ p: sig, name: 'Canister signal' }];
   const c = makeCraft('ship', v3.add(sig, [1500, 300, 0]), [-1, 0, 0]);
-  c.mode = 'super'; c.sc = 800;
+  c.mode = 'gravity'; c.sc = 800;
   flyStep(sc, c, { ...I, sc: true }, 0.05);
   assert.equal(c.mode, 'normal');
   const d = v3.len(v3.sub(toWorld(sc, c.fr, c.p), sig));
@@ -186,8 +187,8 @@ test('scooping: close to a scoopable star the tank fills, and the heat climbs', 
   }
   assert.ok(sc, 'a scoopable star nearby');
   const R = sc.star.R;
-  const far = makeCraft('ship', [R * 8, 0, 0], [0, 1, 0]); far.fuel = 0.5; far.mode = 'super'; far.sc = 30;
-  const near = makeCraft('ship', [R * 1.5, 0, 0], [0, 1, 0]); near.fuel = 0.5; near.mode = 'super'; near.sc = 30;
+  const far = makeCraft('ship', [R * 8, 0, 0], [0, 1, 0]); far.fuel = 0.5; far.mode = 'gravity'; far.sc = 30;
+  const near = makeCraft('ship', [R * 1.5, 0, 0], [0, 1, 0]); near.fuel = 0.5; near.mode = 'gravity'; near.sc = 30;
   for (let i = 0; i < 100; i++) { far.p = [R * 8, 0, 0]; near.p = [R * 1.5, 0, 0]; flyStep(sc, far, I, 0.1); flyStep(sc, near, I, 0.1); }
   assert.ok(far.fuel < 0.5, 'far out it only burns');
   assert.ok(near.fuel > 0.55, `close in it fills (${near.fuel.toFixed(3)})`);
@@ -195,7 +196,7 @@ test('scooping: close to a scoopable star the tank fills, and the heat climbs', 
   assert.ok(near.scoop > 0.5);
 });
 
-test('supercruise needs height over a world, and says how much', async () => {
+test('gravity drive needs height over a world, and says how much', async () => {
   const { scCeiling, dropAltitude } = await import('../src/flight/craft.js');
   const sc = sceneWith({ station: true });
   const b = sc.bodies.find((x) => x.kind !== 'star' && x.relief > 0);
@@ -205,7 +206,7 @@ test('supercruise needs height over a world, and says how much', async () => {
   assert.ok(g.min > dropAltitude(b));
   flyStep(sc, low, { ...I, sc: true }, 0.1);
   assert.equal(low.mode, 'normal');
-  assert.match(low.msg, /Too low for supercruise/);
+  assert.match(low.msg, /Too low for gravity drive/);
   const high = makeCraft('ship', v3.add(b.c, [b.R * 2, 0, 0]), [0, 1, 0]);
   flyStep(sc, high, { ...I, sc: true }, 0.1);
   assert.equal(high.mode, 'charging');

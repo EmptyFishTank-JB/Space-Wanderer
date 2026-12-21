@@ -8,10 +8,10 @@
 //    the rim 90 degrees off, a filled mark in front, a hollow one behind, dead behind hollow at the middle), the oval's own axes scaling x and y. When the
 //    target itself is in view in front, its world bracket says it and the oval mark fades out. (VISOR COMPASS: OVAL / BALL / BOTH.)
 //  - the RIM RADAR: contacts as ticks just outside the oval at their bearing (ahead at the top, as the scope has it), a T above you, an upside-down T below,
-//    red when hostile, the nearest brightest. (VISOR RADAR: SCOPE / RIM / BOTH; the scope stays in supercruise and over a pad.)
+//    red when hostile, the nearest brightest. (VISOR RADAR: SCOPE / RIM / BOTH; the scope stays in gravitational cruise and over a pad.)
 //  - the holograms at the foot's two corners (your ship with its shield rings and hull; the target's, only with a target), the power distributor as three
 //    short columns over the radar (SYS left, ENG middle, WEP right), the status pips in one row along the foot (lit only when on), the altitude readout and its curved scale on the right rim,
-//    and the supercruise approach card: the distance on a curved scale with the safe-drop window, the speed, the ETA and the throttle's advice.
+//    and the gravity drive approach card: the distance on a curved scale with the safe-drop window, the speed, the ETA and the throttle's advice.
 import { UW as W, UH as H, visorCompass, visorRadar } from '../../render/ui.js';
 import { sep } from '../../render/gfx.js';
 import { fmtSpeed, fmtDist, fmtEta, fmtAlt, radarScope, ownShipHolo, targetHoloDraw, shieldRings, compassMark, compassPoint, screenOf } from '../hud.js';
@@ -53,7 +53,7 @@ export function geometry(W0 = W, H0 = H) {
   const pg = pipLook(big), pipsTop = rcy - rr[1] - 2 - pg.h - 1;
   return { big, cm, cy, rx, ry, rr, rcy, ink: 42, hol, pad, hbw, hbh, pg, pipsTop, stripY: rcy + rr[1] + 1, hy: H0 - pad - hol.h, crx: rx - 9, cry: ((rx - 9) * ry) / rx };
 }
-const modeCol = (S) => (S.modeBreaking ? (Math.sin(S.t * 10) > 0 ? C.red : C.amber) : S.modeCls === 'super' ? C.blue : S.modeCls === 'warn' ? C.amber : INK);
+const modeCol = (S) => (S.modeBreaking ? (Math.sin(S.t * 10) > 0 ? C.red : C.amber) : S.modeCls === 'gravity' ? C.blue : S.modeCls === 'warn' ? C.amber : INK);
 
 // ───────── pieces with logic of their own (exported, so they can be tested) ─────────
 /** Where the oval's compass puts the target: compassPoint's { x, y, z } (right, up, ahead), and the spot on screen (the oval's own axes scale x and y). Null without a target. */
@@ -95,7 +95,7 @@ export function statusChips(S) {
   if (o.silent) add('silent', 'SILENT');
   if (o.sink) add('sink', 'SINK');
   if (o.ap) add('dock', 'DOCK PC', C.blue);
-  if (S.fsd && S.fsd.cool > 0) add('fsd', `FSD ${Math.ceil(S.fsd.cool)}S`, C.amber, 0.9);
+  if (S.warp && S.warp.cool > 0) add('warp', `WARP ${Math.ceil(S.warp.cool)}S`, C.amber, 0.9);
   if (o.chaff) add('chaff', 'CHAFF');
   if (o.cell) add('cell', 'CELL', C.blue);
   return list;
@@ -109,7 +109,7 @@ export function fitChips(list, room) {
   }
   return { shown: [], rest: list.length, w: 0 };
 }
-/** The supercruise approach to a target: the distance on a curved scale (log, far to near), the safe-drop window, the speed, the ETA and what the throttle should do. Null unless in supercruise with a target. */
+/** The gravity drive approach to a target: the distance on a curved scale (log, far to near), the safe-drop window, the speed, the ETA and what the throttle should do. Null unless in gravitational cruise with a target. */
 export function dropState(S) {
   if (!S.super || !S.target) return null;
   const T = S.target, c = S.c, d = T.d, station = T.kind === 'station', win = station && d < DROP_KM, safe = c.sc < SAFE_DROP_KMS;
@@ -131,7 +131,7 @@ export function altLines(S) {
     else if (g.glideEnd != null) rows.push([`GLIDE END ${fmtAlt(Math.max(0, g.glideEnd), body)}`, C.blue, 0.9]);
     else rows.push([ok ? 'SC READY' : `SC ABOVE ${fmtAlt(Math.max(0.01, g.min - off), body)}`, ok ? C.blue : INK, ok ? 0.9 : 0.6]);
     if (c.mode === 'glide') rows.push(['GLIDING', C.blue, 0.9]);
-    else if (c.mode === 'super' && !g.star && g.alt < g.min * 1.6) rows.push([`DROPS AT ${fmtAlt(g.min, body)}`, C.amber, 1]);
+    else if (c.mode === 'gravity' && !g.star && g.alt < g.min * 1.6) rows.push([`DROPS AT ${fmtAlt(g.min, body)}`, C.amber, 1]);
   }
   if (c.mode === 'landed') rows.push(['LANDED', INK, 0.8]);
   if (S.gravity !== null && S.gravity !== undefined) rows.push([`G ${S.gravity.toFixed(2)}`, C.dim, 0.9]);
@@ -231,7 +231,7 @@ export function tiles(S) {
     compassMark(ctx, bx, by, R - 2, T.dir, o.nose || S.cam, T.hostile ? C.red : [255, 255, 255], [190, 232, 255]);
     ctx.restore();
   } }); }
-  // the radar at the foot (SCOPE, BOTH; always in supercruise, and over a pad: it is the pad's scope too), and the power distributor over it
+  // the radar at the foot (SCOPE, BOTH; always in gravitational cruise, and over a pad: it is the pad's scope too), and the power distributor over it
   const padOn = !!o.padView && (o.padMorph ?? 1) > 0;
   if (radarMode !== 'rim' || S.super || padOn) list.push({ id: 'radar', anchor: 'at', at: () => [cm - rr[0] - 1, rcy - rr[1] - 1], w: rr[0] * 2 + 3, h: rr[1] * 2 + 2, draw: (ctx) => { ctx.save(); ctx.globalAlpha = (hold ? 0.35 : 1) * (0.55 + 0.45 * v.alert); radarScope(ctx, o, c, T, S.W0, t, cm, rcy, rr[0], rr[1], { ring: INK, back: [6, 16, 24], ba: 0.3, rings: false }); ctx.restore(); } });
   if (S.pips) { const bw = pg.w - 10; list.push({ id: 'pips', anchor: 'at', at: () => [cm - Math.round(bw / 2), g.pipsTop], w: pg.w, h: pg.h, draw: (ctx, r) => {
@@ -239,7 +239,7 @@ export function tiles(S) {
     K.pipBlock(ctx, r.x, r.y, S.pips, pg, { cols: [C.blue, INK, [215, 200, 255]] });
     ctx.restore();
   } }); }
-  // the right: the supercruise approach, the altitude readout, the target's card
+  // the right: the gravity drive approach, the altitude readout, the target's card
   // (a stack down from the top right, started under the help box while that is up)
   const helpH = S.help && !hold ? S.help.length * 8 + 4 : 0; let ty = helpH ? 16 + helpH + 2 : 12;
   const right = (id, w, h, opt, draw) => { const y = ty; ty += h + 1; list.push({ id, anchor: 'at', at: () => [W - g.ink - w, y], w, h, opt, draw }); };
@@ -315,7 +315,7 @@ export function draw(ctx, o, S) {
   if (S.boostOn) { const p = e(-26, -9); text(ctx, 'BOOST', Math.round(p[0] - 20), Math.round(p[1]), C.amber, 0.9); } else if (S.boostFill !== null) { const p = e(-26, -9); rect(ctx, C.amber, Math.round(p[0] - 20), Math.round(p[1]), Math.round(19 * S.boostFill), 1, 0.7); }
   { const blink = S.heat > 0.75 && Math.sin(t * 6) > 0; ctx.globalAlpha = a * (blink ? 0.5 : 1); lit(rx, ry, 132, 106, S.heat, S.heat > 0.75 ? C.red : S.heat > 0.5 ? C.amber : INK, th); ctx.globalAlpha = a; }
   lit(rx, ry, 48, 74, S.fuel, S.fuel < 0.2 ? C.red : INK, th);
-  // the altitude's curved scale, inside the right rim (log, as the classic gauge: the line supercruise needs in blue, the drop line red by a star)
+  // the altitude's curved scale, inside the right rim (log, as the classic gauge: the line gravity drive needs in blue, the drop line red by a star)
   if (o.gauge) altScale(ctx, o.gauge, S, g, e);
   ctx.restore();
   // the oval is the compass sphere: the target's direction inside it, its mark stepping aside while the target itself is in view ahead
@@ -343,7 +343,7 @@ export function draw(ctx, o, S) {
   if (hold) ring(ctx, o.holdWheel, cm, cy);
   return placed;
 }
-/** The altitude's scale: a log arc inside the right rim, a mark where you are filled up from the bottom, the supercruise line (the drop line by a star). */
+/** The altitude's scale: a log arc inside the right rim, a mark where you are filled up from the bottom, the gravity drive line (the drop line by a star). */
 function altScale(ctx, G, S, g, e) {
   const { cm, cy, rx, ry } = g, at = G.shown ?? G.alt, off = G.alt - at, star = !!G.star;
   const lo = star ? Math.log10(G.min * 0.25) : Math.log10(0.01), hi = star ? Math.log10(G.min * 12) : Math.log10(Math.max(G.min * 30, 50));

@@ -21,7 +21,7 @@ export function stateFor(sc) {
   };
   // new: what the missing-items list adds, in every scene
   S.cargo = { used: 36, cap: 48, limpets: 6, items: 'MEDICAL 12 · MACHINERY 18 · SALVAGE 6' };
-  S.modules = [{ n: 'SHIELD GEN', k: 1 }, { n: 'THRUSTERS', k: 0.9 }, { n: 'FRAME SHIFT', k: 1 }, { n: 'POWER PLANT', k: 0.95 }, { n: 'SENSORS', k: 1 }, { n: 'LIFE SUPPORT', k: 1 }];
+  S.modules = [{ n: 'SHIELD GEN', k: 1 }, { n: 'THRUSTERS', k: 0.9 }, { n: 'WARP', k: 1 }, { n: 'POWER PLANT', k: 0.95 }, { n: 'SENSORS', k: 1 }, { n: 'LIFE SUPPORT', k: 1 }];
   S.mission = { title: 'DELIVER MEDICAL SUPPLIES', where: 'KOROLEV PORT', left: '2 OF 3 STEPS', time: '2D 4H', col: 'amber', short: 'DELIVER MEDICAL' };
   if (sc.id === 'flight') {
     const st = sc.scene.station, d = v3.len(v3.sub(st.c, cam.p));
@@ -57,20 +57,20 @@ export function stateFor(sc) {
     S.toast = 'SHIELDS AT 55%';
     S.lead = { x: 0.60, y: 0.40 }; // share of the layer (set in the picture's terms below)
     S.mission = { title: 'CLEAR THE ZONE', where: 'EARTH CONFLICT ZONE', left: '2 OF 5 DOWN', time: null, col: 'red', short: 'CLEAR THE ZONE' };
-    S.modules = [{ n: 'SHIELD GEN', k: 0.55 }, { n: 'THRUSTERS', k: 0.8 }, { n: 'FRAME SHIFT', k: 0.4 }, { n: 'POWER PLANT', k: 0.9 }, { n: 'SENSORS', k: 0.7 }, { n: 'LIFE SUPPORT', k: 1 }];
+    S.modules = [{ n: 'SHIELD GEN', k: 0.55 }, { n: 'THRUSTERS', k: 0.8 }, { n: 'WARP', k: 0.4 }, { n: 'POWER PLANT', k: 0.9 }, { n: 'SENSORS', k: 0.7 }, { n: 'LIFE SUPPORT', k: 1 }];
     S.flags = ['HARDPOINTS DEPLOYED', 'FIRE GROUP A', 'WANTED HERE'];
     S.prompts = [];
     S.hits = [{ side: 'port', age: 0.2 }];
   }
   if (sc.id === 'cruise') {
-    S.mode = 'super'; S.where = 'JUPITER SPACE'; S.place = 'SOL · JUPITER';
+    S.mode = 'gravity'; S.where = 'JUPITER SPACE'; S.place = 'SOL · JUPITER';
     S.fwd = 0.72; S.throttle = 0.76; S.zone = [0.54, 0.98]; S.pips = [4, 6, 2]; S.fuel = 0.74; S.fuelRate = 0.78; S.heat = 0.1; S.radarKm = 6e7;
     const B = sc.scene.bodies, by = (id) => B.find((b) => b.id === id), jup = by('jupiter'), d = v3.len(v3.sub(jup.c, cam.p));
     S.speedKms = d / 9; S.target = { name: 'JUPITER', kind: 'planet', kindLabel: 'GAS GIANT', p: jup.c, d, hostile: false, R: jup.R, closing: S.speedKms, eta: 9, extra: 'RADIUS 69,911 KM' };
     for (const b of B) S.contacts.push({ p: b.c, kind: b.kind === 'star' ? 'star' : b.kind === 'moon' ? 'moon' : 'planet', target: b.id === 'jupiter', col: b.kind === 'star' ? [255, 232, 170] : [240, 175, 95] });
     S.route = { name: 'KEPLER-22', left: 3 }; S.jump = { name: 'KEPLER-22', ready: true, dir: v3.norm([0.4, -0.2, 0.3]), aligned: false };
-    S.prompts = ['[J] DROP TO NORMAL SPACE'];
-    S.comms = [{ who: 'ops', text: 'supercruise lane clear to jupiter', age: 4 }];
+    S.prompts = ['[J] DISENGAGE GRAVITY DRIVES'];
+    S.comms = [{ who: 'ops', text: 'gravity drive lane clear to jupiter', age: 4 }];
     S.mission = { title: 'SURVEY JUPITER AND MOONS', where: 'JUPITER', left: '0 OF 5 SCANNED', time: null, col: 'blue', short: 'SURVEY JUPITER' };
     S.env = { rad: 0.55, radNote: 'RAD 0.55 SV/H' };
   }

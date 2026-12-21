@@ -882,7 +882,7 @@ installFrameParity();
 
   <!-- ───────── the flight frame's leftovers on the card (stage 5c): a section of its own ───────── -->
   <h1 id="leftovers-h">The flight frame's leftovers on the graphics card</h1>
-  <p>A belt's haze, the lights' beams, a neutron star's jets, the creatures and specks (and a creature partly out of the haze), and more than four ships in supercruise,
+  <p>A belt's haze, the lights' beams, a neutron star's jets, the creatures and specks (and a creature partly out of the haze), and more than four ships in gravitational cruise,
   each drawn by the one GPU frame with the processor doing it (stage 5b) and with the card doing it, and by the processor alone, at render scales 1 and 2 (3 where a scene needs it);
   the frame's syncs and readbacks counted. Run headless by <code>node tools/gpu-parity.mjs leftovers</code> (<code>--leftover-shots DIR</code> for the pictures).</p>
   <div id="loshots"></div>
@@ -1382,7 +1382,7 @@ window.parityOceanReady = true;
 
   <!-- ───────── the flight frame's remaining overlays on the card (stage 5e): a section of its own ───────── -->
   <h1 id="overlays-h">The flight frame's overlays on the graphics card</h1>
-  <p>The supercruise streaks (nine ships), the creatures' shapes at Mavis 1102 (faded ones mixed in on the card), a night race's lamp halos, a beam fight, the star's glare with a flash and the tints, and the orbit lines and wells,
+  <p>The gravity drive streaks (nine ships), the creatures' shapes at Mavis 1102 (faded ones mixed in on the card), a night race's lamp halos, a beam fight, the star's glare with a flash and the tints, and the orbit lines and wells,
   each drawn by the processor alone, by the one GPU frame with the overlays as stage 5d had them (canvases, the blend list, the creatures in a layer) and with them on the card, at render scales 1 and 2;
   the frame's syncs, readbacks, KB uploaded and the processor's milliseconds in the layers counted. Run headless by <code>node tools/gpu-parity.mjs overlays</code> (<code>--overlay-shots DIR</code> for the pictures).</p>
   <div id="ovshots"></div>

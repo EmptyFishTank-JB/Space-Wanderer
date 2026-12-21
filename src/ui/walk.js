@@ -232,7 +232,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
     const st = ids.every((id) => manualShut(id) === true) ? 'closed' : ids.every((id) => manualShut(id) === false) ? 'open' : 'auto';
     if (st === 'auto') { setAllShut(ids, true); say('All shutters: closed by hand'); }
     else if (st === 'closed') { setAllShut(ids, false); say('All shutters: open by hand'); }
-    else { setAllShut(ids, null); say('All shutters: automatic (the ship closes them in supercruise, hyperspace and scooping)', 4); }
+    else { setAllShut(ids, null); say('All shutters: automatic (the ship closes them in gravitational cruise, hyperspace and scooping)', 4); }
     void s;
   }
 

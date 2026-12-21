@@ -1,4 +1,4 @@
-// Points of interest in a system: the signal sources a pilot finds in supercruise and drops out at. A survey satellite
+// Points of interest in a system: the signal sources a pilot finds in gravitational cruise and drops out at. A survey satellite
 // round a world; a debris field from a faction war, wrecks and their scattered materials; an escape pod with someone
 // in it, to scoop and carry to a port; a distress call, a ship gone dark with its cargo drifting. Each anchored to a
 // world (its place off it fixed while the world moves on), a few to a system, seeded: the same system, the same ones.

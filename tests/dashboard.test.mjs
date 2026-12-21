@@ -1,3 +1,4 @@
+// renamed: supercruise → gravity drive, frame shift drive (FSD) → warp drive: the strings, ids and mode below were edited line by line (tests/rename-drives.test.mjs)
 // The ship's dashboard along the foot of the flight view: the radar's contacts on their stems, the target's inside
 // < > in its color, and the speed round the radar (the fill what the ship is making, not what the throttle's set to).
 import test from 'node:test';
@@ -78,7 +79,7 @@ test('the heat wraps the radar\'s left side, filling with the heat, up to about 
 
 test('the safe speed range slides down the speed arc as the target nears', async () => {
   const { speedZone } = await import('../src/flight/hud.js');
-  const sc = (d) => speedZone({ mode: 'super', sc: 50, scLim: 400 }, { p: [d, 0, 0] }, [0, 0, 0]);
+  const sc = (d) => speedZone({ mode: 'gravity', sc: 50, scLim: 400 }, { p: [d, 0, 0] }, [0, 0, 0]);
   const far = sc(1e6), mid = sc(1500), near = sc(400);
   assert.deepEqual(far, [1, 1].map((v, i) => (i === 0 ? 0.95 : v)), 'far off: the top of the arc (full speed is safe)');
   assert.ok(mid[1] < far[1] && near[1] < mid[1], `it slides down: ${mid} then ${near}`);
@@ -87,15 +88,15 @@ test('the safe speed range slides down the speed arc as the target nears', async
   assert.equal(speedZone({ mode: 'docked' }, null, [0, 0, 0]), null);
   // drawn as a blue band outside the arc
   const { ctx, rects } = recorder();
-  dashboard(ctx, { cam, blips: [], radarK: 1 }, ship({ mode: 'super', sc: 50, scLim: 400, f: [1, 0, 0] }), { name: 'X', kind: 'planet', p: [3000, 0, 0] }, [0, 0, 0], 0);
+  dashboard(ctx, { cam, blips: [], radarK: 1 }, ship({ mode: 'gravity', sc: 50, scLim: 400, f: [1, 0, 0] }), { name: 'X', kind: 'planet', p: [3000, 0, 0] }, [0, 0, 0], 0);
   assert.ok(rects.filter((r) => r.c === 'rgba(140,190,255,0.85)' && r.w === 2 && r.h === 1).length > 3);
 });
 
-test('in supercruise the radar shows the worlds, the star and the station, on a log scale', () => {
+test('in gravitational cruise the radar shows the worlds, the star and the station, on a log scale', () => {
   const bodies = [{ p: [3e5, 0, 0], R: 6000, kind: 'planet' }, { p: [-4e6, 2e6, 5e5], R: 7e5, kind: 'star' }, { p: [3.1e5, 0, 0], R: 1, kind: 'station' }, { p: [1e9, 0, 0], R: 1, kind: 'planet' }];
   const { ctx, rects } = recorder();
   const arcs = []; ctx.arc = (x, y) => arcs.push([x, y]);
-  dashboard(ctx, { cam, blips: [], bodies, scBlips: [], radarK: 1 }, ship({ mode: 'super', sc: 100, scLim: 400 }), null, [0, 0, 0], 0);
+  dashboard(ctx, { cam, blips: [], bodies, scBlips: [], radarK: 1 }, ship({ mode: 'gravity', sc: 100, scLim: 400 }), null, [0, 0, 0], 0);
   // the planet and the star as balls (the one 1e9 km off is past the radar's reach), inside the radar's ellipse
   const balls = arcs.filter(([x, y]) => Math.abs(x - 160) < 40 && Math.abs(y - 160) < 26);
   assert.ok(balls.length >= 2, `balls on the radar: ${JSON.stringify(arcs)}`);
