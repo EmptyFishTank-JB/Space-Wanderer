@@ -5,9 +5,11 @@ import fs from 'node:fs';
 const a = process.argv.slice(2), f = a[0], top = Number(a[a.indexOf('--top') + 1]) || 25, skip = a.includes('--skip-ms') ? Number(a[a.indexOf('--skip-ms') + 1]) * 1000 : 0;
 const p = JSON.parse(fs.readFileSync(f, 'utf8')), byId = new Map(p.nodes.map((n) => [n.id, n])), parent = new Map();
 for (const n of p.nodes) for (const c of n.children || []) parent.set(c, n.id);
+const GAME = a.includes('--game'); // (--game: the frame is the game's own requestAnimationFrame callback, src/render/app.js frame(), as tools/golden-run.mjs --profile records it)
+const isFrame = (c) => c.functionName === 'frame' && (GAME ? /render\/app\.js/ : /bench\/live\.js/).test(c.url);
 const frameOnly = a.includes('--frame-only'); // (only the samples inside bench/live.js frame(), the card-waiting calls left out: the frame's own JS)
 const WAIT0 = /^(drawImage|getError|finish|readPixels|getImageData|\(program\)|\(idle\))$/;
-const inFrame0 = (n) => { for (let id = n.id; id; id = parent.get(id)) { const c = byId.get(id).callFrame; if (c.functionName === 'frame' && /bench\/live\.js/.test(c.url)) return true; } return false; };
+const inFrame0 = (n) => { for (let id = n.id; id; id = parent.get(id)) { const c = byId.get(id).callFrame; if (isFrame(c)) return true; } return false; };
 const self = new Map(), incl = new Map(); let total = 0, t = 0;
 const key = (n) => { const c = n.callFrame; return `${c.functionName || '(anon)'} ${c.url.replace(/^.*\/src\//, 'src/')}:${c.lineNumber + 1}`; };
 for (let i = 0; i < p.samples.length; i++) {
@@ -23,7 +25,7 @@ show(self, 'self'); show(incl, 'inclusive');
 const sp = a.indexOf('--spikes') >= 0 ? Number(a[a.indexOf('--spikes') + 1]) * 1000 : 0;
 if (sp) {
   const WAIT = /^(drawImage|getError|finish|readPixels|getImageData|\(program\)|\(idle\))$/;
-  const inFrame = (n) => { for (let id = n.id; id; id = parent.get(id)) { const c = byId.get(id).callFrame; if (c.functionName === 'frame' && /bench\/live\.js/.test(c.url)) return true; } return false; };
+  const inFrame = (n) => { for (let id = n.id; id; id = parent.get(id)) { const c = byId.get(id).callFrame; if (isFrame(c)) return true; } return false; };
   let run = null; const runs = [];
   for (let i = 0; i < p.samples.length; i++) {
     const n = byId.get(p.samples[i]), dt = p.timeDeltas[i];

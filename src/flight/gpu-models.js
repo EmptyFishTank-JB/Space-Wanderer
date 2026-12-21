@@ -30,7 +30,8 @@ import { faunaFade, SPECIES, KNOCKBELL } from './fauna.js';
 import { skinEntry, gpuSkinEntry, skinLod, writeSkin, packSkin, skinAt, skinFloats, SKIN } from './gpu-skin.js';
 import { beastMesh } from './gpu-last.js';
 import { stationParts, preloadStation } from './drumhd.js';
-import { beetleMeshOf, beetlePosed } from '../vehicles/trailglass-draw.js'; // (the Trailglass Beetle, the user's Blender rover: its levels, its glass and cabin, its moving parts)
+import { beetleMeshOf, beetlePosed } from '../vehicles/trailglass-draw.js';
+import { applyAffine, applyAffineN } from '../vehicles/trailglass.js'; // (the Trailglass Beetle, the user's Blender rover: its levels, its glass and cabin, its moving parts)
 import { hdMeshOf } from '../models/index.js'; // (the Blender-built models: ?models=hd, the default; the hand-coded meshes below stay as the fallback)
 
 // ───────── what the processor and the card share ─────────
@@ -63,7 +64,7 @@ export const TAG = { nav: 1, beacon: 2, thrust: 3, glow: 4, sparkle: 5, padring:
 /** How an instance is lit: a model (models.js polygons), the survey ship's triangles, a station's drum, a ring's rock. */
 export const MODE = { model: 0, ship: 1, station: 2, rock: 3, herd: 4 }; // (herd, GPU stage 5g: a grazing beast, its hide in the instance's tint, lit on either face by |n . L| as render.js detail's face())
 /** A polygon's flags (bits of its record's flags). */
-export const FLAG = { CULL: 1, HASN: 2, GEAR: 4, FINE: 8, FAR: 16, INNER: 32, BOTH: 64, EXTRA: 128, SPIN: 256, EXTTEX: 512, WHEEL: 1024, TWO: 2048, SKIN: 4096, SMOOTH: 8192 }; // (SMOOTH: a built hull's face shaded by its vertex normals, in the record's last texels; TWO: the face is turned toward the eye before it is lit: a cockpit's panels and glass, GPU stage 5g)
+export const FLAG = { CULL: 1, HASN: 2, GEAR: 4, FINE: 8, FAR: 16, INNER: 32, BOTH: 64, EXTRA: 128, SPIN: 256, EXTTEX: 512, WHEEL: 1024, TWO: 2048, SKIN: 4096, SMOOTH: 8192, XF: 16384 }; // (XF: a part of the Beetle, posed by the map in its instance's row of the xf table; SMOOTH: a built hull's face shaded by its vertex normals, in the record's last texels; TWO: the face is turned toward the eye before it is lit: a cockpit's panels and glass, GPU stage 5g)
 /** Texels of a poly record, of an instance record; floats of a vertex; the row width of every table texture. */
 export const PT = 11, IT = 12, VERT = 7, ROW = 1024;
 /**
@@ -157,8 +158,10 @@ export function rockPolys(sh) {
 }
 
 /** One polygon's poly record (PT texels of four floats), written into out at floats off. */
-function writeRecord(p, o, out, off, group) {
+function writeRecord(p, o, out, off, group, noXf = false) {
   let fl = 0;
+  const xf = p.xf && !noXf ? p.xf : 0; // (the Beetle's part number: the card poses the polygon by its map; a polygon posed by the processor does not carry it)
+  if (xf) fl |= FLAG.XF;
   const n = p.n || [0, 0, 1], cull = p.cull || p.pts[0], tex = p.tex;
   const ext = p.kind === 'ext';
   if (p.n && !p.noCull) fl |= FLAG.CULL;
@@ -193,7 +196,7 @@ function writeRecord(p, o, out, off, group) {
     sp ? sp.c[0] : 0, sp ? sp.c[1] : 0, sp ? sp.c[2] : 0, sp ? sp.w : 0,
     sp ? sp.ax[0] : 0, sp ? sp.ax[1] : 0, sp ? sp.ax[2] : 0, fl,
     texIdx, levels, p.tone || 0, (p.i || 0) + 4096 * ((p.pad != null ? p.pad : -1) + 1),
-    typeof tex === 'string' ? TEX_M[tex] : (tex && tex.texM) || 0, group, texIdx >= 0 ? uv[0][0] : 0, texIdx >= 0 ? uv[0][1] : 0, // (the texel origin: the polygon's first corner, so the shader interpolates small numbers and adds it back)
+    typeof tex === 'string' ? TEX_M[tex] : (tex && tex.texM) || 0, group, xf || (texIdx >= 0 ? uv[0][0] : 0), texIdx >= 0 ? uv[0][1] : 0, // (an XF polygon has no texture: the texel origin's slot holds its part number) // (the texel origin: the polygon's first corner, so the shader interpolates small numbers and adds it back)
     // a wheel (the rover's): its middle, how it's steered (1: the front axle's own angle, 2: from its place by wheelAngle), where
     p.wheel ? p.wheel.center[0] : 0, p.wheel ? p.wheel.center[1] : 0, p.wheel ? p.wheel.center[2] : 0, p.wheel ? (p.wheel.dx != null ? 2 : p.wheel.steer ? 1 : 0) + (p.wheel.nospin ? 4 : 0) : 0, // (+4: the part is steered but does not roll: the Beetle's knuckle)
     p.wheel && p.wheel.dx != null ? p.wheel.dx : 0, p.wheel ? p.wheel.side || 0 : 0, p.wheel ? p.wheel.halfTrack ?? beetleStance.halfTrack : 0, p.wheel ? p.wheel.L ?? beetleStance.axles[2] - beetleStance.axles[1] : 0,
@@ -233,17 +236,24 @@ function writeVerts(tris, poly, inst, out, off) {
  * group; an instance whose group stands elsewhere leaves it out (its mask) and brings the polygons posed (dynamic).
  */
 export function bakePolys(polys, env) {
+  const job = bakePolysGen(polys, env, Infinity);
+  for (;;) { const r = job.next(); if (r.done) return r.value; }
+}
+/** bakePolys as a job, handing the frame back every `slice` polygons (the Beetle's levels are baked ahead of the deploy, a millisecond or two a frame: beetle-warm.js). */
+export function* bakePolysGen(polys, env, slice = 1200) {
   const cuts = polys.map(trianglesOf), nTri = cuts.reduce((n, t) => n + t.length, 0), nv = nTri * 3, rec = new Float32Array(Math.max(1, Math.ceil(polys.length / Math.floor(ROW / PT))) * ROW * 4);
   const verts = new Float32Array(nv * VERT), groups = new Map(), byGroup = new Map();
   let k = 0, radius = 1;
-  polys.forEach((p, i) => {
+  for (let i = 0; i < polys.length; i++) {
+    if (i && i % slice === 0) yield;
+    const p = polys[i];
     let g = 0;
     const name = p.grp || null; // (a wheel is posed by the shader: its flag and numbers, no group)
     if (name) { if (!groups.has(name) && groups.size < GROUPS) groups.set(name, groups.size + 1); g = groups.get(name) || 0; if (g) { if (!byGroup.has(g)) byGroup.set(g, []); byGroup.get(g).push(i); } }
     writeRecord(p, env, rec, recordAt(i), g);
     k += writeVerts(cuts[i], i, 0, verts, k);
     for (const q of p.pts) radius = Math.max(radius, Math.hypot(q[0], q[1], q[2]));
-  });
+  }
   return { verts, table: rec, nVerts: nv, nPolys: polys.length, tris: nTri, radius, groups, byGroup, polys };
 }
 /** Where a poly record starts in the table's floats. */
@@ -264,11 +274,18 @@ export class ModelStore {
   uid(polys) { let i = this.ids.get(polys); if (!i) { i = this.nextId++; this.ids.set(polys, i); } return i; }
   /** The baked mesh for a label and its polygons (an array of polygons; a survey ship's { tris }; a rock shape { v, f }); `kind` says which. */
   mesh(label, src, kind = 'poly') {
+    const job = this.meshJob(label, src, kind, Infinity);
+    for (;;) { const r = job.next(); if (r.done) return r.value; }
+  }
+  /** mesh() as a job: the baked mesh once it is made, the frame handed back every `slice` polygons on the way (beetle-warm.js). */
+  *meshJob(label, src, kind = 'poly', slice = 1200) {
     let e = this.meshes.get(label);
     if (e && e.src === src) { e.used = this.stamp; return e; }
     const polys = kind === 'ship' ? shipPolys(src) : kind === 'rock' ? rockPolys(src) : src;
     if (!this.env.stationTex) this.env.stationTex = stationTextures();
-    const b = bakePolys(polys, this.env);
+    const b = yield* bakePolysGen(polys, this.env, slice);
+    e = this.meshes.get(label); // (it may have been made, by a frame that wanted it, while this was handed back)
+    if (e && e.src === src) { e.used = this.stamp; return e; }
     b.id = label; b.version = e ? e.version + 1 : 1; b.src = src; b.used = this.stamp; b.kind = kind; b.beetle = !!(src && src.beetle); // (the Trailglass Beetle's polygons: posed by its rig, src/vehicles/trailglass-draw.js)
     this.meshes.set(label, b); this.bakes++;
     if (this.meshes.size > this.cap) {
@@ -404,7 +421,7 @@ export function packInstance(I, out, off) {
     I.dm, I.fineAt, I.gear, I.dark,
     I.pad, I.lights, I.excl, I.amb0 || 0, // (the ambient before the air's: the per-pixel air's)
     I.inside, I.front, I.fade || 0, I.dither || 0, // (the share of a LOD crossfade this instance shows by screen door: +t the Bayer cells under t, -t the rest; a creature coming out of the haze: the share of it that shows, the card blends it; 0: opaque)
-    I.tint[0], I.tint[1], I.tint[2], 0,
+    I.tint[0], I.tint[1], I.tint[2], I.xf || 0, // (the instance's row of the xf table + 1: the Beetle's parts posed by the card; 0: none)
     I.roll || 0, I.steer || 0, (I.air || 0) + (I.near ? 8 : 0), I.sun0 || 0, // (whether the air lights it per pixel, bit 1; the air gives it its ambient, bit 2; the sun before the air's; bit 8: drawn in the cockpit's own depth range, in front of the world)
   ], off);
 }
@@ -412,6 +429,31 @@ export function packInstance(I, out, off) {
 export const instAt = (i) => { const per = Math.floor(ROW / IT); return (Math.floor(i / per) * ROW + (i % per) * IT) * 4; };
 /** The floats an instance table needs for n instances. */
 export const instFloats = (n) => Math.max(1, Math.ceil(n / Math.floor(ROW / IT))) * ROW * 4;
+
+// ───────── the Beetle's moving parts, posed by the card ─────────
+/** ?btxf=0: the Beetle's moving parts posed by the processor and streamed each frame, as they were (the card's own posing is the default; this is for comparing the two). */
+export const BT = { xf: !/[?&]btxf=0\b/.test((typeof location !== 'undefined' && location.search) || '') };
+/** Turn the card's posing of the Beetle's parts on or off (tests, the golden run's comparison). */
+export function setBeetleXf(on) { BT.xf = !!on; }
+const xfTables = new WeakMap();
+/**
+ * The table row of a rig's poses (the vertex shader's F_XF): per part number (1 up) three texels, the rows of its affine map: (m00 m01 m02 tx), (m10 m11 m12 ty), (m20 m21 m22 tz); an unmoved part the identity.
+ * xf: { map (part name -> { m, t }), ids (part name -> number) }. One row of the xf table: ROW texels of four floats.
+ */
+export function xfRow(xf) {
+  let r = xfTables.get(xf.map);
+  if (r) return r;
+  r = new Float32Array(ROW * 4);
+  for (let k = 0; k < xf.ids.size; k++) { const o = k * 12; r[o] = 1; r[o + 5] = 1; r[o + 10] = 1; }
+  for (const [name, A] of xf.map) {
+    const id = xf.ids.get(name);
+    if (!id) continue;
+    const o = (id - 1) * 12;
+    for (let i = 0; i < 3; i++) { r[o + i * 4] = A.m[i * 3]; r[o + i * 4 + 1] = A.m[i * 3 + 1]; r[o + i * 4 + 2] = A.m[i * 3 + 2]; r[o + i * 4 + 3] = A.t[i]; }
+  }
+  xfTables.set(xf.map, r);
+  return r;
+}
 
 // ───────── the moving parts, posed for an instance ─────────
 /**
@@ -421,7 +463,7 @@ export const instFloats = (n) => Math.max(1, Math.ceil(n / Math.floor(ROW / IT))
  */
 export function posedParts(entry, m) {
   if (!entry.groups.size) return { excl: 0, polys: [] };
-  if (m.bt && entry.beetle) return beetlePosed(entry, m);
+  if (m.bt && entry.beetle) return beetlePosed(entry, m, BT.xf);
   const HB = hullOf(m.mesh === 'npc' && m.cls ? m.cls.id : m.mesh);
   let excl = 0;
   const out = [];
@@ -472,17 +514,44 @@ export function posedParts(entry, m) {
   return { excl, polys: out };
 }
 
+const scratch = { verts: new Float32Array(0), table: new Float32Array(0) };
+let skinScratch = new Float32Array(0);
+/** A polygon's record as bakeDynamic writes it, kept by polygon (its colors, flags and texture do not change when it is posed; its normal, its first corner and its wheel's middle do). */
+const restRecords = new WeakMap();
+const tmpRec = new Float32Array(PT * 4);
+function restRecord(p, env) {
+  let r = restRecords.get(p);
+  if (!r) { writeRecord(p, env, tmpRec, 0, 0, true); r = Float32Array.from(tmpRec); restRecords.set(p, r); }
+  return r;
+}
+/** A polygon posed by a rig's map A (null: where it was), written as its record at floats off of rec and its fan's vertices at k of verts, for instance slot; returns the vertex floats written. */
+function writePosed(x, slot, i, env, rec, off, verts, k) {
+  const p = x.p, A = x.A, R0 = restRecord(p, env), n = p.pts.length;
+  rec.set(R0, off);
+  if (A) {
+    const q = applyAffineN(A, p.n || [0, 0, 1]), c0 = p.cull || applyAffine(A, p.pts[0]); // (a cull point of its own stays where it was, as trailglass.js posePoly leaves it)
+    rec[off] = q[0]; rec[off + 1] = q[1]; rec[off + 2] = q[2]; // (the normal)
+    rec[off + 4] = c0[0]; rec[off + 5] = c0[1]; rec[off + 6] = c0[2]; // (the cull point)
+    if (!p.ln) { rec[off + 12] = q[0]; rec[off + 13] = q[1]; rec[off + 14] = q[2]; } // (the light's normal, the polygon's own where it brings none)
+    if (p.wheel) { const w = applyAffine(A, p.wheel.center); rec[off + 36] = w[0]; rec[off + 37] = w[1]; rec[off + 38] = w[2]; }
+  }
+  const px = new Float64Array(n * 3);
+  for (let j = 0; j < n; j++) { const v = p.pts[j]; if (A) { const w = applyAffine(A, v); px[j * 3] = w[0]; px[j * 3 + 1] = w[1]; px[j * 3 + 2] = w[2]; } else { px[j * 3] = v[0]; px[j * 3 + 1] = v[1]; px[j * 3 + 2] = v[2]; } }
+  let o = k;
+  for (let t = 1; t + 1 < n; t++) for (const j of [0, t, t + 1]) { verts[o++] = px[j * 3]; verts[o++] = px[j * 3 + 1]; verts[o++] = px[j * 3 + 2]; verts[o++] = 0; verts[o++] = 0; verts[o++] = i; verts[o++] = slot; }
+  return o - k;
+}
+const posedOk = (p) => !p.vn && !p.uv && !p.uvs && !p.tex; // (the polygons the posing can write without the general path: no texel coordinates or vertex normals of their own)
 /**
  * A dynamic stream of posed polygons: { verts, table, nVerts, nPolys }, each polygon's vertices tagged with its instance's slot. The list's items are
  * { p, slot } (a polygon) or { skin: { entry, state }, slot } (a creature whose body bends, gpu-skin.js: its rest records copied and posed each frame, a
  * block of them at a multiple of a row's polygons). With creatures in it the arrays are kept between frames and grown, not made new (the stream is
  * megabytes), and are views of what was used.
  */
-const scratch = { verts: new Float32Array(0), table: new Float32Array(0) };
-let skinScratch = new Float32Array(0);
 export function bakeDynamic(list, env) {
-  const polys = list.filter((d) => d.p), skins = list.filter((d) => d.skin), per = Math.floor(ROW / PT);
-  const cuts = polys.map((d) => trianglesOf(d.p)), nvP = cuts.reduce((n, t) => n + t.length, 0) * 3;
+  const polys = list.filter((d) => d.p || d.xf), skins = list.filter((d) => d.skin), per = Math.floor(ROW / PT);
+  // (a posed polygon (xf: its rest shape and the map that poses it) is written straight into the stream; one with texels or vertex normals, or any other, the long way)
+  const cuts = polys.map((d) => (d.xf && posedOk(d.xf.p) ? null : trianglesOf(d.xf ? d.xf.p : d.p))), nvP = polys.reduce((n, d, i) => n + (cuts[i] ? cuts[i].length : d.xf.p.pts.length - 2), 0) * 3;
   let nPolys = polys.length;
   const bases = skins.map((d) => { nPolys = Math.ceil(nPolys / per) * per; const b = nPolys; nPolys += d.skin.entry.nPolys; return b; });
   const rows = Math.max(1, Math.ceil(nPolys / per)), nv = nvP + skins.reduce((n, d) => n + d.skin.entry.nVerts, 0);
@@ -494,9 +563,21 @@ export function bakeDynamic(list, env) {
     rec.fill(0, 0, Math.ceil(polys.length / per) * ROW * 4);
   } else { rec = new Float32Array(rows * ROW * 4); verts = new Float32Array(nv * VERT); }
   let k = 0;
-  polys.forEach((d, i) => { writeRecord(d.p, env, rec, recordAt(i), 0); k += writeVerts(cuts[i], i, d.slot, verts, k); });
+  polys.forEach((d, i) => {
+    if (d.xf && !cuts[i]) { k += writePosed(d.xf, d.slot, i, env, rec, recordAt(i), verts, k); return; }
+    const p = d.xf ? posedGeneral(d.xf) : d.p;
+    writeRecord(p, env, rec, recordAt(i), 0, true); k += writeVerts(d.xf ? trianglesOf(p) : cuts[i], i, d.slot, verts, k);
+  });
   skins.forEach((d, i) => { k += writeSkin(d.skin.entry, d.skin.state, d.slot, bases[i], verts, k, rec); });
   return { verts, table: rec, nVerts: nv, nPolys };
+}
+/** A posed polygon made as an object (the general path: trailglass.js posePoly's, the same fields). */
+function posedGeneral(x) {
+  const p = x.p, A = x.A;
+  if (!A) return { ...p, grp: undefined };
+  const q = { ...p, pts: p.pts.map((v) => applyAffine(A, v)), n: applyAffineN(A, p.n), grp: undefined };
+  if (p.wheel) q.wheel = { ...p.wheel, center: applyAffine(A, p.wheel.center) };
+  return q;
 }
 
 // ───────── the scene: what goes in the card's one pass ─────────
@@ -603,7 +684,7 @@ export function planScene(store, o, env) {
   // (the creatures the card poses are instanced like any mesh, after the others: their slots run on from one, the skin table's rows are indexed from it; the processor's posed ones are dynamic)
   const skinned = items.filter((it) => it.skin && !SKIN.gpu), bySk = new Map();
   for (const it of items) { if (it.skin && !SKIN.gpu) continue; const B = it.skin ? bySk : it.I.fade > 0 ? byF : by; if (!B.has(it.entry)) B.set(it.entry, []); B.get(it.entry).push(it); }
-  const draws = [], dyn = [], inst = new Float32Array(instFloats(items.length)), skinList = [];
+  const draws = [], dyn = [], inst = new Float32Array(instFloats(items.length)), skinList = [], xfRows = [];
   let skin0 = -1;
   let slot = 0, polys = 0, box = null;
   const join = (b) => { if (!b) return; box = box ? [Math.min(box[0], b[0]), Math.min(box[1], b[1]), Math.max(box[2], b[2]), Math.max(box[3], b[3])] : b; };
@@ -612,7 +693,12 @@ export function planScene(store, o, env) {
     for (const it of list) {
       const I = it.I, b = it.box !== undefined ? it.box : boxOf(I, entry.radius, view); // (a track chunk's box is its own, conservative: gpu-track.js sphereBox)
       if (!b) continue; // (behind the eye)
-      if (it.m && entry.groups.size) { const P = posedParts(entry, it.m); I.excl = P.excl; for (const p of P.polys) dyn.push({ p, slot }); }
+      if (it.m && entry.groups.size) {
+        const P = posedParts(entry, it.m);
+        I.excl = P.excl;
+        for (const p of P.polys) dyn.push(p.xf ? { xf: p, slot } : { p, slot });
+        if (P.xf) { const r = xfRow(P.xf); let at = xfRows.indexOf(r); if (at < 0) at = xfRows.push(r) - 1; I.xf = at + 1; } // (the Beetle's parts posed by the card: its row of the xf table; the same rig's row is shared by its meshes)
+      }
       packInstance(I, inst, instAt(slot));
       if (it.skin) { I.excl = 0; if (skin0 < 0) skin0 = slot; skinList.push({ entry, state: it.skin.state, slot }); }
       slot++; polys += entry.nPolys; join(b);
@@ -637,7 +723,7 @@ export function planScene(store, o, env) {
     for (const q of skinList) packSkin(q.entry, q.state, data, skinAt(q.slot - skin0));
     skin = { first: skin0, n: skinList.length, data, bytes: data.byteLength };
   }
-  return { view, t: o.t || 0, draws, inst, n: slot, dyn, skin, box, polys, px: (box[2] - box[0] + 1) * (box[3] - box[1] + 1), cpu, cpuStations, on, nRocks, last: (env.beasts && env.beasts.length) || (env.cockpit && env.cockpit.length) ? { beasts: (env.beasts || []).length, cockpit: (env.cockpit || []).length } : null, phases: phasesOf(o.t || 0), track: TS ? { stats: track, parts: TS.parts.size, bytes: TS.bytes, tris: TS.tris, bakes: TS.bakes } : null };
+  return { view, t: o.t || 0, draws, inst, n: slot, dyn, xf: xfRows.length ? xfRows : null, skin, box, polys, px: (box[2] - box[0] + 1) * (box[3] - box[1] + 1), cpu, cpuStations, on, nRocks, last: (env.beasts && env.beasts.length) || (env.cockpit && env.cockpit.length) ? { beasts: (env.beasts || []).length, cockpit: (env.cockpit || []).length } : null, phases: phasesOf(o.t || 0), track: TS ? { stats: track, parts: TS.parts.size, bytes: TS.bytes, tris: TS.tris, bakes: TS.bakes } : null };
 }
 
 /** The clock's phases, worked out in float64 here and handed over small (the card's float32 holds a big t too coarsely for a blink): the sines' angles and the chase lights' moduli. */

@@ -33,7 +33,7 @@ import { posePoly, hiddenBy } from '../vehicles/cockpit.js';
 import { hullPosePoly, jetPuffs } from '../vehicles/boarding.js';
 import { drawSpeedCues } from './speedcues.js';
 import { stationTextures, TEX_M } from './stationtex.js';
-import { groundGrids, CELLS, groundMemo, groundColor, cellTransform } from './ground.js';
+import { groundGrids, CELLS, groundMemo, seaDistance, groundColor, cellTransform } from './ground.js';
 import { C_KMS, dropAltitude } from './craft.js';
 import { tintOf, TINT } from './gpu-overlays.js';
 import { boomRecords } from './gpu-last.js';
@@ -78,6 +78,39 @@ const TAU = Math.PI * 2;
 const since = (t0) => +(performance.now() - t0).toFixed(1);
 // (a companion star's light, by its class: accretion.js COMPANION_C, which a feeding hole's star is drawn in too)
 /** How many times the cells a feeding hole's grid is given when it has a companion star out at the edge of it (the star's edge wants fine cells). */
+
+let skyTab = null;
+/** The sky's per-picture numbers: each column's and row's ray offset (dx, dy, in focal lengths) and each pixel's 1 / ray length, kept while the picture's size and focal length are the same. */
+function skyTable() {
+  if (skyTab && skyTab.W === W && skyTab.H === H && skyTab.F === FOCAL) return skyTab;
+  const dx = new Float64Array(W), dy = new Float64Array(H), il = new Float64Array(W * H);
+  for (let x = 0; x < W; x++) dx[x] = (x + 0.5 - W / 2) / FOCAL;
+  for (let y = 0; y < H; y++) dy[y] = -(y + 0.5 - H / 2) / FOCAL;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) il[y * W + x] = 1 / Math.sqrt(1 + dx[x] * dx[x] + dy[y] * dy[y]);
+  return (skyTab = { W, H, F: FOCAL, dx, dy, il });
+}
+
+/**
+ * The cells of one of detail()'s layers that hold something, round the eye: rows i of the latitude bands, each with its longitude cells j (ascending) that have an item, gathered over
+ * the scan's own square plus DETAIL_KEEP more cells every way (cell(i, j) -> the item or null, the layer's own rule). Kept on the detail cache while the eye is within DETAIL_KEEP cells
+ * of where it was gathered (rows and each row's longitude cell), so a frame's scan walks the cells with items only; gathered again, once the eye has gone that far, from the cells already worked out.
+ */
+export const DETAIL_KEEP = 3;
+export function detailWindow(dc, li, ll, dth, nCell, cell) {
+  const i0 = Math.floor(ll.lat / dth), W0 = (dc.wins ??= [])[li];
+  if (W0 && W0.nCell === nCell && Math.abs(i0 - W0.ic) <= DETAIL_KEEP) {
+    let ok = true;
+    for (let r = i0 - nCell; r <= i0 + nCell && ok; r++) { const row = W0.rows[r - W0.i0]; if (!row || Math.abs(Math.floor(ll.lon / row.dph) - row.jc) > DETAIL_KEEP) ok = false; }
+    if (ok) return W0;
+  }
+  const keep = DETAIL_KEEP, rows = [], iLo = i0 - nCell - keep, iHi = i0 + nCell + keep;
+  for (let i = iLo; i <= iHi; i++) {
+    const lat = (i + 0.5) * dth, dph = dth / Math.max(0.15, Math.cos(lat)), jc = Math.floor(ll.lon / dph), m = Math.ceil(nCell * dth / dph) + 1, js = [], its = [];
+    for (let j = jc - m - keep; j <= jc + m + keep; j++) { const it = cell(i, j); if (it) { js.push(j); its.push(it); } }
+    rows.push({ i, dph, jc, js, its, start: (jlo) => { let a = 0, b = js.length; while (a < b) { const mid = (a + b) >> 1; if (js[mid] < jlo) a = mid + 1; else b = mid; } return a; } });
+  }
+  return (dc.wins[li] = { nCell, ic: i0, i0: iLo, rows });
+}
 const CELLS_COMP = 2.6;
 const exCache = new WeakMap(), castCache = new WeakMap(), castVehicle = new Map();
 /** A model's triangles (its own frame, m), to cast its shadow: { length, size (its reach, m) } as an array of [a, b, c]. */
@@ -100,6 +133,10 @@ function castTris(m) {
   let size = 5;
   for (const tr of t) for (const p of tr) size = Math.max(size, Math.hypot(p[0], p[1], p[2]));
   t.size = size;
+  // (the corners once each: shadowCasts works a corner out once, not once for every triangle that has it)
+  const at = new Map(), vs = [], ti = new Uint32Array(t.length * 3);
+  t.forEach((tr, i) => tr.forEach((p, k) => { const key = `${p[0]},${p[1]},${p[2]}`; let j = at.get(key); if (j === undefined) { j = vs.length / 3; at.set(key, j); vs.push(p[0], p[1], p[2]); } ti[i * 3 + k] = j; }));
+  t.vi = Float64Array.from(vs); t.ti = ti;
   castCache.set(mesh, t);
   return t;
 }
@@ -511,17 +548,27 @@ export class SpaceRenderer {
     const f = cam.f, r = cam.r, u = cam.u;
     if (air && air.k > 0.02) {
       const { up, L, c, k, fs } = air; // (fs: its dust, the glow it scatters forward round the star: scatter.js)
-      for (let y = 0; y < H; y++) {
-        const dy = -(y + 0.5 - H / 2) / FOCAL;
-        for (let x = 0; x < W; x++) {
-          const dx = (x + 0.5 - W / 2) / FOCAL;
-          const d0 = f[0] + r[0] * dx + u[0] * dy, d1 = f[1] + r[1] * dx + u[1] * dy, d2 = f[2] + r[2] * dx + u[2] * dy, il = 1 / Math.sqrt(1 + dx * dx + dy * dy);
-          const h = 1 - Math.max(0, (d0 * up[0] + d1 * up[1] + d2 * up[2]) * il), sc = (d0 * L[0] + d1 * L[1] + d2 * L[2]) * il, s = Math.max(0, sc);
-          const s2 = s * s, s4 = s2 * s2, kk = k * (0.4 + 0.6 * h * h) + k * s4 * s4 * s4 * 0.8 + (fs > 0 ? k * aureoleK(fs, sc) : 0);
+      // (a pixel's direction is f + r dx + u dy, so its dots with the up and star directions are linear in dx and dy: worked out from the row's and the column's own, with the 1/length of each pixel's ray kept per picture size)
+      // (a view that has not moved since the last frame (parked, the star where it was): the same sky, copied from the last one's, not worked out again)
+      const KV = this.skyKey || (this.skyKey = new Float64Array(24)), kv = [f[0], f[1], f[2], r[0], r[1], r[2], u[0], u[1], u[2], up[0], up[1], up[2], L[0], L[1], L[2], k, c[0], c[1], c[2], fs, W, H, FOCAL, 0];
+      let same = !!this.skyKept && this.skyKept.length === col.length;
+      for (let i = 0; i < 24 && same; i++) if (Math.abs(kv[i] - KV[i]) > 1e-7) same = false;
+      if (same) col.set(this.skyKept);
+      else {
+      const T = skyTable(), fu = f[0] * up[0] + f[1] * up[1] + f[2] * up[2], ru = r[0] * up[0] + r[1] * up[1] + r[2] * up[2], uu = u[0] * up[0] + u[1] * up[1] + u[2] * up[2];
+      const fL = f[0] * L[0] + f[1] * L[1] + f[2] * L[2], rL = r[0] * L[0] + r[1] * L[1] + r[2] * L[2], uL = u[0] * L[0] + u[1] * L[1] + u[2] * L[2], k08 = k * 0.8;
+      const c0 = c[0], c1 = c[1], c2 = c[2], w = W, hh = H, dxT = T.dx, dyT = T.dy, ilT = T.il; // (the picture's size and the tables in locals: module variables are read again each time round)
+      for (let y = 0; y < hh; y++) {
+        const dy = dyT[y], a0 = fu + uu * dy, b0 = fL + uL * dy, row = y * w;
+        for (let x = 0; x < w; x++) {
+          const dx = dxT[x], il = ilT[row + x], zu = (a0 + ru * dx) * il, sc = (b0 + rL * dx) * il, h = 1 - (zu > 0 ? zu : 0), s = sc > 0 ? sc : 0;
+          const s2 = s * s, s4 = s2 * s2, kk = k * (0.4 + 0.6 * h * h) + k08 * s4 * s4 * s2 * s2 + (fs > 0 ? k * aureoleK(fs, sc) : 0); // (s^12: s4 * s4 * s4 as it was)
           // (pack's own sums, without an array a pixel)
-          const r0 = (3 + c[0] * kk) | 0, g0 = (4 + c[1] * kk) | 0, b0 = (9 + c[2] * kk) | 0;
-          col[y * W + x] = (255 << 24) | ((b0 < 0 ? 0 : b0 > 255 ? 255 : b0) << 16) | ((g0 < 0 ? 0 : g0 > 255 ? 255 : g0) << 8) | (r0 < 0 ? 0 : r0 > 255 ? 255 : r0);
+          const r0 = (3 + c0 * kk) | 0, g0 = (4 + c1 * kk) | 0, b0c = (9 + c2 * kk) | 0;
+          col[row + x] = (255 << 24) | ((b0c < 0 ? 0 : b0c > 255 ? 255 : b0c) << 16) | ((g0 < 0 ? 0 : g0 > 255 ? 255 : g0) << 8) | (r0 < 0 ? 0 : r0 > 255 ? 255 : r0);
         }
+      }
+      KV.set(kv); (this.skyKept && this.skyKept.length === col.length ? this.skyKept : (this.skyKept = new col.constructor(col.length))).set(col);
       }
     } else col.fill(pack([2, 3, 8]));
     const sk = o.sky ? skyPoints(o.sky, o.scene.sys.id) : null;
@@ -632,6 +679,8 @@ export class SpaceRenderer {
    * the processor's blackHole and jets draw it.
    */
   holeOnCard() { return false; }
+  /** The Trailglass Beetle made ready ahead of its deploy (beetle-warm.js): nothing to make here (the processor draws the hand-coded one's polygons as they come). */
+  warmBeetle() { return true; }
   /** The stations, models and rocks on the graphics card in one pass (render-post.js): false here, and where the card isn't chosen or can't draw them: the caller draws them. */
   sceneOnCard() { return false; }
   propsOnCard() { return false; }
@@ -1813,6 +1862,7 @@ export class SpaceRenderer {
         body, eyeB, fB, rB, uB, Lb, mt: this.o.scene.mt ?? o.t ?? 0, tex, atmo, hazeC, hor, air, vel, ax,
         skyC: skyColor(body), skyA: atmo ? (L0 && L0.skyK != null ? L0.skyK : atmo) : 0, airD: atmo ? airDepth(body) : 100,
         lamps, limb: pal.limb, rimC: atmo ? rimColor(body) : null, cloudOff: ((body.spin * 0.35) / TAU) * TEX_W, CC: tex.cloudC || CLOUD_C, seed: body.seed % 977, seaK: seaKOf(body),
+        seaD: !uni && grids.length > 0 ? seaDistance(body, grids, eyeB, near.alt) : 0, // (how far the nearest sea is (km): the card's wind sea is worked out less often for far water, gpu-sea-draw.js)
       };
       // (a world with clouds and air and no sea: the card's cloud volume alone, gpu-cloud3d.js; nothing to draw here)
       if (!body.seas) this.cloudsOnCard(R, sf, o);
@@ -1865,7 +1915,7 @@ export class SpaceRenderer {
     if (life) layers.push(['plant', 7, 170, 0.6], ['herd', 110, 520, 0.22]);
     const rockGrain = grainRock(type);
     const bodyKey = `${(this.o && this.o.scene && this.o.scene.sys.id) || ''}:${body.id}`;
-    if (!this.detailCache || this.detailCache.body !== bodyKey) this.detailCache = { body: bodyKey, cells: new Map() };
+    if (!this.detailCache || this.detailCache.body !== bodyKey) this.detailCache = { body: bodyKey, cells: new Map(), wins: [] };
     const cache = this.detailCache.cells, seed = body.seed || 1;
     const face = (pts, c) => { const nn = v3.norm(v3.cross(v3.sub(pts[1], pts[0]), v3.sub(pts[2], pts[0]))); const lam = Math.abs(v3.dot(nn, Lb)); R.poly(pts, null, { color: pack(mul(c, 0.12 + 0.95 * lam)) }); };
     let drawn = 0;
@@ -1876,27 +1926,35 @@ export class SpaceRenderer {
       const dth = cellM / 1000 / R0, nCell = Math.ceil(reach / cellM);
       if (alt * 1000 > reach * 1.4) return; // too high up to see these
       const i0 = Math.floor(ll.lat / dth);
-      for (let i = i0 - nCell; i <= i0 + nCell; i++) {
-        const lat = (i + 0.5) * dth, dph = dth / Math.max(0.15, Math.cos(lat)), j0 = Math.floor(ll.lon / dph), m = Math.ceil(nCell * dth / dph) + 1;
-        for (let j = j0 - m; j <= j0 + m; j++) {
-          const key = `${li}:${i}:${j}`;
-          let it = cache.get(key);
-          if (it === undefined) {
-            it = null;
-            if (hash(i, j, seed + li * 977) < dens) {
-              const la = (i + hash(i, j, seed + 11)) * dth, lo = (j + hash(i, j, seed + 12)) * dph, nn = atLatLon(body, la, lo);
-              if (wet(nn)) { cache.set(key, null); continue; } // nothing stands in the sea
-              if (cityFlats.some((fl) => Math.acos(Math.min(1, v3.dot(nn, fl.n))) * R0 < fl.r)) { cache.set(key, null); continue; } // nor in a city (its streets and blocks)
-              const G = v3.mul(nn, R0 + relief(body, nn));
-              const east = v3.norm(v3.cross(body.basis[2], nn)), north = v3.cross(nn, east);
-              it = { G, nn, east, north, h1: hash(i, j, seed + 13), h2: hash(i, j, seed + 14), h3: hash(i, j, seed + 15) };
-            }
-            cache.set(key, it);
-            if (cache.size > 12000) cache.delete(cache.keys().next().value);
+      // (the cells of the layer's window that hold something, kept while the eye stays within a few cells of where they were gathered: a frame then walks only those, not a string key a cell of the whole square)
+      const win = detailWindow(this.detailCache, li, ll, dth, nCell, (i, j) => {
+        const key = `${li}:${i}:${j}`;
+        let it = cache.get(key);
+        if (it === undefined) {
+          it = null;
+          if (hash(i, j, seed + li * 977) < dens) {
+            const la = (i + hash(i, j, seed + 11)) * dth, lo = (j + hash(i, j, seed + 12)) * (dth / Math.max(0.15, Math.cos((i + 0.5) * dth))), nn = atLatLon(body, la, lo);
+            if (wet(nn)) { cache.set(key, null); return null; } // nothing stands in the sea
+            if (cityFlats.some((fl) => Math.acos(Math.min(1, v3.dot(nn, fl.n))) * R0 < fl.r)) { cache.set(key, null); return null; } // nor in a city (its streets and blocks)
+            const G = v3.mul(nn, R0 + relief(body, nn));
+            const east = v3.norm(v3.cross(body.basis[2], nn)), north = v3.cross(nn, east);
+            it = { G, nn, east, north, h1: hash(i, j, seed + 13), h2: hash(i, j, seed + 14), h3: hash(i, j, seed + 15) };
           }
-          if (!it) continue;
+          cache.set(key, it);
+          if (cache.size > 12000) cache.delete(cache.keys().next().value);
+        }
+        return it;
+      });
+      for (let i = i0 - nCell; i <= i0 + nCell; i++) {
+        const row = win.rows[i - win.i0], dph = row.dph, j0 = Math.floor(ll.lon / dph), m = Math.ceil(nCell * dth / dph) + 1, jlo = j0 - m, jhi = j0 + m;
+        for (let q = row.start(jlo); q < row.js.length; q++) {
+          const j = row.js[q];
+          if (j > jhi) break;
+          const it = row.its[q];
           const rel = v3.mul(v3.sub(it.G, eyeB), 1000), dist = v3.len(rel);
           if (dist > reach) continue;
+          // (drawn by the processor, a thing under half a pixel across would put nothing in the picture (its triangles cover no pixel's middle): left out, which is most of a small picture's tufts and stones)
+          if (!sink && kind !== 'herd' && FOCAL * (kind === 'plant' ? (it.h2 > 0.8 ? 3 + it.h1 * 5 : 0.5 + it.h1 * 1.6) : kind === 'boulder' ? 2 * (2 + it.h1 * it.h1 * 9) : 2 * (0.2 + it.h1 * 0.6)) < dist * 0.45) continue;
           const at = (a, b, c) => v3.add(rel, v3.add(v3.add(v3.mul(it.east, a), v3.mul(it.north, b)), v3.mul(it.nn, c)));
           drawn++;
           if (kind === 'boulder' || kind === 'stone') {
@@ -2323,18 +2381,25 @@ export class SpaceRenderer {
       const G = v3.add(gu.body.c, v3.mul(n, gu.body.R + gu.h));
       const k = clamp01(1 - altM / (size * 14 + 60)) * clamp01((cosL - 0.08) * 4);
       if (k < 0.03) continue;
-      // each vertex, from the ship's frame to the ground (km), then to the screen
-      const proj = (v) => {
-        const P = v3.add(m.p, v3.mul(v3.add(v3.add(v3.mul(m.f, v[0]), v3.mul(m.r, v[1])), v3.mul(m.u, v[2])), 0.001));
-        const t = v3.dot(v3.sub(P, G), n) / cosL, S = v3.sub(P, v3.mul(L, t));
-        const dx = (S[0] - cam.p[0]) * 1000, dy = (S[1] - cam.p[1]) * 1000, dz = (S[2] - cam.p[2]) * 1000, z = dx * f[0] + dy * f[1] + dz * f[2];
+      // each vertex, from the ship's frame to the ground (km), then to the screen (the same sums as v3's, written out: no array a step)
+      const mp = m.p, mf = m.f, mr = m.r, mu = m.u, cpp = cam.p, nx = n[0], ny = n[1], nz = n[2], Lx = L[0], Ly = L[1], Lz = L[2], gx = G[0], gy = G[1], gz = G[2], iL = 1 / cosL;
+      const proj = (v0, v1, v2) => {
+        const Px = mp[0] + (mf[0] * v0 + mr[0] * v1 + mu[0] * v2) * 0.001, Py = mp[1] + (mf[1] * v0 + mr[1] * v1 + mu[1] * v2) * 0.001, Pz = mp[2] + (mf[2] * v0 + mr[2] * v1 + mu[2] * v2) * 0.001;
+        const t = ((Px - gx) * nx + (Py - gy) * ny + (Pz - gz) * nz) * iL;
+        const dx = (Px - Lx * t - cpp[0]) * 1000, dy = (Py - Ly * t - cpp[1]) * 1000, dz = (Pz - Lz * t - cpp[2]) * 1000, z = dx * f[0] + dy * f[1] + dz * f[2];
         if (z < 0.5) return null;
         return [W / 2 + (FOCAL * (dx * r[0] + dy * r[1] + dz * r[2])) / z, H / 2 - (FOCAL * (dx * u[0] + dy * u[1] + dz * u[2])) / z, 1 / z];
       };
       const cast = [];
-      for (const tr of tris) {
-        const a = proj(tr[0]), b = proj(tr[1]), c = proj(tr[2]);
-        if (a && b && c) cast.push([a, b, c]);
+      if (tris.vi) {
+        const vi = tris.vi, ti = tris.ti, pv = new Array(vi.length / 3).fill(undefined);
+        const get = (j) => { let q = pv[j]; if (q === undefined) q = pv[j] = proj(vi[j * 3], vi[j * 3 + 1], vi[j * 3 + 2]); return q; };
+        for (let i = 0; i < ti.length; i += 3) { const a = get(ti[i]), b = get(ti[i + 1]), c = get(ti[i + 2]); if (a && b && c) cast.push([a, b, c]); }
+      } else {
+        for (const tr of tris) {
+          const a = proj(tr[0][0], tr[0][1], tr[0][2]), b = proj(tr[1][0], tr[1][1], tr[1][2]), c = proj(tr[2][0], tr[2][1], tr[2][2]);
+          if (a && b && c) cast.push([a, b, c]);
+        }
       }
       out.push({ tris: cast, k });
     }

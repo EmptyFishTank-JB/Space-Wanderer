@@ -63,6 +63,7 @@ uniform int uDyn;          // 1: the instance is the vertex's own (aInst), the p
 uniform sampler2D uCorner; // a skinned mesh's corners (gpu-skin.js): 4 texels each: the rest point and its bone; three morph deltas, each with its channel + 1 (0: none)
 uniform sampler2D uSkin;   // the skinned creatures' blocks: SKT texels each (the bones' matrices, the morph weights, the glow's brightness)
 uniform int uSkin0;        // the instance the first block is of
+uniform sampler2D uXf;     // the Beetle's moving parts' poses: a row an instance (i10.w: its row + 1), three texels a part (the rows of its affine map: m00 m01 m02 tx, m10 m11 m12 ty, m20 m21 m22 tz)
 
 flat out vec4 vCol;        // the polygon's flat color (0..255)
 flat out vec4 vTex;        // the atlas entry (-1: none), the shade, the level's number
@@ -144,6 +145,16 @@ void main() {
     pos = c0 + rot(rot(pos - c0, vec3(0.0, 1.0, 0.0), roll), vec3(0.0, 0.0, 1.0), steerK);
     n = rot(rot(n, vec3(0.0, 1.0, 0.0), roll), vec3(0.0, 0.0, 1.0), steerK);
     cullP = c0 + rot(rot(cullP - c0, vec3(0.0, 1.0, 0.0), roll), vec3(0.0, 0.0, 1.0), steerK);
+  }
+  // a part of the Beetle (a suspension arm, a damper, a door): posed by its map from the instance's row (rest where the row is not given); after the wheel's own turning above, which is about the wheel's rest middle
+  int xfRow = int(i10.w + 0.5) - 1;
+  if (has(fl, F_XF) && xfRow >= 0) {
+    int part = int(p8.z + 0.5) - 1;
+    vec4 x0 = texelFetch(uXf, ivec2(part * 3, xfRow), 0), x1 = texelFetch(uXf, ivec2(part * 3 + 1, xfRow), 0), x2 = texelFetch(uXf, ivec2(part * 3 + 2, xfRow), 0);
+    pos = vec3(dot(x0.xyz, pos) + x0.w, dot(x1.xyz, pos) + x1.w, dot(x2.xyz, pos) + x2.w);
+    cullP = vec3(dot(x0.xyz, cullP) + x0.w, dot(x1.xyz, cullP) + x1.w, dot(x2.xyz, cullP) + x2.w);
+    n = vec3(dot(x0.xyz, n), dot(x1.xyz, n), dot(x2.xyz, n));
+    ln = vec3(dot(x0.xyz, ln), dot(x1.xyz, ln), dot(x2.xyz, ln));
   }
   // the point, spun if it's a rotor's (about its own axis, by the clock)
   if (has(fl, F_SPIN)) {

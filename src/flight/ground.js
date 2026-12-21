@@ -172,6 +172,25 @@ export function groundMemo(body, g, nearAlt) {
   return M;
 }
 
+/**
+ * How far the nearest sea is from the eye (km), by the rings' own vertices: the distance to the nearest sea vertex of any ring less that ring's cell (the vertex stands for its cell), 0 at the least; Infinity where no
+ * ring holds any. A ring runs out to the horizon and past it, so the ground's mesh is what stands between the eye and any water in sight. The card's wind sea reads it (render-post.js seaOnCard): its waves
+ * are under a pixel at some kilometers, so far water is not worked out each frame (gpu-sea-draw.js sendWind). Each ring's sea vertices are listed once (its memo's sea bits are the same each frame). eyeB: the eye in the body's frame (km).
+ */
+export function seaDistance(body, grids, eyeB, nearAlt) {
+  if (!body.seas) return Infinity;
+  let best = Infinity;
+  for (const g of grids) {
+    const M = groundMemo(body, g, nearAlt);
+    if (!M.wetIdx) { const w = []; for (let i = 0; i < M.sea.length; i++) if (M.sea[i]) w.push(i); M.wetIdx = Int32Array.from(w); }
+    const P = g.pos, w = M.wetIdx;
+    let d2 = Infinity;
+    for (let q = 0; q < w.length; q++) { const i = w[q] * 3, dx = P[i] - eyeB[0], dy = P[i + 1] - eyeB[1], dz = P[i + 2] - eyeB[2], d = dx * dx + dy * dy + dz * dz; if (d < d2) d2 = d; }
+    if (d2 < Infinity) best = Math.min(best, Math.max(0, Math.sqrt(d2) - g.g));
+  }
+  return best;
+}
+
 /** The color of a grid's vertex i (memoed in M.cols): the map's color varied on the ground's own scales; a shore's sand, a water world's coral rock, a river's blue. tex: the world's texture. */
 export function groundColor(body, tex, g, M, nearAlt, i) {
   const cols = M.cols, sea = M.sea, river = M.river, n = g.n, ocean = body.b.type === 'water_world', [e1, e2, ax] = body.basis;

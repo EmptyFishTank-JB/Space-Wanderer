@@ -92,6 +92,7 @@ import { newRoverScreens, drawRoverScreens } from '../flight/roverscreens.js';
 import { roverWalkOps } from './pilot-rover-walk.js';
 import { beetleOn } from '../vehicles/trailglass-draw.js';
 import { loadBeetle } from '../vehicles/trailglass.js';
+import { feedEvery, feedCost } from '../flight/rover-feed.js';
 import { drawHudAny } from '../flight/hudstyles/index.js';
 import { coordsAt, latLonOf, fmtLatLon, dirOf } from '../flight/geo.js';
 import { newMarks, placeMark, removeMark, markNear, marksOn, markById, markPos, markText, markable, surfaceTo, arrivedAt, headingTo, placesOn, parseLatLon, fmtGround, greatCircle, wpNum, MAX_MARKS } from '../flight/waypoint.js';
@@ -2658,6 +2659,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (jt && !jt.dir) { const st = neighbors(session.seed, sc.sys.pos, jumpRange() + 2, data.space).find((x) => x.id === jt.id); if (st) jt.dir = sysDir(sc.sys, jumpDir(sc.sys.pos, st.pos)); }
     advance(sc, session.mt0 + session.t);
     { const c0 = (flying && session[flying]) || session.ship; if (c0) prepTick(sc, W(c0).p, dt, { targetId: session.target }); } // (worlds' ground and maps made ready in slices as they're approached: world-prep.js)
+    if (!session.rover && (survey() || shipType().roverAt) && (session.ship.mode === 'glide' || session.ship.mode === 'landed')) renderer.warmBeetle(2); // (the Beetle made ready in slices while the ship comes down and sits landed, so its deploy is not one long frame: beetle-warm.js)
     // the weather clock (giantflow.js): a giant's clouds run up to 1200 times faster than life seen from afar and at
     // life's own pace low over them, by how high you are over the nearest giant; what they've gained on the mission's
     // time is kept with the flight (and saved), and the scene carries it for the renderer
@@ -4022,7 +4024,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   function roverScreens(c) {
     const S = session.roverScreens || (session.roverScreens = newRoverScreens());
     let rear = null;
-    try { if (rearCamera && rearCamera.canvas) { const cv = rearCamera.canvas, x = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height); rear = { w: x.width, h: x.height, data: x.data }; } } catch (e) { rear = null; }
+    // (the aft camera's picture is read once each time it is drawn (every 0.1 s), not every frame: it is the same picture in between)
+    try { if (rearCamera && rearCamera.canvas) { const fd = rearCamera.read; if (fd && fd.time === rearCamera.time) rear = fd.rear; else { const cv = rearCamera.canvas, x = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height); rear = { w: x.width, h: x.height, data: x.data }; rearCamera.read = { time: rearCamera.time, rear }; } } } catch (e) { rear = null; }
     drawRoverScreens(S, { speed: (c.speedRover || 0) * 1000, top: (c.spec.vmax || 0.025) * 1000, hull: c.hull ?? 1, pips: c.pips, steer: c.wheelSteer || 0, travel: c.wheelTravel, scan: waveScan(c), lift: roverLift(c), rear, t: session.t });
     return S;
   }
@@ -6118,13 +6121,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       rearCamera = { canvas, ctx: canvas.getContext('2d'), renderer: new SpaceRenderer() };
     }
     const feed = rearCamera;
-    if (feed.rover !== rover || feed.time > session.t || session.t - feed.time >= .1) {
+    // (redrawn every 0.1 s, less often where it is slow: rover-feed.js)
+    if (feed.rover !== rover || feed.time > session.t || session.t - feed.time >= feedEvery(feed.cost)) {
+      const t0 = performance.now();
       const w = W(rover), [x, , z] = ROVER_REAR_LENS;
       const p = v3.add(w.p, v3.add(v3.mul(w.f, x / 1000), v3.mul(w.u, z / 1000)));
       const cam = { p, ...ortho(v3.add(v3.mul(w.f, -1), v3.mul(w.u, -.15)), w.u) };
       feed.renderer.render(feed.ctx, { ...renderOpts(rover, cam, models(rover, p)), orbits: false }, scale);
       feed.rover = rover;
       feed.time = session.t;
+      feed.cost = feedCost(feed.cost, performance.now() - t0);
     }
     return feed.canvas;
   }
@@ -6923,7 +6929,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     sound, targetAhead: () => targetAhead(), spawnPirates: (n = 1) => spawnPirates(n), fire: (on) => { mouseDown = on; }, interdict: () => startInterdiction(),
     goSite: (m, from = 'concourse') => goSite(m, from), siteRun,
     /** For tests and the screenshots: the rover out (the lift sets it down), what is flown now and the view, the seat left and taken again. */
-    dev: { roverWalk, boardRover: (s) => boardRover(s), frameOn: () => gpuFrameOn(), beetleOn: () => beetleOn(), roverBt: () => { const c = session.rover; return c && c.btState; }, get flying() { return flying; }, set flying(v) { flying = v; }, setView: (k, v) => { session.views[k] = v; } },
+    dev: { roverWalk, boardRover: (s) => boardRover(s), frameOn: () => gpuFrameOn(), stats: () => renderer.stats, /* (the last frame's numbers: tools/golden-run.mjs --inspect) */ beetleOn: () => beetleOn(), roverBt: () => { const c = session.rover; return c && c.btState; }, get flying() { return flying; }, set flying(v) { flying = v; }, setView: (k, v) => { session.views[k] = v; } },
     /** For tests and the tester: fly a craft by hand. */
     keys, stick,
     /** For tests and the tester: the free camera (its state, or null), in and out. */

@@ -2,7 +2,7 @@
 // (the exports' own three, with the LOD rule's dithered crossfade between them: src/models/hdm.js lodPlan), its glass drawn apart and dithered (the card's glass is solid:
 // a screen door shows the cabin through it, and none at all with the eye inside), its cabin only from inside or close by, its rear kit and roof kit, and the rig's posed
 // polygons for what is away from rest. Pure: no DOM.
-import { beetleModel, beetlePolys, rigOf, posePoly, restState, readoutTiles, BEETLE } from './trailglass.js';
+import { beetleModel, beetlePolys, rigOf, restState, readoutTiles, BEETLE } from './trailglass.js';
 import { lodPlan } from '../models/hdm.js';
 
 /** Whether the Beetle model replaces the hand-coded rover: on unless the page asks ?beetle=classic (or the module has not loaded: the hand-coded one is drawn till it has). */
@@ -117,8 +117,16 @@ export function rigFor(bt) {
   return rig;
 }
 
-/** The posed parts of a mesh entry for a rover model: { excl: the groups left out of its static draw (bits), polys: the posed polygons in their place }. */
-export function beetlePosed(entry, m) {
+/**
+ * The posed parts of a mesh entry for a rover model. On the card (gpuXf, the default): { excl: 0, polys: [], xf: { map (part name -> the affine that poses it), ids (part name -> its number on the polygons) } }: every
+ * polygon stays in the static draw and the vertex shader poses it by its part's row of the instance's table (gpu-models.js F_XF): no polygon is made, baked or sent when a wheel's travel moves.
+ * Otherwise (?btxf=0): { excl: the groups left out of its static draw (bits), polys: the posed polygons in their place, each { xf: true, p (the rest polygon), A (the map that poses it, or null) } }.
+ */
+export function beetlePosed(entry, m, gpuXf = true) {
+  if (gpuXf) {
+    const rig = rigFor(m.bt);
+    return rig.groups.size || rig.map.size ? { excl: 0, polys: [], xf: { map: rig.map, ids: beetleModel().partIds } } : NONE;
+  }
   // (kept while the rig's state has not moved, so the card's copy of the posed polygons is not made and sent again: gpu-models-draw.js)
   const key = `${m.bt.stamp}:${m.bt.st ? 1 : 0}`;
   if (entry.btPosed && entry.btPosed.key === key && entry.btPosed.st === m.bt.st) return entry.btPosed.val;
@@ -128,9 +136,11 @@ export function beetlePosed(entry, m) {
     const id = entry.groups.get(name);
     if (!id) continue;
     excl |= 1 << (id - 1);
-    for (const i of entry.byGroup.get(id) || []) { const p = entry.polys[i], q = posePoly(p, rig); out.push(q || { ...p, grp: undefined }); }
+    // (each polygon as its rest shape and the map that poses it: gpu-models.js bakeDynamic poses the corners as it writes them, no polygon made a frame)
+    for (const i of entry.byGroup.get(id) || []) { const p = entry.polys[i]; out.push({ xf: true, p, A: rig.map.get(p.part) || null }); }
   }
   const val = { excl, polys: out };
   entry.btPosed = { key, st: m.bt.st, val };
   return val;
 }
+const NONE = { excl: 0, polys: [] };

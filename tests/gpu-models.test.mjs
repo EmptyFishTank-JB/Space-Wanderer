@@ -442,7 +442,7 @@ test('the shaders: GLSL ES 3.00, balanced, the samplers the draw code binds, a f
     for (const [o, c] of [['(', ')'], ['{', '}'], ['[', ']']]) assert.equal(src.split(o).length, src.split(c).length, `${name}: ${o}${c} balanced`);
   }
   for (const name of Object.keys(SAMPLERS)) assert.ok(MODELS_VS.includes(`uniform sampler2D ${name};`) || MODELS_FS.includes(`uniform sampler2D ${name};`), name);
-  assert.deepEqual(Object.values(SAMPLERS).sort(), [0, 1, 2, 3, 4, 5, 6]); // (5 and 6: the posed creatures' corner table and skin blocks, gpu-skin.js)
+  assert.deepEqual(Object.values(SAMPLERS).sort(), [0, 1, 2, 3, 4, 5, 6, 7]); // (5 and 6: the posed creatures' corner table and skin blocks, gpu-skin.js; 7: the Beetle's parts' poses, F_XF: docs/perf/rover-drive/)
   assert.match(MODELS_VS, /flat out vec4 vCol;/); assert.match(MODELS_FS, /layout\(location = 1\) out vec4 oZ;/);
   assert.match(MODELS_VS, /gl_Position = vec4\(v\.x \* 2\.0 \* uView\.z \/ uView\.x, -v\.y \* 2\.0 \* uView\.z \/ uView\.y, v\.z - 2\.0 \* NEAR, v\.z\);/);
   // the draw code declares every uniform it sets

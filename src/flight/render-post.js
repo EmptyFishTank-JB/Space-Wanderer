@@ -31,6 +31,7 @@ import { planScene, worthSending as sceneWorth, ModelStore, MODE } from './gpu-m
 import { gpuLast } from './gpu-last-draw.js';
 import { PointList, herdBeasts, cockpitSet, cockpitInstances, RecCtx, cabOps, lastOn } from './gpu-last.js';
 import { gpuModels } from './gpu-models-draw.js';
+import { warmBeetle } from './beetle-warm.js';
 import { shipModel } from '../render/hull3d.js';
 import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
 import { bastionMesh } from './bastion.js';
@@ -590,7 +591,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     pass.setup(R, { ...f, gpu: true }); // (this frame's numbers only: none of the processor's grids is worked out)
     const P = canDrawSea(pass.F, f, view);
     if (!P.ok) { this.stats.gpuSea = { ok: false, reason: P.reason }; return false; }
-    const t0 = performance.now(), ok = G.drawSea(R, { F: pass.F, P, view }, o);
+    const t0 = performance.now(), ok = G.drawSea(R, { F: pass.F, P, view, seaD: f.seaD ?? 0 }, o);
     this.stats.gpuSea = { ok, reason: ok ? '' : `the card failed: ${G.error || '?'}`, ms: +(performance.now() - t0).toFixed(2), ...(G.last || {}), levels: P.plan.levels, quads: P.plan.quads, issued: P.plan.issued, patches: P.anchors.length, px: R.w * R.h };
     // (a ship's shadow on the water takes only the share the water's own sunlight makes: the processor's per-pixel share is not on the card; the open sea's usual one stands for it)
     if (ok) this.seaSun = this.seaShare(R);
@@ -1039,6 +1040,8 @@ export class GraphicsRenderer extends SpaceRenderer {
     else this.cpuSync('hole'); // (the card failed: the frame back, the processor draws the hole)
     return ok;
   }
+  /** The Trailglass Beetle made ready ahead of its deploy (beetle-warm.js), a millisecond or two of this frame: its polygons, its baked meshes and their card copies. True once all is ready. */
+  warmBeetle(ms) { return warmBeetle(() => gpuModels(), ms); }
   /**
    * The stations, the ships and the rest of the models and the ring's rocks on the graphics card (gpu-models.js), where
    * the RENDERER is GPU and the card can run them: all of them in ONE pass over one box of the picture (the card's frame

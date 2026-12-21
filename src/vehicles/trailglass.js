@@ -43,6 +43,9 @@ export function decode(M, b64) {
   for (const L of M.levels) levels[L.name] = { ...L, pos: view(Int32Array, L.sections.pos), stream: view(Uint32Array, L.sections.faces) };
   const model = { manifest: M, levels, layout: M.layout, materials: M.materials, scale: M.scale, cabin: { ...M.cabin, free: view(Uint8Array, M.cabin.free) } };
   model.partByName = new Map(levels.near.parts.concat(levels.inside.parts).map((p) => [p.name, p]));
+  // (each moving part a number, 1 up, the same on every level: the card poses the polygons of a part by the map the rig gives it, a row of the instance's table: gpu-models.js F_XF)
+  model.partIds = new Map();
+  for (const L of Object.values(levels)) for (const part of L.parts) if (groupOf(part.name) && !model.partIds.has(part.name)) model.partIds.set(part.name, model.partIds.size + 1);
   model.origins = {};
   for (const L of Object.values(levels)) for (const p of L.parts) if (p.origin && !model.origins[p.name]) model.origins[p.name] = p.origin;
   return model;
@@ -74,6 +77,11 @@ function wheelOf(model, part) {
  * 'bt:...'), part, wheel, two + noCull (a sheet, lit from whichever side the eye is on) }.
  */
 export function beetlePolys(opts) {
+  const job = beetlePolysGen(opts);
+  for (;;) { const r = job.next(); if (r.done) return r.value; }
+}
+/** beetlePolys as a job: the same polygons, handing the frame back every `slice` polygons (beetle-warm.js makes the levels ready ahead of the deploy, a millisecond or two a frame). Returns the polygons, or null where the model is not loaded. */
+export function* beetlePolysGen(opts, slice = 1500) {
   const model = beetleModel();
   if (!model) return null;
   const k = key(opts);
@@ -82,8 +90,10 @@ export function beetlePolys(opts) {
   const L = model.levels[opts.level], mats = model.materials, P = L.pos, S = model.scale, st = L.stream;
   out = [];
   const want = new Set(opts.groups || OUTSIDE);
+  let since = 0;
   for (const part of L.parts) {
     if (!want.has(part.group)) continue; // (the readouts' picture is never drawn: the game draws the real ones)
+    if (since >= slice) { since = 0; yield; }
     const grp = groupOf(part.name), wheel = wheelOf(model, part.name);
     let at = part.start;
     for (let s = 0; s < 2; s++) {
@@ -100,13 +110,15 @@ export function beetlePolys(opts) {
         if (l < 1e-12) continue;
         const poly = { pts, n: [nx / l, ny / l, nz / l], c: mat.color, kind: mat.kind, part: part.name };
         if (mat.kind === 'lamp' && mat.sw) { poly.tag = 'btsw'; poly.i = mat.sw[0]; poly.pad = mat.sw[1]; }
-        if (grp) poly.grp = grp;
+        if (grp) { poly.grp = grp; poly.xf = model.partIds.get(part.name); }
         if (wheel) poly.wheel = wheel;
         if (s) { poly.two = true; poly.noCull = true; }
-        out.push(poly);
+        out.push(poly); since++;
       }
     }
   }
+  const have = cache.get(k); // (a call that ran to the end while this one was handed back: its array is the one in use)
+  if (have) return have;
   cache.set(k, out);
   return out;
 }
@@ -264,4 +276,4 @@ export function readoutTiles(model, glassPolys) {
   }
   return out;
 }
-export { TAU };
+export { TAU, apply as applyAffine, applyN as applyAffineN };

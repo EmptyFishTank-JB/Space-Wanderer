@@ -29,17 +29,21 @@ export function noiseBuffer(ctx, kind = 'white', seconds = 4) {
   return buf;
 }
 
-/** Synthetic room impulse response: decaying noise, darker for bigger spaces. */
+/** The noise's own generator (xorshift32): a room's tail is a few hundred thousand random numbers, and Math.random is the slow part of making one. */
+let noiseSeed = 0x9e3779b9;
+const noise = () => { noiseSeed ^= noiseSeed << 13; noiseSeed ^= noiseSeed >>> 17; noiseSeed ^= noiseSeed << 5; return (noiseSeed >>> 0) / 4294967296; };
+
+/** Synthetic room impulse response: decaying noise, darker for bigger spaces. (A score builds its room when its track first plays: the 8 s one took 70 ms, in the middle of a frame.) */
 export function impulse(ctx, seconds, damp = 0.5) {
   const n = Math.max(1, Math.floor(ctx.sampleRate * seconds));
-  const buf = ctx.createBuffer(2, n, ctx.sampleRate);
+  const buf = ctx.createBuffer(2, n, ctx.sampleRate), attack = ctx.sampleRate * 0.004, inv = 1 / n;
   for (let c = 0; c < 2; c++) {
     const d = buf.getChannelData(c);
     let lp = 0;
     for (let i = 0; i < n; i++) {
-      const t = i / n;
-      lp = lp + (Math.random() * 2 - 1 - lp) * (1 - damp * t);
-      d[i] = lp * Math.pow(1 - t, 3) * (i < ctx.sampleRate * 0.004 ? i / (ctx.sampleRate * 0.004) : 1);
+      const t = i * inv, r = 1 - t;
+      lp = lp + (noise() * 2 - 1 - lp) * (1 - damp * t);
+      d[i] = lp * (r * r * r) * (i < attack ? i / attack : 1);
     }
   }
   return buf;
