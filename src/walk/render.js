@@ -39,6 +39,7 @@ function wrapText(s, n) {
   if (cur) out.push(cur);
   return out;
 }
+import { BOLLARD } from './furniture.js';
 import { drawSpaceScene, FOCAL } from '../render/celestial.js';
 import { gfx } from '../render/graphics.js';
 import { fogPass, aoPass, averageColor } from '../render/post.js';
@@ -112,8 +113,8 @@ function memberFaces(a, b, t) {
 }
 /**
  * The nose under a raked canopy (world.js's opening.nose: the hull part's sections from the forward wall to its tip):
- * a console shelf at the glass's foot out to the tip, three screens on it, and the canopy's frame: its arches, the
- * edges of its roof and shoulders, and a center rib. Into g.solids.
+ * a shelf at the glass's foot out to the tip and the canopy's frame: its arches and the edges of its roof and shoulders
+ * (nothing on the centerline). Into g.solids.
  */
 function noseGeo(g, nose, r, th) {
   const S = nose.sections, gz = nose.glassZ, yc = nose.y;
@@ -121,43 +122,33 @@ function noseGeo(g, nose, r, th) {
   // a section's outline above the glass (the 'box' profile: a chamfered top), port to starboard
   const outline = (q) => { const ch = Math.min(0.8, (q.zt - q.zk) * 0.3), b = q.b, top = Math.max(gz + 0.02, q.zt), sh = Math.max(gz + 0.02, top - ch); return [[-b, gz], [-b, sh], [-0.75 * b, top], [0.75 * b, top], [b, sh], [b, gz]]; };
   const P = (q, [y, z]) => [q.x, yc + y, z];
-  const SHELF = mul(th.trim, 0.9), FRAME = [58, 62, 68], name = 'The canopy', info = 'The raked canopy over the nose: its frame, and the console shelf along its foot.';
+  const SHELF = mul(th.trim, 0.9), FRAME = [58, 62, 68], name = 'The canopy', info = 'The raked canopy over the nose: its frame, and the shelf along its foot.';
   // the shelf, section to section, and its edge trim
   for (let i = 0; i < S.length - 1; i++) {
     const a = S[i], b = S[i + 1];
     const f = [[a.x, yc - a.b, gz], [b.x, yc - b.b, gz], [b.x, yc + b.b, gz], [a.x, yc + a.b, gz]];
     g.solids.push({ pts: f, color: flatShade(f, SHELF), name, info });
   }
-  // screens on the shelf, tilted up toward the helm: the helm's ahead of it, nav and the scanner either side
-  const x0 = S[0].x + 0.25, glow = [[80, 210, 150], [110, 190, 230], [230, 190, 110]];
-  [-1.5, 0.3, -3.1].forEach((y, k) => {
-    const w = 0.55, h = 0.34, lean = 0.22;
-    const q = [[x0 + 0.08, y - w / 2, gz + 0.01], [x0 + 0.08, y + w / 2, gz + 0.01], [x0 + 0.08 + lean, y + w / 2, gz + 0.01 + h], [x0 + 0.08 + lean, y - w / 2, gz + 0.01 + h]];
-    g.solids.push({ pts: q, color: pack([12, 18, 24]), name: 'Console screens', info: 'Helm, navigation and scanner readouts, along the shelf under the glass.' });
-    for (let row = 0; row < 4; row++) {
-      const t0 = 0.2 + row * 0.17, t1 = t0 + 0.07, len = 0.3 + ((k * 5 + row * 3) % 5) * 0.12;
-      const at = (t, s) => [x0 + 0.08 + lean * t - 0.018, y - w / 2 + 0.06 + (w - 0.12) * s, gz + 0.012 + h * t + 0.012];
-      g.solids.push({ pts: [at(t0, 0), at(t0, len), at(t1, len), at(t1, 0)], color: pack(glow[k]), name: 'Console screens', info: 'Helm, navigation and scanner readouts, along the shelf under the glass.' });
-    }
-  });
   // the frame: an arch at the wall, one halfway out, and the tip
   const arches = [S[0], S[Math.floor((S.length - 1) / 2)], S[S.length - 1]].filter((q, i, A) => A.indexOf(q) === i);
   for (const q of arches) { const O = outline(q).map((p) => P(q, p)); for (let k = 0; k < O.length - 1; k++) for (const f of memberFaces(O[k], O[k + 1], 0.06)) g.solids.push({ pts: f, color: flatShade(f, FRAME), name, info }); }
-  // and fore and aft along it: the roof's edges, the shoulders, the center rib, the sill at the glass's foot
+  // and fore and aft along it: the roof's edges, the shoulders, the sill at the glass's foot
   for (const k of [0, 1, 2, 3, 4, 5]) for (let i = 0; i < S.length - 1; i++) {
     const a = P(S[i], outline(S[i])[k]), b = P(S[i + 1], outline(S[i + 1])[k]);
     for (const f of memberFaces(a, b, k === 0 || k === 5 ? 0.08 : 0.045)) g.solids.push({ pts: f, color: flatShade(f, FRAME), name, info });
   }
-  for (let i = 0; i < S.length - 1; i++) {
-    const top = (q) => [q.x, yc, Math.max(gz + 0.02, q.zt)];
-    for (const f of memberFaces(top(S[i]), top(S[i + 1]), 0.06)) g.solids.push({ pts: f, color: flatShade(f, FRAME), name, info });
-  }
+  // (no rib down the centerline: it would run dead center through the view from the helm)
   void r;
 }
 function boxFaces(x, y, z) {
   const P = (i, j, k) => [x[i], y[j], z[k]];
   return [[P(0, 0, 0), P(1, 0, 0), P(1, 1, 0), P(0, 1, 0)], [P(0, 0, 1), P(1, 0, 1), P(1, 1, 1), P(0, 1, 1)], [P(0, 0, 0), P(1, 0, 0), P(1, 0, 1), P(0, 0, 1)],
     [P(0, 1, 0), P(1, 1, 0), P(1, 1, 1), P(0, 1, 1)], [P(0, 0, 0), P(0, 1, 0), P(0, 1, 1), P(0, 0, 1)], [P(1, 0, 0), P(1, 1, 0), P(1, 1, 1), P(1, 0, 1)]];
+}
+/** A band of a ball between two rings ([z, radius]), n sides. */
+function ringBand(cx, cy, [z0, r0], [z1, r1], n) {
+  const at = (z, r, i) => [cx + r * Math.cos((i / n) * Math.PI * 2), cy + r * Math.sin((i / n) * Math.PI * 2), z];
+  return Array.from({ length: n }, (_, i) => [at(z0, r0, i), at(z0, r0, i + 1), at(z1, r1, i + 1), at(z1, r1, i)]);
 }
 function cylFaces(cx, cy, r, z, n = 14) {
   const ring = (zz) => Array.from({ length: n }, (_, i) => [cx + r * Math.cos((i / n) * Math.PI * 2), cy + r * Math.sin((i / n) * Math.PI * 2), zz]);
@@ -259,12 +250,19 @@ export class WalkView {
         g.winPlates.push({ id: o.win.id, at, o, name: o.win.name, info: o.win.info });
       }
     }
-    // a raked canopy's nose beyond the forward wall: the console shelf along its floor, screens on it, and the frame of
+    // a raked canopy's nose beyond the forward wall: the shelf along its floor and the frame of
     // its glass, following the hull's own sections (so from the helm it's the nose you see from outside)
     for (const o of r.openings.x1) if (o.kind === 'canopy' && o.nose) noseGeo(g, o.nose, r, th);
     // pony walls and rails, machinery
     for (const s of r.solids) {
       if (s.kind === 'pony' || s.kind === 'rail') { for (const f of boxFaces(s.x, s.y, s.z)) g.solids.push({ pts: f, color: flatShade(f, s.color === 'trim' ? mul(th.trim, 1.1) : s.color), name: s.kind === 'pony' ? 'Pony wall and rail' : 'Rail', info: 'Keeps people off the glass of the window bay.' }); continue; }
+      if (s.kind === 'bollard') {
+        // plain colors: a post and a ball (a low-poly one) on it
+        const col = mul(th.trim, 1.3), ball = [190, 150, 70], zb = s.z[0] + BOLLARD.h + BOLLARD.ball * 0.8, rows = [-0.9, -0.45, 0.2, 0.7, 1].map((k) => [zb + k * BOLLARD.ball, k >= 1 ? 0.001 : BOLLARD.ball * Math.sqrt(1 - k * k)]);
+        for (const f of cylFaces(s.x, s.y, BOLLARD.r, [s.z[0], s.z[0] + BOLLARD.h], 8)) g.solids.push({ pts: f, color: flatShade(f, col), name: s.name, info: s.info });
+        for (let i = 0; i < rows.length - 1; i++) for (const f of ringBand(s.x, s.y, rows[i], rows[i + 1], 8)) g.solids.push({ pts: f, color: flatShade(f, ball), name: s.name, info: s.info });
+        continue;
+      }
       const m = s.module, col = ROLE_C[m.role] || ROLE_C.service;
       const faces = [];
       if (m.shape === 'cyl-z') faces.push(...cylFaces(m.x, m.y, m.r, s.z));

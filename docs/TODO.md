@@ -1288,3 +1288,7 @@ Their buttons are on the Controls screen already where noted; pressing them says
 ## World generator: plates (round 2 done)
 - Done: plates and boundary types (src/flight/terrain.js, lazy per-face cube map), plate-driven heights and tectonic seas, climate and biome map (celestial.js plateTexture), near-ground biome at the ground's own height (ground.js), before/after maps in docs/worlds/ (tools/world-maps.mjs, `--legacy` for before), in-game shots there (surface-*.png). Authored worlds (Sol, Mavis, Damian) keep the old generator; Tamsin gets plates since 2026-12-20 (README "Tamsin's ground and its coast").
 - Weak: continents are still few and large; rivers and lakes are not tectonic; the near ground's biome uses the 384 x 192 map's rain, so it is coarse; no orbit shot tool; icy and barren worlds only have the dichotomy and maria.
+
+## Survey ship's bridge (simplified for the helm view)
+- Done: consoles, their screens and the canopy's center rib and mullions gone; a bollard on the centerline (docs/ship/bridge-simplify/).
+- Open: the bridge still draws the log terminal; a real helm model for the high-detail pass (concept art in assets/concepts/interiors/) will replace the bollard later.

@@ -320,36 +320,8 @@ function plant(ctx, x, y, tray, t, seed) {
 // ───────────────────────── rooms ─────────────────────────
 const ROOMS = {
   bridge(ctx, rc) {
-    const { M, s } = rc;
-    const f = s.ship.flight;
-    // forward console bank under the viewport
-    rect(ctx, [44, 48, 58], M(2.0), FLOOR - 34, M(8.4) - M(2.0), 8);
-    rect(ctx, [36, 40, 48], M(2.0), FLOOR - 26, M(8.4) - M(2.0), 26);
-    for (let i = 0; i < 20; i++) px(ctx, hash(i, 1, 3) > 0.7 ? LED.warn : LED.ok, M(2.1) + i * 10, FLOOR - 31, 0.8);
-    // helm
-    monitor(ctx, rc, M(3.0) - 10, FLOOR - 50, 20, 12, (x, y, w, h) => {
-      const v = f.mode === 'cruise' ? Math.min(1, Math.log10(1 + f.v * 1000) / 6.3) : f.mode === 'scooping' ? 0.05 : 0;
-      rect(ctx, [60, 200, 220], x + 2, y + h - 4, Math.max(1, (w - 4) * v), 2);
-      text(ctx, f.mode === 'hyperspace' ? 'WARP' : f.mode === 'cruise' ? 'GD' : f.mode === 'orbit' ? 'ORB' : f.mode === 'landed' ? 'LND' : 'IDL', x + 2, y + 2, [120, 220, 230]);
-    });
-    chair(ctx, M(3.0), 1);
-    // nav: a little star map with the plotted route
-    monitor(ctx, rc, M(4.6) - 12, FLOOR - 52, 24, 14, (x, y, w, h) => {
-      for (let i = 0; i < 14; i++) px(ctx, [140, 160, 200], x + 1 + hash(i, 1, rc.seed) * (w - 2), y + 1 + hash(i, 2, rc.seed) * (h - 2));
-      if (s.space.route || s.space.void) line(ctx, s.space.void ? [255, 180, 80] : [80, 220, 140], x + w / 2, y + h / 2, x + w - 3, y + 3);
-      px(ctx, [255, 255, 255], x + w / 2, y + h / 2);
-    });
-    chair(ctx, M(4.6), 1);
-    // scanner: waveform; spikes with heat and glare, static when degraded
-    monitor(ctx, rc, M(6.2) - 12, FLOOR - 52, 24, 14, (x, y, w, h) => {
-      const heat = s.ship.thermal.heat;
-      const q = s.ship.components.bridge_sensors.fault ? 0.5 : 1;
-      for (let i = 0; i < w - 2; i++) {
-        const v = Math.sin(i * 0.5 + rc.t * 4) * 2 + (hash(i, Math.floor(rc.t * 8), 5) - 0.5) * (2 + heat * 10) * (2 - q);
-        px(ctx, heat > 0.8 ? [255, 120, 80] : [80, 220, 160], x + 1 + i, y + h / 2 + v);
-      }
-    });
-    chair(ctx, M(6.2), 1);
+    const { M } = rc;
+    // (no helm, nav or scanner consoles: the HUD carries what they showed, and the 3D bridge has a bare bollard instead)
     // log terminal (standing height)
     rect(ctx, [40, 42, 50], M(7.6) - 7, FLOOR - 40, 14, 40);
     monitor(ctx, rc, M(7.6) - 9, FLOOR - 58, 18, 14, (x, y, w, h) => terminalText(ctx, rc, x, y, w, h, 'bridge'));

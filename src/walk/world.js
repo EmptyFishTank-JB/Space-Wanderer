@@ -9,7 +9,7 @@
 //
 // Coordinates are the ship frame: x fore, y starboard, z up, in meters.
 import { withDecks, roomU, roomLength, windowBays, windowQuads, ladderParts, hullParts, station, moduleExtent, segmentBox } from '../ship3d/geometry.js';
-import { furnitureOf } from './furniture.js';
+import { furnitureOf, BOLLARD } from './furniture.js';
 import { inPoly, segDist } from '../ships/build.js';
 
 export const DOOR_W = 0.95;
@@ -258,7 +258,7 @@ export function buildWorld(S, data) {
       xs.push(fore - 0.06);
       const sections = xs.map((x) => ({ x, ...station(p.stations, x) })).filter((q) => q.zt > st.zk + p.glass.above + 0.05);
       r.openings.x1.push({
-        kind: 'canopy', s0: 0.1, s1: r.y[1] - r.y[0] - 0.1, z0, z1, win: { id: `glass:${p.id}`, name: `${p.name || 'Canopy'} glazing`, info: 'The raked canopy over the nose, glazed from the console shelf to the roof.' },
+        kind: 'canopy', bare: true, /* (no mullions: the 2 m grid of them put one 0.5 m off the helm's centerline, textures.js) */ s0: 0.1, s1: r.y[1] - r.y[0] - 0.1, z0, z1, win: { id: `glass:${p.id}`, name: `${p.name || 'Canopy'} glazing`, info: 'The raked canopy over the nose, glazed from the console shelf to the roof.' },
         nose: { profile: p.profile, y: p.y || 0, glassZ: st.zk + p.glass.above, sections },
       });
     }
@@ -375,6 +375,12 @@ export function buildWorld(S, data) {
     const avoid = [...r.openings[r.back].filter((o) => o.kind === 'door' || o.kind === 'liftdoor').map((o) => [o.s0, o.s1]), ...r.rawSpaces.map((q) => q.u)];
     void back;
     r.items = keepDoorsClear(r, furnitureOf(r, r.sim ? data.rooms[r.id] : null, avoid));
+    // the bridge's one fitting: a bollard on the centerline, ahead of the helm seat (render.js draws it)
+    if (r.id === 'bridge') {
+      const [bx, by] = roomPoint(r, r.len / 2, BOLLARD.d);
+      r.solids.push({ kind: 'bollard', x: bx, y: by, z: [r.z[0], r.z[0] + BOLLARD.h], name: 'Bollard', info: 'A plain post with a ball on top. The helm\'s readouts are on your HUD.' });
+      r.blocks.push({ x: [bx - BOLLARD.hit, bx + BOLLARD.hit], y: [by - BOLLARD.hit, by + BOLLARD.hit], what: { id: 'bridge:bollard', kind: 'bollard' } });
+    }
     // anything standing on the floor is in the way; a shelf up on the wall isn't
     for (const it of r.items) {
       if (it.z0 > 1.1) continue;

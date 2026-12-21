@@ -227,3 +227,7 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **Claude makes the game's music, in place of Codex,** by hand in a score editor (seeing and editing every score, played through
   the game's own synth), not by a mood generator. Existing Codex scores are kept until Claude's pass reworks them. A ship-sound
   pass is planned too: principles from favorite games, nothing copied. *Source: the owner, 2026-12-22.*
+- **The survey ship's bridge is stripped for the helm view:** no helm, nav or scanner console blocks (the HUD carries what they showed),
+  one plain bollard (a 11 cm post, 0.95 m, with a 20 cm ball) on the centerline instead, the seat moved onto the centerline 2.9 m back
+  from the forward wall, and no mullions in the canopy glass (the outer frame stays). Shipyard ships' cockpits are untouched.
+  *Source: the owner, 2026-12-22.*

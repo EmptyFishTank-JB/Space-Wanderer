@@ -174,7 +174,8 @@ test('furniture is solid: walking at the galley counter stops in front of it', (
   k.place('galley', start[0], start[1]);
   run(k, 4, headTo(wall[0], wall[1]));
   assert.ok(roomLocal(r, k.x, k.y).d > it.d, `walked into the counter (${roomLocal(r, k.x, k.y).d.toFixed(2)} m off the wall)`);
-  assert.ok(w.rooms.bridge.items.some((q) => q.kind === 'helm'), 'the helm is furniture');
+  // (the bridge's helm console was removed on purpose, see tests/bridge-bollard.test.mjs: its terminal is still furniture)
+  assert.ok(w.rooms.bridge.items.some((q) => q.kind === 'terminal'), 'the bridge terminal is furniture');
   assert.ok(w.rooms.hvac.items.some((q) => q.kind === 'ahu'), 'the HVAC plant has its air handlers');
 });
 
