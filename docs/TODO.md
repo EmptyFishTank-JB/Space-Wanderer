@@ -36,6 +36,14 @@ Also in progress, outside the numbered order: **[x] Done 2026-12-22: the Beetle 
   - **Autopilot and manual steering:** the autopilot holds the escape vector up to a point. Turbulence, gas giant storms, damage or a guidance failure overwhelm it, and the ship starts veering, so the player must take over and steer against it, guided by the vector cue. Left uncorrected past a limit, the ship loses control: it tumbles and spins like an unbalanced bottle rocket, and with heat and stress it can tear itself apart.
   - **Feel:** a straining engine sound, a redline glow and heat warnings on the HUD, camera shake, vibration, and pad rumble.
   - **Fits with:** the gravity drive, boost, the gas giant stages 2–5 (Codex's spec), and the ocean storms (escaping a giant swell).
+  - **Refinements (owner approved, 2026-12-22):**
+    1. **Recoverable at first:** veering past the limit causes a tumble you can still recover from (cut the burn, counter-steer, let the autopilot catch it). Only sustained neglect plus high heat tears the ship apart.
+    2. **Readable, specific damage** ("THRUSTER 2 OVERHEATING"), so the player can back off before it fails. Damaged parts change handling afterward, for example a weak thruster pulling to one side.
+    3. **An honest margin:** green means a clean, well-steered burn gets out. The uncertainty comes from turbulence and steering, never a hidden dice roll.
+    4. **Rare and situational:** only in real danger zones (deep in a gas giant, low and heavy in a strong well, a storm swell, near a black hole), never a general speed boost.
+    5. **Controller-first turbulence:** steering feels good on a stick, with directional rumble showing which way the ship is being pushed.
+    6. **Emergency abort:** cut the burn and vent heat at a cost (a brief loss of thrust, some damage), so there's always a last decision.
+  - **Black holes** (owner, 2026-12-22): the same mechanic near black holes. Strong tidal forces and frame dragging are the turbulence. The escape margin includes a hard line, the point of no return, past which no burn can escape; it's drawn on the HUD and the map, and the warnings start well before it. Gravitational lensing already bends the view (the black hole lens). Inside that line the run ends, unless a far-future story mechanic says otherwise.
 
 ## Waiting on the owner or the Blender session
 
