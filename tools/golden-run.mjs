@@ -7,11 +7,11 @@
 //     --shots              a screenshot per step, in <out>/<renderer>/
 //     --json file          the run's numbers as JSON (default <out>/numbers-<renderer>.json when --shots or --report is given)
 //     --step name          the one step (the steps before it are played first, unrecorded: each needs the state the one before leaves)
-//     --shortcut           (developing a later step) replace the first four steps (supercruise to landed) with a placement on the ground; never for a report
+//     --shortcut           (developing a later step) replace the first four steps (gravitational cruise to landed) with a placement on the ground; never for a report
 //     --report             write <out>/README.md's tables (numbers.json is merged from the renderers run so far)
 //
-// What is scripted and what is not: the ship starts in supercruise over Earth (the system's arrival puts it in supercruise; the start is set up 30,000 km above the
-// landing site, the one placement of the run), then every later move is through keys (supercruise, the drop and glide the game does by itself, the gear, the thrusters, the
+// What is scripted and what is not: the ship starts in gravitational cruise over Earth (the system's arrival puts it in gravitational cruise; the start is set up 30,000 km above the
+// landing site, the one placement of the run), then every later move is through keys (gravitational cruise, the drop and glide the game does by itself, the gear, the thrusters, the
 // role panel, the rover's wheels, the map's entry, B, SHIFT+L, J). The pure parts (step list, frame stats, geometry, key choices) are in tools/golden-steps.mjs.
 // Playwright from $PLAYWRIGHT or /opt/node-tools/node_modules/playwright; without it, 'skipped' and exit 0.
 import http from 'node:http';
@@ -140,7 +140,7 @@ const WORLD = GOLDEN_WORLD;
 // When it lands: delete `skip` there and write `STEP_BODIES.survey = async (c) => { ... }` here (after 'deploy': the Beetle is out with the module on),
 // asserting on the real game state it changes (what it scans, the data it earns), as the other steps do.
 const STEP_BODIES = {
-  async supercruise(c) {
+  async 'gravity-cruise'(c) {
     const site = await ev(() => window.__gold.findSite());
     if (!check(c, 'a flat dry sunlit landing site found', site, site && `${site.lat.toFixed(3)}, ${site.lon.toFixed(3)}`, 'found')) return;
     state.site = site;
@@ -151,17 +151,17 @@ const STEP_BODIES = {
       const mk = pl.wp.drop(b, site.lat, site.lon, 'LANDING');
       const n = W.atLatLon(e, (site.lat * Math.PI) / 180, (site.lon * Math.PI) / 180), nw = W.fromBody(e, n);
       const P = V.add(e.c, V.mul(nw, e.R + 30000)), f = V.norm(V.sub(e.c, P)), up = [0, 0, 1];
-      sh.fr = { kind: 'star' }; sh.p = P; sh.v = [0, 0, 0]; sh.sc = 300; sh.mode = 'super'; sh.gear = false;
+      sh.fr = { kind: 'star' }; sh.p = P; sh.v = [0, 0, 0]; sh.sc = 300; sh.mode = 'gravity'; sh.gear = false;
       const r = V.norm(V.cross(f, up)), u = V.cross(r, f); sh.f = f; sh.r = r; sh.u = u;
       pl.setTarget(mk.id);
       return { id: mk.id };
     }, [WORLD.body, site]);
     state.mark = m.id;
     await sleep(400);
-    await hold(['w']); // (the throttle up: supercruise speed builds)
+    await hold(['w']); // (the throttle up: gravity drive speed builds)
     const a = await snap();
     check(c, 'the ship is the survey ship', a.type === 'survey', a.type, 'survey');
-    check(c, 'mode is supercruise', a.mode === 'super', a.mode, 'super');
+    check(c, 'mode is gravitational cruise', a.mode === 'gravity', a.mode, 'gravity');
     check(c, 'the landing mark is the target', a.target === m.id, a.target, m.id);
     await sleep(3500);
     const b = await snap();
@@ -169,7 +169,7 @@ const STEP_BODIES = {
     check(c, 'the world gets closer (km)', b.ship.altKm < a.ship.altKm - 1000, `${Math.round(a.ship.altKm)} -> ${Math.round(b.ship.altKm)}`, 'falls');
   },
   async drop(c) {
-    // supercruise runs itself down to the world's drop altitude, then the game puts it into the glide by itself
+    // gravitational cruise runs itself down to the world's drop altitude, then the game puts it into the glide by itself
     let sawGlide = false, last = null;
     const done = await until(async () => { last = await snap(); if (last.mode === 'glide') sawGlide = true; return last.mode === 'normal' || last.mode === 'landed'; }, 150000, 200);
     await releaseAll();
@@ -177,7 +177,7 @@ const STEP_BODIES = {
     check(c, 'the glide ended in normal flight', done && last.mode === 'normal', last.mode, 'normal');
     const dm = distanceM(last.R, last.ship.ll, { lat: state.site.lat, lon: state.site.lon });
     check(c, 'within 8 km of the mark (m)', dm < 8000, dm, '< 8000');
-    check(c, 'supercruise speed gone', last.sc === 0, last.sc, 0);
+    check(c, 'gravity drive speed gone', last.sc === 0, last.sc, 0);
     state.afterDrop = { aglM: last.ship.aglM };
   },
   async descend(c) {
@@ -299,7 +299,7 @@ const STEP_BODIES = {
     if (!up) c.push({ name: 'diagnostics: after the lift-off key, every 0.7 s', ok: true, value: liftTrace.join(' | '), expect: '' });
     c.push({ name: 'lift-off key presses it took (informational: more than 1 is a missed key)', ok: true, value: attempts, expect: 1 });
     await tap('l'); // gear up
-    // climb: the throttle up, the nose held 35 to 55 degrees up, until over the supercruise ceiling
+    // climb: the throttle up, the nose held 35 to 55 degrees up, until over the gravity drive ceiling
     let s = await snap(), t0 = Date.now(), maxAlt = 0;
     const ceil = await ev(async () => { const C = await import('/src/flight/craft.js'); const pl = window.__pilot, sc = pl.session.scene, e = sc.byId.earth; return C.dropAltitude(e) * 1.15; });
     while (Date.now() - t0 < 300000) {
@@ -312,11 +312,11 @@ const STEP_BODIES = {
       await sleep(120);
     }
     await releaseAll();
-    check(c, 'the climb passes the supercruise ceiling (km)', s.ship.altKm > ceil, `${s.ship.altKm.toFixed(1)} > ${ceil.toFixed(1)}`, '> ceiling');
-    await tap('j'); // supercruise
-    const sc = await until(async () => (await snap()).mode === 'super', 40000);
+    check(c, 'the climb passes the gravity drive ceiling (km)', s.ship.altKm > ceil, `${s.ship.altKm.toFixed(1)} > ${ceil.toFixed(1)}`, '> ceiling');
+    await tap('j'); // gravitational cruise
+    const sc = await until(async () => (await snap()).mode === 'gravity', 40000);
     const e = await snap();
-    check(c, 'supercruise engages above the ceiling (clear of the air)', sc, e.mode, 'super');
+    check(c, 'the gravity drive engages above the ceiling (clear of the air)', sc, e.mode, 'gravity');
     check(c, 'flying free of the ground (km)', e.ship.altKm > ceil, e.ship.altKm, '> ceiling');
   },
   async shortcutLand() {
@@ -433,7 +433,7 @@ for (const st of STEPS) {
   if (st.skip) { if (!ONLY || ONLY === st.id) results.push({ id: st.id, title: st.title, status: 'skipped', note: st.skip, checks: [], wallS: 0, frames: null }); continue; }
   if (!plan.includes(st.id)) continue;
   const recorded = !ONLY || ONLY === st.id;
-  const body = SHORTCUT && ONLY && ['supercruise', 'drop', 'descend'].includes(st.id) ? async () => {} : st.id === 'land' && SHORTCUT && ONLY ? STEP_BODIES.shortcutLand : STEP_BODIES[st.id];
+  const body = SHORTCUT && ONLY && ['gravity-cruise', 'drop', 'descend'].includes(st.id) ? async () => {} : st.id === 'land' && SHORTCUT && ONLY ? STEP_BODIES.shortcutLand : STEP_BODIES[st.id];
   const checks = [], i0 = await ev(() => window.__gold.f.length), t0 = Date.now();
   if (failed && !KEEP_GOING) { if (recorded) results.push({ id: st.id, title: st.title, status: 'skipped', note: 'an earlier step failed', checks: [], wallS: 0, frames: null }); continue; }
   let err = null;

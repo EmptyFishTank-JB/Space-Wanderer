@@ -4,9 +4,9 @@ A scripted, repeatable slice of the real game that checks it works and times it 
 Chromium (Playwright, the way `tools/scene-perf.mjs` and the benchmark do), plays the slice through the browser's own keyboard and the game's own
 control layer, asserts on real game state after each step, records the frame times of that step and saves a screenshot.
 
-The slice: supercruise toward **Earth** (the real Sol system, `?system=real:sol`: an Earth-like world with seas; the benchmark's scenes use it too), the
+The slice: gravitational cruise toward **Earth** (the real Sol system, `?system=real:sol`: an Earth-like world with seas; the benchmark's scenes use it too), the
 drop and glide, a descent through the air and a landing, a module fitted and the **Trailglass Beetle** deployed, a spot **marked on the planet map** and
-driven to, driven back and stowed (`B`), and a lift-off and climb out into supercruise.
+driven to, driven back and stowed (`B`), and a lift-off and climb out into gravitational cruise.
 
 ## Run it
 
@@ -25,8 +25,8 @@ The fast checks are `tests/golden-steps.test.mjs` (the step list and the pure he
 
 ## What is scripted, and what is not
 
-- **The one placement.** The system's arrival leaves the ship in supercruise at the Sun; the run starts it 30,000 km above the landing site, nose to it, and
-  drops the landing mark there (the call the map's mark button makes, `pilot.wp.drop`). Everything after that goes through keys: `W` (supercruise speed), the
+- **The one placement.** The system's arrival leaves the ship in gravitational cruise at the Sun; the run starts it 30,000 km above the landing site, nose to it, and
+  drops the landing mark there (the call the map's mark button makes, `pilot.wp.drop`). Everything after that goes through keys: `W` (gravity drive speed), the
   drop and glide (the game does them by itself at the drop altitude with a target on the world), `L` (gear), `X`, `C` (thrust down), `SHIFT+C` (the role
   panel, `E` for its tabs, the arrows to swap the kit), `Enter` (deploy), `2` and `Space` and a tap of `G` (the map, the world, the waypoint entry), the
   typed coordinates and `Enter`, the Beetle's `W` `S` `A` `D`, `B` (stow), `SHIFT+L` (lift off), the arrows, `J`. No other teleporting.
@@ -34,7 +34,7 @@ The fast checks are `tests/golden-steps.test.mjs` (the step list and the pure he
   It is not where the glide ends: the glide ends 5 to 7 km short of the mark, and the pilot sets down where it is (the report notes how far from the mark).
 - **The pilot** is a small controller (the pure parts are in `tools/golden-steps.mjs`): thrust down until about 60 m, then no faster than the touchdown
   limit; the Beetle steered by the bearing to the mark, speed by distance.
-- **"Orbit"**: the survey ship leaves a world by climbing over the supercruise ceiling (11 km over Earth) and engaging supercruise; there is no orbit
+- **"Orbit"**: the survey ship leaves a world by climbing over the gravity drive ceiling (11 km over Earth) and engaging gravitational cruise; there is no orbit
   mechanic to hold. The step asserts exactly that.
 - **The survey slot.** Step `survey` is listed and skipped, with the reason, until the owner's survey module exists. The module the run fits now is the
   Beetle's rear *cargo pallet* with the roof *survey antenna* (`src/flight/beetle.js`), fitted from the helm's role panel as a player would.
@@ -43,8 +43,8 @@ The fast checks are `tests/golden-steps.test.mjs` (the step list and the pure he
 
 | step | what it does | asserts |
 |---|---|---|
-| `supercruise` | In supercruise toward the world | the ship is the survey ship; mode is supercruise; the landing mark is the target; speed builds (km/s); the world gets closer |
-| `drop` | Drop out of supercruise into the glide | the glide begins by itself at the drop altitude; the glide ends in normal flight within a few km of the mark; normal flight, supercruise speed gone |
+| `gravitational cruise` | In gravitational cruise toward the world | the ship is the survey ship; mode is gravitational cruise; the landing mark is the target; speed builds (km/s); the world gets closer |
+| `drop` | Drop out of gravitational cruise into the glide | the glide begins by itself at the drop altitude; the glide ends in normal flight within a few km of the mark; normal flight, gravity drive speed gone |
 | `descend` | Descend through the air, gear down | landing gear down; height over the ground falls to under 60 m; vertical speed under the touchdown limit |
 | `land` | Set down on the surface | mode is landed; on the ground (height under 5 m); not moving; dry ground under the ship |
 | `module` | Fit a module on the Beetle (the helm's role panel) | the rear kit is the cargo pallet; the roof kit is the survey antenna |
@@ -54,7 +54,7 @@ The fast checks are `tests/golden-steps.test.mjs` (the step list and the pure he
 | `drive-out` | Drive the Beetle to the mark | the Beetle is within 12 m of the mark; it drove on its wheels (distance covered over 150 m) |
 | `drive-back` | Drive back to the ship | the Beetle is within 12 m of the ship's lift |
 | `stow` | Stow the Beetle (B) | no rover out; the helm is flown again; the ship is still landed |
-| `liftoff` | Lift off, climb out and into supercruise | mode is normal; the climb passes the supercruise ceiling; supercruise engages above it (clear of the air: the survey ship's way out to orbit) |
+| `liftoff` | Lift off, climb out and into gravitational cruise | mode is normal; the climb passes the gravity drive ceiling; the gravity drive engages above it (clear of the air: the survey ship's way out to orbit) |
 
 Every step also records the frame intervals of its own span (`requestAnimationFrame` to `requestAnimationFrame`; the first two of a step are dropped):
 median, p95, worst, and the counts over 16.7 ms and 33.3 ms. Screenshots: `docs/golden/<renderer>/NN-<step>.png` (taken at the end of each step), and
@@ -73,7 +73,7 @@ Earth, viewport 640x360, 2026-12-21, Intel(R) Xeon(R) Processor @ 2.30GHz x4, li
 
 | step | result | frames | median ms | p95 ms | worst ms | >16.7 ms | >33 ms | wall s |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| supercruise | PASS | 108 | 33.4 | 66.7 | 283.3 | 96 | 75 | 4.7 |
+| gravitational cruise | PASS | 108 | 33.4 | 66.7 | 283.3 | 96 | 75 | 4.7 |
 | drop | PASS | 1916 | 33.4 | 100 | 9466.3 | 1761 | 1515 | 96.5 |
 | descend | PASS | 319 | 150 | 216.6 | 383.3 | 319 | 319 | 51.1 |
 | land | PASS | 54 | 150 | 200 | 200.1 | 54 | 54 | 8.8 |
@@ -94,7 +94,7 @@ Earth, viewport 640x360, 2026-12-21, Intel(R) Xeon(R) Processor @ 2.30GHz x4, li
 
 | step | result | frames | median ms | p95 ms | worst ms | >16.7 ms | >33 ms | wall s |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| supercruise | PASS | 129 | 33.3 | 50.1 | 216.6 | 96 | 60 | 4.3 |
+| gravitational cruise | PASS | 129 | 33.3 | 50.1 | 216.6 | 96 | 60 | 4.3 |
 | drop | PASS | 2252 | 33.3 | 66.7 | 266.7 | 1900 | 1485 | 83.9 |
 | descend | PASS | 1189 | 33.3 | 33.5 | 250 | 777 | 587 | 32.8 |
 | land | PASS | 240 | 33.3 | 50 | 66.6 | 214 | 149 | 8.1 |

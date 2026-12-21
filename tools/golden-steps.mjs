@@ -10,10 +10,10 @@ export const GOLDEN_WORLD = { system: 'real:sol', body: 'earth', name: 'Earth' }
  * skip: a note, for a slot that is not built yet (it is listed in the report as skipped and never run).
  */
 export const STEPS = [
-  { id: 'supercruise', title: 'In supercruise toward the world', after: null,
-    asserts: ['the ship is the survey ship', 'mode is supercruise', 'the landing mark is the target', 'speed builds (km/s)', 'the world gets closer'] },
-  { id: 'drop', title: 'Drop out of supercruise into the glide', after: 'supercruise',
-    asserts: ['the glide begins by itself at the drop altitude', 'the glide ends in normal flight within a few km of the mark', 'normal flight, supercruise speed gone'] },
+  { id: 'gravity-cruise', title: 'In gravitational cruise toward the world', after: null,
+    asserts: ['the ship is the survey ship', 'mode is gravitational cruise', 'the landing mark is the target', 'speed builds (km/s)', 'the world gets closer'] },
+  { id: 'drop', title: 'Drop out of gravitational cruise into the glide', after: 'gravity-cruise',
+    asserts: ['the glide begins by itself at the drop altitude', 'the glide ends in normal flight within a few km of the mark', 'normal flight, gravity drive speed gone'] },
   { id: 'descend', title: 'Descend through the air, gear down', after: 'drop',
     asserts: ['landing gear down', 'height over the ground falls to under 60 m', 'vertical speed under the touchdown limit'] },
   { id: 'land', title: 'Set down on the surface', after: 'descend',
@@ -33,8 +33,8 @@ export const STEPS = [
     asserts: ['the Beetle is within 14 m of where the lift set it down (the stow needs 35 m)'] },
   { id: 'stow', title: 'Stow the Beetle (B)', after: 'drive-back',
     asserts: ['no rover out', 'the helm is flown again', 'the ship is still landed'] },
-  { id: 'liftoff', title: 'Lift off, climb out and into supercruise', after: 'stow',
-    asserts: ['mode is normal', 'the climb passes the supercruise ceiling', 'supercruise engages above it (clear of the air: the survey ship\'s way out to orbit)'] },
+  { id: 'liftoff', title: 'Lift off, climb out and into gravitational cruise', after: 'stow',
+    asserts: ['mode is normal', 'the climb passes the gravity drive ceiling', 'the gravity drive engages above it (clear of the air: the survey ship\'s way out to orbit)'] },
 ];
 
 export const STEP_IDS = STEPS.map((s) => s.id);

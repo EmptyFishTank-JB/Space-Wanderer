@@ -1,11 +1,12 @@
 // The golden run's step list and pure helpers (tools/golden-steps.mjs). The browser run itself is tools/golden-run.mjs (minutes on SwiftShader).
+// renamed: supercruise → gravity drive (step id 'gravity-cruise')
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { STEPS, STEP_IDS, GOLDEN_WORLD, stepById, planFor, frameStats, distanceM, offsetLatLon, turnError, steerKeys, landingKeys, reportTable, numbersOf } from '../tools/golden-steps.mjs';
 
 test('the steps are the five parts of the slice, in order, with the survey slot skipped with a note', () => {
-  assert.deepEqual(STEP_IDS, ['supercruise', 'drop', 'descend', 'land', 'module', 'deploy', 'survey', 'mark', 'drive-out', 'drive-back', 'stow', 'liftoff']);
+  assert.deepEqual(STEP_IDS, ['gravity-cruise', 'drop', 'descend', 'land', 'module', 'deploy', 'survey', 'mark', 'drive-out', 'drive-back', 'stow', 'liftoff']);
   assert.equal(new Set(STEP_IDS).size, STEP_IDS.length);
   const survey = stepById('survey');
   assert.ok(survey.skip && /survey module/i.test(survey.skip), 'the survey slot says why it is skipped');
@@ -23,10 +24,10 @@ test('every step is after one earlier in the list (a chain), and the world exist
 
 test('planFor: the whole run, or the steps before one and itself, skipping the slot', () => {
   assert.deepEqual(planFor(null), STEP_IDS.filter((x) => x !== 'survey'));
-  assert.deepEqual(planFor('land'), ['supercruise', 'drop', 'descend', 'land']);
-  assert.deepEqual(planFor('mark'), ['supercruise', 'drop', 'descend', 'land', 'module', 'deploy', 'mark']);
+  assert.deepEqual(planFor('land'), ['gravity-cruise', 'drop', 'descend', 'land']);
+  assert.deepEqual(planFor('mark'), ['gravity-cruise', 'drop', 'descend', 'land', 'module', 'deploy', 'mark']);
   assert.deepEqual(planFor('nope'), []);
-  assert.deepEqual(planFor('survey'), ['supercruise', 'drop', 'descend', 'land', 'module', 'deploy']);
+  assert.deepEqual(planFor('survey'), ['gravity-cruise', 'drop', 'descend', 'land', 'module', 'deploy']);
 });
 
 test('frameStats: median, p95, worst and the slow-frame counts', () => {
