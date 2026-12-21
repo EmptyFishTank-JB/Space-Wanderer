@@ -10,6 +10,8 @@
 // ('world', or none: it stays where it is put) or the ship ('ship': it keeps its place and heading in the ship's own
 // frame, `rel`, so it goes where the ship goes).
 
+import { fovRad } from '../render/fov.js';
+
 /** The cruising speeds a step of the speed control picks (m/s): a creep to frame a shot with, up to a dash across a station. */
 export const SPEEDS = [0.25, 0.5, 1, 2, 5, 10, 25, 50, 100, 250, 500, 1000];
 /** Where the speed starts (10 m/s: along a ship's length in a second or two). */
@@ -57,13 +59,14 @@ export function square(f, u) {
 
 /** A field of view zoomed for dt seconds (zoom: +1 in, -1 out, or between; the lens kept inside FOV_MIN..FOV_MAX). */
 export function zoomFov(fov, zoom, dt) {
-  const f = fov > 0 ? fov : FOV_DEFAULT, k = Math.exp(-Math.max(-1, Math.min(1, zoom || 0)) * ZOOM_RATE * Math.max(0, dt || 0));
+  const f = fov > 0 ? fov : fovRad(), // (a camera with no lens of its own starts at the game's: the FIELD OF VIEW setting)
+    k = Math.exp(-Math.max(-1, Math.min(1, zoom || 0)) * ZOOM_RATE * Math.max(0, dt || 0));
   return Math.max(FOV_MIN, Math.min(FOV_MAX, 2 * Math.atan(Math.tan(f / 2) * k)));
 }
 /** The camera's field of view now (radians): its own, or the game's lens. */
-export const fovOf = (cam) => (cam.fov > 0 ? cam.fov : FOV_DEFAULT);
+export const fovOf = (cam) => (cam.fov > 0 ? cam.fov : fovRad());
 /** How much the lens magnifies against the game's own (1 = as it is; 2 = twice as close). */
-export const zoomOf = (cam) => Math.tan(FOV_DEFAULT / 2) / Math.tan(fovOf(cam) / 2);
+export const zoomOf = (cam) => Math.tan(fovRad() / 2) / Math.tan(fovOf(cam) / 2);
 
 /** A pose seen in a frame ({ p, f, r, u }, the ship's): its place and axes along the frame's own. */
 const toFrame = (pose, fr) => ({ p: [dot(sub(pose.p, fr.p), fr.f), dot(sub(pose.p, fr.p), fr.r), dot(sub(pose.p, fr.p), fr.u)],

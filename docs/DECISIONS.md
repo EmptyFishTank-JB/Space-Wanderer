@@ -235,3 +235,9 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **Visual target: Alien Isolation-level atmosphere and fidelity, kept pixelated at 2x render scale.** The lighting track leads;
   volumetrics, shadowed local lights, particles and CRT-style screens follow. Cockpit HUDs vary per ship (panels, holograms,
   other designs) from shared HUD data. *Source: the owner, 2026-12-22.*
+- **FIELD OF VIEW is a setting (60-110 degrees across, steps of 5, default the exact 71.6), and every 3D view reads it.** It lives on the VIDEO screen
+  (src/render/fov.js, key `space-wanderer.fov`; the presets do not carry it, a setting of taste). celestial.js `FOV`/`FOCAL` are now the frame's
+  lens (live bindings, put there by `setLens` at the start of each flight or walk frame); `FOV_REF`/`FOCAL_REF` are the fixed reference lens for the
+  menus, previews, hull cameras and the cab art's reference picture. Views with their own widening (the speeder's, the free camera's zoom) add it
+  as an offset on the setting. The glass HUD's texels follow the lens (a texel to a picture pixel). Maps keep their own cameras. See docs/settings/fov/.
+  *Source: the owner, 2026-12-21.*

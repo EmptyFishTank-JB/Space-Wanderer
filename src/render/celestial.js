@@ -5,8 +5,22 @@ import { registerSkyPick } from './picks.js';
 import { lookOf, lookKey, lookCraters, lookAir } from './looks.js';
 import { terrainFor, terrainUnit, reliefKmOf, riverAt, startRivers } from '../flight/terrain.js';
 
-export const FOV = 1.25; // horizontal field of view (radians)
-export const FOCAL = W / 2 / Math.tan(FOV / 2);
+/**
+ * The reference lens: 1.25 rad (71.6 degrees) across, the picture the 2D art and the menus were drawn on. FOV_REF and FOCAL_REF never change.
+ * FOV and FOCAL are the lens of the frame being drawn (live bindings: an importer reads the current value each time): the player's FIELD OF VIEW
+ * setting (src/render/fov.js) with whatever the view adds, put here by setLens at the start of each frame (the flight renderer, the walk view).
+ * Anything projecting a world point to the screen reads FOCAL; the menus and the pictures drawn at the reference lens read FOCAL_REF.
+ */
+export const FOV_REF = 1.25;
+export const FOCAL_REF = W / 2 / Math.tan(FOV_REF / 2);
+export let FOV = FOV_REF; // horizontal field of view (radians), this frame's
+export let FOCAL = FOCAL_REF; // its focal length, px of the 320 wide picture
+/** Set this frame's lens (radians across; a value outside 0.3..2.6 is the reference lens). Returns it. */
+export function setLens(rad) {
+  FOV = rad > 0.3 && rad < 2.6 ? rad : FOV_REF;
+  FOCAL = W / 2 / Math.tan(FOV / 2);
+  return FOV;
+}
 
 /** Project a direction to screen (bearing right-positive, elev up-positive). */
 export function project(bearing, elev, yaw = 0, pitch = 0) {

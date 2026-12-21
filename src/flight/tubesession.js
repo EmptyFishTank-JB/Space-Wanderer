@@ -8,6 +8,7 @@
 // The track's geometry is in the local flat frame (x east, y north, z up; meters) over the site, as the speeder's; the frame maps it onto the world (racetrack.js makeFrame): points by
 // frame.point, directions by the frame's east, north and up at that place.
 import { v3 } from './world3d.js';
+import { fovOffset } from '../render/fov.js';
 import { toWorld, dirToWorld } from './craft.js';
 import { newTubeRace, stepTubeRace, respawnTube, gateS } from './tuberace.js';
 import { tubeInput } from './tubedriver.js';
@@ -242,11 +243,11 @@ export class TubeSession {
     const roll = fx.rot, upv = v3.add(v3.mul(up0, Math.cos(roll)), v3.mul(rr, Math.sin(roll))), r2 = nrm(v3.cross(f, upv));
     const A = this.axes(eye[0], eye[1]);
     const cam = { p: toWorld(sc, fr, this.point(eye)), f: dirToWorld(sc, fr, this.dir(f, A)), r: dirToWorld(sc, fr, this.dir(r2, A)), u: dirToWorld(sc, fr, this.dir(upv, A)) };
-    this.cam = cam; this.fovRad = fx.fov * D2R; this.eyeLocal = eye; this.camF = f;
+    this.cam = cam; this.fovRad = Math.min(2.5, fx.fov * D2R + fovOffset()); this.eyeLocal = eye; this.camF = f; // (the race's own widening, on top of the FIELD OF VIEW setting's difference from the default: 0 at the default)
     const sp = this.worldPose(P);
     const craft = { kind: 'speeder', fr, p: sp.p, v: v3.mul(v3.add(v3.mul(A.e, c.vx), v3.add(v3.mul(A.n, c.vy), v3.mul(A.u, c.vz))), 0.001), f: sp.f, r: sp.r, u: sp.u, spec: { clear: 0 }, mode: 'ground', throttle: c.thr, hull: c.hull, speedRover: 0 };
     const hud = this.hudData(), models = this.models(hood && !cockpit, cockpit, hud);
-    return { cam, fov: fx.fov * D2R, models, track: this.trackHand || undefined, rocks: null, lamps: [], speedCues: this.cues(cam, c, fx), craft, post: { blur: fx.blur, caK: fx.caK, vig: fx.vig, flash: fx.flash }, fx, hud };
+    return { cam, fov: this.fovRad, models, track: this.trackHand || undefined, rocks: null, lamps: [], speedCues: this.cues(cam, c, fx), craft, post: { blur: fx.blur, caK: fx.caK, vig: fx.vig, flash: fx.flash }, fx, hud };
   }
   /** A point pulled in to inside the tube if it is outside the wall at line position s (a camera in a bend, a pinch). */
   inside(p, s) {

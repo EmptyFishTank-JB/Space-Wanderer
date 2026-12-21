@@ -11,9 +11,10 @@
 // buffer in meters, so a moon passes behind its planet and the station
 // behind its host.
 import { W as W0, H as H0, mix, mul, hex, hash, noise3, clamp01, glow, rect, line, strHash } from '../render/gfx.js';
-import { FOCAL as FOCAL0, bodyTexture, ringGeom, ringletK, ringProfile, ringBandAt, ATMO, typePalette, TEX_W, TEX_H, makeCanvas, rimOf, skyOf, CLOUD_C } from '../render/celestial.js';
+import { FOCAL as FOCAL0, FOCAL_REF, setLens, bodyTexture, ringGeom, ringletK, ringProfile, ringBandAt, ATMO, typePalette, TEX_W, TEX_H, makeCanvas, rimOf, skyOf, CLOUD_C } from '../render/celestial.js';
 import { ringLight, ringShadeLit, bandDust, dustOfK, fwdBoost, hgRel, G as GSCAT, HAZE, dustOf, aureoleK, airBack, airTint, silverAt, hazeK } from '../render/scatter.js';
 import { ringShadowSoft, planetShadow } from '../render/ringlight.js';
+import { fovRad } from '../render/fov.js';
 import { lookAir, lookOfAny } from '../render/looks.js';
 import { Raster, pack } from '../walk/raster.js';
 import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief, wetAt, standOf, inDrum, groundUnder, occluder, orbitOffset } from './world3d.js';
@@ -407,7 +408,8 @@ export class SpaceRenderer {
     const key = `${s}:${W}`; // (the scale and the picture's width as it is now)
     let b = this.bufs[key];
     if (!b) {
-      const R = new Raster(W, H, FOCAL), img = typeof ImageData !== 'undefined' ? new ImageData(R.bytes, W, H) : null;
+      // (the raster's scale is the render scale, whatever lens the last frame left: worked out as it always was, at the reference lens)
+      const R = new Raster(W, H, FOCAL, (FOCAL_REF * s) / FOCAL_REF), img = typeof ImageData !== 'undefined' ? new ImageData(R.bytes, W, H) : null;
       b = this.bufs[key] = { R, img, layer: img ? makeCanvas(W, H) : null };
     }
     this.R = b.R; this.img = b.img; this.layer = b.layer; this.scale = s;
@@ -423,8 +425,10 @@ export class SpaceRenderer {
     // the render scale: the canvas drawn into, as wide as the picture's 320 or wider (drawn in its own pixels, compose)
     const cw = ctx && ctx.canvas && ctx.canvas.width, sc = cw && cw > W0 ? Math.round((cw / W0) * 2) / 2 : 1;
     this.use(scale ?? sc);
-    // (a field of view of the flight's own, in radians across: the speeder's widens with its speed; else the lens as ever)
-    if (o.fov > 0.3 && o.fov < 2.6) { FOCAL = W / 2 / Math.tan(o.fov / 2); this.R.focal = FOCAL; } else this.R.focal = FOCAL;
+    // (the frame's lens, in radians across: o.fov where the view has its own (the speeder's widens with its speed, the free camera's zoom: each already
+    // the FIELD OF VIEW setting plus its own), else the setting itself, src/render/fov.js. Put in celestial.js too (setLens), for what projects after: the HUD, the picks)
+    setLens(o.fov > 0.3 && o.fov < 2.6 ? o.fov : fovRad());
+    FOCAL = FOCAL0 * SCALE; this.R.focal = FOCAL; // (the celestial.js lens times the render scale: setScale's own, to the bit)
     this.lens = null; // (a black hole's lens, this frame: set once the worlds are drawn)
     const R = this.R, { scene, cam } = o;
     R.beginBasis([0, 0, 0], cam.f, cam.r, cam.u);

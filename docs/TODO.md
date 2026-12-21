@@ -1319,3 +1319,9 @@ Their buttons are on the Controls screen already where noted; pressing them says
 ## Survey ship's bridge (simplified for the helm view)
 - Done: consoles, their screens and the canopy's center rib and mullions gone; a bollard on the centerline (docs/ship/bridge-simplify/).
 - Open: the bridge still draws the log terminal; a real helm model for the high-detail pass (concept art in assets/concepts/interiors/) will replace the bollard later.
+
+## Field of view (docs/settings/fov/)
+- Done: the FIELD OF VIEW row (VIDEO screen), the live lens for flight, chase, free, the helm and walk views, the Beetle's cab and glass HUD, racing (as an offset), the HUD's markers and picks.
+- [ ] The flat cab art on the processor (the suit's visor, the old rover cab) is drawn in view angles, so a wider lens makes it smaller on screen; `CABOPT.cabPinned` pins it. Decide per ship once the HUD hologram panels replace it.
+- [ ] A separate value for cockpit and chase views, and a per-ship default, are not built (one value for all views).
+- [ ] The menus' backdrops and the hull cameras stay on the reference lens on purpose; a wide setting does not widen them.

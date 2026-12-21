@@ -17,10 +17,10 @@ export const TILE_HZ = 10;
  * The live textures: { name: { w, h, data, wrap: false, live: true, rev }, ... } with their drawing contexts (.ctx by name): the six tiles of the first handover, and the glass HUD's
  * (src/flight/glasshud.js: the text tiles and the markers' sheet; S.glass), their places the layout's over the defaults (layout: the model's layout.json; style: the HUD style set).
  */
-export function newRoverScreens(layout = null, style = 'classic') {
+export function newRoverScreens(layout = null, style = 'classic', k = undefined) {
   const S = { tex: {}, ctx: {}, keys: {}, lastT: undefined };
   for (const [name, [w, h]] of Object.entries(TILE_SIZE)) { const ctx = new PixelCtx(w, h); ctx.clear(C.bg); S.ctx[name] = ctx; S.tex[name] = { w, h, data: ctx.data, wrap: false, live: true, rev: 1 }; }
-  S.glass = newGlassHud(layout, style);
+  S.glass = newGlassHud(layout, style, k);
   Object.assign(S.tex, S.glass.tex); Object.assign(S.ctx, S.glass.ctx);
   return S;
 }

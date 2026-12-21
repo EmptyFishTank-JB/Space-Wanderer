@@ -6,7 +6,7 @@
 // stay pixels) with an alpha test, so a wall can have a door or a window cut
 // out of it and show what lies beyond. No DOM: the frame is a typed array.
 import { W, H } from '../render/gfx.js';
-import { FOCAL } from '../render/celestial.js';
+import { FOCAL, FOCAL_REF } from '../render/celestial.js';
 
 export const NEAR = 0.05;
 
@@ -14,9 +14,9 @@ export const NEAR = 0.05;
 export const pack = (c, a = 255) => ((a & 255) << 24) | ((Math.max(0, Math.min(255, c[2] | 0)) & 255) << 16) | ((Math.max(0, Math.min(255, c[1] | 0)) & 255) << 8) | (Math.max(0, Math.min(255, c[0] | 0)) & 255);
 
 export class Raster {
-  constructor(w = W, h = H, focal = FOCAL) {
-    this.focal = focal; // (a render scale's raster: more pixels across the same view, its focal length scaled with it)
-    this.scale = focal / FOCAL; // (how many of its pixels to one of the picture's: 1, or the render scale)
+  constructor(w = W, h = H, focal = FOCAL, scale = focal / FOCAL_REF) {
+    this.focal = focal; // (a render scale's raster: more pixels across the same view, its focal length scaled with it; the walk view sets it every frame, to the FIELD OF VIEW setting's lens)
+    this.scale = scale; // (how many of its pixels to one of the picture's: 1, or the render scale)
     this.w = w; this.h = h;
     this.buf = new ArrayBuffer(w * h * 4);
     this.color = new Uint32Array(this.buf);

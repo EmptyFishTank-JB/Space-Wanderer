@@ -40,7 +40,8 @@ function wrapText(s, n) {
   return out;
 }
 import { BOLLARD } from './furniture.js';
-import { drawSpaceScene, FOCAL } from '../render/celestial.js';
+import { drawSpaceScene, FOCAL, setLens } from '../render/celestial.js';
+import { fovRad } from '../render/fov.js';
 import { gfx } from '../render/graphics.js';
 import { fogPass, aoPass, averageColor } from '../render/post.js';
 import { drawSurfaceScene } from '../render/terrain.js';
@@ -588,11 +589,12 @@ export class WalkView {
     const cw = ctx && ctx.canvas && ctx.canvas.width, s = cw && cw > W ? Math.round((cw / W) * 2) / 2 : 1, rw = Math.round(W * s), rh = Math.round(H * s);
     if (this.raster.w !== rw || this.raster.h !== rh) {
       // the picture's width changed (the screen, or the SCREEN option), or the scale: a raster and a layer to match
-      this.raster = new Raster(rw, rh, FOCAL * s);
+      this.raster = new Raster(rw, rh, FOCAL * s, s);
       this.layer = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(rw, rh) : Object.assign(document.createElement('canvas'), { width: rw, height: rh });
       this.img = new ImageData(this.raster.bytes, rw, rh);
     }
     const R = this.raster;
+    setLens(fovRad()); R.focal = FOCAL * s; // (the walk views' lens is the FIELD OF VIEW setting: the helm, walking and the rover's cab, as the flight's views are)
     this.animate(state, walker, dt || 0);
     // (a built hull is drawn as its author leans it: the eye goes where it's drawn from too)
     const eye = this.world.mesh && this.world.mesh.fit ? this.world.mesh.fit(walker.eye) : walker.eye;
@@ -750,7 +752,7 @@ export class WalkView {
       if (outside && !this.world.noHull) {
         const f = state.ship.flight, hs = m.hull || {};
         renderShip(ctx, { at: eye, look }, {
-          cull: true, walk: true, scale: s, heat: state.ship.thermal.heat, wear: state.ship.components.hull_plating.wear, landed: hs.landed ?? f.mode === 'landed', gearDown: hs.gearDown ?? ['landed', 'descent', 'ascent'].includes(f.mode),
+          cull: true, walk: true, scale: s, focal0: FOCAL, heat: state.ship.thermal.heat, wear: state.ship.components.hull_plating.wear, landed: hs.landed ?? f.mode === 'landed', gearDown: hs.gearDown ?? ['landed', 'descent', 'ascent'].includes(f.mode),
           drive: hs.drive ?? (view.scene === 'hyperspace' ? 1 : Math.max(view.charging || 0, view.speed > 0.0005 ? 0.8 : 0)), lit: (state.ship.power.lightLevel ?? 1) > 0.2,
           shutFor: (part) => isShut(state, part.startsWith('win:') ? part.slice(4) : part.replace(/^hull:/, 'glass:')),
           roverOut: !!(state.ship.rover && state.ship.rover.out), roverX: 0,

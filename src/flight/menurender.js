@@ -4,7 +4,7 @@
 // near side laid over the hole afterward. The game's flight never sets a disk: there it draws as it always did.
 import { GraphicsRenderer } from './render-post.js';
 import { v3 } from './world3d.js';
-import { FOCAL } from '../render/celestial.js';
+import { FOCAL_REF as FOCAL } from '../render/celestial.js'; // (the menus are drawn at the reference lens, not the FIELD OF VIEW setting)
 import { W, H, mix, noise3, hash } from '../render/gfx.js';
 
 import { pack } from '../walk/raster.js';

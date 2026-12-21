@@ -15,7 +15,7 @@
 import { v3 } from './world3d.js';
 import { hash, mix, mul, clamp01 } from '../render/gfx.js';
 import { fwdBoost, G as GSCAT, HAZE } from '../render/scatter.js';
-import { FOCAL as FOCAL0 } from '../render/celestial.js';
+import { FOCAL_REF as FOCAL0 } from '../render/celestial.js'; // (REF: the reference picture the cab art was drawn on)
 import { W as W0, H as H0 } from '../render/gfx.js';
 import { pack } from '../walk/raster.js';
 
