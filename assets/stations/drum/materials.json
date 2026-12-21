@@ -1,0 +1,61 @@
+{
+ "format": "drum-materials",
+ "version": 1,
+ "materials": {
+  "CoolLight": {
+   "color": "#a0e7ff",
+   "emissive": true
+  },
+  "GreenLight": {
+   "color": "#61ff95",
+   "emissive": true
+  },
+  "Gunmetal": {
+   "color": "#67696e",
+   "metallic": 0.25,
+   "roughness": 0.5
+  },
+  "Mechanical": {
+   "color": "#79797a",
+   "metallic": 0.45,
+   "roughness": 0.45
+  },
+  "Orange": {
+   "color": "#ef972c",
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  "Pale": {
+   "color": "#b6b8bc",
+   "metallic": 0.0,
+   "roughness": 0.52
+  },
+  "Recess": {
+   "color": "#222327",
+   "metallic": 0.2,
+   "roughness": 0.65
+  },
+  "RedLight": {
+   "color": "#ff5945",
+   "emissive": true
+  },
+  "Steel": {
+   "color": "#95979a",
+   "metallic": 0.25,
+   "roughness": 0.42
+  },
+  "ThrusterGlow": {
+   "color": "#81e5ff",
+   "emissive": true
+  },
+  "White": {
+   "color": "#ced0d2",
+   "metallic": 0.0,
+   "roughness": 0.5
+  },
+  "Window": {
+   "color": "#ffdaa2",
+   "emissive": true
+  }
+ }
+}
