@@ -5,7 +5,7 @@
 // their inversion and invert Y, and all of it kept between visits.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pad, BTN } from '../src/ui/gamepad.js';
+import { pad, BTN, shape } from '../src/ui/gamepad.js'; // (shape: the square gate's yaw, below)
 import { tap, held, axis, controls, loadControls, setBinding, setAxis, resetControls, clearControl, bindLabel, ACTIONS, AXES } from '../src/ui/controls.js';
 import { MemoryStorage } from '../src/persist/snapshot.js';
 
@@ -64,12 +64,13 @@ test('held functions, and the sticks with their inversion and invert Y', () => {
   frame([BTN.RT], [0, 0, 0.5, -1]);
   assert.ok(held('ship.fire'), 'RT fires');
   assert.equal(axis('ship.pitch'), -1, 'the right stick pitches');
-  assert.equal(axis('ship.yaw'), pad.rx, 'and yaws');
+  const gx = shape(pad.rx, pad.ry, { gate: true })[0]; // (the ship's yaw takes the square gate with the pitch now, so it's not pad.rx itself: src/ui/gamepad.js shape)
+  assert.equal(axis('ship.yaw'), gx, 'and yaws');
   controls.invertY = true;
   assert.equal(axis('ship.pitch'), 1, 'invert Y flips the pitch');
-  assert.equal(axis('ship.yaw'), pad.rx, 'and not the yaw');
+  assert.equal(axis('ship.yaw'), gx, 'and not the yaw');
   controls.inv['ship.yaw'] = true;
-  assert.equal(axis('ship.yaw'), -pad.rx);
+  assert.equal(axis('ship.yaw'), -gx);
   frame([], [0, -1, 0, 0]);
   assert.equal(axis('ship.altVert'), 1, 'the switched left stick thrusts up when pushed up (inverted by default)');
   loadControls(new MemoryStorage());

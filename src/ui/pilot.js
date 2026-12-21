@@ -48,7 +48,7 @@ import { flyTouch } from './flytouch.js';
 import { startCam, stepCam, level as levelCam, stepSpeed, speedOf, START_SPEED, REACH_KM, attach as attachCam, attachedToShip, fovOf } from '../flight/freecam.js';
 import { haptics, LEVELS as RUMBLE_LEVELS } from './haptics.js';
 import { createShipHaptics } from './shiphaptics.js';
-import { stepRumble, toggleTriggerRumble } from './controls.js';
+import { stepRumble, toggleTriggerRumble, stepResponse, toggleTrust, layoutText } from './controls.js';
 import { BUTTON_STYLES, BUTTON_STYLE_NAMES, BUTTON_NAMES, buttonStyle, ACTIONS as CONTROL_ACTIONS, tap as ctap, tapNav as cnav, held as cheld, axis as caxis, controls, newControlsUi, drawControls, rows as ctlRows, buttonSample, controlsInput, labelOf, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, helpFor, wheelY, WHEEL_S } from './controls.js';
 import * as UI from '../render/ui.js';
 import { uiSize, uiSizeShown, setUiSize, UI_STEP, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown, hudStyle, setHudStyle, stepHudStyle, HUD_STYLES, HUD_STYLE_NAMES, visorCompass, visorRadar, stepVisorCompass, stepVisorRadar, VISOR_OPTION_NAMES } from '../render/ui.js';
@@ -876,8 +876,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     else if (k === 'Escape' || k === 'p' || k === 'Backspace') { flying = backTo(); return; }
     else if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'Enter' || k === 'e' || k === ' ') {
       const d = k === 'ArrowLeft' ? -1 : 1, side = k === 'ArrowLeft' || k === 'ArrowRight'; // (left and right step the rows with several values; the switches, the version and BACK are A's and B's)
-      if (side && !['buttons', 'reticle', 'raceMap', 'raceDifficulty', 'rumble'].includes(id)) return;
+      if (side && !['buttons', 'stickResponse', 'reticle', 'raceMap', 'raceDifficulty', 'rumble'].includes(id)) return;
       if (id === 'buttons') { const i = BUTTON_STYLES.indexOf(controls.buttons || 'auto'); controls.buttons = BUTTON_STYLES[(i + d + BUTTON_STYLES.length) % BUTTON_STYLES.length]; saveControls(); }
+      else if (id === 'stickResponse') stepResponse(d);
+      else if (id === 'padLayout') { if (pad.unknownLayout) toggleTrust(); }
       else if (INVERTS.includes(id)) { controls[id] = !controls[id]; saveControls(); }
       else if (id === 'reticle') setReticle(RETICLES[(RETICLES.indexOf(reticle()) + d + RETICLES.length) % RETICLES.length]);
       else if (id === 'raceMap') { const L = ['auto', '2d', '3d']; controls.raceMap = L[(L.indexOf(controls.raceMap || 'auto') + d + 3) % 3]; saveControls(); }
@@ -891,7 +893,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   }
   /** What each of the options' rows shows, by its id (OPTION_ROWS). */
   function optionValues() {
-    const v = { buttons: (controls.buttons || 'auto') === 'auto' ? `AUTO (${BUTTON_STYLE_NAMES[buttonStyle()]})` : BUTTON_STYLE_NAMES[controls.buttons], reticle: String(reticle() || 'cross').toUpperCase(), raceMap: String(controls.raceMap || 'auto').toUpperCase(), raceDifficulty: DIFFICULTY[difficultyOf(controls.raceDifficulty)].name, rumble: RUMBLE_LEVELS[controls.rumble] || 'MEDIUM', triggerRumble: !!controls.triggerRumble, testRumble: haptics.status(), version: commitInfo.text };
+    const v = { buttons: (controls.buttons || 'auto') === 'auto' ? `AUTO (${BUTTON_STYLE_NAMES[buttonStyle()]})` : BUTTON_STYLE_NAMES[controls.buttons], reticle: String(reticle() || 'cross').toUpperCase(), raceMap: String(controls.raceMap || 'auto').toUpperCase(), raceDifficulty: DIFFICULTY[difficultyOf(controls.raceDifficulty)].name, stickResponse: controls.response === 'fine' ? 'FINE' : 'LINEAR', padLayout: layoutText() || 'NO PAD', rumble: RUMBLE_LEVELS[controls.rumble] || 'MEDIUM', triggerRumble: !!controls.triggerRumble, testRumble: haptics.status(), version: commitInfo.text };
     for (const id of INVERTS) v[id] = !!controls[id];
     return v;
   }

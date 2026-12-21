@@ -1444,7 +1444,7 @@ export { clamp01, css };
  * counter are on VIDEO now), in order, each by its id (the keys and the pointer act on the id: src/ui/pilot.js optionsKey).
  */
 export const OPTION_ROWS = [
-  { id: 'buttons', label: 'CONTROLLER' },
+  { id: 'buttons', label: 'CONTROLLER' }, { id: 'padLayout', label: 'CONTROLLER LAYOUT' }, { id: 'stickResponse', label: 'STICK RESPONSE' },
   { id: 'invertWalk', label: 'INVERT Y ON FOOT' }, { id: 'invertFly', label: 'INVERT Y FLYING' }, { id: 'invertFlyX', label: 'INVERT X FLYING' },
   { id: 'invertLookX', label: 'INVERT FREE LOOK X' }, { id: 'invertLookY', label: 'INVERT FREE LOOK Y' }, { id: 'reticle', label: 'RETICLE' }, { id: 'hints', label: 'HINTS' },
   { id: 'invertChaseX', label: 'INVERT CHASE LOOK X' }, { id: 'invertChaseY', label: 'INVERT CHASE LOOK Y' }, { id: 'raceMap', label: 'RACE MAP' }, { id: 'raceDifficulty', label: 'RACE DIFFICULTY' },
@@ -1454,6 +1454,8 @@ export const OPTION_ROWS = [
 /** A row's line at the foot of the options, when it's picked. */
 function optionNote(id, o) {
   if (o.notes && o.notes[id]) return o.notes[id];
+  if (id === 'stickResponse') return 'THE STICKS\' TRAVEL: LINEAR, OR FINE (FINER NEAR THE MIDDLE, FULL AT THE EDGE). PITCH AND YAW REACH FULL IN A CORNER EITHER WAY';
+  if (id === 'padLayout') return 'THE PAD\'S LAYOUT AS THE BROWSER REPORTS IT. NOT RECOGNIZED: ITS BUTTONS ARE NAMED BY POSITION; ENTER USES IT ALONGSIDE A STANDARD PAD (REBIND ON CONTROLS)';
   if (id === 'invertChaseX' || id === 'invertChaseY') return 'THE CHASE CAMERA IN FREE LOOK, AND THE SPEEDER\'S LOOK AROUND: ITS OWN WAY ROUND';
   if (id === 'raceMap') return 'THE SPEEDER\'S MINIMAP: FLAT, OR TILTED IN 3D. AUTO: 3D WHERE THE TRACK CLIMBS OR FORKS';
   if (id === 'raceDifficulty') return 'THE SPEEDER RACES\' RIVALS: EASY, NORMAL (A GOOD PLAYER WORKS FOR FIRST) OR HARD (THEY CAN BEAT YOU). THE BOARD SHOWS THE FIELD';
