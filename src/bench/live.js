@@ -10,7 +10,7 @@ import { buildReport } from './report.js';
 import { saveReport, showReportFolder, canShowFolder } from './save.js';
 import { loadHdModel } from '../models/index.js';
 import { prepTick } from '../flight/world-prep.js';
-import { systemScene, advance, v3, atLatLon, fromBody, toBody, wetAt } from '../flight/world3d.js';
+import { systemScene, advance, v3, atLatLon, fromBody, toBody, wetAt, relief } from '../flight/world3d.js';
 import { ortho } from '../flight/craft.js';
 import { skyFor } from '../render/sky.js';
 import { getSystem } from '../space/system.js';
@@ -97,13 +97,14 @@ async function buildGround(spec, data) {
   }
   if (!spot) { advance(S.scene, S.startMt); spot = groundSpot(S.scene, b, spec); }
   const up = fromBody(b, spot.n), east = v3.norm(v3.cross(b.axis, up)), north = v3.cross(up, east), a = spec.path.headingDeg * D2R;
+  const gnd = spec.agl ? Math.max(0, relief(b, spot.n)) : 0; // (spec.agl: the altitude is over the GROUND at the spot, not over the sea-level sphere; a descent to 30 m must not end inside a mountain)
   const head = v3.norm(v3.add(v3.mul(east, Math.sin(a)), v3.mul(north, Math.cos(a))));
-  await readyWorld(S.scene, v3.add(b.c, v3.mul(up, b.R + spec.path.altKm[0])), b.id);
+  await readyWorld(S.scene, v3.add(b.c, v3.mul(up, b.R + gnd + spec.path.altKm[0])), b.id);
   return {
     kind: 'flight', spot: { lat: +spot.lat.toFixed(3), lon: +spot.lon.toFixed(3), mt },
     opts: (u, el, clock) => {
       const alt = altitudeKm(spec, u), pitch = pitchDeg(spec, u) * D2R, f = v3.add(v3.mul(head, Math.cos(pitch)), v3.mul(up, Math.sin(pitch)));
-      return { scene: S.scene, sky: S.sky, cam: { p: v3.add(b.c, v3.mul(up, b.R + alt)), ...ortho(f, up) }, t: clock, orbits: false };
+      return { scene: S.scene, sky: S.sky, cam: { p: v3.add(b.c, v3.mul(up, b.R + gnd + alt)), ...ortho(f, up) }, t: clock, orbits: false };
     },
   };
 }
