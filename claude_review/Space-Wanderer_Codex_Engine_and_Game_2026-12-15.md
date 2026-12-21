@@ -2,6 +2,7 @@
 
 - **Reviewer:** Codex (GPT-6)
 - **Date:** 2026-12-15
+- **Updated:** 2026-12-21 1:59 PM CST (Texas, UTC−06:00)
 - **Commit inspected:** `3c3c5b7a5b990038abd394ebb8a345f6e8b57942`, from `git rev-parse HEAD` in the current `main` checkout
 - **Scope:** Flight, docking, rover, saves and drive migration; documented near-ground/rover processor cost; GPU frame/readback path; unified terrain, material conversion, tone mapping, cab HUD and FOV; architecture blockers in `docs/TODO.md`. I did not inspect every gameplay module or run a real-GPU parity session.
 - **How it was checked:** Read the current-main source, roadmap and performance documentation; ran `node --test --test-concurrency=2 tests/*.test.mjs` (the command was still running when this review was written; see Open questions).
@@ -9,6 +10,24 @@
 ## Summary
 
 The scoped save migration and the GPU frame’s deferred path are deliberate and have direct tests; I found no confirmed flight, docking or save-loss defect in the inspected code. Near-ground and rover processor work remains a material performance issue: the documented drive-out median is about 13.9 ms of JS per frame after optimization, above the stated “well under 8 ms” target, and several recurring costs remain. The lighting roadmap’s brighter-than-white stage cannot be delivered through the current RGBA8 color frame without changing its format or adding an HDR intermediate. Unified terrain is explicitly visual-only today, so future scatter and physical contact need a shared terrain contract; per-ship FOV/HUD presentation also lacks a configuration boundary.
+
+## Algorithms and techniques considered
+
+These are implementation candidates for the scoped systems, not claims that the current code already uses every technique.
+
+| Area | Technique | Fit and guardrail |
+|---|---|---|
+| Flight, docking, rover, saves | Treat flight-mode changes as explicit state transitions with entry/exit invariants; run save migrations as ordered, idempotent schema steps before validating a save. | Keep an old-save fixture per schema and test repeated migration. For movement/collision, use swept tests only where a fast body can cross a collider between simulation steps; retain deterministic fixed-step ordering so the fix does not depend on render rate. |
+| Near-ground frame time | Incremental work queues with a strict per-frame budget, plus spatially keyed caches for static ground/detail records. | Prioritize nearest visible cells; spread generation over frames and expose queue age/backlog in golden-run stats. Keep the existing processor renderer as fallback and measure p95/worst as well as median so amortized work does not hide stalls. |
+| GPU frame | Keep color/depth on the card through the pass chain and make CPU readback an explicit exceptional boundary. | The WebGL specification classifies `readPixels` as a read operation that must reflect prior drawing commands; avoid it in the hot path. Fences and delayed buffer reads can help optional diagnostics, but they do not satisfy a strict zero-readback picture path. [WebGL 2 specification](https://registry.khronos.org/webgl/specs/latest/2.0/). |
+| Unified terrain | Compare the current quadtree/geomorph approach with geometry clipmaps: nested regular grids can be incrementally shifted and keep work predictable as the eye moves. | The current design is already a quadtree and should not be replaced on principle. Clipmaps are a candidate for the rover-near rings or cache layer only if they reduce measured frame cost while preserving cube-face seams, level transitions and stable world coordinates. [GPU-based geometry clipmaps](https://developer.nvidia.com/gpugems/gpugems2/part-i-geometric-complexity/chapter-2-terrain-rendering-using-gpu-based-geometry). |
+| Terrain scatter and contact | Derive stable cell identity from the world seed and surface direction; keep one authoritative height contract for render, collision, rover and placement. | GPU height layers should not be read back to answer collision queries. Generate matching CPU samples from shared constants or precomputed CPU data, then test seam and contact tolerances. |
+| Material conversion | Keep a deliberately small node subset, fail closed on unsupported nodes, and validate generated shaders with deterministic output plus reference renders. | This matches the converter’s current fail-fast direction. Add fixtures for each supported node combination and shader compile/render checks in an environment with Blender; do not silently approximate unhandled graphs. |
+| Tone mapping and baked lighting | Carry linear light in a renderable half-float target when available, apply an exposure/shoulder curve before palette quantization, then retain the existing low-resolution palette/dither output. | `EXT_color_buffer_float` makes RGBA16F color-renderable when supported, but it must be capability-tested and paired with the existing fallback. [Khronos extension specification](https://registry.khronos.org/webgl/extensions/EXT_color_buffer_float/). |
+| Cab HUD and FOV | Make cockpit layout, HUD style and per-view FOV declarative ship metadata; resolve user overrides once when the view is built. | Keep drawing and input semantics shared. This avoids render-loop ship-ID branches while allowing layout-specific bounds and maintaining controller navigation. |
+| Continuum travel | Prepare the destination system asynchronously beside the current one, then perform a single deterministic transition commit at a defined boundary; serialize a transition record only if saves are allowed mid-transition. | The single `systemId`/`scene` save shape makes an explicit transition contract important. Keep current-system play live while destination data warms; on failure, discard the prepared scene and leave the current scene intact. |
+
+The geometry-clipmap references describe incremental nested-grid caching and GPU-side synthesis, not a drop-in replacement for this game’s cube-sphere surface. The RGBA16F recommendation follows the WebGL extension’s renderability guarantee; actual device availability and pass parity still need measurement.
 
 ## Findings
 
