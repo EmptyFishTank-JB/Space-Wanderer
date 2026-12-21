@@ -30,6 +30,7 @@ import { faunaFade, SPECIES, KNOCKBELL } from './fauna.js';
 import { skinEntry, gpuSkinEntry, skinLod, writeSkin, packSkin, skinAt, skinFloats, SKIN } from './gpu-skin.js';
 import { beastMesh } from './gpu-last.js';
 import { stationParts, preloadStation } from './drumhd.js';
+import { beetleMeshOf, beetlePosed } from '../vehicles/trailglass-draw.js'; // (the Trailglass Beetle, the user's Blender rover: its levels, its glass and cabin, its moving parts)
 import { hdMeshOf } from '../models/index.js'; // (the Blender-built models: ?models=hd, the default; the hand-coded meshes below stay as the fallback)
 
 // ───────── what the processor and the card share ─────────
@@ -58,7 +59,7 @@ export const LIGHT = {
 /** The kinds of a polygon, as the table carries them. */
 export const KIND = { ext: 0, int: 1, lamp: 2, glass: 3, shield: 4, window: 5, nozzle: 6, other: 7 };
 /** The tags the lamps are animated by, as the table carries them (0: none). */
-export const TAG = { nav: 1, beacon: 2, thrust: 3, glow: 4, sparkle: 5, padring: 6, padlight: 7, roverHeadlight: 8, slotL: 9, slotR: 10, chase: 11, approach: 12, screen: 13 };
+export const TAG = { nav: 1, beacon: 2, thrust: 3, glow: 4, sparkle: 5, padring: 6, padlight: 7, roverHeadlight: 8, slotL: 9, slotR: 10, chase: 11, approach: 12, screen: 13, btsw: 14 };
 /** How an instance is lit: a model (models.js polygons), the survey ship's triangles, a station's drum, a ring's rock. */
 export const MODE = { model: 0, ship: 1, station: 2, rock: 3, herd: 4 }; // (herd, GPU stage 5g: a grazing beast, its hide in the instance's tint, lit on either face by |n . L| as render.js detail's face())
 /** A polygon's flags (bits of its record's flags). */
@@ -194,7 +195,7 @@ function writeRecord(p, o, out, off, group) {
     texIdx, levels, p.tone || 0, (p.i || 0) + 4096 * ((p.pad != null ? p.pad : -1) + 1),
     typeof tex === 'string' ? TEX_M[tex] : (tex && tex.texM) || 0, group, texIdx >= 0 ? uv[0][0] : 0, texIdx >= 0 ? uv[0][1] : 0, // (the texel origin: the polygon's first corner, so the shader interpolates small numbers and adds it back)
     // a wheel (the rover's): its middle, how it's steered (1: the front axle's own angle, 2: from its place by wheelAngle), where
-    p.wheel ? p.wheel.center[0] : 0, p.wheel ? p.wheel.center[1] : 0, p.wheel ? p.wheel.center[2] : 0, p.wheel ? (p.wheel.dx != null ? 2 : p.wheel.steer ? 1 : 0) : 0,
+    p.wheel ? p.wheel.center[0] : 0, p.wheel ? p.wheel.center[1] : 0, p.wheel ? p.wheel.center[2] : 0, p.wheel ? (p.wheel.dx != null ? 2 : p.wheel.steer ? 1 : 0) + (p.wheel.nospin ? 4 : 0) : 0, // (+4: the part is steered but does not roll: the Beetle's knuckle)
     p.wheel && p.wheel.dx != null ? p.wheel.dx : 0, p.wheel ? p.wheel.side || 0 : 0, p.wheel ? p.wheel.halfTrack ?? beetleStance.halfTrack : 0, p.wheel ? p.wheel.L ?? beetleStance.axles[2] - beetleStance.axles[1] : 0,
   ];
   if (vn && p.pts.length === 3) {
@@ -268,7 +269,7 @@ export class ModelStore {
     const polys = kind === 'ship' ? shipPolys(src) : kind === 'rock' ? rockPolys(src) : src;
     if (!this.env.stationTex) this.env.stationTex = stationTextures();
     const b = bakePolys(polys, this.env);
-    b.id = label; b.version = e ? e.version + 1 : 1; b.src = src; b.used = this.stamp; b.kind = kind;
+    b.id = label; b.version = e ? e.version + 1 : 1; b.src = src; b.used = this.stamp; b.kind = kind; b.beetle = !!(src && src.beetle); // (the Trailglass Beetle's polygons: posed by its rig, src/vehicles/trailglass-draw.js)
     this.meshes.set(label, b); this.bakes++;
     if (this.meshes.size > this.cap) {
       // the least recently used goes (its card copy: the draw layer sees the id gone)
@@ -303,6 +304,7 @@ export function meshOf(m, M, v) {
   const mm = m.mesh;
   if (m.polys) return { label: m.polysLabel || 'polys', src: m.polys, kind: 'poly', unique: true }; // (a model that brings its own polygons: the pad lifts, hatches and bays, bays.js)
   if (m.polys) return { label: m.polysLabel || 'polys', src: m.polys, kind: 'poly', unique: true }; // (a model that brings its own polygons: the pad lifts, hatches and bays, bays.js)
+  if (mm === 'rover' && m.bt) { const b = beetleMeshOf(m, v, M); if (b) return b; } // (the Trailglass Beetle's own model, once it has loaded and ?beetle=classic is not asked; else the hand-coded one below, which is also the processor's)
   const hd = hdMeshOf(m, v, M); // (a model built in Blender for this one, once loaded and with the gate on: src/models/; null draws the hand-coded one)
   if (hd) return hd;
   if (mm === 'ship') return M.shipModel() ? { label: 'ship', src: M.shipModel(), kind: 'ship' } : null;
@@ -336,6 +338,7 @@ export function modelInstance(m, o, g) {
     if (a < 1) fade = a;
   }
   const e = eyeIn(m, cam, m.p), dm = e.dm;
+  if (m.bt && m.bt.drop) e.q[2] += m.bt.drop; // (the Beetle kneeling: its body sits lower on its wheels, which stay on the ground)
   if (mm === 'settler' && dm > 1500) return null;
   if (dm > (mm === 'base' || mm === 'oceanbase' ? 150000 : mm === 'bastion' ? 400000 : mm === 'aerostat' ? 600000 : 40000)) return null; // (a point of light: model() draws it)
   const inHangar = !!(m.fr && m.fr.kind === 'station');
@@ -360,7 +363,7 @@ export function modelInstance(m, o, g) {
   return {
     mode: mm === 'ship' ? MODE.ship : MODE.model, m, q: e.q, rows: e.rows, L, U, sun, top, amb, env, sc: 1,
     thrust: m.thrust || 0, charge: m.charge || 0, dm, fineAt: mm === 'aerostat' ? 10000 : mm === 'bastion' ? 6000 : 4000, gear: gearDown ? 1 : 0, dark: m.dark ? 1 : 0,
-    pad: m.pad != null ? m.pad : -1, lights: m.lights === false ? 0 : 1, excl: 0, inside: 0, front: 0, tint: [0, 0, 0], roll: m.wheelRoll || 0, steer: m.wheelSteer || 0, fade, air, sun0, amb0,
+    pad: m.pad != null ? m.pad : -1, lights: m.lights === false ? 0 : 1, excl: 0, inside: 0, front: 0, tint: [0, 0, 0], roll: m.wheelRoll || 0, steer: m.wheelSteer || 0, fade, air, sun0, amb0, sw: m.bt ? m.bt.mask : 0,
   };
 }
 /** A station's instance (render.js station(): within 90 km, else it's a speck), or null. */
@@ -393,7 +396,7 @@ export function packInstance(I, out, off) {
   out.set([
     I.q[0], I.q[1], I.q[2], I.sc,
     I.rows[0][0], I.rows[0][1], I.rows[0][2], I.mode,
-    I.rows[1][0], I.rows[1][1], I.rows[1][2], 0,
+    I.rows[1][0], I.rows[1][1], I.rows[1][2], I.sw || 0, // (the Beetle's lamp mask: the bits of the switches that are on, SWITCHES in src/vehicles/beetle-switches.js)
     I.rows[2][0], I.rows[2][1], I.rows[2][2], 0,
     I.L[0], I.L[1], I.L[2], I.sun,
     I.U[0], I.U[1], I.U[2], I.top,
@@ -418,6 +421,7 @@ export const instFloats = (n) => Math.max(1, Math.ceil(n / Math.floor(ROW / IT))
  */
 export function posedParts(entry, m) {
   if (!entry.groups.size) return { excl: 0, polys: [] };
+  if (m.bt && entry.beetle) return beetlePosed(entry, m);
   const HB = hullOf(m.mesh === 'npc' && m.cls ? m.cls.id : m.mesh);
   let excl = 0;
   const out = [];
@@ -555,7 +559,7 @@ export function planScene(store, o, env) {
     if (!I) { cpu.push(m); continue; }
     // the Blender Knockbell (src/fauna/, gpu-skin.js): its body bends, so it is posed each frame into the dynamic stream rather than drawn as a mesh as it stands
     if (m.mesh === 'fauna' && m.kb && m.sp === 'knockbell' && !KNOCKBELL.procedural) { skins.push({ I, m }); on.push(m); continue; }
-    const s = meshOf(m, env.M, { dm: I.dm, focal: view.FOCAL, w: view.W });
+    const s = meshOf(m, env.M, { dm: I.dm, focal: view.FOCAL, w: view.W, q: I.q });
     if (!s) { cpu.push(m); continue; }
     items.push({ I, m, entry: TS && TRACK_MESHES.has(m.mesh) ? TS.partOf(s.src) : store.mesh(s.unique ? `${s.label}#${store.uid(s.src)}` : s.label, s.src, s.kind) });
     if (s.blend) {
@@ -563,6 +567,8 @@ export function planScene(store, o, env) {
       const b = s.blend;
       I.dither = b.t; items.push({ I: { ...I, dither: -b.t }, m, entry: store.mesh(b.unique ? `${b.label}#${store.uid(b.src)}` : b.label, b.src, b.kind), blend: true });
     }
+    // more meshes drawn with the same instance (the Beetle's glass, dithered, and its cabin): each its own item, the instance's numbers the same
+    for (const x of s.also || []) items.push({ I: { ...I, dither: x.dither || 0 }, m, entry: store.mesh(`${x.label}#${store.uid(x.src)}`, x.src, 'poly'), blend: !!x.dither });
     on.push(m);
   }
   // the track's chunks (a tube's, a built deck's, a Blender track's): culled, leveled by distance and budgeted here, their meshes the track store's

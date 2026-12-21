@@ -29,10 +29,11 @@ const srv = http.createServer((req, res) => {
   fs.readFile(file, (err, buf) => { if (err) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' }); res.end(buf); });
 });
 await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
-const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 fs.mkdirSync(OUT, { recursive: true });
+const GPU = args.includes('--gpu'); // (--gpu: the card's frame on a software card treated as a real one (?gpureal=1), the Trailglass Beetle model drawn by the card: docs/vehicles/beetle/)
 const ctx = await browser.newContext({ viewport: { width: 960, height: 540 } });
-await ctx.addInitScript(() => { try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); } catch { /* fine */ } });
+await ctx.addInitScript((gpu) => { try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); if (gpu) localStorage.setItem('space-wanderer.graphics', JSON.stringify({ renderer: 'gpu' })); } catch { /* fine */ } }, GPU);
 const p = await ctx.newPage();
 p.on('pageerror', (e) => console.log('page error:', e.message));
 p.on('console', (m) => { if (m.type() === 'error') console.log('console error:', m.text().slice(0, 200)); });
@@ -56,7 +57,7 @@ const shotScene = (q) => p.evaluate(async ([q, BODY, SPOT]) => {
   const stepRover = (r, n, from, toward) => { for (let i = 0; i < n; i++) C.flyStep(sc, r, { pitch: 0, yaw: 0, roll: 0, up: 0, side: 0 }, 1 / 60); };
   const make = (la, lo, rk, bearing, v, aim) => {
     const top = rk.verts[2 * rk.N], at = (e, n) => W.atLatLon(body, la + (top[1] + n) / (R0 * 1000), lo + (top[0] + e) / (R0 * 1000 * Math.cos(la)));
-    const dx = Math.cos(bearing), dy = Math.sin(bearing), off2 = aim ? 1.62 * 0.65 : 0, /* (the starboard track: the design's 1.62 m times BEETLE_SCALE, src/flight/beetle-scale.js) */ from = q.from || 14;
+    const dx = Math.cos(bearing), dy = Math.sin(bearing), off2 = aim ? 1.688 : 0, /* (the starboard track: the Trailglass Beetle model's half track, 1.688 m) */ from = q.from || 14;
     const start = at(dx * from - dy * off2, dy * from + dx * off2), east = W.v3.norm(W.v3.cross(body.basis[2], start)), north = W.v3.cross(start, east);
     const r = C.makeCraft('rover', [0, 0, 0]); C.placeOnGround(sc, r, body.id, start, W.v3.add(W.v3.mul(east, -dx), W.v3.mul(north, -dy)));
     r.assist = true; r.throttle = 0; r.speedRover = v / 1000;
@@ -103,13 +104,15 @@ const shotScene = (q) => p.evaluate(async ([q, BODY, SPOT]) => {
   Object.assign(fc, { p: W.v3.add(body.c, W.fromBody(body, P)), f: W.fromBody(body, look), r: W.fromBody(body, W.v3.cross(look, uu)), u: W.fromBody(body, uu), hud: false, note: null });
   return { peak: pick.rk.peak, eMax: pick.eMax, bearing: pick.bearing, frame: at0, v: Math.abs(r.speedRover) * 1000, hull: r.impact || 0, pitch: Math.asin(W.v3.dot(r.f, n)) * 180 / Math.PI };
 }, [q, BODY, SPOT]);
-const shot = async (name) => { const file = path.join(OUT, `rover-rock-${name}.png`); await p.screenshot({ path: file }); console.log(path.relative(ROOT, file)); };
+const shot = async (name) => { const file = path.join(OUT, `rover-rock-${GPU ? 'beetle-' : ''}${name}.png`); await p.screenshot({ path: file }); console.log(path.relative(ROOT, file)); };
 
 try {
-  await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${SYSTEM}`);
+  await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${SYSTEM}${GPU ? '&gpureal=1' : ''}`);
   await p.waitForFunction(() => window.__pilot && window.__pilot.session && window.__pilot.session.scene, null, { timeout: 90000 });
   await p.waitForTimeout(2500);
   await p.evaluate(() => window.__pilot.devOcean({ mode: 'ground' }));
+  if (GPU) await p.waitForFunction(() => window.__pilot.dev && window.__pilot.dev.frameOn(), null, { timeout: 120000 }).catch(() => console.log('the card frame did not come on'));
+  if (GPU) await p.evaluate(() => import('/src/vehicles/trailglass.js').then((T) => T.loadBeetle()));
   for (const [name, q] of [
     ['stone-before', { what: 'stone', frame: 'before', side: 5.5, ahead: 7, lift: 1.4, look: 2.5 }],
     ['stone-climbing', { what: 'stone', frame: 'on', side: 5.5, ahead: 7, lift: 1.4, look: 2.5 }],

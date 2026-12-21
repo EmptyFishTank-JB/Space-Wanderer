@@ -138,11 +138,12 @@ void main() {
   // a wheel's (the rover's): rolled about its axle, turned about its upright by its steering, about its own middle
   vec3 pos = aPos;
   if (has(fl, F_WHEEL)) {
-    float steerK = int(p9.w + 0.5) == 2 ? wheelAngle(i11.y, p10.x, p10.y, p10.z, p10.w) : int(p9.w + 0.5) == 1 ? i11.y : 0.0;
+    int wm = int(p9.w + 0.5); float roll = wm >= 4 ? 0.0 : i11.x; wm = wm % 4; // (4 and over: steered but not rolled: a knuckle)
+    float steerK = wm == 2 ? wheelAngle(i11.y, p10.x, p10.y, p10.z, p10.w) : wm == 1 ? i11.y : 0.0;
     vec3 c0 = p9.xyz;
-    pos = c0 + rot(rot(pos - c0, vec3(0.0, 1.0, 0.0), i11.x), vec3(0.0, 0.0, 1.0), steerK);
-    n = rot(rot(n, vec3(0.0, 1.0, 0.0), i11.x), vec3(0.0, 0.0, 1.0), steerK);
-    cullP = c0 + rot(rot(cullP - c0, vec3(0.0, 1.0, 0.0), i11.x), vec3(0.0, 0.0, 1.0), steerK);
+    pos = c0 + rot(rot(pos - c0, vec3(0.0, 1.0, 0.0), roll), vec3(0.0, 0.0, 1.0), steerK);
+    n = rot(rot(n, vec3(0.0, 1.0, 0.0), roll), vec3(0.0, 0.0, 1.0), steerK);
+    cullP = c0 + rot(rot(cullP - c0, vec3(0.0, 1.0, 0.0), roll), vec3(0.0, 0.0, 1.0), steerK);
   }
   // the point, spun if it's a rotor's (about its own axis, by the clock)
   if (has(fl, F_SPIN)) {
@@ -253,7 +254,8 @@ void main() {
       else if (tag == TAG_PADLIGHT) col = (ipadI == ppad) ? (mod(uMod.z + i_, 16.0) < 4.0 ? C_PAD_LIGHT : C_PAD_DIM) : c * 0.45;
       else if (tag == TAG_ROVERHEADLIGHT && !lightsOn) col = c * 0.12;
       else if (kind == KIND_LAMP) {
-        if (tag == TAG_THRUST) col = c * (0.25 + 0.75 * max(thrust, charge));
+        if (tag == TAG_BTSW) { float swm = i2.w; float on1 = mod(floor(swm / exp2(i_)), 2.0), on2 = ppad >= 0 ? mod(floor(swm / exp2(float(ppad))), 2.0) : 0.0; col = c * (on1 > 0.5 ? 1.0 : on2 > 0.5 ? 0.5 : 0.14); } // (the Beetle's lamp: its paint's switch, a second one that makes it glow low)
+        else if (tag == TAG_THRUST) col = c * (0.25 + 0.75 * max(thrust, charge));
         else if (tag == TAG_GLOW) col = c * (0.35 + 0.65 * (0.5 + 0.5 * sin(uPhA.y - i_)));
         else if (tag == TAG_SPARKLE) col = c * (0.45 + 0.55 * pow(max(0.0, sin(ph23 + i_)), 10.0));
         else if (tag == TAG_BEACON || tag == TAG_NAV) col = c * (0.3 + 0.7 * lsSoftOn(sin3, -0.25, 0.25));

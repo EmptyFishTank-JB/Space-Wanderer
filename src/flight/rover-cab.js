@@ -1,10 +1,9 @@
 // Trailglass cab instrumentation at the game's native 320 × 180 resolution.
 import { text } from '../render/gfx.js';
-import { pointInWorld } from './beetle-scale.js';
 
-// (the Trailglass Beetle's: its driver's eye under the canopy, models.js beetleDrivingPosition; its rear camera housing)
-export const ROVER_EYE = pointInWorld([-0.64, 0, 2.61]); // (the design's eye times BEETLE_SCALE, beetle-scale.js: 2.5 m over the ground)
-export const ROVER_REAR_LENS = pointInWorld([-3.52, 0, -.15]); // (the design's: 1.15 m over the ground of the 1.3 m its origin rides up; scaled with it)
+// (the Trailglass Beetle's, from the Blender model's layout.json `points`: the driver's eye in the port seat, 2.70 m over the ground the craft's origin is on; the rear camera on the tail)
+export const ROVER_EYE = [2.317, -0.472, 2.7];
+export const ROVER_REAR_LENS = [-4.494, 0, 1.778];
 export const ROVER_UTILITIES = {
   survey: 'Lift survey antenna',
   worklight: 'Roof work light',

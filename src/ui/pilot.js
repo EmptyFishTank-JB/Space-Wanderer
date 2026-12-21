@@ -87,6 +87,11 @@ import { giantHeight, leadAfter } from '../flight/giantflow.js';
 import { visorArt, strutsArt } from '../flight/cab-art.js';
 import { drawRoverCab, roverStatus, ROVER_EYE, ROVER_REAR_LENS, ROVER_UTILITIES, roverUtility } from '../flight/rover-cab.js';
 import { BEETLE_SCALE } from '../flight/beetle-scale.js';
+import { btOf } from '../flight/roverbody.js';
+import { newRoverScreens, drawRoverScreens } from '../flight/roverscreens.js';
+import { roverWalkOps } from './pilot-rover-walk.js';
+import { beetleOn } from '../vehicles/trailglass-draw.js';
+import { loadBeetle } from '../vehicles/trailglass.js';
 import { drawHudAny } from '../flight/hudstyles/index.js';
 import { coordsAt, latLonOf, fmtLatLon, dirOf } from '../flight/geo.js';
 import { newMarks, placeMark, removeMark, markNear, marksOn, markById, markPos, markText, markable, surfaceTo, arrivedAt, headingTo, placesOn, parseLatLon, fmtGround, greatCircle, wpNum, MAX_MARKS } from '../flight/waypoint.js';
@@ -540,6 +545,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     applyShip(s.ship);
     if (s.rover) s.rover.spec = beetleSpec(s.rover.spec, s.rover.roverKit); // (the Beetle's handling with what's on its deck)
     session = s;
+    roverWalk.relink();
     // a clearance (or a pad) this ship doesn't fit, kept from before the pads had sizes: asked for again, or moved
     if (!fitsOwnPad(s.ship)) { if (s.ship.mode === 'docked') placeOnPad(s.scene, s.ship, (padFor(s.scene, s.ship) || PADS[0]).n, { down: true }); else s.ship.dock = null; }
     session.at = portAt();
@@ -1398,6 +1404,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** Why the Beetle can't go out where the ship is, or null (beetle.js roverBlockedAt: only onto dry ground). */
   const roverBlocked = () => (session ? roverBlockedAt(session.scene, session.ship) : 'Land on a world first');
   function boardRover(s) {
+    loadBeetle(); // (the Blender model's data: a few MB, fetched when the rover first goes out)
     if (!session) { const why = start(s); if (why) return walk.say(why, 4); }
     const sh = session.ship, why = roverBlocked();
     if (why) return walk.say(why, 3);
@@ -1453,6 +1460,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   const { beetleFit, beetleLine, swapBeetle, roverWork, recallShip, recallStep, unloadBeetle, waveScan } = roverOps({
     get session() { return session; }, profile, say, comm, save, now, fmtDist, W, portPoint, cargoMax, shipType, sound,
   });
+  // the Beetle's cabin and doors (src/ui/pilot-rover-walk.js): up from the seat, walking inside, the airlock, out and in
+  const roverWalk = roverWalkOps({ get session() { return session; }, say, sound, setFlying: (f) => { flying = f; }, getFlying: () => flying, cardOn: () => gpuFrameOn() });
   // the speeder races' own (src/ui/pilot-race.js): entered at a settlement's board, flown from the grid, the lens and the HUD over the world
   const raceMouse = { held: false, x: 0, y: 0 }; // the right mouse button's look-around in a race: held, and where it has been moved to (-1..1)
   const race = raceOps({
@@ -2763,6 +2772,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     combat(dt);
     probesStep(dt);
     roverWork(dt);
+    roverWalk.tick(dt);
     recallStep(dt);
     minerBeams();
     nearestStation();
@@ -3966,7 +3976,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     if (view === 'chase') {
       const L = c.kind === 'ship' ? typeOf(c.type).len : 0; // behind and above, by the ship's own length (the survey ship's 138 m: 230 m back)
-      const big = L > 100, back = c.kind === 'ship' ? L * (big ? 0.00167 : 0.0027) : c.kind === 'skiff' ? 0.022 : 0.015 * BEETLE_SCALE, up = c.kind === 'ship' ? L * (big ? 0.00036 : 0.00062) : c.kind === 'skiff' ? 0.006 : 0.005 * BEETLE_SCALE; // (the rover's chase: its 15 m and 5 m set for the design's size, scaled with it, beetle-scale.js)
+      const big = L > 100, back = c.kind === 'ship' ? L * (big ? 0.00167 : 0.0027) : c.kind === 'skiff' ? 0.022 : 0.0185 * BEETLE_SCALE, up = c.kind === 'ship' ? L * (big ? 0.00036 : 0.00062) : c.kind === 'skiff' ? 0.006 : 0.0065 * BEETLE_SCALE; // (the rover's chase: 18.5 m back and 6.5 m up, about 2.2 lengths of the 8.3 m Beetle)
       const p = keepInside(c, v3.add(w.p, v3.add(v3.mul(a.f, -back), v3.mul(a.u, up)))); // (behind and above along the lagged axes: the ship drifts a little in frame)
       const look = v3.norm(v3.sub(v3.add(w.p, v3.mul(a.f, back * 0.6)), p));
       const o = ortho(look, a.u);
@@ -3995,7 +4005,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (!on) { camLag.q = null; return null; }
     return stepLag(camLag, W(c), dt, seat ? 'cockpit' : 'chase', level, `${flying}|${view}|${c.mode}|${c.fr.kind}:${c.fr.id ?? ''}`);
   }
-  function models(except, from) {
+  /** Night at a craft: the star under its local horizon (the star is the world's origin). */
+  const nightAt = (c) => { const w = W(c); return v3.dot(w.u, v3.norm(v3.mul(w.p, -1))) < 0.05; };
+  /** The Beetle's windshield readouts, drawn from the rover's numbers (src/flight/roverscreens.js): its live textures, the model draws them on the glass where the layout puts them. */
+  function roverScreens(c) {
+    const S = session.roverScreens || (session.roverScreens = newRoverScreens());
+    let rear = null;
+    try { if (rearCamera && rearCamera.canvas) { const cv = rearCamera.canvas, x = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height); rear = { w: x.width, h: x.height, data: x.data }; } } catch (e) { rear = null; }
+    drawRoverScreens(S, { speed: (c.speedRover || 0) * 1000, top: (c.spec.vmax || 0.025) * 1000, hull: c.hull ?? 1, pips: c.pips, steer: c.wheelSteer || 0, travel: c.wheelTravel, scan: waveScan(c), lift: roverLift(c), rear, t: session.t });
+    return S;
+  }
+  function models(except, from, eyeCab = false) {
     const sc = session.scene, out = [];
     for (const kind of ['ship', 'skiff', 'rover']) {
       const c = session[kind];
@@ -4004,7 +4024,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       // (its burn: only in normal space, as hard as its drives push)
       const burning = c.mode === 'normal' && kind !== 'rover';
       out.push({ id: kind, mesh: kind === 'ship' ? typeOf(c.type).mesh : kind, ...W(c), fr: c.fr, gearDown: !!c.gear || c.mode === 'landed' || c.mode === 'docked', thrust: c.mode === 'super' ? 1 : c.mode === 'glide' ? 0 : Math.max(0, c.throttle), burn: burning, burnK: burning ? c.burn || 0 : 0,
-        ...(kind === 'rover' ? { roverUtility: c.roverUtility, roverKit: c.roverKit, wheelRoll: c.wheelRoll, wheelSteer: c.wheelSteer, lights: c.lights } : {}),
+        ...(kind === 'rover' ? { roverUtility: c.roverUtility, roverKit: c.roverKit, wheelRoll: c.wheelRoll, wheelSteer: c.wheelSteer, lights: c.lights, ...(beetleOn() ? { ...(eyeCab ? { amb: 0.62 } : {}), /* (the cabin's own lamps light the inside, not the star through the glass) */ bt: { ...btOf(c, session.t, { eye: eyeCab ? 'cab' : null, night: nightAt(c) }), ...(eyeCab ? { screens: roverScreens(c) } : {}) } } : {}) } : {}), // (bt: the Trailglass Beetle model's state: its doors, steps, kneeling, wheels, lamps; src/flight/roverbody.js)
         ...(own ? { fit: profile.outfit || {}, pose: { gear: !!c.gear || c.mode === 'landed' || c.mode === 'docked', scoop: !!c.hatch, collar: cst && cst.outer === 'OPEN' ? 1 : 0, vector: c.vector || 0, roll: c.rot ? c.rot[2] / ((c.spec && c.spec.rates[2]) || 1) : 0 } } : {}) });
     }
     for (const f of session.fighters) {
@@ -4103,12 +4123,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       const w = W(c);
       if (kind === 'rover') {
         if (c.lights === false) continue;
-        out.push({ p: v3.add(w.p, v3.add(v3.mul(w.f, 0.003), v3.mul(w.u, 0.0005))), d: v3.norm(v3.add(w.f, v3.mul(w.u, -0.25))), range: 70, k: 1.1 });
-        if (c.roverUtility === 'worklight') {
-          const p = v3.add(w.p, v3.add(v3.mul(w.f, -.00085), v3.mul(w.u, .00183)));
-          const d = v3.norm(v3.add(w.f, v3.mul(w.u, -.14)));
-          out.push({ p, d, range: 145, k: 1.35 });
-        }
+        // the Beetle's lamps (layout.json `lights`: the headlamp pair, the searchlights on the roof, the reverse lamps; at the rover's real size): where they are on the model, which way they throw
+        const at = (q) => v3.add(w.p, v3.mul(v3.add(v3.add(v3.mul(w.f, q[0]), v3.mul(w.r, q[1])), v3.mul(w.u, q[2])), 0.001)), dir = (a) => v3.norm(v3.add(v3.add(v3.mul(w.f, a[0]), v3.mul(w.r, a[1])), v3.mul(w.u, a[2])));
+        out.push({ p: at([3.544, -0.816, 1.679]), d: dir([0.976, -0.035, -0.214]), range: 80, k: 1.1 }, { p: at([3.544, 0.816, 1.679]), d: dir([0.976, 0.035, -0.214]), range: 80, k: 1.1 });
+        if (nightAt(c)) out.push({ p: at([1.991, -0.651, 3.424]), d: dir([0.977, -0.082, -0.195]), range: 150, k: 1.2 }, { p: at([1.991, 0.651, 3.424]), d: dir([0.977, 0.082, -0.195]), range: 150, k: 1.2 });
+        if (c.roverUtility === 'worklight') out.push({ p: at([-0.07, 0, 3.8]), d: dir([0.939, 0, -0.2]), range: 145, k: 1.35 });
+        if ((c.speedRover || 0) < -0.0002) out.push({ p: at([-4.579, 0, 1.71]), d: dir([-0.951, 0, -0.274]), range: 45, k: 0.9 });
       } else if (c.gear) out.push({ p: w.p, d: v3.mul(w.u, -1), range: kind === 'ship' ? 260 : 60, k: 0.9 });
     }
     return out;
@@ -4466,7 +4486,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     } else {
       const h = nearHome(c);
       o.home = { p: c.kind === 'skiff' ? bayPoint() : c.kind === 'suit' ? hatchPoint() : liftPoint(), label: c.kind === 'suit' ? 'HATCH' : 'SHIP' };
-      if (c.kind === 'suit' && h.ok) o.prompts.push(`${K('E', 'suit.aboard')} BACK ABOARD`);
+      if (c.kind === 'suit' && h.ok && !c.inRover) o.prompts.push(`${K('E', 'suit.aboard')} BACK ABOARD`);
+      if (c.kind === 'suit') o.prompts.push(...roverWalk.prompts(K('E', 'suit.aboard').replace(/ $/, '')));
+      if (c.kind === 'rover' && roverWalk.available() && Math.abs(c.speedRover || 0) < 0.0004) o.prompts.push(`${K('X', 'rover.leave')} LEAVE THE SEAT`);
       if (h.ok && c.kind !== 'suit') o.prompts.push(c.kind === 'skiff' ? `${K('B', 'ship.dock')} DOCK WITH THE SHIP` : `${K('B', 'rover.stow')} STOW THE ROVER`);
       if (c.kind === 'rover' && roverLift(c).canSwap) o.prompts.push(`${K('M', 'rover.utility')} SWAP ROOF KIT`);
       if (c.kind === 'skiff' && c.mode === 'landed' && !c.launch) o.prompts.push(`${K('SHIFT+L', 'ship.launch')} LIFT OFF`);
@@ -6162,12 +6184,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       cam = camera(c, view, lf);
       session.camTrue = lf ? camera(c, view) : cam; // (where it'd be with no lag: what the view's middle means to the targeting)
       const outer = view === 'chase' || view === 'free'; // (seen from outside the craft: it's drawn, and no cab or cockpit round the view)
+      const btCab = c.kind === 'rover' && !outer && beetleOn() && gpuFrameOn(); // (the real model's cab, drawn by the card round the eye: no flat cab over the picture)
       const rear = c.kind === 'rover' && !outer && draw ? rearView(c) : null;
       if (draw) {
         // (the cab round the view: the helmet's visor, the rover's cab, the struts and dash: the card draws them inside the frame where it can (src/flight/gpu-last.js, GPU stage 5g: `cabin` is the drawing, run on a recorder there), else on the canvas after it, as before)
-        const cab = c.kind === 'suit' ? { key: 'visor', draw: visor } : rear ? { draw: (x) => drawRoverCab(x, rear, c, roverLift(c), promptOf('rover.utility', 'M'), waveScan(c), session.t) } : !outer && !(c.kind === 'ship' && typeOf(c.type).cockpit) ? { key: `frame:${c.kind}`, draw: (x) => cockpitFrame(x, c.kind) } : null; // (a shipyard ship's cockpit is drawn in 3D, in the scene)
+        const cab = c.kind === 'suit' ? (c.inRover ? null : { key: 'visor', draw: visor }) : rear && btCab ? null : rear ? { draw: (x) => drawRoverCab(x, rear, c, roverLift(c), promptOf('rover.utility', 'M'), waveScan(c), session.t) } : !outer && !(c.kind === 'ship' && typeOf(c.type).cockpit) ? { key: `frame:${c.kind}`, draw: (x) => cockpitFrame(x, c.kind) } : null; // (a shipyard ship's cockpit is drawn in 3D, in the scene)
         renderer.cabinDrawn = false;
-        { const ro = renderOpts(c, cam, models(outer ? null : c, cam.p)); ro.cabin = cab; if (view === 'free' && session.fcam && session.fcam.fov) ro.fov = session.fcam.fov; /* (the free camera's lens) */ spaceView(ctx, ro.post.frame ? { ...ro, post: { ...ro.post, quant: frameQuant(), fx: frameState.fx } } : ro); } // (the jump's ways in and out with it; the palette and, where the app asked (frameState.fx), the picture's own effects on the card with the one GPU frame)
+        { const ro = renderOpts(c, cam, models(outer || btCab ? null : c, cam.p, btCab || !!(c.kind === 'suit' && c.inRover))); ro.cabin = cab; if (view === 'free' && session.fcam && session.fcam.fov) ro.fov = session.fcam.fov; /* (the free camera's lens) */ spaceView(ctx, ro.post.frame ? { ...ro, post: { ...ro.post, quant: frameQuant(), fx: frameState.fx } } : ro); } // (the jump's ways in and out with it; the palette and, where the app asked (frameState.fx), the picture's own effects on the card with the one GPU frame)
         if (cab && !renderer.cabinDrawn) cab.draw(ctx);
       }
     }
@@ -6443,9 +6466,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         if (game) return pauseHere();
         return say(ship ? 'Services are for when you are docked or down on a pad' : 'Services are aboard the ship', 2);
       case 'pause': return pauseHere();
-      case 'aboard': { const h = nearHome(c); if (h.ok) comeAboard(); else say(`The hatch is ${Math.round(h.d)} m away: walk back to it`, 2.5); return; }
+      case 'aboard': { if (roverWalk.interact()) return; const h = nearHome(c); if (h.ok) comeAboard(); else say(`The hatch is ${Math.round(h.d)} m away: walk back to it`, 2.5); return; }
       case 'leave': {
         if (c.kind === 'suit') return command('aboard');
+        if (c.kind === 'rover' && roverWalk.leaveSeat()) return;
         if (flying === 'ship' && !survey()) {
           // up out of the seat, into its few rooms; in flight it holds its course
           flying = null; session.look = null; panel = null; enterInterior('seat'); save();
@@ -6887,6 +6911,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     hub, get hubPanel() { return panel && panel.kind === 'racing' ? panel : null; }, devHub: (o) => devHub(o),
     sound, targetAhead: () => targetAhead(), spawnPirates: (n = 1) => spawnPirates(n), fire: (on) => { mouseDown = on; }, interdict: () => startInterdiction(),
     goSite: (m, from = 'concourse') => goSite(m, from), siteRun,
+    /** For tests and the screenshots: the rover out (the lift sets it down), what is flown now and the view, the seat left and taken again. */
+    dev: { roverWalk, boardRover: (s) => boardRover(s), frameOn: () => gpuFrameOn(), beetleOn: () => beetleOn(), roverBt: () => { const c = session.rover; return c && c.btState; }, get flying() { return flying; }, set flying(v) { flying = v; }, setView: (k, v) => { session.views[k] = v; } },
     /** For tests and the tester: fly a craft by hand. */
     keys, stick,
     /** For tests and the tester: the free camera (its state, or null), in and out. */

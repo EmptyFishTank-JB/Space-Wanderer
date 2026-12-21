@@ -95,7 +95,7 @@ export const ACTIONS = [
 
   ['rover.brake', 'rover', 'Handbrake on, off', k(B.B)], ['rover.ahead', 'rover', 'Target ahead', k(B.A)], ['rover.next', 'rover', 'Next target', k(B.A, B.RIGHT)],
   ['rover.stow', 'rover', 'Stow at the ship (at its lift); far from it, recall the ship (twice)', k(B.B, B.DOWN)], ['rover.view', 'rover', 'View (unbound on the pad: its combination went to the free camera)', null], ['rover.look', 'rover', 'Free look (again: look ahead)', k(B.RS)],
-  ['rover.nav', 'rover', 'Navigation (the left panel)', k(B.X, B.LEFT)], ['rover.sysmap', 'rover', 'System map', k(B.Y, B.RIGHT)], ['rover.help', 'rover', 'Help', k(B.Y, B.LB)], ['rover.leave', 'rover', 'Leave (at the ship)', k(B.BACK)],
+  ['rover.nav', 'rover', 'Navigation (the left panel)', k(B.X, B.LEFT)], ['rover.sysmap', 'rover', 'System map', k(B.Y, B.RIGHT)], ['rover.help', 'rover', 'Help', k(B.Y, B.LB)], ['rover.leave', 'rover', 'Leave the seat (parked)', k(B.BACK)],
   ['rover.utility', 'rover', 'Swap roof utility at the lift', k(B.B, B.UP)],
   ['rover.lights', 'rover', 'Headlights on, off', k(B.B, B.LEFT)], ['rover.nv', 'rover', 'Night vision on, off', k(B.B, B.RS, B.LEFT)],
   // the rest of Elite's SRV binds (its Buggy section): the panels and maps, the power distributor on the D-pad, drive
@@ -481,7 +481,7 @@ const HELP_ITEMS = {
   rover: [[['rover.kDrive', 'rover.kReverse'], 'DRIVE, REVERSE', ['rover.drive', 'rover.reverse']], [['rover.kLeft', 'rover.kRight'], 'STEER', ['rover.steer']], [['rover.brake'], 'BRAKE'],
     [['rover.stow'], 'STOW AT THE LIFT, OR RECALL THE SHIP'], [['rover.ahead'], 'TARGET AHEAD'], [['rover.next'], 'NEXT'], [['rover.lights'], 'HEADLIGHTS'], [['rover.nav'], 'NAVIGATION'], [['rover.sysmap'], 'MAP'],
     [['rover.thrust'], 'THRUSTERS'], [['rover.assist'], 'DRIVE ASSIST'], [['rover.pipSys', 'rover.pipEng', 'rover.pipWep', 'rover.pipReset'], 'POWER'], [['rover.galaxy'], 'GALAXY'],
-    [['rover.right'], 'ROVER'], [['rover.comms'], 'COMMS'], [['rover.view'], 'VIEW'], [['rover.utility'], 'SWAP ROOF KIT AT LIFT'], [['rover.help'], 'HELP'], [['rover.leave'], 'LEAVE (AT THE SHIP)']],
+    [['rover.right'], 'ROVER'], [['rover.comms'], 'COMMS'], [['rover.view'], 'VIEW'], [['rover.utility'], 'SWAP ROOF KIT AT LIFT'], [['rover.help'], 'HELP'], [['rover.leave'], 'LEAVE THE SEAT (PARKED)']],
   speeder: [[['speeder.kThrottle', 'speeder.kBrake'], 'THROTTLE, AIR BRAKE', ['speeder.throttle', 'speeder.brake']], [['speeder.kLeft', 'speeder.kRight'], 'STEER', ['speeder.steer']], [['speeder.boost'], 'BOOST'], [['speeder.drift'], 'DRIFT'],
     [['speeder.camera'], 'CAMERA'], [['speeder.map'], 'RACE MAP: 2D, 3D, AUTO'], [['speeder.lookBack'], 'LOOK BEHIND (HOLD)', ['speeder.lookX']], [null, 'RIGHT MOUSE BUTTON: HOLD, MOVE TO LOOK'], [['speeder.respawn'], 'BACK TO THE LAST GATE'], [['speeder.pause'], 'PAUSE'], [['speeder.leave'], 'LEAVE THE RACE']],
   suit: [[['suit.kFwd', 'suit.kLeft', 'suit.kBack', 'suit.kRight'], 'WALK', ['suit.moveY']], [['suit.kRun'], 'RUN', ['suit.run']], [['suit.jump'], 'JUMP'], [null, 'MOUSE LOOK'],

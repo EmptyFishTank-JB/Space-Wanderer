@@ -30,7 +30,8 @@ import { aerostatsOf, aerostatNear, kindOf } from './aerostat.js';
 import { deckAt, padRoom, oceanSolidAt, localOf, SOLID_REACH } from './oceanstation.js';
 import { surfaceAt } from './sea.js';
 import { frontAngleFor, beetleWheelRadius } from './beetle-suspension.js';
-import { inWorld, pointInWorld } from './beetle-scale.js';
+import { inWorld } from './beetle-scale.js';
+import { roverWalkStep } from './roverwalk.js';
 import { padState, stationPad, DOCK_TOL, deg } from './padview.js';
 import { hasRocks, rockMeters, rockBlock, rockGlance, rockRide, rockTilt } from './rockdrive.js';
 import { hash, strHash } from '../render/gfx.js';
@@ -46,7 +47,7 @@ export const C_KMS = 299792.458;
 export const SPEC = {
   ship: { vmax: 0.26, boost: 0.46, rev: 0.1, accel: 0.045, lat: 0.06, rates: [0.75, 0.4, 1.3], sc: true, box: [70.5, 31, 13.7], boxC: [3, 0, 3.9], clear: 0.0098, name: 'the ship' },
   skiff: { vmax: 0.12, boost: 0.18, rev: 0.04, accel: 0.06, lat: 0.04, rates: [1.3, 0.9, 2.0], sc: false, box: [4, 3.2, 1.15], boxC: [0, 0, 0], clear: 0.00155, name: 'the skiff' },
-  rover: { vmax: 0.025, rev: 0.008, accel: 0.006, turn: 0.7, box: pointInWorld([3.45, 2.05, 2.22]), boxC: pointInWorld([-0.15, 0, 0.92]), clear: inWorld(0.0013), name: 'the Trailglass Beetle' }, // (the Beetle: models.js beetleMesh; its design's lengths times BEETLE_SCALE, beetle-scale.js)
+  rover: { vmax: 0.025, rev: 0.008, accel: 0.006, turn: 0.7, box: [4.2, 2.05, 1.85], boxC: [-0.4, 0, 1.81], clear: 0.00002, name: 'the Trailglass Beetle' }, // (the Beetle: assets/vehicles/trailglass-beetle/, 8.31 x 4.05 x 3.62 m at its real size, the craft's origin where its tires meet the ground: the box is half-lengths, boxC its middle over that origin)
   suit: { vmax: 0.0016, run: 0.0042, box: [0.3, 0.3, 0.9], boxC: [0, 0, 0], clear: 0, name: 'your suit' },
 };
 export const CHARGE_S = 4;
@@ -242,7 +243,7 @@ export function flyStep(scene, c, input, dt) {
   c.shake = Math.max(0, c.shake - dt);
   c.flash = Math.max(0, c.flash - dt);
   if (c.kind === 'rover') return drive(scene, c, input, dt);
-  if (c.kind === 'suit') return walkStep(scene, c, input, dt);
+  if (c.kind === 'suit') { if (c.inRover && c.roverRef) { c.stepOut = roverWalkStep(scene, c, input, dt); return; } return walkStep(scene, c, input, dt); } // (in the Beetle's cabin: its own floor, src/flight/roverwalk.js)
   if (c.mode === 'hyper') { c.hyperT = (c.hyperT || 0) + dt; return; } // in the tunnel: the controller brings you out
   const S = c.spec, air0 = c.air;
   c.air = null; // (the air round you: set again below if you're in a giant's)

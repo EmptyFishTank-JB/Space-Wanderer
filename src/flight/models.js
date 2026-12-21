@@ -13,8 +13,8 @@ import { TEX_M, TEX_BASE } from './stationtex.js';
 import { PYLON, EXTRAS_DX } from './stationtypes.js';
 import { hash } from '../render/gfx.js';
 import { hullOf } from '../ships/index.js';
-import { beetleStance, beetleWheels, beetleWheelCenter } from './beetle-suspension.js';
-import { inWorld, pointInWorld } from './beetle-scale.js';
+import { beetleStance, beetleWheels, beetleWheelCenter } from './beetle-classic.js'; // (the old design's own stance: the new rover's numbers are beetle-suspension.js's)
+import { CLASSIC_SCALE } from './beetle-scale.js';
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -429,11 +429,16 @@ export const beetleDrivingPosition = {
   stepStarboard: [beetleStep.centerX, beetleStep.centerY, beetleStep.top + .85],
 };
 
-/** A face of the Beetle's design in the world: its points and its wheel's place scaled (the normals, colors and steering ratios are as they were). */
+/**
+ * A face of the old hand-coded Beetle's design set in the new rover's world (the processor's fallback and ?beetle=classic): its design's origin rode 1.3 m over the ground, the new craft's
+ * origin is the ground, so each point goes up that much and then out by CLASSIC_SCALE (beetle-scale.js); the normals, colors and steering ratios are as they were.
+ */
+const classicPoint = ([x, y, z]) => [x * CLASSIC_SCALE, y * CLASSIC_SCALE, (z + 1.3) * CLASSIC_SCALE];
 function beetleFaceInWorld(f) {
   const w = f.wheel;
-  return { ...f, pts: f.pts.map(pointInWorld), ...(w ? { wheel: { ...w, center: pointInWorld(w.center), dx: w.dx != null ? inWorld(w.dx) : w.dx, halfTrack: w.halfTrack != null ? inWorld(w.halfTrack) : w.halfTrack, L: w.L != null ? inWorld(w.L) : w.L } } : {}) };
+  return { ...f, pts: f.pts.map(classicPoint), ...(w ? { wheel: { ...w, center: classicPoint(w.center), dx: w.dx != null ? w.dx * CLASSIC_SCALE : w.dx, halfTrack: w.halfTrack != null ? w.halfTrack * CLASSIC_SCALE : w.halfTrack, L: w.L != null ? w.L * CLASSIC_SCALE : w.L } } : {}) };
 }
+
 /** The Beetle as the game drives it: its body with its roof kit, and its rear kit set on the deck socket. Cached. */
 const beetleCache = new Map();
 export function beetleMesh(utility = 'survey', kit = 'empty') {
@@ -444,7 +449,7 @@ export function beetleMesh(utility = 'survey', kit = 'empty') {
     const [ox, oy, oz] = beetlePayloadSocket;
     for (const f of beetlePayloadMesh(kit)) design.push({ ...f, pts: f.pts.map(([x, y, z]) => [x + ox, y + oy, z + oz]), tag: f.tag || 'beetleKit' });
   }
-  const out = design.map(beetleFaceInWorld); // (drawn at the design's size, set in the world at BEETLE_SCALE of it: beetle-scale.js)
+  const out = design.map(beetleFaceInWorld); // (drawn at the design's size, set in the world at CLASSIC_SCALE of it: beetle-scale.js)
   beetleCache.set(key, out);
   return out;
 }
