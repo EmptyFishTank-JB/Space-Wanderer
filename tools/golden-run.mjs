@@ -4,6 +4,7 @@
 //   node tools/golden-run.mjs [--renderer gpu|software] [--shots] [--json out.json] [--step <name>] [--viewport 640x360] [--out docs/golden] [--keep-going]
 //     --renderer gpu       the card's path with ?gpureal=1 (SwiftShader here is treated as a real card), the default
 //     --renderer software  the processor renderer (?renderer=cpu), the legacy fallback
+//     --realgpu            the machine's installed Chrome on the real card (tools/browser-launch.mjs; SW_BROWSER, SW_ANGLE)
 //     --shots              a screenshot per step, in <out>/<renderer>/
 //     --json file          the run's numbers as JSON (default <out>/numbers-<renderer>.json when --shots or --report is given)
 //     --step name          the one step (the steps before it are played first, unrecorded: each needs the state the one before leaves)
@@ -14,6 +15,7 @@
 // landing site, the one placement of the run), then every later move is through keys (gravitational cruise, the drop and glide the game does by itself, the gear, the thrusters, the
 // role panel, the rover's wheels, the map's entry, B, SHIFT+L, J). The pure parts (step list, frame stats, geometry, key choices) are in tools/golden-steps.mjs.
 // Playwright from $PLAYWRIGHT or /opt/node-tools/node_modules/playwright; without it, 'skipped' and exit 0.
+import { loadChromium, launchOptions, realGpu } from './browser-launch.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -29,14 +31,14 @@ if (!['gpu', 'software'].includes(RENDERER)) { console.log('--renderer gpu|softw
 if (ONLY && !stepById(ONLY)) { console.log(`unknown step ${ONLY}; steps: ${STEPS.map((s) => s.id).join(', ')}`); process.exit(2); }
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/json' };
 let chromium;
-try { const at = process.env.PLAYWRIGHT || '/opt/node-tools/node_modules/playwright/index.mjs'; ({ chromium } = await import(at.startsWith('/') ? pathToFileURL(at).href : at)); } catch { console.log('skipped: no Playwright (set PLAYWRIGHT to its index.mjs)'); process.exit(0); }
+try { chromium = await loadChromium(); } catch { console.log('skipped: no Playwright (set PLAYWRIGHT to its index.mjs)'); process.exit(0); }
 const srv = http.createServer((req, res) => {
   const u = decodeURIComponent(new URL(req.url, 'http://x').pathname), file = path.join(ROOT, u === '/' ? 'index.html' : u);
   if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, buf) => { if (err) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' }); res.end(buf); });
 });
 await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
-const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch(realGpu() ? launchOptions(true) : { args: ['--use-gl=swiftshader', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const ctx = await browser.newContext({ viewport: { width: VP[0], height: VP[1] } });
 await ctx.addInitScript(() => { try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); } catch { /* fine */ } });
 const p = await ctx.newPage();
