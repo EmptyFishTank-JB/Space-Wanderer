@@ -43,7 +43,7 @@ export function npcWeapon(role, id) {
 
 /**
  * The hardpoints, as Elite has them: the guns fire only once they're out, which takes a moment (HP_DEPLOY_S); the
- * frame-shift drive (charging, supercruise, a jump) and a pad take them in. hp: { out (asked for), k (0 in, 1 out) };
+ * warp drive (charging, gravity drive, a jump) and a pad take them in. hp: { out (asked for), k (0 in, 1 out) };
  * mode: the ship's. Returns them a step on.
  */
 export const HP_DEPLOY_S = 0.8;

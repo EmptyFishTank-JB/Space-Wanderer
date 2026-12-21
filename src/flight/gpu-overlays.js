@@ -5,10 +5,10 @@
 // (compose-gl.js overlay): 320 x 180 pixels of RGBA each, every frame, and a second eye would be another set. Here each is a handful of numbers in the WORLD (eye-relative meters, as the particles are: gpu-fx.js)
 // and the card projects them itself from the camera's axes in a uniform:
 //
-//   streaks   a ship in supercruise: its head and a point behind it, how fast, how near. One instanced quad on the card draws the bright head, the tail of dust fading from white to blue and its flecks.
+//   streaks   a ship in gravitational cruise: its head and a point behind it, how fast, how near. One instanced quad on the card draws the bright head, the tail of dust fading from white to blue and its flecks.
 //   glows     a soft round light (the star's glare, a hit's or a jump's flash, a drive charging): a place in the world (or a direction), a radius in render-scale pixels, a color, a level. Linear falloff 1 - d / r,
 //             as the canvas' radial gradient had it. The glare is shown only where nothing nearer stands at the star's pixel: the card tests that from the frame's depth.
-//   tint      what is blended over the whole picture: a star's light flooding in while skimming, supercruise's blue, a jump's flash. A full-frame pass reading only the numbers here (per eye, whatever size).
+//   tint      what is blended over the whole picture: a star's light flooding in while skimming, gravity drive's blue, a jump's flash. A full-frame pass reading only the numbers here (per eye, whatever size).
 //
 // Nothing in a record is the picture's size; the radii are in render-scale pixels (the shader multiplies by the view's own scale), the positions are the world's. Where the card can't draw them the processor's own
 // canvases do (render.js overlays, streak), the same as before.
@@ -18,7 +18,7 @@ export const OV = { streaks: 64, glows: 512, floats: 12, sparks: 4096, segs: 102
 
 /** A streak's numbers, shared by the processor's and the card's: render.js streak(). */
 export const STREAK = { len0: 12, lenFast: 20, lenNear: 10, headR0: 2.4, headRNear: 1.6, headA: 0.95, tailA: 0.95, dim: [255, 255, 255], blue: [130, 170, 255], twoWide: 0.45, flecks: 3, fleckRate: 8, fleckP: 0.5 };
-/** The tints' numbers (render.js overlays): the skim's fill and its edge bands, supercruise's, the charging and jump flashes. */
+/** The tints' numbers (render.js overlays): the skim's fill and its edge bands, gravity drive's, the charging and jump flashes. */
 export const TINT = {
   skim: { base: 0.06, perK: 0.16, perHot: 0.12, g: 150, gHot: 60, b: 60, band: 0.02, bandRows: 10, bandC: [255, 140, 60] },
   super: { c: [40, 80, 170], a: 0.10, band: 0.012, bandRows: 14, bandC: [60, 110, 220] },
@@ -37,7 +37,7 @@ export function tintOf(c, airSkim = false) {
   if (!c) return null;
   const t = { skim: null, sup: false, flash: 0, charge: null };
   if (c.scoop > 0.03 && !airSkim) t.skim = { k: Math.min(1, c.scoop), hot: Math.min(1, c.heat || 0) };
-  if (c.mode === 'super') t.sup = true;
+  if (c.mode === 'gravity') t.sup = true;
   if (c.mode === 'charging') t.charge = c.charge / 4;
   if (c.flash > 0) t.flash = Math.min(TINT.flash.max, c.flash * TINT.flash.k);
   return t.skim || t.sup || t.flash > 0 || t.charge != null ? t : null;
@@ -87,7 +87,7 @@ export class OverlayList {
     const { f, r, u, W, H, FOCAL } = this.view, a = (x - W / 2) / FOCAL, b = -(y - H / 2) / FOCAL, n = Math.hypot(1, a, b) / 1e6;
     return [(f[0] + r[0] * a + u[0] * b) / n, (f[1] + r[1] * a + u[1] * b) / n, (f[2] + r[2] * a + u[2] * b) / n];
   }
-  /** A ship in supercruise: its head and the point behind it (eye-relative m; back null where it is behind the eye), how fast (0..1) and how near (0..1). */
+  /** A ship in gravitational cruise: its head and the point behind it (eye-relative m; back null where it is behind the eye), how fast (0..1) and how near (0..1). */
   streak(head, back, fast, near, bent = false) {
     if (this.ns >= OV.streaks) { this.dropped++; return; }
     if ((this.ns + 1) * OV.floats > this.S.length) { const g = new Float64Array(this.S.length * 2); g.set(this.S); this.S = g; }

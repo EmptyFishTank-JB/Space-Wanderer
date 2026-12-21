@@ -1,4 +1,5 @@
-// GPU stage 5c: the flight frame's leftovers on the card (a belt's haze, the lights' beams, a neutron star's jets, creatures and specks, more ships in supercruise).
+// renamed: supercruise → gravity drive, frame shift drive (FSD) → warp drive: the strings, ids and mode below were edited line by line (tests/rename-drives.test.mjs)
+// GPU stage 5c: the flight frame's leftovers on the card (a belt's haze, the lights' beams, a neutron star's jets, creatures and specks, more ships in gravitational cruise).
 // What Node can check without a card: the passes' own sequence on a stand-in card (a draw each, no readback, the newest slot read and the other written), that no
 // shader has a picture's size in it, the numbers the card is handed (one source: the processor's drawers' own beltHazeOf, spotOf, neutronOf), the processor's loops after
 // the refactor (byte for byte what they were: reference copies of the old loops here), the renderer's gate and fallback (the card's pass where the frame has the
@@ -292,7 +293,7 @@ test('the faded layer: nearer than the frame, the pixel goes toward the creature
   assert.ok(!r.lay.fdDirty && fd.color.every((c) => c === 0));
 });
 
-test('more than four ships in supercruise stay on the card (twelve now); with the leftovers off, four as stage 5b had it', () => {
+test('more than four ships in gravitational cruise stay on the card (twelve now); with the leftovers off, four as stage 5b had it', () => {
   const r = new GraphicsRenderer(); r.G = { X: {} }; r.F = {};
   const mk = (n, leftovers) => ({ post: { leftovers }, scShips: Array.from({ length: n }, () => ({})) });
   for (const n of [3, 5, 6, 12]) assert.equal(r.tailOnCard_ok(mk(n)), true, `${n}`);

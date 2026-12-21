@@ -3206,8 +3206,8 @@
    "info": "Main power plant on the centerline, inside its own shield box."
   },
   {
-   "id": "fsd",
-   "name": "Frame-shift drive",
+   "id": "warp",
+   "name": "Warp drive",
    "shape": "box",
    "x": [
     -52,
@@ -3241,7 +3241,7 @@
     2.4
    ],
    "role": "drive",
-   "info": "Thruster feed, gimbals and the supercruise field generator."
+   "info": "Thruster feed, gimbals and the gravity drive field generator."
   },
   {
    "id": "radiator_p",
@@ -4473,7 +4473,7 @@
    ],
    "r": 0.55,
    "role": "utility",
-   "info": "Reads frame-shift wakes and scans ships and wildlife at range."
+   "info": "Reads warp wakes and scans ships and wildlife at range."
   },
   {
    "id": "ut_booster",
@@ -5384,5 +5384,5 @@
    "info": "A porthole by the bunk, looking out to port."
   }
  ],
- "windowShutters": "Every window has an armored shutter, including the deckhouse and bridge glazing. Shutters close for supercruise, hyperspace, scooping and anywhere near a strong radiation source, and open when the ship is holding station somewhere safe."
+ "windowShutters": "Every window has an armored shutter, including the deckhouse and bridge glazing. Shutters close for gravity drive, hyperspace, scooping and anywhere near a strong radiation source, and open when the ship is holding station somewhere safe."
 }

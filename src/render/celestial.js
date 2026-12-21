@@ -76,7 +76,7 @@ export function drawStarfield(ctx, seed, yaw, pitch, { speed = 0, dim = 1, band 
     if (x < -2 || x > W + 2 || y < -2 || y > H + 2) continue;
     const a = (0.25 + 0.75 * s.m) * dim * fieldK;
     if (speed > 0.02) {
-      // supercruise streaks: radial from the center of travel
+      // gravity drive streaks: radial from the center of travel
       const dx = x - W / 2, dy = y - H / 2;
       const k = speed * 0.18;
       line(ctx, s.c, x, y, x + dx * k, y + dy * k, a * 0.8);
@@ -902,7 +902,7 @@ export function drawSpaceScene(ctx, view, t, { yaw = 0, pitch = 0, parallax = 0,
   if (view.combat || view.boom !== undefined) drawCombat(ctx, view, t, y0, pitch);
   if (view.captive) drawCaptive(ctx, view.captive, t, y0, pitch);
   if (view.charging > 0) {
-    // frame-shift drive spool: the view starts to bloom and shiver
+    // warp drive spool: the view starts to bloom and shiver
     ctx.globalCompositeOperation = 'lighter';
     glow(ctx, [140, 170, 255], W / 2, H / 2, 60 + 140 * view.charging, 0.25 * view.charging);
     ctx.globalCompositeOperation = 'source-over';

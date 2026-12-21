@@ -1,5 +1,5 @@
 // The sound of flying it yourself, all of it synthesized: the engines under
-// the throttle, the supercruise drone climbing with speed, the roar of a
+// the throttle, the gravity drive drone climbing with speed, the roar of a
 // star's corona while scooping, the drive's charge whine, the guns (pulses
 // that zap, a beam that hums), hits on the shield and on the hull,
 // explosions, docking clamps, comms beeps and alarms. And a score in three
@@ -111,7 +111,7 @@ export class FlightAudio {
     this.set(this.out.gain, s.active ? 1 : 0);
     if (!s.active) { this.music.setMood(null); this.playTrack(null); return; }
     const k = s.inside ? 0.45 : 1; // walking about inside, the drive is felt more than heard
-    const normal = s.mode === 'normal' || s.mode === 'charging', sup = s.mode === 'super';
+    const normal = s.mode === 'normal' || s.mode === 'charging', sup = s.mode === 'gravity';
     const th = Math.abs(s.throttle || 0);
     this.set(L.engine.g.gain, normal ? (0.035 + 0.07 * th + (s.boost ? 0.05 : 0)) * k : 0);
     L.engine.o.forEach((o, i) => this.set(o.frequency, (48 + 30 * th + (s.boost ? 18 : 0)) * [1, 1.012, 2][i]));

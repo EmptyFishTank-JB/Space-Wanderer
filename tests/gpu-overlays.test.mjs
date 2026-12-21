@@ -1,3 +1,4 @@
+// renamed: supercruise → gravity drive, frame shift drive (FSD) → warp drive: the strings, ids and mode below were edited line by line (tests/rename-drives.test.mjs)
 // The flight frame's overlays on the graphics card, GPU stage 5e (src/flight/gpu-overlays*.js, gpu-fx*.js's new kinds, the creatures in gpu-models*.js, the hooks in render.js and render-post.js), as far as Node can see
 // them: the world records the card projects are the processor's own pixels when laid back by toBlend (orbit rings and wells, beams, dust, halos), the streak's and the tint's numbers are the processor's, a creature's
 // shape is an instance of the models' pass (fade and all), the gates, the shaders have no picture size in them. The card itself is tried in a browser: node tools/gpu-parity.mjs overlays.
@@ -65,8 +66,8 @@ test('beams and tracers: the card\'s mixed lines are orbitSeg\'s pixels, a pair 
   assert.ok(Array.from({ length: L.nl }, (_, i) => L.L[i * FX.floats + 3]).every((v) => v === 2), 'each a mixed line');
 });
 
-test('dust and the supercruise tube: the particle list holds the processor\'s lines (added, fading toward the tail)', () => {
-  const o = dog.opts(dog.t), oo = { ...o, craft: { mode: 'super', sc: 1e5, f: o.cam.f, air: null }, t: 3 };
+test('dust and the gravity drive tube: the particle list holds the processor\'s lines (added, fading toward the tail)', () => {
+  const o = dog.opts(dog.t), oo = { ...o, craft: { mode: 'gravity', sc: 1e5, f: o.cam.f, air: null }, t: 3 };
   const { A, B, L } = both((r, x) => r.dust(x), oo);
   assert.ok(L.nl >= 100, `${L.nl} lines`);
   assert.ok(A.np > 100 && near(B.np, A.np, 0.05), `${B.np} against ${A.np}`);
@@ -113,16 +114,16 @@ test('a streak\'s numbers: the card\'s head pixel and tail are the processor\'s 
   assert.equal(lensed.streak(null, o, ship(3000, 500), null, new OverlayList()), null, 'bent: null, the caller draws it on a canvas');
 });
 
-test('the tints are the processor\'s fills: the skim\'s flood and edge bands, supercruise\'s, the jump flash, laid source-over in the order the canvas had them', () => {
+test('the tints are the processor\'s fills: the skim\'s flood and edge bands, gravity drive\'s, the jump flash, laid source-over in the order the canvas had them', () => {
   // the processor's own: render.js overlays() on a one-column canvas of fills, worked here with the same rectangles and source-over
   const H = 60, col = (c, k) => { const base = [30, 60, 90]; let p = base.slice(); const fill = (cc, a, y0, y1) => { if (y >= y0 && y < y1) p = p.map((v, i) => v + (cc[i] - v) * a); }; let y = k; // eslint-disable-line no-unused-vars
     const k1 = Math.min(1, c.scoop), hot = Math.min(1, c.heat || 0);
     fill([255, 150 - 60 * hot, 60], 0.06 + 0.16 * k1 + 0.12 * hot, 0, H);
     for (let i = 0; i < 10; i++) { fill([255, 140, 60], 0.02 * k1, 0, i); fill([255, 140, 60], 0.02 * k1, H - i, H); }
-    if (c.mode === 'super') { fill([40, 80, 170], 0.1, 0, H); for (let i = 0; i < 14; i++) { fill([60, 110, 220], 0.012, 0, i); fill([60, 110, 220], 0.012, H - i, H); } }
+    if (c.mode === 'gravity') { fill([40, 80, 170], 0.1, 0, H); for (let i = 0; i < 14; i++) { fill([60, 110, 220], 0.012, 0, i); fill([60, 110, 220], 0.012, H - i, H); } }
     if (c.flash > 0) fill([220, 235, 255], Math.min(0.85, c.flash * 1.5), 0, H);
     return p; };
-  const craft = { mode: 'super', scoop: 0.5, heat: 0.4, flash: 0.2, charge: 0 }, T = tintOf(craft);
+  const craft = { mode: 'gravity', scoop: 0.5, heat: 0.4, flash: 0.2, charge: 0 }, T = tintOf(craft);
   assert.ok(T.skim && T.sup && T.flash > 0);
   for (const y of [0, 1, 5, 9, 12, 13, 14, 30, 45, 46, 50, 58, 59]) {
     const d = Math.min(y, H - 1 - y), got = overLayers([30, 60, 90], tintLayers(T, d)), want = col(craft, y);

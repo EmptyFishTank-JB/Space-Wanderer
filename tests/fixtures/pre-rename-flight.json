@@ -1,0 +1,96 @@
+{
+ "v": 1,
+ "world": "milky-way-v1",
+ "seed": 3229451055,
+ "systemId": "mw1:0.-1.-1.4",
+ "mt0": 2000000,
+ "t": 412.5,
+ "wlead": 0,
+ "marks": {
+  "seq": 0,
+  "list": []
+ },
+ "target": "station",
+ "views": {
+  "ship": "bridge"
+ },
+ "comms": [],
+ "fighters": [],
+ "loot": [],
+ "diverted": [],
+ "calm": 0,
+ "scT": 0,
+ "interdict": null,
+ "lowFuel": false,
+ "inside": false,
+ "route": null,
+ "nv": false,
+ "policeAt": null,
+ "poiSeen": [],
+ "probes": [],
+ "mapRuns": {},
+ "recall": null,
+ "roverFromHelm": false,
+ "deployOnDrop": false,
+ "station": "stn:mw1:0.-1.-1.4",
+ "flying": "ship",
+ "walk": null,
+ "ship": {
+  "kind": "ship",
+  "fr": {
+   "kind": "star"
+  },
+  "p": [
+   -780034681.612705,
+   227218931.61846504,
+   1383.2
+  ],
+  "v": [
+   0,
+   0,
+   0
+  ],
+  "f": [
+   0,
+   1,
+   0
+  ],
+  "r": [
+   1,
+   0,
+   0
+  ],
+  "u": [
+   0,
+   0,
+   1
+  ],
+  "rot": [
+   0,
+   0,
+   0
+  ],
+  "throttle": 0.6,
+  "mode": "super",
+  "sc": 1200,
+  "charge": 0,
+  "gear": false,
+  "boostT": 0,
+  "dock": null,
+  "msg": null,
+  "msgT": 0,
+  "shake": 0,
+  "flash": 0,
+  "speedRover": 0,
+  "fuel": 0.55,
+  "hull": 0.9,
+  "fsdCool": 431,
+  "off": {
+   "fsd": false,
+   "scoop": true
+  }
+ },
+ "skiff": null,
+ "rover": null,
+ "suit": null
+}

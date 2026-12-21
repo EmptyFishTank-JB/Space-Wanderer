@@ -1,3 +1,4 @@
+// renamed: supercruise → gravity drive, frame shift drive (FSD) → warp drive: the strings, ids and mode below were edited line by line (tests/rename-drives.test.mjs)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -81,7 +82,7 @@ test('scooping: plasma roar grows with heat, the warning chime starts near the l
   assert.ok(hot.hullGroan.rate > 0);
 });
 
-test('drive: spool-up whine rises in pitch; hyperspace roars; supercruise hum tracks speed', () => {
+test('drive: spool-up whine rises in pitch; hyperspace roars; gravity drive hum tracks speed', () => {
   const s = fresh('drive');
   s.ship.flight.mode = 'charging';
   s.ship.flight.timer = 18;

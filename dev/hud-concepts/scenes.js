@@ -29,7 +29,7 @@ export function project(cam, p, w, h, k) {
  * The backdrops: { id, title, frame(ctx, scale), cam, t, bodies: world things the state refers to }.
  *   flight   a drum station with traffic, a planet behind (normal space, a target set, calm)
  *   combat   a dogfight over Earth: seven ships, rounds, a hostile targeted
- *   cruise   supercruise toward Jupiter with its moons
+ *   cruise   gravity drive toward Jupiter with its moons
  */
 export async function makeScenes() {
   const data = await dataOnce();
@@ -44,14 +44,14 @@ export async function makeScenes() {
   };
   wrap('flight', 'Station approach', by('stationApproach'), 14);
   wrap('combat', 'Dogfight over Earth', by('dogfight'), 12.5);
-  // supercruise at Jupiter: the planet 14 radii off, a little to the left of the nose, its moons and the star about
+  // gravity drive at Jupiter: the planet 14 radii off, a little to the left of the nose, its moons and the star about
   {
     const sol = getSystem(MW1_SEED, 'real:sol', data.space), scene = systemScene(MW1_SEED, 'real:sol', data.space, sol.startMt);
     advance(scene, sol.startMt);
     const sky = skyFor(MW1_SEED, scene.sys, data.space), b = scene.byId.jupiter, Ld = v3.norm(v3.mul(b.c, -1)), side = v3.norm(v3.cross(Ld, [0, 0, 1])), ph = 38 * Math.PI / 180;
     const dir = v3.norm(v3.add(v3.mul(Ld, Math.cos(ph)), v3.mul(side, Math.sin(ph)))), p = v3.add(b.c, v3.mul(dir, b.R * 6.5)), fr = ortho(v3.mul(dir, -1), [0, 0, 1]);
     const cam = { p, ...ortho(v3.norm(v3.add(fr.f, v3.mul(fr.r, 0.34))), [0, 0, 1]) }, opts = { scene, sky, cam, t: 12.5, orbits: false };
-    out.cruise = { id: 'cruise', title: 'Supercruise at Jupiter', t: 12.5, opts, cam, scene, models: [], rounds: [],
+    out.cruise = { id: 'cruise', title: 'Gravity drive at Jupiter', t: 12.5, opts, cam, scene, models: [], rounds: [],
       frame(ctx, s = 1) { new GraphicsRenderer().render(ctx, { ...opts, post: { ...POST } }, s); } };
   }
   return out;

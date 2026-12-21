@@ -1,3 +1,4 @@
+// renamed: supercruise → gravity drive, frame shift drive (FSD) → warp drive: the strings, ids and mode below were edited line by line (tests/rename-drives.test.mjs)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -59,10 +60,10 @@ test('a jump cuts to the hull camera, then returns to the traveler', () => {
 test('minor events wait out the minimum shot length', () => {
   const d = mk();
   run(d, 0, 5, ctx());
-  d.update(5.25, ctx({ events: [{ type: 'supercruise_engage' }] }));
+  d.update(5.25, ctx({ events: [{ type: 'gravity_drive_engage' }] }));
   assert.equal(d.feed, 'CAM-01', 'cut before the minimum shot length');
   run(d, 5.5, 200, ctx());
-  d.update(200.25, ctx({ events: [{ type: 'supercruise_engage' }] }));
+  d.update(200.25, ctx({ events: [{ type: 'gravity_drive_engage' }] }));
   assert.ok(d.isExterior(d.feed));
 });
 

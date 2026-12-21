@@ -25,7 +25,7 @@
   ],
   "strandedTrickleTph": 0.08
  },
- "supercruise": {
+ "gravityDrive": {
   "maxLsPerSec": 2001,
   "minLsPerSec": 0.0001,
   "accelPerSec": 0.04,

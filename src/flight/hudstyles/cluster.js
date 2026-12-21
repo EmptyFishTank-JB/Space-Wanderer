@@ -28,7 +28,7 @@ export function tiles(S) {
   // ── the ribbon over the middle: the mode, the place, the status lights ──
   const pills = [['MASS', S.mass, C.cyan], ['GEAR', S.gear, C.amber], ['SCOOP', S.scoop, C.amber], ['LGT', S.lights, C.amber], ['FA', !S.faOff, S.faOff ? C.red : C.green], ['HARD', !!S.hardpoints, C.amber], ['WANT', S.wanted, C.red], ['DOCK', !!o.ap, C.blue]];
   list.push({ id: 'ribbon', anchor: 'at', at: () => [cw + 5, 2], w: W - 2 * cw - 10, h: 9, draw: (ctx, r) => {
-    const mc = S.modeBreaking ? (Math.sin(t * 10) > 0 ? C.red : C.amber) : S.modeCls === 'super' ? C.blue : S.modeCls === 'warn' ? C.amber : C.green;
+    const mc = S.modeBreaking ? (Math.sin(t * 10) > 0 ? C.red : C.amber) : S.modeCls === 'gravity' ? C.blue : S.modeCls === 'warn' ? C.amber : C.green;
     rect(ctx, PANEL, r.x, r.y, r.w, r.h, 0.55); rect(ctx, mc, r.x, r.y, 1, r.h, 0.8);
     text(ctx, S.modeLine, r.x + 4, r.y + 2, mc);
     const room = Math.floor((r.w - tw(S.modeLine) - 10) / 4);
@@ -94,9 +94,9 @@ export function tiles(S) {
   const nav = [];
   if (S.route) nav.push([`${S.route.left} JUMP${S.route.left === 1 ? '' : 'S'}`, C.blue], [trim(S.route.name, inner), C.ice]);
   if (S.jumpTo) nav.push([`JUMP ${trim(S.jumpTo.name, inner - 5)}`, C.blue]);
-  if (S.fsd && S.fsd.cool > 0) nav.push([`FSD COOL ${Math.ceil(S.fsd.cool)} S`, C.amber]);
+  if (S.warp && S.warp.cool > 0) nav.push([`WARP COOL ${Math.ceil(S.warp.cool)} S`, C.amber]);
   if (S.super && S.fuelRate) nav.push([S.fuelRate, C.dim]);
-  if (nav.length) list.push({ id: 'nav', anchor: 'tr', opt: true, w: cw, h: 12 + nav.length * 7, draw: (ctx, r) => { const [x, y1] = frame(ctx, r, 'NAV', C.blue, S.fsd && S.fsd.cool > 0 ? null : S.jumpTo ? 'FSD' : null); nav.forEach(([s, col], i) => text(ctx, s.slice(0, inner), x, y1 + i * 7, col)); } });
+  if (nav.length) list.push({ id: 'nav', anchor: 'tr', opt: true, w: cw, h: 12 + nav.length * 7, draw: (ctx, r) => { const [x, y1] = frame(ctx, r, 'NAV', C.blue, S.warp && S.warp.cool > 0 ? null : S.jumpTo ? 'WARP' : null); nav.forEach(([s, col], i) => text(ctx, s.slice(0, inner), x, y1 + i * 7, col)); } });
   const ml = [];
   if (S.mission) ml.push([trim(S.mission.title, inner), C.ice], [trim(S.mission.where, inner), C.dim], [trim(S.mission.left, inner), C.dim]);
   if (S.cargo) ml.push([`HOLD ${S.cargo.used}/${S.cargo.cap}`, C.dim]);

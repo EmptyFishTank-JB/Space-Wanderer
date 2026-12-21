@@ -506,7 +506,7 @@ export function groundUnder(scene, p) {
   return { body: best, n, h, alt: v3.len(v3.sub(p, best.c)) - best.R - h };
 }
 
-/** The nearest body's surface distance from a point, km (for supercruise's gravity-well limit). */
+/** The nearest body's surface distance from a point, km (for gravity drive's gravity-well limit). */
 /** The world (or star) standing between two points (km, world), if any: the first whose sphere the line from `from`
  * to `to` passes through short of `to`. For hiding what's behind a world: ships, their markers, far stations. */
 export function occluder(scene, from, to) {

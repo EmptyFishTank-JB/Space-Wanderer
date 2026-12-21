@@ -1,4 +1,5 @@
-// Your ship on the 3D orrery: a small solid dart pointing the way you are going: its velocity when it moves (supercruise
+// renamed: supercruise → gravity drive, frame shift drive (FSD) → warp drive: the strings, ids and mode below were edited line by line (tests/rename-drives.test.mjs)
+// Your ship on the 3D orrery: a small solid dart pointing the way you are going: its velocity when it moves (gravity drive
 // too), its facing when it is nearly stopped or docked, a smooth blend between.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,11 +15,11 @@ test('a ship at rest, docked or drifting slowly points the way it faces', () => 
   assert.ok(close(shipHeading({ f, v: v3.mul([0, 1, 0], SPEED_LO * 0.9) }), f));
 });
 
-test('a moving ship, in supercruise too, points along its velocity, whatever way it faces', () => {
+test('a moving ship, in gravitational cruise too, points along its velocity, whatever way it faces', () => {
   const f = [1, 0, 0];
   assert.ok(close(shipHeading({ f, v: [0, 3, 0] }), [0, 1, 0]));
   assert.ok(close(shipHeading({ f, v: [0, 0, -SPEED_HI * 1.01] }), [0, 0, -1]));
-  assert.ok(close(shipHeading({ f, v: [-5e5, 0, 0] }), [-1, 0, 0]), 'flying backward: where it is going'); // (supercruise's speeds: hundreds of thousands of km/s)
+  assert.ok(close(shipHeading({ f, v: [-5e5, 0, 0] }), [-1, 0, 0]), 'flying backward: where it is going'); // (gravity drive's speeds: hundreds of thousands of km/s)
 });
 
 test('between the two speeds the heading turns smoothly from the facing to the velocity', () => {

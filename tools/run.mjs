@@ -22,7 +22,7 @@ const SHOW = new Set(['activity_start', 'activity_interrupted', 'fault', 'fault_
   'harvest', 'plant', 'tray_died', 'power_mode', 'resource_low', 'resource_recovered', 'emergency_reserve', 'log_entry', 'fabricate',
   'salvage', 'overheat', 'collapse', 'spoiled', 'preserve', 'wake', 'sleep_start', 'meal', 'music_start', 'routine_start',
   'system_arrival', 'system_survey', 'agenda', 'discovery', 'body_scan', 'route_plotted', 'void_ahead', 'stranded', 'hyperspace_charge',
-  'hyperspace_enter', 'scoop_start', 'scoop_end', 'scoop_abort', 'scoop_misjudge', 'heat_warning', 'heat_damage', 'supercruise_engage',
+  'hyperspace_enter', 'scoop_start', 'scoop_end', 'scoop_abort', 'scoop_misjudge', 'heat_warning', 'heat_damage', 'gravity_drive_engage',
   'orbit_entered', 'descent_phase', 'touchdown', 'liftoff', 'eva_phase', 'eva_step_out', 'eva_feature', 'eva_turnback', 'eva_end',
   'keepsake', 'awe', 'refine', 'melt_ice', 'bay_dormant', 'torpor_start', 'torpor_end', 'thermal_retreat']);
 const counts = {};

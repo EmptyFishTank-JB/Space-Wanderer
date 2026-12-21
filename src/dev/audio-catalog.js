@@ -51,7 +51,7 @@ export const ENTRIES = [
   { id: 'score-far-shore', group: 'music', title: 'Far Shore (the first, src/audio/far-shore-score.js)', use: 'Not in the game yet: no routing was proposed; meant for the edge of the known (a last charted system, a loss, an ending). A slow cosmic elegy: choir-like harmonies, a falling bell motif, a wide release. far-shore-score.js.', how: score('far-shore') },
 
   // ───────────── music: Cosmic Sirens ─────────────
-  { id: 'sirens', group: 'music', title: 'Cosmic Sirens (rebuilt as code)', use: 'In the game: deep space, far from any world or in supercruise (favored there), and one of the open-space rotation anywhere else. A 3 min 15 s loop rebuilt from a recording: the sub-bass drone, the siren calls, the swarm, the release. Switch parts off, reorder the sections, export what you made. sirens-score.js.', how: { type: 'sirens' }, panel: 'sirens' },
+  { id: 'sirens', group: 'music', title: 'Cosmic Sirens (rebuilt as code)', use: 'In the game: deep space, far from any world or in gravitational cruise (favored there), and one of the open-space rotation anywhere else. A 3 min 15 s loop rebuilt from a recording: the sub-bass drone, the siren calls, the swarm, the release. Switch parts off, reorder the sections, export what you made. sirens-score.js.', how: { type: 'sirens' }, panel: 'sirens' },
   { id: 'original-wav', group: 'music', title: 'The original recording (a WAV from your disk)', use: 'Not part of the game and never stored: pick cosmic_sirens_loopable.wav and it plays here from your disk, to compare with the rebuild above.', how: { type: 'wav' }, panel: 'wav' },
 
   // ───────────── guns and hits ─────────────
@@ -71,8 +71,8 @@ export const ENTRIES = [
   { id: 'thunder-inside', group: 'blasts', title: 'thunder: nearby, heard from inside the hull', use: 'The same bolt as the first, dulled and quieter, with you in a ship or at the controls.', how: { type: 'thunder', distKm: 1.2, spanKm: 3, inside: true }, dur: 9 },
 
   // ───────────── drive, docking, scooping ─────────────
-  { id: 'scIn', group: 'drive', title: 'scIn: into supercruise', use: 'The drive spools up into supercruise, and the first scan of a system (the honk).', how: fa('scIn'), dur: 2 },
-  { id: 'drop', group: 'drive', title: 'drop: out of supercruise', use: 'Dropping out of supercruise or ending a glide (half as loud for a glide).', how: fa('drop'), dur: 1.5 },
+  { id: 'scIn', group: 'drive', title: 'scIn: into gravity drive', use: 'The drive spools up into gravity drive, and the first scan of a system (the honk).', how: fa('scIn'), dur: 2 },
+  { id: 'drop', group: 'drive', title: 'drop: out of gravitational cruise', use: 'Dropping out of gravitational cruise or ending a glide (half as loud for a glide).', how: fa('drop'), dur: 1.5 },
   { id: 'jump', group: 'drive', title: 'jump: hyperspace jump', use: 'The hyperspace jump begins: a long rising sweep.', how: fa('jump'), dur: 3 },
   { id: 'arrive', group: 'drive', title: 'arrive: out of hyperspace', use: 'Arriving after a jump, and arriving at a place in a glide.', how: fa('arrive'), dur: 2 },
   { id: 'boost', group: 'drive', title: 'boost: afterburner kick', use: 'You fire the boost (the afterburner): a kick of thrust and a rising rush.', how: fa('boost'), dur: 2 },
@@ -130,8 +130,8 @@ export const ENTRIES = [
   { id: 'fl-tube-over', group: 'flight', title: 'The tube: the overcharge\'s whine', use: 'Under an overcharge: a rising whine on top (half-pipe: a thinner roar).', how: flight({ mode: 'ground', speeder: { throttle: 1, boost: 1, pitch: 1.6, speed: 1.3, wind: 1.1, air: 0.8, tube: { section: 'half', speed: 1.3, wall: 0, over: 0.8 } } }) },
   { id: 'fl-speeder-boost', group: 'flight', title: 'The speeder on the boost', use: 'On the boost: the engines\' note higher again and a louder hiss.', how: flight({ mode: 'ground', speeder: { throttle: 1, boost: 1, pitch: 1.6, speed: 1.3, wind: 1.3, air: 0.8 } }) },
   { id: 'fl-inside', group: 'flight', title: 'Engines heard from inside the ship', use: 'Walking about the ship while it flies: the drive felt more than heard (45%).', how: flight({ mode: 'normal', throttle: 0.5, inside: true }) },
-  { id: 'fl-sc-slow', group: 'flight', title: 'Supercruise, slow (3 km/s)', use: 'In supercruise a drone climbs with speed: slow, near a mass.', how: flight({ mode: 'super', sc: 3 }) },
-  { id: 'fl-sc-fast', group: 'flight', title: 'Supercruise, fast (200,000 km/s)', use: 'The same drone at speed: higher and brighter, a wash of streaks.', how: flight({ mode: 'super', sc: 200000 }) },
+  { id: 'fl-sc-slow', group: 'flight', title: 'Gravity drive, slow (3 km/s)', use: 'In gravitational cruise a drone climbs with speed: slow, near a mass.', how: flight({ mode: 'gravity', sc: 3 }) },
+  { id: 'fl-sc-fast', group: 'flight', title: 'Gravity drive, fast (200,000 km/s)', use: 'The same drone at speed: higher and brighter, a wash of streaks.', how: flight({ mode: 'gravity', sc: 200000 }) },
   { id: 'fl-hyper', group: 'flight', title: 'Hyperspace', use: 'During the jump: a roaring wash that sweeps.', how: flight({ mode: 'hyper' }) },
   { id: 'fl-charge', group: 'flight', title: 'Drive charging', use: 'Spooling the drive before a jump: a whine that climbs (here at 70%).', how: flight({ mode: 'charging', charge: 0.7 }) },
   { id: 'fl-scoop', group: 'flight', title: 'Scooping a star\'s corona', use: 'Fuel scooping close to a star: a roar that grows with heat (here, hot).', how: flight({ mode: 'normal', throttle: 0.3, scoop: 0.8, heat: 0.7 }) },
@@ -154,7 +154,7 @@ export const ENTRIES = [
   { id: 'bed-pumps', group: 'bed', title: 'pumps', use: 'Life support: the recycler pumps, in a slow cycle.', how: bed('pumps', { gain: 0.1, lp: 5000 }) },
   { id: 'bed-ventHiss', group: 'bed', title: 'ventHiss', use: 'Engineering: the radiators\' hiss as the ship runs hot.', how: bed('ventHiss', { gain: 0.24, lp: 5000 }) },
   { id: 'bed-buzz', group: 'bed', title: 'buzz', use: 'A fault: a failing light strip in the aft corridor.', how: bed('buzz', { gain: 0.035, lp: 5000 }) },
-  { id: 'bed-cruise', group: 'bed', title: 'cruise', use: 'The drive in supercruise, felt through the frame: a harmonic hum whose pitch sinks as the ship slows near a mass.', how: bed('cruise', { gain: 0.14, lp: 3000 }) },
+  { id: 'bed-cruise', group: 'bed', title: 'cruise', use: 'The drive in gravitational cruise, felt through the frame: a harmonic hum whose pitch sinks as the ship slows near a mass.', how: bed('cruise', { gain: 0.14, lp: 3000 }) },
   { id: 'bed-charge', group: 'bed', title: 'charge', use: 'The drive spooling up for a jump.', how: bed('charge', { gain: 0.2, lp: 3000 }) },
   { id: 'bed-hyper', group: 'bed', title: 'hyper', use: 'Hyperspace, felt through the frame: a wide roar.', how: bed('hyper', { gain: 0.34, lp: 3000 }) },
   { id: 'bed-plasma', group: 'bed', title: 'plasma', use: 'Scooping a star: a plasma rumble that grows with heat.', how: bed('plasma', { gain: 0.3, lp: 3000 }) },

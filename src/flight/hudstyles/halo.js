@@ -22,7 +22,7 @@ function prep(S) {
   return S.v;
 }
 export function geometry(W0 = W, H0 = H) { const big = H0 >= 240; return { big, cm: Math.round(W0 / 2), cy: Math.round(H0 / 2) - (big ? 8 : 4), R: big ? 58 : 42, rr: big ? [30, 10] : [24, 8] }; }
-const modeCol = (S) => (S.modeBreaking ? (Math.sin(S.t * 10) > 0 ? C.red : C.amber) : S.modeCls === 'super' ? C.blue : S.modeCls === 'warn' ? C.amber : INK);
+const modeCol = (S) => (S.modeBreaking ? (Math.sin(S.t * 10) > 0 ? C.red : C.amber) : S.modeCls === 'gravity' ? C.blue : S.modeCls === 'warn' ? C.amber : INK);
 
 /**
  * The power distributor in the ring's foot, SYS, ENG, WEP at the left, middle and right of it (the D-pad's order: left, up, right): three short radial
@@ -85,7 +85,7 @@ export function tiles(S) {
   if (S.route) rt.push([`ROUTE ${S.route.left} · ${S.route.name.toUpperCase()}`, C.blue, 0.8]);
   if (S.mission) rt.push([S.mission.title.slice(0, 26), S.mission.col || C.amber, 0.9], [S.mission.left, INK, 0.5]);
   if (S.cargo && big) rt.push([`HOLD ${S.cargo.used}/${S.cargo.cap} T`, INK, 0.5]);
-  if (S.fsd && S.fsd.cool > 0) rt.push([`FSD COOL ${Math.ceil(S.fsd.cool)} S`, C.amber, 0.9]);
+  if (S.warp && S.warp.cool > 0) rt.push([`WARP COOL ${Math.ceil(S.warp.cool)} S`, C.amber, 0.9]);
   if (S.super && S.fuelRate) rt.push([S.fuelRate, C.dim, 0.9]);
   if (S.altText) rt.push([`ALT ${S.altText[0]}`, INK, 0.9], [S.altText[1], S.alt.vs < -0.007 && S.alt.alt < 1 ? C.red : INK, 0.9], [`G ${S.gravity.toFixed(2)}`, C.dim, 0.9]);
   if (big && S.modules) S.modules.filter((m) => m.k < 0.8).slice(0, 3).forEach((m) => rt.push([`${m.n} ${Math.round(m.k * 100)}`, m.k < 0.5 ? C.red : C.amber, 0.95]));

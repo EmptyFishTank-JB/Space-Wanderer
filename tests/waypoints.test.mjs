@@ -1,6 +1,7 @@
+// renamed: supercruise → gravity drive, frame shift drive (FSD) → warp drive: the strings, ids and mode below were edited line by line (tests/rename-drives.test.mjs)
 // Surface waypoints (src/flight/waypoint.js): marks dropped on a world's ground and used as the target. Placing and removing (the
 // limit, the near-duplicate, the reticle's clear), typed coordinates, the great-circle distance and bearing (and the HUD
-// compass's own), arrival, the save round trip and an old save, the supercruise drop on one, the waypoint panel's entry,
+// compass's own), arrival, the save round trip and an old save, the gravity drive drop on one, the waypoint panel's entry,
 // the compass tick and the ground-distance tag, and the beacon mesh.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -198,15 +199,15 @@ test('the save carries the marks and the target; an old save loads with none, an
   assert.equal(unpackSession({ ...o, marks: { seq: 1, list: [] } }, data.space).target, null);
 });
 
-// ───────── the supercruise drop ─────────
+// ───────── the gravity drive drop ─────────
 const spin = (id) => ({ kind: 'spin', id });
-/** A ship in supercruise over a world, coming down toward T (in its turning frame): as tests/glide.test.mjs has it. */
+/** A ship in gravitational cruise over a world, coming down toward T (in its turning frame): as tests/glide.test.mjs has it. */
 function approach(body, T, glideTo, { along = 30, alt = 8 } = {}) {
   const nT = v3.norm(T), side = v3.norm(v3.cross(nT, Math.abs(nT[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
   const n = v3.norm(rotate(nT, side, along / body.R)), P = v3.mul(n, body.R + alt);
   let hd = v3.sub(T, P); hd = v3.norm(v3.sub(hd, v3.mul(n, v3.dot(hd, n))));
   const c = makeCraft('ship', P, v3.norm(v3.add(hd, v3.mul(n, -0.25))), n, spin(body.id));
-  Object.assign(c, { mode: 'super', sc: 1.5, throttle: 0.3, gear: false, hull: 1, fuel: 1, glideTo });
+  Object.assign(c, { mode: 'gravity', sc: 1.5, throttle: 0.3, gear: false, hull: 1, fuel: 1, glideTo });
   return c;
 }
 
@@ -222,12 +223,12 @@ test('a waypoint on the ground is a glide target as a settlement is; one in spac
   assert.equal(glideToFor(sc, { ...t, p: v3.add(markPos(sc, m), v3.mul(v3.norm(v3.sub(markPos(sc, m), luna.c)), 4000)) }), null, 'high up in space is no glide');
 });
 
-test('dropping out of supercruise toward a waypoint glides toward it, down over the ground to it', () => {
+test('dropping out of gravitational cruise toward a waypoint glides toward it, down over the ground to it', () => {
   const sc = sol(), luna = sc.byId.luna, m = { n: 1, id: 'wp:1', name: 'MARK 1', sys: 'real:sol', body: 'luna', lat: 8.5, lon: 23.4 };
   const to = glideToFor(sc, { id: m.id, name: m.name, kind: 'waypoint', p: markPos(sc, m) });
   const c = approach(luna, to.p, to);
   let t = 0;
-  for (; t < 60 && c.mode === 'super'; t += 0.05) { sc.t += 0.05; flyStep(sc, c, { pitch: 0, yaw: 0, roll: 0, up: 0, side: 0 }, 0.05); }
+  for (; t < 60 && c.mode === 'gravity'; t += 0.05) { sc.t += 0.05; flyStep(sc, c, { pitch: 0, yaw: 0, roll: 0, up: 0, side: 0 }, 0.05); }
   assert.equal(c.mode, 'glide', c.msg);
   assert.match(c.msg, /Gliding down to MARK 1, [\d.]+ km off/);
   assert.equal(c.glide.to, 'wp:1'); assert.deepEqual(c.fr, spin('luna'));

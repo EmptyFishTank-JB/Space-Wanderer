@@ -1,3 +1,4 @@
+// renamed: supercruise → gravity drive, frame shift drive (FSD) → warp drive: the strings, ids and mode below were edited line by line (tests/rename-drives.test.mjs)
 // The music director (src/audio/music-director.js): which track plays for which situation, the open-space rotation and
 // its deep-space bias, the hold times that stop thrashing, and that combat and the station keep the old moods.
 import { test } from 'node:test';
@@ -40,23 +41,23 @@ test('the rotation visits Unbounded, Far Horizon and Cosmic Sirens, each for its
   for (const [k, s] of Object.entries(PLAY_S)) assert.ok(s >= 180 && s <= 300, `${k}: ${s} s is one loop or 3 to 5 minutes`);
 });
 
-test('far from any body, or in supercruise, Cosmic Sirens is favored: it comes every other time', () => {
+test('far from any body, or in gravitational cruise, Cosmic Sirens is favored: it comes every other time', () => {
   const d = new MusicDirector({ seed: 3 });
   const first = run(d, MIN_HOLD_S + DEEP_ENTER_S + 2, { deep: DEEP_KM * 2 });
   assert.equal(first.id, TRACK.sirens, 'deep, once confirmed: Sirens');
   const seq = [first.id];
-  for (let i = 0; i < 5; i++) { run(d, PLAY_S[seq.at(-1)] + 1, { supercruise: true, deep: DEEP_KM * 2 }); seq.push(d.choice.id); }
+  for (let i = 0; i < 5; i++) { run(d, PLAY_S[seq.at(-1)] + 1, { gravityDrive: true, deep: DEEP_KM * 2 }); seq.push(d.choice.id); }
   assert.deepEqual(seq.map((x) => x === TRACK.sirens), [true, false, true, false, true, false]);
   assert.notEqual(seq[1], seq[3], 'and the others take their turns');
   // a track playing in ordinary space gives way to Sirens once deep space holds (after the minimum hold)
   const e = new MusicDirector({ seed: 3 }), pick = run(e, MIN_HOLD_S + 1, { deep: 1000 });
   if (pick.id !== TRACK.sirens) assert.equal(run(e, DEEP_ENTER_S + 1, { deep: DEEP_KM * 3 }).id, TRACK.sirens);
-  // passing a world in supercruise for a moment is not deep space
+  // passing a world in gravitational cruise for a moment is not deep space
   const f = new MusicDirector({ seed: 3 }), before = run(f, MIN_HOLD_S + 1, { deep: 1000 }).id;
-  assert.equal(run(f, 3, { supercruise: true, deep: 1000 }).id, before);
+  assert.equal(run(f, 3, { gravityDrive: true, deep: 1000 }).id, before);
 });
 
-test('brief changes do not flip tracks: a 2 s mining burst, a short hop out of the rover, a pulse of supercruise', () => {
+test('brief changes do not flip tracks: a 2 s mining burst, a short hop out of the rover, a pulse of gravity drive', () => {
   const d = new MusicDirector({ seed: 2 }), base = run(d, MIN_HOLD_S + 2, { deep: 1000 });
   const changes = []; const watch = () => { if (id(d.choice) !== id(base)) changes.push(id(d.choice)); };
   for (let i = 0; i < 20; i++) { d.step(0.1, { mood: 'explore', mining: true, deep: 1000 }); watch(); }
@@ -86,7 +87,7 @@ test('combat and the station keep the generative moods, cutting in at once; a si
   assert.equal(id(run(d, 0.2, { mood: 'combat' })), 'mood:combat');
   assert.equal(id(run(d, 0.2, { mood: null })), 'none');
   const e = new MusicDirector({ seed: 1 });
-  assert.equal(id(run(e, 0.2, { mood: 'combat', deep: 1e7, supercruise: true })), 'mood:combat', 'combat beats deep space');
+  assert.equal(id(run(e, 0.2, { mood: 'combat', deep: 1e7, gravityDrive: true })), 'mood:combat', 'combat beats deep space');
   // after a fight the rotation goes on, not before the combat has held its time
   assert.equal(id(run(e, MIN_HOLD_S - 1, {})), 'mood:combat');
   assert.ok(EXPLORE_POOL.includes(run(e, 3, {}).id));

@@ -1,4 +1,4 @@
-// Combat. In inhabited space a pirate can pull the ship out of supercruise
+// Combat. In inhabited space a pirate can pull the ship out of gravitational cruise
 // (likelier with cargo aboard, much likelier when smuggling, likelier on the
 // frontier), sometimes with a wingman or two in lighter ships; a bounty
 // contract sends the traveler after a named pilot, who may fly with an
@@ -101,13 +101,13 @@ export function startCombat(state, data, foes, reason) {
     return { ...x, role: i ? 'wing' : 'leader', shield: c.shield * k, hull: c.hull * k, dps: c.dps * k, gone: null };
   });
   state.space.combat = { foes: list, reason, t: 0, firing: false, firedT: 0, fleeT: null, submitT: null, toll: 0, judged: false, patrol: patrolFor(state, data, reason), target: 0 };
-  // interdicted: dropped out of supercruise, the target lost
+  // interdicted: dropped out of gravitational cruise, the target lost
   if (f.mode === 'cruise') { f.mode = 'idle'; f.target = null; f.v = 0; }
   const lead = list[0];
   emit(state, 'combat_start', { foe: lead.name, cls: CLASSES[lead.cls].label, wing: list.length - 1, reason, wanted: !!lead.wanted, room: 'bridge' });
 }
 
-/** Chance of trouble while in supercruise in inhabited space; and a bounty target found. Per slow tick. */
+/** Chance of trouble while in gravitational cruise in inhabited space; and a bounty target found. Per slow tick. */
 export function checkEncounters(state, data, dt) {
   const sp = state.space, f = state.ship.flight;
   if (!sp || sp.combat || !['cruise', 'idle', 'orbit'].includes(f.mode)) return;
@@ -125,7 +125,7 @@ export function checkEncounters(state, data, dt) {
     startCombat(state, data, bountyParty(sp.galaxySeed, hunt), 'bounty');
     return;
   }
-  if (!who || f.mode !== 'cruise') return; // pirates only interdict in supercruise
+  if (!who || f.mode !== 'cruise') return; // pirates only interdict in gravitational cruise
   const cargo = cargoTons(state);
   const smuggling = (sp.missions || []).some((m) => m.kind === 'smuggle');
   const p = 0.00012 * (dt / 10) * (1 + cargo / 20) * (smuggling ? 2.5 : 1) * (who.outpost ? 1.6 : 1);

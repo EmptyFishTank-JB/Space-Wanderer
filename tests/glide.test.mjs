@@ -1,4 +1,5 @@
-// The glide (craft.js): dropping out of supercruise at a world with the target on it, the ship glides on down toward
+// renamed: supercruise → gravity drive, frame shift drive (FSD) → warp drive: the strings, ids and mode below were edited line by line (tests/rename-drives.test.mjs)
+// The glide (craft.js): dropping out of gravitational cruise at a world with the target on it, the ship glides on down toward
 // it in its own steep, fast descent, the stick only steering, and comes out of it by itself near the target. A target
 // anywhere else (a station, the world itself) or a heading away gets the drop it always had. Pulled up out of it, it
 // breaks; it never goes through the ground; an aerostat in a giant's air is glided to the same way; and a flight saved
@@ -26,7 +27,7 @@ const baseTarget = (sc, base) => glideToFor(sc, { id: base.id, name: base.name, 
 const overGround = (body, p) => v3.len(p) - body.R - relief(body, v3.norm(p));
 
 /**
- * A ship in supercruise over a world, coming down toward a point T on it (in its turning frame): `along` km over the
+ * A ship in gravitational cruise over a world, coming down toward a point T on it (in its turning frame): `along` km over the
  * ground from it, `alt` km over the world's sphere, its way over the ground turned `aim` degrees off the bearing to T,
  * the nose a little below the horizon; glideTo: the target as the pilot hands it over.
  */
@@ -35,7 +36,7 @@ function approach(sc, body, T, glideTo, { along = 30, alt = 8, aim = 0 } = {}) {
   const n = v3.norm(rotate(nT, side, along / body.R)), P = v3.mul(n, body.R + alt);
   let hd = v3.sub(T, P); hd = rotate(v3.norm(v3.sub(hd, v3.mul(n, v3.dot(hd, n)))), n, aim * D);
   const c = makeCraft('ship', P, v3.norm(v3.add(hd, v3.mul(n, -0.25))), n, spin(body.id));
-  Object.assign(c, { mode: 'super', sc: 1.5, throttle: 0.3, gear: false, hull: 1, fuel: 1, glideTo });
+  Object.assign(c, { mode: 'gravity', sc: 1.5, throttle: 0.3, gear: false, hull: 1, fuel: 1, glideTo });
   return c;
 }
 /** Fly a craft until `done` says so (or for `max` seconds), the stick as `input` has it; each step's craft goes to `each`. */
@@ -49,7 +50,7 @@ function fly(sc, c, { input = () => I, done = () => false, max = 300, dt = 0.05,
   }
   return t;
 }
-const untilGliding = (sc, c) => fly(sc, c, { done: (k) => k.mode !== 'super', max: 60 });
+const untilGliding = (sc, c) => fly(sc, c, { done: (k) => k.mode !== 'gravity', max: 60 });
 const pitchOf = (c) => Math.asin(v3.dot(c.f, v3.norm(c.p))) / D;
 
 test('a drop toward a settlement on a world starts a glide', () => {
@@ -124,7 +125,7 @@ test('pitching up past the band breaks the glide into normal flight; steeper tha
   assert.ok(Math.abs(c.hull - (hull0 - GLIDE_BREAK_HULL)) < 1e-9, 'a little of the hull');
   assert.ok(v3.len(c.v) <= 0.1 && v3.len(c.v) > 0, 'at a low speed');
   assert.ok(c.shake >= 0.9, 'a shake');
-  assert.ok(c.fsdCool > sc.t, 'the drive a moment to recover');
+  assert.ok(c.warpCool > sc.t, 'the drive a moment to recover');
   // a moment past the limit is let go: back down in time, it carries on
   const c2 = approach(sc, L, to.p, to);
   untilGliding(sc, c2);

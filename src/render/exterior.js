@@ -90,7 +90,7 @@ function registerModelPicks(boxes, k, def) {
     if (part.kind === 'hull') lines = [['Plating', condition(sh, 'hull_plating')], ['Scorch and wear', pctv(sh.components.hull_plating.wear)]];
     else if (part.kind === 'window') lines = [['Shutter', ['cruise', 'hyperspace', 'charging', 'scooping'].includes(f.mode) ? 'closed' : 'open'], ['Lights', ref.backs && !ref.backs.startsWith('mod:') ? ref.backs.replace(/_/g, ' ') : 'sensors']];
     else if (ref.role === 'thermal') lines = [['Heat', pctv(k.heat)], ['Vents', condition(sh, 'thermal_vents')], ['State', k.heat > 0.6 ? 'glowing, dumping heat' : k.heat > 0.4 ? 'warm' : 'cool']];
-    else if (/^(nozzle_|engine_|rim_)/.test(ref.id || '')) lines = [['Drive', DRIVE[f.mode] || f.mode], ['FSD coil', condition(sh, 'drive_coil')]];
+    else if (/^(nozzle_|engine_|rim_)/.test(ref.id || '')) lines = [['Drive', DRIVE[f.mode] || f.mode], ['Warp coil', condition(sh, 'drive_coil')]];
     else if (ref.id === 'scoop') lines = [['Scoop', f.mode === 'scooping' ? 'open, drinking plasma' : 'closed'], ['Manifold', condition(sh, 'scoop_manifold')], ['Fuel', `${sh.fuel.tons.toFixed(1)} of ${sh.fuel.capacity} t`]];
     else if (/^gear_/.test(ref.id || '')) lines = [['Gear', f.mode === 'landed' ? 'down and locked, on the ground' : 'down']];
     else if (/^sensor_|nav_sensors|^ant_|^probe_|mast/.test(ref.id || '')) lines = [['Sensors', condition(sh, 'bridge_sensors')], ['About', first(ref.info)]];
@@ -108,17 +108,17 @@ function condition(sh, id) {
   if (!c) return '—';
   return `${pctv(1 - c.wear)}${c.fault ? `, ${c.fault.severity} fault` : ''}`;
 }
-const DRIVE = { cruise: 'supercruise', charging: 'charging the frame shift drive', hyperspace: 'in hyperspace', scooping: 'skimming the star', orbit: 'holding orbit', landed: 'shut down, on the ground', descent: 'descending', ascent: 'climbing out', void: 'coasting, cold', idle: 'idle' };
+const DRIVE = { cruise: 'gravitational cruise', charging: 'charging the warp drive', hyperspace: 'in hyperspace', scooping: 'skimming the star', orbit: 'holding orbit', landed: 'shut down, on the ground', descent: 'descending', ascent: 'climbing out', void: 'coasting, cold', idle: 'idle' };
 
 function registerHullPicks(mount, k, def) {
   const sh = k.sh, f = sh.flight, sub = `${def.label || 'Hull camera'} · ${def.mount || mount}`;
   const add = (id, x, y, w, h, name, lines) => picks.add({ id: `hull:${mount}:${id}`, x, y, w, h, info: () => ({ name, sub, lines: typeof lines === 'function' ? lines() : lines }) });
   const plating = () => [['Plating', condition(sh, 'hull_plating')], ['Scorch and wear', pctv(sh.components.hull_plating.wear)]];
   const radiators = () => [['Heat', pctv(k.heat)], ['Vents', condition(sh, 'thermal_vents')], ['State', k.heat > 0.6 ? 'glowing, dumping heat' : k.heat > 0.4 ? 'warm' : 'cool']];
-  const drive = () => [['Drive', DRIVE[f.mode] || f.mode], ['FSD coil', condition(sh, 'drive_coil')]];
+  const drive = () => [['Drive', DRIVE[f.mode] || f.mode], ['Warp coil', condition(sh, 'drive_coil')]];
   const sensors = () => [['Array', condition(sh, 'bridge_sensors')], ['Baseline', 'about 25 m, tine to tine']];
   const gear = () => [['Gear', ['landed', 'descent', 'ascent'].includes(f.mode) ? (f.mode === 'landed' ? 'down and locked, on the ground' : 'down') : 'stowed in the belly']];
-  const shutters = [['Shutters', 'armored; closed for supercruise, hyperspace and scooping']];
+  const shutters = [['Shutters', 'armored; closed for gravity drive, hyperspace and scooping']];
   if (mount === 'dorsal') {
     add('deck', 0, 104, W, H - 120, 'Top deck', plating);
     add('sky_p', W / 2 - 90, 112, 60, 46, 'Port gallery skylight', shutters);
@@ -227,7 +227,7 @@ const MOUNTS = {
     // the magnetometer boom and the whip antenna standing off the tine
     line(ctx, mul(HULL, 0.7), 286, H - 36, W, H - 44, 0.9);
     line(ctx, mul(HULL, 0.7), 270, H - 20, W, H - 70, 0.8);
-    // the drive glow beyond the ship in supercruise and hyperspace
+    // the drive glow beyond the ship in gravitational cruise and hyperspace
     if (k.view.speed > 0.0005 || k.view.scene === 'hyperspace' || k.view.charging > 0) additive(ctx, () => glow(ctx, [110, 150, 255], 160, hz - 4, 70, 0.2 + 0.3 * (k.view.charging || 0)));
   },
 

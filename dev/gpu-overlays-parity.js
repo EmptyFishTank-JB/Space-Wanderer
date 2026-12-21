@@ -1,4 +1,4 @@
-// GPU stage 5e: the flight frame's remaining processor-drawn layers on the card (dev/gpu-parity.html's overlays section, run by node tools/gpu-parity.mjs overlays): the supercruise streaks, the creatures' shapes,
+// GPU stage 5e: the flight frame's remaining processor-drawn layers on the card (dev/gpu-parity.html's overlays section, run by node tools/gpu-parity.mjs overlays): the gravity drive streaks, the creatures' shapes,
 // the lamps' halos, the orbit lines and wells, the beams and tracers, the dust and the burns' glow, the star's glare, the flashes and the tints. Each scene is drawn by the flight renderer from the same
 // scene, camera and time three ways, at render scales 1 and 2:
 //   cpu     RENDERER on SOFTWARE: the processor's frame
@@ -59,9 +59,9 @@ export async function installOverlaysParity() {
   const dog = named('dogfight'), st = named('stationApproach');
   // ── the scenes ──
   const shots = [];
-  // eight and more ships in supercruise: heads and tails, one hidden behind a near ship (depth), one far
+  // eight and more ships in gravitational cruise: heads and tails, one hidden behind a near ship (depth), one far
   shots.push({
-    name: 'ovStreaks', kind: 'streaks', t: dog.t, post: dog.post || {}, why: 'a dogfight over Earth with nine ships in supercruise: nine streaks (head, tail fading white to blue, flecks), one head hidden behind a nearer ship',
+    name: 'ovStreaks', kind: 'streaks', t: dog.t, post: dog.post || {}, why: 'a dogfight over Earth with nine ships in gravitational cruise: nine streaks (head, tail fading white to blue, flecks), one head hidden behind a nearer ship',
     opts: (t) => {
       const o = dog.opts(t), c = o.cam, V = (a, k) => a.map((x) => x * k), add = (a, b) => a.map((x, i) => x + b[i]), mk = (d, side, up, sp = 3e6) => ({ p: add(c.p, add(add(V(c.f, d), V(c.r, side)), V(c.u, up))), dir: c.f, speed: sp });
       const sc = [mk(3000, 500, 200), mk(9000, -1500, 600, 6e6), mk(60, 0.01, 0.005), mk(5000, 900, -300), mk(7000, -2500, 100, 1e6), mk(12000, 0, 900), mk(2000, -300, -120, 4.5e6), mk(15000, 2200, 800), mk(4000, 0, -1500, 2e6)];
@@ -129,10 +129,10 @@ export async function installOverlaysParity() {
   });
   // glare toward the star: the station approach with the star in view near the middle, a hit's flash, an explosion (the one that stays a canvas), the tints of a jump
   shots.push({
-    name: 'ovGlare', kind: 'glare', t: st.t, post: st.post || {}, why: 'the station approach turned toward the star: its glare (a white core and a colored bloom, shown where nothing stands in front of it), a hit\'s flash, an explosion, a charging drive\'s glow, the supercruise tint and a jump\'s flash',
+    name: 'ovGlare', kind: 'glare', t: st.t, post: st.post || {}, why: 'the station approach turned toward the star: its glare (a white core and a colored bloom, shown where nothing stands in front of it), a hit\'s flash, an explosion, a charging drive\'s glow, the gravity drive tint and a jump\'s flash',
     opts: (t) => {
       const o = st.opts(t), star = o.scene.star, d = v3.norm(v3.sub(star.c, o.cam.p)), tilt = v3.norm(v3.add(d, v3.mul(o.cam.r, 0.18))), cam = { p: o.cam.p, ...ortho(tilt, [0, 0, 1]) };
-      const craft = { mode: 'super', sc: 40, charge: 2.5, scoop: 0.5, heat: 0.4, flash: 0.15, air: null, f: cam.f, r: cam.r, u: cam.u, p: cam.p };
+      const craft = { mode: 'gravity', sc: 40, charge: 2.5, scoop: 0.5, heat: 0.4, flash: 0.15, air: null, f: cam.f, r: cam.r, u: cam.u, p: cam.p };
       return { ...o, cam, craft, impacts: [{ p: ahead(cam, 20, 5, 120), k: 0.9, shield: true }], booms: [{ p: ahead(cam, -30, 8, 220), age: 0.4, size: 30, seed: 3 }] };
     },
     ablate: null,
@@ -224,7 +224,7 @@ export async function installOverlaysParity() {
     return v;
   }
   /**
-   * Depth: a ship in supercruise far behind the station's hull (its streak drawn over where the hull stands) must show nothing; the same ship beside the hull shows. The frame with and without the ship, the pixels it
+   * Depth: a ship in gravitational cruise far behind the station's hull (its streak drawn over where the hull stands) must show nothing; the same ship beside the hull shows. The frame with and without the ship, the pixels it
    * changes counted (a streak drawn over the nearer hull would change them).
    */
   function hiddenStreak(s = 1) {

@@ -93,10 +93,10 @@ export function targetHolo(ctx, S, x, y, w, h, col) {
 }
 
 // ───────── the radar ─────────
-/** Where a contact falls on the scope, to its radius (-1..1 each way): to scale in normal space, log in supercruise (as hud.js dashboard). */
+/** Where a contact falls on the scope, to its radius (-1..1 each way): to scale in normal space, log in gravitational cruise (as hud.js dashboard). */
 export function scopePlace(S, p) {
   const d = v3.sub(p, S.me.p), lx = v3.dot(d, S.me.r), lz = v3.dot(d, S.me.f), ly = v3.dot(d, S.me.u);
-  if (S.mode !== 'super') { const R = S.radarKm; return Math.hypot(lx, lz) > R ? null : { lx: lx / R, lz: lz / R, ly: ly / R }; }
+  if (S.mode !== 'gravity') { const R = S.radarKm; return Math.hypot(lx, lz) > R ? null : { lx: lx / R, lz: lz / R, ly: ly / R }; }
   const R0 = 3e4, MAX = 6e7, LOGM = Math.log(1 + MAX / R0), h = Math.hypot(lx, lz);
   if (h > MAX) return null;
   const k = Math.log(1 + h / R0) / LOGM / Math.max(h, 1e-9);
@@ -127,7 +127,7 @@ export function radar(ctx, S, cx, cy, rx, ry, o = {}) {
 }
 
 // ───────── world markers ─────────
-/** The distance ticks in supercruise, the posts either side of the nose (simplified from hud.js distanceTicks, one moment of it). */
+/** The distance ticks in gravitational cruise, the posts either side of the nose (simplified from hud.js distanceTicks, one moment of it). */
 export function cruiseTicks(ctx, W, H, col, al = 1, ax = W / 2, ay = H / 2) {
   const half = W / 2;
   for (const sx of [-1, 1]) {
@@ -190,7 +190,7 @@ export function markers(ctx, S, o, st) {
     else if (st.friends) { const x = Math.round(s.x), y = Math.round(s.y) - 9; rect(ctx, C.green, x - 2, y, 5, 1, 0.7); rect(ctx, C.green, x - 2, y, 1, 2, 0.7); rect(ctx, C.green, x + 2, y, 1, 2, 0.7); if (st.friendNames && b.name) text(ctx, b.name, x - Math.floor(tw(b.name) / 2), y - 7, C.green, 0.8); }
   }
   // the jump star
-  if (S.jump && S.mode === 'super') { const s = project(cam, v3.add(cam.p, v3.mul(S.jump.dir, 1e7)), W, H, k); if (s.on) { diamond(ctx, s.x, s.y, 5, C.amber, 0.9); text(ctx, `JUMP ${S.jump.name}`, Math.round(s.x - tw(`JUMP ${S.jump.name}`) / 2), Math.round(s.y + 8), C.amber, 0.85); } else rimArrow(ctx, W, H, s.a, C.amber, 'JUMP'); }
+  if (S.jump && S.mode === 'gravity') { const s = project(cam, v3.add(cam.p, v3.mul(S.jump.dir, 1e7)), W, H, k); if (s.on) { diamond(ctx, s.x, s.y, 5, C.amber, 0.9); text(ctx, `JUMP ${S.jump.name}`, Math.round(s.x - tw(`JUMP ${S.jump.name}`) / 2), Math.round(s.y + 8), C.amber, 0.85); } else rimArrow(ctx, W, H, s.a, C.amber, 'JUMP'); }
   return got;
 }
 /** The reticle, the guns' dots and the lead ring: what reads off the nose. */
@@ -204,6 +204,6 @@ export { sizeOnScreen };
 /** The screen angle of a threat at v (right, up, ahead of the nose, km): ahead it points the way you'd turn, behind it falls to the lower rim. */
 export function threatAngle(v) { const az = Math.atan2(v.x, v.z), el = Math.atan2(v.y, Math.hypot(v.x, v.z)); return Math.abs(az) < Math.PI / 2 ? Math.atan2(-Math.sin(el) * 1.5, Math.sin(az)) : Math.atan2(0.9, Math.sin(az) * 1.2); }
 /** The words for the mode, and its color. */
-export const modeWord = (S) => (S.mode === 'super' ? ['SUPERCRUISE', C.blue] : ['NORMAL SPACE', C.green]);
+export const modeWord = (S) => (S.mode === 'gravity' ? ['GRAVITY DRIVE', C.blue] : ['NORMAL SPACE', C.green]);
 /** A wheel's four arms and bumpers, laid out in a box (the concepts draw their own frames round it): each [label, x, y, align]. */
 export function wheelSpots(cx, cy, r = 26) { return [[HOLD.up, cx, cy - r, 'c'], [HOLD.down, cx, cy + r, 'c'], [HOLD.left, cx - 12, cy, 'r'], [HOLD.right, cx + 12, cy, 'l']]; }

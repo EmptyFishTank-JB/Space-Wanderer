@@ -45,20 +45,20 @@ try {
     const side = v3.norm(v3.cross(st.axis, [0, 0, 1])), P = v3.add(st.c, v3.add(v3.mul(st.axis, a.axis), v3.mul(side, a.side))), to = v3.norm(v3.sub(st.c, P));
     // facing: at the station, turned `yaw` radians to the side (+: so it lies to the left) and `away` (1: facing straight away from it)
     const r0 = v3.norm(v3.cross(to, [0, 0, 1])), f = v3.norm(v3.add(v3.mul(to, Math.cos(a.yaw) * (a.away ? -1 : 1)), v3.mul(r0, Math.sin(a.yaw)))), r = v3.norm(v3.cross(f, [0, 0, 1])), u = v3.cross(r, f);
-    c.fr = { kind: 'star' }; c.p = P; c.v = a.mode === 'super' ? [0, 0, 0] : v3.mul(f, a.speed ?? 0.2); c.f = f; c.r = r; c.u = u; c.mode = a.mode || 'normal'; c.sc = a.mode === 'super' ? a.sc : 0; c.throttle = a.throttle ?? 0.4; c.gear = false;
+    c.fr = { kind: 'star' }; c.p = P; c.v = a.mode === 'gravity' ? [0, 0, 0] : v3.mul(f, a.speed ?? 0.2); c.f = f; c.r = r; c.u = u; c.mode = a.mode || 'normal'; c.sc = a.mode === 'gravity' ? a.sc : 0; c.throttle = a.throttle ?? 0.4; c.gear = false;
     if (v3.len(v3.sub(P, st.c)) < 60) rehome(s.scene, c, { kind: 'body', id: st.host });
     s.target = 'station'; s.hardpoints = false; s.hpK = 0; s.fighters.length = 0;
   }, o);
   await place({ axis: 900, side: 400, yaw: 0.9, speed: 0.35, throttle: 0.5 });
   await p.waitForTimeout(1500);
   await shoot('visor2-calm');
-  // supercruise to the station, from far off, the nose a little off it
-  await place({ axis: 2.6e5, side: 1.5e5, yaw: 0.5, mode: 'super', sc: 18000, throttle: 0.7 });
+  // gravity drive to the station, from far off, the nose a little off it
+  await place({ axis: 2.6e5, side: 1.5e5, yaw: 0.5, mode: 'gravity', sc: 18000, throttle: 0.7 });
   await p.waitForTimeout(2500);
   console.log('mode', await p.evaluate(() => window.__pilot.session.ship.mode));
   await shoot('visor2-cruise');
   // close in: the safe-drop window
-  await place({ axis: 17, side: 9, yaw: 0.0, mode: 'super', sc: 7, throttle: 0.3 });
+  await place({ axis: 17, side: 9, yaw: 0.0, mode: 'gravity', sc: 7, throttle: 0.3 });
   await p.waitForTimeout(700);
   console.log('mode', await p.evaluate(() => window.__pilot.session.ship.mode));
   await shoot('visor2-drop-now');

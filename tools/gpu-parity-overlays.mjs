@@ -33,7 +33,7 @@ export async function runOverlays({ browser, base, page, want, scales, reps, sho
   }
   const hid = await p.evaluate(() => window.parityOverlays.hiddenStreak(1));
   if (hid.skipped) console.log(`skipped: the hidden streak (${hid.skipped})`);
-  else { const ok = hid.behind <= 3 && hid.beside > 12; console.log(`${ok ? 'PASS' : 'FAIL'} depth: a ship in supercruise 400 km behind the station's hull at (${hid.at}) shows ${hid.behind.toFixed(0)} pixels of streak over it; the same ship beside the hull shows ${hid.beside.toFixed(0)}`); failed ||= !ok; }
+  else { const ok = hid.behind <= 3 && hid.beside > 12; console.log(`${ok ? 'PASS' : 'FAIL'} depth: a ship in gravitational cruise 400 km behind the station's hull at (${hid.at}) shows ${hid.behind.toFixed(0)} pixels of streak over it; the same ship beside the hull shows ${hid.beside.toFixed(0)}`); failed ||= !ok; }
   const lost = await p.evaluate(() => window.parityOverlays.lost());
   if (lost.skipped) console.log(`skipped: the card lost under a frame (${lost.skipped})`);
   else {

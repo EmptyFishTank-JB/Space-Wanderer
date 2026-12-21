@@ -89,7 +89,7 @@ export async function installLastParity() {
     const sky = skyFor(MW1_SEED, sc.sys, data.space);
     const at = (x, y, d) => v3.add(cam.p, v3.mul(v3.norm(v3.add(v3.add(cam.f, v3.mul(cam.r, (x - W0 / 2) / FOCAL)), v3.mul(cam.u, -(y - H0 / 2) / FOCAL))), d));
     shots.push({
-      name: 'lastLens', kind: 'lens', t: 6, post: { shadows: false, detail: true }, why: 'a lone black hole (its lens, its shadow, its ring) with five ships in supercruise out in its field and beyond: the streaks bent by the lens, doubled past the shadow (a faint second image), one far to the side not bent',
+      name: 'lastLens', kind: 'lens', t: 6, post: { shadows: false, detail: true }, why: 'a lone black hole (its lens, its shadow, its ring) with five ships in gravitational cruise out in its field and beyond: the streaks bent by the lens, doubled past the shadow (a faint second image), one far to the side not bent',
       opts: (t) => ({ scene: sc, sky, cam, t, orbits: false, scShips: [[200, 70, dist * 1.5], [118, 112, dist * 1.3], [160, 56, dist * 1.8], [230, 140, dist * 1.4], [40, 40, dist * 0.2]].map(([x, y, d]) => ({ p: at(x, y, d), dir: v3.norm(v3.add(cam.r, v3.mul(cam.u, 0.2))), speed: 3e6 })) }),
       ablate: (o) => ({ ...o, scShips: [] }),
     });

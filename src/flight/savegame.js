@@ -12,6 +12,7 @@ import { systemScene, advance } from './world3d.js';
 import { SPEC, ortho } from './craft.js';
 import { specFor } from './combat.js';
 import { typeOf } from './shiptypes.js';
+import { migrateFlightSave } from '../persist/rename-drives.js';
 import { packMarks, unpackMarks, wpNum, markById } from './waypoint.js';
 
 export const FLIGHT_KEY = 'terrarium.flight';
@@ -83,6 +84,7 @@ export function validSave(o) {
 
 /** The flight again from its saved form: the scene rebuilt at the saved moment, every craft back with its spec. */
 export function unpackSession(o, space) {
+  migrateFlightSave(o); // (a save from before the drives were renamed: its words brought up to date)
   const mt = o.mt0 + o.t;
   const scene = systemScene(o.seed, o.systemId, space, mt);
   scene.t = o.t;
@@ -106,7 +108,7 @@ export function unpackSession(o, space) {
 }
 
 export function loadFlight(storage = globalThis.localStorage) {
-  try { const o = JSON.parse(storage && storage.getItem(FLIGHT_KEY)); return validSave(o) ? o : null; } catch { return null; }
+  try { const o = migrateFlightSave(JSON.parse(storage && storage.getItem(FLIGHT_KEY))); return validSave(o) ? o : null; } catch { return null; }
 }
 export function saveFlight(o, storage = globalThis.localStorage) {
   try { if (storage) storage.setItem(FLIGHT_KEY, JSON.stringify(o)); return true; } catch { return false; }

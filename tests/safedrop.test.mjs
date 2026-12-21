@@ -1,5 +1,6 @@
+// renamed: supercruise → gravity drive, frame shift drive (FSD) → warp drive: the strings, ids and mode below were edited line by line (tests/rename-drives.test.mjs)
 // The safe drop at a station: within DROP_KM and slow enough, you drop right where you are (never inside the
-// station's structure), facing it; farther out it's an ordinary drop; and supercruise won't carry you into it.
+// station's structure), facing it; farther out it's an ordinary drop; and gravity drive won't carry you into it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { data, fresh } from './helpers.mjs';
@@ -15,11 +16,11 @@ function stationSystem() {
   if (!stationIn(s.space.galaxySeed, id, data.space)) for (const c of neighbors(s.space.galaxySeed, s.space.pos, 150, data.space)) if (stationIn(s.space.galaxySeed, c.id, data.space)) { id = c.id; break; }
   return systemScene(s.space.galaxySeed, id, data.space, 2e6);
 }
-// a ship in supercruise `km` out from the station along `dir`, its nose on the station, at `kms`
+// a ship in gravitational cruise `km` out from the station along `dir`, its nose on the station, at `kms`
 function cruising(sc, km, dir, kms) {
   const st = sc.station, P = v3.add(st.c, v3.mul(dir, km));
   const c = makeCraft('ship', P, v3.mul(dir, -1));
-  c.mode = 'super'; c.sc = kms; c.throttle = 0.5;
+  c.mode = 'gravity'; c.sc = kms; c.throttle = 0.5;
   return c;
 }
 const distTo = (sc, c) => v3.len(v3.sub(toWorld(sc, c.fr, c.p), sc.station.c));
@@ -50,18 +51,18 @@ test('outside the window it is an ordinary drop, not a safe one', () => {
   assert.doesNotMatch(fast.msg, /km from/);
 });
 
-test('supercruise slows near the station and drops you clear of it rather than through it', () => {
+test('gravity drive slows near the station and drops you clear of it rather than through it', () => {
   const sc = stationSystem(), st = sc.station;
   const c = cruising(sc, 60, st.axis, 20);
   c.throttle = 1;
   let minSc = Infinity, inWindow = 0;
-  for (let i = 0; i < 3000 && c.mode === 'super'; i++) {
+  for (let i = 0; i < 3000 && c.mode === 'gravity'; i++) {
     // keep the nose on the station
     const W = toWorld(sc, c.fr, c.p), q = fromWorld(sc, c.fr, v3.add(W, v3.norm(v3.sub(st.c, W))));
     c.f = v3.norm(v3.sub(q, c.p));
     flyStep(sc, c, I, 0.1);
     const d = distTo(sc, c);
-    if (c.mode === 'super' && d < DROP_KM && c.sc < SAFE_DROP_KMS) inWindow += 0.1;
+    if (c.mode === 'gravity' && d < DROP_KM && c.sc < SAFE_DROP_KMS) inWindow += 0.1;
     minSc = Math.min(minSc, c.sc || minSc);
   }
   assert.equal(c.mode, 'normal', 'dropped out on its own');

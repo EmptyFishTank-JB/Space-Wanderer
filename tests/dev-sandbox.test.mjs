@@ -1,4 +1,5 @@
-// The dev racer page's launches keep their own throwaway save (the user: the tester was moving their real ship into supercruise far from the main system).
+// renamed: supercruise → gravity drive, frame shift drive (FSD) → warp drive: the strings, ids and mode below were edited line by line (tests/rename-drives.test.mjs)
+// The dev racer page's launches keep their own throwaway save (the user: the tester was moving their real ship into gravity drive far from the main system).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWebPlatform, isSandbox } from '../src/platform.js';

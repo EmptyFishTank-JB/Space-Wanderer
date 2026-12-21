@@ -24,7 +24,7 @@ export function draw(ctx, o) {
   const dimw = hold ? 0.3 : 1;
   // ── the world: markers as data tags ──
   ctx.save(); ctx.globalAlpha = dimw;
-  if (S.mode === 'super') K.cruiseTicks(ctx, W, H - foot, C.orange, 1, cm, Math.round((H - foot) / 2) + 4);
+  if (S.mode === 'gravity') K.cruiseTicks(ctx, W, H - foot, C.orange, 1, cm, Math.round((H - foot) / 2) + 4);
   K.markers(ctx, S, o, { col: C.amber, hostCol: C.red, bracket: 'box', tag: 'dist', hostiles: true, friends: true, friendNames: true, maxSize: 22 });
   K.nose(ctx, S, o);
   ctx.restore();
@@ -48,7 +48,7 @@ export function draw(ctx, o) {
     row(ctx, x, y1 + 14, cw - 6, 'HEAT', S.heat, S.heat > 0.75 ? C.red : S.heat > 0.5 ? C.amber : [255, 190, 110]);
     row(ctx, x, y1 + 21, cw - 6, 'FUEL', S.fuel, lowc(S.fuel, 0.2, [255, 170, 80]));
     row(ctx, x, y1 + 28, cw - 6, 'CELL', S.cap, C.amber);
-    text(ctx, `${K.fmtSpeed(S.speedKms)}`.slice(0, 14), x, y1 + 36, S.mode === 'super' ? C.blue : C.ice, 0.95);
+    text(ctx, `${K.fmtSpeed(S.speedKms)}`.slice(0, 14), x, y1 + 36, S.mode === 'gravity' ? C.blue : C.ice, 0.95);
     y += 52;
   }
   { // ARMS
@@ -82,7 +82,7 @@ export function draw(ctx, o) {
     y += 61;
   }
   { // NAV
-    const [x, y1] = tile(ctx, rx, y, cw, 28, 'NAV', C.blue, S.jump ? 'FSD READY' : null);
+    const [x, y1] = tile(ctx, rx, y, cw, 28, 'NAV', C.blue, S.jump ? 'WARP READY' : null);
     if (S.route) { text(ctx, `${S.route.left} JUMPS`, x, y1, C.blue); text(ctx, S.route.name, x, y1 + 7, C.ice); text(ctx, 'NEXT 12.4 LY', x, y1 + 14, C.dim); } else text(ctx, 'NO ROUTE', x, y1, C.dim);
     y += 31;
   }
@@ -100,12 +100,12 @@ export function draw(ctx, o) {
   rect(ctx, PANEL, cm - 82, fy - 2, 164, foot - 2, 0.55); rect(ctx, TEAL, cm - 82, fy - 2, 164, 1, 0.7);
   { // throttle: a slim bar left of the radar, the speed in it, the set value as a bar across it
     const x = cm - 78, h = foot - 12, y0 = fy + 3, yAt = (v) => Math.round(y0 + h - h * clamp01(v / 1.1));
-    rect(ctx, C.dim, x, y0, 6, h, 0.25); rect(ctx, S.mode === 'super' ? C.blue : C.green, x + 1, yAt(S.fwd), 4, y0 + h - yAt(S.fwd), 0.95);
+    rect(ctx, C.dim, x, y0, 6, h, 0.25); rect(ctx, S.mode === 'gravity' ? C.blue : C.green, x + 1, yAt(S.fwd), 4, y0 + h - yAt(S.fwd), 0.95);
     rect(ctx, C.blue, x - 2, yAt(S.zone[1]), 1, Math.max(1, yAt(S.zone[0]) - yAt(S.zone[1])), 0.9); rect(ctx, [255, 255, 255], x - 1, yAt(S.throttle), 8, 1, 1);
   }
   K.radar(ctx, S, cm, H - foot / 2 - 1, 34, 13, { ring: TEAL, back: [6, 22, 22], ba: 0.6 });
   { const x = cm + 50; S.pips.forEach((p, i) => { K.pipCol(ctx, x + i * 10, fy + foot - 20, 8, p, [C.blue, C.amber, C.red][i], 4, 1); text(ctx, ['S', 'E', 'W'][i], x + i * 10 + 2, fy + foot - 15, C.dim); }); }
-  { const sp = K.fmtSpeed(S.speedKms); text(ctx, sp, cm + 50, fy + 1, S.mode === 'super' ? C.blue : C.ice); if (S.boostCool > 0) rect(ctx, C.amber, cm + 50, fy + 8, 20, 1, 0.8); }
+  { const sp = K.fmtSpeed(S.speedKms); text(ctx, sp, cm + 50, fy + 1, S.mode === 'gravity' ? C.blue : C.ice); if (S.boostCool > 0) rect(ctx, C.amber, cm + 50, fy + 8, 20, 1, 0.8); }
   // ── comms, prompts and the toast: in the middle between the columns, clear of the view's middle ──
   const free = W - 2 * cw - 14, cn = Math.floor(free / 4), rows = [];
   S.comms.slice(0, 2).forEach((m, i) => { const s = `${m.who.toUpperCase()}: ${m.text.toUpperCase()}`; rows.push([s.slice(0, cn), 1 - i * 0.35]); });

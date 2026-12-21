@@ -4,17 +4,17 @@
 // once you're within a few radii so the surface holds still under you; or the
 // station's turning frame once you're through its slot. Normal space is six
 // axes with flight assist: the throttle sets a speed and the thrusters hold
-// it (they hold you up against a world's gravity too). Supercruise is a
+// it (they hold you up against a world's gravity too). Gravity drive is a
 // different animal: always moving, its speed limited by how deep you are in a
 // gravity well, building and falling away exponentially, and the ship turns
-// like a liner. The frame-shift drive charges before it takes you in;
+// like a liner. The warp drive charges before it takes you in;
 // dropping out near the station leaves you a few km off its slot.
 // Units: km, km/s, seconds. Attitudes are { f (fore), r (starboard), u (up) }
 // with u = f × r, the same basis the cameras use. Pure: no DOM.
 import { STATION_TYPES } from './stationtypes.js';
 import { cityContact } from '../city/contact.js';
 import { ringAt, ringDensity } from './rings.js';
-/** How near a ring's plane (km), over its band, supercruise drops you out. */
+/** How near a ring's plane (km), over its band, gravity drive drops you out. */
 const RING_DROP_KM = 150;
 /** How far off the plane (km) a drop into a ring leaves you: it's detected 150 km out, and the drop is carried on along the nose to here. */
 export const RING_LAND_KM = 10;
@@ -51,8 +51,8 @@ export const SPEC = {
   suit: { vmax: 0.0016, run: 0.0042, box: [0.3, 0.3, 0.9], boxC: [0, 0, 0], clear: 0, name: 'your suit' },
 };
 export const CHARGE_S = 4;
-export const FUEL_CHARGE = 0.004; // of a tank, to charge the frame-shift drive
-export const FUEL_SC = 0.0001; // of a tank a second in supercruise: nearly three hours on a full tank (the jumps are what drink it)
+export const FUEL_CHARGE = 0.004; // of a tank, to charge the warp drive
+export const FUEL_SC = 0.0001; // of a tank a second in gravitational cruise: nearly three hours on a full tank (the jumps are what drink it)
 export const MASS_LOCK_KM = 5;
 export const TANK_T = 64; // the ship's tank, as the voyage's own (t)
 export const JUMP_RANGE_LY = 36;
@@ -207,26 +207,26 @@ const say = (c, m, t = 3) => { c.msg = m; c.msgT = t; };
 export const square = (c) => { const h = hand(c), b = ortho(c.f, c.u); c.f = b.f; c.u = b.u; c.r = h > 0 ? v3.mul(b.r, -1) : b.r; };
 export const turn = (c, axis, a) => { c.f = rotate(c.f, axis, a); c.r = rotate(c.r, axis, a); c.u = rotate(c.u, axis, a); square(c); };
 
-/** The supercruise speed limit here (km/s): how deep in a gravity well, and how near the station. */
+/** The gravity drive speed limit here (km/s): how deep in a gravity well, and how near the station. */
 export function wellLimit(scene, W) {
   const near = nearestSurface(scene, W);
   let lim = near.d / 4;
   if (scene.station) lim = Math.min(lim, v3.len(v3.sub(W, scene.station.c)) / 3);
   return Math.max(scFloor(scene, W), Math.min(2001 * C_KMS, lim));
 }
-/** The slowest supercruise goes here: 30 km/s in open space, less down a world's well or near the station, so you can come in close. */
+/** The slowest gravity drive goes here: 30 km/s in open space, less down a world's well or near the station, so you can come in close. */
 function scFloor(scene, W) {
   const near = nearestSurface(scene, W), dst = scene.station ? v3.len(v3.sub(W, scene.station.c)) : Infinity;
   return Math.min(30, Math.max(0.6, Math.min(near.d, dst) / 5));
 }
-/** The altitude supercruise needs over the nearest world: { body, alt (km), min (km), below }. */
+/** The altitude gravity drive needs over the nearest world: { body, alt (km), min (km), below }. */
 export function scCeiling(scene, W) {
   const near = nearestSurface(scene, W);
   if (!near.body) return { body: null, alt: Infinity, min: 0, below: false };
   const min = dropAltitude(near.body) * 1.15;
   return { body: near.body, alt: near.d, min, below: near.d < min };
 }
-/** How low over a world supercruise holds before it drops you (km). */
+/** How low over a world gravity drive holds before it drops you (km). */
 export function dropAltitude(b) {
   if (b.kind === 'star') return b.R * 0.3;
   return solid(b) ? Math.max(6, b.R * 0.0015) : Math.max(60, b.R * 0.0006); // (a giant: a little over its haze, to fly down into it)
@@ -253,7 +253,7 @@ export function flyStep(scene, c, input, dt) {
     const W0 = toWorld(scene, c.fr, c.p);
     if (c.jcharge != null) { c.jcharge = null; say(c, 'Hyperspace jump cancelled', 1.5); }
     else if (!c.jumpTo) say(c, 'No jump target: pick a star on the galaxy map (3)');
-    else if (c.mode !== 'normal' && c.mode !== 'super') say(c, c.mode === 'charging' ? 'The drive is charging for supercruise' : c.mode === 'glide' ? 'Not while gliding: the glide ends by itself near the target' : 'Not from here');
+    else if (c.mode !== 'normal' && c.mode !== 'gravity') say(c, c.mode === 'charging' ? 'The drive is charging for gravity drive' : c.mode === 'glide' ? 'Not while gliding: the glide ends by itself near the target' : 'Not from here');
     else if (c.fr.kind === 'station' || (scene.station && v3.len(v3.sub(W0, scene.station.c)) < MASS_LOCK_KM)) say(c, 'Mass locked: clear of the station first');
     else if (c.gear) say(c, 'Raise the landing gear first (L)');
     else if (c.fuel !== undefined && c.fuel < c.jumpTo.fuel) say(c, `Not enough fuel for ${c.jumpTo.name}: it takes ${Math.ceil(c.jumpTo.fuel * 100)}%`);
@@ -284,7 +284,7 @@ export function flyStep(scene, c, input, dt) {
   if (c.fuel !== undefined) {
     const star = scene.star, d = v3.len(toWorld(scene, c.fr, c.p)) / star.R;
     const k = star.scoopable && d < SCOOP_OUT ? Math.min(1, Math.max(0, (SCOOP_OUT - d) / (SCOOP_OUT - SCOOP_IN))) : 0;
-    c.scoop = (c.mode === 'super' || c.mode === 'normal') && !(c.off && c.off.scoop) ? Math.max(k, air0 ? air0.skim : 0) : 0; // the fuel scoop switched off scoops nothing; a giant's air skims
+    c.scoop = (c.mode === 'gravity' || c.mode === 'normal') && !(c.off && c.off.scoop) ? Math.max(k, air0 ? air0.skim : 0) : 0; // the fuel scoop switched off scoops nothing; a giant's air skims
     if (c.scoop > 0 && c.fuel < 1) c.fuel = Math.min(1, c.fuel + SCOOP_MAX * (c.scoopK ?? 1) * c.scoop * c.scoop * dt);
     const hot = d < SCOOP_OUT ? Math.min(1, Math.max(0, (SCOOP_OUT - d) / (SCOOP_OUT - SCOOP_IN))) : 0;
     // the star's heat while scooping, and what the ship makes itself (c.heatIn: the guns, a shield cell), against what it sheds:
@@ -331,36 +331,36 @@ export function flyStep(scene, c, input, dt) {
   }
   // gliding down to a target on a world: its own motion, the stick steering it and nothing else
   if (c.mode === 'glide') return glideStep(scene, c, input, dt);
-  // ── the frame-shift drive ──
+  // ── the warp drive ──
   if (input.sc) {
-    if (!S.sc) say(c, `${S.name[0].toUpperCase()}${S.name.slice(1)} has no frame-shift drive`);
-    else if (c.mode === 'super') dropOut(scene, c, W);
-    else if (c.mode === 'charging') { c.mode = 'normal'; say(c, 'Frame-shift charge cancelled', 1.5); }
-    else if (c.fsdCool > scene.t) say(c, `The frame-shift drive is cooling: ${Math.ceil(c.fsdCool - scene.t)} s`);
+    if (!S.sc) say(c, `${S.name[0].toUpperCase()}${S.name.slice(1)} has no warp drive`);
+    else if (c.mode === 'gravity') dropOut(scene, c, W);
+    else if (c.mode === 'charging') { c.mode = 'normal'; say(c, 'Warp charge cancelled', 1.5); }
+    else if (c.warpCool > scene.t) say(c, `The warp drive is cooling: ${Math.ceil(c.warpCool - scene.t)} s`);
     else if (c.fr.kind === 'station') say(c, 'Mass locked: inside the station');
     else if (scene.station && v3.len(v3.sub(W, scene.station.c)) < MASS_LOCK_KM) say(c, 'Mass locked: too close to the station');
     else if (c.gear) say(c, 'Raise the landing gear first (L)');
-    else if (c.fuel !== undefined && c.fuel < FUEL_CHARGE * (S.fuelK ?? 1)) say(c, 'Not enough fuel to charge the frame-shift drive');
-    else if (scCeiling(scene, W).below) { const s2 = scCeiling(scene, W); say(c, `Too low for supercruise: climb above ${s2.min < 10 ? s2.min.toFixed(1) : Math.round(s2.min)} km`); }
-    else { c.mode = 'charging'; c.charge = 0; say(c, 'Frame-shift drive charging', CHARGE_S); }
+    else if (c.fuel !== undefined && c.fuel < FUEL_CHARGE * (S.fuelK ?? 1)) say(c, 'Not enough fuel to charge the warp drive');
+    else if (scCeiling(scene, W).below) { const s2 = scCeiling(scene, W); say(c, `Too low for gravity drive: climb above ${s2.min < 10 ? s2.min.toFixed(1) : Math.round(s2.min)} km`); }
+    else { c.mode = 'charging'; c.charge = 0; say(c, 'Warp drive charging', CHARGE_S); }
   }
   if (c.mode === 'charging') {
     c.charge += dt;
     c.shake = Math.max(c.shake, 0.15 * c.charge / CHARGE_S);
     if (c.charge >= CHARGE_S) {
-      // supercruise speeds are through the nearest world's frame (it moves with that world round the star), or the star's
-      c.mode = 'super'; c.sc = scFloor(scene, W); c.v = [0, 0, 0]; c.shake = 0.7; c.flash = 0.6; c.throttle = Math.max(0, c.throttle);
+      // gravity drive speeds are through the nearest world's frame (it moves with that world round the star), or the star's
+      c.mode = 'gravity'; c.sc = scFloor(scene, W); c.v = [0, 0, 0]; c.shake = 0.7; c.flash = 0.6; c.throttle = Math.max(0, c.throttle);
       if (c.fuel !== undefined) c.fuel = Math.max(0, c.fuel - FUEL_CHARGE * (S.fuelK ?? 1)); // a smaller tank: a bigger share of it
       c.dock = null;
-      say(c, 'Supercruise', 1.5);
+      say(c, 'Gravity drive engaged', 1.5);
     }
   }
-  // ── turning: flight assist damps it; supercruise turns slowly ──
+  // ── turning: flight assist damps it; gravity drive turns slowly ──
   // with flight assist off (normal space only), the stick fires the attitude thrusters and the turn carries on until you stop it
-  const k = c.mode === 'super' ? 0.38 : 1, faOff = c.faOff && c.mode === 'normal';
+  const k = c.mode === 'gravity' ? 0.38 : 1, faOff = c.faOff && c.mode === 'normal';
   const target = [input.pitch * S.rates[0] * k, input.yaw * S.rates[1] * k, input.roll * S.rates[2] * k];
   if (faOff) for (let i = 0; i < 3; i++) c.rot[i] = Math.max(-S.rates[i] * 1.2, Math.min(S.rates[i] * 1.2, c.rot[i] + target[i] * 1.6 * dt));
-  else for (let i = 0; i < 3; i++) c.rot[i] += (target[i] - c.rot[i]) * Math.min(1, dt * (c.mode === 'super' ? 2.2 : 4.5));
+  else for (let i = 0; i < 3; i++) c.rot[i] += (target[i] - c.rot[i]) * Math.min(1, dt * (c.mode === 'gravity' ? 2.2 : 4.5));
   // (pitch up toward u, yaw toward r, roll the right side down, whichever hand the frame is)
   { const h = hand(c); turn(c, c.r, -h * c.rot[0] * dt); turn(c, c.u, h * c.rot[1] * dt); turn(c, c.f, -h * c.rot[2] * dt); }
   // inside a station, flight assist's rotational correction: let go of pitch and roll and the ship levels itself
@@ -374,11 +374,11 @@ export function flyStep(scene, c, input, dt) {
       if (sn > 1e-5) turn(c, v3.mul(ax, 1 / sn), Math.min(Math.asin(Math.min(1, sn)), 0.4 * dt));
     }
   }
-  if (c.mode === 'super' && c.fuel !== undefined) {
+  if (c.mode === 'gravity' && c.fuel !== undefined) {
     c.fuel = Math.max(0, c.fuel - FUEL_SC * (S.fuelK ?? 1) * dt);
     if (c.fuel <= 0) { dropOut(scene, c, W, 'Fuel exhausted: dropped to normal space'); return; }
   }
-  if (c.mode === 'super') {
+  if (c.mode === 'gravity') {
     // always moving; the well limits how fast; speed builds and falls away exponentially
     if (c.throttle < 0) c.throttle = 0;
     const lim = wellLimit(scene, W), floor = scFloor(scene, W), goal = Math.max(floor, c.throttle * lim);
@@ -395,7 +395,7 @@ export function flyStep(scene, c, input, dt) {
       if (gl) startGlide(scene, c, near.body, gl);
       else dropOut(scene, c, W, near.body.kind === 'star' ? 'Too close to the star: emergency drop' : `Dropped out over ${near.body.name}`);
     }
-    // coming in on the station too close for supercruise: dropped out, clear of it
+    // coming in on the station too close for gravity drive: dropped out, clear of it
     else if (scene.station && v3.len(v3.sub(W, scene.station.c)) < safeDropMin(scene.station)) dropOut(scene, c, W);
     // a targeted resource site (or cluster) passed within the glide's start on the way: the site drop, short of it
     else if (siteTarget(c) && segDist(W0, W, c.glideTo.p) < SITE_GLIDE_KM) dropOut(scene, c, W, null, { from: W0 });
@@ -523,8 +523,8 @@ function dropOut(scene, c, W, why = null, opts = {}) {
   say(c, why || (fast ? 'Emergency drop' : 'Dropped to normal space'), 2.5);
 }
 
-// ───────── the glide: down from supercruise to a target on a world ─────────
-// Coming down to a world's drop altitude in supercruise with the target on or in that world (c.glideTo: a settlement,
+// ───────── the glide: down from gravity drive to a target on a world ─────────
+// Coming down to a world's drop altitude in gravitational cruise with the target on or in that world (c.glideTo: a settlement,
 // an aerostat in a giant's air, a mission's mark on the ground, set by whoever resolves the target: { id, name, body
 // (its world's id), p (where it is in that world's turning frame, km), air (true for one in a giant's air, whose level
 // is its own height, not the ground) }), heading roughly for it and not too far round the world, the drop is a glide
@@ -542,7 +542,7 @@ export const GLIDE_BREAK_S = 1.5;
 export const GLIDE_GRACE = 2;
 /** How far off the bearing to the target the ship's way over the ground can be for a drop to become a glide (degrees). */
 export const GLIDE_HEADING = 45;
-/** The stick's rates in the glide, a share of the ship's own (pitch, yaw): reduced, as supercruise's are. */
+/** The stick's rates in the glide, a share of the ship's own (pitch, yaw): reduced, as gravity drive's are. */
 export const GLIDE_TURN = 0.4;
 /** The share of the hull a broken glide costs. */
 export const GLIDE_BREAK_HULL = 0.03;
@@ -592,7 +592,7 @@ function whereFrom(c, n, at) {
 
 /**
  * Whether a target can be glided down to: { id, name, body, p, air } (c.glideTo's form) for one on or in a world, below
- * where supercruise can go there (a settlement, an aerostat, a mission's mark on the ground), or null. t: { id, name,
+ * where gravity drive can go there (a settlement, an aerostat, a mission's mark on the ground), or null. t: { id, name,
  * kind, p (where it is in the world now, km) }, as the HUD's target is. A station, a ship, a canister, a creature, a
  * world or a star is never one, nor anything up in space (a ring's site, a signal off a world, the middle of a world).
  */
@@ -637,7 +637,7 @@ export function glideFrom(scene, c, body) {
   return { h, d };
 }
 
-/** Into the glide, from supercruise: in the world's turning frame, at about the speed the glide wants there (no faster than a quarter over it). */
+/** Into the glide, from gravitational cruise: in the world's turning frame, at about the speed the glide wants there (no faster than a quarter over it). */
 function startGlide(scene, c, body, gl) {
   const fr = { kind: 'spin', id: body.id };
   if (!sameFrame(c.fr, fr)) rehome(scene, c, fr);
@@ -662,7 +662,7 @@ function glideStep(scene, c, input, dt) {
   if (!body || !(g.v > 0) || c.fr.kind !== 'spin' || c.fr.id !== body.id) return endGlide(scene, c, 'lost');
   const to = c.glideTo;
   if (!to || to.id !== g.to || to.body !== g.body) return endGlide(scene, c, to ? 'changed' : 'lost'); // (a new target, or none: ended gently)
-  if (input.sc) say(c, 'Gliding: the frame-shift drive is spent until the glide ends', 2);
+  if (input.sc) say(c, 'Gliding: the warp drive is spent until the glide ends', 2);
   g.t += dt;
   const n = v3.norm(c.p), sinP = clamp1(v3.dot(c.f, n)), pitch0 = Math.asin(sinP);
   let hd = level(c.f, n) || level(c.u, n) || level([1, 0, 0], n) || [0, 1, 0];
@@ -724,7 +724,7 @@ const SITE_AIM = 0.5;
 function siteGlideStep(scene, c, input, dt) {
   const g = c.glide, S = c.spec, to = c.glideTo;
   if (!to || !to.site || to.id !== g.to) return endGlide(scene, c, to ? 'changed' : 'lost');
-  if (input.sc) say(c, 'Gliding: the frame-shift drive is spent until the glide ends', 2);
+  if (input.sc) say(c, 'Gliding: the warp drive is spent until the glide ends', 2);
   g.t += dt;
   const W = toWorld(scene, c.fr, c.p), d = v3.len(v3.sub(to.p, W));
   if (d <= SITE_END_KM) return endGlide(scene, c, 'near');
@@ -789,7 +789,7 @@ function breakGlide(scene, c) {
   c.v = v3.mul(c.f, v); c.throttle = 0.3;
   c.shake = 1; c.flash = 0.5;
   if (c.hull !== undefined) c.hull = Math.max(Math.min(c.hull, 0.01), c.hull - GLIDE_BREAK_HULL);
-  c.fsdCool = (scene.t || 0) + 10;
+  c.warpCool = (scene.t || 0) + 10;
   say(c, `Emergency drop: pulled up out of the glide. ${c.hull !== undefined ? `Hull ${Math.round(c.hull * 100)}%` : 'The hull shaken'}`, 5);
 }
 

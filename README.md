@@ -124,7 +124,7 @@ tests in `tests/geo-coords.test.mjs`.
 
 Mark a spot on a world and fly to it. A mark is a latitude and longitude on a world (`src/flight/waypoint.js`, pure: parsing, great-circle
 distance and bearing, the limits, arrival, the save), and the one in use is **the target** (`wp:N`), so everything that works for a settlement
-works for it: the target marker and its tag, the navigation list and contacts, the compass, and the drop out of supercruise.
+works for it: the target marker and its tag, the navigation list and contacts, the compass, and the drop out of gravitational cruise.
 
 - **Marking, on a world's map** (zoom into a world on the system map, `2`). Hold the mark button with the reticle where you want it: a ring
   fills round the reticle (`MARKING`), and at its second the mark is dropped and targeted; held over a mark (within about six pixels of the
@@ -137,8 +137,8 @@ works for it: the target marker and its tag, the navigation list and contacts, t
 - **On the globe and the maps**: a pin with a diamond and `NAME lat lon` where the mark is (the one in use gold, the others blue; round the
   far side, not shown), the foot of the view says `NAME lat lon · distance bearing` for the one in use, and a small diamond sits by the
   world's icon on the chart and the orrery.
-- **Navigating**: in **supercruise** the target marker says the name, how far, and the time to arrive, as for a settlement, and a drop out of
-  supercruise toward it **glides** you down onto it (`glideToFor` takes it as a point on the ground; the glide ends beside it). In normal
+- **Navigating**: in **gravity drive** the target marker says the name, how far, and the time to arrive, as for a settlement, and a drop out of
+  gravity drive toward it **glides** you down onto it (`glideToFor` takes it as a point on the ground; the glide ends beside it). In normal
   flight, glide, the rover and on foot, near its world (within three radii): the target brackets sit on the spot (a rim arrow when off screen),
   the tag reads the **way over the ground** (great circle) and the **bearing** (`12.3 KM 045`, `500 M 270`), the compass tape has a gold
   **diamond tick** at its bearing (an arrow at the tape's end past 50°), the readout's coordinates sit under it, and the radar shows a blip
@@ -209,7 +209,7 @@ like a lift), the brig's cells, the vault and the washroom stalls, and the crawl
 overhead and under-floor runs, the deckhouse roof duct and the lower-deck
 crawl) with grilles into the rooms they pass and vent shafts with rungs
 between them. In the ducts you crawl. Shutters on their own close for
-supercruise, hyperspace, the charge and scooping; set by hand they hold until
+gravity drive, hyperspace, the charge and scooping; set by hand they hold until
 you hand them back (`H`), and the hull and room cameras show them too. On a
 touch screen there is a stick for walking, the right half of the screen to
 look, and buttons for the rest; with a controller connected (a phone with a
@@ -218,7 +218,7 @@ Flying has its own: a stick on the left (forward and back move the throttle,
 which stays where you leave it; sideways rolls), an aim pad over the upper
 right (touch and drag: the farther, the harder it turns; let go and it
 levels), and buttons for fire (held), boost, targeting, the jump and
-supercruise, docking, the gear, the hardpoints, the panels and maps, the view,
+gravity drive, docking, the gear, the hardpoints, the panels and maps, the view,
 stop and pause.
 
 ### The main menu
@@ -272,7 +272,7 @@ round a two-minute loop:
    eight pixels of this picture).
 5. **In Mavis 1102's air at Sagan Spire**: the camera in the giant's air 1.4 km out past pad 1's arm, the spire's tower and
    pads against the haze and the cloud tops, the rings arching over the sky; its traffic comes and goes (a ship drops out
-   of supercruise, flies in along its pad's arm and sets down; another lifts off and climbs away), Aero-glints and Vesper
+   of gravity drive, flies in along its pad's arm and sets down; another lifts off and climbs away), Aero-glints and Vesper
    Rays about. The air and the traffic are the flight's own (`aerostat.js`, `spiretraffic.js`, `fauna.js`), stepping in
    the menu; the 3D is drawn eight times a second here (about 30 ms a frame, the giant's air being the cost), the film
    look over it every frame.
@@ -424,7 +424,7 @@ Your flight is the game. Opening the page takes you aboard as you left it:
   the traffic exactly where they were (the world's clock stops while you're
   away, and while the game is paused)
 - the ship, where it was and what it was doing: docked, landed, in
-  supercruise, mid-jump, with its fuel and hull
+  gravity drive, mid-jump, with its fuel and hull
 - the skiff, the rover or you in your suit, if they were out, and you at the
   helm or the wheel if you were there
 - the ships about you, the canisters drifting, your target and the comms
@@ -797,7 +797,7 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   0 bytes differ), and the picture put on the page's canvas by one `drawImage` of the card's canvas (the film look, the upscaling and the HUD
   are canvas operations after it, as before: no readback anywhere).
   **The effects on the card** (stage 5b; `src/render/gpu/post-gl.js`, `src/render/picture-fx.js`, the frame's end in `render-post.js`): the haze, light
-  shafts, ambient occlusion, depth of field, bloom, FXAA, sharpening, SSAA's average, night vision, the ships' shadows near ground, supercruise streaks and
+  shafts, ambient occlusion, depth of field, bloom, FXAA, sharpening, SSAA's average, night vision, the ships' shadows near ground, gravity drive streaks and
   the motion blur's trail are passes of the same frame, so HIGH and ULTRA (and every effect picked by itself) need **no readback**, where stage 5a read the
   frame back once or twice for the haze, shafts and depth of field and the app read the picture back for the rest. Each follows its `post.js` pass line by
   line (the same blocks, thresholds, curves and integer luma; the same options, from one place: `picture-fx.js` for bloom, FXAA and sharpening, the
@@ -807,7 +807,7 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   and the frame, never from 320 by 180 (a 1920 x 1080 frame at scale 6 takes 24-pixel blocks and an 80 x 45 copy). **The world-depth snapshot**: when the worlds are
   drawn (`lensFor`) the frame's depth is copied on the card (one blit; nothing read back); the haze and the depth of field leave alone the pixels whose depth still
   equals it, exactly as the processor's `D[k] === Z[k]` mask does. **At the frame's end** (`gpuTail`): the layers, the haze, shafts and depth of field (and
-  occlusion where asked), night vision, the shake, the overlays (the supercruise streaks each on a canvas of its own with a test of the frame's depth at the head
+  occlusion where asked), night vision, the shake, the overlays (the gravity drive streaks each on a canvas of its own with a test of the frame's depth at the head
   pixel), then the app's picture effects (`frameState.fx`, set by `app.js`, handed through the flight view's options): SSAA's downsample into a second frame of the
   render scale's size (an area average, truncated to a level as the browser's own is; exact against `drawImage` at 2:1, 4:2 and 3:1.5), bloom, FXAA, sharpening,
   the motion blur, and **the palette and dither last, exact, on the card even with bloom, FXAA and sharpening on**; the app is told what was done
@@ -824,7 +824,7 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   glow and the hard point, in one pass reading the clouds from a small float texture) are passes of the frame, line by line the processor's drawers (whose numbers now come from `beltHazeOf`, `spotOf`
   and `neutronOf`, one source for both; the processor's loops are byte for byte as they were, held by reference copies in the test); **specks, creatures' dots and the glow of one that shines** are
   recorded in the blend list (the card tests the depth), a creature's shape goes to the opaque layer, and one partly out of the haze (a render scale of 3 or more: its shape is four pixels across
-  before it is fully in) into a *faded* layer whose alpha byte is the share that shows, laid over by depth with the frame's depth left as it was; and **up to 12 ships in supercruise** (was 4) end
+  before it is fully in) into a *faded* layer whose alpha byte is the share that shows, laid over by depth with the frame's depth left as it was; and **up to 12 ships in gravitational cruise** (was 4) end
   on the card. Each is gated by the frame having the post passes, `o.post.leftovers` (not false) and its own program having built (a failed shader turns off only these; `post.leftovers: false` is stage 5b's
   frame, which the parity page uses for the before), and falls back to the processor's loop with the frame brought back once. On a software card at scales 1 and 2 each leftover's frame is within 1
   level of stage 5b's everywhere (100% within 2) and the syncs, readbacks and readPixels of the scenes it was in go to zero (`docs/TODO.md`, stage 5c, has the table). What is left on the processor (each brings the frame back once, `stats.gpuFrame.syncs` says which):
@@ -900,13 +900,13 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   **The overlays on the card** (stage 5e; `src/flight/gpu-overlays.js` (the plan: streaks, glows, tints as world records), `gpu-overlays-glsl.js`, `gpu-overlays-draw.js`, the particle list's new kinds in
   `gpu-fx.js` / `gpu-fx-glsl.js` / `gpu-fx-draw.js`, the creatures in `gpu-models*.js`; `tests/gpu-overlays.test.mjs`; `node tools/gpu-parity.mjs overlays`; pictures, the processor's, the frame before's and
   the card's side by side, `docs/gpu-overlays/`): what the processor still drew into the layers is now records in the world that the card projects from the camera's axes in uniforms, so nothing is 320 x 180
-  and a second eye is another set of uniforms. **Streaks**: a ship in supercruise is one 48-byte record (head, a point behind it, how fast, how near); one instanced quad draws the head's glow and the tail
+  and a second eye is another set of uniforms. **Streaks**: a ship in gravitational cruise is one 48-byte record (head, a point behind it, how fast, how near); one instanced quad draws the head's glow and the tail
   (white fading to blue, flecks), tested against the frame's depth at every pixel (no canvas a ship, none the picture's size; a streak bent by a black hole's lens stays a canvas). **Creatures' shapes**
   are instances of the models' pass (`faunaMesh`, lit by the instance's own light, a giant's air's per-model light included); one coming out of the haze is the instance's fade, drawn after the rest
   and mixed in by its share with the frame's depth left alone; a dot under four pixels, a creature's own glow and a speck stay recorded blends. **Lamp halos** are a disc kind of the particle list
   (a floor and ceiling in render-scale pixels, the falloff `0.7 (1 - q)^2 / (1 + 3 q)`). **Orbit lines and wells** are rings (a centre and two vectors: the card makes the segments), **beams, tracers and
   dust** world segments (mixed in or added), the **thrusters' glow** the same discs as before (now in every GPU frame, not only a race's); the **star's glare, flashes and a charging drive's glow** are
-  glows in the world (the glare tested against the frame's depth at the star's pixel), the **tints** (a star skimmed, supercruise, a jump's flash) one pass over the frame from their numbers.
+  glows in the world (the glare tested against the frame's depth at the star's pixel), the **tints** (a star skimmed, gravity drive, a jump's flash) one pass over the frame from their numbers.
   (The explosions and a lens-bent streak went to the card in stage 5g, above.) Gate: the one GPU frame, `o.post.overlays` / `o.post.creatures` not false, the particle and overlay drawers built (float targets);
   otherwise the same drawers record blends and canvases as before. SwiftShader, 1x and 2x, ten scenes: syncs and readbacks none before and after; KB sent to the card a frame, 3,053 -> 779 (nine
   streaks at 1x; 11,384 -> 2,239 at 2x), 1,162 -> 727 (glare), 812 -> 474 (orbits), 1,095 -> 779 (beams), 693 -> 634 (creatures), about the same for halos (1,116 -> 1,163: a halo's 48 bytes against
@@ -944,7 +944,7 @@ JavaScript):
 | | LOW | MEDIUM | HIGH | ULTRA |
 |---|---|---|---|---|
 | Docked at a station (walking aboard) | 16.5 | 30 | 45 | 144 |
-| In supercruise (at the helm) | 14 | 17.5 | 33 | 77.5 |
+| In gravitational cruise (at the helm) | 14 | 17.5 | 33 | 77.5 |
 | Low over a world (at the helm) | 21.5 | 29.5 | 54 | 134 |
 
 (Each the median of three, after a warm-up; on the shared machine runs differ by up to a fifth. The 3D drawing grows
@@ -960,10 +960,10 @@ rover bay and take the rover out (or send it out from the helm: below). The flig
 in its system at that moment, and the system is there at its real scale: the
 star and every planet and moon are spheres of their true size at their true
 distance, moving along their orbits and turning on their axes, textured fixed
-to their own surfaces. Supercruise feels nothing like normal space. The drive
+to their own surfaces. Gravity drive feels nothing like normal space. The drive
 charges, then you are always moving. How fast you can go depends on how deep
 you are in a gravity well, the speed builds and falls away exponentially, and
-the ship turns like a liner. Supercruise slows as you near the station, and
+the ship turns like a liner. Gravity drive slows as you near the station, and
 within 25 km (under 12 km/s) the HUD shows SAFE DROP: drop out (`J`) there and
 you stay at that distance, facing the station (never inside its structure:
 come in closer and the drive drops you just outside it). The station is an eight-sided drum turning on its axis,
@@ -1051,7 +1051,7 @@ kept for you: other ships use all forty, on every face, and you wait your turn
 for one like anyone. Each pad has its own schedule of visits (`src/flight/padboard.js`,
 a pure function of the station, the pad and the mission's time, so nothing is stepped or
 saved, and a loaded game finds the same ships on the same pads): a ship drops out
-of supercruise, flies in through the slot, sets down on its pad (a ship of a size the pad fits, as for you),
+of gravity drive, flies in through the slot, sets down on its pad (a ship of a size the pad fits, as for you),
 stays four to seven minutes, lifts off, turns about and flies out (`traffic.js`
 flies it; the ships sitting on pads are those same ships, and solid). How often a pad
 has a visitor is the station's load (`padLoad`: its system's people and a trade of
@@ -1125,7 +1125,7 @@ you're down in them. A world's seas move (see **The sea** below): the ship
 won't set down on open water (find the shore), it rides a couple of meters
 over the waves under it instead, and the rover and your suit stop at the
 water's edge. The ship's windows show where it actually is, so you
-can leave the helm and walk the ship in supercruise, or sit on a pad and look
+can leave the helm and walk the ship in gravitational cruise, or sit on a pad and look
 out at the hangar.
 
 The helm is on the bridge, at the top of the tower. The bridge runs forward
@@ -1359,7 +1359,7 @@ means hold X, press D-down.
 | RB / LB (held), LB+RB | throttle up / down into reverse, cut it |
 | RT | fire |
 | B | boost |
-| Y | hyperspace when lined up with a jump target, otherwise supercruise (Y+D-DOWN supercruise only) |
+| Y | hyperspace when lined up with a jump target, otherwise gravity drive (Y+D-DOWN gravity drive only) |
 | A, A+D-RIGHT / D-LEFT, A+D-UP, A+D-DOWN | target ahead, next / previous target, highest threat, next hostile |
 | D-pad | docked, with the port's menu up: step through it (A chooses). Otherwise power: LEFT systems (shields), UP engines, RIGHT weapons, DOWN balanced. Whole pips (two each balanced, four at most to one): a pip comes from whichever of the others has most, and of two with the same, from the one given a pip first |
 | X held | the panels and fire groups, shown round the D-pad while you hold it: D-UP the comms panel, D-LEFT the external panel (navigation and the rest), D-RIGHT the internal panel (the ship's systems), D-DOWN the role panel (the helm, the crew, the vehicles); LB, RB the previous, next fire group. In a panel RB, LB change tab |
@@ -1374,7 +1374,7 @@ means hold X, press D-down.
 | Y+D-UP, Y+LB | orbit and gravity well lines, help |
 | Back, Start | leave the seat; pause (docked in free look, with the port's menu away: the services) |
 | gear down (landing) | the left stick thrusts sideways, the bumpers roll, RT and LT thrust up and down |
-| LT, X | secondary fire (held: every hardpoint the fire group selected puts on 2, as RT fires those on 1; both at once if both are down); hardpoints out, in: as in Elite, the guns fire only once they're out (firing puts them out, a moment before the first shot), the frame-shift drive and a pad take them in, and putting them out in supercruise drops you out of it |
+| LT, X | secondary fire (held: every hardpoint the fire group selected puts on 2, as RT fires those on 1; both at once if both are down); hardpoints out, in: as in Elite, the guns fire only once they're out (firing puts them out, a moment before the first shot), the warp drive and a pad take them in, and putting them out in gravitational cruise drops you out of it |
 | LS+D-DOWN, RS+RB | the previous hostile; target the next system on the route |
 | B+RB, LS+RB, LS+LB | rotational correction on, off; the scanner's range up, down |
 | LS+D-LEFT (key F8) | the next HUD style (classic, console...) |
@@ -1429,7 +1429,7 @@ and E) change the page.
   trigger. X inverts that one.
 - **Modifiers:** a button that starts a combo still does its own job when you
   press and release it alone (A targets ahead, B boosts, Y jumps or
-  supercruises). Of two combos on one button, the one with more modifiers
+  gravity-cruises). Of two combos on one button, the one with more modifiers
   held acts.
 - **Invert Y**, at the top of every page, flips the pitch or the look for
   that page's place: on the walking and on-foot pages it's invert Y on foot,
@@ -1451,7 +1451,7 @@ function has no button, its key.
 - **Layers and one-shots.** *Continuous layers* (an engine at this throttle, the speed's buzz, a drift, a beam) are set by the game each frame and sent as short slices (80 ms effects refreshed every 40 ms, at once when the mix jumps, never twice in a frame), so they follow the game without gaps or effects piling up; a layer the game stops setting lets go by itself, and a frozen game's last slice ends in 80 ms. *One-shots* (a gate's tick, a landing, a gun's round) have an envelope (attack, hold, decay), a priority and a ducking amount: a heavy one pulls the layers and the quieter shots down while it rings, so an impact cuts through the engine. Everything is summed per motor and clamped to 1, then the setting scales it. **Low** (the strong motor) carries weight: impacts, engines, explosions; **high** (the weak motor) carries texture: ticks, buzz, grit, shield crackle; **the triggers** carry the throttle, the boost and the brake. Every effect is one row of the `EFFECTS` table in `src/ui/haptics.js` (and the timing is `TUNE`).
 - **Stops by itself** on pause and every menu, when the window loses focus or the tab is hidden, when the pad is unplugged, when the race is paused or left, and when the ship is destroyed. Nothing plays at OFF, and nothing throws where the browser has no rumble.
 - **Racing:** the engine (a low hum with the throttle and speed), the speed's buzz in the weak motor (steeper near the top), the ground's texture from rough terrain, a click for each deck panel's joint (every 20 m, so they come faster as it does), the boost (a strong kick, then a fluttering rumble and the right trigger), a drift's grit and its mini-boost's snap, the brake in the left trigger, a crisp tick through a gate (harder at speed, a double one for a lap) and a soft whoosh for a pylon, knocks and bumps by their impact, jumps (**silence in the air**, then a landing thump by how hard it came down, a crash its own long heavy decay), the lights (four ticks growing) and a bigger GO. SPEED EFFECTS (the graphics setting) scales it: LOW, MEDIUM and HIGH multiply the continuous effects by 0.55, 1 and 1.25 and the one-offs by 0.8, 1 and 1.1. **A rival passing close** is a faint cue on its side: a pad's two motors cannot point, but the strong motor sits in the left grip and the weak one in the right, so a rival abeam on the left is a low swell and the left trigger, on the right a light buzz and the right trigger (never above 0.3).
-- **The rest of the game,** through the sounds the game already plays (each sound is also an effect, `SOUND_FX`): shield hits crackle (weak motor), hull hits thump (strong), explosions by size and distance (grenades too), the docking clamps' two clanks, the landing gear, the boost's kick, supercruise's swell, the drop's thump, the jump's long build; a multi-cannon's round, a cannon's recoil, the pulse and burst lasers' rounds (a fine buzz), a held beam, on foot the needle, arc, slug and stun guns each their own, damage taken, footsteps (very subtle; on by default, `configure({ footsteps: false })` turns them off) and menu ticks (off by default). And per frame: the ship's engine and thrust hum, the boost's rumble, supercruise's drone, the drive's charge rising, hyperspace's shudder, the glide's buffeting, a corona's heat, the hull's shake after a hit, an interdiction's pulling, and the rover over rough ground (its tilt's rate at its speed), a wheel climbing a rock (a tick to a thump by the rock's size and the speed) and a boulder's knock. There is no mass lock in the game, so no effect for one.
+- **The rest of the game,** through the sounds the game already plays (each sound is also an effect, `SOUND_FX`): shield hits crackle (weak motor), hull hits thump (strong), explosions by size and distance (grenades too), the docking clamps' two clanks, the landing gear, the boost's kick, gravity drive's swell, the drop's thump, the jump's long build; a multi-cannon's round, a cannon's recoil, the pulse and burst lasers' rounds (a fine buzz), a held beam, on foot the needle, arc, slug and stun guns each their own, damage taken, footsteps (very subtle; on by default, `configure({ footsteps: false })` turns them off) and menu ticks (off by default). And per frame: the ship's engine and thrust hum, the boost's rumble, gravity drive's drone, the drive's charge rising, hyperspace's shudder, the glide's buffeting, a corona's heat, the hull's shake after a hit, an interdiction's pulling, and the rover over rough ground (its tilt's rate at its speed), a wheel climbing a rock (a tick to a thump by the rock's size and the speed) and a boulder's knock. There is no mass lock in the game, so no effect for one.
 - **Browser support, honestly.** *Chrome and Edge* (and Electron): `dual-rumble` on Xbox, PlayStation and Switch pads, yes; `trigger-rumble` only on Xbox pads on Windows (the impulse triggers; elsewhere TRIGGER RUMBLE does nothing and the motors carry the effect). *Firefox:* limited: its older `hapticActuators[0].pulse`, one strength (the stronger of the two motors) where the pad and the build expose it. *Safari:* none (the page is left alone). A motor spins up in about 30 to 60 ms and a pad ignores very small values (each motor has a floor, `TUNE.motor`), so the finest detail is for the weak motor. The platform adapter (`src/platform.js`, `platform.rumble`: `caps()`, `play()`, `stop()`) is the one place that touches the Gamepad API, so an Electron or Steam Input build (richer: a PlayStation pad's own haptics, the adaptive triggers) swaps its backend with `usePlatform()` and nothing else changes.
 - **Developer page:** `dev/haptics.html` reads what the pad supports (the backend, the mode, the actuator's effects list), shows the four motors live, fires each one-shot (with a scale, and a repeat), holds each layer at a slider, flies a simulated speeder for the race's effects (speed, throttle, rough ground, boost, drift, brake, the air, SPEED EFFECTS), and every number of the table is a field there: change it and feel it, then COPY CHANGES for what to paste back into `EFFECTS`. Tests: `haptics` (the mixer, its clamp, the slices and their overlap, the envelopes and ducking, the stops, a missing actuator, Firefox's pulse, the setting's scale and its keeping, TEST RUMBLE) and `race-haptics` (the hooks on a simulated session: the lights, a gate, the boost, a landing, knocks and crashes, the air's silence, a drift, the joints' rate, SPEED EFFECTS, a rival abeam, and the stop).
 
@@ -1530,7 +1530,7 @@ comets, each its real size:
   same each time you come, and keep with Jupiter over the years); the Kuiper belt has its
   plutinos a quarter turn either side of Neptune, its kernel and cold classicals; the scattered disc's fields are
   steep; the Oort cloud's near edge has four fields 2,000 to 5,000 AU out, and the rest of it is the sky. **The
-  supercruise out to the Oort cloud is long**: about ten minutes from Earth to 2,000 AU, over twenty to 5,000, a seventh
+  gravity drive out to the Oort cloud is long**: about ten minutes from Earth to 2,000 AU, over twenty to 5,000, a seventh
   of a tank each way, with no star out there to scoop.
 - Its ports are placed by hand (their names placeholders, to rename): Tsiolkovsky Station round Earth (the first, where
   the dock is), Korolev Port round the Moon, Schiaparelli Orbital round Mars, Galileo Dock round Ganymede, Cassini
@@ -1546,7 +1546,7 @@ comets, each its real size:
 - **DSCF Charon** (from the user's Echoes setting; a placeholder): an Ixion-class colony ship, 700 m long, at rest in the
   Kuiper belt at 40.96 AU from the Sun (ecliptic longitude 118°, latitude +2.6°, away from Pluto; `relics` in
   `data/sol.json`). It is a derelict signal: "Unidentified signal" in the nav list, on the system map (under the Kuiper
-  belt in the chart, at its place in the orrery) and as a target to supercruise to, until you come within 200,000 km of
+  belt in the chart, at its place in the orrery) and as a target to gravity drive to, until you come within 200,000 km of
   it, when it becomes "DSCF Charon (derelict)". Its beacon pings every 17 s (a ring spreading from it on the target
   glyph, the radar and the map, and a low tone). Dark, with a dim amber at the bow port and the pod bays; its six rings
   turn at 2 rpm, A one way, B the other. It is not a port: no pads, no docking. The model (`src/flight/charon.js`, about
@@ -1724,7 +1724,7 @@ numbers and the steps; the processor (`render.js`, `menurender.js`) and the card
   (`--off`: before), the pictures in `docs/forward-scatter/` (before and after: Saturn lit, unlit and backlit, Jupiter's dusty ring
   backlit, the nebula scene, a belt site looking sunward; 1x is the raster, 3x the same picture at three times the size).
 
-You can fly down into its air, as into any gas giant's. Drop out of supercruise above it
+You can fly down into its air, as into any gas giant's. Drop out of gravitational cruise above it
 and fly down. Its clouds become layers you fly among:
 - a thin blue-green haze high up;
 - the red main deck, its gaps opening as you come down to it, its tallest tops catching the light;
@@ -1776,7 +1776,7 @@ benches, planters of ferns and citrus. Its people work its counters, wait by the
 pad's gate takes you back aboard; the others are shut. DISEMBARK on the port's menu (or CONCOURSE in the services), or
 the airlock, takes you there.
 
-It has traffic of its own: every couple of minutes a ship drops out of supercruise high off to one side, flies in
+It has traffic of its own: every couple of minutes a ship drops out of gravitational cruise high off to one side, flies in
 along a pad's arm, slows over the pad, turns to face out and sets down, gear down. It stays a few minutes, lifts,
 turns about over the pad and climbs away out along the arm, then jumps out. Near enough, you hear the spire clear
 them in and out. They're on the radar, in Contacts, and can be targeted. The pads go round in turn, so no two
@@ -1789,7 +1789,7 @@ hulls are rated for). Get down to it, put the cargo scoop out, and hold there un
 the seconds), then climb out and hand it in.
 
 **Points of interest** (`src/flight/poi.js`): every system has a few signal sources off its worlds, in the Navigation
-list and dropped out at from supercruise like any signal: a survey satellite, still reporting; a debris field from a
+list and dropped out at from gravity drive like any signal: a survey satellite, still reporting; a debris field from a
 faction war, dark wrecks tumbling with their materials adrift to scoop; an escape pod with someone in cryo, to scoop
 and carry to a port; a distress call, a ship gone dark with its cargo drifting free. The first time you come within
 10 km of one, what's there to take is set adrift and it says its piece on the comms.
@@ -1963,10 +1963,10 @@ you (a pad you were given at the other is off), and the target goes with it.
 The others show as specks with their beacons until you come close.
 
 The system is lived in. Every couple of minutes a ship drops in from
-hyperspace, supercruises to the station, flies the slot and sets down on a pad.
+hyperspace, gravity-cruises to the station, flies the slot and sets down on a pad.
 It stays a while, then leaves and jumps out, and the station's traffic control
 talks to it and to you on the comms. Other pilots are about their own business
-in supercruise between the station, the settlement and the worlds; at those
+in gravitational cruise between the station, the settlement and the worlds; at those
 speeds a ship is far too small to see, so each shows as a shooting star with a
 dusty tail along its course, and you can target it to read its errand. The settlement on the ground (where there
 is one) has its own pads: ask it for one (`G`) and set down.
@@ -1992,11 +1992,11 @@ a second) and leaving free look brings it back; it's away while a panel, a map, 
 as you launch or disembark. There's no key to press for it any more: Start pauses, as anywhere; with the menu away in
 free look, `Enter` or Start still opens the services. The services:
 - a missions board: courier and passenger runs between the two ports, surveys
-  of a world, salvage of a canister drifting off one (supercruise drops you
+  of a world, salvage of a canister drifting off one (gravity drive drops you
   out beside its signal), and core samples from a marked spot on the ground
   (a job for the rover)
 - your missions in hand
-- refueling (supercruise burns fuel, the thrusters don't)
+- refueling (gravity drive burns fuel, the thrusters don't)
 - repairs (knocks on the station and hard landings dent the hull)
 - your record: credits, rank, standing with each faction
 
@@ -2157,7 +2157,7 @@ grow to their true size, the beams and the disk with them. A wide companion
 star is drawn too, out in the plane at its separation, and can be picked.
 The star lights the worlds as before. Your ship is a small solid dart, lit like
 the worlds, kept the same size, that points the way you are going: along your
-velocity (supercruise too) when you move, along your facing when you are nearly
+velocity (gravity drive too) when you move, along your facing when you are nearly
 stopped or docked, blended between (`src/flight/sysmap-ship.js`); it hides behind
 a world in front of it, and a faint stem drops from it to the system's plane so
 its height reads. The habitable zone is a translucent green band on the
@@ -2729,7 +2729,7 @@ Pictures: `node tools/rover-rock-shots.mjs` (the rover climbing a half-meter sto
 
 **In the chase view** (the camera lags a little behind the ship's turning: Camera lag, in the video options) what reads off the nose is laid out round where the nose points (above the ship, not on it): the
 reticle, the pitch ladder and its pitch, and the stick. A small ring with wings marks where the ship is actually going
-when that's off the nose (sliding or drifting); from the helm too. In supercruise the distance ticks run as a tunnel
+when that's off the nose (sliding or drifting); from the helm too. In gravitational cruise the distance ticks run as a tunnel
 from beside the ship toward where it's headed (from the helm, straight across the view as before).
 
 **The dashboard** (a ship, in the cockpit and the chase view; the rover too, its speed over the ground on the arc, its own hologram and no shield rings, the roof kit's word among the flags): the
@@ -2740,12 +2740,12 @@ small triangles pointing up (whichever way they're headed), stations and things 
 solid squares, hostile ones red, the rest orange, and gray what's beyond the
 sensors' 8 km lock (they can't be targeted till they're nearer). The target's
 is inside `< >`. The rocks of a ring or a belt show as they are to the radar's
-scale, and a world close by sits on its rim. In supercruise the radar shows
+scale, and a world close by sits on its rim. In gravitational cruise the radar shows
 the system round you on a log scale out to about 200 light-seconds: the star,
-the worlds and moons as balls, the station, the ships in supercruise. Round
+the worlds and moons as balls, the station, the ships in gravitational cruise. Round
 the radar's right side, from about five o'clock to one, is the speed: the arc
 fills with the speed you're making, a white marker is where the throttle's
-set, and a blue band outside it is the safe range (in supercruise with a
+set, and a blue band outside it is the safe range (in gravitational cruise with a
 target, the speeds that reach it in twelve to six seconds, sliding down the
 arc as you close on it). Round its left side, mirrored up to eleven, is the
 heat, its percent at the top. Beyond the speed is the power distributor, laid
@@ -2761,7 +2761,7 @@ the shield's down). The holograms (yours and the target's) show only the side tu
 solid glow with its outline and sharp creases over it: what's behind the near side stays hidden until it turns
 toward you. The shield's percent is over it. Round the foot of its rings is the hull's meter, a curved band lit from
 the left as far as the hull goes, green, amber under 60%, red under 30%, its percent under it. Beside it are the fuel
-and the ship's status lights: FUEL with the rate it's burning (tons an hour: supercruise burns it, the thrusters
+and the ship's status lights: FUEL with the rate it's burning (tons an hour: gravity drive burns it, the thrusters
 don't), a bar as full as the tank (red under a fifth), and three lights, lit when on: MASS LOCKED (inside a station, or
 within 5 km of one; docked too), LANDING GEAR (down) and CARGO SCOOP (out). They were text flags on the left (the
 skiff keeps its gear's). Where the UI layer is too narrow for them beside the hologram (a big UI size on a 16:9
@@ -2811,7 +2811,7 @@ FPS counter; `?hud=console|visor|cluster|halo|classic` in the address tries one 
 style in flight. The styles are playable mockups made real (see `docs/hud-concepts/README.md`; pictures from the game itself in `docs/hud-styles/`,
 made by `node tools/hud-styles-shots.mjs`). Each shows everything CLASSIC shows, in its own way; the docked menu, the skiff, the rover and the suit
 have no design in them yet and keep the classic HUD. Where the game has data for the concepts' new items they show (the mission and its time left, the hold
-`HOLD 12/48`, the modules' health, the frame-shift drive's cooldown, gravity over a world); where it has none (limpets, wingmates, radiation,
+`HOLD 12/48`, the modules' health, the warp drive's cooldown, gravity over a world); where it has none (limpets, wingmates, radiation,
 temperature, channels in the comms) they are left out rather than faked. The four styles: **CONSOLE** (a cockpit console along the foot: your ship, heat, fuel and gun
 charge as LED columns, the power distributor, the throttle lever with its safe band, the radar, the target on its own glass; lamps on its lip for mass lock,
 gear, scoop, lights, flight assist, hardpoints, wanted, the dock computer; a rail across the top with the mode, place and route; a threat wedge on the canopy rim
@@ -2822,15 +2822,15 @@ as the danger grows; the target, mission and damage cards come with news and go 
 **your ship's hologram** (its shield rings and hull) in the foot's left corner and **the target's** in the right, only with a target; **status pips** in one row
 along the very foot, each lit only while it is true (wanted, overheat, mass lock, flight assist off, shields off, hardpoints and the fire group with the guns'
 charge, gear, lights, cargo scoop, night vision, silent running, heat sink, the dock computer, the drive's cooldown, chaff, shield cell), amber or red only for the
-warnings; **the supercruise approach card** (the distance on a curved scale with the safe-drop window of a station lit, flashing DROP NOW with J when you are inside
+warnings; **the gravity drive approach card** (the distance on a curved scale with the safe-drop window of a station lit, flashing DROP NOW with J when you are inside
 it and slow enough, the speed, the ETA and the throttle's advice from the blue band) and **an altitude readout over a world** (altitude, climb or sink, the line
-supercruise needs or where it would drop you, the glide's end, gravity) with its curved log scale inside the right rim. Two settings on the VIDEO page, shown there
+gravity drive needs or where it would drop you, the glide's end, gravity) with its curved log scale inside the right rim. Two settings on the VIDEO page, shown there
 only while VISOR is the HUD style, kept in the browser as the style is: **VISOR COMPASS**, OVAL (the default: the whole visor oval is the compass sphere, the target's
 direction projected inside it by the same orthographic rule as the compass ball, the middle dead ahead, the rim 90 degrees off, a filled mark in front, a hollow one
 behind, dead behind hollow at the middle, the oval's own axes scaling x and y; the mark fades while the target itself is in view ahead, its bracket saying it), BALL
 (the small conventional ball beside the target's hologram) or BOTH; and **VISOR RADAR**, SCOPE (the default: the radar at the foot), RIM (the contacts as small ticks
 just outside the oval at their bearing, ahead at the top and behind at the foot, a T above you and an upside-down T below, red when hostile, the nearest brightest;
-the scope still shows in supercruise and over a docking pad, where it is the pad's scope) or BOTH. Pictures: `docs/hud-styles/visor2-*.png`, made by
+the scope still shows in gravitational cruise and over a docking pad, where it is the pad's scope) or BOTH. Pictures: `docs/hud-styles/visor2-*.png`, made by
 `node tools/visor-shots.mjs`; its drawing cost in `docs/hud-styles/draw-times-visor2-ui1.txt`) and **CLUSTER**
 (two columns of titled tiles: SHIP with the hologram and its bars, ARMS with the fire groups and the kit, MODULES, COMMS on a tall layer; TARGET, NAV with the route, the
 jump and the drive's cooldown, MISSION with the hold, ENVIRONMENT over a world; the throttle, radar, power distributor (the D-pad's glyph, then its three columns) and speed on the foot; a ribbon of status
@@ -3033,16 +3033,16 @@ the charge holds only while you keep facing it (within 12°) with the way clear.
 `K` to charge
 the hyperspace drive (clear of the station, gear up). As the jump takes you,
 the system streaks past you into the tunnel; after it, the new system streaks
-back into view and settles, and you come out in supercruise near the new
+back into view and settles, and you come out in gravitational cruise near the new
 star, on the side you came from. A jump burns up to 8 t of the 64 t tank at
-full range; supercruise sips it (nearly three hours on a full tank). Fly
-close round a scoopable star (O, B, A, F, G, K or M) in supercruise to scoop:
+full range; gravity drive sips it (nearly three hours on a full tank). Fly
+close round a scoopable star (O, B, A, F, G, K or M) in gravitational cruise to scoop:
 the closer you go, the faster the tank fills and the hotter the ship runs.
 Past full heat the hull starts to burn.
 
 Flying has its own sound, all of it synthesized:
 - the engines under the throttle
-- the supercruise drone climbing with speed
+- the gravity drive drone climbing with speed
 - a star's roar while scooping, and the drive's charge whine
 - the guns (pulses zap, a beam hums), hits on the shield and on the hull
 - explosions with their debris crackle
@@ -3056,16 +3056,16 @@ Quieter situations play composed scores instead (the music director,
 `src/audio/music-director.js`, crossfading over 3 s): open-space exploring
 rotates through Unbounded, Far Horizon and Cosmic Sirens (about 4 minutes each,
 in an order seeded per game; Sirens is favored far from any world and in
-supercruise); on foot or in the rover on a world, Nightward; while the mining
+gravity drive); on foot or in the rover on a world, Nightward; while the mining
 laser works (3 s in, held 8 s after), Ore Run (improved), or Ring Harvest in a
 ring or an asteroid belt. Combat and the station keep the moods above, and a
 track plays at least 12 s before another replaces it. The Music slider and the
 mute cover all of it.
 
 Space has its dangers. Away from the station, and more often in systems where
-nobody lives, pirates find you. In supercruise one can try to pull you out.
+nobody lives, pirates find you. In gravitational cruise one can try to pull you out.
 An escape vector appears: keep your nose on it to fill your bar before the
-pirate fills theirs and you stay in supercruise. Lose and you're dragged out
+pirate fills theirs and you stay in gravitational cruise. Lose and you're dragged out
 with a knock to the hull and the drive cooling down. Drop out yourself (`J`)
 to face them without the damage. Your ship has four lasers on its forward
 hardpoints (the dorsal pair and the pair at the bow; click with the mouse
@@ -3363,7 +3363,7 @@ station's shipyard, as much and as often as you like (the plan is the top row
 there). The creditors remind you a week, three days and a day before it's
 due, and the HUD shows it in the last three days. Miss the date and they send
 recovery agents after you: heavy fighters that find you anywhere but on a
-station's pad, and pull you out of supercruise. Firing on them is a crime,
+station's pad, and pull you out of gravitational cruise. Firing on them is a crime,
 since they're on a lawful claim. If they destroy you, they take back the ship
 on the plan, the ship you were in and everything in its hold, and you come
 round at the station that sold it in a **Linnet**, the debt cleared. Your
@@ -3430,14 +3430,14 @@ ECM mast, or a blanking cap. Other pilots fly them too.
 
 #### Down near a world
 
-Come down to a world in supercruise with your target on it (a settlement, an aerostat in a giant's air, a mission's
+Come down to a world in gravitational cruise with your target on it (a settlement, an aerostat in a giant's air, a mission's
 mark on the ground), heading for it and within reach, and the drop at the world's drop altitude is a glide instead
 (GLIDE on the HUD): the ship carries on down along its nose in the world's turning frame, fast at first and slowing as
 it gets lower (from a moon's 6 km about 800 m/s, down to 250 at its end; from a giant's 90 km over 10 km/s, down to
 about 1 km/s), and the stick only steers it: pitch and yaw at reduced rates, no throttle, boost, thrusters or gear. Let go and it flies
 itself toward the target. Keep the nose 5° to 60° below the horizon: the pitch ladder marks the band and, by the reticle, how
 many degrees are left to its limit, and steeper is held at the limit; held shallower for a second and a half, the glide breaks (an
-emergency drop: a shake, 3% of the hull, normal flight at a crawl, the frame-shift drive ten seconds recovering). It
+emergency drop: a shake, 3% of the hull, normal flight at a crawl, the warp drive ten seconds recovering). It
 ends by itself near the target, 3.5 km off or 1.5 km over the ground on a moon (8 km off or 5 km over its level for an
 aerostat), into normal flight at three quarters of the ship's top speed, the throttle set to hold it, with word of how
 far the target is and which way. A target anywhere else (a station, a ship, the world itself), or
@@ -3449,7 +3449,7 @@ drop. A flight saved mid-glide comes back gliding.
 
 #### Down at a ring's site
 
-Drop out of supercruise with a resource extraction site (or an asteroid cluster) targeted and it is a glide in open
+Drop out of gravitational cruise with a resource extraction site (or an asteroid cluster) targeted and it is a glide in open
 space too: the drop leaves you 30 km out, on the side you came from, nose on the site, and the ship carries on in
 at about 1.4 km/s, slowing to 100 m/s, ending 5 km out into normal flight (GLIDE on the HUD, with the distance left).
 Pitch and yaw steer; let go and the nose comes round to the site by itself. Pick another target (or none) and the glide
@@ -3576,7 +3576,7 @@ the flight model actually applies (the throttle, the thrusters, the boost),
 so it flares as you accelerate or brake and dies down when you coast; the
 other ships' follow their throttles. The plumes come out of each hull's own
 exhausts: the survey ship's nozzles, each shipyard ship's engines, the
-Latchwing's swiveling drives. Supercruise has its own look and no burn.
+Latchwing's swiveling drives. Gravity drive has its own look and no burn.
 
 Heat matters in a fight: the guns, the boost and a shield cell all heat the
 ship, and past full heat the hull burns. The utility mounts (four on the
@@ -3589,7 +3589,7 @@ each piece used as your binds have it, or from the keyboard:
 - a shield cell bank (LS+B, `-`): most of a shield back over four seconds,
   and a lot of heat; two cells, and only with the shields up
 - an electronic countermeasure (LS+X, `]`): hostiles within 3 km lose their
-  lock for a few seconds and break off; in supercruise it breaks an
+  lock for a few seconds and break off; in gravitational cruise it breaks an
   interdictor's pull. It recharges in twelve seconds.
 
 The launchers and banks are made up again when you dock, for a price. Silent
@@ -3637,7 +3637,7 @@ a port in the system, with your bounties. The HUD keeps the score.
 
 The keyboard, for the ship: the mouse pitches and yaws, A/D roll, W/S thrust
 forward and back while held, Q/E slide sideways, Space and C thrust up and down,
-Shift+W/S set the throttle and X cuts it; J jump or supercruise, T target ahead, G next
+Shift+W/S set the throttle and X cuts it; J jump or gravity drive, T target ahead, G next
 target, H highest threat, `=` orbit lines, P pause; the rest are on keys of
 their own.
 
@@ -3653,7 +3653,7 @@ their own.
 | `Tab` | boost: a kick, then full thrust forward whatever the throttle for 3 s (past top speed); it recharges for 3 s more, shown under BOOST on the HUD | |
 | `L` | landing gear (skids) | |
 | `Shift`+`L` | launch: off the pad, or up off the ground (RS + D-pad up; or LAUNCH on the role panel, the port's menu, or in services). Nothing else does: the throttle and the thrusters do nothing while you're down | |
-| `J`, `Shift`+`J` | hyperspace when lined up with the jump target, otherwise supercruise in and out; supercruise only | |
+| `J`, `Shift`+`J` | hyperspace when lined up with the jump target, otherwise gravity drive in and out; gravity drive only | |
 | `K` | hyperspace jump only (again to cancel the charge) | |
 | `B` | request docking: the station (within 8 km), or the settlement below; the skiff: dock under the ship's bay | stow, at the ship's lift; farther than 300 m from it, twice: recall the ship, which lifts off and sets down beside you |
 | `Y` | the docking computer: while it's flying, take over; after that, hand it back; otherwise on or off | |
@@ -3672,14 +3672,14 @@ their own.
 | `I` (or `Insert`) | the ship's lights on, off: a warm beam from under the nose, out to about a kilometer, lighting the ground, rocks, the station and ships | the skiff's, the rover's headlights |
 | `Shift`+`I` | night vision on, off: the dark amplified into green, with a grain, every edge outlined | the same, and on foot |
 | `N` | the next fire group (A to J: up to ten, set in the ship panel's FUNCTIONS: **FIRE GROUPS**, see Fire groups below; each puts every hardpoint and each utility fitted, the heat sink, chaff, shield cells and ECM, on 1 the right trigger, 2 the left, or neither; a utility goes off as its trigger goes down) | |
-| `Home` | the cargo scoop out, in: the ship scoops cargo only with it out (the skiff always can); it stows itself for supercruise | |
+| `Home` | the cargo scoop out, in: the ship scoops cargo only with it out (the skiff always can); it stows itself for gravity drive | |
 | click (mouse captured) | fire the lasers | |
-| `O` or `=` | orbit and gravity well lines on or off: round each world and the star, rings where its well holds supercruise to light speed and to a tenth of it, and dashed, the lowest supercruise holds | |
-| near a world | the pitch ladder (horizon and every 10°) in front of you, fading toward the edges of the view, and an altitude gauge marking the height supercruise needs; near a star (within three of its radii) the same gauge marks DROP, where supercruise throws you out of it, and warns as you come close | |
+| `O` or `=` | orbit and gravity well lines on or off: round each world and the star, rings where its well holds gravity drive to light speed and to a tenth of it, and dashed, the lowest gravity drive holds | |
+| near a world | the pitch ladder (horizon and every 10°) in front of you, fading toward the edges of the view, and an altitude gauge marking the height gravity drive needs; near a star (within three of its radii) the same gauge marks DROP, where gravity drive throws you out of it, and warns as you come close | |
 | near a world | **coordinates** under the compass's heading box, `12.345°N 101.230°W`: where you are over the world, in its own turning frame (the same latitude and longitude as the world map and the ground's relief), from three radii of it down, in orbital cruise, glide, flight, the rover and on foot. The digits grow as you come down, to a fiftieth of your height over the ground: none from high orbit, 3 at 10 km, 5 (a meter or so) on the ground. Hidden in deep space, in the tunnel, inside a station and near a star | |
 | gliding | GLIDE; under the compass the target, how far, and your height (over the ground, or over an aerostat's level); on the pitch ladder the glide's band (its LIMIT 5° down, its STEEPEST 60°) and how far you can still pull up; on the altitude gauge END, where the glide ends; past the limit, red, NOSE DOWN with the seconds left before it breaks | |
 | a target | beside its brackets, its name, how far it is and how long to get there at the speed you're closing on it (0:17:20; > 1 YEAR when you're barely closing, or not at all) | |
-| supercruise | a line across the view at the nose, and either side of the middle ticks streaming outward as you go, like posts along a road: a light-second apart, and farther out, taller and fainter, a light-minute apart; each set fades when its ticks pass too fast to follow | |
+| gravity drive | a line across the view at the nose, and either side of the middle ticks streaming outward as you go, like posts along a road: a light-second apart, and farther out, taller and fainter, a light-minute apart; each set fades when its ticks pass too fast to follow | |
 | `Enter` | docked, or on a settlement's or an aerostat's pad, the port's menu is up by itself: the arrows (or `W` `A` `S` `D`) step through it, `Enter` (or `Space`, `E`) chooses; in free look, with it away, the port's services (`Q` and `E` change tabs) | |
 | `V` | the views in turn: bridge, behind, free camera (skiff, rover: cockpit, behind, free camera) | the same |
 | `F9` | the free camera (again: back to the view you came from) | the same |
@@ -4208,7 +4208,7 @@ A new race kind, **TUBE**, open as a time trial and as a race against up to seve
 
 **The Grand Circuit** (`assets/models/grand-circuit/`, a ride line from Blender like the Plunge's; `src/tracks/data/grand-circuit.js`, registered in `src/main.js`): 41.5 km a lap over rolling hills (a banked bowl, a flyover over its own way in, esses, two corkscrews, two hairpins, a ridge and a dip; tallest pylon 340 m), the length's default of 2 laps, about 7 to 8 minutes a race. Offered at Tranquility Base and at a venue in five (`missions.js grandVenue`); on the dev racer page as TUBE: GRAND CIRCUIT. Tests: `tests/grand-circuit.test.mjs`.
 
-**The dev racer page is a sandbox**: its launches carry `?sandbox=1` (and any `?speeder=` address counts as one), and then the save is a throwaway kept in memory (`src/platform.js isSandbox`): a test race never reads or overwrites the player's own game, so it can't leave the real ship in supercruise far out of the system. Settings (controls, graphics, sound) are still shared. Tests: `tests/dev-sandbox.test.mjs`.
+**The dev racer page is a sandbox**: its launches carry `?sandbox=1` (and any `?speeder=` address counts as one), and then the save is a throwaway kept in memory (`src/platform.js isSandbox`): a test race never reads or overwrites the player's own game, so it can't leave the real ship in gravitational cruise far out of the system. Settings (controls, graphics, sound) are still shared. Tests: `tests/dev-sandbox.test.mjs`.
 
 **The track** (pure, seeded: a settlement and a seed give the same track; 7 to 11 km, 2 or 3 laps). Pieces laid end to end like a turtle's walk (straights, long sweepers that rise and fall, an S-bend, a **vertical loop** whose legs are held apart sideways, a **corkscrew** where the frame turns one full turn about the line, a **pinch** where the section narrows, hills and dives), the headings adding to one full turn and two straights lengthened by a 2x2 solve to close the loop; a seed that cannot close or runs into itself is dropped for the next. The frame on every 4 m sample (tangent T, up U, right R = T x U) is the turtle's own up made square to the tangent (so it goes upside down in the loop without a flip and closes by itself), banked toward the inside of a bend so the outside wall is the floor, and twisted in the corkscrew. Sections are a **superellipse** `|X/hw|^n + |Y/hh|^n = 1` (X to the right, Y up): standard round is hw = hh = 24 m (48 m across; the racers are 6 to 10 m wide), the pinch narrows to 16, the start is wide (hw 44, hh 24, n 2.45: 88 m across, as high as round: an oval only widens, never lower than the round tube) and blends to round over 60 m. Each piece has a **section** (a closed `tube`, a `half`-pipe: the lower 180 degrees, open above, a `trough`: about 108 degrees) opening and closing over 150 m, and a **look**. `tube.tubeAt(s)` gives the center, the frame (`tangent`, `normal` = the section's up, `binormal` = right), the section (`hw`, `hh`, `n`), the span and the curvature; `tube.surfaceAt(s, theta)` the wall point and the true inward normal (the gradient of the section's curve, not the way to the middle); theta is an angle-like parameter (0 the floor, + to the right, pi the ceiling: where the ray from the middle at that angle meets the curve). The track sits over the ground (turned and lifted to clear it by 16 m, as low as it can, 760 m from the settlement), on pylons where it is low.
 
@@ -4751,7 +4751,7 @@ data/                 JSON definitions (all tuning lives here)
   crops.json          crops, cycles, yields, spoilage, photoperiod
   routines.json       chained habits (morning, meal, evening, rounds)
   traveler.json       personality traits, schedule, hobby weights
-  space.json          galaxy density/rifts, star classes, drive, supercruise, scoop, descent, EVA tuning
+  space.json          galaxy density/rifts, star classes, drive, gravity drive, scoop, descent, EVA tuning
   cameras.json        feeds, viewport yaw per room, director timings (linger, min shot, idle return…)
   config.json         tick cadences, catch-up cap, autosave
 src/sim/              headless simulation — zero DOM, deterministic
@@ -4771,7 +4771,7 @@ src/space/            spaceflight & exploration — zero DOM, deterministic
   system.js           star + planets + moons + belts, Kepler orbits, signals, beauty/rarity
   sol.js              Sol made by hand from data/sol.json: real orbits and poles, rings, belts, ports, its frame
   realsys.js          the real systems made by hand from data/realsystems.json: Alpha Centauri, Proxima, Sirius, Barnard's Star, Wolf 359
-  flight.js           flight modes: supercruise, scooping, charging/hyperspace, descent/ascent
+  flight.js           flight modes: gravity drive, scooping, charging/hyperspace, descent/ascent
   navigator.js        route plotting (fuel-safe), in-system agendas, rift detection
   discovery.js        survey/scan results, wonder & novelty, keepsakes, confirmed life
   eva.js              suit-up → airlock → surface walk (helmet-cam data) → return
@@ -4835,7 +4835,7 @@ src/flight/           flying in the system yourself, and the saved game — the 
 src/ships/            hulls built from their own authored parts (the builder, the finishes, each ship's module, its controls): flown, walked and sat in as built
   world3d.js          the system in 3D at true scale, moving; relief; the station's drum, slot, hangar and pads
   geo.js              latitude and longitude on the worlds (the HUD's coordinates, the world map's readout), one frame
-  craft.js            ship, skiff and rover: frames, flight assist, supercruise and drops, docking, landing, driving
+  craft.js            ship, skiff and rover: frames, flight assist, gravity drive and drops, docking, landing, driving
   ground.js           the ground near the eye as nested, stitched grids fixed to the world
   sea.js              the sea: its waves over depth (the one wave function the picture and the flight read), the winds
                       and the sea they raise, the floor, the shoaling and breaking over Damian's reef
@@ -4966,7 +4966,7 @@ traveler did and found goes into the snapshot (~40–70 KB after months).
 
 * **Scale.** In-system distances in light-seconds, between stars in
   light-years. Planets follow Kepler orbits against mission time.
-* **Supercruise.** Exponential acceleration, gravity-well speed caps
+* **Gravity drive.** Exponential acceleration, gravity-well speed caps
   (`v ≤ 2001c · ((r−R)/well)^1.5`), and a 7-second approach rule. The ship flies
   in the destination's frame, steers around the star, and arrives in orbital
   cruise. Trips take 2–7 real minutes for inner worlds and longer for outer ones.
@@ -5068,7 +5068,7 @@ oscillators, filters and envelopes. There are no audio files.
 * **Propulsion.**
   * Drive charge: a rising spool-up whine.
   * Hyperspace: a roar.
-  * Supercruise: a harmonic hum whose pitch and brightness track speed, so it sinks as the ship slows near a mass.
+  * Gravity drive: a harmonic hum whose pitch and brightness track speed, so it sinks as the ship slows near a mass.
   * Scooping: plasma rumble and crackle that grow with heat, hull groans, and the bridge warning chime.
   * Atmospheric entry: wind shear and buffeting rumble, with a thump at touchdown.
 * **EVA.** Inhale/exhale breathing paced by exertion and fatigue, suit hum,
@@ -5086,7 +5086,7 @@ oscillators, filters and envelopes. There are no audio files.
 the game's score in its three moods; Codex's ten scores (`src/audio/*-score.js`, written for exploring, mining,
 combat and the gas-giant descent, four of them play in the game now (see the music section: Unbounded, Nightward, Far Horizon, Ring Harvest), the rest are not routed in yet; Crush Depth has its depth slider); Cosmic Sirens;
 every `FlightAudio.play` sound (guns and hits, explosions, thunder, the drive and docking, comms and alarms, on foot,
-the fauna's calls), the flight layers held steady (engines, supercruise, hyperspace, scooping, gliding, the beam),
+the fauna's calls), the flight layers held steady (engines, gravity drive, hyperspace, scooping, gliding, the beam),
 the ship's bed (every continuous layer of `engine.js`) and `synth.js`'s one-shot recipes. Each entry has a play/stop
 button and a line on where the game uses it, or "Not in the game yet: meant for ...". One thing plays at a time in
 each group; Stop all (or Escape) stops everything; the master volume is the page's own (kept in this browser). Every

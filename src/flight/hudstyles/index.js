@@ -1,4 +1,4 @@
-// The HUD styles: which one draws, and the fall back to CLASSIC. A style draws the flying ship's views (normal space, supercruise, glide, jump, landing and the
+// The HUD styles: which one draws, and the fall back to CLASSIC. A style draws the flying ship's views (normal space, gravity drive, glide, jump, landing and the
 // approach to a port, combat); the docked menu, the skiff, the rover and the suit have no design in the new styles yet and keep the classic HUD.
 import { drawHud } from '../hud.js';
 import { drawSpeederHud } from '../speederhud.js';

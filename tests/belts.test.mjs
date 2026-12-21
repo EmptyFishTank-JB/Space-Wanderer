@@ -1,5 +1,6 @@
+// renamed: supercruise → gravity drive, frame shift drive (FSD) → warp drive: the strings, ids and mode below were edited line by line (tests/rename-drives.test.mjs)
 // Asteroid belts to go to (belts.js): clusters along each belt, fixed for the system; rocks in them as in a ring's;
-// resource sites in some; a cluster found by ringAt, so supercruise drops out at it and the rocks are solid there.
+// resource sites in some; a cluster found by ringAt, so gravity drive drops out at it and the rocks are solid there.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { data, fresh } from './helpers.mjs';

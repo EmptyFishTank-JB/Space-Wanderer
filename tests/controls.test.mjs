@@ -1,3 +1,4 @@
+// renamed: supercruise → gravity drive, frame shift drive (FSD) → warp drive: the strings, ids and mode below were edited line by line (tests/rename-drives.test.mjs)
 // The controller's bindings: a press, a combo (a modifier held, then a
 // button), a modifier that still does its own thing when let go alone, a
 // binding taken from another function swapping with it, the sticks with
@@ -31,10 +32,10 @@ test('a press, and a combo: the modifier held, then the button', () => {
   assert.ok(tap('ship.pipWep'), 'D-right alone: power to weapons');
   frame([]);
   frame([BTN.Y]); frame([BTN.Y, BTN.DOWN]);
-  assert.ok(tap('ship.sconly'), 'Y+D-down: supercruise only');
+  assert.ok(tap('ship.gravity'), 'Y+D-down: gravity drive only');
   assert.ok(!tap('ship.pipReset'), 'and not D-down alone');
   frame([BTN.Y]); frame([]);
-  assert.ok(!tap('ship.sc'), 'Y let go after a combo: not its own press');
+  assert.ok(!tap('ship.drive'), 'Y let go after a combo: not its own press');
 });
 
 test('a modifier alone does its own thing when it is let go', () => {
@@ -44,7 +45,7 @@ test('a modifier alone does its own thing when it is let go', () => {
   frame([]);
   assert.ok(tap('ship.ahead'), 'A alone: target ahead');
   frame([BTN.Y]); frame([]);
-  assert.ok(tap('ship.sc'), 'Y alone: the jump or supercruise');
+  assert.ok(tap('ship.drive'), 'Y alone: the jump or gravity drive');
 });
 
 test('of two combos on one button, the more specific one acts', () => {
@@ -77,8 +78,8 @@ test('held functions, and the sticks with their inversion and invert Y', () => {
 test('rebinding: taken from another function, the two swap; cleared; and it is all kept', () => {
   const st = new MemoryStorage();
   loadControls(st);
-  setBinding('ship.sc', { mods: [], b: BTN.A });
-  assert.deepEqual(controls.bind['ship.sc'], { mods: [], b: BTN.A });
+  setBinding('ship.drive', { mods: [], b: BTN.A });
+  assert.deepEqual(controls.bind['ship.drive'], { mods: [], b: BTN.A });
   assert.deepEqual(controls.bind['ship.ahead'], { mods: [], b: BTN.Y }, 'target ahead took the old button');
   setBinding('ship.gear', { mods: [BTN.RB], b: BTN.A });
   clearControl('ship.help');
@@ -93,16 +94,16 @@ test('rebinding: taken from another function, the two swap; cleared; and it is a
   assert.equal(controls.bind['ship.help'], null, 'a cleared one stays clear');
   assert.equal(controls.axes['ship.pitch'], 'LY');
   resetControls();
-  assert.deepEqual(controls.bind['ship.sc'], { mods: [], b: BTN.Y });
+  assert.deepEqual(controls.bind['ship.drive'], { mods: [], b: BTN.Y });
   assert.equal(controls.axes['ship.pitch'], 'RY');
   loadControls(new MemoryStorage());
 });
 
 test('bindings saved under the old layout are set aside, all but invert Y', () => {
   const st = new MemoryStorage();
-  st.setItem('terrarium.controls', JSON.stringify({ v: 1, bind: { 'ship.sc': { b: BTN.X } }, invertY: true }));
+  st.setItem('terrarium.controls', JSON.stringify({ v: 1, bind: { 'ship.drive': { b: BTN.X } }, invertY: true }));
   loadControls(st);
-  assert.deepEqual(controls.bind['ship.sc'], { mods: [], b: BTN.Y });
+  assert.deepEqual(controls.bind['ship.drive'], { mods: [], b: BTN.Y });
   assert.equal(controls.invertY, true);
   loadControls(new MemoryStorage());
 });
@@ -142,8 +143,8 @@ import { keyActions, keyHeld, keysOf, setSlot, slotOf, conflicts, inConflict, pr
 
 test('every keyboard function has its default key, and Shift+ a key is its own binding', () => {
   fresh();
-  assert.deepEqual(keyActions('ship', 'j'), ['ship.sc']);
-  assert.deepEqual(keyActions('ship', 'shift+j'), ['ship.sconly']);
+  assert.deepEqual(keyActions('ship', 'j'), ['ship.drive']);
+  assert.deepEqual(keyActions('ship', 'shift+j'), ['ship.gravity']);
   assert.deepEqual(keyActions('walk', 'e'), ['walk.use']);
   assert.ok(keyActions('ship', 'w').includes('ship.thrUp'));
   assert.ok(keyHeld('ship.kPitchUp', new Set(['ArrowUp'])) && !keyHeld('ship.kPitchUp', new Set(['w'])));
@@ -159,10 +160,10 @@ test('the Controls screen binds without swapping: both keep it, and both show as
   assert.equal(bindLabel(controls.bind['ship.pipReset']), 'D-DOWN', 'the other keeps its binding');
   assert.ok(inConflict('ship.boost', 1) && inConflict('ship.pipReset', 0));
   assert.ok(!inConflict('ship.boost', 0), 'its own binding is still its own');
-  // and a key: J for boost, as supercruise has it
+  // and a key: J for boost, as gravity drive has it
   setSlot('ship.boost', 3, 'j');
-  assert.deepEqual(keyActions('ship', 'j').sort(), ['ship.boost', 'ship.sc']);
-  assert.ok(inConflict('ship.sc', 2) && inConflict('ship.boost', 3));
+  assert.deepEqual(keyActions('ship', 'j').sort(), ['ship.boost', 'ship.drive']);
+  assert.ok(inConflict('ship.drive', 2) && inConflict('ship.boost', 3));
   // the same key elsewhere (walking) is no conflict
   assert.ok(!conflicts('ship.boost', 3, 'e').length || !conflicts('ship.boost', 3, 'e').some((id) => id.startsWith('walk.')));
   loadControls(new MemoryStorage());
@@ -182,32 +183,32 @@ test('an alternate pad binding works as the first does', () => {
 test('keys and alternates are kept between visits', () => {
   const st = new MemoryStorage();
   loadControls(st);
-  setSlot('ship.sc', 3, 'm');
+  setSlot('ship.drive', 3, 'm');
   setSlot('ship.gear', 1, { mods: [BTN.Y], b: BTN.A });
   loadControls(st);
-  assert.deepEqual(keysOf('ship.sc'), ['j', 'm']);
+  assert.deepEqual(keysOf('ship.drive'), ['j', 'm']);
   assert.equal(bindLabel(controls.bind2['ship.gear']), 'Y+A');
   resetControls();
-  assert.deepEqual(keysOf('ship.sc'), ['j', null]);
+  assert.deepEqual(keysOf('ship.drive'), ['j', null]);
   assert.equal(controls.bind2['ship.gear'], null);
   loadControls(new MemoryStorage());
 });
 
 test('prompts name the button with a controller, the key without one, and the key where there is no button', () => {
   fresh();
-  assert.equal(promptOf('ship.sc', 'J'), 'Y');
+  assert.equal(promptOf('ship.drive', 'J'), 'Y');
   assert.equal(promptOf('ship.jump', 'K'), 'K', 'hyperspace only has no button: its key');
   assert.equal(labelOf('ship.jump'), 'K');
   gp.connected = false; frame([]);
-  assert.equal(promptOf('ship.sc', 'J'), 'J');
+  assert.equal(promptOf('ship.drive', 'J'), 'J');
   assert.equal(promptOf('ship.start', 'ENTER'), 'ENTER');
   gp.connected = true; frame([]); frame([]);
   // and the help, from the bindings as they are
-  setSlot('ship.sc', 2, 'm');
+  setSlot('ship.drive', 2, 'm');
   gp.connected = false; frame([]);
-  assert.ok(helpFor('ship').join(' ').includes('M JUMP OR SUPERCRUISE'));
+  assert.ok(helpFor('ship').join(' ').includes('M JUMP OR GRAVITY DRIVE'));
   gp.connected = true; frame([]); frame([]);
-  assert.ok(helpFor('ship').join(' ').includes('Y JUMP OR SUPERCRUISE'));
+  assert.ok(helpFor('ship').join(' ').includes('Y JUMP OR GRAVITY DRIVE'));
   loadControls(new MemoryStorage());
 });
 

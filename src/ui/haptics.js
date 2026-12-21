@@ -60,14 +60,14 @@ export const EFFECTS = {
   brake: { kind: 'layer', lt: [0.55, 1], low: 0.12, high: 0.1, up: 0.05, down: 0.08, desc: 'The brake: resistance in the left trigger (and a trace in the motors where there is no trigger motor).' },
   // ── the ship, the rover ──
   engine: { kind: 'layer', low: [0.3, 1.2], high: 0.03, rt: [0.1, 1.5], up: 0.12, down: 0.15, desc: 'The ship\'s engine and thrust hum: x is the throttle.' },
-  supercruise: { kind: 'layer', low: [0.28, 1], high: [0.1, 1], wobble: [7, 0.25], up: 0.4, down: 0.3, desc: 'Supercruise: a deep drone with a slow pulse.' },
-  charge: { kind: 'layer', high: [0.55, 1.5], low: [0.12, 1], up: 0.1, down: 0.15, desc: 'The drive charging for supercruise or a jump: a whine rising with x.' },
+  gravityDrive: { kind: 'layer', low: [0.28, 1], high: [0.1, 1], wobble: [7, 0.25], up: 0.4, down: 0.3, desc: 'Gravity drive: a deep drone with a slow pulse.' },
+  charge: { kind: 'layer', high: [0.55, 1.5], low: [0.12, 1], up: 0.1, down: 0.15, desc: 'The drive charging for gravity drive or a jump: a whine rising with x.' },
   hyper: { kind: 'layer', low: 0.5, high: 0.35, wobble: [11, 0.3], up: 0.3, down: 0.2, desc: 'In hyperspace: a steady shudder.' },
   beam: { kind: 'layer', high: 0.3, low: 0.04, up: 0.02, down: 0.05, desc: 'A beam laser held on: a fine buzz.' },
   glide: { kind: 'layer', low: [0.25, 1.2], high: [0.18, 1], grit: 0.4, up: 0.2, down: 0.2, desc: 'A glide down through the air: buffeting with x (the speed).' },
   scoop: { kind: 'layer', low: [0.2, 1], high: [0.4, 1.2], grit: 0.5, up: 0.1, down: 0.2, desc: 'Scooping a star\'s corona: heat and roar.' },
   shake: { kind: 'layer', low: [0.75, 1], high: [0.35, 1], up: 0.01, down: 0.2, desc: 'The hull shaking (a hit, a hook, a jump): x is the ship\'s own shake.' },
-  tug: { kind: 'layer', low: [0.8, 1], high: 0.1, wobble: [2.6, 0.7], up: 0.1, down: 0.2, desc: 'An interdiction pulling the ship out of supercruise: heavy pulls.' },
+  tug: { kind: 'layer', low: [0.8, 1], high: 0.1, wobble: [2.6, 0.7], up: 0.1, down: 0.2, desc: 'An interdiction pulling the ship out of gravitational cruise: heavy pulls.' },
   roverTerrain: { kind: 'layer', low: [0.35, 1], high: [0.3, 1], grit: 0.5, up: 0.04, down: 0.1, desc: 'The rover over rough ground: bumps through the wheels (x = roughness times speed).' },
   roverEngine: { kind: 'layer', low: [0.2, 1], high: 0.03, up: 0.1, down: 0.15, desc: 'The rover\'s motor.' },
   // ── racing: the one-shots ──
@@ -93,8 +93,8 @@ export const EFFECTS = {
   missed: { kind: 'shot', low: 0.35, high: 0.5, attack: 0.003, decay: 0.2, priority: 3, desc: 'A gate missed.' },
   // ── the ship ──
   boostShip: { kind: 'shot', low: 0.95, high: 0.45, rt: 0.7, attack: 0.01, hold: 0.05, decay: 0.5, priority: 5, desc: 'The ship\'s boost.' },
-  scIn: { kind: 'shot', low: 0.8, high: 0.3, attack: 0.35, decay: 1.1, priority: 5, desc: 'Supercruise engaging: a swell.' },
-  drop: { kind: 'shot', low: 1, high: 0.4, attack: 0.005, decay: 0.8, priority: 6, duck: 0.6, desc: 'Dropping out of supercruise: a thump.' },
+  scIn: { kind: 'shot', low: 0.8, high: 0.3, attack: 0.35, decay: 1.1, priority: 5, desc: 'Gravity drive engaging: a swell.' },
+  drop: { kind: 'shot', low: 1, high: 0.4, attack: 0.005, decay: 0.8, priority: 6, duck: 0.6, desc: 'Dropping out of gravitational cruise: a thump.' },
   jump: { kind: 'shot', low: 0.9, high: 0.8, attack: 0.7, hold: 0.1, decay: 1.3, curve: 1, priority: 7, duck: 0.8, desc: 'The hyperspace jump: a long build and a burst.' },
   arrive: { kind: 'shot', low: 1, high: 0.6, attack: 0.004, decay: 1.1, priority: 7, duck: 0.8, desc: 'Arriving from hyperspace.' },
   zap: { kind: 'shot', high: 0.32, low: 0.05, attack: 0.001, decay: 0.035, priority: 2, cooldown: 0.04, desc: 'A pulse laser: a fine buzz a shot.' },

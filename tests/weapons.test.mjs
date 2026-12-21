@@ -1,3 +1,4 @@
+// renamed: supercruise → gravity drive, frame shift drive (FSD) → warp drive: the strings, ids and mode below were edited line by line (tests/rename-drives.test.mjs)
 // Weapons: the HUD's aim marks in the picture's own pixels; mounts, turrets and the hull in the way; kinetic rounds.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -115,13 +116,13 @@ test('the outfitter sells multi-cannons and cannons; some pirates carry them', (
 // ── the hardpoints ──
 import { hardpointStep, HP_DEPLOY_S } from '../src/flight/weapons.js';
 
-test('the hardpoints take a moment to come out, and the frame-shift drive or a pad takes them in', () => {
+test('the hardpoints take a moment to come out, and the warp drive or a pad takes them in', () => {
   let hp = { out: true, k: 0 };
   hp = hardpointStep(hp, HP_DEPLOY_S / 2, 'normal');
   assert.ok(hp.out && hp.k > 0.4 && hp.k < 0.6, 'half out');
   hp = hardpointStep(hp, HP_DEPLOY_S, 'normal');
   assert.equal(hp.k, 1, 'out: the guns can fire');
-  for (const mode of ['charging', 'super', 'docked', 'landed']) {
+  for (const mode of ['charging', 'gravity', 'docked', 'landed']) {
     const h2 = hardpointStep({ out: true, k: 1 }, HP_DEPLOY_S / 4, mode);
     assert.equal(h2.out, false, mode); assert.ok(h2.k < 1, `${mode}: going in`);
   }

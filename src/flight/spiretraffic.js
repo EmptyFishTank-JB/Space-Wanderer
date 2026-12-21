@@ -1,5 +1,5 @@
 // The traffic at an aerostat (aerostat.js): ships coming down to its pads and going again. Every couple of
-// minutes a ship drops out of supercruise a dozen km off, upwind and high, flies in, slows over its pad, turns to
+// minutes a ship drops out of gravitational cruise a dozen km off, upwind and high, flies in, slows over its pad, turns to
 // face out along the pad's arm and sets down. It sits a while, lifts, climbs away out along its arm and up, and
 // jumps out. Like the station's traffic (traffic.js), each visit is a pure function of the session's time: nothing
 // to step, nothing to save. The pads go round in turn (four visits apart), so no two ships share one; the pad
@@ -12,7 +12,7 @@ import { spireWorld, AERO_KINDS } from './aerostat.js';
 const SAGAN_AP = { id: 'sagan', kind: 'spire' }; // (the spire, the default: the first aerostat there was)
 
 export const SPIRE_SLOT_S = 110; // a new visit every 110 s
-// a visit's legs (s): the drop from supercruise, the approach, the stay, the climb away, the jump
+// a visit's legs (s): the drop from gravity drive, the approach, the stay, the climb away, the jump
 const T_DROP = 6, T_APP = 95, T_OUT = 70, T_JUMP = 5;
 const STAY = [60, 170];
 const ADJ = ['Amber', 'Cloud', 'High', 'Storm', 'Drifting', 'Rust', 'Patient', 'Windward', 'Lofty', 'Copper', 'Quiet', 'Low'];

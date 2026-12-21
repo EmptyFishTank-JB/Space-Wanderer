@@ -1,3 +1,4 @@
+// renamed: supercruise → gravity drive, frame shift drive (FSD) → warp drive: the strings, ids and mode below were edited line by line (tests/rename-drives.test.mjs)
 // Walking the ship in first person: the walkable world built from the 3D
 // layout, doors that open and shut, ladders, the lift and the ductwork, and
 // the small rasterizer that draws it.
@@ -150,7 +151,7 @@ test('the rasterizer: a textured wall in front of the eye, with a hole cut in it
   assert.equal(at(160, 90) & 0xffffff, 0x28c814, 'the far wall through the hole');
 });
 
-test('shutters: the ship closes them in supercruise; a hand-set state holds until handed back', () => {
+test('shutters: the ship closes them in gravitational cruise; a hand-set state holds until handed back', () => {
   const st = { ship: { flight: { mode: 'orbit' } } };
   assert.equal(isShut(st, 'win_gal_s'), false);
   st.ship.flight.mode = 'cruise';

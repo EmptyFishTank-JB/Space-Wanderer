@@ -1,11 +1,11 @@
 // Flight model. The ship runs its own processes (jump charge, hyperspace,
-// supercruise autopilot, scooping, descent, ascent); the traveler starts them
+// gravity drive autopilot, scooping, descent, ascent); the traveler starts them
 // from the helm. Modes:
 //   idle       normal space, parked relative to the star
-//   cruise     supercruise toward flight.target (autopilot)
+//   cruise     gravity drive toward flight.target (autopilot)
 //   orbit      orbital cruise around flight.at
 //   scooping   skimming the star's corona
-//   charging   frame-shift drive spooling up
+//   charging   warp drive spooling up
 //   hyperspace witchspace transit
 //   descent    orbital → entry → glide/powered → touchdown
 //   landed     on the surface of flight.at
@@ -117,7 +117,7 @@ export function updateFlightEnvironment(state, data, dt) {
   }
 }
 
-// ───────────────────────── supercruise ─────────────────────────
+// ───────────────────────── gravity drive ─────────────────────────
 function wellCap(sc, r, R, well) {
   const x = Math.max(0, r - R) / well;
   return sc.maxLsPerSec * Math.min(1, x) ** sc.wellExponent;
@@ -125,12 +125,12 @@ function wellCap(sc, r, R, well) {
 
 function stepCruise(state, data, dt) {
   const f = state.ship.flight;
-  const sc = data.space.supercruise;
+  const sc = data.space.gravityDrive;
   const sys = currentSystem(state, data);
   const mt = missionSeconds(state);
   const tgt = f.target;
   const tp = bodyPos(sys, tgt.body, mt);
-  // Supercruise is flown in the destination's reference frame: the ship is
+  // Gravity drive is flown in the destination's reference frame: the ship is
   // carried along with the target's orbital motion, so fast inner worlds and
   // moons can be caught.
   if (tgt.last) f.pos = { x: f.pos.x + (tp.x - tgt.last.x), y: f.pos.y + (tp.y - tgt.last.y) };
@@ -225,9 +225,9 @@ export function setCourse(state, data, bodyId, then = null) {
   f.mode = 'cruise';
   f.at = null;
   f.pos = pos;
-  f.v = Math.max(f.v || 0, data.space.supercruise.minLsPerSec);
+  f.v = Math.max(f.v || 0, data.space.gravityDrive.minLsPerSec);
   f.target = { body: bodyId, arrive, then };
-  emit(state, 'supercruise_engage', { to: bodyId === 'star' ? sys.star.label : sys.byId[bodyId].name, bodyId });
+  emit(state, 'gravity_drive_engage', { to: bodyId === 'star' ? sys.star.label : sys.byId[bodyId].name, bodyId });
 }
 
 // ───────────────────────── fuel scooping ─────────────────────────

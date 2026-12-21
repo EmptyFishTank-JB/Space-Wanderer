@@ -9,7 +9,7 @@ open with what's wrong).
 - **Continuum travel (owner, 2026-12-21): seamless jumps, no loading screen.**
   - *The jump as a live trip:* the jump plays from the cockpit. Stars stream past, and the sky's stars move to where they sit seen from the destination, interpolated along the jump, while the next system loads behind it (systems are still built per system, `prepTick`-style). Arrival blends into the new system with no cut.
   - *Gravity drive between near systems:* the in-system drive can carry the ship across to a close enough neighbor, with the target system loading in as you near it. Choose the range limit so a trip stays under a few minutes.
-- **Rename the drives (owner, 2026-12-21), to set the game further apart from Elite.**
+- [x] **Rename the drives (owner, 2026-12-21), to set the game further apart from Elite.** *(done, tested: `tests/rename-drives.test.mjs`)*
   - Supercruise becomes the **gravity drive**, and the travel itself is **gravitational cruise**. The frame shift drive (FSD) becomes the **warp drive**, with the warp core as its module. Hyperjump, jump and jump range stay. HUD lines: "Gravity Drive Engaged" and "Disengage Gravity Drives". See `docs/DECISIONS.md`.
   - This touches code identifiers, the HUD, binds, the docs and the README. About 280 "supercruise" and 90 "FSD" mentions.
   - The flight mode string `'supercruise'` is in saves, so it needs a save migration: keep reading the old value and write the new one, with a test.
@@ -73,7 +73,7 @@ open with what's wrong).
 - [ ] **Cliff faces and the seabed: what is still weak** (built 2026-12-20, README "Cliff faces and the seabed", `docs/worlds/near/seabed/`; `?nearfill=0` and `?seabed=0` give the old looks back). (1) No generated world has a natural face over about 20 degrees (the plates' relief is 8 km over hundreds of km), so the black-face evidence is a mesa made with a settlement's level; a real cliff generator (escarpments from the plates' boundaries, sea cliffs at a coast) is not done, and a world with one would show the sky's fill working on faces nothing here has met. (2) From just above the surface the sea is the shelf's look (the map's depth to 90 m), not the mesh's floor: where the mesh and the map disagree about the shallows (the mesh follows `rawRelief`, the map the fine texture) a pale patch can sit over deep floor and the other way; the sea does not read the floor's depth. (3) The underwater view is the mean sea's level seen from below (no waves, no wave-shaped shafts, no surface foam from below), one set of optics a kind of world (no turbidity at a river's mouth or a coast, no plankton color, no bioluminescence), and the pass fogs what is in the frame once, so an eye in the water sees the sky only through the window; a hull in the water is fogged but not lit by it. Under ~150 m it is near black by design (the pictures at 200 m are black). (4) The floor's color is sand, silt, ooze, rock by slope: no kelp, coral, shells or sea-floor plants, no creatures, no rocks on the floor (detail() scatters none under water), no vents. (5) A water world's floor is noise (a swell, ridges, trenches), not plates; a sea with no plates has a shelf from the coast's distance, which cannot make a trench. (6) Cost: a ring's statics over sea are 3 to 7 x the old (`bedDepthM` per vertex: `rawRelief` twice), rebuilt as the eye moves over the water; it should be spread over frames (world-prep's slices) and the coarse rings' floor sampled at the finer ring's lattice only where it is near. (7) The near ground over water is drawn in full under the sea (1.7 x the ground pass in SwiftShader over sea scenes; a real card is untested): rings beyond the sea pass's own range could be left out when the eye is above the water. (8) The processor's `ground()` and the parity scenes are unchanged: an eye under the water on the processor sees the ball from inside it.
 - **GPU roadmap (decided 2026-12-13, from the user's RTX 3060 Ti benchmark):** one stage at a time, each with a CPU fallback, a
   parity check and a benchmark case: (1) gas giant faces (done); (2) rings and ringed worlds (done: `gpu-rings*.js`, ball and rings one read-back; untested on a real card); (3) seas, clouds and air, split in two: **3a, from orbit and a medium range, is done** (`gpu-ocean*.js`: the water, glint, clouds, storms, haze, limb and air at every pixel, from 300 km of altitude up; untested on a real card), **3b, the near surface, is split**: the near sea is done (races stage 2, below); the ground's mesh is done (stage 3) and, with **stage 3b, job 1 done (2026-12-18)**, so are coasts and rivers on the card, and (job 2) a cube's corner's patches; **stage 3b, job 3 done (2026-12-18): Blackwater's storm** (its sea as a patch of the coast's anchor, the wind's gale at the pixel, the towers, rain curtains and lightning as the card's own pass: `gpu-storm.js`, `node tools/gpu-parity.mjs stormair stormsea stormnight`, `docs/gpu-sea/`); flying in the air (a giant's) is still the processor's;
-  (4) ships, stations, rocks and the rover (**4a is done**: `gpu-models*.js`; 4b is later); (5) post effects and a GPU-resident final frame, no readbacks (**5a is done, 2026-12-13**: `src/render/gpu/frame.js` + `compose-gl.js`, every pass on the one frame, the processor's layers laid in by depth, palette, dither and presenting on the card, 0 readbacks a frame with the effects off, 1 to 2 with the haze, shafts and depth of field on; untested on a real card; **5b is done, 2026-12-13**: `src/render/gpu/post-gl.js`, the haze, light shafts, ambient occlusion, depth of field, bloom, FXAA, sharpening, SSAA's average, the motion blur, night vision, the ships' shadows near ground, supercruise streaks and the film look as passes of the one frame, 0 readbacks a frame at HIGH and ULTRA in all six parity cases; untested on a real card; **not done of 5b**: drawing straight to the visible canvas (the page's canvas keeps its 2D context for the HUD, the held picture, the menu's look and the screenshots, so it stays one `drawImage` of the card's canvas: see the README's GPU section for why), and what is listed under 5b below); (6) close
+  (4) ships, stations, rocks and the rover (**4a is done**: `gpu-models*.js`; 4b is later); (5) post effects and a GPU-resident final frame, no readbacks (**5a is done, 2026-12-13**: `src/render/gpu/frame.js` + `compose-gl.js`, every pass on the one frame, the processor's layers laid in by depth, palette, dither and presenting on the card, 0 readbacks a frame with the effects off, 1 to 2 with the haze, shafts and depth of field on; untested on a real card; **5b is done, 2026-12-13**: `src/render/gpu/post-gl.js`, the haze, light shafts, ambient occlusion, depth of field, bloom, FXAA, sharpening, SSAA's average, the motion blur, night vision, the ships' shadows near ground, gravity drive streaks and the film look as passes of the one frame, 0 readbacks a frame at HIGH and ULTRA in all six parity cases; untested on a real card; **not done of 5b**: drawing straight to the visible canvas (the page's canvas keeps its 2D context for the HUD, the held picture, the menu's look and the screenshots, so it stays one `drawImage` of the card's canvas: see the README's GPU section for why), and what is listed under 5b below); (6) close
   range (a giant's air, the ground, the sea); (7) interiors. The galaxy map's GPU path is being rebuilt (it was 3-5x slower
   than the CPU: one readback per pass).
   **Races on the GPU (2026-12-16), stage 1 done:** the track's geometry (tube chunks with their levels and outsides, a built raceway's deck chunks, gates, buoys, pylons, chevrons, crystals; a Blender track's chunks too) is static GPU data, baked
@@ -95,30 +95,30 @@ open with what's wrong).
   3. **Lamp halos** (`halos()`: a soft glow round each lit lamp, racers' headlamps and the track's posts: a loop of pixels per halo recording `BL.add` points, laid by the card from a blend list): a disc kind in `FxList` with the halo's falloff `a 0.7 (1 - q)^2 / (1 + 3 q)` and its radius floor and ceiling in render scale (pass the scale as a uniform).
   4. **The rocks' specks and the shapes the models' pass doesn't take** (`rocks()` under 1.2 pixels, creatures `fauna`, far stations' specks, the herds grazing: drawn into the opaque layer, a Raster of its own, uploaded and laid in by depth): the specks as instanced points (an `FxList` point kind); creatures and herds need their meshes as model instances (`gpu-models.js` has no animated skins).
   5. **The cockpit** (`cockpit()`, the opaque layer) and its screens: another agent's orb cockpit (`src/vehicles/cockpit.js`, `occupants.js`, `screens.js`) is arriving; moving it is the cockpit's meshes as a `gpu-models` instance set with the screens' canvases as textures, per eye in the headset.
-  6. **The 2D overlays and the HUD** (`overlays()`: the star's glare, explosions, flashes, tints, supercruise streaks, each a 2D canvas uploaded and laid by the card; the HUD and the film's canvas operations): the canvases are uploads, not readbacks; a shader for each (glare, tint, flash) removes the canvas; a headset needs the HUD as a world-space quad.
+  6. **The 2D overlays and the HUD** (`overlays()`: the star's glare, explosions, flashes, tints, gravity drive streaks, each a 2D canvas uploaded and laid by the card; the HUD and the film's canvas operations): the canvases are uploads, not readbacks; a shader for each (glare, tint, flash) removes the canvas; a headset needs the HUD as a world-space quad.
   7. **Particle state** (`plumes()`' aging trail of up to 1,600 puffs, `racesession.cues()` building 100 to 1,000 lines and 160 puffs a frame, the card now projecting and drawing them): the state is data, the cost small; a transform-feedback pass over a puff buffer would age and spawn them on the card, and the streaks' lattice (hash of a cell) is closed-form in a shader.
   8. **The clouds' shadow nodes** (`gpu-clouds.js`: about 1,400 evaluations of `cloudAt` a frame, JS): the sea's own `nodes` program over the same grid (the OCEAN library and the ground's units are the plumbing: 2 to 7 are the ocean maps', 0 to 9 the ground's).
   9. **The racers' shadow casts** (`shadowCasts()`: each racer's triangles projected on the ground plane, a few dozen a racer, JS): the cast triangles in world space with the plane and the star as uniforms, projected in the vertex shader; the shadow's strength over water is a constant (28/255) where the processor had the sea's own sunlit share by pixel: the sea's fragment shader could write its sun share into a second target.
   10. **The ground's per-frame records** (370 KB: the grain's phase of every triangle, float64): a double-single origin and the phase in the vertex shader.
   11. **The water**: the wind sea's FFT (13 to 21 ms in Node a frame for two patches: a GPU FFT). *(Done, stage 3b job 1, 2026-12-18: the ground's water side, rivers as water, the shore's wet sand, the shallows' colors and cut, the wash, Damian's reef and surf on the card: `node tools/gpu-parity.mjs coast`, `docs/gpu-coast/`, `tests/gpu-coast.test.mjs`; Earth lowland low flight and the beach `syncs: []`, 0 readbacks; Damian's coast the same at 1x, one named `worlds p4d (cpu)` readback at 2x: Damian's own ball.)* *(Done, stage 3b job 2, 2026-12-18: up to four patches on the card (a cube's corner's three, four cells' corners' four: the texture array holds 8 layers), the floor across a patch seam, `coastCorner` and `coastSeam` in the coast group, `tests/gpu-sea-patches.test.mjs`; the corner went from `syncs [sea]`, 1 readback to `syncs []`, 0.)* *(Done, stage 3b job 3, 2026-12-18: Blackwater's storm on the card: its sea (trains and spectrum, by its reach, a patch of the coast's anchor), the gale's whitecaps, streaks and spume at the pixel, the towers as a march in a full-screen pass over the sea and the sky, rain curtains, lightning (the schedule, the bolt, the flash on the cloud and the water): `tests/gpu-storm.test.mjs`, `docs/gpu-sea/storm*.png`, frame times in `docs/gpu-sea/frame-times-storm.txt`; SwiftShader only.)* **Left of stage 3b:** the wind-sea FFT on the card, the grain's phase on the card (item 10), a water world's ball as the ground's own world (Damian's own ball still brings the frame back once in every storm and reef frame: `worlds p4d (cpu)`), a real card's frame times; **left of the storm:** a 3D cumulus (the cumulus is the sheet's cover only), rain splashes and drops near the eye, forked bolts, thunder (the audio's), the towers' flat base (the processor's shape, kept), the storm seen from above the sheet (the card's pass draws the towers there too, the processor does not: not looked at in a picture).
-  12. **Not racing, still bringing a frame back**: a giant's air and lightning, the lights' spotlights, a neutron star's jets, creatures and specks that blend with the pixel under them, more than four ships in supercruise; the interiors.
+  12. **Not racing, still bringing a frame back**: a giant's air and lightning, the lights' spotlights, a neutron star's jets, creatures and specks that blend with the pixel under them, more than four ships in gravitational cruise; the interiors.
   Rocks and plants take no cloud shadow yet (the rings only) and no per-pixel lamps; Earth's cloud shadows wait on the ground's rivers.
   Frame times on a real card are still to be taken (`node tools/gpu-fx-frame-times.mjs`, `gpu-ground-frame-times.mjs`, `gpu-sea-frame-times.mjs`, `gpu-races-frame-times.mjs`).
   **Stage 5b, what is left (2026-12-13):** still the processor's, each bringing the frame back once (`stats.gpuFrame.syncs` names which): the ground's own world and a
   giant you are down in (`drawSteps` of a world the card did not take); a giant's air and its lightning (`giantAir`, `airOver`, `drawBolts`: the tail is then the
   processor's, effects and all); the lights' spotlights (`spotlight`) and a belt's haze (`beltHaze`); a neutron star's jets (`exotic`); creatures and specks
   (`model` of a `fauna` or `speck`, which blend with the pixel under them); the ships' shadows over water (the sea's own sun share is the processor's) and past six at
-  once; more than four ships in supercruise; on foot, the interior's ambient occlusion and fog (the pass exists: `GpuPost.ao`, parity-checked on the flight frame's depth;
+  once; more than four ships in gravitational cruise; on foot, the interior's ambient occlusion and fog (the pass exists: `GpuPost.ao`, parity-checked on the flight frame's depth;
   the interior's raster is the processor's until stage 7) and the picture's effects over a walking view (read back from the canvas). With a cockpit's struts, the visor or the
   rover's cab drawn on the canvas after the flight frame, bloom, FXAA, sharpening and the palette do not see them (as the 5a palette did not). A picture that is not the
   flight frame's own (the camera feeds, the interior) still takes `app.js picturePasses` through a canvas read back. Next for the visible canvas: if the HUD ever moves to a
   canvas of its own above the page's, the film pass could draw to it from WebGL with no `drawImage`.
   **Stage 5c, the flight frame's leftovers (2026-12-16):** a belt's haze, the lights' spotlights, a neutron star's jets, creatures and specks (and a creature partly out of the haze),
-  and 5 to 12 ships in supercruise are no longer a trip back to the processor: each is a pass or a layer of the one GPU frame (`src/render/gpu/leftovers-glsl.js`, `post-gl.js`
+  and 5 to 12 ships in gravitational cruise are no longer a trip back to the processor: each is a pass or a layer of the one GPU frame (`src/render/gpu/leftovers-glsl.js`, `post-gl.js`
   `beltHaze`/`spotlight`/`jets`, `compose-gl.js` `fade`; the gate in `render-post.js`: the frame has the post passes, `o.post.leftovers` is not false, and the leftovers' own
   programs built; else the processor's loop as before, the frame brought back once). `tests/gpu-leftovers.test.mjs`, `node tools/gpu-parity.mjs leftovers`, pictures `docs/gpu-leftovers/`.
   Syncs and readbacks per scene (SwiftShader, 1x and 2x alike): beltBelt, beltRocks, lightsStation, creatures and creaturesFaded 1 sync, 1 readback, 2 readPixels -> 0, 0, 0;
-  lightsStorm 2 -> 1 (the moon's ground is still `worlds ... (cpu)`); supercruise with six ships: the tail came back once -> none; jetsPulsar was already on the card's side of the frame
+  lightsStorm 2 -> 1 (the moon's ground is still `worlds ... (cpu)`); gravity drive with six ships: the tail came back once -> none; jetsPulsar was already on the card's side of the frame
   (nothing drawn there before it), so 0 -> 0 (the pass is what is checked). Against stage 5b's frame of the same scene: at most 1 level apart, 100% within 2. **Left of the brief:** a giant's
   air and its lightning (`giantAir`, `airOver`, `drawBolts`: the haze march is a volume of its own, too big for this step; the tail is still the processor's there: done in stage 5d, above), and the
   ground's own world (`drawSteps` of a world the card did not take). **Still processor work, though no longer a readback:** a creature's *shape* is
@@ -148,7 +148,7 @@ open with what's wrong).
   +35 ms at 1x and +63 ms at 2x with a hull of 2,000 to 40,000 pixels; a real card's number is still to be taken. **Decisions for the user:** (1) the 0.6 cap on the cloud's ambient (a processor number kept) makes
   hulls deep in bright cloud flat; a softer cap would show their unevenness and darken them against the processor; (2) the cost on a Quest 2 (six points of the air a hull pixel, each a few dozen texture reads)
   wants `sunSteps` 2 or the light worked out once a polygon or at half resolution when it is timed there. **Left:** glass, lamps and windows keep the one sample; the cockpit's own mesh.
-  **Stage 5e, the flight frame's remaining processor-drawn layers (2026-12-16):** supercruise streaks (one record a ship, an instanced quad, depth-tested per pixel), creatures' shapes (instances of
+  **Stage 5e, the flight frame's remaining processor-drawn layers (2026-12-16):** gravity drive streaks (one record a ship, an instanced quad, depth-tested per pixel), creatures' shapes (instances of
   the models' pass; the faded ones mixed in on the card by their share, the depth left alone; the giant's air's per-model light as before), lamp halos (a disc kind of `FxList`), orbit lines and wells
   (rings: centre and two vectors), beams and tracers and dust (world segments, mixed or added), the star's glare, flashes and a charging glow (glows in the world, the glare tested by the frame's depth)
   and the tints (one pass from their numbers) are the card's, projected from the camera's axes in uniforms (nothing 320 x 180; a second eye is another set), zero readbacks. Gate: the one GPU frame,
@@ -340,7 +340,7 @@ against it is kept only where it is cheap and catches a card bug. The aim is a G
 in the whole game, and what each would take (sizes are rough, a *step* being about what one of the stages above was):
 
 - **The flight frame** (`src/flight/render.js`, `render-post.js`). On the card now: worlds, giants, water worlds, rings, black holes, models and rocks, the race track, the near sea and
-  ground, the post effects, the frame's end, and (stage 5c) belt haze, lights, neutron jets, specks and dots, supercruise streaks. Still the processor's: **worlds the card did not take** (the ground's own
+  ground, the post effects, the frame's end, and (stage 5c) belt haze, lights, neutron jets, specks and dots, gravity drive streaks. Still the processor's: **worlds the card did not take** (the ground's own
   world: `drawSteps`); **a giant's air** is the card's too (stage 5d: the march, the lightning and the fog by depth), what is left of it is the rings the ring pass cannot hold (the per-model light from the air is per pixel on the card since stage 5f); **the layers' own drawers**: the far stations' and ships' specks, the cockpit's struts and visor, the rocks' far points and the herds are *recorded* by the processor
   (`inOpaque`, `inBlend`) and replayed by the card (the creatures' shapes, the orbit lines and wells, the thrusters' glow, the beams, the dust, the halos, the streaks, the glare, the flashes and the tints are
   the card's own since stage 5e, below); what is left is in the stage 5g note below (a `lensFor`-bent *model*, points in a giant's air); ships' shadows over water and past six at once. One bug-class to keep in mind: every pass that reads the processor's raster first (`F.upload`) is a processor
@@ -744,11 +744,11 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       only the side toward the viewpoint; a targeted world's hologram without the scan-line look, its north up. *(done, untested)*
 - [x] **The rover deployed only at ports on the ground:** not from a station in space, an ocean port or one on the
       water, or an aerostat in a giant's air; only from a port standing on terrain (a settlement, a surface station). *(done, untested)*
-- [x] **The glide after dropping from supercruise at a world:** dropping out toward a target on a world (a port, a
+- [x] **The glide after dropping from gravity drive at a world:** dropping out toward a target on a world (a port, a
       settlement, a marked spot), the ship glides on down toward it in its own fast, steep descent, the controls
       limited to steering it; the glide ends by itself once it's come near the target. Worlds only. *(done, untested)*
 - [x] **Asteroid belts to go to:** now they're only on the system map (not in the 3D system: nothing to drop to). Make
-      each a place: clusters along it to drop out at from supercruise, the rocks to fly among and mine (ice, or rock and
+      each a place: clusters along it to drop out at from gravity drive, the rocks to fly among and mine (ice, or rock and
       metal, as the map says), resource extraction sites and pirates as in the rings, and an outpost in a hollowed rock. *(done, untested)*
 - [ ] **A hurricane ocean world:** one ocean the whole way round under a storm that never ends: a world-wide cyclone,
       its spiral bands and a calm eye to come down into, lightning everywhere, swells hundreds of meters high, spray and
@@ -803,8 +803,8 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       ships and stations). *(done, untested)*
 - [x] Name the star ("Achebe A"), never "the star". *(done, untested)*
 - [x] Messages from the middle of the screen move to the upper left, clear of the modifier overlays. *(done, untested)*
-- [x] A meter like the supercruise drop's when coming up on a star's drop radius. *(done, untested)*
-- [x] The pitch ladder's degree lines fade out at the edges, as the supercruise fence posts do. *(done, untested)*
+- [x] A meter like the gravity drive drop's when coming up on a star's drop radius. *(done, untested)*
+- [x] The pitch ladder's degree lines fade out at the edges, as the gravity drive fence posts do. *(done, untested)*
 
 ### System map
 - [x] Stars pixelated like the planets and moons, with their own texture showing. *(done, untested)*
@@ -1065,7 +1065,7 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 - [ ] **Terrain** from your concepts (`assets/concepts/stations/surface/canyon-spaceport/`): a desert canyon, layered sandstone walls, scree and
       blowing dust, with a spaceport set into it (a tower, a ship pad and a rover pad, a garage ramp). More to come.
 - [x] Points of interest: satellites, debris fields from faction wars, combat zones, escape pods, SOS signals (for
-      missions too) and more, seen in supercruise and within some range in normal space. *(done, untested)*
+      missions too) and more, seen in gravitational cruise and within some range in normal space. *(done, untested)*
 - [x] A new system starts uncharted: bodies are found by coming within range of them, or with the FSS scanning
       the system. Surface detail later, with a specialized module. *(done, untested: in a system no one lives in, a world's
       in the Navigation list and on the system map once it's resolved, by the scanner or by coming within 30 radii
@@ -1193,7 +1193,7 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 
 Their buttons are on the Controls screen already where noted; pressing them says they're not in yet.
 
-- [x] **Ship:** subsystem targeting (A+RB, A+LB). *(done, tested: drives, power plant, shields, weapons and sensors of another ship, cycled with the target locked; the target panel and hologram show the pick; a hit's side of the hull and the pick decide what's damaged; the other ship reacts (src/flight/subsys.js, docs/subsystems/). Left: the player's own ship has none; no cargo hatch or frame-shift drive subsystems; traffic ships and ships in supercruise can't be picked)*
+- [x] **Ship:** subsystem targeting (A+RB, A+LB). *(done, tested: drives, power plant, shields, weapons and sensors of another ship, cycled with the target locked; the target panel and hologram show the pick; a hit's side of the hull and the pick decide what's damaged; the other ship reacts (src/flight/subsys.js, docs/subsystems/). Left: the player's own ship has none; no cargo hatch or warp drive subsystems; traffic ships and ships in gravitational cruise can't be picked)*
 - [ ] **Ship:** wings (wingmen 1 to 3, the target's target, wing nav lock);
       HUD combat and analysis modes; the codex; a fighter bay and its eight orders; multicrew (its mode and fire).
 - [x] **Cameras, the free camera:** move, rise and sink, look, roll, speed (steps and fast), level, the HUD off, depth of
@@ -1222,7 +1222,7 @@ Their buttons are on the Controls screen already where noted; pressing them says
       arrowhead turned the way you're heading, zoomed in; set to one side and faded where it would sit on a port's icon;
       round the far side, a faint caret at the edge. *(done, untested)*
 - [x] Supercruising into a world's rings should drop you out when you come too close to them, as coming too close
-      to a world or the station does (now you can supercruise straight through the ring plane). *(done, untested)*
+      to a world or the station does (now you can gravity drive straight through the ring plane). *(done, untested)*
 - [x] The engines' trail sometimes streams off in a direction the ship isn't coming from (seen near a station).
       Likely cause: the trail's puffs are kept in the system's world coordinates, while the ship near a world or a
       station flies in that body's moving frame, so the puffs are left behind at the body's orbital speed. Keep
@@ -1234,7 +1234,7 @@ Their buttons are on the Controls screen already where noted; pressing them says
       bounty on you (your respawn point then): a holding facility, fines and sentences to work off or pay, your ship
       impounded until they're settled. Station security that acts on an uncleared ship that won't lift off (now:
       warned, fined, then a bounty and the police called).
-- [x] Ships in supercruise show through worlds. Anything drawn as a marker or speck (ships, their labels and
+- [x] Ships in gravitational cruise show through worlds. Anything drawn as a marker or speck (ships, their labels and
       brackets, stations far off) should be hidden by whatever is between it and you: a world, a moon, rings, the
       station. *(done, untested)*
 - [x] Touch controls for flying (walking has them already). *(done, untested)*
@@ -1243,7 +1243,7 @@ Their buttons are on the Controls screen already where noted; pressing them says
 - [x] The target's hologram as big as your ship's where the screen has room. *(done, untested)*
 - [x] The dashboard for the rover (it keeps the old layout: bars down the left, the throttle on the right). *(done, untested)*
 - [x] Hardpoints as Elite has them: weapons fire only deployed (firing deploys them now), and deploying them in
-      supercruise drops you out. *(done, untested)*
+      gravity drive drops you out. *(done, untested)*
 - [x] Bolder shield ripples, if they read too faint in play. *(done, untested)*
 - [x] The walking view's caption (what you look at) grows downward in more lines to hold all its text, beside the
       prompts' box and never under it, at every UI size and FILL SCREEN on or off. *(done, untested)*

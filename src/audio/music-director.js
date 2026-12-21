@@ -34,9 +34,9 @@ export const MINE_GAP_S = 1;
 export const MINE_TAIL_S = 8; // and Ore Run holds this long after the laser stops
 export const SURFACE_ENTER_S = 2; // on foot or in the rover this long before Nightward
 export const SURFACE_TAIL_S = 6; // and it holds this long after you climb aboard
-export const DEEP_KM = 400000; // farther than this from the nearest world's surface (or in supercruise) is deep space...
+export const DEEP_KM = 400000; // farther than this from the nearest world's surface (or in gravitational cruise) is deep space...
 export const DEEP_LEAVE_KM = 280000; // ...until you are nearer than this
-export const DEEP_ENTER_S = 10; // and it must hold this long to count (supercruise passing by a world does not)
+export const DEEP_ENTER_S = 10; // and it must hold this long to count (gravity drive passing by a world does not)
 export const DEEP_TAIL_S = 20;
 
 /** A small seeded random (mulberry32): the rotation's order. */
@@ -54,7 +54,7 @@ export function rotationOrder(seed, pool = EXPLORE_POOL) {
 /**
  * The situation of a frame: { mood: 'explore' | 'combat' | 'station' | null (flightsound's mood; null is a site's silence),
  * surface (on foot or in the rover on a world), mining (the mining laser is working), ring (in a ring or an asteroid belt),
- * deep (km to the nearest world's surface), supercruise }.
+ * deep (km to the nearest world's surface), gravity drive }.
  * The choice: { kind: 'mood', mood } | { kind: 'track', id } | { kind: 'none' }.
  */
 export class MusicDirector {
@@ -81,8 +81,8 @@ export class MusicDirector {
     if (s.surface) { if (t - this.surfLast > 0.5) this.surfRun = t; this.surfLast = t; }
     const surface = s.surface ? t - this.surfRun >= SURFACE_ENTER_S - 1e-9 : (this.heldSurface && t - this.surfLast <= SURFACE_TAIL_S);
     this.heldSurface = surface;
-    // deep space: far from any world (with a gap of hysteresis) or in supercruise, for long enough, held a tail
-    const far = !!s.supercruise || (s.deep != null && s.deep > (this.deepNow ? DEEP_LEAVE_KM : DEEP_KM));
+    // deep space: far from any world (with a gap of hysteresis) or in gravitational cruise, for long enough, held a tail
+    const far = !!s.gravityDrive || (s.deep != null && s.deep > (this.deepNow ? DEEP_LEAVE_KM : DEEP_KM));
     this.deepNow = far;
     if (far) { if (t - this.deepLast > 0.5) this.deepRun = t; this.deepLast = t; }
     const deep = far ? t - this.deepRun >= DEEP_ENTER_S - 1e-9 : (this.heldDeep && t - this.deepLast <= DEEP_TAIL_S);

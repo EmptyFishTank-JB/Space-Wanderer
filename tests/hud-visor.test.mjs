@@ -1,5 +1,6 @@
+// renamed: supercruise → gravity drive, frame shift drive (FSD) → warp drive: the strings, ids and mode below were edited line by line (tests/rename-drives.test.mjs)
 // The VISOR HUD style's own parts (src/flight/hudstyles/visor.js): its two settings, the oval compass (the whole oval as the compass sphere), the rim radar,
-// the status pips, the supercruise approach card and the altitude readout; and that every tile stays on the layer and clear of the others at every layer size,
+// the status pips, the gravity drive approach card and the altitude readout; and that every tile stays on the layer and clear of the others at every layer size,
 // whatever the settings, with the status pips all lit, the help up, a target behind you, a pad's scope, a descent over a world.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,7 +25,7 @@ function layer(name) { const [w, h, s, k] = SIZES[name]; UI.setUiSize(k); UI.lay
 function opts(kind = 'calm', over = {}, at = [20, 3, 0]) {
   const c = makeCraft('ship', v3.add(sc.station ? sc.station.c : [0, 0, 0], [5, 0, 0]), [1, 0, 0], [0, 0, 1]);
   c.fr = { kind: 'star' }; c.pips = [4, 2, 6]; c.v = [0.05, 0, 0]; c.throttle = 0.4; c.hardpoints = true; c.cap = 0.5;
-  if (kind === 'cruise') { c.mode = 'super'; c.sc = 40; c.scLim = 80; }
+  if (kind === 'cruise') { c.mode = 'gravity'; c.sc = 40; c.scLim = 80; }
   if (kind === 'combat') { c.shield = 0.3; c.hull = 0.5; c.heat = 0.9; }
   const cam = { p: c.p, f: c.f, r: c.r, u: c.u }, tp = v3.add(c.p, v3.add(v3.mul(c.f, at[0]), v3.add(v3.mul(c.r, at[1]), v3.mul(c.u, at[2]))));
   const o = {
@@ -32,14 +33,14 @@ function opts(kind = 'calm', over = {}, at = [20, 3, 0]) {
     comms: [{ who: 'port', text: 'you are cleared inbound, pad four, mind the traffic', age: 2 }],
     target: { name: 'Korolev Port', kind: 'station', kindLabel: 'Drum station', p: tp }, hardpoints: 'DEPLOYED', fireGroup: 'A',
     route: { name: 'Kepler', left: 3 }, mission: { title: 'DELIVER MEDICAL', where: 'KOROLEV PORT', left: '40 MIN LEFT', col: [240, 200, 120] }, cargo: { used: 12, cap: 48 },
-    modules: [{ n: 'PLANT', k: 1 }, { n: 'THRUST', k: 0.4 }, { n: 'FSD', k: 0.9 }, { n: 'SHLD', k: 0.3 }], help: ['W S THROTTLE', 'A D YAW'], toast: 'SHIELDS AT 30%',
+    modules: [{ n: 'PLANT', k: 1 }, { n: 'THRUST', k: 0.4 }, { n: 'WARP', k: 0.9 }, { n: 'SHLD', k: 0.3 }], help: ['W S THROTTLE', 'A D YAW'], toast: 'SHIELDS AT 30%',
     ...over,
   };
   if (kind === 'combat') o.blips = [{ p: v3.add(c.p, [-1, 0.5, 0]), kind: 'ship', hostile: true, f: [1, 0, 0] }, { p: v3.add(c.p, [3, 1, 0]), kind: 'ship', hostile: true, f: [-1, 0, 0] }];
   return o;
 }
 /** Everything that can be lit, lit. */
-const FULL = { wanted: true, nightVision: true, silent: true, sink: true, ap: 'ON', chaff: true, cell: true, massLocked: true, fsd: { cool: 12 }, mission: undefined };
+const FULL = { wanted: true, nightVision: true, silent: true, sink: true, ap: 'ON', chaff: true, cell: true, massLocked: true, warp: { cool: 12 }, mission: undefined };
 const reset = () => { UI.setVisorCompass('oval'); UI.setVisorRadar('scope'); UI.setHudStyle('classic'); };
 
 test('the settings: OVAL and SCOPE by default, each value in turn, others refused', () => {
@@ -96,11 +97,11 @@ test('the rim radar: bearings (ahead at the top, right at the right, behind at t
 test('the status pips: none when nothing is on; amber and red only for what wants action; they fit, or end in a +N', () => {
   layer('320x180');
   const off = hudState(opts('calm', { hardpoints: null, fireGroup: null, route: null }));
-  off.c.hardpoints = false; assert.deepEqual(visor.statusChips({ ...off, gear: false, lights: false, scoop: false, mass: false, faOff: false, wanted: false, hardpoints: null, heat: 0, shieldsOff: false, fsd: null, o: {} }), []);
+  off.c.hardpoints = false; assert.deepEqual(visor.statusChips({ ...off, gear: false, lights: false, scoop: false, mass: false, faOff: false, wanted: false, hardpoints: null, heat: 0, shieldsOff: false, warp: null, o: {} }), []);
   const o = opts('calm', FULL); o.craft.gear = true; o.craft.lights = true; o.craft.hatch = true; o.craft.faOff = true; o.craft.heat = 0.95; o.craft.off = { shield: true };
   const chips = visor.statusChips(hudState(o)), ids = chips.map((q) => q.id);
-  for (const id of ['wanted', 'heat', 'mass', 'fa', 'shoff', 'hard', 'grp', 'gear', 'lights', 'scoop', 'nv', 'silent', 'sink', 'dock', 'fsd', 'chaff', 'cell']) assert.ok(ids.includes(id), `${id} is a pip`);
-  const WARN = ['wanted', 'heat', 'mass', 'fa', 'shoff', 'fsd'];
+  for (const id of ['wanted', 'heat', 'mass', 'fa', 'shoff', 'hard', 'grp', 'gear', 'lights', 'scoop', 'nv', 'silent', 'sink', 'dock', 'warp', 'chaff', 'cell']) assert.ok(ids.includes(id), `${id} is a pip`);
+  const WARN = ['wanted', 'heat', 'mass', 'fa', 'shoff', 'warp'];
   for (const q of chips) if (q.col === UI_C().amber || q.col === UI_C().red) assert.ok(WARN.includes(q.id), `${q.id} is amber or red but is not a warning`);
   assert.equal(chips[0].id, 'wanted', 'the most urgent first');
   const wide = visor.fitChips(chips, 1000); assert.equal(wide.shown.length, chips.length); assert.equal(wide.rest, 0);
@@ -109,10 +110,10 @@ test('the status pips: none when nothing is on; amber and red only for what want
 });
 function UI_C() { return { amber: [240, 200, 120], red: [255, 110, 90] }; }
 
-test('the supercruise approach: the drop window, the safe speed, the throttle\'s advice, the scale', () => {
+test('the gravity drive approach: the drop window, the safe speed, the throttle\'s advice, the scale', () => {
   layer('320x180');
   const cruise = (d, sp, over = {}) => { const o = opts('cruise', over, [d, 0, 0]); o.craft.sc = sp; return visor.dropState(hudState(o)); };
-  assert.equal(visor.dropState(hudState(opts('calm'))), null, 'not in supercruise: none');
+  assert.equal(visor.dropState(hudState(opts('calm'))), null, 'not in gravitational cruise: none');
   assert.equal(visor.dropState(hudState({ ...opts('cruise'), target: null })), null, 'no target: none');
   const now = cruise(DROP_KM - 5, SAFE_DROP_KMS - 5); assert.ok(now.win && now.safe && now.now && now.advice.startsWith('DROP NOW'));
   const fast = cruise(DROP_KM - 5, SAFE_DROP_KMS + 20); assert.ok(fast.win && !fast.now && /SLOW TO/.test(fast.advice) && fast.act);
@@ -123,7 +124,7 @@ test('the supercruise approach: the drop window, the safe speed, the throttle\'s
   assert.ok(/ETA|^\d/.test(String(far.eta)) || far.eta === null || far.eta > 0);
 });
 
-test('the altitude readout: altitude, climb or sink, the supercruise line, the glide and the drop, the gravity', () => {
+test('the altitude readout: altitude, climb or sink, the gravity drive line, the glide and the drop, the gravity', () => {
   const body = { kind: 'planet', g: 4.9 }, S = (o) => ({ o: { gauge: null, ...(o.o || {}) }, alt: null, c: { mode: 'normal' }, gravity: 0.5, ...o });
   assert.equal(visor.altLines({ ...S({}), o: {} }), null, 'away from any ground: none');
   const low = visor.altLines(S({ o: { gauge: { alt: 3, shown: 3, min: 7, body } }, alt: { alt: 3, vs: -0.01, body } })).map((r) => r[0]);
@@ -132,8 +133,8 @@ test('the altitude readout: altitude, climb or sink, the supercruise line, the g
   assert.ok(/^CLIMB 20/.test(up[1]) && up[2] === 'SC READY');
   const gl = visor.altLines(S({ c: { mode: 'glide' }, o: { gauge: { alt: 9, shown: 9, min: 7, body, glideEnd: 2 } } })).map((r) => r[0]);
   assert.ok(gl.some((s) => /^GLIDE END/.test(s)) && gl.includes('GLIDING'));
-  const drop = visor.altLines(S({ c: { mode: 'super' }, o: { gauge: { alt: 8, shown: 8, min: 7, body } } })).map((r) => r[0]);
-  assert.ok(drop.some((s) => /^DROPS AT/.test(s)), 'in supercruise low over a world: where it drops you');
+  const drop = visor.altLines(S({ c: { mode: 'gravity' }, o: { gauge: { alt: 8, shown: 8, min: 7, body } } })).map((r) => r[0]);
+  assert.ok(drop.some((s) => /^DROPS AT/.test(s)), 'in gravitational cruise low over a world: where it drops you');
   const star = visor.altLines(S({ o: { gauge: { alt: 8, shown: 8, min: 7, body, star: true, warn: true } } }));
   assert.ok(/^DROP/.test(star[1][0]) && star[1][1][0] === 255, 'by a star: the drop line, red when close');
 });
@@ -158,7 +159,7 @@ for (const [cm, rd] of [['oval', 'scope'], ['ball', 'rim'], ['both', 'both'], ['
         assert.ok(ids.includes('own'), `${name} ${fk}: your hologram`); assert.ok(ids.includes('pips'), `${name} ${fk}: the power distributor`);
         assert.equal(ids.includes('thol'), !!o.target, `${name} ${fk}: the target's hologram only with a target`);
         assert.equal(ids.includes('ball'), !!o.target && cm !== 'oval', `${name} ${fk}: the ball only for BALL or BOTH, with a target`);
-        assert.equal(ids.includes('radar'), rd !== 'rim' || fk === 'cruise' || fk === 'star' || fk === 'dropNow' || fk === 'pad', `${name} ${fk}: the scope by the setting; always in supercruise and over a pad`);
+        assert.equal(ids.includes('radar'), rd !== 'rim' || fk === 'cruise' || fk === 'star' || fk === 'dropNow' || fk === 'pad', `${name} ${fk}: the scope by the setting; always in gravitational cruise and over a pad`);
         if (fk === 'combat' || fk === 'behind') assert.ok(ids.includes('status'), `${name} ${fk}: the status pips`);
         if (fk === 'cruise' || fk === 'dropNow') assert.ok(ids.includes('drop'), `${name} ${fk}: the approach card`);
         if (fk === 'descent') assert.ok(ids.includes('alt'), `${name} ${fk}: the altitude readout`);

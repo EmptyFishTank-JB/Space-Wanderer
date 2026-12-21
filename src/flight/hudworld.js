@@ -29,7 +29,7 @@ export function drawWorld(ctx, o, S, cfg = {}) {
     const l = fg.name.toUpperCase(), x = Math.round(fg.x * UK - textWidth(l) / 2), y = Math.round(fg.y * UK);
     if (x > 2 && y > 22 && x + textWidth(l) < W - 2 && y < H - (cfg.figBottom ?? 52)) text(ctx, l, x, y, [130, 160, 205], 0.38 * (fg.a ?? 1));
   }
-  if (c.mode === 'super') distanceTicks(ctx, c, t, cam, o.nose || cam, o.chase && W0 ? W0 : cam.p);
+  if (c.mode === 'gravity') distanceTicks(ctx, c, t, cam, o.nose || cam, o.chase && W0 ? W0 : cam.p);
   // the target: its marker and tag, or an arrow on the rim
   if (tg) {
     const s = screenOf(cam, tg.p), tc = tg.behind ? FAR : tg.hostile ? hostCol : tcol0, d = tg.d;

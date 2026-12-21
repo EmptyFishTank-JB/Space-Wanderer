@@ -24,7 +24,7 @@ export function draw(ctx, o) {
   if (S.route) K.rtext(ctx, `ROUTE: ${S.route.left} JUMPS TO ${S.route.name}`, W - 6, 3, C.blue, 0.9);
   // ── what reads off the nose, and the markers ──
   ctx.save(); ctx.globalAlpha = dim;
-  if (S.mode === 'super') K.cruiseTicks(ctx, W, y0, [255, 140, 40], 1, cm, Math.round(y0 / 2 + 6));
+  if (S.mode === 'gravity') K.cruiseTicks(ctx, W, y0, [255, 140, 40], 1, cm, Math.round(y0 / 2 + 6));
   K.markers(ctx, S, o, { col: C.amber, hostCol: C.red, bracket: 'corner', tag: 'side', hostiles: true, friends: true });
   K.nose(ctx, S, o);
   ctx.restore();
@@ -65,13 +65,13 @@ export function draw(ctx, o) {
   const tx = L0 + 122, ty = y0 + 8, th = ch - 18;
   rect(ctx, GLASS, tx - 2, ty - 2, 9, th + 4, 0.9); rect(ctx, STEEL, tx + 2, ty, 1, th, 0.8);
   const yAt = (v) => Math.round(ty + th - th * clamp01(v / 1.1));
-  rect(ctx, S.mode === 'super' ? C.blue : [255, 190, 110], tx + 2, yAt(S.fwd), 1, ty + th - yAt(S.fwd), 1);
+  rect(ctx, S.mode === 'gravity' ? C.blue : [255, 190, 110], tx + 2, yAt(S.fwd), 1, ty + th - yAt(S.fwd), 1);
   rect(ctx, C.blue, tx - 1, yAt(S.zone[1]), 1, Math.max(1, yAt(S.zone[0]) - yAt(S.zone[1])), 0.9);
   rect(ctx, C.ink, tx - 1, yAt(S.throttle) - 1, 7, 3, 0.9); rect(ctx, [255, 255, 255], tx - 1, yAt(S.throttle), 7, 1, 0.95);
   // ── the middle: the radar scope on its own glass, the speed on a plate over it ──
   rect(ctx, GLASS, cm - 38, y0 + 4, 76, ch - 6, 0.5);
   K.radar(ctx, S, cm, H - 20, 33, 12, { ring: EDGE, back: [30, 14, 0], ba: 0.55 });
-  const sp = K.fmtSpeed(S.speedKms), sw = tw(sp) + 8, sc = S.mode === 'super' ? C.blue : [255, 190, 110];
+  const sp = K.fmtSpeed(S.speedKms), sw = tw(sp) + 8, sc = S.mode === 'gravity' ? C.blue : [255, 190, 110];
   rect(ctx, GLASS, cm - sw / 2, y0 - 8, sw, 9, 0.9); rect(ctx, EDGE, cm - sw / 2, y0 - 8, sw, 1, 0.6);
   K.ctext(ctx, sp, cm, y0 - 6, sc);
   if (S.boostCool > 0) rect(ctx, C.amber, cm - 10, y0 - 1, Math.round(20 * (1 - S.boostCool)), 1, 0.8);
