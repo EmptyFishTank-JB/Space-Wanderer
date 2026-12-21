@@ -35,7 +35,11 @@ Also in progress, outside the numbered order: **[x] Done 2026-12-22: the Beetle 
     - readability at 320×180 under perspective (panels turned to face the default chase camera, minimum texel sizes, backing behind text);
     - text never reads mirrored from the front in free camera;
     - critical warnings stay readable when the view swings.
-  - **The decision to make:** whether menus, subtitles and the pause screen stay flat. They're not part of the flight HUD; recommended yes.
+  - **Menus, subtitles and the pause screen are holographic too** (owner decision, 2026-12-22), with a menu redesign planned anyway.
+    - **Pause:** a big floating "PAUSED" hologram with the pause menu floating beside it.
+    - **The dimming behind it:** a lens-shaped dark field placed just behind the menu, darkening the world around it and fading out past the edges of the view. It's lens-shaped (curved, with depth), so it still darkens when seen from an angle instead of vanishing edge-on.
+    - **Camera mode from pause:** the player can enter camera mode from the pause screen and fly around the frozen scene, with the holographic pause menu visible in it.
+    - **Subtitles:** a hologram band, readable from the default view.
   - **When:** after the one HUD pixel grid (which structures the elements so they can render onto 3D panels) and the per-ship presentation work. Prototype it first as a HUD style (HOLOGRAPHIC) for comparison.
 
 - **Redline Burn** (owner, 2026-12-22): pushing the main drive past its limit to escape a gravity well or a gas giant's depths.

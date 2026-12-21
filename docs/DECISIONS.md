@@ -318,3 +318,7 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   - a save from the short build with night vision on RS+D-RIGHT comes back.
 
   The rest of the controller work stays: the radial deadzone, the active pad, STICK RESPONSE, the layout check and RS+A for Beetle deploy. *Source: the owner.*
+- **The whole UI is in-world holograms, not flat screen overlays** (owner, 2026-12-22): the flight HUD, menus, subtitles and the pause screen.
+  - Pause is a floating "PAUSED" with its menu, in front of a lens-shaped dimming field that keeps darkening from an angle.
+  - Camera mode can be entered from pause.
+  - Prototyped first as the HOLOGRAPHIC style, after the HUD pixel grid and the per-ship presentation work. A menu redesign is planned.
