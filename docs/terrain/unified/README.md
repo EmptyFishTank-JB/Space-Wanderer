@@ -90,3 +90,18 @@ take what it returns, so:
 - **Stage 2, materials:** Blender-baked swatches (regolith, rock, lava, grass, soot, dirt...) in a texture array (mips, 1k to 2k each, albedo + normal-height); `surface()` becomes a blend by slope, altitude and biome (the map's color picks the biome weights), the swatch read **triplanar** on cliffs and **anti-tiled** (stochastic / hex-tiled sampling with the per-patch lattice cell `vK + vLoc` as the seed, the near ground's `grainTiled` windows are the same idea), mip chosen by `foot` (the pixel's meters), the existing noise octaves keep the scales below the swatch's texel. No hard distance cutoff: texel size decides.
 - **Stage 3, scatter and decals:** instanced trees, rocks, outcrops from a per-patch cell hash (the patch's lattice cell is already there), random yaw/scale/lean, impostors far out, a height read of the patch's layer to stand on; crater decals as a second layer in `surface()` reading a crater table (the height pass already holds one for the shape): semi-transparent overlays blended over rim and bowl.
 - **Also:** collision on the new surface (a readback-free JS twin exists now: `terrainAtRef`), cities and rivers on it, the ball's cloud sheet drawn over it, per-patch height caches made ahead by `world-prep.js`, the processor ground and the ball removed once the card path is the only one.
+
+## Measured on the owner's RTX 3060 Ti (2026-12-21)
+
+Run on the owner's PC with `node tools/terrain-descent.mjs --realgpu ...`: installed Chrome, ANGLE OpenGL, vsync off, 640x360 window, render scale 1, 60 frame-stepped steps from 4,000 km to 30 m. Frame gap includes the tool's own per-step overhead, so the real frame is a bit shorter.
+
+| run | JS-side ms mean / p95 | frame gap median / p95 (ms) | readbacks |
+|---|---|---|---|
+| dry, unified | 2.8 / 5.0 | 8.0 / 28.5 | 0 |
+| dry, old path | 3.1 / 5.2 | 7.4 / 17.3 | 0 |
+| seas, unified | 3.0 / 4.5 | 9.5 / 49.2 | 3 |
+| seas, old path | 4.2 / 7.1 | 11.2 / 24.9 | 3 |
+
+- **Speed:** on a real card the unified surface costs about the same as the old path, at roughly 100–150 fps in this window. SwiftShader's 3x slowdown was the software card, not the design.
+- **Hitches:** the higher p95 with the flag on is the first-sight patch hitch noted under Gaps (nothing is made ahead yet).
+- **Look:** at 10 km and below the surface is smooth and blurry where the old ground has crisp grain. This confirms that stage 2's materials are the next step.
