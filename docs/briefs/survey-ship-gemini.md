@@ -67,3 +67,22 @@ Please use a plain neutral background and even lighting for the orthographic vie
 - The Beetle rover: `docs/vehicles/beetle/chase-day.png` and `night-front.png`, to show the rover and the detail level wanted.
 - A hover racer render, `docs/new-racers/grid.png` or `docs/racer/close-up-open.png`, to show the detail level wanted.
 - Optional, for mood only (not the shape): `assets/concepts/ships/large-human-survey-expedition-001.webp` (survey look: dishes, masts, gray hull with orange accents).
+
+---
+
+# Blender handoff: building from the concept
+
+The owner chose `assets/concepts/ships/large-human-survey-expedition-001.webp` as the replacement survey ship. Model from that concept:
+- the truss-framed bow with its sensor spikes;
+- the domed cockpit;
+- the spine of ring modules with a mast and dishes;
+- the swept wing arms with turrets and nacelles;
+- three big rear thrusters, in two stacked pods.
+
+Requirements the concept doesn't show, which the model must still meet:
+- **Scale:** about 130–140 m long, matching the current ship's role and its interior layout in `data/ship3d.json`. Keep the deck heights if possible: lower deck z -5 to -1.2, main deck 0 to 3.4, living deck 4.8 to 8.2, bridge 9.6 to 13, all in meters from the main-deck floor.
+- **Rover boarding:** a rover bay under the central hull, with a belly lift platform about 9 × 6.5 m on four screw jacks. With the gear down, the belly must be at least 5 m above the ground along the rover's path out, and no gear legs or nacelles may be in the way. If a belly lift doesn't fit the concept's shape, use a ramp into a bay about 10 m deep and 5.5 m wide, at no more than 15°. The Beetle is 8.3 × 4.05 × about 4 m.
+- **Landing gear:** six legs, with pivots for deploy and stow. Gear-down height sets the belly clearance above.
+- **Moving parts with pivots:** the gear, the rover lift or ramp, the skiff bay doors, the drone hatch, the window shutters, the turrets and the dishes.
+- **Quality bar:** the hover racers and the Beetle. That's about 15–25k triangles per major section up close, with a lod1 at about 10–15% of that. Include paint slots, light slots (landing, navigation, bay work lights), and the export pipeline in `tools/blender/hdlib.py` with `tools/model-build.mjs`.
+- **No guns needed** beyond light defensive turrets: it's a survey ship.

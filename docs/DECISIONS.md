@@ -185,3 +185,7 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   belly at -6.4 to -6.6), less than the Beetle's height, so the Beetle can't drive out from under the hull yet.
   The owner will produce the concept with Gemini and the model with the Blender session; Claude wires it in, with the boarding
   path (lift or ramp, the drive-on, stowing) and the golden run's stow step using it. *Source: the owner, 2026-12-21.*
+- **The replacement survey ship follows `assets/concepts/ships/large-human-survey-expedition-001.webp`** (truss bow, domed
+  cockpit, ring-module spine, swept wing arms, stacked rear thrusters), built by the owner's Blender session to the requirements
+  in `docs/briefs/survey-ship-gemini.md` (Blender handoff): belly lift or ramp for the Beetle, at least 5 m belly clearance on the
+  rover's path. *Source: the owner, 2026-12-21.*
