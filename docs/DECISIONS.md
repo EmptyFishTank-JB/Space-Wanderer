@@ -192,5 +192,6 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **Terrain stages 2 and 3 use Blender-made assets** (planned 2026-12-21, owner): stage 2 adds baked material swatches blended in
   the terrain shader; stage 3 adds a scatter library (trees, rocks, outcrops) placed by GPU instancing with per-instance random yaw,
   scale and lean, plus crater decals with semi-transparent overlays. Details in `docs/TODO.md`. *Source: the owner.*
-- **The engine is named TerraForge**, always written in full in code comments, docs and talk (never "Terra", which could be
-  confused with the Terra language or with Earth's Latin name). *Source: the owner, 2026-12-21.*
+- **The engine is named TerraForge**, after the Latin *terra* (earth, land), since the engine's heart is its worlds. It is always
+  written in full in code comments, docs and talk, never shortened to "Terra" (which could be confused with the Terra language).
+  *Source: the owner, 2026-12-21.*
