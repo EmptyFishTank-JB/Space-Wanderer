@@ -37,7 +37,7 @@ test('every label, value and note is in letters the pixel font has', () => {
 
 test('OPTIONS by id, without the settings that moved to GRAPHICS', () => {
   const ids = OPTION_ROWS.map((r) => r.id);
-  assert.ok(!ids.includes('renderScale') && !ids.includes('film'));
+  assert.ok(!ids.includes('renderScale') && !ids.includes('film') && !['grain', 'fringes', 'corners'].some((id) => ids.includes(id))); // (film split into three)
   assert.equal(ids[ids.length - 1], 'back');
   assert.equal(new Set(ids).size, ids.length);
   const boxes = drawOptions(ctx(), { sel: 0, size: 0.7, shown: 0.7, values: { screen: 'FIT', invertFly: true } });

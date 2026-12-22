@@ -13,7 +13,7 @@ import { renderPortFeed, ashore } from './port.js';
 import { makeCanvas } from './celestial.js';
 import * as UI from './ui.js';
 import { gridContext } from '../flight/hudfont.js';
-import { drawPicture, filmLook, filmPlan, menuLook, MENU_FX } from './film.js';
+import { drawPicture, filmSettings, filmPlan, menuLook, MENU_FX } from './film.js';
 import { speedPost, radialBlur, speedPostOn } from './speedpost.js';
 import { gfx, gfxAll, autoScale, quantOf, live as gfxLive, gpuFrameOk } from './graphics.js';
 import { gpuDecide, gpuFrameWanted, frameState, gpuFrameTook } from './gpu/context.js';
@@ -188,11 +188,11 @@ export class TerrariumRenderer {
 
   /**
    * The picture onto the screen with the film look: on the card where the GPU frame is on (src/render/gpu/post-gl.js filmLook: the fringes, the
-   * grain and the dark corners as one shader, the picture sent up at most once, not at all where it is still the card's own; the page's canvas gets the card's by one drawImage), else
+   * grain and the dark corners, each as set, as one shader, the picture sent up at most once, not at all where it is still the card's own; the page's canvas gets the card's by one drawImage), else
    * film.js's drawPicture. The menu's own look (scan lines, flicker) is the canvas's either way.
    */
   film(ctx, fb, w, h, now, upscale, menuFx, frameOn, stamp = null) {
-    const X = frameOn ? gpuPost() : null, plan = X ? filmPlan(fb.width, fb.height, w, h, filmLook(), upscale, menuFx) : null;
+    const X = frameOn ? gpuPost() : null, plan = X ? filmPlan(fb.width, fb.height, w, h, filmSettings(), upscale, menuFx) : null;
     if (plan) {
       try {
         const c = X.filmLook(fb, { ...plan.P, mw: plan.mw, mh: plan.mh, filter: plan.filter, n: plan.n, t: now, stamp });
@@ -203,7 +203,7 @@ export class TerrariumRenderer {
         return;
       } catch (e) { console.warn('The film look on the card failed: the processor draws it.', e); }
     }
-    drawPicture(ctx, fb, w, h, now, filmLook(), upscale, menuFx);
+    drawPicture(ctx, fb, w, h, now, filmSettings(), upscale, menuFx);
   }
 
   frame() {

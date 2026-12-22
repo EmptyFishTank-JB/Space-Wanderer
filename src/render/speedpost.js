@@ -3,8 +3,8 @@
 // flight sets each frame (and sets back to nothing when it isn't speeding); the app's picture path reads it:
 //  - the radial blur is done on the finished picture's canvas with a few scaled copies of it laid over it, so it is the
 //    same on the processor's picture and on the card's (the card's frame comes down into the same canvas first);
-//  - the fringes and the corners go through film.js's own parameters (filmParams), so they follow the FILM LOOK setting
-//    (off stays off) and run on the card's film pass as on the processor's.
+//  - the fringes and the corners go through film.js's own parameters (filmParams), so they follow the COLOR FRINGES and
+//    DARK CORNERS settings (off stays off) and run on the card's film pass as on the processor's.
 // No DOM at load: the canvases are made when first asked for.
 
 /** What the flight asks of the picture now. blur: 0..1 the radial blur's strength; caK: the film's fringes times this; vig: dark corners added to the film's (0..1); flash: a boost's white-blue wash at the edges (0..1). */
