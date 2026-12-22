@@ -11,6 +11,8 @@ Reference pictures for the game, one folder per subject. Ideas to adapt, not to 
 | `vehicles/` | ground and low-air vehicles (`vehicles/hover/`) |
 | `fauna/` | one folder per creature (sheets) |
 | `pyraxis/` | the lava world's field guides |
+| `kelvaris/` | the ice world's fauna field guides (land, sea and air) |
+| `nyxar/` | the methane world's fauna field guides |
 | `stations/` | spaceports and stations by kind: `ocean-rig/`, `offshore-ring/`, `aerostat/`, `surface/` (a view and a plan of each) |
 | `concourses/` | the walkable concourses by world kind: `water/`, `gas-giant/`, `desert/`, `airless/`, `ice/` |
 | `interiors/` | base and room interior layouts |

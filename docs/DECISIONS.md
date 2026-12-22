@@ -94,7 +94,7 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   the owner finishes the Beetle and its survey module. *Source: the owner, from a Gemini suggestion.*
 - **Rejected from the same Gemini notes:**
   - "a fixed-camera / room-switching loop" (the game has free cameras: bridge, chase, free);
-  - planets named Kelvaris and Nyxar (not in the game);
+  - planets named Kelvaris and Nyxar (not in the game). *Corrected 2026-12-22:* these are the owner's own concept worlds, from fauna field guide sheets that weren't in the repo then. They are now in `assets/concepts/kelvaris/` (ice world) and `assets/concepts/nyxar/` (methane world), so Gemini wasn't guessing;
   - "isolate the render stages" (already done: one GPU frame, separate measured passes, a HUD layer, one palette/dither pass at a
     locked resolution).
   *Source: Claude.*
