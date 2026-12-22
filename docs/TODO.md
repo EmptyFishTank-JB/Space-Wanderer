@@ -37,7 +37,7 @@ Also in progress, outside the numbered order: **[x] Done 2026-12-22: the Beetle 
     - **The Beetle:** comes back with the ship if it was aboard at the last backup.
   - **The lost screen:** shows the clone number, which counts the pilot's deaths ("CLONE 7 ACTIVATED"), where the pilot died, the backup ("SHIP RESTORED FROM BACKUP: <station>, <date>"), and the rebuy cost. The word "respawn" never appears. Two choices (owner, 2026-12-22):
     1. **GENERATE CLONE 8 AT <station>:** the normal path. The ship is rebuilt from its last backup for the insurance rebuy, and progress is kept as the defaults say.
-    2. **GENERATE NEW CLONE:** start over with 0 credits and the base ship, with every memory intact. Maps, bookmarks, discoveries and codex knowledge are kept, and the clone count goes on. The pilot has no real peace in death and lives on without a choice; a deliberately grim note.
+    2. **GENERATE NEW CLONE:** a full wipe (owner, 2026-12-22). Start over with 0 credits and the base ship, and lose everything in the game: maps, bookmarks, discoveries, codex, reputation, missions and owned ships. The "memories intact" are the real player's own memories and know-how of the game, not anything the game keeps. Only the clone count goes on. The pilot has no real peace in death and lives on without a choice; a deliberately grim note.
     
     If the rebuy is unaffordable, choice 1 is shown but disabled, with the reason, so choice 2 is the way on. Grim, and on purpose.
   - **The respawn:** wake in a clone bay at the station (a short sequence, later), then walk to the hangar where the rebuilt ship waits.
