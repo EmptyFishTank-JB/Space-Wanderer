@@ -7,7 +7,10 @@
 //           ridge  along the ridge at 500 m, toward the peak
 //   ways:   old (the near ground and the ball), s1 (?terrain=unified&terrainmat=0: the unified surface, stage 1), s2 (?terrain=unified: stage 2's materials, baked first)
 //
-//   node tools/mountain-shots.mjs [--out docs/terrain/mountains] [--only tamsin,far] [--ways old,s1,s2] [--settle ms] [--wait s: the materials' bake] [--viewwait s: a view's settling] [--resume] [--clouds] [--query a=b&c=d] [--viewport 640x360] [--scale 1] [--realgpu] [--plan]
+//   --stage1: the landforms' before and after (docs/terrain/stage1): the peaks planned on terrain version 3, the same cameras shot on version 2 (v2: before) and version 3 (v3: after),
+//   both ?terrain=unified with the materials. The defaults are then Earth, Mars and Tamsin, into docs/terrain/stage1.
+//
+//   node tools/mountain-shots.mjs [--stage1] [--nomat] [--out docs/terrain/mountains] [--only tamsin,far] [--ways old,s1,s2] [--settle ms] [--wait s: the materials' bake] [--viewwait s: a view's settling] [--resume] [--clouds] [--query a=b&c=d] [--viewport 640x360] [--scale 1] [--realgpu] [--plan]
 //
 // The planning (peaks, sun time, camera poses: tools/mountain-shots-lib.mjs, pure) runs in Node on relief() itself and is written to views.json (--plan stops there; --from views.json reuses a plan),
 // so the pictures can be repeated. Each shot places the game's free camera (the dev's own: session.fcam, the HUD off, the game held still) and sets the mission clock to a time the star stands about 27
@@ -22,11 +25,13 @@ import { MW1_SEED } from '../src/space/world.js';
 import { systemScene, advance, relief, wetAt, toBody, fromBody, v3 } from '../src/flight/world3d.js';
 import { getSystem } from '../src/space/system.js';
 import { data } from '../tests/helpers.mjs';
+import { heightSmooth3 } from '../src/flight/terrain3.js';
 import { findRanges, pickSunTime, viewPoses, localFrame, sunBearing, slopeStats, selectShots, parseViewport, VIEWS, VIEW_NAMES, ridgeBearing } from './mountain-shots-lib.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
-const OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'terrain', 'mountains'))), ONLY = opt('--only', ''), VP = parseViewport(opt('--viewport', '640x360')), SCALE = opt('--scale', '1');
+const STAGE1 = args.includes('--stage1');
+const OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'terrain', STAGE1 ? 'stage1' : 'mountains'))), ONLY = opt('--only', ''), VP = parseViewport(opt('--viewport', '640x360')), SCALE = opt('--scale', '1');
 const FROM = opt('--from', ''), PLAN_ONLY = args.includes('--plan'), REAL = realGpu(args), MAX_WAIT_S = Number(opt('--wait', REAL ? 60 : 400)), VIEW_WAIT_S = Number(opt('--viewwait', REAL ? 60 : 150)), SETTLE_MS = Number(opt('--settle', REAL ? 2500 : 4000));
 const WORLDS = {
   tamsin: { system: 'mw1:-1.0.0.11', body: 'pw', what: 'Tamsin: an Earth-like plate world with seas and mountain chains' },
@@ -34,18 +39,22 @@ const WORLDS = {
   mars: { system: 'real:sol', body: 'mars', what: 'Mars (real:sol): a dry rocky world' },
   icy: { system: 'mw1:9.0.4.4', body: 'p5m0', what: 'an icy plate world (a moon, mw1:9.0.4.4 p5m0; the icy worlds here are all gentle)' },
 };
-const WAYS = [['old', ''], ['s1', 'terrain=unified&terrainmat=0'], ['s2', 'terrain=unified']];
+const WAYS = STAGE1 ? [['v2', 'terrain=unified&terrainv=2'], ['v3', 'terrain=unified&terrainv=3']] : [['old', ''], ['s1', 'terrain=unified&terrainmat=0'], ['s2', 'terrain=unified']];
+const NOMAT = args.includes('--nomat'); // (--nomat: without the terrain materials, which take a software card many minutes to bake)
+const hasMats = (way) => !NOMAT && way !== 'old' && way !== 's1'; // (the ways whose materials bake first)
 const CLOUDS = args.includes('--clouds'), EXTRA = opt('--query', ''); // (the clouds are left off the near ground unless --clouds: a deck over the range hides it)
 const CLEAR = 'nearcloud=0&cloud3d=0&cloudlayers=low&cloudshadow=0';
 const ONLY_WAYS = opt('--ways', '').split(',').filter(Boolean);
-const WAY_NAMES = { old: 'OLD PATH', s1: 'UNIFIED, STAGE 1', s2: 'UNIFIED, STAGE 2 (MATERIALS)' };
+const WAY_NAMES = { old: 'OLD PATH', s1: 'UNIFIED, STAGE 1', s2: 'UNIFIED, STAGE 2 (MATERIALS)', v2: 'BEFORE (TERRAIN VERSION 2)', v3: 'AFTER (VERSION 3: LANDFORMS)' };
 
 // ───────── the plan (Node, relief() itself) ─────────
 function planWorld(name) {
   const w = WORLDS[name], sys = w.system.startsWith('real:') ? getSystem(MW1_SEED, w.system, data.space) : null, mt0 = sys ? sys.startMt : 0;
   const sc = systemScene(MW1_SEED, w.system, data.space, mt0); advance(sc, mt0);
-  const body = sc.byId[w.body], R = body.R, pole = body.basis[2], h = (n) => relief(body, n), wet = (n) => !!wetAt(body, n);
-  const t0 = Date.now(), ranges = findRanges(h, wet, R, { samples: 40000, count: 5, pole, ringKm: 14, minSepKm: 150, maxLat: 0.9 });
+  const body = sc.byId[w.body], R = body.R, pole = body.basis[2];
+  if (STAGE1) body.terrainVersion = 3; // (planned on the new ground, by its smooth function at 40 m: relief() there is the finest triangles of the same)
+  const h = STAGE1 ? (n) => heightSmooth3(body, n, 40)[0] : (n) => relief(body, n), wet = (n) => !!wetAt(body, n);
+  const t0 = Date.now(), ranges = findRanges(h, wet, R, { samples: STAGE1 ? 8000 : 40000, count: 5, pole, ringKm: 14, minSepKm: 150, maxLat: 0.9 });
   const sunAt = (t) => { advance(sc, t); return toBody(body, v3.norm(v3.mul(body.c, -1))); };
   const period = body.period || 86400;
   let best = null;
@@ -55,6 +64,10 @@ function planWorld(name) {
   }
   const { r, s } = best, sun = sunAt(s.t), fr = localFrame(r.n, pole), sunB = sunBearing(fr, sun);
   const axis = pole, poses = viewPoses(h, R, { n: r.n, h: r.h }, sunB, { axis, wet });
+  if (STAGE1) for (const q of Object.values(poses)) { // (planned at 40 m: no camera under, or nearly on, the finest ground)
+    const d = v3.norm(q.p), low = R + relief(body, d) + 0.002;
+    if (v3.len(q.p) < low) q.p = v3.mul(d, low);
+  }
   const ll = (n) => ({ lat: +((Math.asin(v3.dot(n, pole)) * 180) / Math.PI).toFixed(3), lon: +((Math.atan2(v3.dot(n, body.basis[1]), v3.dot(n, body.basis[0])) * 180) / Math.PI).toFixed(3) });
   const views = {};
   for (const v of VIEWS) { const q = poses[v]; if (!q) continue; views[v] = { p: q.p, f: q.f, u: q.u, bearing: +q.bearing.toFixed(0), groundKm: +q.groundKm.toFixed(3), clearKm: +q.clear.toFixed(2), distKm: q.distKm, altKm: q.altKm, ...(q.elevDeg != null ? { elevDeg: +q.elevDeg.toFixed(1) } : {}), at: ll(v3.norm(q.p)) }; }
@@ -63,7 +76,7 @@ function planWorld(name) {
 
 fs.mkdirSync(OUT, { recursive: true });
 const wanted = selectShots(Object.keys(WORLDS), VIEWS, ONLY);
-const worldNames = [...new Set(wanted.map((x) => x[0]))];
+const worldNames = [...new Set(wanted.map((x) => x[0]))].filter((wn) => !STAGE1 || ONLY || wn !== 'icy');
 let plans = {};
 const planFile = FROM || path.join(OUT, 'views.json');
 if (fs.existsSync(planFile)) { try { plans = Object.fromEntries(JSON.parse(fs.readFileSync(planFile, 'utf8')).worlds.map((w) => [w.world, w])); } catch { plans = {}; } }
@@ -116,7 +129,7 @@ async function shootWay(way, query, resume) {
   p.on('pageerror', (e) => console.log('page error:', e.message));
   p.on('crash', () => console.log('PAGE CRASHED'));
   p.on('console', (m) => { if ((m.type() === 'error' && !/404/.test(m.text())) || (m.type() === 'warning' && /terrain|material|shader/i.test(m.text()) && !/GL Driver/.test(m.text()))) console.log(`console ${m.type()}:`, m.text().slice(0, 300)); });
-  await p.goto(`${base}/?skipmenu=1&hudshot=1&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1&gputrack=1&gpureal=1&system=${encodeURIComponent(plans[todo[0]].system)}${query ? '&' + query : ''}${CLOUDS ? '' : '&' + CLEAR}${EXTRA ? '&' + EXTRA : ''}`);
+  await p.goto(`${base}/?skipmenu=1&hudshot=1&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1&gputrack=1&gpureal=1&system=${encodeURIComponent(plans[todo[0]].system)}${query ? '&' + query : ''}${CLOUDS ? '' : '&' + CLEAR}${NOMAT ? '&terrainmat=0' : ''}${EXTRA ? '&' + EXTRA : ''}`);
   const inSystem = (id) => p.waitForFunction((x) => window.__pilot && window.__pilot.session && window.__pilot.session.systemId === x && window.__pilot.session.scene, id, { timeout: 180000 });
   await inSystem(plans[todo[0]].system);
   await p.waitForTimeout(1500);
@@ -132,7 +145,7 @@ async function shootWay(way, query, resume) {
       const v = plan.views[view], t0 = Date.now();
       const info = await p.evaluate(placeJs, [plan, v]);
       if (info.error) { console.log(wn, way, view, info.error); continue; }
-      if (way === 's2' && first) { // the materials baked first, in a small picture
+      if (hasMats(way) && first) { // the materials baked first, in a small picture
         first = false; await p.setViewportSize({ width: SMALL[0], height: SMALL[1] });
         let lastSeen = 0;
         for (let k = 0, t1 = Date.now(); Date.now() - t1 < MAX_WAIT_S * 1000; k++) { await sleep(1000); const st = await p.evaluate(statsJs); if (verbose || k % 20 === 0) console.log('  prebake: materials', st.t ? st.t.materials : '-', `${((Date.now() - t1) / 1000).toFixed(0)} s`); if (st.t && st.t.materials >= 13) break;
@@ -144,7 +157,7 @@ async function shootWay(way, query, resume) {
       while (Date.now() < deadline) {
         await sleep(500);
         stats = await p.evaluate(statsJs);
-        const ready = way === 'old' || (stats.t && stats.t.fresh === 0 && stats.t.patches > 0 && (way === 's1' || stats.t.materials >= 13));
+        const ready = way === 'old' || (stats.t && stats.t.fresh === 0 && stats.t.patches > 0 && (!hasMats(way) || stats.t.materials >= 13));
         if (verbose || (!ready && Date.now() - logAt > 20000)) { logAt = Date.now(); console.log('  ', wn, way, view, ready ? 'ready' : 'waiting', JSON.stringify(stats)); }
         if (!ready) { readyAt = 0; continue; }
         readyAt = readyAt || Date.now();

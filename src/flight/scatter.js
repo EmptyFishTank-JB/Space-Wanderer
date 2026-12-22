@@ -89,7 +89,7 @@ function poseAt(body, layer, f, nn, rock) {
 const MAX_CACHE = 30000;
 /** The body's made instances (kept while the ground is the same: a world's drainage fading in moves it, and then nothing is kept). */
 function cacheOf(body) {
-  const P = body._terr, key = `${body.seed}:${body.relief}:${P ? `${P.riv ? 1 : 0}:${P.rivK ?? 1}` : ''}`;
+  const P = body._terr, key = `${body.seed}:${body.relief}:${body.terrainVersion}:${P ? `${P.riv ? 1 : 0}:${P.rivK ?? 1}` : ''}`;
   if (!body._scatter || body._scatter.key !== key) body._scatter = { key, map: new Map() };
   return body._scatter.map;
 }

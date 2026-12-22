@@ -11,8 +11,9 @@ import { systemScene, relief } from '../src/flight/world3d.js';
 import { mavisAt } from '../src/space/authored.js';
 import { MW1_SEED } from '../src/space/world.js';
 import { getSystem } from '../src/space/system.js';
-import { terrainParams } from '../src/flight/gpu-terrain.js';
-import { terrainAtRef } from '../src/flight/gpu-terrain-ref.js';
+import { terrainParams, patchOffsets, patchKey, edgeM, maxLevel, N, NS } from '../src/flight/gpu-terrain.js';
+import { terrainAtRef, terrainAtRef3 } from '../src/flight/gpu-terrain-ref.js';
+import { faceDir, dirToFace } from '../src/flight/cubesphere.js';
 import { parityDirs } from './terrain-parity-dirs.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -96,6 +97,70 @@ void main() { vec3 n = texelFetch(uDirs, ivec2(gl_FragCoord.xy), 0).xyz; float h
   for (let i = 0; i < dirs.length; i++) { const e = Math.abs(out[i * 4] - js[i]) * 1000; worst = Math.max(worst, e); sum += e; if (e > 5) bad++; worstRef = Math.max(worstRef, Math.abs(ref[i] - js[i]) * 1000); }
   results.push({ world: name, plates: P2.plates, seas: P2.seas, islands: P2.isl.length, rivers: P2.rivOn, craters: P2.craters.length, points: dirs.length, flats: P2.flats.length, worstM: +worst.toFixed(3), meanM: +(sum / dirs.length).toFixed(4), over5m: bad, jsTwinWorstM: +worstRef.toFixed(3), reliefKm: +body.relief.toFixed(2) });
   console.log(JSON.stringify(results[results.length - 1]));
+}
+
+// ───────── terrain version 3: the game's own height pass (GpuTerrain.heights, the patches' offsets and all), against the twin at each vertex and against relief() at the finest vertices ─────────
+const b64p = (a) => (a ? Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64') : null);
+for (const [name, body] of [['mars', S1.byId.mars], ['earth', S1.byId.earth], ['luna', S1.byId.luna], ['tamsin', S2.byId.pw], ['p0 (dry plates)', S2.byId.p0], ['p4m1 (icy plates)', S2.byId.p4m1]]) {
+  body.terrainVersion = 3;
+  relief(body, [1, 0, 0]);
+  const params = terrainParams(body), Rm = body.R * 1000, top = maxLevel(Rm);
+  let seed = 9; const r = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  // patches: the finest (where things stand) and coarser ones, over random ground, a cube edge, a corner and the settlements
+  const dirs = [];
+  for (let k = 0; k < 10; k++) { const z = r() * 2 - 1, a = r() * 6.2831853, q = Math.sqrt(1 - z * z); dirs.push([q * Math.cos(a), q * Math.sin(a), z]); }
+  dirs.push(faceDir(0, 0.999999, 0.3), faceDir(2, 0.999999, -0.999999), ...(body.flats || []).slice(0, 2).map((f) => f.n));
+  const patches = [];
+  dirs.forEach((d, k) => { const { f, u, v } = dirToFace(d); for (const L of [top, k % 2 ? 12 : 9, k % 3 ? 6 : 3]) { const n = 2 ** L, at = (x) => Math.max(0, Math.min(n - 1, Math.floor(((x + 1) / 2) * n))); patches.push({ f, L, ix: at(u), iy: at(v) }); } });
+  const P2 = terrainParams(body);
+  const ser = { ...P2, grid: b64p(P2.grid), riv: b64p(P2.riv), sea: P2.sea ? b64p(Uint8Array.from(P2.sea)) : null, tex: undefined };
+  const out = await p.evaluate(async ([ser, patches, base]) => {
+    const { GpuTerrain } = await import(`${base}/src/flight/gpu-terrain-draw.js`);
+    const un = (s, T) => { if (!s) return null; const b = Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); return new T(b.buffer); };
+    const params = { ...ser, grid: un(ser.grid, Float32Array), riv: un(ser.riv, Float32Array), sea: un(ser.sea, Uint8Array) };
+    const c = document.createElement('canvas'); c.width = c.height = 8;
+    const gl = c.getContext('webgl2'); gl.getExtension('EXT_color_buffer_float');
+    window.__G ??= new GpuTerrain({ gl, generation: 1, zMode: 'float', lost: false });
+    const G = window.__G.gl.isContextLost() ? null : window.__G;
+    G.world = null; G.slots.clear(); G.owner.fill(null); G.stamp++;
+    G.worldTables(params, `check:${params.seed}:${params.R}`);
+    const queue = [], slots = patches.map((q) => G.layerOf('check', q, queue));
+    G.heights(queue);
+    const g = G.gl, fb = g.createFramebuffer(), res = [];
+    g.bindFramebuffer(g.FRAMEBUFFER, fb);
+    for (const s of slots) {
+      g.framebufferTextureLayer(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, G.H, 0, s.layer);
+      const px = new Float32Array(35 * 35 * 4); g.readPixels(0, 0, 35, 35, g.RGBA, g.FLOAT, px);
+      res.push(Array.from(px));
+      // (the second target: the ranges' slope, card only: that it is there, finite and of a believable size)
+      g.framebufferTextureLayer(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, G.S, 0, s.layer);
+      const sl = new Float32Array(35 * 35 * 4); g.readPixels(0, 0, 35, 35, g.RGBA, g.FLOAT, sl);
+      for (let i = 0; i < 35 * 35; i++) { const m = Math.hypot(sl[i * 4], sl[i * 4 + 1]); if (!Number.isFinite(m)) window.__slopeBad = (window.__slopeBad || 0) + 1; else window.__slopeMax = Math.max(window.__slopeMax || 0, m); }
+    }
+    if (g.getError()) throw new Error('GL error');
+    return res;
+  }, [ser, patches, `http://127.0.0.1:${srv.address().port}`]);
+  let worst = 0, worstPar = 0, worstFelt = 0, worstSteep = 0, sum = 0, n = 0, steep = 0, over = 0;
+  const atSteep = [];
+  patches.forEach((q, k) => {
+    const sM = edgeM(Rm, q.L) / N, K = 2 ** q.L * N, px = out[k];
+    for (let j = 0; j < NS; j += q.L === top ? 1 : 3) for (let i = 0; i < NS; i += q.L === top ? 1 : 3) {
+      const d = faceDir(q.f, -1 + (2 * (q.ix * N + i - 1)) / K, -1 + (2 * (q.iy * N + j - 1)) / K), ref = terrainAtRef3(P2, d, sM), o = (j * NS + i) * 4;
+      const e = Math.abs(px[o] - ref.hKm * 1000), ep = Math.abs(px[o + 2] - ref.parKm * 1000);
+      worst = Math.max(worst, e); worstPar = Math.max(worstPar, ep); sum += e; n++; if (e > 0.6) over++;
+      if (q.L === top && i >= 1 && j >= 1 && i <= N && j <= N) { // (on the finest grid the card's vertex against what is felt there)
+        const felt = relief(body, d) * 1000, f = Math.abs(px[o] - felt); worstFelt = Math.max(worstFelt, f);
+        const right = (j * NS + i + 1) * 4, slope = Math.atan(Math.abs(px[right] - px[o]) / sM) * 180 / Math.PI;
+        if (slope >= 30) { steep++; atSteep.push(f); worstSteep = Math.max(worstSteep, f); }
+      }
+    }
+  });
+  atSteep.sort((a, b) => a - b);
+  const slope = await p.evaluate(() => { const r = { slopeMax: +(window.__slopeMax || 0).toFixed(3), slopeBad: window.__slopeBad || 0 }; window.__slopeMax = 0; window.__slopeBad = 0; return r; });
+  const p99 = atSteep.length ? atSteep[Math.floor(0.99 * (atSteep.length - 1))] : 0;
+  results.push({ world: `${name} v3`, patches: patches.length, vertices: n, worstM: +worst.toFixed(3), parentWorstM: +worstPar.toFixed(3), meanM: +(sum / n).toFixed(4), over06m: over, finestVsFeltM: +worstFelt.toFixed(3), steepVertices: steep, steepVsFeltM: +worstSteep.toFixed(3), steepVsFeltP99M: +p99.toFixed(3), ...slope });
+  console.log(JSON.stringify(results[results.length - 1]));
+  body.terrainVersion = 1;
 }
 if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify(results, null, 1));
 await browser.close(); srv.close();

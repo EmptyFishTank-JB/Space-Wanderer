@@ -1,0 +1,363 @@
+{
+ "card": "SwiftShader",
+ "viewport": "640x360",
+ "note": "pops: tamsin only, 40 steps",
+ "frames": [
+  {
+   "world": "tamsin",
+   "view": "far",
+   "way": "v1",
+   "medianMs": 83.4
+  },
+  {
+   "world": "tamsin",
+   "view": "flank",
+   "way": "v1",
+   "medianMs": 66.7
+  },
+  {
+   "world": "tamsin",
+   "view": "valley",
+   "way": "v1",
+   "medianMs": 33.3
+  },
+  {
+   "world": "tamsin",
+   "view": "ridge",
+   "way": "v1",
+   "medianMs": 49.9
+  },
+  {
+   "world": "tamsin",
+   "view": "far",
+   "way": "v2",
+   "medianMs": 366.6,
+   "patches": 156,
+   "tau": 4,
+   "ok": true
+  },
+  {
+   "world": "tamsin",
+   "view": "flank",
+   "way": "v2",
+   "medianMs": 550,
+   "patches": 177,
+   "tau": 4,
+   "ok": true
+  },
+  {
+   "world": "tamsin",
+   "view": "valley",
+   "way": "v2",
+   "medianMs": 199.9,
+   "patches": 101,
+   "tau": 4,
+   "ok": true
+  },
+  {
+   "world": "tamsin",
+   "view": "ridge",
+   "way": "v2",
+   "medianMs": 350,
+   "patches": 170,
+   "tau": 4,
+   "ok": true
+  },
+  {
+   "world": "tamsin",
+   "view": "far",
+   "way": "v3",
+   "medianMs": 733.3,
+   "patches": 190,
+   "tau": 4,
+   "ok": true
+  },
+  {
+   "world": "tamsin",
+   "view": "flank",
+   "way": "v3",
+   "medianMs": 1083.3,
+   "patches": 253,
+   "tau": 4,
+   "ok": true
+  },
+  {
+   "world": "tamsin",
+   "view": "valley",
+   "way": "v3",
+   "medianMs": 1000,
+   "patches": 324,
+   "tau": 4,
+   "ok": true
+  },
+  {
+   "world": "tamsin",
+   "view": "ridge",
+   "way": "v3",
+   "medianMs": 1016.6,
+   "patches": 226,
+   "tau": 4,
+   "ok": true
+  },
+  {
+   "world": "mars",
+   "view": "far",
+   "way": "v1",
+   "medianMs": 50
+  },
+  {
+   "world": "mars",
+   "view": "flank",
+   "way": "v1",
+   "medianMs": 50
+  },
+  {
+   "world": "mars",
+   "view": "valley",
+   "way": "v1",
+   "medianMs": 49.9
+  },
+  {
+   "world": "mars",
+   "view": "ridge",
+   "way": "v1",
+   "medianMs": 66.6
+  },
+  {
+   "world": "mars",
+   "view": "far",
+   "way": "v2",
+   "medianMs": 400,
+   "patches": 129,
+   "tau": 4,
+   "ok": true
+  },
+  {
+   "world": "mars",
+   "view": "flank",
+   "way": "v2",
+   "medianMs": 450,
+   "patches": 169,
+   "tau": 4,
+   "ok": true
+  },
+  {
+   "world": "mars",
+   "view": "valley",
+   "way": "v2",
+   "medianMs": 50,
+   "patches": 11,
+   "tau": 4,
+   "ok": true
+  },
+  {
+   "world": "mars",
+   "view": "ridge",
+   "way": "v2",
+   "medianMs": 466.7,
+   "patches": 151,
+   "tau": 4,
+   "ok": true
+  },
+  {
+   "world": "mars",
+   "view": "far",
+   "way": "v3",
+   "medianMs": 783.3,
+   "patches": 169,
+   "tau": 4,
+   "ok": true
+  },
+  {
+   "world": "mars",
+   "view": "flank",
+   "way": "v3",
+   "medianMs": 983.4,
+   "patches": 250,
+   "tau": 4,
+   "ok": true
+  },
+  {
+   "world": "mars",
+   "view": "valley",
+   "way": "v3",
+   "medianMs": 916.5,
+   "patches": 253,
+   "tau": 4,
+   "ok": true
+  },
+  {
+   "world": "mars",
+   "view": "ridge",
+   "way": "v3",
+   "medianMs": 1183.2,
+   "patches": 270,
+   "tau": 4,
+   "ok": true
+  }
+ ],
+ "cold": [
+  {
+   "world": "tamsin",
+   "way": "v2",
+   "cap": "-",
+   "frames": 1,
+   "patchesMade": 101,
+   "mostInAFrame": 101,
+   "worstFrameMs": 300,
+   "totalS": 0.6
+  },
+  {
+   "world": "tamsin",
+   "way": "v3",
+   "cap": 32,
+   "frames": 15,
+   "patchesMade": 459,
+   "mostInAFrame": 32,
+   "worstFrameMs": 1150,
+   "totalS": 11.9
+  },
+  {
+   "world": "tamsin",
+   "way": "v3",
+   "cap": "none",
+   "frames": 1,
+   "patchesMade": 475,
+   "mostInAFrame": 475,
+   "worstFrameMs": 1467,
+   "totalS": 3.4
+  },
+  {
+   "world": "mars",
+   "way": "v2",
+   "cap": "-",
+   "frames": 1,
+   "patchesMade": 11,
+   "mostInAFrame": 11,
+   "worstFrameMs": 50,
+   "totalS": 0.1
+  },
+  {
+   "world": "mars",
+   "way": "v3",
+   "cap": 32,
+   "frames": 11,
+   "patchesMade": 336,
+   "mostInAFrame": 32,
+   "worstFrameMs": 1017,
+   "totalS": 7.4
+  },
+  {
+   "world": "mars",
+   "way": "v3",
+   "cap": "none",
+   "frames": 1,
+   "patchesMade": 336,
+   "mostInAFrame": 336,
+   "worstFrameMs": 1017,
+   "totalS": 2.5
+  }
+ ],
+ "pops": [
+  {
+   "world": "tamsin",
+   "way": "v2",
+   "steps": 39,
+   "medianDiff": 0.048,
+   "maxDiff": 0.494,
+   "worstSpike": 1.1,
+   "stepsOver1_5": 0,
+   "diffs": [
+    0.49,
+    0.45,
+    0.41,
+    0.37,
+    0.34,
+    0.3,
+    0.28,
+    0.24,
+    0.21,
+    0.19,
+    0.16,
+    0.14,
+    0.12,
+    0.11,
+    0.1,
+    0.08,
+    0.07,
+    0.06,
+    0.05,
+    0.05,
+    0.04,
+    0.04,
+    0.03,
+    0.03,
+    0.02,
+    0.02,
+    0.02,
+    0.02,
+    0.01,
+    0.01,
+    0.01,
+    0.01,
+    0.01,
+    0.01,
+    0.01,
+    0.01,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "world": "tamsin",
+   "way": "v3",
+   "steps": 39,
+   "medianDiff": 0.679,
+   "maxDiff": 2.226,
+   "worstSpike": 1.02,
+   "stepsOver1_5": 0,
+   "diffs": [
+    2.23,
+    2.21,
+    2.17,
+    2.05,
+    1.93,
+    1.87,
+    1.81,
+    1.77,
+    1.73,
+    1.63,
+    1.54,
+    1.47,
+    1.37,
+    1.27,
+    1.16,
+    1.03,
+    0.97,
+    0.86,
+    0.76,
+    0.68,
+    0.6,
+    0.51,
+    0.46,
+    0.4,
+    0.34,
+    0.31,
+    0.27,
+    0.23,
+    0.2,
+    0.17,
+    0.15,
+    0.13,
+    0.11,
+    0.1,
+    0.08,
+    0.08,
+    0.07,
+    0.06,
+    0.05
+   ]
+  }
+ ]
+}

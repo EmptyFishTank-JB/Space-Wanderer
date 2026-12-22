@@ -7,6 +7,13 @@ export const FACES = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 1, 0],
 /** Cells of a patch's edge (gpu-terrain.js's N: the lattice nests in the patches). */
 export const PATCH_CELLS = 32;
 
+/** The finest vertex spacing (m) a patch goes to: a float32 direction holds a world to about half a meter, so a finer grid would only show the number's own steps (the fragment shader's detail is finer than this). */
+export const MIN_SPACING_M = 1;
+/** The level count a world of radius Rm (m) goes to: the finest patch's spacing is not under MIN_SPACING_M. */
+export const maxLevel = (Rm) => Math.max(1, Math.min(18, Math.floor(Math.log2((Rm * Math.PI) / 2 / PATCH_CELLS / MIN_SPACING_M))));
+/** A patch's edge in meters (at the face's middle: the cells are smaller toward a corner) at a level. */
+export const edgeM = (Rm, L) => (Rm * Math.PI) / 2 / 2 ** L;
+
 /** The unit direction at a face's (u, v) in -1..1 (the tangent warp: the biggest cell is 1.41 times the smallest), into out. */
 export function faceDir(f, u, v, out = [0, 0, 0]) {
   const [n, s, t] = FACES[f], a = Math.tan((u * Math.PI) / 4), c = Math.tan((v * Math.PI) / 4);

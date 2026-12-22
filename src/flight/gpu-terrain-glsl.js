@@ -122,11 +122,28 @@ vec2 rivAt(vec3 d) {
   return (v00 * (1.0 - a) + v10 * a) * (1.0 - b) + (v01 * (1.0 - a) + v11 * a) * b;
 }
 float softenU(float h) { float a = abs(h); return a > 0.7 ? sign(h) * (0.7 + 0.3 * tanh((a - 0.7) / 0.3)) : h; }
+// version 3 (terrain.js sample3): every face that reaches the direction, weighted, so no step along the corners' diagonals
+vec4 plateField3(vec3 d) {
+  vec3 a = abs(d);
+  float M = max(a.x, max(a.y, a.z)), tot = 0.0;
+  vec4 sum = vec4(0.0);
+  for (int k = 0; k < 3; k++) {
+    float w = smth(1.0 - 0.075, 1.0, atan(a[k] / M) * 4.0 / PI);
+    if (w <= 0.0) continue;
+    vec4 G;
+    sampleFace(k * 2 + (d[k] > 0.0 ? 0 : 1), d, G);
+    sum += G * w; tot += w;
+  }
+  return sum / tot;
+}
+bool gThree = false;
+// (what shape() knows that version 3's landforms ask)
+float gMount = 0.0, gRiver = 0.0;
 // terrain.js shape() up to the fine octaves: returns the smooth ground (before the soft clamp) and the roughness the fine octaves scale by
 float shapeCoarse(vec3 d, out float rough) {
   float x = d.x, y = d.y, z = d.z;
   int s = int(uT0.z + 0.5);
-  vec4 G = plateField(d);
+  vec4 G = gThree ? plateField3(d) : plateField(d);
   float m = clamp(G.w, 0.0, 1.0), dd = G.z;
   float h = G.x + G.y - uT1.w;
   h += (fbm(vec3(x * 2.6 + 11.0, y * 2.6 + 7.0, z * 2.6), s + 1, 3) - 0.5) * uT1.x + (fbm(vec3(x * 9.0 + 4.0, y * 9.0, z * 9.0 - 3.0), s + 2, 3) - 0.5) * uT1.y;
@@ -150,8 +167,10 @@ float shapeCoarse(vec3 d, out float rough) {
     h += m * (0.3 * rr * rr + 0.16 * st * st * (0.4 + rr) - 0.06);
   }
   if (h > 0.3) h = 0.3 + (h - 0.3) * 0.6;
+  gMount = m; gRiver = 0.0;
   if (uT2.z > 0.5) {
     vec2 rv = rivAt(d);
+    gRiver = max(rv.x, rv.y);
     if (rv.x > 0.0 && h > 0.0) h -= min(0.034 * rv.x, 0.6 * h);
     if (rv.y > 0.0) h += (-0.045 - h) * rv.y;
   }
@@ -225,6 +244,212 @@ void terrainAt(vec3 n, out float hKm, out float wetM) {
 }
 `;
 
+/**
+ * Terrain version 3 (terrain3.js heightSmooth3, landforms.js): after HEIGHT_LIB. terrain3At(off, ...) takes a sample's offset (m) from the patch's middle on the sea-level sphere (the offsets' own
+ * texture: float32 to millimeters), the middle given as gCi (its 1024 m cell) and gCf (where in it), and the vertex spacing gS; it gives the height (m) at that spacing and at twice it (the
+ * parent's grid, for the geomorph) and wetM. Every noise is read on the meters' lattice: the same integers as the processor's, so nothing steps.
+ */
+export const LAND_LIB = `
+uniform vec4 uL0; // the ranges' height (m), the belts' width, the scarps' step (m), their half width (m)
+uniform vec4 uL1; // the scarps' mask threshold, the detail's amplitude (m), the octaves' gain (2^-Hurst), the ridge's profile
+uniform vec4 uL2; // the 4 and 8 km octaves' weight, the damping, the dropped octaves' mean
+uniform uvec4 uSeed; // the world's 128-bit seed (seed.js)
+uniform int uLSeed; // (the dry worlds' broad fbm)
+uniform int uEMin; // the finest octave this grid carries (landforms.js eMinOf), worked on the processor
+vec2 gSlope = vec2(0.0); // the ridged ranges' own slope (m/m), east and north: card only, for later erosion and shading
+ivec3 gCi; vec3 gCf; float gS;
+float craterRelief3(vec3 n) {
+  float h = 0.0;
+  int nc = int(uT2.w + 0.5);
+  float R = uT3.y, rel = uT0.y;
+  for (int i = 0; i < MAX_CR; i++) {
+    if (i >= nc) break;
+    vec4 c = texelFetch(uCrat, ivec2(0, i), 0), q = texelFetch(uCrat, ivec2(1, i), 0);
+    if (dot(n, c.xyz) < c.w) continue;
+    float th = 2.0 * asin(min(1.0, length(n - c.xyz) * 0.5)) / q.x, depth = min(R * q.x * 0.05, rel * 1.2);
+    h += th < 0.84 ? -depth * (1.0 - (th / 0.84) * (th / 0.84)) * 0.9 + depth * 0.1 : depth * 0.35 * max(0.0, 1.0 - abs(th - 0.92) / 0.23);
+  }
+  return h;
+}
+uint hmix(uint v) { uint m = (v ^ (v >> 15)) * 0x5bd1e995u; return m ^ (m >> 13); }
+// a corner's gradient (landforms.js grad)
+vec3 gvec(uint h) {
+  int k = int(h & 15u);
+  float a = (k & 1) == 0 ? 1.0 : -1.0, b = (k & 2) == 0 ? 1.0 : -1.0;
+  vec3 g = k < 8 ? vec3(a, 0, 0) : vec3(0, a, 0);
+  if (k < 4) g.y += b; else if (k == 12 || k == 14) g.x += b; else g.z += b;
+  return g;
+}
+// gradient noise of the point gCi * 1024 + loc (m) on cells of 2^e m, and its derivative per cell
+float gnoised(vec3 loc, int e, uint key, out vec3 der) {
+  ivec3 cell; vec3 t;
+  if (e <= 10) {
+    vec3 q = loc / float(1 << e), fl = floor(q);
+    cell = gCi * (1 << (10 - e)) + ivec3(fl); t = q - fl;
+  } else {
+    int sh = e - 10;
+    ivec3 a = gCi >> sh, b = gCi - (a << sh);
+    vec3 q = (vec3(b) * 1024.0 + loc) / float(1 << e), fl = floor(q);
+    cell = a + ivec3(fl); t = q - fl;
+  }
+  vec3 w = t * t * t * (t * (t * 6.0 - 15.0) + 10.0), dw = 30.0 * t * t * (t * (t - 2.0) + 1.0);
+  uint sx = key * 0x165667b1u + uint(cell.x), h0 = hmix(sx), h1 = hmix(sx + 1u), y = uint(cell.y), z = uint(cell.z);
+  uint h00 = hmix(h0 + y), h10 = hmix(h1 + y), h01 = hmix(h0 + y + 1u), h11 = hmix(h1 + y + 1u);
+  vec3 ga = gvec(hmix(h00 + z)), gb = gvec(hmix(h10 + z)), gc = gvec(hmix(h01 + z)), gd = gvec(hmix(h11 + z));
+  vec3 ge = gvec(hmix(h00 + z + 1u)), gf = gvec(hmix(h10 + z + 1u)), gg = gvec(hmix(h01 + z + 1u)), gh = gvec(hmix(h11 + z + 1u));
+  float a = dot(ga, t), b = dot(gb, t - vec3(1, 0, 0)), c = dot(gc, t - vec3(0, 1, 0)), d = dot(gd, t - vec3(1, 1, 0));
+  float e1 = dot(ge, t - vec3(0, 0, 1)), f = dot(gf, t - vec3(1, 0, 1)), g = dot(gg, t - vec3(0, 1, 1)), h = dot(gh, t - vec3(1, 1, 1));
+  float ab = mix(a, b, w.x), cd = mix(c, d, w.x), ef = mix(e1, f, w.x), gk = mix(g, h, w.x), l = mix(ab, cd, w.y), m = mix(ef, gk, w.y);
+  der = mix(mix(mix(ga, gb, w.x), mix(gc, gd, w.x), w.y), mix(mix(ge, gf, w.x), mix(gg, gh, w.x), w.y), w.z)
+      + dw * vec3(mix(mix(b - a, d - c, w.y), mix(f - e1, h - g, w.y), w.z), mix(cd - ab, gk - ef, w.z), m - l);
+  return mix(l, m, w.z);
+}
+float gnoise(vec3 loc, int e, uint key) { vec3 d; return gnoised(loc, e, key, d); }
+// seed.js pcg4d and layerKey
+uint layerKey(uint tag, int e) {
+  uvec4 v = uvec4(uSeed.x, uSeed.y, tag, uint(e)) * 1664525u + 1013904223u;
+  v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z;
+  v ^= v >> 16u;
+  v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z;
+  return v.x;
+}
+// landforms.js landforms(), line for line: x the height on the grid whose finest octave is uEMin (spacing gS), y on the parent's
+vec2 landforms(vec3 loc, float mount, float rough, float fadeK, float detailK, float room) {
+  int eMin = uEMin;
+  float own = 0.0, par = 0.0, stp = uL1.z, q = uL1.w, bump = uL2.x, kd = uL2.y, tail = uL2.z;
+  gSlope = vec2(0.0);
+  if (detailK > 0.0) {
+    float a = 0.0, b = 0.0, amp = uL1.y * (0.3 + 0.7 * rough) * detailK;
+    for (int e = 13; e >= 3; e--) {
+      if (e < eMin) break;
+      float v = amp * gnoise(loc, e, layerKey(1u, e));
+      a += v;
+      if (e > eMin) b += v;
+      amp *= stp;
+    }
+    own += a; par += b;
+  }
+  if (fadeK > 0.0) {
+    vec3 qp = loc + 5000.0 * vec3(gnoise(loc, 15, layerKey(3u, 15)), gnoise(loc, 15, layerKey(4u, 15)), gnoise(loc, 15, layerKey(5u, 15)));
+    float bn = abs(gnoise(qp, 19, layerKey(6u, 19)) + 0.35 * gnoise(qp, 17, layerKey(7u, 17)));
+    float line = 1.0 - smth(uL0.y * 0.35, uL0.y, bn), belt = max(line, smth(0.05, 0.6, mount));
+    if (belt > 0.0) {
+      float M = uL0.x * (0.62 + 0.38 * smth(-0.35, 0.35, gnoise(loc, 17, layerKey(8u, 17)))) * belt * fadeK * room;
+      vec3 n = normalize(vec3(gCi) * 1024.0 + loc), ds = vec3(0.0), slope = vec3(0.0), der;
+      float sum = 0.0, psum = 0.0, w = 1.0, pw = 1.0, norm = 0.0, amp = 1.0, rem = 0.0, prem = 0.0, damp = 1.0, pdamp = 1.0;
+      for (int e = 14; e >= 5; e--) {
+        float a = (e == 12 || e == 13) ? amp * bump : amp;
+        norm += a;
+        if (e < eMin) { rem += a; prem += a; }
+        else {
+          float g = gnoised(qp, e, layerKey(2u, e), der), sg = sqrt(g * g + 0.04 * 0.04), r0 = max(0.0, 1.0 - 1.55 * (sg - 0.04)), r = r0 * (1.0 - q + q * r0), c = a * r * w * damp;
+          sum += c;
+          vec3 dt = der - dot(der, n) * n;
+          if (r0 > 0.0) slope += a * w * damp * (1.0 - q + 2.0 * q * r0) * (-1.55) * (g / sg) * dt / float(1 << e);
+          w = clamp(r * w * 2.2, 0.0, 1.0);
+          ds += dt;
+          damp = 1.0 / (1.0 + kd * dot(ds, ds));
+          if (e > eMin) { psum += c; pw = w; pdamp = damp; } else prem += a;
+        }
+        amp *= stp;
+      }
+      float uplift = 0.22 * M;
+      own += uplift + (M * (sum + tail * w * damp * rem)) / norm;
+      par += uplift + (M * (psum + tail * pw * pdamp * prem)) / norm;
+      slope *= M / norm;
+      vec3 ax = cross(uAX, n), east = normalize(dot(ax, ax) > 1e-8 ? ax : cross(uE1, n)); // (the world's east; at a pole, any way along the ground)
+      gSlope = vec2(dot(slope, east), dot(slope, cross(n, east)));
+    }
+    float mask = smth(uL1.x, uL1.x + 0.16, gnoise(loc, 16, layerKey(9u, 16)));
+    if (mask > 0.0) {
+      float d0 = gnoise(qp, 15, layerKey(10u, 15)) * 16384.0;
+      float H = uL0.z * mask * fadeK * smth(-0.05, 0.3, gnoise(loc, 13, layerKey(11u, 13)));
+      float j9 = 9 >= eMin ? 0.3 * 512.0 * gnoise(loc, 9, layerKey(12u, 9)) : 0.0, j7 = 7 >= eMin ? 0.3 * 128.0 * gnoise(loc, 7, layerKey(12u, 7)) : 0.0, j5 = 5 >= eMin ? 0.3 * 32.0 * gnoise(loc, 5, layerKey(12u, 5)) : 0.0;
+      for (int k = 0; k < 2; k++) {
+        float sp = k == 0 ? gS : 2.0 * gS, d = d0;
+        if (9 >= eMin + k) d += j9;
+        if (7 >= eMin + k) d += j7;
+        if (5 >= eMin + k) d += j5;
+        float wd = max(uL0.w, 1.4 * sp), v = H * smth(-wd, wd, d) * (1.0 - smth(700.0, 4200.0, d));
+        if (k == 0) own += v; else par += v;
+      }
+    }
+  }
+  return vec2(own, par);
+}
+float applyFlats3(float h, vec3 n) {
+  for (int i = 0; i < 32; i++) {
+    if (i >= uFlats) break;
+    vec4 fl = uFlatN[i];
+    float d = 2.0 * asin(min(1.0, length(n - fl.xyz) * 0.5)) * uT3.y, outer = fl.w * 2.2 + 2.0;
+    if (d < outer) { float k = clamp((outer - d) / (outer - fl.w), 0.0, 1.0); h += (uFlatH[i] - h) * k * k * (3.0 - 2.0 * k); }
+  }
+  return h;
+}
+void terrain3At(vec3 off, out float hOwn, out float hPar, out float wetM) {
+  vec3 loc = gCf + off;
+  vec3 n = normalize(vec3(gCi) * 1024.0 + loc);
+  float R = uT0.y, Rkm = uT3.y, u, rough, mount = 0.0, river = 0.0, kc = 1.0;
+  vec3 td = vec3(dot(n, uE1), dot(n, uAX), dot(n, uE2));
+  int sea = int(uT2.y + 0.5);
+  bool wet = false;
+  wetM = 1000.0;
+  if (uT0.x > 0.5) {
+    gThree = true;
+    u = shapeCoarse(td, rough);
+    mount = gMount; river = gRiver;
+    if (sea == 2) { wetM = u * R * 1000.0; wet = u < 0.0; }
+    if (sea > 0) kc = smth(0.0, 0.06, u);
+  } else {
+    float x = n.x, y = n.y, z = n.z;
+    int s = uLSeed;
+    float spine = pow(1.0 - abs(fbm(vec3(x * 9.0 + 3.0, y * 9.0, z * 9.0 - 2.0), s + 13, 3) * 2.0 - 1.0), 4.0);
+    float big = fbm(vec3(x * 3.0 + 11.0, y * 3.0 + 7.0, z * 3.0), s, 4) - 0.5;
+    float mid = fbm(vec3(x * 40.0, y * 40.0, z * 40.0), s + 5, 3) - 0.5;
+    u = big * 1.4 + mid * 0.3 + spine * 0.35;
+    rough = clamp(0.5 + 1.6 * mid + 0.4 * spine, 0.3, 1.0);
+  }
+  if (sea == 1) {
+    float w = maskWet(td);
+    wetM = w * 1000.0; wet = w < 0.0;
+    if (uT0.x < 0.5) kc = smth(0.02, 0.45, w);
+  }
+  if (wet) { hOwn = hPar = applyFlats3(0.0, n) * 1000.0; return; }
+  float kf = 1.0;
+  for (int i = 0; i < 32; i++) {
+    if (i >= uFlats) break;
+    vec4 fl = uFlatN[i];
+    float d = 2.0 * asin(min(1.0, length(n - fl.xyz) * 0.5)) * Rkm;
+    if (d < fl.w * 2.2 + 10.0) kf = min(kf, smth(fl.w * 2.2 + 2.0, fl.w * 2.2 + 10.0, d));
+  }
+  float fadeK = kc * kf * (1.0 - smth(0.02, 0.25, river)), detailK = kc * (0.3 + 0.7 * kf) * (1.0 - 0.6 * smth(0.05, 0.4, river));
+  float base = R * u + craterRelief3(n);
+  vec2 L = landforms(loc, mount, rough, fadeK, detailK, 1.0 - 0.55 * smth(0.25, 0.85, u));
+  float a = base + L.x * 0.001, b = base + L.y * 0.001;
+  if (sea > 0) { a = max(a, 0.004); b = max(b, 0.004); }
+  hOwn = applyFlats3(a, n) * 1000.0;
+  hPar = applyFlats3(b, n) * 1000.0;
+}
+`;
+
+/** The height pass of a version 3 world: the patch's offsets (the layer the draw reads too) give each sample's place. */
+export const HEIGHT3_FS = () => `${PREC}${HEIGHT_LIB}${LAND_LIB}
+uniform highp sampler2DArray uOff;
+uniform int uLayer;
+uniform ivec3 uCi;
+uniform vec3 uCf;
+uniform float uSpacing;
+layout(location = 0) out vec4 oH;
+layout(location = 1) out vec4 oSlope; // (the ranges' slope, m/m east and north: card only)
+void main() {
+  ivec2 t = ivec2(gl_FragCoord.xy);
+  gCi = uCi; gCf = uCf; gS = uSpacing;
+  float hOwn, hPar, wetM;
+  terrain3At(texelFetch(uOff, ivec3(t, uLayer), 0).xyz, hOwn, hPar, wetM);
+  oH = vec4(hOwn, wetM, hPar, 1.0);
+  oSlope = vec4(gSlope, 0.0, 1.0);
+}`;
+
 /** The height pass: one patch's 35 x 35 samples into a layer, a screen-filling triangle. uPatch: the lattice origin (x, y), the face, the level; uStep: u's step a sample. */
 export const HEIGHT_VS = `${PREC}
 void main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
@@ -268,6 +493,7 @@ export const TERRAIN_VS = `${HEAD}${PROJECT}
 uniform highp sampler2D uInst;
 uniform highp sampler2DArray uH;
 uniform highp sampler2DArray uO;
+uniform bool uV3; // (terrain version 3: the height texture's third value is the parent grid's height, its own band limit; the geomorph goes to it)
 out vec3 vPW;
 out vec3 vN;
 out vec3 vDir;
@@ -292,6 +518,7 @@ vec3 posAt(ivec2 ij, out float h) {
   return texelFetch(uO, q, 0).xyz + dirAt(ij) * h;
 }
 vec3 posAt(ivec2 ij) { float h; return posAt(ij, h); }
+vec3 parAt(ivec2 ij) { ivec3 q = ivec3(ij + 1, gLayer); return texelFetch(uO, q, 0).xyz + dirAt(ij) * texelFetch(uH, q, 0).z; }
 void main() {
   int inst = gl_InstanceID;
   vec4 t0 = texelFetch(uInst, ivec2(0, inst), 0), t1 = texelFetch(uInst, ivec2(1, inst), 0), t2 = texelFetch(uInst, ivec2(2, inst), 0), t3 = texelFetch(uInst, ivec2(3, inst), 0), t4 = texelFetch(uInst, ivec2(4, inst), 0);
@@ -308,16 +535,28 @@ void main() {
   // the geomorph: an odd vertex slides to the mean of the two even ones its parent's cell joins (the parent's own triangles), by its distance to the eye
   ivec2 od = ij & 1;
   vec3 target = p;
-  if (od.x == 1 && od.y == 0) target = 0.5 * (posAt(ij - ivec2(1, 0)) + posAt(ij + ivec2(1, 0)));
+  float dist = length(crel + p), mk = clamp((dist / t2.w - MORPH0) / (1.0 - MORPH0), 0.0, 1.0);
+  if (uV3) { // (the parent's heights are read only where the morph is under way)
+    if (mk <= 0.0) target = p;
+    else if (od.x == 1 && od.y == 0) target = 0.5 * (parAt(ij - ivec2(1, 0)) + parAt(ij + ivec2(1, 0)));
+    else if (od.x == 0 && od.y == 1) target = 0.5 * (parAt(ij - ivec2(0, 1)) + parAt(ij + ivec2(0, 1)));
+    else if (od.x == 1 && od.y == 1) target = 0.5 * (parAt(ij - ivec2(1, 1)) + parAt(ij + ivec2(1, 1)));
+    else target = parAt(ij);
+  }
+  else if (od.x == 1 && od.y == 0) target = 0.5 * (posAt(ij - ivec2(1, 0)) + posAt(ij + ivec2(1, 0)));
   else if (od.x == 0 && od.y == 1) target = 0.5 * (posAt(ij - ivec2(0, 1)) + posAt(ij + ivec2(0, 1)));
   else if (od.x == 1 && od.y == 1) target = 0.5 * (posAt(ij - ivec2(1, 1)) + posAt(ij + ivec2(1, 1)));
-  float dist = length(crel + p), mk = clamp((dist / t2.w - MORPH0) / (1.0 - MORPH0), 0.0, 1.0);
   vec3 q = mix(p, target, mk);
   vec3 dir = dirAt(ij);
   // the normal: the smooth surface's, from the samples either side (the border's, so the patches agree on their edge)
   vec3 du = posAt(ij + ivec2(1, 0)) - posAt(ij - ivec2(1, 0)), dv = posAt(ij + ivec2(0, 1)) - posAt(ij - ivec2(0, 1));
   vec3 nn = cross(du, dv);
   nn = normalize(nn) * (dot(nn, dir) < 0.0 ? -1.0 : 1.0);
+  if (uV3 && mk > 0.0) { // (and the normal goes with it, to the parent's surface's)
+    vec3 pn = cross(parAt(ij + ivec2(1, 0)) - parAt(ij - ivec2(1, 0)), parAt(ij + ivec2(0, 1)) - parAt(ij - ivec2(0, 1)));
+    pn = normalize(pn) * (dot(pn, dir) < 0.0 ? -1.0 : 1.0);
+    nn = normalize(mix(nn, pn, mk));
+  }
   if (skirt) q -= dir * max(1.0, uTr.y * uTr.x * (PI / 2.0) * exp2(-level));
   vec3 rel = crel + q;
   gl_Position = project(rel);

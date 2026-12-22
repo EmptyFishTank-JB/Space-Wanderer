@@ -79,6 +79,10 @@ import { typePalette, bodyTexture } from '../render/celestial.js';
 import { mul } from '../render/gfx.js';
 import { terrainWanted, terrainFarWanted, terrainBody, terrainParamsOf, selectPatches, maxLevel, coverAt, TAU } from './gpu-terrain.js';
 import { gpuTerrain } from './gpu-terrain-draw.js';
+import { boundKm } from './geology.js';
+import { heightSmooth3, finestSpacingM } from './terrain3.js';
+/** How far version 3's ground may stand off a patch's one height sample, as a share of the patch's edge (gpu-terrain.js patchMeta). */
+const V3_SLOPE = { split: 0.3, cull: 0.3 };
 import { hazeBeta } from './sea-draw.js';
 import { dustOf } from '../render/scatter.js';
 import { noteCardPicture, forgetCardPicture } from '../render/gpu/card-picture.js';
@@ -923,9 +927,10 @@ export class GraphicsRenderer extends SpaceRenderer {
     const rel = v3.sub(cam.p, body.c), eyeB = rotate(rel, body.axis, -body.spin), nb = v3.norm(eyeB), Rm = body.R * 1000;
     const eye = [eyeB[0] * 1000, eyeB[1] * 1000, eyeB[2] * 1000];
     const fB = rotate(cam.f, body.axis, -body.spin), rB = rotate(cam.r, body.axis, -body.spin), uB = rotate(cam.u, body.axis, -body.spin);
-    const E = Math.max(body.relief * 1.15, 0.05) * 1000;
+    const v3on = params.v3, E = Math.max(v3on ? boundKm(body) : body.relief * 1.15, 0.05) * 1000; // (version 3's ground stands higher and steeper than the world's relief: geology.js)
     const t1 = performance.now();
-    const sel = selectPatches({ Rm, E, eye, f: fB, r: rB, u: uB, focal: R.focal, W: R.w, H: R.h, maxL: maxLevel(Rm), heightM: (d) => relief(body, d) * 1000, tag: `${body.id}:${body.seed}` });
+    const sel = selectPatches({ Rm, E, eye, f: fB, r: rB, u: uB, focal: R.focal, W: R.w, H: R.h, maxL: maxLevel(Rm), heightM: v3on ? (d, sM) => heightSmooth3(body, d, sM ?? finestSpacingM(body))[0] * 1000 : (d) => relief(body, d) * 1000, // (version 3: the smooth ground at the patch's own scale, a fraction of the cost)
+      tag: `${body.id}:${body.seed}:${params.version}`, slope: v3on ? V3_SLOPE : null });
     const tSel = performance.now() - t1;
     const Lb = rotate(v3.norm(v3.mul(body.c, -1)), body.axis, -body.spin);
     const tex = bodyTexture(body.b, this.o.scene.texSeed), pal = typePalette(body.b), rock = pal.dark || mul(pal.land || pal.base || [120, 110, 100], 0.7);
@@ -935,7 +940,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const aer = { beta: atmo && body.seas ? hazeBeta(atmo) : 0, skyC: atmo ? skyOf(body.b) : null, skyA: atmo ? (L0 && L0.skyK != null ? L0.skyK : atmo) : 0, atmo, limb: pal.limb || null, rimC: atmo ? rimOf(body.b) : null, zE: alt * 1000, zG: Math.max(0, relief(body, nb)) * 1000 };
     const c = { body, eyeB, atmo, air, fB, rB, uB, Lb, tex, pal, rock, hazeC, dust, hor, lamps: [], landC: mul(pal.land || pal.base || [120, 110, 100], 0.9), aer };
     const cover = coverAt(alt, terrainFarWanted());
-    const ok = G.drawTerrain(R, { c, view: { W: R.w, H: R.h, focal: R.focal }, body, eye, patches: sel.list, cover, params });
+    const ok = G.drawTerrain(R, { c, view: { W: R.w, H: R.h, focal: R.focal }, body, eye, patches: sel.list, tau: sel.tau, cover, params });
     this.stats.terrain = { ok, reason: ok ? '' : `the card failed: ${G.error || '?'}`, ms: +(performance.now() - t0).toFixed(2), selMs: +tSel.toFixed(2), patches: sel.list.length, visited: sel.visited, culled: sel.culled, tau: +sel.tau.toFixed(2), alt: +alt.toFixed(3), cover: +cover.toFixed(2), ...(G.last || {}), px: R.w * R.h };
     return ok;
   }
