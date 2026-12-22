@@ -13,6 +13,17 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 
 ---
 
+## 2026-12-22: The terrain contract: one sampler, the cube-face lattice as terrain version 2, pins for worlds a craft stands on (Claude, on Grok Bot's spec)
+
+**Decided (Claude, building `docs/TODO.md` item 7's first step on `claude_review/Space-Wanderer_Grok_Bot_Terrain_Contract_Spec_2026-12-21.md` and the answers to it):** `docs/terrain/contract.md` is the rule.
+- **`relief()` is the reference**, reached through `terrain-sample.js`. The card's heights now include the settlements' flats, so its ground matches `relief()` there too.
+- **Version 2** (only with `?terrain=unified` or `?terrainv=2`): rocks, stones and plants on the cube-face lattice, the 70/30 slope pose with a 35 degree cull, and a map world's coast on the card's bilinear contour (it was up to half a map texel off). The default path stays version 1.
+- **The unified surface now draws rocks and plants** (both versions), through the card's existing rock and plant pass with no ring in it.
+- **Pins** follow the owner's rule; only worlds on a version over 1 are written, so a version 1 save is unchanged.
+- **Choices beyond the spec:** shapes are still `rockOf`'s facets, not the spec's polytopes (the pool is stage 3); the cell hash is murmur3's finisher, not `gfx.js hash` (whose neighboring draws are related), for the new lattice only; settlements' heights stay on version 1's coast so ports don't move; version 2 may still change until it is the default.
+- **Left:** cube-face drainage and the base mask in `carve`, the shape pool, the generators, per-patch instance buffers.
+*Source: Claude, `docs/terrain/contract.md`.*
+
 ## 2026-12-22: Felt rocks are measured from the rock's own ground, in the renderer's own frame (Claude, terrain contract fix 0)
 
 **Decided (Claude, on Grok Bot's terrain contract spec 1.3 and the answers to it, item 0):** the touch of a rock (`boulderTop`, `rockTop`, the Beetle's `rockMeters`) takes its height from the same ground and the same frame the renderer draws the facets in.

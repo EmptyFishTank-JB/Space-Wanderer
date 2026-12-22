@@ -1,0 +1,54 @@
+# The terrain contract
+
+*The rules every piece of terrain code follows: what a height means, which code is the reference, how things on the ground are named, and how a change to any of it is versioned. Adopted from
+`claude_review/Space-Wanderer_Grok_Bot_Terrain_Contract_Spec_2026-12-21.md` with Claude's answers (`claude_review/Space-Wanderer_Claude_Answers_to_Grok_Bot_Specs_2026-12-22.md`), which are binding where the two differ. Built 2026-12-22: the first step of `docs/TODO.md` "Now" item 7.*
+
+## 1. Height
+
+- **A height is kilometers over the world's radius** (`body.R`, km) along a body-fixed unit direction `n` (the frame that turns with the world; `geo.js` gives latitude and longitude in it). The sea's level is 0. Gravity, landing and every object on the ground stand on it.
+- **The reference is `relief(body, n)`** (`world3d.js`), which includes the settlements' leveled flats. **Code that needs the ground calls `terrain-sample.js`**: `heightAt` (= `relief`), `seaAt` (= `wetAt`), `groundNormal`. Nothing else works a height out.
+- **Collision is the ground plus the rocks:** `boulderTop(body, n)` and `rockTop(body, n)` are km over `heightAt(n)`; the gear, the suit and the Beetle's wheels add them.
+- **The card holds the same function.** `gpu-terrain-glsl.js` `HEIGHT_LIB` is the GLSL, `gpu-terrain-ref.js` its JS twin, both reading only what `gpu-terrain.js terrainParams` sends: the plates, islands, drainage, craters, the sea's mask and **the settlements' flats** (up to 32, added 2026-12-22).
+
+| pair | tolerance | checked by |
+|---|---|---|
+| JS twin vs `relief()` | < 1e-9 km (measured under 1e-7 m) | `tests/terrain-parity.test.mjs`, `tests/gpu-terrain.test.mjs` |
+| the real shader vs `relief()` | <= 0.6 m (measured 0.49 m worst, float32) | `tools/terrain-gpu-check.mjs` |
+| a rock's drawn facet vs the height felt | < 1 cm (measured under 0.0001 mm) | `tests/terrain-contract.test.mjs` |
+
+The parity points (`tools/terrain-parity-dirs.mjs`) cover every cube face, the edges and corners, the world's poles, the date line and round every flat.
+
+## 2. The lattice and scatter identity (terrain version 2)
+
+- **One mapping** (`cubesphere.js`): the cube's six faces with the tangent warp, shared by the patches, the height pass and the scatter. (`terrain.js` keeps its own copy for the plates' cube map so that stays bit for bit; a test holds the two equal.)
+- **Lattice.** A layer of a requested cell size has a level `Ls = round(log2(R pi/2 / (32 * cell)))` and `K = 32 * 2^Ls` cells along a face's edge, so scatter cells nest inside quadtree patches (`cellsOfPatch`). The true cell is within sqrt(2) of the requested one, made up for in density.
+- **A thing's name is `(layer, face, Ls, ix, iy)`.** It is the same at every level of detail, from any eye, on every visit. Layer offsets: boulder 0, stone 977, plant 1954, stage 3's from 2931 in steps of 977. A layer's seed on face `f` is `world seed + offset + 7919 f`.
+- **Integers choose, floats place.** Existence is `cellHash(ix, iy, seed) < p` with `p = min(0.95, density * type * cell area / requested cell²)`; the cell area is the tangent warp's, so a km² holds the same number anywhere. The place is the cell's middle jittered within 90% of the cell.
+- **Ownership:** a cell belongs to the face of its integer grid. `cellsNear(d, reach)` searches every face that could hold one within reach, each cell once.
+- **Cleared ground** (`scatter.js cleared`): the sea, a city's flat, 450 m round a settlement's pads, 25 m round a surface mark or a probe's landing. A change to the marks' clearings within 1 km of the eye waits. The parked Beetle's own mark clears nothing.
+- **Rock pose:** up is 70% the ground's normal and 30% straight up; no rock stands on ground over 35 degrees; its east is the face's u axis laid on that plane, its yaw is in its shape; it is sunk by what the lean would lift its downhill feet.
+- **Collision** is the line out along the query direction against the very triangles that are drawn (`rockRadius`).
+- **Not on the lattice:** herds (110 m latitude and longitude cells, as before).
+
+## 3. Versions
+
+| version | rocks and plants | a map world's coast | where |
+|---|---|---|---|
+| 1 | latitude and longitude grid | the nearest map texel | the default path (frozen) |
+| 2 | the cube-face lattice (section 2) | the card's contour: the mask's bilinear half | `?terrain=unified` (or `?terrainv=2`) |
+
+- The version is `body.terrainVersion`, set when the scene is built (`terrain-version.js defaultVersion`: `?terrainv=1|2`, else 2 with `?terrain=unified`, else 1). Settlements are placed and their flats' heights worked out on version 1's rules on every version, so ports don't move.
+- **A change that moves a height, a rock, a plant or a river past the tolerances above needs a new number.** Purely visual changes (shading, materials, wind sway) don't.
+- **Version 2 is not frozen yet.** Until `?terrain=unified` becomes the default, stage 3 may change rock shapes and densities within version 2. The cell names are fixed now.
+- **Drainage on the cube faces** (the spec's 2.7) is not built; when it is, it moves heights and needs its place in this table before the flip.
+
+## 4. Saves
+
+- **A world where a craft of yours stands keeps its ground** (the ship or skiff landed, the Beetle out, you in your suit). The save writes `terrain: { pins: { "<system>:<body>": 2 } }` only for such worlds on a version over 1. `SAVE_VERSION` is unchanged; a version 1 flight saves byte for byte as before.
+- **On load** each pinned world gets its saved version (none written: 1, the ground the craft stands on); every other world gets the default. Where the default is 1, everything is 1: the default path draws version 1 only, so a flight saved on version 2 and loaded without the flag stands on version 1's rocks.
+- **In flight** a world nothing of yours stands on moves to the default once the eye is past 3 of its radii (`terrain-sync.js`, once a frame); never near you.
+- **Positions that depend on terrain:** the ship, skiff, rover and suit (covered by the pins); surface marks and probe landings (directions, unchanged; they clear rocks round them); settlements (placed the same on every version); bookmarks (system and object only, nothing terrain-dependent).
+
+## 5. The hook for stage 3
+
+`scatter.js registerScatterLayer({ id, off, cellM, dens(body), rock, collide, farM, shape(kind, a, b, seed) })` adds a layer (trees, outcrops, craters, grass). `shape` returns a rock's facets (today `rocks.js rockOf`); **the pool of 64 + 32 shapes replaces it there**. `instanceAt` is the one record the touch and the picture read; `cubesphere.js cellsOfPatch` lists a quadtree patch's cells. Not built: the pool, the generators, per-patch instance buffers, tree trunk colliders, cube-face drainage, erosion (version 3).

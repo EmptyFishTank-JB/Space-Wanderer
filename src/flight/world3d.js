@@ -13,6 +13,8 @@ import { stationsIn, basesIn, inhabited } from '../space/ports.js';
 import { starById } from '../space/galaxy.js';
 import { hash, strHash, fbm3, noise3 } from '../render/gfx.js';
 import { rockOf, rockFacetZ, tangentFrame } from './rocks.js';
+import { defaultVersion, versionOf, TERRAIN_V1, TERRAIN_V2 } from './terrain-version.js';
+import { scatterTop, PAD_CLEAR } from './scatter.js';
 import { bodyTexture, TEX_W, TEX_H, craterSpots } from '../render/celestial.js';
 import { coastDry, coastBedAt, coastBedXY, coastPlateau, hasCoast, bodyToCoast, DAMIAN_COAST } from './coast.js';
 import { oceanSite } from './oceanstation.js';
@@ -157,6 +159,9 @@ export function systemScene(seed, systemId, space, mt) {
     }
     out.bases.push(base.ocean ? oceanSite({ ...base, lat, lon, bodyId: body.id }, body, { v3, atLatLon }) : siteOf({ ...base, lat, lon, bodyId: body.id }, body));
   }
+  // (the ground's version, after the settlements are placed, so they are where they always were; and on version 2 their pads are clear of rocks: docs/terrain/contract.md)
+  for (const b of out.bodies) b.terrainVersion = defaultVersion();
+  for (const s of out.bases) { const b = out.byId[s.bodyId]; if (b && s.nb) (b.clearings ??= []).push({ n: s.nb, r: PAD_CLEAR }); }
   advance(out, mt);
   return out;
 }
@@ -171,7 +176,7 @@ function siteOf(base, body) {
   const n = atLatLon(body, base.lat, base.lon);
   // (its height is worked out when first read, over the flats laid before it: a scene made for its ports alone never asks the ground, so builds no plates for it)
   const before = body.flats ? body.flats.slice() : [];
-  let hv; const H = () => (hv ??= reliefOver(body, n, before));
+  let hv; const H = () => (hv ??= reliefOver(body, n, before, TERRAIN_V1)); // (the same height on every terrain version: a port doesn't move)
   body.flats = [...before, { n, r: 1.3, get h() { return H(); } }]; // (another settlement on the same world keeps its own)
   const north = v3.norm(v3.sub(body.basis[2], v3.mul(n, v3.dot(body.basis[2], n))));
   const f = v3.len(north) > 1e-6 ? north : body.basis[0], r = v3.norm(v3.cross(n, f));
@@ -306,7 +311,7 @@ export const standOf = (body) => (body.type === 'water_world' ? 0.02 : body.reli
  * Whether a world-fixed direction is open sea: an earth-like world's seas, where its map shows water (the same
  * map it's drawn with), so the water you see is the water you can't land on.
  */
-export function wetAt(body, n) {
+export function wetAt(body, n, version = versionOf(body)) {
   if (!body.seas) return false;
   const P = terrainOf(body);
   if (P && body.type !== 'water_world') return terrainUnit(P, tdir(body, n), false) < 0; // (plates: the sea lies where the plates' own ground is below its level)
@@ -314,9 +319,12 @@ export function wetAt(body, n) {
   const tex = bodyTexture(body.b, body.texSeed), [e1, e2, ax] = body.basis;
   const lat = Math.asin(Math.max(-1, Math.min(1, n[0] * ax[0] + n[1] * ax[1] + n[2] * ax[2]))), lon = Math.atan2(n[0] * e2[0] + n[1] * e2[1] + n[2] * e2[2], n[0] * e1[0] + n[1] * e1[1] + n[2] * e1[2]);
   let fu = ((lon / (Math.PI * 2)) * TEX_W) % TEX_W; if (fu < 0) fu += TEX_W;
-  const fv = Math.max(0, Math.min(TEX_H - 1, Math.round((lat / Math.PI + 0.5) * (TEX_H - 1)))), k = (fv * TEX_W + (fu | 0)) * 3;
-  if (tex.sea) return tex.sea[k / 3] === 1; // (a world drawn from a map: the map's own seas, Earth's)
-  return tex.data[k + 2] > tex.data[k] * 1.6 && tex.data[k + 2] > tex.data[k + 1] * 1.08;
+  const texel = (i, j) => { const k = (j * TEX_W + i) * 3; return tex.sea ? tex.sea[k / 3] === 1 : tex.data[k + 2] > tex.data[k] * 1.6 && tex.data[k + 2] > tex.data[k + 1] * 1.08; }; // (a world drawn from a map: the map's own seas, Earth's)
+  const fv = Math.max(0, Math.min(TEX_H - 1, (lat / Math.PI + 0.5) * (TEX_H - 1)));
+  if (version !== TERRAIN_V2) return texel(fu | 0, Math.round(fv));
+  // (version 2: the coast the card draws, the mask's bilinear half-way contour: gpu-terrain-glsl.js maskWet)
+  const i0 = fu | 0, j0 = fv | 0, i1 = (i0 + 1) % TEX_W, j1 = Math.min(TEX_H - 1, j0 + 1), a = fu - i0, b = fv - j0;
+  return (texel(i0, j0) * (1 - a) + texel(i1, j0) * a) * (1 - b) + (texel(i0, j1) * (1 - a) + texel(i1, j1) * a) * b > 0.5;
 }
 /** How much of a river a body-fixed direction is on, 0..1, from the world's drainage (terrain.js); -1 where the world has none (no plates, or no rivers: use the noise's). */
 export function riverShare(body, n) { const P = terrainOf(body); return P && P.living && body.seas ? riverAt(P, tdir(body, n)) : -1; }
@@ -386,10 +394,10 @@ function shelfBedM(body, n) {
   return shelf + (deepBedM(body, n) - shelf) * w;
 }
 /** The ground's height with only the given flats leveled in (a settlement's own height is taken over the ones laid before it). */
-function reliefOver(body, n, flats) {
+function reliefOver(body, n, flats, version = versionOf(body)) {
   if (!body.relief) return 0;
   // a world with seas: the water lies flat at its level, the land stands at least a little above it
-  const raw = body.seas ? (wetAt(body, n) ? SEA_H : body.type === 'water_world' ? Math.max(SEA_H + 0.0005, (coastBedAt(body, n) ?? 0) / 1000) : Math.max(rawRelief(body, n), SEA_H + 0.004)) : rawRelief(body, n);
+  const raw = body.seas ? (wetAt(body, n, version) ? SEA_H : body.type === 'water_world' ? Math.max(SEA_H + 0.0005, (coastBedAt(body, n) ?? 0) / 1000) : Math.max(rawRelief(body, n), SEA_H + 0.004)) : rawRelief(body, n);
   if (!flats) return raw;
   let h = raw;
   for (const fl of flats) {
@@ -458,6 +466,7 @@ export function rockSurfaceKm(rock, reliefNN, dx, dy, reliefQ) {
 }
 function layerTop(body, n, kind) {
   if (!body || !body.b || !(body.relief > 0) || body.b.type === 'water_world') return 0;
+  if (versionOf(body) === TERRAIN_V2) return scatterTop(body, n, kind); // (the cube-face lattice: scatter.js)
   const L = ROCK_LAYERS[kind], R0 = body.R, dth = L.cell / 1000 / R0, seed = body.seed || 1, dens = L.dens * (STONY[body.b.type] ?? 0.7);
   const { lat, lon } = latLon(body, n), i0 = Math.floor(lat / dth);
   const far2 = (L.far * (1.02 + (1.1 * Math.abs(body.relief)) / R0)) ** 2;

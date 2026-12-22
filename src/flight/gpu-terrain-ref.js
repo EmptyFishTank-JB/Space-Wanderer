@@ -102,5 +102,9 @@ export function terrainAtRef(p, n) {
   let hKm = raw, wetM = 1000;
   if (p.seas === 2) { wetM = coarseU * R * 1000; hKm = coarseU < 0 ? 0 : Math.max(raw, 0.004); }
   else if (p.seas === 1) { const w = maskWet(p, td); wetM = w * 1000; hKm = w < 0 ? 0 : Math.max(raw, 0.004); }
+  for (const fl of p.flats || []) { // (world3d.js reliefOver's settlements' flats; the distance by the chord, as the card's float32 wants)
+    const d = 2 * Math.asin(Math.min(1, Math.hypot(n[0] - fl.n[0], n[1] - fl.n[1], n[2] - fl.n[2]) * 0.5)) * p.R;
+    if (d < fl.r * 2.2) { const k = clamp((fl.r * 2.2 - d) / (fl.r * 1.2), 0, 1); hKm += (fl.h - hKm) * k * k * (3 - 2 * k); }
+  }
   return { hKm, wetM };
 }

@@ -71,7 +71,7 @@ export class GpuTerrain {
     this.totals = { fresh: 0, frames: 0 };
     this.sent = 0;
     // (the locations of the height pass's numbers)
-    this.hu = {}; for (const n of ['uT0', 'uT1', 'uT2', 'uT3', 'uE1', 'uAX', 'uE2', 'uPatch', 'uStep']) this.hu[n] = gl.getUniformLocation(this.hp, n);
+    this.hu = {}; for (const n of ['uT0', 'uT1', 'uT2', 'uT3', 'uE1', 'uAX', 'uE2', 'uPatch', 'uStep', 'uFlatN', 'uFlatH', 'uFlats']) this.hu[n] = gl.getUniformLocation(this.hp, n);
     this.du = gl.getUniformLocation(this.dp, 'uTr');
     this.dMatK = gl.getUniformLocation(this.dp, 'uMatK'); this.dMatW = gl.getUniformLocation(this.dp, 'uMatW');
     // the materials (stage 2): baked on the card a frame at a time; without them the stage 1 look
@@ -178,6 +178,9 @@ export class GpuTerrain {
     gl.uniform4f(u.uT2, P.icy, params.seas, params.rivOn, params.craters.length);
     gl.uniform4f(u.uT3, params.isl.length, params.R, 0, 0);
     gl.uniform3fv(u.uE1, params.e1); gl.uniform3fv(u.uAX, params.ax); gl.uniform3fv(u.uE2, params.e2);
+    const flats = params.flats || [];
+    gl.uniform1i(u.uFlats, flats.length);
+    if (flats.length) { gl.uniform4fv(u.uFlatN, new Float32Array(flats.flatMap((fl) => [fl.n[0], fl.n[1], fl.n[2], fl.r]))); gl.uniform1fv(u.uFlatH, new Float32Array(flats.map((fl) => fl.h))); }
     for (const [name, unit] of Object.entries(HEIGHT_SAMPLERS)) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(name === 'uGrid' ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, this.world.tex[Object.keys(HEIGHT_SAMPLERS).indexOf(name)]); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
@@ -218,7 +221,7 @@ export class GpuTerrain {
     const gl = this.gl, Fr = frameOf(this.dev), W = R.w, H = R.h, { c, view, body, eye, patches, cover, params } = run;
     Fr.size(W, H);
     this.stamp++; this.sent = 0;
-    const key = `${body.id}:${body.seed}:${body.texSeed}:${params.plates ? 1 : 0}:${params.rivOn}`;
+    const key = `${body.id}:${body.seed}:${body.texSeed}:${params.plates ? 1 : 0}:${params.rivOn}:${(params.flats || []).map((f) => f.h).join(',')}`;
     this.worldTables(params, key);
     const queue = [], rows = [];
     for (const p of patches) { if (rows.length >= MAX_PATCHES) break; const s = this.layerOf(body.id, p, queue); if (!s) break; rows.push([p, s]); }

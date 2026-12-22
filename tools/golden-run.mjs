@@ -469,7 +469,7 @@ async function selectRow(i) { for (let n = 0; n < 12; n++) { const sel = await e
 
 // ───────── the run ─────────
 const meta = { renderer: RENDERER, viewport: VP.join('x'), machine: `${os.cpus()[0] ? os.cpus()[0].model : 'cpu'} x${os.cpus().length}, ${os.platform()} (headless Chromium, SwiftShader)`, when: new Date().toISOString().slice(0, 10), world: WORLD.name };
-const query = RENDERER === 'gpu' ? 'renderer=gpu&gpuframe=1&gpuground=1&gpusea=1&gputrack=1&gpureal=1' : 'renderer=cpu';
+const query = (RENDERER === 'gpu' ? 'renderer=gpu&gpuframe=1&gpuground=1&gpusea=1&gputrack=1&gpureal=1' : 'renderer=cpu') + (opt('--query', '') ? `&${opt('--query', '')}` : ''); // (--query: more of the page's flags, e.g. terrain=unified)
 await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${WORLD.system}&${query}`);
 await p.waitForFunction((s) => window.__pilot && window.__pilot.session && window.__pilot.session.systemId === s, WORLD.system, { timeout: 180000 });
 await sleep(2500);

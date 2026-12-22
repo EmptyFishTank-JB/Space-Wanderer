@@ -14,6 +14,7 @@ import { specFor } from './combat.js';
 import { typeOf } from './shiptypes.js';
 import { migrateFlightSave } from '../persist/rename-drives.js';
 import { packMarks, unpackMarks, wpNum, markById } from './waypoint.js';
+import { packPins, applyPins } from './terrain-version.js';
 
 export const FLIGHT_KEY = 'terrarium.flight';
 export const SAVE_VERSION = 1;
@@ -68,6 +69,8 @@ export function packSession(s, extra = {}) {
     ...clone(extra),
   };
   for (const k of MINE) out[k] = packCraft(s[k], names);
+  const terrain = packPins(s); // (the worlds a craft of yours stands on, on a ground newer than version 1: terrain-version.js)
+  if (terrain) out.terrain = terrain;
   return out;
 }
 
@@ -101,6 +104,7 @@ export function unpackSession(o, space) {
   };
   scene.wlead = s.wlead; // (a save from before the weather clock: its clouds from the mission's time)
   for (const k of MINE) s[k] = unpackCraft(o[k]);
+  applyPins(s, o.terrain); // (before any height is asked: a world a craft stands on keeps the ground it was saved on; docs/terrain/contract.md)
   // who shot whom, by name again
   const byName = new Map([...MINE.filter((k) => s[k]).map((k) => [k, s[k]]), ...s.fighters.map((f) => [f.id, f])]);
   for (const c of [...MINE.map((k) => s[k]), ...s.fighters]) if (c && c.lastBy != null) c.lastBy = byName.get(c.lastBy) || null;

@@ -44,6 +44,8 @@ import { wpBeaconMesh } from './wpbeacon.js';
 import { hullOf } from '../ships/index.js';
 import { grainFor, grainBroad, grainRock, GRAIN } from './grain.js';
 import { rockOf, ROCK_NEAR } from './rocks.js';
+import { scatterWindow, scatterLayer, hasScatter } from './scatter.js';
+import { versionOf, TERRAIN_V2 } from './terrain-version.js';
 import { weatherOf, sampleAir } from './atmosphere.js';
 import { GiantAir } from './haze.js';
 import { SeaPass, seaFar, cloudSheet, seaFarCtx, hazeBeta, hazeOver } from './sea-draw.js';
@@ -1855,6 +1857,8 @@ export class SpaceRenderer {
     }
     this.stats.groundTris = gc ? gc.tris : tris;
     // (close detail by the height over the ground under the eye: over high ground the sphere is kilometers further down; where the card drew the rocks and the plants, the herds alone)
+    // (the unified surface has no rings for the card's ground to draw its rocks and plants with: they go to it on their own, render-post.js scatterOnCard)
+    if (uni && overG < 3) this.scatterOnCard({ near, o, air, body, eyeB, nb, fB, rB, uB, Lb, tex, pal, atmo, hazeC, dust, hor, lamps, overG, aer, detail: (mode) => this.detail(body, eyeB, Lb, pal, o, overG, tex, mode) });
     if (overG < 3) this.detail(body, eyeB, Lb, pal, o, overG, tex, gc ? { herds: true } : undefined);
     R.look([0, 0, 0], cam.f, cam.r, cam.u);
     // the sea, wherever the land's mesh left the water to it (sea-draw.js)
@@ -1881,6 +1885,8 @@ export class SpaceRenderer {
   groundLate() { return false; }
   /** The card's unified terrain (gpu-terrain.js, ?terrain=unified) drew this world's surface, ball and ground in one: false here, so ground() draws as ever. */
   unifiedGround() { return false; }
+  /** The rocks and plants on the unified surface, drawn by the card: nothing here (render-post.js). */
+  scatterOnCard() {}
   /** The near ground on the graphics card (its rings, rocks and plants: gpu-ground.js): false here (the processor's ground() draws it); render-post.js's renderer draws it there where it can, and returns { tris }. */
   groundOnCard() { return false; }
   /** Whether a world with no sea has clouds in an air for the card's cloud volume to draw (gpu-cloud3d.js): false here (the processor draws no clouds below the ball's handoff). */
@@ -1918,8 +1924,9 @@ export class SpaceRenderer {
     const layers = [['boulder', 40, 700, 0.32 * stony], ['stone', 7, 70, 0.45 * stony]];
     if (life) layers.push(['plant', 7, 170, 0.6], ['herd', 110, 520, 0.22]);
     const rockGrain = grainRock(type);
-    const bodyKey = `${(this.o && this.o.scene && this.o.scene.sys.id) || ''}:${body.id}`;
-    if (!this.detailCache || this.detailCache.body !== bodyKey) this.detailCache = { body: bodyKey, cells: new Map(), wins: [] };
+    const v2 = versionOf(body) === TERRAIN_V2;
+    const bodyKey = `${(this.o && this.o.scene && this.o.scene.sys.id) || ''}:${body.id}${v2 ? ':v2' : ''}`;
+    if (!this.detailCache || this.detailCache.body !== bodyKey) this.detailCache = { body: bodyKey, cells: new Map(), wins: [], scatter: {} };
     const cache = this.detailCache.cells, seed = body.seed || 1;
     const face = (pts, c) => { const nn = v3.norm(v3.cross(v3.sub(pts[1], pts[0]), v3.sub(pts[2], pts[0]))); const lam = Math.abs(v3.dot(nn, Lb)); R.poly(pts, null, { color: pack(mul(c, 0.12 + 0.95 * lam)) }); };
     let drawn = 0;
@@ -1929,6 +1936,69 @@ export class SpaceRenderer {
       if (mode && ((mode.herds && kind !== 'herd') || (sink && kind === 'herd'))) return;
       const dth = cellM / 1000 / R0, nCell = Math.ceil(reach / cellM);
       if (alt * 1000 > reach * 1.4) return; // too high up to see these
+      // (one thing of the layer, drawn or noted: a rock, a plant, a herd; i, j its cell on version 1's grid)
+      const one = (it, i, j) => {
+      const rel = v3.mul(v3.sub(it.G, eyeB), 1000), dist = v3.len(rel);
+      if (dist > reach) return;
+      // (drawn by the processor, a thing under half a pixel across would put nothing in the picture (its triangles cover no pixel's middle): left out, which is most of a small picture's tufts and stones)
+      if (!sink && kind !== 'herd' && FOCAL * (kind === 'plant' ? (it.h2 > 0.8 ? 3 + it.h1 * 5 : 0.5 + it.h1 * 1.6) : kind === 'boulder' ? 2 * (2 + it.h1 * it.h1 * 9) : 2 * (0.2 + it.h1 * 0.6)) < dist * 0.45) return;
+      const at = (a, b, c) => v3.add(rel, v3.add(v3.add(v3.mul(it.east, a), v3.mul(it.north, b)), v3.mul(it.nn, c)));
+      drawn++;
+      if (kind === 'boulder' || kind === 'stone') {
+        // a faceted lump (rocks.js: the same facets the wheels and the landing gear stand on): its feet sunk, its shoulders near, its crown;
+        // each facet shaded by the light on it and tinted its own way, a grain of rock laid on near ones; from afar, just the feet and the crown
+        const rk = it.rock || (it.rock = rockOf(kind, i, j, seed)), near = dist < ROCK_NEAR[kind], tris = near ? rk.hi : rk.lo, off = near ? 0 : rk.hi.length;
+        const base = mix(mix(rockC, mul(pal.land || pal.base || [120, 110, 100], 0.95), 0.75), it.h3 > 0.5 ? [92, 76, 64] : [70, 74, 82], 0.1 + 0.2 * it.h1), c0 = mul(base, 0.85 + it.h2 * 0.5);
+        // (the card's seamless look: a rock grows out of the ground over the last quarter of its reach instead of standing there at once, and its shape morphs to the far one over the last third of its near range)
+        if (sink) { const sm = o.post && o.post.seamless, sc = sm ? 1 - smooth01((dist / reach - 0.75) / 0.25) : 1, w = sm ? 1 - smooth01((dist / ROCK_NEAR[kind] - 0.65) / 0.35) : near ? 1 : 0; sink.rocks.push({ key: it.id ? `${seed}:${it.id}` : `${kind}:${seed}:${i}:${j}`, it, rk, rel, near: near && w > 0, w, sc, c0, tile: Math.min(3, Math.max(0.5, rk.s0 * 0.4)) }); return; }
+        const L = rk.verts, V = new Array(L.length), vt = (q) => V[q] || (V[q] = at(L[q][0], L[q][1], L[q][2])), tile = Math.min(3, Math.max(0.5, rk.s0 * 0.4));
+        const mid = at(0, 0, rk.peak * 0.3), landC = mul(pal.land || pal.base || [120, 110, 100], 0.9);
+        for (let f = 0; f < tris.length; f++) {
+          const [a, b, c] = tris[f], A = vt(a), B = vt(b), C = vt(c);
+          let nx = (B[1] - A[1]) * (C[2] - A[2]) - (B[2] - A[2]) * (C[1] - A[1]), ny = (B[2] - A[2]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[2] - A[2]), nz = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]);
+          const il = 1 / (Math.hypot(nx, ny, nz) || 1);
+          nx *= il; ny *= il; nz *= il;
+          // outward: away from the rock's middle
+          if (nx * ((A[0] + B[0] + C[0]) / 3 - mid[0]) + ny * ((A[1] + B[1] + C[1]) / 3 - mid[1]) + nz * ((A[2] + B[2] + C[2]) / 3 - mid[2]) < 0) { nx = -nx; ny = -ny; nz = -nz; }
+          if (nx * A[0] + ny * A[1] + nz * A[2] > 0) continue; // (turned from the eye: the eye is at the origin)
+          const lam = nx * Lb[0] + ny * Lb[1] + nz * Lb[2], up = nx * it.nn[0] + ny * it.nn[1] + nz * it.nn[2], tn = rk.tint[off + f];
+          // (dust settled on what faces up)
+          const cf = mix([c0[0] * tn[0], c0[1] * tn[1], c0[2] * tn[2]], landC, clamp01(up - 0.35) * 0.35);
+          const col = mul(cf, 0.18 + 0.95 * sunSoft((lam * 1.2 - 0.09) / 1.05) + 0.1 * clamp01(up));
+          if (near) {
+            // the facet's own grain: laid by the two axes its plane lies nearest, a tile to the rock's size
+            const lx = nx * it.east[0] + ny * it.east[1] + nz * it.east[2], ly = nx * it.north[0] + ny * it.north[1] + nz * it.north[2], ax = Math.abs(lx), ay = Math.abs(ly), az = Math.abs(up);
+            const d = ax > ay ? (ax > az ? 0 : 2) : (ay > az ? 1 : 2), pa = d === 0 ? 1 : 0, pb = d === 2 ? 1 : 2, S = GRAIN / tile, o1 = it.h2 * 64, o2 = it.h1 * 64;
+            R.poly([A, B, C], [[L[a][pa] * S + o1, L[a][pb] * S + o2], [L[b][pa] * S + o1, L[b][pb] * S + o2], [L[c][pa] * S + o1, L[c][pb] * S + o2]], { detail: rockGrain, tint: col });
+          } else R.poly([A, B, C], null, { color: pack(col) });
+        }
+      } else if (kind === 'plant') {
+        // a tuft, a shrub or a small tree: two crossed blades, a crown on the biggest
+        const tree = it.h2 > 0.8, s0 = tree ? 3 + it.h1 * 5 : 0.5 + it.h1 * 1.6, c = plantC[Math.floor(it.h3 * plantC.length)], a = it.h2 * 3;
+        if (sink) { sink.plants.push({ rel, east: it.east, north: it.north, nn: it.nn, s0: o.post && o.post.seamless ? s0 * (1 - smooth01((dist / reach - 0.75) / 0.25)) : s0, c, tree, a }); return; } // (seamless: grown out of the ground at the last of its reach)
+        for (const b of [a, a + Math.PI / 2]) face([at(Math.cos(b) * s0 * 0.4, Math.sin(b) * s0 * 0.4, 0), at(-Math.cos(b) * s0 * 0.4, -Math.sin(b) * s0 * 0.4, 0), at(0, 0, s0)], c);
+        if (tree) for (let k = 0; k < 3; k++) { const b = (k * 2 * Math.PI) / 3; face([at(0, 0, s0 * 1.3), at(Math.cos(b) * s0 * 0.5, Math.sin(b) * s0 * 0.5, s0 * 0.75), at(Math.cos(b + 2.1) * s0 * 0.5, Math.sin(b + 2.1) * s0 * 0.5, s0 * 0.75)], mul(c, 0.8)); }
+      } else {
+        // (GPU stage 5g: the card draws the beasts, each an instance of the models' pass: the herd's place and frame are noted for it (render-post.js herdsOnCard), the rest is its)
+        if (this.herdSink) { this.herdSink.herds.push({ rel, east: it.east, north: it.north, nn: it.nn, h1: it.h1, h2: it.h2, h3: it.h3 }); return; }
+        // a herd grazing, each beast wandering slowly round the herd's ground, legs going
+        const n = 3 + Math.floor(it.h1 * 5), hide = [[120, 90, 60], [150, 140, 120], [80, 70, 60], [170, 120, 70]][Math.floor(it.h2 * 4)];
+        for (let b = 0; b < n; b++) {
+          const ph = t * 0.04 + b * 1.7 + it.h3 * 6, r0 = 6 + b * 3, cx = Math.cos(ph) * r0, cy = Math.sin(ph) * r0, hd = ph + Math.PI / 2, ca = Math.cos(hd), sa = Math.sin(hd);
+          const P = (fx, fy, fz) => at(cx + ca * fx - sa * fy, cy + sa * fx + ca * fy, fz);
+          const L = 1.4, Wd = 0.55, Hb = 1.6, Ht = 0.8;
+          // the body: its top and sides; the head ahead of it; four legs swinging
+          face([P(-L, -Wd, Hb), P(L, -Wd, Hb), P(L, Wd, Hb)], hide); face([P(-L, -Wd, Hb), P(L, Wd, Hb), P(-L, Wd, Hb)], hide);
+          face([P(-L, -Wd, Ht), P(L, -Wd, Ht), P(L, -Wd, Hb)], mul(hide, 0.8)); face([P(-L, -Wd, Ht), P(L, -Wd, Hb), P(-L, -Wd, Hb)], mul(hide, 0.8));
+          face([P(-L, Wd, Ht), P(L, Wd, Ht), P(L, Wd, Hb)], mul(hide, 0.8)); face([P(-L, Wd, Ht), P(L, Wd, Hb), P(-L, Wd, Hb)], mul(hide, 0.8));
+          face([P(L, -0.18, Hb + 0.15), P(L + 0.55, 0, Hb), P(L, 0.18, Hb + 0.15)], mul(hide, 0.9)); face([P(L, -0.18, Hb - 0.2), P(L + 0.55, 0, Hb), P(L, 0.18, Hb - 0.2)], mul(hide, 0.7));
+          const sw = Math.sin(t * 3 + b) * 0.25;
+          for (const [lx, ly, k] of [[0.7, 0.25, 1], [0.7, -0.25, -1], [-0.7, 0.25, -1], [-0.7, -0.25, 1]]) face([P(lx, ly, Ht), P(lx + 0.1, ly, Ht), P(lx + sw * k, ly, 0)], mul(hide, 0.6));
+        }
+      }
+      };
+      // (version 2: rocks, stones and plants on the cube-face lattice, scatter.js; the herds keep their grid)
+      if (v2 && kind !== 'herd') { if (hasScatter(body) && scatterLayer(kind).dens(body) > 0) for (const it of scatterWindow(this.detailCache.scatter, body, scatterLayer(kind), eyeN, reach)) one(it); return; }
       const i0 = Math.floor(ll.lat / dth);
       // (the cells of the layer's window that hold something, kept while the eye stays within a few cells of where they were gathered: a frame then walks only those, not a string key a cell of the whole square)
       const win = detailWindow(this.detailCache, li, ll, dth, nCell, (i, j) => {
@@ -1954,65 +2024,7 @@ export class SpaceRenderer {
         for (let q = row.start(jlo); q < row.js.length; q++) {
           const j = row.js[q];
           if (j > jhi) break;
-          const it = row.its[q];
-          const rel = v3.mul(v3.sub(it.G, eyeB), 1000), dist = v3.len(rel);
-          if (dist > reach) continue;
-          // (drawn by the processor, a thing under half a pixel across would put nothing in the picture (its triangles cover no pixel's middle): left out, which is most of a small picture's tufts and stones)
-          if (!sink && kind !== 'herd' && FOCAL * (kind === 'plant' ? (it.h2 > 0.8 ? 3 + it.h1 * 5 : 0.5 + it.h1 * 1.6) : kind === 'boulder' ? 2 * (2 + it.h1 * it.h1 * 9) : 2 * (0.2 + it.h1 * 0.6)) < dist * 0.45) continue;
-          const at = (a, b, c) => v3.add(rel, v3.add(v3.add(v3.mul(it.east, a), v3.mul(it.north, b)), v3.mul(it.nn, c)));
-          drawn++;
-          if (kind === 'boulder' || kind === 'stone') {
-            // a faceted lump (rocks.js: the same facets the wheels and the landing gear stand on): its feet sunk, its shoulders near, its crown;
-            // each facet shaded by the light on it and tinted its own way, a grain of rock laid on near ones; from afar, just the feet and the crown
-            const rk = it.rock || (it.rock = rockOf(kind, i, j, seed)), near = dist < ROCK_NEAR[kind], tris = near ? rk.hi : rk.lo, off = near ? 0 : rk.hi.length;
-            const base = mix(mix(rockC, mul(pal.land || pal.base || [120, 110, 100], 0.95), 0.75), it.h3 > 0.5 ? [92, 76, 64] : [70, 74, 82], 0.1 + 0.2 * it.h1), c0 = mul(base, 0.85 + it.h2 * 0.5);
-            // (the card's seamless look: a rock grows out of the ground over the last quarter of its reach instead of standing there at once, and its shape morphs to the far one over the last third of its near range)
-            if (sink) { const sm = o.post && o.post.seamless, sc = sm ? 1 - smooth01((dist / reach - 0.75) / 0.25) : 1, w = sm ? 1 - smooth01((dist / ROCK_NEAR[kind] - 0.65) / 0.35) : near ? 1 : 0; sink.rocks.push({ key: `${kind}:${seed}:${i}:${j}`, it, rk, rel, near: near && w > 0, w, sc, c0, tile: Math.min(3, Math.max(0.5, rk.s0 * 0.4)) }); continue; }
-            const L = rk.verts, V = new Array(L.length), vt = (q) => V[q] || (V[q] = at(L[q][0], L[q][1], L[q][2])), tile = Math.min(3, Math.max(0.5, rk.s0 * 0.4));
-            const mid = at(0, 0, rk.peak * 0.3), landC = mul(pal.land || pal.base || [120, 110, 100], 0.9);
-            for (let f = 0; f < tris.length; f++) {
-              const [a, b, c] = tris[f], A = vt(a), B = vt(b), C = vt(c);
-              let nx = (B[1] - A[1]) * (C[2] - A[2]) - (B[2] - A[2]) * (C[1] - A[1]), ny = (B[2] - A[2]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[2] - A[2]), nz = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]);
-              const il = 1 / (Math.hypot(nx, ny, nz) || 1);
-              nx *= il; ny *= il; nz *= il;
-              // outward: away from the rock's middle
-              if (nx * ((A[0] + B[0] + C[0]) / 3 - mid[0]) + ny * ((A[1] + B[1] + C[1]) / 3 - mid[1]) + nz * ((A[2] + B[2] + C[2]) / 3 - mid[2]) < 0) { nx = -nx; ny = -ny; nz = -nz; }
-              if (nx * A[0] + ny * A[1] + nz * A[2] > 0) continue; // (turned from the eye: the eye is at the origin)
-              const lam = nx * Lb[0] + ny * Lb[1] + nz * Lb[2], up = nx * it.nn[0] + ny * it.nn[1] + nz * it.nn[2], tn = rk.tint[off + f];
-              // (dust settled on what faces up)
-              const cf = mix([c0[0] * tn[0], c0[1] * tn[1], c0[2] * tn[2]], landC, clamp01(up - 0.35) * 0.35);
-              const col = mul(cf, 0.18 + 0.95 * sunSoft((lam * 1.2 - 0.09) / 1.05) + 0.1 * clamp01(up));
-              if (near) {
-                // the facet's own grain: laid by the two axes its plane lies nearest, a tile to the rock's size
-                const lx = nx * it.east[0] + ny * it.east[1] + nz * it.east[2], ly = nx * it.north[0] + ny * it.north[1] + nz * it.north[2], ax = Math.abs(lx), ay = Math.abs(ly), az = Math.abs(up);
-                const d = ax > ay ? (ax > az ? 0 : 2) : (ay > az ? 1 : 2), pa = d === 0 ? 1 : 0, pb = d === 2 ? 1 : 2, S = GRAIN / tile, o1 = it.h2 * 64, o2 = it.h1 * 64;
-                R.poly([A, B, C], [[L[a][pa] * S + o1, L[a][pb] * S + o2], [L[b][pa] * S + o1, L[b][pb] * S + o2], [L[c][pa] * S + o1, L[c][pb] * S + o2]], { detail: rockGrain, tint: col });
-              } else R.poly([A, B, C], null, { color: pack(col) });
-            }
-          } else if (kind === 'plant') {
-            // a tuft, a shrub or a small tree: two crossed blades, a crown on the biggest
-            const tree = it.h2 > 0.8, s0 = tree ? 3 + it.h1 * 5 : 0.5 + it.h1 * 1.6, c = plantC[Math.floor(it.h3 * plantC.length)], a = it.h2 * 3;
-            if (sink) { sink.plants.push({ rel, east: it.east, north: it.north, nn: it.nn, s0: o.post && o.post.seamless ? s0 * (1 - smooth01((dist / reach - 0.75) / 0.25)) : s0, c, tree, a }); continue; } // (seamless: grown out of the ground at the last of its reach)
-            for (const b of [a, a + Math.PI / 2]) face([at(Math.cos(b) * s0 * 0.4, Math.sin(b) * s0 * 0.4, 0), at(-Math.cos(b) * s0 * 0.4, -Math.sin(b) * s0 * 0.4, 0), at(0, 0, s0)], c);
-            if (tree) for (let k = 0; k < 3; k++) { const b = (k * 2 * Math.PI) / 3; face([at(0, 0, s0 * 1.3), at(Math.cos(b) * s0 * 0.5, Math.sin(b) * s0 * 0.5, s0 * 0.75), at(Math.cos(b + 2.1) * s0 * 0.5, Math.sin(b + 2.1) * s0 * 0.5, s0 * 0.75)], mul(c, 0.8)); }
-          } else {
-            // (GPU stage 5g: the card draws the beasts, each an instance of the models' pass: the herd's place and frame are noted for it (render-post.js herdsOnCard), the rest is its)
-            if (this.herdSink) { this.herdSink.herds.push({ rel, east: it.east, north: it.north, nn: it.nn, h1: it.h1, h2: it.h2, h3: it.h3 }); continue; }
-            // a herd grazing, each beast wandering slowly round the herd's ground, legs going
-            const n = 3 + Math.floor(it.h1 * 5), hide = [[120, 90, 60], [150, 140, 120], [80, 70, 60], [170, 120, 70]][Math.floor(it.h2 * 4)];
-            for (let b = 0; b < n; b++) {
-              const ph = t * 0.04 + b * 1.7 + it.h3 * 6, r0 = 6 + b * 3, cx = Math.cos(ph) * r0, cy = Math.sin(ph) * r0, hd = ph + Math.PI / 2, ca = Math.cos(hd), sa = Math.sin(hd);
-              const P = (fx, fy, fz) => at(cx + ca * fx - sa * fy, cy + sa * fx + ca * fy, fz);
-              const L = 1.4, Wd = 0.55, Hb = 1.6, Ht = 0.8;
-              // the body: its top and sides; the head ahead of it; four legs swinging
-              face([P(-L, -Wd, Hb), P(L, -Wd, Hb), P(L, Wd, Hb)], hide); face([P(-L, -Wd, Hb), P(L, Wd, Hb), P(-L, Wd, Hb)], hide);
-              face([P(-L, -Wd, Ht), P(L, -Wd, Ht), P(L, -Wd, Hb)], mul(hide, 0.8)); face([P(-L, -Wd, Ht), P(L, -Wd, Hb), P(-L, -Wd, Hb)], mul(hide, 0.8));
-              face([P(-L, Wd, Ht), P(L, Wd, Ht), P(L, Wd, Hb)], mul(hide, 0.8)); face([P(-L, Wd, Ht), P(L, Wd, Hb), P(-L, Wd, Hb)], mul(hide, 0.8));
-              face([P(L, -0.18, Hb + 0.15), P(L + 0.55, 0, Hb), P(L, 0.18, Hb + 0.15)], mul(hide, 0.9)); face([P(L, -0.18, Hb - 0.2), P(L + 0.55, 0, Hb), P(L, 0.18, Hb - 0.2)], mul(hide, 0.7));
-              const sw = Math.sin(t * 3 + b) * 0.25;
-              for (const [lx, ly, k] of [[0.7, 0.25, 1], [0.7, -0.25, -1], [-0.7, 0.25, -1], [-0.7, -0.25, 1]]) face([P(lx, ly, Ht), P(lx + 0.1, ly, Ht), P(lx + sw * k, ly, 0)], mul(hide, 0.6));
-            }
-          }
+          one(row.its[q], i, j);
         }
       }
     });
