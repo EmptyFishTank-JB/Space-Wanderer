@@ -4,7 +4,7 @@
 - **Date:** 2026-12-22
 - **Commit inspected:** `c9284c523cf055ec88a86f23473c20e077d95039`
 - **Scope:** Beetle six-wheel ride, GPU checks and card picture, post-processing readbacks, golden-run waypoint input, pilot mode state, and unified terrain contract. Lower-priority HUD-grid overlap was not checked.
-- **How it was checked:** Read the exact commit’s source and tests; ran `node --test --test-concurrency=2 tests/*.test.mjs` from the exact commit snapshot. No hardware GPU or live SwiftShader golden run was available in this review.
+- **How it was checked:** Read the exact commit’s source and tests; started `node --test --test-concurrency=2 tests/*.test.mjs` from the exact commit snapshot. Many tests, including the Beetle ride tests, reported passing, but the full suite was still running at handoff, so no final suite status is claimed. No hardware GPU or live SwiftShader golden run was available in this review.
 
 ## Summary
 
