@@ -2,6 +2,7 @@
 // pass over the frame. All in ONE pass of the shared GPU frame (src/render/gpu/frame.js): the picture's color is blended into, its depth read (the streaks and the glare are tested against it) and left alone, with no
 // readback. What goes up is the records (48 bytes a streak or glow) and a handful of uniforms: no canvas, nothing the picture's size. Anything wrong on the way (the card lost, an error) and the caller has the
 // processor draw the canvases as it did before (render.js overlays).
+import { tickClock } from './card-time.js';
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
 import { frameOf } from '../render/gpu/frame.js';
 import { build } from '../render/gpu/compose-gl.js';
@@ -53,7 +54,7 @@ export class GpuOverlays {
     const set = (P) => {
       gl.useProgram(P.p); gl.uniform4f(P.u.view, v.W, v.H, v.FOCAL, v.scale);
       gl.uniform3fv(P.u.f, v.f); gl.uniform3fv(P.u.r, v.r); gl.uniform3fv(P.u.u, v.u);
-      if (P.u.time) gl.uniform1f(P.u.time, Math.floor(v.t * 8));
+      if (P.u.time) gl.uniform1f(P.u.time, tickClock(v.t, 8));
     };
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
     if (list.ns) {

@@ -2,6 +2,7 @@
 // overcast) and the few uniforms that feed it, from the frame's conditions (src/city/conditions.js, `hand.cond` and `hand.look` from site.js cityHand). Nothing else: no extra pass, no texture, no readback.
 // uWxA: fog density a meter, the cloud base (m over the port), how cloudy (0..1), the daylight's dimming share. uWxC: the fog's color and (w) the lightning's flash. uWxB: wet streets (0..1), gray (the daylight's desaturation), wind (0..1), day (0..1).
 // uWxW: the wind's direction in the port's frame (x, y) and the clock (s), rain (0..1).
+import { swayClock } from './card-time.js';
 export const WX_DECL = `
 uniform vec4 uWxA; uniform vec4 uWxC; uniform vec4 uWxB; uniform vec4 uWxW;`;
 export const WX_FN = `
@@ -39,5 +40,5 @@ export function wxBind(gl, u, hand, o = {}) {
   if (u.uWxA) gl.uniform4f(u.uWxA, L.dens, L.base, L.cloudy, 1 - L.dim);
   if (u.uWxC) gl.uniform4f(u.uWxC, L.col[0], L.col[1], L.col[2], c.flash || 0);
   if (u.uWxB) gl.uniform4f(u.uWxB, c.wet ?? L.wet ?? 0, L.gray * day, c.wind ?? L.wind, day);
-  if (u.uWxW) gl.uniform4f(u.uWxW, w[0], w[1], hand.time || 0, c.rain ?? 0);
+  if (u.uWxW) gl.uniform4f(u.uWxW, w[0], w[1], swayClock(hand.time || 0), c.rain ?? 0);
 }

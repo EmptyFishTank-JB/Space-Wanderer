@@ -12,6 +12,7 @@
 // The light: the sun's optical depth is the column above the point (analytic: the bump's own integral) over the sun's slant, plus one real tap toward the sun (a neighbor's tower shades it),
 // a floor of multiple scattering, the silver lining of the forward lobe, ambient from the sky stronger at the top (darker bases), the sun reddening as it sets. The ground's and the sea's
 // shadows are this volume's optical depth along the sun's ray (sunTau: four taps through the layer), a tall tower throws a longer shadow than a deck.
+import { flashClock } from './card-time.js';
 import { cloudsOf, cloudParts, texUV, offTexel, seaFarCtx, hazeBeta } from './sea-draw.js';
 import { lookOfAny } from '../render/looks.js';
 import { gpuCloudLayers } from '../render/gpu/context.js';
@@ -160,9 +161,9 @@ export function packCloudBlock(F, view, SH, SFLAG, out, steps, extraFlags = 0) {
   put(SH.ET, ...F.Et); put(SH.NT, ...F.Nt); put(SH.UT, ...F.Ut); put(SH.LT, ...F.Lt);
   put(SH.SKY, F.skyC[0], F.skyC[1], F.skyC[2], F.skyA);
   put(SH.SKY2, F.skyK, F.atmo, F.beta, F.sheetK);
-  put(SH.FLG, flags, F.wOrb, 0, F.mt);
+  put(SH.FLG, flags, F.wOrb, 0, 0);
   put(SH.LIMB, ...(F.limb || [0, 0, 0]), 0); put(SH.RIM, ...(F.rimC || [0, 0, 0]), 0);
-  put(SH.CCOL, F.CC[0], F.CC[1], F.CC[2], F.mt);
+  put(SH.CCOL, F.CC[0], F.CC[1], F.CC[2], flashClock(F.mt)); // (the cloud lightning's clock: card-time.js)
   const [a, b, c, d, e, g, h, i, j, k, l, m, n1, n2, n3, n4] = cloud3dSlots(F.body, F.H, steps, F.tex, F.cloudOff || 0);
   put(SH.CLV, a, b, c, d); put(SH.CLV2, e, g, h, i); put(SH.CLV3, j, k, l, m); put(SH.CLV4, n1, n2, n3, n4);
   return out;

@@ -406,10 +406,10 @@ float fade2G(float x, float y, float t) {
 }
 // sea-draw.js foam(): whitecaps (the grids' foam), the wind's streaks and the gale's spume; xp, yp the plane's own meters
 float foamG(vec2 xy, float foot, float foot0, float fw, float shoreF, float surfV) {
-  float mt = uS[SH_CCOL].w, foam = shoreF;
+  float foam = shoreF;
   if (fw > 0.01) {
     float far = smv((foot - 1.5) / 6.0), v = fw * far;
-    if (far < 1.0) { float lace = fade2G(xy.x * 0.9 + 91.0, xy.y * 0.9 + 13.0, mt * 0.25); v += smv((fw * (0.6 + 0.8 * lace) - 0.42) / max(0.05, min(0.5, foot * 0.2))) * (1.0 - far); }
+    if (far < 1.0) { float lace = fade2G(xy.x * 0.9 + 91.0, xy.y * 0.9 + 13.0, uS[SH_TIME].x); v += smv((fw * (0.6 + 0.8 * lace) - 0.42) / max(0.05, min(0.5, foot * 0.2))) * (1.0 - far); }
     foam = max(foam, v);
   }
   foam = max(foam, surfV);
@@ -422,14 +422,14 @@ float foamG(vec2 xy, float foot, float foot0, float fw, float shoreF, float surf
     wd = normalize(mix(wd, STORM_DIR, gStorm));
   }
   if (streak > 0.0) {
-    float across = -wd.y * xy.x + wd.x * xy.y, alongW = wd.x * xy.x + wd.y * xy.y - w.z;
+    float across = -wd.y * xy.x + wd.x * xy.y, alongW = wd.x * xy.x + wd.y * xy.y; // (the drift along the wind is taken off the noise's cells below: TIME2)
     float S1 = 14.0 + 1.5 * U, w1 = 0.7 + 0.04 * U, idx = floor(across / S1 + 0.5), dl = abs(across - idx * S1);
     float cover = max(0.0, min(dl + foot0 / 2.0, w1 / 2.0) - max(dl - foot0 / 2.0, -w1 / 2.0)) / max(foot0, 1e-3);
-    if (cover > 0.0) foam = max(foam, min(1.0, cover) * streak * 0.45 * smv((detailN(alongW * 0.035 + 149.0, idx * 0.37) - 0.55) / 0.2) * smv(1.5 - foot0 / 6.0));
+    if (cover > 0.0) foam = max(foam, min(1.0, cover) * streak * 0.45 * smv((detailN(alongW * 0.035 - uS[SH_TIME2].x + 149.0, idx * 0.37) - 0.55) / 0.2) * smv(1.5 - foot0 / 6.0));
     if (spumeK > 0.0) {
       float S2 = 5.5, w2w = 0.9, i2 = floor(across / S2 + 0.5 + 0.5), d2 = abs(across - (i2 - 0.5) * S2);
       float c2 = max(0.0, min(d2 + foot0 / 2.0, w2w / 2.0) - max(d2 - foot0 / 2.0, -w2w / 2.0)) / max(foot0, 1e-3);
-      if (c2 > 0.0) foam = max(foam, min(1.0, c2) * spumeK * smv((detailN(alongW * 0.012 + 211.0, i2 * 0.41 + 37.0) - 0.3) / 0.2));
+      if (c2 > 0.0) foam = max(foam, min(1.0, c2) * spumeK * smv((detailN(alongW * 0.012 - uS[SH_TIME2].y + 211.0, i2 * 0.41 + 37.0) - 0.3) / 0.2));
     }
   }
   return foam;
@@ -577,15 +577,16 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
     vec3 Wc = DEEP * mot;
     float bedK = 0.0;
     if (depthM <= 90.0) { vec4 wb = waterBody(depthM, cvw, csw, smv(0.35 + pat * 2.2)); Wc = wb.rgb * mot; bedK = wb.w; }
-    float mtw = uS[SH_CCOL].w, shoreF = 0.0, surfV = 0.0;
+    float shoreF = 0.0, surfV = 0.0;
+    vec4 clk = uS[SH_TIME]; // (the foam's clocks, reduced in float64: card-time.js)
     if (depthM < 2.6) {
-      float lace = fade2G(xy.x * 0.44 + 57.0, xy.y * 0.44, mtw * 0.12) + 0.2 * sin(depthM * 3.0 + h * 2.0 - mtw);
+      float lace = fade2G(xy.x * 0.44 + 57.0, xy.y * 0.44, clk.y) + 0.2 * sin(depthM * 3.0 + h * 2.0 - clk.w);
       shoreF = (1.0 - smv((depthM - 0.1) / 2.3)) * smv((lace - 0.3) / max(0.08, min(0.4, foot * 0.4)));
     }
     vec2 cg;
     if (coastAt(xy, cg)) {
       float sf = coastTex(0, cg).g;
-      if (sf > 0.0) surfV = sf * smv(0.35 + h / uS[SH_FLG].z) * smv((fade2G(xy.x * 0.3 + 7.0, xy.y * 0.3 + 101.0, mtw * 0.2) + sf - 0.55) / max(0.2, min(0.5, foot * 0.2)));
+      if (sf > 0.0) surfV = sf * smv(0.35 + h / uS[SH_FLG].z) * smv((fade2G(xy.x * 0.3 + 7.0, xy.y * 0.3 + 101.0, clk.z) + sf - 0.55) / max(0.2, min(0.5, foot * 0.2)));
     }
     float F0;
     vec3 c = seaLightN(Wc, bedK, n, u, v, L, sig2, uS[SH_SKY].xyz, uS[SH_SKY].w, lit, wcap, F0);
@@ -849,7 +850,7 @@ void main() {
 export const SEA_FS_STORM = `${COMMON}${INIT}
 uniform int uMode;
 const float TW_BASE = ${f(STORM_SHAPE.base)}, TW_TOP = ${f(STORM_SHAPE.top)}, TW_AX = ${f(STORM_SHAPE.ax)}, TW_AY = ${f(STORM_SHAPE.ay)};
-const float RAIN_CELL = ${f(STORM_LOOK.rainCell)}, RAIN_TOP = ${f(STORM_LOOK.rainTop)}, RAIN_SLANT = ${f(STORM_LOOK.drift)}, RAIN_WIND = ${f(STORM_LOOK.windDrift)};
+const float RAIN_CELL = ${f(STORM_LOOK.rainCell)}, RAIN_TOP = ${f(STORM_LOOK.rainTop)}, RAIN_SLANT = ${f(STORM_LOOK.drift)};
 float twTop(vec2 p) { return TW_BASE + (TW_TOP - TW_BASE) * (0.55 + 0.45 * stormAt(p.x * 1.25, p.y * 1.25)) * (0.82 + 0.36 * detailN(p.x / 3100.0 + 17.9, p.y / 3100.0 + 61.3)); }
 // whether a track point (the storm's frame, height z) is inside a tower: its cloud there (0 outside)
 float twInside(vec2 p, float z) {
@@ -857,9 +858,10 @@ float twInside(vec2 p, float z) {
   return c > 0.04 && z > TW_BASE * 0.8 && z < twTop(p) ? c : 0.0;
 }
 // the rain's shafts at a point under the base: curtains a few hundred meters wide that lean downwind and drift (0..1)
-float rainAt(vec2 p, float z, float mt) {
-  vec2 q = (p + STORM_DIR * (z * RAIN_SLANT - mt * RAIN_WIND)) / RAIN_CELL;
-  float n = 0.62 * detailN(q.x + 71.0, q.y + 9.0) + 0.38 * detailN(q.x * 3.1 + 5.0, q.y * 3.1 + 40.0);
+float rainAt(vec2 p, float z) {
+  vec2 q = (p + STORM_DIR * (z * RAIN_SLANT)) / RAIN_CELL;
+  vec4 d = uS[SH_RAIN]; // (the curtains' drift downwind in noise cells, one for each octave: card-time.js rainOffsets)
+  float n = 0.62 * detailN(q.x + d.x + 71.0, q.y + d.y + 9.0) + 0.38 * detailN(q.x * 3.1 + d.z + 5.0, q.y * 3.1 + d.w + 40.0);
   return smv((n - 0.5) / 0.28);
 }
 // the bolt's lateral jag at a height (m): two octaves of the stroke's own noise
@@ -872,7 +874,7 @@ void main() {
   vec3 v0 = uS[SH_CF].xyz + uS[SH_CR].xyz * dx + uS[SH_CU].xyz * dy;
   float vh = length(v0.xy);
   if (vh < 1e-6) discard;
-  float H = uS[SH_EYE].x, Rm = uS[SH_EYE].y, curve = uS[SH_EYE].z, mt = uS[SH_CCOL].w;
+  float H = uS[SH_EYE].x, Rm = uS[SH_EYE].y, curve = uS[SH_EYE].z;
   vec4 S0 = uS[SH_STORM], S1 = uS[SH_STORM2], S2 = uS[SH_STORM3];
   // the surface: what the frame holds here, or the mean sea the ray meets
   float tS = 1e9, zb = zDecode(texelFetch(uBaseZ, P, 0));
@@ -900,7 +902,7 @@ void main() {
       if (uMode == 0 && z > 0.0 && z < TW_BASE * RAIN_TOP) {
         float cv = stormAt(pw.x, pw.y);
         if (cv > 0.25) {
-          float ds = max(30.0, 0.075 * s), dn = rainAt(pw, z, mt) * smv((cv - 0.25) / 0.5) * (1.0 - 0.55 * z / (TW_BASE * RAIN_TOP));
+          float ds = max(30.0, 0.075 * s), dn = rainAt(pw, z) * smv((cv - 0.25) / 0.5) * (1.0 - 0.55 * z / (TW_BASE * RAIN_TOP));
           tau += 0.0014 * dn * ds;
           rainLit += dn * ds; rainS += dn * ds * s;
         }

@@ -12,6 +12,7 @@
 //
 // Float render targets are needed (EXT_color_buffer_float: the frame's 'float' mode, every desktop card); where there are none the frame
 // keeps the processor's effects, as before. Importable in Node: nothing runs on load.
+import { tickClock } from '../../flight/card-time.js';
 import { gpuDevice, gpuMade, onWarm, gpuFeatureOn } from './context.js';
 import { UPLOAD_UNIT, GpuFrame } from './frame.js';
 import { build, VS } from './compose-gl.js';
@@ -921,7 +922,7 @@ export class GpuPost {
     gl.viewport(0, 0, mw, mh);
     this.at('film');
     this.i2('uMid', mw, mh); this.f4('uP', ca, grain, vignette, 0); this.i2('uMode', filter === 'pixel' ? 0 : filter === 'smooth' ? 1 : 2, n);
-    this.f4('uNoise', Math.floor(t * 24), Math.floor(Math.random() * 192), Math.floor(Math.random() * 192), noise);
+    this.f4('uNoise', tickClock(t, 24, 4096), Math.floor(Math.random() * 192), Math.floor(Math.random() * 192), noise);
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindTexture(gl.TEXTURE_2D, null);

@@ -32,6 +32,7 @@ import { OH, OFLAG, OCEAN_FLOATS, stormOf } from './gpu-ocean.js';
 import { BLACKWATER, hasCoast, stormWeight } from './coast.js';
 import { stormBlock } from './gpu-storm.js';
 import { cloud3dSlots } from './gpu-cloud3d.js';
+import { FOAM_RATE, foamClock, washPhase, driftOffset, STREAK_SCALE, SPUME_SCALE, rainOffsets, flashClock } from './card-time.js';
 
 const TAU = Math.PI * 2;
 /** The mesh's numbers: the first grid's cell (m) and cells a side, the rings' count and cell grow by two; where the processor's near and far shading meet (a pixel's size on the water, m). */
@@ -42,7 +43,7 @@ export const DEEP_M = 120;
 export const MAX_TRAINS = 16, MAX_ANCHORS = 4;
 
 /** (BED, COAST_LAYERS, KO_N, KO_DEEP below.) The block's layout (vec4 indexes), the card's `uS`. The shader's #defines are made from this (SH_NAME), so none can drift. */
-const L = ['VIEW', 'EYE', 'CF', 'CR', 'CU', 'L', 'ET', 'NT', 'UT', 'LT', 'PL0', 'PL1', 'DF', 'INV', 'WIND', 'WIND2', 'SKY', 'SKY2', 'FLG', 'LIMB', 'RIM', 'CCOL', 'GRID', 'GRID2', 'STORM', 'STORM2', 'STORM3', 'CLV', 'CLV2', 'CLV3', 'CLV4'];
+const L = ['VIEW', 'EYE', 'CF', 'CR', 'CU', 'L', 'ET', 'NT', 'UT', 'LT', 'PL0', 'PL1', 'DF', 'INV', 'WIND', 'WIND2', 'SKY', 'SKY2', 'FLG', 'LIMB', 'RIM', 'CCOL', 'GRID', 'GRID2', 'STORM', 'STORM2', 'STORM3', 'CLV', 'CLV2', 'CLV3', 'CLV4', 'TIME', 'TIME2', 'RAIN'];
 export const SH = {};
 L.forEach((n, i) => { SH[n] = i; });
 SH.LAMPS = L.length; // the lamps: two vec4 each (p, range; d, k)
@@ -305,13 +306,17 @@ export function packSea(F, P, view, out = new Float32Array(SEA_FLOATS)) {
   put(SH.DF, F.dfu[0], F.dfu[1], F.dfv[0], F.dfv[1]);
   const det = J[0] * J[3] - J[1] * J[2];
   put(SH.INV, J[3] / det, -J[1] / det, -J[2] / det, J[0] / det);
-  put(SH.WIND, F.windE, F.windN, F.drift, F.streak);
+  put(SH.WIND, F.windE, F.windN, 0, F.streak);
+  // (the clocks, each reduced in float64 to what its effect repeats in: card-time.js; the mission time itself is far past what a float32 holds)
+  put(SH.TIME, foamClock(F.mt, FOAM_RATE.lace), foamClock(F.mt, FOAM_RATE.wash), foamClock(F.mt, FOAM_RATE.surf), washPhase(F.mt));
+  put(SH.TIME2, driftOffset(F.drift, STREAK_SCALE), driftOffset(F.drift, SPUME_SCALE));
+  put(SH.RAIN, ...rainOffsets(F.mt));
   put(SH.WIND2, F.spume, F.U, F.wc, F.sig2CM);
   put(SH.SKY, F.skyC[0], F.skyC[1], F.skyC[2], F.skyA);
   put(SH.SKY2, F.skyK, F.atmo, F.beta, F.sheetK);
-  put(SH.FLG, flags, F.wOrb, waveAmax(A0, anchors.find((a) => a.A === A0 && !a.storm).O, F.mt, anchors.find((a) => a.storm) || null, P.windAt || null), F.mt);
+  put(SH.FLG, flags, F.wOrb, waveAmax(A0, anchors.find((a) => a.A === A0 && !a.storm).O, F.mt, anchors.find((a) => a.storm) || null, P.windAt || null), 0);
   put(SH.LIMB, ...(F.limb || [0, 0, 0]), 0); put(SH.RIM, ...(F.rimC || [0, 0, 0]), 0);
-  put(SH.CCOL, F.CC[0], F.CC[1], F.CC[2], F.mt);
+  put(SH.CCOL, F.CC[0], F.CC[1], F.CC[2], flashClock(F.mt));
   { const c3 = cloud3dSlots(F.body, F.H, P.c3steps || 0, F.tex, F.cloudOff ?? (F.X && F.X.off) ?? 0); put(SH.CLV4, c3[12], c3[13], c3[14], c3[15]); put(SH.CLV, c3[0], c3[1], c3[2], c3[3]); put(SH.CLV2, c3[4], c3[5], c3[6], c3[7]); put(SH.CLV3, c3[8], c3[9], c3[10], c3[11]); } // (the cloud volume's: gpu-cloud3d.js; no steps, the sheet alone)
   put(SH.GRID, 0, 0, plan.cell, plan.G);
   for (let l = 0; l < plan.levels; l++) {

@@ -7,6 +7,7 @@
 // building's seed, the face and the cell, against the star's height over the horizon: they come on at dusk, a share stays on late), the roof's trims, the corner lines and crowns,
 // the stacks' bands. No texture a building. The signs read one atlas (signs.js: a slot a text, a mask the neon colors), the alien scripts' signs show their plain reading
 // when the player has the translator (hand.translate). Far away the windows' pattern fades to its average (fwidth), so there is no shimmer at 320 x 180.
+import { signClock } from './card-time.js';
 import { gpuDevice, gpuMade, gpuFailed, gpuOk } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { NEAR } from '../walk/raster.js';
@@ -255,7 +256,7 @@ export class GpuCity {
     gl.useProgram(this.prog);
     gl.uniform4f(u.uView, R.w, R.h, R.focal, NEAR);
     gl.uniform3fv(u.uOrg, hand.org); gl.uniform3fv(u.uF, hand.F); gl.uniform3fv(u.uR, hand.R); gl.uniform3fv(u.uN, hand.N);
-    gl.uniform1f(u.uRm, hand.Rm); gl.uniform3fv(u.uSunS, hand.sunS); gl.uniform1f(u.uSunEl, hand.sunEl); gl.uniform1f(u.uTime, hand.time || 0); gl.uniform1f(u.uTrans, hand.translate ? 1 : 0);
+    gl.uniform1f(u.uRm, hand.Rm); gl.uniform3fv(u.uSunS, hand.sunS); gl.uniform1f(u.uSunEl, hand.sunEl); gl.uniform1f(u.uTime, signClock(hand.time || 0)); gl.uniform1f(u.uTrans, hand.translate ? 1 : 0);
     gl.uniform3fv(u.uLit, hand.pal.lit.flat()); gl.uniform3fv(u.uNeon, hand.pal.neon.flat()); gl.uniform3fv(u.uWall, hand.pal.wall.flat());
     gl.uniform4fv(u.uOcc, OCCUPANCY); gl.uniform3f(u.uCity, plan.center[0], plan.center[1], plan.radius);
     gl.uniform2f(u.uAtlas, this.atlasSize[0], this.atlasSize[1]); gl.uniform4f(u.uSlot, SLOT_W, SLOT_H, PER_ROW, 0); wxBind(gl, u, hand);

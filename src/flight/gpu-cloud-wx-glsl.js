@@ -4,6 +4,7 @@
 //   wxFine   the covers that need the pixel's footprint (the map's cover with its detail, the cumulus cells, the storm, the cumulonimbus cells);
 //   wxDens   the density of all ten at a point: (extinction 1/m, the share of it that is dark (rain-bearing), ice, rain).
 // The slots: CLV3 = (layers 1 / 0, meters per height code of the map's alpha, the world's ice 0..1, thick air 0 / 1). The map's alpha (gpu-ocean.js packOceanAux) is the terrain's height.
+import { FLASH_WRAP } from './card-time.js';
 import { WX, tropopauseOf } from './weather.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
@@ -413,10 +414,11 @@ vec4 wxDens(vec3 pm, vec3 tm, float h, in Wx w, in WxF q, int oct) {
   return vec4(rho, dark, ice, rain);
 }
 
-// lightning inside a tower: each cumulonimbus cell flashes now and then (a stroke and a second one a moment later), lighting the cloud from inside; t the scene's clock (s). 0..1
+// lightning inside a tower: each cumulonimbus cell flashes now and then (a stroke and a second one a moment later), lighting the cloud from inside; t the flash's clock (s within
+// FLASH_WRAP, card-time.js: each cell's period is taken to a whole number of flashes in it, so the clock's wrap has no seam). 0..1
 float wxFlash(in WxF q, in Wx w, float g, float t) {
   if (w.cCb < 0.3 || q.cb < 0.45) return 0.0;
-  float P = 5.0 + 9.0 * fract(q.cbid * 7.31), u = mod(t + P * fract(q.cbid * 13.7), P);
+  float P = ${f(FLASH_WRAP)} / floor(${f(FLASH_WRAP)} / (5.0 + 9.0 * fract(q.cbid * 7.31)) + 0.5), u = mod(t + P * fract(q.cbid * 13.7), P);
   float f = exp(-max(u, 0.0) * 11.0) + 0.7 * exp(-abs(u - 0.2) * 16.0) * step(0.15, u);
   float gb = w.lcl * 0.9 + 250.0, x = (g - gb) / max(w.tropo - w.zt - gb, 1000.0);
   float r = f * smoothstep(0.04, 0.25, x) * (1.0 - smoothstep(0.5, 0.85, x)) * q.cb;

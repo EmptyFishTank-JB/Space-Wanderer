@@ -11,6 +11,7 @@
 //     processor from the painting's own field, a few hundred points, no readback), interpolated between by the shader as the processor does;
 //   the noise table (haze.js NT: 32 x 32 x 32 bytes).
 // Nothing here knows the picture's size or a fixed focal length: rays are laid out from the camera's axes and the focal length in pixels, so a second eye is another call.
+import { airPhase } from './card-time.js';
 import { airTables, AIR_NOISE, AIR_NP, airLitK, AIR_DH } from './haze.js';
 import { DARK_KM } from './atmosphere.js';
 
@@ -41,8 +42,8 @@ export function packFrame(A, Fm, view, fade, out = new Float32Array(FRAME_FLOATS
   put('HZM', B.haze.mid, B.haze.up, Fm.R, Fm.dist);
   put('NZ', S.iLow, S.iMid, S.cLow, S.cMid);
   put('FT', S.foot, S.rollA, S.rollK, S.flash);
-  put('DR', S.age, S.ageB, S.wNow, S.tw);
-  put('DR2', S.boil, Fm.hk, 0, 0);
+  put('DR', S.age, S.ageB, S.wNow, airPhase(S.tw));
+  put('DR2', airPhase(S.boil), Fm.hk, 0, 0);
   put('OA', S.oA0, S.oA1, S.oA2); put('OB', S.oB0, S.oB1, S.oB2);
   put('EYE', ...Fm.OB); put('LB', ...Fm.Lb);
   put('CH', Fm.hR, Fm.hG, Fm.hB); put('CT', ...Fm.tr); put('CE', S.eR, S.eG, S.eB); put('CG', S.gcR, S.gcG, S.gcB);
