@@ -12,6 +12,7 @@
 //   - lightning: a schedule of strokes (below) that lights the towers from inside, flashes the sea and draws the bolt, a jagged column from the base down to the water.
 // None of it has a picture size in it: the pass reads the eye's rays, so a headset's two views are two calls.
 import { BLACKWATER } from './coast.js';
+import { boltStroke } from './card-time.js';
 
 /** The storm's look in numbers: how often it strikes, how long a stroke lasts, how far a bolt is from the eye, the rain's curtains. */
 export const STORM_LOOK = {
@@ -92,7 +93,7 @@ export function stormWind(U0, w, B = BLACKWATER) {
  * The block's storm numbers for a frame (F: SeaPass.setup's numbers). Null where the storm is not in sight (F.stormXY unset). Otherwise
  *   STORM   [x, y, ce.x, ce.y]   Blackwater's middle on the eye's plane (m east and north of the point under the eye), the coast's east in the eye's frame
  *   STORM2  [cn.x, cn.y, flash k, rain 0..1]  the coast's north in the eye's frame; the flash now; how much of the rain is on (the rain's own share: 1)
- *   STORM3  [bolt x, bolt y, stroke n, stroke strength]  where the bolt falls on the eye's plane (m from the point under the eye), which stroke
+ *   STORM3  [bolt x, bolt y, stroke n within BOLT_WRAP, stroke strength]  where the bolt falls on the eye's plane (m from the point under the eye), which stroke
  * eyeC: the eye's place on the coast's plane (F.XY0 where the eye's anchor is the coast's).
  */
 export function stormBlock(F, eyeC) {
@@ -102,7 +103,7 @@ export function stormBlock(F, eyeC) {
   return {
     storm: [S.x, S.y, S.ce[0], S.ce[1]],
     storm2: [S.cn[0], S.cn[1], Lg.k, 1],
-    storm3: [S.x + dx * S.ce[0] + dy * S.cn[0], S.y + dx * S.ce[1] + dy * S.cn[1], Lg.n, Lg.strength],
+    storm3: [S.x + dx * S.ce[0] + dy * S.cn[0], S.y + dx * S.ce[1] + dy * S.cn[1], boltStroke(Lg.n), Lg.strength],
     lightning: Lg,
   };
 }

@@ -5,7 +5,7 @@
 import { gpuDevice, gpuMade, gpuFailed, gpuOk } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { NEAR } from '../walk/raster.js';
-import { LIGHTS_VS, LIGHTS_FS, LIGHTS_MAX, SMOKE_VS, SMOKE_FS, SMOKE_N } from './gpu-lights-glsl.js';
+import { LIGHTS_VS, LIGHTS_FS, LIGHTS_MAX, SMOKE_VS, SMOKE_FS, SMOKE_N, SMOKE_LIFE } from './gpu-lights-glsl.js';
 import { FLAG } from '../city/gen.js';
 import { glError } from '../render/gpu/gl-check.js';
 
@@ -105,7 +105,7 @@ export class GpuLights {
     gl.useProgram(this.sprog);
     gl.uniform4f(u.uView, R.w, R.h, R.focal, NEAR);
     gl.uniform3fv(u.uOrg, hand.org); gl.uniform3fv(u.uF, hand.F); gl.uniform3fv(u.uR, hand.R); gl.uniform3fv(u.uN, hand.N);
-    gl.uniform4f(u.uWind, S.wind[0], S.wind[1], hand.time || 0, hand.Rm);
+    gl.uniform4f(u.uWind, S.wind[0], S.wind[1], (hand.time || 0) % SMOKE_LIFE, hand.Rm); // (the puffs' ages are fract(clock / SMOKE_LIFE): the wrap has no seam)
     // (the star in the camera's frame: right, up, ahead: its direction in the port's frame dotted with the camera's axes)
     const s = hand.sunS, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     gl.uniform3f(u.uSunDir, dot(s, sc.r), dot(s, sc.u), dot(s, sc.f)); // (the star in the camera's frame: right, up, ahead)
