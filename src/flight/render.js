@@ -1924,7 +1924,7 @@ export class SpaceRenderer {
     const layers = [['boulder', 40, 700, 0.32 * stony], ['stone', 7, 70, 0.45 * stony]];
     if (life) layers.push(['plant', 7, 170, 0.6], ['herd', 110, 520, 0.22]);
     const rockGrain = grainRock(type);
-    const v2 = versionOf(body) === TERRAIN_V2;
+    const v2 = versionOf(body) >= TERRAIN_V2;
     const bodyKey = `${(this.o && this.o.scene && this.o.scene.sys.id) || ''}:${body.id}${v2 ? ':v2' : ''}`;
     if (!this.detailCache || this.detailCache.body !== bodyKey) this.detailCache = { body: bodyKey, cells: new Map(), wins: [], scatter: {} };
     const cache = this.detailCache.cells, seed = body.seed || 1;

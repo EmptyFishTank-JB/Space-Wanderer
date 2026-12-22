@@ -236,7 +236,8 @@ function sampleFace(P, f, x, y, z, out) {
   }
   return Math.max(Math.abs(u), Math.abs(v));
 }
-const G2 = new Float64Array(CH), SEAM = 0.075; // (the blend zone: a face's own grid gives way to its neighbor's over the last 0.075 of u, v, so the two grids' small differences don't show as a step at the edge)
+export const BLEND = () => ({ seam: SEAM, pad: PAD, n: N });
+const G2 = new Float64Array(CH), SEAM = 0.075; // (no more than (2 PAD - 3) / N = 5/64: past that the bicubic reads off the padded grid; a test holds it) // (the blend zone: a face's own grid gives way to its neighbor's over the last 0.075 of u, v, so the two grids' small differences don't show as a step at the edge)
 const faceIdx = (x, y, z) => { const ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z); return ax >= ay && ax >= az ? (x > 0 ? 0 : 1) : ay >= az ? (y > 0 ? 2 : 3) : (z > 0 ? 4 : 5); };
 /** The cube map's four fields, bicubic, at a unit direction (into G), the two grids cross-faded near a face's edge. */
 function sample(P, x, y, z) {
@@ -251,7 +252,7 @@ function sample(P, x, y, z) {
 }
 
 /** The shape of the ground from the fields in G at (x, y, z) (without rivers): the plates' fields, the folded ridges along a range, plateaus, basins and eroded belts inland, the shelves and slopes of the sea floor, the lowlands smooth and the mountains rough. */
-function shape(P, x, y, z, fine) {
+function shape(P, x, y, z, fine, open) { // (open: terrain version 3's broad shape, with no soft limit at the top: nothing is clipped)
   const s = P.seed, m = Math.max(0, Math.min(1, G[3])), d = G[2];
   let h = G[0] + G[1] - P.shift;
   h += (fbm3(x * 2.6 + 11, y * 2.6 + 7, z * 2.6, s + 1, 3) - 0.5) * P.k1 + (fbm3(x * 9 + 4, y * 9, z * 9 - 3, s + 2, 3) - 0.5) * P.k2;
@@ -268,11 +269,12 @@ function shape(P, x, y, z, fine) {
     h += m * (0.3 * rr * rr + 0.16 * st * st * (0.4 + rr) - 0.06);
   }
   if (h > 0.3) h = 0.3 + (h - 0.3) * 0.6; // (the high ground eased: ranges stand out of a lower, wider country, and the tallest peaks are few)
-  if (P.riv) h = carve(P, x, y, z, h, fine && P.rivK !== undefined ? P.rivK : 1); // (the ground's own heights fade the carving in while a world's drainage lands in slices; the map's never do)
+  if (P.riv) h = carve(P, x, y, z, h, (fine || open) && P.rivK !== undefined ? P.rivK : 1); // (the ground's own heights fade the carving in while a world's drainage lands in slices; the map's never do)
   if (fine) {
     const mid = fbm3(x * 40, y * 40, z * 40, s + 5, 3) - 0.5, ridge = 0.5 - Math.abs(fbm3(x * 300, y * 300, z * 300, s + 7, 3) - 0.5) * 2, hill = fbm3(x * 2500, y * 2500, z * 2500, s + 9, 2) - 0.5;
     h += rough * (mid * 0.3 + ridge * 0.24 * (0.5 + Math.max(0, mid) * 3) + hill * 0.08);
   }
+  if (open) { OPEN.rough = rough; OPEN.mount = m; return h; }
   const a = Math.abs(h); return a > 0.7 ? Math.sign(h) * (0.7 + 0.3 * Math.tanh((a - 0.7) / 0.3)) : h; // (the highest peaks and deepest trenches soften toward 1: relief stays within its bounds)
 }
 /**
@@ -284,6 +286,38 @@ export function terrainUnit(P, n, fine = true) {
   if (P.living && P.riv === undefined) buildRivers(P);
   sample(P, n[0], n[1], n[2]);
   return shape(P, n[0], n[1], n[2], fine);
+}
+
+/**
+ * The cube map's fields for terrain version 3 (into G): every face whose grid reaches the direction, weighted by how near its axis is to being the largest; continuous everywhere. (sample() above
+ * blends one neighbor only, chosen by which is nearer, so it steps along the corners' diagonals: versions 1 and 2 keep it, bit for bit.)
+ */
+function sample3(P, x, y, z) {
+  const v = [x, y, z], M = Math.max(Math.abs(x), Math.abs(y), Math.abs(z));
+  let tot = 0;
+  G3.fill(0);
+  for (let k = 0; k < 3; k++) {
+    const w = smooth(1 - SEAM, 1, (Math.atan(Math.abs(v[k]) / M) * 4) / Math.PI);
+    if (!(w > 0)) continue;
+    sampleFace(P, k * 2 + (v[k] > 0 ? 0 : 1), x, y, z, G2);
+    for (let c = 0; c < CH; c++) G3[c] += G2[c] * w;
+    tot += w;
+  }
+  for (let c = 0; c < CH; c++) G[c] = G3[c] / tot;
+}
+const G3 = new Float64Array(CH);
+const OPEN = { h: 0, rough: 0, mount: 0, river: 0 };
+/**
+ * Terrain version 3's broad ground (units of the world's relief): shape() up to the fine octaves, with no soft limit at the top, the rivers carved; with the roughness, the plates' mountain field and how much of a
+ * river's valley or a lake's basin is here. One object, overwritten by the next call.
+ */
+export function terrainBase3(P, n) {
+  if (P.living && P.riv === undefined) buildRivers(P);
+  sample3(P, n[0], n[1], n[2]);
+  OPEN.h = shape(P, n[0], n[1], n[2], false, true);
+  OPEN.river = 0;
+  if (P.riv) { rasterAt(P.riv.vl, 2, n[0], n[1], n[2], RV); OPEN.river = Math.max(RV[0], RV[1]); }
+  return OPEN;
 }
 
 // ---- drainage: rivers and lakes on a coarse map, worked out once per living world (lazily, on the first height asked for) ----

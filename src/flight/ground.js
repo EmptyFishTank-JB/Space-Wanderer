@@ -57,10 +57,10 @@ export function* groundGridsGen(body, nb, altKm, warm = true) {
     if (step * CELLS / 2 > 0.9) break; // the grid would wrap too far round the cube
     const mu = Math.round(F.u / (2 * step)), mv = Math.round(F.v / (2 * step)), cu = mu * 2 * step, cv = mv * 2 * step;
     // (a body by its system too: p0 is a world's local name, the same in every system; and by its level ground's sites)
-    const key = `${body.texSeed ?? ''}:${body.id}:${(body.flats || []).length}:${F.i}${F.s}:${g}:${cu.toFixed(9)}:${cv.toFixed(9)}`;
+    const key = `${body.texSeed ?? ''}:${body.id}:${body.terrainVersion || 1}:${(body.flats || []).length}:${F.i}${F.s}:${g}:${cu.toFixed(9)}:${cv.toFixed(9)}`;
     let grid = cache.get(key);
     if (!grid) {
-      grid = yield* buildGen(body, F, cu, cv, step, L, mu, mv, `${body.texSeed ?? ''}:${body.id}:${(body.flats || []).length}:${F.i}${F.s}:${g}`);
+      grid = yield* buildGen(body, F, cu, cv, step, L, mu, mv, `${body.texSeed ?? ''}:${body.id}:${body.terrainVersion || 1}:${(body.flats || []).length}:${F.i}${F.s}:${g}`);
       cache.set(key, grid);
       if (cache.size > 160) cache.delete(cache.keys().next().value);
     }

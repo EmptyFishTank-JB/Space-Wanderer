@@ -29,11 +29,13 @@ import { airAt, airDrag, overPressure, PA_PER_BAR, DEEP_KM } from './atmosphere.
 import { aerostatsOf, aerostatNear, kindOf } from './aerostat.js';
 import { deckAt, padRoom, oceanSolidAt, localOf, SOLID_REACH } from './oceanstation.js';
 import { surfaceAt } from './sea.js';
-import { frontAngleFor, beetleWheelRadius } from './beetle-suspension.js';
-import { inWorld } from './beetle-scale.js';
+import { frontAngleFor, beetleWheelRadius, beetleStance } from './beetle-suspension.js';
+import { inWorld, BEETLE_SCALE } from './beetle-scale.js';
 import { roverWalkStep } from './roverwalk.js';
 import { padState, stationPad, DOCK_TOL, deg } from './padview.js';
-import { hasRocks, rockMeters, rockBlock, rockGlance, rockRide } from './rockdrive.js';
+import { hasRocks, rockMeters, rockBlock, rockGlance, rockRide, ROCK } from './rockdrive.js';
+import { versionOf, TERRAIN_V3 } from './terrain-version.js';
+import { groundNormal } from './terrain-sample.js';
 import { newRide, rideStep, tiltFrame, WHEELS } from './beetle-ride.js';
 import { hash, strHash } from '../render/gfx.js';
 import { padKey, padLoadOf, padTime, busyPads, occupied, queueStatus, waitersAhead, HOLD_S, CLEAR_S } from './padboard.js';
@@ -1347,6 +1349,14 @@ export const roverSysK = (pips) => 0.5 + 0.125 * (pips || [4, 4, 4])[0];
 const AIR_RATE = 1.1, LAND_TILT = 22;
 /** The steepest slope the rover's wheels will climb (deg). */
 export const SLOPE_MAX = 34;
+/**
+ * Terrain version 3 has cliffs. Ground falling away steeper than FALL_SLOPE (deg) under a rover or your boots is left: you fall (nothing stops you driving off). Ground standing up ahead of the
+ * Beetle steeper than WALL_SLOPE (deg), higher than its belly clears, is a wall: it stops there.
+ */
+export const FALL_SLOPE = 48, WALL_SLOPE = 62;
+const cliffs = (body) => versionOf(body) === TERRAIN_V3;
+/** A wheel hangs (or is pushed up) no further than this from the hull's own ground (m), at (x, y) m from its middle. */
+const droop = (h, x, y) => Math.max(-(1.2 * Math.hypot(x, y) + 0.4), Math.min(1.2 * Math.hypot(x, y) + 0.4, h));
 function drive(scene, c, input, dt) {
   const body = scene.byId[c.fr.id];
   if (!body) return;
@@ -1362,7 +1372,7 @@ function drive(scene, c, input, dt) {
     c.hop = (c.hop || 0) + c.vh * dt;
     if (c.hop <= 0) {
       // down: how far off level it came down (its up against the world's), as hard as coming down fast
-      const tilt = Math.acos(Math.max(-1, Math.min(1, v3.dot(c.u, n0)))) * 180 / Math.PI;
+      const tilt = Math.acos(Math.max(-1, Math.min(1, v3.dot(c.u, cliffs(body) ? groundNormal(body, n0, 2) : n0)))) * 180 / Math.PI; // (version 3: off the ground it comes down on, however steep)
       if (tilt > LAND_TILT) { c.shake = Math.min(1, 0.4 + (tilt - LAND_TILT) * 0.02); c.speedRover *= 0.4; say(c, `Came down ${Math.round(tilt)}° off level: level it before touchdown`, 2.5); }
       else if (-c.vh > LAND_HARD) { c.shake = Math.min(1, (-c.vh - LAND_HARD) * 0.12 + 0.3); say(c, `Hard landing: ${(-c.vh).toFixed(0)} m/s`, 2); }
       const vin = -c.vh;
@@ -1410,6 +1420,18 @@ function drive(scene, c, input, dt) {
       }
     }
   }
+  // (terrain version 3: a wall of rock in the way stops it; ground falling away is left, and it falls)
+  if (cliffs(body)) {
+    const step = Math.abs(c.speedRover) * dt * 1000; // (m)
+    if (c.speedRover && wallAhead(body, c, fwd, Math.sign(c.speedRover), step)) {
+      const into = Math.abs(c.speedRover) * 1000;
+      c.p = was; c.speedRover *= -ROCK.bounce;
+      if (into > 1) { c.impact = Math.max(c.impact || 0, into); c.shake = Math.max(c.shake || 0, Math.min(1, 0.2 + into * 0.04)); say(c, 'Collision: a wall of rock', 1.8); }
+    }
+    const fell = (relief(body, n0) - relief(body, v3.norm(c.p))) * 1000, moved = v3.len(v3.sub(c.p, was)) * 1000; // (m the ground under it dropped this step)
+    if ((c.hop || 0) > 0) c.hop = Math.max(1e-4, c.hop + fell); // (in the air its height is its own: it does not follow the ground up or down)
+    else if (fell > moved * Math.tan(FALL_SLOPE * Math.PI / 180) + 0.02) { c.hop = fell; c.vh = 0; }
+  }
   c.v = v3.add(v3.mul(fwd, c.speedRover), v3.mul(n0, (c.vh || 0) / 1000)); // (and up or down, on its thrusters)
   // the sea: the rover stops at the water's edge
   if (wetAt(body, v3.norm(c.p)) && !wetAt(body, n0)) { c.p = was; c.v = [0, 0, 0]; c.speedRover = 0; say(c, 'The rover stops at the water\'s edge', 2); }
@@ -1423,7 +1445,7 @@ function drive(scene, c, input, dt) {
   // the body on its six wheels (beetle-ride.js): the ground under each tire, the relief and the rocks on it, the plane through them, the springs toward it
   const o = ortho(fwd, n), h = hand(o), flat = o.f, side = v3.mul(v3.norm(v3.cross(n, flat)), h); // (the level frame at the rover: ahead, and to starboard)
   const base = relief(body, n);
-  const heights = WHEELS.map((w, i) => (relief(body, v3.norm(v3.add(v3.mul(n, body.R), v3.mul(v3.add(v3.mul(flat, w.x), v3.mul(side, w.y)), 0.001)))) - base) * 1000 + (P ? P.e[i] : 0));
+  const heights = WHEELS.map((w, i) => { const h = (relief(body, v3.norm(v3.add(v3.mul(n, body.R), v3.mul(v3.add(v3.mul(flat, w.x), v3.mul(side, w.y)), 0.001)))) - base) * 1000; return (cliffs(body) ? droop(h, w.x, w.y) : h) + (P ? P.e[i] : 0); });
   const up = c.hop > 0, R = c.ride || (c.ride = newRide());
   rideStep(R, {
     h: heights, base: base * 1000, dt, speed: c.speedRover * 1000, yawRate: c.yawRate || 0, air: up, hop: c.hop || 0, rockG: P ? P.G : 0, sink: c.touchV || 0,
@@ -1445,6 +1467,18 @@ function drive(scene, c, input, dt) {
   const t = tiltFrame(o, R.pitch, R.roll, h);
   c.f = t.f; c.r = t.r; c.u = t.u;
   square(c);
+}
+
+/** Whether a wall stands in the Beetle's way (terrain version 3): the ground at its leading edge (and a step on) higher than its belly clears and steeper than WALL_SLOPE, under either track or the middle. */
+function wallAhead(body, c, fwd, sgn, step) {
+  const lead = (sgn > 0 ? beetleStance.axles[2] : -beetleStance.axles[0]) * BEETLE_SCALE + ROCK.wheel + step, d = ROCK.face;
+  const n = v3.norm(c.p), side = v3.norm(v3.cross(n, fwd)), here = relief(body, n);
+  for (const y of [-beetleStance.halfTrack * BEETLE_SCALE, 0, beetleStance.halfTrack * BEETLE_SCALE]) {
+    const at = (x) => relief(body, v3.norm(v3.add(v3.mul(n, body.R), v3.mul(v3.add(v3.mul(fwd, sgn * x), v3.mul(side, y)), 0.001))));
+    const top = at(lead);
+    if ((top - here) * 1000 > ROCK.clear + lead * Math.tan(SLOPE_MAX * Math.PI / 180) * 0.5 && (top - at(lead - d)) * 1000 > d * Math.tan(WALL_SLOPE * Math.PI / 180)) return true;
+  }
+  return false;
 }
 
 /**
@@ -1476,6 +1510,11 @@ function walkStep(scene, c, input, dt) {
   c.hz = Math.max(0, (c.hz || 0) + c.vz * dt);
   if (c.hz === 0) c.vz = Math.max(0, c.vz);
   const n = v3.norm(c.p);
+  if (cliffs(body)) { // (off an edge: you fall, at the world's own pull)
+    const fell = (relief(body, n0) - relief(body, n)) * 1000;
+    if (air) c.hz = Math.max(0, c.hz + fell);
+    else if (fell > v3.len(v3.sub(c.p, was)) * 1000 * Math.tan(FALL_SLOPE * Math.PI / 180) + 0.03) { c.hz = fell; c.vz = 0; }
+  }
   c.p = v3.mul(n, body.R + relief(body, n) + (c.hz || 0) / 1000);
   const o = ortho(v3.sub(fwd, v3.mul(n, v3.dot(fwd, n))), n); c.f = o.f; c.r = o.r; c.u = o.u;
   c.o2 = Math.max(0, (c.o2 ?? 1) - dt / O2_S);

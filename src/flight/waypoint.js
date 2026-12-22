@@ -71,7 +71,7 @@ export function groundKm(body, lat, lon) {
   // (kept: a mark's place is fixed, and the HUD asks its height every frame)
   let c = groundCache.get(body);
   if (!c) groundCache.set(body, (c = new Map()));
-  const key = `${lat},${lon}`;
+  const key = `${lat},${lon},${body.terrainVersion || 1}`;
   let v = c.get(key);
   if (v === undefined) { v = Math.max(0, relief(body, dirOf(body, lat, lon))); if (c.size > 256) c.clear(); c.set(key, v); }
   return v;

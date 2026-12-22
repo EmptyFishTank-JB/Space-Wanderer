@@ -31,9 +31,9 @@ export function frameOf(body, site) {
 /** A site's city plan (cached), or null where it has none. */
 export function cityOf(body, site) {
   if (!site || !site.city) return null;
-  let p = plans.get(site);
-  if (!p) { const F = frameOf(body, site); p = planCity(site.city, { pads: F.pads, ground: F.ground }); plans.set(site, p); }
-  return p;
+  let p = plans.get(site); // (kept by the ground's version too: it stands on relief())
+  if (!p || p.ground !== (body.terrainVersion || 1)) { const F = frameOf(body, site); p = { ground: body.terrainVersion || 1, plan: planCity(site.city, { pads: F.pads, ground: F.ground }) }; plans.set(site, p); }
+  return p.plan;
 }
 /** The local hour (0..24, 12 at the star's noon) at a site on its world now. */
 export const siteHour = (body, site) => hourOf(rotate(v3.norm(v3.mul(body.c, -1)), body.axis, -body.spin), site.nb, body.axis);
@@ -80,8 +80,8 @@ const lightSets = new WeakMap();
 /** A world's lights (lights.js lightsOf), made once: its ports from the scene's bases, the scatter of towns over its land. */
 export function worldLights(body, bases) {
   let L = lightSets.get(body);
-  if (!L) { L = lightsOf(body, (bases || []).filter((b) => b.bodyId === body.id), groundKindOf(body), { relief: (n) => relief(body, n) }); lightSets.set(body, L); }
-  return L;
+  if (!L || L.ground !== (body.terrainVersion || 1)) { L = { ground: body.terrainVersion || 1, set: lightsOf(body, (bases || []).filter((b) => b.bodyId === body.id), groundKindOf(body), { relief: (n) => relief(body, n) }) }; lightSets.set(body, L); }
+  return L.set;
 }
 
 const coverFns = new WeakMap();

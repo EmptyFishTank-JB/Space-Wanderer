@@ -15,7 +15,10 @@
 // HEIGHTS are made on the card, once a patch, into a layer of a float texture (the 35 x 35 samples of its 33 x 33 vertices and a border of one, so normals agree across a patch's edge): gpu-terrain-glsl.js
 // ports terrain.js and world3d.js's relief (the plates' cube map, the folded ranges, the fbm octaves, the islands, the river valleys, the craters, the coast, the sea's level). No readback.
 import { v3 } from './world3d.js';
-import { FACES, faceDir, dirToFace } from './cubesphere.js';
+import { versionOf, TERRAIN_V3 } from './terrain-version.js';
+import { geologyOf } from './geology.js';
+import { hasV3 } from './terrain3.js';
+import { FACES, faceDir, dirToFace, MIN_SPACING_M, maxLevel, edgeM } from './cubesphere.js';
 
 /** Cells a side of a patch's grid, the samples a side of a patch's height layer (the grid and a border of one), the skirt's vertices a side. */
 export const N = 32, NS = N + 3, NV = N + 1;
@@ -27,21 +30,14 @@ export const EDGE_K = 2.2;
 export const MORPH0 = 0.6;
 /** Patches a frame at most (the card's tables hold this many layers): past it the error allowance grows until the set fits. */
 export const MAX_PATCHES = 640, LAYERS = 768;
-/** The finest vertex spacing (m) a patch goes to: a float32 direction holds a world to about half a meter, so a finer grid would only show the number's own steps (the fragment shader's detail is finer than this). */
-export const MIN_SPACING_M = 1;
-
 // (the cube's faces and the mapping: cubesphere.js, shared with the scatter lattice)
-export { FACES, faceDir, dirToFace };
+export { FACES, faceDir, dirToFace, MIN_SPACING_M, maxLevel, edgeM };
 
 /** The geomorph's weight of a vertex at distance D (m) from the eye in a patch whose morph ends at rp (TERRAIN_VS's own formula): 0 until MORPH0 of rp, 1 at rp. */
 export const morphWeight = (D, rp) => Math.max(0, Math.min(1, (D / rp - MORPH0) / (1 - MORPH0)));
 /** A patch's lattice coordinate (a whole number of 1 / (2^L N) of the face) as u or v in -1..1: exact in a float32 up to level 18. */
 export const latU = (k, L) => -1 + (2 * k) / (2 ** L * N);
 
-/** The level count a world goes to: the finest patch's spacing is not under MIN_SPACING_M. */
-export const maxLevel = (Rm) => Math.max(1, Math.min(18, Math.floor(Math.log2((Rm * Math.PI) / 2 / N / MIN_SPACING_M))));
-/** A patch's edge in meters (at the face's middle: the cells are smaller toward a corner) at a level. */
-export const edgeM = (Rm, L) => (Rm * Math.PI) / 2 / 2 ** L;
 /** The distance (m) inside which a patch of level L splits, for a picture focal px wide; and the one its children's morph ends at. */
 export const reachM = (Rm, L, focal, tau = TAU) => Math.max(((edgeM(Rm, L) / N) * focal) / tau, EDGE_K * edgeM(Rm, L));
 
@@ -51,7 +47,7 @@ export const reachM = (Rm, L, focal, tau = TAU) => Math.max(((edgeM(Rm, L) / N) 
  * may stand off it inside the patch (a share of the patch's edge, never more than E): a small patch is a tight sphere round its own piece of ground, a big one is as loose as the world's relief.
  */
 const metas = new Map();
-export function patchMeta(Rm, E, f, L, ix, iy, heightM = null, tag = '') {
+export function patchMeta(Rm, E, f, L, ix, iy, heightM = null, tag = '', slope = null) {
   const key = `${tag}:${f}:${L}:${ix}:${iy}:${Rm}`;
   let m = metas.get(key);
   if (m) return m;
@@ -67,6 +63,13 @@ export function patchMeta(Rm, E, f, L, ix, iy, heightM = null, tag = '') {
   // (the surface between the sample points bulges outside the chord a little: 1%; the ground may stand off the sample by a share of the edge: HEIGHT_SLOPE, 20 m, at most E)
   const off = heightM ? Math.min(E, HEIGHT_SLOPE * edgeM(Rm, L) + 20) : E;
   m = { d, c, rho: Math.hypot(rho * 1.01, off), ang: ang * 1.01 };
+  if (slope) { // (steep ground, terrain version 3: the band of heights the patch's ground stands in, from its middle's and corners' and a margin, for splitting; a looser sphere for culling)
+    let lo = hc, hi = hc;
+    if (heightM) for (const [u, v] of [[u0, v0], [u1, v0], [u0, v1], [u1, v1]]) { const h = heightM(faceDir(f, u, v, q), edgeM(Rm, L) / 8); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+    const slack = Math.min(E, slope.split * edgeM(Rm, L) + 20);
+    m.lo = Rm + lo - slack; m.hi = Rm + hi + slack; m.angP = ang;
+    m.rhoC = Math.hypot(rho * 1.01, Math.min(E, slope.cull * edgeM(Rm, L) + 40 + Math.max(hi - hc, hc - lo)));
+  }
   if (metas.size > 60000) metas.clear();
   metas.set(key, m);
   return m;
@@ -75,7 +78,7 @@ export function patchMeta(Rm, E, f, L, ix, iy, heightM = null, tag = '') {
 export const HEIGHT_SLOPE = 0.4;
 
 /**
- * The patches to draw for a frame. view: { Rm (m), E (the greatest height, m), heightM? (dir -> the ground's height there in m: one sample a patch, kept), tag? (what the kept heights belong to), eye ([x, y, z] m, body-fixed), f, r, u (the camera's axes, body-fixed), focal (px), W, H (px), tau?, maxL? }.
+ * The patches to draw for a frame. view: { Rm (m), E (the greatest height, m), slope? ({ split, cull }: how far the ground may stand off a sample, as a share of a patch's edge: terrain version 3), heightM? (dir -> the ground's height there in m: one sample a patch, kept), tag? (what the kept heights belong to), eye ([x, y, z] m, body-fixed), f, r, u (the camera's axes, body-fixed), focal (px), W, H (px), tau?, maxL? }.
  * Returns { list: [{ f, L, ix, iy, rp (the reach the geomorph ends at, m: a level 0 patch has none), dn (the patch's nearest possible distance to the eye) }], visited, culled, tau }.
  * A node is skipped when it is behind the world's horizon or outside the view (a patch's skirt and morph never need a neighbor that is not drawn: the neighbor's own level is the nodes' alone).
  */
@@ -91,15 +94,16 @@ export function selectPatches(view) {
     out = { list: [], visited: 0, culled: 0, tau };
     const walk = (f, L, ix, iy) => {
       out.visited++;
-      const m = patchMeta(Rm, E, f, L, ix, iy, view.heightM, view.tag);
+      const m = patchMeta(Rm, E, f, L, ix, iy, view.heightM, view.tag, view.slope), rc = m.rhoC ?? m.rho;
       // the horizon
       const ang = Math.acos(Math.max(-1, Math.min(1, ed[0] * m.d[0] + ed[1] * m.d[1] + ed[2] * m.d[2])));
       if (ang - m.ang > horizon) { out.culled++; return; }
       // the view: the node's sphere against the four side planes (and what is behind the eye)
       const dx = m.c[0] - eye[0], dy = m.c[1] - eye[1], dz = m.c[2] - eye[2];
       const z = dx * view.f[0] + dy * view.f[1] + dz * view.f[2], x = dx * view.r[0] + dy * view.r[1] + dz * view.r[2], y = dx * view.u[0] + dy * view.u[1] + dz * view.u[2];
-      if (z < -m.rho || Math.abs(x) > z * tx + m.rho * kx || Math.abs(y) > z * ty + m.rho * ky) { out.culled++; return; }
-      const dn = Math.max(0, Math.hypot(dx, dy, dz) - m.rho), r = reachM(Rm, L, focal, tau);
+      if (z < -rc || Math.abs(x) > z * tx + rc * kx || Math.abs(y) > z * ty + rc * ky) { out.culled++; return; }
+      // (version 3: the distance to the patch's footprint and its band of heights, not to a sphere round one sample: under a peak or over a cliff the ground at the eye must still be the finest)
+      const dn = m.lo != null ? Math.hypot(Math.max(0, ang - m.angP) * Rm, Math.max(0, el - m.hi, m.lo - el)) : Math.max(0, Math.hypot(dx, dy, dz) - m.rho), r = reachM(Rm, L, focal, tau);
       if (L < maxL && dn < r) {
         const a = 2 * ix, b = 2 * iy;
         walk(f, L + 1, a, b); walk(f, L + 1, a + 1, b); walk(f, L + 1, a, b + 1); walk(f, L + 1, a + 1, b + 1);
@@ -112,6 +116,45 @@ export function selectPatches(view) {
     tau *= 1.35; // (too many patches: allow a larger error, until it fits)
   }
   return out;
+}
+
+/** Height passes a frame at most on a version 3 world (its samples are dear): the rest wait, a coarser patch standing in for them. */
+export const FRESH_PER_FRAME = 32;
+/**
+ * A frame's patches with no more than budget new ones: list is selectPatches' (leaves); ready(p) says whether a patch's heights are on the card. Refined from the six faces down, the nearest
+ * first: a patch is split only where its children are there or can still be made this frame, else it is drawn itself (rpOf(L): a drawn patch's geomorph reach). { list: the patches to draw, make:
+ * the ones to make now (every one counted against the budget), pending: whether anything waits }.
+ */
+export function capFresh(list, ready, budget = FRESH_PER_FRAME, rpOf = () => 1e30) {
+  if (list.every(ready)) return { list, make: [], pending: false };
+  const nodes = new Map(), roots = [];
+  const node = (f, L, ix, iy) => {
+    const k = `${f}:${L}:${ix}:${iy}`;
+    let n = nodes.get(k);
+    if (!n) {
+      nodes.set(k, (n = { f, L, ix, iy, dn: Infinity, kids: [], leaf: null }));
+      if (L === 0) roots.push(n); else node(f, L - 1, ix >> 1, iy >> 1).kids.push(n);
+    }
+    return n;
+  };
+  for (const p of list) {
+    node(p.f, p.L, p.ix, p.iy).leaf = p;
+    for (let L = p.L; L >= 0; L--) { const n = node(p.f, L, p.ix >> (p.L - L), p.iy >> (p.L - L)); n.dn = Math.min(n.dn, p.dn); }
+  }
+  // (a node is there if it is on the card, or everything under it is: then it is never needed itself)
+  const there = (n) => (n.ok ??= ready(n) || (!n.leaf && n.kids.every(there)));
+  const out = [], make = [], queue = [];
+  let pending = false;
+  for (const n of roots) { if (!there(n)) make.push(n); queue.push(n); }
+  while (queue.length) {
+    let best = 0;
+    for (let i = 1; i < queue.length; i++) if (queue[i].dn < queue[best].dn) best = i;
+    const n = queue[best]; queue[best] = queue[queue.length - 1]; queue.pop();
+    if (n.leaf) { out.push(n.leaf); continue; }
+    const missing = n.kids.filter((k) => !there(k));
+    if (make.length + missing.length <= budget) { make.push(...missing); queue.push(...n.kids); } else { out.push({ f: n.f, L: n.L, ix: n.ix, iy: n.iy, rp: rpOf(n.L), dn: n.dn }); pending = true; }
+  }
+  return { list: out, make, pending };
 }
 
 /** A patch's key (the card's layer is looked up by it). */
@@ -187,8 +230,8 @@ export function terrainParams(body, sysSeed) {
   const flats = (body.flats || []).slice(0, MAX_FLATS).map((fl) => ({ n: [fl.n[0], fl.n[1], fl.n[2]], r: fl.r, h: fl.h }));
   const P = body.b && body.texSeed !== undefined && body.b.radiusKm ? (peekTerrain(body.b, body.texSeed) || terrainFor(body.b, body.texSeed)) : null;
   const [e1, e2, ax] = body.basis;
-  const seas = !!body.seas, tex = bodyTexture(body.b, body.texSeed);
-  const out = { relief: body.relief, R: body.R, seed: body.seed, bodySeed: body.seed, plates: !!P, e1, ax, e2, seas: !seas ? 0 : P && body.type !== 'water_world' ? 2 : 1, craters: [], flats, isl: [], grid: null, riv: null, rivOn: 0, tex };
+  const seas = !!body.seas, tex = bodyTexture(body.b, body.texSeed), v3on = versionOf(body) === TERRAIN_V3 && hasV3(body);
+  const out = { relief: body.relief, R: body.R, seed: body.seed, bodySeed: body.seed, plates: !!P, e1, ax, e2, seas: !seas ? 0 : P && body.type !== 'water_world' ? 2 : 1, craters: [], flats, isl: [], grid: null, riv: null, rivOn: 0, tex, v3: v3on, geo: v3on ? { ...geologyOf(body) } : null };
   if (P) {
     if (!facesBuilt(P)) { const g = facesGen(P); while (!g.next().done); }
     const st = riversState(P);
@@ -213,8 +256,9 @@ export function terrainParamsOf(body) {
   const P = body && body.b && body.texSeed !== undefined && body.b.radiusKm ? peekTerrain(body.b, body.texSeed) : null;
   const on = P && P.riv && (riversState(P) === 'ready' || riversState(P) === 'fading') ? 1 : 0;
   let c = pcache.get(body);
-  if (c && c.rivOn === on) return c;
+  if (c && c.rivOn === on && c.version === versionOf(body)) return c;
   c = terrainParams(body);
+  if (c) c.version = versionOf(body);
   if (c) pcache.set(body, c);
   return c;
 }

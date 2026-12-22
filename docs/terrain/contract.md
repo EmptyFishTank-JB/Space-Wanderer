@@ -36,19 +36,40 @@ The parity points (`tools/terrain-parity-dirs.mjs`) cover every cube face, the e
 |---|---|---|---|
 | 1 | latitude and longitude grid | the nearest map texel | the default path (frozen) |
 | 2 | the cube-face lattice (section 2) | the card's contour: the mask's bilinear half | `?terrain=unified` (or `?terrainv=2`) |
+| 3 | as 2, on version 3's ground (section 3a) | as 2 | `?terrain=unified&terrainv=3` only |
 
-- The version is `body.terrainVersion`, set when the scene is built (`terrain-version.js defaultVersion`: `?terrainv=1|2`, else 2 with `?terrain=unified`, else 1). Settlements are placed and their flats' heights worked out on version 1's rules on every version, so ports don't move.
+- The version is `body.terrainVersion`, set when the scene is built (`terrain-version.js defaultVersion`: `?terrainv=1|2`, or `3` together with `?terrain=unified`; else 2 with `?terrain=unified`, else 1). Settlements are placed on version 1's rules on every version, so ports don't move on the map. Their flats' heights are version 1's on versions 1 and 2, and version 3's own local height on version 3 (graded ground, section 3a).
+- **Code that asks "is this the lattice's ground" asks `version >= 2`**, never `=== 2`. **Every cache of heights keys on the version** (the card's tables and patches, the scatter, the near ground's grids, marks, city plans and lights).
 - **A change that moves a height, a rock, a plant or a river past the tolerances above needs a new number.** Purely visual changes (shading, materials, wind sway) don't.
 - **Version 2 is not frozen yet.** Until `?terrain=unified` becomes the default, stage 3 may change rock shapes and densities within version 2. The cell names are fixed now.
-- **Drainage on the cube faces** (the spec's 2.7) is not built; when it is, it moves heights and needs its place in this table before the flip.
+- **Drainage on the cube faces** (the spec's 2.7) is not built. It belongs to **version 3** (`landforms-plan.md`: it moved there from version 2 with the landforms), and lands while version 3 is still unfrozen.
+- **Version 3 is not frozen.** Any height may still change within it until it is the default; after that a height change needs version 4.
+
+## 3a. Version 3's ground (stage 1 of `landforms-plan.md`)
+
+- **The function** is `terrain3.js heightSmooth3(body, n, spacing)`: the broad shape (plates with no soft limit at the top, or a dry world's large noise), craters, then `landforms.js` (rolling detail, ridged ranges, fault scarps), the sea, the flats. Its GLSL twin is `gpu-terrain-glsl.js` `LAND_LIB`; its JS twin `gpu-terrain-ref.js terrainAtRef3`.
+- **The felt ground is the finest drawn triangles** (`felt3`: the unified terrain's deepest lattice, its diagonal), not the smooth function. `relief()` is `felt3` on version 3.
+- **Noise** is read on the meters of the sea-level sphere, wavelengths powers of two, the card getting the patch's middle as an integer 1024 m cell and an offset. Nothing reads direction x frequency. The hash mixes the three coordinates in turn (no repeats).
+- **Seed:** 128 bits, pcg4d over `galaxy seed:system:body` (`seed.js`; `body.sysKey`). Each noise layer's octave has its own key from it. Versions 1 and 2 keep `body.seed`.
+- **Band limit:** a grid of vertex spacing s carries octaves of 2^e m from `eMin = ceil(log2(2s))`, an integer worked on the processor; a dropped octave's mean stands in. The height pass writes each vertex at its own spacing and at the parent's, and the geomorph goes to the parent's.
+- **Cube corners:** version 3 blends every face whose padded grid reaches the direction (`terrain.js sample3`, blend width 0.075, at most 5/64). Versions 1 and 2 keep the one-neighbor blend, which steps along the corners' diagonals.
+- **Settlements:** flat within their radius at version 3's local height, a wide apron out; ranges and scarps fade out around them.
+- **Card only:** the height pass also writes the ranges' slope (RG16F) for later erosion and shading. Nothing reads it yet, and it has no processor twin.
+- **Frames:** at most 32 new patches' heights a frame (`FRESH_PER_FRAME`), nearest first, a coarser patch standing in.
+
+| pair | tolerance | checked by |
+|---|---|---|
+| JS twin vs `heightSmooth3` | < 1e-9 km, at fine and coarse spacings | `tests/terrain-v3.test.mjs` |
+| the real height pass vs the twin, every level | <= 0.6 m (measured 0.24 m worst) | `tools/terrain-gpu-check.mjs` |
+| card's finest vertices vs what is felt | <= 5 cm on steep ground (measured 2.3 cm worst) | `tools/terrain-gpu-check.mjs` |
 
 ## 4. Saves
 
-- **A world where a craft of yours stands keeps its ground** (the ship or skiff landed, the Beetle out, you in your suit). The save writes `terrain: { pins: { "<system>:<body>": 2 } }` only for such worlds on a version over 1. `SAVE_VERSION` is unchanged; a version 1 flight saves byte for byte as before.
+- **A world where a craft of yours stands keeps its ground** (the ship or skiff landed, the Beetle out, you in your suit). The save writes `terrain: { pins: { "<system>:<body>": 2 } }` (or 3) only for such worlds on a version over 1. `SAVE_VERSION` is unchanged; a version 1 flight saves byte for byte as before.
 - **On load** each pinned world gets its saved version (none written: 1, the ground the craft stands on); every other world gets the default. Where the default is 1, everything is 1: the default path draws version 1 only, so a flight saved on version 2 and loaded without the flag stands on version 1's rocks.
 - **In flight** a world nothing of yours stands on moves to the default once the eye is past 3 of its radii (`terrain-sync.js`, once a frame); never near you.
 - **Positions that depend on terrain:** the ship, skiff, rover and suit (covered by the pins); surface marks and probe landings (directions, unchanged; they clear rocks round them); settlements (placed the same on every version); bookmarks (system and object only, nothing terrain-dependent).
 
 ## 5. The hook for stage 3
 
-`scatter.js registerScatterLayer({ id, off, cellM, dens(body), rock, collide, farM, shape(kind, a, b, seed) })` adds a layer (trees, outcrops, craters, grass). `shape` returns a rock's facets (today `rocks.js rockOf`); **the pool of 64 + 32 shapes replaces it there**. `instanceAt` is the one record the touch and the picture read; `cubesphere.js cellsOfPatch` lists a quadtree patch's cells. Not built: the pool, the generators, per-patch instance buffers, tree trunk colliders, cube-face drainage, erosion (version 3).
+`scatter.js registerScatterLayer({ id, off, cellM, dens(body), rock, collide, farM, shape(kind, a, b, seed) })` adds a layer (trees, outcrops, craters, grass). `shape` returns a rock's facets (today `rocks.js rockOf`); **the pool of 64 + 32 shapes replaces it there**. `instanceAt` is the one record the touch and the picture read; `cubesphere.js cellsOfPatch` lists a quadtree patch's cells. Not built: the pool, the generators, per-patch instance buffers, tree trunk colliders, cube-face drainage, erosion (both inside version 3).

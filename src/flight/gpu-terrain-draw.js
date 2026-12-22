@@ -4,12 +4,13 @@
 // one GPU frame (src/render/gpu/frame.js) by depth, over the picture as it stands. Anything wrong on the way (the card lost, an error) and the raster is as it was: the caller carries on as without it.
 import { gpuDevice, gpuMade, gpuFailed, gpuOk, gpuAerialWanted } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
-import { HEIGHT_VS, HEIGHT_FS, TERRAIN_VS, TERRAIN_FS } from './gpu-terrain-glsl.js';
-import { NS, N, PATCH_VERTS, INST_TEXELS, LAYERS, MAX_PATCHES, MAX_ISL, MAX_CRATERS, PLATE_M, RIV_W, RIV_H, patchKey, patchOffsets, packInstance } from './gpu-terrain.js';
+import { HEIGHT_VS, HEIGHT_FS, HEIGHT3_FS, TERRAIN_VS, TERRAIN_FS } from './gpu-terrain-glsl.js';
+import { NS, N, PATCH_VERTS, INST_TEXELS, LAYERS, MAX_PATCHES, MAX_ISL, MAX_CRATERS, PLATE_M, RIV_W, RIV_H, patchKey, patchOffsets, packInstance, edgeM, capFresh, reachM, FRESH_PER_FRAME } from './gpu-terrain.js';
 import { GROUND_FLOATS, packGround } from './gpu-ground.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { fineMap, fineMapStats } from './gpu-fine-map.js';
 import { TerrainMaterials, MAT_BUMP } from './gpu-terrain-materials.js';
+import { eMinOf } from './landforms.js';
 import { glError } from '../render/gpu/gl-check.js';
 
 /** The units the terrain's textures are on (the frame's own depth is 0); the height pass reads its tables on the units after. */
@@ -45,6 +46,7 @@ export class GpuTerrain {
       if (b !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, b, 5);
       return p;
     };
+    this.make = make; this.hp3 = null; // (terrain version 3's height pass is built the first time a version 3 world is drawn)
     this.hp = make(HEIGHT_VS, HEIGHT_FS, 'height', HEIGHT_SAMPLERS);
     this.dp = make(TERRAIN_VS, TERRAIN_FS, 'patch', TERRAIN_SAMPLERS);
     this.vao = gl.createVertexArray();
@@ -74,6 +76,7 @@ export class GpuTerrain {
     // (the locations of the height pass's numbers)
     this.hu = {}; for (const n of ['uT0', 'uT1', 'uT2', 'uT3', 'uE1', 'uAX', 'uE2', 'uPatch', 'uStep', 'uFlatN', 'uFlatH', 'uFlats']) this.hu[n] = gl.getUniformLocation(this.hp, n);
     this.du = gl.getUniformLocation(this.dp, 'uTr');
+    this.dV3 = gl.getUniformLocation(this.dp, 'uV3');
     this.dMatK = gl.getUniformLocation(this.dp, 'uMatK'); this.dMatW = gl.getUniformLocation(this.dp, 'uMatW');
     // the materials (stage 2): baked on the card a frame at a time; without them the stage 1 look
     this.mats = null;
@@ -168,12 +171,22 @@ export class GpuTerrain {
     queue.push({ s, p });
     return s;
   }
+  /** Terrain version 3's height program (made once; it reads the patch offsets on the unit the draw has them on). */
+  height3() {
+    const gl = this.gl;
+    if (this.hp3) return this.hp3;
+    this.hp3 = this.make(HEIGHT_VS, HEIGHT3_FS(), 'version 3 height', { ...HEIGHT_SAMPLERS, uOff: TERRAIN_SAMPLERS.uO });
+    this.hu3 = {};
+    for (const n of ['uT0', 'uT1', 'uT2', 'uT3', 'uE1', 'uAX', 'uE2', 'uFlatN', 'uFlatH', 'uFlats', 'uPatch', 'uStep', 'uL0', 'uL1', 'uL2', 'uLSeed', 'uSeed', 'uEMin', 'uCi', 'uCf', 'uLayer', 'uSpacing']) this.hu3[n] = gl.getUniformLocation(this.hp3, n);
+    return this.hp3;
+  }
   /** The height pass: each new patch's samples into its layer of the heights. */
   heights(queue) {
     const gl = this.gl, params = this.world.params;
     if (!queue.length) return;
-    gl.useProgram(this.hp);
-    const u = this.hu, P = params.P || { seed: 0, k1: 0, k2: 0, stripe: 1, shift: 0, icy: 0 };
+    const v3 = !!params.v3, hp = v3 ? this.height3() : this.hp;
+    gl.useProgram(hp);
+    const u = v3 ? this.hu3 : this.hu, P = params.P || { seed: 0, k1: 0, k2: 0, stripe: 1, shift: 0, icy: 0 };
     gl.uniform4f(u.uT0, params.plates ? 1 : 0, params.relief, P.seed, params.bodySeed);
     gl.uniform4f(u.uT1, P.k1, P.k2, P.stripe, P.shift);
     gl.uniform4f(u.uT2, P.icy, params.seas, params.rivOn, params.craters.length);
@@ -183,19 +196,34 @@ export class GpuTerrain {
     gl.uniform1i(u.uFlats, flats.length);
     if (flats.length) { gl.uniform4fv(u.uFlatN, new Float32Array(flats.flatMap((fl) => [fl.n[0], fl.n[1], fl.n[2], fl.r]))); gl.uniform1fv(u.uFlatH, new Float32Array(flats.map((fl) => fl.h))); }
     for (const [name, unit] of Object.entries(HEIGHT_SAMPLERS)) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(name === 'uGrid' ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, this.world.tex[Object.keys(HEIGHT_SAMPLERS).indexOf(name)]); }
+    if (v3) {
+      const G = params.geo;
+      gl.uniform4f(u.uL0, G.rangeM, G.beltWidth, G.scarpM, G.scarpW); gl.uniform4f(u.uL1, G.scarpT, G.detailM, G.stp, G.q); gl.uniform4f(u.uL2, G.bump, G.kd, G.tail, 0); gl.uniform1i(u.uLSeed, G.seed);
+      gl.uniform4ui(u.uSeed, G.s128[0], G.s128[1], G.s128[2], G.s128[3]);
+      this.S ??= this.tex(11, gl.TEXTURE_2D_ARRAY, gl.RG16F, NS, NS, this.layers); // (the ranges' slope beside the heights, for later erosion and shading)
+      gl.activeTexture(gl.TEXTURE0 + TERRAIN_SAMPLERS.uO); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.O);
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+    gl.drawBuffers(v3 ? [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1] : [gl.COLOR_ATTACHMENT0]);
     gl.viewport(0, 0, NS, NS);
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
     gl.bindVertexArray(this.vao);
     for (const { s, p } of queue) {
       gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, this.H, 0, s.layer);
+      if (v3) gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, this.S, 0, s.layer);
       gl.uniform4i(u.uPatch, p.ix * N, p.iy * N, p.f, p.L);
       gl.uniform1f(u.uStep, 2 ** (1 - p.L - 5));
+      if (v3) {
+        const c = s.off.c, ci = [Math.floor(c[0] / 1024), Math.floor(c[1] / 1024), Math.floor(c[2] / 1024)];
+        gl.uniform3i(u.uCi, ci[0], ci[1], ci[2]); gl.uniform3f(u.uCf, c[0] - ci[0] * 1024, c[1] - ci[1] * 1024, c[2] - ci[2] * 1024);
+        const sM = edgeM(params.R * 1000, p.L) / N;
+        gl.uniform1i(u.uLayer, s.layer); gl.uniform1f(u.uSpacing, sM); gl.uniform1i(u.uEMin, eMinOf(sM));
+      }
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     gl.bindVertexArray(null);
     gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, null, 0, 0);
+    if (v3) gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, null, 0, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
   /**
@@ -222,10 +250,17 @@ export class GpuTerrain {
     const gl = this.gl, Fr = frameOf(this.dev), W = R.w, H = R.h, { c, view, body, eye, patches, cover, params } = run;
     Fr.size(W, H);
     this.stamp++; this.sent = 0;
-    const key = `${body.id}:${body.seed}:${body.texSeed}:${params.plates ? 1 : 0}:${params.rivOn}:${(params.flats || []).map((f) => f.h).join(',')}`;
+    const key = `${body.id}:${body.seed}:${body.texSeed}:${params.v3 ? 3 : 0}:${params.plates ? 1 : 0}:${params.rivOn}:${(params.flats || []).map((f) => f.h).join(',')}`;
     this.worldTables(params, key);
     const queue = [], rows = [];
-    for (const p of patches) { if (rows.length >= MAX_PATCHES) break; const s = this.layerOf(body.id, p, queue); if (!s) break; rows.push([p, s]); }
+    let list = patches, pending = false;
+    if (params.v3) { // (version 3: so many new patches a frame at most, nearest first; a coarser one stands in for the rest)
+      const cap = (typeof window !== 'undefined' && window.__terrainCap) || FRESH_PER_FRAME; // (window.__terrainCap: tools/terrain-v3-check.mjs's measure with no cap)
+      const c = capFresh(patches, (p) => this.slots.has(patchKey(body.id, p)), cap, (L) => (L === 0 ? 1e30 : 2 * reachM(params.R * 1000, L, view.focal, run.tau)));
+      for (const p of c.make) this.layerOf(body.id, p, queue);
+      list = c.list; pending = c.pending;
+    }
+    for (const p of list) { if (rows.length >= MAX_PATCHES) break; const s = this.layerOf(body.id, p, queue); if (!s) break; rows.push([p, s]); }
     this.heights(queue);
     const n = rows.length;
     rows.forEach(([p, s], k) => packInstance(p, s.layer, s.off, eye, cover, this.instBuf, k));
@@ -245,7 +280,8 @@ export class GpuTerrain {
     Fr.begin(box, { z: TERRAIN_SAMPLERS.uBaseZ }, R);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.depthMask(true); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
     gl.useProgram(this.dp);
-    gl.uniform4f(this.du, body.R * 1000, 0.03, gpuAerialWanted() ? 1 : 0, 0);
+    gl.uniform4f(this.du, body.R * 1000, params.v3 ? 0.2 : 0.03, gpuAerialWanted() ? 1 : 0, 0); // (version 3's cliffs want deeper skirts where levels meet)
+    gl.uniform1i(this.dV3, params.v3 ? 1 : 0);
     const mats = this.mats;
     if (mats) mats.bind();
     const bb = body.b || body;
@@ -256,7 +292,7 @@ export class GpuTerrain {
     gl.bindVertexArray(null);
     gl.disable(gl.DEPTH_TEST);
     Fr.commit();
-    this.last = { materials: this.mats ? this.mats.count : 0, matMs: this.mats ? +this.mats.ms.toFixed(1) : 0, draws: n ? 1 : 0, patches: n, fresh: queue.length, bytes: this.sent, heightPx: queue.length * NS * NS, layers: this.owner.filter(Boolean).length };
+    this.last = { materials: this.mats ? this.mats.count : 0, matMs: this.mats ? +this.mats.ms.toFixed(1) : 0, draws: n ? 1 : 0, patches: n, fresh: queue.length, pending, bytes: this.sent, heightPx: queue.length * NS * NS, layers: this.owner.filter(Boolean).length };
     this.totals.fresh += queue.length; this.totals.frames++;
     if (gl.isContextLost()) return false;
     if (!Fr.end(R, box)) return false;

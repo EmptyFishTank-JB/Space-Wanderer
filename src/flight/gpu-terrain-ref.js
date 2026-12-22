@@ -2,6 +2,8 @@
 // the sea mask and a few numbers), never the world's own objects. The tests compare it with relief() (the function the wheels, the saves and the mesh of the near ground stand on) at many points, so a
 // fault in what the card is sent (a layout, a missing term) shows in Node, and tools/terrain-gpu-check.mjs compares the card's own output with both. Pure.
 import { noise3, fbm3 } from '../render/gfx.js';
+import { landforms } from './landforms.js';
+import { dryBase3, roomOf, fades, applyFlats3, craterRelief3 } from './terrain3.js';
 
 const PI = Math.PI, M = 72, CH = 4, PAD = 4, SEAM = 0.075;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -33,6 +35,19 @@ function plateField(grid, d) {
   const t = 0.5 + 0.5 * (w * w * (3 - 2 * w));
   return G.map((g, c) => g * t + G2[c] * (1 - t));
 }
+/** Version 3's: every face that reaches the direction, weighted (terrain.js sample3). */
+function plateField3(grid, d) {
+  const M_ = Math.max(Math.abs(d[0]), Math.abs(d[1]), Math.abs(d[2])), sum = [0, 0, 0, 0], g = [0, 0, 0, 0];
+  let tot = 0;
+  for (let k = 0; k < 3; k++) {
+    const w = smth(1 - SEAM, 1, (Math.atan(Math.abs(d[k]) / M_) * 4) / PI);
+    if (!(w > 0)) continue;
+    sampleFace(grid, k * 2 + (d[k] > 0 ? 0 : 1), d, g);
+    for (let c = 0; c < CH; c++) sum[c] += g[c] * w;
+    tot += w;
+  }
+  return sum.map((x) => x / tot);
+}
 function rivAt(riv, d) {
   let fu = (Math.atan2(d[2], d[0]) / (PI * 2)) * 1024 - 0.5;
   if (fu < 0) fu += 1024;
@@ -42,9 +57,9 @@ function rivAt(riv, d) {
 }
 const soften = (h) => { const a = Math.abs(h); return a > 0.7 ? Math.sign(h) * (0.7 + 0.3 * Math.tanh((a - 0.7) / 0.3)) : h; };
 
-/** terrain.js shape() up to the fine octaves: { h: the smooth ground before the soft clamp, rough }. */
-function shapeCoarse(p, d) {
-  const [x, y, z] = d, P = p.P, s = P.seed, G = plateField(p.grid, d), m = clamp(G[3], 0, 1), dd = G[2];
+/** terrain.js shape() up to the fine octaves: { h: the smooth ground before the soft clamp, rough, mount, river }. */
+function shapeCoarse(p, d, three = false) {
+  const [x, y, z] = d, P = p.P, s = P.seed, G = three ? plateField3(p.grid, d) : plateField(p.grid, d), m = clamp(G[3], 0, 1), dd = G[2];
   let h = G[0] + G[1] - P.shift;
   h += (fbm3(x * 2.6 + 11, y * 2.6 + 7, z * 2.6, s + 1, 3) - 0.5) * P.k1 + (fbm3(x * 9 + 4, y * 9, z * 9 - 3, s + 2, 3) - 0.5) * P.k2;
   for (const c of p.isl) { const dt = x * c.c[0] + y * c.c[1] + z * c.c[2]; if (dt > c.cut) { const t = 2 - 2 * dt; h += c.h * Math.exp(-t / (c.s * c.s)); } }
@@ -58,8 +73,9 @@ function shapeCoarse(p, d) {
     h += m * (0.3 * rr * rr + 0.16 * st * st * (0.4 + rr) - 0.06);
   }
   if (h > 0.3) h = 0.3 + (h - 0.3) * 0.6;
-  if (p.rivOn) { const [v, l] = rivAt(p.riv, d); if (v > 0 && h > 0) h -= Math.min(0.034 * v, 0.6 * h); if (l > 0) h += (-0.045 - h) * l; }
-  return { h, rough };
+  let river = 0;
+  if (p.rivOn) { const [v, l] = rivAt(p.riv, d); river = Math.max(v, l); if (v > 0 && h > 0) h -= Math.min(0.034 * v, 0.6 * h); if (l > 0) h += (-0.045 - h) * l; }
+  return { h, rough, mount: m, river };
 }
 function shapeFine(p, d, h, rough) {
   const [x, y, z] = d, s = p.P.seed;
@@ -107,4 +123,24 @@ export function terrainAtRef(p, n) {
     if (d < fl.r * 2.2) { const k = clamp((fl.r * 2.2 - d) / (fl.r * 1.2), 0, 1); hKm += (fl.h - hKm) * k * k * (3 - 2 * k); }
   }
   return { hKm, wetM };
+}
+
+/**
+ * Version 3 (terrain3.js heightSmooth3) from terrainParams' numbers only, at vertex spacing sM (m): { hKm (at that spacing), parKm (at twice it), wetM }.
+ */
+export function terrainAtRef3(p, n, sM) {
+  const R = p.relief, td = [dot(n, p.e1), dot(n, p.ax), dot(n, p.e2)];
+  let u, rough, mount = 0, river = 0, kc = 1, wet = false, wetM = 1000;
+  if (p.plates) {
+    const B = shapeCoarse(p, td, true);
+    u = B.h; rough = B.rough; mount = B.mount; river = B.river;
+    if (p.seas === 2) { wetM = u * R * 1000; wet = u < 0; }
+    if (p.seas > 0) kc = smth(0, 0.06, u);
+  } else [u, rough] = dryBase3(p.geo.seed, n[0], n[1], n[2]);
+  if (p.seas === 1) { const w = maskWet(p, td); wetM = w * 1000; wet = w < 0; if (!p.plates) kc = smth(0.02, 0.45, w); }
+  if (wet) { const h = applyFlats3(0, n, p.R, p.flats); return { hKm: h, parKm: h, wetM }; }
+  const base = R * u + craterRelief3(p.craters, n, p.R, R), f = fades(n, p.R, p.flats, kc, river), Rm = p.R * 1000;
+  const L = landforms(p.geo, n[0] * Rm, n[1] * Rm, n[2] * Rm, sM, mount, rough, f.fadeK, f.detailK, roomOf(u));
+  const at = (l) => { let h = base + l / 1000; if (p.seas) h = Math.max(h, 0.004); return applyFlats3(h, n, p.R, p.flats); };
+  return { hKm: at(L[0]), parKm: at(L[1]), wetM };
 }

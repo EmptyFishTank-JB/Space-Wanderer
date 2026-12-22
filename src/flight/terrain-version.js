@@ -1,21 +1,24 @@
 // A world's terrain version (docs/terrain/contract.md): which ground, and which rocks and plants, stand on it. It is a property of the body in the scene (body.terrainVersion).
 //   1: today's: rocks and plants on a latitude and longitude grid (the default path, frozen).
 //   2: rocks, stones and plants on the cube-face lattice (scatter.js), and a map world's coast the card's contour. Runs only with ?terrain=unified (or ?terrainv=2).
+//   3: version 2's, and the landforms (terrain3.js: ridged ranges, fault scarps; the felt ground is the finest drawn triangles). Runs only with ?terrain=unified&terrainv=3.
 // A world where a craft of yours stands keeps the version it had (a "pin", written in the save) until every one of them has left it; nothing changes near you. Pure but for the page's address.
 
-export const TERRAIN_V1 = 1, TERRAIN_V2 = 2;
+export const TERRAIN_V1 = 1, TERRAIN_V2 = 2, TERRAIN_V3 = 3;
+/** The versions a save may pin a world to, over 1. */
+const PINNABLE = [TERRAIN_V2, TERRAIN_V3];
 /** A pin is let go only once the eye is this many of the world's radii from its middle (world-prep.js fadeLowR). */
 export const RELEASE_R = 3;
 /** Your craft (savegame.js MINE). */
 const MINE = ['ship', 'skiff', 'rover', 'suit'];
 
 let forced = null;
-/** The version a new scene's worlds are built at: ?terrainv=1|2, else 2 with ?terrain=unified, else 1. */
+/** The version a new scene's worlds are built at: ?terrainv=1|2|3 (3 only with ?terrain=unified), else 2 with ?terrain=unified, else 1. */
 export function defaultVersion(search = (typeof location !== 'undefined' && location.search) || '') {
   if (forced != null) return forced;
-  const q = /[?&]terrainv=([12])\b/.exec(search || '');
-  if (q) return +q[1];
-  return /[?&]terrain=unified\b/.test(search || '') ? TERRAIN_V2 : TERRAIN_V1;
+  const q = /[?&]terrainv=([123])\b/.exec(search || ''), unified = /[?&]terrain=unified\b/.test(search || '');
+  if (q && (q[1] !== '3' || unified)) return +q[1]; // (version 3 needs the unified surface to draw it)
+  return unified ? TERRAIN_V2 : TERRAIN_V1;
 }
 /** For tests and tools: hold the default at v (null: back to the address's). */
 export const setDefaultVersion = (v) => { forced = v; };
@@ -48,7 +51,7 @@ export function packPins(session) {
  */
 export function applyPins(session, saved) {
   const def = defaultVersion(), pinned = pinnedBodies(session), pins = (saved && saved.pins) || {};
-  for (const b of session.scene.bodies) b.terrainVersion = def === TERRAIN_V1 ? TERRAIN_V1 : pinned.has(b.id) ? (pins[pinKey(session, b.id)] === TERRAIN_V2 ? TERRAIN_V2 : TERRAIN_V1) : def;
+  for (const b of session.scene.bodies) b.terrainVersion = def === TERRAIN_V1 ? TERRAIN_V1 : pinned.has(b.id) ? (PINNABLE.includes(pins[pinKey(session, b.id)]) ? pins[pinKey(session, b.id)] : TERRAIN_V1) : def;
 }
 /**
  * In flight: a world no craft of yours stands on any more, left on an old version, moves to the default once the eye (world km) is past RELEASE_R radii of its middle. Returns the ids moved

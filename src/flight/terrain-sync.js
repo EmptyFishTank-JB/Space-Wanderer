@@ -12,7 +12,7 @@ import { PARKED_MARK } from './rover-parked.js';
  */
 export function syncClearings(session, eye) {
   for (const b of session.scene.bodies) {
-    if (!hasScatter(b) || versionOf(b) !== TERRAIN_V2) continue;
+    if (!hasScatter(b) || versionOf(b) < TERRAIN_V2) continue;
     const list = [];
     for (const m of (session.marks && session.marks.list) || []) if (m.sys === session.systemId && m.body === b.id && m.name !== PARKED_MARK) list.push({ n: dirOf(b, m.lat, m.lon), r: MARK_CLEAR });
     for (const n of (session.mapRuns && session.mapRuns[b.id] && session.mapRuns[b.id].impacts) || []) list.push({ n, r: MARK_CLEAR });
