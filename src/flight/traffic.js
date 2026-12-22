@@ -120,9 +120,9 @@ const LEG_S = 420; // each ship's leg: a trip of a few minutes, then a wait befo
  */
 export function gravityCruiseAt(scene, mt, sysId) {
   const places = [];
-  for (const st of scene.stations || (scene.station ? [scene.station] : [])) places.push({ name: st.name, p: st.c, off: 4000 });
+  for (const st of scene.stations || (scene.station ? [scene.station] : [])) if (!st.frontier) places.push({ name: st.name, p: st.c, off: 4000 });
   for (const b of scene.bases || []) { const w = scene.byId[b.bodyId]; if (w) places.push({ name: b.name, p: w.c, off: w.R * 1.2 }); }
-  for (const b of scene.bodies) if (b.kind !== 'star' && b.R > 500) places.push({ name: b.name, p: b.c, off: b.R * 1.6 });
+  for (const b of scene.bodies) if (b.kind !== 'star' && b.R > 500 && !(b.b && b.b.noPorts)) places.push({ name: b.name, p: b.c, off: b.R * 1.6 });
   places.push({ name: 'the arrival point', p: v3.mul(v3.norm(scene.bodies[1] ? scene.bodies[1].c : [1, 0, 0]), scene.star.R * 8), off: 0 });
   if (places.length < 2) return [];
   const n = scene.station ? 9 : 3, out = [];

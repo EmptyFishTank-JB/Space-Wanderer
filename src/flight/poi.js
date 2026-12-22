@@ -21,7 +21,7 @@ export const POI_LABELS = {
 
 /** The points of interest in a scene: [{ id, kind, name, body (its world's id), off (km, from its world), p (world km) }], and a relic's (kind 'relic': no world). */
 export function poisIn(scene, seed) {
-  const worlds = scene.bodies.filter((b) => (b.kind === 'planet' || b.kind === 'moon') && !(b.b && b.b.minor)); // (not a small body: Sol's moonlets, asteroids, comets)
+  const worlds = scene.bodies.filter((b) => (b.kind === 'planet' || b.kind === 'moon') && !(b.b && (b.b.minor || b.b.noPorts))); // (not a small body: Sol's moonlets, asteroids, comets; nor a frontier world set by hand, so the signals stay where they were)
   if (!worlds.length) return [];
   const h0 = strHash(`${seed}:${scene.sys.id}:poi`), n = 2 + Math.floor(hash(h0, 1) * 3), out = [];
   for (let k = 0; k < n; k++) {

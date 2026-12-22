@@ -52,7 +52,75 @@ export function tamsinOrbitAU(star, bodies) {
   }
   return best.au;
 }
+/**
+ * Kelvaris: an ice world, a moon of Mavis 1102 between its rings and its first generated moon, 483,500 km out on an orbit
+ * 10° to the rings, locked to it, so its day is its orbit, 28 hours (the concept sheets, assets/concepts/kelvaris/). 0.78
+ * Earth masses, 5,925 km (0.90 g). Thin air, a mean of 190 K (the star gives 169 K, the rest is greenhouse, tides and
+ * Mavis's glow), an ocean under the ice. No ports on its ground (`noPorts`): a frontier world. The plan:
+ * docs/worlds/kelvaris-nyxar-plan.md.
+ */
+export const KELVARIS = {
+  id: 'kelvaris', name: 'Kelvaris', mass: 0.78, radiusKm: 5925, orbitKm: 483_500, inclRad: (10 * Math.PI) / 180, tempK: 190, atmosphere: 'thin',
+  liquid: { kind: 'water', density: 1025, under: 'ice' },
+  about: 'An ice world under Mavis 1102: ice sheets, peaks and auroras over a hidden ocean. No ports below.',
+};
+/**
+ * The outer giant Nyxar goes round (made by hand: this system has none): ringed, Saturn-like, 95 Earth masses, 58,000 km,
+ * rings 1.3 to 2.2 radii. It orbits where the star gives about 90 K, the cold methane needs: 0.89 AU round Mavis's red
+ * dwarf (worked from the star's light, so it follows any star), a year of about 546 days. Named for the next planet
+ * letter of its system.
+ */
+export const NYXAR_GIANT = {
+  id: 'nyxar_giant', mass: 95, radiusKm: 58_000, tempK: 90, phase0: 4.1, look: 'saturn',
+  rings: { inner: 1.3, outer: 2.2, tint: [204, 190, 158] },
+  about: 'A pale ringed giant far out in the cold, the last world of the system. Its moon is Nyxar.',
+};
+/**
+ * Nyxar: a methane world, a moon of the outer giant, 486,000 km out on an orbit 8° to its rings, locked to it, so its
+ * day is its orbit, 4 days (assets/concepts/nyxar/). 0.037 Earth masses, 2,900 km (0.18 g). Thick cold air (1.5 bar,
+ * nitrogen and methane) under an orange tholin haze, 92 K. No ports on its ground.
+ */
+export const NYXAR = {
+  id: 'nyxar', name: 'Nyxar', mass: 0.037, radiusKm: 2900, orbitKm: 486_000, inclRad: (8 * Math.PI) / 180, tempK: 92, atmosphere: 'thick', look: 'titan',
+  liquid: { kind: 'methane-ethane', density: 550, ior: 1.29 },
+  about: 'A methane world: orange haze, dark dunes, cold lakes, a ringed giant overhead. No ports below.',
+};
+/** The one station over Kelvaris, set by hand (after the generated ones, which stay as they were). */
+export const KELVARIS_STATION = { id: 'haldane', name: 'Haldane Station' };
+
 const GM_EARTH = 3.986004e14; // m³/s²
+const orbitPeriodS = (orbitKm, parentMass) => 2 * Math.PI * Math.sqrt((orbitKm * 1000) ** 3 / (parentMass * GM_EARTH));
+const put = (sys, b) => { sys.bodies.push(b); if (sys.byId) sys.byId[b.id] = b; };
+/** A moon set by hand (Kelvaris, Nyxar): locked, round `parent` (its id and Earth masses). */
+function handMoon(M, id, parent, parentMass, extra) {
+  const re = M.radiusKm / 6371;
+  return {
+    id, name: M.name, kind: 'moon', parent, type: 'icy', authored: M.id, noPorts: true,
+    a: M.orbitKm / C_KMS_LS, period: orbitPeriodS(M.orbitKm, parentMass), phase0: extra.phase0, incl: M.inclRad, locked: true,
+    radius: re * LS_PER_REARTH, radiusKm: M.radiusKm, mass: M.mass, gravity: M.mass / re ** 2,
+    tempK: M.tempK, atmosphere: M.atmosphere, breathable: false, rings: false, landable: true, liquid: { ...M.liquid },
+    ore: 0.1, ice: true, beauty: 1, rarity: 0.9, about: M.about, ...extra,
+  };
+}
+/** Kelvaris, the ringed outer giant and Nyxar, put into Mavis's system (after everything else, so nothing generated moves). `mavis`: Mavis 1102's body id. */
+function addIceAndMethaneWorlds(sys, mavis) {
+  if (!sys.bodies.some((b) => b.authored === KELVARIS.id)) {
+    put(sys, handMoon(KELVARIS, `${mavis}k`, mavis, MAVIS.mass, { phase0: 3.6, volcanism: true, signals: { geo: 2, bio: 4, anomaly: null }, hue: 0.58, ...(KELVARIS.look ? { look: KELVARIS.look } : {}) }));
+  }
+  if (!sys.bodies.some((b) => b.authored === NYXAR_GIANT.id)) {
+    const G = NYXAR_GIANT, aAU = (278 / G.tempK) ** 2 * Math.sqrt(Math.max(sys.star.lum, 0.0005)), re = G.radiusKm / 6371;
+    const planets = sys.bodies.filter((b) => b.kind === 'planet' && b.authored !== TAMSIN.id).length; // (Tamsin takes no letter)
+    put(sys, {
+      id: 'pn', name: `${sys.name} ${'bcdefghijklmnop'[planets] || 'z'}`, kind: 'planet', parent: 'star', type: 'gas_giant', authored: G.id, noPorts: true, look: G.look,
+      a: aAU * LS_PER_AU, period: 365.25 * 86400 * Math.sqrt(aAU ** 3 / Math.max(sys.star.mass, 0.02)), phase0: G.phase0,
+      radius: re * LS_PER_REARTH, radiusKm: G.radiusKm, mass: G.mass, gravity: G.mass / re ** 2, tempK: G.tempK, atmosphere: 'giant', volcanism: false,
+      rings: true, ring: { ...G.rings, tint: G.rings.tint.slice() }, landable: false, signals: { geo: 0, bio: 0, anomaly: null }, ore: 0, ice: false, beauty: 0.9, rarity: 0.7, hue: 0.4, about: G.about,
+    });
+  }
+  if (!sys.bodies.some((b) => b.authored === NYXAR.id)) {
+    put(sys, handMoon(NYXAR, 'pnm', 'pn', NYXAR_GIANT.mass, { phase0: 0.7, volcanism: false, signals: { geo: 0, bio: 4, anomaly: null }, hue: 0.09, look: NYXAR.look }));
+  }
+}
 const REACH_LY = 160;
 const found = new Map();
 
@@ -128,9 +196,9 @@ export function applyAuthored(seed, sys, space) {
       rotS: TAMSIN.rotS, signals: { geo: 0, bio: 4, anomaly: null }, ore: 0.3, ice: false, beauty: 1, rarity: 0.95, hue: 0.33, about: TAMSIN.about,
       settled: { pop: TAMSIN.port.pop, economy: TAMSIN.port.economy, port: TAMSIN.port.name },
     };
-    sys.bodies.push(tb);
-    if (sys.byId) sys.byId[tb.id] = tb;
+    put(sys, tb);
   }
+  addIceAndMethaneWorlds(sys, g.id);
   return sys;
 }
 
@@ -140,6 +208,14 @@ export function authoredBase(seed, starId, space, who) {
   if (!at || at.systemId !== starId || !who) return null;
   const P = TAMSIN.port;
   return { id: `base:${starId}:${P.id}`, starId, body: 'pw', faction: who.faction, kind: 'base', name: P.name, system: at.name, world: TAMSIN.name, city: { ...P, seed: `${seed}:${starId}:${P.id}` } };
+}
+
+/** The stations set by hand in Mavis's system, for ports.js (after the generated ones): the one over Kelvaris. `frontier`: no work is sent its way from the other ports' boards, so theirs stay as they were. */
+export function authoredStations(seed, starId, space, who) {
+  const at = mavisAt(seed, space);
+  if (!at || at.systemId !== starId || !who) return [];
+  const S = KELVARIS_STATION;
+  return [{ id: `stn:${starId}:${S.id}`, starId, body: `${at.bodyId}k`, faction: who.faction, outpost: false, kind: 'orbital', frontier: true, name: S.name, system: at.name }];
 }
 
 /** Mavis 1102 for the galaxy map's search and a bookmark: { id (system), pos, name }, or null. */
