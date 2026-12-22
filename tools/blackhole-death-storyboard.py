@@ -11,10 +11,10 @@ from PIL import Image
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ap = argparse.ArgumentParser()
-ap.add_argument('--src', required=True)
+ap.add_argument('--src', default=None, help='the captures; without it, frames 1-10 are reused from the saved frames/*.png')
 ap.add_argument('--out', default=str(ROOT / 'docs' / 'concepts' / 'blackhole-death'))
 A = ap.parse_args()
-SRC, OUT = pathlib.Path(A.src), pathlib.Path(A.out)
+SRC, OUT = (pathlib.Path(A.src) if A.src else None), pathlib.Path(A.out)
 (OUT / 'frames').mkdir(parents=True, exist_ok=True)
 W, H = 640, 360
 YY, XX = np.mgrid[0:H, 0:W].astype(np.float32)
@@ -359,27 +359,28 @@ def f_lost():
     stars(a, 130, 2)
     rect(a, (8, 12, 20), 40, 8, 240, 160, 0.95)
     frame_box(a, 40, 8, 240, 160, DIM)
-    # the heading at twice the size
-    ctext(a, 'CLONE 7 ACTIVATED', 80, 8, GREEN, u=4)
-    ctext(a, 'PILOT LOST BEYOND THE POINT OF NO RETURN', 160, 30, RED)
-    ctext(a, 'OF BRASK 5766 A - BLACK HOLE, 15 SOLAR MASSES', 160, 39, AMBER)
-    rect(a, DIM, 50, 49, 220, 1, 0.5)
-    ctext(a, 'SHIP RESTORED FROM BACKUP:', 160, 54, DIM)
-    ctext(a, 'MOREAU EXCHANGE, DAY 212 14:20', 160, 62, WHITE)
-    ctext(a, 'HULL, OUTFITTING, PAINT, WEAPONS, BEETLE', 160, 70, DIM)
-    rect(a, DIM, 50, 80, 220, 1, 0.5)
-    text(a, 'LOST SINCE THE BACKUP', 52, 85, AMBER)
+    # the heading at twice the size: the clone that died (the count is the pilot's deaths)
+    ctext(a, 'CLONE 7 LOST', 80, 5, RED, u=4)  # (in units of 4: y 20-40 of 360, clear of the line under it)
+    ctext(a, 'PILOT LOST BEYOND THE POINT OF NO RETURN', 160, 26, RED)
+    ctext(a, 'OF BRASK 5766 A - BLACK HOLE, 15 SOLAR MASSES', 160, 34, AMBER)
+    rect(a, DIM, 50, 43, 220, 1, 0.5)
+    ctext(a, 'LAST BACKUP: MOREAU EXCHANGE, DAY 212 14:20', 160, 47, DIM)
+    text(a, 'LOST SINCE THE BACKUP', 52, 56, AMBER)
     for i, (k, v) in enumerate((('CARGO', '14 T'), ('UNSOLD SURVEY DATA', '6 SCANS'), ('SAMPLES', '3'))):
-        text(a, k, 52, 94 + i * 8, WHITE)
-        text(a, v, 268 - tw(v), 94 + i * 8, WHITE)
-    text(a, 'KEPT: CREDITS, REPUTATION, MAPS', 52, 119, DIM)
-    rect(a, DIM, 50, 127, 220, 1, 0.5)
-    text(a, 'INSURANCE REBUY', 52, 132, WHITE)
-    text(a, '5,000 CR', 268 - tw('5,000 CR'), 132, AMBER)
-    rect(a, (40, 80, 66), 90, 141, 140, 13, 0.9)
-    frame_box(a, 90, 141, 140, 13, GREEN)
-    ctext(a, '> RESPAWN <', 160, 145, GREEN)
-    ctext(a, 'A RESPAWN    B MAIN MENU', 160, 159, DIM)
+        text(a, k, 52, 64 + i * 7, WHITE)
+        text(a, v, 268 - tw(v), 64 + i * 7, WHITE)
+    rect(a, DIM, 50, 88, 220, 1, 0.5)
+    # the two ways on (the word respawn is never used)
+    rect(a, (40, 80, 66), 48, 92, 224, 21, 0.9)
+    frame_box(a, 48, 92, 224, 21, GREEN)
+    ctext(a, '> GENERATE CLONE 8 AT MOREAU EXCHANGE <', 160, 95, GREEN)
+    ctext(a, 'SHIP REBUILT FROM ITS BACKUP. REBUY 5,000 CR', 160, 104, DIM)
+    frame_box(a, 48, 117, 224, 30, DIM)
+    ctext(a, 'GENERATE NEW CLONE', 160, 120, WHITE)
+    ctext(a, '0 CR AND THE BASE SHIP. EVERYTHING WIPED:', 160, 129, DIM)
+    ctext(a, 'MAPS, DISCOVERIES, REPUTATION, SHIPS', 160, 137, DIM)
+    ctext(a, 'ONLY THE CLONE COUNT CARRIES ON', 160, 151, AMBER)
+    ctext(a, 'D-PAD CHOOSE    A GENERATE', 160, 160, DIM)
     return a
 
 def f_bay():
@@ -420,7 +421,7 @@ def f_bay():
     a[r > 1.0] = (16, 20, 26)
     lid = np.clip((np.abs(YY - 180) - (150 - ((XX - 320) / 320) ** 2 * 60)) / 30, 0, 1)[..., None]
     a *= 1 - lid
-    banner(a, 'CLONE BAY - MOREAU EXCHANGE', 'MEMORIES RESTORED FROM LAST NEURAL BACKUP', GREEN, y=136)
+    banner(a, 'CLONE 8 - CLONE BAY, MOREAU EXCHANGE', 'MEMORIES RESTORED FROM LAST NEURAL BACKUP', GREEN, y=136)
     ctext(a, 'YOUR SHIP IS WAITING IN THE HANGAR', 160, 160, DIM)
     return a
 
@@ -436,7 +437,7 @@ FRAMES = [
     ('09-far-frozen', f_frozen_far, '9. THE FAR SCENE FREEZES', 'ONLY THE COCKPIT STILL SHAKES.', 'AUDIO: ONE LAST LONG HULL NOTE, DYING'),
     ('10-all-frozen', f_frozen_all, '10. EVERYTHING FREEZES', 'NOTHING MOVES. NOTHING ANSWERS THE PAD.', 'AUDIO: SILENCE'),
     ('11-black', f_black, '11. BLACK', '4-6 S OF BLACK, TOTAL SILENCE.', 'AUDIO: NONE. NO RUMBLE EITHER'),
-    ('12-lost', f_lost, '12. LOST (A SLOW FADE IN)', 'A NEW CLONE, THE SHIP FROM ITS BACKUP.', 'AUDIO: SILENCE, THEN A SOFT MENU TONE'),
+    ('12-lost', f_lost, '12. LOST (A SLOW FADE IN)', 'CLONE 7 LOST. RESTORE, OR START OVER.', 'AUDIO: SILENCE, THEN A SOFT MENU TONE'),
     ('13-clone-bay', f_bay, '13. THE CLONE BAY', 'EYES OPEN. THEN WALK TO THE HANGAR.', 'AUDIO: BREATH, FLUID DRAINING, STATION HUM'),
 ]
 
@@ -445,15 +446,21 @@ ROWS = (len(FRAMES) + COLS - 1) // COLS
 sheet = np.zeros((HEAD + ROWS * (H + CAP + GAP), COLS * (W + GAP) + GAP, 3), np.float32) + 16
 ctext(sheet, 'BLACK HOLE DEATH: CONCEPT STORYBOARD - A MOCKUP, NOT THE BUILT FEATURE', sheet.shape[1] / 6, 5, AMBER, u=3)
 def cell(i): return GAP + (i % COLS) * (W + GAP), HEAD + (i // COLS) * (H + CAP + GAP)
+SCRATCH = {'11-black', '12-lost', '13-clone-bay'}  # drawn from nothing: no captures needed
 for i, (name, fn, t1, t2, t3) in enumerate(FRAMES):
-    a = fn()
-    if name != '11-black':
+    reuse = SRC is None and name not in SCRATCH
+    if reuse:  # the saved frame is the picture scaled up 2x nearest-neighbor: halving it gives it back exactly (its mockup label included)
+        q = np.asarray(Image.open(OUT / 'frames' / f'{name}.png').convert('RGB'))[::2, ::2].copy()
+    a = None if reuse else fn()
+    if not reuse and name != '11-black':
         rect(a, (0, 0, 0), 127, 173, 66, 7, 0.7)
         ctext(a, 'CONCEPT MOCKUP', 160, 174, DIM)
-    q = quantize(a)
+    if not reuse:
+        q = quantize(a)
     if name == '11-black':
         q[:] = 0
-    Image.fromarray(q).resize((W * 2, H * 2), Image.NEAREST).save(OUT / 'frames' / f'{name}.png', optimize=True)
+    if not reuse:
+        Image.fromarray(q).resize((W * 2, H * 2), Image.NEAREST).save(OUT / 'frames' / f'{name}.png', optimize=True)
     x, y = cell(i)
     sheet[y - 1:y + H + 1, x - 1:x + W + 1] = (70, 80, 90)
     sheet[y:y + H, x:x + W] = q

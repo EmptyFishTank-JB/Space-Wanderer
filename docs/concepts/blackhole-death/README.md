@@ -13,6 +13,8 @@ node tools/blackhole-death-storyboard-shots.mjs --out /some/scratch/dir
 python3 tools/blackhole-death-storyboard.py --src /some/scratch/dir
 ```
 
+Without `--src`, the tool reuses frames 1–10 from `frames/` exactly (halving the saved 2× picture) and redraws only frames 11–13. That's how the lost screen was updated.
+
 1. The first tool runs the game in headless Chromium (SwiftShader, `?gpureal=1`, RENDER SCALE 2) and puts the ship at five distances from Brask 5766 A (`mw1:-1.-1.-1.32`, a fed black hole with a companion star), plus one chase view. No game code changed.
 2. The second (Python with numpy and Pillow) paints the sequence on those frames at the internal 640×360, quantizes with a Bayer dither and scales up nearest-neighbor. Its lettering is the game's 3×5 font.
 
@@ -45,3 +47,12 @@ Also: tides at the horizon of a 15 solar mass hole are lethal well before the li
 ## Accessibility
 
 With FLICKER on REDUCED, the shake and strobing are toned down. The stretch, the freeze and the black still play.
+
+## The lost screen (frame 12)
+
+Updated 2026-12-22 to the owner's clone rules. The heading is "CLONE 7 LOST" (the number counts the pilot's deaths). The word "respawn" is never used. There are two ways on:
+
+1. **GENERATE CLONE 8 AT MOREAU EXCHANGE:** the ship is rebuilt from its last docking backup for the 5,000 cr rebuy.
+2. **GENERATE NEW CLONE:** 0 credits and the base ship, with everything else wiped (maps, discoveries, reputation, ships). Only the clone count carries on; the "memories" are the player's own.
+
+The clone count, cargo and scan figures are samples.
