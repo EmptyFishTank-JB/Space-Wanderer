@@ -43,10 +43,15 @@ export function pickK(rsHud, want, chosen, s = 2) {
  * 320×180 (1, 1.5, 2, 3, 4 or 6: 320×180, 480×270, 640×360, 960×540, 1280×720, 1920×1080), for a sharper view at the cost of speed; kept in the
  * browser. (The graphics settings' AUTO picks one itself: src/render/graphics.js.)
  */
-export const RENDER_SCALES = [1, 1.5, 2, 3, 4, 6]; // (4 and 6: 720p and 1080p, the owner's higher-fidelity choices, 2026-12-22; AUTO stays at 3 or under)
+/** Every scale the renderer supports (3, 4 and 6: 960x540, 720p and 1080p). */
+export const RENDER_SCALES_ALL = [1, 1.5, 2, 3, 4, 6];
+/** The highest scale the game offers (owner, 2026-12-22: the target is 1X on HIGH; the scales past 2X stay in the code but are disabled). */
+export const SCALE_MAX_ENABLED = 2;
+/** The scales the settings offer and accept. */
+export const RENDER_SCALES = RENDER_SCALES_ALL.filter((s) => s <= SCALE_MAX_ENABLED);
 const RS_KEY = 'space-wanderer.renderScale';
 let rscale = 1;
-try { const v = parseFloat(globalThis.localStorage && globalThis.localStorage.getItem(RS_KEY)); if (RENDER_SCALES.includes(v)) rscale = v; } catch { /* the default */ }
+try { const v = parseFloat(globalThis.localStorage && globalThis.localStorage.getItem(RS_KEY)); if (RENDER_SCALES_ALL.includes(v)) rscale = Math.min(v, SCALE_MAX_ENABLED); } catch { /* the default */ } // (a saved 3X, 4X or 6X comes back as 2X)
 // (a dev and screenshot override, ?rscale=N with N from 1 to 8: any scale, e.g. 4 for 1280x720 or 6 for 1920x1080; never kept, never in the menus)
 const RS_OVERRIDE = (() => { try { const m = /[?&]rscale=([\d.]+)/.exec((typeof location !== 'undefined' && location.search) || ''); const v = m ? parseFloat(m[1]) : NaN; return v >= 1 && v <= 8 ? v : null; } catch { return null; } })();
 export const renderScale = () => (RS_OVERRIDE ?? rscale);

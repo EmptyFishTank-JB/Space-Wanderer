@@ -138,7 +138,7 @@ export class TerrariumRenderer {
     if (!this.autoAt || t - this.autoAt > 1500) {
       this.autoAt = t;
       const was = gfxLive.scale;
-      gfxLive.scale = autoScale(was, this.msAvg || 0, 1000 / (gfx('fpsCap') || 60), this.canvas.width / W);
+      gfxLive.scale = autoScale(was, this.msAvg || 0, 1000 / (gfx('fpsCap') || 60), Math.min(UI.SCALE_MAX_ENABLED, this.canvas.width / W)); // (AUTO never past the highest enabled scale)
       if (gfxLive.scale !== was) this.msAvg = null; // (measured afresh at the new scale)
     }
     return gfxLive.scale;

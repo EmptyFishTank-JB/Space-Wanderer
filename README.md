@@ -510,7 +510,7 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   | Shadows | off | on | on | on |
   | Ground detail | low | high | high | high |
   | Depth of field | off | off | on | on |
-- **Render scale**: 1×, 1.5×, 2×, 3×, 4× (720p) or 6× (1080p) (320×180 up to 1920×1080 pixels across the same view; AUTO stays at 3× or under; `?rscale=N`, 1 to 8, overrides it for one page, for screenshots), flying and walking
+- **Render scale**: 1×, 1.5× or 2× (320×180 up to 640×360 pixels across the same view; the target is 1× on HIGH). 3×, 4× (720p) and 6× (1080p) stay in the code but are disabled: a saved one comes back as 2×, and AUTO stays at 2× or under. `?rscale=N`, 1 to 8, still overrides it for one page, for screenshots, flying and walking
   alike, or **AUTO** (dynamic resolution): every second and a half it looks at how long the frames take and steps the
   scale (1× to 3×, in half steps) down when they take nearly all the time the frame rate allows (the cap's, or 60 a
   second's), up when they take well under half of it, never past the screen's own pixels. The row says what it has

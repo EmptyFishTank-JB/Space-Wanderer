@@ -18,8 +18,18 @@ test('without it, or out of range, the saved setting (1 by default) is used', as
   assert.equal((await load('?rscale=12')).renderScale(), 1);
 });
 
-test('the menus offer 4X (720p) and 6X (1080p); the override still takes a scale outside them', async () => {
-  const m = await load('?rscale=5');
-  assert.deepEqual(m.RENDER_SCALES, [1, 1.5, 2, 3, 4, 6]);
-  assert.equal(m.renderScale(), 5);
+test('the settings offer 1X, 1.5X and 2X; 3X, 4X and 6X stay in the code, disabled; the override still reaches them', async () => {
+  const m = await load('?rscale=4');
+  assert.deepEqual(m.RENDER_SCALES, [1, 1.5, 2]);
+  assert.deepEqual(m.RENDER_SCALES_ALL, [1, 1.5, 2, 3, 4, 6]);
+  assert.equal(m.SCALE_MAX_ENABLED, 2);
+  assert.equal(m.renderScale(), 4);
+  assert.notEqual(m.setRenderScale(3), 3, '3X refused by the settings');
+});
+
+test('a saved 3X, 4X or 6X comes back as 2X', async () => {
+  for (const v of ['3', '4', '6']) {
+    globalThis.localStorage = { getItem: () => v, setItem() {} };
+    try { assert.equal((await load(`?saved=${v}`)).renderScale(), 2, v); } finally { delete globalThis.localStorage; }
+  }
 });

@@ -101,10 +101,10 @@ test('kept under one key; the render scale and the film look under their own, as
 });
 
 test('the render scale and the film look are still set through their own modules, as before', () => {
-  assert.deepEqual(UI.RENDER_SCALES, [1, 1.5, 2, 3, 4, 6]); // (4X 720p and 6X 1080p added, owner 2026-12-22)
-  assert.equal(UI.setRenderScale(3), 3);
-  assert.equal(G.gfx('renderScale') === 'auto' ? UI.renderScale() : G.gfx('renderScale'), 3);
-  assert.equal(UI.setRenderScale(5), 3, 'refused');
+  assert.deepEqual(UI.RENDER_SCALES, [1, 1.5, 2]); // (the scales past 2X disabled, owner 2026-12-22)
+  assert.equal(UI.setRenderScale(2), 2); // (was 3, now disabled)
+  assert.equal(G.gfx('renderScale') === 'auto' ? UI.renderScale() : G.gfx('renderScale'), 2); // (was 3)
+  assert.equal(UI.setRenderScale(3), 2, 'refused'); // (3X is disabled now, like 5)
   UI.setRenderScale(1);
 });
 
