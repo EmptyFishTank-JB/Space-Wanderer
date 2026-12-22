@@ -360,3 +360,8 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   5. Kelvaris first. Both worlds are built from the shared generators (landforms, weather, seas, fauna), so they improve as world generation improves; only their records and authored touches are fixed by hand.
 - **Kelvaris fauna: the Thermal Falcon waits for a new rendering** (owner, 2026-12-22): its sheet shows a literal machine. That design becomes a drone-type utility for the player; Gemini will render an actual creature later.
 - **The graphics card leads the design** (owner, 2026-12-22): maximize the GPU graphics and never lower them to match the processor renderer. The processor path stays a legacy fallback, drawing what it draws today; new visual work is card-only, with no processor version and no CPU/GPU picture parity requirement. The one place the CPU must still match the card is the ground you physically touch (heights for the rover, landing gear, walking and collision, within 0.6 m): that is physics, not graphics.
+- **Higher fidelity: choose what looks better and more realistic** (owner, 2026-12-22). Applied to the Opus formulas review's questions:
+  - card-only gully shading goes on all sloped ground (above about 10 degrees) on worlds with air, not only mountains and badlands;
+  - airless worlds get no water-style erosion, but they do get what real airless bodies show: card-only slumping, terraces and talus on crater walls and steep slopes, and regolith-softened crests (the Moon's mass wasting);
+  - the height-changing part of erosion stays limited to mountains and badlands (cost), with the visual part everywhere it is realistic.
+  The general direction: aim for higher fidelity on the card wherever the frame budget allows.
