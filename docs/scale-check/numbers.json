@@ -1,0 +1,955 @@
+{
+ "page-x1": {
+  "canvases": [
+   [
+    1280,
+    720
+   ]
+  ],
+  "frameOn": true,
+  "patched": [
+   "/src/ui/pilot.js",
+   "/src/flight/render.js",
+   "/src/flight/render-post.js",
+   "/src/flight/gpu-sea-draw.js"
+  ],
+  "real": false
+ },
+ "site": {
+  "lat": 22.91750482433027,
+  "lon": 88.48543062662145,
+  "head": 15,
+  "goldenLat": 22.918311805232932,
+  "goldenLon": 88.5,
+  "groundM": 1310.8033566074312,
+  "sunElevDeg": 43.93130558898349,
+  "solar": "11:27",
+  "blockers": 81,
+  "roughM": 0.21844959298933375,
+  "plantsSeen": 8273
+ },
+ "cab-10m-fov72-x1": {
+  "dist": 10,
+  "fovDeg": 71.6,
+  "view": "cockpit",
+  "hud": false,
+  "renderScale": 1,
+  "asideM": 0,
+  "measuredPx": {
+   "w": 72,
+   "h": 24
+  },
+  "projectedPx": {
+   "w": 78.2,
+   "h": 42.4
+  },
+  "angleFromCabEyeDeg": 9.68,
+  "verticalFovDeg": 44.2,
+  "shareOfPictureHeight": 13.3
+ },
+ "cab-20m-fov72-x1": {
+  "dist": 20,
+  "fovDeg": 71.6,
+  "view": "cockpit",
+  "hud": false,
+  "renderScale": 1,
+  "asideM": 0,
+  "measuredPx": {
+   "w": 32,
+   "h": 17
+  },
+  "projectedPx": {
+   "w": 38.2,
+   "h": 20.4
+  },
+  "angleFromCabEyeDeg": 4.97,
+  "verticalFovDeg": 44.2,
+  "shareOfPictureHeight": 9.4
+ },
+ "cab-50m-fov72-x1": {
+  "dist": 50,
+  "fovDeg": 71.6,
+  "view": "cockpit",
+  "hud": false,
+  "renderScale": 1,
+  "asideM": 0,
+  "measuredPx": {
+   "w": 13,
+   "h": 6
+  },
+  "projectedPx": {
+   "w": 15,
+   "h": 7.9
+  },
+  "angleFromCabEyeDeg": 2,
+  "verticalFovDeg": 44.2,
+  "shareOfPictureHeight": 3.3
+ },
+ "cab-20m-fov60-x1": {
+  "dist": 20,
+  "fovDeg": 60,
+  "view": "cockpit",
+  "hud": false,
+  "renderScale": 1,
+  "asideM": 0,
+  "measuredPx": {
+   "w": 40,
+   "h": 22
+  },
+  "projectedPx": {
+   "w": 47.7,
+   "h": 25.4
+  },
+  "angleFromCabEyeDeg": 4.97,
+  "verticalFovDeg": 36,
+  "shareOfPictureHeight": 12.2
+ },
+ "cab-20m-fov72-hud-x1": {
+  "dist": 20,
+  "fovDeg": 71.6,
+  "view": "cockpit",
+  "hud": true,
+  "renderScale": 1,
+  "asideM": 0,
+  "measuredPx": {
+   "w": 3,
+   "h": 5
+  },
+  "projectedPx": {
+   "w": 38.2,
+   "h": 20.4
+  },
+  "angleFromCabEyeDeg": 4.97,
+  "verticalFovDeg": 44.2,
+  "shareOfPictureHeight": 2.8
+ },
+ "chase-20m-fov72-x1": {
+  "dist": 20,
+  "fovDeg": 71.6,
+  "view": "chase",
+  "hud": false,
+  "renderScale": 1,
+  "asideM": 0,
+  "measuredPx": {
+   "w": 15,
+   "h": 7
+  },
+  "projectedPx": {
+   "w": 18.4,
+   "h": 10.2
+  },
+  "angleFromCabEyeDeg": 4.97,
+  "verticalFovDeg": 44.2,
+  "shareOfPictureHeight": 3.9
+ },
+ "chase-20m-fov72-aside-x1": {
+  "dist": 20,
+  "fovDeg": 71.6,
+  "view": "chase",
+  "hud": false,
+  "renderScale": 1,
+  "asideM": 6,
+  "measuredPx": {
+   "w": 17,
+   "h": 7
+  },
+  "projectedPx": {
+   "w": 19.2,
+   "h": 10.2
+  },
+  "angleFromCabEyeDeg": 4.97,
+  "verticalFovDeg": 44.2,
+  "shareOfPictureHeight": 3.9
+ },
+ "weatherField": {
+  "landOver1000mPct": 60.5,
+  "highestSampledM": 7003,
+  "cumulusLandPct": 31.3,
+  "ofThoseBaseUnderGroundPct": 35.9,
+  "ofThoseBaseUnder500mAglPct": 12.8,
+  "as": [
+   0,
+   0.28,
+   1
+  ],
+  "ns": [
+   0,
+   0.22,
+   1
+  ],
+  "ac": [
+   0,
+   0.08,
+   0.9
+  ],
+  "cb": [
+   0,
+   0.07,
+   0.92
+  ],
+  "cu": [
+   0,
+   0.17,
+   0.91
+  ],
+  "hum": [
+   0.02,
+   0.35,
+   1
+  ],
+  "terrainM": [
+   0,
+   0,
+   0
+  ],
+  "mapCover": [
+   0,
+   0.21,
+   0.99
+  ]
+ },
+ "sites": {
+  "dry": {
+   "lat": -6.604166666666664,
+   "lon": 33.5,
+   "score": 0.45886355489492414,
+   "seaKm": 600,
+   "mt": 958022640
+  },
+  "humid": {
+   "lat": 53.77083333333333,
+   "lon": 25.5,
+   "score": 0.49209362268447876,
+   "seaKm": 400,
+   "mt": 958044240
+  }
+ },
+ "gap--6.551,33.536": {
+  "lat": -6.5513305338839585,
+  "lon": 33.53614928441607,
+  "head": 285
+ },
+ "column-dry": {
+  "lat": -6.5513305338839585,
+  "lon": 33.53614928441607,
+  "sunElevDeg": 27.141450678477003,
+  "solar": "07:47",
+  "subLon": 96.83227015908938,
+  "hum": 0.281578004360199,
+  "ins": 0.46517112851142883,
+  "sys": 0.0963532105088234,
+  "lift": 0,
+  "lee": 0,
+  "mapTerrainM": 0,
+  "groundM": 4,
+  "lclM": 2392.0483982596797,
+  "cumulusBaseAsl": 2392.0483982596797,
+  "cumulusBaseAgl": 2388.0483982596797,
+  "scBaseAsl": 2044.0362986947598,
+  "scBaseAgl": 2040.0362986947598,
+  "stBaseAsl": 353.0003583431244,
+  "stBaseAgl": 349.0003583431244,
+  "cumulusModelThickM": 1263.7613829708798,
+  "cover": {
+   "stratus": 0.01,
+   "stratocumulus": 0.01,
+   "cumulus": 0.15,
+   "cumulonimbus": 0.09,
+   "altocumulus": 0,
+   "altostratus": 0,
+   "nimbostratus": 0,
+   "cirrus": 0.02,
+   "cirrocumulus": 0,
+   "cirrostratus": 0
+  }
+ },
+ "air-column-dry": {
+  "lat": -6.604166666666664,
+  "lon": 33.5,
+  "sunElevDeg": 27.127819521379028,
+  "solar": "07:47",
+  "subLon": 96.83227015908938,
+  "hum": 0.27873677015304565,
+  "ins": 0.4628012180328369,
+  "sys": 0.0985083356499672,
+  "lift": 0,
+  "lee": 0,
+  "mapTerrainM": 0,
+  "groundM": 313.7027503859719,
+  "lclM": 2401.2652909572976,
+  "cumulusBaseAsl": 2401.2652909572976,
+  "cumulusBaseAgl": 2087.562540571326,
+  "scBaseAsl": 2050.9489682179733,
+  "scBaseAgl": 1737.2462178320013,
+  "stBaseAsl": 354.08002734184265,
+  "stBaseAgl": 40.37727695587074,
+  "cumulusModelThickM": 1260.2546020855514,
+  "cover": {
+   "stratus": 0.01,
+   "stratocumulus": 0.01,
+   "cumulus": 0.14,
+   "cumulonimbus": 0.09,
+   "altocumulus": 0,
+   "altostratus": 0,
+   "nimbostratus": 0,
+   "cirrus": 0.02,
+   "cirrocumulus": 0,
+   "cirrostratus": 0
+  }
+ },
+ "cell-dry": {
+  "lat": -6.594953910295731,
+  "lon": 33.5129361232041,
+  "widthEastM": 1671,
+  "widthNorthM": 1131,
+  "blobsInView": 1,
+  "coverShare": 0.032,
+  "footprintKm": [
+   8.2,
+   4.6
+  ],
+  "seenBaseAsl": 1949,
+  "seenTopAsl": 2422,
+  "topClipped": false
+ },
+ "inside-opacity-dry-x1": [
+  {
+   "altAsl": 1996,
+   "ahead": 0.31
+  },
+  {
+   "altAsl": 2067,
+   "ahead": 0.89
+  },
+  {
+   "altAsl": 2138,
+   "ahead": 0.94
+  },
+  {
+   "altAsl": 2209,
+   "ahead": 0.94
+  },
+  {
+   "altAsl": 2280,
+   "ahead": 0.95
+  }
+ ],
+ "ship-dry-300m-x1": {
+  "altAsl": 614,
+  "altAgl": 300,
+  "cellAheadM": 1671,
+  "fog": {
+   "mean": 112.8,
+   "sd": 25.9
+  }
+ },
+ "ship-dry-1km-x1": {
+  "altAsl": 1314,
+  "altAgl": 1000,
+  "cellAheadM": 1671,
+  "fog": {
+   "mean": 120.9,
+   "sd": 27.5
+  }
+ },
+ "ship-dry-base-x1": {
+  "altAsl": 1969,
+  "altAgl": 1655,
+  "cellAheadM": 1671,
+  "fog": {
+   "mean": 133.5,
+   "sd": 39.9
+  }
+ },
+ "ship-dry-inside-x1": {
+  "altAsl": 2280,
+  "altAgl": 1966,
+  "cellAheadM": 0,
+  "fog": {
+   "mean": 233,
+   "sd": 20.4
+  }
+ },
+ "ship-dry-top-x1": {
+  "altAsl": 2542,
+  "altAgl": 2228,
+  "cellAheadM": 1671,
+  "fog": {
+   "mean": 158.9,
+   "sd": 55.1
+  }
+ },
+ "fly-dry-2000m-x1": {
+  "mean": 152.4,
+  "sd": 46.7
+ },
+ "fly-dry-1000m-x1": {
+  "mean": 194.1,
+  "sd": 52.6
+ },
+ "fly-dry-600m-x1": {
+  "mean": 240.2,
+  "sd": 6.9
+ },
+ "fly-dry-400m-x1": {
+  "mean": 241.4,
+  "sd": 4.8
+ },
+ "fly-dry-200m-x1": {
+  "mean": 241.5,
+  "sd": 4.8
+ },
+ "fly-dry-0m-x1": {
+  "mean": 241.4,
+  "sd": 4.7
+ },
+ "gap-53.771,25.500": {
+  "lat": 53.771155612977125,
+  "lon": 25.498579404013526,
+  "head": 150
+ },
+ "column-humid": {
+  "lat": 53.771155612977125,
+  "lon": 25.498579404013526,
+  "sunElevDeg": 12.072130177817558,
+  "solar": "13:15",
+  "subLon": 6.858456163193296,
+  "hum": 0.537722110748291,
+  "ins": 0.26237770915031433,
+  "sys": 0.1721133589744568,
+  "lift": 0,
+  "lee": 0,
+  "mapTerrainM": 0,
+  "groundM": 4,
+  "lclM": 1359.3790352420772,
+  "cumulusBaseAsl": 1359.3790352420772,
+  "cumulusBaseAgl": 1355.3790352420772,
+  "scBaseAsl": 1269.5342764315578,
+  "scBaseAgl": 1265.5342764315578,
+  "stBaseAsl": 255.6655979156494,
+  "stBaseAgl": 251.6655979156494,
+  "cumulusModelThickM": 963.6858766975658,
+  "cover": {
+   "stratus": 0.15,
+   "stratocumulus": 0.07,
+   "cumulus": 0.26,
+   "cumulonimbus": 0,
+   "altocumulus": 0.18,
+   "altostratus": 0,
+   "nimbostratus": 0,
+   "cirrus": 0.02,
+   "cirrocumulus": 0,
+   "cirrostratus": 0
+  }
+ },
+ "air-column-humid": {
+  "lat": 53.77083333333333,
+  "lon": 25.5,
+  "sunElevDeg": 12.072183813244159,
+  "solar": "13:15",
+  "subLon": 6.858456163193296,
+  "hum": 0.5377081036567688,
+  "ins": 0.26236996054649353,
+  "sys": 0.1721040904521942,
+  "lift": 0,
+  "lee": 0,
+  "mapTerrainM": 0,
+  "groundM": 4,
+  "lclM": 1359.4189321938748,
+  "cumulusBaseAsl": 1359.4189321938748,
+  "cumulusBaseAgl": 1355.4189321938748,
+  "scBaseAsl": 1269.564199145406,
+  "scBaseAgl": 1265.564199145406,
+  "stBaseAsl": 255.67092061042786,
+  "stBaseAgl": 251.67092061042786,
+  "cumulusModelThickM": 963.6744110088774,
+  "cover": {
+   "stratus": 0.15,
+   "stratocumulus": 0.07,
+   "cumulus": 0.26,
+   "cumulonimbus": 0,
+   "altocumulus": 0.18,
+   "altostratus": 0,
+   "nimbostratus": 0,
+   "cirrus": 0.02,
+   "cirrocumulus": 0,
+   "cirrostratus": 0
+  }
+ },
+ "cell-humid": {
+  "lat": 53.761664881989404,
+  "lon": 25.486200864920875,
+  "widthEastM": 1542,
+  "widthNorthM": 1748,
+  "blobsInView": 11,
+  "coverShare": 0.118,
+  "footprintKm": [
+   8.2,
+   4.6
+  ],
+  "seenBaseAsl": 1259,
+  "seenTopAsl": 1935,
+  "topClipped": false
+ },
+ "inside-opacity-humid-x1": [
+  {
+   "altAsl": 1327,
+   "ahead": 0.25
+  },
+  {
+   "altAsl": 1428,
+   "ahead": 0.94
+  },
+  {
+   "altAsl": 1529,
+   "ahead": 0.94
+  },
+  {
+   "altAsl": 1631,
+   "ahead": 0.94
+  },
+  {
+   "altAsl": 1732,
+   "ahead": 0.94
+  }
+ ],
+ "ship-humid-300m-x1": {
+  "altAsl": 304,
+  "altAgl": 300,
+  "cellAheadM": 1748,
+  "fog": {
+   "mean": 76.1,
+   "sd": 28.6
+  }
+ },
+ "ship-humid-1km-x1": {
+  "altAsl": 1004,
+  "altAgl": 1000,
+  "cellAheadM": 1748,
+  "fog": {
+   "mean": 91.6,
+   "sd": 27.3
+  }
+ },
+ "ship-humid-base-x1": {
+  "altAsl": 1279,
+  "altAgl": 1275,
+  "cellAheadM": 1748,
+  "fog": {
+   "mean": 102.2,
+   "sd": 33.4
+  }
+ },
+ "ship-humid-inside-x1": {
+  "altAsl": 1428,
+  "altAgl": 1424,
+  "cellAheadM": 0,
+  "fog": {
+   "mean": 125,
+   "sd": 3.5
+  }
+ },
+ "ship-humid-top-x1": {
+  "altAsl": 2055,
+  "altAgl": 2051,
+  "cellAheadM": 1748,
+  "fog": {
+   "mean": 123.8,
+   "sd": 27.8
+  }
+ },
+ "fly-humid-2000m-x1": {
+  "mean": 123.6,
+  "sd": 26.4
+ },
+ "fly-humid-1000m-x1": {
+  "mean": 142,
+  "sd": 15.2
+ },
+ "fly-humid-600m-x1": {
+  "mean": 126.4,
+  "sd": 3.6
+ },
+ "fly-humid-400m-x1": {
+  "mean": 123.3,
+  "sd": 3.9
+ },
+ "fly-humid-200m-x1": {
+  "mean": 125,
+  "sd": 3.7
+ },
+ "fly-humid-0m-x1": {
+  "mean": 124.9,
+  "sd": 3.6
+ },
+ "gap-22.918,88.485": {
+  "lat": 22.917504824330273,
+  "lon": 88.48543062662145,
+  "head": 15
+ },
+ "column-golden": {
+  "lat": 22.917504824330273,
+  "lon": 88.48543062662145,
+  "sunElevDeg": 43.918605539552054,
+  "solar": "11:27",
+  "subLon": 96.83227015908938,
+  "hum": 0.019999999552965164,
+  "ins": 0.3097829520702362,
+  "sys": 0.13345400989055634,
+  "lift": 0,
+  "lee": 0,
+  "mapTerrainM": 0,
+  "groundM": 1310.8033566074312,
+  "lclM": 3475.6037561906755,
+  "cumulusBaseAsl": 3475.6037561906755,
+  "cumulusBaseAgl": 2164.800399583244,
+  "scBaseAsl": 2856.7028171430065,
+  "scBaseAgl": 1545.8994605355754,
+  "stBaseAsl": 452.40000016987324,
+  "stBaseAgl": -858.4033564375579,
+  "cumulusModelThickM": 1033.8319017215547,
+  "cover": {
+   "stratus": 0.03,
+   "stratocumulus": 0.02,
+   "cumulus": 0,
+   "cumulonimbus": 0,
+   "altocumulus": 0,
+   "altostratus": 0,
+   "nimbostratus": 0,
+   "cirrus": 0,
+   "cirrocumulus": 0,
+   "cirrostratus": 0
+  }
+ },
+ "page-x2": {
+  "canvases": [
+   [
+    1280,
+    720
+   ]
+  ],
+  "frameOn": true,
+  "patched": [
+   "/src/ui/pilot.js",
+   "/src/flight/render.js",
+   "/src/flight/render-post.js",
+   "/src/flight/gpu-sea-draw.js"
+  ],
+  "real": false
+ },
+ "cab-10m-fov72-x2": {
+  "dist": 10,
+  "fovDeg": 71.6,
+  "view": "cockpit",
+  "hud": false,
+  "renderScale": 2,
+  "asideM": 0,
+  "measuredPx": {
+   "w": 74,
+   "h": 23
+  },
+  "projectedPx": {
+   "w": 78.2,
+   "h": 42.4
+  },
+  "angleFromCabEyeDeg": 9.68,
+  "verticalFovDeg": 44.2,
+  "shareOfPictureHeight": 12.8
+ },
+ "cab-20m-fov72-x2": {
+  "dist": 20,
+  "fovDeg": 71.6,
+  "view": "cockpit",
+  "hud": false,
+  "renderScale": 2,
+  "asideM": 0,
+  "measuredPx": {
+   "w": 33,
+   "h": 18
+  },
+  "projectedPx": {
+   "w": 38.2,
+   "h": 20.4
+  },
+  "angleFromCabEyeDeg": 4.97,
+  "verticalFovDeg": 44.2,
+  "shareOfPictureHeight": 10
+ },
+ "cab-50m-fov72-x2": {
+  "dist": 50,
+  "fovDeg": 71.6,
+  "view": "cockpit",
+  "hud": false,
+  "renderScale": 2,
+  "asideM": 0,
+  "measuredPx": {
+   "w": 13,
+   "h": 6
+  },
+  "projectedPx": {
+   "w": 15,
+   "h": 7.9
+  },
+  "angleFromCabEyeDeg": 2,
+  "verticalFovDeg": 44.2,
+  "shareOfPictureHeight": 3.3
+ },
+ "cab-20m-fov60-x2": {
+  "dist": 20,
+  "fovDeg": 60,
+  "view": "cockpit",
+  "hud": false,
+  "renderScale": 2,
+  "asideM": 0,
+  "measuredPx": {
+   "w": 42,
+   "h": 22
+  },
+  "projectedPx": {
+   "w": 47.7,
+   "h": 25.4
+  },
+  "angleFromCabEyeDeg": 4.97,
+  "verticalFovDeg": 36,
+  "shareOfPictureHeight": 12.2
+ },
+ "cab-20m-fov72-hud-x2": {
+  "dist": 20,
+  "fovDeg": 71.6,
+  "view": "cockpit",
+  "hud": true,
+  "renderScale": 2,
+  "asideM": 0,
+  "measuredPx": {
+   "w": 21,
+   "h": 17
+  },
+  "projectedPx": {
+   "w": 38.2,
+   "h": 20.4
+  },
+  "angleFromCabEyeDeg": 4.97,
+  "verticalFovDeg": 44.2,
+  "shareOfPictureHeight": 9.4
+ },
+ "chase-20m-fov72-x2": {
+  "dist": 20,
+  "fovDeg": 71.6,
+  "view": "chase",
+  "hud": false,
+  "renderScale": 2,
+  "asideM": 0,
+  "measuredPx": {
+   "w": 17,
+   "h": 8
+  },
+  "projectedPx": {
+   "w": 18.4,
+   "h": 10.2
+  },
+  "angleFromCabEyeDeg": 4.97,
+  "verticalFovDeg": 44.2,
+  "shareOfPictureHeight": 4.4
+ },
+ "chase-20m-fov72-aside-x2": {
+  "dist": 20,
+  "fovDeg": 71.6,
+  "view": "chase",
+  "hud": false,
+  "renderScale": 2,
+  "asideM": 6,
+  "measuredPx": {
+   "w": 16,
+   "h": 10
+  },
+  "projectedPx": {
+   "w": 19.2,
+   "h": 10.2
+  },
+  "angleFromCabEyeDeg": 4.97,
+  "verticalFovDeg": 44.2,
+  "shareOfPictureHeight": 5.6
+ },
+ "inside-opacity-dry-x2": [
+  {
+   "altAsl": 1996,
+   "ahead": 0.3
+  },
+  {
+   "altAsl": 2067,
+   "ahead": 0.89
+  },
+  {
+   "altAsl": 2138,
+   "ahead": 0.94
+  },
+  {
+   "altAsl": 2209,
+   "ahead": 0.94
+  },
+  {
+   "altAsl": 2280,
+   "ahead": 0.95
+  }
+ ],
+ "ship-dry-300m-x2": {
+  "altAsl": 614,
+  "altAgl": 300,
+  "cellAheadM": 1671,
+  "fog": {
+   "mean": 113.6,
+   "sd": 25.6
+  }
+ },
+ "ship-dry-1km-x2": {
+  "altAsl": 1314,
+  "altAgl": 1000,
+  "cellAheadM": 1671,
+  "fog": {
+   "mean": 121.8,
+   "sd": 27
+  }
+ },
+ "ship-dry-base-x2": {
+  "altAsl": 1969,
+  "altAgl": 1655,
+  "cellAheadM": 1671,
+  "fog": {
+   "mean": 134.8,
+   "sd": 39.2
+  }
+ },
+ "ship-dry-inside-x2": {
+  "altAsl": 2280,
+  "altAgl": 1966,
+  "cellAheadM": 0,
+  "fog": {
+   "mean": 232.9,
+   "sd": 20.6
+  }
+ },
+ "ship-dry-top-x2": {
+  "altAsl": 2542,
+  "altAgl": 2228,
+  "cellAheadM": 1671,
+  "fog": {
+   "mean": 159,
+   "sd": 54.5
+  }
+ },
+ "fly-dry-2000m-x2": {
+  "mean": 152,
+  "sd": 47
+ },
+ "fly-dry-1000m-x2": {
+  "mean": 193.9,
+  "sd": 52.7
+ },
+ "fly-dry-600m-x2": {
+  "mean": 240.2,
+  "sd": 6.9
+ },
+ "fly-dry-400m-x2": {
+  "mean": 241.4,
+  "sd": 4.8
+ },
+ "fly-dry-200m-x2": {
+  "mean": 241.5,
+  "sd": 4.8
+ },
+ "fly-dry-0m-x2": {
+  "mean": 241.4,
+  "sd": 4.7
+ },
+ "inside-opacity-humid-x2": [
+  {
+   "altAsl": 1327,
+   "ahead": 0.26
+  },
+  {
+   "altAsl": 1428,
+   "ahead": 0.94
+  },
+  {
+   "altAsl": 1529,
+   "ahead": 0.94
+  },
+  {
+   "altAsl": 1631,
+   "ahead": 0.94
+  },
+  {
+   "altAsl": 1732,
+   "ahead": 0.94
+  }
+ ],
+ "ship-humid-300m-x2": {
+  "altAsl": 304,
+  "altAgl": 300,
+  "cellAheadM": 1748,
+  "fog": {
+   "mean": 76.2,
+   "sd": 28
+  }
+ },
+ "ship-humid-1km-x2": {
+  "altAsl": 1004,
+  "altAgl": 1000,
+  "cellAheadM": 1748,
+  "fog": {
+   "mean": 91.9,
+   "sd": 26.5
+  }
+ },
+ "ship-humid-base-x2": {
+  "altAsl": 1279,
+  "altAgl": 1275,
+  "cellAheadM": 1748,
+  "fog": {
+   "mean": 102.4,
+   "sd": 32.7
+  }
+ },
+ "ship-humid-inside-x2": {
+  "altAsl": 1428,
+  "altAgl": 1424,
+  "cellAheadM": 0,
+  "fog": {
+   "mean": 125,
+   "sd": 3.5
+  }
+ },
+ "ship-humid-top-x2": {
+  "altAsl": 2055,
+  "altAgl": 2051,
+  "cellAheadM": 1748,
+  "fog": {
+   "mean": 123.8,
+   "sd": 27.1
+  }
+ },
+ "fly-humid-2000m-x2": {
+  "mean": 123.7,
+  "sd": 26.3
+ },
+ "fly-humid-1000m-x2": {
+  "mean": 141.9,
+  "sd": 15.3
+ },
+ "fly-humid-600m-x2": {
+  "mean": 126.4,
+  "sd": 3.7
+ },
+ "fly-humid-400m-x2": {
+  "mean": 123.3,
+  "sd": 3.9
+ },
+ "fly-humid-200m-x2": {
+  "mean": 125,
+  "sd": 3.7
+ },
+ "fly-humid-0m-x2": {
+  "mean": 124.9,
+  "sd": 3.6
+ }
+}
