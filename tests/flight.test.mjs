@@ -199,7 +199,7 @@ test('the rover keeps its wheels on the ground and tilts with it', () => {
   for (let i = 0; i < 600; i++) {
     flyStep(sc, r, { ...I, yaw: i < 200 ? 0.6 : 0 }, 0.05);
     const a = altitude(sc, r);
-    assert.ok(a.alt >= -1e-9 && a.alt <= boulderTop(b, a.n) + 0.009, 'on the ground'); // (or up on the rocks its wheels stand on: the hull rides the plane through the six wheels, rockdrive.js, no higher than the biggest boulder, 9 m)
+    assert.ok(a.alt >= -0.00025 && a.alt <= boulderTop(b, a.n) + 0.009, 'on the ground'); // (the origin may sit up to the suspension's 0.25 m under the ground at its own middle: the body lies on the plane through its six wheels and moves on springs, beetle-ride.js) (or up on the rocks its wheels stand on: the hull rides the plane through the six wheels, rockdrive.js, no higher than the biggest boulder, 9 m)
     assert.ok(v3.dot(r.u, a.n) > 0.5, 'upright');
   }
   assert.ok(v3.len(v3.sub(r.p, p0)) > 0.05, 'drove a good way'); // (a boulder on this course stops it at about 80 m now: rockdrive.js; 0.2 km before)

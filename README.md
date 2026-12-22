@@ -2747,6 +2747,10 @@ under a wheel by `rockTop` in `world3d.js`), and what they do to the Beetle depe
 (0.83 m over the ground). Each of the six wheels rolls over the highest facet in its own patch of tire (so each stands on its own ground) and
 the hull rides the plane through the six: it pitches and rolls as a wheel climbs, the suspension (`beetle-suspension.js`) taking what is left over.
 
+**The body on its springs** (`src/flight/beetle-ride.js`, on all ground, rocks or none): the ground is read under each of the six tires, a plane is fitted to them within the suspension's
+travel, and the body follows it on damped springs in heave, pitch and roll. It squats as it pulls away, dives under braking, rolls outward in a turn, takes a bump stop's hit and settles with a
+bounce after a hop. The cab camera rides with it, a little eased; the chase camera stays level with the ground. The tuning is `RIDE` in that file (`docs/vehicles/beetle/suspension/`).
+
 | Rock | What it does |
 |---|---|
 | Pebble, small stone (well under a wheel's radius) | a small jolt, a faint tick in the pad's motors, a trace of shake in the camera, about 1% of the speed |

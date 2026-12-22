@@ -7,7 +7,7 @@
 //   - a large boulder (a face above the clearance steeper than the rover's slope limit): an obstacle: head-on it stops and bounces,
 //     at a glancing angle it turns along the face, with damage by the speed into it. A shallow face is climbed, slowly.
 // Heights in meters, speeds in the craft's own km/s (speedRover) unless named m/s. Pure: no DOM.
-import { v3, rotate, rockTop } from './world3d.js';
+import { v3, rockTop } from './world3d.js';
 import { beetleWheels, beetleStance, beetleWheelRadius, solveBeetleStance } from './beetle-suspension.js';
 import { BEETLE_SCALE, inWorld } from './beetle-scale.js';
 
@@ -85,14 +85,14 @@ export function rockGlance(speed, sgn, blk) {
 }
 
 /**
- * One step of the wheels on the rocks. Sets on c: rockG (the hull's height over the ground, m), rockE (each wheel's), the pose
- * (rockPitch, rockRoll: eased), wheelTravel; the speed lost, the jolt (c.rockJolt, 0..1, kept till the pilot takes it), the camera's shake,
+ * One step of the wheels on the rocks. Sets on c: rockG (the hull's height over the ground, m), rockE (each wheel's; the body's pose on
+ * them and each wheel's travel are beetle-ride.js's); the speed lost, the jolt (c.rockJolt, 0..1, kept till the pilot takes it), the camera's shake,
  * c.impact (m/s) when a wheel is lifted hard. In the air it only keeps the height over the ground the craft had; on its way off a rock
  * at speed it leaves the ground (c.hop, c.vh) as a body thrown up would. g: the world's pull (m/s2).
  */
 export function rockRide(c, hm, dt, g) {
   const P = rockPose(c, hm), prevE = c.rockE || P.e, G0 = c.rockG || 0, R = beetleWheelRadius; // (R: the design's tire, for how much speed a climb costs: the rover's grip on a rock is as it was tuned, the smaller rover set in the world only changes what it sees and fits under)
-  c.rockE = P.e; c.rockG = P.G; c.wheelTravel = P.travel;
+  c.rockE = P.e; c.rockG = P.G;
   const dG = P.G - G0;
   if ((c.hop || 0) > 0) { c.hop = Math.max(0, c.hop - dG); c.rockVz = 0; return P; } // (the rock catches it, or it clears it: the same height over the sea level of it)
   const v = Math.abs(c.speedRover) * 1000;
@@ -123,17 +123,4 @@ export function rockRide(c, hm, dt, g) {
   c.rockVz = dt > 0 ? dG / dt : 0;
   if (vz > 1.5 && ff - P.G > 0.12) { c.hop = ff - P.G; c.vh = vz - g * dt; c.rockAir = true; c.rockVz = 0; }
   return P;
-}
-
-/** Tilt a craft to the pose the rocks put it in (eased: the suspension), after its frame is on the ground's plane. */
-export function rockTilt(c, P, h, dt) {
-  const k = 1 - Math.exp(-dt * 14), pitch = Math.atan(P.b), roll = Math.atan(P.c);
-  c.rockPitch = (c.rockPitch || 0) + (pitch - (c.rockPitch || 0)) * k;
-  c.rockRoll = (c.rockRoll || 0) + (roll - (c.rockRoll || 0)) * k;
-  if (Math.abs(c.rockPitch) < 1e-5 && Math.abs(c.rockRoll) < 1e-5) return;
-  // (about r by -h*pitch lifts the nose; about f by h*roll lifts the starboard side)
-  const f1 = rotate(c.f, c.r, -h * c.rockPitch), u1 = rotate(c.u, c.r, -h * c.rockPitch);
-  c.f = f1; c.u = u1;
-  const r2 = rotate(c.r, c.f, h * c.rockRoll), u2 = rotate(c.u, c.f, h * c.rockRoll);
-  c.r = r2; c.u = u2;
 }

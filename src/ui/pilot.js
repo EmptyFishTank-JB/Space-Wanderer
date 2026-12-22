@@ -90,6 +90,7 @@ import { SpaceRenderer } from '../flight/render.js';
 import { giantHeight, leadAfter } from '../flight/giantflow.js';
 import { visorArt, strutsArt } from '../flight/cab-art.js';
 import { drawRoverCab, roverStatus, ROVER_EYE, ROVER_REAR_LENS, ROVER_UTILITIES, roverUtility, glassHudOn, glassInputs } from '../flight/rover-cab.js';
+import { rideView } from '../flight/beetle-ride.js';
 import { BEETLE_SCALE } from '../flight/beetle-scale.js';
 import { btOf } from '../flight/roverbody.js';
 import { newRoverScreens, drawRoverScreens, roverScreensDue } from '../flight/roverscreens.js';
@@ -4015,7 +4016,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     return v3.add(w, v3.mul(v3.sub(p, w), 0.1));
   }
   function camera0(c, view, fr = null) {
-    const w = W(c), a = fr || w; // (a: the axes the camera looks along: the ship's own, or the lagged ones, src/flight/camlag.js; where it sits is the ship's)
+    const w = W(c), rv = c.kind === 'rover' ? rideView(c, w, view) : w, a = fr || rv; // (rv: the rover's cameras ride its springs, src/flight/beetle-ride.js) (a: the axes the camera looks along: the ship's own, or the lagged ones, src/flight/camlag.js; where it sits is the ship's)
     if (c.kind === 'suit') {
       // eyes: 1.7 m over your boots, the head turned up or down
       const p = v3.add(w.p, v3.mul(w.u, 0.0017));
@@ -4026,15 +4027,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (view === 'chase') {
       const L = c.kind === 'ship' ? typeOf(c.type).len : 0; // behind and above, by the ship's own length (the survey ship's 138 m: 230 m back)
       const big = L > 100, back = c.kind === 'ship' ? L * (big ? 0.00167 : 0.0027) : c.kind === 'skiff' ? 0.022 : 0.0185 * BEETLE_SCALE, up = c.kind === 'ship' ? L * (big ? 0.00036 : 0.00062) : c.kind === 'skiff' ? 0.006 : 0.0065 * BEETLE_SCALE; // (the rover's chase: 18.5 m back and 6.5 m up, about 2.2 lengths of the 8.3 m Beetle)
-      const p = keepInside(c, v3.add(w.p, v3.add(v3.mul(a.f, -back), v3.mul(a.u, up)))); // (behind and above along the lagged axes: the ship drifts a little in frame)
-      const look = v3.norm(v3.sub(v3.add(w.p, v3.mul(a.f, back * 0.6)), p));
+      const p = keepInside(c, v3.add(rv.p, v3.add(v3.mul(a.f, -back), v3.mul(a.u, up)))); // (behind and above along the lagged axes: the ship drifts a little in frame)
+      const look = v3.norm(v3.sub(v3.add(rv.p, v3.mul(a.f, back * 0.6)), p));
       const o = ortho(look, a.u);
       return { p, f: o.f, r: o.r, u: o.u };
     }
     // from the seat
     const T = c.kind === 'ship' ? typeOf(c.type) : null;
     const seatAt = c.kind === 'skiff' ? [1.2, 0, 0.75] : c.kind === 'rover' ? ROVER_EYE : T && T.seat ? T.seat : [0.6, 0, 0.95];
-    const p = v3.add(w.p, v3.mul(v3.add(v3.add(v3.mul(w.f, seatAt[0]), v3.mul(w.r, seatAt[1])), v3.mul(w.u, seatAt[2])), 0.001));
+    const p = v3.add(rv.p, v3.mul(v3.add(v3.add(v3.mul(w.f, seatAt[0]), v3.mul(w.r, seatAt[1])), v3.mul(w.u, seatAt[2])), 0.001));
     const o = ortho(v3.add(a.f, v3.mul(a.u, T && T.seat ? 0 : -0.08)), a.u); // a shipyard ship's seat looks straight down its nose (the head, on the seat, turns a hair behind the ship)
     return { p, f: o.f, r: o.r, u: o.u };
   }

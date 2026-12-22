@@ -33,7 +33,8 @@ import { frontAngleFor, beetleWheelRadius } from './beetle-suspension.js';
 import { inWorld } from './beetle-scale.js';
 import { roverWalkStep } from './roverwalk.js';
 import { padState, stationPad, DOCK_TOL, deg } from './padview.js';
-import { hasRocks, rockMeters, rockBlock, rockGlance, rockRide, rockTilt } from './rockdrive.js';
+import { hasRocks, rockMeters, rockBlock, rockGlance, rockRide } from './rockdrive.js';
+import { newRide, rideStep, tiltFrame, WHEELS } from './beetle-ride.js';
 import { hash, strHash } from '../render/gfx.js';
 import { padKey, padLoadOf, padTime, busyPads, occupied, queueStatus, waitersAhead, HOLD_S, CLEAR_S } from './padboard.js';
 import { liftPose, visitLift, LIFT_TOTAL, travelOf } from './bays.js';
@@ -1365,6 +1366,7 @@ function drive(scene, c, input, dt) {
       if (tilt > LAND_TILT) { c.shake = Math.min(1, 0.4 + (tilt - LAND_TILT) * 0.02); c.speedRover *= 0.4; say(c, `Came down ${Math.round(tilt)}° off level: level it before touchdown`, 2.5); }
       else if (-c.vh > LAND_HARD) { c.shake = Math.min(1, (-c.vh - LAND_HARD) * 0.12 + 0.3); say(c, `Hard landing: ${(-c.vh).toFixed(0)} m/s`, 2); }
       const vin = -c.vh;
+      c.touchV = vin; // (the body's springs take it: beetle-ride.js)
       c.landed = -c.vh + (tilt > LAND_TILT ? (tilt - LAND_TILT) * 0.2 : 0); c.hop = 0; c.vh = 0;
       // thrown up by a rock: down on its suspension, it bounces a little (and a hard one wears the hull); a rover landing on its thrusters does not
       if (c.rockAir) {
@@ -1383,7 +1385,8 @@ function drive(scene, c, input, dt) {
       c.speedRover += Math.sign(goal - v) * Math.min(Math.abs(goal - v), accel * dt * brake);
     }
     // the slope: past SLOPE_MAX it won't climb (it slides back, slowly); downhill, it runs on a little
-    const grade = Math.asin(Math.max(-1, Math.min(1, v3.dot(c.f, n0)))) * Math.sign(c.speedRover || 1) * 180 / Math.PI;
+    const ahead = c.ride && c.ride.set ? c.ride.groundPitch : Math.asin(Math.max(-1, Math.min(1, v3.dot(c.f, n0)))); // (the ground's own slope under the six wheels, not the body's squat or dive)
+    const grade = ahead * Math.sign(c.speedRover || 1) * 180 / Math.PI;
     if (grade > SLOPE_MAX && Math.abs(c.speedRover) > 0) { c.speedRover -= Math.sign(c.speedRover) * Math.min(Math.abs(c.speedRover) + 0.0005, g * 0.0004 * dt * 10); if (!c.msgT || c.msgT < 0.2) say(c, `Too steep: ${Math.round(grade)}°, more than the wheels will climb`, 1.6); }
     c.yawRate = input.yaw * S.turn * Math.min(1, Math.abs(c.speedRover) / 0.004 + 0.2) * Math.sign(c.speedRover || 1);
     turn(c, n0, hand(c) * c.yawRate * dt);
@@ -1416,25 +1419,32 @@ function drive(scene, c, input, dt) {
   c.wheelSteer = (c.wheelSteer || 0) + (want - (c.wheelSteer || 0)) * Math.min(1, dt * 12);
   const n = v3.norm(c.p);
   const at = (d) => { const m = v3.norm(d); return v3.mul(m, body.R + relief(body, m)); }; // (the relief: the rocks are each wheel's own, rockdrive.js: the same facets the renderer draws)
-  const ground = at(n), P = rocks ? rockRide(c, hm, dt, g) : null;
-  c.p = v3.add(ground, v3.mul(n, S.clear + ((P ? P.G : 0) + (c.hop || 0)) / 1000));
-  if (c.hop > 0) {
+  const P = rocks ? rockRide(c, hm, dt, g) : null; // (each wheel on its own rock: the speed it costs, the jolts, being thrown up)
+  // the body on its six wheels (beetle-ride.js): the ground under each tire, the relief and the rocks on it, the plane through them, the springs toward it
+  const o = ortho(fwd, n), h = hand(o), flat = o.f, side = v3.mul(v3.norm(v3.cross(n, flat)), h); // (the level frame at the rover: ahead, and to starboard)
+  const base = relief(body, n);
+  const heights = WHEELS.map((w, i) => (relief(body, v3.norm(v3.add(v3.mul(n, body.R), v3.mul(v3.add(v3.mul(flat, w.x), v3.mul(side, w.y)), 0.001)))) - base) * 1000 + (P ? P.e[i] : 0));
+  const up = c.hop > 0, R = c.ride || (c.ride = newRide());
+  rideStep(R, {
+    h: heights, base: base * 1000, dt, speed: c.speedRover * 1000, yawRate: c.yawRate || 0, air: up, hop: c.hop || 0, rockG: P ? P.G : 0, sink: c.touchV || 0,
+    ...(up ? { pitch: Math.asin(Math.max(-1, Math.min(1, v3.dot(c.f, n)))), roll: Math.asin(Math.max(-1, Math.min(1, v3.dot(c.r, n)))) } : {}),
+  });
+  c.touchV = 0;
+  c.wheelTravel = R.travel;
+  c.p = v3.mul(n, body.R + base + S.clear + (R.H + (c.hop || 0)) / 1000);
+  if (up) {
     // in the air, on its thrusters: the steering rolls it and the drive pitches it (the wheels do nothing up here), so
     // it can be leveled before it comes down
-    const h = hand(c), roll = h * (input.yaw || 0) * AIR_RATE * dt, pitch = h * (c.throttle || 0) * AIR_RATE * dt;
+    const roll = h * (input.yaw || 0) * AIR_RATE * dt, pitch = h * (c.throttle || 0) * AIR_RATE * dt;
     // (r is to starboard: a turn about the nose by -roll drops the right side; about r by +pitch, the nose)
     if (roll) { const rr = rotate(c.r, c.f, -roll), uu = rotate(c.u, c.f, -roll); c.r = rr; c.u = uu; }
     if (pitch) { const ff = rotate(c.f, c.r, pitch), uu = rotate(c.u, c.r, pitch); c.f = ff; c.u = uu; }
     square(c);
     return;
   }
-  // tilt with the slope: the ground normal from two neighbors a few meters off
-  const e = 0.003, side = v3.norm(v3.cross(n, fwd));
-  const a = at(v3.add(v3.mul(n, body.R), v3.mul(fwd, e))), b = at(v3.add(v3.mul(n, body.R), v3.mul(side, e)));
-  const gn = v3.norm(v3.cross(v3.sub(a, ground), v3.sub(b, ground)));
-  const up = v3.dot(gn, n) > 0 ? gn : v3.mul(gn, -1);
-  const o = ortho(fwd, up); c.f = o.f; c.r = o.r; c.u = o.u;
-  if (P) { rockTilt(c, P, hand(c), dt); square(c); } // (each wheel on its own ground: the hull on the plane through them)
+  const t = tiltFrame(o, R.pitch, R.roll, h);
+  c.f = t.f; c.r = t.r; c.u = t.u;
+  square(c);
 }
 
 /**
@@ -1497,6 +1507,7 @@ export function placeOnGround(scene, c, bodyId, nBody, heading = [1, 0, 0]) {
   const n = v3.norm(nBody);
   const deck = deckAt(scene, body, n);
   c.p = v3.mul(n, body.R + (deck ? deck.h : relief(body, n)) + c.spec.clear);
+  if (c.ride) c.ride = null; // (set down afresh: the rover's body at rest where it is put, beetle-ride.js)
   const f = v3.sub(heading, v3.mul(n, v3.dot(heading, n)));
   const o = ortho(v3.len(f) > 1e-6 ? f : v3.cross(n, [0, 0, 1]), n);
   c.f = o.f; c.r = o.r; c.u = o.u; c.v = [0, 0, 0]; c.throttle = 0;
