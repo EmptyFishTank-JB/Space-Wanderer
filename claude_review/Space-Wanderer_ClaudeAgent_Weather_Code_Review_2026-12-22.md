@@ -13,7 +13,7 @@ The mission time reaches the card as float32 at about 958,000,000 s, where one s
 ## Findings
 
 ### P0-1. Mission time is float32 on the card: 64 s steps
-- **Where:** `gpu-cloud3d.js:163-164` (`put(SH.CCOL, …, F.mt)`), `gpu-sea.js:312,314`, read at `gpu-cloud-layers-glsl.js:222` (`wxFlash(…, uS[SH_CCOL].w)`), `gpu-cloud-wx-glsl.js:417-419`, `gpu-sea-glsl.js:875,861` (rain curtains), `:409,412` (foam).
+- **Where:** `gpu-cloud3d.js:163,165` (`put(SH.CCOL, …, F.mt)`), `gpu-sea.js:312,314`, read at `gpu-cloud-layers-glsl.js:177` (`wxFlash(…, uS[SH_CCOL].w)`), `gpu-cloud-wx-glsl.js:417-419`, `gpu-sea-glsl.js:875,861` (rain curtains), `:409,412` (foam).
 - **What:** a career starts at `baseSecondsFor(year 31, day 139)` = 958,022,640 s (`sim/clock.js:27`, `data/config.json:6`); `Math.fround` there steps by 64 s.
 - **Why it matters:** `flashOf` with the time rounded this way stays lit for up to **64 s** at a time (0.3 s with small times), so a tower can glow steadily, then go dark. Storm rain (`mt * 9 m/s`) stands still and then jumps 576 m. Foam lace steps in the same way (**feed the ocean reviewer**; also check any other shader use of `CCOL.w` or `FLG.w`).
 - **Proposed fix:** send wrapped times computed in float64. Simplest: one helper `cardT = mt % 3600` for `CCOL.w` and `FLG.w`. Cost: a few lines.
@@ -23,7 +23,7 @@ The mission time reaches the card as float32 at about 958,000,000 s, where one s
 - **Confidence:** high (arithmetic confirmed; not seen on screen).
 
 ### P1-1. All clouds jump once per game day, and move far too fast
-- **Where:** `world3d.js:243` (spin wraps at 2π), `render-post.js:657,688`, `render.js:1281` (`cloudOff = spin*0.35/2π*384`), `gpu-cloud3d.js:97` (drifts), `gpu-cloud-wx-glsl.js:94` (`tw = OFF*0.02`).
+- **Where:** `world3d.js:243` (spin wraps at 2π), `render-post.js:657,688`, `render.js:1281` (`cloudOff = spin*0.35/2π*384`), `gpu-cloud3d.js:107` (drifts), `gpu-cloud-wx-glsl.js:94` (`tw = OFF*0.02`).
 - **What:** at the spin wrap the offset drops from 134.4 texels to 0 (126° of longitude). The weather noise's time term and the four layer drifts jump with it. Separately, 0.35 turns of map per day on an Earth-sized world is **about 163 m/s** at the equator (high level ×2.2, about 360 m/s). `windOf` is never used for the drift.
 - **Why it matters:** the whole sky changes in one frame; cumulus at 1 km races overhead.
 - **Proposed fix:** compute unwrapped turns in float64, `T = (spin0/2π + mt/period) * k`, and send `frac(T)` for the map (384 texels is one period) and `frac(T*level)` per level. Send the weather's time term separately, wrapped at a long period. Make `k` small (0.03 gives about 14 m/s).
@@ -33,7 +33,7 @@ The mission time reaches the card as float32 at about 958,000,000 s, where one s
 - **Confidence:** high.
 
 ### P1-2. The march samples past the surface that hides it, and is grainy in fog
-- **Where:** `gpu-cloud-layers-glsl.js:178,186-187,216`.
+- **Where:** `gpu-cloud-layers-glsl.js:135,143,184`.
 - **What:** `t += jit*40`, then the sample is at `tj = t + jit*dsLast`. `tj` is never limited to `segEnd`, so it can be up to one step behind a ridge or hull (hundreds of meters at 10 km). Inside cloud, the first 0 to 70 m is skipped by a random amount; a surface 20 m away gets **no** fog on about half the pixels.
 - **Why it matters:** cloud bleeding over ridges; speckled cockpit-near and ground-near fog. The fixed screen-space jitter at 160×90 also reads as grain that stays put while the view moves.
 - **Proposed fix:** start at `t = s0`; step `[t, t+ds]` with `ds = min(ds, segEnd - t)`; sample at `t + jit*ds`; weigh by that `ds`. Cost: small shader edit.
@@ -42,7 +42,7 @@ The mission time reaches the card as float32 at about 958,000,000 s, where one s
 - **Confidence:** high for the code, medium for how strongly it shows.
 
 ### P1-3. The step budget ends inside rain and thin cloud
-- **Where:** `gpu-cloud-layers-glsl.js:137,179-181,209-216`; rain densities `gpu-cloud-wx-glsl.js:305,318`.
+- **Where:** `gpu-cloud-layers-glsl.js:137,150,163-169`; rain densities `gpu-cloud-wx-glsl.js:305,318`.
 - **What:** any sample with density over 2e-5 costs a step. The cap is `steps*1.5` (60 on HIGH, **18 on LOW**). Rain (0.0005 to 0.0011 /m) is over the threshold but far from opaque, so near the eye (28 m steps) a ray stops after **about 4.8 km on HIGH and 0.5 km on LOW**, and everything farther is dropped with a hard edge.
 - **Why it matters:** under rain, distant cloud and most of the rain's own gray vanish; LOW differs from HIGH in content, not just noise. This would also break blizzards (W7).
 - **Proposed fix:** make the step grow with what is left of the budget when the cloud is thin, e.g. `ds = max(ds, min(0.05/d.x, (segEnd - t)/max(1, cap - nf)))`; or count a step by its optical depth.
@@ -51,7 +51,7 @@ The mission time reaches the card as float32 at about 958,000,000 s, where one s
 - **Confidence:** high (arithmetic), unmeasured visually.
 
 ### P1-4. Low-cloud bases and covers move in blocks
-- **Where:** `gpu-cloud-layers-glsl.js:191` (`wxBroad` reused within 6.7 km, 12.6 km after empty space; the header says 3.5 km), `gpu-cloud-wx-glsl.js:80,192,246,255,274`.
+- **Where:** `gpu-cloud-layers-glsl.js:149` (`wxBroad` reused within 6.7 km, 12.6 km after empty space; the header says 3.5 km), `gpu-cloud-wx-glsl.js:80,192,246,255,274`.
 - **What:** `w.zt` (terrain height) and every genus cover come from the cache point, not the sample. The cache point depends on the ray and the camera.
 - **Why it matters:** over a slope the base is flat and then steps; neighboring pixels and moving frames disagree.
 - **Proposed fix:** fetch only the height per low-level sample (one bilinear `uAux` alpha read, 4 texel fetches) and keep the rest cached; interpolate covers between the last two cache points if steps still show.
@@ -81,7 +81,7 @@ The formula is **not** the cause. Against the usual rule, about 125 m per °C of
 
 ### P1-6. What blocks per-world weather (W3, W7)
 - **Where and what:**
-  - `WX` is compiled into the shader as constants (`gpu-cloud-wx-glsl.js:13-18,108-132`); no genus weight, humidity bias or base per body. The block has one free float (`CLV2.w`, `gpu-cloud3d.js:98,175`).
+  - `WX` is compiled into the shader as constants (`gpu-cloud-wx-glsl.js:13-18,108-132`); no genus weight, humidity bias or base per body. The block has one free float (`CLV2.w`, `gpu-cloud3d.js:108,167`).
   - The weather noise has **no world seed** (`gpu-cloud-wx-glsl.js:96-97,122,174,208`; fixed salts 51, 71, 91, 811), against `weather.js:4`'s "per world, seeded". Two worlds of one radius share their systems.
   - "Dry ground" and "ice" come from the face's color (`:90-91`): an amber Nyxar reads as desert and loses its humidity and fog.
   - Haze visibility is clamped to **at least 15 km** (`sea-draw.js:626`), and the ground's aerial term is only set for worlds with seas (`render-post.js:935`). There is no height fog. So neither a 50 to 200 m blizzard nor canyon fog can be done by haze.
@@ -92,21 +92,21 @@ The formula is **not** the cause. Against the usual rule, about 125 m per °C of
 - **Confidence:** high.
 
 ### P1-7. The city's rain and the sky over it are unrelated
-- **Where:** `city/conditions.js:80` (`skyAt`), `weather.js:80` (`skyOfFront`); `skyAt` has no caller outside tests. Lightning has three schedules (`conditions.js:126-143` city, `gpu-storm.js:52` Blackwater, `gpu-cloud-wx-glsl.js:417` card towers, the last with no thunder).
-- **What:** the city rains from its own front clock; the card draws its own field. `weather.js:64` and `:88` ("the city's rain and the volume's rain shafts both read this rule") describe something that is not wired. Comments say the card's flash and the thunder match; they do not.
+- **Where:** `city/conditions.js:80` (`skyAt`), `weather.js:84` (`skyOfFront`); `skyAt` has no caller outside tests. Lightning has three schedules (`conditions.js:125-143` city, `gpu-storm.js:50` Blackwater, `gpu-cloud-wx-glsl.js:417` card towers, the last with no thunder).
+- **What:** the city rains from its own front clock; the card draws its own field. `weather.js:77` and `:81` ("the city's rain and the volume's rain shafts both read this rule") describe something that is not wired. Comments say the card's flash and the thunder match; they do not.
 - **Why it matters:** rain can fall from a clear sky.
 - **Proposed fix:** while the eye is near a city, send its front `{kind, k}` to `wxBroad` as a local override of `sys`, cumulonimbus and stratus (blend by distance). One direction only: city to card, so no readback.
 - **How to verify:** shot of a rain front from the street with a nimbostratus over it.
 - **Confidence:** high that it is not wired.
 
 ### P2-1. The anvil's downwind overhang is skipped
-`gpu-cloud-layers-glsl.js:197` skips a sample when this column has no cover, but the anvil comes from cells **upwind** (`wxAnvil`). Add `&& !(w.cCb > 0.02 && h - w.zt > w.tropo - w.zt - WX_ANV*1.2)`. Small; verify with a side view of a tower. Confidence: high.
+`gpu-cloud-layers-glsl.js:162` skips a sample when this column has no cover, but the anvil comes from cells **upwind** (`wxAnvil`). Add `&& !(w.cCb > 0.02 && h - w.zt > w.tropo - w.zt - WX_ANV*1.2)`. Small; verify with a side view of a tower. Confidence: high.
 
 ### P2-2. Cumulus cells have a seam at every map row
 The x place is `(f.x+OFF)*KMT*cosLat(j)` with integer row `j` (`gpu-cloud-wx-glsl.js:156-157`; same rule in `sea-draw.js:293` and `gpu-ocean-glsl.js:209-210`). At mid latitudes one row changes x by hundreds of km, so the cell pattern breaks on straight east-west lines about every 100 km; it also breaks where `f.x+OFF` crosses the map's edge. Use the point on the sphere for cell space (as the genera do). Changes where cumulus stand, on card and processor; card only is acceptable. Confidence: medium (not seen).
 
 ### P2-3. The orbit sheet and the volume are two different skies
-The fade from 300 km (`gpu-cloud3d.js:77-79`) is from the sheet (map + cumulus + storm, at 2 km) to ten genera driven by their own noise, so systems, cirrus and towers appear only during the descent. The "seen from above it is the sheet" promise (`gpu-cloud3d.js:5-9`) holds for the old deck only. Fix later: add the genus covers' optical depth to the ball's cloud term. Cost: medium.
+The fade from 300 km (`gpu-cloud3d.js:44`) is from the sheet (map + cumulus + storm, at 2 km) to ten genera driven by their own noise, so systems, cirrus and towers appear only during the descent. The "seen from above it is the sheet" promise (`gpu-cloud3d.js:5-9`) holds for the old deck only. Fix later: add the genus covers' optical depth to the ball's cloud term. Cost: medium.
 
 ### P2-4. Design debt: two cloud systems and unused JS rules
 The old deck (`SEA_FS_CLOUD3D`, `CL3` column model, `sunTau`, `gpu-clouds.js`) remains as the fallback. `genusMix` does not match the card (thick air, cumulonimbus, the stratus humidity gate), and `flashOf`, `windOf` and `dominantOf` have no game caller. Cumulus and storm thicknesses are typed again in GLSL (`gpu-cloud-wx-glsl.js:274,288`). The layer test checks shader strings, not numbers. Don't add W3 knobs to the old deck; move the shared numbers into `WX`.
