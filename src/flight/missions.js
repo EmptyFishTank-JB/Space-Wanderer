@@ -43,15 +43,17 @@ const PREY = ['Varn the Lesser', 'Mother Kettle', 'Silas Thorne', 'the Widow Ash
 /** The ports in a scene: the station and the settlement. Each { id, name, faction, kind, label }. */
 export function ports(scene) {
   const out = [];
-  for (const st of scene.stations || (scene.station ? [scene.station] : [])) out.push({ id: st.id, name: st.name, faction: st.faction, kind: 'station', label: `${(STATION_TYPES[st.type] || STATION_TYPES.drum).name.toLowerCase()}, orbiting ${scene.byId[st.host].name}` });
+  for (const st of scene.stations || (scene.station ? [scene.station] : [])) out.push({ id: st.id, name: st.name, faction: st.faction, kind: 'station', ...(st.frontier ? { frontier: true } : {}), label: `${(STATION_TYPES[st.type] || STATION_TYPES.drum).name.toLowerCase()}, orbiting ${scene.byId[st.host].name}` });
   for (const b of scene.bases) out.push({ id: b.id, name: b.name, faction: b.faction, kind: 'base', label: `on ${scene.byId[b.bodyId].name}` });
   // an aerostat in a giant's air: a port of its own, of the faction that holds the world's station (or the first port's)
   for (const sp of aerostatsOf(scene)) { const host = (scene.stations || []).find((st) => st.host === sp.body.id) || (scene.stations || [])[0] || scene.bases[0]; out.push({ id: `spire:${sp.id}`, name: sp.name, faction: host ? host.faction : 'independent', kind: 'base', label: `${kindOf(sp).label} over ${sp.body.name}'s clouds` }); }
   return out;
 }
 
-/** A world worth work: any but the star and the small bodies (Sol's moonlets, asteroids and comets: b.minor). */
-const major = (b) => b.kind !== 'star' && !(b.b && b.b.minor);
+/** A world worth work: any but the star, the small bodies (Sol's moonlets, asteroids and comets: b.minor) and the frontier worlds set by hand (b.noPorts: their work is authored). */
+const major = (b) => b.kind !== 'star' && !(b.b && (b.b.minor || b.b.noPorts));
+/** The ports a board sends work to from `port`: every other, but not a frontier station set by hand (so the boards are as they were before it). */
+const elsewhere = (scene, port) => ports(scene).filter((p) => p.id !== port.id && !p.frontier);
 
 /**
  * The board at a port at mission time mt. ctx (from the flight, optional): { ores: [{ name, value }], war: { a, b } | null,
@@ -60,7 +62,7 @@ const major = (b) => b.kind !== 'star' && !(b.b && b.b.minor);
 export function board(scene, port, mt, ctx = null) {
   const period = Math.floor(mt / BOARD_S);
   const h = strHash(`${scene.sys.id}:${port.id}:board:${period}`);
-  const others = ports(scene).filter((p) => p.id !== port.id);
+  const others = elsewhere(scene, port);
   const worlds = scene.bodies.filter(major);
   const ground = worlds.filter((b) => solid(b) && b.relief > 0);
   const giants = worlds.filter((b) => !solid(b) && b.kind === 'planet' && b.kind !== 'star');
@@ -284,7 +286,7 @@ function moreWork(scene, port, mt, ctx, period) {
 
 /** Now and then, a job inside the system's other port, on foot (a hash of the board's own, so the other kinds are as they were). */
 function inside(scene, port, mt, period, h, out) {
-  const others = ports(scene).filter((p) => p.id !== port.id), r = (k) => hash(h, 400 + k);
+  const others = elsewhere(scene, port), r = (k) => hash(h, 400 + k);
   if (!others.length || r(0) > 0.6) return;
   const dest = others[Math.floor(r(1) * others.length)], op = OP_IDS[Math.floor(r(2) * OP_IDS.length)], level = 1 + Math.floor(r(3) * 3);
   const base = dest.kind === 'base', where = base ? `the compound under ${dest.name}` : `the restricted decks of ${dest.name}`;

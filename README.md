@@ -1630,6 +1630,15 @@ that never moves off, its towers standing 10 km high on the horizon, sits 42 km 
 the survey put it) in its own heavy sea. The names are the survey's: the Tideglass reef, the Lanterntide lagoon, the Saltfold shelf, the
 Windward Reach, the Clearwater approach. There's nowhere to set the ship down yet (the islets are too small).
 
+**Kelvaris and Nyxar** (`src/space/authored.js`, stage W1 of `docs/worlds/kelvaris-nyxar-plan.md`; concept sheets
+`assets/concepts/kelvaris/` and `assets/concepts/nyxar/`) are two more worlds in the same system, put in after everything
+generated: **Kelvaris**, an ice moon of Mavis 1102 (483,500 km out, a 28-hour day, 0.9 g, thin air, 190 K), and
+**Nyxar**, a methane moon (a 4-day day, 0.18 g, thick air, 92 K) of a new ringed outer giant at 0.89 AU. Neither has a
+port on its ground (`noPorts`); **Haldane Station** orbits Kelvaris. The stations, settlements, mission boards, combat
+zones and signal sources that were there are unchanged (`tests/kelvaris-nyxar.test.mjs`), and no save version changed.
+For now they have stand-in looks (the plain icy face, Titan's, Saturn's); their ground, sky, weather, liquids and
+animals are later stages. Map shots: `docs/worlds/w1/` (`node tools/worlds-w1-shots.mjs`).
+
 **A giant's clouds flow** (`src/flight/giantflow.js`), every giant's, Mavis 1102's, the Sun's four and the
 generated ones. Each has one field of winds: its jets, its storm and a few smaller ovals turning as vortices, and
 along the band edges where the jets shear hardest, rows of Kelvin-Helmholtz curls that roll up, slide along and
