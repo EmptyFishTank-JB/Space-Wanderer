@@ -19,8 +19,8 @@ import { videoRows, VIDEO_ROWS } from '../src/flight/panels.js';
 const sc = (() => { const s = fresh('hud-visor'); return systemScene(s.space.galaxySeed, s.space.systemId, data.space, 2e6); })();
 let calls = 0;
 const ctx = new Proxy({}, { get: (t, k) => (k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : k === 'canvas' ? {} : (...a) => { if (k === 'fillRect' || k === 'drawImage') calls++; return a; }), set: () => true });
-const SIZES = { '320x180': [960, 540, 3, 1], '480x270': [960, 540, 3, 0.7], '640x360': [1280, 720, 2, 1], '960x540': [960, 540, 3, 0.4] };
-function layer(name) { const [w, h, s, k] = SIZES[name]; UI.setUiSize(k); UI.layoutUi(w, h, s); return [UI.UW, UI.UH]; }
+const SIZES = { '320x180': [960, 540, 3, 1], '480x270': [960, 540, 3, 0.667, 3], '640x360': [1280, 720, 2, 0.5, 2], '960x540': [960, 540, 3, 0.333, 3], '426x240': [1920, 1080, 6, 0.75, 2] }; // (the layer follows the render scale now: each size with its scale, and 426x240, the 2X default)
+function layer(name) { const [w, h, s, k, rs = 1] = SIZES[name]; UI.setUiSize(k); UI.layoutUi(w, h, s, rs); return [UI.UW, UI.UH]; }
 /** A frame's options: the target at `at` (km from you, in the nose's frame: right, up, ahead), the craft in the mode asked. */
 function opts(kind = 'calm', over = {}, at = [20, 3, 0]) {
   const c = makeCraft('ship', v3.add(sc.station ? sc.station.c : [0, 0, 0], [5, 0, 0]), [1, 0, 0], [0, 0, 1]);

@@ -51,7 +51,7 @@ import { createShipHaptics } from './shiphaptics.js';
 import { stepRumble, toggleTriggerRumble, stepResponse, toggleTrust, layoutText } from './controls.js';
 import { BUTTON_STYLES, BUTTON_STYLE_NAMES, BUTTON_NAMES, buttonStyle, ACTIONS as CONTROL_ACTIONS, tap as ctap, tapNav as cnav, held as cheld, axis as caxis, controls, newControlsUi, drawControls, rows as ctlRows, buttonSample, controlsInput, labelOf, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, helpFor, wheelY, WHEEL_S } from './controls.js';
 import * as UI from '../render/ui.js';
-import { uiSize, uiSizeShown, setUiSize, UI_STEP, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown, hudStyle, setHudStyle, stepHudStyle, HUD_STYLES, HUD_STYLE_NAMES, visorCompass, visorRadar, stepVisorCompass, stepVisorRadar, VISOR_OPTION_NAMES } from '../render/ui.js';
+import { uiSize, uiSizeShown, uiStep, uiStepsNow, stepUiSize, UI_FINE, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown, hudStyle, setHudStyle, stepHudStyle, HUD_STYLES, HUD_STYLE_NAMES, visorCompass, visorRadar, stepVisorCompass, stepVisorRadar, VISOR_OPTION_NAMES } from '../render/ui.js';
 import { concourseLayout } from '../walk/concourse.js';
 import { buildGameExport, readGameExport, applyGameExport } from '../flight/gameexport.js';
 import { PAUSED_STATES, isSuspended, musicMood } from '../flight/suspend.js';
@@ -920,7 +920,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       else if (id === 'back') flying = backTo();
       else if (id === 'bench') benchStart();
       else if (id === 'fov') stepFov(d);
-      else if (id === 'uiSize') setUiSize(uiSize() + d * UI_STEP);
+      else if (id === 'uiSize') stepUiSize(d);
       else if (id === 'screen') setScreenFit(SCREEN_FITS[(SCREEN_FITS.indexOf(screenFit()) + d + SCREEN_FITS.length) % SCREEN_FITS.length]);
       else if (id === 'fps') setFpsShown(!fpsShown());
       else if (id === 'hudStyle') { stepHudStyle(d); gfxSel = Math.min(gfxSel, videoRows(hudStyle()).length - 1); }
@@ -966,7 +966,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // the display's rows, from the old general options (the UI's size, how the picture fills the screen, the FPS counter)
     const sf = SCREEN_FIT_NAMES[screenFit()];
     rows.fov = { label: 'FIELD OF VIEW', value: fovText(), note: fovIsDefault() ? 'HOW WIDE THE 3D VIEWS SEE: 60 TO 110 DEGREES. THE GAME\'S OWN IS 71.6' : 'HOW WIDE THE 3D VIEWS SEE: 60 TO 110, STEPS OF 5. THE GAME\'S OWN IS 71.6' };
-    rows.uiSize = { label: 'UI SIZE', value: `${Math.round(uiSize() * 100)}%`, note: Math.abs(uiSizeShown() - uiSize()) > 0.02 ? `THIS SCREEN DRAWS IT AT ${Math.round(uiSizeShown() * 100)}% (WHOLE PIXELS)` : 'HOW BIG THE MENUS, THE HUD AND THE PANELS ARE' };
+    const steps = uiStepsNow(); // (UI SIZE: the steps the render scale's grid offers: src/render/ui.js)
+    rows.uiSize = { label: 'UI SIZE', value: uiStep() === UI_FINE ? 'FINE' : `${Math.round(uiSizeShown() * 100)}%`, note: `HOW BIG THE MENUS, THE HUD AND THE PANELS ARE: ${steps.length} SIZES AT ${UI.RS_HUD}X${steps.length < 2 ? ' (THIS SCREEN HAS NO FINER)' : ''}` };
     rows.screen = { label: 'SCREEN', value: sf, note: sf === 'FILL SCREEN' ? 'THE WHOLE SCREEN, THE PICTURE STRETCHED TO IT' : sf === 'PIXEL PERFECT' ? 'EVERY PIXEL THE SAME SIZE, BLACK BARS ROUND IT' : 'AS BIG AS FITS, ITS SHAPE KEPT' };
     rows.fps = { label: 'FPS COUNTER', value: fpsShown() ? 'ON' : 'OFF', note: 'FRAMES A SECOND, AT THE TOP OF THE SCREEN' };
     rows.hudStyle = { label: 'HUD STYLE', value: HUD_STYLE_NAMES[hudStyle()], note: HUD_STYLE_NOTES[hudStyle()] };

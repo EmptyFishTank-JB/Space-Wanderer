@@ -12,6 +12,7 @@ import { renderRoverFeed, roverActive } from './rover.js';
 import { renderPortFeed, ashore } from './port.js';
 import { makeCanvas } from './celestial.js';
 import * as UI from './ui.js';
+import { gridContext } from '../flight/hudfont.js';
 import { drawPicture, filmLook, filmPlan, menuLook, MENU_FX } from './film.js';
 import { speedPost, radialBlur, speedPostOn } from './speedpost.js';
 import { gfx, gfxAll, autoScale, quantOf, live as gfxLive, gpuFrameOk } from './graphics.js';
@@ -76,19 +77,27 @@ export class TerrariumRenderer {
     const ctx = this.canvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
     this.scale = scale;
-    // the UI's own layer, at the screen's pixels: the HUD and panels drawn on it in UI units (src/render/ui.js)
-    this.ui = makeCanvas(this.canvas.width, this.canvas.height);
-    this.uix = this.ui.getContext('2d');
-    UI.layoutUi(this.canvas.width, this.canvas.height, scale);
+    // the UI's own layer, on the picture's own pixel grid (src/render/ui.js): a canvas of texels, scaled up as the picture is
+    UI.layoutUi(this.canvas.width, this.canvas.height, scale, this.hudScale());
+    this.uiSheet();
+  }
+  /** The render scale the HUD's grid follows: the one set (capped to what the screen has), or under AUTO a fixed one (2 at most), so the HUD never reflows as AUTO moves. */
+  hudScale() {
+    const cap = Math.max(1, this.canvas.width / W), set = gfx('renderScale');
+    return Math.min(set === 'auto' ? 2 : set, cap);
+  }
+  /** The layer's canvas, at the size the layout says (made again when that changes). */
+  uiSheet() {
+    if (!this.ui || this.ui.width !== UI.LW || this.ui.height !== UI.LH) { this.ui = makeCanvas(UI.LW, UI.LH); this.uix = this.ui.getContext('2d'); }
+    return this.uix;
   }
   /** The UI layer, cleared and set to draw in UI units, for this frame. */
   uiLayer() {
-    const g = this.uix;
+    if (this.hudScale() !== UI.RS_HUD) UI.layoutUi(this.canvas.width, this.canvas.height, this.scale, this.hudScale());
+    const g = this.uiSheet();
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, this.ui.width, this.ui.height);
-    g.setTransform(UI.U, 0, 0, UI.U, 0, 0);
-    g.imageSmoothingEnabled = false;
-    return g;
+    return gridContext(g, UI.K);
   }
 
   start() {
@@ -326,7 +335,7 @@ export class TerrariumRenderer {
     const menuFx = this.walk && this.walk.on && this.pilot && this.pilot.menuShown ? { ...MENU_FX, rows: H } : null;
     this.film(ctx, fb, this.canvas.width, this.canvas.height, now, gfx('upscale'), menuFx, frameOn);
     // and the UI over it, when there is one (walking or flying: the cameras draw their own, in the picture)
-    if (this.walk && this.walk.on && this.uiDrawn) ctx.drawImage(this.ui, 0, 0);
+    if (this.walk && this.walk.on && this.uiDrawn) { ctx.imageSmoothingEnabled = false; ctx.drawImage(this.ui, 0, 0, this.canvas.width, this.canvas.height); } // (nearest: hard texels over the picture, whatever UPSCALING does to it)
     this.uiDrawn = false;
     // how long a frame takes to draw (averaged): for AUTO's scale and the GRAPHICS screen
     // (while a picture's held, the frames it was drawn in: what a frame costs with the settings as they are)

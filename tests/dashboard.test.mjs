@@ -95,20 +95,19 @@ test('the safe speed range slides down the speed arc as the target nears', async
 test('in gravitational cruise the radar shows the worlds, the star and the station, on a log scale', () => {
   const bodies = [{ p: [3e5, 0, 0], R: 6000, kind: 'planet' }, { p: [-4e6, 2e6, 5e5], R: 7e5, kind: 'star' }, { p: [3.1e5, 0, 0], R: 1, kind: 'station' }, { p: [1e9, 0, 0], R: 1, kind: 'planet' }];
   const { ctx, rects } = recorder();
-  const arcs = []; ctx.arc = (x, y) => arcs.push([x, y]);
   dashboard(ctx, { cam, blips: [], bodies, scBlips: [], radarK: 1 }, ship({ mode: 'gravity', sc: 100, scLim: 400 }), null, [0, 0, 0], 0);
-  // the planet and the star as balls (the one 1e9 km off is past the radar's reach), inside the radar's ellipse
-  const balls = arcs.filter(([x, y]) => Math.abs(x - 160) < 40 && Math.abs(y - 160) < 26);
-  assert.ok(balls.length >= 2, `balls on the radar: ${JSON.stringify(arcs)}`);
+  // (the balls are discs of whole texels now, not canvas arcs: docs/hud/pixel-grid/)
+  const balls = ['rgba(255,232,170,0.95)', 'rgba(240,175,95,0.95)'].filter((c) => rects.some((r) => r.c === c && Math.abs(r.x - 160) < 40 && Math.abs(r.y - 160) < 26));
+  assert.ok(balls.length >= 2, `balls on the radar: ${balls}`);
   // the station as a solid square, in the contacts' orange
   assert.ok(rects.some((r) => r.c === 'rgb(255,160,60)' && r.w === 4 && r.h === 4));
 });
 
 test('radar blips: ships triangles, things squares; hostile red, the rest orange, gray past the lock', () => {
   const { ctx, rects } = recorder();
-  const fills = []; ctx.fill = () => fills.push(ctx.fillStyle);
   const blips = [{ p: [2, -1, 0], kind: 'ship', f: [1, 0, 0], hostile: true }, { p: [3, 1, 0], kind: 'ship', f: [0, 1, 0] }, { p: [1, 2, 0], kind: 'object' }, { p: [6, -6, 0], kind: 'object' }];
   dashboard(ctx, { cam, blips, radarK: 2, lockKm: 8 }, ship(), null, [0, 0, 0], 0);
+  const fills = rects.map((r) => r.c); // (the triangles are filled in whole texels now, not canvas paths)
   assert.ok(fills.includes('rgb(255,110,90)'), 'the hostile ship, a red triangle');
   assert.ok(fills.includes('rgb(255,160,60)'), 'the other, an orange one');
   assert.ok(rects.some((r) => r.c === 'rgb(255,160,60)' && r.w === 3 && r.h === 3), 'the canister in range: an orange square');
@@ -116,9 +115,9 @@ test('radar blips: ships triangles, things squares; hostile red, the rest orange
 });
 
 test('the rocks about you show on the radar, as big as they are to its scale', () => {
-  const sizes = (k) => { const { ctx } = recorder(); const rs = []; ctx.ellipse = (x, y, a) => rs.push(a); dashboard(ctx, { cam, blips: [], rocks: [{ p: [1, 0.5, 0], r: 0.3 }], radarK: k }, ship(), null, [0, 0, 0], 0); return rs; };
+  const sizes = (k) => { const { ctx, rects } = recorder(); dashboard(ctx, { cam, blips: [], rocks: [{ p: [1, 0.5, 0], r: 0.3 }], radarK: k }, ship(), null, [0, 0, 0], 0); return rects.filter((r) => r.c === 'rgba(150,138,124,0.7)').map((r) => r.w / 2); }; // (the rock is an oval of whole texels now)
   const wide = sizes(1), close = sizes(0.25);
-  const rock = (rs) => rs.find((a) => a > 0.4 && a < 20 && a !== 36 && a !== 36 * 0.66 && a !== 36 * 0.33);
+  const rock = (rs) => Math.max(0, ...rs);
   assert.ok(rock(close) > rock(wide) * 3, `bigger zoomed in: ${rock(wide)} then ${rock(close)}`);
 });
 
@@ -166,14 +165,13 @@ test('the shield\'s three rings: the outer fades first, gradually, then the midd
 
 test('a ship on the radar is a triangle pointing up, whichever way it faces', () => {
   const tips = (f) => {
-    const { ctx } = recorder(); const pts = [];
-    ctx.moveTo = (x, y) => pts.push([x, y]); ctx.lineTo = (x, y) => pts.push([x, y]);
+    const { ctx, rects } = recorder(); // (the triangle's rows of whole texels, not a canvas path)
     dashboard(ctx, { cam, blips: [{ p: [2, 1, 0], kind: 'ship', f, hostile: true }], radarK: 1, lockKm: 8 }, ship(), null, [0, 0, 0], 0);
-    return pts.slice(-3);
+    return rects.filter((r) => r.c === 'rgb(255,110,90)').sort((p, q) => p.y - q.y).map((r) => [r.x, r.y, r.w, r.h]);
   };
   const a = tips([1, 0, 0]), b = tips([-1, 0, 0]), c = tips([0, 1, 0]);
   assert.deepEqual(a, b); assert.deepEqual(a, c);
-  assert.ok(a[0][1] < a[1][1] && a[0][1] < a[2][1], 'the point at the top');
+  assert.ok(a.length >= 2 && a[0][2] < a[a.length - 1][2], `the point at the top: ${JSON.stringify(a)}`);
 });
 
 test('the rover has the dashboard too: its speed over the ground, no shield', () => {

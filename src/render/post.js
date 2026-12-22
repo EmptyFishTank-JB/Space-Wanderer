@@ -386,7 +386,7 @@ export const PALETTES = {
   light: { levels: [32, 32, 32] },
 };
 /** The ordered dither's thresholds (Bayer's), 2 × 2 and 4 × 4: each cell's place in the order, row by row. */
-const BAYER = { 2: [0, 2, 3, 1], 4: [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5] };
+export const BAYER = { 2: [0, 2, 3, 1], 4: [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5] };
 /** A set's nearest color for every color, 32 levels a channel each way (made once a set). */
 function setTable(P) {
   if (P.table) return P.table;

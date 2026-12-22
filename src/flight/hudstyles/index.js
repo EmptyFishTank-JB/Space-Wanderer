@@ -3,6 +3,7 @@
 import { drawHud } from '../hud.js';
 import { drawSpeederHud } from '../speederhud.js';
 import { hudStyle, UW, UH } from '../../render/ui.js';
+import { element, drawElement } from '../hudelements.js';
 import { drawFeedback } from '../landing-draw.js';
 import { hudState } from '../hudstate.js';
 import * as consoleStyle from './console.js';
@@ -22,9 +23,15 @@ export function styleOf(o, wanted = hudStyle()) {
 /** Draw the HUD in the style set (CLASSIC: drawHud as it was). Returns the style that drew. */
 export function drawHudAny(ctx, o) {
   const st = styleOf(o);
-  if (st === 'speeder') { drawSpeederHud(ctx, o.race); return st; }
-  if (st === 'classic') { drawHud(ctx, o); return st; }
-  STYLES[st].draw(ctx, o, hudState(o));
-  drawFeedback(ctx, o, o.t || 0, UH, UW); // (the banner, the steer-to-mark cue, the ground word and the idle hint, over whichever style drew; the chip is the style's own, from S.modeLine)
-  return st;
+  if (st === 'speeder') { drawSpeederHud(ctx, o.race); return st; } // (its racing map's fills are rows: left at a unit)
+  // (on the UI layer finer than 1 texel a unit: the flight HUD's lines, strokes and ellipses a texel thick, docs/hud/pixel-grid/)
+  const hair = ctx.hair;
+  if (ctx.grid && ctx.k > 1) ctx.hair = ctx.k;
+  try {
+    if (st === 'classic') { drawHud(ctx, o); return st; }
+    STYLES[st].draw(ctx, o, hudState(o));
+    // (the banner, the steer-to-mark cue, the ground word and the idle hint, over whichever style drew; the chip is the style's own, from S.modeLine)
+    (o.hudSink || drawElement)(ctx, element('banner', 0, 0, UW, UH, (g, x, y) => drawFeedback(g, o, o.t || 0, UH, UW, x, y)));
+    return st;
+  } finally { if (ctx.grid) ctx.hair = hair; }
 }

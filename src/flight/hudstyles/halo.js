@@ -21,7 +21,8 @@ function prep(S) {
   S.v = { alert: V.alert, hold: !!S.o.holdWheel, al: 0.4 + 0.6 * V.alert };
   return S.v;
 }
-export function geometry(W0 = W, H0 = H) { const big = H0 >= 240; return { big, cm: Math.round(W0 / 2), cy: Math.round(H0 / 2) - (big ? 8 : 4), R: big ? 58 : 42, rr: big ? [30, 10] : [24, 8] }; }
+// (big from 260 high: at 426 x 240, the 2X render scale's default layer, its ring would reach the coordinates)
+export function geometry(W0 = W, H0 = H) { const big = H0 >= 260; return { big, cm: Math.round(W0 / 2), cy: Math.round(H0 / 2) - (big ? 8 : 4), R: big ? 58 : 42, rr: big ? [30, 10] : [24, 8] }; }
 const modeCol = (S) => (S.modeBreaking ? (Math.sin(S.t * 10) > 0 ? C.red : C.amber) : S.modeCls === 'gravity' ? C.blue : S.modeCls === 'warn' ? C.amber : INK);
 
 /**

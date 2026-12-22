@@ -163,8 +163,8 @@ function layers() {
   for (const [w, h] of [[1280, 720], [1920, 1080], [2560, 1440], [1366, 768], [1440, 900], [3840, 2160], [1024, 768], [800, 450], [480, 270]]) {
     const best = Math.min(w / 320, h / 180);
     for (const s of [best, Math.max(1, Math.floor(best))]) {
-      for (let size = UI_MIN; size <= UI_MAX + 1e-9; size += UI_STEP) {
-        out.push({ cw: Math.round(320 * s), ch: Math.round(180 * s), s, size: Math.round(size * 100) / 100 });
+      for (const rs of [1, 1.5, 2, 3].filter((r) => r <= Math.max(1, s))) for (let size = UI_MIN; size <= UI_MAX + 1e-9; size += UI_STEP) { // (the layer follows the render scale now: each scale the screen has)
+        out.push({ cw: Math.round(320 * s), ch: Math.round(180 * s), s, rs, size: Math.round(size * 100) / 100 });
       }
     }
   }
@@ -176,7 +176,7 @@ test('at every UI size, on every screen: the menu inside the layer, above the da
   let n = 0;
   for (const L of layers()) {
     UI.setUiSize(L.size);
-    layoutUi(L.cw, L.ch, L.s);
+    layoutUi(L.cw, L.ch, L.s, L.rs); // (the render scale)
     const W = UI.UW, H = UI.UH, R = dockRect(W, H);
     assert.ok(R.x >= 0 && R.x + R.w <= W && R.y - 3 >= 0, `${W}x${H}: ${JSON.stringify(R)}`);
     assert.ok(R.y + R.h <= H - 52, `${W}x${H}: clear of the dashboard's console`);
