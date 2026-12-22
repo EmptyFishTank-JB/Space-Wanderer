@@ -6248,6 +6248,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (flying === 'ship' && view === 'bridge' && bridge && survey()) {
       // at the helm: the bridge around you, the system through the canopy
       seatWalker();
+      session.cabGlass = null; // (the Beetle's glass HUD of the last rover frame: kept, it held the screen HUD off at the helm after a stow)
       walk.view.prompts = [];
       if (draw) {
         walk.view.render(ctx, { ...m, outside, hull: hooks.hull(), noHud: true }, walker);
