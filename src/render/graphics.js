@@ -16,7 +16,7 @@ const KEY = 'space-wanderer.graphics';
  * used by itself, and where it can't run the processor draws (src/render/gpu/choose.js).
  */
 export const GFX = [
-  { id: 'renderScale', label: 'RENDER SCALE', values: [...RENDER_SCALES, 'auto'], names: [...RENDER_SCALES.map((s) => `${s}X`), 'AUTO'], note: 'MORE PIXELS ACROSS THE SAME VIEW: SHARPER, SLOWER' },
+  { id: 'renderScale', label: 'RENDER SCALE', values: [...RENDER_SCALES, 'auto'], names: [...RENDER_SCALES.map((s) => (s === 4 ? '4X 720P' : s === 6 ? '6X 1080P' : `${s}X`)), 'AUTO'], note: 'MORE PIXELS ACROSS THE SAME VIEW: SHARPER, SLOWER' },
   { id: 'aa', label: 'ANTI-ALIASING', values: ['off', 'fxaa', 'ssaa'], names: ['OFF', 'FXAA', 'SSAA 2X'], note: 'FXAA: EDGES SMOOTHED AFTER. SSAA: DRAWN TWICE AS FINE, AVERAGED DOWN (SLOW)' },
   { id: 'bloom', label: 'BLOOM', values: [0, 1, 2], names: ['OFF', 'LOW', 'HIGH'], note: 'BRIGHT LIGHTS GLOW INTO WHAT IS AROUND THEM' },
   { id: 'fog', label: 'FOG AND HAZE', values: ['faces', 'pixels'], names: ['GROUND', 'ALL'], note: 'ALL: SHIPS AND PORTS IN A WORLD\'S AIR, AND BIG HALLS, FADE WITH DISTANCE TOO' },

@@ -365,3 +365,4 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   - airless worlds get no water-style erosion, but they do get what real airless bodies show: card-only slumping, terraces and talus on crater walls and steep slopes, and regolith-softened crests (the Moon's mass wasting);
   - the height-changing part of erosion stays limited to mountains and badlands (cost), with the visual part everywhere it is realistic.
   The general direction: aim for higher fidelity on the card wherever the frame budget allows.
+- **Render scales 4× (1280×720) and 6× (1920×1080) in the game's settings** (owner, 2026-12-22, for higher fidelity): fixed choices beside 1×, 1.5×, 2× and 3×; AUTO still moves only up to 3×. `?rscale=N` (1 to 8) overrides the scale for one page, for screenshots, without being kept.

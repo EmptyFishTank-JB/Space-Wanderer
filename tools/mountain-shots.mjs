@@ -35,7 +35,7 @@ const WORLDS = {
   icy: { system: 'mw1:9.0.4.4', body: 'p5m0', what: 'an icy plate world (a moon, mw1:9.0.4.4 p5m0; the icy worlds here are all gentle)' },
 };
 const WAYS = [['old', ''], ['s1', 'terrain=unified&terrainmat=0'], ['s2', 'terrain=unified']];
-const CLOUDS = args.includes('--clouds'), EXTRA = opt('--query', ''); // (the clouds are left off the near ground unless --clouds: a deck over the range hides it)
+const CLOUDS = args.includes('--clouds'), EXTRA = opt('--query', ''), CLOUDS3D = opt('--clouds3d', CLOUDS ? 'high' : 'sheet'); // (--clouds draws the full volumetric clouds on the card, unless --clouds3d low|sheet) // (the clouds are left off the near ground unless --clouds: a deck over the range hides it)
 const CLEAR = 'nearcloud=0&cloud3d=0&cloudlayers=low&cloudshadow=0';
 const ONLY_WAYS = opt('--ways', '').split(',').filter(Boolean);
 const WAY_NAMES = { old: 'OLD PATH', s1: 'UNIFIED, STAGE 1', s2: 'UNIFIED, STAGE 2 (MATERIALS)' };
@@ -108,10 +108,10 @@ async function shootWay(way, query, resume) {
   const todo = worldNames.filter((wn) => wanted.some((x) => x[0] === wn && plans[wn].views[x[1]] && !have(wn, x[1])));
   if (!todo.length) return true;
   const ctx = await browser.newContext({ viewport: { width: VP[0], height: VP[1] } });
-  await ctx.addInitScript(([scale]) => {
+  await ctx.addInitScript(([scale, c3]) => {
     try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); localStorage.setItem('space-wanderer.renderScale', scale);
-      localStorage.setItem('space-wanderer.graphics', JSON.stringify({ aa: 'off', bloom: 1, fog: 'faces', shafts: false, ao: false, shadows: true, detail: 'high', clouds3d: 'sheet', dof: false, renderScale: Number(scale) || 1 })); } catch { /* fine */ }
-  }, [SCALE]);
+      localStorage.setItem('space-wanderer.graphics', JSON.stringify({ aa: 'off', bloom: 1, fog: 'faces', shafts: false, ao: false, shadows: true, detail: 'high', clouds3d: c3, dof: false, renderScale: Number(scale) || 1 })); } catch { /* fine */ }
+  }, [SCALE, CLOUDS3D]);
   const p = await ctx.newPage();
   p.on('pageerror', (e) => console.log('page error:', e.message));
   p.on('crash', () => console.log('PAGE CRASHED'));

@@ -40,14 +40,16 @@ export function pickK(rsHud, want, chosen, s = 2) {
 
 /**
  * The render scale: how many of the picture's pixels the 3D views (flying and walking) draw across each of its own
- * 320×180 (1, 1.5, 2 or 3: 320×180, 480×270, 640×360, 960×540), for a sharper view at the cost of speed; kept in the
+ * 320×180 (1, 1.5, 2, 3, 4 or 6: 320×180, 480×270, 640×360, 960×540, 1280×720, 1920×1080), for a sharper view at the cost of speed; kept in the
  * browser. (The graphics settings' AUTO picks one itself: src/render/graphics.js.)
  */
-export const RENDER_SCALES = [1, 1.5, 2, 3];
+export const RENDER_SCALES = [1, 1.5, 2, 3, 4, 6]; // (4 and 6: 720p and 1080p, the owner's higher-fidelity choices, 2026-12-22; AUTO stays at 3 or under)
 const RS_KEY = 'space-wanderer.renderScale';
 let rscale = 1;
 try { const v = parseFloat(globalThis.localStorage && globalThis.localStorage.getItem(RS_KEY)); if (RENDER_SCALES.includes(v)) rscale = v; } catch { /* the default */ }
-export const renderScale = () => rscale;
+// (a dev and screenshot override, ?rscale=N with N from 1 to 8: any scale, e.g. 4 for 1280x720 or 6 for 1920x1080; never kept, never in the menus)
+const RS_OVERRIDE = (() => { try { const m = /[?&]rscale=([\d.]+)/.exec((typeof location !== 'undefined' && location.search) || ''); const v = m ? parseFloat(m[1]) : NaN; return v >= 1 && v <= 8 ? v : null; } catch { return null; } })();
+export const renderScale = () => (RS_OVERRIDE ?? rscale);
 /**
  * How the picture fills the screen: 'pixel' (whole-number scaling, every pixel the same size, black bars round it),
  * 'fit' (as big as fits, keeping its shape: bars only where the screen's shape differs) or 'fill' (stretched to the
