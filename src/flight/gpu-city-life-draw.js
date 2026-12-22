@@ -9,6 +9,7 @@ import { boxVerts } from './gpu-city-draw.js';
 import { bakeSignAtlas, SLOT_W, SLOT_H, PER_ROW } from '../city/signs.js';
 import { REC } from '../city/life.js';
 import { WX_DECL, WX_FN, wxLocs, wxBind } from './gpu-city-wx.js';
+import { glError } from '../render/gpu/gl-check.js';
 
 export const LIFE_VS = `#version 300 es
 precision highp float;
@@ -158,7 +159,7 @@ export class GpuCityLife {
     F.commit();
     if (gl.isContextLost()) throw new Error('the card was lost drawing the city life');
     if (!F.end(R, box)) throw new Error('the card was lost drawing the city life');
-    const err = gl.getError();
+    const err = glError(this, gl, `${F.w}x${F.h}`);
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the city life`);
   }
 }

@@ -7,6 +7,7 @@ import { gpuDevice, gpuMade, gpuFailed, gpuOk } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { NEAR } from '../walk/raster.js';
 import { STRIDE, FLAGS } from './trackside.js';
+import { glError } from '../render/gpu/gl-check.js';
 
 export const PROPS_VS = `#version 300 es
 precision highp float;
@@ -152,7 +153,7 @@ export class GpuProps {
     F.commit();
     if (gl.isContextLost()) throw new Error('the card was lost drawing the pieces');
     if (!F.end(R, box)) throw new Error('the card was lost drawing the pieces');
-    const err = gl.getError();
+    const err = glError(this, gl, `${F.w}x${F.h}`);
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the trackside pieces`);
   }
 }

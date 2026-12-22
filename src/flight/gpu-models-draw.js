@@ -14,6 +14,7 @@ import { frameOf, withZ } from '../render/gpu/frame.js';
 import { diag, diagEvent } from '../render/gpu/diagnostics.js';
 import { MODELS_VS, MODELS_FS } from './gpu-models-glsl.js';
 import { ModelStore, atlasSizeFor, COST, bakeDynamic, ROW, VERT, SKIN_BLOCK, planScene, MODE, packInstance, instAt } from './gpu-models.js';
+import { glError } from '../render/gpu/gl-check.js';
 
 /** The shaders' samplers and the units they're bound to. */
 export const SAMPLERS = { uPoly: 0, uInst: 1, uAtlas: 2, uRects: 3, uBaseZ: 4, uCorner: 5, uSkin: 6, uXf: 7 };
@@ -291,7 +292,7 @@ export class GpuModels {
     F.commit();
     if (gl.isContextLost()) return false;
     if (!F.end(R, plan.box)) return false;
-    const err = gl.getError();
+    const err = glError(this, gl, `${F.w}x${F.h}|${this.meshes.size}`); // (a model met for the first time: checked again)
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the models`);
     return true;
   }

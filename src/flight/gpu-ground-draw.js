@@ -14,6 +14,7 @@ import { TRIS, STAT_TEXELS, DYN_TEXELS, MAX_GRIDS, MAX_ROCKS, MAX_PLANTS, MAX_SH
 import { grainFor, grainBroad, grainRock } from './grain.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { fineMap, fineMapStats } from './gpu-fine-map.js';
+import { glError } from '../render/gpu/gl-check.js';
 
 /** The program's samplers and the units they're bound to (the frame's own depth is the first). */
 export const GROUND_SAMPLERS = { uBaseZ: 0, uGrain: 1, uBroad: 2, uRockGrain: 3, uStat: 4, uDyn: 5, uShapes: 6, uRocks: 7, uPlants: 8, uCloud: 9, uMap: 10, uHi: 11 };
@@ -257,7 +258,7 @@ export class GpuGround {
     this.uploads.frames++; this.uploads.bytes += this.sent;
     if (gl.isContextLost()) return false;
     if (!Fr.end(R, box)) return false;
-    const err = gl.getError();
+    const err = glError(this, gl, `${box[2]}x${box[3]}|${nr > 0}${np > 0}|${flags}|${!!maps}`);
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the near ground`);
     return true;
   }

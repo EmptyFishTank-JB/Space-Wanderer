@@ -10,6 +10,7 @@ import { GROUND_FLOATS, packGround } from './gpu-ground.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { fineMap, fineMapStats } from './gpu-fine-map.js';
 import { TerrainMaterials, MAT_BUMP } from './gpu-terrain-materials.js';
+import { glError } from '../render/gpu/gl-check.js';
 
 /** The units the terrain's textures are on (the frame's own depth is 0); the height pass reads its tables on the units after. */
 export const TERRAIN_SAMPLERS = { uBaseZ: 0, uH: 1, uO: 2, uInst: 3, uMap: 4, uHi: 5, uMatA: 6, uMatB: 7 };
@@ -259,7 +260,7 @@ export class GpuTerrain {
     this.totals.fresh += queue.length; this.totals.frames++;
     if (gl.isContextLost()) return false;
     if (!Fr.end(R, box)) return false;
-    const err = gl.getError();
+    const err = glError(this, gl, `${box[2]}x${box[3]}`);
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the unified terrain`);
     return true;
   }

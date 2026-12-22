@@ -17,6 +17,7 @@ import { UPLOAD_UNIT, GpuFrame } from './frame.js';
 import { build, VS } from './compose-gl.js';
 import { SEA_SHARE, SHADOW_K } from '../../flight/gpu-fx.js';
 import { leftoverShaders } from './leftovers-glsl.js';
+import { cardPictureOf } from './card-picture.js';
 
 /** The texture units a post pass reads from: the frame's color and depth, the depth snapshot, a small copy, another small copy. */
 export const PU = { c: 0, z: 1, s: 7, a: 8, b: 9 };
@@ -567,7 +568,8 @@ export class GpuPost {
     this.vao = gl.createVertexArray();
     this.pool = new Map(); // small textures by name
     this.snap = null; // { w, h, tex, fb }: the worlds' depth
-    this.film = null; // { tex, w, h }: the canvas the film look reads
+    this.film = null; // { tex, w, h, src, stamp }: the canvas the film look reads, as last sent up
+    this.filmFrom = { card: 0, upload: 0, kept: 0 }; // where the film look's picture came from, frames so far
     this.cur = null;
   }
   // ───────── small things ─────────
@@ -891,15 +893,24 @@ export class GpuPost {
    * The film look on the card: `src` (a canvas of the picture's own size) into the device's canvas at film.js's look size (mw x mh), the
    * channels' fringes (ca, a share of the width), the grain (grain, how much), the corners (vignette). filter: 'pixel' | 'smooth' | 'sharp'
    * as film.js's upscaling; n the sharp step's whole number. noise: a constant instead of the grain's randomness (tests). Returns the canvas.
+   * Where `src` is still just what the card's frame put there (card-picture.js), the frame's own texture is read and nothing is
+   * sent up; else `src` is uploaded, unless it is the canvas sent last with the same p.stamp (a held picture: it hasn't changed).
    */
   filmLook(src, p) {
     const gl = this.gl, c = this.dev.canvas, sw = src.width, sh = src.height, { mw, mh, ca, grain, vignette, filter, n = 1, t = 0, noise = -1 } = p;
+    const card = cardPictureOf(src, this.dev.generation);
     let f = this.film;
-    if (!f || f.w !== sw || f.h !== sh) { if (f) gl.deleteTexture(f.tex); f = this.film = { w: sw, h: sh, tex: this.tex(gl.RGBA8, sw, sh) }; }
+    if (!card && (!f || f.w !== sw || f.h !== sh)) { if (f) gl.deleteTexture(f.tex); f = this.film = { w: sw, h: sh, tex: this.tex(gl.RGBA8, sw, sh), src: null, stamp: null }; }
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, f.tex);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, sw, sh, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    gl.bindTexture(gl.TEXTURE_2D, card ? card.tex : f.tex);
+    if (card) this.filmFrom.card++;
+    else if (p.stamp != null && f.src === src && f.stamp === p.stamp) this.filmFrom.kept++;
+    else {
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, sw, sh, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      f.src = src; f.stamp = p.stamp ?? null;
+      this.filmFrom.upload++;
+    }
     if (c.width !== mw || c.height !== mh) { c.width = mw; c.height = mh; }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.disable(gl.SCISSOR_TEST);

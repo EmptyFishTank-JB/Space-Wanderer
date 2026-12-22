@@ -23,6 +23,7 @@ import { TEX_W, TEX_H } from '../render/celestial.js';
 import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
 import { OCEAN_FLOATS } from './gpu-ocean.js';
 import { gpuOceanReal as gpuOcean, SAMPLERS as OCEAN_SAMPLERS } from './gpu-ocean-draw.js';
+import { glError } from '../render/gpu/gl-check.js';
 
 export const WIND_FAR_KM = 1.5, WIND_FAR_EVERY = 4, WIND_STILL_KM = 8; // (water nearer than 1.5 km: every frame; farther: one grid in four a frame; farther than 8 km, or none: kept as it is)
 /** Whether a wind grid (layer) is worked out and sent this frame: always for water within WIND_FAR_KM (or a grid not sent yet: kept false), then one frame in WIND_FAR_EVERY, the layers' turns staggered, and not again past WIND_STILL_KM. */
@@ -400,7 +401,7 @@ export class GpuSea {
     this.uploads.frames++; this.uploads.bytes += bytes;
     if (gl.isContextLost()) return false;
     if (!Fr.end(R, box)) return false;
-    const err = gl.getError();
+    const err = glError(this, gl, `sea|${box[2]}x${box[3]}|${levels > 0}${storm > 0}`);
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the near sea`);
     return true;
   }
@@ -665,7 +666,7 @@ export class GpuSea {
     this.last = { draws: draws + 1, bytes: (SEA_FLOATS + OCEAN_FLOATS) * 4, levels: 0, quads: 0, storm: false, clouds: true };
     if (gl.isContextLost()) return false;
     if (!Fr.end(R, box)) return false;
-    const err = gl.getError();
+    const err = glError(this, gl, `clouds|${W}x${R.h}`);
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the clouds`);
     return true;
   }

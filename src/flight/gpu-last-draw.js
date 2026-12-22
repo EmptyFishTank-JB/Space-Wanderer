@@ -7,6 +7,7 @@ import { frameOf } from '../render/gpu/frame.js';
 import { build } from '../render/gpu/compose-gl.js';
 import { POINT_VS, POINT_FS, CAB_VS, CAB_FS, CABIMG_VS, CABIMG_FS } from './gpu-last-glsl.js';
 import { LAST, PT, REF, CABOPT } from './gpu-last.js';
+import { glError } from '../render/gpu/gl-check.js';
 
 const MAX_FAILS = 3;
 export class GpuLast {
@@ -93,7 +94,7 @@ export class GpuLast {
     Fr.counts.uploads++; Fr.counts.px += n;
     Fr.commit();
     this.last = { ...this.last, points: n, dots: dots.length, smudges: list.nSmudge, draws, bytes };
-    const err = gl.getError();
+    const err = glError(this, gl, `points|${Fr.w}x${Fr.h}|${dots.length > 0}${rest.length > 0}`);
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the points`);
   }
   drawCab(ops, v) {
@@ -135,7 +136,7 @@ export class GpuLast {
     Fr.counts.uploads++;
     Fr.commit();
     this.last = { ...this.last, cabTris: ops.n / 3, images: ops.images.length, draws, bytes };
-    const err = gl.getError();
+    const err = glError(this, gl, `cab|${Fr.w}x${Fr.h}|${ops.images.length > 0}`);
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the cab`);
   }
   /** A texture for the k-th image, filled from the canvas now (a live picture: drawn again each frame). */

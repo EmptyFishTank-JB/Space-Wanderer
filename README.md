@@ -772,7 +772,7 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   plus its screens as dynamic textures) and glass and materials; what is left on the processor in a race frame is listed in `docs/TODO.md`.
   **The one GPU frame** (stage 5a; `src/render/gpu/frame.js`, `compose-gl.js`, the drawers' `F.begin`/`commit`, `src/flight/render-post.js`;
   with `o.post.frame`, which the game sets with RENDERER on GPU and a real card, a software one keeping the frame on the processor, `?gpuframe=1`
-  asking for it anyway): every pass of the card (the worlds, the giants, their rings, the water worlds, the black hole, all the models)
+  asking for it anyway; a pass asks `gl.getError()` only for its first draws after it is made or changed, `?glcheck=1` asks every time, and the film look reads the frame's own texture where nothing was drawn over it, `card-picture.js`): every pass of the card (the worlds, the giants, their rings, the water worlds, the black hole, all the models)
   draws into ONE frame, the picture's color and depth as the card holds them, in the order the processor would have drawn them, and nothing
   comes back. Taken from the raster's size, never 320 by 180; two slots (a color texture and a depth texture each) and one hardware depth
   buffer for the models' own sorting. A pass reads the newest slot and writes the other, then commits (a ping-pong; the whole picture is
