@@ -120,7 +120,7 @@ function layers() {
   const out = [];
   for (const [w, h] of [[1280, 720], [1920, 1080], [2560, 1440], [1366, 768], [1440, 900], [3840, 2160], [1024, 768], [800, 450]]) {
     const best = Math.min(w / 320, h / 180);
-    for (const s of [best, Math.max(1, Math.floor(best))]) for (let size = UI_MIN; size <= UI_MAX + 1e-9; size += UI_STEP) out.push({ cw: Math.round(320 * s), ch: Math.round(180 * s), s, size });
+    for (const s of [best, Math.max(1, Math.floor(best))]) for (const rs of [1, 1.5, 2, 3]) for (let size = UI_MIN; size <= UI_MAX + 1e-9; size += UI_STEP) if (rs <= s) out.push({ cw: Math.round(320 * s), ch: Math.round(180 * s), s, size, rs }); // (the layer follows the render scale now)
   }
   return out;
 }
@@ -130,7 +130,7 @@ test('at every UI size, on every screen: the status block and the hull meter ins
   let beside = 0, up = 0;
   for (const L of layers()) {
     UI.setUiSize(L.size);
-    layoutUi(L.cw, L.ch, L.s);
+    layoutUi(L.cw, L.ch, L.s, L.rs);
     const W = UI.UW, H = UI.UH, R = dashRight(W, H, true);
     const rects = dash(ship({ gear: true, hull: 0.45, fuel: 0.6 }), { massLocked: true, fuelUse: 23.04 });
     // (the dashboard's right side as it was runs past a layer under 288 wide, a small window at a big UI size; there only

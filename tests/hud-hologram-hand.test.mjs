@@ -65,11 +65,13 @@ const shieldPx = (rects) => rects.filter((r) => r.w === 1 && r.h === 1);
 
 test('your shield\'s ripples: a hit on your starboard side shows on the right of the hologram, a port hit on the left', () => {
   const ripple = (dir) => {
-    const { ctx, rects, arcs } = recorder(), hx = 100, hy = 100, hw = 60, hh = 40;
+    const { ctx, rects } = recorder(), // (arcs: none now)
+      hx = 100, hy = 100, hw = 60, hh = 40;
     const o = { holo: { id: 'hand-test', polys: HULL }, shieldHits: [{ age: 0.12, dir, shield: true }] }, c = { shield: 1, rot: [0, 0, 0] };
     ownShipHolo(ctx, o, c, 0, hx, hy, hw, hh);
     const cx = hx + hw / 2, ps = shieldPx(rects);
-    return { n: ps.length, dx: meanX(ps) - cx, flash: arcs.length ? arcs[0].x - cx : null };
+    const fl = rects.filter((r) => r.c.startsWith('rgba(225,248,255,0.52')); // (the flash is a disc of whole texels now, not a canvas arc: docs/hud/pixel-grid/)
+    return { n: ps.length, dx: meanX(ps) - cx, flash: fl.length ? meanX(fl) - cx : null };
   };
   const s = ripple([0, 1, 0]), p = ripple([0, -1, 0]);
   assert.ok(s.n > 20 && p.n > 20, 'the ripples are drawn');

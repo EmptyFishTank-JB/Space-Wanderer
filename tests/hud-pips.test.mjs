@@ -18,8 +18,8 @@ import { ACTIONS } from '../src/ui/controls.js';
 import { BTN } from '../src/ui/gamepad.js';
 
 const sc = (() => { const s = fresh('hud-pips'); return systemScene(s.space.galaxySeed, s.space.systemId, data.space, 2e6); })();
-const SIZES = { '320x180': [960, 540, 3, 1], '480x270': [960, 540, 3, 0.7], '640x360': [1280, 720, 2, 1], '960x540': [960, 540, 3, 0.4] };
-function layer(name) { const [w, h, s, k] = SIZES[name]; UI.setUiSize(k); UI.layoutUi(w, h, s); }
+const SIZES = { '320x180': [960, 540, 3, 1], '480x270': [960, 540, 3, 0.667, 3], '640x360': [1280, 720, 2, 0.5, 2], '960x540': [960, 540, 3, 0.333, 3], '426x240': [1920, 1080, 6, 0.75, 2] }; // (the layer follows the render scale now: each size with its scale, and 426x240, the 2X default)
+function layer(name) { const [w, h, s, k, rs = 1] = SIZES[name]; UI.setUiSize(k); UI.layoutUi(w, h, s, rs); }
 const COL = { blue: 'rgba(140,190,255,', amber: 'rgba(240,200,120,', red: 'rgba(255,110,90,' };
 function opts(pips = [8, 2, 2]) {
   const c = makeCraft('ship', v3.add(sc.station ? sc.station.c : [0, 0, 0], [5, 0, 0]), [1, 0, 0], [0, 0, 1]);

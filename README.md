@@ -461,12 +461,12 @@ button's (the three agree). Each level is kept in this browser (`space-wanderer.
 0.9) and `flightsound.js` (a music, an effects and an ambience bus).
 
 **Game** has the controller's buttons, the inverts and the reticle (the rest of the old Options; its UI size, screen fit
-and FPS counter moved to Video). **Video** has the UI's size: a slider from 40% to 100% of the old size
-(70% to start), for the HUD's text, the panels and the menus alike. The UI is
-drawn on its own layer over the picture, finer than the world's pixels, so
-it's smaller and still sharp. A UI pixel is always a whole number of your
-screen's pixels, so the size you get is the nearest one your screen can draw
-crisply, and the menu says what that is. The HUD keeps to the screen's edges;
+and FPS counter moved to Video). **Video** has the UI's size, in steps that
+follow the render scale (at 1x: 100%, the default, or FINE at about half; at
+1.5x and 2x the finer font: `docs/hud/pixel-grid/README.md`), for the HUD's
+text, the panels and the menus alike. The UI is drawn on its own layer over
+the picture, on the picture's own pixel grid, so the world and the HUD have one
+size of pixel. The HUD keeps to the screen's edges;
 the panels sit centered over the dimmed view. Game has **invert Y on
 foot** and **invert Y flying**, separately (each of them also at the top of
 its own page in Controls), **invert X flying** (the ship's yaw from the stick

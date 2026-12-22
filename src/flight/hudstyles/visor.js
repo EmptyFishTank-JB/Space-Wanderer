@@ -20,6 +20,8 @@ import { FLAG_LAMPS } from '../hudstate.js';
 import { v3 } from '../world3d.js';
 import { DROP_KM, SAFE_DROP_KMS } from '../craft.js';
 import * as K from '../hudtiles.js';
+import { gridContext } from '../hudfont.js';
+import { gridOf } from '../hudgrid.js';
 const { C, rect, text, tw, clamp01, layout, drawTiles } = K;
 
 const INK = C.ice, D2R = Math.PI / 180, HOLO = [150, 215, 255];
@@ -140,20 +142,21 @@ export function altLines(S) {
 
 // ───────── a cache for what never changes between frames (the rim's tracks, the compass guide): drawn once into a canvas, then one drawImage ─────────
 const CACHE = new Map();
-function cached(key, w, h, paint) {
+function cached(key, w, h, k, hair, paint) {
   if (typeof document === 'undefined') return null;
   if (CACHE.has(key)) return CACHE.get(key);
   let cv = null;
-  try { cv = document.createElement('canvas'); cv.width = Math.ceil(w); cv.height = Math.ceil(h); paint(cv.getContext('2d')); } catch { cv = null; }
+  // (painted at the layer's own texels, k to a unit)
+  try { cv = document.createElement('canvas'); cv.width = Math.ceil(w * k); cv.height = Math.ceil(h * k); const g = gridContext(cv.getContext('2d'), k); g.hair = hair; paint(g); } catch { cv = null; }
   if (CACHE.size > 16) CACHE.delete(CACHE.keys().next().value);
   CACHE.set(key, cv);
   return cv;
 }
 /** Paint now (into ctx) what `paint` draws, through the cache when the platform has canvases; al: the alpha it is drawn at. */
 function stamp(ctx, key, al, paint) {
-  const cv = cached(key, W, H, paint);
+  const k = gridOf(ctx), cv = cached(`${key}|${k}`, W, H, k, ctx.hair > 1 ? ctx.hair : 0, paint);
   if (!cv) { ctx.save(); ctx.globalAlpha *= al; paint(ctx); ctx.restore(); return; }
-  ctx.save(); ctx.globalAlpha *= al; ctx.drawImage(cv, 0, 0); ctx.restore();
+  ctx.save(); ctx.globalAlpha *= al; ctx.drawImage(cv, 0, 0, cv.width / k, cv.height / k); ctx.restore();
 }
 /** The rim's dim tracks and tick marks (each gauge's whole length, faint), the same every frame. */
 function paintTracks(g, th, shielded) {

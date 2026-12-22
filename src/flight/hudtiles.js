@@ -1,7 +1,8 @@
 // The HUD styles' shared layer: a list of tiles, each with a size, an anchor and a "show when" rule, laid out on the UI layer (UW x UH units) with no
 // overlaps; and the small drawing kit every style skins (pixel arcs, bars, lamps, the threat wedge). A style is a list of tiles plus its own skin
 // (src/flight/hudstyles/). Pure apart from drawing: layout() takes numbers and returns rectangles, so the no-overlap rule can be tested.
-import { rect, text, textWidth, line, px, clamp01, pixelEllipse, pixelEllipseFill } from '../render/gfx.js';
+import { rect, text, textWidth, line, px, cell, clamp01, pixelEllipse, pixelEllipseFill } from '../render/gfx.js';
+import { element, drawElement } from './hudelements.js';
 
 export { rect, text, textWidth, line, px, clamp01, pixelEllipse, pixelEllipseFill };
 export const C = { green: [150, 240, 190], amber: [240, 200, 120], blue: [140, 190, 255], red: [255, 110, 90], dim: [110, 150, 130], orange: [255, 140, 40], cyan: [120, 200, 255], white: [235, 245, 240], ice: [190, 232, 255], steel: [70, 76, 86], ink: [6, 8, 12] };
@@ -43,7 +44,17 @@ export function layout(tiles, S, W, H, inset = {}) {
   return placed;
 }
 /** Draw the placed tiles. */
-export function drawTiles(ctx, placed, S) { for (const r of placed) if (r.tile.draw) r.tile.draw(ctx, r, S); }
+export function drawTiles(ctx, placed, S) {
+  // (each tile an element, drawn in its own coordinates: src/flight/hudelements.js)
+  for (const r of placed) {
+    if (!r.tile.draw) continue;
+    ((S && S.o && S.o.hudSink) || drawElement)(ctx, element(r.id, r.x, r.y, r.w, r.h, (g, x, y) => {
+      // (some tiles draw in the layer's own terms, so drawn elsewhere the whole is moved)
+      if (x === r.x && y === r.y) return r.tile.draw(g, r, S);
+      g.save(); g.translate(x - r.x, y - r.y); r.tile.draw(g, r, S); g.restore();
+    }));
+  }
+}
 /** The first pair of placed tiles that overlap, or null (the no-overlap rule's test). */
 export function overlaps(placed) {
   for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) {
@@ -62,8 +73,9 @@ export function btext(ctx, s, x, y, c, a = 1, bg = 0.5) { rect(ctx, C.ink, x - 2
 /** A pixel arc (screen angles: 0 to the right, growing clockwise, y down), th pixels thick. */
 export function arc(ctx, cx, cy, rx, ry, a0, a1, col, al = 1, th = 1) {
   // one step a pixel (a thick arc: a th x th square a step of th), so a big ring costs no more than it must
-  const n = Math.max(4, Math.ceil((Math.max(rx, ry) * Math.abs(a1 - a0) * 1.05) / th));
-  for (let i = 0; i <= n; i++) { const a = a0 + ((a1 - a0) * i) / n; if (th === 1) px(ctx, col, cx + Math.cos(a) * rx, cy + Math.sin(a) * ry, al); else rect(ctx, col, Math.round(cx + Math.cos(a) * (rx + th / 2) - th / 2), Math.round(cy + Math.sin(a) * (ry + th / 2) - th / 2), th, th, al); }
+  // (on a finer grid a one-unit arc is a texel thick)
+  const g = th === 1 && ctx.hair > 1 ? ctx.hair : 1, n = Math.max(4, Math.ceil((Math.max(rx, ry) * g * Math.abs(a1 - a0) * 1.05) / th));
+  for (let i = 0; i <= n; i++) { const a = a0 + ((a1 - a0) * i) / n; if (g > 1) cell(ctx, col, cx + Math.cos(a) * rx, cy + Math.sin(a) * ry, al); else if (th === 1) px(ctx, col, cx + Math.cos(a) * rx, cy + Math.sin(a) * ry, al); else rect(ctx, col, Math.round(cx + Math.cos(a) * (rx + th / 2) - th / 2), Math.round(cy + Math.sin(a) * (ry + th / 2) - th / 2), th, th, al); }
 }
 /** A gauge on an arc: the whole of it dim, the share k lit from a0 toward a1. */
 export function arcGauge(ctx, cx, cy, rx, ry, a0, a1, k, col, th = 1, back = 0.25, bcol = C.dim) {

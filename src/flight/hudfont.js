@@ -92,9 +92,17 @@ export function text(ctx, str, x, y, c, a = 1, m = 1) {
   const F = fontAt(k), ox = Math.round(x * ctx.k), oy = Math.round(y * ctx.k);
   col(ctx, c, a);
   let cx = ox;
+  const thick = Math.max(F.thick, Math.floor(m));
   for (const ch0 of String(str).toUpperCase()) {
-    if (WIDE_GLYPHS[ch0]) { const nx = textBase(ctx, ch0, cx / ctx.k, y, c, a); cx = Math.round(nx * ctx.k); continue; } // (a button's own glyph: the game's, in blocks)
-    for (const [gx, gy] of glyphTexels(ch0, k)) ctx.texRect(cx + gx, oy + gy, cx + gx + F.thick, oy + gy + F.thick);
+    const wide = WIDE_GLYPHS[ch0];
+    if (wide) {
+      // (a button's own glyph, its rows in even blocks of whole texels, as wide as textWidth says it is)
+      const b = Math.max(1, Math.round(F.h / 5)), cols = wide.rows[0].length, x0 = cx + Math.max(0, Math.floor((cols * k - cols * b) / 2)), y0 = oy + Math.round(wide.dy * b);
+      col(ctx, c, a);
+      wide.rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] === '1') ctx.texRect(x0 + i * b, y0 + j * b, x0 + (i + 1) * b, y0 + (j + 1) * b); });
+      cx += Math.round((cols + 1) * k); continue;
+    }
+    for (const [gx, gy] of glyphTexels(ch0, k)) ctx.texRect(cx + gx, oy + gy, cx + gx + thick, oy + gy + thick);
     cx += F.adv;
   }
   return cx / ctx.k;
@@ -118,4 +126,44 @@ export function ring(ctx, c, cx, cy, r, a = 1) {
   const k = ctx.k || 1, R = r * k, n = Math.max(24, Math.ceil(R * 6));
   col(ctx, c, a);
   for (let i = 0; i < n; i++) { const q = (i / n) * Math.PI * 2; const x = Math.round(cx * k + Math.cos(q) * R), y = Math.round(cy * k + Math.sin(q) * R); ctx.texRect(x, y, x + 1, y + 1); }
+}
+
+/**
+ * HiCtx's idea over a real 2D context (the UI layer's): drawing laid out in UI units, k texels to a unit, every
+ * rectangle and picture snapped to whole texels, so nothing on the layer is soft or finer than the grid. The context
+ * keeps all of its own API (paths, clips, gradients, translate). `fine` sends gfx.js's text to the finer font (k >= 1.25).
+ * Call it again to change k (the context's transform is then set to k).
+ */
+export function gridContext(g, k = 1) {
+  if (!g.grid) installGrid(g);
+  g.k = k; g.hair = 0;
+  g.setTransform(k, 0, 0, k, 0, 0);
+  g.imageSmoothingEnabled = false;
+  return g;
+}
+function installGrid(g) {
+  g.grid = true;
+  let m = null;
+  const fill = g.fillRect.bind(g), draw = g.drawImage.bind(g);
+  for (const n of ['save', 'restore', 'translate', 'scale', 'rotate', 'transform', 'setTransform', 'resetTransform']) {
+    if (typeof g[n] !== 'function') continue;
+    const f = g[n].bind(g);
+    g[n] = (...a) => { m = null; return f(...a); };
+  }
+  const M = () => m || (m = g.getTransform());
+  g.fillRect = (x, y, w, h) => {
+    const T = M();
+    if (T.b || T.c) return fill(x, y, w, h); // (turned: left as it is)
+    const x0 = Math.round(x * T.a + T.e), y0 = Math.round(y * T.d + T.f), x1 = Math.round((x + w) * T.a + T.e), y1 = Math.round((y + h) * T.d + T.f);
+    fill((x0 - T.e) / T.a, (y0 - T.f) / T.d, (x1 - x0) / T.a, (y1 - y0) / T.d);
+  };
+  g.drawImage = (img, ...a) => {
+    const T = M();
+    if (a.length === 8 || T.b || T.c) return draw(img, ...a);
+    const [x, y, w = img.width, h = img.height] = a;
+    const x0 = Math.round(x * T.a + T.e), y0 = Math.round(y * T.d + T.f), x1 = Math.round((x + w) * T.a + T.e), y1 = Math.round((y + h) * T.d + T.f);
+    draw(img, (x0 - T.e) / T.a, (y0 - T.f) / T.d, (x1 - x0) / T.a, (y1 - y0) / T.d);
+  };
+  g.texRect = (x0, y0, x1, y1) => g.fillRect(x0 / g.k, y0 / g.k, (x1 - x0) / g.k, (y1 - y0) / g.k);
+  g.fine = text;
 }

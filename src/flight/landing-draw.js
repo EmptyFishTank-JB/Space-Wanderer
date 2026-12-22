@@ -32,16 +32,16 @@ export const promptBudget = (Wd = W) => Math.floor(Wd / 2 - 16);
  * The top-left box: the mode chip over the where-line. Replaces hud.js's inline word. A change of word flashes it inverted (dark on the class color) twice in 0.375 s.
  * c: the craft; o: the HUD options (o.chip, o.chipT); where: the where-line, already cut.
  */
-export function drawModeBox(ctx, c, o, where, t) {
+export function drawModeBox(ctx, c, o, where, t, x = 2, y = 2) {
   const chip = o.chip || modeChip(c, o), flash = o.chipT != null && o.chipT < 0.375 && (o.chipT < 0.125 || o.chipT >= 0.25);
   const base = chip.word ? chip.line.slice(0, chip.line.length - (chip.count ? chip.count.length + 1 : 0)) : chip.line;
   const w = Math.max(textWidth(chip.line), textWidth(where)) + 6;
-  box(ctx, 2, 2, w, 17);
+  box(ctx, x, y, w, 17);
   const col = chip.breaking ? (Math.sin(t * 10) > 0 ? RED : AMBER) : CLS[chip.cls] || GREEN;
-  rect(ctx, col, 2, 2, 1, 9); // (the class bar down the edge)
-  if (flash) { rect(ctx, col, 3, 3, textWidth(base) + 3, 7); text(ctx, base, 5, 4, [0, 0, 0]); } else text(ctx, base, 5, 4, col);
-  if (chip.count) text(ctx, chip.count, 5 + textWidth(base) + 4, 4, WHITE);
-  text(ctx, where, 5, 11, DIM);
+  rect(ctx, col, x, y, 1, 9); // (the class bar down the edge)
+  if (flash) { rect(ctx, col, x + 1, y + 1, textWidth(base) + 3, 7); text(ctx, base, x + 3, y + 2, [0, 0, 0]); } else text(ctx, base, x + 3, y + 2, col);
+  if (chip.count) text(ctx, chip.count, x + 3 + textWidth(base) + 4, y + 2, WHITE);
+  text(ctx, where, x + 3, y + 9, DIM);
 }
 
 /** The steer-to-mark cue (slot G2), centered: its parts colored (the steer word in its class). */
@@ -86,11 +86,15 @@ export function drawGroundWord(ctx, gs, t, y, Wd = W) {
  * Everything of the feedback drawn over the view (not the chip box or the scope: those the HUD places itself). o: the HUD options after landing-feedback.js `decorate`.
  * Called by hud.js drawHud at its end and by the styles' dispatcher after a style draws, so every HUD shows it. Draws, in order: the cue, the ground word, the idle hint, the banner.
  */
-export function drawFeedback(ctx, o, t, H = 180, Wd = W) {
+export function drawFeedback(ctx, o, t, H = 180, Wd = W, x = 0, y = 0) {
+  // (x, y: where the layer's top left is, when it is drawn as an element of its own)
+  const at = x || y;
+  if (at) { ctx.save(); ctx.translate(x, y); }
   if (o.glideCue) drawGlideCue(ctx, o.glideCue, cueY(o), Wd);
   if (o.groundScan) drawGroundWord(ctx, o.groundScan, t, Math.round(H / 2) + 22, Wd);
   if (o.banner && !o.help) drawBanner(ctx, o.banner, Wd);
   else if (o.idle && !o.help) drawIdle(ctx, o.idle, Wd);
+  if (at) ctx.restore();
 }
 
 /**

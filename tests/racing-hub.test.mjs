@@ -264,7 +264,7 @@ test('the menu with the racing row is a row taller, its foot where the other\'s 
 // ───────── the look: nothing overlaps or leaves the frame ─────────
 const rec = () => { const r = []; return { r, fillStyle: '', fillRect(x, y, w, h) { r.push({ x, y, w, h, c: this.fillStyle }); }, save() {}, restore() {}, translate() {}, setTransform() {}, scale() {} }; };
 const sizes = [[320, 180, 1, 1], [1280, 720, 4, 0.4], [1280, 720, 4, 1], [1120, 630, 3.5, 1], [1920, 1080, 6, 0.4], [1920, 1080, 6, 1], [1600, 720, 4, 0.4]];
-const under = (fn) => { try { for (const pw of [320, 400]) for (const [w, h, s, size] of sizes) { setPictureWidth(pw); UI.setUiSize(size); UI.layoutUi(pw === 400 ? Math.round(w * 1.25) : w, h, s); fn(`${w}x${h} at ${size}, picture ${pw}`); } } finally { setPictureWidth(320); UI.setUiSize(UI.UI_DEFAULT); UI.layoutUi(320, 180, 1); } };
+const under = (fn) => { try { for (const pw of [320, 400]) for (const [w, h, s, size] of sizes) { setPictureWidth(pw); UI.setUiSize(size); UI.layoutUi(pw === 400 ? Math.round(w * 1.25) : w, h, s, Math.min(3, s)) /* (the layer follows the render scale: as fine as the screen, to 3X) */; fn(`${w}x${h} at ${size}, picture ${pw}`); } } finally { setPictureWidth(320); UI.setUiSize(UI.UI_DEFAULT); UI.layoutUi(320, 180, 1); } };
 const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 /** Draw a state and check it: all of it in the 320x180 window, every line of text in its own box and clear of every other, the tabs and the frame's parts clear of each other. */
 function check(where, m, ui, o = {}) {

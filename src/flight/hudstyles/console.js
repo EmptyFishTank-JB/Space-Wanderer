@@ -8,6 +8,7 @@ import { fmtSpeed, fmtDist, fmtEta, radarScope, ownShipHolo, targetHoloDraw, com
 import { drawWorld } from '../hudworld.js';
 import { FLAG_LAMPS } from '../hudstate.js';
 import * as K from '../hudtiles.js';
+import { ditherPatch, ramp } from '../hudgrid.js';
 const { C, rect, text, tw, clamp01, layout, drawTiles, pipGeom } = K;
 
 const STEEL = [74, 70, 64], EDGE = C.orange, GLASS = [10, 8, 6];
@@ -16,7 +17,8 @@ const stateCol = { ok: C.green, gravity: C.blue, warn: C.amber };
 
 /** The geometry of the console for a layer W x H. */
 export function geometry(W0 = W, H0 = H) {
-  const big = H0 >= 240, ch = big ? 56 : 44, cm = Math.round(W0 / 2);
+  const big = H0 >= 240 && W0 >= 460, ch = big ? 56 : 44, cm = Math.round(W0 / 2);
+  // (the big console's outer bays need the width too: 426 x 240, the 2X render scale's default layer, takes the small one)
   return { big, ch, y0: H0 - ch, cm, hw: Math.min(W0 / 2 - 4, big ? 226 : 156) };
 }
 const lamp = (ctx, x, y, w, lab, on, col, blink) => {
@@ -53,7 +55,7 @@ export function tiles(S) {
   const hold = !!o.holdWheel;
 
   list.push({ id: 'rail', anchor: 'at', at: () => [0, 0], w: W, h: 14, draw: (ctx) => {
-    const grad = ctx.createLinearGradient(0, 0, 0, 14); grad.addColorStop(0, 'rgba(6,6,8,0.72)'); grad.addColorStop(1, 'rgba(6,6,8,0)'); ctx.fillStyle = grad; ctx.fillRect(0, 0, W, 14);
+    ditherPatch(ctx, `console-rail:${W}`, 0, 0, W, 14, (u, v) => ramp([[0, [6, 6, 8, 0.72]], [1, [6, 6, 8, 0]]], v / 14));
     rect(ctx, STEEL, 0, 0, W, 1, 0.5);
     const mc = S.modeBreaking ? (Math.sin(t * 10) > 0 ? C.red : C.amber) : stateCol[S.modeCls];
     text(ctx, S.modeLine, 6, 3, mc); text(ctx, `· ${S.where}`.slice(0, Math.max(8, Math.floor((W / 2 - 40 - tw(S.modeLine)) / 4))), 6 + tw(S.modeLine) + 4, 3, C.dim);
@@ -161,8 +163,12 @@ export function draw(ctx, o, S) {
   }
   if (o.hit) for (let i = 0; i < 5; i++) rect(ctx, [255, 70, 50], i * 2, 14, 2, y0 - 14, 0.07 * (1 - i / 5));
   // the console itself
-  const gr = ctx.createLinearGradient(0, y0, 0, H); gr.addColorStop(0, 'rgba(34,30,26,0.94)'); gr.addColorStop(1, 'rgba(12,10,8,0.97)');
-  ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(cm - hw, H); ctx.lineTo(cm - hw + 10, y0 + 8); ctx.lineTo(cm - hw + 18, y0); ctx.lineTo(cm + hw - 18, y0); ctx.lineTo(cm + hw - 10, y0 + 8); ctx.lineTo(cm + hw, H); ctx.closePath(); ctx.fill();
+  // (its face: a dithered ramp inside the console's outline, the corners cut at the top)
+  const x0 = cm - hw, dh = H - y0;
+  ditherPatch(ctx, `console-desk:${x0}:${hw}:${dh}`, x0, y0, hw * 2, dh, (u, v) => {
+    const inset = v < 8 ? 18 - v : 10 * (1 - (v - 8) / Math.max(1, dh - 8));
+    return u < inset || u > hw * 2 - inset ? null : ramp([[0, [34, 30, 26, 0.94]], [1, [12, 10, 8, 0.97]]], v / dh);
+  });
   rect(ctx, EDGE, cm - hw + 18, y0, 2 * hw - 36, 1, 0.7); rect(ctx, C.ink, cm - hw + 18, y0 + 1, 2 * hw - 36, 1, 0.5);
   K.line(ctx, EDGE, cm - hw + 10, y0 + 8, cm - hw + 18, y0, 0.6); K.line(ctx, EDGE, cm + hw - 10, y0 + 8, cm + hw - 18, y0, 0.6);
   for (const sx of [cm - hw + 3, cm + hw - 3]) for (const sy of [y0 + 14, H - 5]) K.px(ctx, STEEL, sx, sy, 0.9);

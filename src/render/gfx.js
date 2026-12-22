@@ -35,6 +35,8 @@ export function setGrain(g) { const was = GRAIN; GRAIN = g > 1 ? g : 1; return w
 export function rect(ctx, c, x, y, w, h, a = 1) {
   if (ctx.gpu && ctx.gpu.isGeoRec) return ctx.gpu.box(Math.round(x), Math.round(y), Math.round(w), Math.round(h), c, a); // (the galaxy map's recorder for the card, render/gpu/mapgeo-pack.js)
   ctx.fillStyle = css(c, a);
+  if (ctx.hair > 1 && ((w === 1 && h >= 3) || (h === 1 && w >= 3))) { const q = 1 / ctx.hair; // (short ones are steps of a band, left whole)
+    ctx.fillRect(Math.round(x), Math.round(y), w === 1 ? q : Math.round(w), h === 1 ? q : Math.round(h)); return; } // (the HUD's one-unit strokes: a texel thick)
   if (GRAIN === 1) ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
   else { const g = GRAIN, x0 = Math.round(x * g), y0 = Math.round(y * g); ctx.fillRect(x0 / g, y0 / g, Math.round(w * g) / g, Math.round(h * g) / g); }
 }
@@ -44,13 +46,30 @@ export function px(ctx, c, x, y, a = 1) {
   if (GRAIN === 1) ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
   else { const g = GRAIN; ctx.fillRect(Math.round(x * g) / g, Math.round(y * g) / g, 1 / g, 1 / g); }
 }
+/**
+ * ctx.hair (the flight HUD's, on the UI layer finer than 1 texel a unit: src/flight/hudstyles/index.js): lines,
+ * one-unit strokes and ellipses are a texel thick. ctx.k is the texels to a unit.
+ */
+export const grainOf = (ctx) => (ctx.hair > 1 ? ctx.hair : GRAIN); // (a number: a recorder's every property is a function)
+/** One texel at a unit position (a dot of a thin curve: a whole unit where there is no finer grain). */
+export function cell(ctx, c, x, y, a = 1) {
+  const g = grainOf(ctx);
+  ctx.fillStyle = css(c, a); ctx.fillRect(Math.round(x * g) / g, Math.round(y * g) / g, 1 / g, 1 / g);
+}
+/** A box's outline, a unit thick; on a finer grid a texel thick, its corners closed. */
+export function frame(ctx, c, x, y, w, h, a = 1) {
+  if (!(ctx.hair > 1)) { rect(ctx, c, x, y, w, 1, a); rect(ctx, c, x, y + h - 1, w, 1, a); rect(ctx, c, x, y + 1, 1, h - 2, a); rect(ctx, c, x + w - 1, y + 1, 1, h - 2, a); return; }
+  const q = 1 / ctx.hair;
+  ctx.fillStyle = css(c, a);
+  ctx.fillRect(x, y, w, q); ctx.fillRect(x, y + h - q, w, q); ctx.fillRect(x, y + q, q, h - 2 * q); ctx.fillRect(x + w - q, y + q, q, h - 2 * q);
+}
 export function hline(ctx, c, x0, x1, y, a = 1) { rect(ctx, c, Math.min(x0, x1), y, Math.abs(x1 - x0) + 1, 1, a); }
 export function vline(ctx, c, x, y0, y1, a = 1) { rect(ctx, c, x, Math.min(y0, y1), 1, Math.abs(y1 - y0) + 1, a); }
 
 export function line(ctx, c, x0, y0, x1, y1, a = 1) {
   if (ctx.gpu && ctx.gpu.isGeoRec) return ctx.gpu.hard(x0, y0, x1, y1, c, a);
   // (stepped a pixel at a time: the grain's pixels)
-  const g = GRAIN, q = 1 / g;
+  const g = grainOf(ctx), q = 1 / g;
   x0 = Math.round(x0 * g); y0 = Math.round(y0 * g); x1 = Math.round(x1 * g); y1 = Math.round(y1 * g);
   ctx.fillStyle = css(c, a);
   const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0);
@@ -68,7 +87,7 @@ export function line(ctx, c, x0, y0, x1, y1, a = 1) {
 /** Filled pixel disc (its rows the grain's). */
 export function disc(ctx, c, cx, cy, r, a = 1) {
   ctx.fillStyle = css(c, a);
-  const g = GRAIN, q = 1 / g, R = Math.max(0.5, r) * g, X = cx * g, Y = cy * g;
+  const g = grainOf(ctx), q = 1 / g, R = Math.max(0.5, r) * g, X = cx * g, Y = cy * g;
   for (let y = -Math.ceil(R); y <= Math.ceil(R); y++) {
     const w = Math.floor(Math.sqrt(Math.max(0, R * R - y * y)));
     if (R * R - y * y < 0) continue;
@@ -161,6 +180,7 @@ export const WIDE_GLYPHS = {
 }
 const glyphW = (ch) => (WIDE_GLYPHS[ch] ? WIDE_GLYPHS[ch].rows[0].length + 1 : 4);
 export function text(ctx, str, x, y, c, a = 1) {
+  if (ctx.fine && ctx.k >= 1.25) return ctx.fine(ctx, str, x, y, c, a); // (the UI layer finer than 1 texel a unit: hudfont.js's finer font, the same advance)
   ctx.fillStyle = css(c, a);
   let cx = Math.round(x);
   for (const ch of String(str).toUpperCase()) {
@@ -178,9 +198,10 @@ const r0 = (w) => w.rows[0].length + 1;
  * canvas stroke would be a soft, fine line. Center and radii rounded to whole pixels.
  */
 export function pixelEllipse(ctx, c, cx, cy, rx, ry, a = 1) {
-  cx = Math.round(cx); cy = Math.round(cy); rx = Math.max(1, Math.round(rx)); ry = Math.max(1, Math.round(ry));
+  const g = ctx.hair > 1 ? ctx.hair : 1, q = 1 / g; // (on the HUD's finer grid: the same ellipse, its pixels texels)
+  cx = Math.round(Math.round(cx) * g); cy = Math.round(Math.round(cy) * g); rx = Math.max(1, Math.round(Math.max(1, Math.round(rx)) * g)); ry = Math.max(1, Math.round(Math.max(1, Math.round(ry)) * g));
   ctx.fillStyle = css(c, a);
-  const seen = new Set(), put = (x, y) => { const k = (x + 2048) * 4096 + (y + 2048); if (seen.has(k)) return; seen.add(k); ctx.fillRect(x, y, 1, 1); };
+  const seen = new Set(), put = (x, y) => { const k = (x + 4096) * 16384 + (y + 4096); if (seen.has(k)) return; seen.add(k); ctx.fillRect(x * q, y * q, q, q); };
   const four = (x, y) => { put(cx + x, cy + y); put(cx - x, cy + y); put(cx + x, cy - y); put(cx - x, cy - y); };
   const a2 = rx * rx, b2 = ry * ry;
   let x = 0, y = ry, d = b2 - a2 * ry + a2 / 4;
@@ -191,8 +212,9 @@ export function pixelEllipse(ctx, c, cx, cy, rx, ry, a = 1) {
 /** An ellipse filled in whole pixels, row by row (its edge stepped, not smoothed). */
 export function pixelEllipseFill(ctx, c, cx, cy, rx, ry, a = 1) {
   ctx.fillStyle = css(c, a);
-  cx = Math.round(cx); cy = Math.round(cy);
-  for (let y = -Math.round(ry); y <= Math.round(ry); y++) { const k = y / ry, w = Math.round(rx * Math.sqrt(Math.max(0, 1 - k * k))); ctx.fillRect(cx - w, cy + y, 2 * w + 1, 1); }
+  const g = ctx.hair > 1 ? ctx.hair : 1, q = 1 / g;
+  cx = Math.round(Math.round(cx) * g); cy = Math.round(Math.round(cy) * g); rx *= g; ry *= g;
+  for (let y = -Math.round(ry); y <= Math.round(ry); y++) { const k = y / ry, w = Math.round(rx * Math.sqrt(Math.max(0, 1 - k * k))); ctx.fillRect((cx - w) * q, (cy + y) * q, (2 * w + 1) * q, q); }
 }
 /** A line of hints with its items set apart: where two spaces ran them together, a dot between. */
 let hintFn = null;

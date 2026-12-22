@@ -8,8 +8,9 @@
 //   middle      the start lights' count and GO, the finish, a crash
 // Pure apart from drawing: layout(W, H) is plain numbers (tested for overlaps), draw takes the numbers of RaceSession.hudData().
 import { UW, UH } from '../render/ui.js';
-import { rect, text, textWidth, clamp01, css, px } from '../render/gfx.js';
+import { rect, text, textWidth, clamp01, px } from '../render/gfx.js';
 import { fmtTime, fmtSplit } from './race.js';
+import { polyFill } from './hudgrid.js';
 import { drawRaceMap, mapRect } from './racemap.js';
 import { drawRaceMap3d } from './racemap3d.js';
 import { GAUGE, ringPoint } from './tubegauge.js';
@@ -21,6 +22,7 @@ export const placeName = (n) => PLACE[n] || `${n}TH`;
 /** Text at a whole-number scale (the pixel font is 3 x 5: scaled up it stays blocky and crisp). */
 function big(ctx, str, x, y, c, k = 2, align = 'l', a = 1) {
   const w = textWidth(str) * k, x0 = align === 'c' ? x - w / 2 : align === 'r' ? x - w : x;
+  if (ctx.fine && ctx.k >= 1.25) { ctx.fine(ctx, str, Math.round(x0), Math.round(y), c, a, k); return; } // (the finer font at k times the size, not a coarse one scaled up)
   ctx.save(); ctx.translate(Math.round(x0), Math.round(y)); ctx.scale(k, k); text(ctx, str, 0, 0, c, a); ctx.restore();
 }
 const tw = textWidth;
@@ -70,11 +72,9 @@ export function drawSpeederHud(ctx, h, W = UW, H = UH) {
   if (h.gateBearing != null && h.phase === 'run' && h.finished == null) {
     const a = h.gateBearing, ax = cx, ay = L.arrow.y + 11, r = 9;
     sh({ ...L.arrow, y: L.arrow.y - 1 }, 0.35);
-    ctx.save(); ctx.translate(ax, ay);
-    ctx.rotate(-a); // (0 ahead = up; a positive bearing is to the speeder's left, which is counter-clockwise on the screen)
-    ctx.fillStyle = css(Math.abs(a) < 0.18 ? C.green : C.cyan);
-    ctx.beginPath(); ctx.moveTo(0, -r); ctx.lineTo(r * 0.75, r * 0.7); ctx.lineTo(0, r * 0.3); ctx.lineTo(-r * 0.75, r * 0.7); ctx.closePath(); ctx.fill();
-    ctx.restore();
+    // (0 ahead = up; a positive bearing is to the speeder's left, counter-clockwise on the screen; filled in whole texels)
+    const co = Math.cos(-a), si = Math.sin(-a), turn = ([x, y]) => [ax + x * co - y * si, ay + x * si + y * co];
+    polyFill(ctx, Math.abs(a) < 0.18 ? C.green : C.cyan, [[0, -r], [r * 0.75, r * 0.7], [0, r * 0.3], [-r * 0.75, r * 0.7]].map(turn));
     const d = h.gateDist >= 1000 ? `${(h.gateDist / 1000).toFixed(1)} KM` : `${Math.round(h.gateDist / 10) * 10} M`;
     text(ctx, d, cx - Math.round(tw(d) / 2), L.arrow.y + 22, C.white);
   }
