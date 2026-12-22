@@ -112,7 +112,7 @@ Herd animals also need a far lod of a few hundred triangles. All go through `ass
 - **Fliers** (`fauna.js`) are Mavis-only and placed by air pressure in a giant. Over ground they need a height-over-ground band and terrain avoidance; reuse the pod wheeling and the roaming spawner. The unused shapes in `src/flight/fauna/` (`mantaMesh`) can stand in for a ray before its model exists.
 - **New behavior:** the ground pack (track, circle, back off) and surfacing (rise, breathe or breach, sink).
 
-**Later, ranked.** Kelvaris: Rime Drifter, Crag Hopper, Rime Hawk, Aero Spoonbill, Glacier Mole, Cryo Beetle, Thermal Falcon, Ice Wraith, Frostweaver, Ridge Wyrm, Slush Mantis, Thermal Leech; Abyssal Ray and Brine Carp wait on underwater play. Nyxar: Crag Drift-Ray, Vapor Stalker, Bog Sponge-Drake, Mud Hopper, Rime Shrike, Crust Borer, Bitumen Crawler, Pitch Worm, Reed Stalker (needs reeds), Brine Skate (lakebed).
+**Later, ranked.** Kelvaris: Rime Drifter, Crag Hopper, Rime Hawk, Aero Spoonbill, Glacier Mole, Cryo Beetle, Ice Wraith, Frostweaver, Ridge Wyrm, Slush Mantis, Thermal Leech; Abyssal Ray and Brine Carp wait on underwater play. Nyxar: Crag Drift-Ray, Vapor Stalker, Bog Sponge-Drake, Mud Hopper, Rime Shrike, Crust Borer, Bitumen Crawler, Pitch Worm, Reed Stalker (needs reeds), Brine Skate (lakebed).
 
 ## 6. Gameplay
 
