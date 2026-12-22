@@ -13,6 +13,10 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 
 ---
 
+## 2026-12-22: The Beetle's body rides its six wheels on springs (owner's request; Claude's numbers)
+
+**Decided:** one plane fitted to the ground under all six tires within the suspension's travel (in place of the three-point ground normal and the rocks' eased tilt), the body a damped spring toward it (heave 1.4 Hz at 0.45 of critical, pitch 1.3 Hz at 0.5, roll 1.5 Hz at 0.5), its own acceleration leaning it, the cab camera riding along with a third of the quick motion taken out and the chase camera eased to the ground alone (`src/flight/beetle-ride.js`, `docs/vehicles/beetle/suspension/`). The steep-slope limit reads the fitted ground, not the body, so a squat or a dive never counts as slope. *Source: the owner (the ask), Claude (the numbers).*
+
 ## 2026-12-22: The terrain contract: one sampler, the cube-face lattice as terrain version 2, pins for worlds a craft stands on (Claude, on Grok Bot's spec)
 
 **Decided (Claude, building `docs/TODO.md` item 7's first step on `claude_review/Space-Wanderer_Grok_Bot_Terrain_Contract_Spec_2026-12-21.md` and the answers to it):** `docs/terrain/contract.md` is the rule.
