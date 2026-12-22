@@ -1519,7 +1519,7 @@ export function drawOptions(ctx, o) {
  * taste (a line between); what draws (the renderer: the processor or the graphics card) and a row on what a browser
  * can't do (a line above them); and back. The ids are graphics.js's (src/render/graphics.js).
  */
-export const GRAPHICS_ROWS = ['preset', 'renderScale', 'aa', 'bloom', 'fog', 'shafts', 'ao', 'shadows', 'detail', 'clouds3d', 'dof', 'upscale', 'sharpen', 'motionBlur', 'camLag', 'speedFx', 'film', 'tone', 'bakedLight', 'palette', 'dither', 'fpsCap', 'renderer', 'browser', 'back'];
+export const GRAPHICS_ROWS = ['preset', 'renderScale', 'aa', 'bloom', 'fog', 'shafts', 'ao', 'shadows', 'detail', 'clouds3d', 'dof', 'upscale', 'sharpen', 'motionBlur', 'camLag', 'speedFx', 'grain', 'fringes', 'corners', 'tone', 'bakedLight', 'palette', 'dither', 'fpsCap', 'renderer', 'browser', 'back'];
 /**
  * The VIDEO screen's rows (the graphics' above, with the display's: the FIELD OF VIEW, the UI's size, how the picture fills the screen,
  * the FPS counter, which came from the old general options, and the HUD's style), in order. Their ids besides graphics.js's are the

@@ -1,11 +1,11 @@
 // The graphics settings: how the picture is drawn (its scale, anti-aliasing, the effects after it), how often, and on
 // what (the processor, or the graphics card for the worlds), each one a row of the pause menu's GRAPHICS screen, with
 // presets (LOW, MEDIUM, HIGH, ULTRA) that set the costly ones together. Kept in the browser under one key; the render
-// scale and the film look keep the keys they always had (src/render/ui.js, src/render/film.js), so a setting made
+// scale and the film's three parts keep keys of their own (src/render/ui.js, src/render/film.js), so a setting made
 // before this screen existed still holds. Pure apart from that storage: the renderers read each setting where they use
 // it, every frame (gfx(id)).
 import { renderScale, setRenderScale, RENDER_SCALES } from './ui.js';
-import { filmLook, setFilmLook, FILM_LOOKS, FILM_NAMES } from './film.js';
+import { filmPart, setFilmPart, FILM_PARTS, FILM_LOOKS, FILM_NAMES } from './film.js';
 
 const KEY = 'space-wanderer.graphics';
 
@@ -31,7 +31,9 @@ export const GFX = [
   { id: 'motionBlur', label: 'MOTION BLUR', values: [0, 1, 2], names: ['OFF', 'LOW', 'HIGH'], note: 'A TRAIL BEHIND WHAT MOVES ACROSS THE SCREEN' },
   { id: 'camLag', label: 'CAMERA LAG', values: [0, 1, 2], names: ['OFF', 'LOW', 'MEDIUM'], note: 'THE VIEW TURNS A LITTLE BEHIND THE SHIP: MOST IN CHASE, A HAIR FROM THE SEAT' },
   { id: 'speedFx', label: 'SPEED EFFECTS', values: [0, 1, 2], names: ['LOW', 'MEDIUM', 'HIGH'], note: 'THE SPEEDER: SHAKE, ROLL, EDGE BLUR, WIDER VIEW. LOW IF MOTION BOTHERS YOU' },
-  { id: 'film', label: 'FILM LOOK', values: FILM_LOOKS, names: FILM_NAMES, note: 'GRAIN, COLOR FRINGES AT THE EDGES, DARK CORNERS' },
+  { id: 'grain', label: 'FILM GRAIN', values: FILM_LOOKS, names: FILM_NAMES, note: 'A FINE GRAIN FLICKERING OVER THE PICTURE' },
+  { id: 'fringes', label: 'COLOR FRINGES', values: FILM_LOOKS, names: FILM_NAMES, note: 'COLORS SPLIT A LITTLE TOWARD THE EDGES, AS THROUGH A CHEAP LENS' },
+  { id: 'corners', label: 'DARK CORNERS', values: FILM_LOOKS, names: FILM_NAMES, note: 'THE CORNERS OF THE PICTURE A SHADE DARKER' },
   { id: 'tone', label: 'TONE MAPPING', values: ['off', 'filmic'], names: ['OFF', 'FILMIC'], note: 'GPU: BRIGHT LIGHTS ROLL OFF TOWARD WHITE INSTEAD OF CLIPPING' },
   { id: 'bakedLight', label: 'BAKED LIGHTING', values: [false, true], names: ['OFF', 'ON'], note: 'GPU: THE ROVER\'S OCCLUSION AND BOUNCE LIGHT, BAKED IN BLENDER' },
   { id: 'palette', label: 'PALETTE', values: ['off', 'c256', 'c64', 'c16', 'gray', 'amber', 'green'], names: ['OFF', '256 COLORS', '64 COLORS', '16 COLORS', '4 GRAYS', 'AMBER', 'GREEN'], note: 'THE 3D IN FEWER COLORS: A 256 OR 64 CUBE, 16 OF ITS OWN, 4 GRAYS, AMBER, GREEN' },
@@ -46,7 +48,7 @@ export const NOT_HERE = 'DLSS, XESS, FSR 2+, RAY TRACING, LIVE GLOBAL ILLUMINATI
 
 /**
  * The presets: the costly settings, set together. They leave the matters of taste alone (the upscaling, the frame
- * rate, sharpening, motion blur, the camera's lag, the film look, the palette and the dither: off to start, under any preset), and the
+ * rate, sharpening, motion blur, the camera's lag, the film grain, color fringes and dark corners, the palette and the dither: off to start, under any preset), and the
  * renderer (yours to pick).
  */
 export const PRESETS = {
@@ -57,7 +59,7 @@ export const PRESETS = {
 };
 export const PRESET_NAMES = Object.keys(PRESETS);
 
-/** A new player's settings: the picture as it always was (the render scale and film look from their own keys), on the processor. */
+/** A new player's settings: the picture as it always was (the render scale and the film's parts from their own keys), on the processor. */
 const DEFAULTS = { aa: 'off', upscale: 'pixel', fpsCap: 0, bloom: 0, fog: 'faces', shafts: false, ao: false, shadows: true, detail: 'high', clouds3d: 'high', sharpen: false, dof: false, motionBlur: 0, camLag: 1, speedFx: 1, palette: 'off', dither: 0, tone: 'filmic', bakedLight: true, renderer: 'software' };
 let held = { ...DEFAULTS }, auto = false;
 try {
@@ -121,7 +123,7 @@ export function setCabHud(v) { if (!CAB_HUDS.includes(v)) return cabHudNow; cabH
 /** A setting's value now (the render scale's is 'auto' while the game picks it). */
 export function gfx(id) {
   if (id === 'renderScale') return auto ? 'auto' : renderScale();
-  if (id === 'film') return filmLook();
+  if (FILM_PARTS.includes(id)) return filmPart(id);
   return held[id];
 }
 /** Every setting's value now, as { id: value }. */
@@ -131,7 +133,7 @@ export function setGfx(id, v) {
   const row = BY_ID[id];
   if (!row || !row.values.includes(v)) return row ? gfx(id) : undefined;
   if (id === 'renderScale') { auto = v === 'auto'; if (!auto) setRenderScale(v); keep(); }
-  else if (id === 'film') setFilmLook(v);
+  else if (FILM_PARTS.includes(id)) setFilmPart(id, v);
   else { held[id] = v; keep(); if (id === 'renderer' && v === 'gpu') armGpuGuard(); }
   return gfx(id);
 }

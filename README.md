@@ -414,7 +414,7 @@ testing (the last kept is left as it was). Which one is showing is noted where a
 (`{ index, id, name, forced, renderMs }`, `renderMs` the 3D's cost per drawing, smoothed) and one console line, `[menu] scene …`.
 Over it the film look (grain, the colors split toward the edges) with the menu's own: scan lines,
 one dark line a picture row, a slight flicker (a film frame dimmed now and then, a faint bar rolling down), and darker
-corners, always (whatever the Film look setting on Graphics says). It fades up out of black when it comes up. It costs little: the
+corners, always (whatever the film grain, color fringes and dark corners settings say). It fades up out of black when it comes up. It costs little: the
 3D is drawn a dozen times a second (nothing in it moves a pixel in that time; eight in the air) and the lamps over it every frame.
 
 ### The game, saved
@@ -473,7 +473,7 @@ its own page in Controls), **invert X flying** (the ship's yaw from the stick
 and the mouse), and free look's own **invert X** and **invert Y**, which turn
 your head apart from however the ship's aim is set. **Reticle** draws the
 boresight as a cross, a dot, or not at all; the guns' own aim dots show
-either way. The picture's own settings (the render scale, the film look and the rest) are on Video, as is the UI's size.
+either way. The picture's own settings (the render scale, the film grain and the rest) are on Video, as is the UI's size.
 
 **Video** (the old Graphics screen) sets how the picture is drawn, and the UI's size, the screen fit and the FPS counter. It is the game's own software renderer, a pixel at a time on the
 processor, unless RENDERER (below) hands the worlds to the graphics card: the settings choose how many pixels it draws
@@ -483,8 +483,8 @@ or a click change it (a right-click steps back). The foot of the screen says wha
 how long a frame takes to draw (with the settings as they are: the frames the picture behind was last drawn in). It's
 as tall as the screen lets it be; where the rows don't all fit (the UI at its largest), it shows as many as do and
 scrolls with the picked row, a bar down its right side showing where you are (the mouse wheel scrolls it, a click on
-the bar a page). It's all kept in the browser (the render scale and the film look under the keys they
-always had, so a choice made before still holds).
+the bar a page). It's all kept in the browser (the render scale under the key it
+always had and the film's three settings under their own, starting from the old film look's, so a choice made before still holds).
 
 Every setting holds for the whole 3D view, walking as well as flying: what's seen through the windows (the flight's
 own picture, at the render scale and with its fog, light shafts, shadows and ground detail), the ship's own hull seen
@@ -496,7 +496,7 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
 
 - **Preset**: LOW, MEDIUM, HIGH or ULTRA set the nine rows under it together; it reads **CUSTOM** when they match
   none (as they do to start: the picture as it always was, 1× with shadows and ground detail). The rows below the
-  line (upscaling, sharpening, motion blur, camera lag, film look, palette, dither, frame rate) are matters of taste the presets
+  line (upscaling, sharpening, motion blur, camera lag, film grain, color fringes, dark corners, palette, dither, frame rate) are matters of taste the presets
   leave alone.
 
   | | LOW | MEDIUM | HIGH | ULTRA |
@@ -565,9 +565,9 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
 - **Palette**: the 3D picture in fewer colors, each pixel the nearest of them: 256 COLORS (8 reds, 8 greens, 4
   blues) or 64 COLORS (4 of each), 16 COLORS of the game's own (the dark of space and its blues, the hulls' grays,
   rust, copper and amber, the panels' green, a teal and a red), 4 GRAYS, or AMBER or GREEN, eight shades each of an
-  old monochrome monitor's. OFF to start; the HUD and the panels keep their own colors over it. The film look, when
-  on, is laid over the picture after it (its fringes and grain bring colors of their own): FILM LOOK OFF for the
-  palette alone.
+  old monochrome monitor's. OFF to start; the HUD and the panels keep their own colors over it. The film's parts, when
+  on, are laid over the picture after it (the fringes and grain bring colors of their own): COLOR FRINGES and FILM
+  GRAIN OFF for the palette alone.
 - **Dither**: the shades between two of the palette's colors made of a fixed pattern of both, ORDERED 2X2 or the
   finer ORDERED 4X4 (Bayer's). The pattern goes by the picture's own pixels, so a still view's stands still and only
   what moves changes; a shade within a fifth of a step (2X2) or an eighth (4X4) of one of the colors is that color, so
@@ -2820,12 +2820,18 @@ whichever way you roll, its surface faint under its lines of latitude and longit
 and, left of that, its name, what it is, how far, and for a ship its shield
 and hull. The rover and the suit keep the old layout.
 
-**Film look** (Options, Video: off, subtle, strong; subtle to start): the
-picture as an old camera would show it, for a retro sci-fi monitor feel. Its
-colors split a hair toward the edges (red outward, blue inward, as a cheap
-lens fringes), a grain flickers over it, and the corners are a shade darker.
-The HUD is drawn over it, crisp. It's all canvas compositing at half the
-screen's size, scaled up once, so it costs little (`src/render/film.js`).
+**Film grain, color fringes, dark corners** (Options, Video: three settings,
+each off, subtle or strong; all subtle to start): the picture as an old camera
+would show it, for a retro sci-fi monitor feel. **Film grain** flickers over
+it; **color fringes** split its colors a hair toward the edges (red outward,
+blue inward, as a cheap lens does); **dark corners** shade the corners. They
+were one setting, FILM LOOK: whoever had set it starts with all three as they
+had it. With all three off there's no film pass at all, and a part that's off
+costs nothing. The speeder widens the fringes and darkens the corners at speed,
+only where they're on. The HUD is drawn over it, crisp. It's one shader on the
+card, canvas compositing on the processor, at half the screen's size, scaled up
+once (`src/render/film.js`; pictures in `docs/film-split/`,
+`tools/film-split-shots.mjs`).
 
 **Controller** (Options, Game): how the pad's buttons are named on screen,
 in the prompts, the hold wheels and the Controls screen. AUTO goes by the
@@ -4062,7 +4068,7 @@ Those numbers are the placeholder's; **each craft scales them** (`HANDLING` in `
 field of view 70 to 95 degrees with speed, 7 more on the boost and a punch as it lights, eased; the camera low and close
 (12.5 m back, 3.6 up for the slab's base, each craft lifted from there: **Camera over the craft** below), drawn back under acceleration, pushed in braking, lower at speed, with the camera lag (CAMERA LAG) on turns; a shake that grows with speed,
 rough ground, the boost and knocks; a roll with the bank; a radial blur at the edges and the film's color fringes widening (`speedPost`; the
-FILM LOOK stays off if you set it off, and the MOTION BLUR setting eases the radial blur), dark corners and a pale flash on the boost; streaks of air, specks of
+COLOR FRINGES and DARK CORNERS stay off if you set them off, and the MOTION BLUR setting eases the radial blur), dark corners and a pale flash on the boost; streaks of air, specks of
 the ground, dust behind (`speedcues.js`, drawn into the frame, on the card's frame too); pylons close to the line both sides and gate rings, chevrons on the line,
 rocks beside it; engine pitch rising, wind rush, a Doppler-style whoosh past each pylon, a gate chime and a boost kick. The
 HUD: a big speed readout, the boost, lap, gate, clock, the split to your best at each gate, the standings, the arrow to the next gate, the start count, and a minimap (below).

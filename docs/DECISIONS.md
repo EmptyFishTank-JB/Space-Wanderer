@@ -13,6 +13,10 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 
 ---
 
+## 2026-12-22, owner: film grain, color fringes and dark corners are separate settings
+
+**Decided:** FILM LOOK is split into FILM GRAIN, COLOR FRINGES and DARK CORNERS, each off, subtle or strong at the old levels' strengths. A saved FILM LOOK sets all three to it; a new player gets all three subtle. The speeder turns up only the parts that are on; presets leave all three alone; the main menu keeps all three at least subtle, as before. *Source: the owner (the split), Claude (the menu kept as it was).*
+
 ## 2026-12-22: The Beetle's body rides its six wheels on springs (owner's request; Claude's numbers)
 
 **Decided:** one plane fitted to the ground under all six tires within the suspension's travel (in place of the three-point ground normal and the rocks' eased tilt), the body a damped spring toward it (heave 1.4 Hz at 0.45 of critical, pitch 1.3 Hz at 0.5, roll 1.5 Hz at 0.5), its own acceleration leaning it, the cab camera riding along with a third of the quick motion taken out and the chase camera eased to the ground alone (`src/flight/beetle-ride.js`, `docs/vehicles/beetle/suspension/`). The steep-slope limit reads the fitted ground, not the body, so a squat or a dive never counts as slope. *Source: the owner (the ask), Claude (the numbers).*

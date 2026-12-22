@@ -11,7 +11,7 @@ const G = await import('../src/render/graphics.js');
 const UI = await import('../src/render/ui.js');
 const F = await import('../src/render/film.js');
 
-const STYLE = ['upscale', 'sharpen', 'motionBlur', 'film', 'fpsCap'];
+const STYLE = ['upscale', 'sharpen', 'motionBlur', 'grain', 'fringes', 'corners', 'fpsCap']; // (FILM LOOK split into three settings)
 
 test('every row takes values it can name, and every preset sets only rows that take its values', () => {
   for (const r of G.GFX) {
@@ -48,7 +48,7 @@ test('a preset round-trips: applied, every setting it has is set, and the settin
 
 test('any setting a preset sets, changed, makes it CUSTOM; the matters of taste never do', () => {
   G.applyPreset('HIGH');
-  G.setGfx('upscale', 'smooth'); G.setGfx('sharpen', true); G.setGfx('motionBlur', 2); G.setGfx('film', 2); G.setGfx('fpsCap', 30);
+  G.setGfx('upscale', 'smooth'); G.setGfx('sharpen', true); G.setGfx('motionBlur', 2); G.setGfx('grain', 2); G.setGfx('fpsCap', 30); // (grain: FILM LOOK split into three settings)
   assert.equal(G.presetOf(), 'HIGH', 'taste is not a preset matter');
   for (const id of Object.keys(G.PRESETS.HIGH)) {
     G.applyPreset('HIGH');
@@ -69,7 +69,7 @@ test('a value a row does not take is refused, and the setting stays as it was', 
   assert.equal(G.setGfx('renderScale', 2.5), before.renderScale, 'AUTO may pick 2.5, but it is not a setting');
   assert.equal(G.setGfx('renderScale', '2'), before.renderScale, 'a number as text is not the number');
   assert.equal(G.setGfx('shadows', 'yes'), before.shadows);
-  assert.equal(G.setGfx('film', 3), before.film);
+  assert.equal(G.setGfx('grain', 3), before.grain); // (FILM LOOK split into three settings)
   assert.equal(G.setGfx('raytracing', true), undefined, 'no such setting');
   assert.equal(G.applyPreset('EPIC'), 'MEDIUM', 'no such preset: nothing changed');
   assert.deepEqual(G.gfxAll(), before);
@@ -77,12 +77,12 @@ test('a value a row does not take is refused, and the setting stays as it was', 
 
 test('kept under one key; the render scale and the film look under their own, as before', async () => {
   G.applyPreset('LOW');
-  G.setGfx('renderScale', 2); G.setGfx('film', 0); G.setGfx('bloom', 2); G.setGfx('upscale', 'sharp');
+  G.setGfx('renderScale', 2); G.setGfx('grain', 0); G.setGfx('bloom', 2); G.setGfx('upscale', 'sharp');
   assert.equal(UI.renderScale(), 2); assert.equal(store.get('space-wanderer.renderScale'), '2');
-  assert.equal(F.filmLook(), 0); assert.equal(store.get('space-wanderer.filmLook'), '0');
+  assert.equal(F.filmPart('grain'), 0); assert.equal(store.get('space-wanderer.filmGrain'), '0'); // (each film part keeps its own key now)
   const kept = JSON.parse(store.get('space-wanderer.graphics'));
   assert.equal(kept.bloom, 2); assert.equal(kept.upscale, 'sharp'); assert.equal(kept.autoScale, false);
-  assert.ok(!('renderScale' in kept) && !('film' in kept), 'not kept twice');
+  assert.ok(!('renderScale' in kept) && !('grain' in kept), 'not kept twice'); // (grain: was 'film')
   // AUTO: kept as AUTO, the scale set before it left as it was (for when AUTO's turned off)
   assert.equal(G.setGfx('renderScale', 'auto'), 'auto');
   assert.equal(UI.renderScale(), 2);
@@ -97,7 +97,7 @@ test('kept under one key; the render scale and the film look under their own, as
   store.set('space-wanderer.graphics', '{not json');
   const G4 = await import('../src/render/graphics.js?visit=4');
   assert.equal(G4.gfx('aa'), 'off');
-  G.setGfx('renderScale', 1); G.setGfx('film', 1);
+  G.setGfx('renderScale', 1); G.setGfx('grain', 1); // (was 'film')
 });
 
 test('the render scale and the film look are still set through their own modules, as before', () => {

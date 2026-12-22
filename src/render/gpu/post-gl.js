@@ -493,7 +493,7 @@ precision highp int;
 precision highp sampler2D;
 uniform sampler2D uSrc;
 uniform ivec2 uMid;      // the look's own size (film.js: half the screen's, or the picture's if bigger)
-uniform vec4 uP;         // ca, grain, vignette, 0
+uniform vec4 uP;         // ca, grain, vignette, 0 (0: that part is off, its work skipped)
 uniform ivec2 uMode;     // 0 nearest, 1 smooth, 2 sharp (the whole-number step); the sharp step's n
 uniform vec4 uNoise;     // frame, offset x, offset y, constant (>= 0: no randomness, for tests)
 out vec4 oColor;
@@ -516,19 +516,23 @@ vec3 pic(vec2 uv) {
 float hash2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 void main() {
   vec2 M = vec2(uMid), p = vec2(gl_FragCoord.x, M.y - gl_FragCoord.y), s = vec2(uP.x);
-  float blue = pic(p / M).b;
-  float green = pic((p + M * s * 0.5) / (M * (1.0 + s))).g;
-  float red = pic((p + M * s) / (M * (1.0 + 2.0 * s))).r;
-  vec3 c = vec3(red, green, blue);
+  vec3 c = pic(p / M);
+  if (uP.x > 0.0) {
+    c.g = pic((p + M * s * 0.5) / (M * (1.0 + s))).g;
+    c.r = pic((p + M * s) / (M * (1.0 + 2.0 * s))).r;
+  }
   // the grain: noise laid over softly (overlay), at the look's own pixels
-  float v = uNoise.w >= 0.0 ? uNoise.w : hash2(floor(p + vec2(uNoise.y, uNoise.z)) + uNoise.x * 17.0);
-  vec3 bl = vec3(v);
-  vec3 ov = mix(2.0 * c * bl, vec3(1.0) - 2.0 * (vec3(1.0) - c) * (vec3(1.0) - bl), step(0.5, c));
-  c = mix(c, ov, uP.y);
+  if (uP.y > 0.0) {
+    float v = uNoise.w >= 0.0 ? uNoise.w : hash2(floor(p + vec2(uNoise.y, uNoise.z)) + uNoise.x * 17.0);
+    vec3 bl = vec3(v);
+    vec3 ov = mix(2.0 * c * bl, vec3(1.0) - 2.0 * (vec3(1.0) - c) * (vec3(1.0) - bl), step(0.5, c));
+    c = mix(c, ov, uP.y);
+  }
   // the corners: black, none within 0.45 of the way out to the corner, the look's strength at it
-  float r = length(p - M * 0.5), R = length(M) * 0.5;
-  float t = clamp((r - R * 0.45) / (R * 0.55), 0.0, 1.0);
-  c *= 1.0 - uP.z * t;
+  if (uP.z > 0.0) {
+    float r = length(p - M * 0.5), R = length(M) * 0.5;
+    c *= 1.0 - uP.z * clamp((r - R * 0.45) / (R * 0.55), 0.0, 1.0);
+  }
   oColor = vec4(c, 1.0);
 }`;
 
