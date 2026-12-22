@@ -100,6 +100,8 @@ Also in progress, outside the numbered order: **[x] Done 2026-12-22: the Beetle 
 
 **Kelvaris and Nyxar** (owner, 2026-12-22; `docs/worlds/kelvaris-nyxar-plan.md`): Kelvaris first, stages W1-W11 and L1-L5 in the plan. Later: **breaking through thin ice** (the Beetle or a landed ship can fall through and be lost), replacing the warn-and-refuse rule.
 
+**Thermal Falcon** (owner, 2026-12-22): (1) the machine on its sheet (`assets/concepts/kelvaris/kelvaris-aerial-fauna.jpg`) becomes a drone-type utility for the player (design its role first: scouting, scanning or carrying); (2) Gemini renders an actual creature for the Thermal Falcon, then it joins Kelvaris's fauna.
+
 ## Waiting on the owner or the Blender session
 
 Nothing here moves until the owner answers or the Blender session delivers. (Entries are kept as written.)

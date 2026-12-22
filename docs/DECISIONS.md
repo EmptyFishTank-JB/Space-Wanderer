@@ -358,4 +358,4 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   3. Predators can damage the suit and the Beetle and are a real danger, like the Keelhook.
   4. No ports on either world's surface. Orbital stations are fine.
   5. Kelvaris first. Both worlds are built from the shared generators (landforms, weather, seas, fauna), so they improve as world generation improves; only their records and authored touches are fixed by hand.
-- **Kelvaris fauna: every sheet creature except the Thermal Falcon** (owner, 2026-12-22): its rendering shows a literal machine, so it is not planned.
+- **Kelvaris fauna: the Thermal Falcon waits for a new rendering** (owner, 2026-12-22): its sheet shows a literal machine. That design becomes a drone-type utility for the player; Gemini will render an actual creature later.

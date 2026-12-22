@@ -38,7 +38,7 @@ The owner's concept sheets (AI-rendered, added 2026-12-22). These are ideas to a
 | Rime Hawk | raptor | 2.5 m span | Territorial hunter in the glacial ranges. Spots heat signatures against the ice. |
 | Aero Spoonbill | skimmer | 4.5 m span | Skims openings to the subglacial ocean. Glowing beak draws bioluminescent krill. Migratory. |
 | Aurora Moth | nocturnal flier | 6.0 m span | Active during auroras. Wing patterns signal and camouflage against the light displays. Swarms. |
-| Thermal Falcon | diver | 3.0 m span | **Not planned (owner, 2026-12-22):** its rendering shows a literal machine, not a creature. |
+| Thermal Falcon | diver | 3.0 m span | **Not a creature yet (owner, 2026-12-22):** the rendering shows a machine. That design is kept as a player utility drone; Gemini will render an actual creature later. |
 
 ## Possible uses
 
