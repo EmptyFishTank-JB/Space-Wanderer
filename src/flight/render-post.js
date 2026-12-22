@@ -81,6 +81,7 @@ import { terrainWanted, terrainFarWanted, terrainBody, terrainParamsOf, selectPa
 import { gpuTerrain } from './gpu-terrain-draw.js';
 import { hazeBeta } from './sea-draw.js';
 import { dustOf } from '../render/scatter.js';
+import { noteCardPicture, forgetCardPicture } from '../render/gpu/card-picture.js';
 
 /** How many ships in gravitational cruise a frame lays on the card as streaks (each a canvas of its own, made when first needed and kept, tested against the depth at its head): more, the processor's end. Stage 5c raised it from 4: a canvas is the picture's size, one upload each. */
 const STREAKS_MAX = 12;
@@ -120,6 +121,7 @@ export class GraphicsRenderer extends SpaceRenderer {
   }
   render(ctx, o, scale = null) {
     const G = this.frameFor(o);
+    forgetCardPicture(); // (the frame is drawn on again)
     this.herdPend = null; this.herdArgs = null; this.herdSink = null; this.cockpitDone = false; this.cabinDrawn = false; this.PT = null; // (GPU stage 5g: what the last frame left; a frame the processor draws itself has none of it)
     if (!G) { this.stats.gpuFrame = null; return super.render(ctx, o, scale); }
     const F = G.F;
@@ -341,6 +343,7 @@ export class GraphicsRenderer extends SpaceRenderer {
       t.save(); t.setTransform(1, 0, 0, 1, 0, 0); t.globalCompositeOperation = 'copy'; t.drawImage(cv, 0, 0); t.restore();
     } else ctx.drawImage(cv, 0, 0);
     ctx.restore();
+    if (!done.ssaa) noteCardPicture(ctx, G2, this.G.dev.generation); // (nothing drawn over it yet: the film look can read the card's own texture)
     this.tailOnCard = true;
   }
   /**

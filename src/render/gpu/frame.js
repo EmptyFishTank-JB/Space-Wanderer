@@ -27,6 +27,7 @@
 // work). resetCounts at a frame's start. A WebGL2 card; importable in Node, nothing runs on load.
 
 import { stripGlsl } from './glsl-strip.js';
+import { glError } from './gl-check.js';
 
 /** The texture units a pass can leave to the frame's own binding (the models' pass uses them as its base). */
 export const FRAME_UNITS = { z: 4 };
@@ -251,7 +252,7 @@ export class GpuFrame {
     gl.pixelStorei(gl.PACK_ROW_LENGTH, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (gl.isContextLost()) { this.poisoned = true; return false; }
-    const err = gl.getError();
+    const err = glError(this, gl, `${this.w}x${this.h}`);
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} reading the GPU frame back`);
     const C = new Uint8Array(R.buf);
     for (let y = y0; y <= y1; y++) {

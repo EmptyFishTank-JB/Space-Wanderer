@@ -11,6 +11,7 @@ import { bakeSignAtlas, SLOT_W, SLOT_H, PER_ROW } from '../city/signs.js';
 import { cellsNear, cellOf, streetTexts, STREET, REC } from '../city/streets.js';
 import { FolkBoxes, streetFrame } from '../city/people.js';
 import { WX_DECL, WX_FN, WX_SMEAR, wxLocs, wxBind } from './gpu-city-wx.js';
+import { glError } from '../render/gpu/gl-check.js';
 
 export const STREET_VS = `#version 300 es
 precision highp float;
@@ -215,7 +216,7 @@ export class GpuStreet {
     F.commit();
     if (gl.isContextLost()) throw new Error('the card was lost drawing the streets');
     if (!F.end(R, box)) throw new Error('the card was lost drawing the streets');
-    const err = gl.getError();
+    const err = glError(this, gl, `${F.w}x${F.h}`);
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the streets`);
   }
 }

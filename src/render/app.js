@@ -188,14 +188,14 @@ export class TerrariumRenderer {
 
   /**
    * The picture onto the screen with the film look: on the card where the GPU frame is on (src/render/gpu/post-gl.js filmLook: the fringes, the
-   * grain and the dark corners as one shader, the picture sent up once; the page's canvas gets the card's by one drawImage), else
+   * grain and the dark corners as one shader, the picture sent up at most once, not at all where it is still the card's own; the page's canvas gets the card's by one drawImage), else
    * film.js's drawPicture. The menu's own look (scan lines, flicker) is the canvas's either way.
    */
-  film(ctx, fb, w, h, now, upscale, menuFx, frameOn) {
+  film(ctx, fb, w, h, now, upscale, menuFx, frameOn, stamp = null) {
     const X = frameOn ? gpuPost() : null, plan = X ? filmPlan(fb.width, fb.height, w, h, filmLook(), upscale, menuFx) : null;
     if (plan) {
       try {
-        const c = X.filmLook(fb, { ...plan.P, mw: plan.mw, mh: plan.mh, filter: plan.filter, n: plan.n, t: now });
+        const c = X.filmLook(fb, { ...plan.P, mw: plan.mw, mh: plan.mh, filter: plan.filter, n: plan.n, t: now, stamp });
         ctx.imageSmoothingEnabled = plan.smoothOut;
         ctx.drawImage(c, 0, 0, w, h);
         ctx.imageSmoothingEnabled = false;
@@ -247,7 +247,10 @@ export class TerrariumRenderer {
     // (read back for the picture's own effects: kept in memory then, not on the graphics card; what the card did to the last frame needs none)
     const pf = this.gpuFxPrev || {}, frameOn = gpuFrameWanted(gfxLive.renderer);
     const cpu = !!((gfx('bloom') && !pf.bloom) || (gfx('aa') === 'fxaa' && !pf.fxaa) || (gfx('sharpen') && !pf.sharpen) || (quant && !(this.gpuQuantPrev || pf.quant)));
-    let g = this.fbx, fb = this.fb;
+    // (with the card's frame ending the picture and nothing to be read back, the picture's canvas is one the browser keeps on the card: the frame is put on it and the film look
+    // reads it with no trip through the processor. this.fb is kept in memory for the effects and cameras that read it, so copying the card's picture onto it would be a readback a frame)
+    const onCard = !cpu && !!(this.walk && this.walk.on) && frameOn && !!gpuPost(), own = onCard ? this.pic('card', this.fb.width, this.fb.height) : { canvas: this.fb, ctx: this.fbx };
+    let g = own.ctx, fb = own.canvas;
     // a picture held still (behind the pause screen and the screens off it, the galaxy map): the scene draws its 3D a
     // few frames and then leaves it undrawn, the kept picture shown instead, until a setting, the window or the scale
     // changes (src/render/hold.js)
@@ -261,7 +264,7 @@ export class TerrariumRenderer {
     // the picture's own effects on the card (stage 5b), where the flight's GPU frame ends the picture: the SSAA average, bloom, FXAA, sharpening
     // and the palette, as passes of that frame (its tail does what it can and says what in frameState.fxDone); the render scale's canvas the
     // average goes into is made here, and the motion blur's trail is kept there too (the last picture and the likeness it is judged by)
-    const ssOut = hi && ss > rs ? (rs > 1 ? this.pic('ss', Math.round(W * rs), Math.round(H * rs), cpu) : { canvas: this.fb, ctx: this.fbx }) : null;
+    const ssOut = hi && ss > rs ? (rs > 1 ? this.pic('ss', Math.round(W * rs), Math.round(H * rs), cpu) : own) : null;
     this.frameNo = (this.frameNo || 0) + 1;
     frameState.fx = this.walk && this.walk.on && frameOn && gpuPost()
       ? { bloom: gfx('bloom') | 0, fxaa: gfx('aa') === 'fxaa', sharpen: !!gfx('sharpen'), motionBlur: gfx('motionBlur') | 0, dt, frame: this.frameNo, quant, scale: hi ? rs : 1, ssaa: ssOut ? { w: ssOut.canvas.width, h: ssOut.canvas.height, ctx: ssOut.ctx } : null }
@@ -290,7 +293,7 @@ export class TerrariumRenderer {
     else {
       // SSAA: the picture drawn twice as fine, averaged down to the render scale
       if (hi && ss > rs) {
-        const out = fxd && fxd.ssaa && ssOut ? ssOut : (rs > 1 ? this.pic('ss', Math.round(W * rs), Math.round(H * rs), cpu) : { canvas: this.fb, ctx: this.fbx }); // (averaged on the card already: what's drawn over the picture is averaged down over it)
+        const out = fxd && fxd.ssaa && ssOut ? ssOut : (rs > 1 ? this.pic('ss', Math.round(W * rs), Math.round(H * rs), cpu) : own); // (averaged on the card already: what's drawn over the picture is averaged down over it)
         out.ctx.save(); out.ctx.setTransform(1, 0, 0, 1, 0, 0);
         out.ctx.imageSmoothingEnabled = true; out.ctx.imageSmoothingQuality = 'high';
         out.ctx.drawImage(fb, 0, 0, out.canvas.width, out.canvas.height);
@@ -312,6 +315,7 @@ export class TerrariumRenderer {
         const p = this.pic('held', fb.width, fb.height), x = p.ctx;
         x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'copy'; x.drawImage(fb, 0, 0); x.restore();
         this.heldPic = p.canvas;
+        this.heldNo = (this.heldNo || 0) + 1;
       } else this.heldPic = null;
     }
     const fade = this.walk && this.walk.on ? 0 : this.director.fadeAmount(now);
@@ -333,7 +337,8 @@ export class TerrariumRenderer {
     // screen by the upscaling filter (src/render/film.js); under the main menu, its own look over that (scan lines, a
     // flicker, darker corners)
     const menuFx = this.walk && this.walk.on && this.pilot && this.pilot.menuShown ? { ...MENU_FX, rows: H } : null;
-    this.film(ctx, fb, this.canvas.width, this.canvas.height, now, gfx('upscale'), menuFx, frameOn);
+    // (a held picture is the same one from frame to frame: stamped, so it is sent to the card once)
+    this.film(ctx, fb, this.canvas.width, this.canvas.height, now, gfx('upscale'), menuFx, frameOn, held === 'use' && fb === this.heldPic ? this.heldNo : null);
     // and the UI over it, when there is one (walking or flying: the cameras draw their own, in the picture)
     if (this.walk && this.walk.on && this.uiDrawn) { ctx.imageSmoothingEnabled = false; ctx.drawImage(this.ui, 0, 0, this.canvas.width, this.canvas.height); } // (nearest: hard texels over the picture, whatever UPSCALING does to it)
     this.uiDrawn = false;

@@ -7,6 +7,7 @@ import { frameOf, withZ } from '../render/gpu/frame.js';
 import { NEAR } from '../walk/raster.js';
 import { LIGHTS_VS, LIGHTS_FS, LIGHTS_MAX, SMOKE_VS, SMOKE_FS, SMOKE_N } from './gpu-lights-glsl.js';
 import { FLAG } from '../city/gen.js';
+import { glError } from '../render/gpu/gl-check.js';
 
 const BLOCK_FLOATS = (LIGHTS_MAX * 4 + 8) * 4, UNIT_C = 5, UNIT_Z = 4, UBO_AT = 2;
 function compile(gl, type, src, mode, what) {
@@ -74,7 +75,7 @@ export class GpuLights {
     gl.bindVertexArray(null);
     F.commit();
     if (gl.isContextLost() || !F.end(R, box)) throw new Error('the card was lost drawing the lights');
-    const err = gl.getError();
+    const err = glError(this, gl, `lights|${F.w}x${F.h}`);
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the lights`);
     this.last = { ...this.last, sites: spec.n, haze: hz.length, bytes: BLOCK_FLOATS * 4 };
   }
@@ -120,7 +121,7 @@ export class GpuLights {
     gl.bindTexture(gl.TEXTURE_2D, null);
     F.commit();
     if (gl.isContextLost() || !F.end(R, box)) throw new Error('the card was lost drawing the smoke');
-    const err = gl.getError();
+    const err = glError(this, gl, `smoke|${F.w}x${F.h}`);
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the smoke`);
     this.last.puffs = n;
   }

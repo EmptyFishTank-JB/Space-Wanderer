@@ -17,6 +17,7 @@ import { packRun, packTextures, hiEntryOf, RUN_FLOATS, MAX_E, KIND, COST } from 
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { gpuRings } from './gpu-rings-draw.js';
 import { fineMap } from './gpu-fine-map.js';
+import { glError } from '../render/gpu/gl-check.js';
 
 /** The shader's samplers and the texture units they're bound to (the raster's colors and depths, the worlds' faces and extras). */
 export const SAMPLERS = { uBase: 0, uBaseZ: 1, uFace: 2, uAux: 3, uHi: 4 };
@@ -137,7 +138,7 @@ export class GpuWorlds {
     if (RG) RG.over(F, run.ring, { W, H: R.h, FOCAL: R.focal, cam: o && o.cam }, run.box);
     const ok = F.end(R, run.box);
     if (!ok) return false;
-    const err = gl.getError();
+    const err = glError(this, gl, `${F.w}x${F.h}|${!!run.ring}`);
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the worlds`);
     return true;
   }

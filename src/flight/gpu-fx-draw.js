@@ -7,6 +7,7 @@ import { build } from '../render/gpu/compose-gl.js';
 import { DISC_VS, DISC_FS, LINE_VS, LINE_FS, RING_VS, RING_FS, SMOKE_VS, SMOKE_FS, HAZE_VS, HAZE_FS } from './gpu-fx-glsl.js';
 import { FX } from './gpu-fx.js';
 import { SMOKE, sortBack, obscure } from './race-smoke.js';
+import { glError } from '../render/gpu/gl-check.js';
 
 const MAX_FAILS = 3;
 export class GpuFx {
@@ -86,7 +87,7 @@ export class GpuFx {
     Fr.counts.uploads++; Fr.counts.px += list.nd + list.nl + list.nr;
     Fr.commit();
     this.last = { rings: list.nr, discs: list.nd, lines: list.nl, draws, bytes };
-    const err = gl.getError();
+    const err = glError(this, gl, `fx|${Fr.w}x${Fr.h}|${list.nr > 0}${list.nd > 0}${list.nl > 0}`);
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the effects`);
   }
   /** The density target (two half-float textures, the picture's size in retro pixels over the render scale), made for this size. */
@@ -153,7 +154,7 @@ export class GpuFx {
     Fr.counts.uploads++; Fr.counts.px += data.length / FX.floats;
     Fr.commit();
     const L = this.last; this.last = { ...L, smoke: data.length / FX.floats, smokeBytes: data.byteLength, draws: L.draws + 2, bytes: L.bytes + data.byteLength };
-    const err = gl.getError();
+    const err = glError(this, gl, `smoke|${Fr.w}x${Fr.h}`);
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the smoke`);
   }
   /** Built and tried: one disc over a 1 x 1 frame. Throws where it won't build. */

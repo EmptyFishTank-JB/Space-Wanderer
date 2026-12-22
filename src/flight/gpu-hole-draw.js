@@ -13,6 +13,7 @@ import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { HOLE_VS, HOLE_FS, HOLE_FLOATS } from './gpu-hole-glsl.js';
 import { packHole } from './gpu-hole.js';
 import { bendTable, NPHI, GAS_TABLES } from './accretion.js';
+import { glError } from '../render/gpu/gl-check.js';
 
 /** The shader's samplers and the units they're bound to. */
 export const SAMPLERS = { uBase: 8, uBaseZ: 9, uBend: 10, uBs: 11, uRD: 12, uPat: 13, uLut: 14, uTrig: 15 };
@@ -117,7 +118,7 @@ export class GpuHole {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     F.commit();
     if (!F.end(R, plan.draw)) return false;
-    const err = gl.getError();
+    const err = glError(this, gl, `${F.w}x${F.h}`);
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing a black hole`);
     return true;
   }

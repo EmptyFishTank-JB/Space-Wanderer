@@ -5,6 +5,7 @@
 // nothing runs as it loads, and with no WebGL2 there the GPU is never chosen.
 import { chooseRenderer, urlRenderer, SOFTWARE_GPU } from './choose.js';
 import { zModeFor } from './frame.js';
+import { drainGl } from './gl-check.js';
 import { report as reportBackend } from './backend-ui.js';
 import { instrumentGl, setBuildLabel, diagEvent, diagSlice, diag, diagSkips } from './diagnostics.js';
 import { skipFor, storeSkip, clearSkips, hashText, featureName, skippedNote } from './skips.js';
@@ -406,6 +407,7 @@ function stepWarm() {
       warm.w = w; warm.label = w.label; warm.itStart = t0; setBuildLabel(w.label);
       const hook = testHooks[w.label] || {};
       if (hook.throws) throw new Error(`${w.label}: made to throw (a test)`);
+      try { drainGl(d.gl); } catch { /* a stand-in with no errors to ask for */ } // (errors left by draws nobody asked about are not this warmer's: gl-check.js)
       const r = w.fn(d);
       if (r && typeof r.next === 'function') { warm.it = r; warm.itLabel = w.label; warm.itSteps = 1; if (r.next().done) { warm.it = null; warm.i++; } }
       else warm.i++;

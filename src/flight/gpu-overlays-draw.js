@@ -7,6 +7,7 @@ import { frameOf } from '../render/gpu/frame.js';
 import { build } from '../render/gpu/compose-gl.js';
 import { STREAK_VS, STREAK_FS, STREAK_BENT_VS, STREAK_BENT_FS, GLOW_VS, GLOW_FS, SPARK_VS, SPARK_FS, TINT_VS, TINT_FS } from './gpu-overlays-glsl.js';
 import { OV, tintLayers } from './gpu-overlays.js';
+import { glError } from '../render/gpu/gl-check.js';
 
 const MAX_FAILS = 3;
 export class GpuOverlays {
@@ -105,7 +106,7 @@ export class GpuOverlays {
     Fr.counts.uploads++; Fr.counts.px += list.ns + list.ng + list.nsp + list.nsg;
     Fr.commit();
     this.last = { streaks: list.ns, glows: list.ng, sparks: list.nsp, segs: list.nsg, bent, tint: !!(T && (T.skim || T.sup || T.flash > 0)), draws, bytes };
-    const err = gl.getError();
+    const err = glError(this, gl, `${Fr.w}x${Fr.h}|${list.ns > 0}${list.ng > 0}${list.nsp > 0}${list.nsg > 0}`);
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the overlays`);
   }
   /** Built and tried: one streak, one glow and a tint over a 4 x 4 frame. Throws where it won't build. */

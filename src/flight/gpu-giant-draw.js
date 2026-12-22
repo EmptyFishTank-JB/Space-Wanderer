@@ -15,6 +15,7 @@ import { packGiant, packField, packPaint, GIANT_FLOATS, COST_GIANT } from './gpu
 import { NL, NI } from './giantflow.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { gpuRings } from './gpu-rings-draw.js';
+import { glError } from '../render/gpu/gl-check.js';
 
 /** The shader's samplers and the units they're bound to (each draw binds them afresh: the worlds' and holes' drawers use the same units). */
 export const SAMPLERS = { uBase: 0, uBaseZ: 1, uTab: 2, uPal: 3, uPaint: 4 };
@@ -131,7 +132,7 @@ export class GpuGiant {
     if (run.ring && !RG) throw new Error('the card\'s rings were wanted and are gone');
     if (RG) RG.over(F, run.ring, { W, H: R.h, FOCAL: R.focal, cam: o && o.cam }, run.box);
     if (!F.end(R, run.box)) return false;
-    const err = gl.getError();
+    const err = glError(this, gl, `${F.w}x${F.h}|${!!run.ring}`);
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing a giant`);
     return true;
   }

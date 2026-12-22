@@ -15,6 +15,7 @@ import { drawList } from '../city/view.js';
 import { bakeSignAtlas, SLOT_W, SLOT_H, PER_ROW } from '../city/signs.js';
 import { OCCUPANCY } from '../city/palette.js';
 import { WX_DECL, WX_FN, WX_SMEAR, wxLocs, wxBind } from './gpu-city-wx.js';
+import { glError } from '../render/gpu/gl-check.js';
 
 export const CITY_VS = `#version 300 es
 precision highp float;
@@ -275,7 +276,7 @@ export class GpuCity {
     F.commit();
     if (gl.isContextLost()) throw new Error('the card was lost drawing the city');
     if (!F.end(R, box)) throw new Error('the card was lost drawing the city');
-    const err = gl.getError();
+    const err = glError(this, gl, `${F.w}x${F.h}`);
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the city`);
   }
 }

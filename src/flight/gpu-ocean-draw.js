@@ -18,6 +18,7 @@ import { packOcean, packOceanAux, packDepth, packDetail, packTables, stormOf, OC
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { terrainFor, reliefKmOf } from './terrain.js';
 import { fineMap } from './gpu-fine-map.js';
+import { glError } from '../render/gpu/gl-check.js';
 
 /** The shader's samplers and the units they're bound to (each draw binds them afresh: the other drawers use the same units). */
 export const SAMPLERS = { uBase: 0, uBaseZ: 1, uFace: 2, uAux: 3, uDepth: 4, uDetail: 5, uTab: 6, uStorm: 7, uHi: 8 };
@@ -153,7 +154,7 @@ export class GpuOcean {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     F.commit();
     if (!F.end(R, run.box)) return false;
-    const err = gl.getError();
+    const err = glError(this, gl, `${F.w}x${F.h}`);
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing a water world`);
     return true;
   }
