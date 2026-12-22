@@ -366,3 +366,4 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   - the height-changing part of erosion stays limited to mountains and badlands (cost), with the visual part everywhere it is realistic.
   The general direction: aim for higher fidelity on the card wherever the frame budget allows.
 - **Render scales 4× (1280×720) and 6× (1920×1080) in the game's settings** (owner, 2026-12-22, for higher fidelity): fixed choices beside 1×, 1.5×, 2× and 3×; AUTO still moves only up to 3×. `?rscale=N` (1 to 8) overrides the scale for one page, for screenshots, without being kept.
+- **The target picture: 1X (320×180) at the HIGH graphics preset** (owner, 2026-12-22, after testing the higher render scales). The game is designed, judged and budgeted at 1X on HIGH: looks are tuned to read at 1X, and the 60 fps budget is set there. 1.5X and 2X stay in the game as options. (Whether 3X, 4X and 6X stay is the owner's call.)
