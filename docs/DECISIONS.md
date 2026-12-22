@@ -352,3 +352,9 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   3. Nothing blocks driving off a cliff: the player may drive off one. The only limits are slopes too steep to climb (the existing 34 degree limit) and driving into a wall.
   4. Ground under settlements may rise and fall slightly with version 3, but stays mostly flat, as if graded: no dramatic features under or right around them.
   5. Order after mountains: the dry-land features first (desert: mesas, buttes, dunes), then craters and volcanoes, then rivers and other water. The plan's stage order (3 dry land, 4 impacts and volcanoes, 5 drainage) already matches.
+- **Kelvaris and Nyxar: the owner's answers** (2026-12-22, to `docs/worlds/kelvaris-nyxar-plan.md` section 8). Both are in Mavis 1102's system: Kelvaris a moon of Mavis, Nyxar a moon of a new ringed outer giant.
+  1. Nyxar's ringed giant always shows softly through the haze.
+  2. Thin ice warns and refuses for now; breaking through comes later (in `docs/TODO.md`).
+  3. Predators can damage the suit and the Beetle and are a real danger, like the Keelhook.
+  4. No ports on either world's surface. Orbital stations are fine.
+  5. Kelvaris first. Both worlds are built from the shared generators (landforms, weather, seas, fauna), so they improve as world generation improves; only their records and authored touches are fixed by hand.

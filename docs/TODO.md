@@ -98,6 +98,8 @@ Also in progress, outside the numbered order: **[x] Done 2026-12-22: the Beetle 
          - **The stretch:** tidal stretching is real. Around a stellar-mass hole it would kill the pilot well before the horizon; a supermassive one lets a ship cross intact.
          - **The storyboard:** `docs/concepts/blackhole-death/`.
 
+**Kelvaris and Nyxar** (owner, 2026-12-22; `docs/worlds/kelvaris-nyxar-plan.md`): Kelvaris first, stages W1-W11 and L1-L5 in the plan. Later: **breaking through thin ice** (the Beetle or a landed ship can fall through and be lost), replacing the warn-and-refuse rule.
+
 ## Waiting on the owner or the Blender session
 
 Nothing here moves until the owner answers or the Blender session delivers. (Entries are kept as written.)
