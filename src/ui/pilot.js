@@ -148,6 +148,7 @@ import { gpuFrameWanted, gpuTrackWanted, gpuSeaWanted, gpuGroundWanted, gpuCrisp
 import { drawBehind } from '../render/hold.js';
 import { GraphicsRenderer } from '../flight/render-post.js';
 import { prepTick, enableWorldPrep } from '../flight/world-prep.js';
+import { syncTerrain } from '../flight/terrain-sync.js'; // (terrain versions and the marks' clearings: docs/terrain/contract.md)
 import { say } from '../aliens/speech.js';
 import { heard, buyParley, PARLEY } from '../aliens/tongue.js';
 import { crewBoard, hire, dismiss, aboard, crewEffects, takeShare, CREW_ROLES, MAX_CREW, BERTHS } from '../flight/crew.js';
@@ -2689,6 +2690,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (jt && !jt.dir) { const st = neighbors(session.seed, sc.sys.pos, jumpRange() + 2, data.space).find((x) => x.id === jt.id); if (st) jt.dir = sysDir(sc.sys, jumpDir(sc.sys.pos, st.pos)); }
     advance(sc, session.mt0 + session.t);
     { const c0 = (flying && session[flying]) || session.ship; if (c0) prepTick(sc, W(c0).p, dt, { targetId: session.target }); } // (worlds' ground and maps made ready in slices as they're approached: world-prep.js)
+    { const c0 = (flying && session[flying]) || session.ship; if (c0) syncTerrain(session, session.fcam ? session.fcam.p : W(c0).p); } // (a world your craft have left moves to the current ground, far from it; marks keep their ground clear: terrain-sync.js)
     if (!session.rover && !deployWhy(profile) && (survey() || shipType().roverAt) && (session.ship.mode === 'glide' || session.ship.mode === 'landed')) renderer.warmBeetle(2); // (the Beetle made ready in slices while the ship comes down and sits landed, so its deploy is not one long frame: beetle-warm.js)
     // the weather clock (giantflow.js): a giant's clouds run up to 1200 times faster than life seen from afar and at
     // life's own pace low over them, by how high you are over the nearest giant; what they've gained on the mission's

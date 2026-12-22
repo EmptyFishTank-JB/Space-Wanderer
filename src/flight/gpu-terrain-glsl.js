@@ -48,6 +48,9 @@ uniform vec4 uT1; // k1, k2, stripe, shift (the plates')
 uniform vec4 uT2; // x: the ice world's flag, y: the sea (0 none, 1 a map's mask, 2 the plates'), z: the rivers' carve on, w: the craters' count
 uniform vec4 uT3; // x: the islands' count, y: the world's radius (km)
 uniform vec3 uE1; uniform vec3 uAX; uniform vec3 uE2;
+uniform vec4 uFlatN[32]; // (the settlements' flats: xyz the middle's direction, w the radius, km)
+uniform float uFlatH[32]; // (their heights, km)
+uniform int uFlats;
 const float PI = 3.14159265359;
 float hsh3(int x, int y, int s) {
   uint h = uint(x) * 374761393u + uint(y) * 668265263u + uint(s) * 2147483647u;
@@ -184,7 +187,7 @@ float maskWet(vec3 td) {
   float m00 = texelFetch(uSea, ivec2(i0, j0), 0).r, m10 = texelFetch(uSea, ivec2(i1, j0), 0).r, m01 = texelFetch(uSea, ivec2(i0, j1), 0).r, m11 = texelFetch(uSea, ivec2(i1, j1), 0).r;
   return 0.5 - ((m00 * (1.0 - a) + m10 * a) * (1.0 - b) + (m01 * (1.0 - a) + m11 * a) * b);
 }
-// the ground's height (km over the sea's level) at a body-fixed unit direction, world3d.js reliefOver (without the settlements' flats), and where the sea is (see above)
+// the ground's height (km over the sea's level) at a body-fixed unit direction, world3d.js reliefOver (the settlements' flats in), and where the sea is (see above)
 void terrainAt(vec3 n, out float hKm, out float wetM) {
   float R = uT0.y, raw;
   vec3 td = vec3(dot(n, uE1), dot(n, uAX), dot(n, uE2));
@@ -213,6 +216,12 @@ void terrainAt(vec3 n, out float hKm, out float wetM) {
   int sea = int(uT2.y + 0.5);
   if (sea == 2) { wetM = coarseU * R * 1000.0; hKm = coarseU < 0.0 ? 0.0 : max(raw, 0.004); }
   else if (sea == 1) { float w = maskWet(td); wetM = w * 1000.0; hKm = w < 0.0 ? 0.0 : max(raw, 0.004); }
+  for (int i = 0; i < 32; i++) {
+    if (i >= uFlats) break;
+    vec4 fl = uFlatN[i];
+    float d = 2.0 * asin(min(1.0, length(n - fl.xyz) * 0.5)) * uT3.y;
+    if (d < fl.w * 2.2) { float k = clamp((fl.w * 2.2 - d) / (fl.w * 1.2), 0.0, 1.0); hKm += (uFlatH[i] - hKm) * k * k * (3.0 - 2.0 * k); }
+  }
 }
 `;
 

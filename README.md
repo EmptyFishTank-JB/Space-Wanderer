@@ -536,6 +536,7 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   its cell's seed (five to eight sides, a ring of shoulders and a crown; slabs and knuckles, long or round), each
   facet lit by the star on it, tinted its own way, dusted where it faces up, and, within 90 m (22 m for a stone),
   laid with a rock grain of strata, cracks and flecks; further off, just the feet and the crown (a few triangles).
+  With `?terrain=unified` they stand on a cube-face lattice instead of a latitude and longitude grid (no date line or pole in them: terrain version 2, `docs/terrain/contract.md`).
   What the rover's wheels and the landing gear stand on is the same facets (`boulderTop`, and `rockTop` with the stones), so the rover climbs,
   or is stopped by, what is drawn (see Rocks are terrain, under the Beetle).
 - **Depth of field**: the chase camera only (and its free look): in focus at your craft and well past it (thirty

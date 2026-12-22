@@ -662,6 +662,21 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.stats.gpuGround = { ok, reason: ok ? '' : `the card failed: ${G.error || '?'}`, ms: +(performance.now() - t0).toFixed(2), ...(G.last || {}), px: R.w * R.h };
     return ok ? { tris: G.last.tris } : false;
   }
+  /**
+   * The rocks, stones and plants on the unified surface (gpu-terrain.js, which has no rings for them): the ones detail() finds, drawn by the card's ground pass with no ring in it, by depth into the frame
+   * over the surface. Where the card can't, they are not drawn (the surface itself is the card's alone). this.stats.scatter: { rocks, plants } | null.
+   */
+  scatterOnCard(c) {
+    this.stats.scatter = null;
+    const o = c.o, G = o.post && o.post.gpu && o.post.ground && o.post.detail ? gpuGround() : null;
+    if (!G) return;
+    const sink = { rocks: [], plants: [] };
+    c.detail({ sink });
+    if (!sink.rocks.length && !sink.plants.length) return;
+    const R = this.R, landC = mul(c.pal.land || c.pal.base || [120, 110, 100], 0.9), rock = c.pal.dark || mul(c.pal.land || c.pal.base || [120, 110, 100], 0.7);
+    const run = { plan: { slots: [] }, view: { W: R.w, H: R.h, focal: R.focal }, origin: { Rm: c.body.R * 1000, u0: 0, w0: 0 }, sink, fx: null, crisp: !!o.post.crisp, seamless: !!(o.post.crisp && o.post.seamless), seabed: false, fill: false, c: { ...c, rock, lamps: (c.lamps || []).slice(0, 8), landC } };
+    if (G.drawGround(R, run, o)) this.stats.scatter = { rocks: G.last.rocks, plants: G.last.plants };
+  }
   /** The ground's cloud shade as a card texture (gpu-sea-draw.js shadowField), from the numbers groundOnCard has: null where the layered weather is off or there is nothing to shade (the coarse field serves). */
   shadowOnCard(c, R, o) {
     const G = gpuSea();

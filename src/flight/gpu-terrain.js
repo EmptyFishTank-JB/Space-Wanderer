@@ -15,6 +15,7 @@
 // HEIGHTS are made on the card, once a patch, into a layer of a float texture (the 35 x 35 samples of its 33 x 33 vertices and a border of one, so normals agree across a patch's edge): gpu-terrain-glsl.js
 // ports terrain.js and world3d.js's relief (the plates' cube map, the folded ranges, the fbm octaves, the islands, the river valleys, the craters, the coast, the sea's level). No readback.
 import { v3 } from './world3d.js';
+import { FACES, faceDir, dirToFace } from './cubesphere.js';
 
 /** Cells a side of a patch's grid, the samples a side of a patch's height layer (the grid and a border of one), the skirt's vertices a side. */
 export const N = 32, NS = N + 3, NV = N + 1;
@@ -29,22 +30,9 @@ export const MAX_PATCHES = 640, LAYERS = 768;
 /** The finest vertex spacing (m) a patch goes to: a float32 direction holds a world to about half a meter, so a finer grid would only show the number's own steps (the fragment shader's detail is finer than this). */
 export const MIN_SPACING_M = 1;
 
-/** The cube's faces (terrain.js: the normal, then the axes of u and v). */
-export const FACES = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 1, 0], [0, 0, 1]], [[0, 1, 0], [1, 0, 0], [0, 0, 1]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [1, 0, 0], [0, 1, 0]]];
+// (the cube's faces and the mapping: cubesphere.js, shared with the scatter lattice)
+export { FACES, faceDir, dirToFace };
 
-/** The unit direction at a face's (u, v) in -1..1 (the tangent warp), into out. */
-export function faceDir(f, u, v, out = [0, 0, 0]) {
-  const [n, s, t] = FACES[f], a = Math.tan((u * Math.PI) / 4), c = Math.tan((v * Math.PI) / 4);
-  const x = n[0] + s[0] * a + t[0] * c, y = n[1] + s[1] * a + t[1] * c, z = n[2] + s[2] * a + t[2] * c, l = Math.sqrt(x * x + y * y + z * z);
-  out[0] = x / l; out[1] = y / l; out[2] = z / l;
-  return out;
-}
-/** The face, and (u, v) in -1..1 on it, of a unit direction (faceDir's inverse). */
-export function dirToFace(d) {
-  const ax = Math.abs(d[0]), ay = Math.abs(d[1]), az = Math.abs(d[2]);
-  const f = ax >= ay && ax >= az ? (d[0] > 0 ? 0 : 1) : ay >= az ? (d[1] > 0 ? 2 : 3) : d[2] > 0 ? 4 : 5, [n, s, t] = FACES[f], dn = d[0] * n[0] + d[1] * n[1] + d[2] * n[2];
-  return { f, u: (Math.atan((d[0] * s[0] + d[1] * s[1] + d[2] * s[2]) / dn) * 4) / Math.PI, v: (Math.atan((d[0] * t[0] + d[1] * t[1] + d[2] * t[2]) / dn) * 4) / Math.PI };
-}
 /** The geomorph's weight of a vertex at distance D (m) from the eye in a patch whose morph ends at rp (TERRAIN_VS's own formula): 0 until MORPH0 of rp, 1 at rp. */
 export const morphWeight = (D, rp) => Math.max(0, Math.min(1, (D / rp - MORPH0) / (1 - MORPH0)));
 /** A patch's lattice coordinate (a whole number of 1 / (2^L N) of the face) as u or v in -1..1: exact in a float32 up to level 18. */
@@ -186,8 +174,8 @@ import { seaMaskOf } from './sea.js';
 
 /** Plates' texels a side of a face's padded grid (terrain.js: N + 2 PAD), channels, the rivers' raster. */
 export const PLATE_M = 72, PLATE_CH = 4, RIV_W = 1024, RIV_H = 512;
-/** Islands and craters the tables hold. */
-export const MAX_ISL = 128, MAX_CRATERS = 160;
+/** Islands, craters and settlements' flats the tables hold. */
+export const MAX_ISL = 128, MAX_CRATERS = 160, MAX_FLATS = 32;
 
 /**
  * What the height function needs of a body, as plain numbers and arrays (a pure description; the card's textures are made from it): the plates' padded cube map (all six faces made), the islands,
@@ -195,10 +183,12 @@ export const MAX_ISL = 128, MAX_CRATERS = 160;
  */
 export function terrainParams(body, sysSeed) {
   if (!body || !(body.relief > 0)) return null;
+  // (the settlements' leveled flats, in relief()'s order: their heights first, as asking them makes what drainage they need)
+  const flats = (body.flats || []).slice(0, MAX_FLATS).map((fl) => ({ n: [fl.n[0], fl.n[1], fl.n[2]], r: fl.r, h: fl.h }));
   const P = body.b && body.texSeed !== undefined && body.b.radiusKm ? (peekTerrain(body.b, body.texSeed) || terrainFor(body.b, body.texSeed)) : null;
   const [e1, e2, ax] = body.basis;
   const seas = !!body.seas, tex = bodyTexture(body.b, body.texSeed);
-  const out = { relief: body.relief, R: body.R, seed: body.seed, bodySeed: body.seed, plates: !!P, e1, ax, e2, seas: !seas ? 0 : P && body.type !== 'water_world' ? 2 : 1, craters: [], isl: [], grid: null, riv: null, rivOn: 0, tex };
+  const out = { relief: body.relief, R: body.R, seed: body.seed, bodySeed: body.seed, plates: !!P, e1, ax, e2, seas: !seas ? 0 : P && body.type !== 'water_world' ? 2 : 1, craters: [], flats, isl: [], grid: null, riv: null, rivOn: 0, tex };
   if (P) {
     if (!facesBuilt(P)) { const g = facesGen(P); while (!g.next().done); }
     const st = riversState(P);

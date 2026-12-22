@@ -42,9 +42,9 @@ every pixel and every byte is as it was (`tests/gpu-terrain.test.mjs` checks the
 Ported: the plates' padded cube map (bicubic, the two faces' cross-fade at an edge: `terrain.js` `sampleFace`/`sample`, uploaded as six 72 x 72 RGBA32F layers), all of `shape()` (fbm octaves, folded belts,
 plateaus, basins, shelf and slope of the sea floor, ridged mountains, islands, the fine octaves 40 / 300 / 2500), the drainage's valley and lake raster (RG32F 1024 x 512, `carve`), the coast's blend, the
 30000-per-radian bump, craters (`craterRelief`, up to 160), the sea's level and the land's 4 m floor, and `rawRelief`'s own formula for a world with no plates (Mars, the Moon, every authored world).
-**Not ported**: a settlement's levelled flat (`body.flats`: a city's apron is flat in `relief()` and not in the card's mesh; the city and the streets are drawn by depth over it as before), and the sea's
-own floor (the water's pass draws the sea). **Differs**: a map world's coast is the mask's bilinear 0.5 contour, `relief()`'s `wetAt` the nearest texel, so a coast is out by up to half a map texel
-(1.5% of random points on Earth); a lake one texel wide is dropped (Earth's inland sea in the 300 km shot).
+The settlements' levelled flats are in (2026-12-22, `../contract.md`). **Not ported**: the sea's
+own floor (the water's pass draws the sea). On terrain version 1, a map world's coast differs: the card's is the mask's bilinear 0.5 contour, `relief()`'s `wetAt` the nearest texel, so a coast is out by up to half a map texel
+(1.5% of random points on Earth; version 2, the default with this flag, uses the card's contour); a lake one texel wide is dropped (Earth's inland sea in the 300 km shot).
 
 Agreement, **measured on the card** (`node tools/terrain-gpu-check.mjs`, SwiftShader, the real shader, 500 random directions a world, against `relief()`): worst difference 0.57 m (Mars, craters), 0.13 m
 (Tamsin: plates, 32 islands, rivers, a sea), 0.57 m (a dry plate world with craters), 0.05 m (an icy plate world); the JS twin 0 (`tests/gpu-terrain.test.mjs`, `< 1e-9 km`). The meters are float32 at
@@ -78,7 +78,7 @@ tried, and it is where the next saving is (octaves as a texture, fewer at a dist
 ## Known gaps
 
 - The ball's cloud sheet is under the surface where it is full (below 400 km): 400 to 120 km has no clouds with the flag on (the volume starts at 120 km); the dissolve between 1600 and 400 km shows the ball's through the dither. A stage 2 job: draw the sheet over the surface.
-- Rocks, plants, herds' ground detail and the grain textures are not drawn on the new surface; collision, cities, rivers, roads are the old ones (a river is a valley now, not water); a city's apron is not flat.
+- Rocks, stones and plants are drawn on the new surface (2026-12-22, on the cube-face lattice: `../contract.md`); the grain textures are not. Cities, rivers and roads are the old ones (a river is a valley now, not water).
 - A map world's lakes narrower than a map texel are dropped; a coast is the map's (about 100 km blocky contour of the 384 map; the fine map has no sea).
 - The surface has no shadows of its own; the clouds' shadow field of the ground's fx path is not used; lamps (racer lights) do not light it.
 - Float32 limits: a vertex spacing finer than 1 m is not made (the shader's own octaves go to 25 cm); the heights of the finest octaves are as good as 0.6 m.
