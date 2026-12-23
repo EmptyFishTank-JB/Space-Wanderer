@@ -37,6 +37,14 @@ try {
       console.log(file.padEnd(16), `syncs ${JSON.stringify(r.syncs)} readbacks ${r.readbacks} sea ${r.sea && (r.sea.ok ? `ok ${r.sea.draws} draws ${(r.sea.bytes / 1024).toFixed(0)} KB up` : r.sea.reason)}`);
     }
   }
+  if (what === 'pack' || what === 'all') {
+    const F = await page.evaluate(() => window.oceanPack.floating());
+    F.urls.forEach((u, i) => save(`float-${i + 1}`, u));
+    console.log('floating', JSON.stringify(F.rows));
+    const S = await page.evaluate(() => window.oceanPack.splash()); save('splash', S.url); console.log('splash', `syncs ${JSON.stringify(S.syncs)} readbacks ${S.readbacks}`);
+    const B = await page.evaluate(() => window.oceanPack.beetle()); save('beetle-wading', B.url); console.log('beetle', `depth ${B.depth} m, ${B.offshore} m offshore, the flight's surface ${B.surface} m, the rover at ${B.pos} m, syncs ${JSON.stringify(B.syncs)} readbacks ${B.readbacks}`);
+    for (const before of [true, false]) { const r = await page.evaluate((b) => window.oceanPack.shoreShot(b), before); save(before ? 'shore-before' : 'shore-after', r.url); console.log(before ? 'shore before' : 'shore after', `the floor's depth 100/300/700 m out (the sea's own, the same for both pictures): ${JSON.stringify(r.depthAt)} syncs ${JSON.stringify(r.syncs)}`); }
+  }
   if (what === 'times' || what === 'all') {
     for (const name of ['seaDay', 'stormSea']) console.log('frame time', name, JSON.stringify(await page.evaluate((n) => window.oceanPack.time(n, {}), name)));
   }

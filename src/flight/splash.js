@@ -20,7 +20,7 @@ export function emitSplash(c, body, n, speed, spread, dt = 0) {
   for (let i = 0; i < count && list.length < SPLASH_MAX; i++) {
     const a = rnd() * Math.PI * 2, r = (0.4 + rnd() * 0.8) * spread, out = v3.add(v3.mul(t1, Math.cos(a)), v3.mul(t2, Math.sin(a)));
     const up = (0.6 + rnd()) * Math.min(9, speed * 1.2), side = (0.3 + rnd()) * Math.min(5, speed * 0.6);
-    list.push({ body: body.id, p: v3.add(v3.mul(n, body.R), v3.mul(out, r / 1000)), v: v3.add(v3.mul(n, up), v3.mul(out, side)), age: 0, life: 0.8 + rnd() * 0.9, r0: 0.25 + rnd() * 0.35 * Math.min(2, spread / 3), seed: (seq = (seq + 0.618) % 1) });
+    list.push({ body: body.id, p: v3.add(v3.mul(n, body.R), v3.mul(out, r / 1000)), v: v3.add(v3.mul(n, up), v3.mul(out, side)), age: 0, life: 0.8 + rnd() * 0.9, r0: 0.45 + rnd() * 0.5 * Math.min(2, spread / 3), seed: (seq = (seq + 0.618) % 1) });
   }
 }
 export function stepSplash(c, dt) {
@@ -37,5 +37,5 @@ export function stepSplash(c, dt) {
 }
 /** The puffs as the card's smoke takes them: toWorld(p) maps a body-fixed point to the world's. [{ p, r (m), c, dens, seed, k }] */
 export function splashPuffs(c, toWorld) {
-  return splashesOf(c).map((q) => { const k = q.age / q.life; return { p: toWorld(q), r: q.r0 * (1 + k * 2.5), c: [228, 238, 246], dens: 0.55 * (1 - k) ** 0.8, seed: q.seed, k }; });
+  return splashesOf(c).map((q) => { const k = q.age / q.life; return { p: toWorld(q), r: q.r0 * (1 + k * 2.5), c: [255, 255, 255], dens: 0.9 * (1 - k) ** 0.6, seed: q.seed, k }; });
 }

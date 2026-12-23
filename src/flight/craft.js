@@ -1159,7 +1159,7 @@ function seaContact(scene, body, c, input, dt, n, r) {
     const ax = v3.cross(c.u, under.N), sn = v3.len(ax);
     if (sn > 1e-4) turn(c, v3.mul(ax, 1 / sn), Math.min(Math.asin(Math.min(1, sn)), 2 * dt * Math.asin(Math.min(1, sn))));
   }
-  say(c, c.waterLanding ? 'Lower the gear and come down gently to set down on the water' : 'Open water: holding hover. Allow WATER LANDING (ship functions) to set down', 2);
+  say(c, c.waterLanding ? 'Lower the gear and come down gently to set down on the water' : 'Open water: no landing on the sea (holding the hover). Allow WATER LANDING in ship functions to set down', 2);
 }
 /** A step of a craft afloat on a world's sea (float.js): buoyancy, the roll and pitch of the swell, drift; flooding and sinking; its splashes. */
 function floatOn(scene, body, c, dt) {
