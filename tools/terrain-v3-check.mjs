@@ -38,7 +38,7 @@ const placeJs = async ([plan, v]) => {
   s.mt0 = plan.mt - s.t; W.advance(sc, plan.mt);
   const wp = (b) => V.add(body.c, W.fromBody(body, b)), wd = (b) => W.fromBody(body, b);
   fc.p = wp(v.p); fc.f = wd(v.f); fc.u = wd(v.u); fc.r = V.norm(V.cross(fc.f, fc.u)); fc.v = [0, 0, 0]; fc.hud = false; fc.note = null; fc.lock = true; fc.attach = 'world'; fc.rel = null; fc.fov = 1.25;
-  s.look = null; sh.dock = null; sh.fr = { kind: 'spin', id: body.id }; sh.gear = false; sh.v = [0, 0, 0]; sh.throttle = 0; sh.mode = 'normal'; sh.p = V.add(v.p, V.mul(v.f, -0.6));
+  s.look = null; sh.dock = null; sh.fr = { kind: 'spin', id: body.id }; sh.gear = false; sh.v = [0, 0, 0]; sh.throttle = 0; sh.mode = 'normal'; sh.flash = 0; sh.p = V.add(v.p, V.mul(v.f, -0.6));
 };
 const settledJs = () => { const s = window.__pilot.renderer.stats || {}, t = s.terrain; return !t || t.fresh === 0; };
 const coldJs = () => new Promise((ok) => { // (from the next frame on, until three in a row made nothing and nothing waits)

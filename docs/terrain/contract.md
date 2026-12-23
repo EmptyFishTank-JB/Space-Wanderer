@@ -54,7 +54,8 @@ The parity points (`tools/terrain-parity-dirs.mjs`) cover every cube face, the e
 - **Band limit:** a grid of vertex spacing s carries octaves of 2^e m from `eMin = ceil(log2(2s))`, an integer worked on the processor; a dropped octave's mean stands in. The height pass writes each vertex at its own spacing and at the parent's, and the geomorph goes to the parent's.
 - **Cube corners:** version 3 blends every face whose padded grid reaches the direction (`terrain.js sample3`, blend width 0.075, at most 5/64). Versions 1 and 2 keep the one-neighbor blend, which steps along the corners' diagonals.
 - **Settlements:** flat within their radius at version 3's local height, a wide apron out; ranges and scarps fade out around them.
-- **Card only:** the height pass also writes the ranges' slope (RG16F) for later erosion and shading. Nothing reads it yet, and it has no processor twin.
+- **Card only:** the height pass also writes the ranges' slope (RG16F). The gully and slope shading reads it (stage 2); it has no processor twin.
+- **Scale and light (stage 2, `stage2/README.md`) is card only and changes no height:** the terrain's long shadows (`gpu-terrain-shadow.js`), the layered air, gullies and airless slumping (`gpu-terrain-light.js`) and the relief laid over the ball from high up. `?terrainlight=0` draws stage 1's picture.
 - **Frames:** at most 32 new patches' heights a frame (`FRESH_PER_FRAME`), nearest first, a coarser patch standing in.
 
 | pair | tolerance | checked by |

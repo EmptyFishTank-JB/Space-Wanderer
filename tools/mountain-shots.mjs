@@ -108,7 +108,7 @@ const placeJs = async ([plan, v]) => {
   s.mt0 = plan.mt - s.t; W.advance(sc, plan.mt);
   const wp = (b) => V.add(body.c, W.fromBody(body, b)), wd = (b) => W.fromBody(body, b);
   fc.p = wp(v.p); fc.f = wd(v.f); fc.u = wd(v.u); fc.r = V.norm(V.cross(fc.f, fc.u)); fc.v = [0, 0, 0]; fc.hud = false; fc.note = null; fc.lock = true; fc.attach = 'world'; fc.rel = null; fc.fov = 1.25;
-  s.look = null; sh.dock = null; sh.fr = { kind: 'spin', id: body.id }; sh.gear = false; sh.v = [0, 0, 0]; sh.throttle = 0; sh.mode = 'normal';
+  s.look = null; sh.dock = null; sh.fr = { kind: 'spin', id: body.id }; sh.gear = false; sh.v = [0, 0, 0]; sh.throttle = 0; sh.mode = 'normal'; sh.flash = 0; // (no jump flash left up over the picture)
   sh.p = V.add(v.p, V.mul(v.f, -0.6)); // (the ship a little behind the camera, so the free camera's leash holds)
   const Lb = W.toBody(body, V.norm(V.mul(body.c, -1)));
   return { sunSin: V.dot(V.norm(v.p), Lb) };

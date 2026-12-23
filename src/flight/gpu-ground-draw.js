@@ -17,7 +17,7 @@ import { fineMap, fineMapStats } from './gpu-fine-map.js';
 import { glError } from '../render/gpu/gl-check.js';
 
 /** The program's samplers and the units they're bound to (the frame's own depth is the first). */
-export const GROUND_SAMPLERS = { uBaseZ: 0, uGrain: 1, uBroad: 2, uRockGrain: 3, uStat: 4, uDyn: 5, uShapes: 6, uRocks: 7, uPlants: 8, uCloud: 9, uMap: 10, uHi: 11 };
+export const GROUND_SAMPLERS = { uBaseZ: 0, uGrain: 1, uBroad: 2, uRockGrain: 3, uStat: 4, uDyn: 5, uShapes: 6, uRocks: 7, uPlants: 8, uCloud: 9, uMap: 10, uHi: 11, uShad: 12 };
 const MAX_FAILS = 3;
 
 function shader(gl, type, src, mode, what) {
@@ -60,6 +60,7 @@ export class GpuGround {
     })();
     this.rocks = make(ROCK_VS, ROCK_FS, 'rocks');
     this.plants = make(PLANT_VS, FLAT_FS, 'plants');
+    this.shadeU = [this.rocks, this.plants].map((p) => ({ p, uShEye: gl.getUniformLocation(p, 'uShEye'), uShK: gl.getUniformLocation(p, 'uShK'), uShW: gl.getUniformLocation(p, 'uShW'), uShOn: gl.getUniformLocation(p, 'uShOn') }));
     this.vao = gl.createVertexArray();
     this.ubo = gl.createBuffer();
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo);
@@ -246,6 +247,13 @@ export class GpuGround {
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.depthMask(true); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
     gl.bindVertexArray(this.vao);
     let draws = 0;
+    // (rocks and plants on the unified surface stand in the terrain's long shadows: run.shade { map, eye (m, body-fixed), R (m), air })
+    const shade = run.shade || null;
+    for (const u of this.shadeU) {
+      gl.useProgram(u.p);
+      gl.uniform2f(u.uShK, shade ? 1 : 0, shade && !shade.air ? 0.3 : 1.5);
+      if (shade) { gl.uniform4f(u.uShEye, shade.eye[0], shade.eye[1], shade.eye[2], shade.R); shade.map.bind(u, GROUND_SAMPLERS.uShad); }
+    }
     gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uCloud); gl.bindTexture(gl.TEXTURE_2D, cloudTex);
     gl.useProgram(fx ? this.meshFx : this.mesh);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, TRIS * 3, slots.length); draws++;
