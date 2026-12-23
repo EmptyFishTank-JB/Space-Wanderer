@@ -12,6 +12,7 @@
 import { AIR_GLSL } from '../render/scatter.js';
 import { GLSL_LIGHT } from './lighting.js';
 import { AERIAL_GLSL } from './aerial-glsl.js';
+import { WHITECAP_U } from './sea.js';
 
 /** One triangle covering the screen, from the vertex's index alone (no buffers). */
 export const OCEAN_VS = `#version 300 es
@@ -30,7 +31,8 @@ precision highp int;
 precision highp sampler2D;
 
 // (gpu-ocean.js's, the same numbers: tests/gpu-ocean.test.mjs reads them from here)
-const int OH_N = 21;
+const int OH_N = 24;
+const int OH_LIQA = 21, OH_LIQB = 22, OH_LIQC = 23;   // (the sea's liquid: gpu-ocean.js putLiquid)
 const int CLOUDS = 1;
 const int GLOWTEX = 2;
 const int DETAIL = 4;
@@ -61,14 +63,15 @@ const float CU_KM = 2.4;
 const float DETAIL_K = 0.6666666666666666;
 const float HZ = 1200.0;
 const float KAPPA = 1.25;
-const float WATER_N = 1.33;
-const float FOAM_A = 0.55;
+// (the sea's liquid: its numbers in the block, liquid.js; water's are what these were)
+#define WATER_N (uO[OH_LIQA].w)
+#define FOAM_A (uO[OH_LIQC].w)
 const float STORM_AX = 15000.0;
 const float STORM_AY = 12500.0;
-const vec3 DEEP = vec3(7.0, 30.0, 84.0);
+#define DEEP (uO[OH_LIQA].rgb)
 const vec3 SAND = vec3(0.66, 0.62, 0.5);
 const vec3 ROCK = vec3(0.2, 0.26, 0.2);
-const vec3 KD = vec3(0.35, 0.07, 0.03);
+#define KD (uO[OH_LIQB].rgb)
 const vec2 COX = vec2(0.003, 5.12e-3);
 // (the air's forward scattering: scatter.js's numbers and lobe, the processor's own)
 ${AIR_GLSL}
@@ -229,7 +232,10 @@ float cloudSheet(vec3 t, float fu, float fv, vec3 v, float footM) {
 }
 
 // ───────── the water's light (sea-draw.js) ─────────
-float fresnelOf(float c) {
+// (the table is water's; another liquid's is it remapped to run from its own F0 straight down to 1 grazing: water's, unchanged)
+float fresnelTab(float c);
+float fresnelOf(float c) { float t = fresnelTab(c), f0 = uO[OH_LIQB].w; return t + (f0 - 0.0201) * (1.0 - t) / (1.0 - 0.0201); }
+float fresnelTab(float c) {
   if (!(c > 0.0)) return 1.0;
   if (c >= 1.0) return texelFetch(uTab, ivec2(1024, TAB_FRES), 0).r;
   float f = c * 1024.0;
@@ -362,7 +368,7 @@ vec3 seaFar(vec3 t, float fu, float fv, vec3 v, vec3 L, float footM, float cloud
   }
   float U = beltWind(asin(clamp(t.z, -1.0, 1.0)), SEAK) * (uO[14].w > 0.5 ? 1.0 + cl0 : 1.0);
   vec3 sky = uO[13].xyz;
-  vec3 c = seaLight(W, wb.w, t, v, L, COX.x + COX.y * U, sky, uO[13].w, lit, min(1.0, 3.84e-6 * pow(U, 3.41)));
+  vec3 c = seaLight(W, wb.w, t, v, L, COX.x + COX.y * U, sky, uO[13].w, lit, 3.84e-6 * pow(min(U, ${WHITECAP_U}.0), 3.41));
   if (cloudA > 0.0) {
     float sh = 0.03 + lsSunSoft(lam) + fsSilver(dot(v, L), lam);
     c += (uO[9].xyz * sh - c) * cloudA;

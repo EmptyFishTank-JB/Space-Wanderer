@@ -34,6 +34,7 @@ import { hash, noise3 } from '../render/gfx.js';
 import { hasCoast, coastFrame, coastBedXY, coastPlateau, damianDepthM, stormWeight, BLACKWATER, DAMIAN_COAST } from './coast.js';
 import { makeOcean, makeOceanGen, sampleWaves, PHYS_K } from './sea-fft.js';
 import { shoreNearM, SHORE } from './shore.js';
+import { liquidOf } from './liquid.js';
 
 /** The wave field's shape, as a number: raised when the sea's waves change, so a tool or a note can tell. */
 export const SEA_REV = 3; // (3: the wind waves' frequencies whole turns of a 1,000 s loop, for the card's transform: sea-fft.js SEA_LOOP)
@@ -211,8 +212,10 @@ export function windSea(U, fetch, g) {
   const hs = Math.min(0.21, 1.6e-3 * Math.sqrt(chi)), tp = Math.min(TAU / 0.877, 0.286 * Math.cbrt(chi));
   return { Hs: (hs * U * U) / g, Tp: (tp * U) / g };
 }
-/** The share of the sea white with whitecaps at wind U (Monahan and O'Muircheartaigh: 3.84e-6 U^3.41). */
-export const whitecapCover = (U) => Math.min(1, 3.84e-6 * U ** 3.41);
+/** Whitecaps stop growing at about this wind (m/s): past it the streaks and spume take over and the foam itself does not (Holthuijsen et al. 2012), so the cover is held at its value here (0.33). */
+export const WHITECAP_U = 28;
+/** The share of the sea white with whitecaps at wind U (Monahan and O'Muircheartaigh: 3.84e-6 U^3.41, held at WHITECAP_U's). */
+export const whitecapCover = (U) => 3.84e-6 * Math.min(U, WHITECAP_U) ** 3.41;
 /** The Beaufort force of a wind (m/s). */
 export const beaufortOf = (U) => Math.min(12, Math.round(Math.cbrt((U / 0.836) ** 2)));
 /** The mean square slope of a clean sea under wind U (Cox and Munk), all of its waves down to the smallest. */
@@ -224,15 +227,17 @@ export const coxMunk = (U) => WATER.coxMunk[0] + WATER.coxMunk[1] * U;
  * under a weaker pull), sig2 (Cox-Munk), whitecap (Monahan) }.
  */
 export function seaState(body, nB) {
-  const g = body.g || 9.81, k = seaKOf(body), { U, dir } = windAt(body, nB);
-  const fetch = Math.min(fetchKm(body, nB, dir), 3000), ws = windSea(U, fetch, g);
+  const g = body.g || 9.81, k = seaKOf(body), liq = liquidOf(body), wind = windAt(body, nB), dir = wind.dir, U = Math.min(wind.U, liq.windMax);
+  // (a liquid's mirror-calm: under its least wind no wave is raised at all)
+  const calm = U < liq.windMin;
+  const fetch = Math.min(fetchKm(body, nB, dir), 3000), ws = calm ? { Hs: 0, Tp: 1 } : windSea(U, fetch, g);
   const lat = latOf(body, nB), a = Math.abs(lat) * (180 / Math.PI);
   // (the swell: the westerlies' storms, its height growing poleward to them; its way toward the equator and the east)
   const Hsw = 2.0 * k * (0.7 + 0.3 * Math.min(1, Math.max(0, (a - 10) / 30)));
   const Tsw = 10.4 * Math.sqrt(9.81 / g) * k ** 0.35, swDir = lat < 0 ? 0.93 : -0.93;
   // (a lake or a sheltered sea: a swell can't come into it farther than the fetch lets it)
-  const shelter = Math.min(1, fetch / 600);
-  return { U, dir, fetch, beaufort: beaufortOf(U), wind: { Hs: ws.Hs, Tp: ws.Tp, dir }, swell: { Hs: Hsw * shelter, Tp: Tsw, dir: swDir }, sig2: coxMunk(U), whitecap: whitecapCover(U) };
+  const shelter = Math.min(1, fetch / 600) * liq.swell;
+  return { U, dir, fetch, beaufort: beaufortOf(U), wind: { Hs: ws.Hs, Tp: ws.Tp, dir }, swell: { Hs: Hsw * shelter, Tp: Tsw, dir: swDir }, sig2: calm ? liq.sigMin : coxMunk(U), whitecap: calm ? 0 : whitecapCover(U) };
 }
 
 // ───────── the trains ─────────
@@ -516,7 +521,7 @@ export function bedAt(body, nB) {
     return -damianDepthM(body, nB);
   }
   if (body.type === 'water_world') return -4000;
-  return -deanDepth(shoreAtM(body, nB));
+  return -Math.min(liquidOf(body).maxDepth, deanDepth(shoreAtM(body, nB))); // (a lake's profile stops at its liquid's deepest)
 }
 
 // ───────── the coast's waves ─────────

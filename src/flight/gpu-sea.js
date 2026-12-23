@@ -29,7 +29,8 @@ import { LEVELS, toBodyDir } from './sea-field.js';
 import { FAR_M, depthMapOf, hazeBeta } from './sea-draw.js';
 import { SEA_LAMP } from './lighting.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
-import { OH, OFLAG, OCEAN_FLOATS, stormOf } from './gpu-ocean.js';
+import { OH, OFLAG, OCEAN_FLOATS, stormOf, putLiquid } from './gpu-ocean.js';
+import { liquidOf } from './liquid.js';
 import { BLACKWATER, hasCoast, stormWeight } from './coast.js';
 import { stormBlock } from './gpu-storm.js';
 import { cloud3dSlots } from './gpu-cloud3d.js';
@@ -44,7 +45,7 @@ export const DEEP_M = 120;
 export const MAX_TRAINS = 16, MAX_ANCHORS = 4;
 
 /** (BED, COAST_LAYERS, KO_N, KO_DEEP below.) The block's layout (vec4 indexes), the card's `uS`. The shader's #defines are made from this (SH_NAME), so none can drift. */
-const L = ['VIEW', 'EYE', 'CF', 'CR', 'CU', 'L', 'ET', 'NT', 'UT', 'LT', 'PL0', 'PL1', 'DF', 'INV', 'WIND', 'WIND2', 'SKY', 'SKY2', 'FLG', 'LIMB', 'RIM', 'CCOL', 'GRID', 'GRID2', 'STORM', 'STORM2', 'STORM3', 'CLV', 'CLV2', 'CLV3', 'CLV4', 'TIME', 'TIME2', 'RAIN', 'SHORE', 'SHORE2'];
+const L = ['VIEW', 'EYE', 'CF', 'CR', 'CU', 'L', 'ET', 'NT', 'UT', 'LT', 'PL0', 'PL1', 'DF', 'INV', 'WIND', 'WIND2', 'SKY', 'SKY2', 'FLG', 'LIMB', 'RIM', 'CCOL', 'GRID', 'GRID2', 'STORM', 'STORM2', 'STORM3', 'CLV', 'CLV2', 'CLV3', 'CLV4', 'TIME', 'TIME2', 'RAIN', 'SHORE', 'SHORE2', 'LIQ'];
 export const SH = {};
 L.forEach((n, i) => { SH[n] = i; });
 SH.LAMPS = L.length; // the lamps: two vec4 each (p, range; d, k)
@@ -250,7 +251,7 @@ export function floorAt(F, P, dx, dy) {
         best = blendShore((D[o] * (1 - a) + D[o + 1] * a) * (1 - b) + (D[o + R.n] * (1 - a) + D[o + R.n + 1] * a) * b, best);
       }
     }
-    return deanDepth(best);
+    return Math.min(liquidOf(F.body).maxDepth, deanDepth(best));
   }
   const D = depthMapOf(F.body, F.tex), fu = ((fu0 % TEX_W) + TEX_W) % TEX_W, fv = Math.min(TEX_H - 1.001, Math.max(0, fv0)), i0 = fu | 0, j0 = fv | 0, i1 = i0 + 1 < TEX_W ? i0 + 1 : 0, a = fu - i0, b = fv - j0;
   return (D[j0 * TEX_W + i0] * (1 - a) + D[j0 * TEX_W + i1] * a) * (1 - b) + (D[(j0 + 1) * TEX_W + i0] * (1 - a) + D[(j0 + 1) * TEX_W + i1] * a) * b;
@@ -347,6 +348,7 @@ export function packSea(F, P, view, out = new Float32Array(SEA_FLOATS)) {
   const put = (j, a = 0, b = 0, c = 0, d = 0) => { const k = j * 4; out[k] = a; out[k + 1] = b; out[k + 2] = c; out[k + 3] = d; };
   const { A0, anchors, plan } = P, scale = view.scale || 1, F1 = view.FOCAL / scale, J = F.J, XY0 = F.XY0;
   const flags = (F.above ? SFLAG.ABOVE : 0) | (F.clouds ? SFLAG.CLOUDS : 0) | (F.waves ? SFLAG.WAVES : 0) | (F.limb ? SFLAG.LIMB : 0) | (F.rimC ? SFLAG.RIM : 0) | (F.atmo ? SFLAG.ATMO : 0);
+  { const L = liquidOf(F.body); put(SH.LIQ, L.maxDepth, L.sigMin, 0, 0); } // (its liquid's lake profile and calm floor: liquid.js)
   put(SH.VIEW, view.W, view.H, view.FOCAL, F1);
   put(SH.EYE, F.H, F.Rm, F.curve, F.slide);
   put(SH.CF, ...F.cf); put(SH.CR, ...F.cr); put(SH.CU, ...F.cu);
@@ -440,6 +442,7 @@ export function packSeaLib(F, view, out = new Float32Array(OCEAN_FLOATS)) {
   put(OH.SKY, ...X.skyC, X.skyA);
   put(OH.SEA, F.beta || 0, X.seaK, X.off, X.body.b && X.body.b.authored === 'damian' ? 1 : 0);
   put(OH.CU, K.cu, K.cuP, K.cuMean, K.kmT);
+  putLiquid(put, X.body);
   if (K.storm) {
     const G = stormOf();
     put(OH.SN0, ...K.storm.n0, K.storm.Rm); put(OH.SE, ...K.storm.e, 0); put(OH.SN, ...K.storm.n, 0);

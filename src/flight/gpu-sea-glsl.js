@@ -13,7 +13,7 @@ import { SH, AN, AN_STRIDE, SEA_VEC4, SFLAG, GRID, NODES, MAX_TRAINS, MAX_ANCHOR
 import { FAR_M, STORM_SHAPE } from './sea-draw.js';
 import { STORM_LOOK } from './gpu-storm.js';
 import { NEAR } from '../walk/raster.js';
-import { WATER, SHORE_BLEND_M } from './sea.js';
+import { SHORE_BLEND_M, WHITECAP_U } from './sea.js';
 import { SHORE } from './shore.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 
@@ -27,7 +27,7 @@ const DEFS = [
   ...Object.entries(SFLAG).map(([k, v]) => `#define SF_${k} ${v}`),
   `#define S_FAR_M ${f(FAR_M)}`, `#define S_REACH ${f(SHORE.reach)}`, `#define S_BLEND ${f(SHORE_BLEND_M)}`, `#define SHELF_M ${f(SHELF_M)}`, `#define S_FOOT_NEAR ${f(GRID.footNear)}`, `#define S_FOOT_FAR ${f(GRID.footFar)}`, `#define S_NEAR ${f(NEAR)}`,
   `#define NG_W ${NODES.w}`, `#define NG_H ${NODES.h}`, `#define MAXLAMP ${SEA_LAMP.max}`,
-  `#define S_WN ${f(WATER.n)}`, `#define S_TEXW ${f(TEX_W)}`, `#define S_TEXH ${f(TEX_H)}`, `#define S_FOAMA ${f(WATER.foamA)}`, `#define S_CREST_T ${f(Math.exp(-WATER.Kd[1] * 1.5))}`,
+  `#define S_TEXW ${f(TEX_W)}`, `#define S_TEXH ${f(TEX_H)}`, `#define S_WHITECAP_U ${f(WHITECAP_U)}`,
   `const vec3 S_LAMP_TINT = vec3(${SEA_LAMP.tint.map(f).join(', ')});`, `#define S_LAMP_K ${f(SEA_LAMP.k)}`, `#define S_LAMP_FACE ${f(SEA_LAMP.face)}`,
   `#define S_CONE_O ${f(SEA_LAMP.cone[0])}`, `#define S_CONE_I ${f(SEA_LAMP.cone[1])}`,
 ].join('\n');
@@ -122,7 +122,7 @@ float sBedAt(vec2 d) {
     if (f < S_REACH || dm < 300.0) {
       // (sea.js blendShore: the drawn and felt coast's distance near the shore, the map's own past it; its loop only where it counts)
       float s = f >= 0.0 && f < S_BLEND ? f : f >= 0.0 ? (f >= S_REACH ? max(sShoreDist(fuv), S_REACH) : mix(f, max(sShoreDist(fuv), f), smv((f - S_BLEND) / (S_REACH - S_BLEND)))) : sShoreDist(fuv);
-      return min(4000.0, 0.1 * pow(s * s, 1.0 / 3.0) + max(0.0, s - 1e5) * 0.03);
+      return min(uS[SH_LIQ].x, 0.1 * pow(s * s, 1.0 / 3.0) + max(0.0, s - 1e5) * 0.03);
     }
   }
   return dm;
@@ -334,7 +334,7 @@ uniform sampler2D uNodeF;   // the far sea's color at the nodes (w: 1 where it w
 vec3 eyeP() { return vec3(0.0, 0.0, uS[SH_EYE].x); }
 float slantG(float mu) { return pow(max(0.02, min(mu, 1.0)), 0.7); }
 float coxMunkG(float U) { return COX.x + COX.y * U; }
-float whitecapCoverG(float U) { return min(1.0, 3.84e-6 * pow(U, 3.41)); }
+float whitecapCoverG(float U) { return 3.84e-6 * pow(min(U, S_WHITECAP_U), 3.41); }
 float hazeTauG(float beta0, float d, float z0, float z1) {
   float a = exp(-max(z0, 0.0) / HZ), dz = z1 - z0;
   if (dz > -1.0 && dz < 1.0) return beta0 * d * a;
@@ -589,14 +589,14 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
       Upix += (Ublk - Upix) * wF;
       sig2 += (coxMunkG(Upix) - cm0) * wF;
     }
-    sig2 = max(sig2, 0.002);
+    sig2 = max(sig2, uS[SH_LIQ].y);
     float wcap = (Upix == Uw && gStorm <= 0.0 ? uS[SH_WIND2].z : whitecapCoverG(Upix)) * noSea;
     vec3 n = normalize(vec3(u.x - sx, u.y - sy, u.z));
     // the water's own color: deep water's, the floor through it where it's shallow (sea-draw.js near(): the depth is the floor's with the wave's height on it), and the shore's wash and the reef's surf
     // (the shelf of the fine map under the pixel, where the world has one: the water's color reads the shallower of the two floors, as the ball's does; the waves' cut keeps the map's)
     float depC = dep, hdn = shelfDepth(toMap(u), dist / (uS[SH_VIEW].z * Rm));
     if (hdn >= 0.0 && hdn < depC) depC = hdn;
-    float depthM = depC + h, n2w = S_WN * S_WN, cvw = sqrt(max(0.0, 1.0 - (1.0 - mu * mu) / n2w)), csw = sqrt(max(0.0, 1.0 - (1.0 - lamG * lamG) / n2w));
+    float depthM = depC + h, n2w = uO[OH_LIQA].w * uO[OH_LIQA].w, cvw = sqrt(max(0.0, 1.0 - (1.0 - mu * mu) / n2w)), csw = sqrt(max(0.0, 1.0 - (1.0 - lamG * lamG) / n2w));
     float pat = depthM < 40.0 && foot < 8.0 ? (detailN(xy.x * 0.11 + 31.0, xy.y * 0.11) - 0.5) * (1.0 - foot / 8.0) : 0.0;
     vec3 Wc = DEEP * mot;
     float bedK = 0.0;
@@ -646,8 +646,8 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
     if (h > 0.0 && L.z > 0.0) {
       float vh = sqrt(v.x * v.x + v.y * v.y), toward = (v.x * L.x + v.y * L.y) / ((vh > 0.0 ? vh : 1.0) * uS[SH_L].w);
       if (toward > 0.0) {
-        float k2 = toward * toward, crest = min(1.0, h / uS[SH_FLG].z) * k2 * k2 * 0.55 * lit * min(1.0, L.z * 4.0) * S_CREST_T;
-        c += vec3(14.0, 125.0, 105.0) * crest;
+        float k2 = toward * toward, crest = min(1.0, h / uS[SH_FLG].z) * k2 * k2 * 0.55 * lit * min(1.0, L.z * 4.0) * exp(-uO[OH_LIQB].g * 1.5);
+        c += uO[OH_LIQC].rgb * crest;
       }
     }
     // foam
@@ -655,7 +655,7 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
     float foam = foamG(xy, foot, foot0, wfo, shoreF, surfV);
     if (foam > 0.0) {
       float sk0 = lamG * 2.5 + 0.3, skyK = uS[SH_SKY].w * cl01(sk0), amb = 0.45 + 0.55 * direct;
-      float sunF = lsSunSoft(lamG) * lit, fl2 = S_FOAMA * 255.0 * ((0.3 * amb + 0.03) + sunF) + 0.12 * skyK * uS[SH_SKY].z * amb;
+      float sunF = lsSunSoft(lamG) * lit, fl2 = uO[OH_LIQC].w * 255.0 * ((0.3 * amb + 0.03) + sunF) + 0.12 * skyK * uS[SH_SKY].z * amb;
       c += (vec3(fl2 * 0.98, fl2, fl2 * 1.01) - c) * foam;
     }
     // the clouds' sheet between the eye and the water, seen from above it

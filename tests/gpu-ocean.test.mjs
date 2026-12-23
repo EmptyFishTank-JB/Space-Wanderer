@@ -26,6 +26,7 @@ import { setGpuGiantForTest } from '../src/flight/gpu-giant-draw.js';
 import { FRES, GK, SUN_LOW, roughTable, RL_M, RL_S, DETAIL, DETAIL_N, DEEP, CLOUD_H, depthMapOf, cloudsOf, stormGrid } from '../src/flight/sea-draw.js';
 import { seaMaskOf, BELTS, WATER } from '../src/flight/sea.js';
 import { BLACKWATER } from '../src/flight/coast.js';
+import { LIQUIDS } from '../src/flight/liquid.js';
 import { bodyTexture, TEX_W, TEX_H } from '../src/render/celestial.js';
 import { v3 } from '../src/flight/world3d.js';
 import { ortho } from '../src/flight/craft.js';
@@ -149,9 +150,11 @@ test('the constants the shader shares with sea-draw.js, sea.js, coast.js and gpu
   has(`const int TAB_FRES = ${TAB.FRES};`); has(`const int TAB_SUN = ${TAB.SUN};`); has(`const int TAB_ROUGH = ${TAB.ROUGH};`); has(`const int TAB_BELTS = ${TAB.BELTS};`);
   has(`const int RL_M = ${RL_M};`); has(`const int RL_S = ${RL_S};`); has('const float RL_SMAX = 0.6;');
   has(`const float CLOUD_H = ${CLOUD_H}.0;`);
-  has(`const vec3 DEEP = vec3(${DEEP.map((x) => `${x}.0`).join(', ')});`);
-  has(`const float WATER_N = ${WATER.n};`); has(`const float FOAM_A = ${WATER.foamA};`);
-  has(`const vec3 KD = vec3(${WATER.Kd.join(', ')});`); has(`const vec2 COX = vec2(${WATER.coxMunk[0]}, ${WATER.coxMunk[1].toExponential().replace('e-', 'e-')});`.replace('0.005120000000000001', '5.12e-3'));
+  has('#define DEEP (uO[OH_LIQA].rgb)'); // (the liquid's numbers come in the block now: liquid.js, whose water is DEEP, WATER.n, Kd and foamA: tests/liquid.test.mjs)
+  assert.deepEqual(LIQUIDS.water.deep, DEEP);
+  has('#define WATER_N (uO[OH_LIQA].w)'); has('#define FOAM_A (uO[OH_LIQC].w)'); // (as above)
+  assert.equal(LIQUIDS.water.n, WATER.n); assert.equal(LIQUIDS.water.foamA, WATER.foamA); assert.deepEqual(LIQUIDS.water.Kd, WATER.Kd);
+  has('#define KD (uO[OH_LIQB].rgb)'); has(`const vec2 COX = vec2(${WATER.coxMunk[0]}, ${WATER.coxMunk[1].toExponential().replace('e-', 'e-')});`.replace('0.005120000000000001', '5.12e-3'));
   has(`const float DETAIL_K = ${DETAIL_N / TEX_W};`);
   // the private numbers, as written in sea-draw.js (read from its source: the left) and in the shader (the right)
   const src = readFileSync(new URL('../src/flight/sea-draw.js', import.meta.url), 'utf8');
