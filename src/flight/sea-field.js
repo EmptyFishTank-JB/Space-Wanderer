@@ -260,7 +260,7 @@ export class SeaField {
       const m = m0 + i, n = n0 + j, k = m * 1048576 + n;
       let b = C.get(k);
       if (b === undefined) {
-        b = bedAt(body, toBodyDir(A, m * D, n * D, d));
+        b = bedAt(body, toBodyDir(A, m * D, n * D, d), true); // (the processor's picture: the map's own shore distance, as before)
         C.set(k, b);
         if (C.size > 8000) C.delete(C.keys().next().value);
       }

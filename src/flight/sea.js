@@ -511,7 +511,7 @@ export const shoreAtM = (body, nB) => (coastNear(body, nB) ? blendShore(shoreNea
  * on Earth and the generated living worlds, a generated water world's open ocean. Positive where the ground stands
  * out of the water (only the coast's islets: dry land elsewhere is the relief's).
  */
-export function bedAt(body, nB) {
+export function bedAt(body, nB, coarse = false) {
   if (hasCoast(body)) {
     const F = coastFrame(body), w = nB[0] * F.n0[0] + nB[1] * F.n0[1] + nB[2] * F.n0[2];
     if (w > 0.9999) {
@@ -521,7 +521,8 @@ export function bedAt(body, nB) {
     return -damianDepthM(body, nB);
   }
   if (body.type === 'water_world') return -4000;
-  return -Math.min(liquidOf(body).maxDepth, deanDepth(shoreAtM(body, nB))); // (a lake's profile stops at its liquid's deepest)
+  // (coarse: the processor's picture, sea-field.js, keeps the map's own distance as it always drew it; what is felt and the card's picture take the drawn coast's)
+  return -Math.min(liquidOf(body).maxDepth, deanDepth(coarse ? shoreDistM(body, nB) : shoreAtM(body, nB)));
 }
 
 // ───────── the coast's waves ─────────

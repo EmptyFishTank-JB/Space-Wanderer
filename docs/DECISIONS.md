@@ -375,7 +375,7 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **A water world's ball is dropped where the card's sea takes the frame** (the O0 storm readback).
 - **WATER LANDING is per ship and off by default** (owner, 2026-12-21: hover by default). Float ratings are the spec's proposed starting values; a ship's mass follows from its rating in water, so another liquid changes how it floats (in methane at 450 kg/m3 every ship sinks).
 - **The Beetle cannot float** (wade limit 1.2 m).
-- **Shore depth comes from the drawn and felt coast** (`shore.js`), the coarse map only past 1.5 km.
+- **Shore depth comes from the drawn and felt coast** (`shore.js`), the coarse map only past 1.5 km (the processor's picture keeps the coarse map).
 - **Whitecaps are held at their 28 m/s cover** (0.33): Blackwater unchanged.
 - **Race water rides the flight's sea** (128 and 48 of each grid's biggest waves with the sway undone: 8 cm rms off, from 13).
 
