@@ -74,6 +74,8 @@ Next wave:
     - **Subtitles:** a hologram band, readable from the default view.
   - **When:** after the one HUD pixel grid (which structures the elements so they can render onto 3D panels) and the per-ship presentation work. Prototype it first as a HUD style (HOLOGRAPHIC) for comparison.
 
+- [ ] **Gas giant stages 2–5** *(built on the card, untested in play, 2026-12-23: light inside, approach relief, one cloud field from orbit in, wisps; `docs/gpu-giants/stages2-5/`)*. Left: measure on the owner's card at 1X HIGH; the hull's light in the cloud still takes the eye's settings, not the map's; `c.air.depth` waits for the Redline Burn.
+
 - **Redline Burn** (owner, 2026-12-22): pushing the main drive past its limit to escape a gravity well or a gas giant's depths.
   - **Who has it:** only ships with a suitable drive. Strength and duration vary by ship; a heavy survey ship gets a weaker, shorter burn than a light hull.
   - **Cost:** fuel use jumps sharply (about 8–15× while it runs) and heat climbs fast. Past a threshold, systems take damage (thrusters, power plant, drive coils), with the risk growing the longer it's held. Gas giant depths add pressure stress on the hull and seals. A cooldown follows.

@@ -24,7 +24,7 @@ import { planHole } from './gpu-hole.js';
 import { planGiant } from './gpu-giant.js';
 import { gpuGiant } from './gpu-giant-draw.js';
 import { gpuAir } from './gpu-air-draw.js';
-import { canMarchAir, boltSegments, packAirLight } from './gpu-air.js';
+import { canMarchAir, boltSegments, packAirLight, packWisps } from './gpu-air.js';
 import { planRing } from './gpu-rings.js';
 import { GiantAir } from './haze.js';
 import { gpuRings } from './gpu-rings-draw.js';
@@ -460,10 +460,13 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.airCard = null; this.airProbes = null; this.stats.gpuAir = null;
     const GA = this.airCardOk(b, this.o);
     if (!GA) { this.cpuSync('giant air'); return super.airMarch(A, Fm, b); }
+    let Fc = Fm;
     try {
       const t0 = performance.now();
-      A.prepare(Fm);
-      GA.march(A, Fm, { w: Fm.w, h: Fm.h, focal: Fm.focal, cx: Fm.w / 2, cy: Fm.h / 2, cam: { f: Fm.f, r: Fm.r, u: Fm.u } }, Fm.fade || 0);
+      // (the card's own settings, its stages 2 to 5 (gpu-air-glsl.js): rays finer than the processor's, 3 px at 1x (107 x 60), the grid of settings about as many points; the processor's Fm is left as it was, for the way back)
+      if (!(this.o.post && this.o.post.giantAir2 === false)) Fc = { ...Fm, fx2: true, step: Math.max(2, Math.round(Fm.step * 0.75)), G: 6 };
+      A.prepare(Fc);
+      GA.march(A, Fc, { w: Fc.w, h: Fc.h, focal: Fc.focal, cx: Fc.w / 2, cy: Fc.h / 2, cam: { f: Fc.f, r: Fc.r, u: Fc.u } }, Fc.fade || 0);
       GA.ok();
       this.stats.gpuAir = { ...GA.last, ms: +(performance.now() - t0).toFixed(2) }; // (the processor's side of it and the card's calls: the card's own time is in the frame's)
     } catch (e) {
@@ -471,7 +474,7 @@ export class GraphicsRenderer extends SpaceRenderer {
       this.cpuSync('giant air');
       return super.airMarch(A, Fm, b);
     }
-    this.airCard = { GA, Fm, A };
+    this.airCard = { GA, Fm: Fc, own: Fm, A };
     A.hides = () => false; // (the rings alone, drawn over everything the air is laid on after: the card's ring pass shades them whatever the air, the air fogs them by their depth)
     A.through = (x, y, s) => this.airProbe(x, y, s)[3];
     A.fog = (x, y, s, out) => { const q = this.airProbe(x, y, s); out[0] = q[0]; out[1] = q[1]; out[2] = q[2]; out[3] = q[4]; return out; };
@@ -515,7 +518,7 @@ export class GraphicsRenderer extends SpaceRenderer {
       this.mergeLayers();
       this.airCard = null;
       delete F.A.through; delete F.A.fog; delete F.A.hides;
-      F.A.march(C.Fm);
+      F.A.march(C.own);
       return super.airLay(o, F);
     }
   }
@@ -546,7 +549,25 @@ export class GraphicsRenderer extends SpaceRenderer {
       glows.length = 0;
     }
     this.flushLayers();
+    this.airWisps(o, F);
     this.drawBolts(o.t || 0, F.A);
+  }
+  /** Stage 5: the wisps of the air round the eye, carried on its wind and streaked by your way through it (gpu-air.js packWisps), a draw over the frame. */
+  airWisps(o, F) {
+    const C = this.airCard, A = C && C.A, E = A && A.eye;
+    this.stats.wisps = 0;
+    if (!C || !E || !C.Fm.fx2 || !C.GA.wisps) return;
+    const { cam } = o, T0 = F.T0, T1 = F.T1, T2 = F.T2, body = (v) => [v3.dot(v, T0), v3.dot(v, T1), v3.dot(v, T2)];
+    const V = o.vel ? v3.mul(o.frameToWorld ? o.frameToWorld(o.vel) : o.vel, 1000) : [0, 0, 0], carry = Math.exp(-(((E.alt - 5) / 40) ** 2));
+    const W = packWisps({ eye: body(F.O).map((x) => x * 1000), wind: E.wind.map((x) => x * 1000 * carry), vel: body(V), t: o.t || 0, basis: { f: body(cam.f), r: body(cam.r), u: body(cam.u) }, sig: E.sig, alt: E.alt, B: A.S.B, storm: E.storm }, this.wispData);
+    this.wispData = W.data;
+    if (!W.n) return;
+    // (lit as the air round the eye is: its own color, the brighter the more light there is)
+    const max = Math.max(1, ...E.light), lum = Math.min(1.25, (E.light[0] + E.light[1] + E.light[2]) / 420 + 0.06), tint = E.light.map((x) => Math.min(1, (0.55 * (x / max) + 0.45) * lum));
+    try {
+      const R = this.R;
+      if (C.GA.wisps(this.forCard(), W, { focal: R.focal, cx: R.w / 2, cy: R.h / 2 }, tint)) { this.stats.wisps = W.n; this.leftovers.wisps = (this.leftovers.wisps || 0) + W.n; }
+    } catch (e) { C.GA.failed(e); this.gpuProblem(e); }
   }
   /** The lightning: its segments as quads over the frame on the card, dimmed by the cloud between you and each (the march's own steps); the processor's, the frame brought back, where the air is. */
   drawBolts(t, A = null) {

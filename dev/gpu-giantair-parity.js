@@ -102,7 +102,7 @@ export async function installGiantAirParity() {
     const k = `${c.name}:${how}`, r = rendererOf(k), cv = canvasAt(s, k), ctx = cv.getContext('2d', { willReadFrequently: true });
     const dev = gpuDevice(), tp = how !== 'cpu' && dev ? tap(dev.gl) : null;
     if (tp) for (const x of Object.keys(tp.counts)) tp.counts[x] = 0;
-    const post = { ...POST, ...c.post, gpu: how !== 'cpu', frame: how !== 'cpu', leftovers: how === 'after' || how === 'pre', air: how === 'after' || how === 'pre', airLight: how === 'after' };
+    const post = { ...POST, ...c.post, gpu: how !== 'cpu', frame: how !== 'cpu', leftovers: how === 'after' || how === 'pre', air: how === 'after' || how === 'pre', airLight: how === 'after', giantAir2: false }; // (giantAir2 off: parity is against the ported march; stages 2 to 5 are card-only and are pictured by tools/giant-stages-shots.mjs)
     const t = c.t + i / 30;
     scaleNow = s;
     if (c.bolt && !noBolt) strike(r, t, c.bolt, c.near); else r.bolts = [];

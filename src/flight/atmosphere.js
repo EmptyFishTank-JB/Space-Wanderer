@@ -215,3 +215,18 @@ export function airDrag(velocity, air, density, ballistic, dt) {
 
 /** How hard the air presses on a hull rated for `ratedBar`: 0 within it, then the share past it (1: twice its rating). */
 export const overPressure = (pressurePa, ratedBar) => Math.max(0, pressurePa / (ratedBar * PA_PER_BAR) - 1);
+
+/**
+ * How deep a craft is and how much danger the depth is, for what will use it (the Redline Burn idea, docs/TODO.md: climbing out of a giant's depths; no gameplay yet):
+ * { bar (pressure), depth (0..1, on a log scale from 0.1 bar at the cloud tops' haze to 1,000 bar), light (0..1: the share of daylight's way down left, 0 by DARK_KM),
+ * danger (0..1: 0 up to three quarters of the hull's rated pressure, 1 at twice it) }. Pure. craft.js puts it on c.air.depth.
+ */
+export function giantDepth(pressurePa, altKm, ratedBar) {
+  const bar = pressurePa / PA_PER_BAR;
+  return {
+    bar,
+    depth: clamp((Math.log10(Math.max(1e-6, bar)) + 1) / 4, 0, 1),
+    light: clamp(1 + Math.min(0, altKm) / DARK_KM, 0, 1),
+    danger: clamp((bar / Math.max(0.1, ratedBar) - 0.75) / 1.25, 0, 1),
+  };
+}

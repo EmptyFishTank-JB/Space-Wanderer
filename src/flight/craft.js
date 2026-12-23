@@ -25,7 +25,7 @@ export const SITE_END_KM = 5;
 export const SITE_RANGE_KM = 2500;
 /** The site glide's speed (km/s) this far (km) out: 100 m/s at its end, brisker the farther out (1.4 km/s at its start). */
 export const siteGlideSpeed = (d) => 0.1 + Math.max(0, d - SITE_END_KM) / 20;
-import { airAt, airDrag, overPressure, PA_PER_BAR, DEEP_KM } from './atmosphere.js';
+import { airAt, airDrag, overPressure, giantDepth, PA_PER_BAR, DEEP_KM } from './atmosphere.js';
 import { aerostatsOf, aerostatNear, kindOf } from './aerostat.js';
 import { deckAt, padRoom, oceanSolidAt, localOf, SOLID_REACH } from './oceanstation.js';
 import { surfaceAt } from './sea.js';
@@ -1007,7 +1007,7 @@ function airStep(scene, c, dt, body) {
   if (a.altKm < -DEEP_KM + 5) {
     c.p = v3.mul(n, body.R - DEEP_KM + 5); c.v = v3.add(c.v, v3.mul(n, Math.max(0, -v3.dot(c.v, n)))); }
   const skim = bar < 0.05 ? 0 : Math.min(1, (bar - 0.05) / 0.95);
-  c.air = { body: body.id, bar, rated, tempK: a.temperatureK, alt: a.altKm, wind: a.wind, windMS: v3.len(a.wind) * 1000, q: d.qPa, clouds: a.clouds, storm: a.storm, skim, over };
+  c.air = { body: body.id, bar, rated, tempK: a.temperatureK, alt: a.altKm, wind: a.wind, windMS: v3.len(a.wind) * 1000, q: d.qPa, clouds: a.clouds, storm: a.storm, skim, over, depth: giantDepth(a.pressurePa, a.altKm, rated) }; // (depth: how deep and how dangerous, atmosphere.js)
 }
 /** Near a world's ground: the terrain under you, a landing if gear down and gentle, a scrape if not; in a giant's air, its weather (airStep). */
 function groundContact(scene, c, input, dt) {

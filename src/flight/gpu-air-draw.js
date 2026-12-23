@@ -8,11 +8,13 @@
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
 import { UPLOAD_UNIT } from '../render/gpu/frame.js';
 import { build, VS } from '../render/gpu/compose-gl.js';
-import { MARCH_FS, OVER_FS, BOLT_VS, BOLT_FS } from './gpu-air-glsl.js';
-import { FRAME_FLOATS, NLAYER, NOISE_W, NOISE_H, packFrame, packProps, packTables, noiseBytes } from './gpu-air.js';
+import { CloudMap, MU } from './gpu-cloudmap-draw.js';
+import { halfKm, texelKm } from './gpu-cloudmap.js';
+import { MARCH_FS, OVER_FS, BOLT_VS, BOLT_FS, WISP_VS, WISP_FS } from './gpu-air-glsl.js';
+import { FRAME_FLOATS, NLAYER, NOISE_W, NOISE_H, MAX_FLASH, packFrame, packProps, packTables, noiseBytes, flashSources, MAX_WISPS } from './gpu-air.js';
 
 /** The units the air's shaders read from: the frame's color and depth (as the post passes have them), then its own tables, state and records. */
-export const AU = { base: 0, baseZ: 1, nt: 16, tab: 17, colD: 18, props: 19, stA: 20, stB: 21, stC: 22, recA: 23, recB: 24, recC: 25, endA: 26, endB: 27, endC: 28, seg: 29 };
+export const AU = { base: 0, baseZ: 1, nt: 16, tab: 17, colD: 18, props: 19, stA: 20, stB: 21, stC: 22, recA: 23, recB: 24, recC: 25, endA: 26, endB: 27, endC: 28, seg: 29, map: MU.map };
 export const MAX_SEG = 4096;
 
 export class GpuAir {
@@ -29,16 +31,19 @@ export class GpuAir {
       for (const [n, u] of Object.entries(units)) { const l = gl.getUniformLocation(p, n); if (l) gl.uniform1i(l, u); }
       return { p, loc: {} };
     };
-    const common = { uNT: AU.nt, uTab: AU.tab, uColD: AU.colD, uProps: AU.props, uStA: AU.stA, uStB: AU.stB, uStC: AU.stC, uRecA: AU.recA, uRecB: AU.recB, uRecC: AU.recC, uEndA: AU.endA, uEndB: AU.endB, uEndC: AU.endC, uBase: AU.base, uBaseZ: AU.baseZ, uSeg: AU.seg };
+    const common = { uNT: AU.nt, uTab: AU.tab, uColD: AU.colD, uProps: AU.props, uStA: AU.stA, uStB: AU.stB, uStC: AU.stC, uRecA: AU.recA, uRecB: AU.recB, uRecC: AU.recC, uEndA: AU.endA, uEndB: AU.endB, uEndC: AU.endC, uBase: AU.base, uBaseZ: AU.baseZ, uSeg: AU.seg, uMap: AU.map };
     this.march_ = prog(VS, MARCH_FS, 'air march', common);
     this.over_ = prog(VS, OVER_FS, 'air over', common);
     this.bolt_ = prog(BOLT_VS, BOLT_FS, 'air bolts', common);
+    this.wisp_ = null; this.wispBroke = false; this.wseg = null;
     this.vao = gl.createVertexArray();
     this.nt = this.tex2(AU.nt, gl.R8, NOISE_W, NOISE_H);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NOISE_W, NOISE_H, gl.RED, gl.UNSIGNED_BYTE, noiseBytes());
     this.tab = null; this.colD = null; this.props = null; this.seg = null; this.tabFor = null; this.rays = null;
     this.block = new Float32Array(FRAME_FLOATS);
+    this.flashes = new Float32Array(MAX_FLASH * 8);
     this.last = null; this.fails = 0; this.error = null;
+    this.map = null; this.mapBroke = false;
   }
   loc(P, n) { return n in P.loc ? P.loc[n] : (P.loc[n] = this.gl.getUniformLocation(P.p, n)); }
   /** A 2D texture (nearest, clamped) on a unit, bound there. */
@@ -116,9 +121,23 @@ export class GpuAir {
     this.table('colD', AU.colD, gl.R32F, TP.dn, 21, gl.RED, TP.colD);
     this.table('props', AU.props, gl.RGBA32F, PP.w, PP.h, gl.RGBA, PP.data);
     const R = this.targets(nbx, nby), P = this.march_;
+    // (the giant's own field mapped under the eye, a strip a frame: stage 4. A card that can't make it keeps the march without: the decks from the grid and the noise)
+    const M = Fm.fx2 && Fm.flow ? this.cloudMap() : null;
+    if (M) M.update(Fm.OB, Fm.flow, Fm.R, Fm.W, Fm.key);
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
     gl.useProgram(P.p);
     this.bindFrame(P, A, Fm, view, fade);
+    // (card only: the lightning inside the cloud round you, as the frame has it)
+    const FL = Fm.fx2 ? flashSources(Fm, Fm.bolts ? Fm.bolts() : null, view, A.eye ? A.eye.storm : 0, this.flashes) : { data: this.flashes.fill(0), n: 0 };
+    gl.uniform4fv(this.loc(P, 'uFl'), FL.data);
+    gl.uniform1i(this.loc(P, 'uFlN'), FL.n);
+    gl.uniform1f(this.loc(P, 'uMapOn'), M ? 1 : 0);
+    gl.activeTexture(gl.TEXTURE0 + AU.map); gl.bindTexture(gl.TEXTURE_2D_ARRAY, M ? M.array : null);
+    if (M) {
+      const U = M.uniforms(halfKm(Fm.R), [0, 1, 2].map((l) => texelKm(Fm.R, l)));
+      gl.uniform4fv(this.loc(P, 'uMA'), U.A); gl.uniform4fv(this.loc(P, 'uME'), U.E); gl.uniform4fv(this.loc(P, 'uMN'), U.N);
+    }
+    this.flashN = FL.n;
     gl.bindVertexArray(this.vao);
     for (const [k, u] of [['nt', AU.nt], ['tab', AU.tab], ['colD', AU.colD], ['props', AU.props]]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, k === 'nt' ? this.nt : this[k].t); }
     [AU.recA, AU.recB, AU.recC].forEach((u, k) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D_ARRAY, R.rec[k]); });
@@ -146,6 +165,12 @@ export class GpuAir {
     this.last = { nbx, nby, layers: NLAYER, rays: nbx * nby, gx: A.grid.gx, gy: A.grid.gy };
     this.view = { A, Fm, view, fade };
     return true;
+  }
+  /** The cloud map (made the first time it is wanted), or null where it will not build here. */
+  cloudMap() {
+    if (this.map || this.mapBroke) return this.map;
+    try { this.map = new CloudMap(this.dev); } catch (e) { this.mapBroke = true; console.warn('The giant cloud map would not build here: the air is marched without it.', e); }
+    return this.map;
   }
   /** The march's results on the units a pass reads them from. */
   bindRecords() {
@@ -192,6 +217,46 @@ export class GpuAir {
     gl.uniform4f(this.loc(P, 'uV'), F.w, F.h, lw, 3.5 * lw);
     this.bindRecords();
     gl.activeTexture(gl.TEXTURE0 + AU.seg); gl.bindTexture(gl.TEXTURE_2D, this.seg);
+    gl.bindVertexArray(this.vao);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
+    gl.disable(gl.BLEND);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    F.commit();
+    return true;
+  }
+  /**
+   * The wisps round the eye (gpu-air.js packWisps: { data, n }), blended over the frame's color, each hidden behind anything drawn nearer. view { focal, cx, cy }, tint the
+   * light on them (0..1 rgb). A card that will not build their shaders goes without them.
+   */
+  wisps(F, W, view, tint) {
+    const gl = this.gl;
+    if (!W.n || this.wispBroke) return false;
+    if (!this.wisp_) {
+      try {
+        const p = build(gl, WISP_VS, WISP_FS, this.dev.zMode, 'air wisps');
+        gl.useProgram(p);
+        gl.uniform1i(gl.getUniformLocation(p, 'uSeg'), AU.seg);
+        gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), AU.baseZ);
+        this.wisp_ = { p, loc: {} };
+      } catch (e) { this.wispBroke = true; console.warn('The wisps\' shaders would not build here.', e); return false; }
+    }
+    const P = this.wisp_, n = Math.min(W.n, MAX_WISPS);
+    if (!this.wseg) this.wseg = this.tex2(AU.seg, gl.RGBA32F, MAX_WISPS, 2);
+    gl.activeTexture(gl.TEXTURE0 + AU.seg);
+    gl.bindTexture(gl.TEXTURE_2D, this.wseg);
+    const rows = new Float32Array(MAX_WISPS * 8);
+    for (let i = 0; i < n; i++) { rows.set(W.data.subarray(i * 8, i * 8 + 4), i * 4); rows.set(W.data.subarray(i * 8 + 4, i * 8 + 8), (MAX_WISPS + i) * 4); }
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MAX_WISPS, 2, gl.RGBA, gl.FLOAT, rows);
+    F.begin([0, 0, F.w - 1, F.h - 1], { c: AU.base, z: AU.baseZ }, null, false);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    gl.useProgram(P.p);
+    gl.uniform4f(this.loc(P, 'uV'), F.w, F.h, view.focal, 0);
+    gl.uniform4f(this.loc(P, 'uC'), view.cx, view.cy, 0, 0);
+    gl.uniform3f(this.loc(P, 'uTint'), tint[0], tint[1], tint[2]);
+    gl.activeTexture(gl.TEXTURE0 + AU.seg); gl.bindTexture(gl.TEXTURE_2D, this.wseg);
     gl.bindVertexArray(this.vao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
     gl.disable(gl.BLEND);
