@@ -24,6 +24,20 @@ The work order (from `claude_review/Space-Wanderer_Claude_Reply_to_Grok_Bot_and_
 
 Also in progress, outside the numbered order: **[x] Done 2026-12-22: the Beetle leave-behind** (park it in-system, a confirmation when jumping out loses it, a replacement for 6,500 cr at stations and settlements). Open: pictures of it parked, seen from orbit; a golden-run step that leaves it, lifts off and comes back; a lost Beetle's samples are lost with it.
 
+**Wave 2026-12-23 (owner: "work on improving the game", usage doubled until early January).** Running in parallel, one agent an area:
+- Continuum jump with the real stars: state contract, then the live jump (Opus).
+- Gas giants stages 2-5.
+- Terrain stage 2: shadows, haze, orbit view, gully shading.
+- Clouds: Earth's cloud bases, flat-topped stratus, drift, inside-cloud murk and wisps, ships fading into cloud, valley fog, bigger cumulus.
+- Oceans: storm readback, wind FFT on the card, index buffer, buoyancy and floating, the Beetle at the shore, splash, shores, per-liquid record.
+- GPU-everything: the readPixels:2 fallback, the helm bridge on the card, the sky pass, an audit with a pass/fail check.
+
+Next wave:
+- the `pilot.js` split and the float frame (engine);
+- terrain stage 3 (desert: mesas, dunes);
+- Kelvaris W2-W5;
+- a real-card pass on the owner's RTX once it is back online.
+
 ## Ideas planned (owner)
 
 - **Death and respawn: clones and insured ships** (owner, 2026-12-22).
