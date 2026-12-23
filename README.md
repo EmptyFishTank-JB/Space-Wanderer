@@ -424,7 +424,8 @@ Your flight is the game. Opening the page takes you aboard as you left it:
   the traffic exactly where they were (the world's clock stops while you're
   away, and while the game is paused)
 - the ship, where it was and what it was doing: docked, landed, in
-  gravity drive, mid-jump, with its fuel and hull
+  gravity drive, with its fuel and hull (a save during a jump is the state
+  from before it, at the point you went in: Continuum, `docs/continuum/`)
 - the skiff, the rover or you in your suit, if they were out, and you at the
   helm or the wheel if you were there
 - the ships about you, the canisters drifting, your target and the comms
@@ -1579,6 +1580,12 @@ comets, each its real size:
   the truss with cargo, tanks and the radiator wings; the reactor; the drive array canted 45.3°. Pictures: `docs/charon/`.
 - Sol's frame is its ecliptic (`sys.frame`, from the IAU's galactic rotation and the obliquity, 23.4392911°): a jump's
   direction and where you come out of the tunnel are turned into it, so the stars lie where they do in the real sky.
+- **Continuum's jump** (`src/flight/continuum.js`, `gpu-jump*.js`, `docs/continuum/README.md`): no loading screen. On the
+  graphics card the jump is a live trip from the cockpit or the chase view: the system left fades out, the real stars
+  stream past and move by their true distances from where they sit seen from Sol (or wherever you left) to where they
+  sit seen from the destination, the star ahead brightens in its real color, and the new system fades in at its real
+  place. The destination is made ready during the trip a slice a frame, switched to in one step at the end; J aborts
+  before the midpoint. The processor's renderer keeps the old tunnel.
 - The flight's view is right-handed (right is forward × up), as the system map's 3D views always were, so the real
   things read as they are and not as in a mirror: Earth's continents, Orion with Betelgeuse to the upper left of
   Rigel, the planets turning and going round the way they do. The controls turn the ship as they always did.

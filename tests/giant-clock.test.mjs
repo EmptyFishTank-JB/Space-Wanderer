@@ -66,7 +66,7 @@ test('the flight keeps the clock: each step gains its lead by the height over th
   // it to the scene; a jump's new scene is given it, and nothing sets it back)
   assert.match(src, /interdict: null, loot: \[\], wlead: 0 \};\n\s*scene\.wlead = 0;/);
   assert.match(src, /session\.wlead = c \? leadAfter\(session\.wlead, dt, giantHeight\(sc, W\(c\)\.p\)\) : session\.wlead \|\| 0; sc\.wlead = session\.wlead;/);
-  const arrive = src.slice(src.indexOf('function arrive(dest)'), src.indexOf('function arrive(dest)') + 2400);
+  const cont = readFileSync(new URL('../src/flight/continuum.js', import.meta.url), 'utf8'), arrive = cont.slice(cont.indexOf('export function commitArrival('), cont.indexOf('export function commitArrival(') + 2400); // (Continuum: the jump's switch moved from pilot.js arrive() to continuum.js commitArrival)
   assert.match(arrive, /scene\.wlead = session\.wlead \|\| 0;/);
   assert.ok(!/wlead\s*=\s*0/.test(arrive) && !/wlead:/.test(arrive), 'the jump does not set it back');
   assert.equal(src.match(/session\.wlead\s*=/g).length, 1, 'only the step changes it');

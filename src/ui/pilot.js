@@ -167,6 +167,8 @@ import { portHere } from '../space/ports.js';
 import { roomPoint } from '../walk/world.js';
 import { alienOf, describe as describePerson, lookOf as lookOfPerson } from '../aliens/alien.js';
 import { packSession, unpackSession, loadFlight, saveFlight } from '../flight/savegame.js';
+import { beginJump, jumpTick, planArrival, commitArrival, abortJump, abortWhy, jumpSave, fuelForSave, jumpView, arrivalTick, stageNow, arrivalPlacement, toGalaxy, KM_PER_LY, CONTINUUM } from '../flight/continuum.js'; // (Continuum's jump: one live system, the destination made ready during the trip, an atomic switch, no saves mid-jump)
+import { jumpFieldJob, emptyField, tintOf } from '../flight/gpu-jump.js';
 import { toggleBookmark, isBookmarked, removeBookmark, bookmarkList, bookmarkedSystems, bookmarksIn } from '../flight/bookmarks.js';
 
 const IDLE = { pitch: 0, yaw: 0, roll: 0, up: 0, side: 0 };
@@ -252,7 +254,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   // (frozen: the page about to load again into a game just put in place, a new career's or an import's, so nothing of
   // this one is written back over it as it goes)
   let frozen = false;
-  const save = () => { if (frozen) return; if (session) { if (session.at) profile.lastAt = portHere(); profile.fuel = session.ship.fuel; profile.hull = session.ship.hull; if (session.ship.mags) (profile.outfit || (profile.outfit = {})).mags = { ...session.ship.mags }; } saveProfile(profile, storage); saveGame(); savedAt = now(); };
+  const save = () => { if (frozen) return; if (session) { if (session.at) profile.lastAt = portHere(); profile.fuel = fuelForSave(session); profile.hull = session.ship.hull; if (session.ship.mags) (profile.outfit || (profile.outfit = {})).mags = { ...session.ship.mags }; } saveProfile(profile, storage); saveGame(); savedAt = now(); };
   const comm = (who, text) => { if (session) { session.comms.push({ who, text, t: session.t, mt: session.scene && session.scene.mt }); if (session.comms.length > 80) session.comms.shift(); if (now() - beepAt > 0.6) { beepAt = now(); sound.play('beep'); } } };
   // (the feedback: its log line is the comms log's, without the beep; HINTS is the GAME screen's setting, on unless switched off)
   const feedback = createFeedback({ K: (id, f) => promptOf(id, f), log: (who, text) => { if (session) { session.comms.push({ who, text, t: session.t, mt: session.scene && session.scene.mt }); if (session.comms.length > 80) session.comms.shift(); } }, hints: () => controls.hints !== false });
@@ -556,8 +558,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   function saveGame() {
     if (!game || !session) return;
     const fl = mm ? pauseFrom : flying; // (under the main menu: what you were doing when it came up)
-    saveFlight(packSession(session, { flying: MINE.includes(fl) ? fl : null, walk: standing(), savedAt: Date.now(), site: session.siteCheckpoint || null }), storage);
+    saveFlight(jumpSave(session, { savedAt: Date.now() }) || packSession(session, saveExtra(fl)), storage); // (mid-jump: the pre-jump state, continuum.js)
     flightAt = now();
+  }
+  /** What a save keeps beside the flight: which craft you're in, where you stand aboard, when, a job's checkpoint. */
+  function saveExtra(fl = mm ? pauseFrom : flying) {
+    return { flying: MINE.includes(fl) ? fl : null, walk: standing(), savedAt: Date.now(), site: session.siteCheckpoint || null };
   }
   /** The flight back as it was saved: the system at that moment, your craft, where you stood. */
   function restore(o) {
@@ -2630,31 +2636,37 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     drawMapCursor(ctx, { x, y, k: C.k, s: C.s, hold }, session.t);
     ctx.restore();
   }
-  /** Out of the tunnel into the new system: near its star, in gravitational cruise, from the side you came. */
-  function arrive(dest) {
-    const oldPos = session.scene.sys.pos;
-    const scene = systemScene(session.seed, dest.id, data.space, session.scene.mt);
-    scene.t = session.t;
-    scene.wlead = session.wlead || 0; // (the weather clock goes on through a jump)
-    const sh = session.ship;
-    placeArrival(scene, sh, sysDir(scene.sys, v3.norm(v3.sub(oldPos, scene.sys.pos)))); // (from the galaxy's frame into the system's own: Sol's ecliptic)
-    sh.jumpTo = null; sh.flash = 0.7; sh.shake = 0.5;
+  /**
+   * Out of the tunnel into the new system: near its star, in gravitational cruise, from the side you came. Continuum's switch
+   * (src/flight/continuum.js): the plan made from the destination staged during the trip, applied in one step (commitArrival:
+   * the ship, the scene, the sky, the system's state, the career's count, a Beetle left behind), then what the switch says. With
+   * no plan (the developer's direct jumps, a flight resumed into another system) the destination is staged whole now.
+   */
+  function arrive(dest, plan = null) {
+    const direct = !plan;
+    if (direct) {
+      if (!session.jump || session.jump.toSystemId !== dest.id) { session.jump = null; session.destination = null; startJump(null, dest.id); }
+      stageNow(session, { space: data.space });
+      plan = planArrival(session);
+    }
+    const r = commitArrival(session, profile, plan);
+    if (!r) return; // (a stale or repeated switch: nothing)
+    if (direct) session.arrival = null; // (no trip was shown: no fade in)
+    const scene = session.scene, destId = r.systemId;
     session.arrivedAt = now(); // (the new system streaks into view and settles: spaceView)
-    Object.assign(session, { scene, sky: skyFor(session.seed, scene.sys, data.space), systemId: dest.id, traffic: [], phases: {}, at: null, inside: false, target: scene.station ? 'station' : 'star', fighters: [], beams: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, policeAt: null });
-    profile.jumps = (profile.jumps || 0) + 1;
-    (profile.visited || (profile.visited = {}))[dest.id] = 1;
+    session.fieldJob = null; // (the trip's sky stays for the fade in: let go once it's over, step)
     // a Beetle still parked in the system you left stays there: lost for good, the rover bay empty (docs/DECISIONS.md)
-    if (session.rover) { const was = loseRover(session, profile); comm('Rover bay', `The Beetle was left behind on ${was}. The bay is empty: a new one is bought at a station or settlement.`); feedback.push({ kind: 'beetleLost' }); }
+    if (r.lostOn) { comm('Rover bay', `The Beetle was left behind on ${r.lostOn}. The bay is empty: a new one is bought at a station or settlement.`); feedback.push({ kind: 'beetleLost' }); }
     // plotted from this system's map at a port or a world: that's the target now
     const AT = session.arriveTarget;
-    if (AT && AT.sys === dest.id) {
+    if (AT && AT.sys === destId) {
       const id = AT.id, there = id === 'star' || scene.byId[id] || stationById(scene, id) || scene.bases.some((b) => b.id === id) || (String(id).startsWith('spire:') && aerostatById(scene, String(id).slice(6))); // (an aerostat too, picked in its world's view or its own)
       if (there) { session.target = id; comm('you', `Targeted: ${AT.name}`); }
       session.arriveTarget = null;
     }
     // on a route: the next hop is the jump now, or the route's done
     if (session.route) {
-      const i = session.route.stops.findIndex((x) => x.id === dest.id);
+      const i = session.route.stops.findIndex((x) => x.id === destId);
       if (i >= 0 && i < session.route.stops.length - 1) { routeNext(i + 1); comm('you', `Route: next ${session.route.stops[i + 1].name}, ${session.route.stops.length - 1 - i} jump${session.route.stops.length - 1 - i > 1 ? 's' : ''} to go`); }
       else if (i === session.route.stops.length - 1) { comm('you', `Route complete: ${session.route.name}`); session.route = null; }
     }
@@ -2664,13 +2676,60 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     save();
   }
   /** Out of the tunnel near a system's star, on the side `back` points to, in gravitational cruise and turned to fly in. */
-  function placeArrival(scene, sh, back) {
-    const R = scene.star.R;
-    const P = v3.add(v3.mul(back, R * 6 + 2e5), [0, 0, R * 0.4]);
-    sh.fr = { kind: 'star' }; sh.p = P;
-    const look = v3.norm(v3.add(v3.norm(v3.mul(P, -1)), v3.mul(v3.norm(v3.cross([0, 0, 1], P)), 0.45)));
-    const o = ortho(look, [0, 0, 1]); sh.f = o.f; sh.r = o.r; sh.u = o.u;
-    sh.mode = 'gravity'; sh.sc = 30; sh.throttle = 0.3; sh.v = [0, 0, 0]; sh.dock = null; sh.dockBase = null; sh.atBase = null; sh.dockSpire = null; sh.spireId = null; sh.atSpire = null; // (no clearance carried to another system)
+  function placeArrival(scene, sh, back) { Object.assign(sh, arrivalPlacement(scene, back)); }
+  /**
+   * The trip begins: the ship has just gone into the tunnel (or a save from before Continuum resumes in it). pre0: { fuel, mode } as
+   * they were before the charge ended (null: not known, an old save's trip). The pre-jump save is packed now (what a save writes until the
+   * switch), the destination's staging and the trip's sky (a job, a slice a frame) begun.
+   */
+  function startJump(pre0, toId = null) {
+    const sh = session.ship, jt = sh.jumpTo, id = toId || (jt && jt.id);
+    if (!id) return;
+    const to = getSystem(session.seed, id, data.space);
+    if (!to) return;
+    const fromMode = pre0 ? pre0.mode : 'gravity', preFuel = pre0 ? pre0.fuel : sh.fuel;
+    const pre = packSession(session, saveExtra());
+    pre.ship = { ...pre.ship, mode: fromMode === 'hyper' ? 'gravity' : fromMode, fuel: preFuel, hyperT: 0, jcharge: null, v: [0, 0, 0], flash: 0, shake: 0 };
+    const startOff = toGalaxy(session.scene.sys, W(sh).p).map((v) => v / KM_PER_LY);
+    beginJump(session, { toSystemId: id, from: session.scene.sys, to: { id, pos: to.pos, name: (jt && jt.name) || to.name, cls: (jt && jt.cls) || (to.star && to.star.cls) }, pre, fromMode, preFuel, fuelCost: Math.max(0, preFuel - sh.fuel), startOff, elapsed: !pre0 && sh.mode === 'hyper' ? sh.hyperT || 0 : 0 });
+    session.jumpField = null; session.jumpDust = 0; session.jumpSaid = null;
+    const W0 = session.preField && session.preField.to === id ? session.preField : null; // (begun during the charge: carried on, or done)
+    session.preField = null;
+    if (W0 && W0.field) { session.jumpField = W0.field; session.fieldJob = null; } else session.fieldJob = W0 ? W0.job : jumpFieldJob(session.seed, data.space, session.scene.sys, session.sky, to, null);
+  }
+  /** While the drive charges for a jump: the trip's sky (the system left's half of it) made a slice a frame, so it's there from the tunnel's first frame. */
+  function chargeWarm(id) {
+    let W0 = session.preField;
+    if (!W0 || W0.to !== id) { const to = getSystem(session.seed, id, data.space); if (!to) return; W0 = session.preField = { to: id, job: jumpFieldJob(session.seed, data.space, session.scene.sys, session.sky, to, null), field: null }; }
+    if (W0.field) return;
+    const t0 = performance.now();
+    while (performance.now() - t0 < 0.5) { const r = W0.job.next(); if (r.done) { W0.field = r.value; break; } }
+  }
+  /** A frame of the trip: the trip's sky (its job, a slice), then the destination's preparation (the rest of the budget), and what it says. Returns jumpTick's. */
+  function jumpStep(dt) {
+    const J = session.jump, d = session.destination, t0 = performance.now();
+    if (session.fieldJob) {
+      const fj = session.fieldJob;
+      while (performance.now() - t0 < 0.5) { const r = fj.next(); if (r.done) { session.jumpField = r.value; session.fieldJob = null; break; } }
+    }
+    if (!session.fieldJob && session.jumpField && !session.jumpField.full && d && d.sky) session.fieldJob = jumpFieldJob(session.seed, data.space, session.scene.sys, session.sky, d.sys, d.sky); // (the destination's sky made: the field again, whole)
+    const r = jumpTick(session, dt, { space: data.space, budgetMs: Math.max(0.5, CONTINUUM.budgetMs - (performance.now() - t0)) });
+    if (!r) return null;
+    if (session.jumpHold != null) { J.u = Math.min(J.u, session.jumpHold); J.elapsed = J.u * J.duration; r.arrive = r.arrive && J.u >= 1; } // (the screenshots: the trip held at a share of it)
+    session.jumpDust = (session.jumpDust || 0) + dt * (jumpView(session).rate / 0.1875) * 0.9;
+    if (J.phase === 'waiting' && session.jumpSaid !== 'waiting') { session.jumpSaid = 'waiting'; say(`Charting ${J.toName}: the tunnel holds`, 3); }
+    if (J.destinationStatus === 'failed' && session.jumpSaid !== 'failed') { session.jumpSaid = 'failed'; comm('Navigation', `The drive can't resolve ${J.toName} (${J.errorCode}). ${promptOf('ship.drive', 'J')} drops us back out.`); }
+    return r;
+  }
+  /** J in the tunnel: the trip aborted (continuum.js abortWhy says when it can be). */
+  function abortTrip() {
+    const why = abortWhy(session);
+    if (why) return say(why, 2);
+    abortJump(session);
+    session.fieldJob = null; // (the trip's sky stays for the fade back in)
+    comm('you', 'Jump aborted: dropped back out where we went in');
+    say('Jump aborted', 2.5);
+    save();
   }
   /** The docking computer hands the ship back, for the rest of this approach or departure. */
   function cancelAp(why) {
@@ -2691,7 +2750,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const jt = session.ship.jumpTo;
     if (jt && !jt.dir) { const st = neighbors(session.seed, sc.sys.pos, jumpRange() + 2, data.space).find((x) => x.id === jt.id); if (st) jt.dir = sysDir(sc.sys, jumpDir(sc.sys.pos, st.pos)); }
     advance(sc, session.mt0 + session.t);
-    { const c0 = (flying && session[flying]) || session.ship; if (c0) prepTick(sc, W(c0).p, dt, { targetId: session.target }); } // (worlds' ground and maps made ready in slices as they're approached: world-prep.js)
+    { const c0 = (flying && session[flying]) || session.ship; if (c0 && !session.jump) prepTick(sc, W(c0).p, dt, { targetId: session.target }); } // (worlds' ground and maps made ready in slices as they're approached: world-prep.js; in a jump the budget's the destination's)
+    arrivalTick(session, session.arrivalHold != null && session.arrival && session.arrival.t >= session.arrivalHold ? 0 : dt); // (Continuum: the new system's fade in after the switch; held for the screenshots)
+    if (!session.jump && !session.arrival && session.jumpField) { session.jumpField = null; session.fieldJob = null; }
     { const c0 = (flying && session[flying]) || session.ship; if (c0) syncTerrain(session, session.fcam ? session.fcam.p : W(c0).p); } // (a world your craft have left moves to the current ground, far from it; marks keep their ground clear: terrain-sync.js)
     if (!session.rover && !deployWhy(profile) && (survey() || shipType().roverAt) && (session.ship.mode === 'glide' || session.ship.mode === 'landed')) renderer.warmBeetle(2); // (the Beetle made ready in slices while the ship comes down and sits landed, so its deploy is not one long frame: beetle-warm.js)
     // the weather clock (giantflow.js): a giant's clouds run up to 1200 times faster than life seen from afar and at
@@ -2752,6 +2813,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       }
     }
     const wasAt = session.at, sh = session.ship;
+    const preJ = sh.jcharge != null ? { fuel: sh.fuel, mode: sh.mode } : null; // (the jump's charge may end this step: the ship's fuel and mode before it, for the pre-jump save)
+    if (sh.jcharge != null && sh.jumpTo && !session.jump) chargeWarm(sh.jumpTo.id); // (the trip's sky begun while the drive charges)
     // the docking computer: when it's on, it takes the ship in once a pad is given, and out on launch;
     // Y, or a firm push on the stick held a moment, hands the ship back for the rest of the way (sh.apOff)
     if (session.apWas && me === sh) {
@@ -2790,6 +2853,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       flyStep(sc, c, inp, dt);
       if (c === me && (inp.pitch || inp.yaw || inp.roll || inp.up || inp.side || inp.sc || inp.gear || inp.launch || keys.size)) feedback.poke(); // (any input: the idle hint goes)
     }
+    if (sh.mode === 'hyper' && !session.jump) startJump(preJ); // (into the tunnel: Continuum's trip begins)
     if (sh.event) feedback.craftEvent(sh, { deployable: !deployWhy(profile) && (survey() || !!shipType().roverAt) && !session.rover && !roverBlocked(), ceilMin: scCeiling(sc, W(sh).p).min, parked: session.rover && session.rover.fr && session.rover.fr.kind === 'spin' ? { body: (sc.byId[session.rover.fr.id] || {}).name, system: sc.sys.name } : null }); // (the banner for what the ship just did: src/flight/landing-feedback.js)
     if (sh.mode === 'docked') { sh.undock = false; sh.apOff = false; }
     ringStep(dt);
@@ -2805,7 +2869,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (sh.mode !== 'landed') comeAboard('The ship lifted off: you were hauled aboard');
     }
     pending.sc = false; pending.gear = false; pending.launch = false; pending.jump = false; pending.boost = false;
-    if (sh.mode === 'hyper' && sh.hyperT >= HYPER_S) return arrive(sh.jumpTo);
+    if (session.jump) { const r = jumpStep(dt); if (r && r.arrive && !session.fieldJob) return arrive(null, planArrival(session)); } // (the trip, then the switch once it's over and the destination's ready)
     if (sh.overheat) { sh.hull = Math.max(0, sh.hull - 0.02 * dt); if (sh.hull <= 0) hullFailure(); }
     // the city's walls (src/city/contact.js): a knock thuds, rubbing along one scrapes (the sounds' own work comes after this)
     if (sh.cityHit > 3) { sound.play('thud', { k: Math.min(1, sh.cityHit / 60) }); sh.cityHit = 0; }
@@ -4321,6 +4385,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   outside.unseen = (eye, R) => outside(null, eye, R, true);
   /** Where a station's concourse sits in it (m, station frame, from the concourse's own origin): its bay gallery's glass (x 68) just behind the hangar's back wall, half way up. */
   const CONCOURSE_AT = [STATION.hangar.x[0] - 69, -3, -40];
+  /** A scene with nothing in it, for the trip's middle (kept per live scene): the renderer draws the ship or cockpit and the card the trip's sky. */
+  function voidOf(sc) {
+    if (session.voidScene && session.voidScene.of === sc) return session.voidScene.s;
+    const s = { sys: sc.sys, seed: sc.seed, mt: sc.mt, t: sc.t, texSeed: sc.texSeed, bodies: [], byId: {}, station: null, stations: [], bases: [], star: null, wlead: sc.wlead, signals: [] };
+    session.voidScene = { of: sc, s };
+    return s;
+  }
   /** How long the system takes to streak away into a jump, and to streak back into view out of one (s). */
   const JUMP_IN = 1.3, JUMP_OUT = 1.6;
   /**
@@ -4330,6 +4401,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
    */
   function spaceView(ctx, opts) {
     const sh = session.ship, ease = (x) => x * x * (3 - 2 * x);
+    // Continuum's jump on the card (gpu-jump-draw.js): the system left fading out as the real stars stream past and move to where they
+    // sit seen from the destination, the new system fading in at the switch; no cut either end. The processor keeps the old tunnel below.
+    const jv = (session.jump || session.arrival) && renderer.jumpReady && renderer.jumpReady(opts) ? jumpView(session) : null;
+    if (jv) {
+      if (!session.jumpField && session.jump) session.jumpField = emptyField(session.seed, data.space, session.scene.sys, getSystem(session.seed, session.jump.toSystemId, data.space));
+      if (session.jumpSceneK != null) jv.sceneK = session.jumpSceneK; // (the screenshots' no-cut check: the raster's sky or the card's alone)
+      const o2 = { ...opts, glareK: jv.sceneK, jump: { jv, field: session.jumpField, tint: tintOf(data.space, jv.toCls), dust: session.jumpDust || 0 } };
+      if (jv.sceneK <= 0.002) Object.assign(o2, { scene: voidOf(session.scene), sky: null, models: (opts.models || []).filter((m) => m.id === 'ship'), orbits: false, rocks: [], spots: [], scShips: [], beams: [], rounds: [], booms: [], impacts: [], casters: null }); // (deep in the trip: no system drawn, only your ship or cockpit)
+      return renderer.render(ctx, o2);
+    }
     if (sh.mode === 'hyper') {
       const k = Math.min(1, (sh.hyperT || 0) / JUMP_IN);
       if (k >= 1) return drawHyperspace(ctx, { tunnelColor: tunnelColor() }, session.t);
@@ -4535,6 +4616,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (c.mode === 'normal' && !session.ap && !c.dock && !c.queue && !c.dockBase && ((st && v3.len(v3.sub(cw, st.c)) < 8) || c.fr.kind === 'station' || near)) o.prompts.push(`${K('B', 'ship.dock')} REQUEST DOCKING`);
       let lined = false;
       if (c.jcharge != null) o.prompts.push(`${K('J', 'ship.drive')} CANCEL THE JUMP`);
+      else if (session.jump && c === session.ship) { const J = session.jump; o.prompts.push(J.phase === 'waiting' ? `CHARTING ${String(J.toName).toUpperCase()}` : `TO ${String(J.toName).toUpperCase()}: ${Math.round(J.u * 100)}%`); if (!abortWhy(session)) o.prompts.push(`${K('J', 'ship.drive')} ABORT THE JUMP`); } // (Continuum's trip: where to, how far, and the abort while it can be)
       else if (c.jumpTo && (c.mode === 'normal' || c.mode === 'gravity')) {
         const jc = jumpCheck(sc, c), nm = c.jumpTo.name.toUpperCase();
         lined = !jc || (jc.off <= JUMP_ALIGN && !jc.block);
@@ -6533,12 +6615,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       case 'galaxy': panel = { kind: 'galaxy', sel: 0 }; return;
       case 'jump':
         if (!ship) return say('The skiff and the rover have no hyperspace drive', 2);
+        if (session.jump) return abortTrip(); // (in the tunnel: the trip aborted, while it still can be)
         if (session.skiff) return say('Recall the skiff before jumping', 3);
         if (c.jcharge == null && !jumpGate()) return; // (the Beetle parked on a world is left behind, if you say so: docs/DECISIONS.md)
         pending.jump = true; return;
       case 'sc': {
         // Elite's combination: hyperspace when you're lined up with a jump target (or to cancel its charge), else gravity drive
         const jc = ship && c.jumpTo ? jumpCheck(sc, c) : null;
+        if (ship && session.jump) return abortTrip(); // (in the tunnel: the same key aborts the trip)
         if (ship && (c.jcharge != null || (jc && jc.off <= JUMP_ALIGN && !jc.block && (c.mode === 'normal' || c.mode === 'gravity') && !session.skiff))) { if (c.jcharge == null && !jumpGate()) return; pending.jump = true; return; }
         pending.sc = true; return;
       }
@@ -6998,6 +7082,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     goSite: (m, from = 'concourse') => goSite(m, from), siteRun,
     /** For tests and the screenshots: the rover out (the lift sets it down), what is flown now and the view, the seat left and taken again. */
     dev: { landing: feedback, roverWalk, boardRover: (s) => boardRover(s), frameOn: () => gpuFrameOn(), stats: () => renderer.stats, /* (the last frame's numbers: tools/golden-run.mjs --inspect) */ beetleOn: () => beetleOn(), roverBt: () => { const c = session.rover; return c && c.btState; }, get flying() { return flying; }, set flying(v) { flying = v; }, setView: (k, v) => { session.views[k] = v; } },
+    /** For tests and the screenshots: Continuum's jump (docs/continuum/): go into the tunnel toward a system now, hold the trip at a share of it, its state. */
+    continuum: {
+      go: (id) => { const sh = session.ship, sc = session.scene, to = getSystem(session.seed, id, data.space); if (!to) return false; panel = null; session.inside = false; session.at = null; walk.setPlace('ship'); const dir = sysDir(sc.sys, jumpDir(sc.sys.pos, to.pos)); placeArrival(sc, sh, dir); for (let n = 0; n < 1e5 && !(session.preField && session.preField.to === id && session.preField.field); n++) chargeWarm(id); /* (no charge here: its warming done now) */ const o = ortho(dir, [0, 0, 1]); Object.assign(sh, { f: o.f, r: o.r, u: o.u, jumpTo: { id, name: to.name, d: Math.hypot(...to.pos.map((v, i) => v - sc.sys.pos[i])), fuel: 0, cls: to.star && to.star.cls, dir }, mode: 'hyper', hyperT: 0, v: [0, 0, 0] }); flying = 'ship'; return true; },
+      hold: (u) => { session.jumpHold = u; }, holdArrival: (t) => { session.arrivalHold = t; }, sceneK: (k) => { session.jumpSceneK = k; },
+      /** The card's last picture (RGBA, rows top down) and its size, for the no-cut check. */
+      picture: () => { const b = renderer.capture(); return b ? { w: renderer.R.w, h: renderer.R.h, px: Array.from(b) } : null; },
+      get state() { const J = session.jump, A = session.arrival; return { jump: J && { phase: J.phase, u: J.u, elapsed: J.elapsed, status: J.destinationStatus, to: J.toSystemId, tries: J.tries }, arrival: A && { kind: A.kind, t: A.t }, systemId: session.systemId, field: session.jumpField && { n: session.jumpField.nStars, band: session.jumpField.nBand, full: session.jumpField.full }, view: jumpView(session), stats: renderer.stats.jump || null, prep: session.destination && session.destination.stats }; },
+    },
     /** For tests and the tester: fly a craft by hand. */
     keys, stick,
     /** For tests and the tester: the free camera (its state, or null), in and out. */

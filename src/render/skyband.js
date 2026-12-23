@@ -143,27 +143,44 @@ const STEP_END = (() => {
 })();
 
 const cache = new Map();
+/** A job's slice (ms): bandMapJob and bandPointsJob yield once they've worked this long. */
+const JOB_SLICE_MS = 0.4;
+const clockMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 /**
  * The band's map seen from a position (ly, the galaxy's frame): { W, H, lum (the summed starlight in each cell, in ly
  * at Sol's density), cool (how much of it is the arms' young stars, 0..1), pos (the middle of the 250 ly cube it was
  * seen from) }.
  */
 export function bandMap(pos) {
+  const g = bandMapJob(pos);
+  let r = g.next();
+  while (!r.done) r = g.next();
+  return r.value;
+}
+/**
+ * bandMap as a job (Continuum's destination preparation, src/flight/continuum.js): a generator that yields every
+ * fraction of a millisecond (JOB_SLICE_MS) and returns the map, cached as bandMap caches it. The same map, cell
+ * for cell, as bandMap's.
+ */
+export function* bandMapJob(pos) {
   const q = pos.map((v) => Math.round(v / QUANT_LY));
   const key = q.join(',');
   const hit = cache.get(key);
   if (hit) return hit;
   const at = q.map((v) => v * QUANT_LY);
   const map = { W: BAND_W, H: BAND_H, lum: new Float32Array(BAND_W * BAND_H), cool: new Float32Array(BAND_W * BAND_H), pos: at };
-  integrate(map, at);
+  yield* integrate(map, at);
+  const again = cache.get(key); // (made whole by a bandMap call while this job waited between its slices)
+  if (again) return again;
   if (cache.size >= 6) cache.delete(cache.keys().next().value); // (each about 3 MB with its points: a few kept, for the systems round you)
   cache.set(key, map);
   return map;
 }
 
-/** Sum the starlight along each cell's line of sight, each step's dimmed by the dust before it. */
-function integrate(map, pos) {
+/** Sum the starlight along each cell's line of sight, each step's dimmed by the dust before it (a generator: it yields every JOB_SLICE_MS). */
+function* integrate(map, pos) {
   const G = galaxyMap(), N = G.size, data = G.data, [px, py, pz] = pos;
+  let t0 = clockMs();
   const cosAz = new Float64Array(BAND_W), sinAz = new Float64Array(BAND_W);
   for (let i = 0; i < BAND_W; i++) { const az = ((i + 0.5) / BAND_W) * 2 * Math.PI - Math.PI; cosAz[i] = Math.cos(az); sinAz[i] = Math.sin(az); }
   for (let j = 0; j < BAND_H; j++) {
@@ -185,6 +202,7 @@ function integrate(map, pos) {
       const o = j * BAND_W + i;
       map.lum[o] = L;
       map.cool[o] = L > 0 ? Math.min(1, La / L) : 0;
+      if (clockMs() - t0 > JOB_SLICE_MS) { yield; t0 = clockMs(); }
     }
   }
 }
@@ -249,9 +267,19 @@ const MAX_PTS = 14000; // (each costs a little every frame: past this many, each
  * In the galaxy's own frame they're made once a map and shared by every system that sees it.
  */
 export function bandPoints(map, frame = null) {
+  const g = bandPointsJob(map, frame);
+  let r = g.next();
+  while (!r.done) r = g.next();
+  return r.value;
+}
+/** bandPoints as a job (Continuum's destination preparation): yields every JOB_SLICE_MS, returns the same points bandPoints gives. */
+export function* bandPointsJob(map, frame = null) {
   if (!frame && map.points) return map.points;
   const L = lightCdf(map), want = PTS * L.total, count = Math.max(600, Math.min(MAX_PTS, Math.round(want))), boost = Math.min(2.5, Math.max(1, want / count)), out = [];
+  yield;
+  let t0 = clockMs();
   for (let k = 0; k < count; k++) {
+    if (clockMs() - t0 > JOB_SLICE_MS) { yield; t0 = clockMs(); }
     const { o, fx, fy, g } = drawPlace(L, k, 405);
     const tone = bandTone(lumAtCell(map, fx, fy));
     // the star clouds' grain: a fine noise fixed to the galaxy's own directions
@@ -259,6 +287,6 @@ export function bandPoints(map, frame = null) {
     const a = Math.min(0.7, (0.16 + 0.7 * grain * grain) * (0.55 + 0.45 * Math.sqrt(tone)) * boost);
     out.push({ ...placed(frame, g), a, c: colorAt(map, o) });
   }
-  if (!frame) map.points = out;
+  if (!frame) { if (map.points) return map.points; map.points = out; } // (made whole by a bandPoints call while this job waited)
   return out;
 }
