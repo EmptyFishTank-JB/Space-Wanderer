@@ -2,16 +2,17 @@
 // the way racetrack.js lays a track) at a moment of the mission's clock. It is the sea the picture draws (sea.js: the anchor's swell trains, the
 // wind sea's biggest waves from its spectrum, sea-fft.js) summed directly at a point, so a craft riding it rises and falls with the swell the eye
 // sees; to be cheap enough to ask a few dozen times a frame for every racer, the wind sea is its largest waves only (the swell's three trains in
-// full, 36 of the wind sea's long waves and 12 of its short ones), and there is no chop's sway: a few centimeters off the picture's own height,
-// nothing a hover craft feels. On top of it go the rogue swells (below), which are the race's hazard and are drawn as models of their own.
+// full, 128 of the wind sea's long waves and 48 of its short ones), with the sway undone by one step: under 10 cm off the flight's own sea. On top of it go the rogue swells (below), which are the race's hazard and are drawn as models of their own.
 // Everything is a function of the place and the moment: no randomness, nothing kept between calls but caches. Pure: no DOM.
-import { anchorFor, planeXY, phaseNow, oceanOf, seaState, hsOf, beaufortOf } from './sea.js';
-import { PHYS_K } from './sea-fft.js';
+import { anchorFor, anchorsAt, planeXY, phaseNow, oceanOf, seaState, hsOf, beaufortOf } from './sea.js';
+import { PHYS_K, sampleHeight } from './sea-fft.js';
 import { rngOf } from './racetrack.js';
 
 const TAU = Math.PI * 2;
-/** How many of each wind-sea cascade's biggest waves the race takes. */
-export const TAKE = [36, 12];
+/** How many of each wind-sea cascade's biggest waves the race takes (with the sway undone: about 8 cm off the flight's own sea, root mean square, at the test station, where two patches blend; 36 and 12 without the sway were 13 cm). */
+export const TAKE = [128, 48];
+/** How many of them move the point (the sway): the biggest, which carry most of it. */
+export const SWAY = [48, 16];
 
 /**
  * The handling of the sea: the multiples and numbers speeder.js reads from env.water. grip: the share of the ground's grip (the slide lasts longer);
@@ -63,24 +64,44 @@ export function crestLine(R, k, t, x, y) {
  * the rogue swells.
  */
 export function waterSurface(body, nb, frame, o = {}) {
-  const A = anchorFor(body, nb), XY = [0, 0], plane = (x, y) => planeXY(A, frame.dir(x, y), XY).slice();
-  // (the track's frame onto the anchor's plane: an affine fit through three points, good to a few centimeters over the few km a course covers)
-  const p0 = plane(0, 0), px = plane(1000, 0), py = plane(0, 1000), ax = (px[0] - p0[0]) / 1000, ay = (px[1] - p0[1]) / 1000, bx = (py[0] - p0[0]) / 1000, by = (py[1] - p0[1]) / 1000;
-  const trains = A.trains.map((t) => ({ t, kx: t.kx, ky: t.ky, a: t.a }));
-  const O = oceanOf(A), cas = O.cascades.map((c, i) => { const T = c.topWaves(PHYS_K[i]), n = Math.min(TAKE[i] ?? 0, T.n); return { n, kx: T.kx.slice(0, n), ky: T.ky.slice(0, n), om: T.om.slice(0, n), ar: T.ar.slice(0, n), ai: T.ai.slice(0, n) }; });
-  const storm = !!o.storm, rogue = o.rogue === false ? null : rogueParams(o.seed ?? 0, storm), st = seaState(body, nb), amp = storm ? 1 : 1;
+  const A = anchorFor(body, nb);
+  // the patches' seas round the course (most courses lie in one patch; where two meet each has its own plane and its share)
+  const set = [];
+  for (const [x, y] of [[0, 0], [1500, 0], [-1500, 0], [0, 1500], [0, -1500]]) for (const { A: B } of anchorsAt(body, frame.dir(x, y), [])) if (!set.includes(B)) set.push(B);
+  const XY = [0, 0], AT = [];
+  // (the patches' shares vary over tens of kilometers: taken at the corners of a square round the course and blended between, not asked at every point)
+  const HALF = 2000, corners = [[-HALF, -HALF], [HALF, -HALF], [-HALF, HALF], [HALF, HALF]].map(([x, y]) => anchorsAt(body, frame.dir(x, y), []).map((o) => ({ A: o.A, w: o.w })));
+  const patches = set.map((B) => {
+    const plane = (x, y) => planeXY(B, frame.dir(x, y), XY).slice();
+    // (the track's frame onto the patch's plane: an affine fit through three points, good to a few centimeters over the few km a course covers)
+    const p0 = plane(0, 0), px = plane(1000, 0), py = plane(0, 1000), ax = (px[0] - p0[0]) / 1000, ay = (px[1] - p0[1]) / 1000, bx = (py[0] - p0[0]) / 1000, by = (py[1] - p0[1]) / 1000;
+    const O = oceanOf(B), cas = O.cascades.map((c, i) => {
+      const T = c.topWaves(PHYS_K[i]), n = Math.min(TAKE[i] ?? 0, T.n), cut = (a) => a.subarray(0, n);
+      return { n, kx: cut(T.kx), ky: cut(T.ky), ux: cut(T.ux), uy: cut(T.uy), om: cut(T.om), ar: cut(T.ar), ai: cut(T.ai) };
+    });
+    const w = corners.map((c) => c.find((o) => o.A === B)?.w || 0);
+    return { A: B, p0, ax, ay, bx, by, trains: B.trains, cas, w };
+  });
+  const storm = !!o.storm, rogue = o.rogue === false ? null : rogueParams(o.seed ?? 0, storm), st = seaState(body, nb);
   /** The height at (x, y) of the track's frame at mission time t. */
   const h = (x, y, t) => {
-    const X = p0[0] + ax * x + bx * y, Y = p0[1] + ay * x + by * y;
-    let r = 0;
-    for (let i = 0; i < trains.length; i++) { const T = trains[i]; r += T.a * Math.sin(T.kx * X + T.ky * Y + phaseNow(T.t, t)); }
-    for (let c = 0; c < cas.length; c++) {
-      const C = cas[c];
-      let s = 0;
-      for (let q = 0; q < C.n; q++) { const ph = C.kx[q] * X + C.ky[q] * Y - ((C.om[q] * t) % TAU); s += C.ar[q] * Math.cos(ph) - C.ai[q] * Math.sin(ph); }
-      r += 2 * s;
+    let r = 0, k = 1;
+    const u = Math.min(1, Math.max(0, (x + HALF) / (2 * HALF))), v = Math.min(1, Math.max(0, (y + HALF) / (2 * HALF)));
+    if (patches.length > 1) {
+      let s2 = 0;
+      for (let i = 0; i < patches.length; i++) { const q = patches[i].w, s = (q[0] * (1 - u) + q[1] * u) * (1 - v) + (q[2] * (1 - u) + q[3] * u) * v; AT[i] = s; s2 += s * s; }
+      k = s2 > 0 ? 1 / Math.sqrt(s2) : 0; // (their squares summing to one, as anchorsAt's)
     }
-    return r * amp + rogueHeight(rogue, x, y, t);
+    for (let i = 0; i < patches.length; i++) {
+      const P = patches[i], share = patches.length > 1 ? AT[i] * k : 1;
+      if (share < 0.005) continue;
+      const X = P.p0[0] + P.ax * x + P.bx * y, Y = P.p0[1] + P.ay * x + P.by * y;
+      let s = 0;
+      for (const T of P.trains) s += T.a * Math.sin(T.kx * X + T.ky * Y + phaseNow(T, t));
+      for (let c = 0; c < P.cas.length; c++) s += sampleHeight(P.cas[c], X, Y, t, SWAY[c]);
+      r += share * s;
+    }
+    return r + rogueHeight(rogue, x, y, t);
   };
   return {
     h, t0: o.t0 ?? 0, now: o.t0 ?? 0, hs: Math.hypot(hsOf(A.trains), A.st.wind.Hs), tp: A.trains[0] ? TAU / A.trains[0].omega : 8, beaufort: beaufortOf(st.U ?? 0), wind: st.U ?? 0,

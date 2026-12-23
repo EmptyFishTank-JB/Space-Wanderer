@@ -75,7 +75,8 @@ test('the hover rides the swell at any frame rate: the same path at 30, 60 and 1
   const zm = a.zs.reduce((p, q) => p + q, 0) / a.zs.length, hm = a.hs.reduce((p, q) => p + q, 0) / a.hs.length;
   let cov = 0, vz = 0, vh = 0;
   a.zs.forEach((z, i) => { cov += (z - zm) * (a.hs[i] - hm); vz += (z - zm) ** 2; vh += (a.hs[i] - hm) ** 2; });
-  assert.ok(vz > 0.05 && cov / Math.sqrt(vz * vh) > 0.8, `its height tracks the water's: correlation ${(cov / Math.sqrt(vz * vh)).toFixed(2)}, it does rise and fall (var ${vz.toFixed(1)})`);
+  assert.ok(vz > 0.05 && cov / Math.sqrt(vz * vh) > 0.75, // (0.8 before the race water took the flight's own sea, 4 times the waves: the craft's springs smooth the short ones it now rides over)
+     `its height tracks the water's: correlation ${(cov / Math.sqrt(vz * vh)).toFixed(2)}, it does rise and fall (var ${vz.toFixed(1)})`);
   assert.ok(a.maxRough < 1e-6, 'no rough ground on the sea');
   void env;
 });

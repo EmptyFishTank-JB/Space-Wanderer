@@ -1,8 +1,8 @@
-// The near sea on the graphics card, drawn: the WebGL2 side of gpu-sea.js's plan. Three programs (gpu-sea-glsl.js: the water's mesh, the far sea, the nodes), the wind sea's two
-// grids as textures with their mips (sent afresh each frame: the spectrum's FFT is the processor's, once a frame, as before), the sea's block and the far ocean's library block as
-// uniform buffers, and the world's maps and the light's tables from the far ocean's own drawer (gpu-ocean-draw.js: one set of textures for both). In the one GPU frame
+// The near sea on the graphics card, drawn: the WebGL2 side of gpu-sea.js's plan. Three programs (gpu-sea-glsl.js: the water's mesh, the far sea, the nodes), the wind sea's grids
+// worked out on the card each frame by an FFT of its own (gpu-sea-fft-glsl.js, sea-gfft.js: a grid's drawn heights sent once; nothing else goes up) into textures with their mips,
+// the sea's block and the far ocean's library block as uniform buffers, and the world's maps and the light's tables from the far ocean's own drawer (gpu-ocean-draw.js: one set of textures for both). In the one GPU frame
 // (src/render/gpu/frame.js) the pass reads the picture as it stands (the ground the processor drew, the ships and stations drawn before) and draws the water into it by
-// depth, with one draw call for the whole clipmap (every ring an instance), one for the far sea and one 81 x 46 pass for the nodes; nothing is read back unless the frame
+// depth, with one indexed draw a ring of the clipmap, one for the far sea and one 81 x 46 pass for the nodes; nothing is read back unless the frame
 // isn't the one-frame kind. Anything wrong on the way (the card lost, an error) and the raster is as it was: the caller draws the same frame on the processor.
 //
 // Made on the card context.js keeps, afresh each time the card comes back after a loss; built and tried while you choose the GPU (onWarm). A card whose compiler won't build
@@ -14,8 +14,12 @@ import { frameOf, withZLean } from '../render/gpu/frame.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { kickProgram, programsReady, finishProgram } from '../render/gpu/shader-build.js';
 import { SEA_VS, TRI_VS, SEA_FS_MESH, SEA_FS_FAR, SEA_FS_NODES, SEA_FS_SKY, SEA_FS_TOP, SEA_FS_STORM } from './gpu-sea-glsl.js';
-import { SEA_FLOATS, NODES, MAX_ANCHORS, COAST_LAYERS, BED, SH, SFLAG, packSea, packSeaLib, packCascade, coastLayers } from './gpu-sea.js';
-import { seaMaskOf } from './sea.js';
+import { SEA_FLOATS, NODES, COAST_LAYERS, BED, GRID, SH, SFLAG, packSea, packSeaLib, coastLayers, meshIndices, snapHole } from './gpu-sea.js';
+import { FFT_FS_SPECTRUM, FFT_FS_STEP, FFT_FS_FOAM, FFT_FS_ASSEMBLE } from './gpu-sea-fft-glsl.js';
+import { ATLAS, loopPhase, packSpectrum } from './sea-gfft.js';
+import { FFT_N, FOAM_TAU } from './sea-fft.js';
+import { seaMaskOf, coastNear } from './sea.js';
+import { shoreRegionGen, latticeOf, REGION, SHORE } from './shore.js';
 import { SEA_FS_CLOUD3D } from './gpu-cloud3d-glsl.js';
 import { cloudFrame, packCloudBlock, layerState } from './gpu-cloud3d.js';
 import { SEA_FS_CLOUDL, SEA_FS_CLOUDL_UP, SEA_FS_WXDBG, SEA_FS_SHADOW, SEA_FS_VEIL } from './gpu-cloud-layers-glsl.js';
@@ -26,7 +30,8 @@ import { gpuOceanReal as gpuOcean, SAMPLERS as OCEAN_SAMPLERS } from './gpu-ocea
 import { glError } from '../render/gpu/gl-check.js';
 
 export const WIND_FAR_KM = 1.5, WIND_FAR_EVERY = 4, WIND_STILL_KM = 8; // (water nearer than 1.5 km: every frame; farther: one grid in four a frame; farther than 8 km, or none: kept as it is)
-/** Whether a wind grid (layer) is worked out and sent this frame: always for water within WIND_FAR_KM (or a grid not sent yet: kept false), then one frame in WIND_FAR_EVERY, the layers' turns staggered, and not again past WIND_STILL_KM. */
+/** (The processor-FFT days' cadence for far water; the card works every grid every frame now. Kept: tests/rover-drive-perf.test.mjs holds it.)
+ * Whether a wind grid (layer) is worked out and sent this frame: always for water within WIND_FAR_KM (or a grid not sent yet: kept false), then one frame in WIND_FAR_EVERY, the layers' turns staggered, and not again past WIND_STILL_KM. */
 export function windDue(seaD, tick, layer, kept) {
   if (!kept || !(seaD > WIND_FAR_KM)) return true;
   if (seaD > WIND_STILL_KM) return false;
@@ -35,6 +40,14 @@ export function windDue(seaD, tick, layer, kept) {
 /** The sea's own samplers' units (the far ocean's are 0 to 7: its drawer binds them; uHi is the fine map of the ball's shelf, the one texture gpu-fine-map.js keeps, here on a unit the ocean's own 8 is not). */
 export const SEA_SAMPLERS = { uWA: 8, uWV: 9, uNodeS: 10, uNodeF: 11, uCoast: 12, uShore: 13, uHi: 14 };
 const MAX_FAILS = 3;
+/** The FFT's atlas, texels: its grids side by side (sea-gfft.js ATLAS). */
+const AW = ATLAS.cols * FFT_N, AH = ATLAS.rows * FFT_N, LEVELS_N = Math.log2(FFT_N) + 1;
+/** The units its passes read the atlas on (the sea's own textures are bound on them again after). */
+const FFT_UNITS = [8, 9, 10];
+/** Where the foam has nothing from before (a new grid, or the clock jumped), the moments worked out to fill it in: FOAM_WARM of them, FOAM_STEP s apart, before the frame's own (the foam's fading is FOAM_TAU s). */
+const FOAM_WARM = 5, FOAM_STEP = 0.6;
+/** The most a frame gives the shore's square (ms) while it is made. */
+const SHORE_SLICE_MS = 2;
 /** The one texture unit the layered clouds' upsample reads the half-size march from (the last of the 16 a card has: no sea table keeps it). */
 const HALF_UNIT = 15;
 
@@ -49,6 +62,7 @@ function shader(gl, type, src, mode, what) {
 /** The sea's programs by name: [vertex, fragment] (kicked together, GpuSea.kick; made from the kicked ones in the constructor). */
 const PROGRAMS = {
   mesh: [SEA_VS, SEA_FS_MESH], far: [TRI_VS, SEA_FS_FAR], nodes: [TRI_VS, SEA_FS_NODES], sky: [TRI_VS, SEA_FS_SKY], top: [TRI_VS, SEA_FS_TOP], cloud3d: [TRI_VS, SEA_FS_CLOUD3D],
+  'wave spectrum': [TRI_VS, FFT_FS_SPECTRUM], 'wave fft': [TRI_VS, FFT_FS_STEP], 'wave foam': [TRI_VS, FFT_FS_FOAM], 'wave assemble': [TRI_VS, FFT_FS_ASSEMBLE],
   'cloud layers': [TRI_VS, SEA_FS_CLOUDL], 'cloud upsample': [TRI_VS, SEA_FS_CLOUDL_UP], 'cloud shadow': [TRI_VS, SEA_FS_SHADOW], 'cockpit veil': [TRI_VS, SEA_FS_VEIL], storm: [TRI_VS, SEA_FS_STORM],
 };
 /**
@@ -56,7 +70,7 @@ const PROGRAMS = {
  * "sea clouds", each with its own time and its own place in the note; the last two are built when first wanted, a frame at a time (lazy: the cloud shadows' field, Blackwater's storm: rare), so a card whose
  * compiler is slow with them never waits for them at the start. Each program is cut down to what its main() reaches before it is built (withZLean).
  */
-export const SEA_GROUPS = { core: ['mesh', 'far', 'nodes', 'sky', 'top'], clouds: ['cloud3d', 'cloud layers', 'cloud upsample', 'cockpit veil'], lazy: ['cloud shadow', 'storm'] };
+export const SEA_GROUPS = { core: ['mesh', 'far', 'nodes', 'sky', 'top', 'wave spectrum', 'wave fft', 'wave foam', 'wave assemble'], clouds: ['cloud3d', 'cloud layers', 'cloud upsample', 'cockpit veil'], lazy: ['cloud shadow', 'storm'] };
 /** The lazy programs: the pass each is (its own feature in the note and the record of skips), the property of the drawer that holds it, and what to set once it is there. */
 const LAZY = {
   shade: { what: 'cloud shadow', feature: 'sea shade', set(p) { this.shU = this.gl.getUniformLocation(p, 'uGs'); } },
@@ -95,6 +109,9 @@ export class GpuSea {
     this.sky = this.makeProg(TRI_VS, SEA_FS_SKY, 'sky', kicked);
     this.top = this.makeProg(TRI_VS, SEA_FS_TOP, 'top', kicked);
     this.topMode = gl.getUniformLocation(this.top, 'uMode');
+    this.levelU = gl.getUniformLocation(this.mesh, 'uLevel');
+    this.makeFFT(dev, kicked);
+    this.makeMeshIndices();
     this.cloud3d = null; this.cloudL = null; this.cloudUp = null; this.shade = null; this.veil = null; this.storm = null;
     this.lz = { shade: { st: 'idle' }, storm: { st: 'idle' } };
     this.hf = null; this.dbg = null; this.shTex = null; this.shFb = null;
@@ -104,7 +121,6 @@ export class GpuSea {
     const ubo = (n) => { const b = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, b); gl.bufferData(gl.UNIFORM_BUFFER, n * 4, gl.DYNAMIC_DRAW); return b; };
     this.uboSea = ubo(SEA_FLOATS); this.uboLib = ubo(OCEAN_FLOATS);
     this.seaBlock = new Float32Array(SEA_FLOATS); this.libBlock = new Float32Array(OCEAN_FLOATS);
-    this.wind = null; // the wind grids' texture arrays { n0, a, v }
     this.makeNodes();
     this.makeShallows();
     this.last = { draws: 0, bytes: 0, levels: 0, quads: 0 };
@@ -199,19 +215,11 @@ export class GpuSea {
   sendShallows(P, F) {
     const gl = this.gl;
     let bytes = 0;
+    bytes += this.sendShore(P, F);
     const G = P.coast;
     if (G && this.coastFor !== G) {
-      const n = G.n, layers = COAST_LAYERS;
-      if (this.coastN !== n) {
-        gl.deleteTexture(this.coastTex);
-        gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uCoast);
-        this.coastTex = gl.createTexture();
-        gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.coastTex);
-        gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA32F, n, n, layers);
-        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v);
-        this.coastN = n;
-      }
-      gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uCoast); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.coastTex);
+      const n = G.n;
+      this.coastStore(n);
       const buf = new Float32Array(n * n * 4), cl = coastLayers(G, P.A0.trains);
       for (let o = 0; o < n * n; o++) { buf[o * 4] = G.bed[o]; buf[o * 4 + 1] = G.surf[o] / 255; }
       gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, n, n, 1, gl.RGBA, gl.FLOAT, buf);
@@ -245,6 +253,64 @@ export class GpuSea {
     gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uShore); gl.bindTexture(gl.TEXTURE_2D, this.shoreTex);
     return bytes;
   }
+  /**
+   * The drawn and felt coast round the eye on a mapped sea (shore.js): its square of distances worked out a little a frame and sent as the coast texture (a mapped sea has no surveyed coast's grid), made
+   * again once the eye has moved away from its middle. Until it is there the shader takes the map's own coarse distance. GpuSea.shoreNow (the tools and tests): made whole at once. Returns the bytes sent.
+   */
+  sendShore(P, F) {
+    P.shore = null;
+    const gl = this.gl, body = F.body;
+    if (P.bed !== BED.BEACH || GpuSea.coarseShore || !coastNear(body, F.nE)) return 0; // (coarseShore: the tools' before picture)
+    const L = latticeOf(body, F.nE), R = this.shore;
+    const near = R && R.body === body && R.F === L.F && Math.max(Math.abs(L.x - R.i0 - R.n / 2), Math.abs(L.y - R.j0 - R.n / 2)) * SHORE.cell < REGION.move;
+    if (!near && !(this.shoreJob && this.shoreJob.body === body)) this.shoreJob = { body, gen: shoreRegionGen(body, F.nE) };
+    let bytes = 0;
+    const J = this.shoreJob;
+    if (J && J.body === body) {
+      const until = performance.now() + SHORE_SLICE_MS;
+      for (;;) {
+        const r = J.gen.next();
+        if (r.done) {
+          this.shore = { ...r.value, body };
+          this.shoreJob = null;
+          bytes += this.uploadShore(this.shore);
+          break;
+        }
+        if (!GpuSea.shoreNow && performance.now() >= until) break;
+      }
+    }
+    const S = this.shore;
+    if (S && S.body === body && S.F === L.F) {
+      if (this.coastFor !== S) bytes += this.uploadShore(S);
+      P.shore = S;
+    }
+    gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uCoast); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.coastTex);
+    return bytes;
+  }
+  /** A shore square into the coast texture's first layer. */
+  uploadShore(S) {
+    const gl = this.gl, n = S.n;
+    this.coastStore(n);
+    const buf = new Float32Array(n * n * 4);
+    for (let o = 0; o < n * n; o++) buf[o * 4] = S.dist[o];
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, n, n, 1, gl.RGBA, gl.FLOAT, buf);
+    this.coastFor = S;
+    return buf.byteLength;
+  }
+  /** The coast texture at a side of n texels (made again where it isn't), bound on its unit. */
+  coastStore(n) {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uCoast);
+    if (this.coastN !== n) {
+      gl.deleteTexture(this.coastTex);
+      this.coastTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.coastTex);
+      gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA32F, n, n, COAST_LAYERS);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v);
+      this.coastN = n;
+    }
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.coastTex);
+  }
   /** The nodes' two float textures and their framebuffer. */
   makeNodes() {
     const gl = this.gl;
@@ -265,46 +331,166 @@ export class GpuSea {
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('the near sea\'s nodes framebuffer is incomplete');
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
-  /** The wind grids' two texture arrays (RGBA32F and R32F, the mips, a layer for each patch's each grid): made the first time, or again if the grids' size changed. */
-  windTex(P) {
-    const gl = this.gl, W = this.wind;
-    if (W && W.n0 === P.n[0]) return W;
-    if (W) { gl.deleteTexture(W.a); gl.deleteTexture(W.v); }
-    const levels = P.n.length, layers = MAX_ANCHORS * 2;
-    const mk = (unit, fmt) => {
+  /** The FFT's programs, their uniforms, and its textures: the drawn heights, two ping-pong pairs of spectra, the foam's two, and the two arrays the sea's shaders read (a layer a grid, with mips). */
+  makeFFT(dev, kicked) {
+    const gl = this.gl, at = (p, n) => gl.getUniformLocation(p, n);
+    const prog = (what, fs) => this.makeProg(TRI_VS, fs, what, kicked);
+    const spec = prog('wave spectrum', FFT_FS_SPECTRUM), step = prog('wave fft', FFT_FS_STEP), foam = prog('wave foam', FFT_FS_FOAM), asm = prog('wave assemble', FFT_FS_ASSEMBLE);
+    const bind = (p, names) => { gl.useProgram(p); names.forEach((n, i) => gl.uniform1i(at(p, n), FFT_UNITS[i])); };
+    bind(spec, ['uH0']); bind(step, ['uS0', 'uS1']); bind(foam, ['uS1', 'uPrev']); bind(asm, ['uS0', 'uS1', 'uFoamTex']);
+    const tex = (unit, target, fmt, w, h, levels = 1, layers = 0, min = gl.NEAREST) => {
       const t = gl.createTexture();
       gl.activeTexture(gl.TEXTURE0 + unit);
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY, t);
-      gl.texStorage3D(gl.TEXTURE_2D_ARRAY, levels, fmt, P.n[0], P.n[0], layers);
-      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v);
+      gl.bindTexture(target, t);
+      if (layers) gl.texStorage3D(target, levels, fmt, w, h, layers); else gl.texStorage2D(target, levels, fmt, w, h);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, min], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(target, k, v);
       return t;
     };
-    return (this.wind = { n0: P.n[0], a: mk(SEA_SAMPLERS.uWA, gl.RGBA32F), v: mk(SEA_SAMPLERS.uWV, gl.R32F) });
+    const U = FFT_UNITS[2];
+    const fbo = (...texes) => {
+      const f = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      texes.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0));
+      gl.drawBuffers(texes.map((_, i) => gl.COLOR_ATTACHMENT0 + i));
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('the wave transform\'s framebuffer is incomplete');
+      return f;
+    };
+    const h0 = tex(U, gl.TEXTURE_2D, gl.RGBA32F, AW, AH);
+    const pair = () => { const t = [tex(U, gl.TEXTURE_2D, gl.RGBA32F, AW, AH), tex(U, gl.TEXTURE_2D, gl.RGBA32F, AW, AH)]; return { t, fb: fbo(...t) }; };
+    const foamAt = () => { const t = tex(U, gl.TEXTURE_2D, gl.R16F, AW, AH); return { t, fb: fbo(t) }; };
+    const out = () => tex(U, gl.TEXTURE_2D_ARRAY, gl.RGBA16F, FFT_N, FFT_N, LEVELS_N, ATLAS.tiles, gl.NEAREST_MIPMAP_NEAREST);
+    this.fft = {
+      spec, step, foam, asm, h0, a: pair(), b: pair(), foamA: foamAt(), foamB: foamAt(), outA: out(), outB: out(), asmFb: gl.createFramebuffer(),
+      uTile: at(spec, 'uTile[0]'), uPhase: at(spec, 'uPhase'), uNs: at(step, 'uNs'), uAxis: at(step, 'uAxis'), uFoam: at(foam, 'uFoam[0]'), uAt: at(asm, 'uAt'),
+      tiles: new Array(ATLAS.tiles).fill(null), tile: new Float32Array(ATLAS.tiles * 4), foamP: new Float32Array(ATLAS.tiles * 4), buf: new Float32Array(FFT_N * FFT_N * 4), t: null,
+    };
   }
-  /** The grids of this frame up: every mip of each patch's two (the spectrum's FFT worked out by the processor, packed by gpu-sea.js packCascade). Returns the bytes sent. */
-  sendWind(anchors, mt, seaD = 0, plan = null) {
-    const gl = this.gl, tick = (this.windTick = (this.windTick || 0) + 1), kept = (this.windLayer ??= new Map());
-    // (water far off, its waves under a pixel or two: each grid is worked out and sent every WIND_FAR_EVERY frames, the grids staggered (the frame's cost no longer all in one), and for water out of sight (WIND_STILL_KM) not again
-    // after the first: the swell's trains and the foam's age are the frame's own, in the block's numbers)
-    let bytes = 0;
+  /** The mesh's index buffers (gpu-sea.js meshIndices): the finest level's whole lattice, and a ring for each of the nine places its hole can be, each in its own vertex array. */
+  makeMeshIndices() {
+    const gl = this.gl, make = (hole) => {
+      const list = meshIndices(GRID.G, hole), vao = gl.createVertexArray(), buf = gl.createBuffer();
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, Uint16Array.from(list), gl.STATIC_DRAW);
+      return { vao, n: list.length };
+    };
+    this.full = make(null);
+    this.ring = [];
+    for (let ky = -1; ky <= 1; ky++) for (let kx = -1; kx <= 1; kx++) this.ring[(ky + 1) * 3 + kx + 1] = make([kx, ky]);
+    gl.bindVertexArray(null);
+  }
+  /** One pass of the transform over the atlas's rows in use: into fb with draw's program, its textures on the FFT's units. */
+  fftPass(fb, h) {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.viewport(0, 0, AW, h);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  fftBind(unit, t, target = this.gl.TEXTURE_2D) { const gl = this.gl; gl.activeTexture(gl.TEXTURE0 + FFT_UNITS[unit]); gl.bindTexture(target, t); }
+  /** The spectra at a moment turned and transformed: the fields in the returned pair's two textures. */
+  transform(t, h) {
+    const gl = this.gl, X = this.fft;
+    gl.useProgram(X.spec);
+    gl.uniform1f(X.uPhase, loopPhase(t));
+    this.fftBind(0, X.h0);
+    this.fftPass(X.a.fb, h);
+    let src = X.a, dst = X.b;
+    gl.useProgram(X.step);
+    for (let axis = 0; axis < 2; axis++) for (let Ns = 1; Ns < FFT_N; Ns *= 2) {
+      gl.uniform1i(X.uNs, Ns); gl.uniform1i(X.uAxis, axis);
+      this.fftBind(0, src.t[0]); this.fftBind(1, src.t[1]);
+      this.fftPass(dst.fb, h);
+      const x = src; src = dst; dst = x;
+    }
+    return src;
+  }
+  /** The foam's step from the transformed fields: foamP's tiles (bias, softness, what's left of the foam before, forget it) applied over the ping-pong. */
+  foamStep(fields, h) {
+    const gl = this.gl, X = this.fft;
+    gl.useProgram(X.foam);
+    gl.uniform4fv(X.uFoam, X.foamP);
+    this.fftBind(0, fields.t[1]); this.fftBind(1, X.foamA.t);
+    this.fftPass(X.foamB.fb, h);
+    const x = X.foamA; X.foamA = X.foamB; X.foamB = x;
+  }
+  /**
+   * The grids of this frame: each patch's two transformed on the card at the moment (sea-gfft.js: nothing goes up but a new grid's drawn heights, once), their foam's age carried on, and their surfaces
+   * assembled into the arrays the sea's shaders read, with mips. Returns the bytes sent.
+   */
+  waveFFT(anchors, mt) {
+    const gl = this.gl, X = this.fft;
+    let bytes = 0, rows = 0, fresh = false;
+    const live = [], newTiles = new Set();
     anchors.forEach((a, k) => {
-      if (a.storm && !a.windOn) return; // (Blackwater's reach is off the wind grids: its swell's trains alone, no spectrum worked out or sent)
+      if (a.storm && !a.windOn) return; // (Blackwater's reach is off the wind grids: its swell's trains alone)
       a.O.cascades.forEach((c, ci) => {
-        const layer = k * 2 + ci, L = kept.get(layer);
-        if (L && L.c === c && L.tex === this.wind && !windDue(seaD, tick, layer, true)) { if (plan) plan.windAt.set(c, L.mt); return; }
-        const P = packCascade(c, mt, a.O.foamK), W = this.windTex(P);
-        P.n.forEach((n, m) => {
-          gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uWA); gl.bindTexture(gl.TEXTURE_2D_ARRAY, W.a);
-          gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, m, 0, 0, layer, n, n, 1, gl.RGBA, gl.FLOAT, P.rgba[m]);
-          gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uWV); gl.bindTexture(gl.TEXTURE_2D_ARRAY, W.v);
-          gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, m, 0, 0, layer, n, n, 1, gl.RED, gl.FLOAT, P.v[m]);
-        });
-        bytes += P.bytes;
-        kept.set(layer, { c, mt, tex: this.wind });
-        if (plan) plan.windAt.set(c, mt);
+        const layer = k * 2 + ci;
+        live.push({ layer, c, foamK: a.O.foamK });
+        rows = Math.max(rows, Math.floor(layer / ATLAS.cols) + 1);
       });
     });
+    X.tile.fill(0);
+    for (const { layer, c } of live) {
+      const T = X.tile, q = layer * 4;
+      T[q] = (Math.PI * 2) / c.L; T[q + 1] = c.texel; T[q + 2] = c.exact ? 1 : 0; T[q + 3] = 1;
+      if (X.tiles[layer] !== c) {
+        this.fftBind(0, X.h0);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, (layer % ATLAS.cols) * FFT_N, Math.floor(layer / ATLAS.cols) * FFT_N, FFT_N, FFT_N, gl.RGBA, gl.FLOAT, packSpectrum(c, X.buf));
+        X.tiles[layer] = c; fresh = true; newTiles.add(layer); bytes += X.buf.byteLength;
+      }
+    }
+    const h = Math.max(1, rows) * FFT_N;
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
+    gl.bindVertexArray(this.vao);
+    gl.useProgram(X.spec); gl.uniform4fv(X.uTile, X.tile);
+    const dt = X.t === null ? Infinity : mt - X.t, jumped = !(dt >= 0 && dt <= 3);
+    const foam = (step, forget) => {
+      X.foamP.fill(0);
+      for (const { layer, foamK } of live) {
+        const q = layer * 4;
+        if (!foamK) { X.foamP[q + 3] = 1; continue; }
+        // (a grid new to its tile forgets what the last one left there)
+        X.foamP[q] = foamK.bias; X.foamP[q + 1] = foamK.soft; X.foamP[q + 2] = Math.exp(-step / FOAM_TAU); X.foamP[q + 3] = forget === true || (forget === 'new' && newTiles.has(layer)) ? 1 : 0;
+      }
+    };
+    if (fresh || jumped) {
+      for (let q = FOAM_WARM; q >= 1; q--) { foam(FOAM_STEP, q === FOAM_WARM && (jumped || 'new')); this.foamStep(this.transform(mt - q * FOAM_STEP, h), h); gl.useProgram(X.spec); gl.uniform4fv(X.uTile, X.tile); }
+      foam(FOAM_STEP, false);
+    } else foam(dt, false);
+    const fields = this.transform(mt, h);
+    this.foamStep(fields, h);
+    X.t = mt;
+    // the grids' surfaces into the arrays' layers, then their mips
+    gl.useProgram(X.asm);
+    this.fftBind(0, fields.t[0]); this.fftBind(1, fields.t[1]); this.fftBind(2, X.foamA.t);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, X.asmFb);
+    gl.viewport(0, 0, FFT_N, FFT_N);
+    for (const { layer } of live) {
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, X.outA, 0, layer);
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, X.outB, 0, layer);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+      gl.uniform2i(X.uAt, (layer % ATLAS.cols) * FFT_N, Math.floor(layer / ATLAS.cols) * FFT_N);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.fftBind(0, X.outA, gl.TEXTURE_2D_ARRAY); gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    this.fftBind(1, X.outB, gl.TEXTURE_2D_ARRAY); gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    this.fftBind(0, null); this.fftBind(1, null); this.fftBind(2, null);
+    gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uWA); gl.bindTexture(gl.TEXTURE_2D_ARRAY, X.outA);
+    gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uWV); gl.bindTexture(gl.TEXTURE_2D_ARRAY, X.outB);
     return bytes;
+  }
+  /**
+   * The card's wave grid at a layer read out (tools and tests only, never a frame): the assembled texture's mip m, N x N RGBA floats: array 0 (h, slope east, slope north, foam), 1 (slope^2, sway x, sway y, J).
+   */
+  debugWaves(layer, array = 0, m = 0) {
+    const gl = this.gl, X = this.fft, n = FFT_N >> m, out = new Float32Array(n * n * 4), fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
+    gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, array ? X.outB : X.outA, m, layer);
+    gl.readPixels(0, 0, n, n, gl.RGBA, gl.FLOAT, out);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    gl.deleteFramebuffer(fb);
+    return out;
   }
   /**
    * A frame's near sea (run: { F (SeaPass's numbers of this frame), P (gpu-sea.js canDrawSea's plan), view }) drawn into the raster R: true once it's in; false, with R untouched,
@@ -334,6 +520,7 @@ export class GpuSea {
     const OO = run.warm ? null : gpuOcean();
     let bytes = 0;
     if (!run.warm) {
+      bytes += this.waveFFT(P.anchors, F.mt); // (first: its passes use units of their own and the far ocean's maps are bound after)
       if (!OO) throw new Error('the near sea wants the far ocean\'s drawer for its maps');
       OO.slot({ tex: F.tex, b: F.body }, ++OO.stamp); // (the world's maps and the light's tables on units 2 to 7)
       // the fine map's shelf (the ball's own shallows: gpu-ocean-glsl.js hiShelf): the world's one fine-map texture on its unit and its constants, unless ?nearshelf=0 or the world has none
@@ -342,8 +529,6 @@ export class GpuSea {
       gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uHi);
       gl.bindTexture(gl.TEXTURE_2D, hk ? fineMap(this.dev, F.tex.hi, SEA_SAMPLERS.uHi) : OO.blankHi());
       for (const [pr, loc] of this.hiKs) if (loc) { gl.useProgram(pr); gl.uniform4f(loc, hk ? 1 : 0, hk ? hk[0] : 0, hk ? hk[1] : 1, hk ? hk[2] : 0); }
-      P.windAt = new Map(); // (the moment each wind grid was last worked out: the frame's, or an earlier one for far water)
-      bytes += this.sendWind(P.anchors, F.mt, run.seaD || 0, P);
       bytes += this.sendShallows(P, F);
       P.c3steps = this.c3 = this.cloud3dSteps(F, o); // (the clouds' volume's step budget this frame: 0 draws the sheet and the sea's own underside)
       packSea(F, P, view, this.seaBlock);
@@ -353,7 +538,7 @@ export class GpuSea {
       packSeaLib(F, view, this.libBlock);
     } else {
       this.c3 = 0;
-      this.seaBlock.fill(0); this.libBlock.fill(0); this.warmBinds(); }
+      this.seaBlock.fill(0); this.libBlock.fill(0); this.warmWaves(); this.warmBinds(); }
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.uboSea); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.seaBlock);
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.uboLib); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.libBlock);
     bytes += (SEA_FLOATS + OCEAN_FLOATS) * 4;
@@ -378,9 +563,13 @@ export class GpuSea {
     if (P && P.plan && F.waves) {
       levels = P.plan.levels; quads = P.plan.quads;
       gl.useProgram(this.mesh);
-      gl.bindVertexArray(this.vao);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6 * P.plan.G * P.plan.G, levels);
-      draws++;
+      for (let l = 0; l < levels; l++) {
+        const hole = l ? snapHole(this.seaBlock, l, P.plan.cell * 2 ** l) : null, M = hole ? this.ring[(hole[1] + 1) * 3 + hole[0] + 1] : this.full;
+        gl.bindVertexArray(M.vao);
+        gl.uniform1i(this.levelU, l);
+        gl.drawElements(gl.TRIANGLES, M.n, gl.UNSIGNED_SHORT, 0);
+        draws++;
+      }
     }
     gl.useProgram(this.far);
     gl.bindVertexArray(this.vao);
@@ -712,6 +901,29 @@ export class GpuSea {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     return 2;
+  }
+  /** The warm-up's transform: the FFT's passes run once over an empty atlas (the programs' first draws), the arrays bound. */
+  warmWaves() {
+    const gl = this.gl, X = this.fft;
+    X.tile.fill(0); X.foamP.fill(0);
+    gl.bindVertexArray(this.vao);
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND);
+    gl.useProgram(X.spec); gl.uniform4fv(X.uTile, X.tile);
+    const f = this.transform(0, FFT_N);
+    this.foamStep(f, FFT_N);
+    gl.useProgram(X.asm);
+    this.fftBind(0, f.t[0]); this.fftBind(1, f.t[1]); this.fftBind(2, X.foamA.t);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, X.asmFb);
+    gl.viewport(0, 0, FFT_N, FFT_N);
+    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, X.outA, 0, 0);
+    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, X.outB, 0, 0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.uniform2i(X.uAt, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.fftBind(0, null); this.fftBind(1, null); this.fftBind(2, null);
+    gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uWA); gl.bindTexture(gl.TEXTURE_2D_ARRAY, X.outA);
+    gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uWV); gl.bindTexture(gl.TEXTURE_2D_ARRAY, X.outB);
   }
   /** The warm-up's bindings: the far ocean's blank maps on its units (the shader reads none of them with an empty block). */
   warmBinds() {

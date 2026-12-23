@@ -7,6 +7,7 @@
 //   - LIGHT SHAFTS: a few samples a ray, the star's light through a moving ripple's caustic pattern at the surface above each sample, scattered toward the eye, fading with the depth.
 // Where the eye is above the sea nothing is drawn (planUnder returns null). Pure: tested in Node (tests/seabed.test.mjs).
 import { v3, SEA_H } from './world3d.js';
+import { liquidOf } from './liquid.js';
 
 /** The block's layout (vec4 indexes), the card's `uU`: the view, the eye's depth and the world's radius, the world's up and a horizontal pair in the camera's axes, the star in that frame, the sky, the water. */
 export const UH = { VIEW: 0, EYE: 1, UP: 2, EA: 3, NO: 4, SUN: 5, SKY: 6, WAT: 7, KD: 8, KC: 9, N: 10 };
@@ -14,6 +15,8 @@ export const UNDER_FLOATS = UH.N * 4;
 
 /** The water's optics by world: the beam attenuation (per m: red goes in meters, blue in tens), the diffuse attenuation the light at depth fades by, and the color of the water's own scatter (255 scale). */
 export function waterOf(body) {
+  const L = liquidOf(body);
+  if (L.id !== 'water') return { kc: L.Kd.map((k) => k * 1.2), kd: L.Kd, scatter: L.deep.map((c) => c * 3) };
   const ww = body && body.type === 'water_world';
   return {
     kc: ww ? [0.24, 0.04, 0.02] : [0.3, 0.05, 0.028],

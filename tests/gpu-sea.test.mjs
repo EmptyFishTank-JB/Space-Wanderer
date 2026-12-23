@@ -128,7 +128,7 @@ test('the clipmap\'s levels follow the lens and the eye\'s height, nothing of th
   assert.equal(gridPlan(F1, 2).cell, 1); assert.equal(gridPlan(F1, 200).cell, 1); assert.ok(gridPlan(F1, 2000).cell >= 4); assert.ok(gridPlan(F1, 20000).cell <= 64);
   // the picture's size is not in it: the same lens at any render scale (F1 is the focal length over the scale) is the same plan
   assert.deepEqual(gridPlan(444 / 2, 3), gridPlan(222, 3)); assert.deepEqual(gridPlan(666 / 3, 3), gridPlan(222, 3));
-  assert.ok(p.quads < p.levels * p.G * p.G && p.draws === 1 + 1, 'the rings leave their middles to the finer level');
+  assert.ok(p.quads < p.levels * p.G * p.G && p.draws === p.levels && p.issued === p.quads, 'the rings leave their middles to the finer level'); // (a draw a ring now that the mesh is indexed: the middles' quads are not issued)
   // the texel the swell is read at: the processor's grids (2 m, then 8 m, then the pixel's half), eased where they step
   assert.equal(trainTexel(10, 1), 2); assert.equal(trainTexel(200, 1), 8); assert.ok(Math.abs(trainTexel(2000, 0.6) - 0.3) < 1e-9);
   assert.ok(trainTexel(110, 1) > 2 && trainTexel(110, 1) < 8);

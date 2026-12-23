@@ -525,11 +525,14 @@ export class SpaceRenderer {
     }
     this.dust(o);
     if (o.speedCues) this.speedCues(o);
+    this.splashes(o);
     this.compose(ctx, o, air);
   }
 
   /** The speeder's cues (the wakes' lines, the spray's puffs, the streaks): depth-tested into the raster, or noted for the card's frame to lay in (BL, render-post.js). */
   speedCues(o) { drawSpeedCues(o, { R: this.R, BL: this.BL, FX: this.FX, W, H, FOCAL, pack, hash }); }
+  /** The spray where the craft's hull meets water (splash.js): the card's alone, nothing here. */
+  splashes() {}
 
   // ───────── the sky ─────────
   /** Inside a world's air: how much of the sky it fills, and its color. */

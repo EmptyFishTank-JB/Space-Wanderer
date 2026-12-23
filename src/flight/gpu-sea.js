@@ -23,12 +23,14 @@
 // WHAT IT DRAWS (canDrawSea): the sea in one anchor's patch of the world, or up to four where patches meet (GPU stage 3b, job 2: a cube's corner has three, the middle of four cells' corners four): the open sea, deep, and (GPU stage 3b, job 1) the shallows and a surveyed coast: Damian 1020's reef
 // (the swell turned over its bed by the coast's table, the surf), a shore's wash and its depth's colors, the waves cut by the depth (openFactor's table). Declined to the processor's pass: Blackwater's
 // storm (its weight on the near grids) and a card that fails. The CPU stays the fallback in every case, the same frame.
-import { anchorFor, anchorsAt, oceanOf, phaseNow, planeXY, trainFade, coxMunk, WATER, coastWavesOf, openFactor, COAST_LAM, seaMaskOf, deanDepth } from './sea.js';
+import { anchorFor, anchorsAt, oceanOf, phaseNow, planeXY, trainFade, coxMunk, WATER, coastWavesOf, openFactor, COAST_LAM, seaMaskOf, deanDepth, blendShore } from './sea.js';
+import { latticeOf } from './shore.js';
 import { LEVELS, toBodyDir } from './sea-field.js';
 import { FAR_M, depthMapOf, hazeBeta } from './sea-draw.js';
 import { SEA_LAMP } from './lighting.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
-import { OH, OFLAG, OCEAN_FLOATS, stormOf } from './gpu-ocean.js';
+import { OH, OFLAG, OCEAN_FLOATS, stormOf, putLiquid } from './gpu-ocean.js';
+import { liquidOf } from './liquid.js';
 import { BLACKWATER, hasCoast, stormWeight } from './coast.js';
 import { stormBlock } from './gpu-storm.js';
 import { cloud3dSlots } from './gpu-cloud3d.js';
@@ -43,7 +45,7 @@ export const DEEP_M = 120;
 export const MAX_TRAINS = 16, MAX_ANCHORS = 4;
 
 /** (BED, COAST_LAYERS, KO_N, KO_DEEP below.) The block's layout (vec4 indexes), the card's `uS`. The shader's #defines are made from this (SH_NAME), so none can drift. */
-const L = ['VIEW', 'EYE', 'CF', 'CR', 'CU', 'L', 'ET', 'NT', 'UT', 'LT', 'PL0', 'PL1', 'DF', 'INV', 'WIND', 'WIND2', 'SKY', 'SKY2', 'FLG', 'LIMB', 'RIM', 'CCOL', 'GRID', 'GRID2', 'STORM', 'STORM2', 'STORM3', 'CLV', 'CLV2', 'CLV3', 'CLV4', 'TIME', 'TIME2', 'RAIN'];
+const L = ['VIEW', 'EYE', 'CF', 'CR', 'CU', 'L', 'ET', 'NT', 'UT', 'LT', 'PL0', 'PL1', 'DF', 'INV', 'WIND', 'WIND2', 'SKY', 'SKY2', 'FLG', 'LIMB', 'RIM', 'CCOL', 'GRID', 'GRID2', 'STORM', 'STORM2', 'STORM3', 'CLV', 'CLV2', 'CLV3', 'CLV4', 'TIME', 'TIME2', 'RAIN', 'SHORE', 'SHORE2', 'LIQ'];
 export const SH = {};
 L.forEach((n, i) => { SH[n] = i; });
 SH.LAMPS = L.length; // the lamps: two vec4 each (p, range; d, k)
@@ -88,8 +90,31 @@ export function gridPlan(F1, H, G = GRID) {
   let levels = 1;
   while (levels < G.maxLevels && (G.G / 2) * cell * 2 ** (levels - 1) < reach) levels++;
   const half = (G.G / 2) * cell * 2 ** (levels - 1), quads = G.G * G.G + (levels - 1) * 3 * (G.G * G.G) / 4;
-  // (quads: those that are left once each ring's middle is given to the finer level; issued: the draw call's, the middles' quads collapsed in the vertex shader; the sea's draw calls: the mesh's one, the far sea's, the nodes' and the sky's)
-  return { cell, G: G.G, levels, reach, half, quads, issued: levels * G.G * G.G, tris: quads * 2, ringQuads: (3 * G.G * G.G) / 4, draws: levels > 1 ? 2 : 1 };
+  // (quads: those that are left once each ring's middle is given to the finer level, and the index buffer draws no others (meshIndices); verts: the lattice points they use, each worked out once (or a
+  // little over, where the card's vertex cache drops one); the mesh is a draw a level)
+  return { cell, G: G.G, levels, reach, half, quads, issued: quads, tris: quads * 2, ringQuads: (3 * G.G * G.G) / 4, verts: (G.G + 1) * (G.G + 1) + (levels - 1) * ((G.G + 1) * (G.G + 1) - (G.G / 2 - 1) * (G.G / 2 - 1)), draws: levels };
+}
+
+/**
+ * The mesh's index buffer for one level: the quads of a G x G lattice of G + 1 vertices a side (vertex j (G + 1) + i), in strips STRIP quads wide so the card's vertex cache reuses each vertex.
+ * hole: null for the finest level (all of it), else [kx, ky] (-1, 0 or 1: how many of the level's cells the finer level's middle is from its own, snapHole), whose G / 2 x G / 2 quads are left out.
+ */
+export const STRIP = 12;
+export function meshIndices(G = GRID.G, hole = null, out = []) {
+  const W = G + 1;
+  out.length = 0;
+  for (let i0 = 0; i0 < G; i0 += STRIP) for (let j = 0; j < G; j++) for (let i = i0; i < Math.min(G, i0 + STRIP); i++) {
+    if (hole && Math.abs(i + 0.5 - G / 2 - hole[0]) < G / 4 && Math.abs(j + 0.5 - G / 2 - hole[1]) < G / 4) continue;
+    const a = j * W + i, b = a + 1, c = a + W, d = c + 1;
+    out.push(a, b, c, b, d, c);
+  }
+  return out;
+}
+/** A level's hole, [kx, ky] in its own cells, from the block packSea made (the two levels' snapped origins). */
+export function snapHole(B, level, cell) {
+  const at = (l, q) => B[(SH.SNAP + (l >> 1)) * 4 + (l & 1) * 2 + q];
+  const k = (q) => Math.max(-1, Math.min(1, Math.round((at(level - 1, q) - at(level, q)) / cell)));
+  return [k(0), k(1)];
 }
 
 /** The level a plane distance d (m, along an axis) falls in, and its cell: the first whose half-width holds it. */
@@ -179,6 +204,16 @@ export function canDrawSea(F, f, view) {
   return { ok: true, reason: '', A0, anchors, plan, bed, ko: bed === BED.OCEAN ? null : (A0.koT ??= koTable(body, A0)), coast: A0.coast ? coastWavesOf(body, A0) : null };
 }
 
+/**
+ * Whether the card's sea will take a frame from this eye (body-fixed, km), before SeaPass.setup has worked the frame's numbers out: the same patches canDrawSea asks of, so the answer is its own.
+ * render-post.js drops a water world's ball step on it (the ball sits 23 m under the sea: under 1 km of eye height the card's ball declines it, and the processor's ball brought the frame back).
+ */
+export function seaTakesFrame(body, eyeB, view) {
+  if (!body || !body.seas) return false;
+  const l = Math.hypot(eyeB[0], eyeB[1], eyeB[2]), nE = [eyeB[0] / l, eyeB[1] / l, eyeB[2] / l], A0 = anchorFor(body, nE);
+  return canDrawSea({ body, nE, XY0: planeXY(A0, nE, [0, 0]), H: (l - body.R) * 1000 }, null, view).ok;
+}
+
 /** The floor's source for a body (BED): Damian's map and coast, a water world's ocean, the beach profile elsewhere. */
 export const bedMode = (body, A0) => (hasCoast(body) ? BED.MAP : body.type === 'water_world' ? BED.OCEAN : BED.BEACH);
 
@@ -207,10 +242,36 @@ export function floorAt(F, P, dx, dy) {
         best = Math.min(best, Math.hypot(ex, ey));
       }
     }
-    return deanDepth(best);
+    // (the drawn and felt coast's own distance, where its square has the point: the shader's)
+    const R = P.shore;
+    if (R) {
+      const L = F.lat || (F.lat = shoreMap(F, R)), x = L[0] + L[2] * dx + L[3] * dy, y = L[1] + L[4] * dx + L[5] * dy;
+      if (x >= 0 && y >= 0 && x < R.n - 1 && y < R.n - 1) {
+        const i = x | 0, j = y | 0, a = x - i, b = y - j, D = R.dist, o = j * R.n + i;
+        best = blendShore((D[o] * (1 - a) + D[o + 1] * a) * (1 - b) + (D[o + R.n] * (1 - a) + D[o + R.n + 1] * a) * b, best);
+      }
+    }
+    return Math.min(liquidOf(F.body).maxDepth, deanDepth(best));
   }
   const D = depthMapOf(F.body, F.tex), fu = ((fu0 % TEX_W) + TEX_W) % TEX_W, fv = Math.min(TEX_H - 1.001, Math.max(0, fv0)), i0 = fu | 0, j0 = fv | 0, i1 = i0 + 1 < TEX_W ? i0 + 1 : 0, a = fu - i0, b = fv - j0;
   return (D[j0 * TEX_W + i0] * (1 - a) + D[j0 * TEX_W + i1] * a) * (1 - b) + (D[(j0 + 1) * TEX_W + i0] * (1 - a) + D[(j0 + 1) * TEX_W + i1] * a) * b;
+}
+
+/**
+ * The card's map from the eye's plane (d, m) to a shore square's texels: [x0, y0, dx/de, dx/dn, dy/de, dy/dn], worked out by the lattice coordinates of points 500 m each way (F.nE, F.E, F.Nn:
+ * the point under the eye and its east and north).
+ */
+export function shoreMap(F, R) {
+  const at = (e, n) => { const Rm = F.Rm, q = [F.nE[0] * Rm + F.E[0] * e + F.Nn[0] * n, F.nE[1] * Rm + F.E[1] * e + F.Nn[1] * n, F.nE[2] * Rm + F.E[2] * e + F.Nn[2] * n], l = Math.hypot(...q); return latticeOn(F.body, R.F, [q[0] / l, q[1] / l, q[2] / l]); };
+  const J = F.J, det = J[0] * J[3] - J[1] * J[2];
+  // (d is the anchor plane's meters from the eye's point: the eye's own east and north are that taken back through the plane's map)
+  const o = at(0, 0), e = at(500, 0), n = at(0, 500), ex = (e[0] - o[0]) / 500, ey = (e[1] - o[1]) / 500, nx = (n[0] - o[0]) / 500, ny = (n[1] - o[1]) / 500;
+  return [o[0] - R.i0, o[1] - R.j0, (ex * J[3] - nx * J[2]) / det, (-ex * J[1] + nx * J[0]) / det, (ey * J[3] - ny * J[2]) / det, (-ey * J[1] + ny * J[0]) / det];
+}
+/** A direction's lattice coordinates on a given face (a little past its edge too: the square may cross it). */
+function latticeOn(body, F, n) {
+  const i = F >> 1, s = F & 1 ? 1 : -1, ai = n[i] * s, N = latticeOf(body, n).N;
+  return [((n[(i + 1) % 3] / ai + 1) / 2) * N, ((n[(i + 2) % 3] / ai + 1) / 2) * N];
 }
 
 /** openFactor's cut by depth as the card holds it: KO_N samples from 0 to KO_DEEP m (1 beyond), read with a linear blend (the shader's koOf). */
@@ -236,7 +297,7 @@ export function coastLayers(G, trains) {
 // ───────── the wind's sea on the card ─────────
 const mipBufs = new WeakMap();
 /**
- * A cascade's surface at the moment now (its FFT worked out by the processor, as windSeas does) as the card's textures: per mip, RGBA32F texels [h, dh/dx, dh/dy, foam] and R32F the
+ * A cascade's surface at the moment now (the processor's FFT), in the old textures' layout: the card works its own grids out now (sea-gfft.js), so this is for the tests' comparisons: per mip, RGBA32F texels [h, dh/dx, dh/dy, foam] and R32F the
  * slopes' hidden variance. The arrays are kept on the cascade and refilled (nothing is made again). Returns { n: [mip sizes], rgba: [Float32Array], v: [Float32Array], bytes }.
  */
 export function packCascade(c, mt, foamK) {
@@ -255,10 +316,11 @@ export function packCascade(c, mt, foamK) {
 }
 
 /**
- * How tall the sea's crests stand (m): the processor's field.amax is its grids' highest swell plus each wind grid's highest wave; here the swell's trains summed at a grid of points
- * round the eye (33 x 33 spaced 8 m: the 2 m grid's own span) and the wind grids' highest texel (their surface worked out for now). Held to 0.3 m at the least, as setup() does.
+ * How tall the sea's crests stand (m): the swell's trains summed at a grid of points round the eye (33 x 33 spaced 8 m: the 2 m grid's own span) and each wind grid's highest crest, about
+ * WAVE_PEAK times its standard deviation (the card works the grids out itself and nothing reads them back: the processor's field.amax is the grids' own highest texel). Held to 0.3 m at the least.
  */
-export function waveAmax(A0, O, mt, storm = null, windAt = null) {
+export const WAVE_PEAK = 3.3;
+export function waveAmax(A0, O, mt, storm = null) {
   const T = A0.farT || (A0.farT = A0.trains.slice().sort((a, b) => b.lam - a.lam));
   let top = 0;
   for (let j = -16; j <= 16; j++) for (let i = -16; i <= 16; i++) {
@@ -267,21 +329,11 @@ export function waveAmax(A0, O, mt, storm = null, windAt = null) {
     if (Math.abs(h) > top) top = Math.abs(h);
   }
   let wind = 0;
-  for (const c of O.cascades) {
-    const H = c.surface(windAt && windAt.has(c) ? windAt.get(c) : mt, O.foamK).mips[0].h; // (kept for the moment the grid was last worked out: the frame's own upload has done it already)
-    let a = 0;
-    for (let o = 0; o < H.length; o++) { const v = H[o] < 0 ? -H[o] : H[o]; if (v > a) a = v; }
-    wind += a;
-  }
-  // (Blackwater's own: its three trains and its spectrum's highest texels, on top where the storm's sea is in reach)
+  for (const c of O.cascades) wind += WAVE_PEAK * Math.sqrt(c.variance);
+  // (Blackwater's own: its three trains and its spectrum's crests, on top where the storm's sea is in reach)
   if (storm) {
     for (const t of storm.trains) top += t.a;
-    for (const c of storm.windOn ? storm.O.cascades : []) {
-      const H = c.surface(windAt && windAt.has(c) ? windAt.get(c) : mt, storm.O.foamK).mips[0].h;
-      let a = 0;
-      for (let o = 0; o < H.length; o++) { const v = H[o] < 0 ? -H[o] : H[o]; if (v > a) a = v; }
-      wind += a;
-    }
+    for (const c of storm.windOn ? storm.O.cascades : []) wind += WAVE_PEAK * Math.sqrt(c.variance);
   }
   return Math.max(0.3, top + wind);
 }
@@ -296,6 +348,7 @@ export function packSea(F, P, view, out = new Float32Array(SEA_FLOATS)) {
   const put = (j, a = 0, b = 0, c = 0, d = 0) => { const k = j * 4; out[k] = a; out[k + 1] = b; out[k + 2] = c; out[k + 3] = d; };
   const { A0, anchors, plan } = P, scale = view.scale || 1, F1 = view.FOCAL / scale, J = F.J, XY0 = F.XY0;
   const flags = (F.above ? SFLAG.ABOVE : 0) | (F.clouds ? SFLAG.CLOUDS : 0) | (F.waves ? SFLAG.WAVES : 0) | (F.limb ? SFLAG.LIMB : 0) | (F.rimC ? SFLAG.RIM : 0) | (F.atmo ? SFLAG.ATMO : 0);
+  { const L = liquidOf(F.body); put(SH.LIQ, L.maxDepth, L.sigMin, 0, 0); } // (its liquid's lake profile and calm floor: liquid.js)
   put(SH.VIEW, view.W, view.H, view.FOCAL, F1);
   put(SH.EYE, F.H, F.Rm, F.curve, F.slide);
   put(SH.CF, ...F.cf); put(SH.CR, ...F.cr); put(SH.CU, ...F.cu);
@@ -314,7 +367,7 @@ export function packSea(F, P, view, out = new Float32Array(SEA_FLOATS)) {
   put(SH.WIND2, F.spume, F.U, F.wc, F.sig2CM);
   put(SH.SKY, F.skyC[0], F.skyC[1], F.skyC[2], F.skyA);
   put(SH.SKY2, F.skyK, F.atmo, F.beta, F.sheetK);
-  put(SH.FLG, flags, F.wOrb, waveAmax(A0, anchors.find((a) => a.A === A0 && !a.storm).O, F.mt, anchors.find((a) => a.storm) || null, P.windAt || null), 0);
+  put(SH.FLG, flags, F.wOrb, waveAmax(A0, anchors.find((a) => a.A === A0 && !a.storm).O, F.mt, anchors.find((a) => a.storm) || null), 0);
   put(SH.LIMB, ...(F.limb || [0, 0, 0]), 0); put(SH.RIM, ...(F.rimC || [0, 0, 0]), 0);
   put(SH.CCOL, F.CC[0], F.CC[1], F.CC[2], flashClock(F.mt));
   { const c3 = cloud3dSlots(F.body, F.H, P.c3steps || 0, F.tex, F.cloudOff ?? (F.X && F.X.off) ?? 0); put(SH.CLV4, c3[12], c3[13], c3[14], c3[15]); put(SH.CLV, c3[0], c3[1], c3[2], c3[3]); put(SH.CLV2, c3[4], c3[5], c3[6], c3[7]); put(SH.CLV3, c3[8], c3[9], c3[10], c3[11]); } // (the cloud volume's: gpu-cloud3d.js; no steps, the sheet alone)
@@ -359,6 +412,11 @@ export function packSea(F, P, view, out = new Float32Array(SEA_FLOATS)) {
     const T = A0.farT ?? (A0.farT = A0.trains.slice().sort((p, q) => q.lam - p.lam)), cl = coastLayers(G, A0.trains);
     T.forEach((t, i) => { if (i < MAX_TRAINS) out[SH.CI * 4 + i] = cl.layer[A0.trains.indexOf(t)]; });
   }
+  // the drawn and felt coast's square (shore.js), where the draw has one: its place under the eye and how it changes a meter east and north
+  if (P.shore && P.bed === BED.BEACH) {
+    const L = shoreMap(F, P.shore);
+    put(SH.SHORE, L[0], L[1], P.shore.n, 1); put(SH.SHORE2, L[2], L[3], L[4], L[5]);
+  }
   // the lamps' pools
   const lamps = F.lamps || [];
   for (let i = 0; i < Math.min(SEA_LAMP.max, lamps.length); i++) {
@@ -384,6 +442,7 @@ export function packSeaLib(F, view, out = new Float32Array(OCEAN_FLOATS)) {
   put(OH.SKY, ...X.skyC, X.skyA);
   put(OH.SEA, F.beta || 0, X.seaK, X.off, X.body.b && X.body.b.authored === 'damian' ? 1 : 0);
   put(OH.CU, K.cu, K.cuP, K.cuMean, K.kmT);
+  putLiquid(put, X.body);
   if (K.storm) {
     const G = stormOf();
     put(OH.SN0, ...K.storm.n0, K.storm.Rm); put(OH.SE, ...K.storm.e, 0); put(OH.SN, ...K.storm.n, 0);

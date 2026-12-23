@@ -116,6 +116,13 @@ function groupSpeed(k, depth, g) {
   return (g * t + g * kh * sech2) / (2 * w);
 }
 
+/**
+ * The sea's loop (s): every wind wave's frequency is a whole number of turns in it (Tessendorf's trick), so the graphics card, which holds a time only to float32, needs only the moment's place
+ * in the loop (sea-gfft.js). A wave's speed changes by less than one part in ten thousand from the true one, the longest swell's by under one in fifty. The flight's sums use the same frequencies.
+ */
+export const SEA_LOOP = 1000;
+/** A frequency (rad/s) as a whole number of turns a loop (never none). */
+export const loopOmega = (w) => Math.max(1, Math.round((w * SEA_LOOP) / TAU)) * (TAU / SEA_LOOP);
 /** How many texels the grids hold along a side. */
 export const FFT_N = 128;
 /** The ratio of the long grid's side to the short one's (not a whole number: the two never tile together). */
@@ -181,7 +188,7 @@ export class Cascade {
         this.kx[o] = kx; this.ky[o] = ky; this.k[o] = k;
         if (k === 0 || i === N / 2 || j === N / 2 || k < kLo || k >= kHi) continue;
         const w = omegaOf(k, depth, g);
-        this.om[o] = w;
+        this.om[o] = loopOmega(w);
         // E(k) dk² = S(ω) D(θ) dω dθ: S(ω) (dω/dk) D(θ) / k, times the bin's area
         let dth = Math.atan2(ky, kx) - dir;
         dth -= TAU * Math.round(dth / TAU);
@@ -433,22 +440,76 @@ export function* foamBiasGen(sea, cover) {
   return { bias: Math.max(-1, Math.min(1.4, bias)), soft };
 }
 
+// Sine and cosine from a table, linear between its points (to 3e-7): the flight sums thousands of waves a sample, and the machine's own are several times dearer.
+const SIN_N = 4096, SIN = Float64Array.from({ length: SIN_N + SIN_N / 4 + 2 }, (_, i) => Math.sin((i * TAU) / SIN_N)), TO_TABLE = SIN_N / TAU;
+
+/**
+ * A grid's waves at a moment: each wave's height and sway as one phasor, a e^(-iωt) (T.pr, T.pi), worked out once for the moment and shared by every point asked at it (a hull's five points, the
+ * floating points, the racers): only the place's part, k·p, is left to each. The last few moments are kept (a step asks for two or three: the racers' sub-steps).
+ */
+export function phasorsOf(T, t) {
+  if (T.pt === t) return T;
+  const kept = (T.kept ??= []);
+  let e = kept.find((k) => k.t === t);
+  if (!e) {
+    e = kept.length < 4 ? { t, pr: new Float64Array(T.n), pi: new Float64Array(T.n) } : kept.shift();
+    e.t = t;
+    for (let q = 0; q < T.n; q++) {
+      const th = (T.om[q] * t) % TAU, c = Math.cos(th), s = Math.sin(th);
+      e.pr[q] = T.ar[q] * c + T.ai[q] * s; e.pi[q] = T.ai[q] * c - T.ar[q] * s;
+    }
+    kept.push(e);
+  }
+  T.pt = t; T.pr = e.pr; T.pi = e.pi;
+  return T;
+}
+
+/**
+ * A grid's waves' height alone at a point and moment (m), the sway undone by one step (x₀ = p − λ D(p), then the height at x₀): what the racers ride, many times a step. T: a grid's top waves
+ * (or a slice of them: watersurface.js).
+ */
+export function sampleHeight(T, x, y, t, nSway = T.n) {
+  phasorsOf(T, t);
+  const { kx: KX, ky: KY, ux: UX, uy: UY, pr, pi, n } = T;
+  let dx = 0, dy = 0;
+  for (let q = 0, m = Math.min(n, nSway); q < m; q++) { // (the sway from the biggest waves alone: they carry nearly all of it)
+    let u = (KX[q] * x + KY[q] * y) * TO_TABLE;
+    u -= SIN_N * Math.floor(u / SIN_N);
+    const i = u | 0, f = u - i, s = SIN[i] + (SIN[i + 1] - SIN[i]) * f, c = SIN[i + SIN_N / 4] + (SIN[i + SIN_N / 4 + 1] - SIN[i + SIN_N / 4]) * f, im = pr[q] * s + pi[q] * c;
+    dx -= UX[q] * im; dy -= UY[q] * im;
+  }
+  const px = x - CHOP * 2 * dx, py = y - CHOP * 2 * dy;
+  let h = 0;
+  for (let q = 0; q < n; q++) {
+    let u = (KX[q] * px + KY[q] * py) * TO_TABLE;
+    u -= SIN_N * Math.floor(u / SIN_N);
+    const i = u | 0, f = u - i, s = SIN[i] + (SIN[i + 1] - SIN[i]) * f, c = SIN[i + SIN_N / 4] + (SIN[i + SIN_N / 4 + 1] - SIN[i + SIN_N / 4]) * f;
+    h += pr[q] * c - pi[q] * s;
+  }
+  return 2 * h;
+}
+
 /**
  * The flight's sample of one grid at a point (x, y m on its anchor's plane) and moment t: the sea's surface over that
  * point as the picture draws it (the sway undone: the point under it found by two steps of x₀ = p − λ D(x₀)), from its
  * biggest waves summed directly. Into out: [h, sx, sy, J] (m, the slopes east and north, the Jacobian).
  */
 export function sampleWaves(T, x, y, t, out) {
+  phasorsOf(T, t);
+  const { kx: KX, ky: KY, ux: UX, uy: UY, pr, pi, n } = T;
   let px = x, py = y;
   for (let it = 0; it < 3; it++) {
     let h = 0, dx = 0, dy = 0, sx = 0, sy = 0, jxx = 0, jyy = 0, jxy = 0;
     const last = it === 2;
-    for (let q = 0; q < T.n; q++) {
-      const kx = T.kx[q], ky = T.ky[q], ph = kx * px + ky * py - ((T.om[q] * t) % TAU), c = Math.cos(ph), s = Math.sin(ph);
+    for (let q = 0; q < n; q++) {
+      const kx = KX[q], ky = KY[q];
+      let u = (kx * px + ky * py) * TO_TABLE;
+      u -= SIN_N * Math.floor(u / SIN_N);
+      const i = u | 0, f = u - i, s = SIN[i] + (SIN[i + 1] - SIN[i]) * f, c = SIN[i + SIN_N / 4] + (SIN[i + SIN_N / 4 + 1] - SIN[i + SIN_N / 4]) * f;
       // a e^{iφ}: its real part the height's, its imaginary part the sway's (D = −2 k̂ Im(a e^{iφ}))
-      const re = T.ar[q] * c - T.ai[q] * s, im = T.ar[q] * s + T.ai[q] * c;
-      dx -= T.ux[q] * im; dy -= T.uy[q] * im;
-      if (last) { h += re; sx -= kx * im; sy -= ky * im; jxx -= kx * T.ux[q] * re; jyy -= ky * T.uy[q] * re; jxy -= kx * T.uy[q] * re; }
+      const im = pr[q] * s + pi[q] * c;
+      dx -= UX[q] * im; dy -= UY[q] * im;
+      if (last) { const re = pr[q] * c - pi[q] * s; h += re; sx -= kx * im; sy -= ky * im; jxx -= kx * UX[q] * re; jyy -= ky * UY[q] * re; jxy -= kx * UY[q] * re; }
     }
     if (!last) { px = x - CHOP * 2 * dx; py = y - CHOP * 2 * dy; continue; }
     // (the sums count each pair once: the field is twice the real part)

@@ -374,3 +374,14 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **Render scales 4× (1280×720) and 6× (1920×1080) in the game's settings** (owner, 2026-12-22, for higher fidelity): fixed choices beside 1×, 1.5×, 2× and 3×; AUTO still moves only up to 3×. `?rscale=N` (1 to 8) overrides the scale for one page, for screenshots, without being kept.
 - **The target picture: 1X (320×180) at the HIGH graphics preset** (owner, 2026-12-22, after testing the higher render scales). The game is designed, judged and budgeted at 1X on HIGH: looks are tuned to read at 1X, and the 60 fps budget is set there. 1.5X and 2X stay in the game as options. (Whether 3X, 4X and 6X stay is the owner's call.)
 - **Render scales past 2X disabled** (owner, 2026-12-22): 3X, 4X and 6X stay in the code (`RENDER_SCALES_ALL`) but the settings offer only 1X, 1.5X and 2X (`SCALE_MAX_ENABLED` = 2). A saved higher scale loads as 2X, AUTO stays at 2X or under, and `?rscale=N` still reaches any scale for screenshots.
+
+## 2026-12-23: oceans pack 1: the sea's FFT on the card, floating, the shore from the drawn coast
+
+- **The card works the wind sea's FFT** (`SEA_REV` 3: every wind wave's frequency a whole number of turns in a 1,000 s loop, for float32 time). The mesh moves its vertices sideways (Tessendorf's chop) and is indexed. The processor's FFT stays for the processor path only; the flight sums the same spectrum's biggest waves.
+- **A water world's ball is dropped where the card's sea takes the frame** (the O0 storm readback).
+- **WATER LANDING is per ship and off by default** (owner, 2026-12-21: hover by default). Float ratings are the spec's proposed starting values; a ship's mass follows from its rating in water, so another liquid changes how it floats (in methane at 450 kg/m3 every ship sinks).
+- **The Beetle cannot float** (wade limit 1.2 m).
+- **Shore depth comes from the drawn and felt coast** (`shore.js`), the coarse map only past 1.5 km (the processor's picture keeps the coarse map).
+- **Whitecaps are held at their 28 m/s cover** (0.33): Blackwater unchanged.
+- **Race water rides the flight's sea** (128 and 48 of each grid's biggest waves with the sway undone: 8 cm rms off, from 13).
+

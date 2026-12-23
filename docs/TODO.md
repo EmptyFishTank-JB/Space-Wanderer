@@ -286,8 +286,8 @@ Everything built on SwiftShader and marked untested on a real card is waiting fo
   3. **The clouds' shadow nodes** (`gpu-clouds.js`: about 1,400 evaluations of `cloudAt` a frame, JS): the sea's own `nodes` program over the same grid (the OCEAN library and the ground's units are the plumbing: 2 to 7 are the ocean maps', 0 to 9 the ground's).
   4. **The racers' shadow casts** (`shadowCasts()`, a few dozen triangles a racer, JS): the cast triangles in world space with the plane and the star as uniforms, projected in the vertex shader; the shadow's strength over water is a constant (28/255) where the processor had the sea's own sunlit share by pixel: the sea's fragment shader could write its sun share into a second target.
   5. **Particle state** (`plumes()`' aging trail of up to 1,600 puffs, `racesession.cues()` building 100 to 1,000 lines and 160 puffs a frame): a transform-feedback pass over a puff buffer would age and spawn them on the card; the streaks' lattice is closed-form in a shader.
-  6. **The water:** the wind sea's FFT (13 to 21 ms in Node a frame for two patches: a GPU FFT), the ships' shadow share over water, the ground's contact with the sea.
-  7. **Still bringing a frame back** (`stats.gpuFrame.syncs` names which): the ground's own world of a world the card did not take (`drawSteps`; a water world's ball: Damian's own ball brings the frame back once in every storm and reef frame, `worlds p4d (cpu)`); ships' shadows past six at once and over water; on foot, the interior's ambient occlusion and fog (the pass exists: `GpuPost.ao`) and the picture's effects over a walking view; the camera feeds and the interiors, which still take `app.js picturePasses` through a canvas.
+  6. **The water:** the ships' shadow share over water, the ground's contact with the sea. (The GPU FFT is done, 2026-12-23.)
+  7. **Still bringing a frame back** (`stats.gpuFrame.syncs` names which): the ground's own world of a world the card did not take (`drawSteps`; a water world's ball high over it; near the sea it is dropped since 2026-12-23); ships' shadows past six at once and over water; on foot, the interior's ambient occlusion and fog (the pass exists: `GpuPost.ao`) and the picture's effects over a walking view; the camera feeds and the interiors, which still take `app.js picturePasses` through a canvas.
   8. **Left from stages 5d to 5g:** a `lensFor`-bent *model* (ships near a black hole), points and smudges in a giant's air, the far worlds' own specks, the cab and cockpit when the frame's end or its models are the processor's, a giant whose ring has over 32 bands (it keeps a sync for its rings), the giant's ray grid (4 px blocks at 1x; finer rays and a half-resolution march are one number each), glass, lamps and windows that keep the one sample of the air's light, the halos' records (48 bytes a disc could be 16).
   9. **Left of the storm (stage 3b, job 3):** a 3D cumulus (the cumulus is the sheet's cover only), rain splashes and drops near the eye, forked bolts, thunder (the audio's), the towers' flat base, the storm seen from above the sheet (not looked at in a picture).
   10. Rocks and plants take no cloud shadow yet (the rings only) and no per-pixel lamps; Earth's cloud shadows wait on the ground's rivers.
@@ -368,16 +368,7 @@ in the whole game, and what each would take (sizes are rough, a *step* being abo
   to the page or, on the Quest, to the XR layer's framebuffer.
 - **The camera feeds** (`src/render/feed.js`, the switcher): a second view of the world drawn to a canvas for a screen in the cockpit. Each is a flight frame at a small size: render it
   with the card into a texture and use the texture on the screen (no canvas at all): this needs the frame to be more than one (below).
-- **The sea's wave spectrum** (FFT): the open sea's waves are worked out by the processor's spectrum and the card draws the mesh with them in its vertex shader; moving the spectrum
-  itself (an FFT in a few passes into a displacement texture) is the way to stop that, and is also what makes a long, high-resolution sea cheap. (The details are the sea stage's: to be
-  confirmed with its author before it is scheduled.)
-
-## From Codex's December review (2026-12-02)
-
-Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Codex_2026-12-02.md`. In this order.
-
-### Water, fauna, the giant, the galaxy
-
+- **Sea, left after oceans pack 1** (2026-12-23): the card's FFT, floating and the drawn-coast shore are done; left: a real card's frame times (`node tools/ocean-pack-shots.mjs times --realgpu`); foam's memory on the card depends on its history (cosmetic); the race water's cost (about 3 to 6 ms a frame of the race sim in Node, from 1); a suit can step off a floating ship; Nyxar's lakes need their world (`liquid: 'methane'`, plan W4); the under-water pass still takes the mean sea as the waterline.
 - [ ] A test coast: one shoreline field (height, sea level, depth, distance from shore) for the map, the
       landing and the renderer; swell, foam and run-up at rover height.
 - [ ] A habitat and one coastal animal that forages, rests and shies from headlights; a lab objective to find it.

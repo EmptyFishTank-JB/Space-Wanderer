@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { data, fresh } from './helpers.mjs';
 import { systemScene, v3, relief, wetAt, SEA_H } from '../src/flight/world3d.js';
-import { makeCraft, flyStep, placeOnGround } from '../src/flight/craft.js';
+import { makeCraft, flyStep, placeOnGround, waterDepthM } from '../src/flight/craft.js';
 import { getSystem } from '../src/space/system.js';
 import { TEX_W } from '../src/render/celestial.js';
 import { neighbors } from '../src/space/galaxy.js';
@@ -76,9 +76,9 @@ test('the rover and the suit stop at the water\'s edge', () => {
   const rover = makeCraft('rover', [0, 0, 0]);
   placeOnGround(sc, rover, b.id, shore, toward);
   rover.throttle = 1;
-  for (let i = 0; i < 400; i++) { flyStep(sc, rover, { ...I }, 0.05); assert.ok(!wetAt(b, v3.norm(rover.p)), 'never into the water'); }
+  for (let i = 0; i < 400; i++) { flyStep(sc, rover, { ...I }, 0.05); assert.ok(waterDepthM(b, v3.norm(rover.p)) <= 1.45, 'never deeper than it wades'); } // (the Beetle wades the shallows now, 1.2 m, and stops there: it stopped at the edge before)
   assert.equal(rover.speedRover, 0, 'stopped');
-  assert.match(rover.msg || '', /water's edge/);
+  assert.match(rover.msg || '', /Too deep/); // (the message for the wade limit)
   const suit = makeCraft('suit', [0, 0, 0]);
   placeOnGround(sc, suit, b.id, shore, toward);
   for (let i = 0; i < 600; i++) { flyStep(sc, suit, { ...I, fwd: 1, run: true }, 0.02); assert.ok(!wetAt(b, v3.norm(suit.p)), 'no wading'); }

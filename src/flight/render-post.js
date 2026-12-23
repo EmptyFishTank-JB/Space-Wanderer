@@ -47,7 +47,9 @@ const MESHES = { faunaMesh, shipModel, stationMesh, skiffMesh, beetleMesh, npcMe
 import { planOcean, canDrawOcean } from './gpu-ocean.js';
 import { gpuSky, staticSky, skyPoint } from './gpu-sky.js';
 import { gpuOcean } from './gpu-ocean-draw.js';
-import { canDrawSea } from './gpu-sea.js';
+import { canDrawSea, seaTakesFrame } from './gpu-sea.js';
+import { splashesOf, splashPuffs } from './splash.js';
+import { toWorld } from './craft.js';
 import { hasCloud, climateOf } from './gpu-cloud3d.js';
 import { gpuSea } from './gpu-sea-draw.js';
 import { FxList } from './gpu-fx.js';
@@ -77,7 +79,7 @@ import { skyOf, rimOf, CLOUD_C } from '../render/celestial.js';
 import { lookOfAny } from '../render/looks.js';
 import { seaKOf } from './sea.js';
 import { groundGrids } from './ground.js';
-import { rotate, relief } from './world3d.js';
+import { rotate, relief, standOf } from './world3d.js';
 import { typePalette, bodyTexture } from '../render/celestial.js';
 import { mul } from '../render/gfx.js';
 import { terrainWanted, terrainFarWanted, terrainBody, terrainParamsOf, selectPatches, maxLevel, coverAt, TAU } from './gpu-terrain.js';
@@ -644,6 +646,16 @@ export class GraphicsRenderer extends SpaceRenderer {
     if (ok) this.seaSun = this.seaShare(R);
     return ok;
   }
+  /**
+   * Whether the card's sea stands in for a water world's ball this frame: the eye too low for the card's ball (under a kilometer over it: gpu-ocean.js canDrawOcean), the card's frame and sea asked for, and the sea
+   * able to draw it (gpu-sea.js seaTakesFrame). Should the sea then fail on the card, the processor's SeaPass draws to the horizon too.
+   */
+  seaHasBall(body, o) {
+    if (!(body.type === 'water_world' && o.post && o.post.gpu && o.post.sea && gpuSea())) return false;
+    const R = this.R, eyeB = rotate(v3.sub(o.cam.p, body.c), body.axis, -body.spin);
+    if (!(Math.hypot(eyeB[0], eyeB[1], eyeB[2]) - (body.R - standOf(body) * 1.15) < 1)) return false;
+    return seaTakesFrame(body, eyeB, { W: R.w, H: R.h, FOCAL: R.focal, scale: R.scale || 1 });
+  }
   /** Whether a world with no sea has clouds in an air for the card's volume (gpu-cloud3d.js), the settings and the quality asking for it: the card draws them over its ball, the ground and the sky. */
   cloudWorld(body, tex, atmo, o) {
     if (!(atmo > 0 && o.post && o.post.gpu && o.post.sea && gpuNearCloudWanted() && gpuCloud3dSteps(o.post.cloud3d) > 0 && hasCloud(body, tex))) return false;
@@ -819,6 +831,13 @@ export class GraphicsRenderer extends SpaceRenderer {
   }
   /** The speeder's cues (wakes, spray, streaks) are blended over the frame on the card where it's the one GPU frame (laid in by depth with the rest, over the water). */
   speedCues(o) { if (this.fxOn(o) && !this.fxOn(o, 'particles')) return; return this.fxOr(o) ? this.inFx(() => super.speedCues(o)) : this.F ? this.inBlend(() => super.speedCues(o)) : super.speedCues(o); }
+  /** The spray where the craft you're in (o.craft) meets water, into the card's smoke (splash.js). */
+  splashes(o) {
+    const c = o.craft;
+    if (!c || !splashesOf(c).length || !this.fxOn(o, 'particles')) return;
+    const scene = this.o.scene, puffs = splashPuffs(c, (q) => toWorld(scene, { kind: 'spin', id: q.body }, q.p));
+    this.inFx(() => { for (const p of puffs) this.FX.smoke(p.p, p.r, p.c, p.dens, p.seed, p.k, 0, 1); });
+  }
   /** Whether this frame's effects are the card's (o.post.raceFx: gpuFxWanted) and the card can draw them. */
   fxOn(o, part = null) { return !!(this.F && o.post && o.post.gpu && o.post.raceFx && this.G && this.G.X && gpuFx() && !(part && o.post.fxSkip && o.post.fxSkip.includes(part))); } // (part: one effect left out, for the checks that look at each on its own: o.post.fxSkip)
   /**
@@ -1025,6 +1044,8 @@ export class GraphicsRenderer extends SpaceRenderer {
     const steps = list.map(({ b }) => {
       if (inClouds(b, o.cam)) return this.airStep(b, o, air); // (a giant you're in the air of: on the card's air where it can, airStep)
       if (!(near && near.body === b)) return { b, S: this.sphereSetup(b, o, false, air) };
+      // (a water world's ball near the sea, where the card's sea takes the frame: dropped. Its far sea draws the water to the horizon; the step left is its ground's (and sea's) alone)
+      if (this.seaHasBall(b, o)) return { b, S: null, ground: true };
       const ball = G && o.post.ball !== false ? this.sphereSetup(b, o, true, air) : null;
       // (a ground's world with seas: its ball is the card's ocean pass's (gpu-ocean.js canDrawOcean), the ground drawn over it by groundAfter; the processor's seaFar for a screenful of ball was
       // 100 to 150 ms a frame on the way down: docs/perf/cpu-hotspots/)

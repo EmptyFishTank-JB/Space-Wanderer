@@ -24,6 +24,7 @@ import { seaMaskOf, BELTS } from './sea.js';
 import { DETAIL, DETAIL_N, FRES, GK, SUN_LOW, roughTable, RL_M, RL_S, depthMapOf, stormGrid } from './sea-draw.js';
 import { hasCoast, BLACKWATER } from './coast.js';
 import { gpuNearCloudWanted } from '../render/gpu/context.js';
+import { liquidOf } from './liquid.js';
 
 /** How near a world the card's pass stops, and the processor's ground (a mesh, the sea's near pass) takes over: min(HANDOFF_KM, HANDOFF_R of its radius) of altitude (render.js groundBody). */
 export const HANDOFF_KM = 300, HANDOFF_R = 0.08;
@@ -39,7 +40,7 @@ export const OCEAN_LIMITS = { minPx: MIN_OCEAN_PX };
 /** The block's layout (vec4 indexes): see packOcean. */
 export const OH = {
   VIEW: 0, BOX: 1, OC: 2, T0: 3, T1: 4, T2: 5, LD: 6, LDT: 7, GEO: 8, CC: 9, RIM: 10, LIMB: 11, GLOWC: 12, SKY: 13, SEA: 14, CU: 15,
-  SN0: 16, SE: 17, SN: 18, SG0: 19, SG1: 20, N: 21,
+  SN0: 16, SE: 17, SN: 18, SG0: 19, SG1: 20, LIQA: 21, LIQB: 22, LIQC: 23, N: 24,
 };
 export const OCEAN_VEC4 = OH.N;
 export const OCEAN_FLOATS = OCEAN_VEC4 * 4;
@@ -135,6 +136,7 @@ export function packOcean(run, view, out = new Float32Array(OCEAN_FLOATS)) {
   put(OH.SKY, ...X.skyC, X.skyA);
   put(OH.SEA, S.seaS.beta || 0, X.seaK, X.off, X.body.b && X.body.b.authored === 'damian' ? 1 : 0);
   put(OH.CU, K.cu, K.cuP, K.cuMean, K.kmT);
+  putLiquid(put, S.b);
   if (K.storm) {
     const G = stormOf();
     put(OH.SN0, ...K.storm.n0, K.storm.Rm); put(OH.SE, ...K.storm.e, 0); put(OH.SN, ...K.storm.n, 0);
@@ -143,6 +145,11 @@ export function packOcean(run, view, out = new Float32Array(OCEAN_FLOATS)) {
   return out;
 }
 
+/** A world's liquid into the block's three slots: the deep's color and the index, the attenuation and F0, the crest's light and the foam's reflectance (liquid.js; water's are the shader's old constants). */
+export function putLiquid(put, body) {
+  const L = liquidOf(body);
+  put(OH.LIQA, ...L.deep, L.n); put(OH.LIQB, ...L.Kd, L.F0); put(OH.LIQC, ...L.crest, L.foamA);
+}
 let storm = null;
 /** Blackwater's cloud on its grid (sea-draw.js stormGrid), made once. */
 export function stormOf() { return storm || (storm = stormGrid()); }
