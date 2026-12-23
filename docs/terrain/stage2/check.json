@@ -1,0 +1,422 @@
+{
+ "card": "SwiftShader",
+ "viewport": "640x360, render scale 1",
+ "materials": false,
+ "frames": [
+  {
+   "world": "tamsin",
+   "view": "far",
+   "way": "before",
+   "medianMs": 1150,
+   "patches": 185
+  },
+  {
+   "world": "tamsin",
+   "view": "flank",
+   "way": "before",
+   "medianMs": 1633.3,
+   "patches": 252
+  },
+  {
+   "world": "tamsin",
+   "view": "valley",
+   "way": "before",
+   "medianMs": 1833.3,
+   "patches": 324
+  },
+  {
+   "world": "tamsin",
+   "view": "ridge",
+   "way": "before",
+   "medianMs": 1133.2,
+   "patches": 226
+  },
+  {
+   "world": "tamsin",
+   "view": "high",
+   "way": "before",
+   "medianMs": 516.6,
+   "patches": 170
+  },
+  {
+   "world": "tamsin",
+   "view": "orbit",
+   "way": "before",
+   "medianMs": 149.9,
+   "patches": null
+  },
+  {
+   "world": "tamsin",
+   "view": "far",
+   "way": "after",
+   "medianMs": 1033.4,
+   "patches": 185
+  },
+  {
+   "world": "tamsin",
+   "view": "flank",
+   "way": "after",
+   "medianMs": 1800,
+   "patches": 252
+  },
+  {
+   "world": "tamsin",
+   "view": "valley",
+   "way": "after",
+   "medianMs": 1516.6,
+   "patches": 324
+  },
+  {
+   "world": "tamsin",
+   "view": "ridge",
+   "way": "after",
+   "medianMs": 933.4,
+   "patches": 226
+  },
+  {
+   "world": "tamsin",
+   "view": "high",
+   "way": "after",
+   "medianMs": 516.6,
+   "patches": 170
+  },
+  {
+   "world": "tamsin",
+   "view": "orbit",
+   "way": "after",
+   "medianMs": 400,
+   "patches": 65
+  },
+  {
+   "world": "mars",
+   "view": "far",
+   "way": "before",
+   "medianMs": 1016.6,
+   "patches": 181
+  },
+  {
+   "world": "mars",
+   "view": "flank",
+   "way": "before",
+   "medianMs": 549.9,
+   "patches": 147
+  },
+  {
+   "world": "mars",
+   "view": "valley",
+   "way": "before",
+   "medianMs": 816.6,
+   "patches": 253
+  },
+  {
+   "world": "mars",
+   "view": "ridge",
+   "way": "before",
+   "medianMs": 1083.3,
+   "patches": 243
+  },
+  {
+   "world": "mars",
+   "view": "high",
+   "way": "before",
+   "medianMs": 500,
+   "patches": 161
+  },
+  {
+   "world": "mars",
+   "view": "orbit",
+   "way": "before",
+   "medianMs": 133.3,
+   "patches": null
+  },
+  {
+   "world": "mars",
+   "view": "far",
+   "way": "after",
+   "medianMs": 683.2,
+   "patches": 181
+  },
+  {
+   "world": "mars",
+   "view": "flank",
+   "way": "after",
+   "medianMs": 450,
+   "patches": 147
+  },
+  {
+   "world": "mars",
+   "view": "valley",
+   "way": "after",
+   "medianMs": 783.3,
+   "patches": 253
+  },
+  {
+   "world": "mars",
+   "view": "ridge",
+   "way": "after",
+   "medianMs": 1016.7,
+   "patches": 243
+  },
+  {
+   "world": "mars",
+   "view": "high",
+   "way": "after",
+   "medianMs": 500,
+   "patches": 161
+  },
+  {
+   "world": "mars",
+   "view": "orbit",
+   "way": "after",
+   "medianMs": 283.3,
+   "patches": 53
+  },
+  {
+   "world": "earth",
+   "view": "far",
+   "way": "before",
+   "medianMs": 600,
+   "patches": 163
+  },
+  {
+   "world": "earth",
+   "view": "flank",
+   "way": "before",
+   "medianMs": 700,
+   "patches": 186
+  },
+  {
+   "world": "earth",
+   "view": "valley",
+   "way": "before",
+   "medianMs": 866.6,
+   "patches": 322
+  },
+  {
+   "world": "earth",
+   "view": "ridge",
+   "way": "before",
+   "medianMs": 733.4,
+   "patches": 231
+  },
+  {
+   "world": "earth",
+   "view": "high",
+   "way": "before",
+   "medianMs": 533.3,
+   "patches": 148
+  },
+  {
+   "world": "earth",
+   "view": "orbit",
+   "way": "before",
+   "medianMs": 83.3,
+   "patches": null
+  },
+  {
+   "world": "earth",
+   "view": "far",
+   "way": "after",
+   "medianMs": 699.9,
+   "patches": 163
+  },
+  {
+   "world": "earth",
+   "view": "flank",
+   "way": "after",
+   "medianMs": 566.6,
+   "patches": 186
+  },
+  {
+   "world": "earth",
+   "view": "valley",
+   "way": "after",
+   "medianMs": 833.2,
+   "patches": 322
+  },
+  {
+   "world": "earth",
+   "view": "ridge",
+   "way": "after",
+   "medianMs": 816.6,
+   "patches": 231
+  },
+  {
+   "world": "earth",
+   "view": "high",
+   "way": "after",
+   "medianMs": 450,
+   "patches": 148
+  },
+  {
+   "world": "earth",
+   "view": "orbit",
+   "way": "after",
+   "medianMs": 416.6,
+   "patches": 61
+  }
+ ],
+ "shadows": [
+  {
+   "world": "tamsin",
+   "level": 0,
+   "spacingM": 16,
+   "longestKm": 6.14,
+   "shadedShare": 0.737,
+   "heightSliceMs": 23.2,
+   "marchSliceMs": 29.8,
+   "heightRows": 48,
+   "marchRows": 24
+  },
+  {
+   "world": "tamsin",
+   "level": 1,
+   "spacingM": 64,
+   "longestKm": 16.7,
+   "shadedShare": 0.791,
+   "heightSliceMs": 30.4,
+   "marchSliceMs": 27.3,
+   "heightRows": 48,
+   "marchRows": 24
+  },
+  {
+   "world": "tamsin",
+   "level": 2,
+   "spacingM": 256,
+   "longestKm": 29.18,
+   "shadedShare": 0.561,
+   "heightSliceMs": 16.5,
+   "marchSliceMs": 28.3,
+   "heightRows": 48,
+   "marchRows": 24
+  },
+  {
+   "world": "mars",
+   "level": 0,
+   "spacingM": 16,
+   "longestKm": 3.23,
+   "shadedShare": 0.588,
+   "heightSliceMs": 13.3,
+   "marchSliceMs": 31.1,
+   "heightRows": 48,
+   "marchRows": 24
+  },
+  {
+   "world": "mars",
+   "level": 1,
+   "spacingM": 64,
+   "longestKm": 12.86,
+   "shadedShare": 0.711,
+   "heightSliceMs": 11.4,
+   "marchSliceMs": 28.7,
+   "heightRows": 48,
+   "marchRows": 24
+  },
+  {
+   "world": "mars",
+   "level": 2,
+   "spacingM": 256,
+   "longestKm": 27.65,
+   "shadedShare": 0.557,
+   "heightSliceMs": 10.9,
+   "marchSliceMs": 26.9,
+   "heightRows": 48,
+   "marchRows": 24
+  },
+  {
+   "world": "earth",
+   "level": 0,
+   "spacingM": 16,
+   "longestKm": 6.14,
+   "shadedShare": 0.722,
+   "heightSliceMs": 11.8,
+   "marchSliceMs": 30.7,
+   "heightRows": 48,
+   "marchRows": 24
+  },
+  {
+   "world": "earth",
+   "level": 1,
+   "spacingM": 64,
+   "longestKm": 18.24,
+   "shadedShare": 0.651,
+   "heightSliceMs": 9.8,
+   "marchSliceMs": 29.4,
+   "heightRows": 48,
+   "marchRows": 24
+  },
+  {
+   "world": "earth",
+   "level": 2,
+   "spacingM": 256,
+   "longestKm": 24.06,
+   "shadedShare": 0.26,
+   "heightSliceMs": 6.8,
+   "marchSliceMs": 26.7,
+   "heightRows": 48,
+   "marchRows": 24
+  }
+ ],
+ "pan": [
+  {
+   "world": "tamsin",
+   "frames": 60,
+   "level": 0,
+   "windows": 3,
+   "compared": 225280,
+   "changed": 311,
+   "worstStepShare": 0.00199,
+   "share": 0.00138
+  },
+  {
+   "world": "tamsin",
+   "frames": 60,
+   "level": 1,
+   "windows": 1,
+   "compared": 0,
+   "changed": 0,
+   "worstStepShare": 0,
+   "share": 0
+  },
+  {
+   "world": "tamsin",
+   "frames": 60,
+   "level": 2,
+   "windows": 1,
+   "compared": 0,
+   "changed": 0,
+   "worstStepShare": 0,
+   "share": 0
+  },
+  {
+   "world": "mars",
+   "frames": 60,
+   "level": 0,
+   "windows": 3,
+   "compared": 225280,
+   "changed": 177,
+   "worstStepShare": 0.00105,
+   "share": 0.00079
+  },
+  {
+   "world": "mars",
+   "frames": 60,
+   "level": 1,
+   "windows": 1,
+   "compared": 0,
+   "changed": 0,
+   "worstStepShare": 0,
+   "share": 0
+  },
+  {
+   "world": "mars",
+   "frames": 60,
+   "level": 2,
+   "windows": 1,
+   "compared": 0,
+   "changed": 0,
+   "worstStepShare": 0,
+   "share": 0
+  }
+ ]
+}

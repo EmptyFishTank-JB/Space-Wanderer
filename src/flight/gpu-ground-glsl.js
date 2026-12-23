@@ -15,6 +15,12 @@ import { CELLS } from './ground.js';
 import { TEX_W, TEX_H, HI_W, HI_H } from '../render/celestial.js';
 import { GRAIN } from './grain.js';
 import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
+import { SHADOW_LIB } from './gpu-terrain-shadow.js';
+
+const INSTANCE_SHADOW = `${SHADOW_LIB}
+uniform vec4 uShEye; // (on the unified surface: the eye's place, body-fixed, m, and the world's radius, m: the terrain's long shadows, gpu-terrain-shadow.js)
+uniform vec2 uShK;   // (x: 1 where there are shadows to look up; y: the share of a rock's ambient light left in one)
+float instanceSun(vec3 rel) { vec3 w = uShEye.xyz + rel; float d = length(w); return sunShadow(w / d, d - uShEye.w); }`;
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 const DEFS = [
@@ -503,7 +509,7 @@ void main() {
 export const GROUND_VS = groundVS(false), GROUND_FS = groundFS(false);
 
 /** The rocks: an instance each, its facets from the shape table. */
-export const ROCK_VS = `${HEAD}${PROJECT}
+export const ROCK_VS = `${HEAD}${PROJECT}${INSTANCE_SHADOW}
 uniform highp sampler2D uShapes;   // RGBA32F: a row a shape (corners, tints, header)
 uniform highp sampler2D uRocks;    // RGBA32F: INST_TEXELS wide, a row an instance
 flat out vec3 vTint;
@@ -548,6 +554,7 @@ void main() {
   float lam = dot(n, uG[SH_LB].xyz), upk = dot(n, up);
   vec3 cf = mix(i4.xyz * tn, uG[SH_LAND].xyz, clamp(upk - 0.35, 0.0, 1.0) * 0.35);
   vTint = cf * (0.18 + 0.95 * lsSunSoft((lam * 1.2 - 0.09) / 1.05) + 0.1 * clamp(upk, 0.0, 1.0));
+  if (uShK.x > 0.5) { float lost = 1.0 - instanceSun(rel); vTint -= cf * lost * (0.8 * lsSunSoft((lam * 1.2 - 0.09) / 1.05) + 0.18 * (1.0 - uShK.y)); }
   vMode = near ? wk : 0.0;
   // the facet's own grain: laid by the two axes its plane lies nearest, a tile to the rock's size
   float lx = dot(n, east), ly = dot(n, north), ax = abs(lx), ay = abs(ly), az = abs(upk);
@@ -586,7 +593,7 @@ void main() {
 }`;
 
 /** The plants: two crossed blades and, on the tall ones, a three-sided crown. */
-export const PLANT_VS = `${HEAD}${PROJECT}
+export const PLANT_VS = `${HEAD}${PROJECT}${INSTANCE_SHADOW}
 uniform highp sampler2D uPlants;
 flat out vec3 vTint;
 flat out float vMode;
@@ -612,6 +619,7 @@ void main() {
   vec3 n = normalize(cross(B - A, C - A));
   float lam = abs(dot(n, uG[SH_LB].xyz));
   vTint = i4.xyz * k * (0.12 + 0.95 * lam);
+  if (uShK.x > 0.5) { float lost = 1.0 - instanceSun(i0.xyz); vTint -= i4.xyz * k * lost * (0.8 * lam + 0.12 * (1.0 - uShK.y)); }
   vMode = 0.0; vUV = vec2(0.0);
   gl_Position = project(corner == 0 ? A : (corner == 1 ? B : C));
 }`;

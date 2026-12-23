@@ -15,6 +15,8 @@ import { SH, GROUND_VEC4, MAX_GRIDS, MAX_LAMPS } from './gpu-ground.js';
 import { N, NS, INST_TEXELS, MORPH0, MAX_ISL, MAX_CRATERS } from './gpu-terrain.js';
 import { TEX_W, TEX_H, HI_W, HI_H } from '../render/celestial.js';
 import { MATERIAL_SURFACE } from './gpu-terrain-materials.js';
+import { SHADOW_LIB } from './gpu-terrain-shadow.js';
+import { LIGHT3_LIB } from './gpu-terrain-light.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 const DEFS = [
@@ -450,6 +452,25 @@ void main() {
   oSlope = vec4(gSlope, 0.0, 1.0);
 }`;
 
+/** The same ground over a window of a face's lattice (the sun shadow's heights, gpu-terrain-shadow.js): the point (i, j) of the window uWin (face, i0, j0, du), its height into x. */
+export const HEIGHTW_FS = () => `${PREC}${HEIGHT_LIB}${LAND_LIB}
+uniform ivec3 uCi;
+uniform vec3 uCf;
+uniform vec3 uMid; // (the window's middle on the sea-level sphere, m)
+uniform vec4 uWin;
+uniform float uSpacing;
+layout(location = 0) out vec4 oH;
+void main() {
+  ivec2 t = ivec2(gl_FragCoord.xy);
+  gCi = uCi; gCf = uCf; gS = uSpacing;
+  int f = int(uWin.x + 0.5);
+  float u = -1.0 + (uWin.y + float(t.x)) * uWin.w, v = -1.0 + (uWin.z + float(t.y)) * uWin.w;
+  vec3 n = normalize(FN[f] + FSx[f] * tan(u * PI / 4.0) + FTx[f] * tan(v * PI / 4.0));
+  float hOwn, hPar, wetM;
+  terrain3At(n * (uT3.y * 1000.0) - uMid, hOwn, hPar, wetM);
+  oH = vec4(hOwn, 0.0, 0.0, 1.0);
+}`;
+
 /** The height pass: one patch's 35 x 35 samples into a layer, a screen-filling triangle. uPatch: the lattice origin (x, y), the face, the level; uStep: u's step a sample. */
 export const HEIGHT_VS = `${PREC}
 void main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
@@ -478,6 +499,7 @@ float cl01(float x) { return x <= 0.0 ? 0.0 : x >= 1.0 ? 1.0 : x; }
 ${AERIAL_GLSL}
 layout(std140) uniform Ground { vec4 uG[GR_N]; };
 uniform vec4 uTr;  // x: the world's radius (m), y: the skirt's depth share of a patch's edge, z: flags (1 the ball's aerial look), w: the share of the screen the fade covers
+uniform int uMode; // (1: the relief over the ball from high up)
 `;
 
 const PROJECT = `
@@ -494,6 +516,8 @@ uniform highp sampler2D uInst;
 uniform highp sampler2DArray uH;
 uniform highp sampler2DArray uO;
 uniform bool uV3; // (terrain version 3: the height texture's third value is the parent grid's height, its own band limit; the geomorph goes to it)
+uniform highp sampler2DArray uS; // (version 3: the ridged ranges' slope, m/m east and north: the height pass's second target)
+out vec2 vSlope;
 out vec3 vPW;
 out vec3 vN;
 out vec3 vDir;
@@ -561,6 +585,7 @@ void main() {
   vec3 rel = crel + q;
   gl_Position = project(rel);
   vPW = rel; vN = nn; vDir = dir; vLoc = t4.xyz + p; vK = t3.xyz;
+  vSlope = uV3 ? texelFetch(uS, ivec3(ij + 1, gLayer), 0).xy : vec2(0.0);
   vH = h; vWet = texelFetch(uH, ivec3(ij + 1, gLayer), 0).y; vCover = t4.w;
 }`;
 
@@ -612,6 +637,8 @@ flat in vec3 vK;
 in float vH;
 in float vWet;
 flat in float vCover;
+in vec2 vSlope;
+uniform bool uS2; // (terrain version 3 with stage 2's scale and light; off, the picture is stage 1's)
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oDepth;
 // THE SURFACE SLOT: the pixel's albedo from where it is (loc, K: its meters; nS: the normal the light reads; slope: dot(normal, up); hm: height over the sea, m; lat), what the map says there (base) and
@@ -619,6 +646,8 @@ layout(location = 1) out vec4 oDepth;
 // and stage 3's crater decals replace the body of this function and nothing else: the normal, the light, the haze and the depth below take the color it returns.
 struct SurfIn { vec3 base; vec3 loc; vec3 K; vec3 nS; vec3 nP; vec3 dd; float slope, hm, foot, live, dk, wm, fa, fb, n16, n64, n256, n1k, n4k, n16k, lat; };
 ${MATERIAL_SURFACE}
+${SHADOW_LIB}
+${LIGHT3_LIB}
 vec3 surface(SurfIn s) {
   float dk = s.dk, wm = s.wm, hm = s.hm, fa = s.fa, fb = s.fb, n16 = s.n16, n64 = s.n64, n256 = s.n256, live = s.live, slope = s.slope;
   vec3 base = s.base;
@@ -646,9 +675,15 @@ vec3 surface(SurfIn s) {
 void main() {
   ivec2 P = ivec2(gl_FragCoord.xy);
   float iz = gl_FragCoord.w;
-  if (iz <= zDecode(texelFetch(uBaseZ, P, 0))) discard;
+  float zB = zDecode(texelFetch(uBaseZ, P, 0));
+  // (version 3 from high up: the relief laid over the world's ball, where the patches are not drawn in their own right: only over that ball's own pixels, gpu-terrain-light.js)
+  bool modul = uMode > 0;
+  if (modul) { if (!(zB > iz * 0.9 && zB < iz * 1.1)) discard; if (vCover >= 0.999 || vCover > bayer4(P)) discard; }
+  else {
+    if (iz <= zB) discard;
+    if (vCover < 0.999 && vCover <= bayer4(P)) discard;
+  }
   if (vWet < 0.0) discard;
-  if (vCover < 0.999 && vCover <= bayer4(P)) discard;
   vec3 nP = normalize(vN), dd = normalize(vDir), loc = vLoc, K = vK;
   float zf = 1.0 / max(gl_FragCoord.w, 1e-9), foot = zf / uG[SH_VIEW].z, hm = vH, Rm = uTr.x;
   bool aerK = uTr.z > 0.5;
@@ -683,7 +718,7 @@ void main() {
   }
   vec3 nS = nP;
   float zE = uG[SH_AER0].z;
-  if (aerK) { float sw = min(300000.0, 0.08 * Rm); nS = normalize(mix(dd, nP, 1.0 - smoothstep(0.5 * sw, sw, zE))); }
+  if (aerK && !uS2) { float sw = min(300000.0, 0.08 * Rm); nS = normalize(mix(dd, nP, 1.0 - smoothstep(0.5 * sw, sw, zE))); } // (version 3's ground lights by its own shape from any height, as the ball's relief overlay does)
   // the map's color where the pixel is, its lookup shifted by two smooth noises where the map is magnified past its texel
   float texM = C_TAU * Rm / (uG[SH_MAPK].x > 0.5 ? HI_WF : TEX_WF);
   vec2 wp = vec2(0.0);
@@ -697,6 +732,10 @@ void main() {
   vec3 base;
   if (uG[SH_MAPK].x > 0.5) base = textureLod(uHi, vec2(xs + (0.5 + wp.x) / HI_WF, ((lat / C_PI + 0.5) * (HI_HF - 1.0) + 0.5 + wp.y) / HI_HF), max(0.0, log2(max(foot * 0.7 / (C_TAU * Rm / HI_WF), 1.0)))).rgb * 255.0;
   else base = textureLod(uMap, vec2(xs + (0.5 + wp.x) / TEX_WF, ((lat / C_PI + 0.5) * (TEX_HF - 1.0) + 0.5 + wp.y) / TEX_HF), max(0.0, log2(max(foot / (C_TAU * Rm / TEX_WF), 1.0)))).rgb * 255.0;
+  vec3 baseMap = base;
+  // (and from farther still, where a pixel is several kilometers, the new ground's color and shape are only hinted: by the pixel, so the surface and the overlay agree where they are dithered together)
+  float farFade = uS2 ? smoothstep(2000.0, 7000.0, foot) : 0.0;
+  if (uS2) base = mix(altitudeColor(base, hm, lat, clamp(dot(normalize(vN), dd), 0.0, 1.0), live, n256, n1k), base, farFade);
   SurfIn si;
   si.base = base; si.loc = loc; si.K = K; si.nS = nS; si.nP = nP; si.dd = dd; si.slope = dot(nS, dd); si.hm = hm; si.foot = foot; si.live = live; si.dk = dk; si.wm = wm; si.fa = fa; si.fb = fb;
   si.n16 = n16; si.n64 = n64; si.n256 = n256; si.n1k = n1k; si.n4k = n4k; si.n16k = n16k; si.lat = lat;
@@ -708,12 +747,20 @@ void main() {
     // the material's own bump on the normal the light reads (its mips flatten it with distance), then the aerial blend of it again
     nP = normalize(nP - (so.grad - nP * dot(nP, so.grad)));
     nS = nP;
-    if (aerK) { float sw2 = min(300000.0, 0.08 * Rm); nS = normalize(mix(dd, nP, 1.0 - smoothstep(0.5 * sw2, sw2, zE))); }
+    if (aerK && !uS2) { float sw2 = min(300000.0, 0.08 * Rm); nS = normalize(mix(dd, nP, 1.0 - smoothstep(0.5 * sw2, sw2, zE))); }
   }
+  if (uS2 && uFx.z > 0.5) { // (version 3: the gullies of a world with air, the slumping and terraces of one without; card only, no height changes)
+    Slopes sg = slopeShade(c, nP, vN, vSlope, dd, loc, K, hm, foot, n64, n256, n1k, uFx.z < 1.5);
+    c = sg.c; nP = sg.n; nS = nP;
+  }
+  if (farFade > 0.0) nS = normalize(mix(nS, dd, 0.3 * farFade));
   // the light: the star through sunSoft's terminator on the pixel's normal (the ball's own floor and terminator with the aerial look)
   vec3 Lb = uG[SH_LB].xyz;
   float lam0 = dot(nS, Lb), flr = aerK ? 0.03 : 0.06;
   float lit = flr + lsSunSoft(aerK ? lam0 : (lam0 * 1.2 - 0.09) / 1.05), sunT = lit - flr;
+  // (version 3: the ground's long shadows, gpu-terrain-shadow.js; only worked where the star is in the sky at all)
+  float seenSun = 1.0;
+  if (uS2 && uFx.x > 0.5 && sunT > 0.0) seenSun = sunShadow(dd, hm);
   // the sky's fill: a face the star does not reach is lit by the sky and the ground round it (only the deficit against level ground is added, so level ground is as the ball has it)
   vec3 litV = vec3(lit);
   float lamF = dot(dd, Lb);
@@ -725,7 +772,40 @@ void main() {
     vec3 tintS = mix(vec3(1.0), skyC / max(max(skyC.r, max(skyC.g, skyC.b)), 1.0), skyC.r + skyC.g + skyC.b > 0.0 ? 0.5 : 0.0);
     float seen = 0.55 + 0.45 * clamp(dot(nP, dd), 0.0, 1.0);
     float tilt = smoothstep(0.02, 0.3, 1.0 - clamp(dot(nP, dd), 0.0, 1.0));
-    litV += tintS * ((air ? 0.8 : 0.18) * deficit * seen * (0.4 + 0.6 * day) + (air ? 0.4 : 0.07) * tilt * (0.3 + 0.7 * day) * (1.0 - 0.7 * sunT));
+    // (version 3 keeps less of this fill: with real shadows, a face turned from the star may be darker, and the relief reads)
+    float kFill = uS2 ? 0.65 : 1.0;
+    litV += tintS * kFill * ((air ? 0.8 : 0.18) * deficit * seen * (0.4 + 0.6 * day) + (air ? 0.4 : 0.07) * tilt * (0.3 + 0.7 * day) * (1.0 - 0.7 * sunT));
+  }
+  if (uS2) {
+    // (a shadowed face keeps the sky's share of the light it lost, blue where there is air, next to nothing where there is none; the low sun is warm)
+    bool air = uG[SH_HZ].w > 0.5;
+    float lost = sunT * (1.0 - seenSun);
+    float low = air ? (1.0 - smoothstep(0.02, 0.35, lamF)) * smoothstep(-0.08, 0.05, lamF) * (1.0 - smoothstep(30000.0, 120000.0, zE)) : 0.0;
+    litV += vec3(sunT * seenSun) * low * vec3(0.55, 0.3, 0.05); // (warmer, and brighter as the eye grows used to a low sun)
+    litV -= vec3(lost);
+    litV += lost * (air ? uFx.w * vec3(0.9, 0.95, 1.1) : vec3(0.02));
+    // (and nowhere darker than the open sky leaves a shaded place: a valley at a low sun still reads)
+    litV = max(litV, air ? vec3(0.12, 0.125, 0.14) * smoothstep(-0.05, 0.2, lamF) : vec3(flr * 0.8));
+    sunT *= seenSun;
+  }
+  if (modul) {
+    // the ball's pixel, times what the relief does to the light and the color against the smooth sphere it was lit as
+    vec3 under = texelFetch(uBaseC, P, 0).rgb;
+    float sphereLit = flr + lsSunSoft(aerK ? lamF : (lamF * 1.2 - 0.09) / 1.05);
+    // (the light's change whole; the color's mostly as brightness: the air over the ball has already tinted it, and a channel times two would glare through it)
+    vec3 kc = (c + 6.0) / (baseMap + 6.0);
+    float kl = dot(kc, vec3(0.299, 0.587, 0.114));
+    vec3 k = 1.0 + 0.9 * ((litV + 0.03) / (sphereLit + 0.03) * mix(vec3(1.0), mix(vec3(kl), kc, 0.25), 0.5) - 1.0);
+    // (a cloud over it keeps its own light: whiter and brighter than the ground there)
+    float lumU = dot(under, vec3(0.299, 0.587, 0.114)) * 255.0, lumG = dot(baseMap, vec3(0.299, 0.587, 0.114)) * clamp(sphereLit, 0.0, 1.0);
+    float chroma = max(under.r, max(under.g, under.b)) - min(under.r, min(under.g, under.b));
+    float cloud = smoothstep(20.0, 70.0, lumU - lumG) * (1.0 - smoothstep(0.06, 0.2, chroma));
+    float dA2 = max(length(vPW), 1e-9), mu2 = clamp(-dot(vPW / dA2, dd), 0.0, 1.0);
+    k = mix(clamp(k, 0.55, 1.4), vec3(1.0), max(cloud, max(1.0 - smoothstep(0.05, 0.35, mu2), 1.0 - uModeK)));
+    oColor = vec4(floor(clamp(under * 255.0 * k, 0.0, 255.0)) / 255.0, 1.0);
+    oDepth = zEncode(zB);
+    gl_FragDepth = iz / (1.0 + iz);
+    return;
   }
   vec3 tint = c * litV;
   {
@@ -741,6 +821,7 @@ void main() {
     if (uG[SH_AER2].w > 0.5) vl.x = pow(max(0.0, m), 1.25) * 0.85 * clamp(lamS * 1.3 + 0.45, 0.0, 1.0) * colF;
     if (uG[SH_AER1].w > 0.0) vl.y = m * m * m * uG[SH_AER1].w * clamp(lamS + 0.35, 0.0, 1.0) * colF;
   }
+  vec3 tintClear = tint;
   if (uG[SH_HZ].w > 0.5) {
     if (aerK && uG[SH_AER0].x > 0.0) {
       float mu = clamp(-dot(vPW / dA, dd), 0.0, 1.0), zP = hazeFloor(min(max(hm, 0.0), uG[SH_AER0].w), uG[SH_AER0].z);
@@ -759,6 +840,16 @@ void main() {
     c += (uG[SH_AER2].xyz - c) * vl.x;
     c += (uG[SH_AER3].xyz - c) * vl.y;
     c = floor(clamp(c, 0.0, 255.0));
+  }
+  if (uS2 && uFx.y > 0.5 && uG[SH_HZ].w > 0.5) {
+    // (version 3 near the ground: layers of air, ridge behind ridge; from high up the ball's own haze above, so the two meet)
+    float high = smoothstep(12000.0, 60000.0, zE);
+    if (high < 1.0) {
+      vec4 a3 = aerial3(dd, vPW, Lb, hm, zE);
+      vec3 near3 = mix(tintClear, a3.xyz, a3.w);
+      near3 += (uG[SH_AER2].xyz - near3) * vl.x * 0.3;
+      c = floor(clamp(mix(near3, c, high), 0.0, 255.0));
+    }
   }
   oColor = vec4(c / 255.0, 1.0);
   oDepth = zEncode(iz);
