@@ -357,9 +357,10 @@ test('the same frame packs the same: twice, after other frames, and from a fresh
   assert.equal(fnv(new Uint8Array(packOcean(runB, b.view).buffer)), fnv(new Uint8Array(A.buffer)), 'after other frames, a fresh renderer');
   // another moment: the world turns, the light moves: another block
   const E = scene.byId.earth, spin = E.spin;
-  E.spin = spin + 0.3; // (the world a little further round: its clouds' drift, its axes)
+  E.spin = spin + 0.3; // (the world a little further round: its axes)
+  const mt = scene.mt; scene.mt = (mt || 0) + 3600; // (the clouds drift by the mission's clock now, a real wind, not by the spin: an hour on)
   let C;
-  try { const c = setupAt(earthCam); C = packOcean(planOcean({ b: c.S.b, S: c.S }, 0, c.view), c.view); } finally { E.spin = spin; }
+  try { const c = setupAt(earthCam); C = packOcean(planOcean({ b: c.S.b, S: c.S }, 0, c.view), c.view); } finally { E.spin = spin; scene.mt = mt; }
   assert.equal(fnv(new Uint8Array(C.buffer)) === fnv(new Uint8Array(A.buffer)), false, 'another moment: another block (the clouds\' drift)');
   assert.notEqual(C[OH.SEA * 4 + 2], A[OH.SEA * 4 + 2], 'the clouds\' drift');
   // the tables and layers are the same objects each time

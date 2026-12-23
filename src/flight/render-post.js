@@ -15,7 +15,7 @@ import { gpuCompose, BlendList } from '../render/gpu/compose-gl.js';
 import { toneUniform } from '../render/tone.js';
 import { gpuPost } from '../render/gpu/post-gl.js';
 import { bloomOptions, SHARPEN_OPTIONS } from '../render/picture-fx.js';
-import { v3 } from './world3d.js';
+import { v3, fromBody } from './world3d.js';
 import { fogPass, shaftsPass, dofPass } from '../render/post.js';
 import { planRun, starIz, worthSending } from './gpu-worlds.js';
 import { gpuWorlds } from './gpu-worlds-draw.js';
@@ -51,6 +51,7 @@ import { canDrawSea, seaTakesFrame } from './gpu-sea.js';
 import { splashesOf, splashPuffs } from './splash.js';
 import { toWorld } from './craft.js';
 import { hasCloud, climateOf } from './gpu-cloud3d.js';
+import { cloudOffOf } from './weather.js';
 import { gpuSea } from './gpu-sea-draw.js';
 import { FxList } from './gpu-fx.js';
 import { OverlayList, OV } from './gpu-overlays.js';
@@ -706,7 +707,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     // (the card's own light, where the effects are on: the lamps' pools per pixel, the clouds' shadows from a coarse field of the same cloud field the sky and the sea use)
     let fx = null;
     if (this.fxOn(o)) {
-      const cloudC = { body: c.body, tex: c.tex, eyeB: c.eyeB, fB: c.fB, rB: c.rB, uB: c.uB, Lb: c.Lb, overG: c.overG, cloudOff: ((c.body.spin * 0.35) / (Math.PI * 2)) * 384, clim: gpuNearCloudWanted() && gpuCloud3dSteps(o.post.cloud3d) > 0 && c.body.atmosphere !== 'none' ? climateOf(c.body) : null };
+      const cloudC = { body: c.body, tex: c.tex, eyeB: c.eyeB, fB: c.fB, rB: c.rB, uB: c.uB, Lb: c.Lb, overG: c.overG, cloudOff: cloudOffOf(c.body, this.o.scene.mt ?? o.t ?? 0), clim: gpuNearCloudWanted() && gpuCloud3dSteps(o.post.cloud3d) > 0 && c.body.atmosphere !== 'none' ? climateOf(c.body) : null };
       // (the layered weather on: the ground's shade is the sun's optical depth through all ten genera, drawn on the card this frame (gpu-sea-draw.js shadowField); else the coarse field below)
       const cloudTex = this.fxOn(o, 'clouds') ? this.shadowOnCard(c, R, o) : null;
       const cloud = !this.fxOn(o, 'clouds') || cloudTex ? false : cloudShadeField(cloudC, { W: R.w, H: R.h, focal: R.focal }, this.cloudBuf || (this.cloudBuf = new Uint8Array((CLOUD_NODES + 1) * (CLOUD_NODES_H + 1))));
@@ -737,7 +738,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const G = gpuSea();
     if (!G || !G.shade || !gpuCloudShadow() || !(o.post && o.post.gpu && o.post.sea) || !(c.atmo > 0) || !(gpuNearCloudWanted() && gpuCloud3dSteps(o.post.cloud3d) > 0) || !hasCloud(c.body, c.tex)) return null;
     const body = c.body, L0 = lookOfAny(body.b);
-    const f = { body, eyeB: c.eyeB, fB: c.fB, rB: c.rB, uB: c.uB, Lb: c.Lb, mt: this.o.scene.mt ?? o.t ?? 0, tex: c.tex, atmo: c.atmo, skyC: skyOf(body.b), skyA: L0 && L0.skyK != null ? L0.skyK : c.atmo, airD: airDepth(body), limb: c.pal.limb || null, rimC: rimOf(body.b), cloudOff: ((body.spin * 0.35) / (Math.PI * 2)) * 384, CC: c.tex.cloudC || CLOUD_C, seaK: seaKOf(body) };
+    const f = { body, eyeB: c.eyeB, fB: c.fB, rB: c.rB, uB: c.uB, Lb: c.Lb, mt: this.o.scene.mt ?? o.t ?? 0, tex: c.tex, atmo: c.atmo, skyC: skyOf(body.b), skyA: L0 && L0.skyK != null ? L0.skyK : c.atmo, airD: airDepth(body), limb: c.pal.limb || null, rimC: rimOf(body.b), cloudOff: cloudOffOf(body, this.o.scene.mt ?? o.t ?? 0), CC: c.tex.cloudC || CLOUD_C, seaK: seaKOf(body) };
     const eyeLen = Math.hypot(c.eyeB[0], c.eyeB[1], c.eyeB[2]), H = (eyeLen - body.R) * 1000;
     return G.shadowField(R, f, { W: R.w, H: R.h, FOCAL: R.focal, scale: R.scale || 1 }, o, Math.max(0, H - c.overG * 1000));
   }
@@ -1208,8 +1209,6 @@ export class GraphicsRenderer extends SpaceRenderer {
     if (plan.nRocks) this.rocksDone = true;
     if (hp) { hp.drawn = true; this.leftovers.herds = (this.leftovers.herds || 0) + beasts.length; }
     if (cockpit) { this.cockpitDone = true; this.leftovers.cockpit = (this.leftovers.cockpit || 0) + cockpit.length; }
-    // (inside a cloud the cockpit's pixels, drawn after the clouds, are veiled toward the cloud behind them: gpu-sea-draw.js cockpitVeil)
-    if (cockpit) { const S = gpuSea(); if (S) S.cockpitVeil(R); }
     // (what the card can't draw: the far stations' specks, the creatures, the points of light: here, over it)
     for (const st of plan.cpuStations) this.station(o, st);
     for (const m of plan.cpu) this.model(m, o);
@@ -1228,6 +1227,19 @@ export class GraphicsRenderer extends SpaceRenderer {
     const ok = D.drawProps(R, plan, h);
     this.stats.gpuProps = { triangles: plan.tris, draws: ok ? D.last.draws : 0, instances: plan.placed, placed: plan.placed, culled: plan.culled, byLevel: plan.byLevel, ms: +(performance.now() - t0).toFixed(2), ok, bytes: D.last.bytes };
     return ok;
+  }
+  /**
+   * The things drawn after the clouds (the models and the cockpit, the props, the city) fade into the cloud they stand in (gpu-sea-draw.js cockpitVeil), your own craft less, so it stays readable.
+   * Its reach from the eye: how far its middle is and its size again.
+   */
+  cloudFadeOnCard(o) {
+    const S = o.post && o.post.gpu ? gpuSea() : null;
+    if (!S || !S.cockpitVeil) return;
+    const c = o.craft, b = c && c.fr && c.fr.kind === 'spin' && o.scene.byId[c.fr.id]; // (on or over a world, where the clouds are: the craft's place is in its turning frame)
+    const d = b ? v3.len(v3.sub(v3.add(b.c, fromBody(b, c.p)), o.cam.p)) * 1000 : 0;
+    S.ownReach = d > 0 && d < 2000 ? d + 90 : 0;
+    const R = this.R;
+    S.cockpitVeil(R);
   }
   /**
    * A settled world's city (src/city/, gpu-city-draw.js) near the eye: the card's alone (the processor draws none), one instanced draw a visible tile in the one GPU frame, after the
@@ -1298,7 +1310,7 @@ export class GraphicsRenderer extends SpaceRenderer {
       const n = packSites(L, body.R, this.lightsBlock);
       // (clouds hide the lights: the world's cloud field over each site, and over the city its own weather's cloud; refreshed every two seconds of the clock, the field drifts slowly)
       const ck = `${body.id}:${Math.floor((o.t || 0) / 2)}:${String(Object.values(getConditionsOverride() || {}))}`, cc = (this.cloudCache ||= {});
-      if (cc.key !== ck) { cc.key = ck; cc.cover = new Float32Array(MAX_SITES); const cf = cloudCoverOf(body); L.sites.forEach((s, i) => { if (i < MAX_SITES) cc.cover[i] = cf(s.dir); }); if (city) { const cn = cityConditionsAt(body, city, scene.star, o.t || 0, Lb).cloud; L.sites.forEach((s, i) => { if (i < MAX_SITES && s.geom) cc.cover[i] = Math.max(cc.cover[i], cn); }); } }
+      if (cc.key !== ck) { cc.key = ck; cc.cover = new Float32Array(MAX_SITES); const cf = cloudCoverOf(body), mt = this.o.scene.mt ?? o.t ?? 0; L.sites.forEach((s, i) => { if (i < MAX_SITES) cc.cover[i] = cf(s.dir, mt); }); if (city) { const cn = cityConditionsAt(body, city, scene.star, o.t || 0, Lb).cloud; L.sites.forEach((s, i) => { if (i < MAX_SITES && s.geom) cc.cover[i] = Math.max(cc.cover[i], cn); }); } }
       for (let i = 0; i < n; i++) { const k = i * 16, v = 1 - 0.97 * cc.cover[i]; this.lightsBlock[k + 4] *= v; this.lightsBlock[k + 7] *= v; } // (the power and the highway's; the geometry flag and the haze stay: the glow under a cloud shows on it)
       this.flushLayers();
       const ok = D.drawLights(R, { n, sites: this.lightsBlock, haze, eye: eyeB, Rm: body.R * 1000, f: rotate(cam.f, ax, sp), r: rotate(cam.r, ax, sp), u: rotate(cam.u, ax, sp), sun: Lb, warm: pal.lit[0], cool: pal.lit[1], gain: 1.15 });

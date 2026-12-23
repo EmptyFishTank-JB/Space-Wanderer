@@ -45,7 +45,7 @@ export const DEEP_M = 120;
 export const MAX_TRAINS = 16, MAX_ANCHORS = 4;
 
 /** (BED, COAST_LAYERS, KO_N, KO_DEEP below.) The block's layout (vec4 indexes), the card's `uS`. The shader's #defines are made from this (SH_NAME), so none can drift. */
-const L = ['VIEW', 'EYE', 'CF', 'CR', 'CU', 'L', 'ET', 'NT', 'UT', 'LT', 'PL0', 'PL1', 'DF', 'INV', 'WIND', 'WIND2', 'SKY', 'SKY2', 'FLG', 'LIMB', 'RIM', 'CCOL', 'GRID', 'GRID2', 'STORM', 'STORM2', 'STORM3', 'CLV', 'CLV2', 'CLV3', 'CLV4', 'TIME', 'TIME2', 'RAIN', 'SHORE', 'SHORE2', 'LIQ'];
+const L = ['VIEW', 'EYE', 'CF', 'CR', 'CU', 'L', 'ET', 'NT', 'UT', 'LT', 'PL0', 'PL1', 'DF', 'INV', 'WIND', 'WIND2', 'SKY', 'SKY2', 'FLG', 'LIMB', 'RIM', 'CCOL', 'GRID', 'GRID2', 'STORM', 'STORM2', 'STORM3', 'CLV', 'CLV2', 'CLV3', 'CLV4', 'CLV5', 'CLV6', 'CLV7', 'TIME', 'TIME2', 'RAIN', 'SHORE', 'SHORE2', 'LIQ'];
 export const SH = {};
 L.forEach((n, i) => { SH[n] = i; });
 SH.LAMPS = L.length; // the lamps: two vec4 each (p, range; d, k)

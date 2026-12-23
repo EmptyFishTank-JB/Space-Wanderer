@@ -1,14 +1,20 @@
 // The weather and the ten genera on the card (weather.js says what and why; the numbers are its WX). Included in the sea's common part after the clouds' volume library (gpu-cloud3d-lib-glsl.js: c3n3, c3Erode,
 // the old deck's helpers), so the nodes' shade of the water, the march (gpu-cloud-layers-glsl.js) and the old deck all read one source. Three tiers:
 //   wxBroad  the slow fields of a column (terrain, humidity, instability, the system's intensity, lift and lee, the lifting level, each genus's cover): worked out once per ~3.5 km of a ray and kept;
-//   wxFine   the covers that need the pixel's footprint (the map's cover with its detail, the cumulus cells, the storm, the cumulonimbus cells);
-//   wxDens   the density of all ten at a point: (extinction 1/m, the share of it that is dark (rain-bearing), ice, rain).
+//   wxFine   the covers that need the pixel's footprint (the map's cover with its detail, the cumulus cells, the congestus, the storm, the cumulonimbus cells);
+// The ground under the weather (wxGround) is the world's own (wx-ground.js): a coarse map of the whole world and a tile with a few km's detail round the eye, texels in the light's tables' texture (uTab) under
+// its own rows; CLV5 = the near tile's origin (i0, j0) and its lattice's cells round the world (0: none). CLV7.w is the weather's own clock. A march may set w.zt from wxGround at each sample.
+//   wxDens   the density of all ten (and the congestus) at a point: (extinction 1/m, the share of it that is dark (rain-bearing), ice, rain).
 // The slots: CLV3 = (layers 1 / 0, meters per height code of the map's alpha, the world's ice 0..1, thick air 0 / 1). The map's alpha (gpu-ocean.js packOceanAux) is the terrain's height.
 import { FLASH_WRAP } from './card-time.js';
 import { WX, tropopauseOf } from './weather.js';
+import { WXG } from './wx-ground.js';
+import { TAB } from './gpu-ocean.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 const seqC = (r) => `${f(r[0])}, ${f(r[1])}, ${f(r[2])}, ${f(r[3])}, ${f(r[4])}`;
+/** Where the weather's ground sits in the tables' texture (uTab): rows under the light's tables, the coarse map at x 0, the near tile at x nearX. */
+export const WXG_TEX = { y: TAB.H, nearX: WXG.GW + 32, rows: Math.max(WXG.GH, WXG.N) };
 export const WX_LIB = `
 // ───────── the weather and the ten genera (weather.js) ─────────
 const float WX_CELL = ${f(WX.cb.cell)}, WX_CBP = ${f(WX.cb.p)}, WX_ANV = ${f(WX.cb.anvil)};
@@ -17,15 +23,18 @@ const float WX_TCi = ${f(WX.ci_.tau)}, WX_TCc = ${f(WX.cc.tau)}, WX_TCs = ${f(WX
 const float WX_TROE = ${f(WX.tropo.equator)}, WX_TROP = ${f(WX.tropo.pole)};
 const float WX_TURNM = ${f(WX.turn.mid)}, WX_TURNH = ${f(WX.turn.high)};
 const float WX_HALO = ${f(WX.halo.ang)}, WX_HALOW = ${f(WX.halo.width)};
+const float WX_STD = ${f(WX.st.topDry)}, WX_STW = ${f(WX.st.topWet)}, WX_STF = ${f(WX.st.fogTop)};
+const float WX_CGC = ${f(WX.cg.cell)}, WX_CGP = ${f(WX.cg.p)}, WX_CGB = ${f(WX.cg.base)}, WX_CGM = ${f(WX.cg.more)}, WX_TCg = ${f(WX.cg.tau)}, WX_CGK = ${f(WX.cg.clusterKm)};
+const int WXG_Y = ${WXG_TEX.y}, WXG_NX = ${WXG_TEX.nearX}, WXG_GW = ${WXG.GW}, WXG_GH = ${WXG.GH}, WXG_N = ${WXG.N};
 struct Wx {
   vec3 pc;                          // where it was worked out (the eye's frame)
-  float zt, sea, hum, ins, sys, lift, lee, lcl, heat, tropo, hz, shSt, zSt, thaw, dry;
-  float cCi, cCc, cCs, cAc, cAs, cNs, cCb, cCu;
+  float zt, zc, sea, hum, ins, sys, lift, lee, lcl, heat, tropo, hz, shSt, stTop, fogF, dry;
+  float cCi, cCc, cCs, cAc, cAs, cNs, cCb, cCu, cCg;
   float lowTop, midLo, midHi, hiLo, hiHi;
   vec2 wl, wm, wh;                  // the winds (east, north): low, mid, high
   vec3 ev, nv;                      // east and north in the map's frame
 };
-struct WxF { float mp, cu, st, cb, anv, cbid; vec2 cxy; };
+struct WxF { float mp, cu, st, cb, anv, cbid, cg, cgid; vec2 cxy; };
 
 float wxSq(float x) { return x * x; }
 float wxSeq(float a, float b, float c, float d, float keep, float s) { float up = smoothstep(a, b, s); return d > 1.0 ? up : up * (1.0 - (1.0 - keep) * smoothstep(c, d, s)); }
@@ -46,7 +55,7 @@ vec3 wxDrift(vec3 p, float k) { float a = wxTurn(k) * S_TAU, c = cos(a), s = sin
 vec3 wxP(vec3 tm, float h, float lamH, float lamV, float k) { return wxDrift(tm, k) * (uS[SH_EYE].y / lamH + h / lamV); }
 // the longitude and latitude as cells (a fiber: along cells east, across cells north), the longitude cells whole in 256s so the date line has no seam
 vec2 wxFib(vec3 tm, float k, float alongKm, float acrossKm) {
-  float Rkm = uS[SH_EYE].y / 1000.0, X = atan(tm.y, tm.x) / S_TAU + wxTurn(k);
+  float Rkm = uS[SH_EYE].y / 1000.0, X = fract(atan(tm.y, tm.x) / S_TAU + wxTurn(k)); // (in one turn: the drift's wrap is no jump)
   float N = 256.0 * max(1.0, floor(S_TAU * Rkm * 0.707 / (256.0 * alongKm) + 0.5));
   // (the sine of the latitude for the north coordinate: asin on a software card is quantized, and a quantized north is streaks along the east)
   return vec2(X * N, clamp(tm.z, -1.0, 1.0) * Rkm / acrossKm);
@@ -54,17 +63,36 @@ vec2 wxFib(vec3 tm, float k, float alongKm, float acrossKm) {
 float wxMask(float n, float cov, float soft) { return smoothstep(0.0, 1.0, (n - (1.0 - cov) + 0.5 * soft) / soft); }
 float wxTrop(float sl) { return mix(WX_TROE, WX_TROP, pow(smoothstep(0.0, 1.0, abs(sl)), 1.4)); }
 
-// the terrain at texels f: height (m over the sea), its slope (m per m, east and north) and the sea's share
+// the world's coarse ground at texels f (m over the sea): bilinear between the coarse map's cell middles, round the date line
+float wxCoarse(vec2 f) {
+  float gu = fract(f.x / TEX_W) * float(WXG_GW) - 0.5, gv = clamp(f.y / (TEX_H - 1.0) * float(WXG_GH) - 0.5, 0.0, float(WXG_GH) - 1.001);
+  int i0 = (int(floor(gu)) + WXG_GW) % WXG_GW, j0 = int(gv), i1 = (i0 + 1) % WXG_GW;
+  float wu = fract(gu), wv = gv - float(j0);
+  return mix(mix(texelFetch(uTab, ivec2(i0, WXG_Y + j0), 0).r, texelFetch(uTab, ivec2(i1, WXG_Y + j0), 0).r, wu), mix(texelFetch(uTab, ivec2(i0, WXG_Y + j0 + 1), 0).r, texelFetch(uTab, ivec2(i1, WXG_Y + j0 + 1), 0).r, wu), wv);
+}
+// the ground under the weather at texels f: (its height, the local floor), m over the sea: the near tile's where it reaches (its edge blended), else the coarse map's
+vec2 wxGround(vec2 f) {
+  vec4 K5 = uS[SH_CLV5];
+  float zc = wxCoarse(f);
+  if (K5.z < 1.0) return vec2(zc);
+  float d = S_TAU / K5.z, x = mod(fract(f.x / TEX_W) * K5.z - K5.x, K5.z), y = (f.y / (TEX_H - 1.0) - 0.5) * PI / d - K5.y, top = float(WXG_N) - 1.0;
+  if (x <= 0.0 || y <= 0.0 || x >= top || y >= top) return vec2(zc);
+  int i = min(int(x), WXG_N - 2), j = min(int(y), WXG_N - 2);
+  float wu = x - float(i), wv = y - float(j), k = clamp(min(min(x, y), min(top - x, top - y)) / 8.0, 0.0, 1.0);
+  vec2 a = texelFetch(uTab, ivec2(WXG_NX + i, WXG_Y + j), 0).rg, b = texelFetch(uTab, ivec2(WXG_NX + i + 1, WXG_Y + j), 0).rg;
+  vec2 c = texelFetch(uTab, ivec2(WXG_NX + i, WXG_Y + j + 1), 0).rg, e = texelFetch(uTab, ivec2(WXG_NX + i + 1, WXG_Y + j + 1), 0).rg;
+  return mix(vec2(zc), mix(mix(a, b, wu), mix(c, e, wu), wv), k);
+}
+// the terrain at texels f for the orography: the coarse height (m over the sea), its slope (m per m, east and north) and the sea's share
 void wxTerrain(vec2 f, out float zt, out vec2 gr, out float sea) {
   float fu = f.x - TEX_W * floor(f.x / TEX_W), fv = clamp(f.y, 0.0, TEX_H - 1.001);
   int i0 = min(int(fu), TEX_WI - 1), j0 = int(fv), i1 = i0 + 1 < TEX_WI ? i0 + 1 : 0;
-  float wu = fu - float(i0), wv = fv - float(j0), k = uS[SH_CLV3].y * 255.0;
-  vec4 a00 = texelFetch(uAux, ivec2(i0, j0), 0), a10 = texelFetch(uAux, ivec2(i1, j0), 0), a01 = texelFetch(uAux, ivec2(i0, j0 + 1), 0), a11 = texelFetch(uAux, ivec2(i1, j0 + 1), 0);
-  float h00 = a00.a * k, h10 = a10.a * k, h01 = a01.a * k, h11 = a11.a * k, Rm = uS[SH_EYE].y;
-  zt = mix(mix(h00, h10, wu), mix(h01, h11, wu), wv);
-  float dx = S_TAU * Rm * cosLat(j0) / TEX_W, dy = PI * Rm / (TEX_H - 1.0);
-  gr = vec2(mix(h10 - h00, h11 - h01, wv) / dx, mix(h01 - h00, h11 - h10, wu) / dy);
-  sea = mix(mix(a00.b, a10.b, wu), mix(a01.b, a11.b, wu), wv);
+  float wu = fu - float(i0), wv = fv - float(j0), Rm = uS[SH_EYE].y;
+  float cu = TEX_W / float(WXG_GW), cv = (TEX_H - 1.0) / float(WXG_GH);
+  zt = wxCoarse(f);
+  float dx = S_TAU * Rm * cosLat(j0) / float(WXG_GW), dy = PI * Rm / float(WXG_GH);
+  gr = vec2((wxCoarse(f + vec2(0.5 * cu, 0.0)) - wxCoarse(f - vec2(0.5 * cu, 0.0))) / dx, (wxCoarse(f + vec2(0.0, 0.5 * cv)) - wxCoarse(f - vec2(0.0, 0.5 * cv))) / dy);
+  sea = mix(mix(texelFetch(uAux, ivec2(i0, j0), 0).b, texelFetch(uAux, ivec2(i1, j0), 0).b, wu), mix(texelFetch(uAux, ivec2(i0, j0 + 1), 0).b, texelFetch(uAux, ivec2(i1, j0 + 1), 0).b, wu), wv);
 }
 float wxSeaAt(vec2 f) {
   float fu = f.x - TEX_W * floor(f.x / TEX_W), fv = clamp(f.y, 0.0, TEX_H - 1.001);
@@ -79,12 +107,12 @@ Wx wxBroad(vec3 tm, vec2 f, float lamG, vec3 pc) {
   w.pc = pc;
   float zt, sea; vec2 gr;
   wxTerrain(f, zt, gr, sea);
+  float zg = wxGround(f).x;
   float rh = max(length(tm.xy), 0.05);
   w.ev = vec3(-tm.y, tm.x, 0.0) / rh; w.nv = cross(tm, w.ev);
   w.wl = wxWind(sl, 0.0); w.wm = wxWind(sl, 1.0); w.wh = wxWind(sl, 2.0);
   float cl = max(sqrt(max(1.0 - sl * sl, 0.0)), 0.2);
-  float zUp, sUp; vec2 gUp;
-  wxTerrain(f - vec2(w.wl.x / cl, w.wl.y) * 1.3, zUp, gUp, sUp);
+  float zUp = wxCoarse(f - vec2(w.wl.x / cl, w.wl.y) * 1.3);
   // sea share over a wider ring (the marine air)
   float seaW = 0.4 * sea + 0.15 * (wxSeaAt(f + vec2(2.5, 0.0)) + wxSeaAt(f - vec2(2.5, 0.0)) + wxSeaAt(f + vec2(0.0, 2.5)) + wxSeaAt(f - vec2(0.0, 2.5)));
   vec3 fc = texelFetch(uFace, ivec2(min(int(f.x - TEX_W * floor(f.x / TEX_W)), TEX_WI - 1), int(clamp(f.y, 0.0, TEX_H - 1.001))), 0).rgb;
@@ -92,7 +120,7 @@ Wx wxBroad(vec3 tm, vec2 f, float lamG, vec3 pc) {
   float iceG = smoothstep(0.78, 0.9, min(min(fc.r, fc.g), fc.b)) * (1.0 - sea);
   float mpB = (FLAGS & CLOUDS) != 0 ? cloudCover(f.x + OFF, f.y, 1e9, 1) : 0.0;
   float thick = K3.w, ice = K3.z;
-  float tw = OFF * 0.02;
+  float tw = uS[SH_CLV7].w;
   vec3 ps = wxDrift(tm * Rm, 1.25);
   float n1 = 0.62 * c3n3(vec3(ps.xy / 1.9e6, ps.z / 1.9e6 + tw)) + 0.38 * c3n3(vec3(ps.xy / 0.75e6 + 5.1, ps.z / 0.75e6 + tw * 2.0));
   float nH = c3n3(vec3(ps.xy / 1.2e6 + 9.3, ps.z / 1.2e6 + 4.0 + tw * 0.7)), nI = c3n3(vec3(ps.xy / 0.4e6 + 2.7, ps.z / 0.4e6 + 8.1 + tw * 1.4));
@@ -105,10 +133,13 @@ Wx wxBroad(vec3 tm, vec2 f, float lamG, vec3 pc) {
   float sR = n1 + 0.38 * (mpB - 0.3) + 0.2 * trk - 0.16 * sub + 0.1 * itcz * hum - 0.1 * dry;
   float sys = smoothstep(0.36, 0.76, sR);
   if (thick > 0.5) { sys = 1.0; hum = 1.0; ins = 0.05; }
-  w.zt = zt; w.sea = sea; w.hum = hum; w.ins = ins; w.sys = sys; w.lift = lift; w.lee = lee; w.heat = heat; w.dry = dry;
-  w.lcl = clamp(${f(WX.lcl.wet)} + ${f(WX.lcl.dryAdd)} * pow(1.0 - hum, 1.3) + ${f(WX.lcl.heat)} * heat * (1.0 - hum * 0.5) - 420.0 * max(lift, 0.0), ${f(WX.lcl.min)}, ${f(WX.lcl.max)});
-  float fogF = smoothstep(0.55, 0.9, hum) * (1.0 - heat) * (1.0 - ins);
-  w.zSt = mix(${f(WX.st.base)} + ${f(WX.st.baseVar)} * (1.0 - hum), 30.0, fogF);
+  w.zt = zg; w.zc = zt; w.sea = sea; w.hum = hum; w.ins = ins; w.sys = sys; w.lift = lift; w.lee = lee; w.heat = heat; w.dry = dry;
+  // (weather.js cuBaseOf: the lifting level, never under the fair-weather floor (lower on a truly humid coast), higher over a plateau)
+  float lclB = clamp(${f(WX.lcl.wet)} + ${f(WX.lcl.dryAdd)} * pow(1.0 - hum, 1.3) + ${f(WX.lcl.heat)} * heat * (1.0 - hum * 0.5) - 420.0 * max(lift, 0.0), ${f(WX.lcl.min)}, ${f(WX.lcl.max)});
+  float floorB = mix(${f(WX.lcl.floor)}, ${f(WX.lcl.coast)}, smoothstep(0.75, 0.9, hum) * smoothstep(0.08, 0.3, seaW));
+  w.lcl = min(${f(WX.lcl.max)}, max(floorB, lclB + min(${f(WX.lcl.plateauMax)}, ${f(WX.lcl.plateau)} * max(0.0, zg - ${f(WX.lcl.plateauFrom)}))));
+  w.fogF = smoothstep(0.55, 0.9, hum) * (1.0 - heat) * (1.0 - ins);
+  w.stTop = max(0.0, zt) + mix(mix(WX_STD, WX_STW, clamp(hum, 0.0, 1.0)), WX_STF, w.fogF);
   w.shSt = pow(1.0 - ins, 1.3) * (1.0 - 0.7 * smoothstep(0.7, 0.92, sys));
   w.tropo = wxTrop(sl); w.hz = w.tropo / 10500.0;
   float ns = wxSeq(${seqC(WX.ns)}, sys) * smoothstep(0.3, 0.6, hum) + 0.7 * max(lift, 0.0) * smoothstep(0.55, 0.8, hum);
@@ -119,19 +150,21 @@ Wx wxBroad(vec3 tm, vec2 f, float lamG, vec3 pc) {
   w.cAc = clamp((smoothstep(0.1, 0.35, sys) * (1.0 - smoothstep(0.5, 0.75, sys)) * 0.9 + 0.8 * lee) * smoothstep(0.2, 0.55, hum), 0.0, 1.0);
   w.cCc = clamp(smoothstep(0.2, 0.5, sys) * (1.0 - smoothstep(0.55, 0.8, sys)) * 0.5 * (0.5 + ice), 0.0, 1.0);
   w.cCu = clamp(ins * (1.0 - w.cNs) * smoothstep(0.15, 0.5, hum), 0.0, 1.0);
+  w.cCg = thick > 0.5 ? 0.0 : WX_CGP * smoothstep(0.38, 0.62, ins) * smoothstep(0.35, 0.65, hum) * (1.0 - w.cNs);
   // the cold front's line: a ridge of a second noise inside the system, and the wet tropics' afternoon towers
   float rd = 1.0 - abs(2.0 * c3n3(vec3(ps.xy / 0.55e6 + 21.0, ps.z / 0.55e6 + tw * 1.6)) - 1.0);
   w.cCb = clamp(max(smoothstep(0.82, 0.95, rd) * smoothstep(0.45, 0.7, sys) * (1.0 - smoothstep(0.95, 1.0, sys)) * (0.35 + 0.65 * ins), itcz * hum * ins * 0.9) * smoothstep(0.25, 0.5, ins + 0.3 * hum), 0.0, 1.0);
   if (thick > 0.5) w.cCb = 0.0;
   float hz = w.hz;
   // (the low window: only where some low genus can be: the map's cover, the cumulus's cells, a front's nimbostratus or cumulonimbus, the storm)
-  bool lowAny = mpB > 0.003 || w.cCu > 0.02 || w.cCb > 0.02 || w.cNs > 0.02 || (FLAGS & STORM) != 0;
-  w.lowTop = !lowAny ? -1e9 : max(max(mpB > 0.003 ? max(w.zSt + 800.0, w.lcl * 0.75 + 1400.0) : 0.0, w.cCu > 0.02 ? w.lcl + 3200.0 : 0.0), max(w.cCb > 0.02 ? w.tropo - zt : 0.0, w.cNs > 0.02 ? ${f(WX.ns_.th)} : 0.0));
+  bool lowAny = mpB > 0.003 || w.cCu > 0.02 || w.cCg > 0.02 || w.cCb > 0.02 || w.cNs > 0.02 || (FLAGS & STORM) != 0;
+  w.lowTop = !lowAny ? -1e9 : max(max(mpB > 0.003 ? max(800.0, w.lcl * 0.75 + 1400.0) : 0.0, w.cCu > 0.02 ? w.lcl + 3200.0 : 0.0),
+    max(max(w.cCg > 0.02 ? w.lcl + WX_CGB + WX_CGM * 1.25 + 200.0 : 0.0, w.cCb > 0.02 ? w.tropo - zg : 0.0), w.cNs > 0.02 ? ${f(WX.ns_.th)} : 0.0));
+  if (mpB <= 0.003 || w.shSt <= 0.01) w.stTop = -1e9;
   w.midLo = (w.cAc > 0.02 || w.cAs > 0.02) ? ${f(WX.as_.base - 400)} * hz : 1e9;
   w.midHi = (w.cAc > 0.02 || w.cAs > 0.02) ? (${f(WX.as_.base + WX.as_.th + 300)}) * hz : -1.0;
   w.hiLo = (w.cCi > 0.02 || w.cCs > 0.02 || w.cCc > 0.02) ? ${f(WX.cc.base - 400)} * hz : 1e9;
   w.hiHi = (w.cCi > 0.02 || w.cCs > 0.02 || w.cCc > 0.02) ? ${f(WX.ci_.base + WX.ci_.th + 400)} * hz : -1.0;
-  w.thaw = 0.0;
   return w;
 }
 
@@ -153,9 +186,9 @@ float cbCells(float gx, float gy, int s, float pr, float bil, float soft) { floa
 // (mpKnown: the map's cover where a neighbor within a kilometer or two has it already: a light tap reuses it instead of walking the map's octaves; negative: work it out)
 WxF wxFine(vec3 tm, vec2 f, float foot, int oct, in Wx w, float mpKnown) {
   WxF q;
-  q.mp = 0.0; q.cu = 0.0; q.st = 0.0; q.cb = 0.0; q.anv = 0.0; q.cbid = 0.0;
+  q.mp = 0.0; q.cu = 0.0; q.st = 0.0; q.cb = 0.0; q.anv = 0.0; q.cbid = 0.0; q.cg = 0.0; q.cgid = 0.0;
   int j = f.y < 0.0 ? 0 : f.y > TEX_H - 1.0 ? TEX_HI - 1 : int(f.y);
-  q.cxy = vec2((f.x + OFF) * KMT * cosLat(j), f.y * KMT);
+  q.cxy = vec2(mod(f.x + OFF, TEX_W) * KMT * cosLat(j), f.y * KMT); // (the drifted texel kept in one turn: cells keep their places as OFF wraps)
   if (mpKnown >= 0.0) q.mp = mpKnown;
   else if ((FLAGS & CLOUDS) != 0) q.mp = cloudCover(f.x + OFF, f.y, foot, oct);
   if ((FLAGS & CUMULUS) != 0) q.cu = cumulusAt(q.cxy.x, q.cxy.y, foot / 1000.0);
@@ -164,12 +197,19 @@ WxF wxFine(vec3 tm, vec2 f, float foot, int oct, in Wx w, float mpKnown) {
     float fk = foot / 1000.0 / CU_KM, mean = 0.1 * w.cCu, own = mean;
     if (fk < 0.4) {
       float bil = detailN(q.cxy.x / 0.45 + 13.1, q.cxy.y / 0.45 + 7.7) - 0.5;
-      own = cbCells(q.cxy.x / CU_KM, q.cxy.y / CU_KM, 601, 0.6 * w.cCu, bil, 0.5 + fk * 0.8) * 0.92; // (a soft hill of cover: the cell is a dome, its rim low)
+      float clus = detailN(q.cxy.x / WX_CGK + 2.3, q.cxy.y / WX_CGK + 9.1); // (in clusters and gaps)
+      own = cbCells(q.cxy.x / CU_KM, q.cxy.y / CU_KM, 601, 0.6 * w.cCu * (0.4 + 1.2 * clus), bil, 0.5 + fk * 0.8) * 0.92; // (a soft hill of cover: the cell is a dome, its rim low)
       if (fk > 0.12) own += (mean - own) * ((fk - 0.12) / 0.28);
     }
     q.cu = max(q.cu, own);
   }
   if ((FLAGS & STORM) != 0) q.st = stormCover(tm);
+  // the congestus: big cumulus on a coarse grid of cells, in the same clusters
+  if (w.cCg > 0.02) {
+    float fk = foot / 1000.0 / WX_CGC, clus = detailN(q.cxy.x / WX_CGK + 2.3, q.cxy.y / WX_CGK + 9.1);
+    float bil = detailN(q.cxy.x / 1.3 + 8.3, q.cxy.y / 1.3 + 4.7) - 0.5;
+    if (fk < 0.6) q.cg = cbCellsId(q.cxy.x / WX_CGC, q.cxy.y / WX_CGC, 933, w.cCg * smoothstep(0.3, 0.75, clus) * 2.0, bil, 0.8 + fk, q.cgid);
+  }
   if (w.cCb > 0.02) {
     float bil = detailN(q.cxy.x / 0.9 + 3.3, q.cxy.y / 0.9 + 1.7) - 0.5;
     q.cb = cbCellsId(q.cxy.x / (CU_KM * WX_CELL), q.cxy.y / (CU_KM * WX_CELL), 811, WX_CBP * w.cCb, bil, 1.15, q.cbid);
@@ -191,15 +231,15 @@ float wxAnvil(in WxF q, in Wx w) {
 int wxLevels(in Wx w, float h) {
   float g = h - w.zt;
   int b = 0;
-  if (g > -40.0 && g < w.lowTop) b |= 1;
+  if (g > -800.0 && (g < w.lowTop || h < w.stTop)) b |= 1;
   if (h > w.midLo && h < w.midHi) b |= 2;
   if (h > w.hiLo && h < w.hiHi) b |= 4;
   return b;
 }
 // the nearest edge of a level's window above or below h (m): how far the ray may skip when none holds it
 float wxGap(in Wx w, float h) {
-  float g = h - w.zt, d = 1e9;
-  d = min(d, g < -40.0 ? -40.0 - g : g > w.lowTop ? g - w.lowTop : 0.0);
+  float g = h - w.zt, d = 1e9, lt = max(w.lowTop, w.stTop - w.zt);
+  d = min(d, g < -800.0 ? -800.0 - g : g > lt ? g - lt : 0.0);
   if (w.midHi > 0.0) d = min(d, h < w.midLo ? w.midLo - h : h > w.midHi ? h - w.midHi : 0.0);
   if (w.hiHi > 0.0) d = min(d, h < w.hiLo ? w.hiLo - h : h > w.hiHi ? h - w.hiHi : 0.0);
   return d;
@@ -229,6 +269,10 @@ vec4 wxWor(vec3 p, int s) {
   return vec4(sqrt(d1), sqrt(d2), id, id2);
 }
 
+// the mean share of full fog along a run whose ends stand at u0, u1 (fall depths under the top, +0.5): weather.js poolRun
+float wxPoolG(float u) { return u <= 0.0 ? 0.0 : u < 1.0 ? 0.5 * u * u : u - 0.5; }
+float wxPoolRun(float u0, float u1) { return abs(u1 - u0) < 0.02 ? clamp(0.5 * (u0 + u1), 0.0, 1.0) : (wxPoolG(u1) - wxPoolG(u0)) / (u1 - u0); }
+
 // the profile of a layer by x (0..1 up it): up in over a, off over b..1
 float wxProf(float x, float a, float b) { return x <= 0.0 || x >= 1.0 ? 0.0 : smoothstep(0.0, a, x) * (1.0 - smoothstep(b, 1.0, x)); }
 
@@ -240,15 +284,17 @@ vec4 wxDens(vec3 pm, vec3 tm, float h, in Wx w, in WxF q, int oct) {
   float g = h - w.zt, hz = w.hz, clvw = uS[SH_CLV].w, Rm = uS[SH_EYE].y;
   vec2 cxy = q.cxy;
   // ── low ──
-  if (g > -40.0 && g < w.lowTop) {
+  if (g > -800.0 && (g < w.lowTop || h < w.stTop)) {
     float mp = q.mp;
-    // stratus: a gray low uniform deck, fog-like at the ground
-    if (mp > 0.01 && w.shSt > 0.01) {
-      float th = ${f(WX.st.th)} + ${f(WX.st.thVar)} * pow(mp, 0.6), x = (g - w.zSt) / th;
-      if (x > 0.0 && x < 1.0) {
+    // stratus: a gray low uniform deck with a flat top over the sea level: hills poke through it, valleys under it fill; a fog's reaches the ground
+    if (mp > 0.01 && w.shSt > 0.01 && h < w.stTop) {
+      // (inland, unless it is a fog, the deck keeps off the ground: its base at least WX.st.clear over it; over the sea and in a fog it lies as low as it is deep)
+      float th = ${f(WX.st.th)} + ${f(WX.st.thVar)} * pow(mp, 0.6), zb = max(w.stTop - th, w.zt + ${f(WX.st.clear)} * (1.0 - max(w.fogF, w.sea))), x = (h - zb) / max(w.stTop - zb, 1.0);
+      x = mix(x, max(x, 0.4), w.fogF);
+      if (w.stTop - zb > 60.0 && x > 0.0 && x < 1.0) {
         float cov = clamp(mp * w.shSt * 1.35, 0.0, 1.0);
         float n = 0.7 * wxN(wxP(tm, h, 3000.0, 450.0, 1.0)) + 0.3 * wxN(wxP(tm, h, 700.0, 220.0, 1.0) + 3.7);
-        rho += cov > 0.01 ? WX_TSt / (0.62 * th) * wxProf(x, 0.3, 0.55) * wxMask(n, cov, 0.55) : 0.0;
+        rho += cov > 0.01 ? WX_TSt / (0.62 * th) * wxProf(x, 0.3, 0.9) * wxMask(n, cov, 0.55) : 0.0;
       }
     }
     // stratocumulus: cells (closed where the cover is high, open with blue gaps where it is low): each cell a flat-based lump with its own height, a lumpy top
@@ -288,6 +334,18 @@ vec4 wxDens(vec3 pm, vec3 tm, float h, in Wx w, in WxF q, int oct) {
     if (q.st > 0.01) {
       float zB = uS[SH_CLV].x, th = ${f(1500)} * (0.6 + 0.4 * q.st) * uS[SH_CLV].y, x = (h - zB) / th;
       if (x > 0.0 && x < 1.0) { float d = c3Bump(x, 0.0) * (-log(1.0 - C3_TAUK * q.st) * clvw) / th * C3_ERODE * c3Erode(pm, q.st, x); rho += d; dark += d; }
+    }
+    // the congestus: big towers of cumulus to 4 or 5 km, flat dark bases at the lifting level, billowed sides
+    if (q.cg > 0.02) {
+      float th = WX_CGB + WX_CGM * q.cg * (0.75 + 0.5 * fract(q.cgid * 5.3)), x = (g - w.lcl) / th;
+      if (x > 0.0 && x < 1.0) {
+        vec3 pd = wxDrift(tm, 1.0) * (Rm + h);
+        float b = 0.5 * wxBil(pd / 1400.0) + 0.3 * wxBil(pd / 500.0 + 2.3) + 0.2 * wxBil(pd / 190.0 + 7.1);
+        float core = q.cg * (1.25 - 0.45 * x) * (1.0 - 0.45 * x * x * x * x);
+        float m = smoothstep(0.12, 0.34, core + 0.8 * (b - 0.42) + 0.08 * (1.0 - x));
+        float d = WX_TCg / th * 1.6 * smoothstep(0.0, 0.03, x) * (1.0 - smoothstep(0.9, 1.0, x)) * m;
+        rho += d; dark += d * 0.55 * (1.0 - smoothstep(0.0, 0.18, x));
+      }
     }
     // cumulonimbus: towers to the tropopause with cauliflower billows on their sides, a flat dark base, rain shafts under it
     if (w.cCb > 0.02 && q.cb > 0.02) {
@@ -445,9 +503,9 @@ float c3SunLitG(vec3 q, vec3 L, float footM, float gz) {
   mapAtG(q.x, q.y, gz, up0);
   vec2 uv0 = texUVG(up0); // (the map's texels by the point's up, not mapAtG's planar patch: a pass with no sea's patches packed has none, and its near points read texel 0)
   float hz = wxTrop(toMap(up0).z) / 10500.0;
-  // (over land the low genera stand where the weather's map puts the ground, which can differ from the mesh's: the low taps follow the map's height at the point; the sea's are over sea level as ever)
+  // (over land the low genera stand where the weather puts the ground, smoothed: the low taps follow it; the sea's are over sea level as ever)
   float zl = gz;
-  if (gz > 0.5) { float zt0, sea0; vec2 gr0; wxTerrain(uv0, zt0, gr0, sea0); zl = zt0; }
+  if (gz > 0.5) zl = wxGround(uv0).x;
   for (int k = 0; k < 7; k++) {
     float z = k == 0 ? zl + 350.0 : k == 1 ? zl + 1100.0 : k == 2 ? zl + 2400.0 : k == 3 ? 4050.0 * hz : k == 4 ? 7110.0 * hz : k == 5 ? 8050.0 * hz : 9250.0 * hz;
     float dz = k == 0 ? 500.0 : k == 1 ? 900.0 : k == 2 ? 1700.0 : k == 3 ? 1100.0 * hz : k == 4 ? 300.0 * hz : k == 5 ? 700.0 * hz : 780.0 * hz;

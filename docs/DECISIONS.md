@@ -385,3 +385,10 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **Whitecaps are held at their 28 m/s cover** (0.33): Blackwater unchanged.
 - **Race water rides the flight's sea** (128 and 48 of each grid's biggest waves with the sway undone: 8 cm rms off, from 13).
 
+## 2026-12-23: the clouds' heights, winds and murk
+
+- Every world's weather stands on its own ground (`src/flight/wx-ground.js`), not on a climate map that Earth does not have. Cumulus base 0.6 to 1.5 km over it; stratus has a flat top over the sea level.
+- Clouds drift at real winds (18 m/s at the surface level), by the mission clock, not the world's spin.
+- Near the eye a cloud is as thick as a real one (130 m visibility, cumulonimbus 80 m); far looks and shadows are unchanged. What is drawn after the clouds fades into them; your own craft keeps 30%.
+- Per-world fog knob: `body.weather.fogPool` (the W3 plan's). *Source: the weather review and research (Claude agents); defaults chosen by Claude, for the owner to judge.* Details: `docs/clouds/fullness/README.md`.
+

@@ -27,7 +27,7 @@ C3Col c3Col(vec3 tm, float foot, int oct) {
   if ((FLAGS & CLOUDS) != 0) mp = cloudCover(f.x + OFF, f.y, foot, oct);
   if ((FLAGS & CUMULUS) != 0) {
     int j = f.y < 0.0 ? 0 : f.y > TEX_H - 1.0 ? TEX_HI - 1 : int(f.y);
-    cu = cumulusAt((f.x + OFF) * KMT * cosLat(j), f.y * KMT, foot / 1000.0);
+    cu = cumulusAt(mod(f.x + OFF, TEX_W) * KMT * cosLat(j), f.y * KMT, foot / 1000.0);
   }
   if ((FLAGS & STORM) != 0) st = stormCover(tm);
   float a = 1.0 - (1.0 - mp) * (1.0 - cu) * (1.0 - st);

@@ -8,6 +8,7 @@ import { paletteOf } from './palette.js';
 import { hourOf } from './life.js';
 import { climateOf, conditionsNow, lookOf } from './conditions.js';
 import { cloudsOf, cloudAt, texUV } from '../flight/sea-draw.js';
+import { cloudOffOf } from '../flight/weather.js';
 
 const plans = new WeakMap(), climates = new WeakMap();
 /** A site's climate (conditions.js, cached): from its latitude on the body (its axis), the star's class and the city's seed. */
@@ -87,17 +88,17 @@ export function worldLights(body, bases) {
 const coverFns = new WeakMap();
 /**
  * The world's cloud cover over a body-fixed direction (0..1) at a spin: the same field the sea, the sky and the cloud shadows use (sea-draw.js cloudAt: the world's map, the fair-weather cumulus, a storm), read at the
- * ground's footprint. For the lights seen from orbit: a lit city under cloud is not seen. Bodies without clouds give 0.
+ * ground's footprint. For the lights seen from orbit: a lit city under cloud is not seen. Bodies without clouds give 0. The function takes the direction and the mission time (the clouds' drift).
  */
 export function cloudCoverOf(body) {
   let f = coverFns.get(body);
   if (!f) {
     try {
       const tex = bodyTexture(body.b, body.texSeed), K = cloudsOf(body, tex), [e1, e2, ax] = body.basis, UV = [0, 0];
-      f = K.C || K.cu > 0 || K.storm ? (n) => {
+      f = K.C || K.cu > 0 || K.storm ? (n, mt = 0) => {
         const tx = n[0] * e1[0] + n[1] * e1[1] + n[2] * e1[2], ty = n[0] * e2[0] + n[1] * e2[1] + n[2] * e2[2], tz = n[0] * ax[0] + n[1] * ax[1] + n[2] * ax[2];
         texUV(tx, ty, tz, UV);
-        return Math.max(0, Math.min(1, cloudAt(K, ((body.spin * 0.35) / (Math.PI * 2)) * 384, UV[0], UV[1], tx, ty, tz, 700, 3)));
+        return Math.max(0, Math.min(1, cloudAt(K, cloudOffOf(body, mt), UV[0], UV[1], tx, ty, tz, 700, 3)));
       } : () => 0;
     } catch { f = () => 0; }
     coverFns.set(body, f);

@@ -22,6 +22,7 @@ import { seaMaskOf, coastNear } from './sea.js';
 import { shoreRegionGen, latticeOf, REGION, SHORE } from './shore.js';
 import { SEA_FS_CLOUD3D } from './gpu-cloud3d-glsl.js';
 import { cloudFrame, packCloudBlock, layerState } from './gpu-cloud3d.js';
+import { cloudTurns, weatherClock, fogPoolOf } from './weather.js';
 import { SEA_FS_CLOUDL, SEA_FS_CLOUDL_UP, SEA_FS_WXDBG, SEA_FS_SHADOW, SEA_FS_VEIL } from './gpu-cloud-layers-glsl.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
@@ -158,6 +159,7 @@ export class GpuSea {
       this.cloudUp = this.makeProg(TRI_VS, SEA_FS_CLOUDL_UP, 'cloud upsample', kicked); this.clMode = gl.getUniformLocation(this.cloudUp, 'uMode');
       gl.useProgram(this.cloudUp); gl.uniform1i(gl.getUniformLocation(this.cloudUp, 'uBaseZ'), 1); gl.uniform1i(gl.getUniformLocation(this.cloudUp, 'uCh'), HALF_UNIT);
       this.veil = this.makeProg(TRI_VS, SEA_FS_VEIL, 'cockpit veil', kicked);
+      this.veilView = gl.getUniformLocation(this.veil, 'uView');
       gl.useProgram(this.veil); gl.uniform1i(gl.getUniformLocation(this.veil, 'uCh'), HALF_UNIT); gl.uniform1i(gl.getUniformLocation(this.veil, 'uZ'), HALF_UNIT - 1);
       layerState.ok = true;
     } catch (e) { this.cloudL = null; this.cloudUp = null; this.veil = null; layerState.ok = false; console.warn('The cloud layers shader would not build here: the old deck draws.', e); }
@@ -532,6 +534,7 @@ export class GpuSea {
       bytes += this.sendShallows(P, F);
       P.c3steps = this.c3 = this.cloud3dSteps(F, o); // (the clouds' volume's step budget this frame: 0 draws the sheet and the sea's own underside)
       packSea(F, P, view, this.seaBlock);
+      this.weatherSlots(F, OO);
       if (gpuAerialWanted() && gpuShelfWanted()) this.seaBlock[SH.FLG * 4] += SFLAG.BALLAIR; // (the ball's haze from high up, as the near mesh has it: ?nearair=0 or ?nearshelf=0 give the processor's back)
       if (this.nearCloud(F)) this.seaBlock[SH.FLG * 4] += SFLAG.NCLOUD; // (the sheet from above is the top pass's below: one layer over the land and the sea; ?nearcloud=0 leaves it to the sea's own)
       if (this.c3) this.seaBlock[SH.FLG * 4] += SFLAG.C3D; // (the sea's shade under the clouds from the volume's optical depth along the sun's ray)
@@ -599,6 +602,19 @@ export class GpuSea {
    * setting o.post.cloud3d: sheet, low, high) is not the sheet. 0: the sheet from above (SEA_FS_TOP) and the sea's underside from below (SEA_FS_SKY), as before.
    */
   cloud3dSteps(F, o) { return F && F.clouds && F.atmo > 0 && this.cloud3d && gpuNearCloudWanted() ? gpuCloud3dSteps(o && o.post && o.post.cloud3d) : 0; }
+  /**
+   * The weather's slots of the block (after the frame's packing): the levels' drift in turns kept as fractions in float64 (CLV4), the near ground's tile (CLV5, its texels sent here: OO.weatherGround),
+   * the pooled fog of the world (CLV6: depth, density, share, soft top; CLV7: its color, -1 the clouds' own) and the weather's clock (CLV7.w).
+   */
+  weatherSlots(F, OO) {
+    const out = this.seaBlock, put = (j, v) => out.set(v, j * 4), T = cloudTurns(F.body, F.mt || 0), fr = (k) => T * k - Math.floor(T * k);
+    put(SH.CLV4, [fr(1), fr(1.25), fr(1.5), fr(2)]);
+    const U = F.Ut;
+    put(SH.CLV5, OO && OO.weatherGround ? OO.weatherGround(F.body, Math.asin(Math.max(-1, Math.min(1, U[2]))), Math.atan2(U[1], U[0]), F.H) : [0, 0, 0, 0]);
+    const P = fogPoolOf(F.body), c = (P && P.color) || [-1, -1, -1];
+    put(SH.CLV6, P ? [P.depth, P.density, P.cover, P.fall] : [0, 0, 0, 0]);
+    put(SH.CLV7, [c[0], c[1], c[2], weatherClock(F.body, F.mt || 0)]);
+  }
   /** The volume's two draws (the color, premultiplied, blended on the frame; then the depth alone where it is past half opaque): 2 draw calls, whatever the eye's height. */
   drawCloud3d() {
     const gl = this.gl;
@@ -635,6 +651,7 @@ export class GpuSea {
       OO.slot({ tex: f.tex, b: f.body }, ++OO.stamp);
       packCloudBlock(Fc, view, SH, SFLAG, this.seaBlock, steps, (gpuAerialWanted() && gpuShelfWanted() ? SFLAG.BALLAIR : 0) | SFLAG.C3D | (Fc.above ? SFLAG.NCLOUD : 0));
       packSeaLib(Fc, view, this.libBlock);
+      this.weatherSlots(Fc, OO);
       gl.bindBuffer(gl.UNIFORM_BUFFER, this.uboSea); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.seaBlock);
       gl.bindBuffer(gl.UNIFORM_BUFFER, this.uboLib); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.libBlock);
       gl.bindBufferBase(gl.UNIFORM_BUFFER, 3, this.uboLib);
@@ -681,8 +698,8 @@ export class GpuSea {
     return out;
   }
   /**
-   * The cockpit inside a cloud (SEA_FS_VEIL): after the models' pass, the pixels within 8 m of the eye are veiled toward the cloud's color behind them by the cloud's nearness. Only where the layered march drew
-   * this frame (its half-size targets are this frame's); one draw, no readback. True where it drew.
+   * The things drawn after the clouds (ships, herds, cities, props, the cockpit) fade into them (SEA_FS_VEIL): this.ownReach, your craft's reach from the eye (m): it keeps at least 30% of itself. Only where the layered
+   * march drew this frame (its half-size targets are this frame's); one draw, no readback. True where it drew.
    */
   cockpitVeil(R) {
     if (!this.veil || !this.hfFresh || !this.hf || this.fails >= MAX_FAILS || this.dev.lost || this.dev.generation !== this.gen || this.gl.isContextLost()) return false;
@@ -697,6 +714,7 @@ export class GpuSea {
       gl.activeTexture(gl.TEXTURE0 + HALF_UNIT); gl.bindTexture(gl.TEXTURE_2D, this.hf.c);
       gl.activeTexture(gl.TEXTURE0 + HALF_UNIT - 1); gl.bindTexture(gl.TEXTURE_2D, this.hf.z);
       gl.useProgram(this.veil); gl.bindVertexArray(this.vao);
+      gl.uniform4f(this.veilView, W, H, R.focal, this.ownReach || 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindVertexArray(null);
       gl.disable(gl.BLEND); gl.depthMask(true);
@@ -761,7 +779,7 @@ export class GpuSea {
     if (this.hf) { gl.deleteTexture(this.hf.c); gl.deleteTexture(this.hf.z); gl.deleteFramebuffer(this.hf.fb); }
     gl.activeTexture(gl.TEXTURE0 + HALF_UNIT);
     const mk = (fmt) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, fmt, w, h); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
-    const c = mk(gl.RGBA16F), z = mk(gl.R32F), fb = gl.createFramebuffer();
+    const c = mk(gl.RGBA16F), z = mk(gl.RGBA32F), fb = gl.createFramebuffer();
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, c, 0);
@@ -841,6 +859,7 @@ export class GpuSea {
     this.c3 = steps;
     packCloudBlock(Fc, view, SH, SFLAG, this.seaBlock, steps, (gpuAerialWanted() && gpuShelfWanted() ? SFLAG.BALLAIR : 0) | SFLAG.C3D | (Fc.above ? SFLAG.NCLOUD : 0));
     packSeaLib(Fc, view, this.libBlock);
+    this.weatherSlots(Fc, OO);
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.uboSea); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.seaBlock);
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.uboLib); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.libBlock);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 3, this.uboLib);
