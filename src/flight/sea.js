@@ -670,6 +670,21 @@ const bil16 = (G, o, n, a, b) => (G[o] * (1 - a) + G[o + 1] * a) * (1 - b) + (G[
 const bil8 = bil16;
 
 /**
+ * No water stands higher than this over the sea's level at a direction (m): every train of the patches there at their crests at once, and twice the wind sea's (and Blackwater's) significant heights.
+ * What flies above it need not ask the sea where it is.
+ */
+export function seaMaxM(body, nB) {
+  let top = 0;
+  for (const { A } of anchorsAt(body, nB, MAXA_AT)) {
+    let m = A.amax;
+    if (A.storm) { for (const t of A.storm) m += t.a; m += 2 * A.stormSea.wind.Hs; }
+    if (m > top) top = m;
+  }
+  return top;
+}
+const MAXA_AT = [];
+
+/**
  * The water at a body-fixed direction at mission time mt, the way Codex's letter asks for it (classifySurface):
  * { bedM (the floor), waterM (the sea's surface now), depthM (water over the floor there), wet }: what the flight
  * decides contact by.

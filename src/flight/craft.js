@@ -28,7 +28,7 @@ export const siteGlideSpeed = (d) => 0.1 + Math.max(0, d - SITE_END_KM) / 20;
 import { airAt, airDrag, overPressure, PA_PER_BAR, DEEP_KM } from './atmosphere.js';
 import { aerostatsOf, aerostatNear, kindOf } from './aerostat.js';
 import { deckAt, padRoom, oceanSolidAt, localOf, SOLID_REACH } from './oceanstation.js';
-import { surfaceAt } from './sea.js';
+import { surfaceAt, seaMaxM } from './sea.js';
 import { frontAngleFor, beetleWheelRadius, beetleStance } from './beetle-suspension.js';
 import { inWorld, BEETLE_SCALE } from './beetle-scale.js';
 import { roverWalkStep } from './roverwalk.js';
@@ -1107,6 +1107,8 @@ const SEA_TAU = 0.25;
  * water's.
  */
 function seaContact(scene, body, c, input, dt, n, r) {
+  // (above the tallest wave the patches could raise, with room to spare for the hull's own reach: no need to ask the sea at all)
+  if (input.up > 0 || (r - body.R - c.spec.clear) * 1000 > seaMaxM(body, n) + SEA_HOLD * 1000 + 6) { c.seaRise = 0; return; }
   const mt = scene.mt ?? 0, under = seaUnder(body, c, mt), top = under.top;
   const above = r - body.R - top - c.spec.clear;
   // (riding it within a few meters of its hold: higher up, the flight's own hover holds the ship where it is)
