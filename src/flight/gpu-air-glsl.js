@@ -8,7 +8,7 @@
 //   BOLTS   the lightning: segments drawn as quads over the frame, each dimmed by the cloud between it and you (the records again).
 // The depth is the frame's own (1/m, frame.js zGlsl); the picture's size is read from the frame; the focal length and the center are uniforms. No screen-space trick
 // beyond the rays' grid: every ray is from the camera's axes (in the giant's own axes) and the focal length, so a second eye is another set of axes.
-import { UI, AIRLIGHT, AL_VEC4 } from './gpu-air.js';
+import { UI, AIRLIGHT, AL_VEC4, MAX_FLASH } from './gpu-air.js';
 
 const defs = () => Object.entries(UI).filter(([k]) => k !== 'N').map(([k, i]) => `#define U_${k} uU[${i}]`).join('\n');
 
@@ -110,6 +110,38 @@ void finer(vec3 q, float turb, float lay, float wf, out float mv, out float fv, 
 float gSig, gClear, gA, gCol;
 vec3 gS;
 bool gPoss;
+// (card only, stages 2 to 5: U_FADE.y. Light with depth everywhere the air is sampled; the march alone adds shadows from the cloud toward the star and the glow of lightning inside it)
+#define RICH (U_FADE.y > 0.5)
+#ifdef GIANT_MARCH
+uniform vec4 uFl[${MAX_FLASH * 2}]; // the lights in the cloud: [center (body-fixed km), reach (km)], [strength]
+uniform int uFlN;
+// a cheap look at the main deck alone at a point: its shape by the coarse noise, its cover (per km)
+float cheapDeck(vec3 p) {
+  float k = U_HZT.z, h = length(p) - U_HZM.z, carry = exp(-((h - 5.0) * (h - 5.0)) / 1600.0);
+  vec3 xa = p - rW * (U_DR.x * carry) + U_OA.xyz;
+  float nl = nz(vec3(0.8 * xa.x + 0.36 * xa.y - 0.48 * xa.z, -0.6 * xa.x + 0.48 * xa.y - 0.64 * xa.z, 0.8 * xa.y + 0.6 * xa.z) * U_NZ.x + vec3(0.0, 0.0, 17.3));
+  float sh0 = rLift + (nl - 0.5) * 7.0 * k, xd = h - U_DECK.x - sh0, ud = xd / (xd > 0.0 ? U_DECK.y : U_DECK.z), ud2 = ud * ud;
+  return U_DECK.w * clamp01((exp(-ud2 * ud2) * (rCover + (nl - 0.5) * 1.4) - 0.22) / 0.38);
+}
+// how much of the star's light reaches a point past the cloud on the way to it (two looks: a kilometer and a half off, and six)
+float sunPast(vec3 p) {
+  float k = U_HZT.z;
+  float tau = cheapDeck(p + U_LB.xyz * (1.4 * k)) * (2.2 * k) + cheapDeck(p + U_LB.xyz * (6.0 * k)) * (5.0 * k);
+  return exp(-min(tau * 0.16, 2.0));
+}
+// the light of lightning inside the cloud at a point
+float glowAt(vec3 p) {
+  float g = 0.0;
+  for (int q = 0; q < ${MAX_FLASH}; q++) {
+    if (q >= uFlN) break;
+    vec4 a = uFl[2 * q];
+    vec3 d = p - a.xyz;
+    float d2 = dot(d, d) / (a.w * a.w);
+    if (d2 < 9.0) g += uFl[2 * q + 1].x * exp(-d2);
+  }
+  return g;
+}
+#endif
 float gFlashK = 1.0; // (how much of the frame's flash is added at a point, by its distance from the eye: 1 for the march; the models' pass sets 0 and lights by the bolts' own places, AIRLIGHT below)
 void sampleAt(vec3 p, float h, float dist) {
   float k = U_HZT.z;
@@ -189,13 +221,38 @@ void sampleAt(vec3 p, float h, float dist) {
   float a = exp(-0.12 * col * rInvMu), a2 = a * a, a3 = a2 * a, sunD = 1.05 / rInvMu + 0.08, sun = min(sunD, rSunK) * rPhase * 255.0;
   gA = a;
   float ramp = r2.x * rAmbK, dif = (170.0 * ramp * (0.6 + 1.7 * (1.0 - exp(-col / 12.0)))) / (1.0 + 0.012 * col), sky = ramp / (1.0 + 0.05 * col), tq = col < 40.0 ? col * 0.015 : 0.6;
-  vec3 lv = vec3(sun * a3, sun * a3 * sqrt(a), sun * a2 * a2) + dif * (1.0 - tq * (1.0 - rTint)) + sky * U_CA.xyz;
+  vec3 sunL = vec3(sun * a3, sun * a3 * sqrt(a), sun * a2 * a2), difL = dif * (1.0 - tq * (1.0 - rTint)), skyL = sky * U_CA.xyz;
+  vec3 deepK = vec3(1.0);
+  if (RICH) {
+    // the deeper, the less of the star's light and the redder: the gas and the cloud overhead take the blue first, then the green; under the decks it falls away to the dark
+    float dp = max(0.0, U_DECK.x + 9.0 * k - h) / k;
+    deepK = exp(-vec3(0.0055, 0.0125, 0.021) * dp) * exp(-max(0.0, dp - 8.0) / 130.0);
+#ifdef GIANT_MARCH
+    // lit from above and from the star's side, the far side of every lump and tower in its own shade
+    float thick = sig - gas;
+    if (thick > 0.03 && rSunK > 0.0 && dist < 2500.0) {
+      float past = sunPast(p);
+      float lit = 0.62 + 0.62 * past;
+      sunL *= mix(1.0, lit, 0.9);
+      difL *= mix(1.0, lit, 0.7);
+    }
+#endif
+  }
+  vec3 lv = (sunL + difL + skyL) * deepK;
   float top = 0.4 * sm3(0.62, 0.88, nl) + (tower > 1.0 ? 0.3 : 0.0);
   vec3 ed = U_CE.xyz, dd = rD + (ed - rD) * top;
   float shd = 1.0 + 0.9 * (0.5 - nm) + 0.7 * (0.5 - nf) * fw, rdS = rd * shd, rlS = rl * shd, hg = rh + gas;
   vec3 s = (rh * rH + rdS * dd + rt * (U_CT.xyz / 255.0) + rlS * rL + rp * rP + ra * ed) * lv + gas * rGas * ramp + hg * rU;
   if (rGlow > 0.0) s += rd * rGlow * 0.6 * U_CG.xyz;
-  if (gFlashK > 0.0 && U_FT.w > 0.0 && dist < 25.0) s += gFlashK * U_FT.w * (sig - gas) * exp(-dist / 5.0) * 0.9 * vec3(225.0, 215.0, 255.0);
+#ifdef GIANT_MARCH
+  if (RICH && uFlN > 0 && sig - gas > 0.004) {
+    // the lightning inside the decks: the cloud round it lit from within, the thicker the brighter
+    float gl = glowAt(p);
+    if (gl > 0.002) s += gl * min(sig - gas, 2.0) * vec3(190.0, 175.0, 255.0) * 1.1;
+  }
+#endif
+  // (card: the flash round the eye caps at a middling cloud's thickness, so a near bolt lights the cloud and does not white out the picture)
+  if (gFlashK > 0.0 && U_FT.w > 0.0 && dist < 25.0) s += gFlashK * U_FT.w * (RICH ? 0.3 * min(sig - gas, 1.4) : sig - gas) * exp(-dist / 5.0) * 0.9 * vec3(225.0, 215.0, 255.0);
   gSig = sig; gS = s;
 }
 
@@ -239,7 +296,8 @@ void settleRay(vec3 d, float bq, float perp) {
 
 const COMMON = `${SAMPLE}${PROPS}`;
 
-const MARCH_FS = `${HEAD}${COMMON}${RECS}
+const MARCH_FS = `${HEAD}#define GIANT_MARCH 1
+${COMMON}${RECS}
 uniform int uLayer;
 uniform sampler2D uStA;
 uniform sampler2D uStB;

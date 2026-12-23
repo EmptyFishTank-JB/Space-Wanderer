@@ -1,0 +1,104 @@
+// Gas giant air, stages 2 to 5 (dev/giant-shots.html, run by node tools/giant-stages-shots.mjs): Mavis 1102 and a generated giant (p9 of mw1:0.0.0.14) from orbit down into the air,
+// every frame the game's own flight renderer on the card at render scale 1 (the target picture, 320 x 180). window.giantShots: { SHOTS, shot(name, opts) }.
+import { loadData } from '../src/load.js';
+import { GraphicsRenderer } from '../src/flight/render-post.js';
+import { gpuDecide } from '../src/render/gpu/context.js';
+import { W as W0, H as H0 } from '../src/render/gfx.js';
+import { stageOf } from '../src/flight/menustages.js';
+import { skyFor } from '../src/render/sky.js';
+import { systemScene, advance, rotate, v3 } from '../src/flight/world3d.js';
+import { weatherOf } from '../src/flight/atmosphere.js';
+import { MW1_SEED } from '../src/space/world.js';
+import { boltGrow } from '../src/flight/lightning.js';
+
+const data = await loadData();
+const S = stageOf(4, data.space), sky0 = skyFor(S.seed, S.scene.sys, data.space);
+const mavis = { id: 'mavis', scene: S.scene, sky: S.skyOf ? S.skyOf(sky0) : sky0, b: S.giant, wt: (S.mt0 || 0) };
+const gs = systemScene(MW1_SEED, 'mw1:0.0.0.14', data.space, 0);
+advance(gs, 0);
+const gen = { id: 'gen', scene: gs, sky: skyFor(MW1_SEED, gs.sys, data.space), b: gs.byId.p9, wt: 0 };
+const GIANTS = { mavis, gen };
+
+const D2R = Math.PI / 180;
+/** The world direction of a place on a giant (lat, lon on its turning face). */
+function dirAt(G, lat, lon) {
+  const b = G.b, [e1, e2, ax] = b.basis, T0 = rotate(e1, ax, b.spin), T1 = rotate(e2, ax, b.spin);
+  return v3.norm(v3.add(v3.add(v3.mul(T0, Math.cos(lat) * Math.cos(lon)), v3.mul(T1, Math.cos(lat) * Math.sin(lon))), v3.mul(ax, Math.sin(lat))));
+}
+/** A camera alt km over a giant where the star stands mu high (mu null: over its storm), looking pitch rad down, turned yaw from across the star's way (yaw +pi/2: toward the star). */
+function camAt(G, o) {
+  const b = G.b, Ld = v3.norm(v3.mul(b.c, -1)), ax = b.basis[2], side = v3.norm(v3.cross(ax, Ld));
+  let n;
+  if (o.storm) {
+    const W = weatherOf(b), St = W.storm, mt = G.scene.mt ?? 0;
+    n = dirAt(G, St.latitude + (o.dlat || 0) * St.width, St.longitude + St.driftRadS * mt + (o.dlon || 0) * St.width);
+  } else {
+    const mu = o.mu ?? 0.6, sn = Math.sqrt(1 - mu * mu);
+    n = v3.norm(v3.add(v3.mul(Ld, mu), v3.mul(side, sn)));
+  }
+  const toSun = v3.norm(v3.sub(Ld, v3.mul(n, v3.dot(Ld, n)))), fw0 = v3.norm(v3.cross(n, toSun));
+  const yaw = o.yaw || 0, fw = v3.norm(v3.add(v3.mul(fw0, Math.cos(yaw)), v3.mul(toSun, Math.sin(yaw))));
+  const pitch = o.pitch || 0, f = v3.norm(v3.add(v3.mul(fw, Math.cos(pitch)), v3.mul(n, -Math.sin(pitch)))), r = v3.norm(v3.cross(f, n)), u = v3.cross(r, f);
+  return { p: v3.add(b.c, v3.mul(n, b.R * (o.radii || 1) + (o.alt || 0))), f, r, u, n, fw };
+}
+
+/** Each view: giant, camera, and what else (bolt: a lightning stroke struck now; vel: the ship's speed, m/s forward). */
+const VIEWS = {
+  orbit: { radii: 1.55, storm: true, pitch: Math.PI / 2 - 0.001 },
+  high900: { alt: 900, pitch: 0.75, mu: 0.55 },
+  alt600: { alt: 600, pitch: 0.6, mu: 0.55 },
+  alt500: { alt: 500, pitch: 0.6, mu: 0.55 },
+  alt420: { alt: 420, pitch: 0.55, mu: 0.55 },
+  alt250: { alt: 250, pitch: 0.42, mu: 0.55 },
+  storm200: { alt: 200, storm: true, dlat: -2.2, pitch: 0.4, yaw: 0 },
+  alt80: { alt: 80, pitch: 0.2, mu: 0.45, yaw: 0.5 },
+  tops25: { alt: 25, pitch: 0.12, mu: 0.3, yaw: 0.9 },
+  inside: { alt: 2, pitch: 0.05, mu: 0.6 },
+  gap: { alt: -16, pitch: 0.02, mu: 0.6, yaw: 0.7 },
+  deep: { alt: -48, pitch: 0.0, mu: 0.6, yaw: 0.7 },
+  dusk: { alt: 45, pitch: 0.08, mu: 0.06, yaw: 1.3 },
+  night: { alt: 120, pitch: 0.35, mu: -0.35, yaw: 0 },
+  nightstorm: { alt: 90, storm: true, dlat: -1.4, pitch: 0.28 },
+  flash: { alt: 6, pitch: 0.02, mu: 0.45, bolt: true },
+  speed: { alt: 1, pitch: 0.03, mu: 0.5, yaw: 0.4, vel: 420 },
+};
+const POST = { gpu: true, frame: true, air: true, leftovers: true, airLight: true, fog: false, shafts: true, dof: 0, shadows: true, detail: true, tone: 'filmic' };
+const renderers = {};
+const cv = Object.assign(document.createElement('canvas'), { width: W0, height: H0 });
+document.body.appendChild(cv);
+
+function strike(r, t, giant) {
+  r.thunder = [];
+  for (let tick = 3000; tick < 3300; tick++) {
+    r.bolts = [];
+    r.spawnBolt(tick, giant.seed, t);
+    const q = r.bolts[0];
+    if (q && q.st && q.st.w === 32) { boltGrow(q.st, 5000); q.st.done = true; q.doneAt = t - 0.03; q.snd.distKm = 3; return; }
+  }
+}
+
+/** One view of one giant ('mavis:alt500'), after `warm` frames; o.post: settings over POST. Returns { url (320 x 180), ms (median of the frames timed), air, syncs, readbacks, renderer }. */
+async function shot(name, o = {}) {
+  const [gid, view] = name.split(':'), G = GIANTS[gid], V = VIEWS[view];
+  const decision = gpuDecide('gpu', location.search);
+  if (decision.path !== 'gpu') return { error: decision.reason };
+  const r = renderers[gid] || (renderers[gid] = new GraphicsRenderer());
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  const post = { ...POST, ...o.post }, times = [];
+  const cam = camAt(G, V), t = 40;
+  const frames = (o.warm ?? 2) + (o.reps ?? 3);
+  for (let i = 0; i < frames; i++) {
+    const tt = t + i / 60, vel = V.vel ? v3.mul(cam.f, V.vel / 1000) : [0, 0, 0];
+    if (V.bolt) strike(r, tt, G.b); else r.bolts = [];
+    const t0 = performance.now();
+    r.render(ctx, { scene: G.scene, sky: G.sky, cam, t: tt, wt: G.wt + tt * 40, craft: null, models: [], lamps: [], spots: [], rocks: [], beams: [], cockpit: null, orbits: false, halos: false, figures: false, rounds: [], impacts: [], booms: [], vel, post }, 1);
+    ctx.getImageData(0, 0, 1, 1); // (waits for the card: the time is the whole frame's)
+    if (i >= (o.warm ?? 2)) times.push(performance.now() - t0);
+    await new Promise((ok) => setTimeout(ok, 0));
+  }
+  times.sort((a, b) => a - b);
+  const f = r.stats.gpuFrame;
+  return { url: cv.toDataURL('image/png'), ms: times[times.length >> 1], air: r.stats.gpuAir, syncs: f ? f.syncs : null, readbacks: f ? f.readbacks : null, renderer: decision.probe && decision.probe.renderer };
+}
+window.giantShots = { SHOTS: Object.keys(GIANTS).flatMap((g) => Object.keys(VIEWS).map((v) => `${g}:${v}`)), shot };
+window.giantShotsReady = true;

@@ -9,7 +9,7 @@ import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../r
 import { UPLOAD_UNIT } from '../render/gpu/frame.js';
 import { build, VS } from '../render/gpu/compose-gl.js';
 import { MARCH_FS, OVER_FS, BOLT_VS, BOLT_FS } from './gpu-air-glsl.js';
-import { FRAME_FLOATS, NLAYER, NOISE_W, NOISE_H, packFrame, packProps, packTables, noiseBytes } from './gpu-air.js';
+import { FRAME_FLOATS, NLAYER, NOISE_W, NOISE_H, MAX_FLASH, packFrame, packProps, packTables, noiseBytes, flashSources } from './gpu-air.js';
 
 /** The units the air's shaders read from: the frame's color and depth (as the post passes have them), then its own tables, state and records. */
 export const AU = { base: 0, baseZ: 1, nt: 16, tab: 17, colD: 18, props: 19, stA: 20, stB: 21, stC: 22, recA: 23, recB: 24, recC: 25, endA: 26, endB: 27, endC: 28, seg: 29 };
@@ -38,6 +38,7 @@ export class GpuAir {
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NOISE_W, NOISE_H, gl.RED, gl.UNSIGNED_BYTE, noiseBytes());
     this.tab = null; this.colD = null; this.props = null; this.seg = null; this.tabFor = null; this.rays = null;
     this.block = new Float32Array(FRAME_FLOATS);
+    this.flashes = new Float32Array(MAX_FLASH * 8);
     this.last = null; this.fails = 0; this.error = null;
   }
   loc(P, n) { return n in P.loc ? P.loc[n] : (P.loc[n] = this.gl.getUniformLocation(P.p, n)); }
@@ -119,6 +120,11 @@ export class GpuAir {
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
     gl.useProgram(P.p);
     this.bindFrame(P, A, Fm, view, fade);
+    // (card only: the lightning inside the cloud round you, as the frame has it)
+    const FL = Fm.fx2 ? flashSources(Fm, Fm.bolts ? Fm.bolts() : null, view, A.eye ? A.eye.storm : 0, this.flashes) : { data: this.flashes.fill(0), n: 0 };
+    gl.uniform4fv(this.loc(P, 'uFl'), FL.data);
+    gl.uniform1i(this.loc(P, 'uFlN'), FL.n);
+    this.flashN = FL.n;
     gl.bindVertexArray(this.vao);
     for (const [k, u] of [['nt', AU.nt], ['tab', AU.tab], ['colD', AU.colD], ['props', AU.props]]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, k === 'nt' ? this.nt : this[k].t); }
     [AU.recA, AU.recB, AU.recC].forEach((u, k) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D_ARRAY, R.rec[k]); });

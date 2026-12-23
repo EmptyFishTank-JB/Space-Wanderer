@@ -447,6 +447,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     if (!GA) { this.cpuSync('giant air'); return super.airMarch(A, Fm, b); }
     try {
       const t0 = performance.now();
+      Fm.fx2 = !(this.o.post && this.o.post.giantAir2 === false); // (the card's stages 2 to 5: gpu-air-glsl.js)
       A.prepare(Fm);
       GA.march(A, Fm, { w: Fm.w, h: Fm.h, focal: Fm.focal, cx: Fm.w / 2, cy: Fm.h / 2, cam: { f: Fm.f, r: Fm.r, u: Fm.u } }, Fm.fade || 0);
       GA.ok();

@@ -1024,7 +1024,7 @@ export class SpaceRenderer {
     const atmo = atmoOf(b), limb = typePalette(b.b).limb || null;
     // (fade: how much of the painted sphere is left, high up: all of it at CLOUD_KM, none 180 km lower)
     const fx = clamp01((alt - (CLOUD_KM - 180)) / 180), fade = fx * fx * (3 - 2 * fx);
-    this.airMarch(A, { w: W, h: H, focal: FOCAL, step: Math.max(2, Math.round(AIR_BLOCK * SCALE)), f: cam.f, r: cam.r, u: cam.u, O, T0, T1, T2, R: b.R, W: Wx, g: b.g || 24, mt, t, Ld, paint, flash: flashI, glowC: tex.glowC, limb, rim: atmo ? rimColor(b) : null, atmo, face: GF.look, fade }, b);
+    this.airMarch(A, { w: W, h: H, focal: FOCAL, step: Math.max(2, Math.round(AIR_BLOCK * SCALE)), f: cam.f, r: cam.r, u: cam.u, O, T0, T1, T2, R: b.R, W: Wx, g: b.g || 24, mt, t, Ld, paint, flash: flashI, glowC: tex.glowC, limb, rim: atmo ? rimColor(b) : null, atmo, face: GF.look, fade, storms: () => stormFlashes(b, mt, t), bolts: () => this.bolts }, b);
     this.airFrame = { b, A, O, T0, T1, T2, alt, fade };
     if (this.airDots) this.airDots.length = 0; else this.airDots = []; // (the specks drawn in it this frame: model, then airOver)
     if (this.airGlows) this.airGlows.length = 0; // (and the glows shed round the creatures with lights of their own)
