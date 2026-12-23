@@ -28,7 +28,10 @@ export const siteGlideSpeed = (d) => 0.1 + Math.max(0, d - SITE_END_KM) / 20;
 import { airAt, airDrag, overPressure, PA_PER_BAR, DEEP_KM } from './atmosphere.js';
 import { aerostatsOf, aerostatNear, kindOf } from './aerostat.js';
 import { deckAt, padRoom, oceanSolidAt, localOf, SOLID_REACH } from './oceanstation.js';
-import { surfaceAt, seaMaxM } from './sea.js';
+import { surfaceAt, seaMaxM, bedAt } from './sea.js';
+import { floatStep, newFloat, floats } from './float.js';
+import { liquidOf } from './liquid.js';
+import { emitSplash, stepSplash } from './splash.js';
 import { frontAngleFor, beetleWheelRadius, beetleStance } from './beetle-suspension.js';
 import { inWorld, BEETLE_SCALE } from './beetle-scale.js';
 import { roverWalkStep } from './roverwalk.js';
@@ -48,9 +51,9 @@ export const C_KMS = 299792.458;
 // box: half extents (m) along fore, starboard, up; boxC: the box's center off the craft's origin (m);
 // clear: how high the origin sits over the ground on its gear or wheels (km)
 export const SPEC = {
-  ship: { vmax: 0.26, boost: 0.46, rev: 0.1, accel: 0.045, lat: 0.06, rates: [0.75, 0.4, 1.3], sc: true, box: [70.5, 31, 13.7], boxC: [3, 0, 3.9], clear: 0.0098, name: 'the ship' },
-  skiff: { vmax: 0.12, boost: 0.18, rev: 0.04, accel: 0.06, lat: 0.04, rates: [1.3, 0.9, 2.0], sc: false, box: [4, 3.2, 1.15], boxC: [0, 0, 0], clear: 0.00155, name: 'the skiff' },
-  rover: { vmax: 0.025, rev: 0.008, accel: 0.006, turn: 0.7, box: [4.2, 2.05, 1.85], boxC: [-0.4, 0, 1.81], clear: 0.00002, name: 'the Trailglass Beetle' }, // (the Beetle: assets/vehicles/trailglass-beetle/, 8.31 x 4.05 x 3.62 m at its real size, the craft's origin where its tires meet the ground: the box is half-lengths, boxC its middle over that origin)
+  ship: { water: { reserve: 0.4, seaCode: 7, flood: 600 }, vmax: 0.26, boost: 0.46, rev: 0.1, accel: 0.045, lat: 0.06, rates: [0.75, 0.4, 1.3], sc: true, box: [70.5, 31, 13.7], boxC: [3, 0, 3.9], clear: 0.0098, name: 'the ship' },
+  skiff: { water: { reserve: 0.3, seaCode: 4, flood: 60 }, vmax: 0.12, boost: 0.18, rev: 0.04, accel: 0.06, lat: 0.04, rates: [1.3, 0.9, 2.0], sc: false, box: [4, 3.2, 1.15], boxC: [0, 0, 0], clear: 0.00155, name: 'the skiff' },
+  rover: { water: { reserve: -0.5, seaCode: 0, flood: 20, wade: 1.2, floats: false }, vmax: 0.025, rev: 0.008, accel: 0.006, turn: 0.7, box: [4.2, 2.05, 1.85], boxC: [-0.4, 0, 1.81], clear: 0.00002, name: 'the Trailglass Beetle' }, // (the Beetle: assets/vehicles/trailglass-beetle/, 8.31 x 4.05 x 3.62 m at its real size, the craft's origin where its tires meet the ground: the box is half-lengths, boxC its middle over that origin)
   suit: { vmax: 0.0016, run: 0.0042, box: [0.3, 0.3, 0.9], boxC: [0, 0, 0], clear: 0, name: 'your suit' },
 };
 export const CHARGE_S = 4;
@@ -324,6 +327,13 @@ export function flyStep(scene, c, input, dt) {
     if (input.launch || c.liftLaunch) { c.liftLaunch = false; c.mode = 'normal'; c.v = v3.mul(c.u, 0.012); if (c.dock && scene.station) c.padRel = { pad: c.dock, from: c.dockT, until: padTime(scene) }; c.dock = null; c.lift = null; // (up off the pad: its own up, whichever face it's
       say(c, 'Launching: up off the pad, then out through the slot', 4); event(c, 'launch', { pad: c.padRel && c.padRel.pad }); }
     else return;
+  }
+  if (c.mode === 'landed' && c.afloat) {
+    // set down on the water (WATER LANDING): it floats by its buoyancy (float.js) until launched
+    const body = c.fr.kind === 'spin' && scene.byId[c.fr.id];
+    if (input.launch) { c.afloat = false; c.float = null; c.mode = 'normal'; c.gear = false; c.liftOffT = 1; c.v = v3.mul(v3.norm(c.p), 0.006); say(c, 'Lifting off the water: gear up', 1.5); // (the gear up, or WATER LANDING would let it down again)
+ event(c, 'liftoff'); }
+    else { if (body) floatOn(scene, body, c, dt); return; }
   }
   if (c.mode === 'landed') {
     if (input.launch) { c.mode = 'normal'; c.liftOffT = 1; /* (a second of grace: resting on a slope the hull's feet are a little under the ground's mean height, and the same step's ground contact set it down again, so SHIFT+L did nothing unless the up thruster was held: found by the golden run) */ c.v = v3.mul(c.u, 0.01); if (c.atBase) { c.atBase = null; c.dockBase = null; } c.atSpire = null; c.dockSpire = null; c.spireId = null; c.tubeT = 0; say(c, 'Lifting off', 1.5); event(c, 'liftoff'); }
@@ -1114,20 +1124,32 @@ function seaContact(scene, body, c, input, dt, n, r) {
   // (riding it within a few meters of its hold: higher up, the flight's own hover holds the ship where it is)
   if (above >= SEA_HOLD + 0.004 || input.up > 0) { c.seaRise = 0; return; }
   const S = c.spec, vr = v3.dot(c.v, n);
+  stepSplash(c, dt);
+  // WATER LANDING allowed: the gear down and coming gently onto it, the craft sets down and floats (or sinks: float.js)
+  if (c.waterLanding && c.gear && above * 1000 < 1 && vr > -0.006 && !(input.up > 0)) {
+    c.mode = 'landed'; c.afloat = true; c.throttle = 0; c.float = newFloat(vr * 1000); c.seaRise = 0; c.atBase = null;
+    say(c, floats(c, body) ? 'Set down on the water: afloat' : 'This hull does not float: lift off', 4);
+    emitSplash(c, body, v3.norm(c.p), Math.max(1, -vr * 1000), c.spec.box[1]);
+    event(c, 'landed', { body: body.name, water: true });
+    return;
+  }
   // in the water: a knock coming in fast; then its drag on the way through
   if (above < 0) {
     if (vr < -0.004) { c.impact = Math.max(c.impact || 0, -vr * 1000 * (c.gear ? 0.5 : 1)); c.shake = Math.max(c.shake || 0, 0.5); say(c, 'Into the water: pull up', 1.5); }
     const sp = v3.len(c.v);
     if (sp > 1e-6) {
       const [L, W, Hh] = S.box || [10, 5, 2], wet = Math.min(1, (-above * 1000) / Math.max(1, Hh)), area = W * Hh, mass = (2e4 * L * W * Hh) / 600;
-      const k = Math.min(1, ((0.5 * 1025 * 0.8 * area * wet * sp * 1000) / mass) * dt); // (the share of its speed the water takes this step)
+      emitSplash(c, body, v3.norm(c.p), sp * 1000, W, dt);
+      const k = Math.min(1, ((0.5 * liquidOf(body).rho * 0.8 * area * wet * sp * 1000) / mass) * dt); // (the share of its speed the water takes this step)
       c.v = v3.mul(c.v, 1 - k);
     }
   }
   // held over the swell by its thrusters: up and down with the water under it, its rise and fall (c.seaRise, km/s: the
   // thrusters' own, apart from the flight's hover) changed no faster than they can push
-  const aUp = S.accel * ((S.lat || S.accel) / S.vmax), want = (SEA_HOLD - above) / SEA_TAU, was = c.seaRise || 0;
+  const aUp = S.accel * ((S.lat || S.accel) / S.vmax), hold = c.waterLanding && c.gear && c.kind !== 'rover' ? 0 : SEA_HOLD, want = (hold - above) / SEA_TAU, // (WATER LANDING with the gear down: let down onto it)
+     was = c.seaRise || 0;
   c.seaRise = was + Math.max(-aUp * dt, Math.min(aUp * dt, want - was));
+  if (hold === 0 && c.seaRise < -0.003) c.seaRise = -0.003; // (and gently: 3 m/s at most)
   c.p = v3.add(c.p, v3.mul(n, c.seaRise * dt));
   if (vr < 0 && above < SEA_HOLD) c.v = v3.sub(c.v, v3.mul(n, vr)); // (no further down through it than the swell takes it)
   // never left far under: a crest that buries it deeper than its height lets it go only as fast as it can climb
@@ -1137,7 +1159,16 @@ function seaContact(scene, body, c, input, dt, n, r) {
     const ax = v3.cross(c.u, under.N), sn = v3.len(ax);
     if (sn > 1e-4) turn(c, v3.mul(ax, 1 / sn), Math.min(Math.asin(Math.min(1, sn)), 2 * dt * Math.asin(Math.min(1, sn))));
   }
-  say(c, 'Open water: no landing on the sea. Find the shore', 2);
+  say(c, c.waterLanding ? 'Lower the gear and come down gently to set down on the water' : 'Open water: holding hover. Allow WATER LANDING (ship functions) to set down', 2);
+}
+/** A step of a craft afloat on a world's sea (float.js): buoyancy, the roll and pitch of the swell, drift; flooding and sinking; its splashes. */
+function floatOn(scene, body, c, dt) {
+  const mt = scene.mt ?? 0, out = floatStep(body, c, dt, mt, { bed: (n) => bedAt(body, n) });
+  stepSplash(c, dt);
+  if (out.splash > 1.2) emitSplash(c, body, v3.norm(c.p), out.splash, c.spec.box[1]);
+  c.shake = Math.max(c.shake || 0, Math.min(0.3, out.splash * 0.03));
+  if (out.sinking) say(c, out.depth > 0 ? `Sinking: ${Math.round(out.depth)} m under. Lift off (launch)` : 'Taking on water: lift off (launch)', 2);
+  else if (c.float.flood > 0.15) say(c, `Water over the deck: ${Math.round(c.float.flood * 100)}% flooded. Lift off before it goes`, 2);
 }
 /**
  * The sea under a craft (sea.js surfaceAt, at mission time mt): { top (km over the world's radius: the water's level
@@ -1406,7 +1437,10 @@ function drive(scene, c, input, dt) {
   // along the ground, then down onto it
   const fwd = v3.norm(v3.sub(c.f, v3.mul(n0, v3.dot(c.f, n0))));
   const was = c.p;
-  c.p = v3.add(c.p, v3.mul(fwd, c.speedRover * dt));
+  // wading (the water's drag): the deeper, the slower
+  const deep0 = waterDepthM(body, n0), slow = deep0 > 0 ? Math.min(1, deep0 / S.water.wade) : 0;
+  if (slow > 0) c.speedRover *= Math.max(0, 1 - 1.6 * slow * dt);
+  c.p = v3.add(c.p, v3.mul(c.speedRover ? fwd : v3.mul(fwd, 0), c.speedRover * dt));
   // the rocks (rockdrive.js): a boulder's face above the hull's clearance and steeper than the wheels climb stops it, or turns it along the face
   const rocks = hasRocks(body), hm = rocks ? rockMeters(body) : null;
   if (rocks && c.speedRover) {
@@ -1435,19 +1469,23 @@ function drive(scene, c, input, dt) {
     else if (fell > moved * Math.tan(FALL_SLOPE * Math.PI / 180) + 0.02) { c.hop = fell; c.vh = 0; }
   }
   c.v = v3.add(v3.mul(fwd, c.speedRover), v3.mul(n0, (c.vh || 0) / 1000)); // (and up or down, on its thrusters)
-  // the sea: the rover stops at the water's edge
-  if (wetAt(body, v3.norm(c.p)) && !wetAt(body, n0)) { c.p = was; c.v = [0, 0, 0]; c.speedRover = 0; say(c, 'The rover stops at the water\'s edge', 2); }
+  // the sea: it wades the shallows, splashing, and stops where it gets deeper than it can wade (it can't float, unless a vehicle's own rule says so)
+  const deep = waterDepthM(body, v3.norm(c.p));
+  if (deep > S.water.wade && !S.water.floats && deep > deep0) { c.p = was; c.v = [0, 0, 0]; c.speedRover = 0; say(c, `Too deep: ${deep.toFixed(1)} m of water. The ${BEETLE_SHORT} can't float: back out`, 2); }
+  else if (deep > 0.1 && Math.abs(c.speedRover) > 0.002) { emitSplash(c, body, v3.norm(c.p), Math.abs(c.speedRover) * 1000, 2.2, dt); if (!(c.msgT > 0.2)) say(c, `Wading: ${deep.toFixed(1)} m`, 1); }
+  stepSplash(c, dt);
   c.wheelRoll = ((c.wheelRoll || 0) + c.speedRover * dt * 1000 / inWorld(beetleWheelRadius)) % (2 * Math.PI); // (the tire's turns: its radius, scaled with the rover)
   // the wheels as the path turns: the front angle that turn asks for at this speed (sharp slow, slight fast)
   const want = air ? 0 : frontAngleFor(c.yawRate || 0, c.speedRover * 1000);
   c.wheelSteer = (c.wheelSteer || 0) + (want - (c.wheelSteer || 0)) * Math.min(1, dt * 12);
   const n = v3.norm(c.p);
+  const groundKm = (m) => { const d = waterDepthM(body, m); return d > 0 ? -Math.min(d, S.water.floats ? S.water.draft ?? d : d) / 1000 : relief(body, m); }; // (under the water the ground is the floor of the shallows)
   const at = (d) => { const m = v3.norm(d); return v3.mul(m, body.R + relief(body, m)); }; // (the relief: the rocks are each wheel's own, rockdrive.js: the same facets the renderer draws)
   const P = rocks ? rockRide(c, hm, dt, g) : null; // (each wheel on its own rock: the speed it costs, the jolts, being thrown up)
   // the body on its six wheels (beetle-ride.js): the ground under each tire, the relief and the rocks on it, the plane through them, the springs toward it
   const o = ortho(fwd, n), h = hand(o), flat = o.f, side = v3.mul(v3.norm(v3.cross(n, flat)), h); // (the level frame at the rover: ahead, and to starboard)
-  const base = relief(body, n);
-  const heights = WHEELS.map((w, i) => { const h = (relief(body, v3.norm(v3.add(v3.mul(n, body.R), v3.mul(v3.add(v3.mul(flat, w.x), v3.mul(side, w.y)), 0.001)))) - base) * 1000; return (cliffs(body) ? droop(h, w.x, w.y) : h) + (P ? P.e[i] : 0); });
+  const base = groundKm(n);
+  const heights = WHEELS.map((w, i) => { const h = (groundKm(v3.norm(v3.add(v3.mul(n, body.R), v3.mul(v3.add(v3.mul(flat, w.x), v3.mul(side, w.y)), 0.001)))) - base) * 1000; return (cliffs(body) ? droop(h, w.x, w.y) : h) + (P ? P.e[i] : 0); });
   const up = c.hop > 0, R = c.ride || (c.ride = newRide());
   rideStep(R, {
     h: heights, base: base * 1000, dt, speed: c.speedRover * 1000, yawRate: c.yawRate || 0, air: up, hop: c.hop || 0, rockG: P ? P.G : 0, sink: c.touchV || 0,
@@ -1471,6 +1509,12 @@ function drive(scene, c, input, dt) {
   square(c);
 }
 
+const BEETLE_SHORT = 'Beetle';
+/** How deep (m) the water is over the ground a vehicle stands on, 0 on dry land (the drawn and felt coast: the sea's own floor, sea.js bedAt). */
+export function waterDepthM(body, n) {
+  if (!body.seas || !wetAt(body, n)) return 0;
+  return Math.max(0, -bedAt(body, n));
+}
 /** Whether a wall stands in the Beetle's way (terrain version 3): the ground at its leading edge (and a step on) higher than its belly clears and steeper than WALL_SLOPE, under either track or the middle. */
 function wallAhead(body, c, fwd, sgn, step) {
   const lead = (sgn > 0 ? beetleStance.axles[2] : -beetleStance.axles[0]) * BEETLE_SCALE + ROCK.wheel + step, d = ROCK.face;

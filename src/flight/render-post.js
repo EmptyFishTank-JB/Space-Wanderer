@@ -45,6 +45,8 @@ const MESHES = { faunaMesh, shipModel, stationMesh, skiffMesh, beetleMesh, npcMe
 import { planOcean, canDrawOcean } from './gpu-ocean.js';
 import { gpuOcean } from './gpu-ocean-draw.js';
 import { canDrawSea, seaTakesFrame } from './gpu-sea.js';
+import { splashesOf, splashPuffs } from './splash.js';
+import { toWorld } from './craft.js';
 import { hasCloud, climateOf } from './gpu-cloud3d.js';
 import { gpuSea } from './gpu-sea-draw.js';
 import { FxList } from './gpu-fx.js';
@@ -793,6 +795,13 @@ export class GraphicsRenderer extends SpaceRenderer {
   }
   /** The speeder's cues (wakes, spray, streaks) are blended over the frame on the card where it's the one GPU frame (laid in by depth with the rest, over the water). */
   speedCues(o) { if (this.fxOn(o) && !this.fxOn(o, 'particles')) return; return this.fxOr(o) ? this.inFx(() => super.speedCues(o)) : this.F ? this.inBlend(() => super.speedCues(o)) : super.speedCues(o); }
+  /** The spray where the craft you're in (o.craft) meets water, into the card's smoke (splash.js). */
+  splashes(o) {
+    const c = o.craft;
+    if (!c || !splashesOf(c).length || !this.fxOn(o, 'particles')) return;
+    const scene = this.o.scene, puffs = splashPuffs(c, (q) => toWorld(scene, { kind: 'spin', id: q.body }, q.p));
+    this.inFx(() => { for (const p of puffs) this.FX.smoke(p.p, p.r, p.c, p.dens, p.seed, p.k, 0, 1); });
+  }
   /** Whether this frame's effects are the card's (o.post.raceFx: gpuFxWanted) and the card can draw them. */
   fxOn(o, part = null) { return !!(this.F && o.post && o.post.gpu && o.post.raceFx && this.G && this.G.X && gpuFx() && !(part && o.post.fxSkip && o.post.fxSkip.includes(part))); } // (part: one effect left out, for the checks that look at each on its own: o.post.fxSkip)
   /**

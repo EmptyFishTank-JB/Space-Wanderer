@@ -10,7 +10,8 @@
 // shields, guns, hold, tank and drive), its hardpoints (m, in its own frame:
 // x fore, y starboard, z up; each with its size (small, medium, large, huge) and where it sits; any of them may hold a mining laser, and a
 // design may mark one `miningOnly`, which takes nothing else (none does yet)), its cockpit and its price. ratedBar: the pressure its hull takes (bar) before it gives
-// way, in a giant's air; outfitting's pressure hull raises it (career.js OUTFIT.pressure).
+// way, in a giant's air; outfitting's pressure hull raises it (career.js OUTFIT.pressure). spec.water: the float rating on a sea (float.js): reserve (share of lift to spare when sealed: 0 or less
+// sinks), seaCode (the worst WMO sea state it rides without shipping water), flood (seconds to fill past its reserve with water over the deck).
 //
 // The fleet is kept with the pilot's record: one ship flown, the rest stored
 // at the ports where they were left, each with its own fuel, hull, outfit and
@@ -29,7 +30,7 @@ export const SHIP_TYPES = {
   },
   linnet: {
     id: 'linnet', name: 'Linnet', maker: 'Halvard Yards', role: 'Starter', price: 9000, sold: true,
-    spec: { vmax: 0.22, boost: 0.34, rev: 0.1, accel: 0.06, lat: 0.08, rates: [1.2, 0.75, 2.0], sc: true, box: [9.85, 8.4, 2.3], boxC: [-0.85, 0, 0.5], clear: 0.003, name: 'the Linnet', fuelK: 0.8 },
+    spec: { water: { reserve: 0.1, seaCode: 4, flood: 90 }, vmax: 0.22, boost: 0.34, rev: 0.1, accel: 0.06, lat: 0.08, rates: [1.2, 0.75, 2.0], sc: true, box: [9.85, 8.4, 2.3], boxC: [-0.85, 0, 0.5], clear: 0.003, name: 'the Linnet', fuelK: 0.8 },
     ratedBar: 6, armor: 0.7, shieldK: 0.7, dmgK: 0.8, cargo: 4, tank: 8, jump: { range: 14, maxFuel: 1.6 },
     interior: false, skiff: false, rover: false, cockpit: 'linnet', mesh: 'linnet', len: 18, plant: 10, utility: 1, hatch: [-1, -6, -1.4],
     hardpoints: [{ id: 'hp_s_p', size: 'small', where: 'port nose', muzzle: [8.5, -2.6, -0.4] }, { id: 'hp_s_s', size: 'small', where: 'starboard nose', muzzle: [8.5, 2.6, -0.4] }],
@@ -38,7 +39,7 @@ export const SHIP_TYPES = {
   },
   kestrel: {
     id: 'kestrel', name: 'Kestrel', maker: 'Halvard Yards', role: 'Combat', price: 62000, sold: true,
-    spec: { vmax: 0.21, boost: 0.36, rev: 0.12, accel: 0.07, lat: 0.095, rates: [1.35, 0.85, 2.3], sc: true, box: [19.8, 17.2, 4.6], boxC: [-0.8, 0, 1.0], clear: 0.004, name: 'the Kestrel', fuelK: 1.6 },
+    spec: { water: { reserve: -0.2, seaCode: 3, flood: 30 }, vmax: 0.21, boost: 0.36, rev: 0.12, accel: 0.07, lat: 0.095, rates: [1.35, 0.85, 2.3], sc: true, box: [19.8, 17.2, 4.6], boxC: [-0.8, 0, 1.0], clear: 0.004, name: 'the Kestrel', fuelK: 1.6 },
     ratedBar: 12, armor: 1.8, shieldK: 1.6, dmgK: 1.8, cargo: 4, tank: 16, jump: { range: 19, maxFuel: 3.2 },
     interior: false, skiff: false, rover: false, cockpit: 'kestrel', mesh: 'kestrel', len: 38, plant: 17.5, utility: 4, hatch: [2, -18, -2],
     hardpoints: [{ id: 'hp_l_p', size: 'large', where: 'port wing', muzzle: [17, -7.5, 3.4] }, { id: 'hp_l_s', size: 'large', where: 'starboard wing', muzzle: [17, 7.5, 3.4] }],
@@ -48,7 +49,7 @@ export const SHIP_TYPES = {
   latchwing: {
     id: 'latchwing', name: 'Latchwing', maker: 'Codex Pattern Works', role: 'Salvage', price: 21000, sold: true,
     // its box: the hull's whole envelope, gear down (its feet at z -1.51 m), half each way, about its middle
-    spec: { vmax: 0.24, boost: 0.36, rev: 0.09, accel: 0.05, lat: 0.075, rates: [1.0, 0.65, 1.7], sc: true, box: [8.825, 4.945, 2.845], boxC: [0.345, -0.515, 1.336], clear: 0.00151, name: 'the Latchwing', fuelK: 0.9 },
+    spec: { water: { reserve: 0.3, seaCode: 5, flood: 240 }, vmax: 0.24, boost: 0.36, rev: 0.09, accel: 0.05, lat: 0.075, rates: [1.0, 0.65, 1.7], sc: true, box: [8.825, 4.945, 2.845], boxC: [0.345, -0.515, 1.336], clear: 0.00151, name: 'the Latchwing', fuelK: 0.9 },
     ratedBar: 9, armor: 0.9, shieldK: 0.8, dmgK: 0.75, cargo: 12, tank: 12, jump: { range: 18, maxFuel: 2.2 },
     interior: false, cabin: 'latchwing', skiff: false, rover: false, cockpit: 'latchwing', mesh: 'latchwing', len: 18, plant: 12, utility: 2,
     hatch: [-7.125, 0.25, 1.075], lamp: [7.91, 0, -0.6],
@@ -58,7 +59,7 @@ export const SHIP_TYPES = {
   },
   courser: {
     id: 'courser', name: 'Courser', maker: 'Meridian Drive Works', role: 'Multi-role', price: 38000, sold: true,
-    spec: { vmax: 0.31, boost: 0.52, rev: 0.1, accel: 0.056, lat: 0.07, rates: [0.95, 0.55, 1.6], sc: true, box: [14.85, 19.2, 3.6], boxC: [-0.85, 0, 0.6], clear: 0.004, name: 'the Courser', fuelK: 1.1 },
+    spec: { water: { reserve: 0.15, seaCode: 5, flood: 200 }, vmax: 0.31, boost: 0.52, rev: 0.1, accel: 0.056, lat: 0.07, rates: [0.95, 0.55, 1.6], sc: true, box: [14.85, 19.2, 3.6], boxC: [-0.85, 0, 0.6], clear: 0.004, name: 'the Courser', fuelK: 1.1 },
     ratedBar: 8, armor: 1.05, shieldK: 1.05, dmgK: 1.15, cargo: 24, tank: 32, jump: { range: 28, maxFuel: 6 },
     interior: false, skiff: false, rover: true, cockpit: 'courser', mesh: 'courser', len: 28, plant: 16, utility: 2, hatch: [0, -20, -1.5], roverAt: [-2, -12, -4.4],
     hardpoints: [{ id: 'hp_m_p', size: 'medium', where: 'port wing', muzzle: [9, -9, 0.4] }, { id: 'hp_m_s', size: 'medium', where: 'starboard wing', muzzle: [9, 9, 0.4] }, { id: 'hp_s_p', size: 'small', where: 'port nose', muzzle: [13, -3.2, -1.1] }, { id: 'hp_s_s', size: 'small', where: 'starboard nose', muzzle: [13, 3.2, -1.1] }],

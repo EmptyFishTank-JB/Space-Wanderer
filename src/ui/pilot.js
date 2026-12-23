@@ -23,6 +23,7 @@ import { systemScene, advance, groundUnder, v3, stationFrame, fromStation, walkI
 import { spireOf, spireWorld, SPIRE, aerostatsOf, aerostatById, aerostatNear, kindOf } from '../flight/aerostat.js';
 import { devSite } from '../flight/racetrack.js';
 import { SPEC, makeCraft, flyStep, requestDocking, padFor, padStep, padHeld, queueLine, clearanceLeft, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip, JET_S, glideToFor, siteGlideFor, glideInfo, FUEL_SC } from '../flight/craft.js';
+import { floats } from '../flight/float.js';
 import { dockItems, dockNav, dockChoose, dockWanted as wantDock, fadeStep, drawDockMenu, dockRect, DOCK_FIRST, TILES as DOCK_TILES } from '../flight/dockmenu.js';
 import { neighbors, systemName, starById } from '../space/galaxy.js';
 import { sectorOf } from '../flight/sectors.js';
@@ -5290,6 +5291,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       { id: 'rotcorr', label: 'Rotational correction', value: c.rotCorr === false ? 'off' : 'on', on: c.rotCorr !== false },
       { id: 'gear', label: ship ? 'Landing gear' : 'Skids', value: c.gear ? 'down' : 'up', on: !!c.gear },
       { id: 'autolevel', label: 'Automatic leveling', value: c.autoLevel === false ? 'off' : 'on', on: c.autoLevel !== false },
+      { id: 'waterland', label: 'Water landing', value: c.waterLanding ? 'allow' : 'hover', on: !!c.waterLanding },
     ];
     if (ship) out.push({ id: 'hpTriggers', label: 'Triggers deploy hardpoints', value: controls.hpTriggers === false ? 'no: X only' : 'yes', on: controls.hpTriggers !== false });
     if (ship && session.zone) out.push({ id: 'czSide', label: 'Combat zone side', value: session.czSide ? session.zone[session.czSide] : 'none', on: null });
@@ -5734,6 +5736,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
           else if (it.id === 'fgMenu') { panel.fg = true; panel.sel = 0; panel.top = 0; sound.play('ui'); }
           else if (it.id === 'hpTriggers') { controls.hpTriggers = controls.hpTriggers === false; saveControls(); say(controls.hpTriggers ? 'The fire triggers put the hardpoints out' : 'The hardpoints go out only with X (the triggers fire only once they\'re out)', 2.2); }
           else if (it.id === 'autolevel') { const c = cur(); c.autoLevel = c.autoLevel === false; say(`Automatic leveling ${c.autoLevel ? 'on: near the ground, gear down, the ship levels itself' : 'off: level it yourself'}`, 2); }
+          else if (it.id === 'waterland') { const c = cur(); c.waterLanding = !c.waterLanding; say(c.waterLanding ? (floats(c) ? 'Water landing: allowed. Gear down, come down gently onto the sea' : 'Water landing: allowed. This hull does not float') : 'Water landing: off. Over water the ship holds its hover', 3); }
           else if (it.id === 'czSide') joinSide(session.czSide === 'a' ? 'b' : session.czSide === 'b' ? null : 'a');
           else command(it.id);
         }
