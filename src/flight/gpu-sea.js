@@ -179,6 +179,16 @@ export function canDrawSea(F, f, view) {
   return { ok: true, reason: '', A0, anchors, plan, bed, ko: bed === BED.OCEAN ? null : (A0.koT ??= koTable(body, A0)), coast: A0.coast ? coastWavesOf(body, A0) : null };
 }
 
+/**
+ * Whether the card's sea will take a frame from this eye (body-fixed, km), before SeaPass.setup has worked the frame's numbers out: the same patches canDrawSea asks of, so the answer is its own.
+ * render-post.js drops a water world's ball step on it (the ball sits 23 m under the sea: under 1 km of eye height the card's ball declines it, and the processor's ball brought the frame back).
+ */
+export function seaTakesFrame(body, eyeB, view) {
+  if (!body || !body.seas) return false;
+  const l = Math.hypot(eyeB[0], eyeB[1], eyeB[2]), nE = [eyeB[0] / l, eyeB[1] / l, eyeB[2] / l], A0 = anchorFor(body, nE);
+  return canDrawSea({ body, nE, XY0: planeXY(A0, nE, [0, 0]), H: (l - body.R) * 1000 }, null, view).ok;
+}
+
 /** The floor's source for a body (BED): Damian's map and coast, a water world's ocean, the beach profile elsewhere. */
 export const bedMode = (body, A0) => (hasCoast(body) ? BED.MAP : body.type === 'water_world' ? BED.OCEAN : BED.BEACH);
 
