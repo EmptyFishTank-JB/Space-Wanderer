@@ -541,7 +541,7 @@ export class GraphicsRenderer extends SpaceRenderer {
   airWisps(o, F) {
     const C = this.airCard, A = C && C.A, E = A && A.eye;
     this.stats.wisps = 0;
-    if (!C || !E || !C.Fm.fx2) return;
+    if (!C || !E || !C.Fm.fx2 || !C.GA.wisps) return;
     const { cam } = o, T0 = F.T0, T1 = F.T1, T2 = F.T2, body = (v) => [v3.dot(v, T0), v3.dot(v, T1), v3.dot(v, T2)];
     const V = o.vel ? v3.mul(o.frameToWorld ? o.frameToWorld(o.vel) : o.vel, 1000) : [0, 0, 0], carry = Math.exp(-(((E.alt - 5) / 40) ** 2));
     const W = packWisps({ eye: body(F.O).map((x) => x * 1000), wind: E.wind.map((x) => x * 1000 * carry), vel: body(V), t: o.t || 0, basis: { f: body(cam.f), r: body(cam.r), u: body(cam.u) }, sig: E.sig, alt: E.alt, B: A.S.B, storm: E.storm }, this.wispData);
