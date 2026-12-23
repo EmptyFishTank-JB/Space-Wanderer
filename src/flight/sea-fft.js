@@ -116,6 +116,13 @@ function groupSpeed(k, depth, g) {
   return (g * t + g * kh * sech2) / (2 * w);
 }
 
+/**
+ * The sea's loop (s): every wind wave's frequency is a whole number of turns in it (Tessendorf's trick), so the graphics card, which holds a time only to float32, needs only the moment's place
+ * in the loop (sea-gfft.js). A wave's speed changes by less than one part in ten thousand from the true one, the longest swell's by under one in fifty. The flight's sums use the same frequencies.
+ */
+export const SEA_LOOP = 1000;
+/** A frequency (rad/s) as a whole number of turns a loop (never none). */
+export const loopOmega = (w) => Math.max(1, Math.round((w * SEA_LOOP) / TAU)) * (TAU / SEA_LOOP);
 /** How many texels the grids hold along a side. */
 export const FFT_N = 128;
 /** The ratio of the long grid's side to the short one's (not a whole number: the two never tile together). */
@@ -181,7 +188,7 @@ export class Cascade {
         this.kx[o] = kx; this.ky[o] = ky; this.k[o] = k;
         if (k === 0 || i === N / 2 || j === N / 2 || k < kLo || k >= kHi) continue;
         const w = omegaOf(k, depth, g);
-        this.om[o] = w;
+        this.om[o] = loopOmega(w);
         // E(k) dk² = S(ω) D(θ) dω dθ: S(ω) (dω/dk) D(θ) / k, times the bin's area
         let dth = Math.atan2(ky, kx) - dir;
         dth -= TAU * Math.round(dth / TAU);

@@ -1,0 +1,43 @@
+// The oceans pack's pictures and numbers (docs/oceans/pack1/): dev/ocean-pack.html in headless Chromium on SwiftShader (a software card: the processor stands in for the card, so its times say what
+// the work costs to emulate, not what a real card takes), or with --realgpu on the machine's own card (tools/browser-launch.mjs). Every near-sea shot prints the frame's syncs and readbacks.
+//
+//   node tools/ocean-pack-shots.mjs [shots|waves|times|all] [--out docs/oceans/pack1] [--realgpu]
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { realGpu, loadChromium, launchOptions } from './browser-launch.mjs';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const args = process.argv.slice(2), what = args.find((a) => !a.startsWith('--')) || 'all';
+const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
+const OUT = path.resolve(ROOT, opt('--out', 'docs/oceans/pack1'));
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.css': 'text/css', '.webp': 'image/webp', '.webmanifest': 'application/json' };
+const srv = http.createServer((req, res) => {
+  const u = decodeURIComponent(new URL(req.url, 'http://x').pathname), file = path.join(ROOT, u === '/' ? 'index.html' : u);
+  if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
+  fs.readFile(file, (err, buf) => { if (err) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' }); res.end(buf); });
+});
+await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+const real = realGpu(args), chromium = await loadChromium(), browser = await chromium.launch(launchOptions(real));
+const save = (name, url) => { fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, `${name}.png`), Buffer.from(url.split(',')[1], 'base64')); };
+try {
+  const page = await browser.newPage({ viewport: { width: 1000, height: 600 } });
+  page.on('pageerror', (e) => console.log('page error:', e.message));
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('console:', m.text().slice(0, 600)); });
+  await page.goto(`http://127.0.0.1:${srv.address().port}/dev/ocean-pack.html?renderer=gpu&gpusea=1&gpuground=1&gpufx=1`);
+  await page.waitForFunction(() => window.oceanPackReady, null, { timeout: 600000 });
+  if (what === 'waves' || what === 'all') {
+    for (const name of ['seaDay', 'stormSea']) console.log('card waves vs processor', name, JSON.stringify(await page.evaluate((n) => window.oceanPack.waves(n), name)));
+  }
+  if (what === 'shots' || what === 'all') {
+    for (const [name, file] of [['stormSea', 'storm-sea-close'], ['stormAir', 'storm-air'], ['seaDay', 'sea-day'], ['coastReef', 'coast-reef'], ['coastBeach', 'coast-beach']]) {
+      const r = await page.evaluate((n) => window.oceanPack.render(n, {}), name);
+      save(file, r.url);
+      console.log(file.padEnd(16), `syncs ${JSON.stringify(r.syncs)} readbacks ${r.readbacks} sea ${r.sea && (r.sea.ok ? `ok ${r.sea.draws} draws ${(r.sea.bytes / 1024).toFixed(0)} KB up` : r.sea.reason)}`);
+    }
+  }
+  if (what === 'times' || what === 'all') {
+    for (const name of ['seaDay', 'stormSea']) console.log('frame time', name, JSON.stringify(await page.evaluate((n) => window.oceanPack.time(n, {}), name)));
+  }
+} finally { await browser.close(); srv.close(); }

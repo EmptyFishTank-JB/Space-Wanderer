@@ -35,7 +35,7 @@ import { hasCoast, coastFrame, coastBedXY, coastPlateau, damianDepthM, stormWeig
 import { makeOcean, makeOceanGen, sampleWaves, PHYS_K } from './sea-fft.js';
 
 /** The wave field's shape, as a number: raised when the sea's waves change, so a tool or a note can tell. */
-export const SEA_REV = 2;
+export const SEA_REV = 3; // (3: the wind waves' frequencies whole turns of a 1,000 s loop, for the card's transform: sea-fft.js SEA_LOOP)
 const TAU = Math.PI * 2;
 
 /**

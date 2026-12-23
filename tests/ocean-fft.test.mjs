@@ -12,7 +12,7 @@ import { mavisAt } from '../src/space/authored.js';
 import { systemScene, advance, v3, fromBody, toBody } from '../src/flight/world3d.js';
 import { ortho } from '../src/flight/craft.js';
 import { SpaceRenderer } from '../src/flight/render.js';
-import { makeFFT, makeOcean, sampleWaves, omegaOf, PHYS_K, FOAM_DT } from '../src/flight/sea-fft.js';
+import { makeFFT, makeOcean, sampleWaves, omegaOf, SEA_LOOP, PHYS_K, FOAM_DT } from '../src/flight/sea-fft.js';
 import { windSea, whitecapCover, coxMunk, surfaceAt, anchorFor, oceanOf, anchorHs } from '../src/flight/sea.js';
 import { SeaField } from '../src/flight/sea-field.js';
 import { seaLight, waterBody, fresnel, roughRefl, cloudsOf, cloudAt, SUN_SHARE as _S, DEEP } from '../src/flight/sea-draw.js';
@@ -89,7 +89,7 @@ test('the dispersion over depth: every wave number of the grids runs at ω² = g
     for (const c of sea.cascades) for (let o = 0; o < c.om.length; o++) {
       if (!(c.om[o] > 0)) continue;
       const k = c.k[o], w = c.om[o];
-      assert.ok(Math.abs(w * w - G_DAMIAN * k * Math.tanh(k * depth)) < 1e-9 * w * w, `h ${depth}: k ${k}`);
+      assert.ok(Math.abs(w - Math.sqrt(G_DAMIAN * k * Math.tanh(k * depth))) <= Math.PI / SEA_LOOP + 1e-9, `h ${depth}: k ${k}`); // (the frequencies are whole turns of the sea's loop now, for the card's float32 time: within half a turn's step)
       n++;
     }
     assert.ok(n > 10000, `${n} wave numbers`);

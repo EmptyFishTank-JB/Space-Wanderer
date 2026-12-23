@@ -32,10 +32,10 @@ function drawer(state) {
 const reset = () => { C.resetGpuForTest(); ls.clear(); C.setWarmLimitsForTest(150000, 45000, 60000); };
 
 test('the sea has three groups: the water and the sheet, the clouds, and two programs built when wanted', () => {
-  assert.deepEqual(SEA_GROUPS.core, ['mesh', 'far', 'nodes', 'sky', 'top']);
+  assert.deepEqual(SEA_GROUPS.core, ['mesh', 'far', 'nodes', 'sky', 'top', 'wave spectrum', 'wave fft', 'wave foam', 'wave assemble']); // (the wind's FFT moved to the card: four programs more, gpu-sea-fft-glsl.js)
   assert.deepEqual(SEA_GROUPS.clouds, ['cloud3d', 'cloud layers', 'cloud upsample', 'cockpit veil']);
   assert.deepEqual(SEA_GROUPS.lazy, ['cloud shadow', 'storm']);
-  assert.equal(SEA_GROUPS.core.length + SEA_GROUPS.clouds.length + SEA_GROUPS.lazy.length, 11, 'all eleven programs, once');
+  assert.equal(SEA_GROUPS.core.length + SEA_GROUPS.clouds.length + SEA_GROUPS.lazy.length, 15, 'all fifteen programs, once'); // (with the FFT's four)
   const all = S.seaSources(SEA_GROUPS.core.concat(SEA_GROUPS.clouds, SEA_GROUPS.lazy));
   const boot = S.seaSources(SEA_GROUPS.core.concat(SEA_GROUPS.clouds)).join('').length;
   assert.ok(boot < all.join('').length * 0.9, 'what the start builds is less than the whole');

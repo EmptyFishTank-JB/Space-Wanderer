@@ -88,8 +88,31 @@ export function gridPlan(F1, H, G = GRID) {
   let levels = 1;
   while (levels < G.maxLevels && (G.G / 2) * cell * 2 ** (levels - 1) < reach) levels++;
   const half = (G.G / 2) * cell * 2 ** (levels - 1), quads = G.G * G.G + (levels - 1) * 3 * (G.G * G.G) / 4;
-  // (quads: those that are left once each ring's middle is given to the finer level; issued: the draw call's, the middles' quads collapsed in the vertex shader; the sea's draw calls: the mesh's one, the far sea's, the nodes' and the sky's)
-  return { cell, G: G.G, levels, reach, half, quads, issued: levels * G.G * G.G, tris: quads * 2, ringQuads: (3 * G.G * G.G) / 4, draws: levels > 1 ? 2 : 1 };
+  // (quads: those that are left once each ring's middle is given to the finer level, and the index buffer draws no others (meshIndices); verts: the lattice points they use, each worked out once (or a
+  // little over, where the card's vertex cache drops one); the mesh is a draw a level)
+  return { cell, G: G.G, levels, reach, half, quads, issued: quads, tris: quads * 2, ringQuads: (3 * G.G * G.G) / 4, verts: (G.G + 1) * (G.G + 1) + (levels - 1) * ((G.G + 1) * (G.G + 1) - (G.G / 2 - 1) * (G.G / 2 - 1)), draws: levels };
+}
+
+/**
+ * The mesh's index buffer for one level: the quads of a G x G lattice of G + 1 vertices a side (vertex j (G + 1) + i), in strips STRIP quads wide so the card's vertex cache reuses each vertex.
+ * hole: null for the finest level (all of it), else [kx, ky] (-1, 0 or 1: how many of the level's cells the finer level's middle is from its own, snapHole), whose G / 2 x G / 2 quads are left out.
+ */
+export const STRIP = 12;
+export function meshIndices(G = GRID.G, hole = null, out = []) {
+  const W = G + 1;
+  out.length = 0;
+  for (let i0 = 0; i0 < G; i0 += STRIP) for (let j = 0; j < G; j++) for (let i = i0; i < Math.min(G, i0 + STRIP); i++) {
+    if (hole && Math.abs(i + 0.5 - G / 2 - hole[0]) < G / 4 && Math.abs(j + 0.5 - G / 2 - hole[1]) < G / 4) continue;
+    const a = j * W + i, b = a + 1, c = a + W, d = c + 1;
+    out.push(a, b, c, b, d, c);
+  }
+  return out;
+}
+/** A level's hole, [kx, ky] in its own cells, from the block packSea made (the two levels' snapped origins). */
+export function snapHole(B, level, cell) {
+  const at = (l, q) => B[(SH.SNAP + (l >> 1)) * 4 + (l & 1) * 2 + q];
+  const k = (q) => Math.max(-1, Math.min(1, Math.round((at(level - 1, q) - at(level, q)) / cell)));
+  return [k(0), k(1)];
 }
 
 /** The level a plane distance d (m, along an axis) falls in, and its cell: the first whose half-width holds it. */
@@ -246,7 +269,7 @@ export function coastLayers(G, trains) {
 // ───────── the wind's sea on the card ─────────
 const mipBufs = new WeakMap();
 /**
- * A cascade's surface at the moment now (its FFT worked out by the processor, as windSeas does) as the card's textures: per mip, RGBA32F texels [h, dh/dx, dh/dy, foam] and R32F the
+ * A cascade's surface at the moment now (the processor's FFT), in the old textures' layout: the card works its own grids out now (sea-gfft.js), so this is for the tests' comparisons: per mip, RGBA32F texels [h, dh/dx, dh/dy, foam] and R32F the
  * slopes' hidden variance. The arrays are kept on the cascade and refilled (nothing is made again). Returns { n: [mip sizes], rgba: [Float32Array], v: [Float32Array], bytes }.
  */
 export function packCascade(c, mt, foamK) {
@@ -265,10 +288,11 @@ export function packCascade(c, mt, foamK) {
 }
 
 /**
- * How tall the sea's crests stand (m): the processor's field.amax is its grids' highest swell plus each wind grid's highest wave; here the swell's trains summed at a grid of points
- * round the eye (33 x 33 spaced 8 m: the 2 m grid's own span) and the wind grids' highest texel (their surface worked out for now). Held to 0.3 m at the least, as setup() does.
+ * How tall the sea's crests stand (m): the swell's trains summed at a grid of points round the eye (33 x 33 spaced 8 m: the 2 m grid's own span) and each wind grid's highest crest, about
+ * WAVE_PEAK times its standard deviation (the card works the grids out itself and nothing reads them back: the processor's field.amax is the grids' own highest texel). Held to 0.3 m at the least.
  */
-export function waveAmax(A0, O, mt, storm = null, windAt = null) {
+export const WAVE_PEAK = 3.3;
+export function waveAmax(A0, O, mt, storm = null) {
   const T = A0.farT || (A0.farT = A0.trains.slice().sort((a, b) => b.lam - a.lam));
   let top = 0;
   for (let j = -16; j <= 16; j++) for (let i = -16; i <= 16; i++) {
@@ -277,21 +301,11 @@ export function waveAmax(A0, O, mt, storm = null, windAt = null) {
     if (Math.abs(h) > top) top = Math.abs(h);
   }
   let wind = 0;
-  for (const c of O.cascades) {
-    const H = c.surface(windAt && windAt.has(c) ? windAt.get(c) : mt, O.foamK).mips[0].h; // (kept for the moment the grid was last worked out: the frame's own upload has done it already)
-    let a = 0;
-    for (let o = 0; o < H.length; o++) { const v = H[o] < 0 ? -H[o] : H[o]; if (v > a) a = v; }
-    wind += a;
-  }
-  // (Blackwater's own: its three trains and its spectrum's highest texels, on top where the storm's sea is in reach)
+  for (const c of O.cascades) wind += WAVE_PEAK * Math.sqrt(c.variance);
+  // (Blackwater's own: its three trains and its spectrum's crests, on top where the storm's sea is in reach)
   if (storm) {
     for (const t of storm.trains) top += t.a;
-    for (const c of storm.windOn ? storm.O.cascades : []) {
-      const H = c.surface(windAt && windAt.has(c) ? windAt.get(c) : mt, storm.O.foamK).mips[0].h;
-      let a = 0;
-      for (let o = 0; o < H.length; o++) { const v = H[o] < 0 ? -H[o] : H[o]; if (v > a) a = v; }
-      wind += a;
-    }
+    for (const c of storm.windOn ? storm.O.cascades : []) wind += WAVE_PEAK * Math.sqrt(c.variance);
   }
   return Math.max(0.3, top + wind);
 }
@@ -324,7 +338,7 @@ export function packSea(F, P, view, out = new Float32Array(SEA_FLOATS)) {
   put(SH.WIND2, F.spume, F.U, F.wc, F.sig2CM);
   put(SH.SKY, F.skyC[0], F.skyC[1], F.skyC[2], F.skyA);
   put(SH.SKY2, F.skyK, F.atmo, F.beta, F.sheetK);
-  put(SH.FLG, flags, F.wOrb, waveAmax(A0, anchors.find((a) => a.A === A0 && !a.storm).O, F.mt, anchors.find((a) => a.storm) || null, P.windAt || null), 0);
+  put(SH.FLG, flags, F.wOrb, waveAmax(A0, anchors.find((a) => a.A === A0 && !a.storm).O, F.mt, anchors.find((a) => a.storm) || null), 0);
   put(SH.LIMB, ...(F.limb || [0, 0, 0]), 0); put(SH.RIM, ...(F.rimC || [0, 0, 0]), 0);
   put(SH.CCOL, F.CC[0], F.CC[1], F.CC[2], flashClock(F.mt));
   { const c3 = cloud3dSlots(F.body, F.H, P.c3steps || 0, F.tex, F.cloudOff ?? (F.X && F.X.off) ?? 0); put(SH.CLV4, c3[12], c3[13], c3[14], c3[15]); put(SH.CLV, c3[0], c3[1], c3[2], c3[3]); put(SH.CLV2, c3[4], c3[5], c3[6], c3[7]); put(SH.CLV3, c3[8], c3[9], c3[10], c3[11]); } // (the cloud volume's: gpu-cloud3d.js; no steps, the sheet alone)
