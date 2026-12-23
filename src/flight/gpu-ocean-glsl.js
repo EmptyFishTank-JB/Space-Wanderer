@@ -207,7 +207,7 @@ float cloudAt(float fu, float fv, vec3 t, float footM, int octaves) {
   float a = (FLAGS & CLOUDS) != 0 ? cloudCover(fu + OFF, fv, footM, octaves) : 0.0;
   if ((FLAGS & CUMULUS) != 0) {
     int j = fv < 0.0 ? 0 : fv > TEX_H - 1.0 ? TEX_HI - 1 : int(fv);
-    float cl = cosLat(j), c = cumulusAt((fu + OFF) * KMT * cl, fv * KMT, footM / 1000.0);
+    float cl = cosLat(j), c = cumulusAt(mod(fu + OFF, TEX_W) * KMT * cl, fv * KMT, footM / 1000.0);
     a = a + c - a * c;
   }
   if ((FLAGS & STORM) != 0) { float s = stormCover(t); if (s > 0.0) a = a + s - a * s; }

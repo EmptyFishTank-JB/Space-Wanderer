@@ -290,7 +290,7 @@ export function cloudsOf(body, tex) {
 export function cloudAt(K, off, fu, fv, tx, ty, tz, footM, octaves = 5) {
   let a = K.C ? cloudCover(K.C, fu + off, fv, footM, K.rKm, K.seed, octaves) : 0;
   if (K.cu > 0) {
-    const cl = COSLAT[fv < 0 ? 0 : fv > TEX_H - 1 ? TEX_H - 1 : fv | 0], c = cumulusAt(K, (fu + off) * K.kmT * cl, fv * K.kmT, footM / 1000);
+    const cl = COSLAT[fv < 0 ? 0 : fv > TEX_H - 1 ? TEX_H - 1 : fv | 0], c = cumulusAt(K, ((((fu + off) % TEX_W) + TEX_W) % TEX_W) * K.kmT * cl, fv * K.kmT, footM / 1000);
     a = a + c - a * c;
   }
   if (K.storm) { const s = stormCover(K.storm, tx, ty, tz); if (s > 0) a = a + s - a * s; }
@@ -303,7 +303,7 @@ export function cloudAt(K, off, fu, fv, tx, ty, tz, footM, octaves = 5) {
 export function cloudParts(K, off, fu, fv, tx, ty, tz, footM, octaves, out) {
   out[0] = K.C ? cloudCover(K.C, fu + off, fv, footM, K.rKm, K.seed, octaves) : 0;
   out[1] = 0;
-  if (K.cu > 0) { const cl = COSLAT[fv < 0 ? 0 : fv > TEX_H - 1 ? TEX_H - 1 : fv | 0]; out[1] = cumulusAt(K, (fu + off) * K.kmT * cl, fv * K.kmT, footM / 1000); }
+  if (K.cu > 0) { const cl = COSLAT[fv < 0 ? 0 : fv > TEX_H - 1 ? TEX_H - 1 : fv | 0]; out[1] = cumulusAt(K, ((((fu + off) % TEX_W) + TEX_W) % TEX_W) * K.kmT * cl, fv * K.kmT, footM / 1000); }
   out[2] = K.storm ? stormCover(K.storm, tx, ty, tz) : 0;
   return out;
 }

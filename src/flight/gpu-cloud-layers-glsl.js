@@ -9,6 +9,11 @@
 // all ten genera) and through the layers above it (analytic), one tap straight up for the ambient the cloud above takes (dark bases), a three-term multiple scattering, the forward lobe and the silver lining,
 // the sun reddening as it sets, the albedo lowered where the cloud is a rain-bearing one; the air between the eye and the cloud is the sea's own (seaAir). A veil of ice (cirrostratus, thin cirrus) makes the
 // 22 degree halo about the sun. Inside a cloud the same integral fogs the pixels from the first step, so the fog thickens with the density, no switch.
+// NEAR THE EYE ONLY (weather.js WX.near): inside a cloud the extinction is raised to a real cumulus's (visibility 130 m, a cumulonimbus 80 m) within a few hundred meters, with wisps of 25 to 70 m that drift
+// with the cloud and stream past; farther off, the light's taps and the ground's shade keep the densities as they are. THE POOLED FOG (weather.js fogPoolOf: valley and canyon fog, clear nights and dawns) is
+// its own analytic layer (wxPool): no steps of the march, no jitter; the ground's depth cuts it, so peaks stand out of it and valleys fill.
+// Beside the color the march writes, for the upsample and the pass that fades ships, herds and cities into the cloud (SEA_FS_VEIL): (the depth to write: the cloud's inverse depth where it is past half opaque
+// and at least 2 km off, else 0; the frame's own inverse depth the march saw; where the cloud starts, m; where it is half opaque, m).
 import { COMMON, INIT } from './gpu-sea-glsl.js';
 import { CL3 } from './gpu-cloud3d.js';
 import { WX } from './weather.js';
@@ -19,6 +24,60 @@ export const SEA_FS_CLOUDL = `${COMMON}${INIT}
 uniform float uScl;
 uniform int uDbg;   // 1: the march's own numbers as colors (red the steps used, green the opacity, blue the last level), a dev hook (window.__c3dbg)
 const float WL_ZMAX = ${f(WX.tropo.equator + 1500)}, WL_REACH = ${f(CL3.maxMarch)};
+const float WN_SIG = 3.9 / ${f(WX.near.vis)}, WN_SIGCB = 3.9 / ${f(WX.near.visCb)}, WN_FROM = ${f(WX.near.from)}, WN_TO = ${f(WX.near.to)}, WN_WISP = ${f(WX.near.wisp)};
+
+// the pooled fog along the ray (to tEnd): (its color 0..255 times its opacity, the opacity); t0 where it starts, tHalf where it is half opaque (1e9: not)
+vec4 wxPool(vec3 o, vec3 v, float tEnd, float foot, out float t0, out float tHalf) {
+  t0 = 1e9; tHalf = 1e9;
+  vec4 K6 = uS[SH_CLV6];
+  float depth = K6.x, sig = K6.y, gain = K6.z, fall = max(K6.w, 1.0), Rm = uS[SH_EYE].y, H = uS[SH_EYE].x;
+  if (gain <= 0.0 || sig <= 0.0 || (H > 12000.0 && dot(o, v) >= 0.0)) return vec4(0.0);
+  float tM = min(tEnd, 60000.0);
+  if (tM <= 1.0) return vec4(0.0);
+  // the weather of the column the ray mostly crosses near (a calm clear night or dawn, humid air)
+  vec3 pc = o + v * min(tM * 0.5, 5000.0), L = uS[SH_L].xyz;
+  vec3 upc = normalize(pc), tmc = toMap(upc);
+  float lamG = dot(L, upc);
+  if (lamG > 0.45) return vec4(0.0);
+  Wx w = wxBroad(tmc, texUVG(tmc), lamG, pc);
+  float cov = gain * smoothstep(0.45, 0.72, w.hum) * (1.0 - smoothstep(0.14, 0.42, lamG)) * (1.0 - smoothstep(0.6, 0.8, w.sys)) * (1.0 - smoothstep(0.35, 0.65, w.ins));
+  if (cov < 0.02) return vec4(0.0);
+  float tau = 0.0, ta = 0.0, zTop = 0.0, ha = H;
+  for (int k = 1; k <= 14; k++) {
+    float q = float(k) / 14.0, tb = tM * q * q, tm1 = 0.5 * (ta + tb);
+    vec3 pb = o + v * tb, pm = o + v * tm1;
+    float hb = length(pb) - Rm;
+    vec3 upm = normalize(pm), tm = toMap(upm);
+    float zF = wxGround(texUVG(tm)).y + depth;
+    // (the run split at its middle: the sphere's curve)
+    float hm = length(pm) - Rm, u0 = (zF - ha) / fall + 0.5, um = (zF - hm) / fall + 0.5, u1 = (zF - hb) / fall + 0.5;
+    float frac = 0.5 * (wxPoolRun(u0, um) + wxPoolRun(um, u1));
+    if (frac > 0.002) {
+      vec3 pd = wxDrift(tm, 1.0) * Rm;
+      float bank = 0.65 * wxN(pd / 9000.0) + 0.35 * wxN(pd / 2300.0 + 5.2), m = wxMask(bank, clamp(cov * 1.15, 0.0, 1.0), 0.4);
+      float dt = sig * m * frac * (tb - ta);
+      if (dt > 0.001) {
+        if (t0 > 1e8) { t0 = ha > zF ? ta + (tb - ta) * clamp((ha - zF) / max(ha - hb, 1.0), 0.0, 1.0) : ta; zTop = zF; }
+        if (tau < 0.69 && tau + dt >= 0.69) tHalf = ta + (tb - ta) * (0.69 - tau) / dt;
+        tau += dt;
+      }
+    }
+    ta = tb; ha = hb;
+    if (tau > 5.0) break;
+  }
+  if (tau <= 0.003) return vec4(0.0);
+  float A = 1.0 - exp(-tau);
+  float lamE = lamG + sqrt(2.0 * max(zTop, 0.0) / Rm), tAb = wxTauAbove(w, zTop) / max(0.12, lamG + 0.05) * 0.9;
+  float warm = (1.0 - smoothstep(0.04, 0.32, lamE)) * min(1.0, uS[SH_SKY2].y * 40.0);
+  vec4 K7 = uS[SH_CLV7];
+  vec3 base = K7.x >= 0.0 ? K7.xyz : uS[SH_CCOL].xyz;
+  // (lit by the sky it lies under, more than the clouds above: a fog at dawn is pale, not a black slab)
+  vec3 col = uS[SH_SKY].xyz * uS[SH_SKY2].x * 0.55 + base * (0.09 + uS[SH_SKY2].x * 0.6 + lsSunSoft(lamE) * (exp(-tAb) * 0.6 + 0.08) * mix(vec3(1.0), vec3(1.0, 0.6, 0.36), warm) + fsSilver(dot(v, L), lamE) * 0.35 * lsSunSoft(lamE));
+  float dm = min(tHalf < 1e8 ? tHalf : tM * 0.5, 150000.0);
+  vec3 pm = o + v * dm, um = normalize(pm);
+  col = clamp(seaAir(col, dm, v, um, max(length(pm) - Rm, 0.0), max(-dot(v, um), 0.0005), dot(L, um)), 0.0, 255.0);
+  return vec4(col * A, A);
+}
 
 vec3 wxShade(vec3 pos, vec3 up, float h, vec4 d, in Wx w, vec3 v, float foot, int taps, float Rm, vec3 cc, int lv, float mpK) {
   vec3 L = uS[SH_L].xyz;
@@ -78,6 +137,7 @@ void main() {
   float bq = dot(o, v), co = dot(o, o);
   float tS = 1e9, zb = zDecode(texelFetch(uBaseZ, P, 0));
   if (zb > 0.0) tS = vl / zb;
+  float zbSurf = max(zb, 0.0);
   { float dd = bq * bq - (co - Rm * Rm); if (dd >= 0.0) { float t0 = -bq - sqrt(dd); if (t0 > 0.0) tS = min(tS, t0); } }
 
   // ── the sheet from above (the ball's own, what the volume is faded from) ──
@@ -107,6 +167,9 @@ void main() {
   vec3 vCol = vec3(0.0), halo = vec3(0.0), sunGl = vec3(0.0);
   float glowA = 0.0;
   float vA = 0.0, vIz = 0.0, dbgN = 0.0, dbgL = 0.0, nanD = 0.0, nanS = 0.0;
+  float tFirst = 1e9, tHalfC = 1e9, tMid = 0.0;
+  vec4 pool = vec4(0.0);
+  float pT0 = 1e9, pHalf = 1e9;
   if (vk > 0.0 && steps > 0) {
     float R1 = Rm + WL_ZMAX, R0 = Rm, dd = bq * bq - (co - R1 * R1);
     if (dd >= 0.0) {
@@ -132,23 +195,23 @@ void main() {
         int nf = 0;
         float dsLast = 30.0;
         vec3 wP = vec3(0.0);
-        t += jit * 40.0;
         for (int i = 0; i < 150; i++) {
           if (nf >= steps + steps / 2 || i > steps * 3 + 30) break;
           if (t >= segEnd) {
-            if (seg == 0 && len1 > 0.0) { seg = 1; t = s1 + jit * 40.0; segEnd = e1; } else break;
+            if (seg == 0 && len1 > 0.0) { seg = 1; t = s1; segEnd = e1; } else break;
             if (t >= segEnd) break;
           }
           // (the sample is a stratified one in the step that began here: each pixel's own jitter, so thin layers are not sampled on one set of rings)
-          float tj = t + jit * dsLast;
+          float tj = min(t + jit * dsLast, max(t, segEnd - 0.5)); // (never past what the frame holds)
           vec3 pos = o + v * tj;
           float r = length(pos), h = r - Rm, foot = tj / FOC * uScl;
           vec3 up = pos / r, tm = toMap(up);
           vec2 f2 = texUVG(tm);
           vec3 dp = pos - wP;
           if (!have || dot(dp, dp) > (emptyLast ? 1.6e8 : 4.5e7)) { w = wxBroad(tm, f2, dot(L, up), pos); wP = pos; have = true; }
-          float dsF = clamp(max(foot * 1.5, t * 0.055), 28.0, 2600.0);
+          float dsF = clamp(max(foot * 1.5, t * 0.055), t < 300.0 ? 16.0 : 28.0, 2600.0);
           dsLast = dsF;
+          if (h < 9000.0) w.zt = wxGround(f2).x; // (the low cloud's ground at the sample, not at the cached column: no blocks on slopes)
           int lv = wxLevels(w, h);
           emptyLast = lv == 0;
           if (lv == 0) {
@@ -156,19 +219,51 @@ void main() {
             t += clamp(gap / vz * 0.92, dsF * 1.5, 12000.0);
             continue;
           }
-          float ds = min(min(dsF * ((lv & 1) != 0 ? 1.0 : (lv & 2) != 0 ? 1.8 : 2.4), (lv & 1) != 0 ? 2600.0 : (lv & 2) != 0 ? 700.0 : 500.0), segEnd - t + 1.0);
+          float ds = min(min(dsF * ((lv & 1) != 0 ? 1.0 : (lv & 2) != 0 ? 1.8 : 2.4), (lv & 1) != 0 ? 2600.0 : (lv & 2) != 0 ? 700.0 : 500.0), max(segEnd - t, 1.0));
           dsLast = ds;
           WxF q = wxFine(tm, f2, foot, (lv & 1) != 0 ? 4 : 1, w, -1.0);
-          if ((lv & 1) != 0 && lv == 1 && q.mp < 0.01 && q.cu < 0.01 && q.st < 0.01 && q.cb < 0.02 && w.cNs < 0.02) { t += ds * 2.0; continue; }
+          if ((lv & 1) != 0 && lv == 1 && q.mp < 0.01 && q.cu < 0.01 && q.st < 0.01 && q.cb < 0.02 && q.cg < 0.02 && w.cNs < 0.02) { t += ds * 2.0; continue; }
           dbgL = float(lv);
           vec4 d = wxDens(toMap(pos), tm, h, w, q, 4);
           if (any(isnan(d)) || any(isinf(d))) nanD = 1.0;
           if (d.x < 0.0) nanD = 0.5;
+          // near the eye, inside cloud (not rain, not ice): a real cloud's murk, with wisps drifting with it
+          float nk = 1.0 - smoothstep(WN_FROM, WN_TO, tj), wisp = 0.0, murk = 0.0;
+          if (nk > 0.0) {
+            // (inside a cumulus's or a congestus's own body the billows' hollows are murk too: a cloud has no clear rooms in its middle)
+            float gc = h - w.zt - w.lcl, core = 0.0;
+            if (gc > 30.0) {
+              core = smoothstep(0.35, 0.65, q.cu) * (1.0 - smoothstep(0.6, 1.0, gc / ((300.0 + 1200.0 * q.cu) * (0.35 + 0.9 * w.ins))));
+              core = max(core, smoothstep(0.3, 0.6, q.cg) * (1.0 - smoothstep(0.7, 1.0, gc / (WX_CGB + WX_CGM * q.cg))));
+            }
+            float solid = max(d.x - d.z - d.w, 0.0), mk = max(smoothstep(2e-4, 1.5e-3, solid), core);
+            if (mk > 0.0) {
+              float wk = 1.0 - smoothstep(WN_WISP * 0.3, WN_WISP, tj), mod1 = 1.0;
+              if (wk > 0.0) {
+                vec3 pd = wxDrift(tm, 1.0) * (Rm + h);
+                float n = 0.62 * wxN(pd / 70.0) + 0.38 * wxN(pd / 26.0 + 3.3);
+                wisp = (0.6 * (n - 0.5) + 0.4 * (wxN(pd / 160.0 + 7.9) - 0.5)) * wk;
+                mod1 = mix(1.0, smoothstep(0.22, 0.78, n) * 1.9 + 0.08, wk);
+              }
+              float sig = w.cCb > 0.2 && q.cb > 0.35 ? WN_SIGCB : WN_SIG, add = max(sig * mk * mod1 - solid, 0.0) * nk;
+              float k = (d.x + add) / d.x;
+              murk = nk * mk; // (by how far inside and how near, not by how much was added: a dense core is as gray)
+              d.x += add; d.y *= k;
+            }
+          }
           if (d.x > 2e-5) {
-            ds = min(ds, (taps > 1 ? 3.0 : 5.0) / d.x); dsLast = ds; // (a dense sample covers no more than three mean free paths: no single sample is a whole tower, and the step shortens where the cloud is dense)
+            ds = min(ds, (taps > 1 ? 3.0 : 5.0) / d.x); // (a dense sample covers no more than three mean free paths: no single sample is a whole tower, and the step shortens where the cloud is dense)
+            if (tj > WN_TO && d.x * ds < 0.05) ds = max(ds, min(0.05 / d.x, (segEnd - t) / float(max(1, steps + steps / 2 - nf)))); // (thin cloud and rain: longer steps, so the budget reaches the ray's end)
+            dsLast = ds;
             nf++; dbgN = float(nf);
+            if (tFirst > 1e8) tFirst = t;
             float Ts = exp(-d.x * ds), wt = T * (1.0 - Ts);
-            if (d.x * ds > 0.03) acc += wt * wxShade(pos, up, h, d, w, v, foot, (taps == 1 && lv > 1) ? 0 : taps, Rm, uS[SH_CCOL].xyz, lv, q.mp);
+            if (d.x * ds > 0.03) {
+              vec3 lc = wxShade(pos, up, h, d, w, v, foot, (taps == 1 && lv > 1) ? 0 : taps, Rm, uS[SH_CCOL].xyz, lv, q.mp);
+              // (inside, the light is diffuse: no brighter than a gray white, no silver toward the sun, the wisps its lights and darks)
+              if (murk > 0.0) lc = mix(lc, min(lc * 0.8, uS[SH_CCOL].xyz * 0.76) * (1.0 + 1.5 * wisp), murk);
+              acc += wt * lc;
+            }
             else if (d.x * ds > 0.0004) { // (a faint wisp: its light is the sky's and the sun's through the layers above, no taps)
               float lamE = dot(L, up) + sqrt(2.0 * max(h, 0.0) / Rm), tAb = wxTauAbove(w, h) / max(0.12, dot(L, up) + 0.05) * 0.9;
               float skyK2 = uS[SH_SKY2].x, warm2 = (1.0 - smoothstep(0.04, 0.32, lamE)) * min(1.0, uS[SH_SKY2].y * 40.0);
@@ -192,7 +287,8 @@ void main() {
           vec3 raw = acc / vA;
           // (the air's haze over a cloud far along the ray: it can grey it toward the sky but never ink it black, which a thick mid deck seen edge-on at the horizon did: the floor is 0.55 of its own light)
           vCol = clamp(uDbg == 6 ? raw : max(seaAir(raw, min(dm, 150000.0), v, um, clamp(rm - Rm, 0.0, 20000.0), max(-dot(v, um), 0.0005), dot(L, um)), raw * 0.55), 0.0, 255.0);
-          vIz = tHalf > 0.0 ? vl / max(tHalf, 1.0) : 0.0;
+          tHalfC = tHalf > 0.0 ? tHalf : 1e9;
+          tMid = dm;
         }
         // the 22 degree halo of the veil of ice about the sun (and the fainter outer ring)
         float ang = acos(clamp(dot(v, L), -1.0, 1.0)), sunU = lsSunSoft(dot(L, vec3(0.0, 0.0, 1.0)));
@@ -205,19 +301,37 @@ void main() {
         glowA = clamp(thin * 1.8 * exp(-wxSq(ang / 0.07)), 0.0, 0.9);
       }
     }
+    pool = wxPool(o, v, min(tS, 60000.0), max(1.0, vl * uScl), pT0, pHalf);
   }
 
   if (uDbg == 5) { oColor = vec4(nanD, isnan(vCol.x) || isnan(vA) ? 1.0 : 0.0, vA, 1.0); oDepth = vec4(0.0, 0.0, 0.0, 1.0); return; }
   if (uDbg == 1) { oColor = vec4(dbgN / float(steps + steps / 2), vA, dbgL / 7.0, 1.0); oDepth = vec4(0.0, 0.0, 0.0, 1.0); return; }
-  // ── the two together ──
-  float A = (1.0 - vk) * sA + vk * (vA + (1.0 - vA) * glowA);
+  // ── the two together: the layers' cloud and the pooled fog, the nearer in front ──
+  float cA = vA + (1.0 - vA) * glowA;
+  vec3 cC = vCol * vA + halo + sunGl;
+  if (pool.a > 0.0) {
+    bool front = vA <= 0.003 || pT0 < tMid;
+    cC = front ? pool.rgb + (1.0 - pool.a) * cC : cC + (1.0 - cA) * pool.rgb;
+    cA = 1.0 - (1.0 - cA) * (1.0 - pool.a);
+    tFirst = min(tFirst, pT0);
+    tHalfC = min(tHalfC, pHalf);
+    if (vA <= 0.003) tMid = pHalf < 1e8 ? pHalf : min(tS, 60000.0) * 0.5;
+  }
+  float A = (1.0 - vk) * sA + vk * cA;
   float hl = max(max(halo.r, max(halo.g, halo.b)), max(sunGl.r, max(sunGl.g, sunGl.b)));
-  if (A <= 0.004 && hl < 0.4) { oColor = vec4(0.0); oDepth = vec4(0.0); return; }
-  bool useV = vA > 0.5 && vIz > 0.0 && (vk >= 0.5 || sA <= 0.5);
-  float iz = useV ? vIz : sA > 0.5 ? sIz : 0.0;
-  oDepth = vec4(A > 0.5 ? iz : 0.0, 0.0, 0.0, 1.0);
-  vec4 fc = vec4(((1.0 - vk) * sCol * sA + vk * (vCol * vA + halo + sunGl)) / 255.0, A);
-  if (any(isnan(fc)) || any(isinf(fc))) { if (uDbg == 7) { oColor = vec4(1.0, 0.0, 1.0, 1.0); return; } oColor = vec4(0.0); oDepth = vec4(0.0); return; } // (a stray NaN is no cloud, not black ink)
+  if (A <= 0.004 && hl < 0.4) { oColor = vec4(0.0); oDepth = vec4(0.0, zbSurf, 0.0, 0.0); return; }
+  // where the murk starts and where it is half way (a thin cloud's: twice its middle's distance past its start)
+  float d0 = tFirst, dh = tHalfC < 1e8 ? tHalfC : max(2.0 * tMid - tFirst, tFirst + 50.0);
+  bool useV = cA > 0.5 && tHalfC < 1e8 && (vk >= 0.5 || sA <= 0.5);
+  float iz = 0.0;
+  if (A > 0.5) {
+    if (useV) iz = tHalfC >= 2000.0 ? vl / tHalfC : 0.0; // (a cloud nearer than 2 km writes no depth: what stands in it fades instead of popping out)
+    else if (sA > 0.5) iz = sIz;
+  }
+  if (d0 > 1e8 && sA > 0.0) { d0 = vl / max(sIz, 1e-12); dh = d0 + 100.0; }
+  oDepth = vec4(iz, zbSurf, min(d0, 1e8), min(dh, 1e8));
+  vec4 fc = vec4(((1.0 - vk) * sCol * sA + vk * cC) / 255.0, A);
+  if (any(isnan(fc)) || any(isinf(fc))) { if (uDbg == 7) { oColor = vec4(1.0, 0.0, 1.0, 1.0); return; } oColor = vec4(0.0); oDepth = vec4(0.0, zbSurf, 0.0, 0.0); return; } // (a stray NaN is no cloud, not black ink)
   oColor = fc;
 }`;
 
@@ -308,9 +422,10 @@ void main() {
 }`;
 
 /**
- * Inside a cloud, the cockpit too: after the models' pass (the cockpit's own pass is drawn after the clouds, so the cloud's integral never reached its pixels), the pixels of the frame that are within 8 m of the eye
- * (the cockpit's shell and glass) are veiled toward the color the cloud has behind them, by how near the cloud's half-opaque distance is (inside it: well under 500 m): the canopy view grays with the world outside it,
- * consistently. The HUD is drawn after and stays crisp. Reads the march's half-size targets (color, the inverse distance); one draw, no readback.
+ * After the things are drawn (ships, herds, cities, props, rocks and the cockpit: their passes come after the clouds', so the cloud's integral never reached their pixels), they fade into it: a pixel nearer than
+ * the surface the march saw (and not the cloud's own depth) is a thing; its share of the cloud is by where the cloud starts and where it is half opaque (the march's targets), so it fades with distance
+ * instead of popping. uOwn: pixels nearer than it (your own craft) keep at least 30% of themselves. The cockpit's (within 8 m) are veiled by the cloud's nearness instead: the canopy view grays with the world
+ * outside, consistently. The HUD is drawn after and stays crisp. Reads the march's half-size targets; one draw, no readback.
  */
 export const SEA_FS_VEIL = `#version 300 es
 precision highp float;
@@ -319,6 +434,7 @@ precision highp sampler2D;
 uniform sampler2D uBaseZ;
 uniform sampler2D uCh;
 uniform sampler2D uZ;
+uniform vec4 uView;   // W, H, FOCAL, your own craft's reach (m)
 /*Z_GLSL*/
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oDepth;
@@ -326,11 +442,29 @@ void main() {
   ivec2 P = ivec2(gl_FragCoord.xy), hs = textureSize(uCh, 0) - 1;
   float zb = zDecode(texelFetch(uBaseZ, P, 0));
   oDepth = vec4(0.0);
-  if (zb < 0.12) discard;   // (farther than 8 m: the world's, the cloud pass has fogged it)
-  ivec2 hp = clamp(P / 2, ivec2(0), hs);
-  float iz = texelFetch(uZ, hp, 0).r;
-  vec4 c = texelFetch(uCh, hp, 0);
-  if (iz <= 0.0 || c.a < 0.05) discard;
-  float k = (1.0 - smoothstep(80.0, 520.0, 1.0 / iz)) * min(1.0, c.a * 1.1) * 0.6;
-  oColor = vec4(c.rgb / max(c.a, 0.05) * k, k);
+  if (zb <= 0.0) discard;
+  vec2 q = vec2((gl_FragCoord.x - uView.x * 0.5) / uView.z, (gl_FragCoord.y - uView.y * 0.5) / uView.z);
+  float dist = sqrt(1.0 + dot(q, q)) / zb;
+  // the four march samples round the pixel
+  vec2 u = gl_FragCoord.xy / 2.0 - 0.5;
+  ivec2 i0 = ivec2(floor(u));
+  float surf = 0.0;
+  vec4 c = vec4(0.0), m = vec4(0.0);
+  for (int k = 0; k < 4; k++) {
+    ivec2 ij = clamp(i0 + ivec2(k & 1, k >> 1), ivec2(0), hs);
+    vec4 cz = texelFetch(uZ, ij, 0), cc = texelFetch(uCh, ij, 0);
+    surf = max(surf, max(cz.r, cz.g));
+    if (cc.a > c.a) { c = cc; m = cz; }
+  }
+  if (c.a < 0.02) discard;
+  bool cockpit = dist < 8.0;
+  if (!cockpit && zb <= surf * 1.02) discard;   // (the ground, the sea or the cloud itself: the march saw them)
+  float k;
+  if (cockpit) k = (1.0 - smoothstep(80.0, 520.0, m.a)) * min(1.0, c.a * 1.1) * 0.6 * step(m.b, 8.0 + 200.0);
+  else {
+    k = c.a * (1.0 - exp2(-max(dist - m.b, 0.0) / max(m.a - m.b, 8.0)));
+    if (dist < uView.w) k = min(k, 0.7);
+  }
+  if (k <= 0.004) discard;
+  oColor = vec4(c.rgb / max(c.a, 0.02) * k, k);
 }`;

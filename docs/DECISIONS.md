@@ -368,3 +368,11 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **Render scales 4× (1280×720) and 6× (1920×1080) in the game's settings** (owner, 2026-12-22, for higher fidelity): fixed choices beside 1×, 1.5×, 2× and 3×; AUTO still moves only up to 3×. `?rscale=N` (1 to 8) overrides the scale for one page, for screenshots, without being kept.
 - **The target picture: 1X (320×180) at the HIGH graphics preset** (owner, 2026-12-22, after testing the higher render scales). The game is designed, judged and budgeted at 1X on HIGH: looks are tuned to read at 1X, and the 60 fps budget is set there. 1.5X and 2X stay in the game as options. (Whether 3X, 4X and 6X stay is the owner's call.)
 - **Render scales past 2X disabled** (owner, 2026-12-22): 3X, 4X and 6X stay in the code (`RENDER_SCALES_ALL`) but the settings offer only 1X, 1.5X and 2X (`SCALE_MAX_ENABLED` = 2). A saved higher scale loads as 2X, AUTO stays at 2X or under, and `?rscale=N` still reaches any scale for screenshots.
+
+## 2026-12-23: the clouds' heights, winds and murk
+
+- Every world's weather stands on its own ground (`src/flight/wx-ground.js`), not on a climate map that Earth does not have. Cumulus base 0.6 to 1.5 km over it; stratus has a flat top over the sea level.
+- Clouds drift at real winds (18 m/s at the surface level), by the mission clock, not the world's spin.
+- Near the eye a cloud is as thick as a real one (130 m visibility, cumulonimbus 80 m); far looks and shadows are unchanged. What is drawn after the clouds fades into them; your own craft keeps 30%.
+- Per-world fog knob: `body.weather.fogPool` (the W3 plan's). *Source: the weather review and research (Claude agents); defaults chosen by Claude, for the owner to judge.* Details: `docs/clouds/fullness/README.md`.
+

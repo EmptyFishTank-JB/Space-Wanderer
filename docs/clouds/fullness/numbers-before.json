@@ -1,0 +1,214 @@
+{
+ "earth-site": {
+  "lat": -42.125,
+  "lon": 146.25,
+  "mt": 958022640,
+  "groundM": 612.8047862166287,
+  "hum": 0.52,
+  "ins": 0.53,
+  "cu": 0.53
+ },
+ "tamsin-tower-site": {
+  "lat": -1.1749999999999972,
+  "lon": 41.25,
+  "mt": 958022640,
+  "groundM": 726.3206401225827,
+  "hum": 0.52,
+  "ins": 0.71,
+  "cu": 0.71
+ },
+ "tamsin-fog-site": {
+  "score": 1114.107584953308,
+  "lat": 47.215,
+  "lon": -123.80290996176932,
+  "groundM": 404.42688578805735,
+  "rangeM": 1137.3403353894228,
+  "hum": 0.7136919498443604,
+  "ins": 0.30104711651802063,
+  "mt": 958058640
+ },
+ "earth-fog-site": {
+  "score": 1113.5723769664764,
+  "lat": 51.307,
+  "lon": -95.13478194668104,
+  "groundM": 1885.990888570097,
+  "rangeM": 905.4118410560413,
+  "hum": 0.7119079232215881,
+  "ins": 0.32493698596954346,
+  "mt": 958058640
+ },
+ "earth-cell": {
+  "lat": -42.120966660078295,
+  "lon": 146.21920433464857,
+  "mt": 958022640,
+  "widthM": 747,
+  "coverShare": 0.041,
+  "baseAsl": 2614,
+  "topAsl": 4220,
+  "baseAglM": 2001,
+  "depthM": 1606
+ },
+ "shot-earth-cab-horizon-before.jpg": {
+  "mean": 70.4,
+  "spread": 39.6
+ },
+ "shot-earth-cab-up-before.jpg": {
+  "mean": 84.8,
+  "spread": 52.6
+ },
+ "earth-inside": {
+  "alt": 3256,
+  "opacity": 0.36
+ },
+ "shot-earth-ship-300m-before.jpg": {
+  "mean": 99.4,
+  "spread": 30.9
+ },
+ "shot-earth-ship-base-before.jpg": {
+  "mean": 128.8,
+  "spread": 34.1
+ },
+ "shot-earth-ship-inside-before.jpg": {
+  "mean": 122.7,
+  "spread": 28.5
+ },
+ "shot-earth-ship-top-before.jpg": {
+  "mean": 168,
+  "spread": 55
+ },
+ "shot-earth-fly-400m-before.jpg": {
+  "mean": 137.8,
+  "spread": 16
+ },
+ "shot-earth-fly-000m-before.jpg": {
+  "mean": 137.6,
+  "spread": 16.5
+ },
+ "shot-earth-fog-valley-before.jpg": {
+  "mean": 22.6,
+  "spread": 26.8
+ },
+ "shot-earth-fog-floor-before.jpg": {
+  "mean": 25.6,
+  "spread": 30.3
+ },
+ "shot-earth-fog-above-before.jpg": {
+  "mean": 19,
+  "spread": 20
+ },
+ "shot-tamsin-cab-horizon-before.jpg": {
+  "mean": 67.2,
+  "spread": 48.4
+ },
+ "shot-tamsin-cab-up-before.jpg": {
+  "mean": 82.6,
+  "spread": 57.4
+ },
+ "tamsin-tower": {
+  "lat": -1.2049316233355596,
+  "lon": 41.261029523673415,
+  "mt": 958022640,
+  "widthM": 2561,
+  "coverShare": 0.051,
+  "baseAsl": 2852,
+  "topAsl": 4589,
+  "baseAglM": 2126,
+  "depthM": 1737
+ },
+ "shot-tamsin-tower-chase-before.jpg": {
+  "mean": 191.9,
+  "spread": 62.4
+ },
+ "shot-tamsin-tower-ground-before.jpg": {
+  "mean": 147.4,
+  "spread": 46.6
+ },
+ "shot-tamsin-fog-valley-before.jpg": {
+  "mean": 49.6,
+  "spread": 22.7
+ },
+ "shot-tamsin-fog-floor-before.jpg": {
+  "mean": 38,
+  "spread": 30.2
+ },
+ "shot-tamsin-fog-above-before.jpg": {
+  "mean": 50.7,
+  "spread": 19.6
+ },
+ "earth-tower-site": {
+  "lat": 4.075000000000003,
+  "lon": 47.25,
+  "mt": 958022640,
+  "groundM": 23.526364029869697,
+  "hum": 0.61,
+  "ins": 0.71,
+  "cu": 0.71
+ },
+ "earth-tower": {
+  "lat": 4.060153651000383,
+  "lon": 47.19205873463318,
+  "mt": 958022640,
+  "widthM": 4098,
+  "coverShare": 0.484,
+  "baseAsl": -408,
+  "topAsl": 3761,
+  "baseAglM": -432,
+  "depthM": 4169
+ },
+ "shot-earth-tower-chase-before.jpg": {
+  "mean": 159.1,
+  "spread": 62.9
+ },
+ "shot-earth-tower-ground-before.jpg": {
+  "mean": 106.3,
+  "spread": 44.9
+ },
+ "tamsin-site": {
+  "lat": -48.425,
+  "lon": 23.25,
+  "mt": 958022640,
+  "groundM": 723.1103483810157,
+  "hum": 0.53,
+  "ins": 0.63,
+  "cu": 0.63
+ },
+ "tamsin-cell": {
+  "lat": -48.42540771219645,
+  "lon": 23.25487063958076,
+  "mt": 958022640,
+  "widthM": 1429,
+  "coverShare": 0.034,
+  "baseAsl": 1805,
+  "topAsl": 2977,
+  "baseAglM": 1082,
+  "depthM": 1172
+ },
+ "tamsin-inside": {
+  "alt": 2274,
+  "opacity": 0.94
+ },
+ "shot-tamsin-ship-300m-before.jpg": {
+  "mean": 96.3,
+  "spread": 52.6
+ },
+ "shot-tamsin-ship-base-before.jpg": {
+  "mean": 124.4,
+  "spread": 52.2
+ },
+ "shot-tamsin-ship-inside-before.jpg": {
+  "mean": 155.9,
+  "spread": 4
+ },
+ "shot-tamsin-ship-top-before.jpg": {
+  "mean": 191.3,
+  "spread": 56.3
+ },
+ "shot-tamsin-fly-400m-before.jpg": {
+  "mean": 163.3,
+  "spread": 4
+ },
+ "shot-tamsin-fly-000m-before.jpg": {
+  "mean": 150.7,
+  "spread": 4.1
+ }
+}

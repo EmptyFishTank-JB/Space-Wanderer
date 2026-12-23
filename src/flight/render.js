@@ -26,6 +26,7 @@ import { charonMesh } from './charon.js';
 import { bastionMesh } from './bastion.js';
 import { faunaMesh, faunaFade, faunaGlowFade, SPECIES } from './fauna.js';
 import { boltStart, boltGrow, boltPhase, thunderOf, hiddenThunder } from './lightning.js';
+import { cloudOffOf } from './weather.js';
 import { oceanStationMesh } from './oceanmesh.js';
 import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
 import { isSpeedMesh, speedMeshOf } from './speedermesh.js';
@@ -505,6 +506,7 @@ export class SpaceRenderer {
     }
     if (o.props) this.propsOnCard(o); // (a course from a file's trackside pieces: the card's alone, GPU-first; the processor draws none)
     this.cityOnCard(o, near); // (a settled world's city, near it: the card's alone, GPU-first; the processor draws none)
+    this.cloudFadeOnCard(o); // (what was drawn after the clouds fades into them)
     this.lightsOnCard(o); // (the settled worlds' night lights and the haze over their cities, from orbit to the ground: the card's alone)
     this.shadows(o);
     this.plumes(o);
@@ -691,6 +693,7 @@ export class SpaceRenderer {
   sceneOnCard() { return false; }
   propsOnCard() { return false; }
   cityOnCard() { return false; }
+  cloudFadeOnCard() {}
   lightsOnCard() { return false; }
   exotic(o) {
     const st = o.scene.star, cls = st && st.b && st.b.cls;
@@ -1278,7 +1281,7 @@ export class SpaceRenderer {
     const [e1, e2, ax] = b.basis;
     const T0 = rotate(e1, ax, b.spin), T1 = rotate(e2, ax, b.spin), T2 = ax;
     const tex = star ? null : bodyTexture(b.b, scene.texSeed);
-    const cloudOff = ((b.spin * 0.35) / TAU) * TEX_W, CC = (tex && tex.cloudC) || CLOUD_C; // (the clouds' color: white, or a haze's own)
+    const cloudOff = cloudOffOf(b, scene.mt ?? o.t ?? 0), CC = (tex && tex.cloudC) || CLOUD_C; // (the clouds' color: white, or a haze's own)
     const rimC = atmo ? rimColor(b) : null;
     const pal = star ? null : typePalette(b.b), limbW = pal && pal.limb;
     // a giant: its clouds' field (giantflow.js) and the frame's settings for it, and its storms' lightning
@@ -1869,7 +1872,7 @@ export class SpaceRenderer {
       const sf = {
         body, eyeB, fB, rB, uB, Lb, mt: this.o.scene.mt ?? o.t ?? 0, tex, atmo, hazeC, hor, air, vel, ax,
         skyC: skyColor(body), skyA: atmo ? (L0 && L0.skyK != null ? L0.skyK : atmo) : 0, airD: atmo ? airDepth(body) : 100,
-        lamps, limb: pal.limb, rimC: atmo ? rimColor(body) : null, cloudOff: ((body.spin * 0.35) / TAU) * TEX_W, CC: tex.cloudC || CLOUD_C, seed: body.seed % 977, seaK: seaKOf(body),
+        lamps, limb: pal.limb, rimC: atmo ? rimColor(body) : null, cloudOff: cloudOffOf(body, this.o.scene.mt ?? o.t ?? 0), CC: tex.cloudC || CLOUD_C, seed: body.seed % 977, seaK: seaKOf(body),
         seaD: !uni && grids.length > 0 ? seaDistance(body, grids, eyeB, near.alt) : 0, // (how far the nearest sea is (km): the card's wind sea is worked out less often for far water, gpu-sea-draw.js)
       };
       // (a world with clouds and air and no sea: the card's cloud volume alone, gpu-cloud3d.js; nothing to draw here)

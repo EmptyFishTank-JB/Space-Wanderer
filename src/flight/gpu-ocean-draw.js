@@ -17,6 +17,8 @@ import { OCEAN_VS, OCEAN_FS } from './gpu-ocean-glsl.js';
 import { packOcean, packOceanAux, packDepth, packDetail, packTables, stormOf, OCEAN_FLOATS, COST_OCEAN, TAB, DETAIL_N, OFLAG } from './gpu-ocean.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { terrainFor, reliefKmOf } from './terrain.js';
+import { WXG, coarseGround, NearGround } from './wx-ground.js';
+import { WXG_TEX } from './gpu-cloud-wx-glsl.js';
 import { fineMap } from './gpu-fine-map.js';
 import { glError } from '../render/gpu/gl-check.js';
 
@@ -57,7 +59,8 @@ export class GpuOcean {
     gl.bufferData(gl.UNIFORM_BUFFER, OCEAN_FLOATS * 4, gl.DYNAMIC_DRAW);
     this.block = new Float32Array(OCEAN_FLOATS);
     // (made once: the light's tables, the clouds' billows, the storm's grid, left empty till a world has one)
-    this.tab = this.table(SAMPLERS.uTab, gl.RGBA32F, TAB.W, TAB.H);
+    this.tab = this.table(SAMPLERS.uTab, gl.RGBA32F, TAB.W, TAB.H + WXG_TEX.rows); // (the weather's ground under its own rows)
+    this.near = new NearGround(); this.wxBody = null; this.wxSerial = 0;
     this.up(SAMPLERS.uTab, this.tab, TAB.W, TAB.H, gl.RGBA, gl.FLOAT, packTables());
     this.detail = this.table(SAMPLERS.uDetail, gl.R32F, DETAIL_N, DETAIL_N);
     this.up(SAMPLERS.uDetail, this.detail, DETAIL_N, DETAIL_N, gl.RED, gl.FLOAT, packDetail());
@@ -119,6 +122,19 @@ export class GpuOcean {
     const hi = tex.hi ? fineMap(this.dev, tex.hi, SAMPLERS.uHi) : this.blankHi();
     // (this world's on its units, with the shared tables)
     for (const [unit, t] of [[SAMPLERS.uFace, s.face], [SAMPLERS.uAux, s.aux], [SAMPLERS.uDepth, s.depth], [SAMPLERS.uDetail, this.detail], [SAMPLERS.uTab, this.tab], [SAMPLERS.uStorm, this.storm], [SAMPLERS.uHi, hi]]) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); }
+  }
+  /**
+   * The ground under the weather for a world (wx-ground.js), into the tables' texture where it has changed (call after slot(): the texture is on its unit), for an eye at lat, lon (rad, the map's frame), altM
+   * over the sea. Returns the near tile's slot [i0, j0, cells round the world, 0] (all 0 where there is none).
+   */
+  weatherGround(body, lat, lon, altM) {
+    const gl = this.gl, put = (x, w, h, data) => { gl.activeTexture(gl.TEXTURE0 + SAMPLERS.uTab); gl.bindTexture(gl.TEXTURE_2D, this.tab); gl.texSubImage2D(gl.TEXTURE_2D, 0, x, WXG_TEX.y, w, h, gl.RGBA, gl.FLOAT, data); };
+    const C = coarseGround(body);
+    if (this.wxBody !== C) { this.wxBody = C; this.wxSerial = 0; put(0, WXG.GW, WXG.GH, C); }
+    const T = this.near.update(body, lat, lon, altM);
+    if (!T || T.body !== body) return [0, 0, 0, 0];
+    if (this.wxSerial !== T.serial) { this.wxSerial = T.serial; put(WXG_TEX.nearX, WXG.N, WXG.N, T.data); }
+    return [((T.i0 % T.nLon) + T.nLon) % T.nLon, T.j0, T.nLon, 0];
   }
   /**
    * A water world (gpu-ocean.js planOcean's run) drawn into the raster R: true once it's in; false, with R untouched, where

@@ -9,8 +9,11 @@
 // HUMIDITY from the climate bands (the equator's wet belt, the storm tracks, the subtropical dry belts), sea against land, the world's own cloud map, the ground's biome (a dry ground's color) and the
 // terrain: the windward side of a range is wetter and lifted, the lee side dry (a rain shadow), a lenticular altocumulus stands downwind of a ridge, a cap cloud on a peak. INSTABILITY from the day's
 // heating (the sun's height at the column), the sea (cool, stable), the wet tropics and the lift. The LIFTING CONDENSATION LEVEL (the base of cumulus and stratocumulus) is lower in humid air and higher
-// over dry or heated ground; it is above the local terrain.
-// Heights: low genera are over the local terrain (AGL), mid and high genera sit at heights over the mean sea level (ice does not follow the ground), scaled by the tropopause (higher in the tropics).
+// over dry or heated ground and over plateaus; it is above the local ground (src/flight/wx-ground.js: the real ground, smoothed to several km, on every world, map or not).
+// Heights: cumulus, stratocumulus, cumulonimbus and nimbostratus are over the local ground (AGL); stratus and marine layers have a FLAT TOP over sea level (hills poke through, valleys fill); mid and high
+// genera sit at heights over the mean sea level (ice does not follow the ground), scaled by the tropopause (higher in the tropics).
+// Big cumulus (congestus) stand on a coarser grid of cells where the air is unstable and humid, in clusters. Valley and canyon fog (fogPool) is its own analytic layer, not a genus: a flat top a fixed
+// depth over the ground's local floor, on clear nights and at dawn. The winds carry everything at real speeds (WX.wind), in float64 from the mission's clock.
 
 const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
 export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -25,15 +28,24 @@ export const WX = {
   // the front sequence over the system intensity s: [rise from, rise to, fall from, fall to, strength kept at the fall's end]
   ci: [0.2, 0.46, 0.62, 0.92, 0.5], cs: [0.3, 0.46, 0.62, 0.8, 0], as: [0.52, 0.7, 0.9, 1.0, 0.6], ns: [0.76, 0.93, 2, 3, 1],
   // genera: base (m; low ones over the terrain, the rest over sea level), thickness, tau
-  st: { base: 80, baseVar: 380, th: 260, thVar: 420, tau: 5.5 }, sc: { base: 500, th: 420, thVar: 520, tau: 6.5 },
+  // stratus: its FLAT TOP over the sea level (m: topDry down to topWet with humidity, fogTop for a fog), over high ground that much over the coarse (hundreds of km) ground level; clear: inland (no fog) the deck's base stays that far over the ground; th, thVar: thickness
+  st: { topDry: 900, topWet: 500, fogTop: 250, clear: 250, th: 260, thVar: 420, tau: 5.5 }, sc: { base: 500, th: 420, thVar: 520, tau: 6.5 },
   cu: { tau: 9 }, cb: { tau: 40, cell: 4.2, p: 0.42, anvil: 1700, tauAnvil: 3.2 },
   ac: { base: 3700, th: 480, tau: 2.6 }, as_: { base: 3300, th: 1500, tau: 3.4 }, ns_: { th: 4200, tau: 16 },
   ci_: { base: 8600, th: 1300, tau: 0.7 }, cc: { base: 6900, th: 420, tau: 1.3 }, cs_: { base: 7500, th: 1100, tau: 0.8 },
   // the winds: the level's drift (a multiple of the map's own drift) and its turn from the surface wind (rad)
   drift: { low: 1, mid: 1.5, high: 2.2 }, turn: { low: 0, mid: 0.25, high: 0.55 },
   tropo: { equator: 12500, pole: 8500 },
-  // lifting condensation level (m over the ground): dry 2800 + 250, wet 250; heating lifts it
-  lcl: { wet: 250, dryAdd: 2600, heat: 700, min: 120, max: 3800 },
+  // lifting condensation level (m over the ground): wet 250, dryAdd more in dry air; heating lifts it. The cumulus base is it, over a floor (m: fair-weather cumulus stands 0.6 to 1.5 km up; coast: the floor
+  // on a truly humid coast), and higher over a plateau (plateau: m more a meter of ground over plateauFrom, at most plateauMax)
+  lcl: { wet: 250, dryAdd: 2200, heat: 400, min: 120, max: 3800, floor: 600, coast: 350, plateau: 0.18, plateauFrom: 800, plateauMax: 500 },
+  // congestus: the big cumulus's cells (km), the share of cells holding one at most (p), its depth (m: base + more by its cell), its optical depth; the clusters' size (km)
+  cg: { cell: 7.5, p: 0.5, base: 1500, more: 2200, tau: 22, clusterKm: 34 },
+  // the winds that carry the clouds: the map's drift at the surface level (m/s along the equator; the mid and high levels drift faster by WX.drift), how fast the weather's systems grow and fade
+  // (noise cells a turn of the world) and the period (cells) their clock wraps at (every multiple of it in the shader is a whole number of the noise table's repeats)
+  wind: { low: 18, evolve: 2.7, evolveWrap: 25600 },
+  // near the eye only (m): the extinction inside a cloud (visibility 3.9 / it: cumulus 130 m, a cumulonimbus 80 m), full under from, gone past to; the wisps' reach
+  near: { vis: 130, visCb: 80, from: 150, to: 900, wisp: 500 },
   // the sun's halo: 22 degrees, its width (rad)
   halo: { ang: 0.3840, width: 0.022 },
 };
@@ -53,9 +65,52 @@ export function windOf(sl, level = 'low') {
   return { u: u * c - v * s, v: u * s + v * c };
 }
 
+const fr = (x) => x - Math.floor(x);
+/**
+ * How far the clouds have drifted at mission time mt (s): in turns of the world's map, unwrapped (float64), at WX.wind.low m/s along the equator (a world turning backward drifts the other way).
+ * A real wind, not a share of the world's spin: so no jump where the spin wraps once a day.
+ */
+export const cloudTurns = (body, mt) => (mt * WX.wind.low * (body && body.period < 0 ? -1 : 1)) / (2 * Math.PI * ((body && body.R) || 6371) * 1000);
+/** The map's drift in texels, wrapped to [0, 384): what the cloud fields read (sea-draw.js cloudAt, the shaders' OFF). */
+export const cloudOffOf = (body, mt) => fr(cloudTurns(body, mt)) * 384;
+/** The weather's own clock (noise cells): the systems grow and fade at WX.wind.evolve cells a turn of the world, wrapped at a whole number of the noise's repeats. */
+export const weatherClock = (body, mt) => { const v = (mt / Math.abs((body && body.period) || 86400)) * WX.wind.evolve, m = WX.wind.evolveWrap; return ((v % m) + m) % m; };
+
 /** The lifting condensation level over the ground (m): hum 0..1 humidity, heat 0..1 the day's heating, lift -1..1 the terrain's lift (windward positive: it lowers the level). */
 export function lclOf(hum, heat = 0, lift = 0) {
   return clamp(WX.lcl.wet + WX.lcl.dryAdd * (1 - hum) ** 1.3 + WX.lcl.heat * heat * (1 - hum * 0.5) - 420 * Math.max(0, lift), WX.lcl.min, WX.lcl.max);
+}
+
+/**
+ * The base of cumulus and stratocumulus over the ground (m): the lifting level, never under the fair-weather floor (lower only on a truly humid coast: hum high and the sea about, seaW 0..1), and higher
+ * over a plateau (zt: the ground's height over the sea).
+ */
+export function cuBaseOf(hum, heat = 0, lift = 0, zt = 0, seaW = 0) {
+  const L = WX.lcl, coast = smooth(0.75, 0.9, hum) * smooth(0.08, 0.3, seaW), floor = mix(L.floor, L.coast, coast);
+  return Math.min(L.max, Math.max(floor, lclOf(hum, heat, lift) + Math.min(L.plateauMax, L.plateau * Math.max(0, zt - L.plateauFrom))));
+}
+/** The stratus deck's flat top over the sea level (m): by humidity, over high ground that much over the coarse ground level zc; fogF 0..1 a fog's share (low). */
+export const stratusTopOf = (hum, zc = 0, fogF = 0) => Math.max(0, zc) + mix(mix(WX.st.topDry, WX.st.topWet, clamp(hum)), WX.st.fogTop, fogF);
+/** The share of the congestus grid's cells that hold a big cumulus: unstable, humid air, more in a cluster (cluster 0..1, a slow noise). */
+export const congestusShare = (ins, hum, cluster = 0.5) => WX.cg.p * smooth(0.38, 0.62, ins) * smooth(0.35, 0.65, hum) * smooth(0.3, 0.75, cluster) * 2;
+
+/**
+ * THE POOLED FOG (a world's knob: body.weather.fogPool, or body.b.weather.fogPool; false: none): a flat-topped layer depth m over the local floor of the ground (the lowest ground about, smoothed), its top
+ * soft over fall m, of extinction density (1/m: visibility 3.9 / density), in the share cover (0..1) of what the weather would give (clear calm nights and dawns, humid air); color [r, g, b] 0..255, null
+ * the clouds' own. Default: a world with seas and a thick air has it. Returns { depth, fall, density, cover, color } or null.
+ */
+export function fogPoolOf(body) {
+  const b = (body && (body.b || body)) || {}, own = (body && body.weather && body.weather.fogPool) ?? (b.weather && b.weather.fogPool);
+  if (own === false) return null;
+  const def = body && body.seas && b.atmosphere === 'thick' && b.type === 'earth_like' ? { depth: 160, fall: 60, density: 0.012, cover: 1, color: null } : null;
+  return own ? { depth: 160, fall: 60, density: 0.012, cover: 1, color: null, ...own } : def;
+}
+/** The fog's share of the sky it takes (0..1): humid air, a low sun or night, little system overhead (a clear calm night), stable air. */
+export const fogCover = (hum, sunSin, sys, ins) => smooth(0.45, 0.72, hum) * (1 - smooth(0.14, 0.42, sunSin)) * (1 - smooth(0.6, 0.8, sys)) * (1 - smooth(0.35, 0.65, ins));
+/** The mean share of full fog density along a straight run from height h0 to h1 (m) through a layer whose top is zF, soft over fall (the card's wxPoolRun). */
+export function poolRun(h0, h1, zF, fall) {
+  const u0 = (zF - h0) / fall + 0.5, u1 = (zF - h1) / fall + 0.5, G = (u) => (u <= 0 ? 0 : u < 1 ? (u * u) / 2 : u - 0.5);
+  return Math.abs(u1 - u0) < 1e-3 ? clamp(u0) : (G(u1) - G(u0)) / (u1 - u0);
 }
 
 const seq = (r, s) => { const up = smooth(r[0], r[1], s); return r[3] > 1 ? up : up * (1 - (1 - r[4]) * smooth(r[2], r[3], s)); };

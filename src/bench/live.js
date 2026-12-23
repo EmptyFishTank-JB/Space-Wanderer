@@ -17,6 +17,7 @@ import { getSystem } from '../space/system.js';
 import { mavisAt } from '../space/authored.js';
 import { cityOf, siteHour } from '../city/site.js';
 import { cloudsOf, cloudAt, texUV } from '../flight/sea-draw.js';
+import { cloudOffOf } from '../flight/weather.js';
 import { bodyTexture } from '../render/celestial.js';
 import { MENU_SCENES, stageOf, driftCam } from '../flight/menustages.js';
 import { CLASSES } from '../flight/traffic.js';
@@ -72,7 +73,7 @@ function solOf(data) {
 /** A fixed spot on a world's land under cloud and a high sun, searched in a fixed order (the same spot every run); falls back to the spec's lat/lon. */
 function groundSpot(scene, body, spec) {
   const Lb = toBody(body, v3.norm(v3.mul(body.c, -1)));
-  const K = cloudsOf(body, bodyTexture(body.b, body.texSeed)), off = ((body.spin * 0.35) / (Math.PI * 2)) * 384, UV0 = [0, 0], [E1, E2, AX] = body.basis;
+  const K = cloudsOf(body, bodyTexture(body.b, body.texSeed)), off = cloudOffOf(body, scene.mt || 0), UV0 = [0, 0], [E1, E2, AX] = body.basis;
   const cover = (n) => { const tx = v3.dot(n, E1), ty = v3.dot(n, E2), tz = v3.dot(n, AX); texUV(tx, ty, tz, UV0); return cloudAt(K, off, UV0[0], UV0[1], tx, ty, tz, 3000, 5); };
   for (const lat of [0.35, 0.2, 0.5, 0.05, -0.15, 0.7, -0.35]) for (let k = 0; k < 360; k++) {
     const lon = (k / 360) * 2 * Math.PI, n = atLatLon(body, lat, lon);

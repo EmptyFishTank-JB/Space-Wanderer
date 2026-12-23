@@ -93,8 +93,9 @@ test('?cloudshadow=0 gives the old coarse field back; the default is the card\'s
 });
 
 test('inside a cloud the cockpit is veiled: after the models, near pixels only, toward the cloud behind them, once a frame', () => {
-  assert.ok(/zb < 0\.12\) discard/.test(SEA_FS_VEIL), 'only the pixels within 8 m');
-  assert.ok(/smoothstep\(80\.0, 520\.0, 1\.0 \/ iz\)/.test(SEA_FS_VEIL), 'by the half-opaque distance');
+  // (the pass now also fades everything drawn after the clouds; the cockpit's own rule is still its pixels within 8 m, by the half-opaque distance, now in the march's alpha)
+  assert.ok(/bool cockpit = dist < 8\.0/.test(SEA_FS_VEIL), 'the cockpit: the pixels within 8 m');
+  assert.ok(/smoothstep\(80\.0, 520\.0, m\.a\)/.test(SEA_FS_VEIL), 'by the half-opaque distance');
   const draw = read('src/flight/gpu-sea-draw.js'), rp = read('src/flight/render-post.js');
   assert.ok(/this\.hfFresh = true/.test(draw) && /this\.hfFresh = false/.test(draw), 'only where the march drew this frame');
   assert.ok(/S\.cockpitVeil\(R\)/.test(rp) && rp.indexOf('S.cockpitVeil(R)') > rp.indexOf('this.cockpitDone = true'), 'after the models\' pass drew the cockpit');

@@ -1,0 +1,214 @@
+{
+ "earth-site": {
+  "lat": -42.125,
+  "lon": 146.25,
+  "mt": 958022640,
+  "groundM": 612.8047862166287,
+  "hum": 0.52,
+  "ins": 0.53,
+  "cu": 0.53
+ },
+ "earth-cell": {
+  "lat": -42.11514425149571,
+  "lon": 146.26892442653616,
+  "mt": 958022640,
+  "widthM": 3182,
+  "coverShare": 0.183,
+  "baseAsl": 1389,
+  "topAsl": 3249,
+  "baseAglM": 776,
+  "depthM": 1860
+ },
+ "shot-earth-cab-horizon-after.jpg": {
+  "mean": 107.1,
+  "spread": 66.1
+ },
+ "shot-earth-cab-up-after.jpg": {
+  "mean": 126.8,
+  "spread": 85.6
+ },
+ "earth-inside": {
+  "alt": 2133,
+  "opacity": 0.94
+ },
+ "shot-earth-ship-300m-after.jpg": {
+  "mean": 197.1,
+  "spread": 50
+ },
+ "shot-earth-ship-base-after.jpg": {
+  "mean": 126.9,
+  "spread": 73.8
+ },
+ "shot-earth-ship-inside-after.jpg": {
+  "mean": 205.5,
+  "spread": 16.5
+ },
+ "shot-earth-ship-top-after.jpg": {
+  "mean": 190.1,
+  "spread": 64.4
+ },
+ "shot-earth-fly-400m-after.jpg": {
+  "mean": 151.3,
+  "spread": 5.8
+ },
+ "shot-earth-fly-000m-after.jpg": {
+  "mean": 192.4,
+  "spread": 5.1
+ },
+ "earth-tower-site": {
+  "lat": 9.324999999999996,
+  "lon": 9.75,
+  "mt": 958044240,
+  "groundM": 4,
+  "hum": 0.62,
+  "ins": 0.65,
+  "cu": 0.64
+ },
+ "earth-tower": {
+  "lat": 9.354441266376005,
+  "lon": 9.672292159397216,
+  "mt": 958044240,
+  "widthM": 3458,
+  "coverShare": 0.264,
+  "baseAsl": -16,
+  "topAsl": 3851,
+  "baseAglM": -20,
+  "depthM": 3867
+ },
+ "shot-earth-tower-chase-after.jpg": {
+  "mean": 152,
+  "spread": 59.8
+ },
+ "shot-earth-tower-ground-after.jpg": {
+  "mean": 198.7,
+  "spread": 41
+ },
+ "tamsin-site": {
+  "lat": -47.375,
+  "lon": 120.75,
+  "mt": 958022640,
+  "groundM": 271.4178823307761,
+  "hum": 0.58,
+  "ins": 0.63,
+  "cu": 0.63
+ },
+ "tamsin-cell": {
+  "lat": -47.37952532729452,
+  "lon": 120.70406049284315,
+  "mt": 958022640,
+  "widthM": 1461,
+  "coverShare": 0.04,
+  "baseAsl": 1335,
+  "topAsl": 3013,
+  "baseAglM": 1064,
+  "depthM": 1678
+ },
+ "shot-tamsin-cab-horizon-after.jpg": {
+  "mean": 68.3,
+  "spread": 39.5
+ },
+ "shot-tamsin-cab-up-after.jpg": {
+  "mean": 78.3,
+  "spread": 55.8
+ },
+ "tamsin-inside": {
+  "alt": 2006,
+  "opacity": 0.94
+ },
+ "shot-tamsin-ship-300m-after.jpg": {
+  "mean": 96.6,
+  "spread": 32
+ },
+ "shot-tamsin-ship-base-after.jpg": {
+  "mean": 119.8,
+  "spread": 39
+ },
+ "shot-tamsin-ship-inside-after.jpg": {
+  "mean": 207.2,
+  "spread": 18.8
+ },
+ "shot-tamsin-ship-top-after.jpg": {
+  "mean": 147.9,
+  "spread": 54
+ },
+ "shot-tamsin-fly-400m-after.jpg": {
+  "mean": 180.1,
+  "spread": 4.6
+ },
+ "shot-tamsin-fly-000m-after.jpg": {
+  "mean": 225.9,
+  "spread": 11.8
+ },
+ "tamsin-tower-site": {
+  "lat": -1.1749999999999972,
+  "lon": 41.25,
+  "mt": 958022640,
+  "groundM": 726.3206401225827,
+  "hum": 0.52,
+  "ins": 0.71,
+  "cu": 0.71
+ },
+ "tamsin-tower": {
+  "lat": -1.178756724244065,
+  "lon": 41.19989533082821,
+  "mt": 958022640,
+  "widthM": 1665,
+  "coverShare": 0.115,
+  "baseAsl": 1483,
+  "topAsl": 4153,
+  "baseAglM": 757,
+  "depthM": 2670
+ },
+ "shot-tamsin-tower-chase-after.jpg": {
+  "mean": 145.9,
+  "spread": 52.4
+ },
+ "shot-tamsin-tower-ground-after.jpg": {
+  "mean": 147.4,
+  "spread": 44.3
+ },
+ "tamsin-fog-site": {
+  "score": 1114.107584953308,
+  "lat": 47.215,
+  "lon": -123.80290996176932,
+  "groundM": 404.42688578805735,
+  "rangeM": 1137.3403353894228,
+  "hum": 0.7136919498443604,
+  "ins": 0.30104711651802063,
+  "mt": 958058640
+ },
+ "shot-tamsin-fog-valley-after.jpg": {
+  "mean": 72.4,
+  "spread": 29.2
+ },
+ "shot-tamsin-fog-floor-after.jpg": {
+  "mean": 109.8,
+  "spread": 13.5
+ },
+ "shot-tamsin-fog-above-after.jpg": {
+  "mean": 57.3,
+  "spread": 2.7
+ },
+ "earth-fog-site": {
+  "score": 1113.5723769664764,
+  "lat": 51.307,
+  "lon": -95.13478194668104,
+  "groundM": 1885.990888570097,
+  "rangeM": 905.4118410560413,
+  "hum": 0.7119079232215881,
+  "ins": 0.32493698596954346,
+  "mt": 958058640
+ },
+ "shot-earth-fog-valley-after.jpg": {
+  "mean": 32,
+  "spread": 31
+ },
+ "shot-earth-fog-floor-after.jpg": {
+  "mean": 136.1,
+  "spread": 9.1
+ },
+ "shot-earth-fog-above-after.jpg": {
+  "mean": 39.8,
+  "spread": 26.5
+ }
+}
