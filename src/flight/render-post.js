@@ -5,7 +5,7 @@
 // rover's rear view, say) it draws exactly as SpaceRenderer does. With RENDERER on GPU (o.post.gpu), the worlds the
 // graphics card can draw are drawn there (gpu-worlds.js), the same pixels, the rest here as ever. Kept apart from
 // render.js, which stays the drawing.
-import { SpaceRenderer, atmoOf, inClouds, coronaOf, airDepth } from './render.js';
+import { SpaceRenderer, skyPoints, atmoOf, inClouds, coronaOf, airDepth } from './render.js';
 import { Raster, pack } from '../walk/raster.js';
 import { makeCanvas } from '../render/celestial.js';
 import { solid, groundUnder } from './world3d.js';
@@ -43,6 +43,7 @@ import { faunaMesh } from './fauna.js';
 /** The mesh makers the card's scene reads (render.js model() chooses among the same). */
 const MESHES = { faunaMesh, shipModel, stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, bastionMesh, satelliteMesh, charonMesh, AERO_KINDS, settlerMesh, canisterMesh, markerMesh, shipTypeMesh };
 import { planOcean, canDrawOcean } from './gpu-ocean.js';
+import { gpuSky, staticSky, skyPoint } from './gpu-sky.js';
 import { gpuOcean } from './gpu-ocean-draw.js';
 import { canDrawSea } from './gpu-sea.js';
 import { hasCloud, climateOf } from './gpu-cloud3d.js';
@@ -141,7 +142,7 @@ export class GraphicsRenderer extends SpaceRenderer {
       lost = true;
     } finally {
       F.deferred = false; this.G = null; this.F = null; this.BL = null; this.inLayer = false; F.where = 'cpu'; this.snapOn = false;
-      this.stats.gpuFrame = { ...F.counts, tail: !!this.tailOnCard, lost, syncs: this.syncs, leftovers: this.leftovers, layerMs: +this.layerMs.toFixed(3), overlays: this.ovStats || null, fx: this.fxLast || null };
+      this.stats.gpuFrame = { ...F.counts, pictures: F.pictures || 0, sentPictures: F.pictureNames ? [...F.pictureNames] : [], tail: !!this.tailOnCard, lost, syncs: this.syncs, leftovers: this.leftovers, layerMs: +this.layerMs.toFixed(3), overlays: this.ovStats || null, fx: this.fxLast || null };
     }
     // (the card lost under the frame: the same frame drawn again on the processor, as it would have been)
     if (lost) { this.dropLayers(); this.cockpitDone = false; this.herdPend = null; this.herdSink = null; this.PT = null; this.cabinDrawn = false; super.render(ctx, { ...o, post: { ...o.post, gpu: false, frame: false } }, scale); }
@@ -872,6 +873,33 @@ export class GraphicsRenderer extends SpaceRenderer {
     }
     return false;
   }
+  /**
+   * The sky on the card (gpu-sky.js), the first thing in the one GPU frame: the air's gradient or the dark, the nebulae, band, stars and constellation lines, drawn into the frame, so no
+   * processor picture is sent up for it. Where the card can't (no program, or o.post.sky false, a comparison) the processor draws it into the raster as ever.
+   */
+  drawSky(o, air) {
+    const G = this.F && !(o.post && o.post.sky === false) ? gpuSky() : null;
+    if (!G) return super.drawSky(o, air);
+    const F = this.F, R = this.R, { cam } = o, { f, r, u } = cam, W = R.w, H = R.h, FOCAL = R.focal;
+    const sk = o.sky ? skyPoints(o.sky, o.scene.sys.id) : null;
+    const dim = sk ? (air ? Math.max(0, Math.min(1, 1 - air.k * 1.8)) : 1) : 0;
+    const moving = [], nebulae = [];
+    if (sk && dim > 0.01) {
+      for (const n of sk.nebulae) {
+        const z = v3.dot(n.d, f);
+        if (z < 0.1) continue;
+        nebulae.push({ x: W / 2 + (FOCAL * v3.dot(n.d, r)) / z, y: H / 2 - (FOCAL * v3.dot(n.d, u)) / z, rad: Math.max(4, (FOCAL * Math.tan(Math.min(n.ang, 1.2))) / z), a: n.a * dim, c: n.c, seed: n.seed });
+      }
+      this.figureLines(o, sk, dim, f, r, u, (x, y, c, a) => skyPoint(moving, [x, y], c, a / dim, 0, 0, true)); // (the card dims every point by dim)
+      const put = (d, c, a, big) => { skyPoint(moving, d, c, a); if (big) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) skyPoint(moving, d, c, a * 0.4, dx, dy); };
+      // (the companion's arms are offsets from its own projected pixel, worked out here as the processor does: screen points)
+      this.companionLight(o, dim, f, r, u, put, (x, y, c, a) => skyPoint(moving, [x, y], c, a / dim, 0, 0, true));
+    }
+    F.size(W, H);
+    const ok = G.sky(F, { W, H, FOCAL, f, r, u, air: air && air.k > 0.02 ? air : null, nebulae, key: sk, fixed: () => staticSky(sk), moving, dim: sk ? dim : 0 });
+    if (!ok) { this.cpuSync('sky'); return super.drawSky(o, air); }
+    this.leftovers.sky = G.last.points;
+  }
   /** The air the camera's in (kept for this frame: whether the haze will want the worlds' depth). */
   skyFill(o) { const a = super.skyFill(o); this.airNow = a; return a; }
   /** A render scale's buffers, and only its: AUTO, SSAA and FILL SCREEN each make more (up to about 15 MB each). */
@@ -956,7 +984,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.stats.gpuReadbacks = 0; this.stats.gpuRingPasses = 0;
     this.stats.gpuGround = null; // (set by groundOnCard where this frame has a near ground)
     if (!G && !GG && !OO) return super.worlds(o, air, list, near);
-    const R = this.R, view = { W: R.w, H: R.h, FOCAL: R.focal, cam: o.cam, rings: !!gpuRings(), meshed: !!G && o.post.ball !== false };
+    const R = this.R, view = { W: R.w, H: R.h, FOCAL: R.focal, cam: o.cam, rings: !!gpuRings(), meshed: !!G && o.post.ball !== false, frame: !!this.F };
     // (the ground's own world and a giant you're down in drawn as ever, where they fall in the order)
     // (the ground's own world: set up as the ground's ball for the card's pass, o.post.ball, where the card draws worlds; drawn as ever (ball, or ground then ball) where the pass isn't sent: worldsSpan)
     const steps = list.map(({ b }) => {
@@ -983,7 +1011,7 @@ export class GraphicsRenderer extends SpaceRenderer {
       if (gi < 0) break;
       gr.steps = steps; // (for a stand-in card that draws it with the processor's own drawers: the tests', the parity page's)
       if (gr.ocean) { this.oceanPass(OO, gr, steps, gi, o, air, near); pos = gi + 1; continue; }
-      const sent = worthSending(gr, GG.cost);
+      const sent = !!this.F || worthSending(gr, GG.cost); // (in the one GPU frame a pass costs no trip: always the card's)
       this.stats.gpuGiantRun = { box: gr.box, px: gr.px, sent, ok: false };
       if (!sent) this.drawSteps(steps, gi, gi + 1, o, air, near);
       else {
@@ -1008,7 +1036,7 @@ export class GraphicsRenderer extends SpaceRenderer {
    * with none); gpuOceanRun: { box, px, work, body, sent, ok } for the last one planned.
    */
   oceanPass(OO, gr, steps, gi, o, air, near) {
-    const sent = worthSending(gr, OO.cost);
+    const sent = !!this.F || worthSending(gr, OO.cost);
     this.stats.gpuOceanRun = { box: gr.box, px: gr.px, work: gr.work, body: gr.S.b.id, sent, ok: false };
     if (!sent) return this.drawSteps(steps, gi, gi + 1, o, air, near);
     const t0 = performance.now(), ok = OO.drawOcean(this.R, gr, o);
@@ -1017,28 +1045,44 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.stats.gpuOcean = +(performance.now() - t0).toFixed(2);
     this.stats.gpuOceanRun.ok = ok;
   }
-  /** Steps a to b of the worlds' list: the stretch the card draws (planRun) in one go where it's worth the trip, the rest here. */
+  /**
+   * Steps a to b of the worlds' list. In the one GPU frame every stretch the card can draw goes there, run after run (nothing is read back for it, so no run is too small to send, and specks,
+   * a star's among them, are drawn in one); outside it, the one stretch worth a trip. The rest here.
+   */
   worldsSpan(G, steps, a, b, o, air, near, view) {
     if (a >= b) return;
-    const plain = a === 0 && b === steps.length ? steps : steps.slice(a, b), R = this.R;
+    const plain = a === 0 && b === steps.length ? steps : steps.slice(a, b);
     // (the ground's own world offered to the pass as its ball: { b, S: the meshed ball, ground: true }; its ground is drawn over it by drawSteps/groundAfter, after the ball, wherever the ball is drawn)
     const span = G && plain.some((x) => x.ball) ? plain.map((x) => (x.ball ? { b: x.b, S: x.ball, ground: true } : x)) : plain;
-    const run = G ? planRun(span, { ...view, meshed: span !== plain }) : null, sent = !!run && worthSending(run, G.cost);
-    if (run) this.stats.gpuRun = { n: run.entries.length, box: run.box, px: run.px, sent, ok: false, ball: run.steps.slice(run.i0, run.i1).some((x) => x.ground) };
-    if (!sent) return this.drawSteps(plain, 0, plain.length, o, air, near);
-    this.drawSteps(span, 0, run.i0, o, air, near);
-    const t0 = performance.now();
+    const inFrame = !!(G && this.F), v = { ...view, meshed: span !== plain, frame: inFrame };
+    let at = 0;
+    for (;;) {
+      const run = G && at < span.length ? planRun(span, v, at) : null, sent = !!run && (inFrame || worthSending(run, G.cost));
+      if (run) this.stats.gpuRun = { n: run.entries.length, box: run.box, px: run.px, sent, ok: false, ball: run.steps.slice(run.i0, run.i1).some((x) => x.ground) };
+      if (!sent) break;
+      this.drawSteps(span, at, run.i0, o, air, near);
+      this.drawRunOnCard(G, run, span, o, air, near, view);
+      at = run.i1;
+      if (!inFrame) break;
+    }
+    if (at === 0) return this.drawSteps(plain, 0, plain.length, o, air, near);
+    this.drawSteps(span, at, span.length, o, air, near);
+  }
+  /** One of planRun's runs drawn by the card (or here, where it fails), and the glare's places its stars leave. */
+  drawRunOnCard(G, run, span, o, air, near, view) {
+    const R = this.R, t0 = performance.now();
     // (a star's middle pixel, and its depth before the run: should something nearer be drawn there already, the glare goes by that)
     const ks = run.stars.map((S) => this.starMark(S, 0).k), pre = this.F ? null : ks.map((k) => (k >= 0 ? R.depth[k] : 0)); // (in the GPU frame the raster holds none of it: the card tests the glare itself)
     const ok = G.drawRun(R, run, o);
+    const izOf = (S) => (S.kind === 'speck' ? S.iz : starIz(S, view));
     // the glare's place, as sphereAfter leaves it: the depth the card left at the star's middle pixel, the star's own
     // (the light shafts take the star's pixels nearer than that as standing in front of it, so it must be the very
     // depth the processor would leave, not padded); where something nearer in the run was drawn over that pixel, the
     // star's depth worked out here
     if (ok) { this.stats.gpuReadbacks++; if (run.ring) this.stats.gpuRingPasses++; }
-    if (ok && this.F) run.stars.forEach((S, i) => { this.starAt = this.starMark(S, ks[i] < 0 ? 0 : Math.fround(starIz(S, view))); });
+    if (ok && this.F) run.stars.forEach((S, i) => { this.starAt = this.starMark(S, ks[i] < 0 ? 0 : Math.fround(izOf(S))); });
     else if (ok) run.stars.forEach((S, i) => {
-      const k = ks[i], z = k >= 0 ? R.depth[k] : 0, iz = starIz(S, view);
+      const k = ks[i], z = k >= 0 ? R.depth[k] : 0, iz = izOf(S);
       this.starAt = this.starMark(S, k < 0 ? 0 : Math.abs(z / iz - 1) < 1e-3 ? z : Math.max(pre[i], Math.fround(iz)));
     });
     else this.drawSteps(span, run.i0, run.i1, o, air, near);
@@ -1046,7 +1090,6 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.stats.gpuRun.ok = ok;
     // (the ball the card drew: the ground over it, in the frame where the card draws that too)
     if (ok && span.slice(run.i0, run.i1).some((x) => x.ground)) this.groundAfter(o, air, near);
-    this.drawSteps(span, run.i1, span.length, o, air, near);
   }
   /**
    * A black hole on the graphics card (gpu-hole.js, gpu-hole-draw.js), where the RENDERER is GPU and the card can run it: the
@@ -1095,7 +1138,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const plan = planScene(store, o, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes(), fauna, airLight: !!AL, beasts, cockpit, baked: !!(o.post && o.post.baked) });
     if (!plan) return false;
     if (AL) plan.airLight = AL;
-    const sent = plan.track || plan.last ? true : sceneWorth(plan, G.cost); // (a race's track was handed over for the card by a session that knew it could: always sent; so is a cockpit or a herd, which the processor would have to draw into a layer of its own)
+    const sent = plan.track || plan.last || this.F ? true : sceneWorth(plan, G.cost); // (a race's track was handed over for the card by a session that knew it could: always sent; so is a cockpit or a herd, which the processor would have to draw into a layer of its own)
     this.stats.gpuScene = { instances: plan.n, polys: plan.polys, box: plan.box, px: plan.px, sent, ok: false, uploads: 0, readbacks: 0, draws: plan.draws.length, track: plan.track ? { ...plan.track.stats, parts: plan.track.parts, bytes: plan.track.bytes, bakes: plan.track.bakes } : null };
     if (!sent) return false;
     const t0 = performance.now(), F = G.frame, c0 = F ? { ...F.counts } : null;

@@ -101,6 +101,23 @@ export function reportTable(results) {
   }
   return rows.join('\n');
 }
+/**
+ * The card's verdict for a step's frames ([readPixels, pictures, sent (names), syncs] each, null where the card's frame did not draw it): ok only if no frame read back or sent a processor-drawn
+ * picture (the raster, a layer of it, a canvas of its size; records do not count).
+ */
+export function cardVerdict(frames) {
+  const card = (frames || []).filter(Boolean), back = card.filter((f) => f[0] > 0), sent = card.filter((f) => f[1] > 0);
+  const why = (list, i) => [...new Set(list.map((f) => f[i]).filter(Boolean))].slice(0, 4).join(', ');
+  const line = `${card.length} card frames, ${back.length} with readPixels${back.length && why(back, 3) ? ` (${why(back, 3)})` : ''}, ${sent.length} sending a processor picture${sent.length && why(sent, 2) ? ` (${why(sent, 2)})` : ''}`;
+  return { ok: card.length > 0 && !back.length && !sent.length, frames: card.length, readbackFrames: back.length, pictureFrames: sent.length, line };
+}
+/** The run's pass or fail line for the card: every step that ran on the card, and the totals. */
+export function cardSummary(results) {
+  const on = results.filter((r) => r.frames && r.frames.card), bad = on.filter((r) => !r.frames.card.ok);
+  const sum = (k) => on.reduce((s, r) => s + r.frames.card[k], 0);
+  return `CARD ONLY: ${!on.length ? 'NOT RUN' : bad.length ? 'FAIL' : 'PASS'} (${sum('frames')} card frames, ${sum('readbackFrames')} with readPixels, ${sum('pictureFrames')} sending a processor picture)${bad.length ? `; failing steps: ${bad.map((r) => r.id).join(', ')}` : ''}`;
+}
+
 /** The whole run as numbers.json: { renderer, viewport, machine, when, steps }. */
 export function numbersOf(meta, results) { return { ...meta, steps: results.map((r) => ({ id: r.id, title: r.title, status: r.status, note: r.note || null, wallS: r.wallS, frames: r.frames || null, checks: r.checks || [], shot: r.shot || null })) }; }
 

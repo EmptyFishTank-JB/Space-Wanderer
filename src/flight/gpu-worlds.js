@@ -17,6 +17,8 @@ import { planRing, RING_K } from './gpu-rings.js';
 export const MAX_E = 16, ENTRY = 12;
 /** The least box worth sending (px): a smaller run is drawn on the processor. */
 export const MIN_PX = 4096;
+/** How far a star's speck glows (speckDraw's cloud()), in pixels. */
+export const STAR_SPECK_GLOW = 7;
 /** The floats the shader's block holds: a header (W, H, FOCAL, n), then the entries. */
 export const RUN_FLOATS = (1 + MAX_E * ENTRY) * 4;
 /** What an entry is: a star's disc, a world's, a corona (cloud()'s glow) or a speck. */
@@ -106,10 +108,13 @@ export function discWork(S, view) {
  * ([{ kind, S, box, and a corona's x, y, rad, c, a, solidK }]), stars (the stars' discs in it, in order: each sets the
  * glare's place, as sphereAfter does), ring (the pass for the run's ringed world, gpu-rings.js planRing's, or null), steps }. Whether it's worth sending is worthSending's to say.
  */
-export function planRun(steps, view) {
+export function planRun(steps, view, from = 0) {
   const { W, H } = view;
-  const i0 = steps.findIndex((s) => !s.cpu && canDraw(s.S, view));
-  if (i0 < 0) return null;
+  // view.frame (the one GPU frame): nothing is read back for a run, so it is never too small to send, it may be only specks, and a star's speck is drawn in it
+  const inFrame = !!view.frame;
+  let i0 = from;
+  for (; i0 < steps.length; i0++) { const s = steps[i0]; if (!s.cpu && s.S && ((inFrame && s.S.kind === 'speck') || canDraw(s.S, view))) break; }
+  if (i0 >= steps.length) return null;
   const entries = [], stars = [];
   let i1 = i0, ring = null;
   for (; i1 < steps.length; i1++) {
@@ -118,8 +123,10 @@ export function planRun(steps, view) {
     if (!S) continue;
     const add = [];
     if (S.kind === 'speck') {
-      if (S.star) break;
+      if (S.star && !inFrame) break;
       add.push({ kind: KIND.SPECK, S, box: [S.x, S.y, S.x, S.y] });
+      // (a star's speck is its white point and the glow round it, speckDraw's cloud())
+      if (S.star) add.push({ kind: KIND.GLOW, S, x: S.sx, y: S.sy, rad: STAR_SPECK_GLOW, c: S.c, a: S.a, solidK: 0, box: glowBox(S.sx, S.sy, STAR_SPECK_GLOW, W, H) });
     } else {
       if (!canDraw(S, view)) break;
       add.push({ kind: S.star ? KIND.DISC_STAR : KIND.DISC_PLANET, S, box: [S.x0, S.y0, S.x1, S.y1] });
@@ -139,7 +146,7 @@ export function planRun(steps, view) {
   }
   x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(W - 1, x1); y1 = Math.min(H - 1, y1);
   const px = boxPx([x0, y0, x1, y1]);
-  if (px < MIN_PX) return null;
+  if (px < MIN_PX && !inFrame) return null;
   let work = 0, cpu = 0;
   for (const e of entries) {
     if (e.kind === KIND.SPECK) continue;
@@ -168,7 +175,7 @@ const ZERO = [0, 0, 0];
  *       [11] its glow's color; [10].w its air's dust (scatter.js: its forward scattering)
  *     a star's: [8] its middle's color, the time's whole steps   [9] its limb's color
  *   a corona: [2] x, y, its reach, strength   [3] color, how near counts as solid (solidK)
- *   a speck: [2] x, y, its depth (iz), strength   [3] color
+ *   a speck: [2] x, y, its depth (iz), strength   [3] color, 1 for a star's
  */
 export function packRun(run, view, layers = [], out = new Float32Array(RUN_FLOATS)) {
   out.fill(0);
@@ -179,7 +186,7 @@ export function packRun(run, view, layers = [], out = new Float32Array(RUN_FLOAT
     const put = (j, a, b, c, d) => { const k = at + j * 4; out[k] = a; out[k + 1] = b; out[k + 2] = c; out[k + 3] = d; };
     put(1, e.box[0], e.box[1], e.box[2], e.box[3]);
     if (e.kind === KIND.GLOW) { put(0, e.kind, 0, 0, 0); put(2, e.x, e.y, e.rad, e.a); put(3, e.c[0], e.c[1], e.c[2], e.solidK); return; }
-    if (e.kind === KIND.SPECK) { put(0, e.kind, 0, 0, 0); put(2, S.x, S.y, S.iz, S.a); put(3, S.c[0], S.c[1], S.c[2], 0); return; }
+    if (e.kind === KIND.SPECK) { put(0, e.kind, 0, 0, 0); put(2, S.x, S.y, S.iz, S.a); put(3, S.c[0], S.c[1], S.c[2], S.star ? 1 : 0); return; }
     const R = S.rad, ax = (v) => [dot(v, cam.f), dot(v, cam.r), dot(v, cam.u)];
     const tex = S.tex || {};
     const flags = S.star ? 0 : (tex.clouds ? FLAG.CLOUDS : 0) | (tex.glow ? FLAG.GLOWTEX : 0) | (S.detail ? FLAG.DETAIL : 0) | (S.atmo ? FLAG.ATMO : 0) | (S.halo ? FLAG.HALO : 0) | (S.limbW ? FLAG.LIMB : 0) | (e === hiE ? FLAG.HI : 0);

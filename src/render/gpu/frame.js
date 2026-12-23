@@ -149,7 +149,12 @@ export class GpuFrame {
     if (this.depth) gl.deleteRenderbuffer(this.depth);
     this.slots = null; this.depth = null; this.w = 0; this.h = 0;
   }
-  resetCounts() { for (const k of Object.keys(this.counts)) this.counts[k] = 0; }
+  /**
+   * A picture the processor drew is being sent to the card (the raster, a layer of it, a canvas of the picture's size): counted apart from the records that go up with `uploads`
+   * (tools/golden-run.mjs fails a step where a frame sends one). what: which, kept by name.
+   */
+  picture(what) { this.pictures = (this.pictures || 0) + 1; (this.pictureNames || (this.pictureNames = new Set())).add(what); }
+  resetCounts() { this.pictureNames = null; this.pictures = 0; for (const k of Object.keys(this.counts)) this.counts[k] = 0; }
   /** The textures holding the newest pixels (a pass samples these). */
   read() { return this.slots[this.cur]; }
   /** The slot a pass draws into (its framebuffer), the other. */
@@ -171,7 +176,7 @@ export class GpuFrame {
     else gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(R.depth.buffer, R.depth.byteOffset, R.depth.byteLength), at * 4);
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
-    this.counts.uploads++; this.counts.px += w * h;
+    this.counts.uploads++; this.counts.px += w * h; this.picture('raster');
     this.where = 'gpu'; this.hwValid = false;
     return true;
   }

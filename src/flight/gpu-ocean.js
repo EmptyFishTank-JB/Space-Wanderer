@@ -91,7 +91,7 @@ export function planOcean(step, i, view) {
   const S = step && !step.cpu ? step.S : null;
   if (!canDrawOcean(S, view)) return null;
   const box = [S.x0, S.y0, S.x1, S.y1], px = boxPx(box);
-  if (px < OCEAN_LIMITS.minPx || px === 0) return null;
+  if (px === 0 || (px < OCEAN_LIMITS.minPx && !view.frame)) return null; // (in the one GPU frame a pass costs no trip: any size)
   const work = ballPx(S, box, view);
   return { ocean: true, i, S, box, px, work, cpu: work * OCEAN_K + 0.05 * px };
 }

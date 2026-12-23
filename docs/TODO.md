@@ -343,7 +343,7 @@ The user's goal (2026-12-16): the game ships on Steam. VR is on hold (2026-12-21
 
 The user's direction (2026-12-16): the game is GPU-first (no processor drawing, no readbacks; the Quest 2 target and stereo were put on hold on 2026-12-21, see On hold at the end). **The processor renderer is
 now a legacy fallback, kept only while it costs nothing**: it is left working as it is, not extended and not made to match new card work; new effects are card-only; parity
-against it is kept only where it is cheap and catches a card bug. The aim is a GPU-only game with WebGL2 as the minimum. What is still drawn by the processor
+against it is kept only where it is cheap and catches a card bug. The aim is a GPU-only game with WebGL2 as the minimum. **2026-12-23: a flight frame reads nothing back and sends no processor picture (the golden run fails a step that does), the sky included: audit and what is left in `docs/gpu-everything/README.md`.** What is still drawn by the processor
 in the whole game, and what each would take (sizes are rough, a *step* being about what one of the stages above was):
 - **The flight frame** (`src/flight/render.js`, `render-post.js`). On the card now: worlds, giants, water worlds, rings, black holes, models and rocks, the race track, the near sea and
   ground, the post effects, the frame's end, and (stage 5c) belt haze, lights, neutron jets, specks and dots, gravity drive streaks. Still the processor's: **worlds the card did not take** (the ground's own

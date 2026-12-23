@@ -341,7 +341,7 @@ export function coronaOf(S, w) {
 
 /** The sky as world directions: the neighbors, the band, the nebulae. Cached per system. */
 const skyCache = new Map();
-function skyPoints(sky, key) {
+export function skyPoints(sky, key) {
   let s = skyCache.get(key);
   if (s) return s;
   const dir = (az, el) => [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)];
@@ -595,27 +595,7 @@ export class SpaceRenderer {
       this.cloud(sx, sy, Math.max(4, rad), n.c, n.a * dim, n.seed);
     }
     for (const b of sk.band) put(b.d, b.c, b.a, false);
-    // the constellations, faint lines between their stars (under the stars, behind everything else), and where each's
-    // name goes, for the HUD (in the picture's own pixels: the middle of the figure, a little below)
-    this.figureLabels = [];
-    if (o.figures !== false) {
-      const scr = (d) => { const z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2]; return z < 0.08 ? null : [W / 2 + (FOCAL * (d[0] * r[0] + d[1] * r[1] + d[2] * r[2])) / z, H / 2 - (FOCAL * (d[0] * u[0] + d[1] * u[1] + d[2] * u[2])) / z]; };
-      for (const fg of sk.figures) {
-        const pts = fg.ds.map(scr);
-        for (let i = 1; i < pts.length; i++) {
-          const a = pts[i - 1], b = pts[i];
-          if (!a || !b) continue;
-          // (from a little off each star, so the stars stand clear of their lines)
-          const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.min(400, Math.ceil(L));
-          for (let k = 0; k <= n; k++) { const t2 = k / n; if (t2 * L < 3 * SCALE || (1 - t2) * L < 3 * SCALE) continue; this.add(Math.floor(a[0] + (b[0] - a[0]) * t2), Math.floor(a[1] + (b[1] - a[1]) * t2), [120, 150, 200], 0.13 * dim); }
-        }
-        const seen = pts.filter(Boolean);
-        if (seen.length >= 2) {
-          const mx = seen.reduce((s2, p) => s2 + p[0], 0) / seen.length, my = Math.max(...seen.map((p) => p[1]));
-          if (mx > 0 && mx < W && my > 0 && my < H) this.figureLabels.push({ name: fg.name, x: mx / SCALE, y: (my + 6 * SCALE) / SCALE, a: dim });
-        }
-      }
-    }
+    this.figureLines(o, sk, dim, f, r, u, (x, y, c, a) => this.add(x, y, c, a));
     for (const s of sk.stars) {
       put(s.d, s.c, s.a, s.big);
       // (the Milky Way's sky: the brightest by how bright they are, a soft halo growing past magnitude 1.2, Sirius's the
@@ -629,6 +609,39 @@ export class SpaceRenderer {
         for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) this.add(x + dx, y + dy, s.c, 0.16 * k);
       }
     }
+    this.companionLight(o, dim, f, r, u, put, (x, y, c, a) => this.add(x, y, c, a));
+  }
+
+  /**
+   * The constellations' faint lines, pixel by pixel (plot), and where each's name goes (figureLabels, for the HUD). Shared with the card's sky (render-post.js drawSky, gpu-sky.js).
+   */
+  figureLines(o, sk, dim, f, r, u, plot) {
+    // the constellations, faint lines between their stars (under the stars, behind everything else), and where each's
+    // name goes, for the HUD (in the picture's own pixels: the middle of the figure, a little below)
+    this.figureLabels = [];
+    if (o.figures !== false) {
+      const scr = (d) => { const z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2]; return z < 0.08 ? null : [W / 2 + (FOCAL * (d[0] * r[0] + d[1] * r[1] + d[2] * r[2])) / z, H / 2 - (FOCAL * (d[0] * u[0] + d[1] * u[1] + d[2] * u[2])) / z]; };
+      for (const fg of sk.figures) {
+        const pts = fg.ds.map(scr);
+        for (let i = 1; i < pts.length; i++) {
+          const a = pts[i - 1], b = pts[i];
+          if (!a || !b) continue;
+          // (from a little off each star, so the stars stand clear of their lines)
+          const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.min(400, Math.ceil(L));
+          for (let k = 0; k <= n; k++) { const t2 = k / n; if (t2 * L < 3 * SCALE || (1 - t2) * L < 3 * SCALE) continue; plot(Math.floor(a[0] + (b[0] - a[0]) * t2), Math.floor(a[1] + (b[1] - a[1]) * t2), [120, 150, 200], 0.13 * dim); }
+        }
+        const seen = pts.filter(Boolean);
+        if (seen.length >= 2) {
+          const mx = seen.reduce((s2, p) => s2 + p[0], 0) / seen.length, my = Math.max(...seen.map((p) => p[1]));
+          if (mx > 0 && mx < W && my > 0 && my < H) this.figureLabels.push({ name: fg.name, x: mx / SCALE, y: (my + 6 * SCALE) / SCALE, a: dim });
+        }
+      }
+    }
+  }
+
+  /** The wide companion star: its point (put) and a small cross of light (plot). Shared with the card's sky. */
+  companionLight(o, dim, f, r, u, put, plot) {
+    const { cam } = o;
     // a wide companion star: hundreds of AU out in the system's plane, the brightest point in the sky, a small cross of light
     const comp = o.scene.sys.star && o.scene.sys.star.companion;
     // (a black hole that has it as its feeding star draws it at the hole instead, by the hole's gas: accretion.js companionView)
@@ -640,7 +653,7 @@ export class SpaceRenderer {
       const z = v3.dot(d, f);
       if (z > 0.05) {
         const x = Math.floor(W / 2 + (FOCAL * v3.dot(d, r)) / z), y = Math.floor(H / 2 - (FOCAL * v3.dot(d, u)) / z);
-        for (let k = 2; k <= 3 + SCALE; k++) for (const [dx, dy] of [[k, 0], [-k, 0], [0, k], [0, -k]]) this.add(x + dx, y + dy, c, dim * (0.5 - k * 0.1));
+        for (let k = 2; k <= 3 + SCALE; k++) for (const [dx, dy] of [[k, 0], [-k, 0], [0, k], [0, -k]]) plot(x + dx, y + dy, c, dim * (0.5 - k * 0.1));
       }
     }
   }
