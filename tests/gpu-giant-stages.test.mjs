@@ -3,6 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MAX_FLASH, flashSources, packFrame, UI, FRAME_FLOATS } from '../src/flight/gpu-air.js';
 import { MARCH_FS, OVER_FS, AIR_SAMPLE } from '../src/flight/gpu-air-glsl.js';
+import { halfKm, mapBasis, staleness, packMapBlock } from '../src/flight/gpu-cloudmap.js';
+import { MAP_FS } from '../src/flight/gpu-cloudmap-glsl.js';
+import { HEAD, GIANT_FLOATS } from '../src/flight/gpu-giant.js';
 
 const Fm = (extra = {}) => ({ R: 70000, B: { k: 1, deck: { mid: -5 } }, OB: [70010, 0, 0], t: 12, storms: () => [[1, 0, 0, 0.000002, 0.8]], T0: [1, 0, 0], T1: [0, 1, 0], T2: [0, 0, 1], ...extra });
 
@@ -40,4 +43,38 @@ test('the frame says whether the card\'s own stages are on; the march alone has 
 test('stage 3: the march gives the cloud tops their own shape, less of it the higher the eye, and the models\' light takes none of it', () => {
   assert.ok(MARCH_FS.includes('void relief(vec3 p, float fp') && MARCH_FS.includes('reliefAmp()'));
   assert.ok(MARCH_FS.includes('veilH'), 'the high veil over the main deck');
+});
+
+test('stage 4: the map\'s squares: nested about the eye, redrawn as it moves or the clouds drift', () => {
+  const R = 70000, H = halfKm(R);
+  assert.ok(H[0] < H[1] && H[1] < H[2] && H[2] < R);
+  const { a, e, n } = mapBasis([3, 4, 12]);
+  const dot = (x, y) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
+  for (const [x, y] of [[a, e], [a, n], [e, n]]) assert.ok(Math.abs(dot(x, y)) < 1e-12);
+  for (const x of [a, e, n]) assert.ok(Math.abs(dot(x, x) - 1) < 1e-12);
+  for (const x of mapBasis([0, 0, 1]).e) assert.ok(Number.isFinite(x), 'at the pole');
+  const built = { anchor: a, wt: 100, key: 'g' };
+  assert.equal(staleness(null, a, 100, 'g', R, 0), Infinity);
+  assert.equal(staleness(built, a, 100, 'other', R, 0), Infinity);
+  assert.equal(staleness(built, a, 100, 'g', R, 0), 0);
+  const moved = mapBasis([a[0] + H[0] / R, a[1], a[2]]).a;
+  assert.ok(staleness(built, moved, 100, 'g', R, 0) > 1, 'gone a half-width: stale');
+  assert.ok(staleness(built, moved, 100, 'g', R, 2) < 1, 'the far square has not noticed');
+  assert.ok(staleness(built, a, 100 + 3600, 'g', R, 0) > 1, 'an hour of drift: stale');
+});
+
+test('stage 4: one field: the map is drawn by the face shader\'s own functions from the same frame, and the march reads it', async () => {
+  const { giantField, flowFrame } = await import('../src/flight/giantflow.js');
+  const { bodyTexture } = await import('../src/render/celestial.js');
+  const tex = bodyTexture({ id: 'mavis', type: 'gas_giant', seed: 3, look: 'mavis' }, 0);
+  const b = { id: 'mavis', type: 'gas_giant', seed: 3, look: 'mavis', R: 70000, g: 20 };
+  const GF = giantField(b, tex, 0), FR = flowFrame(GF, 5000, 200, 300);
+  const out = packMapBlock({ GF, FR, tex }, b.R);
+  assert.equal(out.length, GIANT_FLOATS);
+  assert.equal(out[HEAD.FLD * 4 + 3], 1, 'the noise as fine as a texel');
+  assert.equal(out[HEAD.GEO * 4], b.R);
+  assert.ok(MAP_FS.includes('Cn corner(vec3 b') && MAP_FS.includes('void compose('), 'the face\'s own functions');
+  assert.ok(!MAP_FS.includes('heightAtPx(pc'), 'not its ball pass');
+  assert.equal((MAP_FS.match(/void main\(\)/g) || []).length, 1);
+  assert.ok(MARCH_FS.includes('uniform sampler2DArray uMap;') && MARCH_FS.includes('cloudHere(p'));
 });

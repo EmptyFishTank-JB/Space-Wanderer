@@ -69,6 +69,14 @@ vec4 Q[6];
 float qv(int n) { return Q[n >> 2][n & 3]; }
 float rCover, rCoverL, rLift, rTowerH, rStormC, rDeckK, rAnvil, rSunK, rInvMu, rHturb, rAmbK, rPhase, rGlow;
 vec3 rW, rWd, rD, rL, rP, rTint, rU, rH, rGas;
+// the decks' colors (0..1) from the face's color there (0..255): the deck's the painting's, the lower deck's darker and nearer the trough's, the murk's dim, the light under it
+void colorsOf(vec3 p) {
+  vec3 tr = U_CT.xyz;
+  rD = p / 255.0;
+  rL = ((p * 0.65 + tr * 0.35) * vec3(0.85, 0.8, 0.8)) / 255.0;
+  rP = ((tr * 0.6 + p * 0.4) * 0.8) / 255.0;
+  rTint = p / max(max(p.r, max(p.g, p.b)), 1.0);
+}
 void setRay(float cosT) {
   float up = qv(21), own = 1.0 - up;
   rCover = qv(0); rCoverL = 0.5 + 0.15 * qv(14) + 0.2 * qv(3); rLift = qv(1); rTowerH = qv(2) > 0.05 ? qv(2) : 0.0; rStormC = qv(3);
@@ -79,11 +87,7 @@ void setRay(float cosT) {
   rW = vec3(qv(7), qv(8), qv(9));
   float wl = length(rW); if (wl == 0.0) wl = 1.0;
   rWd = rW / wl;
-  vec3 p = vec3(qv(10), qv(11), qv(12)), tr = U_CT.xyz;
-  rD = p / 255.0;
-  rL = ((p * 0.65 + tr * 0.35) * vec3(0.85, 0.8, 0.8)) / 255.0;
-  rP = ((tr * 0.6 + p * 0.4) * 0.8) / 255.0;
-  rTint = p / max(max(p.r, max(p.g, p.b)), 1.0);
+  colorsOf(vec3(qv(10), qv(11), qv(12)));
   rGlow = qv(13);
   rU = vec3(qv(18), qv(19), qv(20)) * up;
   rH = U_CH.xyz * own; rGas = U_CS.xyz * own;
@@ -107,7 +111,7 @@ void finer(vec3 q, float turb, float lay, float wf, out float mv, out float fv, 
 }
 
 // ───────── one point of the air (haze.js sampleAt) ─────────
-float gSig, gClear, gA, gCol;
+float gSig, gClear, gA, gCol, gVeil = 1e9; // (gVeil: km from the high veil's middle)
 vec3 gS;
 bool gPoss;
 // (card only, stages 2 to 5: U_FADE.y. Light with depth everywhere the air is sampled; the march alone adds shadows from the cloud toward the star and the glow of lightning inside it)
@@ -115,6 +119,44 @@ bool gPoss;
 #ifdef GIANT_MARCH
 uniform vec4 uFl[${MAX_FLASH * 2}]; // the lights in the cloud: [center (body-fixed km), reach (km)], [strength]
 uniform int uFlN;
+// ── the one cloud field (stage 4): the giant's own face, mapped under you (gpu-cloudmap.js), read wherever the decks are sampled ──
+uniform sampler2DArray uMap;  // its color before it is lit, and the cloud tops' height (in k)
+uniform vec4 uMA[3], uME[3], uMN[3]; // each square's [middle's direction, half km], [east, R], [north, km a texel]
+uniform float uMapOn;
+// the field at a point, fp km the footprint it is looked at with: the finest square that has it (and that the footprint can hold), blended into the coarser at its edge
+vec4 mapAt(vec3 p, float fp, out float w) {
+  vec3 n = normalize(p);
+  vec4 v = vec4(0.0);
+  w = 0.0;
+  if (uMapOn < 0.5) return v;
+  for (int l = 2; l >= 0; l--) {
+    vec4 a = uMA[l];
+    if (dot(n, a.xyz) < 0.6) continue;
+    vec2 d = vec2(dot(n, uME[l].xyz), dot(n, uMN[l].xyz)) * uME[l].w;
+    float m = max(abs(d.x), abs(d.y)) / a.w;
+    if (m >= 1.0) continue;
+    float k = 1.0 - sm3(0.8, 1.0, m);
+    if (l < 2) k *= 1.0 - clamp01((fp / uMN[l].w - 2.0) / 2.0);
+    if (k <= 0.0) continue;
+    vec4 s = textureLod(uMap, vec3(d / a.w * 0.5 + 0.5, float(l)), 0.0);
+    v = w > 0.0 ? mix(v, s, k) : s;
+    w = max(w, k);
+  }
+  return v;
+}
+float mapCover(float h) { return clamp(0.6 + 0.038 * h, 0.2, 1.08); }
+float mapLift(float h) { return h * 0.65 * U_HZT.z; }
+// the point's own settings from the field (the grid's where the map does not reach)
+void cloudHere(vec3 p, float fp) {
+  float w;
+  vec4 m = mapAt(p, fp, w);
+  float cv = mapCover(m.a);
+  rCover = mix(qv(0), cv, w); rCoverL = mix(0.5 + 0.15 * qv(14) + 0.2 * qv(3), 0.45 + 0.45 * cv, w);
+  rLift = mix(qv(1), mapLift(m.a), w);
+  rTowerH = qv(2) > 0.05 ? qv(2) * (1.0 - w) : 0.0;
+  rDeckK = 0.7 + 0.8 * rCover;
+  colorsOf(mix(vec3(qv(10), qv(11), qv(12)), m.rgb * 255.0, w));
+}
 // ── the cloud tops' own shape (stage 3): convective towers in cells a few hundred kilometers across, lumps on them, the bright zones piled higher and the dark belts sunk, so the
 // bands read as decks at different heights; less of it the higher the eye (from high up the painted face is what is seen) ──
 float reliefAmp() { return 1.0 - 0.6 * sm3(190.0, 550.0, U_HZM.w - U_HZM.z); }
@@ -128,10 +170,11 @@ void relief(vec3 p, float fp, out float lift, out float ext) {
   float w3 = clamp01((24.0 * k / fp - 3.0) / 5.0), w2 = clamp01((82.0 * k / fp - 3.0) / 5.0);
   float n3 = w3 > 0.0 ? mix(0.5, nz(vec3(q.y, q.z, q.x) / 27.0 + vec3(2.2, 9.9, 4.4)), w3) : 0.5;
   n2 = mix(0.5, n2, w2);
-  float conv = min(1.15, 0.3 + 0.7 * sm3(0.5, 0.88, rCover) + rStormC);
+  float conv = min(1.15, 0.55 + 0.55 * sm3(0.5, 0.88, rCover) + rStormC);
   float cell = sm3(0.5, 0.74, n1 * 0.55 + n2 * 0.45);
   ext = max(0.0, cell * conv * (6.0 + 11.0 * sm3(0.35, 0.75, n3)) + (n3 - 0.5) * 3.0) * k * amp;
-  lift = ((rCover - 0.62) * 13.0 + (n2 - 0.5) * 5.0 + (n1 - 0.5) * 4.0) * k * amp;
+  // (the bands' own heights are the field's where it is mapped: stage 4)
+  lift = ((uMapOn > 0.5 ? (n2 - 0.5) * 4.0 + (n1 - 0.5) * 3.0 : (rCover - 0.62) * 13.0 + (n2 - 0.5) * 5.0 + (n1 - 0.5) * 4.0)) * k * amp;
 }
 // (the pixel's footprint at the point being sampled, km)
 float gFp = 1.0;
@@ -143,8 +186,10 @@ float cheapDeck(vec3 p) {
   nl = 0.5 + (nl - 0.5) * clamp01((U_NZ.z / gFp - 2.0) / 3.0); // (as fine only as the point it is for)
   float lift, ext;
   relief(p, gFp, lift, ext);
-  float sh0 = rLift + lift + (nl - 0.5) * 7.0 * k, xd = h - U_DECK.x - sh0, ud = xd / (xd > 0.0 ? U_DECK.y + ext : U_DECK.z), ud2 = ud * ud;
-  return U_DECK.w * clamp01((exp(-ud2 * ud2) * (rCover + (nl - 0.5) * 1.4) - 0.22) / 0.38);
+  float w;
+  vec4 m = mapAt(p, gFp, w);
+  float sh0 = mix(rLift, mapLift(m.a), w) + lift + (nl - 0.5) * 7.0 * k, xd = h - U_DECK.x - sh0, ud = xd / (xd > 0.0 ? U_DECK.y + ext : U_DECK.z), ud2 = ud * ud;
+  return U_DECK.w * clamp01((exp(-ud2 * ud2) * (mix(rCover, mapCover(m.a), w) + (nl - 0.5) * 1.4) - 0.22) / 0.38);
 }
 // how much of the star's light reaches a point past the cloud on the way to it (two looks: a kilometer and a half off, and six)
 float sunPast(vec3 p) {
@@ -168,6 +213,9 @@ float glowAt(vec3 p) {
 float gFlashK = 1.0; // (how much of the frame's flash is added at a point, by its distance from the eye: 1 for the march; the models' pass sets 0 and lights by the bolts' own places, AIRLIGHT below)
 void sampleAt(vec3 p, float h, float dist) {
   float k = U_HZT.z;
+#ifdef GIANT_MARCH
+  if (RICH && h < U_DECK.x + 40.0 * k && h > U_LOW.x - 20.0 * k) cloudHere(p, U_FT.x * dist + 1e-3);
+#endif
   float fi = clamp((h - U_TAB.x) / DH, 0.0, U_TAB.y - 1.001);
   int i = int(fi);
   float fr = fi - float(i);
@@ -204,7 +252,7 @@ void sampleAt(vec3 p, float h, float dist) {
   float clr = h > dTop ? (RICH ? max(0.0, h - dTop - 6.0 * k) : h - dTop) : (h < dLo && h > lTop) ? min(dLo - h, h - lTop) : h < lLo ? lLo - h : 0.0;
   // (the high veil: a thin broken sheet well over the main deck, a ceiling to fly under)
   float veilH = 19.0 * k + (nl - 0.5) * 6.0 * k + 0.5 * lifted;
-  if (RICH) clr = min(clr, max(0.0, abs(h - veilH) - 4.5 * k));
+  if (RICH) { clr = min(clr, max(0.0, abs(h - veilH) - 4.5 * k)); gVeil = h - veilH; }
   gClear = clr;
   bool poss = false;
   if (clr <= 0.0) {
@@ -242,7 +290,12 @@ void sampleAt(vec3 p, float h, float dist) {
   if (RICH) {
     rt *= 0.5; // (the haze between the decks thinner: the gap under a deck reads as a space, not more cloud)
     float x = (h - veilH) / (1.6 * k);
-    if (x * x < 7.0) rv = 0.2 * exp(-x * x) * sm3(0.46, 0.72, 0.65 * nz(vec3(p.y, p.z, p.x) / (75.0 * k)) + 0.35 * nl) * (0.6 + 0.8 * nm);
+    // (two sizes of patch, the finer only where it is a few pixels across; thinner from high over it, where the face's field is what is seen)
+    if (x * x < 7.0) {
+      float vf = clamp01((21.0 * k / (U_FT.x * dist + 1e-3) - 2.0) / 3.0);
+      float vn = 0.55 * nz(vec3(p.y, p.z, p.x) / (75.0 * k)) + 0.25 * mix(0.5, nz(vec3(p.z, p.x, p.y) / (21.0 * k) + 5.0), vf) + 0.2 * nl;
+      rv = (0.11 - 0.07 * sm3(60.0, 300.0, U_HZM.w - U_HZM.z)) * exp(-x * x) * sm3(0.47, 0.66, vn) * (0.6 + 0.8 * nm);
+    }
   }
   if (rTowerH > 0.0) { float x = (h - rAnvil) / (2.4 * k); if (x * x < 9.0) ra = sigD * 0.45 * rStormC * sm3(0.36, 0.7, nl) * exp(-x * x); }
   float gas = r1.y, sig = rd + rl + rh + rt + rp + ra + rv + gas;
@@ -273,9 +326,11 @@ void sampleAt(vec3 p, float h, float dist) {
       float lit = 0.62 + 0.62 * past;
       // and the tops' own slope toward the star, from their heights a little way sunward: the sunward face of a tower bright, its lee dim
       vec3 up3 = normalize(p), flat3 = U_LB.xyz - up3 * dot(U_LB.xyz, up3);
-      float l2, e2;
-      relief(p + flat3 / max(length(flat3), 1e-3) * (14.0 * k), gFp, l2, e2);
-      lit *= clamp(1.0 + 0.11 * (lifted + ext - l2 - e2) / k, 0.62, 1.38);
+      float l2, e2, w2;
+      vec3 p2 = p + flat3 / max(length(flat3), 1e-3) * (14.0 * k);
+      relief(p2, gFp, l2, e2);
+      vec4 m2 = mapAt(p2, gFp, w2);
+      lit *= clamp(1.0 + 0.16 * (rLift + lifted + ext - mix(rLift, mapLift(m2.a), w2) - l2 - e2) / k, 0.62, 1.38);
       sunL *= mix(1.0, lit, 0.9);
       difL *= mix(1.0, lit, 0.7);
     }
@@ -438,6 +493,7 @@ void main() {
       if (rTowerH > 0.0) { float xa = h - rAnvil; if (xa * xa < 52.0 * kk * kk) dt = min(dt, max(0.2 * 11.0 * kk, t * 0.04)); } // (the anvils' patches: never strode over)
       if (RICH && h < U_DECK.x + 30.0 * kk && h > U_DECK.x - 9.0 * kk) dt = min(dt, max(13.0 * kk, t * 0.13)); // (towers over a step's reach: never strode over)
       if (T < 0.3) dt *= 1.0 + (0.3 - T) * 4.0;
+      if (RICH && abs(gVeil) < 4.0 * kk) dt = min(dt, max(0.6 * kk * idh, 0.05 * t)); // (the thin high veil: never strode through)
       if (RICH && n > 18) dt *= 1.0 + float(n - 18) * 0.075; // (the steps grow as they run low, so no ray stops short and stripes the picture)
       if (RICH && t < 4.0) dt = min(dt, 0.22 + 0.2 * t); // (the finest noise, near the eye, taken often enough)
       if (t < holdT && dt > holdDt) dt = holdDt;

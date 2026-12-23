@@ -3,6 +3,7 @@
 //   node tools/giant-stages-shots.mjs                       every view of both giants into docs/gpu-giants/stages2-5/
 //   node tools/giant-stages-shots.mjs mavis:alt alt600      the views named (any part of the name)
 //   --out DIR  --tag before  (files are <tag->giant-view.png)   --k 3 (times up)   --reps 3 (frames timed)   --off  (the new air features off: post.giantAir2 false, for before/after)
+//   --descent: a descent from 640 to 340 km in 5 km steps (the ball handing over to the volume), its frame-to-frame change and a sheet of every 10th frame
 //   --realgpu (or SW_REAL_GPU=1): the machine's own card (tools/browser-launch.mjs); else SwiftShader, whose times say only how the work is spread.
 // The times printed are the whole frame's (render plus a one-pixel read that waits for the card).
 import http from 'node:http';
@@ -43,6 +44,16 @@ try {
   const names = await p.evaluate(() => window.giantShots.SHOTS);
   const list = want.length ? names.filter((n) => want.some((w) => n.includes(w))) : names;
   fs.mkdirSync(outDir, { recursive: true });
+  if (args.includes('--descent')) {
+    for (const g of ['mavis', 'gen']) {
+      const r = await p.evaluate((g) => window.giantShots.descent(g), g);
+      const d = r.rows.map((x) => x.diff), mean = d.reduce((a, b) => a + b, 0) / d.length, max = Math.max(...d);
+      console.log(`${g} descent 640 to 340 km in 5 km steps: mean change a step ${mean.toFixed(2)} levels, largest ${max.toFixed(2)} (at ${r.rows[d.indexOf(max)].alt} km); map strips drawn ${r.strips}`);
+      const imgs = r.urls.map((u) => decodePng(Buffer.from(u.url.split(',')[1], 'base64'))), w = imgs[0].w, h = imgs[0].h, cols = 4, gap = 2, W = cols * (w + gap), H = Math.ceil(imgs.length / cols) * (h + gap), data = new Uint8Array(W * H * 4).fill(255);
+      imgs.forEach((im, i) => { for (let y = 0; y < h; y++) data.set(im.data.subarray(y * w * 4, (y + 1) * w * 4), (((i / cols) | 0) * (h + gap) + y) * W * 4 + (i % cols) * (w + gap) * 4); });
+      fs.writeFileSync(path.join(outDir, `${tag ? `${tag}-` : ''}descent-${g}.png`), encodePng({ w: W, h: H, data }));
+    }
+  } else {
   for (const n of list) {
     const r = await p.evaluate(([n, o]) => window.giantShots.shot(n, o), [n, { reps, post: off ? { giantAir2: false } : {} }]);
     if (r.error) { console.log(`no card: ${r.error}`); failed = true; break; }
@@ -51,6 +62,7 @@ try {
     const file = path.join(outDir, `${tag ? `${tag}-` : ''}${n.replace(':', '-')}.png`);
     fs.writeFileSync(file, encodePng({ w: W, h: H, data }));
     console.log(`${n}  ${r.ms.toFixed(1)} ms  syncs [${(r.syncs || []).join(', ')}] readbacks ${r.readbacks}  air ${r.air ? `${r.air.nbx}x${r.air.nby} rays` : '-'}  ${file}`);
+  }
   }
   console.log(real ? 'real card' : 'SwiftShader (not a card: times are not the game\'s)');
 } finally {

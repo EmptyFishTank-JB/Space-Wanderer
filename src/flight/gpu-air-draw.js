@@ -8,11 +8,13 @@
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
 import { UPLOAD_UNIT } from '../render/gpu/frame.js';
 import { build, VS } from '../render/gpu/compose-gl.js';
+import { CloudMap, MU } from './gpu-cloudmap-draw.js';
+import { halfKm, texelKm } from './gpu-cloudmap.js';
 import { MARCH_FS, OVER_FS, BOLT_VS, BOLT_FS } from './gpu-air-glsl.js';
 import { FRAME_FLOATS, NLAYER, NOISE_W, NOISE_H, MAX_FLASH, packFrame, packProps, packTables, noiseBytes, flashSources } from './gpu-air.js';
 
 /** The units the air's shaders read from: the frame's color and depth (as the post passes have them), then its own tables, state and records. */
-export const AU = { base: 0, baseZ: 1, nt: 16, tab: 17, colD: 18, props: 19, stA: 20, stB: 21, stC: 22, recA: 23, recB: 24, recC: 25, endA: 26, endB: 27, endC: 28, seg: 29 };
+export const AU = { base: 0, baseZ: 1, nt: 16, tab: 17, colD: 18, props: 19, stA: 20, stB: 21, stC: 22, recA: 23, recB: 24, recC: 25, endA: 26, endB: 27, endC: 28, seg: 29, map: MU.map };
 export const MAX_SEG = 4096;
 
 export class GpuAir {
@@ -29,7 +31,7 @@ export class GpuAir {
       for (const [n, u] of Object.entries(units)) { const l = gl.getUniformLocation(p, n); if (l) gl.uniform1i(l, u); }
       return { p, loc: {} };
     };
-    const common = { uNT: AU.nt, uTab: AU.tab, uColD: AU.colD, uProps: AU.props, uStA: AU.stA, uStB: AU.stB, uStC: AU.stC, uRecA: AU.recA, uRecB: AU.recB, uRecC: AU.recC, uEndA: AU.endA, uEndB: AU.endB, uEndC: AU.endC, uBase: AU.base, uBaseZ: AU.baseZ, uSeg: AU.seg };
+    const common = { uNT: AU.nt, uTab: AU.tab, uColD: AU.colD, uProps: AU.props, uStA: AU.stA, uStB: AU.stB, uStC: AU.stC, uRecA: AU.recA, uRecB: AU.recB, uRecC: AU.recC, uEndA: AU.endA, uEndB: AU.endB, uEndC: AU.endC, uBase: AU.base, uBaseZ: AU.baseZ, uSeg: AU.seg, uMap: AU.map };
     this.march_ = prog(VS, MARCH_FS, 'air march', common);
     this.over_ = prog(VS, OVER_FS, 'air over', common);
     this.bolt_ = prog(BOLT_VS, BOLT_FS, 'air bolts', common);
@@ -40,6 +42,7 @@ export class GpuAir {
     this.block = new Float32Array(FRAME_FLOATS);
     this.flashes = new Float32Array(MAX_FLASH * 8);
     this.last = null; this.fails = 0; this.error = null;
+    this.map = null; this.mapBroke = false;
   }
   loc(P, n) { return n in P.loc ? P.loc[n] : (P.loc[n] = this.gl.getUniformLocation(P.p, n)); }
   /** A 2D texture (nearest, clamped) on a unit, bound there. */
@@ -117,6 +120,9 @@ export class GpuAir {
     this.table('colD', AU.colD, gl.R32F, TP.dn, 21, gl.RED, TP.colD);
     this.table('props', AU.props, gl.RGBA32F, PP.w, PP.h, gl.RGBA, PP.data);
     const R = this.targets(nbx, nby), P = this.march_;
+    // (the giant's own field mapped under the eye, a strip a frame: stage 4. A card that can't make it keeps the march without: the decks from the grid and the noise)
+    const M = Fm.fx2 && Fm.flow ? this.cloudMap() : null;
+    if (M) M.update(Fm.OB, Fm.flow, Fm.R, Fm.W, Fm.key);
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
     gl.useProgram(P.p);
     this.bindFrame(P, A, Fm, view, fade);
@@ -124,6 +130,12 @@ export class GpuAir {
     const FL = Fm.fx2 ? flashSources(Fm, Fm.bolts ? Fm.bolts() : null, view, A.eye ? A.eye.storm : 0, this.flashes) : { data: this.flashes.fill(0), n: 0 };
     gl.uniform4fv(this.loc(P, 'uFl'), FL.data);
     gl.uniform1i(this.loc(P, 'uFlN'), FL.n);
+    gl.uniform1f(this.loc(P, 'uMapOn'), M ? 1 : 0);
+    gl.activeTexture(gl.TEXTURE0 + AU.map); gl.bindTexture(gl.TEXTURE_2D_ARRAY, M ? M.array : null);
+    if (M) {
+      const U = M.uniforms(halfKm(Fm.R), [0, 1, 2].map((l) => texelKm(Fm.R, l)));
+      gl.uniform4fv(this.loc(P, 'uMA'), U.A); gl.uniform4fv(this.loc(P, 'uME'), U.E); gl.uniform4fv(this.loc(P, 'uMN'), U.N);
+    }
     this.flashN = FL.n;
     gl.bindVertexArray(this.vao);
     for (const [k, u] of [['nt', AU.nt], ['tab', AU.tab], ['colD', AU.colD], ['props', AU.props]]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, k === 'nt' ? this.nt : this[k].t); }
@@ -152,6 +164,12 @@ export class GpuAir {
     this.last = { nbx, nby, layers: NLAYER, rays: nbx * nby, gx: A.grid.gx, gy: A.grid.gy };
     this.view = { A, Fm, view, fade };
     return true;
+  }
+  /** The cloud map (made the first time it is wanted), or null where it will not build here. */
+  cloudMap() {
+    if (this.map || this.mapBroke) return this.map;
+    try { this.map = new CloudMap(this.dev); } catch (e) { this.mapBroke = true; console.warn('The giant cloud map would not build here: the air is marched without it.', e); }
+    return this.map;
   }
   /** The march's results on the units a pass reads them from. */
   bindRecords() {

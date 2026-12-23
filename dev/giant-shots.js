@@ -10,6 +10,7 @@ import { systemScene, advance, rotate, v3 } from '../src/flight/world3d.js';
 import { weatherOf } from '../src/flight/atmosphere.js';
 import { MW1_SEED } from '../src/space/world.js';
 import { boltGrow } from '../src/flight/lightning.js';
+import { gpuAir } from '../src/flight/gpu-air-draw.js';
 
 const data = await loadData();
 const S = stageOf(4, data.space), sky0 = skyFor(S.seed, S.scene.sys, data.space);
@@ -100,5 +101,26 @@ async function shot(name, o = {}) {
   const f = r.stats.gpuFrame;
   return { url: cv.toDataURL('image/png'), ms: times[times.length >> 1], air: r.stats.gpuAir, syncs: f ? f.syncs : null, readbacks: f ? f.readbacks : null, renderer: decision.probe && decision.probe.renderer };
 }
-window.giantShots = { SHOTS: Object.keys(GIANTS).flatMap((g) => Object.keys(VIEWS).map((v) => `${g}:${v}`)), shot };
+/**
+ * A descent in steps down one way (no pop from the ball to the volume, and the map kept as you go): from alt0 to alt1 km in `step` km, the view fixed. Each frame's mean change from
+ * the last (levels of 255); returns { rows: [{ alt, diff }], strips (the map's, drawn a frame at a time), urls (every `every`th frame) }.
+ */
+async function descent(gid, { alt0 = 640, alt1 = 340, step = 5, every = 10, mu = 0.55, pitch = 0.6 } = {}) {
+  const G = GIANTS[gid], r = renderers[gid] || (renderers[gid] = new GraphicsRenderer()), ctx = cv.getContext('2d', { willReadFrequently: true });
+  gpuDecide('gpu', location.search);
+  const rows = [], urls = [];
+  let last = null, i = 0;
+  for (let alt = alt0; alt >= alt1 - 1e-9; alt -= step, i++) {
+    const cam = camAt(G, { alt, mu, pitch }), t = 40 + i / 60;
+    r.render(ctx, { scene: G.scene, sky: G.sky, cam, t, wt: G.wt + 40 * 40, craft: null, models: [], lamps: [], spots: [], rocks: [], beams: [], cockpit: null, orbits: false, halos: false, figures: false, rounds: [], impacts: [], booms: [], vel: [0, 0, 0], post: { ...POST } }, 1);
+    const d = ctx.getImageData(0, 0, W0, H0).data;
+    if (last) { let s = 0; for (let k = 0; k < d.length; k += 4) s += (Math.abs(d[k] - last[k]) + Math.abs(d[k + 1] - last[k + 1]) + Math.abs(d[k + 2] - last[k + 2])) / 3; rows.push({ alt, diff: s / (W0 * H0) }); }
+    last = d;
+    if (i % every === 0) urls.push({ alt, url: cv.toDataURL('image/png') });
+    await new Promise((ok) => setTimeout(ok, 0));
+  }
+  const GA = gpuAir();
+  return { rows, urls, strips: GA && GA.map ? GA.map.strips : 0 };
+}
+window.giantShots = { descent, SHOTS: Object.keys(GIANTS).flatMap((g) => Object.keys(VIEWS).map((v) => `${g}:${v}`)), shot };
 window.giantShotsReady = true;
