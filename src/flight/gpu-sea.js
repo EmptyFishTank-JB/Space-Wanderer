@@ -23,7 +23,8 @@
 // WHAT IT DRAWS (canDrawSea): the sea in one anchor's patch of the world, or up to four where patches meet (GPU stage 3b, job 2: a cube's corner has three, the middle of four cells' corners four): the open sea, deep, and (GPU stage 3b, job 1) the shallows and a surveyed coast: Damian 1020's reef
 // (the swell turned over its bed by the coast's table, the surf), a shore's wash and its depth's colors, the waves cut by the depth (openFactor's table). Declined to the processor's pass: Blackwater's
 // storm (its weight on the near grids) and a card that fails. The CPU stays the fallback in every case, the same frame.
-import { anchorFor, anchorsAt, oceanOf, phaseNow, planeXY, trainFade, coxMunk, WATER, coastWavesOf, openFactor, COAST_LAM, seaMaskOf, deanDepth } from './sea.js';
+import { anchorFor, anchorsAt, oceanOf, phaseNow, planeXY, trainFade, coxMunk, WATER, coastWavesOf, openFactor, COAST_LAM, seaMaskOf, deanDepth, blendShore } from './sea.js';
+import { latticeOf } from './shore.js';
 import { LEVELS, toBodyDir } from './sea-field.js';
 import { FAR_M, depthMapOf, hazeBeta } from './sea-draw.js';
 import { SEA_LAMP } from './lighting.js';
@@ -43,7 +44,7 @@ export const DEEP_M = 120;
 export const MAX_TRAINS = 16, MAX_ANCHORS = 4;
 
 /** (BED, COAST_LAYERS, KO_N, KO_DEEP below.) The block's layout (vec4 indexes), the card's `uS`. The shader's #defines are made from this (SH_NAME), so none can drift. */
-const L = ['VIEW', 'EYE', 'CF', 'CR', 'CU', 'L', 'ET', 'NT', 'UT', 'LT', 'PL0', 'PL1', 'DF', 'INV', 'WIND', 'WIND2', 'SKY', 'SKY2', 'FLG', 'LIMB', 'RIM', 'CCOL', 'GRID', 'GRID2', 'STORM', 'STORM2', 'STORM3', 'CLV', 'CLV2', 'CLV3', 'CLV4', 'TIME', 'TIME2', 'RAIN'];
+const L = ['VIEW', 'EYE', 'CF', 'CR', 'CU', 'L', 'ET', 'NT', 'UT', 'LT', 'PL0', 'PL1', 'DF', 'INV', 'WIND', 'WIND2', 'SKY', 'SKY2', 'FLG', 'LIMB', 'RIM', 'CCOL', 'GRID', 'GRID2', 'STORM', 'STORM2', 'STORM3', 'CLV', 'CLV2', 'CLV3', 'CLV4', 'TIME', 'TIME2', 'RAIN', 'SHORE', 'SHORE2'];
 export const SH = {};
 L.forEach((n, i) => { SH[n] = i; });
 SH.LAMPS = L.length; // the lamps: two vec4 each (p, range; d, k)
@@ -240,10 +241,36 @@ export function floorAt(F, P, dx, dy) {
         best = Math.min(best, Math.hypot(ex, ey));
       }
     }
+    // (the drawn and felt coast's own distance, where its square has the point: the shader's)
+    const R = P.shore;
+    if (R) {
+      const L = F.lat || (F.lat = shoreMap(F, R)), x = L[0] + L[2] * dx + L[3] * dy, y = L[1] + L[4] * dx + L[5] * dy;
+      if (x >= 0 && y >= 0 && x < R.n - 1 && y < R.n - 1) {
+        const i = x | 0, j = y | 0, a = x - i, b = y - j, D = R.dist, o = j * R.n + i;
+        best = blendShore((D[o] * (1 - a) + D[o + 1] * a) * (1 - b) + (D[o + R.n] * (1 - a) + D[o + R.n + 1] * a) * b, best);
+      }
+    }
     return deanDepth(best);
   }
   const D = depthMapOf(F.body, F.tex), fu = ((fu0 % TEX_W) + TEX_W) % TEX_W, fv = Math.min(TEX_H - 1.001, Math.max(0, fv0)), i0 = fu | 0, j0 = fv | 0, i1 = i0 + 1 < TEX_W ? i0 + 1 : 0, a = fu - i0, b = fv - j0;
   return (D[j0 * TEX_W + i0] * (1 - a) + D[j0 * TEX_W + i1] * a) * (1 - b) + (D[(j0 + 1) * TEX_W + i0] * (1 - a) + D[(j0 + 1) * TEX_W + i1] * a) * b;
+}
+
+/**
+ * The card's map from the eye's plane (d, m) to a shore square's texels: [x0, y0, dx/de, dx/dn, dy/de, dy/dn], worked out by the lattice coordinates of points 500 m each way (F.nE, F.E, F.Nn:
+ * the point under the eye and its east and north).
+ */
+export function shoreMap(F, R) {
+  const at = (e, n) => { const Rm = F.Rm, q = [F.nE[0] * Rm + F.E[0] * e + F.Nn[0] * n, F.nE[1] * Rm + F.E[1] * e + F.Nn[1] * n, F.nE[2] * Rm + F.E[2] * e + F.Nn[2] * n], l = Math.hypot(...q); return latticeOn(F.body, R.F, [q[0] / l, q[1] / l, q[2] / l]); };
+  const J = F.J, det = J[0] * J[3] - J[1] * J[2];
+  // (d is the anchor plane's meters from the eye's point: the eye's own east and north are that taken back through the plane's map)
+  const o = at(0, 0), e = at(500, 0), n = at(0, 500), ex = (e[0] - o[0]) / 500, ey = (e[1] - o[1]) / 500, nx = (n[0] - o[0]) / 500, ny = (n[1] - o[1]) / 500;
+  return [o[0] - R.i0, o[1] - R.j0, (ex * J[3] - nx * J[2]) / det, (-ex * J[1] + nx * J[0]) / det, (ey * J[3] - ny * J[2]) / det, (-ey * J[1] + ny * J[0]) / det];
+}
+/** A direction's lattice coordinates on a given face (a little past its edge too: the square may cross it). */
+function latticeOn(body, F, n) {
+  const i = F >> 1, s = F & 1 ? 1 : -1, ai = n[i] * s, N = latticeOf(body, n).N;
+  return [((n[(i + 1) % 3] / ai + 1) / 2) * N, ((n[(i + 2) % 3] / ai + 1) / 2) * N];
 }
 
 /** openFactor's cut by depth as the card holds it: KO_N samples from 0 to KO_DEEP m (1 beyond), read with a linear blend (the shader's koOf). */
@@ -382,6 +409,11 @@ export function packSea(F, P, view, out = new Float32Array(SEA_FLOATS)) {
   if (G) {
     const T = A0.farT ?? (A0.farT = A0.trains.slice().sort((p, q) => q.lam - p.lam)), cl = coastLayers(G, A0.trains);
     T.forEach((t, i) => { if (i < MAX_TRAINS) out[SH.CI * 4 + i] = cl.layer[A0.trains.indexOf(t)]; });
+  }
+  // the drawn and felt coast's square (shore.js), where the draw has one: its place under the eye and how it changes a meter east and north
+  if (P.shore && P.bed === BED.BEACH) {
+    const L = shoreMap(F, P.shore);
+    put(SH.SHORE, L[0], L[1], P.shore.n, 1); put(SH.SHORE2, L[2], L[3], L[4], L[5]);
   }
   // the lamps' pools
   const lamps = F.lamps || [];

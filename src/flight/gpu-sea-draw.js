@@ -18,7 +18,8 @@ import { SEA_FLOATS, NODES, COAST_LAYERS, BED, GRID, SH, SFLAG, packSea, packSea
 import { FFT_FS_SPECTRUM, FFT_FS_STEP, FFT_FS_FOAM, FFT_FS_ASSEMBLE } from './gpu-sea-fft-glsl.js';
 import { ATLAS, loopPhase, packSpectrum } from './sea-gfft.js';
 import { FFT_N, FOAM_TAU } from './sea-fft.js';
-import { seaMaskOf } from './sea.js';
+import { seaMaskOf, coastNear } from './sea.js';
+import { shoreRegionGen, latticeOf, REGION, SHORE } from './shore.js';
 import { SEA_FS_CLOUD3D } from './gpu-cloud3d-glsl.js';
 import { cloudFrame, packCloudBlock, layerState } from './gpu-cloud3d.js';
 import { SEA_FS_CLOUDL, SEA_FS_CLOUDL_UP, SEA_FS_WXDBG, SEA_FS_SHADOW, SEA_FS_VEIL } from './gpu-cloud-layers-glsl.js';
@@ -45,6 +46,8 @@ const AW = ATLAS.cols * FFT_N, AH = ATLAS.rows * FFT_N, LEVELS_N = Math.log2(FFT
 const FFT_UNITS = [8, 9, 10];
 /** Where the foam has nothing from before (a new grid, or the clock jumped), the moments worked out to fill it in: FOAM_WARM of them, FOAM_STEP s apart, before the frame's own (the foam's fading is FOAM_TAU s). */
 const FOAM_WARM = 5, FOAM_STEP = 0.6;
+/** The most a frame gives the shore's square (ms) while it is made. */
+const SHORE_SLICE_MS = 2;
 /** The one texture unit the layered clouds' upsample reads the half-size march from (the last of the 16 a card has: no sea table keeps it). */
 const HALF_UNIT = 15;
 
@@ -212,19 +215,11 @@ export class GpuSea {
   sendShallows(P, F) {
     const gl = this.gl;
     let bytes = 0;
+    bytes += this.sendShore(P, F);
     const G = P.coast;
     if (G && this.coastFor !== G) {
-      const n = G.n, layers = COAST_LAYERS;
-      if (this.coastN !== n) {
-        gl.deleteTexture(this.coastTex);
-        gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uCoast);
-        this.coastTex = gl.createTexture();
-        gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.coastTex);
-        gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA32F, n, n, layers);
-        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v);
-        this.coastN = n;
-      }
-      gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uCoast); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.coastTex);
+      const n = G.n;
+      this.coastStore(n);
       const buf = new Float32Array(n * n * 4), cl = coastLayers(G, P.A0.trains);
       for (let o = 0; o < n * n; o++) { buf[o * 4] = G.bed[o]; buf[o * 4 + 1] = G.surf[o] / 255; }
       gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, n, n, 1, gl.RGBA, gl.FLOAT, buf);
@@ -257,6 +252,64 @@ export class GpuSea {
     gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uCoast); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.coastTex);
     gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uShore); gl.bindTexture(gl.TEXTURE_2D, this.shoreTex);
     return bytes;
+  }
+  /**
+   * The drawn and felt coast round the eye on a mapped sea (shore.js): its square of distances worked out a little a frame and sent as the coast texture (a mapped sea has no surveyed coast's grid), made
+   * again once the eye has moved away from its middle. Until it is there the shader takes the map's own coarse distance. GpuSea.shoreNow (the tools and tests): made whole at once. Returns the bytes sent.
+   */
+  sendShore(P, F) {
+    P.shore = null;
+    const gl = this.gl, body = F.body;
+    if (P.bed !== BED.BEACH || GpuSea.coarseShore || !coastNear(body, F.nE)) return 0; // (coarseShore: the tools' before picture)
+    const L = latticeOf(body, F.nE), R = this.shore;
+    const near = R && R.body === body && R.F === L.F && Math.max(Math.abs(L.x - R.i0 - R.n / 2), Math.abs(L.y - R.j0 - R.n / 2)) * SHORE.cell < REGION.move;
+    if (!near && !(this.shoreJob && this.shoreJob.body === body)) this.shoreJob = { body, gen: shoreRegionGen(body, F.nE) };
+    let bytes = 0;
+    const J = this.shoreJob;
+    if (J && J.body === body) {
+      const until = performance.now() + SHORE_SLICE_MS;
+      for (;;) {
+        const r = J.gen.next();
+        if (r.done) {
+          this.shore = { ...r.value, body };
+          this.shoreJob = null;
+          bytes += this.uploadShore(this.shore);
+          break;
+        }
+        if (!GpuSea.shoreNow && performance.now() >= until) break;
+      }
+    }
+    const S = this.shore;
+    if (S && S.body === body && S.F === L.F) {
+      if (this.coastFor !== S) bytes += this.uploadShore(S);
+      P.shore = S;
+    }
+    gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uCoast); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.coastTex);
+    return bytes;
+  }
+  /** A shore square into the coast texture's first layer. */
+  uploadShore(S) {
+    const gl = this.gl, n = S.n;
+    this.coastStore(n);
+    const buf = new Float32Array(n * n * 4);
+    for (let o = 0; o < n * n; o++) buf[o * 4] = S.dist[o];
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, n, n, 1, gl.RGBA, gl.FLOAT, buf);
+    this.coastFor = S;
+    return buf.byteLength;
+  }
+  /** The coast texture at a side of n texels (made again where it isn't), bound on its unit. */
+  coastStore(n) {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uCoast);
+    if (this.coastN !== n) {
+      gl.deleteTexture(this.coastTex);
+      this.coastTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.coastTex);
+      gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA32F, n, n, COAST_LAYERS);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v);
+      this.coastN = n;
+    }
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.coastTex);
   }
   /** The nodes' two float textures and their framebuffer. */
   makeNodes() {

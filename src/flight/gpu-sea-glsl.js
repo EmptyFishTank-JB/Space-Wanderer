@@ -13,7 +13,8 @@ import { SH, AN, AN_STRIDE, SEA_VEC4, SFLAG, GRID, NODES, MAX_TRAINS, MAX_ANCHOR
 import { FAR_M, STORM_SHAPE } from './sea-draw.js';
 import { STORM_LOOK } from './gpu-storm.js';
 import { NEAR } from '../walk/raster.js';
-import { WATER } from './sea.js';
+import { WATER, SHORE_BLEND_M } from './sea.js';
+import { SHORE } from './shore.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
@@ -24,7 +25,7 @@ const DEFS = [
   ...Object.entries(AN).map(([k, v]) => `#define AN_${k} ${v}`), `#define ANS ${AN_STRIDE}`, `#define MAXA ${MAX_ANCHORS}`,
   `#define SEA_N ${SEA_VEC4}`, `#define MAXTR ${MAX_TRAINS}`,
   ...Object.entries(SFLAG).map(([k, v]) => `#define SF_${k} ${v}`),
-  `#define S_FAR_M ${f(FAR_M)}`, `#define SHELF_M ${f(SHELF_M)}`, `#define S_FOOT_NEAR ${f(GRID.footNear)}`, `#define S_FOOT_FAR ${f(GRID.footFar)}`, `#define S_NEAR ${f(NEAR)}`,
+  `#define S_FAR_M ${f(FAR_M)}`, `#define S_REACH ${f(SHORE.reach)}`, `#define S_BLEND ${f(SHORE_BLEND_M)}`, `#define SHELF_M ${f(SHELF_M)}`, `#define S_FOOT_NEAR ${f(GRID.footNear)}`, `#define S_FOOT_FAR ${f(GRID.footFar)}`, `#define S_NEAR ${f(NEAR)}`,
   `#define NG_W ${NODES.w}`, `#define NG_H ${NODES.h}`, `#define MAXLAMP ${SEA_LAMP.max}`,
   `#define S_WN ${f(WATER.n)}`, `#define S_TEXW ${f(TEX_W)}`, `#define S_TEXH ${f(TEX_H)}`, `#define S_FOAMA ${f(WATER.foamA)}`, `#define S_CREST_T ${f(Math.exp(-WATER.Kd[1] * 1.5))}`,
   `const vec3 S_LAMP_TINT = vec3(${SEA_LAMP.tint.map(f).join(', ')});`, `#define S_LAMP_K ${f(SEA_LAMP.k)}`, `#define S_LAMP_FACE ${f(SEA_LAMP.face)}`,
@@ -99,6 +100,14 @@ float sShoreDist(vec2 f) {
   }
   return best;
 }
+// the drawn and felt coast's distance (m) at a plane point, from its square round the eye (shore.js: in the coast texture's first layer): -1 off the square or with none
+float sShoreFine(vec2 d) {
+  vec4 a = uS[SH_SHORE], b = uS[SH_SHORE2];
+  if (a.w < 0.5) return -1.0;
+  vec2 g = a.xy + vec2(b.x * d.x + b.y * d.y, b.z * d.x + b.w * d.y);
+  if (g.x < 0.0 || g.y < 0.0 || g.x >= a.z - 1.0 || g.y >= a.z - 1.0) return -1.0;
+  return coastTex(0, g).r;
+}
 // the floor's depth (m, down from the mean sea; negative where an islet stands out of it) at a plane point d: the coast's surveyed bed on its grid, else the map's
 float sBedAt(vec2 d) {
   int mode = int(uS[SH_COAST].x + 0.5);
@@ -108,7 +117,14 @@ float sBedAt(vec2 d) {
   if (mode == 3) return 4000.0;
   vec2 fuv = sFuv(d);
   float dm = sDepthMap(fuv);
-  if (mode == 2 && dm < 300.0) { float s = sShoreDist(fuv); return min(4000.0, 0.1 * pow(s * s, 1.0 / 3.0) + max(0.0, s - 1e5) * 0.03); }
+  if (mode == 2) {
+    float f = sShoreFine(d);
+    if (f < S_REACH || dm < 300.0) {
+      // (sea.js blendShore: the drawn and felt coast's distance near the shore, the map's own past it; its loop only where it counts)
+      float s = f >= 0.0 && f < S_BLEND ? f : f >= 0.0 ? (f >= S_REACH ? max(sShoreDist(fuv), S_REACH) : mix(f, max(sShoreDist(fuv), f), smv((f - S_BLEND) / (S_REACH - S_BLEND)))) : sShoreDist(fuv);
+      return min(4000.0, 0.1 * pow(s * s, 1.0 / 3.0) + max(0.0, s - 1e5) * 0.03);
+    }
+  }
   return dm;
 }
 vec4 anA(int k, int j) { return uS[SH_AN + k * ANS + j]; }

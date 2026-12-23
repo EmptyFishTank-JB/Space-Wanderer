@@ -7,7 +7,7 @@ import { drawPicture } from '../src/render/film.js';
 import { W as W0, H as H0 } from '../src/render/gfx.js';
 import { seaShots } from './gpu-sea-shots.js';
 import { coastShots } from './gpu-coast-shots.js';
-import { gpuSea } from '../src/flight/gpu-sea-draw.js';
+import { gpuSea, GpuSea } from '../src/flight/gpu-sea-draw.js';
 import { gridTwin, assembleTexel } from '../src/flight/sea-gfft.js';
 import { seaTakesFrame } from '../src/flight/gpu-sea.js';
 
@@ -19,6 +19,7 @@ export async function install() {
   const byName = (n) => list.find((s) => s.name === n);
   const gp = new GraphicsRenderer();
   gpuDecide('gpu', location.search);
+  GpuSea.shoreNow = true; // (the shore's square made whole in the first frame: a picture wants it now)
   const canvas = (s) => Object.assign(document.createElement('canvas'), { width: Math.round(W0 * s), height: Math.round(H0 * s) });
   /** A shot drawn n times at render scale s; the picture k times up. */
   function render(name, { s = 1, k = 3, n = 3, opts = {}, shot = null, post = {} } = {}) {

@@ -33,6 +33,7 @@ import { lookOfAny } from '../render/looks.js';
 import { hash, noise3 } from '../render/gfx.js';
 import { hasCoast, coastFrame, coastBedXY, coastPlateau, damianDepthM, stormWeight, BLACKWATER, DAMIAN_COAST } from './coast.js';
 import { makeOcean, makeOceanGen, sampleWaves, PHYS_K } from './sea-fft.js';
+import { shoreNearM, SHORE } from './shore.js';
 
 /** The wave field's shape, as a number: raised when the sea's waves change, so a tool or a note can tell. */
 export const SEA_REV = 3; // (3: the wind waves' frequencies whole turns of a 1,000 s loop, for the card's transform: sea-fft.js SEA_LOOP)
@@ -487,6 +488,18 @@ export function shoreDistM(body, nB) {
   }
   return best;
 }
+/** Whether the coast that is drawn and felt (shore.js) may be near a point: a dry texel of the map among the nine round it. */
+export function coastNear(body, nB) {
+  const M = seaMaskOf(body), [fu, fv] = texelOf(body, nB), i0 = fu | 0, j0 = fv | 0;
+  for (let j = Math.max(0, j0 - 1); j <= Math.min(TEX_H - 1, j0 + 1); j++) for (let di = -1; di <= 1; di++) if (!M[j * TEX_W + ((i0 + di + TEX_W) % TEX_W)]) return true;
+  return false;
+}
+/** How far a shore's distance comes from the drawn and felt coast (shore.js) before the map's own takes over: from this many meters to SHORE.reach. */
+export const SHORE_BLEND_M = 900;
+/** The fine coast's distance f (m, SHORE.reach where none) and the map's coarse c as one: the fine near the shore, smoothly the coarse past it (the shader's). */
+export const blendShore = (f, c) => (f >= SHORE.reach ? Math.max(c, SHORE.reach) : f + (Math.max(c, f) - f) * sm((f - SHORE_BLEND_M) / (SHORE.reach - SHORE_BLEND_M)));
+/** How far (m) a point of a mapped sea is from the shore: the coast as it is drawn and felt, the map's texels past a kilometer or two of it. */
+export const shoreAtM = (body, nB) => (coastNear(body, nB) ? blendShore(shoreNearM(body, nB), shoreDistM(body, nB)) : shoreDistM(body, nB));
 /**
  * The sea floor at a body-fixed direction (m, from the sea's level: negative under water): Damian's surveyed coast
  * (Codex's floor, on its plateau), Damian's map elsewhere (its plateaus 20 m down and deeper), a shore's beach profile
@@ -503,7 +516,7 @@ export function bedAt(body, nB) {
     return -damianDepthM(body, nB);
   }
   if (body.type === 'water_world') return -4000;
-  return -deanDepth(shoreDistM(body, nB));
+  return -deanDepth(shoreAtM(body, nB));
 }
 
 // ───────── the coast's waves ─────────

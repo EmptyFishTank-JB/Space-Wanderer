@@ -12,6 +12,7 @@ import { setGpuSeaForTest } from '../src/flight/gpu-sea-draw.js';
 import { MAX_ANCHORS, AN_STRIDE, AN, SH, SEA_FLOATS, BED, canDrawSea, packSea, waveAt, floorAt } from '../src/flight/gpu-sea.js';
 import { SEA_VS, SEA_FS_MESH } from '../src/flight/gpu-sea-glsl.js';
 import { seaSample, bedAt, anchorsAt, seaMaskOf, wetFrac, texelOf } from '../src/flight/sea.js';
+import { shoreRegion } from '../src/flight/shore.js';
 import { toBodyDir } from '../src/flight/sea-field.js';
 import { coastShots } from '../dev/gpu-coast-shots.js';
 
@@ -108,6 +109,7 @@ test('each patch\'s weights are in the block: the corner weights of every patch 
 test('the shallows across a patch seam: the floor\'s depth is one function of the eye\'s plane (the map\'s texels through it), so at a seam where two patches\' seas blend it is the sea.js floor within a few centimeters, with no step where the weights change', () => {
   const S = frame('coastSeam');
   assert.ok(S.plan.ok, S.plan.reason); assert.ok(S.plan.anchors.length >= 2, `${S.plan.anchors.length} patches`); assert.equal(S.plan.bed, BED.BEACH);
+  S.plan.shore = shoreRegion(S.body, S.F.nE); // (the floor's shore is the drawn coast's now: the card's square of distances to it, as the draw makes it)
   let worst = 0, lo = 1e9, hi = -1, prev = null, step = 0;
   for (let i = 0; i < 400; i++) {
     const dx = -600 + (i % 20) * 60, dy = -600 + ((i / 20) | 0) * 60, d = [0, 0, 0];
