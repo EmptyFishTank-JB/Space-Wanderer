@@ -1,11 +1,12 @@
 // Gas giant air, stages 2 to 5 on the card: what's pure of it. (The pictures: node tools/giant-stages-shots.mjs, docs/gpu-giants/stages2-5/.)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_FLASH, flashSources, packFrame, UI, FRAME_FLOATS } from '../src/flight/gpu-air.js';
+import { MAX_FLASH, MAX_WISPS, flashSources, packFrame, packWisps, UI, FRAME_FLOATS } from '../src/flight/gpu-air.js';
 import { MARCH_FS, OVER_FS, AIR_SAMPLE } from '../src/flight/gpu-air-glsl.js';
 import { halfKm, mapBasis, staleness, packMapBlock } from '../src/flight/gpu-cloudmap.js';
 import { MAP_FS } from '../src/flight/gpu-cloudmap-glsl.js';
 import { HEAD, GIANT_FLOATS } from '../src/flight/gpu-giant.js';
+import { giantDepth, DARK_KM } from '../src/flight/atmosphere.js';
 
 const Fm = (extra = {}) => ({ R: 70000, B: { k: 1, deck: { mid: -5 } }, OB: [70010, 0, 0], t: 12, storms: () => [[1, 0, 0, 0.000002, 0.8]], T0: [1, 0, 0], T1: [0, 1, 0], T2: [0, 0, 1], ...extra });
 
@@ -77,4 +78,31 @@ test('stage 4: one field: the map is drawn by the face shader\'s own functions f
   assert.ok(!MAP_FS.includes('heightAtPx(pc'), 'not its ball pass');
   assert.equal((MAP_FS.match(/void main\(\)/g) || []).length, 1);
   assert.ok(MARCH_FS.includes('uniform sampler2DArray uMap;') && MARCH_FS.includes('cloudHere(p'));
+});
+
+test('stage 5: wisps in the cloud, carried on the air and streaked by your way through it; none in the clear far above', () => {
+  const B = { k: 1, top: 78, deck: { mid: -5, up: 8 }, low: { mid: -31, up: 5.5 } };
+  const o = { eye: [70_000_000, 100, 50], wind: [0, 40, 0], vel: [0, 0, 0], t: 10, basis: { f: [0, 1, 0], r: [0, 0, 1], u: [1, 0, 0] }, sig: 1, alt: 0, B, storm: 0 };
+  const a = packWisps(o), b = packWisps(o);
+  assert.ok(a.n > 100 && a.n <= MAX_WISPS);
+  assert.deepEqual([...a.data], [...b.data], 'deterministic');
+  for (let i = 0; i < a.n; i++) for (const v of a.data.subarray(i * 8, i * 8 + 8)) assert.ok(Number.isFinite(v));
+  const len = (W) => { let s = 0; for (let i = 0; i < W.n; i++) { const q = W.data.subarray(i * 8, i * 8 + 8); s += Math.hypot(q[0] - q[4], q[1] - q[5], q[2] - q[6]); } return s / W.n; };
+  assert.ok(len(packWisps({ ...o, vel: [0, 400, 0] })) > len(a) * 1.2, 'drawn out by speed');
+  assert.equal(packWisps({ ...o, sig: 0, alt: 75 }).n, 0, 'clear air far above the decks');
+  assert.equal(packWisps({ ...o, alt: 500 }).n, 0);
+  assert.ok(packWisps({ ...o, sig: 0.002, alt: 5 }).n > 0, 'skimming the deck in clear air');
+});
+
+test('stage 5: the depth and danger of a giant\'s air, for what comes to use it', () => {
+  const at = (pa, alt = 0, rated = 8) => giantDepth(pa, alt, rated);
+  assert.equal(at(1e4).depth, 0);
+  assert.equal(at(1e8).depth, 1);
+  assert.ok(at(1e5).depth < at(2e6).depth);
+  assert.equal(at(5e5).danger, 0, 'within three quarters of the rating');
+  assert.equal(at(16e5).danger, 1, 'twice the rating');
+  assert.ok(at(9e5).danger > 0 && at(9e5).danger < 1);
+  assert.equal(at(1e5, 30).light, 1);
+  assert.equal(at(1e6, -DARK_KM).light, 0);
+  assert.equal(at(3e5).bar, 3);
 });

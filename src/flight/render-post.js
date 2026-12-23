@@ -24,7 +24,7 @@ import { planHole } from './gpu-hole.js';
 import { planGiant } from './gpu-giant.js';
 import { gpuGiant } from './gpu-giant-draw.js';
 import { gpuAir } from './gpu-air-draw.js';
-import { canMarchAir, boltSegments, packAirLight } from './gpu-air.js';
+import { canMarchAir, boltSegments, packAirLight, packWisps } from './gpu-air.js';
 import { planRing } from './gpu-rings.js';
 import { GiantAir } from './haze.js';
 import { gpuRings } from './gpu-rings-draw.js';
@@ -534,7 +534,25 @@ export class GraphicsRenderer extends SpaceRenderer {
       glows.length = 0;
     }
     this.flushLayers();
+    this.airWisps(o, F);
     this.drawBolts(o.t || 0, F.A);
+  }
+  /** Stage 5: the wisps of the air round the eye, carried on its wind and streaked by your way through it (gpu-air.js packWisps), a draw over the frame. */
+  airWisps(o, F) {
+    const C = this.airCard, A = C && C.A, E = A && A.eye;
+    this.stats.wisps = 0;
+    if (!C || !E || !C.Fm.fx2) return;
+    const { cam } = o, T0 = F.T0, T1 = F.T1, T2 = F.T2, body = (v) => [v3.dot(v, T0), v3.dot(v, T1), v3.dot(v, T2)];
+    const V = o.vel ? v3.mul(o.frameToWorld ? o.frameToWorld(o.vel) : o.vel, 1000) : [0, 0, 0], carry = Math.exp(-(((E.alt - 5) / 40) ** 2));
+    const W = packWisps({ eye: body(F.O).map((x) => x * 1000), wind: E.wind.map((x) => x * 1000 * carry), vel: body(V), t: o.t || 0, basis: { f: body(cam.f), r: body(cam.r), u: body(cam.u) }, sig: E.sig, alt: E.alt, B: A.S.B, storm: E.storm }, this.wispData);
+    this.wispData = W.data;
+    if (!W.n) return;
+    // (lit as the air round the eye is: its own color, the brighter the more light there is)
+    const max = Math.max(1, ...E.light), lum = Math.min(1.25, (E.light[0] + E.light[1] + E.light[2]) / 420 + 0.06), tint = E.light.map((x) => Math.min(1, (0.55 * (x / max) + 0.45) * lum));
+    try {
+      const R = this.R;
+      if (C.GA.wisps(this.forCard(), W, { focal: R.focal, cx: R.w / 2, cy: R.h / 2 }, tint)) { this.stats.wisps = W.n; this.leftovers.wisps = (this.leftovers.wisps || 0) + W.n; }
+    } catch (e) { C.GA.failed(e); this.gpuProblem(e); }
   }
   /** The lightning: its segments as quads over the frame on the card, dimmed by the cloud between you and each (the march's own steps); the processor's, the frame brought back, where the air is. */
   drawBolts(t, A = null) {

@@ -228,3 +228,54 @@ export function flashSources(Fm, bolts, view, storm = 0, out = new Float32Array(
   for (let i = 0; i < n; i++) { const L = list[i], o = i * 8; out[o] = L.p[0]; out[o + 1] = L.p[1]; out[o + 2] = L.p[2]; out[o + 3] = L.range; out[o + 4] = L.k; }
   return { data: out, n };
 }
+
+// ───────── the wisps round the eye (stage 5, card only) ─────────
+/** How many at most: wisps near by (a box 240 m across) and farther, larger ones (2.4 km). */
+export const WISPS_NEAR = 420, WISPS_FAR = 260, MAX_WISPS = WISPS_NEAR + WISPS_FAR;
+/** s: how long a wisp's streak stands for (the shutter): how far it is drawn out by the way it passes you. */
+export const WISP_SHUTTER = 0.07;
+const wh = (a, b, c) => fh(a, b, c);
+/**
+ * The wisps of cloud near the eye: threads of the air itself carried on its wind, in a box round you that repeats (so there are always some, and each stays where the air
+ * takes it), drawn out by how fast you pass them: what gives the speed and the size of the place. o: { eye (body-fixed, m), wind (body-fixed, m/s), vel (the ship's, body-fixed,
+ * m/s), t (s), basis: { f, r, u } (the camera's axes in body-fixed), sig (the air's thickness at the eye), alt (km), B (the layers), storm (0..1) }. Returns { data (8 floats each:
+ * head x y z (camera m), half-width (m); tail x y z, strength), n }. Deterministic.
+ */
+export function packWisps(o, out = new Float32Array(MAX_WISPS * 8)) {
+  const k = o.B.k, deck = o.B.deck.mid + o.B.deck.up * 1.3, veil = 19 * k;
+  // how much there is to see of them: in cloud, plenty; skimming a deck or the veil, some; in clear air between, a few
+  const near = (h, w) => Math.exp(-(((o.alt - h) / (w * k)) ** 2));
+  const dens = Math.min(1, Math.max(Math.min(1, Math.max(0, o.sig - 0.008) * 3.5), 0.55 * near(deck, 7), 0.45 * near(veil, 4), 0.3 * near(o.B.low.mid + o.B.low.up, 6)));
+  let n = 0;
+  if (!(dens > 0.02) || o.alt > o.B.top || o.alt < -160) return { data: out, n: 0, dens };
+  const { f, r, u } = o.basis, rel = [o.wind[0] - o.vel[0], o.wind[1] - o.vel[1], o.wind[2] - o.vel[2]];
+  const speed = Math.hypot(...rel), stretch = Math.min(1, 160 / Math.max(1, speed * WISP_SHUTTER)) * WISP_SHUTTER;
+  const along = Math.hypot(...o.wind) > 0.5 ? norm(o.wind) : [0, 0, 1];
+  const shell = (count, size, wMin, wMax, len, seed, strength) => {
+    const half = size / 2, many = Math.round(count * Math.sqrt(dens) * (1 + 0.5 * o.storm));
+    for (let i = 0; i < Math.min(count, many) && n < MAX_WISPS; i++) {
+      const p = [0, 0, 0];
+      for (let c = 0; c < 3; c++) {
+        const at = wh(i, c, seed) * size + o.wind[c] * o.t - o.eye[c];
+        p[c] = ((at % size) + size) % size - half;
+      }
+      const d = Math.hypot(p[0], p[1], p[2]), edge = Math.max(0, 1 - d / half), close = Math.min(1, Math.max(0, (d - 1.5) / (size * 0.04)));
+      const a = strength * edge * close * (0.45 + 0.55 * wh(i, 7, seed)) * Math.min(1, 0.35 + dens);
+      if (a <= 0.004) continue;
+      // (the thread lies along the wind, leaning its own way; the streak is where it was a shutter ago, seen from you)
+      const L = len * (0.4 + wh(i, 9, seed)), lean = [wh(i, 11, seed) - 0.5, wh(i, 12, seed) - 0.5, (wh(i, 13, seed) - 0.5) * 0.4];
+      const ax = [0, 1, 2].map((c) => (along[c] + lean[c]) * L);
+      if (dot(ax, rel) < 0) for (let c = 0; c < 3; c++) ax[c] = -ax[c]; // (the leading end first, so the streak only ever lengthens it)
+      const head = [0, 1, 2].map((c) => p[c] + ax[c] * 0.5), tail = [0, 1, 2].map((c) => p[c] - ax[c] * 0.5 - rel[c] * stretch);
+      const o8 = n * 8, to = (q, at) => { out[at] = dot(q, r); out[at + 1] = dot(q, u); out[at + 2] = dot(q, f); };
+      to(head, o8); to(tail, o8 + 4);
+      out[o8 + 3] = wMin + (wMax - wMin) * wh(i, 8, seed);
+      out[o8 + 7] = a;
+      n++;
+    }
+  };
+  shell(WISPS_NEAR, 240, 1.2, 6.5, 11, 601, 0.3);
+  shell(WISPS_FAR, 2400, 14, 70, 150, 641, 0.2);
+  return { data: out, n, dens };
+}
+const norm = (v) => { const m = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / m, v[1] / m, v[2] / m]; };

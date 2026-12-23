@@ -230,7 +230,7 @@ void sampleAt(vec3 p, float h, float dist) {
   float fp = U_FT.x * dist + 1e-3;
   float wl = clamp01((U_NZ.z / fp - 2.0) / 3.0), wm = clamp01((U_NZ.w / fp - 2.0) / 3.0);
   float wf = dist < 9.0 ? clamp01((U_NZ.w / 3.7 / fp - 2.0) / 3.0) * (dist < 5.0 ? 1.0 : (9.0 - dist) / 4.0) : 0.0;
-  if (RICH) wf *= clamp01((4.0 - dist) * 0.5); // (card: the finest noise only as far as its steps are short enough for it: farther it made moire)
+  if (RICH) wf = 0.0; // (card: the finest noise, 700 m across, is left out: no step was short enough for it and it made moire; the wisps are the near detail)
   vec3 xa = p - rW * a0 + U_OA.xyz, xb = vec3(0.0);
   float nl = nz(vec3(0.8 * xa.x + 0.36 * xa.y - 0.48 * xa.z, -0.6 * xa.x + 0.48 * xa.y - 0.64 * xa.z, 0.8 * xa.y + 0.6 * xa.z) * il + vec3(0.0, 0.0, 17.3));
   if (two) {
@@ -274,6 +274,7 @@ void sampleAt(vec3 p, float h, float dist) {
       nm = nm * a + mv2 * b; nf = nf * a + fv2 * b; roll = roll * a + rv2 * b;
     }
     nm = 0.5 + (nm - 0.5) * wm; roll *= wm;
+    if (RICH && dist < 12.0) { float q = 0.3 + 0.7 * sm3(2.0, 12.0, dist); nm = 0.5 + (nm - 0.5) * q; roll *= q; } // (softened close in, where the steps cannot follow it)
   }
   float shD = sh0 + (nm - 0.5) * 2.2 * k + roll;
   float xd = h - U_DECK.x - shD, ud = xd / (xd > 0.0 ? up : U_DECK.z), ud2 = ud * ud, sd = poss ? exp(-(ud2 * ud2)) : 0.0;
@@ -331,6 +332,7 @@ void sampleAt(vec3 p, float h, float dist) {
       relief(p2, gFp, l2, e2);
       vec4 m2 = mapAt(p2, gFp, w2);
       lit *= clamp(1.0 + 0.16 * (rLift + lifted + ext - mix(rLift, mapLift(m2.a), w2) - l2 - e2) / k, 0.62, 1.38);
+      lit = min(lit, 1.3);
       sunL *= mix(1.0, lit, 0.9);
       difL *= mix(1.0, lit, 0.7);
     }
@@ -339,18 +341,18 @@ void sampleAt(vec3 p, float h, float dist) {
   vec3 lv = (sunL + difL + skyL) * deepK;
   float top = 0.4 * sm3(0.62, 0.88, nl) + (tower > 1.0 ? 0.3 : 0.0) + 0.35 * sm3(3.0 * k, 12.0 * k, ext);
   vec3 ed = U_CE.xyz, dd = rD + (ed - rD) * top;
-  float shd = 1.0 + 0.9 * (0.5 - nm) + 0.7 * (0.5 - nf) * fw, rdS = rd * shd, rlS = rl * shd, hg = rh + gas;
+  float shd = 1.0 + (RICH ? 0.9 * sm3(1.0, 9.0, dist) : 0.9) * (0.5 - nm) + 0.7 * (0.5 - nf) * fw, rdS = rd * shd, rlS = rl * shd, hg = rh + gas;
   vec3 s = (rh * rH + rdS * dd + rt * (U_CT.xyz / 255.0) + rlS * rL + rp * rP + ra * ed + rv * mix(rD, U_CT.xyz / 255.0 + 0.2, 0.4)) * lv + gas * rGas * ramp + hg * rU;
   if (rGlow > 0.0) s += rd * rGlow * 0.6 * U_CG.xyz;
 #ifdef GIANT_MARCH
   if (RICH && uFlN > 0 && sig - gas > 0.004) {
     // the lightning inside the decks: the cloud round it lit from within, the thicker the brighter
-    float gl = glowAt(p) * (1.0 - 0.65 * clamp01(rSunK)); // (by day a glow is faint against the lit tops)
+    float gl = min(glowAt(p), 0.5) * (1.0 - 0.65 * clamp01(rSunK)); // (by day a glow is faint against the lit tops)
     if (gl > 0.002) s += gl * min(sig - gas, 2.0) * vec3(190.0, 175.0, 255.0) * 1.1;
   }
 #endif
   // (card: the flash round the eye caps at a middling cloud's thickness, so a near bolt lights the cloud and does not white out the picture)
-  if (gFlashK > 0.0 && U_FT.w > 0.0 && dist < 25.0) s += gFlashK * U_FT.w * (RICH ? 0.3 * min(sig - gas, 1.4) : sig - gas) * exp(-dist / 5.0) * 0.9 * vec3(225.0, 215.0, 255.0);
+  if (gFlashK > 0.0 && U_FT.w > 0.0 && dist < 25.0) s += gFlashK * U_FT.w * (RICH ? 0.14 * min(sig - gas, 1.4) : sig - gas) * exp(-dist / 5.0) * 0.9 * vec3(225.0, 215.0, 255.0);
   gSig = sig; gS = s;
 }
 
@@ -495,7 +497,7 @@ void main() {
       if (T < 0.3) dt *= 1.0 + (0.3 - T) * 4.0;
       if (RICH && abs(gVeil) < 4.0 * kk) dt = min(dt, max(0.6 * kk * idh, 0.05 * t)); // (the thin high veil: never strode through)
       if (RICH && n > 18) dt *= 1.0 + float(n - 18) * 0.075; // (the steps grow as they run low, so no ray stops short and stripes the picture)
-      if (RICH && t < 4.0) dt = min(dt, 0.22 + 0.2 * t); // (the finest noise, near the eye, taken often enough)
+      if (RICH && t < 14.0 && gPoss) dt = min(dt, max(0.45 * kk, 0.11 * t)); // (near the eye, where a deck is: short enough for the middling noise, or it stripes)
       if (t < holdT && dt > holdDt) dt = holdDt;
       if (dt < 0.015) dt = 0.015;
       if (n == 0) dt *= RICH ? 0.85 + hash3(i, j, 913) * 0.15 : 0.5 + hash3(i, j, 913) * 0.5;
@@ -777,3 +779,65 @@ float airLam(vec2 fc, float iz, vec3 n, vec3 L, float sun0, float amb0, bool gov
 export const AIR_SAMPLE = SAMPLE;
 
 export { MARCH_FS, OVER_FS };
+
+// ───────── the wisps round the eye (stage 5) ─────────
+/** Each a quad along its streak (instanced): soft across, fading at its ends, hidden behind what is drawn nearer. */
+export const WISP_VS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uSeg;   // (n x 2 RGBA32F) head x y z (camera m), half-width; tail x y z, strength
+uniform vec4 uV;          // the frame's width, height, the focal length (px), 0
+uniform vec4 uC;          // the picture's middle
+out vec2 vUV;
+flat out float vA;
+flat out float vZ;
+flat out vec2 vK;         // its shade and its own noise
+void main() {
+  vec4 a = texelFetch(uSeg, ivec2(gl_InstanceID, 0), 0), b = texelFetch(uSeg, ivec2(gl_InstanceID, 1), 0);
+  vec3 p0 = a.xyz, p1 = b.xyz;
+  const float near = 1.0;
+  if (p0.z < near && p1.z < near) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); vUV = vec2(0.0); vA = 0.0; vZ = 0.0; return; }
+  if (p0.z < near) p0 = mix(p1, p0, (p1.z - near) / (p1.z - p0.z));
+  if (p1.z < near) p1 = mix(p0, p1, (p0.z - near) / (p0.z - p1.z));
+  float F = uV.z;
+  vec2 s0 = vec2(uC.x + F * p0.x / p0.z, uC.y - F * p0.y / p0.z), s1 = vec2(uC.x + F * p1.x / p1.z, uC.y - F * p1.y / p1.z), dv = s1 - s0;
+  float len = length(dv), z = 0.5 * (p0.z + p1.z), w = F * a.w / z;
+  // (never thinner than a pixel: fainter instead, so a fine thread does not sparkle)
+  float wp = clamp(w, 0.75, 0.09 * uV.x), k = min(1.0, w / 0.75);
+  vec2 dir = len > 1e-3 ? dv / len : vec2(1.0, 0.0), nrm = vec2(-dir.y, dir.x);
+  int id = gl_VertexID % 6;
+  vec2 uv = vec2((id == 1 || id == 4 || id == 5) ? 1.0 : 0.0, (id == 2 || id == 3 || id == 5) ? 1.0 : 0.0);
+  vec2 q = s0 - dir * wp + dir * (len + 2.0 * wp) * uv.x + nrm * wp * (uv.y * 2.0 - 1.0);
+  vUV = vec2(uv.x, uv.y * 2.0 - 1.0);
+  float id1 = float(gl_InstanceID);
+  vK = vec2(0.7 + 0.55 * fract(id1 * 0.618034), fract(id1 * 0.754877) * 40.0);
+  // (a streak drawn out long is spread thinner)
+  vA = b.w * k * min(1.0, 0.25 + 6.0 * wp / (len + 6.0 * wp));
+  vZ = z;
+  gl_Position = vec4(q.x / uV.x * 2.0 - 1.0, q.y / uV.y * 2.0 - 1.0, 0.0, 1.0);
+}`;
+export const WISP_FS = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+/*Z_GLSL*/
+uniform sampler2D uBaseZ;
+uniform vec3 uTint;       // the light on them
+in vec2 vUV;
+flat in float vA;
+flat in float vZ;
+flat in vec2 vK;
+layout(location = 0) out vec4 oColor;
+layout(location = 1) out vec4 oDepth;
+void main() {
+  float x = vUV.y, e = 1.0 - x * x, t = vUV.x * (1.0 - vUV.x) * 4.0;
+  // (ragged along and across, so a thread and not a line)
+  float n1 = 0.5 + 0.5 * sin(vUV.x * 11.0 + vK.y + 2.0 * sin(vUV.x * 5.0 + vK.y * 1.7)), bend = 0.35 * sin(vUV.x * 4.0 + vK.y * 2.3);
+  float x2 = clamp((x - bend * (1.0 - x * x)) * 1.1, -1.0, 1.0), e2 = 1.0 - x2 * x2;
+  float a = vA * e2 * e2 * sqrt(max(t, 0.0)) * (0.35 + 0.65 * n1);
+  if (a <= 0.004) discard;
+  float dep = zDecode(texelFetch(uBaseZ, ivec2(gl_FragCoord.xy), 0));
+  if (dep * vZ > 1.0) discard; // (behind something drawn: a ship, the station)
+  oColor = vec4(clamp(uTint * vK.x, 0.0, 1.0), a);
+  oDepth = vec4(0.0);
+}`;

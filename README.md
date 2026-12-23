@@ -1683,6 +1683,13 @@ Jupiter far, Saturn without rings, a generated giant, Jupiter with the star behi
 levels at 84-99% of the pixels against the every-pixel processor, within 8 at 97.4-99.98% and within 24 at 99.9%
 or more (pictures in `docs/gpu-giants/`). The benchmark's *gas giant close* case runs on the card too.
 
+- **A giant's air, stages 2 to 5** (card only; 1X HIGH is the picture they are made for; `gpu-air-glsl.js`, `gpu-cloudmap*.js`, `gpu-air.js`; `tests/gpu-giant-stages.test.mjs`; pictures in `docs/gpu-giants/stages2-5/`,
+  made by `node tools/giant-stages-shots.mjs`, `--realgpu` on a card). *Light inside:* the star's light reddens and dims with depth under the decks, towers shade what is behind them, and lightning (the face's own storm cells, your
+  bolts and flickers in the clouds round you) glows inside the decks. *Relief:* convective towers, the bands as decks at different heights, a thin high veil to fly under, less of it the higher you are. *One field:* the face's own
+  shader draws its colors and cloud heights into a map under you (three nested squares, a strip redrawn a frame), and the march reads it, so what you see from orbit is what you fly into. *Wisps:* threads of cloud near the eye,
+  carried on the wind and streaked by your speed. `post.giantAir2 = false` draws the air as it was ported from the processor (the parity page does). `c.air.depth` (`atmosphere.js` `giantDepth`: pressure, depth 0..1, daylight,
+  danger 0..1) is there for the Redline Burn to come; nothing uses it yet.
+
 **Rings on the graphics card** (RENDERER: GPU; `gpu-rings.js`, `gpu-rings-glsl.js`, `gpu-rings-draw.js`): the ring disc, the
 far and the medium view (the rocks you fly among up close are meshes, and stay as they are), is drawn on the card for every
 ringed world: Saturn, Jupiter's faint ring, Uranus's eleven narrow rings, the rocky ringed worlds (Haumea, Quaoar, Chariklo,

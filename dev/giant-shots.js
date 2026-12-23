@@ -55,7 +55,7 @@ const VIEWS = {
   alt80: { alt: 80, pitch: 0.2, mu: 0.45, yaw: 0.5 },
   tops25: { alt: 25, pitch: 0.12, mu: 0.3, yaw: 0.9 },
   inside: { alt: 2, pitch: 0.05, mu: 0.6 },
-  gap: { alt: -16, pitch: 0.02, mu: 0.6, yaw: 0.7 },
+  gap: { alt: -21, pitch: 0.0, mu: 0.6, yaw: 0.7 },
   deep: { alt: -48, pitch: 0.0, mu: 0.6, yaw: 0.7 },
   dusk: { alt: 45, pitch: 0.08, mu: 0.06, yaw: 1.3 },
   night: { alt: 120, pitch: 0.35, mu: -0.35, yaw: 0 },
@@ -80,7 +80,8 @@ function strike(r, t, giant) {
 
 /** One view of one giant ('mavis:alt500'), after `warm` frames; o.post: settings over POST. Returns { url (320 x 180), ms (median of the frames timed), air, syncs, readbacks, renderer }. */
 async function shot(name, o = {}) {
-  const [gid, view] = name.split(':'), G = GIANTS[gid], V = VIEWS[view];
+  const [gid, view] = name.split(':'), G = GIANTS[gid];
+  const V = gid === 'gen' && view === 'orbit' ? { radii: 1.55, mu: 0.75, pitch: Math.PI / 2 - 0.001 } : VIEWS[view]; // (the generated giant's storm is on its night side: seen from the day)
   const decision = gpuDecide('gpu', location.search);
   if (decision.path !== 'gpu') return { error: decision.reason };
   const r = renderers[gid] || (renderers[gid] = new GraphicsRenderer());

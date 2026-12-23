@@ -10,8 +10,8 @@ import { UPLOAD_UNIT } from '../render/gpu/frame.js';
 import { build, VS } from '../render/gpu/compose-gl.js';
 import { CloudMap, MU } from './gpu-cloudmap-draw.js';
 import { halfKm, texelKm } from './gpu-cloudmap.js';
-import { MARCH_FS, OVER_FS, BOLT_VS, BOLT_FS } from './gpu-air-glsl.js';
-import { FRAME_FLOATS, NLAYER, NOISE_W, NOISE_H, MAX_FLASH, packFrame, packProps, packTables, noiseBytes, flashSources } from './gpu-air.js';
+import { MARCH_FS, OVER_FS, BOLT_VS, BOLT_FS, WISP_VS, WISP_FS } from './gpu-air-glsl.js';
+import { FRAME_FLOATS, NLAYER, NOISE_W, NOISE_H, MAX_FLASH, packFrame, packProps, packTables, noiseBytes, flashSources, MAX_WISPS } from './gpu-air.js';
 
 /** The units the air's shaders read from: the frame's color and depth (as the post passes have them), then its own tables, state and records. */
 export const AU = { base: 0, baseZ: 1, nt: 16, tab: 17, colD: 18, props: 19, stA: 20, stB: 21, stC: 22, recA: 23, recB: 24, recC: 25, endA: 26, endB: 27, endC: 28, seg: 29, map: MU.map };
@@ -35,6 +35,7 @@ export class GpuAir {
     this.march_ = prog(VS, MARCH_FS, 'air march', common);
     this.over_ = prog(VS, OVER_FS, 'air over', common);
     this.bolt_ = prog(BOLT_VS, BOLT_FS, 'air bolts', common);
+    this.wisp_ = null; this.wispBroke = false; this.wseg = null;
     this.vao = gl.createVertexArray();
     this.nt = this.tex2(AU.nt, gl.R8, NOISE_W, NOISE_H);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NOISE_W, NOISE_H, gl.RED, gl.UNSIGNED_BYTE, noiseBytes());
@@ -216,6 +217,46 @@ export class GpuAir {
     gl.uniform4f(this.loc(P, 'uV'), F.w, F.h, lw, 3.5 * lw);
     this.bindRecords();
     gl.activeTexture(gl.TEXTURE0 + AU.seg); gl.bindTexture(gl.TEXTURE_2D, this.seg);
+    gl.bindVertexArray(this.vao);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
+    gl.disable(gl.BLEND);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    F.commit();
+    return true;
+  }
+  /**
+   * The wisps round the eye (gpu-air.js packWisps: { data, n }), blended over the frame's color, each hidden behind anything drawn nearer. view { focal, cx, cy }, tint the
+   * light on them (0..1 rgb). A card that will not build their shaders goes without them.
+   */
+  wisps(F, W, view, tint) {
+    const gl = this.gl;
+    if (!W.n || this.wispBroke) return false;
+    if (!this.wisp_) {
+      try {
+        const p = build(gl, WISP_VS, WISP_FS, this.dev.zMode, 'air wisps');
+        gl.useProgram(p);
+        gl.uniform1i(gl.getUniformLocation(p, 'uSeg'), AU.seg);
+        gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), AU.baseZ);
+        this.wisp_ = { p, loc: {} };
+      } catch (e) { this.wispBroke = true; console.warn('The wisps\' shaders would not build here.', e); return false; }
+    }
+    const P = this.wisp_, n = Math.min(W.n, MAX_WISPS);
+    if (!this.wseg) this.wseg = this.tex2(AU.seg, gl.RGBA32F, MAX_WISPS, 2);
+    gl.activeTexture(gl.TEXTURE0 + AU.seg);
+    gl.bindTexture(gl.TEXTURE_2D, this.wseg);
+    const rows = new Float32Array(MAX_WISPS * 8);
+    for (let i = 0; i < n; i++) { rows.set(W.data.subarray(i * 8, i * 8 + 4), i * 4); rows.set(W.data.subarray(i * 8 + 4, i * 8 + 8), (MAX_WISPS + i) * 4); }
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MAX_WISPS, 2, gl.RGBA, gl.FLOAT, rows);
+    F.begin([0, 0, F.w - 1, F.h - 1], { c: AU.base, z: AU.baseZ }, null, false);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    gl.useProgram(P.p);
+    gl.uniform4f(this.loc(P, 'uV'), F.w, F.h, view.focal, 0);
+    gl.uniform4f(this.loc(P, 'uC'), view.cx, view.cy, 0, 0);
+    gl.uniform3f(this.loc(P, 'uTint'), tint[0], tint[1], tint[2]);
+    gl.activeTexture(gl.TEXTURE0 + AU.seg); gl.bindTexture(gl.TEXTURE_2D, this.wseg);
     gl.bindVertexArray(this.vao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
     gl.disable(gl.BLEND);
