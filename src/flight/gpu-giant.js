@@ -104,7 +104,7 @@ export function planGiant(step, i, view) {
   const S = step && !step.cpu ? step.S : null;
   if (!canDrawGiant(S, view)) return null;
   const ring = planRing(S, view), box = ring ? ring.box : ballBox(S, view), px = boxPx(box);
-  if (px < MIN_GIANT_PX) return null;
+  if (px === 0 || (px < MIN_GIANT_PX && !view.frame)) return null; // (in the one GPU frame a pass costs no trip: any size)
   const work = ballPx(S, ballBox(S, view), view);
   return { giant: true, i, S, box, px, work, cpu: work * GIANT_K + 0.05 * px + (ring ? RING_K * px : 0), ring, ringPass: !!S.ring && !ring };
 }

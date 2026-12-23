@@ -189,6 +189,7 @@ void main() {
     if (kind == SPECK) {
       // speckDraw(), a world's: its light added where nothing solid is, and its depth once it's bright enough to hide what's behind
       vec4 s = uE[e + 2];
+      if (uE[e + 3].w > 0.5) { if (s.z > dep) { col = vec3(255.0); dep = s.z; alpha = 255.0; } continue; } // (a star's: a white point, speckDraw's)
       if (s.z > dep) {
         if (!(dep > 0.0)) { col = clamp(floor(col + uE[e + 3].rgb * s.w), 0.0, 255.0); alpha = 255.0; }
         dep = max(dep, s.w > 0.4 ? s.z : 0.0);

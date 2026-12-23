@@ -425,7 +425,7 @@ export class GpuCompose {
     const T = this.size(F.w, F.h), gl = this.gl, w = F.w;
     this.upRows(T.lc, w, rows[0], rows[1], gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(R.buf), rows[0] * w * 4);
     this.upZ(T.lz, w, rows[0], rows[1], R.depth);
-    F.counts.uploads++; F.counts.px += w * (rows[1] - rows[0] + 1);
+    F.counts.uploads++; F.counts.px += w * (rows[1] - rows[0] + 1); F.picture?.('opaque layer');
     this.pass(F, 'opaque', rows, () => this.bindLayer(T.lc, T.lz));
     this.last.layers++;
     return rows;
@@ -437,7 +437,7 @@ export class GpuCompose {
     const T = this.size(F.w, F.h), gl = this.gl, w = F.w;
     this.upRows(T.lc, w, rows[0], rows[1], gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(R.buf), rows[0] * w * 4);
     this.upZ(T.lz, w, rows[0], rows[1], R.depth);
-    F.counts.uploads++; F.counts.px += w * (rows[1] - rows[0] + 1);
+    F.counts.uploads++; F.counts.px += w * (rows[1] - rows[0] + 1); F.picture?.('faded layer');
     this.pass(F, 'fade', rows, () => this.bindLayer(T.lc, T.lz));
     this.last.layers++;
     return rows;
@@ -499,7 +499,7 @@ export class GpuCompose {
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.bindTexture(gl.TEXTURE_2D, null);
-    F.counts.uploads++; F.counts.px += w * h;
+    F.counts.uploads++; F.counts.px += w * h; F.picture?.('canvas');
     this.pass(F, 'overlay', [0, h - 1], (g, p) => {
       this.bindLayer(T.ov, null);
       g.uniform1i(g.getUniformLocation(p, 'uMode'), mode === 'add' ? 0 : 1);
