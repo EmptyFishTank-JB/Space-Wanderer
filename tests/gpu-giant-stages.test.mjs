@@ -36,3 +36,8 @@ test('the frame says whether the card\'s own stages are on; the march alone has 
   assert.ok(!OVER_FS.includes('uFl['));
   assert.ok(!AIR_SAMPLE.includes('#define GIANT_MARCH'), 'the models\' light takes no march-only parts');
 });
+
+test('stage 3: the march gives the cloud tops their own shape, less of it the higher the eye, and the models\' light takes none of it', () => {
+  assert.ok(MARCH_FS.includes('void relief(vec3 p, float fp') && MARCH_FS.includes('reliefAmp()'));
+  assert.ok(MARCH_FS.includes('veilH'), 'the high veil over the main deck');
+});

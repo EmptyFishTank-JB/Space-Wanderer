@@ -505,7 +505,7 @@ export class GiantAir {
     S.oA0 = hash(cyc, 1, 77) * 900; S.oA1 = hash(cyc, 2, 77) * 900; S.oA2 = hash(cyc, 3, 77) * 900;
     S.oB0 = hash(cyc - 1, 1, 77) * 900; S.oB1 = hash(cyc - 1, 2, 77) * 900; S.oB2 = hash(cyc - 1, 3, 77) * 900;
     // the slow settings on a coarse grid (every G blocks), smoothly between for the rest
-    const G = 4, gx = Math.ceil((nbx - 1) / G) + 1, gy = Math.ceil((nby - 1) / G) + 1;
+    const G = F.G || 4, gx = Math.ceil((nbx - 1) / G) + 1, gy = Math.ceil((nby - 1) / G) + 1;
     if (!this.props || this.props.length < gx * gy * NP) this.props = new Float32Array(gx * gy * NP);
     const P = this.props, f = F.f, r = F.r, u = F.u, fo = F.focal, bx = (i) => Math.min(i * G, nbx - 1), by = (j) => Math.min(j * G, nby - 1);
     const dv = [0, 0, 0, 0];

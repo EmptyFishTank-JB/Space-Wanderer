@@ -445,11 +445,13 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.airCard = null; this.airProbes = null; this.stats.gpuAir = null;
     const GA = this.airCardOk(b, this.o);
     if (!GA) { this.cpuSync('giant air'); return super.airMarch(A, Fm, b); }
+    let Fc = Fm;
     try {
       const t0 = performance.now();
-      Fm.fx2 = !(this.o.post && this.o.post.giantAir2 === false); // (the card's stages 2 to 5: gpu-air-glsl.js)
-      A.prepare(Fm);
-      GA.march(A, Fm, { w: Fm.w, h: Fm.h, focal: Fm.focal, cx: Fm.w / 2, cy: Fm.h / 2, cam: { f: Fm.f, r: Fm.r, u: Fm.u } }, Fm.fade || 0);
+      // (the card's own settings, its stages 2 to 5 (gpu-air-glsl.js): rays finer than the processor's, 3 px at 1x (107 x 60), the grid of settings about as many points; the processor's Fm is left as it was, for the way back)
+      if (!(this.o.post && this.o.post.giantAir2 === false)) Fc = { ...Fm, fx2: true, step: Math.max(2, Math.round(Fm.step * 0.75)), G: 6 };
+      A.prepare(Fc);
+      GA.march(A, Fc, { w: Fc.w, h: Fc.h, focal: Fc.focal, cx: Fc.w / 2, cy: Fc.h / 2, cam: { f: Fc.f, r: Fc.r, u: Fc.u } }, Fc.fade || 0);
       GA.ok();
       this.stats.gpuAir = { ...GA.last, ms: +(performance.now() - t0).toFixed(2) }; // (the processor's side of it and the card's calls: the card's own time is in the frame's)
     } catch (e) {
@@ -457,7 +459,7 @@ export class GraphicsRenderer extends SpaceRenderer {
       this.cpuSync('giant air');
       return super.airMarch(A, Fm, b);
     }
-    this.airCard = { GA, Fm, A };
+    this.airCard = { GA, Fm: Fc, own: Fm, A };
     A.hides = () => false; // (the rings alone, drawn over everything the air is laid on after: the card's ring pass shades them whatever the air, the air fogs them by their depth)
     A.through = (x, y, s) => this.airProbe(x, y, s)[3];
     A.fog = (x, y, s, out) => { const q = this.airProbe(x, y, s); out[0] = q[0]; out[1] = q[1]; out[2] = q[2]; out[3] = q[4]; return out; };
@@ -501,7 +503,7 @@ export class GraphicsRenderer extends SpaceRenderer {
       this.mergeLayers();
       this.airCard = null;
       delete F.A.through; delete F.A.fog; delete F.A.hides;
-      F.A.march(C.Fm);
+      F.A.march(C.own);
       return super.airLay(o, F);
     }
   }

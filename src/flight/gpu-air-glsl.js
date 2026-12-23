@@ -115,19 +115,42 @@ bool gPoss;
 #ifdef GIANT_MARCH
 uniform vec4 uFl[${MAX_FLASH * 2}]; // the lights in the cloud: [center (body-fixed km), reach (km)], [strength]
 uniform int uFlN;
+// ── the cloud tops' own shape (stage 3): convective towers in cells a few hundred kilometers across, lumps on them, the bright zones piled higher and the dark belts sunk, so the
+// bands read as decks at different heights; less of it the higher the eye (from high up the painted face is what is seen) ──
+float reliefAmp() { return 1.0 - 0.6 * sm3(190.0, 550.0, U_HZM.w - U_HZM.z); }
+// p: body-fixed km; lift (km, added to the decks' height) and ext (km, how much farther the main deck's top reaches up)
+void relief(vec3 p, float fp, out float lift, out float ext) {
+  float k = U_HZT.z, amp = reliefAmp();
+  vec3 q = p / k;
+  float n1 = nz(vec3(q.x, q.y * 0.8 + q.z * 0.6, q.z * 0.8 - q.y * 0.6) / 230.0 + vec3(3.1, 7.7, 1.9));
+  float n2 = nz(vec3(q.z, q.x * 0.6 - q.y * 0.8, q.x * 0.8 + q.y * 0.6) / 82.0 + vec3(11.3, 0.4, 5.5));
+  // (each scale only as near as it is a few pixels across: farther, its mean, so the tops never speckle)
+  float w3 = clamp01((24.0 * k / fp - 3.0) / 5.0), w2 = clamp01((82.0 * k / fp - 3.0) / 5.0);
+  float n3 = w3 > 0.0 ? mix(0.5, nz(vec3(q.y, q.z, q.x) / 27.0 + vec3(2.2, 9.9, 4.4)), w3) : 0.5;
+  n2 = mix(0.5, n2, w2);
+  float conv = min(1.15, 0.3 + 0.7 * sm3(0.5, 0.88, rCover) + rStormC);
+  float cell = sm3(0.5, 0.74, n1 * 0.55 + n2 * 0.45);
+  ext = max(0.0, cell * conv * (6.0 + 11.0 * sm3(0.35, 0.75, n3)) + (n3 - 0.5) * 3.0) * k * amp;
+  lift = ((rCover - 0.62) * 13.0 + (n2 - 0.5) * 5.0 + (n1 - 0.5) * 4.0) * k * amp;
+}
+// (the pixel's footprint at the point being sampled, km)
+float gFp = 1.0;
 // a cheap look at the main deck alone at a point: its shape by the coarse noise, its cover (per km)
 float cheapDeck(vec3 p) {
   float k = U_HZT.z, h = length(p) - U_HZM.z, carry = exp(-((h - 5.0) * (h - 5.0)) / 1600.0);
   vec3 xa = p - rW * (U_DR.x * carry) + U_OA.xyz;
   float nl = nz(vec3(0.8 * xa.x + 0.36 * xa.y - 0.48 * xa.z, -0.6 * xa.x + 0.48 * xa.y - 0.64 * xa.z, 0.8 * xa.y + 0.6 * xa.z) * U_NZ.x + vec3(0.0, 0.0, 17.3));
-  float sh0 = rLift + (nl - 0.5) * 7.0 * k, xd = h - U_DECK.x - sh0, ud = xd / (xd > 0.0 ? U_DECK.y : U_DECK.z), ud2 = ud * ud;
+  nl = 0.5 + (nl - 0.5) * clamp01((U_NZ.z / gFp - 2.0) / 3.0); // (as fine only as the point it is for)
+  float lift, ext;
+  relief(p, gFp, lift, ext);
+  float sh0 = rLift + lift + (nl - 0.5) * 7.0 * k, xd = h - U_DECK.x - sh0, ud = xd / (xd > 0.0 ? U_DECK.y + ext : U_DECK.z), ud2 = ud * ud;
   return U_DECK.w * clamp01((exp(-ud2 * ud2) * (rCover + (nl - 0.5) * 1.4) - 0.22) / 0.38);
 }
 // how much of the star's light reaches a point past the cloud on the way to it (two looks: a kilometer and a half off, and six)
 float sunPast(vec3 p) {
   float k = U_HZT.z;
-  float tau = cheapDeck(p + U_LB.xyz * (1.4 * k)) * (2.2 * k) + cheapDeck(p + U_LB.xyz * (6.0 * k)) * (5.0 * k);
-  return exp(-min(tau * 0.16, 2.0));
+  float tau = cheapDeck(p + U_LB.xyz * (1.6 * k)) * (2.2 * k) + cheapDeck(p + U_LB.xyz * (7.0 * k)) * (5.0 * k) + cheapDeck(p + U_LB.xyz * (24.0 * k)) * (9.0 * k);
+  return exp(-min(tau * 0.16, 2.2));
 }
 // the light of lightning inside the cloud at a point
 float glowAt(vec3 p) {
@@ -159,6 +182,7 @@ void sampleAt(vec3 p, float h, float dist) {
   float fp = U_FT.x * dist + 1e-3;
   float wl = clamp01((U_NZ.z / fp - 2.0) / 3.0), wm = clamp01((U_NZ.w / fp - 2.0) / 3.0);
   float wf = dist < 9.0 ? clamp01((U_NZ.w / 3.7 / fp - 2.0) / 3.0) * (dist < 5.0 ? 1.0 : (9.0 - dist) / 4.0) : 0.0;
+  if (RICH) wf *= clamp01((4.0 - dist) * 0.5); // (card: the finest noise only as far as its steps are short enough for it: farther it made moire)
   vec3 xa = p - rW * a0 + U_OA.xyz, xb = vec3(0.0);
   float nl = nz(vec3(0.8 * xa.x + 0.36 * xa.y - 0.48 * xa.z, -0.6 * xa.x + 0.48 * xa.y - 0.64 * xa.z, 0.8 * xa.y + 0.6 * xa.z) * il + vec3(0.0, 0.0, 17.3));
   if (two) {
@@ -169,11 +193,18 @@ void sampleAt(vec3 p, float h, float dist) {
   // each deck's top and base, ragged: higher here and lower there, lifted in the bright zones, the storm's towers stretching the deck's top up
   float tw = clamp((nl - 0.55) / 0.3, 0.0, 1.0);
   tw = tw * tw * (3.0 - 2.0 * tw);
-  float tower = rTowerH * tw, up = U_DECK.y + tower;
-  float sh0 = rLift + (nl - 0.5) * 7.0 * k, shL = (nl - 0.5) * 4.0 * k;
+  float tower = rTowerH * tw, lifted = 0.0, ext = 0.0;
+#ifdef GIANT_MARCH
+  if (RICH) { gFp = U_FT.x * dist + 1e-3; relief(p, gFp, lifted, ext); }
+#endif
+  float up = U_DECK.y + tower + ext;
+  float sh0 = rLift + lifted + (nl - 0.5) * 7.0 * k, shL = (nl - 0.5) * 4.0 * k + 0.4 * lifted;
   float dTop = U_DECK.x + sh0 + 2.7 * k + 1.22 * up, dLo = U_DECK.x + sh0 - 2.7 * k - 1.22 * U_DECK.z;
   float lTop = U_LOW.x + shL + 1.8 * k + 1.22 * U_LOW.y, lLo = U_LOW.x + shL - 1.8 * k - 1.22 * U_LOW.z;
-  float clr = h > dTop ? h - dTop : (h < dLo && h > lTop) ? min(dLo - h, h - lTop) : h < lLo ? lLo - h : 0.0;
+  float clr = h > dTop ? (RICH ? max(0.0, h - dTop - 6.0 * k) : h - dTop) : (h < dLo && h > lTop) ? min(dLo - h, h - lTop) : h < lLo ? lLo - h : 0.0;
+  // (the high veil: a thin broken sheet well over the main deck, a ceiling to fly under)
+  float veilH = 19.0 * k + (nl - 0.5) * 6.0 * k + 0.5 * lifted;
+  if (RICH) clr = min(clr, max(0.0, abs(h - veilH) - 4.5 * k));
   gClear = clr;
   bool poss = false;
   if (clr <= 0.0) {
@@ -207,9 +238,14 @@ void sampleAt(vec3 p, float h, float dist) {
   fl = fl * fl * (3.0 - 2.0 * fl);
   float sigD = U_DECK.w, sigL = U_LOW.w;
   float rd = sigD * rDeckK * fd, rl = sigL * fl, rh = U_HZT.x * sH * (0.6 + 0.8 * nl), rt = U_HZT.y * sT * (0.5 + nl), rp = r1.x * (0.75 + 0.5 * nl);
-  float ra = 0.0;
+  float ra = 0.0, rv = 0.0;
+  if (RICH) {
+    rt *= 0.5; // (the haze between the decks thinner: the gap under a deck reads as a space, not more cloud)
+    float x = (h - veilH) / (1.6 * k);
+    if (x * x < 7.0) rv = 0.2 * exp(-x * x) * sm3(0.46, 0.72, 0.65 * nz(vec3(p.y, p.z, p.x) / (75.0 * k)) + 0.35 * nl) * (0.6 + 0.8 * nm);
+  }
   if (rTowerH > 0.0) { float x = (h - rAnvil) / (2.4 * k); if (x * x < 9.0) ra = sigD * 0.45 * rStormC * sm3(0.36, 0.7, nl) * exp(-x * x); }
-  float gas = r1.y, sig = rd + rl + rh + rt + rp + ra + gas;
+  float gas = r1.y, sig = rd + rl + rh + rt + rp + ra + rv + gas;
   // the light there: the star's, through the column overhead; the light scattered round in the cloud; the sky's, filtered down through it
   float cx = ((xd > 0.0 ? xd * U_DECK.y / up : xd) - U_TAB.z) / DH, cc = (rCover + (nl - 0.5) * 0.6 + (nm - 0.5) * 0.5) * 10.0;
   cx = clamp(cx, 0.0, U_TAB.w - 1.001); cc = clamp(cc, 0.0, 19.999);
@@ -231,23 +267,30 @@ void sampleAt(vec3 p, float h, float dist) {
     // lit from above and from the star's side, the far side of every lump and tower in its own shade
     float thick = sig - gas;
     if (thick > 0.03 && rSunK > 0.0 && dist < 2500.0) {
-      float past = sunPast(p);
+      // (taken from the deck's own top over this point, so how deep a step happened to land does not speckle it)
+      float past = sunPast(p * ((U_HZM.z + max(h, dTop - 3.0 * k)) / (U_HZM.z + h)));
+      past = mix(0.6, past, clamp01((60.0 * k / gFp - 2.0) / 6.0)); // (far off, shadows too small to see are their mean)
       float lit = 0.62 + 0.62 * past;
+      // and the tops' own slope toward the star, from their heights a little way sunward: the sunward face of a tower bright, its lee dim
+      vec3 up3 = normalize(p), flat3 = U_LB.xyz - up3 * dot(U_LB.xyz, up3);
+      float l2, e2;
+      relief(p + flat3 / max(length(flat3), 1e-3) * (14.0 * k), gFp, l2, e2);
+      lit *= clamp(1.0 + 0.11 * (lifted + ext - l2 - e2) / k, 0.62, 1.38);
       sunL *= mix(1.0, lit, 0.9);
       difL *= mix(1.0, lit, 0.7);
     }
 #endif
   }
   vec3 lv = (sunL + difL + skyL) * deepK;
-  float top = 0.4 * sm3(0.62, 0.88, nl) + (tower > 1.0 ? 0.3 : 0.0);
+  float top = 0.4 * sm3(0.62, 0.88, nl) + (tower > 1.0 ? 0.3 : 0.0) + 0.35 * sm3(3.0 * k, 12.0 * k, ext);
   vec3 ed = U_CE.xyz, dd = rD + (ed - rD) * top;
   float shd = 1.0 + 0.9 * (0.5 - nm) + 0.7 * (0.5 - nf) * fw, rdS = rd * shd, rlS = rl * shd, hg = rh + gas;
-  vec3 s = (rh * rH + rdS * dd + rt * (U_CT.xyz / 255.0) + rlS * rL + rp * rP + ra * ed) * lv + gas * rGas * ramp + hg * rU;
+  vec3 s = (rh * rH + rdS * dd + rt * (U_CT.xyz / 255.0) + rlS * rL + rp * rP + ra * ed + rv * mix(rD, U_CT.xyz / 255.0 + 0.2, 0.4)) * lv + gas * rGas * ramp + hg * rU;
   if (rGlow > 0.0) s += rd * rGlow * 0.6 * U_CG.xyz;
 #ifdef GIANT_MARCH
   if (RICH && uFlN > 0 && sig - gas > 0.004) {
     // the lightning inside the decks: the cloud round it lit from within, the thicker the brighter
-    float gl = glowAt(p);
+    float gl = glowAt(p) * (1.0 - 0.65 * clamp01(rSunK)); // (by day a glow is faint against the lit tops)
     if (gl > 0.002) s += gl * min(sig - gas, 2.0) * vec3(190.0, 175.0, 255.0) * 1.1;
   }
 #endif
@@ -393,10 +436,13 @@ void main() {
         dt = min(min(dt, fs), lim);
       }
       if (rTowerH > 0.0) { float xa = h - rAnvil; if (xa * xa < 52.0 * kk * kk) dt = min(dt, max(0.2 * 11.0 * kk, t * 0.04)); } // (the anvils' patches: never strode over)
+      if (RICH && h < U_DECK.x + 30.0 * kk && h > U_DECK.x - 9.0 * kk) dt = min(dt, max(13.0 * kk, t * 0.13)); // (towers over a step's reach: never strode over)
       if (T < 0.3) dt *= 1.0 + (0.3 - T) * 4.0;
+      if (RICH && n > 18) dt *= 1.0 + float(n - 18) * 0.075; // (the steps grow as they run low, so no ray stops short and stripes the picture)
+      if (RICH && t < 4.0) dt = min(dt, 0.22 + 0.2 * t); // (the finest noise, near the eye, taken often enough)
       if (t < holdT && dt > holdDt) dt = holdDt;
       if (dt < 0.015) dt = 0.015;
-      if (n == 0) dt *= 0.5 + hash3(i, j, 913) * 0.5;
+      if (n == 0) dt *= RICH ? 0.85 + hash3(i, j, 913) * 0.15 : 0.5 + hash3(i, j, 913) * 0.5;
       if (t + dt > t1) dt = t1 - t;
       rt = t; rT = T; rsig = sig; rhalf = hlf; rL3 = L; rS3 = S;
       float ts = T / sig, e = exp(-sig * dt), u = 1.0 - e;
