@@ -30,6 +30,8 @@ import { GiantAir } from './haze.js';
 import { gpuRings } from './gpu-rings-draw.js';
 import { planScene, worthSending as sceneWorth, ModelStore, MODE } from './gpu-models.js';
 import { gpuLast } from './gpu-last-draw.js';
+import { gpuJump } from './gpu-jump-draw.js';
+import { jumpUniforms } from './gpu-jump.js';
 import { PointList, herdBeasts, cockpitSet, cockpitInstances, RecCtx, cabOps, lastOn } from './gpu-last.js';
 import { gpuModels } from './gpu-models-draw.js';
 import { warmBeetle } from './beetle-warm.js';
@@ -296,6 +298,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.flushLayers();
     F.size(R.w, R.h); // (a frame with no pass of the card in it: the frame is as big as the picture still)
     F.upload(R);
+    this.jumpOnCard(o); // (Continuum's jump: the trip's sky, under the cab: gpu-jump-draw.js)
     this.cabOnCard(o); // (the cab, the visor and the struts, inside the frame: GPU stage 5g)
     if (X) this.postOnCard(X, F, o, air);
     if (o.nightVision) X.nightVision(F, o.t);
@@ -349,6 +352,17 @@ export class GraphicsRenderer extends SpaceRenderer {
     ctx.restore();
     if (!done.ssaa) noteCardPicture(ctx, G2, this.G.dev.generation); // (nothing drawn over it yet: the film look can read the card's own texture)
     this.tailOnCard = true;
+  }
+  /** Whether the card can draw Continuum's jump into this frame (else the game draws the old tunnel: src/ui/pilot.js spaceView). */
+  jumpReady(o) { return !!this.frameFor(o) && !!gpuJump(); }
+  /** Continuum's jump (o.jump: { jv, field, tint, dust }), one pass of the frame: the trip's sky added beyond the cockpit (gpu-jump-draw.js). stats.jump: what it drew. */
+  jumpOnCard(o) {
+    const J = o.jump, D = J && J.field ? gpuJump() : null;
+    this.stats.jump = null;
+    if (!D) return;
+    const R = this.R, U = jumpUniforms(J.jv, J.field, o.cam, { tint: J.tint, dust: J.dust || 0, streak: J.streak ?? 1 });
+    if (!D.draw(J.field, U, { W: R.w, H: R.h, FOCAL: R.focal, scale: this.scale })) throw new Error('the jump\'s pass failed');
+    this.stats.jump = { ...D.last, k: +U.k.toFixed(4), sceneK: +U.sceneK.toFixed(3) };
   }
   /**
    * The cab round the view (o.cabin: { key, draw(ctx) }, the 2D drawing the game does after the frame: the helmet's visor, the struts and dash, the rover's cab with its aft camera), run on a recorder and laid inside the frame by

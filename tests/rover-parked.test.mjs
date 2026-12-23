@@ -167,7 +167,7 @@ test('the pilot: the jump asks, arriving loses the rover, the deploy is refused 
   assert.ok(jump.includes('jumpGate()') && !jump.includes('Stow the Beetle before jumping'), 'the jump case asks, and no longer refuses');
   const sc = pilot.split("case 'sc': {")[1].split("case 'sconly'")[0];
   assert.ok(sc.includes('jumpGate()') && !/session\.rover\)\)\)/.test(sc), 'the combination asks too, and does not refuse');
-  assert.match(pilot.split('function arrive(dest) {')[1].split('function placeArrival')[0], /loseRover\(session, profile\)/);
+  assert.match(readFileSync(new URL('../src/flight/continuum.js', import.meta.url), 'utf8').split('export function commitArrival(')[1].split('export function abortWhy')[0], /loseRover\(session, profile\)/); // (Continuum: the switch, with the Beetle left behind, moved from pilot.js arrive() to continuum.js commitArrival)
   assert.ok(pilot.includes('deployWhy(profile) || roverBlocked()'), 'the deploy is refused with the reason');
   assert.ok(pilot.split('\n').some((l) => l.includes("tab === 'ROVER'") && l.includes('buyRoverHere()')));
   assert.ok(panels.includes("'REPAIR', 'ROVER', 'PILOT'"), 'the services list has the ROVER entry');

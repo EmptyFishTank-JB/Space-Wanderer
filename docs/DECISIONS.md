@@ -253,6 +253,11 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   *Source: the owner, 2026-12-21.*
 - **Continuum is the name of TerraForge's seamless-scale system**: one continuous space from the galaxy to the ground, with
   the unified terrain, the orbit-to-ground handoff, and jumps without a loading screen. *Source: the owner, 2026-12-21.*
+- **Continuum's jump: the state contract and its defaults (Claude, 2026-12-23, from Codex's contract review, `claude_review/Space-Wanderer_Codex_Continuum-Travel-State-Contract_2026-12-21.md`; built, `docs/continuum/README.md`).**
+  - *One live system:* the destination is staged (`session.destination`), never saved, never a second live system; the switch (`commitArrival`) is one step guarded by the jump's token.
+  - *No saves mid-jump:* a save during the trip writes the pre-jump state (the ship where it went in, its fuel as it was, the target still set); after the switch, the arrived one. Not Codex's "resume in the tunnel": the owner asked for no saves mid-jump, and a reload into the tunnel would replay a trip the player has already seen.
+  - *Defaults, for the owner to confirm:* the trip 10 s after the 6 s charge (as before); a destination not ready by 90% of it holds the tunnel, with no time limit; J aborts before the midpoint, or any time while waiting or failed; an abort drops the ship back where it went in with the fuel spent (no refund); a preparation that fails three times is marked failed and leaves only the abort.
+  - *Card-only:* the trip's sky is a pass of the card; the processor keeps the old tunnel. *Source: Claude, following the owner's Continuum direction (2026-12-21) and the graphics-card-leads rule.*
 - **The drives are renamed: supercruise becomes the gravity drive, the frame shift drive becomes the warp drive**, to set the
   game further apart from Elite. Jumps become seamless trips, and the gravity drive can reach near systems
   (`docs/TODO.md`). *Source: the owner, 2026-12-21.*

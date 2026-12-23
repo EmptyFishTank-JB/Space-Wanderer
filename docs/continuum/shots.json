@@ -1,0 +1,705 @@
+{
+ "card": "SwiftShader (software)",
+ "generated": {
+  "id": "mw1:-1.-1.-1.30",
+  "cls": "M",
+  "ly": 15.07
+ },
+ "runs": {
+  "sol-to-alpha-centauri": {
+   "frames": [
+    "docs/continuum/sol-to-alpha-centauri-1.png",
+    "docs/continuum/sol-to-alpha-centauri-2.png",
+    "docs/continuum/sol-to-alpha-centauri-3.png",
+    "docs/continuum/sol-to-alpha-centauri-4.png",
+    "docs/continuum/sol-to-alpha-centauri-5.png",
+    "docs/continuum/sol-to-alpha-centauri-6.png"
+   ],
+   "tunnelMs": 49.9,
+   "flightMs": 50,
+   "stats": [
+    {
+     "jump": {
+      "phase": "tunnel",
+      "u": 0.04,
+      "elapsed": 0.4,
+      "status": "ready",
+      "to": "real:alpha-centauri",
+      "tries": 0
+     },
+     "arrival": null,
+     "systemId": "real:sol",
+     "field": {
+      "n": 1032,
+      "band": 29800,
+      "full": true
+     },
+     "stats": {
+      "stars": 1032,
+      "band": 29800,
+      "dust": 520,
+      "draws": 6,
+      "bytes": 0,
+      "uploads": 3,
+      "k": 0.0006,
+      "sceneK": 0.774
+     },
+     "sceneK": 0.774,
+     "k": 0.0006,
+     "prep": {
+      "slices": 87,
+      "worst": 10.7,
+      "ms": 200,
+      "ticks": 132,
+      "worstAt": "scene>"
+     }
+    },
+    {
+     "jump": {
+      "phase": "tunnel",
+      "u": 0.14,
+      "elapsed": 1.4000000000000001,
+      "status": "ready",
+      "to": "real:alpha-centauri",
+      "tries": 0
+     },
+     "arrival": null,
+     "systemId": "real:sol",
+     "field": {
+      "n": 1032,
+      "band": 29800,
+      "full": true
+     },
+     "stats": {
+      "stars": 1032,
+      "band": 29800,
+      "dust": 520,
+      "draws": 7,
+      "bytes": 0,
+      "uploads": 3,
+      "k": 0.022,
+      "sceneK": 0
+     },
+     "sceneK": 0,
+     "k": 0.022,
+     "prep": {
+      "slices": 87,
+      "worst": 10.7,
+      "ms": 200.1,
+      "ticks": 178,
+      "worstAt": "scene>"
+     }
+    },
+    {
+     "jump": {
+      "phase": "tunnel",
+      "u": 0.4,
+      "elapsed": 4,
+      "status": "ready",
+      "to": "real:alpha-centauri",
+      "tries": 0
+     },
+     "arrival": null,
+     "systemId": "real:sol",
+     "field": {
+      "n": 1032,
+      "band": 29800,
+      "full": true
+     },
+     "stats": {
+      "stars": 1032,
+      "band": 29800,
+      "dust": 520,
+      "draws": 7,
+      "bytes": 0,
+      "uploads": 3,
+      "k": 0.3174,
+      "sceneK": 0
+     },
+     "sceneK": 0,
+     "k": 0.3174,
+     "prep": {
+      "slices": 87,
+      "worst": 10.7,
+      "ms": 200.2,
+      "ticks": 309,
+      "worstAt": "scene>"
+     }
+    },
+    {
+     "jump": {
+      "phase": "tunnel",
+      "u": 0.7,
+      "elapsed": 7,
+      "status": "ready",
+      "to": "real:alpha-centauri",
+      "tries": 0
+     },
+     "arrival": null,
+     "systemId": "real:sol",
+     "field": {
+      "n": 1032,
+      "band": 29800,
+      "full": true
+     },
+     "stats": {
+      "stars": 1032,
+      "band": 29800,
+      "dust": 520,
+      "draws": 7,
+      "bytes": 0,
+      "uploads": 3,
+      "k": 0.8369,
+      "sceneK": 0
+     },
+     "sceneK": 0,
+     "k": 0.8369,
+     "prep": {
+      "slices": 87,
+      "worst": 10.7,
+      "ms": 200.3,
+      "ticks": 371,
+      "worstAt": "scene>"
+     }
+    },
+    {
+     "jump": {
+      "phase": "tunnel",
+      "u": 0.93,
+      "elapsed": 9.3,
+      "status": "ready",
+      "to": "real:alpha-centauri",
+      "tries": 0
+     },
+     "arrival": null,
+     "systemId": "real:sol",
+     "field": {
+      "n": 1032,
+      "band": 29800,
+      "full": true
+     },
+     "stats": {
+      "stars": 1032,
+      "band": 29800,
+      "dust": 520,
+      "draws": 7,
+      "bytes": 0,
+      "uploads": 3,
+      "k": 0.9969,
+      "sceneK": 0
+     },
+     "sceneK": 0,
+     "k": 0.9969,
+     "prep": {
+      "slices": 87,
+      "worst": 10.7,
+      "ms": 200.6,
+      "ticks": 436,
+      "worstAt": "scene>"
+     }
+    },
+    {
+     "jump": null,
+     "arrival": {
+      "kind": "arrive",
+      "t": 0.8637000000002046
+     },
+     "systemId": "real:alpha-centauri",
+     "field": {
+      "n": 1032,
+      "band": 29800,
+      "full": true
+     },
+     "stats": {
+      "stars": 1032,
+      "band": 29800,
+      "dust": 0,
+      "draws": 5,
+      "bytes": 0,
+      "uploads": 3,
+      "k": 1,
+      "sceneK": 0.56
+     },
+     "sceneK": 0.56,
+     "k": 1,
+     "prep": null
+    }
+   ],
+   "noCutDeparture": {
+    "cardStars": {
+     "n": 335,
+     "match": 0.997,
+     "meanDiff": 2.2
+    },
+    "rasterStars": {
+     "n": 63,
+     "match": 0.952,
+     "meanDiff": 9.4
+    },
+    "picture": "docs/continuum/nocut-departure.png"
+   },
+   "noCutArrival": {
+    "cardStars": {
+     "n": 210,
+     "match": 1,
+     "meanDiff": 1.9
+    },
+    "rasterStars": {
+     "n": 32,
+     "match": 1,
+     "meanDiff": 2.4
+    },
+    "picture": "docs/continuum/nocut-arrival.png"
+   },
+   "after": "docs/continuum/sol-to-alpha-centauri-after.png",
+   "errors": [],
+   "strip": "docs/continuum/sol-to-alpha-centauri-strip.png"
+  },
+  "sol-to-alpha-centauri-chase": {
+   "frames": [
+    "docs/continuum/sol-to-alpha-centauri-chase-1.png",
+    "docs/continuum/sol-to-alpha-centauri-chase-2.png",
+    "docs/continuum/sol-to-alpha-centauri-chase-3.png",
+    "docs/continuum/sol-to-alpha-centauri-chase-4.png",
+    "docs/continuum/sol-to-alpha-centauri-chase-5.png",
+    "docs/continuum/sol-to-alpha-centauri-chase-6.png"
+   ],
+   "tunnelMs": 66.7,
+   "flightMs": 83.4,
+   "stats": [
+    {
+     "jump": {
+      "phase": "tunnel",
+      "u": 0.04,
+      "elapsed": 0.4,
+      "status": "preparing",
+      "to": "real:alpha-centauri",
+      "tries": 0
+     },
+     "arrival": null,
+     "systemId": "real:sol",
+     "field": {
+      "n": 990,
+      "band": 14900,
+      "full": false
+     },
+     "stats": {
+      "stars": 990,
+      "band": 14900,
+      "dust": 520,
+      "draws": 6,
+      "bytes": 0,
+      "uploads": 2,
+      "k": 0.0006,
+      "sceneK": 0.774
+     },
+     "sceneK": 0.774,
+     "k": 0.0006,
+     "prep": {
+      "slices": 29,
+      "worst": 107.1,
+      "ms": 145.4,
+      "ticks": 9,
+      "worstAt": "scene>"
+     }
+    },
+    {
+     "jump": {
+      "phase": "tunnel",
+      "u": 0.14,
+      "elapsed": 1.4000000000000001,
+      "status": "ready",
+      "to": "real:alpha-centauri",
+      "tries": 0
+     },
+     "arrival": null,
+     "systemId": "real:sol",
+     "field": {
+      "n": 990,
+      "band": 14900,
+      "full": false
+     },
+     "stats": {
+      "stars": 990,
+      "band": 14900,
+      "dust": 520,
+      "draws": 6,
+      "bytes": 0,
+      "uploads": 2,
+      "k": 0.022,
+      "sceneK": 0
+     },
+     "sceneK": 0,
+     "k": 0.022,
+     "prep": {
+      "slices": 88,
+      "worst": 107.1,
+      "ms": 274.5,
+      "ticks": 37,
+      "worstAt": "scene>"
+     }
+    },
+    {
+     "jump": {
+      "phase": "tunnel",
+      "u": 0.4,
+      "elapsed": 4,
+      "status": "ready",
+      "to": "real:alpha-centauri",
+      "tries": 0
+     },
+     "arrival": null,
+     "systemId": "real:sol",
+     "field": {
+      "n": 1032,
+      "band": 29800,
+      "full": true
+     },
+     "stats": {
+      "stars": 1032,
+      "band": 29800,
+      "dust": 520,
+      "draws": 7,
+      "bytes": 0,
+      "uploads": 3,
+      "k": 0.3174,
+      "sceneK": 0
+     },
+     "sceneK": 0,
+     "k": 0.3174,
+     "prep": {
+      "slices": 88,
+      "worst": 107.1,
+      "ms": 375.8,
+      "ticks": 135,
+      "worstAt": "scene>"
+     }
+    },
+    {
+     "jump": {
+      "phase": "tunnel",
+      "u": 0.7,
+      "elapsed": 7,
+      "status": "ready",
+      "to": "real:alpha-centauri",
+      "tries": 0
+     },
+     "arrival": null,
+     "systemId": "real:sol",
+     "field": {
+      "n": 1032,
+      "band": 29800,
+      "full": true
+     },
+     "stats": {
+      "stars": 1032,
+      "band": 29800,
+      "dust": 520,
+      "draws": 7,
+      "bytes": 0,
+      "uploads": 3,
+      "k": 0.8369,
+      "sceneK": 0
+     },
+     "sceneK": 0,
+     "k": 0.8369,
+     "prep": {
+      "slices": 88,
+      "worst": 107.1,
+      "ms": 375.9,
+      "ticks": 190,
+      "worstAt": "scene>"
+     }
+    },
+    {
+     "jump": {
+      "phase": "tunnel",
+      "u": 0.93,
+      "elapsed": 9.3,
+      "status": "ready",
+      "to": "real:alpha-centauri",
+      "tries": 0
+     },
+     "arrival": null,
+     "systemId": "real:sol",
+     "field": {
+      "n": 1032,
+      "band": 29800,
+      "full": true
+     },
+     "stats": {
+      "stars": 1032,
+      "band": 29800,
+      "dust": 520,
+      "draws": 7,
+      "bytes": 0,
+      "uploads": 3,
+      "k": 0.9969,
+      "sceneK": 0
+     },
+     "sceneK": 0,
+     "k": 0.9969,
+     "prep": {
+      "slices": 88,
+      "worst": 107.1,
+      "ms": 376,
+      "ticks": 234,
+      "worstAt": "scene>"
+     }
+    },
+    {
+     "jump": null,
+     "arrival": {
+      "kind": "arrive",
+      "t": 0.8745999999996087
+     },
+     "systemId": "real:alpha-centauri",
+     "field": {
+      "n": 1032,
+      "band": 29800,
+      "full": true
+     },
+     "stats": {
+      "stars": 1032,
+      "band": 29800,
+      "dust": 0,
+      "draws": 5,
+      "bytes": 0,
+      "uploads": 3,
+      "k": 1,
+      "sceneK": 0.57
+     },
+     "sceneK": 0.57,
+     "k": 1,
+     "prep": null
+    }
+   ],
+   "after": "docs/continuum/sol-to-alpha-centauri-chase-after.png",
+   "errors": [],
+   "strip": "docs/continuum/sol-to-alpha-centauri-chase-strip.png"
+  },
+  "sol-to-generated": {
+   "frames": [
+    "docs/continuum/sol-to-generated-1.png",
+    "docs/continuum/sol-to-generated-2.png",
+    "docs/continuum/sol-to-generated-3.png",
+    "docs/continuum/sol-to-generated-4.png",
+    "docs/continuum/sol-to-generated-5.png",
+    "docs/continuum/sol-to-generated-6.png"
+   ],
+   "tunnelMs": 116.6,
+   "flightMs": 100,
+   "stats": [
+    {
+     "jump": {
+      "phase": "tunnel",
+      "u": 0.04,
+      "elapsed": 0.4,
+      "status": "preparing",
+      "to": "mw1:-1.-1.-1.30",
+      "tries": 0
+     },
+     "arrival": null,
+     "systemId": "real:sol",
+     "field": {
+      "n": 991,
+      "band": 14900,
+      "full": false
+     },
+     "stats": {
+      "stars": 991,
+      "band": 14900,
+      "dust": 520,
+      "draws": 6,
+      "bytes": 0,
+      "uploads": 2,
+      "k": 0.0006,
+      "sceneK": 0.774
+     },
+     "sceneK": 0.774,
+     "k": 0.0006,
+     "prep": {
+      "slices": 22,
+      "worst": 7.2,
+      "ms": 35.2,
+      "ticks": 9,
+      "worstAt": "scene>"
+     }
+    },
+    {
+     "jump": {
+      "phase": "tunnel",
+      "u": 0.14,
+      "elapsed": 1.4000000000000001,
+      "status": "preparing",
+      "to": "mw1:-1.-1.-1.30",
+      "tries": 0
+     },
+     "arrival": null,
+     "systemId": "real:sol",
+     "field": {
+      "n": 991,
+      "band": 14900,
+      "full": false
+     },
+     "stats": {
+      "stars": 991,
+      "band": 14900,
+      "dust": 520,
+      "draws": 6,
+      "bytes": 0,
+      "uploads": 2,
+      "k": 0.022,
+      "sceneK": 0
+     },
+     "sceneK": 0,
+     "k": 0.022,
+     "prep": {
+      "slices": 105,
+      "worst": 17.4,
+      "ms": 169.9,
+      "ticks": 38,
+      "worstAt": "scene>"
+     }
+    },
+    {
+     "jump": {
+      "phase": "tunnel",
+      "u": 0.4,
+      "elapsed": 4,
+      "status": "ready",
+      "to": "mw1:-1.-1.-1.30",
+      "tries": 0
+     },
+     "arrival": null,
+     "systemId": "real:sol",
+     "field": {
+      "n": 1149,
+      "band": 29800,
+      "full": true
+     },
+     "stats": {
+      "stars": 1149,
+      "band": 29800,
+      "dust": 520,
+      "draws": 7,
+      "bytes": 0,
+      "uploads": 3,
+      "k": 0.3174,
+      "sceneK": 0
+     },
+     "sceneK": 0,
+     "k": 0.3174,
+     "prep": {
+      "slices": 121,
+      "worst": 17.4,
+      "ms": 442.7,
+      "ticks": 106,
+      "worstAt": "scene>"
+     }
+    },
+    {
+     "jump": {
+      "phase": "tunnel",
+      "u": 0.7,
+      "elapsed": 7,
+      "status": "ready",
+      "to": "mw1:-1.-1.-1.30",
+      "tries": 0
+     },
+     "arrival": null,
+     "systemId": "real:sol",
+     "field": {
+      "n": 1149,
+      "band": 29800,
+      "full": true
+     },
+     "stats": {
+      "stars": 1149,
+      "band": 29800,
+      "dust": 520,
+      "draws": 7,
+      "bytes": 0,
+      "uploads": 3,
+      "k": 0.8369,
+      "sceneK": 0
+     },
+     "sceneK": 0,
+     "k": 0.8369,
+     "prep": {
+      "slices": 121,
+      "worst": 17.4,
+      "ms": 619.3,
+      "ticks": 156,
+      "worstAt": "scene>"
+     }
+    },
+    {
+     "jump": {
+      "phase": "tunnel",
+      "u": 0.93,
+      "elapsed": 9.3,
+      "status": "ready",
+      "to": "mw1:-1.-1.-1.30",
+      "tries": 0
+     },
+     "arrival": null,
+     "systemId": "real:sol",
+     "field": {
+      "n": 1149,
+      "band": 29800,
+      "full": true
+     },
+     "stats": {
+      "stars": 1149,
+      "band": 29800,
+      "dust": 520,
+      "draws": 7,
+      "bytes": 0,
+      "uploads": 3,
+      "k": 0.9969,
+      "sceneK": 0
+     },
+     "sceneK": 0,
+     "k": 0.9969,
+     "prep": {
+      "slices": 121,
+      "worst": 17.4,
+      "ms": 757,
+      "ticks": 200,
+      "worstAt": "scene>"
+     }
+    },
+    {
+     "jump": null,
+     "arrival": {
+      "kind": "arrive",
+      "t": 0.8742000000011045
+     },
+     "systemId": "mw1:-1.-1.-1.30",
+     "field": {
+      "n": 1149,
+      "band": 29800,
+      "full": true
+     },
+     "stats": {
+      "stars": 1149,
+      "band": 29800,
+      "dust": 0,
+      "draws": 5,
+      "bytes": 0,
+      "uploads": 3,
+      "k": 1,
+      "sceneK": 0.569
+     },
+     "sceneK": 0.569,
+     "k": 1,
+     "prep": null
+    }
+   ],
+   "after": "docs/continuum/sol-to-generated-after.png",
+   "errors": [],
+   "strip": "docs/continuum/sol-to-generated-strip.png"
+  }
+ }
+}

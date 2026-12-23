@@ -166,5 +166,5 @@ test('the pilot wires it: the page keys, the route avoidance and the visited rec
   const src = readFileSync(new URL('../src/ui/pilot.js', import.meta.url), 'utf8');
   assert.match(src, /avoid: routeAvoid\(\)/);
   assert.match(src, /k === 'o' \|\| k === 'i'/);
-  assert.match(src, /\(profile\.visited \|\| \(profile\.visited = \{\}\)\)\[dest\.id\] = 1/);
+  assert.match(readFileSync(new URL('../src/flight/continuum.js', import.meta.url), 'utf8'), /\(profile\.visited \|\| \(profile\.visited = \{\}\)\)\[plan\.systemId\] = 1/); // (Continuum: the visit is counted at the jump's switch, continuum.js commitArrival, moved from pilot.js arrive())
 });
