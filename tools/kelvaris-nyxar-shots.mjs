@@ -26,7 +26,7 @@ const WORLD = {
 const MT0 = 958022640;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/json' };
 const PATCH = {
-  '/src/flight/render.js': [['if (o.orbits !== false && !(air', 'if (o.orbits !== false && !globalThis.__noHud && !(air']],
+  '/src/flight/render.js': [['{ this.orbits(o); this.wells(o); }', '{ if (!globalThis.__noHud) { this.orbits(o); this.wells(o); } }']],
   '/src/render/gpu/context.js': [['WARM_LIMIT_MS = 150000, STEP_LIMIT_MS = 45000, BUDGET_MS = 60000', 'WARM_LIMIT_MS = 1800000, STEP_LIMIT_MS = 900000, BUDGET_MS = 900000']],
   '/src/flight/gpu-sea-draw.js': [['drawCloudL() {', 'drawCloudL() { if (globalThis.__wxAsk) { const q = globalThis.__wxAsk; globalThis.__wxAsk = null; globalThis.__wxGot = this.debugWeather(...q); }']],
   '/src/ui/pilot.js': [['session.cabGlass = btCab && glassHudOn(', 'session.cabGlass = !globalThis.__noHud && btCab && glassHudOn('], ['&& !(draw && session.cabGlass)) {', '&& !(draw && session.cabGlass) && !globalThis.__noHud) {']],
