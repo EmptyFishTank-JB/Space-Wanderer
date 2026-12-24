@@ -8,9 +8,9 @@ export const TARGET_KM = 8; // how far the sensors lock a ship or a canister (be
 export const RECALL_M = RECALL_RANGE_M; // from the rover, the ship farther off than this (m) can be called to you; the parked rover is recalled only from within it
 /** Each place's functions (controls.js) and the command each stands for, from a key or a button. */
 export const CMDS = {
-  suit: [['suit.aboard', 'aboard'], ['suit.leave', 'aboard'], ['suit.nav', 'nav'], ['suit.sysmap', 'sysmap'], ['suit.help', 'help'], ['suit.nv', 'nv'], ['suit.freecam', 'freecam']],
+  suit: [['suit.aboard', 'aboard'], ['suit.leave', 'aboard'], ['suit.nav', 'nav'], ['suit.sysmap', 'sysmap'], ['suit.help', 'help'], ['suit.nv', 'nv'], ['suit.freecam', 'freecam'], ['suit.msglog', 'msglog']],
   rover: [['rover.brake', 'brake'], ['rover.ahead', 'ahead'], ['rover.next', 'next'], ['rover.stow', 'dock'], ['rover.view', 'view'], ['rover.look', 'look'], ['rover.nav', 'nav'], ['rover.sysmap', 'sysmap'], ['rover.help', 'help'], ['rover.leave', 'leave'], ['rover.lights', 'lights'], ['rover.utility', 'roverUtility'], ['rover.nv', 'nv'],
-    ['rover.galaxy', 'galaxy'], ['rover.comms', 'comms'], ['rover.role', 'role'], ['rover.right', 'right'], ['rover.assist', 'assist'],
+    ['rover.galaxy', 'galaxy'], ['rover.comms', 'comms'], ['rover.msglog', 'msglog'], ['rover.role', 'role'], ['rover.right', 'right'], ['rover.assist', 'assist'],
     ['rover.pipSys', 'pipSys'], ['rover.pipEng', 'pipEng'], ['rover.pipWep', 'pipWep'], ['rover.pipReset', 'pipReset'],
     ['rover.fire', 'notYet'], ['rover.fire2', 'notYet'], ['rover.turret', 'notYet'], ['rover.groupNext', 'notYet'], ['rover.groupPrev', 'notYet'], ['rover.scoop', 'notYet'],
     ['rover.hudMode', 'notYet'], ['rover.codex', 'notYet'], ['rover.camera', 'notYet'], ['rover.eject', 'notYet'], ['rover.freecam', 'freecam']],
@@ -20,7 +20,7 @@ export const CMDS = {
     ['ship.look', 'look'], ['ship.freecam', 'freecam'], ['ship.alt', 'alt'], ['ship.orbits', 'orbits'], ['ship.help', 'help'], ['ship.leave', 'leave'], ['ship.start', 'start'],
     ['ship.right', 'right'], ['ship.comms', 'comms'], ['ship.role', 'role'], ['ship.fa', 'fa'], ['ship.hatch', 'hatch'], ['ship.launch', 'launch'], ['ship.rover', 'roverOut'], ['ship.lights', 'lights'], ['ship.nv', 'nv'], ['ship.groupNext', 'groupNext'], ['ship.groupPrev', 'groupPrev'], ['ship.fss', 'fss'], ['ship.probe', 'probe'],
     ['ship.hudStyle', 'hudStyle'], ['ship.heatsink', 'heatsink'], ['ship.chaff', 'chaff'], ['ship.cell', 'cell'], ['ship.ecm', 'ecm'], ['ship.silent', 'silent'],
-    ['ship.hardpoints', 'hardpoints'], ['ship.hostilePrev', 'hostilePrev'], ['ship.routeNext', 'routeNext'], ['ship.rotcorr', 'rotcorr'], ['ship.radarUp', 'radarUp'], ['ship.radarDown', 'radarDown'], ['ship.quickComms', 'comms'],
+    ['ship.hardpoints', 'hardpoints'], ['ship.hostilePrev', 'hostilePrev'], ['ship.routeNext', 'routeNext'], ['ship.rotcorr', 'rotcorr'], ['ship.radarUp', 'radarUp'], ['ship.radarDown', 'radarDown'], ['ship.quickComms', 'comms'], ['ship.msglog', 'msglog'],
     // not in the game yet: each says so
     ['ship.subNext', 'subNext'], ['ship.subPrev', 'subPrev'],
     ...['wing1', 'wing2', 'wing3', 'targetsTarget', 'wingNav', 'hudMode', 'codex', 'mic', 'hmd', 'orderDock', 'orderDefend', 'orderAttack', 'orderFocus', 'orderHoldFire', 'orderHold', 'orderFollow', 'orders', 'crewMode', 'crewFire', 'crewFire2'].map((n) => [`ship.${n}`, `todo:ship.${n}`])],

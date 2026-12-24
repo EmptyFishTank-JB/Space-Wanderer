@@ -431,33 +431,36 @@ export function drawFireGroups(ctx, F, ui) {
 
 // ───────── the comms panel (X+D-UP) and the role panel (X+D-DOWN), between the two side panels ─────────
 export const ROLE_TABS = ['HELM', 'CREW', 'VEHICLES'];
+/** The comms panel's tabs: the comms heard, and the message log (every line the HUD's message panel showed: src/flight/msglog.js). */
+export const COMMS_TABS = ['COMMS', 'LOG'];
 /**
- * The comms panel: the messages heard, oldest at the top, the newest at the foot (scrolled with the selection).
- * C: { log: [{ who, text, when (a clock string), col }], hint }; ui: { sel }.
+ * The comms panel: the messages heard, oldest at the top, the newest at the foot (scrolled with the selection); its LOG tab, the message log the same way.
+ * C: { log: [{ who, text, when (a clock string), col }], msgs: [{ text, when, col, n (times said) }], hint }; ui: { sel, tab }.
  */
 export function drawComms(ctx, C, ui) {
-  const w = 214, x = Math.round((W - w) / 2), y = 20, h = PH;
+  const w = 214, x = Math.round((W - w) / 2), y = 20, h = PH, tab = ui.tab === 1 ? 1 : 0;
   panel(ctx, x, y, w, h, 0.92);
-  tabStrip(ctx, x + 4, y + 4, ['COMMS'], 0);
-  const t = `${C.log.length} MESSAGE${C.log.length === 1 ? '' : 'S'}`;
+  tabStrip(ctx, x + 4, y + 4, COMMS_TABS, tab);
+  const list = tab === 1 ? C.msgs || [] : C.log;
+  const t = `${list.length} ${tab === 1 ? 'LINE' : 'MESSAGE'}${list.length === 1 ? '' : 'S'}`;
   text(ctx, t, x + w - textWidth(t) - 4, y + 4, DIM);
   // each message wrapped, laid out as lines; the selection is a message, kept in view
   const lines = [];
-  C.log.forEach((m, i) => {
-    const head = `${m.when} ${m.who.toUpperCase()}:`;
-    wrap(`${head} ${m.text.toUpperCase()}`, 51).forEach((l, k) => lines.push({ i, l, head: k === 0 ? head : null, col: m.col }));
+  list.forEach((m, i) => {
+    const head = tab === 1 ? `${m.when}` : `${m.when} ${m.who.toUpperCase()}:`, body = `${m.text.toUpperCase()}${m.n > 1 ? ` X${m.n}` : ''}`; // (the log: a line said again and again is one line, its count after it)
+    wrap(`${head} ${body}`, 51).forEach((l, k) => lines.push({ i, l, head: k === 0 ? head : null, col: m.col, body: tab === 1 ? m.col : WHITE }));
   });
-  const n = 15, sel = Math.max(0, Math.min(C.log.length - 1, ui.sel ?? C.log.length - 1));
+  const n = 15, sel = Math.max(0, Math.min(list.length - 1, ui.sel ?? list.length - 1));
   ui.sel = sel;
   const last = lines.reduce((a, l, j) => (l.i === sel ? j : a), 0);
   const top = Math.max(0, Math.min(lines.length - n, last - n + 2));
   lines.slice(top, top + n).forEach((l, k) => {
     const yy = y + 15 + k * 7;
     if (l.i === sel) rect(ctx, [40, 70, 60], x + 2, yy - 1, w - 4, 7, 0.6);
-    if (l.head) { text(ctx, l.head, x + 4, yy, l.col); text(ctx, l.l.slice(l.head.length), x + 4 + textWidth(l.head), yy, WHITE); }
-    else text(ctx, l.l, x + 4, yy, WHITE);
+    if (l.head) { text(ctx, l.head, x + 4, yy, tab === 1 ? DIM : l.col); text(ctx, l.l.slice(l.head.length), x + 4 + textWidth(l.head), yy, l.body); }
+    else text(ctx, l.l, x + 4, yy, l.body);
   });
-  if (!C.log.length) text(ctx, 'NOTHING HEARD YET', x + 4, y + 16, DIM);
+  if (!list.length) text(ctx, tab === 1 ? 'NOTHING SAID YET' : 'NOTHING HEARD YET', x + 4, y + 16, DIM);
   text(ctx, sep(C.hint || 'UP/DOWN SCROLL  M CLOSE'), x + 4, y + h - 9, DIM);
 }
 /**

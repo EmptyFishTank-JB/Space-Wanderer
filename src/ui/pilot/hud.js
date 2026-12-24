@@ -38,6 +38,8 @@ import { nextStep, goalPoint } from '../../flight/missions.js';
 import { shipModules } from '../../flight/shipsys.js';
 import { hex, clamp01 } from '../../render/gfx.js';
 import { abortWhy } from '../../flight/continuum.js';
+import { gameLog } from '../../flight/msglog.js';
+import { syncLive } from '../../flight/msgpanel.js';
 import { GUN_RANGE, TARGET_KM } from './consts.js';
 
 export function hudOps(pl) {
@@ -335,6 +337,7 @@ export function hudOps(pl) {
     if (pl.toast && pl.now() < pl.toast.until) o.toast = pl.toast.text;
     if (pl.now() < pl.helpUntil) o.help = helpFor(c.kind, pad.connected ? [] : ['P PAUSE']); // from the bindings as they are
     feedback.decorate(o, c, { t: pl.session.t, scene: sc, paused: !!pl.panel && !['nav', 'ship', 'comms', 'role'].includes(pl.panel.kind), panelOpen: !!pl.panel, beetle: c.kind === 'ship' && c.mode === 'landed' ? pl.beetleState() : null, beetleParked: !!pl.session.rover && pl.flying !== 'rover', hasTarget: !!pl.session.target, approachText: c.kind === 'ship' && o.horizon && c.mode === 'normal' ? (feedback.approach(o, c, sc) || [])[0] : null, nearLift: c.kind === 'rover' && pl.nearHome(c).ok }); // (the mode chip, banner, cue, ground check and idle hint: src/flight/landing-feedback.js)
+    o.msgs = syncLive(gameLog, o, pl.now()); // (the message panel's lines: the banner that came up and the live warnings said into the log, then what shows: src/flight/msgpanel.js)
     return o;
   }
   return { hudOpts };

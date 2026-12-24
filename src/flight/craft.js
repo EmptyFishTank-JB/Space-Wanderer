@@ -209,7 +209,10 @@ export function altitude(scene, c) {
   return { body, n, alt: v3.len(c.p) - body.R - (deck ? deck.h : relief(body, n)) - c.spec.clear, vs: v3.dot(c.v, n) };
 }
 
-const say = (c, m, t = 3) => { c.msg = m; c.msgT = t; };
+let sayHook = null;
+/** Hear what a craft says (f(c, text, secs)): the pilot hands its own craft's lines to the message log (src/flight/msglog.js); null to stop. */
+export const onCraftSay = (f) => { sayHook = typeof f === 'function' ? f : null; };
+const say = (c, m, t = 3) => { c.msg = m; c.msgT = t; if (sayHook) sayHook(c, m, t); };
 /** A transition the HUD banners (src/flight/transitions.js `transitionOf`): the last one of this step, read and cleared by the pilot. Its sentence is still said, for the log; no rule changes with it. */
 const event = (c, kind, facts) => { c.event = { kind, ...facts }; };
 /** Square a craft's attitude again, keeping its hand (a right-handed frame stays so; an old one stays as it was). */

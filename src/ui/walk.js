@@ -6,6 +6,7 @@
 // to wherever the traveler is, P shows the deck plan. On a touch screen: a
 // stick on the left, drag on the right to look, buttons for the rest.
 // Only a viewer: the walk never changes the simulation.
+import { gameLog } from '../flight/msglog.js'; // (what the walk says goes in the message log: the HUD's message panel draws it)
 import { buildWorld, doorNear, roomPoint, roomLocal } from '../walk/world.js';
 import { stepLifts, liftNear, callLift, sendLift, nextStop } from '../walk/lift.js';
 import { Walker } from '../walk/walker.js';
@@ -65,12 +66,12 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
   const style = document.createElement('style');
   style.textContent = STYLE;
   document.head.appendChild(style);
-  let on = false, placed = false, lastSim = 'corridor_aft', state = null, toast = null, sprint = false;
+  let on = false, placed = false, lastSim = 'corridor_aft', state = null, sprint = false;
   const keys = new Set();
   let look = [0, 0];
   const touch = { move: [0, 0], look: null };
 
-  const say = (text, secs = 2.5) => { toast = { text, until: performance.now() / 1000 + secs }; };
+  const say = (text, secs = 2.5) => { gameLog.push(text, { src: 'walk', ttl: secs }); }; // (the message panel shows it, at least secs: src/flight/msgpanel.js)
   const nearTraveler = (s) => {
     const tr = s.traveler, r = world.rooms[tr.pos.room];
     if (!r) { walker.place('bridge', null, null, 0); return false; }
@@ -356,7 +357,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
       if (hooks.overlay) hooks.overlay(m.ui || ctx, { walker, view, holding, ui: !!m.ui, fb: ctx });
       // holding A, B, X or Y: what each button does with it (the help gives way to it)
       if (wheel) drawComboHud(m.ui, wheel, Math.round(UI.UW / 2), wheelY(UI.UH));
-      if (toast && performance.now() / 1000 < toast.until) view.toastDraw(m.ui || ctx, toast.text, !!m.ui);
+      // (what's said is drawn in the HUD's message panel, with the prompts: src/walk/render.js hud)
     },
     /** What the sound and the captions should treat as "the camera" while walking. */
     feedDef() { return { id: 'WALK', label: 'WALK', room: lastSim, walk: true }; },

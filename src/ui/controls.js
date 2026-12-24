@@ -64,6 +64,7 @@ export const ACTIONS = [
   ['ship.nav', 'ship', 'Navigation (the left panel)', k(B.X, B.LEFT)], ['ship.galaxy', 'ship', 'Galaxy map', k(B.Y, B.LEFT)], ['ship.sysmap', 'ship', 'System map', k(B.Y, B.RIGHT)],
   ['ship.dock', 'ship', 'Request docking (skiff: dock); take over from the computer', k(B.RS, B.LEFT)], ['ship.dockpc', 'ship', 'Docking computer on, off', k(B.RS, B.DOWN)],
   ['ship.comms', 'ship', 'The comms panel (messages)', k(B.X, B.UP)], ['ship.role', 'ship', 'The role panel (helm, crew, vehicles)', k(B.X, B.DOWN)],
+  ['ship.msglog', 'ship', 'The message log (every line the HUD showed: the comms panel\'s LOG tab)', k(B.X, B.A)],
   ['ship.gear', 'ship', 'Landing gear', k(B.B, B.DOWN)], ['ship.view', 'ship', 'View: the bridge, or behind (unbound on the pad: its combination went to the free camera)', null], ['ship.look', 'ship', 'Free look (again: look ahead)', k(B.RS)], ['ship.freecam', 'ship', 'Free camera (again: back)', k(B.B, B.RIGHT)],
   ['ship.alt', 'ship', 'Left stick: thrust sideways and up, or back', k(B.LS)], ['ship.orbits', 'ship', 'Orbit and gravity well lines', k(B.Y, B.UP)], ['ship.help', 'ship', 'Help', k(B.Y, B.LB)],
   ['ship.leave', 'ship', 'Leave the seat (skiff: at the ship)', k(B.BACK)], ['ship.start', 'ship', 'Pause (docked, in free look: services)', k(B.START)],
@@ -102,7 +103,7 @@ export const ACTIONS = [
   ['rover.lights', 'rover', 'Headlights on, off', k(B.B, B.LEFT)], ['rover.nv', 'rover', 'Night vision on, off', k(B.B, B.RS, B.LEFT)],
   // the rest of Elite's SRV binds (its Buggy section): the panels and maps, the power distributor on the D-pad, drive
   // assist, the vertical thrusters; and, not in the game yet, what needs a turret or a scoop on the Beetle
-  ['rover.galaxy', 'rover', 'Galaxy map', k(B.Y, B.LEFT)], ['rover.comms', 'rover', 'The comms panel (messages)', k(B.X, B.UP)],
+  ['rover.galaxy', 'rover', 'Galaxy map', k(B.Y, B.LEFT)], ['rover.comms', 'rover', 'The comms panel (messages)', k(B.X, B.UP)], ['rover.msglog', 'rover', 'The message log (every line the HUD showed: the comms panel\'s LOG tab)', k(B.X, B.A)],
   ['rover.role', 'rover', 'The role panel (vehicles)', k(B.X, B.DOWN)], ['rover.right', 'rover', 'The rover\'s panel (status, the ship\'s hold)', k(B.X, B.RIGHT)],
   ['rover.pipSys', 'rover', 'Power to systems (thrusters\' recharge)', k(B.LEFT)], ['rover.pipEng', 'rover', 'Power to engines (top speed)', k(B.UP)],
   ['rover.pipWep', 'rover', 'Power to weapons (none on the Beetle yet)', k(B.RIGHT)], ['rover.pipReset', 'rover', 'Power balanced', k(B.DOWN)],
@@ -121,6 +122,7 @@ export const ACTIONS = [
   ['suit.jump', 'suit', 'Jump', k(B.A)], ['suit.run', 'suit', 'Run (on, off)', k(B.LS)], ['suit.aboard', 'suit', 'Back aboard (at the hatch)', k(B.X)],
   ['suit.nav', 'suit', 'Navigation (the left panel)', k(B.X, B.LEFT)], ['suit.sysmap', 'suit', 'System map', k(B.X, B.RB)], ['suit.help', 'suit', 'Help', k(B.X, B.UP)], ['suit.leave', 'suit', 'Back aboard (at the hatch)', k(B.BACK)],
   ['suit.nv', 'suit', 'Night vision on, off', k(B.Y, B.LEFT)], ['suit.freecam', 'suit', 'Free camera (again: back)', k(B.B, B.RIGHT)],
+  ['suit.msglog', 'suit', 'The message log (every line the HUD showed: the comms panel\'s LOG tab)', k(B.X, B.A)],
 
   // the free camera (src/flight/freecam.js): flown as the ship is with the gear down, the left stick travelling, the
   // right looking, the triggers up and down, the bumpers rolling. Entered from a craft's own page (its FREE CAMERA row)
@@ -199,6 +201,7 @@ export const KEY_DEFAULTS = {
   'rover.assist': ['z'], 'rover.thrust': ['r'], 'rover.groupNext': ['n'],
   'rover.brake': [' '], 'rover.ahead': ['t'], 'rover.next': ['g'], 'rover.stow': ['b'], 'rover.view': ['v'], 'rover.look': ['u'], 'rover.nav': ['1'], 'rover.sysmap': ['2'], 'rover.help': ['?', '/'], 'rover.leave': ['Escape', 'Backspace'], 'rover.lights': ['i'], 'rover.nv': ['shift+i'],
   'ship.hudStyle': ['F8'], 'ship.freecam': ['F9'], 'rover.freecam': ['F9'], 'suit.freecam': ['F9'],
+  'ship.msglog': ['shift+t'], 'rover.msglog': ['shift+t'], 'suit.msglog': ['shift+t'],
   'cam.exit': ['Escape', 'Backspace'], 'cam.view': ['v'], 'cam.faster': ['=', '+'], 'cam.slower': ['-', '_'], 'cam.fast': ['Shift'], 'cam.hud': ['h'], 'cam.level': ['l'], 'cam.rollL': ['q'], 'cam.rollR': ['e'], 'cam.pause': ['p', 'Enter'],
   'cam.zoomIn': ['z'], 'cam.zoomOut': ['x'], 'cam.lock': ['k'], 'cam.attach': ['g'],
   'speeder.boost': ['Shift', 'Tab'], 'speeder.drift': [' ', 'c'], 'speeder.camera': ['v'], 'speeder.map': ['n'], 'speeder.respawn': ['r'], 'speeder.pause': ['p'], 'speeder.leave': ['Escape', 'Backspace'], 'speeder.lookBack': ['b'],
@@ -516,7 +519,7 @@ const HELP_ITEMS = {
     [['ship.gear'], 'GEAR'], [['ship.launch'], 'LAUNCH'], [['ship.drive'], 'JUMP OR GRAVITY DRIVE'], [['ship.gravity'], 'GRAVITY DRIVE'], [['ship.jump'], 'JUMP'], [['ship.ahead'], 'TARGET AHEAD'], [['ship.next'], 'NEXT'],
     [['ship.threat'], 'THREAT'], [['ship.dock'], 'REQUEST DOCKING'], [['ship.dockpc'], 'DOCK PC'], [['ship.fire'], 'FIRE'], [['ship.nav'], 'NAV'], [['ship.sysmap'], 'SYSTEM'], [['ship.galaxy'], 'GALAXY'],
     [['ship.right'], 'SHIP'], [['ship.pipSys', 'ship.pipEng', 'ship.pipWep', 'ship.pipReset'], 'POWER'], [['ship.orbits'], 'ORBITS'], [['ship.fa'], 'FLIGHT ASSIST'], [['ship.hatch'], 'CARGO SCOOP'],
-    [['ship.look'], 'FREE LOOK'], [['ship.view'], 'VIEW'], [['ship.lights'], 'LIGHTS'], [['ship.nv'], 'NIGHT VISION'], [['ship.groupNext'], 'FIRE GROUP'], [['ship.start'], 'SERVICES'], [['ship.leave'], 'LEAVE']],
+    [['ship.look'], 'FREE LOOK'], [['ship.view'], 'VIEW'], [['ship.lights'], 'LIGHTS'], [['ship.nv'], 'NIGHT VISION'], [['ship.groupNext'], 'FIRE GROUP'], [['ship.msglog'], 'MESSAGE LOG'], [['ship.start'], 'SERVICES'], [['ship.leave'], 'LEAVE']],
   skiff: [[null, 'MOUSE PITCH, YAW'], [['ship.kYawLeft', 'ship.kYawRight'], 'YAW', ['ship.yaw']], [['ship.kPitchUp', 'ship.kPitchDown'], 'PITCH', ['ship.pitch']], [['ship.kRollLeft', 'ship.kRollRight'], 'ROLL', ['ship.roll']],
     [['ship.thrUp', 'ship.thrDown'], 'THROTTLE'], [['ship.kLeft', 'ship.kRight'], 'SIDEWAYS'], [['ship.kUp', 'ship.kDown'], 'UP, DOWN'], [['ship.boost'], 'BOOST'], [['ship.stop'], 'STOP'], [['ship.gear'], 'SKIDS'],
     [['ship.dock'], 'DOCK WITH THE SHIP (UNDER ITS BAY)'], [['ship.ahead'], 'TARGET'], [['ship.next'], 'NEXT'], [['ship.nav'], 'NAVIGATION'], [['ship.sysmap'], 'MAP'], [['ship.orbits'], 'ORBITS'], [['ship.view'], 'VIEW'],
@@ -524,11 +527,11 @@ const HELP_ITEMS = {
   rover: [[['rover.kDrive', 'rover.kReverse'], 'DRIVE, REVERSE', ['rover.drive', 'rover.reverse']], [['rover.kLeft', 'rover.kRight'], 'STEER', ['rover.steer']], [['rover.brake'], 'BRAKE'],
     [['rover.stow'], 'STOW AT THE LIFT, OR RECALL THE SHIP'], [['rover.ahead'], 'TARGET AHEAD'], [['rover.next'], 'NEXT'], [['rover.lights'], 'HEADLIGHTS'], [['rover.nav'], 'NAVIGATION'], [['rover.sysmap'], 'MAP'],
     [['rover.thrust'], 'THRUSTERS'], [['rover.assist'], 'DRIVE ASSIST'], [['rover.pipSys', 'rover.pipEng', 'rover.pipWep', 'rover.pipReset'], 'POWER'], [['rover.galaxy'], 'GALAXY'],
-    [['rover.right'], 'ROVER'], [['rover.comms'], 'COMMS'], [['rover.view'], 'VIEW'], [['rover.utility'], 'SWAP ROOF KIT AT LIFT'], [['rover.help'], 'HELP'], [['rover.leave'], 'LEAVE THE SEAT (PARKED)']],
+    [['rover.right'], 'ROVER'], [['rover.comms'], 'COMMS'], [['rover.msglog'], 'MESSAGE LOG'], [['rover.view'], 'VIEW'], [['rover.utility'], 'SWAP ROOF KIT AT LIFT'], [['rover.help'], 'HELP'], [['rover.leave'], 'LEAVE THE SEAT (PARKED)']],
   speeder: [[['speeder.kThrottle', 'speeder.kBrake'], 'THROTTLE, AIR BRAKE', ['speeder.throttle', 'speeder.brake']], [['speeder.kLeft', 'speeder.kRight'], 'STEER', ['speeder.steer']], [['speeder.boost'], 'BOOST'], [['speeder.drift'], 'DRIFT'],
     [['speeder.camera'], 'CAMERA'], [['speeder.map'], 'RACE MAP: 2D, 3D, AUTO'], [['speeder.lookBack'], 'LOOK BEHIND (HOLD)', ['speeder.lookX']], [null, 'RIGHT MOUSE BUTTON: HOLD, MOVE TO LOOK'], [['speeder.respawn'], 'BACK TO THE LAST GATE'], [['speeder.pause'], 'PAUSE'], [['speeder.leave'], 'LEAVE THE RACE']],
   suit: [[['suit.kFwd', 'suit.kLeft', 'suit.kBack', 'suit.kRight'], 'WALK', ['suit.moveY']], [['suit.kRun'], 'RUN', ['suit.run']], [['suit.jump'], 'JUMP'], [null, 'MOUSE LOOK'],
-    [['suit.aboard'], 'BACK ABOARD (AT THE HATCH)'], [['suit.nav'], 'NAVIGATION'], [['suit.sysmap'], 'MAP'], [['suit.nv'], 'NIGHT VISION'], [['suit.help'], 'HELP']],
+    [['suit.aboard'], 'BACK ABOARD (AT THE HATCH)'], [['suit.nav'], 'NAVIGATION'], [['suit.sysmap'], 'MAP'], [['suit.nv'], 'NIGHT VISION'], [['suit.msglog'], 'MESSAGE LOG'], [['suit.help'], 'HELP']],
   cam: [[['cam.kFwd', 'cam.kLeft', 'cam.kBack', 'cam.kRight'], 'TRAVEL', ['cam.moveY']], [null, 'MOUSE LOOK, WHEEL SPEED'], [['cam.kUp', 'cam.kDown'], 'RISE, SINK', ['cam.up']], [['cam.rollL', 'cam.rollR'], 'ROLL'],
     [['cam.faster', 'cam.slower'], 'SPEED'], [['cam.fast'], 'FAST'], [['cam.zoomIn', 'cam.zoomOut'], 'ZOOM'], [['cam.lock'], 'LOCK TURNING'], [['cam.attach'], 'FIXED TO SHIP, WORLD'], [['cam.level'], 'LEVEL'], [['cam.hud'], 'HUD'], [['cam.exit'], 'LEAVE THE CAMERA']],
 };
@@ -568,7 +571,7 @@ const SHORT_LABEL = {
   'walk.throw': 'THROW', 'walk.arm': 'NEXT WEAPON', 'walk.grenade': 'NEXT GRENADE', 'walk.medkit': 'MEDKIT',
   'ship.gravity': 'GRAVITY DRIVE', 'ship.next': 'NEXT TARGET', 'ship.prev': 'PREV TARGET', 'ship.threat': 'TOP THREAT', 'ship.hostile': 'NEXT HOSTILE',
   'ship.nav': 'EXTERNAL PANEL', 'ship.galaxy': 'GALAXY MAP', 'ship.sysmap': 'SYSTEM MAP', 'ship.dock': 'REQUEST DOCK', 'ship.dockpc': 'DOCK COMPUTER', 'ship.gear': 'LANDING GEAR',
-  'ship.view': 'VIEW', 'ship.orbits': 'ORBIT LINES', 'ship.help': 'HELP', 'ship.right': 'INTERNAL PANEL', 'ship.comms': 'COMMS PANEL', 'ship.role': 'ROLE PANEL', 'ship.fa': 'FLIGHT ASSIST', 'ship.hatch': 'CARGO SCOOP', 'ship.launch': 'LAUNCH',
+  'ship.view': 'VIEW', 'ship.orbits': 'ORBIT LINES', 'ship.help': 'HELP', 'ship.right': 'INTERNAL PANEL', 'ship.comms': 'COMMS PANEL', 'ship.msglog': 'MESSAGE LOG', 'rover.msglog': 'MESSAGE LOG', 'suit.msglog': 'MESSAGE LOG', 'ship.role': 'ROLE PANEL', 'ship.fa': 'FLIGHT ASSIST', 'ship.hatch': 'CARGO SCOOP', 'ship.launch': 'LAUNCH',
   'ship.lights': 'LIGHTS', 'ship.nv': 'NIGHT VISION', 'ship.groupNext': 'CYCLE NEXT FIRE GROUP', 'ship.groupPrev': 'CYCLE PREVIOUS FIRE GROUP', 'ship.fss': 'SCANNER (FSS)',
   'ship.hudStyle': 'HUD STYLE', 'ship.heatsink': 'HEAT SINK', 'ship.chaff': 'CHAFF', 'ship.cell': 'SHIELD CELL', 'ship.ecm': 'ECM', 'ship.silent': 'SILENT RUN', 'ship.stop': 'CUT THROTTLE',
   'rover.next': 'NEXT TARGET', 'rover.stow': 'STOW', 'rover.view': 'VIEW', 'rover.nav': 'NAVIGATION', 'rover.sysmap': 'SYSTEM MAP', 'rover.help': 'HELP', 'rover.lights': 'HEADLIGHTS', 'rover.utility': 'SWAP ROOF KIT', 'rover.nv': 'NIGHT VISION',

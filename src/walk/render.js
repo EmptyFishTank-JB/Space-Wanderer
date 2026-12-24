@@ -13,6 +13,10 @@ import { spriteOf, spriteBudget, viewFor, PPM as APPM } from '../aliens/sprite.j
 import { spriteSetOf, drawSpriteChar } from '../render/spritechar.js';
 import { W, H, PPM, CEIL, rect, text, textWidth, mix, mul, css, setGrain } from '../render/gfx.js';
 import { UW, UH } from '../render/ui.js';
+import { gameLog } from '../flight/msglog.js';
+import { layoutPanel, drawPanel, panelMaxW, widthFor, SKIN as PANEL_SKIN } from '../flight/msgpanel.js';
+/** The message panel in the walk's colors: its amber prompts. */
+const WALK_SKIN = { ...PANEL_SKIN, backA: 0.55, prompt: [240, 214, 150], info: [240, 214, 150], help: [200, 220, 210] };
 
 const PW = () => W; // (the picture's width as it is now)
 const FBH = H; // the picture's own height (its width, W, follows the screen; the UI layer has its own: UW × UH)
@@ -1175,12 +1179,17 @@ export class WalkView {
     // the crosshair
     const c = [210, 235, 220];
     rect(ctx, c, W / 2 - 4, H / 2, 3, 1, 0.8); rect(ctx, c, W / 2 + 2, H / 2, 3, 1, 0.8); rect(ctx, c, W / 2, H / 2 - 4, 1, 3, 0.8); rect(ctx, c, W / 2, H / 2 + 2, 1, 3, 0.8);
-    // what you're looking at: wrapped to the room left beside the prompts' box (never under it), as many lines as it takes
+    // what you can do here, what was said, and the help while it's up: the message panel at the foot's right (src/flight/msgpanel.js; the walk's lines, the prompts)
     const ps = this.prompts && this.prompts.length ? this.prompts.slice(0, 3) : [];
+    const helpOn = t < this.helpUntil && this.help !== false; // (false: the controller's wheel is up)
+    const help = helpOn ? this.help || ['WASD/ARROWS WALK  MOUSE LOOK  SHIFT RUN  C CROUCH', 'E OPEN, CLIMB, SHUTTERS  Q DOWN  G FIND TRAVELER', `P DECK PLAN  T TELEMETRY  F FULLSCREEN  ESC ${this.escLabel || 'EXIT'}`] : null; // (the walk sets it from the bindings)
+    const PM = { msgs: gameLog.live({ only: (s) => s === 'walk' }), prompts: ps.map((s) => ({ s, col: null })), help };
+    const panel = layoutPanel(PM, widthFor(PM, panelMaxW(W, H), W - 8), Math.round(H * 0.6), WALK_SKIN);
+    // what you're looking at: wrapped to the room left beside the panel (never under it), as many lines as it takes
     const lk = this.look;
     if (lk && lk.kind !== 'room' && lk.kind !== 'duct' && lk.dist < 9) {
       const raw = [lk.name, lk.sub, ...(lk.lines || []).slice(0, 2).map(([a, b]) => (a ? `${a}: ${b}` : b)), ...(!lk.lines && lk.info && lk.kind !== 'back' ? [lk.info] : [])].filter(Boolean);
-      const room = W - 2 - 6 - (ps.length ? Math.max(...ps.map(textWidth)) + 6 + 2 + 3 : 2); // (the width the text may take)
+      const room = W - 2 - 6 - (panel ? panel.w + 2 + 3 : 2); // (the width the text may take)
       const cols = Math.max(8, Math.floor(room / 4));
       const lines = [], dim = []; // (the name, wrapped, is bright; the rest dim)
       raw.forEach((s, k) => wrapText(String(s), cols).forEach((l) => { lines.push(l); dim.push(k > 0); }));
@@ -1188,12 +1197,7 @@ export class WalkView {
       box(2, H - 4 - lines.length * 7 - 3, w, lines.length * 7 + 4);
       lines.forEach((s, i) => text(ctx, s, 5, H - 4 - lines.length * 7 + i * 7, dim[i] ? [150, 180, 165] : [220, 235, 225]));
     }
-    // what you can do here
-    if (ps.length) {
-      const w = Math.max(...ps.map(textWidth)) + 6;
-      box(W - w - 2, H - 4 - ps.length * 7 - 3, w, ps.length * 7 + 4);
-      ps.forEach((s, i) => text(ctx, s, W - w + 1, H - 4 - ps.length * 7 + i * 7, [240, 214, 150]));
-    }
+    if (panel) drawPanel(ctx, panel, W - panel.w - 2, H - 2 - panel.h, t, WALK_SKIN);
     // where the traveler is
     const tr = state.traveler, trRoom = this.world.rooms[tr.pos.room];
     const tl = trRoom ? `TRAVELER: ${trRoom.name.toUpperCase()}` : `TRAVELER: ${tr.pos.room === 'surface' ? 'OUTSIDE' : tr.pos.room === 'port' ? 'ASHORE' : 'AWAY'}`;
@@ -1202,15 +1206,10 @@ export class WalkView {
     // (only aboard the survey ship: the traveler's its own, not a concourse's or a small ship's)
     if (!this.mapOn && !this.world.noHull && !this.noTraveler) { box(W - tw - 2, 2, tw, 17); text(ctx, tl, W - tw + 1, 4, [240, 214, 150]); text(ctx, ta, W - tw + 1, 11, [170, 160, 130]); }
     if (this.mapOn) this.map(ctx, state, walker, W, H);
-    if (t < this.helpUntil && this.help !== false) { // (false: the controller's wheel is up)
-      const help = this.help || ['WASD/ARROWS WALK  MOUSE LOOK  SHIFT RUN  C CROUCH', 'E OPEN, CLIMB, SHUTTERS  Q DOWN  G FIND TRAVELER', `P DECK PLAN  T TELEMETRY  F FULLSCREEN  ESC ${this.escLabel || 'EXIT'}`]; // (the walk sets it from the bindings)
-      const w = Math.max(...help.map(textWidth)) + 8;
-      box(W / 2 - w / 2, 22, w, help.length * 8 + 4);
-      help.forEach((s, i) => text(ctx, s, W / 2 - textWidth(s) / 2, 25 + i * 8, [200, 220, 210]));
-    }
+    // (the help is the message panel's, above)
   }
 
-  /** A passing message, above the prompts: wrapped to the screen's width, a few lines at most (a long line of talk, all of it). */
+  /** A passing message, above the prompts: wrapped to the screen's width, a few lines at most (a long line of talk, all of it). The walk shows its messages in the message panel now (hud above); kept for callers of its own. */
   toastDraw(ctx, s, ui = false) {
     const W = ui ? UW : PW(), H = ui ? UH : FBH;
     const cols = Math.max(20, Math.floor((Math.min(W - 24, 300) + 1) / 4)), lines = wrapText(s.toUpperCase(), cols).slice(0, 5);

@@ -13,18 +13,20 @@
 //    short columns over the radar (SYS left, ENG middle, WEP right), the status pips in one row along the foot (lit only when on), the altitude readout and its curved scale on the right rim,
 //    and the gravity drive approach card: the distance on a curved scale with the safe-drop window, the speed, the ETA and the throttle's advice.
 import { UW as W, UH as H, visorCompass, visorRadar } from '../../render/ui.js';
-import { sep } from '../../render/gfx.js';
 import { fmtSpeed, fmtDist, fmtEta, fmtAlt, radarScope, ownShipHolo, targetHoloDraw, shieldRings, compassMark, compassPoint, screenOf } from '../hud.js';
 import { drawWorld } from '../hudworld.js';
 import { FLAG_LAMPS } from '../hudstate.js';
 import { v3 } from '../world3d.js';
 import { DROP_KM, SAFE_DROP_KMS } from '../craft.js';
 import * as K from '../hudtiles.js';
+import { panelTile, SKIN } from '../msgpanel.js';
 import { gridContext } from '../hudfont.js';
 import { gridOf } from '../hudgrid.js';
 const { C, rect, text, tw, clamp01, layout, drawTiles } = K;
 
 const INK = C.ice, D2R = Math.PI / 180, HOLO = [150, 215, 255];
+/** The message panel in the visor's ice ink, on a fainter backing. */
+const VISOR_SKIN = { ...SKIN, backA: 0.4, info: INK, comms: INK, rule: C.dim };
 const V = { t: null, alert: 0, tgt: null, tgtSince: 0, miss: null, missSince: 0, hitUntil: 0, cf: 1 };
 /** The flag lines this style shows itself (as chips, the drop card or the readouts), so they are not written twice in its flag card. */
 const OWN_FLAGS = { ...FLAG_LAMPS, nv: /^NIGHT VISION$/, silent: /^SILENT RUNNING$/, shoff: /^SHIELDS OFF$/, fire: /^FIRE GROUP /, route: /^ROUTE: /, chaff: /^CHAFF$/, cell: /^SHIELD CELL$/ };
@@ -243,9 +245,10 @@ export function tiles(S) {
     ctx.restore();
   } }); }
   // the right: the gravity drive approach, the altitude readout, the target's card
-  // (a stack down from the top right, started under the help box while that is up)
-  const helpH = S.help && !hold ? S.help.length * 8 + 4 : 0; let ty = helpH ? 16 + helpH + 2 : 12;
-  const right = (id, w, h, opt, draw) => { const y = ty; ty += h + 1; list.push({ id, anchor: 'at', at: () => [W - g.ink - w, y], w, h, opt, draw }); };
+  // (a stack down from the top right; the help it once started under is the message panel's now)
+  let ty = 12;
+  const rightBoxes = []; // (where the right stack's cards are: the message panel keeps left of the ones that reach down to it)
+  const right = (id, w, h, opt, draw) => { const y = ty; ty += h + 1; rightBoxes.push({ x: W - g.ink - w, y, w, h }); list.push({ id, anchor: 'at', at: () => [W - g.ink - w, y], w, h, opt, draw }); };
   const D = dropState(S);
   if (D) {
     const w = big ? 116 : 104, adv = D.now ? C.blue : D.act ? C.amber : INK;
@@ -281,19 +284,19 @@ export function tiles(S) {
   const flags = S.flags.filter(([s]) => !Object.values(OWN_FLAGS).some((re) => re.test(s)));
   const flagRoom = Math.max(0, Math.floor((cy + 40 - (v.mission ? 30 : 12)) / 8));
   const flagShown = flags.slice(0, flags.length > flagRoom ? Math.max(0, flagRoom - 1) : flagRoom); if (flags.length > flagRoom) flagShown.push([`+${flags.length - flagShown.length} MORE`, C.dim]);
-  const msgLs = S.toast ? K.wrap(String(S.toast).toUpperCase(), Math.max(20, Math.floor(Math.min(W * 0.3, 108) / 4))).slice(0, 3) : [];
-  if (S.help && !hold) list.push({ id: 'help', anchor: 'at', at: () => [cm - Math.floor((Math.max(...S.help.map((s) => tw(sep(s)))) + 8) / 2), 16], w: Math.max(...S.help.map((s) => tw(sep(s)))) + 8, h: S.help.length * 8 + 4, draw: (ctx, r) => { rect(ctx, C.ink, r.x, r.y, r.w, r.h, 0.5); S.help.forEach((s, i) => text(ctx, sep(s), r.x + 4, r.y + 3 + i * 8, [200, 220, 210])); } });
-  if (msgLs.length) list.push({ id: 'msg', anchor: 'tl', w: Math.max(...msgLs.map(tw)) + 6, h: msgLs.length * 7 + 2, draw: (ctx, r) => { rect(ctx, C.ink, r.x, r.y, r.w, r.h, 0.4); msgLs.forEach((m, i) => text(ctx, m, r.x + 3, r.y + 2 + i * 7, [230, 240, 235], S.msgAlpha)); } });
   if (v.mission) { const l1 = S.mission.title.slice(0, 28), l2 = `${S.mission.where} · ${S.mission.left}`.slice(0, 34); list.push({ id: 'mission', anchor: 'tl', opt: true, w: Math.max(tw(l1), tw(l2)) + 6, h: 16, draw: (ctx, r) => { rect(ctx, C.ink, r.x, r.y, r.w, r.h, 0.3); text(ctx, l1, r.x + 3, r.y + 2, S.mission.col || C.amber, 0.9); text(ctx, l2, r.x + 3, r.y + 9, INK, 0.55); } }); }
   if (flagShown.length) list.push({ id: 'flags', anchor: 'tl', opt: true, w: Math.max(...flagShown.map(([s]) => tw(s))) + 6, h: flagShown.length * 8, draw: (ctx, r) => flagShown.forEach(([s, col], i) => { rect(ctx, C.ink, r.x, r.y + i * 8, tw(s) + 6, 8, 0.4); text(ctx, s, r.x + 3, r.y + i * 8 + 1, col === C.dim ? INK : col, 0.9); }) });
   if (S.cargo && big) list.push({ id: 'cargo', anchor: 'tl', opt: true, w: tw(`HOLD ${S.cargo.used}/${S.cargo.cap} T`) + 6, h: 8, draw: (ctx, r) => text(ctx, `HOLD ${S.cargo.used}/${S.cargo.cap} T`, r.x + 3, r.y + 1, INK, 0.5) });
   if (v.dmg && S.modules) { const bad = S.modules.filter((m) => m.k < 0.8).slice(0, 3); if (bad.length) list.push({ id: 'damage', anchor: 'tl', opt: true, w: 46, h: bad.length * 7 + 4, draw: (ctx, r) => { rect(ctx, C.ink, r.x, r.y, r.w, r.h, 0.3); bad.forEach((m, i) => text(ctx, `${m.n} ${Math.round(m.k * 100)}`, r.x + 3, r.y + 3 + i * 7, m.k < 0.5 ? C.red : C.amber, 0.95)); } }); }
-  // over the radar: the prompts, the comms (fading)
-  const pr = hold ? [] : S.prompts.slice(0, 2).map((s) => s.slice(0, Math.floor(W * 0.6 / 4)));
-  const cn = Math.floor(W * 0.6 / 4), rows = [];
-  if (!hold) for (const m of S.comms.slice(-2)) { const al = clamp01(1.4 - m.age / 14); if (al > 0) rows.push({ s: `${m.who.toUpperCase()}: ${m.text.toUpperCase()}`.slice(0, cn), al }); }
-  pr.forEach((s, i) => list.push({ id: `prompt${i}`, anchor: 'bc', opt: i > 0, w: tw(s) + 4, h: 7, draw: (ctx, r) => { rect(ctx, C.ink, r.x, r.y, r.w, r.h, 0.45); text(ctx, s, r.x + 2, r.y + 1, C.amber); } }));
-  rows.reverse().forEach((m, i) => list.push({ id: `comm${i}`, anchor: 'bc', opt: true, w: tw(m.s) + 4, h: 7, draw: (ctx, r) => { rect(ctx, C.ink, r.x, r.y, r.w, r.h, 0.35 * m.al); text(ctx, m.s, r.x + 2, r.y + 1, INK, 0.95 * m.al); } }));
+  // over the radar: the message panel (the messages, the comms, the cue, the prompts, the help: src/flight/msgpanel.js), its top clear of the reticle, its sides of the rim's scales
+  // (centered; where the right stack reaches down beside it, moved left of it and narrowed to the room there)
+  {
+    const foot = g.pipsTop - 2, maxH = Math.max(28, foot - (g.cy + 4)), base = { anchor: 'at', maxH, skin: VISOR_SKIN, helpW: W - 2 * g.ink };
+    let tp = panelTile(S, { ...base, maxW: Math.min(220, Math.round(W * 0.5)) });
+    const leftOf = (h) => Math.min(W, ...rightBoxes.filter((b) => b.y + b.h + 1 > foot - h).map((b) => b.x - 2));
+    if (tp && cm + Math.ceil(tp.w / 2) > leftOf(tp.h)) tp = panelTile(S, { ...base, maxW: Math.max(60, Math.min(220, leftOf(Math.round(maxH)) - g.ink)) });
+    if (tp) { const x = Math.max(g.ink, Math.min(cm - Math.round(tp.w / 2), leftOf(tp.h) - tp.w)), y = foot - tp.h; list.push({ ...tp, at: () => [x, y] }); }
+  }
   if (S.kit && !hold) list.push({ id: 'kit', anchor: 'bc', opt: true, w: tw(S.kit) + 4, h: 7, draw: (ctx, r) => text(ctx, S.kit, r.x + 2, r.y + 1, INK, 0.5) });
   return list;
 }

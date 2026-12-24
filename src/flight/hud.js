@@ -1,8 +1,8 @@
 // The flight instruments, drawn over the view: what the drive is doing, the
 // speed and the throttle, the target with its brackets and the nav compass,
 // the scanner, altitude and vertical speed over a world, the docking pad, and
-// the messages. Retro and small, in the cameras' own pixel font.
-import { rect, text, textWidth, line, px, cell, css, clamp01, sep, pixelEllipse, pixelEllipseFill, disc, frame } from '../render/gfx.js';
+// the message panel (src/flight/msgpanel.js). Retro and small, in the cameras' own pixel font.
+import { rect, text, textWidth, line, px, cell, css, clamp01, pixelEllipse, pixelEllipseFill, disc, frame } from '../render/gfx.js';
 import { gridOf, polyFill, ovalFill, ditherPatch, ramp } from './hudgrid.js'; // (shapes in whole texels, gradients dithered: docs/hud/pixel-grid/)
 import { element, drawElement } from './hudelements.js';
 
@@ -20,9 +20,10 @@ import { fmtGround } from './waypoint.js';
 import { holoRaster, holoGlobe } from './holo.js';
 import { DOCK_TOL, deg } from './padview.js';
 import { pipGeom, pipBlock } from './hudtiles.js';
-import { drawModeBox, drawFeedback, groundScope, fitPrompt, promptBudget } from './landing-draw.js'; // (the chip, banners, cue, ground check: landing and transition feedback)
+import { drawModeBox, groundScope } from './landing-draw.js'; // (the chip and the ground check's scope: landing and transition feedback)
+import { panelModel, layoutPanel, drawPanel, panelMaxW, widthFor } from './msgpanel.js'; // (every word the HUD says, in one box: the message panel)
 import { whereLine } from './transitions.js';
-import { C_KMS, altitude, MASS_LOCK_KM, CHARGE_S, JUMP_CHARGE_S, HYPER_S, scCeiling, BOOST_COOL, dirToWorld, DROP_KM, SAFE_DROP_KMS } from './craft.js';
+import { C_KMS, altitude, MASS_LOCK_KM, CHARGE_S, JUMP_CHARGE_S, HYPER_S, scCeiling, BOOST_COOL, dirToWorld } from './craft.js';
 
 export const GREEN = [150, 240, 190], AMBER = [240, 200, 120], BLUE = [140, 190, 255], RED = [255, 110, 90], DIM = [110, 150, 130], FAR = [140, 160, 215];
 export const box = (ctx, x, y, w, h) => rect(ctx, [0, 0, 0], x, y, w, h, 0.5);
@@ -282,12 +283,12 @@ export function ladder(ctx, cam, hz, nose, aim = null) {
  * what it comes down to (the ground, or an aerostat's own level); and while the nose is past the band's limit, a
  * warning in the middle, as the star's is, with the time left before the glide breaks.
  */
-export function glidePanel(ctx, G, t, y = 26, at = W / 2, warnY = H / 2 + 34) {
+export function glidePanel(ctx, G, t, y = 26, at = W / 2, warnY = null) {
   const s = G.site ? `GLIDE: ${G.name.toUpperCase().slice(0, 22)} ${fmtDist(G.d)} · ENDS ${fmtDist(G.endKm)} OUT` : `GLIDE: ${G.name.toUpperCase().slice(0, 22)} ${fmtDist(G.d)} · ${G.air ? `${fmtDist(Math.max(0, G.h))} ABOVE IT` : `ALT ${fmtDist(Math.max(0, G.h))}`}`;
   const w = textWidth(s) + 6, x = Math.round(at - w / 2);
   box(ctx, x, y, w, 9);
   text(ctx, s, x + 3, y + 2, BLUE);
-  if (G.breakIn != null && Math.sin(t * 10) > -0.3) {
+  if (warnY != null && G.breakIn != null && Math.sin(t * 10) > -0.3) { // (the HUD says it in the message panel now: drawn here only where a caller asks)
     const s2 = `NOSE DOWN: THE GLIDE BREAKS IN ${G.breakIn.toFixed(1)} S`;
     box(ctx, at - textWidth(s2) / 2 - 3, warnY, textWidth(s2) + 6, 9);
     text(ctx, s2, at - textWidth(s2) / 2, warnY + 2, RED);
@@ -300,7 +301,7 @@ export function glidePanel(ctx, G, t, y = 26, at = W / 2, warnY = H / 2 + 34) {
  * ground under you, to your gear), body, star (by a star: the line where gravity drive drops you), warn }: drawn over the
  * ground, the gravity drive line moved to match.
  */
-export function gauge(ctx, g, foot = null, x = W - 22, y0 = 44, warnX = W / 2, warnY = H / 2 + 34) {
+export function gauge(ctx, g, foot = null, x = W - 22, y0 = 44, warnX = W / 2, warnY = null) {
   const at = g.shown ?? g.alt, off = g.alt - at;
   const hgt = foot != null ? Math.max(18, Math.min(70, foot - 6 - y0)) : 70; // (foot: where something below it starts)
   // (by a star, its own scale round the drop line: a quarter of it up to twelve times it)
@@ -314,7 +315,7 @@ export function gauge(ctx, g, foot = null, x = W - 22, y0 = 44, warnX = W / 2, w
   const glide = g.glideEnd != null, ys = yOf(Math.max(0.01, glide ? g.glideEnd : g.min - off)), lc = g.star ? RED : BLUE;
   rect(ctx, lc, x - 3, ys, 9, 1);
   text(ctx, g.star ? 'DROP' : glide ? 'END' : 'SC', x - (g.star ? 21 : glide ? 17 : 13), ys - 2, lc);
-  if (g.star && g.warn && Math.sin(performance.now() / 120) > -0.2) { const s2 = 'STAR CLOSE: PULL UP OR DROP'; box(ctx, warnX - textWidth(s2) / 2 - 3, warnY, textWidth(s2) + 6, 9); text(ctx, s2, warnX - textWidth(s2) / 2, warnY + 2, RED); }
+  if (warnY != null && g.star && g.warn && Math.sin(performance.now() / 120) > -0.2) { const s2 = 'STAR CLOSE: PULL UP OR DROP'; box(ctx, warnX - textWidth(s2) / 2 - 3, warnY, textWidth(s2) + 6, 9); text(ctx, s2, warnX - textWidth(s2) / 2, warnY + 2, RED); } // (the message panel says it now: drawn here only where a caller gives warnY)
   // where you are
   const ya = Math.max(y0, Math.min(y0 + hgt, yOf(at))), ok = glide ? at > g.glideEnd : g.alt >= g.min;
   rect(ctx, ok ? GREEN : AMBER, x, ya, 3, y0 + hgt - ya, 0.5);
@@ -1054,17 +1055,13 @@ export function drawHud(ctx, o) {
     const wl = whereLine(where, !!(o.horizon && o.horizon.body && o.horizon.body.axis));
     put('mode', 0, 0, Math.max(textWidth(wl), textWidth((o.chip && o.chip.line) || '')) + 8, 20, (g, X, Y) => drawModeBox(g, c, o, wl, t, X + 2, Y + 2));
   }
-  // what just happened (the ship's messages, the toasts): under where you are, clear of the middle (the modifiers'
-  // overlays, the target, the help); four lines at most, wrapped to under half the screen; the flags go below it
-  const msg = c.msgT > 0 && c.msg ? c.msg : o.toast;
-  const msgLs = msg ? wrapLines(String(msg).toUpperCase(), Math.max(24, Math.floor(Math.min(W * 0.24, 108) / 4))).slice(0, 4) : [];
-  const msgH = msgLs.length ? msgLs.length * 7 + 4 : 0; // (drawn last, over the help)
+  // (what just happened, the comms, the prompts and the help are the message panel's, bottom left: src/flight/msgpanel.js)
   // what's going on: the scooping, the air, the jump, the gear... (a ship's mass lock, gear and cargo scoop are its
   // status lights, on the dashboard beside its hologram: dashRight, statusBlock)
   const flags = flagList(o, c, dash, t);
-  if (flags.length) put('flags', 2, 21 + msgH, Math.max(...flags.map(([s]) => textWidth(s))) + 6, flags.length * 9, (g, X, Y) => flags.forEach(([s, col], i) => { box(g, X, Y + i * 9, textWidth(s) + 6, 9); text(g, s, X + 3, Y + 2 + i * 9, col); }));
+  if (flags.length) put('flags', 2, 21, Math.max(...flags.map(([s]) => textWidth(s))) + 6, flags.length * 9, (g, X, Y) => flags.forEach(([s, col], i) => { box(g, X, Y + i * 9, textWidth(s) + 6, 9); text(g, s, X + 3, Y + 2 + i * 9, col); }));
   // fuel and hull (the suit's and the skiff's bars, the kit, the small power columns), one element down the left
-  const colY = 21 + msgH + flags.length * 9;
+  const colY = 21 + flags.length * 9;
   put('vitals', 0, colY, 110, 100, (g, X, Y) => {
     let by0 = Y + 1;
     for (const [lab, v] of [['O2', c.kind === 'suit' ? c.o2 : undefined], ['SHLD', c.kind === 'ship' ? c.shield : undefined], ['HULL', c.hull], ['FUEL', c.fuel], ['GUNS', c.kind === 'ship' && c.cap < 0.999 ? c.cap : undefined], ['HEAT', c.heat > 0.02 ? Math.min(1, c.heat) : undefined]]) {
@@ -1087,21 +1084,8 @@ export function drawHud(ctx, o) {
       if (o.kit) { box(g, X + 2, by0 - 1, textWidth(o.kit) + 6, 9); text(g, o.kit, X + 5, by0 + 1, DIM); by0 += 10; }
     }
   });
-  // the comms: the station, traffic, the people you carry; each wrapped to two lines, the last few rows shown (with the
-  // docked menu up in the middle, to the room left of it)
-  const cn = o.dockBox ? Math.max(16, Math.min(64, Math.floor((o.dockBox.x - 10) / 4))) : Math.max(64, Math.floor((W * 0.62) / 4)), rows = [];
-  for (const m of (o.comms || []).slice(-4)) {
-    const a = clamp01(1.4 - m.age / 14);
-    if (a <= 0) continue;
-    wrapLines(`${m.who.toUpperCase()}: ${m.text.toUpperCase()}`, cn).slice(0, 2).forEach((l, k) => rows.push({ l: k ? `  ${l}` : l, a, c: m.who === 'you' ? GREEN : [180, 210, 230] }));
-  }
-  if (rows.length) {
-    const shown = rows.slice(-5), y0 = H - (dash ? 84 : 64) + (4 - shown.length) * 8;
-    put('comms', 2, y0, Math.max(...shown.map((r) => textWidth(r.l))) + 6, shown.length * 8, (g, X, Y) => shown.forEach((r, i) => {
-      box(g, X, Y + i * 8, textWidth(r.l) + 6, 8);
-      text(g, r.l, X + 3, Y + i * 8 + 1, r.c, r.a);
-    }));
-  }
+  // (the comms are the message panel's lines now: src/flight/msgpanel.js)
+  const leftFoot = colY + vitalsHeight(o, c, dash); // (the left column's foot: the message panel stays under it)
 
   // ── right: throttle and speed ──
   const speed = c.mode === 'gravity' ? c.sc : c.kind === 'rover' ? Math.abs(c.speedRover) : v3.len(c.v);
@@ -1191,12 +1175,7 @@ export function drawHud(ctx, o) {
       px(g, DIM, cx, cy, 0.5);
       compassMark(g, cx, cy, 6, v3.norm(v3.sub(tg.p, cam.p)), o.nose || cam, AMBER, [255, 240, 200]);
     });
-    // a safe drop at the station
-    if (c.mode === 'gravity' && tg.kind === 'station' && d < DROP_KM && c.sc < SAFE_DROP_KMS && Math.sin(t * 6) > -0.3) {
-      const s3 = 'SAFE DROP: J';
-      box(ctx, W / 2 - textWidth(s3) / 2 - 3, H / 2 + 22, textWidth(s3) + 6, 9);
-      text(ctx, s3, W / 2 - textWidth(s3) / 2, H / 2 + 24, BLUE);
-    }
+    // (a safe drop at the station: its prompt, SAFE DROP: J, heads the message panel's prompts)
   }
   // the slot and the pad, when they matter
   if (o.slot) {
@@ -1268,14 +1247,12 @@ export function drawHud(ctx, o) {
   if (o.coords) put('coords', Math.round(W / 2) - 70, 4 + 22, 140, 9, (g, X, Y) => coordsLine(g, o.coords, Y - 22, X + 70)); // (under the heading box; the glide's readout steps down below it)
   // (a ship's status block up at the right, where the layer's too narrow to have it beside the hologram: the gauge stops above it)
   const RL = c.kind === 'ship' ? dashRight(W, H, true) : null, upRight = RL && !RL.beside ? RL.sy : null;
-  // (the prompts' box first: the altitude gauge stops above it, and the box keeps to two lines and the budget under it, so it never draws over the gauge's foot or the reticle's column)
-  const pBudget = promptBudget(W), psAll = (o.prompts || []).slice(0, 3).map((q) => fitPrompt(q, pBudget - 6)), ps = o.gauge && psAll.length > 2 ? psAll.slice(0, 2) : psAll;
-  const pyBase = upRight != null ? upRight - 3 : RL ? Math.min(H - 50, RL.hy - 14) : H - 4 - (dash ? 46 : 0), pTop = ps.length ? pyBase - ps.length * 7 - 3 : null;
+  // (the prompts are the message panel's, bottom left: the altitude gauge stops above the status block alone; its star warning and the glide's are the panel's lines)
   if (o.gauge) {
-    const foot = pTop != null && (upRight == null || pTop < upRight) ? pTop : upRight, gx = W - 62, gy = 34;
-    put('gauge', gx, gy, 62, 86, (g, X, Y) => gauge(g, o.gauge, foot != null ? foot - gy + Y : null, W - 22 - gx + X, 44 - gy + Y, W / 2 - gx + X, H / 2 + 34 - gy + Y));
+    const foot = upRight, gx = W - 62, gy = 34;
+    put('gauge', gx, gy, 62, 86, (g, X, Y) => gauge(g, o.gauge, foot != null ? foot - gy + Y : null, W - 22 - gx + X, 44 - gy + Y));
   }
-  if (o.glide) put('glide', 0, o.coords ? 36 : 26, W, 9, (g, X, Y) => glidePanel(g, o.glide, t, Y, X + W / 2, Y + H / 2 + 34 - (o.coords ? 36 : 26)));
+  if (o.glide) put('glide', 0, o.coords ? 36 : 26, W, 9, (g, X, Y) => glidePanel(g, o.glide, t, Y, X + W / 2));
   // the reticle: on the ship's boresight (the nose's line, far ahead), which is the middle unless you're looking round or from behind
   const bsk = o.boresight ? { x: o.boresight.x * UK, y: o.boresight.y * UK } : null; // (projected in the picture's pixels)
   const bs = bsk && bsk.x > 4 && bsk.x < W - 4 && bsk.y > 4 && bsk.y < H - 4 ? bsk : bsk ? null : { x: W / 2, y: H / 2 };
@@ -1333,33 +1310,21 @@ export function drawHud(ctx, o) {
     for (const [dx, dy] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]) rect(ctx, col, x + dx, y + dy, 1, 1, a * (dx && dy ? 0.6 : 1));
   }
 
-  // ── what you can do, and what just happened ──
-  if (ps.length) {
-    const pw = Math.max(...ps.map(textWidth)) + 6;
-    // (over the dashboard: above the ship's shield percent, or the status block when that's up at the right)
-    const py = pyBase;
-    put('prompts', W - pw - 2, py - ps.length * 7 - 3, pw, ps.length * 7 + 4, (g, X, Y) => {
-      box(g, X, Y, pw, ps.length * 7 + 4);
-      ps.forEach((q, i) => text(g, q, X + 3, Y + 3 + i * 7, AMBER));
-    });
+  // ── what just happened, what's live now, what you can do: the message panel, bottom left over the dashboard (src/flight/msgpanel.js) ──
+  // (its foot over the dashboard, or over the target's box without one; its top under the left column; clear of the reticle's column, and left of the
+  // docked menu when that is up; the help, while it's up, widens it)
+  {
+    const foot = H - (dash ? 53 : 42), top = Math.max(leftFoot + 3, 24), M = panelModel(o);
+    const narrow = o.dockBox ? Math.max(60, Math.min(panelMaxW(W, H), o.dockBox.x - 6)) : panelMaxW(W, H);
+    const P = layoutPanel(M, widthFor(M, narrow, W - 8), foot - top);
+    if (P) put('msgpanel', 2, foot - P.h, P.w, P.h, (g, X, Y) => drawPanel(g, P, X, Y, t));
   }
-  if (o.help) {
-    const help = o.help;
-    const hw = Math.max(...help.map((s) => textWidth(sep(s)))) + 8;
-    const hy = 22 + msgH; // (below a message, not over it)
-    const hx = Math.round(W / 2 - hw / 2);
-    put('help', hx, hy, hw, help.length * 8 + 4, (g, X, Y) => {
-      box(g, X + W / 2 - hw / 2 - hx, Y, hw, help.length * 8 + 4);
-      help.forEach((s, i) => text(g, sep(s), X + W / 2 - textWidth(sep(s)) / 2 - hx, Y + 3 + i * 8, [200, 220, 210]));
-    });
-  }
-  // the message, in the upper left under where you are (its room kept above the flags), over all the rest
-  if (msgLs.length) {
-    const mw = Math.max(...msgLs.map(textWidth));
-    put('message', 2, 21, mw + 6, msgLs.length * 7 + 2, (g, X, Y) => {
-      box(g, X, Y, mw + 6, msgLs.length * 7 + 2);
-      msgLs.forEach((m, i) => text(g, m, X + 3, Y + 2 + i * 7, [230, 240, 235], clamp01(c.msgT > 0 ? c.msgT * 2 : 1)));
-    });
-  }
-  put('banner', 0, 0, W, H, (g, X, Y) => drawFeedback(g, o, t, H, W, X, Y)); // (the banner, the steer-to-mark cue, the ground word, the idle hint)
+}
+/** The height of the left column's vitals (the GUNS bar and the kit with a dashboard; the bars, the power pips and the kit without one). */
+function vitalsHeight(o, c, dash) {
+  let h = 1;
+  for (const [lab, v] of [['O2', c.kind === 'suit' ? c.o2 : undefined], ['SHLD', c.kind === 'ship' ? c.shield : undefined], ['HULL', c.hull], ['FUEL', c.fuel], ['GUNS', c.kind === 'ship' && c.cap < 0.999 ? c.cap : undefined], ['HEAT', c.heat > 0.02 ? 1 : undefined]]) if (v !== undefined && !(dash && lab !== 'GUNS')) h += 9;
+  if (dash && o.kit) h += 10;
+  if (!dash && c.kind === 'ship' && c.pips) h += pipGeom({ w: 11, h: 2, gap: 1, cg: 2, label: 'full', pad: 'right' }).h + 4 + (o.kit ? 10 : 0);
+  return h;
 }

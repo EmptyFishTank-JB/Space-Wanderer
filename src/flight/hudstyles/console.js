@@ -3,17 +3,19 @@
 // markers. The comms, prompts, flags and the mission stand over the lip and the rail when they have something to say. Tall layers (240 units and up) grow two
 // outer bays: the modules, and the mission, cargo and gravity. Every bay is a tile (hudtiles.js): its size, its anchor, its "show when" rule.
 import { UW as W, UH as H } from '../../render/ui.js';
-import { sep } from '../../render/gfx.js';
 import { fmtSpeed, fmtDist, fmtEta, radarScope, ownShipHolo, targetHoloDraw, compassMark } from '../hud.js';
 import { drawWorld } from '../hudworld.js';
 import { FLAG_LAMPS } from '../hudstate.js';
 import * as K from '../hudtiles.js';
 import { ditherPatch, ramp } from '../hudgrid.js';
+import { panelTile, panelMaxW, SKIN } from '../msgpanel.js';
 const { C, rect, text, tw, clamp01, layout, drawTiles, pipGeom } = K;
 
 const STEEL = [74, 70, 64], EDGE = C.orange, GLASS = [10, 8, 6];
 const hullCol = (h) => (h < 0.3 ? C.red : h < 0.6 ? C.amber : C.green);
 const stateCol = { ok: C.green, gravity: C.blue, warn: C.amber };
+/** The message panel in the console's colors: its glass, an orange edge. */
+const CONSOLE_SKIN = { ...SKIN, back: GLASS, backA: 0.8, edge: EDGE, rule: STEEL };
 
 /** The geometry of the console for a layer W x H. */
 export function geometry(W0 = W, H0 = H) {
@@ -43,16 +45,15 @@ export function tiles(S) {
   // ── the flyouts' words: what stands over the lip and under the rail ──
   const lampSet = new Set(Object.values(FLAG_LAMPS));
   const flags = S.flags.filter(([s]) => ![...lampSet].some((re) => re.test(s)));
-  const msgLs = S.toast ? K.wrap(String(S.toast).toUpperCase(), Math.max(24, Math.floor(Math.min(W * 0.24, 108) / 4))).slice(0, 4) : [];
-  const cn = Math.max(20, Math.floor((W * 0.5) / 4)), rows = [];
-  for (const m of S.comms) { const a = clamp01(1.4 - m.age / 14); if (a > 0) K.wrap(`${m.who.toUpperCase()}: ${m.text.toUpperCase()}`, cn).slice(0, 2).forEach((l, k) => rows.push({ l: k ? `  ${l}` : l, a, c: m.who === 'you' ? C.green : [180, 210, 230] })); }
-  const commRows = rows.slice(-4), kitH = S.kit ? 9 : 0;
+  // (the messages, the comms, the prompts and the help: the message panel over the lip at the left, src/flight/msgpanel.js; it keeps room for three flags)
+  const kitH = S.kit ? 9 : 0;
   const mis = S.mission && !big ? S.mission : null;
-  const flagRoom = y0 - 10 - 14 - (msgLs.length ? msgLs.length * 7 + 6 : 0) - (mis ? 17 : 0) - commRows.length * 8 - kitH - 6;
+  const room = y0 - 10 - 14 - (mis ? 17 : 0) - kitH - 6;
+  const msgPanel = panelTile(S, { anchor: 'bl', maxW: panelMaxW(W, H), maxH: Math.max(30, room - Math.min(3, flags.length) * 9 - 3), skin: CONSOLE_SKIN, helpW: W - 8 });
+  const flagRoom = room - (msgPanel ? msgPanel.h + 3 : 0);
   const nFlags = Math.max(0, Math.min(flags.length, Math.floor(flagRoom / 9)));
   const flagShown = flags.slice(0, nFlags === flags.length ? nFlags : Math.max(0, nFlags - 1));
   if (nFlags < flags.length) flagShown.push([`+${flags.length - flagShown.length} MORE`, C.dim]);
-  const hold = !!o.holdWheel;
 
   list.push({ id: 'rail', anchor: 'at', at: () => [0, 0], w: W, h: 14, draw: (ctx) => {
     ditherPatch(ctx, `console-rail:${W}`, 0, 0, W, 14, (u, v) => ramp([[0, [6, 6, 8, 0.72]], [1, [6, 6, 8, 0]]], v / 14));
@@ -134,15 +135,11 @@ export function tiles(S) {
     if (lines.length) list.push({ id: 'missionBay', anchor: 'at', at: () => [cm + g.hw - 72, wy], w: 68, h: bayH, draw: (ctx, r) => { rect(ctx, GLASS, r.x, r.y, r.w, r.h, 0.7); text(ctx, 'MISSION', r.x + 3, r.y + 3, C.dim); lines.slice(0, 5).forEach(([s, col], i) => text(ctx, s, r.x + 3, r.y + 12 + i * 8, col, 0.95)); } });
   }
   // ── what stands over the rail and the lip ──
-  if (S.help && !hold) list.push({ id: 'help', anchor: 'tc', w: Math.max(...S.help.map((s) => tw(sep(s)))) + 8, h: S.help.length * 8 + 4, draw: (ctx, r) => { rect(ctx, C.ink, r.x, r.y, r.w, r.h, 0.5); S.help.forEach((s, i) => text(ctx, sep(s), r.x + 4, r.y + 3 + i * 8, [200, 220, 210])); } });
-  if (msgLs.length) list.push({ id: 'msg', anchor: 'tl', w: Math.max(...msgLs.map(tw)) + 6, h: msgLs.length * 7 + 2, draw: (ctx, r) => { rect(ctx, C.ink, r.x, r.y, r.w, r.h, 0.5); msgLs.forEach((m, i) => text(ctx, m, r.x + 3, r.y + 2 + i * 7, [230, 240, 235], S.msgAlpha)); } });
+  if (msgPanel) list.push(msgPanel); // (before the opt tiles: they give way to it)
   if (mis) list.push({ id: 'mission', anchor: 'tl', opt: true, w: Math.max(tw(mis.title), tw(`${mis.where} · ${mis.left}`)) + 6, h: 16, draw: (ctx, r) => { rect(ctx, C.ink, r.x, r.y, r.w, r.h, 0.5); text(ctx, mis.title, r.x + 3, r.y + 2, mis.col || C.amber); text(ctx, `${mis.where} · ${mis.left}`, r.x + 3, r.y + 9, C.dim); } });
   if (flagShown.length) list.push({ id: 'flags', anchor: 'tl', opt: true, w: Math.max(...flagShown.map(([s]) => tw(s))) + 6, h: flagShown.length * 9, draw: (ctx, r) => flagShown.forEach(([s, col], i) => { rect(ctx, C.ink, r.x, r.y + i * 9, tw(s) + 6, 9, 0.5); text(ctx, s, r.x + 3, r.y + i * 9 + 2, col); }) });
   if (S.alt) { const a1 = `ALT ${S.altText[0]}`, a2 = S.altText[1], a3 = `G ${S.gravity.toFixed(2)}`, ww = Math.max(tw(a1), tw(a2), tw(a3)) + 6; list.push({ id: 'alt', anchor: 'tr', opt: true, w: ww, h: 24, show: () => true, draw: (ctx, r) => { rect(ctx, C.ink, r.x, r.y, r.w, r.h, 0.5); text(ctx, a1, r.x + 3, r.y + 2, C.green); text(ctx, a2, r.x + 3, r.y + 9, S.alt.vs < -0.007 && S.alt.alt < 1 ? C.red : C.green); text(ctx, a3, r.x + 3, r.y + 16, C.dim); } }); }
-  if (commRows.length && !hold) list.push({ id: 'comms', anchor: 'bl', opt: true, w: Math.max(...commRows.map((r) => tw(r.l))) + 6, h: commRows.length * 8, draw: (ctx, r) => commRows.forEach((m, i) => { rect(ctx, C.ink, r.x, r.y + i * 8, tw(m.l) + 6, 8, 0.5); text(ctx, m.l, r.x + 3, r.y + i * 8 + 1, m.c, m.a); }) });
   if (S.kit) list.push({ id: 'kit', anchor: 'bl', opt: true, w: tw(S.kit) + 6, h: 9, draw: (ctx, r) => { rect(ctx, C.ink, r.x, r.y, r.w, r.h, 0.5); text(ctx, S.kit, r.x + 3, r.y + 2, C.dim); } });
-  const pr = hold ? [] : S.prompts.map((s) => s.slice(0, Math.floor((W * 0.4) / 4)));
-  if (pr.length) list.push({ id: 'prompts', anchor: 'br', w: Math.max(...pr.map(tw)) + 6, h: pr.length * 7 + 4, draw: (ctx, r) => { rect(ctx, C.ink, r.x, r.y, r.w, r.h, 0.55); pr.forEach((s, i) => text(ctx, s, r.x + 3, r.y + 2 + i * 7, C.amber)); } });
   return list;
 }
 
@@ -151,9 +148,8 @@ export function place(S) { return layout(tiles(S), S, W, H, { top: 15, bottom: g
 export function draw(ctx, o, S) {
   const g = geometry(), { y0, ch, cm, hw } = g, t = S.t, hold = o.holdWheel;
   const placed = place(S);
-  const prompts = placed.find((p) => p.id === 'prompts');
   ctx.save(); ctx.globalAlpha = hold ? 0.4 : 1;
-  drawWorld(ctx, o, S, { bracket: 'corner', tag: 'full', tagBottom: ch + 10, figBottom: ch, compassY: 15, glideY: 38, hullY: 16, interdictY: Math.max(60, Math.round(H / 2) - 6), gaugeFoot: prompts ? prompts.y - 2 : null });
+  drawWorld(ctx, o, S, { bracket: 'corner', tag: 'full', tagBottom: ch + 10, figBottom: ch, compassY: 15, glideY: 38, hullY: 16, interdictY: Math.max(60, Math.round(H / 2) - 6), gaugeFoot: null });
   ctx.restore();
   // a threat on your tail: a wedge on the canopy rim, pulsing, with who
   for (const th of S.threats.slice(0, 2)) {
