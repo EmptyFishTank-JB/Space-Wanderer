@@ -1,0 +1,283 @@
+{
+ "card": "SwiftShader",
+ "viewport": "640x360, render scale 1",
+ "materials": false,
+ "frames": [
+  {
+   "world": "earth",
+   "view": "mesas",
+   "way": "after",
+   "medianMs": 3633.1,
+   "patches": 311
+  },
+  {
+   "world": "earth",
+   "view": "yardangs",
+   "way": "after",
+   "medianMs": 2883.2,
+   "patches": 377
+  },
+  {
+   "world": "earth",
+   "view": "badlands",
+   "way": "after",
+   "medianMs": 4133.2,
+   "patches": 353
+  },
+  {
+   "world": "earth",
+   "view": "linear-high",
+   "way": "after",
+   "medianMs": 1466.6,
+   "patches": 219
+  },
+  {
+   "world": "earth",
+   "view": "transverse",
+   "way": "after",
+   "medianMs": 1599.9,
+   "patches": 275
+  },
+  {
+   "world": "earth",
+   "view": "barchan",
+   "way": "after",
+   "medianMs": 1449.9,
+   "patches": 363
+  },
+  {
+   "world": "earth",
+   "view": "playa",
+   "way": "after",
+   "medianMs": 1516.7,
+   "patches": 343
+  },
+  {
+   "world": "mars",
+   "view": "barchan",
+   "way": "after",
+   "medianMs": 1749.9,
+   "patches": 313
+  },
+  {
+   "world": "mars",
+   "view": "yardangs",
+   "way": "after",
+   "medianMs": 1433.3,
+   "patches": 291
+  },
+  {
+   "world": "mars",
+   "view": "mesas",
+   "way": "after",
+   "medianMs": 1166.6,
+   "patches": 279
+  },
+  {
+   "world": "desert",
+   "view": "dunes",
+   "way": "after",
+   "medianMs": 1083.3,
+   "patches": 326
+  },
+  {
+   "world": "desert",
+   "view": "mesas",
+   "way": "after",
+   "medianMs": 1183.3,
+   "patches": 313
+  },
+  {
+   "world": "desert",
+   "view": "escarpment",
+   "way": "after",
+   "medianMs": 1133.4,
+   "patches": 277
+  },
+  {
+   "world": "desert",
+   "view": "playa",
+   "way": "after",
+   "medianMs": 1550,
+   "patches": 298
+  },
+  {
+   "world": "tamsin",
+   "view": "dunes",
+   "way": "after",
+   "medianMs": 2233.3,
+   "patches": 328
+  },
+  {
+   "world": "tamsin",
+   "view": "mesas",
+   "way": "after",
+   "medianMs": 1449.9,
+   "patches": 299
+  },
+  {
+   "world": "earth",
+   "view": "transverse",
+   "way": "before",
+   "medianMs": 1149.9,
+   "patches": 268
+  },
+  {
+   "world": "earth",
+   "view": "barchan",
+   "way": "before",
+   "medianMs": 2366.5,
+   "patches": 370
+  },
+  {
+   "world": "earth",
+   "view": "mesas",
+   "way": "before",
+   "medianMs": 2083.3,
+   "patches": 338
+  },
+  {
+   "world": "earth",
+   "view": "yardangs",
+   "way": "before",
+   "medianMs": 3033.2,
+   "patches": 390
+  },
+  {
+   "world": "mars",
+   "view": "barchan",
+   "way": "before",
+   "medianMs": 1249.9,
+   "patches": 308
+  },
+  {
+   "world": "mars",
+   "view": "mesas",
+   "way": "before",
+   "medianMs": 1133.3,
+   "patches": 276
+  },
+  {
+   "world": "desert",
+   "view": "dunes",
+   "way": "before",
+   "medianMs": 1483.3,
+   "patches": 339
+  },
+  {
+   "world": "desert",
+   "view": "mesas",
+   "way": "before",
+   "medianMs": 1783.2,
+   "patches": 314
+  },
+  {
+   "world": "tamsin",
+   "view": "mesas",
+   "way": "before",
+   "medianMs": 1666.6,
+   "patches": 299
+  },
+  {
+   "world": "mars",
+   "view": "transverse",
+   "way": "after",
+   "medianMs": 1266.5,
+   "patches": 295
+  },
+  {
+   "world": "earth",
+   "view": "linear-high",
+   "way": "before",
+   "medianMs": 1300,
+   "patches": 219
+  },
+  {
+   "world": "earth",
+   "view": "badlands",
+   "way": "before",
+   "medianMs": 1899.8,
+   "patches": 344
+  },
+  {
+   "world": "earth",
+   "view": "playa",
+   "way": "before",
+   "medianMs": 1599.9,
+   "patches": 345
+  },
+  {
+   "world": "desert",
+   "view": "yardangs",
+   "way": "after",
+   "medianMs": 1183.3,
+   "patches": 345
+  },
+  {
+   "world": "tamsin",
+   "view": "badlands",
+   "way": "after",
+   "medianMs": 3149.9,
+   "patches": 349
+  },
+  {
+   "world": "tamsin",
+   "view": "dunes",
+   "way": "before",
+   "medianMs": 1683.4,
+   "patches": 323
+  }
+ ],
+ "pops": [
+  {
+   "world": "earth",
+   "view": "transverse",
+   "way": "before",
+   "steps": 16,
+   "worstRatio": 1.39,
+   "diffs": [
+    6.84,
+    6.36,
+    6.39,
+    6.17,
+    5.91,
+    5.63,
+    5.63,
+    5.19,
+    5.05,
+    5.08,
+    4.64,
+    4.5,
+    4.54,
+    4.25,
+    4.01,
+    6.32
+   ]
+  },
+  {
+   "world": "earth",
+   "view": "transverse",
+   "way": "after",
+   "steps": 16,
+   "worstRatio": 1.36,
+   "diffs": [
+    6.24,
+    6.87,
+    6.87,
+    6.35,
+    6.92,
+    7.43,
+    7.27,
+    6.56,
+    6.42,
+    5.86,
+    5.45,
+    5.16,
+    5,
+    4.8,
+    4.2,
+    6.79
+   ]
+  }
+ ]
+}

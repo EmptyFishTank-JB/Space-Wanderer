@@ -310,7 +310,7 @@ vec3 surfaceMat(SurfIn s, inout SurfOut so) {
   int nproj = (pw.y > 0.04 && (int(uMatW.z) & 4) == 0) ? 2 : 1; if (nproj == 1) pw = vec3(1.0, 0.0, 0.0);
   // the family colors the detail rides on (the map's with the old look's large-scale noise, the world's rock, ...)
   vec3 mapC = s.base * (1.0 + s.dk) * vec3(1.0 + s.wm, 1.0, 1.0 - s.wm);
-  vec3 rockC = uG[SH_ROCK].xyz * (0.8 + 0.4 * s.n64) * (1.0 + 0.5 * s.dk);
+  vec3 rockC = mix(uG[SH_ROCK].xyz, gAltRock, gAltK) * (0.8 + 0.4 * s.n64) * (1.0 + 0.5 * s.dk);
   MS e0, e1, e2;
   int ids[3] = int[3](i0, i1, i2); float ws[3] = float[3](v0, v1, v2);
   vec3 cols[3]; float hs[3]; vec3 gs[3]; float rs[3], es[3];

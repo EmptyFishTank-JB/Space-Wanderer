@@ -8,9 +8,11 @@ import { HEIGHT_VS, HEIGHT_FS, HEIGHT3_FS, HEIGHTW_FS, TERRAIN_VS, TERRAIN_FS } 
 import { TerrainShadow } from './gpu-terrain-shadow.js';
 import { airOf } from './gpu-terrain-light.js';
 import { boundKm } from './geology.js';
+import { MAX_DRY } from './drylands.js';
+import { dryColors } from './gpu-terrain-dry-look.js';
 import { NS, N, PATCH_VERTS, INST_TEXELS, LAYERS, MAX_PATCHES, MAX_ISL, MAX_CRATERS, PLATE_M, RIV_W, RIV_H, patchKey, patchOffsets, packInstance, edgeM, capFresh, reachM, FRESH_PER_FRAME } from './gpu-terrain.js';
 import { GROUND_FLOATS, packGround } from './gpu-ground.js';
-import { TEX_W, TEX_H } from '../render/celestial.js';
+import { TEX_W, TEX_H, meanTempC } from '../render/celestial.js';
 import { fineMap, fineMapStats } from './gpu-fine-map.js';
 import { TerrainMaterials, MAT_BUMP } from './gpu-terrain-materials.js';
 import { eMinOf } from './landforms.js';
@@ -24,7 +26,7 @@ export const lightFlags = (search = (typeof location !== 'undefined' && location
   const all = off('terrainlight');
   return { on: !all, shadows: !all && !off('terrainshadow'), air: !all && !off('terrainair'), slopes: !all && !off('gullies') };
 };
-const HEIGHT_SAMPLERS = { uGrid: 6, uRiv: 7, uIsl: 8, uCrat: 9, uSea: 10 };
+const HEIGHT_SAMPLERS = { uGrid: 6, uRiv: 7, uIsl: 8, uCrat: 9, uSea: 10, uDry: 11 };
 const MAX_FAILS = 3;
 
 function shader(gl, type, src, mode, what) {
@@ -33,6 +35,17 @@ function shader(gl, type, src, mode, what) {
   gl.compileShader(s);
   if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the unified terrain's ${what} shader: ${gl.getShaderInfoLog(s)}`);
   return s;
+}
+
+/** The wind of the dry region nearest the eye (its ripples lie square to it), body-fixed; none far from any. */
+export function windAtEye(dry, eye) {
+  let best = 0, d = [0, 0, 0];
+  const el = Math.hypot(eye[0], eye[1], eye[2]) || 1;
+  for (const g of (dry && dry.list) || []) {
+    const c = (g.n[0] * eye[0] + g.n[1] * eye[1] + g.n[2] * eye[2]) / el;
+    if (g.kind === 1 && c > best) { best = c; d = g.d; }
+  }
+  return d;
 }
 
 export class GpuTerrain {
@@ -85,7 +98,7 @@ export class GpuTerrain {
     // (the locations of the height pass's numbers)
     this.hu = {}; for (const n of ['uT0', 'uT1', 'uT2', 'uT3', 'uE1', 'uAX', 'uE2', 'uPatch', 'uStep', 'uFlatN', 'uFlatH', 'uFlats']) this.hu[n] = gl.getUniformLocation(this.hp, n);
     this.du = gl.getUniformLocation(this.dp, 'uTr');
-    this.du2 = {}; for (const n of ['uS2', 'uMode', 'uModeK', 'uFx', 'uAir', 'uAXd', 'uE1d', 'uShW', 'uShOn']) this.du2[n] = gl.getUniformLocation(this.dp, n);
+    this.du2 = {}; for (const n of ['uS2', 'uMode', 'uModeK', 'uFx', 'uAir', 'uAXd', 'uE1d', 'uShW', 'uShOn', 'uSand', 'uPave', 'uStrata', 'uDryWind', 'uMeanT']) this.du2[n] = gl.getUniformLocation(this.dp, n);
     this.dV3 = gl.getUniformLocation(this.dp, 'uV3');
     this.dMatK = gl.getUniformLocation(this.dp, 'uMatK'); this.dMatW = gl.getUniformLocation(this.dp, 'uMatW');
     // the materials (stage 2): baked on the card a frame at a time; without them the stage 1 look
@@ -128,6 +141,7 @@ export class GpuTerrain {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     f2(HEIGHT_SAMPLERS.uSea, gl.TEXTURE_2D, gl.R8, mask ? TEX_W : 1, mask ? TEX_H : 1, 0, gl.RED, gl.UNSIGNED_BYTE, mask);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    f2(HEIGHT_SAMPLERS.uDry, gl.TEXTURE_2D, gl.RGBA32F, 4, MAX_DRY, 0, gl.RGBA, gl.FLOAT, params.dry ? params.dry.data : new Float32Array(4 * 4 * MAX_DRY));
     this.world = W;
     // every height is this world's: the layers are not
     this.slots.clear(); this.owner.fill(null);
@@ -187,7 +201,7 @@ export class GpuTerrain {
     if (this.hp3) return this.hp3;
     this.hp3 = this.make(HEIGHT_VS, HEIGHT3_FS(), 'version 3 height', { ...HEIGHT_SAMPLERS, uOff: TERRAIN_SAMPLERS.uO });
     this.hu3 = {};
-    for (const n of ['uT0', 'uT1', 'uT2', 'uT3', 'uE1', 'uAX', 'uE2', 'uFlatN', 'uFlatH', 'uFlats', 'uPatch', 'uStep', 'uL0', 'uL1', 'uL2', 'uLSeed', 'uSeed', 'uEMin', 'uCi', 'uCf', 'uLayer', 'uSpacing']) this.hu3[n] = gl.getUniformLocation(this.hp3, n);
+    for (const n of ['uT0', 'uT1', 'uT2', 'uT3', 'uE1', 'uAX', 'uE2', 'uFlatN', 'uFlatH', 'uFlats', 'uPatch', 'uStep', 'uL0', 'uL1', 'uL2', 'uLSeed', 'uSeed', 'uEMin', 'uCi', 'uCf', 'uLayer', 'uSpacing', 'uDryN']) this.hu3[n] = gl.getUniformLocation(this.hp3, n);
     return this.hp3;
   }
   /** The world's numbers and tables on a height program (u: its locations), for the patches' passes and the shadows' windows alike. */
@@ -200,6 +214,7 @@ export class GpuTerrain {
     gl.uniform4f(u.uT3, params.isl.length, params.R, 0, 0);
     gl.uniform3fv(u.uE1, params.e1); gl.uniform3fv(u.uAX, params.ax); gl.uniform3fv(u.uE2, params.e2);
     const flats = params.flats || [];
+    if (u.uDryN) gl.uniform1i(u.uDryN, params.dry ? params.dry.count : 0);
     gl.uniform1i(u.uFlats, flats.length);
     if (flats.length) { gl.uniform4fv(u.uFlatN, new Float32Array(flats.flatMap((fl) => [fl.n[0], fl.n[1], fl.n[2], fl.r]))); gl.uniform1fv(u.uFlatH, new Float32Array(flats.map((fl) => fl.h))); }
     for (const [name, unit] of Object.entries(HEIGHT_SAMPLERS)) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(name === 'uGrid' ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, this.world.tex[Object.keys(HEIGHT_SAMPLERS).indexOf(name)]); }
@@ -214,7 +229,7 @@ export class GpuTerrain {
     const gl = this.gl;
     if (this.hpW) return this.hpW;
     const p = this.make(HEIGHT_VS, HEIGHTW_FS(), 'shadow height', HEIGHT_SAMPLERS), u = {};
-    for (const n of ['uT0', 'uT1', 'uT2', 'uT3', 'uE1', 'uAX', 'uE2', 'uFlatN', 'uFlatH', 'uFlats', 'uL0', 'uL1', 'uL2', 'uLSeed', 'uSeed', 'uEMin', 'uCi', 'uCf', 'uMid', 'uWin', 'uSpacing']) u[n] = gl.getUniformLocation(p, n);
+    for (const n of ['uT0', 'uT1', 'uT2', 'uT3', 'uE1', 'uAX', 'uE2', 'uFlatN', 'uFlatH', 'uFlats', 'uL0', 'uL1', 'uL2', 'uLSeed', 'uSeed', 'uEMin', 'uCi', 'uCf', 'uMid', 'uWin', 'uSpacing', 'uDryN']) u[n] = gl.getUniformLocation(p, n);
     return (this.hpW = { p, u });
   }
   /** The height pass: each new patch's samples into its layer of the heights. */
@@ -329,6 +344,10 @@ export class GpuTerrain {
       gl.uniform4fv(U.uAir, airOf(atmo, c.aer && c.aer.skyC));
       gl.uniform3fv(U.uAXd, params.ax); gl.uniform3fv(U.uE1d, params.e1);
       gl.uniform1f(U.uModeK, relief);
+      gl.uniform1f(U.uMeanT, meanTempC(body.b || body));
+      const col = dryColors(body);
+      gl.uniform3f(U.uSand, ...col.sand); gl.uniform3f(U.uPave, ...col.pave); gl.uniform3f(U.uStrata, ...col.strata);
+      gl.uniform3f(U.uDryWind, ...windAtEye(params.dry, eye));
       bind(TERRAIN_SAMPLERS.uS, gl.TEXTURE_2D_ARRAY, this.S);
       if (this.shadow) this.shadow.bind(U, TERRAIN_SAMPLERS.uShad, !F2.shadows); else gl.uniform1fv(U.uShOn, new Float32Array(5));
     }

@@ -8,6 +8,11 @@ export const HAZE_BETA = 3.6e-5, BLUE_BETA = 1.1e-5, HAZE_H = 1500, BLUE_H = 800
 /**
  * uAir for a world: [haze beta, blue beta, haze scale height, blue scale height]. atmo: render.js atmoOf (0 airless); blue: whether its sky is blue (skyC's blue over its red).
  */
+/** The yearly mean temperature (deg C) under which snow stays, and the fall of it a kilometer up. */
+export const SNOW_T = -5, LAPSE_KM = 6.5;
+/** The snow line (m over the sea) at a latitude (rad) on a world of mean temperature meanC: celestial.js tempAtLat's climate with the lapse rate (the shader's snowLine; under 0: snow at the sea). */
+export const snowLineM = (meanC, lat) => ((meanC + 14 - 58 * Math.sin(lat) ** 4 - SNOW_T) / LAPSE_KM) * 1000;
+
 export function airOf(atmo, skyC) {
   if (!(atmo > 0)) return [0, 0, HAZE_H, BLUE_H];
   const k = atmo / 0.8, blue = !!skyC && skyC[2] > skyC[0];
@@ -53,14 +58,34 @@ vec4 aerial3(vec3 n, vec3 rel, vec3 L, float z, float zE) {
   return vec4(add / max(cover, 1e-4), cover);
 }
 
-// snow and bare rock by height on a living world (the map is painted from the old, lower ground)
-vec3 altitudeColor(vec3 base, float hm, float lat, float upness, float live, float n256, float n1k) {
+// snow and bare rock by height on a living world (the map is painted from the old, lower ground). The snow line is the climate's (snowLineM: latitude and the world's mean temperature, the lapse rate),
+// lower on faces turned to the pole, thinning out on steep rock; the map's own white below the line is taken back to bare ground (its snow was painted where the old ground stood high).
+uniform float uMeanT; // (the world's mean temperature, deg C: celestial.js meanTempC)
+float snowLine(float lat) { float s = sin(lat); s *= s; return (uMeanT + 14.0 - 58.0 * s * s - (${SNOW_T}.0)) / ${LAPSE_KM} * 1000.0; }
+// nm: the surface's normal, dd: up; north: the world's axis
+vec3 altitudeColor(vec3 base, float hm, float lat, vec3 nm, vec3 dd, vec3 north, float live, float n64, float n256, float n4k) {
   if (live < 0.5) return base;
-  float c = cos(lat), line = 5200.0 * c * c - 300.0;
-  float z = hm + (n1k - 0.5) * 700.0 + (n256 - 0.5) * 250.0;
-  float rockK = smoothstep(line * 0.62 - 200.0, line * 0.62 + 500.0, z);
-  base = mix(base, uG[SH_ROCK].xyz * (0.9 + 0.3 * n256), rockK * 0.55);
-  float snow = smoothstep(line - 250.0, line + 350.0, z) * smoothstep(0.66, 0.82, upness);
+  float upness = clamp(dot(nm, dd), 0.0, 1.0);
+  // (how far the face turns to its own pole: 1 a steep pole-facing slope, -1 one to the sun; it moves the line by up to 450 m)
+  vec3 poleward = north - dd * dot(north, dd);
+  float pl = length(poleward);
+  float shade = pl > 1e-4 ? dot(nm - dd * dot(nm, dd), poleward / pl) * (lat < 0.0 ? -1.0 : 1.0) : 0.0;
+  float line = snowLine(lat) - 450.0 * clamp(shade * 1.7, -1.0, 1.0);
+  // (the edge wanders over kilometres, and only a little at the pixel's own size: a line, not patches)
+  float z = hm + (n4k - 0.5) * 300.0 + (n256 - 0.5) * 90.0 + (n64 - 0.5) * 30.0;
+  // bare ground over the tree line, rock higher up: by height and steepness alone, with no noise of its own
+  float rockK = smoothstep(line - 1700.0, line - 500.0, z) * (0.55 + 0.4 * smoothstep(0.97, 0.8, upness));
+  // (a grey-brown stone of its own: a living world's palette rock is its land's green)
+  vec3 bare = vec3(108.0, 98.0, 88.0) * (0.9 + 0.2 * n256);
+  gAltRock = bare;
+  // (the map's white where it is too warm for snow)
+  float white = smoothstep(170.0, 215.0, min(base.r, min(base.g, base.b))) * (1.0 - smoothstep(line - 700.0, line - 150.0, z));
+  base = mix(base, mix(vec3(96.0, 92.0, 70.0), bare, 0.5), white);
+  base = mix(base, bare, rockK);
+  // snow: over the line, on ground that holds it (thin past 32 degrees, none past 53 at the line; toward the summits it clings to steeper faces)
+  float hold = smoothstep(0.6, 0.85, upness + (n256 - 0.5) * 0.08 + 0.05 * shade + clamp((z - line) / 14000.0, 0.0, 0.16));
+  float snow = smoothstep(line - 150.0, line + 350.0, z) * hold;
+  gAltK = smoothstep(line - 1700.0, line - 900.0, z); // (how much the steep faces' rock is that stone, not the palette's: the shader's surface() and materials)
   return mix(base, vec3(232.0, 238.0, 246.0), snow);
 }
 
@@ -117,7 +142,7 @@ Slopes slopeShade(vec3 c, vec3 nP, vec3 nV, vec2 sl, vec3 dd, vec3 loc, vec3 K, 
     }
     floorK = min(floorK, 1.0); spur = min(spur, 1.0);
     o.c = mix(o.c, o.c * vec3(0.66, 0.66, 0.7), floorK * 0.75);
-    o.c = mix(o.c, mix(o.c, uG[SH_ROCK].xyz, 0.45) * 1.1, spur * 0.45);
+    o.c = mix(o.c, mix(o.c, mix(uG[SH_ROCK].xyz, gAltRock, gAltK), 0.45) * 1.1, spur * 0.45);
   } else {
     // terraces: benches and risers along the contours, broken by noise (a face that has slumped in steps)
     float fadeT = smoothstep(2.0 * foot, 7.0 * foot, 160.0 / max(steep, 0.2));

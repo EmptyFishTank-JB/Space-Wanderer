@@ -45,6 +45,7 @@ import { wpBeaconMesh } from './wpbeacon.js';
 import { hullOf } from '../ships/index.js';
 import { grainFor, grainBroad, grainRock, GRAIN } from './grain.js';
 import { rockOf, ROCK_NEAR } from './rocks.js';
+import { dryRock } from './gpu-terrain-dry-look.js';
 import { scatterWindow, scatterLayer, hasScatter } from './scatter.js';
 import { versionOf, TERRAIN_V2 } from './terrain-version.js';
 import { weatherOf, sampleAir } from './atmosphere.js';
@@ -1967,7 +1968,7 @@ export class SpaceRenderer {
         // a faceted lump (rocks.js: the same facets the wheels and the landing gear stand on): its feet sunk, its shoulders near, its crown;
         // each facet shaded by the light on it and tinted its own way, a grain of rock laid on near ones; from afar, just the feet and the crown
         const rk = it.rock || (it.rock = rockOf(kind, i, j, seed)), near = dist < ROCK_NEAR[kind], tris = near ? rk.hi : rk.lo, off = near ? 0 : rk.hi.length;
-        const base = mix(mix(rockC, mul(pal.land || pal.base || [120, 110, 100], 0.95), 0.75), it.h3 > 0.5 ? [92, 76, 64] : [70, 74, 82], 0.1 + 0.2 * it.h1), c0 = mul(base, 0.85 + it.h2 * 0.5);
+        const dryC = dryRock(body, it), base = mix(mix(rockC, dryC || mul(pal.land || pal.base || [120, 110, 100], 0.95), dryC ? 0.9 : 0.75), it.h3 > 0.5 ? [92, 76, 64] : [70, 74, 82], 0.1 + 0.2 * it.h1), c0 = mul(base, 0.85 + it.h2 * 0.5);
         // (the card's seamless look: a rock grows out of the ground over the last quarter of its reach instead of standing there at once, and its shape morphs to the far one over the last third of its near range)
         if (sink) { const sm = o.post && o.post.seamless, sc = sm ? 1 - smooth01((dist / reach - 0.75) / 0.25) : 1, w = sm ? 1 - smooth01((dist / ROCK_NEAR[kind] - 0.65) / 0.35) : near ? 1 : 0; sink.rocks.push({ key: it.id ? `${seed}:${it.id}` : `${kind}:${seed}:${i}:${j}`, it, rk, rel, near: near && w > 0, w, sc, c0, tile: Math.min(3, Math.max(0.5, rk.s0 * 0.4)) }); return; }
         const L = rk.verts, V = new Array(L.length), vt = (q) => V[q] || (V[q] = at(L[q][0], L[q][1], L[q][2])), tile = Math.min(3, Math.max(0.5, rk.s0 * 0.4));

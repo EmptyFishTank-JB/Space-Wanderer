@@ -22,6 +22,8 @@ export function launchOptions(real) {
   return {
     channel: process.env.SW_BROWSER || 'chrome',
     headless: false,
-    args: [`--use-angle=${process.env.SW_ANGLE || 'gl'}`, '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit'],
+    args: [`--use-angle=${process.env.SW_ANGLE || 'gl'}`, '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit',
+      // (a window another covers, or in the background, goes on drawing: else a tool's screenshots are stale)
+      '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-features=CalculateNativeWinOcclusion'],
   };
 }

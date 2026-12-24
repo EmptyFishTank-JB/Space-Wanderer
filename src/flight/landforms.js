@@ -13,7 +13,7 @@ export const RIDGE_K = 1.55, RIDGE_EPS = 0.04, RIDGE_GAIN = 2.2;
 export const eMinOf = (s) => Math.ceil(Math.log2(2 * s));
 /** The noise layers: each octave of each has its own key from the world's 128-bit seed (seed.js layerKey). */
 const DER = [0, 0, 0];
-export const TAG = { detail: 1, ridge: 2, warpX: 3, warpY: 4, warpZ: 5, beltA: 6, beltB: 7, rangeSize: 8, scarpMask: 9, scarpLine: 10, scarpStep: 11, scarpRim: 12 };
+export const TAG = { detail: 1, ridge: 2, warpX: 3, warpY: 4, warpZ: 5, beltA: 6, beltB: 7, rangeSize: 8, scarpMask: 9, scarpLine: 10, scarpStep: 11, scarpRim: 12, dryEdge: 13, dryA: 14, dryB: 15, dryC: 16 };
 
 // (a true three-integer hash: each coordinate is mixed in turn, so no step of the lattice leaves it unchanged; a hash of a weighted sum, as gfx.js noise3's, repeats every few thousand cells)
 const HS = 0x165667b1, HX = 0x27d4eb2d, HC = 0x5bd1e995;

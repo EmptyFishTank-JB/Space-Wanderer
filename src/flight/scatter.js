@@ -6,6 +6,10 @@
 import { v3 } from './world3d.js';
 import { heightAt, seaAt, groundNormal } from './terrain-sample.js';
 import { rockOf } from './rocks.js';
+import { dryFlags } from './terrain3.js';
+import { earthAt, EARTH_CLASSES } from '../render/earthmap.js';
+import { isSol } from './geology.js';
+import { latOfBody } from './dry-regions.js';
 import { faceDir, latticeLevel, cellsPerEdge, cellCenter, cellAreaM2, cellsNear, FACES, cellSizeM, NARROWEST } from './cubesphere.js';
 
 /** The share of each world type's cells that hold a rock, against a rocky world's. */
@@ -94,6 +98,17 @@ function cacheOf(body) {
   return body._scatter.map;
 }
 
+/** Terrain version 3's dry land (stage 3): no plants in a desert (Earth: the map's own desert and arid ground too), and no rocks on sand or a playa's crust. Versions 1 and 2: as before. */
+export function dryBare(body, layer, dir) {
+  if (body.terrainVersion !== 3 || !body.b || !body.basis) return false;
+  const f = dryFlags(body, dir);
+  if (layer.rock) return f.sand > 0.5 || f.playa > 0.5;
+  if (f.arid > 0.35) return true;
+  if (!isSol(body) || body.b.id !== 'earth') return false;
+  const [e1, e2] = body.basis, lon = Math.atan2(v3.dot(dir, e2), v3.dot(dir, e1));
+  return /^(desert|arid)$/.test(EARTH_CLASSES[earthAt((latOfBody(body, dir) * 180) / Math.PI, (lon * 180) / Math.PI)]);
+}
+
 /**
  * The thing of one cell, or null: { id, layer, f, ix, iy, nn (its up: the lean), dir (its direction from the world's middle), G, east, north, slope, h1, h2, h3 (its own draws), rock (its facets, for
  * a rock) }. It does not ask whether it is cleared (cleared(), which changes with marks).
@@ -104,7 +119,7 @@ export function instanceAt(body, layer, f, ix, iy) {
   if (it !== undefined) return it;
   it = null;
   const dir = placeAt(body, layer, f, ix, iy);
-  if (dir) {
+  if (dir && !dryBare(body, layer, dir)) {
     const s = layerSeed(body, layer, f), h = (k) => cellHash(ix, iy, s, k);
     const rock = layer.rock ? layer.shape(layer.id, (h(20) * 2147483647) | 0, (h(21) * 2147483647) | 0, (h(22) * 2147483647) | 0) : null;
     const pose = poseAt(body, layer, f, dir, rock);
