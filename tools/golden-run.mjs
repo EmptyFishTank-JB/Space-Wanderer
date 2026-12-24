@@ -199,8 +199,9 @@ const STEP_BODIES = {
     await releaseAll();
     check(c, 'the glide began by itself', sawGlide, sawGlide, true);
     check(c, 'the glide ended in normal flight', done && last.mode === 'normal', last.mode, 'normal');
-    const dm = distanceM(last.R, last.ship.ll, { lat: state.site.lat, lon: state.site.lon });
-    check(c, 'within 8 km of the mark (m)', dm < 8000, dm, '< 8000');
+    // (timed out still far out in gravitational cruise, there's no lat/lon under the ship: the check fails cleanly instead of the step throwing)
+    const dm = last.ship.ll ? distanceM(last.R, last.ship.ll, { lat: state.site.lat, lon: state.site.lon }) : null;
+    check(c, 'within 8 km of the mark (m)', dm != null && dm < 8000, dm ?? `no ground under the ship (${last.mode}, ${Math.round(last.ship.altKm ?? -1)} km up)`, '< 8000');
     check(c, 'gravity drive speed gone', last.sc === 0, last.sc, 0);
     state.afterDrop = { aglM: last.ship.aglM };
     // the feedback: the GLIDE banner came up, and the cue under the compass named the mark and its bearing
@@ -476,6 +477,9 @@ if (RENDERER === 'gpu') await p.waitForFunction(() => window.__pilot, null, { ti
 await p.waitForFunction((s) => window.__pilot && window.__pilot.session && window.__pilot.session.systemId === s, WORLD.system, { timeout: 180000 });
 await sleep(2500);
 await installProbe();
+// (no random encounters on the golden route: pirates and interdictions are Math.random rolls once the ship has flown a while, so a slow run could
+// be pulled out of gravitational cruise and lose the glide; the run checks the flight, not the dice. src/ui/pilot/combat.js encounters)
+await ev(() => { window.__pilot.session.noEncounters = true; });
 if (RENDERER === 'gpu') await p.waitForFunction(() => window.__pilot.dev && window.__pilot.dev.frameOn(), null, { timeout: 180000 }).catch(() => console.log('the card frame did not come on'));
 await ev(() => import('/src/vehicles/trailglass.js').then((T) => T.loadBeetle()).catch(() => {}));
 // A pass the warm-up left on the processor (its time ran out on a busy or slow machine) makes the run's numbers the processor's: say so, and which.

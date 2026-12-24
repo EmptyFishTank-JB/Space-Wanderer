@@ -149,7 +149,8 @@ export const toSystem = (sys, d) => sysDir(sys, d);
  * frame): six radii and 200,000 km out, a little above the plane, in gravitational cruise, turned to fly in. As plain data
  * (the fields set on the ship), so a plan can carry it without touching the ship. A jump's own switch (commitArrival) keeps
  * the place but not the attitude: the ship arrives turned the way the trip left it (the owner, 2026-12-23: no turn on arrival),
- * at rest (throttle 0). The attitude here is the developer's direct placement's (pilot.js placeArrival).
+ * at rest (throttle 0). The attitude and throttle here are the developer's direct placement's (pilot.js placeArrival, and a direct
+ * switch: commitArrival's o.placed).
  */
 export function arrivalPlacement(scene, back) {
   const R = scene.star.R;
@@ -285,8 +286,13 @@ export function planArrival(session) {
  * replaced together, the jump and the staging cleared, the career's jumps and visits counted, and a Beetle still parked in the
  * system left behind lost (rover-parked.js loseRover: docs/DECISIONS.md). Idempotent: a plan whose token isn't the jump's (a
  * second call, a stale plan) does nothing and returns null. Returns { systemId, lostOn (the world the Beetle was left on, or null) }.
+ * o.placed: the developer's direct switch (pilot's arrive with no plan: ?system=, the dev tools; no trip was flown or shown). Then the
+ * plan's placement applies whole (arrivalPlacement: turned to fly in, at its cruise throttle), as before the 2026-12-23 follow-up: there
+ * is no trip's attitude to carry through, and the throttle-0 arrival (from an arbitrary attitude a set throttle could fly the ship at
+ * the star) is a flown trip's. Without it the place came with the trip's attitude and throttle 0, and the keyboard's sprung W (back
+ * to the set throttle when let go) left a placed start crawling at gravitational cruise's floor (the golden run's drop step, 2026-12-24).
  */
-export function commitArrival(session, profile, plan) {
+export function commitArrival(session, profile, plan, o = {}) {
   const J = session.jump;
   if (!J || J.committed || !plan || plan.token !== J.token) return null;
   const sh = session.ship, scene = plan.scene;
@@ -298,7 +304,7 @@ export function commitArrival(session, profile, plan) {
   // the attitude carried through as it is (the owner, 2026-12-23: no turn on arrival): the same directions in the galaxy, now in the new
   // system's frame, so the star lands on the screen wherever the trip's drift left it; the ship at rest (the trip arrives at rest)
   const carry = (d) => toSystem(scene.sys, toGalaxy(session.scene.sys, dirToWorld(session.scene, sh.fr, d)));
-  const att = sh.f && sh.u ? ortho(carry(sh.f), carry(sh.u)) : null;
+  const att = sh.f && sh.u && !o.placed ? ortho(carry(sh.f), carry(sh.u)) : null; // (placed: the plan's own attitude and throttle, see above)
   Object.assign(sh, clone(plan.ship), { jumpTo: null, flash: 0.35, shake: 0, hyperT: 0 }, att ? { f: att.f, r: att.r, u: att.u, throttle: 0 } : {}); // (no picture shake: the turbulence was the ship's)
   Object.assign(session, {
     scene, sky: plan.sky, systemId: plan.systemId, traffic: [], phases: {}, at: null, inside: false, target: plan.target, fighters: [], beams: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, policeAt: null,

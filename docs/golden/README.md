@@ -30,6 +30,12 @@ The fast checks are `tests/golden-steps.test.mjs` (the step list and the pure he
   drop and glide (the game does them by itself at the drop altitude with a target on the world), `L` (gear), `X`, `C` (thrust down), `SHIFT+C` (the role
   panel, `E` for its tabs, the arrows to swap the kit), `Enter` (deploy), `2` and `Space` and a tap of `G` (the map, the world, the waypoint entry), the
   typed coordinates and `Enter`, the Beetle's `W` `S` `A` `D`, `B` (stow), `SHIFT+L` (lift off), the arrows, `J`. No other teleporting.
+- **The start's throttle.** The arrival is the developer's direct switch (`?system=`), which places the ship whole (`arrivalPlacement`: turned in, throttle 0.3).
+  `W` alone is a sprung throttle (full ahead while held, back to the set throttle when let go), so gravitational cruise carries on at that 0.3 down to the drop
+  altitude after the `W` hold. (From 2026-12-23 to 12-24 the direct switch also arrived at throttle 0, as a flown trip does, and the drop step timed out
+  crawling at gravitational cruise's 30 km/s floor; `tests/continuum-direct-arrival.test.mjs`.)
+- **No random encounters.** The run sets `session.noEncounters` (never saved): pirates and interdictions are dice rolls once the ship has flown a while, and
+  an interdiction in gravitational cruise takes away the glide. The run checks the flight, not the dice.
 - **The landing site** is picked by the script: sunlit, dry, flat ground (relief checked on rings of 400 m, 800 m and 3 km), so the gear can take it.
   It is not where the glide ends: the glide ends 5 to 7 km short of the mark, and the pilot sets down where it is (the report notes how far from the mark).
 - **The pilot** is a small controller (the pure parts are in `tools/golden-steps.mjs`): thrust down until about 60 m, then no faster than the touchdown
