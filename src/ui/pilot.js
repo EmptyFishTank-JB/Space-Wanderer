@@ -27,15 +27,13 @@ import { floats } from '../flight/float.js';
 import { drawDockMenu, TILES as DOCK_TILES } from '../flight/dockmenu.js';
 import { neighbors, systemName, starById } from '../space/galaxy.js';
 import { mavisEntry, MAVIS } from '../space/authored.js';
-import { SEARCH_KEYS, SEARCH_LY } from '../space/search.js';
 import { systemProfile } from '../space/atlas.js';
-import { drawSystemMap, drawWorldFocus, drawPortFocus, drawOrrery, drawOrrery3d, stepSel, drawMapCursor, cursorPick, portIn, ZOOM_LO, ZOOM_HI } from '../flight/sysmap.js';
+import { stepSel, cursorPick, ZOOM_LO, ZOOM_HI } from '../flight/sysmap.js';
 import { installCursors } from './cursor.js';
 import { mouse as ptrMouse } from './ptrcursor.js';
-import { applyTolerances } from '../flight/tolerances.js';
 import { isValueRow, backfillVisited } from '../flight/mapmode.js';
 import { stationIn, baseIn, mw1Start } from '../space/ports.js';
-import { sizeOf as sysSizeOf, popScaleOf, MAP_FAR_MW, focusFor } from '../flight/galview.js';
+import { MAP_FAR_MW, focusFor } from '../flight/galview.js';
 import { makeCanvas, setLens } from '../render/celestial.js';
 import { fovRad, fovText, stepFov, fovIsDefault } from '../render/fov.js';
 import { FlightAudio } from '../audio/flightsound.js';
@@ -45,26 +43,25 @@ import { flyTouch } from './flytouch.js';
 import { haptics, LEVELS as RUMBLE_LEVELS } from './haptics.js';
 import { createShipHaptics } from './shiphaptics.js';
 import { stepRumble, toggleTriggerRumble, stepResponse, toggleTrust, layoutText } from './controls.js';
-import { BUTTON_STYLES, BUTTON_STYLE_NAMES, BUTTON_NAMES, buttonStyle, ACTIONS as CONTROL_ACTIONS, tap as ctap, tapNav as cnav, held as cheld, axis as caxis, controls, newControlsUi, drawControls, rows as ctlRows, buttonSample, controlsInput, labelOf, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, wheelY, WHEEL_S } from './controls.js';
+import { BUTTON_STYLES, BUTTON_STYLE_NAMES, BUTTON_NAMES, buttonStyle, ACTIONS as CONTROL_ACTIONS, tap as ctap, tapNav as cnav, held as cheld, axis as caxis, controls, newControlsUi, drawControls, rows as ctlRows, buttonSample, controlsInput, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, wheelY, WHEEL_S } from './controls.js';
 import * as UI from '../render/ui.js';
 import { uiSize, uiSizeShown, uiStep, uiStepsNow, stepUiSize, UI_FINE, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown, hudStyle, setHudStyle, stepHudStyle, HUD_STYLES, HUD_STYLE_NAMES, visorCompass, visorRadar, stepVisorCompass, stepVisorRadar, VISOR_OPTION_NAMES } from '../render/ui.js';
 import { concourseLayout } from '../walk/concourse.js';
 import { buildGameExport, readGameExport, applyGameExport } from '../flight/gameexport.js';
 import { PAUSED_STATES, isSuspended, musicMood } from '../flight/suspend.js';
-import { newMenu, menuItems, menuKey as mainMenuKey, menuHover, menuClick, menuBoxes, menuAt, PAGE_TITLES, devPage, devMissing, pageThere, pickedDevPage, startNewCareer, markAboardOnce, sceneOfAction, UPDATE_NOTICE } from './mainmenu.js';
+import { newMenu, menuItems, menuKey as mainMenuKey, menuClick, menuBoxes, menuAt, PAGE_TITLES, devPage, devMissing, pageThere, pickedDevPage, startNewCareer, markAboardOnce, sceneOfAction, UPDATE_NOTICE } from './mainmenu.js';
 import { platform } from '../platform.js';
 import { CHANNELS, AUDIO_ROWS, audioKey, audioNote, fractionOf, levelAt, levelText } from '../audio/volume.js';
 import { MenuBackdrop, drawMenu } from '../flight/menuscene.js';
 import { poisIn, POI_LABELS } from '../flight/poi.js';
 import { relicLabel, relicKindLabel, relicKnown, pingLevel, pingSpread } from '../flight/charon.js';
-import { FG_LETTERS, FG_MAX, FG_TRIGGER, menuRows, menuKey, describeSlots } from '../flight/firegroups.js';
+import { FG_LETTERS, describeSlots } from '../flight/firegroups.js';
 import { beltClusters, nearestCluster } from '../flight/belts.js';
 import { SPECIES } from '../flight/fauna.js';
 import { roverOps } from './pilot-rover.js';
 import { createFeedback } from '../flight/landing-feedback.js'; // (landing and transition feedback: the mode chip, banners, the steer-to-mark cue, the ground check, the idle hint; docs/hud/landing-feedback/README.md)
-import { deployWhy, parkedStep, syncParkedMark, jumpWarning, loseRover, BEETLE_PRICE } from '../flight/rover-parked.js'; // (the Beetle left parked, lost on a jump, bought again: docs/DECISIONS.md)
+import { deployWhy, parkedStep, syncParkedMark, jumpWarning, loseRover } from '../flight/rover-parked.js'; // (the Beetle left parked, lost on a jump, bought again: docs/DECISIONS.md)
 import { raceOps } from './pilot-race.js';
-import { racingOffered } from '../flight/racinghub.js';
 import { licenseWhy } from '../flight/racecareer.js';
 import { craftId, craftLabel, cycleCraft, DEFAULT_CRAFT } from '../vehicles/model.js';
 import { respawn as respawnRacer, DIFFICULTIES, DIFFICULTY, difficultyOf } from '../flight/race.js';
@@ -84,9 +81,7 @@ import { beetleOn } from '../vehicles/trailglass-draw.js';
 import { loadBeetle } from '../vehicles/trailglass.js';
 import { feedEvery, feedCost } from '../flight/rover-feed.js';
 import { drawHudAny } from '../flight/hudstyles/index.js';
-import { latLonOf } from '../flight/geo.js';
-import { marksOn, markById, markPos, markText, fmtGround, greatCircle, wpNum } from '../flight/waypoint.js';
-import { wpPanelDraw } from '../flight/wppanel.js';
+import { marksOn, markById, markPos, markText, wpNum } from '../flight/waypoint.js';
 import { fmtDist, RETICLES, reticle, setReticle } from '../flight/hud.js';
 import { MW1_SEED, worldStore, seedLine } from '../space/world.js';
 import { moveLegacyCareer, moveProfile, startPort, MOVED_NOTICE } from '../persist/legacy.js';
@@ -100,14 +95,13 @@ import { armament } from '../flight/hardpoints.js';
 import { ensureLoadout, gunsOf, minersOf, gunNumbers, magsOf } from '../flight/loadout.js';
 import { newNav, outfitNav } from '../flight/outfitmenu.js';
 import { subById, subView } from '../flight/subsys.js';
-import { TURRET_MODE_NAMES } from '../flight/weapons.js';
-import { SHIP_TYPES, typeOf, jumpFuelFor, rebuyOf, fleetOf, activeShip, storedAt, buyShip, switchShip, sellShip, shipName, transferShip } from '../flight/shiptypes.js';
+import { SHIP_TYPES, typeOf, jumpFuelFor, fleetOf, activeShip, storedAt, buyShip, switchShip, sellShip, shipName, transferShip } from '../flight/shiptypes.js';
 import { economiesOf, tradeSummary, buyOne, sellOne } from '../flight/market.js';
 import { chart, chartOf, worldValue, sellData, WORLD } from '../flight/explore.js';
 import { getSystem, sysDir } from '../space/system.js';
 import { buyOnPlan, payPlan, PLAN, DAY as PLAN_DAY } from '../flight/finance.js';
 import { probesFor, probeRange, probeSpeed, coverage, hitSphere, faceOf as probeFace, MAPPED } from '../flight/probes.js';
-import { BEETLE_KITS, BEETLE_NAME, kitOf as beetleKit, roofOf, nextKit, nextRoof, beetleSpec, gatherStep, unload, takeLeft, putLeft, roverBlockedAt } from '../flight/beetle.js';
+import { BEETLE_KITS, BEETLE_NAME, nextKit, nextRoof, beetleSpec, gatherStep, unload, takeLeft, putLeft, roverBlockedAt } from '../flight/beetle.js';
 import { GFX, gfx, setGfx, stepGfx, gfxName, presetOf, stepPreset, NOT_HERE, live as gfxLive } from '../render/graphics.js';
 import { rendererNote } from '../render/gpu/choose.js';
 import { angleBackendOf, backendLine, nextPick, backendName } from '../render/gpu/backend-ui.js';
@@ -117,14 +111,13 @@ import { GraphicsRenderer } from '../flight/render-post.js';
 import { prepTick, enableWorldPrep } from '../flight/world-prep.js';
 import { syncTerrain } from '../flight/terrain-sync.js'; // (terrain versions and the marks' clearings: docs/terrain/contract.md)
 import { say } from '../aliens/speech.js';
-import { hire, dismiss, aboard, crewEffects, CREW_ROLES, MAX_CREW, BERTHS } from '../flight/crew.js';
+import { hire, dismiss, aboard, crewEffects, MAX_CREW } from '../flight/crew.js';
 import { UTIL, CHAFF_S, CELL_S, SINK_S, ECM_RANGE, ECM_LOST_S, utilitiesOf, fullLoad, rearm, useRound } from '../flight/kit.js';
 import { loadProfile, saveProfile, readOnlyStore, spend, adjustStanding, damageFor, MAX_MISSIONS, PRICES, rankOf, crime, outfitK, fit, CARGO_MAX } from '../flight/career.js';
 import { ports, nextStep, check, goalPoint, hasVenue } from '../flight/missions.js';
-import { drawNav, drawServices, drawGalaxy, drawPause, drawOptions, OPTION_ROWS, drawGraphics, VIDEO_ROWS, videoRows, TABS, outfitRows, drawLeft, drawRight, drawFireGroups, LEFT_TABS, RIGHT_TABS, drawFss, ROUTE_ROWS, drawComms, drawRole, ROLE_TABS, recordHits, hitAt as hitUnder } from '../flight/panels.js';
-import { shipModules, powerUse } from '../flight/shipsys.js';
+import { drawNav, drawPause, drawOptions, OPTION_ROWS, drawGraphics, VIDEO_ROWS, videoRows, TABS, outfitRows, LEFT_TABS, RIGHT_TABS, ROUTE_ROWS, ROLE_TABS } from '../flight/panels.js';
 import { skyFor } from '../render/sky.js';
-import { hash, strHash, rect, text, textWidth, W as FW, H as FH } from '../render/gfx.js';
+import { hash, strHash, rect, W as FW, H as FH } from '../render/gfx.js';
 import { missionSeconds } from '../sim/clock.js';
 import { shipPos, orbitArrive } from '../space/flight.js';
 import { KM_PER_LS } from '../space/system.js';
@@ -132,7 +125,7 @@ import { portHere } from '../space/ports.js';
 import { roomPoint } from '../walk/world.js';
 import { packSession, unpackSession, loadFlight, saveFlight } from '../flight/savegame.js';
 import { planArrival, jumpSave, fuelForSave, jumpView, arrivalTick } from '../flight/continuum.js'; // (Continuum's jump: one live system, the destination made ready during the trip, an atomic switch, no saves mid-jump)
-import { toggleBookmark, isBookmarked, removeBookmark, bookmarkList, bookmarkedSystems, bookmarksIn } from '../flight/bookmarks.js';
+import { toggleBookmark, isBookmarked, removeBookmark, bookmarkList } from '../flight/bookmarks.js';
 import { IDLE, TARGET_KM, RECALL_M, CMDS, CMD_OF, FIXED_KEYS, placeOf, keyNames, PANEL_KEYS, MAP_KEYS, FSS_KEYS, DOCK_KEYS, FAUNA_KM } from './pilot/consts.js'; // (the command tables, the screens' own keys, the shared ranges)
 import { travelOps } from './pilot/travel.js';
 import { freeCamOps } from './pilot/freecam.js';
@@ -145,6 +138,7 @@ import { onFootOps } from './pilot/onfoot.js';
 import { viewOps } from './pilot/view.js';
 import { hudOps } from './pilot/hud.js';
 import { systemMapOps } from './pilot/system-map.js';
+import { panelsOps } from './pilot/panels.js';
 
 export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: store = platform.storage, game = false }) {
   // a sandbox flight (not the game) reads your career to start from, and writes none of it: every save path goes here.
@@ -248,6 +242,18 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     get wantedHere() { return wantedHere; },
     // system-map.js
     get knownBody() { return knownBody; }, get mapHoldStep() { return mapHoldStep; }, get panelKey() { return panelKey; }, get wpHoldStep() { return wpHoldStep; },
+    // panels.js
+    get MAP_VIEWS() { return MAP_VIEWS; }, get audSel() { return audSel; }, set audSel(v) { audSel = v; }, get audioBoxes() { return audioBoxes; },
+    get backTo() { return backTo; }, get bubblesOn() { return bubblesOn; }, get canvas() { return canvas; }, get ctlUi() { return ctlUi; },
+    get describe() { return describe; }, get dockLive() { return dockLive; }, get fgFitted() { return fgFitted; }, get filterPanel() { return filterPanel; },
+    get focusOn() { return focusOn; }, get fssData() { return fssData; }, get galMapView() { return galMapView; }, get galaxyData() { return galaxyData; },
+    get gfxBoxes() { return gfxBoxes; }, get gfxSel() { return gfxSel; }, set gfxSel(v) { gfxSel = v; }, get mapCursor() { return mapCursor; },
+    get mapData() { return mapData; }, get mapHoldAt() { return mapHoldAt; }, get markRadius() { return markRadius; }, get marker() { return marker; },
+    get missionHere() { return missionHere; }, get mm() { return mm; }, get mouseUi() { return mouseUi; }, get namesOn() { return namesOn; },
+    get navEntries() { return navEntries; }, get om() { return om; }, get optBoxes() { return optBoxes; }, get optSel() { return optSel; }, set optSel(v) { optSel = v; },
+    get optionBoxes() { return optionBoxes; }, get pauseBoxes() { return pauseBoxes; }, get pauseSel() { return pauseSel; }, set pauseSel(v) { pauseSel = v; },
+    get popOf() { return popOf; }, get routePanel() { return routePanel; }, get selSub() { return selSub; }, get services() { return services; },
+    get stemRadius() { return stemRadius; }, get wpItems() { return wpItems; },
   };
 
   // ───────── the ship you fly: its type (the survey ship, or one from a shipyard) and what that makes of it ─────────
@@ -1666,433 +1672,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   // the view: the camera and its lag, the models drawn, the lamps, the renderer's options, the outside and space views (src/ui/pilot/view.js)
   const { camera, camera0, flightLag, models, renderOpts, postOpts, gpuFrameOn, frameQuant, outside, spaceView, groundPointOf, beetleState } = viewOps(pl);
 
+  let mouseUi = null; // where the pointer is on the UI layer (while it isn't captured for flying), and when
   // ───────── the panels ─────────
   // the system map: its data and the descriptions of what is on it, the views (chart, orrery, 3D), pan, zoom, focus on a world or a port, a frame of it (src/ui/pilot/system-map.js)
   const { describe, mapData, MAP_VIEWS, mapView, lockedView, panOrrery, panFocus, focusAxes, mapZoom, focusOn, zoomInto, zoomBack, chartStep, focusStep, mapPlain } = systemMapOps(pl);
-  /**
-   * A panel (laid out for 320×180) on the UI layer: centered in it, the world dimmed round it if it's one that fills
-   * the screen. Returns what the panel's drawing returns (its boxes, for a pointer).
-   */
-  function onPanel(ctx, fn, dim = 0.6) {
-    if (UI.PX || UI.PY) { if (dim) rect(ctx, [0, 0, 0], 0, 0, UI.UW, UI.UH, dim); ctx.save(); ctx.translate(UI.PX, UI.PY); }
-    try { return fn(); } finally { if (UI.PX || UI.PY) ctx.restore(); }
-  }
-  /** The maps fill the whole UI layer whatever its size (a smaller UI shows more of them, not a smaller window). */
-  const fullMap = () => panel && (panel.kind === 'galaxy' || panel.kind === 'map');
-  function drawPanel(ctx) {
-    if (!panel) return;
-    // (each panel records its tabs and rows as it draws, for the mouse)
-    const hits = []; recordHits(hits);
-    try {
-      if (fullMap()) {
-        const r = drawPanelIn(ctx, { w: UI.UW, h: UI.UH });
-        // (what's said while a map's open (a hold refused, a tap that wants a hold): over the map, above its hint line,
-        // since the HUD that shows it elsewhere isn't drawn under a map)
-        if (toast && now() < toast.until) {
-          const s = String(toast.text).toUpperCase().slice(0, 60), w = textWidth(s) + 8, x = Math.round((UI.UW - 108 - w) / 2), y = UI.UH - 24;
-          rect(ctx, [4, 8, 10], x, y, w, 11, 0.9); rect(ctx, [190, 150, 70], x, y, w, 1, 0.8);
-          text(ctx, s, x + 4, y + 3, [235, 190, 100]);
-        }
-        return r;
-      }
-      // the cockpit's side panels sit over the flight; the rest fill the screen
-      return onPanel(ctx, () => { const r = drawPanelIn(ctx); hoverMark(ctx, hits); return r; }, 0); // (each panel that fills the screen draws its own backdrop, out to the layer's edges)
-    } finally { recordHits(null); if (panel) panel.hits = hits; }
-  }
-  // ── the mouse over the menus: what it's over lights up, and a click on it does it, with a click to hear ──
-  let mouseUi = null; // where the pointer is on the UI layer (while it isn't captured for flying), and when
-  const pointerFree = () => document.pointerLockElement !== canvas;
-  const hoverOf = (hits, off) => (mouseUi && pointerFree() && now() - mouseUi.t < 30 ? hitUnder(hits, mouseUi.x - off[0], mouseUi.y - off[1]) : null);
-  /** A tab or a menu item under the pointer, outlined (a row under it is picked instead). */
-  function hoverMark(ctx, hits) {
-    const h = hoverOf(hits, [UI.PX, UI.PY]);
-    if (!h || h.kind === 'row') return;
-    const c = [150, 240, 190];
-    const x = h.x - 1, y = h.y - 1, w = h.w + 2, hh = h.h + 2;
-    rect(ctx, c, x, y, w, 1, 0.8); rect(ctx, c, x, y + hh - 1, w, 1, 0.8); rect(ctx, c, x, y, 1, hh, 0.8); rect(ctx, c, x + w - 1, y, 1, hh, 0.8);
-  }
-  const boxIndex = (boxes, x, y) => boxes.findIndex((b) => x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
-  /** The pointer moved over a menu (q: UI.pointerUi): the row under it becomes the pick. */
-  function hoverAt(q) {
-    if (flying === 'menu') { menuHover(mm, menuAt(mm, q.x / UI.UK, q.y / UI.UK)); return; } // (the menu's on the picture: UI units to its pixels)
-    if (flying === 'pause') { const i = boxIndex(pauseBoxes, q.px, q.py); if (i >= 0) pauseSel = i; return; }
-    if (flying === 'optmenu') { const i = boxIndex(optBoxes, q.px, q.py); if (i >= 0) om.sel = i; return; }
-    if (flying === 'audio') { const i = boxIndex(audioBoxes, q.px, q.py); if (i >= 0) audSel = i; return; }
-    if (flying === 'options') { const i = boxIndex(optionBoxes, q.px, q.py); if (i >= 0) optSel = i; return; }
-    if (flying === 'graphics') { const i = boxIndex(gfxBoxes, q.px, q.py); if (i >= 0) gfxSel = i; return; }
-    if (flying === 'controls') { if (ctlUi.wait) return; const h = hitUnder((ctlUi.hits || []).filter((x) => x.kind === 'cell'), q.px, q.py) || hitUnder(ctlUi.hits, q.px, q.py); if (h) { if (ctlUi.sel !== h.i) ctlUi.confirm = null; ctlUi.sel = h.i; if (h.c != null) ctlUi.col = h.c; } return; }
-    // the docked menu (drawn on the layer itself, not in a panel's window)
-    if (!panel && flying === 'ship' && dockLive()) { const i = boxIndex(dock.boxes, q.x, q.y); if (i >= 0 && i !== dock.sel) { dock.sel = i; if (i < DOCK_TILES.length) dock.col = i; dock.note = null; } return; }
-    if (!panel) return;
-    if (panel.kind === 'galaxy') {
-      // the route settings and the filters down the right
-      const g = panel.gal, list = panel.search ? g && g.search && g.search.boxes : panel.rs ? g && g.rs && g.rs.boxes : panel.fp ? g && g.fp && g.fp.boxes : null;
-      if (list && q.x >= UI.UW - 106 && !(panel.fp && q.y < 27)) { const b = list.find((o) => q.y >= o.y0 && q.y < o.y1); if (b) { if (panel.search) { panel.search.sel = b.i; panel.search.focus = 'list'; } else if (panel.rs) panel.rsSel = b.i; else panel.fpSel = b.i; } }
-      return;
-    }
-    if (panel.kind === 'racing') return hub.hover(q);
-    const h = hitUnder(panel.hits, ...(fullMap() ? [q.x, q.y] : [q.px, q.py]));
-    if (panel.act) { if (h && h.kind === 'act') panel.act.sel = h.i; return; } // (a port's menu open: only its items)
-    if (!h || h.kind !== 'row') return;
-    if (panel.sel !== h.i || (panel.kind === 'services' && panel.focus !== 'list')) { panel.sel = h.i; panel.confirm = null; if (panel.kind === 'services') panel.focus = 'list'; }
-  }
-  /** A click on a menu (q: UI.pointerUi): a tab or a menu item opens, a row does what Enter does. True if it hit something. */
-  function clickAt(q) {
-    if (flying === 'controls') {
-      const h = hitUnder((ctlUi.hits || []).filter((x) => x.kind === 'cell'), q.px, q.py) || hitUnder(ctlUi.hits, q.px, q.py);
-      if (!h || ctlUi.wait) return false;
-      sound.play('ui');
-      if (h.back) { flying = backTo(); return true; } // (the BACK row: one click)
-      if (ctlUi.sel === h.i && (h.c == null || ctlUi.col === h.c)) controlsInput(ctlUi, now(), 'Enter');
-      else { ctlUi.sel = h.i; if (h.c != null) ctlUi.col = h.c; }
-      return true;
-    }
-    if (!panel || panel.kind === 'galaxy' || panel.kind === 'map') return false;
-    if (panel.kind === 'racing') return hub.click(q);
-    const h = hitUnder(panel.hits, q.px, q.py);
-    if (panel.act && (!h || h.kind !== 'act')) { panel.act = null; if (!h) return true; } // (a click off a port's menu closes it)
-    if (!h) return false;
-    sound.play('ui');
-    if (h.kind === 'act') { panel.act.sel = h.i; panelKey('Enter'); return true; }
-    if (h.kind === 'fgprev' || h.kind === 'fgnext') stepFireGroup(h.kind === 'fgprev' ? -1 : 1);
-    else if (h.kind === 'fgback') { panel.fg = false; panel.sel = 0; panel.top = 0; }
-    else if (h.kind === 'row' && panel.kind === 'ship' && panel.fg) { panel.sel = h.i; fireGroupKey('Enter'); } // (a click on a row of the fire groups menu changes it at once)
-    else if (h.kind === 'tab') { if (panel.tab !== h.i) { panel.tab = h.i; panel.sel = 0; panel.top = 0; panel.confirm = null; } }
-    else if (h.kind === 'menu') { if (panel.tab !== h.i) { panel.tab = h.i; panel.sel = 0; panel.top = 0; panel.confirm = null; } panel.focus = 'menu'; }
-    else if (h.kind === 'row') {
-      if (panel.sel === h.i && (panel.kind !== 'services' || panel.focus === 'list')) panelKey('Enter');
-      else { panel.sel = h.i; panel.confirm = null; if (panel.kind === 'services') panel.focus = 'list'; }
-    }
-    return true;
-  }
-  function drawPanelIn(ctx, size = null) {
-    if (!panel) return;
-    const from = W(session[flying] || session.ship).p;
-    if (panel.kind === 'nav') {
-      const L = leftData(from), t = panel.tab || 0;
-      // each tab's own list, for selection: the navigation entries, the transactions, the contacts
-      panel.entries = t === 0 ? L.nav : t === 1 ? L.missions : t === 2 ? L.contacts : [];
-      panel.hint = L.hint;
-      drawLeft(ctx, L, panel);
-    } else if (panel.kind === 'ship' && panel.fg) {
-      const F = fireGroupData();
-      panel.rows = F.rows;
-      drawFireGroups(ctx, F, panel);
-    } else if (panel.kind === 'ship') {
-      const R = rightData(), t = panel.tab || 0;
-      panel.rows = t === 1 ? R.mods : t === 2 ? R.cargo : t === 3 ? R.funcs : [];
-      drawRight(ctx, R, panel);
-    } else if (panel.kind === 'comms') {
-      const C = commsData();
-      panel.n = C.log.length;
-      drawComms(ctx, C, panel);
-    } else if (panel.kind === 'role') {
-      const R = roleData(), t = panel.tab || 0;
-      panel.rows = t === 0 ? R.helm : t === 1 ? R.crew : R.vehicles;
-      drawRole(ctx, R, panel);
-    } else if (panel.kind === 'map') {
-      const M = mapData(), L = labelOf;
-      M.texSeed = M.scene.texSeed; M.t = session.t;
-      // (your target is in this system: another's map has nothing of yours targeted, though its ids may be the same)
-      const tgt = M.other ? null : session.target;
-      // (a controller: the cursor picks, its brackets the selector; a port's own view has nothing else to pick)
-      panel.cursorOn = (pad.connected || lockedView()) && !(panel.focus && panel.focus.kind === 'port'); // (the 3D orrery's and a world's view: a reticle locked at the middle, with the keys and the mouse too)
-      M.hz = profile.mapHz !== false;
-      M.grid = profile.mapGrid === true; // (a world's view: its latitude and longitude lines, off unless asked)
-      // surface waypoints (src/flight/waypoint.js): a diamond by each world that has one on the chart, the pins and the foot's line on a world's own view
-      if (!M.other) {
-        M.wpBodies = new Map();
-        for (const m of marksOn(wpMarks(), session.systemId)) M.wpBodies.set(m.body, !!M.wpBodies.get(m.body) || session.target === m.id);
-        const WB = panel.focus && panel.focus.kind !== 'port' ? session.scene.byId[panel.focus.id] : null;
-        if (WB) {
-          M.wpMarks = marksOn(wpMarks(), session.systemId, WB.id).map((m) => ({ ...m, active: session.target === m.id }));
-          const a = activeWp(), c0 = session[flying] || session.ship;
-          if (a && a.body.id === WB.id) {
-            const gc = c0 && v3.len(v3.sub(W(c0).p, WB.c)) < WB.R * 3 ? greatCircle(WB.R, latLonOf(WB, W(c0).p), a.m) : null;
-            M.wpLine = `${a.m.name} ${markText(a.m, 2)}${gc ? ` · ${fmtGround(gc.d)} ${String(Math.round(gc.bearing) % 360).padStart(3, '0')}` : ''}`.toUpperCase();
-          }
-        }
-      }
-      if (!panel.cursorOn && panel.focus) panel.focus.sweep = false;
-      if (panel.focus && panel.focus.kind === 'port') {
-        M.hint = pad.connected ? `STICKS TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  HOLD ${L('menu.choose')} PLOT  ${L('menu.bookmark')} MARK  ${L('menu.back')} BACK` : 'DRAG OR WASD TURN  WHEEL OR +/- ZOOM  ENTER TARGET  B MARK  ESC BACK';
-        panel.things = drawPortFocus(ctx, M, panel, tgt, size);
-      } else if (panel.focus) {
-        M.cycleKeys = pad.connected ? `${L('menu.tabPrev')}/${L('menu.tabNext')}` : 'Q/E';
-        M.zoomKey = pad.connected ? L('map.zoomIn') : 'SPACE';
-        M.intoLine = pad.connected ? `${L('map.zoomIn')} ALL THE WAY: INTO IT` : null; // (all the way in, a fresh pull goes in)
-        M.hint = pad.connected ? `STICKS MOVE/TURN  ${L('menu.tabPrev')}/${L('menu.tabNext')} STEP  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  ${L('map.view')} GRID  HOLD ${L('menu.choose')} PLOT  HOLD ${L('menu.waypoint')} WAYPOINT  ${L('menu.bookmark')} MARK  ${L('menu.back')} BACK` : 'WASD TURN  Q/E PICK  +/- ZOOM  Z GRID  HOLD G WAYPOINT  ENTER TARGET';
-        panel.things = drawWorldFocus(ctx, M, panel, tgt, size);
-      } else {
-        // the chart, or the orrery (the map's first look): switched with the tabs' keys, the choice kept
-        const view = mapView(), sw = pad.connected ? `${L('menu.tabPrev')}/${L('menu.tabNext')}` : 'Q/E';
-        M.viewLine = `VIEW: ${view.toUpperCase()} · ${sw} ${MAP_VIEWS[(MAP_VIEWS.indexOf(view) + 1) % MAP_VIEWS.length].toUpperCase()}`;
-        M.zoomKey = pad.connected ? L('map.zoomIn') : 'SPACE';
-        if (view === '3d') {
-          M.hint = pad.connected ? `LEFT STICK MOVE  RIGHT STICK TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM (ALL THE WAY: INTO IT)  ${L('map.view')} HAB ZONE  HOLD ${L('menu.choose')} PLOT  ${L('menu.back')} CLOSE` : 'UP/DOWN PICK  DRAG OR SHIFT+ARROWS MOVE  RIGHT-DRAG OR WASD TURN  WHEEL OR +/- ZOOM  SPACE INTO IT  Z HAB ZONE  ENTER TARGET  2 CLOSE';
-          panel.items = drawOrrery3d(ctx, M, panel, tgt, size);
-        } else if (view === 'orrery') {
-          M.hint = pad.connected ? `LEFT STICK POINT  ${L('map.zoomIn')} ZOOM IN  HOLD ${L('menu.choose')} PLOT  ${L('menu.bookmark')} BOOKMARK  ${L('menu.back')} CLOSE  (LOG SCALE)` : 'UP/DOWN PICK  SPACE ZOOM IN  ENTER TARGET  B BOOKMARK  2 CLOSE  (LOG SCALE)';
-          panel.items = drawOrrery(ctx, M, panel, tgt, size);
-        } else {
-          M.hint = pad.connected ? `LEFT STICK POINT  RIGHT STICK MOVE  ${L('map.zoomIn')} ZOOM IN  HOLD ${L('menu.choose')} PLOT  ${L('menu.bookmark')} BOOKMARK  ${L('menu.back')} CLOSE` : 'ARROWS PICK  SPACE ZOOM IN  ENTER TARGET  B BOOKMARK  2 CLOSE';
-          panel.items = drawSystemMap(ctx, M, panel, tgt, size);
-        }
-      }
-      // opened from a bookmark: picked on it
-      if (panel.wantId && panel.items) {
-        const i = panel.items.findIndex((it) => it.id === panel.wantId);
-        if (i >= 0) panel.sel = i;
-        else if (portIn(M.scene, panel.wantId)) focusOn({ id: panel.wantId }); // (an aerostat isn't on the chart: its world's view, it picked)
-        panel.wantId = null;
-      }
-      if (panel.cursorOn) mapCursor(ctx, size);
-      if (panel.focus && panel.focus.kind !== 'port' && panel.wp) {
-        const WB = session.scene.byId[panel.focus.id];
-        panel.wpItems = WB ? wpItems(WB) : [];
-        panel.wp.sel = Math.max(0, Math.min(panel.wpItems.length - 1, panel.wp.sel));
-        wpPanelDraw(ctx, panel.wp, { title: `WAYPOINTS · ${WB ? String(WB.name).toUpperCase() : ''}`, items: panel.wpItems, pad: pad.connected, hint: pad.connected ? `${L('menu.choose')} PICK  ${L('menu.bookmark')} BACKSPACE/CLEAR  ${L('menu.back')} CLOSE` : 'ENTER GO  TAB LIST  DEL CLEAR  ESC CLOSE' }, size);
-      }
-      else if (panel.mhold) drawMapCursor(ctx, { ...mapHoldAt(), k: 1, hold: panel.mhold }, session.t); // (the keyboard's hold: its ring round the pick)
-    }
-    else if (panel.kind === 'galaxy') {
-      panel.gal = galaxyData();
-      panel.gal.realistic = galMapView() === 'realistic';
-      panel.gal.names = namesOn(); panel.gal.bubbles = bubblesOn(); panel.gal.territory = profile.galTerritory; applyTolerances(profile);
-      if (panel.gal.bubbles) for (const s of panel.gal.stars) if (s.inhabited && s.pop == null) s.pop = popOf(s);
-      panel.gal.sysSize = sysSizeOf(profile.galSysSize); panel.gal.popScale = popScaleOf(profile.galPopScale);
-      for (const s of panel.gal.stars) if (s.inhabited && s.pop == null) s.pop = popOf(s); // (the population scales a system's size)
-      panel.gal.stemR = stemRadius(); panel.gal.markR = markRadius(); panel.gal.marker = marker();
-      panel.gal.t = session.t;
-      panel.gal.marks = bookmarkedSystems(profile);
-      panel.gal.hold = panel.hold && !panel.hold.done ? { id: panel.hold.id, k: panel.hold.k, action: panel.hold.action } : null;
-      {
-        const sel = panel.gal.stars[panel.sel], hk = pad.connected ? labelOf('map.choose') : 'ENTER';
-        panel.gal.selHint = sel && sel.id !== session.scene.sys.id ? `HOLD ${hk}: ${session.route && session.route.to === sel.id ? 'CLEAR ROUTE' : 'PLOT ROUTE'}` : null;
-      }
-      panel.gal.clearKey = pad.connected ? labelOf('map.clearRoute') : 'X';
-      panel.gal.search = panel.search ? { q: panel.search.q, results: panel.search.results, sel: panel.search.sel, focus: pad.connected ? panel.search.focus : 'list', keys: pad.connected ? SEARCH_KEYS : null, kr: panel.search.kr, kc: panel.search.kc, range: SEARCH_LY, catalog: true,
-        hints: pad.connected ? [`D-PAD KEYS  ${labelOf('map.choose')} TYPE, GO`, `${labelOf('map.back')} RUB OUT  ${labelOf('map.search')} CLOSE`] : ['UP/DOWN PICK  ENTER GO', 'BKSP RUB OUT  ESC CLOSE'] } : null;
-      panel.gal.fp = panel.fp ? filterPanel() : null;
-      panel.gal.rs = panel.rs && !panel.fp ? routePanel() : null;
-      panel.gal.bm = panel.bm ? { list: bookmarkList(profile, session.scene.sys.pos), sel: panel.bmSel || 0, hints: pad.connected ? [`${labelOf('map.choose')} GO  ${labelOf('map.bookmark')} TAKE OFF`, `${labelOf('map.back')} CLOSE`] : null } : null;
-      const L = labelOf;
-      const hints = pad.connected ? [`${L('map.moveX').split(' ')[0]} STICK MOVE  ${L('map.vertical')} UP/DOWN  ${L('map.orbitX').split(' ')[0]} STICK TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  ${L('map.route')}/${L('map.filters')} PANELS  ${L('map.bookmark')} MARK  ${L('map.search')} SEARCH`, `${L('map.choose')} PICK (TAP AGAIN: UNPICK, HOLD: ROUTE)  ${L('map.sysmap')} SYSTEM  ${L('map.bookmarks')} MARKS  ${L('map.view')} VIEW  ${L('map.recenter')} YOU  ${L('map.back')} CLOSE`] : null;
-      drawGalaxy(ctx, panel.gal, panel, session.ship.jumpTo, hints, size);
-    }
-    else if (panel.kind === 'services') { if (!session.at) { panel = null; return; } drawServices(ctx, services(), panel); }
-    else if (panel.kind === 'racing') { if (!session.at || !racingOffered(session.scene, portList().find((p) => p.id === session.at))) { panel = null; return; } hub.draw(ctx); }
-    else if (panel.kind === 'fss') { if (flying !== 'ship') { panel = null; return; } drawFss(ctx, fssData()); }
-  }
-  // ───────── the cockpit's panels: the left (navigation, transactions, contacts, target) and the right (the ship's systems) ─────────
-  const C_GREEN = [150, 240, 190], C_DIM = [110, 150, 130], C_WHITE = [225, 235, 230], C_RED = [255, 110, 90], C_BLUE = [140, 190, 255];
-  const pctS = (v) => `${Math.round(Math.max(0, v) * 100)}%`;
-  /** The target's details for the left panel's TARGET tab: lines, and its shield and hull if it's a ship. */
-  function targetDetail(id, from) {
-    const ti = targetInfo(id), sc = session.scene;
-    if (!ti) return null;
-    const lines = [[ti.name], [ti.kindLabel, C_WHITE]];
-    if (ti.p) lines.push([`distance ${fmtDist(Math.max(0, v3.len(v3.sub(ti.p, from)) - (ti.kind === 'ship' ? 0 : ti.R || 0)))}`]);
-    // what the system map would say of it, less what's said already
-    const more = sc.byId[id] ? describe({ id, b: sc.byId[id], name: ti.name }) : id === 'station' || ti.kind === 'base' ? describe({ id, name: ti.name, port: true, base: ti.kind === 'base' }) : [];
-    for (const l of more.slice(2, -1)) if (!String(ti.kindLabel).toLowerCase().includes(String(l).toLowerCase())) lines.push([l]);
-    const f = id.startsWith('f:') && session.fighters.find((x) => x.id === id);
-    if (f) { lines.push([f.role === 'pirate' ? 'hostile' : f.role === 'patrol' && wantedHere() ? 'hostile: you are wanted here' : 'not hostile', f.role === 'pirate' || (f.role === 'patrol' && wantedHere()) ? C_RED : C_GREEN]); }
-    if (id.startsWith('mission:')) { const m = profile.missions.find((x) => `mission:${x.id}` === id); if (m) lines.push([m.title, C_WHITE], [`${m.reward.toLocaleString('en-US')} cr`]); }
-    if (isBookmarked(profile, sc.sys.id, id)) lines.push(['bookmarked']);
-    return { lines, ship: f ? { shield: f.shield, hull: f.hull, subs: subView(f, session.target === f.id ? selSub() : null).list } : null };
-  }
-  const COORD_NEAR_R = 3; // (how far out from a world, in its radii, its waypoint reads over the ground)
-  const CONTACT_KM = 30; // how near a ship, a canister or a port is to be among the contacts
-  const CONTACT_ACTS = ['Request docking', 'Target'];
-  /** From the contacts: ask the port picked for a pad (it must be the one in range), and target it. */
-  function dockAt(id) {
-    const sc = session.scene, c = session.ship, here = W(c).p;
-    setTarget(id);
-    if (String(id).startsWith('poi:')) return say(`${(targetInfo(id) || {}).name || 'It'}: no docking facilities, no port to call`, 3); // (a signal is not a port: nothing to request)
-    if (id === 'station') {
-      const d = sc.station ? v3.len(v3.sub(here, sc.station.c)) : Infinity;
-      if (d > 8 && c.fr.kind !== 'station') return say(`Too far to request docking: ${fmtDist(d)} out, come within 8 km`, 3);
-    } else if (String(id).startsWith('spire:')) {
-      const sp = aerostatById(sc, String(id).slice(6)), d = sp && c.fr.kind === 'spin' && c.fr.id === sp.body.id ? v3.len(v3.sub(c.p, sp.P)) : Infinity;
-      if (d > 8) return say(`Too far to request docking: come within 8 km of ${sp ? sp.name : 'it'}`, 3);
-    } else {
-      const near = baseNear(sc, c);
-      if (!near || near.id !== id) return say('Too far to request docking: come down near the settlement', 3);
-    }
-    command('dock');
-  }
-  function leftData(from) {
-    const sc = session.scene, bm = new Set(bookmarksIn(profile, sc.sys.id).map((b) => b.id)), L = labelOf;
-    const all = navEntries(from), isShip = (e) => /^(npc|sc|f):/.test(e.id), isPort = (e) => e.kind === 'station' || e.kind === 'settlement';
-    // navigation: where to travel (the ports among them, to target); what's about you (ships, canisters, creatures in
-    // the air, and the ports near enough to deal with) is under contacts
-    const nav = all.filter((e) => !isShip(e) && e.kind !== 'cargo' && e.kind !== 'fauna').map((e) => (bm.has(e.id) ? { ...e, bm: true } : e));
-    const missions = profile.missions.map((m) => ({
-      id: `mission:${m.id}`, here: missionHere(m), title: m.title,
-      status: !missionHere(m) ? (m.kind === 'delivery' ? `to ${m.dest.sysName}` : 'elsewhere') : m.ready ? 'hand in' : m.stage === 'return' ? 'go back' : m.kind === 'cz' ? `${m.kills}/${m.need}` : 'under way',
-      col: m.ready ? C_GREEN : !missionHere(m) ? C_DIM : C_WHITE, reward: m.reward,
-      left: m.ready ? `ready: hand it in at ${portName(m.ready)}` : `${Math.max(0, Math.round((m.deadline - sc.mt) / 60))} min left`,
-      from: `from ${m.issuer.name}${m.system !== session.systemId ? ` in ${systemName(session.seed, m.system)}` : ''}`, text: m.text,
-    }));
-    for (const v of profile.bonds || []) missions.push({ title: `Combat bond: ${v.faction}`, status: v.system === session.systemId ? 'claim here' : 'elsewhere', col: [240, 200, 120], reward: v.amount, text: v.system === session.systemId ? 'Redeem it at a port in this system' : `Redeem it at a port in ${systemName(session.seed, v.system)}` });
-    for (const v of profile.vouchers || []) missions.push({ title: `Bounty voucher: ${v.name}`, status: v.system === session.systemId ? 'claim here' : 'elsewhere', col: [240, 200, 120], reward: v.amount, text: v.system === session.systemId ? 'Claim it at a port in this system' : `Claim it at a port in ${systemName(session.seed, v.system)}` });
-    for (const [sys, w] of Object.entries(profile.wanted || {})) if (w.until > sc.mt) missions.push({ title: `A bounty on you in ${systemName(session.seed, sys)}`, status: 'wanted', col: C_RED, reward: w.fine, left: `lapses in ${Math.round((w.until - sc.mt) / 60)} min`, text: 'Patrols there will come for you, and its ports turn you away' });
-    const contacts = all.filter((e) => (isShip(e) || isPort(e) || e.kind === 'cargo' || e.kind === 'fauna' || e.kind === 'waypoint') && e.d < CONTACT_KM).map((e) => {
-      if (e.kind === 'waypoint') return { ...e, what: 'waypoint', col: [255, 214, 90] };
-      if (isPort(e)) return { ...e, what: e.kind, port: true, col: [150, 220, 255] };
-      if (e.kind === 'fauna') return { ...e, what: 'fauna', col: [150, 230, 170] }; // (a creature in the air, within the 3 km the air shows them at)
-      if (e.kind === 'cargo') return { ...e, what: 'canister', col: [250, 200, 120] };
-      const f = e.id.startsWith('f:') && session.fighters.find((x) => x.id === e.id), n = e.id.startsWith('sc:') ? (session.scShips || []).find((x) => x.id === e.id) : e.id.startsWith('npc:') ? session.traffic.find((x) => x.id === e.id) : null;
-      const what = f ? (f.wanted ? `${f.role} wanted` : f.role) : n ? (e.id.startsWith('sc:') ? `${n.role}, gravity drive` : n.cls.role) : e.kind;
-      return { ...e, what, col: f && hostileTo(f) ? C_RED : undefined };
-    });
-    const what = LEFT_TABS[(panel && panel.tab) || 0] === 'CONTACTS' ? 'TARGET, DOCK' : 'TARGET';
-    const hint = pad.connected ? `${L('menu.tabPrev')}/${L('menu.tabNext')} TABS  ${L('menu.choose')} ${what}  ${L('menu.back')} CLOSE` : `Q/E TABS  ENTER ${what}  ${(panel.tab || 0) === 0 ? 'SHIFT+B MARK  ' : ''}1 CLOSE`;
-    const act = panel && panel.act && contacts.find((e) => e.id === panel.act.id) ? { ...panel.act, items: CONTACT_ACTS } : null;
-    if (panel && panel.act && !act) panel.act = null; // (out of range now, or gone)
-    return { nav, target: session.target, credits: profile.credits, missions, contacts, contactKm: CONTACT_KM, act, tgt: targetDetail(session.target, from), hint };
-  }
-  /** The fire groups menu's environment: the groups, the ship's id, what's on each hardpoint, which utilities are fitted. */
-  const fgEnv = () => ({ groups: fireGroups(), shipId: profile.shipId, fitted: fittedNow(), kit: fgFitted });
-  /** The fire groups menu, as the panel draws it: the group selected, and a row for each hardpoint (number, size, where, weapon, trigger), each utility fitted, and the count of groups. */
-  function fireGroupData() {
-    const L = labelOf, groupsN = fireGroups().length;
-    const rows = menuRows(groupNow(), profile.shipId, fittedNow(), fgFitted, groupsN);
-    const hint = pad.connected ? `${L('menu.tabPrev')}/${L('menu.tabNext')} GROUP  D-PAD PICK, CHANGE  ${L('menu.back')} BACK` : 'Q/E GROUP  UP/DOWN PICK  LEFT/RIGHT, ENTER CHANGE  ESC BACK';
-    return { letter: FG_LETTERS[session.fireGroup || 0], index: session.fireGroup || 0, count: groupsN, rows, hint };
-  }
-  /** Another fire group, a step on or back (the bumpers in the fire groups menu; the flight's own button does the same). */
-  const stepFireGroup = (d) => command(d < 0 ? 'groupPrev' : 'groupNext');
-  /** A key in the fire groups menu (firegroups.js menuKey): up and down pick a row, left, right and Enter change it, the bumpers (Q, E) another group, Escape back. */
-  function fireGroupKey(k) {
-    if (k === '4') { panel = null; return; }
-    if (k === 'tabNext' || k === 'tabPrev') return stepFireGroup(k === 'tabNext' ? 1 : -1);
-    const r = menuKey({ sel: panel.sel || 0, fg: session.fireGroup || 0 }, k, fgEnv()), gl = FG_LETTERS[r.st.fg];
-    panel.sel = r.st.sel; session.fireGroup = r.st.fg;
-    if (r.did === 'back') { panel.fg = false; panel.sel = 0; panel.top = 0; }
-    else if (r.did === 'empty') say(`Hardpoint ${r.row.n} is empty: the outfitter sells a weapon for it`, 2);
-    else if (r.did === 'set') {
-      save(); sound.play('beep', { k: 0.4 });
-      const what = r.row.kind === 'hp' ? `hardpoint ${r.row.n} (${r.row.weapon.toLowerCase()})` : `the ${r.row.name.toLowerCase()}`;
-      say(`Group ${gl}: ${what} on ${r.value === '-' ? 'neither trigger' : FG_TRIGGER[r.value]}`, 2);
-    } else if (r.did === 'count') {
-      save(); sound.play('beep', { k: 0.4 });
-      say(`${r.value} fire group${r.value > 1 ? 's' : ''}: ${FG_LETTERS.slice(0, r.value).split('').join(', ')}`, 1.8);
-    }
-  }
-  /** The ship's functions, for the right panel's FUNCTIONS tab: [{ id, label, value, on }]. */
-  function shipFunctions() {
-    const c = session[flying] && session[flying].kind !== 'rover' ? session[flying] : session.ship, ship = c.kind === 'ship';
-    const out = [
-      { id: 'fa', label: 'Flight assist', value: c.faOff ? 'off' : 'on', on: !c.faOff },
-      { id: 'rotcorr', label: 'Rotational correction', value: c.rotCorr === false ? 'off' : 'on', on: c.rotCorr !== false },
-      { id: 'gear', label: ship ? 'Landing gear' : 'Skids', value: c.gear ? 'down' : 'up', on: !!c.gear },
-      { id: 'autolevel', label: 'Automatic leveling', value: c.autoLevel === false ? 'off' : 'on', on: c.autoLevel !== false },
-      { id: 'waterland', label: 'Water landing', value: c.waterLanding ? 'allow' : 'hover', on: !!c.waterLanding },
-    ];
-    if (ship) out.push({ id: 'hpTriggers', label: 'Triggers deploy hardpoints', value: controls.hpTriggers === false ? 'no: X only' : 'yes', on: controls.hpTriggers !== false });
-    if (ship && session.zone) out.push({ id: 'czSide', label: 'Combat zone side', value: session.czSide ? session.zone[session.czSide] : 'none', on: null });
-    if (ship) out.push({ id: 'silent', label: 'Silent running', value: c.silent ? 'on' : 'off', on: !!c.silent });
-    if (ship && c.mount === 'turret') out.push({ id: 'turretMode', label: 'Turret mode', value: TURRET_MODE_NAMES[session.turretMode || 'target'].toLowerCase(), on: null });
-    if (ship) {
-      // the fire groups: a menu of its own (each hardpoint on a trigger, or neither); here, left and right step the group, A opens it
-      out.push({ id: 'fgMenu', label: 'Fire groups', value: `${FG_LETTERS[session.fireGroup || 0]} (${fireGroups().length} of ${FG_MAX}) >`, on: null });
-    }
-    out.push({ id: 'lights', label: ship ? 'Ship lights' : 'Lights', value: c.lights ? 'on' : 'off', on: !!c.lights }, { id: 'nv', label: 'Night vision', value: session.nv ? 'on' : 'off', on: !!session.nv });
-    if (ship) out.push({ id: 'hatch', label: 'Cargo scoop', value: c.hatch ? 'deployed' : 'retracted', on: !!c.hatch }, { id: 'dockpc', label: 'Docking computer', value: profile.dockComputer !== false ? 'on' : 'off', on: profile.dockComputer !== false });
-    out.push(
-      { id: 'orbits', label: 'Orbit and well lines', value: showOrbits ? 'shown' : 'hidden', on: showOrbits },
-      { id: 'alt', label: 'Left stick', value: session.altFlight ? 'thrust' : 'roll, throttle', on: null },
-      { id: 'radarUp', label: 'Scanner range', value: `${Math.round(8 * (session.radarK || 1))} km`, on: null },
-      { id: 'view', label: 'View', value: session.views[flying] || 'bridge', on: null },
-    );
-    return out;
-  }
-  /** The comms panel: every message heard this flight, with when (the ship's clock) and who. */
-  function commsData() {
-    const clock = (mt) => { if (mt == null) return '--:--'; const d = ((mt % 86400) + 86400) % 86400; return `${String(Math.floor(d / 3600)).padStart(2, '0')}:${String(Math.floor((d % 3600) / 60)).padStart(2, '0')}`; };
-    const log = session.comms.map((m) => ({ who: m.who === 'you' ? 'you' : m.who, text: m.text, when: clock(m.mt), col: m.who === 'you' ? C_GREEN : C_BLUE }));
-    const L = labelOf;
-    return { log, hint: pad.connected ? `${L('menu.up')}/${L('menu.down')} SCROLL  ${L('menu.back')} CLOSE` : 'UP/DOWN SCROLL  M CLOSE' };
-  }
-  /** The role panel: the helm's duties, the crew, the vehicles. */
-  function roleData() {
-    const c = session.ship, sc = session.scene, down = c.mode === 'docked' || c.mode === 'landed', L = labelOf;
-    const st = sc.station, near = (st && v3.len(v3.sub(W(c).p, st.c)) < 8) || c.fr.kind === 'station' || baseNear(sc, c);
-    const helm = [
-      { id: 'launch', label: c.mode === 'landed' ? 'Lift off' : 'Launch', value: down ? 'ready' : 'flying', on: down ? null : false, off: !down },
-      ...(session.apWas ? [{ id: 'dock', label: 'Take over from the computer', value: 'computer flying', on: null }] : []), // (a pad: requested from the contacts)
-      { id: 'dockpc', label: 'Docking computer', value: profile.dockComputer !== false ? 'on' : 'off', on: profile.dockComputer !== false },
-      { id: 'gear', label: 'Landing gear', value: c.gear ? 'down' : 'up', on: !!c.gear },
-      { id: 'hatch', label: 'Cargo scoop', value: c.hatch ? 'deployed' : 'retracted', on: !!c.hatch },
-      { id: 'lights', label: 'Ship lights', value: c.lights ? 'on' : 'off', on: !!c.lights },
-      // the rover out from here, without walking down to it (and back up its lift)
-      ...(survey() || shipType().roverAt ? [{ id: 'roverOut', label: session.rover ? `Recall the ${BEETLE_NAME}` : `Deploy the ${BEETLE_NAME}`, value: session.rover ? 'parked' : deployWhy(profile) ? 'no rover aboard' : !roverBlocked() ? 'ready' : c.mode === 'landed' ? 'no ground' : 'land first', on: null, off: !session.rover && !!(deployWhy(profile) || roverBlocked()) }] : []),
-      { id: 'leave', label: down ? 'Leave the seat' : 'Leave the seat (the ship holds)', value: '', on: null },
-    ];
-    const berths = BERTHS[shipType().id] ?? 0;
-    const crew = (profile.crew || []).map((r, i) => ({ name: r.name, role: r.roleName, text: `${r.species ? `${r.species}. ` : ''}${CREW_ROLES[r.role].text}`, where: i < berths ? 'aboard' : 'waiting', share: r.share }));
-    const vehicles = [];
-    if (survey()) {
-      const k = session.skiff, r = session.rover;
-      vehicles.push({ name: 'Skiff', out: !!k, where: k ? `out, ${fmtDist(v3.len(v3.sub(W(k).p, W(c).p)))}` : 'in the bay', text: k ? 'Out flying: bring it back under the ship and dock it at the bay.' : 'In the bay below the deck: walk down to it and take it out (the ship in normal space).' });
-      vehicles.push(...beetleRows(r, c));
-    } else if (shipType().roverAt) {
-      const r = session.rover;
-      vehicles.push(...beetleRows(r, c));
-    }
-    const tab = ROLE_TABS[panel.tab || 0];
-    const hint = pad.connected ? `${L('menu.tabPrev')}/${L('menu.tabNext')} TABS  ${tab === 'HELM' ? `${L('menu.choose')} DO IT  ` : tab === 'VEHICLES' ? `${L('menu.choose')} OUT, BACK  D-PAD SWAP  ` : ''}${L('menu.back')} CLOSE` : `Q/E TABS  ${tab === 'HELM' ? 'ENTER DO IT  ' : tab === 'VEHICLES' ? 'ENTER OUT, BACK  L/R SWAP  ' : ''}SHIFT+C CLOSE`;
-    return { helm, crew, berths, vehicles, hint };
-  }
-  /** The Beetle's rows on the role panel: the rover itself (Enter: out, or back), its rear kit and its roof kit (left, right or Enter: swap, while it's up its lift). */
-  function beetleRows(r, c) {
-    const landed = !roverBlocked(), K = BEETLE_KITS[beetleKit(c.roverKit)]; // (down on dry ground: where it can go out)
-    return [
-      { id: 'roverOut', name: BEETLE_NAME, out: !!r, where: r ? `parked on ${(session.scene.byId[r.fr.id] || {}).name || 'a world'}, ${fmtDist(v3.len(v3.sub(W(r).p, W(c).p)))}` : deployWhy(profile) ? 'none aboard' : landed ? 'ready: enter' : 'on its lift', text: r ? `Left where you parked it (marked on the map as "Beetle (parked)"). Enter recalls it, with the ship landed within ${RECALL_M} m of it: it drives itself home and up its lift. Jump out of the system and it is left behind.` : deployWhy(profile) ? `${deployWhy(profile)} (the SERVICES list has a ROVER entry, ${BEETLE_PRICE.toLocaleString('en-US')} cr).` : landed ? 'On its lift. Enter deploys it: the lift sets it down and you drive it from here.' : `On its lift: ${roverBlocked() || 'land on a world to deploy it'} (from here, or at its lift).` },
-      { id: 'roverKit', name: 'Rear kit', out: false, where: K.name, text: `${K.text} ${r ? 'Swapped once the rover is back up its lift.' : 'Left, right or Enter: swap it.'}` },
-      { id: 'roverRoof', name: 'Roof kit', out: false, where: ROVER_UTILITIES[roofOf(c.roverUtility)], text: `The lift survey antenna (it points you home, with the lift's distance and bearing) or a roof work light for the dark. ${r ? 'Swapped once the rover is back, or at the lift.' : 'Left, right or Enter: swap it.'}` },
-    ];
-  }
-  function rightData() {
-    const c = session.ship, sc = session.scene, mods = shipModules(profile, c, shipType()), P = powerUse(mods, shipType().plant), L = labelOf;
-    let fuelRange = 0;
-    for (let d = 0; d <= jumpRange(); d += 0.5) if (jumpFuelNow(d) <= c.fuel) fuelRange = d;
-    const rk = rankOf(profile.earned), cargo = profile.cargo || [], wanted = wantedHere();
-    const status = [
-      [[shipName(activeShip(profile)).toUpperCase(), null], ['HULL', pctS(c.hull), c.hull < 0.5 ? C_RED : undefined], ['SHIELDS', c.off && c.off.shield ? 'off' : pctS(c.shield ?? 1), c.off && c.off.shield ? C_RED : C_BLUE], ['FUEL', `${(c.fuel * shipType().tank).toFixed(1)} / ${shipType().tank} t`], ['CARGO', `${cargo.length} / ${cargoMax()} t`],
-        ['JUMP RANGE', `${fuelRange.toFixed(1)} / ${jumpRange()} ly`], ['HEAT', pctS(c.heat || 0), (c.heat || 0) > 0.8 ? C_RED : undefined], ['PRESSURE', `${Math.round((c.ratedBar ?? 8) * 10) / 10} bar rated`], ['POWER', `${P.used.toFixed(1)} / ${P.cap} mw`], ['REBUY', `${rebuyOf(shipType(), PRICES.rebuy).toLocaleString('en-US')} cr`],
-        ['ASSIST', c.faOff ? 'off' : 'on', c.faOff ? C_RED : C_GREEN], ['PIPS', `${c.pips.map((p) => p / 2).join(' / ')}`]],
-      [['PILOT', null], ['CREDITS', profile.credits.toLocaleString('en-US')], ['RANK', rk.name], ['NEXT RANK', rk.next ? `${rk.toNext.toLocaleString('en-US')} cr` : '-'], ['LEGAL HERE', wanted ? 'wanted' : 'clean', wanted ? C_RED : C_GREEN],
-        ['NOTORIETY', `${profile.notoriety || 0}`], ['KILLS', `${profile.kills || 0}`], ['MISSIONS', `${profile.done || 0} done`], ['FAILED', `${profile.failed || 0}`], ['JUMPS', `${profile.jumps || 0}`], ['SYSTEM', sc.sys.name]],
-    ];
-    // in the rover, its own status in the ship's place (the ship's hold and modules are its own, from its helm)
-    const r = flying === 'rover' && session.rover;
-    if (r) {
-      const K = BEETLE_KITS[beetleKit(r.roverKit)], lift = roverLift(r), rp = r.pips || [4, 4, 4];
-      status[0] = [[BEETLE_NAME.toUpperCase(), null], ['HULL', pctS(r.hull ?? 1), (r.hull ?? 1) < 0.5 ? C_RED : undefined], ['REAR KIT', K.name.toLowerCase()], ['ROOF KIT', roofOf(r.roverUtility) === 'worklight' ? 'work light' : 'survey antenna'],
-        ...(K.item ? [['GATHERED', `${Math.floor((r.samples || 0) + 1e-9)} / ${K.cap}`]] : K.seats ? [['POD', `${(r.crewAlong || []).length} / ${K.seats}`]] : []),
-        ['SPEED', `${Math.round(Math.abs(r.speedRover) * 1000)} m/s`], ['DRIVE ASSIST', r.assist === true ? 'on' : 'off', r.assist === true ? C_GREEN : undefined], ['THRUSTERS', pctS(r.jet ?? 1)],
-        ['PIPS', `${rp.map((p) => p / 2).join(' / ')}`], ['THE SHIP', `${fmtDist(lift.distance / 1000)} · ${String((Math.round(lift.bearing) + 360) % 360).padStart(3, '0')}`], ['SHIP FUEL', `${(c.fuel * shipType().tank).toFixed(1)} / ${shipType().tank} t`]];
-    }
-    const held = [...cargo.map((x, i) => ({ ...x, i, ...(x.kind === 'mission' ? { mission: true, name: `${x.name} (mission)` } : {}) })), ...profile.missions.filter((m) => m.kind === 'courier' || m.kind === 'passenger' || (m.kind === 'salvage' && m.stage === 'return')).map((m) => ({ name: m.kind === 'passenger' ? `Passenger: ${m.title.replace(/^Passage: /, '')}` : m.title, mission: true }))];
-    const tab = RIGHT_TABS[panel.tab || 0];
-    const hint = pad.connected
-      ? `${L('menu.tabPrev')}/${L('menu.tabNext')} TABS  ${tab === 'MODULES' ? `${L('menu.choose')} POWER  ` : tab === 'INVENTORY' ? `${L('menu.choose')} JETTISON  ` : tab === 'FUNCTIONS' ? `${L('menu.choose')} SWITCH  ` : ''}${L('menu.back')} CLOSE`
-      : `Q/E TABS  ${tab === 'MODULES' ? 'ENTER POWER ON, OFF  ' : tab === 'INVENTORY' ? 'ENTER JETTISON  ' : tab === 'FUNCTIONS' ? 'ENTER SWITCH  ' : ''}4 CLOSE`;
-    return { status, mods, power: P, cargo: held, cargoMax: cargoMax(), funcs: shipFunctions(), confirm: panel.confirm != null && now() < (panel.confirmUntil || 0) ? 'Enter again to jettison it' : null, hint };
-  }
-  /** Jettison a canister from the hold: it drifts out behind the ship, to scoop again if you like. */
-  function jettison(i) {
-    const c = session.ship, item = (profile.cargo || [])[i];
-    if (!item) return;
-    profile.cargo.splice(i, 1);
-    session.loot.push({ id: `loot:j${Math.round(session.t * 1000)}`, name: item.name, value: item.value, kind: 'cargo', fr: { ...c.fr }, p: v3.add(c.p, v3.mul(c.f, -0.09)), t: session.t });
-    comm('you', `Jettisoned: ${item.name}`);
-    sound.play('beep', { k: 0.4 });
-    save();
-  }
+  // the panels drawn: onPanel, drawPanel(In), the pointer's hover and click, the cockpit's left and right panels, comms, role and fire groups (src/ui/pilot/panels.js)
+  const { onPanel, drawPanel, pointerFree, hoverOf, boxIndex, hoverAt, clickAt, COORD_NEAR_R, CONTACT_ACTS, dockAt, stepFireGroup, fireGroupKey, jettison } = panelsOps(pl);
 
   function panelKey(k) {
     if (panel.kind === 'racing') return hub.key(k); // (the racing hub: src/ui/pilot-racinghub.js)
