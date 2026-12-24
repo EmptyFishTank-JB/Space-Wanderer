@@ -180,6 +180,7 @@ export const WIDE_GLYPHS = {
 }
 const glyphW = (ch) => (WIDE_GLYPHS[ch] ? WIDE_GLYPHS[ch].rows[0].length + 1 : 4);
 export function text(ctx, str, x, y, c, a = 1) {
+  if (ctx.gpu && ctx.gpu.isGeoRec && ctx.gpu.k >= 1.25) return ctx.gpu.fineText(ctx.gpu, str, x, y, c, a); // (the galaxy map's recorder for the card on a finer UI: the stroke font's texels, recorded)
   if (ctx.fine && ctx.k >= 1.25) return ctx.fine(ctx, str, x, y, c, a); // (the UI layer finer than 1 texel a unit: hudfont.js's finer font, the same advance)
   ctx.fillStyle = css(c, a);
   let cx = Math.round(x);

@@ -46,13 +46,14 @@ export const bubbleStats = { ms: 0, step: 1, settle: 1, n: 0, walls: 0, force: 0
 const fillCache = new FillCache(4, 8); // (8 requests of the same sphere set before work starts: was 12)
 export const FILL_MS = 5; // (a frame's share of the fill's work, ms: was 3, which took 4 to 6 s on a slow processor after the map stopped)
 /**
- * The map's card is opt-in for now (?mapgpu=1, or setMapGpu): the benchmark (dev/benchmark.html) had it slower than the processor on a
- * real card, with a drawImage of a whole WebGL canvas into the map's context for each of eight or more passes a frame. It is one
- * composite a frame now (render/gpu/mapgeo-gl.js); until a real card's benchmark shows it faster the RENDERER row's GPU leaves the map on the processor.
- * (2026-12-21: the processor draws the benchmark's map scene in 12 to 13 ms at 1211 x 681, and SwiftShader as the card takes 40 with ?mapgpu=1: docs/galmap-perf/, docs/DECISIONS.md.)
+ * Whether the map may use the card (setMapGpu; ?mapgpu=0 in the address turns it off). It was opt-in (?mapgpu=1) while the map's card
+ * path still drew half the map on the processor and laid a 2D layer over the card's frame (2026-12-21: docs/galmap-perf/). Since stage 3
+ * the whole map is one card frame (no readback, no processor picture: docs/galaxy-map/gpu-stage3.md), and the owner's rule is that the
+ * card leads (docs/DECISIONS.md, 2026-12-22), so it is on wherever the RENDERER row is on a real card (bubblePath: never a software card,
+ * where the processor's map is the quicker). In Node (no address, no card) it starts off.
  */
-export let MAP_GPU = typeof location !== 'undefined' && /[?&]mapgpu=1\b/.test(location.search || '');
-/** Switch the map's card on or off (the tests; the page's ?mapgpu=1 sets the first value). */
+export let MAP_GPU = typeof location !== 'undefined' && !/[?&]mapgpu=0\b/.test(location.search || '');
+/** Switch the map's card on or off (the tests; the page's ?mapgpu=0 sets the first value). */
 export function setMapGpu(on) { MAP_GPU = !!on; }
 const SOFTWARE_MAP = { path: 'software', reason: 'map-gpu-off', softwareGpu: false, gpu: '' };
 const liveRenderer = () => (MAP_GPU ? gfxLive.renderer : SOFTWARE_MAP);
@@ -81,8 +82,8 @@ export const geoPath = (renderer, opts = {}) => bubblePath(renderer, { gpu: opts
  * geometry, STAR_BUDGET_GPU where the card does (a star on the card costs a few floats, not a dozen canvas calls).
  */
 export const STAR_BUDGET_GPU = 12000;
-/** What the last frame's geometry cost, for whoever is measuring: gpu (drawn on the card), ms (the card's passes: recording is in drawGalaxy's own time), passes, instances, replayed (passes the processor drew from the recording), composites (drawImages of the card's canvas into the map's context: one a frame), uploads (instance buffer uploads), draws (draw calls), skipped (frames the card's canvas held unchanged); forceGpu: true or false to hold the card's or the processor's, null to follow the RENDERER row; finish: wait for the card after each pass (timing). */
-export const geoStats = { gpu: false, ms: 0, passes: 0, instances: 0, replayed: 0, composites: 0, uploads: 0, draws: 0, skipped: 0, stars: 0, forceGpu: null, finish: false };
+/** What the last frame's geometry cost, for whoever is measuring: gpu (drawn on the card), full (stage 3: the whole map was the card's frame), ms (the card's passes: recording is in drawGalaxy's own time), passes, instances, replayed (passes the processor drew from the recording), composites (drawImages of the card's canvas into the map's context: one a frame), uploads (instance buffer uploads), draws (draw calls), skipped (frames the card's canvas held unchanged), pictures (processor pictures sent up: a fallback's only); forceGpu: true or false to hold the card's or the processor's, null to follow the RENDERER row; finish: wait for the card after each pass (timing). */
+export const geoStats = { gpu: false, full: false, ms: 0, passes: 0, instances: 0, replayed: 0, composites: 0, uploads: 0, draws: 0, skipped: 0, pictures: 0, stars: 0, forceGpu: null, finish: false };
 /**
  * bubbles: galview.js bubbleSpheres' result { spheres: [{ pos, r, fi }], facs }; cam: { C, f, r, u, cx, cy, foc } (the
  * map's camera: eye, forward, right, up, the screen's middle, the focal length); view: { x0, y0, x1, y1 } the window.
@@ -162,16 +163,11 @@ export function drawBubbles(ctx, bubbles, cam, W, H, t = 0, view = { x0: 0, y0: 
   }
   // (the card's picture goes into the map's one frame, at this place among its passes, when there is one; else it is drawn into the context here)
   if (bubGl && bubGl.layer && frameNow && frameNow.deferred) frameNow.bubbles(bubGl.layer);
+  else if (frameNow && frameNow.full) { if (!bubGl && bubImg) frameNow.picture(bubImg, { slot: 'bubbles', stamp: bubSig, w: W, h: H }); } // (the processor's picture in the whole map's frame: sent up when it changed)
   else { const src = bubGl ? bubGl.canvas : bubImg; if (src) ctx.drawImage(src, 0, 0); }
 }
 /** The geometry's frame that drawGalaxy has open while it calls drawBubbles (the bubbles' picture is laid in it), else null. */
 let frameNow = null;
-/** The map's 2D layer that is laid over the card's frame (the labels, emblems, names, sight and panels), made once for a size. */
-let topLayer = null;
-function topFor(w, h) {
-  if (!topLayer || topLayer.canvas.width !== w || topLayer.canvas.height !== h) { const c = canvasOf(w, h); topLayer = c ? { canvas: c, ctx: c.getContext('2d') } : null; }
-  return topLayer;
-}
 /**
  * Draws the emblem of each system's faction at its star: `stars` (each with .faction), `at(s)` -> [x, y, q] (its screen
  * place and projection, q.z its depth), foc the map's focal length; the emblem's size follows the zoom (about 0.9 ly
@@ -540,6 +536,8 @@ export function drawNav(ctx, entries, ui, target, credits, tabs = null) {
 export const FACTION_C = FACTION_COLORS;
 /** How near the sight (UI units) a star's stem foot is to be the one the sight snaps to and A picks (a click: the star itself too). */
 export const MAP_PICK_R = 12;
+/** The depth (ly) where the card's map cuts a line that runs behind its camera (proj takes points from 0.3 ly in front of it). */
+export const NEAR_CUT = 0.35;
 /**
  * The galaxy map's sight, lying flat in the grid (parallel to it, square to its lines): a ring on the grid under what
  * the camera turns round, and over a star's stem foot (the one A picks) it splits as the system map's cursor does
@@ -579,20 +577,19 @@ export function sightStep(cam, over, P0, z0, now) {
 export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   // (size: the whole UI layer's, in its units: a smaller UI shows more of the galaxy, the zoom the same, the window the screen)
   const W = size ? size.w : W0, H = size ? size.h : H0, SX = W - 320;
-  if (size) rect(ctx, [2, 3, 7], 0, 0, W, H, 0.95); else backdrop(ctx, [2, 3, 7], 0.95);
   // the geometry on the card (stage 2): gx the frame's passes, or null for the processor; G is what the geometry is drawn into (the card's
   // recorder, which takes the same calls as the context, or the context), flush() puts a pass on the picture where the 2D drawing resumes
   const gx = geoPath(liveRenderer(), { geo: geoStats.forceGpu == null ? undefined : geoStats.forceGpu }) === 'gpu' ? beginGeoFrame(Math.round(W), Math.round(H), (ctx.getTransform && ctx.getTransform().a) || 1, { finish: geoStats.finish }) : null;
   const G = gx ? gx.rec : ctx, flush = () => { if (gx) gx.flush(ctx, gx.rec); };
-  // with the card drawing the frame (deferred), the map is two 2D layers round one card layer: what is drawn on ctx now (the backdrop, the
-  // galaxy's own picture, the regions) is under it, and T, a layer of its own, takes what goes over it (the grid's labels, the emblems, the names,
-  // the sight, the panels), laid on at the end; the card's frame is composited between them, once. Else T is ctx and the drawing is in the picture's own order.
-  const dxT = gx && gx.deferred ? topFor(Math.round(W * gx.scale), Math.round(H * gx.scale)) : null, tf = ctx.getTransform ? ctx.getTransform() : null;
-  const dx = dxT && tf ? dxT : null, T = dx ? dx.ctx : ctx;
-  if (gx && gx.deferred && !dx) gx.failed = true; // (no layer to lay over it: the processor draws the frame)
-  if (dx) { T.setTransform(1, 0, 0, 1, 0, 0); T.clearRect(0, 0, dx.canvas.width, dx.canvas.height); T.setTransform(tf); T.imageSmoothingEnabled = false; }
+  // stage 3 (docs/galaxy-map/gpu-stage3.md): on the real card the frame is the whole map (full). Its backdrop is the frame's clear, the
+  // galaxy's own picture and the regions are drawn by the card, and T, what goes over everything (the grid's labels, the emblems, the names,
+  // the sight, the panels and their text), is recorded too (gx.top) and laid last; the one drawImage at the end puts the whole map on the
+  // UI layer. Else (the processor, or a stand-in card that draws each pass on the spot) T is ctx and the drawing is in the picture's own order.
+  const full = !!(gx && gx.full), T = full ? gx.top : ctx, WIN = [0, 18, W - 108, H - 36];
+  if (!full) { if (size) rect(ctx, [2, 3, 7], 0, 0, W, H, 0.95); else backdrop(ctx, [2, 3, 7], 0.95); }
+  else { gx.clipTo(WIN); gx.win = WIN; gx.bare = !size; }
   setStarBudget(gx ? STAR_BUDGET_GPU : STAR_BUDGET_CPU);
-  geoStats.gpu = !!gx; if (!gx) Object.assign(geoStats, { composites: 0, uploads: 0, draws: 0, skipped: 0 });
+  geoStats.gpu = !!gx; geoStats.full = full; if (!gx) Object.assign(geoStats, { composites: 0, uploads: 0, draws: 0, skipped: 0, pictures: 0 });
   const MW = W - 108, cx = Math.round(MW / 2), cy = Math.round(H / 2) + 6, FOC = 184;
   // (gal.mw: the camera round its target, the picked star (view.target), the grid 1 ly under it relaxing to the galactic
   // plane zoomed out)
@@ -602,10 +599,17 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   const r = (() => { const x = [f[1], -f[0], 0], l = Math.hypot(x[0], x[1]) || 1; return [x[0] / l, x[1] / l, 0]; })();
   const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
   const proj = (p) => { const d = [p[0] - C[0], p[1] - C[1], p[2] - C[2]], z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2]; if (z < 0.3) return null; return { x: cx + (FOC * (d[0] * r[0] + d[1] * r[1] + d[2] * r[2])) / z, y: cy - (FOC * (d[0] * u[0] + d[1] * u[1] + d[2] * u[2])) / z, z }; };
-  const seg = (a, b, c, al = 1) => { const p = proj(a), q = proj(b); if (p && q) line(G, c, p.x, p.y, q.x, q.y, al); };
+  const seg = (a, b, c, al = 1) => {
+    let p = proj(a), q = proj(b);
+    if (full && !p !== !q) { // (on the card, stage 3: a line running behind the camera is cut where it leaves the view instead of dropped, so a route or a figure close in stays drawn)
+      const depth = (v) => (v[0] - C[0]) * f[0] + (v[1] - C[1]) * f[1] + (v[2] - C[2]) * f[2], za = depth(a), zb = depth(b), t = (NEAR_CUT - za) / (zb - za);
+      const m = proj(a.map((v, i) => v + (b[i] - v) * t));
+      if (!p) p = m; else q = m;
+    }
+    if (p && q) line(G, c, p.x, p.y, q.x, q.y, al);
+  };
   const path = (pts, c, al) => { for (let i = 0; i + 1 < pts.length; i++) seg(pts[i], pts[i + 1], c, al); };
   ctx.save(); ctx.beginPath(); ctx.rect(0, 18, MW, H - 36); ctx.clip();
-  if (dx) { T.save(); T.beginPath(); T.rect(0, 18, MW, H - 36); T.clip(); }
   // the plane's grid: powers of ten, cross-faded with the zoom; its major lines' coordinates along the edges below
   const gridLines = [];
   const show = gal.show || {}, showGrid = show.grid !== false; // (the DISPLAY panel's switches: the grid, region names, constellations, the route, the marks)
@@ -667,7 +671,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     }
   }
   flush(); // (the constellations and the preview, before the regions)
-  drawMwRegions(ctx, gal, ui, proj);
+  drawMwRegions(full ? G : ctx, gal, ui, proj); // (on the card, the regions' discs are instances: galmw.js)
   // your reach and your fuel's, as rings round where you are, level with you
   const here = gal.here.pos;
   for (const [rad, c] of [[gal.range, [50, 110, 80]], [gal.fuelRange, [150, 120, 60]]]) if (rad > 0) path(Array.from({ length: 65 }, (_, i) => [here[0] + rad * Math.cos((i / 64) * Math.PI * 2), here[1] + rad * Math.sin((i / 64) * Math.PI * 2), here[2]]), c, 0.6);
@@ -856,10 +860,8 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     G.restore();
     flush();
   }
-  if (gx) {
-    if (gx.deferred) gx.present(ctx); // (the card's frame, one composite, between the layers: under it ctx's, over it T's)
-    const st = gx.stats; Object.assign(geoStats, { ms: st.ms, passes: st.passes, instances: st.instances, replayed: st.replayed, composites: st.composites || 0, uploads: st.uploads || 0, draws: st.draws || 0, skipped: st.skipped || 0 }); gx.end();
-  }
+  const geoDone = () => { const st = gx.stats; Object.assign(geoStats, { ms: st.ms, passes: st.passes, instances: st.instances, replayed: st.replayed, composites: st.composites || 0, uploads: st.uploads || 0, draws: st.draws || 0, skipped: st.skipped || 0, pictures: st.pictures || 0 }); gx.end(); };
+  if (gx && !full) geoDone(); // (a stand-in's passes were drawn on the spot; the whole map's frame is laid at the end)
   const onSel = !!sel && over === sel && sK > 0.5;
   // (the pick up (or down) at its own height: a small ring round its dot, not brackets, which are the sight's on the grid)
   if (sel && sel.at && !(onSel && sel.foot && Math.hypot(sel.foot[0] - sel.at[0], sel.foot[1] - sel.at[1]) < 4)) { const sr = selRingRadius(sel.rpx || 0.5), n = Math.max(12, Math.round(sr * 3.4)); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; px(T, WHITE, sel.at[0] + Math.cos(a) * sr, sel.at[1] + Math.sin(a) * sr, 0.85); } }
@@ -873,7 +875,8 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     const l = gal.hold.action === 'clear' ? 'CLEARING' : 'PLOTTING';
     text(T, l, Math.round(hx - textWidth(l) / 2), Math.round(hy + Rr + 3), c);
   }
-  ctx.restore(); if (dx) T.restore();
+  ctx.restore();
+  if (full) { gx.flush(ctx, gx.top, WIN); gx.clipTo(null); } // (what went over the map in its window, scissored to it; the rest over the whole UI)
   text(T, `GALAXY MAP · ${realV ? 'REALISTIC · ' : ''}${gal.modeLabel ? `${gal.modeLabel.toUpperCase()} · ` : ''}${gal.here.name.toUpperCase()}`, 4, 3, GREEN);
   text(T, `${commas(cam.dist)} LY OUT · GRID ${gridLabel(cam.dist)} LY · ${cam.focus.map((v) => Math.round(v)).join(', ')}${ui.vert ? ' · STICK: UP, DOWN' : ''}`, 4, 11, DIM);
   if (gal.route) {
@@ -897,7 +900,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   if (realV) drawStarLegend(T, 4, H - 17);
   const lines = hints || ['WASD MOVE  R/F UP, DOWN  Q/E T/G OR DRAG TURN  WHEEL ZOOM  TAB PANELS  O MODE  I DISPLAY  N ROUTE  V VIEW', 'CLICK PICK (AGAIN: UNPICK, HOLD: ROUTE)  X CLEAR  2 ITS SYSTEM  H YOU  M MARKS  / SEARCH  3 CLOSE'];
   lines.forEach((l, i) => text(T, sep(l), 4, H - 15 + i * 7, DIM));
-  if (dx) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.drawImage(dx.canvas, tf.e, tf.f); ctx.restore(); } // (the layer over the card's frame, on the picture)
+  if (full) { gx.flush(ctx, gx.top, null); gx.present(ctx); geoDone(); } // (the whole map on the card, put on the UI layer with one drawImage)
 }
 
 /**

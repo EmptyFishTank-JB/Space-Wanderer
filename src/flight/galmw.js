@@ -6,6 +6,7 @@
 import { text, textWidth, css, mix } from '../render/gfx.js';
 import { mapLayer, addPx, addDisc, addLine } from '../render/galmacro.js';
 import { SECTOR_LY, sectorName, sectorIndex } from './sectors.js';
+import { GLINT } from './galview.js';
 import { gridTiers, smoothstep, FOC, starLook, lookPixels, STEM_UP, STEM_DOWN, strokeStem, drawFooting, stemFade, stemRadiusFade, effectiveRadius, drawMarker, STEM_RADIUS_DEFAULT, MARK_RADIUS_DEFAULT, systemRadius, screenRadius, markGrow, SIZE_DEFAULT, POP_SCALE_DEFAULT } from './galview.js';
 
 const GRID_C = [50, 105, 92], ABOVE = STEM_UP, BELOW = STEM_DOWN;
@@ -101,6 +102,7 @@ export function gridLabel(dist) {
  * in s.at (and where its stem meets the grid in s.foot, at any zoom), for picking and the sight.
  */
 export function drawMwLayer(ctx, gal, ui, jumpTo, proj, z0, gx = null) {
+  if (gx && gx.full) return drawMwLayerCard(ctx, gal, ui, jumpTo, proj, z0, gx);
   if (!LAYER) LAYER = mapLayer();
   const R = LAYER.begin(gal.mw.view, gal.mw.macro);
   const fine = []; // (the stems and footings, fine strokes of the screen's own, under the stars the raster adds on top)
@@ -113,6 +115,28 @@ export function drawMwLayer(ctx, gal, ui, jumpTo, proj, z0, gx = null) {
   if (gx) gx.flush(ctx, gx.rec);
   LAYER.end(ctx);
   if (gx) gx.flush(ctx, gx.add);
+}
+/**
+ * The same on the card, stage 3 (the whole map is the card's frame, render/gpu/mapgeo-gl.js `full`): the stems and footings a pass,
+ * then the galaxy's own picture drawn by the card (render/gpu/galdisk-gl.js: the disk marched through its thickness and dust, the proxy
+ * points), then the stars and the lanes added, each star at its exact place with a soft aura (no snapping to pixels, so nothing twinkles
+ * as the map turns). Nothing of it is a processor picture. The processor's picture of the galaxy is kept for a frame the card fails.
+ */
+function drawMwLayerCard(ctx, gal, ui, jumpTo, proj, z0, gx) {
+  const v = gal.mw.view, w = Math.max(1, Math.round(v.MW)), h = Math.max(1, Math.round(v.bottom - v.top)), alpha = gal.mw.macro, fine = [];
+  drawMwStars({ gpu: gx.add, x0: 0, y0: v.top, w, h, smooth: true }, gal, ui, jumpTo, proj, z0, fine);
+  for (const draw of fine) draw(gx.rec);
+  gx.flush(ctx, gx.rec);
+  if (alpha > 0.003) {
+    const key = [...v.C, ...v.f, ...v.u, v.cx, v.cy, w, h, alpha].map((x) => x.toFixed(4)).join(' ');
+    gx.macro({ view: v, alpha, x0: 0, y0: v.top, w, h, key, cpu: (c) => { if (!LAYER) LAYER = mapLayer(); LAYER.begin(v, alpha); LAYER.end(c); } });
+  }
+  gx.flush(ctx, gx.add);
+}
+/** A star's aura on the card (stage 3): { sigma (px), a (its strength) } by its class's light, the hot bright ones the widest (galview.js GLINT: its brightness and flare). */
+export function auraOf(cls, rpx = 0.5, realistic = false) {
+  const g = GLINT[cls] || GLINT.G;
+  return { sigma: 0.55 + 0.25 * g.n + 0.3 * Math.max(0, rpx - 0.5), a: (realistic ? 0.09 : 0.07) * g.a * (1 + 0.45 * g.n) };
 }
 /**
  * The lanes and the stars, added into the picture's raster R (galmacro.js mapLayer): in the standard view each star a
@@ -183,11 +207,14 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0, fine = null) {
       g.rad = s.rpx = sc.r;
       if (s.mcolor) g.c = s.mcolor; // (a map mode's color for it)
       for (const [dx, dy, f] of lookPixels(g)) addPx(R, q.x + dx, q.y + dy, g.c, a * f);
+      if (R.smooth) { const au = auraOf(g.letter, sc.r, true); R.gpu.star(q.x, q.y, -1, g.c, a, au.sigma, au.a); } // (the card's: a soft glow round the glint, none of its own core)
       continue;
     }
     const sc = screenRadius(systemRadius(s, false, null, popK), q.z, sizeK);
     s.rpx = sc.r;
-    addDisc(R, q.x, q.y, c, Math.min(1, k * 1.15 * depth) * (keep ? 1 : sc.dim), sc.r);
+    const sa = Math.min(1, k * 1.15 * depth) * (keep ? 1 : sc.dim);
+    if (R.smooth) { const au = auraOf(s.cls, sc.r); R.gpu.star(q.x, q.y, sc.r, c, sa, au.sigma, au.a); } // (the card's: at its exact place, its aura round it)
+    else addDisc(R, q.x, q.y, c, sa, sc.r);
     // a settled system: a ring of its faction's color turning round it (close enough in, and within its radius of the grid's center, to tell them apart)
     // (how, is the player's setting: galview.js MARKERS)
     if (markA > 0.02) {
@@ -214,8 +241,11 @@ export function drawMwRegions(ctx, gal, ui, proj) {
     if (!q) continue;
     const rr = (FOC * r.radius) / q.z, c = FACTION_RING[r.faction] || [200, 200, 200];
     if (rr < 1 || q.x + rr < 0 || q.x - rr > v.MW || q.y + rr < 14 || q.y - rr > v.H) continue;
-    ctx.fillStyle = css(c, 0.1 * regA); ctx.beginPath(); ctx.arc(q.x, q.y, rr, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = css(c, 0.4 * regA); ctx.lineWidth = 0.5; ctx.beginPath(); ctx.arc(q.x, q.y, rr, 0, Math.PI * 2); ctx.stroke();
+    if (ctx.gpu && ctx.gpu.isGeoRec) ctx.gpu.ring(q.x, q.y, rr, 0.1 * regA, 0.5, c, 0.4 * regA); // (the card's: one instance, stage 3)
+    else {
+      ctx.fillStyle = css(c, 0.1 * regA); ctx.beginPath(); ctx.arc(q.x, q.y, rr, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = css(c, 0.4 * regA); ctx.lineWidth = 0.5; ctx.beginPath(); ctx.arc(q.x, q.y, rr, 0, Math.PI * 2); ctx.stroke();
+    }
     M.regionsAt.push({ r, q, rr, c, a: regA });
   }
 }

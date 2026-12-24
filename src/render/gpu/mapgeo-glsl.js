@@ -11,6 +11,11 @@
 //   BOX   a rectangle's overlap with the pixel (1 for whole pixels: the stars' dots and the marks)
 //   FOOT  a footing: 24 dots 0.5 px across round an ellipse (each its overlap with the pixel, laid over one another) under a
 //         faint fill (the ellipse's edge by its distance, about)
+//   RING  (stage 3) a disc's fill and its rim's stroke, each the pixel's share of it across the edge (a box filter of the distance)
+//   STAR  (stage 3) a star at its exact place: at half a pixel or less, its light a square half a pixel across, shared by the pixels
+//         it overlaps (crisp in one pixel most of the time, shared only as it crosses over: the same light wherever it falls, so a
+//         turning map doesn't make it twinkle; galmacro.js SPLAT); larger, the processor's soft-rimmed disc; with a soft Gaussian
+//         aura round it
 // The vertex position is in pixels from the window's top left; the fragment's varying is the pixel's middle in the
 // instance's own frame (along and across a stroke, from the line's start, from the rectangle's corner, from the footing's
 // center), so a line a thousand pixels long loses nothing to a float's reach.
@@ -39,6 +44,12 @@ void main() {
     loc = xm ? vec2(u, v) : vec2(v, u); pos = (aA.xy + loc) * uS;
   } else if (k == 2) {
     loc = vec2(mix(-1.0, aA.z + 1.0, q.x), mix(-1.0, aA.w + 1.0, q.y)); pos = (aA.xy + loc) * uS;
+  } else if (k == 4) {
+    float h = aA.z + aA.w + 1.5;
+    loc = vec2(mix(-h, h, q.x), mix(-h, h, q.y)); pos = (aA.xy + loc) * uS;
+  } else if (k == 5) {
+    float h = max(max(aA.z, 0.5), aA.w * 3.0) + 1.5;
+    loc = vec2(mix(-h, h, q.x), mix(-h, h, q.y)); pos = (aA.xy + loc) * uS;
   } else {
     float hx = length(vec2(aA.z, aB.x)) + 1.5, hy = length(vec2(aA.w, aB.y)) + 1.5;
     loc = vec2(mix(-hx, hx, q.x), mix(-hy, hy, q.y)); pos = (aA.xy + loc) * uS;
@@ -91,6 +102,20 @@ void main() {
     cov = (im >= min(0.0, maj) && im <= max(0.0, maj) && jm == j) ? 1.0 : 0.0;
   } else if (k == 2) {
     cov = overlap(vL, vec2(0.0), fA.zw);
+  } else if (k == 4) {
+    float dd = (length(vL) - fA.z) * uS, wd = fA.w * uS;
+    float f = fB.x * clamp(0.5 - dd, 0.0, 1.0), s = fC.a * max(0.0, min(dd + wd * 0.5, 0.5) - max(dd - wd * 0.5, -0.5));
+    float al = s + (1.0 - s) * f;
+    if (al <= 0.0) discard;
+    o = vec4(fC.rgb * al, al);
+    return;
+  } else if (k == 5) {
+    float r = fA.z, core = r < 0.0 ? 0.0 : r <= 0.5 ? 4.0 * overlap(vL, vec2(-0.25), vec2(0.25)) : clamp(r + 0.5 - length(vL), 0.0, 1.0); // (r < 0: the aura alone; a dot, its light half a pixel across: galmacro.js SPLAT)
+    float aura = fA.w > 0.0 ? fB.x * exp(-dot(vL, vL) / (2.0 * fA.w * fA.w)) : 0.0;
+    float al = (core + aura) * fC.a;
+    if (al <= 0.0) discard;
+    o = uAdd > 0.5 ? addOut(fC.rgb * al) : vec4(fC.rgb * min(al, 1.0), min(al, 1.0));
+    return;
   } else {
     vec2 ex = fA.zw, ey = fB.xy;
     float keep = 1.0, det = ex.x * ey.y - ex.y * ey.x;

@@ -261,6 +261,30 @@ function timerOf(gl) {
 // (a wait for the card: never every picture, SYNC_EVERY pictures and SYNC_MS apart at the least, the first draw of a program never).
 export const SYNC_EVERY = 8, SYNC_MS = 400;
 const stepState = { step: 1, source: 'none', ms: 0, draws: 0, lastSync: -1e9, sinceSync: 0 };
+/**
+ * In the map's one frame (stage 3) nothing is read back, so a card with no clock moves the step by the frames themselves: the time between
+ * one moving picture and the next (the browser lets a frame go only when the card is done with the last), eased, against the 60 fps the
+ * map is budgeted for (FRAME_PERIOD). Frames dropping (the eased gap past FRAME_SLOW periods, under about 37 fps): a step coarser. Frames
+ * on time (under FRAME_FAST periods) for a while: a step finer, but only after a hold that doubles each time a finer step had to be given
+ * back soon after (so it does not see-saw). A gap past FRAME_IDLE ms is the map standing still, not a slow frame: it starts the count again.
+ */
+export const FRAME_PERIOD = 1000 / 60, FRAME_SLOW = 1.6, FRAME_FAST = 1.15, FRAME_IDLE = 250, FRAME_HOLD_MS = 1500, FRAME_JUDGE = 4;
+const frameState = { last: -1, ema: 0, period: FRAME_PERIOD, holdUntil: 0, backoff: 0, finerAt: -1e9 };
+/** One moving picture of the one frame at time `now` (ms), the step it was drawn at: the next step by the frames' pace (see FRAME_SLOW). Returns the step. */
+export function noteMapFrame(now, step = stepState.step) {
+  const f = frameState, gap = f.last < 0 ? Infinity : now - f.last;
+  f.last = now;
+  if (!(gap < FRAME_IDLE)) { f.ema = 0; f.n = 0; return stepState.step; }
+  f.ema = f.ema ? f.ema * 0.75 + gap * 0.25 : gap; f.n = (f.n || 0) + 1;
+  if (step !== stepState.step || f.n < FRAME_JUDGE) return stepState.step; // (a few frames at a step before it is judged)
+  if (f.ema > f.period * FRAME_SLOW && stepState.step < 3) {
+    if (now - f.finerAt < FRAME_HOLD_MS * 2) f.backoff = Math.min(4, f.backoff + 1); // (the finer step it just tried was too dear)
+    stepState.step++; stepState.source = 'frames'; f.ema = 0; f.n = 0; f.holdUntil = now + FRAME_HOLD_MS * 2 ** f.backoff;
+  } else if (f.ema < f.period * FRAME_FAST && stepState.step > 1 && now >= f.holdUntil) {
+    stepState.step--; stepState.source = 'frames'; f.ema = 0; f.n = 0; f.finerAt = now; f.holdUntil = now + FRAME_HOLD_MS;
+  }
+  return stepState.step;
+}
 /** The ray step the card is at now and what last moved it: { step, source ('timer', 'sync' or 'none'), ms (the last time taken, at its step), draws, timer (the card has a clock) }. */
 export const gpuStepState = () => ({ ...stepState, timer: !!(inst && inst.timer.available) });
 /** Takes a measured time (ms) of a picture drawn at step `at`: the next picture's step follows the processor's rule. */
@@ -276,7 +300,7 @@ export function setGpuBubblesForTest(s) { standIn = s; }
 /** Whether the card's bubbles can be tried at all (no WebGL2, or three failures in a row, and they can't). */
 export const gpuBubblesOff = () => off;
 /** Forget the failures (a reload does; the tests). */
-export function resetGpuBubbles() { inst = null; failures = 0; off = false; Object.assign(stepState, { step: 1, source: 'none', ms: 0, draws: 0, lastSync: -1e9, sinceSync: 0 }); }
+export function resetGpuBubbles() { inst = null; failures = 0; off = false; Object.assign(stepState, { step: 1, source: 'none', ms: 0, draws: 0, lastSync: -1e9, sinceSync: 0 }); Object.assign(frameState, { last: -1, ema: 0, period: FRAME_PERIOD, holdUntil: 0, backoff: 0, finerAt: -1e9 }); }
 
 /**
  * The map's bubbles drawn on the card: spheres (galview.js bubbleSpheres' list, [{ pos, r, fi }]), cols (each faction's
@@ -304,7 +328,9 @@ export function renderBubblesGpu(spheres, cols, cam, size, view, t, opts = {}) {
     for (const r of inst.timer.take()) noteBubbleMs(r.step, r.ms, 'timer'); // (the timer queries that came in since: for the step in use only)
     const gl = m.gl, packed = packScene(sc), frame = frameUniforms(sc, t), tDraw = performance.now(), timed = inst.draw(packed, frame, step);
     stepState.draws++;
-    if (!inst.timer.available && timed && !forced && ++stepState.sinceSync >= SYNC_EVERY && performance.now() - stepState.lastSync >= SYNC_MS) { // (no clock: the draw waited for, now and then)
+    // (in the map's one frame, opts.layer, nothing is ever read back (stage 3, docs/galaxy-map/gpu-stage3.md): with no clock the frames' own pace moves the step, noteMapFrame)
+    if (opts.layer && !inst.timer.available && !forced) noteMapFrame(typeof performance !== 'undefined' ? performance.now() : 0, step);
+    if (!opts.layer && !inst.timer.available && timed && !forced && ++stepState.sinceSync >= SYNC_EVERY && performance.now() - stepState.lastSync >= SYNC_MS) { // (no clock: the draw waited for, now and then)
       stepState.sinceSync = 0;
       const ms = inst.syncMs(tDraw);
       stepState.lastSync = performance.now(); noteBubbleMs(step, ms, 'sync');

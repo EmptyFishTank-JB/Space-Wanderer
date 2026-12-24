@@ -10,11 +10,18 @@
 //   kind 2  BOX    a rectangle's coverage (whole pixels fill; a fraction is antialiased): A = (x, y, w, h), B = (0, 0, 2, 0)
 //   kind 3  FOOT   a footing: 24 dots half a pixel across round an ellipse, its inside filled faintly: A = (cx, cy, exX, exY),
 //                  B = (eyX, eyY, 3, fill alpha), C = (r, g, b, dot alpha)
+//   kind 4  RING   a disc filled faintly and its rim stroked (the settled regions zoomed out; stage 3, where the processor drew
+//                  canvas arcs): A = (cx, cy, radius, stroke width), B = (fill alpha, 0, 4, 0), C = (r, g, b, stroke alpha)
+//   kind 5  STAR   a star's light at its exact place (stage 3: no snapping to whole pixels, so nothing shimmers as the map
+//                  turns): A = (x, y, radius, aura sigma), B = (aura strength, 0, 5, 0), C = (r, g, b, alpha). Radius <= 0.5 is a
+//                  pixel's light half a pixel across, shared by the pixels it overlaps; larger, the processor's soft-rimmed disc; below 0 none (the
+//                  aura alone); the aura a soft Gaussian round it
 // colors 0..1 (the 0..255 the map uses, divided once here). A recorder is one pass: its instances in the order they were drawn.
 import { stemPieces } from '../../flight/galview.js';
+import { text as fineText } from '../../flight/hudfont.js';
 
 export const STRIDE = 12;
-export const KIND = { FINE: 0, HARD: 1, BOX: 2, FOOT: 3 };
+export const KIND = { FINE: 0, HARD: 1, BOX: 2, FOOT: 3, RING: 4, STAR: 5 };
 /** A footing's dots (the processor's drawFooting default). */
 export const FOOT_N = 24, FOOT_DOT = 0.5, FOOT_FILL = 0.2;
 
@@ -66,7 +73,23 @@ export class GeoRec {
     this.gpu = this; this.isGeoRec = true; // (the hook the drawing code looks for, and what it checks it by)
     this.lineWidth = 1; this.strokeStyle = 'rgb(0,0,0)'; this.fillStyle = 'rgb(0,0,0)'; this.lineCap = 'butt';
     this.path = []; this.stack = [];
+    // stage 3 (the whole map on the card): merge, boxes that continue the last one along its row in its color are one instance (the
+    // text's pixels: exact, they share no pixel); smooth, a pixel line is a fine stroke a pixel wide at its exact ends (the lanes, the
+    // route, the constellations: no stair steps crawling as the map turns)
+    this.merge = false; this.smooth = false; this.k = 1;
   }
+  /** The fill color as set, parsed once (the text sets it once for a string's pixels). */
+  get fillStyle() { return this._fill; }
+  set fillStyle(s) { this._fill = s; this._fillC = parseRgba(s); }
+  /**
+   * The UI's texels to a unit (the layer's k): from 1.25 up the text is the finer stroke font (flight/hudfont.js), its texels recorded as
+   * boxes of 1/k units, as the UI layer's gridContext draws them (gfx.js text hands it to fineText there).
+   */
+  setK(k) { this.k = k || 1; }
+  /** hudfont.js text, recording its texels (gfx.js text calls it for a recorder at k >= 1.25). */
+  fineText(ctx, str, x, y, c, a) { return fineText(this, str, x, y, c, a); }
+  /** A rectangle in texels (hudfont.js's finer font): the box of 1/k units it is. */
+  texRect(x0, y0, x1, y1) { const c = this._fillC, k = this.k; if (c) this.box(x0 / k, y0 / k, (x1 - x0) / k, (y1 - y0) / k, c, c[3]); }
   reset() { this.n = 0; this.path.length = 0; this.stack.length = 0; }
   /** The room for one more instance; its offset. */
   next() {
@@ -81,10 +104,29 @@ export class GeoRec {
   // ── the primitives ──
   /** A fine stroke w wide (butt ends) between two points, color c (0..255) at alpha a. */
   fine(x0, y0, x1, y1, w, c, a) { if (a > 0 && w > 0) this.put(KIND.FINE, x0, y0, x1, y1, w, 0, 0, c, a); }
-  /** gfx.js line: a pixel line between rounded ends, at alpha a. */
-  hard(x0, y0, x1, y1, c, a) { if (a > 0) { x0 = Math.round(x0); y0 = Math.round(y0); this.put(KIND.HARD, x0, y0, Math.round(x1) - x0, Math.round(y1) - y0, 0, 0, 0, c, a); } }
+  /** gfx.js line: a pixel line between rounded ends, at alpha a (smooth: a fine stroke a pixel wide through the same ends' middles, half a pixel past each). */
+  hard(x0, y0, x1, y1, c, a) {
+    if (!(a > 0)) return;
+    if (this.smooth) {
+      const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy), ex = L > 1e-6 ? (dx / L) * 0.5 : 0.5, ey = L > 1e-6 ? (dy / L) * 0.5 : 0;
+      return this.fine(x0 + 0.5 - ex, y0 + 0.5 - ey, x1 + 0.5 + ex, y1 + 0.5 + ey, 1, c, a);
+    }
+    x0 = Math.round(x0); y0 = Math.round(y0); this.put(KIND.HARD, x0, y0, Math.round(x1) - x0, Math.round(y1) - y0, 0, 0, 0, c, a);
+  }
   /** A rectangle (x, y, w, h) filled with color c at alpha a. */
-  box(x, y, w, h, c, a) { if (a > 0 && w > 0 && h > 0) this.put(KIND.BOX, x, y, w, h, 0, 0, 0, c, a); }
+  box(x, y, w, h, c, a) {
+    if (!(a > 0 && w > 0 && h > 0)) return;
+    if (this.merge && this.n) { // (the last instance, a box on the same row in the same color ending where this one starts: one box)
+      const f = this.f, o = (this.n - 1) * STRIDE;
+      if (f[o + 6] === KIND.BOX && f[o + 1] === Math.fround(y) && f[o + 3] === Math.fround(h) && f[o] + f[o + 2] === Math.fround(x) && f[o + 11] === Math.fround(a)
+        && f[o + 8] === Math.fround(c[0] / 255) && f[o + 9] === Math.fround(c[1] / 255) && f[o + 10] === Math.fround(c[2] / 255)) { f[o + 2] += w; return; }
+    }
+    this.put(KIND.BOX, x, y, w, h, 0, 0, 0, c, a);
+  }
+  /** A disc of radius r round (x, y) filled at fillA, its rim stroked w wide at alpha a (a canvas arc filled, then stroked). */
+  ring(x, y, r, fillA, w, c, a) { if (r > 0 && (fillA > 0 || a > 0)) this.put(KIND.RING, x, y, r, w, fillA, 0, 0, c, a); }
+  /** A star's light at (x, y), radius r (px), color c at alpha a, with a soft aura (Gaussian, sigma px) of strength auraA (additive passes). */
+  star(x, y, r, c, a, sigma = 0, auraA = 0) { if (a > 0) this.put(KIND.STAR, x, y, r, sigma, auraA, 0, 0, c, a); }
   /** A pixel's worth of light, added (the stars' pass): the pixel whose corner is (X, Y), color c times a. */
   px(X, Y, c, a) { if (a > 0) this.put(KIND.BOX, X, Y, 1, 1, 0, 0, 0, c, a); }
   /** galview.js strokeStem: the stem in its pieces, each a fine stroke fading out toward the star. */
@@ -114,7 +156,7 @@ export class GeoRec {
     if (!col) return;
     for (let i = 3; i < p.length; i += 3) if (p[i + 2] === 1) this.fine(p[i - 3], p[i - 2], p[i], p[i + 1], this.lineWidth, col, col[3]);
   }
-  fillRect(x, y, w, h) { const col = parseRgba(this.fillStyle); if (col) this.box(x, y, w, h, col, col[3]); }
+  fillRect(x, y, w, h) { const col = this._fillC; if (col) this.box(x, y, w, h, col, col[3]); }
   /** The instances as they were drawn: a Float32Array view (n x STRIDE). */
   data() { return this.f.subarray(0, this.n * STRIDE); }
   /** What was recorded, as { kind, a, b, c } lists (for the tests and the replay). */
@@ -142,6 +184,15 @@ export function replay(ctx, rec, rgba = (c, a) => `rgba(${Math.round(c[0] * 255)
       if (e.B[2] > 0) { ctx.fillStyle = rgba(c, e.B[2]); ctx.beginPath(); for (let i = 0; i < FOOT_N; i++) { const [x, y] = at(i); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); } ctx.closePath(); ctx.fill(); }
       ctx.fillStyle = col;
       for (let i = 0; i < FOOT_N; i++) { const [x, y] = at(i); ctx.fillRect(x - FOOT_DOT / 2, y - FOOT_DOT / 2, FOOT_DOT, FOOT_DOT); }
+    } else if (e.kind === KIND.RING) {
+      if (e.B[0] > 0) { ctx.fillStyle = rgba(c, e.B[0]); ctx.beginPath(); ctx.arc(e.A[0], e.A[1], e.A[2], 0, Math.PI * 2); ctx.fill(); }
+      if (c[3] > 0) { ctx.strokeStyle = col; ctx.lineWidth = e.A[3]; ctx.beginPath(); ctx.arc(e.A[0], e.A[1], e.A[2], 0, Math.PI * 2); ctx.stroke(); }
+    } else if (e.kind === KIND.STAR) { // (the processor's own way: its disc on whole pixels, the aura left out)
+      const r = Math.max(0.5, e.A[2]), x0 = Math.floor(e.A[0] - r), x1 = Math.floor(e.A[0] + r), y0 = Math.floor(e.A[1] - r), y1 = Math.floor(e.A[1] + r);
+      for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
+        const k = r <= 0.5 ? (i === Math.floor(e.A[0]) && j === Math.floor(e.A[1]) ? 1 : 0) : Math.min(1, r + 0.5 - Math.hypot(i + 0.5 - e.A[0], j + 0.5 - e.A[1]));
+        if (k > 0.02) { ctx.fillStyle = rgba(c, c[3] * k); ctx.fillRect(i, j, 1, 1); }
+      }
     }
   }
   ctx.restore();

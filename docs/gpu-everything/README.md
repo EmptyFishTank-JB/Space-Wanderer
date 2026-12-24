@@ -49,7 +49,7 @@ scenes, before this work).
 | stations, concourses, promenades | the same walk renderer | every frame | as above | the same |
 | surface and voyage scenes behind glass (`drawSpaceScene`, `drawSurfaceScene`) | 2D canvas, when there is no live `outside` | some walk views | not measured | with the walk pass |
 | speeder and races | the card's (stages 1 to 4), effects as records | | | |
-| maps, menus, HUD, panels | 2D canvas UI layer (not the picture); the galaxy map's own card path reads back into its canvas | when open | | keep on 2D for now (TODO, "Everything on the GPU") |
+| maps, menus, HUD, panels | 2D canvas UI layer (not the picture). The galaxy map is one card frame since 2026-12-24 (`docs/galaxy-map/gpu-stage3.md`: no readback, no processor picture, one `drawImage` into the layer); the system map, menus, HUD and panels are drawn on the layer | when open | | the rest on 2D for now (TODO, "Everything on the GPU") |
 
 ### The helm bridge (not done)
 
