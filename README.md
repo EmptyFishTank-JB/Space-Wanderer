@@ -1657,6 +1657,16 @@ zones and signal sources that were there are unchanged (`tests/kelvaris-nyxar.te
 For now they have stand-in looks (the plain icy face, Titan's, Saturn's); their ground, sky, weather, liquids and
 animals are later stages. Map shots: `docs/worlds/w1/` (`node tools/worlds-w1-shots.mjs`).
 
+**The Frosthorn and herds by species** (stage W5; `src/flight/herds.js`, on the graphics card only). Kelvaris has its
+first animal: a shaggy, ringed-horned grazer 2.5 m at the shoulder, in herds of 4 to 10 that walk, graze with their
+heads down, and run from the Beetle (45 m), a ship (90 m) or someone on foot (18 m), then walk back. They keep off
+liquid and thin ice (by 25 m) and slopes over 28 degrees, fade in at 900 m, and come from the world's seed and the
+clock, so nothing is saved. The model is `tools/blender/frosthorn.py` (12,700 / 1,390 / 396 triangles, a 1024
+texture), exported to `assets/fauna/frosthorn/` and packed by `node tools/model-import.mjs frosthorn`; its walk, run
+and graze are `src/fauna/frosthorn-rig.js` (16 rigid parts posed on the card). Another species is one record in
+`SPECIES_HERD`. Kelvaris no longer has the generic green trees. Shots: `docs/worlds/kelvaris-nyxar/fauna/`
+(`node tools/frosthorn-shots.mjs`, `--realgpu` for the card).
+
 **A giant's clouds flow** (`src/flight/giantflow.js`), every giant's, Mavis 1102's, the Sun's four and the
 generated ones. Each has one field of winds: its jets, its storm and a few smaller ovals turning as vortices, and
 along the band edges where the jets shear hardest, rows of Kelvin-Helmholtz curls that roll up, slide along and

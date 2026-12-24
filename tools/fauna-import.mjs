@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { decodePng } from './png.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCALE = 10000;
@@ -107,7 +108,138 @@ export function importFauna(id, dir) {
 /** The triangles a level draws (corners - 2 a face). */
 export const trianglesOf = (g) => g.exterior.reduce((n, r) => n + r.vertices.length - 2, 0);
 
+
+// ───────── a herd animal: rigid parts, textured (assetType "fauna", fauna.rig "parts": tools/blender/frosthorn.py) ─────────
+const RIGID_FILES = ['geometry.json', 'geometry-lod1.json', 'geometry-lod2.json', 'materials.json'];
+/** The positions' units a meter (int16: ±8 m). */
+export const RIGID_SCALE = 4000;
+
+/** An RGB picture to at most `n` colors by median cut (on a 5-bit-a-channel histogram, so it is fast and deterministic): { palette (n x 3 bytes), index (a byte a pixel) }. */
+export function quantize(rgb, n = 256) {
+  const N = rgb.length / 4, hist = new Map();
+  for (let i = 0; i < N; i++) {
+    const k = ((rgb[i * 4] >> 3) << 10) | ((rgb[i * 4 + 1] >> 3) << 5) | (rgb[i * 4 + 2] >> 3);
+    let e = hist.get(k);
+    if (!e) hist.set(k, (e = [0, 0, 0, 0, k]));
+    e[0] += rgb[i * 4]; e[1] += rgb[i * 4 + 1]; e[2] += rgb[i * 4 + 2]; e[3]++;
+  }
+  const colors = [...hist.values()].sort((a, b) => a[4] - b[4]).map((e) => ({ c: [e[0] / e[3], e[1] / e[3], e[2] / e[3]], w: e[3], k: e[4] }));
+  const boxes = [colors];
+  const spread = (box) => {
+    let best = 0, axis = 0;
+    for (let a = 0; a < 3; a++) { let lo = 255, hi = 0; for (const q of box) { lo = Math.min(lo, q.c[a]); hi = Math.max(hi, q.c[a]); } if (hi - lo > best) { best = hi - lo; axis = a; } }
+    return [best, axis];
+  };
+  const info = [spread(colors)];
+  while (boxes.length < n) {
+    let at = -1, score = 0;
+    boxes.forEach((b, i) => { if (b.length > 1) { const s = info[i][0] * Math.sqrt(b.reduce((t, q) => t + q.w, 0)); if (s > score) { score = s; at = i; } } });
+    if (at < 0) break;
+    const box = boxes[at], axis = info[at][1];
+    box.sort((a, b) => a.c[axis] - b.c[axis] || a.k - b.k);
+    const half = box.reduce((t, q) => t + q.w, 0) / 2;
+    let cut = 1, sum = box[0].w;
+    while (cut < box.length - 1 && sum < half) sum += box[cut++].w;
+    boxes[at] = box.slice(0, cut); boxes.push(box.slice(cut));
+    info[at] = spread(boxes[at]); info.push(spread(boxes[boxes.length - 1]));
+  }
+  const palette = new Uint8Array(boxes.length * 3), of = new Map();
+  boxes.forEach((b, i) => {
+    const w = b.reduce((t, q) => t + q.w, 0);
+    for (let a = 0; a < 3; a++) palette[i * 3 + a] = Math.round(b.reduce((t, q) => t + q.c[a] * q.w, 0) / w);
+    for (const q of b) of.set(q.k, i);
+  });
+  const index = new Uint8Array(N);
+  for (let i = 0; i < N; i++) index[i] = of.get(((rgb[i * 4] >> 3) << 10) | ((rgb[i * 4 + 1] >> 3) << 5) | (rgb[i * 4 + 2] >> 3));
+  return { palette, index };
+}
+
+const b64 = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64');
+
+/** One level of a herd animal, triangles unwelded: pos int16 (1/RIGID_SCALE m), uv uint16 (of 65535), nrm int8, mat and part and flags (1: two-sided) a byte a triangle. */
+export function packRigid(geo, matNames, partNames, label) {
+  const byId = new Map(geo.exterior.map((r) => [r.id, r]));
+  if (byId.size !== geo.exterior.length) throw new Error(`${label}: duplicate face ids`);
+  const list = [], used = new Set();
+  for (const part of geo.parts) {
+    const p = partNames.indexOf(part.name);
+    if (p < 0) throw new Error(`${label}: part ${part.name} is not a bone`);
+    for (const id of part.faces) {
+      const r = byId.get(id);
+      if (!r) throw new Error(`${label}: part ${part.name} names a face ${id} that is not there`);
+      if (used.has(id)) throw new Error(`${label}: face ${id} is in two parts`);
+      used.add(id);
+      const m = matNames.indexOf(r.material);
+      if (m < 0) throw new Error(`${label}: face ${id} has material ${r.material}, not in materials.json`);
+      if (r.vertices.length !== 3 || r.uv.length !== 3 || r.normals.length !== 3) throw new Error(`${label}: face ${id} must be a triangle with a uv and a normal a corner`);
+      list.push({ r, p, m });
+    }
+  }
+  if (used.size !== geo.exterior.length) throw new Error(`${label}: ${geo.exterior.length - used.size} faces are in no part`);
+  const n = list.length, pos = new Int16Array(n * 9), uv = new Uint16Array(n * 6), nrm = new Int8Array(n * 9), mat = new Uint8Array(n), part = new Uint8Array(n), flags = new Uint8Array(n);
+  list.forEach(({ r, p, m }, i) => {
+    r.vertices.forEach((v, k) => v.forEach((c, a) => {
+      const q = Math.round(c * RIGID_SCALE);
+      if (!(Math.abs(q) <= 32767)) throw new Error(`${label}: a coordinate (${c}) is out of range`);
+      pos[i * 9 + k * 3 + a] = q;
+    }));
+    r.uv.forEach((t, k) => t.forEach((c, a) => { uv[i * 6 + k * 2 + a] = Math.round(Math.min(1, Math.max(0, c)) * 65535); }));
+    r.normals.forEach((v, k) => v.forEach((c, a) => { nrm[i * 9 + k * 3 + a] = Math.round(c * 127); }));
+    mat[i] = m; part[i] = p; flags[i] = r.twoSided ? 1 : 0;
+  });
+  return { lod: geo.fauna.lod, tris: n, pos: b64(pos), uv: b64(uv), nrm: b64(nrm), mat: b64(mat), part: b64(part), flags: b64(flags) };
+}
+
+/** The module's text for a herd animal's folder (assets/fauna/<id>/). */
+export function importRigid(id, dir) {
+  const bytes = Object.fromEntries(RIGID_FILES.map((f) => [f, fs.readFileSync(path.join(dir, f))]));
+  const read = (f) => JSON.parse(bytes[f].toString('utf8'));
+  const levels = RIGID_FILES.slice(0, 3).map(read), mats = read('materials.json'), F = levels[0].fauna;
+  if (!F || F.id !== id || F.rig !== 'parts') throw new Error(`${id}: the fauna header says it is ${F && F.id} (${F && F.rig})`);
+  levels.forEach((g, k) => {
+    if (g.assetType !== 'fauna' || g.fauna.lod !== k) throw new Error(`${id}: ${RIGID_FILES[k]} must be fauna.lod ${k}`);
+    if (!same(g.fauna.bones, F.bones)) throw new Error(`${id}: ${RIGID_FILES[k]} has other bones than geometry.json`);
+  });
+  const names = new Set();
+  for (const b of F.bones) {
+    if (b.parent != null && !names.has(b.parent)) throw new Error(`${id}: bone ${b.name}'s parent ${b.parent} is not listed before it`);
+    names.add(b.name);
+  }
+  const matNames = Object.keys(mats.materials), materials = {}, texFiles = new Set();
+  for (const [k, m] of Object.entries(mats.materials)) {
+    if (!hexOk(m.color)) throw new Error(`${id}/materials.json: ${k}.color must be a color like "#aabbcc"`);
+    materials[k] = { label: m.label, color: m.color, ...(m.emissive ? { emissive: true } : {}), ...(m.texture ? { texture: true } : {}) };
+    if (m.texture) texFiles.add(m.texture);
+  }
+  if (texFiles.size !== 1) throw new Error(`${id}: one texture, not ${texFiles.size}`);
+  const texFile = [...texFiles][0], texBytes = fs.readFileSync(path.join(dir, 'textures', texFile)), png = decodePng(texBytes), q = quantize(png.data);
+  const sha = (b) => crypto.createHash('sha1').update(b).digest('hex');
+  const model = {
+    id: F.id, name: F.name, kind: F.kind, rig: F.rig, axes: F.axes, units: F.units, bounds: F.bounds, dimensions: F.dimensions, bones: F.bones,
+    materials, matNames, scale: RIGID_SCALE,
+    texture: { w: png.w, h: png.h, palette: b64(q.palette), index: b64(q.index) },
+    lods: levels.map((g, k) => packRigid(g, matNames, F.bones.map((b) => b.name), `${id}/${RIGID_FILES[k]}`)),
+    source: { ...Object.fromEntries(RIGID_FILES.map((f) => [f, sha(bytes[f])])), [`textures/${texFile}`]: sha(texBytes) },
+  };
+  const src = [
+    `// The ${F.name}, as the Blender export ${path.relative(root, dir).split(path.sep).join('/')}/ has it (tools/blender/${id}.py): its three levels, its bones and its texture.`,
+    `// Generated by tools/fauna-import.mjs (tools/model-import.mjs calls it for assetType "fauna"): change the script or the export and run that again, not this.`,
+    `// Unpacked by src/fauna/herd-model.js. Pure data.`,
+    `export const MODEL = ${JSON.stringify(model)};`,
+    '',
+  ].join('\n');
+  return { src, model, geo: levels[0], levels };
+}
+
 export function importFaunaTo(id, dir) {
+  if (JSON.parse(fs.readFileSync(path.join(dir, 'geometry.json'), 'utf8')).fauna?.rig === 'parts') {
+    const { src, model, levels } = importRigid(id, dir);
+    const out = path.join(root, 'src', 'fauna', 'data', `${id}.js`);
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    fs.writeFileSync(out, src);
+    console.log(path.relative(root, out), `${(fs.statSync(out).size / 1024).toFixed(0)} KB:`, levels.map(trianglesOf).join(' / '), `triangles, ${model.bones.length} bones, ${model.texture.w}x${model.texture.h} texture`);
+    return model;
+  }
   const { src, model, geo, lod1 } = importFauna(id, dir);
   const out = path.join(root, 'src', 'fauna', 'data', `${id}.js`);
   fs.mkdirSync(path.dirname(out), { recursive: true });
