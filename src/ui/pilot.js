@@ -23,27 +23,26 @@ import { systemScene, advance, v3, PADS, GUEST, atLatLon, toBody, fromBody, soli
 import { spireOf, spireWorld, aerostatsOf, aerostatById, aerostatNear, kindOf } from '../flight/aerostat.js';
 import { devSite } from '../flight/racetrack.js';
 import { SPEC, makeCraft, flyStep, requestDocking, padFor, padStep, padHeld, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip, JET_S, glideToFor, siteGlideFor } from '../flight/craft.js';
-import { floats } from '../flight/float.js';
 import { drawDockMenu, TILES as DOCK_TILES } from '../flight/dockmenu.js';
-import { neighbors, systemName, starById } from '../space/galaxy.js';
+import { neighbors, systemName } from '../space/galaxy.js';
 import { mavisEntry, MAVIS } from '../space/authored.js';
 import { systemProfile } from '../space/atlas.js';
-import { stepSel, cursorPick, ZOOM_LO, ZOOM_HI } from '../flight/sysmap.js';
+import { cursorPick, ZOOM_LO, ZOOM_HI } from '../flight/sysmap.js';
 import { installCursors } from './cursor.js';
 import { mouse as ptrMouse } from './ptrcursor.js';
-import { isValueRow, backfillVisited } from '../flight/mapmode.js';
+import { backfillVisited } from '../flight/mapmode.js';
 import { stationIn, baseIn, mw1Start } from '../space/ports.js';
-import { MAP_FAR_MW, focusFor } from '../flight/galview.js';
+import { MAP_FAR_MW } from '../flight/galview.js';
 import { makeCanvas, setLens } from '../render/celestial.js';
 import { fovRad, fovText, stepFov, fovIsDefault } from '../render/fov.js';
 import { FlightAudio } from '../audio/flightsound.js';
 import { dockingStep } from '../flight/autopilot.js';
-import { pad, BTN, REPEAT_DELAY, REPEAT_EVERY } from './gamepad.js';
+import { pad, REPEAT_DELAY, REPEAT_EVERY } from './gamepad.js';
 import { flyTouch } from './flytouch.js';
 import { haptics, LEVELS as RUMBLE_LEVELS } from './haptics.js';
 import { createShipHaptics } from './shiphaptics.js';
 import { stepRumble, toggleTriggerRumble, stepResponse, toggleTrust, layoutText } from './controls.js';
-import { BUTTON_STYLES, BUTTON_STYLE_NAMES, BUTTON_NAMES, buttonStyle, ACTIONS as CONTROL_ACTIONS, tap as ctap, tapNav as cnav, held as cheld, axis as caxis, controls, newControlsUi, drawControls, rows as ctlRows, buttonSample, controlsInput, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, wheelY, WHEEL_S } from './controls.js';
+import { BUTTON_STYLES, BUTTON_STYLE_NAMES, BUTTON_NAMES, buttonStyle, ACTIONS as CONTROL_ACTIONS, tap as ctap, held as cheld, axis as caxis, controls, newControlsUi, drawControls, rows as ctlRows, buttonSample, controlsInput, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, wheelY } from './controls.js';
 import * as UI from '../render/ui.js';
 import { uiSize, uiSizeShown, uiStep, uiStepsNow, stepUiSize, UI_FINE, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown, hudStyle, setHudStyle, stepHudStyle, HUD_STYLES, HUD_STYLE_NAMES, visorCompass, visorRadar, stepVisorCompass, stepVisorRadar, VISOR_OPTION_NAMES } from '../render/ui.js';
 import { concourseLayout } from '../walk/concourse.js';
@@ -56,14 +55,13 @@ import { MenuBackdrop, drawMenu } from '../flight/menuscene.js';
 import { poisIn, POI_LABELS } from '../flight/poi.js';
 import { relicLabel, relicKindLabel, relicKnown, pingLevel, pingSpread } from '../flight/charon.js';
 import { FG_LETTERS, describeSlots } from '../flight/firegroups.js';
-import { beltClusters, nearestCluster } from '../flight/belts.js';
+import { beltClusters } from '../flight/belts.js';
 import { SPECIES } from '../flight/fauna.js';
 import { roverOps } from './pilot-rover.js';
 import { createFeedback } from '../flight/landing-feedback.js'; // (landing and transition feedback: the mode chip, banners, the steer-to-mark cue, the ground check, the idle hint; docs/hud/landing-feedback/README.md)
 import { deployWhy, parkedStep, syncParkedMark, jumpWarning, loseRover } from '../flight/rover-parked.js'; // (the Beetle left parked, lost on a jump, bought again: docs/DECISIONS.md)
 import { raceOps } from './pilot-race.js';
 import { licenseWhy } from '../flight/racecareer.js';
-import { craftId, craftLabel, cycleCraft, DEFAULT_CRAFT } from '../vehicles/model.js';
 import { respawn as respawnRacer, DIFFICULTIES, DIFFICULTY, difficultyOf } from '../flight/race.js';
 import { SPEED_NAMES } from '../flight/speedfx.js';
 import { promenadeLayout } from '../walk/promenade.js';
@@ -93,13 +91,11 @@ import { ORES } from '../flight/mining.js';
 import { zonesIn, warIn } from '../flight/conflict.js';
 import { armament } from '../flight/hardpoints.js';
 import { ensureLoadout, gunsOf, minersOf, gunNumbers, magsOf } from '../flight/loadout.js';
-import { newNav, outfitNav } from '../flight/outfitmenu.js';
 import { subById, subView } from '../flight/subsys.js';
-import { SHIP_TYPES, typeOf, jumpFuelFor, fleetOf, activeShip, storedAt, buyShip, switchShip, sellShip, shipName, transferShip } from '../flight/shiptypes.js';
-import { economiesOf, tradeSummary, buyOne, sellOne } from '../flight/market.js';
-import { chart, chartOf, worldValue, sellData, WORLD } from '../flight/explore.js';
+import { SHIP_TYPES, typeOf, jumpFuelFor, fleetOf, activeShip, storedAt } from '../flight/shiptypes.js';
+import { economiesOf, tradeSummary } from '../flight/market.js';
+import { chart, chartOf, worldValue, WORLD } from '../flight/explore.js';
 import { getSystem, sysDir } from '../space/system.js';
-import { buyOnPlan, payPlan, PLAN, DAY as PLAN_DAY } from '../flight/finance.js';
 import { probesFor, probeRange, probeSpeed, coverage, hitSphere, faceOf as probeFace, MAPPED } from '../flight/probes.js';
 import { BEETLE_KITS, BEETLE_NAME, nextKit, nextRoof, beetleSpec, gatherStep, unload, takeLeft, putLeft, roverBlockedAt } from '../flight/beetle.js';
 import { GFX, gfx, setGfx, stepGfx, gfxName, presetOf, stepPreset, NOT_HERE, live as gfxLive } from '../render/graphics.js';
@@ -111,11 +107,11 @@ import { GraphicsRenderer } from '../flight/render-post.js';
 import { prepTick, enableWorldPrep } from '../flight/world-prep.js';
 import { syncTerrain } from '../flight/terrain-sync.js'; // (terrain versions and the marks' clearings: docs/terrain/contract.md)
 import { say } from '../aliens/speech.js';
-import { hire, dismiss, aboard, crewEffects, MAX_CREW } from '../flight/crew.js';
+import { aboard, crewEffects } from '../flight/crew.js';
 import { UTIL, CHAFF_S, CELL_S, SINK_S, ECM_RANGE, ECM_LOST_S, utilitiesOf, fullLoad, rearm, useRound } from '../flight/kit.js';
 import { loadProfile, saveProfile, readOnlyStore, spend, adjustStanding, damageFor, MAX_MISSIONS, PRICES, rankOf, crime, outfitK, fit, CARGO_MAX } from '../flight/career.js';
 import { ports, nextStep, check, goalPoint, hasVenue } from '../flight/missions.js';
-import { drawNav, drawPause, drawOptions, OPTION_ROWS, drawGraphics, VIDEO_ROWS, videoRows, TABS, outfitRows, LEFT_TABS, RIGHT_TABS, ROUTE_ROWS, ROLE_TABS } from '../flight/panels.js';
+import { drawNav, drawPause, drawOptions, OPTION_ROWS, drawGraphics, VIDEO_ROWS, videoRows, outfitRows, ROLE_TABS } from '../flight/panels.js';
 import { skyFor } from '../render/sky.js';
 import { hash, strHash, rect, W as FW, H as FH } from '../render/gfx.js';
 import { missionSeconds } from '../sim/clock.js';
@@ -125,8 +121,8 @@ import { portHere } from '../space/ports.js';
 import { roomPoint } from '../walk/world.js';
 import { packSession, unpackSession, loadFlight, saveFlight } from '../flight/savegame.js';
 import { planArrival, jumpSave, fuelForSave, jumpView, arrivalTick } from '../flight/continuum.js'; // (Continuum's jump: one live system, the destination made ready during the trip, an atomic switch, no saves mid-jump)
-import { toggleBookmark, isBookmarked, removeBookmark, bookmarkList } from '../flight/bookmarks.js';
-import { IDLE, TARGET_KM, RECALL_M, CMDS, CMD_OF, FIXED_KEYS, placeOf, keyNames, PANEL_KEYS, MAP_KEYS, FSS_KEYS, DOCK_KEYS, FAUNA_KM } from './pilot/consts.js'; // (the command tables, the screens' own keys, the shared ranges)
+import { toggleBookmark, isBookmarked } from '../flight/bookmarks.js';
+import { IDLE, TARGET_KM, RECALL_M, CMD_OF, FIXED_KEYS, placeOf, keyNames, PANEL_KEYS, MAP_KEYS, FSS_KEYS, DOCK_KEYS, FAUNA_KM } from './pilot/consts.js'; // (the command tables, the screens' own keys, the shared ranges)
 import { travelOps } from './pilot/travel.js';
 import { freeCamOps } from './pilot/freecam.js';
 import { waypointOps } from './pilot/waypoints.js';
@@ -139,6 +135,7 @@ import { viewOps } from './pilot/view.js';
 import { hudOps } from './pilot/hud.js';
 import { systemMapOps } from './pilot/system-map.js';
 import { panelsOps } from './pilot/panels.js';
+import { panelKeyOps } from './pilot/panel-keys.js';
 
 export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: store = platform.storage, game = false }) {
   // a sandbox flight (not the game) reads your career to start from, and writes none of it: every save path goes here.
@@ -254,6 +251,22 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     get optionBoxes() { return optionBoxes; }, get pauseBoxes() { return pauseBoxes; }, get pauseSel() { return pauseSel; }, set pauseSel(v) { pauseSel = v; },
     get popOf() { return popOf; }, get routePanel() { return routePanel; }, get selSub() { return selSub; }, get services() { return services; },
     get stemRadius() { return stemRadius; }, get wpItems() { return wpItems; },
+    // panel-keys.js
+    get CONTACT_ACTS() { return CONTACT_ACTS; }, get audioDo() { return audioDo; }, get benchKey() { return benchKey; }, get buyRoverHere() { return buyRoverHere; },
+    get camPad() { return camPad; }, get centerOn() { return centerOn; }, get clearRoute() { return clearRoute; }, get complete() { return complete; },
+    get crewChanged() { return crewChanged; }, get crewCut() { return crewCut; }, get disembarkHere() { return disembarkHere; }, get dockAt() { return dockAt; },
+    get dockKey() { return dockKey; }, get dropMissionCargo() { return dropMissionCargo; }, get fireGroupKey() { return fireGroupKey; }, get fpAct() { return fpAct; },
+    get fpOpen() { return fpOpen; }, get fpRows() { return fpRows; }, get fpTab() { return fpTab; }, get fssKey() { return fssKey; },
+    get galPanelStep() { return galPanelStep; }, get goBookmark() { return goBookmark; }, get graphicsKey() { return graphicsKey; }, get hubKey() { return hubKey; },
+    get itemMark() { return itemMark; }, get jettison() { return jettison; }, get joinSide() { return joinSide; }, get launchHere() { return launchHere; },
+    get mapGo() { return mapGo; }, get mapPick() { return mapPick; }, get mapPlain() { return mapPlain; }, get mapZoom() { return mapZoom; }, get mark() { return mark; },
+    get menuNav() { return menuNav; }, get onKey() { return onKey; }, get openSearch() { return openSearch; }, get optionsKey() { return optionsKey; },
+    get outfitAct() { return outfitAct; }, get outfitCtx() { return outfitCtx; }, get outfitView() { return outfitView; }, get pauseKey() { return pauseKey; },
+    get portHere() { return portHere; }, get refuelHere() { return refuelHere; }, get repairHere() { return repairHere; }, get routeRow() { return routeRow; },
+    get searchPad() { return searchPad; }, get setGalMapView() { return setGalMapView; }, get setJump() { return setJump; }, get shareNote() { return shareNote; },
+    get startHold() { return startHold; }, get startMapHold() { return startMapHold; }, get startWpHold() { return startWpHold; },
+    get stepFireGroup() { return stepFireGroup; }, get turretMode() { return turretMode; }, get wpPad() { return wpPad; }, get zoomBack() { return zoomBack; },
+    get zoomInto() { return zoomInto; },
   };
 
   // ───────── the ship you fly: its type (the survey ship, or one from a shipyard) and what that makes of it ─────────
@@ -1678,491 +1691,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   const { describe, mapData, MAP_VIEWS, mapView, lockedView, panOrrery, panFocus, focusAxes, mapZoom, focusOn, zoomInto, zoomBack, chartStep, focusStep, mapPlain } = systemMapOps(pl);
   // the panels drawn: onPanel, drawPanel(In), the pointer's hover and click, the cockpit's left and right panels, comms, role and fire groups (src/ui/pilot/panels.js)
   const { onPanel, drawPanel, pointerFree, hoverOf, boxIndex, hoverAt, clickAt, COORD_NEAR_R, CONTACT_ACTS, dockAt, stepFireGroup, fireGroupKey, jettison } = panelsOps(pl);
-
-  function panelKey(k) {
-    if (panel.kind === 'racing') return hub.key(k); // (the racing hub: src/ui/pilot-racinghub.js)
-    if (panel.kind === 'galaxy' && (k === 'Tab' || k === 'shiftTab')) return fpTab(k === 'Tab' ? 1 : -1);
-    if (panel.kind === 'galaxy' && (k === 'o' || k === 'i')) return fpOpen(k === 'o' ? 'mode' : 'display');
-    if (panel.kind === 'galaxy' && k === 'v') return setGalMapView(); // (the view, whatever side panel is open)
-    if (panel.kind === 'galaxy' && (k === 'panelNext' || k === 'panelPrev')) return galPanelStep(k === 'panelNext' ? 1 : -1);
-    if (panel.kind === 'galaxy' && k === 'n') { panel.rs = !panel.rs; panel.fp = false; panel.bm = false; return; }
-    if (panel.kind === 'galaxy' && panel.rs) {
-      // the route settings, over the map's panel: up and down pick a row, Enter sets it (left and right only slide the fastest's longest jump)
-      if (k === 'ArrowUp') panel.rsSel = Math.max(0, (panel.rsSel || 0) - 1);
-      else if (k === 'ArrowDown') panel.rsSel = Math.min(ROUTE_ROWS.length - 1, (panel.rsSel || 0) + 1);
-      else if ((k === 'ArrowLeft' || k === 'ArrowRight') && ROUTE_ROWS[panel.rsSel || 0] === 'maxJump') routeRow(panel.rsSel, k === 'ArrowRight' ? 1 : -1);
-      else if (k === 'Enter') routeRow(panel.rsSel || 0);
-      else if (k === 'Escape') panel.rs = false;
-      else if (k === 'm') { panel.rs = false; panel.bm = true; panel.bmSel = 0; }
-      return;
-    }
-    if (panel.kind === 'galaxy' && panel.bm) {
-      // the bookmark list, over the map's panel
-      const list = bookmarkList(profile, session.scene.sys.pos);
-      panel.bmSel = Math.max(0, Math.min(list.length - 1, panel.bmSel || 0));
-      if (k === 'ArrowUp') panel.bmSel = Math.max(0, panel.bmSel - 1);
-      else if (k === 'ArrowDown') panel.bmSel = Math.min(Math.max(0, list.length - 1), panel.bmSel + 1);
-      else if (k === 'Enter' && list[panel.bmSel]) goBookmark(list[panel.bmSel]);
-      else if ((k === 'Delete' || k === 'x' || k === 'b') && list[panel.bmSel]) { removeBookmark(profile, list[panel.bmSel]); say(`Bookmark off: ${list[panel.bmSel].name}`, 1.5); save(); }
-      else if (k === 'm' || k === 'Escape') panel.bm = false;
-      return;
-    }
-    if (panel.kind === 'galaxy' && panel.fp) {
-      // the filter panels (map mode, display, filters), over the map's: up and down pick a row, Enter switches it, left and right step a picker or slide a slider
-      const rows = fpRows(), row = rows[Math.min(rows.length - 1, panel.fpSel || 0)];
-      if (k === 'ArrowUp') panel.fpSel = Math.max(0, (panel.fpSel || 0) - 1);
-      else if (k === 'ArrowDown') panel.fpSel = Math.min(rows.length - 1, (panel.fpSel || 0) + 1);
-      else if (k === 'Enter') fpAct(row, 0);
-      else if ((k === 'ArrowLeft' || k === 'ArrowRight') && isValueRow(row)) fpAct(row, k === 'ArrowRight' ? 1 : -1); // (left and right only step a picker or a slider: on a switch they do nothing, A switches it)
-      else if (k === 'Escape') panel.fp = false;
-      else if (k === 'm') { panel.fp = false; panel.bm = true; panel.bmSel = 0; }
-      return;
-    }
-    if (panel.kind === 'galaxy' && k === 'm') { panel.bm = true; panel.bmSel = 0; panel.fp = false; panel.rs = false; return; }
-    if (panel.kind === 'galaxy' && k === 'b') {
-      const id = panel.selId;
-      if (!id) return say('Pick a star to bookmark', 1.2);
-      const s = (panel.gal && panel.gal.stars.find((x) => x.id === id)) || null;
-      return mark({ sys: id, sysName: systemName(session.seed, id), pos: s ? s.pos : sysPos(id), id: null, name: systemName(session.seed, id), kind: 'system' });
-    }
-    if (panel.kind === 'nav' && (k === 'tabNext' || k === 'tabPrev')) { panel.tab = ((panel.tab || 0) + (k === 'tabNext' ? 1 : LEFT_TABS.length - 1)) % LEFT_TABS.length; panel.sel = 0; return; }
-    if (panel.kind === 'nav' && panel.act) {
-      // a port's menu, from the contacts: request docking, or target it
-      if (k === 'ArrowUp') panel.act.sel = Math.max(0, panel.act.sel - 1);
-      else if (k === 'ArrowDown') panel.act.sel = Math.min(CONTACT_ACTS.length - 1, panel.act.sel + 1);
-      else if (k === 'Enter') { const a = panel.act; panel.act = null; if (a.sel === 0) dockAt(a.id); else setTarget(a.id); }
-      else if (k === 'Escape' || k === 'tabNext' || k === 'tabPrev') { panel.act = null; if (k !== 'Escape') return panelKey(k); }
-      return;
-    }
-    if (panel.kind === 'nav' && (panel.tab || 0) > 0) {
-      const list = panel.entries || [], it = list[panel.sel];
-      if (k === 'Enter' && it && it.port && LEFT_TABS[panel.tab || 0] === 'CONTACTS') { panel.act = { id: it.id, sel: 0 }; return; }
-      if (k === 'ArrowUp') panel.sel = Math.max(0, (panel.sel || 0) - 1);
-      else if (k === 'ArrowDown') panel.sel = Math.min(Math.max(0, list.length - 1), (panel.sel || 0) + 1);
-      else if (k === 'Enter' && it && it.id) { if (it.here === false) say('That mission is in another system', 2); else setTarget(it.id); }
-      else if (k === 'Escape' || k === '1') panel = null;
-      return;
-    }
-    if (panel.kind === 'comms') {
-      const n = panel.n || 0;
-      if (panel.sel == null) panel.sel = n - 1;
-      if (k === 'ArrowUp') panel.sel = Math.max(0, panel.sel - 1);
-      else if (k === 'ArrowDown') panel.sel = Math.min(Math.max(0, n - 1), panel.sel + 1);
-      else if (k === 'Escape') panel = null;
-      return;
-    }
-    if (panel.kind === 'role') {
-      const t = panel.tab || 0, list = panel.rows || [], it = list[panel.sel];
-      if (k === 'tabNext' || k === 'tabPrev') { panel.tab = (t + (k === 'tabNext' ? 1 : ROLE_TABS.length - 1)) % ROLE_TABS.length; panel.sel = 0; return; }
-      // from the rover the helm's switches are to look at
-      if (flying === 'rover' && it && ROLE_TABS[t] === 'HELM' && (k === 'Enter' || k === 'ArrowLeft' || k === 'ArrowRight')) return say('From the ship\'s helm: the rover only shows them', 1.6);
-      // the helm's switches are A's (Enter's): left and right do nothing on them
-      if ((k === 'ArrowLeft' || k === 'ArrowRight') && ROLE_TABS[t] === 'HELM') return;
-      if (k === 'ArrowUp') panel.sel = Math.max(0, (panel.sel || 0) - 1);
-      else if (k === 'ArrowDown') panel.sel = Math.min(Math.max(0, list.length - 1), (panel.sel || 0) + 1);
-      else if (k === 'Escape') panel = null;
-      else if ((k === 'Enter' || k === 'ArrowLeft' || k === 'ArrowRight') && it && ROLE_TABS[t] === 'VEHICLES') {
-        // the Beetle from the helm: out or back; its kits swapped
-        const dir = k === 'ArrowLeft' ? -1 : 1;
-        if (it.id === 'roverOut' && k === 'Enter') command('roverOut');
-        else if (it.id === 'roverKit') swapBeetle('kit', dir);
-        else if (it.id === 'roverRoof') swapBeetle('roof', dir);
-      }
-      else if (k === 'Enter' && it && ROLE_TABS[t] === 'HELM') {
-        if (it.off && it.id === 'roverOut') return say(roverBlocked() || `Land on a world to deploy the ${BEETLE_NAME}`, 2.5);
-        if (it.off) return say(it.id === 'launch' ? 'Already flying: launch is for leaving a pad or the ground' : it.id === 'dock' && session.ship.mode === 'docked' ? 'Docked already' : 'Too far to request docking: come within 8 km of the station, or near the settlement', 2);
-        const id = it.id;
-        if (id === 'launch' || id === 'leave') panel = null;
-        command(id);
-      }
-      return;
-    }
-    if (panel.kind === 'ship' && panel.fg) return fireGroupKey(k);
-    if (panel.kind === 'ship') {
-      const t = panel.tab || 0, list = panel.rows || [], it = list[panel.sel];
-      if (k === 'tabNext' || k === 'tabPrev') { panel.tab = (t + (k === 'tabNext' ? 1 : RIGHT_TABS.length - 1)) % RIGHT_TABS.length; panel.sel = 0; panel.confirm = null; return; }
-      // from the rover the ship's modules, hold and functions are to look at: they're worked from its helm
-      if (flying === 'rover' && it && t > 0 && (k === 'Enter' || k === 'ArrowLeft' || k === 'ArrowRight')) return say('From the ship\'s helm: the rover only shows them', 1.6);
-      // left and right change the pick's value where it has several (the scanner's range down and up, the fire groups); a switch is A's; up and down move
-      if ((k === 'ArrowLeft' || k === 'ArrowRight') && it && RIGHT_TABS[t] === 'FUNCTIONS') {
-        if (it.id === 'radarUp') return command(k === 'ArrowLeft' ? 'radarDown' : 'radarUp');
-        if (it.id === 'turretMode') return turretMode(k === 'ArrowLeft' ? -1 : 1);
-        if (it.id === 'fgMenu') return stepFireGroup(k === 'ArrowLeft' ? -1 : 1);
-        if (it.id === 'czSide') return joinSide(session.czSide === 'a' ? (k === 'ArrowRight' ? 'b' : null) : session.czSide === 'b' ? (k === 'ArrowRight' ? null : 'a') : (k === 'ArrowRight' ? 'a' : 'b'));
-        return; // (the switches and the plain commands are A's)
-      }
-      if ((k === 'ArrowLeft' || k === 'ArrowRight') && it && RIGHT_TABS[t] === 'MODULES') return; // (a module's switch is A's)
-      if (k === 'ArrowUp') { panel.sel = Math.max(0, (panel.sel || 0) - 1); panel.confirm = null; }
-      else if (k === 'ArrowDown') { panel.sel = Math.min(Math.max(0, list.length - 1), (panel.sel || 0) + 1); panel.confirm = null; }
-      else if (k === 'Escape' || k === '4') panel = null;
-      else if (k === 'Enter' && it) {
-        const sh = session.ship;
-        if (RIGHT_TABS[t] === 'MODULES') {
-          if (!it.canSwitch) return say(`${it.name}: it can't be switched off`, 1.6);
-          if (it.id === 'dockpc') return command('dockpc');
-          sh.off = { ...(sh.off || {}) }; sh.off[it.id] = !sh.off[it.id];
-          sound.play('beep', { k: 0.5 });
-          say(`${it.name}: ${sh.off[it.id] ? 'off' : 'on'}${it.id === 'shield' && sh.off.shield ? '. No shields' : it.id === 'shield' ? ': the shields come back up' : ''}`, 2);
-        } else if (RIGHT_TABS[t] === 'INVENTORY') {
-          if (it.mission) return say('Mission cargo: it goes where the mission says', 1.8);
-          if (panel.confirm === it.i && now() < (panel.confirmUntil || 0)) { jettison(it.i); panel.confirm = null; }
-          else { panel.confirm = it.i; panel.confirmUntil = now() + 3; }
-        } else if (RIGHT_TABS[t] === 'FUNCTIONS') {
-          if (it.id === 'rotcorr') { const c = cur(); c.rotCorr = c.rotCorr === false; say(`Rotational correction ${c.rotCorr ? 'on' : 'off'}`, 1.4); }
-          else if (it.id === 'fgMenu') { panel.fg = true; panel.sel = 0; panel.top = 0; sound.play('ui'); }
-          else if (it.id === 'hpTriggers') { controls.hpTriggers = controls.hpTriggers === false; saveControls(); say(controls.hpTriggers ? 'The fire triggers put the hardpoints out' : 'The hardpoints go out only with X (the triggers fire only once they\'re out)', 2.2); }
-          else if (it.id === 'autolevel') { const c = cur(); c.autoLevel = c.autoLevel === false; say(`Automatic leveling ${c.autoLevel ? 'on: near the ground, gear down, the ship levels itself' : 'off: level it yourself'}`, 2); }
-          else if (it.id === 'waterland') { const c = cur(); c.waterLanding = !c.waterLanding; say(c.waterLanding ? (floats(c) ? 'Water landing: allowed. Gear down, come down gently onto the sea' : 'Water landing: allowed. This hull does not float') : 'Water landing: off. Over water the ship holds its hover', 3); }
-          else if (it.id === 'czSide') joinSide(session.czSide === 'a' ? 'b' : session.czSide === 'b' ? null : 'a');
-          else command(it.id);
-        }
-      }
-      return;
-    }
-    if ((panel.kind === 'map' || panel.kind === 'nav') && k === 'bookmark') {
-      const list = panel.kind === 'nav' ? panel.entries || [] : panel.items || [], it = panel.kind === 'map' && panel.focus ? list.find((x) => x.id === (panel.focus.pick || panel.focus.id)) || ((panel.things || []).find((x) => x.id === panel.focus.pick) || {}).item : list[panel.sel];
-      if (!it) return;
-      if (panel.kind === 'nav' && !['star', 'planet', 'moon', 'station', 'settlement'].includes(it.kind)) return say('Only worlds, stars and ports can be bookmarked', 1.6);
-      return mark(itemMark(panel.sysId || session.scene.sys.id, it));
-    }
-    if (panel.kind === 'galaxy') {
-      // up and down step through the stars nearest the middle of the map, nearest first
-      const list = panel.gal ? panel.gal.stars : [], cam = panel.cam;
-      if ((k === 'ArrowUp' || k === 'ArrowDown') && list.length && cam) {
-        // nearest first from where the stepping began (the camera follows each pick, so not from where it is now)
-        const from = panel.stepFrom || (panel.stepFrom = cam.focus.slice());
-        const order = list.map((s, i) => [i, Math.hypot(s.pos[0] - from[0], s.pos[1] - from[1], s.pos[2] - from[2])]).sort((a, b) => a[1] - b[1]).slice(0, 40).map(([i]) => i);
-        const at = order.indexOf(panel.sel), next = list[at < 0 ? order[0] : order[(at + (k === 'ArrowDown' ? 1 : order.length - 1)) % order.length]];
-        panel.selId = next.id;
-        centerOn(next);
-      } else if (k === 'Enter' && list[panel.sel]) startHold(list[panel.sel], 'key'); // (held a second: the route)
-      else if (k === 'Escape' || k === '3') panel = null;
-      else if ((k === 'h' || k === 'Home') && cam) { mapGo(focusFor(session.scene.sys.pos, session.scene.sys.id === 'real:sol'), 10, session.scene.sys.id === 'real:sol'); say('The map: back to where you are', 1.2); }
-      else if ((k === '+' || k === '=') && cam) { cam.dist = Math.max(3, cam.dist / 1.4); cam.distTarget = null; cam.fly = null; }
-      else if ((k === '-' || k === '_') && cam) { cam.dist = Math.min(MAP_FAR_MW, cam.dist * 1.4); cam.distTarget = null; cam.fly = null; }
-      else if (k === 'Delete' || k === 'x') clearRoute();
-      else if (k === '2') { const id = panel.selId || session.scene.sys.id; const back = panel; panel = { kind: 'map', sel: 0, sysId: id, sysName: systemName(session.seed, id), back }; }
-      return;
-    }
-    if (panel.kind === 'map' && k !== 'bookmark') {
-      const list = panel.items || [], other = panel.sysId && panel.sysId !== session.scene.sys.id;
-      if (panel.focus) {
-        // a world in focus (or a port): the arrows (held) turn it; + and - zoom; Q and E step the selector over the
-        // world, its settlements, its station, its moons (round the far side, the world turns to bring the pick round);
-        // Enter targets the pick; Space, or zooming on in all the way, goes into a moon or a port picked (its own view);
-        // Escape, or zooming on out, back one level (a moon's view to its planet's, a port's to its world's, a world's
-        // to the whole system)
-        const F = panel.focus, things = panel.things || [], at = Math.max(0, things.findIndex((th) => th.id === F.pick)), pick = things[at];
-        const into = F.kind !== 'port' && pick && pick.kind !== 'world';
-        if (k === 'Escape' || k === 'Backspace') zoomBack();
-        else if (k === '2') panel = panel.back || null;
-        else if ((k === 'tabNext' || k === 'tabPrev') && things.length > 1) { F.pick = things[(at + (k === 'tabNext' ? 1 : things.length - 1)) % things.length].id; F.seek = true; sound.play('beep', { k: 0.3 }); }
-        else if (k === ' ' && into) zoomInto(pick.id);
-        else if (k === '+' || k === '=' || k === ' ') { if ((F.zoom || 1) >= ZOOM_HI && into) zoomInto(pick.id); else F.zoom = Math.min(ZOOM_HI, (F.zoom || 1) * 1.25); }
-        else if (k === '-' || k === '_') { if ((F.zoom || 1) <= ZOOM_LO + 0.02) zoomBack(); else F.zoom = Math.max(ZOOM_LO, (F.zoom || 1) / 1.25); }
-        else if (k === 'z' && F.kind !== 'port') { profile.mapGrid = profile.mapGrid !== true; say(`Latitude and longitude lines ${profile.mapGrid ? 'shown' : 'hidden'}`, 1.4); save(); } // (a world's view: its graticule, kept with the record)
-        else if (k === 'Enter') startMapHold(pick ? { id: pick.id, name: pick.name, kind: pick.kind } : { id: F.id, name: (session.scene.byId[F.id] || {}).name || '' });
-        return;
-      }
-      if (k === 'tabNext' || k === 'tabPrev' || k === 'v') {
-        // the other view, on the same pick
-        profile.mapView = MAP_VIEWS[(MAP_VIEWS.indexOf(mapView()) + (k === 'tabPrev' ? MAP_VIEWS.length - 1 : 1)) % MAP_VIEWS.length]; panel.follow = true; // (another view: its camera on the pick)
-        panel.wantId = list[panel.sel] ? list[panel.sel].id : null; panel.scroll = null; panel.panY = null;
-        sound.play('beep', { k: 0.35 });
-        return;
-      }
-      if (k === 'z') { if (mapView() === '3d') { profile.mapHz = profile.mapHz === false; say(`Habitable zone ${profile.mapHz === false ? 'hidden' : 'shown'}`, 1.4); save(); } return; } // (the 3D orrery's habitable zone band, shown unless switched off)
-      if (k.startsWith('Arrow')) panel.follow = true; // (a pick by the keys: the chart brings it into view)
-      const listed = mapView() !== 'chart'; // (the orrery and the 3D view: a list, stepped through)
-      if (listed && (k === 'ArrowUp' || k === 'ArrowLeft')) panel.sel = Math.max(0, (panel.sel || 0) - 1);
-      else if (listed && (k === 'ArrowDown' || k === 'ArrowRight')) panel.sel = Math.min(list.length - 1, (panel.sel || 0) + 1);
-      else if (k === 'ArrowUp' || k === 'ArrowDown' || k === 'ArrowLeft' || k === 'ArrowRight') panel.sel = stepSel(list, panel.sel || 0, k);
-      else if (k === ' ' || k === 'f') focusOn(list[panel.sel]);
-      else if (k === '+' || k === '=' || k === '-' || k === '_') mapZoom(k === '+' || k === '=' ? 1.25 : 0.8, null, null, true);
-      else if (k === 'Enter' && list[panel.sel]) { const it = list[panel.sel]; if (it.kind === 'companion') say('The companion is too far to fly to', 2); else if (it.kind === 'belt') { const c = other ? null : nearestCluster(session.scene, it.id, W(session.ship).p); if (c) startMapHold({ id: c.id, name: c.name, kind: 'signal' }); else say(other ? 'Plot to the system first: its belts are found once you\'re there' : 'No clusters found in that belt', 2); } else startMapHold(it); }
-      else if (k === 'Escape' || k === '2') panel = panel.back || null; // from the galaxy map: back to it
-      return;
-    }
-    if (panel.kind === 'nav' || panel.kind === 'map') {
-      const list = panel.kind === 'nav' ? panel.entries || [] : panel.items || [];
-      if (k === 'ArrowUp') panel.sel = Math.max(0, (panel.sel || 0) - 1);
-      else if (k === 'ArrowDown') panel.sel = Math.min(list.length - 1, (panel.sel || 0) + 1);
-      else if (k === 'Enter' && list[panel.sel]) { if (panel.sysId && panel.sysId !== session.scene.sys.id) say('That system is a jump away: plot a route to it on the galaxy map', 2.5); else setTarget(list[panel.sel].id); }
-      else if (k === 'Escape' || (k === '1' && panel.kind === 'nav') || (k === '2' && panel.kind === 'map')) panel = panel.back || null; // from the galaxy map: back to it
-      return;
-    }
-    // services
-    const svc = services();
-    if (k === 'tabNext' || k === 'tabPrev') { panel.tab = (panel.tab + (k === 'tabNext' ? 1 : TABS.length - 1)) % TABS.length; panel.focus = 'menu'; panel.sel = 0; return; }
-    if (panel.focus === 'menu') {
-      if (k === 'ArrowUp') panel.tab = (panel.tab + TABS.length - 1) % TABS.length;
-      else if (k === 'ArrowDown') panel.tab = (panel.tab + 1) % TABS.length;
-      else if (k === 'Escape') panel = null;
-      else if (k === 'Enter' || k === 'ArrowRight') {
-        const tab = TABS[panel.tab];
-        if (tab === 'CARTOGRAPHICS') { if (!svc.carto) note('No cartographers at a settlement: a station has them'); else { const n = sellData(profile, bodyType), cut = crewCut(n); note(n > 0 ? `Exploration data sold: ${n.toLocaleString('en-US')} cr${shareNote(cut)}` : 'No exploration data to sell'); if (n > 0) { sound.play('beep', { k: 0.8 }); save(); } } return; }
-        if (tab === 'MISSIONS' || tab === 'HAND IN' || tab === 'ACTIVE' || tab === 'OUTFIT' || tab === 'SHIPYARD' || tab === 'YOUR SHIPS' || tab === 'MARKET' || tab === 'CREW') { panel.focus = 'list'; panel.sel = 0; panel.confirm = null; }
-        // (refueling, repairs, the concourse and launching: what the docked menu does too)
-        else if (tab === 'REFUEL') note(refuelHere());
-        else if (tab === 'REPAIR') note(repairHere());
-        else if (tab === 'ROVER') note(buyRoverHere());
-        else if (tab === 'CONCOURSE') { const r = disembarkHere(); if (r) note(r); } // up from the helm and down the gangway: the station's concourse
-        else if (tab === 'LAUNCH' && flying === 'kiosk') note('Back aboard first: the gangway is at the pad gate');
-        else if (tab === 'LAUNCH') launchHere();
-      }
-      return;
-    }
-    if (TABS[panel.tab] === 'MARKET') {
-      const rows = svc.market, it = rows[panel.sel];
-      if (k === 'ArrowUp') panel.sel = Math.max(0, panel.sel - 1);
-      else if (k === 'ArrowDown') panel.sel = Math.min(Math.max(0, rows.length - 1), panel.sel + 1);
-      else if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu';
-      else if (it && k === 'Enter') { const m = buyOne(profile, it, cargoMax()); if (m.startsWith('Bought')) { session.bought.n[it.name] = (session.bought.n[it.name] || 0) + 1; sound.play('beep', { k: 0.4 }); } note(m); save(); }
-      else if (it && (k === 'Delete' || k === 'sell')) { const r = sellOne(profile, it), cut = r.profit > 0 ? crewCut(r.profit) : 0; note(r.msg + shareNote(cut)); if (r.profit != null) sound.play('beep', { k: 0.55 }); save(); }
-      return;
-    }
-    if (TABS[panel.tab] === 'CREW') {
-      if (!svc.crew) { if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu'; return; }
-      const rows = svc.crew.rows, it = rows[panel.sel];
-      const sure = () => panel.confirm === it.key && now() < (panel.confirmUntil || 0);
-      if (k === 'ArrowUp') { panel.sel = Math.max(0, panel.sel - 1); panel.confirm = null; }
-      else if (k === 'ArrowDown') { panel.sel = Math.min(rows.length - 1, panel.sel + 1); panel.confirm = null; }
-      else if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu';
-      else if (it && k === 'Enter' && it.kind === 'hire') {
-        if (sure()) { panel.confirm = null; const msg = hire(profile, it.rec); note(msg); if (msg.startsWith('Signed')) { sound.play('clamp', { k: 0.5 }); crewChanged(); save(); comm(it.rec.name, it.rec.lines[0]); } }
-        else if ((profile.crew || []).length >= MAX_CREW) note(`A full crew already (${MAX_CREW}): let someone go first`);
-        else if (profile.credits < it.rec.fee) note(`Not enough credits: ${it.rec.fee.toLocaleString('en-US')} cr`);
-        else { panel.confirm = it.key; panel.confirmUntil = now() + 3; note(`Enter again to sign on ${it.rec.name} for ${it.rec.fee.toLocaleString('en-US')} cr and ${it.rec.share}%`); }
-      } else if (it && (k === 'Delete' || k === 'Backspace' || k === 'sell') && it.kind === 'mine') {
-        if (sure()) { panel.confirm = null; note(dismiss(profile, it.rec.id)); panel.sel = 0; crewChanged(); save(); }
-        else { panel.confirm = it.key; panel.confirmUntil = now() + 3; note(`Delete again to let ${it.rec.name} go (the fee isn't paid back)`); }
-      }
-      return;
-    }
-    if (TABS[panel.tab] === 'SHIPYARD') {
-      if (!svc.yard) { if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu'; return; }
-      const rows = svc.yard.rows, it = rows[panel.sel];
-      if (k === 'ArrowUp') { panel.sel = Math.max(0, panel.sel - 1); panel.confirm = null; }
-      else if (k === 'ArrowDown') { panel.sel = Math.min(rows.length - 1, panel.sel + 1); panel.confirm = null; }
-      else if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu';
-      else if (it && k === 'Enter' && it.kind === 'buy') {
-        // a big purchase: Enter twice
-        if (panel.confirm === it.key && now() < (panel.confirmUntil || 0)) {
-          panel.confirm = null;
-          const msg = buyShip(profile, it.type.id, portHere());
-          note(msg);
-          if (msg.startsWith('Bought')) { replaceShip(); comm(svc.port.name, `Your ${it.type.name} is on pad ${session.ship.dock}. Fly her well.`); }
-        } else if (profile.credits < it.type.price) note(`Not enough credits: ${it.type.price.toLocaleString('en-US')} cr`);
-        else { panel.confirm = it.key; panel.confirmUntil = now() + 3; note(`Enter again to buy the ${it.type.name} for ${it.type.price.toLocaleString('en-US')} cr`); }
-      } else if (it && k === 'Enter' && it.kind === 'plan') {
-        // on a payment plan: Enter twice, for the terms
-        const q = it.q;
-        if (profile.plan) note(`You already have a plan with ${profile.plan.issuer.name}: pay it off first`);
-        else if (profile.credits < q.down) note(`Not enough for the down payment: ${q.down.toLocaleString('en-US')} cr`);
-        else if (panel.confirm === it.key && now() < (panel.confirmUntil || 0)) {
-          panel.confirm = null;
-          const msg = buyOnPlan(profile, it.type.id, { ...portHere(), name: svc.port.name, faction: svc.port.faction }, wallNow());
-          if (profile.plan) profile.plan.real = true;
-          note(msg.split('. ')[0]);
-          if (msg.startsWith('Bought')) { replaceShip(); comm(svc.port.name, `Your ${it.type.name} is on pad ${session.ship.dock}. ${q.owed.toLocaleString('en-US')} cr owed, ${(PLAN.rate * 100).toFixed(1)}% a day, ${PLAN.term / PLAN_DAY} days. Do not make us come and find you.`); }
-        } else { panel.confirm = it.key; panel.confirmUntil = now() + 4; note(`Enter again: ${q.down.toLocaleString('en-US')} cr down, ${q.owed.toLocaleString('en-US')} cr owed at ${(PLAN.rate * 100).toFixed(1)}% a day, ${PLAN.term / PLAN_DAY} days to pay`); }
-      } else if (it && k === 'Enter' && it.kind === 'pay') {
-        if (panel.confirm === it.key && now() < (panel.confirmUntil || 0)) { panel.confirm = null; note(payPlan(profile, planClock())); sound.play('beep', { k: 0.6 }); save(); panel.sel = 0; }
-        else if (profile.credits <= 0) note('Nothing to pay with');
-        else { panel.confirm = it.key; panel.confirmUntil = now() + 3; note(`Enter again to pay ${Math.min(profile.credits, profile.plan.owed).toLocaleString('en-US')} cr toward the plan`); }
-      } else if (it && k === 'Enter' && it.kind === 'stored') { note(switchShip(profile, it.rec.id, portHere())); replaceShip(); panel.sel = 0; }
-      else if (it && (k === 'Delete' || k === 'Backspace') && it.kind === 'stored' && profile.plan && profile.plan.shipId === it.rec.id) note('Still on a payment plan: pay it off before you sell it');
-      else if (it && (k === 'Delete' || k === 'Backspace') && it.kind === 'stored') {
-        if (panel.confirm === it.key && now() < (panel.confirmUntil || 0)) { panel.confirm = null; note(sellShip(profile, it.rec.id, portHere())); panel.sel = 0; save(); }
-        else { panel.confirm = it.key; panel.confirmUntil = now() + 3; note(it.type.id !== 'survey' ? `Delete again to sell the ${shipName(it.rec)} for ${Math.round(it.type.price * 0.8).toLocaleString('en-US')} cr` : 'The survey ship is not yours to sell'); }
-      }
-      return;
-    }
-    if (TABS[panel.tab] === 'YOUR SHIPS') {
-      const rows = svc.fleet ? svc.fleet.rows : [], it = rows[panel.sel];
-      if (k === 'ArrowUp') { panel.sel = Math.max(0, panel.sel - 1); panel.confirm = null; }
-      else if (k === 'ArrowDown') { panel.sel = Math.min(Math.max(0, rows.length - 1), panel.sel + 1); panel.confirm = null; }
-      else if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu';
-      else if (!svc.fleet) note('No shipyard at a settlement: a station has one');
-      else if (it && k === 'Enter' && it.kind === 'flown') note(`You're flying the ${shipName(it.rec)}`);
-      else if (it && k === 'Enter' && it.kind === 'coming') note(`The ${shipName(it.rec)} is on its way: ${it.right}`);
-      else if (it && k === 'Enter' && it.kind === 'stored') { note(switchShip(profile, it.rec.id, portHere())); replaceShip(); panel.sel = 0; }
-      else if (it && k === 'Enter' && it.kind === 'away') {
-        // sent for: Enter twice, for the fee and the time
-        if (panel.confirm === it.key && now() < (panel.confirmUntil || 0)) { panel.confirm = null; const msg = transferShip(profile, it.rec.id, portHere(), it.ly, wallNow()); note(msg); if (msg.startsWith('Transfer')) { sound.play('beep', { k: 0.6 }); save(); } }
-        else if (profile.credits < it.cost) note(`Not enough credits: bringing it here costs ${it.cost.toLocaleString('en-US')} cr`);
-        else { panel.confirm = it.key; panel.confirmUntil = now() + 4; note(`Enter again to bring the ${shipName(it.rec)} here: ${it.cost.toLocaleString('en-US')} cr, ${Math.ceil(it.time / 60)} min`); }
-      } else if (it && (k === 'Delete' || k === 'Backspace') && it.kind === 'stored' && profile.plan && profile.plan.shipId === it.rec.id) note('Still on a payment plan: pay it off before you sell it');
-      else if (it && (k === 'Delete' || k === 'Backspace') && it.kind === 'stored') {
-        if (panel.confirm === it.key && now() < (panel.confirmUntil || 0)) { panel.confirm = null; note(sellShip(profile, it.rec.id, portHere())); panel.sel = 0; save(); }
-        else { panel.confirm = it.key; panel.confirmUntil = now() + 3; note(it.type.id !== 'survey' ? `Delete again to sell the ${shipName(it.rec)} for ${Math.round(it.type.price * 0.8).toLocaleString('en-US')} cr` : 'The survey ship is not yours to sell'); }
-      } else if (it && (k === 'Delete' || k === 'Backspace')) note('Only a ship stored here can be sold');
-      return;
-    }
-    if (TABS[panel.tab] === 'OUTFIT') {
-      // the folders (outfitmenu.js): the keys, the d-pad (up, down, left back, right in), A and B all come here as these keys
-      const ctx = outfitCtx(), nav = panel.out || (panel.out = newNav());
-      let key = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'back', Escape: 'back', Enter: 'choose' }[k];
-      if (k === 'ArrowRight') { const row = outfitView(nav, ctx).rows[panel.sel]; if (row && row.kind === 'folder') key = 'choose'; }
-      if (!key) return;
-      const r = outfitNav(nav, key, ctx, panel.sel);
-      if (r.exit) { panel.focus = 'menu'; return; }
-      panel.out = r.nav; panel.sel = r.sel; panel.top = 0; panel.confirm = null;
-      if (r.note) note(r.note);
-      if (r.act) outfitAct(r.act, ctx);
-      return;
-    }
-    const list = TABS[panel.tab] === 'MISSIONS' ? svc.board : TABS[panel.tab] === 'HAND IN' ? svc.ready : svc.active;
-    if (k === 'ArrowUp') panel.sel = Math.max(0, panel.sel - 1);
-    else if (k === 'ArrowDown') panel.sel = Math.min(Math.max(0, list.length - 1), panel.sel + 1);
-    else if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu';
-    else if (k === 'ArrowRight' && TABS[panel.tab] === 'MISSIONS' && list[panel.sel] && list[panel.sel].kind === 'race') {
-      // (a race's craft: the placeholder, the racer, the saucer, round; kept for the next entry)
-      profile.raceCraft = cycleCraft(craftId(profile.raceCraft || DEFAULT_CRAFT)); save(); note(`Craft: ${craftLabel(profile.raceCraft)}`);
-    } else if (k === 'Enter' && list[panel.sel]) {
-      if (TABS[panel.tab] === 'MISSIONS') note(accept(list[panel.sel]));
-      else if (TABS[panel.tab] === 'HAND IN') { complete(list[panel.sel]); panel.sel = 0; }
-      else {
-        const m = list[panel.sel];
-        if (missionHere(m)) { setTarget(`mission:${m.id}`); note(`Target: ${m.title}`); }
-        else {
-          // in another system: the route there, on the galaxy map
-          const to = m.kind === 'delivery' ? m.dest.system : m.system, st = starById(session.seed, to, data.space);
-          if (st) { setJump({ id: to, pos: st.pos, cls: st.cls, name: systemName(session.seed, to) }); note(`Route plotted to ${systemName(session.seed, to)}`); }
-          else note('That one is in another system');
-        }
-      }
-    } else if ((k === 'Delete' || k === 'Backspace') && TABS[panel.tab] === 'ACTIVE' && list[panel.sel]) {
-      const m = list[panel.sel];
-      dropMissionCargo(m);
-      profile.missions = profile.missions.filter((x) => x !== m); profile.failed++; adjustStanding(profile, m.issuer.faction, -1);
-      note(`Abandoned: ${m.title}`); save();
-    }
-  }
-
-  /** A controller's buttons, as the keys they stand for (see gamepad.js for the layout). */
-  function padButtons() {
-    if (!flying || !pad.connected || (!session && !mm)) return;
-    if (pad.pressed.size || (pad.repeat && pad.repeat.size) || pad.nav()) ptrMouse.active = false; // (a pad button or the stick: the pointer hides)
-    if (flying === 'menu') {
-      // the main menu, as the pause screen: the D-pad or the stick (held, again and again), A (or Start) to choose, B back
-      const n = pad.nav();
-      if (n) menuNav(n);
-      if (pad.tap(BTN.A) || pad.tap(BTN.START)) { pad.consume(BTN.A); pad.consume(BTN.START); menuNav('Enter'); }
-      else if (pad.tap(BTN.B)) { pad.consume(BTN.B); menuNav('Escape'); }
-      return;
-    }
-    if (flying === 'controls') {
-      if (controlsInput(ctlUi, now()) === 'close') { flying = backTo(); pad.consume(BTN.A); pad.consume(BTN.B); pad.consume(BTN.START); }
-      return;
-    }
-    if (flying === 'bench') { // (the in-game benchmark: A opens the report's folder when it is over, B or Start cancels it or leaves)
-      if (pad.tap(BTN.A)) { pad.consume(BTN.A); benchKey('Enter'); }
-      else if (pad.tap(BTN.B) || pad.tap(BTN.START)) { pad.consume(BTN.B); pad.consume(BTN.START); benchKey('Escape'); }
-      return;
-    }
-    if (flying === 'options' || flying === 'graphics' || flying === 'audio' || flying === 'optmenu') {
-      const key = flying === 'options' ? optionsKey : flying === 'audio' ? audioDo : flying === 'optmenu' ? hubKey : graphicsKey, n = pad.nav();
-      if (n) key(n);
-      if (pad.tap(BTN.A)) { pad.consume(BTN.A); key('Enter'); }
-      else if (pad.tap(BTN.B) || pad.tap(BTN.START)) { pad.consume(BTN.B); pad.consume(BTN.START); key('Escape'); }
-      return;
-    }
-    if (flying === 'pause') {
-      const n = pad.nav();
-      if (n) pauseKey(n);
-      if (pad.tap(BTN.A)) { pad.consume(BTN.A); pauseKey('Enter'); }
-      else if (pad.tap(BTN.B) || pad.tap(BTN.START)) { pad.consume(BTN.B); pad.consume(BTN.START); pauseKey('Escape'); }
-      return;
-    }
-    const c = session[flying];
-    if (!c && flying !== 'kiosk') return;
-    if (session.fcam && c) return camPad(c);
-    if (panel && panel.kind === 'fss') {
-      if (ctap('fss.resolve')) fssKey(' ');
-      if (ctap('fss.target')) fssKey('target');
-      if (ctap('fss.help')) fssKey('help');
-      if (ctap('fss.close') || ctap('ship.fss')) fssKey('Escape');
-      return;
-    }
-    if (panel && panel.kind === 'galaxy') {
-      if (panel.search) return searchPad();
-      if (ctap('map.search')) return openSearch();
-      if (ctap('map.vertical')) { panel.vert = !panel.vert; say(panel.vert ? 'Move stick: up and down moves vertically' : 'Move stick: forward and back again', 1.5); }
-      if (ctap('map.recenter')) mapPlain('h');
-      if (ctap('map.sysmap')) { mapPlain('2'); return; }
-      // the Y combos (view, bookmarks, clear route) work with a side panel open too: they come before the panels' own D-pad
-      // steps, which would otherwise take the combo's D-pad press (Y+D-DOWN moved the panel's row) or never reach it
-      if (ctap('map.clearRoute')) { clearRoute(); return; }
-      if (ctap('map.bookmarks')) { panelKey('m'); return; }
-      if (ctap('map.view')) setGalMapView();
-      // the bumpers step through the side panels: none, the route settings, the filters (RB on, LB back)
-      if (ctap('map.filters')) galPanelStep(1);
-      if (ctap('map.route')) galPanelStep(-1);
-      if (panel.rs) {
-        // the route settings: the D-pad up and down, A to set, B to close them
-        for (const [id, kk] of [['menu.up', 'ArrowUp'], ['menu.down', 'ArrowDown'], ['menu.left', 'ArrowLeft'], ['menu.right', 'ArrowRight'], ['map.choose', 'Enter'], ['map.back', 'Escape']]) if (id.startsWith('menu.') ? cnav(id) : ctap(id)) panelKey(kk);
-        return;
-      }
-      if (panel.fp) {
-        // the filter panel: the D-pad up and down, left and right to slide, A to switch, B to close it
-        for (const [id, kk] of [['menu.up', 'ArrowUp'], ['menu.down', 'ArrowDown'], ['menu.left', 'ArrowLeft'], ['menu.right', 'ArrowRight'], ['map.choose', 'Enter'], ['map.back', 'Escape']]) if (id.startsWith('menu.') ? cnav(id) : ctap(id)) panelKey(kk);
-        return;
-      }
-      if (panel.bm) {
-        // the bookmark list: up and down, A to go, B to close it
-        if (cnav('menu.up')) panelKey('ArrowUp');
-        if (cnav('menu.down')) panelKey('ArrowDown');
-        if (ctap('map.choose')) panelKey('Enter');
-        if (ctap('map.bookmark')) panelKey('Delete');
-        if (ctap('map.back')) panelKey('Escape');
-        return;
-      }
-      if (ctap('map.bookmark')) panelKey('b');
-      if (ctap('map.choose')) mapPick(...((panel.gal && panel.gal.center) || [106, 96]), 'pad');
-      if (cnav('menu.up')) panelKey('ArrowUp');
-      if (cnav('menu.down')) panelKey('ArrowDown');
-      if (ctap('map.jump')) { panel = null; command('jump'); return; }
-      if (ctap('map.back')) panel = null;
-      return;
-    }
-    if (panel) {
-      // the menus' bindings, and a flick of the left stick (not on the system map, where the left stick moves the cursor:
-      // a flick there stepped the pick along the chart's tree under it, and the cursor jumped after it)
-      if (panel.kind === 'map' && panel.wp) { wpPad(); return; }
-      if (panel.kind === 'map' && panel.focus && panel.focus.kind !== 'port' && ctap('menu.waypoint')) startWpHold('pad');
-      const flick = panel.kind === 'map' ? null : pad.flick;
-      const n = cnav('menu.up') ? 'ArrowUp' : cnav('menu.down') ? 'ArrowDown' : cnav('menu.left') ? 'ArrowLeft' : cnav('menu.right') ? 'ArrowRight' : flick ? { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }[flick] : null;
-      if (n) onKey(n);
-      if (ctap('menu.choose')) onKey('Enter');
-      if (ctap('menu.back')) onKey('Escape');
-      if (panel && panel.kind === 'map' && (panel.focus ? panel.focus.kind !== 'port' : mapView() === '3d') && ctap('map.view')) panelKey('z'); // (the habitable zone band, on or off)
-      if (ctap('menu.tabNext')) onKey('e');
-      if (ctap('menu.tabPrev')) onKey('q');
-      if (ctap('menu.bookmark') && panel && (panel.kind === 'map' || (panel.kind === 'nav' && !(panel.tab > 0)))) panelKey('bookmark');
-      if (ctap('menu.bookmark') && panel && panel.kind === 'services' && TABS[panel.tab] === 'MARKET' && panel.focus === 'list') panelKey('sell');
-      return;
-    }
-    // the docked menu up: the D-pad steps through it (alone: with B, X or Y held it's the ship's combo) and the menu's
-    // choose button does the pick, on its release if nothing was made a combo with it (A with the D-pad still cycles the
-    // targets); the ship's own functions on those buttons alone (the D-pad's power, target ahead) give way to it meanwhile
-    if (c === session.ship && dockLive()) {
-      const nav = [['menu.up', 'up'], ['menu.down', 'down'], ['menu.left', 'left'], ['menu.right', 'right']];
-      const lone = (id) => [controls.bind[id], controls.bind2[id]].filter((b) => b && !(b.mods && b.mods.length) && b.mod == null).map((b) => b.b);
-      const navB = new Set(nav.flatMap(([id]) => lone(id))), chooseB = lone('menu.choose'), mine = new Set([...navB, ...chooseB]);
-      for (const [id, cmd] of CMDS.ship) {
-        if (lone(id).some((b) => mine.has(b))) continue;
-        if (ctap(id)) { command(cmd); if (!session || flying !== 'ship' || !dockLive()) return; }
-      }
-      if ([...pad.held].every((b) => navB.has(b))) for (const [id, kk] of nav) if (cnav(id)) dockKey(kk);
-      if (chooseB.some((b) => pad.released.has(b) && !pad.usedAsMod.has(b) && performance.now() - (pad.pressedAt[b] ?? 0) < WHEEL_S * 1000)) dockKey('choose');
-      return;
-    }
-    // each function through its binding (a button or a combo): the command it stands for
-    const map = CMDS[placeOf(c)];
-    for (const [id, cmd] of map) if (ctap(id)) { command(cmd); if (!session || flying === 'pause') return; }
-    if (c.kind === 'suit') { if (ctap('suit.jump')) pending.hop = true; if (ctap('suit.run')) c.sprint = !c.sprint; }
-  }
+  // the panels' keys (panelKey) and the controller's buttons each frame (padButtons) (src/ui/pilot/panel-keys.js)
+  const { panelKey, padButtons } = panelKeyOps(pl);
   /** Whether a menu or a map is open (the mouse is the pointer there: no capture, the game's own cursor showing). */
   // (the docked menu too: its pointer, until free look; and the click that chose on it isn't one to capture the mouse
   // with, for walking or flying, once it's gone)

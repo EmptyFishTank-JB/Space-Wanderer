@@ -160,7 +160,7 @@ test('the price sits against the game\'s economy: under the cheapest ship, over 
 });
 
 // the pilot's wiring (the pilot is a closure over the DOM: read, as docked-menu.test.mjs does)
-const pilot = readFileSync(new URL('../src/ui/pilot.js', import.meta.url), 'utf8'), roverJs = readFileSync(new URL('../src/ui/pilot-rover.js', import.meta.url), 'utf8');
+const pilot = ['pilot.js', 'pilot/panel-keys.js'].map((f) => readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8')).join('\n'), roverJs = readFileSync(new URL('../src/ui/pilot-rover.js', import.meta.url), 'utf8'); // (the pilot.js split: the code this reads is in src/ui/pilot/panel-keys.js too)
 const panels = readFileSync(new URL('../src/flight/panels.js', import.meta.url), 'utf8');
 test('the pilot: the jump asks, arriving loses the rover, the deploy is refused and the ROVER entry buys one', () => {
   const jump = pilot.split("case 'jump':")[1].split("case 'sc':")[0];

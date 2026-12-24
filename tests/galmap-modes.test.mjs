@@ -163,7 +163,7 @@ test('the mode and the DISPLAY switches are kept with the record', () => {
 
 test('the pilot wires it: the page keys, the route avoidance and the visited records', async () => {
   const { readFileSync } = await import('node:fs');
-  const src = ['pilot.js', 'pilot/galaxy-map.js'].map((f) => readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8')).join('\n'); // (the pilot.js split: the code this reads is in src/ui/pilot/galaxy-map.js too)
+  const src = ['pilot.js', 'pilot/galaxy-map.js', 'pilot/panel-keys.js'].map((f) => readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8')).join('\n'); // (the pilot.js split: the code this reads is in src/ui/pilot/galaxy-map.js, src/ui/pilot/panel-keys.js too)
   assert.match(src, /avoid: routeAvoid\(\)/);
   assert.match(src, /k === 'o' \|\| k === 'i'/);
   assert.match(readFileSync(new URL('../src/flight/continuum.js', import.meta.url), 'utf8'), /\(profile\.visited \|\| \(profile\.visited = \{\}\)\)\[plan\.systemId\] = 1/); // (Continuum: the visit is counted at the jump's switch, continuum.js commitArrival, moved from pilot.js arrive())
