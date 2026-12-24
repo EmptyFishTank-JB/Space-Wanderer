@@ -1,6 +1,6 @@
 // Kelvaris and Nyxar, stages W2 (looks and sky) and W3 (weather): pictures from the real game at render scale 1 on the HIGH preset (index.html in headless Chromium, frames held and stepped by hand), from the
 // fixed viewpoints of docs/worlds/kelvaris-nyxar/views.json.
-//   node tools/kelvaris-nyxar-shots.mjs [--views file] [--out dir] [--only name,name] [--root dir] [--png dir] [--realgpu]
+//   node tools/kelvaris-nyxar-shots.mjs [--views file] [--out dir] [--only name,name] [--root dir] [--png dir] [--realgpu] [--nograin]
 //     --root: shoot another checkout (the "before"). --png: also keep the 320x180 pictures as PNG there (to compare two runs). --realgpu (or SW_REAL_GPU=1): the installed Chrome on the real card.
 //   node tools/kelvaris-nyxar-shots.mjs --find spec.json     prints places with a given weather (see findSite below), to put into views.json
 //   node tools/kelvaris-nyxar-shots.mjs --compare dirA dirB  the two PNG sets pixel by pixel
@@ -18,7 +18,7 @@ const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const DOCS = path.join(HERE, 'docs', 'worlds', 'kelvaris-nyxar');
 const ROOT = path.resolve(opt('--root', HERE)), OUT = path.resolve(opt('--out', DOCS)), PNG = opt('--png', null), REAL = realGpu(args);
-const ONLY = opt('--only', '').split(',').filter(Boolean), FIND = opt('--find', null), QUERY = opt('--query', ''); // (--query "&cloud3d=0": more of the page's own switches)
+const ONLY = opt('--only', '').split(',').filter(Boolean), FIND = opt('--find', null), QUERY = opt('--query', ''), NOGRAIN = args.includes('--nograin'); // (--nograin: the film grain off, whose offset is random each frame: for comparing two runs) // (--query "&cloud3d=0": more of the page's own switches)
 const WORLD = {
   kelvaris: { system: 'mw1:-1.0.0.11', body: 'p4k' }, nyxar: { system: 'mw1:-1.0.0.11', body: 'pnm' }, mavis: { system: 'mw1:-1.0.0.11', body: 'p4' },
   tamsin: { system: 'mw1:-1.0.0.11', body: 'pw' }, earth: { system: 'real:sol', body: 'earth' },
@@ -68,8 +68,9 @@ if (PNG) fs.mkdirSync(PNG, { recursive: true });
 
 async function openPage(W) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
-  await ctx.addInitScript(() => {
+  await ctx.addInitScript((noGrain) => {
     try {
+      if (noGrain) localStorage.setItem('space-wanderer.filmGrain', '0');
       localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); localStorage.removeItem('space-wanderer.fov'); localStorage.setItem('space-wanderer.renderScale', '1');
       localStorage.setItem('space-wanderer.graphics', JSON.stringify({ renderer: 'gpu', tone: 'filmic', bakedLight: true, renderScale: 1, aa: 'fxaa', bloom: 2, fog: 'pixels', shafts: true, ao: false, shadows: true, detail: 'high', clouds3d: 'high', dof: true }));
     } catch { /* fine */ }
@@ -80,7 +81,7 @@ async function openPage(W) {
     window.__hold = () => { held = 1e7; ts = held; }; // (the same clock every run, so two runs' grain and blinks match)
     window.__draw = (n) => new Promise((done) => { const one = (i) => raf(() => { ts += 100; held = ts; for (const cb of queue.splice(0)) cb(ts); if (i + 1 < n) one(i + 1); else done(); }); one(0); });
     window.__noHud = true;
-  });
+  }, NOGRAIN);
   const p = await ctx.newPage();
   p.on('pageerror', (e) => console.log('page error:', e.message));
   p.on('console', (m) => { if ((m.type() === 'error' && !/404/.test(m.text())) || /shader|compile|would not build|cloud.*fail/i.test(m.text())) console.log('console', m.type(), m.text().slice(0, 1500)); });

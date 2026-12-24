@@ -1664,8 +1664,16 @@ over it (breaking through is later). The Beetle wades a lake to 1.2 m as anywher
 so with today's float ratings every ship sinks in methane (one number, `floatRho` in `liquid.js`, changes that). The
 look is the graphics card's alone; the processor renderer draws the flat ground there. Pictures:
 `docs/worlds/kelvaris-nyxar/liquids/` (`node tools/kn-liquids-shots.mjs`, `--realgpu`).
-For now they have stand-in looks (the plain icy face, Titan's, Saturn's); their ground, sky, weather, liquids and
-animals are later stages. Map shots: `docs/worlds/w1/` (`node tools/worlds-w1-shots.mjs`).
+Map shots: `docs/worlds/w1/` (`node tools/worlds-w1-shots.mjs`).
+
+**Their looks, skies and weather** (stages W2 and W3; on the graphics card). From orbit **Kelvaris** is blue-white ice
+with smooth frozen seas and its sea-ice fields where the flight finds them; **Nyxar** is tan and amber under its haze,
+with dark dune seas round the equator and its near-black lakes in the north. Kelvaris's sky is pale steel blue with a
+thin white horizon, Nyxar's amber darkening to brown. The giant each goes round is seen through the air at its true
+size and phase; on Nyxar it shows softly through haze, cloud and fog at all times (`src/flight/gpu-alien-air.js`,
+which also grades the light near the ground). Each world has weather knobs on its record (`weather`: a share for each
+cloud genus, humidity, cloud base, wind and pooled fog; `src/flight/weather.js` `weatherKnobsOf`, and the same numbers
+on the card). Pictures: `docs/worlds/kelvaris-nyxar/`. The giant on Saturn's stand-in look is unchanged.
 
 **The Frosthorn and herds by species** (stage W5; `src/flight/herds.js`, on the graphics card only). Kelvaris has its
 first animal: a shaggy, ringed-horned grazer 2.5 m at the shoulder, in herds of 4 to 10 that walk, graze with their
