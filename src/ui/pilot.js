@@ -22,7 +22,7 @@ import { STATION_TYPES } from '../flight/stationtypes.js';
 import { systemScene, advance, v3, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, PAD_SIZES, wetAt, stationById, stationKey, stationsOf, occluder } from '../flight/world3d.js';
 import { spireOf, spireWorld, aerostatsOf, aerostatById, aerostatNear, kindOf } from '../flight/aerostat.js';
 import { devSite } from '../flight/racetrack.js';
-import { SPEC, makeCraft, flyStep, requestDocking, padFor, padStep, padHeld, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip, JET_S, glideToFor, siteGlideFor } from '../flight/craft.js';
+import { SPEC, onCraftSay, makeCraft, flyStep, requestDocking, padFor, padStep, padHeld, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip, JET_S, glideToFor, siteGlideFor } from '../flight/craft.js';
 import { drawDockMenu, TILES as DOCK_TILES } from '../flight/dockmenu.js';
 import { neighbors, systemName } from '../space/galaxy.js';
 import { mavisEntry, MAVIS } from '../space/authored.js';
@@ -79,6 +79,7 @@ import { beetleOn } from '../vehicles/trailglass-draw.js';
 import { loadBeetle } from '../vehicles/trailglass.js';
 import { feedEvery, feedCost } from '../flight/rover-feed.js';
 import { drawHudAny } from '../flight/hudstyles/index.js';
+import { gameLog } from '../flight/msglog.js'; // (the message log the HUD's message panel and the comms panel's LOG tab read)
 import { marksOn, markById, markPos, markText, wpNum } from '../flight/waypoint.js';
 import { fmtDist, RETICLES, reticle, setReticle } from '../flight/hud.js';
 import { MW1_SEED, worldStore, seedLine } from '../space/world.js';
@@ -180,14 +181,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   const stick = [0, 0];
   let drag = null;
   const now = () => performance.now() / 1000;
-  const say = (s, secs = 3) => { toast = { text: s, until: now() + secs }; };
+  const say = (s, secs = 3) => { toast = { text: s, until: now() + secs }; gameLog.push(s, { src: 'ship', ttl: secs }); }; // (the toast is kept for the maps' own line; the HUD shows the log's)
   // (frozen: the page about to load again into a game just put in place, a new career's or an import's, so nothing of
   // this one is written back over it as it goes)
   let frozen = false;
   const save = () => { if (frozen) return; if (session) { if (session.at) profile.lastAt = portHere(); profile.fuel = fuelForSave(session); profile.hull = session.ship.hull; if (session.ship.mags) (profile.outfit || (profile.outfit = {})).mags = { ...session.ship.mags }; } saveProfile(profile, storage); saveGame(); savedAt = now(); };
-  const comm = (who, text) => { if (session) { session.comms.push({ who, text, t: session.t, mt: session.scene && session.scene.mt }); if (session.comms.length > 80) session.comms.shift(); if (now() - beepAt > 0.6) { beepAt = now(); sound.play('beep'); } } };
+  const comm = (who, text) => { if (session) { session.comms.push({ who, text, t: session.t, mt: session.scene && session.scene.mt }); gameLog.comm(who, text); if (session.comms.length > 80) session.comms.shift(); if (now() - beepAt > 0.6) { beepAt = now(); sound.play('beep'); } } };
   // (the feedback: its log line is the comms log's, without the beep; HINTS is the GAME screen's setting, on unless switched off)
-  const feedback = createFeedback({ K: (id, f) => promptOf(id, f), log: (who, text) => { if (session) { session.comms.push({ who, text, t: session.t, mt: session.scene && session.scene.mt }); if (session.comms.length > 80) session.comms.shift(); } }, hints: () => controls.hints !== false });
+  const feedback = createFeedback({ K: (id, f) => promptOf(id, f), log: (who, text) => { if (session) { session.comms.push({ who, text, t: session.t, mt: session.scene && session.scene.mt }); gameLog.comm(who, text); if (session.comms.length > 80) session.comms.shift(); } }, hints: () => controls.hints !== false });
+  // (the message log: its lines timed by the ship's clock for the LOG tab; the flown craft's own lines (craft.js say) go in as they are said)
+  gameLog.mtClock = () => (session && session.scene ? session.scene.mt : null);
+  onCraftSay((c, m, secs) => { if (session && c === cur()) gameLog.push(m, { src: 'craft', ttl: secs }); });
   // ───────── pl: the pilot as its split-out subsystems see it (src/ui/pilot/*.js, docs/engine/pilot-split.md) ─────────
   // Each subsystem module is a factory, xxxOps(pl), called where its code used to be. pl reaches the pilot's live state and functions through getters
   // (and setters for what a module assigns), so the closure stays the one owner of its variables. A name a module needs gets a getter here.
@@ -1970,6 +1974,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       case 'nav': panel = { kind: 'nav', sel: 0, tab: 0 }; return;
       case 'right': if (c.kind !== 'ship' && c.kind !== 'skiff' && c.kind !== 'rover') return say('The ship\'s panel is at its helm', 1.6); panel = { kind: 'ship', sel: 0, tab: 0 }; return;
       case 'comms': panel = panel && panel.kind === 'comms' ? null : { kind: 'comms', sel: null }; return;
+      case 'msglog': panel = panel && panel.kind === 'comms' && panel.tab === 1 ? null : { kind: 'comms', tab: 1, sel: null }; return; // (the message log: the comms panel's LOG tab)
       case 'role': if (c.kind !== 'ship' && c.kind !== 'rover') return say('The role panel is at the ship\'s helm', 1.6); panel = panel && panel.kind === 'role' ? null : { kind: 'role', sel: 0, tab: c.kind === 'rover' ? ROLE_TABS.indexOf('VEHICLES') : 0 }; return;
       case 'fa':
         if (!ship && c.kind !== 'skiff') return;
@@ -2491,7 +2496,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     sound, targetAhead: () => targetAhead(), spawnPirates: (n = 1) => spawnPirates(n), fire: (on) => { mouseDown = on; }, interdict: () => startInterdiction(),
     goSite: (m, from = 'concourse') => goSite(m, from), siteRun,
     /** For tests and the screenshots: the rover out (the lift sets it down), what is flown now and the view, the seat left and taken again. */
-    dev: { landing: feedback, roverWalk, boardRover: (s) => boardRover(s), frameOn: () => gpuFrameOn(), stats: () => renderer.stats, /* (the last frame's numbers: tools/golden-run.mjs --inspect) */ beetleOn: () => beetleOn(), roverBt: () => { const c = session.rover; return c && c.btState; }, get flying() { return flying; }, set flying(v) { flying = v; }, setView: (k, v) => { session.views[k] = v; } },
+    dev: { landing: feedback, msgs: gameLog, say: (s, secs) => say(s, secs), comm: (who, text) => comm(who, text), /* (the pilot's own toast and comms line, for the message panel's tests and shots) */ roverWalk, boardRover: (s) => boardRover(s), frameOn: () => gpuFrameOn(), stats: () => renderer.stats, /* (the last frame's numbers: tools/golden-run.mjs --inspect) */ beetleOn: () => beetleOn(), roverBt: () => { const c = session.rover; return c && c.btState; }, get flying() { return flying; }, set flying(v) { flying = v; }, setView: (k, v) => { session.views[k] = v; } },
     /** For tests and the screenshots: Continuum's jump (docs/continuum/): go into the tunnel toward a system now, hold the trip at a share of it, its state. */
     continuum: {
       go: (id) => { const sh = session.ship, sc = session.scene, to = getSystem(session.seed, id, data.space); if (!to) return false; panel = null; session.inside = false; session.at = null; walk.setPlace('ship'); const dir = sysDir(sc.sys, jumpDir(sc.sys.pos, to.pos)); placeArrival(sc, sh, dir); for (let n = 0; n < 1e5 && !(session.preField && session.preField.to === id && session.preField.field); n++) chargeWarm(id); /* (no charge here: its warming done now) */ const o = ortho(dir, [0, 0, 1]); Object.assign(sh, { f: o.f, r: o.r, u: o.u, jumpTo: { id, name: to.name, d: Math.hypot(...to.pos.map((v, i) => v - sc.sys.pos[i])), fuel: 0, cls: to.star && to.star.cls, dir }, mode: 'hyper', hyperT: 0, v: [0, 0, 0] }); flying = 'ship'; return true; },

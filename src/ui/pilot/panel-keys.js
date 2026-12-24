@@ -93,6 +93,7 @@ export function panelKeyOps(pl) {
       return;
     }
     if (pl.panel.kind === 'comms') {
+      if (k === 'tabNext' || k === 'tabPrev') { pl.panel.tab = pl.panel.tab === 1 ? 0 : 1; pl.panel.sel = null; return; } // (COMMS and LOG: the message log)
       const n = pl.panel.n || 0;
       if (pl.panel.sel == null) pl.panel.sel = n - 1;
       if (k === 'ArrowUp') pl.panel.sel = Math.max(0, pl.panel.sel - 1);

@@ -142,7 +142,7 @@ test('the classic HUD\'s instruments are elements: each draws in its own box, an
     const got = [], { g } = recorder(); gridContext(g, UI.K);
     drawHudAny(g, opts('combat', { hudSink: (ctx, el) => got.push(el) }));
     const ids = got.map((e) => e.id);
-    for (const id of ['mode', 'flags', 'comms', 'band', 'radar', 'speed', 'power', 'ship', 'status', 'heat', 'compass', 'target', 'prompts', 'message', 'banner']) assert.ok(ids.includes(id), `${id}: ${ids}`);
+    for (const id of ['mode', 'flags', 'band', 'radar', 'speed', 'power', 'ship', 'status', 'heat', 'compass', 'target', 'msgpanel']) assert.ok(ids.includes(id), `${id}: ${ids}`); // (the comms, prompts, message and banner moved into one element, the message panel: src/flight/msgpanel.js)
     for (const el of got.filter((e) => e.id !== 'banner')) {
       const at = recorder(); gridContext(at.g, 2); at.g.hair = 2; drawElement(at.g, el);
       const own = recorder();

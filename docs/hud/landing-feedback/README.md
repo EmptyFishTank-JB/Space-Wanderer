@@ -1,5 +1,7 @@
 # Landing and transition feedback
 
+> Since 2026-12-24 the banners, the cue, the ground check's word and the idle hint are drawn as lines of the HUD's message panel, not in their own slots in the middle of the view (`docs/hud/message-panel/README.md`). The words, rules and timings below are unchanged; the pictures here show the old places.
+
 What the player sees and is told from the station pad to flight, gravity cruise, glide, approach, touchdown, the Trailglass Beetle and back. Spec: `claude_review/Space-Wanderer_Grok_Bot_Landing_and_Transition_Feedback_Spec_2026-12-21.md`, as answered in `claude_review/Space-Wanderer_Claude_Answers_to_Grok_Bot_Specs_Batch2_2026-12-22.md`. Everything is HUD-layer canvas text in the 3x5 font with stepped fades; no GPU passes, no readbacks.
 
 Pictures: `<name>-1x.png` (a 320 x 180 screen) and `<name>-2x.png` (640 x 360: the same 320 x 180 layer at double size). Made by `node tools/landing-feedback-shots.mjs` in the real game.

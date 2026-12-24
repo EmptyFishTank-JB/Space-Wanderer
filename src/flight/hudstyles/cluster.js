@@ -3,14 +3,16 @@
 // (with the hold); the environment where there is a world. The foot's middle: the throttle, the radar, the power distributor and the speed; a ribbon over the middle
 // has the mode and the status lights. A tile that has nothing to say is not there. With a button held, the tiles it works on turn into its button lists.
 import { UW as W, UH as H } from '../../render/ui.js';
-import { sep } from '../../render/gfx.js';
 import { fmtSpeed, fmtDist, fmtEta, radarScope, ownShipHolo, targetHoloDraw, compassMark } from '../hud.js';
 import { drawWorld } from '../hudworld.js';
 import { FLAG_LAMPS } from '../hudstate.js';
 import * as K from '../hudtiles.js';
+import { panelTile, SKIN } from '../msgpanel.js';
 const { C, rect, text, tw, clamp01, layout, drawTiles, pipGeom } = K;
 
 const TEAL = [96, 170, 170], PANEL = [8, 14, 16];
+/** The message panel as a cluster tile: its dark panel, the teal edge. */
+const CLUSTER_SKIN = { ...SKIN, back: PANEL, backA: 0.66, edge: TEAL, info: C.white, comms: C.ice };
 const lowc = (v, lo, c) => (v < lo ? C.red : c);
 export function geometry(W0 = W, H0 = H) { const big = H0 >= 240; return { big, cw: big ? 82 : 70, foot: big ? 52 : 44, cm: Math.round(W0 / 2) }; }
 /** A tile's frame: a dark panel, an accent on its top edge, its title. Draws into r; returns the inner x, y. */
@@ -23,7 +25,7 @@ const row = (ctx, x, y, w, lab, v, col, num) => { text(ctx, lab, x, y, C.dim); K
 const trim = (s, n) => String(s).toUpperCase().slice(0, Math.max(1, n));
 
 export function tiles(S) {
-  const { o, c, t } = S, { big, cw, foot, cm } = geometry(), T = S.target, hold = !!o.holdWheel, list = [];
+  const { o, c, t } = S, { big, cw, foot, cm } = geometry(), T = S.target, list = [];
   const inner = Math.floor((cw - 6) / 4);
   // ── the ribbon over the middle: the mode, the place, the status lights ──
   const pills = [['MASS', S.mass, C.cyan], ['GEAR', S.gear, C.amber], ['SCOOP', S.scoop, C.amber], ['LGT', S.lights, C.amber], ['FA', !S.faOff, S.faOff ? C.red : C.green], ['HARD', !!S.hardpoints, C.amber], ['WANT', S.wanted, C.red], ['DOCK', !!o.ap, C.blue]];
@@ -76,9 +78,7 @@ export function tiles(S) {
     const bad = S.modules.some((m) => m.k < 0.8), [x, y1] = frame(ctx, r, 'MODULES', C.green, bad ? 'DAMAGE' : 'OK');
     S.modules.forEach((m, i) => { const xx = x + (i % 2) * Math.floor((cw - 6) / 2), yy = y1 + Math.floor(i / 2) * 7, col = m.k < 0.5 ? C.red : m.k < 0.8 ? C.amber : C.green; text(ctx, m.n.slice(0, 3), xx, yy, m.k < 0.8 ? col : C.dim); K.hbar(ctx, xx + 13, yy + 1, Math.floor((cw - 6) / 2) - 16, 3, m.k, col); });
   } }); }
-  const crows = [];
-  if (!hold) for (const m of S.comms.slice(-2)) { const a = clamp01(1.4 - m.age / 14); if (a > 0) crows.push([trim(`${m.who}: ${m.text}`, big ? inner * 2 : inner * 2).slice(0, inner * 2), a]); }
-  if (big && crows.length) list.push({ id: 'commsTile', anchor: 'tl', opt: true, w: cw, h: 12 + crows.length * 14, draw: (ctx, r) => { const [x, y1] = frame(ctx, r, 'COMMS', C.ice); crows.forEach(([s, a], i) => { text(ctx, s.slice(0, inner), x, y1 + i * 14, i ? C.dim : C.ice, a); if (s.length > inner) text(ctx, s.slice(inner, inner * 2), x, y1 + i * 14 + 7, C.dim, a); }); } });
+  // (the comms are the message panel's lines: src/flight/msgpanel.js)
   // ── the right column: ENV, TARGET, NAV, MISSION ──
   if (S.alt) list.push({ id: 'env', anchor: 'tr', opt: true, w: cw, h: 12 + 21, draw: (ctx, r) => { const [x, y1] = frame(ctx, r, 'ENVIRONMENT', C.cyan); text(ctx, `ALT ${S.altText[0]}`.slice(0, inner), x, y1, C.green); text(ctx, S.altText[1].slice(0, inner), x, y1 + 7, S.alt.vs < -0.007 && S.alt.alt < 1 ? C.red : C.green); text(ctx, `G ${S.gravity.toFixed(2)}`, x, y1 + 14, C.dim); } });
   list.push({ id: 'target', anchor: 'tr', w: cw, h: 58, draw: (ctx, r) => {
@@ -101,18 +101,14 @@ export function tiles(S) {
   if (S.mission) ml.push([trim(S.mission.title, inner), C.ice], [trim(S.mission.where, inner), C.dim], [trim(S.mission.left, inner), C.dim]);
   if (S.cargo) ml.push([`HOLD ${S.cargo.used}/${S.cargo.cap}`, C.dim]);
   if (ml.length) list.push({ id: 'mission', anchor: 'tr', opt: true, w: cw, h: 12 + ml.length * 7, draw: (ctx, r) => { const [x, y1] = frame(ctx, r, S.mission ? 'MISSION' : 'CARGO', S.mission ? (S.mission.col || C.amber) : C.dim); ml.forEach(([s, col], i) => text(ctx, s, x, y1 + i * 7, col)); } });
-  // ── the middle: the flags (left of the view's middle), the help, the message, the prompts and comms over the foot ──
+  // ── the middle: the flags (left of the view's middle), the message panel over the foot ──
   const flags = S.flags.filter(([s]) => !Object.values(FLAG_LAMPS).some((re) => re.test(s)));
   const fx = cw + 5, flagRoom = Math.max(0, Math.floor((H - foot - 46 - 14) / 8)), shown = flags.slice(0, flags.length > flagRoom ? Math.max(0, flagRoom - 1) : flagRoom);
   if (flags.length > shown.length) shown.push([`+${flags.length - shown.length} MORE`, C.dim]);
-  if (S.help && !hold) { const hw = Math.max(...S.help.map((s) => tw(sep(s)))) + 8; list.push({ id: 'help', anchor: 'at', at: () => [cm - Math.floor(hw / 2), 40], w: hw, h: S.help.length * 8 + 4, draw: (ctx, r) => { rect(ctx, C.ink, r.x, r.y, r.w, r.h, 0.5); S.help.forEach((s, i) => text(ctx, sep(s), r.x + 4, r.y + 3 + i * 8, [200, 220, 210])); } }); }
   if (shown.length) list.push({ id: 'flags', anchor: 'at', at: () => [fx, 40], w: Math.max(...shown.map(([s]) => tw(s))) + 6, h: shown.length * 8, opt: true, draw: (ctx, r) => shown.forEach(([s, col], i) => { rect(ctx, C.ink, r.x, r.y + i * 8, tw(s) + 6, 8, 0.5); text(ctx, s, r.x + 3, r.y + i * 8 + 1, col); }) });
-  const free = W - 2 * cw - 14, cn = Math.floor(free / 4);
-  const msgLs = S.toast ? K.wrap(String(S.toast).toUpperCase(), cn).slice(0, 3) : [];
-  const pr = hold ? [] : S.prompts.slice(0, 2).map((s) => s.slice(0, cn));
-  pr.forEach((s, i) => list.push({ id: `prompt${i}`, anchor: 'bc', opt: i > 0, w: tw(s) + 4, h: 7, draw: (ctx, r) => { rect(ctx, C.ink, r.x, r.y, r.w, r.h, 0.6); text(ctx, s, r.x + 2, r.y + 1, C.amber); } }));
-  if (!big && !hold) crows.forEach(([s, a], i) => list.push({ id: `comm${i}`, anchor: 'bc', opt: true, w: tw(s.slice(0, cn)) + 4, h: 7, draw: (ctx, r) => { rect(ctx, C.ink, r.x, r.y, r.w, r.h, 0.55 * a); text(ctx, s.slice(0, cn), r.x + 2, r.y + 1, C.ice, a); } }));
-  msgLs.forEach((s, i) => list.push({ id: `msg${i}`, anchor: 'bc', opt: true, w: tw(s) + 4, h: 7, draw: (ctx, r) => { rect(ctx, C.ink, r.x, r.y, r.w, r.h, 0.6); text(ctx, s, r.x + 2, r.y + 1, [230, 240, 235], S.msgAlpha); } }));
+  const free = W - 2 * cw - 14;
+  // over the foot's middle, between the columns: the message panel (the messages, the comms, the cue, the prompts, the help), its top clear of the reticle
+  { const tp = panelTile(S, { anchor: 'bc', maxW: Math.min(free, 220), maxH: Math.max(28, H - foot - 4 - (Math.round(H / 2) + 4)), skin: CLUSTER_SKIN, helpW: free }); if (tp) list.push(tp); }
   return list;
 }
 export function place(S) { const g = geometry(); return layout(tiles(S), S, W, H, { top: 13, bottom: g.foot + 4, gap: 3 }); }

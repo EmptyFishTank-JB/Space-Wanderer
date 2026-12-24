@@ -2966,6 +2966,19 @@ mirror of the flight's right-handed one, and its view had been built as if it we
 The VISOR and HALO get louder as the danger grows (a hostile close, a lock on you, a low shield or hull, heat, a hit, an interdiction), and fall quiet over a few
 seconds. The cost of drawing each, in the browser's own canvas on the combat frame: `docs/hud-styles/draw-times-ui1.txt` (a 320x180 layer) and `-ui0.4.txt` (960x540).
 
+**The message panel** (the owner's direction, 2026-12-24: every word the HUD says in one place): one box on the HUD holds all its transient text, the
+pilot's own messages, the craft's (thin ice, too deep, mass locked...), the comms, the transition banners (GLIDE, GLIDE COMPLETE, LANDED...), the ground
+check's word, the glide about to break, a star too close; under a rule, what is live: the steer-to-mark cue (`MARK 042° · 6.2 KM...`), the prompts (what
+the buttons do now, on one line where they fit: `J ABORT THE JUMP · TO KEPLER: 40%`, SAFE DROP: J) and the idle hint; the help, while it's up, heads it.
+Newest at the foot, by the prompts; each line has its severity's color down its left edge (white news, amber warnings, red danger, blinking), the comms
+theirs, a banner its class's; a repeat refreshes its one line instead of stacking ("Thin ice nearby" said every second is one line); at most four
+messages show, each for its time (6 s news, 8 warnings, 10 danger, 14 comms) and then fade in three steps. Every HUD style places it where its layout
+has room: CLASSIC and CONSOLE bottom left over the dashboard, HALO bottom left of the radar, VISOR and CLUSTER over the foot's middle; the walk at its
+foot's right; the Beetle's glass on its comms tile. On the view stays only what points at something: brackets, markers and their labels, the compass,
+the gauges. **The message log**: `SHIFT+T` (X+A on a pad; every place: ship, rover, on foot) opens the comms panel on its new **LOG** tab, every line said
+this session with the ship's clock and how many times it came (Q/E or the bumpers switch COMMS and LOG). `src/flight/msglog.js` (the log),
+`src/flight/msgpanel.js` (the panel); `docs/hud/message-panel/README.md`, pictures before and after made by `node tools/message-panel-shots.mjs [--before]`.
+
 **Version** (Options, Game): the latest commit on GitHub's main branch, asked of GitHub when you open the options
 (Enter on it asks again): its short hash, and below it how long ago and what it was. Any push shows here, whatever it
 changed. The page you're playing is what GitHub Pages last published, usually a minute or two behind it: reload once

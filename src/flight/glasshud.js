@@ -108,10 +108,14 @@ export function glassData(o, g) {
   }
   out.coords = o.coords && o.coords.text ? o.coords.text.toUpperCase().split(' ') : null;
   if (g.up) { out.attitude = attitudeOf(g.fr, g.up); out.attitude.tip = tipLevel(out.attitude); }
-  // comms: the toast or the craft's message first among the lines, then the radio, newest last
+  // comms: the message panel's lines where the HUD has them (src/flight/msgpanel.js: the toasts, the craft's lines, the radio, the banners, deduplicated),
+  // else the radio, then the toast or the craft's message, newest last
   const msg = c.msgT > 0 && c.msg ? c.msg : o.toast;
-  out.comms = (o.comms || []).slice(-4).map((m) => ({ s: `${String(m.who).toUpperCase()}: ${String(m.text).toUpperCase()}`, age: m.age, you: m.who === 'you' }));
-  if (msg) out.comms.push({ s: String(msg).toUpperCase(), age: 0, you: true });
+  if (o.msgs) out.comms = o.msgs.map((m) => ({ s: String(m.text).toUpperCase(), age: m.src === 'comms' ? m.age : 0, you: m.src !== 'comms' || /^you$/i.test(m.who || '') }));
+  else {
+    out.comms = (o.comms || []).slice(-4).map((m) => ({ s: `${String(m.who).toUpperCase()}: ${String(m.text).toUpperCase()}`, age: m.age, you: m.who === 'you' }));
+    if (msg) out.comms.push({ s: String(msg).toUpperCase(), age: 0, you: true });
+  }
   out.prompts = [...(o.help || []), ...(o.prompts || [])].map(String); // (the help's lines, while it is up, are paged in with the prompts)
   const fuel = c.fuel ?? 1, flags = flagList(o, c, true, g.t).map(([s, col]) => ({ s: s.replace(/ \u00b7 /g, ' ').replace(/ DEG$/, ''), warn: col === RED || /STRESS|OVERDUE|WANTED|LOW/.test(s) }));
   const sc = o.scene, where = !sc ? null : c.fr.kind === 'station' ? sc.station.name : c.fr.kind === 'spin' || c.fr.kind === 'body' ? `NEAR ${sc.byId[c.fr.id].name}` : sc.sys.name;
@@ -123,7 +127,7 @@ export function glassData(o, g) {
   out.status.push(...flags);
   // (the mode chip first in the status tile: BEETLE in the cab; and a transition banner as the comms tile's newest line: landing feedback, src/flight/landing-feedback.js)
   if (o.chip) out.status.unshift({ s: o.chip.line, warn: o.chip.cls === 'alert' });
-  if (o.banner && o.banner.text) out.comms.push({ s: `${o.banner.b.title}${o.banner.b.sub ? `: ${o.banner.b.sub}` : ''}`, age: 0, you: true });
+  if (o.banner && o.banner.text && !o.msgs) out.comms.push({ s: `${o.banner.b.title}${o.banner.b.sub ? `: ${o.banner.b.sub}` : ''}`, age: 0, you: true });
   // the markers: the waypoint, the ship and its lift, the target, the marks; each where its direction crosses the glass, if it is in the HUD area
   const at = (p) => (p ? anglesTo(p, g.fr, g.eye) : null);
   if (o.wp && o.wp.p) { const a = at(o.wp.p); if (a) out.markers.push({ kind: 'wp', ...a, label: fmtGround(o.wp.d), sub: out.nav && out.nav.name }); }

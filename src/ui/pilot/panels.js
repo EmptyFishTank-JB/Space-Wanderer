@@ -34,6 +34,8 @@ import { PRICES, rankOf } from '../../flight/career.js';
 import { drawServices, drawGalaxy, drawLeft, drawRight, drawFireGroups, LEFT_TABS, RIGHT_TABS, drawFss, drawComms, drawRole, ROLE_TABS, recordHits, hitAt as hitUnder } from '../../flight/panels.js';
 import { shipModules, powerUse } from '../../flight/shipsys.js';
 import { rect, text, textWidth } from '../../render/gfx.js';
+import { gameLog } from '../../flight/msglog.js';
+import { lineColor } from '../../flight/msgpanel.js';
 import { isBookmarked, bookmarkList, bookmarkedSystems, bookmarksIn } from '../../flight/bookmarks.js';
 import { RECALL_M } from './consts.js';
 
@@ -153,7 +155,7 @@ export function panelsOps(pl) {
       drawRight(ctx, R, pl.panel);
     } else if (pl.panel.kind === 'comms') {
       const C = commsData();
-      pl.panel.n = C.log.length;
+      pl.panel.n = pl.panel.tab === 1 ? C.msgs.length : C.log.length;
       drawComms(ctx, C, pl.panel);
     } else if (pl.panel.kind === 'role') {
       const R = roleData(), t = pl.panel.tab || 0;
@@ -378,12 +380,13 @@ export function panelsOps(pl) {
     );
     return out;
   }
-  /** The comms panel: every message heard this flight, with when (the ship's clock) and who. */
+  /** The comms panel: every message heard this flight, with when (the ship's clock) and who; its LOG tab, the message log (every line the HUD's message panel showed, src/flight/msglog.js), each in its severity's color. */
   function commsData() {
     const clock = (mt) => { if (mt == null) return '--:--'; const d = ((mt % 86400) + 86400) % 86400; return `${String(Math.floor(d / 3600)).padStart(2, '0')}:${String(Math.floor((d % 3600) / 60)).padStart(2, '0')}`; };
     const log = pl.session.comms.map((m) => ({ who: m.who === 'you' ? 'you' : m.who, text: m.text, when: clock(m.mt), col: m.who === 'you' ? C_GREEN : C_BLUE }));
+    const msgs = gameLog.history().filter((e) => e.src !== 'walk').map((e) => ({ text: e.text, when: clock(e.mt), col: lineColor(e), n: e.n }));
     const L = labelOf;
-    return { log, hint: pad.connected ? `${L('menu.up')}/${L('menu.down')} SCROLL  ${L('menu.back')} CLOSE` : 'UP/DOWN SCROLL  M CLOSE' };
+    return { log, msgs, hint: pad.connected ? `${L('menu.up')}/${L('menu.down')} SCROLL  ${L('menu.tabPrev')}/${L('menu.tabNext')} COMMS, LOG  ${L('menu.back')} CLOSE` : 'UP/DOWN SCROLL  Q/E COMMS, LOG  M CLOSE' };
   }
   /** The role panel: the helm's duties, the crew, the vehicles. */
   function roleData() {

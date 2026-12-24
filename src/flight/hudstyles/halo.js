@@ -4,15 +4,17 @@
 // pulsing wedge there and the ring flares where it lies. A small radar stays at the foot for range. In calm space the ring is thin and quiet; in combat it thickens
 // and everything lights. The corners hold what is asked: the place and status words, the route and mission, the comms, the target card, the prompts.
 import { UW as W, UH as H } from '../../render/ui.js';
-import { sep } from '../../render/gfx.js';
 import { fmtSpeed, fmtDist, fmtEta, radarScope, ownShipHolo, targetHoloDraw } from '../hud.js';
 import { drawWorld } from '../hudworld.js';
 import { FLAG_LAMPS } from '../hudstate.js';
 import { v3 } from '../world3d.js';
 import * as K from '../hudtiles.js';
-const { C, rect, text, tw, clamp01, layout, drawTiles } = K;
+import { panelTile, SKIN } from '../msgpanel.js';
+const { C, rect, text, tw, layout, drawTiles } = K;
 
 const D2R = Math.PI / 180, INK = [170, 235, 220];
+/** The message panel in the halo's ink. */
+const HALO_SKIN = { ...SKIN, backA: 0.45, info: INK, comms: INK, rule: [70, 120, 110] };
 const V = { t: null, alert: 0 };
 /** How loud it is: rises at once, falls over a few seconds. */
 function prep(S) {
@@ -91,9 +93,7 @@ export function tiles(S) {
   if (S.altText) rt.push([`ALT ${S.altText[0]}`, INK, 0.9], [S.altText[1], S.alt.vs < -0.007 && S.alt.alt < 1 ? C.red : INK, 0.9], [`G ${S.gravity.toFixed(2)}`, C.dim, 0.9]);
   if (big && S.modules) S.modules.filter((m) => m.k < 0.8).slice(0, 3).forEach((m) => rt.push([`${m.n} ${Math.round(m.k * 100)}`, m.k < 0.5 ? C.red : C.amber, 0.95]));
   if (rt.length) { const rw = Math.min(maxL - 2, Math.max(...rt.map(([s]) => tw(s)))); list.push({ id: 'right', anchor: 'tr', opt: true, w: rw, h: rt.length * 7, draw: (ctx, r) => rt.forEach(([s, col, a], i) => K.rtext(ctx, s.slice(0, Math.floor(r.w / 4)), r.x + r.w, r.y + i * 7, col, a)) }); }
-  if (S.help && !hold) { const hw = Math.max(...S.help.map((s) => tw(sep(s)))) + 8; list.push({ id: 'help', anchor: 'at', at: () => [cm - Math.floor(hw / 2), 3], w: hw, h: S.help.length * 8 + 4, draw: (ctx, r) => { rect(ctx, C.ink, r.x, r.y, r.w, r.h, 0.5); S.help.forEach((s, i) => text(ctx, sep(s), r.x + 4, r.y + 3 + i * 8, [200, 220, 210])); } }); }
-  const msgLs = S.toast ? K.wrap(String(S.toast).toUpperCase(), Math.max(20, Math.floor((maxL * 0.9) / 4))).slice(0, 2) : [];
-  // the foot: the radar; the target card bottom right with the prompts over it; the comms bottom left
+  // the foot: the radar; the target card bottom right; the message panel bottom left (the messages, the comms, the cue, the prompts, the help: src/flight/msgpanel.js)
   list.push({ id: 'radar', anchor: 'at', at: () => [cm - rr[0] - 1, H - rr[1] * 2 - 7], w: rr[0] * 2 + 3, h: rr[1] * 2 + 3, draw: (ctx) => { ctx.save(); ctx.globalAlpha = (hold ? 0.3 : 1) * (0.4 + 0.6 * al); radarScope(ctx, o, c, T, S.W0, t, cm, H - rr[1] - 6, rr[0], rr[1], { ring: INK, back: [6, 22, 20], ba: 0.35, rings: false }); ctx.restore(); } });
   // the power distributor in the ring's foot (a tile, so nothing is put on it)
   if (S.pips) { const PG = pipsGeom(g); list.push({ id: 'pips', anchor: 'at', at: () => [PG.x, PG.y], w: PG.w, h: PG.h, draw: (ctx) => drawPips(ctx, S, PG, al > 0.5) }); }
@@ -107,13 +107,8 @@ export function tiles(S) {
     if (T.subLine) { rect(ctx, C.ink, r.x + 35, r.y + 18, r.w - 37, 8, 0.8); text(ctx, `> ${T.subLine}`.slice(0, room), r.x + 36, r.y + 19, [240, 200, 120]); } // (the subsystem picked: in the eta's place)
     if (T.hull !== undefined) { K.hbar(ctx, r.x + 3, r.y + 28, Math.floor(r.w / 2) - 5, 2, T.shield ?? 0, C.blue); K.hbar(ctx, r.x + Math.floor(r.w / 2) + 2, r.y + 28, Math.floor(r.w / 2) - 5, 2, T.hull, T.hull < 0.3 ? C.red : C.green); } else text(ctx, String(T.kindLabel || '').toUpperCase().slice(0, Math.floor((r.w - 6) / 4)), r.x + 3, r.y + 28, C.dim, 0.9);
   } });
-  const pw = Math.floor(Math.min(24, (W - cm - rr[0] - 12) / 4));
-  (hold ? [] : S.prompts.slice(0, 2)).forEach((s, i) => { const w = s.slice(0, pw + 8); list.push({ id: `prompt${i}`, anchor: 'br', opt: i > 0, w: tw(w) + 4, h: 7, draw: (ctx, r) => { rect(ctx, C.ink, r.x, r.y, r.w, r.h, 0.55); text(ctx, w, r.x + 2, r.y + 1, C.amber); } }); });
-  const cn = Math.max(10, Math.floor((cm - rr[0] - 12) / 4));
-  const crows = []; if (!hold) for (const m of S.comms.slice(-2)) { const a = clamp01(1.4 - m.age / 14); if (a > 0) K.wrap(`${m.who.toUpperCase()}: ${m.text.toUpperCase()}`, cn).slice(0, 2).forEach((l, k) => crows.push([k ? `  ${l}` : l, a])); }
-  crows.slice(-3).reverse().forEach(([s, a], i) => list.push({ id: `comm${i}`, anchor: 'bl', opt: true, w: tw(s) + 4, h: 7, draw: (ctx, r) => { rect(ctx, C.ink, r.x, r.y, r.w, r.h, 0.45 * a); text(ctx, s, r.x + 2, r.y + 1, INK, 0.95 * a); } }));
+  { const tp = panelTile(S, { anchor: 'bl', maxW: Math.max(96, Math.min(220, cm - g.R - 6, Math.round(W * 0.42))), maxH: Math.max(36, Math.min(72, H - 6 - (g.cy + 8))), skin: HALO_SKIN, helpW: W - 8 }); if (tp) list.push(tp); }
   if (S.kit && !hold) list.push({ id: 'kit', anchor: 'bl', opt: true, w: Math.min(tw(S.kit), cm - rr[0] - 12) + 4, h: 7, draw: (ctx, r) => text(ctx, S.kit.slice(0, Math.floor((r.w - 4) / 4)), r.x + 2, r.y + 1, INK, 0.5) });
-  msgLs.forEach((s, i) => list.push({ id: `msg${i}`, anchor: 'tl', opt: true, w: tw(s) + 4, h: 7, draw: (ctx, r) => { rect(ctx, C.ink, r.x, r.y, r.w, r.h, 0.5); text(ctx, s, r.x + 2, r.y + 1, INK, S.msgAlpha); } }));
   return list;
 }
 export function place(S) { prep(S); return layout(tiles(S), S, W, H, { top: 3, bottom: 3, gap: 1 }); }
