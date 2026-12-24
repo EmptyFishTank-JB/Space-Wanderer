@@ -38,9 +38,11 @@ vec4 wxPool(vec3 o, vec3 v, float tEnd, float foot, out float t0, out float tHal
   vec3 pc = o + v * min(tM * 0.5, 5000.0), L = uS[SH_L].xyz;
   vec3 upc = normalize(pc), tmc = toMap(upc);
   float lamG = dot(L, upc);
-  if (lamG > 0.45) return vec4(0.0);
+  if (lamG > 0.45 && uS[SH_CLW3].z <= 0.0) return vec4(0.0);
   Wx w = wxBroad(tmc, texUVG(tmc), lamG, pc);
   float cov = gain * smoothstep(0.45, 0.72, w.hum) * (1.0 - smoothstep(0.14, 0.42, lamG)) * (1.0 - smoothstep(0.6, 0.8, w.sys)) * (1.0 - smoothstep(0.35, 0.65, w.ins));
+  float keep = uS[SH_CLW3].z; // (a world whose fog stays: that share of it in humid air, whatever the sun's height, fading by day above it)
+  if (keep > 0.0) cov = max(cov, gain * keep * smoothstep(0.4, 0.65, w.hum));
   if (cov < 0.02) return vec4(0.0);
   float tau = 0.0, ta = 0.0, zTop = 0.0, ha = H;
   for (int k = 1; k <= 14; k++) {

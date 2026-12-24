@@ -22,7 +22,7 @@ import { seaMaskOf, coastNear } from './sea.js';
 import { shoreRegionGen, latticeOf, REGION, SHORE } from './shore.js';
 import { SEA_FS_CLOUD3D } from './gpu-cloud3d-glsl.js';
 import { cloudFrame, packCloudBlock, layerState } from './gpu-cloud3d.js';
-import { cloudTurns, weatherClock, fogPoolOf } from './weather.js';
+import { cloudTurns, weatherClock, fogPoolOf, weatherKnobsOf } from './weather.js';
 import { SEA_FS_CLOUDL, SEA_FS_CLOUDL_UP, SEA_FS_WXDBG, SEA_FS_SHADOW, SEA_FS_VEIL } from './gpu-cloud-layers-glsl.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
@@ -614,6 +614,8 @@ export class GpuSea {
     const P = fogPoolOf(F.body), c = (P && P.color) || [-1, -1, -1];
     put(SH.CLV6, P ? [P.depth, P.density, P.cover, P.fall] : [0, 0, 0, 0]);
     put(SH.CLV7, [c[0], c[1], c[2], weatherClock(F.body, F.mt || 0)]);
+    const W = weatherKnobsOf(F.body);
+    [SH.CLW0, SH.CLW1, SH.CLW2, SH.CLW3].forEach((j, i) => put(j, W.slice(i * 4, i * 4 + 4))); // (the world's own weather knobs: weather.js; zeros where it has none)
   }
   /** The volume's two draws (the color, premultiplied, blended on the frame; then the depth alone where it is past half opaque): 2 draw calls, whatever the eye's height. */
   drawCloud3d() {

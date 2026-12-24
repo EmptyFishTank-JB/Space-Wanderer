@@ -51,6 +51,7 @@ import { canDrawSea, seaTakesFrame } from './gpu-sea.js';
 import { splashesOf, splashPuffs } from './splash.js';
 import { toWorld } from './craft.js';
 import { hasCloud, climateOf } from './gpu-cloud3d.js';
+import { gpuAlienAir, alienAirOf, alienAirPlan } from './gpu-alien-air.js';
 import { cloudOffOf } from './weather.js';
 import { gpuSea } from './gpu-sea-draw.js';
 import { FxList } from './gpu-fx.js';
@@ -420,6 +421,7 @@ export class GraphicsRenderer extends SpaceRenderer {
    */
   groundAfter(o, air, near) {
     if (!near) return; // (a stand-in drawer's own drawSteps: the pass's caller draws the ground)
+    this.alienAir(o, 0); // (Kelvaris's and Nyxar's air over what lies beyond it, once the sky and the worlds are in: gpu-alien-air.js)
     this.groundLate(near, o, air); // (the plan the card's ground reads, made once: groundOnCard takes it)
     const t1 = performance.now();
     this.ground(near, o, air);
@@ -713,7 +715,8 @@ export class GraphicsRenderer extends SpaceRenderer {
       const cloud = !this.fxOn(o, 'clouds') || cloudTex ? false : cloudShadeField(cloudC, { W: R.w, H: R.h, focal: R.focal }, this.cloudBuf || (this.cloudBuf = new Uint8Array((CLOUD_NODES + 1) * (CLOUD_NODES_H + 1))));
       fx = { cloud: cloud ? this.cloudBuf : null, cloudTex, lamps: this.fxOn(o, 'lamps') };
     }
-    const run = { plan, view: { W: R.w, H: R.h, focal: R.focal }, origin, sink, fx, crisp: !!o.post.crisp, seamless: !!(o.post.crisp && o.post.seamless), seabed: !!(o.post.crisp && o.post.seabed), fill: !!(o.post.crisp && o.post.fill), c: { ...c, landC } };
+    // (the seabed only where there is a sea: without one, ground under the datum (a low plain, a basin) is dry ground, and was drawn as a floor in the dark under water)
+    const run = { plan, view: { W: R.w, H: R.h, focal: R.focal }, origin, sink, fx, crisp: !!o.post.crisp, seamless: !!(o.post.crisp && o.post.seamless), seabed: !!(o.post.crisp && o.post.seabed && c.body.seas), fill: !!(o.post.crisp && o.post.fill), c: { ...c, landC } };
     const ok = G.drawGround(R, run, o);
     this.stats.gpuGround = { ok, reason: ok ? '' : `the card failed: ${G.error || '?'}`, ms: +(performance.now() - t0).toFixed(2), ...(G.last || {}), px: R.w * R.h };
     return ok ? { tris: G.last.tris } : false;
@@ -978,11 +981,27 @@ export class GraphicsRenderer extends SpaceRenderer {
    * the trips read back this frame (the worlds' runs and the giants' passes that went through); gpuRingPasses: those that carried rings.
    */
   worlds(o, air, list, near) {
-    this.terrDone = false; this.stats.terrain = null;
+    this.terrDone = false; this.stats.terrain = null; this.veilDone = false;
     this.terr = this.terrainPick(o);
     this.worlds0(o, air, list, near);
     if (this.terr && !this.terrDone) this.terrDone = this.terrainDraw(o, air); // (a world too high for the ground's own handoff: the surface is drawn here, after every world's ball)
+    this.alienAir(o, 0); // (where no ground was drawn this frame)
   }
+  /** Kelvaris's and Nyxar's air (gpu-alien-air.js), in the one GPU frame: mode 0 the veil over the sky and what lies beyond the air (once a frame), 1 the light's grade over what is near. A world without a veil or a grade: nothing. */
+  alienAir(o, mode) {
+    const a = this.airNow;
+    if (mode === 0 && this.veilDone) return;
+    if (!this.F || !a || !(o.post && o.post.gpu) || !alienAirOf(a.b)) return;
+    const G = gpuAlienAir(), R = this.R, { f, r, u, p } = o.cam;
+    const P = o.scene.byId[a.b.b && a.b.b.parent], d = P && v3.sub(P.c, p), dist = d ? v3.len(d) : 0; // (the giant it goes round, for the ghost)
+    const giant = P && P.b.ring && dist > P.R ? { dir: v3.mul(d, 1 / dist), dist: dist / P.R, pole: P.axis, ring: [P.b.ring.inner, P.b.ring.outer] } : null;
+    const s = G && alienAirPlan(mode, { giant, body: a.b, alt: v3.len(v3.sub(p, a.b.c)) - a.b.R, depth: airDepth(a.b), k: a.k, c: a.c, up: a.up, L: a.L, W: R.w, H: R.h, FOCAL: R.focal, f, r, u });
+    if (!s) return;
+    const ok = G.pass(R, s);
+    if (mode === 0) this.veilDone = true;
+    this.stats.alienAir = { ...(this.stats.alienAir || {}), [mode === 0 ? 'veil' : 'grade']: ok };
+  }
+  gradeOnCard(o) { this.alienAir(o, 1); }
   /**
    * THE UNIFIED TERRAIN (?terrain=unified, gpu-terrain.js; stage 1, visual only): the nearest solid world with a relief and a ground, where the card draws and the surface is wanted at this height. { body, alt (km) } or null.
    * One surface from orbit to the ground: it replaces the world's ball (dither-faded over it from FULL_KM to NONE_KM of altitude, the ball's cloud sheet is under it where it is full) and the near ground's rings.

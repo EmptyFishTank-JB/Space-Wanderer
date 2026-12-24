@@ -508,6 +508,7 @@ export class SpaceRenderer {
     this.cityOnCard(o, near); // (a settled world's city, near it: the card's alone, GPU-first; the processor draws none)
     this.cloudFadeOnCard(o); // (what was drawn after the clouds fades into them)
     this.lightsOnCard(o); // (the settled worlds' night lights and the haze over their cities, from orbit to the ground: the card's alone)
+    this.gradeOnCard(o); // (the light's grade on Kelvaris and Nyxar: the card's alone)
     this.shadows(o);
     this.plumes(o);
     if (o.rocks && o.rocks.length) { this.rocks(o); this.beltHaze(o); }
@@ -535,6 +536,8 @@ export class SpaceRenderer {
   speedCues(o) { drawSpeedCues(o, { R: this.R, BL: this.BL, FX: this.FX, W, H, FOCAL, pack, hash }); }
   /** The spray where the craft's hull meets water (splash.js): the card's alone, nothing here. */
   splashes() {}
+  /** The grade of a world's light (gpu-alien-air.js): the card's alone, nothing here. */
+  gradeOnCard() {}
 
   // ───────── the sky ─────────
   /** Inside a world's air: how much of the sky it fills, and its color. */
