@@ -192,7 +192,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   // Each subsystem module is a factory, xxxOps(pl), called where its code used to be. pl reaches the pilot's live state and functions through getters
   // (and setters for what a module assigns), so the closure stays the one owner of its variables. A name a module needs gets a getter here.
   const pl = {
-    // (each module's names, in the order the modules were split out)
+    // (the names, each under the first module that needed it, in the order the modules were split out; any module may read any of them)
     // travel.js
     get W() { return W; }, get comm() { return comm; }, get data() { return data; }, get feedback() { return feedback; }, get now() { return now; },
     get profile() { return profile; }, get routeNext() { return routeNext; }, get save() { return save; }, get saveExtra() { return saveExtra; }, get say() { return say; },
