@@ -71,12 +71,12 @@ test('bubbles: radius by population on a compressed scale, one group per faction
 });
 
 test('the filter panel has the NAMES and the FACTION BUBBLES rows in its VIEW group, and the pad\'s Y combos come before the side panels', () => {
-  const src = readFileSync(new URL('../src/ui/pilot.js', import.meta.url), 'utf8');
+  const src = ['pilot.js', 'pilot/galaxy-map.js', 'pilot/panel-keys.js'].map((f) => readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8')).join('\n'); // (the pilot.js split: the code this reads is in src/ui/pilot/galaxy-map.js, src/ui/pilot/panel-keys.js too)
   // (the rows moved to the DISPLAY page of the filter panels: the view rows, the bubbles among them, and the names with the switches)
   assert.match(src, /DISPLAY_ROWS = \[VIEW_ROW, BUBBLES_ROW,/);
   assert.match(src, /label: 'System names', kind: 'check', group: 'DISPLAY'/);
   assert.match(src, /label: 'Faction bubbles', kind: 'check', group: 'VIEW'/);
-  const pad = src.slice(src.indexOf("if (panel && panel.kind === 'galaxy') {\n      if (panel.search) return searchPad();"));
+  const pad = src.slice(src.indexOf("if (pl.panel && pl.panel.kind === 'galaxy') {\n      if (pl.panel.search) return pl.searchPad();")); // (the pilot.js split: padButtons, in src/ui/pilot/panel-keys.js, reaches the panel through pl)
   const at = (s) => pad.indexOf(s);
-  for (const id of ["ctap('map.search')", "ctap('map.sysmap')", "ctap('map.clearRoute')", "ctap('map.bookmarks')", "ctap('map.view')"]) assert.ok(at(id) > 0 && at(id) < at('if (panel.rs) {'), `${id} before the route settings' and the filters' own steps`);
+  for (const id of ["ctap('map.search')", "ctap('map.sysmap')", "ctap('map.clearRoute')", "ctap('map.bookmarks')", "ctap('map.view')"]) assert.ok(at(id) > 0 && at(id) < at('if (pl.panel.rs) {'), `${id} before the route settings' and the filters' own steps`); // (the pilot.js split: pl.panel, as above)
 });

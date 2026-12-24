@@ -79,6 +79,6 @@ test('what reads these fields still works: the market takes the economies, the p
   const known = ['Extraction', 'Refinery', 'Industrial', 'Agriculture', 'High Tech', 'Service', 'Tourism'];
   assert.ok(profiles.some((p) => p.economy.split(' / ').some((e) => known.includes(e))));
   // police come only for High, Medium and Low (pilot.js's POLICE_DELAY has those three); the criminal tiers and the unpoliced have none
-  const src = readFileSync(new URL('../src/ui/pilot.js', import.meta.url), 'utf8');
+  const src = ['pilot.js', 'pilot/combat.js'].map((f) => readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8')).join('\n'); // (the pilot.js split: the code this reads is in src/ui/pilot/combat.js too)
   assert.match(src, /POLICE_DELAY = \{ High: \[22, 36\], Medium: \[45, 75\], Low: \[95, 150\] \}/);
 });

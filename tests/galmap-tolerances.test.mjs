@@ -36,7 +36,7 @@ test('the rows: sliders of the VIEW group stepped by the D-pad, the smoothing a 
   assert.equal(FILL_ROW.kind, 'slider'); assert.equal(JOIN_ROW.kind, 'slider'); assert.equal(SMOOTH_ROW.kind, 'cycle');
   assert.deepEqual(toleranceRows('bubbles'), [FILL_ROW, JOIN_ROW, SMOOTH_ROW]);
   assert.deepEqual(toleranceRows('haze'), [FILL_ROW]);
-  const src = readFileSync(new URL('../src/ui/pilot.js', import.meta.url), 'utf8');
+  const src = ['pilot.js', 'pilot/galaxy-map.js'].map((f) => readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8')).join('\n'); // (the pilot.js split: the code this reads is in src/ui/pilot/galaxy-map.js too)
   assert.ok(src.includes('MARK_R_ROW, FILL_ROW, JOIN_ROW, SMOOTH_ROW, ...SHOW_ROWS]'), 'on the DISPLAY page');
   assert.ok(src.includes('toleranceRows(territoryOf(profile.galTerritory))'), 'by the territory in force');
   assert.ok(src.includes('applyTolerances(profile)'), 'put in force every frame the map is up and on every change');

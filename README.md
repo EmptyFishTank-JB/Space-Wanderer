@@ -4986,6 +4986,10 @@ src/ships/            hulls built from their own authored parts (the builder, th
   menurender.js       the menu's renderer: the flight's, with the black holes' painted disk, the backlit ring of scene 15, the pulsar's
                       beams, the storm's cloud and bolts, the nebula's layered haze, a station in shade
 src/ui/pilot.js       taking the helm, boarding the skiff and the rover; the flight session, its views and panels
+src/ui/pilot/         the pilot's subsystems split out of pilot.js, each a factory xxxOps(pl) the coordinator calls (docs/engine/pilot-split.md):
+                      travel (the jump flow), freecam, waypoints, scanner, galaxy-map (with routes and bookmarks), combat, port (services,
+                      docked menu, crew, shipyard, outfitting), onfoot (the walk's hand-offs), view (camera, models, render options), hud
+                      (hudOpts), system-map, panels (drawn), panel-keys (panelKey, padButtons); consts.js the command tables
 src/ui/mainmenu.js    the main menu: when it comes up, its pages (main, options, save data, developer) and items, moving through
                       them and what each does (the pause menu's options are the same pages), the developer pages and their
                       lines, a new career (in the galaxy it was asked in), whether a developer page is there
