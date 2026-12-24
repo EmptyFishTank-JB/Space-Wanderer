@@ -22,8 +22,8 @@
 //
 // Pure apart from the clock (jumpTick's budget): no DOM, no card. src/ui/pilot.js runs it; src/flight/gpu-jump.js and its
 // drawer show it.
-import { systemScene, advance, v3 } from './world3d.js';
-import { ortho, HYPER_S } from './craft.js';
+import { systemScene, advance, v3, rotate } from './world3d.js';
+import { ortho, HYPER_S, dirToWorld } from './craft.js';
 import { getSystem, sysDir } from '../space/system.js';
 import { skyJob } from '../render/sky.js';
 import { prepTick } from './world-prep.js';
@@ -39,14 +39,92 @@ export const JUMP_V = 1;
  * arriveS    the new system fades in over this (s) after the switch (and the old one back in after an abort);
  * abortBefore the share of the trip before which it can be aborted (any time while waiting or failed);
  * refundOnAbort whether an aborted jump gives back its fuel (default: no, the drive burned it);
- * turnFrom   the trip's share from which the ship turns to the attitude it arrives in;
  * maxDt      a frame's step at most (s);
  * retries    how many times a failed preparation is started again before it's marked failed;
  * worldTicks how many frames at most the destination's worlds are warmed before arrival (past it they go on after).
  */
-export const CONTINUUM = { tunnelS: HYPER_S, budgetMs: 1.5, holdU: 0.9, departS: 1.3, arriveS: 1.6, abortBefore: 0.5, refundOnAbort: false, turnFrom: 0.6, maxDt: 0.1, retries: 3, worldTicks: 240 };
+export const CONTINUUM = { tunnelS: HYPER_S, budgetMs: 1.5, holdU: 0.9, departS: 1.3, arriveS: 1.6, abortBefore: 0.5, refundOnAbort: false, maxDt: 0.1, retries: 3, worldTicks: 240 };
 /** Kilometers in a light-year (the galaxy's positions are in ly, a system's in km). */
 export const KM_PER_LY = 9.4607304725808e12;
+
+/**
+ * The trip's turbulence (the owner, 2026-12-23: jitter and turbulence in the camera's view; the ship arrives in the attitude the
+ * trip leaves it in, no turn). It moves the ship's own attitude (and so the cockpit's and the chase camera's view), not the
+ * picture. Three layers, all smooth noise (no white jitter), all a pure function of the trip's time and progress and the jump's
+ * seed, so a frame's rate changes nothing and a trip flown again is the same trip:
+ *   drift    a slow wander off the line the ship went in on, settling where it ends: `drift` degrees off the nose (a seeded
+ *            share between its two ends, in a seeded direction) and `roll` degrees about it, with `wander` degrees of noise on the
+ *            way (zero at both ends); it moves as the trip's distance does (travelK), so it starts and settles at rest;
+ *   buffet   the shaking, `buffet` degrees (pitch, yaw) and `buffetRoll` (roll) at full speed, octaves `hz` weighted `w`, scaled
+ *            by the trip's speed (travelRate: nothing at either end, strongest in the middle);
+ *   shake    the chase camera's place shaken by shares of its distance to the ship, at `shakeHz`, scaled the same way.
+ */
+export const TURB = { drift: [3, 9], roll: [3, 10], wander: 2.5, wanderRoll: 4, wanderHz: 2.2, buffet: 0.9, buffetRoll: 1.4, hz: [0.31, 0.83, 2.1, 5.3], w: [1, 0.6, 0.35, 0.18], shake: [0.02, 0.016, 0.01], shakeHz: [0.9, 2.7, 7.1], shakeW: [1, 0.5, 0.25] };
+const RAD = Math.PI / 180;
+/** A 32-bit hash (integers in, integers out). */
+const hash32 = (a) => { a |= 0; a = Math.imul(a ^ (a >>> 16), 0x7feb352d); a = Math.imul(a ^ (a >>> 15), 0x846ca68b); return (a ^ (a >>> 16)) >>> 0; };
+/** A string's seed (FNV-1a). */
+const strSeed = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+const lattice = (seed, i) => (hash32(seed ^ Math.imul(i | 0, 0x9e3779b1)) / 4294967296) * 2 - 1;
+const h01 = (seed, k) => hash32(seed + Math.imul(k, 0x632be5ab)) / 4294967296;
+/** Smooth 1D value noise in -1..1 (quintic between seeded lattice values: its slope and curve continuous). */
+export function vnoise(seed, x) {
+  const i = Math.floor(x), t = x - i, s = t * t * t * (t * (t * 6 - 15) + 10);
+  return lattice(seed, i) * (1 - s) + lattice(seed, i + 1) * s;
+}
+/** Octaves of it at hz (cycles a second) weighted w, the sum back in -1..1. */
+function octaves(seed, t, hz, w) {
+  let s = 0, n = 0;
+  for (let i = 0; i < hz.length; i++) { s += w[i] * vnoise(seed + i * 7919, t * hz[i] + h01(seed, 50 + i) * 100); n += w[i]; }
+  return s / n;
+}
+/** The seed of a jump's turbulence: from the galaxy's seed, the two systems and the tank it went in with (a jump flown again from the same save is the same trip). */
+export const turbSeedOf = (seed, fromId, toId, preFuel) => strSeed(`${seed}|${fromId}>${toId}|${Math.round((preFuel || 0) * 1e6)}`);
+/**
+ * The turbulence at the trip's time e (s) and progress u: { yaw, pitch, roll } (radians, about the attitude the ship went in with: yaw
+ * toward its right, pitch toward its up, roll about its nose), shake: [right, up, back] (shares of the chase camera's distance),
+ * env (the buffeting's strength, 0..1). Pure: the same numbers for the same (seed, e, u), whatever the frames between.
+ */
+export function turbulence(seed, e, u) {
+  const K = travelK(u), env = travelRate(u) / 1.875, T = TURB;
+  // the drift's end: a seeded share of the range off the nose in a seeded direction, and a seeded roll either way
+  const off = (T.drift[0] + (T.drift[1] - T.drift[0]) * h01(seed, 1)) * RAD, dir = h01(seed, 2) * Math.PI * 2;
+  const rollEnd = (T.roll[0] + (T.roll[1] - T.roll[0]) * h01(seed, 3)) * RAD * (h01(seed, 4) < 0.5 ? -1 : 1);
+  // the wander on the way: a noise bridge, zero at both ends (the noise's own ends taken off along K)
+  const br = (s, amp) => { const x = T.wanderHz * K; return amp * (vnoise(s, x) - vnoise(s, 0) - K * (vnoise(s, T.wanderHz) - vnoise(s, 0))); };
+  const yaw = off * Math.cos(dir) * K + br(seed + 11, T.wander * RAD), pitch = off * Math.sin(dir) * K + br(seed + 12, T.wander * RAD), roll = rollEnd * K + br(seed + 13, T.wanderRoll * RAD);
+  const b = (s, amp) => amp * env * octaves(s, e, T.hz, T.w);
+  const sh = (s, amp) => amp * env * octaves(s, e, T.shakeHz, T.shakeW);
+  return {
+    yaw: yaw + b(seed + 21, T.buffet * RAD), pitch: pitch + b(seed + 22, T.buffet * RAD), roll: roll + b(seed + 23, T.buffetRoll * RAD),
+    shake: [sh(seed + 31, T.shake[0]), sh(seed + 32, T.shake[1]), sh(seed + 33, T.shake[2])], env,
+  };
+}
+/** An attitude ({ f, u }) turned by turbulence's angles about its own axes: yaw about its up, then pitch about its right, then roll about its nose. Returns { f, r, u }. */
+export function turnedBy(att, T) {
+  const o = ortho(att.f, att.u);
+  const f1 = rotate(o.f, o.u, -T.yaw), r1 = rotate(o.r, o.u, -T.yaw);
+  const f2 = rotate(f1, r1, T.pitch), u2 = rotate(o.u, r1, T.pitch);
+  return ortho(f2, rotate(u2, f2, T.roll));
+}
+/** The turbulence of the jump under way now (null with none): turbulence at the trip's time and progress, less what it was where a resumed trip began. */
+export function jumpTurbulence(J) {
+  if (!J) return null;
+  const T = turbulence(J.turbSeed, J.elapsed, J.u), z = J.turb0;
+  if (z) { T.yaw -= z.yaw; T.pitch -= z.pitch; T.roll -= z.roll; }
+  return T;
+}
+/**
+ * The chase camera shaken (the turbulence's third layer): cam { p, f, r, u } moved by the shake's shares of its distance to the
+ * ship's place `at`, along its own axes. The cockpit's camera is left as it is (the rotation is the whole of it there). Returns a new
+ * camera, or cam itself with no jump under way.
+ */
+export function jumpShakeCam(session, cam, at) {
+  const T = session && session.jump ? jumpTurbulence(session.jump) : null;
+  if (!T || !cam || !at) return cam;
+  const d = v3.len(v3.sub(cam.p, at)), s = T.shake;
+  return { ...cam, p: v3.add(cam.p, v3.add(v3.add(v3.mul(cam.r, s[0] * d), v3.mul(cam.u, s[1] * d)), v3.mul(cam.f, -s[2] * d))) };
+}
 
 const clockMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 const clone = (x) => (x == null ? x : JSON.parse(JSON.stringify(x)));
@@ -69,7 +147,9 @@ export const toSystem = (sys, d) => sysDir(sys, d);
 /**
  * Where a jump drops the ship out, near a system's star on the side `back` points to (the way it came, in the system's
  * frame): six radii and 200,000 km out, a little above the plane, in gravitational cruise, turned to fly in. As plain data
- * (the fields set on the ship), so a plan can carry it without touching the ship.
+ * (the fields set on the ship), so a plan can carry it without touching the ship. A jump's own switch (commitArrival) keeps
+ * the place but not the attitude: the ship arrives turned the way the trip left it (the owner, 2026-12-23: no turn on arrival),
+ * at rest (throttle 0). The attitude here is the developer's direct placement's (pilot.js placeArrival).
  */
 export function arrivalPlacement(scene, back) {
   const R = scene.star.R;
@@ -95,9 +175,10 @@ export function beginJump(session, o) {
     destinationStatus: 'preparing', errorCode: null, tries: 0, waited: 0, committed: false,
     from: o.from.pos.slice(), to: o.to.pos.slice(), toName: o.to.name || o.toSystemId, toCls: o.to.cls || null,
     pre: o.pre || null, fromMode: o.fromMode || 'gravity', preFuel: o.preFuel ?? (sh && sh.fuel), fuelCost: o.fuelCost || 0,
-    startOff: o.startOff || [0, 0, 0], att0: sh ? { f: sh.f.slice(), u: sh.u.slice() } : null, turnFrom0: null, worldTicks: 0,
+    startOff: o.startOff || [0, 0, 0], att0: sh ? { f: sh.f.slice(), u: sh.u.slice() } : null, worldTicks: 0,
+    turbSeed: o.turbSeed ?? turbSeedOf(session.seed, session.systemId, o.toSystemId, o.preFuel ?? (sh && sh.fuel)), turb0: null, // (the trip's turbulence: TURB)
   };
-  if (o.elapsed > 0) { J.elapsed = Math.min(o.elapsed, J.duration * CONTINUUM.holdU); J.u = J.elapsed / J.duration; }
+  if (o.elapsed > 0) { J.elapsed = Math.min(o.elapsed, J.duration * CONTINUUM.holdU); J.u = J.elapsed / J.duration; J.turb0 = turbulence(J.turbSeed, J.elapsed, J.u); } // (an old save's trip resumed: the turbulence from where it is, no jolt)
   session.jump = J;
   session.destination = { systemId: o.toSystemId, sys: null, scene: null, sky: null, plan: null, job: null, stats: { slices: 0, worst: 0, ms: 0, ticks: 0 } };
   return J;
@@ -135,8 +216,8 @@ function startJob(session, ctx) {
 /**
  * A frame of the trip. dt (s, clamped to CONTINUUM.maxDt); ctx: { space, budgetMs, clock (ms, for the tests), job (a stand-in
  * for destinationJob, the tests' slow preparation), worlds (false: no world warming) }. Runs the destination's preparation for
- * the budget, then its worlds' for what's left; moves the trip on (held at holdU while the destination isn't ready); turns the
- * ship toward its arrival attitude near the end. Returns { phase, u, k, ready, arrive (the switch is due), prepMs }.
+ * the budget, then its worlds' for what's left; moves the trip on (held at holdU while the destination isn't ready); sets the
+ * ship's attitude: the one it went in with, turned by the trip's turbulence (jumpTurbulence). Returns { phase, u, k, ready, arrive (the switch is due), prepMs }.
  */
 export function jumpTick(session, dt, ctx = {}) {
   const J = session.jump, d = session.destination;
@@ -151,7 +232,7 @@ export function jumpTick(session, dt, ctx = {}) {
         d.stats.slices++;
         if (took > d.stats.worst) { d.stats.worst = took; d.stats.worstAt = `${d.stats.at || 'start'}>${r.value || ''}`; } // (the slowest slice, and between which steps: the report)
         d.stats.at = r.value || d.stats.at;
-        if (r.done) { J.destinationStatus = 'ready'; J.turnFrom0 = Math.max(CONTINUUM.turnFrom, J.u); d.job = null; break; }
+        if (r.done) { J.destinationStatus = 'ready'; d.job = null; break; }
       }
     } catch (e) {
       J.tries++; J.errorCode = (e && e.code) || 'prep-failed'; d.job = null;
@@ -172,18 +253,15 @@ export function jumpTick(session, dt, ctx = {}) {
   const next = Math.min(1, J.u + step / J.duration);
   if (!ready && next > CONTINUUM.holdU) { J.u = Math.max(J.u, CONTINUUM.holdU); J.phase = 'waiting'; J.waited += step; }
   else { J.u = next; J.phase = 'tunnel'; }
-  // near the end the ship turns, from the attitude it went in with to the one it drops out in (the same direction in the
-  // galaxy, seen from either system's frame), so the switch moves nothing on the screen
-  if (ready && J.att0 && session.ship) {
-    const w = smooth(J.turnFrom0 ?? CONTINUUM.turnFrom, 1, J.u);
-    const A1 = arrivalAttitudeIn(session.scene.sys, d.sys, d.plan.ship);
-    const nl = (a, b) => v3.norm(v3.add(v3.mul(a, 1 - w), v3.mul(b, w)));
-    const o = ortho(nl(J.att0.f, A1.f), nl(J.att0.u, A1.u));
+  // the ship's attitude: the one it went in with, turned by the trip's turbulence (a pure function of the trip's time and progress:
+  // no frame's rate in it). It ends where the drift settles, the buffeting gone with the speed; the switch keeps it as it is (no turn)
+  if (J.att0 && session.ship) {
+    const o = turnedBy(J.att0, jumpTurbulence(J));
     session.ship.f = o.f; session.ship.r = o.r; session.ship.u = o.u;
   }
   return { phase: J.phase, u: J.u, k: travelK(J.u), ready, arrive: ready && J.u >= 1, prepMs };
 }
-/** The arrival attitude (the plan's, in the destination's frame) seen from the source system's frame. */
+/** An attitude in the destination's frame (the plan's) seen from the source system's frame. */
 export function arrivalAttitudeIn(srcSys, dstSys, place) {
   const tr = (d) => toSystem(srcSys, toGalaxy(dstSys, d));
   return { f: tr(place.f), u: tr(place.u) };
@@ -217,11 +295,15 @@ export function commitArrival(session, profile, plan) {
   advance(scene, (session.mt0 || 0) + (session.t || 0));
   J.committed = true;
   const lostOn = session.rover ? loseRover(session, profile) : null; // (named on the world it was parked on: before the scene is the new system's)
-  Object.assign(sh, clone(plan.ship), { jumpTo: null, flash: 0.7, shake: 0.5, hyperT: 0 });
+  // the attitude carried through as it is (the owner, 2026-12-23: no turn on arrival): the same directions in the galaxy, now in the new
+  // system's frame, so the star lands on the screen wherever the trip's drift left it; the ship at rest (the trip arrives at rest)
+  const carry = (d) => toSystem(scene.sys, toGalaxy(session.scene.sys, dirToWorld(session.scene, sh.fr, d)));
+  const att = sh.f && sh.u ? ortho(carry(sh.f), carry(sh.u)) : null;
+  Object.assign(sh, clone(plan.ship), { jumpTo: null, flash: 0.35, shake: 0, hyperT: 0 }, att ? { f: att.f, r: att.r, u: att.u, throttle: 0 } : {}); // (no picture shake: the turbulence was the ship's)
   Object.assign(session, {
     scene, sky: plan.sky, systemId: plan.systemId, traffic: [], phases: {}, at: null, inside: false, target: plan.target, fighters: [], beams: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, policeAt: null,
     jump: null, destination: null,
-    arrival: { t: 0, kind: 'arrive', from: J.from, to: J.to, endOff: plan.endOff, startOff: J.startOff, k: 1, fromSys: plan.fromSys, toName: J.toName, toCls: J.toCls }, // (the presentation's: the new system fading in, src/flight/gpu-jump.js)
+    arrival: { t: 0, kind: 'arrive', from: J.from, to: J.to, endOff: plan.endOff, startOff: J.startOff, k: 1, fromSys: plan.fromSys, toName: J.toName, toCls: J.toCls }, // (the presentation's: the new system fading in under the snapped stars, src/flight/gpu-jump.js)
   });
   if (profile) { profile.jumps = (profile.jumps || 0) + 1; (profile.visited || (profile.visited = {}))[plan.systemId] = 1; }
   return { systemId: plan.systemId, lostOn };
@@ -282,21 +364,25 @@ export function invariantProblems(session) {
 
 /**
  * The presentation's numbers for a frame: the trip's k, the camera's way in the galaxy, how much of the live scene shows
- * (sceneK: 1 the scene, 0 only the jump's sky), its speed for the streaks. From session.jump while it's under way, then from
- * session.arrival through the fade after the switch (or an abort). Null when neither.
+ * (sceneK: 1 the scene, 0 only the jump's sky), its speed for the streaks, the trip's time (elapsed) or the arrival's (t) for the
+ * stretch (gpu-jump.js stretchOf) and starK (the trip's own stars' weight: 1; the live sky's stars are then left out of the picture,
+ * the trip's pass draws them). From session.jump while it's under
+ * way, then from session.arrival through the arrival after the switch (or an abort). Null when neither. session.jumpSceneK (the
+ * screenshots' no-cut check) holds sceneK there, the trip's stars at 1 - it, and the stretch off (still).
  */
 export function jumpView(session) {
   const J = session.jump, A = session.arrival;
+  let v = null;
   if (J) {
     const d = session.destination, plan = d && d.plan;
-    return { phase: J.phase, u: J.u, k: travelK(J.u), rate: travelRate(J.u) / J.duration, sceneK: 1 - smooth(0, CONTINUUM.departS, J.elapsed), from: J.from, to: J.to, startOff: J.startOff, endOff: plan ? plan.endOff : [0, 0, 0], waiting: J.phase === 'waiting', toName: J.toName, toCls: J.toCls, sys: session.scene.sys, toSys: d && d.sys, ready: J.destinationStatus === 'ready', fromSys: session.scene.sys };
-  }
-  if (A && A.t < CONTINUUM.arriveS) {
+    v = { phase: J.phase, u: J.u, k: travelK(J.u), rate: travelRate(J.u) / J.duration, elapsed: J.elapsed, sceneK: 1 - smooth(0, CONTINUUM.departS, J.elapsed), from: J.from, to: J.to, startOff: J.startOff, endOff: plan ? plan.endOff : [0, 0, 0], waiting: J.phase === 'waiting', toName: J.toName, toCls: J.toCls, sys: session.scene.sys, toSys: d && d.sys, ready: J.destinationStatus === 'ready', fromSys: session.scene.sys, starK: 1 };
+  } else if (A && A.t < CONTINUUM.arriveS) {
     const w = smooth(0, CONTINUUM.arriveS, A.t);
     const k = A.kind === 'abort' ? A.k * (1 - w) : 1;
-    return { phase: A.kind, u: k, k, rate: 0, sceneK: w, from: A.from, to: A.to, startOff: A.startOff, endOff: A.endOff, waiting: false, toName: A.toName, toCls: A.toCls, sys: session.scene.sys, fromSys: A.fromSys, toSys: A.kind === 'abort' ? null : session.scene.sys, ready: true };
+    v = { phase: A.kind, u: k, k, rate: 0, t: A.t, sceneK: w, from: A.from, to: A.to, startOff: A.startOff, endOff: A.endOff, waiting: false, toName: A.toName, toCls: A.toCls, sys: session.scene.sys, fromSys: A.fromSys, toSys: A.kind === 'abort' ? null : session.scene.sys, ready: true, starK: 1 };
   }
-  return null;
+  if (v && session.jumpSceneK != null) Object.assign(v, { sceneK: session.jumpSceneK, starK: 1 - session.jumpSceneK, still: true });
+  return v;
 }
 /** The fade after the switch (or the abort) moves on; cleared once done. */
 export function arrivalTick(session, dt) {
@@ -314,6 +400,5 @@ export function stageNow(session, ctx) {
   while (!r.done) r = d.job.next();
   d.job = null;
   session.jump.destinationStatus = 'ready';
-  session.jump.turnFrom0 = Math.max(CONTINUUM.turnFrom, session.jump.u);
   return d;
 }

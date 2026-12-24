@@ -168,7 +168,7 @@ import { portHere } from '../space/ports.js';
 import { roomPoint } from '../walk/world.js';
 import { alienOf, describe as describePerson, lookOf as lookOfPerson } from '../aliens/alien.js';
 import { packSession, unpackSession, loadFlight, saveFlight } from '../flight/savegame.js';
-import { beginJump, jumpTick, planArrival, commitArrival, abortJump, abortWhy, jumpSave, fuelForSave, jumpView, arrivalTick, stageNow, arrivalPlacement, toGalaxy, KM_PER_LY, CONTINUUM } from '../flight/continuum.js'; // (Continuum's jump: one live system, the destination made ready during the trip, an atomic switch, no saves mid-jump)
+import { beginJump, jumpTick, planArrival, commitArrival, abortJump, abortWhy, jumpSave, fuelForSave, jumpView, arrivalTick, stageNow, arrivalPlacement, toGalaxy, KM_PER_LY, CONTINUUM, jumpShakeCam } from '../flight/continuum.js'; // (Continuum's jump: one live system, the destination made ready during the trip, an atomic switch, no saves mid-jump)
 import { jumpFieldJob, emptyField, tintOf } from '../flight/gpu-jump.js';
 import { toggleBookmark, isBookmarked, removeBookmark, bookmarkList, bookmarkedSystems, bookmarksIn } from '../flight/bookmarks.js';
 
@@ -4409,6 +4409,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (!session.jumpField && session.jump) session.jumpField = emptyField(session.seed, data.space, session.scene.sys, getSystem(session.seed, session.jump.toSystemId, data.space));
       if (session.jumpSceneK != null) jv.sceneK = session.jumpSceneK; // (the screenshots' no-cut check: the raster's sky or the card's alone)
       const o2 = { ...opts, glareK: jv.sceneK, jump: { jv, field: session.jumpField, tint: tintOf(data.space, jv.toCls), dust: session.jumpDust || 0 } };
+      if (session.jump && session.views[flying] === 'chase') o2.cam = jumpShakeCam(session, opts.cam, W(session.ship).p); // (the chase camera shaken by the trip's turbulence: continuum.js)
       if (jv.sceneK <= 0.002) Object.assign(o2, { scene: voidOf(session.scene), sky: null, models: (opts.models || []).filter((m) => m.id === 'ship'), orbits: false, rocks: [], spots: [], scShips: [], beams: [], rounds: [], booms: [], impacts: [], casters: null }); // (deep in the trip: no system drawn, only your ship or cockpit)
       return renderer.render(ctx, o2);
     }

@@ -969,7 +969,8 @@ export class GraphicsRenderer extends SpaceRenderer {
       this.companionLight(o, dim, f, r, u, put, (x, y, c, a) => skyPoint(moving, [x, y], c, a / dim, 0, 0, true));
     }
     F.size(W, H);
-    const ok = G.sky(F, { W, H, FOCAL, f, r, u, air: air && air.k > 0.02 ? air : null, nebulae, key: sk, fixed: () => staticSky(sk), moving, dim: sk ? dim : 0 });
+    const fixedK = o.jump && o.jump.jv ? 1 - (o.jump.jv.starK ?? 0) : 1; // (Continuum's jump: the stars and band are its pass's, stretched; the sky's own left out)
+    const ok = G.sky(F, { W, H, FOCAL, f, r, u, air: air && air.k > 0.02 ? air : null, nebulae, key: sk, fixed: () => staticSky(sk), moving, dim: sk ? dim : 0, fixedK });
     if (!ok) { this.cpuSync('sky'); return super.drawSky(o, air); }
     this.leftovers.sky = G.last.points;
   }

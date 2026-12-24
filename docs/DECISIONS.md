@@ -13,6 +13,28 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 
 ---
 
+## 2026-12-23, owner: the live jump buffets, keeps its attitude, and stretches the sky out and in
+
+- **The owner's direction (2026-12-23):** "for the live system jumps, add some jitter and turbulence to the camera view. When the ship
+  lands in the new system, let's have it land with the star where the actual position it would be with the jitter and turbulence. If the
+  star ends up on the lower left by the end of the flight, that's where it should be on screen. The stars and planets that are in view when
+  jumping should stretch passed the screen as the jump commences instead of fading out. Stars that appear when landing in the new system
+  should also stretch into and snap into place as the ship lands in the new system. Additionally, the rotating of the camera/ship when
+  landing should be removed. It takes from the immersiveness." Built in `docs/continuum/README.md` ("Turbulence, no turn, the stretch").
+- *No turn on arrival:* the trip's near-end turn to a planned attitude is gone (`CONTINUUM.turnFrom` removed). The ship arrives in the
+  attitude the trip leaves it in, the turbulence's drift included, carried through the switch unchanged in the galaxy's frame; the
+  arrival place is still six radii and 200,000 km from the star on the side it came from. Overturns the 2026-12-23 Continuum build's
+  "near the end the ship turns to the attitude it will arrive in". The ship arrives at rest (throttle 0, not 0.3: from an arbitrary
+  attitude a set throttle could fly it at the star).
+- *Turbulence moves the ship's attitude, not the picture:* smooth seeded noise (drift that settles, buffeting by the trip's speed, a small
+  positional shake of the chase camera), deterministic from the jump's seed and frame-rate independent. The arrival's picture shake is
+  dropped and its flash halved (0.35), so the snap shows.
+- *The stretch, card-only:* the stars stretch out from the point ahead and stay as streaks through the trip, then shrink back and snap
+  to their exact places as it ends; the live picture (worlds, star disc, nebulae) is smeared out past the frame over the departure. After
+  the switch the new system's worlds fade in under the snapped stars: smearing them in too was tried and dropped (a star's corona six
+  radii off washed the whole picture). The orbit lines are not drawn in the jump (they smeared into walls). The processor keeps its old
+  tunnel. *Source: the owner; the numbers (`TURB`, `STRETCH`) Claude's, for the owner to judge.*
+
 ## 2026-12-22, owner: film grain, color fringes and dark corners are separate settings
 
 **Decided:** FILM LOOK is split into FILM GRAIN, COLOR FRINGES and DARK CORNERS, each off, subtle or strong at the old levels' strengths. A saved FILM LOOK sets all three to it; a new player gets all three subtle. The speeder turns up only the parts that are on; presets leave all three alone; the main menu keeps all three at least subtle, as before. *Source: the owner (the split), Claude (the menu kept as it was).*

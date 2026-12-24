@@ -11,7 +11,7 @@
 // made. A frame sends only uniforms: the camera's place and axes, the two stars it leaves and approaches (worked out here in
 // doubles, as they come within a light-minute of the camera), the weights. No per-star work on the processor a frame.
 // tests/continuum.test.mjs checks the mirror functions here against render/sky.js; src/flight/gpu-jump-glsl.js is the card's.
-import { toGalaxy, travelK, KM_PER_LY } from './continuum.js';
+import { toGalaxy, travelK, KM_PER_LY, CONTINUUM } from './continuum.js';
 import { absMagOf } from '../render/sky.js';
 import { hash, hex } from '../render/gfx.js';
 
@@ -134,6 +134,57 @@ export function jumpField(seed, space, from, fromSky, to, toSky) {
   return r.value;
 }
 
+/**
+ * The stretch (the owner, 2026-12-23: what's in view as the jump begins stretches out past the screen rather than fading; the new
+ * system's stars stretch in and snap into place as the ship drops out). A radial streak from the point the trip heads for (the star
+ * ahead, on the screen): a thing at r pixels from it is drawn from r(1 + sIn) + push sIn to r(1 + sOut) + push sOut (push in pixels at
+ * 1X: so one right at the point moves too). Two of them:
+ *   stars   the trip's stars (the field and the star left; the star ahead is the point itself): from nothing they stretch out over
+ *           starS seconds to streaks from (1 + inMid) r to (1 + outMid) r, most of them past the frame's edge, and stay so through
+ *           the trip; from arriveFrom of it they shrink back in, the head first, and snap to their exact places as the trip ends;
+ *   bodies  the live picture beyond the cockpit (the worlds, the star's disc, the nebulae and constellation lines; the live sky's own
+ *           stars and band are the trip's pass's; the orbit lines are left out in a jump): smeared out over the departure
+ *           (CONTINUUM.departS) until even the middle of the picture is past the edge (bodyMax, bodyPush). After the switch the new
+ *           system's worlds fade in under the snapped stars (its star's disc crossing over with the trip's glow of it).
+ */
+export const STRETCH = { starS: 2.2, inMid: 0.8, outMid: 6, starPush: 4, arriveFrom: 0.86, headFirst: 0.8, bodyMax: 40, bodyPush: 6, grow: 3 };
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+/** The stretch's growth: 0 to 1, slow then fast (an exponential), so the streaks lengthen faster and faster. */
+export const stretchGrow = (x) => { const t = clamp01(x); return Math.expm1(STRETCH.grow * t) / Math.expm1(STRETCH.grow); };
+/**
+ * The stretch for a frame (jv: continuum.js jumpView's): { sIn, sOut } for the trip's stars, { bIn, bOut } for the live picture. All
+ * zero after the switch (the exact sky; the new system's worlds fade in under it), and with jv.still.
+ */
+export function stretchOf(jv) {
+  const S = STRETCH, out = { sIn: 0, sOut: 0, bIn: 0, bOut: 0 };
+  if (!jv || jv.still) return out;
+  if (jv.phase === 'tunnel' || jv.phase === 'waiting') {
+    const g = stretchGrow((jv.elapsed || 0) / S.starS), a = clamp01((jv.u - S.arriveFrom) / (1 - S.arriveFrom)), ai = clamp01(a / S.headFirst);
+    out.sIn = S.inMid * g * g * (1 - ai * ai * ai); out.sOut = S.outMid * g * (1 - a * a * a);
+    const b = stretchGrow((jv.elapsed || 0) / CONTINUUM.departS);
+    out.bIn = S.bodyMax * b * b; out.bOut = S.bodyMax * b;
+    return out;
+  }
+  // after the switch: the stars exact, the new system's worlds faded in under them (smeared in, a star's corona six radii off washed the
+  // whole picture: docs/continuum/README.md); after an abort the stars shrink back in over the arrival's time
+  if (jv.phase === 'abort') { const w = 1 - clamp01((jv.t || 0) / CONTINUUM.arriveS) ** 3; out.sIn = S.inMid * w; out.sOut = S.outMid * w; }
+  return out;
+}
+/** A star's push eases in over this many pixels (at 1X) from the point ahead: one right on it (no line from it to stretch along) stays a point. */
+export const STAR_SOFT = 2;
+/**
+ * A thing's streak under a stretch (the card's own sum, in doubles: gpu-jump-glsl.js): h its pixel, c the point the stretch is from,
+ * push in pixels, eased in over `soft` pixels of its distance from c (the stars': STAR_SOFT; the live picture's: none). Returns { a (the
+ * head: the inner end), b (the outer end) }; both h when there's no stretch.
+ */
+export function streakEnds(h, c, sIn, sOut, push, soft = 0) {
+  if (!(sOut > 0)) return { a: h.slice(), b: h.slice() };
+  const q = [h[0] - c[0], h[1] - c[1]], r = Math.hypot(q[0], q[1]), d = r > 1e-6 ? [q[0] / r, q[1] / r] : [0, -1];
+  const t = soft > 0 ? Math.min(1, r / soft) : 1, pu = push * t * t * (3 - 2 * t);
+  const at = (s) => [c[0] + d[0] * (r * (1 + s) + pu * s), c[1] + d[1] * (r * (1 + s) + pu * s)];
+  return { a: sIn > 0 ? at(sIn) : h.slice(), b: at(sOut) };
+}
+
 /** The tunnel's tint: the color of the star ahead (its class's), as the old tunnel had it. */
 export const tintOf = (space, cls) => hex((cls && space.starClasses[cls] && space.starClasses[cls].color) || '#cfe0ff');
 
@@ -149,10 +200,17 @@ export function jumpUniforms(jv, field, cam, extra = {}) {
   const g = (d) => toGalaxy(sys, d);
   const E = endStars(v, k);
   const D = [v.to[0] - v.from[0], v.to[1] - v.from[1], v.to[2] - v.from[2]], dl = Math.hypot(D[0], D[1], D[2]) || 1;
+  const St = stretchOf(jv), starK = jv.starK ?? 1;
+  // the end stars' weights: the star left as the live scene goes (its disc is the scene's); the star ahead, a star of the sky at the
+  // start (the live sky's stars are left to this pass: full), crossing over with the new star's disc after the switch
+  const endW = [1 - jv.sceneK, jv.phase === 'arrive' ? 1 - jv.sceneK : starK];
+  // the live picture's weight beyond the cockpit: whole while the stretch carries it out, its last trace faded; after the switch, and with the stretch off (still), the scene's share
+  const baseW = jv.still || (jv.phase !== 'tunnel' && jv.phase !== 'waiting') ? jv.sceneK : Math.min(1, jv.sceneK * 8);
   return {
     k, kTail, cam: camAt(v, k), camTail: camAt(v, kTail), f: g(cam.f), r: g(cam.r), u: g(cam.u),
     fromStar: [...E.from.d, E.from.m], toStar: [...E.to.d, E.to.m], fromC: field.fromC, toC: field.toC,
-    sceneK: jv.sceneK, speed: Math.min(1, (jv.rate || 0) / 0.1875), travel: D.map((x) => x / dl), bandW: k, ...extra,
+    sceneK: jv.sceneK, speed: Math.min(1, (jv.rate || 0) / 0.1875), travel: D.map((x) => x / dl), bandW: k,
+    starK, endW, baseW, stretch: [St.sIn, St.sOut, STRETCH.starPush], body: [St.bIn, St.bOut, STRETCH.bodyPush], ...extra,
   };
 }
 export { travelK, KM_PER_LY };

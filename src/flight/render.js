@@ -487,7 +487,7 @@ export class SpaceRenderer {
     let t0 = performance.now();
     this.worlds(o, air, list, near);
     tm('worlds', t0); t0 = performance.now();
-    if (o.orbits !== false && !(air && air.k > 0.15) && !list.some(({ b }) => inClouds(b, cam))) { this.orbits(o); this.wells(o); } // (none in the air, nor down in a giant's clouds, day or night)
+    if (o.orbits !== false && !o.jump && !(air && air.k > 0.15) && !list.some(({ b }) => inClouds(b, cam))) { this.orbits(o); this.wells(o); } // (none in the air, nor down in a giant's clouds, day or night; nor in Continuum's jump, where the picture is stretched past the frame: the lines would smear into walls)
     // a black hole bends the light from behind it: drawn now, over the sky, the worlds and their orbits, and the ships
     // out in its field or beyond it; then the station and the ships between it and you, whose light never passes near it
     this.lens = this.lensFor(o);
