@@ -46,7 +46,6 @@ import { FlightAudio } from '../audio/flightsound.js';
 import { dockingStep } from '../flight/autopilot.js';
 import { pad, BTN, REPEAT_DELAY, REPEAT_EVERY } from './gamepad.js';
 import { flyTouch } from './flytouch.js';
-import { startCam, stepCam, level as levelCam, stepSpeed, speedOf, START_SPEED, REACH_KM, attach as attachCam, attachedToShip, fovOf } from '../flight/freecam.js';
 import { haptics, LEVELS as RUMBLE_LEVELS } from './haptics.js';
 import { createShipHaptics } from './shiphaptics.js';
 import { stepRumble, toggleTriggerRumble, stepResponse, toggleTrust, layoutText } from './controls.js';
@@ -172,6 +171,7 @@ import { emptyField, tintOf } from '../flight/gpu-jump.js';
 import { toggleBookmark, isBookmarked, removeBookmark, bookmarkList, bookmarkedSystems, bookmarksIn } from '../flight/bookmarks.js';
 import { IDLE, GUN_RANGE, TARGET_KM, RECALL_M, CMDS, CMD_OF, FIXED_KEYS, placeOf, keyNames, PANEL_KEYS, MAP_KEYS, FSS_KEYS, DOCK_KEYS, FAUNA_KM } from './pilot/consts.js'; // (the command tables, the screens' own keys, the shared ranges)
 import { travelOps } from './pilot/travel.js';
+import { freeCamOps } from './pilot/freecam.js';
 
 export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: store = platform.storage, game = false }) {
   // a sandbox flight (not the game) reads your career to start from, and writes none of it: every save path goes here.
@@ -233,6 +233,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     get W() { return W; }, get comm() { return comm; }, get data() { return data; }, get feedback() { return feedback; }, get now() { return now; },
     get profile() { return profile; }, get routeNext() { return routeNext; }, get save() { return save; }, get saveExtra() { return saveExtra; }, get say() { return say; },
     get session() { return session; },
+    // freecam.js
+    get camera0() { return camera0; }, get cur() { return cur; }, get flying() { return flying; }, get helpUntil() { return helpUntil; }, set helpUntil(v) { helpUntil = v; },
+    get keys() { return keys; }, get panel() { return panel; }, set panel(v) { panel = v; }, get pauseHere() { return pauseHere; },
   };
 
   // ───────── the ship you fly: its type (the survey ship, or one from a shipyard) and what that makes of it ─────────
@@ -6310,127 +6313,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     return FIXED_KEYS[k] || null;
   }
-  // ───────── the free camera (src/flight/freecam.js) ─────────
-  // A camera that roams on its own while the game is held still: the ship, the traffic, the station's turning, the clock
-  // all stop (step() isn't run: the camera is the only thing that moves), so a shot can be framed at leisure; the
-  // picture, its film look (grain, glow, depth of field on the craft) and the sound are as ever. Out of reach of the
-  // ship (REACH_KM) it won't go. In by its own binding or by the view key (bridge, behind, free camera, round again);
-  // out by its binding, Esc or B (back to the view you came from), or the view key (on to the next view).
-  /** The views the view key cycles through for a craft, the free camera last. */
-  const viewOrder = (kind) => (kind === 'ship' ? ['bridge', 'chase', 'free'] : ['cockpit', 'chase', 'free']);
-  /** The views kept in the saved controls (controls.views), one per craft: what the view key last chose, the free camera never (it's left for the view it came from). */
-  function savedViews() {
-    const v = controls.views || {}, pick = (kind, d) => (viewOrder(kind).includes(v[kind]) && v[kind] !== 'free' ? v[kind] : d);
-    return { ship: pick('ship', 'bridge'), skiff: pick('skiff', 'chase'), rover: pick('rover', 'cockpit') };
-  }
-  function rememberView(kind, view) {
-    if (!kind || !view || view === 'free' || (controls.views && controls.views[kind] === view)) return;
-    controls.views = { ...(controls.views || {}), [kind]: view }; saveControls();
-  }
-  const camLook = { dx: 0, dy: 0, wheelAt: 0 }; // the mouse's turn since the last frame (pixels)
-  function camNote(fc, text, secs = 2.5) { fc.note = { text, until: now() + secs }; }
-  const camSpeedText = (fc) => { const v = speedOf(fc.speed); return `${v < 1 ? v : Math.round(v)} M/S`; };
-  function enterFreeCam() {
-    const c = cur();
-    if (!c || !session || session.fcam || !session.views) return;
-    if (session.ship.mode === 'hyper' || c.launch) return say('The free camera waits: not in the jump or the launch', 2.5);
-    panel = null; helpUntil = 0;
-    const from = session.views[flying], pose = from === 'bridge' || !session.cam ? camera0(c, 'chase') : session.cam; // (from the seat, it starts out behind the ship, where the seat can't see it)
-    const fc = { ...startCam(pose, START_SPEED), kind: flying, from, hud: false, look: session.look, note: null };
-    session.look = null; session.fcam = fc; session.views[flying] = 'free';
-    camLook.dx = 0; camLook.dy = 0;
-    camNote(fc, `FREE CAMERA  ${camSpeedText(fc)}  ${promptOf('cam.exit', 'ESC')} BACK  ${promptOf('cam.hud', 'H')} HUD`, 4);
-  }
-  /**
-   * Dev: the free camera `depth` m under the sea's level, where it is (the sea under it: the nearest world with seas), looking along the horizon `pitch` degrees down, so the seabed and the underwater view can be checked
-   * (the underwater pass, gpu-under.js, needs nothing else; no vehicle). `?subcam=<m>` on the page address does it once, on the first frame of a flight. Returns null, or why not.
-   */
+  // (?subcam=<m> on the page address: the free camera under the sea, once: devSubCam, src/ui/pilot/freecam.js)
   let subcamAsk = (() => { try { const m = /[?&]subcam=([0-9.]*)/.exec(location.search || ''); return m ? Number(m[1] || 20) || 20 : null; } catch { return null; } })();
-  function devSubCam(depth = 20, pitch = 4) {
-    if (!session) return 'no flight';
-    if (!session.fcam) enterFreeCam();
-    const fc = session.fcam;
-    if (!fc) return 'no free camera';
-    const g = groundUnder(session.scene, fc.p);
-    if (!g || !g.body.seas) return 'no sea here';
-    const up = g.n, h0 = v3.sub(fc.f, v3.mul(up, v3.dot(fc.f, up))), hl = v3.len(h0), a = (pitch * Math.PI) / 180;
-    const h = hl > 1e-6 ? v3.mul(h0, 1 / hl) : v3.norm(v3.cross(up, [0, 0, 1])), f = v3.norm(v3.add(v3.mul(h, Math.cos(a)), v3.mul(up, -Math.sin(a)))), r = v3.norm(v3.cross(f, up));
-    Object.assign(fc, { p: v3.add(g.body.c, v3.mul(up, g.body.R - depth / 1000)), f, r, u: v3.cross(r, f) });
-    return null;
-  }
-  function leaveFreeCam(to) {
-    const fc = session && session.fcam;
-    if (!fc) return;
-    session.views[fc.kind] = to ?? fc.from; session.look = fc.look; session.fcam = null; rememberView(fc.kind, to ?? fc.from);
-    camLook.dx = 0; camLook.dy = 0;
-    if (to ?? fc.from) say(`View: ${to ?? fc.from}`, 1.2);
-  }
-  function camSpeed(d) {
-    const fc = session.fcam, was = fc.speed;
-    fc.speed = stepSpeed(fc.speed, d);
-    camNote(fc, `SPEED ${camSpeedText(fc)}${fc.speed === was ? (d > 0 ? ' (TOP)' : ' (SLOWEST)') : ''}`, 1.6);
-  }
-  /** One frame of the free camera: what's held (the pad, the keys, the mouse) moves it; nothing else in the game does. */
-  function fcamStep(dt) {
-    const fc = session.fcam, c = session[fc.kind];
-    if (!c) return leaveFreeCam();
-    prepTick(session.scene, fc.p, dt, { targetId: session.target });
-    const cl = (v) => Math.max(-1, Math.min(1, v));
-    const kh = (id) => keysOf(id).some((n) => n && keys.has(n)), kv = (plus, minus) => (kh(plus) ? 1 : 0) - (kh(minus) ? 1 : 0);
-    const A = (id) => caxis(id), H = (id) => cheld(id) || kh(id);
-    const ix = controls.invertLookX ? -1 : 1, iy = controls.invertLookY ? -1 : 1; // (free look's own inverts: the stick's Y one is in caxis)
-    const inp = {
-      fwd: cl(kv('cam.kFwd', 'cam.kBack') - A('cam.moveY')), side: cl(kv('cam.kRight', 'cam.kLeft') + A('cam.moveX')), up: cl(kv('cam.kUp', 'cam.kDown') + A('cam.up') - A('cam.down')),
-      yaw: cl(kv('cam.kLookRight', 'cam.kLookLeft') + A('cam.lookX') * ix), pitch: cl(kv('cam.kLookUp', 'cam.kLookDown') - A('cam.lookY')),
-      roll: (H('cam.rollR') ? 1 : 0) - (H('cam.rollL') ? 1 : 0), fast: H('cam.fast'), zoom: (H('cam.zoomIn') ? 1 : 0) - (H('cam.zoomOut') ? 1 : 0),
-      dyaw: camLook.dx * 0.003 * ix, dpitch: -camLook.dy * 0.003 * iy,
-    };
-    camLook.dx = 0; camLook.dy = 0;
-    fc.home = W(c).p; // (the ship's place, the leash's end)
-    stepCam(fc, inp, dt, { home: fc.home, reach: REACH_KM, frame: W(c) }); // (frame: where a camera fixed to the ship is carried)
-    if (inp.zoom) camNote(fc, camFovText(fc), 1.2);
-  }
-  /** The free camera's buttons: the controller, tapped. */
-  function camPad(c) {
-    if (ctap('cam.exit') || ctap(`${placeOf(c)}.freecam`)) return leaveFreeCam();
-    if (ctap('cam.view')) return leaveFreeCam(viewOrder(session.fcam.kind)[0]);
-    if (ctap('cam.faster')) camSpeed(1);
-    if (ctap('cam.slower')) camSpeed(-1);
-    if (ctap('cam.hud')) camHud();
-    if (ctap('cam.level')) camLevel();
-    if (ctap('cam.lock')) camLock();
-    if (ctap('cam.attach')) camAttach(c);
-    if (ctap('cam.pause')) pauseHere();
-  }
-  /** The free camera's keys. (The ones held, for moving, are read each frame, in fcamStep.) */
-  function camKey(c, k, shift) {
-    const ids = new Set();
-    for (const n of keyNames(k, shift)) { for (const id of keyActions('cam', n)) ids.add(id); for (const id of keyActions(placeOf(c), n)) ids.add(id); }
-    if (ids.has('cam.exit') || ids.has(`${placeOf(c)}.freecam`)) return leaveFreeCam();
-    if (ids.has('cam.view')) return leaveFreeCam(viewOrder(session.fcam.kind)[0]);
-    if (ids.has('cam.faster')) return camSpeed(1);
-    if (ids.has('cam.slower')) return camSpeed(-1);
-    if (ids.has('cam.hud')) return camHud();
-    if (ids.has('cam.level')) return camLevel();
-    if (ids.has('cam.lock')) return camLock();
-    if (ids.has('cam.attach')) return camAttach(c);
-    if (ids.has('cam.pause') || k === 'p') return pauseHere();
-  }
-  function camHud() { const fc = session.fcam; fc.hud = !fc.hud; camNote(fc, `HUD ${fc.hud ? 'ON' : 'OFF'}`, 1.4); }
-  /** The horizon leveled: the camera's up swung toward the ship's own, looking where it does. */
-  function camLevel() { const fc = session.fcam, c = session[fc.kind]; if (fc.lock) return camNote(fc, 'TURNING LOCKED', 1.2); levelCam(fc, W(c).u); camNote(fc, 'LEVEL', 1.2); }
-  /** The rotation lock: the camera keeps its heading while it travels (and, fixed to the ship, turns only as she does). */
-  function camLock() { const fc = session.fcam; fc.lock = !fc.lock; camNote(fc, `TURNING ${fc.lock ? 'LOCKED' : 'FREE'}`, 1.4); }
-  /** Fixed to the ship (it goes where she goes) or to the world (it stays put): toggled, the camera where it is. */
-  function camAttach(c) { const fc = session.fcam; attachCam(fc, attachedToShip(fc) ? 'world' : 'ship', W(c)); camNote(fc, `FIXED TO THE ${attachedToShip(fc) ? 'SHIP' : 'WORLD'}`, 1.6); }
-  const camFovText = (fc) => `FIELD OF VIEW ${Math.round((fovOf(fc) * 180) / Math.PI)} DEG`;
-  /** What the camera says of itself, a moment after a change, over the picture (the HUD is off for a clean shot). */
-  function drawCamNote(ui, fc) {
-    if (!fc.note || now() >= fc.note.until) return;
-    const a = Math.min(1, (fc.note.until - now()) * 2), w = textWidth(fc.note.text), x = Math.round(UI.UW / 2 - w / 2), y = UI.UH - 16;
-    rect(ui, [0, 0, 0], x - 4, y - 3, w + 8, 12, 0.5 * a);
-    text(ui, fc.note.text, x, y, [210, 235, 220], a);
-  }
+  // the free camera: in and out, its keys and pad, a frame of it, its note (src/ui/pilot/freecam.js)
+  const { viewOrder, savedViews, rememberView, camLook, enterFreeCam, devSubCam, leaveFreeCam, camSpeed, fcamStep, camPad, camKey, drawCamNote } = freeCamOps(pl);
 
   /** Pause the game from the seat (or anywhere): the pause screen, and back to where you were after. */
   function pauseHere() { if (!game || !session) return; pauseFrom = flying; pauseSel = 0; flying = 'pause'; save(); }
