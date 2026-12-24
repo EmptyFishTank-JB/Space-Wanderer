@@ -13,9 +13,35 @@
 // won't build, an error) and the frame's geometry is drawn by the processor from the same recordings, and three frames in a
 // row with a failure turn the card's geometry off until a reload. A frame that is the last one over again (the same
 // instances, the same bubbles' picture) is not drawn again or uploaded again: the canvas keeps it.
+//
+// Stage 3 (docs/galaxy-map/gpu-stage3.md): on the real card the frame is the WHOLE map (`full`). The canvas is cleared to the map's
+// backdrop (the window opaque, as the processor's picture makes it); the galaxy's own picture is a segment drawn by the card
+// (galdisk-gl.js) instead of a processor picture sent up every frame; the regions are instances; and what was a 2D layer laid over
+// the frame (the grid's labels, the emblems, the names, the sight, the panels and their text) is recorded too, into `top`, and drawn
+// last, each pass scissored to the window it was drawn in (the map's window or the whole UI). The one drawImage then puts the whole
+// map into the UI layer: no readback, no processor picture, the frame's instances its one upload. Only a fallback sends a picture up
+// (`picture`: the processor's bubbles or haze where the card could not draw them), and only when it changed (stats.pictures).
 import { geoGlSized } from './mapgl.js';
 import { GEO_VS, GEO_FS } from './mapgeo-glsl.js';
 import { GeoRec, replay, STRIDE } from './mapgeo-pack.js';
+import { GpuDisk } from './galdisk-gl.js';
+
+/** The map's backdrop (panels.js drawGalaxy: [2, 3, 7] at 0.95) and the window's (opaque: the processor's picture of the galaxy is laid on it with every pixel's alpha 1). */
+export const BACKDROP = [2, 3, 7], BACKDROP_A = 0.95;
+/** A processor's picture (a fallback's) laid on the canvas: a textured quad, premultiplied. */
+const PIC_VS = `#version 300 es
+uniform vec4 uDst; uniform vec2 uSize;
+out vec2 vUv;
+void main() {
+  vec2 q = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+  vec2 p = uDst.xy + q * uDst.zw;
+  vUv = q;
+  gl_Position = vec4(p.x / uSize.x * 2.0 - 1.0, 1.0 - p.y / uSize.y * 2.0, 0.0, 1.0);
+}`;
+const PIC_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uTex; in vec2 vUv; out vec4 o;
+void main() { o = texture(uTex, vUv); }`;
 
 function shader(gl, type, src) {
   const s = gl.createShader(type);
@@ -48,12 +74,17 @@ export class GpuGeo {
     gl.bindVertexArray(null);
   }
   /** Starts the frame: the canvas cleared to transparent, w x h device pixels, scale s; the frame's instances (all the passes', a Float32Array) up in the one buffer. */
-  begin(w, h, s, data) {
+  begin(w, h, s, data, bg = null) {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, w, h);
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
-    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    if (bg) { // (the whole map: its backdrop (none where the map was given no size of its own: the caller's backdrop is under it), and its window opaque)
+      const k = BACKDROP_A / 255;
+      if (bg.bare) gl.clearColor(0, 0, 0, 0); else gl.clearColor(BACKDROP[0] * k, BACKDROP[1] * k, BACKDROP[2] * k, BACKDROP_A);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      if (bg.win) { gl.enable(gl.SCISSOR_TEST); gl.scissor(...bg.win); gl.clearColor(BACKDROP[0] * k, BACKDROP[1] * k, BACKDROP[2] * k, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.SCISSOR_TEST); }
+    } else { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
     gl.useProgram(this.prog);
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
@@ -75,9 +106,38 @@ export class GpuGeo {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
     gl.disable(gl.BLEND);
   }
+  /** A processor's picture (a canvas) laid over what is there at dst [x, y, w, h] device pixels, nearest or smooth; sent up only when its stamp changed. Returns whether it was sent up. */
+  picture(p, W, H) {
+    const gl = this.gl;
+    if (!this.pic) {
+      const mk = (type, src) => { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the map's picture shader: ${gl.getShaderInfoLog(sh)}`); return sh; };
+      const pr = gl.createProgram(); gl.attachShader(pr, mk(gl.VERTEX_SHADER, PIC_VS)); gl.attachShader(pr, mk(gl.FRAGMENT_SHADER, PIC_FS)); gl.linkProgram(pr);
+      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(`the map's picture shader: ${gl.getProgramInfoLog(pr)}`);
+      this.pic = { prog: pr, dst: gl.getUniformLocation(pr, 'uDst'), size: gl.getUniformLocation(pr, 'uSize'), tex: gl.getUniformLocation(pr, 'uTex'), texs: new Map(), vao: gl.createVertexArray() };
+    }
+    const P = this.pic;
+    let e = P.texs.get(p.slot);
+    if (!e) { e = { tex: gl.createTexture(), stamp: null }; P.texs.set(p.slot, e); }
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, e.tex);
+    let sent = false;
+    if (e.stamp !== p.stamp || p.stamp == null) {
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, p.src);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      e.stamp = p.stamp; sent = true;
+    }
+    const f = p.smooth ? gl.LINEAR : gl.NEAREST;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, f); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, f);
+    gl.useProgram(P.prog); gl.uniform1i(P.tex, 0); gl.uniform4fv(P.dst, p.dst); gl.uniform2f(P.size, W, H);
+    gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.bindVertexArray(P.vao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.bindVertexArray(null);
+    gl.disable(gl.BLEND);
+    return sent;
+  }
 }
 
-let inst = null, failures = 0, off = false, standIn, kept = null;
+let inst = null, disk = null, failures = 0, off = false, standIn, kept = null;
 /** A stand-in for the card (the tests'): { begin(w, h, scale) -> a frame (rec, add, flush(ctx, rec)) | null }, or undefined to use the real one. A stand-in's flush draws each pass on the spot; the real frame's does not (deferred). */
 export function setGpuGeoForTest(s) { standIn = s; }
 /** The canvas was drawn on by someone else: the frame kept on it is gone. */
@@ -85,7 +145,7 @@ export function forgetGeoFrame() { kept = null; }
 /** Whether the card's geometry can be tried at all (no WebGL2, or three frames in a row with a failure, and it can't). */
 export const gpuGeoOff = () => off;
 /** Forget the failures (a reload does; the tests). */
-export function resetGpuGeo() { inst = null; failures = 0; off = false; kept = null; }
+export function resetGpuGeo() { inst = null; disk = null; failures = 0; off = false; kept = null; }
 
 /**
  * One frame of the map's geometry on the card. rec: the normal pass's recording (over), add: the stars' (additive); both are
@@ -99,12 +159,20 @@ export class GeoFrame {
   constructor(m, gpu, w, h, scale, opts = {}) {
     this.m = m; this.gpu = gpu; this.w = w; this.h = h; this.scale = scale; this.opts = opts;
     this.deferred = typeof gpu.begin === 'function'; // (a program that only has draw(rec, w, h, s), a stand-in, draws each pass on the spot, as the first version of this did)
-    this.rec = new GeoRec(false); this.add = new GeoRec(true);
-    this.rec.scale = this.add.scale = scale;
+    this.full = this.deferred; // (stage 3: the real card's frame is the whole map; see the head of this file)
+    this.rec = new GeoRec(false); this.add = new GeoRec(true); this.top = new GeoRec(false);
+    this.rec.scale = this.add.scale = this.top.scale = scale;
+    for (const r of [this.rec, this.add, this.top]) r.setK(scale);
+    this.top.merge = true; // (the labels' and panels' text: a row of a glyph's pixels one instance)
+    if (this.full) this.rec.smooth = this.add.smooth = true; // (the lanes, the route, the constellations: fine strokes at their exact ends)
+    this.clip = null; // (the window the passes flushed now are scissored to, UI units [x, y, w, h]; null the whole canvas)
+    this.win = null; // (the whole map's: its window, made opaque, UI units [x, y, w, h])
     this.failed = false; this.err = null;
     this.segs = []; this.pool = new Float32Array(STRIDE * 4096); this.used = 0; // (instances)
-    this.stats = { passes: 0, instances: 0, ms: 0, replayed: 0, composites: 0, uploads: 0, skipped: 0, draws: 0 };
+    this.stats = { passes: 0, instances: 0, ms: 0, replayed: 0, composites: 0, uploads: 0, skipped: 0, draws: 0, pictures: 0, readbacks: 0, full: this.full };
   }
+  /** The window the next passes are scissored to ([x, y, w, h] UI units), or null for the whole canvas. */
+  clipTo(c) { this.clip = c ? c.slice() : null; }
   /** A pass drawn on the spot and put into ctx (the stand-ins': no deferred frame). */
   flushNow(ctx, which) {
     const st = this.stats, t0 = typeof performance !== 'undefined' ? performance.now() : 0;
@@ -130,42 +198,69 @@ export class GeoFrame {
     which.reset();
     st.ms += (typeof performance !== 'undefined' ? performance.now() : 0) - t0;
   }
-  flush(ctx, which = this.rec) {
+  flush(ctx, which = this.rec, clip = this.clip) {
     if (!which.n) return;
     if (!this.deferred) return this.flushNow(ctx, which);
     const st = this.stats, d = which.data();
     st.passes++; st.instances += which.n;
     if ((this.used + which.n) * STRIDE > this.pool.length) { const g = new Float32Array(Math.max(this.pool.length * 2, (this.used + which.n) * STRIDE)); g.set(this.pool); this.pool = g; }
     this.pool.set(d, this.used * STRIDE);
-    this.segs.push({ from: this.used, n: which.n, add: !!which.additive });
+    this.segs.push({ from: this.used, n: which.n, add: !!which.additive, clip });
     this.used += which.n;
     which.reset();
   }
   /** The bubbles' picture (a layer of renderBubblesGpu) laid here among the passes. */
   bubbles(layer) { this.segs.push({ layer }); }
-  /** The recorded passes (and only they) drawn by the processor, in 2D. */
+  /**
+   * The galaxy's own picture (galdisk-gl.js) laid here: spec { view, alpha, x0, y0, w, h (the window, UI units), key (what it depends on),
+   * cpu(ctx) (the processor's picture of it, for a frame the card could not draw) }.
+   */
+  macro(spec) { this.segs.push({ macro: spec, clip: this.clip }); }
+  /**
+   * A processor's picture laid here (a fallback: the bubbles or the haze the card could not draw): src a canvas, at [x, y, w, h] UI units
+   * (default the whole frame), smooth (bilinear) or nearest, slot (which picture: its texture is kept), stamp (what it shows: sent up again
+   * only when that changes; null every time).
+   */
+  picture(src, { x = 0, y = 0, w = this.w, h = this.h, smooth = false, slot = 'pic', stamp = null, clip = this.clip } = {}) { if (src) this.segs.push({ pic: { src, x, y, w, h, smooth, slot, stamp }, clip }); }
+  /** The recorded passes (and only they) drawn by the processor, in 2D; the whole map's (full) with its backdrop, the processor's galaxy and the pictures, each in its window. */
   replayAll(ctx) {
+    if (this.full && !this.bare) { ctx.save(); ctx.fillStyle = `rgba(${BACKDROP.join(',')},${BACKDROP_A})`; ctx.fillRect(0, 0, this.w, this.h); ctx.restore(); }
     for (const g of this.segs) {
       if (g.layer) continue;
-      const rec = new GeoRec(g.add); rec.f = this.pool.subarray(g.from * STRIDE, (g.from + g.n) * STRIDE); rec.n = g.n;
-      replay(ctx, rec); this.stats.replayed++;
+      const clipped = this.full && g.clip && ctx.clip;
+      if (clipped) { ctx.save(); ctx.beginPath(); ctx.rect(...g.clip); ctx.clip(); }
+      if (g.macro) { if (g.macro.cpu) g.macro.cpu(ctx); }
+      else if (g.pic) { ctx.save(); ctx.imageSmoothingEnabled = !!g.pic.smooth; ctx.drawImage(g.pic.src, g.pic.x, g.pic.y, g.pic.w, g.pic.h); ctx.restore(); }
+      else { const rec = new GeoRec(g.add); rec.f = this.pool.subarray(g.from * STRIDE, (g.from + g.n) * STRIDE); rec.n = g.n; replay(ctx, rec); this.stats.replayed++; }
+      if (clipped) ctx.restore();
     }
   }
   /** The frame on the card and into ctx, one drawImage; returns whether the card drew it. */
   present(ctx) {
     const st = this.stats, t0 = typeof performance !== 'undefined' ? performance.now() : 0;
-    if (!this.failed && (this.segs.length || this.used)) {
+    if (!this.failed && (this.segs.length || this.used || this.full)) {
       try {
         const gl = this.m.gl, s = this.scale, W = Math.round(this.w * s), H = Math.round(this.h * s), data = this.pool.subarray(0, this.used * STRIDE);
         // (the same frame as the last: the canvas holds it)
-        const key = `${this.m.generation},${W},${H},${s},${this.segs.map((g) => (g.layer ? `L${g.layer.gen}${g.layer.id || ''}` : `${g.add ? 'a' : 'n'}${g.from}.${g.n}`)).join()}`;
-        let same = !!kept && kept.key === key && kept.data.length === data.length && !this.opts.finish;
+        const clipKey = (g) => (g.clip ? `[${g.clip.join(' ')}]` : '');
+        const key = `${this.m.generation},${W},${H},${s},${this.full ? 'F' : ''},${this.segs.map((g) => (g.layer ? `L${g.layer.gen}${g.layer.id || ''}` : g.macro ? `M${g.macro.key}${clipKey(g)}` : g.pic ? `P${g.pic.slot}:${g.pic.stamp}${clipKey(g)}` : `${g.add ? 'a' : 'n'}${g.from}.${g.n}${clipKey(g)}`)).join()}`;
+        let same = !!kept && kept.key === key && kept.data.length === data.length && !this.opts.finish && !this.segs.some((g) => g.pic && g.pic.stamp == null);
         if (same) for (let i = 0; i < data.length; i++) if (kept.data[i] !== data[i]) { same = false; break; }
         if (same && this.segs.some((g) => g.layer && g.layer.inst.drawn !== g.layer.stamp)) same = false; // (a new bubbles' picture since)
         if (same) st.skipped++;
         else {
-          this.gpu.begin(W, H, s, data); st.uploads++;
-          for (const g of this.segs) { if (g.layer) g.layer.inst.blit(W, H, false); else this.gpu.range(g.from, g.n, g.add); st.draws++; }
+          // (the window, device pixels, GL's rows from the foot: a clip in UI units)
+          const box = (c) => { const x0 = Math.round(c[0] * s), y0 = Math.round(c[1] * s), x1 = Math.round((c[0] + c[2]) * s), y1 = Math.round((c[1] + c[3]) * s); return [x0, H - y1, Math.max(0, x1 - x0), Math.max(0, y1 - y0)]; };
+          this.gpu.begin(W, H, s, data, this.full ? { win: this.win ? box(this.win) : null, bare: !!this.bare } : null); st.uploads++;
+          for (const g of this.segs) {
+            if (g.layer) { g.layer.inst.blit(W, H, false); st.draws++; continue; }
+            if (g.macro) { if (!disk || disk.gen !== this.m.generation) disk = new GpuDisk(this.m); st.draws += disk.draw(g.macro, W, H, s); continue; }
+            if (g.clip) { gl.enable(gl.SCISSOR_TEST); gl.scissor(...box(g.clip)); }
+            if (g.pic) { const p = g.pic; if (this.gpu.picture({ ...p, dst: [p.x * s, p.y * s, p.w * s, p.h * s] }, W, H)) st.pictures++; }
+            else this.gpu.range(g.from, g.n, g.add);
+            st.draws++;
+            if (g.clip) gl.disable(gl.SCISSOR_TEST);
+          }
           for (const g of this.segs) if (g.layer) g.layer.stamp = g.layer.inst.drawn;
           gl.bindVertexArray(null);
           kept = { key, data: data.slice() };

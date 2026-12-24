@@ -209,11 +209,18 @@ export function mapLayer() {
 }
 
 // ───────── drawing into the raster (additive: each adds its light to what's there) ─────────
+/**
+ * The card's smooth pixel (stage 3, a raster with .smooth): a pixel's light as a square SPLAT pixels across at its exact place, its light
+ * shared by the pixels it overlaps. Half a pixel: crisp in one pixel while it is within a quarter of a pixel's middle (most of the time,
+ * so the stars keep the pixel look), shared between two (or four) only as it crosses over, so a turning map moves its stars smoothly and
+ * none of them twinkles; at 2X it is exactly one of the canvas's pixels.
+ */
+export const SPLAT = 0.5;
 /** A pixel (UI units, as the map's projection gives them), color [r, g, b] 0..255 times a. */
 export function addPx(R, x, y, c, a = 1) {
   const X = Math.floor(x) - R.x0, Y = Math.floor(y) - R.y0;
   if (X < 0 || Y < 0 || X >= R.w || Y >= R.h) return;
-  if (R.gpu && R.gpu.isGeoRec) return R.gpu.px(X + R.x0, Y + R.y0, c, a); // (the card's recording of the same raster: its pixels, added where it is laid on)
+  if (R.gpu && R.gpu.isGeoRec) return R.smooth ? R.gpu.box(x - SPLAT / 2, y - SPLAT / 2, SPLAT, SPLAT, c, a / (SPLAT * SPLAT)) : R.gpu.px(X + R.x0, Y + R.y0, c, a); // (the card's recording of the same raster: its pixels, added where it is laid on; smooth, stage 3: a pixel's light at its exact place, see SPLAT)
   const o = (Y * R.w + X) * 4, d = R.data;
   d[o] += c[0] * a; d[o + 1] += c[1] * a; d[o + 2] += c[2] * a;
 }

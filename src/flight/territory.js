@@ -81,6 +81,7 @@ export function drawHaze(ctx, bubbles, cam, W, H, t = 0, view = { x0: 0, y0: 0, 
     picSig = sig;
   }
   if (hazeGl && hazeGl.layer && deferred) frame.bubbles(hazeGl.layer);
+  else if (frame && frame.full) { if (!hazeGl && img) { const { S, bh } = hazeDims(W, H); frame.picture(img, { slot: 'haze', stamp: picSig, w: W, h: bh * S, smooth: true, clip: [view.x0, view.y0, view.x1 - view.x0, view.y1 - view.y0] }); } } // (the processor's picture in the whole map's frame, sent up when it changed)
   else if (hazeGl) { const src = hazeGl.canvas; if (src) ctx.drawImage(src, 0, 0); }
   else if (img) { // (the small picture scaled up, bilinear, in the window only)
     const { S, bh } = hazeDims(W, H);

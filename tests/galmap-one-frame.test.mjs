@@ -90,8 +90,8 @@ test('the layer order: the processor\'s picture under, the card\'s frame (grid, 
     assert.ok(draws.slice(firstGeo, blit).every((x) => x.startsWith('geo:')) && draws.slice(blit + 1).length >= 1 && draws.slice(blit + 1).every((x) => x.startsWith('geo:')), 'geometry before it (grid, stems, stars, rings) and after it (the route, the pick, the arrows)');
     assert.equal(draws.filter((x) => x.startsWith('tri:')).length, 2, 'the rays once, the picture laid once');
     // the 2D: the card's frame is put on the picture after the picture's own drawing and before the layer of labels (a canvas of its own)
-    const iCard = log.indexOf('card'), iTop = log.lastIndexOf('canvas');
-    assert.ok(iCard >= 0 && iTop > iCard, `the card's frame, then the labels' layer over it: ${log.join(' ')}`);
+    const iCard = log.indexOf('card');
+    assert.ok(iCard >= 0 && iCard === log.length - 1, `the card's frame last: the labels and panels are in it (${log.join(' ')})`); // (edited for stage 3, docs/galaxy-map/gpu-stage3.md: the labels' layer is recorded into the card's frame, so no 2D layer is laid over it)
     assert.ok(log.slice(iCard + 1).every((x) => x !== 'image'), 'no picture of the processor\'s over the card\'s frame');
   } finally { gfxLive.renderer = was; setMapGpu(false); }
 });
@@ -115,8 +115,8 @@ test('MAP_GPU: opt-in; the map\'s card is not asked for while it is off, whateve
     const at = async (search, tag) => { globalThis.location = { search }; try { return (await import(`../src/flight/panels.js?${tag}`)).MAP_GPU; } finally { delete globalThis.location; } };
     assert.equal(await at('?mapgpu=1', 'on'), true);
     assert.equal(await at('?a=1&mapgpu=1', 'on2'), true);
-    assert.equal(await at('', 'off'), false);
-    assert.equal(await at('?mapgpu=10', 'off2'), false);
+    assert.equal(await at('', 'off'), true); // (edited for stage 3, docs/galaxy-map/gpu-stage3.md: on by default in a browser, ?mapgpu=0 turns it off)
+    assert.equal(await at('?mapgpu=10', 'off2'), true); // (edited for stage 3: a lookalike of the off switch leaves it on)
     assert.equal(await at('?mapgpu=0', 'off3'), false);
   } finally { setGpuGeoForTest(undefined); gfxLive.renderer = was; setMapGpu(false); }
 });

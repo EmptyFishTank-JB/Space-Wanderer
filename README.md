@@ -625,6 +625,13 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   and selector arrows, in short WebGL2 passes laid between the map's 2D drawing in the picture's real order, on a second canvas
   of the map's own; up to 12,000 stars instead of 3,000): see the geometry on the card in the map section. The processor
   draws the same frame where the card can't, and always on a software card. `node tools/galmap-gpu-geometry.mjs` compares the two.
+  **The whole galaxy map is one card frame** (stage 3, 2026-12-24, `docs/galaxy-map/gpu-stage3.md`): the backdrop, the galaxy's own picture (a card
+  pass, `src/render/gpu/galdisk-*.js`: each pixel's ray marched through the disk's thickness, the bulge and the dust lanes, the proxy points a static
+  buffer), the regions, and every label, emblem, name, the sight and the side panel (recorded as instances, the text a row of a glyph's pixels each)
+  are drawn on the map's card and laid on the UI layer with one `drawImage`: no readback, no processor picture, no 2D drawing on the map. On the card
+  the stars sit at their exact places with soft auras by class and the lanes, route and figures are smooth strokes. It is **on by default** where
+  the RENDERER row is on a real card (`?mapgpu=0` turns it off). `node tools/galmap-stage3.mjs [--realgpu] [--cpu] [--shots dir --tag t]` counts
+  each frame's readbacks, pictures, uploads and draw calls and times the map's views (`dev/galmap-stage3.html`).
   **The flight's models** are on the card too (stage 4a: ships, stations, asteroids and wrecks, ring rocks and the rover:
   `src/flight/gpu-models.js`, its shader `gpu-models-glsl.js`, its WebGL2 calls `gpu-models-draw.js`). The processor lights
   each polygon of a mesh in JavaScript and rasterizes it flat or by the texel; the card is handed the same meshes (the
@@ -2527,7 +2534,7 @@ own units; the glow is smooth; the same view at 4 times the size is the same glo
 integral over the texels of its screen box (the cap is 3,000 spheres, the pockets' balls included): about 1 to 3 ms for the
 dense views at 320 by 180 and 2 to 6 at 1280 by 720, where the bubbles take 33 to 166 ms (step 1) or 5 to 23 ms (step 3, with
 chunky pixels) at 320 by 180 and several hundred at 1280 by 720; the small picture is a `putImageData` and one `drawImage`.
-*On the card* (`?mapgpu=1`, as the bubbles) it is **one instanced draw**: a quad over each sphere's texels (an instance is the
+*On the card* (as the bubbles: on by default on a real card since stage 3) it is **one instanced draw**: a quad over each sphere's texels (an instance is the
 sphere in the camera's axes, its texel box and its color: `buildHaze` makes it, the same list the processor sums), the fragment
 shader evaluating the integral and two additive `RGBA16F` targets taking the sums (`EXT_color_buffer_float`); then a resolve to
 a small `RGBA8` texture and a bilinear blit into the map's frame, as the bubbles' layer is (the geometry's frame takes the
@@ -2545,8 +2552,8 @@ report's `hz` is the haze's own time).
 player's processor path, and 71% of it was the scene itself: it rebuilt every drawn star's record each frame, a whole `systemProfile` (economy, neighbors,
 bodies) for each settled star, which the game's map never does (it keeps them: `pilot.js` `mwRec`). The scene keeps its records now (`src/bench/live.js`
 `buildMap`): 178 to 23 ms a frame at 1211 x 681, render scale 1, MEDIUM on the processor, headless (the map's own drawing is 12 to 13 ms, 43 fps; the card's
-stages, `?mapgpu=1`, stay opt-in until a real card's benchmark beats that: `docs/DECISIONS.md`). `node tools/galmap-perf.mjs --renderer cpu|gpu [--mapgpu]
-[--viewport WxH] [--preset MEDIUM] [--profile f.cpuprofile] [--shots dir]` runs just that scene, with the sampling profiler on request.
+stages were opt-in then; since stage 3 the whole map is one card frame and on by default on a real card: `docs/DECISIONS.md`). `node tools/galmap-perf.mjs --renderer cpu|gpu [--mapgpu off]
+[--realgpu] [--viewport WxH] [--preset MEDIUM] [--profile f.cpuprofile] [--shots dir]` runs just that scene, with the sampling profiler on request.
 **The processor side of the descent, the city and the 300 km handoff** (2026-12-21, `docs/perf/cpu-hotspots/`). On the owner's RTX 3060 Ti the card was nearly idle and the processor
 took 143 ms (cloud-descent), 50 ms (city-night) and spiked to 623 ms (handoff-300km). Profiled headless with the card's passes on (`node tools/scene-perf.mjs --scene <id> --renderer gpu --gpureal
 [--profile f.cpuprofile]`, ranked by `node tools/profile-summary.mjs f.cpuprofile --frame-only --spikes 20`; the JS-side time is the draw's cpu minus the calls a software card makes the page wait in): about
