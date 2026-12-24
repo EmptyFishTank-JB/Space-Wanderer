@@ -543,6 +543,7 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   photographs it before and after (`docs/terrain/stage1/`; `--realgpu` on a real card).
   What the rover's wheels and the landing gear stand on is the same facets (`boulderTop`, and `rockTop` with the stones), so the rover climbs,
   or is stopped by, what is drawn (see Rocks are terrain, under the Beetle).
+  Version 3 also has **scale and light** on the card (`docs/terrain/stage2/README.md`): mountain shadows kilometers long at a low sun, layered distance haze, gullies (terraces and talus on airless worlds) and the new ground seen from orbit.
 - **Depth of field**: the chase camera only (and its free look): in focus at your craft and well past it (thirty
   times as far), softening a little beyond, never much; the sky, the stars and the worlds stay sharp, so a planet,
   its orbit lines and the station ahead still read. The first-person views are never blurred.
@@ -747,7 +748,7 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
 
 **The sea's wind waves on the card** (`gpu-sea-fft-glsl.js`, `sea-gfft.js`). The card works the spectrum's FFT itself each frame: each wave's frequency is a whole number of turns in a 1,000 s loop (`sea-fft.js SEA_LOOP`, `SEA_REV` 3), so float32 time is enough; a grid's drawn heights go up once and nothing else; Stockham passes over an atlas of up to eight grids, then the slopes, sway and foam (a ping-pong that carries the foam's age) into two half-float texture arrays with mips. The mesh is indexed (one lattice, the finer ring's hole left out) and its vertices move sideways by the sway, so crests sharpen. The flight stands on the same waves (its biggest ones summed). `tests/sea-gfft.test.mjs` holds a JS twin of the passes to the processor's transform; `node tools/ocean-pack-shots.mjs waves` holds the card's own textures to it.
 
-**Floating, wading and the shore** (`float.js`, `shore.js`, `liquid.js`). WATER LANDING (ship functions, off by default: hover) lets a ship set down with the gear down; it then floats by buoyancy from nine columns of its hull, with its mass set by its float rating (`spec.water`: reserve, sea code, flood time) and the liquid's density: it bobs, pitches and rolls with the swell and drifts with the current and a little with the wind; water over the deck or a sea past its rating floods it, a sunk hull wears under the pressure. Ratings: survey ship 0.4, Latchwing 0.3, skiff 0.3, Courser 0.15, Linnet 0.1, Kestrel -0.2 (sinks). The Beetle cannot float: it wades with drag and spray to 1.2 m and stops. The sea's shore depth (and the Beetle's) comes from the coast as drawn and felt (a 64 m lattice out to 1.5 km, the map's coarse distance past it). Each world's sea has a liquid record (water unless its record names another; methane is ready for Nyxar: no swell, a mirror below 0.4 m/s of wind, 60 m at the deepest). Whitecaps stop growing at 28 m/s (cover 0.33). Pictures: `docs/oceans/pack1/`.
+**Floating, wading and the shore** (`float.js`, `shore.js`, `liquid.js`). WATER LANDING (ship functions, off by default: hover) lets a ship set down with the gear down; it then floats by buoyancy from nine columns of its hull, with its mass set by its float rating (`spec.water`: reserve, sea code, flood time) and the liquid's density: it bobs, pitches and rolls with the swell and drifts with the current and a little with the wind; water over the deck or a sea past its rating floods it, a sunk hull wears under the pressure. Ratings: survey ship 0.4, Latchwing 0.3, skiff 0.3, Courser 0.15, Linnet 0.1, Kestrel -0.2 (sinks). The Beetle cannot float: it wades with drag and spray to 1.2 m and stops. The sea's shore depth (and the Beetle's) comes from the coast as drawn and felt (a 64 m lattice out to 1.5 km, the map's coarse distance past it). Each world's sea has a liquid record (water unless its record names another; Nyxar's lakes use methane's: no swell, a mirror below 0.4 m/s of wind, 60 m at the deepest). Whitecaps stop growing at 28 m/s (cover 0.33). Pictures: `docs/oceans/pack1/`.
 
 **Clocks on the card** (`card-time.js`). Mission time is about 958,000,000 s, where a float32 steps by 64 s, so no shader is handed it raw. Each use is reduced in float64 to what repeats: the foam's, wash's and surf's clocks (wrapped at 2560 whole steps), the streaks' and rain's offsets into the 256-cell noise table (`TIME`, `TIME2`, `RAIN` in the sea's block), the bolt's stroke number (mod 2560), the cloud lightning's clock (hourly; each tower's period is a whole number of flashes in it), the giant air's drift and boil (mod 160), and the city's blink, sway and smoke. A new time-driven effect takes its own reduction there, with a period that leaves no seam. Pictures: `docs/float32-time/`.
 
@@ -1654,6 +1655,15 @@ generated: **Kelvaris**, an ice moon of Mavis 1102 (483,500 km out, a 28-hour da
 **Nyxar**, a methane moon (a 4-day day, 0.18 g, thick air, 92 K) of a new ringed outer giant at 0.89 AU. Neither has a
 port on its ground (`noPorts`); **Haldane Station** orbits Kelvaris. The stations, settlements, mission boards, combat
 zones and signal sources that were there are unchanged (`tests/kelvaris-nyxar.test.mjs`), and no save version changed.
+
+**Their liquids** (stage W4: `src/flight/lakes.js`, `gpu-lakes*.js`; `tests/kn-liquids.test.mjs`). **Nyxar** has a small
+sea and eight methane-ethane lakes round its north pole, dark and nearly black with depth, with slow waves of 0.2 to
+0.4 m (some lakes are a mirror). **Kelvaris** has ten fields of sea ice crossed by leads: open water, frazil and pancake
+ice, stretches frozen over. The ice within 25 m of a crack is thin: the Beetle won't drive onto it and a ship is held
+over it (breaking through is later). The Beetle wades a lake to 1.2 m as anywhere. A hull floats by the liquid's density,
+so with today's float ratings every ship sinks in methane (one number, `floatRho` in `liquid.js`, changes that). The
+look is the graphics card's alone; the processor renderer draws the flat ground there. Pictures:
+`docs/worlds/kelvaris-nyxar/liquids/` (`node tools/kn-liquids-shots.mjs`, `--realgpu`).
 For now they have stand-in looks (the plain icy face, Titan's, Saturn's); their ground, sky, weather, liquids and
 animals are later stages. Map shots: `docs/worlds/w1/` (`node tools/worlds-w1-shots.mjs`).
 

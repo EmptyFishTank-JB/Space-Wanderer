@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { data } from './helpers.mjs';
 import { MW1_SEED as SEED } from '../src/space/world.js';
 import { systemScene, wetAt, v3 } from '../src/flight/world3d.js';
-import { LOOKS, lookOf, lookCraters, nyxarLake, kelvarisLead, kelvarisSea, dirAt } from '../src/render/looks.js';
+import { LOOKS, lookOf, lookCraters, liquidCover } from '../src/render/looks.js';
+import { regionsOf, planeOf, edgeM } from '../src/flight/lakes.js';
 import { bodyTexture, textureSeed, skyOf, rimOf, craterSpots } from '../src/render/celestial.js';
 import { KNOB_ORDER, KNOB_SLOTS, GENERA, WX, weatherKnobsOf, knobMix, knobHumidity, genusMix, fogPoolOf, cloudTurns } from '../src/flight/weather.js';
 import { WX_LIB, knobGlsl } from '../src/flight/gpu-cloud-wx-glsl.js';
@@ -35,17 +36,26 @@ test('both worlds have a look of their own: their faces, their air colors, no cr
   assert.ok(N.b.look !== 'titan' && LOOKS.titan, 'Titan keeps its own');
 });
 
-test('where their liquid will lie: Nyxar\'s lakes in the far north only, Kelvaris\'s leads in its frozen seas', () => {
-  const sn = textureSeed(N.b, sc.texSeed), sk = textureSeed(K.b, sc.texSeed);
-  let north = 0, south = 0, leads = 0;
-  for (let la = -88; la <= 88; la += 2) for (let lo = 0; lo < 360; lo += 3) {
-    const [x, y, z] = dirAt(la, lo), l = nyxarLake(sn, x, y, z), d = kelvarisLead(sk, x, y, z);
-    assert.ok(l >= 0 && l <= 1 && d >= 0 && d <= 1);
-    if (l > 0.5) la > 45 ? north++ : south++;
-    if (d > 0.5) { leads++; assert.ok(kelvarisSea(sk, x, y, z) > 0.5); }
+test('their liquid is painted from orbit where the flight finds it: Nyxar\'s lakes and sea, Kelvaris\'s sea-ice fields', () => {
+  // (the map's texture axes: x = e1, y = the pole, z = e2)
+  const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+  const inMap = (b, n) => [dot(n, b.basis[0]), dot(n, b.basis[2]), dot(n, b.basis[1])];
+  const texel = (t, [x, y, z]) => { const i = Math.round(((Math.atan2(z, x) / (2 * Math.PI) + 1) % 1) * 384) % 384, j = Math.round((Math.asin(y) / Math.PI + 0.5) * 191), o = (j * 384 + i) * 3; return [t.data[o], t.data[o + 1], t.data[o + 2]]; };
+  for (const [b, kind] of [[N, 'lake'], [K, 'field']]) {
+    assert.equal(b.b.faceSeed, b.seed, 'the face draws the same places');
+    const s = textureSeed(b.b, sc.texSeed), t = tex(b);
+    for (const G of regionsOf(b)) {
+      assert.equal(G.kind, kind);
+      const cover = liquidCover(s, b.b, ...inMap(b, G.c));
+      assert.ok((kind === 'lake' ? cover.lake : cover.ice) > 0.02, `${b.name}: a region is found in its texel`);
+    }
+    // the biggest region shows: darker on Nyxar, bluer on Kelvaris, than the mean of the map
+    const G = regionsOf(b).reduce((a, c) => (c.r > a.r ? c : a));
+    assert.ok(edgeM(G, ...planeOf(b, G, G.c)) < 0);
+    if (kind === 'lake') { const c = texel(t, inMap(b, G.c)); assert.ok(c[0] < 90 && c[1] < 80, `the sea is dark: ${c}`); }
   }
-  assert.ok(north > 30 && south === 0, `${north} lake cells north, ${south} elsewhere`);
-  assert.ok(leads > 10, `${leads} lead cells`);
+  // (nothing liquid where the flight has none)
+  assert.deepEqual(liquidCover(textureSeed(N.b, sc.texSeed), N.b, ...inMap(N, v3.mul(N.basis[2], -1))), { lake: 0, ice: 0, open: 0 });
 });
 
 test('clouds to grow weather from, and neither sky one total deck', () => {

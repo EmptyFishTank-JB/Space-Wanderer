@@ -7,6 +7,7 @@
 import { neighbors, systemName, starById } from './galaxy.js';
 import { generateSystem, LS_PER_REARTH, LS_PER_AU } from './system.js';
 import { inhabited } from './ports.js';
+import { strHash } from '../render/gfx.js';
 
 const JUPITER_KM = 71492;
 const C_KMS_LS = 299_792.458; // km in a light-second
@@ -88,7 +89,7 @@ export const NYXAR_GIANT = {
  */
 export const NYXAR = {
   id: 'nyxar', name: 'Nyxar', mass: 0.037, radiusKm: 2900, orbitKm: 486_000, inclRad: (8 * Math.PI) / 180, tempK: 92, atmosphere: 'thick', look: 'nyxar',
-  liquid: { kind: 'methane-ethane', density: 550, ior: 1.29 },
+  liquid: { kind: 'methane-ethane' }, // (its density, index and colors: liquid.js's methane record)
   // the weather's knobs: a dry equator and wet poles, low methane stratus and drizzle decks, a few tall towers near the poles, little ice cloud, very weak winds, fog that lies in the low ground
   weather: {
     genus: { stratus: 1.5, stratocumulus: 1.1, cumulus: 0.35, cumulonimbus: 0.9, altocumulus: 0.2, altostratus: 0.8, nimbostratus: 1.1, cirrus: 0.25, cirrocumulus: 0, cirrostratus: 0.1 },
@@ -114,10 +115,12 @@ function handMoon(M, id, parent, parentMass, extra) {
     ore: 0.1, ice: true, beauty: 1, rarity: 0.9, about: M.about, ...extra,
   };
 }
+/** The seed the flight gives a body (world3d.js systemScene): kept on the two moons' records, so their faces paint the liquid where it lies (looks.js). */
+const bodySeed = (seed, id) => strHash(`${seed}:${id}`) % 100000;
 /** Kelvaris, the ringed outer giant and Nyxar, put into Mavis's system (after everything else, so nothing generated moves). `mavis`: Mavis 1102's body id. */
-function addIceAndMethaneWorlds(sys, mavis) {
+function addIceAndMethaneWorlds(sys, mavis, seed) {
   if (!sys.bodies.some((b) => b.authored === KELVARIS.id)) {
-    put(sys, handMoon(KELVARIS, `${mavis}k`, mavis, MAVIS.mass, { phase0: 3.6, volcanism: true, signals: { geo: 2, bio: 4, anomaly: null }, hue: 0.58, look: KELVARIS.look }));
+    put(sys, handMoon(KELVARIS, `${mavis}k`, mavis, MAVIS.mass, { phase0: 3.6, volcanism: true, signals: { geo: 2, bio: 4, anomaly: null }, hue: 0.58, look: KELVARIS.look, faceSeed: bodySeed(seed, `${mavis}k`) }));
   }
   if (!sys.bodies.some((b) => b.authored === NYXAR_GIANT.id)) {
     const G = NYXAR_GIANT, aAU = (278 / G.tempK) ** 2 * Math.sqrt(Math.max(sys.star.lum, 0.0005)), re = G.radiusKm / 6371;
@@ -130,7 +133,7 @@ function addIceAndMethaneWorlds(sys, mavis) {
     });
   }
   if (!sys.bodies.some((b) => b.authored === NYXAR.id)) {
-    put(sys, handMoon(NYXAR, 'pnm', 'pn', NYXAR_GIANT.mass, { phase0: 0.7, volcanism: false, signals: { geo: 0, bio: 4, anomaly: null }, hue: 0.09, look: NYXAR.look }));
+    put(sys, handMoon(NYXAR, 'pnm', 'pn', NYXAR_GIANT.mass, { phase0: 0.7, volcanism: false, signals: { geo: 0, bio: 4, anomaly: null }, hue: 0.09, look: NYXAR.look, faceSeed: bodySeed(seed, 'pnm') }));
   }
 }
 const REACH_LY = 160;
@@ -210,7 +213,7 @@ export function applyAuthored(seed, sys, space) {
     };
     put(sys, tb);
   }
-  addIceAndMethaneWorlds(sys, g.id);
+  addIceAndMethaneWorlds(sys, g.id, seed);
   return sys;
 }
 

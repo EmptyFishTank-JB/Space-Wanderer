@@ -392,3 +392,10 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - Near the eye a cloud is as thick as a real one (130 m visibility, cumulonimbus 80 m); far looks and shadows are unchanged. What is drawn after the clouds fades into them; your own craft keeps 30%.
 - Per-world fog knob: `body.weather.fogPool` (the W3 plan's). *Source: the weather review and research (Claude agents); defaults chosen by Claude, for the owner to judge.* Details: `docs/clouds/fullness/README.md`.
 
+
+## 2026-12-23: Kelvaris and Nyxar's liquids (W4)
+
+- **Their own module, not the sea machinery** (`src/flight/lakes.js`; `body.seas` stays false): leads are tens of meters wide, far under the map's texels, and no other world's picture, weather or physics changes. *Source: Claude.*
+- **Methane floats by its real density, 450 kg/m3, so every ship sinks** with today's float ratings. The owner has been asked whether to keep that; `LIQUIDS.methane.floatRho` (null) set to 1025 makes ships float as on water.
+- **Ground near a lake or an ice field is eased to the liquid's level** (lakes: within 60 km, flat liquid and a low shore; fields: within 35 km). Farther off it is unchanged. Not behind a terrain version: both worlds are days old and no save is expected to have a craft there.
+- **Thin ice is 25 m either side of every crack**, open or frozen over. A ship may set down on open water only where its middle and all four feet are over water.

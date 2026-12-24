@@ -5,6 +5,7 @@
 // world has while the Beetle stands still on it, carried home and unloaded into the hold when it's stowed. Pure.
 import { ROVER_UTILITIES } from './rover-cab.js';
 import { solid, wetAt } from './world3d.js';
+import { iceMarginM } from './lakes.js';
 
 export const BEETLE_NAME = 'Trailglass Beetle';
 /**
@@ -20,6 +21,7 @@ export function roverBlockedAt(scene, sh) {
   if (sh.atSpire || !body || !solid(body)) return `No ground under an aerostat's pad: the ${BEETLE_NAME} goes out only onto solid ground`;
   const l = Math.hypot(sh.p[0], sh.p[1], sh.p[2]) || 1;
   if (body.type === 'water_world' || wetAt(body, [sh.p[0] / l, sh.p[1] / l, sh.p[2] / l])) return `Water under the ship: the ${BEETLE_NAME} goes out only onto dry ground`;
+  if (iceMarginM(body, [sh.p[0] / l, sh.p[1] / l, sh.p[2] / l]) < 0) return `Thin ice under the ship: the ${BEETLE_NAME} won't go out onto it`;
   return null;
 }
 /** The rear kits. speed, accel: shares of the bare Beetle's; gathers: what it takes (geo: minerals anywhere on solid ground, faster where the world has geological signals; bio: samples where it has life); cap: how many (each a tonne in the hold); item: what goes in the hold. */

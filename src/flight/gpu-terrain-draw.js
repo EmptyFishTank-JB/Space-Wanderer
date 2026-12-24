@@ -4,7 +4,10 @@
 // one GPU frame (src/render/gpu/frame.js) by depth, over the picture as it stands. Anything wrong on the way (the card lost, an error) and the raster is as it was: the caller carries on as without it.
 import { gpuDevice, gpuMade, gpuFailed, gpuOk, gpuAerialWanted } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
-import { HEIGHT_VS, HEIGHT_FS, HEIGHT3_FS, TERRAIN_VS, TERRAIN_FS } from './gpu-terrain-glsl.js';
+import { HEIGHT_VS, HEIGHT_FS, HEIGHT3_FS, HEIGHTW_FS, TERRAIN_VS, TERRAIN_FS } from './gpu-terrain-glsl.js';
+import { TerrainShadow } from './gpu-terrain-shadow.js';
+import { airOf } from './gpu-terrain-light.js';
+import { boundKm } from './geology.js';
 import { NS, N, PATCH_VERTS, INST_TEXELS, LAYERS, MAX_PATCHES, MAX_ISL, MAX_CRATERS, PLATE_M, RIV_W, RIV_H, patchKey, patchOffsets, packInstance, edgeM, capFresh, reachM, FRESH_PER_FRAME } from './gpu-terrain.js';
 import { GROUND_FLOATS, packGround } from './gpu-ground.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
@@ -14,7 +17,13 @@ import { eMinOf } from './landforms.js';
 import { glError } from '../render/gpu/gl-check.js';
 
 /** The units the terrain's textures are on (the frame's own depth is 0); the height pass reads its tables on the units after. */
-export const TERRAIN_SAMPLERS = { uBaseZ: 0, uH: 1, uO: 2, uInst: 3, uMap: 4, uHi: 5, uMatA: 6, uMatB: 7 };
+export const TERRAIN_SAMPLERS = { uBaseZ: 0, uH: 1, uO: 2, uInst: 3, uMap: 4, uHi: 5, uMatA: 6, uMatB: 7, uShad: 8, uBaseC: 9, uS: 10 };
+/** Terrain version 3's stage 2 (scale and light): what the page's address turns off (?terrainlight=0 all of it: stage 1's picture; ?terrainshadow=0, ?terrainair=0, ?gullies=0). */
+export const lightFlags = (search = (typeof location !== 'undefined' && location.search) || '') => {
+  const off = (n) => new RegExp(`[?&]${n}=0\\b`).test(search || '');
+  const all = off('terrainlight');
+  return { on: !all, shadows: !all && !off('terrainshadow'), air: !all && !off('terrainair'), slopes: !all && !off('gullies') };
+};
 const HEIGHT_SAMPLERS = { uGrid: 6, uRiv: 7, uIsl: 8, uCrat: 9, uSea: 10 };
 const MAX_FAILS = 3;
 
@@ -46,7 +55,7 @@ export class GpuTerrain {
       if (b !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, b, 5);
       return p;
     };
-    this.make = make; this.hp3 = null; // (terrain version 3's height pass is built the first time a version 3 world is drawn)
+    this.make = make; this.hp3 = null; this.shadow = null; this.hpW = null; this.flags = lightFlags(); // (terrain version 3's height pass is built the first time a version 3 world is drawn)
     this.hp = make(HEIGHT_VS, HEIGHT_FS, 'height', HEIGHT_SAMPLERS);
     this.dp = make(TERRAIN_VS, TERRAIN_FS, 'patch', TERRAIN_SAMPLERS);
     this.vao = gl.createVertexArray();
@@ -76,6 +85,7 @@ export class GpuTerrain {
     // (the locations of the height pass's numbers)
     this.hu = {}; for (const n of ['uT0', 'uT1', 'uT2', 'uT3', 'uE1', 'uAX', 'uE2', 'uPatch', 'uStep', 'uFlatN', 'uFlatH', 'uFlats']) this.hu[n] = gl.getUniformLocation(this.hp, n);
     this.du = gl.getUniformLocation(this.dp, 'uTr');
+    this.du2 = {}; for (const n of ['uS2', 'uMode', 'uModeK', 'uFx', 'uAir', 'uAXd', 'uE1d', 'uShW', 'uShOn']) this.du2[n] = gl.getUniformLocation(this.dp, n);
     this.dV3 = gl.getUniformLocation(this.dp, 'uV3');
     this.dMatK = gl.getUniformLocation(this.dp, 'uMatK'); this.dMatW = gl.getUniformLocation(this.dp, 'uMatW');
     // the materials (stage 2): baked on the card a frame at a time; without them the stage 1 look
@@ -180,13 +190,10 @@ export class GpuTerrain {
     for (const n of ['uT0', 'uT1', 'uT2', 'uT3', 'uE1', 'uAX', 'uE2', 'uFlatN', 'uFlatH', 'uFlats', 'uPatch', 'uStep', 'uL0', 'uL1', 'uL2', 'uLSeed', 'uSeed', 'uEMin', 'uCi', 'uCf', 'uLayer', 'uSpacing']) this.hu3[n] = gl.getUniformLocation(this.hp3, n);
     return this.hp3;
   }
-  /** The height pass: each new patch's samples into its layer of the heights. */
-  heights(queue) {
+  /** The world's numbers and tables on a height program (u: its locations), for the patches' passes and the shadows' windows alike. */
+  setWorld(u) {
     const gl = this.gl, params = this.world.params;
-    if (!queue.length) return;
-    const v3 = !!params.v3, hp = v3 ? this.height3() : this.hp;
-    gl.useProgram(hp);
-    const u = v3 ? this.hu3 : this.hu, P = params.P || { seed: 0, k1: 0, k2: 0, stripe: 1, shift: 0, icy: 0 };
+    const P = params.P || { seed: 0, k1: 0, k2: 0, stripe: 1, shift: 0, icy: 0 };
     gl.uniform4f(u.uT0, params.plates ? 1 : 0, params.relief, P.seed, params.bodySeed);
     gl.uniform4f(u.uT1, P.k1, P.k2, P.stripe, P.shift);
     gl.uniform4f(u.uT2, P.icy, params.seas, params.rivOn, params.craters.length);
@@ -196,10 +203,29 @@ export class GpuTerrain {
     gl.uniform1i(u.uFlats, flats.length);
     if (flats.length) { gl.uniform4fv(u.uFlatN, new Float32Array(flats.flatMap((fl) => [fl.n[0], fl.n[1], fl.n[2], fl.r]))); gl.uniform1fv(u.uFlatH, new Float32Array(flats.map((fl) => fl.h))); }
     for (const [name, unit] of Object.entries(HEIGHT_SAMPLERS)) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(name === 'uGrid' ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, this.world.tex[Object.keys(HEIGHT_SAMPLERS).indexOf(name)]); }
-    if (v3) {
+    if (params.v3) {
       const G = params.geo;
       gl.uniform4f(u.uL0, G.rangeM, G.beltWidth, G.scarpM, G.scarpW); gl.uniform4f(u.uL1, G.scarpT, G.detailM, G.stp, G.q); gl.uniform4f(u.uL2, G.bump, G.kd, G.tail, 0); gl.uniform1i(u.uLSeed, G.seed);
       gl.uniform4ui(u.uSeed, G.s128[0], G.s128[1], G.s128[2], G.s128[3]);
+    }
+  }
+  /** The shadow maps' height program: the patches' function over a window of a face (made once). */
+  heightWindow() {
+    const gl = this.gl;
+    if (this.hpW) return this.hpW;
+    const p = this.make(HEIGHT_VS, HEIGHTW_FS(), 'shadow height', HEIGHT_SAMPLERS), u = {};
+    for (const n of ['uT0', 'uT1', 'uT2', 'uT3', 'uE1', 'uAX', 'uE2', 'uFlatN', 'uFlatH', 'uFlats', 'uL0', 'uL1', 'uL2', 'uLSeed', 'uSeed', 'uEMin', 'uCi', 'uCf', 'uMid', 'uWin', 'uSpacing']) u[n] = gl.getUniformLocation(p, n);
+    return (this.hpW = { p, u });
+  }
+  /** The height pass: each new patch's samples into its layer of the heights. */
+  heights(queue) {
+    const gl = this.gl, params = this.world.params;
+    if (!queue.length) return;
+    const v3 = !!params.v3, hp = v3 ? this.height3() : this.hp;
+    gl.useProgram(hp);
+    const u = v3 ? this.hu3 : this.hu;
+    this.setWorld(u);
+    if (v3) {
       this.S ??= this.tex(11, gl.TEXTURE_2D_ARRAY, gl.RG16F, NS, NS, this.layers); // (the ranges' slope beside the heights, for later erosion and shading)
       gl.activeTexture(gl.TEXTURE0 + TERRAIN_SAMPLERS.uO); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.O);
     }
@@ -247,7 +273,7 @@ export class GpuTerrain {
     }
   }
   draw(R, run) {
-    const gl = this.gl, Fr = frameOf(this.dev), W = R.w, H = R.h, { c, view, body, eye, patches, cover, params } = run;
+    const gl = this.gl, Fr = frameOf(this.dev), W = R.w, H = R.h, { c, view, body, eye, patches, cover, params, alt = 0, relief = 0 } = run;
     Fr.size(W, H);
     this.stamp++; this.sent = 0;
     const key = `${body.id}:${body.seed}:${body.texSeed}:${params.v3 ? 3 : 0}:${params.plates ? 1 : 0}:${params.rivOn}:${(params.flats || []).map((f) => f.h).join(',')}`;
@@ -262,6 +288,15 @@ export class GpuTerrain {
     }
     for (const p of list) { if (rows.length >= MAX_PATCHES) break; const s = this.layerOf(body.id, p, queue); if (!s) break; rows.push([p, s]); }
     this.heights(queue);
+    const F2 = this.flags, stage2 = !!params.v3 && F2.on;
+    let shade = null;
+    if (stage2 && F2.shadows && (cover > 0 || relief > 0)) {
+      this.shadow ??= new TerrainShadow(gl, { make: this.make, heightProgram: () => this.heightWindow(), setHeights: (u) => this.setWorld(u) });
+      this.shadow.world(key, body.R * 1000, boundKm(body) * 1000);
+      const el = Math.hypot(eye[0], eye[1], eye[2]);
+      for (const [name, unit] of Object.entries(HEIGHT_SAMPLERS)) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(name === 'uGrid' ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, this.world.tex[Object.keys(HEIGHT_SAMPLERS).indexOf(name)]); }
+      shade = this.shadow.step({ eye: [eye[0] / el, eye[1] / el, eye[2] / el], sun: c.Lb, altM: Math.max(0, alt * 1000 - ((c.aer && c.aer.zG) || 0)), rowsAt: (typeof window !== 'undefined' && window.__terrainShadowRows) || 0 }); // (window.__terrainShadowRows: tools/terrain-light-shots.mjs, more a frame and no fade)
+    }
     const n = rows.length;
     rows.forEach(([p, s], k) => packInstance(p, s.layer, s.off, eye, cover, this.instBuf, k));
     gl.activeTexture(gl.TEXTURE0 + TERRAIN_SAMPLERS.uInst); gl.bindTexture(gl.TEXTURE_2D, this.inst);
@@ -276,8 +311,8 @@ export class GpuTerrain {
     bind(TERRAIN_SAMPLERS.uH, gl.TEXTURE_2D_ARRAY, this.H); bind(TERRAIN_SAMPLERS.uO, gl.TEXTURE_2D_ARRAY, this.O); bind(TERRAIN_SAMPLERS.uInst, gl.TEXTURE_2D, this.inst);
     bind(TERRAIN_SAMPLERS.uMap, gl.TEXTURE_2D, maps ? maps.map : this.blankTex(TERRAIN_SAMPLERS.uMap)); bind(TERRAIN_SAMPLERS.uHi, gl.TEXTURE_2D, maps && maps.hi ? maps.hi : this.blankTex(TERRAIN_SAMPLERS.uMap));
     if (this.mats) { try { this.mats.step(); } catch (e) { console.warn('A terrain material would not bake: the materials are off.', e); this.mats = null; } }
-    const box = [0, 0, W - 1, H - 1];
-    Fr.begin(box, { z: TERRAIN_SAMPLERS.uBaseZ }, R);
+    const box = [0, 0, W - 1, H - 1], over = stage2 && relief > 0 && cover < 0.999;
+    Fr.begin(box, over ? { z: TERRAIN_SAMPLERS.uBaseZ, c: TERRAIN_SAMPLERS.uBaseC } : { z: TERRAIN_SAMPLERS.uBaseZ }, R);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.depthMask(true); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
     gl.useProgram(this.dp);
     gl.uniform4f(this.du, body.R * 1000, params.v3 ? 0.2 : 0.03, gpuAerialWanted() ? 1 : 0, 0); // (version 3's cliffs want deeper skirts where levels meet)
@@ -287,12 +322,23 @@ export class GpuTerrain {
     const bb = body.b || body;
     gl.uniform4f(this.dMatK, mats && mats.count ? 1 : 0, MAT_BUMP, mats ? mats.mask : 0, 0);
     gl.uniform4f(this.dMatW, (bb.tempK || body.tempK || 0) > 600 ? 1 : (bb.volcanism || body.volcanism) && bb.type !== 'earth_like' ? 0.7 : 0, /* (a hot world is lava; a volcanic one that is not a living world, partly; Earth is not) */ params.P && params.P.icy ? 1 : 0, typeof window !== 'undefined' && window.__matCost !== undefined ? window.__matCost : this.matCost, this.matDebug);
+    const U = this.du2, atmo = c.atmo || 0;
+    gl.uniform1i(U.uS2, stage2 ? 1 : 0);
+    if (stage2) {
+      gl.uniform4f(U.uFx, F2.shadows ? 1 : 0, F2.air ? 1 : 0, F2.slopes ? (atmo > 0 ? 1 : 2) : 0, atmo >= 0.7 ? 0.4 : 0.28);
+      gl.uniform4fv(U.uAir, airOf(atmo, c.aer && c.aer.skyC));
+      gl.uniform3fv(U.uAXd, params.ax); gl.uniform3fv(U.uE1d, params.e1);
+      gl.uniform1f(U.uModeK, relief);
+      bind(TERRAIN_SAMPLERS.uS, gl.TEXTURE_2D_ARRAY, this.S);
+      if (this.shadow) this.shadow.bind(U, TERRAIN_SAMPLERS.uShad, !F2.shadows); else gl.uniform1fv(U.uShOn, new Float32Array(5));
+    }
     gl.bindVertexArray(this.vao);
-    if (n) gl.drawArraysInstanced(gl.TRIANGLES, 0, PATCH_VERTS, n);
+    if (n && (cover > 0 || !over)) { gl.uniform1i(U.uMode, 0); gl.drawArraysInstanced(gl.TRIANGLES, 0, PATCH_VERTS, n); }
+    if (n && over) { gl.uniform1i(U.uMode, 1); gl.drawArraysInstanced(gl.TRIANGLES, 0, PATCH_VERTS, n); }
     gl.bindVertexArray(null);
     gl.disable(gl.DEPTH_TEST);
     Fr.commit();
-    this.last = { materials: this.mats ? this.mats.count : 0, matMs: this.mats ? +this.mats.ms.toFixed(1) : 0, draws: n ? 1 : 0, patches: n, fresh: queue.length, pending, bytes: this.sent, heightPx: queue.length * NS * NS, layers: this.owner.filter(Boolean).length };
+    this.last = { materials: this.mats ? this.mats.count : 0, matMs: this.mats ? +this.mats.ms.toFixed(1) : 0, draws: n ? 1 : 0, patches: n, fresh: queue.length, pending, bytes: this.sent, heightPx: queue.length * NS * NS, layers: this.owner.filter(Boolean).length, shade, relief: over ? +relief.toFixed(2) : 0 };
     this.totals.fresh += queue.length; this.totals.frames++;
     if (gl.isContextLost()) return false;
     if (!Fr.end(R, box)) return false;

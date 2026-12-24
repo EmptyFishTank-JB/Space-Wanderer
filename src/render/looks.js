@@ -31,10 +31,12 @@
 // mapped with the right-hand-rule pole north, are turned over to match.
 import { mix, mul, hash, fbm3, clamp01 } from './gfx.js';
 import { earthMap, EARTH_W, EARTH_H, EARTH_CLASSES, EARTH_WATER } from './earthmap.js';
+import { regionsOf, planeOf, edgeM, cracksAt } from '../flight/lakes.js';
 
 const D = 180 / Math.PI, R = Math.PI / 180;
 
 // ───────────────────────── shared pieces ─────────────────────────
+const unit = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const latOf = (y) => Math.asin(y < -1 ? -1 : y > 1 ? 1 : y) * D;
 const lonOf = (x, z) => { const l = Math.atan2(z, x) * D; return l < 0 ? l + 360 : l; };
 /** The way from longitude b to longitude a, degrees (−180..180). */
@@ -1037,48 +1039,60 @@ function cometFace(P, s, x, y, z) {
 // ───────────────────────── the registry ─────────────────────────
 const nineSpots = (s) => nineCraters(s);
 // ───────── Kelvaris and Nyxar (authored.js: the two worlds of Gauss 2724 made by hand; docs/worlds/kelvaris-nyxar-plan.md) ─────────
-// Neither stamps craters: their ground is as it was. Where their liquid lies is here (kelvarisSea, kelvarisLead, nyxarLake: 0..1 at a direction in the texture's own frame, s its seed), so that the liquid
-// (stage W4) can lie exactly where the face paints it.
-/** Kelvaris's frozen seas (0..1): broad smooth ice over the hidden ocean. */
-export const kelvarisSea = (s, x, y, z) => smooth(0.53, 0.6, vfbm(x * 1.7 + 5, y * 1.7, z * 1.7 - 2, s + 21, 4));
-/** The open leads in them (0..1): thin winding lines of dark water the tides keep open. */
-export const kelvarisLead = (s, x, y, z) => {
-  const a = Math.abs(vfbm(x * 5 + 2, y * 5 - 7, z * 5, s + 23, 3) - 0.5);
-  return smooth(0.022, 0.006, a) * smooth(0.45, 0.6, vfbm(x * 3, y * 3, z * 3 + 9, s + 25, 3)) * kelvarisSea(s, x, y, z);
-};
+// Neither stamps craters: their ground is as it was. Where their liquid lies is the flight's own (flight/lakes.js regionsOf: Nyxar's lakes, Kelvaris's sea-ice fields and leads), painted here from above, so
+// what is seen from orbit (the lakes themselves are drawn only below 300 km: gpu-lakes.js) lies where it is found.
+const liquidBits = perSeed((s, b) => {
+  // (the body as the flight has it, in the texture's own axes: its e1, e2 and pole, so a texture direction (x, y, z) is (x, z, y) there)
+  const body = { id: b.id, seed: b.faceSeed || 0, R: b.radiusKm, g: (b.gravity || 0.1) * 9.81, basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], b, terrainVersion: 1 };
+  return { body, regions: regionsOf(body) };
+});
+/**
+ * How much of a map texel round a texture direction is liquid or sea ice: { lake, ice, open } (each 0..1; Nyxar's lakes; Kelvaris's fields and the open water in them), from a grid of points across the texel.
+ */
+export function liquidCover(s, b, x, y, z) {
+  const { body, regions } = liquidBits(s, b), out = { lake: 0, ice: 0, open: 0 };
+  const texel = Math.PI / 192, R = b.radiusKm * 1000, n0 = [x, z, y];
+  for (const G of regions) {
+    if (n0[0] * G.c[0] + n0[1] * G.c[1] + n0[2] * G.c[2] < Math.cos(G.reach / R + texel)) continue;
+    const e = unit(n0[1] === 0 && n0[0] === 0 ? [1, 0, 0] : [-n0[1], n0[0], 0]), nn = [n0[1] * e[2] - n0[2] * e[1], n0[2] * e[0] - n0[0] * e[2], n0[0] * e[1] - n0[1] * e[0]], N = 5;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const u = ((i + 0.5) / N - 0.5) * texel * Math.max(0.05, Math.hypot(n0[0], n0[1])), v = ((j + 0.5) / N - 0.5) * texel;
+      const [px, py] = planeOf(body, G, unit([n0[0] + e[0] * u + nn[0] * v, n0[1] + e[1] * u + nn[1] * v, n0[2] + e[2] * u + nn[2] * v]));
+      if (edgeM(G, px, py) >= 0) continue;
+      if (G.kind === 'lake') out.lake += 1 / (N * N);
+      else { out.ice += 1 / (N * N); if (cracksAt(G, px, py).crack < 600) out.open += 1 / (N * N); } // (leads are meters wide: a crack within half a kilometer darkens its sample, so the field's pattern reads)
+    }
+  }
+  return out;
+}
 const KELVARIS_PAL = { a: [196, 212, 230], base: [204, 216, 230], dark: [104, 116, 134] };
 /** Kelvaris: an ice world. Blue-white ice sheets cracked into polygons, pressure ridges, slate-blue frozen seas with dark leads, gray rock showing through on the ranges. */
-function kelvarisFace(P, s, x, y, z) {
+function kelvarisFace(P, s, x, y, z, b) {
   const la = latOf(y), n1 = vfbm(x * 4, y * 4, z * 4, s, 4), n2 = vfbm(x * 11, y * 11, z * 11, s + 3, 3);
   let c = mix(P.base, [180, 198, 220], clamp01((n1 - 0.45) * 2.4));
   c = mix(c, [232, 238, 244], clamp01((n2 - 0.52) * 3) * 0.8); // (fresh snow)
   const range = smooth(0.56, 0.68, vfbm(x * 2.6 - 3, y * 2.6 + 1, z * 2.6, s + 7, 4));
   c = mix(c, mix(P.dark, [150, 148, 150], n2), range * smooth(0.45, 0.62, vfbm(x * 14, y * 14, z * 14, s + 9, 3)) * 0.85);
-  const sea = kelvarisSea(s, x, y, z);
+  const sea = smooth(0.53, 0.6, vfbm(x * 1.7 + 5, y * 1.7, z * 1.7 - 2, s + 21, 4)); // (old frozen seas: broad smooth ice)
   c = mix(c, mix([128, 160, 192], [150, 180, 208], n2), sea * 0.9);
   // the cracks: pressure ridges (bright) and polygons' edges (blue)
   c = mix(c, [236, 242, 250], smooth(0.014, 0.002, Math.abs(vnoise(x * 7, y * 7, z * 7, s + 11) - 0.5)) * 0.55 * (1 - sea));
   c = mix(c, [108, 142, 180], smooth(0.016, 0.003, Math.abs(vnoise(x * 13 + 4, y * 13, z * 13, s + 13) - 0.5)) * 0.6);
-  c = mix(c, [30, 48, 68], kelvarisLead(s, x, y, z));
   c = mix(c, [236, 240, 246], smooth(62, 78, la + (n1 - 0.5) * 16) * 0.55 + smooth(62, 78, -la + (n1 - 0.5) * 16) * 0.55); // (the caps)
+  // the sea-ice fields the flight finds (lakes.js), smooth and blue, their cracks and leads dark
+  const q = liquidCover(s, b, x, y, z);
+  c = mix(c, [112, 156, 196], Math.min(1, q.ice * 1.3));
+  c = mix(c, [34, 56, 80], Math.min(0.85, q.open * 1.5));
   // thin streaks of cloud, drawn out along the winds
   const cloud = clamp01((vfbm(x * 2.2 + 8, y * 6, z * 2.2, s + 31, 5) - 0.5) * 2.6) * (0.55 + 0.45 * band(Math.abs(la), 50, 22));
   return { c, cloud };
 }
-/** Nyxar's methane lakes and seas (0..1): all in the far north, two large and many small; the equator is dry. */
-export const nyxarLake = (s, x, y, z) => {
-  const la = latOf(y), lo = lonOf(x, z);
-  if (la < 48) return 0;
-  const n = vfbm(x * 9, y * 9, z * 9, s + 41, 4), ragged = (vfbm(x * 16, y * 16, z * 16, s + 43, 3) - 0.5) * 0.5;
-  const seas = Math.max(oval(la, lo, 72, 40, 7, 13), oval(la, lo, 78, 205, 5, 10)) + ragged;
-  return Math.max(smooth(0.34, 0.46, seas), smooth(0.6, 0.65, n) * smooth(55, 68, la));
-};
 const NYXAR_PAL = { a: [196, 142, 82], base: [158, 114, 72], dark: [84, 62, 46] };
 /**
  * Nyxar: a methane world seen through its own haze. Tan and amber water-ice bedrock, dark hydrocarbon dunes drawn out round the equator, blue-gray wet lowland round the near-black lakes of the north, a few
  * pale methane clouds. (The colors are as the orange haze leaves them: the map is read from orbit and by the near ground alike.)
  */
-function nyxarFace(P, s, x, y, z) {
+function nyxarFace(P, s, x, y, z, b) {
   const la = latOf(y), n1 = vfbm(x * 4, y * 4, z * 4, s, 4), n2 = vfbm(x * 10, y * 10, z * 10, s + 3, 3);
   let c = mix(P.base, [186, 138, 86], clamp01((n1 - 0.48) * 2.6));
   c = mix(c, [128, 92, 62], clamp01((0.48 - n1) * 3));
@@ -1087,20 +1101,20 @@ function nyxarFace(P, s, x, y, z) {
   c = mix(c, mix([92, 62, 42], [116, 80, 52], smooth(0.4, 0.6, vnoise(x * 6, y * 40, z * 6, s + 7))), dunes);
   c = mix(c, [200, 160, 112], smooth(0.6, 0.72, n2) * (1 - dunes) * 0.6); // (bright ice bedrock)
   c = mix(c, [108, 98, 88], smooth(48, 66, la + (n2 - 0.5) * 20) * 0.75); // (the wet north, blue-gray under its mist)
-  const lake = nyxarLake(s, x, y, z);
-  c = mix(c, [38, 30, 32], lake);
+  const lake = Math.min(1, liquidCover(s, b, x, y, z).lake * 1.15); // (the flight's own lakes and small sea: lakes.js)
+  c = mix(c, [34, 27, 30], lake);
   const cloud = clamp01((vfbm(x * 2.6 - 5, y * 7, z * 2.6, s + 31, 5) - 0.52) * 3) * (0.35 + 0.65 * smooth(35, 70, la) + 0.3 * band(la, -55, 12));
   return { c, cloud };
 }
 export const LOOKS = {
   // (veil, grade: what the card does to the sky and the ground seen from inside the air: src/flight/gpu-alien-air.js)
   kelvaris: {
-    palette: KELVARIS_PAL, face: kelvarisFace, clouds: 'face', cloudK: 190, cloudC: [232, 238, 246], air: 0.42, rim: [176, 200, 226], sky: [128, 158, 192], skyK: 0.55,
+    palette: KELVARIS_PAL, face: kelvarisFace, seed: 'body', clouds: 'face', cloudK: 190, cloudC: [232, 238, 246], air: 0.42, rim: [176, 200, 226], sky: [128, 158, 192], skyK: 0.55,
     veil: { tau: 0.09, floor: 0.6, horizon: [224, 232, 240], horizonK: 0.75, horizonW: 0.06, zenith: [34, 54, 94], zenithK: 0.5 },
     grade: { lit: [1.0, 1.01, 1.05], shade: [0.8, 0.93, 1.18], gain: 1.08 },
   },
   nyxar: {
-    palette: NYXAR_PAL, face: nyxarFace, clouds: 'face', cloudK: 170, cloudC: [212, 174, 128], air: 0.95, dust: 1, rim: [214, 152, 90], sky: [172, 112, 54], skyK: 0.92,
+    palette: NYXAR_PAL, face: nyxarFace, seed: 'body', clouds: 'face', cloudK: 170, cloudC: [212, 174, 128], air: 0.95, dust: 1, rim: [214, 152, 90], sky: [172, 112, 54], skyK: 0.92,
     veil: { tau: 0.6, floor: 0.2, horizon: [128, 116, 104], horizonK: 0.6, horizonW: 0.09, zenith: [72, 40, 18], zenithK: 0.75, ghost: 0.13 },
     grade: { lit: [1.1, 0.95, 0.72], shade: [0.95, 0.86, 0.84], gain: 1.3 },
   },
