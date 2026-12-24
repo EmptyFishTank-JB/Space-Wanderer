@@ -70,7 +70,7 @@ const fr = (x) => x - Math.floor(x);
  * How far the clouds have drifted at mission time mt (s): in turns of the world's map, unwrapped (float64), at WX.wind.low m/s along the equator (a world turning backward drifts the other way).
  * A real wind, not a share of the world's spin: so no jump where the spin wraps once a day.
  */
-export const cloudTurns = (body, mt) => (mt * WX.wind.low * (body && body.period < 0 ? -1 : 1)) / (2 * Math.PI * ((body && body.R) || 6371) * 1000);
+export const cloudTurns = (body, mt) => (mt * WX.wind.low * ((ownWeatherOf(body) || {}).windScale ?? 1) * (body && body.period < 0 ? -1 : 1)) / (2 * Math.PI * ((body && body.R) || 6371) * 1000);
 /** The map's drift in texels, wrapped to [0, 384): what the cloud fields read (sea-draw.js cloudAt, the shaders' OFF). */
 export const cloudOffOf = (body, mt) => fr(cloudTurns(body, mt)) * 384;
 /** The weather's own clock (noise cells): the systems grow and fade at WX.wind.evolve cells a turn of the world, wrapped at a whole number of the noise's repeats. */
@@ -105,6 +105,34 @@ export function fogPoolOf(body) {
   const def = body && body.seas && b.atmosphere === 'thick' && b.type === 'earth_like' ? { depth: 160, fall: 60, density: 0.012, cover: 1, color: null } : null;
   return own ? { depth: 160, fall: 60, density: 0.012, cover: 1, color: null, ...own } : def;
 }
+/**
+ * A WORLD'S WEATHER KNOBS (body.weather or body.b.weather; a world with none is as the model has it): genus { name: share of the model's cover (1 as it is) }, humidity (added), humidityEquator and
+ * humidityPole (added more there), towersAtPoles (cumulonimbus only poleward of about 50 degrees), baseScale (the lifting level), windScale (how fast the clouds drift), fogPool (above; its persist is the
+ * share of fog that stays whatever the sun and the weather do). The card gets them as KNOB_SLOTS vec4s (CLW0..3), each a difference from "as it is", so zeros change nothing:
+ * CLW0..2.xy the genera in KNOB_ORDER (share - 1), CLW2.z humidity, CLW2.w baseScale - 1, CLW3 (humidityEquator, humidityPole, the fog's persist, towersAtPoles).
+ */
+export const KNOB_ORDER = ['stratus', 'stratocumulus', 'cumulus', 'cumulonimbus', 'altocumulus', 'altostratus', 'nimbostratus', 'cirrus', 'cirrocumulus', 'cirrostratus'];
+export const KNOB_SLOTS = 4;
+export const ownWeatherOf = (body) => (body && (body.weather || (body.b && body.b.weather))) || null;
+export function weatherKnobsOf(body) {
+  const out = new Array(KNOB_SLOTS * 4).fill(0), W = ownWeatherOf(body);
+  if (!W) return out;
+  KNOB_ORDER.forEach((g, i) => { out[i] = ((W.genus && W.genus[g]) ?? 1) - 1; });
+  out[10] = W.humidity || 0; out[11] = (W.baseScale ?? 1) - 1;
+  const P = fogPoolOf(body);
+  out[12] = W.humidityEquator || 0; out[13] = W.humidityPole || 0; out[14] = (P && P.persist) || 0; out[15] = W.towersAtPoles ? 1 : 0;
+  return out;
+}
+/** The knobs' humidity at a latitude's sine, added to the model's (the GLSL's own sum: wxBroad). */
+export const knobHumidity = (knobs, sl) => knobs[10] + knobs[12] * (1 - smooth(0.2, 0.55, Math.abs(sl))) + knobs[13] * smooth(0.6, 0.9, Math.abs(sl));
+/** A genus mix with the knobs' shares (the covers the card multiplies the same way). */
+export function knobMix(mixIn, knobs, sl = 0) {
+  const out = {};
+  KNOB_ORDER.forEach((g, i) => { out[g] = clamp(mixIn[g] * (1 + knobs[i])); });
+  if (knobs[15] > 0.5) out.cumulonimbus *= smooth(0.6, 0.85, Math.abs(sl));
+  return out;
+}
+
 /** The fog's share of the sky it takes (0..1): humid air, a low sun or night, little system overhead (a clear calm night), stable air. */
 export const fogCover = (hum, sunSin, sys, ins) => smooth(0.45, 0.72, hum) * (1 - smooth(0.14, 0.42, sunSin)) * (1 - smooth(0.6, 0.8, sys)) * (1 - smooth(0.35, 0.65, ins));
 /** The mean share of full fog density along a straight run from height h0 to h1 (m) through a layer whose top is zF, soft over fall (the card's wxPoolRun). */

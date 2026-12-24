@@ -7,6 +7,7 @@
 import { neighbors, systemName, starById } from './galaxy.js';
 import { generateSystem, LS_PER_REARTH, LS_PER_AU } from './system.js';
 import { inhabited } from './ports.js';
+import { strHash } from '../render/gfx.js';
 
 const JUPITER_KM = 71492;
 const C_KMS_LS = 299_792.458; // km in a light-second
@@ -61,7 +62,13 @@ export function tamsinOrbitAU(star, bodies) {
  */
 export const KELVARIS = {
   id: 'kelvaris', name: 'Kelvaris', mass: 0.78, radiusKm: 5925, orbitKm: 483_500, inclRad: (10 * Math.PI) / 180, tempK: 190, atmosphere: 'thin',
-  liquid: { kind: 'water', density: 1025, under: 'ice' },
+  liquid: { kind: 'water', density: 1025, under: 'ice' }, look: 'kelvaris',
+  // the weather's knobs (src/flight/weather.js weatherKnobsOf): cold, dry and windy: clear spells, ice cloud, low stratus and snow layers, no thunderheads, ice fog in the low ground
+  weather: {
+    genus: { stratus: 1.5, stratocumulus: 0.8, cumulus: 0.25, cumulonimbus: 0, altocumulus: 0.35, altostratus: 1.1, nimbostratus: 1.2, cirrus: 1.4, cirrocumulus: 0.3, cirrostratus: 1.4 },
+    humidity: 0.05, baseScale: 0.55, windScale: 1.8,
+    fogPool: { depth: 110, fall: 45, density: 0.008, cover: 1.2, color: [214, 226, 240], persist: 0.2 },
+  },
   about: 'An ice world under Mavis 1102: ice sheets, peaks and auroras over a hidden ocean. No ports below.',
 };
 /**
@@ -81,8 +88,14 @@ export const NYXAR_GIANT = {
  * nitrogen and methane) under an orange tholin haze, 92 K. No ports on its ground.
  */
 export const NYXAR = {
-  id: 'nyxar', name: 'Nyxar', mass: 0.037, radiusKm: 2900, orbitKm: 486_000, inclRad: (8 * Math.PI) / 180, tempK: 92, atmosphere: 'thick', look: 'titan',
+  id: 'nyxar', name: 'Nyxar', mass: 0.037, radiusKm: 2900, orbitKm: 486_000, inclRad: (8 * Math.PI) / 180, tempK: 92, atmosphere: 'thick', look: 'nyxar',
   liquid: { kind: 'methane-ethane' }, // (its density, index and colors: liquid.js's methane record)
+  // the weather's knobs: a dry equator and wet poles, low methane stratus and drizzle decks, a few tall towers near the poles, little ice cloud, very weak winds, fog that lies in the low ground
+  weather: {
+    genus: { stratus: 1.5, stratocumulus: 1.1, cumulus: 0.35, cumulonimbus: 0.9, altocumulus: 0.2, altostratus: 0.8, nimbostratus: 1.1, cirrus: 0.25, cirrocumulus: 0, cirrostratus: 0.1 },
+    humidity: 0.06, humidityEquator: -0.24, humidityPole: 0.22, towersAtPoles: true, baseScale: 0.7, windScale: 0.25,
+    fogPool: { depth: 220, fall: 90, density: 0.0045, cover: 1.6, color: [104, 122, 146], persist: 0.6 },
+  },
   about: 'A methane world: orange haze, dark dunes, cold lakes, a ringed giant overhead. No ports below.',
 };
 /** The one station over Kelvaris, set by hand (after the generated ones, which stay as they were). */
@@ -98,14 +111,16 @@ function handMoon(M, id, parent, parentMass, extra) {
     id, name: M.name, kind: 'moon', parent, type: 'icy', authored: M.id, noPorts: true,
     a: M.orbitKm / C_KMS_LS, period: orbitPeriodS(M.orbitKm, parentMass), phase0: extra.phase0, incl: M.inclRad, locked: true,
     radius: re * LS_PER_REARTH, radiusKm: M.radiusKm, mass: M.mass, gravity: M.mass / re ** 2,
-    tempK: M.tempK, atmosphere: M.atmosphere, breathable: false, rings: false, landable: true, liquid: { ...M.liquid },
+    tempK: M.tempK, atmosphere: M.atmosphere, breathable: false, rings: false, landable: true, liquid: { ...M.liquid }, weather: M.weather,
     ore: 0.1, ice: true, beauty: 1, rarity: 0.9, about: M.about, ...extra,
   };
 }
+/** The seed the flight gives a body (world3d.js systemScene): kept on the two moons' records, so their faces paint the liquid where it lies (looks.js). */
+const bodySeed = (seed, id) => strHash(`${seed}:${id}`) % 100000;
 /** Kelvaris, the ringed outer giant and Nyxar, put into Mavis's system (after everything else, so nothing generated moves). `mavis`: Mavis 1102's body id. */
-function addIceAndMethaneWorlds(sys, mavis) {
+function addIceAndMethaneWorlds(sys, mavis, seed) {
   if (!sys.bodies.some((b) => b.authored === KELVARIS.id)) {
-    put(sys, handMoon(KELVARIS, `${mavis}k`, mavis, MAVIS.mass, { phase0: 3.6, volcanism: true, signals: { geo: 2, bio: 4, anomaly: null }, hue: 0.58, ...(KELVARIS.look ? { look: KELVARIS.look } : {}) }));
+    put(sys, handMoon(KELVARIS, `${mavis}k`, mavis, MAVIS.mass, { phase0: 3.6, volcanism: true, signals: { geo: 2, bio: 4, anomaly: null }, hue: 0.58, look: KELVARIS.look, faceSeed: bodySeed(seed, `${mavis}k`) }));
   }
   if (!sys.bodies.some((b) => b.authored === NYXAR_GIANT.id)) {
     const G = NYXAR_GIANT, aAU = (278 / G.tempK) ** 2 * Math.sqrt(Math.max(sys.star.lum, 0.0005)), re = G.radiusKm / 6371;
@@ -118,7 +133,7 @@ function addIceAndMethaneWorlds(sys, mavis) {
     });
   }
   if (!sys.bodies.some((b) => b.authored === NYXAR.id)) {
-    put(sys, handMoon(NYXAR, 'pnm', 'pn', NYXAR_GIANT.mass, { phase0: 0.7, volcanism: false, signals: { geo: 0, bio: 4, anomaly: null }, hue: 0.09, look: NYXAR.look }));
+    put(sys, handMoon(NYXAR, 'pnm', 'pn', NYXAR_GIANT.mass, { phase0: 0.7, volcanism: false, signals: { geo: 0, bio: 4, anomaly: null }, hue: 0.09, look: NYXAR.look, faceSeed: bodySeed(seed, 'pnm') }));
   }
 }
 const REACH_LY = 160;
@@ -198,7 +213,7 @@ export function applyAuthored(seed, sys, space) {
     };
     put(sys, tb);
   }
-  addIceAndMethaneWorlds(sys, g.id);
+  addIceAndMethaneWorlds(sys, g.id, seed);
   return sys;
 }
 

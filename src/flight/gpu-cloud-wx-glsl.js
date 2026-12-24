@@ -7,11 +7,13 @@
 //   wxDens   the density of all ten (and the congestus) at a point: (extinction 1/m, the share of it that is dark (rain-bearing), ice, rain).
 // The slots: CLV3 = (layers 1 / 0, meters per height code of the map's alpha, the world's ice 0..1, thick air 0 / 1). The map's alpha (gpu-ocean.js packOceanAux) is the terrain's height.
 import { FLASH_WRAP } from './card-time.js';
-import { WX, tropopauseOf } from './weather.js';
+import { WX, tropopauseOf, KNOB_ORDER } from './weather.js';
 import { WXG } from './wx-ground.js';
 import { TAB } from './gpu-ocean.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
+/** A genus's share from the world's knobs (weather.js weatherKnobsOf): 1 + its slot. */
+export const knobGlsl = (g) => { const i = KNOB_ORDER.indexOf(g); return `(1.0 + uS[SH_CLW${i >> 2}].${'xyzw'[i & 3]})`; };
 const seqC = (r) => `${f(r[0])}, ${f(r[1])}, ${f(r[2])}, ${f(r[3])}, ${f(r[4])}`;
 /** Where the weather's ground sits in the tables' texture (uTab): rows under the light's tables, the coarse map at x 0, the near tile at x nearX. */
 export const WXG_TEX = { y: TAB.H, nearX: WXG.GW + 32, rows: Math.max(WXG.GH, WXG.N) };
@@ -127,6 +129,8 @@ Wx wxBroad(vec3 tm, vec2 f, float lamG, vec3 pc) {
   float itcz = exp(-sl * sl / 0.045), trk = exp(-wxSq((al - 0.75) / 0.2)), sub = exp(-wxSq((al - 0.45) / 0.14));
   float lift = clamp(dot(gr, w.wl) * 70.0, -1.0, 1.0), lee = clamp((zUp - zt) / 1800.0, 0.0, 1.0) * (1.0 - sea);
   float hum = 0.32 + 0.3 * itcz + 0.25 * trk - 0.28 * sub + 0.32 * seaW + 0.55 * (mpB - 0.3) - 0.42 * dry + 0.45 * (nH - 0.5) + 0.28 * max(lift, 0.0) - 0.4 * lee;
+  // (the world's own: weather.js knobHumidity)
+  hum += uS[SH_CLW2].z + uS[SH_CLW3].x * (1.0 - smoothstep(0.2, 0.55, al)) + uS[SH_CLW3].y * smoothstep(0.6, 0.9, al);
   hum = clamp(hum, 0.02, 1.0);
   float heat = clamp((lamG - 0.04) * 1.8, 0.0, 1.0);
   float ins = clamp(0.1 + 0.55 * heat * (1.0 - 0.55 * seaW) * (1.0 - 0.25 * dry) + 0.3 * itcz * hum + 0.3 * max(lift, 0.0) + 0.25 * (nI - 0.5) - 0.25 * iceG - 0.2 * ice, 0.0, 1.0) * (0.35 + 0.65 * sqrt(hum));
@@ -138,6 +142,7 @@ Wx wxBroad(vec3 tm, vec2 f, float lamG, vec3 pc) {
   float lclB = clamp(${f(WX.lcl.wet)} + ${f(WX.lcl.dryAdd)} * pow(1.0 - hum, 1.3) + ${f(WX.lcl.heat)} * heat * (1.0 - hum * 0.5) - 420.0 * max(lift, 0.0), ${f(WX.lcl.min)}, ${f(WX.lcl.max)});
   float floorB = mix(${f(WX.lcl.floor)}, ${f(WX.lcl.coast)}, smoothstep(0.75, 0.9, hum) * smoothstep(0.08, 0.3, seaW));
   w.lcl = min(${f(WX.lcl.max)}, max(floorB, lclB + min(${f(WX.lcl.plateauMax)}, ${f(WX.lcl.plateau)} * max(0.0, zg - ${f(WX.lcl.plateauFrom)}))));
+  w.lcl *= 1.0 + uS[SH_CLW2].w;
   w.fogF = smoothstep(0.55, 0.9, hum) * (1.0 - heat) * (1.0 - ins);
   w.stTop = max(0.0, zt) + mix(mix(WX_STD, WX_STW, clamp(hum, 0.0, 1.0)), WX_STF, w.fogF);
   w.shSt = pow(1.0 - ins, 1.3) * (1.0 - 0.7 * smoothstep(0.7, 0.92, sys));
@@ -155,6 +160,16 @@ Wx wxBroad(vec3 tm, vec2 f, float lamG, vec3 pc) {
   float rd = 1.0 - abs(2.0 * c3n3(vec3(ps.xy / 0.55e6 + 21.0, ps.z / 0.55e6 + tw * 1.6)) - 1.0);
   w.cCb = clamp(max(smoothstep(0.82, 0.95, rd) * smoothstep(0.45, 0.7, sys) * (1.0 - smoothstep(0.95, 1.0, sys)) * (0.35 + 0.65 * ins), itcz * hum * ins * 0.9) * smoothstep(0.25, 0.5, ins + 0.3 * hum), 0.0, 1.0);
   if (thick > 0.5) w.cCb = 0.0;
+  // (the world's share of each genus: weather.js knobMix; stratus and stratocumulus come from the map's cover, so theirs is taken where they are drawn)
+  w.cCi = clamp(w.cCi * ${knobGlsl('cirrus')}, 0.0, 1.0);
+  w.cCs = clamp(w.cCs * ${knobGlsl('cirrostratus')}, 0.0, 1.0);
+  w.cCc = clamp(w.cCc * ${knobGlsl('cirrocumulus')}, 0.0, 1.0);
+  w.cAs = clamp(w.cAs * ${knobGlsl('altostratus')}, 0.0, 1.0);
+  w.cAc = clamp(w.cAc * ${knobGlsl('altocumulus')}, 0.0, 1.0);
+  w.cNs = clamp(w.cNs * ${knobGlsl('nimbostratus')}, 0.0, 1.0);
+  w.cCu = clamp(w.cCu * ${knobGlsl('cumulus')}, 0.0, 1.0);
+  w.cCg = clamp(w.cCg * ${knobGlsl('cumulus')}, 0.0, 1.0);
+  w.cCb = clamp(w.cCb * ${knobGlsl('cumulonimbus')} * (uS[SH_CLW3].w > 0.5 ? smoothstep(0.6, 0.85, al) : 1.0), 0.0, 1.0);
   float hz = w.hz;
   // (the low window: only where some low genus can be: the map's cover, the cumulus's cells, a front's nimbostratus or cumulonimbus, the storm)
   bool lowAny = mpB > 0.003 || w.cCu > 0.02 || w.cCg > 0.02 || w.cCb > 0.02 || w.cNs > 0.02 || (FLAGS & STORM) != 0;
@@ -292,7 +307,7 @@ vec4 wxDens(vec3 pm, vec3 tm, float h, in Wx w, in WxF q, int oct) {
       float th = ${f(WX.st.th)} + ${f(WX.st.thVar)} * pow(mp, 0.6), zb = max(w.stTop - th, w.zt + ${f(WX.st.clear)} * (1.0 - max(w.fogF, w.sea))), x = (h - zb) / max(w.stTop - zb, 1.0);
       x = mix(x, max(x, 0.4), w.fogF);
       if (w.stTop - zb > 60.0 && x > 0.0 && x < 1.0) {
-        float cov = clamp(mp * w.shSt * 1.35, 0.0, 1.0);
+        float cov = clamp(mp * w.shSt * 1.35 * ${knobGlsl('stratus')}, 0.0, 1.0);
         float n = 0.7 * wxN(wxP(tm, h, 3000.0, 450.0, 1.0)) + 0.3 * wxN(wxP(tm, h, 700.0, 220.0, 1.0) + 3.7);
         rho += cov > 0.01 ? WX_TSt / (0.62 * th) * wxProf(x, 0.3, 0.9) * wxMask(n, cov, 0.55) : 0.0;
       }
@@ -301,7 +316,7 @@ vec4 wxDens(vec3 pm, vec3 tm, float h, in Wx w, in WxF q, int oct) {
     if (mp > 0.01 && w.shSt < 0.99) {
       float gb = max(${f(WX.sc.base)}, w.lcl * 0.75 + 250.0), th = ${f(WX.sc.th)} + ${f(WX.sc.thVar)} * pow(mp, 0.7), x = (g - gb) / th;
       if (x > 0.0 && x < 1.0) {
-        float cov = clamp(mp * (1.0 - w.shSt) * 1.3 + 0.1 * w.ins, 0.0, 1.0);
+        float cov = clamp((mp * (1.0 - w.shSt) * 1.3 + 0.1 * w.ins) * ${knobGlsl('stratocumulus')}, 0.0, 1.0);
         vec3 pc = wxP(tm, h, 3600.0, 2600.0, 1.0);
         vec3 pw = pc + 0.5 * vec3(wxN(pc * 0.4 + 1.7) - 0.5, wxN(pc * 0.4 + 8.3) - 0.5, 0.0);
         vec4 wo = wxWor(pw, 51);
