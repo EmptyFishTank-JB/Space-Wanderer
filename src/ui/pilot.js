@@ -24,7 +24,7 @@ import { spireOf, spireWorld, SPIRE, aerostatsOf, aerostatById, aerostatNear, ki
 import { devSite } from '../flight/racetrack.js';
 import { SPEC, makeCraft, flyStep, requestDocking, padFor, padStep, padHeld, queueLine, clearanceLeft, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip, JET_S, glideToFor, siteGlideFor, glideInfo, FUEL_SC } from '../flight/craft.js';
 import { floats } from '../flight/float.js';
-import { dockItems, dockNav, dockChoose, dockWanted as wantDock, fadeStep, drawDockMenu, dockRect, DOCK_FIRST, TILES as DOCK_TILES } from '../flight/dockmenu.js';
+import { drawDockMenu, dockRect, TILES as DOCK_TILES } from '../flight/dockmenu.js';
 import { neighbors, systemName, starById } from '../space/galaxy.js';
 import { mavisEntry, MAVIS } from '../space/authored.js';
 import { SEARCH_KEYS, SEARCH_LY } from '../space/search.js';
@@ -62,11 +62,10 @@ import { beltClusters, nearestCluster } from '../flight/belts.js';
 import { hasFauna, faunaNear, faunaMesh, SPECIES, faunaPop, faunaStep, faunaRng } from '../flight/fauna.js';
 import { roverOps } from './pilot-rover.js';
 import { createFeedback } from '../flight/landing-feedback.js'; // (landing and transition feedback: the mode chip, banners, the steer-to-mark cue, the ground check, the idle hint; docs/hud/landing-feedback/README.md)
-import { deployWhy, recallWhy, parkedStep, syncParkedMark, jumpWarning, loseRover, offerWhy, buyBeetle, BEETLE_PRICE } from '../flight/rover-parked.js'; // (the Beetle left parked, lost on a jump, bought again: docs/DECISIONS.md)
+import { deployWhy, recallWhy, parkedStep, syncParkedMark, jumpWarning, loseRover, BEETLE_PRICE } from '../flight/rover-parked.js'; // (the Beetle left parked, lost on a jump, bought again: docs/DECISIONS.md)
 import { raceOps } from './pilot-race.js';
-import { hubOps } from './pilot-racinghub.js';
-import { racingOffered, PAGES as HUB_PAGES } from '../flight/racinghub.js';
-import { licenseWhy, licenseOf } from '../flight/racecareer.js';
+import { racingOffered } from '../flight/racinghub.js';
+import { licenseWhy } from '../flight/racecareer.js';
 import { craftId, craftLabel, cycleCraft, DEFAULT_CRAFT } from '../vehicles/model.js';
 import { respawn as respawnRacer, DIFFICULTIES, DIFFICULTY, difficultyOf } from '../flight/race.js';
 import { SPEED_NAMES } from '../flight/speedfx.js';
@@ -78,7 +77,7 @@ import { CARRIER } from '../flight/carrier.js';
 import { interiorLayout } from '../walk/shipint.js';
 import { HELM_SEAT_D } from '../walk/furniture.js';
 import { siteLayout, OPS } from '../walk/site.js';
-import { kitOf, buyFoot } from '../walk/fight.js';
+import { kitOf } from '../walk/fight.js';
 import { siteRunner } from './infiltrate.js';
 import { makeFighter, sizeOf } from '../flight/combat.js';
 import { SpaceRenderer } from '../flight/render.js';
@@ -113,24 +112,20 @@ import { sitesInSystem } from '../flight/rings.js';
 import { ORES } from '../flight/mining.js';
 import { zonesIn, CZ, warIn } from '../flight/conflict.js';
 import { armament } from '../flight/hardpoints.js';
-import { ensureLoadout, gunsOf, minersOf, gunNumbers, magsOf, stockAt } from '../flight/loadout.js';
-import { resalePlace } from '../flight/resale.js';
-import { newNav, levelOf, outfitNav, outfitDo, afterAct } from '../flight/outfitmenu.js';
+import { ensureLoadout, gunsOf, minersOf, gunNumbers, magsOf } from '../flight/loadout.js';
+import { newNav, outfitNav } from '../flight/outfitmenu.js';
 import { subById, subView } from '../flight/subsys.js';
 import { TURRET_MODE_NAMES, WEAPONS, lead } from '../flight/weapons.js';
-import { adoptUnplaced, settleModules } from '../flight/storage.js';
-import { SHIP_TYPES, FOR_SALE, typeOf, jumpFuelFor, fuelPriceK, repairPriceK, rebuyOf, fleetOf, activeShip, storedAt, buyShip, switchShip, sellShip, shipName, transferShip, transferCost, transferTime, settleTransfers } from '../flight/shiptypes.js';
+import { SHIP_TYPES, typeOf, jumpFuelFor, rebuyOf, fleetOf, activeShip, storedAt, buyShip, switchShip, sellShip, shipName, transferShip } from '../flight/shiptypes.js';
 import { cockpitMesh } from '../flight/cockpit.js';
 import { newLag, stepLag } from '../flight/camlag.js';
 import { hullOf } from '../ships/index.js';
 import { cabinState, useControl, stepCabin, readyToFly, aboardThroughLock, LIGHT as CABIN_LIGHT } from '../ships/controls.js';
-import { marketAt, economiesOf, tradeSummary, buyOne, sellOne, isCommodity } from '../flight/market.js';
-import { chart, chartOf, worldValue, unsold, sellData, WORLD } from '../flight/explore.js';
+import { economiesOf, tradeSummary, buyOne, sellOne } from '../flight/market.js';
+import { chart, chartOf, worldValue, sellData, WORLD } from '../flight/explore.js';
 import { getSystem, sysDir } from '../space/system.js';
 import { settlersOf, settlerAt } from '../flight/settlers.js';
-import { quote, buyOnPlan, payPlan, planState, PLAN, DAY as PLAN_DAY } from '../flight/finance.js';
-import { previewShip } from '../flight/preview.js';
-import { hdPreviewFaces } from '../models/index.js';
+import { buyOnPlan, payPlan, planState, PLAN, DAY as PLAN_DAY } from '../flight/finance.js';
 import { shipTypeMesh, npcMesh, stationMesh, baseMesh, canisterMesh, beetleMesh } from '../flight/models.js';
 import { oceanStationMesh } from '../flight/oceanmesh.js';
 import { oceanLod } from '../flight/oceanstation.js';
@@ -146,11 +141,11 @@ import { GraphicsRenderer } from '../flight/render-post.js';
 import { prepTick, enableWorldPrep } from '../flight/world-prep.js';
 import { syncTerrain } from '../flight/terrain-sync.js'; // (terrain versions and the marks' clearings: docs/terrain/contract.md)
 import { say } from '../aliens/speech.js';
-import { heard, buyParley, PARLEY } from '../aliens/tongue.js';
-import { crewBoard, hire, dismiss, aboard, crewEffects, takeShare, CREW_ROLES, MAX_CREW, BERTHS } from '../flight/crew.js';
+import { heard, PARLEY } from '../aliens/tongue.js';
+import { hire, dismiss, aboard, crewEffects, CREW_ROLES, MAX_CREW, BERTHS } from '../flight/crew.js';
 import { UTIL, CHAFF_S, CELL_S, SINK_S, ECM_RANGE, ECM_LOST_S, utilitiesOf, fullLoad, rearm, useRound } from '../flight/kit.js';
-import { loadProfile, saveProfile, readOnlyStore, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, outfitK, fit, CARGO_MAX } from '../flight/career.js';
-import { board, ports, nextStep, check, goalPoint, hasVenue, builtVenue } from '../flight/missions.js';
+import { loadProfile, saveProfile, readOnlyStore, spend, adjustStanding, damageFor, MAX_MISSIONS, PRICES, factionName, rankOf, crime, outfitK, fit, CARGO_MAX } from '../flight/career.js';
+import { board, ports, nextStep, check, goalPoint, hasVenue } from '../flight/missions.js';
 import { drawNav, drawServices, drawGalaxy, drawPause, drawOptions, OPTION_ROWS, drawGraphics, VIDEO_ROWS, videoRows, TABS, outfitRows, drawLeft, drawRight, drawFireGroups, LEFT_TABS, RIGHT_TABS, drawFss, ROUTE_ROWS, drawComms, drawRole, ROLE_TABS, recordHits, hitAt as hitUnder } from '../flight/panels.js';
 import { shipModules, powerUse } from '../flight/shipsys.js';
 import { skyFor } from '../render/sky.js';
@@ -160,7 +155,6 @@ import { shipPos, orbitArrive } from '../space/flight.js';
 import { KM_PER_LS } from '../space/system.js';
 import { portHere } from '../space/ports.js';
 import { roomPoint } from '../walk/world.js';
-import { alienOf, describe as describePerson, lookOf as lookOfPerson } from '../aliens/alien.js';
 import { packSession, unpackSession, loadFlight, saveFlight } from '../flight/savegame.js';
 import { planArrival, abortWhy, jumpSave, fuelForSave, jumpView, arrivalTick } from '../flight/continuum.js'; // (Continuum's jump: one live system, the destination made ready during the trip, an atomic switch, no saves mid-jump)
 import { emptyField, tintOf } from '../flight/gpu-jump.js';
@@ -172,6 +166,7 @@ import { waypointOps } from './pilot/waypoints.js';
 import { scannerOps } from './pilot/scanner.js';
 import { galaxyMapOps } from './pilot/galaxy-map.js';
 import { combatOps } from './pilot/combat.js';
+import { portOps } from './pilot/port.js';
 
 export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: store = platform.storage, game = false }) {
   // a sandbox flight (not the game) reads your career to start from, and writes none of it: every save path goes here.
@@ -247,6 +242,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     get command() { return command; }, set flying(v) { flying = v; }, get hear() { return hear; }, get hostileTo() { return hostileTo; },
     get kitFitted() { return kitFitted; }, get missionsHere() { return missionsHere; }, get mouseDown() { return mouseDown; }, get pending() { return pending; },
     get replaceShip() { return replaceShip; }, get ship3d() { return ship3d; }, get touch() { return touch; },
+    // port.js
+    get PAUSED() { return PAUSED; }, get accept() { return accept; }, get applyShip() { return applyShip; }, get arrive() { return arrive; },
+    get bodyType() { return bodyType; }, get goConcourse() { return goConcourse; }, get holdCounts() { return holdCounts; }, get hoverOf() { return hoverOf; },
+    get inInterior() { return inInterior; }, get missionCtx() { return missionCtx; }, get note() { return note; }, get padsTaken() { return padsTaken; },
+    get planClock() { return planClock; }, get portAt() { return portAt; }, get portList() { return portList; }, get portName() { return portName; },
+    get race() { return race; }, get rearmKit() { return rearmKit; }, get roundsCost() { return roundsCost; }, get slotsFor() { return slotsFor; },
+    get spireDocked() { return spireDocked; }, get sysPos() { return sysPos; }, get walk() { return walk; }, get wallNow() { return wallNow; },
   };
 
   // ───────── the ship you fly: its type (the survey ship, or one from a shipyard) and what that makes of it ─────────
@@ -279,169 +281,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     comm(portName(session.at), `Heat sinks, chaff and shield cells made up: ${r.cost.toLocaleString('en-US')} cr.`);
   }
 
-  // ───────── what a port does for the ship: the services panel's tabs and the docked menu's tiles both come here ─────────
-  // (each says what came of it, for the panel's note or the menu's line)
-  /** The ship's fuel and hull in the record, as save() keeps them (what the prices are reckoned from). */
-  const syncShip = () => { profile.fuel = session.ship.fuel; profile.hull = session.ship.hull; };
-  /** Fill the tank, at this port's price for this ship's tank. */
-  function refuelHere() {
-    syncShip();
-    const c = fuelCost(profile, fuelPriceK(shipType()));
-    if (c <= 0) return 'The tank is full';
-    if (!spend(profile, c)) return 'Not enough credits';
-    session.ship.fuel = 1; profile.fuel = 1; save();
-    return `Refueled: ${c} CR`;
-  }
-  /** Mend the hull, at this port's price for this ship. */
-  function repairHere() {
-    syncShip();
-    const c = repairCost(profile, repairPriceK(shipType()));
-    if (c <= 0) return 'The hull is sound';
-    if (!spend(profile, c)) return 'Not enough credits';
-    session.ship.hull = 1; profile.hull = 1; save();
-    return `Repaired: ${c} CR`;
-  }
-  /** The ROVER tab of a port's services (station or settlement): a replacement Beetle when the bay is empty; Enter twice, for the price. */
-  function buyRoverHere() {
-    const why = offerWhy(profile);
-    if (why) { panel.confirm = null; return why; }
-    if (panel.confirm !== 'rover' || now() >= (panel.confirmUntil || 0)) { panel.confirm = 'rover'; panel.confirmUntil = now() + 4; return `Enter again to buy a ${BEETLE_NAME} for ${BEETLE_PRICE.toLocaleString('en-US')} cr`; }
-    panel.confirm = null;
-    const r = buyBeetle(profile, session.ship);
-    if (r.ok) { sound.play('clamp', { k: 0.6 }); comm(portName(session.at), 'The new Beetle is craned into your rover bay. Mind the six wheels.'); save(); }
-    return r.msg;
-  }
-  /** What making up the rounds and the launchers comes to (rearmKit's prices): all of it, and the cheaper part (each is made up on its own). */
-  function restockCost() {
-    const sh = session.ship, rounds = roundsCost(sh);
-    const kit = rearm(sh.ammo || {}, kitFitted()).cost, parts = [rounds, kit].filter((x) => x > 0);
-    return { cost: rounds + kit, min: parts.length ? Math.min(...parts) : 0 };
-  }
-  /** Make the rounds and the launchers up, as docking does (rearmKit): what it came to. */
-  function restockHere() {
-    const was = restockCost().cost;
-    if (was <= 0) return 'All stocked';
-    rearmKit();
-    const left = restockCost().cost;
-    if (left >= was) return 'Not enough credits';
-    save();
-    return left > 0 ? `Restocked in part: ${was - left} CR` : `Restocked: ${was} CR`;
-  }
-  /**
-   * The station's hangar under the pad, to take the ship down into and to bring it back up from: none yet. When the
-   * stations have them, this says how ({ why: the menu's line, go: the lift }) and the docked menu's tile comes on.
-   */
-  const hangarHere = () => null;
-  /** Off the pad (the docking computer takes you out where it's on), as the launch key does. */
-  function launchHere() {
-    panel = null; pending.launch = true;
-    if (session.ship.mode === 'landed') session.ship.throttle = 0.1;
-    dock.goneUntil = now() + 3; // (the menu stays away while the ship lifts off; back if it's still down by then)
-    return null;
-  }
-  /** Where disembarking takes you from the pad you're on, or null where there's nowhere to go (a settlement's). */
-  function walkHere() {
-    if (spireDocked()) { const sp = aerostatById(session.scene, session.ship.spireId || 'sagan'); return sp && sp.kind === 'carrier' ? 'KEEL GALLERY' : 'PROMENADE'; }
-    if (oceanHere()) return 'MOON POOL CONCOURSE';
-    const st = session.scene.station;
-    return st && session.at === st.id && session.ship.mode === 'docked' ? 'CONCOURSE' : null;
-  }
-  /** The ocean station the ship is down on (a landing on one of its pads), or null. */
-  function oceanHere() {
-    const sh = session && session.ship;
-    return sh && sh.mode === 'landed' && sh.atBase ? session.scene.bases.find((b) => b.id === sh.atBase && b.ocean) || null : null;
-  }
-  /** Up from the helm and down the gangway (or along the boarding tube): the station's concourse, an aerostat's promenade. */
-  function disembarkHere() {
-    if (flying === 'kiosk') return 'You are on the concourse already';
-    if (!walkHere()) return 'No concourse at a settlement: a station has one';
-    panel = null; flying = null; session.look = null; goConcourse(null); // (the session's there: goConcourse needs no state)
-    return null;
-  }
-  /** The port's services panel: on the missions to hand in, if there are any. */
-  function openServices() {
-    const ready = profile.missions.some((m) => m.ready === session.at);
-    panel = { kind: 'services', tab: ready ? TABS.indexOf('HAND IN') : 0, sel: 0, focus: ready ? 'list' : 'menu' };
-    return null;
-  }
-
-  // the racing hub (src/ui/pilot-racinghub.js): a panel of the pilot's own, opened from the docked menu's RACING row
-  let hubBoardAt = null;
-  const hub = hubOps({
-    session: () => session, profile, now, sound, save, accept: (m, o) => accept(m, o), raceActive: () => race.active(),
-    panel: () => panel, setPanel: (p) => { panel = p; },
-    board: () => { const sc = session.scene, key = `${session.at}:${sc.sys.id}:${Math.floor(sc.mt / 14400)}`; if (!hubBoardAt || hubBoardAt.key !== key) hubBoardAt = { key, list: board(sc, portList().find((p) => p.id === session.at), sc.mt, missionCtx()) }; return hubBoardAt.list; },
-    venueName: () => portName(session.at), padOn: () => pad.connected,
-    labels: () => ({ choose: labelOf('menu.choose'), back: labelOf('menu.back'), tabPrev: labelOf('menu.tabPrev'), tabNext: labelOf('menu.tabNext') }),
-    hoverHit: (hits) => hoverOf(hits, [UI.PX, UI.PY]),
-  });
-  /**
-   * The developer's way to the racing hub (?racinghub=1 on the game's address, dev/speeder.html's link): the ship put down on the pad of the first settlement with a speeder venue
-   * (o.world: a world's id; o.built: the first with a built raceway), the hub open on a page (o.page: events, tracks, garage, career, disciplines, or its number), or just the docked menu with its RACING row (o.mode 'menu').
-   * Returns why not, or null.
-   */
-  function devHub(o = {}) {
-    if (!session) return 'no flight';
-    if (o.system && o.system !== session.systemId) arrive({ id: o.system });
-    const sc = session.scene, venue = sc.bases.filter((b) => racingOffered(sc, { id: b.id, kind: 'base' })), base = (o.world === 'ocean' && venue.find((b) => b.ocean)) || (o.built && venue.find((b) => builtVenue(b, sc.byId[b.bodyId]))) || (o.world && venue.find((b) => b.bodyId === o.world)) || venue[0];
-    if (!base) return 'no settlement with a speeder venue in this system';
-    const sh = session.ship;
-    if (flying !== 'ship') flying = 'ship';
-    panel = null; sh.dock = null; sh.atSpire = null; sh.dockSpire = null; session.inside = false;
-    placeOnGround(sc, sh, base.bodyId, base.pads[0].nb, base.f);
-    sh.gear = true; sh.atBase = base.id; sh.dockBase = { base: base.id, pad: 1 };
-    session.at = portAt(); session.target = base.id;
-    dock.at = session.at; dock.helm = true; dock.sel = DOCK_FIRST; dock.a = 1;
-    if (o.mode === 'menu') { dock.sel = dockState().findIndex((q) => q.id === 'racing'); dock.col = 0; return null; }
-    const page = Number.isFinite(+o.page) && o.page !== '' && o.page != null ? +o.page : Math.max(0, HUB_PAGES.findIndex((n) => n.toLowerCase() === String(o.page || '').toLowerCase()));
-    hub.open(page);
-    return null;
-  }
-
-  // ───────── the docked menu: up by itself on a port's pad, away in free look (src/flight/dockmenu.js) ─────────
-  const dock = { a: 0, sel: DOCK_FIRST, col: 0, at: null, helm: false, t: 0, goneUntil: 0, note: null, noteUntil: 0, boxes: [] };
-  /** The game's own actions, for the menu's items. */
-  const DOCK_ACT = { refuel: refuelHere, repair: repairHere, restock: restockHere, hangar: () => { const h = hangarHere(); return h && h.go ? h.go() : null; }, services: openServices, racing: () => hub.open(), launch: launchHere, disembark: disembarkHere };
-  /** Whether it's wanted now: at the helm, the ship down on a port's pad, no panel or help over it, not looking round, not lifting off. */
-  function dockWanted() { // (mode 'lift': the pad's lift is carrying the ship down to its bay, or up: the menu waits for the bay)
-    return !!session && wantDock({ helm: flying === 'ship', at: session.at, mode: session.ship.lift && !session.ship.lift.settled ? 'lift' : session.ship.mode, panel: !!panel, look: !!(session.look && session.look.on) || !!session.fcam, help: now() < helpUntil, leaving: now() < dock.goneUntil });
-  }
-  /** It's up (or coming up): its keys, the D-pad and the pointer are its, not the ship's. */
-  const dockLive = () => dockWanted();
-  /** Each frame: the fade; and the pick back on the services whenever it comes up afresh (at a new port, back at the helm). */
-  function dockStep() {
-    const t = now(), dt = Math.min(0.1, Math.max(0, t - (dock.t || t)));
-    dock.t = t;
-    const at = session ? session.at : null, helm = flying === 'ship' || PAUSED.includes(flying); // (the pause and back: as it was)
-    if (at !== dock.at || (helm && !dock.helm)) { dock.at = at; dock.sel = DOCK_FIRST; dock.col = 0; dock.a = 0; dock.note = null; }
-    dock.helm = helm;
-    dock.a = fadeStep(dock.a, dockWanted(), dt);
-  }
-  /** The pad you're on and its port, for the menu's frame. */
-  function dockHeader() {
-    const sh = session.ship, n = sh.mode === 'docked' ? sh.dock : sh.atSpire || (sh.dockBase && sh.dockBase.pad);
-    return `${n ? `PAD ${n} · ` : ''}${portName(session.at)}`;
-  }
-  /** The menu's items, from the ship and the port as they are now. */
-  function dockState() {
-    const sh = session.ship, port = portList().find((p) => p.id === session.at) || {};
-    syncShip();
-    return dockItems({
-      fuel: sh.fuel, hull: sh.hull, credits: profile.credits,
-      fuelCost: fuelCost(profile, fuelPriceK(shipType())), repairCost: repairCost(profile, repairPriceK(shipType())), restock: restockCost(),
-      hangar: hangarHere(), port: { kind: spireDocked() ? 'spire' : port.kind || 'station' }, ready: profile.missions.filter((m) => m.ready === session.at).length,
-      walk: walkHere(), computer: profile.dockComputer !== false && sh.mode === 'docked', launchKey: promptOf('ship.launch', 'SHIFT+L'),
-      racing: racingOffered(session.scene, port) ? { right: licenseOf(profile).license.name } : null, // (the racing hub's row, where a settlement has a speeder venue)
-    });
-  }
-  /** A key or a button on the menu: 'up', 'down', 'left', 'right' step through it, 'choose' does the pick. */
-  function dockKey(k) {
-    if (k !== 'choose') { const n = dockNav(dock, k, dockState().length); if (n.sel !== dock.sel) dock.note = null; dock.sel = n.sel; dock.col = n.col; return; }
-    sound.play('ui');
-    const r = dockChoose(dockState(), dock.sel, DOCK_ACT);
-    if (r.note) { dock.note = r.note; dock.noteUntil = now() + 2.5; }
-    if (r.ok && /^(Refueled|Repaired|Restocked)/.test(r.note || '')) sound.play('beep', { k: 0.6 });
-  }
+  // what a port does for the ship: services, the racing hub, the docked menu, cargo and vouchers, the crew, the shipyard, the market and the outfitting (src/ui/pilot/port.js)
+  const { refuelHere, repairHere, buyRoverHere, launchHere, oceanHere, disembarkHere, openServices, hub, devHub, dock, dockWanted, dockLive, dockStep, dockHeader, dockState, dockKey, sellCargo, claimVouchers, crewFx, earn, crewCut, shareNote, crewChanged, placeCrew, portHere, replaceShip, outfitCtx, outfitView, outfitAct, services } = portOps(pl);
   /** A craft made the ship of its type: the handling, and the outfit's numbers with the type's build on them. */
   function applyShip(c) {
     const T = typeOf(c.type || activeShip(profile).type);
@@ -2140,46 +1981,6 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
 
   // fighting: enemies, subsystems, combat zones, the rings, the guns and their rounds, mining, the hook, the Charon and points of interest, traffic proxies, the System Authority, interdictions, the payment plan, the ship destroyed, the fire triggers (src/ui/pilot/combat.js)
   const { wantedHere, selSub, cycleSubsystem, combat, joinSide, zoneStep, ringStep, slotsFor, shipGuns, velOf, roundsSeen, turretMode, minerBeams, hookStep, relicStep2, poiStep, callPolice, startInterdiction, spawnPirates, wallNow, planClock, fireGroups, groupNow, fittedNow, hpTrigger, heldNow, fgFitted } = combatOps(pl);
-  let yardCanvas = null, surveyFaces = null;
-  function yardPreview(type) {
-    if (!type) return null;
-    let faces = type.id === 'survey' ? surveyFaces : (hdPreviewFaces(type.mesh) || shipTypeMesh(type.mesh)); // (a Blender-built model's light LOD where there is one: src/models/)
-    if (type.id === 'survey' && !faces) { const M = shipModel(); if (M) faces = surveyFaces = M.tris.map((t) => ({ pts: [t.a, t.b, t.c], n: t.n, noCull: t.noCull, c: t.color, kind: t.kind === 'window' ? 'lamp' : t.kind })); }
-    if (!faces) return null;
-    const w = 96, h = 54, bytes = previewShip(faces, w, h, now() * 0.55);
-    if (!yardCanvas) { yardCanvas = document.createElement('canvas'); yardCanvas.width = w; yardCanvas.height = h; }
-    yardCanvas.getContext('2d').putImageData(new ImageData(bytes, w, h), 0, 0);
-    return yardCanvas;
-  }
-  function sellCargo() {
-    // salvage sells itself on docking; commodities and ore wait for the market (MARKET in services)
-    const all = profile.cargo || [], c = all.filter((x) => !isCommodity(x.name));
-    if (!c.length) return;
-    profile.cargo = all.filter((x) => isCommodity(x.name));
-    const total = c.reduce((a, x) => a + x.value, 0);
-    const cut = earn(total);
-    comm(portName(session.at), `${c.length} canister${c.length > 1 ? 's' : ''} of salvage sold: ${total.toLocaleString('en-US')} cr${shareNote(cut)}. Commodities and ore: the market, in services.`);
-    save();
-  }
-  function claimVouchers() {
-    const bonds = (profile.bonds || []).filter((v) => v.system === session.systemId);
-    if (bonds.length) {
-      const total = bonds.reduce((a, v) => a + v.amount, 0);
-      const cut = earn(total);
-      profile.bonds = profile.bonds.filter((v) => v.system !== session.systemId);
-      comm(portName(session.at), `${bonds.length} combat bond${bonds.length > 1 ? 's' : ''} redeemed: ${total.toLocaleString('en-US')} cr paid${shareNote(cut)}.`);
-      say(`Combat bonds: +${total.toLocaleString('en-US')} CR`, 4);
-      save();
-    }
-    const mine = profile.vouchers.filter((v) => v.system === session.systemId);
-    if (!mine.length) return;
-    const total = mine.reduce((a, v) => a + v.amount, 0);
-    const cut = earn(total);
-    profile.vouchers = profile.vouchers.filter((v) => v.system !== session.systemId);
-    comm(portName(session.at), `${mine.length} bount${mine.length > 1 ? 'ies' : 'y'} claimed: ${total.toLocaleString('en-US')} cr paid${shareNote(cut)}.`);
-    say(`Bounties claimed: +${total.toLocaleString('en-US')} CR`, 4);
-    save();
-  }
   let mouseDown = false;
 
   /** The pads a visitor is on or wants soon, at the scene's station (every pad is a guest pad: this is all that stands between you and one). */
@@ -3042,166 +2843,6 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   }
 
   // ───────── the panels ─────────
-  // ───────── the crew: who's signed on, who's aboard, what they do and take ─────────
-  const crewAboard = () => aboard(profile, shipType().id);
-  const crewFx = () => crewEffects(crewAboard());
-  /** Earned: paid, less the crew's share. Returns the share. */
-  function earn(cr) { pay(profile, cr); return crewCut(cr); }
-  /** The crew's share of an amount just earned, taken. */
-  function crewCut(cr) {
-    const { cut } = takeShare(profile.crew || [], cr);
-    if (cut > 0) { profile.credits -= cut; profile.crewPaid = (profile.crewPaid || 0) + cut; }
-    return cut;
-  }
-  const shareNote = (cut) => (cut > 0 ? ` (the crew's share: ${cut.toLocaleString('en-US')} cr)` : '');
-  /** Who's looking for a berth at this station today (anyone signed on already left off); none at a settlement. */
-  function crewHere() {
-    const sc = session && session.scene;
-    const port = sc && (sc.station && session.at === sc.station.id ? sc.station.id : spireDocked() ? portAt() : null);
-    if (!port) return [];
-    const mine = new Set((profile.crew || []).map((c) => c.id));
-    return crewBoard(session.seed, port, sc.mt).filter((c) => !mine.has(c.id));
-  }
-  /** The crew lounge's rows: yours first (aboard or waiting on the survey ship), then those for hire. */
-  function crewRows() {
-    const berths = BERTHS[shipType().id] ?? 0;
-    const rows = (profile.crew || []).map((r, i) => ({ key: `mine:${r.id}`, kind: 'mine', rec: r, text: `${r.species ? `${r.species}. ` : ''}${CREW_ROLES[r.role].text}`, label: `Crew: ${r.name}, ${r.roleName.toLowerCase()}`, right: i < berths ? 'aboard' : 'waiting', col: [150, 240, 190] }));
-    for (const c of crewHere()) rows.push({ key: `hire:${c.id}`, kind: 'hire', rec: c, text: `${c.species ? `${c.species}. ` : ''}${CREW_ROLES[c.role].text}`, label: `For hire: ${c.name}, ${c.roleName.toLowerCase()}`, right: `${c.skillName} ${c.fee.toLocaleString('en-US')} cr`, col: profile.credits >= c.fee ? [225, 235, 230] : [110, 150, 130] });
-    return rows;
-  }
-  /** The crew changed: the guns as they're laid now, and the crew where they stand (aboard, in the lounge). */
-  function crewChanged() {
-    if (session) applyShip(session.ship);
-    placeCrew();
-  }
-  /** Your crew where they work aboard: the survey ship's (bridge, fire control, engineering), or the Courser's cabin; and the day's crew in the lounge. */
-  function placeCrew() {
-    const spots = { navigator: ['bridge', -25.6, 2.6, 9.6], gunner: ['firecontrol', -3.3, -11.6, 0], engineer: ['engineering', -27.8, 2.8, 0] };
-    const said = { engineer: ['The plates are holding. I\'ll keep at them.', 'Hull\'s my job. Flying\'s yours.'], gunner: ['Guns are laid and ready.', 'Find me something to shoot at.'], navigator: ['The scanner\'s tuned. Signals come in clean.', 'Plotted us a little short on every jump. You\'re welcome.'] };
-    const npc = (c, room, x, y, z) => ({ role: 'crew', crewId: c.id, room, at: [x, y, z], facing: 1, name: c.name, sub: `Your ${c.roleName.toLowerCase()} · ${c.skillName}${c.species ? ` · ${c.species}` : ''}`, info: '', lines: c.person || c.alien ? said[c.role].map((l, k) => say((c.person || c.alien).dialect, l, (c.person || c.alien).seed, k)) : said[c.role], look: c.look, alien: c.alien || null, person: c.person || c.alien || null });
-    const all = profile.crew || [];
-    // aboard the survey ship: those of them it carries (all of them, flying it; otherwise the ones waiting there)
-    const onSurvey = survey() ? all.slice(0, BERTHS.survey) : all.slice(BERTHS[shipType().id] ?? 0);
-    walk.world.npcs = onSurvey.map((c) => { const [room, x, y, z] = spots[c.role]; return walk.world.rooms[room] ? npc(c, room, x, y, z) : null; }).filter(Boolean);
-    // and in the xeno containment's first enclosure, the survey's standing contract: an Ossuar, in stasis
-    const sp = specimen();
-    if (sp) walk.world.npcs.push(sp);
-    // in a shipyard ship's own rooms: its berth (the Courser's cabin)
-    if (inInterior()) walk.here.world.npcs = crewAboard().map((c, i) => npc(c, 'cx_cabin', 2.2 + i * 1.4, 3.2, 0));
-    // the station's lounge: who's looking for a berth today
-    if (walk.place.startsWith('concourse') && session && session.scene.station) walk.here.world.npcs = concourseLayout(session.scene.station, session.seed, { crew: crewHere() }).npcs;
-    if (walk.place.startsWith('promenade') && session && spireDocked()) walk.here.world.npcs = promenadeLayout(spireOf(session.scene), session.seed, { crew: crewHere() }).npcs;
-    if (walk.place.startsWith('moonpool') && session && oceanHere()) walk.here.world.npcs = moonpoolLayout(oceanHere(), session.seed, { crew: crewHere() }).npcs;
-    if (walk.place.startsWith('keel') && session && spireDocked()) { const sp = aerostatById(session.scene, session.ship.spireId); if (sp) walk.here.world.npcs = keelLayout(sp, session.seed, { crew: crewHere() }).npcs; }
-  }
-
-  /** The specimen the survey ship carries in its xeno containment: an Ossuar drone, cold and asleep, facing out of its enclosure. */
-  function specimen() {
-    const xr = walk.world.rooms.xeno;
-    if (!xr) return null;
-    const ind = alienOf(strHash(`${(session && session.seed) || 1}:specimen`), { species: 'ossuar', role: 'drone' }), d = describePerson(ind);
-    const a = roomPoint(xr, 0.95, 0.8), b = roomPoint(xr, 0.95, 1.8);
-    return {
-      role: 'specimen', room: 'xeno', at: a, yaw: Math.atan2(b[1] - a[1], b[0] - a[0]), name: `${ind.name}, in stasis`, sub: `${d.sub} · drone`,
-      info: 'Kept cold and asleep. A buyer wants it alive.', lines: [], look: lookOfPerson(ind), alien: ind, person: ind,
-    };
-  }
-
-  // ───────── the shipyard: ships to buy, and yours stored here ─────────
-  const portHere = () => ({ system: session.systemId, port: session.at, name: portName(session.at) });
-  /** The shipyard's rows: your payment plan (if you have one), the ships for sale outright and on a plan, then yours stored at this port. */
-  function yardRows() {
-    const rows = [];
-    if (profile.plan) {
-      const st = planState(profile, planClock()), days = Math.max(0, st.left / PLAN_DAY);
-      rows.push({ key: 'pay', kind: 'pay', type: typeOf(profile.plan.typeId), label: `Your plan: ${profile.plan.name} (${profile.plan.issuer.name})`, right: `${st.owed.toLocaleString('en-US')} cr · ${st.state === 'overdue' ? 'overdue' : `${days < 1 ? days.toFixed(1) : Math.ceil(days)}d`}`, col: st.state === 'ok' ? [240, 214, 150] : [255, 110, 90] });
-    }
-    for (const t of FOR_SALE) {
-      rows.push({ key: `buy:${t.id}`, kind: 'buy', type: t, label: `Buy: ${t.name} (${t.role})`, right: `${t.price.toLocaleString('en-US')} cr`, col: profile.credits >= t.price ? [225, 235, 230] : [110, 150, 130] });
-      const q = quote(t);
-      rows.push({ key: `plan:${t.id}`, kind: 'plan', type: t, q, label: `On a plan: ${t.name}`, right: `${q.down.toLocaleString('en-US')} cr down`, col: !profile.plan && profile.credits >= q.down ? [200, 215, 235] : [110, 130, 150] });
-    }
-    return rows;
-  }
-  /**
-   * YOUR SHIPS: every ship of yours, wherever it is. The one flown; those stored here (fly one instead, or sell it);
-   * those on their way here; and those stored elsewhere, which can be sent for (a fee, and a while to come).
-   */
-  function fleetRows() {
-    const t = wallNow(), here = portHere();
-    for (const s of settleTransfers(profile, t)) if (s.at.system === here.system && s.at.port === here.port) note(`The ${shipName(s)} has come in: stored here`);
-    const lyTo = (sys) => (sys === session.systemId ? 0 : v3.len(v3.sub(sysPos(sys), sysPos(session.systemId))));
-    const rows = [];
-    for (const r of fleetOf(profile)) {
-      const type = typeOf(r.type), base = { key: `fleet:${r.id}`, rec: r, type };
-      if (r.id === profile.shipId) { rows.push({ ...base, kind: 'flown', label: `${shipName(r)} (flying)`, right: 'here', col: [150, 240, 190] }); continue; }
-      const at = r.at || here, ly = lyTo(at.system), sysN = systemName(session.seed, at.system);
-      if (at.system === here.system && at.port === here.port) {
-        if (at.arrives) { const left = Math.max(0, at.arrives - t); rows.push({ ...base, kind: 'coming', label: shipName(r), right: `arrives in ${left >= 60 ? `${Math.ceil(left / 60)} min` : `${Math.ceil(left)} s`}`, col: [240, 214, 150] }); }
-        else rows.push({ ...base, kind: 'stored', label: shipName(r), right: 'stored here', col: [150, 240, 190] });
-        continue;
-      }
-      rows.push({ ...base, kind: 'away', ly, label: shipName(r), right: `${at.arrives ? 'to ' : ''}${sysN}${ly > 0 ? ` · ${ly.toFixed(1)} ly` : ''}`, where: `${at.name ? `${at.name}, ` : ''}${sysN}`, cost: transferCost(type, ly), time: transferTime(ly), col: [200, 215, 235] });
-    }
-    return rows;
-  }
-  /** The ship you're to fly now, on the pad the last one stood on: made from the record's type, its fuel and hull. */
-  function replaceShip() {
-    const old = session.ship, c = makeCraft('ship', [0, 0, 0]);
-    c.type = activeShip(profile).type;
-    applyShip(c);
-    // on the pad the old ship had, if the new one fits it; else on one it does
-    placeOnPad(session.scene, c, old.dock || 1, { down: true });
-    if (!fitsOwnPad(c)) placeOnPad(session.scene, c, (padFor(session.scene, c, padsTaken(session.scene)) || PADS[0]).n, { down: true });
-    Object.assign(c, { fuel: profile.fuel, hull: profile.hull, shield: 1, cap: 1, lastHit: -99, pips: [4, 4, 4] });
-    session.ship = c; session.route = null; session.views.ship = 'bridge';
-    session.at = portAt();
-    placeCrew();
-    sound.play('clamp');
-    save();
-  }
-  /** This port's market today, less what you've bought of its stock. */
-  function marketHere() {
-    const sc = session.scene, day = Math.floor(sc.mt / 86400), key = `${session.at}:${day}`;
-    const P = systemProfile(session.seed, session.systemId, data.space);
-    session.bought = session.bought && session.bought.key === key ? session.bought : { key, n: {} };
-    return marketAt(session.at, economiesOf(P), sc.mt, session.bought.n);
-  }
-  /** What the outfitting menu lists from: the ship's hardpoints, what this port has on the shelf, its utility mounts. */
-  const outfitCtx = () => {
-    const at = session.at ? portHere() : null, t = wallNow();
-    if (at) { adoptUnplaced(profile, at); settleModules(profile, t); } // (modules of an older save with no port yet: here; those sent for that have come in)
-    const lyTo = (sys) => (sys === session.systemId ? 0 : v3.len(v3.sub(sysPos(sys), sysPos(session.systemId))));
-    // where the sale is: this system's economies, state and security, this port's kind and type, what its outfitter stocks (resale.js)
-    const pkey = `${session.systemId}|${session.at}`;
-    const place = !at ? null : session.resale && session.resale.key === pkey ? session.resale.place : (session.resale = { key: pkey, place: resalePlace({ profile: systemProfile(session.seed, session.systemId, data.space), portId: session.at, stn: stationById(session.scene, session.at) || (session.scene.bases || []).find((b) => b.id === session.at) || null, stock: stockAt(session.at) }) }).place;
-    return { profile, slots: slotsFor(shipType()), stock: stockAt(session.at), place, mounts: shipType().utility, at, now: t, lyTo, sysName: (sys) => systemName(session.seed, sys), transferSecs: transferTime };
-  };
-  /** The level the outfitting menu's at (its rows and its title), for the panel to draw. */
-  const outfitView = (nav, ctx) => levelOf(ctx, nav.path[nav.path.length - 1]);
-  /** A row of the outfitting menu done: what it did to the record and the ship, and where that leaves the menu. */
-  function outfitAct(act, ctx) {
-    if (act.type === 'foot') { note(buyFoot(profile, act.row)); save(); return; }
-    if (act.type === 'personal') { note(buyParley(profile)); save(); return; }
-    // (the rounds left in the magazines are kept across the change: fitted weapons start full, the rest as they were)
-    if (session.ship.mags) (profile.outfit || (profile.outfit = {})).mags = { ...session.ship.mags };
-    const msg = outfitDo(act, ctx), done = /^(Fitted|Sold|Moved|Stored|Transfer)/.test(msg || '');
-    note(msg);
-    if (done && /^Fitted/.test(msg || '')) feedback.push({ kind: 'moduleFitted', text: msg });
-    if (done) { sound.play('beep', { k: 0.5 }); if (act.type === 'fit' || /^u(buy|fit|unfit|sell)$/.test(act.type) || act.type === 'ufit') session.ship.ammo = null; }
-    applyShip(session.ship); save();
-    if (done && act.up) { const a = afterAct(panel.out, act, panel.sel); panel.out = a.nav; panel.sel = a.sel; }
-    else { const n = outfitView(panel.out, ctx).rows.length; panel.sel = Math.min(panel.sel, n - 1); }
-  }
-  function services() {
-    const sc = session.scene, port = portList().find((p) => p.id === session.at);
-    const atStation = sc.station && session.at === sc.station.id;
-    const carto = unsold(profile, bodyType).map((u) => ({ ...u, name: systemName(session.seed, u.sys) }));
-    if (panel && panel.kind === 'services' && TABS[panel.tab] === 'OUTFIT' && panel.focus === 'menu') panel.out = newNav(); // (the menu's folders start at the top each time)
-    const outCtx = outfitCtx(), outNav = (panel && panel.out) || newNav();
-    return { utilMounts: shipType().utility, outfit: { ...outfitView(outNav, outCtx), nav: outNav, ctx: outCtx }, carto: atStation ? carto : null, market: marketHere(), held: holdCounts(), rover: { empty: !!deployWhy(profile), out: !!session.rover, price: BEETLE_PRICE }, yard: atStation ? (() => { const rows = yardRows(); return { rows, flying: shipName(activeShip(profile)), plan: profile.plan, mt: planClock(), preview: panel && TABS[panel.tab] === 'SHIPYARD' ? yardPreview((rows[Math.min(rows.length - 1, panel.sel || 0)] || {}).type) : null }; })() : null,
-      fleet: atStation ? (() => { const rows = fleetRows(); return { rows, preview: panel && TABS[panel.tab] === 'YOUR SHIPS' ? yardPreview((rows[Math.min(rows.length - 1, panel.sel || 0)] || {}).type) : null }; })() : null, crew: atStation ? { rows: crewRows(), berths: BERTHS[shipType().id] ?? 0, mine: (profile.crew || []).length, max: MAX_CREW, share: (profile.crew || []).reduce((a, c) => a + c.share, 0) } : null, fuelK: fuelPriceK(shipType()), repairK: repairPriceK(shipType()), cargoMax: cargoMax(), port, board: board(sc, port, sc.mt, missionCtx()), active: profile.missions, ready: profile.missions.filter((m) => m.ready && m.ready === session.at), profile, raceDifficulty: controls.raceDifficulty || 'normal', mt: sc.mt, system: session.systemId, note: panel && panel.note && now() < panel.noteUntil ? panel.note : null, handed: panel && panel.handed && now() - panel.handed.at < 8 ? panel.handed : null };
-  }
   /** A world or port in another system, for its map (from the galaxy map). */
   /** A belt's or a companion star's lines (they're not worlds), or null. */
   function describeOther(it) {

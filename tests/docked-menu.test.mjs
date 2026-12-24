@@ -108,7 +108,7 @@ test('choosing an item does the game\'s own action for it; one that\'s off does 
 });
 
 test('the pilot wires the menu to the same actions the services panel uses', () => {
-  const src = readFileSync(new URL('../src/ui/pilot.js', import.meta.url), 'utf8');
+  const src = ['pilot.js', 'pilot/port.js'].map((f) => readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8')).join('\n'); // (the pilot.js split: the code this reads is in src/ui/pilot/port.js too)
   const act = src.match(/const DOCK_ACT = \{([^\n]*)\};/);
   assert.ok(act, 'the menu\'s actions');
   for (const [id, fn] of [['refuel', 'refuelHere'], ['repair', 'repairHere'], ['restock', 'restockHere'], ['services', 'openServices'], ['launch', 'launchHere'], ['disembark', 'disembarkHere']]) {
