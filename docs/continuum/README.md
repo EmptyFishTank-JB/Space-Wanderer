@@ -56,8 +56,8 @@ into place as the ship lands in the new system. Additionally, the rotating of th
     jostles in the frame (`jumpShakeCam`, one line in `pilot.js spaceView`). The cockpit's camera isn't moved.
 - **No turn on arrival.** The near-end turn (`CONTINUUM.turnFrom`) is gone. The trip ends with the buffeting over and the drift settled;
   the switch carries that attitude into the new system's frame unchanged, so the star is on the screen wherever the drift left it (below
-  and left of the nose, say, and behind the cockpit's dash if it's low enough; the HUD's target marker shows it). The ship arrives at rest
-  (throttle 0: from an arbitrary attitude a set throttle could fly it at the star). Gravitational cruise works from there as anywhere.
+  and left of the nose, say, and behind the cockpit's dash if it's low enough; the HUD's target marker shows it). The ship arrives at 30%
+  throttle (`ARRIVE_THROTTLE`: the owner, 2026-12-24, as before the follow-up; the follow-up had it at 0). Gravitational cruise works from there as anywhere.
   The developer's direct switch (pilot's `arrive` with no plan: `?system=` and the dev tools, no trip flown or shown) is the placement
   whole instead (`commitArrival`'s `o.placed`: `arrivalPlacement`'s attitude, turned in, and its 0.3 throttle), as before this follow-up:
   there's no trip's attitude to carry, and the golden run's start relies on that throttle (2026-12-24, `tests/continuum-direct-arrival.test.mjs`).

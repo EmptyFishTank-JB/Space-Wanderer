@@ -52,12 +52,12 @@ test('a direct switch (no trip flown) is the placement whole: turned to fly in, 
 test('a flown trip still arrives in the trip\'s attitude and at rest (the owner\'s no turn on arrival); without o.placed so does a staged switch', () => {
   const F = jumping();
   while (F.session.jump) { const r = jumpTick(F.session, 1 / 30, { space, worlds: false }); if (r.arrive) commitArrival(F.session, F.profile, planArrival(F.session)); }
-  assert.equal(F.session.systemId, ACEN); assert.equal(F.ship.throttle, 0, 'a flown trip arrives at throttle 0');
+  assert.equal(F.session.systemId, ACEN); assert.equal(F.ship.throttle, 0.3, 'a flown trip arrives at 30%'); // (owner 2026-12-24: arrival at 30% throttle, was 0)
   const G = jumping(), before = toGalaxy(sol, G.ship.f);
   stageNow(G.session, { space });
   const plan = planArrival(G.session);
   commitArrival(G.session, G.profile, plan);
-  assert.equal(G.ship.throttle, 0);
+  assert.equal(G.ship.throttle, 0.3); // (owner 2026-12-24: arrival at 30% throttle, was 0)
   assert.ok(v3.dot(toGalaxy(G.session.scene.sys, G.ship.f), before) > 0.999999, 'the attitude carried through, not the placement\'s');
 });
 

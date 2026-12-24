@@ -43,6 +43,8 @@ export const JUMP_V = 1;
  * retries    how many times a failed preparation is started again before it's marked failed;
  * worldTicks how many frames at most the destination's worlds are warmed before arrival (past it they go on after).
  */
+/** The throttle a flown jump arrives at (the owner, 2026-12-24: 30%, as before; the keyboard's sprung W returns to it when let go). */
+export const ARRIVE_THROTTLE = 0.3;
 export const CONTINUUM = { tunnelS: HYPER_S, budgetMs: 1.5, holdU: 0.9, departS: 1.3, arriveS: 1.6, abortBefore: 0.5, refundOnAbort: false, maxDt: 0.1, retries: 3, worldTicks: 240 };
 /** Kilometers in a light-year (the galaxy's positions are in ly, a system's in km). */
 export const KM_PER_LY = 9.4607304725808e12;
@@ -302,10 +304,10 @@ export function commitArrival(session, profile, plan, o = {}) {
   J.committed = true;
   const lostOn = session.rover ? loseRover(session, profile) : null; // (named on the world it was parked on: before the scene is the new system's)
   // the attitude carried through as it is (the owner, 2026-12-23: no turn on arrival): the same directions in the galaxy, now in the new
-  // system's frame, so the star lands on the screen wherever the trip's drift left it; the ship at rest (the trip arrives at rest)
+  // system's frame, so the star lands on the screen wherever the trip's drift left it; the ship at the arrival throttle (ARRIVE_THROTTLE)
   const carry = (d) => toSystem(scene.sys, toGalaxy(session.scene.sys, dirToWorld(session.scene, sh.fr, d)));
   const att = sh.f && sh.u && !o.placed ? ortho(carry(sh.f), carry(sh.u)) : null; // (placed: the plan's own attitude and throttle, see above)
-  Object.assign(sh, clone(plan.ship), { jumpTo: null, flash: 0.35, shake: 0, hyperT: 0 }, att ? { f: att.f, r: att.r, u: att.u, throttle: 0 } : {}); // (no picture shake: the turbulence was the ship's)
+  Object.assign(sh, clone(plan.ship), { jumpTo: null, flash: 0.35, shake: 0, hyperT: 0 }, att ? { f: att.f, r: att.r, u: att.u, throttle: ARRIVE_THROTTLE } : {}); // (no picture shake: the turbulence was the ship's) (ARRIVE_THROTTLE: the owner, 2026-12-24, 30% as before the follow-up)
   Object.assign(session, {
     scene, sky: plan.sky, systemId: plan.systemId, traffic: [], phases: {}, at: null, inside: false, target: plan.target, fighters: [], beams: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, policeAt: null,
     jump: null, destination: null,

@@ -122,7 +122,7 @@ test('no turn on arrival: the attitude is the same either side of the switch, an
   assert.ok(ang(toGalaxy(sol, att0.f), after.f) > TURB.drift[0] - 0.01, `arrived ${ang(toGalaxy(sol, att0.f), after.f).toFixed(2)} degrees off the line it went in on`);
   const R = session.scene.star.R;
   assert.deepEqual(ship.p, planned, 'where the plan puts it'); assert.ok(Math.abs(v3.len(ship.p) - (R * 6 + 2e5)) < R * 0.5, 'six radii and 200,000 km out');
-  assert.equal(ship.throttle, 0); assert.equal(ship.mode, 'gravity'); assert.equal(ship.shake, 0, 'no picture shake on arrival');
+  assert.equal(ship.throttle, 0.3); assert.equal(ship.mode, 'gravity'); // (owner 2026-12-24: arrival at 30% throttle, was 0) assert.equal(ship.shake, 0, 'no picture shake on arrival');
   // the star: in the scene, from the ship, where the trip's last frame drew it
   const toStar = v3.norm(v3.mul(ship.p, -1)), cam = { f: ship.f, r: ship.r, u: ship.u };
   assert.ok(ang(toGalaxy(dst, toStar), dirBefore) < 1e-6, 'the same direction in the galaxy');

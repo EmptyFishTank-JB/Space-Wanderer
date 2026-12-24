@@ -24,8 +24,8 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - *No turn on arrival:* the trip's near-end turn to a planned attitude is gone (`CONTINUUM.turnFrom` removed). The ship arrives in the
   attitude the trip leaves it in, the turbulence's drift included, carried through the switch unchanged in the galaxy's frame; the
   arrival place is still six radii and 200,000 km from the star on the side it came from. Overturns the 2026-12-23 Continuum build's
-  "near the end the ship turns to the attitude it will arrive in". The ship arrives at rest (throttle 0, not 0.3: from an arbitrary
-  attitude a set throttle could fly it at the star).
+  "near the end the ship turns to the attitude it will arrive in". The ship arrives at 30% throttle (owner, 2026-12-24: "30%"; the follow-up's
+  throttle 0 is overturned; `ARRIVE_THROTTLE` in continuum.js).
 - *Turbulence moves the ship's attitude, not the picture:* smooth seeded noise (drift that settles, buffeting by the trip's speed, a small
   positional shake of the chase camera), deterministic from the jump's seed and frame-rate independent. The arrival's picture shake is
   dropped and its flash halved (0.35), so the snap shows.
