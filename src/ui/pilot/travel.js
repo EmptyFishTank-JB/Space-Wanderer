@@ -25,7 +25,7 @@ export function travelOps(pl) {
       stageNow(pl.session, { space: data.space });
       plan = planArrival(pl.session);
     }
-    const r = commitArrival(pl.session, profile, plan);
+    const r = commitArrival(pl.session, profile, plan, { placed: direct }); // (a direct switch: the placement whole, turned in at its cruise throttle: continuum.js)
     if (!r) return; // (a stale or repeated switch: nothing)
     if (direct) pl.session.arrival = null; // (no trip was shown: no fade in)
     const scene = pl.session.scene, destId = r.systemId;

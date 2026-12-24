@@ -58,6 +58,9 @@ into place as the ship lands in the new system. Additionally, the rotating of th
   the switch carries that attitude into the new system's frame unchanged, so the star is on the screen wherever the drift left it (below
   and left of the nose, say, and behind the cockpit's dash if it's low enough; the HUD's target marker shows it). The ship arrives at rest
   (throttle 0: from an arbitrary attitude a set throttle could fly it at the star). Gravitational cruise works from there as anywhere.
+  The developer's direct switch (pilot's `arrive` with no plan: `?system=` and the dev tools, no trip flown or shown) is the placement
+  whole instead (`commitArrival`'s `o.placed`: `arrivalPlacement`'s attitude, turned in, and its 0.3 throttle), as before this follow-up:
+  there's no trip's attitude to carry, and the golden run's start relies on that throttle (2026-12-24, `tests/continuum-direct-arrival.test.mjs`).
 - **The stretch** (`gpu-jump.js STRETCH`, `stretchOf`, `streakEnds`; card-only). Radial streaks from the point the trip heads for (the
   star ahead on the screen). A thing r pixels from it is drawn from r(1 + sIn) + push sIn to r(1 + sOut) + push sOut.
   - *Departure:* the trip's pass draws the sky's stars and band from the first frame (the live sky's own stars and band are left out of
