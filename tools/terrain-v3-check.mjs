@@ -27,7 +27,10 @@ try { chromium = await loadChromium(); } catch { console.log('skipped: no Playwr
 const srv = http.createServer((req, res) => {
   const u = decodeURIComponent(new URL(req.url, 'http://x').pathname), file = path.join(ROOT, u === '/' ? 'index.html' : u);
   if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
-  fs.readFile(file, (err, buf) => { if (err) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' }); res.end(buf); });
+  fs.readFile(file, (err, buf) => { if (err) { res.writeHead(404); return res.end(); }
+    // (a software card's frames take seconds: the game's watchdogs, which would drop the card for the processor, are held off; on a real card they stand, and a step not drawn is reported)
+    if (!REAL && u === '/src/render/gpu/context.js') buf = Buffer.from(String(buf).replace('FRAME_STALL_MS = 1500', 'FRAME_STALL_MS = 1e9').replace('WARM_LIMIT_MS = 150000, STEP_LIMIT_MS = 45000, BUDGET_MS = 60000', 'WARM_LIMIT_MS = 1e9, STEP_LIMIT_MS = 1e9, BUDGET_MS = 1e9'));
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' }); res.end(buf); });
 });
 await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
 const browser = await chromium.launch(launchOptions(REAL));
@@ -40,7 +43,7 @@ const placeJs = async ([plan, v]) => {
   fc.p = wp(v.p); fc.f = wd(v.f); fc.u = wd(v.u); fc.r = V.norm(V.cross(fc.f, fc.u)); fc.v = [0, 0, 0]; fc.hud = false; fc.note = null; fc.lock = true; fc.attach = 'world'; fc.rel = null; fc.fov = 1.25;
   s.look = null; sh.dock = null; sh.fr = { kind: 'spin', id: body.id }; sh.gear = false; sh.v = [0, 0, 0]; sh.throttle = 0; sh.mode = 'normal'; sh.flash = 0; sh.p = V.add(v.p, V.mul(v.f, -0.6));
 };
-const settledJs = () => { const s = window.__pilot.renderer.stats || {}, t = s.terrain; return !t || t.fresh === 0; };
+const settledJs = () => { const s = window.__pilot.renderer.stats || {}, t = s.terrain; return !t || (t.fresh === 0 && !t.pending && (!t.shade || t.shade.idle)); };
 const coldJs = () => new Promise((ok) => { // (from the next frame on, until three in a row made nothing and nothing waits)
   const out = []; let last = performance.now(), quiet = 0;
   const tick = (t) => { const s = (window.__pilot.renderer.stats || {}).terrain; if (s) { out.push([t - last, s.fresh]); quiet = s.fresh === 0 && !s.pending ? quiet + 1 : 0; } last = t; if (quiet >= 3 || out.length > 600) ok(out); else requestAnimationFrame(tick); };
@@ -63,6 +66,7 @@ async function open(way, system) {
     const raf = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (cb) => raf((t) => { const t0 = performance.now(), w0 = window.__wait; try { cb(t); } finally { if (String(cb).length) window.__js.push(Math.max(0, performance.now() - t0 - (window.__wait - w0))); if (window.__js.length > 5000) window.__js.splice(0, 2500); } });
   });
+  if (!REAL) await ctx.addInitScript(() => { window.__terrainShadowRows = 384; }); // (a software card: the shadow maps a level a frame, or a step takes minutes to settle)
   const p = await ctx.newPage();
   p.on('pageerror', (e) => console.log('page error:', e.message));
   await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&hudshot=1&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1&gputrack=1&gpureal=1&system=${encodeURIComponent(system)}&${WAYS[way]}&nearcloud=0&cloud3d=0&cloudlayers=low&cloudshadow=0`);
@@ -93,26 +97,42 @@ for (const wn of WORLDS) for (const way of ways) {
     result.cold.push(row); console.log(JSON.stringify(row)); save();
   }
   if (POPS && way !== 'v1') {
-    const v = plan.views.ridge, far = 6, diffs = [];
-    const differ = await (await browser.newContext()).newPage();
-    let prev = null;
+    // (all in the game's own window: a second window over it, on a real card, leaves it covered and undrawn, and the screenshots stale)
+    const v = plan.views.ridge, far = 6, diffs = [], info = [], log = [];
+    const note = (m) => { if ((m.type() === 'error' && !/404/.test(m.text())) || (m.type() === 'warning' && !/GL Driver/.test(m.text()))) log.push({ step: info.length, text: m.text().slice(0, 200) }); };
+    p.on('console', note);
+    await p.bringToFront();
+    let prev = null, prevShot = null;
     for (let k = 0; k < STEPS; k++) {
       const left = far * (0.01 / far) ** (k / (STEPS - 1)) - 0.01, pose = { p: v.p.map((x, i) => x - v.f[i] * left + v.u[i] * left * 0.25), f: v.f, u: v.u }; // (6 km back and up, to the view: the way to go shrinking by a share a step)
-      await p.evaluate(placeJs, [plan, pose]); await settle(p);
+      await p.evaluate(placeJs, [plan, pose]); await settle(p); await p.evaluate(twoFrames);
       const shot = (await p.screenshot({ timeout: 240000 })).toString('base64');
-      if (prev) diffs.push(await differ.evaluate(async ([a, b]) => {
+      const at = await p.evaluate(async () => {
+        const G = (await import('/src/flight/gpu-terrain-draw.js')).gpuTerrain(), t = (window.__pilot.renderer.stats || {}).terrain, s = window.__pilot.session;
+        return { frames: G ? G.totals.frames : -1, drawn: !!t, patches: t && t.patches, fresh: t && t.fresh, pending: t && t.pending, layers: t && t.layers, shade: t && t.shade && { idle: t.shade.idle, on: t.shade.on }, flash: s.ship.flash || 0, lost: !!(G && G.dev.lost), error: G && G.error, hidden: document.hidden };
+      });
+      const d = await p.evaluate(async ([a, b]) => {
         const px = async (s) => { const bm = await createImageBitmap(await (await fetch(`data:image/png;base64,${s}`)).blob()), c = new OffscreenCanvas(bm.width, bm.height), g = c.getContext('2d'); g.drawImage(bm, 0, 0); return g.getImageData(0, 0, bm.width, bm.height).data; };
-        const x = await px(a), y = await px(b); let s = 0;
-        for (let i = 0; i < x.length; i += 4) s += Math.abs((x[i] + x[i + 1] + x[i + 2]) - (y[i] + y[i + 1] + y[i + 2])) / 3;
-        return s / (x.length / 4);
-      }, [prev, shot]));
-      prev = shot;
-      if (k % 30 === 0) console.log(`  ${wn} ${way} pops step ${k}`);
+        const y = await px(b), x = a ? await px(a) : null; let s = 0, m = 0, n = 0;
+        for (let i = 0; i < y.length; i += 4) { m += (y[i] + y[i + 1] + y[i + 2]) / 3; if (x) { const e = Math.abs((x[i] + x[i + 1] + x[i + 2]) - (y[i] + y[i + 1] + y[i + 2])) / 3; s += e; if (e > 24) n++; } }
+        return { diff: s / (y.length / 4), mean: m / (y.length / 4), changed: n / (y.length / 4) };
+      }, [prev, shot]);
+      const row = { step: k, leftKm: +left.toFixed(4), mean: +d.mean.toFixed(1), changed: +d.changed.toFixed(3), ...at, stale: !!info.length && at.frames === info[info.length - 1].frames };
+      if (prev) diffs.push(d.diff);
+      // (a step that changes much, or a frame that did not move on: its two pictures are kept, so it can be seen)
+      if (prev && (d.diff > 8 || d.changed > 0.25)) {
+        const dir = path.join(OUT, 'pops'); fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, `${wn}-${way}-${k - 1}.png`), Buffer.from(prevShot, 'base64')); fs.writeFileSync(path.join(dir, `${wn}-${way}-${k}.png`), Buffer.from(shot, 'base64'));
+        console.log(`  ${wn} ${way} step ${k}: diff ${d.diff.toFixed(1)} ${JSON.stringify(info[info.length - 1])} -> ${JSON.stringify(row)}`);
+      }
+      info.push(row);
+      prev = prevShot = shot;
+      if (k % 30 === 0) console.log(`  ${wn} ${way} pops step ${k} ${JSON.stringify(row)}`);
     }
-    const spikes = diffs.map((d, i) => d / Math.max(0.05, median(diffs.slice(Math.max(0, i - 3), i + 4))));
-    const row = { world: wn, way, steps: diffs.length, medianDiff: +median(diffs).toFixed(3), maxDiff: +Math.max(...diffs).toFixed(3), worstSpike: +Math.max(...spikes).toFixed(2), stepsOver1_5: spikes.filter((s) => s > 1.5).length, diffs: diffs.map((d) => +d.toFixed(2)) };
-    result.pops.push(row); console.log(JSON.stringify({ ...row, diffs: undefined })); save();
-    await differ.context().close();
+    p.off('console', note);
+    const spikes = diffs.map((d, i) => d / Math.max(0.05, median(diffs.slice(Math.max(0, i - 3), i + 4)))), worstAt = spikes.indexOf(Math.max(...spikes)) + 1;
+    const row = { world: wn, way, steps: diffs.length, medianDiff: +median(diffs).toFixed(3), maxDiff: +Math.max(...diffs).toFixed(3), maxAt: diffs.indexOf(Math.max(...diffs)) + 1, worstSpike: +Math.max(...spikes).toFixed(2), worstAt, stepsOver1_5: spikes.filter((s) => s > 1.5).length, staleSteps: info.filter((x) => x.stale).map((x) => x.step), undrawnSteps: info.filter((x) => !x.drawn).map((x) => x.step), diffs: diffs.map((d) => +d.toFixed(2)) };
+    result.pops.push({ ...row, info, log }); console.log(JSON.stringify({ ...row, diffs: undefined })); if (log.length) console.log('  console:', JSON.stringify(log.slice(0, 10))); save();
   }
   await ctx.close();
 }

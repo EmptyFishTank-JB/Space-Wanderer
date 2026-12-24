@@ -17,6 +17,8 @@ import { TEX_W, TEX_H, HI_W, HI_H } from '../render/celestial.js';
 import { MATERIAL_SURFACE } from './gpu-terrain-materials.js';
 import { SHADOW_LIB } from './gpu-terrain-shadow.js';
 import { LIGHT3_LIB } from './gpu-terrain-light.js';
+import { DRY_LIB } from './gpu-terrain-dry-glsl.js';
+import { DRY_LOOK_LIB } from './gpu-terrain-dry-look.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 const DEFS = [
@@ -379,6 +381,7 @@ vec2 landforms(vec3 loc, float mount, float rough, float fadeK, float detailK, f
   }
   return vec2(own, par);
 }
+${DRY_LIB}
 float applyFlats3(float h, vec3 n) {
   for (int i = 0; i < 32; i++) {
     if (i >= uFlats) break;
@@ -426,8 +429,11 @@ void terrain3At(vec3 off, out float hOwn, out float hPar, out float wetM) {
   }
   float fadeK = kc * kf * (1.0 - smth(0.02, 0.25, river)), detailK = kc * (0.3 + 0.7 * kf) * (1.0 - 0.6 * smth(0.05, 0.4, river));
   float base = R * u + craterRelief3(n);
-  vec2 L = landforms(loc, mount, rough, fadeK, detailK, 1.0 - 0.55 * smth(0.25, 0.85, u));
-  float a = base + L.x * 0.001, b = base + L.y * 0.001;
+  float kDry = kc * kf, damp = dryDamp(loc) * kDry; // (stage 3: drylands.js, terrain3.js heightSmooth3)
+  vec2 L = landforms(loc, mount, rough, fadeK * (1.0 - damp), detailK * (1.0 - 0.85 * damp), 1.0 - 0.55 * smth(0.25, 0.85, u));
+  vec4 D = dryLand(loc, gS, kDry);
+  float a = base + (L.x + D.x) * 0.001, b = base + (L.y + D.y) * 0.001;
+  a += (D.w * 0.001 - a) * D.z; b += (D.w * 0.001 - b) * D.z;
   if (sea > 0) { a = max(a, 0.004); b = max(b, 0.004); }
   hOwn = applyFlats3(a, n) * 1000.0;
   hPar = applyFlats3(b, n) * 1000.0;
@@ -448,7 +454,7 @@ void main() {
   gCi = uCi; gCf = uCf; gS = uSpacing;
   float hOwn, hPar, wetM;
   terrain3At(texelFetch(uOff, ivec3(t, uLayer), 0).xyz, hOwn, hPar, wetM);
-  oH = vec4(hOwn, wetM, hPar, 1.0);
+  oH = vec4(hOwn, wetM, hPar, dryPack());
   oSlope = vec4(gSlope, 0.0, 1.0);
 }`;
 
@@ -518,6 +524,7 @@ uniform highp sampler2DArray uO;
 uniform bool uV3; // (terrain version 3: the height texture's third value is the parent grid's height, its own band limit; the geomorph goes to it)
 uniform highp sampler2DArray uS; // (version 3: the ridged ranges' slope, m/m east and north: the height pass's second target)
 out vec2 vSlope;
+out vec4 vDry; // (stage 3's marks: sand, playa, strata, arid)
 out vec3 vPW;
 out vec3 vN;
 out vec3 vDir;
@@ -586,6 +593,8 @@ void main() {
   gl_Position = project(rel);
   vPW = rel; vN = nn; vDir = dir; vLoc = t4.xyz + p; vK = t3.xyz;
   vSlope = uV3 ? texelFetch(uS, ivec3(ij + 1, gLayer), 0).xy : vec2(0.0);
+  float dm = uV3 ? texelFetch(uH, ivec3(ij + 1, gLayer), 0).w : 0.0;
+  vDry = vec4(mod(dm, 64.0), mod(floor(dm / 64.0), 64.0), mod(floor(dm / 4096.0), 64.0), floor(dm / 262144.0)) / 63.0;
   vH = h; vWet = texelFetch(uH, ivec3(ij + 1, gLayer), 0).y; vCover = t4.w;
 }`;
 
@@ -638,6 +647,7 @@ in float vH;
 in float vWet;
 flat in float vCover;
 in vec2 vSlope;
+in vec4 vDry;
 uniform bool uS2; // (terrain version 3 with stage 2's scale and light; off, the picture is stage 1's)
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oDepth;
@@ -645,16 +655,19 @@ layout(location = 1) out vec4 oDepth;
 // what a pixel can show of each scale of noise (n16 .. n16k and their fades). Stage 2's Blender-baked material swatches (a texture array blended by slope, altitude and biome, triplanar on cliffs, anti-tiled)
 // and stage 3's crater decals replace the body of this function and nothing else: the normal, the light, the haze and the depth below take the color it returns.
 struct SurfIn { vec3 base; vec3 loc; vec3 K; vec3 nS; vec3 nP; vec3 dd; float slope, hm, foot, live, dk, wm, fa, fb, n16, n64, n256, n1k, n4k, n16k, lat; };
+float gAltK = 0.0;
+vec3 gAltRock = vec3(0.0); // (version 3 high on a living world: the rock is the altitude's color, gpu-terrain-light.js altitudeColor)
 ${MATERIAL_SURFACE}
 ${SHADOW_LIB}
 ${LIGHT3_LIB}
+${DRY_LOOK_LIB}
 vec3 surface(SurfIn s) {
   float dk = s.dk, wm = s.wm, hm = s.hm, fa = s.fa, fb = s.fb, n16 = s.n16, n64 = s.n64, n256 = s.n256, live = s.live, slope = s.slope;
   vec3 base = s.base;
   vec3 c = base * (1.0 + dk) * vec3(1.0 + wm, 1.0, 1.0 - wm);
   // bare rock where the face is steep, tinted by the world's rock, with strata
   float rk = clamp((0.88 - slope) * 4.5, 0.0, 1.0);
-  vec3 rock = uG[SH_ROCK].xyz * (0.8 + 0.4 * n64) * (1.0 + 0.5 * dk);
+  vec3 rock = mix(uG[SH_ROCK].xyz, gAltRock, gAltK) * (0.8 + 0.4 * n64) * (1.0 + 0.5 * dk);
   float rks = clamp((0.975 - slope) * 7.0, 0.0, 1.0) * 0.75;
   rk = max(rk, rks);
   if (rk > 0.0) {
@@ -735,7 +748,7 @@ void main() {
   vec3 baseMap = base;
   // (and from farther still, where a pixel is several kilometers, the new ground's color and shape are only hinted: by the pixel, so the surface and the overlay agree where they are dithered together)
   float farFade = uS2 ? smoothstep(2000.0, 7000.0, foot) : 0.0;
-  if (uS2) base = mix(altitudeColor(base, hm, lat, clamp(dot(normalize(vN), dd), 0.0, 1.0), live, n256, n1k), base, farFade);
+  if (uS2) base = mix(altitudeColor(base, hm, lat, normalize(vN), dd, uAXd, live, n64, n256, n4k), base, farFade);
   SurfIn si;
   si.base = base; si.loc = loc; si.K = K; si.nS = nS; si.nP = nP; si.dd = dd; si.slope = dot(nS, dd); si.hm = hm; si.foot = foot; si.live = live; si.dk = dk; si.wm = wm; si.fa = fa; si.fb = fb;
   si.n16 = n16; si.n64 = n64; si.n256 = n256; si.n1k = n1k; si.n4k = n4k; si.n16k = n16k; si.lat = lat;
@@ -752,6 +765,10 @@ void main() {
   if (uS2 && uFx.z > 0.5) { // (version 3: the gullies of a world with air, the slumping and terraces of one without; card only, no height changes)
     Slopes sg = slopeShade(c, nP, vN, vSlope, dd, loc, K, hm, foot, n64, n256, n1k, uFx.z < 1.5);
     c = sg.c; nP = sg.n; nS = nP;
+  }
+  if (uS2) { // (version 3 stage 3: sand, pavement, playa crust and strata; card only)
+    DryShade ds = dryShade(c, nP, vDry, dd, loc, K, hm, foot, n16, n64, n256, n1k);
+    c = ds.c; nP = ds.n; nS = nP;
   }
   if (farFade > 0.0) nS = normalize(mix(nS, dd, 0.3 * farFade));
   // the light: the star through sunSoft's terminator on the pixel's normal (the ball's own floor and terminator with the aerial look)

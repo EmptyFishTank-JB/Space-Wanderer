@@ -2,11 +2,13 @@
 // settlements' flats. heightSmooth3() is the function; felt3() is what is stood on: THE FINEST DRAWN TRIANGLES (the unified terrain's own lattice and diagonal), so the wheels, the gear and the boots
 // meet the picture even on a cliff. relief() (world3d.js) is felt3() on version 3. Versions 1 and 2 never come here.
 import { fbm3 } from '../render/gfx.js';
-import { terrainBase3 } from './terrain.js';
+import { terrainBase3, broadDry } from './terrain.js';
 import { wetAt, wetShare, terrainOf, tdir, cratersOf, SEA_H } from './world3d.js';
 import { faceDir, dirToFace, maxLevel, edgeM, PATCH_CELLS } from './cubesphere.js';
-import { geologyOf } from './geology.js';
+import { geologyOf, isSol } from './geology.js';
 import { landforms } from './landforms.js';
+import { dryLand, dryDamp, packRegions, MAX_DRY } from './drylands.js';
+import { dryRegions, SOL_DRY } from './dry-regions.js';
 
 /** Whether version 3 has a ground of its own for a body (solid, with a relief, not a water world's sea). */
 export const hasV3 = (body) => !!body && body.relief > 0 && body.type !== 'water_world' && !!body.basis;
@@ -46,7 +48,7 @@ export const roomOf = (u) => 1 - 0.55 * smooth(0.25, 0.85, u);
 export function fades(n, R, flats, kc, river) {
   let kf = 1;
   for (const fl of flats || []) { const d = groundKm(n, fl.n, R); if (d < fl.r * 2.2 + 10) kf = Math.min(kf, smooth(fl.r * 2.2 + 2, fl.r * 2.2 + 10, d)); }
-  return { fadeK: kc * kf * (1 - smooth(0.02, 0.25, river)), detailK: kc * (0.3 + 0.7 * kf) * (1 - 0.6 * smooth(0.05, 0.4, river)) };
+  return { kDry: kc * kf, fadeK: kc * kf * (1 - smooth(0.02, 0.25, river)), detailK: kc * (0.3 + 0.7 * kf) * (1 - 0.6 * smooth(0.05, 0.4, river)) };
 }
 /** The settlements' leveled ground on version 3: flat within its radius, a wide apron out. heights in km. */
 export function applyFlats3(h, n, R, flats) {
@@ -57,7 +59,59 @@ export function applyFlats3(h, n, R, flats) {
   return h;
 }
 
+/**
+ * What sort of dry land a world has (stage 3), or null: 'sol' (the authored places), 'water' (by climate), 'arid' (a dry world with air: everywhere), 'methane'. Airless worlds have no wind; a
+ * crushing air (Venus) and the ice worlds wait for stage 4, unless the world's record asks (body.b.landforms.dry: true).
+ */
+export function drySort(body) {
+  if (typeof location !== 'undefined' && /[?&]drylands=0\b/.test(location.search || '')) return null; // (?drylands=0: stage 2's ground, for comparing)
+  const b = body.b || {}, air = b.atmosphere || body.atmosphere, type = b.type || body.type, G = geologyOf(body);
+  if (G.airless || type === 'water_world' || (b.landforms && b.landforms.dry === false)) return null;
+  if (isSol(body)) return SOL_DRY[b.id] ? 'sol' : null;
+  if (type === 'earth_like') return 'water';
+  if (G.liquid === 'methane') return 'methane';
+  if (b.landforms && b.landforms.dry) return 'arid';
+  if (air === 'crushing' || type === 'icy' || type === 'ammonia') return null;
+  return 'arid';
+}
+
 const LAND = [0, 0];
+/** The broad ground for the placing of regions: { u (units of the relief), land, mount, rough }. */
+function broadAt(body, n) {
+  const P = terrainOf(body), G = geologyOf(body);
+  if (P) {
+    const { h: u, mount } = broadDry(P, tdir(body, n));
+    return { u, land: !body.seas || u > 0.01, mount, rough: 0.5 };
+  }
+  const [u, rough] = dryBase3(G.seed, n[0], n[1], n[2]);
+  return { u, rough, mount: 0, land: !body.seas || wetShare(body, n) < 0.4 };
+}
+/** How high (m) the ranges and scarps stand over the broad ground at n: what a generated world's region is placed clear of (sand lies in basins and plains, and flattens what is under it). */
+function reliefAt(body, n) {
+  const G = geologyOf(body), B = broadAt(body, n), Rm = body.R * 1000;
+  return landforms(G, n[0] * Rm, n[1] * Rm, n[2] * Rm, 500, B.mount, B.rough, 1, 0, roomOf(B.u))[0];
+}
+/** The ground's height (m) at n with no dry land on it and no rivers, on a 200 m grid: what a playa lies flat at. */
+function levelAt(body, n) {
+  const G = geologyOf(body), B = broadAt(body, n), Rm = body.R * 1000;
+  const f = fades(n, body.R, null, 1, 0);
+  const L = landforms(G, n[0] * Rm, n[1] * Rm, n[2] * Rm, 200, 0, B.rough, f.fadeK * 0.3, f.detailK * 0.3, roomOf(B.u));
+  return (body.relief * B.u + craterRelief3(cratersOf(body), n, body.R, body.relief)) * 1000 + L[0];
+}
+/** A world's dry regions, made once (the tables both twins read): { list, count, data (drylands.js packRegions) }. */
+export function dryOf(body) {
+  if (body._dry) return body._dry;
+  const sort = drySort(body);
+  const list = sort ? dryRegions(body, geologyOf(body), sort, (n) => broadAt(body, n), (n) => levelAt(body, n), (n) => reliefAt(body, n), sort === 'sol' ? SOL_DRY[body.b.id] : null) : [];
+  return (body._dry = { sort, list, count: Math.min(MAX_DRY, list.length), data: packRegions(list, body.R * 1000) });
+}
+const DRY = { own: 0, par: 0, pw: 0, pl: 0, flags: [0, 0, 0, 0] };
+/** The dry land's marks at a body-fixed direction, for the tools and for a world's own looks: { sand, playa, strata, arid } (0..1) and the height it adds (m). */
+export function dryFlags(body, n, sM = finestSpacingM(body)) {
+  const regs = dryOf(body), Rm = body.R * 1000;
+  dryLand(regs, geologyOf(body), n[0] * Rm, n[1] * Rm, n[2] * Rm, sM, 1, DRY);
+  return { sand: DRY.flags[0], playa: DRY.flags[1], strata: DRY.flags[2], arid: DRY.flags[3], addM: DRY.own };
+}
 /**
  * Version 3's height (km over the world's radius) at a body-fixed unit direction n, at vertex spacing sM (m): [own, the parent grid's (2 sM)]. flats: the settlements' flats to level (default the
  * body's). Pure in the world's own data.
@@ -76,10 +130,13 @@ export function heightSmooth3(body, n, sM = finestSpacingM(body), flats = body.f
     [u, rough] = dryBase3(G.seed, n[0], n[1], n[2]);
     if (body.seas) kc = smooth(0.02, 0.45, 0.5 - wetShare(body, n));
   }
-  const base = R * u + craterRelief3(cratersOf(body), n, body.R, R), f = fades(n, body.R, body.flats, kc, river), Rm = body.R * 1000;
-  landforms(G, n[0] * Rm, n[1] * Rm, n[2] * Rm, sM, mount, rough, f.fadeK, f.detailK, roomOf(u), LAND);
+  const base = R * u + craterRelief3(cratersOf(body), n, body.R, R), f = fades(n, body.R, body.flats, kc, river), Rm = body.R * 1000, px = n[0] * Rm, py = n[1] * Rm, pz = n[2] * Rm;
+  const regs = dryOf(body), damp = regs.count ? dryDamp(regs, G, px, py, pz) * f.kDry : 0; // (stage 3: sand fills the lows and lies flat; the ranges and the rolling detail give way to it)
+  landforms(G, px, py, pz, sM, mount, rough, f.fadeK * (1 - damp), f.detailK * (1 - 0.85 * damp), roomOf(u), LAND);
+  if (regs.count) dryLand(regs, G, px, py, pz, sM, f.kDry, DRY); else { DRY.own = DRY.par = DRY.pw = 0; }
   for (let k = 0; k < 2; k++) {
-    let h = base + LAND[k] / 1000;
+    let h = base + (LAND[k] + (k ? DRY.par : DRY.own)) / 1000;
+    h += (DRY.pl / 1000 - h) * DRY.pw; // (a playa lies flat)
     if (body.seas) h = Math.max(h, SEA_H + 0.004);
     out[k] = applyFlats3(h, n, body.R, flats);
   }

@@ -320,6 +320,16 @@ export function terrainBase3(P, n) {
   return OPEN;
 }
 
+/** terrainBase3's height with no river carved (stage 3's dry regions are placed by it: the list must not depend on whether a world's drainage is in yet). */
+export function broadDry(P, n) {
+  const riv = P.riv;
+  P.riv = null;
+  sample3(P, n[0], n[1], n[2]);
+  const h = shape(P, n[0], n[1], n[2], false, true);
+  P.riv = riv;
+  return { h, mount: OPEN.mount }; // (shape() left the plates' mountain field in OPEN)
+}
+
 // ---- drainage: rivers and lakes on a coarse map, worked out once per living world (lazily, on the first height asked for) ----
 const HW = 384, HH = 192, RW = 1024, RH = 512, SX = RW / HW, SY = RH / HH;
 const rowOf = (y) => (Math.asin(Math.max(-1, Math.min(1, y))) / Math.PI + 0.5) * RH - 0.5;

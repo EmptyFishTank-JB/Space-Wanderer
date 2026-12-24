@@ -35,6 +35,10 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   radii off washed the whole picture). The orbit lines are not drawn in the jump (they smeared into walls). The processor keeps its old
   tunnel. *Source: the owner; the numbers (`TURB`, `STRETCH`) Claude's, for the owner to judge.*
 
+## 2026-12-23: Version 3's dry land lives in regions; snow follows a climate's snow line (Claude, terrain stage 3)
+
+**Decided:** terrain version 3's deserts are a short list of regions a world (circle, kind, wind, sizes, seed), authored at their true places for Earth, Mars and Titan and picked by climate elsewhere, read by both twins. Sand flattens the ranges under it, so a generated world's regions are placed clear of ranges. Dune slip faces stand at 35.5 degrees, just over the Beetle's 34; talus at 33. Snow lies over a line set by latitude and the world's mean temperature, lower on pole-facing slopes; the map's own white under that line is drawn as bare ground. **Why:** the owner's real-to-true-places answer; a list is exact on both twins and cheap; stage 2's noisy 4.5 km line read as camouflage on the owner's card. **Rejected:** a per-pixel climate field on the card (two copies of the climate rules), and fading ranges inside any region a generated world happened to get (it removed kilometers of mountain). *Source: Claude, `docs/terrain/stage3/README.md`.*
+
 ## 2026-12-22, owner: film grain, color fringes and dark corners are separate settings
 
 **Decided:** FILM LOOK is split into FILM GRAIN, COLOR FRINGES and DARK CORNERS, each off, subtle or strong at the old levels' strengths. A saved FILM LOOK sets all three to it; a new player gets all three subtle. The speeder turns up only the parts that are on; presets leave all three alone; the main menu keeps all three at least subtle, as before. *Source: the owner (the split), Claude (the menu kept as it was).*

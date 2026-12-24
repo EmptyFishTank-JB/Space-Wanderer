@@ -4,6 +4,7 @@
 import { noise3, fbm3 } from '../render/gfx.js';
 import { landforms } from './landforms.js';
 import { dryBase3, roomOf, fades, applyFlats3, craterRelief3 } from './terrain3.js';
+import { dryLand, dryDamp } from './drylands.js';
 
 const PI = Math.PI, M = 72, CH = 4, PAD = 4, SEAM = 0.075;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -140,7 +141,10 @@ export function terrainAtRef3(p, n, sM) {
   if (p.seas === 1) { const w = maskWet(p, td); wetM = w * 1000; wet = w < 0; if (!p.plates) kc = smth(0.02, 0.45, w); }
   if (wet) { const h = applyFlats3(0, n, p.R, p.flats); return { hKm: h, parKm: h, wetM }; }
   const base = R * u + craterRelief3(p.craters, n, p.R, R), f = fades(n, p.R, p.flats, kc, river), Rm = p.R * 1000;
-  const L = landforms(p.geo, n[0] * Rm, n[1] * Rm, n[2] * Rm, sM, mount, rough, f.fadeK, f.detailK, roomOf(u));
-  const at = (l) => { let h = base + l / 1000; if (p.seas) h = Math.max(h, 0.004); return applyFlats3(h, n, p.R, p.flats); };
-  return { hKm: at(L[0]), parKm: at(L[1]), wetM };
+  const px = n[0] * Rm, py = n[1] * Rm, pz = n[2] * Rm, regs = p.dry, D = { own: 0, par: 0, pw: 0, pl: 0, flags: [0, 0, 0, 0] };
+  const damp = regs && regs.count ? dryDamp(regs, p.geo, px, py, pz) * f.kDry : 0;
+  const L = landforms(p.geo, px, py, pz, sM, mount, rough, f.fadeK * (1 - damp), f.detailK * (1 - 0.85 * damp), roomOf(u));
+  if (regs && regs.count) dryLand(regs, p.geo, px, py, pz, sM, f.kDry, D);
+  const at = (l, a) => { let h = base + (l + a) / 1000; h += (D.pl / 1000 - h) * D.pw; if (p.seas) h = Math.max(h, 0.004); return applyFlats3(h, n, p.R, p.flats); };
+  return { hKm: at(L[0], D.own), parKm: at(L[1], D.par), wetM, flags: D.flags };
 }

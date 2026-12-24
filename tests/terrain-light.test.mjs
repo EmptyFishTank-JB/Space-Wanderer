@@ -99,3 +99,13 @@ test('the shaders\' pieces and the page\'s switches', () => {
   assert.equal(lightFlags('?a=1&terrainshadow=0').shadows, false);
   assert.equal(new Set(Object.values(TERRAIN_SAMPLERS)).size, Object.keys(TERRAIN_SAMPLERS).length);
 });
+
+// (added with stage 3: the snow line that replaced stage 2's noisy one, after the owner's card showed snow as camouflage)
+test('the snow line follows the climate: high in the tropics, falling toward the poles, and lower on a colder world', async () => {
+  const { snowLineM } = await import('../src/flight/gpu-terrain-light.js');
+  const d = Math.PI / 180;
+  assert.ok(snowLineM(15, 17 * d) > 4500, 'no snow on a tropical valley floor');
+  assert.ok(snowLineM(15, 45 * d) > 2400 && snowLineM(15, 45 * d) < 3600);
+  assert.ok(snowLineM(15, 17 * d) > snowLineM(15, 45 * d) && snowLineM(15, 45 * d) > snowLineM(15, 70 * d));
+  assert.ok(snowLineM(0, 30 * d) < snowLineM(15, 30 * d));
+});
