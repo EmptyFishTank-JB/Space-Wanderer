@@ -26,6 +26,7 @@ import { satelliteMesh } from './poi.js';
 import { charonMesh } from './charon.js';
 import { bastionMesh } from './bastion.js';
 import { faunaMesh, faunaFade, faunaGlowFade, SPECIES } from './fauna.js';
+import { Herds, herdSpeciesOf, threatsOf } from './herds.js';
 import { boltStart, boltGrow, boltPhase, thunderOf, hiddenThunder } from './lightning.js';
 import { cloudOffOf } from './weather.js';
 import { oceanStationMesh } from './oceanmesh.js';
@@ -1948,6 +1949,7 @@ export class SpaceRenderer {
     const rockC = mix(pal.dark || mul(pal.land || pal.base || [120, 110, 100], 0.75), [62, 56, 50], 0.45), plantC = [[38, 84, 36], [58, 98, 34], [34, 70, 48], [92, 110, 40]];
     const layers = [['boulder', 40, 700, 0.32 * stony], ['stone', 7, 70, 0.45 * stony]];
     if (life) layers.push(['plant', 7, 170, 0.6], ['herd', 110, 520, 0.22]);
+    if (life && herdSpeciesOf(body).length) { const pi = layers.findIndex((l) => l[0] === 'plant'); if (pi >= 0) layers.splice(pi, 1); } // (a world with animals of its own, herds.js, is not a garden: no green trees on Kelvaris's ice)
     const rockGrain = grainRock(type);
     const v2 = versionOf(body) >= TERRAIN_V2;
     const bodyKey = `${(this.o && this.o.scene && this.o.scene.sys.id) || ''}:${body.id}${v2 ? ':v2' : ''}`;
@@ -1957,8 +1959,12 @@ export class SpaceRenderer {
     let drawn = 0;
     const cityFlats = (body.flats || []).filter((fl) => fl.city);
     if (this.herdSink && !this.herdSink.frame) { const o2 = (v) => rotate(v, body.axis, -body.spin), cm = o.cam; this.herdSink.frame = { f: o2(cm.f), r: o2(cm.r), u: o2(cm.u), L: Lb }; this.herdSink.t = t; } // (the camera's axes and the star's direction in the ground's frame, which the herds' places are in)
+    // (the herds by species, herds.js: the card's alone, where it takes the herds; such a world has none of the plain beasts there)
+    const kin = this.herdSink && !sink && herdSpeciesOf(body).length > 0;
+    if (kin) this.herdSink.kin = (this.herds || (this.herds = new Herds())).frame(body, eyeB, t, threatsOf(body, o, eyeB), bodyKey), this.herdSink.eye = eyeB;
     layers.forEach(([kind, cellM, reach, dens], li) => {
       if (mode && ((mode.herds && kind !== 'herd') || (sink && kind === 'herd'))) return;
+      if (kind === 'herd' && kin) return;
       const dth = cellM / 1000 / R0, nCell = Math.ceil(reach / cellM);
       if (alt * 1000 > reach * 1.4) return; // too high up to see these
       // (one thing of the layer, drawn or noted: a rock, a plant, a herd; i, j its cell on version 1's grid)

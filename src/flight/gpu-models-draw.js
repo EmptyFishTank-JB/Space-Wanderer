@@ -13,7 +13,7 @@ import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { diag, diagEvent } from '../render/gpu/diagnostics.js';
 import { MODELS_VS, MODELS_FS } from './gpu-models-glsl.js';
-import { ModelStore, atlasSizeFor, COST, bakeDynamic, ROW, VERT, SKIN_BLOCK, planScene, MODE, packInstance, instAt } from './gpu-models.js';
+import { ModelStore, atlasSizeFor, COST, bakeDynamic, ROW, VERT, SKIN_BLOCK, planScene, MODE, packInstance, instAt, XF_ROWS } from './gpu-models.js';
 import { glError } from '../render/gpu/gl-check.js';
 
 /** The shaders' samplers and the units they're bound to. */
@@ -21,7 +21,6 @@ export const SAMPLERS = { uPoly: 0, uInst: 1, uAtlas: 2, uRects: 3, uBaseZ: 4, u
 /** The air's own tables, read by the fragment shader for a hull's light in a giant's air (GPU stage 5f): the units gpu-air-draw.js keeps them on, bound again here (no table is sent for a model). */
 export const AIR_SAMPLERS = { uNT: 16, uTab: 17, uColD: 18 };
 const RECT_W = 4096; // (two texels an atlas entry)
-const XF_ROWS = 8; // (instances a frame that have the Beetle's parts posed by the card)
 
 function shader(gl, type, src, mode) {
   const s = gl.createShader(type);
@@ -252,9 +251,8 @@ export class GpuModels {
     if (plan.skin) { bind(SAMPLERS.uSkin, this.skinTex); gl.uniform1i(u.uSkin0, plan.skin.first); }
     bind(SAMPLERS.uXf, this.xfTex);
     if (plan.xf) {
-      const rows = plan.xf.slice(0, XF_ROWS), data = rows.length === 1 ? rows[0] : Float32Array.from(rows.flatMap((r) => Array.from(r)));
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ROW, rows.length, gl.RGBA, gl.FLOAT, data);
-      this.last.bytes += data.byteLength;
+      // (a row an instance, each as wide as what it holds: the Beetle's whole row, an animal's few dozen texels)
+      plan.xf.slice(0, XF_ROWS).forEach((r, i) => { gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, i, r.length / 4, 1, gl.RGBA, gl.FLOAT, r); this.last.bytes += r.byteLength; });
     }
     // a giant's air (plan.airLight, render-post.js airLightOf): the frame's block, the eye's place and the bolts as uniforms, the air's tables on their units (bound, not sent)
     const AL = plan.airLight;

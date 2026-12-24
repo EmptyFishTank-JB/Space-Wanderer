@@ -1,0 +1,34 @@
+{
+ "materials": {
+  "fur": {
+   "label": "Shaggy frost fur",
+   "color": "#c9cedd",
+   "texture": "frosthorn.png"
+  },
+  "hide": {
+   "label": "Dark leg hide",
+   "color": "#3b4152",
+   "texture": "frosthorn.png"
+  },
+  "plate": {
+   "label": "Blue face shield",
+   "color": "#2a4f86",
+   "texture": "frosthorn.png"
+  },
+  "horn": {
+   "label": "Ridged horn",
+   "color": "#aeb2bb",
+   "texture": "frosthorn.png"
+  },
+  "hoof": {
+   "label": "Hoof and claw",
+   "color": "#1d212c",
+   "texture": "frosthorn.png"
+  },
+  "eye": {
+   "label": "Glowing eye",
+   "color": "#6fe0ff",
+   "emissive": true
+  }
+ }
+}

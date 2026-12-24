@@ -2,7 +2,7 @@
 
 *Worlds area plan, 2026-12-22, written against `acd0100`. Docs only: no code or data changed. Concepts followed: `assets/concepts/kelvaris/` (README, the three fauna sheets, the aerial sheet) and `assets/concepts/nyxar/` (README, the three sheets). They are adapted, not copied. No new peoples.*
 
-**Status:** W1 (records, `noPorts`, Haldane Station over Kelvaris, save safety; `tests/kelvaris-nyxar.test.mjs`, shots in `docs/worlds/w1/`) is built. W2 onward is not started. Two differences from the text below: the `geology` override is not on the records yet (no code reads it, and its shape is for the terrain work to set), and signal sources and ambient traffic also skip `noPorts` worlds.
+**Status:** W1 (records, `noPorts`, Haldane Station over Kelvaris, save safety; `tests/kelvaris-nyxar.test.mjs`, shots in `docs/worlds/w1/`) is built. W5 (the Frosthorn and herds by species, `src/flight/herds.js`, shots in `docs/worlds/kelvaris-nyxar/fauna/`) is built. Two differences from the text below: the `geology` override is not on the records yet (no code reads it, and its shape is for the terrain work to set), and signal sources and ambient traffic also skip `noPorts` worlds.
 
 **The draw:** one system, Gauss 2724, with four hand-made worlds: **Tamsin** (Earth-like, settled), **Damian 1020** (ocean), **Kelvaris** (ice) and **Nyxar** (methane), under two ringed giants.
 

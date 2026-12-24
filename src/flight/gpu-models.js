@@ -78,6 +78,9 @@ export const GROUPS = 24;
 const KIND_OF = (k) => (k in KIND ? KIND[k] : KIND.other);
 const TAU = Math.PI * 2;
 
+/** The rows of the xf table: instances a picture whose moving parts the card poses (the Beetle's rigs and the herds' animals). */
+export const XF_ROWS = 232;
+
 // ───────── textures: one atlas, nearest ─────────
 /**
  * Every texture the models use (their texels as the processor reads them: Uint32Array of RGBA bytes, wrap or clamp) in one
@@ -674,6 +677,7 @@ export function planScene(store, o, env) {
   }
   // the herds' beasts and a cockpit (GPU stage 5g): instances of meshes made once, handed over by the renderer (env.beasts: gpu-last.js herdBeasts; env.cockpit: [{ id, which, polys, I }])
   for (const b of env.beasts || []) items.push({ I: b.I, entry: store.mesh(`herd:${b.step}`, beastMesh(b.step)) });
+  for (const h of env.herds || []) items.push({ I: h.I, entry: store.mesh(h.label, h.src) }); // (the herds by species, gpu-herds.js: posed by their rows of the xf table)
   for (const c of env.cockpit || []) items.push({ I: c.I, entry: store.mesh(`cockpit:${c.id}:${c.which}`, c.polys) });
   // the creatures that are posed (gpu-skin.js): the nearest tall ones at the full level, the rest the light one; drawn opaque (the haze's fade is for the shapes that are meshes)
   skins.sort((a, b) => a.I.dm - b.I.dm);
@@ -704,6 +708,7 @@ export function planScene(store, o, env) {
         for (const p of P.polys) dyn.push(p.xf ? { xf: p, slot } : { p, slot });
         if (P.xf) { const r = xfRow(P.xf); let at = xfRows.indexOf(r); if (at < 0) at = xfRows.push(r) - 1; I.xf = at + 1; } // (the Beetle's parts posed by the card: its row of the xf table; the same rig's row is shared by its meshes)
       }
+      if (I.row) { let at = xfRows.indexOf(I.row); if (at < 0 && xfRows.length < XF_ROWS) at = xfRows.push(I.row) - 1; I.xf = at + 1; } // (an animal's pose; past the table's rows it stands as modeled)
       packInstance(I, inst, instAt(slot));
       if (it.skin) { I.excl = 0; if (skin0 < 0) skin0 = slot; skinList.push({ entry, state: it.skin.state, slot }); }
       slot++; polys += entry.nPolys; join(b);
@@ -728,7 +733,7 @@ export function planScene(store, o, env) {
     for (const q of skinList) packSkin(q.entry, q.state, data, skinAt(q.slot - skin0));
     skin = { first: skin0, n: skinList.length, data, bytes: data.byteLength };
   }
-  return { view, t: o.t || 0, draws, inst, n: slot, dyn, xf: xfRows.length ? xfRows : null, skin, box, polys, px: (box[2] - box[0] + 1) * (box[3] - box[1] + 1), cpu, cpuStations, on, nRocks, last: (env.beasts && env.beasts.length) || (env.cockpit && env.cockpit.length) ? { beasts: (env.beasts || []).length, cockpit: (env.cockpit || []).length } : null, phases: phasesOf(o.t || 0), track: TS ? { stats: track, parts: TS.parts.size, bytes: TS.bytes, tris: TS.tris, bakes: TS.bakes } : null };
+  return { view, t: o.t || 0, draws, inst, n: slot, dyn, xf: xfRows.length ? xfRows : null, skin, box, polys, px: (box[2] - box[0] + 1) * (box[3] - box[1] + 1), cpu, cpuStations, on, nRocks, last: (env.beasts && env.beasts.length) || (env.herds && env.herds.length) || (env.cockpit && env.cockpit.length) ? { beasts: (env.beasts || []).length, herds: (env.herds || []).length, cockpit: (env.cockpit || []).length } : null, phases: phasesOf(o.t || 0), track: TS ? { stats: track, parts: TS.parts.size, bytes: TS.bytes, tris: TS.tris, bakes: TS.bakes } : null };
 }
 
 /** The clock's phases, worked out in float64 here and handed over small (the card's float32 holds a big t too coarsely for a blink): the sines' angles and the chase lights' moduli. */
