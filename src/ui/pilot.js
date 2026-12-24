@@ -129,7 +129,7 @@ import { newLag, stepLag } from '../flight/camlag.js';
 import { hullOf } from '../ships/index.js';
 import { cabinState, useControl, stepCabin, readyToFly, aboardThroughLock, LIGHT as CABIN_LIGHT } from '../ships/controls.js';
 import { marketAt, economiesOf, tradeSummary, buyOne, sellOne, isCommodity } from '../flight/market.js';
-import { signalOf, honk, chart, chartOf, worldValue, unsold, sellData, WORLD } from '../flight/explore.js';
+import { chart, chartOf, worldValue, unsold, sellData, WORLD } from '../flight/explore.js';
 import { getSystem, sysDir } from '../space/system.js';
 import { settlersOf, settlerAt } from '../flight/settlers.js';
 import { quote, buyOnPlan, payPlan, accrue, planState, reminder, repossess, PLAN, DAY as PLAN_DAY } from '../flight/finance.js';
@@ -173,6 +173,7 @@ import { IDLE, GUN_RANGE, TARGET_KM, RECALL_M, CMDS, CMD_OF, FIXED_KEYS, placeOf
 import { travelOps } from './pilot/travel.js';
 import { freeCamOps } from './pilot/freecam.js';
 import { waypointOps } from './pilot/waypoints.js';
+import { scannerOps } from './pilot/scanner.js';
 
 export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: store = platform.storage, game = false }) {
   // a sandbox flight (not the game) reads your career to start from, and writes none of it: every save path goes here.
@@ -239,6 +240,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     get keys() { return keys; }, get panel() { return panel; }, set panel(v) { panel = v; }, get pauseHere() { return pauseHere; },
     // waypoints.js
     get HOLD_S() { return HOLD_S; }, get TAP_S() { return TAP_S; }, get sound() { return sound; }, get toast() { return toast; }, set toast(v) { toast = v; },
+    // scanner.js
+    get crewFx() { return crewFx; }, get setTarget() { return setTarget; }, get survey() { return survey; },
   };
 
   // ───────── the ship you fly: its type (the survey ship, or one from a shipyard) and what that makes of it ─────────
@@ -1917,87 +1920,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   const touch = flyTouch((cmd) => { if (session && flying && !panel) command(cmd); }).fly;
 
   // ───────── hyperspace ─────────
-  // ───────── exploration: the full-spectrum scanner, close passes that map a world, the data to sell ─────────
-  const bodyType = (() => { const cache = new Map(); return (sys, id) => { if (session && sys === session.systemId && session.scene.byId[id]) return session.scene.byId[id].type; if (!cache.has(sys)) cache.set(sys, Object.fromEntries(getSystem(session.seed, sys, data.space).bodies.map((b) => [b.id, b.type]))); return cache.get(sys)[id] || 'rocky'; }; })();
-  const firstHere = () => !inhabited(session.seed, starById(session.seed, session.systemId, data.space) || { id: session.systemId, pos: session.scene.sys.pos });
-  const scanOpts = () => ({ first: firstHere(), survey: survey() });
-  /** The system's worlds as the scanner's signals. */
-  const signals = () => session.scene.bodies.filter((b) => b.kind !== 'star').map((b) => ({ ...signalOf(b), b }));
-  function fssStep(dt) {
-    const F = panel, sig = signals(), held = (n) => keys.has(n);
-    const tuneIn = (held('d') || held('ArrowRight') ? 1 : 0) - (held('a') || held('ArrowLeft') ? 1 : 0) + caxis('fss.tune');
-    // zoom: Q out, E in (the triggers), the band narrowing round the tuner, and the tuning finer with it
-    const zIn = (held('e') ? 1 : 0) - (held('q') ? 1 : 0) + Math.max(0, caxis('fss.zoomIn')) - Math.max(0, caxis('fss.zoomOut'));
-    F.zoom = Math.max(1, Math.min(8, (F.zoom || 1) * Math.exp(zIn * 1.6 * dt)));
-    const near = sig.find((x) => Math.abs(x.at - F.tune) < 0.05 / F.zoom);
-    F.tune = Math.max(0, Math.min(1, F.tune + (tuneIn * (near ? 0.12 : 0.35) * dt) / F.zoom)); // slower as a signal comes in
-    if (F.res) {
-      const x = sig.find((q) => q.id === F.res.id);
-      if (!x || Math.abs(x.at - F.tune) > 0.04) { F.res = null; return; }
-      F.res.t += dt * crewFx().scan; // (faster with a navigator)
-      if (F.res.t >= 1.2) {
-        F.res = null;
-        if (chart(profile, session.systemId, x.id, 1, scanOpts())) { comm('Scanner', `Resolved: ${x.b.name}, ${x.label.toLowerCase()}. ${worldValue(x.b.type, 1, scanOpts()).toLocaleString('en-US')} cr of data`); sound.play('beep', { k: 0.8 }); save(); }
-      }
-    }
-  }
-  function fssKey(k) {
-    const sys = session.systemId, C = chartOf(profile, sys);
-    if (k === "'" || k === 'Escape' || k === 'Backspace') { if (panel.help && k !== "'") { panel.help = false; return; } panel = null; return; }
-    if (k === 'h' || k === 'help') { panel.help = !panel.help; return; }
-    if (k === 't' || k === 'target') {
-      // the signal tuned, once resolved: targeted, to fly to
-      const x = signals().find((q) => Math.abs(q.at - panel.tune) < 0.03 / (panel.zoom || 1) + 0.01);
-      if (!x) return say('Tune to a signal first', 1.4);
-      if (!((C && C.bodies[x.id]) >= 1)) return say('Resolve it first: then it can be targeted', 1.6);
-      setTarget(x.id); sound.play('beep', { k: 0.6 });
-      return say(`Target: ${x.b.name}`, 1.4);
-    }
-    if (k === ' ' || k === 'Enter') {
-      if (!C || !C.honk) {
-        honk(profile, sys, scanOpts()); sound.play('scIn');
-        const n = signals().length;
-        comm('Scanner', `Discovery scan: ${n} signal${n === 1 ? '' : 's'} besides the star${firstHere() ? '. Nobody has charted this system: first discovery' : ''}`);
-        save(); return;
-      }
-      const x = signals().find((q) => Math.abs(q.at - panel.tune) < 0.03);
-      if (!x) return say('Tune to a signal first (A/D or the left stick)', 1.6);
-      if ((C.bodies[x.id] || 0) >= 1) return say(`${x.b.name}: resolved already`, 1.4);
-      panel.res = { id: x.id, t: 0 };
-    }
-  }
-  /** The scanner's view, for panels.js. */
-  function fssData() {
-    const C = chartOf(profile, session.systemId) || { honk: false, bodies: {} }, sig = signals();
-    const focus = sig.reduce((b, x) => (Math.abs(x.at - panel.tune) < (b ? Math.abs(b.at - panel.tune) : 0.05) ? x : b), null);
-    const L = labelOf;
-    return {
-      sysName: session.scene.sys.name, honked: C.honk, tune: panel.tune, prog: panel.res ? panel.res.t / 1.2 : 0, texSeed: session.scene.texSeed, t: session.t,
-      signals: sig.map((x) => ({ at: x.at, c: x.c, h: Math.max(3, Math.min(14, Math.log10(x.b.R) * 3)), level: C.bodies[x.id] || 0 })),
-      zoom: panel.zoom || 1, help: !!panel.help, keys: pad.connected ? { resolve: L('fss.resolve'), close: L('fss.close'), target: L('fss.target'), help: L('fss.help'), zoom: `${L('fss.zoomOut')}/${L('fss.zoomIn')}`, tune: 'LEFT STICK' } : { resolve: 'SPACE', close: "'", target: 'T', help: 'H', zoom: 'Q/E', tune: 'A/D' },
-      focus: focus ? { b: focus.b.b, name: (C.bodies[focus.id] || 0) >= 1 ? focus.b.name : 'Unresolved signal', label: (C.bodies[focus.id] || 0) >= 1 ? focus.label : '', level: C.bodies[focus.id] || 0 } : null,
-      resolved: sig.filter((x) => (C.bodies[x.id] || 0) >= 1).length, total: sig.length,
-      value: (unsold(profile, bodyType).find((u) => u.sys === session.systemId) || { value: 0 }).value,
-      hint: pad.connected ? `${L('fss.resolve')} ${C.honk ? 'RESOLVE' : 'DISCOVERY SCAN'}  LEFT STICK TUNE  ${L('fss.zoomOut')}/${L('fss.zoomIn')} ZOOM  ${L('fss.target')} TARGET  ${L('fss.help')} HELP  ${L('fss.close')} CLOSE` : `SPACE ${C.honk ? 'RESOLVE' : 'DISCOVERY SCAN'}  A/D TUNE  Q/E ZOOM  T TARGET  H HELP  ' CLOSE`,
-    };
-  }
-  /** A close pass over a world maps it: a few seconds low over it, in normal space or slow gravity drive. */
-  function mapStepClose(dt) {
-    const sh = session.ship, sc = session.scene;
-    if (flying !== 'ship' || (sh.mode !== 'normal' && sh.mode !== 'gravity')) { session.mapping = null; return; }
-    const w = W(sh).p;
-    let best = null;
-    for (const b of sc.bodies) { if (b.kind === 'star') continue; const alt = v3.len(v3.sub(w, b.c)) - b.R; if (alt < b.R * 0.6 && (!best || alt / b.R < best.k)) best = { b, k: alt / b.R }; }
-    const C = chartOf(profile, session.systemId);
-    if (!best || (C && (C.bodies[best.b.id] || 0) >= 2)) { session.mapping = null; return; }
-    if (!session.mapping || session.mapping.id !== best.b.id) session.mapping = { id: best.b.id, name: best.b.name, t: 0 };
-    session.mapping.t += dt * (sh.mode === 'gravity' ? 0.6 : 1);
-    if (session.mapping.t >= 9) {
-      chart(profile, session.systemId, best.b.id, 2, scanOpts());
-      comm('Scanner', `Mapped: ${best.b.name}. ${worldValue(best.b.type, 2, scanOpts()).toLocaleString('en-US')} cr of data, to sell at a station's cartographics`);
-      sound.play('beep', { k: 0.9 }); session.mapping = null; save();
-    }
-  }
+  // exploration: the full-spectrum scanner, close passes that map a world (src/ui/pilot/scanner.js)
+  const { bodyType, scanOpts, fssStep, fssKey, fssData, mapStepClose } = scannerOps(pl);
 
   // ───────── the galaxy map ─────────
   // what the map shows: the filter panel (Tab, RB), kept with the record (see mapfilter.js)
