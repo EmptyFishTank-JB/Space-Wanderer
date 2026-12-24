@@ -65,10 +65,9 @@ import { relicLabel, relicKindLabel, relicKnown, relicStep, pingLevel, pingSprea
 import { FG_KIT, FG_LETTERS, FG_MAX, FG_TRIGGER, normalizeGroups, menuRows, menuKey, slotTrigger, slotsOn, kitOn, describeSlots } from '../flight/firegroups.js';
 import { beltClusters, nearestCluster } from '../flight/belts.js';
 import { hasFauna, faunaNear, faunaMesh, SPECIES, HOOK, gripStep, faunaPop, faunaStep, faunaRng } from '../flight/fauna.js';
-const FAUNA_KM = 3; // (fauna in the nav list and to target: within 3 km, the most the air shows them at)
 import { roverOps } from './pilot-rover.js';
 import { createFeedback } from '../flight/landing-feedback.js'; // (landing and transition feedback: the mode chip, banners, the steer-to-mark cue, the ground check, the idle hint; docs/hud/landing-feedback/README.md)
-import { deployWhy, recallWhy, parkedStep, syncParkedMark, jumpWarning, loseRover, offerWhy, buyBeetle, BEETLE_PRICE, RECALL_RANGE_M } from '../flight/rover-parked.js'; // (the Beetle left parked, lost on a jump, bought again: docs/DECISIONS.md)
+import { deployWhy, recallWhy, parkedStep, syncParkedMark, jumpWarning, loseRover, offerWhy, buyBeetle, BEETLE_PRICE } from '../flight/rover-parked.js'; // (the Beetle left parked, lost on a jump, bought again: docs/DECISIONS.md)
 import { raceOps } from './pilot-race.js';
 import { hubOps } from './pilot-racinghub.js';
 import { racingOffered, PAGES as HUB_PAGES } from '../flight/racinghub.js';
@@ -171,42 +170,7 @@ import { packSession, unpackSession, loadFlight, saveFlight } from '../flight/sa
 import { beginJump, jumpTick, planArrival, commitArrival, abortJump, abortWhy, jumpSave, fuelForSave, jumpView, arrivalTick, stageNow, arrivalPlacement, toGalaxy, KM_PER_LY, CONTINUUM } from '../flight/continuum.js'; // (Continuum's jump: one live system, the destination made ready during the trip, an atomic switch, no saves mid-jump)
 import { jumpFieldJob, emptyField, tintOf } from '../flight/gpu-jump.js';
 import { toggleBookmark, isBookmarked, removeBookmark, bookmarkList, bookmarkedSystems, bookmarksIn } from '../flight/bookmarks.js';
-
-const IDLE = { pitch: 0, yaw: 0, roll: 0, up: 0, side: 0 };
-const GUN_RANGE = 3; // km, as the lasers reach (combat.js LASER.range)
-const TARGET_KM = 8; // how far the sensors lock a ship or a canister (beyond it, gray on the radar)
-const RECALL_M = RECALL_RANGE_M; // from the rover, the ship farther off than this (m) can be called to you; the parked rover is recalled only from within it
-/** Each place's functions (controls.js) and the command each stands for, from a key or a button. */
-const CMDS = {
-  suit: [['suit.aboard', 'aboard'], ['suit.leave', 'aboard'], ['suit.nav', 'nav'], ['suit.sysmap', 'sysmap'], ['suit.help', 'help'], ['suit.nv', 'nv'], ['suit.freecam', 'freecam']],
-  rover: [['rover.brake', 'brake'], ['rover.ahead', 'ahead'], ['rover.next', 'next'], ['rover.stow', 'dock'], ['rover.view', 'view'], ['rover.look', 'look'], ['rover.nav', 'nav'], ['rover.sysmap', 'sysmap'], ['rover.help', 'help'], ['rover.leave', 'leave'], ['rover.lights', 'lights'], ['rover.utility', 'roverUtility'], ['rover.nv', 'nv'],
-    ['rover.galaxy', 'galaxy'], ['rover.comms', 'comms'], ['rover.role', 'role'], ['rover.right', 'right'], ['rover.assist', 'assist'],
-    ['rover.pipSys', 'pipSys'], ['rover.pipEng', 'pipEng'], ['rover.pipWep', 'pipWep'], ['rover.pipReset', 'pipReset'],
-    ['rover.fire', 'notYet'], ['rover.fire2', 'notYet'], ['rover.turret', 'notYet'], ['rover.groupNext', 'notYet'], ['rover.groupPrev', 'notYet'], ['rover.scoop', 'notYet'],
-    ['rover.hudMode', 'notYet'], ['rover.codex', 'notYet'], ['rover.camera', 'notYet'], ['rover.eject', 'notYet'], ['rover.freecam', 'freecam']],
-  ship: [['ship.boost', 'boost'], ['ship.drive', 'sc'], ['ship.gravity', 'sconly'], ['ship.jump', 'jump'], ['ship.stop', 'stop'], ['ship.ahead', 'ahead'], ['ship.next', 'next'], ['ship.prev', 'prev'],
-    ['ship.threat', 'threat'], ['ship.hostile', 'hostile'], ['ship.pipSys', 'pipSys'], ['ship.pipEng', 'pipEng'], ['ship.pipWep', 'pipWep'], ['ship.pipReset', 'pipReset'],
-    ['ship.nav', 'nav'], ['ship.galaxy', 'galaxy'], ['ship.sysmap', 'sysmap'], ['ship.dock', 'dock'], ['ship.dockpc', 'dockpc'], ['ship.gear', 'gear'], ['ship.view', 'view'],
-    ['ship.look', 'look'], ['ship.freecam', 'freecam'], ['ship.alt', 'alt'], ['ship.orbits', 'orbits'], ['ship.help', 'help'], ['ship.leave', 'leave'], ['ship.start', 'start'],
-    ['ship.right', 'right'], ['ship.comms', 'comms'], ['ship.role', 'role'], ['ship.fa', 'fa'], ['ship.hatch', 'hatch'], ['ship.launch', 'launch'], ['ship.rover', 'roverOut'], ['ship.lights', 'lights'], ['ship.nv', 'nv'], ['ship.groupNext', 'groupNext'], ['ship.groupPrev', 'groupPrev'], ['ship.fss', 'fss'], ['ship.probe', 'probe'],
-    ['ship.hudStyle', 'hudStyle'], ['ship.heatsink', 'heatsink'], ['ship.chaff', 'chaff'], ['ship.cell', 'cell'], ['ship.ecm', 'ecm'], ['ship.silent', 'silent'],
-    ['ship.hardpoints', 'hardpoints'], ['ship.hostilePrev', 'hostilePrev'], ['ship.routeNext', 'routeNext'], ['ship.rotcorr', 'rotcorr'], ['ship.radarUp', 'radarUp'], ['ship.radarDown', 'radarDown'], ['ship.quickComms', 'comms'],
-    // not in the game yet: each says so
-    ['ship.subNext', 'subNext'], ['ship.subPrev', 'subPrev'],
-    ...['wing1', 'wing2', 'wing3', 'targetsTarget', 'wingNav', 'hudMode', 'codex', 'mic', 'hmd', 'orderDock', 'orderDefend', 'orderAttack', 'orderFocus', 'orderHoldFire', 'orderHold', 'orderFollow', 'orders', 'crewMode', 'crewFire', 'crewFire2'].map((n) => [`ship.${n}`, `todo:ship.${n}`])],
-};
-const CMD_OF = Object.fromEntries(Object.values(CMDS).flat());
-/** The keys no binding moves: pause, the scanner's range, and F1 for the help. */
-const FIXED_KEYS = { p: 'pause', PageUp: 'radarUp', PageDown: 'radarDown', F1: 'help' };
-/** Which page of the bindings a craft is on. */
-const placeOf = (c) => (c.kind === 'suit' ? 'suit' : c.kind === 'rover' ? 'rover' : 'ship');
-/** A key as the bindings write it: with Shift, `shift+j`, or the key itself where nothing is bound with Shift (`?`). */
-const keyNames = (k, shift) => (shift && k !== 'Shift' ? [`shift+${k}`, k] : [k]);
-const PANEL_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'Delete', 'Backspace'];
-const MAP_KEYS = ['w', 'a', 's', 'd', 'c', ' ', 'q', 'e', 'r', 'f', 't', 'g', 'Tab', 'b']; // the galaxy map's, while it's open
-const FSS_KEYS = ['a', 'd', ' ', 'q', 'e']; // the scanner's, while it's open (tuning, scanning)
-/** The docked menu's keys, while it's up (src/flight/dockmenu.js): the arrows and WASD step through it, Enter, Space or E chooses. */
-const DOCK_KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right', Enter: 'choose', ' ': 'choose', e: 'choose' };
+import { IDLE, GUN_RANGE, TARGET_KM, RECALL_M, CMDS, CMD_OF, FIXED_KEYS, placeOf, keyNames, PANEL_KEYS, MAP_KEYS, FSS_KEYS, DOCK_KEYS, FAUNA_KM } from './pilot/consts.js'; // (the command tables, the screens' own keys, the shared ranges)
 
 export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: store = platform.storage, game = false }) {
   // a sandbox flight (not the game) reads your career to start from, and writes none of it: every save path goes here.
@@ -259,6 +223,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   const comm = (who, text) => { if (session) { session.comms.push({ who, text, t: session.t, mt: session.scene && session.scene.mt }); if (session.comms.length > 80) session.comms.shift(); if (now() - beepAt > 0.6) { beepAt = now(); sound.play('beep'); } } };
   // (the feedback: its log line is the comms log's, without the beep; HINTS is the GAME screen's setting, on unless switched off)
   const feedback = createFeedback({ K: (id, f) => promptOf(id, f), log: (who, text) => { if (session) { session.comms.push({ who, text, t: session.t, mt: session.scene && session.scene.mt }); if (session.comms.length > 80) session.comms.shift(); } }, hints: () => controls.hints !== false });
+  // ───────── pl: the pilot as its split-out subsystems see it (src/ui/pilot/*.js, docs/engine/pilot-split.md) ─────────
+  // Each subsystem module is a factory, xxxOps(pl), called where its code used to be. pl reaches the pilot's live state and functions through getters
+  // (and setters for what a module assigns), so the closure stays the one owner of its variables. A name a module needs gets a getter here.
+  const pl = {
+    // (each module's names, in the order the modules were split out)
+  };
 
   // ───────── the ship you fly: its type (the survey ship, or one from a shipyard) and what that makes of it ─────────
   fleetOf(profile);
