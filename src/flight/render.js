@@ -10,6 +10,7 @@
 // the lit hangar seen through it; the craft. All of it shares one depth
 // buffer in meters, so a moon passes behind its planet and the station
 // behind its host.
+import { isLakeWorld, lakeWet, iceMarginM } from './lakes.js';
 import { W as W0, H as H0, mix, mul, hex, hash, noise3, clamp01, glow, rect, line, strHash } from '../render/gfx.js';
 import { FOCAL as FOCAL0, FOCAL_REF, setLens, bodyTexture, ringGeom, ringletK, ringProfile, ringBandAt, ATMO, typePalette, TEX_W, TEX_H, makeCanvas, rimOf, skyOf, CLOUD_C } from '../render/celestial.js';
 import { ringLight, ringShadeLit, bandDust, dustOfK, fwdBoost, hgRel, G as GSCAT, HAZE, dustOf, aureoleK, airBack, airTint, silverAt, hazeK } from '../render/scatter.js';
@@ -1880,6 +1881,8 @@ export class SpaceRenderer {
     if (uni && overG < 3) this.scatterOnCard({ near, o, air, body, eyeB, nb, fB, rB, uB, Lb, tex, pal, atmo, hazeC, dust, hor, lamps, overG, aer, detail: (mode) => this.detail(body, eyeB, Lb, pal, o, overG, tex, mode) });
     if (overG < 3) this.detail(body, eyeB, Lb, pal, o, overG, tex, gc ? { herds: true } : undefined);
     R.look([0, 0, 0], cam.f, cam.r, cam.u);
+    // Nyxar's lakes and Kelvaris's sea ice and leads: the card's own pass over the ground (gpu-lakes.js), before anything stands on it; here never
+    if (isLakeWorld(body)) this.lakesOnCard(R, { body, eyeB, fB, rB, uB, Lb, mt: this.o.scene.mt ?? o.t ?? 0, sky: atmo ? skyColor(body) : null, hazeC, hor, atmo }, o);
     // the sea, wherever the land's mesh left the water to it (sea-draw.js)
     if (body.seas || this.cloudWorld(body, tex, atmo, o)) {
       const t1 = performance.now(), c = o.craft, L0 = lookOfAny(body.b);
@@ -1912,6 +1915,8 @@ export class SpaceRenderer {
   cloudWorld() { return false; }
   /** The card's cloud volume over a world with no sea: false here; render-post.js's renderer draws it there where it can. */
   cloudsOnCard() { return false; }
+  /** The lakes and leads of the hand-made cold worlds (gpu-lakes.js): the card's alone, nothing here. */
+  lakesOnCard() { return false; }
   /** The near sea on the graphics card: false here (the processor's SeaPass draws it); render-post.js's renderer draws it there where it can. */
   seaOnCard() { return false; }
   /** The underwater view (gpu-under.js): the card's alone, nothing here. */
@@ -1928,6 +1933,7 @@ export class SpaceRenderer {
     // the world's own map, to keep things off its seas
     const [e1, e2, ax] = body.basis;
     const wet = (d) => {
+      if (isLakeWorld(body)) return lakeWet(body, d) || iceMarginM(body, d) < Infinity; // (nothing stands in a lake or a lead, nor grows on the sea ice)
       if (body.b.type === 'water_world') return true; // (one ocean: no rocks, plants or herds on it)
       if (body.b.type !== 'earth_like' || !tex) return false;
       const lat = Math.asin(Math.max(-1, Math.min(1, v3.dot(d, ax)))), lon = Math.atan2(v3.dot(d, e2), v3.dot(d, e1));

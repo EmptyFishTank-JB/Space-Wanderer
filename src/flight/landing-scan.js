@@ -4,6 +4,7 @@
 // the boulders on it, whose heights come from world3d.js rockSurfaceKm), so a slope it calls steep is one the ship will slide off. It is advice, never an
 // all-clear: the best it says is "no hazard seen". Pure: no DOM; hAt and wet can be given, as the tests do.
 import { v3, relief, boulderTop, wetAt, solid } from './world3d.js';
+import { thinIce } from './lakes.js';
 import { settleOn, groundUnderLegs, maxSlopeOf, bellyRoom, altitude } from './craft.js';
 
 /** The check shows in the last this many km over the ground, gear down. */
@@ -37,7 +38,7 @@ function levelAt(body, c, n, h) {
  * opts: { hAt(n) (km over the radius), wet(n) (true in open water), ring (samples round, 8) }.
  */
 export function scanAt(body, c, n, opts = {}) {
-  const hAt = opts.hAt || groundOf(body), wet = opts.wet || ((q) => !!body.seas && wetAt(body, q));
+  const hAt = opts.hAt || groundOf(body), wet = opts.wet || ((q) => wetAt(body, q)); // (false on a world with no liquid)
   const v = levelAt(body, c, n, hAt(n)), g = groundUnderLegs(body, v, hAt), st = settleOn(body, v, hAt);
   const room = bellyRoom(c), max = maxSlopeOf(c), [L, W] = c.spec.box || [10, 5];
   // the ring: sized to the footprint (the feet's own distance from the middle, and a little beyond, where a hull's edge is), the middle with it
@@ -46,9 +47,10 @@ export function scanAt(body, c, n, opts = {}) {
     const a = (k / N) * Math.PI * 2, x = Math.cos(a) * R, y = Math.sin(a) * R;
     pts.push({ q: v3.norm(v3.add(v.p, v3.mul(v3.add(v3.mul(v.f, x), v3.mul(v.r, y)), 0.001))), x, y });
   }
-  let rock = st.rock, wetN = 0;
+  let rock = st.rock, wetN = 0, iceN = 0;
   for (const s of pts) {
     if (wet(s.q)) wetN++;
+    else if (thinIce(body, s.q)) iceN++;
     const top = v3.mul(s.q, body.R + hAt(s.q)), rise = v3.dot(v3.sub(top, g.mid), g.N) * 1000; // (m over the plane of the feet)
     s.rise = rise;
     if (rise > room && rise > rock) rock = rise;
@@ -57,12 +59,13 @@ export function scanAt(body, c, n, opts = {}) {
   const feet = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => ({ x: a * 0.55 * L, y: b * 0.62 * W, ok: st.slope <= max }));
   // the way down the slope, in the craft's frame (x forward, y starboard)
   const dh = st.downhill, dxy = [v3.dot(dh, v.f), v3.dot(dh, v.r)];
-  return { slope: st.slope, max, rock, room, wet: wetN, samples: pts.length, feet, downhill: dxy, ok: st.ok, N: g.N };
+  return { slope: st.slope, max, rock, room, wet: wetN, ice: iceN, samples: pts.length, feet, downhill: dxy, ok: st.ok, N: g.N };
 }
 
 /** Word, class and rank of a scan: the worst thing it found. Rank 0 nothing, 1 a caution, 2 a warning. */
 export function judge(s) {
   const deg = (r) => Math.round(r * DEG), room = s.room;
+  if (s.ice > 0) return { state: 'water', rank: 2, cls: 'alert', word: 'THIN ICE UNDER THE GEAR' };
   if (s.wet > 0) return s.wet >= Math.ceil(s.samples / 2) ? { state: 'water', rank: 2, cls: 'alert', word: 'WATER UNDER THE GEAR' } : { state: 'shore', rank: 2, cls: 'alert', word: 'WATER NEAR THE GEAR' };
   if (s.slope > s.max) return { state: 'steep', rank: 2, cls: 'alert', word: `STEEP ${Math.ceil(s.slope * DEG)}° MAX ${deg(s.max)}°` };
   if (s.rock > room) return { state: 'rock', rank: 2, cls: 'alert', word: `ROCK ${s.rock.toFixed(1)} M UNDER GEAR` };

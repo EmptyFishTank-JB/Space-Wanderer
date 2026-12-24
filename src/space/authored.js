@@ -82,7 +82,7 @@ export const NYXAR_GIANT = {
  */
 export const NYXAR = {
   id: 'nyxar', name: 'Nyxar', mass: 0.037, radiusKm: 2900, orbitKm: 486_000, inclRad: (8 * Math.PI) / 180, tempK: 92, atmosphere: 'thick', look: 'titan',
-  liquid: { kind: 'methane-ethane', density: 550, ior: 1.29 },
+  liquid: { kind: 'methane-ethane' }, // (its density, index and colors: liquid.js's methane record)
   about: 'A methane world: orange haze, dark dunes, cold lakes, a ringed giant overhead. No ports below.',
 };
 /** The one station over Kelvaris, set by hand (after the generated ones, which stay as they were). */

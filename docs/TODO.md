@@ -116,6 +116,8 @@ Next wave:
 
 **Kelvaris and Nyxar** (owner, 2026-12-22; `docs/worlds/kelvaris-nyxar-plan.md`): Kelvaris first, stages W1-W11 and L1-L5 in the plan. Later: **breaking through thin ice** (the Beetle or a landed ship can fall through and be lost), replacing the warn-and-refuse rule.
 
+**Kelvaris and Nyxar's liquids, left after W4** (2026-12-23): frame times on a real card (`node tools/kn-liquids-shots.mjs --times --realgpu`); lakes from above 300 km (the pass runs with the near ground only: orbit faces should paint them); no liquid under `?terrainv=3`; no view from under the liquid; no rivers (terrain stage 5); messages in the flight still say "water" over methane.
+
 **Thermal Falcon** (owner, 2026-12-22): (1) the machine on its sheet (`assets/concepts/kelvaris/kelvaris-aerial-fauna.jpg`) becomes a drone-type utility for the player (design its role first: scouting, scanning or carrying); (2) Gemini renders an actual creature for the Thermal Falcon, then it joins Kelvaris's fauna.
 
 ## Waiting on the owner or the Blender session
@@ -369,7 +371,7 @@ in the whole game, and what each would take (sizes are rough, a *step* being abo
   to the page or, on the Quest, to the XR layer's framebuffer.
 - **The camera feeds** (`src/render/feed.js`, the switcher): a second view of the world drawn to a canvas for a screen in the cockpit. Each is a flight frame at a small size: render it
   with the card into a texture and use the texture on the screen (no canvas at all): this needs the frame to be more than one (below).
-- **Sea, left after oceans pack 1** (2026-12-23): the card's FFT, floating and the drawn-coast shore are done; left: a real card's frame times (`node tools/ocean-pack-shots.mjs times --realgpu`); foam's memory on the card depends on its history (cosmetic); the race water's cost (about 3 to 6 ms a frame of the race sim in Node, from 1); a suit can step off a floating ship; Nyxar's lakes need their world (`liquid: 'methane'`, plan W4); the under-water pass still takes the mean sea as the waterline.
+- **Sea, left after oceans pack 1** (2026-12-23): the card's FFT, floating and the drawn-coast shore are done; left: a real card's frame times (`node tools/ocean-pack-shots.mjs times --realgpu`); foam's memory on the card depends on its history (cosmetic); the race water's cost (about 3 to 6 ms a frame of the race sim in Node, from 1); a suit can step off a floating ship; the under-water pass still takes the mean sea as the waterline.
 - [ ] A test coast: one shoreline field (height, sea level, depth, distance from shore) for the map, the
       landing and the renderer; swell, foam and run-up at rover height.
 - [ ] A habitat and one coastal animal that forages, rests and shies from headlights; a lab objective to find it.

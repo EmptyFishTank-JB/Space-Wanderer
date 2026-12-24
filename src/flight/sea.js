@@ -35,6 +35,7 @@ import { hasCoast, coastFrame, coastBedXY, coastPlateau, damianDepthM, stormWeig
 import { makeOcean, makeOceanGen, sampleWaves, PHYS_K } from './sea-fft.js';
 import { shoreNearM, SHORE } from './shore.js';
 import { liquidOf } from './liquid.js';
+import { isLakeWorld, lakeSample, lakeMaxM, lakeDepthM } from './lakes.js';
 
 /** The wave field's shape, as a number: raised when the sea's waves change, so a tool or a note can tell. */
 export const SEA_REV = 3; // (3: the wind waves' frequencies whole turns of a 1,000 s loop, for the card's transform: sea-fft.js SEA_LOOP)
@@ -512,6 +513,7 @@ export const shoreAtM = (body, nB) => (coastNear(body, nB) ? blendShore(shoreNea
  * out of the water (only the coast's islets: dry land elsewhere is the relief's).
  */
 export function bedAt(body, nB, coarse = false) {
+  if (isLakeWorld(body)) return -lakeDepthM(body, nB);
   if (hasCoast(body)) {
     const F = coastFrame(body), w = nB[0] * F.n0[0] + nB[1] * F.n0[1] + nB[2] * F.n0[2];
     if (w > 0.9999) {
@@ -607,6 +609,7 @@ export function phaseNow(t, mt) {
  * waves have them: this is what the flight stands on and what the eye sees.
  */
 export function seaSample(body, nB, mt, out = {}) {
+  if (isLakeWorld(body)) return lakeSample(body, nB, mt, out); // (Nyxar's lakes and Kelvaris's leads: lakes.js, the same trains the card draws)
   const anchors = anchorsAt(body, nB, AN), bed = bedAt(body, nB), depth = Math.max(0, -bed);
   let h = 0, he = 0, hn = 0, brk = 0, surf = 0, J = 1;
   for (const { A, w } of anchors) {
@@ -675,6 +678,7 @@ const bil8 = bil16;
  * What flies above it need not ask the sea where it is.
  */
 export function seaMaxM(body, nB) {
+  if (isLakeWorld(body)) return lakeMaxM(body, nB);
   let top = 0;
   for (const { A } of anchorsAt(body, nB, MAXA_AT)) {
     let m = A.amax;

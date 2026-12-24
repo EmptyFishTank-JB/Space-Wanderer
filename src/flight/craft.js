@@ -29,6 +29,7 @@ import { airAt, airDrag, overPressure, giantDepth, PA_PER_BAR, DEEP_KM } from '.
 import { aerostatsOf, aerostatNear, kindOf } from './aerostat.js';
 import { deckAt, padRoom, oceanSolidAt, localOf, SOLID_REACH } from './oceanstation.js';
 import { surfaceAt, seaMaxM, bedAt } from './sea.js';
+import { isLakeWorld, iceMarginM, thinIce, lakeWet, FREEBOARD_M } from './lakes.js';
 import { floatStep, newFloat, floats } from './float.js';
 import { liquidOf } from './liquid.js';
 import { emitSplash, stepSplash } from './splash.js';
@@ -1047,7 +1048,8 @@ function groundContact(scene, c, input, dt) {
     return;
   }
   // open water: the moving sea (sea.js, the same surface the picture draws), the one contact decision for it
-  if (body.seas && !deck && wetAt(body, n)) { seaContact(scene, body, c, input, dt, n, r); c.safeP = c.p.slice(); return; }
+  if (isLakeWorld(body) && !deck && thinUnder(body, c, n)) { iceHold(body, c, input, dt, n, r); if (input.up <= 0) c.safeP = c.p.slice(); return; }
+  if ((body.seas || isLakeWorld(body)) && !deck && wetAt(body, n)) { seaContact(scene, body, c, input, dt, n, r); c.safeP = c.p.slice(); return; }
   const hAt = scene.bases && scene.bases.some((b) => b.ocean) ? (m) => { const d = deckAt(scene, body, m); return d ? d.h : relief(body, m) + boulderTop(body, m); } : undefined; // (the deck's height under the feet that stand on it)
   const alt = r - body.R - h - c.spec.clear;
   // landing assist: with the gear down near the ground, the ship levels itself (unless that's switched off: autoLevel)
@@ -1100,6 +1102,26 @@ function groundContact(scene, c, input, dt) {
     c.v = v3.sub(c.v, v3.mul(n, vr * 1.3)); c.shake = 0.4;
     say(c, c.gear ? 'Hard contact: come down slower, level' : 'Ground contact: gear down to land (L)', 1.5);
   }
+}
+
+/**
+ * Whether thin sea ice (or a lead narrower than the hull) lies under a ship's middle or any foot, near the ground (lakes.js: Kelvaris). Open water under every one of them is not: a hull may set
+ * down on it (seaContact).
+ */
+export function thinUnder(body, c, n) {
+  if ((v3.len(c.p) - body.R - c.spec.clear) * 1000 > 12) return false;
+  const at = [n, ...gearLegs(c).map(([x, y]) => v3.norm(v3.add(c.p, v3.mul(v3.add(v3.mul(c.f, x), v3.mul(c.r, y)), 0.001))))];
+  if (at.every((m) => lakeWet(body, m))) return false;
+  return at.some((m) => iceMarginM(body, m) < 0);
+}
+/** The ice will not take a ship: it is held a few meters over it, warned, until it goes elsewhere or climbs (breaking through is not built). */
+export const ICE_HOLD = 0.004;
+function iceHold(body, c, input, dt, n, r) {
+  const above = r - body.R - FREEBOARD_M / 1000 - c.spec.clear, vr = v3.dot(c.v, n);
+  if (above >= ICE_HOLD + 0.002 || input.up > 0) return;
+  if (vr < 0) c.v = v3.sub(c.v, v3.mul(n, vr));
+  if (above < ICE_HOLD) c.p = v3.add(c.p, v3.mul(n, Math.min(ICE_HOLD - above, (above < 0 ? 0.01 : 0.004) * dt)));
+  say(c, 'Thin ice: it will not take the ship. Set down farther from the leads', 2);
 }
 
 /** How far off the water a craft rides over open sea (km): its hull's bottom two meters over the waves under it. */
@@ -1469,6 +1491,13 @@ function drive(scene, c, input, dt) {
     else if (fell > moved * Math.tan(FALL_SLOPE * Math.PI / 180) + 0.02) { c.hop = fell; c.vh = 0; }
   }
   c.v = v3.add(v3.mul(fwd, c.speedRover), v3.mul(n0, (c.vh || 0) / 1000)); // (and up or down, on its thrusters)
+  // Kelvaris's sea ice: thin round the leads, and the Beetle won't go onto it (its nose or tail, whichever leads; backing away is always allowed)
+  if (isLakeWorld(body)) {
+    const lead = 4.5 * Math.sign(c.speedRover || 1), margin = (p) => iceMarginM(body, v3.norm(v3.add(p, v3.mul(fwd, lead * 0.001))));
+    const m1 = margin(c.p);
+    if (m1 < 0 && m1 < margin(was)) { c.p = was; c.v = [0, 0, 0]; c.speedRover = 0; say(c, `Thin ice ahead: the ${BEETLE_SHORT} won't go onto it`, 2); }
+    else if (m1 < 40 && !(c.msgT > 0.2)) say(c, 'Thin ice nearby', 1.2);
+  }
   // the sea: it wades the shallows, splashing, and stops where it gets deeper than it can wade (it can't float, unless a vehicle's own rule says so)
   const deep = waterDepthM(body, v3.norm(c.p));
   if (deep > S.water.wade && !S.water.floats && deep > deep0) { c.p = was; c.v = [0, 0, 0]; c.speedRover = 0; say(c, `Too deep: ${deep.toFixed(1)} m of water. The ${BEETLE_SHORT} can't float: back out`, 2); }
@@ -1512,7 +1541,7 @@ function drive(scene, c, input, dt) {
 const BEETLE_SHORT = 'Beetle';
 /** How deep (m) the water is over the ground a vehicle stands on, 0 on dry land (the drawn and felt coast: the sea's own floor, sea.js bedAt). */
 export function waterDepthM(body, n) {
-  if (!body.seas || !wetAt(body, n)) return 0;
+  if (!(body.seas || isLakeWorld(body)) || !wetAt(body, n)) return 0;
   return Math.max(0, -bedAt(body, n));
 }
 /** Whether a wall stands in the Beetle's way (terrain version 3): the ground at its leading edge (and a step on) higher than its belly clears and steeper than WALL_SLOPE, under either track or the middle. */
@@ -1551,6 +1580,7 @@ function walkStep(scene, c, input, dt) {
   c.p = v3.add(c.p, v3.mul(c.v, dt));
   // no wading out to sea
   if (wetAt(body, v3.norm(c.p)) && !wetAt(body, n0)) { c.p = was; c.v = [0, 0, 0]; say(c, 'The water is too deep to wade into', 2); }
+  if (thinIce(body, v3.norm(c.p)) && !thinIce(body, n0)) { c.p = was; c.v = [0, 0, 0]; say(c, 'Thin ice: it will not hold you', 2); }
   if (input.jump && !air) c.vz = 2.6;
   c.vz = (c.vz || 0) - g * dt;
   c.hz = Math.max(0, (c.hz || 0) + c.vz * dt);

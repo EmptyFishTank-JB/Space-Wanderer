@@ -7,7 +7,8 @@
 // WATER OVER THE DECK floods it (in `flood` seconds past its reserve), as does a sea rougher than its rating; calm water drains it. Sinking past its pressure rating wears the hull.
 import { v3, rotate } from './world3d.js';
 import { seaSample, anchorFor } from './sea.js';
-import { liquidOf } from './liquid.js';
+import { liquidOf, floatRho } from './liquid.js';
+import { isLakeWorld, lakeHs, lakeDrift } from './lakes.js';
 import { overPressure } from './atmosphere.js';
 
 /** Columns along and across the hull. */
@@ -24,7 +25,7 @@ export const DEFAULT_WATER = { reserve: -0.5, seaCode: 0, flood: 30 };
 const SEA_CODE_TOPS = [0.001, 0.1, 0.5, 1.25, 2.5, 4, 6, 9, 14];
 export const seaCodeOf = (hs) => { const i = SEA_CODE_TOPS.findIndex((top) => hs < top); return i < 0 ? 9 : i; };
 export const waterRating = (c) => (c.spec && c.spec.water) || DEFAULT_WATER;
-export const floats = (c, body) => liquidOf(body).rho * (1 + waterRating(c).reserve) > 1025;
+export const floats = (c, body) => floatRho(liquidOf(body)) * (1 + waterRating(c).reserve) > 1025;
 
 /** The hull's shape for a craft: { L, W, H (m: half length and width, depth), cx, cy, bottom (m from the origin: aft/starboard/up), volume (m3, buoyant), mass (kg), cols: [{ x, y }] } */
 export function hullOf(c) {
@@ -54,7 +55,7 @@ export function floatStep(body, c, dt, mt, o = {}) {
   return out;
 }
 function substep(body, c, F, h, liq, rating, g, dt, mt, o) {
-  const up = v3.norm(c.p), zO = (v3.len(c.p) - body.R) * 1000, N = h.cols.length, rho = liq.rho;
+  const up = v3.norm(c.p), zO = (v3.len(c.p) - body.R) * 1000, N = h.cols.length, rho = floatRho(liq);
   const zg = h.bottom + COM * h.H, G = v3.add(v3.add(v3.mul(c.f, h.cx), v3.mul(c.r, h.cy)), v3.mul(c.u, zg)); // (the center of mass: over the box's middle, low)
   const at = (x, y, z) => v3.add(v3.add(v3.mul(c.f, x), v3.mul(c.r, y)), v3.mul(c.u, z));
   const k = rho * g * h.area, cDamp = 2 * DAMP * Math.sqrt(k * (h.mass / N));
@@ -128,11 +129,13 @@ function square(c) {
 }
 /** The sea's significant height (m) at a direction (its swell's and its wind sea's together). */
 export function seaHs(body, n) {
+  if (isLakeWorld(body)) return lakeHs(body, n);
   const A = anchorFor(body, n), st = A.st;
   return Math.hypot(st.swell ? st.swell.Hs : 0, st.wind.Hs);
 }
 /** The current (m/s, body-fixed: the wind's surface drift) and the wind (m/s) at a direction, from the patch's sea state. */
 export function driftOf(body, n) {
+  if (isLakeWorld(body)) return lakeDrift(body, n);
   const A = anchorFor(body, n), { U, dir } = A.st, e = Math.cos(dir), nn = Math.sin(dir);
   const w = v3.add(v3.mul(A.e, e * U), v3.mul(A.n, nn * U));
   return { wind: w, current: v3.mul(w, 0.03) };
