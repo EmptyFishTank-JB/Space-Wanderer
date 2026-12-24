@@ -2,11 +2,11 @@
 
 `src/ui/pilot.js` was one 7,107-line closure (`mountPilot`, about 450 nested functions sharing `session`, `flying`, `panel` and the rest). TODO "Now" item 8 asks for it to be taken apart one subsystem at a time, with no change in behavior; the reviews that set the plan are `claude_review/Space-Wanderer_Codex_Pilot-Split-Plan_2026-12-21.md`, Grok Bot's P1-6 in `claude_review/Space-Wanderer_Grok_Bot_Design_and_Architecture_2026-12-21.md`, and Claude's answers in `claude_review/Space-Wanderer_Claude_Answers_to_Codex_Specs_2026-12-22.md`.
 
-This first pass moved thirteen subsystems into `src/ui/pilot/`, one commit each. `pilot.js` stays the coordinator: it owns the state, builds the `pl` object, calls each module's factory where that code used to be, and runs the frame, the input and the API. It went from 7,107 lines to 2,515.
+This first pass moved thirteen subsystems into `src/ui/pilot/`, one commit each. `pilot.js` stays the coordinator: it owns the state, builds the `pl` object, calls each module's factory where that code used to be, and runs the frame, the input and the API. It went from 7,107 lines to 2,514.
 
 | File | Lines before | Lines after |
 |---|---:|---:|
-| `src/ui/pilot.js` | 7,107 | 2,515 |
+| `src/ui/pilot.js` | 7,107 | 2,514 |
 | `src/ui/pilot/consts.js` | (new) | 40 |
 | `src/ui/pilot/travel.js` | (new) | 113 |
 | `src/ui/pilot/freecam.js` | (new) | 137 |
@@ -21,7 +21,7 @@ This first pass moved thirteen subsystems into `src/ui/pilot/`, one commit each.
 | `src/ui/pilot/system-map.js` | (new) | 259 |
 | `src/ui/pilot/panels.js` | (new) | 466 |
 | `src/ui/pilot/panel-keys.js` | (new) | 516 |
-| total | 7,107 | 7,614 |
+| total | 7,107 | 7,613 |
 
 The total grows by about 500 lines: each module's header, its imports, its prologue and return, and the `pl` object's getters in `pilot.js`.
 
@@ -39,8 +39,9 @@ The moves were made with an extraction script built on acorn and eslint-scope (f
 
 - a statement straddled the range;
 - a moved `let` was needed outside it;
-- the code declared its own `pl`;
-- a name would be read before it exists.
+- the code declared its own `pl`.
+
+It warned when a name would be read before it exists (none was, in these moves).
 
 The script is not in the repository. It lived in the session's scratchpad, and this doc describes what it did.
 
@@ -290,15 +291,33 @@ Those come next, module by module, each with its own focused tests. Shrinking a 
 - **The new test:** `tests/pilot-split.test.mjs` pins the layout, the `pl` wiring and the `window.__pilot` keys.
 - **Source tests repointed:** several existing tests read `pilot.js`'s text. When the code they look for moved, a commented one-line edit points them at the new file too (`['pilot.js', 'pilot/<module>.js'].map(...).join('\n')`).
 - **Patterns updated:** where a test's pattern contained a closure name that is now read through `pl` (`session.beams`, `flying === 'bench'`, `panel.rs`), the pattern was changed to the new text.
-- **Browser smoke run:** about 110 steps through keys and the developer hooks, on SwiftShader with the processor renderer:
-  - the nav list, the system map, the galaxy map with its keys, the right, comms and role panels, the scanner;
-  - help, the views, orbits, the HUD styles, targeting, throttle and boost, the free camera;
+- **Browser smoke run:** 122 steps through keys and the developer hooks, on SwiftShader with the processor renderer, from the career's start (docked at its station, the helm taken):
+  - the nav list, the system map, the galaxy map with its keys, the right, comms and role panels, the services;
+  - help, the views (the free camera among them), orbits, the HUD styles, targeting, throttle and boost, the free camera's keys;
   - pirates, firing, the hardpoints, an interdiction;
   - the pause screen and its options screens;
   - a Continuum jump to Alpha Centauri and the system map there;
   - a save;
-  - the docked menu and services, a developer race.
+  - an ocean station's pad in Sol, the docked menu and services, a developer race.
 
-  Its state trace (what is flown, the panel, the system, the ship's mode) and its page errors matched the merge `701206f` step for step.
-- **Save round trip:** the two flight fixtures in `tests/fixtures/` were loaded by the real game and saved again, with the same result as on `701206f`.
-- **Golden run:** `node tools/golden-run.mjs --renderer gpu` on SwiftShader, compared with `701206f` (see the report for the numbers).
+  Its state trace (what is flown, the panel, the system, the ship's mode, the free camera, the menu) and its page errors matched the merge `701206f` step for step. Runs that started in Sol near Earth were killed for memory (the container's memory limit, shared with the other agents' runs) on both versions alike.
+- **Save round trip:** the two flight fixtures in `tests/fixtures/` (`pre-rename-flight.json`, `gauss-pre-kelvaris-flight.json`) were loaded by the real game and saved again. The restored state and the saved file had the same fields as on `701206f`. The only differences were in values that run on with the clock (fuel, position, supercruise speed, the weather lead), from a few frames' difference in timing.
+- **Golden run:** `node tools/golden-run.mjs --renderer gpu --keep-going` on SwiftShader, on a machine shared with the other agents' test runs (load average 12 to 16 on 4 cores, so the timing is noise). The split was run once, `701206f` twice.
+
+  | Step | Split | 701206f, run 1 | 701206f, run 2 |
+  |---|---|---|---|
+  | gravity-cruise | PASS | PASS | PASS |
+  | drop | FAIL (the glide had not ended) | FAIL (the glide never began) | FAIL (the glide never began) |
+  | descend | PASS | FAIL | PASS |
+  | land | PASS | FAIL | PASS |
+  | module | PASS | PASS | PASS |
+  | deploy | PASS | FAIL | PASS |
+  | mark | PASS | FAIL | FAIL (the waypoint entry did not open) |
+  | drive-out | FAIL (17.5 m from the mark, under 12 wanted) | FAIL | FAIL (no mark) |
+  | drive-back | FAIL (19.5 m, under 14 wanted) | FAIL | PASS |
+  | stow | PASS | FAIL | PASS |
+  | liftoff | PASS | FAIL | PASS |
+  | card only (no readbacks) | PASS | PASS | PASS |
+
+  Every run hit a single frame of 40 to 50 s during the drop, so the drop failed each time. The mark and drive steps are the known waypoint failure under SwiftShader. Every step the split failed also failed on a `701206f` run. None of the three runs had page errors.
+- **The full suite:** `node --test --test-concurrency=2 tests/*.test.mjs` ran 3,088 tests: 3,079 passed, 7 were skipped, and 2 failed, both on load. `world-prep` (a plain world built in slices) and `galmacro` (fast enough) each passed when rerun alone. `galmap-stem-radius` also passed alone. On `701206f` the suite ran 3,084 tests, with 5 load failures.
