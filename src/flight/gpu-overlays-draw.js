@@ -7,6 +7,7 @@ import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../r
 import { frameOf } from '../render/gpu/frame.js';
 import { build } from '../render/gpu/compose-gl.js';
 import { STREAK_VS, STREAK_FS, STREAK_BENT_VS, STREAK_BENT_FS, GLOW_VS, GLOW_FS, SPARK_VS, SPARK_FS, TINT_VS, TINT_FS } from './gpu-overlays-glsl.js';
+import { emissiveFor } from '../render/emissive.js';
 import { OV, tintLayers } from './gpu-overlays.js';
 import { glError } from '../render/gpu/gl-check.js';
 
@@ -21,7 +22,7 @@ export class GpuOverlays {
       const p = build(gl, vs, fs, dev.zMode, `overlay ${n}`), loc = (u) => gl.getUniformLocation(p, u);
       gl.useProgram(p);
       if (loc('uBaseZ')) gl.uniform1i(loc('uBaseZ'), 0);
-      this.prog[n] = { p, u: { view: loc('uView'), f: loc('uF'), r: loc('uR'), u: loc('uU'), time: loc('uTime'), skim: loc('uSkim'), sup: loc('uSup'), flash: loc('uFlash'), lens: loc('uLens'), lens2: loc('uLens2'), seg: loc('uSeg') } };
+      this.prog[n] = { p, u: { view: loc('uView'), f: loc('uF'), r: loc('uR'), u: loc('uU'), time: loc('uTime'), skim: loc('uSkim'), sup: loc('uSup'), flash: loc('uFlash'), lens: loc('uLens'), lens2: loc('uLens2'), seg: loc('uSeg'), glare: loc('uGlare') } };
     }
     this.buf = gl.createBuffer(); this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
@@ -78,7 +79,7 @@ export class GpuOverlays {
     }
     if (list.ng) {
       const data = new Float32Array(list.G.subarray(0, list.ng * OV.floats));
-      set(this.prog.glow); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW); bytes += data.byteLength;
+      set(this.prog.glow); gl.uniform1f(this.prog.glow.u.glare, emissiveFor('glare', Fr.colorMode === 'hdr')); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW); bytes += data.byteLength;
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, list.ng); draws++;
     }
     if (list.nsp) {

@@ -301,6 +301,8 @@ void main() {
   vTex = vec4(tex, shade, lvl, mipN);
   vSm = smoothF && has(fl, F_EXTTEX) ? vec2(smK, 1.0) : vec2(0.0);
   vDith = i9.w;
+  // (what kind of light source, for the float frame: the fragment shader's uEm. A hall's own lamp strips keep their paint: whole arrays of them, brightened, veiled the hall in their bloom)
+  vCol.w = kind == KIND_LAMP ? (tag == TAG_BEACON || tag == TAG_NAV ? 2.0 : mode == MODE_STATION ? 0.0 : 1.0) : tag == TAG_SCREEN ? 3.0 : 0.0;
   vAir = airLit && airB != 0 ? vec4(float(airB + (airTwo ? 4 : 0)), airK, amb0, sun0) : vec4(0.0);
   vAirN = vec3(dot(rowR, airNrm), dot(rowU, airNrm), dot(rowF, airNrm));
   vAirL = vec3(dot(rowR, L), dot(rowU, L), dot(rowF, L));
@@ -338,6 +340,7 @@ uniform sampler2D uBaseZ;   // the picture's depth as it is before this pass (th
 uniform sampler2D uAtlas;   // every texture's texels, side by side
 uniform sampler2D uRects;   // each texture's rectangle in it: x, y, w, h; then wrap
 uniform float uFilter;      // 0: nearest (the look); 1: bilinear
+uniform vec4 uEm;           // the float frame's light sources as factors on the gamma value: a lit lamp, a beacon, a screen (emissive.js; all 1 on a byte frame)
 // the air's light on a hull, per pixel (GPU stage 5f: the same point of the air as the march takes, gpu-air-glsl.js)
 ${AIR_DEFS}
 ${AIR_SAMPLE}
@@ -404,6 +407,10 @@ void main() {
     }
     c = min(vec3(255.0), floor(floor(tx.rgb * 255.0 + 0.5) * (sh * grain) / 256.0));
   } else c = floor(clamp((airA ? vCol.rgb * lamA : vSm.y > 0.5 ? vCol.rgb * vSm.x : vCol.rgb) * vBk.a + vBk.rgb, 0.0, 255.0));
+  if (vCol.w > 0.5) { // (a light source on the float frame: brighter than paint where it is lit; a lamp switched off or dim stays as it was)
+    float k = vCol.w < 1.5 ? uEm.x : vCol.w < 2.5 ? uEm.y : uEm.z;
+    c *= mix(1.0, k, vCol.w > 2.5 ? 1.0 : smoothstep(215.0, 250.0, max(c.r, max(c.g, c.b))));
+  }
   oC = vec4(c / 255.0, vFade > 0.0 ? vFade : 1.0); // (a faded creature is blended by the share in the alpha, with the depth left alone: its own draw)
   oZ = encode(vNear > 0.5 ? iz + 1000.0 : iz); // (the cockpit's depth is nearer than anything: the haze, the air and the depth of field leave it alone)
   gl_FragDepth = iz / (1.0 + iz);

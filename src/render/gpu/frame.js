@@ -1,7 +1,14 @@
 // The GPU frame: the picture's color and depth as the graphics card holds them, one object every card pass draws into
 // instead of each reading its own box back. It is made for a picture's size (taken from the raster, never 320 x 180: the
-// game will offer more) and keeps two slots, each a color texture (RGBA8) and a depth texture, and one hardware depth buffer
+// game will offer more) and keeps two slots, each a color texture and a depth texture, and one hardware depth buffer
 // for passes that sort their own triangles (the models').
+//
+// THE COLOR (two modes, colorModeFor). 'ldr' is an RGBA8 slot: the frame as it has always been. 'hdr' is an RGBA16F slot
+// (docs/float-frame/README.md): the same gamma 2.2 encoding, but values above 1 stay (light brighter than white: a lamp, a
+// glare's core, glows laid on glows) until the end, where the tone pass (post-gl.js boundary) takes the picture down to an
+// RGBA8 frame, so only one rounding to 8 bits happens. The processor's picture still goes up and comes back as bytes: up
+// through a staging RGBA8 texture and one copy (WebGL2 cannot upload bytes into a float texture), down by a float read
+// rounded here (anything above white is clipped there, as a byte frame would have clipped it).
 //
 // THE DEPTH ENCODING (one, for every pass). The raster's depth is 1/z in meters as a float32, 0 meaning infinitely far.
 // The frame holds it as
@@ -28,11 +35,13 @@
 
 import { stripGlsl } from './glsl-strip.js';
 import { glError } from './gl-check.js';
+import { copierOf, bytesFromFloat } from './frame-hdr.js';
 
 /** The texture units a pass can leave to the frame's own binding (the models' pass uses them as its base). */
 export const FRAME_UNITS = { z: 4 };
 /** The texture unit the raster's upload goes through (a high one: no pass keeps a table there). */
 export const UPLOAD_UNIT = 31;
+export { colorModeFor, probeHdr, bytesFromFloat } from './frame-hdr.js';
 /** What a shader holds a place for the depth snippet with. */
 export const Z_PLACEHOLDER = '/*Z_GLSL*/';
 
@@ -95,10 +104,12 @@ export function zModeFor(gl, search = '') {
 }
 
 export class GpuFrame {
-  /** gl: the WebGL2 context (context.js gpuDevice's); mode: 'float' or 'bytes' (zModeFor's). */
-  constructor(gl, mode = 'bytes') {
+  /** gl: the WebGL2 context (context.js gpuDevice's); mode: 'float' or 'bytes' (zModeFor's); colorMode: 'hdr' (RGBA16F slots) or 'ldr' (RGBA8). */
+  constructor(gl, mode = 'bytes', colorMode = 'ldr') {
     this.gl = gl;
     this.mode = mode;
+    this.colorMode = mode === 'float' ? colorMode : 'ldr';
+    this.stage = null; // (hdr: the RGBA8 texture the processor's bytes go up into)
     this.w = 0; this.h = 0;
     this.slots = null; this.depth = null;
     this.cur = 0; // the slot with the newest pixels
@@ -110,7 +121,7 @@ export class GpuFrame {
     this.buf = null; this.bound = null;
   }
   /** The slot's textures and framebuffer: color, depth (in the mode's format), the hardware depth bits. */
-  static slot(gl, w, h, depthRb, mode) {
+  static slot(gl, w, h, depthRb, mode, colorMode = 'ldr') {
     // (made on a unit of its own, and let go of there: a texture left bound where a pass keeps its tables would be both read and drawn into)
     gl.activeTexture(gl.TEXTURE0 + UPLOAD_UNIT);
     const tex = (fmt) => {
@@ -120,7 +131,7 @@ export class GpuFrame {
       for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
       return t;
     };
-    const s = { color: tex(gl.RGBA8), z: tex(mode === 'float' ? gl.R32F : gl.RGBA8), fb: gl.createFramebuffer() };
+    const s = { color: tex(colorMode === 'hdr' ? gl.RGBA16F : gl.RGBA8), z: tex(mode === 'float' ? gl.R32F : gl.RGBA8), fb: gl.createFramebuffer() };
     gl.bindFramebuffer(gl.FRAMEBUFFER, s.fb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, s.color, 0);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, s.z, 0);
@@ -138,16 +149,25 @@ export class GpuFrame {
     this.depth = gl.createRenderbuffer();
     gl.bindRenderbuffer(gl.RENDERBUFFER, this.depth);
     gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT32F, w, h);
-    this.slots = [GpuFrame.slot(gl, w, h, this.depth, this.mode), GpuFrame.slot(gl, w, h, this.depth, this.mode)];
+    this.slots = [GpuFrame.slot(gl, w, h, this.depth, this.mode, this.colorMode), GpuFrame.slot(gl, w, h, this.depth, this.mode, this.colorMode)];
+    if (this.colorMode === 'hdr') {
+      gl.activeTexture(gl.TEXTURE0 + UPLOAD_UNIT);
+      this.stage = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.stage);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     this.w = w; this.h = h; this.cur = 0; this.where = 'cpu'; this.hwValid = false;
-    this.buf = { c: new Uint8Array(w * h * 4), z: this.mode === 'float' ? new Float32Array(w * h * 4) : new Uint8Array(w * h * 4) };
+    this.buf = { c: new Uint8Array(w * h * 4), f: this.colorMode === 'hdr' ? new Float32Array(w * h * 4) : null, z: this.mode === 'float' ? new Float32Array(w * h * 4) : new Uint8Array(w * h * 4) };
   }
   release() {
     const gl = this.gl;
     if (this.slots) for (const s of this.slots) { gl.deleteTexture(s.color); gl.deleteTexture(s.z); gl.deleteFramebuffer(s.fb); }
     if (this.depth) gl.deleteRenderbuffer(this.depth);
-    this.slots = null; this.depth = null; this.w = 0; this.h = 0;
+    if (this.stage) gl.deleteTexture(this.stage);
+    this.stage = null; this.slots = null; this.depth = null; this.w = 0; this.h = 0;
   }
   /**
    * A picture the processor drew is being sent to the card (the raster, a layer of it, a canvas of the picture's size): counted apart from the records that go up with `uploads`
@@ -169,16 +189,47 @@ export class GpuFrame {
     const gl = this.gl, [x0, y0, x1, y1] = box || [0, 0, this.w - 1, this.h - 1], w = x1 - x0 + 1, h = y1 - y0 + 1, W = this.w, at = y0 * W + x0, s = this.read();
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, W);
     gl.activeTexture(gl.TEXTURE0 + UPLOAD_UNIT);
-    gl.bindTexture(gl.TEXTURE_2D, s.color);
+    gl.bindTexture(gl.TEXTURE_2D, this.stage || s.color);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(R.buf), at * 4);
     gl.bindTexture(gl.TEXTURE_2D, s.z);
     if (this.mode === 'float') gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, w, h, gl.RED, gl.FLOAT, R.depth, at);
     else gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(R.depth.buffer, R.depth.byteOffset, R.depth.byteLength), at * 4);
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+    if (this.stage) this.stageInto(s, [x0, y0, w, h]);
     this.counts.uploads++; this.counts.px += w * h; this.picture('raster');
     this.where = 'gpu'; this.hwValid = false;
     return true;
+  }
+  /**
+   * The staged bytes copied into a float slot's color, over a box. A pass may call upload (through begin) with its own state already set (program, vertex array,
+   * blending): all that this touches is kept and put back.
+   */
+  stageInto(s, [x, y, w, h]) {
+    const gl = this.gl, k = copierOf(gl, this.gen || 0);
+    if (!k) throw new Error('the frame\'s upload shader would not build');
+    const was = {
+      program: gl.getParameter(gl.CURRENT_PROGRAM), vao: gl.getParameter(gl.VERTEX_ARRAY_BINDING), unit: gl.getParameter(gl.ACTIVE_TEXTURE),
+      draw: gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), read: gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), view: gl.getParameter(gl.VIEWPORT), box: gl.getParameter(gl.SCISSOR_BOX),
+      mask: gl.getParameter(gl.COLOR_WRITEMASK), on: [gl.SCISSOR_TEST, gl.DEPTH_TEST, gl.BLEND, gl.CULL_FACE].map((c) => [c, gl.isEnabled(c)]),
+    };
+    gl.bindFramebuffer(gl.FRAMEBUFFER, s.fb);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
+    for (const [c] of was.on) gl.disable(c);
+    gl.enable(gl.SCISSOR_TEST); gl.scissor(x, y, w, h);
+    gl.viewport(0, 0, this.w, this.h);
+    gl.colorMask(true, true, true, true);
+    gl.useProgram(k.p); gl.uniform1i(k.loc, UPLOAD_UNIT); gl.bindVertexArray(k.vao);
+    gl.activeTexture(gl.TEXTURE0 + UPLOAD_UNIT); gl.bindTexture(gl.TEXTURE_2D, this.stage);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, was.draw || null); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, was.read || null);
+    gl.useProgram(was.program || null); gl.bindVertexArray(was.vao || null); gl.activeTexture(was.unit || gl.TEXTURE0);
+    if (was.view) gl.viewport(was.view[0], was.view[1], was.view[2], was.view[3]);
+    if (was.box) gl.scissor(was.box[0], was.box[1], was.box[2], was.box[3]);
+    if (was.mask) gl.colorMask(was.mask[0], was.mask[1], was.mask[2], was.mask[3]);
+    for (const [c, on] of was.on) if (on) gl.enable(c); else gl.disable(c);
   }
   /**
    * A pass begins on a box: the raster up first if the processor drew since, the newest slot's pixels (all of them: a chain of
@@ -249,7 +300,8 @@ export class GpuFrame {
     gl.pixelStorei(gl.PACK_ROW_LENGTH, W);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, s.fb);
     gl.readBuffer(gl.COLOR_ATTACHMENT0);
-    gl.readPixels(x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, T.c, at * 4);
+    if (T.f) gl.readPixels(x0, y0, w, h, gl.RGBA, gl.FLOAT, T.f, at * 4); // (a float slot: read as floats, rounded below)
+    else gl.readPixels(x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, T.c, at * 4);
     gl.readBuffer(gl.COLOR_ATTACHMENT1);
     if (this.mode === 'float') gl.readPixels(x0, y0, w, h, gl.RGBA, gl.FLOAT, T.z, at * 4);
     else gl.readPixels(x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, T.z, at * 4);
@@ -262,6 +314,7 @@ export class GpuFrame {
     const C = new Uint8Array(R.buf);
     for (let y = y0; y <= y1; y++) {
       const a = (y * W + x0) * 4, b = a + w * 4;
+      if (T.f) bytesFromFloat(T.f, T.c, a, b);
       C.set(T.c.subarray(a, b), a);
       if (this.mode === 'float') for (let k = y * W + x0, e = k + w; k < e; k++) R.depth[k] = T.z[k * 4];
       else new Uint8Array(R.depth.buffer, R.depth.byteOffset, R.depth.byteLength).set(T.z.subarray(a, b), a);
@@ -301,7 +354,8 @@ export class GpuFrame {
     const gl = this.gl, s = this.read(), W = this.w, H = this.h, out = new Uint8Array(W * H * 4); // (framebuffer row j is the raster's row j: nothing to flip)
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, s.fb);
     gl.readBuffer(gl.COLOR_ATTACHMENT0);
-    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    if (this.colorMode === 'hdr') { const f = new Float32Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.FLOAT, f); bytesFromFloat(f, out, 0, out.length); }
+    else gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, out);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     this.counts.captures++; this.counts.readPixels++;
     return out;
@@ -309,6 +363,12 @@ export class GpuFrame {
 }
 
 const frames = new WeakMap();
+/** The shared frame's color mode changed (the comparison tool's own use: tools/float-frame-shots.mjs): made again in the new mode at its next asking. */
+export function setColorMode(dev, mode) {
+  dev.colorMode = mode;
+  const f = frames.get(dev);
+  if (f) { f.release(); frames.delete(dev); }
+}
 /**
  * The device's one shared frame (every pass draws into it): made the first time it's asked for, with the device's depth mode,
  * and made again once the card comes back after a loss.
@@ -316,7 +376,7 @@ const frames = new WeakMap();
 export function frameOf(dev) {
   let f = frames.get(dev);
   if (!f || f.gen !== dev.generation) {
-    f = new GpuFrame(dev.gl, dev.zMode || 'bytes');
+    f = new GpuFrame(dev.gl, dev.zMode || 'bytes', dev.colorMode || 'ldr');
     f.gen = dev.generation;
     frames.set(dev, f);
   }

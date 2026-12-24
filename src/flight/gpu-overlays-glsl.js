@@ -158,6 +158,7 @@ export const GLOW_FS = `${OV_HEAD}
 flat in vec4 vA;
 flat in vec4 vB;
 flat in float vO;
+uniform float uGlare; // (the glare's core on a float frame: emissive.js glare, as a factor on the gamma value; 1 on a byte frame)
 layout(location = 0) out vec4 oColor;
 void main() {
   ivec2 P = ivec2(gl_FragCoord.xy), N = textureSize(uBaseZ, 0);
@@ -167,7 +168,8 @@ void main() {
   }
   float g = 1.0 - length(vec2(float(P.x) + 0.5, float(P.y) + 0.5) - vA.xy) / vA.z;
   if (g <= 0.0) discard;
-  oColor = vO > 0.5 ? vec4(vB.rgb * vA.w * g / 255.0, vA.w * g) : vec4(vB.rgb * vA.w * g / 255.0, 0.0);
+  float core = vB.w >= 0.0 ? mix(1.0, uGlare, smoothstep(0.55, 1.0, g)) : 1.0; // (only the star's glare has a depth to test)
+  oColor = vO > 0.5 ? vec4(vB.rgb * vA.w * g / 255.0, vA.w * g) : vec4(vB.rgb * vA.w * g * core / 255.0, 0.0);
 }`;
 
 /**

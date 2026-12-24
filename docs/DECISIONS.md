@@ -425,3 +425,8 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **Methane floats by its real density, 450 kg/m3, so every ship sinks** with today's float ratings. The owner has been asked whether to keep that; `LIQUIDS.methane.floatRho` (null) set to 1025 makes ships float as on water.
 - **Ground near a lake or an ice field is eased to the liquid's level** (lakes: within 60 km, flat liquid and a low shore; fields: within 35 km). Farther off it is unchanged. Not behind a terrain version: both worlds are days old and no save is expected to have a craft there.
 - **Thin ice is 25 m either side of every crack**, open or frozen over. A ship may set down on open water only where its middle and all four feet are over water.
+
+## 2026-12-23: the float frame
+
+- The card's shared frame is RGBA16F where a probe passes (else RGBA8, unchanged), in the same gamma 2.2 encoding, ending in one tone pass into bytes; FXAA, sharpening, motion blur and the palette follow it. The curve is still the knee and shoulder, with a short tail above white: the frame now holds more than white, but the picture under the knee must stay as tuned, so still not ACES.
+- Bloom keeps the byte threshold (passed as linear light) and luma, and the glow is added to the encoded values, capped at white: the spec's higher knee lost today's glow, its luminance weights made cyan panels glow, and linear adding veiled every star. Light source factors are lower than the spec's table (`src/render/emissive.js`). *Defaults chosen by Claude from the shots, for the owner to judge.* Details: `docs/float-frame/README.md`.

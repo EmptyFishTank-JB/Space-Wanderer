@@ -61,7 +61,7 @@ void main() {${PRELUDE}
   vec4 col = base; float z = bz;
   if (lc.a > 0.5) {
     if (lz > bz) { col = lc; z = lz; }
-    else if (lz == 0.0) { col = vec4(min(vec3(1.0), base.rgb + lc.rgb), base.a); }
+    else if (lz == 0.0) { col = vec4(base.rgb + lc.rgb, base.a); } // (a byte frame clamps the sum by itself; a float one keeps it)
   }
   oColor = col;
   oDepth = zEncode(z);
@@ -96,7 +96,7 @@ void main() {${PRELUDE}
   }
   vec3 d = floor(base.rgb * 255.0 + 0.5), c = floor(ov.rgb * 255.0 + 0.5);
   vec3 r = uMode == 0 ? d + c * k : d * (1.0 - ov.a) + c;
-  oColor = vec4(clamp(floor(r + 0.5), 0.0, 255.0) / 255.0, base.a);
+  oColor = vec4(max(floor(r + 0.5), 0.0) / 255.0, base.a); // (no upper clamp: a byte frame clamps by itself, a float one keeps a glare past white)
   oDepth = zEncode(bz);
 }`,
   // the picture moved (the camera's shake): what's uncovered is black, nothing's depth
@@ -116,7 +116,7 @@ uniform sampler2D uTC;   // ramp, set: the colors
 uniform ivec4 uQ;        // kind (0 cube, 1 ramp, 2 set), mask, shift, 0
 int tab(int v, int q, int ch) { vec4 t = texelFetch(uTA, ivec2(v, q), 0); return int(floor((ch == 0 ? t.r : ch == 1 ? t.g : t.b) * 255.0 + 0.5)); }
 void main() {${PRELUDE}
-  ivec3 v = ivec3(floor(base.rgb * 255.0 + 0.5));
+  ivec3 v = ivec3(clamp(floor(base.rgb * 255.0 + 0.5), 0.0, 255.0)); // (the tables are of bytes: a float frame's brighter values hold at white)
   int q = ((P.y & uQ.y) << uQ.z) + (P.x & uQ.y);
   vec3 c;
   if (uQ.x == 0) c = vec3(float(tab(v.r, q, 0)), float(tab(v.g, q, 1)), float(tab(v.b, q, 2)));
@@ -144,7 +144,7 @@ vec3 shoulder(vec3 x) {
   return mix(x, KNEE + (WHITE - KNEE) * ((1.0 + SH) * t) / (1.0 + SH * t), step(KNEE, x));
 }
 void main() {${PRELUDE}
-  vec3 y = shoulder(pow(base.rgb, vec3(${TONE.gamma.toFixed(2)})) * uT.x);
+  vec3 y = shoulder(pow(clamp(base.rgb, 0.0, 1.0), vec3(${TONE.gamma.toFixed(2)})) * uT.x);
   float h = smoothstep(${TONE.shoulder.map((v) => v.toFixed(2)).join(', ')}, max(max(y.r, y.g), y.b)) * uT.y;
   y = mix(y, vec3(dot(y, LW)), h);
   oColor = vec4(pow(clamp(y, 0.0, 1.0), vec3(${(1 / TONE.gamma).toFixed(6)})), base.a);
