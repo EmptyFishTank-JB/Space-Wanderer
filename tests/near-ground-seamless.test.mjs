@@ -162,7 +162,7 @@ test('the shaders: the morph, the no-repeat grain, the map\'s shift, the bump an
 });
 
 test('everything a frame reads is wired: the flag, the plan, the render pass', () => {
-  const pilot = fs.readFileSync(new URL('../src/ui/pilot.js', import.meta.url), 'utf8'), post = fs.readFileSync(new URL('../src/flight/render-post.js', import.meta.url), 'utf8'), draw = fs.readFileSync(new URL('../src/flight/gpu-ground-draw.js', import.meta.url), 'utf8'), rend = fs.readFileSync(new URL('../src/flight/render.js', import.meta.url), 'utf8');
+  const pilot = ['pilot.js', 'pilot/view.js'].map((f) => fs.readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8')).join('\n'), post = fs.readFileSync(new URL('../src/flight/render-post.js', import.meta.url), 'utf8'), draw = fs.readFileSync(new URL('../src/flight/gpu-ground-draw.js', import.meta.url), 'utf8'), rend = fs.readFileSync(new URL('../src/flight/render.js', import.meta.url), 'utf8'); // (the pilot.js split: the code this reads is in src/ui/pilot/view.js too)
   assert.ok(pilot.includes('seamless: gpuSeamlessWanted(gfxLive.renderer)'));
   assert.ok(post.includes('seamless: !!(o.post.crisp && o.post.seamless)'));
   assert.ok(draw.includes('if (run.seamless) flags |= 16'));
