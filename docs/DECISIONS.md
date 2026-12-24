@@ -392,3 +392,8 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - Near the eye a cloud is as thick as a real one (130 m visibility, cumulonimbus 80 m); far looks and shadows are unchanged. What is drawn after the clouds fades into them; your own craft keeps 30%.
 - Per-world fog knob: `body.weather.fogPool` (the W3 plan's). *Source: the weather review and research (Claude agents); defaults chosen by Claude, for the owner to judge.* Details: `docs/clouds/fullness/README.md`.
 
+
+## 2026-12-23: the float frame
+
+- The card's shared frame is RGBA16F where a probe passes (else RGBA8, unchanged), in the same gamma 2.2 encoding, ending in one tone pass into bytes; FXAA, sharpening, motion blur and the palette follow it. The curve is still the knee and shoulder, with a short tail above white: the frame now holds more than white, but the picture under the knee must stay as tuned, so still not ACES.
+- Bloom keeps the byte threshold (passed as linear light) and luma, and the glow is added to the encoded values, capped at white: the spec's higher knee lost today's glow, its luminance weights made cyan panels glow, and linear adding veiled every star. Light source factors are lower than the spec's table (`src/render/emissive.js`). *Defaults chosen by Claude from the shots, for the owner to judge.* Details: `docs/float-frame/README.md`.

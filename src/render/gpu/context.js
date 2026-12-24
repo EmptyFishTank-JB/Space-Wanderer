@@ -4,7 +4,7 @@
 // choice itself choose.js's). The worlds layer draws on it, and warms its shader through onWarm. Importable in Node:
 // nothing runs as it loads, and with no WebGL2 there the GPU is never chosen.
 import { chooseRenderer, urlRenderer, SOFTWARE_GPU } from './choose.js';
-import { zModeFor } from './frame.js';
+import { zModeFor, colorModeFor } from './frame.js';
 import { drainGl } from './gl-check.js';
 import { report as reportBackend } from './backend-ui.js';
 import { instrumentGl, setBuildLabel, diagEvent, diagSlice, diag, diagSkips } from './diagnostics.js';
@@ -99,6 +99,7 @@ export function gpuDevice() {
     // (zMode: how the shared frame holds depth, 'float' where the card renders to float textures, else 'bytes': frame.js)
     try { instrumentGl(gl); } catch { /* (the builds timed: diagnostics.js; not worth a card) */ }
     const d = { gl, canvas, probe: probeOf(gl), rendererTrue: rawRendererName(gl), lost: false, generation, zMode: zModeFor(gl, typeof location !== 'undefined' ? location.search : '') };
+    d.colorMode = colorModeFor(gl, d.zMode, typeof location !== 'undefined' ? location.search : ''); // ('hdr': the shared frame's color is RGBA16F; else 'ldr', RGBA8: frame.js)
     // Lost (the driver reset it: on Windows a TDR after a shader ran too long, or the card was unplugged): marked so and the generation moves on, so whatever was built on it is built again by its owner
     // once it is back, through the same step-by-step warm-up (never all at once in one frame). A card lost three times in five minutes is not trusted again until a reload: a driver that resets on every
     // build would otherwise be asked to build everything again forever.
@@ -109,7 +110,7 @@ export function gpuDevice() {
       if (loses.length >= 3 && !broken) { broken = true; say('THE GRAPHICS CARD WAS LOST THREE TIMES: BACK ON THE PROCESSOR UNTIL A RELOAD'); }
     });
     // (a restored context has none of its extensions on: the float targets are asked for again, and the depth mode settled afresh)
-    canvas.addEventListener('webglcontextrestored', () => { d.lost = false; d.zMode = zModeFor(gl, typeof location !== 'undefined' ? location.search : ''); d.generation = ++generation; diagEvent('the graphics context was restored'); });
+    canvas.addEventListener('webglcontextrestored', () => { d.lost = false; d.zMode = zModeFor(gl, typeof location !== 'undefined' ? location.search : ''); d.colorMode = colorModeFor(gl, d.zMode, typeof location !== 'undefined' ? location.search : ''); d.generation = ++generation; diagEvent('the graphics context was restored'); });
     dev = d;
     fetchBuildId();
     try { globalThis.__swGpuContext = { gl, rendererTrue: rawRendererName(gl), warm: () => ({ ...warm, it: undefined }), choice: () => decided }; } catch { /* no global */ }

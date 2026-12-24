@@ -24,6 +24,8 @@ The pictures are 320x180 frames at 3x (960x540), taken by `node tools/lighting-t
 
 **Why not ACES or AgX.** The frame the game draws is RGBA8: nothing in it is brighter than white. An S-curve (ACES fitted, AgX) on that only brightens the middle and crushes the darks of a picture the game has already tuned: the first try did, and the Mars surface came out darker and more contrasty. So the curve is the part of a filmic curve that matters for clipped input (a knee and a shoulder), and it will take real over-bright light unchanged once there is some: step 3's clustered lights want a float frame (RGBA16F), which is the open item of this step.
 
+**Since 2026-12-23** the card's frame is a float one where the card can (`docs/float-frame/README.md`): light above white reaches the curve, which keeps this knee and shoulder and adds a short tail above 1.
+
 **The pictures** (`docs/lighting/tone/`, `*-compare.png` is before left, after right; the single frames are `*-before.png` and `*-after.png`):
 
 | scene | |

@@ -19,6 +19,8 @@ import { build, VS } from './compose-gl.js';
 import { SEA_SHARE, SHADOW_K } from '../../flight/gpu-fx.js';
 import { leftoverShaders } from './leftovers-glsl.js';
 import { cardPictureOf } from './card-picture.js';
+import { TONE, shoulderS, shoulderSlope1 } from '../tone.js';
+import { bloomHdrOptions } from '../picture-fx.js';
 
 /** The texture units a post pass reads from: the frame's color and depth, the depth snapshot, a small copy, another small copy. */
 export const PU = { c: 0, z: 1, s: 7, a: 8, b: 9 };
@@ -51,8 +53,8 @@ const PRE = `
   vec4 base = texelFetch(uBase, P, 0);
   float bz = zDecode(texelFetch(uBaseZ, P, 0));
 `;
-/** The frame pass's last lines: the color in 0..255 (clamped, stored by the card's own rounding), alpha and depth as they were. */
-const OUT = (c) => `oColor = vec4(clamp(${c}, 0.0, 255.0) / 255.0, base.a);
+/** The frame pass's last lines: the color in 0..255 (stored by the card's own rounding; no upper clamp: a byte frame clamps at 255 by itself, a float one keeps what is brighter), alpha and depth as they were. */
+const OUT = (c) => `oColor = vec4(max(${c}, 0.0) / 255.0, base.a);
   oDepth = zEncode(bz);`;
 /** A small pass writes one float texel a cell. */
 const SHEAD = `#version 300 es
@@ -233,6 +235,69 @@ void main() {${PRE}
 }`,
 };
 
+// ───────── the float frame (frame.js colorMode 'hdr'): bloom over half floats, and the tone pass that ends the float frame ─────────
+/** A frame's stored value made safe: nothing negative, no NaN (a byte frame stored neither). */
+const CLEAN = `vec3 clean(vec3 s) { return mix(max(s, vec3(0.0)), vec3(0.0), isnan(s)); }`;
+FRAME_FS.bloomUpHdr = `${HEAD}
+uniform ivec3 uG; // b, lw, lh
+uniform float uK;
+${CLEAN}
+float E(ivec2 q) { vec3 v = texelFetch(uA, q, 0).rgb; return v.r + v.g + v.b; }
+void main() {${PRE}
+  int x0, x1, y0, y1; float ax, ay;
+  upAxis(P.x, uG.x, uG.y, x0, x1, ax); upAxis(P.y, uG.x, uG.z, y0, y1, ay);
+  vec3 c = base.rgb * 255.0;
+  if (E(ivec2(x0, y0)) + E(ivec2(x1, y0)) + E(ivec2(x0, y1)) + E(ivec2(x1, y1)) >= 1e-4) {
+    vec3 L = texelFetch(uA, ivec2(x0, y0), 0).rgb * ((1.0 - ax) * (1.0 - ay)) + texelFetch(uA, ivec2(x1, y0), 0).rgb * (ax * (1.0 - ay))
+           + texelFetch(uA, ivec2(x0, y1), 0).rgb * ((1.0 - ax) * ay) + texelFetch(uA, ivec2(x1, y1), 0).rgb * (ax * ay);
+    // (added to the encoded values as the byte bloom adds (added as linear light, 1% of white lifts black by 31 levels and every star sat in a gray veil), and as there never past white:
+    // only a source's own light, not the glow round it, reaches the tone curve's tail)
+    c = min(c + L * (255.0 * uK), max(c, vec3(255.0)));
+  }
+  ${OUT('c')}
+}`;
+/** The boundary: the float frame's picture through exposure and the tone curve (tone.js toneLinear) into a byte one, with a fixed half-level ordered dither where no palette follows. */
+const BOUNDARY_FS = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+/*Z_GLSL*/
+uniform sampler2D uBase;
+uniform sampler2D uBaseZ;
+uniform vec4 uT; // exposure, highlight desaturation, 1: the curve (0: a plain clamp), 1: dither
+layout(location = 0) out vec4 oColor;
+layout(location = 1) out vec4 oDepth;
+const float KNEE = ${TONE.knee.toFixed(4)};
+const float WHITE = ${TONE.white.toFixed(4)};
+const float SH = ${shoulderS().toFixed(6)};
+const float SLOPE1 = ${shoulderSlope1().toFixed(6)};
+const vec3 LW = vec3(${TONE.luma.join(', ')});
+${CLEAN}
+float shoulder(float x) {
+  if (x <= KNEE) return x;
+  if (x <= 1.0) { float t = (x - KNEE) / (1.0 - KNEE); return KNEE + (WHITE - KNEE) * ((1.0 + SH) * t) / (1.0 + SH * t); }
+  return 1.0 - (1.0 - WHITE) * exp(-SLOPE1 * (x - 1.0) / (1.0 - WHITE));
+}
+void main() {
+  ivec2 P = ivec2(gl_FragCoord.xy);
+  vec4 base = texelFetch(uBase, P, 0);
+  vec3 s = clean(base.rgb), v;
+  if (uT.z > 0.5) {
+    vec3 l = min(pow(s, vec3(2.2)), vec3(64.0)) * uT.x;
+    vec3 y = vec3(shoulder(l.r), shoulder(l.g), shoulder(l.b));
+    float h = smoothstep(${TONE.shoulder.map((x) => x.toFixed(2)).join(', ')}, max(max(y.r, y.g), y.b)) * uT.y;
+    y = mix(y, vec3(dot(y, LW)), h);
+    v = pow(clamp(y, 0.0, 1.0), vec3(1.0 / 2.2)) * 255.0;
+  } else v = min(s, vec3(1.0)) * 255.0;
+  float d = 0.5;
+  if (uT.w > 0.5) {
+    int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5); // (the 4 x 4 order the palette's dither uses: fixed to the screen, never moving)
+    d = (float(m[(P.x & 3) + (P.y & 3) * 4]) + 0.5) / 16.0;
+  }
+  oColor = vec4(min(floor(v + d), 255.0) / 255.0, clamp(base.a, 0.0, 1.0));
+  oDepth = zEncode(zDecode(texelFetch(uBaseZ, P, 0)));
+}`;
+
 /** The small passes (one float texel a cell of a copy b times smaller than the picture). */
 export const SMALL_FS = {
   // shaftsPass, first step: the sky's brightness (and the star's: nothing nearer than it in front) in each block, weighted by its falloff from the star
@@ -272,6 +337,29 @@ void main() {
     wgt *= 0.94; p += st;
   }
   o = vec4(acc / 20.0, 0.0, 0.0, 1.0);
+}`,
+  // the float frame's bloom, first step: the threshold is given as LINEAR light (picture-fx.js: the byte threshold's own, (threshold / 255) ^ 2.2) and each pixel's clipped color is
+  // measured as the byte bloom measures it (its integer luma, the same square curve above the threshold), so a picture with nothing over white glows exactly as it did; what is
+  // brighter than white adds a share of its excess
+  bloomGatherHdr: `${SHEAD}
+uniform ivec2 uB; // b, 0
+uniform vec2 uT; // the threshold (linear light), the share of the light over white
+void main() {
+  ivec2 g = ivec2(gl_FragCoord.xy), N = textureSize(uBase, 0);
+  float thr = floor(pow(uT.x, 1.0 / 2.2) * 255.0 + 0.5), span = 1.0 / (255.0 - thr);
+  vec3 L = vec3(0.0);
+  ivec2 lo = g * uB.x, hi = min(lo + uB.x, N);
+  for (int y = lo.y; y < hi.y; y++) for (int x = lo.x; x < hi.x; x++) {
+    vec3 s = texelFetch(uBase, ivec2(x, y), 0).rgb;
+    if (any(isnan(s))) continue;
+    s = clamp(s, vec3(0.0), vec3(6.6));
+    vec3 w = min(s, vec3(1.0));
+    float l = float(lumaOf(ivec3(floor(w * 255.0 + 0.5))));
+    if (l <= thr) continue;
+    float u = (l - thr) * span;
+    L = max(L, w * (u * u) + (s - w) * uT.y);
+  }
+  o = vec4(L, 1.0);
 }`,
   // bloomPass, first step: each block keeps its brightest bright part, squared
   bloomGather: `${SHEAD}
@@ -564,6 +652,12 @@ export class GpuPost {
       for (const [n, u] of units) gl.uniform1i(gl.getUniformLocation(p, n), u);
       this.prog[name] = { p, loc: {}, group: name };
     }
+    {
+      const p = build(gl, VS, BOUNDARY_FS, this.mode, 'post boundary');
+      gl.useProgram(p);
+      gl.uniform1i(gl.getUniformLocation(p, 'uBase'), PU.c); gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), PU.z);
+      this.prog.boundary = { p, loc: {}, group: 'boundary' };
+    }
     this.shadowProg = build(gl, SHADOW_VS, SHADOW_FS, this.mode, 'post shadow');
     gl.useProgram(this.shadowProg);
     gl.uniform1i(gl.getUniformLocation(this.shadowProg, 'uBaseZ'), PU.z);
@@ -599,7 +693,7 @@ export class GpuPost {
   /** A float texture and its framebuffer, w x h, kept by name (made again when its size changes). */
   small(key, w, h, fmt = this.gl.RGBA32F) {
     let s = this.pool.get(key);
-    if (s && s.w === w && s.h === h) return s;
+    if (s && s.w === w && s.h === h && s.fmt === fmt) return s;
     const gl = this.gl;
     if (s) { gl.deleteTexture(s.tex); gl.deleteFramebuffer(s.fb); }
     const tex = this.tex(fmt, w, h), fb = gl.createFramebuffer();
@@ -608,7 +702,7 @@ export class GpuPost {
     gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('a post copy\'s framebuffer is incomplete');
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    s = { w, h, tex, fb };
+    s = { w, h, tex, fb, fmt };
     this.pool.set(key, s);
     return s;
   }
@@ -648,7 +742,7 @@ export class GpuPost {
   }
   /** A small copy blurred (radius r, `times` over: along x then along y each), in place by ping-pong between the copy and a twin. Returns the one holding the result. */
   blurred(F, a, key, r, times) {
-    const twin = this.small(`${key}:twin`, a.w, a.h);
+    const twin = this.small(`${key}:twin`, a.w, a.h, a.fmt);
     let src = a, dst = twin;
     for (let t = 0; t < times; t++) {
       for (const [dx, dy] of [[1, 0], [0, 1]]) {
@@ -697,10 +791,39 @@ export class GpuPost {
   }
   /** The second frame (the render scale's, where SSAA has the first at twice as fine): made for w x h, kept. */
   frame2(w, h) {
-    const F = this.F2 || (this.F2 = new GpuFrame(this.gl, this.mode));
+    const color = this.dev.colorMode || 'ldr';
+    if (this.F2 && this.F2.colorMode !== color) { this.F2.release(); this.F2 = null; }
+    const F = this.F2 || (this.F2 = new GpuFrame(this.gl, this.mode, color));
     F.size(w, h);
     F.deferred = true;
     return F;
+  }
+  /** The byte frame the float one ends into (boundary): made for w x h, kept. FXAA, sharpening, the motion blur and the palette run on it. */
+  ldrFrame(w, h) {
+    const F = this.L || (this.L = new GpuFrame(this.gl, this.mode, 'ldr'));
+    F.size(w, h);
+    F.deferred = true;
+    return F;
+  }
+  /**
+   * The boundary (the float frame's end): G's newest picture through the exposure and tone curve (u: tone.js toneUniform's, or null for TONE MAPPING off: a plain clamp)
+   * into the byte frame of its size, dithered by half a level (dither: where no palette and dither follow). Returns the byte frame.
+   */
+  boundary(G, u, dither) {
+    const gl = this.gl, L = this.ldrFrame(G.w, G.h), r = G.read(), b = L.write();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, b.fb);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+    gl.viewport(0, 0, G.w, G.h);
+    this.bind(PU.c, r.color); this.bind(PU.z, r.z);
+    this.at('boundary');
+    this.f4('uT', u ? u[0] : 1, u ? u[1] : 0, u ? 1 : 0, dither ? 1 : 0);
+    gl.bindVertexArray(this.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    this.bind(PU.c, null); this.bind(PU.z, null);
+    L.cur = 1 - L.cur; L.where = 'gpu'; L.hwValid = false;
+    L.counts.passes++;
+    return L;
   }
   /** Whether a snapshot of this frame's size is held. */
   hasSnapshot(F) { return !!this.snap && this.snap.valid && this.snap.w === F.w && this.snap.h === F.h; }
@@ -748,11 +871,21 @@ export class GpuPost {
   }
   /** bloomPass: o { k, threshold, passes, scale }. */
   bloom(F, o = {}) {
+    if (F.colorMode === 'hdr') return this.bloomHdr(F, o.thresholdLin != null ? o : bloomHdrOptions(o.threshold > 190 ? 1 : 2, o.scale));
     const { k = 0.8, threshold = 190, passes = 2, scale = 1 } = o, w = F.w, h = F.h;
     const b = blockOf(4, scale), [lw, lh] = smallOf(w, h, b), L = this.small('blL', lw, lh);
     this.smallPass(F, 'bloomGather', L, null, () => this.i2('uB', b, threshold));
     const B = this.blurred(F, L, 'blL', 2, passes);
     this.framePass(F, 'bloomUp', { [PU.a]: B.tex }, () => { this.i3('uG', b, lw, lh); this.f1('uK', k); });
+    return true;
+  }
+  /** Bloom on the float frame: o { k, thresholdLin, over, passes, scale } (picture-fx.js bloomHdrOptions); copies in half floats. */
+  bloomHdr(F, o) {
+    const { k, thresholdLin, over, passes, scale = 1 } = o, w = F.w, h = F.h;
+    const b = blockOf(4, scale), [lw, lh] = smallOf(w, h, b), L = this.small('blH', lw, lh, this.gl.RGBA16F);
+    this.smallPass(F, 'bloomGatherHdr', L, null, () => { this.i2('uB', b, 0); this.gl.uniform2f(this.loc('uT'), thresholdLin, over); });
+    const B = this.blurred(F, L, 'blH', 2, passes);
+    this.framePass(F, 'bloomUpHdr', { [PU.a]: B.tex }, () => { this.i3('uG', b, lw, lh); this.f1('uK', k); });
     return true;
   }
   /** fxaaPass. */

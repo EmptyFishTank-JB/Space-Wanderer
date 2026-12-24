@@ -8,6 +8,7 @@
 //
 // Made on the card context.js keeps (made only once the GPU is chosen), afresh each time the card comes back after a loss;
 // built and tried while you're on the GRAPHICS screen choosing it (onWarm), not in the middle of a flight.
+import { emissiveFor } from '../render/emissive.js';
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
@@ -46,7 +47,7 @@ export class GpuModels {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the models' shader: ${gl.getProgramInfoLog(p)}`);
     gl.useProgram(p);
     for (const [name, unit] of Object.entries({ ...SAMPLERS, ...AIR_SAMPLERS })) gl.uniform1i(gl.getUniformLocation(p, name), unit);
-    this.u = Object.fromEntries(['uView', 'uPhA', 'uPhB', 'uMod', 'uT', 'uBase', 'uDyn', 'uSkin0', 'uFilter', 'uU', 'uQE', 'uAL'].map((n) => [n, gl.getUniformLocation(p, n)]));
+    this.u = Object.fromEntries(['uView', 'uPhA', 'uPhB', 'uMod', 'uT', 'uBase', 'uDyn', 'uSkin0', 'uFilter', 'uU', 'uQE', 'uAL', 'uEm'].map((n) => [n, gl.getUniformLocation(p, n)]));
     // the atlas is allocated here, in the warm-up (not at the first model drawn, in the middle of a frame): as big as the card's MAX_TEXTURE_SIZE and its memory allow
     const nav = typeof navigator !== 'undefined' ? navigator : {};
     let size = atlasSizeFor(gl.getParameter(gl.MAX_TEXTURE_SIZE), nav.deviceMemory || 0, typeof location !== 'undefined' ? location.search : '');
@@ -247,6 +248,7 @@ export class GpuModels {
     gl.uniform4f(u.uMod, plan.phases.mod[0], plan.phases.mod[1], plan.phases.mod[2], plan.phases.mod[3]);
     gl.uniform1f(u.uT, plan.phases.t);
     gl.uniform1f(u.uFilter, this.filtered ? 1 : 0);
+    { const hdr = F.colorMode === 'hdr' && !this.warming; gl.uniform4f(u.uEm, emissiveFor('lamp', hdr), emissiveFor('beacon', hdr), emissiveFor('screen', hdr), 1); }
     const bind = (unit, tex) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); };
     bind(SAMPLERS.uInst, this.inst); bind(SAMPLERS.uAtlas, this.atlas); bind(SAMPLERS.uRects, this.rects); bind(SAMPLERS.uBaseZ, F.read().z);
     if (plan.skin) { bind(SAMPLERS.uSkin, this.skinTex); gl.uniform1i(u.uSkin0, plan.skin.first); }
@@ -306,7 +308,8 @@ export class GpuModels {
     const E = this.store.mesh('warm', [poly]);
     const I = { mode: MODE.model, q: [0, 0, 0], rows: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], L: [0, 0, 1], U: [0, 0, 1], sun: 1, top: 0, amb: 0.14, env: 1, sc: 1, thrust: 0, charge: 0, dm: 2, fineAt: 4000, gear: 1, dark: 0, pad: -1, lights: 1, excl: 0, inside: 0, front: 0, tint: [0, 0, 0] };
     const plan = planFromInstances(this.store, E, I, R);
-    if (!this.draw(R, plan)) throw new Error('the card was lost while its shader was tried');
+    this.warming = true; // (the test polygon is a lamp, and its exact color is checked: no float frame's brightening)
+    try { if (!this.draw(R, plan)) throw new Error('the card was lost while its shader was tried'); } finally { this.warming = false; }
     const k = (w / 2) * w + w / 2, c = [...new Uint8Array(R.buf).slice(k * 4, k * 4 + 4)];
     if (c.join() !== '200,40,20,255' || Math.abs(R.depth[k] - 0.5) > 1e-6) throw new Error(`the models' shader gave back ${c} / ${R.depth[k]}, not 200,40,20,255 / 0.5`);
     this.frame.where = 'cpu';

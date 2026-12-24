@@ -6,3 +6,11 @@
 export const bloomOptions = (level, s = 1) => (level === 1 ? { k: 0.7, threshold: 205, passes: 2, scale: s } : { k: 1.1, threshold: 180, passes: 3, scale: s });
 /** Sharpening's options. */
 export const SHARPEN_OPTIONS = { k: 0.6 };
+/**
+ * Bloom's options on the float frame (post-gl.js bloom on a 'hdr' frame): the threshold as LINEAR light (1 is diffuse white), the byte threshold's own, so a picture with
+ * nothing over white blooms exactly as it did; `over` is the share of a source's light above white added to what glows.
+ */
+export const bloomHdrOptions = (level, s = 1) => {
+  const o = bloomOptions(level, s);
+  return { k: o.k, thresholdLin: Math.pow(o.threshold / 255, 2.2), over: 0.25, passes: o.passes, scale: s };
+};

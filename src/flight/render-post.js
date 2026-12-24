@@ -14,7 +14,7 @@ import { frameOf } from '../render/gpu/frame.js';
 import { gpuCompose, BlendList } from '../render/gpu/compose-gl.js';
 import { toneUniform } from '../render/tone.js';
 import { gpuPost } from '../render/gpu/post-gl.js';
-import { bloomOptions, SHARPEN_OPTIONS } from '../render/picture-fx.js';
+import { bloomOptions, bloomHdrOptions, SHARPEN_OPTIONS } from '../render/picture-fx.js';
 import { v3, fromBody } from './world3d.js';
 import { fogPass, shaftsPass, dofPass } from '../render/post.js';
 import { planRun, starIz, worthSending } from './gpu-worlds.js';
@@ -160,7 +160,10 @@ export class GraphicsRenderer extends SpaceRenderer {
   capture() {
     if (!this.stats.gpuFrame || !this.stats.gpuFrame.tail || !gpuMade()) return null;
     const dev = gpuDevice();
-    return dev && !dev.lost ? frameOf(dev).capture() : null;
+    if (!dev || dev.lost) return null;
+    // (a float frame's picture is shown from the byte frame it ended into: post-gl.js boundary)
+    const F = frameOf(dev);
+    return F.colorMode === 'hdr' && this.shown ? this.shown.capture() : F.capture();
   }
   /** The frame is about to be drawn on by the processor: everything the card holds comes back (once), the layers with it, and the raster is the newest. */
   cpuSync(why = 'cpu') {
@@ -296,6 +299,8 @@ export class GraphicsRenderer extends SpaceRenderer {
    * the card: post-gl.js), night vision, the picture moved by the camera's shake, the overlays, then the picture's own effects where the app
    * asked for them (o.post.fx: the SSAA downsample into a frame of the render scale's size, bloom, FXAA, sharpening, in the order the app has
    * them), the palette and dither last, and the result on the page's canvas (ctx) by one drawImage. Throws on a card trouble.
+   * A float frame (frame.js colorMode 'hdr') ends differently: the SSAA average, bloom on linear light, then the tone pass into a byte frame
+   * (post-gl.js boundary), and FXAA, sharpening, motion blur and the palette on that. A byte frame keeps the order it has always had.
    */
   gpuTail(ctx, o, air) {
     const { F, C, X } = this.G, R = this.R, P = o.post, fx = X && P.fx ? P.fx : null;
@@ -330,21 +335,25 @@ export class GraphicsRenderer extends SpaceRenderer {
     // the picture's own effects (the app's picturePasses, on the card): SSAA's average down first, then bloom, FXAA, sharpening, and the palette over it all
     const done = { bloom: false, fxaa: false, sharpen: false, quant: false, ssaa: false, motionBlur: false };
     let G2 = F;
+    // (the filmic tone curve, graphics setting TONE MAPPING: the picture's light, before the palette and dither; card-only)
+    const tu = toneUniform(P.tone, P.exposure), quant = fx ? fx.quant : P.quant, hdr = !!X && F.colorMode === 'hdr';
     if (fx) {
       if (fx.ssaa) { G2 = X.frame2(fx.ssaa.w, fx.ssaa.h); X.downsample(F, G2); done.ssaa = true; }
-      if (fx.bloom) { X.bloom(G2, bloomOptions(fx.bloom, fx.scale)); done.bloom = true; }
+      if (fx.bloom) { X.bloom(G2, hdr ? bloomHdrOptions(fx.bloom, fx.scale) : bloomOptions(fx.bloom, fx.scale)); done.bloom = true; }
+    }
+    const fine = G2; // (the frame the render scale's picture was made in: its counts are the frame's too)
+    if (hdr) G2 = X.boundary(G2, tu, !quant); // (the float frame ends here: everything after is on bytes)
+    if (fx) {
       if (fx.fxaa) { X.fxaa(G2); done.fxaa = true; }
       if (fx.sharpen) { X.sharpen(G2, SHARPEN_OPTIONS); done.sharpen = true; }
       if (fx.motionBlur) { X.motionBlur(G2, { k: fx.motionBlur === 1 ? 0.3 : 0.5, dt: fx.dt, frame: fx.frame }); done.motionBlur = true; } else X.motionBlurOff();
     }
-    // (the filmic tone curve, graphics setting TONE MAPPING: the picture's light, before the palette and dither; card-only)
-    const tu = toneUniform(P.tone, P.exposure);
-    if (tu) C.tone(G2, tu);
-    const quant = fx ? fx.quant : P.quant;
+    if (tu && !hdr) C.tone(G2, tu);
     if (quant && C.quant(G2, quant)) { frameState.quantDone = true; done.quant = true; }
     frameState.fxDone = fx ? done : null;
     const cv = C.present(G2);
-    if (G2 !== F) { for (const k of Object.keys(G2.counts)) { F.counts[k] += G2.counts[k]; G2.counts[k] = 0; } } // (the finer frame's passes and the render scale's are one frame's)
+    for (const E of new Set([fine, G2])) if (E !== F) { for (const k of Object.keys(E.counts)) { F.counts[k] += E.counts[k]; E.counts[k] = 0; } } // (the finer frame's passes and the render scale's are one frame's)
+    this.shown = G2;
     ctx.save();
     if (this.scale !== 1) ctx.setTransform(1, 0, 0, 1, 0, 0); // (at a render scale the canvas is the picture's own pixels: drawn untransformed)
     if (done.ssaa) {
