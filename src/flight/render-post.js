@@ -76,6 +76,8 @@ import { planGround, canDrawGround } from './gpu-ground.js';
 import { gpuGround } from './gpu-ground-draw.js';
 import { gpuUnder } from './gpu-under-draw.js';
 import { planUnder, UNDER_FLOATS } from './gpu-under.js';
+import { gpuLakes } from './gpu-lakes-draw.js';
+import { planLakes, LAKES_FLOATS } from './gpu-lakes.js';
 import { skyOf, rimOf, CLOUD_C } from '../render/celestial.js';
 import { lookOfAny } from '../render/looks.js';
 import { seaKOf } from './sea.js';
@@ -794,6 +796,18 @@ export class GraphicsRenderer extends SpaceRenderer {
     if (!P) return;
     const t0 = performance.now();
     try { G.over(this.forCard(), this.underBlock); G.ok(); this.stats.gpuUnder = { ok: true, ms: +(performance.now() - t0).toFixed(2), depth: +P.depth.toFixed(1) }; } catch (e) { G.failed(e); this.gpuProblem(e); }
+  }
+  /** Nyxar's lakes and Kelvaris's leads and sea ice (gpu-lakes.js): one pass over the frame by its depth, in the one GPU frame only. this.stats.gpuLakes: { ok, ms, regions }. */
+  lakesOnCard(R, f, o) {
+    this.stats.gpuLakes = null;
+    if (!(this.F && o.post && o.post.gpu && o.post.sea)) return false;
+    const G = gpuLakes();
+    if (!G) return false;
+    this.lakesBlock ??= new Float32Array(LAKES_FLOATS);
+    const P = planLakes(f, { W: R.w, H: R.h, focal: R.focal }, this.lakesBlock);
+    if (!P) return false;
+    const t0 = performance.now();
+    try { G.over(this.forCard(), this.lakesBlock); G.ok(); this.stats.gpuLakes = { ok: true, ms: +(performance.now() - t0).toFixed(2), regions: P.regions }; return true; } catch (e) { G.failed(e); this.gpuProblem(e); return false; }
   }
   /** The processor's sea pass reads the picture: the frame the card holds is brought back first (a ground the card drew). */
   seaBefore() { this.cpuSync('sea'); }

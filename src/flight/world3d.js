@@ -7,6 +7,7 @@
 // forward face; settlements on the ground. Distances in km (doubles carry a
 // whole system to under a millimeter); a planet's ground has relief, the same
 // function for the eye and the wheels. Pure: no DOM.
+import { isLakeWorld, lakeWet, lakeGround, iceMarginM } from './lakes.js';
 import { STATION_TYPES, stationTypeOf, solidHit } from './stationtypes.js';
 import { getSystem, bodyPos, KM_PER_LS, keplerAt, keplerEAt } from '../space/system.js';
 import { stationsIn, basesIn, inhabited } from '../space/ports.js';
@@ -316,7 +317,7 @@ export const standOf = (body) => (body.type === 'water_world' ? 0.02 : versionOf
  * map it's drawn with), so the water you see is the water you can't land on.
  */
 export function wetAt(body, n, version = versionOf(body)) {
-  if (!body.seas) return false;
+  if (!body.seas) return lakeWet(body, n); // (Nyxar's lakes and Kelvaris's leads, lakes.js; false on every other world with no sea)
   const P = terrainOf(body);
   if (P && body.type !== 'water_world') return (version >= TERRAIN_V3 ? terrainBase3(P, tdir(body, n)).h : terrainUnit(P, tdir(body, n), false)) < 0; // (plates: the sea lies where the plates' own ground is below its level)
   if (body.type === 'water_world') return !coastDry(body, n); // (one ocean, no shore: nowhere to set down; but Damian's coast's few islets, coast.js)
@@ -411,6 +412,7 @@ function shelfBedM(body, n) {
 function reliefOver(body, n, flats, version = versionOf(body)) {
   if (!body.relief) return 0;
   if (version === TERRAIN_V3 && hasV3(body)) return felt3(body, n, flats); // (the finest drawn triangles: terrain3.js)
+  if (isLakeWorld(body)) return lakeGround(body, n, rawRelief(body, n)); // (flat liquid and sea ice, the ground eased to them round about; no ports there, so no flats)
   // a world with seas: the water lies flat at its level, the land stands at least a little above it
   const raw = body.seas ? (wetAt(body, n, version) ? SEA_H : body.type === 'water_world' ? Math.max(SEA_H + 0.0005, (coastBedAt(body, n) ?? 0) / 1000) : Math.max(rawRelief(body, n), SEA_H + 0.004)) : rawRelief(body, n);
   if (!flats) return raw;
@@ -455,6 +457,7 @@ const ROCK_LAYERS = { boulder: { cell: BOULDER_CELL_M, dens: 0.32, off: 0, far: 
 /** Whether the rock of a cell at (lat, lon) is one render.js detail() leaves out: in the sea, or within a city's flat (its streets and blocks). The same test, so what is felt is what is drawn. */
 function rockCleared(body, la, lo) {
   const cities = body.flats && body.flats.some((fl) => fl.city);
+  if (isLakeWorld(body)) { const nl = atLatLon(body, la, lo); return lakeWet(body, nl) || iceMarginM(body, nl) < Infinity; } // (no rocks in a lake or on the sea ice)
   if (!cities && !body.seas) return false;
   const nn = atLatLon(body, la, lo);
   if (body.seas && body.b.type === 'earth_like' && wetAt(body, nn)) return true; // (render.js detail() reads the sea on a living world only)
