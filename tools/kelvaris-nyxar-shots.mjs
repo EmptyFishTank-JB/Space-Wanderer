@@ -77,7 +77,7 @@ async function openPage(W) {
     let held = null, ts = 0;
     performance.now = () => (held === null ? now() : held);
     window.requestAnimationFrame = (cb) => (held === null ? raf((t) => (held === null ? cb(t) : queue.push(cb))) : (queue.push(cb), 0));
-    window.__hold = () => { held = now(); ts = held; };
+    window.__hold = () => { held = 1e7; ts = held; }; // (the same clock every run, so two runs' grain and blinks match)
     window.__draw = (n) => new Promise((done) => { const one = (i) => raf(() => { ts += 100; held = ts; for (const cb of queue.splice(0)) cb(ts); if (i + 1 < n) one(i + 1); else done(); }); one(0); });
     window.__noHud = true;
   });

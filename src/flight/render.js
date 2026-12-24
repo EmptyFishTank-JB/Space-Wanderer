@@ -1952,7 +1952,8 @@ export class SpaceRenderer {
     const rockC = mix(pal.dark || mul(pal.land || pal.base || [120, 110, 100], 0.75), [62, 56, 50], 0.45), plantC = [[38, 84, 36], [58, 98, 34], [34, 70, 48], [92, 110, 40]];
     const layers = [['boulder', 40, 700, 0.32 * stony], ['stone', 7, 70, 0.45 * stony]];
     if (life) layers.push(['plant', 7, 170, 0.6], ['herd', 110, 520, 0.22]);
-    if (life && herdSpeciesOf(body).length) layers.splice(layers.findIndex((l) => l[0] === 'plant'), 1); // (a world with animals of its own, herds.js, is not a garden: no green trees on Kelvaris's ice)
+    // (no green plants on a world with animals of its own (herds.js: Kelvaris's ice), nor on Nyxar, 92 K under methane: none there until it has native forms)
+    if (life && (herdSpeciesOf(body).length || body.b.authored === 'nyxar')) layers.splice(layers.findIndex((l) => l[0] === 'plant'), 1);
     const rockGrain = grainRock(type);
     const v2 = versionOf(body) >= TERRAIN_V2;
     const bodyKey = `${(this.o && this.o.scene && this.o.scene.sys.id) || ''}:${body.id}${v2 ? ':v2' : ''}`;

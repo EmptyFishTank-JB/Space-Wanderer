@@ -2,7 +2,6 @@
  {"name":"mavis-orbit","world":"mavis","orbit":{"phase":50,"elev":20,"dist":3.5}},
  {"name":"tamsin-orbit","world":"tamsin","orbit":{"phase":50,"elev":20,"dist":3}},
  {"name":"tamsin-ground","world":"tamsin","sunEl":30,"ground":{"lat":20,"lon":40,"altM":300,"head":90,"pitch":4}},
- {"name":"tamsin-dawn","world":"tamsin","sunEl":5,"ground":{"lat":-30,"lon":100,"altM":60,"head":90,"pitch":6}},
  {"name":"earth-orbit","world":"earth","orbit":{"phase":40,"elev":25,"dist":3}},
  {"name":"earth-ground","world":"earth","sunEl":30,"ground":{"lat":47,"lon":8,"altM":300,"head":90,"pitch":4}}
 ]
