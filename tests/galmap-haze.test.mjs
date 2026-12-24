@@ -48,7 +48,7 @@ test('the setting: HAZE or BUBBLES, HAZE the default, ?territory= overrides, the
   p.galTerritory = 'bubbles'; saveProfile(p, storage);
   assert.equal(territoryOf(loadProfile(storage).galTerritory), 'bubbles');
   // (the pilot's panel has the row among the DISPLAY page's, and hands the map the setting)
-  const pilot = readFileSync(new URL('../src/ui/pilot.js', import.meta.url), 'utf8');
+  const pilot = ['pilot.js', 'pilot/galaxy-map.js'].map((f) => readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8')).join('\n'); // (the pilot.js split: the code this reads is in src/ui/pilot/galaxy-map.js too)
   // (SYSTEM SIZE and POPULATION SCALING rows now sit between the territory row and the stems)
   assert.ok(pilot.includes('TERRITORY_ROW, SIZE_ROW, POP_ROW, STEM_ROW') && pilot.includes('panel.gal.territory = profile.galTerritory'));
 });
