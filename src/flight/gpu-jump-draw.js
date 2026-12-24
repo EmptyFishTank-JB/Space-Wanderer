@@ -1,5 +1,5 @@
 // Continuum's jump on the graphics card, drawn: the WebGL2 side of gpu-jump.js. ONE pass of the shared GPU frame (src/render/gpu/frame.js):
-// the picture beyond the cockpit faded (MIX), then the band, the stars and the streaks added over it (gpu-jump-glsl.js), the frame's depth
+// the picture beyond the cockpit stretched out (or in) from the point ahead (MIX), then the band, the stars and the streaks added over it (gpu-jump-glsl.js), the frame's depth
 // read to leave the cockpit and your own ship alone, nothing read back. The trip's sky (gpu-jump.js jumpField: 32 bytes a star and a band
 // point) goes up when it changes (the trip's start, and once the destination's sky is made); a frame sends uniforms only. Card-only: the
 // processor's renderer keeps its old tunnel (docs/DECISIONS.md, the graphics card leads).
@@ -13,7 +13,9 @@ import { STAR_FLOATS, BAND_FLOATS } from './gpu-jump.js';
 /** How many streaks stream past at full speed. */
 export const DUST_N = 520;
 const MAX_FAILS = 3;
-const UNIFORMS = ['uBaseZ', 'uBaseC', 'uView', 'uF', 'uR', 'uU', 'uSkyK', 'uBg', 'uSceneK', 'uGlow', 'uTint', 'uBandW', 'uCam', 'uCamTail', 'uK', 'uFromStar', 'uToStar', 'uEndW', 'uEnd', 'uTravel', 'uDust'];
+const UNIFORMS = ['uBaseZ', 'uBaseC', 'uView', 'uF', 'uR', 'uU', 'uSkyK', 'uStarK', 'uCtr', 'uBg', 'uBody', 'uGlow', 'uTint', 'uBandW', 'uCam', 'uCamTail', 'uK', 'uFromStar', 'uToStar', 'uEndW', 'uStr', 'uEnd', 'uTravel', 'uDust'];
+/** A direction (the galaxy's frame) on the picture, in pixels, or null behind the camera. */
+const onScreen = (d, U, view) => { const z = d[0] * U.f[0] + d[1] * U.f[1] + d[2] * U.f[2]; return z > 0.05 ? [view.W / 2 + (view.FOCAL * (d[0] * U.r[0] + d[1] * U.r[1] + d[2] * U.r[2])) / z, view.H / 2 - (view.FOCAL * (d[0] * U.u[0] + d[1] * U.u[1] + d[2] * U.u[2])) / z] : null; };
 
 export class GpuJump {
   constructor(dev) {
@@ -71,10 +73,16 @@ export class GpuJump {
     gl.uniform4f(u.uView, view.W, view.H, view.FOCAL, view.scale ?? view.W / 320);
     gl.uniform3fv(u.uF, U.f); gl.uniform3fv(u.uR, U.r); gl.uniform3fv(u.uU, U.u);
     gl.uniform1f(u.uSkyK, 1 - U.sceneK);
+    gl.uniform1f(u.uStarK, U.starK ?? 1 - U.sceneK);
+    gl.uniform2f(u.uCtr, this.ctr[0], this.ctr[1]);
   }
   drawJump(field, U, view) {
     const gl = this.gl, Fr = frameOf(this.dev), w = Fr.w, h = Fr.h;
     const bytes = this.upload(field);
+    // the stretch's point: the star ahead on the picture (none behind the camera: no stretch then, the live picture just fades)
+    const ctr = onScreen(U.toStar || U.travel, U, view);
+    this.ctr = ctr || [view.W / 2, view.H / 2];
+    const st = ctr && U.stretch ? U.stretch : [0, 0, 0], bd = ctr && U.body ? U.body : [0, 0, 0];
     Fr.begin([0, 0, w - 1, h - 1], { c: 1, z: 0 }, null, true); // (full: MIX writes every pixel's color and depth)
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
     let draws = 0;
@@ -82,7 +90,7 @@ export class GpuJump {
     const M = this.prog.mix;
     this.common(M, U, view);
     gl.uniform3fv(M.u.uBg, [2 / 255, 3 / 255, 8 / 255]);
-    gl.uniform1f(M.u.uSceneK, U.sceneK);
+    gl.uniform4f(M.u.uBody, bd[0], bd[1], bd[2], ctr ? (U.baseW ?? U.sceneK) : U.sceneK);
     const tz = U.travel[0] * U.f[0] + U.travel[1] * U.f[1] + U.travel[2] * U.f[2];
     const gx = tz > 0.05 ? view.W / 2 + (view.FOCAL * (U.travel[0] * U.r[0] + U.travel[1] * U.r[1] + U.travel[2] * U.r[2])) / tz : -1e5;
     const gy = tz > 0.05 ? view.H / 2 - (view.FOCAL * (U.travel[0] * U.u[0] + U.travel[1] * U.u[1] + U.travel[2] * U.u[2])) / tz : -1e5;
@@ -94,7 +102,8 @@ export class GpuJump {
     // then added over it: the band, the stars, the streaks
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-    if (this.nBand && U.sceneK < 0.999) {
+    const starK = U.starK ?? 1 - U.sceneK;
+    if (this.nBand && starK > 0.001) {
       const B = this.prog.band;
       this.common(B, U, view);
       gl.uniform1f(B.u.uBandW, U.bandW);
@@ -104,12 +113,14 @@ export class GpuJump {
       if (n0 && (1 - U.bandW) > 0.003) { gl.drawArrays(gl.POINTS, 0, n0); draws++; }
       if (n1 && U.bandW > 0.003) { gl.drawArrays(gl.POINTS, n0, n1); draws++; }
     }
-    if (U.sceneK < 0.999) {
+    if (starK > 0.001 || U.sceneK < 0.999) {
       const S = this.prog.star;
       this.common(S, U, view);
       gl.uniform3fv(S.u.uCam, U.cam); gl.uniform3fv(S.u.uCamTail, U.camTail); gl.uniform1f(S.u.uK, U.k);
       gl.uniform4fv(S.u.uFromStar, U.fromStar); gl.uniform4fv(S.u.uToStar, U.toStar);
-      gl.uniform4f(S.u.uEndW, 1, 1, U.streak ?? 1, 0);
+      const ew = U.endW || [1 - U.sceneK, 1 - U.sceneK];
+      gl.uniform4f(S.u.uEndW, ew[0], ew[1], U.streak ?? 1, 0);
+      gl.uniform4f(S.u.uStr, st[0], st[1], st[2], st[1] > 0 ? 1 : 0);
       gl.bindVertexArray(this.starVao);
       if (this.nStars) { gl.uniform1i(S.u.uEnd, 0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.nStars); draws++; }
       // the two stars of the trip, from the uniforms, each in its own color (the attribute's color is the field's first star's: set here instead)
@@ -134,7 +145,7 @@ export class GpuJump {
     gl.bindVertexArray(null);
     if (bytes) Fr.counts.uploads++;
     Fr.commit();
-    this.last = { ...this.last, stars: this.nStars, band: this.nBand, dust, draws, bytes };
+    this.last = { ...this.last, stars: this.nStars, band: this.nBand, dust, draws, bytes, stretch: +st[1].toFixed(3), body: +bd[1].toFixed(3) };
     const err = glError(this, gl, `jump|${w}x${h}`);
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the jump's sky`);
   }

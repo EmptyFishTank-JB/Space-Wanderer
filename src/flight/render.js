@@ -487,7 +487,7 @@ export class SpaceRenderer {
     let t0 = performance.now();
     this.worlds(o, air, list, near);
     tm('worlds', t0); t0 = performance.now();
-    if (o.orbits !== false && !(air && air.k > 0.15) && !list.some(({ b }) => inClouds(b, cam))) { this.orbits(o); this.wells(o); } // (none in the air, nor down in a giant's clouds, day or night)
+    if (o.orbits !== false && !o.jump && !(air && air.k > 0.15) && !list.some(({ b }) => inClouds(b, cam))) { this.orbits(o); this.wells(o); } // (none in the air, nor down in a giant's clouds, day or night; nor in Continuum's jump, where the picture is stretched past the frame: the lines would smear into walls)
     // a black hole bends the light from behind it: drawn now, over the sky, the worlds and their orbits, and the ships
     // out in its field or beyond it; then the station and the ships between it and you, whose light never passes near it
     this.lens = this.lensFor(o);
@@ -1952,8 +1952,8 @@ export class SpaceRenderer {
     const rockC = mix(pal.dark || mul(pal.land || pal.base || [120, 110, 100], 0.75), [62, 56, 50], 0.45), plantC = [[38, 84, 36], [58, 98, 34], [34, 70, 48], [92, 110, 40]];
     const layers = [['boulder', 40, 700, 0.32 * stony], ['stone', 7, 70, 0.45 * stony]];
     if (life) layers.push(['plant', 7, 170, 0.6], ['herd', 110, 520, 0.22]);
-    // (no green plants on a world with animals of its own (herds.js: Kelvaris's ice), nor on Nyxar, 92 K under methane: none there until it has native forms)
-    if (life && (herdSpeciesOf(body).length || body.b.authored === 'nyxar')) layers.splice(layers.findIndex((l) => l[0] === 'plant'), 1);
+    // (a world with animals of its own, herds.js, is not a garden: no green trees on Kelvaris's ice. Nor on Nyxar, 92 K under methane: none there until it has native forms)
+    if (life && (herdSpeciesOf(body).length || body.b.authored === 'nyxar')) { const pi = layers.findIndex((l) => l[0] === 'plant'); if (pi >= 0) layers.splice(pi, 1); }
     const rockGrain = grainRock(type);
     const v2 = versionOf(body) >= TERRAIN_V2;
     const bodyKey = `${(this.o && this.o.scene && this.o.scene.sys.id) || ''}:${body.id}${v2 ? ':v2' : ''}`;

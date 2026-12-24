@@ -150,7 +150,7 @@ test('the gates: ?seabed=0 and ?nearfill=0 give the old look back, and neither i
 });
 
 test('the dev way under the water: ?subcam=<m> and __pilot.devSubCam put the free camera under the sea, and nothing in the game is changed by it (no vehicle)', () => {
-  const p = fs.readFileSync(new URL('../src/ui/pilot.js', import.meta.url), 'utf8');
+  const p = ['pilot.js', 'pilot/freecam.js'].map((f) => fs.readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8')).join('\n'); // (the pilot.js split: devSubCam moved to src/ui/pilot/freecam.js)
   assert.ok(/\[\?&\]subcam=/.test(p) && /devSubCam: \(d, p\) => devSubCam\(d, p\)/.test(p));
   assert.ok(/if \(!g \|\| !g\.body\.seas\) return 'no sea here'/.test(p), 'only over a world with seas');
   assert.ok(/subcamAsk != null && session && walk\.view/.test(p), 'once, on a flight\'s first frame');

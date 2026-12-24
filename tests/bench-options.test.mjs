@@ -51,13 +51,13 @@ test('the game is held still while the benchmark runs', () => {
 });
 
 test('the pilot wires it: the row starts it, the item starts it, the frame, the keys and the pad\'s A, B and Start are the benchmark\'s while it runs', () => {
-  const p = src('ui/pilot.js');
+  const p = ['ui/pilot.js', 'ui/pilot/panel-keys.js'].map(src).join('\n'); // (the pilot.js split: the code this reads is in src/ui/pilot/panel-keys.js too)
   assert.match(p, /else if \(id === 'bench'\) benchStart\(\);/);
   assert.match(p, /else if \(a === 'benchRun'\) benchStart\(\);/);
   assert.match(p, /rows\.bench = \{ label: 'RUN BENCHMARK'/);
   assert.match(p, /if \(flying === 'bench'\) \{ benchFrame\(ctx, ui\); return; \}/);
   assert.match(p, /if \(flying === 'bench'\) return benchKey\(/);
-  assert.match(p, /if \(flying === 'bench'\) \{[^}]*pad\.tap\(BTN\.A\)[\s\S]{0,200}pad\.tap\(BTN\.B\) \|\| pad\.tap\(BTN\.START\)/);
+  assert.match(p, /if \(pl\.flying === 'bench'\) \{[^}]*pad\.tap\(BTN\.A\)[\s\S]{0,200}pad\.tap\(BTN\.B\) \|\| pad\.tap\(BTN\.START\)/); // (the pilot.js split: padButtons, in src/ui/pilot/panel-keys.js, reaches flying through pl)
   assert.match(p, /import\('\.\.\/bench\/live\.js'\)/, 'loaded only when asked for');
   assert.ok(!/^import .*bench\//m.test(p), 'not imported at boot');
   assert.match(p, /\(side && \(id === 'back' \|\| id === 'bench'/, 'left and right do nothing on it');

@@ -65,6 +65,6 @@ test('the frame runs it after the effects and before the palette and dither (one
   const src = fs.readFileSync(new URL('../src/flight/render-post.js', import.meta.url), 'utf8');
   const iFx = src.indexOf('X.motionBlurOff()'), iTone = src.indexOf('C.tone(G2, tu)'), iQuant = src.indexOf('C.quant(G2, quant)');
   assert.ok(iFx > 0 && iTone > iFx && iQuant > iTone, 'bloom, FXAA, sharpening, motion blur, then the curve, then the palette');
-  const ui = fs.readFileSync(new URL('../src/ui/pilot.js', import.meta.url), 'utf8');
+  const ui = ['pilot.js', 'pilot/view.js'].map((f) => fs.readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8')).join('\n'); // (the pilot.js split: the code this reads is in src/ui/pilot/view.js too)
   assert.ok(ui.includes("tone: gfx('tone')"), 'the settings reach the frame by its options');
 });

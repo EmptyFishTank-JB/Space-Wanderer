@@ -133,7 +133,7 @@ export class GpuSky {
   get usable() { return this.fails < 3 && !this.dev.lost && this.dev.generation === this.gen && !this.gl.isContextLost(); }
   /**
    * The sky into the frame F (all of it, colors and depth: nothing is carried over, nothing sent up). s: { W, H, FOCAL, f, r, u, air: null | { up, L, c, k, fs }, nebulae: [{ x, y, rad, a, c, seed }],
-   * key (what the fixed points are made from), fixed (a function giving them), moving (an array of records), dim }. True once drawn; false (nothing committed) where it fails.
+   * key (what the fixed points are made from), fixed (a function giving them), moving (an array of records), dim, fixedK (the fixed points' share, default 1: 0 leaves the stars and band out) }. True once drawn; false (nothing committed) where it fails.
    */
   sky(F, s) {
     if (!this.usable) return false;
@@ -172,7 +172,12 @@ export class GpuSky {
       const set = (B, data) => { gl.bindBuffer(gl.ARRAY_BUFFER, B.buf); gl.bufferData(gl.ARRAY_BUFFER, data, B === this.fixed ? gl.STATIC_DRAW : gl.STREAM_DRAW); B.n = data.length / SKY_FLOATS; bytes += data.byteLength; };
       if (s.key !== this.fixed.key) { set(this.fixed, s.fixed()); this.fixed.key = s.key; }
       if (s.moving.length) set(this.moving, new Float32Array(s.moving)); else this.moving.n = 0;
-      for (const B of [this.fixed, this.moving]) if (B.n) { gl.bindVertexArray(B.vao); gl.drawArrays(gl.POINTS, 0, B.n); points += B.n; }
+      const fk = s.fixedK ?? 1; // (the stars and band left out where another pass draws them: Continuum's jump, gpu-jump-draw.js)
+      for (const B of [this.fixed, this.moving]) {
+        if (!B.n || (B === this.fixed && fk <= 0.001)) continue;
+        gl.uniform4f(this.pu.uView, s.W, s.H, s.FOCAL, B === this.fixed ? s.dim * fk : s.dim);
+        gl.bindVertexArray(B.vao); gl.drawArrays(gl.POINTS, 0, B.n); points += B.n;
+      }
       gl.disable(gl.BLEND);
       gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     }
