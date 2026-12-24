@@ -146,7 +146,7 @@ test('the moon pool: racers by the race terminal and the bar, a crew in the pad 
 });
 
 test('somebody who speaks sets the talk sheet: the pilot\'s TALK action puts a talk on the person, and the walk draws a talking pilot from the talk action', () => {
-  const src = fs.readFileSync(new URL('../src/ui/pilot.js', import.meta.url), 'utf8');
+  const src = ['pilot.js', 'pilot/onfoot.js'].map((f) => fs.readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8')).join('\n'); // (the pilot.js split: the code this reads is in src/ui/pilot/onfoot.js too)
   assert.match(src, /q\.talk = q\.talk && q\.talk\.until > t \? \{ \.\.\.q\.talk, until: t \+ 6 \} : \{ start: t, until: t \+ 6 \}/);
   const set = SETS['pilot-m'], at = [0, 0, 0], eye = [4, 0, 0.9];
   const talking = pickFrame(set, { action: 'talk', t: 0.7, facing: Math.PI, at, eye }), standing = pickFrame(set, { action: 'idle', t: 0.7, facing: Math.PI, at, eye });
