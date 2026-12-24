@@ -201,6 +201,10 @@ void main() {
     int cn = gl_VertexID % 3;
     vec2 e = cn == 0 ? p9.xy : cn == 1 ? p9.zw : p10.xy;
     lnS = octDecode(e);
+    if (has(fl, F_XF) && xfRow >= 0) { // (a posed part's smooth normals turn with it)
+      int part = int(p8.z + 0.5) - 1;
+      lnS = vec3(dot(texelFetch(uXf, ivec2(part * 3, xfRow), 0).xyz, lnS), dot(texelFetch(uXf, ivec2(part * 3 + 1, xfRow), 0).xyz, lnS), dot(texelFetch(uXf, ivec2(part * 3 + 2, xfRow), 0).xyz, lnS));
+    }
   }
   vec3 col = c;
   float shade = 1.0, tex = -1.0, lvl = 0.0, smK = 0.0, mipN = 0.0;
