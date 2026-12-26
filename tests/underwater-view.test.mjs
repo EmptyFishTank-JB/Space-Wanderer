@@ -91,7 +91,8 @@ test('the shader: the waves, the split at the waterline with its meniscus, the c
   for (const k of used) assert.ok(k in UH, `UH_${k} is in the layout`);
   assert.ok(/for \(int i = 0; i < NW; i\+\+\)/.test(UNDER_FS) && /#define NW 16/.test(UNDER_FS), 'the sixteen waves summed');
   assert.ok(/fwidth\(hq\)/.test(UNDER_FS) && /men/.test(UNDER_FS), 'the waterline anti-aliased over a pixel, the meniscus');
-  assert.ok(/: base; oDepth = zEncode\(zb\); return;/.test(UNDER_FS), 'over the line the frame is left as it was');
+  assert.ok(/oColor = base; oDepth = zEncode\(zb\); return;/.test(UNDER_FS), 'over the line the frame is left as it was');
+  assert.ok(/zOut = vl \/ \(tS \+ D\)/.test(UNDER_FS), 'the water\'s underside stands in the depth: the star\'s glare is hidden behind it, seen only through the window');
   assert.ok(/1\.7769/.test(UNDER_FS) && /reflect\(/.test(UNDER_FS), 'Snell\'s window and the mirror outside it');
   assert.ok(/dBlack/.test(UNDER_FS) && !/vec3\(1\.2, 3\.0, 8\.0\)/.test(UNDER_FS), 'no light floor in the deep');
   assert.ok(/cross\(vx \/ zx - Pc, vy \/ zy - Pc\)/.test(UNDER_FS), 'the caustics on faces by their normal from the depth');

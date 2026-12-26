@@ -175,14 +175,14 @@ const timing = (n) => p.evaluate(async (n) => {
   await new Promise((ok) => setTimeout(ok, 400));
   const off = await run();
   if (D.setGpuUnderForTest) D.setGpuUnderForTest(undefined);
-  await new Promise((ok) => setTimeout(ok, 400));
+  { const t0 = pn(); while (!(window.__pilot.renderer.stats && window.__pilot.renderer.stats.gpuUnder) && pn() - t0 < 6000) await new Promise((ok) => setTimeout(ok, 100)); } // (the pass back in a frame)
   // the pass alone, timed on its own (a measurement's sync, never the game's): drawn again over the frame as it stands, eight times, then the card waited for; the median of five
   let passMs = null;
-  const r = window.__pilot.renderer, G = D.gpuUnder();
-  if (G && r && r.F && r.underBlock && r.stats && r.stats.gpuUnder) {
+  const r = window.__pilot.renderer, G = D.gpuUnder(), Fm = await import('/src/render/gpu/frame.js'), Cx = await import('/src/render/gpu/context.js'), F = Cx.gpuDevice() && Fm.frameOf(Cx.gpuDevice());
+  if (G && F && r && r.underBlock && r.stats && r.stats.gpuUnder) {
     const gl = G.gl, ms = [];
     gl.finish();
-    for (let b = 0; b < 5; b++) { const t = pn(); for (let i = 0; i < 8; i++) G.over(r.F, r.underBlock); gl.finish(); ms.push((pn() - t) / 8); }
+    for (let b = 0; b < 5; b++) { const t = pn(); for (let i = 0; i < 8; i++) G.over(F, r.underBlock); gl.finish(); ms.push((pn() - t) / 8); }
     ms.sort((x, y) => x - y); passMs = +ms[2].toFixed(2);
   }
   return { frameMs: on.ms, withoutPassMs: off.ms, passMs, passFrames: on.under, readbacks: Math.max(on.rb, off.rb) };
