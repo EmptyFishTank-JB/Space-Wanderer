@@ -162,11 +162,15 @@ function net0Of(rv) {
     if (q < 0) { bed[i] = wet[i] ? -2 : h[i] - channelOf(Math.max(A[i], 1))[1]; continue; }
     const L = Math.hypot(dirs[i][0] - dirs[q][0], dirs[i][1] - dirs[q][1], dirs[i][2] - dirs[q][2]) * Rm, cd = channelOf(Math.max(A[i], 1))[1];
     len[i] = L;
+    let lo = h[i], hi = h[i]; for (const j of nb[i]) { lo = Math.min(lo, h[j]); hi = Math.max(hi, h[j]); }
     bed[i] = Math.min(Math.max(h[i] - cd - incisionOf(rv, 0, A[i]), bed[q] + 0.0002 * L), bed[q] + gradeOf(A[i]) * L * (rv.kind === 'dry' ? 5 : 1)); // (a dry world's beds were graded long ago, and less: they cut less deep)
+    bed[i] = Math.max(bed[i], h[i] - cd - maxCutOf(rv, 0, hi - lo, arid[i])); // (but no deeper under its ground than the country's own relief lets a valley be: a plateau's rivers run on it)
   }
   return (rv.net0 = { K, N, h, wet, arid, A, down, bed, lev, dirs, idx });
 }
 /** How far a stream's bed lies under its node's ground past its channel's depth (m): bigger streams a little deeper. */
+/** The deepest a stream's bed lies under its node's ground past its channel (m): a share of the relief round it (rel: the highest less the lowest of its neighbors), more on dry, high ground (canyons). */
+const maxCutOf = (rv, k, rel, arid) => Math.min(2500, (0.3 * rel + 5 + 0.0003 * rv.levels[k].cell) * (1 + 1.5 * (rv.kind === 'dry' ? 1 : arid) * (rv.canyonK ?? 1)));
 const incisionOf = (rv, k, A) => (rv.kind === 'dry' ? 0.5 : 1) * Math.min(40, 2 + 2.5 * Math.log1p(A / 50));
 
 // ───────── a node ─────────
@@ -217,8 +221,8 @@ function nodeK(rv, k, f, ix, iy) {
     const c = nearestOn(R, p, n, 2.2 * lv.cell);
     if (c && c.z < g.h - 0.5 * cd && (!J || c.d < J.d)) J = c;
   }
-  let low = null;
-  for (const [nf, nx, ny] of neighbors(rv, k, f, ix, iy)) { const q = groundOf(rv, k, nf, nx, ny); if (q.h < g.h - 0.05 && (!low || q.h < low.g.h)) low = { f: nf, ix: nx, iy: ny, g: q }; }
+  let low = null, lo = g.h, hi = g.h;
+  for (const [nf, nx, ny] of neighbors(rv, k, f, ix, iy)) { const q = groundOf(rv, k, nf, nx, ny); lo = Math.min(lo, q.h); hi = Math.max(hi, q.h); if (q.h < g.h - 0.05 && (!low || q.h < low.g.h)) low = { f: nf, ix: nx, iy: ny, g: q }; }
   let bt;
   if (J && (J.d <= 1.1 * lv.cell || !low)) { N.tgt = { junction: true, p: J.pt, z: J.z, R: J.R }; bt = J.z; }
   else if (low) {
@@ -227,6 +231,7 @@ function nodeK(rv, k, f, ix, iy) {
   } else return N; // (a pit: the stream ends here)
   const L = Math.hypot(p[0] - N.tgt.p[0], p[1] - N.tgt.p[1], p[2] - N.tgt.p[2]);
   N.bed = Math.min(Math.max(g.h - cd - incisionOf(rv, k, A), bt + 0.0005 * L), bt + gradeOf(A) * L * (rv.kind === 'dry' ? 5 : 1));
+  N.bed = Math.max(N.bed, g.h - cd - maxCutOf(rv, k, hi - lo, g.arid));
   N.tgt.z = bt;
   return N;
 }
@@ -253,8 +258,8 @@ function shapeOf(rv, k, A, I, arid, Ls) {
   const [cw, cd] = channelOf(A), cell = rv.levels[k].cell;
   const mtn = smooth(25, 350, I), dry = rv.kind === 'dry' ? 1 : arid;
   const canyon = clamp01(dry * smooth(150, 700, I) * (rv.canyonK ?? 1));
-  let ws = mix(0.06, 0.72, mtn), fw = cw * mix(12, 1.2, mtn) + 0.04 * I * (1 - mtn);
-  ws = mix(ws, 2.4, canyon); fw = mix(fw, cw * 1.5 + 0.06 * I, canyon);
+  let ws = mix(0.06, 0.45, mtn), fw = cw * mix(12, 1.2, mtn) + 0.04 * I * (1 - mtn);
+  ws = mix(ws, 1.6, canyon); fw = mix(fw, cw * 1.5 + 0.06 * I, canyon);
   const lam = 24 * cw, flat = 1 - smooth(15, 120, I);
   const ma = Math.min(0.1 * lam, 0.4 * fw) * flat * (rv.kind === 'dry' ? 0.5 : 1), mk = Math.max(1, Math.round((2 * Ls) / lam));
   const ter = canyon > 0.05 ? mix(40, 160, rnd(rv.seed, k, Math.floor(A), 3)) : 0;
