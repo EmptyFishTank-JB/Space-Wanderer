@@ -1448,7 +1448,7 @@ export const SLOPE_MAX = 34;
  * Beetle steeper than WALL_SLOPE (deg), higher than its belly clears, is a wall: it stops there.
  */
 export const FALL_SLOPE = 48, WALL_SLOPE = 62;
-const cliffs = (body) => versionOf(body) === TERRAIN_V3;
+const cliffs = (body) => versionOf(body) >= TERRAIN_V3;
 /** A wheel hangs (or is pushed up) no further than this from the hull's own ground (m), at (x, y) m from its middle. */
 const droop = (h, x, y) => Math.max(-(1.2 * Math.hypot(x, y) + 0.4), Math.min(1.2 * Math.hypot(x, y) + 0.4, h));
 function drive(scene, c, input, dt) {

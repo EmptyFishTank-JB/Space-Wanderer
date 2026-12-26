@@ -5,6 +5,8 @@
 // world on a padded cube map (bicubic, so the ground is continuous), and relief() adds noise on top at every scale.
 // Heights are in units of the world's relief (1 = the highest range); the sea's level is 0 on a world with seas. Pure.
 import { hash, strHash, fbm3, noise3 } from '../render/gfx.js';
+import { pgDefault } from './planet-gen.js';
+import { climateGen, climateHere } from './planet-climate.js';
 
 const LEGACY = typeof process !== 'undefined' && !!process.env && process.env.SW_LEGACY_TERRAIN === '1';
 const N = 64, PAD = 4, M = N + 2 * PAD, CH = 4;
@@ -21,26 +23,29 @@ const smooth = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t
 const gauss = (d, s) => Math.exp(-(d / s) * (d / s));
 const hump = (d, s) => { const t = d / s; return t * Math.exp(1 - t); }; // 0 at the boundary, 1 at s out, then fading
 
-/** A world's plates and fields (cached by its seed key), or null where it has none. */
-export function terrainFor(b, sysSeed) {
+/**
+ * A world's plates and fields (cached by its seed key), or null where it has none. pg: the planet generator's plates (terrain version 4, planet-gen.js: the same plates, with the crust's age in the
+ * heights and the hotspots' tracks along the plates' motion); by default whether the scenes' default version has it for this world (a world's own version: world3d.js terrainOf).
+ */
+export function terrainFor(b, sysSeed, pg = pgDefault(b)) {
   if (!hasPlates(b)) return null;
-  const key = `${sysSeed}:${b.id}`;
+  const base = `${sysSeed}:${b.id}`, key = pg ? `${base}:pg` : base;
   let P = cache.get(key);
   if (P) return P;
-  P = runWhole(planetGen(b, strHash(key) % 100000));
+  P = runWhole(planetGen(b, strHash(base) % 100000, pg));
   keep(key, P);
   return P;
 }
 /** A world's plates if they're made already, else null (never builds them). */
-export const peekTerrain = (b, sysSeed) => cache.get(`${sysSeed}:${b.id}`) || null;
+export const peekTerrain = (b, sysSeed, pg = pgDefault(b)) => cache.get(`${sysSeed}:${b.id}${pg ? ':pg' : ''}`) || null;
 const keep = (key, P) => { if (cache.size >= 24) cache.delete(cache.keys().next().value); cache.set(key, P); };
 const runWhole = (g) => { let r; while (!(r = g.next()).done); return r.value; };
 /** A world's plates made as a job in slices (a generator, its value the plates); null where it has none or already has them. world-prep.js drives it between frames. */
-export function terrainJob(b, sysSeed) {
+export function terrainJob(b, sysSeed, pg = pgDefault(b)) {
   if (!hasPlates(b)) return null;
-  const key = `${sysSeed}:${b.id}`;
+  const base = `${sysSeed}:${b.id}`, key = pg ? `${base}:pg` : base;
   if (cache.has(key)) return null;
-  return (function* () { const P = yield* planetGen(b, strHash(key) % 100000); keep(key, P); return P; })();
+  return (function* () { const P = yield* planetGen(b, strHash(base) % 100000, pg); keep(key, P); return P; })();
 }
 /** The cube map's six faces of a world as a job in slices (the faces are otherwise made one at a time as the ground over them is first asked for, a face about 20 ms). */
 export function* facesGen(P) {
@@ -57,7 +62,7 @@ export function* facesGen(P) {
 /** Whether all six faces are made. */
 export const facesBuilt = (P) => P.built.every((v) => v === 1);
 
-function* planetGen(b, seed) {
+function* planetGen(b, seed, pg = false) {
   const R = b.radiusKm, living = b.type === 'earth_like', icy = b.type === 'icy' || b.type === 'ammonia';
   const r = (k) => hash(k, 77, seed);
   const np = (R >= 5000 ? 14 + Math.floor(r(1) * 15) : R >= 3000 ? 9 + Math.floor(r(1) * 8) : 5 + Math.floor(r(1) * 4));
@@ -73,10 +78,11 @@ function* planetGen(b, seed) {
     const az = r(5000 + i * 7) * 2 - 1, aa = r(5001 + i * 7) * Math.PI * 2, ar = Math.sqrt(1 - az * az), sp = 0.35 + 0.65 * r(5002 + i * 7), q = r(5003 + i * 7);
     plates.push({ c: best, om: [ar * Math.cos(aa) * sp, ar * Math.sin(aa) * sp, az * sp], cont: false, base: 0, w: 0.13 * q * q * q - 0.045 });
   }
-  const P = { seed, plates, chord: null, hot: [], isl: [], living, icy, amp: icy ? 0.55 : 1, grid: null, stripe: 0.02 + 0.01 * r(11), seaFrac: 0.6 + 0.12 * r(12), k1: 0.34, k2: 0.16, shift: 0 };
+  const P = { seed, plates, chord: null, hot: [], isl: [], living, icy, amp: icy ? 0.55 : 1, grid: null, stripe: 0.02 + 0.01 * r(11), seaFrac: 0.6 + 0.12 * r(12), k1: 0.34, k2: 0.16, shift: 0, pg, rec: pg ? { radiusKm: R, tempK: b.tempK, type: b.type } : null };
   const chord = [];
   for (let i = 0; i < np; i++) { chord.push([]); for (let j = 0; j < np; j++) chord[i].push(Math.hypot(plates[i].c[0] - plates[j].c[0], plates[i].c[1] - plates[j].c[1], plates[i].c[2] - plates[j].c[2]) || 1); }
   P.chord = chord;
+  if (pg) P.cl = pairMotion(plates); // (the planet generator: how each pair of plates meets, worked at the middle between them)
   // each plate's share of the sphere and who its neighbors are, from an even scatter of points (no warp: the shares are only a guide)
   const area = new Float64Array(np), adj = [], NS = 1400;
   for (let i = 0; i < np; i++) adj.push(new Float64Array(np));
@@ -125,7 +131,8 @@ function* planetGen(b, seed) {
     for (let i = 0; i < nCh; i++) {
       const z = r(310 + i) * 2 - 1, a = r(320 + i) * Math.PI * 2, rr = Math.sqrt(1 - z * z), c0 = [rr * Math.cos(a), rr * Math.sin(a), z], ta = r(330 + i) * Math.PI * 2;
       let t1 = [-c0[1], c0[0], 0]; const tl = Math.hypot(...t1) || 1; t1 = [t1[0] / tl, t1[1] / tl, t1[2] / tl]; const t2 = [c0[1] * t1[2] - c0[2] * t1[1], c0[2] * t1[0] - c0[0] * t1[2], c0[0] * t1[1] - c0[1] * t1[0]];
-      const hd = [t1[0] * Math.cos(ta) + t2[0] * Math.sin(ta), t1[1] * Math.cos(ta) + t2[1] * Math.sin(ta), t1[2] * Math.cos(ta) + t2[2] * Math.sin(ta)], n = 4 + Math.floor(r(340 + i) * 6), sp = 0.03 + 0.03 * r(350 + i), bend = (r(360 + i) - 0.5) * 0.5;
+      let hd = [t1[0] * Math.cos(ta) + t2[0] * Math.sin(ta), t1[1] * Math.cos(ta) + t2[1] * Math.sin(ta), t1[2] * Math.cos(ta) + t2[2] * Math.sin(ta)]; const n = 4 + Math.floor(r(340 + i) * 6), sp = 0.03 + 0.03 * r(350 + i), bend = (r(360 + i) - 0.5) * (pg ? 0.25 : 0.5);
+      if (pg) hd = trackDir(plates, c0) || hd; // (the planet generator: a hotspot's islands are carried off along its plate's motion, the youngest and tallest over the hotspot)
       for (let k = 0; k < n; k++) {
         const ang = k * sp, off = (r(370 + i * 20 + k) - 0.5) * sp * 0.7 + bend * ang, pc = [c0[0] * Math.cos(ang) + hd[0] * Math.sin(ang), c0[1] * Math.cos(ang) + hd[1] * Math.sin(ang), c0[2] * Math.cos(ang) + hd[2] * Math.sin(ang)];
         const nx = [pc[1] * hd[2] - pc[2] * hd[1], pc[2] * hd[0] - pc[0] * hd[2], pc[0] * hd[1] - pc[1] * hd[0]], c = [pc[0] + nx[0] * off, pc[1] + nx[1] * off, pc[2] + nx[2] * off], l = Math.hypot(...c);
@@ -174,7 +181,8 @@ function fieldAt(P, x, y, z, out) {
   const dots = DOTS;
   for (let i = 0; i < np; i++) { const d = qx * pl[i].c[0] + qy * pl[i].c[1] + qz * pl[i].c[2] + pl[i].w; dots[i] = d; if (d > da) { da = d; a = i; } }
   let sw = 0, sb = 0;
-  for (let i = 0; i < np; i++) { const dd = dots[i] - da; if (dd < -0.4) continue; const e = Math.exp(dd / 0.05); sw += e; sb += e * pl[i].base; }
+  if (P.pg) { CR.t = 1; CR.dc = 9; CR.kind = 0; CR.dk = 9; }
+  for (let i = 0; i < np; i++) { const dd = dots[i] - da; if (dd < -0.4) continue; const e = Math.exp(dd / 0.05); sw += e; sb += e * (P.pg ? pl[i].base + crustAdj(P, i, a, qx, qy, qz) : pl[i].base); }
   let up = 0, mt = 0, dsel = 0.5, best = 0;
   const A = pl[a], amp = P.amp;
   for (let b = 0; b < np; b++) {
@@ -201,7 +209,7 @@ function fieldAt(P, x, y, z, out) {
     } else { // ocean against ocean: an arc on the overriding plate (the lower index), a trench on the other
       const arc = a < b ? Wc * 0.8 * hump(d, 0.04) * (0.15 + 0.85 * smooth(0.4, 0.58, noise3(x * 22, y * 22, z * 22, s + 17))) : 0;
       u += arc - (a < b ? 0 : Wc * 0.5 * hump(d, 0.015)); if (a < b) mm += Wc * 0.5 * hump(d, 0.04);
-      u += Wd * 0.24 * gauss(d, 0.09); mm += Wd * 0.2 * gauss(d, 0.08); // the mid-ocean ridge
+      u += Wd * (P.pg ? 0.1 : 0.24) * gauss(d, 0.09); mm += Wd * 0.2 * gauss(d, 0.08); // the mid-ocean ridge (the planet generator: its broad rise is the young crust's, crustAdj; this is the axis)
     }
     if (!(A.cont && B.cont) && A.cont !== B.cont) u += 0; // (a margin pulling apart: nothing more than the base's own slope)
     const jog = (noise3(x * 12, y * 12, z * 12, s + 19) - 0.5) * 0.06; // transform: a fault whose line wanders (smoothly: no step)
@@ -209,10 +217,77 @@ function fieldAt(P, x, y, z, out) {
     up += u * amp; mt += mm;
     const sc = Math.abs(u) + mm;
     if (sc > best) { best = sc; dsel = d; }
+    if (P.pg && d < CR.dk) { CR.dk = d; CR.kind = Wc >= Wd && Wc >= Wt ? 1 : Wd >= Wt ? 2 : 3; } // (the nearest boundary's kind, for the maps: 1 closing, 2 opening, 3 sliding)
   }
   for (const h of P.hot) { const d = Math.acos(Math.min(1, x * h.c[0] + y * h.c[1] + z * h.c[2])); up += h.h * gauss(d, h.s); }
   out[0] = sb / sw; out[1] = up; out[2] = dsel; out[3] = Math.min(1, mt * amp);
   return a;
+}
+
+// ---- the planet generator's crust (terrain version 4: planet-gen.js) ----
+/** The age the crust has where it was made at a spreading boundary, as a share of the oldest sea floor (180 million years), and the continental crust's distance from a closing boundary. */
+const CR = { t: 1, dc: 9, kind: 0, dk: 9 };
+/** The oldest sea floor's age (million years) and the distance (rad) from its ridge at which the sea floor is that old. */
+export const OCEAN_MYR = 180, OCEAN_RAD = 0.75;
+/**
+ * How the planet generator moves plate i's base at the warped point q (units of the relief): a sea floor sinks as it ages away from its ridge (the depth grows as the root of the age, flattening
+ * when old: Parsons and Sclater's curve), a continent stands a little higher near the closing boundaries that built it and lower over its old interior (the cratons). Continuous in q: every
+ * distance is the plates' own dot products. a: the plate q lies on (its numbers are kept in CR for crustAt).
+ */
+function crustAdj(P, i, a, qx, qy, qz) {
+  const pl = P.plates, A = pl[i], np = pl.length, dots = DOTS;
+  let dr = 9, dc = 9;
+  for (let j = 0; j < np; j++) {
+    if (j === i) continue;
+    const g = (dots[i] - dots[j]) / P.chord[i][j];
+    if (g > 1.2) continue;
+    const d = Math.asin(Math.max(0, Math.min(1, g))), B = pl[j];
+    let nx = B.c[0] - A.c[0], ny = B.c[1] - A.c[1], nz = B.c[2] - A.c[2]; const dn = nx * qx + ny * qy + nz * qz; nx -= qx * dn; ny -= qy * dn; nz -= qz * dn;
+    const nl = Math.hypot(nx, ny, nz) || 1, rx = A.om[0] - B.om[0], ry = A.om[1] - B.om[1], rz = A.om[2] - B.om[2];
+    const cl = Math.max(-1, Math.min(1, ((ry * qz - rz * qy) * nx + (rz * qx - rx * qz) * ny + (rx * qy - ry * qx) * nz) / nl / 0.9));
+    dr = Math.min(dr, d + 1.5 * (1 - smooth(0.15, 0.5, -cl))); // (the nearest spreading boundary: a closing or sliding one counts as far)
+    dc = Math.min(dc, d + 1.5 * (1 - smooth(0.0, 0.3, cl)));
+  }
+  if (A.cont) {
+    if (i === a) CR.dc = dc;
+    return 0.05 * gauss(dc, 0.22) - 0.035 * smooth(0.3, 0.8, dc); // (young belts stand up; the old shields are worn down)
+  }
+  const t = Math.min(1, dr / OCEAN_RAD);
+  if (i === a) CR.t = t;
+  return 0.18 - 0.48 * Math.sqrt(t) * (1 - 0.3 * t);
+}
+/** The closing speed of every pair of plates at the middle between them (+ toward each other): unused by the heights (they work it at the point), kept for the maps' legend. */
+function pairMotion(plates) {
+  const n = plates.length, out = [];
+  for (let i = 0; i < n; i++) {
+    out.push(new Float32Array(n));
+    for (let j = 0; j < n; j++) {
+      if (i === j) continue;
+      const A = plates[i], B = plates[j], m = [A.c[0] + B.c[0], A.c[1] + B.c[1], A.c[2] + B.c[2]], ml = Math.hypot(...m) || 1, q = [m[0] / ml, m[1] / ml, m[2] / ml];
+      let nn = [B.c[0] - A.c[0], B.c[1] - A.c[1], B.c[2] - A.c[2]]; const dn = nn[0] * q[0] + nn[1] * q[1] + nn[2] * q[2]; nn = [nn[0] - q[0] * dn, nn[1] - q[1] * dn, nn[2] - q[2] * dn]; const nl = Math.hypot(...nn) || 1;
+      const r = [A.om[0] - B.om[0], A.om[1] - B.om[1], A.om[2] - B.om[2]], v = [r[1] * q[2] - r[2] * q[1], r[2] * q[0] - r[0] * q[2], r[0] * q[1] - r[1] * q[0]];
+      out[i][j] = (v[0] * nn[0] + v[1] * nn[1] + v[2] * nn[2]) / nl;
+    }
+  }
+  return out;
+}
+/** The way a hotspot's track runs from c (unit): its plate's motion there (the plate whose middle is nearest, weighted as the Voronoi is, unwarped); null where the plate barely moves. */
+function trackDir(plates, c) {
+  let a = 0, da = -9;
+  for (let i = 0; i < plates.length; i++) { const d = c[0] * plates[i].c[0] + c[1] * plates[i].c[1] + c[2] * plates[i].c[2] + plates[i].w; if (d > da) { da = d; a = i; } }
+  const o = plates[a].om, v = [o[1] * c[2] - o[2] * c[1], o[2] * c[0] - o[0] * c[2], o[0] * c[1] - o[1] * c[0]], l = Math.hypot(...v);
+  return l > 0.05 ? [v[0] / l, v[1] / l, v[2] / l] : null;
+}
+/**
+ * The planet generator's crust at a unit direction (the terrain's frame), for the maps and the tools: { plate, cont, ageMyr (a sea floor's age, or a continent's in millions of years), boundary
+ * (the nearest boundary's kind: 'closing', 'opening', 'sliding'), d (rad to it) }. Null on plates that are not the generator's.
+ */
+export function crustAt(P, n) {
+  if (!P || !P.pg) return null;
+  const o = new Float64Array(CH), plate = fieldAt(P, n[0], n[1], n[2], o), cont = P.plates[plate].cont;
+  const old = 1 - Math.abs(fbm3(n[0] * 4 + 2, n[1] * 4, n[2] * 4 - 1, P.seed + 6, 3) * 2 - 1); // (shape()'s own fossil belts: a continent's oldest cores)
+  const ageMyr = cont ? 200 + 3300 * smooth(0.05, 0.75, CR.dc) * (0.55 + 0.45 * (1 - old)) : OCEAN_MYR * CR.t;
+  return { plate, cont, ageMyr, boundary: ['', 'closing', 'opening', 'sliding'][CR.kind] || '', d: CR.dk, base: o[0] - P.shift, uplift: o[1], mountain: o[3] };
 }
 
 /** The plate under a direction, with the field there: { plate, base, uplift, d, mountain }. */
@@ -379,12 +454,12 @@ function* riversGen(P) {
   P.riv = null; // (while the heights are asked: no carve)
   const N = HW * HH, h = new Float32Array(N), d = [0, 0, 0], s = P.seed;
   const dirOf = (i, j) => { const lat = ((j + 0.5) / HH - 0.5) * Math.PI, lon = ((i + 0.5) / HW) * Math.PI * 2, cl = Math.cos(lat); return [cl * Math.cos(lon), Math.sin(lat), cl * Math.sin(lon)]; };
-  const wt = new Float32Array(N);
+  const wt = new Float32Array(N), C = P.pg ? P.clim || (yield* climateGen(P, P.rec)) : null, relKm = C ? C.relKm : 0; // (the planet generator: the flow is its climate's runoff, planet-climate.js)
   for (let j = 0; j < HH; j++) for (let i = 0; i < HW; i++) {
     if ((i & 127) === 127) yield; // (a slice every 128 cells: well under a millisecond)
     const dd = dirOf(i, j), k = j * HW + i; h[k] = terrainUnit(P, dd, false);
     const lat = Math.abs(Math.asin(dd[1])) * 180 / Math.PI;
-    wt[k] = Math.max(0.12, (0.3 + 0.9 * Math.exp(-((lat / 16) ** 2)) + 0.7 * Math.exp(-(((lat - 52) / 15) ** 2)) - 0.45 * Math.exp(-(((lat - 27) / 8) ** 2))) * (0.55 + 0.9 * fbm3(dd[0] * 3 + 7, dd[1] * 3, dd[2] * 3, s + 41, 2)));
+    wt[k] = C ? climateHere(C, dd, Math.max(0, h[k]) * relKm).runoff : Math.max(0.12, (0.3 + 0.9 * Math.exp(-((lat / 16) ** 2)) + 0.7 * Math.exp(-(((lat - 52) / 15) ** 2)) - 0.45 * Math.exp(-(((lat - 27) / 8) ** 2))) * (0.55 + 0.9 * fbm3(dd[0] * 3 + 7, dd[1] * 3, dd[2] * 3, s + 41, 2)));
   }
   // priority flood from the sea: every land cell drains to the neighbor it was reached from; a depression is filled to its lowest rim
   const lev = new Float32Array(N), down = new Int32Array(N).fill(-1), closed = new Uint8Array(N), ord = new Int32Array(N); let no = 0;

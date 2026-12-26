@@ -777,7 +777,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const R = this.R, landC = mul(c.pal.land || c.pal.base || [120, 110, 100], 0.9), rock = c.pal.dark || mul(c.pal.land || c.pal.base || [120, 110, 100], 0.7);
     const run = { plan: { slots: [] }, view: { W: R.w, H: R.h, focal: R.focal }, origin: { Rm: c.body.R * 1000, u0: 0, w0: 0 }, sink, fx: null, crisp: !!o.post.crisp, seamless: !!(o.post.crisp && o.post.seamless), seabed: false, fill: false, c: { ...c, rock, lamps: (c.lamps || []).slice(0, 8), landC } };
     const T = gpuTerrain(); // (terrain version 3: the rocks and plants stand in the ground's long shadows too)
-    if (T && T.shadow && T.flags.shadows && this.terr && this.terr.body === c.body && versionOf(c.body) === TERRAIN_V3) run.shade = { map: T.shadow, eye: [c.eyeB[0] * 1000, c.eyeB[1] * 1000, c.eyeB[2] * 1000], R: c.body.R * 1000, air: c.atmo > 0 };
+    if (T && T.shadow && T.flags.shadows && this.terr && this.terr.body === c.body && versionOf(c.body) >= TERRAIN_V3) run.shade = { map: T.shadow, eye: [c.eyeB[0] * 1000, c.eyeB[1] * 1000, c.eyeB[2] * 1000], R: c.body.R * 1000, air: c.atmo > 0 };
     if (G.drawGround(R, run, o)) this.stats.scatter = { rocks: G.last.rocks, plants: G.last.plants };
   }
   /** The ground's cloud shade as a card texture (gpu-sea-draw.js shadowField), from the numbers groundOnCard has: null where the layered weather is off or there is nothing to shade (the coarse field serves). */
@@ -1073,7 +1073,7 @@ export class GraphicsRenderer extends SpaceRenderer {
       const d = v3.len(v3.sub(cam.p, b.c)), alt = d - b.R;
       if (b.R * this.R.focal / Math.max(d, 1e-6) < 5) continue; // (a speck: the ball's)
       // (terrain version 3 from high up: its relief is laid over the ball while the world is big enough on the screen to show it, gpu-terrain-light.js; 0 elsewhere)
-      const relief = versionOf(b) === TERRAIN_V3 && lightFlags().on ? Math.max(0, Math.min(1, (b.R * this.R.focal / Math.max(d, 1e-6) - 60) / 80)) : 0;
+      const relief = versionOf(b) >= TERRAIN_V3 && lightFlags().on ? Math.max(0, Math.min(1, (b.R * this.R.focal / Math.max(d, 1e-6) - 60) / 80)) : 0;
       if (!far && coverAt(alt) <= 0 && !relief) continue;
       if (!best || alt < best.alt) best = { body: b, alt, relief };
     }

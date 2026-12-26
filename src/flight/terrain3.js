@@ -14,6 +14,8 @@ import { impactSites } from './impact-sites.js';
 import { addBound } from './geology.js';
 import { makeRivers, riversAt, applyRivers } from './rivers.js';
 import { riverKnobs, canyonSites } from './river-sites.js';
+import { planetOn } from './planet-gen.js';
+import { climateOf, climateHere } from './planet-climate.js';
 
 /** Whether version 3 has a ground of its own for a body (solid, with a relief, not a water world's sea). */
 export const hasV3 = (body) => !!body && body.relief > 0 && body.type !== 'water_world' && !!body.basis;
@@ -93,11 +95,23 @@ function levelAt(body, n) {
   const hb = body.relief * B.u * 1000 + L[0], list = impactsAt(impactsOf(body), n, 200, false, []);
   return hb + (list.length ? applyImpacts(list, n[0] * Rm, n[1] * Rm, n[2] * Rm, Rm, 200, hb, hb).h0 : 0);
 }
+/** The planet generator's climate of a world on terrain version 4 (planet-climate.js), made once a world; null elsewhere (versions 1 to 3, an authored world, a world with no seas). */
+export const climateFor = (body) => (planetOn(body) ? climateOf(terrainOf(body), body.b) : null);
+/**
+ * The planet generator's climate and biome at a body-fixed direction for ground hKm over the sea (default: the broad ground's): { T (deg C at the ground), tSea, rain (mm a year), ai (the aridity
+ * index), arid (0..1), runoff (the rivers' share against a temperate world's), biome (planet-climate.js BIOMES), ocean (km to the sea) }; null where the world has no such climate.
+ */
+export function planetFlags(body, n, hKm) {
+  const C = climateFor(body);
+  if (!C) return null;
+  return climateHere(C, tdir(body, n), hKm ?? Math.max(0, broadAt(body, n).u) * body.relief);
+}
 /** A world's dry regions, made once (the tables both twins read): { list, count, data (drylands.js packRegions) }. */
 export function dryOf(body) {
   if (body._dry) return body._dry;
-  const sort = drySort(body);
-  const list = sort ? dryRegions(body, geologyOf(body), sort, (n) => broadAt(body, n), (n) => levelAt(body, n), (n) => reliefAt(body, n), sort === 'sol' ? SOL_DRY[body.b.id] : null) : [];
+  const sort = drySort(body), C = sort === 'water' ? climateFor(body) : null; // (version 4: the deserts lie where the planet generator's climate is dry)
+  const arid = C ? (n) => climateHere(C, tdir(body, n), Math.max(0, broadAt(body, n).u) * body.relief).arid : null;
+  const list = sort ? dryRegions(body, geologyOf(body), sort, (n) => broadAt(body, n), (n) => levelAt(body, n), (n) => reliefAt(body, n), sort === 'sol' ? SOL_DRY[body.b.id] : null, arid) : [];
   return (body._dry = { sort, list, count: Math.min(MAX_DRY, list.length), data: packRegions(list, body.R * 1000) });
 }
 const DRY = { own: 0, par: 0, pw: 0, pl: 0, flags: [0, 0, 0, 0] };
@@ -166,7 +180,10 @@ function groundNoRiv(body, n, sM) {
   WET = false;
   const h = height3(body, n, sM, null, [0, 0], { noRiv: true })[0] * 1000, wet = WET;
   if (P) P.rivK = k;
-  return { h, wet, arid: wet ? 0 : dryFlags(body, n, sM).arid };
+  const C = wet ? null : climateFor(body), arid = wet ? 0 : dryFlags(body, n, sM).arid;
+  if (!C) return { h, wet, arid };
+  const q = climateHere(C, tdir(body, n), Math.max(0, h) / 1000); // (version 4: the flow is the rain's, less what the warmth evaporates (planet-climate.js runoffOf); a desert's streams are dry beds)
+  return { h, wet, arid: Math.max(arid, q.arid), rain: q.runoff };
 }
 /**
  * A world's rivers and canyons (stage 5: river-sites.js chooses, rivers.js routes and shapes), made once, or null (none; or a living plate world's drainage not in yet: asked again later). ?rivers=0:
@@ -251,7 +268,7 @@ const MAX_HEIGHTS = 300000;
 const TMP = [0, 0], D = [0, 0, 0];
 /** The finest grid's vertex heights, kept (cleared when the drainage fades in or the flats change). */
 function vertexStore(body, flats) {
-  const P = body._terr, key = `${body.seed}:${body.relief}:${body.terrainVersion}:${P ? `${P.riv ? 1 : 0}:${P.rivK ?? 1}` : ''}:${(body.flats || []).length}:${flats === body.flats ? 'a' : (flats || []).length}`;
+  const P = terrainOf(body), key = `${body.seed}:${body.relief}:${body.terrainVersion}:${P ? `${P.riv ? 1 : 0}:${P.rivK ?? 1}` : ''}:${(body.flats || []).length}:${flats === body.flats ? 'a' : (flats || []).length}`;
   let s = body._v3 && body._v3.get(flats || 0);
   if (!s || s.key !== key) { (body._v3 ??= new Map()).set(flats || 0, (s = { key, map: new Map() })); if (body._v3.size > 4) body._v3 = new Map([[flats || 0, s]]); }
   return s.map;

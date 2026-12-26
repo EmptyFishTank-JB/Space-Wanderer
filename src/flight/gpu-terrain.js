@@ -230,7 +230,7 @@ export function terrainParams(body, sysSeed) {
   const flats = (body.flats || []).slice(0, MAX_FLATS).map((fl) => ({ n: [fl.n[0], fl.n[1], fl.n[2]], r: fl.r, h: fl.h }));
   const P = body.b && body.texSeed !== undefined && body.b.radiusKm ? (peekTerrain(body.b, body.texSeed) || terrainFor(body.b, body.texSeed)) : null;
   const [e1, e2, ax] = body.basis;
-  const seas = !!body.seas, tex = bodyTexture(body.b, body.texSeed), v3on = versionOf(body) === TERRAIN_V3 && hasV3(body);
+  const seas = !!body.seas, tex = bodyTexture(body.b, body.texSeed), v3on = versionOf(body) >= TERRAIN_V3 && hasV3(body);
   const out = { relief: body.relief, R: body.R, seed: body.seed, bodySeed: body.seed, plates: !!P, e1, ax, e2, seas: !seas ? 0 : P && body.type !== 'water_world' ? 2 : 1, craters: [], flats, isl: [], grid: null, riv: null, rivOn: 0, tex, v3: v3on, geo: v3on ? { ...geologyOf(body) } : null, dry: v3on ? dryOf(body) : null, imp: v3on ? impactsOf(body) : null, rv: v3on ? riversOf(body) : null };
   if (P) {
     if (!facesBuilt(P)) { const g = facesGen(P); while (!g.next().done); }
