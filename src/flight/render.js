@@ -1601,8 +1601,7 @@ export class SpaceRenderer {
    */
   starMark(S, iz) {
     const xi = Math.floor(S.sx), yi = Math.floor(S.sy);
-    const r = S.kind === 'speck' ? S.pr : S.prad === Infinity ? W : S.prad;
-    return { x: S.sx, y: S.sy, r, c: hex(S.b.b.color || '#ffffff'), k: xi >= 0 && yi >= 0 && xi < W && yi < H ? yi * W + xi : -1, iz, gk: giantGlareK(S.b, r) }; // (gk: a large giant's weaker glare, the card's only)
+    return { x: S.sx, y: S.sy, r: S.kind === 'speck' ? S.pr : S.prad === Infinity ? W : S.prad, c: hex(S.b.b.color || '#ffffff'), k: xi >= 0 && yi >= 0 && xi < W && yi < H ? yi * W + xi : -1, iz };
   }
   /**
    * The worlds, farthest first (list: { b, d }, sorted so; near: groundBody's, the world whose ground is a mesh), all
@@ -3023,7 +3022,7 @@ export class SpaceRenderer {
       // (in a giant's air, as much of it as comes through the haze)
       const k = (this.airFrame ? this.airFrame.A.through(Math.max(0, Math.min(W - 1, s.x)), Math.max(0, Math.min(H - 1, s.y)), 1e9) : 1) * (o.glareK ?? 1); // (glareK: Continuum's jump fading the system out or in)
       if (seen && k > 0.01) {
-        if (OV) { const P = OV.dirAt(s.x, s.y), tz = s.k >= 0 ? s.iz : -1, gk = k * (s.gk ?? 1); OV.glow(P, Math.max(3, Math.min(60, s.r * 1.2)), [255, 255, 255], 0.5 * gk, tz); OV.glow(P, Math.max(10, Math.min(160, s.r * 3 + 12)), s.c, 0.35 * gk, tz); } // (gk: giantstar.js, a giant's glare weaker as its disc grows: the card's only) // (the card's: a glow at the star's direction, the test of what stands in front there made by the card)
+        if (OV) { const P = OV.dirAt(s.x, s.y), tz = s.k >= 0 ? s.iz : -1, gk = k * giantGlareK(o.scene && o.scene.star, s.r); OV.glow(P, Math.max(3, Math.min(60, s.r * 1.2)), [255, 255, 255], 0.5 * gk, tz); OV.glow(P, Math.max(10, Math.min(160, s.r * 3 + 12)), s.c, 0.35 * gk, tz); } // (gk: giantstar.js, a giant's glare weaker as its disc grows: the card's only) // (the card's: a glow at the star's direction, the test of what stands in front there made by the card)
         else { used.glare = true; glare.globalCompositeOperation = 'lighter'; glowS(glare, [255, 255, 255], s.x, s.y, Math.max(3, Math.min(60, s.r * 1.2)), 0.5 * k); glowS(glare, s.c, s.x, s.y, Math.max(10, Math.min(160, s.r * 3 + 12)), 0.35 * k); glare.globalCompositeOperation = 'source-over'; }
       }
     }
