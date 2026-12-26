@@ -270,15 +270,21 @@ export function impactMask(list, px, py, pz, Rm, sp) {
   return m;
 }
 
-/** How much a young crater (degradation under 0.15) keeps the rivers off its bowl and rim (stage 5: it is younger than they are): 0..1, the most of any. */
+/**
+ * The young craters (degradation under 0.15) that keep the rivers off their bowls and rims at the sample (stage 5: they are younger than the rivers): the first four in the list's order, each one's
+ * weight 0..1 (YOUNG.k) and radius (YOUNG.r). Returns how many.
+ */
+export const YOUNG = { k: [0, 0, 0, 0], r: [1, 1, 1, 1], n: 0 };
 export function youngMask(list, px, py, pz, Rm) {
-  let m = 0;
+  let n = 0;
+  YOUNG.k.fill(0); YOUNG.r.fill(1);
   for (const F of list) {
+    if (n >= 4) break;
     if (F.kind !== IMP.crater || !(F.age < 0.15)) continue;
     const dx = px - F.c[0], dy = py - F.c[1], dz = pz - F.c[2], r = 2 * Rm * Math.asin(Math.min(1, Math.sqrt(dx * dx + dy * dy + dz * dz) / (2 * Rm))), k = (1 - smooth(1.2, 1.6, r / F.R)) * (1 - smooth(0.05, 0.15, F.age));
-    if (k > m) m = k;
+    if (k > 0) { YOUNG.k[n] = k; YOUNG.r[n] = F.R; n++; }
   }
-  return m;
+  return (YOUNG.n = n);
 }
 const SEC_C = Array.from({ length: 9 }, (_, k) => Math.fround(Math.cos((k * 6.2831853) / 9))), SEC_S = Array.from({ length: 9 }, (_, k) => Math.fround(Math.sin((k * 6.2831853) / 9)));
 const G = { r: 0, x: 0, cs: 1, sn: 0, lx: 0, ly: 0 };

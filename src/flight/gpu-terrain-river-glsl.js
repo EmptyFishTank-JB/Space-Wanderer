@@ -29,9 +29,10 @@ float rivPack(float bright) {
 }
 float rSmin(float a, float b, float k) { if (k <= 0.0) return min(a, b); float h = clamp(0.5 + (0.5 * (b - a)) / k, 0.0, 1.0); return mix(b, a, h) - k * h * (1.0 - h); }
 // the records at the sample (off: its offset from the middle the list was made for) over the ground h0 (this grid) and h1 (the parent's): the ground after on each (m)
-vec2 rivApply(vec3 off, float sp, float h0, float h1, float young) {
+float rKeep(float c) { float m = 0.0; for (int i = 0; i < 4; i++) m = max(m, gYK[i] * (1.0 - smth(0.4 * gYR[i], 1.2 * gYR[i], c))); return 1.0 - m; }
+vec2 rivApply(vec3 off, float sp, float h0, float h1, bool young) {
   gRiv = vec2(0.0);
-  float keep = 1.0 - young;
+  bool rYoung = young;
   vec3 up = normalize(vec3(gCi) * 1024.0 + gCf + off);
   float g0 = h0, g1 = h1;
   for (int i = 0; i < MAX_RIV; i++) {
@@ -50,7 +51,7 @@ vec2 rivApply(vec3 off, float sp, float h0, float h1, float young) {
       float cone = t2.x + (t2.y - t2.x) * pow(min(x, 1.0), 0.85);
       int nd = int(t3.y + 0.5);
       for (int k = 0; k < 2; k++) {
-        float s = k == 1 ? 2.0 * sp : sp, kb = smth(${f(BAND_LO)} * s, ${f(2 * BAND_LO)} * s, size) * keep, w = wgt * kb;
+        float s = k == 1 ? 2.0 * sp : sp, kb = smth(${f(BAND_LO)} * s, ${f(2 * BAND_LO)} * s, size) * (rYoung ? rKeep(abs(cone - (k == 1 ? h1 : h0))) : 1.0), w = wgt * kb;
         float h = k == 1 ? h1 : h0;
         h = t3.x > 0.0 ? h + max(0.0, cone - h) * w : h + (cone - h) * w * 0.9;
         if (nd > 0 && w > 0.0) {
@@ -78,15 +79,14 @@ vec2 rivApply(vec3 off, float sp, float h0, float h1, float young) {
     float lat = dot(v, sv), ma = t4.x, wob = t5.x, d;
     if (tt < 0.0) d = sqrt(lat * lat + tt * tt * L2);
     else if (tt > 1.0) d = sqrt(lat * lat + (tt - 1.0) * (tt - 1.0) * L2);
-    else d = abs(lat - ma * sin(3.14159265358979 * t4.y * t));
+    else d = abs(lat - ma * sin(3.14159265358979 * t4.y * t) - (wob != 0.0 ? wob * rWander(seed, (t * L) / t5.y) * 4.0 * t * (1.0 - t) : 0.0));
     if (d - ma - abs(wob) >= reach) continue;
-    if (wob != 0.0) d = max(0.0, d - wob * rWander(seed, (t * L) / t5.y) * 4.0 * t * (1.0 - t));
     float z = t2.x + (t2.y - t2.x) * t, hmax = t3.w;
     for (int k = 0; k < 2; k++) {
-      float s = k == 1 ? 2.0 * sp : sp, kb = smth(${f(BAND_LO)} * s, ${f(2 * BAND_LO)} * s, size) * keep;
+      float s = k == 1 ? 2.0 * sp : sp, kb = smth(${f(BAND_LO)} * s, ${f(2 * BAND_LO)} * s, size);
       if (!(kb > 0.0)) continue;
-      float h = k == 1 ? h1 : h0, g = k == 1 ? g1 : g0, ze = min(max(z, g - hmax), g - 0.5), cap = rCap(t2, t3, d, ze, s), fade = (1.0 - smth(0.75 * hmax, hmax, rW)) * kb;
-      float hn = h - (h - rSmin(h, cap, t4.z)) * fade;
+      float h = k == 1 ? h1 : h0, g = k == 1 ? g1 : g0, ze = min(max(z, g - hmax), g - 0.5), cap = rCap(t2, t3, d, ze, s), cut = h - rSmin(h, cap, t4.z), fade = (1.0 - smth(0.75 * hmax, hmax, rW)) * kb * (rYoung ? rKeep(cut) : 1.0);
+      float hn = h - cut * fade;
       if (k == 1) h1 = hn;
       else {
         h0 = hn;

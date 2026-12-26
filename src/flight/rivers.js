@@ -44,7 +44,7 @@ export const gradeOf = (A) => Math.max(0.0004, Math.min(0.25, 0.25 / Math.sqrt(M
 /**
  * A river piece's record (kind 1). a, b: its ends (m, body-fixed, on the sea-level sphere); z0, z1: the bed there (m); o: { cw, cd (the channel's half width and depth), fw (the floor's half width
  * past it), ws (the walls' slope, m/m), ter (their strata steps' height, m; 0: none), hmax (how high the walls are cut, m), ma, mk (the meanders' amplitude, m, and half waves), sk (the shoulder's
- * softness, m), wet (water's share; under 0, a dry bed's), wob, wl (the walls' wander, m, and its wavelength), seed, size (the band's: the stream's cell, m) }. id: its place in the order.
+ * softness, m), wet (water's share; under 0, a dry bed's), wob, wl (its course's wander either way, m, and its wavelength), seed, size (the band's: the stream's cell, m) }. id: its place in the order.
  */
 export function makeSeg(a, b, z0, z1, o, id) {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), Rm = Math.hypot(a[0], a[1], a[2]);
@@ -263,8 +263,8 @@ function shapeOf(rv, k, A, I, arid, Ls) {
   const lam = 24 * cw, flat = 1 - smooth(15, 120, I);
   const ma = Math.min(0.1 * lam, 0.4 * fw) * flat * (rv.kind === 'dry' ? 0.5 : 1), mk = Math.max(1, Math.round((2 * Ls) / lam));
   const ter = canyon > 0.05 ? mix(40, 160, rnd(rv.seed, k, Math.floor(A), 3)) : 0;
-  const budget = Math.max(5, (0.9 * cell - cw - fw - ma) * ws), hmax = Math.min(1.3 * I + 40, 2500, budget);
-  return { cw, cd: cd * (rv.kind === 'dry' ? 0.6 : 1), fw, ws, ter, hmax, ma, mk, sk: Math.min(30, 4 + 0.05 * hmax) * (1 - 0.7 * canyon), wob: canyon * 0.1 * (fw + hmax / ws), wl: Math.max(300, 6 * (fw + cw)), size: cell };
+  const wob = 0.07 * Ls, budget = Math.max(5, (0.9 * cell - cw - fw - ma - wob) * ws), hmax = Math.min(1.3 * I + 40, 2500, budget);
+  return { cw, cd: cd * (rv.kind === 'dry' ? 0.6 : 1), fw, ws, ter, hmax, ma, mk, sk: Math.min(30, 4 + 0.05 * hmax) * (1 - 0.7 * canyon), wob, wl: Math.max(200, Ls / 2.3), size: cell };
 }
 function recordsOf(rv, N) {
   const pts = pathOf(rv, N), T = N.tgt, out = [];
@@ -305,7 +305,7 @@ export function cellRecs(rv, k, f, ix, iy) {
   const c = faceDir(f, cellCenter(lv.K, ix), cellCenter(lv.K, iy), [0, 0, 0]), Rm = rv.Rm, cp = [c[0] * Rm, c[1] * Rm, c[2] * Rm];
   list = [];
   const extra = lv.half + 0.6 * lv.cell;
-  cellsNear(c, Rm, lv.K, lv.half + 3.9 * lv.cell, (nf, x, y) => {
+  cellsNear(c, Rm, lv.K, lv.half + 4.2 * lv.cell, (nf, x, y) => { // (a node's pieces reach at most 2.2 cells to their target and 1 cell either side)
     for (const R of nodeOf(rv, k, nf, x, y).recs) { const r = R.bound + extra; const dx = cp[0] - R.mid[0], dy = cp[1] - R.mid[1], dz = cp[2] - R.mid[2]; if (dx * dx + dy * dy + dz * dz < r * r) list.push(R); }
   });
   M.set(key, list);
@@ -419,8 +419,10 @@ function capOf(R, d, z, sp) {
  * The rivers of list (in order) at the sample p (m, on the sea-level sphere; up its unit direction), over the ground h0 (m: on the grid of spacing sp) and h1 (the parent's, 2 sp). Returns { h0, h1 (the
  * ground after, m), wet, dry (the card's marks: water and a dry bed, 0..1) }. marks: work the marks out too.
  */
-export function applyRivers(list, px, py, pz, ux, uy, uz, sp, h0, h1, marks = false, out = OUT, young = 0) {
-  const keep = 1 - young; // (a young crater keeps them off: impacts.js youngMask)
+export function applyRivers(list, px, py, pz, ux, uy, uz, sp, h0, h1, marks = false, out = OUT, young = null) {
+  // (a young crater keeps them off where they would cut less than about its own depth: impacts.js youngMask, { k, r, n }; a deep canyon still runs through a small one)
+  const yn = young ? young.n : 0;
+  const keepAt = (c) => { let m = 0; for (let i = 0; i < yn; i++) m = Math.max(m, young.k[i] * (1 - smooth(0.4 * young.r[i], 1.2 * young.r[i], c))); return 1 - m; };
   let wet = 0, dry = 0;
   const g0 = h0, g1 = h1; // (the ground before any river: how deep a valley may cut and how high a bed may stand are measured from it)
   for (const R of list) {
@@ -433,7 +435,7 @@ export function applyRivers(list, px, py, pz, ux, uy, uz, sp, h0, h1, marks = fa
       const wgt = smooth(R.ch - 0.2, R.ch + 0.08, c) * (1 - smooth(0.75, 1, x));
       const cone = R.za + (R.zt - R.za) * Math.pow(Math.min(x, 1), 0.85);
       for (let k = 0; k < 2; k++) {
-        const s = k ? 2 * sp : sp, kb = smooth(BAND_LO * s, 2 * BAND_LO * s, R.size) * keep, w = wgt * kb;
+        const s = k ? 2 * sp : sp, kb = smooth(BAND_LO * s, 2 * BAND_LO * s, R.size) * (yn ? keepAt(Math.abs(cone - (k ? h1 : h0))) : 1), w = wgt * kb;
         let h = k ? h1 : h0;
         h = R.build > 0 ? h + Math.max(0, cone - h) * w : h + (cone - h) * w * 0.9;
         // (a delta's distributaries: channels out from the apex, spread over the fan)
@@ -460,15 +462,14 @@ export function applyRivers(list, px, py, pz, ux, uy, uz, sp, h0, h1, marks = fa
     let d;
     if (tt < 0) d = Math.sqrt(lat * lat + tt * tt * L2);
     else if (tt > 1) d = Math.sqrt(lat * lat + (tt - 1) * (tt - 1) * L2);
-    else d = Math.abs(lat - R.ma * Math.sin(Math.PI * R.mk * t));
+    else d = Math.abs(lat - R.ma * Math.sin(Math.PI * R.mk * t) - (R.wob !== 0 ? R.wob * wander(R.seed, (t * L) / R.wl) * 4 * t * (1 - t) : 0)); // (its meanders, and its course's own wander)
     if (d - R.ma - Math.abs(R.wob) >= R.reach) continue;
-    if (R.wob !== 0) d = Math.max(0, d - R.wob * wander(R.seed, (t * L) / R.wl) * 4 * t * (1 - t));
     const z = R.z0 + (R.z1 - R.z0) * t;
     for (let k = 0; k < 2; k++) {
-      const s = k ? 2 * sp : sp, kb = smooth(BAND_LO * s, 2 * BAND_LO * s, R.size) * keep;
+      const s = k ? 2 * sp : sp, kb = smooth(BAND_LO * s, 2 * BAND_LO * s, R.size);
       if (!(kb > 0)) continue;
-      const h = k ? h1 : h0, g = k ? g1 : g0, ze = Math.min(Math.max(z, g - R.hmax), g - 0.5), cap = capOf(R, d, ze, s), fade = (1 - smooth(0.75 * R.hmax, R.hmax, W)) * kb;
-      const hn = h - (h - smin(h, cap, R.sk)) * fade;
+      const h = k ? h1 : h0, g = k ? g1 : g0, ze = Math.min(Math.max(z, g - R.hmax), g - 0.5), cap = capOf(R, d, ze, s), cut = h - smin(h, cap, R.sk), fade = (1 - smooth(0.75 * R.hmax, R.hmax, W)) * kb * (yn ? keepAt(cut) : 1);
+      const hn = h - cut * fade;
       if (k) h1 = hn;
       else {
         h0 = hn;
