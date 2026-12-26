@@ -63,7 +63,7 @@ def tarstrider(lod):
             eye(m, 'head', c, (c - HEAD.frame(0.35)[0]).normalized(), 0.075, 8 if lod == 0 else 4)
     for nm, H, K, A, T in TS_LEGS:
         front = nm[0] == 'f'
-        leg(m, nm, H, K, A, T, (0.55 if front else 0.66, 0.30, 0.24, 0.27), [(10, 16), (4, 7), (2, 5)][lod], hoof=0.16)
+        leg(m, nm, H, K, A, T, (0.68 if front else 0.80, 0.42, 0.32, 0.35), [(10, 16), (4, 7), (2, 5)][lod], hoof=0.16)
     # dorsal knobs down the back and neck, tar drips (hanging blades) under the belly and throat
     if lod < 2:
         plates(m, 'body', BODY, [0.16, 0.26, 0.36, 0.46, 0.56, 0.66, 0.76, 0.86][:: (1 if lod == 0 else 2)], lambda s: 0.22 + 0.2 * math.sin(s * math.pi), 0.42, 2 if lod == 0 else 1, thick=0.05)
