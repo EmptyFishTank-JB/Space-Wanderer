@@ -61,6 +61,7 @@ export function canyonChain(pts, ground, o) {
       cw: o.flood ? 0.15 * fw : 0.02 * fw, cd: o.flood ? 60 : 30, fw, ws, ter: o.ter * 1000, hmax: d + 300, ma: 0, mk: 1, sk: o.flood ? 120 : 40, wet: o.flood ? -0.6 : 0,
       wob: (o.flood ? 0.08 : 0.16) * w, wl: Math.max(4000, 0.9 * w), seed: (o.seed + 131 * i) >>> 0, size: 2 * w,
     }, (o.id0 || 0) + i));
+    out[out.length - 1].name = o.name || 'canyon';
   }
   return out;
 }
@@ -72,7 +73,7 @@ export function canyonSites(body, G, kn, ground, feats) {
   const add = (pts, o) => { out.push(...canyonChain(pts, ground, { ...o, Rm, id0: out.length })); };
   if (isSol(body)) {
     if (body.b.id !== 'mars') return [];
-    VALLES.forEach((C, i) => add(C.pts.map(([la, lo, dKm, wKm]) => ({ n: dirAtBody(body, la * D, lo * D), d: dKm * 1000 * kn.canyons, w: wKm * 1000 })), { ws: C.ws, ter: C.ter, flood: !!C.flood, seed: 9001 + 77 * i }));
+    VALLES.forEach((C, i) => add(C.pts.map(([la, lo, dKm, wKm]) => ({ n: dirAtBody(body, la * D, lo * D), d: dKm * 1000 * kn.canyons, w: wKm * 1000 })), { ws: C.ws, ter: C.ter, flood: !!C.flood, seed: 9001 + 77 * i, name: C.name }));
     return out;
   }
   // (a generated world: rifts out from its volcanic rises, a dry rocky world's own besides; deeper where gravity is low)
@@ -99,7 +100,7 @@ export function canyonSites(body, G, kn, ground, feats) {
         way = way.map((v, q) => v * c + side[q] * sn);
         go(len / steps);
       }
-      add(pts, { ws: 0.6 + 0.3 * r(si * 7 + j, 9), ter: 0.15 + 0.2 * r(si * 7 + j, 10), seed: 7001 + 97 * si + j });
+      add(pts, { ws: 0.6 + 0.3 * r(si * 7 + j, 9), ter: 0.15 + 0.2 * r(si * 7 + j, 10), seed: 7001 + 97 * si + j, name: `rift ${si}.${j}` });
     }
   });
   return out;
