@@ -65,7 +65,7 @@ await ctx.addInitScript(() => {
 });
 const p = await ctx.newPage();
 p.on('pageerror', (e) => console.log('page error:', e.message));
-p.on('console', (m) => { if (m.type() === 'error' || /rain shader|weather/i.test(m.text())) console.log('console:', m.text().slice(0, 300)); });
+p.on('console', (m) => { if (m.type() === 'error' || /rain shader|weather|warm|processor|watchdog|failed/i.test(m.text())) console.log('console:', m.text().slice(0, 300)); });
 
 const HOLD = `
   window.__holdReady = (async () => {
@@ -200,11 +200,12 @@ const checkColumn = () => p.evaluate(async ([BODY]) => {
 const shots = {};
 try {
   const tq = TV === '1' ? '' : `&terrain=unified&terrainv=${TV}`;
-  await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${SYSTEM}&gpureal=1&gpuframe=1&gpuground=1&gpusea=1${tq}${EXACT ? '&hdrlook=1' : ''}`);
+  await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&renderer=gpu&system=${SYSTEM}&gpureal=1&gpuframe=1&gpuground=1&gpusea=1${tq}${EXACT ? '&hdrlook=1' : ''}`);
   await p.waitForFunction(() => window.__pilot && window.__pilot.session && window.__pilot.session.scene, null, { timeout: 180000 });
   await p.evaluate(async () => { try { (await import('/src/render/gpu/context.js')).setWarmLimitsForTest(36e5, 9e5, 36e5); } catch { /* fine */ } });
   await p.evaluate(HOLD);
   await p.evaluate(() => window.__holdReady);
+  if (TV !== '1') await p.evaluate(() => { window.__holdAll = true; window.__still = true; }); // (version 3's ground and the clouds take this software card past the frame watchdog's 1.5 s: the clock held from here on, so the frames' own time reads none)
   await p.waitForTimeout(2500);
   await p.evaluate(() => window.__pilot.devOcean && window.__pilot.devOcean({ mode: 'ground' })).catch(() => null);
   await p.evaluate(async () => { try { const P = await import('/src/flight/world-prep.js'); P.PREP.budgetMs = 40; P.PREP.nearK = 1; } catch { /* fine */ } });
@@ -219,7 +220,7 @@ try {
   }
   let first = true;
   for (const sc of list) {
-    await p.evaluate(() => { window.__still = false; window.__stillAt = null; });
+    await p.evaluate(() => { window.__still = !!window.__holdAll; window.__stillAt = null; });
     await p.evaluate((T) => window.__atMoment(T), sc.T ?? T_SHOT);
     await wx(sc.wx);
     let r = await scene({ ...sc, fresh: first || !!sc.at || !!sc.sunward || sc.sunward !== list[list.indexOf(sc) - 1]?.sunward });
