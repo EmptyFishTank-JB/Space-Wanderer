@@ -6,6 +6,7 @@
 import { hash } from '../render/gfx.js';
 import { windOf } from './weather.js';
 import { DRY_KIND, DUNE, MAX_DRY } from './drylands.js';
+import { fieldRegions } from './world-fields.js';
 
 const D = Math.PI / 180;
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -157,7 +158,8 @@ export function dryRegions(body, G, sort, at, levelAt, reliefAt, sol = null) {
   const kn = dryKnobs(body);
   if (!sort || kn.dry === false) return [];
   let out = [];
-  if (sort === 'sol') out = sol ? solRegions(body, sol, kn, G.drama) : [];
+  if (kn.fields) out = fieldRegions(body, G, kn, { dirAt: dirAtBody, eastNorth, windAz: windAzAt, calm: (g) => calm(g, body.R * 1000, reliefAt) }); // (a hand-made world's record lists its own: world-fields.js)
+  else if (sort === 'sol') out = sol ? solRegions(body, sol, kn, G.drama) : [];
   else {
     const seed = G.s128[1] % 1000000, rnd = (i, k) => hash(i, k, seed), mixK = mixOf(sort);
     const weights = Object.entries(mixK).map(([name, w]) => [KIND_OF_KNOB[name], w * kn[name]]), total = weights.reduce((s, [, w]) => s + w, 0);
