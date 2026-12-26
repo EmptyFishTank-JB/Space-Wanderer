@@ -191,6 +191,7 @@ export function panelKeyOps(pl) {
       else if ((k === '+' || k === '=') && cam) { cam.dist = Math.max(3, cam.dist / 1.4); cam.distTarget = null; cam.fly = null; }
       else if ((k === '-' || k === '_') && cam) { cam.dist = Math.min(MAP_FAR_MW, cam.dist * 1.4); cam.distTarget = null; cam.fly = null; }
       else if (k === 'Delete' || k === 'x') pl.clearRoute();
+      else if (k === 'j' && list[pl.panel.sel]) pl.setJump(list[pl.panel.sel], { cross: true }); // (a gravity cross to the picked star, when it's within the gravity drive's reach: gravity-cross.js)
       else if (k === '2') { const id = pl.panel.selId || pl.session.scene.sys.id; const back = pl.panel; pl.panel = { kind: 'map', sel: 0, sysId: id, sysName: systemName(pl.session.seed, id), back }; }
       return;
     }
@@ -237,6 +238,7 @@ export function panelKeyOps(pl) {
       const list = pl.panel.kind === 'nav' ? pl.panel.entries || [] : pl.panel.items || [];
       if (k === 'ArrowUp') pl.panel.sel = Math.max(0, (pl.panel.sel || 0) - 1);
       else if (k === 'ArrowDown') pl.panel.sel = Math.min(list.length - 1, (pl.panel.sel || 0) + 1);
+      else if (k === 'Enter' && list[pl.panel.sel] && list[pl.panel.sel].kind === 'system') { const it = list[pl.panel.sel]; pl.setJump({ id: it.sysId, pos: it.pos, cls: it.cls, name: it.name }, { cross: true }); } // (a neighbor in the gravity drive's reach: the cross's target, gravity-cross.js)
       else if (k === 'Enter' && list[pl.panel.sel]) { if (pl.panel.sysId && pl.panel.sysId !== pl.session.scene.sys.id) pl.say('That system is a jump away: plot a route to it on the galaxy map', 2.5); else pl.setTarget(list[pl.panel.sel].id); }
       else if (k === 'Escape' || (k === '1' && pl.panel.kind === 'nav') || (k === '2' && pl.panel.kind === 'map')) pl.panel = pl.panel.back || null; // from the galaxy map: back to it
       return;

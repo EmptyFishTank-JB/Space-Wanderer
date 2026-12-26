@@ -1393,7 +1393,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       flyStep(sc, c, inp, dt);
       if (c === me && (inp.pitch || inp.yaw || inp.roll || inp.up || inp.side || inp.sc || inp.gear || inp.launch || keys.size)) feedback.poke(); // (any input: the idle hint goes)
     }
-    if (sh.mode === 'hyper' && !session.jump) startJump(preJ); // (into the tunnel: Continuum's trip begins)
+    if ((sh.mode === 'hyper' || sh.crossGo) && !session.jump) startJump(preJ); // (into the tunnel: Continuum's trip begins; or a gravity cross sets off: travel.js)
     if (sh.event) feedback.craftEvent(sh, { deployable: !deployWhy(profile) && (survey() || !!shipType().roverAt) && !session.rover && !roverBlocked(), ceilMin: scCeiling(sc, W(sh).p).min, parked: session.rover && session.rover.fr && session.rover.fr.kind === 'spin' ? { body: (sc.byId[session.rover.fr.id] || {}).name, system: sc.sys.name } : null }); // (the banner for what the ship just did: src/flight/landing-feedback.js)
     if (sh.mode === 'docked') { sh.undock = false; sh.apOff = false; }
     ringStep(dt);

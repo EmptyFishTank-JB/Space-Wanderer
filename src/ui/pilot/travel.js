@@ -8,7 +8,8 @@ import { promptOf } from '../controls.js';
 import { getSystem } from '../../space/system.js';
 import { packSession } from '../../flight/savegame.js';
 import { beginJump, jumpTick, planArrival, commitArrival, abortJump, abortWhy, jumpView, stageNow, arrivalPlacement, toGalaxy, KM_PER_LY, CONTINUUM } from '../../flight/continuum.js';
-import { jumpFieldJob } from '../../flight/gpu-jump.js';
+import { jumpFieldJob, jumpField } from '../../flight/gpu-jump.js';
+import { beginCross, crossTick, cancelCross, crossCancelWhy, resumeCross, commitCross, returnCross, dropCross, crossFuel, crossHud, CROSS } from '../../flight/gravity-cross.js';
 
 export function travelOps(pl) {
   const { data, profile, feedback } = pl; // (the pilot's own objects, fixed for its life)
@@ -59,6 +60,7 @@ export function travelOps(pl) {
    * switch), the destination's staging and the trip's sky (a job, a slice a frame) begun.
    */
   function startJump(pre0, toId = null) {
+    if (pl.session.ship.crossGo && !toId) return startCross(); // (a gravity cross: the drive carries the ship across, below)
     const sh = pl.session.ship, jt = sh.jumpTo, id = toId || (jt && jt.id);
     if (!id) return;
     const to = getSystem(pl.session.seed, id, data.space);
@@ -83,6 +85,7 @@ export function travelOps(pl) {
   }
   /** A frame of the trip: the trip's sky (its job, a slice), then the destination's preparation (the rest of the budget), and what it says. Returns jumpTick's. */
   function jumpStep(dt) {
+    if (pl.session.jump && pl.session.jump.kind === 'cross') { crossStep(dt); return null; } // (a gravity cross runs its own switch: crossStep)
     const J = pl.session.jump, d = pl.session.destination, t0 = performance.now();
     if (pl.session.fieldJob) {
       const fj = pl.session.fieldJob;
@@ -99,6 +102,7 @@ export function travelOps(pl) {
   }
   /** J in the tunnel: the trip aborted (continuum.js abortWhy says when it can be). */
   function abortTrip() {
+    if (pl.session.jump && pl.session.jump.kind === 'cross') return crossKey(); // (a gravity cross: J stops it, or goes on from a stop)
     const why = abortWhy(pl.session);
     if (why) return pl.say(why, 2);
     abortJump(pl.session);
@@ -106,6 +110,101 @@ export function travelOps(pl) {
     pl.comm('you', 'Jump aborted: dropped back out where we went in');
     pl.say('Jump aborted', 2.5);
     pl.save();
+  }
+
+  // ───────── the gravity cross (src/flight/gravity-cross.js, docs/continuum/gravity-cross.md) ─────────
+  const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  /** The cross sets off (craft.js has just said so: lined up on a cross target in gravitational cruise). The pre-cross save packed, the trip begun, its sky a job. */
+  function startCross() {
+    const S = pl.session, sh = S.ship, jt = sh.jumpTo;
+    sh.crossGo = false;
+    if (!jt || !jt.cross || S.jump) return;
+    if (S.interdict) return pl.say('Not while interdicted: break free first', 2.5);
+    const to = getSystem(S.seed, jt.id, data.space);
+    if (!to) return;
+    const pre = packSession(S, pl.saveExtra());
+    pre.ship = { ...pre.ship, v: [0, 0, 0], flash: 0, shake: 0 };
+    const tankK = (sh.spec && sh.spec.fuelK) ?? 1;
+    let J;
+    try { J = beginCross(S, { to, pre, preFuel: sh.fuel, tankK }); } catch (e) { return pl.say(`No way across to ${jt.name}`, 2.5); }
+    const need = crossFuel(J.leg.prof.T, tankK) + CROSS.reserve;
+    if (sh.fuel !== undefined && sh.fuel < need) { S.jump = null; sh.cross = false; return pl.say(`Not enough fuel to cross to ${jt.name}: it takes ${Math.ceil(need * 100)}%`, 3); }
+    S.jumpField = null; S.jumpDust = 0; S.jumpSaid = 'climb'; S.preField = null;
+    S.fieldJob = jumpFieldJob(S.seed, data.space, S.scene.sys, S.sky, to, null);
+    pl.comm('you', `Gravity cross to ${jt.name}: ${(J.leg.L / KM_PER_LY).toFixed(2)} ly, about ${mmss(J.leg.prof.T)}`);
+  }
+  /** The trip's sky for a leg, whole now: the stars and band of the system left and of the one ahead (a leg back swaps them: built at once, the ship at rest). */
+  function crossField(leg) {
+    const S = pl.session, J = S.jump, sky = (id) => (id === S.systemId ? S.sky : J.dstSky || null);
+    S.fieldJob = null;
+    S.jumpField = jumpField(S.seed, data.space, getSystem(S.seed, leg.fromId, data.space), sky(leg.fromId), getSystem(S.seed, leg.toId, data.space), sky(leg.toId));
+  }
+  /** A frame of the cross: its sky's job, the trip (crossTick), and what each turn of it says: the switch, the drop, the stop. */
+  function crossStep(dt) {
+    const S = pl.session, J = S.jump, sh = S.ship, t0 = performance.now();
+    if (S.fieldJob) { const fj = S.fieldJob; while (performance.now() - t0 < 0.5) { const r = fj.next(); if (r.done) { S.jumpField = r.value; S.fieldJob = null; break; } } }
+    const d = S.destination;
+    if (!S.fieldJob && S.jumpField && !S.jumpField.full && d && d.sky && J.leg.fromId === S.systemId) S.fieldJob = jumpFieldJob(S.seed, data.space, S.scene.sys, S.sky, d.sys, d.sky); // (the destination's sky made: the field again, whole)
+    if (sh.crossCancel) { sh.crossCancel = false; crossKey(); if (!S.jump) return; }
+    if (S.crossSkip != null) { const P = J.leg.prof; J.tau = Math.max(J.tau, Math.min(S.crossSkip, P.T - 1e-6)); S.crossSkip = null; } // (the screenshots: the trip's clock moved on; its place is a pure function of it)
+    const hold = S.crossHold != null && J.tau >= S.crossHold && !J.stop; // (the screenshots: the trip held at a moment of it)
+    const r = crossTick(S, hold ? 0 : dt, { space: data.space, budgetMs: Math.max(0.5, CONTINUUM.budgetMs - (performance.now() - t0)), fieldReady: !S.fieldJob && !!S.jumpField && (S.jumpField.full || J.leg.targetIsLive) });
+    if (!r) return;
+    S.jumpDust = (S.jumpDust || 0) + dt * ((J.view && J.view.speed) || 0) * 0.9;
+    const H = crossHud(S);
+    if (J.phase !== S.jumpSaid) {
+      if (J.phase === 'deep' && S.jumpSaid === 'climb') pl.comm('Navigation', `Clear of ${S.scene.sys.name}'s wells. Deep space: ${H.leftLy.toFixed(2)} ly to ${J.leg.toName}`);
+      if (J.phase === 'waiting') pl.say(`Charting ${J.leg.toName}: the drive holds`, 3);
+      if (J.phase === 'stopped') { sh.event = { kind: 'crossStop', name: J.leg.toName, ly: H.leftLy }; pl.comm('Navigation', `All stop in deep space, ${H.goneLy.toFixed(2)} ly from ${J.leg.fromName} and ${H.leftLy.toFixed(2)} ly to ${J.leg.toName}. ${promptOf('ship.drive', 'J')} takes us on; target ${J.leg.fromName} on the navigation list to go back.`); pl.save(); }
+      S.jumpSaid = J.phase;
+    }
+    if (r.failed) {
+      // the destination can't be resolved: the drive turns back for the system left (its own sky is there)
+      pl.comm('Navigation', `The drive can't resolve ${J.leg.toName} (${J.errorCode}). Turning back for ${J.leg.fromName}.`);
+      J.stop = { t: 99, s0: J.s, v0: 0 }; J.phase = 'stopped';
+      const leg = resumeCross(S, J.leg.otherId, { space: data.space });
+      if (leg) crossField(leg);
+      return;
+    }
+    if (r.handover && r.back) { returnCross(S); S.fieldJob = null; sh.event = { kind: 'crossIn', name: S.scene.sys.name }; pl.comm('you', `Back in ${S.scene.sys.name}`); pl.save(); return; }
+    if (r.handover) {
+      const old = S.scene.sys.name, c = commitCross(S, profile);
+      if (!c) return;
+      S.fieldJob = null; // (the trip's sky stays for the fade in: let go once it's over, step)
+      if (c.lostOn) { pl.comm('Rover bay', `The Beetle was left behind on ${c.lostOn}. The bay is empty: a new one is bought at a station or settlement.`); feedback.push({ kind: 'beetleLost' }); }
+      const sc = S.scene, nSt = stationsOf(sc).length;
+      sh.event = { kind: 'crossIn', name: sc.sys.name };
+      pl.comm('you', `Crossed from ${old} into ${sc.sys.name}: ${sc.bodies.length - 1} world${sc.bodies.length === 2 ? '' : 's'}${nSt === 1 ? `, ${sc.station.name}` : nSt ? `, ${nSt} stations` : ''}`);
+      if (S.route && !S.route.stops.some((x) => x.id === c.systemId)) S.route = null; // (a route elsewhere: left behind)
+      pl.save();
+      return;
+    }
+    if (r.done) {
+      const name = S.scene.sys.name;
+      dropCross(S);
+      sh.event = { kind: 'crossDone', name, why: r.why || null };
+      pl.say(r.why ? `Dropped short of ${r.why}` : `${name}: gravity cross complete`, 3);
+      pl.save();
+    }
+  }
+  /** J in a cross: stop it (in a system, back to gravitational cruise; in deep space, a coast to rest), or from rest go on: to the target, or back if the system left is targeted. */
+  function crossKey() {
+    const S = pl.session, J = S.jump, sh = S.ship;
+    if (J.phase === 'stopped') {
+      const want = sh.jumpTo && [J.leg.targetId, J.leg.otherId].includes(sh.jumpTo.id) ? sh.jumpTo.id : J.leg.targetId;
+      const leg = resumeCross(S, want, { space: data.space });
+      if (!leg) return;
+      if (!S.jumpField || S.jumpField.fromId !== leg.fromId) crossField(leg); else if (S.fieldJob) S.fieldJob = null;
+      S.jumpSaid = 'deep';
+      sh.event = { kind: 'cross', name: leg.toName };
+      pl.comm('you', `Gravity cross ${leg.targetIsLive ? 'back to' : 'on to'} ${leg.toName}: ${(leg.L / KM_PER_LY).toFixed(2)} ly, about ${mmss(leg.prof.T)}`);
+      return;
+    }
+    const why = crossCancelWhy(S);
+    if (why) return pl.say(why, 2);
+    const r = cancelCross(S);
+    if (r === 'dropped') { S.fieldJob = null; pl.comm('you', 'Gravity cross cancelled: gravitational cruise'); pl.say('Gravity cross cancelled', 2); pl.save(); }
+    else if (r === 'coasting') pl.say('Gravity cross stopped: coasting to rest in deep space', 3);
   }
 
   const tunnelColor = () => (pl.session.ship.jumpTo && data.space.starClasses[pl.session.ship.jumpTo.cls] ? data.space.starClasses[pl.session.ship.jumpTo.cls].color : '#cfe0ff');

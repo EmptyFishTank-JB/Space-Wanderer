@@ -292,9 +292,24 @@ export function flyStep(scene, c, input, dt) {
   if (c.kind === 'rover') return drive(scene, c, input, dt);
   if (c.kind === 'suit') { if (c.inRover && c.roverRef) { c.stepOut = roverWalkStep(scene, c, input, dt); return; } return walkStep(scene, c, input, dt); } // (in the Beetle's cabin: its own floor, src/flight/roverwalk.js)
   if (c.mode === 'hyper') { c.hyperT = (c.hyperT || 0) + dt; return; } // in the tunnel: the controller brings you out
+  if (c.cross) { if (input.sc) c.crossCancel = true; return; } // a gravity cross flies the ship (gravity-cross.js); the drive's key asks it to stop
   const S = c.spec, air0 = c.air;
   c.air = null; // (the air round you: set again below if you're in a giant's)
   // ── the hyperspace drive: a target star, a longer charge, then away ──
+  if (input.jump && S.sc && c.jumpTo && c.jumpTo.cross && c.jcharge == null) {
+    // a gravity cross target (gravity-cross.js): no charge, the gravity drive carries the ship across. In normal space J charges the
+    // gravity drive first (J again once it's engaged); lined up in gravitational cruise, J sets off
+    const jc = jumpCheck(scene, c), nm = c.jumpTo.name;
+    if (c.mode === 'normal') input = { ...input, jump: false, sc: true };
+    else if (c.mode !== 'gravity') { input = { ...input, jump: false }; say(c, c.mode === 'charging' ? 'The gravity drive is charging: J again once it is engaged' : 'Not from here'); }
+    else {
+      input = { ...input, jump: false };
+      if (c.fuel !== undefined && c.fuel < c.jumpTo.fuel) say(c, `Not enough fuel to cross to ${nm}: it takes ${Math.ceil(c.jumpTo.fuel * 100)}%`);
+      else if (jc && jc.off > JUMP_ALIGN) say(c, `Face ${nm} to cross: ${Math.round((jc.off * 180) / Math.PI)} degrees off. Turn to the marker`, 3);
+      else if (jc && jc.block) say(c, `${jc.block.name} is in the way of ${nm}: fly round it`, 3);
+      else { c.crossGo = true; say(c, `Gravity cross to ${nm}`, 3); event(c, 'cross', { name: nm }); }
+    }
+  }
   if (input.jump && S.sc) {
     const W0 = toWorld(scene, c.fr, c.p);
     if (c.jcharge != null) { c.jcharge = null; say(c, 'Hyperspace jump cancelled', 1.5); }
