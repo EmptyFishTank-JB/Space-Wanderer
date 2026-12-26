@@ -4,6 +4,7 @@ Finished work moved out of `docs/TODO.md` on 2026-12-22 (review finding Grok Bot
 
 ## Next up
 
+- [x] **Unified terrain, stage 4: weather on the ground, the first four of its list** *(built 2026-12-26 on SwiftShader, untested on a real card: README "The weather on the ground", `docs/terrain/weather/`, `tests/ground-weather.test.mjs`, `tools/wx-ground-shots.mjs`)*: from the clouds' own weather field (a JS twin of the card's column, checked against the card's own read) and the temperature: rain and snow round the camera with wind-driven sheets; drops and runners on the Beetle's windshield and a cockpit's glass; the wet ground while it rains, drying after, puddles with the rain's ripples; fresh snow building on the ground, on terrain versions 1 to 4. Worlds without a water cycle get none, Titan and Nyxar methane. Clear dry pictures unchanged to the byte; zero readbacks. The rest of the item (rivers as water, storm seas, splashes, lightning) stays in `docs/TODO.md`.
 - **From Grok's and Codex's reviews (2026-12-22), in order** (details in `claude_review/Space-Wanderer_Claude_Reply_to_Grok_and_Codex_2026-12-22.md`):
   1. transition banners, an always-on mode indicator and a glide "steer to mark" cue;
   2. the CAB HUD row, 1x scanlines, a flight HUD readability audit and controller glyphs;
