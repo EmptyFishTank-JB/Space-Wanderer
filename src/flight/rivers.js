@@ -7,7 +7,8 @@
 // in it (integers choose, floats place). Level 0 (cells of about 150 km) is routed once a world (a priority flood from the sea, or from a dry world's basins, its flow summed and its bed graded: the only
 // world-wide pass, done once, as stage 4's maria levels are). A node of a finer level runs to the nearest coarser river within reach, or to its lowest neighbor of its own level, or nowhere (a pit);
 // its bed lies a stream's depth under its ground, never under the bed it runs into and never steeper than its flow allows (Flint's law), so a bed always runs downhill and a river deep under high
-// country cuts a gorge. A sample visits the cells round it in each level its grid carries (a cell's list of what reaches it is made once and kept), so its cost does not grow with the world.
+// country cuts a gorge. At the sample the bed is held within the piece's wall height under the ground there and at least half a meter under it (a valley never deeper than its walls, a channel cut
+// even where the bed runs over a hollow). A sample visits the cells round it in each level its grid carries (a cell's list of what reaches it is made once and kept), so its cost does not grow with the world.
 //
 // A RECORD is what both twins read: a straight piece of a river (kind 1) from a to b (m, body-fixed, on the sea-level sphere) with its bed z0 .. z1 (m), its channel's half width and depth, its
 // floor's half width, its walls' slope, the strata steps in them, how high they reach, its meanders, how wet it is; or a fan (kind 2: an alluvial fan or a delta). applyRivers() caps the ground
