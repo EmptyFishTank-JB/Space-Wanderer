@@ -95,7 +95,7 @@ import { mul } from '../render/gfx.js';
 import { terrainWanted, terrainFarWanted, terrainBody, terrainParamsOf, selectPatches, maxLevel, coverAt, TAU } from './gpu-terrain.js';
 import { gpuTerrain, lightFlags } from './gpu-terrain-draw.js';
 import { versionOf, TERRAIN_V3 } from './terrain-version.js';
-import { handoffK, handoffFadeWanted } from './handoff-fade.js';
+import { handoffK, handoffFadeWanted, handoffForced } from './handoff-fade.js';
 import { boundKm } from './geology.js';
 import { heightSmooth3, finestSpacingM } from './terrain3.js';
 /** How far version 3's ground may stand off a patch's one height sample, as a share of the patch's edge (gpu-terrain.js patchMeta). */
@@ -1102,7 +1102,8 @@ export class GraphicsRenderer extends SpaceRenderer {
   handFor(near, o) {
     if (!(near && near.body && this.F && o.post && o.post.gpu && o.post.ground && gpuGround())) return 1;
     if (this.terr && this.terr.body === near.body) return 1;
-    return handoffK(near.alt, near.body.R, handoffFadeWanted());
+    const forced = handoffForced();
+    return forced !== null ? forced : handoffK(near.alt, near.body.R, handoffFadeWanted());
   }
   worlds0(o, air, list, near) {
     const gpu = !!(o.post && o.post.gpu), G = gpu ? gpuWorlds() : null, GG = gpu ? gpuGiant() : null, OO = gpu ? gpuOcean() : null;

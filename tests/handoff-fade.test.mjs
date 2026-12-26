@@ -40,12 +40,13 @@ test('the band: none of the near world at and over the handoff, all of it at hal
   assert.equal(handoffFadeWanted(''), true); assert.equal(handoffFadeWanted('?x=1&handfade=0'), false);
 });
 
-test('the coast sharpens from four times the handoff\'s height down to it, and stays sharp under it', () => {
+test('the coast: smooth over the handoff, leaning toward the texel boxes through the band as the mesh\'s own coast sharpens, a third of the way and a bit at its foot', () => {
   const R = 6371, H = handoffKm(R);
-  assert.equal(coastSharp(H * HANDOFF_FADE.SHARP, R), 0); assert.equal(coastSharp(H * 10, R), 0);
-  assert.equal(coastSharp(H, R), 1); assert.equal(coastSharp(H * 0.3, R), 1);
+  assert.equal(coastSharp(H, R), 0); assert.equal(coastSharp(H * 4, R), 0);
+  assert.equal(coastSharp(H * HANDOFF_FADE.LO, R), HANDOFF_FADE.SHARP); assert.equal(coastSharp(H * 0.2, R), HANDOFF_FADE.SHARP);
+  assert.ok(HANDOFF_FADE.SHARP > 0 && HANDOFF_FADE.SHARP < 1);
   let last = 0;
-  for (let km = H * HANDOFF_FADE.SHARP; km >= H; km *= 0.97) { const s = coastSharp(km, R); assert.ok(s >= last - 1e-12); last = s; }
+  for (let km = H; km >= H * HANDOFF_FADE.LO; km *= 0.97) { const s = coastSharp(km, R); assert.ok(s >= last - 1e-12); last = s; }
 });
 
 test('the dither: sixteen levels, nested (a pixel the near world has taken stays its own as it grows), the ball\'s share as asked', () => {
@@ -123,12 +124,13 @@ test('the renderer asks for the band only where the near world is the card\'s in
   } finally { setGpuGroundForTest(undefined); }
 });
 
-test('a map world of version 1 (Earth): the ball\'s coast, once sharp, is wetAt\'s to the sample; the old read missed a quarter of the coast; other worlds read as before', () => {
-  const E = scene.byId.earth, Mk = seaMaskOf(E), [e1, e2, ax] = E.basis;
-  const mk = maskRead(true, 250, E.R);
-  assert.equal(mk.off, 0.5); assert.equal(mk.sharp, 1);
+test('a map world of version 1 (Earth): the ball reads its mask half a texel west, so its coast is wetAt\'s once sharp (to the sample) and nearer it smooth than the old read; other worlds read as before', () => {
+  const E = scene.byId.earth, Mk = seaMaskOf(E), [e1, e2, ax] = E.basis, H = handoffKm(E.R);
+  assert.deepEqual(maskRead(true, 5000, E.R), { off: 0.5, sharp: 0 }, 'from orbit: the place moved, the contour as smooth as it was');
+  assert.equal(maskRead(true, H * HANDOFF_FADE.LO, E.R).sharp, HANDOFF_FADE.SHARP);
   assert.deepEqual(maskRead(false, 250, E.R), { off: 0, sharp: 0 });
-  let n = 0, now = 0, old = 0, s = 12345;
+  assert.deepEqual(maskRead(true, 250, E.R, false), { off: 0, sharp: 0 }, '?handcoast=0');
+  let n = 0, boxes = 0, smooth = 0, old = 0, s = 12345;
   const rnd = () => ((s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 4294967296);
   for (let k = 0; k < 60000; k++) {
     const z = rnd() * 2 - 1, ph = rnd() * 2 * Math.PI, rr = Math.sqrt(1 - z * z), q = [rr * Math.cos(ph), rr * Math.sin(ph), z];
@@ -139,12 +141,13 @@ test('a map world of version 1 (Earth): the ball\'s coast, once sharp, is wetAt\
     if (!(o0 > 0.02 && o0 < 0.98)) continue; // (near a coast)
     n++;
     const w = wetAt(E, d);
-    if ((maskShare(Mk, TEX_W, TEX_H, fu, fv, mk.off, mk.sharp, 0.001) > 0.5) === w) now++;
+    if ((maskShare(Mk, TEX_W, TEX_H, fu, fv, 0.5, 1, 0.001) > 0.5) === w) boxes++;
+    if ((maskShare(Mk, TEX_W, TEX_H, fu, fv, 0.5, 0) > 0.5) === w) smooth++;
     if ((o0 > 0.5) === w) old++;
   }
   assert.ok(n > 1500, `${n} samples`);
-  assert.equal(now, n, `the sharp read agrees with wetAt at every coastal sample (${now} of ${n})`);
-  assert.ok(old / n < 0.85, `the old read disagreed often (${(old / n).toFixed(3)})`);
+  assert.equal(boxes, n, `the boxes are wetAt's at every coastal sample (${boxes} of ${n})`);
+  assert.ok(smooth / n > 0.9 && old / n < 0.85, `the smooth read half a texel west agrees far more often than the old one (${(smooth / n).toFixed(3)} against ${(old / n).toFixed(3)})`);
   // (off 0, sharp 0: wetFrac's own bilinear, the read every other world keeps)
   assert.equal(maskShare(Mk, TEX_W, TEX_H, 100.25, 50.75, 0, 0), (Mk[50 * TEX_W + 100] * 0.75 + Mk[50 * TEX_W + 101] * 0.25) * 0.25 + (Mk[51 * TEX_W + 100] * 0.75 + Mk[51 * TEX_W + 101] * 0.25) * 0.75);
 });

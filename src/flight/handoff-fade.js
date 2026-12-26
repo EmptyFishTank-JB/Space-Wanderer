@@ -14,18 +14,27 @@
 //
 // THE COAST (a map world on terrain version 1, Earth): the game's sea (world3d.js wetAt, what the mesh's vertices find) is the mask's nearest texel, its column by floor and its row by round: a box
 // half a texel east of the texel's middle the ball's bilinear contour is centered on (52 km on Earth's equator). The ball reads the mask half a texel west (maskOff) so its coast lies where the game's
-// does, and nearing the handoff (from 4x its height down) its contour sharpens from the mask's smooth half-way line to the boxes themselves (maskSharp), anti-aliased over the pixel, so at the handoff
-// the ball's coast and its lakes of a texel or two are the mesh's. Version 2 and up (wetAt the bilinear contour itself) and the plate worlds (the fine map's contour) are left as they are.
+// does, from orbit down; through the band its contour leans toward the boxes as the mesh's own coast sharpens with its rings (maskSharp, anti-aliased over the pixel). Version 2 and up (wetAt the
+// bilinear contour itself) and the plate worlds (the fine map's contour) are left as they are.
 //
 // ?handfade=0 gives the switch in one frame back (the pictures' "before"). Pure: tested in Node (tests/handoff-fade.test.mjs).
 
 /** The handoff's height (km) by the world's radius (km): gpu-ocean.js handoffAlt's own (kept here so the module stands alone). */
 export const handoffKm = (R) => Math.min(300, R * 0.08);
-/** The band: the near world comes in from the handoff (k = 0) down to LO of its height (k = 1, the frame as it was below the handoff). SHARP: the ball's coast sharpens from SHARP x the handoff's height down to it. */
-export const HANDOFF_FADE = { LO: 0.5, SHARP: 4 };
+/** The band: the near world comes in from the handoff (k = 0) down to LO of its height (k = 1, the frame as it was below the handoff). SHARP: how far toward the texel boxes the ball's coast goes by the band's foot (coastSharp). */
+export const HANDOFF_FADE = { LO: 0.5, SHARP: 0.4 };
 
 /** ?handfade=0 (a dev flag, for before-and-after pictures): the handoff in one frame, as it was. */
 export const handoffFadeWanted = (search = (typeof location !== 'undefined' && location.search) || '') => !/[?&]handfade=0\b/.test(search || '');
+
+/** ?handcoast=0 (a dev flag, for before-and-after pictures): a map world's ball reads its mask as before (maskRead's off and sharp 0). */
+export const handoffCoastWanted = (search = (typeof location !== 'undefined' && location.search) || '') => !/[?&]handcoast=0\b/.test(search || '');
+
+/** ?handk=0..1 (a dev flag, for diagnosis pictures): the band's share held at that number under the handoff (0: the ball's picture alone, 1: the near world's alone), else null. */
+export function handoffForced(search = (typeof location !== 'undefined' && location.search) || '') {
+  const m = /[?&]handk=([0-9.]+)\b/.exec(search || '');
+  return m ? Math.max(0, Math.min(1, +m[1])) : null;
+}
 
 const smooth = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
@@ -41,12 +50,14 @@ export function handoffK(altKm, R, on = true) {
   return smooth(Math.log(H / altKm) / Math.log(1 / HANDOFF_FADE.LO));
 }
 
-/** How box-like the ball's coast is (0: the mask's smooth half-way contour, as from orbit; 1: the nearest texel's boxes, wetAt's), by the eye's height altKm over a world of radius R (km). */
+/**
+ * How box-like the ball's coast is (0: the mask's smooth half-way contour; 1: the nearest texel's boxes, wetAt's), by the eye's height altKm over a world of radius R (km): 0 at and over the handoff,
+ * rising through the band to SHARP of the way to the boxes at its foot. The near mesh's coast is wetAt's boxes sampled at its vertices, rounded by its outer rings' cells (as wide as a texel at
+ * the handoff, a few times finer at the band's foot), so that is the ball's best match: measured on Earth's coast against the mesh alone (?handk=1) the smooth contour fits best at 300 km and a
+ * third of the way to the boxes at 150 (docs/approach-snaps/README.md).
+ */
 export function coastSharp(altKm, R) {
-  const H = handoffKm(R), top = H * HANDOFF_FADE.SHARP;
-  if (!(altKm < top)) return 0;
-  if (!(altKm > H)) return 1;
-  return smooth(Math.log(top / altKm) / Math.log(HANDOFF_FADE.SHARP));
+  return HANDOFF_FADE.SHARP * handoffK(altKm, R);
 }
 
 /** The ordered threshold of a pixel (x, y): bayer4, gpu-terrain-glsl.js's, the same sixteen levels ((B + 0.5) / 16). */
@@ -85,8 +96,8 @@ export function setHand(gl, progs, k) {
  * The ball's mask read for a world (gpu-ocean.js packOcean: the block's T1.w, T2.w): { off (texels west the mask is read: 0.5 on a map world of version 1, whose wetAt is the nearest texel by floor),
  * sharp (coastSharp's, on such a world; 0 elsewhere) }. mapV1: the world's sea is a map's and its wetAt the nearest texel (world3d.js wetAt's version-1 branch).
  */
-export function maskRead(mapV1, altKm, R) {
-  return mapV1 ? { off: 0.5, sharp: coastSharp(altKm, R) } : { off: 0, sharp: 0 };
+export function maskRead(mapV1, altKm, R, on = handoffCoastWanted()) {
+  return mapV1 && on ? { off: 0.5, sharp: coastSharp(altKm, R) } : { off: 0, sharp: 0 };
 }
 
 /**

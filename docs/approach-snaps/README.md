@@ -70,13 +70,39 @@ The golden site and Earth's coast were flown with the tool as it is (heights ove
 Pairs: `before/<world>/stepNNN-<km>km.png`, `after/<world>/...` (both pictures of the step, the flagged regions in red, what switched under them); the numbers, the whole curve
 and every flag's read-outs in `before/<world>.json`, `after/<world>.json`. The water world's pairs are its six worst only (it had 52).
 
+## The handoff's crossfade (2026-12-26)
+
+The biggest step left was the handoff itself, at min(300 km, 8% of the radius): the ball (`gpu-ocean*`, `gpu-worlds*`) gave way to the near world (the ground's rings, the near sea's passes,
+the clouds' sheet, the lakes) in one frame. It is now a crossfade over a band of heights, card only (`src/flight/handoff-fade.js`, `tests/handoff-fade.test.mjs`; `?handfade=0` gives the old
+switch for pictures).
+
+- **A dithered fade, not alpha.** Every pass draws by depth into the frame's own color and depth targets and the near world is several passes over each other (the ground, the sea over it, the sheet
+  over both): blending each over the ball would count the ball twice where the sea goes over a ground already blended, and a card whose depth is packed into RGBA8 would blend its bytes. Instead
+  each pixel is wholly the ball's or wholly the near world's, by one 4 x 4 ordered threshold (the unified terrain's `bayer4`) against the band's share k: from 0 at the handoff to 1 at half its
+  height (300 to 150 km on Earth), smooth in the logarithm of the height. The ground's rings, the far and near sea, the sheet from above and below, the cloud volume (and its half-size march's
+  upsample), Blackwater's storm and the lakes all discard the same pixels (`hoBall`), so nothing doubles: the ball's own clouds stay on its pixels and the sheet is on the others. The threshold is a
+  uniform holding the *ball's* share, so a program nobody set draws as before. No readback, no new pass.
+- **The ball in the band is the ball from above the handoff.** Under the handoff the ground's world's ball is set up at the lowest the ground goes (R - 1.15 x the relief: `sphereSetup` meshed),
+  ten kilometers of parallax away from the picture it was a frame before. In the band it is set up at R as above, and only its depth is taken on the lower sphere (`zR`, both balls' shaders), so its
+  pixels are the old ball's and the near world still lies in front of it. Should the card not draw it, the processor draws the ground's own ball and there is no band that frame.
+- **A map world's coast (Earth, terrain version 1).** The game's sea (`wetAt`, what the mesh's vertices find) is the mask's nearest texel, its column by floor and its row by round: a box half a texel
+  east of the texel's middle the ball's bilinear contour was centered on (52 km on Earth's equator). The ball reads the mask half a texel west, and from 4x the handoff's height down its contour
+  sharpens from the smooth half-way line to the boxes, anti-aliased over the pixel. At the handoff the ball's coast is `wetAt`'s at every coastal sample (the old read agreed at 76%). Version 2
+  and up and the plate worlds keep their read (theirs is `wetAt`'s contour already).
+
+| world (SwiftShader, 320 steps) | | 30,000-300 km | 300-20 km | 20-2 km | 2 km-50 m |
+|---|---|---|---|---|---|
+FULL_TABLE
+
+The handoff's step itself is no longer flagged on any of the five worlds (golden x7.5, Earth's coast x31, the generated world x4.9 before). Mars and the water world were flown over 1,500 to 15 km
+only: no flags (Mars x5.6 before, with the tool's older placement). Pairs: `handoff-fade/before/<world>/`, `handoff-fade/after/<world>/`, the numbers in `handoff-fade/<tag>/<world>.json`. The band
+itself, before and after, every few steps: `handoff-fade/band-golden.png`, `handoff-fade/band-earth-coast.png` (the dither shows only where the two pictures differ: the mesh's lakes and rivers).
+
 ## What is left (and why)
 
-- **The handoff at 300 km** is still the largest step on the living worlds (golden x19.8 -> x7.5; Earth's coast x36.5 -> x31; Mars x5.6 and the generated world x4.9 unchanged): the near mesh and the
-  ball are two drawings of the same map, and what only the mesh has comes in in one frame: small lakes and inland seas the map's mask has (wetAt) at the mesh's vertices, drawn as
-  wedges of water across a coarse cell; on Earth (terrain version 1) the coast itself, the mask's nearest texel at the mesh against the ball's contour. A crossfade over a band of
-  heights is the real cure; it was not built: the frame's depth attachment is packed into RGBA8 on some cards, so the ground cannot blend over the ball, and a dithered fade needs
-  the sea's passes and the cloud sheet to dither with it (the sheet would double over the ball's pixels otherwise).
+- **The handoff at 300 km**: crossfaded since 2026-12-26 (above). What the band still shows is what only the mesh has: its rivers (growing in from the handoff), its lakes of less than a texel
+  and, on Earth, its coast a little smoother than the boxes (the outer rings' cells round the boxes' corners). They come in a sixteenth of the pixels at a time over 150 km instead of at once.
+  The 4 x 4 pattern is visible in those places for the band's length at 320 x 180; no real card has flown it.
 - **Lake wedges below the handoff** (golden x2.6 to x3.6, one region each, from 280 to 21 km; there are more of these small flags after than before, 9 against 6, because the big lobes that covered them all the way down are gone): the same small waters sampled by each ring's vertices, coming and going as the rings
   refine. A per-pixel water contour (the mask's, as the ball has it) would cure them; terrain version 2 has one for wetAt.
 - **The water world** is flagged where the eye flies through its cloud layers (from 10 km down): entering and leaving a cloud, not a level switching. The layers' half-size march
