@@ -510,7 +510,7 @@ void main() {
   float mode = vMode;
   float gk = -1.0;
   vec4 aer = vec4(0.0), vl = vec4(0.0);
-  if ((fl & 4) != 0) { tint = crispTint(fl, wv, gk, aer, vl); mode = 0.0; }
+  if ((fl & 4) != 0) { tint = crispTint(fl, wv, gk, aer, vl); mode = 0.0; if (gWxSnow > 0.0 && gk >= 0.0) gk = mix(gk, 128.0 + (gk - 128.0) * 0.3, gWxSnow); } // (fresh snow hides the ground's grain)
   ${fx ? 'else {' + FX_PIXEL + '\n  }' : ''}
   vec3 c;
   if (gk >= 0.0) c = min(vec3(255.0), floor(tint / 128.0 * gk));

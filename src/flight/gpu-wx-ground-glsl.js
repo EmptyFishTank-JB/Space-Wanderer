@@ -47,7 +47,7 @@ vec3 wxSurface(vec3 c, vec3 nP, vec3 dd, vec3 loc, vec3 K, float foot, float n16
     float pa = 0.55 * mix(0.5, lnoise(loc + vec3(17.0, 3.0, 9.0), K, 1), k2) + 0.45 * mix(0.5, lnoise(loc + vec3(5.0, 29.0, 1.0), K, 3), k8);
     float cov = uWx0.w * 1.25 - 0.12;
     gWxSnow = smoothstep(0.45, 0.78, up) * smoothstep(pa - 0.12, pa + 0.12, cov) * reach;
-    vec3 snowC = uWx1.w > 0.5 ? vec3(224.0, 208.0, 172.0) : vec3(238.0, 242.0, 250.0);
+    vec3 snowC = uWx1.w > 0.5 ? vec3(290.0, 270.0, 224.0) : vec3(325.0, 330.0, 342.0); // (fresh snow gives back three or four times the light bare ground does: past 255 before the light)
     c = mix(c, snowC * (0.93 + 0.07 * n16), gWxSnow);
   }
   // the wet film (not under the snow): the ground a good deal darker, rock less so
@@ -98,3 +98,9 @@ export const WXG_NAMES = ['uWx0', 'uWx1', 'uWx2', 'uWx3'];
 export const wxLocsOf = (gl, p) => WXG_NAMES.map((n) => gl.getUniformLocation(p, n));
 /** The four set on the program in use from this frame's weather (or U). */
 export function wxSet(gl, L, U = frameWx) { for (let i = 0; i < 4; i++) if (L[i]) gl.uniform4f(L[i], U[i * 4], U[i * 4 + 1], U[i * 4 + 2], U[i * 4 + 3]); }
+
+// ── the glass's water (the models' pass: gpu-models-glsl.js glassWater): the rain on it, its wet, the clock, the air's push (render-post.js wxFrame) ──
+const ZERO4 = new Float32Array(4);
+let glassWx = ZERO4;
+export function setGlassWx(g) { glassWx = g && g.length === 4 ? g : ZERO4; }
+export const glassWxNow = () => glassWx;
