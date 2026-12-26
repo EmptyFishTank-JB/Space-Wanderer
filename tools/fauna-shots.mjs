@@ -78,11 +78,11 @@ const setup = () => p.evaluate(async ([BODY]) => {
       shoreEye = eye; break search; // (render.js's herds keep off a coast by their map's coarse texels: the herd is found inland, below)
     }
   }
-  for (const lat of [0.15, -0.15, 0.4, -0.4, 0.7, -0.7]) for (let k = 0; k < 720 && !best; k += 3) {
+  for (const lat of [0.15, -0.15, 0.4, -0.4, 0.7, -0.7]) for (let k = 0; k < 720 && !(best && best.score > 2.6); k += 3) {
     const lon = (k / 720) * 2 * Math.PI, n = W.atLatLon(body, lat, lon), sun = v3.dot(n, Lb);
     if (sun < 0.45 || sun > 0.8) continue;
     const h = herdNear(lat, lon, 30);
-    if (h && h.score > 2.6) best = h;
+    if (h && (!best || h.score > best.score)) best = h;
   }
   const { east, north } = W.rockFrame(body, best.nn);
   window.__wild = { BODY, shoreEye, it: { nn: best.nn, east, north, h1: best.h1, h2: best.h2, h3: best.h3 }, G: v3.mul(best.nn, body.R + W.relief(body, best.nn)) };
@@ -116,7 +116,7 @@ const view = (q) => p.evaluate(async ([q]) => {
     else { base = v3.mul(group.reduce((s, a) => v3.add(s, a.G), [0, 0, 0]), 1 / group.length); U = v3.norm(base); F = first.herd.north; }
     R = v3.norm(v3.cross(F, U));
   } else if (q.at === 'beetle') {
-    const r = pl.session.rover; base = r.p ? W.toBody(body, v3.sub(r.p, body.c)) : S.G; U = v3.norm(base); F = S.it.north; R = v3.norm(v3.cross(F, U));
+    const r = pl.session.rover; base = r.p || S.G; U = v3.norm(base); F = S.it.north; R = v3.norm(v3.cross(F, U));
   } else {
     const list = WH.wildHerdBeasts(roster, body, S.G, [it], t), herd = list.filter((a) => a.sp.role !== 'flier');
     const one = herd[Math.min(herd.length - 1, q.k || 0)] || herd[0];
@@ -126,7 +126,7 @@ const view = (q) => p.evaluate(async ([q]) => {
       // the Beetle beside this beast, alongside, 6 m off
       const C = await import('/src/flight/craft.js'), r = pl.session.rover, spot = v3.norm(v3.add(base, v3.mul(R, -0.0065)));
       C.placeOnGround(sc, r, body.id, spot, F);
-      base = v3.mul(v3.add(base, W.toBody(body, v3.sub(r.p, body.c))), 0.5);
+      base = v3.mul(v3.add(base, r.p), 0.5); // (a craft set on the ground keeps its place in the world's own frame, craft.js placeOnGround)
     }
   }
   const pt = (a) => v3.add(base, v3.mul(v3.add(v3.add(v3.mul(F, a[0]), v3.mul(R, a[1])), v3.mul(U, a[2])), 0.001));
@@ -135,7 +135,7 @@ const view = (q) => p.evaluate(async ([q]) => {
   if (v3.len(P) < floor) P = v3.mul(v3.norm(P), floor);
   const look = v3.norm(v3.sub(pt(q.look), P)), up = v3.norm(P), rr = v3.norm(v3.cross(look, up)), uu = v3.cross(rr, look), fc = pl.session.fcam;
   Object.assign(fc, { p: v3.add(body.c, W.fromBody(body, P)), f: W.fromBody(body, look), r: W.fromBody(body, v3.cross(look, uu)), u: W.fromBody(body, uu), hud: false, note: null, fov: q.fov });
-  return { dist: +(v3.len(v3.sub(P, base)) * 1000).toFixed(1), up: +((v3.len(base) - body.R) * 1000).toFixed(1), camUp: +((v3.len(P) - body.R) * 1000).toFixed(1), fromHerdKm: +(v3.len(v3.sub(v3.norm(base), v3.norm(S.G))) * body.R).toFixed(1), shipKm: +(v3.len(v3.sub(W.toBody(body, v3.sub(pl.session.ship.p, body.c)), base))).toFixed(2) };
+  return { dist: +(v3.len(v3.sub(P, base)) * 1000).toFixed(1), up: +((v3.len(base) - body.R) * 1000).toFixed(1), camUp: +((v3.len(P) - body.R) * 1000).toFixed(1), fromHerdKm: +(v3.len(v3.sub(v3.norm(base), v3.norm(S.G))) * body.R).toFixed(1) };
 }, [q]);
 
 const SHOTS = {};
@@ -224,7 +224,7 @@ try {
     first = false;
     await view(q);
     await p.waitForTimeout(500);
-    if (q.at === 'one' && !q.seq) {
+    if (q.at === 'one' && !q.seq && !q.pair) {
       // (a tree of the ground's plants may stand between: the side with less of their dark green over the picture's middle is kept)
       const green = async () => p.evaluate(() => { const c = document.querySelector('canvas'), g = document.createElement('canvas'); g.width = 160; g.height = 90; const x = g.getContext('2d'); x.drawImage(c, 0, 0, 160, 90); const d = x.getImageData(30, 10, 100, 70).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 1] > d[i] * 1.5 && d[i + 1] > d[i + 2] * 1.3 && d[i] < 60) n++; return n / (d.length / 4); });
       const a = await green();
