@@ -281,8 +281,9 @@ export class Flora {
     if (!growsFlora(body)) return G;
     if (G.body !== body) { G.body = body; G.hk.clear(); G.pk.clear(); }
     const fl = floraOf(body), Rm = body.R * 1000, d0 = v3.norm(eyeB), level = latticeLevel(Rm, GRASS_CELL), K = cellsPerEdge(level), cell = cellSizeM(Rm, K);
-    const hEye = (v3.len(eyeB) - body.R) * 1000;
     const v2 = versionOf(body) >= TERRAIN_V2 && hasScatter(body), plantL = scatterLayer('plant');
+    const hEye = (v3.len(eyeB) - body.R - (v2 ? heightAt(body, d0) : relief(body, d0))) * 1000;
+    if (hEye > GRASS_REACH * 1.5) { this.stats.grass = 0; return G; }
     const hOf = (f, i, j) => {
       const key = `${f}:${i}:${j}`;
       let h = G.hk.get(key);

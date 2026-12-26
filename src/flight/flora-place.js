@@ -8,7 +8,7 @@
 //   - a generated Earth-like world: a climate from the latitude, the world's own temperature (its tempK) and the height (the lapse rate: a tree line on its mountains), and a wetness from
 //     its seed's broad noise and the latitude's rain belts; terrain version 3 leaves its deserts bare (scatter.js dryBare) before this is asked;
 //   - any other living world: the alien families (lantern, fan tree, spiral, cap) and low ground cover, all in the world's own hue (from its seed).
-import { v3 } from './world3d.js';
+import { v3, relief } from './world3d.js';
 import { noise3 } from '../render/gfx.js';
 import { earthAt, EARTH_CLASSES } from '../render/earthmap.js';
 import { isSol } from './geology.js';
@@ -67,11 +67,30 @@ function latLonOf(body, d) {
   const [e1, e2, ax] = body.basis || [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
   return [Math.asin(Math.max(-1, Math.min(1, v3.dot(d, ax)))), Math.atan2(v3.dot(d, e2), v3.dot(d, e1))];
 }
-/** The mean temperature (C) at a latitude and a height (km over the sea): the world's own temperature, 12 C warmer under the equator and 42 C colder at a pole, 6.5 C a km colder up. */
+/**
+ * The world's land heights (km): the median and the 85th percentile of its relief over land, sampled once. A world's relief is its own (Earth's too: the game's, not the real one), so the
+ * tree line is reckoned from where its land usually lies: the lapse rate counts from the median, and the top of its ranges is above the trees.
+ */
+export function landHeights(body) {
+  if (body._floraLand && body._floraLand.seed === body.seed) return body._floraLand;
+  const hs = [], n = 600;
+  for (let k = 0; k < n; k++) {
+    const z = 1 - (2 * (k + 0.5)) / n, r = Math.sqrt(1 - z * z), a = k * 2.399963229728653, d = [r * Math.cos(a), r * Math.sin(a), z];
+    const h = relief(body, d);
+    if (h > 0) hs.push(h);
+  }
+  hs.sort((x, y) => x - y);
+  const q = (f) => (hs.length ? hs[Math.min(hs.length - 1, Math.floor(f * hs.length))] : 0);
+  return (body._floraLand = { seed: body.seed, p50: q(0.5), p85: q(0.85) });
+}
+/**
+ * The growing season's temperature (C: what sets the tree line) at a latitude and a height (km over the sea): the world's own temperature (its tempK), 12 C warmer under the equator, 30 C
+ * colder at a pole, 6.5 C a km colder above where its land usually lies.
+ */
 export function temperatureAt(body, lat, hKm) {
   const Tm = body.b && body.b.tempK ? body.b.tempK - 273.15 : 15;
   const s = Math.sin(lat);
-  return Tm + 12 - 42 * s * s - 6.5 * Math.max(0, hKm);
+  return Tm + 12 - 30 * s * s - 6.5 * Math.max(0, hKm - landHeights(body).p50);
 }
 /** How wet a place is, 0..1 (a generated world): its seed's broad noise, the rain under the equator and in the westerlies, the dry belts at about 25 degrees. */
 export function wetnessAt(body, d, lat) {
@@ -87,17 +106,17 @@ export function biomeAt(body, d, hKm, fl = floraOf(body)) {
   const [lat, lon] = latLonOf(body, d), Tt = temperatureAt(body, lat, hKm);
   let name;
   if (fl.earth) {
+    // (Earth: its map's class says what grows; its mountains and peaks by the latitude and how high the plant stands among them)
     name = EARTH_CLASSES[earthAt(lat * D, lon * D)];
-    if (name === 'mountain' || name === 'peaks' || name === 'taiga' || name === 'forest' || name === 'tundra') {
-      // (the tree line: the map's class says what grows on the valley floors; the temperature at the plant's own height says whether trees stand there)
-      if (Tt < -6 || name === 'peaks') name = Tt < -12 ? 'barren' : 'alpine';
-      else if (name === 'mountain') name = Tt < 2 ? 'alpine' : Tt < 9 ? 'taiga' : 'forest';
-    }
+    const L = landHeights(body), high = hKm > L.p85;
+    if (name === 'peaks') name = Tt < -4 ? 'barren' : 'alpine';
+    else if (name === 'mountain') name = high || Tt < 2 ? 'alpine' : Math.abs(lat) > 0.8 || Tt < 9 ? 'taiga' : 'forest';
     if (name === 'ice' || name === 'seaice') name = 'barren';
     if (/^(deep|ocean|shelf|lake)$/.test(name)) name = 'coast'; // (a plant the map's coarse coastline puts in the sea stands on the shore)
   } else {
     const w = wetnessAt(body, d, lat);
-    if (Tt < -10) name = 'barren';
+    if (Tt < -10 || Tt > 56) name = 'barren'; // (too cold for anything but cushions and lichen; too hot for anything at all)
+    else if (Tt > 42) name = w > 0.75 ? 'savanna' : 'desert';
     else if (Tt < -2) name = 'tundra';
     else if (Tt < 3) name = w > 0.3 ? 'taiga' : 'tundra';
     else if (Tt < 9) name = w > 0.35 ? 'taiga' : w > 0.2 ? 'grass' : 'arid';
@@ -122,10 +141,15 @@ function pickFrom(table, u) {
  * What a scatter plant is: null (nothing grows in the cell), or { id (species), v (variant), s (its scale), tint ([r, g, b] times its colors), biome, tree (a far impostor) }. it: the
  * plant's instance (render.js detail()'s, scatter.js instanceAt's): h1..h3 its draws, G its foot (km, body-fixed), dir or nn its direction. Kept on the instance (it._fl).
  */
+/** ?floraonly=<species>: every plant that one (the closeups' tool: tools/flora-shots.mjs). */
+const ONLY = (() => { const q = /[?&]floraonly=([a-z_]+)/.exec((typeof location !== 'undefined' && location.search) || ''); return q && VARIANTS[q[1]] ? q[1] : null; })();
 export function pickPlant(body, it, fl = floraOf(body)) {
   if (it._fl !== undefined) return it._fl;
   let out = null;
-  if (fl) {
+  if (fl && ONLY) {
+    const nv = VARIANTS[ONLY], v = Math.min(nv - 1, Math.floor(it.h3 * nv));
+    out = { id: ONLY, v, s: 0.78 + 0.44 * it.h1, tint: fl.family === 'alien' ? fl.hue : [1, 1, 1], biome: 'only', tree: TREES.has(ONLY) };
+  } else if (fl) {
     const d = it.dir || it.nn, hKm = Math.hypot(it.G[0], it.G[1], it.G[2]) - body.R, bi = biomeAt(body, d, hKm, fl);
     const id = bi && pickFrom(BIOMES[bi.name], it.h2);
     if (id && id !== 'none') {
