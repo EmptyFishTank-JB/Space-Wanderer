@@ -61,13 +61,11 @@ export function heatSafeRadii(star) {
  * no hotter than its heat allows is at six radii and 200,000 km exactly, as before.
  */
 export function arrivalDistance(scene) {
-  const S = scene.star, R = S.R, A = ARRIVE;
-  let n = arrivalRadii(R);
-  const safe = Math.max(A.minRadii, heatSafeRadii(S));
-  if (R / R_SUN_KM > A.smallSun) {
-    const top = ((scene.sys && scene.sys.bodies) || []).filter((b) => b.parent === 'star' && b.a > 0);
-    if (top.length) n = Math.min(n, (A.worldK * Math.min(...top.map((b) => b.a)) * KM_PER_LS) / R);
-  }
-  return Math.max(n, safe) * R;
+  const S = scene.star, R = S.R, A = ARRIVE, safe = Math.max(A.minRadii, heatSafeRadii(S)) * R;
+  if (R / R_SUN_KM <= A.smallSun) return Math.max(R * A.radii + A.km, safe); // (as before, to the kilometer, where the heat allows)
+  let D = arrivalRadii(R) * R;
+  const top = ((scene.sys && scene.sys.bodies) || []).filter((b) => b.parent === 'star' && b.a > 0);
+  if (top.length) D = Math.min(D, A.worldK * Math.min(...top.map((b) => b.a)) * KM_PER_LS);
+  return Math.max(D, safe);
 }
 
