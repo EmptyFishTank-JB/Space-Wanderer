@@ -48,7 +48,7 @@ float impMask(vec3 off, float sp) {
     float R = t1.w, r = 2.0 * Rm * asin(min(1.0, length(off - t0.xyz) / (2.0 * Rm)));
     if (r >= iReach(kind, R, t2, t3, t4)) continue;
     float x = r / R, k = 0.0;
-    if (kind == 1) k = (1.0 - smth(0.6, 0.95, x)) * smth(2000.0, 8000.0, R) * (1.0 - t2.x) * (1.0 - t2.x) * (1.0 - smth(200000.0, 600000.0, R)) * smth(2.0 * sp, 4.0 * sp, R);
+    if (kind == 1) k = (1.0 - smth(0.6, 0.95, x)) * smth(2000.0, 8000.0, R) * (1.0 - t2.x) * (1.0 - smth(200000.0, 600000.0, R)) * smth(2.0 * sp, 4.0 * sp, R);
     else if (kind == 3 || kind == 4 || kind == 6) k = 0.8 * (1.0 - smth(0.5, 1.0, x)) * smth(2.0 * sp, 4.0 * sp, R);
     else if (kind == 2) k = 0.9 * (1.0 - smth(0.8, 1.0, r / max(R, t2.w)));
     m = max(m, k);

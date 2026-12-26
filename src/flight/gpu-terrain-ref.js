@@ -143,7 +143,7 @@ export function terrainAtRef3(p, n, sM) {
   if (wet) { const h = applyFlats3(0, n, p.R, p.flats); return { hKm: h, parKm: h, wetM }; }
   const base = R * u, f = fades(n, p.R, p.flats, kc, river), Rm = p.R * 1000;
   const px = n[0] * Rm, py = n[1] * Rm, pz = n[2] * Rm, regs = p.dry, D = { own: 0, par: 0, pw: 0, pl: 0, flags: [0, 0, 0, 0] };
-  const list = impactsAt(p.imp, n, sM, false, []), m0 = list.length ? impactMask(list, px, py, pz, Rm, sM) : 0, m1 = list.length ? impactMask(list, px, py, pz, Rm, 2 * sM) : 0; // (stage 4: impacts.js, terrain3.js height3)
+  const fl = (p.imp && p.imp.flat) || 0, list = impactsAt(p.imp, n, sM, false, []), m0 = Math.max(fl, list.length ? impactMask(list, px, py, pz, Rm, sM) : 0), m1 = Math.max(fl, list.length ? impactMask(list, px, py, pz, Rm, 2 * sM) : 0); // (stage 4: impacts.js, terrain3.js height3)
   const damp = regs && regs.count ? dryDamp(regs, p.geo, px, py, pz) * f.kDry : 0;
   const L = landforms(p.geo, px, py, pz, sM, mount, rough, f.fadeK * (1 - damp), f.detailK * (1 - 0.85 * damp) * (1 - 0.5 * m0), roomOf(u), [0, 0], m0);
   if (m1 !== m0) L[1] = landforms(p.geo, px, py, pz, sM, mount, rough, f.fadeK * (1 - damp), f.detailK * (1 - 0.85 * damp) * (1 - 0.5 * m1), roomOf(u), [0, 0], m1)[1];

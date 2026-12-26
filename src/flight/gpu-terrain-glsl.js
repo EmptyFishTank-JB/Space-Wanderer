@@ -258,7 +258,7 @@ void terrainAt(vec3 n, out float hKm, out float wetM) {
 export const LAND_LIB = `
 uniform vec4 uL0; // the ranges' height (m), the belts' width, the scarps' step (m), their half width (m)
 uniform vec4 uL1; // the scarps' mask threshold, the detail's amplitude (m), the octaves' gain (2^-Hurst), the ridge's profile
-uniform vec4 uL2; // the 4 and 8 km octaves' weight, the damping, the dropped octaves' mean
+uniform vec4 uL2; // the 4 and 8 km octaves' weight, the damping, the dropped octaves' mean, how much of the ranges' ridges give way over the whole world (stage 4: impact-sites.js flat)
 uniform uvec4 uSeed; // the world's 128-bit seed (seed.js)
 uniform int uLSeed; // (the dry worlds' broad fbm)
 uniform int uEMin; // the finest octave this grid carries (landforms.js eMinOf), worked on the processor
@@ -432,7 +432,7 @@ void terrain3At(vec3 off, out float hOwn, out float hPar, out float wetM) {
   }
   float fadeK = kc * kf * (1.0 - smth(0.02, 0.25, river)), detailK = kc * (0.3 + 0.7 * kf) * (1.0 - 0.6 * smth(0.05, 0.4, river));
   float base = R * u;
-  float m0 = impMask(off, gS), m1 = impMask(off, 2.0 * gS); // (stage 4: impacts.js; the ranges' ridges give way inside craters, volcanoes and maria, on each grid as its own band has them)
+  float m0 = max(uL2.w, impMask(off, gS)), m1 = max(uL2.w, impMask(off, 2.0 * gS)); // (stage 4: impacts.js; the ranges' ridges give way inside craters, volcanoes and maria, on each grid as its own band has them)
   float kDry = kc * kf, damp = dryDamp(loc) * kDry; // (stage 3: drylands.js, terrain3.js heightSmooth3)
   float room = 1.0 - 0.55 * smth(0.25, 0.85, u);
   vec2 L = landforms(loc, mount, rough, fadeK * (1.0 - damp), detailK * (1.0 - 0.85 * damp) * (1.0 - 0.5 * m0), room, m0);

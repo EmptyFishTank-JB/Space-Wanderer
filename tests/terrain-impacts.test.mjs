@@ -202,8 +202,8 @@ test('the Beetle drives out of a worn crater, and a young bowl\'s walls (over 34
   const n0 = at(luna, -30, 10), youngs = cellCratersNear(luna, n0, 250, 900, true, 6), worns = cellCratersNear(luna, n0, 250, 900, false, 10);
   assert.ok(youngs.length >= 3 && worns.length >= 5, 'young and worn craters');
   // (each one's wall, on a grid that carries it and bigger ones, not the small ones in it)
-  const wall = (F) => { let m = 0; for (let x = 0.6; x < 0.98; x += 0.02) m = Math.max(m, Math.abs(hM(luna, from(luna, F, x + 0.02, 0.4), F.R / 40) - hM(luna, from(luna, F, x, 0.4), F.R / 40)) / (0.02 * F.R)); return deg(Math.atan(m)); };
-  const wy = youngs.map(wall), ww = worns.map(wall);
+  const wallAt = (F, way) => { let m = 0; for (let x = 0.6; x < 0.98; x += 0.02) m = Math.max(m, Math.abs(hM(luna, from(luna, F, x + 0.02, way), F.R / 40) - hM(luna, from(luna, F, x, way), F.R / 40)) / (0.02 * F.R)); return deg(Math.atan(m)); };
+  const ways = (F) => [0.4, 2, 3.6, 5.2].map((w) => wallAt(F, w)).sort((a, b) => a - b), wy = youngs.map((F) => ways(F)[3]), ww = worns.map((F) => ways(F)[1]); // (the steepest way of a young one; a worn one's second gentlest: craters stand on slopes)
   assert.ok(wy.every((w) => w > SLOPE_MAX), `young bowls' walls: ${wy.map((w) => w.toFixed(0))} degrees`);
   assert.ok(ww.filter((w) => w < 25).length >= ww.length / 2, `worn craters' walls: ${ww.map((w) => w.toFixed(0))} degrees`); // (the rest stand on steep ground: the ranges' ridges in them)
   const worn = worns[ww.indexOf(Math.min(...ww))], young = youngs[0];

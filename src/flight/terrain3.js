@@ -125,7 +125,7 @@ export function impactsOf(body) {
   const G = geologyOf(body), P = terrainOf(body), [e1, e2, ax] = body.basis;
   const hot = P && P.hot ? P.hot.map((h) => [0, 1, 2].map((k) => e1[k] * h.c[0] + ax[k] * h.c[1] + e2[k] * h.c[2])) : [];
   const imp = (body._imp = impactSites(body, G, (n) => broadAt(body, n), hot, finestSpacingM(body), !!P));
-  if (typeof location !== 'undefined' && /[?&]impacts=0\b/.test(location.search || '')) { imp.feats = []; imp.cells.p = 0; return imp; } // (?impacts=0: stage 3's ground, for comparing)
+  if (typeof location !== 'undefined' && /[?&]impacts=0\b/.test(location.search || '')) { imp.feats = []; imp.cells.p = 0; imp.flat = 0; return imp; } // (?impacts=0: stage 3's ground, for comparing)
   const done = [];
   for (const F of imp.feats.filter((q) => q.kind === IMP.mare).sort((a, b) => a.ord - b.ord)) {
     let L = mareLevel(body, F);
@@ -194,6 +194,7 @@ function height3(body, n, sM, flats, out, opt, keepBase = false) {
   let m0 = 0, m1 = 0;
   const ml = opt && opt.maskWith ? ((MLIST.length = 0), MLIST.push(...list, opt.maskWith), MLIST) : list;
   if (ml.length) { m0 = impactMask(ml, px, py, pz, Rm, sM); m1 = impactMask(ml, px, py, pz, Rm, 2 * sM); }
+  const fl = impactsOf(body).flat || 0; m0 = Math.max(m0, fl); m1 = Math.max(m1, fl);
   const regs = opt && opt.noDry ? { count: 0 } : dryOf(body), damp = regs.count ? dryDamp(regs, G, px, py, pz) * f.kDry : 0; // (stage 3: sand fills the lows and lies flat; the ranges and the rolling detail give way to it)
   landforms(G, px, py, pz, sM, mount, rough, f.fadeK * (1 - damp), f.detailK * (1 - 0.85 * damp) * (1 - 0.5 * m0), roomOf(u), LAND, m0);
   if (m1 !== m0) LAND[1] = landforms(G, px, py, pz, sM, mount, rough, f.fadeK * (1 - damp), f.detailK * (1 - 0.85 * damp) * (1 - 0.5 * m1), roomOf(u), LAND1, m1)[1]; // (the parent grid's band carries fewer features)

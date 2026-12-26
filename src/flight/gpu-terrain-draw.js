@@ -231,7 +231,7 @@ export class GpuTerrain {
     for (const [name, unit] of Object.entries(HEIGHT_SAMPLERS)) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(name === 'uGrid' ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, this.world.tex[Object.keys(HEIGHT_SAMPLERS).indexOf(name)]); }
     if (params.v3) {
       const G = params.geo;
-      gl.uniform4f(u.uL0, G.rangeM, G.beltWidth, G.scarpM, G.scarpW); gl.uniform4f(u.uL1, G.scarpT, G.detailM, G.stp, G.q); gl.uniform4f(u.uL2, G.bump, G.kd, G.tail, 0); gl.uniform1i(u.uLSeed, G.seed);
+      gl.uniform4f(u.uL0, G.rangeM, G.beltWidth, G.scarpM, G.scarpW); gl.uniform4f(u.uL1, G.scarpT, G.detailM, G.stp, G.q); gl.uniform4f(u.uL2, G.bump, G.kd, G.tail, (params.imp && params.imp.flat) || 0); gl.uniform1i(u.uLSeed, G.seed);
       gl.uniform4ui(u.uSeed, G.s128[0], G.s128[1], G.s128[2], G.s128[3]);
     }
   }

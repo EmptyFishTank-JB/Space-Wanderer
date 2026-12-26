@@ -233,7 +233,8 @@ function genFeats(body, G, kn, at, hot, Dt, Rm, plates) {
 }
 
 /**
- * A world's features and cells (terrain3.js impactsOf turns the maria's levels in): { Rm, feats (makeFeat's, the maria's level still 0), cells (impacts.js's numbers), kn }. at(n): the broad ground
+ * A world's features and cells (terrain3.js impactsOf turns the maria's levels in): { Rm, feats (makeFeat's, the maria's level still 0), cells (impacts.js's numbers), kn, flat (how much of the ranges'
+ * ridges give way over the whole world) }. at(n): the broad ground
  * ({ u, land, mount }); hot: the plates' hotspots (unit directions, body-fixed); sFine: the finest vertex spacing (m); plates: whether it has plates (their ranges place the stratovolcanoes).
  */
 export function impactSites(body, G, at, hot, sFine, plates = false) {
@@ -254,5 +255,8 @@ export function impactSites(body, G, at, hot, sFine, plates = false) {
   if (set.maria === 0) feats = feats.filter((F) => F.kind !== IMP.mare);
   const rMax = sol ? 0.012 * Rm : Infinity, cells = cellParams(body, G, kn, sFine, rMax);
   if (body.b && body.b.id === 'io') cells.p = 0; // (Io is resurfaced faster than anything strikes it)
-  return { Rm, feats, cells, kn };
+  // (a cratered world's relief is its craters': the ranges' ridges give way over the whole of an old airless one, and much of a thin-air rocky one; their uplift stays)
+  const b = body.b || {}, thin = (b.atmosphere || body.atmosphere) === 'thin';
+  const flat = !(kn.craters > 0) || cells.p <= 0 ? 0 : G.airless && !b.volcanism ? 0.65 : thin && (b.type || body.type) !== 'icy' ? 0.35 : 0;
+  return { Rm, feats, cells, kn, flat };
 }

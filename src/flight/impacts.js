@@ -262,7 +262,7 @@ export function impactMask(list, px, py, pz, Rm, sp) {
     if (r >= F.reach) continue;
     const x = r / F.R;
     let k = 0;
-    if (F.kind === IMP.crater) k = (1 - smooth(0.6, 0.95, x)) * smooth(2000, 8000, F.R) * (1 - F.age) * (1 - F.age) * (1 - smooth(200000, 600000, F.R)) * smooth(2 * sp, 4 * sp, F.R); // (a fresh crater's floor; an old basin keeps its hills)
+    if (F.kind === IMP.crater) k = (1 - smooth(0.6, 0.95, x)) * smooth(2000, 8000, F.R) * (1 - F.age) * (1 - smooth(200000, 600000, F.R)) * smooth(2 * sp, 4 * sp, F.R); // (a fresh crater's floor; an old basin keeps its hills)
     else if (F.kind === IMP.shield || F.kind === IMP.strato || F.kind === IMP.caldera) k = 0.8 * (1 - smooth(0.5, 1, x)) * smooth(2 * sp, 4 * sp, F.R);
     else if (F.kind === IMP.mare) k = 0.9 * (1 - smooth(0.8, 1, r / Math.max(F.R, F.p[1])));
     if (k > m) m = k;
