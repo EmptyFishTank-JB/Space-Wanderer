@@ -18,9 +18,15 @@ const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
 
 /** One level's polygons. A part's number is its place in M.bones, from 1. */
 export function polysOf(M, level, tex) {
+  const job = polysJob(M, level, tex, Infinity);
+  for (;;) { const r = job.next(); if (r.done) return r.value; }
+}
+/** polysOf as a job, handing the frame back every `slice` triangles (herd-warm.js: a model made ready ahead of its first sight). */
+export function* polysJob(M, level, tex, slice = 1500) {
   const L = M.lods[level], pos = typed(Int16Array, L.pos), uv = typed(Uint16Array, L.uv), nrm = typed(Int8Array, L.nrm), mat = typed(Uint8Array, L.mat), part = typed(Uint8Array, L.part), flags = typed(Uint8Array, L.flags);
   const mats = M.matNames.map((n) => ({ ...M.materials[n], rgb: hex(M.materials[n].color) })), out = new Array(L.tris), s = 1 / M.scale;
   for (let i = 0; i < L.tris; i++) {
+    if (i && i % slice === 0) yield;
     const pts = [0, 1, 2].map((k) => [pos[i * 9 + k * 3] * s, pos[i * 9 + k * 3 + 1] * s, pos[i * 9 + k * 3 + 2] * s]);
     const u = [pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2]], w = [pts[2][0] - pts[0][0], pts[2][1] - pts[0][1], pts[2][2] - pts[0][2]];
     const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], len = Math.hypot(n[0], n[1], n[2]) || 1;
@@ -36,6 +42,15 @@ export function polysOf(M, level, tex) {
     out[i] = p;
   }
   return out;
+}
+
+/** herdModel as a job (herd-warm.js): the texture, then each level a slice at a time. */
+export function* herdModelJob(M, slice = 1500) {
+  const tex = textureOf(M);
+  yield;
+  const levels = [];
+  for (let k = 0; k < M.lods.length; k++) levels.push(yield* polysJob(M, k, tex, slice));
+  return { id: M.id, bones: M.bones, dimensions: M.dimensions, levels };
 }
 
 /** The whole model: { id, bones, dimensions, levels: [polys, polys, polys] }. */
