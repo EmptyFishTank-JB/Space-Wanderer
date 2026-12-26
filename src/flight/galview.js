@@ -542,19 +542,27 @@ export function bubbleItems(gal, mw, stars = bubbleStars(gal, mw)) {
  * hashes of the set) is worked out once. hereIn: whether where you are is among the map's stars (else looked for).
  */
 let BSET = null;
+const SPH = new WeakMap(); // (each settled star's sphere, kept while its population, faction and place stand: a set that changes by a few stars makes only theirs)
 export function bubbleSet(gal, mw, stars = bubbleStars(gal, mw), hereIn = null) {
-  const h = gal.here, addHere = !!(h.faction && gal.hereShown !== false && !(hereIn ?? gal.stars.some((s) => s.id === h.id)));
-  const P = BSET;
-  if (P && P.stars.length === stars.length && P.addHere === addHere && (!addHere || (P.hp === h.pos && P.hf === h.faction && P.hpop === h.pop))) {
-    let same = true;
-    for (let i = 0; i < stars.length; i++) { const s = stars[i]; if (s !== P.stars[i] || s.pop !== P.pops[i] || s.faction !== P.facs[i] || s.pos !== P.pos[i]) { same = false; break; } }
-    if (same) return P.set;
+  const h = gal.here, addHere = !!(h.faction && gal.hereShown !== false && !(hereIn ?? gal.stars.some((s) => s.id === h.id))), P = BSET, n = stars.length;
+  let same = !!P && P.n === n && P.addHere === addHere && (!addHere || (P.hp === h.pos && P.hf === h.faction && P.hpop === h.pop));
+  if (same) for (let i = 0; i < n; i++) { const s = stars[i], e = P.ent[i]; if (!e || s !== P.stars[i] || s.pop !== e.pop || s.faction !== e.fac || s.pos !== e.sp.pos) { same = false; break; } }
+  if (same) return P.set;
+  // (bubbleSpheres(bubbleItems(...)) in one pass: the factions in the order their spheres come, each sphere { pos, r, fi })
+  const facs = [], spheres = [], ent = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const s = stars[i];
+    if (!s.faction) continue;
+    let fi = facs.indexOf(s.faction);
+    if (fi < 0) fi = facs.push(s.faction) - 1;
+    let e = SPH.get(s);
+    if (!e || e.pop !== s.pop || e.fac !== s.faction || e.sp.pos !== s.pos || e.sp.fi !== fi) { e = { pop: s.pop, fac: s.faction, sp: { pos: s.pos, r: bubbleRadius(s.pop || 0), fi } }; SPH.set(s, e); }
+    ent[i] = e; spheres.push(e.sp);
   }
-  const items = stars.map((s) => ({ pos: s.pos, faction: s.faction, pop: s.pop || 0 }));
-  if (addHere) items.push({ pos: h.pos, faction: h.faction, pop: h.pop });
-  const set = bubbleSpheres(items);
-  set.stable = true; set.spheres.stable = true;
-  BSET = { stars: stars.slice(), pops: stars.map((s) => s.pop), facs: stars.map((s) => s.faction), pos: stars.map((s) => s.pos), addHere, hp: h.pos, hf: h.faction, hpop: h.pop, set };
+  if (addHere) { let fi = facs.indexOf(h.faction); if (fi < 0) fi = facs.push(h.faction) - 1; spheres.push({ pos: h.pos, r: bubbleRadius(h.pop || 0), fi }); }
+  const set = { spheres, facs };
+  set.stable = true; spheres.stable = true;
+  BSET = { stars, n, ent, addHere, hp: h.pos, hf: h.faction, hpop: h.pop, set };
   return set;
 }
 /**

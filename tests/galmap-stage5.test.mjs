@@ -286,3 +286,25 @@ test('the haze\'s count of the spheres that reach the picture stops once past th
   assert.equal(hazeCount(sp, cam, size, view, null, all), all, 'at the cap: counted whole');
   assert.equal(hazeCount(sp, cam, size, view, null, 50), 51, 'past it: done at cap + 1');
 });
+
+test('the world update while panning: a sync whose regions stand writes only the walls added or dropped, the very texels the whole wall pass writes', async () => {
+  const { BubbleWorld } = await import('../src/render/gpu/bubbles-world.js');
+  const base = shell(), extra = [];
+  for (let i = 0; i < 40; i++) extra.push({ pos: [12 + (i % 8) * 2.2, -6 + Math.floor(i / 8) * 2.4, (i % 3) - 1], r: 1.6 + (i % 4) * 0.3, fi: 1 + (i % 2) });
+  const fill = computeFill(base, { close: 1.2 });
+  fill.posOf = base.map((s) => s.pos);
+  assert.ok(fill.regions.length > 0, 'the shell holds a pocket');
+  const facs = ['meridian', 'lantern', 'cobalt'], cols = [[1, 2, 3], [4, 5, 6], [7, 8, 9]], A = new BubbleWorld(), B = new BubbleWorld();
+  let shortcuts = 0;
+  for (let f = 0; f < 12; f++) {
+    const set = base.concat(extra.filter((_, i) => (i + f) % 5 !== 0 && i < 30 + f)); // (a few of the far spheres in and out each frame, as a pan brings them)
+    const wasKey = A.regKey;
+    A.sync(set, facs, cols, fill, { kS: 0.5, C: [0, 0, 30] });
+    B.encBy = null; // (B: the whole wall pass every time)
+    B.sync(set, facs, cols, fill, { kS: 0.5, C: [0, 0, 30] });
+    if (f && A.regKey === wasKey) shortcuts++;
+    assert.equal(A.wcap, B.wcap); assert.equal(A.nrw, B.nrw);
+    assert.deepEqual(Array.from(A.tex.uWall.data.subarray(0, 8 * (A.wcap + A.nrw))), Array.from(B.tex.uWall.data.subarray(0, 8 * (B.wcap + B.nrw))), `frame ${f}: the same walls`);
+  }
+  assert.ok(shortcuts > 3, `the regions stood in most frames (${shortcuts})`);
+});
