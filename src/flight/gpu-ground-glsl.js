@@ -485,7 +485,7 @@ void main() {
     int sl = int(vSlot + 0.5);
     vec4 rgD = uG[SH_RING + sl];
     vec3 yD = vPW - uG[SH_GRIDS + sl].xyz;
-    float dyD = dot(rgD.xyz, yD), drD = dyD + (dot(yD, yD) - dyD * dyD) * 0.5 * rgD.w;
+    float RrD = 1.0 / rgD.w, dyD = dot(rgD.xyz, yD), nuD = 2.0 * RrD * dyD + dot(yD, yD), drD = nuD / (sqrt(max(RrD * RrD + nuD, 0.0)) + RrD); // (|middle + y| - |middle|, in a form float32 keeps on the outer rings' hundreds of km)
     float sag = (vNH.w - uG[SH_RING + 2 * MAXG + sl].w) - drD;
     if (sag > 0.0) {
       float tD = length(vPW);
