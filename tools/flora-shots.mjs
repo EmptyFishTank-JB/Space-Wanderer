@@ -29,16 +29,16 @@ const D = Math.PI / 180;
 const WORLDS = {
   earth: { system: 'real:sol', body: 'earth' },
   tamsin: { system: mavisAt(MW1_SEED, data.space).systemId, body: 'pw' },
-  alien: { system: opt('--alien-system', ''), body: opt('--alien-body', '') },
+  alien: { system: opt('--alien-system', 'mw1:10.-2.-8.2'), body: opt('--alien-body', 'p3') },
 };
 // a view: world, a place to start looking from (lat, lon, degrees) and the biome wanted near it, the camera's height over the ground and its distance from the target (m), the sun's sine
 const V = (world, lat, lon, want, up, dist, sun = 0.5, pitch = 0) => ({ world, lat, lon, want, up, dist, sun, pitch });
 const SHEETS = {
-  'earth-temperate': [V('earth', 50.5, 10, 'forest', 6, 60), V('earth', 39, -99, 'grass', 3, 30), V('earth', 46.5, 9, 'alpine', 8, 80), V('earth', 37.5, -80, 'forest', 30, 300, 0.25)],
-  'earth-boreal': [V('earth', 62, 100, 'taiga', 6, 60), V('earth', 56, -100, 'taiga', 40, 400, 0.3), V('earth', 68, -100, 'tundra', 3, 30), V('earth', 61, 60, 'taiga', 3, 25)],
-  'earth-tropic': [V('earth', -3, -60, 'jungle', 8, 70), V('earth', -3, 35, 'savanna', 5, 60), V('earth', 25.3, -80.6, 'coast', 4, 40), V('earth', 33, -112, 'arid', 3, 30)],
-  life: [V('tamsin', 20, 30, 'forest', 6, 60), V('tamsin', 40, -60, 'grass', 4, 40), V('tamsin', -10, 100, 'jungle', 8, 80), V('tamsin', 55, 0, 'taiga', 20, 200)],
-  'life-alien': [V('alien', 20, 30, 'alien', 6, 60), V('alien', -30, 120, 'alien', 30, 300)],
+  'earth-temperate': [V('earth', 50.5, 10, 'forest', 28, 260, 0.45, -0.05), V('earth', 39, -99, 'grass', 2.5, 30), V('earth', 46.5, 9, 'alpine', 4, 40), V('earth', 37.5, -80, 'forest', 60, 600, 0.25, -0.04)],
+  'earth-boreal': [V('earth', 62, 100, 'taiga', 30, 260, 0.4, -0.05), V('earth', 56, -100, 'taiga', 80, 800, 0.3, -0.04), V('earth', 61, 60, 'taiga', 2.5, 30, 0.35)],
+  'earth-tropic': [V('earth', -3, -60, 'jungle', 45, 300, 0.6, -0.05), V('earth', -3, 35, 'savanna', 4, 60), V('earth', 25.3, -80.6, 'coast', 4, 50), V('earth', 33, -112, 'arid', 3, 35)],
+  life: [V('tamsin', 20, 30, 'forest', 30, 260, 0.45, -0.05), V('tamsin', 40, -60, 'grass', 3, 40), V('tamsin', -10, 100, 'jungle', 40, 300, 0.5, -0.05), V('tamsin', 55, 0, 'taiga', 60, 500, 0.35, -0.04)],
+  'life-alien': [V('alien', 20, 30, 'alien', 4, 50), V('alien', -30, 120, 'alien', 40, 300, 0.45, -0.05)],
   edge: [V('earth', 50.5, 10, 'forest', 50, 600, 0.45, -0.12), V('earth', 50.5, 10, 'forest', 500, 4000, 0.45, -0.1), V('earth', 50.5, 10, 'forest', 5000, 25000, 0.45, -0.18)],
 };
 // a closeup a species: where it grows (or anywhere green with ?floraonly)
@@ -166,7 +166,7 @@ for (const [key, views] of Object.entries(groups)) for (const [way, extra] of WA
     const t0 = Date.now();
     await p.evaluate(placeJs, [v]);
     // (settled: the far list gathered and every impostor baked, a few frames after)
-    for (let k = 0; k < 40; k++) { await p.evaluate(twoFrames); const st = await p.evaluate(floraJs); if (way === 'old' || (st && st.baked >= 79 && k > 3)) break; }
+    for (let k = 0; k < 40; k++) { await p.evaluate(twoFrames); const st = await p.evaluate(floraJs); if (way === 'old' || (st && st.total && st.baked >= st.total && k > 3)) break; }
     await p.evaluate(placeJs, [v]); await p.waitForTimeout(REAL ? 1500 : 800); await p.evaluate(twoFrames);
     const dir = path.join(OUT, v.sheet); fs.mkdirSync(dir, { recursive: true });
     const shot = await p.screenshot({ timeout: 240000 });

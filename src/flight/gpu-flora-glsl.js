@@ -31,18 +31,6 @@ void plantFrame(vec3 up, float yaw, out vec3 e, out vec3 n) {
 float wv(float k, float ph) { return sin(F_TAU * (k * uClock.x / FLORA_WRAP + ph)); }
 // the gust at an eye-relative place: a wave running down the wind, 70 m long, a turn every 12 s (50 in the loop)
 float gustAt(vec3 rel) { return 0.55 + 0.45 * sin(dot(rel, uWind.xyz) * (F_TAU / 70.0) - F_TAU * 50.0 * uClock.x / FLORA_WRAP + uClock.y); }
-float bayer4(vec2 p) {
-  ivec2 q = ivec2(mod(p, 4.0));
-  int i = q.x + q.y * 4;
-  int b[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
-  return (float(b[i]) + 0.5) / 16.0;
-}
-// keep a pixel of a crossfade: f in (0, 1] keeps the share f of the pattern (coming in), 1 + f the rest of it (going out)
-bool faded(float f, float salt) {
-  if (f >= 1.0 && f < 1.0001) return false;
-  float d = fract(bayer4(gl_FragCoord.xy) + salt);
-  return f < 1.0 ? d >= f : d < f - 1.0;
-}
 // the light a plant's pixel gets (0..255 color in, out): the star by the terminator at its foot (sunK) and the terrain's shadow (lit), wrap and translucency on foliage, the sky's light, occlusion
 vec3 plantLight(vec3 alb, vec3 N, vec3 V, vec3 up, float ao, float fol, float sunK, float lit) {
   vec3 L = uG[SH_LB].xyz;
@@ -77,6 +65,18 @@ float lum3(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }
 `;
 
 const OUT = `
+float bayer4(vec2 p) {
+  ivec2 q = ivec2(mod(p, 4.0));
+  int i = q.x + q.y * 4;
+  int b[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+  return (float(b[i]) + 0.5) / 16.0;
+}
+// keep a pixel of a crossfade: f in (0, 1] keeps the share f of the pattern (coming in), 1 + f the rest of it (going out)
+bool faded(float f, float salt) {
+  if (f >= 1.0 && f < 1.0001) return false;
+  float d = fract(bayer4(gl_FragCoord.xy) + salt);
+  return f < 1.0 ? d >= f : d < f - 1.0;
+}
 uniform highp sampler2D uBaseZ;
 ${'/*Z_GLSL*/'}
 layout(location = 0) out vec4 oColor;
