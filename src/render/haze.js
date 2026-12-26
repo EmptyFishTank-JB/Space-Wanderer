@@ -196,6 +196,16 @@ export class HazeWorld {
     return runs.length > 256 ? { full: true, runs: [] } : { full: false, runs };
   }
 }
+/** How many of the spheres (and the fill's pocket balls) buildHaze would keep before its cap: those whose silhouette reaches a texel in reach. */
+export function hazeCount(spheres, cam, size, view, fill = null) {
+  const { C, f, r: R, u } = cam, { S } = hazeDims(size.w, size.h), [ti0, tj0, ti1, tj1] = hazeTexels(size, view), all = fill ? spheres.concat(hazeBlobs(fill, spheres)) : spheres;
+  let n = 0;
+  for (const s of all) {
+    const mx = s.pos[0] - C[0], my = s.pos[1] - C[1], mz = s.pos[2] - C[2], b = silhouette(mx * f[0] + my * f[1] + mz * f[2], mx * R[0] + my * R[1] + mz * R[2], mx * u[0] + my * u[1] + mz * u[2], s.r, cam);
+    if (b && Math.min(ti1, Math.floor(b.x1 / S - 0.5)) >= Math.max(ti0, Math.ceil(b.x0 / S - 0.5)) && Math.min(tj1, Math.floor(b.y1 / S - 0.5)) >= Math.max(tj0, Math.ceil(b.y0 / S - 0.5))) n++;
+  }
+  return n;
+}
 /** The texels whose centers lie in the window and one beyond it (buildHaze's ti0, tj0, ti1, tj1). */
 export function hazeTexels(size, view) {
   const { bw, bh, S } = hazeDims(size.w, size.h);

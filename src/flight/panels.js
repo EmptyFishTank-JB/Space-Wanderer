@@ -169,7 +169,8 @@ export function drawBubbles(ctx, bubbles, cam, W, H, t = 0, view = { x0: 0, y0: 
 /** The stars radiusAt asks for (the route's stops, where you are), by id, in one pass over the stars (not a map of every one of them each frame). */
 function starsById(gal) {
   const want = new Set([gal.here && gal.here.id, ...(gal.route ? gal.route.stops.map((st) => st.id) : [])]), m = new Map();
-  for (const s of gal.stars) if (want.has(s.id) && !m.has(s.id)) m.set(s.id, s);
+  for (const s of gal.mwAt || []) if (want.has(s.id) && !m.has(s.id)) m.set(s.id, s); // (the drawn ones first: most stops are among them)
+  if (m.size < want.size) for (const s of gal.stars) if (want.has(s.id) && !m.has(s.id)) m.set(s.id, s);
   return m;
 }
 /** The geometry's frame that drawGalaxy has open while it calls drawBubbles (the bubbles' picture is laid in it), else null. */
