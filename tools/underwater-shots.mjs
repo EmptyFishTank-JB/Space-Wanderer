@@ -132,6 +132,7 @@ const findSpots = (BODY, REEF) => p.evaluate(async ([BODY, REEF]) => {
 
 /** The free camera put per scene (see the header), the ship hung well off to the side; returns where (the water's depth, the wave's height at the eye). */
 const put = (BODY, sc, atS) => p.evaluate(async ([BODY, sc, atS, T_SHOT]) => {
+  T_SHOT = window.__T_SHOT ?? T_SHOT;
   const W = await import('/src/flight/world3d.js'), S = await import('/src/flight/sea.js'), pl = window.__pilot, Sc = pl.session.scene, body = Sc.byId[BODY], sh = pl.session.ship, V = W.v3, SP = window.__sp;
   sh.dock = null; sh.atSpire = null; sh.dockSpire = null; pl.session.inside = false; pl.session.look = null; sh.fr = { kind: 'spin', id: body.id };
   if (!pl.session.fcam) pl.enterFreeCam();
@@ -152,19 +153,30 @@ const put = (BODY, sc, atS) => p.evaluate(async ([BODY, sc, atS, T_SHOT]) => {
   return { s: +atS.toFixed(2), alt: +alt.toFixed(3), wave: +sea.h.toFixed(3), depth: W.bedDepthM ? +(W.bedDepthM(body, n) ?? 0).toFixed(1) : null };
 }, [BODY, sc, atS, T_SHOT]);
 
-/** The frame's milliseconds over a few frozen frames (the clock stopped inside them, so each is the same picture), the underwater pass's own, and the readbacks. */
+/**
+ * The cost (SwiftShader's unless --realgpu): the time between the game's frames over n frozen frames (each the same picture: the card's work shows in it, nothing waits on it), with the underwater pass and
+ * with it left out (gpu-under-draw.js setGpuUnderForTest(null): the frame as the sea passes drew it), the processor's side of the pass, and the readbacks a frame.
+ */
 const timing = (n) => p.evaluate(async (n) => {
-  const { SpaceRenderer } = await import('/src/flight/render.js'), P = SpaceRenderer.prototype, pn = performance.now.bind(performance);
-  if (!P.__timed) {
-    P.__timed = true; const f0 = P.render;
-    P.render = function (...a) { const t = (window.__realNow || pn)(); const r = f0.apply(this, a); const T = window.__T; if (T) { T.ms.push((window.__realNow || pn)() - t); const s = this.stats || {}; T.under.push(s.gpuUnder ? s.gpuUnder.ms : null); if (s.gpuFrame) T.rb = Math.max(T.rb, s.gpuFrame.readbacks || 0); } return r; };
-  }
-  window.__realNow = pn;
-  window.__T = { ms: [], under: [], rb: 0 };
-  while (window.__T.ms.length < n) await new Promise((ok) => setTimeout(ok, 50));
-  const T = window.__T; window.__T = null;
-  const med = (a) => { const b = a.filter((x) => x != null).sort((x, y) => x - y); return b.length ? +b[b.length >> 1].toFixed(2) : null; };
-  return { frames: T.ms.length, frameMs: med(T.ms), underMs: med(T.under), readbacks: T.rb };
+  const A = await import('/src/render/app.js'), P = A.TerrariumRenderer.prototype, pn = window.__realNow || (window.__realNow = performance.now.bind(performance));
+  const { SpaceRenderer } = await import('/src/flight/render.js'), D = await import('/src/flight/gpu-under-draw.js');
+  if (!P.__timed) { P.__timed = true; const f0 = P.frame; P.frame = function (...a) { if (window.__T) window.__T.at.push(pn()); return f0.apply(this, a); }; }
+  if (!SpaceRenderer.prototype.__timedU) { SpaceRenderer.prototype.__timedU = true; const r0 = SpaceRenderer.prototype.render; SpaceRenderer.prototype.render = function (...a) { const r = r0.apply(this, a); const T = window.__T, s = this.stats || {}; if (T) { if (s.gpuUnder) T.under++; if (s.gpuFrame) T.rb = Math.max(T.rb, s.gpuFrame.readbacks || 0); } return r; }; }
+  const run = async () => {
+    window.__T = { at: [], under: 0, rb: 0 };
+    while (window.__T.at.length < n + 2) await new Promise((ok) => setTimeout(ok, 30));
+    const T = window.__T; window.__T = null;
+    const d = []; for (let i = 2; i < T.at.length; i++) d.push(T.at[i] - T.at[i - 1]);
+    d.sort((x, y) => x - y);
+    return { ms: +d[d.length >> 1].toFixed(2), under: T.under, rb: T.rb };
+  };
+  const on = await run();
+  if (D.setGpuUnderForTest) D.setGpuUnderForTest(null);
+  await new Promise((ok) => setTimeout(ok, 400));
+  const off = await run();
+  if (D.setGpuUnderForTest) D.setGpuUnderForTest(undefined);
+  await new Promise((ok) => setTimeout(ok, 400));
+  return { frameMs: on.ms, withoutPassMs: off.ms, passFrames: on.under, readbacks: Math.max(on.rb, off.rb) };
 }, n);
 
 const shots = {};
@@ -182,6 +194,16 @@ try {
     await p.evaluate(async () => { try { const P = await import('/src/flight/world-prep.js'); P.PREP.budgetMs = 40; P.PREP.nearK = 1; } catch { /* fine */ } });
     await p.evaluate((T) => window.__atMoment(T), T_SHOT); // (the moment first: the star's side the coast is found on is the one the pictures have)
     const spot = await findSpots(w.body, !!w.reef);
+    if (w.reef) { // (Damian's reef is where it is: the moment is moved on, a quarter hour at a time, until the star stands high over it)
+      const T = await p.evaluate(async ([BODY, T0]) => {
+        const W = await import('/src/flight/world3d.js'), body = window.__pilot.session.scene.byId[BODY], V = W.v3, n = window.__sp.n;
+        let best = T0, top = -2;
+        for (let k = 0; k < 400; k++) { const T = T0 + k * 900; await window.__atMoment(T); const s = V.dot(n, W.toBody(body, V.norm(V.mul(body.c, -1)))); if (s > top) { top = s; best = T; } if (s > 0.62) break; }
+        await window.__atMoment(best); window.__sp.sun = W.toBody(body, V.norm(V.mul(body.c, -1))); window.__T_SHOT = best;
+        return { T: best, sunUp: +top.toFixed(2) };
+      }, [w.body, T_SHOT]);
+      console.log(w.name, 'moment', JSON.stringify(T));
+    }
     console.log(w.name, 'spot', JSON.stringify(spot));
     for (const sc of SCENES) {
       await p.evaluate(() => { window.__still = false; window.__stillAt = null; });
@@ -193,7 +215,7 @@ try {
       await p.evaluate(() => { window.__still = true; window.__stillAt = null; });
       await p.waitForTimeout(2500);
       let tm = null;
-      if (TIME) tm = await timing(12);
+      if (TIME) tm = await timing(16);
       const st = await p.evaluate(() => { const r = window.__pilot.renderer, s = (r && r.stats) || {}; return { under: s.gpuUnder, sea: s.gpuSea && s.gpuSea.ok, rb: s.gpuFrame && s.gpuFrame.readbacks }; });
       const file = path.join(OUT, `${w.name}-${sc.n}-${TAG}.png`);
       const buf = await p.screenshot();
