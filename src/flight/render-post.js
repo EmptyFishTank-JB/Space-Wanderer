@@ -356,18 +356,14 @@ export class GraphicsRenderer extends SpaceRenderer {
     const cover = X && o.cover && o.cover.width === F.w && o.cover.height === F.h ? o.cover : null;
     this.coverDrawn = false;
     this.stats.hdrLook = null;
-    if (cover) {
-      if (hdr) G2 = X.boundary(F, tu, !quant, this.hdrLook(X, F, fx, tu, P)); else if (tu) C.tone(F, tu);
-      C.overlay(G2, cover, 'over'); this.coverDrawn = true;
-      used.add(G2);
-      if (fx && fx.ssaa) { const S2 = X.frame2(fx.ssaa.w, fx.ssaa.h, 'ldr'); X.downsample(G2, S2); G2 = S2; done.ssaa = true; used.add(G2); }
-      if (fx && fx.bloom) { X.bloom(G2, bloomOptions(fx.bloom, fx.scale)); done.bloom = true; }
-    } else {
+    if (cover) G2 = this.coverEnd({ X, C, F, cover, fx, tu, quant, hdr, P, done, used });
+    else {
       if (fx) {
         if (fx.ssaa) { G2 = X.frame2(fx.ssaa.w, fx.ssaa.h); X.downsample(F, G2); done.ssaa = true; used.add(G2); }
         if (fx.bloom) { X.bloom(G2, hdr ? bloomHdrOptions(fx.bloom, fx.scale) : bloomOptions(fx.bloom, fx.scale)); done.bloom = true; }
       }
-      if (hdr) { G2 = X.boundary(G2, tu, !quant, this.hdrLook(X, G2, fx, tu, P)); used.add(G2); } // (the float frame ends here: everything after is on bytes)
+      if (hdr) G2 = X.boundary(G2, tu, !quant, this.hdrLook(X, G2, fx, tu, P)); // (the float frame ends here: everything after is on bytes)
+      used.add(G2);
     }
     if (fx) {
       if (fx.fxaa) { X.fxaa(G2); done.fxaa = true; }
@@ -412,6 +408,20 @@ export class GraphicsRenderer extends SpaceRenderer {
   }
   /** Whether the card can draw Continuum's jump into this frame (else the game draws the old tunnel: src/ui/pilot.js spaceView). */
   jumpReady(o) { return !!this.frameFor(o) && !!gpuJump(); }
+  /**
+   * The frame's end with a cover (gpuTail's o.cover: the walk's interior to lie over the view): the view ends as it would alone (its tone curve; a float frame's boundary, with its glare and
+   * eye), the cover is laid over it, then SSAA's average and bloom (the byte bloom: the picture is bytes by then) on the two as one; gpuTail runs FXAA, sharpening, the motion blur and the
+   * palette after. Returns the frame the picture is in.
+   */
+  coverEnd({ X, C, F, cover, fx, tu, quant, hdr, P, done, used }) {
+    let G = F;
+    if (hdr) G = X.boundary(F, tu, !quant, this.hdrLook(X, F, fx, tu, P)); else if (tu) C.tone(F, tu);
+    C.overlay(G, cover, 'over'); this.coverDrawn = true;
+    used.add(G);
+    if (fx && fx.ssaa) { const S2 = X.frame2(fx.ssaa.w, fx.ssaa.h, 'ldr'); X.downsample(G, S2); G = S2; done.ssaa = true; used.add(G); }
+    if (fx && fx.bloom) { X.bloom(G, bloomOptions(fx.bloom, fx.scale)); done.bloom = true; }
+    return G;
+  }
   /** Continuum's jump (o.jump: { jv, field, tint, dust }), one pass of the frame: the trip's sky added beyond the cockpit (gpu-jump-draw.js). stats.jump: what it drew. */
   jumpOnCard(o) {
     const J = o.jump, D = J && J.field ? gpuJump() : null;

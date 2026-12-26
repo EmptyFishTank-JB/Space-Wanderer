@@ -16,16 +16,14 @@ import { diag, diagEvent } from '../render/gpu/diagnostics.js';
 import { MODELS_VS, MODELS_FS } from './gpu-models-glsl.js';
 import { ModelStore, atlasSizeFor, COST, bakeDynamic, ROW, VERT, SKIN_BLOCK, planScene, MODE, packInstance, instAt, XF_ROWS } from './gpu-models.js';
 import { glError } from '../render/gpu/gl-check.js';
+import { drawFeedTiles } from './feed-tiles.js';
+export { FEED_KEY_ALPHA } from './feed-tiles.js';
 
 /** The shaders' samplers and the units they're bound to. */
 export const SAMPLERS = { uPoly: 0, uInst: 1, uAtlas: 2, uRects: 3, uBaseZ: 4, uCorner: 5, uSkin: 6, uXf: 7 };
 /** The air's own tables, read by the fragment shader for a hull's light in a giant's air (GPU stage 5f): the units gpu-air-draw.js keeps them on, bound again here (no table is sent for a model). */
 export const AIR_SAMPLERS = { uNT: 16, uTab: 17, uColD: 18 };
 const RECT_W = 4096; // (two texels an atlas entry)
-/** The units the feed tiles' pass reads its two textures on (none the models' pass keeps a table on). */
-const FEED_UNITS = { label: 9, pic: 10 };
-/** The alpha (of 255) a live texture's texel has where its feed's picture shows (roverscreens.js FEED_KEY). */
-export const FEED_KEY_ALPHA = 1;
 
 function shader(gl, type, src, mode) {
   const s = gl.createShader(type);
@@ -159,65 +157,8 @@ export class GpuModels {
     const r = A.rects();
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, A.entries.length * 2, 1, gl.RGBA, gl.FLOAT, r);
   }
-  /**
-   * The atlas's feed tiles: a live texture with a `feed` (card-feed.js CardFeed: a picture the card drew this frame or before, its texture kept) has its rectangle of the atlas written
-   * here on the card: where the texture's own texel is the key (alpha 1 of 255, FEED_KEY) the feed's picture, scaled to the tile by the whole texel as the processor's tile did
-   * (roverscreens.js aft_camera), elsewhere the texel itself (the label, the frame). The texture's own texels go up to a small texture of their own only when its rev moves (the label
-   * drawn once). Nothing read back. A feed with no picture leaves the rectangle as the texture's own texels.
-   */
-  feedTiles() {
-    const A = this.store.atlas, gl = this.gl;
-    for (const e of A.entries) {
-      const feed = e.tex.live && e.tex.feed, pic = feed && feed.picture(this.dev);
-      if (!pic) continue;
-      if (!this.feedProg) {
-        const vs = '#version 300 es\nvoid main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }';
-        const fs = `#version 300 es
-precision highp float; precision highp int;
-uniform highp sampler2D uLabel; uniform highp sampler2D uPic; uniform ivec4 uR; uniform ivec2 uP;
-out vec4 o;
-void main() {
-  ivec2 q = ivec2(gl_FragCoord.xy) - uR.xy;
-  vec4 l = texelFetch(uLabel, q, 0);
-  if (abs(l.a * 255.0 - ${FEED_KEY_ALPHA}.0) < 0.5) { ivec2 s = min(uP - 1, (q * uP) / uR.zw); o = vec4(texelFetch(uPic, s, 0).rgb, 1.0); } else o = l;
-}`;
-        const mk = (type, src) => { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the feed tile's shader: ${gl.getShaderInfoLog(sh)}`); return sh; };
-        const p = gl.createProgram();
-        gl.attachShader(p, mk(gl.VERTEX_SHADER, vs)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
-        if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`the feed tile's shader: ${gl.getProgramInfoLog(p)}`);
-        gl.useProgram(p);
-        gl.uniform1i(gl.getUniformLocation(p, 'uLabel'), FEED_UNITS.label); gl.uniform1i(gl.getUniformLocation(p, 'uPic'), FEED_UNITS.pic);
-        this.feedProg = { p, uR: gl.getUniformLocation(p, 'uR'), uP: gl.getUniformLocation(p, 'uP') };
-        this.feedFb = gl.createFramebuffer(); this.feedVao = gl.createVertexArray(); this.feedLabels = new Map();
-      }
-      let L = this.feedLabels.get(e);
-      if (!L || L.w !== e.w || L.h !== e.h) {
-        if (L) gl.deleteTexture(L.tex);
-        const t = gl.createTexture();
-        gl.activeTexture(gl.TEXTURE0 + FEED_UNITS.label); gl.bindTexture(gl.TEXTURE_2D, t);
-        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, e.w, e.h); this.nearest(gl.TEXTURE_2D);
-        L = { tex: t, w: e.w, h: e.h, rev: -1 }; this.feedLabels.set(e, L);
-      }
-      gl.activeTexture(gl.TEXTURE0 + FEED_UNITS.label); gl.bindTexture(gl.TEXTURE_2D, L.tex);
-      if (L.rev !== (e.tex.rev | 0)) { const d = e.tex.data; gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, e.w, e.h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(d.buffer, d.byteOffset, d.byteLength)); L.rev = e.tex.rev | 0; }
-      gl.activeTexture(gl.TEXTURE0 + FEED_UNITS.pic); gl.bindTexture(gl.TEXTURE_2D, pic.tex);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.feedFb);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.atlas, 0);
-      gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
-      gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
-      gl.viewport(e.x, e.y, e.w, e.h);
-      gl.useProgram(this.feedProg.p);
-      gl.uniform4i(this.feedProg.uR, e.x, e.y, e.w, e.h); gl.uniform2i(this.feedProg.uP, pic.w, pic.h);
-      gl.bindVertexArray(this.feedVao);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.bindVertexArray(null);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      for (const u of [FEED_UNITS.label, FEED_UNITS.pic]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, null); }
-      gl.activeTexture(gl.TEXTURE0);
-      this.last.feeds = (this.last.feeds || 0) + 1;
-    }
-  }
+  /** The atlas's feed tiles written on the card (feed-tiles.js: the Beetle's aft camera, a picture the card drew, in its tile). */
+  feedTiles() { drawFeedTiles(this); }
   /** The instance table up (grown as needed). */
   sendInstances(plan) {
     const gl = this.gl, rows = Math.ceil(plan.inst.length / (ROW * 4));

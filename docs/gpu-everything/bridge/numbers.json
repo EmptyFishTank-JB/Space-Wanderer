@@ -3,7 +3,7 @@
  "set": {},
  "cardFrames": {
   "ok": true,
-  "frames": 27,
+  "frames": 20,
   "readbacks": {
    "max": 0,
    "mean": 0
@@ -14,13 +14,13 @@
   },
   "cpuReads": {
    "max": 3,
-   "mean": 0.67
+   "mean": 0.9
   },
   "why": []
  },
  "cardMs": {
-  "median": 36.6,
-  "worst": 44.3
+  "median": 54.9,
+  "worst": 61.5
  },
  "cardTail": {
   "tail": true,
@@ -33,7 +33,7 @@
  },
  "oldFrames": {
   "ok": false,
-  "frames": 33,
+  "frames": 27,
   "readbacks": {
    "max": 1,
    "mean": 1
@@ -44,18 +44,18 @@
   },
   "cpuReads": {
    "max": 4,
-   "mean": 1.64
+   "mean": 1.78
   },
   "why": [
    [
-    "readback flight/render-post.js:394",
-    33
+    "readback flight/render-post.js:390",
+    27
    ]
   ]
  },
  "oldMs": {
-  "median": 41.6,
-  "worst": 71.1
+  "median": 52.7,
+  "worst": 64.1
  },
  "oldTail": {
   "tail": true,
@@ -85,5 +85,5 @@
   "pctOver8": 0,
   "pctOver32": 0
  },
- "summary": "BRIDGE ON THE CARD: PASS (card: 0 of 27 frames with a readback, frame 36.6 ms; old: 33 of 33 frames with a readback, frame 41.6 ms; picture difference mean 0 levels)"
+ "summary": "BRIDGE ON THE CARD: PASS (card: 0 of 20 frames with a readback, frame 54.9 ms; old: 27 of 27 frames with a readback, frame 52.7 ms; picture difference mean 0 levels)"
 }
