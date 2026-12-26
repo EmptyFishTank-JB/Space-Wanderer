@@ -3,7 +3,7 @@
 // markers. The comms, prompts, flags and the mission stand over the lip and the rail when they have something to say. Tall layers (240 units and up) grow two
 // outer bays: the modules, and the mission, cargo and gravity. Every bay is a tile (hudtiles.js): its size, its anchor, its "show when" rule.
 import { UW as W, UH as H } from '../../render/ui.js';
-import { fmtSpeed, fmtDist, fmtEta, radarScope, ownShipHolo, targetHoloDraw, compassMark } from '../hud.js';
+import { fmtSpeed, fmtDist, fmtEta, radarScope, ownShipHolo, targetHoloDraw, compassMark, fitKind } from '../hud.js';
 import { drawWorld } from '../hudworld.js';
 import { FLAG_LAMPS } from '../hudstate.js';
 import * as K from '../hudtiles.js';
@@ -104,7 +104,7 @@ export function tiles(S) {
     K.pixelEllipseFill(ctx, [24, 10, 0], hx, hy, 20, 12, 0.5);
     targetHoloDraw(ctx, T, t, hx, hy, 40, 24, tc, T.hostile ? [255, 90, 70] : [255, 150, 60]);
     const lx = r.x + 46, room = Math.floor((r.w - 48) / 4);
-    text(ctx, T.name.toUpperCase().slice(0, room), lx, r.y + 3, tc); text(ctx, String(T.subLine ? `> ${T.subLine}` : T.kindLabel || '').toUpperCase().slice(0, room), lx, r.y + 10, C.dim);
+    text(ctx, T.name.toUpperCase().slice(0, room), lx, r.y + 3, tc); text(ctx, fitKind(T.subLine ? `> ${T.subLine}` : T.kindLabel || '', room), lx, r.y + 10, C.dim);
     text(ctx, fmtDist(T.d), lx, r.y + 17, C.ice); if (T.eta !== null && T.eta >= 0) text(ctx, fmtEta(T.eta).slice(0, 8), lx + tw(fmtDist(T.d)) + 4, r.y + 17, C.blue);
     if (T.hull !== undefined) { text(ctx, 'SH', lx, r.y + 25, C.dim); K.hbar(ctx, lx + 10, r.y + 26, 24, 2, T.shield ?? 0, C.blue); text(ctx, 'HL', lx + 38, r.y + 25, C.dim); K.hbar(ctx, lx + 48, r.y + 26, 16, 2, T.hull, T.hull < 0.3 ? C.red : C.green); }
     const cx = r.x + 9, cy = r.y + 33;

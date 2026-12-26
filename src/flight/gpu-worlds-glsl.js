@@ -14,6 +14,7 @@
 
 import { AIR_GLSL } from '../render/scatter.js';
 import { GLSL_LIGHT } from './lighting.js';
+import { GIANT_GLSL } from './giantstar.js';
 
 /** One triangle covering the screen, from the vertex's index alone (no buffers). */
 export const WORLDS_VS = `#version 300 es
@@ -85,8 +86,12 @@ float noise3o(vec3 p, ivec3 lat, int s) {
 vec3 face(int i, int j, int layer) { return round(texelFetch(uFace, ivec3(i, j, layer), 0).rgb * 255.0); }
 vec2 aux(int i, int j, int layer) { return round(texelFetch(uAux, ivec3(i, j, layer), 0).rg * 255.0); }
 
-// a star's face (render.js sphereFill, its star): granules turning over with the time, darker to the limb
+${GIANT_GLSL}
+// a star's face (render.js sphereFill, its star): granules turning over with the time, darker to the limb. The card's own past the
+// processor's (giantstar.js): a cool giant's cells ([10].x), a hot star's colors without the warm lift ([10].z 0), and no granule
+// contour lines on a very large disc
 vec3 starColor(int e, vec3 bp, float mu) {
+  if (uE[e + 10].x > 0.5) return giantFace(e, bp, mu);
   vec4 e7 = uE[e + 7], e8 = uE[e + 8];
   float ttF = e7.w;
   int ttI = int(e8.w);
@@ -94,12 +99,12 @@ vec3 starColor(int e, vec3 bp, float mu) {
   float n1 = noise3o(vec3(p.x + ttF, p.y, p.z), ivec3(ttI, 0, 0), 9);
   float n2 = noise3o(vec3(p.x * 0.23 - ttF, p.y * 0.23, p.z * 0.23), ivec3(-ttI, 0, 0), 12);
   float n3 = e7.z > 90.0 ? noise3o(vec3(p.x * 4.0, p.y * 4.0 + ttF, p.z * 4.0), ivec3(0, ttI, 0), 13) : 0.5;
-  float lane = abs(n1 - 0.5) < 0.035 ? 0.9 : 1.0;
+  float lane = abs(n1 - 0.5) < 0.035 ? mix(0.9, 1.0, smoothstep(110.0, 200.0, e7.z)) : 1.0; // (the lines fade out on a very large disc)
   float gran = (0.84 + 0.18 * n1 + 0.1 * (n2 - 0.5) + 0.08 * (n3 - 0.5)) * lane;
   float kk = (0.5 + 0.5 * mu) * gran;
   float m7 = pow(max(0.0, mu), 0.7);
   vec3 hot = e8.xyz, limbC = uE[e + 9].xyz;
-  return min(vec3(255.0), (limbC + (hot - limbC) * m7) * kk + vec3(20.0, 10.0, 0.0));
+  return min(vec3(255.0), (limbC + (hot - limbC) * m7) * kk + vec3(20.0, 10.0, 0.0) * uE[e + 10].z);
 }
 
 // a solid world's face (render.js sphereFill, its world): its texture, finer detail as you come in, its clouds, the
