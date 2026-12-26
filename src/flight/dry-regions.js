@@ -174,7 +174,7 @@ export function dryRegions(body, G, sort, at, levelAt, reliefAt, sol = null, ari
     cand.sort((p, q) => p.o - q.o);
     for (const c of cand) {
       if (out.length >= want) break;
-      if (sort === 'water') { if (!at(c.n).land || (arid ? arid(c.n) : aridity(body, c.n, at)) < 0.6 + 0.15 * rnd(c.i, 4)) continue; } else if (!at(c.n).land) continue;
+      if (sort === 'water') { if (arid ? !at(c.n).land || arid(c.n) < 0.6 + 0.15 * rnd(c.i, 4) : aridity(body, c.n, at) < 0.6 + 0.15 * rnd(c.i, 4)) continue; } else if (!at(c.n).land) continue;
       let u = rnd(c.i, 5) * total, kind = weights[weights.length - 1][0];
       for (const [k, w] of weights) { if ((u -= w) < 0) { kind = k; break; } }
       const g = make(body, c.n, kind, (k) => rnd(c.i, 10 + k), G, kn, sort);

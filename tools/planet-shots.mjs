@@ -30,11 +30,11 @@ const V = (world, name, pick, dist, up, sun = 0.35) => ({ world, name, pick, dis
 const VIEWS = [];
 for (const w of ['earth3', 'earth5', 'earth6']) {
   VIEWS.push(V(w, 'orbit', { orbit: 3.2 }, 0, 0, 0.6), V(w, 'orbit-low', { orbit: 1.25 }, 0, 0, 0.5));
-  VIEWS.push(V(w, 'forest', { biome: ['tropical rainforest', 'tropical seasonal forest', 'temperate forest', 'temperate rainforest', 'boreal forest'] }, 9000, 900, 0.4));
-  VIEWS.push(V(w, 'desert', { dry: true, biome: ['desert', 'shrubland', 'savanna'] }, 9000, 700, 0.3));
-  VIEWS.push(V(w, 'snowline', { snow: true }, 16000, 1800, 0.4));
+  VIEWS.push(V(w, 'forest', { biome: ['tropical rainforest', 'tropical seasonal forest', 'temperate forest', 'temperate rainforest', 'boreal forest'] }, 14000, 2200, 0.4));
+  VIEWS.push(V(w, 'desert', { dry: true, biome: ['desert', 'shrubland', 'savanna'] }, 12000, 1500, 0.3));
+  VIEWS.push(V(w, 'snowline', { snow: true }, 22000, 3500, 0.4));
 }
-VIEWS.push(V('rocky2', 'orbit', { orbit: 3.2 }, 0, 0, 0.6), V('rocky2', 'ground', { rough: true }, 12000, 1500, 0.3));
+VIEWS.push(V('rocky2', 'orbit', { orbit: 3.2 }, 0, 0, 0.6), V('rocky2', 'ground', { rough: true }, 15000, 2500, 0.3));
 const D = Math.PI / 180;
 
 // ───────── the plan (Node: on version 4's ground) ─────────
@@ -57,7 +57,7 @@ function pickSpot(body, pick) {
   for (const n of cands) {
     const f = planetFlags(body, n), h = heightSmooth3(body, n, 2000)[0];
     let s = -1e9;
-    if (pick.biome && f && pick.biome.includes(BIOMES[f.biome].name)) s = spread(body, n, 6) - pick.biome.indexOf(BIOMES[f.biome].name) * 200;
+    if (pick.biome && f && pick.biome.includes(BIOMES[f.biome].name)) s = -Math.abs(spread(body, n, 6) - 450) - pick.biome.indexOf(BIOMES[f.biome].name) * 120; // (hills, not a wall: a forest seen over rolling ground)
     const g = pick.snow && f ? planetFlags(body, n, Math.max(0, h)) : f; // (the snow line: the ground's own height, its temperature a few degrees either side of where snow lies all year)
     if (pick.snow && g) s = g.T > -11 && g.T < 1 ? spread(body, n, 10) : -1e9;
     if (pick.rough) s = spread(body, n, 8);
@@ -116,6 +116,7 @@ const srv = http.createServer((req, res) => {
   fs.readFile(file, (err, buf) => { if (err) { res.writeHead(404); return res.end(); }
     // (a software card's frames take seconds: the game's watchdogs, which would drop the card for the processor, are held off for these pictures only)
     if (!REAL && u === '/src/render/gpu/context.js') buf = Buffer.from(String(buf).replace('FRAME_STALL_MS = 1500', 'FRAME_STALL_MS = 1e9').replace('WARM_LIMIT_MS = 150000, STEP_LIMIT_MS = 45000, BUDGET_MS = 60000', 'WARM_LIMIT_MS = 1e9, STEP_LIMIT_MS = 1e9, BUDGET_MS = 1e9'));
+    if (u === '/src/render/celestial.js') buf = Buffer.from(String(buf).replace(/clouds: cloudy \? clouds : null,/g, 'clouds: null,')); // (the maps' cloud layer left off, to see the ground: orbit-shots.mjs --clear)
     res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' }); res.end(buf); });
 });
 await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
@@ -127,6 +128,10 @@ const placeJs = async ([v]) => {
   fc.p = wp(v.p); fc.f = wd(v.f); fc.u = wd(v.u); fc.r = V.norm(V.cross(fc.f, fc.u)); fc.v = [0, 0, 0]; fc.hud = false; fc.note = null; fc.lock = true; fc.attach = 'world'; fc.rel = null; fc.fov = 1.25;
   s.look = null; sh.dock = null; sh.fr = { kind: 'spin', id: body.id }; sh.gear = false; sh.v = [0, 0, 0]; sh.throttle = 0; sh.mode = 'normal'; sh.flash = 0;
   sh.p = V.add(v.p, V.mul(v.f, -0.6));
+  // (the world's maps made now, whole, the fine one too: the game makes them in slices on the way in, and a picture taken on arrival would show the coarse stand-in)
+  const C = await import('/src/render/celestial.js');
+  C.textureNow(body.b, body.texSeed);
+  const g = C.hiTextureJob(body.b, body.texSeed); if (g) while (!g.next().done);
 };
 const settledJs = () => { const t = (window.__pilot.renderer.stats || {}).terrain; return !t || (t.fresh === 0 && !t.pending && (!t.shade || t.shade.idle)); };
 const statsJs = () => { const t = (window.__pilot.renderer.stats || {}).terrain; return t ? { ok: t.ok, reason: t.reason, patches: t.patches, shade: t.shade && t.shade.idle } : null; };
@@ -141,7 +146,7 @@ async function open(way, system) {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => console.log('page error:', e.message));
   p.on('console', (m) => { if ((m.type() === 'error' && !/404/.test(m.text())) || (m.type() === 'warning' && /terrain|shader/i.test(m.text()) && !/GL Driver/.test(m.text()))) console.log(`console ${m.type()}:`, m.text().slice(0, 600)); });
-  await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&hudshot=1&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1&gputrack=1&gpureal=1&system=${encodeURIComponent(system)}&terrain=unified&terrainv=${WAYS[way]}&nearcloud=0&cloud3d=0&cloudlayers=low&cloudshadow=0&noclouds=1${MATS ? '' : '&terrainmat=0'}`);
+  await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&hudshot=1&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1&gputrack=1&gpureal=1&system=${encodeURIComponent(system)}&terrain=unified&terrainv=${WAYS[way]}&nearcloud=0&cloud3d=0&cloudlayers=low&cloudshadow=0${MATS ? '' : '&terrainmat=0'}`);
   await p.waitForFunction((x) => window.__pilot && window.__pilot.session && window.__pilot.session.systemId === x && window.__pilot.session.scene, system, { timeout: 180000 });
   await p.waitForTimeout(1500);
   await p.waitForFunction(() => !(window.__pilot.continuum && window.__pilot.continuum.state && window.__pilot.continuum.state.jump), null, { timeout: 240000 }).catch(() => {});
@@ -171,8 +176,6 @@ if (!args.includes('--sheet')) for (const [system, views] of Object.entries(bySy
         const p = page.p, t0 = Date.now();
         await p.evaluate(placeJs, [way === 'before' && v.pBefore ? { ...v, p: v.pBefore } : v]);
         await settle(p, `${v.world} ${v.name} ${way}`);
-        // (from orbit the world's maps are made in slices ahead of arrival: wait for them, so the picture is the real map and not the coarse stand-in)
-        try { await p.waitForFunction(() => { const pl = window.__pilot, b = pl.session.scene.byId; return !pl.renderer || !pl.renderer.stats || !pl.renderer.stats.prep || pl.renderer.stats.prep.pending === 0; }, null, { timeout: REAL ? 60000 : 300000, polling: 500 }); } catch { /* fine */ }
         await p.waitForTimeout(REAL ? 800 : 3000); await settle(p, `${v.world} ${v.name} ${way}`);
         const dir = path.join(OUT, v.world); fs.mkdirSync(dir, { recursive: true });
         fs.writeFileSync(path.join(dir, `${v.name}-${way}.png`), await p.screenshot({ timeout: 240000 }));
