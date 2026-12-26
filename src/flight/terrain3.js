@@ -125,6 +125,7 @@ export function impactsOf(body) {
   const G = geologyOf(body), P = terrainOf(body), [e1, e2, ax] = body.basis;
   const hot = P && P.hot ? P.hot.map((h) => [0, 1, 2].map((k) => e1[k] * h.c[0] + ax[k] * h.c[1] + e2[k] * h.c[2])) : [];
   const imp = (body._imp = impactSites(body, G, (n) => broadAt(body, n), hot, finestSpacingM(body), !!P));
+  if (typeof location !== 'undefined' && /[?&]impacts=0\b/.test(location.search || '')) { imp.feats = []; imp.cells.p = 0; return imp; } // (?impacts=0: stage 3's ground, for comparing)
   const done = [];
   for (const F of imp.feats.filter((q) => q.kind === IMP.mare).sort((a, b) => a.ord - b.ord)) {
     let L = mareLevel(body, F);
