@@ -12,6 +12,7 @@
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { coronaOf } from './render.js';
 import { planRing, RING_K } from './gpu-rings.js';
+import { giantPack, cardStarColors, giantCorona } from './giantstar.js';
 
 /** The most entries in a run (a disc, a corona or a speck each), and how many vec4s each takes in the shader's block. */
 export const MAX_E = 16, ENTRY = 12;
@@ -130,7 +131,7 @@ export function planRun(steps, view, from = 0) {
     } else {
       if (!canDraw(S, view)) break;
       add.push({ kind: S.star ? KIND.DISC_STAR : KIND.DISC_PLANET, S, box: [S.x0, S.y0, S.x1, S.y1] });
-      const C = S.star ? coronaOf(S, W) : null;
+      const C = S.star ? giantCorona(coronaOf(S, W), S.b) : null; // (a red supergiant's corona its envelope: giantstar.js, card-only)
       if (C) add.push({ kind: KIND.GLOW, S, ...C, solidK: 0, box: glowBox(C.x, C.y, C.rad, W, H) });
     }
     if (entries.length + add.length > MAX_E) break;
@@ -173,7 +174,7 @@ const ZERO = [0, 0, 0];
  *     [7] R (km), the clouds' turn (0..384), its radius on screen (prad, 1e9 close up), the time's fraction
  *     a world's: [8] its clouds' color, its air   [9] its rim's color, its air's depth / R   [10] its limb's color
  *       [11] its glow's color; [10].w its air's dust (scatter.js: its forward scattering)
- *     a star's: [8] its middle's color, the time's whole steps   [9] its limb's color
+ *     a star's: [8] its middle's color, the time's whole steps   [9] its limb's color   [10] its face (giantstar.js giantPack: mode, cells, warm)   [11] its bright side
  *   a corona: [2] x, y, its reach, strength   [3] color, how near counts as solid (solidK)
  *   a speck: [2] x, y, its depth (iz), strength   [3] color, 1 for a star's
  */
@@ -195,7 +196,11 @@ export function packRun(run, view, layers = [], out = new Float32Array(RUN_FLOAT
     put(3, ...ax(S.T0), 0); put(4, ...ax(S.T1), 0); put(5, ...ax(S.T2), 0); put(6, ...ax(S.Ld), 0);
     const ttI = Math.floor(S.tt);
     put(7, R, ((S.cloudOff % TEX_W) + TEX_W) % TEX_W, S.prad === Infinity ? 1e9 : S.prad, S.tt - ttI);
-    if (S.star) { put(8, ...S.hot, ttI); put(9, ...S.limbC, 0); return; }
+    if (S.star) { // (the card's own colors and face where giantstar.js has them: a hot star's, a cool giant's cells; [10], [11] its face's numbers)
+      const C = cardStarColors(S.b), G = giantPack(S.b);
+      put(8, ...(C ? C.hot : S.hot), ttI); put(9, ...(C ? C.limb : S.limbC), 0); put(10, ...G[0]); put(11, ...G[1]);
+      return;
+    }
     put(8, ...S.CC, S.atmo || 0);
     put(9, ...(S.rimC || ZERO), S.aD / R);
     put(10, ...(S.limbW || ZERO), S.fs || 0);

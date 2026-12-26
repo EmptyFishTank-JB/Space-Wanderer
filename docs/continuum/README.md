@@ -20,7 +20,8 @@ Codex's state contract (`claude_review/Space-Wanderer_Codex_Continuum-Travel-Sta
    by the trip's turbulence (below); there is no turn near the end (the owner, 2026-12-23).
 4. **The switch** (`planArrival`, then `commitArrival`): the plan is built from the staged destination with nothing changed (a
    failure leaves the source as it was), then applied in one step: the ship placed (six radii and 200,000 km from the star on the side
-   it came from, at rest, its attitude carried through unchanged in the galaxy's frame), the scene, sky, system id and system-local state
+   it came from for a star like the Sun; a giant closer in radii, Betelgeuse 1.7, and a hot star farther out, by its heat: `arrival.js`,
+   "Giant stars" below; at 30% throttle, its attitude carried through unchanged in the galaxy's frame), the scene, sky, system id and system-local state
    replaced together, the jump and the staging cleared, the career's jump and visit counted once, a Beetle still parked in the system
    left behind lost (`rover-parked.js loseRover`). A second call, or a stale plan, does nothing (the jump's token).
 5. **The arrival**: the stars have snapped to their exact places as the trip ended; the new system's worlds and its star's disc fade in
@@ -179,3 +180,14 @@ See `shots.json` for every frame's state and numbers.
 - The constellation lines and the nebulae are the raster's: they smear out with the system left and fade in with the new one rather
   than moving with the stars.
 - The gravity drive to near systems (the TODO's second Continuum item) is not started.
+
+## Giant stars (the owner, 2026-12-26)
+
+The catalog's giants have their published size (Betelgeuse 764 R☉, Rigel 78.9 R☉ ...: `src/space/milkyway.js` `star`, `system.js realStar`),
+and a jump's arrival distance goes by the star's size and its heat (`src/flight/arrival.js`, ARRIVE): six radii and 200,000 km up to two of
+the Sun's radii as before, closer in radii for a giant (Betelgeuse and Antares 1.7 radii, their discs as wide as the view), and never where
+the star would heat a ship flying straight in at 30% within 15 seconds; the star's heat itself by its surface temperature (`craft.js
+starHeatIn`: σT⁴ (R/d)², the Sun's unchanged). The card draws a cool giant's convection cells and a red supergiant's envelope
+(`src/flight/giantstar.js`). The rule, the numbers and what was chosen: docs/DECISIONS.md (2026-12-26). Shots, before and after, from the
+bridge and the chase view: `docs/continuum/giants/` (`node tools/giant-arrival-shots.mjs [--root <main checkout> --tag before] [--realgpu]`),
+their numbers in `before.json` and `after.json`.

@@ -25,6 +25,7 @@
 import { systemScene, advance, v3, rotate } from './world3d.js';
 import { ortho, HYPER_S, dirToWorld } from './craft.js';
 import { getSystem, sysDir } from '../space/system.js';
+import { arrivalDistance, ARRIVE_THROTTLE } from './arrival.js';
 import { skyJob } from '../render/sky.js';
 import { prepTick } from './world-prep.js';
 import { loseRover } from './rover-parked.js';
@@ -43,8 +44,7 @@ export const JUMP_V = 1;
  * retries    how many times a failed preparation is started again before it's marked failed;
  * worldTicks how many frames at most the destination's worlds are warmed before arrival (past it they go on after).
  */
-/** The throttle a flown jump arrives at (the owner, 2026-12-24: 30%, as before; the keyboard's sprung W returns to it when let go). */
-export const ARRIVE_THROTTLE = 0.3;
+export { ARRIVE_THROTTLE, ARRIVE, R_SUN_KM, arrivalRadii, arrivalDistance, coolSeconds, heatSafeRadii } from './arrival.js'; // (the arrival's distance: arrival.js)
 export const CONTINUUM = { tunnelS: HYPER_S, budgetMs: 1.5, holdU: 0.9, departS: 1.3, arriveS: 1.6, abortBefore: 0.5, refundOnAbort: false, maxDt: 0.1, retries: 3, worldTicks: 240 };
 /** Kilometers in a light-year (the galaxy's positions are in ly, a system's in km). */
 export const KM_PER_LY = 9.4607304725808e12;
@@ -148,15 +148,16 @@ export const toSystem = (sys, d) => sysDir(sys, d);
 
 /**
  * Where a jump drops the ship out, near a system's star on the side `back` points to (the way it came, in the system's
- * frame): six radii and 200,000 km out, a little above the plane, in gravitational cruise, turned to fly in. As plain data
+ * frame): arrivalDistance out (six radii and 200,000 km for a star like the Sun; a giant closer in radii, a hot star farther out:
+ * ARRIVE), a little above the plane (0.4 radii, kept inside a tenth of the distance), in gravitational cruise, turned to fly in. As plain data
  * (the fields set on the ship), so a plan can carry it without touching the ship. A jump's own switch (commitArrival) keeps
  * the place but not the attitude: the ship arrives turned the way the trip left it (the owner, 2026-12-23: no turn on arrival),
  * at rest (throttle 0). The attitude and throttle here are the developer's direct placement's (pilot.js placeArrival, and a direct
  * switch: commitArrival's o.placed).
  */
 export function arrivalPlacement(scene, back) {
-  const R = scene.star.R;
-  const P = v3.add(v3.mul(back, R * 6 + 2e5), [0, 0, R * 0.4]);
+  const R = scene.star.R, D = arrivalDistance(scene);
+  const P = v3.add(v3.mul(back, D), [0, 0, Math.min(R * 0.4, D * 0.1)]); // (a star like the Sun: six radii and 200,000 km, 0.4 radii up, as always)
   const look = v3.norm(v3.add(v3.norm(v3.mul(P, -1)), v3.mul(v3.norm(v3.cross([0, 0, 1], P)), 0.45)));
   const o = ortho(look, [0, 0, 1]);
   return { fr: { kind: 'star' }, p: P, f: o.f, r: o.r, u: o.u, mode: 'gravity', sc: 30, throttle: 0.3, v: [0, 0, 0], dock: null, dockBase: null, atBase: null, dockSpire: null, spireId: null, atSpire: null }; // (no clearance carried to another system)

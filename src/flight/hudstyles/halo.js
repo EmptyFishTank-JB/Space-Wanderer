@@ -4,7 +4,7 @@
 // pulsing wedge there and the ring flares where it lies. A small radar stays at the foot for range. In calm space the ring is thin and quiet; in combat it thickens
 // and everything lights. The corners hold what is asked: the place and status words, the route and mission, the comms, the target card, the prompts.
 import { UW as W, UH as H } from '../../render/ui.js';
-import { fmtSpeed, fmtDist, fmtEta, radarScope, ownShipHolo, targetHoloDraw } from '../hud.js';
+import { fmtSpeed, fmtDist, fmtEta, radarScope, ownShipHolo, targetHoloDraw, fitKind } from '../hud.js';
 import { drawWorld } from '../hudworld.js';
 import { FLAG_LAMPS } from '../hudstate.js';
 import { v3 } from '../world3d.js';
@@ -105,7 +105,7 @@ export function tiles(S) {
     const room = Math.floor((r.w - 38) / 4);
     text(ctx, T.name.toUpperCase().slice(0, room), r.x + 36, r.y + 4, tc); text(ctx, fmtDist(T.d).slice(0, room), r.x + 36, r.y + 12, INK, 0.9); if (T.eta !== null && T.eta >= 0) text(ctx, fmtEta(T.eta).slice(0, room), r.x + 36, r.y + 19, C.blue, 0.9);
     if (T.subLine) { rect(ctx, C.ink, r.x + 35, r.y + 18, r.w - 37, 8, 0.8); text(ctx, `> ${T.subLine}`.slice(0, room), r.x + 36, r.y + 19, [240, 200, 120]); } // (the subsystem picked: in the eta's place)
-    if (T.hull !== undefined) { K.hbar(ctx, r.x + 3, r.y + 28, Math.floor(r.w / 2) - 5, 2, T.shield ?? 0, C.blue); K.hbar(ctx, r.x + Math.floor(r.w / 2) + 2, r.y + 28, Math.floor(r.w / 2) - 5, 2, T.hull, T.hull < 0.3 ? C.red : C.green); } else text(ctx, String(T.kindLabel || '').toUpperCase().slice(0, Math.floor((r.w - 6) / 4)), r.x + 3, r.y + 28, C.dim, 0.9);
+    if (T.hull !== undefined) { K.hbar(ctx, r.x + 3, r.y + 28, Math.floor(r.w / 2) - 5, 2, T.shield ?? 0, C.blue); K.hbar(ctx, r.x + Math.floor(r.w / 2) + 2, r.y + 28, Math.floor(r.w / 2) - 5, 2, T.hull, T.hull < 0.3 ? C.red : C.green); } else text(ctx, fitKind(T.kindLabel || '', Math.floor((r.w - 6) / 4)), r.x + 3, r.y + 28, C.dim, 0.9);
   } });
   { const tp = panelTile(S, { anchor: 'bl', maxW: Math.max(96, Math.min(220, cm - g.R - 6, Math.round(W * 0.42))), maxH: Math.max(36, Math.min(72, H - 6 - (g.cy + 8))), skin: HALO_SKIN, helpW: W - 8 }); if (tp) list.push(tp); }
   if (S.kit && !hold) list.push({ id: 'kit', anchor: 'bl', opt: true, w: Math.min(tw(S.kit), cm - rr[0] - 12) + 4, h: 7, draw: (ctx, r) => text(ctx, S.kit.slice(0, Math.floor((r.w - 4) / 4)), r.x + 2, r.y + 1, INK, 0.5) });

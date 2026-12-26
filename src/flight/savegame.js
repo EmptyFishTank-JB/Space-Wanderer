@@ -10,6 +10,7 @@
 import { MW1, MW1_SEED } from '../space/world.js';
 import { systemScene, advance } from './world3d.js';
 import { SPEC, ortho } from './craft.js';
+import { arrivalDistance, ARRIVE } from './arrival.js';
 import { specFor } from './combat.js';
 import { typeOf } from './shiptypes.js';
 import { migrateFlightSave } from '../persist/rename-drives.js';
@@ -104,11 +105,28 @@ export function unpackSession(o, space) {
   };
   scene.wlead = s.wlead; // (a save from before the weather clock: its clouds from the mission's time)
   for (const k of MINE) s[k] = unpackCraft(o[k]);
+  for (const k of MINE) clearOfStar(scene, s[k]); // (a save from before the catalog giants had their size: a ship that was near a dwarf Betelgeuse is inside the real one)
   applyPins(s, o.terrain); // (before any height is asked: a world a craft stands on keeps the ground it was saved on; docs/terrain/contract.md)
   // who shot whom, by name again
   const byName = new Map([...MINE.filter((k) => s[k]).map((k) => [k, s[k]]), ...s.fighters.map((f) => [f.id, f])]);
   for (const c of [...MINE.map((k) => s[k]), ...s.fighters]) if (c && c.lastBy != null) c.lastBy = byName.get(c.lastBy) || null;
   return s;
+}
+
+/**
+ * A craft saved in the star's frame closer to the star than an arrival may be (ARRIVE.minRadii: so inside it, its push or its
+ * emergency drop), moved back out along the same line to where a jump drops a ship there (arrivalDistance), at rest. That only
+ * happens to a save from before the catalog's giants had their published size (system.js realStar: Betelgeuse was a 0.39 R☉
+ * dwarf); anything else is left as it is. Returns whether it moved it.
+ */
+export function clearOfStar(scene, c) {
+  if (!c || !c.fr || c.fr.kind !== 'star' || !Array.isArray(c.p) || !scene || !scene.star) return false;
+  const R = scene.star.R, d = Math.hypot(c.p[0], c.p[1], c.p[2]);
+  if (!(d < R * ARRIVE.minRadii)) return false;
+  const D = arrivalDistance(scene), u = d > 1e-9 ? c.p.map((v) => v / d) : [1, 0, 0];
+  c.p = u.map((v) => v * D); c.v = [0, 0, 0];
+  if (c.sc != null) c.sc = 30;
+  return true;
 }
 
 export function loadFlight(storage = globalThis.localStorage) {
