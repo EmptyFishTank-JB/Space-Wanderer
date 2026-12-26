@@ -7,8 +7,106 @@
    "world": "earth",
    "view": "big-river",
    "way": "before",
-   "medianMs": 483.4,
+   "medianMs": 566.6,
    "patches": 187
+  },
+  {
+   "world": "earth",
+   "view": "river-low",
+   "way": "before",
+   "medianMs": 833.2,
+   "patches": 267
+  },
+  {
+   "world": "earth",
+   "view": "valley",
+   "way": "before",
+   "medianMs": 850,
+   "patches": 230
+  },
+  {
+   "world": "earth",
+   "view": "delta",
+   "way": "before",
+   "medianMs": 383.4,
+   "patches": 124
+  },
+  {
+   "world": "mars",
+   "view": "coprates",
+   "way": "before",
+   "medianMs": 683.3,
+   "patches": 217
+  },
+  {
+   "world": "mars",
+   "view": "melas",
+   "way": "before",
+   "medianMs": 733.3,
+   "patches": 238
+  },
+  {
+   "world": "mars",
+   "view": "noctis",
+   "way": "before",
+   "medianMs": 566.6,
+   "patches": 183
+  },
+  {
+   "world": "mars",
+   "view": "kasei",
+   "way": "before",
+   "medianMs": 600,
+   "patches": 183
+  },
+  {
+   "world": "mars",
+   "view": "dry-channel",
+   "way": "before",
+   "medianMs": 683.3,
+   "patches": 238
+  },
+  {
+   "world": "titan",
+   "view": "methane-river",
+   "way": "before",
+   "medianMs": 566.6,
+   "patches": 154
+  },
+  {
+   "world": "earth",
+   "view": "big-river",
+   "way": "after",
+   "medianMs": 766.6,
+   "patches": 187
+  },
+  {
+   "world": "earth",
+   "view": "river-low",
+   "way": "after",
+   "medianMs": 899.9,
+   "patches": 267
+  },
+  {
+   "world": "earth",
+   "view": "valley",
+   "way": "after",
+   "medianMs": 816.6,
+   "patches": 215
+  },
+  {
+   "world": "earth",
+   "view": "delta",
+   "way": "after",
+   "medianMs": 516.6,
+   "patches": 124
+  },
+  {
+   "world": "mars",
+   "view": "coprates",
+   "way": "after",
+   "medianMs": 600,
+   "patches": 176
   }
  ]
 }
