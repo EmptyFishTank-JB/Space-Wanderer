@@ -119,7 +119,7 @@ const put = (p, W, km, pitch, back) => p.evaluate(async ([BODY, km, pitch, back,
   if (!pl.session.fcam) pl.enterFreeCam();
   const { n, head } = window.__site, fwd = V.norm(V.sub(head, V.mul(n, V.dot(head, n))));
   const ang = Math.min(0.25, back / body.R), ne = V.norm(V.add(V.mul(n, Math.cos(ang)), V.mul(fwd, -Math.sin(ang))));
-  const fw = V.norm(V.sub(fwd, V.mul(ne, V.dot(fwd, ne)))), g = Math.max(0, W3.relief(body, ne)), P = V.mul(ne, body.R + g + km);
+  const fw = V.norm(V.sub(fwd, V.mul(ne, V.dot(fwd, ne)))), g = Math.max(0, W3.relief(body, n)), P = V.mul(ne, body.R + g + km); // (km over the site's ground, not the ground under the eye: else the eye jumps up a cliff's height as it crosses a coast)
   const look = V.norm(V.add(V.mul(fw, Math.cos(pitch)), V.mul(ne, -Math.sin(pitch)))), rr = V.norm(V.cross(look, ne)), uu = V.cross(rr, look);
   Object.assign(pl.session.fcam, { p: V.add(body.c, W3.fromBody(body, P)), f: W3.fromBody(body, look), r: W3.fromBody(body, rr), u: W3.fromBody(body, uu), v: [0, 0, 0], hud: false, note: null });
   // (the ship 5 km behind the eye, out of the picture (the free camera keeps within 8 km of it: freecam.js REACH_KM); the orbits' lines off: both move across the picture and are not what is looked for)
