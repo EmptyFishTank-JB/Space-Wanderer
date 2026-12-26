@@ -275,7 +275,7 @@ export function crossTick(session, dt, ctx = {}) {
   if (sh.fuel !== undefined && burnt > 0) { const f = crossFuel(burnt, J.tankK); J.burned += f; sh.fuel = Math.max(0, sh.fuel - f); }
   // the ship on the line, at the leg's speed, turned by the trip's turbulence
   sh.p = legAt(leg, J.s); sh.sc = J.sp; sh.v = [0, 0, 0];
-  if (J.att0) { const o = turnedBy(J.att0, crossTurbulence(J)); sh.f = o.f; sh.r = o.r; sh.u = o.u; }
+  if (J.att0) { const T = (J.turbNow = crossTurbulence(J)), o = turnedBy(J.att0, T); sh.f = o.f; sh.r = o.r; sh.u = o.u; } // (turbNow: the chase camera's shake too, continuum.js jumpShakeCam)
   if (J.phase !== 'in') J.phase = J.tau < P.tDep ? 'climb' : J.tau >= P.tArr && ready ? 'switch' : !ready && J.tau >= hold ? 'waiting' : 'deep';
   J.u = clamp(J.tau / Math.max(1e-6, P.T), 0, 1);
   sh.crossDeep = J.phase !== 'climb' && J.phase !== 'in';
@@ -295,7 +295,7 @@ export function crossTick(session, dt, ctx = {}) {
 /** The coast after a cancel in deep space: the speed let fall at the drive's own rate (e^-1.6 a second) to stopV, then the ship at rest. */
 function stopTick(session, J, step, prepMs) {
   const st = J.stop, sh = session.ship;
-  st.t += step;
+  st.t += step; J.turbNow = null; // (at rest, or coasting to it: no buffeting)
   const k = CROSS.down, tEnd = Math.log(Math.max(1, st.v0 / CROSS.stopV)) / k, t = Math.min(st.t, tEnd);
   J.s = st.s0 + (st.v0 / k) * (1 - Math.exp(-k * t));
   J.sp = st.t >= tEnd ? 0 : st.v0 * Math.exp(-k * t);

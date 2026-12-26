@@ -122,7 +122,7 @@ export function jumpTurbulence(J) {
  * camera, or cam itself with no jump under way.
  */
 export function jumpShakeCam(session, cam, at) {
-  const T = session && session.jump ? jumpTurbulence(session.jump) : null;
+  const J = session && session.jump, T = J ? (J.kind === 'cross' ? J.turbNow : jumpTurbulence(J)) : null; // (a gravity cross keeps its own, halved: gravity-cross.js crossTick)
   if (!T || !cam || !at) return cam;
   const d = v3.len(v3.sub(cam.p, at)), s = T.shake;
   return { ...cam, p: v3.add(cam.p, v3.add(v3.add(v3.mul(cam.r, s[0] * d), v3.mul(cam.u, s[1] * d)), v3.mul(cam.f, -s[2] * d))) };
