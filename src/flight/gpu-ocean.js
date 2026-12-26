@@ -25,6 +25,9 @@ import { DETAIL, DETAIL_N, FRES, GK, SUN_LOW, roughTable, RL_M, RL_S, depthMapOf
 import { hasCoast, BLACKWATER } from './coast.js';
 import { gpuNearCloudWanted } from '../render/gpu/context.js';
 import { liquidOf } from './liquid.js';
+import { hasPlates } from './terrain.js';
+import { versionOf, TERRAIN_V2 } from './terrain-version.js';
+import { maskRead } from './handoff-fade.js';
 
 /** How near a world the card's pass stops, and the processor's ground (a mesh, the sea's near pass) takes over: min(HANDOFF_KM, HANDOFF_R of its radius) of altitude (render.js groundBody). */
 export const HANDOFF_KM = 300, HANDOFF_R = 0.08;
@@ -125,7 +128,10 @@ export function packOcean(run, view, out = new Float32Array(OCEAN_FLOATS)) {
   put(OH.VIEW, view.W, view.H, view.FOCAL);
   put(OH.BOX, ...run.box);
   put(OH.OC, S.ocf / R, S.ocr / R, S.ocu / R, S.c2 / (R * R));
-  put(OH.T0, ...ax(S.T0)); put(OH.T1, ...ax(S.T1)); put(OH.T2, ...ax(S.T2));
+  // (T0.w: the handoff band's depth sphere over the drawn one, 0 for none (handoff-fade.js: the ball drawn as above the handoff, its depth the lowest the ground goes); T1.w, T2.w: the mask read half a
+  // texel west and sharpened to its boxes nearing the handoff, on a map world of version 1, whose wetAt is the nearest texel (handoff-fade.js maskRead))
+  const mk = maskRead(!!S.b && !!S.b.seas && S.b.type !== 'water_world' && !hasPlates(S.b.b) && versionOf(S.b) < TERRAIN_V2 && !(tex && tex.hi), S.dist - S.b.R, S.b.R);
+  put(OH.T0, ...ax(S.T0), S.zR > 0 && S.zR < 1 ? S.zR : 0); put(OH.T1, ...ax(S.T1), mk.off); put(OH.T2, ...ax(S.T2), mk.sharp);
   put(OH.LD, ...ax(S.Ld));
   put(OH.LDT, ...S.seaS.LdT);
   put(OH.GEO, R, K.rKm, K.seed, S.seedD);

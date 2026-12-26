@@ -6,6 +6,7 @@
 // Every wave and every light function is the processor's, in the same steps; the shared library is gpu-ocean-glsl.js's (the clouds, the water's color, seaLight's pieces, the haze),
 // every constant made from the numbers the processor reads. Depth is the raster's own (1/z in meters, the same encoding every pass of the frame writes: frame.js).
 import { OCEAN_LIB } from './gpu-ocean-glsl.js';
+import { HANDOFF_GLSL } from './handoff-fade.js';
 import { CLOUD3D_LIB } from './gpu-cloud3d-lib-glsl.js';
 import { SEA_LAMP } from './lighting.js';
 import { BLACKWATER } from './coast.js';
@@ -330,6 +331,7 @@ void main() {
  */
 export const COMMON = `${OCEAN_LIB}
 ${WAVES}
+${HANDOFF_GLSL}
 uniform sampler2D uNodeS;   // the near sea's slow terms at the nodes: lit, mir, wind, mottle (w: 1 where the node's ray meets the sea)
 uniform sampler2D uNodeF;   // the far sea's color at the nodes (w: 1 where it was worked out)
 
@@ -709,6 +711,7 @@ export const SEA_FS_MESH = `${COMMON}${NODEREAD}${INIT}${PIXEL}${OUT}
 in vec3 vQ;
 in vec2 vU;
 void main() {
+  if (hoBall(ivec2(gl_FragCoord.xy))) discard; // (the handoff's band: the ball's pixel, as it is for the ground: handoff-fade.js)
   seaInit();
   gWindShift = vU;
   ivec2 P = ivec2(gl_FragCoord.xy);
@@ -729,6 +732,7 @@ void main() {
 /** The far sea's fragment shader: the mean sea's sphere under each pixel's ray, past the mesh. */
 export const SEA_FS_FAR = `${COMMON}${NODEREAD}${INIT}${PIXEL}${OUT}
 void main() {
+  if (hoBall(ivec2(gl_FragCoord.xy))) discard; // (the handoff's band: the ball's pixel, as it is for the ground: handoff-fade.js)
   seaInit();
   ivec2 P = ivec2(gl_FragCoord.xy);
   float W = uS[SH_VIEW].x, Hh = uS[SH_VIEW].y, FOC = uS[SH_VIEW].z, F1 = uS[SH_VIEW].w, sc = FOC / F1;
@@ -791,6 +795,7 @@ void main() {
  */
 export const SEA_FS_SKY = `${COMMON}${INIT}
 void main() {
+  if (hoBall(ivec2(gl_FragCoord.xy))) discard; // (the handoff's band: the ball's pixel, as it is for the ground: handoff-fade.js)
   seaInit();
   ivec2 P = ivec2(gl_FragCoord.xy);
   if (zDecode(texelFetch(uBaseZ, P, 0)) != 0.0) discard;
@@ -834,6 +839,7 @@ void main() {
 export const SEA_FS_TOP = `${COMMON}${INIT}
 uniform int uMode;
 void main() {
+  if (hoBall(ivec2(gl_FragCoord.xy))) discard; // (the handoff's band: the ball's pixel, as it is for the ground: handoff-fade.js)
   seaInit();
   float W = uS[SH_VIEW].x, Hh = uS[SH_VIEW].y, FOC = uS[SH_VIEW].z;
   float dx = (gl_FragCoord.x - W / 2.0) / FOC, dy = -(gl_FragCoord.y - Hh / 2.0) / FOC;
@@ -895,6 +901,7 @@ float rainAt(vec2 p, float z) {
 // the bolt's lateral jag at a height (m): two octaves of the stroke's own noise
 float boltJag(float z, float n) { return (detailN(z / 120.0 + n * 3.7, n * 1.3 + 0.5) - 0.5) * 260.0 + (detailN(z / 33.0 + n * 7.1, n * 2.9 + 3.5) - 0.5) * 70.0; }
 void main() {
+  if (hoBall(ivec2(gl_FragCoord.xy))) discard; // (the handoff's band: the ball's pixel, as it is for the ground: handoff-fade.js)
   seaInit();
   ivec2 P = ivec2(gl_FragCoord.xy);
   float W = uS[SH_VIEW].x, Hh = uS[SH_VIEW].y, FOC = uS[SH_VIEW].z, F1 = uS[SH_VIEW].w;

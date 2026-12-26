@@ -215,6 +215,9 @@ void main() {
       float t = c2 / (-bq + sqrt(disc)); // (the near root, in the form that keeps its digits)
       if (t > 0.0) {
         float iz = 1.0 / (t * R * 1000.0);
+        // (the handoff's band (handoff-fade.js): the ground's world drawn as it was above the handoff, its depth on the sphere zR of its radius, the lowest the ground goes; 0 on every other disc)
+        float zR = kind == DISC_PLANET ? uE[e + 11].w : 0.0;
+        if (zR > 0.0) { float dz = a * zR * zR - q2, tz = dz >= 0.0 ? (c2 + 1.0 - zR * zR) / (-bq + sqrt(dz)) : -1.0; iz = tz > 0.0 ? 1.0 / (tz * R * 1000.0) : iz * 0.999; }
         if (iz > dep) {
           hit = true;
           vec3 nn = oc + d * t;

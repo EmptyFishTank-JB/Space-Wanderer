@@ -5,6 +5,7 @@ import { build, VS } from '../render/gpu/compose-gl.js';
 import { glError } from '../render/gpu/gl-check.js';
 import { LAKES_FS } from './gpu-lakes-glsl.js';
 import { LAKES_FLOATS } from './gpu-lakes.js';
+import { setHand } from './handoff-fade.js';
 
 const U = { base: 0, baseZ: 1 };
 
@@ -22,8 +23,9 @@ export class GpuLakes {
   }
   get usable() { return this.fails < 3 && !this.dev.lost && this.dev.generation === this.gen && !this.gl.isContextLost(); }
   /** The block (gpu-lakes.js planLakes') laid over the frame F's newest slot: the other is written, then it is the newest. */
-  over(F, block) {
+  over(F, block, hand = 1) {
     const gl = this.gl, was = F.deferred;
+    setHand(gl, [this.prog], hand); // (the handoff's band: the ball's pixels left to it, handoff-fade.js)
     F.deferred = true;
     F.begin([0, 0, F.w - 1, F.h - 1], { c: U.base, z: U.baseZ }, null, true);
     F.deferred = was;
