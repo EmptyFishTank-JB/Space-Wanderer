@@ -152,7 +152,8 @@ async function page(url, init = null) {
   // (the game page asks for an optional Blender-made tube track, assets/racing/tube/track.json, which the game does not ship: src/main.js falls back to the generated tracks on a 404, and the
   // browser logs the 404 as a console error: that one, by its address, is the page working as it should, not a page error)
   p.on('console', (m) => { if (m.type() === 'error' && !/\/assets\/racing\/tube\/track\.json$/.test(m.location().url || '')) errors.push(`${url}: ${m.text()}`); });
-  await p.goto(`${base}${url}`);
+  // (?flora=0: the parity is the processor's plants against the card's; the flora is the card's alone, gpu-flora.js)
+  await p.goto(`${base}${url}${url.includes('?') ? '&' : '?'}flora=0`);
   return p;
 }
 const ready = (p) => p.waitForFunction(() => window.parityReady, null, { timeout: 120000 });

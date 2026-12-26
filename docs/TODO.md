@@ -406,6 +406,10 @@ in the whole game, and what each would take (sizes are rough, a *step* being abo
 
 ### Flora
 
+- [x] **Modeled trees in the place of the cones and pyramids (owner, 2026-12-25: "trees, shrubs, other flora")** *(done on SwiftShader, untested by the owner and on a real card:
+      `docs/flora/README.md`, `tests/flora.test.mjs`)*: 31 species from `tools/blender/flora/`, variants, three levels and impostors, by biome, far trees to 3.2 km, grass blades,
+      wind. Left: frame times on the real card (`node tools/flora-shots.mjs --realgpu`), the owner's own plants through `export_owner.py`, collision for the big trunks (the Beetle drives
+      through them, as through the old cones).
 - [ ] Plants on worlds with life at a larger, livelier scale than Elite's, toward No Man's Sky's in time: whole
       biomes (forests, fields, reefs), plants of every size, made from rules per world.
 

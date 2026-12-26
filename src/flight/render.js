@@ -2012,7 +2012,7 @@ export class SpaceRenderer {
       } else if (kind === 'plant') {
         // a tuft, a shrub or a small tree: two crossed blades, a crown on the biggest
         const tree = it.h2 > 0.8, s0 = tree ? 3 + it.h1 * 5 : 0.5 + it.h1 * 1.6, c = plantC[Math.floor(it.h3 * plantC.length)], a = it.h2 * 3;
-        if (sink) { sink.plants.push({ rel, east: it.east, north: it.north, nn: it.nn, s0: o.post && o.post.seamless ? s0 * (1 - smooth01((dist / reach - 0.75) / 0.25)) : s0, c, tree, a }); return; } // (seamless: grown out of the ground at the last of its reach)
+        if (sink) { sink.plants.push({ rel, east: it.east, north: it.north, nn: it.nn, s0: o.post && o.post.seamless ? s0 * (1 - smooth01((dist / reach - 0.75) / 0.25)) : s0, c, tree, a, it, dist }); return; } // (seamless: grown out of the ground at the last of its reach; it and dist: the flora's, gpu-flora.js)
         for (const b of [a, a + Math.PI / 2]) face([at(Math.cos(b) * s0 * 0.4, Math.sin(b) * s0 * 0.4, 0), at(-Math.cos(b) * s0 * 0.4, -Math.sin(b) * s0 * 0.4, 0), at(0, 0, s0)], c);
         if (tree) for (let k = 0; k < 3; k++) { const b = (k * 2 * Math.PI) / 3; face([at(0, 0, s0 * 1.3), at(Math.cos(b) * s0 * 0.5, Math.sin(b) * s0 * 0.5, s0 * 0.75), at(Math.cos(b + 2.1) * s0 * 0.5, Math.sin(b + 2.1) * s0 * 0.5, s0 * 0.75)], mul(c, 0.8)); }
       } else {

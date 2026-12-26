@@ -15,6 +15,7 @@ import { grainFor, grainBroad, grainRock } from './grain.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { fineMap, fineMapStats } from './gpu-fine-map.js';
 import { glError } from '../render/gpu/gl-check.js';
+import { floraFor } from './gpu-flora.js';
 
 /** The program's samplers and the units they're bound to (the frame's own depth is the first). */
 export const GROUND_SAMPLERS = { uBaseZ: 0, uGrain: 1, uBroad: 2, uRockGrain: 3, uStat: 4, uDyn: 5, uShapes: 6, uRocks: 7, uPlants: 8, uCloud: 9, uMap: 10, uHi: 11, uShad: 12 };
@@ -241,6 +242,8 @@ export class GpuGround {
     bind(GROUND_SAMPLERS.uStat, gl.TEXTURE_2D_ARRAY, this.stat); bind(GROUND_SAMPLERS.uDyn, gl.TEXTURE_2D, this.dyn); bind(GROUND_SAMPLERS.uShapes, gl.TEXTURE_2D, this.shapes);
     bind(GROUND_SAMPLERS.uRocks, gl.TEXTURE_2D, this.rockTab); bind(GROUND_SAMPLERS.uPlants, gl.TEXTURE_2D, this.plantTab);
     bind(GROUND_SAMPLERS.uMap, gl.TEXTURE_2D, maps ? maps.map : this.blankMap()); bind(GROUND_SAMPLERS.uHi, gl.TEXTURE_2D, maps && maps.hi ? maps.hi : this.blankMap());
+    // (the flora, gpu-flora.js: its lists made and sent, its impostors baked, before the pass; it draws the plants in it instead of the blades and cones)
+    const flora = sink && !run.warm ? floraFor(run, o, R) : null;
     // the frame's pass: the picture as it stands, the ground drawn into it by depth
     const box = [0, 0, W - 1, H - 1];
     Fr.begin(box, { z: GROUND_SAMPLERS.uBaseZ }, R);
@@ -258,11 +261,12 @@ export class GpuGround {
     gl.useProgram(fx ? this.meshFx : this.mesh);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, TRIS * 3, slots.length); draws++;
     if (nr) { gl.useProgram(this.rocks); gl.drawArraysInstanced(gl.TRIANGLES, 0, MAX_FACETS * 3, nr); draws++; }
-    if (np) { gl.useProgram(this.plants); gl.drawArraysInstanced(gl.TRIANGLES, 0, 5 * 3, np); draws++; }
+    if (np && !flora) { gl.useProgram(this.plants); gl.drawArraysInstanced(gl.TRIANGLES, 0, 5 * 3, np); draws++; }
+    if (flora) draws += flora.draw(shade);
     gl.bindVertexArray(null);
     gl.disable(gl.DEPTH_TEST);
     Fr.commit();
-    this.last = { draws, bytes: this.sent, grids: slots.length, tris, rocks: nr, plants: np, fx: flags, crisp: !!maps, layers: this.layerOwner.filter(Boolean).length };
+    this.last = { draws, bytes: this.sent, grids: slots.length, tris, rocks: nr, plants: np, fx: flags, crisp: !!maps, layers: this.layerOwner.filter(Boolean).length, flora: flora ? flora.last : null };
     this.uploads.frames++; this.uploads.bytes += this.sent;
     if (gl.isContextLost()) return false;
     if (!Fr.end(R, box)) return false;

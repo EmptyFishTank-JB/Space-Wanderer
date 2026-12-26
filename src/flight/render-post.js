@@ -5,6 +5,8 @@
 // rover's rear view, say) it draws exactly as SpaceRenderer does. With RENDERER on GPU (o.post.gpu), the worlds the
 // graphics card can draw are drawn there (gpu-worlds.js), the same pixels, the rest here as ever. Kept apart from
 // render.js, which stays the drawing.
+import { gpuFlora } from './gpu-flora.js';
+import { growsFlora } from './flora.js';
 import { SpaceRenderer, skyPoints, atmoOf, inClouds, coronaOf, airDepth } from './render.js';
 import { Raster, pack } from '../walk/raster.js';
 import { makeCanvas } from '../render/celestial.js';
@@ -745,7 +747,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     if (!G) return;
     const sink = { rocks: [], plants: [] };
     c.detail({ sink });
-    if (!sink.rocks.length && !sink.plants.length) return;
+    if (!sink.rocks.length && !sink.plants.length && !(growsFlora(c.body) && gpuFlora())) return; // (the flora's far trees and grass stand past the rocks' and plants' reach: flora.js)
     const R = this.R, landC = mul(c.pal.land || c.pal.base || [120, 110, 100], 0.9), rock = c.pal.dark || mul(c.pal.land || c.pal.base || [120, 110, 100], 0.7);
     const run = { plan: { slots: [] }, view: { W: R.w, H: R.h, focal: R.focal }, origin: { Rm: c.body.R * 1000, u0: 0, w0: 0 }, sink, fx: null, crisp: !!o.post.crisp, seamless: !!(o.post.crisp && o.post.seamless), seabed: false, fill: false, c: { ...c, rock, lamps: (c.lamps || []).slice(0, 8), landC } };
     const T = gpuTerrain(); // (terrain version 3: the rocks and plants stand in the ground's long shadows too)
