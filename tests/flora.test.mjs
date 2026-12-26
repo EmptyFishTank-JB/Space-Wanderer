@@ -112,7 +112,7 @@ test('what grows where: Earth by its map, a tree line by the temperature at the 
   assert.equal(at(46.5, 9), 'alpine', 'the Alps\' peaks');
   assert.equal(at(37.5, -80, L.p50), 'forest', 'the Appalachians\' slopes');
   assert.equal(at(37.5, -80, L.p85 + 0.3), 'alpine', 'their tops');
-  assert.ok(temperatureAt(body, 46.5 * D, L.p50 + 2) < temperatureAt(body, 46.5 * D, L.p50) - 12);
+  assert.ok(Math.abs(temperatureAt(body, 46.5 * D, L.p50 + 2) - (temperatureAt(body, 46.5 * D, L.p50) - 9)) < 1e-9, "4.5 C a km above the land's median");
   // the tables name only species there are
   for (const [name, t] of Object.entries(BIOMES)) for (const [id] of t) assert.ok(id === 'none' || VARIANTS[id], `${name}: ${id}`);
   // a plant's pick: the same every time, kept on its instance, the species of its biome
