@@ -192,13 +192,13 @@ async function pairPng(ap, a, b, lines, regions) {
 const ap = await (await browser.newContext()).newPage();
 const summary = {};
 try {
-  for (const key of LIST) {
+  for (const key of LIST) for (let attempt = 0; attempt < 2; attempt++) try {
     const W = { ...WORLDS[key] }, t0 = Date.now();
     const P = await openPage(W);
-    if (!P) continue;
+    if (!P) break;
     const { p } = P;
     const site = await findSite(p, W);
-    if (!site) { console.log(`${key}: no site found`); await P.ctx.close(); continue; }
+    if (!site) { console.log(`${key}: no site found`); await P.ctx.close(); break; }
     console.log(`${key} (${W.name}): site ${JSON.stringify(site)}`);
     const alts = logSchedule(FROM, TO, N).filter((a) => a <= ONLY_FROM && a >= ONLY_TO);
     // (the first place: the fine map's slices and the grids' first build at the top; then the clock is held)
@@ -239,7 +239,8 @@ try {
     console.log(`${key} ${TAG}: ${rows.length} flagged steps of ${alts.length}${rows.length ? `, worst x${summary[key].worstRatio}` : ''} (${res.wallS} s)`);
     if (flag('--keep')) { const all = path.join(dir, 'all'); fs.mkdirSync(all, { recursive: true }); pngs.forEach((b, i) => fs.writeFileSync(path.join(all, `${String(i).padStart(3, '0')}.png`), Buffer.from(b, 'base64'))); }
     await P.ctx.close();
-  }
+    break;
+  } catch (e) { console.log(`${key}: ${e.message.split('\n')[0]}${attempt ? '' : ' (once more, from the top)'}`); } // (a page that crashed: out of memory on a shared machine)
 } finally { await browser.close(); srv.close(); }
 const jf = opt('--json', '');
 if (jf) fs.writeFileSync(jf, JSON.stringify(summary, null, 1));
