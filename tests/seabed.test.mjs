@@ -113,7 +113,7 @@ test('the underwater plan: nothing above the sea, a block of unit axes below it,
   const up = v3.norm([0.3, 0.5, 0.8]), f = v3.norm(v3.cross(up, [1, 0, 0])), r = v3.cross(f, up), u = v3.cross(r, f);
   const c = (h) => ({ body, eyeB: v3.mul(up, body.R + h / 1000), fB: f, rB: r, uB: u, Lb: v3.norm([0.2, 0.9, 0.1]), skyC: [90, 130, 200], atmo: 0.6, t: 12 });
   assert.equal(planUnder(c(5), { W: 960, H: 540, focal: 600 }), null, 'an eye above the sea: nothing drawn');
-  assert.equal(planUnder(c(-0.01), { W: 960, H: 540, focal: 600 }), null, 'a hand under: not yet');
+  assert.ok(planUnder(c(-0.01), { W: 960, H: 540, focal: 600 }).straddle, 'a hand under: the frame split at the waterline'); // (changed: the underwater view now splits the frame where the surface crosses the lens's dome, tests/underwater-view.test.mjs)
   const out = new Float32Array(UNDER_FLOATS), P = planUnder(c(-35), { W: 960, H: 540, focal: 600 }, out);
   assert.ok(P && Math.abs(P.depth - 35) < 1e-6);
   const at = (j) => [out[j * 4], out[j * 4 + 1], out[j * 4 + 2]];
