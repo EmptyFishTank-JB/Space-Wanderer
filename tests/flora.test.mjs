@@ -209,8 +209,9 @@ test('the far list gathers the trees round the eye, a slice a frame, thinned, an
   const A = assets(), F = new Flora(A), { body, tex } = solEarth(1);
   const d = atLatLon(body, 50.5 * D, 10 * D), eyeB = v3.mul(d, body.R + relief(body, d) + 0.03);
   let frames = 0;
-  while (!F.farFrame(body, eyeB, tex, 20000)) if (++frames > 400) break;
-  assert.ok(frames > 2 && frames < 400, `${frames} frames`);
+  let worst = 0;
+  for (;;) { const t = performance.now(), done = F.farFrame(body, eyeB, tex); worst = Math.max(worst, performance.now() - t); if (done || ++frames > 3000) break; }
+  assert.ok(frames > 2 && frames < 3000, `${frames} frames`);
   const far = F.far;
   assert.ok(far.n > 500, `${far.n} trees`);
   const svTree = new Set(A.sv.map((s, k) => (TREES.has(s.id) ? k : -1)).filter((k) => k >= 0));
