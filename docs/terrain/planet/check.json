@@ -1,0 +1,245 @@
+{
+ "card": "SwiftShader",
+ "viewport": "640x360, render scale 1",
+ "materials": false,
+ "frames": [
+  {
+   "world": "earth3",
+   "view": "orbit",
+   "way": "before",
+   "medianMs": 116.7,
+   "patches": 16
+  },
+  {
+   "world": "earth3",
+   "view": "orbit-low",
+   "way": "before",
+   "medianMs": 166.6,
+   "patches": 53
+  },
+  {
+   "world": "earth3",
+   "view": "forest",
+   "way": "before",
+   "medianMs": 550,
+   "patches": 217
+  },
+  {
+   "world": "earth3",
+   "view": "desert",
+   "way": "before",
+   "medianMs": 883.3,
+   "patches": 230
+  },
+  {
+   "world": "earth3",
+   "view": "snowline",
+   "way": "before",
+   "medianMs": 1049.9,
+   "patches": 283
+  },
+  {
+   "world": "earth3",
+   "view": "orbit",
+   "way": "after",
+   "medianMs": 133.3,
+   "patches": 16
+  },
+  {
+   "world": "earth3",
+   "view": "orbit-low",
+   "way": "after",
+   "medianMs": 250,
+   "patches": 53
+  },
+  {
+   "world": "earth3",
+   "view": "forest",
+   "way": "after",
+   "medianMs": 1349.9,
+   "patches": 248
+  },
+  {
+   "world": "earth3",
+   "view": "desert",
+   "way": "after",
+   "medianMs": 883.3,
+   "patches": 235
+  },
+  {
+   "world": "earth3",
+   "view": "snowline",
+   "way": "after",
+   "medianMs": 1033.2,
+   "patches": 249
+  },
+  {
+   "world": "earth5",
+   "view": "orbit",
+   "way": "before",
+   "medianMs": 133.3,
+   "patches": 16
+  },
+  {
+   "world": "earth5",
+   "view": "orbit-low",
+   "way": "before",
+   "medianMs": 433.3,
+   "patches": 49
+  },
+  {
+   "world": "earth5",
+   "view": "forest",
+   "way": "before",
+   "medianMs": 766.7,
+   "patches": 184
+  },
+  {
+   "world": "earth5",
+   "view": "desert",
+   "way": "before",
+   "medianMs": 833.3,
+   "patches": 221
+  },
+  {
+   "world": "earth5",
+   "view": "snowline",
+   "way": "before",
+   "medianMs": 600,
+   "patches": 199
+  },
+  {
+   "world": "earth5",
+   "view": "orbit",
+   "way": "after",
+   "medianMs": 83.3,
+   "patches": 16
+  },
+  {
+   "world": "earth5",
+   "view": "orbit-low",
+   "way": "after",
+   "medianMs": 283.4,
+   "patches": 49
+  },
+  {
+   "world": "earth5",
+   "view": "forest",
+   "way": "after",
+   "medianMs": 733.3,
+   "patches": 185
+  },
+  {
+   "world": "earth5",
+   "view": "desert",
+   "way": "after",
+   "medianMs": 750,
+   "patches": 223
+  },
+  {
+   "world": "earth5",
+   "view": "snowline",
+   "way": "after",
+   "medianMs": 700.1,
+   "patches": 184
+  },
+  {
+   "world": "earth6",
+   "view": "orbit",
+   "way": "before",
+   "medianMs": 83.4,
+   "patches": 16
+  },
+  {
+   "world": "earth6",
+   "view": "orbit-low",
+   "way": "before",
+   "medianMs": 316.7,
+   "patches": 53
+  },
+  {
+   "world": "earth6",
+   "view": "forest",
+   "way": "before",
+   "medianMs": 1533.3,
+   "patches": 257
+  },
+  {
+   "world": "earth6",
+   "view": "desert",
+   "way": "before",
+   "medianMs": 616.7,
+   "patches": 212
+  },
+  {
+   "world": "earth6",
+   "view": "snowline",
+   "way": "before",
+   "medianMs": 616.7,
+   "patches": 183
+  },
+  {
+   "world": "earth6",
+   "view": "orbit",
+   "way": "after",
+   "medianMs": 100,
+   "patches": 16
+  },
+  {
+   "world": "earth6",
+   "view": "orbit-low",
+   "way": "after",
+   "medianMs": 283.4,
+   "patches": 53
+  },
+  {
+   "world": "earth6",
+   "view": "forest",
+   "way": "after",
+   "medianMs": 1133.2,
+   "patches": 236
+  },
+  {
+   "world": "earth6",
+   "view": "desert",
+   "way": "after",
+   "medianMs": 783.3,
+   "patches": 212
+  },
+  {
+   "world": "earth6",
+   "view": "snowline",
+   "way": "after",
+   "medianMs": 550,
+   "patches": 182
+  },
+  {
+   "world": "rocky2",
+   "view": "orbit",
+   "way": "before",
+   "medianMs": 83.4,
+   "patches": 17
+  },
+  {
+   "world": "rocky2",
+   "view": "ground",
+   "way": "before",
+   "medianMs": 583.3,
+   "patches": 242
+  },
+  {
+   "world": "rocky2",
+   "view": "orbit",
+   "way": "after",
+   "medianMs": 83.3,
+   "patches": 17
+  },
+  {
+   "world": "rocky2",
+   "view": "ground",
+   "way": "after",
+   "medianMs": 566.7,
+   "patches": 235
+  }
+ ]
+}
