@@ -137,7 +137,8 @@ export class GpuGeo {
   }
 }
 
-let inst = null, disk = null, failures = 0, off = false, standIn, kept = null;
+let inst = null, disk = null, failures = 0, off = false, standIn, kept = null, keptBuf = new Float32Array(0);
+const SPARE = []; // (the arrays of the last frame that ended: the next frame's)
 /** A stand-in for the card (the tests'): { begin(w, h, scale) -> a frame (rec, add, flush(ctx, rec)) | null }, or undefined to use the real one. A stand-in's flush draws each pass on the spot; the real frame's does not (deferred). */
 export function setGpuGeoForTest(s) { standIn = s; }
 /** The canvas was drawn on by someone else: the frame kept on it is gone. */
@@ -160,7 +161,11 @@ export class GeoFrame {
     this.m = m; this.gpu = gpu; this.w = w; this.h = h; this.scale = scale; this.opts = opts;
     this.deferred = typeof gpu.begin === 'function'; // (a program that only has draw(rec, w, h, s), a stand-in, draws each pass on the spot, as the first version of this did)
     this.full = this.deferred; // (stage 3: the real card's frame is the whole map; see the head of this file)
-    this.rec = new GeoRec(false); this.add = new GeoRec(true); this.top = new GeoRec(false);
+    // (stage 4: the recorders and the frame's instance array are the last frame's, emptied: a frame made ~0.8 MB of fresh arrays, and their growth, every frame)
+    const P = SPARE.pop() || { rec: new GeoRec(false), add: new GeoRec(true), top: new GeoRec(false), pool: new Float32Array(STRIDE * 4096) };
+    this.spare = P;
+    this.rec = P.rec; this.add = P.add; this.top = P.top;
+    for (const r of [this.rec, this.add, this.top]) { r.reset(); r.merge = false; r.smooth = false; r.lineWidth = 1; r.strokeStyle = 'rgb(0,0,0)'; r.fillStyle = 'rgb(0,0,0)'; r.lineCap = 'butt'; }
     this.rec.scale = this.add.scale = this.top.scale = scale;
     for (const r of [this.rec, this.add, this.top]) r.setK(scale);
     this.top.merge = true; // (the labels' and panels' text: a row of a glyph's pixels one instance)
@@ -168,7 +173,7 @@ export class GeoFrame {
     this.clip = null; // (the window the passes flushed now are scissored to, UI units [x, y, w, h]; null the whole canvas)
     this.win = null; // (the whole map's: its window, made opaque, UI units [x, y, w, h])
     this.failed = false; this.err = null;
-    this.segs = []; this.pool = new Float32Array(STRIDE * 4096); this.used = 0; // (instances)
+    this.segs = []; this.pool = P.pool; this.used = 0; // (instances)
     this.stats = { passes: 0, instances: 0, ms: 0, replayed: 0, composites: 0, uploads: 0, skipped: 0, draws: 0, pictures: 0, readbacks: 0, full: this.full };
   }
   /** The window the next passes are scissored to ([x, y, w, h] UI units), or null for the whole canvas. */
@@ -203,7 +208,7 @@ export class GeoFrame {
     if (!this.deferred) return this.flushNow(ctx, which);
     const st = this.stats, d = which.data();
     st.passes++; st.instances += which.n;
-    if ((this.used + which.n) * STRIDE > this.pool.length) { const g = new Float32Array(Math.max(this.pool.length * 2, (this.used + which.n) * STRIDE)); g.set(this.pool); this.pool = g; }
+    if ((this.used + which.n) * STRIDE > this.pool.length) { const g = new Float32Array(Math.max(this.pool.length * 2, (this.used + which.n) * STRIDE)); g.set(this.pool); this.pool = this.spare.pool = g; }
     this.pool.set(d, this.used * STRIDE);
     this.segs.push({ from: this.used, n: which.n, add: !!which.additive, clip });
     this.used += which.n;
@@ -244,8 +249,8 @@ export class GeoFrame {
         // (the same frame as the last: the canvas holds it)
         const clipKey = (g) => (g.clip ? `[${g.clip.join(' ')}]` : '');
         const key = `${this.m.generation},${W},${H},${s},${this.full ? 'F' : ''},${this.segs.map((g) => (g.layer ? `L${g.layer.gen}${g.layer.id || ''}` : g.macro ? `M${g.macro.key}${clipKey(g)}` : g.pic ? `P${g.pic.slot}:${g.pic.stamp}${clipKey(g)}` : `${g.add ? 'a' : 'n'}${g.from}.${g.n}${clipKey(g)}`)).join()}`;
-        let same = !!kept && kept.key === key && kept.data.length === data.length && !this.opts.finish && !this.segs.some((g) => g.pic && g.pic.stamp == null);
-        if (same) for (let i = 0; i < data.length; i++) if (kept.data[i] !== data[i]) { same = false; break; }
+        let same = !!kept && kept.key === key && kept.n === data.length && !this.opts.finish && !this.segs.some((g) => g.pic && g.pic.stamp == null);
+        if (same) for (let i = 0; i < data.length; i++) if (keptBuf[i] !== data[i]) { same = false; break; }
         if (same && this.segs.some((g) => g.layer && g.layer.inst.drawn !== g.layer.stamp)) same = false; // (a new bubbles' picture since)
         if (same) st.skipped++;
         else {
@@ -263,7 +268,8 @@ export class GeoFrame {
           }
           for (const g of this.segs) if (g.layer) g.layer.stamp = g.layer.inst.drawn;
           gl.bindVertexArray(null);
-          kept = { key, data: data.slice() };
+          if (keptBuf.length < data.length) keptBuf = new Float32Array(Math.max(data.length, keptBuf.length * 2));
+          keptBuf.set(data); kept = { key, n: data.length }; // (the frame kept for the next one to be compared with: copied into one array kept for it, not a fresh copy every frame)
         }
         if (this.opts.finish) gl.finish(); // (for timing: wait for the card; the harness reads a pixel back after the frame)
         if (gl.isContextLost()) throw new Error('the card was lost');
@@ -283,6 +289,7 @@ export class GeoFrame {
   }
   /** The frame is over: a failure in it counts (three frames running and the card's geometry is off until a reload); a clean one starts the count again. */
   end() {
+    if (this.spare) { SPARE.length = 0; SPARE.push(this.spare); this.spare = null; } // (its arrays for the next frame)
     if (this.failed) {
       if (!this.m.gl.isContextLost()) { inst = null; if (++failures >= 3) { off = true; console.warn('The GPU map geometry failed three frames in a row: the processor draws it until a reload.', this.err); } }
     } else failures = 0;

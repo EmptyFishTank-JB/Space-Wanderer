@@ -111,7 +111,7 @@ export class BubbleWorld {
     this.nbAt = new Int32Array(cap).fill(-1); this.nbN = new Int32Array(cap); this.snAt = new Int32Array(cap).fill(-1); this.snN = new Int32Array(cap);
     this.cells = new Map(); this.cs = 0; this.rmax = 0;
     this.wallKey = new Map(); this.wcap = 0; this.wi = new Int32Array(0); this.wj = new Int32Array(0); this.wpm = new Float64Array(0); this.wn = new Float64Array(0); this.wk = new Float64Array(0); this.wenc = new Int8Array(0); this.wFree = [];
-    this.nr = 0; this.nrw = 0; this.regAt = []; this.regN = [];
+    this.nr = 0; this.nrw = 0; this.regAt = []; this.regN = []; this.regKey = null;
     this.tex = { uSph: new WorldTex(4, 3 * Math.max(1, cap)), uWall: new WorldTex(4, 2), uIdx: new WorldTex(1, 4), uReg: new WorldTex(4, 4), uFac: new WorldTex(4, 1), uFlag: new WorldTex(1, Math.max(1, cap)) };
     this.blocks = new Blocks(this.tex.uIdx);
     this.dirtyNb = new Set(); this.dirtyBl = false; this.blTouched = new Set(); this.blSplit = []; this.blAdded = []; this.nextGrp = 0; this.grpSize = new Map(); this.fullBuild = false; this.relabelDue = false; this.sinceRelabel = 0; this.dirtyLive = new Set(); this.dirtySph = new Set(); this.wallsChanged = false;
@@ -126,14 +126,18 @@ export class BubbleWorld {
    * This frame's set: spheres [{ pos, r, fi }] (fi into facs, the factions' ids; cols their [r, g, b]), fill (bubblefill.js's result for this
    * set, or null), kS (the blend, ly), shade (the processor's cheap smooth mode), C (the eye). Returns true when the textures changed.
    */
-  sync(spheres, facs, cols, fill, { kS = 0, shade = false, C = [0, 0, 0] } = {}) {
+  sync(spheres, facs, cols, fill, { kS = 0, shade = false, C = [0, 0, 0], setSig = '' } = {}) {
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     // the factions by name, numbered once for good (a set's facs come in the order its spheres do)
     const gf = facs.map((f, i) => { let g = this.facIndex.get(f); if (g === undefined) { g = this.facNames.length; this.facIndex.set(f, g); this.facNames.push(f); } this.tex.uFac.ensure(this.facNames.length); this.tex.uFac.set(g, [...(cols[i] || [200, 200, 200]), 0]); return g; });
-    let h = 0x811c9dc5;
-    const mix = (v) => { h = Math.imul(h ^ (Math.round(v * 100) | 0), 0x01000193); h ^= h >>> 13; };
-    for (const s of spheres) { mix(s.pos[0]); mix(s.pos[1]); mix(s.pos[2]); mix(s.r); mix(gf[s.fi]); }
-    const sig = `${spheres.length}:${h >>> 0}`, fsig = fill && fill.regions && fill.regions.length ? fill.sig : '-';
+    let sig = setSig;
+    if (!sig) { // (the caller's signature of the set where it has one: drawBubbles hashes it each frame already)
+      let h = 0x811c9dc5;
+      const mix = (v) => { h = Math.imul(h ^ (Math.round(v * 100) | 0), 0x01000193); h ^= h >>> 13; };
+      for (const s of spheres) { mix(s.pos[0]); mix(s.pos[1]); mix(s.pos[2]); mix(s.r); mix(gf[s.fi]); }
+      sig = `${spheres.length}:${h >>> 0}`;
+    }
+    const fsig = fill && fill.regions && fill.regions.length ? fill.sig : '-';
     const far = Math.hypot(C[0] - this.O[0], C[1] - this.O[1], C[2] - this.O[2]) > REBASE_LY;
     if (sig === this.sig && fsig === this.fillSig && kS === this.kS && shade === this.shade && !far) return false;
     let full = kS !== this.kS || shade !== this.shade || far || this.cap < spheres.length;
@@ -241,9 +245,9 @@ export class BubbleWorld {
     // each changed neighbor list, the deepest overlap first (ties by slot), into its block
     for (const q of this.dirtyNb) {
       if (!this.alive[q]) continue;
-      const l = this.nb[q], dep = new Map();
-      for (const j of l) dep.set(j, this.r[j] - Math.hypot(this.x[j] - this.x[q], this.y[j] - this.y[q], this.z[j] - this.z[q]));
-      l.sort((a, b) => dep.get(b) - dep.get(a) || a - b);
+      const l = this.nb[q], dep = l.map((j) => this.r[j] - Math.hypot(this.x[j] - this.x[q], this.y[j] - this.y[q], this.z[j] - this.z[q])), at0 = l.map((_, t) => t);
+      at0.sort((a, b) => dep[b] - dep[a] || l[a] - l[b]);
+      const sorted = at0.map((t) => l[t]); for (let t = 0; t < l.length; t++) l[t] = sorted[t];
       const at = this.blocks.write(this.nbAt[q], this.nbN[q], l);
       if (at !== this.nbAt[q] || l.length !== this.nbN[q]) this.dirtySph.add(q);
       this.nbAt[q] = at; this.nbN[q] = l.length;
@@ -319,21 +323,29 @@ export class BubbleWorld {
       else { S.set(2 * q, [0, 0, 0, -1]); S.set(2 * q + 1, [0, 0, 0, -1]); S.set(2 * cap + q, [0, 0, 0, 0]); }
     }
     this.dirtySph.clear();
-    // the filled regions (a fill names its spheres by their place in the set: the slots they are in now) and the walls inside them
+    // the filled regions: a fill names its spheres by their place in the set it was made for (fill.posOf: their places' arrays, the stars' own,
+    // bubblefill.js FillCache; a stale fill shown while a panning set settles was made for another set, so its indices are looked up by place,
+    // not in this set), now the slots they are in. Written again only when the fill or those slots changed, as are the walls' texels.
+    const regs = fill && fill.regions && fill.regions.length ? fill.regions : [], inSlot = this.inSlot;
+    const slotFor = fill && fill.posOf ? (k) => { const p = fill.posOf[k], q = p ? this.slotOf.get(p) : undefined; return q === undefined ? -1 : q; } : (k) => (inSlot[k] === undefined ? -1 : inSlot[k]);
+    const mapped = regs.map((rg) => ({ cands: rg.list.map(slotFor), rep: slotFor(rg.rep), pairs: rg.pairs.map(([a, b]) => [slotFor(a), slotFor(b)]) }));
+    const regKey = `${fill && fill.sig}|${mapped.map((m) => `${m.cands.join(',')};${m.rep};${m.pairs.join(',')}`).join('|')}`;
+    if (regKey === this.regKey && !this.wallsChanged) return;
+    this.regKey = regKey;
     for (let r = 0; r < this.nr; r++) this.blocks.release(this.regAt[r], this.regN[r]);
-    const regs = fill && fill.regions && fill.regions.length ? fill.regions : [], inSlot = this.inSlot, regWalls = [];
+    const regWalls = [];
     this.nr = regs.length; this.regAt = []; this.regN = [];
     T.uReg.ensure(4 * Math.max(1, regs.length));
     const encBy = new Int32Array(this.n).fill(-1);
     regs.forEach((rg, r) => {
-      const cands = rg.list.map((k) => inSlot[k]), at = this.blocks.write(-1, 0, cands.map((v) => (v < 0 ? 0 : v)));
+      const { cands, rep } = mapped[r], at = this.blocks.write(-1, 0, cands.map((v) => (v < 0 ? 0 : v)));
       this.regAt.push(at); this.regN.push(cands.length);
       const O = this.O, rfi = gf[rg.fi] ?? -1;
       T.uReg.set(4 * r, [rg.o[0] - O[0], rg.o[1] - O[1], rg.o[2] - O[2], rg.h]); T.uReg.set(4 * r + 1, [rg.n[0], rg.n[1], rg.n[2], rg.zoff]);
-      T.uReg.set(4 * r + 2, [at, cands.length, inSlot[rg.rep] < 0 ? 0 : inSlot[rg.rep], 0]); T.uReg.set(4 * r + 3, [rg.c[0] - O[0], rg.c[1] - O[1], rg.c[2] - O[2], rg.rad]);
+      T.uReg.set(4 * r + 2, [at, cands.length, rep < 0 ? 0 : rep, 0]); T.uReg.set(4 * r + 3, [rg.c[0] - O[0], rg.c[1] - O[1], rg.c[2] - O[2], rg.rad]);
       for (const q of cands) if (q >= 0 && this.fac[q] !== rfi) encBy[q] = rfi;
-      for (const [a, b] of rg.pairs) {
-        const i = inSlot[a], j = inSlot[b]; if (i === undefined || j === undefined || i < 0 || j < 0) continue;
+      for (const [i, j] of mapped[r].pairs) {
+        if (i < 0 || j < 0) continue;
         const lo = Math.min(i, j), hi = Math.max(i, j), nx = this.x[hi] - this.x[lo], ny = this.y[hi] - this.y[lo], nz = this.z[hi] - this.z[lo];
         if (Math.hypot(nx, ny, nz) < 1e-9) continue;
         const k = (this.x[hi] ** 2 + this.y[hi] ** 2 + this.z[hi] ** 2 - this.x[lo] ** 2 - this.y[lo] ** 2 - this.z[lo] ** 2 - this.r2[hi] + this.r2[lo]) / 2;

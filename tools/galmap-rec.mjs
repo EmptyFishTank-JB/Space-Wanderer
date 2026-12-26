@@ -5,7 +5,8 @@
 // plane): the frame's processor ms (median, p90, mean), what went up a frame (buffer and texture bytes, calls), and with --stages where the
 // time goes (performance marks round the map's stages: wrapped exports, inclusive).
 //
-//   node tools/galmap-rec.mjs [--frames 40] [--cases a,b] [--motion orbit,pan] [--binning card|processor] [--stages] [--json out.json]
+//   node tools/galmap-rec.mjs [--frames 40] [--cases a,b] [--motion orbit,pan] [--binning card|processor] [--territory bubbles|haze] [--stages] [--json out.json]
+//     --binning processor   stage 3's way (the bubbles' scene built and sent up each picture, the haze's list too), for the before numbers
 // Prints one line a case and motion; exits 0 (it measures, it does not judge).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -42,12 +43,19 @@ function ctx2d() {
 globalThis.OffscreenCanvas = class { constructor(w = 0, h = 0) { this.width = w; this.height = h; } addEventListener() {} getContext(kind) { return kind === 'webgl2' ? GL : (this.cx ||= ctx2d()); } };
 globalThis.document = { createElement: () => { const c = { width: 0, height: 0, style: {} }; c.getContext = (kind) => (kind === 'webgl2' ? GL : (c.cx ||= ctx2d())); return c; } };
 globalThis.location = { search: '' };
+// the fill's worker (render/bubblefill-worker.js), stood in for: its job run between frames, outside the frame's time, as a worker's would be
+let fillMod = null;
+globalThis.Worker = class { constructor() { this.l = []; } addEventListener(t, f) { this.l.push(f); } removeEventListener(t, f) { this.l = this.l.filter((g) => g !== f); }
+  postMessage(m) { setTimeout(async () => { fillMod ||= await import(pathToFileURL(path.join(ROOT, 'src/render/bubblefill.js')).href); const res = fillMod.computeFill(m.spheres, { close: m.close }); for (const f of this.l.slice()) f({ data: { id: m.id, res } }); }, 0); } };
+const tick = () => new Promise((ok) => setTimeout(ok, 0));
 const imp = (p) => import(pathToFileURL(path.join(ROOT, p)).href);
 const { galmapShooter } = await imp('dev/galmap-shot.js');
 const { STAGE3_CASES } = await imp('dev/galmap-cases.js');
 const PN = await imp('src/flight/panels.js'), { STAR_BUDGET_GPU } = PN;
 const BG = await imp('src/render/gpu/bubbles-gl.js');
 if (opt('--binning', '')) BG.setBubbleBinning(opt('--binning', 'card'));
+const HG = await imp('src/render/gpu/haze-gl.js');
+if (opt('--binning', '') === 'processor') HG.setHazeWorld(false);
 const shoot = galmapShooter(ctx2d());
 
 // ───────── where the time goes (--stages): a sampling profile of the measured frames alone (node:inspector), the map's functions by inclusive time ─────────
@@ -82,15 +90,16 @@ console.log(`binning: ${BG.bubbleBinning()} (the processor's time on the card's 
 console.log('case          motion  rec med  rec p90  rec mean  up kB/frame  calls  tex kB  buf kB  draws  readback  world ms');
 const med = (v) => v.slice().sort((a, b) => a - b)[v.length >> 1], p90 = (v) => v.slice().sort((a, b) => a - b)[Math.floor(v.length * 0.9)];
 for (const name of cases) for (const motion of MOTIONS) {
-  const o0 = { ...STAGE3_CASES[name], gpu: true, finish: false, fillSync: false, budget: STAR_BUDGET_GPU, fieldKey: `${name}|node` };
+  const o0 = { ...STAGE3_CASES[name], gpu: true, finish: false, fillSync: false, keepRecs: true, budget: STAR_BUDGET_GPU, territory: opt('--territory', 'bubbles'), fieldKey: `${name}|node` };
   const at = (i) => (motion === 'pan' ? { routeAt: o0.focus, focus: [o0.focus[0] + o0.dist * 0.004 * (i + 1), o0.focus[1] + o0.dist * 0.002 * (i + 1), o0.focus[2]] } : { yaw: o0.yaw + 0.004 * (i + 1) });
   // (warm: programs, the star field, the world, and the fill worked out over frames as the game does, till it is in)
-  for (let i = 0; i < 400; i++) { shoot({ ...o0, frames: 1, ...at(-1) }); if (i >= 8 && !PN.bubbleStats.fillBusy) break; }
+  for (let i = 0; i < 200; i++) { shoot({ ...o0, frames: 1, ...at(-1) }); await tick(); if (i >= 12 && !PN.bubbleStats.fillBusy) break; }
   if (PROFILE) await PROFILE.start();
   const rows = [];
   for (let i = 0; i < FRAMES; i++) {
     for (const k of Object.keys(UP)) UP[k] = 0;
     const info = shoot({ ...o0, ...at(i), frames: 1 });
+    await tick(); // (the fill's worker, between frames)
     rows.push({ ms: info.ms, ...UP, worldMs: BG.bubbleUploads.worldMs || 0 });
   }
   if (PROFILE) await PROFILE.stop(`${name}-${motion}`);

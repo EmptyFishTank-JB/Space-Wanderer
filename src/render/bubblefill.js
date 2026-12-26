@@ -67,6 +67,15 @@ export function fillSignature(spheres, close = closeLy) {
   return `${spheres.length}:${(h >>> 0).toString(36)}:${close}`;
 }
 
+/** fillSignature(spheres, close) and fillSignature(spheres, 0) in one pass over the spheres (FillCache.request asks for both every frame). */
+export function fillSignatures(spheres, close = closeLy) {
+  let h = 0x811c9dc5 ^ Math.round(close * 1000), g = 0x811c9dc5;
+  for (const s of spheres) {
+    for (const v of [s.pos[0], s.pos[1], s.pos[2], s.r, s.fi]) { const q = Math.round(v * 100) | 0; h = Math.imul(h ^ q, 0x01000193); h ^= h >>> 13; g = Math.imul(g ^ q, 0x01000193); g ^= g >>> 13; }
+  }
+  return [`${spheres.length}:${(h >>> 0).toString(36)}:${close}`, `${spheres.length}:${(g >>> 0).toString(36)}:0`];
+}
+
 // ───────── the squared distance transform (Felzenszwalb & Huttenlocher), in place, as a generator: yields between lines ─────────
 function* edt3(f, nx, ny, nz) {
   const m = Math.max(nx, ny, nz), v = new Int32Array(m), z = new Float64Array(m + 1), g = new Float64Array(m);
@@ -382,6 +391,26 @@ export function computeFill(spheres, opts = {}) {
  * the closing size still the one it was made for), else null (the job runs on: call it again next frame). One job at a
  * time; a different sphere set restarts it, the last finished fill is kept (by signature) so going back to a view costs nothing.
  */
+/**
+ * The fill's worker (bubblefill-worker.js), made once, where the browser has module workers: a FillCache with a frame's budget (not the eager
+ * one) sends its jobs there and steps nothing on the main thread. setFillWorker(false) keeps the jobs on the main thread (the tests, Node).
+ */
+let fillWorkerOn = true, fillWorkerInst;
+export function setFillWorker(on) { fillWorkerOn = !!on; }
+function fillWorker() {
+  if (!fillWorkerOn) return null;
+  if (fillWorkerInst !== undefined) return fillWorkerInst;
+  fillWorkerInst = null;
+  try {
+    if (typeof Worker !== 'undefined') {
+      fillWorkerInst = new Worker(new URL('./bubblefill-worker.js', import.meta.url), { type: 'module' });
+      fillWorkerInst.onerror = () => { fillWorkerInst = null; fillWorkerOn = false; }; // (no worker after all: the jobs go back to the frames)
+    }
+  } catch { fillWorkerInst = null; }
+  return fillWorkerInst;
+}
+
+const STALE_FRAMES = 15;
 export class FillCache {
   /**
    * budgetMs: how long a request may work; settle: how many requests in a row must ask for the same sphere set before work starts (a moving view changes the
@@ -397,22 +426,46 @@ export class FillCache {
   staleFor(spheres, close) {
     const L = this.last;
     if (!L || L.close !== close) return null;
+    // (the same last fill against a set of about the same size, judged lately: the same answer. A panning view changes its set every frame by a
+    // few spheres, and the keys made and compared afresh each time cost a millisecond a frame; judged again every STALE_FRAMES frames)
+    const M = this.staleMemo;
+    if (M && M.L === L && (M.set === this.seen || (++M.age < STALE_FRAMES && Math.abs(spheres.length - M.n) <= 0.02 * M.n))) return M.res;
     // (the set's keys are made once while the set stands: a still map asks every frame, a turning one asks with the set it has)
     const k = this.kSet === this.seen && this.kSet !== '' ? this.kKeys : (this.kKeys = FillCache.keys(spheres), this.kSet = this.seen, this.kKeys); let same = 0;
     for (const v of k) if (L.keys.has(v)) same++;
-    return same >= 0.95 * Math.max(k.size, L.keys.size) ? L.res : null;
+    const res = same >= 0.95 * Math.max(k.size, L.keys.size) ? L.res : null;
+    this.staleMemo = { set: this.seen, L, res, n: spheres.length, age: 0 };
+    return res;
   }
   request(spheres, close = closeLy) {
     this.stale = false;
-    const sig = fillSignature(spheres, close), set = fillSignature(spheres, 0); // (set: the sphere set alone)
+    const [sig, set] = fillSignatures(spheres, close); // (set: the sphere set alone; both in one pass)
     if (set !== this.seen) { this.seen = set; this.stable = 0; } else this.stable++; // (counted on a cache hit too: a closing size changed after the set has stood still starts at once)
     const hit = this.done.get(sig);
-    if (hit) { this.active = false; this.last = { res: hit, keys: FillCache.keys(spheres), close }; return hit; }
+    if (hit) { this.active = false; if (!(this.last && this.last.res === hit && this.lastSet === set)) { this.last = { res: hit, keys: FillCache.keys(spheres), close }; this.lastSet = set; } return hit; } // (the keys made once while the set and its fill stand, not every frame)
     if (!(close > 0) || spheres.length < 2) { this.active = false; return null; }
     if (this.job && this.sig !== sig) { this.job.return(); this.job = null; this.spent = 0; } // (a different set: the old work is dropped)
+    // the worker's way (stage 4): the job posted once the set has settled, the last fill shown till it comes back; one job out at a time
+    const wk = this.budget < 1e6 && !this.job ? fillWorker() : null;
+    if (wk) {
+      if (this.posted) { this.active = true; return this.hold(spheres, close); }
+      if (this.stable < this.settle) { this.active = false; return this.hold(spheres, close); }
+      const id = (this.postId = (this.postId || 0) + 1), t0 = performance.now(), posOf = spheres.map((q) => q.pos); // (posOf: the places, the stars' own arrays, of the spheres the fill's indices name)
+      this.posted = sig;
+      const done = (e) => {
+        if (!e.data || e.data.id !== id) return;
+        wk.removeEventListener('message', done);
+        this.posted = null;
+        if (e.data.res) { const r = e.data.res; r.stats.ms = performance.now() - t0; r.posOf = posOf; if (this.done.size > 6) this.done.delete(this.done.keys().next().value); this.done.set(sig, r); }
+      };
+      wk.addEventListener('message', done);
+      wk.postMessage({ id, close, spheres: spheres.map((q) => ({ pos: [q.pos[0], q.pos[1], q.pos[2]], r: q.r, fi: q.fi })) });
+      this.active = true;
+      return this.hold(spheres, close);
+    }
     if (!this.job) {
       if (this.stable < this.settle && this.budget < 1e6) { this.active = false; return this.hold(spheres, close); }
-      this.job = fillSteps(spheres, { close }); this.sig = sig; this.spent = 0;
+      this.job = fillSteps(spheres, { close }); this.sig = sig; this.spent = 0; this.jobPos = spheres.map((q) => q.pos);
     }
     this.active = true;
     const t0 = performance.now(), dl = t0 + this.budget;
@@ -420,7 +473,7 @@ export class FillCache {
     do { r = this.job.next(); } while (!r.done && performance.now() < dl);
     this.spent += performance.now() - t0;
     if (r.done) {
-      r.value.stats.ms = this.spent; this.spent = 0;
+      r.value.stats.ms = this.spent; this.spent = 0; r.value.posOf = this.jobPos;
       if (this.done.size > 6) this.done.delete(this.done.keys().next().value);
       this.done.set(sig, r.value); this.job = null; this.active = false;
       this.last = { res: r.value, keys: FillCache.keys(spheres), close };

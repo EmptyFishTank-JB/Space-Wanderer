@@ -43,7 +43,8 @@ function syncCanvas(ctx) {
   syncCv.ctx.drawImage(ctx.canvas, 0, 0, 1, 1, 0, 0, 1, 1); syncCv.ctx.getImageData(0, 0, 1, 1);
 }
 const data = await loadData(), space = data.space, seed = MW1_SEED;
-let field = null, fieldKey = '';
+let field = null, fieldKey = '', recKey = '';
+const recs = new Map();
 const recOf = (s, pos) => {
   const cls = space.starClasses[s.cls] || {}, who = inhabited(seed, s);
   const r = { id: s.id, pos: s.pos, cls: s.cls, color: hex(cls.color || '#ffffff'), d: Math.hypot(...s.pos.map((x, i) => x - pos[i])), fuel: 0.1, reach: true, inhabited: !!who, faction: who && who.faction, frontier: !!(who && who.frontier), scoop: false, station: false, name: null, lines: null, raw: s, vis: 1, exempt: false, hidden: false, filtered: false };
@@ -61,7 +62,8 @@ export const galmapShooter = (ctx) => (o) => {
     const key = o.fieldKey || `${o.focus}|${o.dist}|${o.yaw}|${o.pitch}|${o.budget}`; // (o.fieldKey: one field for a run of shots, the camera turning between them: dev/benchmark.html)
     if (!field || key !== fieldKey) { field = starField(seed, space); fieldKey = key; } // (a new field for each view: none left over from another, fading out)
     for (let i = 0; i < 400; i++) { field.update(v, tier, { budget: o.budget || STAR_BUDGET_CPU, genMs: 50 }); if (field.complete) break; }
-    for (const { st, w } of field.drawn(0)) { const r = recOf(st, o.routeAt || o.focus); r.vis = starAlpha(v, tier, r.pos) * tier.k * Math.max(w, 1); stars.push(r); }
+    if (o.keepRecs && recKey !== key) { recs.clear(); recKey = key; } // (o.keepRecs: a star's record kept from frame to frame for the field, as the pilot keeps them: tools/galmap-rec.mjs)
+    for (const { st, w } of field.drawn(0)) { const r = o.keepRecs ? (recs.get(st.id) || (recs.set(st.id, recOf(st, o.routeAt || o.focus)), recs.get(st.id))) : recOf(st, o.routeAt || o.focus); r.vis = starAlpha(v, tier, r.pos) * tier.k * Math.max(w, 1); stars.push(r); }
   }
   for (const s of stars) { s.labelA = s.vis > 0 ? labelAlpha(cam.dist, s.pos, v.center, v.planeZ) * Math.min(1, s.vis * 1.5) : 0; if (!s.name && s.labelA > 0.01 && !o.synthetic) s.name = systemName(seed, s.id); }
   if (o.mode && o.mode !== 'default') { const MM = { mode: o.mode, hidden: {}, route: {} }, mc = { profileOf: (r) => systemProfile(seed, r.id, space), visited: () => false }; for (const s of stars) s.mcolor = modeColor(MM, s, mc); }

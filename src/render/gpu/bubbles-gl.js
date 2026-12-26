@@ -14,7 +14,9 @@ import { packScene, frameUniforms, TILE, GPU_MAX, TEXW } from './bubbles-pack.js
 import { BubbleWorld } from './bubbles-world.js';
 
 /** The shader's samplers and the texture units they're bound to. */
-export const SAMPLERS = { uSph: 0, uWall: 1, uIdx: 2, uTile: 3, uFac: 4, uVol: 5, uReg: 6, uRTile: 7, uSdf: 8, uFlag: 10, uBin: 11, uBox: 12 };
+export const SAMPLERS = { uSph: 0, uWall: 1, uIdx: 2, uTile: 3, uFac: 4, uVol: 5, uReg: 6, uRTile: 7, uSdf: 8 };
+/** The world scene's (stage 4) units: the tiled shader's, and the spheres' flags, the tiles' bits and the items' boxes. */
+export const WORLD_SAMPLERS = { ...SAMPLERS, uFlag: 10, uBin: 11, uBox: 12 };
 /**
  * Who bins the bubbles to the screen's tiles: 'card' (stage 4, docs/galaxy-map/gpu-stage4.md: the scene kept in the world from frame to
  * frame, bubbles-world.js, and binned by the card each frame, so a moving camera sends nothing up but uniforms) or 'processor' (stage 1's:
@@ -223,7 +225,7 @@ export class GpuBubbles {
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the bubbles' world shader: ${gl.getProgramInfoLog(p)}`);
     gl.useProgram(p);
-    for (const [name, unit] of Object.entries(SAMPLERS)) gl.uniform1i(gl.getUniformLocation(p, name), unit);
+    for (const [name, unit] of Object.entries(WORLD_SAMPLERS)) gl.uniform1i(gl.getUniformLocation(p, name), unit);
     const u = {};
     for (const name of ['uF', 'uR', 'uU', 'uC', 'uFoc', 'uView', 'uLow', 'uStep', 'uTilePx', 'uCl0', 'uCl1', 'uAtlas', 'uK', 'uReach', 'uN', 'uBinO', 'uBinN', 'uGrid', 'uE']) u[name] = gl.getUniformLocation(p, name);
     r = this.progs[`${mode}-world`] = { p, u };
@@ -239,7 +241,7 @@ export class GpuBubbles {
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the bubbles' ${name} pass: ${gl.getProgramInfoLog(p)}`);
     gl.useProgram(p);
-    for (const [sn, unit] of Object.entries(SAMPLERS)) gl.uniform1i(gl.getUniformLocation(p, sn), unit);
+    for (const [sn, unit] of Object.entries(WORLD_SAMPLERS)) gl.uniform1i(gl.getUniformLocation(p, sn), unit);
     const u = {};
     for (const n of uniforms) u[n] = gl.getUniformLocation(p, n);
     r = this.progs[name] = { p, u };
@@ -253,13 +255,14 @@ export class GpuBubbles {
     if (t.w < w || t.h < h) {
       gl.deleteTexture(t.tex); t.tex = gl.createTexture();
       t.w = Math.max(w, t.w); t.h = Math.max(h, Math.ceil(t.h * 1.25), h);
-      gl.activeTexture(gl.TEXTURE0 + (key === 'boxT' ? SAMPLERS.uBox : SAMPLERS.uBin));
+      gl.activeTexture(gl.TEXTURE0 + (key === 'boxT' ? WORLD_SAMPLERS.uBox : WORLD_SAMPLERS.uBin));
       gl.bindTexture(gl.TEXTURE_2D, t.tex);
       gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, t.w, t.h);
       for (const [k, val] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, val);
       gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.tex, 0);
-      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE && !gl.isContextLost()) throw new Error('the bubbles\' binning target is not complete');
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== 0x8CD5 && !gl.isContextLost()) // (FRAMEBUFFER_COMPLETE)
+        throw new Error('the bubbles\' binning target is not complete');
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
     return t;
@@ -272,7 +275,7 @@ export class GpuBubbles {
     const gl = this.gl, ws = this.wstore || (this.wstore = {});
     let texels = 0, calls = 0, bytes = 0;
     for (const [name, T] of Object.entries(world.tex)) {
-      const unit = SAMPLERS[name], one = T.ch === 1;
+      const unit = WORLD_SAMPLERS[name], one = T.ch === 1;
       gl.activeTexture(gl.TEXTURE0 + unit);
       let st = ws[name];
       const fresh = !st || st.rows !== T.rows || st.world !== world;
@@ -319,7 +322,7 @@ export class GpuBubbles {
     // 2. the tiles' bits
     const tiles = gw * gh, nt = this.uintTarget('binT', binW, tiles);
     const bn = this.auxProgram('bin', BIN_FS, ['uView', 'uTilePx', 'uGW', 'uCap', 'uNW', 'uNR', 'uShade', 'uK', 'uBinO']);
-    gl.activeTexture(gl.TEXTURE0 + SAMPLERS.uBox); gl.bindTexture(gl.TEXTURE_2D, bt.tex);
+    gl.activeTexture(gl.TEXTURE0 + WORLD_SAMPLERS.uBox); gl.bindTexture(gl.TEXTURE_2D, bt.tex);
     gl.bindFramebuffer(gl.FRAMEBUFFER, nt.fbo); gl.viewport(0, 0, binW, tiles); gl.useProgram(bn.p);
     gl.uniform4fv(bn.u.uView, U.view); gl.uniform1f(bn.u.uTilePx, TILE); gl.uniform1i(bn.u.uGW, gw); gl.uniform1i(bn.u.uCap, cap); gl.uniform1i(bn.u.uNW, nw); gl.uniform1i(bn.u.uNR, nr);
     gl.uniform1i(bn.u.uShade, P.shade ? 1 : 0); gl.uniform1f(bn.u.uK, U.k || 0); gl.uniform4iv(bn.u.uBinO, binO);
@@ -329,9 +332,9 @@ export class GpuBubbles {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     const mode = (P.shade || !U.k ? 'shade' : 'march') + (hitsArray ? '-array' : ''), { p: prog, u } = this.worldProgram(mode);
     gl.useProgram(prog);
-    gl.activeTexture(gl.TEXTURE0 + SAMPLERS.uBin); gl.bindTexture(gl.TEXTURE_2D, nt.tex);
-    gl.activeTexture(gl.TEXTURE0 + SAMPLERS.uSdf); gl.bindTexture(gl.TEXTURE_3D, this.tex.uSdf);
-    gl.activeTexture(gl.TEXTURE0 + SAMPLERS.uVol); gl.bindTexture(gl.TEXTURE_3D, this.tex.uVol);
+    gl.activeTexture(gl.TEXTURE0 + WORLD_SAMPLERS.uBin); gl.bindTexture(gl.TEXTURE_2D, nt.tex);
+    gl.activeTexture(gl.TEXTURE0 + WORLD_SAMPLERS.uSdf); gl.bindTexture(gl.TEXTURE_3D, this.tex.uSdf);
+    gl.activeTexture(gl.TEXTURE0 + WORLD_SAMPLERS.uVol); gl.bindTexture(gl.TEXTURE_3D, this.tex.uVol);
     gl.uniform3f(u.uAtlas, P.atlas ? P.atlas.nx : 1, P.atlas ? P.atlas.ny : 1, P.atlas ? P.atlas.nz : 1);
     gl.uniform1i(u.uN, cap); gl.uniform3fv(u.uE, U.e); gl.uniform4iv(u.uBinO, binO); gl.uniform4iv(u.uBinN, binN); gl.uniform2i(u.uGrid, gw, gh);
     gl.uniform3fv(u.uF, U.f); gl.uniform3fv(u.uR, U.r); gl.uniform3fv(u.uU, U.u); gl.uniform2fv(u.uC, U.c); gl.uniform1f(u.uFoc, U.foc);
@@ -485,7 +488,7 @@ export function renderBubblesGpu(spheres, cols, cam, size, view, t, opts = {}) {
     if (binning === 'card') { // (stage 4: the world scene updated with what changed, binned by the card)
       const kS = opts.smooth != null ? Math.max(0, +opts.smooth || 0) : bubbleSmooth(), shade = kS > 0 && opts.smoothMode === 'shade', fill = opts.fill && opts.fill.regions && opts.fill.regions.length ? opts.fill : null;
       const W = inst.world || (inst.world = new BubbleWorld()), tw = performance.now();
-      W.sync(spheres, opts.facs || cols.map((c) => c.join()), cols, fill, { kS, shade, C: cam.C });
+      W.sync(spheres, opts.facs || cols.map((c) => c.join()), cols, fill, { kS, shade, C: cam.C, setSig: opts.setSig || '' });
       Object.assign(bubbleUploads, { worldMs: performance.now() - tw, builds: W.stats.builds, updates: W.stats.updates });
       sc = { n: W.n, nw: W.walls, cam, view, size, kS, reach: SMOOTH_REACH * kS };
       const frame = { ...frameUniforms(sc, t), e: W.eye(cam.C) };

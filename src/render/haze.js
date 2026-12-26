@@ -122,6 +122,29 @@ export function buildHaze(spheres, cols, cam, size, view, opts = {}) {
   return { n, dims, cam, view, size, inst };
 }
 
+/**
+ * The haze's WORLD instances (stage 4, docs/galaxy-map/gpu-stage4.md): the same list as buildHaze's before the camera is applied, each
+ * sphere (and pocket ball) [x, y, z relative to the origin O, r] [0, 0, 0, 0] [cr, cg, cb, color weight], in buildHaze's order; the card
+ * (gpu/haze-gl.js) works out each one's camera-axes place and texel box in its vertex shader, so the list goes up once a set, not every frame.
+ * -> { n, inst, O }.
+ */
+export function hazeWorld(spheres, cols, O, opts = {}) {
+  const all = opts.fill ? spheres.concat(hazeBlobs(opts.fill, opts.spheres || spheres)) : spheres, enclosed = new Set();
+  if (opts.fill) for (const rg of opts.fill.regions) for (const i of rg.list) if (spheres[i] && spheres[i].fi !== rg.fi) enclosed.add(i);
+  const n = all.length, inst = new Float32Array(Math.max(1, n) * STRIDE);
+  all.forEach((s, k) => {
+    const c = cols[s.fi] || [200, 200, 200], o = k * STRIDE;
+    inst[o] = s.pos[0] - O[0]; inst[o + 1] = s.pos[1] - O[1]; inst[o + 2] = s.pos[2] - O[2]; inst[o + 3] = s.r;
+    inst[o + 8] = c[0] / 255; inst[o + 9] = c[1] / 255; inst[o + 10] = c[2] / 255; inst[o + 11] = enclosed.has(k) ? ENCLOSED_W : 1;
+  });
+  return { n, inst, O };
+}
+/** The texels whose centers lie in the window and one beyond it (buildHaze's ti0, tj0, ti1, tj1). */
+export function hazeTexels(size, view) {
+  const { bw, bh, S } = hazeDims(size.w, size.h);
+  return [Math.max(0, Math.ceil((view.x0 - S) / S - 0.5)), Math.max(0, Math.ceil((view.y0 - S) / S - 0.5)), Math.min(bw - 1, Math.floor((view.x1 + S) / S - 0.5)), Math.min(bh - 1, Math.floor((view.y1 + S) / S - 0.5))];
+}
+
 // ───────── the processor's rasterizer ─────────
 export const ACC = 5; // floats a texel of the accumulation: the colors' sum of w c (3), the sum of w, the sum of x^P
 
