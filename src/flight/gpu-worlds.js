@@ -173,7 +173,7 @@ const ZERO = [0, 0, 0];
  *   a disc: [2] the eye from its middle / R, c2 / R²   [3] [4] [5] its turned axes T0, T1, T2   [6] the light
  *     [7] R (km), the clouds' turn (0..384), its radius on screen (prad, 1e9 close up), the time's fraction
  *     a world's: [8] its clouds' color, its air   [9] its rim's color, its air's depth / R   [10] its limb's color
- *       [11] its glow's color; [10].w its air's dust (scatter.js: its forward scattering)
+ *       [11] its glow's color, the handoff band's depth sphere / R (handoff-fade.js; 0 none); [10].w its air's dust (scatter.js: its forward scattering)
  *     a star's: [8] its middle's color, the time's whole steps   [9] its limb's color   [10] its face (giantstar.js giantPack: mode, cells, warm)   [11] its bright side
  *   a corona: [2] x, y, its reach, strength   [3] color, how near counts as solid (solidK)
  *   a speck: [2] x, y, its depth (iz), strength   [3] color, 1 for a star's
@@ -204,7 +204,7 @@ export function packRun(run, view, layers = [], out = new Float32Array(RUN_FLOAT
     put(8, ...S.CC, S.atmo || 0);
     put(9, ...(S.rimC || ZERO), S.aD / R);
     put(10, ...(S.limbW || ZERO), S.fs || 0);
-    put(11, ...(tex.glowC || ZERO), 0);
+    put(11, ...(tex.glowC || ZERO), S.zR > 0 && S.zR < 1 ? S.zR : 0); // (w: the handoff band's depth sphere over the drawn one, 0 for none: handoff-fade.js)
   });
   return out;
 }

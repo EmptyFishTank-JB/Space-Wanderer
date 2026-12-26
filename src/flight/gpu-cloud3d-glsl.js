@@ -39,6 +39,7 @@ vec3 c3Shade(vec3 pos, vec3 up, float h, C3Col c, float x, vec3 v, float foot, b
 }
 
 void main() {
+  if (hoBall(ivec2(gl_FragCoord.xy))) discard; // (the handoff's band: the ball's pixel, as it is for the ground: handoff-fade.js)
   seaInit();
   gl_FragDepth = 1e-12;
   ivec2 P = ivec2(gl_FragCoord.xy);

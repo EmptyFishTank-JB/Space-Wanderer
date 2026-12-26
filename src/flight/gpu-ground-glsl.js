@@ -6,6 +6,7 @@
 //   PLANT_VS + FLAT_FS     the tufts, shrubs and trees: five triangles from the instance alone
 // Every constant is the processor's: lighting.js's GLSL, scatter.js's lobe, the near plane (raster.js). Depth is the raster's own (1/z in meters, the same encoding every pass of the
 // frame writes: frame.js).
+import { HANDOFF_GLSL } from './handoff-fade.js';
 import { GLSL_LIGHT } from './lighting.js';
 import { AERIAL_GLSL } from './aerial-glsl.js';
 import { AIR_GLSL } from '../render/scatter.js';
@@ -461,7 +462,7 @@ void main() {
 }`;
 
 /** The grain, a pixel at a time (fx: with the racers' lamps' pools worked per pixel, and the clouds' shadow on the star's light). */
-export const groundFS = (fx) => `${HEAD}${CRISP_LIB}
+export const groundFS = (fx) => `${HEAD}${CRISP_LIB}${HANDOFF_GLSL}
 uniform highp sampler2D uBaseZ;
 uniform highp usampler2D uGrain;
 uniform highp usampler2D uBroad;
@@ -482,6 +483,7 @@ layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oDepth;
 void main() {
   ivec2 P = ivec2(gl_FragCoord.xy);
+  if (hoBall(P)) discard; // (the handoff's band: this pixel is the ball's, as it is for the sea and the sheet: handoff-fade.js)
   float iz = gl_FragCoord.w;
   // (the depth of the surface the corners' heights make, not of the flat triangle between them: a ring's triangle is a chord, under the sphere by its sagitta, up to tens of meters on the outer
   // rings' cells, so low ground a few meters over the sea's level lay under the sea's own sphere and the far sea was drawn over it (pale lobes that came and went as the rings refined): the point is

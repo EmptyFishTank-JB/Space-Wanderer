@@ -442,6 +442,21 @@ float shelfDepth(vec3 bp, float foot) {
 `;
 
 export const OCEAN_FS = OCEAN_LIB + `
+// the open-water mask's share round a point as the ball reads it (wetFrac's, but where the block says so: uO[4].w texels west, uO[5].w how far toward the nearest texel's boxes, footTex the pixel in
+// texels): a map world of terrain version 1, whose wetAt (the game's sea, the mesh's) is the nearest texel by floor and round, half a texel east of the bilinear's middles (handoff-fade.js maskRead)
+float maskShare(float fu, float fv, float footTex) {
+  float off = uO[4].w, sh = uO[5].w;
+  if (off == 0.0 && sh <= 0.0) return wetFrac(fu, fv);
+  float gu = fu - off;
+  if (gu < 0.0) gu += TEX_W;
+  int i0 = min(int(gu), TEX_WI - 1), j0 = int(fv), i1 = (i0 + 1) % TEX_WI, j1 = min(TEX_HI - 1, j0 + 1);
+  float a = gu - float(i0), b = fv - float(j0);
+  float w = max(1.0 - sh, footTex); // (the ramp between two texels' middles, in texels: 1 the bilinear, toward 0 the boxes with a pixel's ramp)
+  if (w < 1.0) { a = clamp((a - 0.5) / w + 0.5, 0.0, 1.0); b = clamp((b - 0.5) / w + 0.5, 0.0, 1.0); }
+  float m00 = floor(texelFetch(uAux, ivec2(i0, j0), 0).b * 255.0 + 0.5), m10 = floor(texelFetch(uAux, ivec2(i1, j0), 0).b * 255.0 + 0.5);
+  float m01 = floor(texelFetch(uAux, ivec2(i0, j1), 0).b * 255.0 + 0.5), m11 = floor(texelFetch(uAux, ivec2(i1, j1), 0).b * 255.0 + 0.5);
+  return (m00 * (1.0 - a) + m10 * a) * (1.0 - b) + (m01 * (1.0 - a) + m11 * a) * b;
+}
 // the world's pixel (render.js sphereFill, the seaS branch): bp its point turned with it, nn the same from the eye's axes,
 // d the pixel's ray (1, dx, dy), mu the cosine to the eye, t how far along the ray (in its radius), a |d|^2, F the focal length
 vec3 worldColor(vec3 bp, vec3 nn, vec3 d, float mu, float t, float a, float F) {
@@ -454,13 +469,13 @@ vec3 worldColor(vec3 bp, vec3 nn, vec3 d, float mu, float t, float a, float F) {
   int i0 = min(int(fu), TEX_WI - 1), j0 = int(fv), i1 = (i0 + 1) % TEX_WI, j1 = min(j0 + 1, TEX_HI - 1);
   float wu = fu - float(i0), wv = fv - float(j0);
   vec3 c = (faceAt(i0, j0) * (1.0 - wu) + faceAt(i1, j0) * wu) * (1.0 - wv) + (faceAt(i0, j1) * (1.0 - wu) + faceAt(i1, j1) * wu) * wv;
-  float wf = wetFrac(fu, fv);
+  float footM = (t * R * 1000.0 * sqrt(a)) / F;
+  float wf = maskShare(fu, fv, footM / (TAU * R * 1000.0 / TEX_W));
   if (uHiK.x > 0.5) wf = hiWorld(bp, t, a, F, c);
   vec3 Ld = uO[6].xyz;
   float lam = dot(nn, Ld);
   float il = 1.0 / sqrt(a);
   vec3 w = vec3(dot(d, uO[3].xyz), dot(d, uO[4].xyz), dot(d, uO[5].xyz)) * il;
-  float footM = (t * R * 1000.0 * sqrt(a)) / F;
   // (a world drawn from a map, no fine map: the coast is the open-water mask's half-way contour, anti-aliased over the pixel's own footprint, not the mask's bilinear share blended over a whole texel:
   // that was a shore a hundred km wide on Earth from a few thousand km down, and the near mesh's coast (wetAt, the map's own) came in sharp at the handoff in one frame. A pixel wider than a texel
   // keeps the share as it was: docs/approach-snaps)
@@ -541,6 +556,10 @@ void main() {
       float t = c2 / (-bq + sqrt(disc));
       if (t > 0.0) {
         float iz = 1.0 / (t * R * 1000.0);
+        // (the handoff's band, uO[3].w: the ball drawn as it was above the handoff, its depth taken on the sphere zR of its radius, the lowest the ground goes, so the near world lies in front of it:
+        // handoff-fade.js. Where the ray passes over that sphere (the limb's last pixel) a hair behind the ball's own)
+        float zR = uO[3].w;
+        if (zR > 0.0) { float dz = a * zR * zR - q2, tz = dz >= 0.0 ? (c2 + 1.0 - zR * zR) / (-bq + sqrt(dz)) : -1.0; iz = tz > 0.0 ? 1.0 / (tz * R * 1000.0) : iz * 0.999; }
         if (iz > dep) {
           hit = true;
           vec3 nn = oc + d * t;

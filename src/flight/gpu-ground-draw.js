@@ -16,6 +16,7 @@ import { TEX_W, TEX_H } from '../render/celestial.js';
 import { fineMap, fineMapStats } from './gpu-fine-map.js';
 import { glError } from '../render/gpu/gl-check.js';
 import { floraFor } from './gpu-flora.js';
+import { setHand } from './handoff-fade.js';
 
 /** The program's samplers and the units they're bound to (the frame's own depth is the first). */
 export const GROUND_SAMPLERS = { uBaseZ: 0, uGrain: 1, uBroad: 2, uRockGrain: 3, uStat: 4, uDyn: 5, uShapes: 6, uRocks: 7, uPlants: 8, uCloud: 9, uMap: 10, uHi: 11, uShad: 12 };
@@ -258,6 +259,7 @@ export class GpuGround {
       if (shade) { gl.uniform4f(u.uShEye, shade.eye[0], shade.eye[1], shade.eye[2], shade.R); shade.map.bind(u, GROUND_SAMPLERS.uShad); }
     }
     gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uCloud); gl.bindTexture(gl.TEXTURE_2D, cloudTex);
+    setHand(gl, [this.mesh, this.meshFx], run.hand ?? 1); // (the handoff's band: the rings leave the ball's pixels to it, handoff-fade.js; 1 for every pixel theirs)
     gl.useProgram(fx ? this.meshFx : this.mesh);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, TRIS * 3, slots.length); draws++;
     if (nr) { gl.useProgram(this.rocks); gl.drawArraysInstanced(gl.TRIANGLES, 0, MAX_FACETS * 3, nr); draws++; }

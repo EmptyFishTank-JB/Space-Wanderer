@@ -7,6 +7,7 @@
 //
 // Made on the card context.js keeps, afresh each time the card comes back after a loss; built and tried while you choose the GPU (onWarm). A card whose compiler won't build
 // it, with no float render targets (the nodes' textures), or whose limits are too small, only loses the near sea.
+import { setHand } from './handoff-fade.js';
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuShelfWanted, gpuAerialWanted, gpuNearCloudWanted, gpuCloud3dSteps, gpuCloudLayers, gpuFeatureOn, gpuSkipFeature, gpuSkipKept, BUDGET_MS } from '../render/gpu/context.js';
 import { hashText } from '../render/gpu/skips.js';
 import { fineMap } from './gpu-fine-map.js';
@@ -560,6 +561,7 @@ export class GpuSea {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     for (const [u, t] of [[SEA_SAMPLERS.uNodeS, this.nodeS], [SEA_SAMPLERS.uNodeF, this.nodeF]]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); }
     // the frame's pass: the picture as it stands, the water drawn into it by depth
+    this.hand(run.warm ? 1 : run.hand); // (the handoff's band: every pass leaves the ball's pixels to it, handoff-fade.js)
     const box = [0, 0, W - 1, H - 1];
     Fr.begin(box, { c: OCEAN_SAMPLERS.uBase, z: OCEAN_SAMPLERS.uBaseZ }, R);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.depthMask(true); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
@@ -870,6 +872,7 @@ export class GpuSea {
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 3, this.uboLib);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 4, this.uboSea);
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND);
+    this.hand(run.hand); // (the handoff's band, as drawSea's)
     const box = [0, 0, W - 1, H - 1];
     Fr.begin(box, { c: OCEAN_SAMPLERS.uBase, z: OCEAN_SAMPLERS.uBaseZ }, R);
     const draws = this.drawCloud3d();
@@ -883,6 +886,8 @@ export class GpuSea {
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the clouds`);
     return true;
   }
+  /** The handoff's share k (handoff-fade.js) on every program that draws into the frame: the water, the sky's underside, the sheet, the volume, its upsample, the storm (1, or none given: every pixel the near world's). */
+  hand(k) { this.handK = k ?? 1; setHand(this.gl, [this.mesh, this.far, this.sky, this.top, this.cloud3d, this.cloudUp, this.storm], this.handK); }
   /** Whether the sheet is drawn from above by the top pass this frame: the world has clouds, the eye is over the deck, and ?nearcloud=0 has not asked for the old split. */
   nearCloud(F) { return !!(F && F.clouds && F.above && gpuNearCloudWanted()); }
   /** The sheet's two draws (the color blended on the frame by depth, then the depth alone where the sheet is past half opaque): 2 draw calls. */
@@ -909,6 +914,7 @@ export class GpuSea {
     const gl = this.gl;
     const storm = this.lazy('storm');
     if (!storm) return 0; // (its program is still being built, a frame at a time: no storm until it is there)
+    setHand(gl, [storm], this.handK ?? 1); // (built this frame, perhaps: the band's share on it too)
     gl.useProgram(storm);
     gl.bindVertexArray(this.vao);
     // the color: blended (alpha over the frame), no depth write, the second target left alone

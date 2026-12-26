@@ -1,5 +1,6 @@
 // The lakes-and-leads pass's shader (gpu-lakes.js says what it is): one full-screen triangle, the frame's color and depth read; where a pixel's ray meets the liquid's level (or the sea ice's top)
 // inside a lake or an ice field, and nothing drawn there stands in front of it, the liquid or the ice is laid over the frame. The shapes and the waves are lakes.js's, line for line.
+import { HANDOFF_GLSL } from './handoff-fade.js';
 import { LH, LAKES_N, LAKE_STRIDE, FIELD_STRIDE, WARPS, LEADS, HOLES, TRAINS } from './gpu-lakes.js';
 
 const DEFS = Object.entries(LH).map(([k, v]) => `#define LH_${k} ${v}`).join('\n');
@@ -9,6 +10,7 @@ precision highp float;
 precision highp int;
 precision highp sampler2D;
 /*Z_GLSL*/
+${HANDOFF_GLSL}
 ${DEFS}
 uniform sampler2D uBase;
 uniform sampler2D uBaseZ;
@@ -49,6 +51,7 @@ void main() {
   vec4 base = texelFetch(uBase, P, 0);
   float zb = zDecode(texelFetch(uBaseZ, P, 0));
   oColor = base; oDepth = zEncode(zb);
+  if (hoBall(P)) return; // (the handoff's band: the ball's pixel, as it is for the ground and the sea: handoff-fade.js)
   float W = uL[LH_VIEW].x, Hh = uL[LH_VIEW].y, FOC = uL[LH_VIEW].z;
   float dx = (gl_FragCoord.x - W * 0.5) / FOC, dy = -(gl_FragCoord.y - Hh * 0.5) / FOC;
   vec3 v = uL[LH_FWD].xyz + uL[LH_RGT].xyz * dx + uL[LH_UPC].xyz * dy;

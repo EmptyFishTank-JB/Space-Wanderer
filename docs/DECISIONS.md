@@ -25,6 +25,19 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **Light sources:** the star's face is 2x paint (its limb darkening keeps it a disc; the eye brings a giant's cells back), a star too far for a disc 4x, a station's own lit lamps 1.3x (1.6 veiled the hall again). Phase 1's glare 2, lamp 1.4, beacon 2.5 and screen 1 are unchanged. *Source: Claude, from shots, for the owner to judge.*
 - **The fallback (RGBA8 frame) is untouched:** none of this runs there; every new factor is 1 on a byte frame. *Source: the brief.*
 
+## 2026-12-26, Claude: the ball-to-ground handoff is a dithered crossfade over a band of heights
+
+- **The handoff at min(300 km, 8% of the radius) crossfades from the ball to the near world between it and half its height**, by a screen-door dither (a 4 x 4 ordered threshold, the
+  unified terrain's own), not an alpha blend. Each pixel is wholly the ball's or wholly the near world's; the ground's rings, every pass of the near sea, the clouds' sheet and volume, the storm and the
+  lakes leave the same pixels to the ball (`src/flight/handoff-fade.js`). Card only, no readback, no new pass.
+- *Why not alpha:* the near world is several passes drawn by depth over each other into one color and one depth target; blending each over the ball counts the ball twice where the sea goes over a
+  blended ground, needs one depth a pixel, and on cards whose depth is packed into RGBA8 the blend mixes the depth's bytes. A dither has none of those problems and is the owner's rule for LODs
+  ("dithered crossfade, no popping").
+- **In the band the ball is drawn as it was above the handoff** (radius R), its depth on the lowest the ground goes, so no picture of the ball changes at the handoff itself.
+- **A map world on terrain version 1 (Earth) draws its ball's coast where the game's sea is** (`wetAt`: the mask's nearest texel, half a texel east of where the ball's contour was), from orbit down,
+  leaning a third of the way toward the texel boxes through the band (what fits the mesh's own rounded coast best; the full boxes fit it worse). A change to the card's picture only: `wetAt`, the ground and saves are untouched. *Rejected:* changing `wetAt` (that is the ground of existing worlds,
+  which goes behind a version). The unified surface (`?terrain=unified`) keeps its own fade; `?handfade=0` gives the old switch. *Source: Claude.* Details: `docs/approach-snaps/README.md`.
+
 ## 2026-12-26, owner: the Beetle's air controls as Elite's SRV
 
 - **With no wheel touching,** the left stick pitches the Beetle (forward and back, not inverted: back lifts the nose, as the ship's pitch) and rolls it (left and right), as in the owner's Elite binds (BuggyPitchAxis, BuggyRollAxisRaw). Keys: Up and Down pitch, the steering keys (A, D, Left, Right) roll. The touch aim pad's up and down pitch.

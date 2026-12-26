@@ -96,6 +96,7 @@ import { mul } from '../render/gfx.js';
 import { terrainWanted, terrainFarWanted, terrainBody, terrainParamsOf, selectPatches, maxLevel, coverAt, TAU } from './gpu-terrain.js';
 import { gpuTerrain, lightFlags } from './gpu-terrain-draw.js';
 import { versionOf, TERRAIN_V3 } from './terrain-version.js';
+import { handoffK, handoffFadeWanted, handoffForced } from './handoff-fade.js';
 import { boundKm } from './geology.js';
 import { heightSmooth3, finestSpacingM } from './terrain3.js';
 /** How far version 3's ground may stand off a patch's one height sample, as a share of the patch's edge (gpu-terrain.js patchMeta). */
@@ -443,6 +444,11 @@ export class GraphicsRenderer extends SpaceRenderer {
 
   // ───────── the processor's drawers, each telling the frame what it does (the rest of render.js, unchanged) ─────────
   drawSteps(steps, i, j, o, air, near) {
+    // (the ground's own world drawn here, not by the card: the ball set up for the ground (the band's twin), and no band this frame (the processor's ground and ball are the old switch))
+    if (near && steps.slice(i, j).some((x) => x.b === near.body && (x.cpu || (x.S && x.S.twin)))) {
+      if (this.handK < 1) { this.handK = 1; this.stats.handoff = { k: 1, cpu: true }; }
+      steps = steps.map((x, n) => (n >= i && n < j && x.S && x.S.twin ? { ...x, S: x.S.twin } : x));
+    }
     if (this.F && steps.slice(i, j).some((x) => (x.cpu || x.S) && !(x.air && x.S && x.S.ringsOnly && this.airRingsOk(x.S)))) this.cpuSync(`worlds ${steps.slice(i, j).map((x) => `${x.b.id}${x.cpu ? ' (cpu)' : x.S ? ` (${x.S.kind})` : ''}`).join('+')}`);
     // (the ground's own world set up for the card's pass (worlds()) but drawn here, the pass not worth its trip or failed: its ball, then its ground over it, as the card's order has it)
     if (!steps.slice(i, j).some((x) => x.ground)) return super.drawSteps(steps, i, j, o, air, near);
@@ -677,7 +683,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     pass.setup(R, { ...f, gpu: true }); // (this frame's numbers only: none of the processor's grids is worked out)
     const P = canDrawSea(pass.F, f, view);
     if (!P.ok) { this.stats.gpuSea = { ok: false, reason: P.reason }; return false; }
-    const t0 = performance.now(), ok = G.drawSea(R, { F: pass.F, P, view, seaD: f.seaD ?? 0 }, o);
+    const t0 = performance.now(), ok = G.drawSea(R, { F: pass.F, P, view, seaD: f.seaD ?? 0, hand: this.handK ?? 1 }, o);
     this.stats.gpuSea = { ok, reason: ok ? '' : `the card failed: ${G.error || '?'}`, ms: +(performance.now() - t0).toFixed(2), ...(G.last || {}), levels: P.plan.levels, quads: P.plan.quads, issued: P.plan.issued, patches: P.anchors.length, px: R.w * R.h };
     // (a ship's shadow on the water takes only the share the water's own sunlight makes: the processor's per-pixel share is not on the card; the open sea's usual one stands for it)
     if (ok) this.seaSun = this.seaShare(R);
@@ -707,7 +713,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.stats.gpuSea = null;
     const G = gpuSea();
     if (!G || !(o.post && o.post.gpu && o.post.sea)) return false;
-    const view = { W: R.w, H: R.h, FOCAL: R.focal, scale: R.scale || 1 }, t0 = performance.now(), ok = G.drawClouds(R, { f, view }, o);
+    const view = { W: R.w, H: R.h, FOCAL: R.focal, scale: R.scale || 1 }, t0 = performance.now(), ok = G.drawClouds(R, { f, view, hand: this.handK ?? 1 }, o);
     this.stats.gpuSea = { ok, reason: ok ? '' : `the card failed or had nothing: ${G.error || '-'}`, ms: +(performance.now() - t0).toFixed(2), ...(G.last || {}), px: R.w * R.h };
     return ok;
   }
@@ -720,6 +726,7 @@ export class GraphicsRenderer extends SpaceRenderer {
   groundOnCard(c) {
     const gc = this.groundCard(c);
     if (!gc) this.cpuSync('ground'); // (the processor draws it into the raster: the frame the card holds comes back first; a ground drawn after the card's ball is where this is)
+    if (!gc && this.handK < 1) { this.handK = 1; this.stats.handoff = { k: 1, cpu: true }; } // (the processor's ground covers every pixel: the sea and the sheet after it too, no band)
     return gc;
   }
   groundCard(c) {
@@ -750,7 +757,7 @@ export class GraphicsRenderer extends SpaceRenderer {
       fx = { cloud: cloud ? this.cloudBuf : null, cloudTex, lamps: this.fxOn(o, 'lamps') };
     }
     // (the seabed only where there is a sea: without one, ground under the datum (a low plain, a basin) is dry ground, and was drawn as a floor in the dark under water)
-    const run = { plan, view: { W: R.w, H: R.h, focal: R.focal }, origin, sink, fx, crisp: !!o.post.crisp, seamless: !!(o.post.crisp && o.post.seamless), seabed: !!(o.post.crisp && o.post.seabed), fill: !!(o.post.crisp && o.post.fill), c: { ...c, landC } };
+    const run = { hand: this.handK ?? 1, plan, view: { W: R.w, H: R.h, focal: R.focal }, origin, sink, fx, crisp: !!o.post.crisp, seamless: !!(o.post.crisp && o.post.seamless), seabed: !!(o.post.crisp && o.post.seabed), fill: !!(o.post.crisp && o.post.fill), c: { ...c, landC } };
     if (!c.body.seas) run.seabed = false;
     const ok = G.drawGround(R, run, o);
     this.stats.gpuGround = { ok, reason: ok ? '' : `the card failed: ${G.error || '?'}`, ms: +(performance.now() - t0).toFixed(2), ...(G.last || {}), px: R.w * R.h };
@@ -842,7 +849,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const P = planLakes(f, { W: R.w, H: R.h, focal: R.focal }, this.lakesBlock);
     if (!P) return false;
     const t0 = performance.now();
-    try { G.over(this.forCard(), this.lakesBlock); G.ok(); this.stats.gpuLakes = { ok: true, ms: +(performance.now() - t0).toFixed(2), regions: P.regions }; return true; } catch (e) { G.failed(e); this.gpuProblem(e); return false; }
+    try { G.over(this.forCard(), this.lakesBlock, this.handK ?? 1); G.ok(); this.stats.gpuLakes = { ok: true, ms: +(performance.now() - t0).toFixed(2), regions: P.regions }; return true; } catch (e) { G.failed(e); this.gpuProblem(e); return false; }
   }
   /** The processor's sea pass reads the picture: the frame the card holds is brought back first (a ground the card drew). */
   seaBefore() { this.cpuSync('sea'); }
@@ -1032,6 +1039,7 @@ export class GraphicsRenderer extends SpaceRenderer {
    */
   worlds(o, air, list, near) {
     this.terrDone = false; this.stats.terrain = null; this.veilDone = false;
+    this.handK = 1; this.stats.handoff = null; // (the handoff's band: set by worlds0 where the ground's ball is drawn as it was above the handoff, handoff-fade.js)
     this.terr = this.terrainPick(o);
     this.worlds0(o, air, list, near);
     if (this.terr && !this.terrDone) this.terrDone = this.terrainDraw(o, air); // (a world too high for the ground's own handoff: the surface is drawn here, after every world's ball)
@@ -1104,6 +1112,16 @@ export class GraphicsRenderer extends SpaceRenderer {
     if (!this.terrDone) this.terrDone = this.terrainDraw(o, air);
     return this.terrDone;
   }
+  /**
+   * The handoff's share this frame (handoff-fade.js handoffK: the near world's share of the pixels, 1 every pixel its own as before): only where the near world is the card's in the one GPU frame (the
+   * ground drawn by depth over a ball the card drew), not on the unified surface (its own fade) and not where ?handfade=0 asks for the old switch.
+   */
+  handFor(near, o) {
+    if (!(near && near.body && this.F && o.post && o.post.gpu && o.post.ground && gpuGround())) return 1;
+    if (this.terr && this.terr.body === near.body) return 1;
+    const forced = handoffForced();
+    return forced !== null ? forced : handoffK(near.alt, near.body.R, handoffFadeWanted());
+  }
   worlds0(o, air, list, near) {
     const gpu = !!(o.post && o.post.gpu), G = gpu ? gpuWorlds() : null, GG = gpu ? gpuGiant() : null, OO = gpu ? gpuOcean() : null;
     this.stats.gpuWorlds = null; this.stats.gpuRun = null; this.stats.gpuGiant = null; this.stats.gpuGiantRun = null; this.stats.gpuOcean = null; this.stats.gpuOceanRun = null;
@@ -1118,7 +1136,14 @@ export class GraphicsRenderer extends SpaceRenderer {
       if (!(near && near.body === b)) return { b, S: this.sphereSetup(b, o, false, air) };
       // (a water world's ball near the sea, where the card's sea takes the frame: dropped. Its far sea draws the water to the horizon; the step left is its ground's (and sea's) alone)
       if (this.seaHasBall(b, o)) return { b, S: null, ground: true };
-      const ball = G && o.post.ball !== false ? this.sphereSetup(b, o, true, air) : null;
+      let ball = G && o.post.ball !== false ? this.sphereSetup(b, o, true, air) : null;
+      // (the handoff's band (handoff-fade.js): the ball as it was above the handoff (radius R, the same picture on the same pixels), its depth on the lowest the ground goes (zR), the near world
+      // dithered in over it; the ball set up for the ground (twin) kept for the processor, should the card not draw this one: drawSteps)
+      const k = ball && ball.kind === 'disc' ? this.handFor(near, o) : 1;
+      if (k < 1) {
+        const S2 = this.sphereSetup(b, o, false, air);
+        if (S2 && S2.kind === 'disc') { S2.meshed = true; S2.zR = ball.rad / S2.rad; S2.twin = ball; ball = S2; this.handK = k; this.stats.handoff = { k: +k.toFixed(3) }; }
+      }
       // (a ground's world with seas: its ball is the card's ocean pass's (gpu-ocean.js canDrawOcean), the ground drawn over it by groundAfter; the processor's seaFar for a screenful of ball was
       // 100 to 150 ms a frame on the way down: docs/perf/cpu-hotspots/)
       if (ball && ball.kind === 'disc' && OO && canDrawOcean(ball, { W: R.w, H: R.h, FOCAL: R.focal, meshed: true })) return { b, S: ball, ground: true };
