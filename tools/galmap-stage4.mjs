@@ -5,7 +5,8 @@
 // measured frames: the functions with the most self time, and the inclusive time of the map's own stages).
 // It drives dev/galmap-stage3.html (the game's own drawGalaxy at the 1X picture, 320 x 180).
 //
-//   node tools/galmap-stage4.mjs [--realgpu] [--frames 20] [--cases a,b] [--motion orbit,pan] [--territory bubbles|haze] [--cpu] [--profile] [--top 25] [--json out.json]
+//   node tools/galmap-stage4.mjs [--realgpu] [--frames 20] [--cases a,b] [--motion orbit,pan] [--territory bubbles|haze] [--deck on|off] [--cpu] [--profile] [--top 25] [--json out.json]
+//     --deck off  stage 4's stars (recorded by the processor each frame), not stage 5's star deck on the card
 //     --realgpu   the machine's Chrome on its real card (tools/browser-launch.mjs); default: Playwright's Chromium on SwiftShader, whose times
 //                 are the processor's own and say nothing of a real card
 // Prints one line a case, motion and path; exits 0 (it measures, it does not judge), 0 with 'skipped' where there is no Playwright.
@@ -18,7 +19,7 @@ import { realGpu, loadChromium, launchOptions } from './browser-launch.mjs';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, flag = (n) => args.includes(n);
 const REAL = realGpu(args), FRAMES = Number(opt('--frames', 20)), JSON_OUT = opt('--json', ''), CPU = flag('--cpu'), PROFILE = flag('--profile'), TOP = Number(opt('--top', 25));
-const MOTIONS = opt('--motion', 'orbit,pan').split(','), TERR = opt('--territory', 'bubbles');
+const MOTIONS = opt('--motion', 'orbit,pan').split(','), TERR = opt('--territory', 'bubbles'), DECK = opt('--deck', 'on') !== 'off';
 let chromium;
 try { chromium = await loadChromium(); } catch { console.log('skipped: no Playwright (set PLAYWRIGHT)'); process.exit(0); }
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png' };
@@ -63,9 +64,9 @@ try {
   const cases = opt('--cases', '') ? opt('--cases', '').split(',') : await p.evaluate(() => window.stage3.cases);
   console.log('case          motion path  ms med  rec ms  rec p90  card ms  stars  readPx pictures  tables n(kB)  buffers n(kB)  draws');
   for (const name of cases) for (const motion of MOTIONS) for (const gpu of CPU ? [true, false] : [true]) {
-    await p.evaluate(([n, g, t]) => window.stage3.measure(n, { gpu: g, frames: 2, territory: t }), [name, gpu, TERR]); // (a warm-up)
+    await p.evaluate(([n, g, t, d]) => window.stage3.measure(n, { gpu: g, frames: 2, territory: t, deck: d }), [name, gpu, TERR, DECK]); // (a warm-up)
     if (cdp && gpu) await cdp.send('Profiler.start');
-    const r = await p.evaluate(([n, g, f, m, t]) => window.stage3.measure(n, { gpu: g, frames: f, motion: m, territory: t, ...(m === 'pan' ? { fillSync: false } : {}) }), [name, gpu, FRAMES, motion, TERR]); // (a pan: the fill the game's way, spread over frames, not worked out whole each frame)
+    const r = await p.evaluate(([n, g, f, m, t, d]) => window.stage3.measure(n, { gpu: g, frames: f, motion: m, territory: t, deck: d, ...(m === 'pan' ? { fillSync: false } : {}) }), [name, gpu, FRAMES, motion, TERR, DECK]); // (a pan: the fill the game's way, spread over frames, not worked out whole each frame)
     if (cdp && gpu) r.profile = summarize((await cdp.send('Profiler.stop')).profile);
     r.motion = motion;
     out.rows.push(r);
