@@ -148,6 +148,12 @@ export function forgetGeoFrame() { kept = null; }
 export const gpuGeoOff = () => off;
 /** Forget the failures (a reload does; the tests). */
 export function resetGpuGeo() { inst = null; disk = null; deck = null; failures = 0; off = false; kept = null; }
+let deckOn = true;
+/** Stage 5's star deck on (the default) or off (stage 4's way: every star's instances recorded by the processor each frame; the comparisons and tools/galmap-stage5.mjs). */
+export function setStarDeck(on) { deckOn = !!on; }
+export const starDeckOn = () => deckOn;
+/** The star deck as it stands (the tests'), or null before the first whole-map frame. */
+export const starDeckNow = () => deck;
 /** The deck's uniforms as a key (a frame whose deck and camera are the last frame's is that frame again). */
 const starsKey = (u) => [...u.C, ...u.f, ...u.u, u.cx, u.cy, u.foc, u.dist, u.MW, u.H, u.sizeK, ...u.ras].join(' ');
 
@@ -218,7 +224,7 @@ export class GeoFrame {
     which.reset();
   }
   /** Stage 5: the map's star deck (render/gpu/mapstars.js), kept from frame to frame; null where the frame is not the whole map on the card. */
-  starDeck() { return this.full ? (deck ||= new StarDeck()) : null; }
+  starDeck() { return this.full && deckOn ? (deck ||= new StarDeck()) : null; }
   /**
    * The deck's stars laid here (additive, as the stars' pass), u the camera's uniforms (StarDeck.draw), cpu(rec) the same stars recorded by the
    * processor's rules for a frame the card could not draw.

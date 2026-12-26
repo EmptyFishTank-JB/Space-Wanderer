@@ -127,13 +127,13 @@ function drawMwLayerCard(ctx, gal, ui, jumpTo, proj, z0, gx) {
   const v = gal.mw.view, w = Math.max(1, Math.round(v.MW)), h = Math.max(1, Math.round(v.bottom - v.top)), alpha = gal.mw.macro, fine = [];
   const deck = gx.starDeck && proj.cam ? gx.starDeck() : null; // (stage 5: the stars on the card's deck, render/gpu/mapstars.js)
   drawMwStars({ gpu: gx.add, x0: 0, y0: v.top, w, h, smooth: true, deck }, gal, ui, jumpTo, proj, z0, fine);
-  if (deck) { const c = proj.cam; gx.stars(deck, { C: [c.C0, c.C1, c.C2], f: [c.f0, c.f1, c.f2], r: [c.r0, c.r1, c.r2], u: [c.u0, c.u1, c.u2], cx: c.cx, cy: c.cy, foc: c.FOC, dist: ui.cam.dist, MW: v.MW, H: v.H, sizeK: gal.sysSize == null ? SIZE_DEFAULT : gal.sysSize, ras: [0, v.top, w, h] }, (rec) => deckFallback(rec, gal, ui, jumpTo, proj)); }
   for (const draw of fine) draw(gx.rec);
   gx.flush(ctx, gx.rec);
   if (alpha > 0.003) {
     const key = [...v.C, ...v.f, ...v.u, v.cx, v.cy, w, h, alpha].map((x) => x.toFixed(4)).join(' ');
     gx.macro({ view: v, alpha, x0: 0, y0: v.top, w, h, key, cpu: (c) => { if (!LAYER) LAYER = mapLayer(); LAYER.begin(v, alpha); LAYER.end(c); } });
   }
+  if (deck) { const c = proj.cam; gx.stars(deck, { C: [c.C0, c.C1, c.C2], f: [c.f0, c.f1, c.f2], r: [c.r0, c.r1, c.r2], u: [c.u0, c.u1, c.u2], cx: c.cx, cy: c.cy, foc: c.FOC, dist: ui.cam.dist, MW: v.MW, H: v.H, sizeK: gal.sysSize == null ? SIZE_DEFAULT : gal.sysSize, ras: [0, v.top, w, h] }, (rec) => deckFallback(rec, gal, ui, jumpTo, proj)); }
   gx.flush(ctx, gx.add);
 }
 /** A star's aura on the card (stage 3): { sigma (px), a (its strength) } by its class's light, the hot bright ones the widest (galview.js GLINT: its brightness and flare). */
