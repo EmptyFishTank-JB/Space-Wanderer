@@ -35,35 +35,35 @@
    "world": "mars",
    "view": "coprates",
    "way": "before",
-   "medianMs": 683.3,
-   "patches": 217
+   "medianMs": 500,
+   "patches": 176
   },
   {
    "world": "mars",
    "view": "melas",
    "way": "before",
    "medianMs": 733.3,
-   "patches": 238
+   "patches": 197
   },
   {
    "world": "mars",
    "view": "noctis",
    "way": "before",
-   "medianMs": 566.6,
-   "patches": 183
+   "medianMs": 466.7,
+   "patches": 172
   },
   {
    "world": "mars",
    "view": "kasei",
    "way": "before",
-   "medianMs": 600,
-   "patches": 183
+   "medianMs": 383.4,
+   "patches": 135
   },
   {
    "world": "mars",
    "view": "dry-channel",
    "way": "before",
-   "medianMs": 683.3,
+   "medianMs": 549.9,
    "patches": 238
   },
   {
@@ -105,8 +105,113 @@
    "world": "mars",
    "view": "coprates",
    "way": "after",
-   "medianMs": 600,
-   "patches": 176
+   "medianMs": 449.9,
+   "patches": 177
+  },
+  {
+   "world": "mars",
+   "view": "melas",
+   "way": "after",
+   "medianMs": 500,
+   "patches": 184
+  },
+  {
+   "world": "mars",
+   "view": "noctis",
+   "way": "after",
+   "medianMs": 483.3,
+   "patches": 175
+  },
+  {
+   "world": "mars",
+   "view": "kasei",
+   "way": "after",
+   "medianMs": 366.6,
+   "patches": 133
+  },
+  {
+   "world": "mars",
+   "view": "dry-channel",
+   "way": "after",
+   "medianMs": 666.7,
+   "patches": 238
+  },
+  {
+   "world": "titan",
+   "view": "methane-river",
+   "way": "after",
+   "medianMs": 483.3,
+   "patches": 155
+  },
+  {
+   "world": "tamsin",
+   "view": "valley",
+   "way": "before",
+   "medianMs": 483.4,
+   "patches": 189
+  },
+  {
+   "world": "tamsin",
+   "view": "river",
+   "way": "before",
+   "medianMs": 366.7,
+   "patches": 136
+  },
+  {
+   "world": "tamsin",
+   "view": "fan",
+   "way": "before",
+   "medianMs": 450,
+   "patches": 166
+  },
+  {
+   "world": "tamsin",
+   "view": "valley",
+   "way": "after",
+   "medianMs": 633.3,
+   "patches": 188
+  },
+  {
+   "world": "tamsin",
+   "view": "river",
+   "way": "after",
+   "medianMs": 516.6,
+   "patches": 136
+  },
+  {
+   "world": "tamsin",
+   "view": "fan",
+   "way": "after",
+   "medianMs": 633.3,
+   "patches": 166
+  },
+  {
+   "world": "rift",
+   "view": "rift",
+   "way": "before",
+   "medianMs": 366.7,
+   "patches": 153
+  },
+  {
+   "world": "rift",
+   "view": "dry-channel",
+   "way": "before",
+   "medianMs": 633.3,
+   "patches": 222
+  },
+  {
+   "world": "rift",
+   "view": "rift",
+   "way": "after",
+   "medianMs": 399.9,
+   "patches": 145
+  },
+  {
+   "world": "rift",
+   "view": "dry-channel",
+   "way": "after",
+   "medianMs": 533.3,
+   "patches": 222
   }
  ]
 }
