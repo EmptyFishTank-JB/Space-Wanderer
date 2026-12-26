@@ -251,8 +251,10 @@ vec3 crispTint(int fl, out vec2 wv, out float gk, out vec4 aer, out vec4 vl) {
   }
   float cold = smoothstep(196.0, 232.0, min(base.r, min(base.g, base.b)));
   c = mix(c, rock, rk * (1.0 - 0.4 * cold));
-  // a thin beach at the sea's level and the sand wet where the water's edge is (a living world; not under snow)
-  float lv = live * (1.0 - cold) * (1.0 - rk) * (bed ? 0.0 : 1.0);
+  // a thin beach at the sea's level and the sand wet where the water's edge is (a living world; not under snow); only on a triangle with a corner in the sea (vW.y, the corners' sea bits): low ground
+  // far from any sea (a plain a few meters over the datum, 15% of real:sol Earth's land) is no beach, and painted as one it was flat pale lobes the ball never shows, popping in at the handoff and
+  // changing shape as the rings refined (docs/approach-snaps)
+  float lv = live * (1.0 - cold) * (1.0 - rk) * (bed ? 0.0 : 1.0) * smoothstep(0.0, 0.25, vW.y);
   float sandK = lv * (1.0 - smoothstep(1.5, 9.0, hm));
   c = mix(c, vec3(206.0, 190.0, 146.0) * (0.88 + 0.24 * n16), 0.78 * sandK);
   wv = vec2(0.0);

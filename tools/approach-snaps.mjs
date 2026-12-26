@@ -27,6 +27,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, flag = (n) => args.includes(n);
 const REAL = realGpu(args), N = +opt('--steps', 320), FROM = +opt('--from', 30000), TO = +opt('--to', 0.05), TAG = opt('--tag', 'run'), DT = +opt('--dt', 50), PER = +opt('--per', 3);
 const K = +opt('--k', 2.6), MIN = +opt('--min', 1.2), OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'approach-snaps'))), EXTRA = opt('--query', ''), VW = +opt('--w', 640), VH = +opt('--h', 360);
+const DUMP = opt('--dump', '').split(',').filter(Boolean).map(Number); // (km: print the renderer's read-outs at the steps nearest these)
 const ONLY_FROM = +opt('--only-from', Infinity), ONLY_TO = +opt('--only-to', 0); // (a band of the schedule only: quicker when chasing one switch)
 /** The approaches: a world (its system and body id) and the kind of site (dry: the golden run's flat dry sunlit ground; coast: dry ground a few km from the sea; any: anywhere lit). */
 const WORLDS = {
@@ -214,6 +215,7 @@ try {
       await p.evaluate(([n, dt]) => window.__draw(n, dt), [PER, DT]);
       pngs.push((await p.screenshot()).toString('base64'));
       reads.push(flatten(await readout(p)));
+      if (DUMP.some((x) => Math.abs(Math.log(x / km)) < 0.017)) console.log(`  read-outs at ${km.toFixed(3)} km:`, JSON.stringify(await readout(p)));
       if (i % 40 === 0) console.log(`  ${key} step ${i}/${alts.length} at ${km.toFixed(3)} km`);
     }
     const d = await measure(ap, pngs);
