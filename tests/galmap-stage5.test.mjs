@@ -144,7 +144,7 @@ test('the processor\'s lean pass leaves what stage 4 left: each star\'s place an
 });
 
 test('the deck: a slot a star, static numbers written only when a star comes or its record changes, its strength sent only when it changed, a frame with nothing new sends nothing', () => {
-  const S = scene({ n: 1200 }), deck = new StarDeck(), rec = new GeoRec(true);
+  const S = scene({ n: 1500 }), deck = new StarDeck(), rec = new GeoRec(true);
   rec.smooth = true;
   const frame = () => drawMwStars({ gpu: rec, x0: 0, y0: 18, w: 212, h: 144, smooth: true, deck }, S.gal, S.ui, null, S.proj, S.z0, []);
   const sent = () => { deck.lo = Infinity; deck.hi = -1; }; // (what the card's draw does once it has sent the written slots)

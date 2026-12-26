@@ -14,7 +14,7 @@ build loads it. The goal of this stage: the processor's per-frame recording unde
   field or its record changes (its reach, its map mode's color, its population, a new view, the POPULATION SCALING row, the camera 256 ly from the
   origin); the written slots go up as runs. Each frame sends one float a slot, the star's strength (the field's fade; the pick's, the jump's and the
   exempt stars' marked), and only the range that changed. A frame whose deck and camera are the last frame's is that frame again (the card keeps it).
-  Slots let go are reused; a deck mostly let go (a new view's field) is compacted.
+  A newcomer takes a slot at the end (a pan's newcomers are one run to send); the slots let go are reclaimed when the deck is compacted (more than half of it let go, a new view's field).
 - **Placed and drawn by the shader** (`STARS_VS`, `STARS_FS`), stage 4's rules rule for rule: the projection, the window a star is drawn in
   (`inWin`), the depth's fade, the radius on the screen (`screenRadius`: perspective, the soft knee, the dimmer one-pixel speck), the strength, the aura
   by class (`auraOf`); in the standard view the star's light at its exact place (a dot half a pixel across, `SPLAT`, or the soft-rimmed disc).
