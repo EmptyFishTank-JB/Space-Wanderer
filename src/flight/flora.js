@@ -187,13 +187,14 @@ export class Flora {
    * The far trees' list, gathered a slice at a time (budget: milliseconds of this frame) once the eye is ANCHOR_MOVE from its anchor: true when a new list is ready (this.far { anchor (km,
    * body-fixed), buf (INST floats a tree, its place relative to the anchor in m, the rank in the fade's slot), n }). tex: the world's texture (version 1's seas).
    */
-  farFrame(body, eyeB, tex, budget = FAR_MS) {
+  farFrame(body, eyeB, tex, budget = globalThis.__floraFarMs || FAR_MS) { // (__floraFarMs: a tool's own slice, tools/flora-shots.mjs: a software card's frames are seconds long)
     const F = this.far;
     if (!growsFlora(body)) { if (F.body !== body) { F.body = body; F.n = 0; F.anchor = null; F.job = null; } return false; }
     const moved = F.anchor && F.body === body ? v3.len(v3.sub(eyeB, F.anchor)) * 1000 : Infinity;
     if (!F.job && moved > ANCHOR_MOVE) F.job = this.farJob(body, eyeB.slice(), tex);
     if (!F.job) return false;
-    const r = F.job.next(budget);
+    // (nothing standing yet, as on arriving: a bigger slice, so the trees are up in a second or two)
+    const r = F.job.next(F.n === 0 || F.body !== body ? budget * 3 : budget);
     if (!r.done) return false;
     const { buf, n, anchor } = r.value;
     F.job = null; F.body = body; F.anchor = anchor; F.buf = buf; F.n = n; F.gen++;

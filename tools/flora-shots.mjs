@@ -1,12 +1,11 @@
 // The flora (docs/flora/README.md), photographed in the game at 1X (320 x 180) on the HIGH preset: contact sheets of Earth's temperate, boreal and tropical country, a generated living world, an
 // alien one, the edge of the near and far lists from 50 m, 500 m and 5 km up, and a closeup of every species (?floraonly=<species>). Each view is also taken with ?flora=0 (the old plants)
 // for comparing. The cameras are planned in Node from the same plant cells the game uses (flora.js v1Plant).
-//   node tools/flora-shots.mjs [--sheets earth-temperate,...] [--closeups] [--only oak,pine] [--old] [--out docs/flora] [--realgpu] [--resume]
+//   node tools/flora-shots.mjs [--sheets earth-temperate,...] [--closeups] [--only oak,pine] [--old] [--out docs/flora] [--realgpu] [--resume] [--plan]
 // SwiftShader unless --realgpu (tools/browser-launch.mjs); frame times are SwiftShader's then.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { loadChromium, launchOptions, realGpu } from './browser-launch.mjs';
 import { MW1_SEED } from '../src/space/world.js';
@@ -113,6 +112,7 @@ const plans = [];
 for (const k of wantSheets) SHEETS[k].forEach((q, i) => plans.push({ sheet: k, ...planView(q, `${k}-${i + 1}`) }));
 if (args.includes('--closeups')) for (const id of (opt('--only', '') || Object.keys(HOME).join(',')).split(',').filter(Boolean)) plans.push({ sheet: 'closeups', ...closeupOf(id) });
 console.log(`${plans.length} views`);
+if (args.includes('--plan')) { for (const v of plans) console.log(v.name, v.sunSin, v.only || ''); process.exit(0); }
 
 // ───────── the game ─────────
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.bin': 'application/octet-stream', '.webmanifest': 'application/json' };
@@ -141,7 +141,7 @@ const gapsJs = (n) => new Promise((ok) => { const out = []; let last = null; con
 const median = (a) => { const b = [...a].sort((x, y) => x - y); return b[b.length >> 1]; };
 async function open(system, extra) {
   const ctx = await browser.newContext({ viewport: { width: 640, height: 360 } });
-  await ctx.addInitScript(() => { try { for (const [k, v] of [['uiSize', '1'], ['hudStyle', 'classic'], ['renderScale', '1'], ['filmGrain', '0'], ['colorFringes', '0'], ['darkCorners', '0']]) localStorage.setItem(`space-wanderer.${k}`, v);
+  await ctx.addInitScript(() => { window.__floraFarMs = 400; try { for (const [k, v] of [['uiSize', '1'], ['hudStyle', 'classic'], ['renderScale', '1'], ['filmGrain', '0'], ['colorFringes', '0'], ['darkCorners', '0']]) localStorage.setItem(`space-wanderer.${k}`, v);
     localStorage.setItem('space-wanderer.graphics', JSON.stringify({ tone: 'filmic', bakedLight: true, aa: 'fxaa', bloom: 2, fog: 'pixels', shafts: true, ao: false, shadows: true, detail: 'high', clouds3d: 'high', dof: false, renderScale: 1 })); } catch { /* fine */ } });
   const p = await ctx.newPage();
   p.on('pageerror', (e) => console.log('page error:', e.message));
@@ -168,7 +168,7 @@ for (const [key, views] of Object.entries(groups)) for (const [way, extra] of WA
     const t0 = Date.now();
     await p.evaluate(placeJs, [v]);
     // (settled: the far list gathered and every impostor baked, a few frames after)
-    for (let k = 0; k < 40; k++) { await p.evaluate(twoFrames); const st = await p.evaluate(floraJs); if (way === 'old' || (st && st.total && st.baked >= st.total && k > 3)) break; }
+    for (let k = 0; k < 400; k++) { await p.evaluate(twoFrames); const st = await p.evaluate(floraJs); if (way === 'old' || (st && st.total && st.baked >= st.total && !st.farBusy && k > 3)) break; }
     await p.evaluate(placeJs, [v]); await p.waitForTimeout(REAL ? 1500 : 800); await p.evaluate(twoFrames);
     const dir = path.join(OUT, v.sheet); fs.mkdirSync(dir, { recursive: true });
     const shot = await p.screenshot({ timeout: 240000 });
@@ -181,9 +181,4 @@ for (const [key, views] of Object.entries(groups)) for (const [way, extra] of WA
   await ctx.close();
 }
 await browser.close(); srv.close();
-
-// ───────── the sheets: each view's picture (1X, the 640 x 360 window's), in a grid with ?flora=0 under it where taken ─────────
-const sheetsDone = [...new Set(plans.map((v) => v.sheet))];
-const { PNG } = await import('./png-lite.mjs').catch(() => ({ PNG: null }));
-void PNG; void zlib;
-console.log(`pictures in ${OUT}: ${sheetsDone.join(', ')}`);
+console.log(`pictures in ${OUT}: ${[...new Set(plans.map((v) => v.sheet))].join(', ')}`);
