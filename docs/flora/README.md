@@ -92,3 +92,15 @@ To drop in your own: model in a .blend, objects named `<species>_v<n>_lod<k>` (a
 
 `node tools/flora-shots.mjs [--sheets ...] [--closeups] [--old] [--realgpu]` takes the pictures and writes `check.json` (frame times, the flora's counts: meshes, groups, impostors, far
 list, grass patches, baked layers, the processor's milliseconds). SwiftShader unless `--realgpu`.
+
+Measured (2026-12-26, SwiftShader in the cloud container, 1X on HIGH; a software card's frame times say little about a real one: `--realgpu` on the owner's card is still to do):
+
+- a forest view from 30 m: about 415 to 520 meshes in 30 to 40 draws, 250 to 500 near impostors, 28,000 to 35,000 far trees (one draw), 200 to 380 grass patches (one draw); a
+  grassland: 55 meshes, about 1,000 near impostors, 2,500 far trees;
+- the processor's share a frame (the near list's picks, levels and packing, a slice of the far list, the grass): 0.5 to 1.5 ms typically, up to 7 ms on a frame a far gathering or new
+  grass cells land in;
+- the far list's gathering in Node: about 0.6 s of work on terrain version 1 and 1.5 to 1.8 s on version 3, spread over frames of 2.5 ms (7.5 ms while nothing stands yet); its first
+  slices on a world can run 20 to 140 ms (the world's land heights and the terrain's own first-time tables);
+- the impostors' bake: 77 layers, six a frame (13 frames), once a card; their two arrays take about 54 MB of the card's memory.
+
+Per-view numbers are in `docs/flora/check.json`.

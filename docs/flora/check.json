@@ -1,0 +1,1166 @@
+{
+ "card": "SwiftShader",
+ "viewport": "640x360 window, 1X render (320x180)",
+ "frames": [
+  {
+   "view": "earth-temperate-1",
+   "way": "old",
+   "medianMs": 1416.6,
+   "flora": {
+    "plants": 899,
+    "rocks": 121,
+    "draws": 3
+   }
+  },
+  {
+   "view": "earth-temperate-2",
+   "way": "old",
+   "medianMs": 216.6,
+   "flora": {
+    "plants": 1029,
+    "rocks": 146,
+    "draws": 3
+   }
+  },
+  {
+   "view": "earth-temperate-3",
+   "way": "old",
+   "medianMs": 2216.7,
+   "flora": {
+    "plants": 995,
+    "rocks": 160,
+    "draws": 3
+   }
+  },
+  {
+   "view": "earth-temperate-4",
+   "way": "old",
+   "medianMs": 950,
+   "flora": {
+    "plants": 940,
+    "rocks": 111,
+    "draws": 3
+   }
+  },
+  {
+   "view": "earth-boreal-1",
+   "way": "old",
+   "medianMs": 233.3,
+   "flora": {
+    "plants": 731,
+    "rocks": 96,
+    "draws": 3
+   }
+  },
+  {
+   "view": "earth-boreal-2",
+   "way": "old",
+   "medianMs": 166.6,
+   "flora": {
+    "plants": 732,
+    "rocks": 93,
+    "draws": 3
+   }
+  },
+  {
+   "view": "earth-boreal-3",
+   "way": "old",
+   "medianMs": 916.6,
+   "flora": {
+    "plants": 783,
+    "rocks": 107,
+    "draws": 3
+   }
+  },
+  {
+   "view": "earth-tropic-1",
+   "way": "old",
+   "medianMs": 166.7,
+   "flora": {
+    "plants": 983,
+    "rocks": 147,
+    "draws": 3
+   }
+  },
+  {
+   "view": "earth-tropic-2",
+   "way": "old",
+   "medianMs": 200.1,
+   "flora": {
+    "plants": 1127,
+    "rocks": 161,
+    "draws": 3
+   }
+  },
+  {
+   "view": "earth-tropic-3",
+   "way": "old",
+   "medianMs": 666.6,
+   "flora": {
+    "plants": 1082,
+    "rocks": 152,
+    "draws": 3
+   }
+  },
+  {
+   "view": "earth-tropic-4",
+   "way": "old",
+   "medianMs": 233.2,
+   "flora": {
+    "plants": 1073,
+    "rocks": 153,
+    "draws": 3
+   }
+  },
+  {
+   "view": "edge-1",
+   "way": "old",
+   "medianMs": 1233.4,
+   "flora": {
+    "plants": 873,
+    "rocks": 119,
+    "draws": 3
+   }
+  },
+  {
+   "view": "edge-2",
+   "way": "old",
+   "medianMs": 1899.9,
+   "flora": {
+    "plants": 0,
+    "rocks": 49,
+    "draws": 2
+   }
+  },
+  {
+   "view": "edge-3",
+   "way": "old",
+   "medianMs": 183.3,
+   "flora": {
+    "plants": 0,
+    "rocks": 0,
+    "draws": 1
+   }
+  },
+  {
+   "view": "life-1",
+   "way": "old",
+   "medianMs": 233.4,
+   "flora": {
+    "plants": 1057,
+    "rocks": 158,
+    "draws": 3
+   }
+  },
+  {
+   "view": "life-4",
+   "way": "old",
+   "medianMs": 266.6,
+   "flora": {
+    "plants": 810,
+    "rocks": 97,
+    "draws": 3
+   }
+  },
+  {
+   "view": "life-alien-1",
+   "way": "old",
+   "medianMs": 50,
+   "flora": {
+    "plants": 1132,
+    "rocks": 475,
+    "draws": 3
+   }
+  },
+  {
+   "view": "life-alien-2",
+   "way": "old",
+   "medianMs": 50,
+   "flora": {
+    "plants": 1090,
+    "rocks": 397,
+    "draws": 3
+   }
+  },
+  {
+   "view": "spruce",
+   "way": "new",
+   "medianMs": 283.3,
+   "flora": {
+    "draws": 8,
+    "meshes": 8,
+    "groups": 4,
+    "imps": 0,
+    "far": 694,
+    "grass": 345,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.9,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 761,
+    "rocks": 104
+   }
+  },
+  {
+   "view": "pine",
+   "way": "new",
+   "medianMs": 83.3,
+   "flora": {
+    "draws": 7,
+    "meshes": 7,
+    "groups": 3,
+    "imps": 0,
+    "far": 694,
+    "grass": 326,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.6,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 743,
+    "rocks": 102
+   }
+  },
+  {
+   "view": "krummholz",
+   "way": "new",
+   "medianMs": 666.6,
+   "flora": {
+    "draws": 5,
+    "meshes": 1,
+    "groups": 1,
+    "imps": 10,
+    "far": 0,
+    "grass": 328,
+    "baked": 77,
+    "total": 77,
+    "ms": 1,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1001,
+    "rocks": 156
+   }
+  },
+  {
+   "view": "oak",
+   "way": "new",
+   "medianMs": 783.4,
+   "flora": {
+    "draws": 13,
+    "meshes": 19,
+    "groups": 8,
+    "imps": 1,
+    "far": 880,
+    "grass": 339,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.7,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 920,
+    "rocks": 124
+   }
+  },
+  {
+   "view": "maple",
+   "way": "new",
+   "medianMs": 516.6,
+   "flora": {
+    "draws": 12,
+    "meshes": 19,
+    "groups": 8,
+    "imps": 0,
+    "far": 880,
+    "grass": 338,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.6,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 918,
+    "rocks": 123
+   }
+  },
+  {
+   "view": "birch",
+   "way": "new",
+   "medianMs": 883.3,
+   "flora": {
+    "draws": 10,
+    "meshes": 11,
+    "groups": 6,
+    "imps": 0,
+    "far": 721,
+    "grass": 379,
+    "baked": 77,
+    "total": 77,
+    "ms": 1,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 779,
+    "rocks": 102
+   }
+  },
+  {
+   "view": "kapok",
+   "way": "new",
+   "medianMs": 150,
+   "flora": {
+    "draws": 8,
+    "meshes": 14,
+    "groups": 4,
+    "imps": 0,
+    "far": 1020,
+    "grass": 322,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.9,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1142,
+    "rocks": 174
+   }
+  },
+  {
+   "view": "mangrove",
+   "way": "new",
+   "medianMs": 750,
+   "flora": {
+    "draws": 8,
+    "meshes": 5,
+    "groups": 3,
+    "imps": 9,
+    "far": 1002,
+    "grass": 329,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.9,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1088,
+    "rocks": 149
+   }
+  },
+  {
+   "view": "snag",
+   "way": "new",
+   "medianMs": 66.6,
+   "flora": {
+    "draws": 9,
+    "meshes": 8,
+    "groups": 5,
+    "imps": 0,
+    "far": 693,
+    "grass": 342,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.7,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 762,
+    "rocks": 103
+   }
+  },
+  {
+   "view": "coconut",
+   "way": "new",
+   "medianMs": 816.6,
+   "flora": {
+    "draws": 10,
+    "meshes": 13,
+    "groups": 6,
+    "imps": 0,
+    "far": 1008,
+    "grass": 321,
+    "baked": 77,
+    "total": 77,
+    "ms": 5.9,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1084,
+    "rocks": 156
+   }
+  },
+  {
+   "view": "fan_palm",
+   "way": "new",
+   "medianMs": 116.7,
+   "flora": {
+    "draws": 9,
+    "meshes": 17,
+    "groups": 6,
+    "imps": 0,
+    "far": 1084,
+    "grass": 0,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.4,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1126,
+    "rocks": 160
+   }
+  },
+  {
+   "view": "bush",
+   "way": "new",
+   "medianMs": 1066.6,
+   "flora": {
+    "draws": 5,
+    "meshes": 1,
+    "groups": 1,
+    "imps": 17,
+    "far": 0,
+    "grass": 344,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.9,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 927,
+    "rocks": 121
+   }
+  },
+  {
+   "view": "scrub",
+   "way": "new",
+   "medianMs": 166.6,
+   "flora": {
+    "draws": 4,
+    "meshes": 1,
+    "groups": 1,
+    "imps": 21,
+    "far": 0,
+    "grass": 0,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.7,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1131,
+    "rocks": 163
+   }
+  },
+  {
+   "view": "tumbleweed",
+   "way": "new",
+   "medianMs": 183.3,
+   "flora": {
+    "draws": 4,
+    "meshes": 1,
+    "groups": 1,
+    "imps": 21,
+    "far": 0,
+    "grass": 0,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.4,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1130,
+    "rocks": 164
+   }
+  },
+  {
+   "view": "fern",
+   "way": "new",
+   "medianMs": 833.3,
+   "flora": {
+    "draws": 5,
+    "meshes": 1,
+    "groups": 1,
+    "imps": 17,
+    "far": 0,
+    "grass": 344,
+    "baked": 77,
+    "total": 77,
+    "ms": 1,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 929,
+    "rocks": 125
+   }
+  },
+  {
+   "view": "cushion",
+   "way": "new",
+   "medianMs": 1499.9,
+   "flora": {
+    "draws": 5,
+    "meshes": 1,
+    "groups": 1,
+    "imps": 11,
+    "far": 0,
+    "grass": 331,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.7,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1006,
+    "rocks": 156
+   }
+  },
+  {
+   "view": "saguaro",
+   "way": "new",
+   "medianMs": 200,
+   "flora": {
+    "draws": 9,
+    "meshes": 10,
+    "groups": 5,
+    "imps": 9,
+    "far": 1082,
+    "grass": 0,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.6,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1124,
+    "rocks": 165
+   }
+  },
+  {
+   "view": "prickly_pear",
+   "way": "new",
+   "medianMs": 150,
+   "flora": {
+    "draws": 4,
+    "meshes": 1,
+    "groups": 1,
+    "imps": 21,
+    "far": 0,
+    "grass": 0,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.5,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1130,
+    "rocks": 164
+   }
+  },
+  {
+   "view": "barrel",
+   "way": "new",
+   "medianMs": 233.4,
+   "flora": {
+    "draws": 4,
+    "meshes": 1,
+    "groups": 1,
+    "imps": 21,
+    "far": 0,
+    "grass": 0,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.7,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1130,
+    "rocks": 164
+   }
+  },
+  {
+   "view": "agave",
+   "way": "new",
+   "medianMs": 200,
+   "flora": {
+    "draws": 4,
+    "meshes": 1,
+    "groups": 1,
+    "imps": 21,
+    "far": 0,
+    "grass": 0,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.4,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1130,
+    "rocks": 164
+   }
+  },
+  {
+   "view": "yucca",
+   "way": "new",
+   "medianMs": 133.4,
+   "flora": {
+    "draws": 4,
+    "meshes": 1,
+    "groups": 1,
+    "imps": 21,
+    "far": 0,
+    "grass": 0,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.3,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1129,
+    "rocks": 164
+   }
+  },
+  {
+   "view": "grass",
+   "way": "new",
+   "medianMs": 216.8,
+   "flora": {
+    "draws": 5,
+    "meshes": 1,
+    "groups": 1,
+    "imps": 17,
+    "far": 0,
+    "grass": 390,
+    "baked": 77,
+    "total": 77,
+    "ms": 5,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1031,
+    "rocks": 153
+   }
+  },
+  {
+   "view": "wildflowers",
+   "way": "new",
+   "medianMs": 166.6,
+   "flora": {
+    "draws": 5,
+    "meshes": 1,
+    "groups": 1,
+    "imps": 17,
+    "far": 0,
+    "grass": 390,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.6,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1031,
+    "rocks": 153
+   }
+  },
+  {
+   "view": "reeds",
+   "way": "new",
+   "medianMs": 133.4,
+   "flora": {
+    "draws": 5,
+    "meshes": 1,
+    "groups": 1,
+    "imps": 16,
+    "far": 0,
+    "grass": 386,
+    "baked": 77,
+    "total": 77,
+    "ms": 1,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1031,
+    "rocks": 153
+   }
+  },
+  {
+   "view": "lantern",
+   "way": "new",
+   "medianMs": 200,
+   "flora": {
+    "draws": 6,
+    "meshes": 1,
+    "groups": 1,
+    "imps": 15,
+    "far": 1034,
+    "grass": 385,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.8,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1028,
+    "rocks": 157
+   }
+  },
+  {
+   "view": "fan_tree",
+   "way": "new",
+   "medianMs": 266.7,
+   "flora": {
+    "draws": 10,
+    "meshes": 15,
+    "groups": 5,
+    "imps": 3,
+    "far": 1032,
+    "grass": 386,
+    "baked": 77,
+    "total": 77,
+    "ms": 1,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1026,
+    "rocks": 152
+   }
+  },
+  {
+   "view": "spiral",
+   "way": "new",
+   "medianMs": 183.3,
+   "flora": {
+    "draws": 9,
+    "meshes": 8,
+    "groups": 4,
+    "imps": 9,
+    "far": 1037,
+    "grass": 387,
+    "baked": 77,
+    "total": 77,
+    "ms": 1,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1031,
+    "rocks": 157
+   }
+  },
+  {
+   "view": "cap",
+   "way": "new",
+   "medianMs": 200,
+   "flora": {
+    "draws": 6,
+    "meshes": 1,
+    "groups": 1,
+    "imps": 15,
+    "far": 1032,
+    "grass": 386,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.8,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1029,
+    "rocks": 157
+   }
+  },
+  {
+   "view": "tussock",
+   "way": "new",
+   "medianMs": 200,
+   "flora": {
+    "draws": 5,
+    "meshes": 1,
+    "groups": 1,
+    "imps": 19,
+    "far": 0,
+    "grass": 381,
+    "baked": 77,
+    "total": 77,
+    "ms": 7.4,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1119,
+    "rocks": 156
+   }
+  },
+  {
+   "view": "acacia",
+   "way": "new",
+   "medianMs": 150,
+   "flora": {
+    "draws": 8,
+    "meshes": 3,
+    "groups": 3,
+    "imps": 20,
+    "far": 1006,
+    "grass": 383,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.9,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1127,
+    "rocks": 156
+   }
+  },
+  {
+   "view": "heather",
+   "way": "new",
+   "medianMs": 233.3,
+   "flora": {
+    "draws": 5,
+    "meshes": 1,
+    "groups": 1,
+    "imps": 18,
+    "far": 0,
+    "grass": 340,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.8,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 634,
+    "rocks": 98
+   }
+  },
+  {
+   "view": "earth-temperate-1",
+   "way": "new",
+   "medianMs": 1333.4,
+   "flora": {
+    "draws": 45,
+    "meshes": 415,
+    "groups": 40,
+    "imps": 484,
+    "far": 28277,
+    "grass": 218,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.8,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 899,
+    "rocks": 121
+   }
+  },
+  {
+   "view": "earth-temperate-2",
+   "way": "new",
+   "medianMs": 183.3,
+   "flora": {
+    "draws": 26,
+    "meshes": 55,
+    "groups": 21,
+    "imps": 974,
+    "far": 2524,
+    "grass": 384,
+    "baked": 77,
+    "total": 77,
+    "ms": 3.8,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1029,
+    "rocks": 146
+   }
+  },
+  {
+   "view": "earth-temperate-3",
+   "way": "new",
+   "medianMs": 1233.2,
+   "flora": {
+    "draws": 6,
+    "meshes": 2,
+    "groups": 2,
+    "imps": 861,
+    "far": 0,
+    "grass": 329,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.9,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 995,
+    "rocks": 160
+   }
+  },
+  {
+   "view": "earth-temperate-4",
+   "way": "new",
+   "medianMs": 1050,
+   "flora": {
+    "draws": 33,
+    "meshes": 445,
+    "groups": 29,
+    "imps": 495,
+    "far": 30917,
+    "grass": 0,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.6,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 940,
+    "rocks": 111
+   }
+  },
+  {
+   "view": "earth-boreal-1",
+   "way": "new",
+   "medianMs": 616.6,
+   "flora": {
+    "draws": 37,
+    "meshes": 489,
+    "groups": 32,
+    "imps": 242,
+    "far": 31386,
+    "grass": 202,
+    "baked": 77,
+    "total": 77,
+    "ms": 1.2,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 731,
+    "rocks": 96
+   }
+  },
+  {
+   "view": "earth-boreal-2",
+   "way": "new",
+   "medianMs": 466.6,
+   "flora": {
+    "draws": 28,
+    "meshes": 480,
+    "groups": 24,
+    "imps": 252,
+    "far": 35164,
+    "grass": 0,
+    "baked": 77,
+    "total": 77,
+    "ms": 1.1,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 732,
+    "rocks": 93
+   }
+  },
+  {
+   "view": "earth-boreal-3",
+   "way": "new",
+   "medianMs": 1883.2,
+   "flora": {
+    "draws": 36,
+    "meshes": 518,
+    "groups": 31,
+    "imps": 265,
+    "far": 32043,
+    "grass": 383,
+    "baked": 77,
+    "total": 77,
+    "ms": 4.6,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 783,
+    "rocks": 107
+   }
+  },
+  {
+   "view": "earth-tropic-1",
+   "way": "new",
+   "medianMs": 600,
+   "flora": {
+    "draws": 18,
+    "meshes": 265,
+    "groups": 13,
+    "imps": 718,
+    "far": 16852,
+    "grass": 25,
+    "baked": 77,
+    "total": 77,
+    "ms": 1.2,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 983,
+    "rocks": 147
+   }
+  },
+  {
+   "view": "earth-tropic-2",
+   "way": "new",
+   "medianMs": 300,
+   "flora": {
+    "draws": 24,
+    "meshes": 54,
+    "groups": 19,
+    "imps": 1073,
+    "far": 8513,
+    "grass": 375,
+    "baked": 77,
+    "total": 77,
+    "ms": 3.4,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1127,
+    "rocks": 161
+   }
+  },
+  {
+   "view": "earth-tropic-3",
+   "way": "new",
+   "medianMs": 1083.3,
+   "flora": {
+    "draws": 28,
+    "meshes": 330,
+    "groups": 23,
+    "imps": 752,
+    "far": 25115,
+    "grass": 331,
+    "baked": 77,
+    "total": 77,
+    "ms": 1.3,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1082,
+    "rocks": 152
+   }
+  },
+  {
+   "view": "earth-tropic-4",
+   "way": "new",
+   "medianMs": 250.1,
+   "flora": {
+    "draws": 23,
+    "meshes": 46,
+    "groups": 18,
+    "imps": 929,
+    "far": 3170,
+    "grass": 390,
+    "baked": 77,
+    "total": 77,
+    "ms": 1.3,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1073,
+    "rocks": 153
+   }
+  },
+  {
+   "view": "edge-1",
+   "way": "new",
+   "medianMs": 1750,
+   "flora": {
+    "draws": 37,
+    "meshes": 437,
+    "groups": 33,
+    "imps": 436,
+    "far": 28219,
+    "grass": 0,
+    "baked": 77,
+    "total": 77,
+    "ms": 4.4,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 873,
+    "rocks": 119
+   }
+  },
+  {
+   "view": "edge-2",
+   "way": "new",
+   "medianMs": 916.6,
+   "flora": {
+    "draws": 3,
+    "meshes": 0,
+    "groups": 0,
+    "imps": 0,
+    "far": 28022,
+    "grass": 0,
+    "baked": 77,
+    "total": 77,
+    "ms": 0,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 0,
+    "rocks": 49
+   }
+  },
+  {
+   "view": "edge-3",
+   "way": "new",
+   "medianMs": 299.9,
+   "flora": {
+    "draws": 2,
+    "meshes": 0,
+    "groups": 0,
+    "imps": 0,
+    "far": 28233,
+    "grass": 0,
+    "baked": 77,
+    "total": 77,
+    "ms": 0,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 0,
+    "rocks": 0
+   }
+  },
+  {
+   "view": "life-1",
+   "way": "new",
+   "medianMs": 500,
+   "flora": {
+    "draws": 43,
+    "meshes": 521,
+    "groups": 38,
+    "imps": 536,
+    "far": 30912,
+    "grass": 229,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.7,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1057,
+    "rocks": 158
+   }
+  },
+  {
+   "view": "life-4",
+   "way": "new",
+   "medianMs": 450,
+   "flora": {
+    "draws": 33,
+    "meshes": 536,
+    "groups": 29,
+    "imps": 274,
+    "far": 35517,
+    "grass": 0,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.5,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 810,
+    "rocks": 97
+   }
+  },
+  {
+   "view": "life-alien-1",
+   "way": "new",
+   "medianMs": 233.3,
+   "flora": {
+    "draws": 25,
+    "meshes": 146,
+    "groups": 20,
+    "imps": 942,
+    "far": 20199,
+    "grass": 919,
+    "baked": 77,
+    "total": 77,
+    "ms": 1.5,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1132,
+    "rocks": 475
+   }
+  },
+  {
+   "view": "life-alien-2",
+   "way": "new",
+   "medianMs": 199.9,
+   "flora": {
+    "draws": 21,
+    "meshes": 142,
+    "groups": 16,
+    "imps": 902,
+    "far": 20019,
+    "grass": 207,
+    "baked": 77,
+    "total": 77,
+    "ms": 0.9,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1090,
+    "rocks": 397
+   }
+  }
+ ]
+}
