@@ -1688,7 +1688,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     return null;
   }
   // the view: the camera and its lag, the models drawn, the lamps, the renderer's options, the outside and space views (src/ui/pilot/view.js)
-  const { camera, camera0, flightLag, models, renderOpts, postOpts, gpuFrameOn, frameQuant, outside, spaceView, groundPointOf, beetleState } = viewOps(pl);
+  const { camera, camera0, flightLag, models, renderOpts, postOpts, gpuFrameOn, frameQuant, outside, spaceView, groundPointOf, beetleState, cardRear } = viewOps(pl);
 
   let mouseUi = null; // where the pointer is on the UI layer (while it isn't captured for flying), and when
   // ───────── the panels ─────────
@@ -1881,7 +1881,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       session.camTrue = lf ? camera(c, view) : cam; // (where it'd be with no lag: what the view's middle means to the targeting)
       const outer = view === 'chase' || view === 'free'; // (seen from outside the craft: it's drawn, and no cab or cockpit round the view)
       const btCab = c.kind === 'rover' && !outer && beetleOn() && gpuFrameOn(); // (the real model's cab, drawn by the card round the eye: no flat cab over the picture)
-      const rear = c.kind === 'rover' && !outer && draw ? rearView(c) : null;
+      const rear = c.kind === 'rover' && !outer && draw ? (btCab && cardRear(c)) || rearView(c) : null; // (the real model's cab on the card: the aft camera drawn by the card into its tile, view.js cardRear; else the processor's feed)
       if (draw) {
         // (the cab round the view: the helmet's visor, the rover's cab, the struts and dash: the card draws them inside the frame where it can (src/flight/gpu-last.js, GPU stage 5g: `cabin` is the drawing, run on a recorder there), else on the canvas after it, as before)
         const cab = c.kind === 'suit' ? (c.inRover ? null : { key: 'visor', draw: visor }) : rear && btCab ? null : rear ? { draw: (x) => drawRoverCab(x, rear, c, roverLift(c), promptOf('rover.utility', 'M'), waveScan(c), session.t) } : !outer && !(c.kind === 'ship' && typeOf(c.type).cockpit) ? { key: `frame:${c.kind}`, draw: (x) => cockpitFrame(x, c.kind) } : null; // (a shipyard ship's cockpit is drawn in 3D, in the scene)
