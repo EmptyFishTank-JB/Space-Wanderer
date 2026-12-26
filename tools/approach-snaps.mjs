@@ -135,8 +135,10 @@ const put = (p, W, km, pitch, back) => p.evaluate(async ([BODY, km, pitch, back]
   const fw = V.norm(V.sub(fwd, V.mul(ne, V.dot(fwd, ne)))), g = Math.max(0, W3.relief(body, ne)), P = V.mul(ne, body.R + g + km);
   const look = V.norm(V.add(V.mul(fw, Math.cos(pitch)), V.mul(ne, -Math.sin(pitch)))), rr = V.norm(V.cross(look, ne)), uu = V.cross(rr, look);
   Object.assign(pl.session.fcam, { p: V.add(body.c, W3.fromBody(body, P)), f: W3.fromBody(body, look), r: W3.fromBody(body, rr), u: W3.fromBody(body, uu), v: [0, 0, 0], hud: false, note: null });
-  // (the ship well behind and above the eye, out of the picture: it is what the near ground centers on otherwise)
-  sh.p = V.add(P, V.mul(rr, 0.004)); sh.v = [0, 0, 0]; sh.mode = 'normal'; sh.gear = false;
+  // (the ship 5 km behind the eye, out of the picture (the free camera keeps within 8 km of it: freecam.js REACH_KM); the orbits' lines off: both move across the picture and are not what is looked for)
+  sh.p = V.sub(P, V.mul(look, 5)); sh.v = [0, 0, 0]; sh.mode = 'normal'; sh.gear = false;
+  const { SpaceRenderer } = await import('/src/flight/render.js'), RP = SpaceRenderer.prototype;
+  if (!RP.__noOrbits) { RP.__noOrbits = true; const f0 = RP.render; RP.render = function (ctx, o, ...a) { return f0.call(this, ctx, o && o.scene ? { ...o, orbits: false } : o, ...a); }; }
   return { km, ground: g };
 }, [W.body, km, pitch, back]);
 
