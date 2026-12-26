@@ -128,7 +128,7 @@ export class StarDeck {
     this.recs = []; this.seen = new Int32Array(0); this.free = []; this.n = 0; // (slots in use reach n)
     this.sig = []; // (what each slot's static numbers were written from: [mcolor, reach, pop, inhabited, color], the record's own values)
     this.z = new Float64Array(0); this.zf = new Int32Array(0); // (each slot's depth this frame, and the frame it was worked out in: galmw.js starRpx)
-    this.frame = 0; this.key = null; this.O = [0, 0, 0];
+    this.frame = 0; this.key = null; this.O = [0, 0, 0]; this.epoch = 0; // (epoch: moved on whenever a star comes into the deck or leaves it: what a frame's lookups by star can be kept by)
     this.lo = Infinity; this.hi = -1; this.kDirty = true; this.stamp = 0; this.gl = null; this.gen = -1;
     this.stats = { slots: 0, wrote: 0, sentStatic: 0, sentK: 0 };
   }
@@ -165,11 +165,13 @@ export class StarDeck {
     if (i === undefined || this.recs[i] !== s) {
       i = this.free.length ? this.free.pop() : this.n++;
       if (i >= this.cap) this.grow(i + 1);
-      this.recs[i] = s; s._ds = i; this.sig[i] = null;
+      this.recs[i] = s; s._ds = i; this.sig[i] = null; this.epoch++;
     }
     this.seen[i] = this.frame;
     return i;
   }
+  /** Whether a star was put this frame. */
+  has(s) { const i = this.slotOf(s); return i >= 0 && this.seen[i] === this.frame; }
   /** A star's slot, or -1 if it has none. */
   slotOf(s) { const i = s._ds; return i !== undefined && this.recs[i] === s ? i : -1; }
   /** Whether the record a slot holds changed since its numbers were written (or they never were). */
@@ -189,12 +191,30 @@ export class StarDeck {
   /** The frame's stars are all put: a slot not seen this frame is let go (its strength 0, the slot free for another star). */
   end() {
     const k = this.k, seen = this.seen, fr = this.frame;
-    for (let i = 0; i < this.n; i++) if (seen[i] !== fr && this.recs[i]) { const s = this.recs[i]; if (s._ds === i) s._ds = undefined; this.recs[i] = null; this.sig[i] = null; k[i] = 0; this.free.push(i); }
-    while (this.n > 0 && !this.recs[this.n - 1]) { this.n--; const j = this.free.indexOf(this.n); if (j >= 0) this.free.splice(j, 1); }
+    for (let i = 0; i < this.n; i++) if (seen[i] !== fr && this.recs[i]) { const s = this.recs[i]; if (s._ds === i) s._ds = undefined; this.recs[i] = null; this.sig[i] = null; k[i] = 0; this.free.push(i); this.epoch++; }
+    const live = this.n - this.free.length;
+    if (this.n > 1.5 * live + 256) this.compact(); // (a field mostly let go, a new view's: the slots in use moved down, so the draw runs over no more than it holds)
     let same = !this.resized && this.lo > this.hi;
     if (same) for (let i = 0; i < this.n; i++) if (k[i] !== this.kSent[i]) { same = false; break; }
     if (!same) this.stamp++;
     this.stats.slots = this.n;
+  }
+  /** The slots in use moved down to 0.. (their order kept), every one of them to be sent again. */
+  compact() {
+    let j = 0;
+    const f = this.f, k = this.k;
+    for (let i = 0; i < this.n; i++) {
+      const s = this.recs[i];
+      if (!s) continue;
+      if (i !== j) {
+        f.copyWithin(j * SLOT, i * SLOT, (i + 1) * SLOT); k[j] = k[i]; this.z[j] = this.z[i]; this.zf[j] = this.zf[i]; this.seen[j] = this.seen[i];
+        this.recs[j] = s; this.sig[j] = this.sig[i]; s._ds = j;
+      }
+      j++;
+    }
+    for (let i = j; i < this.n; i++) { this.recs[i] = null; this.sig[i] = null; k[i] = 0; }
+    this.recs.length = j; this.sig.length = j; this.n = j; this.free.length = 0; this.epoch++;
+    this.lo = 0; this.hi = j - 1; this.kSent.fill(NaN);
   }
   /** On the card: the slots' buffers brought up to date (only what changed), then one instanced draw of every slot, additive. */
   draw(m, W, H, s, u) {

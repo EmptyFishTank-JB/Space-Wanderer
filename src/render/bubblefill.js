@@ -68,7 +68,14 @@ export function fillSignature(spheres, close = closeLy) {
 }
 
 /** fillSignature(spheres, close) and fillSignature(spheres, 0) in one pass over the spheres (FillCache.request asks for both every frame). */
+let SIGS = null; // (stage 5: the last stable set's signatures: galview.js bubbleSet hands the same array while the set stands)
 export function fillSignatures(spheres, close = closeLy) {
+  if (spheres.stable && SIGS && SIGS.a === spheres && SIGS.close === close) return SIGS.r;
+  const r = fillSigs(spheres, close);
+  if (spheres.stable) SIGS = { a: spheres, close, r };
+  return r;
+}
+function fillSigs(spheres, close) {
   let h = 0x811c9dc5 ^ Math.round(close * 1000), g = 0x811c9dc5;
   for (const s of spheres) {
     for (const v of [s.pos[0], s.pos[1], s.pos[2], s.r, s.fi]) { const q = Math.round(v * 100) | 0; h = Math.imul(h ^ q, 0x01000193); h ^= h >>> 13; g = Math.imul(g ^ q, 0x01000193); g ^= g >>> 13; }

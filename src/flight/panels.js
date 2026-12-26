@@ -14,7 +14,7 @@ import { smoothingNow } from './tolerances.js';
 import { craftId, craftLabel, DEFAULT_CRAFT } from '../vehicles/model.js';
 import { drawCraftBars } from './craftbars.js';
 import { fieldLabel } from './race.js';
-import { beginGeoFrame } from '../render/gpu/mapgeo-gl.js';
+import { beginGeoFrame, starDeckNow } from '../render/gpu/mapgeo-gl.js';
 import { live as gfxLive } from '../render/graphics.js';
 import { FACTION_COLORS, drawEmblem, emblemSizeFor, EMBLEMS } from '../render/emblems.js';
 import { W, H, rect, text, textWidth, px, line, hex, css, mix, clamp01, sep, heading, wrapPx, cutPx } from '../render/gfx.js';
@@ -120,7 +120,7 @@ export function drawBubbles(ctx, bubbles, cam, W, H, t = 0, view = { x0: 0, y0: 
   const tsUse = settling ? settleTs : ts;
   let sig = `${path === 'gpu' ? `g${mapGlGeneration()}${bubbleBinning()}` : 'c'}${settling ? 's' : ''},${W},${H},${tsUse},${view.x0},${view.y0},${view.x1},${view.y1},${opts.step || bubbleStats.force},${opts.max || 0},${bubbleSmooth()},${smoothMode},${stillStep},${bubbleStats.noWalls ? 'nw' : ''}`, hs = 0;
   for (const v of [...cam.C, ...cam.f, cam.cx, cam.cy, cam.foc]) sig += `,${Math.round(v * 1e4)}`;
-  for (const s of bubbles.spheres) hs = (Math.imul(hs, 31) + Math.round(s.pos[0] * 100)) ^ (Math.imul(Math.round(s.pos[1] * 100), 7919) + Math.imul(Math.round(s.pos[2] * 100), 104729) + Math.round(s.r * 100) + s.fi);
+  hs = setHash(bubbles); // (stage 5: kept on a set that stands from frame to frame, galview.js bubbleSet)
   sig += `,${bubbles.facs.join()},${hs},${fillOn ? fillOn.sig : '-'}`;
   if (settling && sig !== bubSig) {
     const cols = bubbles.facs.map((f) => FACTION_C[f] || [200, 200, 200]), t1 = performance.now();
@@ -169,10 +169,19 @@ export function drawBubbles(ctx, bubbles, cam, W, H, t = 0, view = { x0: 0, y0: 
 /** The stars radiusAt asks for (the route's stops, where you are), by id, in one pass over the stars (not a map of every one of them each frame). */
 function starsById(gal) {
   const want = new Set([gal.here && gal.here.id, ...(gal.route ? gal.route.stops.map((st) => st.id) : [])]), m = new Map();
+  // (stage 5: kept while the card's deck holds the same stars, the stars not found as well: where you are is not among the map's stars, and
+  // every frame looked through all 12,000 for it)
+  const D = starDeckNow(), wk = [...want].join('|');
+  if (D && D.frame === BYID.frame + 1 && D.epoch === BYID.epoch && BYID.want === wk && BYID.stars === gal.stars.length) { BYID.frame = D.frame; return BYID.m; }
   for (const s of gal.mwAt || []) if (want.has(s.id) && !m.has(s.id)) m.set(s.id, s); // (the drawn ones first: most stops are among them)
   if (m.size < want.size) for (const s of gal.stars) if (want.has(s.id) && !m.has(s.id)) m.set(s.id, s);
+  if (D && [...m.values()].every((s) => D.has(s))) Object.assign(BYID, { frame: D.frame, epoch: D.epoch, want: wk, stars: gal.stars.length, m }); else BYID.frame = -2;
   return m;
 }
+/** Stage 5: the stars named last frame (drawGalaxy), and how far nearer the middle (UI units) that counts them for keeping their names. */
+let NAMED = new WeakSet();
+export const NAME_HOLD = 12;
+const BYID = { frame: -2, epoch: -1, want: '', stars: -1, m: null };
 /** The geometry's frame that drawGalaxy has open while it calls drawBubbles (the bubbles' picture is laid in it), else null. */
 let frameNow = null;
 /**
@@ -209,7 +218,7 @@ import { crumbs } from './outfitmenu.js';
 import { drawMwGrid, drawMwSectors, drawMwSectorNames, drawMwLayer, drawMwRegions, drawMwMarks, gridLabel, landmarkAlpha, LANDMARK_C, commas, starRpx } from './galmw.js';
 import { constellations } from './constellations.js';
 import { arrowStep, arrowShapes, arrowShaft, arrowHits, arrowColor } from './maparrows.js';
-import { starLook, lookPixels, systemRadius, screenRadius, selRingRadius, SIZE_DEFAULT, POP_SCALE_DEFAULT, pickAt, strokeStem, drawFooting, stemReach, nameAlpha, hereGlyph, hereGlyphAt, bubbleSpheres, bubbleItems, bubbleStars, bubbleOwners, STEM_RADIUS_DEFAULT, STAR_LEGEND, starSize, STAR_RADIUS, GLINT, setStarBudget, STAR_BUDGET_CPU } from './galview.js';
+import { starLook, lookPixels, systemRadius, screenRadius, selRingRadius, SIZE_DEFAULT, POP_SCALE_DEFAULT, pickAt, strokeStem, drawFooting, stemReach, nameAlpha, hereGlyph, hereGlyphAt, bubbleSpheres, bubbleItems, bubbleStars, bubbleSet, setHash, bubbleOwners, STEM_RADIUS_DEFAULT, STAR_LEGEND, starSize, STAR_RADIUS, GLINT, setStarBudget, STAR_BUDGET_CPU } from './galview.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], BLUE = [140, 190, 255], RED = [255, 110, 90];
 export const panel = (ctx, x, y, w, h, a = 0.82) => { rect(ctx, [4, 8, 10], x, y, w, h, a); rect(ctx, DIM, x, y, w, 1, 0.6); rect(ctx, DIM, x, y + h - 1, w, 1, 0.6); rect(ctx, DIM, x, y, 1, h, 0.6); rect(ctx, DIM, x + w - 1, y, 1, h, 0.6); };
@@ -699,11 +708,11 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   const sizeK = gal.sysSize == null ? SIZE_DEFAULT : gal.sysSize, popK = gal.popScale == null ? POP_SCALE_DEFAULT : gal.popScale, byIdMap = { m: null }, byId = { get: (id) => (byIdMap.m || (byIdMap.m = starsById(gal))).get(id) }; // (the route's stops and where you are only: made when first asked)
   const radiusAt = (id, q, inhabited = false) => { const s = byId.get(id); const rp = starRpx(s); if (rp) return rp; return q ? screenRadius(systemRadius({ inhabited, cls: s ? s.cls : undefined, raw: s ? s.raw : undefined, pop: s ? s.pop : 0 }, realV, null, popK), q.z, sizeK).r : 0.5; };
   // the faction bubbles, behind everything else (settled systems, you among them)
-  const bStars = gal.bubbles !== false ? bubbleStars(gal, M) : null; // (once a frame: the bubbles' spheres and the emblems both take them)
+  const bStars = gal.bubbles !== false ? gal.mwBub || bubbleStars(gal, M) : null; // (once a frame: the bubbles' spheres and the emblems both take them; stage 5: gathered in galmw.js drawMwStars' pass)
   if (gal.bubbles !== false) {
-    const items = bubbleItems(gal, M, bStars);
+    const set = bubbleSet(gal, M, bStars, gal.here && gal.here.id != null ? byId.get(gal.here.id) != null : null); // (stage 5: the last frame's set while it stands)
     const drawTerritory = territoryOf(gal.territory) === 'haze' ? (...a) => drawHaze(...a, {}, { frame: frameNow, renderer: liveRenderer(), pathOf: bubblePath, stats: bubbleStats }) : drawBubbles; // (the setting: haze, or the bubbles as they were)
-    frameNow = gx; try { drawTerritory(ctx, bubbleSpheres(items), { C, f, r, u, cx, cy, foc: FOC }, Math.round(W), Math.round(H), gal.t != null ? gal.t : (typeof performance !== 'undefined' ? performance.now() / 1000 : 0), { x0: 0, y0: 18, x1: Math.floor(MW), y1: Math.floor(H - 18) }); } finally { frameNow = null; }
+    frameNow = gx; try { drawTerritory(ctx, set, { C, f, r, u, cx, cy, foc: FOC }, Math.round(W), Math.round(H), gal.t != null ? gal.t : (typeof performance !== 'undefined' ? performance.now() / 1000 : 0), { x0: 0, y0: 18, x1: Math.floor(MW), y1: Math.floor(H - 18) }); } finally { frameNow = null; }
   }
   // a stem from a star's place down (or up) to the grid: thin and faint, close to the grid's color, fading out before the star
   const stemLine = (a, b, c, al) => { const p = proj(a), q = proj(b); if (p && q) strokeStem(G, p, q, c, al); };
@@ -769,7 +778,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   // one A picks, never to a star by its dot up (or down) off the grid
   const T0 = M.view.target, sightC = [T0[0], T0[1], z0], scq = proj(sightC);
   gal.center = scq ? [scq.x, scq.y] : [cx, cy]; // (where A picks)
-  const over = pickAt(gal.mwFoot || gal.stars, gal.center[0], gal.center[1], MAP_PICK_R); // (the stars with a foot this frame, in order: the same pick as over all of them)
+  const over = gal.mwOverAt && gal.mwOverAt[0] === gal.center[0] && gal.mwOverAt[1] === gal.center[1] ? gal.mwOver : pickAt(gal.mwFoot || gal.stars, gal.center[0], gal.center[1], MAP_PICK_R); // (stage 5: found in galmw.js drawMwStars' pass, the same rule and order; else the stars with a foot this frame, in order: the same pick as over all of them)
   gal.over = over;
   // (the sight's brackets round the pick's foot, close under the star: its name clear of them)
   const selSighted = !!sel && over === sel && (cam.sightK || 0) > 0.5 && !!sel.at && !!sel.foot && Math.abs(sel.foot[1] - sel.at[1]) < 12;
@@ -787,7 +796,9 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   }
   const free = (b) => !boxes.some((o) => b[0] < o[0] + o[2] && b[0] + b[2] > o[0] && b[1] < o[1] + o[3] && b[1] + b[3] > o[1]);
   // (nearest the middle of the view first, where the camera's looking; an inhabited one a little ahead of the rest)
-  const mid = (s) => Math.hypot(s.at[0] - cx, s.at[1] - cy) - (s.inhabited ? 20 : 0);
+  // (stage 5: a name shown last frame a little ahead of the rest, NAME_HOLD units, so the names don't trade places at every step of a turn or a pan;
+  // a still map shows the same names either way)
+  const mid = (s) => Math.hypot(s.at[0] - cx, s.at[1] - cy) - (s.inhabited ? 20 : 0) - (NAMED.has(s) ? NAME_HOLD : 0);
   // (a star's name where the spec writes them, by how far in that it is; the landmarks' zoomed out)
   const lmA = landmarkAlpha(cam.dist), landmark = (s) => s.id === 'real:sol' || s.id === 'real:sagittarius-a';
   // (the realistic view names the stars as the standard one does; NAMES off keeps only the pick's, the jump's, the route's stops' and the bookmarks')
@@ -819,15 +830,17 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     }
     return Math.ceil(e);
   };
+  const namedNow = new WeakSet();
   for (const s of named) {
     const isSel = s === sel, isJump = s === J, label = s.name.toUpperCase(), b = [s.at[0] + markExt(s) + NAME_GAP, s.at[1] - 3, textWidth(label.replace(/\*$/, '')) + (label.endsWith('*') ? 5 : 1), 7];
     // (the pick's and the jump's names go on whatever else is there, but not over yours: clear of the mark of where you are)
     if ((isSel || isJump) && hereBox && b[0] < hereBox[0] + hereBox[2] && b[0] + b[2] > hereBox[0] && b[1] < hereBox[1] + hereBox[3] && b[1] + b[3] > hereBox[1]) b[1] = hereBox[1] + hereBox[3] + 1;
     if (s === over || isSel) keepClear.push(b); // (the sight's own star's name, and the pick's: the movement arrows keep off them)
     if ((lmFirst || (!isSel && !isJump)) && (shown >= 18 || !free(b))) continue;
-    boxes.push(b); shown++;
+    boxes.push(b); shown++; namedNow.add(s);
     textStar(T, label, b[0], b[1] + 1, isSel ? WHITE : isJump ? AMBER : s.mark ? BOOKMARK_C : landmark(s) && !(s.labelA > 0.5) ? LANDMARK_C : s.inhabited ? [110, 140, 125] : [80, 95, 90], nameA(s));
   }
+  NAMED = namedNow;
   if (!lmFirst) drawMwMarks(T, gal, ui, proj, boxes);
   if (show.sectorNames !== false) drawMwSectorNames(T, ui, M.view, z0, proj, boxes); // (the sectors' names at their centers, clear of the names above)
   // the constellations' names, at the middle of each figure, where there's room (zoomed out enough to see a figure whole)

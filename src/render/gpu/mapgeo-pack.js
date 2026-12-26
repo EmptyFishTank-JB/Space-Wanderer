@@ -19,8 +19,21 @@
 // colors 0..1 (the 0..255 the map uses, divided once here). A recorder is one pass: its instances in the order they were drawn.
 import { stemPieces } from '../../flight/galview.js';
 import { text as fineText } from '../../flight/hudfont.js';
+import { css } from '../gfx.js';
 
 export const STRIDE = 12;
+const RGBA = new Map(), TEXTS = new Map();
+/** A recorder that only notes the rectangles a string's drawing fills (texels or pixels: x0, y0, x1, y1), for GeoRec.text. */
+let CAP = null;
+function capture(k) {
+  if (!CAP) {
+    CAP = new GeoRec(false, 16);
+    CAP.fillRect = function (x, y, w, h) { this.rects.push(x, y, x + w, y + h); };
+    CAP.texRect = function (x0, y0, x1, y1) { this.rects.push(x0, y0, x1, y1); };
+  }
+  CAP.rects = []; CAP.reset(); CAP.setK(k);
+  return CAP;
+}
 export const KIND = { FINE: 0, HARD: 1, BOX: 2, FOOT: 3, RING: 4, STAR: 5 };
 /** A footing's dots (the processor's drawFooting default). */
 export const FOOT_N = 24, FOOT_DOT = 0.5, FOOT_FILL = 0.2;
@@ -80,7 +93,29 @@ export class GeoRec {
   }
   /** The fill color as set, parsed once (the text sets it once for a string's pixels). */
   get fillStyle() { return this._fill; }
-  set fillStyle(s) { this._fill = s; this._fillC = parseRgba(s); }
+  set fillStyle(s) { if (s === this._fill) return; this._fill = s; let c = RGBA.get(s); if (c === undefined) { c = parseRgba(s); if (RGBA.size > 512) RGBA.clear(); RGBA.set(s, c); } this._fillC = c; } // (stage 5: each color string parsed once, not at every string of text)
+  /**
+   * Stage 5: gfx.js text into the recorder, the texels of a string worked out once (by the font, the string and the UI's texels to a unit) and
+   * laid again at each place (the same boxes in the same order as drawing it afresh: draw(rec) is gfx.js's own drawing, run once into a
+   * capture to learn them). Returns what the drawing returns (where the text ends).
+   */
+  text(str, x, y, c, a, draw) {
+    const fine = this.k >= 1.25, k = this.k, ox = fine ? Math.round(x * k) : Math.round(x), oy = fine ? Math.round(y * k) : Math.round(y), key = `${fine ? k : 0}|${str}`;
+    let g = TEXTS.get(key);
+    if (!g) {
+      const cap = capture(k), ret = draw(cap);
+      g = { rects: cap.rects.map((v, i) => v - (i % 4 === 0 || i % 4 === 2 ? ox : oy)), end: fine ? Math.round(ret * k) - ox : ret - ox, fine };
+      if (TEXTS.size > 4096) TEXTS.clear();
+      TEXTS.set(key, g);
+    }
+    this.fillStyle = css(c, a);
+    const col = this._fillC, R = g.rects;
+    if (col) {
+      if (fine) for (let i = 0; i < R.length; i += 4) this.texRect(ox + R[i], oy + R[i + 1], ox + R[i + 2], oy + R[i + 3]);
+      else for (let i = 0; i < R.length; i += 4) this.box(ox + R[i], oy + R[i + 1], R[i + 2] - R[i], R[i + 3] - R[i + 1], col, col[3]);
+    }
+    return fine ? (ox + g.end) / k : ox + g.end;
+  }
   /**
    * The UI's texels to a unit (the layer's k): from 1.25 up the text is the finer stroke font (flight/hudfont.js), its texels recorded as
    * boxes of 1/k units, as the UI layer's gridContext draws them (gfx.js text hands it to fineText there).

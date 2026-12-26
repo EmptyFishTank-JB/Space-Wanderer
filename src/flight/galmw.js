@@ -10,6 +10,8 @@ import { GLINT } from './galview.js';
 import { F_GLINT, F_HOLE } from '../render/gpu/mapstars.js';
 import { gridTiers, smoothstep, FOC, starLook, lookPixels, STEM_UP, STEM_DOWN, strokeStem, drawFooting, stemFade, stemRadiusFade, effectiveRadius, drawMarker, STEM_RADIUS_DEFAULT, MARK_RADIUS_DEFAULT, systemRadius, screenRadius, markGrow, SIZE_DEFAULT, POP_SCALE_DEFAULT } from './galview.js';
 
+/** panels.js MAP_PICK_R: how near the sight's middle (UI units) a star's foot is to be the one it is over. */
+const MAP_PICK_R = 12;
 const GRID_C = [50, 105, 92], ABOVE = STEM_UP, BELOW = STEM_DOWN;
 const ARM_C = [130, 170, 230];
 /** The landmark stars' names (Sol, Sagittarius A*) zoomed out. */
@@ -44,7 +46,8 @@ function layGrid(v, z0, proj, near) {
   const sets = gridTiers(v.dist), buckets = new Map(), cx = v.center[0], cy = v.center[1], { C, f, r, u } = v, m = 10;
   // (how far a step along x, and along y, moves on the screen at unit depth: the lines' crowding)
   const kx = FOC * Math.hypot(r[0], u[0]), ky = FOC * Math.hypot(r[1], u[1]);
-  const X = new Float64Array(m + 1), Y = new Float64Array(m + 1), Z = new Float64Array(m + 1), P = [];
+  // (stage 5: the points in arrays kept for the purpose, projected with no array made for a point: the same numbers as before)
+  const X = GX, Y = GY, Z = GZ, PJ = proj.xyz || ((x, y, z) => proj([x, y, z]));
   let best = null;
   for (const G of sets) {
     const s = G.s, ext = G.ext, n = Math.ceil(ext / s), gx = Math.round(cx / s) * s, gy = Math.round(cy / s) * s, lines = [], bump = G.major ? 1 : 0;
@@ -52,15 +55,15 @@ function layGrid(v, z0, proj, near) {
       for (let axis = 0; axis < 2; axis++) {
         const at = (axis ? gy : gx) + k * s, spread = s * (axis ? ky : kx), zero = Math.abs(at) < 1e-6 ? 1.6 : 1;
         // the line's points: where they are, their depth, and on the screen (projected once each)
-        P.length = 0;
+        let zmin = Infinity;
         for (let i = 0; i <= m; i++) {
           const w = -ext + (2 * ext * i) / m, x = axis ? gx + w : at, y = axis ? at : gy + w;
           X[i] = x; Y[i] = y;
           const d0 = x - C[0], d1 = y - C[1], d2 = z0 - C[2];
           Z[i] = d0 * f[0] + d1 * f[1] + d2 * f[2];
-          P.push([x, y, z0]);
+          if (Z[i] < zmin) zmin = Z[i];
         }
-        if (G.a * zero * smoothstep(2.5, 6, spread / Math.max(near, Math.min(...Z))) <= 0.0125) continue; // (all of it too crowded)
+        if (G.a * zero * smoothstep(2.5, 6, spread / Math.max(near, zmin)) <= 0.0125) continue; // (all of it too crowded)
         let pa = null, ia = -1, drawn = false;
         for (let i = 0; i < m; i++) {
           const za = Z[i], zb = Z[i + 1];
@@ -68,10 +71,11 @@ function layGrid(v, z0, proj, near) {
           const rr = Math.hypot((X[i] + X[i + 1]) / 2 - cx, (Y[i] + Y[i + 1]) / 2 - cy), zm = Math.max(near, (za + zb) / 2);
           const q8 = Math.round(G.a * zero * (1 - smoothstep(0.6 * ext, ext, rr)) * smoothstep(2.5, 6, spread / zm) * 40);
           if (q8 <= 0) continue;
-          let a = P[i], b = P[i + 1], p, q;
+          const ax = X[i], ay = Y[i], bx = X[i + 1], by = Y[i + 1];
+          let p, q;
           // (cut where it passes behind the camera; the points in front projected once, shared by the segments either side)
-          if (za < near) { const t = (near - za) / (zb - za); p = proj(a.map((x, j) => x + (b[j] - x) * t)); } else p = ia === i ? pa : proj(a);
-          if (zb < near) { const t = (near - zb) / (za - zb); q = proj(b.map((x, j) => x + (a[j] - x) * t)); } else { q = proj(b); pa = q; ia = i + 1; }
+          if (za < near) { const t = (near - za) / (zb - za); p = PJ(ax + (bx - ax) * t, ay + (by - ay) * t, z0 + (z0 - z0) * t); } else p = ia === i ? pa : PJ(ax, ay, z0);
+          if (zb < near) { const t = (near - zb) / (za - zb); q = PJ(bx + (ax - bx) * t, by + (ay - by) * t, z0 + (z0 - z0) * t); } else { q = PJ(bx, by, z0); pa = q; ia = i + 1; }
           if (!p || !q) continue;
           const bk = (q8 << 1) | bump;
           let path = buckets.get(bk);
@@ -80,13 +84,14 @@ function layGrid(v, z0, proj, near) {
           drawn = true;
         }
         // (a line that's drawn can be labeled, where it's drawn strongly: within 0.6 of its reach of the center)
-        if (drawn) lines.push({ pts: P.filter((_, i) => Math.abs(-1 + (2 * i) / m) <= 0.6 + 1e-9), get label() { return `${axis ? 'Y' : 'X'} ${commas(at)}`; } }); // (written only for the lines that get a label)
+        if (drawn) { const pts = []; for (let i = 0; i <= m; i++) if (Math.abs(-1 + (2 * i) / m) <= 0.6 + 1e-9) pts.push([X[i], Y[i], z0]); lines.push({ pts, get label() { return `${axis ? 'Y' : 'X'} ${commas(at)}`; } }); } // (written only for the lines that get a label)
       }
     }
     if (G.major && (!best || G.a > best.a)) best = { a: G.a, lines };
   }
   return { buckets, lines: best ? best.lines : [] };
 }
+const GX = new Float64Array(11), GY = new Float64Array(11), GZ = new Float64Array(11);
 
 /** The grid's spacing as the header gives it: the brightest major set's and the minor under it ("1,000 / 100"). */
 export function gridLabel(dist) {
@@ -173,18 +178,23 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0, fine = null) {
   const deck = R.deck || null, PC = deck ? proj.cam : null;
   FRAME++; RPX.realV = realV; RPX.popK = popK; RPX.sizeK = sizeK; RPX.frame = FRAME; RPX.deck = deck;
   if (deck) deck.begin(`${realV ? 'R' : 'S'}|${popK}`, v.C);
+  // (stage 5: in the same pass, the stars that get a bubble (galview.js bubbleStars' rule, in its order: gal.mwBub) and the star whose foot the
+  // sight is over (panels.js: pickAt over the feet round the sight's middle, the same rule and order: gal.mwOver, for the middle gal.mwOverAt))
+  const bub = (gal.mwBub = []), T0 = v.target, cq = T0 ? (proj.xyz ? proj.xyz(T0[0], T0[1], z0) : proj([T0[0], T0[1], z0])) : null, ocx = cq ? cq.x : v.cx, ocy = cq ? cq.y : v.cy;
+  let over = null, overD = MAP_PICK_R;
   for (const s of gal.stars) {
     s.at = null; s.foot = null; s.rpx = 0;
     let stemmed = false, footR = 0, slot = -1;
     const isJ = jumpTo && s.id === jumpTo.id, keep = s.exempt || s === sel || isJ, k = keep ? 1 : s.vis;
     if (deck) { const i = (slot = deck.slot(s)); if (deck.changed(i, s)) deckStatic(deck, i, s, realV, popK); deck.k[i] = s.hidden || k < 0.02 ? 0 : keep ? -1 : k; }
+    if (s.inhabited && s.faction && !(s.filtered ?? s.hidden) && (s.vis ?? 1) > 0.25) bub.push(s);
     if (s.hidden || k < 0.02) continue; // (hidden is hidden, the pick and the jump too: only a plotted route's stop is kept drawn, by the map's data)
     let q;
     if (PC) { // (the deck's: the projection inline, an object only for a star on the screen)
       const p = s.pos, d0 = p[0] - PC.C0, d1 = p[1] - PC.C1, d2 = p[2] - PC.C2;
       if (k > 0.25) {
         const e2 = z0 - PC.C2, fz = d0 * PC.f0 + d1 * PC.f1 + e2 * PC.f2;
-        if (fz >= 0.3) { const fx = PC.cx + (PC.FOC * (d0 * PC.r0 + d1 * PC.r1 + e2 * PC.r2)) / fz, fy = PC.cy - (PC.FOC * (d0 * PC.u0 + d1 * PC.u1 + e2 * PC.u2)) / fz; if (fx > -4 && fx < v.MW + 4 && fy > 14 && fy < v.H) { s.foot = [fx, fy]; footList.push(s); } }
+        if (fz >= 0.3) { const fx = PC.cx + (PC.FOC * (d0 * PC.r0 + d1 * PC.r1 + e2 * PC.r2)) / fz, fy = PC.cy - (PC.FOC * (d0 * PC.u0 + d1 * PC.u1 + e2 * PC.u2)) / fz; if (fx > -4 && fx < v.MW + 4 && fy > 14 && fy < v.H) { s.foot = [fx, fy]; footList.push(s); const dd = Math.hypot(fx - ocx, fy - ocy); if (dd < overD) { overD = dd; over = s; } } }
       }
       const z = d0 * PC.f0 + d1 * PC.f1 + d2 * PC.f2;
       if (z < 0.3) continue;
@@ -198,7 +208,7 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0, fine = null) {
     } else {
       q = proj(s.pos);
       // (where its stem meets the grid, drawn or not, even with the star itself off the screen: what the sight snaps to)
-      if (k > 0.25) { const ft = (proj.xyz ? proj.xyz(s.pos[0], s.pos[1], z0) : proj([s.pos[0], s.pos[1], z0])); if (inWin(ft)) { s.foot = [ft.x, ft.y]; footList.push(s); } }
+      if (k > 0.25) { const ft = (proj.xyz ? proj.xyz(s.pos[0], s.pos[1], z0) : proj([s.pos[0], s.pos[1], z0])); if (inWin(ft)) { s.foot = [ft.x, ft.y]; footList.push(s); const dd = Math.hypot(ft.x - ocx, ft.y - ocy); if (dd < overD) { overD = dd; over = s; } } }
       if (!inWin(q)) continue;
       if (k > 0.25) { s.at = [q.x, q.y]; atList.push(s); }
     }
@@ -229,6 +239,7 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0, fine = null) {
     todo.push({ s, q, k, c, stemmed, footR, isJ, markA });
   }
   if (deck) deck.end();
+  gal.mwOver = over; gal.mwOverAt = [ocx, ocy];
   for (const { s, q, k, c, footR, isJ, markA } of todo) {
     // (fainter the farther from the camera, so the near ones read; settled ones bigger while close in)
     const depth = s.exempt || s === sel || isJ ? 1 : Math.max(0.3, Math.min(1, (1.8 * cam.dist) / q.z));
