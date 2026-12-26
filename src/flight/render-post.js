@@ -354,7 +354,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     }
     const fine = G2; // (the frame the render scale's picture was made in: its counts are the frame's too)
     this.stats.hdrLook = null;
-    if (hdr) G2 = X.boundary(G2, tu, !quant, this.hdrLook(X, G2, fx, tu)); // (the float frame ends here: everything after is on bytes)
+    if (hdr) G2 = X.boundary(G2, tu, !quant, this.hdrLook(X, G2, fx, tu, P)); // (the float frame ends here: everything after is on bytes)
     if (fx) {
       if (fx.fxaa) { X.fxaa(G2); done.fxaa = true; }
       if (fx.sharpen) { X.sharpen(G2, SHARPEN_OPTIONS); done.sharpen = true; }
@@ -382,11 +382,12 @@ export class GraphicsRenderer extends SpaceRenderer {
    * The float frame's look before its boundary (src/render/hdr-look.js, docs/float-frame/README.md phases 2 to 4): the glare of the light above white (the BLOOM row: none
    * when OFF) and the eye's exposure (TONE MAPPING FILMIC; its clock is the page's, so a still clock holds it). Small passes only, nothing read back. ?hdrlook=1: neither.
    */
-  hdrLook(X, G, fx, tu) {
+  hdrLook(X, G, fx, tu, P) {
     const now = performance.now(), dt = this.eyeT == null ? 0 : (now - this.eyeT) / 1000;
     this.eyeT = now;
     if (!HDR_LOOK.look) { this.stats.hdrLook = null; return null; }
-    const go = fx && fx.bloom ? glareOptions(fx.bloom, fx.scale) : null, eye = tu && HDR_LOOK.eye ? X.eye(G, Math.max(0, dt)) : null;
+    // (the BLOOM row: the app's effects' own (fx) where the card ends the picture's effects, else the flight's options (P.bloom: a view whose bloom the app does after, on bytes))
+    const lvl = fx ? fx.bloom : (P && P.bloom) | 0, go = lvl ? glareOptions(lvl, fx ? fx.scale : this.scale || 1) : null, eye = tu && HDR_LOOK.eye ? X.eye(G, Math.max(0, dt)) : null;
     const look = { glare: go ? X.glare(G, go, eye) : null, eye };
     this.stats.hdrLook = { glare: go ? go.levels : 0, cross: !!(go && go.cross), eye: !!look.eye };
     return look;

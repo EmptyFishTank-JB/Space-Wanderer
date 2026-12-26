@@ -27,7 +27,7 @@ try {
  * picture's own pixels; 0: none) and its fall-off a pixel, and the most a pixel's light over white counts for (a single blazing pixel would else light the whole frame).
  */
 export const glareOptions = (level, s = 1) => (level >= 2
-  ? { k: 0.8, levels: 4, fall: 0.8, cross: 0.3, reach: 24, decay: 0.87, cap: 24, scale: s }
+  ? { k: 0.8, levels: 4, fall: 0.8, cross: 0.24, reach: 24, decay: 0.86, cap: 24, scale: s }
   : level === 1 ? { k: 0.55, levels: 2, fall: 0.7, cross: 0, reach: 0, decay: 0.87, cap: 24, scale: s } : null);
 
 /** A glow's weights by level, as the up chain adds them (each level plus `fall` times the wider one under it): level i's share of the whole. */
@@ -46,8 +46,8 @@ export function glareWeights(o) {
  */
 export const EYE = {
   cells: [16, 9], samples: 6, lit: 0.003, center: 0.6,
-  lo: 0.035, hi: 0.3, up: 0.5, down: 0.75, min: 0.35, max: 1.3,
-  coverLo: 0.04, coverHi: 0.3,
+  lo: 0.025, hi: 0.18, up: 0.4, down: 0.8, min: 0.35, max: 1.2,
+  coverLo: 0.04, coverHi: 0.4,
   tauDown: 0.55, tauUp: 2.2, gap: 1,
   luma: [0.2126, 0.7152, 0.0722],
 };

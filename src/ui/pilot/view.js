@@ -341,7 +341,7 @@ export function viewOps(pl) {
    */
   function postOpts(c, cam) {
     const chase = !!pl.flying && pl.session[pl.flying] === c && (pl.session.views[pl.flying] === 'chase' || pl.session.views[pl.flying] === 'free'); // (the free camera too: in focus at your craft)
-    return { tone: gfx('tone'), baked: gfx('bakedLight'), fog: gfx('fog') === 'pixels', shafts: gfx('shafts'), shadows: gfx('shadows'), detail: gfx('detail') === 'high', cloud3d: gfx('clouds3d'), dof: gfx('dof') && chase ? v3.len(v3.sub(pl.W(c).p, cam.p)) * 1000 : 0, gpu: gfxLive.renderer.path === 'gpu', frame: gpuFrameOn(), sea: gpuSeaWanted(gfxLive.renderer), ground: gpuGroundWanted(gfxLive.renderer), crisp: gpuCrispWanted(gfxLive.renderer), seamless: gpuSeamlessWanted(gfxLive.renderer), seabed: gpuSeabedWanted(gfxLive.renderer), fill: gpuFillWanted(gfxLive.renderer), raceFx: gpuFxWanted(gfxLive.renderer) };
+    return { tone: gfx('tone'), bloom: gfx('bloom') | 0, baked: gfx('bakedLight'), fog: gfx('fog') === 'pixels', shafts: gfx('shafts'), shadows: gfx('shadows'), detail: gfx('detail') === 'high', cloud3d: gfx('clouds3d'), dof: gfx('dof') && chase ? v3.len(v3.sub(pl.W(c).p, cam.p)) * 1000 : 0, gpu: gfxLive.renderer.path === 'gpu', frame: gpuFrameOn(), sea: gpuSeaWanted(gfxLive.renderer), ground: gpuGroundWanted(gfxLive.renderer), crisp: gpuCrispWanted(gfxLive.renderer), seamless: gpuSeamlessWanted(gfxLive.renderer), seabed: gpuSeabedWanted(gfxLive.renderer), fill: gpuFillWanted(gfxLive.renderer), raceFx: gpuFxWanted(gfxLive.renderer) };
   }
   /**
    * The one GPU frame (src/flight/render-post.js: every pass of the card in one frame, nothing read back): with RENDERER on GPU and a

@@ -12,10 +12,11 @@ export const EMISSIVE = {
   glare: 2,    // the middle of the star's glare (gpu-overlays-glsl.js GLOW_FS)
   lamp: 1.4,   // a lit lamp polygon (gpu-models-glsl.js): the Beetle's switched lamps, thruster glows, sparkles
   beacon: 2.5, // a lit beacon or navigation light
+  station: 1.6, // a station's own lit lamps (its hull's lights, the hall's strips): phase 1 left them at paint; the glare (light over white only) now carries them, at a hall's strips' cost checked by shots
   screen: 1,   // a cockpit's screen and its HUD panels: left at their paint (any boost doubled the glow round the HUD's text and dimmed its reading)
 };
-/** Phase 1's numbers (docs/float-frame/README.md): the star's face and point at their paint. */
-export const EMISSIVE_P1 = { ...EMISSIVE, star: 1, point: 1 };
+/** Phase 1's numbers (docs/float-frame/README.md): the star's face and point and the station's lamps at their paint. */
+export const EMISSIVE_P1 = { ...EMISSIVE, star: 1, point: 1, station: 1 };
 /** A linear multiplier as the factor on the frame's gamma-encoded value. */
 export const inGamma = (k) => Math.pow(k, 1 / 2.2);
 /** The factor for a kind on a frame: 1 on a byte frame. */
