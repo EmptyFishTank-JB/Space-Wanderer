@@ -6,11 +6,10 @@
 // Wind (docs/flora/README.md, "Wind"): the trunk sways with the height share squared, the branches bend, the leaves flutter on their branch's own phase, gusts travel down the wind. Every
 // clock is a whole number of turns of FLORA_WRAP (gpu-flora.js), so its wrap shows nothing.
 import { HEAD, PROJECT, INSTANCE_SHADOW } from './gpu-ground-glsl.js';
+import { CLEAR_TALL, CLEAR_CROWN } from './flora-const.js';
 
 /** Impostor views a side (hemi-octahedral), and texels a view. */
 export const IMP_N = 8, IMP_PX = 32, IMP_SIZE = IMP_N * IMP_PX;
-/** A ship clears plants taller than this (m: the ground cover stays under its hull), plus this share of a plant's own reach (its crown): flora-collide.js. */
-export const CLEAR_TALL = 1.2, CLEAR_CROWN = 0.6;
 /** The drawn ground's rings handed to the grass (the finest reaches 27 m at its nearest rim, the next twice that: past the grass's 42 m), their cells a side (ground.js CELLS) and vertices. */
 export const GRASS_RINGS = 2, CELLS = 16, RING_N = CELLS + 1;
 /** The wind's loop (s): every sway, bend, flutter and gust is a whole number of turns of it. */
