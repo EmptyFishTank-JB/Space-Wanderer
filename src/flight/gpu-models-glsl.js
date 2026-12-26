@@ -79,6 +79,8 @@ out vec2 vUV;
 flat out float vDith;     // a LOD crossfade's screen-door share (instance record: i9.w): 0 none; +t keeps the pixels whose Bayer threshold is under t, -t the others (the other LOD's)
 out vec4 vBk;             // the Beetle's baked light, per corner (rgb: light added, 0..255; a: what is left of the base light by occlusion); 0, 0, 0, 1 where there is none
 out vec2 vSm;              // a smooth-shaded face (F_SMOOTH): its light at this corner (interpolated) and 1; 0, 0 otherwise
+out vec3 vGl;              // glass (the weather's drops on it, unified terrain stage 4): its point in meters across and down the way the water runs on it, and 1; 0 on every other face
+uniform vec4 uGlass;       // the rain on the glass (0..1), the glass's wet (0..1), the clock (s, 0..600), the air's push up the glass (0..1: the speed's share)
 
 vec4 P(int poly, int k) { int per = ROW / PT; return texelFetch(uPoly, ivec2((poly % per) * PT + k, poly / per), 0); }
 vec4 I(int inst, int k) { int per = ROW / IT; return texelFetch(uInst, ivec2((inst % per) * IT + k, inst / per), 0); }
@@ -297,6 +299,15 @@ void main() {
     bk = vec4(c * (bn * (BK_BOUNCE * lamps) + vec3(sk * BK_SKY * day)), mix(1.0, ao, BK_AO));
   }
   vBk = bk;
+  // the glass's own axes for the drops: down the way the water runs on it (gravity, and the air's push back over a moving craft's glass: its forward is +x), across it
+  vGl = vec3(0.0);
+  if (kind == KIND_GLASS && uGlass.x + uGlass.y > 0.0) {
+    vec3 gn = hasN ? normalize(n) : vec3(0.0, 0.0, 1.0), fl3 = -U - vec3(1.0, 0.0, 0.0) * 2.5 * uGlass.w;
+    vec3 t1 = fl3 - gn * dot(fl3, gn);
+    t1 = dot(t1, t1) > 1e-6 ? normalize(t1) : normalize(abs(gn.x) < 0.9 ? cross(gn, vec3(1.0, 0.0, 0.0)) : cross(gn, vec3(0.0, 1.0, 0.0)));
+    vec3 t2 = cross(gn, t1), pm = pos * sc;
+    vGl = vec3(dot(pm, t2), dot(pm, t1), 1.0);
+  }
   vCol = vec4(airLit && airB != 0 ? c : col, 0.0);
   vTex = vec4(tex, shade, lvl, mipN);
   vSm = smoothF && has(fl, F_EXTTEX) ? vec2(smK, 1.0) : vec2(0.0);
@@ -333,6 +344,8 @@ flat in vec4 vAir;
 flat in vec3 vAirN;
 flat in vec3 vAirL;
 in vec2 vUV;
+in vec3 vGl;
+uniform vec4 uGlass;        // (the VS's: the rain on the glass, its wet, the clock, the air's push)
 layout(location = 0) out vec4 oC;
 layout(location = 1) out vec4 oZ;
 uniform sampler2D uBaseZ;   // the picture's depth as it is before this pass (the shared frame's: frame.js)
@@ -353,6 +366,33 @@ float bayer4(vec2 fc) {
   int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
   return (float(m[i]) + 0.5) / 16.0;
 }
+// the weather's water on glass at g (m: across, down the way it runs): beads that land and stay a while (1.6 cm cells, each its own moment, more in heavier rain and left behind while the glass is
+// wet), and runners sliding down their own lanes (2.4 cm apart, each at its own whole number of turns of the clock) with a wet trail above them. Returns the water's share of the pixel; hi its glint.
+float glH(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
+float glassWater(vec2 g, out float hi) {
+  float rain = uGlass.x, wet = uGlass.y, t = uGlass.z, m = 0.0;
+  hi = 0.0;
+  vec2 q = g / 0.016, c = floor(q), f = q - c;
+  float h1 = glH(c), h2 = glH(c + 17.3), h3 = glH(c + 41.9);
+  float per = 600.0 / floor(40.0 + 160.0 * h2), ep = floor(t / per + h1);
+  if (glH(c + ep * 7.31) < 0.32 * rain + 0.22 * wet) {
+    vec2 ctr = vec2(0.3 + 0.4 * h2, 0.3 + 0.4 * h3);
+    float r = 0.16 + 0.2 * h3, d = length(f - ctr);
+    m = max(m, smoothstep(r, r * 0.55, d));
+    hi = max(hi, smoothstep(r * 0.5, 0.0, length(f - ctr + vec2(0.08, 0.1))));
+  }
+  float lane = floor(g.x / 0.024), lh = glH(vec2(lane, 3.7));
+  if (lh < 0.45 * rain) {
+    float k = floor(3.0 + 10.0 * glH(vec2(lane, 9.1))), run = 0.9;
+    float s = fract(t * k / 600.0 + glH(vec2(lane, 5.3))) * run, y = mod(g.y, run), dy = y - s;
+    float x = abs(fract(g.x / 0.024) - 0.5) * 0.024;
+    float head = smoothstep(0.0045, 0.002, length(vec2(x, dy * 0.6)));
+    float trail = dy < 0.0 && dy > -0.12 ? smoothstep(0.0022, 0.001, x) * (1.0 + dy / 0.12) * 0.7 : 0.0;
+    m = max(m, max(head, trail));
+    hi = max(hi, head * 0.8);
+  }
+  return m;
+}
 float baseIz(ivec2 p) {
   return vNear > 0.5 ? 0.0 : zDecode(texelFetch(uBaseZ, p, 0)); // (a cockpit is in front of what is drawn: it is the eye's own, nothing to be behind)
 }
@@ -369,7 +409,10 @@ vec4 texel(int e, ivec2 t) {
 void main() {
   float iz = gl_FragCoord.w;
   if (iz <= baseIz(ivec2(gl_FragCoord.xy))) discard;
-  if (vDith != 0.0) { float b = bayer4(gl_FragCoord.xy); if (vDith > 0.0 ? b >= vDith : b < -vDith) discard; }
+  float glW = 0.0, glHi = 0.0;
+  if (vGl.z > 0.5) glW = glassWater(vGl.xy, glHi); // (only where the glass has the weather's water: uGlass all 0 in clear dry weather, and then vGl is 0)
+  if (vDith > 1.5) { if (glW < 0.5) discard; } // (a pane drawn for its water alone: the Beetle's glass with the eye in the cab)
+  else if (vDith != 0.0 && glW < 0.5) { float b = bayer4(gl_FragCoord.xy); if (vDith > 0.0 ? b >= vDith : b < -vDith) discard; }
   vec3 c;
   // (a hull in a giant's air: the lamp's number for this pixel, from the air at the point it is)
   bool airA = vAir.x > 0.5;
@@ -407,11 +450,13 @@ void main() {
     }
     c = min(vec3(255.0), floor(floor(tx.rgb * 255.0 + 0.5) * (sh * grain) / 256.0));
   } else c = floor(clamp((airA ? vCol.rgb * lamA : vSm.y > 0.5 ? vCol.rgb * vSm.x : vCol.rgb) * vBk.a + vBk.rgb, 0.0, 255.0));
+  if (glW > 0.0) c = floor(clamp(mix(c, mix(c, vec3(150.0, 158.0, 170.0), 0.55) + vec3(45.0, 46.0, 48.0) * glHi, glW), 0.0, 255.0)); // (a drop: the sky and the ground behind it bent small into a gray, its glint)
   if (vCol.w > 0.5) { // (a light source on the float frame: brighter than paint where it is lit; a lamp switched off or dim stays as it was)
     float k = vCol.w < 1.5 ? uEm.x : vCol.w < 2.5 ? uEm.y : vCol.w < 3.5 ? uEm.z : uEm.w;
     c *= mix(1.0, k, abs(vCol.w - 3.0) < 0.5 ? 1.0 : smoothstep(215.0, 250.0, max(c.r, max(c.g, c.b))));
   }
   oC = vec4(c / 255.0, vFade > 0.0 ? vFade : 1.0); // (a faded creature is blended by the share in the alpha, with the depth left alone: its own draw)
+  if (vDith > 1.5) iz *= 0.97; // (the water on the cab's pane stands just beyond it: the readouts on the glass stay in front of it)
   oZ = encode(vNear > 0.5 ? iz + 1000.0 : iz); // (the cockpit's depth is nearer than anything: the haze, the air and the depth of field leave it alone)
   gl_FragDepth = iz / (1.0 + iz);
   if (vNear > 0.5) gl_FragDepth = 0.999 + 0.001 * gl_FragDepth; // (the cockpit's own depth range: above every model of the world)

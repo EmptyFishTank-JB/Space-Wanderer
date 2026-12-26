@@ -61,7 +61,7 @@ import { hasCloud, climateOf } from './gpu-cloud3d.js';
 import { gpuAlienAir, alienAirOf, alienAirPlan } from './gpu-alien-air.js';
 import { cloudOffOf } from './weather.js';
 import { groundWeather, wxUniforms, wxActive, KIND as WX_KIND } from './wx-here.js';
-import { setFrameWx, frameWxNow } from './gpu-wx-ground-glsl.js';
+import { setFrameWx, setGlassWx, glassWxNow } from './gpu-wx-ground-glsl.js';
 import { gpuPrecip, precipFrame } from './gpu-precip.js';
 import { windHere } from './flora.js';
 import { heightAt } from './terrain-sample.js';
@@ -180,7 +180,7 @@ export class GraphicsRenderer extends SpaceRenderer {
       lost = true;
     } finally {
       F.deferred = false; this.G = null; this.F = null; this.BL = null; this.inLayer = false; F.where = 'cpu'; this.snapOn = false;
-      setFrameWx(null); // (the weather is this frame's: a frame the processor draws has none)
+      setFrameWx(null); setGlassWx(null); // (the weather is this frame's: a frame the processor draws has none)
       this.stats.gpuFrame = { ...F.counts, pictures: F.pictures || 0, sentPictures: F.pictureNames ? [...F.pictureNames] : [], tail: !!this.tailOnCard, lost, syncs: this.syncs, leftovers: this.leftovers, layerMs: +this.layerMs.toFixed(3), overlays: this.ovStats || null, fx: this.fxLast || null };
     }
     // (the card lost under the frame: the same frame drawn again on the processor, as it would have been)
@@ -341,7 +341,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.flushLayers();
     F.size(R.w, R.h); // (a frame with no pass of the card in it: the frame is as big as the picture still)
     F.upload(R);
-    this.precipOnCard(); // (the rain and snow round the eye, by depth, before the cab: gpu-precip.js)
+    this.precipOnCard(o); // (the rain and snow round the eye, by depth, before the cab; the water on a cockpit's glass: gpu-precip.js)
     this.jumpOnCard(o); // (Continuum's jump: the trip's sky, under the cab: gpu-jump-draw.js)
     this.cabOnCard(o); // (the cab, the visor and the struts, inside the frame: GPU stage 5g)
     if (X) this.postOnCard(X, F, o, air);
@@ -436,9 +436,10 @@ export class GraphicsRenderer extends SpaceRenderer {
    * stats.wx: what it found.
    */
   wxFrame(o) {
-    this.wxP = null; this.stats.wx = null; setFrameWx(null);
+    this.wxP = null; this.wxGlass = null; this.stats.wx = null; setFrameWx(null); setGlassWx(null);
     const search = (typeof location !== 'undefined' && location.search) || '';
     if (/[?&]wxground=0\b/.test(search) || !(o.post && o.post.gpu) || !o.scene || !o.cam) return;
+    if (o.craft && (o.craft.dock || o.craft.mode === 'docked')) return; // (in a port's hangar: under its roof)
     let body = null, best = Infinity;
     for (const b of o.scene.bodies) { if (!solid(b) || !b.atmosphere || b.atmosphere === 'none' || !b.basis) continue; const a = v3.len(v3.sub(o.cam.p, b.c)) - b.R; if (a < best) { best = a; body = b; } }
     if (!body || best > 8) return;
@@ -459,16 +460,31 @@ export class GraphicsRenderer extends SpaceRenderer {
     const dt = L ? t - L.t : 0, camV = L && dt > 1e-4 && dt < 0.5 ? [(eyeM[0] - L.eyeM[0]) / dt, (eyeM[1] - L.eyeM[1]) / dt, (eyeM[2] - L.eyeM[2]) / dt] : (L && dt === 0 ? L.camV : [0, 0, 0]);
     this.wxLast = { t, eyeM, camV };
     const under = r - body.R < 0 && body.seas;
-    const P = k > 0 && !under ? precipFrame({ ...G, rain: G.rain * k, snow: G.snow * k }, { dir: wind.dir, ms: U[11] }, { eyeM, up: nB }, mt, sunUp, body.g || 9.81) : null;
+    const P = k > 0 && !under ? precipFrame({ ...G, rain: G.rain * k, snow: G.snow * k }, { dir: wind.dir, ms: U[11] }, { eyeM, up: nB }, mt, sunUp, body.g || 9.81, skyOf(body.b)) : null;
     if (P) this.wxP = { P, f: rotate(o.cam.f, body.axis, -body.spin), r: rotate(o.cam.r, body.axis, -body.spin), u: rotate(o.cam.u, body.axis, -body.spin), camV };
+    // the water on glass (the models' pass): the rain landing on it, the wet it keeps after (drying faster than the ground), the clock, the air's push up it at the craft's speed
+    const fallL = G.rain * k + (G.snow > 0 ? 0 : 0), glassWet = Math.min(1, G.wet * 0.7 + G.snow * 0.3 * k);
+    if (fallL > 0.004 || glassWet > 0.004) {
+      setGlassWx(new Float32Array([fallL, glassWet, U[6], Math.min(1, Math.hypot(camV[0], camV[1], camV[2]) / 22)]));
+      this.wxGlass = { up: nB, r: rotate(o.cam.r, body.axis, -body.spin), u: rotate(o.cam.u, body.axis, -body.spin) };
+    }
     this.stats.wx = { kind: G.kind, rain: +G.rain.toFixed(3), snow: +G.snow.toFixed(3), wet: +G.wet.toFixed(3), puddle: +G.puddle.toFixed(3), snowCover: +G.snowCover.toFixed(3), temp: +G.temp.toFixed(1), overcast: +G.overcast.toFixed(2), agl: Math.round(agl), forced: !!forced, precip: null };
   }
-  /** The rain and snow round the eye (this.wxP: wxFrame's) laid into the frame by the card (gpu-precip.js). */
-  precipOnCard() {
-    const W = this.wxP, D = W ? gpuPrecip() : null;
+  /**
+   * The rain and snow round the eye (this.wxP: wxFrame's) laid into the frame by the card (gpu-precip.js), then the water on a cockpit's glass where the glass is not a model's pane (a shipyard
+   * ship's canopy, the struts' cockpit, the helm's windows under the walk's cover: o.cockpit, o.cabin 'frame:...', o.cover; the Beetle's windshield is its own pane, gpu-models-glsl.js).
+   */
+  precipOnCard(o) {
+    const W = this.wxP, D = (W || this.wxGlass) ? gpuPrecip() : null;
     if (!D || !this.F) return;
-    const R = this.R, ok = D.draw(W.P, { W: R.w, H: R.h, FOCAL: R.focal, scale: R.w / 320, f: W.f, r: W.r, u: W.u }, W.camV);
-    if (this.stats.wx) this.stats.wx.precip = ok ? D.last : { failed: D.error || '?' };
+    const R = this.R, view = { W: R.w, H: R.h, FOCAL: R.focal, scale: R.w / 320 };
+    if (W) { const ok = D.draw(W.P, { ...view, f: W.f, r: W.r, u: W.u }, W.camV); if (this.stats.wx) this.stats.wx.precip = ok ? D.last : { failed: D.error || '?' }; }
+    const g = glassWxNow(), screenGlass = o && (o.cockpit || o.cover || (o.cabin && typeof o.cabin.key === 'string' && o.cabin.key.startsWith('frame:')));
+    if (screenGlass && this.wxGlass && g[0] + g[1] > 0) {
+      const { up, r, u } = this.wxGlass, dx = -v3.dot(up, r), dy = v3.dot(up, u), l = Math.hypot(dx, dy);
+      const ok = D.glass(g, view, l > 0.2 ? [dx / l, dy / l] : [0, 1]);
+      if (this.stats.wx) this.stats.wx.glass = ok;
+    }
   }
   /** Whether the card can draw Continuum's jump into this frame (else the game draws the old tunnel: src/ui/pilot.js spaceView). */
   jumpReady(o) { return !!this.frameFor(o) && !!gpuJump(); }
