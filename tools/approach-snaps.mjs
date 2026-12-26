@@ -27,6 +27,8 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, flag = (n) => args.includes(n);
 const REAL = realGpu(args), N = +opt('--steps', 320), FROM = +opt('--from', 30000), TO = +opt('--to', 0.05), TAG = opt('--tag', 'run'), DT = +opt('--dt', 50), PER = +opt('--per', 3);
 const K = +opt('--k', 2.6), MIN = +opt('--min', 1.2), OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'approach-snaps'))), EXTRA = opt('--query', ''), VW = +opt('--w', 640), VH = +opt('--h', 360);
+const OFF = opt('--off', '').split(',').filter(Boolean); // (a diagnosis: the renderer's methods by these names do nothing, e.g. lightsOnCard,cityOnCard)
+const PICK = opt('--pick', '').split(';').filter(Boolean).map((s) => s.split(',').map(Number)); // (with --dump: what the world is under these pixels of the 320 x 180 picture)
 const DUMP = opt('--dump', '').split(',').filter(Boolean).map(Number); // (km: print the renderer's read-outs at the steps nearest these)
 const ONLY_FROM = +opt('--only-from', Infinity), ONLY_TO = +opt('--only-to', 0); // (a band of the schedule only: quicker when chasing one switch)
 /** The approaches: a world (its system and body id) and the kind of site (dry: the golden run's flat dry sunlit ground; coast: dry ground a few km from the sea; any: anywhere lit). */
@@ -67,7 +69,8 @@ async function openPage(W) {
   p.on('console', (m) => { if ((m.type() === 'error' && !/404/.test(m.text())) || /shader|would not build/i.test(m.text())) console.log('console', m.type(), m.text().slice(0, 600)); });
   let system = W.system;
   if (system === 'auto-water') system = 'real:sol'; // (found below, from the galaxy's systems)
-  const q = `${REAL ? '' : 'gpureal=1&'}renderer=gpu&gpuframe=1&gpuground=1&gpusea=1&gputrack=1${EXTRA ? `&${EXTRA}` : ''}`;
+  // (--query's own flag=0 for one of the defaults takes it out: gpusea=0 leaves the card's sea off on a software card)
+  const q = ['renderer=gpu', 'gpuframe=1', 'gpuground=1', 'gpusea=1', 'gputrack=1', ...(REAL ? [] : ['gpureal=1'])].filter((f) => !EXTRA.split('&').includes(f.replace('=1', '=0'))).join('&') + (EXTRA ? `&${EXTRA}` : '');
   await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${system}&${q}`);
   await p.waitForFunction(() => window.__pilot && window.__pilot.session && window.__pilot.session.scene, null, { timeout: 300000 });
   if (W.system === 'auto-water') {
@@ -127,7 +130,7 @@ const findSite = (p, W) => p.evaluate(async ([BODY, kind]) => {
 }, [W.body, W.site]);
 
 /** The free camera at `km` over the site's ground on the glide path toward it, pitched down by pitchAt; the ship parked out of view. */
-const put = (p, W, km, pitch, back) => p.evaluate(async ([BODY, km, pitch, back]) => {
+const put = (p, W, km, pitch, back) => p.evaluate(async ([BODY, km, pitch, back, OFF]) => {
   const W3 = await import('/src/flight/world3d.js'), pl = window.__pilot, sc = pl.session.scene, body = sc.byId[BODY], sh = pl.session.ship, V = W3.v3;
   sh.dock = null; sh.atSpire = null; sh.dockSpire = null; pl.session.inside = false; pl.session.look = null; pl.session.rover = null; sh.fr = { kind: 'spin', id: body.id };
   if (!pl.session.fcam) pl.enterFreeCam();
@@ -139,9 +142,22 @@ const put = (p, W, km, pitch, back) => p.evaluate(async ([BODY, km, pitch, back]
   // (the ship 5 km behind the eye, out of the picture (the free camera keeps within 8 km of it: freecam.js REACH_KM); the orbits' lines off: both move across the picture and are not what is looked for)
   sh.p = V.sub(P, V.mul(look, 5)); sh.v = [0, 0, 0]; sh.mode = 'normal'; sh.gear = false;
   const { SpaceRenderer } = await import('/src/flight/render.js'), RP = SpaceRenderer.prototype;
-  if (!RP.__noOrbits) { RP.__noOrbits = true; const f0 = RP.render; RP.render = function (ctx, o, ...a) { return f0.call(this, ctx, o && o.scene ? { ...o, orbits: false } : o, ...a); }; }
+  if (!RP.__noOrbits) { RP.__noOrbits = true; const f0 = RP.render; RP.render = function (ctx, o, ...a) { for (const m of OFF) if (typeof this[m] === 'function') this[m] = () => false; return f0.call(this, ctx, o && o.scene ? { ...o, orbits: false } : o, ...a); }; }
   return { km, ground: g };
-}, [W.body, km, pitch, back]);
+}, [W.body, km, pitch, back, OFF]);
+
+/** What lies under pixels (x, y of the 320 x 180 picture): the ray from the eye to the ground's sphere, and the world's own answers there (wet, relief, the floor's depth, the river's share). */
+const pick = (p, W, xy) => p.evaluate(async ([BODY, xy]) => {
+  const W3 = await import('/src/flight/world3d.js'), G = await import('/src/flight/geo.js'), pl = window.__pilot, body = pl.session.scene.byId[BODY], V = W3.v3, c = pl.session.fcam, r = window.__rend;
+  const F = r && r.R ? r.R.focal / (r.R.scale || 1) : 160, out = [];
+  for (const [x, y] of xy) {
+    const d = V.norm(V.add(V.add(c.f, V.mul(c.r, (x + 0.5 - 160) / F)), V.mul(c.u, -(y + 0.5 - 90) / F))), o = V.sub(c.p, body.c), b = V.dot(o, d), q = b * b - (V.dot(o, o) - body.R * body.R);
+    if (q < 0) { out.push({ x, y, sky: true }); continue; }
+    const n = W3.toBody(body, V.norm(V.add(o, V.mul(d, -b - Math.sqrt(q))))), ll = G.latLonOfDir(body, n);
+    out.push({ x, y, lat: +ll.lat.toFixed(3), lon: +ll.lon.toFixed(3), wet: !!W3.wetAt(body, n), reliefM: +(W3.relief(body, n) * 1000).toFixed(1), bedM: W3.bedDepthM ? W3.bedDepthM(body, n) : null, river: W3.riverShare ? +W3.riverShare(body, n).toFixed(3) : null });
+  }
+  return out;
+}, [W.body, xy]);
 
 /** What the renderer says it did this frame (dev.stats(), flattened), plus the eye's own numbers. */
 const readout = (p) => p.evaluate(() => { try { return JSON.parse(JSON.stringify(window.__pilot.dev.stats())); } catch { return {}; } });
@@ -215,6 +231,7 @@ try {
       await p.evaluate(([n, dt]) => window.__draw(n, dt), [PER, DT]);
       pngs.push((await p.screenshot()).toString('base64'));
       reads.push(flatten(await readout(p)));
+      if (PICK.length && DUMP.some((x) => Math.abs(Math.log(x / km)) < 0.017)) console.log(`  picks at ${km.toFixed(3)} km:`, JSON.stringify(await pick(p, W, PICK)));
       if (DUMP.some((x) => Math.abs(Math.log(x / km)) < 0.017)) console.log(`  read-outs at ${km.toFixed(3)} km:`, JSON.stringify(await readout(p)));
       if (i % 40 === 0) console.log(`  ${key} step ${i}/${alts.length} at ${km.toFixed(3)} km`);
     }

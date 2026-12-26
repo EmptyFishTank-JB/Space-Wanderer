@@ -211,6 +211,12 @@ export function crispVerts(body, g, M, Pc = null, seabed = false) {
     else if (!oi && oj) mixN((j - 1) * n + i, (j + 1) * n + i, v);
     else mixN((j - 1) * n + i - 1, (j + 1) * n + i + 1, v);
   }
+  // (a stitched ring's odd rim vertices stand at the middle of the two beside them (ground.js stitched), not at the world's height there: the height the card reads for them is that middle's too, so the
+  // surface its fragments take their depth on (gpu-ground-glsl.js, the chord's sagitta) is the one the coarser ring's edge makes there, and the two rings meet; land only, the sea's are pinned above)
+  if (g.stitched) {
+    const pin = (v, a, b) => { if (!sea[v]) { h[v] = (h[a] + h[b]) / 2; hT[v] = h[v]; } };
+    for (let k = 1; k < n - 1; k += 2) { pin(k, k - 1, k + 1); pin((n - 1) * n + k, (n - 1) * n + k - 1, (n - 1) * n + k + 1); pin(k * n, (k - 1) * n, (k + 1) * n); pin(k * n + n - 1, (k - 1) * n + n - 1, (k + 1) * n + n - 1); }
+  }
   return { h, rs, nv, hT, rT, nT, depth: bed || (seabed && depth) ? depth : null };
 }
 
@@ -317,7 +323,7 @@ export function packGround(c, view, plan, out = new Float32Array(GROUND_FLOATS))
   plan.slots.forEach(({ S, layer }, k) => {
     put(SH.GRIDS + k, (S.Pc[0] - eyeB[0]) * 1000, (S.Pc[1] - eyeB[1]) * 1000, (S.Pc[2] - eyeB[2]) * 1000, layer);
     const R = S.ring || ringOf(S.Pc);
-    put(SH.RING + k, ...R.dir, R.invR); put(SH.RING + MAX_GRIDS + k, ...R.K, 0); put(SH.RING + 2 * MAX_GRIDS + k, ...R.off, 0);
+    put(SH.RING + k, ...R.dir, R.invR); put(SH.RING + MAX_GRIDS + k, ...R.K, 0); put(SH.RING + 2 * MAX_GRIDS + k, ...R.off, 1 / R.invR - body.R * 1000); // (w: the ring's middle's height over the sea's level, m: the fragment's depth on the surface, gpu-ground-glsl.js)
     const g = plan.slots[k].g;
     if (g.F && eyeF) {
       // (the seamless look: where the eye is among the ring's cells, in the cube face's own coordinates, as the grids' windows are laid; and, for the finest ring, how many cells high: it is given up for a

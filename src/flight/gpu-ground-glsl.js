@@ -476,6 +476,21 @@ layout(location = 1) out vec4 oDepth;
 void main() {
   ivec2 P = ivec2(gl_FragCoord.xy);
   float iz = gl_FragCoord.w;
+  // (the depth of the surface the corners' heights make, not of the flat triangle between them: a ring's triangle is a chord, under the sphere by its sagitta, up to tens of meters on the outer
+  // rings' cells, so low ground a few meters over the sea's level lay under the sea's own sphere and the far sea was drawn over it (pale lobes that came and went as the rings refined): the point is
+  // lifted along the world's up to the radius its interpolated height gives, from small numbers only (the ring's middle, its height, the point from it), and the ray's depth taken there)
+  {
+    int sl = int(vSlot + 0.5);
+    vec4 rgD = uG[SH_RING + sl];
+    vec3 yD = vPW - uG[SH_GRIDS + sl].xyz;
+    float dyD = dot(rgD.xyz, yD), drD = dyD + (dot(yD, yD) - dyD * dyD) * 0.5 * rgD.w;
+    float sag = (vNH.w - uG[SH_RING + 2 * MAXG + sl].w) - drD;
+    if (sag > 0.0) {
+      float tD = length(vPW);
+      float cD = max(0.06, -dot(vPW / tD, normalize(rgD.xyz + yD * rgD.w)));
+      iz *= tD / max(tD - sag / cD, 0.5 * tD); // (iz is 1 / the view's depth: the ray's length scales it)
+    }
+  }
   if (iz <= zDecode(texelFetch(uBaseZ, P, 0))) discard;
   int fl = int(uG[SH_VIEW].w + 0.5);
   vec3 tint = vTint;
