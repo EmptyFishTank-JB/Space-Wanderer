@@ -35,8 +35,23 @@ node tools/terrain-gpu-check.mjs --v3only
 
 ## Measured
 
-MEASURED
+Cloud container, SwiftShader as the card; frame times are SwiftShader's, not a real card's. The machine was shared with other sessions' test runs, so the processor timings are rough.
+
+- **Card against processor** (`gpu-check.json`: the game's own height pass with its per-patch lists, patches placed on the biggest rivers, the streams by them, deltas, fans and canyons, at the finest, a middle and a coarse level): 0.355 m worst at any level (Earth, as before this stage: its heights are the biggest), Tamsin 0.26 m, the generated rift world 0.08 m (0.14 m on the parent grid), Titan 0.05 m, Mars 0.05 m; none over 0.6 m. Finest vertices against what is felt on ground at 30 degrees or steeper: 17 cm worst (Earth), 1 to 6 cm on the others. A patch's list: at most 70 records (Titan), never past the 128 the card takes.
+- **The JS twin** agrees with `heightSmooth3` to under 1e-9 km at 1.5 m, 30 m, 500 m and 4 km spacings on rivers, fans and canyons (`tests/terrain-rivers.test.mjs`).
+- **The network** (`tests/terrain-rivers.test.mjs`): on Earth no level 0 bed runs uphill and every land cell reaches the sea; the biggest basin is between 1 and 30 million km² (11 million: the Amazon's is 7); finer streams' beds never lie under what they run into (over a fifth join a coarser river directly; under a tenth are held over a hollow); Coprates and Melas Chasmata over 4 km under their rims, Kasei Valles shallower; a generated rift kilometers under the ground beside it; deltas on Earth, alluvial fans on Tamsin.
+- **Slopes:** Earth's land at drama 1 keeps a median slope of 2.6 degrees (1.7 without rivers) and a 90th percentile of 24 (19 without; the test's limit is 25): the valleys' walls are capped at about 24 degrees past the ground's own slope on a wet world, and no valley cuts deeper than 0.3 of the relief round its node. Mars's walks stay under 8 m in a 1 m step.
+- **A sample of the ground** in Node: a felt-height query warm 33 microseconds with the rivers, 20 without (Earth); 160 to 260 cold, while the cells' nodes are first made. A patch's list: 0.1 to 0.3 ms warm, up to 2.7 ms cold. Making a world's level 0: 0.4 s on Earth (24,576 ground samples), 0.7 s on Tamsin, on first ask. The network's memory: about 250 MB at its cap (300,000 nodes and ground samples, then cleared and made again as asked).
+- **Frames** (SwiftShader, 640 x 360; `check.json`): FRAMES
 
 ## Left rough
 
-ROUGH
+- The card has not run any of it: the look of the wet channels with materials, the frame budget (the height pass now loops its patch's rivers, up to 70, after its impacts).
+- The processor's cost: a new patch's list takes 0.1 to 0.3 ms warm and up to 2.7 ms while its cells' nodes are first made, so a frame making 32 patches over fresh ground can spend tens of milliseconds there; a world's level 0 (0.4 to 0.7 s) is made on first ask, not sliced into the arrival's preparation.
+- Rain is not modeled (the planet generator's climate is a later task): a world's flow is its area, less on arid land. Earth's rivers are not its real ones (its ground is not real elevation); they end at its real coasts.
+- Lakes in closed basins are not drawn as water; a dry world's rivers end in its basins, a wet world's pass through to the spill. Deltas do not build land out into the sea (the sea's mask is untouched).
+- Water is the carved channel drawn wet, on the card only: a river narrower than about a quarter of a vertex spacing shows no water; the near ground and the processor's raster show the channel without the wet look; the map from orbit does not show the rivers.
+- Meanders are a sine inside the floodplain (no oxbows, no cutoffs); a course wanders by a smooth noise of 7% of its piece's length; tributaries of the finer levels can still read as straight from high up.
+- Rocks and plants are not cleared from the channels (`scatter.js`).
+- A young crater keeps the rivers off its bowl only where they would cut less than about its depth; older craters and the volcanoes are cut through where the network crosses them.
+- Valles Marineris's floors are a depth under the ground there, not its real elevations; its interior layered deposits, chaos terrain and landslides are not built. Venus's canali and the Moon's rilles are not built; nor are the plan's fjords, glacial U troughs, coastal cliffs and karst.
