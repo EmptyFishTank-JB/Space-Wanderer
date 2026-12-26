@@ -186,3 +186,22 @@ test('the fill\'s worker: the job goes out once the set has settled, the last fi
     assert.equal(got.posOf[0], sp[0].pos, 'naming its spheres by their places');
   } finally { delete globalThis.Worker; setFillWorker(false); }
 });
+
+test('the haze\'s kept list follows the set: the live slots are hazeWorld\'s list, only the written slots go up', async () => {
+  const { HazeWorld } = await import('../src/render/haze.js');
+  const all = cluster(200, 9), C = [0, -60, 25], hw = new HazeWorld();
+  let set = all.slice(0, 150);
+  hw.sync(set, COLS, C, { setSig: 'a' });
+  assert.equal(hw.take().full, true, 'the first list whole');
+  const live = () => { const out = []; for (let q = 0; q < hw.cap; q++) { const o = q * HSTRIDE; if (hw.inst[o + 3] > 0) out.push(Array.from(hw.inst.subarray(o, o + 4)).map((v) => v.toFixed(3)).join()); } return out.sort(); };
+  for (let step = 0; step < 5; step++) {
+    set = set.slice(3).concat(all.slice(150 + step * 3, 153 + step * 3));
+    assert.equal(hw.sync(set, COLS, C, { setSig: `s${step}` }), true);
+    const ref = hazeWorld(set, COLS, hw.O), want = [];
+    for (let k = 0; k < ref.n; k++) want.push(Array.from(ref.inst.subarray(k * HSTRIDE, k * HSTRIDE + 4)).map((v) => v.toFixed(3)).join());
+    assert.deepEqual(live(), want.sort(), 'the same spheres live');
+    const up = hw.take();
+    assert.ok(!up.full && up.runs.reduce((a, [x, y]) => a + y - x, 0) <= 6, 'only the six slots written go up');
+  }
+  assert.equal(hw.sync(set, COLS, [1, -59, 25], { setSig: 's4' }), false, 'the camera alone: nothing');
+});

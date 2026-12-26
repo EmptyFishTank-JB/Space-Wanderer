@@ -139,6 +139,59 @@ export function hazeWorld(spheres, cols, O, opts = {}) {
   });
   return { n, inst, O };
 }
+/**
+ * hazeWorld's list kept from frame to frame and UPDATED as the set changes (a turning or panning view drops and adds a few spheres every
+ * frame: the whole list sent up again each time was more than buildHaze's own): each sphere keeps a slot (an emptied one has r 0, which the
+ * card's vertex shader draws nothing for), the pocket balls follow the spheres' slots, and only the slots written since are sent
+ * (take(): { full } or { runs: [[first, past]] } in instances). sync() returns whether anything changed.
+ */
+export class HazeWorld {
+  constructor() { this.O = null; this.cap = 0; this.inst = new Float32Array(0); this.slotOf = new Map(); this.free = []; this.top = 0; this.full = true; this.dirty = []; this.sig = ''; this.blobAt = 0; this.blobN = 0; this.fillKey = null; this.cw = new Map(); }
+  get n() { return this.blobAt + this.blobN; }
+  sync(spheres, cols, C, { fill = null, setSig = '' } = {}) {
+    const far = this.O && Math.hypot(C[0] - this.O[0], C[1] - this.O[1], C[2] - this.O[2]) > 256;
+    if (setSig && setSig === this.sig && (fill ? fill.sig : '-') === this.fillKey && !far) return false;
+    const colKey = cols.map((c) => c.join()).join(';');
+    if (!this.O || far || colKey !== this.colKey || spheres.length + BLOB_MAX > this.cap) this.reset(C, spheres.length, colKey);
+    const O = this.O, I = this.inst, seen = new Set();
+    const put = (q, s, cw) => { const o = q * STRIDE, c = cols[s.fi] || [200, 200, 200]; I[o] = s.pos[0] - O[0]; I[o + 1] = s.pos[1] - O[1]; I[o + 2] = s.pos[2] - O[2]; I[o + 3] = s.r; I[o + 8] = c[0] / 255; I[o + 9] = c[1] / 255; I[o + 10] = c[2] / 255; I[o + 11] = cw; this.mark(q); };
+    const enclosed = new Set();
+    if (fill) for (const rg of fill.regions) for (const i of rg.list) if (spheres[i] && spheres[i].fi !== rg.fi) enclosed.add(i);
+    spheres.forEach((s, k) => {
+      const key = s.pos, cw = enclosed.has(k) ? ENCLOSED_W : 1;
+      let q = this.slotOf.get(key);
+      if (q !== undefined && (I[q * STRIDE + 3] !== Math.fround(s.r) || I[q * STRIDE + 8] !== Math.fround((cols[s.fi] || [200])[0] / 255))) q = undefined; // (the same place, another sphere)
+      if (q === undefined) { q = this.slotOf.get(key); if (q === undefined) q = this.free.length ? this.free.pop() : this.top++; this.slotOf.set(key, q); put(q, s, cw); }
+      else if (I[q * STRIDE + 11] !== cw) { I[q * STRIDE + 11] = cw; this.mark(q); }
+      seen.add(key);
+    });
+    for (const [key, q] of this.slotOf) if (!seen.has(key)) { this.slotOf.delete(key); I[q * STRIDE + 3] = 0; this.mark(q); this.free.push(q); }
+    // the pocket balls, after the spheres' slots (all of them again when the fill changed)
+    const fk = fill ? fill.sig : '-';
+    if (fk !== this.fillKey || this.blobAt !== this.cap - BLOB_MAX) {
+      const blobs = fill ? hazeBlobs(fill, spheres) : [];
+      this.blobAt = this.cap - BLOB_MAX; this.blobN = Math.min(BLOB_MAX, blobs.length);
+      for (let e = 0; e < BLOB_MAX; e++) { const q = this.blobAt + e; if (e < this.blobN) put(q, blobs[e], 1); else if (I[q * STRIDE + 3] !== 0) { I[q * STRIDE + 3] = 0; this.mark(q); } }
+      this.fillKey = fk;
+    }
+    this.sig = setSig || `${Math.random()}`;
+    return true;
+  }
+  reset(C, n, colKey) {
+    this.O = C.map((v) => Math.round(v)); this.colKey = colKey;
+    let cap = 1024; while (cap < (n + BLOB_MAX) * 1.25) cap *= 2;
+    this.cap = cap; this.inst = new Float32Array(cap * STRIDE); this.slotOf.clear(); this.free = []; this.top = 0; this.full = true; this.dirty = []; this.fillKey = null; this.blobAt = 0; this.blobN = 0;
+  }
+  mark(q) { if (!this.full) this.dirty.push(q); }
+  /** The instances to send since the last call: { full } or { runs: [[first, past]] } (merged). */
+  take() {
+    if (this.full) { this.full = false; this.dirty.length = 0; return { full: true, runs: [] }; }
+    const d = this.dirty.sort((a, b) => a - b), runs = [];
+    for (const q of d) { const l = runs[runs.length - 1]; if (l && q <= l[1]) l[1] = Math.max(l[1], q + 1); else runs.push([q, q + 1]); }
+    this.dirty = [];
+    return runs.length > 64 ? { full: true, runs: [] } : { full: false, runs };
+  }
+}
 /** The texels whose centers lie in the window and one beyond it (buildHaze's ti0, tj0, ti1, tj1). */
 export function hazeTexels(size, view) {
   const { bw, bh, S } = hazeDims(size.w, size.h);

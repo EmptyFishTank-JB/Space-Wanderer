@@ -94,7 +94,8 @@ const NONE = [];
  */
 export const SPLIT_LOOK = 256, RELABEL_FRAMES = 30;
 const LIVE = new Map(); // (which spheres show: by the sphere, checked against its neighbors')
-const mix32 = (x, y, z, r) => { let h = 0x9e3779b9; for (const v of [x, y, z, r]) { h = Math.imul(h ^ Math.round(v * 1000), 0x85ebca6b); h ^= h >>> 15; } return h >>> 0; };
+const mix1 = (h, v) => { h = Math.imul(h ^ Math.round(v * 1000), 0x85ebca6b); return h ^ (h >>> 15); };
+const mix32 = (x, y, z, r) => mix1(mix1(mix1(mix1(0x9e3779b9, x), y), z), r) >>> 0; // (bubbles3d.js's, with no array made for each call)
 /**
  * The world scene (see the head of this file). sync() takes each frame's set and returns whether anything changed; the textures' copies
  * (tex.uSph, uWall, uIdx, uReg, uFac, uFlag) and the counts (cap: sphere slots, walls: wall items, nr: regions) are what the card reads.
@@ -105,7 +106,7 @@ export class BubbleWorld {
   reset(cap) {
     this.cap = cap; this.O = [0, 0, 0]; this.kS = -1; this.shade = false; this.sig = ''; this.fillSig = ''; this.n = 0;
     this.x = new Float64Array(cap); this.y = new Float64Array(cap); this.z = new Float64Array(cap); this.r = new Float64Array(cap); this.r2 = new Float64Array(cap);
-    this.fac = new Int32Array(cap).fill(-1); this.alive = new Uint8Array(cap); this.grp = new Int32Array(cap).fill(-1); this.live = new Uint8Array(cap);
+    this.hs = new Uint32Array(cap); this.fac = new Int32Array(cap).fill(-1); this.alive = new Uint8Array(cap); this.grp = new Int32Array(cap).fill(-1); this.live = new Uint8Array(cap);
     this.posOf = new Array(cap).fill(null); this.slotOf = new Map(); this.freeSlots = [];
     this.nb = Array.from({ length: cap }, () => NONE); this.bl = Array.from({ length: cap }, () => NONE);
     this.nbAt = new Int32Array(cap).fill(-1); this.nbN = new Int32Array(cap); this.snAt = new Int32Array(cap).fill(-1); this.snN = new Int32Array(cap);
@@ -181,6 +182,7 @@ export class BubbleWorld {
   place(q, s, g) {
     this.x[q] = s.pos[0] - this.O[0]; this.y[q] = s.pos[1] - this.O[1]; this.z[q] = s.pos[2] - this.O[2]; this.r[q] = s.r; this.r2[q] = s.r * s.r; this.fac[q] = g; this.alive[q] = 1;
     this.posOf[q] = s.pos; this.slotOf.set(s.pos, q); this.nb[q] = []; this.bl[q] = [];
+    this.hs[q] = mix32(s.pos[0], s.pos[1], s.pos[2], s.r); // (its hash for the live cache, once)
     if (q >= this.n) this.n = q + 1;
     if (2 * s.r + this.kS > this.cs) this.regrid(2 * s.r + this.kS + 1e-9);
     const k = this.cellKey(this.x[q], this.y[q], this.z[q]); let l = this.cells.get(k); if (!l) this.cells.set(k, (l = [])); l.push(q);
@@ -259,8 +261,8 @@ export class BubbleWorld {
     for (const q of this.dirtyLive) {
       if (!this.alive[q]) continue;
       // (cached by the sphere and its neighbors, as buildScene's: a rebuilt world, or a sphere whose neighbors came back, asks again)
-      const O = this.O, key = mix32(this.x[q] + O[0], this.y[q] + O[1], this.z[q] + O[2], this.r[q]);
-      let sig = key; for (const j of this.nb[q]) sig = (sig + Math.imul(mix32(this.x[j] + O[0], this.y[j] + O[1], this.z[j] + O[2], this.r[j]), 2654435761)) >>> 0;
+      const key = this.hs[q];
+      let sig = key; for (const j of this.nb[q]) sig = (sig + Math.imul(this.hs[j], 2654435761)) >>> 0;
       const hit = LIVE.get(key);
       let on;
       if (hit && hit.sig === sig) on = hit.on; else { on = exposed(sc, q, this.nb[q]) ? 1 : 0; if (LIVE.size > 40000) LIVE.clear(); LIVE.set(key, { sig, on }); }
@@ -275,12 +277,12 @@ export class BubbleWorld {
       // out by finding the others, else its pieces are walked and the pieces other than the first numbered afresh)
       const setGrp = (i, g) => { const o = this.grp[i]; if (o === g) return; if (o >= 0) this.grpSize.set(o, (this.grpSize.get(o) || 1) - 1); if (g >= 0) this.grpSize.set(g, (this.grpSize.get(g) || 0) + 1); this.grp[i] = g; this.dirtySph.add(i); };
       const walk = (a, g, limit = Infinity, stopAt = null) => { // (the group of a, breadth first, numbered g (null: left as it is); at most limit spheres, or until every one of stopAt is reached; returns the spheres reached)
-        const seen = new Set([a]), queue = [a];
-        let left = stopAt ? stopAt.filter((p) => p !== a).length : -1;
+        const seen = new Set([a]), queue = [a], want = stopAt ? new Set(stopAt) : null;
+        let left = want ? want.size - (want.has(a) ? 1 : 0) : -1;
         for (let h = 0; h < queue.length && seen.size <= limit && left !== 0; h++) {
           const i = queue[h];
           if (g !== null) setGrp(i, g);
-          for (const j of this.bl[i]) if (!seen.has(j)) { seen.add(j); queue.push(j); if (stopAt && stopAt.includes(j)) left--; }
+          for (const j of this.bl[i]) if (!seen.has(j)) { if (g !== null && !this.fullBuild && this.grp[j] === g) continue; seen.add(j); queue.push(j); if (want && want.has(j)) left--; } // (renumbering: a sphere already of the number is of the group already, its side is not walked again)
         }
         return seen;
       };

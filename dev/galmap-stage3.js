@@ -61,7 +61,7 @@ const shoot = galmapShooter(gridContext(canvas.getContext('2d'), SCALE));
 const canvasB = document.createElement('canvas'); canvasB.width = canvas.width; canvasB.height = canvas.height;
 const shootB = galmapShooter(gridContext(canvasB.getContext('2d', { willReadFrequently: true }), SCALE));
 const optsFor = (name, gpu, extra = {}) => {
-  const o = { ...CASES[name], ...extra, gpu: !!gpu, finish: true, fillSync: true };
+  const o = { ...CASES[name], ...extra, gpu: !!gpu, finish: true, fillSync: extra.fillSync ?? true }; // (fillSync false: the fill spread over frames, the game's way: tools/galmap-stage4.mjs pans so)
   if (!o.budget) o.budget = gpu ? STAR_BUDGET_GPU : 3000;
   if (!gpu) { o.step = o.step || 3; o.cap = o.cap || 500; } // (the processor's own moving map: its 3x3 ray blocks and 500 bubbles, as in the game)
   o.fieldKey = `${name}|${o.budget}`; // (one star field for the case, the camera turning over it)

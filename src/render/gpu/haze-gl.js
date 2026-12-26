@@ -7,7 +7,7 @@
 //   3. blit: that small picture, bilinear, over the map's canvas where the geometry's frame puts the layer (the window only)
 // Anything wrong on the way (no WebGL2 or float color buffers, the card lost, a shader that won't build, an error) and nothing is
 // drawn: the caller draws the same haze on the processor, and three failures in a row turn the card's haze off until a reload.
-import { buildHaze, hazeDims, hazeWorld, hazeTexels, STRIDE, HAZE_P, HAZE_Q, HAZE_DN, HAZE_D0, HAZE_A, HAZE_NEAR } from '../haze.js';
+import { buildHaze, hazeDims, hazeWorld, hazeTexels, HazeWorld, STRIDE, HAZE_P, HAZE_Q, HAZE_DN, HAZE_D0, HAZE_A, HAZE_NEAR } from '../haze.js';
 import { mapGl, mapGlSized, mapGlGeneration } from './mapgl.js';
 import { forgetGeoFrame } from './mapgeo-gl.js';
 
@@ -47,7 +47,7 @@ void main() {
   vec3 m = aA.xyz - uE;
   float mf = dot(m, uF), mr = dot(m, uR), mu = dot(m, uU), rad = aA.w, D2 = mf * mf + mr * mr + mu * mu;
   vec4 b = vec4(-1e9, 1e9, -1e9, 1e9);
-  bool shows = !(mf < -rad);
+  bool shows = rad > 0.0 && !(mf < -rad); // (an emptied slot, r 0: nothing)
   if (shows && !(D2 <= rad * rad * 1.0001 || mf < rad * 1.0001)) {
     float kk = mf * mf - rad * rad, ex = rad * sqrt(max(0.0, mr * mr + kk)), ey = rad * sqrt(max(0.0, mu * mu + kk));
     b = vec4(uCam.x + uCam.z * (mr * mf - ex) / kk - 1.0, uCam.x + uCam.z * (mr * mf + ex) / kk + 1.0, uCam.y - uCam.z * (mu * mf + ey) / kk - 1.0, uCam.y - uCam.z * (mu * mf - ey) / kk + 1.0);
@@ -176,7 +176,7 @@ export class GpuHaze {
    * vertex shader places each one for the camera, and the resolve as draw(). cam, size, view as buildHaze's.
    */
   drawWorld(w, cam, size, view) {
-    const gl = this.gl, dims = hazeDims(size.w, size.h), { bw, bh, S } = dims;
+    const gl = this.gl;
     if (!this.splatW) {
       this.splatW = program(gl, SPLAT_WORLD_VS, SPLAT_FS, 'world splat', ['aA', 'aB', 'aC']);
       this.wu = {}; for (const n of ['uBuf', 'uE', 'uF', 'uR', 'uU', 'uCam', 'uTi']) this.wu[n] = gl.getUniformLocation(this.splatW, n);
@@ -185,32 +185,20 @@ export class GpuHaze {
       [0, 1, 2].forEach((i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, STRIDE * 4, i * 16); gl.vertexAttribDivisor(i, 1); });
       gl.bindVertexArray(null);
     }
-    this.ensure(bw, bh); this.drawn++; this.pic = [size.w, size.h, S];
-    gl.disable(gl.DEPTH_TEST); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.CULL_FACE);
-    gl.viewport(0, 0, bw, bh);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboAcc);
-    gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]);
-    if (w.n) {
-      gl.useProgram(this.splatW);
-      gl.bindVertexArray(this.vaoW); gl.bindBuffer(gl.ARRAY_BUFFER, this.bufW);
-      if (this.wKey !== w.key) { gl.bufferData(gl.ARRAY_BUFFER, w.inst, gl.STATIC_DRAW); this.wKey = w.key; hazeUploads.bytes = w.inst.byteLength; } else hazeUploads.bytes = 0;
-      const e = [cam.C[0] - w.O[0], cam.C[1] - w.O[1], cam.C[2] - w.O[2]];
-      gl.uniform2f(this.wu.uBuf, bw, bh); gl.uniform3fv(this.wu.uE, e); gl.uniform3fv(this.wu.uF, cam.f); gl.uniform3fv(this.wu.uR, cam.r); gl.uniform3fv(this.wu.uU, cam.u);
-      gl.uniform4f(this.wu.uCam, cam.cx, cam.cy, cam.foc, S); gl.uniform4fv(this.wu.uTi, hazeTexels(size, view));
-      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, w.n);
-      gl.disable(gl.BLEND);
-    }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboOut);
-    gl.useProgram(this.resolve);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.acc[0]);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.acc[1]);
-    gl.uniform1i(this.ru.t0, 0); gl.uniform1i(this.ru.t1, 1);
-    gl.bindVertexArray(this.empty);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.bindVertexArray(null);
-    this.view = view;
+    this.draw({ dims: hazeDims(size.w, size.h), cam, size, view, n: w.n, world: w });
+  }
+  /** The world splat's program, its instances (the slots written since the last picture: all of them for a new list or another context, else their runs) and uniforms. */
+  worldSplat(w, cam, size, view, bw, bh, S) {
+    const gl = this.gl;
+    gl.useProgram(this.splatW);
+    gl.bindVertexArray(this.vaoW); gl.bindBuffer(gl.ARRAY_BUFFER, this.bufW);
+    const fresh = this.wKey !== w || this.wCap !== w.cap, up = w.take();
+    hazeUploads.bytes = 0;
+    if (fresh || up.full) { gl.bufferData(gl.ARRAY_BUFFER, w.inst, gl.DYNAMIC_DRAW); this.wKey = w; this.wCap = w.cap; hazeUploads.bytes = w.inst.byteLength; }
+    else for (const [a, b] of up.runs) { const part = w.inst.subarray(a * STRIDE, b * STRIDE); gl.bufferSubData(gl.ARRAY_BUFFER, a * STRIDE * 4, part); hazeUploads.bytes += part.byteLength; }
+    const e = [cam.C[0] - w.O[0], cam.C[1] - w.O[1], cam.C[2] - w.O[2]];
+    gl.uniform2f(this.wu.uBuf, bw, bh); gl.uniform3fv(this.wu.uE, e); gl.uniform3fv(this.wu.uF, cam.f); gl.uniform3fv(this.wu.uR, cam.r); gl.uniform3fv(this.wu.uU, cam.u);
+    gl.uniform4f(this.wu.uCam, cam.cx, cam.cy, cam.foc, S); gl.uniform4fv(this.wu.uTi, hazeTexels(size, view));
   }
   /** One picture: the scene (haze.js buildScene) splatted and resolved into the small texture (the window is laid on the canvas by blit). */
   draw(sc) {
@@ -220,7 +208,8 @@ export class GpuHaze {
     gl.viewport(0, 0, bw, bh);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboAcc);
     gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]);
-    if (sc.n) {
+    if (sc.n && sc.world) this.worldSplat(sc.world, sc.cam, sc.size, sc.view, bw, bh, S); // (stage 4: the kept list, placed by the vertex shader)
+    else if (sc.n) {
       gl.useProgram(this.splat);
       gl.uniform2f(this.su.buf, bw, bh); gl.uniform4f(this.su.cam, cx, cy, foc, S);
       gl.bindVertexArray(this.vao);
@@ -228,6 +217,8 @@ export class GpuHaze {
       const bytes = sc.inst.byteLength;
       if (bytes > this.cap) { this.cap = Math.max(bytes, this.cap * 2, 1 << 14); gl.bufferData(gl.ARRAY_BUFFER, this.cap, gl.DYNAMIC_DRAW); }
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, sc.inst);
+    }
+    if (sc.n) {
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, sc.n);
       gl.disable(gl.BLEND);
@@ -294,9 +285,8 @@ export function renderHazeGpu(spheres, cols, cam, size, view, opts = {}) {
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     let sc;
     if (hazeWorldOn && spheres.length + (opts.fill ? 1500 : 0) <= (opts.max || 6000)) { // (all of them under the cap: none to leave out by distance, the camera's business)
-      const key = `${opts.setSig || ''}|${opts.fill ? opts.fill.sig : '-'}|${cols.map((c) => c.join()).join(';')}`;
-      const far = world && Math.hypot(cam.C[0] - world.O[0], cam.C[1] - world.O[1], cam.C[2] - world.O[2]) > 256;
-      if (!world || world.key !== key || !opts.setSig || far) { world = hazeWorld(spheres, cols, cam.C.map((v) => Math.round(v)), { fill: opts.fill }); world.key = opts.setSig ? key : `${key}|${Math.random()}`; }
+      if (!world) world = new HazeWorld();
+      world.sync(spheres, cols, cam.C, { fill: opts.fill, setSig: opts.setSig || '' });
       inst.drawWorld(world, cam, size, view);
       sc = { n: world.n };
     } else { sc = buildHaze(spheres, cols, cam, size, view, { fill: opts.fill, max: opts.max || 6000 }); inst.draw(sc); }

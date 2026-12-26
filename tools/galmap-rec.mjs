@@ -25,7 +25,7 @@ function fakeGl() {
   let n = 0;
   const own = {
     isContextLost: () => false, getShaderParameter: () => true, getProgramParameter: () => true, getShaderInfoLog: () => '', getProgramInfoLog: () => '',
-    getParameter: () => 4096, getExtension: () => null, getAttribLocation: () => 0, getUniformLocation: () => ({}), checkFramebufferStatus: () => 36053, FRAMEBUFFER_COMPLETE: 36053,
+    getParameter: () => 4096, getExtension: (n) => (n === 'EXT_color_buffer_float' ? {} : null), getAttribLocation: () => 0, getUniformLocation: () => ({}), checkFramebufferStatus: () => 36053, FRAMEBUFFER_COMPLETE: 36053,
     createProgram: () => ({ n: ++n }), createShader: () => ({}), createTexture: () => ({}), createBuffer: () => ({}), createVertexArray: () => ({}), createFramebuffer: () => ({}), createQuery: () => ({}),
     bufferData: (t, d) => { UP.calls++; UP.buffers += bytesOf(d); UP.bytes += bytesOf(d); }, bufferSubData: (t, o, d) => { UP.calls++; UP.buffers += bytesOf(d); UP.bytes += bytesOf(d); },
     texImage2D: (...a) => { const d = a[a.length - 1]; UP.calls++; UP.textures += bytesOf(d); UP.bytes += bytesOf(d); }, texSubImage2D: (...a) => { const d = a[a.length - 1]; UP.calls++; UP.textures += bytesOf(d); UP.bytes += bytesOf(d); },
