@@ -249,7 +249,9 @@ export function bakePolys(polys, env) {
 }
 /** bakePolys as a job, handing the frame back every `slice` polygons (the Beetle's levels are baked ahead of the deploy, a millisecond or two a frame: beetle-warm.js). */
 export function* bakePolysGen(polys, env, slice = 1200) {
-  const cuts = polys.map(trianglesOf), nTri = cuts.reduce((n, t) => n + t.length, 0), nv = nTri * 3, rec = new Float32Array(Math.max(1, Math.ceil(polys.length / Math.floor(ROW / PT))) * ROW * 4);
+  const cuts = new Array(polys.length);
+  for (let i = 0; i < polys.length; i++) { if (i && i % (slice * 4) === 0) yield; cuts[i] = trianglesOf(polys[i]); } // (cut a slice at a time too: herd-warm.js bakes a herd animal's 12,000 ahead of its first sight)
+  const nTri = cuts.reduce((n, t) => n + t.length, 0), nv = nTri * 3, rec = new Float32Array(Math.max(1, Math.ceil(polys.length / Math.floor(ROW / PT))) * ROW * 4);
   const verts = new Float32Array(nv * VERT), groups = new Map(), byGroup = new Map();
   let k = 0, radius = 1;
   for (let i = 0; i < polys.length; i++) {

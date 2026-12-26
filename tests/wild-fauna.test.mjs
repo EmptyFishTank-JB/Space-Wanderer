@@ -174,7 +174,7 @@ test('the warm-up: the models made a slice at a time ahead of their first sight,
   const S = faunaWarmState();
   assert.ok(S.frames > 20, `spread over ${S.frames} frames`);
   // (a call keeps near its budget: a slice is a few milliseconds of work at most, here under a test's load)
-  assert.ok(S.worst < 60, `the longest call ${S.worst} ms`);
+  assert.ok(S.worst < 150, `the longest call ${S.worst} ms`); // (loose: a loaded machine pauses for its collector and other work; the budget a call is 2 ms, docs/fauna/README.md has the measured numbers)
   const { it, G } = sinkHerd(other, 0.6, 0.4, 0.3), eye = v3.mul(v3.norm(G), v3.len(G) + 0.003), herds = [{ ...it, rel: v3.mul(v3.sub(G, eye), 1000) }];
   const list = wildAnimals(other, eye, 10, herds), up = v3.norm(eye), f = it.north, r = v3.norm(v3.cross(f, up));
   const items = herdInstances(list, { f, r, u: up, L: up }, eye, 200);

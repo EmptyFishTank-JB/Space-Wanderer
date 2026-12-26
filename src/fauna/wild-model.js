@@ -3,6 +3,7 @@
 // masks texture recolored (coat, belly, pattern, keratin, skin). The result has the same shape as herd-model.js herdModel's ({ id, bones, dimensions,
 // levels }), so gpu-herds.js draws it as it draws the Frosthorn. Made as a job (variantModelJob), a slice at a time, so it costs no frame a hitch. Pure.
 import { bytesOfBase64, mipsOf } from '../models/hdm.js';
+import { mipsJob } from './herd-model.js';
 
 const typed = (Type, s) => { const b = bytesOfBase64(s); return new Type(b.buffer, 0, b.byteLength / Type.BYTES_PER_ELEMENT); };
 const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
@@ -61,10 +62,15 @@ export function recolorPalette(pal4, g) {
 
 /** The species' texture: the family's masks through its palette, with smaller copies. */
 export function variantTexture(M, g) {
+  const job = variantTextureJob(M, g, Infinity);
+  for (;;) { const r = job.next(); if (r.done) return r.value; }
+}
+/** variantTexture as a job: `rows` rows a slice, then the smaller copies. */
+export function* variantTextureJob(M, g, rows = 128) {
   const { w, h } = M.texture, pal = recolorPalette(typed(Uint8Array, M.texture.palette), g), ix = typed(Uint8Array, M.texture.index), data = new Uint32Array(w * h);
-  for (let i = 0; i < data.length; i++) data[i] = pal[ix[i]];
+  for (let y = 0; y < h; y++) { if (y && y % rows === 0) yield; for (let i = y * w, e = i + w; i < e; i++) data[i] = pal[ix[i]]; }
   const tex = { w, h, data, wrap: false };
-  tex.mips = mipsOf(tex);
+  tex.mips = rows === Infinity ? mipsOf(tex) : yield* mipsJob(tex, rows);
   return tex;
 }
 
@@ -81,7 +87,7 @@ export function hiddenParts(M, g) {
  */
 export function* variantModelJob(M, g, slice = 1500) {
   const ground = M.kind !== 'flier', sm = shapeMaps(M.bones, g.shape, ground), hidden = hiddenParts(M, g);
-  const tex = variantTexture(M, g);
+  const tex = yield* variantTextureJob(M, g, slice === Infinity ? Infinity : 128);
   yield;
   const eyeC = g.colors.eye || hex(M.materials.eye ? M.materials.eye.color : '#ffd27a');
   const mats = M.matNames.map((n) => ({ ...M.materials[n], rgb: n === 'eye' ? eyeC : hex(M.materials[n].color) }));
