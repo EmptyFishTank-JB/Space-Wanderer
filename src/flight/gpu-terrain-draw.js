@@ -225,7 +225,7 @@ export class GpuTerrain {
     gl.uniform4f(u.uT0, params.plates ? 1 : 0, params.relief, P.seed, params.bodySeed);
     gl.uniform4f(u.uT1, P.k1, P.k2, P.stripe, P.shift);
     gl.uniform4f(u.uT2, P.icy, params.seas, params.rivOn, params.craters.length);
-    gl.uniform4f(u.uT3, params.isl.length, params.R, 0, 0);
+    gl.uniform4f(u.uT3, params.isl.length, params.R, params.pg32 ? 1 : 0, 0);
     gl.uniform3fv(u.uE1, params.e1); gl.uniform3fv(u.uAX, params.ax); gl.uniform3fv(u.uE2, params.e2);
     const flats = params.flats || [];
     if (u.uDryN) gl.uniform1i(u.uDryN, params.dry ? params.dry.count : 0);

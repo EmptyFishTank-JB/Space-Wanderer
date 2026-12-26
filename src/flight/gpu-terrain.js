@@ -236,6 +236,7 @@ export function terrainParams(body, sysSeed) {
     if (!facesBuilt(P)) { const g = facesGen(P); while (!g.next().done); }
     const st = riversState(P);
     out.P = { seed: P.seed, k1: P.k1, k2: P.k2, stripe: P.stripe, shift: P.shift, icy: P.icy ? 1 : 0 };
+    out.pg32 = v3on && !!P.pg; // (terrain version 4's forms a float32 card holds to a meter: the coast's fade from the ground without the ranges' fine ridges, an island's distance as its chord)
     out.grid = P.grid;
     out.isl = P.isl.slice(0, MAX_ISL).map((c) => ({ c: c.c, h: c.h, s: c.s, cut: c.cut }));
     if (P.riv && (st === 'ready' || st === 'fading')) { out.riv = P.riv.vl; out.rivOn = 1; }

@@ -227,7 +227,7 @@ function height3(body, n, sM, flats, out, opt, keepBase = false) {
     B = terrainBase3(P, tdir(body, n));
     u = B.h; rough = B.rough; mount = B.mount; river = B.river;
     // (a plate world's sea is where the broad ground is under 0, as wetAt says: asked of it only while the rivers are still fading in)
-    if (body.seas) { wet = P.rivK !== undefined && P.rivK < 1 ? wetAt(body, n, 3) : u < 0; kc = smooth(0, 0.06, u); }
+    if (body.seas) { wet = P.rivK !== undefined && P.rivK < 1 ? wetAt(body, n, 3) : u < 0; kc = smooth(0, 0.06, P.pg ? B.hc : u); } // (version 4: the coast's fade from the ground without the ranges' fine ridges, terrain.js shape's hc)
   } else wet = body.seas && wetAt(body, n, 3);
   if (wet) { out[0] = out[1] = applyFlats3(SEA_H, n, body.R, flats); HB[0] = HB[1] = SEA_H * 1000; WET = true; return out; }
   if (!P) {
