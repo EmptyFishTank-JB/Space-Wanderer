@@ -1,0 +1,715 @@
+{
+ "card": "SwiftShader (software)",
+ "star": {
+  "noise": {
+   "meanDiff": 0,
+   "maxDiff": 0,
+   "pctOver2": 0,
+   "pctOver16": 0,
+   "meanLuma": [
+    12.52,
+    12.52
+   ],
+   "pctWhite": [
+    0,
+    0
+   ]
+  },
+  "ldrToBefore": {
+   "meanDiff": 0.577,
+   "maxDiff": 19,
+   "pctOver2": 1.61,
+   "pctOver16": 0,
+   "meanLuma": [
+    12.52,
+    12.6
+   ],
+   "pctWhite": [
+    0,
+    0.04
+   ]
+  },
+  "beforeToAfter": {
+   "meanDiff": 0.341,
+   "maxDiff": 137,
+   "pctOver2": 1.59,
+   "pctOver16": 0.4,
+   "meanLuma": [
+    12.6,
+    12.85
+   ],
+   "pctWhite": [
+    0.04,
+    0.04
+   ]
+  },
+  "eye": {
+   "exposure": 1,
+   "L": 0.03759,
+   "cover": 0.1631,
+   "target": 1
+  },
+  "frame": {
+   "ldr": {
+    "tail": true,
+    "readbacks": 0,
+    "readPixels": 0,
+    "uploads": 4,
+    "passes": 29,
+    "hdrLook": null
+   },
+   "before": {
+    "tail": true,
+    "readbacks": 0,
+    "readPixels": 0,
+    "uploads": 4,
+    "passes": 29,
+    "hdrLook": null
+   },
+   "after": {
+    "tail": true,
+    "readbacks": 0,
+    "readPixels": 0,
+    "uploads": 4,
+    "passes": 40,
+    "hdrLook": {
+     "glare": 4,
+     "cross": true,
+     "eye": true
+    }
+   }
+  },
+  "ms": {
+   "before": 47.8,
+   "after": 64
+  }
+ },
+ "station-night": {
+  "noise": {
+   "meanDiff": 0,
+   "maxDiff": 0,
+   "pctOver2": 0,
+   "pctOver16": 0,
+   "meanLuma": [
+    11.4,
+    11.4
+   ],
+   "pctWhite": [
+    0,
+    0
+   ]
+  },
+  "ldrToBefore": {
+   "meanDiff": 0.436,
+   "maxDiff": 26,
+   "pctOver2": 1.78,
+   "pctOver16": 0,
+   "meanLuma": [
+    11.4,
+    11.56
+   ],
+   "pctWhite": [
+    0,
+    0.04
+   ]
+  },
+  "beforeToAfter": {
+   "meanDiff": 2.491,
+   "maxDiff": 198,
+   "pctOver2": 21.26,
+   "pctOver16": 2.29,
+   "meanLuma": [
+    11.56,
+    13.29
+   ],
+   "pctWhite": [
+    0.04,
+    0.21
+   ]
+  },
+  "eye": {
+   "exposure": 1.1179,
+   "L": 0.01117,
+   "cover": 0.2469,
+   "target": 1.1179
+  },
+  "frame": {
+   "ldr": {
+    "tail": true,
+    "readbacks": 0,
+    "readPixels": 0,
+    "uploads": 3,
+    "passes": 30,
+    "hdrLook": null
+   },
+   "before": {
+    "tail": true,
+    "readbacks": 0,
+    "readPixels": 0,
+    "uploads": 3,
+    "passes": 30,
+    "hdrLook": null
+   },
+   "after": {
+    "tail": true,
+    "readbacks": 0,
+    "readPixels": 0,
+    "uploads": 3,
+    "passes": 41,
+    "hdrLook": {
+     "glare": 4,
+     "cross": true,
+     "eye": true
+    }
+   }
+  },
+  "ms": {
+   "before": 150.7,
+   "after": 174.4
+  }
+ },
+ "giant": {
+  "noise": {
+   "meanDiff": 0,
+   "maxDiff": 0,
+   "pctOver2": 0,
+   "pctOver16": 0,
+   "meanLuma": [
+    92.6,
+    92.6
+   ],
+   "pctWhite": [
+    0,
+    0
+   ]
+  },
+  "ldrToBefore": {
+   "meanDiff": 0.746,
+   "maxDiff": 23,
+   "pctOver2": 3.78,
+   "pctOver16": 0.48,
+   "meanLuma": [
+    92.6,
+    92.89
+   ],
+   "pctWhite": [
+    0,
+    0
+   ]
+  },
+  "beforeToAfter": {
+   "meanDiff": 12.312,
+   "maxDiff": 39,
+   "pctOver2": 63.32,
+   "pctOver16": 40.08,
+   "meanLuma": [
+    92.89,
+    100.25
+   ],
+   "pctWhite": [
+    0,
+    0
+   ]
+  },
+  "eye": {
+   "exposure": 0.8126,
+   "L": 0.29594,
+   "cover": 1,
+   "target": 0.8126
+  },
+  "frame": {
+   "ldr": {
+    "tail": true,
+    "readbacks": 0,
+    "readPixels": 0,
+    "uploads": 3,
+    "passes": 10,
+    "hdrLook": null
+   },
+   "before": {
+    "tail": true,
+    "readbacks": 0,
+    "readPixels": 0,
+    "uploads": 3,
+    "passes": 10,
+    "hdrLook": null
+   },
+   "after": {
+    "tail": true,
+    "readbacks": 0,
+    "readPixels": 0,
+    "uploads": 3,
+    "passes": 21,
+    "hdrLook": {
+     "glare": 4,
+     "cross": true,
+     "eye": true
+    }
+   }
+  },
+  "strip": {
+   "away": {
+    "exposure": 1.1602,
+    "L": 0.01724,
+    "cover": 1,
+    "target": 1.1602
+   },
+   "steps": [
+    {
+     "t": 0,
+     "exposure": 1.1602,
+     "L": 0.29594,
+     "cover": 1,
+     "target": 0.8126
+    },
+    {
+     "t": 0.25,
+     "exposure": 1.0188,
+     "L": 0.29584,
+     "cover": 1,
+     "target": 0.8128
+    },
+    {
+     "t": 0.5,
+     "exposure": 0.9381,
+     "L": 0.2958,
+     "cover": 1,
+     "target": 0.8128
+    },
+    {
+     "t": 1,
+     "exposure": 0.8611,
+     "L": 0.29593,
+     "cover": 1,
+     "target": 0.8126
+    },
+    {
+     "t": 2,
+     "exposure": 0.8204,
+     "L": 0.29598,
+     "cover": 1,
+     "target": 0.8125
+    },
+    {
+     "t": 4,
+     "exposure": 0.8129,
+     "L": 0.29594,
+     "cover": 1,
+     "target": 0.8126
+    }
+   ]
+  },
+  "ms": {
+   "before": 87.9,
+   "after": 72
+  }
+ },
+ "dayside": {
+  "noise": {
+   "meanDiff": 0,
+   "maxDiff": 0,
+   "pctOver2": 0,
+   "pctOver16": 0,
+   "meanLuma": [
+    50.23,
+    50.23
+   ],
+   "pctWhite": [
+    0,
+    0
+   ]
+  },
+  "ldrToBefore": {
+   "meanDiff": 0.153,
+   "maxDiff": 18,
+   "pctOver2": 0.27,
+   "pctOver16": 0,
+   "meanLuma": [
+    50.23,
+    50.25
+   ],
+   "pctWhite": [
+    0,
+    0
+   ]
+  },
+  "beforeToAfter": {
+   "meanDiff": 0,
+   "maxDiff": 0,
+   "pctOver2": 0,
+   "pctOver16": 0,
+   "meanLuma": [
+    50.25,
+    50.25
+   ],
+   "pctWhite": [
+    0,
+    0
+   ]
+  },
+  "eye": {
+   "exposure": 1,
+   "L": 0.1025,
+   "cover": 0.5767,
+   "target": 1
+  },
+  "frame": {
+   "ldr": {
+    "tail": true,
+    "readbacks": 0,
+    "readPixels": 0,
+    "uploads": 3,
+    "passes": 27,
+    "hdrLook": null
+   },
+   "before": {
+    "tail": true,
+    "readbacks": 0,
+    "readPixels": 0,
+    "uploads": 3,
+    "passes": 27,
+    "hdrLook": null
+   },
+   "after": {
+    "tail": true,
+    "readbacks": 0,
+    "readPixels": 0,
+    "uploads": 3,
+    "passes": 38,
+    "hdrLook": {
+     "glare": 4,
+     "cross": true,
+     "eye": true
+    }
+   }
+  },
+  "ms": {
+   "before": 52.9,
+   "after": 76.5
+  }
+ },
+ "surface": {
+  "noise": {
+   "meanDiff": 0,
+   "maxDiff": 0,
+   "pctOver2": 0,
+   "pctOver16": 0,
+   "meanLuma": [
+    116.48,
+    116.48
+   ],
+   "pctWhite": [
+    0,
+    0
+   ]
+  },
+  "ldrToBefore": {
+   "meanDiff": 0.156,
+   "maxDiff": 10,
+   "pctOver2": 0.03,
+   "pctOver16": 0,
+   "meanLuma": [
+    116.48,
+    116.49
+   ],
+   "pctWhite": [
+    0,
+    0
+   ]
+  },
+  "beforeToAfter": {
+   "meanDiff": 0,
+   "maxDiff": 0,
+   "pctOver2": 0,
+   "pctOver16": 0,
+   "meanLuma": [
+    116.49,
+    116.49
+   ],
+   "pctWhite": [
+    0,
+    0
+   ]
+  },
+  "eye": {
+   "exposure": 1,
+   "L": 0.16613,
+   "cover": 0.9998,
+   "target": 1
+  },
+  "frame": {
+   "ldr": {
+    "tail": true,
+    "readbacks": 0,
+    "readPixels": 0,
+    "uploads": 1,
+    "passes": 32,
+    "hdrLook": null
+   },
+   "before": {
+    "tail": true,
+    "readbacks": 0,
+    "readPixels": 0,
+    "uploads": 1,
+    "passes": 32,
+    "hdrLook": null
+   },
+   "after": {
+    "tail": true,
+    "readbacks": 0,
+    "readPixels": 0,
+    "uploads": 1,
+    "passes": 43,
+    "hdrLook": {
+     "glare": 4,
+     "cross": true,
+     "eye": true
+    }
+   }
+  },
+  "ms": {
+   "before": 355.8,
+   "after": 385.6
+  }
+ },
+ "sea": {
+  "noise": {
+   "meanDiff": 0,
+   "maxDiff": 0,
+   "pctOver2": 0,
+   "pctOver16": 0,
+   "meanLuma": [
+    114.7,
+    114.7
+   ],
+   "pctWhite": [
+    0,
+    0
+   ]
+  },
+  "ldrToBefore": {
+   "meanDiff": 0.22,
+   "maxDiff": 5,
+   "pctOver2": 0.02,
+   "pctOver16": 0,
+   "meanLuma": [
+    114.7,
+    114.7
+   ],
+   "pctWhite": [
+    0,
+    0
+   ]
+  },
+  "beforeToAfter": {
+   "meanDiff": 0,
+   "maxDiff": 0,
+   "pctOver2": 0,
+   "pctOver16": 0,
+   "meanLuma": [
+    114.7,
+    114.7
+   ],
+   "pctWhite": [
+    0,
+    0
+   ]
+  },
+  "eye": {
+   "exposure": 1,
+   "L": 0.1252,
+   "cover": 1,
+   "target": 1
+  },
+  "frame": {
+   "ldr": {
+    "tail": true,
+    "readbacks": 0,
+    "readPixels": 0,
+    "uploads": 2,
+    "passes": 32,
+    "hdrLook": null
+   },
+   "before": {
+    "tail": true,
+    "readbacks": 0,
+    "readPixels": 0,
+    "uploads": 2,
+    "passes": 32,
+    "hdrLook": null
+   },
+   "after": {
+    "tail": true,
+    "readbacks": 0,
+    "readPixels": 0,
+    "uploads": 2,
+    "passes": 43,
+    "hdrLook": {
+     "glare": 4,
+     "cross": true,
+     "eye": true
+    }
+   }
+  }
+ },
+ "cockpit": {
+  "noise": {
+   "meanDiff": 0,
+   "maxDiff": 0,
+   "pctOver2": 0,
+   "pctOver16": 0,
+   "meanLuma": [
+    158.24,
+    158.24
+   ],
+   "pctWhite": [
+    0,
+    0
+   ]
+  },
+  "ldrToBefore": {
+   "meanDiff": 0.505,
+   "maxDiff": 28,
+   "pctOver2": 2.07,
+   "pctOver16": 0.01,
+   "meanLuma": [
+    158.24,
+    158.11
+   ],
+   "pctWhite": [
+    0,
+    0
+   ]
+  },
+  "beforeToAfter": {
+   "meanDiff": 14.855,
+   "maxDiff": 43,
+   "pctOver2": 89.68,
+   "pctOver16": 55.26,
+   "meanLuma": [
+    158.11,
+    143.58
+   ],
+   "pctWhite": [
+    0,
+    0
+   ]
+  },
+  "eye": {
+   "exposure": 0.7886,
+   "L": 0.30888,
+   "cover": 0.9272,
+   "target": 0.7886
+  },
+  "frame": {
+   "ldr": {
+    "tail": true,
+    "readbacks": 0,
+    "readPixels": 0,
+    "uploads": 3,
+    "passes": 22,
+    "hdrLook": null
+   },
+   "before": {
+    "tail": true,
+    "readbacks": 0,
+    "readPixels": 0,
+    "uploads": 3,
+    "passes": 22,
+    "hdrLook": null
+   },
+   "after": {
+    "tail": true,
+    "readbacks": 0,
+    "readPixels": 0,
+    "uploads": 3,
+    "passes": 33,
+    "hdrLook": {
+     "glare": 4,
+     "cross": true,
+     "eye": true
+    }
+   }
+  }
+ },
+ "hall": {
+  "noise": {
+   "meanDiff": 0,
+   "maxDiff": 0,
+   "pctOver2": 0,
+   "pctOver16": 0,
+   "meanLuma": [
+    106.49,
+    106.49
+   ],
+   "pctWhite": [
+    0,
+    0
+   ]
+  },
+  "ldrToBefore": {
+   "meanDiff": 0.873,
+   "maxDiff": 42,
+   "pctOver2": 5.09,
+   "pctOver16": 0.02,
+   "meanLuma": [
+    106.49,
+    106.61
+   ],
+   "pctWhite": [
+    0,
+    0
+   ]
+  },
+  "beforeToAfter": {
+   "meanDiff": 9.235,
+   "maxDiff": 191,
+   "pctOver2": 80.66,
+   "pctOver16": 13.52,
+   "meanLuma": [
+    106.61,
+    114.29
+   ],
+   "pctWhite": [
+    0,
+    0.01
+   ]
+  },
+  "eye": {
+   "exposure": 1,
+   "L": 0.14209,
+   "cover": 1,
+   "target": 1
+  },
+  "frame": {
+   "ldr": {
+    "tail": true,
+    "readbacks": 0,
+    "readPixels": 0,
+    "uploads": 3,
+    "passes": 24,
+    "hdrLook": null
+   },
+   "before": {
+    "tail": true,
+    "readbacks": 0,
+    "readPixels": 0,
+    "uploads": 3,
+    "passes": 24,
+    "hdrLook": null
+   },
+   "after": {
+    "tail": true,
+    "readbacks": 0,
+    "readPixels": 0,
+    "uploads": 3,
+    "passes": 35,
+    "hdrLook": {
+     "glare": 4,
+     "cross": true,
+     "eye": true
+    }
+   }
+  }
+ }
+}

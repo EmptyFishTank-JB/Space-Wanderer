@@ -1,5 +1,7 @@
 # The float frame (RGBA16F) and the end of the frame
 
+(Phases 2 to 4, built 2026-12-26, are in their own section below: the light above white, its glare and the eye.)
+
 Phase 1 of TODO item 6 (`claude_review/Space-Wanderer_Grok_Bot_Float_Frame_Spec_2026-12-21.md`, with Claude's answers of 2026-12-22). Card only; the processor's renderer is as it was.
 
 ## What it is
@@ -57,7 +59,45 @@ Frame time was not measured on a real card (`--realgpu --time`). On SwiftShader 
 
 `tools/golden-run.mjs --renderer gpu` with the float frame: the card-only check (no `readPixels`, no processor picture) passed in every step the run reached (through deploy). The steps' own flight checks failed on the loaded machine and the run hit its time limit; it has not been run clean.
 
-## Not built yet (phases 2 to 4)
+## Phases 2 to 4: the light above white, its glare and the eye (2026-12-26)
+
+The brief's phases (the spec's phases 3 and 4 and its optional card-side auto exposure; `docs/DECISIONS.md`, 2026-12-26). Card only, float frame only: on the RGBA8 fallback none of it runs and every new factor is 1. The numbers are in `src/render/hdr-look.js` and `src/render/emissive.js`, for the owner to judge.
+
+- **Phase 2, light sources above white** (`emissive.js`): a star's face 2x its paint (`gpu-worlds-glsl.js starColor`, uniform `uStar`; its darkened limb stays under white, so it is still a disc), a star too far for a disc 4x (the speck), a station's own lit lamps 1.3x (`gpu-models-glsl.js`, `uEm.w`). Phase 1's glare, lamp, beacon and screen are as they were.
+- **Phase 3, the glare** (`post-gl.js glareGather`, `glareDown`, `glareUp`, `glareCross`): only light over white, taken at the eye's exposure, is gathered into an 80 x 45 copy (the game's 320 x 180 in blocks of four, whatever the render scale), down three half-size copies and back up, and laid on in the boundary pass at the middle of each 320 x 180 pixel, so it steps in the picture's own pixels and the palette and dither quantize it like the rest. Bright points (over 1.6 linear: beacons, a star) also get a one-pixel four-pointed cross, 24 pixels each way. It follows the BLOOM row: OFF (and the LOW preset) none; LOW two levels, no cross; HIGH everything. Phase 1's bloom stays as it was beside it, so a picture with nothing over white is unchanged to the byte.
+- **Phase 4, the eye** (`post-gl.js eyeMeter`, `eyeAdapt`, read by `boundary`): the picture is metered on the card into 16 x 9 cells (lit samples only, middle-weighted log average) and a 1 x 1 exposure eased toward its target, ping-ponged between two 1 x 1 textures, so nothing is read back. The target is 1 in a dead band round the game's tuned look (lit log-average 0.025 to 0.22). Above it the eye stops down as (0.22 / L)^0.7, to 0.35 at least, for a giant star filling the view or a pale ground under the headlamps. Below it the eye opens as (0.025 / L)^0.4, to 1.2 at most. Where little of the view is lit (space) the target is drawn toward 1. It eases in 0.55 s toward darker and 2.2 s toward brighter, and snaps after a pause over 1 s. It follows TONE MAPPING (FILMIC; OFF is a plain clamp with no eye). `?gpueye=0` holds it at 1; `?hdrlook=1` draws phase 1's float frame.
+- **Cost:** 11 small passes a frame at HIGH (eye 2, glare 9; LOW 5), no full-frame pass added (the glare is laid on in the boundary), small textures about 1 MB whatever the render scale (the cross's two 320 x 180 half-float copies are most of it). No readback: the card-only check (`readbacks` and `readPixels` 0) holds in every scene below.
+
+### Before and after
+
+`node tools/hdr-look-shots.mjs [--only ...] [--realgpu] [--time]` draws each scene at 1X on the HIGH preset with the clock stopped, three ways from one state: the byte frame (`look/<scene>-ldr.png`), phase 1's float frame (`-before.png`) and with phases 2 to 4 (`-after.png`, the eye snapped to its target). For the giant star, `look/giant-eye-strip.png` turns the view from the dark cockpit (the eye settled there) to the star and steps the clock on by hand: 0, 0.25, 0.5, 1, 2 and 4 s. SwiftShader, 320 x 180; full numbers in `look/numbers.json`.
+
+| Scene | Before to after: mean / largest (levels) | Pixels off by more than 16 | Mean luma before / after | Eye: lit log-average, lit share, exposure | Readbacks |
+|---|---|---|---|---|---|
+| The Sun over Earth's night edge (`star`) | 0.341 / 137 | 0.4% | 12.6 / 12.85 | 0.03759, 0.1631, 1 | 0 |
+| The station from its unlit side (`station-night`) | 2.491 / 198 | 2.29% | 11.56 / 13.29 | 0.01117, 0.2469, 1.1179 | 0 |
+| Arrival at Betelgeuse, bridge (`giant`) | 12.312 / 39 | 40.08% | 92.89 / 100.25 | 0.29594, 1, 0.8126 | 0 |
+| Earth's day side from orbit (`dayside`) | 0 / 0 | 0% | 50.25 / 50.25 | 0.1025, 0.5767, 1 | 0 |
+| Land on Earth by day (`surface`) | 0 / 0 | 0% | 116.49 / 116.49 | 0.16613, 0.9998, 1 | 0 |
+| The sea, the sun low (`sea`) | 0 / 0 | 0% | 114.7 / 114.7 | 0.1252, 1, 1 | 0 |
+| The Beetle's cab, headlamps on the ground (`cockpit`) | 14.855 / 43 | 55.26% | 158.11 / 143.58 | 0.30888, 0.9272, 0.7886 | 0 |
+| The station's hangar hall (`hall`) | 9.235 / 191 | 13.52% | 106.61 / 114.29 | 0.14209, 1, 1 | 0 |
+
+The eye strip's exposure (`giant-eye-strip.png`): settled on the dark cockpit at 1.1602, then 0 s: 1.1602, 0.25 s: 1.0188, 0.5 s: 0.9381, 1 s: 0.8611, 2 s: 0.8204, 4 s: 0.8129.
+
+The byte frame against phase 1 is phase 1's own difference (above). Day scenes are unchanged because nothing in them is over white and their lit log-average is in the dead band.
+
+Frame time on SwiftShader (a processor standing in for the card, for shape only), phase 1 against phases 2 to 4 (`--time`): star 47.8 / 64 ms; station-night 150.7 / 174.4 ms; giant 87.9 / 72 ms; dayside 52.9 / 76.5 ms; surface 355.8 / 385.6 ms (the sea, the cab and the hall were drawn without `--time`: the timed run's page ran out of memory on the sea). These were not measured on a real card (`--realgpu --time`).
+
+### What is rough
+
+- The station's big blue hull lamps are barely brighter: their paint sits under the 215 level that the lamp boost fades in from. The light that glares in `station-night` is the star's and a far star's.
+- The eye's numbers come from these eight scenes only. Day land (0.17) is close to the band's top (0.22), so a brighter snowfield or desert at noon may stop down a little.
+- The Beetle's cab looking down at ground lit pale by its headlamps stops down to about 0.79: the pool loses its white blow-out but goes grayer.
+- A processor sync mid-frame (`syncs`) still clips above white, as in phase 1, so the glare is weaker on frames that sync.
+- In the bridge view at the giant star the app's own effects are not the card's (`frameState.fx` is null there, bloom is the processor's on bytes). The glare then reads BLOOM from the flight's options (`view.js postOpts`) and runs anyway.
+
+## Not built yet (TODO item 6's phases 2 to 4)
 
 - Phase 2: clustered forward lights from the light slots, the CRT material, failing-light curves, spotlight shafts (`claude_review/Space-Wanderer_Grok_Bot_Lighting_Phase_2_Spec_2026-12-21.md`). Its light math can add into this frame above white.
 - Phases 3 and 4: the shadow atlas and the indoor froxel volume.
