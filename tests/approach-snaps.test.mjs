@@ -115,3 +115,19 @@ test('the shader: the grain\'s tiles salted by their scale (not their slot), the
   assert.match(fs, /iz \*= tD \/ max\(tD - sag \/ cD, 0\.5 \* tD\);/);
   assert.match(fs, /\* smoothstep\(0\.0, 0\.25, vW\.y\);/);
 });
+
+test('the haze takes the point\'s own height (no clamp to the ground under the eye), and a map world\'s ball draws its coast as the mask\'s contour by the pixel\'s footprint', async () => {
+  const fs = groundFS(false);
+  assert.ok(!fs.includes('min(max(hm, 0.0), uG[SH_AER0].w)'), 'no clamp to the ground under the eye');
+  assert.equal(fs.split('hazeFloor(max(hm, 0.0), uG[SH_AER0].z)').length - 1, 2);
+  const src = (await import('node:fs')).readFileSync(new URL('../src/flight/gpu-ocean-glsl.js', import.meta.url), 'utf8');
+  assert.match(src, /if \(uHiK\.x <= 0\.5 && wf > 0\.0 && wf < 1\.0\) \{ float hw = clamp\(0\.5 \* footM \/ \(TAU \* R \* 1000\.0 \/ TEX_W\), 0\.03, 0\.5\); wf = smoothstep\(0\.5 - hw, 0\.5 \+ hw, wf\); \}/);
+  const sea = (await import('node:fs')).readFileSync(new URL('../src/flight/gpu-sea-glsl.js', import.meta.url), 'utf8');
+  assert.match(sea, /S\.z - r2c \/ \(Rc \+ sqrt\(max\(Rc \* Rc - r2c, 0\.0\)\)\)/, 'the near sea on the sphere, not the parabola');
+});
+
+test('the sphere\'s drop against the parabola the near sea had: 4 m over it at 300 km out, nil near the eye', () => {
+  const R = 6371000, drop = (r) => (r * r) / (R + Math.sqrt(R * R - r * r)), para = (r) => (r * r) / (2 * R);
+  assert.ok(Math.abs(drop(1000) - para(1000)) < 1e-6);
+  assert.ok(drop(300000) - para(300000) > 3.5 && drop(300000) - para(300000) < 4.5);
+});
