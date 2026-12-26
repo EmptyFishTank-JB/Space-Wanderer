@@ -209,18 +209,25 @@ for (const q of todo) { const v = plans[`${q.world}/${q.name}`]; if (v) (bySyste
 if (!args.includes('--sheet')) for (const [system, views] of Object.entries(bySystem)) for (const way of WANTWAYS) {
   const left = views.filter((v) => !(args.includes('--resume') && fs.existsSync(path.join(OUT, v.world, `${v.name}-${way}.png`))));
   if (!left.length) continue;
-  const { ctx, p } = await open(way, system);
+  let page = null;
   for (const v of left) {
-    const t0 = Date.now();
-    await p.evaluate(placeJs, [way === 'before' && v.pBefore ? { ...v, p: v.pBefore } : v]);
-    await settle(p, `${v.world} ${v.name} ${way}`); await p.waitForTimeout(800); await settle(p, `${v.world} ${v.name} ${way}`);
-    const dir = path.join(OUT, v.world); fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, `${v.name}-${way}.png`), await p.screenshot({ timeout: 240000 }));
-    const gaps = await p.evaluate(gapsJs, REAL ? 120 : 3), st = await p.evaluate(statsJs);
-    keep({ world: v.world, view: v.name, way, medianMs: +median(gaps).toFixed(1), patches: st && st.patches });
-    console.log(`${v.world} ${v.name} ${way}: ${((Date.now() - t0) / 1000).toFixed(0)} s ${median(gaps).toFixed(0)} ms ${JSON.stringify(st)}`);
+    // (a page a view, and once more if the page dies: a software card's renderer runs short of memory over many views)
+    for (let tryN = 0; tryN < 2; tryN++) {
+      try {
+        page ??= await open(way, system);
+        const p = page.p, t0 = Date.now();
+        await p.evaluate(placeJs, [way === 'before' && v.pBefore ? { ...v, p: v.pBefore } : v]);
+        await settle(p, `${v.world} ${v.name} ${way}`); await p.waitForTimeout(800); await settle(p, `${v.world} ${v.name} ${way}`);
+        const dir = path.join(OUT, v.world); fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, `${v.name}-${way}.png`), await p.screenshot({ timeout: 240000 }));
+        const gaps = await p.evaluate(gapsJs, REAL ? 120 : 3), st = await p.evaluate(statsJs);
+        keep({ world: v.world, view: v.name, way, medianMs: +median(gaps).toFixed(1), patches: st && st.patches });
+        console.log(`${v.world} ${v.name} ${way}: ${((Date.now() - t0) / 1000).toFixed(0)} s ${median(gaps).toFixed(0)} ms ${JSON.stringify(st)}`);
+        break;
+      } catch (e) { console.log(`${v.world} ${v.name} ${way}: ${String(e.message || e).split('\n')[0]}${tryN ? '' : ', again on a new page'}`); }
+      finally { if (page) { await page.ctx.close().catch(() => {}); page = null; } }
+    }
   }
-  await ctx.close();
 }
 // ───────── a contact sheet a world ─────────
 for (const [wn, w] of Object.entries(WORLDS)) {
