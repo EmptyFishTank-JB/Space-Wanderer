@@ -55,6 +55,18 @@ float impMask(vec3 off, float sp) {
   }
   return m;
 }
+// impacts.js youngMask: a young crater keeps the rivers off its bowl and rim
+float impYoung(vec3 off) {
+  float m = 0.0, Rm = uT3.y * 1000.0;
+  for (int i = 0; i < MAX_IMP; i++) {
+    if (i >= uImpN) break;
+    vec4 t0 = iT(i, 0), t1 = iT(i, 1), t2 = iT(i, 2);
+    if (int(t0.w + 0.5) != 1 || !(t2.x < 0.15)) continue;
+    float r = 2.0 * Rm * asin(min(1.0, length(off - t0.xyz) / (2.0 * Rm)));
+    m = max(m, (1.0 - smth(1.2, 1.6, r / t1.w)) * (1.0 - smth(0.05, 0.15, t2.x)));
+  }
+  return m;
+}
 float N0, N1, N2, N3, N4, N5, iK, iBr, iDk;
 float iCrater(float R, float a, int seed, vec4 t2, vec4 t3, vec4 t4, float x, float cs, float sn, float sp, bool marks) {
   float d = t2.z, hr = t2.w, xf = t3.x, terN = t3.z, xe = t4.z;

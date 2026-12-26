@@ -419,7 +419,8 @@ function capOf(R, d, z, sp) {
  * The rivers of list (in order) at the sample p (m, on the sea-level sphere; up its unit direction), over the ground h0 (m: on the grid of spacing sp) and h1 (the parent's, 2 sp). Returns { h0, h1 (the
  * ground after, m), wet, dry (the card's marks: water and a dry bed, 0..1) }. marks: work the marks out too.
  */
-export function applyRivers(list, px, py, pz, ux, uy, uz, sp, h0, h1, marks = false, out = OUT) {
+export function applyRivers(list, px, py, pz, ux, uy, uz, sp, h0, h1, marks = false, out = OUT, young = 0) {
+  const keep = 1 - young; // (a young crater keeps them off: impacts.js youngMask)
   let wet = 0, dry = 0;
   const g0 = h0, g1 = h1; // (the ground before any river: how deep a valley may cut and how high a bed may stand are measured from it)
   for (const R of list) {
@@ -432,7 +433,7 @@ export function applyRivers(list, px, py, pz, ux, uy, uz, sp, h0, h1, marks = fa
       const wgt = smooth(R.ch - 0.2, R.ch + 0.08, c) * (1 - smooth(0.75, 1, x));
       const cone = R.za + (R.zt - R.za) * Math.pow(Math.min(x, 1), 0.85);
       for (let k = 0; k < 2; k++) {
-        const s = k ? 2 * sp : sp, kb = smooth(BAND_LO * s, 2 * BAND_LO * s, R.size), w = wgt * kb;
+        const s = k ? 2 * sp : sp, kb = smooth(BAND_LO * s, 2 * BAND_LO * s, R.size) * keep, w = wgt * kb;
         let h = k ? h1 : h0;
         h = R.build > 0 ? h + Math.max(0, cone - h) * w : h + (cone - h) * w * 0.9;
         // (a delta's distributaries: channels out from the apex, spread over the fan)
@@ -464,7 +465,7 @@ export function applyRivers(list, px, py, pz, ux, uy, uz, sp, h0, h1, marks = fa
     if (R.wob !== 0) d = Math.max(0, d - R.wob * wander(R.seed, (t * L) / R.wl) * 4 * t * (1 - t));
     const z = R.z0 + (R.z1 - R.z0) * t;
     for (let k = 0; k < 2; k++) {
-      const s = k ? 2 * sp : sp, kb = smooth(BAND_LO * s, 2 * BAND_LO * s, R.size);
+      const s = k ? 2 * sp : sp, kb = smooth(BAND_LO * s, 2 * BAND_LO * s, R.size) * keep;
       if (!(kb > 0)) continue;
       const h = k ? h1 : h0, g = k ? g1 : g0, ze = Math.min(Math.max(z, g - R.hmax), g - 0.5), cap = capOf(R, d, ze, s), fade = (1 - smooth(0.75 * R.hmax, R.hmax, W)) * kb;
       const hn = h - (h - smin(h, cap, R.sk)) * fade;

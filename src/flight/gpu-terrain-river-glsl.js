@@ -29,8 +29,9 @@ float rivPack(float bright) {
 }
 float rSmin(float a, float b, float k) { if (k <= 0.0) return min(a, b); float h = clamp(0.5 + (0.5 * (b - a)) / k, 0.0, 1.0); return mix(b, a, h) - k * h * (1.0 - h); }
 // the records at the sample (off: its offset from the middle the list was made for) over the ground h0 (this grid) and h1 (the parent's): the ground after on each (m)
-vec2 rivApply(vec3 off, float sp, float h0, float h1) {
+vec2 rivApply(vec3 off, float sp, float h0, float h1, float young) {
   gRiv = vec2(0.0);
+  float keep = 1.0 - young;
   vec3 up = normalize(vec3(gCi) * 1024.0 + gCf + off);
   float g0 = h0, g1 = h1;
   for (int i = 0; i < MAX_RIV; i++) {
@@ -49,7 +50,7 @@ vec2 rivApply(vec3 off, float sp, float h0, float h1) {
       float cone = t2.x + (t2.y - t2.x) * pow(min(x, 1.0), 0.85);
       int nd = int(t3.y + 0.5);
       for (int k = 0; k < 2; k++) {
-        float s = k == 1 ? 2.0 * sp : sp, kb = smth(${f(BAND_LO)} * s, ${f(2 * BAND_LO)} * s, size), w = wgt * kb;
+        float s = k == 1 ? 2.0 * sp : sp, kb = smth(${f(BAND_LO)} * s, ${f(2 * BAND_LO)} * s, size) * keep, w = wgt * kb;
         float h = k == 1 ? h1 : h0;
         h = t3.x > 0.0 ? h + max(0.0, cone - h) * w : h + (cone - h) * w * 0.9;
         if (nd > 0 && w > 0.0) {
@@ -82,7 +83,7 @@ vec2 rivApply(vec3 off, float sp, float h0, float h1) {
     if (wob != 0.0) d = max(0.0, d - wob * rWander(seed, (t * L) / t5.y) * 4.0 * t * (1.0 - t));
     float z = t2.x + (t2.y - t2.x) * t, hmax = t3.w;
     for (int k = 0; k < 2; k++) {
-      float s = k == 1 ? 2.0 * sp : sp, kb = smth(${f(BAND_LO)} * s, ${f(2 * BAND_LO)} * s, size);
+      float s = k == 1 ? 2.0 * sp : sp, kb = smth(${f(BAND_LO)} * s, ${f(2 * BAND_LO)} * s, size) * keep;
       if (!(kb > 0.0)) continue;
       float h = k == 1 ? h1 : h0, g = k == 1 ? g1 : g0, ze = min(max(z, g - hmax), g - 0.5), cap = rCap(t2, t3, d, ze, s), fade = (1.0 - smth(0.75 * hmax, hmax, rW)) * kb;
       float hn = h - (h - rSmin(h, cap, t4.z)) * fade;

@@ -270,6 +270,16 @@ export function impactMask(list, px, py, pz, Rm, sp) {
   return m;
 }
 
+/** How much a young crater (degradation under 0.15) keeps the rivers off its bowl and rim (stage 5: it is younger than they are): 0..1, the most of any. */
+export function youngMask(list, px, py, pz, Rm) {
+  let m = 0;
+  for (const F of list) {
+    if (F.kind !== IMP.crater || !(F.age < 0.15)) continue;
+    const dx = px - F.c[0], dy = py - F.c[1], dz = pz - F.c[2], r = 2 * Rm * Math.asin(Math.min(1, Math.sqrt(dx * dx + dy * dy + dz * dz) / (2 * Rm))), k = (1 - smooth(1.2, 1.6, r / F.R)) * (1 - smooth(0.05, 0.15, F.age));
+    if (k > m) m = k;
+  }
+  return m;
+}
 const SEC_C = Array.from({ length: 9 }, (_, k) => Math.fround(Math.cos((k * 6.2831853) / 9))), SEC_S = Array.from({ length: 9 }, (_, k) => Math.fround(Math.sin((k * 6.2831853) / 9)));
 const G = { r: 0, x: 0, cs: 1, sn: 0, lx: 0, ly: 0 };
 /** The sample's place against a feature: r (m along the ground), x (r / R), cs, sn (the azimuth from e1 toward n x e1), lx, ly (m along e1 and n x e1). False out of reach. */
