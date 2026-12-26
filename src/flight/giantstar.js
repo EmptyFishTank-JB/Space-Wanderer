@@ -20,7 +20,7 @@ export const GIANT = { NONE: 0, COOL: 1, SUPER: 2 };
  * its colors from its temperature on the card), glare (a giant's glare at its weakest, for a disc of glareBig px across its radius
  * and more, from glareSmall px down at full), envelope (the supergiant's corona: its color pulled toward, the strength).
  */
-export const GIANT_K = { coolK: 5500, superSun: 300, cells: [2.6, 1.55], fine: 4.2, hotK: 7000, glare: 0.35, glareSmall: 30, glareBig: 150, envelope: { c: [255, 96, 48], mix: 0.55, a: 0.62 } };
+export const GIANT_K = { coolK: 5500, superSun: 300, cells: [2.6, 1.55], fine: 4.2, hotK: 7000, glare: 0.2, glareSmall: 30, glareBig: 150, envelope: { c: [255, 96, 48], mix: 0.55, a: 0.62 } };
 
 const sim = (b) => (b && b.b) || b || {};
 /** Whether a star (a scene body or its system record) is a giant: a catalog giant (system.js realStar) or a generated red giant or carbon star. */
@@ -41,7 +41,7 @@ export function cardStarColors(b) {
   const s = sim(b), T = s.tempK, mode = giantMode(s);
   if (!(T > 0)) return null;
   const tc = tempColor(T);
-  if (mode) return { hot: mix(tc, [255, 236, 200], 0.18), limb: mul(tc, [0.6, 0.3, 0.16]), warm: 0 }; // (a deep red limb, the middle not washed to white)
+  if (mode) return { hot: mix(tc, [255, 120, 50], 0.35), limb: mul(tc, [0.6, 0.3, 0.16]), warm: 0 }; // (a deep red limb, the middle orange, not washed to white)
   if (T >= GIANT_K.hotK) return { hot: mix(tc, [255, 255, 255], 0.3), limb: mix(mul(tc, [0.8, 0.8, 0.84]), [235, 225, 215], 0.15), warm: 0 }; // (a hot star's limb a little dimmer, still its own white or blue)
   return null;
 }

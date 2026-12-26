@@ -1,0 +1,46 @@
+{
+ "tag": "after",
+ "root": ".",
+ "card": "SwiftShader (software)",
+ "offNose": 6,
+ "stars": {
+  "betelgeuse": {
+   "id": "real:betelgeuse",
+   "name": "Betelgeuse",
+   "label": "red supergiant",
+   "radiusSun": 763.8,
+   "tempK": 3600,
+   "arrivalKm": 903338065,
+   "arrivalRadii": 1.7,
+   "discDeg": 71.65,
+   "netHeatPerS": -0.03,
+   "heatInPerS": 0,
+   "coolS": "never",
+   "heatAfter": 0,
+   "shots": {
+    "bridge": "docs/continuum/giants/after-betelgeuse-bridge.png",
+    "chase": "docs/continuum/giants/after-betelgeuse-chase.png"
+   },
+   "errors": []
+  },
+  "deneb": {
+   "id": "real:deneb",
+   "name": "Deneb",
+   "label": "white supergiant",
+   "radiusSun": 202.9,
+   "tempK": 8525,
+   "arrivalKm": 602325565,
+   "arrivalRadii": 4.27,
+   "discDeg": 26.99,
+   "netHeatPerS": -0.0008,
+   "heatInPerS": 0.0187,
+   "coolS": 15.8,
+   "heatAfter": 0,
+   "shots": {
+    "bridge": "docs/continuum/giants/after-deneb-bridge.png",
+    "chase": "docs/continuum/giants/after-deneb-chase.png"
+   },
+   "errors": []
+  }
+ }
+}

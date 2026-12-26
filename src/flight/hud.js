@@ -29,24 +29,36 @@ export const GREEN = [150, 240, 190], AMBER = [240, 200, 120], BLUE = [140, 190,
 export const box = (ctx, x, y, w, h) => rect(ctx, [0, 0, 0], x, y, w, h, 0.5);
 /** Words to lines of at most n characters. */
 /**
- * What a target is, fitted to n characters (upper case): whole where it fits; else, for a line of parts ("M CLASS STAR · RED
- * SUPERGIANT"), the last part (what kind it is: "RED SUPERGIANT"), then the parts from the last back as many as fit; else cut.
+ * What a target is, fitted to n (characters, or what w measures: textWidth's pixels), upper case: whole where it fits; else, for a
+ * line of parts ("M CLASS STAR · RED SUPERGIANT"), the last part (what kind it is: "RED SUPERGIANT"), then the parts from the last back
+ * as many as fit; else cut.
  */
-export function fitKind(s, n) {
+export function fitKind(s, n, w = (x) => x.length) {
   const k = String(s || '').toUpperCase();
-  if (k.length <= n) return k;
+  if (w(k) <= n) return k;
   const parts = k.split(' · ');
-  if (parts.length > 1) { let out = parts[parts.length - 1]; for (let i = parts.length - 2; i >= 0 && parts[i].length + 3 + out.length <= n; i--) out = `${parts[i]} · ${out}`; if (out.length <= n) return out; }
-  return k.slice(0, Math.max(1, n));
+  if (parts.length > 1) { let out = parts[parts.length - 1]; for (let i = parts.length - 2; i >= 0 && w(`${parts[i]} · ${out}`) <= n; i--) out = `${parts[i]} · ${out}`; if (w(out) <= n) return out; }
+  let c = parts[parts.length - 1]; // (cut: what kind it is, rather than its class)
+  while (c.length > 1 && w(c) > n) c = c.slice(0, -1);
+  return c;
 }
-/** fitKind's lines: a line of parts on up to `lines` lines of n characters, one part a line where they fit, the last part (what kind it is) kept whole first. */
-export function kindLines(s, n, lines = 2) {
+/**
+ * fitKind's lines, up to `lines` of them each fitting n (w's measure): the parts of a line of parts one a line where they fit, the
+ * last part (what kind it is) whole on its own line first; a last part too long for a line goes on two by its words ("WHITE" /
+ * "SUPERGIANT"), the class dropped.
+ */
+export function kindLines(s, n, lines = 2, w = (x) => x.length) {
   const k = String(s || '').toUpperCase();
-  if (k.length <= n || lines < 2) return [fitKind(k, n)];
-  const parts = k.split(' · ');
-  if (parts.length < 2) return wrapLines(k, n).slice(0, lines);
-  const last = fitKind(parts[parts.length - 1], n), head = parts.slice(0, -1).join(' · ');
-  return [...kindLines(head, n, lines - 1), last];
+  if (w(k) <= n || lines < 2) return [fitKind(k, n, w)];
+  const parts = k.split(' · '), last = parts[parts.length - 1];
+  if (w(last) > n) {
+    const words = last.split(' '), out = [];
+    for (const wd of words) { if (out.length && w(`${out[out.length - 1]} ${wd}`) <= n) out[out.length - 1] += ` ${wd}`; else out.push(wd); }
+    if (out.length <= lines) return out.map((l) => fitKind(l, n, w));
+    return [fitKind(last, n, w)];
+  }
+  if (parts.length < 2) return [fitKind(k, n, w)];
+  return [...kindLines(parts.slice(0, -1).join(' · '), n, lines - 1, w), last];
 }
 export function wrapLines(s, n) {
   const out = [];
@@ -990,7 +1002,7 @@ export function dashboard(ctx, o, c, tg, W0, t) {
       const right = lx - ex - 1 - (tg.shield !== undefined ? 6 : 0), maxw = Math.max(20, right - 4);
       // its name, what it is (on two lines if it won't go on one), how far
       const d = v3.len(v3.sub(tg.p, W0)), kind = `${tg.subLine ? `> ${tg.subLine}` : tg.kindLabel || ''}`.toUpperCase();
-      const kl = textWidth(kind) > maxw ? kindLines(kind, Math.max(6, Math.floor(maxw / 4))) : [kind]; // (kindLines: "RED SUPERGIANT" kept whole on its own line)
+      const kl = textWidth(kind) > maxw ? kindLines(kind, maxw, 2, textWidth) : [kind]; // (kindLines: "RED SUPERGIANT" kept whole on its own line, by the pixel)
       const lines = [tg.name.toUpperCase(), ...kl, fmtDist(d)], y0 = foot - 38 - (lines.length - 3) * 8;
       lines.forEach((l, i) => { let s2 = l; while (textWidth(s2) > maxw && s2.length > 3) s2 = s2.slice(0, -1); text(g, s2, right - textWidth(s2), y0 + i * 8, i ? DIM : col); });
       if (tg.hull !== undefined) {
