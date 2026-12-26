@@ -8,6 +8,7 @@
 //
 // Made on the card context.js keeps (made only once the GPU is chosen), afresh each time the card comes back after a loss;
 // built and tried while you're on the GRAPHICS screen choosing it (onWarm), not in the middle of a flight.
+import { glassWxNow } from './gpu-wx-ground-glsl.js';
 import { emissiveFor } from '../render/emissive.js';
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
@@ -48,7 +49,7 @@ export class GpuModels {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the models' shader: ${gl.getProgramInfoLog(p)}`);
     gl.useProgram(p);
     for (const [name, unit] of Object.entries({ ...SAMPLERS, ...AIR_SAMPLERS })) gl.uniform1i(gl.getUniformLocation(p, name), unit);
-    this.u = Object.fromEntries(['uView', 'uPhA', 'uPhB', 'uMod', 'uT', 'uBase', 'uDyn', 'uSkin0', 'uFilter', 'uU', 'uQE', 'uAL', 'uEm'].map((n) => [n, gl.getUniformLocation(p, n)]));
+    this.u = Object.fromEntries(['uView', 'uPhA', 'uPhB', 'uMod', 'uT', 'uBase', 'uDyn', 'uSkin0', 'uFilter', 'uU', 'uQE', 'uAL', 'uEm', 'uGlass'].map((n) => [n, gl.getUniformLocation(p, n)]));
     // the atlas is allocated here, in the warm-up (not at the first model drawn, in the middle of a frame): as big as the card's MAX_TEXTURE_SIZE and its memory allow
     const nav = typeof navigator !== 'undefined' ? navigator : {};
     let size = atlasSizeFor(gl.getParameter(gl.MAX_TEXTURE_SIZE), nav.deviceMemory || 0, typeof location !== 'undefined' ? location.search : '');
@@ -252,6 +253,7 @@ export class GpuModels {
     gl.uniform4f(u.uMod, plan.phases.mod[0], plan.phases.mod[1], plan.phases.mod[2], plan.phases.mod[3]);
     gl.uniform1f(u.uT, plan.phases.t);
     gl.uniform1f(u.uFilter, this.filtered ? 1 : 0);
+    { const g = glassWxNow(); gl.uniform4f(u.uGlass, g[0], g[1], g[2], g[3]); } // (the weather's drops on glass: gpu-wx-ground-glsl.js; zeros in clear dry weather)
     { const hdr = F.colorMode === 'hdr' && !this.warming; gl.uniform4f(u.uEm, emissiveFor('lamp', hdr), emissiveFor('beacon', hdr), emissiveFor('screen', hdr), emissiveFor('station', hdr)); }
     const bind = (unit, tex) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); };
     bind(SAMPLERS.uInst, this.inst); bind(SAMPLERS.uAtlas, this.atlas); bind(SAMPLERS.uRects, this.rects); bind(SAMPLERS.uBaseZ, F.read().z);

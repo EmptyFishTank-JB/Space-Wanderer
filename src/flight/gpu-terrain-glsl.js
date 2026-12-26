@@ -7,6 +7,7 @@
 // 30000-per-radian bump, the craters, the world's sea (a plate world's where the smooth ground is below 0, a map world's from its sea mask), the sea's level and the land's least height. A world with no plates takes
 // rawRelief's own noise formula. NOT PORTED: a settlement's levelled flat (body.flats: a city's apron is flat in relief(), not in the card's mesh), and the sea's own floor (the ocean pass draws the sea).
 // Every noise is world3d.js's hash (the same integer arithmetic: a uint's wrap is Math.imul's) on the same lattice, so the heights agree with relief() to float32's rounding (tests/gpu-terrain.test.mjs).
+import { WXG_DECL, WXG_LIB } from './gpu-wx-ground-glsl.js';
 import { GLSL_LIGHT } from './lighting.js';
 import { AERIAL_GLSL } from './aerial-glsl.js';
 import { AIR_GLSL } from '../render/scatter.js';
@@ -643,7 +644,7 @@ float bayer4(ivec2 p) {
  *   - bare rock on steep ground, strata in it, a beach at the sea's level;
  * no texture tiles anywhere: every term is a noise of the point's own meters, or the map.
  */
-export const TERRAIN_FS = `${HEAD}${FS_LIB}
+export const TERRAIN_FS = `${HEAD}${FS_LIB}${WXG_DECL}${WXG_LIB}
 ${'/*Z_GLSL*/'}
 in vec3 vPW;
 in vec3 vN;
@@ -784,6 +785,7 @@ void main() {
   }
   if (uS2 && (vImp.x > 0.002 || vImp.y > 0.002)) c = impactShade(c, vImp, loc, K, foot, n16, n64, n256); // (stage 4: rays, fresh ejecta, maria and lava; card only)
   if (uS2 && (vRiv.x > 0.01 || vRiv.y > 0.01)) { RivShade rs = riverShade(c, nP, vRiv, dd, foot, n16, n64, n256); c = rs.c; nP = rs.n; nS = nP; so.rough = min(so.rough, rs.rough); } // (stage 5: water in the channels, dry beds; card only)
+  if (!modul) c = wxSurface(c, nP, dd, loc, K, foot, n16, length(vPW)); // (the weather on the ground: snow, the wet, puddles; nothing in clear dry weather: gpu-wx-ground-glsl.js)
   if (farFade > 0.0) nS = normalize(mix(nS, dd, 0.3 * farFade));
   // the light: the star through sunSoft's terminator on the pixel's normal (the ball's own floor and terminator with the aerial look)
   vec3 Lb = uG[SH_LB].xyz;
@@ -845,6 +847,7 @@ void main() {
     float sh = (1.0 - so.rough), nh = max(dot(nS, Hh), 0.0);
     tint += vec3(255.0, 246.0, 230.0) * (sh * sh * sh * 0.35 * pow(nh, 24.0 + 80.0 * sh) * sunT) + so.glow;
   }
+  tint = wxSheen(tint, -vPW / max(length(vPW), 1e-9), dd, Lb, sunT); // (the sky and the star in the wet: gpu-wx-ground-glsl.js)
   vec4 aer = vec4(0.0); vec2 vl = vec2(0.0);
   float dA = max(length(vPW), 1e-9);
   if (aerK && uG[SH_AER0].z > 0.0) {

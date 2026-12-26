@@ -2,6 +2,7 @@
 // (the exports' own three, with the LOD rule's dithered crossfade between them: src/models/hdm.js lodPlan), its glass drawn apart and dithered (the card's glass is solid:
 // a screen door shows the cabin through it, and none at all with the eye inside), its cabin only from inside or close by, its rear kit and roof kit, and the rig's posed
 // polygons for what is away from rest. Pure: no DOM.
+import { glassWxNow } from '../flight/gpu-wx-ground-glsl.js';
 import { beetleModel, beetlePolys, rigOf, posePoly, restState, readoutTiles, hudGrid, holoTiles, holoGrid, BEETLE } from './trailglass.js';
 import { lodPlan } from '../models/hdm.js';
 
@@ -99,6 +100,7 @@ export function readoutPolys(screens) {
  * The meshes a rover model draws, as gpu-models.js meshOf wants them: { label, src, kind, unique, blend?, also: [{ label, src, dither? }] } or null (not loaded, or classic).
  * m.bt: { eye: 'cab' | null (set by the pilot: the camera is in the cab), ... }; v: { dm, focal, q }.
  */
+const glassWet = () => { const g = glassWxNow(); return g[0] + g[1] > 0; };
 export function beetleMeshOf(m, v, M = null) {
   if (!beetleOn()) return null;
   const px = (BEETLE.length * v.focal) / Math.max(1, v.dm), plan = lodOf(px, m.id || 'rover'), inCab = m.bt.eye === 'cab' || eyeInCab(v.q), nearCab = inCab || eyeNearCab(v.q);
@@ -110,6 +112,7 @@ export function beetleMeshOf(m, v, M = null) {
   const also = [];
   // the glass: a screen door over the cab, none with the eye in it (the pane would be in the way); a light level's own light glass at any distance
   if (!inCab) { const g = beetlePolys({ level: lvl, glass: true }); if (g.length) also.push({ label: `bt:${lvl}:glass`, src: tag(g), dither: 0.5 }); }
+  else if (glassWet()) { const g = beetlePolys({ level: lvl, glass: true }); if (g.length) also.push({ label: `bt:${lvl}:glass`, src: tag(g), dither: 2 }); } // (the eye in the cab and the weather's water on the glass: the pane drawn only where the water is, gpu-models-glsl.js glassWater)
   if (plan.lod === 0 && nearCab) also.push({ label: 'bt:cab', src: tag(beetlePolys({ level: 'inside', groups: ['inside', 'frit'] })) });
   if (plan.lod === 0 && m.roverKit === 'empty') { const h = beetlePolys({ level: 'near', groups: ['hooks'] }); if (h.length) also.push({ label: 'bt:hooks', src: tag(h) }); }
   if (inCab && m.bt.screens) also.push({ label: 'bt:readouts', src: readoutPolys(m.bt.screens) });

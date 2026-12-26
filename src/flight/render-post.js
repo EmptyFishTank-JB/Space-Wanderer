@@ -60,6 +60,12 @@ import { toWorld } from './craft.js';
 import { hasCloud, climateOf } from './gpu-cloud3d.js';
 import { gpuAlienAir, alienAirOf, alienAirPlan } from './gpu-alien-air.js';
 import { cloudOffOf } from './weather.js';
+import { groundWeather, wxUniforms, wxActive, KIND as WX_KIND } from './wx-here.js';
+import { setFrameWx, setGlassWx, glassWxNow } from './gpu-wx-ground-glsl.js';
+import { gpuPrecip, precipFrame } from './gpu-precip.js';
+import { windHere } from './flora.js';
+import { heightAt } from './terrain-sample.js';
+import { toBody } from './world3d.js';
 import { gpuSea } from './gpu-sea-draw.js';
 import { FxList } from './gpu-fx.js';
 import { OverlayList, OV } from './gpu-overlays.js';
@@ -111,6 +117,20 @@ const STREAKS_MAX = 12;
 const FRAME_LOST = new Error('the GPU frame was lost');
 
 const smoothDay = (el) => { const t = Math.min(1, Math.max(0, (el + 0.06) / 0.28)); return t * t * (3 - 2 * t); };
+/** The weather forced for the pictures and the checks (?wx=..., window.__wx): the state's fields over the weather's own, or null. */
+const WX_FORCED = {
+  clear: { rain: 0, snow: 0, fall: 0, wet: 0, puddle: 0, snowCover: 0, snowCm: 0, overcast: 0 },
+  rain: { rain: 0.65, snow: 0, fall: 0.65, wet: 0.85, puddle: 0.45, snowCover: 0, snowCm: 0, overcast: 0.9 },
+  storm: { rain: 1, snow: 0, fall: 1, wet: 1, puddle: 0.8, snowCover: 0, snowCm: 0, overcast: 1 },
+  snow: { rain: 0, snow: 0.8, fall: 0.8, wet: 0, puddle: 0, snowCover: 0.7, snowCm: 1.8, overcast: 0.9 },
+  wet: { rain: 0, snow: 0, fall: 0, wet: 0.8, puddle: 0.6, snowCover: 0, snowCm: 0, overcast: 0.15 },
+};
+function wxForced(search) {
+  const w = typeof window !== 'undefined' ? window.__wx : null;
+  if (w && typeof w === 'object') return { ...WX_FORCED.clear, ...w };
+  const m = /[?&]wx=([a-z]+)/.exec(search || '');
+  return m && WX_FORCED[m[1]] ? WX_FORCED[m[1]] : null;
+}
 export class GraphicsRenderer extends SpaceRenderer {
   constructor() {
     super();
@@ -153,12 +173,14 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.layerMs = 0; this.inTimed = false; this.ovStats = null; this.OV = null; // (the processor's own time drawing and recording into the layers this frame: opaque, blend, particles; stats.gpuFrame.layerMs)
     this.airCard = null; // (a giant's air marched on the card this frame, stage 5d: airMarch)
     F.deferred = true; F.poisoned = false; F.where = 'cpu'; F.resetCounts();
+    this.wxFrame(o); // (the weather at the eye, for the ground's passes and the rain: unified terrain stage 4)
     let lost = false;
     try { super.render(ctx, o, scale); lost = F.poisoned; } catch (e) {
       if (e !== FRAME_LOST && !F.poisoned) throw e;
       lost = true;
     } finally {
       F.deferred = false; this.G = null; this.F = null; this.BL = null; this.inLayer = false; F.where = 'cpu'; this.snapOn = false;
+      setFrameWx(null); setGlassWx(null); // (the weather is this frame's: a frame the processor draws has none)
       this.stats.gpuFrame = { ...F.counts, pictures: F.pictures || 0, sentPictures: F.pictureNames ? [...F.pictureNames] : [], tail: !!this.tailOnCard, lost, syncs: this.syncs, leftovers: this.leftovers, layerMs: +this.layerMs.toFixed(3), overlays: this.ovStats || null, fx: this.fxLast || null };
     }
     // (the card lost under the frame: the same frame drawn again on the processor, as it would have been)
@@ -319,6 +341,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.flushLayers();
     F.size(R.w, R.h); // (a frame with no pass of the card in it: the frame is as big as the picture still)
     F.upload(R);
+    this.precipOnCard(o); // (the rain and snow round the eye, by depth, before the cab; the water on a cockpit's glass: gpu-precip.js)
     this.jumpOnCard(o); // (Continuum's jump: the trip's sky, under the cab: gpu-jump-draw.js)
     this.cabOnCard(o); // (the cab, the visor and the struts, inside the frame: GPU stage 5g)
     if (X) this.postOnCard(X, F, o, air);
@@ -405,6 +428,65 @@ export class GraphicsRenderer extends SpaceRenderer {
     const look = { glare: go ? X.glare(G, go, eye) : null, eye };
     this.stats.hdrLook = { glare: go ? go.levels : 0, cross: !!(go && go.cross), eye: !!look.eye };
     return look;
+  }
+  /**
+   * The weather at the eye this frame (unified terrain stage 4, wx-here.js): the world under the eye with an air, its column's rain and snow and the ground's wet and snow from the column's history,
+   * the wind (flora.js windHere, the trees'). Sets the ground's passes' uniforms (gpu-wx-ground-glsl.js setFrameWx: zeros in clear dry weather, so those pictures are as they were) and the rain's numbers
+   * (this.wxP, drawn by precipOnCard). ?wxground=0: none. ?wx=rain|storm|snow|wet|clear (or window.__wx = { rain, snow, wet, puddle, snowCover, overcast }): the state forced, for the pictures.
+   * stats.wx: what it found.
+   */
+  wxFrame(o) {
+    this.wxP = null; this.wxGlass = null; this.stats.wx = null; setFrameWx(null); setGlassWx(null);
+    const search = (typeof location !== 'undefined' && location.search) || '';
+    if (/[?&]wxground=0\b/.test(search) || !(o.post && o.post.gpu) || !o.scene || !o.cam) return;
+    if (o.craft && (o.craft.dock || o.craft.mode === 'docked')) return; // (in a port's hangar: under its roof)
+    let body = null, best = Infinity;
+    for (const b of o.scene.bodies) { if (!solid(b) || !b.atmosphere || b.atmosphere === 'none' || !b.basis) continue; const a = v3.len(v3.sub(o.cam.p, b.c)) - b.R; if (a < best) { best = a; body = b; } }
+    if (!body || best > 8) return;
+    const eyeB = toBody(body, v3.sub(o.cam.p, body.c)), r = v3.len(eyeB), nB = v3.mul(eyeB, 1 / r), hKm = heightAt(body, nB), agl = (r - body.R - Math.max(0, hKm)) * 1000;
+    if (agl > 5000) return;
+    const mt = o.scene.mt ?? o.t ?? 0, tex = bodyTexture(body.b, o.scene.texSeed), Lb = toBody(body, v3.norm(v3.mul(body.c, -1)));
+    if (this.wxBody !== body) { this.wxBody = body; this.wxCache = new Map(); this.wxLast = {}; }
+    const G = groundWeather(body, nB, mt, { tex, Lb, hKm: Math.max(0, hKm), height: (m) => Math.max(0, heightAt(body, m)), cache: this.wxCache });
+    const forced = wxForced(search);
+    if (forced && G.kind !== WX_KIND.none) Object.assign(G, forced);
+    const wind = windHere(body, nB), U = wxUniforms(G, wind, mt);
+    if (!wxActive(U)) { this.stats.wx = { kind: G.kind, rain: 0, snow: 0, wet: 0, agl: Math.round(agl) }; return; }
+    U[15] = 7000 + 2 * agl; // (the reach of the eye's weather over the ground, m)
+    setFrameWx(U);
+    // the rain and snow round the eye: below the cloud's base, not under the sea, faded out by 1.5 km over the ground
+    const k = 1 - Math.max(0, Math.min(1, (agl - 600) / 900)), sunUp = v3.dot(nB, Lb);
+    const view = o.post && o.post.feed ? 'feed' : 'main', lasts = this.wxLast || (this.wxLast = {}); // (each view its own eye: the Beetle's aft camera is drawn between the main view's frames)
+    const eyeM = [eyeB[0] * 1000, eyeB[1] * 1000, eyeB[2] * 1000], t = o.t ?? mt, L = lasts[view];
+    const dt = L ? t - L.t : 0, camV = L && dt > 1e-4 && dt < 0.5 ? [(eyeM[0] - L.eyeM[0]) / dt, (eyeM[1] - L.eyeM[1]) / dt, (eyeM[2] - L.eyeM[2]) / dt] : (L && dt === 0 ? L.camV : [0, 0, 0]);
+    lasts[view] = { t, eyeM, camV };
+    const under = r - body.R < 0 && body.seas;
+    const P = k > 0 && !under ? precipFrame({ ...G, rain: G.rain * k, snow: G.snow * k }, { dir: wind.dir, ms: U[11] }, { eyeM, up: nB }, mt, sunUp, body.g || 9.81, skyOf(body.b)) : null;
+    if (P) this.wxP = { P, f: rotate(o.cam.f, body.axis, -body.spin), r: rotate(o.cam.r, body.axis, -body.spin), u: rotate(o.cam.u, body.axis, -body.spin), camV };
+    // the water on glass (the models' pass): the rain landing on it, the wet it keeps after (drying faster than the ground), the clock, the air's push up it at the craft's speed
+    const fallL = G.rain * k, glassWet = Math.min(1, G.wet * 0.7 + G.snow * 0.3 * k);
+    if (fallL > 0.004 || glassWet > 0.004) {
+      const g = new Float32Array([fallL, glassWet, U[6], Math.min(1, Math.hypot(camV[0], camV[1], camV[2]) / 22)]);
+      setGlassWx(g);
+      this.wxGlass = { g, up: nB, r: rotate(o.cam.r, body.axis, -body.spin), u: rotate(o.cam.u, body.axis, -body.spin) };
+    }
+    this.stats.wx = { kind: G.kind, rain: +G.rain.toFixed(3), snow: +G.snow.toFixed(3), wet: +G.wet.toFixed(3), puddle: +G.puddle.toFixed(3), snowCover: +G.snowCover.toFixed(3), temp: +G.temp.toFixed(1), overcast: +G.overcast.toFixed(2), agl: Math.round(agl), forced: !!forced, precip: null };
+  }
+  /**
+   * The rain and snow round the eye (this.wxP: wxFrame's) laid into the frame by the card (gpu-precip.js), then the water on a cockpit's glass where the glass is not a model's pane (a shipyard
+   * ship's canopy, the struts' cockpit, the helm's windows under the walk's cover: o.cockpit, o.cabin 'frame:...', o.cover; the Beetle's windshield is its own pane, gpu-models-glsl.js).
+   */
+  precipOnCard(o) {
+    const W = this.wxP, D = (W || this.wxGlass) ? gpuPrecip() : null;
+    if (!D || !this.F) return;
+    const R = this.R, view = { W: R.w, H: R.h, FOCAL: R.focal, scale: R.w / 320 };
+    if (W) { const ok = D.draw(W.P, { ...view, f: W.f, r: W.r, u: W.u }, W.camV); if (this.stats.wx) this.stats.wx.precip = ok ? D.last : { failed: D.error || '?' }; }
+    const g = glassWxNow(), screenGlass = o && (o.cockpit || o.cover || (o.cabin && typeof o.cabin.key === 'string' && o.cabin.key.startsWith('frame:')));
+    if (screenGlass && this.wxGlass && g[0] + g[1] > 0) {
+      const { up, r, u } = this.wxGlass, dx = -v3.dot(up, r), dy = v3.dot(up, u), l = Math.hypot(dx, dy);
+      const ok = D.glass(g, view, l > 0.2 ? [dx / l, dy / l] : [0, 1]);
+      if (this.stats.wx) this.stats.wx.glass = ok;
+    }
   }
   /** Whether the card can draw Continuum's jump into this frame (else the game draws the old tunnel: src/ui/pilot.js spaceView). */
   jumpReady(o) { return !!this.frameFor(o) && !!gpuJump(); }
