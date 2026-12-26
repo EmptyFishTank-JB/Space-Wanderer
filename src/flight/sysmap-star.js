@@ -33,7 +33,7 @@ export function habitableZone(star) {
   return { inner: Math.sqrt(L / HZ_FLUX_INNER), outer: Math.sqrt(L / HZ_FLUX_OUTER), lum: L };
 }
 
-/** What kind of picture a star is: 'bh', 'pulsar', 'neutron', 'wd', 'brown' (L, T, Y), 'wr', 'giant' (red giants, carbon stars) or 'star'. */
+/** What kind of picture a star is: 'bh', 'pulsar', 'neutron', 'wd', 'brown' (L, T, Y), 'wr', 'giant' (red giants, carbon stars, the catalog's cool giants) or 'star'. */
 export function starKind(star) {
   const sim = (star && star.b) || star || {}, c = sim.cls, v = sim.variant;
   if (c === 'BH') return 'bh';
@@ -41,7 +41,7 @@ export function starKind(star) {
   if (c === 'N') return 'neutron';
   if (c === 'D') return 'wd';
   if (v === 'WR') return 'wr';
-  if (v === 'RG' || v === 'C') return 'giant';
+  if (v === 'RG' || v === 'C' || (sim.giant && sim.tempK < 5500)) return 'giant'; // (a catalog giant at its real size: system.js realStar)
   if (c === 'L' || c === 'T' || c === 'Y' || v === 'Y') return 'brown';
   return 'star';
 }

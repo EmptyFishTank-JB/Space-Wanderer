@@ -24,6 +24,7 @@ import {
 import { giantMode, GIANT, cardStarColors, giantPack, giantGlareK, giantCorona } from '../src/flight/giantstar.js';
 import { fitKind, kindLines } from '../src/flight/hud.js';
 import { textWidth } from '../src/render/gfx.js';
+import { starKind } from '../src/flight/sysmap-star.js';
 
 const space = data.space, SEED = MW1_SEED;
 const scene = (id) => systemScene(SEED, id, space, 1e6);
@@ -210,6 +211,7 @@ test('the card\'s giant face: cool giants get the cells, a red supergiant its en
   assert.equal(giantMode(st('real:betelgeuse')), GIANT.SUPER); assert.equal(giantMode(st('real:antares')), GIANT.SUPER);
   assert.equal(giantMode(st('real:aldebaran')), GIANT.COOL); assert.equal(giantMode(st('real:arcturus')), GIANT.COOL);
   for (const id of ['real:rigel', 'real:deneb', 'real:sol', 'real:proxima']) assert.equal(giantMode(st(id)), GIANT.NONE, id);
+  assert.equal(starKind(st('real:betelgeuse')), 'giant'); assert.equal(starKind(st('real:rigel')), 'star'); // (the system map's picture of it)
   assert.equal(cardStarColors(st('real:sol')), null, 'the Sun: the processor\'s colors');
   assert.deepEqual(giantPack(st('real:sol')), [[0, 0, 1, 0], [0, 0, 0, 0]], 'and its face, the warm lift kept');
   const dn = cardStarColors(st('real:deneb'));
