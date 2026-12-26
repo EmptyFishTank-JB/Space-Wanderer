@@ -1,7 +1,7 @@
 // The flora (docs/flora/README.md), photographed in the game at 1X (320 x 180) on the HIGH preset: contact sheets of Earth's temperate, boreal and tropical country, a generated living world, an
 // alien one, the edge of the near and far lists from 50 m, 500 m and 5 km up, and a closeup of every species (?floraonly=<species>). Each view is also taken with ?flora=0 (the old plants)
 // for comparing. The cameras are planned in Node from the same plant cells the game uses (flora.js v1Plant).
-//   node tools/flora-shots.mjs [--sheets earth-temperate,...] [--closeups] [--only oak,pine] [--old] [--out docs/flora] [--realgpu] [--resume] [--plan]
+//   node tools/flora-shots.mjs [--sheets earth-temperate,...] [--closeups] [--only oak,pine] [--old] [--out docs/flora] [--realgpu] [--resume] [--plan] [--views name,...] [--debug]
 // SwiftShader unless --realgpu (tools/browser-launch.mjs); frame times are SwiftShader's then.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -111,6 +111,8 @@ const wantSheets = opt('--sheets', args.includes('--closeups') ? '' : Object.key
 const plans = [];
 for (const k of wantSheets) SHEETS[k].forEach((q, i) => plans.push({ sheet: k, ...planView(q, `${k}-${i + 1}`) }));
 if (args.includes('--closeups')) for (const id of (opt('--only', '') || Object.keys(HOME).join(',')).split(',').filter(Boolean)) plans.push({ sheet: 'closeups', ...closeupOf(id) });
+const wantViews = opt('--views', '').split(',').filter(Boolean);
+if (wantViews.length) plans.splice(0, plans.length, ...plans.filter((v) => wantViews.includes(v.name)));
 console.log(`${plans.length} views`);
 if (args.includes('--plan')) { for (const v of plans) console.log(v.name, v.sunSin, v.only || ''); process.exit(0); }
 
@@ -168,7 +170,7 @@ for (const [key, views] of Object.entries(groups)) for (const [way, extra] of WA
     const t0 = Date.now();
     await p.evaluate(placeJs, [v]);
     // (settled: the far list gathered and every impostor baked, a few frames after)
-    for (let k = 0; k < 400; k++) { await p.evaluate(twoFrames); const st = await p.evaluate(floraJs); if (way === 'old' || (st && st.total && st.baked >= st.total && !st.farBusy && k > 3)) break; }
+    for (let k = 0; k < 400; k++) { await p.evaluate(twoFrames); const st = await p.evaluate(floraJs); if (args.includes('--debug')) console.log(k, JSON.stringify(st), JSON.stringify(await p.evaluate(async () => { const m = await import('/src/flight/gpu-flora.js'), f = m.gpuFlora(), F = f && f.flora.far; if (!F) return null; const s = window.__pilot.session, b = s.scene.byId.earth; return { anchor: F.anchor && F.anchor.map((x) => +x.toFixed(3)), job: !!F.job, sameBody: F.body === b, n: F.n, ms: window.__floraFarMs }; }))); if (way === 'old' || (st && st.total && st.baked >= st.total && !st.farBusy && k > 3)) break; }
     await p.evaluate(placeJs, [v]); await p.waitForTimeout(REAL ? 1500 : 800); await p.evaluate(twoFrames);
     const dir = path.join(OUT, v.sheet); fs.mkdirSync(dir, { recursive: true });
     const shot = await p.screenshot({ timeout: 240000 });

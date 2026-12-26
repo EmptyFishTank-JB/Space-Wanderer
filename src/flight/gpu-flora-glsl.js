@@ -299,7 +299,7 @@ void main() {
   float share = iP.w * clamp(1.0 - pow(d / uGrass.x, 1.5), 0.0, 1.0);
   if (float(b) >= share * float(BLADES)) { gl_Position = GONE; vC = vec3(0.0); return; }
   float H = uGrass.y * (0.55 + 0.7 * hk) * (0.6 + 0.4 * clamp(share * 2.0, 0.0, 1.0));
-  vec3 side = normalize(eu * cos(yaw) + ev * sin(yaw)) * 0.045 * (0.7 + 0.6 * hk);
+  vec3 side = normalize(eu * cos(yaw) + ev * sin(yaw)) * 0.06 * (0.7 + 0.6 * hk);
   // at a pixel or less across, a blade is widened to stay a pixel (thin grass would shimmer): the height kept
   float px = uGrass.z * 0.07 / max(d, 0.1);
   side *= max(1.0, 0.9 / max(px, 0.01));

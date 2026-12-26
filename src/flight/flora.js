@@ -209,7 +209,9 @@ export class Flora {
   *farJob(body, eyeB, tex) {
     const fl = floraOf(body), d0 = v3.norm(eyeB), Rm = body.R * 1000, A = this.A, out = [], v2 = versionOf(body) >= TERRAIN_V2 && hasScatter(body);
     const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
-    let deadline = now() + (yield), cnt = 0;
+    let deadline = 0, cnt = 0;
+    const resume = (b) => { deadline = now() + b; }; // (the clock read after the pause, not before it: a frame passes between)
+    resume(yield);
     const tick = () => (++cnt & 31) === 0 && now() > deadline;
     const exact = v2 ? (d) => heightAt(body, d) : (d) => relief(body, d), grid = this.heightGrid(body, exact);
     const hFor = (dist) => (dist < EXACT_M ? exact : (d) => grid(d, dist < 800 ? 0 : dist < 1600 ? 1 : 2));
@@ -246,9 +248,9 @@ export class Flora {
               if (dd > rr + cell || rank >= keepAt(dd - ANCHOR_MOVE - cell)) continue;
               const it = v2Plant(body, layer, f, i, j, hFor(dd));
               if (it) take(it, rank);
-              if (tick()) deadline = now() + (yield);
+              if (tick()) resume(yield);
             }
-            if (tick()) deadline = now() + (yield);
+            if (tick()) resume(yield);
           }
         }
       }
@@ -269,9 +271,9 @@ export class Flora {
             if (rank >= Math.max(keepMin, keepAt(dEst - ANCHOR_MOVE))) continue;
             const it = v1Plant(body, tex, i, j, hFor(dEst + 10));
             if (it) take(it, rank);
-            if (tick()) deadline = now() + (yield);
+            if (tick()) resume(yield);
           }
-          if (tick()) deadline = now() + (yield);
+          if (tick()) resume(yield);
         }
       }
     }
