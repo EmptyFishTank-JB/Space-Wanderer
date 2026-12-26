@@ -155,7 +155,7 @@ const put = (BODY, sc, atS) => p.evaluate(async ([BODY, sc, atS, T_SHOT]) => {
 
 /**
  * The cost (SwiftShader's unless --realgpu): the time between the game's frames over n frozen frames (each the same picture: the card's work shows in it, nothing waits on it), with the underwater pass and
- * with it left out (gpu-under-draw.js setGpuUnderForTest(null): the frame as the sea passes drew it), the pass alone (drawn again eight times over the frozen frame and the card waited for: passMs), and the readbacks a frame.
+ * with it left out (gpu-under-draw.js setGpuUnderForTest(null): the frame as the sea passes drew it), the pass alone (drawn again eight times over the frozen frame and the card waited for by a pixel read back: passMs, a measurement's sync the game never makes), and the readbacks a frame.
  */
 const timing = (n) => p.evaluate(async (n) => {
   const A = await import('/src/render/app.js'), P = A.TerrariumRenderer.prototype, pn = window.__realNow || (window.__realNow = performance.now.bind(performance));
@@ -180,9 +180,9 @@ const timing = (n) => p.evaluate(async (n) => {
   let passMs = null;
   const r = window.__pilot.renderer, G = D.gpuUnder(), Fm = await import('/src/render/gpu/frame.js'), Cx = await import('/src/render/gpu/context.js'), F = Cx.gpuDevice() && Fm.frameOf(Cx.gpuDevice());
   if (G && F && r && r.underBlock && r.stats && r.stats.gpuUnder) {
-    const gl = G.gl, ms = [];
-    gl.finish();
-    for (let b = 0; b < 5; b++) { const t = pn(); for (let i = 0; i < 8; i++) G.over(F, r.underBlock); gl.finish(); ms.push((pn() - t) / 8); }
+    const gl = G.gl, ms = [], px = new Uint8Array(4), wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); // (a pixel read back to wait for the card: finish() alone does not wait here)
+    G.over(F, r.underBlock); wait();
+    for (let b = 0; b < 5; b++) { const t = pn(); for (let i = 0; i < 8; i++) G.over(F, r.underBlock); wait(); ms.push((pn() - t) / 8); }
     ms.sort((x, y) => x - y); passMs = +ms[2].toFixed(2);
   }
   return { frameMs: on.ms, withoutPassMs: off.ms, passMs, passFrames: on.under, readbacks: Math.max(on.rb, off.rb) };
