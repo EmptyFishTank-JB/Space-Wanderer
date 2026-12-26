@@ -39,7 +39,7 @@ import { getSystem } from '../../space/system.js';
 import { settlersOf, settlerAt } from '../../flight/settlers.js';
 import { oceanLod } from '../../flight/oceanstation.js';
 import { cabHud, gfx, quantOf, live as gfxLive } from '../../render/graphics.js';
-import { gpuFrameWanted, gpuSeaWanted, gpuGroundWanted, gpuCrispWanted, gpuSeamlessWanted, gpuSeabedWanted, gpuFillWanted, gpuFxWanted } from '../../render/gpu/context.js';
+import { frameState, gpuFrameWanted, gpuSeaWanted, gpuGroundWanted, gpuCrispWanted, gpuSeamlessWanted, gpuSeabedWanted, gpuFillWanted, gpuFxWanted } from '../../render/gpu/context.js';
 import { goalPoint } from '../../flight/missions.js';
 import { strHash } from '../../render/gfx.js';
 import { jumpView, jumpShakeCam } from '../../flight/continuum.js';
@@ -392,11 +392,14 @@ export function viewOps(pl) {
    * The windows, while walking: the world outside, from where the ship is. quiet: none of it shows (walk/render.js
    * draws it only where it can be seen), so nothing's drawn, but the storm out there goes on (renderer.stormTick).
    */
-  function outside(ctx, eye, R, quiet = false) {
-    if (!pl.session) return;
+  function outside(ctx, eye, R, quiet = false, cover = null) {
+    if (!pl.session) return false;
     const st = pl.session.scene.station;
+    // (cover: the interior and the hull the walk drew, a canvas of the picture's size with its alpha, src/walk/render.js: laid over the view inside the card's frame, with the picture's own
+    // effects after it there as the flight view has them (frameState.fx); true is returned where the card did, else the walk draws it on the canvas itself, as before)
+    const withCover = (ro) => (cover && ro.post && ro.post.frame ? { ...ro, cover, post: { ...ro.post, quant: frameQuant(), fx: frameState.fx } } : ro);
     // (the view from cam; its options asked for only when it's drawn)
-    const show = (cam, opts) => (quiet ? renderer.stormTick({ scene: pl.session.scene, cam, t: pl.session.t }) : spaceView(ctx, opts()));
+    const show = (cam, opts) => { if (quiet) return renderer.stormTick({ scene: pl.session.scene, cam, t: pl.session.t }); renderer.coverDrawn = false; spaceView(ctx, withCover(opts())); return !!cover && !!renderer.coverDrawn; };
     if (walk.place.startsWith('concourse') && st) {
       // on the concourse: it's set in behind the hangar's back wall, half way up, its x down the station's axis, so the
       // bay gallery's glass looks down the docking bay at the pads all round (concourse m to station m: CONCOURSE_AT)
@@ -442,9 +445,10 @@ export function viewOps(pl) {
     const s = pl.W(pl.session.ship);
     const toW = (d) => v3.add(v3.add(v3.mul(s.f, d[0]), v3.mul(s.r, d[1])), v3.mul(s.u, d[2]));
     const cam = { p: v3.add(s.p, v3.mul(toW(eye), 0.001)), f: toW(R.f), r: toW(R.r), u: toW(R.u) };
-    show(cam, () => ({ ...renderOpts(pl.session.ship, cam, models(pl.session.ship, cam.p)), cockpit: cockpitFor(pl.session.ship, eye) }));
+    return show(cam, () => ({ ...renderOpts(pl.session.ship, cam, models(pl.session.ship, cam.p)), cockpit: cockpitFor(pl.session.ship, eye) }));
   }
   outside.unseen = (eye, R) => outside(null, eye, R, true);
+  outside.cover = true; // (it takes a cover, the walk's interior to lie over the view inside the card's frame: src/walk/render.js)
   /** Where a station's concourse sits in it (m, station frame, from the concourse's own origin): its bay gallery's glass (x 68) just behind the hangar's back wall, half way up. */
   const CONCOURSE_AT = [STATION.hangar.x[0] - 69, -3, -40];
   /** A scene with nothing in it, for the trip's middle (kept per live scene): the renderer draws the ship or cockpit and the card the trip's sky. */

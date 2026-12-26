@@ -916,8 +916,8 @@ export class GpuPost {
     return out;
   }
   /** The second frame (the render scale's, where SSAA has the first at twice as fine): made for w x h, kept. */
-  frame2(w, h) {
-    const color = this.dev.colorMode || 'ldr';
+  frame2(w, h, mode = null) {
+    const color = mode || this.dev.colorMode || 'ldr'; // (mode: 'ldr' for a picture already past the float frame's end, render-post.js gpuTail's cover)
     if (this.F2 && this.F2.colorMode !== color) { this.F2.release(); this.F2 = null; }
     const F = this.F2 || (this.F2 = new GpuFrame(this.gl, this.mode, color));
     F.size(w, h);
