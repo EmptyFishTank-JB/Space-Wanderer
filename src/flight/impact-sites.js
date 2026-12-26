@@ -21,7 +21,9 @@ export function impactKnobs(body, G) {
   const own = (body.b && body.b.landforms) || body.landforms || {}, b = body.b || {}, sol = isSol(body);
   const thick = (b.atmosphere || body.atmosphere) === 'thick' || (b.atmosphere || body.atmosphere) === 'crushing';
   const age = G.airless ? (b.volcanism ? 0.25 : G.activity < 0.6 ? 0.92 : 0.6) : thick ? 0.35 : 0.7;
-  const volc = sol ? 0 : b.volcanism ? 0.8 : (b.tempK || 0) > 600 ? 0.6 : 0.15;
+  // (active: many; a living world or one with plates: its arcs; a big rocky world: a few old extinct shields, as Mars has; a small or icy world with none: none)
+  const type = b.type || body.type, living = type === 'earth_like';
+  const volc = sol ? 0 : b.volcanism ? 0.8 : (b.tempK || 0) > 600 ? 0.6 : living ? 0.3 : type !== 'icy' && body.R > 2000 ? 0.12 : 0;
   const maria = sol ? 0 : (b.type === 'rocky' || b.type === 'high_metal') && G.airless && body.R > 700 ? 0.5 : b.volcanism ? 0.4 : 0;
   return { craters: 1, craterAge: age, volcanism: volc, maria, ...own };
 }

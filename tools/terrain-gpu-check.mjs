@@ -15,7 +15,8 @@ import { terrainParams, patchOffsets, patchKey, edgeM, maxLevel, N, NS } from '.
 import { terrainAtRef, terrainAtRef3 } from '../src/flight/gpu-terrain-ref.js';
 import { faceDir, dirToFace } from '../src/flight/cubesphere.js';
 import { parityDirs } from './terrain-parity-dirs.mjs';
-import { dryOf } from '../src/flight/terrain3.js';
+import { dryOf, impactsOf } from '../src/flight/terrain3.js';
+import { impactsAt } from '../src/flight/impacts.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
@@ -102,7 +103,11 @@ void main() { vec3 n = texelFetch(uDirs, ivec2(gl_FragCoord.xy), 0).xyz; float h
 
 // ───────── terrain version 3: the game's own height pass (GpuTerrain.heights, the patches' offsets and all), against the twin at each vertex and against relief() at the finest vertices ─────────
 const b64p = (a) => (a ? Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64') : null);
-for (const [name, body] of [['mars', S1.byId.mars], ['earth', S1.byId.earth], ['luna', S1.byId.luna], ['tamsin', S2.byId.pw], ['p0 (dry plates)', S2.byId.p0], ['p4m1 (icy plates)', S2.byId.p4m1], ['titan (dunes)', S1.byId.titan]]) {
+// (stage 4: a saturated airless world and a volcanic one with thin air, generated)
+const S3 = systemScene(MW1_SEED, 'mw1:9.0.4.4', data.space, 0), S4 = systemScene(MW1_SEED, 'mw1:0.0.0.11', data.space, 0);
+const v3Worlds = [['mars', S1.byId.mars], ['earth', S1.byId.earth], ['luna', S1.byId.luna], ['tamsin', S2.byId.pw], ['p0 (dry plates)', S2.byId.p0], ['p4m1 (icy plates)', S2.byId.p4m1], ['titan (dunes)', S1.byId.titan], ['9.0.4.4 p4 (cratered)', S3.byId.p4], ['0.0.0.11 p5m2 (volcanic)', S4.byId.p5m2]];
+const impStats = [];
+for (const [name, body] of v3Worlds) {
   body.terrainVersion = 3;
   relief(body, [1, 0, 0]);
   const params = terrainParams(body), Rm = body.R * 1000, top = maxLevel(Rm);
@@ -114,11 +119,15 @@ for (const [name, body] of [['mars', S1.byId.mars], ['earth', S1.byId.earth], ['
   // (stage 3: inside the dry regions too, a few of every kind, a little off each one's middle)
   const regs = dryOf(body).list, byKind = {};
   for (const g of regs) if ((byKind[`${g.kind}:${g.sub}`] = (byKind[`${g.kind}:${g.sub}`] || 0) + 1) <= 2) { const off = 0.3 * g.rM / Rm, m = [g.n[0] + g.d[0] * off, g.n[1] + g.d[1] * off, g.n[2] + g.d[2] * off], l = Math.hypot(...m); dirs.push(m.map((v) => v / l)); }
+  // (stage 4: on the craters, volcanoes and maria: two of each kind, at their middle, wall, rim and ejecta; and on a few of the cell craters near the first point)
+  const I = impactsOf(body), byK = {}, along = (F, x) => { const m = [0, 1, 2].map((c) => F.n[c] * Rm + F.e1[c] * x * F.R), l = Math.hypot(...m); return m.map((v) => v / l); };
+  for (const F of I.feats) if ((byK[F.kind] = (byK[F.kind] || 0) + 1) <= 2) for (const x of [0.12, 0.6, 0.97, 1.5]) dirs.push(along(F, x));
+  for (const F of impactsAt(I, dirs[0], 50, false, []).slice(0, 4)) for (const x of [0.5, 1]) dirs.push(along(F, x));
   const patches = [];
   dirs.forEach((d, k) => { const { f, u, v } = dirToFace(d); for (const L of [top, k % 2 ? 12 : 9, k % 3 ? 6 : 3]) { const n = 2 ** L, at = (x) => Math.max(0, Math.min(n - 1, Math.floor(((x + 1) / 2) * n))); patches.push({ f, L, ix: at(u), iy: at(v) }); } });
   const P2 = terrainParams(body);
   const ser = { ...P2, grid: b64p(P2.grid), riv: b64p(P2.riv), sea: P2.sea ? b64p(Uint8Array.from(P2.sea)) : null, tex: undefined, dry: P2.dry ? { count: P2.dry.count, data: b64p(P2.dry.data) } : null };
-  const out = await p.evaluate(async ([ser, patches, base]) => {
+  const got = await p.evaluate(async ([ser, patches, base]) => {
     const { GpuTerrain } = await import(`${base}/src/flight/gpu-terrain-draw.js`);
     const un = (s, T) => { if (!s) return null; const b = Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); return new T(b.buffer); };
     const params = { ...ser, grid: un(ser.grid, Float32Array), riv: un(ser.riv, Float32Array), sea: un(ser.sea, Uint8Array), dry: ser.dry ? { count: ser.dry.count, data: un(ser.dry.data, Float32Array) } : null };
@@ -142,8 +151,10 @@ for (const [name, body] of [['mars', S1.byId.mars], ['earth', S1.byId.earth], ['
       for (let i = 0; i < 35 * 35; i++) { const m = Math.hypot(sl[i * 4], sl[i * 4 + 1]); if (!Number.isFinite(m)) window.__slopeBad = (window.__slopeBad || 0) + 1; else window.__slopeMax = Math.max(window.__slopeMax || 0, m); }
     }
     if (g.getError()) throw new Error('GL error');
-    return res;
+    const st = { ...(G.impStats || {}) }; G.impStats = null;
+    return { res, st };
   }, [ser, patches, `http://127.0.0.1:${srv.address().port}`]);
+  const out = got.res, listMax = got.st.max || 0, listOver = got.st.over || 0;
   let worst = 0, worstPar = 0, worstFelt = 0, worstSteep = 0, sum = 0, n = 0, steep = 0, over = 0, marked = 0, markOff = 0;
   const atSteep = [];
   patches.forEach((q, k) => {
@@ -167,7 +178,7 @@ for (const [name, body] of [['mars', S1.byId.mars], ['earth', S1.byId.earth], ['
   atSteep.sort((a, b) => a - b);
   const slope = await p.evaluate(() => { const r = { slopeMax: +(window.__slopeMax || 0).toFixed(3), slopeBad: window.__slopeBad || 0 }; window.__slopeMax = 0; window.__slopeBad = 0; return r; });
   const p99 = atSteep.length ? atSteep[Math.floor(0.99 * (atSteep.length - 1))] : 0;
-  results.push({ world: `${name} v3`, patches: patches.length, vertices: n, worstM: +worst.toFixed(3), parentWorstM: +worstPar.toFixed(3), meanM: +(sum / n).toFixed(4), over06m: over, finestVsFeltM: +worstFelt.toFixed(3), steepVertices: steep, steepVsFeltM: +worstSteep.toFixed(3), steepVsFeltP99M: +p99.toFixed(3), dryVertices: marked, dryMarksOff: markOff, ...slope });
+  results.push({ world: `${name} v3`, features: I.feats.length, cellCraterShare: +I.cells.p.toFixed(3), listMax, listOver, patches: patches.length, vertices: n, worstM: +worst.toFixed(3), parentWorstM: +worstPar.toFixed(3), meanM: +(sum / n).toFixed(4), over06m: over, finestVsFeltM: +worstFelt.toFixed(3), steepVertices: steep, steepVsFeltM: +worstSteep.toFixed(3), steepVsFeltP99M: +p99.toFixed(3), dryVertices: marked, dryMarksOff: markOff, ...slope });
   console.log(JSON.stringify(results[results.length - 1]));
   body.terrainVersion = 1;
 }
