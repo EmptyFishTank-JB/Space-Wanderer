@@ -13,6 +13,14 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 
 ---
 
+## 2026-12-26, owner: the Beetle's air controls as Elite's SRV
+
+- **With no wheel touching,** the left stick pitches the Beetle (forward and back, not inverted: back lifts the nose, as the ship's pitch) and rolls it (left and right), as in the owner's Elite binds (BuggyPitchAxis, BuggyRollAxisRaw). Keys: Up and Down pitch, the steering keys (A, D, Left, Right) roll. The touch aim pad's up and down pitch.
+- **The triggers (the throttle and reverse) no longer pitch it in the air**, which they did before. The throttle is still set from them, for when the wheels come down.
+- **The turn rate is 1.1 rad/s at most and the tilt 45 degrees, both eased** (`src/flight/craft.js airTurn`). Thrown further over than 45 degrees, it can be brought back but not tipped further. It does not level itself; coming down more than 22 degrees off level is still a hard landing.
+- **Two new axes, Pitch and Roll (in the air),** on the Controls screen. They share the steering's stick, so setting one does not move the steering.
+- **On the ground driving is unchanged.** *Source: the owner; easing, keys and the touch mapping by Claude.*
+
 ## 2026-12-26, owner: giant stars at their real size, a giant's arrival in your face, and the star's heat by its surface temperature
 
 - **The owner's direction (2026-12-26):** "for truly large stars like Betelgeuse, it would be cool to arrive and you have this massive star

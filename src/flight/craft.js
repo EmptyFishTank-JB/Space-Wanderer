@@ -1434,10 +1434,12 @@ export const roverSysK = (pips) => 0.5 + 0.125 * (pips || [4, 4, 4])[0];
  * speed, up hill and down. Let go of the throttle and, drive assist off (as it starts: c.assist not true), it slows
  * to a stop; on, it holds the speed it had, up hill and down, until you brake or drive it faster or slower (reverse
  * or the brake slows it). input.up fires the thrusters: in the air
- * (c.hop m over the ground, rising at c.vh m/s) the wheels do nothing, and it carries on as it left the ground.
+ * (c.hop m over the ground, rising at c.vh m/s) the wheels do nothing, it carries on as it left the ground, and
+ * input.pitch and input.roll turn it (airTurn).
  */
-/** The rover in the air: how fast it rolls and pitches on its thrusters (rad/s), and how far off level it can come down (deg). */
-const AIR_RATE = 1.1, LAND_TILT = 22;
+/** The rover in the air: how fast it rolls and pitches on its thrusters at most (rad/s), how quickly that rate and the tilt's limit ease in (1/s), how far off level the stick can take it (deg), and how far off level it can come down (deg). */
+export const AIR_RATE = 1.1, AIR_EASE = 6, AIR_TILT = 45;
+const LAND_TILT = 22;
 /** The steepest slope the rover's wheels will climb (deg). */
 export const SLOPE_MAX = 34;
 /**
@@ -1557,21 +1559,40 @@ function drive(scene, c, input, dt) {
     ...(up ? { pitch: Math.asin(Math.max(-1, Math.min(1, v3.dot(c.f, n)))), roll: Math.asin(Math.max(-1, Math.min(1, v3.dot(c.r, n)))) } : {}),
   });
   c.touchV = 0;
+  if (!up) c.airRate = null;
   c.wheelTravel = R.travel;
   c.p = v3.mul(n, body.R + base + S.clear + (R.H + (c.hop || 0)) / 1000);
   if (up) {
-    // in the air, on its thrusters: the steering rolls it and the drive pitches it (the wheels do nothing up here), so
-    // it can be leveled before it comes down
-    const roll = h * (input.yaw || 0) * AIR_RATE * dt, pitch = h * (c.throttle || 0) * AIR_RATE * dt;
-    // (r is to starboard: a turn about the nose by -roll drops the right side; about r by +pitch, the nose)
-    if (roll) { const rr = rotate(c.r, c.f, -roll), uu = rotate(c.u, c.f, -roll); c.r = rr; c.u = uu; }
-    if (pitch) { const ff = rotate(c.f, c.r, pitch), uu = rotate(c.u, c.r, pitch); c.f = ff; c.u = uu; }
-    square(c);
+    airTurn(c, input, n, h, dt); // (in the air the wheels do nothing: pitch and roll on the thrusters, to level it before it comes down)
     return;
   }
   const t = tiltFrame(o, R.pitch, R.roll, h);
   c.f = t.f; c.r = t.r; c.u = t.u;
   square(c);
+}
+
+/**
+ * The Beetle's attitude with no wheel on the ground (Elite's SRV): input.pitch (nose up +) and input.roll (right side
+ * down +), each -1..1; the throttle and the steering don't turn it. The turn rate eases to what's asked, AIR_RATE at
+ * most. Its tilt off the world's up (n) eases to a stop at AIR_TILT; thrown further over than that (off a cliff, a
+ * rock), it can be brought back but not tipped further. h: the frame's hand.
+ */
+function airTurn(c, input, n, h, dt) {
+  const k = Math.min(1, dt * AIR_EASE), ask = (v) => Math.max(-1, Math.min(1, v || 0)) * AIR_RATE;
+  const w = c.airRate || (c.airRate = { pitch: 0, roll: 0 });
+  w.pitch += (ask(input.pitch) - w.pitch) * k; w.roll += (ask(input.roll) - w.roll) * k;
+  const tilt = () => Math.acos(Math.max(-1, Math.min(1, v3.dot(c.u, n))));
+  const was = tilt(), lim = AIR_TILT * Math.PI / 180;
+  // (r is to starboard: a turn about the nose by -roll drops the right side; about r by -pitch, lifts the nose)
+  const roll = h * w.roll * dt, pitch = -h * w.pitch * dt;
+  if (roll) { const rr = rotate(c.r, c.f, -roll), uu = rotate(c.u, c.f, -roll); c.r = rr; c.u = uu; }
+  if (pitch) { const ff = rotate(c.f, c.r, pitch), uu = rotate(c.u, c.r, pitch); c.f = ff; c.u = uu; }
+  square(c);
+  const now = tilt(), most = was + Math.max(0, lim - was) * k;
+  if (now > most + 1e-12) { // (back toward up by what's over, so at the limit the stick still carries it round)
+    const axis = v3.cross(c.u, n);
+    if (v3.len(axis) > 1e-9) turn(c, v3.norm(axis), now - most);
+  }
 }
 
 const BEETLE_SHORT = 'Beetle';
