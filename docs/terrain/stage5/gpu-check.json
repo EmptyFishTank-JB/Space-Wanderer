@@ -11,8 +11,8 @@
   "parentWorstM": 0.046,
   "meanM": 0.0021,
   "over06m": 0,
-  "finestVsFeltM": 0.044,
-  "steepVertices": 4274,
+  "finestVsFeltM": 0.041,
+  "steepVertices": 3604,
   "steepVsFeltM": 0.01,
   "steepVsFeltP99M": 0.007,
   "dryVertices": 20256,
@@ -20,6 +20,19 @@
   "rivers": 3,
   "canyons": 31,
   "rivListMax": 63,
+  "worstAt": {
+   "level": 6,
+   "sM": 2599.71,
+   "d": [
+    0.7689316,
+    -0.1140602,
+    -0.6290743
+   ],
+   "gpu": -3591.45,
+   "twin": -3591.5,
+   "i": 33,
+   "j": 3
+  },
   "slopeMax": 1.134,
   "slopeBad": 0
  },
@@ -33,17 +46,30 @@
   "vertices": 166430,
   "worstM": 0.354,
   "parentWorstM": 0.354,
-  "meanM": 0.0034,
+  "meanM": 0.0033,
   "over06m": 0,
   "finestVsFeltM": 0.34,
-  "steepVertices": 2535,
-  "steepVsFeltM": 0.173,
-  "steepVsFeltP99M": 0.017,
+  "steepVertices": 2917,
+  "steepVsFeltM": 0.174,
+  "steepVsFeltP99M": 0.016,
   "dryVertices": 27065,
   "dryMarksOff": 0,
   "rivers": 5,
   "canyons": 0,
   "rivListMax": 42,
+  "worstAt": {
+   "level": 18,
+   "sM": 1.19,
+   "d": [
+    0.3902037,
+    -0.654807,
+    0.647278
+   ],
+   "gpu": 4111.22,
+   "twin": 4111.58,
+   "i": 9,
+   "j": 34
+  },
   "slopeMax": 1.033,
   "slopeBad": 0
  },
@@ -55,19 +81,32 @@
   "listOver": 0,
   "patches": 330,
   "vertices": 166430,
-  "worstM": 1.558,
-  "parentWorstM": 1.55,
-  "meanM": 0.002,
-  "over06m": 18,
-  "finestVsFeltM": 0.057,
-  "steepVertices": 3637,
+  "worstM": 0.259,
+  "parentWorstM": 0.261,
+  "meanM": 0.0018,
+  "over06m": 0,
+  "finestVsFeltM": 0.056,
+  "steepVertices": 3175,
   "steepVsFeltM": 0.055,
-  "steepVsFeltP99M": 0.031,
+  "steepVsFeltP99M": 0.032,
   "dryVertices": 20620,
   "dryMarksOff": 0,
   "rivers": 5,
   "canyons": 0,
   "rivListMax": 43,
+  "worstAt": {
+   "level": 3,
+   "sM": 39484.67,
+   "d": [
+    -0.6040983,
+    -0.5017649,
+    0.6191101
+   ],
+   "gpu": 1557.44,
+   "twin": 1557.7,
+   "i": 3,
+   "j": 18
+  },
   "slopeMax": 1.631,
   "slopeBad": 0
  },
@@ -81,10 +120,10 @@
   "vertices": 93806,
   "worstM": 0.054,
   "parentWorstM": 0.056,
-  "meanM": 0.0005,
+  "meanM": 0.0006,
   "over06m": 0,
   "finestVsFeltM": 0.017,
-  "steepVertices": 105,
+  "steepVertices": 38,
   "steepVsFeltM": 0.003,
   "steepVsFeltP99M": 0.003,
   "dryVertices": 2997,
@@ -92,6 +131,19 @@
   "rivers": 5,
   "canyons": 0,
   "rivListMax": 66,
+  "worstAt": {
+   "level": 6,
+   "sM": 1974.77,
+   "d": [
+    0.999915,
+    0.0130385,
+    0
+   ],
+   "gpu": 1956.61,
+   "twin": 1956.56,
+   "i": 18,
+   "j": 33
+  },
   "slopeMax": 1.739,
   "slopeBad": 0
  },
@@ -108,14 +160,27 @@
   "meanM": 0.0024,
   "over06m": 0,
   "finestVsFeltM": 0.056,
-  "steepVertices": 4007,
+  "steepVertices": 6040,
   "steepVsFeltM": 0.031,
-  "steepVsFeltP99M": 0.02,
+  "steepVsFeltP99M": 0.019,
   "dryVertices": 27606,
   "dryMarksOff": 0,
   "rivers": 3,
   "canyons": 20,
   "rivListMax": 48,
+  "worstAt": {
+   "level": 3,
+   "sM": 44927.23,
+   "d": [
+    -0.3810421,
+    -0.4753176,
+    -0.7930196
+   ],
+   "gpu": 16726.41,
+   "twin": 16726.33,
+   "i": 24,
+   "j": 9
+  },
   "slopeMax": 1.812,
   "slopeBad": 0
  }
