@@ -166,7 +166,7 @@ export function travelOps(pl) {
       if (leg) crossField(leg);
       return;
     }
-    if (r.handover && r.back) { returnCross(S); S.fieldJob = null; sh.event = { kind: 'crossIn', name: S.scene.sys.name }; pl.comm('you', `Back in ${S.scene.sys.name}`); pl.save(); return; }
+    if (r.handover && r.back) { returnCross(S); S.fieldJob = null; if (sh.jumpTo && sh.jumpTo.id === S.systemId) sh.jumpTo = null; sh.event = { kind: 'crossIn', name: S.scene.sys.name }; pl.comm('you', `Back in ${S.scene.sys.name}`); pl.save(); return; }
     if (r.handover) {
       const old = S.scene.sys.name, c = commitCross(S, profile);
       if (!c) return;
