@@ -758,6 +758,7 @@ void main() {
   vec3 baseMap = base;
   // (and from farther still, where a pixel is several kilometers, the new ground's color and shape are only hinted: by the pixel, so the surface and the overlay agree where they are dithered together)
   float farFade = uS2 ? smoothstep(2000.0, 7000.0, foot) : 0.0;
+  if (uSnowK > 0.5) gSnowDT = (textureLod(uMap, vec2(xs + 0.5 / TEX_WF, ((lat / C_PI + 0.5) * (TEX_HF - 1.0) + 0.5) / TEX_HF), 0.0).a * 255.0 - 128.0) * 0.25; // (version 4: the climate's own snow line, gpu-terrain-light.js snowCode)
   if (uS2) base = mix(altitudeColor(base, hm, lat, normalize(vN), dd, uAXd, live, n64, n256, n4k), base, farFade);
   SurfIn si;
   si.base = base; si.loc = loc; si.K = K; si.nS = nS; si.nP = nP; si.dd = dd; si.slope = dot(nS, dd); si.hm = hm; si.foot = foot; si.live = live; si.dk = dk; si.wm = wm; si.fa = fa; si.fb = fb;

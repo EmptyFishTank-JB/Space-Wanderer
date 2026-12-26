@@ -14,7 +14,7 @@
 // is exact to a few millimeters at any size of world), and the noise's lattice is the patch middle's cell (as gpu-ground-glsl.js's rings) with the offset in it.
 // HEIGHTS are made on the card, once a patch, into a layer of a float texture (the 35 x 35 samples of its 33 x 33 vertices and a border of one, so normals agree across a patch's edge): gpu-terrain-glsl.js
 // ports terrain.js and world3d.js's relief (the plates' cube map, the folded ranges, the fbm octaves, the islands, the river valleys, the craters, the coast, the sea's level). No readback.
-import { v3 } from './world3d.js';
+import { v3, terrainOf, terrainPeek } from './world3d.js';
 import { versionOf, TERRAIN_V3 } from './terrain-version.js';
 import { geologyOf } from './geology.js';
 import { hasV3, dryOf, impactsOf, riversOf } from './terrain3.js';
@@ -211,7 +211,7 @@ export const terrainFarWanted = (search = (typeof location !== 'undefined' && lo
 export const terrainBody = (b) => !!b && b.kind !== 'star' && !!b.relief && b.relief > 0 && !!b.b && b.b.type !== 'water_world' && !['gas_giant', 'ice_giant'].includes(b.b.type);
 
 // ───────── the height function's parameters (the card's tables) ─────────
-import { terrainFor, peekTerrain, facesGen, facesBuilt, riversState } from './terrain.js';
+import { facesGen, facesBuilt, riversState } from './terrain.js';
 import { craterSpots, bodyTexture, TEX_W, TEX_H } from '../render/celestial.js';
 import { seaMaskOf } from './sea.js';
 
@@ -228,7 +228,7 @@ export function terrainParams(body, sysSeed) {
   if (!body || !(body.relief > 0)) return null;
   // (the settlements' leveled flats, in relief()'s order: their heights first, as asking them makes what drainage they need)
   const flats = (body.flats || []).slice(0, MAX_FLATS).map((fl) => ({ n: [fl.n[0], fl.n[1], fl.n[2]], r: fl.r, h: fl.h }));
-  const P = body.b && body.texSeed !== undefined && body.b.radiusKm ? (peekTerrain(body.b, body.texSeed) || terrainFor(body.b, body.texSeed)) : null;
+  const P = terrainOf(body); // (the body's own version's plates: version 4's are the planet generator's)
   const [e1, e2, ax] = body.basis;
   const seas = !!body.seas, tex = bodyTexture(body.b, body.texSeed), v3on = versionOf(body) >= TERRAIN_V3 && hasV3(body);
   const out = { relief: body.relief, R: body.R, seed: body.seed, bodySeed: body.seed, plates: !!P, e1, ax, e2, seas: !seas ? 0 : P && body.type !== 'water_world' ? 2 : 1, craters: [], flats, isl: [], grid: null, riv: null, rivOn: 0, tex, v3: v3on, geo: v3on ? { ...geologyOf(body) } : null, dry: v3on ? dryOf(body) : null, imp: v3on ? impactsOf(body) : null, rv: v3on ? riversOf(body) : null };
@@ -253,7 +253,7 @@ export function terrainParams(body, sysSeed) {
 const pcache = new WeakMap();
 /** terrainParams kept with the body (made again when its drainage lands, the only thing that changes in it). */
 export function terrainParamsOf(body) {
-  const P = body && body.b && body.texSeed !== undefined && body.b.radiusKm ? peekTerrain(body.b, body.texSeed) : null;
+  const P = terrainPeek(body);
   const on = P && P.riv && (riversState(P) === 'ready' || riversState(P) === 'fading') ? 1 : 0;
   let c = pcache.get(body);
   if (c && c.rivOn === on && c.version === versionOf(body)) return c;

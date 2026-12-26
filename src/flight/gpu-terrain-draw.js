@@ -112,7 +112,7 @@ export class GpuTerrain {
     // (the locations of the height pass's numbers)
     this.hu = {}; for (const n of ['uT0', 'uT1', 'uT2', 'uT3', 'uE1', 'uAX', 'uE2', 'uPatch', 'uStep', 'uFlatN', 'uFlatH', 'uFlats']) this.hu[n] = gl.getUniformLocation(this.hp, n);
     this.du = gl.getUniformLocation(this.dp, 'uTr');
-    this.du2 = {}; for (const n of ['uS2', 'uMode', 'uModeK', 'uFx', 'uAir', 'uAXd', 'uE1d', 'uShW', 'uShOn', 'uSand', 'uPave', 'uStrata', 'uDryWind', 'uMeanT']) this.du2[n] = gl.getUniformLocation(this.dp, n);
+    this.du2 = {}; for (const n of ['uS2', 'uMode', 'uModeK', 'uFx', 'uAir', 'uAXd', 'uE1d', 'uShW', 'uShOn', 'uSand', 'uPave', 'uStrata', 'uDryWind', 'uMeanT', 'uSnowK']) this.du2[n] = gl.getUniformLocation(this.dp, n);
     this.dV3 = gl.getUniformLocation(this.dp, 'uV3');
     this.dMatK = gl.getUniformLocation(this.dp, 'uMatK'); this.dMatW = gl.getUniformLocation(this.dp, 'uMatW');
     // the materials (stage 2): baked on the card a frame at a time; without them the stage 1 look
@@ -174,7 +174,7 @@ export class GpuTerrain {
     if (!m) {
       for (const [k, v] of this.maps) { gl.deleteTexture(v.map); this.maps.delete(k); }
       const w = TEX_W, h = TEX_H, rgba = new Uint8Array(w * h * 4);
-      for (let i = 0; i < w * h; i++) { rgba[i * 4] = tex.data[i * 3]; rgba[i * 4 + 1] = tex.data[i * 3 + 1]; rgba[i * 4 + 2] = tex.data[i * 3 + 2]; rgba[i * 4 + 3] = 255; }
+      for (let i = 0; i < w * h; i++) { rgba[i * 4] = tex.data[i * 3]; rgba[i * 4 + 1] = tex.data[i * 3 + 1]; rgba[i * 4 + 2] = tex.data[i * 3 + 2]; rgba[i * 4 + 3] = tex.snowA ? tex.snowA[i] : 255; } // (alpha: the planet generator's snow line, gpu-terrain-light.js snowCode)
       const t = gl.createTexture();
       gl.activeTexture(gl.TEXTURE0 + TERRAIN_SAMPLERS.uMap);
       gl.bindTexture(gl.TEXTURE_2D, t);
@@ -398,6 +398,7 @@ export class GpuTerrain {
       gl.uniform3fv(U.uAXd, params.ax); gl.uniform3fv(U.uE1d, params.e1);
       gl.uniform1f(U.uModeK, relief);
       gl.uniform1f(U.uMeanT, meanTempC(body.b || body));
+      gl.uniform1f(U.uSnowK, c.tex && c.tex.snowA ? 1 : 0);
       const col = dryColors(body);
       gl.uniform3f(U.uSand, ...col.sand); gl.uniform3f(U.uPave, ...col.pave); gl.uniform3f(U.uStrata, ...col.strata);
       gl.uniform3f(U.uDryWind, ...windAtEye(params.dry, eye));
