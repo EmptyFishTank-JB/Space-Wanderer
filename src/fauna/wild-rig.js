@@ -35,7 +35,7 @@ const angle = (dx, dz) => Math.atan2(-dz, dx); // (in the sense of rot y: a down
 /** The gaits by leg count: stride and lift as shares of the hip height, the share of a cycle a foot is down, each leg's place in the cycle. */
 export const GAITS = {
   4: { walk: { stride: 0.95, duty: 0.66, lift: 0.14, phase: { hl: 0, fl: 0.25, hr: 0.5, fr: 0.75 } }, run: { stride: 1.9, duty: 0.38, lift: 0.3, phase: { hl: 0, hr: 0.12, fl: 0.5, fr: 0.62 } } },
-  6: { walk: { stride: 1.1, duty: 0.6, lift: 0.22, phase: { fl: 0, mr: 0, hl: 0, fr: 0.5, ml: 0.5, hr: 0.5 } }, run: { stride: 2.2, duty: 0.42, lift: 0.3, phase: { fl: 0, mr: 0, hl: 0, fr: 0.5, ml: 0.5, hr: 0.5 } } },
+  6: { walk: { stride: 0.7, duty: 0.6, lift: 0.18, phase: { fl: 0, mr: 0, hl: 0, fr: 0.5, ml: 0.5, hr: 0.5 } }, run: { stride: 1.4, duty: 0.42, lift: 0.26, phase: { fl: 0, mr: 0, hl: 0, fr: 0.5, ml: 0.5, hr: 0.5 } } },
 };
 
 /** Where a foot is in its cycle (0..1) from its rest place: { x (ahead), z (up), tilt } for a gait g whose stride and lift are in meters. */
@@ -75,11 +75,13 @@ function legMaps(plan, body, p, out, u, w, r) {
   for (const leg of plan.legs) {
     const H0 = P[leg + '_up'], K0 = P[leg + '_low'], A0 = P[leg + '_foot'], H = ap(body, H0);
     const fw = footAt(plan.gait.walk, u + (plan.gait.walk.phase[leg] || 0)), fr = footAt(plan.gait.run, u + (plan.gait.run.phase[leg] || 0));
-    const fx = A0[0] + fw.x * w + fr.x * r, gz = gx * fx + gy * A0[1];
+    // (a splayed leg (a six-legged runner's) takes the ground's rise across it by swinging out or in at the hip, about the body's length: the rest is solved in the fore-and-aft plane)
+    const ly = A0[1] - H0[1], ab = Math.abs(ly) > 0.15 ? Math.asin(Math.max(-0.6, Math.min(0.6, (gy * A0[1]) / ly))) : 0;
+    const fx = A0[0] + fw.x * w + fr.x * r, gz = gx * fx + (ab ? 0 : gy * A0[1]);
     const A = [fx, H[1] + (A0[1] - H0[1]), A0[2] + fw.z * w + fr.z * r + gz];
     const L1 = Math.hypot(K0[0] - H0[0], K0[2] - H0[2]), L2 = Math.hypot(A0[0] - K0[0], A0[2] - K0[2]);
     let dx = A[0] - H[0], dz = A[2] - H[2], d = Math.hypot(dx, dz) || 1e-6;
-    const dc = Math.min((L1 + L2) * 0.999, Math.max(Math.abs(L1 - L2) + 0.02, d));
+    const dc = Math.min((L1 + L2) * 0.999, Math.max(Math.abs(L1 - L2) * 1.01, d));
     dx *= dc / d; dz *= dc / d; d = dc;
     const side = Math.sign((A0[0] - H0[0]) * (K0[2] - H0[2]) - (A0[2] - H0[2]) * (K0[0] - H0[0])) || 1;
     const along = (L1 * L1 - L2 * L2 + d * d) / (2 * d), o2 = Math.sqrt(Math.max(0, L1 * L1 - along * along)), ux = dx / d, uz = dz / d;
@@ -87,6 +89,7 @@ function legMaps(plan, body, p, out, u, w, r) {
     out[leg + '_up'] = rot('y', angle(K[0] - H[0], K[2] - H[2]) - angle(K0[0] - H0[0], K0[2] - H0[2]), H0, H);
     out[leg + '_low'] = rot('y', angle(Ar[0] - K[0], Ar[2] - K[2]) - angle(A0[0] - K0[0], A0[2] - K0[2]), K0, K);
     out[leg + '_foot'] = rot('y', fw.tilt * w + fr.tilt * r - Math.atan(gx), A0, Ar);
+    if (ab) { const S = rot('x', ab, H); for (const k of ['_up', '_low', '_foot']) out[leg + k] = mul(S, out[leg + k]); }
   }
 }
 
@@ -99,9 +102,9 @@ export function leggedMaps(plan, p) {
   const run = clamp01(p.run || 0), walk = clamp01(p.walk || 0), graze = clamp01(p.graze || 0), moving = Math.max(walk, run), u = ((p.phase || 0) % 1 + 1) % 1, hz = plan.hipZ;
   const six = plan.legs.length >= 6, gx = (p.slope && p.slope[0]) || 0, gy = (p.slope && p.slope[1]) || 0;
   const bob = moving * hz * (run * 0.06 * Math.sin(TAU * u) + (1 - run) * (six ? 0.012 : 0.022) * Math.sin(TAU * u * 2)) + 0.008 * hz * Math.sin(p.breathe || 0);
-  const slopePitch = -Math.atan(gx) * 0.6, slopeRoll = Math.atan(gy) * 0.25; // (the body leans with the ground, less than it does)
+  const slopePitch = -Math.atan(gx) * (six ? 0.85 : 0.6), slopeRoll = Math.atan(gy) * (six ? 0.85 : 0.25); // (the body leans with the ground, less than it does; a six-legged runner, low and splayed, nearly as much)
   const pitch = slopePitch + run * 0.05 * Math.sin(TAU * u + 1.2) + graze * (six ? 0.12 : 0.04);
-  const B = P[plan.names[0]], drop = moving * hz * 0.05 + graze * hz * 0.04;
+  const B = P[plan.names[0]], drop = moving * hz * (six ? 0.015 : 0.05) + graze * hz * 0.04;
   let body = rot('y', pitch, B, [B[0], B[1], B[2] + bob - drop]);
   if (slopeRoll) body = mul(rot('x', slopeRoll, [B[0], B[1], B[2] + bob - drop]), body);
   out[plan.names[0]] = body;

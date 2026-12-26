@@ -27,15 +27,18 @@ await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
 const browser = await chromium.launch(realGpu() ? launchOptions(true) : { args: ['--use-gl=swiftshader', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 fs.mkdirSync(OUT, { recursive: true });
 const ctx = await browser.newContext({ viewport: { width: 320 * W3, height: 180 * W3 } });
-await ctx.addInitScript(() => {
+// (the HIGH preset at 1X; on SwiftShader the 3D clouds are off by default (--clouds high to keep them): with them Tamsin's frames take over 1.5 s
+// and the card's watchdog gives the frame to the processor, src/render/gpu/context.js)
+const CLOUDS = opt('--clouds', realGpu() ? 'high' : 'off');
+await ctx.addInitScript((c3) => {
   try {
     localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.renderScale', '1');
-    localStorage.setItem('space-wanderer.graphics', JSON.stringify({ renderer: 'gpu', tone: 'filmic', bakedLight: true, renderScale: 1, aa: 'fxaa', bloom: 2, fog: 'pixels', shafts: true, ao: false, shadows: true, detail: 'high', clouds3d: 'high', dof: true }));
+    localStorage.setItem('space-wanderer.graphics', JSON.stringify({ renderer: 'gpu', tone: 'filmic', bakedLight: true, renderScale: 1, aa: 'fxaa', bloom: 2, fog: 'pixels', shafts: true, ao: false, shadows: true, detail: 'high', clouds3d: c3, dof: true }));
   } catch { /* fine */ }
-});
+}, CLOUDS);
 const p = await ctx.newPage();
 p.on('pageerror', (e) => console.log('page error:', e.message));
-p.on('console', (m) => { if (m.type() === 'error' || /fauna|herd/i.test(m.text())) console.log('console', m.type(), m.text().slice(0, 240)); });
+p.on('console', (m) => { if (m.type() === 'error' || /fauna|herd|gpu|card|processor/i.test(m.text())) console.log('console', m.type(), m.text().slice(0, 240)); });
 
 /** The place: a herd cell of the detail pass (render.js detail's herd layer, the same hashes) on dry, gentle, sunlit ground; a flock; a shore group. */
 const setup = () => p.evaluate(async ([BODY]) => {
@@ -142,13 +145,16 @@ const cpuCost = () => p.evaluate(async () => {
   return { animals: list.length, instances: items.length, placeMs: +((t1 - t0) / N).toFixed(3), poseMs: +((performance.now() - t1) / N).toFixed(3) };
 });
 try {
-  await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${SYSTEM}&gpureal=1&warm=sync`);
+  await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${SYSTEM}&gpureal=1&warm=sync${args.includes("--crisp") ? "" : "&nearlook=0"}${opt("--extra", "")}`);
   await p.waitForFunction(() => window.__pilot && window.__pilot.session && window.__pilot.session.scene, null, { timeout: 120000 });
   await p.waitForTimeout(2500);
+  // (SwiftShader draws Tamsin's first frames, its plants and its ground made, in over 1.5 s each: the card's watchdog would give the GPU up for the processor
+  // after four in a row, src/render/gpu/context.js gpuFrameTook. A quick frame told to it every few hundred ms keeps the count down; not on a real card)
+  if (!realGpu()) await p.evaluate(async () => { const C = await import('/src/render/gpu/context.js'); setInterval(() => C.gpuFrameTook(0, true), 300); });
   await p.evaluate(() => window.__pilot.devOcean({ mode: 'ground' }));
   await p.waitForFunction(() => window.__pilot.dev.frameOn(), null, { timeout: 120000 }).catch(() => console.log('the card frame did not come on'));
   console.log('setup', JSON.stringify(await setup()));
-  await view(SHOTS['large-herd']);
+  await view(SHOTS[opt('--first', 'large-herd')]);
   await p.waitForTimeout(12000);
   console.log('warm-up', JSON.stringify(await p.evaluate(async () => (await import('/src/fauna/herd-warm.js')).faunaWarmState())));
   let first = true;
@@ -162,8 +168,9 @@ try {
     await view(q);
     await p.waitForTimeout(500);
     await p.screenshot({ path: path.join(OUT, `${name}.png`) });
-    const stats = await p.evaluate(() => { const s = window.__pilot.dev.stats(); return { animals: s.leftovers && s.leftovers.animals, wild: s.leftovers && s.leftovers.wild, boxes: s.leftovers && s.leftovers.herds, gpuScene: s.gpuScene && { instances: s.gpuScene.instances, polys: s.gpuScene.polys, ok: s.gpuScene.ok, readbacks: s.gpuScene.readbacks } }; });
+    const stats = await p.evaluate(() => { const s = window.__pilot.dev.stats(), L = (s.gpuFrame && s.gpuFrame.leftovers) || {}; return { animals: L.animals, wild: L.wild, boxes: L.herds, boxesCpu: L.herdsCpu, gpuScene: s.gpuScene && { instances: s.gpuScene.instances, polys: s.gpuScene.polys, ok: s.gpuScene.ok, readbacks: s.gpuScene.readbacks } }; });
     console.log(name, JSON.stringify(r), JSON.stringify(stats));
+    if (args.includes('--debug')) console.log(await p.evaluate(() => { const s = window.__pilot.dev.stats(); return JSON.stringify({ gpuFrame: s.gpuFrame, gpuGround: s.gpuGround, terrain: s.terrain }).slice(0, 1500); }));
     if (name === 'large-herd') {
       const on = await timeFrames(FRAMES);
       await p.evaluate(async () => { (await import('/src/flight/wild-herds.js')).WILD.on = false; });
