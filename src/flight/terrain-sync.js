@@ -4,6 +4,7 @@ import { v3, toBody } from './world3d.js';
 import { dirOf } from './geo.js';
 import { versionOf, reconcilePins, TERRAIN_V2 } from './terrain-version.js';
 import { hasScatter, MARK_CLEAR } from './scatter.js';
+import { syncFloraPads } from './flora-collide.js';
 import { PARKED_MARK } from './rover-parked.js';
 
 /**
@@ -28,4 +29,5 @@ export function syncClearings(session, eye) {
 export function syncTerrain(session, eye) {
   reconcilePins(session, eye);
   syncClearings(session, eye);
+  syncFloraPads(session.scene, [session.ship, session.skiff]); // (the plants under a ship's hull: flora-collide.js)
 }

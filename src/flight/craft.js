@@ -37,6 +37,7 @@ import { frontAngleFor, beetleWheelRadius, beetleStance } from './beetle-suspens
 import { inWorld, BEETLE_SCALE } from './beetle-scale.js';
 import { roverWalkStep } from './roverwalk.js';
 import { padState, stationPad, DOCK_TOL, deg } from './padview.js';
+import { roverMeetsFlora, walkerMeetsFlora } from './flora-collide.js';
 import { hasRocks, rockMeters, rockBlock, rockGlance, rockRide, ROCK } from './rockdrive.js';
 import { versionOf, TERRAIN_V3 } from './terrain-version.js';
 import { groundNormal } from './terrain-sample.js';
@@ -1516,6 +1517,20 @@ function drive(scene, c, input, dt) {
       }
     }
   }
+  // the trunks, big shrubs and cacti (flora-collide.js): pushed out of them, and met as a rock's face is: head-on it stops, at a glance it turns along
+  const tree = roverMeetsFlora(body, c);
+  if (tree && c.speedRover) {
+    const sgn = Math.sign(c.speedRover);
+    if (sgn * tree.nx > 0.05) {
+      const hit = rockGlance(c.speedRover, sgn, { hf: tree.nx, hs: tree.ny });
+      c.speedRover = hit.speed;
+      if (hit.yaw) turn(c, n0, hand(c) * hit.yaw * 0.5);
+      if (hit.impact > 1) {
+        c.impact = Math.max(c.impact || 0, hit.impact); c.shake = Math.max(c.shake || 0, Math.min(1, 0.2 + hit.impact * 0.04));
+        say(c, hit.cos > 0.8 ? 'Collision: a tree in the way' : 'Glancing off a tree', 1.8);
+      }
+    }
+  }
   // (terrain version 3: a wall of rock in the way stops it; ground falling away is left, and it falls)
   if (cliffs(body)) {
     const step = Math.abs(c.speedRover) * dt * 1000; // (m)
@@ -1638,6 +1653,7 @@ function walkStep(scene, c, input, dt) {
   // no wading out to sea
   if (wetAt(body, v3.norm(c.p)) && !wetAt(body, n0)) { c.p = was; c.v = [0, 0, 0]; say(c, 'The water is too deep to wade into', 2); }
   if (thinIce(body, v3.norm(c.p)) && !thinIce(body, n0)) { c.p = was; c.v = [0, 0, 0]; say(c, 'Thin ice: it will not hold you', 2); }
+  walkerMeetsFlora(body, c); // (trunks and big shrubs stop you: flora-collide.js)
   if (input.jump && !air) c.vz = 2.6;
   c.vz = (c.vz || 0) - g * dt;
   c.hz = Math.max(0, (c.hz || 0) + c.vz * dt);

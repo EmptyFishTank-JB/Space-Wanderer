@@ -40,6 +40,9 @@ const SHEETS = {
   'earth-tropic': [V('earth', -3, -60, 'jungle', 45, 300, 0.6, -0.05), V('earth', -3, 35, 'savanna', 4, 60), V('earth', 25.3, -80.6, 'coast', 4, 50), V('earth', 33, -112, 'arid', 3, 35)],
   life: [V('tamsin', 20, 30, 'forest', 30, 260, 0.45, -0.05), V('tamsin', 40, -60, 'grass', 3, 40), V('tamsin', -10, 100, 'jungle', 40, 300, 0.5, -0.05), V('tamsin', 55, 0, 'taiga', 60, 500, 0.35, -0.04)],
   'life-alien': [V('alien', 20, 30, 'alien', 4, 50), V('alien', -30, 120, 'alien', 40, 300, 0.45, -0.05)],
+  // (the follow-ups' views: a stand of one species far enough to be impostors, and grass on rough ground; `only` as a closeup's)
+  fixes: [{ ...V('earth', 33, -112, 'any', 7, 75, 0.55, -0.06), only: 'agave', share: 0.5 }, { ...V('earth', 33, -112, 'any', 2.5, 16, 0.55, -0.1), only: 'agave', share: 0.5 },
+    { ...V('earth', 62, 100, 'any', 14, 110, 0.5, -0.03), only: 'pine', share: 0.25 }, V('earth', 46.52, 9.02, 'alpine', 1.6, 12, 0.55, -0.05), V('earth', 46.6, 8.9, 'alpine', 2.2, 25, 0.55, -0.12)],
   edge: [V('earth', 50.5, 10, 'forest', 50, 600, 0.45, -0.12), V('earth', 50.5, 10, 'forest', 500, 4000, 0.45, -0.1), V('earth', 50.5, 10, 'forest', 5000, 25000, 0.45, -0.18)],
 };
 // a closeup a species: where it grows (or anywhere green with ?floraonly)
@@ -100,7 +103,7 @@ function planView(q, name, target = null, look = null) {
   let aim = v3.mul(tgt, R + relief(body, tgt) + aimH / 1000);
   if (q.pitch) aim = v3.add(aim, v3.mul(up, q.pitch * q.dist / 1000));
   const lf = lookFrame(p, aim, up);
-  return { name, world: q.world, system: WORLDS[q.world].system, body: WORLDS[q.world].body, mt: s.t, sunSin: +s.sin.toFixed(3), p: lf.p, f: lf.f, u: lf.u, only: look ? look.only : null };
+  return { name, world: q.world, system: WORLDS[q.world].system, body: WORLDS[q.world].body, mt: s.t, sunSin: +s.sin.toFixed(3), p: lf.p, f: lf.f, u: lf.u, only: look ? look.only : q.only || null, share: q.share || 0 };
 }
 function closeupOf(id) {
   const [lat, lon] = HOME[id], q = V('earth', lat, lon, 'any', 1, 10, 0.55);
@@ -174,7 +177,7 @@ for (const [key, views] of Object.entries(groups)) for (const [way, extra] of WA
   const { ctx, p } = await open(system, extra);
   for (const v of left) {
     const t0 = Date.now();
-    await p.evaluate((o) => { window.__floraOnly = o; }, v.only || null); // (a closeup: that species, a specimen here and there: flora-place.js)
+    await p.evaluate(([o, k]) => { window.__floraOnly = o; window.__floraOnlyShare = k; }, [v.only || null, v.share || 0]); // (a closeup: that species, a specimen here and there: flora-place.js)
     await p.evaluate(placeJs, [v]);
     // (settled: the far list gathered and every impostor baked, a few frames after)
     for (let k = 0; k < 400; k++) { await p.evaluate(twoFrames); const st = await p.evaluate(floraJs); if (args.includes('--debug')) console.log(k, JSON.stringify(st), JSON.stringify(await p.evaluate(async () => { const m = await import('/src/flight/gpu-flora.js'), f = m.gpuFlora(), F = f && f.flora.far; if (!F) return null; const s = window.__pilot.session, b = s.scene.byId.earth; return { anchor: F.anchor && F.anchor.map((x) => +x.toFixed(3)), job: !!F.job, sameBody: F.body === b, n: F.n, ms: window.__floraFarMs }; }))); if (way === 'old' || (st && st.total && st.baked >= st.total && !st.farBusy && k > 3)) break; }
