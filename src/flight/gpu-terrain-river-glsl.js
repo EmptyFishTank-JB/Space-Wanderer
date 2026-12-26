@@ -14,12 +14,13 @@ vec2 gRiv = vec2(0.0);
 vec4 rT(int i, int k) { return texelFetch(uRivT, ivec2(i * ${RIV_TEXELS} + k, uRivRow), 0); }
 float rWander(int seed, float x) { float i = floor(x), fr = x - i, a = dRnd(seed, int(i), 0, 9), b = dRnd(seed, int(i) + 1, 0, 9), s = fr * fr * (3.0 - 2.0 * fr); return 2.0 * (a + (b - a) * s) - 1.0; }
 float rW;
-float rCap(vec4 t2, vec4 t3, float d, float z, float sp) {
+float rCap(vec4 t2, vec4 t3, float d, float z, float sp, float al, int seed) {
   float cw = t2.z, cd = t2.w, fw = t3.x, ws = t3.y, ter = t3.z;
   float kc = smth(0.5 * sp, 1.5 * sp, cw), ch = d < cw ? -cd * kc * (1.0 - (d / cw) * (d / cw)) : 0.0;
-  float x = max(0.0, d - cw - fw), w = ws * x;
+  float span = t3.w / ws, scale = fw + span + 1.0, ww = (ter > 0.0 ? 0.28 : 0.06) * span * smth(2.0 * sp, 6.0 * sp, span);
+  float x = max(0.0, d - ww * rWander(seed + 1, al / (2.5 * scale)) - cw - fw), w = ws * x;
   rW = w;
-  if (ter > 0.0) { float kt = smth(3.0 * sp, 6.0 * sp, ter), q = w / ter, fl = floor(q); w = mix(w, ter * (fl + smth(0.5, 1.0, q - fl)), kt); }
+  if (ter > 0.0) { float kt = smth(3.0 * sp, 6.0 * sp, ter), sh = 0.45 * rWander(seed + 2, al / (4.0 * scale)), q = w / ter + sh, fl = floor(q); w = mix(w, max(0.0, ter * (fl + smth(0.5, 1.0, q - fl) - sh)), kt); }
   return z + ch + w;
 }
 // the marks packed with stage 4's bright mark in one half float (the slope texture's third value): bright (0..0.98) + 2 q, q 1..7 a dry bed's share in sevenths, 9..15 water's (8 + sevenths)
@@ -85,7 +86,7 @@ vec2 rivApply(vec3 off, float sp, float h0, float h1, bool young) {
     for (int k = 0; k < 2; k++) {
       float s = k == 1 ? 2.0 * sp : sp, kb = smth(${f(BAND_LO)} * s, ${f(2 * BAND_LO)} * s, size);
       if (!(kb > 0.0)) continue;
-      float h = k == 1 ? h1 : h0, g = k == 1 ? g1 : g0, ze = min(max(z, g - hmax), g - 0.5), cap = rCap(t2, t3, d, ze, s), cut = h - rSmin(h, cap, t4.z), fade = (1.0 - smth(0.75 * hmax, hmax, rW)) * kb * (rYoung ? rKeep(cut) : 1.0);
+      float h = k == 1 ? h1 : h0, g = k == 1 ? g1 : g0, ze = min(max(z, g - hmax), g - 0.5), cap = rCap(t2, t3, d, ze, s, t * L, seed), cut = h - rSmin(h, cap, t4.z), fade = (1.0 - smth(0.75 * hmax, hmax, rW)) * kb * (rYoung ? rKeep(cut) : 1.0);
       float hn = h - cut * fade;
       if (k == 1) h1 = hn;
       else {

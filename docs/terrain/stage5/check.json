@@ -86,6 +86,13 @@
    "way": "after",
    "medianMs": 916.6,
    "patches": 169
+  },
+  {
+   "world": "earth",
+   "view": "valley",
+   "way": "after",
+   "medianMs": 1133.3,
+   "patches": 320
   }
  ]
 }

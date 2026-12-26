@@ -35,7 +35,7 @@ const WORLDS = {
 // channel), where along it (0..1 for a canyon), camera: distance and height (m over the ground, both as shares of the river's valley half width when under 20), the azimuth from its way (degrees), the sun
 const V = (world, name, pick, x, dist, up, az = 200, sun = 0.3) => ({ world, name, pick, x, dist, up, az, sun });
 const VIEWS = [
-  V('earth', 'big-river', { big: 0 }, 0, 4, 0.6, 160, 0.3), V('earth', 'river-low', { big: 3 }, 0, 6, 0.12, 170, 0.25), V('earth', 'valley', { steep: 0 }, 0, 1.2, 0.35, 150, 0.35), V('earth', 'delta', { fan: 0 }, 0, 1.3, 0.35, 180, 0.3),
+  V('earth', 'big-river', { big: 0 }, 0, 4, 0.6, 160, 0.3), V('earth', 'river-low', { big: 3 }, 0, 2.5, 0.06, 170, 0.25), V('earth', 'valley', { steep: 0 }, 0, 1.2, 0.35, 150, 0.35), V('earth', 'delta', { fan: 0 }, 0, 1.3, 0.35, 180, 0.3),
   V('tamsin', 'valley', { steep: 1 }, 0, 1.2, 0.3, 150, 0.35), V('tamsin', 'river', { big: 1 }, 0, 5, 0.4, 160, 0.3), V('tamsin', 'fan', { fan: 1 }, 0, 1.6, 0.4, 180, 0.3),
   V('mars', 'coprates', { canyon: 'Coprates Chasma', t: 0.4 }, 0, 1.2, 0.6, 160, 0.3), V('mars', 'melas', { canyon: 'Melas Chasma', t: 0.5 }, 0, 0.5, 0.15, 200, 0.3),
   V('mars', 'noctis', { canyon: 'Noctis Labyrinthus c', t: 0.5 }, 0, 2.5, 1.2, 200, 0.3), V('mars', 'kasei', { canyon: 'Kasei Valles', t: 0.5 }, 0, 1.4, 0.4, 200, 0.25), V('mars', 'dry-channel', { dry: 2 }, 0, 3, 0.5, 200, 0.3),
@@ -63,7 +63,7 @@ function pickRiver(body, pick) {
   const rv = riversOf(body);
   if (!rv) return null;
   const Rm = body.R * 1000;
-  const of = (R, t = 0.5, name = '') => { const p = [0, 1, 2].map((k) => R.a[k] + ((R.kind === RIVK.fan ? R.b[k] * R.R : R.b[k] - R.a[k]) * t)), n = norm(p), e = norm(R.kind === RIVK.fan ? R.b : v3.sub(R.b, R.a)); return { n, e1: norm(v3.sub(e, v3.mul(n, v3.dot(e, n)))), R: R.kind === RIVK.fan ? R.R : Math.max(800, R.fw + R.cw + Math.min(R.hmax, 2000) / R.ws), name: name || R.name || (R.kind === RIVK.fan ? (R.build ? 'alluvial fan' : 'delta') : `river, ${(R.cw * 2).toFixed(0)} m wide`) }; };
+  const of = (R, t = 0.5, name = '') => { const p = [0, 1, 2].map((k) => R.a[k] + ((R.kind === RIVK.fan ? R.b[k] * R.R : R.b[k] - R.a[k]) * t)), n = norm(p), e = norm(R.kind === RIVK.fan ? R.b : v3.sub(R.b, R.a)); return { n, e1: norm(v3.sub(e, v3.mul(n, v3.dot(e, n)))), R: R.kind === RIVK.fan ? R.R : Math.min(20000, Math.max(800, R.fw + R.cw + Math.min(R.hmax, 2000) / Math.max(R.ws, 0.35))), name: name || R.name || (R.kind === RIVK.fan ? (R.build ? 'alluvial fan' : 'delta') : `river, ${(R.cw * 2).toFixed(0)} m wide`) }; };
   if (pick.canyon) { const list = rv.canyons.filter((R) => R.name === pick.canyon); if (!list.length) return null; const R = list[Math.min(list.length - 1, Math.floor(pick.t * list.length))]; return of(R, (pick.t * list.length) % 1, pick.canyon); }
   if (!rv.levels.length) return null;
   nodeOf(rv, 0, 0, 0, 0);
@@ -76,7 +76,7 @@ function pickRiver(body, pick) {
     const N = node(i), R = N.recs.find((q) => q.kind === RIVK.seg);
     if (!R) continue;
     if (pick.big !== undefined && R.ws < 0.3 && !N.tgt.wetEnd && k++ === pick.big) return of(R, 0.5);
-    if (pick.steep !== undefined && R.ws > 0.35 && R.ws < 1 && k++ === pick.steep) return of(R, 0.5);
+    if (pick.steep !== undefined && R.ws > 0.3 && R.ws < 1 && k++ === pick.steep) return of(R, 0.5);
     if (pick.dry !== undefined && R.wet < 0 && k++ === pick.dry) return of(R, 0.5);
     if (pick.fan === 0) { const F = N.recs.find((q) => q.kind === RIVK.fan && !q.build); if (F) return of(F, 0.4); }
   }
