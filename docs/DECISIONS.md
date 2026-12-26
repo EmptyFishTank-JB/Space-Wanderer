@@ -22,8 +22,8 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   blended ground, needs one depth a pixel, and on cards whose depth is packed into RGBA8 the blend mixes the depth's bytes. A dither has none of those problems and is the owner's rule for LODs
   ("dithered crossfade, no popping").
 - **In the band the ball is drawn as it was above the handoff** (radius R), its depth on the lowest the ground goes, so no picture of the ball changes at the handoff itself.
-- **A map world on terrain version 1 (Earth) draws its ball's coast where the game's sea is** (`wetAt`: the mask's nearest texel, half a texel east of where the ball's contour was), sharpening to the
-  texel boxes from 4x the handoff's height down. A change to the card's picture only: `wetAt`, the ground and saves are untouched. *Rejected:* changing `wetAt` (that is the ground of existing worlds,
+- **A map world on terrain version 1 (Earth) draws its ball's coast where the game's sea is** (`wetAt`: the mask's nearest texel, half a texel east of where the ball's contour was), from orbit down,
+  leaning a third of the way toward the texel boxes through the band (what fits the mesh's own rounded coast best; the full boxes fit it worse). A change to the card's picture only: `wetAt`, the ground and saves are untouched. *Rejected:* changing `wetAt` (that is the ground of existing worlds,
   which goes behind a version). The unified surface (`?terrain=unified`) keeps its own fade; `?handfade=0` gives the old switch. *Source: Claude.* Details: `docs/approach-snaps/README.md`.
 
 ## 2026-12-26, owner: the Beetle's air controls as Elite's SRV
