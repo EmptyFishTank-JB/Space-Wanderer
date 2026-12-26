@@ -1,0 +1,152 @@
+// What grows where (docs/flora/README.md, "Biomes"): which species a plant of the scatter is, its variant, size and tint. Pure: no card, no assets (species by name), so Node tests it.
+//
+// The plants themselves are where they always were: the same cells and seeds (render.js detail() on terrain version 1's latitude grid, scatter.js's cube lattice on 2 and 3), so a save, a
+// mark's clearing and the plant list are untouched; only what each one LOOKS like is chosen here, from its own three draws (h1 size, h2 which species, h3 variant and tint) and the climate
+// where it stands:
+//   - Earth: its map's classes (earthmap.js: tundra, taiga, forest, grass, desert, arid, savanna, jungle, mountain, peaks), a tree line by the temperature at the plant's height, warm
+//     coasts with palms and mangroves;
+//   - a generated Earth-like world: a climate from the latitude, the world's own temperature (its tempK) and the height (the lapse rate: a tree line on its mountains), and a wetness from
+//     its seed's broad noise and the latitude's rain belts; terrain version 3 leaves its deserts bare (scatter.js dryBare) before this is asked;
+//   - any other living world: the alien families (lantern, fan tree, spiral, cap) and low ground cover, all in the world's own hue (from its seed).
+import { v3 } from './world3d.js';
+import { noise3 } from '../render/gfx.js';
+import { earthAt, EARTH_CLASSES } from '../render/earthmap.js';
+import { isSol } from './geology.js';
+
+/** The species the tables name (assets/flora/flora.json has them; the card resolves names to its meshes). */
+export const SPECIES_IDS = ['spruce', 'pine', 'krummholz', 'oak', 'maple', 'birch', 'kapok', 'acacia', 'mangrove', 'snag', 'coconut', 'fan_palm', 'bush', 'scrub', 'tumbleweed', 'heather', 'fern', 'cushion',
+  'saguaro', 'prickly_pear', 'barrel', 'agave', 'yucca', 'grass', 'tussock', 'wildflowers', 'reeds', 'lantern', 'fan_tree', 'spiral', 'cap'];
+/** The variants each species has (the generator's: tools/blender/flora/species.py). */
+export const VARIANTS = { spruce: 3, pine: 3, krummholz: 2, oak: 3, maple: 3, birch: 3, kapok: 2, acacia: 3, mangrove: 2, snag: 2, coconut: 3, fan_palm: 2, bush: 3, scrub: 3, tumbleweed: 2, heather: 2,
+  fern: 3, cushion: 2, saguaro: 3, prickly_pear: 3, barrel: 2, agave: 2, yucca: 3, grass: 3, tussock: 2, wildflowers: 3, reeds: 2, lantern: 2, fan_tree: 2, spiral: 2, cap: 2 };
+/** Species that stand to 3.2 km as impostors (the far list), the rest only near. */
+export const TREES = new Set(['spruce', 'pine', 'oak', 'maple', 'birch', 'kapok', 'acacia', 'mangrove', 'snag', 'coconut', 'fan_palm', 'saguaro', 'lantern', 'fan_tree', 'spiral', 'cap']);
+
+// a biome's plants: [species, weight]; 'none' leaves the cell bare (a desert's open ground, the ice)
+const T = (o) => Object.entries(o);
+export const BIOMES = {
+  jungle: T({ kapok: 16, coconut: 3, fan_palm: 4, bush: 28, fern: 30, grass: 8, reeds: 2, wildflowers: 3 }),
+  forest: T({ oak: 18, maple: 18, birch: 9, spruce: 4, snag: 1, bush: 18, fern: 14, grass: 10, wildflowers: 5 }),
+  taiga: T({ spruce: 40, pine: 15, birch: 9, snag: 2, bush: 7, fern: 8, heather: 7, grass: 8, cushion: 2 }),
+  tundra: T({ krummholz: 4, heather: 24, cushion: 18, grass: 24, tussock: 16, wildflowers: 7, spruce: 1, none: 6 }),
+  grass: T({ grass: 44, tussock: 10, wildflowers: 18, bush: 6, oak: 3, birch: 1, scrub: 3, reeds: 1 }),
+  savanna: T({ acacia: 9, grass: 24, tussock: 32, scrub: 10, bush: 5, wildflowers: 4, fan_palm: 1 }),
+  arid: T({ scrub: 28, tussock: 18, saguaro: 5, prickly_pear: 8, barrel: 6, agave: 8, yucca: 8, tumbleweed: 6, grass: 4, none: 10 }),
+  desert: T({ scrub: 14, saguaro: 3, barrel: 6, agave: 5, tumbleweed: 8, yucca: 3, tussock: 6, none: 55 }),
+  alpine: T({ krummholz: 6, heather: 18, cushion: 22, grass: 22, tussock: 14, wildflowers: 6, none: 12 }),
+  barren: T({ cushion: 8, grass: 4, tussock: 3, none: 85 }),
+  coast: T({ coconut: 20, mangrove: 14, fan_palm: 4, bush: 14, grass: 22, reeds: 6, fern: 8, wildflowers: 3 }),
+  alien: T({ lantern: 8, fan_tree: 8, spiral: 6, cap: 10, fern: 22, grass: 22, cushion: 14, heather: 6, none: 4 }),
+};
+/** A biome's own leaf tint (multiplied into the plants' colors: a savanna's dry, a tundra's olive). */
+const BIOME_TINT = { jungle: [0.92, 1.04, 0.92], forest: [1, 1, 1], taiga: [0.92, 0.98, 0.96], tundra: [1.06, 1.0, 0.86], grass: [1.02, 1.03, 0.94], savanna: [1.18, 1.06, 0.8], arid: [1.12, 1.04, 0.86],
+  desert: [1.15, 1.03, 0.82], alpine: [1.02, 1.0, 0.9], barren: [1.05, 1.0, 0.9], coast: [0.98, 1.04, 0.96], alien: [1, 1, 1] };
+
+/** What a world grows: null (nothing: not a living world), or { family: 'earth' | 'alien', hue: [r, g, b] (the alien families' color, 0..1), earth (Sol's Earth: its map) }. */
+export function floraOf(body) {
+  if (!body || !body.b) return null;
+  if (body._flora !== undefined && body._flora.seed === body.seed) return body._flora.v;
+  const type = body.b.type, life = type === 'earth_like' || !!(body.b.signals && body.b.signals.bio > 0 && body.atmosphere);
+  let v = null;
+  if (life) {
+    if (type === 'earth_like') v = { family: 'earth', earth: isSol(body) && body.b.id === 'earth', hue: [1, 1, 1] };
+    else {
+      // (a hue from the seed, kept off gray: an alien wood is never Earth's green)
+      const h = ((((body.seed || 1) * 0.6180339887) % 1) + 1) % 1, s = 0.55, l = 0.62, c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h * 6) % 2) - 1)), m = l - c / 2;
+      const [r, g, b] = h < 1 / 6 ? [c, x, 0] : h < 2 / 6 ? [x, c, 0] : h < 3 / 6 ? [0, c, x] : h < 4 / 6 ? [0, x, c] : h < 5 / 6 ? [x, 0, c] : [c, 0, x];
+      v = { family: 'alien', earth: false, hue: [r + m, g + m, b + m] };
+    }
+  }
+  body._flora = { seed: body.seed, v };
+  return v;
+}
+
+const D = 180 / Math.PI;
+/** The latitude and east longitude (radians) of a body-fixed direction, by the body's map frame. */
+function latLonOf(body, d) {
+  const [e1, e2, ax] = body.basis || [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  return [Math.asin(Math.max(-1, Math.min(1, v3.dot(d, ax)))), Math.atan2(v3.dot(d, e2), v3.dot(d, e1))];
+}
+/** The mean temperature (C) at a latitude and a height (km over the sea): the world's own temperature, 12 C warmer under the equator and 42 C colder at a pole, 6.5 C a km colder up. */
+export function temperatureAt(body, lat, hKm) {
+  const Tm = body.b && body.b.tempK ? body.b.tempK - 273.15 : 15;
+  const s = Math.sin(lat);
+  return Tm + 12 - 42 * s * s - 6.5 * Math.max(0, hKm);
+}
+/** How wet a place is, 0..1 (a generated world): its seed's broad noise, the rain under the equator and in the westerlies, the dry belts at about 25 degrees. */
+export function wetnessAt(body, d, lat) {
+  const n = noise3(d[0] * 2.3 + 11, d[1] * 2.3, d[2] * 2.3, (body.seed || 1) + 4441) * 0.65 + noise3(d[0] * 7, d[1] * 7, d[2] * 7, (body.seed || 1) + 4447) * 0.35;
+  const a = Math.abs(lat), belt = Math.exp(-(((a - 0.44) / 0.16) ** 2)), rain = Math.exp(-((a / 0.18) ** 2)) + 0.6 * Math.exp(-(((a - 0.9) / 0.2) ** 2));
+  return Math.max(0, Math.min(1, n * 1.1 - 0.05 + 0.3 * rain - 0.35 * belt));
+}
+
+/** The biome at a body-fixed unit direction d, hKm over the sea: { name, T }. */
+export function biomeAt(body, d, hKm, fl = floraOf(body)) {
+  if (!fl) return null;
+  if (fl.family === 'alien') return { name: 'alien', T: 15 };
+  const [lat, lon] = latLonOf(body, d), Tt = temperatureAt(body, lat, hKm);
+  let name;
+  if (fl.earth) {
+    name = EARTH_CLASSES[earthAt(lat * D, lon * D)];
+    if (name === 'mountain' || name === 'peaks' || name === 'taiga' || name === 'forest' || name === 'tundra') {
+      // (the tree line: the map's class says what grows on the valley floors; the temperature at the plant's own height says whether trees stand there)
+      if (Tt < -6 || name === 'peaks') name = Tt < -12 ? 'barren' : 'alpine';
+      else if (name === 'mountain') name = Tt < 2 ? 'alpine' : Tt < 9 ? 'taiga' : 'forest';
+    }
+    if (name === 'ice' || name === 'seaice') name = 'barren';
+    if (/^(deep|ocean|shelf|lake)$/.test(name)) name = 'coast'; // (a plant the map's coarse coastline puts in the sea stands on the shore)
+  } else {
+    const w = wetnessAt(body, d, lat);
+    if (Tt < -10) name = 'barren';
+    else if (Tt < -2) name = 'tundra';
+    else if (Tt < 3) name = w > 0.3 ? 'taiga' : 'tundra';
+    else if (Tt < 9) name = w > 0.35 ? 'taiga' : w > 0.2 ? 'grass' : 'arid';
+    else if (Tt < 19) name = w > 0.5 ? 'forest' : w > 0.3 ? 'grass' : w > 0.15 ? 'arid' : 'desert';
+    else name = w > 0.62 ? 'jungle' : w > 0.4 ? 'savanna' : w > 0.25 ? 'arid' : 'desert';
+  }
+  // warm coasts: palms and mangroves on the low ground by the sea
+  if (Tt > 19 && hKm < 0.012 && hKm > -0.05 && name !== 'desert' && name !== 'barren' && body.seas !== false) name = 'coast';
+  return { name, T: Tt };
+}
+
+const cum = new Map();
+function pickFrom(table, u) {
+  let c = cum.get(table);
+  if (!c) { let s = 0; c = table.map(([id, w]) => [id, (s += w)]); cum.set(table, c); }
+  const x = u * c[c.length - 1][1];
+  for (const [id, s] of c) if (x < s) return id;
+  return c[c.length - 1][0];
+}
+
+/**
+ * What a scatter plant is: null (nothing grows in the cell), or { id (species), v (variant), s (its scale), tint ([r, g, b] times its colors), biome, tree (a far impostor) }. it: the
+ * plant's instance (render.js detail()'s, scatter.js instanceAt's): h1..h3 its draws, G its foot (km, body-fixed), dir or nn its direction. Kept on the instance (it._fl).
+ */
+export function pickPlant(body, it, fl = floraOf(body)) {
+  if (it._fl !== undefined) return it._fl;
+  let out = null;
+  if (fl) {
+    const d = it.dir || it.nn, hKm = Math.hypot(it.G[0], it.G[1], it.G[2]) - body.R, bi = biomeAt(body, d, hKm, fl);
+    const id = bi && pickFrom(BIOMES[bi.name], it.h2);
+    if (id && id !== 'none') {
+      const nv = VARIANTS[id], v = Math.min(nv - 1, Math.floor(it.h3 * nv)), k = (it.h3 * nv) % 1;
+      const bt = BIOME_TINT[bi.name] || [1, 1, 1], j = 0.9 + 0.2 * k, jg = 0.94 + 0.12 * ((k * 7.31) % 1);
+      const tint = fl.family === 'alien' ? fl.hue.map((c, i) => c * (0.85 + 0.3 * ((k * (3 + i)) % 1))) : [bt[0] * j, bt[1] * jg, bt[2] * j];
+      out = { id, v, s: 0.78 + 0.44 * it.h1, tint, biome: bi.name, tree: TREES.has(id) };
+    }
+  }
+  it._fl = out;
+  return out;
+}
+
+/** Whether the near grass grows at d (its blades' share 0..1 and color): the biome's. */
+export const GRASS = { jungle: [0.5, [70, 110, 44]], forest: [0.55, [76, 112, 46]], taiga: [0.35, [82, 106, 52]], tundra: [0.6, [112, 116, 66]], grass: [1, [92, 128, 52]], savanna: [0.9, [168, 150, 90]],
+  arid: [0.25, [160, 146, 98]], desert: [0, [0, 0, 0]], alpine: [0.6, [96, 118, 60]], barren: [0.05, [120, 120, 90]], coast: [0.5, [92, 126, 56]], alien: [0.5, [150, 150, 150]] };
+export function grassAt(body, d, hKm, fl = floraOf(body)) {
+  const bi = biomeAt(body, d, hKm, fl);
+  if (!bi) return null;
+  const [k, c] = GRASS[bi.name];
+  if (!(k > 0)) return null;
+  const col = fl.family === 'alien' ? fl.hue.map((x) => x * 160) : c;
+  return { k, c: col, biome: bi.name };
+}

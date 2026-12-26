@@ -17,7 +17,7 @@ import { GRAIN } from './grain.js';
 import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
 import { SHADOW_LIB } from './gpu-terrain-shadow.js';
 
-const INSTANCE_SHADOW = `${SHADOW_LIB}
+export const INSTANCE_SHADOW = `${SHADOW_LIB}
 uniform vec4 uShEye; // (on the unified surface: the eye's place, body-fixed, m, and the world's radius, m: the terrain's long shadows, gpu-terrain-shadow.js)
 uniform vec2 uShK;   // (x: 1 where there are shadows to look up; y: the share of a rock's ambient light left in one)
 float instanceSun(vec3 rel) { vec3 w = uShEye.xyz + rel; float d = length(w); return sunShadow(w / d, d - uShEye.w); }`;
@@ -29,7 +29,7 @@ const DEFS = [
   `#define CLOUD_NODES ${CLOUD_NODES}.0`, `#define CLOUD_NODES_H ${CLOUD_NODES_H}.0`, `#define SHAPE_TINT ${SHAPE_TINT}`, `#define SHAPE_HEAD ${SHAPE_HEAD}`, `#define MAXF ${MAX_FACETS}`, `#define TEX_WF ${f(TEX_W)}`, `#define TEX_HF ${f(TEX_H)}`, `#define HI_WF ${f(HI_W)}`, `#define HI_HF ${f(HI_H)}`,
 ].join('\n');
 
-const HEAD = `#version 300 es
+export const HEAD = `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -45,7 +45,7 @@ layout(std140) uniform Ground { vec4 uG[GR_N]; };
 `;
 
 /** The camera's projection of an eye-relative point (body frame, meters): clip coordinates, the view depth in w (the near plane at S_NEAR, as the processor clips). */
-const PROJECT = `
+export const PROJECT = `
 vec4 project(vec3 rel) {
   float zf = dot(rel, uG[SH_CF].xyz);
   return vec4(dot(rel, uG[SH_CR].xyz) * 2.0 * uG[SH_VIEW].z / uG[SH_VIEW].x, -dot(rel, uG[SH_CU].xyz) * 2.0 * uG[SH_VIEW].z / uG[SH_VIEW].y, zf - 2.0 * S_NEAR, zf);
