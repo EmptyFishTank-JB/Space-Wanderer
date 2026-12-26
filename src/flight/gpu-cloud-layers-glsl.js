@@ -15,6 +15,7 @@
 // Beside the color the march writes, for the upsample and the pass that fades ships, herds and cities into the cloud (SEA_FS_VEIL): (the depth to write: the cloud's inverse depth where it is past half opaque
 // and at least 2 km off, else 0; the frame's own inverse depth the march saw; where the cloud starts, m; where it is half opaque, m).
 import { COMMON, INIT } from './gpu-sea-glsl.js';
+import { HANDOFF_GLSL } from './handoff-fade.js';
 import { CL3 } from './gpu-cloud3d.js';
 import { WX } from './weather.js';
 
@@ -341,6 +342,7 @@ export const SEA_FS_CLOUDL_UP = `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
+${HANDOFF_GLSL}
 uniform sampler2D uBaseZ;
 uniform sampler2D uCh;
 uniform int uMode;
@@ -350,6 +352,7 @@ layout(location = 1) out vec4 oDepth;
 // the half-size sample (i, j)'s surface: the frame's depth at its block's middle pixel
 float zAtHalf(ivec2 ij, ivec2 lim) { return zDecode(texelFetch(uBaseZ, min(ij * 2 + 1, lim), 0)); }
 void main() {
+  if (hoBall(ivec2(gl_FragCoord.xy))) discard; // (the handoff's band: the ball's pixel, as it is for the ground: handoff-fade.js)
   ivec2 P = ivec2(gl_FragCoord.xy), lim = textureSize(uBaseZ, 0) - 1, hs = textureSize(uCh, 0) - 1;
   float z0 = zDecode(texelFetch(uBaseZ, P, 0));
   vec2 u = (gl_FragCoord.xy / 2.0) - 0.5, fr = fract(u);
