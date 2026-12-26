@@ -51,8 +51,8 @@ export function floraOf(body) {
   if (life) {
     if (type === 'earth_like') v = { family: 'earth', earth: isSol(body) && body.b.id === 'earth', hue: [1, 1, 1] };
     else {
-      // (a hue from the seed, kept off gray: an alien wood is never Earth's green)
-      const h = ((((body.seed || 1) * 0.6180339887) % 1) + 1) % 1, s = 0.55, l = 0.62, c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h * 6) % 2) - 1)), m = l - c / 2;
+      // (a hue from the seed, kept off gray and off Earth's greens (0.2 to 0.45 of the wheel): an alien wood is never Earth's green)
+      const h = (0.45 + (((((body.seed || 1) * 0.6180339887) % 1) + 1) % 1) * 0.75) % 1, s = 0.55, l = 0.62, c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h * 6) % 2) - 1)), m = l - c / 2;
       const [r, g, b] = h < 1 / 6 ? [c, x, 0] : h < 2 / 6 ? [x, c, 0] : h < 3 / 6 ? [0, c, x] : h < 4 / 6 ? [0, x, c] : h < 5 / 6 ? [x, 0, c] : [c, 0, x];
       v = { family: 'alien', earth: false, hue: [r + m, g + m, b + m] };
     }
@@ -148,7 +148,8 @@ export function pickPlant(body, it, fl = floraOf(body)) {
   let out = null;
   if (fl && ONLY) {
     const nv = VARIANTS[ONLY], v = Math.min(nv - 1, Math.floor(it.h3 * nv));
-    out = { id: ONLY, v, s: 0.78 + 0.44 * it.h1, tint: fl.family === 'alien' ? fl.hue : [1, 1, 1], biome: 'only', tree: TREES.has(ONLY) };
+    const alienSp = ONLY === 'lantern' || ONLY === 'fan_tree' || ONLY === 'spiral' || ONLY === 'cap';
+    out = { id: ONLY, v, s: 0.78 + 0.44 * it.h1, tint: fl.family === 'alien' ? fl.hue : alienSp ? [0.78, 0.56, 0.96] : [1, 1, 1], biome: 'only', tree: TREES.has(ONLY) };
   } else if (fl) {
     const d = it.dir || it.nn, hKm = Math.hypot(it.G[0], it.G[1], it.G[2]) - body.R, bi = biomeAt(body, d, hKm, fl);
     const id = bi && pickFrom(BIOMES[bi.name], it.h2);

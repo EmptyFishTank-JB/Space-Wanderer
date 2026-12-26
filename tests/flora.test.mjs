@@ -136,6 +136,7 @@ test('what grows where: Earth by its map, a tree line by the temperature at the 
   const fa = floraOf(alien);
   assert.equal(fa.family, 'alien');
   assert.ok(Math.max(...fa.hue) - Math.min(...fa.hue) > 0.2, 'a colored hue');
+  for (let seed = 1; seed < 400; seed += 7) { const hu = floraOf({ ...alien, seed }).hue; assert.ok(!(hu[1] > hu[0] * 1.15 && hu[1] > hu[2] * 1.15), `seed ${seed}: not green (${hu.map((x) => x.toFixed(2))})`); }
   assert.equal(biomeAt(alien, [0, 0, 1], 0).name, 'alien');
   assert.equal(floraOf({ b: { type: 'rocky' }, seed: 1 }), null, 'a dead world grows nothing');
 });

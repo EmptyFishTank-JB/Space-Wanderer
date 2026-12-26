@@ -28,8 +28,8 @@ species, `h3` variant and tint) and the climate where it stands:
 
 - **Earth**: its map's classes (`earthmap.js`): jungle, forest, taiga, tundra, grass, savanna, arid, desert; its mountains by latitude and height (wooded low, alpine above the top
   15% of the world's land), its peaks alpine; warm coasts (low ground, growing season over 19 C) palms and mangroves.
-- **A generated Earth-like world**: a growing-season temperature from its own `tempK`, the latitude and the height above where its land usually lies (6.5 C a km: a tree line on its
-  ranges), and a wetness from its seed's broad noise and the rain belts; too hot (over 42 C) is desert, over 56 C bare.
+- **A generated Earth-like world**: a growing-season temperature from its own `tempK`, the latitude and the height above where its land usually lies (4.5 C a km, gentler than the air's 6.5 since the game's relief stands taller: a tree line on its
+  ranges), and a wetness from its seed's broad noise and the rain belts; too hot (over 42 C) is desert, over 56 C (or under -14 C) bare.
 - **Terrain version 3**: its deserts are bare (`scatter.js dryBare`, stage 3), as before.
 - **Any other living world**: the alien families and low cover, in its hue.
 - **Kelvaris** (its own herds) and **Nyxar** grow none, as `detail()` already leaves their plants out.
