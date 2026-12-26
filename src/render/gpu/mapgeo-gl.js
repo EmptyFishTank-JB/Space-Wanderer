@@ -25,6 +25,7 @@ import { geoGlSized } from './mapgl.js';
 import { GEO_VS, GEO_FS } from './mapgeo-glsl.js';
 import { GeoRec, replay, STRIDE } from './mapgeo-pack.js';
 import { GpuDisk } from './galdisk-gl.js';
+import { StarDeck } from './mapstars.js';
 
 /** The map's backdrop (panels.js drawGalaxy: [2, 3, 7] at 0.95) and the window's (opaque: the processor's picture of the galaxy is laid on it with every pixel's alpha 1). */
 export const BACKDROP = [2, 3, 7], BACKDROP_A = 0.95;
@@ -137,7 +138,7 @@ export class GpuGeo {
   }
 }
 
-let inst = null, disk = null, failures = 0, off = false, standIn, kept = null, keptBuf = new Float32Array(0);
+let inst = null, disk = null, deck = null, failures = 0, off = false, standIn, kept = null, keptBuf = new Float32Array(0);
 const SPARE = []; // (the arrays of the last frame that ended: the next frame's)
 /** A stand-in for the card (the tests'): { begin(w, h, scale) -> a frame (rec, add, flush(ctx, rec)) | null }, or undefined to use the real one. A stand-in's flush draws each pass on the spot; the real frame's does not (deferred). */
 export function setGpuGeoForTest(s) { standIn = s; }
@@ -146,7 +147,9 @@ export function forgetGeoFrame() { kept = null; }
 /** Whether the card's geometry can be tried at all (no WebGL2, or three frames in a row with a failure, and it can't). */
 export const gpuGeoOff = () => off;
 /** Forget the failures (a reload does; the tests). */
-export function resetGpuGeo() { inst = null; disk = null; failures = 0; off = false; kept = null; }
+export function resetGpuGeo() { inst = null; disk = null; deck = null; failures = 0; off = false; kept = null; }
+/** The deck's uniforms as a key (a frame whose deck and camera are the last frame's is that frame again). */
+const starsKey = (u) => [...u.C, ...u.f, ...u.u, u.cx, u.cy, u.foc, u.dist, u.MW, u.H, u.sizeK, ...u.ras].join(' ');
 
 /**
  * One frame of the map's geometry on the card. rec: the normal pass's recording (over), add: the stars' (additive); both are
@@ -214,6 +217,13 @@ export class GeoFrame {
     this.used += which.n;
     which.reset();
   }
+  /** Stage 5: the map's star deck (render/gpu/mapstars.js), kept from frame to frame; null where the frame is not the whole map on the card. */
+  starDeck() { return this.full ? (deck ||= new StarDeck()) : null; }
+  /**
+   * The deck's stars laid here (additive, as the stars' pass), u the camera's uniforms (StarDeck.draw), cpu(rec) the same stars recorded by the
+   * processor's rules for a frame the card could not draw.
+   */
+  stars(d, u, cpu) { this.segs.push({ stars: { deck: d, u, cpu, stamp: d.stamp }, clip: this.clip }); }
   /** The bubbles' picture (a layer of renderBubblesGpu) laid here among the passes. */
   bubbles(layer) { this.segs.push({ layer }); }
   /**
@@ -235,6 +245,7 @@ export class GeoFrame {
       const clipped = this.full && g.clip && ctx.clip;
       if (clipped) { ctx.save(); ctx.beginPath(); ctx.rect(...g.clip); ctx.clip(); }
       if (g.macro) { if (g.macro.cpu) g.macro.cpu(ctx); }
+      else if (g.stars) { const rec = new GeoRec(true); rec.smooth = true; g.stars.cpu(rec); replay(ctx, rec); this.stats.replayed++; }
       else if (g.pic) { ctx.save(); ctx.imageSmoothingEnabled = !!g.pic.smooth; ctx.drawImage(g.pic.src, g.pic.x, g.pic.y, g.pic.w, g.pic.h); ctx.restore(); }
       else { const rec = new GeoRec(g.add); rec.f = this.pool.subarray(g.from * STRIDE, (g.from + g.n) * STRIDE); rec.n = g.n; replay(ctx, rec); this.stats.replayed++; }
       if (clipped) ctx.restore();
@@ -248,7 +259,7 @@ export class GeoFrame {
         const gl = this.m.gl, s = this.scale, W = Math.round(this.w * s), H = Math.round(this.h * s), data = this.pool.subarray(0, this.used * STRIDE);
         // (the same frame as the last: the canvas holds it)
         const clipKey = (g) => (g.clip ? `[${g.clip.join(' ')}]` : '');
-        const key = `${this.m.generation},${W},${H},${s},${this.full ? 'F' : ''},${this.segs.map((g) => (g.layer ? `L${g.layer.gen}${g.layer.id || ''}` : g.macro ? `M${g.macro.key}${clipKey(g)}` : g.pic ? `P${g.pic.slot}:${g.pic.stamp}${clipKey(g)}` : `${g.add ? 'a' : 'n'}${g.from}.${g.n}${clipKey(g)}`)).join()}`;
+        const key = `${this.m.generation},${W},${H},${s},${this.full ? 'F' : ''},${this.segs.map((g) => (g.layer ? `L${g.layer.gen}${g.layer.id || ''}` : g.macro ? `M${g.macro.key}${clipKey(g)}` : g.stars ? `S${g.stars.stamp}:${starsKey(g.stars.u)}${clipKey(g)}` : g.pic ? `P${g.pic.slot}:${g.pic.stamp}${clipKey(g)}` : `${g.add ? 'a' : 'n'}${g.from}.${g.n}${clipKey(g)}`)).join()}`;
         let same = !!kept && kept.key === key && kept.n === data.length && !this.opts.finish && !this.segs.some((g) => g.pic && g.pic.stamp == null);
         if (same) for (let i = 0; i < data.length; i++) if (keptBuf[i] !== data[i]) { same = false; break; }
         if (same && this.segs.some((g) => g.layer && g.layer.inst.drawn !== g.layer.stamp)) same = false; // (a new bubbles' picture since)
@@ -261,7 +272,8 @@ export class GeoFrame {
             if (g.layer) { g.layer.inst.blit(W, H, false); st.draws++; continue; }
             if (g.macro) { if (!disk || disk.gen !== this.m.generation) disk = new GpuDisk(this.m); st.draws += disk.draw(g.macro, W, H, s); continue; }
             if (g.clip) { gl.enable(gl.SCISSOR_TEST); gl.scissor(...box(g.clip)); }
-            if (g.pic) { const p = g.pic; if (this.gpu.picture({ ...p, dst: [p.x * s, p.y * s, p.w * s, p.h * s] }, W, H)) st.pictures++; }
+            if (g.stars) g.stars.deck.draw(this.m, W, H, s, g.stars.u);
+            else if (g.pic) { const p = g.pic; if (this.gpu.picture({ ...p, dst: [p.x * s, p.y * s, p.w * s, p.h * s] }, W, H)) st.pictures++; }
             else this.gpu.range(g.from, g.n, g.add);
             st.draws++;
             if (g.clip) gl.disable(gl.SCISSOR_TEST);
