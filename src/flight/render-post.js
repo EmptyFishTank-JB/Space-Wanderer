@@ -432,7 +432,7 @@ export class GraphicsRenderer extends SpaceRenderer {
   /**
    * The weather at the eye this frame (unified terrain stage 4, wx-here.js): the world under the eye with an air, its column's rain and snow and the ground's wet and snow from the column's history,
    * the wind (flora.js windHere, the trees'). Sets the ground's passes' uniforms (gpu-wx-ground-glsl.js setFrameWx: zeros in clear dry weather, so those pictures are as they were) and the rain's numbers
-   * (this.wxP, drawn by precipOnCard). ?wxground=0: none. ?wx=rain|storm|snow|wet|puddles|clear (or window.__wx = { rain, snow, wet, puddle, snowCover, overcast }): the state forced, for the pictures.
+   * (this.wxP, drawn by precipOnCard). ?wxground=0: none. ?wx=rain|storm|snow|wet|clear (or window.__wx = { rain, snow, wet, puddle, snowCover, overcast }): the state forced, for the pictures.
    * stats.wx: what it found.
    */
   wxFrame(o) {
@@ -464,7 +464,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const P = k > 0 && !under ? precipFrame({ ...G, rain: G.rain * k, snow: G.snow * k }, { dir: wind.dir, ms: U[11] }, { eyeM, up: nB }, mt, sunUp, body.g || 9.81, skyOf(body.b)) : null;
     if (P) this.wxP = { P, f: rotate(o.cam.f, body.axis, -body.spin), r: rotate(o.cam.r, body.axis, -body.spin), u: rotate(o.cam.u, body.axis, -body.spin), camV };
     // the water on glass (the models' pass): the rain landing on it, the wet it keeps after (drying faster than the ground), the clock, the air's push up it at the craft's speed
-    const fallL = G.rain * k + (G.snow > 0 ? 0 : 0), glassWet = Math.min(1, G.wet * 0.7 + G.snow * 0.3 * k);
+    const fallL = G.rain * k, glassWet = Math.min(1, G.wet * 0.7 + G.snow * 0.3 * k);
     if (fallL > 0.004 || glassWet > 0.004) {
       const g = new Float32Array([fallL, glassWet, U[6], Math.min(1, Math.hypot(camV[0], camV[1], camV[2]) / 22)]);
       setGlassWx(g);
