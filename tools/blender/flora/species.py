@@ -218,7 +218,11 @@ def conifer(rng, lod, H, crown_base, R, tex, bark, whorl=0.5, per=5, droop=0.35,
                 wr, wt = (clamp(z / H) ** 2, 0.1, 0.1, ph), (clamp(z / H) ** 2, 0.8, 0.7, ph)
                 m.card(st, mul(side, w), sub(tip, st), tex, wr, wt, bend=-droop * Lb * 0.3, segs=2 if lod == 0 else 1, crown=(C, 0.55))
         if top_card:
-            m.cross_cards((0, 0, H - R * 0.25), R * 0.22 + 0.2, tex, (1.0, 0.2, 0.2, ph0), (1.0, 0.5, 0.8, ph0), rng, n=2, tilt=0.05)
+            # the leader: a narrow spire of two crossed cards (the spray tile narrows to its tip)
+            st = R * 0.16 + 0.15
+            for k in range(2):
+                a = ph0 * math.pi + k * math.pi / 2
+                m.card((0, 0, H - st * 2.2), (math.cos(a) * st * 0.55, math.sin(a) * st * 0.55, 0), (0, 0, st * 2.5), tex, (1.0, 0.2, 0.2, ph0), (1.0, 0.5, 0.8, ph0))
     bake_crown_ao(m, (0, 0, z0 + (H - z0) * 0.35), (R * 1.0 + 0.2, R * 1.0 + 0.2, (H - z0) * 0.6), k=ao_k)
     ground_ao(m)
     return m
