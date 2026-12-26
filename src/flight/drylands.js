@@ -30,7 +30,7 @@ export function packRegions(list, Rm, out = new Float32Array(MAX_DRY * DRY_FLOAT
     out[o] = ci[0]; out[o + 1] = ci[1]; out[o + 2] = ci[2]; out[o + 3] = g.kind + 8 * (g.sub || 0);
     out[o + 4] = c[0] - ci[0] * 1024; out[o + 5] = c[1] - ci[1] * 1024; out[o + 6] = c[2] - ci[2] * 1024; out[o + 7] = g.rM;
     out[o + 8] = g.d[0]; out[o + 9] = g.d[1]; out[o + 10] = g.d[2]; out[o + 11] = g.lam;
-    out[o + 12] = g.h; out[o + 13] = g.seed % 1000003; out[o + 14] = g.a ?? 0.5; out[o + 15] = 0;
+    out[o + 12] = g.h; out[o + 13] = g.seed % 1000003; out[o + 14] = g.a ?? 0.5; out[o + 15] = g.vary ? 1 : 0; // (vary: a transverse field's spacing wanders, its crests break: terrain version 4)
   });
   return out;
 }
@@ -66,16 +66,30 @@ export function dryDamp(regs, G, px, py, pz) {
 const noiseAt = (G, tag, p, e) => gnoise(p[0], p[1], p[2], Math.max(3, Math.min(19, e)), G.keys[tag][Math.max(3, Math.min(19, e))]);
 const log2i = (v) => Math.round(Math.log2(v));
 
-function transverse(G, p, x, y, lam, h, sp, d) {
+function transverse(G, p, x, y, lam, h, sp, d, vary = 0) {
   const e = log2i(3 * lam);
+  // (vary (a region of terrain version 4's planet generator): the spacing wanders along the wind, a quarter or so either way over a dozen crests, each crest still its own spacing's shape (its faces
+  // at their angles: the wander is slow, so the spacing hardly changes within a crest); and each crest breaks off here and there along its length, flat sand between (a crest's height is its own,
+  // changing only from one crest to the next where the ground between them is flat, so no face steepens). Without it every crest along the wind is the last one again: a ruled field)
+  let u0 = 0, lamL = lam;
+  if (vary) {
+    const dl = 0.5 * lam, n0 = noiseAt(G, TAG_DRY_A, p, e + 3), n1 = noiseAt(G, TAG_DRY_A, [p[0] + d[0] * dl, p[1] + d[1] * dl, p[2] + d[2] * dl], e + 3);
+    u0 = 2.5 * n0; lamL = lam / Math.max(0.6, 1 + 5 * (n1 - n0)); // (the spacing from the phase's own slope along the wind, 2.5 lam dn/dx)
+  }
   p = [p[0] - d[0] * x, p[1] - d[1] * x, p[2] - d[2] * x]; // (the noises change along the crests only: every face keeps its angle)
-  const u = x / lam + 0.9 * noiseAt(G, TAG_DRY_A, p, e) + 0.18 * noiseAt(G, TAG_DRY_B, p, e - 2);
-  const hm = Math.min(h * (0.6 + 0.4 * clamp01(0.5 + 1.2 * noiseAt(G, TAG_DRY_C, p, e - 1))), lam / 7.7);
-  const X = fract(u) * lam, Lw = Math.max(hm / WINDWARD, 1.4 * sp), Ls = Math.max(hm / SLIP, 1.4 * sp);
+  const u = x / lam + u0 + 0.9 * noiseAt(G, TAG_DRY_A, p, e) + 0.18 * noiseAt(G, TAG_DRY_B, p, e - 2);
+  const hm0 = Math.min(h * (0.6 + 0.4 * clamp01(0.5 + 1.2 * noiseAt(G, TAG_DRY_C, p, e - 1))), lamL / 7.7);
+  let hm = hm0, kMean = 1;
+  if (vary) { const c = (((Math.floor(u) % 61) + 61) % 61) * lam * 2.3; hm = hm0 * smooth(-0.35, 0.1, noiseAt(G, TAG_DRY_B, [p[0] + d[0] * c, p[1] + d[1] * c, p[2] + d[2] * c], e)); kMean = BREAK_MEAN; }
+  const X = fract(u) * lamL, Lw = Math.max(hm / WINDWARD, 1.4 * sp), Ls = Math.max(hm / SLIP, 1.4 * sp);
   let v = 0;
   if (X < Lw) { const t = X / Lw; v = hm * t * t * (3 - 2 * t); } else if (X < Lw + Ls) v = hm * (1 - (X - Lw) / Ls);
-  return mix(v, (hm * 0.5 * (Lw + Ls)) / lam, smooth(lam / 14, lam / 5, sp));
+  // (what a grid too coarse for the crests carries: their mean, with the unbroken crest's faces and the breaks' mean share)
+  const mean = vary ? (hm0 * kMean * 0.5 * (Math.max(hm0 / WINDWARD, 1.4 * sp) + Math.max(hm0 / SLIP, 1.4 * sp))) / lamL : (hm * 0.5 * (Lw + Ls)) / lamL;
+  return mix(v, mean, smooth(lamL / 14, lamL / 5, sp));
 }
+/** What a varied transverse field's breaks leave of its crests' cross-section, on average (it goes as the height squared: smooth(-0.35, 0.1, n)^2 over the noise's spread is 0.59; a coarse grid's mean against the fine one's, tests/planet-rivers-dunes.test.mjs). */
+export const BREAK_MEAN = 0.6;
 function linear(G, p, x, y, lam, h, sp) {
   const e = log2i(3 * lam);
   const q = y / lam + 0.5 * noiseAt(G, TAG_DRY_A, p, e) + 0.1 * noiseAt(G, TAG_DRY_B, p, e - 2);
@@ -215,7 +229,7 @@ export function dryLand(regs, G, px, py, pz, sp, k, out) {
       const s = pass ? 2 * sp : sp;
       let z = 0;
       tmp.rock = 0;
-      if (kind === 1) z = sub === 0 ? barchan(G, p, x, y, lam, h, s, seed, a) : sub === 1 ? transverse(G, p, x, y, lam, h, s, [f[o + 8], f[o + 9], f[o + 10]]) : sub === 2 ? linear(G, p, x, y, lam, h, s) : star(G, p, x, y, lam, h, s, seed, a);
+      if (kind === 1) z = sub === 0 ? barchan(G, p, x, y, lam, h, s, seed, a) : sub === 1 ? transverse(G, p, x, y, lam, h, s, [f[o + 8], f[o + 9], f[o + 10]], f[o + 15]) : sub === 2 ? linear(G, p, x, y, lam, h, s) : star(G, p, x, y, lam, h, s, seed, a);
       else if (kind === 2) z = mesas(G, p, x, y, lam, h, s, seed, a, tmp);
       else if (kind === 3) z = scarp(G, p, x, y, lam, h, s, seed, tmp);
       else if (kind === 4) z = yardangs(G, p, x, y, lam, h, s, seed, a, tmp);

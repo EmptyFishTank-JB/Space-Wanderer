@@ -9,6 +9,7 @@
 // finest scale; two more scales at integer-matrix turns, so no patch seam), all under the planet's own large-scale color: a material gives the DETAIL (its texture over its own mean) on the world's color.
 import { MATERIAL_LIB, MATERIAL_FUNCS, MATERIALS } from './gen/terrain-materials-glsl.js';
 
+const NSCALES = 4; // (the coarser scales over the finest, each 16 times the last)
 export const MAT_SIZE = 512, MAT_LEVELS = 10, MAT_N = MATERIALS.length;
 export const MAT_ID = Object.fromEntries(MATERIALS.map((m) => [m.name, m.id]));
 /** The game's own use of each material (not Blender's): S the meters one tile covers at the finest scale (a power of two: the lattice's cell is 1024 m), abs how much of the material's own mean color replaces
@@ -18,6 +19,12 @@ export const MAT_STYLE = {
   grass: { S: 1, abs: 0.8, fam: 0 }, dry_grass: { S: 1, abs: 0.65, fam: 0 }, soot: { S: 2, abs: 1, fam: 2 }, dirt: { S: 2, abs: 0.3, fam: 0 }, sand: { S: 2, abs: 0.45, fam: 0 },
   mud: { S: 2, abs: 0.6, fam: 0 }, snow: { S: 2, abs: 1, fam: 2 }, ice: { S: 4, abs: 1, fam: 2 },
 };
+/** The materials whose tile is a ruled pattern (a Blender wave: sand's ripples, snow's sastrugi). Their coarser scales blow the tile up 256 to 65,536 times, and the ripples come back as dunes 10 m
+ * to 5 km apart, all one spacing and one heading by the cube face's axes, not the wind: ruled stripes across a desert or a snowfield. On the planet generator's ground (terrain version 4, uMatK.w:
+ * its deserts are sand from the map's biome colors, so it showed in every desert there) they keep the finest two scales only (ripples to about a meter); the dunes are the ground's own (drylands.js). */
+export const MAT_RULED = new Set(['sand', 'snow']);
+/** The coarse scales (of NSCALES) a material keeps: on the planet generator's ground (pg) a ruled one keeps one. */
+export const coarseScales = (name, pg) => (pg && MAT_RULED.has(name) ? 1 : NSCALES);
 const ROWS = 128; // rows of a material's tile baked a frame on a real card (a software card: ROWS_SOFT)
 const ROWS_SOFT = 4;
 /** Rows a frame: ?matrows=N, else by the card (a software one, SwiftShader or llvmpipe, makes a few rows a frame so no frame stalls). */
@@ -29,7 +36,6 @@ function rowsFor(gl) {
 }
 export const MAT_BUMP = 14; // the tilt a unit of height gradient per texel makes (set so a tile's cracks lean about 45 degrees)
 
-const NSCALES = 4;
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 const arr = (type, name, fn) => `const ${type} ${name}[${MAT_N}] = ${type}[${MAT_N}](${MATERIALS.map(fn).join(', ')});`;
 
@@ -156,12 +162,13 @@ export const MATERIAL_SURFACE = `
 ${IDS}
 uniform highp sampler2DArray uMatA;
 uniform highp sampler2DArray uMatB;
-uniform vec4 uMatK;  // x: 1 where the materials are used, y: the tilt of a unit gradient, z: ready mask (bits), w: 0
+uniform vec4 uMatK;  // x: 1 where the materials are used, y: the tilt of a unit gradient, z: ready mask (bits), w: 1 on the planet generator's ground (its map's alpha the climate's: MAT_RULED)
 uniform vec4 uMatW;  // the world's: x lava, y icy, z the biome's dryness (unused), w 0
 struct SurfOut { vec3 grad; float rough; vec3 glow; };
 ${arr('float', 'MS_S', (m) => f(MAT_STYLE[m.name].S))}
 ${arr('float', 'MS_ABS', (m) => f(MAT_STYLE[m.name].abs))}
 ${arr('int', 'MS_FAM', (m) => String(MAT_STYLE[m.name].fam))}
+${arr('int', 'MS_COARSE_PG', (m) => String(coarseScales(m.name, true)))}
 float lum3(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 vec2 rot90(vec2 v, int r) { return r == 0 ? v : r == 1 ? vec2(-v.y, v.x) : r == 2 ? -v : vec2(v.y, -v.x); }
 // one material's layer at a point: the stochastic square-cell blend at the finest scale, one tap at each of two coarser ones
@@ -209,8 +216,9 @@ MS matEval(int m, vec4 mA, vec4 mB, vec3 loc, vec3 K, vec3 dLx, vec3 dLy, ivec3 
     float rg = t0.b.z;
     float sc = inv, ew = 1.0;
     int FL = int(uMatW.z);
+    int kN = uMatK.w > 0.5 ? MS_COARSE_PG[m] : ${NSCALES}; // (a ruled tile keeps its finer scales only on the planet generator's ground: MAT_RULED)
     for (int k = 1; k <= ${NSCALES}; k++) {
-      if ((FL & 1) != 0) break;
+      if ((FL & 1) != 0 || k > kN) break;
       sc *= 0.0625; ew *= 0.8;
       mat2 M = k == 1 ? mat2(2.0, 1.0, -1.0, 2.0) : k == 2 ? mat2(3.0, 2.0, -2.0, 3.0) : k == 3 ? mat2(4.0, 3.0, -3.0, 4.0) : mat2(5.0, 2.0, -2.0, 5.0);
       // (the lattice cell's own phase in this scale's tiles: a coarse tile is bigger than the cell, so the cell's place in it must be kept, or each cell would show its own seam)

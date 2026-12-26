@@ -7,238 +7,238 @@
    "world": "earth3",
    "view": "orbit",
    "way": "before",
-   "medianMs": 116.7,
+   "medianMs": 150,
    "patches": 16
   },
   {
    "world": "earth3",
    "view": "orbit-low",
    "way": "before",
-   "medianMs": 166.6,
+   "medianMs": 233.3,
    "patches": 53
   },
   {
    "world": "earth3",
    "view": "forest",
    "way": "before",
-   "medianMs": 550,
+   "medianMs": 849.9,
    "patches": 217
   },
   {
    "world": "earth3",
    "view": "desert",
    "way": "before",
-   "medianMs": 883.3,
+   "medianMs": 950.1,
    "patches": 230
   },
   {
    "world": "earth3",
    "view": "snowline",
    "way": "before",
-   "medianMs": 1049.9,
+   "medianMs": 1316.5,
    "patches": 283
   },
   {
    "world": "earth3",
    "view": "orbit",
    "way": "after",
-   "medianMs": 133.3,
+   "medianMs": 116.7,
    "patches": 16
   },
   {
    "world": "earth3",
    "view": "orbit-low",
    "way": "after",
-   "medianMs": 250,
+   "medianMs": 233.2,
    "patches": 53
   },
   {
    "world": "earth3",
    "view": "forest",
    "way": "after",
-   "medianMs": 1349.9,
+   "medianMs": 1166.6,
    "patches": 248
   },
   {
    "world": "earth3",
    "view": "desert",
    "way": "after",
-   "medianMs": 883.3,
+   "medianMs": 799.9,
    "patches": 235
   },
   {
    "world": "earth3",
    "view": "snowline",
    "way": "after",
-   "medianMs": 1033.2,
+   "medianMs": 1149.9,
    "patches": 249
   },
   {
    "world": "earth5",
    "view": "orbit",
    "way": "before",
-   "medianMs": 133.3,
+   "medianMs": 116.7,
    "patches": 16
   },
   {
    "world": "earth5",
    "view": "orbit-low",
    "way": "before",
-   "medianMs": 433.3,
+   "medianMs": 400,
    "patches": 49
   },
   {
    "world": "earth5",
    "view": "forest",
    "way": "before",
-   "medianMs": 766.7,
+   "medianMs": 700,
    "patches": 184
   },
   {
    "world": "earth5",
    "view": "desert",
    "way": "before",
-   "medianMs": 833.3,
+   "medianMs": 783.3,
    "patches": 221
   },
   {
    "world": "earth5",
    "view": "snowline",
    "way": "before",
-   "medianMs": 600,
+   "medianMs": 866.6,
    "patches": 199
   },
   {
    "world": "earth5",
    "view": "orbit",
    "way": "after",
-   "medianMs": 83.3,
+   "medianMs": 116.6,
    "patches": 16
   },
   {
    "world": "earth5",
    "view": "orbit-low",
    "way": "after",
-   "medianMs": 283.4,
+   "medianMs": 400.1,
    "patches": 49
   },
   {
    "world": "earth5",
    "view": "forest",
    "way": "after",
-   "medianMs": 733.3,
-   "patches": 185
+   "medianMs": 950,
+   "patches": 184
   },
   {
    "world": "earth5",
    "view": "desert",
    "way": "after",
-   "medianMs": 750,
+   "medianMs": 1200,
    "patches": 223
   },
   {
    "world": "earth5",
    "view": "snowline",
    "way": "after",
-   "medianMs": 700.1,
-   "patches": 184
+   "medianMs": 1383.4,
+   "patches": 179
   },
   {
    "world": "earth6",
    "view": "orbit",
    "way": "before",
-   "medianMs": 83.4,
+   "medianMs": 149.9,
    "patches": 16
   },
   {
    "world": "earth6",
    "view": "orbit-low",
    "way": "before",
-   "medianMs": 316.7,
+   "medianMs": 600,
    "patches": 53
   },
   {
    "world": "earth6",
    "view": "forest",
    "way": "before",
-   "medianMs": 1533.3,
-   "patches": 257
+   "medianMs": 1733.2,
+   "patches": 256
   },
   {
    "world": "earth6",
    "view": "desert",
    "way": "before",
-   "medianMs": 616.7,
+   "medianMs": 1249.9,
    "patches": 212
   },
   {
    "world": "earth6",
    "view": "snowline",
    "way": "before",
-   "medianMs": 616.7,
-   "patches": 183
+   "medianMs": 966.6,
+   "patches": 181
   },
   {
    "world": "earth6",
    "view": "orbit",
    "way": "after",
-   "medianMs": 100,
+   "medianMs": 116.7,
    "patches": 16
   },
   {
    "world": "earth6",
    "view": "orbit-low",
    "way": "after",
-   "medianMs": 283.4,
+   "medianMs": 466.6,
    "patches": 53
   },
   {
    "world": "earth6",
    "view": "forest",
    "way": "after",
-   "medianMs": 1133.2,
-   "patches": 236
+   "medianMs": 1700,
+   "patches": 235
   },
   {
    "world": "earth6",
    "view": "desert",
    "way": "after",
-   "medianMs": 783.3,
+   "medianMs": 1233.2,
    "patches": 212
   },
   {
    "world": "earth6",
    "view": "snowline",
    "way": "after",
-   "medianMs": 550,
-   "patches": 182
+   "medianMs": 999.9,
+   "patches": 181
   },
   {
    "world": "rocky2",
    "view": "orbit",
    "way": "before",
-   "medianMs": 83.4,
+   "medianMs": 133.3,
    "patches": 17
   },
   {
    "world": "rocky2",
    "view": "ground",
    "way": "before",
-   "medianMs": 583.3,
+   "medianMs": 833.3,
    "patches": 242
   },
   {
    "world": "rocky2",
    "view": "orbit",
    "way": "after",
-   "medianMs": 83.3,
+   "medianMs": 116.6,
    "patches": 17
   },
   {
    "world": "rocky2",
    "view": "ground",
    "way": "after",
-   "medianMs": 566.7,
+   "medianMs": 866.6,
    "patches": 235
   }
  ]
