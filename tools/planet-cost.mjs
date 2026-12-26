@@ -32,9 +32,11 @@ for (const w of WORLDS) for (const v of [3, 4]) {
   [row.mapMs] = ms(() => bodyTexture(body.b, body.texSeed));
   [row.dryMs] = ms(() => dryOf(body));
   [row.riversMs] = ms(() => { const rv = riversOf(body); if (rv && rv.levels.length) nodeOf(rv, 0, 0, 0, 0); });
-  const pts = fib(300);
-  [row.coldUs] = ms(() => { for (const q of pts) heightSmooth3(body, q, 30); }); row.coldUs = +((row.coldUs * 1000) / pts.length).toFixed(0);
-  [row.warmUs] = ms(() => { for (let k = 0; k < 3; k++) for (const q of pts) heightSmooth3(body, q, 30); }); row.warmUs = +((row.warmUs * 1000) / (3 * pts.length)).toFixed(0);
+  // (a player's ground: 300 points within 2 km of a spot on land, at the finest drawn spacing's order)
+  const c0 = fib(400).find((q) => heightSmooth3(body, q, 4000)[0] > 0.2) || [1, 0, 0], t1 = [c0[1], -c0[0], 0].map((x, _, a) => x / (Math.hypot(...a) || 1)), t2 = [c0[1] * t1[2] - c0[2] * t1[1], c0[2] * t1[0] - c0[0] * t1[2], c0[0] * t1[1] - c0[1] * t1[0]];
+  const pts = Array.from({ length: 300 }, (_, i) => { const a = i * 2.399963, r = (Math.sqrt((i + 0.5) / 300) * 2) / body.R, q = [0, 1, 2].map((k) => c0[k] + (t1[k] * Math.cos(a) + t2[k] * Math.sin(a)) * r), l = Math.hypot(...q); return q.map((x) => x / l); });
+  [row.coldUs] = ms(() => { for (const q of pts) heightSmooth3(body, q, 2); }); row.coldUs = +((row.coldUs * 1000) / pts.length).toFixed(0);
+  [row.warmUs] = ms(() => { for (let k = 0; k < 3; k++) for (const q of pts) heightSmooth3(body, q, 2); }); row.warmUs = +((row.warmUs * 1000) / (3 * pts.length)).toFixed(0);
   if (v === 4) { const n = fib(2000); let t0 = performance.now(); for (const q of n) planetFlags(body, q); row.planetFlagsUs = +(((performance.now() - t0) * 1000) / n.length).toFixed(1); }
   for (const k of Object.keys(row)) if (typeof row[k] === 'number' && k.endsWith('Ms')) row[k] = +row[k].toFixed(1);
   out.push(row); console.log(JSON.stringify(row));
