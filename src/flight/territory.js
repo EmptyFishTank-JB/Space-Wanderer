@@ -9,6 +9,7 @@ import { FillCache, bubbleClose } from '../render/bubblefill.js';
 import { renderHazeGpu, hazeWorldMode } from '../render/gpu/haze-gl.js';
 import { mapGlGeneration } from '../render/gpu/mapgl.js';
 import { FACTION_COLORS } from '../render/emblems.js';
+import { setHash } from './galview.js';
 
 export const TERRITORIES = [
   { id: 'haze', label: 'Haze', note: 'a soft glow in each faction\'s color, one cloud for each faction, no surface at all (the default)' },
@@ -61,7 +62,7 @@ export function drawHaze(ctx, bubbles, cam, W, H, t = 0, view = { x0: 0, y0: 0, 
   Object.assign(hazeLast, { bubbles, cam, W, H, t, view, fill: fillOn });
   let sig = `${path === 'gpu' ? `g${mapGlGeneration()}${hazeWorldMode()}` : 'c'},${W},${H},${view.x0},${view.y0},${view.x1},${view.y1},${opts.max || 0}`, hs = 0;
   for (const v of [...cam.C, ...cam.f, cam.cx, cam.cy, cam.foc]) sig += `,${Math.round(v * 1e4)}`;
-  for (const s of bubbles.spheres) hs = (Math.imul(hs, 31) + Math.round(s.pos[0] * 100)) ^ (Math.imul(Math.round(s.pos[1] * 100), 7919) + Math.imul(Math.round(s.pos[2] * 100), 104729) + Math.round(s.r * 100) + s.fi);
+  hs = setHash(bubbles); // (stage 5: kept on a set that stands from frame to frame)
   sig += `,${bubbles.facs.join()},${hs},${fillOn ? fillOn.sig : '-'}`;
   if (sig !== picSig) {
     const cols = bubbles.facs.map((f) => FACTION_COLORS[f] || [200, 200, 200]), t0 = performance.now();

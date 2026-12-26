@@ -98,6 +98,8 @@ export const galmapShooter = (ctx) => (o) => {
   setMapGpu(true); // (the harness asks for the card or the processor by name: the game's opt-in (?mapgpu=1) is not its business)
   const frames = o.frames || 3;
   let ms = 0; // (drawGalaxy's own time, the frames summed: the stars' records, the field's choosing, are the pilot's, not counted)
-  for (let i = 0; i < frames; i++) { ctx.clearRect(0, 0, 320, 180); { const t0 = performance.now(); drawGalaxy(ctx, gal, ui, null, null, { w: 320, h: 180 }); if (o.finish != null) syncCanvas(ctx); ms += performance.now() - t0; } if (ui.cam.sightT != null) ui.cam.sightT -= 200; }
-  return { ms: ms / frames, stars: stars.length, drawnStars: stars.filter((s) => s.at).length, bubbles: stars.filter((s) => s.inhabited && s.faction).length, drawn: { ...bubbleStats }, geo: { ...geoStats } };
+  const cpuOf = typeof process !== 'undefined' && process.cpuUsage ? () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; } : null; // (Node: the processor time the process spent, steadier than the clock on a busy machine)
+  let cpu = 0;
+  for (let i = 0; i < frames; i++) { ctx.clearRect(0, 0, 320, 180); { const t0 = performance.now(), c0 = cpuOf ? cpuOf() : 0; drawGalaxy(ctx, gal, ui, null, null, { w: 320, h: 180 }); if (o.finish != null) syncCanvas(ctx); ms += performance.now() - t0; if (cpuOf) cpu += cpuOf() - c0; } if (ui.cam.sightT != null) ui.cam.sightT -= 200; }
+  return { ms: ms / frames, cpuMs: cpu / frames, stars: stars.length, drawnStars: stars.filter((s) => s.at).length, bubbles: stars.filter((s) => s.inhabited && s.faction).length, drawn: { ...bubbleStats }, geo: { ...geoStats } };
 };
