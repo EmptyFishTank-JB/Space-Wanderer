@@ -113,7 +113,7 @@ test('the frame\'s end: a float frame ends into a byte one after bloom, and FXAA
   const tail = src.slice(src.indexOf('  gpuTail('), src.indexOf('  /** Whether the card can draw Continuum'));
   const at = (t) => { const i = tail.indexOf(t); assert.ok(i >= 0, t); return i; };
   assert.ok(at('X.downsample(') < at('X.bloom(') && at('X.bloom(') < at('X.boundary(') && at('X.boundary(') < at('X.fxaa(') && at('X.fxaa(') < at('X.sharpen(') && at('X.motionBlur(') < at('C.quant(') && at('C.quant(') < at('C.present('));
-  assert.ok(tail.includes('if (tu && !hdr) C.tone'), 'the byte frame\'s tone pass stays where it was');
+  assert.ok(tail.includes('if (tu && !hdr && !cover) C.tone'), 'the byte frame\'s tone pass stays where it was'); // (edited 2026-12-26: a frame with a cover, the walk's interior, has its tone before the cover is laid: render-post.js coverEnd)
 });
 
 test('the boundary writes a byte frame of the float one\'s size, once', () => {

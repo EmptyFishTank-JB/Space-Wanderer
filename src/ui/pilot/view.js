@@ -397,7 +397,9 @@ export function viewOps(pl) {
     const st = pl.session.scene.station;
     // (cover: the interior and the hull the walk drew, a canvas of the picture's size with its alpha, src/walk/render.js: laid over the view inside the card's frame, with the picture's own
     // effects after it there as the flight view has them (frameState.fx); true is returned where the card did, else the walk draws it on the canvas itself, as before)
-    const withCover = (ro) => (cover && ro.post && ro.post.frame ? { ...ro, cover, post: { ...ro.post, quant: frameQuant(), fx: frameState.fx } } : ro);
+    // (not while spaceView draws on the canvas after the frame: a jump's way in by the old tunnel and the way out of one, which go over the view and under the interior; Continuum's jump is the card's, inside the frame)
+    const after = (ro) => (pl.session.ship.mode === 'hyper' || (pl.session.arrivedAt != null && pl.now() - pl.session.arrivedAt < JUMP_OUT)) && !((pl.session.jump || pl.session.arrival) && renderer.jumpReady && renderer.jumpReady(ro));
+    const withCover = (ro) => (cover && ro.post && ro.post.frame && !after(ro) ? { ...ro, cover, post: { ...ro.post, quant: frameQuant(), fx: frameState.fx } } : ro);
     // (the view from cam; its options asked for only when it's drawn)
     const show = (cam, opts) => { if (quiet) return renderer.stormTick({ scene: pl.session.scene, cam, t: pl.session.t }); renderer.coverDrawn = false; spaceView(ctx, withCover(opts())); return !!cover && !!renderer.coverDrawn; };
     if (walk.place.startsWith('concourse') && st) {

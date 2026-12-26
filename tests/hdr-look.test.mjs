@@ -92,7 +92,7 @@ test('the frame\'s end: the look is taken only on the float frame, before its bo
   const tail = src.slice(src.indexOf('  gpuTail('), src.indexOf('  /** Whether the card can draw Continuum'));
   assert.ok(tail.includes('if (hdr) G2 = X.boundary(G2, tu, !quant, this.hdrLook(X, G2, fx, tu, P));'));
   assert.equal((tail.match(/hdrLook\(/g) || []).length, 2, 'called once (and defined once) in the tail\'s span');
-  assert.ok(tail.includes('if (tu && !hdr) C.tone'));
+  assert.ok(tail.includes('if (tu && !hdr && !cover) C.tone')); // (edited 2026-12-26: a frame with a cover, the walk's interior, has its tone before the cover is laid: render-post.js coverEnd)
 });
 
 test('the light sources: 1 on a byte frame; the star, its far point and a station\'s lamps above white on a float frame, phase 1\'s numbers with the look off', () => {

@@ -2,7 +2,7 @@
  "card": "SwiftShader (?gpureal=1)",
  "cardFrames": {
   "ok": true,
-  "frames": 25,
+  "frames": 23,
   "readbacks": {
    "max": 0,
    "mean": 0
@@ -14,21 +14,21 @@
   "why": []
  },
  "cardMs": {
-  "median": 232,
-  "worst": 317
+  "median": 216.2,
+  "worst": 360.1
  },
  "feed": {
-  "draws": 25,
-  "ms": 6.7,
-  "every": 0.12,
+  "draws": 26,
+  "ms": 11.3,
+  "every": 0.14,
   "ok": true
  },
  "cpuFrames": {
   "ok": false,
-  "frames": 25,
+  "frames": 24,
   "readbacks": {
    "max": 1,
-   "mean": 0.24
+   "mean": 0.21
   },
   "readPixels": {
    "max": 0,
@@ -37,19 +37,19 @@
   "why": [
    [
     "readback ui/pilot/view.js:173",
-    6
+    5
    ]
   ]
  },
  "cpuMs": {
-  "median": 225.7,
-  "worst": 356
+  "median": 219.3,
+  "worst": 353.5
  },
  "tile": {
   "w": 64,
   "h": 30,
-  "meanDiff": 17.09,
-  "maxDiff": 78
+  "meanDiff": 15.86,
+  "maxDiff": 75
  },
- "summary": "AFT FEED: PASS (card feed: 0 of 25 frames with a readback, frame 232 ms; processor feed: 6 of 25 frames with a readback, frame 225.7 ms)"
+ "summary": "AFT FEED: PASS (card feed: 0 of 23 frames with a readback, frame 216.2 ms; processor feed: 5 of 24 frames with a readback, frame 219.3 ms)"
 }

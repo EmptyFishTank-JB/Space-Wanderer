@@ -110,9 +110,10 @@ as the processor's tile did, the label elsewhere. Nothing read back; nothing sen
 feed and tile come back as they were; `?cardfeed=0` asks for them.
 
 `node tools/aft-feed-check.mjs [--realgpu]`: the tile from the same state both ways (`aft/aft-tile.png`, the processor's left, the card's right, 6x): the same framing, label and
-size; the card's picture is the card's look (its ground lit by the lamps as the card lights it), a mean of 15.9 levels from the processor's. Frames with a readback: 6 of 25 with the
-processor's feed, 0 of 25 with the card's. The feed's draw costs the processor 6.7 ms every 0.12 s on SwiftShader (its prep and the GL calls, most of it SwiftShader's); on a card the
-80 x 45 frame's passes are tiny. The frame times of the whole cab (232 against 226 ms) are SwiftShader's, within its noise.
+size; the card's picture is the card's look (its ground lit by the lamps as the card lights it), a mean of 15.9 levels from the processor's. Frames with a readback: 5 of 24 with the
+processor's feed, 0 of 23 with the card's. The feed's last draw cost the processor 11.3 ms, one draw every 0.14 s, on SwiftShader on a loaded machine (its prep and the GL calls, much
+of it SwiftShader's own; 6.7 ms in an earlier run); on a card the 80 x 45 frame's passes are tiny, but the draw's processor side (the scene's preparation for a second eye) lands in one
+frame of about seven, as the processor's feed did. The frame times of the whole cab (216 against 219 ms) are SwiftShader's, within its noise.
 
 ### The bridge's effects on the card (`src/walk/render.js`, `render-post.js gpuTail` `o.cover`)
 
@@ -128,7 +129,9 @@ FXAA, sharpening, the motion blur and the palette on the whole, in the order the
 canvas on the picture itself (source-over is associative: the same picture). `?cover=0` gives the old way.
 
 `node tools/bridge-card-check.mjs [--realgpu]` (`bridge/bridge.png`, old left, card right): from the same state the two pictures differ by a mean of 0 levels, at most 1, on HIGH;
-frames with a readback: 33 of 33 the old way, 0 of 27 now. The interior is still the processor's raster, uploaded once a frame (one canvas): drawing it on the card is the plan above.
+frames with a readback: 27 of 27 the old way, 0 of 20 now. The interior is still the processor's raster, uploaded once a frame (one canvas): drawing it on the card is the plan above.
+On a frame where spaceView draws on the canvas after the card's picture (the old tunnel's way into a jump and the way out of one) the cover is not handed over: the old way serves those
+frames (one readback each), so the tunnel never lands over the interior. Continuum's jump is the card's, inside the frame, and keeps the cover.
 
 ### The `readPixels:2` fallback: what still triggers it
 
@@ -148,3 +151,17 @@ code (each sync names its reason in `stats.gpuFrame.syncs`, which the audit prin
 | any | a pass the warm-up skipped (`src/render/gpu/skips.js`: too slow to build, would not build): it stays the processor's | by design; the options screen names the skipped passes |
 
 So on a desktop card with every pass built, what is left is rare scenery and the capability fallbacks.
+
+### What is rough (2026-12-26)
+
+- **Nothing here has run on a real card.** The owner's run: `node tools/gpu-audit.mjs --all --realgpu`, `node tools/aft-feed-check.mjs --realgpu`, `node tools/bridge-card-check.mjs --realgpu`.
+- The aft feed's frame is 80 x 45, the main one the picture's size: the passes that keep a texture of the frame's size (the compose layers, the post passes' small copies and
+  snapshot, the air's targets, the particles' depth, the sea's half-size targets) make them again each time the size changes, twice for each feed draw (about 7 times a second). Not
+  measured on a card; keeping one set per size is the fix if it shows.
+- The feed's draw is a whole second flight frame on the processor's side (the scene prepared for a second eye) in one frame of about seven, as the processor's feed was.
+- The old flat cab (the Beetle model off) still draws the processor's feed (its picture uploaded, not read back).
+- With no glass in view (on foot deep inside, the concourse's walls) the picture is the processor's alone: its effects run on its own memory and the film look uploads it. Nothing is
+  read back, but nothing is on the card either until the walk's raster is.
+- The bridge on the ldr color mode (a card without float targets) takes its tone curve before the interior is laid, as the processor's effects had it, so the tone curve no longer
+  touches the interior there; on the float frame the boundary (tone, glare, eye) is the view's alone too, as before.
+- The audit's views are fixed placings (tools/gpu-audit.mjs); the golden run remains the check over a whole play-through.
