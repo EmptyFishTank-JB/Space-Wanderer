@@ -27,14 +27,15 @@ export function footAt(g, at) {
 
 /**
  * A pose's maps, by part name. p: { phase (cycles, any number), walk (0..1), run (0..1), graze (0..1: head to the ground), chew (rad), breathe (rad),
- * look (rad: the head turned up and down a little) }.
+ * look (rad: the head turned up and down a little), slope ([rise a meter ahead, to +y]: the ground under it; none: level) }.
  */
 export function poseMaps(bones, p) {
   const P = Object.fromEntries(bones.map((b) => [b.name, b.pivot])), out = {};
   const run = Math.min(1, Math.max(0, p.run || 0)), walk = Math.min(1, Math.max(0, p.walk || 0)), graze = Math.min(1, Math.max(0, p.graze || 0));
   const u = ((p.phase || 0) % 1 + 1) % 1, moving = Math.max(walk, run);
   const bob = moving * (run * 0.10 * Math.sin(TAU * u * 1) + (1 - run) * 0.035 * Math.sin(TAU * u * 2)) + 0.012 * Math.sin(p.breathe || 0);
-  const pitch = run * 0.07 * Math.sin(TAU * u + 1.2) + graze * 0.05;
+  const gx = (p.slope && p.slope[0]) || 0, gy = (p.slope && p.slope[1]) || 0; // (the ground's rise a meter ahead and to +y: the body leans with it, the feet stand on it)
+  const pitch = run * 0.07 * Math.sin(TAU * u + 1.2) + graze * 0.05 - Math.atan(gx) * 0.6;
   const body = turn(pitch, P.body, [P.body[0], P.body[1], P.body[2] + bob - moving * 0.11 - graze * 0.05]);
   out.body = body;
   // the neck, the head (nodding with the step, or down to the lichen and chewing), the tail
@@ -51,7 +52,7 @@ export function poseMaps(bones, p) {
     const up = leg + '_up', low = leg + '_low', foot = leg + '_foot', H0 = P[up], K0 = P[low], A0 = P[foot], H = apply(body, H0);
     const fw = footAt(GAIT.walk, u + GAIT.walk.phase[leg]), fr = footAt(GAIT.run, u + GAIT.run.phase[leg]);
     const w = moving * (1 - run), r = moving * run;
-    const A = [A0[0] + fw.x * w + fr.x * r, H[1] + (A0[1] - H0[1]), A0[2] + fw.z * w + fr.z * r];
+    const ax = A0[0] + fw.x * w + fr.x * r, A = [ax, H[1] + (A0[1] - H0[1]), A0[2] + fw.z * w + fr.z * r + gx * ax + gy * A0[1]];
     const L1 = Math.hypot(K0[0] - H0[0], K0[2] - H0[2]), L2 = Math.hypot(A0[0] - K0[0], A0[2] - K0[2]);
     let dx = A[0] - H[0], dz = A[2] - H[2], d = Math.hypot(dx, dz);
     const dmax = (L1 + L2) * 0.999, dmin = Math.abs(L1 - L2) + 0.05, dc = Math.min(dmax, Math.max(dmin, d));
@@ -63,7 +64,7 @@ export function poseMaps(bones, p) {
     const Ar = [H[0] + dx, A[1], H[2] + dz];
     out[up] = turn(angle(K[0] - H[0], K[2] - H[2]) - angle(K0[0] - H0[0], K0[2] - H0[2]), H0, H);
     out[low] = turn(angle(Ar[0] - K[0], Ar[2] - K[2]) - angle(A0[0] - K0[0], A0[2] - K0[2]), K0, K);
-    out[foot] = turn(fw.tilt * w + fr.tilt * r, A0, Ar);
+    out[foot] = turn(fw.tilt * w + fr.tilt * r - Math.atan(gx), A0, Ar);
   }
   return out;
 }

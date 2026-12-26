@@ -245,7 +245,12 @@ export class Herds {
           for (const q of herd.members) {
             const state = memberState(body, herd, q, t, local, alarm, dt), n = placeOf(body, herd, state.x, state.y);
             // (the ground under it, found again only once it has moved)
-            if (!q.at || Math.hypot(q.at.x - state.x, q.at.y - state.y) > 0.15) q.at = { x: state.x, y: state.y, h: relief(body, n) };
+            // (and its rise a meter to the east and north, for the feet on the slope: gpu-herds.js slopeIn)
+            if (!q.at || Math.hypot(q.at.x - state.x, q.at.y - state.y) > 0.15) {
+              const h = relief(body, n), k = 1.5 / (body.R * 1000);
+              const hE = relief(body, v3.norm(v3.add(n, v3.mul(herd.east, k)))), hN = relief(body, v3.norm(v3.add(n, v3.mul(herd.north, k))));
+              q.at = { x: state.x, y: state.y, h, gE: ((hE - h) * 1000) / 1.5, gN: ((hN - h) * 1000) / 1.5 };
+            }
             const G = v3.mul(n, body.R + q.at.h), dist = v3.len(v3.sub(G, eyeB)) * 1000;
             if (dist > reach) continue;
             const share = smooth((1 - dist / reach) / 0.25) * smooth((t - herd.born) / 1.5);

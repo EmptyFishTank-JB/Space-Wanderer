@@ -35,6 +35,9 @@ import { gpuLast } from './gpu-last-draw.js';
 import { gpuJump } from './gpu-jump-draw.js';
 import { jumpUniforms } from './gpu-jump.js';
 import { herdInstances } from './gpu-herds.js';
+import { wildAnimals, wildSpeciesOf, WILD } from './wild-herds.js'; // (a generated world's animals on the card: fauna, docs/fauna/README.md)
+import { herdSpeciesOf } from './herds.js';
+import { wantFauna, warmFauna } from '../fauna/herd-warm.js';
 import { PointList, herdBeasts, cockpitSet, cockpitInstances, RecCtx, cabOps, lastOn } from './gpu-last.js';
 import { gpuModels } from './gpu-models-draw.js';
 import { warmBeetle } from './beetle-warm.js';
@@ -835,7 +838,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     if (this.F && this.herdsOn(o)) {
       const sink = this.herdPend || (this.herdPend = { herds: [], kin: [], eye: null, frame: null, t: 0, drawn: false });
       (this.herdArgs || (this.herdArgs = [])).push(a);
-      this.herdSink = sink;
+      this.herdSink = sink; sink.body = a[0]; sink.eyeB = a[1]; // (the world and the eye: the wild animals are placed on the card's side, wild-herds.js)
       try { return mode && mode.herds ? this.inOpaque(() => super.detail(...a)) : super.detail(...a); } finally { this.herdSink = null; }
     }
     if (this.F && mode && mode.herds) return this.inOpaque(() => super.detail(...a));
@@ -1221,6 +1224,16 @@ export class GraphicsRenderer extends SpaceRenderer {
   }
   /** The Trailglass Beetle made ready ahead of its deploy (beetle-warm.js), a millisecond or two of this frame: its polygons, its baked meshes and their card copies. True once all is ready. */
   warmBeetle(ms) { return warmBeetle(() => gpuModels(), ms); }
+  /** The near world (render.js groundBody, from 300 km up): its animals' models made ready a slice a frame on the card's frames, so their first sight costs nothing (herd-warm.js). */
+  groundBody(o) {
+    const near = super.groundBody(o);
+    if (near && this.G && this.F && gpuModels()) {
+      const b = near.body, list = herdSpeciesOf(b).length ? herdSpeciesOf(b) : WILD.on ? wildSpeciesOf(b) : [];
+      for (const sp of list) wantFauna(sp, () => gpuModels());
+      warmFauna(() => gpuModels(), 2);
+    }
+    return near;
+  }
   /**
    * The stations, the ships and the rest of the models and the ring's rocks on the graphics card (gpu-models.js), where
    * the RENDERER is GPU and the card can run them: all of them in ONE pass over one box of the picture (the card's frame
@@ -1241,8 +1254,11 @@ export class GraphicsRenderer extends SpaceRenderer {
     const fauna = !(this.airFrame && !this.airCard) && !(o.post && o.post.creatures === false) && !!this.leftoverX(o);
     const AL = this.airLightOf(o); // (a giant's air on the card: the hulls in it lit by it pixel by pixel, GPU stage 5f)
     // (GPU stage 5g: the herds' beasts the detail pass noted, and a shipyard ship's cockpit, are instances of this pass too)
-    const hp = this.herdPend && (this.herdPend.herds.length || this.herdPend.kin.length) && !this.herdPend.drawn && this.herdsOn(o) ? this.herdPend : null, beasts = hp ? herdBeasts(hp, MODE) : null;
-    const herds = hp && hp.kin.length ? herdInstances(hp.kin, hp.frame, hp.eye, R.focal) : null; // (the herds by species: herds.js)
+    const HP = this.herdPend, wb = HP && WILD.on && HP.body && HP.frame && !HP.drawn && this.herdsOn(o) && !herdSpeciesOf(HP.body).length ? HP.body : null; // (a generated life world: its own animals in place of the plain beasts, fauna)
+    const wild = wb ? wildAnimals(wb, HP.eyeB, HP.t, HP.herds) : null;
+    const hp = HP && (HP.herds.length || HP.kin.length || (wild && wild.length)) && !HP.drawn && this.herdsOn(o) ? HP : null, beasts = hp && !wild ? herdBeasts(hp, MODE) : null;
+    const kin = hp ? (wild && wild.length ? hp.kin.concat(wild) : hp.kin) : null;
+    const herds = kin && kin.length ? herdInstances(kin, hp.frame, wild ? HP.eyeB : hp.eye, R.focal) : null; // (the herds by species: herds.js; a generated world's: wild-herds.js)
     const ck = o.cockpit && lastOn(o.post, 'cockpit') && this.F && this.G ? o.cockpit : null, ckSets = ck ? cockpitSet(ck.mesh) : null;
     const ckInst = ck ? cockpitInstances(ck, o.cam, MODE) : null, cockpit = ck ? ckSets.map((e) => ({ ...e, I: ckInst.find((x) => x.which === e.which).I })) : null;
     const plan = planScene(store, o, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes(), fauna, airLight: !!AL, beasts, herds, cockpit, baked: !!(o.post && o.post.baked) });
@@ -1260,7 +1276,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     // (the creatures the card drew: their own light is still the processor's, recorded as blends)
     for (const m of plan.on) if (m.mesh === 'fauna') { this.inBlend(() => this.faunaLight(m, o)); this.leftovers.fauna = (this.leftovers.fauna || 0) + 1; }
     if (plan.nRocks) this.rocksDone = true;
-    if (hp) { hp.drawn = true; this.leftovers.herds = (this.leftovers.herds || 0) + beasts.length; if (herds) this.leftovers.animals = hp.kin.length; }
+    if (hp) { hp.drawn = true; this.leftovers.herds = (this.leftovers.herds || 0) + (beasts ? beasts.length : 0); if (herds) this.leftovers.animals = kin.length; if (wild) this.leftovers.wild = wild.length; }
     if (cockpit) { this.cockpitDone = true; this.leftovers.cockpit = (this.leftovers.cockpit || 0) + cockpit.length; }
     // (what the card can't draw: the far stations' specks, the creatures, the points of light: here, over it)
     for (const st of plan.cpuStations) this.station(o, st);

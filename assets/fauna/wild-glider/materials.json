@@ -1,0 +1,25 @@
+{
+ "masks": true,
+ "materials": {
+  "coat": {
+   "label": "Coat (recolored per species)",
+   "color": "#8a7458",
+   "texture": "wild-glider.png"
+  },
+  "keratin": {
+   "label": "Horn, hoof and claw",
+   "color": "#d8ccb0",
+   "texture": "wild-glider.png"
+  },
+  "skin": {
+   "label": "Bare skin, membrane",
+   "color": "#5a4a44",
+   "texture": "wild-glider.png"
+  },
+  "eye": {
+   "label": "Eye",
+   "color": "#ffd27a",
+   "emissive": true
+  }
+ }
+}
