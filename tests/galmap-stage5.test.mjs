@@ -276,3 +276,13 @@ test('as Electron loads it: the worker\'s address (beside bubblefill.js under ap
     assert.deepEqual(Array.from(res.res.atlas.data), Array.from(want.atlas.data), 'the same fill');
   } finally { await w.terminate(); }
 });
+
+test('the haze\'s count of the spheres that reach the picture stops once past the cap (all the card\'s path asks is whether it is under it), the same count under it', async () => {
+  const { hazeCount } = await import('../src/render/haze.js');
+  const S = scene({ n: 900 }), v = S.v, cam = { C: v.C, f: v.f, r: v.r, u: v.u, cx: v.cx, cy: v.cy, foc: FOC };
+  const sp = S.gal.stars.map((s, i) => ({ pos: s.pos, r: 1 + (i % 5), fi: i % 3 })), size = { w: 320, h: 180 }, view = { x0: 0, y0: 18, x1: 212, y1: 162 };
+  const all = hazeCount(sp, cam, size, view);
+  assert.ok(all > 100 && all < sp.length, `some reach it (${all})`);
+  assert.equal(hazeCount(sp, cam, size, view, null, all), all, 'at the cap: counted whole');
+  assert.equal(hazeCount(sp, cam, size, view, null, 50), 51, 'past it: done at cap + 1');
+});
