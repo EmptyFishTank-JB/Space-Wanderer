@@ -391,7 +391,7 @@ export class GpuTerrain {
     const mats = this.mats;
     if (mats) mats.bind();
     const bb = body.b || body;
-    gl.uniform4f(this.dMatK, mats && mats.count ? 1 : 0, MAT_BUMP, mats ? mats.mask : 0, 0);
+    gl.uniform4f(this.dMatK, mats && mats.count ? 1 : 0, MAT_BUMP, mats ? mats.mask : 0, c.tex && c.tex.snowA ? 1 : 0); // (w: the planet generator's ground, its map carrying the climate: gpu-terrain-materials.js MAT_RULED)
     gl.uniform4f(this.dMatW, (bb.tempK || body.tempK || 0) > 600 ? 1 : (bb.volcanism || body.volcanism) && bb.type !== 'earth_like' ? 0.7 : 0, /* (a hot world is lava; a volcanic one that is not a living world, partly; Earth is not) */ params.P && params.P.icy ? 1 : 0, typeof window !== 'undefined' && window.__matCost !== undefined ? window.__matCost : this.matCost, this.matDebug);
     const U = this.du2, atmo = c.atmo || 0;
     gl.uniform1i(U.uS2, stage2 ? 1 : 0);

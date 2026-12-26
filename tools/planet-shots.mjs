@@ -133,8 +133,8 @@ const placeJs = async ([v]) => {
   C.textureNow(body.b, body.texSeed);
   const g = C.hiTextureJob(body.b, body.texSeed); if (g) while (!g.next().done);
 };
-const settledJs = () => { const t = (window.__pilot.renderer.stats || {}).terrain; return !t || (t.fresh === 0 && !t.pending && (!t.shade || t.shade.idle)); };
-const statsJs = () => { const t = (window.__pilot.renderer.stats || {}).terrain; return t ? { ok: t.ok, reason: t.reason, patches: t.patches, shade: t.shade && t.shade.idle } : null; };
+const settledJs = (mats) => { const t = (window.__pilot.renderer.stats || {}).terrain; return !t || (t.fresh === 0 && !t.pending && (!t.shade || t.shade.idle) && (!mats || (t.materials || 0) >= 13)); }; // (mats: the 13 terrain materials baked too)
+const statsJs = () => { const t = (window.__pilot.renderer.stats || {}).terrain; return t ? { ok: t.ok, reason: t.reason, patches: t.patches, shade: t.shade && t.shade.idle, materials: t.materials } : null; };
 const prepJs = () => { const pl = window.__pilot, p = pl.renderer && pl.renderer.stats && pl.renderer.stats.prep; return p ? p.pending : 0; };
 const twoFrames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 const gapsJs = (n) => new Promise((ok) => { const out = []; let last = null; const tick = (t) => { if (last != null) out.push(t - last); last = t; if (out.length >= n) ok(out); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
@@ -146,7 +146,7 @@ async function open(way, system) {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => console.log('page error:', e.message));
   p.on('console', (m) => { if ((m.type() === 'error' && !/404/.test(m.text())) || (m.type() === 'warning' && /terrain|shader/i.test(m.text()) && !/GL Driver/.test(m.text()))) console.log(`console ${m.type()}:`, m.text().slice(0, 600)); });
-  await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&hudshot=1&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1&gputrack=1&gpureal=1&system=${encodeURIComponent(system)}&terrain=unified&terrainv=${WAYS[way]}&nearcloud=0&cloud3d=0&cloudlayers=low&cloudshadow=0${MATS ? '' : '&terrainmat=0'}`);
+  await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&hudshot=1&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1&gputrack=1&gpureal=1&system=${encodeURIComponent(system)}&terrain=unified&terrainv=${WAYS[way]}&nearcloud=0&cloud3d=0&cloudlayers=low&cloudshadow=0${MATS ? (REAL ? '' : `&matrows=${opt('--matrows', '512')}`) : '&terrainmat=0'}`);
   await p.waitForFunction((x) => window.__pilot && window.__pilot.session && window.__pilot.session.systemId === x && window.__pilot.session.scene, system, { timeout: 180000 });
   await p.waitForTimeout(1500);
   await p.waitForFunction(() => !(window.__pilot.continuum && window.__pilot.continuum.state && window.__pilot.continuum.state.jump), null, { timeout: 240000 }).catch(() => {});
@@ -155,7 +155,7 @@ async function open(way, system) {
 }
 const settle = async (p, label) => {
   await p.evaluate(twoFrames);
-  try { await p.waitForFunction(settledJs, null, { timeout: REAL ? 60000 : 600000, polling: 200 }); } catch { console.log(`  ${label}: not settled`, JSON.stringify(await p.evaluate(statsJs))); }
+  try { await p.waitForFunction(settledJs, MATS, { timeout: REAL ? 60000 : 600000, polling: 200 }); } catch { console.log(`  ${label}: not settled`, JSON.stringify(await p.evaluate(statsJs))); }
   await p.evaluate(twoFrames);
 };
 const file = path.join(OUT, `check${REAL ? '-realgpu' : ''}.json`);
