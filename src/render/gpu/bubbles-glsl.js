@@ -506,3 +506,200 @@ export const bubblesFragment = ({ shade = true, hitsArray = false } = {}) => `#v
 export const BUBBLES_FS = bubblesFragment({ shade: false });
 /** The shader without the march: the blended spheres keep their hits and the blended normal shades them (smoothMode 'shade': the processor's default). */
 export const BUBBLES_FS_SHADE = bubblesFragment({ shade: true });
+
+// ───────── stage 4 (docs/galaxy-map/gpu-stage4.md): the world scene, binned on the card ─────────
+// bubbles-world.js keeps the scene in the world (relative to an origin O) from frame to frame, and the card bins it to the screen's tiles
+// each frame: BOX_FS writes each item's screen box (a sphere's, its reach's, a filled region's), BIN_FS each tile's bit masks of the items
+// whose boxes cover it (spheres, blended spheres, walls, regions, 32 to a word, four words a texel: bubbles-gl.js lays them out), and the
+// ray shader is the same rules over those masks: worldFragment(source) rewrites the tiled shader's lists as walks over the set bits (in
+// the items' order, as the lists were) and its reads of the spheres, walls and regions as eye-relative (the eye uE = C - O subtracted as
+// they are read). The processor's binning (bubbles3d.js buildScene) is the rule: a sphere by its silhouette's box when it shows (the box
+// of its reach too, for a blended one), a wall by the smaller of its two spheres' boxes (a region's wall by the region's), a region by its
+// corners' box; the same tiles, so the same lists.
+const TEXW_GL = `const int TEXW_BITS = ${Math.log2(TEXW)};\nconst int TEXW_MASK = ${TEXW - 1};`;
+/** The open of a walk over the set bits of one kind's words in this ray's tile (o, n: the kind's first texel and count in the row), the item in `v`; `stop`: a bool that ends the walk. Close with BITS_CLOSE. */
+const bitsOpen = (o, n, v, stop = '') => `for (int tq_${v} = 0; tq_${v} < ${n}${stop ? ` && !${stop}` : ''}; tq_${v}++) { uvec4 w4_${v} = texelFetch(uBin, ivec2(${o} + tq_${v}, gRow), 0); if (w4_${v} == uvec4(0u)) continue; for (int c4_${v} = 0; c4_${v} < 4${stop ? ` && !${stop}` : ''}; c4_${v}++) { uint m_${v} = c4_${v} == 0 ? w4_${v}.x : c4_${v} == 1 ? w4_${v}.y : c4_${v} == 2 ? w4_${v}.z : w4_${v}.w; while (m_${v} != 0u) { uint lb_${v} = m_${v} & (~m_${v} + 1u); m_${v} ^= lb_${v}; int ${v} = tq_${v} * 128 + c4_${v} * 32 + int(log2(float(lb_${v})) + 0.5);`;
+const BITS_CLOSE = '} } }';
+function swap(src, a, b) { if (!src.includes(a)) throw new Error(`the bubbles' world shader: no "${a.slice(0, 60)}"`); return src.replace(a, b); }
+/** The tiled shader's source made the world scene's (see above). */
+export function worldFragment(src) {
+  let s = src;
+  s = swap(s, 'uniform int uN;', `uniform int uN;\nuniform highp usampler2D uBin; // (stage 4) a row a tile: the bit masks of its items, four words a texel\nuniform ivec4 uBinO, uBinN; // each kind's first texel in the row and how many: spheres, blended spheres, walls, regions\nuniform ivec2 uGrid;       // the tiles across and down\nuniform vec3 uE;           // the eye relative to the world's origin: subtracted from every place read\nint gRow = 0;              // this ray's tile's row in uBin`);
+  s = swap(s, 'int idxAt(int k) {', `vec4 fetchSph(int k) { vec4 v = texelFetch(uSph, ivec2(k & TEXW_MASK, k >> TEXW_BITS), 0); if ((k & 1) == 0 && k < 2 * uN) v.xyz -= uE; return v; } // (a sphere's place, eye-relative)
+vec4 fetchWall(int k) { vec4 v = texelFetch(uWall, ivec2(k & TEXW_MASK, k >> TEXW_BITS), 0); if ((k & 1) == 0) v.w -= dot(v.xyz, uE); return v; } // (the plane p . n = k, eye-relative)
+vec4 fetchReg(int k) { vec4 v = texelFetch(uReg, ivec2(k & TEXW_MASK, k >> TEXW_BITS), 0); int q = k & 3; if (q == 0 || q == 3) v.xyz -= uE; return v; } // (the field's corner and the bounding sphere's middle, eye-relative)
+bool anyBits(int o, int n) { for (int t = 0; t < n; t++) if (texelFetch(uBin, ivec2(o + t, gRow), 0) != uvec4(0u)) return true; return false; }
+int idxAt(int k) {`);
+  s = swap(s, `  for (int e = 0; e < rCount; e++) {
+    int r = idxAt(rStart + e);
+    vec4 R0 = fetch(uReg, 4 * r), R1 = fetch(uReg, 4 * r + 1);
+    if (sdfR(R0, R1, p + HIDE_CELLS * R0.w * outward, 0) < 0.0) return true;
+  }`, `  ${bitsOpen('uBinO.w', 'uBinN.w', 'r')}
+    vec4 R0 = fetch(uReg, 4 * r), R1 = fetch(uReg, 4 * r + 1);
+    if (sdfR(R0, R1, p + HIDE_CELLS * R0.w * outward, 0) < 0.0) return true;
+  ${BITS_CLOSE}`);
+  s = swap(s, `  ivec2 tile = clamp(ivec2((int(xc) - int(uView.x)) / uTilePx, (int(yc) - int(uView.y)) / uTilePx), ivec2(0), textureSize(uTile, 0) - 1); // (the tile of the pixel the ray goes through)
+  vec4 T0 = texelFetch(uTile, tile, 0);
+  int sStart = int(T0.x), sCount = int(T0.y), wStart = int(T0.z), wCount = int(T0.w);
+  vec4 RT = texelFetch(uRTile, tile, 0);
+  int rStart = int(RT.x), rCount = int(RT.y), gStart = int(RT.z), gCount = int(RT.w);`, `  ivec2 tile = clamp(ivec2((int(xc) - int(uView.x)) / uTilePx, (int(yc) - int(uView.y)) / uTilePx), ivec2(0), uGrid - 1); // (the tile of the pixel the ray goes through)
+  gRow = tile.y * uGrid.x + tile.x;
+  int rStart = 0, rCount = anyBits(uBinO.w, uBinN.w) ? 1 : 0, gCount = anyBits(uBinO.y, uBinN.y) ? 1 : 0, sCount = anyBits(uBinO.x, uBinN.x) ? 1 : 0; // (whether the tile has any of each: the walks read the bits)`);
+  // the spheres', the walls' and the groups' lists as walks over the bits (each loop's body as it was; its closing brace then the walk's)
+  const wrapLoop = (head, open, endMark) => {
+    const at = s.indexOf(head);
+    if (at < 0) throw new Error(`the bubbles' world shader: no "${head.slice(0, 60)}"`);
+    const end = s.indexOf(endMark, at);
+    s = `${s.slice(0, at)}${open}${s.slice(at + head.length, end)} } }\n${s.slice(end)}`; // (the body's own closing brace closes the walk's innermost loop)
+  };
+  wrapLoop(`for (int e = 0; e < sCount; e++) {
+    int i = idxAt(sStart + e);`, bitsOpen('uBinO.x', 'uBinN.x', 'i'), '\n  // the walls:');
+  wrapLoop(`for (int e = 0; e < wCount; e++) {
+    int w = idxAt(wStart + e);`, bitsOpen('uBinO.z', 'uBinN.z', 'w'), '\n#ifndef SHADE\n  if (gCount > 0)');
+  s = swap(s, '      int nm = 0;\n', '      int nm = 0;\n      bool gStop = false;\n');
+  wrapLoop(`for (int e = 0; e < gCount; e++) {
+        if (nm >= MAXG) break;
+        int i = idxAt(gStart + e);`, `${bitsOpen('uBinO.y', 'uBinN.y', 'i', 'gStop')}\n        if (nm >= MAXG) { gStop = true; break; }`, '\n      if (cur < -1.0) break;');
+  s = swap(s, '  for (int e = 0; e < rCount; e++) marchRegion(idxAt(rStart + e), d, a); // (the filled territory\'s own surfaces)', `  ${bitsOpen('uBinO.w', 'uBinN.w', 'r')} marchRegion(r, d, a); ${BITS_CLOSE} // (the filled territory's own surfaces)`);
+  s = s.split('fetch(uSph, ').join('fetchSph(').split('fetch(uWall, ').join('fetchWall(').split('fetch(uReg, ').join('fetchReg(');
+  return s;
+}
+/** The world scene's ray shader for a smooth mode (as bubblesFragment). */
+export const bubblesWorldFragment = (o = {}) => worldFragment(bubblesFragment(o));
+
+/** The items' screen boxes: a texel each (RGBA32UI, the floats' bits): spheres [0, cap), their reach [cap, 2 cap), regions [2 cap, 2 cap + nr). */
+export const BOX_FS = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+${TEXW_GL}
+uniform sampler2D uSph, uReg, uIdx;
+uniform vec3 uE, uF, uR, uU;
+uniform vec2 uC;
+uniform float uFoc, uK, uReach;
+uniform vec4 uView;
+uniform int uCap, uNR;
+out uvec4 o;
+const float NEAR = 0.3;
+const vec4 EMPTY = vec4(1e30, -1e30, 1e30, -1e30); // (covers no tile; x0 > x1 says the item does not show)
+vec4 fetchT(sampler2D s, int k) { return texelFetch(s, ivec2(k & TEXW_MASK, k >> TEXW_BITS), 0); }
+// bubbles3d.js buildScene's silh: the silhouette's box (x0, x1, y0, y1) from the tangent planes through the eye; the whole window where the
+// eye is inside or the sphere crosses the plane through it; whether it shows (not wholly behind the eye, the box meeting the window). In float32
+// a box's edge far off the window can be tens of pixels out, but within 16 px of the window the boxes agree with the processor's to under a
+// thousandth of a pixel in the views measured (docs/galaxy-map/gpu-stage4.md), so the same rules give the same tiles.
+const float SILH_GRAZE = 1.0001, SILH_PAD = 1.0;
+bool silh(vec3 m, float rad, out vec4 b) {
+  float D2 = dot(m, m), zc = dot(m, uF);
+  b = vec4(-1e9, 1e9, -1e9, 1e9);
+  if (!(D2 <= rad * rad * 1.0001 || zc < rad * SILH_GRAZE)) {
+    float mr = dot(m, uR), mu = dot(m, uU), kk = zc * zc - rad * rad;
+    float ex = rad * sqrt(max(0.0, mr * mr + kk)), ey = rad * sqrt(max(0.0, mu * mu + kk));
+    b = vec4(uC.x + uFoc * (mr * zc - ex) / kk - SILH_PAD, uC.x + uFoc * (mr * zc + ex) / kk + SILH_PAD, uC.y - uFoc * (mu * zc + ey) / kk - SILH_PAD, uC.y - uFoc * (mu * zc - ey) / kk + SILH_PAD);
+  }
+  return !(zc < -rad) && !(b.y < uView.x || b.x >= uView.z || b.w < uView.y || b.z >= uView.w);
+}
+// whether sphere s shows (buildScene's list: its silhouette, or its reach's for a blend, meets the window)
+bool shows(int s) {
+  vec4 A = fetchT(uSph, 2 * s);
+  if (A.w <= 0.0) return false;
+  vec3 m = A.xyz - uE;
+  float rad = sqrt(A.w);
+  vec4 bb;
+  bool sh = silh(m, rad, bb);
+  if (uK > 0.0 && !sh) sh = silh(m, rad + uReach, bb);
+  return sh;
+}
+void main() {
+  int k = int(gl_FragCoord.y) * (TEXW_MASK + 1) + int(gl_FragCoord.x);
+  vec4 b = EMPTY;
+  if (k < 2 * uCap) {
+    int s = k < uCap ? k : k - uCap;
+    vec4 A = fetchT(uSph, 2 * s);
+    if (A.w > 0.0) {
+      vec3 m = A.xyz - uE;
+      float rad = sqrt(A.w);
+      vec4 bs, bg = EMPTY;
+      bool sh = silh(m, rad, bs);
+      if (uK > 0.0) { bool gs = silh(m, rad + uReach, bg); sh = sh || gs; } // (a blended sphere's reach: the bounds its group is binned by)
+      if (sh && k < uCap) b = bs;
+      else if (sh && uK > 0.0) {
+        // a sphere is blended where one of its blend partners (same faction, within the blend: bubbles-world.js) shows too, as buildScene
+        // joins only the spheres in its list; its reach's box is written only then, so the bin pass reads "blended" off it
+        vec4 N = fetchT(uSph, 2 * uCap + s);
+        int at = int(N.x), nn = int(N.y);
+        bool bl = false;
+        for (int q = 0; q < nn; q++) if (shows(int(texelFetch(uIdx, ivec2((at + q) & TEXW_MASK, (at + q) >> TEXW_BITS), 0).r))) { bl = true; break; }
+        if (bl) b = bg;
+      }
+    }
+  } else if (k < 2 * uCap + uNR) {
+    int r = k - 2 * uCap;
+    vec4 R0 = fetchT(uReg, 4 * r), R1 = fetchT(uReg, 4 * r + 1), R3 = fetchT(uReg, 4 * r + 3);
+    vec4 bs;
+    if (silh(R3.xyz - uE, R3.w, bs)) {
+      b = bs;
+      // (the box's own eight corners, projected, bound it more tightly than its bounding sphere does, unless one is behind the eye's near plane)
+      float x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; bool ok = true;
+      for (int q = 0; q < 8; q++) {
+        vec3 m = R0.xyz + vec3((q & 1) != 0 ? (R1.x - 1.0) * R0.w : 0.0, (q & 2) != 0 ? (R1.y - 1.0) * R0.w : 0.0, (q & 4) != 0 ? (R1.z - 1.0) * R0.w : 0.0) - uE;
+        float zc = dot(m, uF);
+        if (zc < NEAR) { ok = false; break; }
+        float sx = uC.x + uFoc * dot(m, uR) / zc, sy = uC.y - uFoc * dot(m, uU) / zc;
+        x0 = min(x0, sx); x1 = max(x1, sx); y0 = min(y0, sy); y1 = max(y1, sy);
+      }
+      if (ok) { b = vec4(x0 - SILH_PAD, x1 + SILH_PAD, y0 - SILH_PAD, y1 + SILH_PAD); if (b.y < uView.x || b.x >= uView.z || b.w < uView.y || b.z >= uView.w) b = EMPTY; }
+    }
+  }
+  o = floatBitsToUint(b);
+}`;
+
+/** Each tile's bit masks (RGBA32UI, a row a tile, a texel four words of 32 items): bit b of word c of texel t holds item 128 t + 32 c + b of the texel's kind. */
+export const BIN_FS = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+precision highp usampler2D;
+${TEXW_GL}
+uniform highp usampler2D uBox;
+uniform sampler2D uSph, uWall, uFlag;
+uniform vec4 uView;
+uniform float uTilePx;
+uniform int uGW, uCap, uNW, uNR, uShade;
+uniform float uK;
+uniform ivec4 uBinO;
+out uvec4 o;
+vec4 box(int k) { return uintBitsToFloat(texelFetch(uBox, ivec2(k & TEXW_MASK, k >> TEXW_BITS), 0)); }
+vec4 fetchT(sampler2D s, int k) { return texelFetch(s, ivec2(k & TEXW_MASK, k >> TEXW_BITS), 0); }
+// (buildScene's range: the tiles from the box's corners' tiles; this tile among them)
+bool covers(vec4 b, vec2 t) { return floor((b.x - uView.x) / uTilePx) <= t.x && t.x <= floor((b.y - uView.x) / uTilePx) && floor((b.z - uView.y) / uTilePx) <= t.y && t.y <= floor((b.w - uView.y) / uTilePx); }
+float area(vec4 b) { return (min(b.y, uView.z) - max(b.x, uView.x)) * (min(b.w, uView.w) - max(b.z, uView.y)); }
+void main() {
+  int col = int(gl_FragCoord.x), row = int(gl_FragCoord.y);
+  vec2 t = vec2(float(row - (row / uGW) * uGW), float(row / uGW));
+  int kind = col < uBinO.y ? 0 : col < uBinO.z ? 1 : col < uBinO.w ? 2 : 3, base = (col - (kind == 0 ? uBinO.x : kind == 1 ? uBinO.y : kind == 2 ? uBinO.z : uBinO.w)) * 128;
+  uvec4 res = uvec4(0u);
+  for (int c = 0; c < 4; c++) {
+    uint m = 0u;
+    for (int bit = 0; bit < 32; bit++) {
+      int it = base + c * 32 + bit;
+      bool on = false;
+      if (kind == 0) { // a sphere that shows any surface, not a blended one (unless shade keeps its hit), by its silhouette's box
+        if (it < uCap && fetchT(uFlag, it).r > 0.5) { vec4 g = box(uCap + it); if (uShade == 1 || !(uK > 0.0 && g.x <= g.y)) on = covers(box(it), t); }
+      } else if (kind == 1) { // a blended sphere, by its reach's box (written only for a blended one that shows)
+        if (it < uCap) on = covers(box(uCap + it), t);
+      } else if (kind == 2) { // a wall: a region's by the region's box; a lens's by the smaller of its spheres' boxes (both must show)
+        if (it < uNW) {
+          vec4 B = fetchT(uWall, 2 * it + 1);
+          int i = int(B.x), rg = int(floor(B.w));
+          if (i >= 0) {
+            if (rg > 0) on = covers(box(2 * uCap + rg - 1), t);
+            else { vec4 bi = box(i), bj = box(int(B.y)); if (bi.x <= bi.y && bj.x <= bj.y) on = covers(area(bi) <= area(bj) ? bi : bj, t); }
+          }
+        }
+      } else if (it < uNR) on = covers(box(2 * uCap + it), t); // a filled region, by its box
+      if (on) m |= 1u << uint(bit);
+    }
+    if (c == 0) res.x = m; else if (c == 1) res.y = m; else if (c == 2) res.z = m; else res.w = m;
+  }
+  o = res;
+}`;

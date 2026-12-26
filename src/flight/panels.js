@@ -7,7 +7,7 @@
 // selection.
 import { renderBubbles, renderScene, buildScene, nextStep, BUBBLE_MS, BUBBLE_HARD_MS, BUBBLE_MAX, bubbleSmooth } from '../render/bubbles3d.js';
 import { FillCache, bubbleClose } from '../render/bubblefill.js';
-import { renderBubblesGpu, gpuStepState } from '../render/gpu/bubbles-gl.js';
+import { renderBubblesGpu, gpuStepState, bubbleBinning } from '../render/gpu/bubbles-gl.js';
 import { territoryOf, drawHaze } from './territory.js';
 import { mapGlGeneration } from '../render/gpu/mapgl.js';
 import { smoothingNow } from './tolerances.js';
@@ -118,7 +118,7 @@ export function drawBubbles(ctx, bubbles, cam, W, H, t = 0, view = { x0: 0, y0: 
   const settling = path === 'cpu' && !!bubCtx && !opts.step && !bubbleStats.force && !forcedMode && stillFrames >= REFINE_FRAMES && refineStep() > 1;
   if (!settling) { settleJob = null; settleTs = null; } else if (settleTs === null) settleTs = ts;
   const tsUse = settling ? settleTs : ts;
-  let sig = `${path === 'gpu' ? `g${mapGlGeneration()}` : 'c'}${settling ? 's' : ''},${W},${H},${tsUse},${view.x0},${view.y0},${view.x1},${view.y1},${opts.step || bubbleStats.force},${opts.max || 0},${bubbleSmooth()},${smoothMode},${stillStep},${bubbleStats.noWalls ? 'nw' : ''}`, hs = 0;
+  let sig = `${path === 'gpu' ? `g${mapGlGeneration()}${bubbleBinning()}` : 'c'}${settling ? 's' : ''},${W},${H},${tsUse},${view.x0},${view.y0},${view.x1},${view.y1},${opts.step || bubbleStats.force},${opts.max || 0},${bubbleSmooth()},${smoothMode},${stillStep},${bubbleStats.noWalls ? 'nw' : ''}`, hs = 0;
   for (const v of [...cam.C, ...cam.f, cam.cx, cam.cy, cam.foc]) sig += `,${Math.round(v * 1e4)}`;
   for (const s of bubbles.spheres) hs = (Math.imul(hs, 31) + Math.round(s.pos[0] * 100)) ^ (Math.imul(Math.round(s.pos[1] * 100), 7919) + Math.imul(Math.round(s.pos[2] * 100), 104729) + Math.round(s.r * 100) + s.fi);
   sig += `,${bubbles.facs.join()},${hs},${fillOn ? fillOn.sig : '-'}`;
@@ -146,7 +146,7 @@ export function drawBubbles(ctx, bubbles, cam, W, H, t = 0, view = { x0: 0, y0: 
     const cols = bubbles.facs.map((f) => FACTION_C[f] || [200, 200, 200]), t0 = performance.now();
     let drawn = null;
     if (path === 'gpu') {
-      drawn = renderBubblesGpu(bubbles.spheres, cols, cam, { w: W, h: H }, view, ts / BUBBLE_FPS, { max: opts.max, fill: fillOn, layer: !!(frameNow && frameNow.deferred), smoothMode, step: opts.step || bubbleStats.force || stillStep, noWalls: bubbleStats.noWalls });
+      drawn = renderBubblesGpu(bubbles.spheres, cols, cam, { w: W, h: H }, view, ts / BUBBLE_FPS, { facs: bubbles.facs, max: opts.max, fill: fillOn, layer: !!(frameNow && frameNow.deferred), smoothMode, step: opts.step || bubbleStats.force || stillStep, noWalls: bubbleStats.noWalls });
       if (drawn) { bubGl = drawn; bubbleStats.ms = performance.now() - t0; bubbleStats.step = drawn.step || 1; bubbleStats.n = drawn.n; bubbleStats.walls = drawn.walls; bubbleStats.gpu = true; }
     }
     bubbleStats.smoothUsed = smoothMode;

@@ -69,7 +69,7 @@ export function bubbleSmoothFrom(search) {
 // an exact test over the neighbors. Cached by the sphere and its neighbors (the view moves, the spheres mostly don't).
 const exposure = new Map();
 const mix32 = (x, y, z, r) => { let h = 0x9e3779b9; for (const v of [x, y, z, r]) { h = Math.imul(h ^ Math.round(v * 1000), 0x85ebca6b); h ^= h >>> 15; } return h >>> 0; };
-function exposed(sc, i, nbs) {
+export function exposed(sc, i, nbs) {
   const { mx, my, mz, rr, rr2 } = sc, caps = [];
   for (const j of nbs) {
     const dx = mx[j] - mx[i], dy = my[j] - my[i], dz = mz[j] - mz[i], d = Math.hypot(dx, dy, dz);
