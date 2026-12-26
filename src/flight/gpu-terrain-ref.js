@@ -65,12 +65,12 @@ function shapeCoarse(p, d, three = false) {
   const [x, y, z] = d, P = p.P, s = P.seed, G = three ? plateField3(p.grid, d) : plateField(p.grid, d), m = clamp(G[3], 0, 1), dd = G[2];
   let h = G[0] + G[1] - P.shift;
   h += (fbm3(x * 2.6 + 11, y * 2.6 + 7, z * 2.6, s + 1, 3) - 0.5) * P.k1 + (fbm3(x * 9 + 4, y * 9, z * 9 - 3, s + 2, 3) - 0.5) * P.k2;
-  for (const c of p.isl) { const dt = x * c.c[0] + y * c.c[1] + z * c.c[2]; if (dt > c.cut) { const t = 2 - 2 * dt; h += c.h * Math.exp(-t / (c.s * c.s)); } }
+  for (const c of p.isl) { const dt = x * c.c[0] + y * c.c[1] + z * c.c[2]; if (dt > c.cut) { const t = p.pg32 ? (x - c.c[0]) ** 2 + (y - c.c[1]) ** 2 + (z - c.c[2]) ** 2 : 2 - 2 * dt; h += c.h * Math.exp(-t / (c.s * c.s)); } }
   const land = smth(0.02, 0.14, h), inland = smth(0.08, 0.3, h), old = 1 - Math.abs(fbm3(x * 4 + 2, y * 4, z * 4 - 1, s + 6, 3) * 2 - 1), basin = fbm3(x * 3.2 - 5, y * 3.2 + 1, z * 3.2, s + 8, 2) - 0.5;
   const plat = smth(0.54, 0.64, fbm3(x * 1.8 + 5, y * 1.8, z * 1.8 + 3, s + 31, 2)), old2 = 1 - Math.abs(fbm3(x * 7 - 3, y * 7 + 2, z * 7, s + 32, 3) * 2 - 1);
   h += land * (old * old * old * 0.26 - 0.05 + basin * 0.3) + inland * (plat * 0.15 + 0.07 * old2 * old2 * old2 * old2 * (1 - plat * 0.6));
   if (h < 0) { const a = -h; h = -a * (0.45 + 0.55 * smth(0.08, 0.4, a)); }
-  const hi = clamp((h - 0.02) / 0.5, 0, 1), rough = (h < -0.05 ? 0.2 : 0.32 + 0.68 * Math.max(m, hi)) * (P.icy ? 0.7 : 1);
+  const hi = clamp((h - 0.02) / 0.5, 0, 1), rough = (h < -0.05 ? 0.2 : 0.32 + 0.68 * Math.max(m, hi)) * (P.icy ? 0.7 : 1), hc = h + 0.11 * m;
   if (m > 0.02) {
     const warp = fbm3(x * 24, y * 24, z * 24, s + 3, 2) - 0.5, st = 1 - Math.abs(Math.sin(PI * (dd / P.stripe + warp * 1.6))), rr = 1 - Math.abs(fbm3(x * 80 + 9, y * 80, z * 80 - 5, s + 4, 3) * 2 - 1);
     h += m * (0.3 * rr * rr + 0.16 * st * st * (0.4 + rr) - 0.06);
@@ -78,7 +78,7 @@ function shapeCoarse(p, d, three = false) {
   if (h > 0.3) h = 0.3 + (h - 0.3) * 0.6;
   let river = 0;
   if (p.rivOn) { const [v, l] = rivAt(p.riv, d); river = Math.max(v, l); if (v > 0 && h > 0) h -= Math.min(0.034 * v, 0.6 * h); if (l > 0) h += (-0.045 - h) * l; }
-  return { h, rough, mount: m, river };
+  return { h, rough, mount: m, river, hc };
 }
 function shapeFine(p, d, h, rough) {
   const [x, y, z] = d, s = p.P.seed;
@@ -138,7 +138,7 @@ export function terrainAtRef3(p, n, sM) {
     const B = shapeCoarse(p, td, true);
     u = B.h; rough = B.rough; mount = B.mount; river = B.river;
     if (p.seas === 2) { wetM = u * R * 1000; wet = u < 0; }
-    if (p.seas > 0) kc = smth(0, 0.06, u);
+    if (p.seas > 0) kc = smth(0, 0.06, p.pg32 ? B.hc : u); // (terrain version 4: the coast's fade from the ground without the ranges' fine ridges, which a float32 card cannot hold to a meter there)
   } else [u, rough] = dryBase3(p.geo.seed, n[0], n[1], n[2]);
   if (p.seas === 1) { const w = maskWet(p, td); wetM = w * 1000; wet = w < 0; if (!p.plates) kc = smth(0.02, 0.45, w); }
   if (wet) { const h = applyFlats3(0, n, p.R, p.flats); return { hKm: h, parKm: h, wetM }; }

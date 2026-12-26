@@ -145,8 +145,8 @@ vec4 plateField3(vec3 d) {
   return sum / tot;
 }
 bool gThree = false;
-// (what shape() knows that version 3's landforms ask)
-float gMount = 0.0, gRiver = 0.0;
+// (what shape() knows that version 3's landforms ask; gHc: the ground without the ranges' fine ridges, their mean put in, what version 4 fades its landforms toward the coast by)
+float gMount = 0.0, gRiver = 0.0, gHc = 0.0;
 // terrain.js shape() up to the fine octaves: returns the smooth ground (before the soft clamp) and the roughness the fine octaves scale by
 float shapeCoarse(vec3 d, out float rough) {
   float x = d.x, y = d.y, z = d.z;
@@ -160,7 +160,7 @@ float shapeCoarse(vec3 d, out float rough) {
     if (i >= ni) break;
     vec4 c = texelFetch(uIsl, ivec2(0, i), 0), q = texelFetch(uIsl, ivec2(1, i), 0);
     float dt = x * c.x + y * c.y + z * c.z;
-    if (dt > c.w) { float t = 2.0 - 2.0 * dt; h += q.x * exp(-t / (q.y * q.y)); }
+    if (dt > c.w) { vec3 e = d - c.xyz; float t = uT3.z > 0.5 ? dot(e, e) : 2.0 - 2.0 * dt; h += q.x * exp(-t / (q.y * q.y)); } // (version 4: the chord squared, held in float32 near the island)
   }
   float land = smth(0.02, 0.14, h), inland = smth(0.08, 0.3, h);
   float old = 1.0 - abs(fbm(vec3(x * 4.0 + 2.0, y * 4.0, z * 4.0 - 1.0), s + 6, 3) * 2.0 - 1.0), basin = fbm(vec3(x * 3.2 - 5.0, y * 3.2 + 1.0, z * 3.2), s + 8, 2) - 0.5;
@@ -169,6 +169,7 @@ float shapeCoarse(vec3 d, out float rough) {
   if (h < 0.0) { float a = -h; h = -a * (0.45 + 0.55 * smth(0.08, 0.4, a)); }
   float hi = clamp((h - 0.02) / 0.5, 0.0, 1.0);
   rough = (h < -0.05 ? 0.2 : 0.32 + 0.68 * max(m, hi)) * (uT2.x > 0.5 ? 0.7 : 1.0);
+  gHc = h + 0.11 * m;
   if (m > 0.02) {
     float warp = fbm(vec3(x * 24.0, y * 24.0, z * 24.0), s + 3, 2) - 0.5, st = 1.0 - abs(sin(PI * (dd / uT1.z + warp * 1.6)));
     float rr = 1.0 - abs(fbm(vec3(x * 80.0 + 9.0, y * 80.0, z * 80.0 - 5.0), s + 4, 3) * 2.0 - 1.0);
@@ -397,7 +398,7 @@ void terrain3At(vec3 off, out float hOwn, out float hPar, out float wetM) {
     u = shapeCoarse(td, rough);
     mount = gMount; river = gRiver;
     if (sea == 2) { wetM = u * R * 1000.0; wet = u < 0.0; }
-    if (sea > 0) kc = smth(0.0, 0.06, u);
+    if (sea > 0) kc = smth(0.0, 0.06, uT3.z > 0.5 ? gHc : u); // (uT3.z: terrain version 4's coast fade, gpu-terrain-ref.js)
   } else {
     float x = n.x, y = n.y, z = n.z;
     int s = uLSeed;

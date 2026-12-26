@@ -332,12 +332,12 @@ function shape(P, x, y, z, fine, open) { // (open: terrain version 3's broad sha
   let h = G[0] + G[1] - P.shift;
   h += (fbm3(x * 2.6 + 11, y * 2.6 + 7, z * 2.6, s + 1, 3) - 0.5) * P.k1 + (fbm3(x * 9 + 4, y * 9, z * 9 - 3, s + 2, 3) - 0.5) * P.k2;
   const isl = P.isl;
-  for (let i = 0; i < isl.length; i++) { const c = isl[i], dd = x * c.c[0] + y * c.c[1] + z * c.c[2]; if (dd > c.cut) { const t = 2 - 2 * dd; h += c.h * Math.exp(-t / (c.s * c.s)); } }
+  for (let i = 0; i < isl.length; i++) { const c = isl[i], dd = x * c.c[0] + y * c.c[1] + z * c.c[2]; if (dd > c.cut) { const t = P.pg ? (x - c.c[0]) ** 2 + (y - c.c[1]) ** 2 + (z - c.c[2]) ** 2 : 2 - 2 * dd; h += c.h * Math.exp(-t / (c.s * c.s)); } } // (the planet generator: the chord squared, which a float32 card holds near the island where 2 - 2 dd loses its digits)
   const land = smooth(0.02, 0.14, h), inland = smooth(0.08, 0.3, h), old = 1 - Math.abs(fbm3(x * 4 + 2, y * 4, z * 4 - 1, s + 6, 3) * 2 - 1), basin = fbm3(x * 3.2 - 5, y * 3.2 + 1, z * 3.2, s + 8, 2) - 0.5;
   const plat = smooth(0.54, 0.64, fbm3(x * 1.8 + 5, y * 1.8, z * 1.8 + 3, s + 31, 2)), old2 = 1 - Math.abs(fbm3(x * 7 - 3, y * 7 + 2, z * 7, s + 32, 3) * 2 - 1);
   h += land * (old * old * old * 0.26 - 0.05 + basin * 0.3) + inland * (plat * 0.15 + 0.07 * old2 * old2 * old2 * old2 * (1 - plat * 0.6)); // (fossil belts, eroded; low basins; tablelands)
   if (h < 0) { const a = -h; h = -a * (0.45 + 0.55 * smooth(0.08, 0.4, a)); } // (a shelf off the coast, then the slope)
-  const hi = clamp01((h - 0.02) / 0.5), rough = (h < -0.05 ? 0.2 : 0.32 + 0.68 * Math.max(m, hi)) * (P.icy ? 0.7 : 1);
+  const hi = clamp01((h - 0.02) / 0.5), rough = (h < -0.05 ? 0.2 : 0.32 + 0.68 * Math.max(m, hi)) * (P.icy ? 0.7 : 1), hPre = h;
   if (m > 0.02) {
     const warp = fbm3(x * 24, y * 24, z * 24, s + 3, 2) - 0.5, st = 1 - Math.abs(Math.sin(Math.PI * (d / P.stripe + warp * 1.6)));
     const rr = 1 - Math.abs(fbm3(x * 80 + 9, y * 80, z * 80 - 5, s + 4, 3) * 2 - 1);
@@ -349,7 +349,7 @@ function shape(P, x, y, z, fine, open) { // (open: terrain version 3's broad sha
     const mid = fbm3(x * 40, y * 40, z * 40, s + 5, 3) - 0.5, ridge = 0.5 - Math.abs(fbm3(x * 300, y * 300, z * 300, s + 7, 3) - 0.5) * 2, hill = fbm3(x * 2500, y * 2500, z * 2500, s + 9, 2) - 0.5;
     h += rough * (mid * 0.3 + ridge * 0.24 * (0.5 + Math.max(0, mid) * 3) + hill * 0.08);
   }
-  if (open) { OPEN.rough = rough; OPEN.mount = m; return h; }
+  if (open) { OPEN.rough = rough; OPEN.mount = m; OPEN.hc = hPre + 0.11 * m; return h; } // (hc: the ground without the ranges' fine ridges, their mean put in: what terrain version 4 fades its landforms toward the coast by)
   const a = Math.abs(h); return a > 0.7 ? Math.sign(h) * (0.7 + 0.3 * Math.tanh((a - 0.7) / 0.3)) : h; // (the highest peaks and deepest trenches soften toward 1: relief stays within its bounds)
 }
 /**
@@ -381,7 +381,7 @@ function sample3(P, x, y, z) {
   for (let c = 0; c < CH; c++) G[c] = G3[c] / tot;
 }
 const G3 = new Float64Array(CH);
-const OPEN = { h: 0, rough: 0, mount: 0, river: 0 };
+const OPEN = { h: 0, rough: 0, mount: 0, river: 0, hc: 0 };
 /**
  * Terrain version 3's broad ground (units of the world's relief): shape() up to the fine octaves, with no soft limit at the top, the rivers carved; with the roughness, the plates' mountain field and how much of a
  * river's valley or a lake's basin is here. One object, overwritten by the next call.
