@@ -110,7 +110,7 @@ test('the static texels carry the targets and where each corner is in its ring (
       const w = S.idx[t * 3 + c], lat = S.T[o + (13 + c) * 4 + 3], j = Math.floor(lat / GN), i = lat - j * GN;
       assert.equal(lat, w);
       assert.equal(j * GN + i, w);
-      assert.equal(S.T[o + 12 * 4 + c], CV.hT[w]);
+      assert.equal(S.T[o + 12 * 4 + c], CV.hTD[w]); // (hTD: the targets as handed to the shader, a stitched rim's land at its pinned middle (approach snaps); hT elsewhere)
       assert.ok(Math.abs(S.T[o + (13 + c) * 4] - CV.nT[w * 3]) < 1e-6);
       seen++;
     }

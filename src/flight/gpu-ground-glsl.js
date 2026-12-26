@@ -251,14 +251,19 @@ vec3 crispTint(int fl, out vec2 wv, out float gk, out vec4 aer, out vec4 vl) {
   }
   float cold = smoothstep(196.0, 232.0, min(base.r, min(base.g, base.b)));
   c = mix(c, rock, rk * (1.0 - 0.4 * cold));
-  // a thin beach at the sea's level and the sand wet where the water's edge is (a living world; not under snow)
-  float lv = live * (1.0 - cold) * (1.0 - rk) * (bed ? 0.0 : 1.0);
+  // a thin beach at the sea's level and the sand wet where the water's edge is (a living world; not under snow); only on a triangle with a corner in the sea (vW.y, the corners' sea bits): low ground
+  // far from any sea (a plain a few meters over the datum, 15% of real:sol Earth's land) is no beach, and painted as one it was flat pale lobes the ball never shows, popping in at the handoff and
+  // changing shape as the rings refined (docs/approach-snaps)
+  float lv = live * (1.0 - cold) * (1.0 - rk) * (bed ? 0.0 : 1.0) * smoothstep(0.0, 0.25, vW.y);
   float sandK = lv * (1.0 - smoothstep(1.5, 9.0, hm));
   c = mix(c, vec3(206.0, 190.0, 146.0) * (0.88 + 0.24 * n16), 0.78 * sandK);
   wv = vec2(0.0);
   if (live > 0.5 && !bed) {
     float rw = vLR.w + 0.35 * ((0.55 * lnoise(loc, K, 7) + 0.45 * lnoise(loc, K, 5)) - 0.5);
-    wv.x = vLR.w > 0.02 ? rw : 0.0;
+    // (the rivers grow in under the handoff, from nothing at it to all of them a fifth of the way down: the ball has none, and a river's water drawn at once was a pop: docs/approach-snaps)
+    vec3 gE = uG[SH_GRIDS + slot].xyz;
+    float RrE = 1.0 / rg.w, nuE = -2.0 * RrE * dot(rg.xyz, gE) + dot(gE, gE), eyeH = of.w + nuE / (sqrt(max(RrE * RrE + nuE, 0.0)) + RrE), swE = min(300000.0, 0.08 * (RrE - of.w));
+    wv.x = vLR.w > 0.02 ? rw * smoothstep(swE, 0.8 * swE, eyeH) : 0.0;
     wv.y = (1.0 - smoothstep(0.3, 3.2, hm)) * 0.9;
   }
   // the light: the star through sunSoft's terminator on the pixel's normal, the starlight floor, the racers' lamps
@@ -302,16 +307,18 @@ vec3 crispTint(int fl, out vec2 wv, out float gk, out vec4 aer, out vec4 vl) {
   vec3 tint = c * litV;
   aer = vec4(0.0); vl = vec4(0.0);
   float dA = max(length(vPW), 1e-9);
+  // (the haze takes the point's own height (hazeFloor eases it to the sea's level from high up), not one clamped to the ground's under the eye: that clamp held a plateau at the sea's level while the eye
+  // was over the water and let it go once the eye crossed the coast, the whole land's haze jumping in one frame: docs/approach-snaps)
   if (aerK && uG[SH_AER0].z > 0.0) {
     // the ball's limb and air's rim (gpu-worlds-glsl.js planetColor), by the share of the air the eye has under it (none from the ground, all from space), so they fade as the haze does
-    float mu = clamp(-dot(vPW / dA, dd), 0.0, 1.0), zP = hazeFloor(min(max(hm, 0.0), uG[SH_AER0].w), uG[SH_AER0].z), colF = clamp(abs(exp(-zP / HZ) - exp(-uG[SH_AER0].z / HZ)), 0.0, 1.0), lamS = dot(dd, Lb), m = 1.0 - mu;
+    float mu = clamp(-dot(vPW / dA, dd), 0.0, 1.0), zP = hazeFloor(max(hm, 0.0), uG[SH_AER0].z), colF = clamp(abs(exp(-zP / HZ) - exp(-uG[SH_AER0].z / HZ)), 0.0, 1.0), lamS = dot(dd, Lb), m = 1.0 - mu;
     if (uG[SH_AER2].w > 0.5) vl.x = pow(max(0.0, m), 1.25) * 0.85 * clamp(lamS * 1.3 + 0.45, 0.0, 1.0) * colF;
     if (uG[SH_AER1].w > 0.0) vl.y = m * m * m * uG[SH_AER1].w * clamp(lamS + 0.35, 0.0, 1.0) * colF;
   }
   if (uG[SH_HZ].w > 0.5 && !((fl & 64) != 0 && uG[SH_AER0].z < 0.0)) { // (an eye under the sea: no air between, the water's own fog is the underwater pass's)
     if ((fl & 8) != 0 && uG[SH_AER0].x > 0.0) {
       // the ball's own haze (aerial-glsl.js), through the air between the eye and this point: laid over the pixel's finished color (the grain and the water first: haze takes contrast away, it does not carry it)
-      float mu = clamp(-dot(vPW / dA, dd), 0.0, 1.0), zP = hazeFloor(min(max(hm, 0.0), uG[SH_AER0].w), uG[SH_AER0].z);
+      float mu = clamp(-dot(vPW / dA, dd), 0.0, 1.0), zP = hazeFloor(max(hm, 0.0), uG[SH_AER0].z);
       float k = 1.0 - exp(-hazeTo(uG[SH_AER0].x, dA, mu, zP, uG[SH_AER0].z));
       aer = vec4(hazeSky(uG[SH_AER1].xyz, uG[SH_AER0].y, dd, vPW, Lb), k);
       hz = k;
@@ -339,8 +346,10 @@ vec3 crispTint(int fl, out vec2 wv, out float gk, out vec4 aer, out vec4 vl) {
     if (seam) {
       // (no repeat: each 64-texel tile of a scale is a window of the texture at its own random offset, turn and flip, and four tilings, each shifted half a tile from the next, are blended by windows that
       // are nil on their own tile's edges, with the variance kept (so a seam never shows and the blend does not wash the grain out): a pattern never comes round again, on the ground or in the sky's view of it)
-      g0 = grainTiled(uGrain, gcell(loc, K, ax, lo), 1); g1 = grainTiled(uGrain, gcell(loc, K, ax, lo + 1), 2);
-      b0 = grainTiled(uBroad, gcell(loc, K, ax.yx, lo + 2), 3); b1 = grainTiled(uBroad, gcell(loc, K, ax.yx, lo + 3), 4);
+      // (each scale's tiles hashed by the scale itself, not by which of the two crossfaded slots reads it: where the footprint crosses a power of two the finer slot hands its scale on to the
+      // coarser, and with a salt per slot the same scale's tiles turned another way there, a seam at a fixed distance that swept the ground as the eye came down: docs/approach-snaps)
+      g0 = grainTiled(uGrain, gcell(loc, K, ax, lo), 64 + lo); g1 = grainTiled(uGrain, gcell(loc, K, ax, lo + 1), 65 + lo);
+      b0 = grainTiled(uBroad, gcell(loc, K, ax.yx, lo + 2), 130 + lo); b1 = grainTiled(uBroad, gcell(loc, K, ax.yx, lo + 3), 131 + lo);
     } else {
       g0 = float(texelFetch(uGrain, gcell(loc, K, ax, lo) & 63, 0).r); g1 = float(texelFetch(uGrain, gcell(loc, K, ax, lo + 1) & 63, 0).r);
       b0 = float(texelFetch(uBroad, gcell(loc, K, ax.yx, lo + 2) & 63, 0).r); b1 = float(texelFetch(uBroad, gcell(loc, K, ax.yx, lo + 3) & 63, 0).r);
@@ -474,6 +483,21 @@ layout(location = 1) out vec4 oDepth;
 void main() {
   ivec2 P = ivec2(gl_FragCoord.xy);
   float iz = gl_FragCoord.w;
+  // (the depth of the surface the corners' heights make, not of the flat triangle between them: a ring's triangle is a chord, under the sphere by its sagitta, up to tens of meters on the outer
+  // rings' cells, so low ground a few meters over the sea's level lay under the sea's own sphere and the far sea was drawn over it (pale lobes that came and went as the rings refined): the point is
+  // lifted along the world's up to the radius its interpolated height gives, from small numbers only (the ring's middle, its height, the point from it), and the ray's depth taken there)
+  {
+    int sl = int(vSlot + 0.5);
+    vec4 rgD = uG[SH_RING + sl];
+    vec3 yD = vPW - uG[SH_GRIDS + sl].xyz;
+    float RrD = 1.0 / rgD.w, dyD = dot(rgD.xyz, yD), nuD = 2.0 * RrD * dyD + dot(yD, yD), drD = nuD / (sqrt(max(RrD * RrD + nuD, 0.0)) + RrD); // (|middle + y| - |middle|, in a form float32 keeps on the outer rings' hundreds of km)
+    float sag = (vNH.w - uG[SH_RING + 2 * MAXG + sl].w) - drD;
+    if (sag > 0.0) {
+      float tD = length(vPW);
+      float cD = max(0.06, -dot(vPW / tD, normalize(rgD.xyz + yD * rgD.w)));
+      iz *= tD / max(tD - sag / cD, 0.5 * tD); // (iz is 1 / the view's depth: the ray's length scales it)
+    }
+  }
   if (iz <= zDecode(texelFetch(uBaseZ, P, 0))) discard;
   int fl = int(uG[SH_VIEW].w + 0.5);
   vec3 tint = vTint;

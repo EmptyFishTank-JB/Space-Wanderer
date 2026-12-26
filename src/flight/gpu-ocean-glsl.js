@@ -461,6 +461,10 @@ vec3 worldColor(vec3 bp, vec3 nn, vec3 d, float mu, float t, float a, float F) {
   float il = 1.0 / sqrt(a);
   vec3 w = vec3(dot(d, uO[3].xyz), dot(d, uO[4].xyz), dot(d, uO[5].xyz)) * il;
   float footM = (t * R * 1000.0 * sqrt(a)) / F;
+  // (a world drawn from a map, no fine map: the coast is the open-water mask's half-way contour, anti-aliased over the pixel's own footprint, not the mask's bilinear share blended over a whole texel:
+  // that was a shore a hundred km wide on Earth from a few thousand km down, and the near mesh's coast (wetAt, the map's own) came in sharp at the handoff in one frame. A pixel wider than a texel
+  // keeps the share as it was: docs/approach-snaps)
+  if (uHiK.x <= 0.5 && wf > 0.0 && wf < 1.0) { float hw = clamp(0.5 * footM / (TAU * R * 1000.0 / TEX_W), 0.03, 0.5); wf = smoothstep(0.5 - hw, 0.5 + hw, wf); }
   float ca = (FLAGS & (CLOUDS | CUMULUS | STORM)) != 0 ? cloudSheet(bp, fu, fv, w, footM) : 0.0;
   float sh = 0.03 + lsSunSoft(lam), shG = sh;
   // (the clouds' shadow on the land: the sea's own rule (seaFar), as the near mesh has it from the same sheet: the sun's ray up to the sheet 2 km over the point, a footprint of 700 m at least)
