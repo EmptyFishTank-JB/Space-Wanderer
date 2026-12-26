@@ -1,7 +1,8 @@
 // The flora (docs/flora/README.md), photographed in the game at 1X (320 x 180) on the HIGH preset: contact sheets of Earth's temperate, boreal and tropical country, a generated living world, an
 // alien one, the edge of the near and far lists from 50 m, 500 m and 5 km up, and a closeup of every species (?floraonly=<species>). Each view is also taken with ?flora=0 (the old plants)
 // for comparing. The cameras are planned in Node from the same plant cells the game uses (flora.js v1Plant).
-//   node tools/flora-shots.mjs [--sheets earth-temperate,...] [--closeups] [--only oak,pine] [--old] [--out docs/flora] [--realgpu] [--resume] [--plan] [--views name,...] [--debug]
+//   node tools/flora-shots.mjs [--sheets earth-temperate,...] [--closeups] [--only oak,pine] [--old] [--out docs/flora] [--realgpu] [--resume] [--plan] [--views name,...] [--debug] [--v3]
+// --v3: terrain version 3 on the unified surface (the long shadows; its materials left out on a software card), the sheets' names with -v3.
 // SwiftShader unless --realgpu (tools/browser-launch.mjs); frame times are SwiftShader's then.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -18,10 +19,11 @@ import { earthAt, EARTH_CLASSES } from '../src/render/earthmap.js';
 import { v1Plant } from '../src/flight/flora.js';
 import { biomeAt, pickPlant, floraOf } from '../src/flight/flora-place.js';
 import { pickSunTime, lookFrame } from './mountain-shots-lib.mjs';
+import { setDefaultVersion } from '../src/flight/terrain-version.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
-const OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'flora'))), REAL = realGpu(args);
+const OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'flora'))), REAL = realGpu(args), V3 = args.includes('--v3');
 const FLORA = JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/flora/flora.json'), 'utf8'));
 const D = Math.PI / 180;
 
@@ -52,7 +54,9 @@ function sceneOf(world) {
   const w = WORLDS[world];
   if (!scenes[world]) {
     const sys = w.system.startsWith('real:') ? getSystem(MW1_SEED, w.system, data.space) : null, mt0 = sys ? sys.startMt : 0;
+    if (V3) setDefaultVersion(3);
     const sc = systemScene(MW1_SEED, w.system, data.space, mt0); advance(sc, mt0);
+    setDefaultVersion(null);
     const body = sc.byId[w.body];
     scenes[world] = { sc, mt0, body, tex: bodyTexture(body.b, body.texSeed) };
   }
@@ -109,7 +113,7 @@ function closeupOf(id) {
 fs.mkdirSync(OUT, { recursive: true });
 const wantSheets = opt('--sheets', args.includes('--closeups') ? '' : Object.keys(SHEETS).join(',')).split(',').filter(Boolean).filter((k) => k !== 'life-alien' || WORLDS.alien.system);
 const plans = [];
-for (const k of wantSheets) SHEETS[k].forEach((q, i) => plans.push({ sheet: k, ...planView(q, `${k}-${i + 1}`) }));
+for (const k of wantSheets) SHEETS[k].forEach((q, i) => plans.push({ sheet: V3 ? `${k}-v3` : k, ...planView(q, `${k}-${i + 1}${V3 ? '-v3' : ''}`) }));
 if (args.includes('--closeups')) for (const id of (opt('--only', '') || Object.keys(HOME).join(',')).split(',').filter(Boolean)) plans.push({ sheet: 'closeups', ...closeupOf(id) });
 const wantViews = opt('--views', '').split(',').filter(Boolean);
 if (wantViews.length) plans.splice(0, plans.length, ...plans.filter((v) => wantViews.includes(v.name)));
@@ -148,7 +152,7 @@ async function open(system, extra) {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => console.log('page error:', e.message));
   p.on('console', (m) => { if ((m.type() === 'error' && !/404/.test(m.text())) || (m.type() === 'warning' && /flora|shader/i.test(m.text()) && !/GL Driver/.test(m.text()))) console.log(`console ${m.type()}:`, m.text().slice(0, 900)); });
-  await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&hudshot=1&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1&gpureal=1&system=${encodeURIComponent(system)}&nearcloud=0&cloud3d=0&cloudlayers=low&cloudshadow=0${extra}`);
+  await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&hudshot=1&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1&gpureal=1&system=${encodeURIComponent(system)}&nearcloud=0&cloud3d=0&cloudlayers=low&cloudshadow=0${V3 ? '&terrain=unified&terrainv=3&terrainmat=0' : ''}${extra}`);
   await p.waitForFunction((x) => window.__pilot && window.__pilot.session && window.__pilot.session.systemId === x && window.__pilot.session.scene, system, { timeout: 180000 });
   await p.waitForTimeout(1500);
   await p.evaluate(() => { const pl = window.__pilot; pl.devOcean({ mode: 'ground' }); if (!pl.freeCam) pl.enterFreeCam(); });

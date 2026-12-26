@@ -247,16 +247,12 @@ ${OUT}
 vec2 cellUV(float cell, vec2 q) { float j = floor(cell / IMP_N), i = cell - j * IMP_N; return (vec2(i, j) + clamp(q, 0.01, 0.99)) / IMP_N; }
 void main() {
   if (behind() || faded(vI.x, vI.z)) discard;
-  vec4 c = vec4(0.0), nm = vec4(0.0);
   float layer = vI.y;
-  for (int k = 0; k < 4; k++) {
-    float wk = vW[k];
-    if (wk <= 0.0) continue;
-    vec2 uv = cellUV(vCell[k], vQ);
-    // (the bake leaves the empty texels zero, so the mips are premultiplied by coverage already: summed as they are, divided by the coverage once)
-    c += texture(uImpC, vec3(uv, layer)) * wk;
-    nm += texture(uImpN, vec3(uv, layer)) * wk;
-  }
+  // the four views, written out (a texture read inside a loop would force the compiler to unroll it: tests/ keeps the game's shaders free of that).
+  // (the bake leaves the empty texels zero, so the mips are premultiplied by coverage already: summed as they are, divided by the coverage once)
+  vec3 u0 = vec3(cellUV(vCell.x, vQ), layer), u1 = vec3(cellUV(vCell.y, vQ), layer), u2 = vec3(cellUV(vCell.z, vQ), layer), u3 = vec3(cellUV(vCell.w, vQ), layer);
+  vec4 c = texture(uImpC, u0) * vW.x + texture(uImpC, u1) * vW.y + texture(uImpC, u2) * vW.z + texture(uImpC, u3) * vW.w;
+  vec4 nm = texture(uImpN, u0) * vW.x + texture(uImpN, u1) * vW.y + texture(uImpN, u2) * vW.z + texture(uImpN, u3) * vW.w;
   if (c.a < 0.5) discard;
   vec3 alb = c.rgb / c.a * 255.0 * vTint;
   if (vI.w > 0.5) alb = vec3(lum3(c.rgb / c.a) * 255.0 * 1.25) * vTint;

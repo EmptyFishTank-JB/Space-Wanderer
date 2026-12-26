@@ -263,7 +263,7 @@ test('the shaders: one entry each, the frame\'s depth handed in and written as t
     assert.equal((src.match(/void main\(\)/g) || []).length, 1);
   }
   for (const fs_ of [MESH_FS, IMP_FS, GRASS_FS]) { assert.ok(fs_.includes('/*Z_GLSL*/')); assert.ok(fs_.includes('gl_FragDepth')); assert.ok(fs_.includes('behind()')); }
-  assert.ok(IMP_FS.includes('for (int k = 0; k < 4; k++)'), 'four views');
+  assert.equal((IMP_FS.match(/texture\(uImpC/g) || []).length, 4, 'four views');
   assert.equal(IMP_N, 8);
   // the alpha test eased by the mip level
   assert.ok(/1\.0 \+ 0\.32 \* lod/.test(MESH_FS));
