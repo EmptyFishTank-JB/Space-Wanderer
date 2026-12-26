@@ -154,6 +154,49 @@ export function quantize(rgb, n = 256) {
   return { palette, index };
 }
 
+/**
+ * A masks picture (RGBA: the wild families' shade, stripes, spots and region, tools/blender/faunalib.py) to at most `n` entries by median cut over all four
+ * channels (on a 5-bit-a-channel histogram, deterministic): { palette (n x 4 bytes), index (a byte a pixel) }. Recolored per species at load, entry by entry.
+ */
+export function quantize4(rgba, n = 256) {
+  const N = rgba.length / 4, hist = new Map(), key = (i) => ((rgba[i] >> 3) << 15) | ((rgba[i + 1] >> 3) << 10) | ((rgba[i + 2] >> 3) << 5) | (rgba[i + 3] >> 3);
+  for (let i = 0; i < N; i++) {
+    const k = key(i * 4);
+    let e = hist.get(k);
+    if (!e) hist.set(k, (e = [0, 0, 0, 0, 0, k]));
+    for (let a = 0; a < 4; a++) e[a] += rgba[i * 4 + a];
+    e[4]++;
+  }
+  const colors = [...hist.values()].sort((a, b) => a[5] - b[5]).map((e) => ({ c: [e[0] / e[4], e[1] / e[4], e[2] / e[4], e[3] / e[4]], w: e[4], k: e[5] }));
+  const spread = (box) => {
+    let best = 0, axis = 0;
+    for (let a = 0; a < 4; a++) { let lo = 255, hi = 0; for (const q of box) { lo = Math.min(lo, q.c[a]); hi = Math.max(hi, q.c[a]); } if (hi - lo > best) { best = hi - lo; axis = a; } }
+    return [best, axis];
+  };
+  const boxes = [colors], info = [spread(colors)];
+  while (boxes.length < n) {
+    let at = -1, score = 0;
+    boxes.forEach((b, i) => { if (b.length > 1) { const s = info[i][0] * Math.sqrt(b.reduce((t, q) => t + q.w, 0)); if (s > score) { score = s; at = i; } } });
+    if (at < 0) break;
+    const box = boxes[at], axis = info[at][1];
+    box.sort((a, b) => a.c[axis] - b.c[axis] || a.k - b.k);
+    const half = box.reduce((t, q) => t + q.w, 0) / 2;
+    let cut = 1, sum = box[0].w;
+    while (cut < box.length - 1 && sum < half) sum += box[cut++].w;
+    boxes[at] = box.slice(0, cut); boxes.push(box.slice(cut));
+    info[at] = spread(boxes[at]); info.push(spread(boxes[boxes.length - 1]));
+  }
+  const palette = new Uint8Array(boxes.length * 4), of = new Map();
+  boxes.forEach((b, i) => {
+    const w = b.reduce((t, q) => t + q.w, 0);
+    for (let a = 0; a < 4; a++) palette[i * 4 + a] = Math.round(b.reduce((t, q) => t + q.c[a] * q.w, 0) / w);
+    for (const q of b) of.set(q.k, i);
+  });
+  const index = new Uint8Array(N);
+  for (let i = 0; i < N; i++) index[i] = of.get(key(i * 4));
+  return { palette, index };
+}
+
 const b64 = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64');
 
 /** One level of a herd animal, triangles unwelded: pos int16 (1/RIGID_SCALE m), uv uint16 (of 65535), nrm int8, mat and part and flags (1: two-sided) a byte a triangle. */
@@ -212,12 +255,13 @@ export function importRigid(id, dir) {
     if (m.texture) texFiles.add(m.texture);
   }
   if (texFiles.size !== 1) throw new Error(`${id}: one texture, not ${texFiles.size}`);
-  const texFile = [...texFiles][0], texBytes = fs.readFileSync(path.join(dir, 'textures', texFile)), png = decodePng(texBytes), q = quantize(png.data);
+  const texFile = [...texFiles][0], texBytes = fs.readFileSync(path.join(dir, 'textures', texFile)), png = decodePng(texBytes), masks = !!mats.masks, q = masks ? quantize4(png.data) : quantize(png.data);
   const sha = (b) => crypto.createHash('sha1').update(b).digest('hex');
   const model = {
     id: F.id, name: F.name, kind: F.kind, rig: F.rig, axes: F.axes, units: F.units, bounds: F.bounds, dimensions: F.dimensions, bones: F.bones,
+    ...(F.family ? { family: F.family, size: F.size, options: F.options, optionParts: F.optionParts, landmarks: F.landmarks } : {}), // (a wild family's: src/fauna/wild-model.js)
     materials, matNames, scale: RIGID_SCALE,
-    texture: { w: png.w, h: png.h, palette: b64(q.palette), index: b64(q.index) },
+    texture: { w: png.w, h: png.h, ...(masks ? { masks: true } : {}), palette: b64(q.palette), index: b64(q.index) }, // (masks: four bytes a palette entry, recolored at load)
     lods: levels.map((g, k) => packRigid(g, matNames, F.bones.map((b) => b.name), `${id}/${RIGID_FILES[k]}`)),
     source: { ...Object.fromEntries(RIGID_FILES.map((f) => [f, sha(bytes[f])])), [`textures/${texFile}`]: sha(texBytes) },
   };
