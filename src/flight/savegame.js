@@ -22,12 +22,14 @@ export const SAVE_VERSION = 1;
 const MINE = ['ship', 'skiff', 'rover', 'suit'];
 const clone = (x) => (x == null ? x : JSON.parse(JSON.stringify(x)));
 
+/** A gravity cross's hold on the ship (gravity-cross.js): never saved, a save mid-cross is the pre-cross state, and one after the switch the ship in plain gravitational cruise. */
+const TRANSIENT = new Set(['cross', 'crossGo', 'crossCancel', 'crossDeep']);
 /** A craft as plain data: all of it but its spec (found again from its kind), and the ship that last shot it by name. */
 export function packCraft(c, names = new Map()) {
   if (!c) return null;
   const out = {};
   for (const [k, v] of Object.entries(c)) {
-    if (k === 'spec') continue;
+    if (k === 'spec' || TRANSIENT.has(k)) continue;
     out[k] = k === 'lastBy' ? (v && names.has(v) ? names.get(v) : null) : v;
   }
   return clone(out);

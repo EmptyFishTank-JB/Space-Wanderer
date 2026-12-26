@@ -87,6 +87,27 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
   contour lines. The processor draws what it drew. The HUD's target panels keep what kind a star is whole ("RED SUPERGIANT", not "RED":
   `hud.js fitKind`, `kindLines`). *Source: Claude, under the owner's graphics-card-leads rule.*
 
+## 2026-12-26: the gravity cross to a near neighbor (Claude, the owner's Continuum TODO item)
+
+- **The owner's item (2026-12-21):** "the in-system drive can carry the ship across to a close enough neighbor, with the target system
+  loading in as you near it. Choose the range limit so a trip stays under a few minutes." Built in `docs/continuum/gravity-cross.md`.
+- *The range is 6 ly, the cap between the stars 5 ly a minute.* The gravity drive's own law (a quarter of the distance to the nearest
+  surface) makes the climb out and the fall in take about 115 s for any distance, so the cap sets how the trip grows with the distance.
+  6 ly reaches a neighbor from 97% of the galaxy's systems (Sol: Proxima, Alpha Centauri, Barnard's). 5 ly a minute is the slowest
+  whole number that keeps the standard trip to 6 ly within three minutes (176 s). A start deep in a world's well adds up to half a
+  minute.
+- *The jump's decisions carried over:* the jump's turbulence (halved), no turn on arrival (the attitude carried through the switch), the
+  stars stretching out at the departure and back in before the switch (the jump's stretch at 40%: no warp), arrival in gravitational
+  cruise at 30%, no encounters (none while a cross is under way or at rest in deep space).
+- *The state contract kept:* one live system until the switch, 60 AU from the star ahead (the destination prepared a slice a frame from
+  half way, `continuum.js destinationJob`); an atomic switch (`planArrival`, `commitArrival`); a save mid-trip is the pre-cross state,
+  so no save holds a ship between the stars. After the switch the live state is saved. A cross counts a visit, not a jump.
+- *Deep space, kept simple and safe:* a cancel there coasts the ship to rest, and it stays (no encounters, no fuel burned). J goes on;
+  targeting the system left goes back. A leg begun from rest never fails for fuel, so the ship can't be stranded. A destination that
+  can't be prepared turns the drive back by itself.
+- *Fuel:* twice gravitational cruise's burn, with a 1% reserve to set off: under 5% of a tank at full range.
+  *Source: Claude, for the owner to judge on the card.*
+
 ## 2026-12-23, owner: the live jump buffets, keeps its attitude, and stretches the sky out and in
 
 - **The owner's direction (2026-12-23):** "for the live system jumps, add some jitter and turbulence to the camera view. When the ship

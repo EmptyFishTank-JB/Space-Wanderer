@@ -179,7 +179,7 @@ See `shots.json` for every frame's state and numbers.
   textures): not measured on the card.
 - The constellation lines and the nebulae are the raster's: they smear out with the system left and fade in with the new one rather
   than moving with the stars.
-- The gravity drive to near systems (the TODO's second Continuum item) is not started.
+- The gravity drive to near systems (the TODO's second Continuum item): built 2026-12-26, `docs/continuum/gravity-cross.md`.
 
 ## Giant stars (the owner, 2026-12-26)
 

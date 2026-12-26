@@ -30,6 +30,8 @@ import { saveProfile, factionName } from '../../flight/career.js';
 import { MAP_PICK_R, ROUTE_ROWS } from '../../flight/panels.js';
 import { hex } from '../../render/gfx.js';
 import { toggleBookmark, bookmarkedSystems } from '../../flight/bookmarks.js';
+import { inCrossRange, crossNeed, standardSeconds, legAt, CROSS } from '../../flight/gravity-cross.js';
+import { KM_PER_LY } from '../../flight/continuum.js';
 
 export function galaxyMapOps(pl) {
   const { data, storage, sound, profile, keys } = pl; // (the pilot's own objects, fixed for its life)
@@ -166,6 +168,7 @@ export function galaxyMapOps(pl) {
     const coords = `${s.pos.map((v) => v.toFixed(1)).join(', ')} LY`;
     const lines = [base.name, cls.label || s.cls, coords, s.reach ? `${s.d.toFixed(1)} ly · ${Math.ceil(s.fuel * 100)}% of a tank` : `${s.d.toFixed(1)} ly · out of range`, `Sector: ${sectorOf(s.pos).name}`, ...base.rest]; // (the sector it lies in: src/flight/sectors.js)
     if (pl.session.ship.fuel < s.fuel && s.reach) lines.push('Not enough fuel');
+    if (inCrossRange(s.d) && s.id !== pl.session.scene.sys.id) lines.splice(4, 0, `Gravity cross (J): about ${mmss(standardSeconds(s.d))}, ${Math.ceil(crossNeed(s.d, tankK()) * 100)}% of a tank`); // (within the gravity drive's reach: gravity-cross.js)
     return { name: base.name, lines };
   }
   /** Center the map on a star: the camera glides to it, so the crosshair in the middle sits on it. */
@@ -654,7 +657,8 @@ export function galaxyMapOps(pl) {
    */
   const routeView = () => (pl.session.route ? routeProgress(pl.session.route, pl.session.scene.sys.id, pl.session.ship.fuel) : null);
   /** Plot a route to a star (one jump if it's in reach), and set its first hop as the jump. */
-  function setJump(s) {
+  function setJump(s, opts = {}) {
+    if (opts.cross) return setCross(s);
     const sc = pl.session.scene, seed = pl.session.seed;
     const r = routeTo(s);
     if (r.error) return pl.say(r.error, 3);
@@ -662,6 +666,32 @@ export function galaxyMapOps(pl) {
     routeNext(0);
     const fuelSay = r.runsOutAt < 0 ? 'the tank covers it' : `fuel runs out at jump ${r.runsOutAt + 1}: scoop on the way`;
     pl.say(r.jumps === 1 ? `Jump target: ${s.name}, ${r.ly.toFixed(1)} ly. Face its marker, then J` : `${ROUTE_MODES[r.mode].label} route to ${pl.session.route.name}: ${r.jumps} jumps, ${Math.round(r.ly)} ly; ${fuelSay}`, 4);
+  }
+  const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  const tankK = () => (pl.session.ship.spec && pl.session.ship.spec.fuelK) ?? 1;
+  /**
+   * A neighbor within the gravity drive's reach as the target of a gravity cross (gravity-cross.js): the ship's jump target, marked
+   * as a cross (craft.js: J in gravitational cruise, lined up, sets off; in normal space J engages the gravity drive first). The route
+   * is let go. In deep space (a cross stopped between the stars) the two systems of the cross can be targeted, the way on and the way back.
+   */
+  function setCross(s) {
+    const S = pl.session, sh = S.ship, J = S.jump && S.jump.kind === 'cross' ? S.jump : null;
+    if (sh.jcharge != null || sh.mode === 'hyper') return pl.say('Not while the warp drive is charging', 2);
+    const seed = S.seed, name = s.name || systemName(seed, s.id);
+    if (J) {
+      if (![J.leg.targetId, J.leg.otherId].includes(s.id)) return pl.say(`Out here only ${J.leg.toName} and ${J.leg.fromName} are in reach`, 2.5);
+      const P = legAt(J.leg, J.s), B = s.id === J.leg.targetId ? J.leg.Bt : J.leg.Bo, dv = B.map((v, k) => v - P[k]), dl = Math.hypot(...dv) || 1; // (its way from here, the live frame: the marker)
+      sh.jumpTo = { id: s.id, name, d: dl / KM_PER_LY, fuel: 0, cls: s.cls, dir: dv.map((v) => v / dl), cross: true };
+      return pl.say(J.phase === 'stopped' ? `Gravity cross target: ${name}. J to go` : `Gravity cross target: ${name}`, 2.5);
+    }
+    const here = S.scene.sys.pos, d = Math.hypot(...s.pos.map((v, k) => v - here[k]));
+    if (s.id === S.scene.sys.id) return pl.say('That is the system you are in', 1.6);
+    if (!inCrossRange(d)) return pl.say(`${name} is ${d.toFixed(1)} ly off: the gravity drive reaches ${CROSS.rangeLy} ly. Plot a jump`, 3);
+    S.route = null;
+    sh.jumpTo = { id: s.id, name, d, fuel: crossNeed(d, tankK()), cls: s.cls, dir: sysDir(S.scene.sys, jumpDir(here, s.pos)), cross: true };
+    sound.play('beep', { k: 0.8 });
+    pl.say(`Gravity cross target: ${name}, ${d.toFixed(2)} ly, about ${mmss(standardSeconds(d))}. Gravity drive, face its marker, then J`, 4);
+    pl.save();
   }
   /** The filter's changed: kept with the record (a moment later, so a slider's run of steps saves once). */
   function filterChanged() {
