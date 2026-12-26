@@ -13,6 +13,47 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 
 ---
 
+## 2026-12-26, owner: giant stars at their real size, a giant's arrival in your face, and the star's heat by its surface temperature
+
+- **The owner's direction (2026-12-26):** "for truly large stars like Betelgeuse, it would be cool to arrive and you have this massive star
+  in your face", "tune the arrival distance"; then "I think heat depend on star surface temps would be good" and "If Betelgeuse's planets
+  are that far out, leave them be. I like the realism. The more the game mirrors the real thing, the better."
+- *The catalog's giants have their published size:* Betelgeuse 764 R☉ at 3,600 K, Antares 680 R☉ at 3,660 K, Rigel 78.9 R☉ at 12,100 K,
+  Deneb 203 R☉ at 8,525 K, Canopus 71, Aldebaran 45.1, Polaris 37.5, Arcturus 25.4, Capella 12, Pollux 9 (`star` in
+  `src/space/milkyway.js` CATALOG_SRC, with the papers the numbers are from; the luminosity from the two by Stefan-Boltzmann). They were
+  drawn from their class's ranges before (Betelgeuse a 0.39 R☉ red dwarf). `src/space/system.js realStar` keeps the generated worlds'
+  draws, ids and kinds (a save finds them) and moves each out by the square root of the luminosity's change, so each keeps the light and
+  the temperature it had: Betelgeuse's worlds are 220 to 3,600 AU out, and stay so (the owner). No rare kind (a variant) is rolled over a
+  catalog giant. *Source: the owner; built by Claude.*
+- *The star's heat goes by the light it sends (the rule):* the flux at distance d from a star of radius R and surface temperature T is
+  σT⁴ (R/d)². It is told as the Sun-equivalent distance, (d/R)(5,772 K / T)², and the heat's curve is the game's old one in those radii
+  (`src/flight/craft.js starHeatIn`, `sunRadii`): a star at the Sun's temperature heats exactly as before at every distance (net heating from
+  1.95 radii in, 0.04 a second at the emergency drop); a cool red supergiant is 2.6 times gentler in radii and never heats a ship outside its
+  push; a 12,100 K blue supergiant heats from 8.5 radii; a hot white dwarf, an O star or a Wolf-Rayet star from tens to hundreds of radii.
+  Inside the Sun's push (1.15 Sun-equivalent radii, which only a star hotter than the Sun reaches) the heat grows on as the flux does, up to
+  25 times. The fuel scoop follows the same light for a star hotter than the Sun (scooped from farther out, where it heats); a cooler star
+  is scooped where it always was, by radius (`scoopDepth`): the scoop takes the corona, which every star has close in, so no star that
+  could be scooped stops being so, and a red giant or a red dwarf is scooped with little or no heat. The emergency drop (1.3 radii) and the
+  star's push (1.15 radii) stay by radius. A black hole sends no heat. *Source: the owner ("heat depend on star surface temps"); the
+  scoop's split and the 25 times cap are Claude's.*
+- *The arrival's distance (`src/flight/arrival.js`, ARRIVE):* a star up to two of the Sun's radii is arrived at six radii and 200,000 km
+  out, to the kilometer, as before; a giant closer in radii the bigger it is (eased by log radius) down to 1.7 radii at Betelgeuse's size and
+  past it, its disc 72 degrees across, the default lens's width, so Betelgeuse and Antares fill the view wall to wall; a giant's drop is
+  never past half its innermost world's orbit. Over all of that, the heat's limit: never where flying straight at the star at the arrival's
+  30% throttle would heat the ship within 15 seconds (`coolSeconds`, `heatSafeRadii`), and never inside 1.45 radii (outside the star, its push
+  and its emergency drop). So the cool giants come in close (Betelgeuse 1.7 radii, Aldebaran 3.8, Arcturus 4.1), and hot stars are
+  arrived at farther out than before, whatever their size: Rigel 8.6 radii (was 6.0), Spica 9.4, Regulus 41, an O star about 80, a
+  Wolf-Rayet star hundreds; Sirius 7.1 (was 6.2). Before, those arrivals would have been inside the heat the new rule gives them. A ship
+  saved closer to a star than 1.45 radii (only a save from before the giants had their size) is moved back out along the same line to the
+  arrival's distance when the game loads (`src/flight/savegame.js clearOfStar`). *Source: the owner ("tune the arrival distance"); the
+  numbers are Claude's.*
+- *The card's giant face (card-only, `src/flight/giantstar.js`):* a cool giant gets a handful of huge convection cells with dark lanes,
+  finer cells inside, one brighter side, a deep limb and a less washed-out orange middle (after VLTI and ALMA's images of Betelgeuse and
+  Antares); a red supergiant its corona as a soft red envelope and a weaker glare when its disc is large. A star hotter than 7,000 K takes
+  its colors on the card from its temperature (Deneb white, not the orange-tan a large disc showed), and very large discs lose the granule
+  contour lines. The processor draws what it drew. The HUD's target panels keep what kind a star is whole ("RED SUPERGIANT", not "RED":
+  `hud.js fitKind`, `kindLines`). *Source: Claude, under the owner's graphics-card-leads rule.*
+
 ## 2026-12-23, owner: the live jump buffets, keeps its attitude, and stretches the sky out and in
 
 - **The owner's direction (2026-12-23):** "for the live system jumps, add some jitter and turbulence to the camera view. When the ship
