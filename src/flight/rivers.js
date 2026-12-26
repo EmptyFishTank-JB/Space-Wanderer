@@ -81,7 +81,7 @@ export function makeRivers(o) {
   rv.canyons.forEach((C, i) => { C.id = 1e15 + i; });
   return rv;
 }
-const MEMO_MAX = 300000;
+const MEMO_MAX = 160000;
 function trim(rv) { if (rv.memo.size + rv.gmemo.size + rv.merged.size > MEMO_MAX) { rv.memo.clear(); rv.gmemo.clear(); rv.merged.clear(); rv.cells.forEach((m) => m.clear()); } }
 
 const nodeKey = (k, f, ix, iy, K) => k + 8 * (f + 6 * (ix + K * iy));
