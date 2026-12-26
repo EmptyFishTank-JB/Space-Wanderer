@@ -18,6 +18,7 @@ import { TEX_W, TEX_H } from '../render/celestial.js';
 import { gpuRings } from './gpu-rings-draw.js';
 import { fineMap } from './gpu-fine-map.js';
 import { glError } from '../render/gpu/gl-check.js';
+import { emissiveFor } from '../render/emissive.js';
 
 /** The shader's samplers and the texture units they're bound to (the raster's colors and depths, the worlds' faces and extras). */
 export const SAMPLERS = { uBase: 0, uBaseZ: 1, uFace: 2, uAux: 3, uHi: 4 };
@@ -128,6 +129,7 @@ export class GpuWorlds {
     gl.activeTexture(gl.TEXTURE0 + SAMPLERS.uAux); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.aux);
     gl.activeTexture(gl.TEXTURE0 + SAMPLERS.uHi); gl.bindTexture(gl.TEXTURE_2D, this.hiTable(hiEntryOf(run)));
     gl.useProgram(this.prog);
+    { const hdr = F.colorMode === 'hdr'; gl.uniform2f(this.uStar || (this.uStar = gl.getUniformLocation(this.prog, 'uStar')), emissiveFor('star', hdr), emissiveFor('point', hdr)); } // (a byte frame: 1, 1)
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.ubo);
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

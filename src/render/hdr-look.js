@@ -1,0 +1,88 @@
+// The float frame's look (docs/float-frame/README.md, phases 2 to 4): what the card does with light brighter than white once it is in the frame. Card only, and only on a float
+// frame (frame.js colorMode 'hdr'); a byte frame and the processor's picture are as they were. Three parts, each with its numbers here once, for the shaders (post-gl.js) and
+// for their plain-JS twins (the tests, and a reference to read):
+//
+// - THE LIGHT SOURCES above white (emissive.js): the star's face, its glare, beacons and lamps.
+// - THE GLARE (post-gl.js glare*): a wide glow and a short cross of light made only of the light ABOVE white, on copies of the picture at the game's own 320 x 180 (a block of
+//   the render scale's pixels a texel), laid back at that size too, so it steps in the picture's own pixels and the palette and dither after it see it as they see the rest.
+//   A picture with nothing above white has no glare at all: on today's content it changes nothing. It follows the BLOOM row (OFF: none; LOW: two levels, no cross; HIGH: all).
+// - THE EYE (post-gl.js eye*): the exposure eased toward what the picture's light asks for, measured on the card into a 1 x 1 texture that the tone pass reads, so nothing is read
+//   back. A dead band round the game's own look (a day landscape, a lit hall, a planet from orbit stay at exposure 1); past it the eye stops down for a star filling the view and
+//   opens a little in the dark; quicker to a bright view than to a dark one, as eyes are. It follows the TONE MAPPING row (FILMIC on a float frame; OFF: a plain clamp, no eye).
+//
+// ?hdrlook=1 draws the float frame as phase 1 left it (none of the three), for before-and-after pictures from one state (tools/hdr-look-shots.mjs); ?gpueye=0 holds the
+// exposure at 1. Importable in Node: nothing runs on load but the address's read.
+
+/** Switches: { look } (false: phase 1's float frame), { eye } (false: exposure held at 1). The shots tool sets them in the page. */
+export const HDR_LOOK = { look: true, eye: true };
+try {
+  const q = new URLSearchParams((globalThis.location && globalThis.location.search) || '');
+  if (q.get('hdrlook') === '1') HDR_LOOK.look = false;
+  if (q.get('gpueye') === '0') HDR_LOOK.eye = false;
+} catch { /* no address */ }
+
+/**
+ * The glare's options at a BLOOM level (1 low, 2 high; 0 none) and render scale s: k (the glow's strength, added to the encoded values as the float frame's bloom adds),
+ * levels (the copies, each half the last: 80 x 45, 40 x 23, ...), the weight of each wider level against the one before (fall), the cross's strength and reach (in the
+ * picture's own pixels; 0: none) and its fall-off a pixel, and the most a pixel's light over white counts for (a single blazing pixel would else light the whole frame).
+ */
+export const glareOptions = (level, s = 1) => (level >= 2
+  ? { k: 0.8, levels: 4, fall: 0.8, cross: 0.3, reach: 24, decay: 0.87, cap: 24, scale: s }
+  : level === 1 ? { k: 0.55, levels: 2, fall: 0.7, cross: 0, reach: 0, decay: 0.87, cap: 24, scale: s } : null);
+
+/** A glow's weights by level, as the up chain adds them (each level plus `fall` times the wider one under it): level i's share of the whole. */
+export function glareWeights(o) {
+  const w = [];
+  for (let i = 0; i < o.levels; i++) w.push(Math.pow(o.fall, i));
+  return w;
+}
+
+/**
+ * The eye. Its meter: the picture in 16 x 9 cells, 6 x 6 samples a cell, each sample's luminance (linear light, Rec. 709) counted when it is lit (over `lit`: black sky and
+ * unlit hull are not what an eye adapts to), as the mean of its log; cells weighted toward the middle. L is the lit samples' log-average, cover their share.
+ * Its target: 1 while L is in [lo, hi]; above hi, (hi / L) ^ down (never under min); under lo, (lo / L) ^ up (never over max); drawn toward 1 where little is lit
+ * (cover under coverLo: 1; over coverHi: all of it). Its pace: the exposure eases (in its log) with a time constant of tauDown seconds toward a darker exposure (a bright
+ * view) and tauUp toward a brighter one (the dark), and is snapped to its target after a gap over `gap` seconds (a pause, a menu, a new scene) or when it holds nothing yet.
+ */
+export const EYE = {
+  cells: [16, 9], samples: 6, lit: 0.003, center: 0.6,
+  lo: 0.035, hi: 0.3, up: 0.5, down: 0.75, min: 0.35, max: 1.3,
+  coverLo: 0.04, coverHi: 0.3,
+  tauDown: 0.55, tauUp: 2.2, gap: 1,
+  luma: [0.2126, 0.7152, 0.0722],
+};
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** The eye's target exposure for a picture's lit log-average L and lit share cover (the shader's twin). */
+export function eyeTarget(L, cover, E = EYE) {
+  let t = 1;
+  if (L > E.hi) t = Math.max(E.min, Math.pow(E.hi / L, E.down));
+  else if (L < E.lo) t = Math.min(E.max, Math.pow(E.lo / Math.max(L, 1e-6), E.up));
+  return Math.exp(Math.log(t) * smooth(E.coverLo, E.coverHi, cover));
+}
+/** One step of the eye: the exposure e eased toward target t over dt seconds (the shader's twin). e <= 0 or not finite (nothing yet), or dt over the gap: the target. */
+export function eyeStep(e, t, dt, E = EYE) {
+  if (!(e > 0) || !Number.isFinite(e) || dt > E.gap) return t;
+  const tau = t < e ? E.tauDown : E.tauUp, a = 1 - Math.exp(-Math.max(0, dt) / tau);
+  return Math.exp(Math.log(e) + (Math.log(t) - Math.log(e)) * a);
+}
+/** A cell's weight toward the middle of the picture (u, v: the cell's middle in 0..1). */
+export const eyeWeight = (u, v, E = EYE) => 1 - E.center * Math.min(1, ((u - 0.5) ** 2 + (v - 0.5) ** 2) / 0.5);
+/**
+ * The eye's meter in JS over a picture of linear light (rgb: Float32Array of w x h x 3): { L, cover } as the card's two passes take them (the cells, their samples at the
+ * same places, the weights). For the tests.
+ */
+export function eyeMeter(rgb, w, h, E = EYE) {
+  const [cx, cy] = E.cells, n = E.samples;
+  let sw = 0, sl = 0, sc = 0;
+  for (let j = 0; j < cy; j++) for (let i = 0; i < cx; i++) {
+    let lg = 0, lit = 0;
+    for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
+      const x = Math.min(w - 1, Math.floor(((i + (a + 0.5) / n) * w) / cx)), y = Math.min(h - 1, Math.floor(((j + (b + 0.5) / n) * h) / cy)), k = (y * w + x) * 3;
+      const l = E.luma[0] * rgb[k] + E.luma[1] * rgb[k + 1] + E.luma[2] * rgb[k + 2];
+      if (l > E.lit) { lg += Math.log(Math.min(l, 64)); lit++; }
+    }
+    const wt = eyeWeight((i + 0.5) / cx, (j + 0.5) / cy, E);
+    sw += wt * n * n; sl += wt * lg; sc += wt * lit;
+  }
+  return { L: sc > 0 ? Math.exp(sl / sc) : 0, cover: sc / sw };
+}
