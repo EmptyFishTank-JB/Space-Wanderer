@@ -125,7 +125,14 @@ export function impactsOf(body) {
   const G = geologyOf(body), P = terrainOf(body), [e1, e2, ax] = body.basis;
   const hot = P && P.hot ? P.hot.map((h) => [0, 1, 2].map((k) => e1[k] * h.c[0] + ax[k] * h.c[1] + e2[k] * h.c[2])) : [];
   const imp = (body._imp = impactSites(body, G, (n) => broadAt(body, n), hot, finestSpacingM(body), !!P));
-  for (const F of imp.feats.filter((q) => q.kind === IMP.mare).sort((a, b) => a.ord - b.ord)) F.p[0] = Math.fround(mareLevel(body, F));
+  const done = [];
+  for (const F of imp.feats.filter((q) => q.kind === IMP.mare).sort((a, b) => a.ord - b.ord)) {
+    let L = mareLevel(body, F);
+    // (a younger mare that overlaps an older one floods no higher than a little over it: lava does not stand up over a neighbor's plain)
+    for (const M of done) if (Math.hypot(F.n[0] - M.n[0], F.n[1] - M.n[1], F.n[2] - M.n[2]) * imp.Rm < 0.9 * (Math.max(F.R, F.p[1]) + Math.max(M.R, M.p[1]))) L = Math.min(L, M.p[0] + 150);
+    F.p[0] = Math.fround(L);
+    done.push(F);
+  }
   return imp;
 }
 addBound((body) => (hasV3(body) ? impactBoundKm(body) : 0));
@@ -139,7 +146,7 @@ function impactBoundKm(body) {
   }
   return up / 1000;
 }
-/** The level (m) a mare floods to: what lies under it (older features in, this one's damping of the ranges too), its 65th percentile and 40 m. */
+/** The level (m) a mare floods to: what lies under it (older features in, this one's damping of the ranges too), its 85th percentile and 30 m: a few highs stand out of it. */
 function mareLevel(body, F) {
   const hs = [], Rm = body.R * 1000;
   for (let i = 0; i < 48; i++) {
@@ -148,9 +155,9 @@ function mareLevel(body, F) {
     hs.push(height3(body, m.map((v) => v / l), 1000, body.flats, [0, 0], { ordMax: F.ord, maskWith: F, noDry: true })[0] * 1000);
   }
   hs.sort((a, b) => a - b);
-  return hs[Math.floor(0.65 * (hs.length - 1))] + 40;
+  return hs[Math.floor(0.85 * (hs.length - 1))] + 30;
 }
-const LIST = [], MLIST = [];
+const LIST = [], MLIST = [], LAND1 = [0, 0];
 /** The impacts' marks at a body-fixed direction (for the tools and a world's looks): { bright, dark } (0..1, the card's), the height they add there (m), and the features there. */
 export function impactFlags(body, n, sM = finestSpacingM(body)) {
   const imp = impactsOf(body), Rm = body.R * 1000, list = impactsAt(imp, n, sM, true, []);
@@ -183,10 +190,12 @@ function height3(body, n, sM, flats, out, opt, keepBase = false) {
   // (stage 4: the craters, volcanoes and maria here, oldest first; their insides take the ranges away)
   let list = impactsAt(impactsOf(body), n, sM, false, LIST);
   if (opt && opt.ordMax !== undefined) list = list.filter((F) => F.ord < opt.ordMax);
-  let mask = 0;
-  if (opt && opt.maskWith) { MLIST.length = 0; MLIST.push(...list, opt.maskWith); mask = impactMask(MLIST, px, py, pz, Rm); } else if (list.length) mask = impactMask(list, px, py, pz, Rm);
+  let m0 = 0, m1 = 0;
+  const ml = opt && opt.maskWith ? ((MLIST.length = 0), MLIST.push(...list, opt.maskWith), MLIST) : list;
+  if (ml.length) { m0 = impactMask(ml, px, py, pz, Rm, sM); m1 = impactMask(ml, px, py, pz, Rm, 2 * sM); }
   const regs = opt && opt.noDry ? { count: 0 } : dryOf(body), damp = regs.count ? dryDamp(regs, G, px, py, pz) * f.kDry : 0; // (stage 3: sand fills the lows and lies flat; the ranges and the rolling detail give way to it)
-  landforms(G, px, py, pz, sM, mount, rough, f.fadeK * (1 - damp) * (1 - mask), f.detailK * (1 - 0.85 * damp) * (1 - 0.5 * mask), roomOf(u), LAND);
+  landforms(G, px, py, pz, sM, mount, rough, f.fadeK * (1 - damp), f.detailK * (1 - 0.85 * damp) * (1 - 0.5 * m0), roomOf(u), LAND, m0);
+  if (m1 !== m0) LAND[1] = landforms(G, px, py, pz, sM, mount, rough, f.fadeK * (1 - damp), f.detailK * (1 - 0.85 * damp) * (1 - 0.5 * m1), roomOf(u), LAND1, m1)[1]; // (the parent grid's band carries fewer features)
   if (regs.count) dryLand(regs, G, px, py, pz, sM, f.kDry, DRY); else { DRY.own = DRY.par = DRY.pw = 0; }
   const hb0 = base * 1000 + LAND[0] + DRY.own, hb1 = base * 1000 + LAND[1] + DRY.par;
   HB[0] = hb0; HB[1] = hb1;

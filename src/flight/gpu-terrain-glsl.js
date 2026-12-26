@@ -320,7 +320,7 @@ uint layerKey(uint tag, int e) {
   return v.x;
 }
 // landforms.js landforms(), line for line: x the height on the grid whose finest octave is uEMin (spacing gS), y on the parent's
-vec2 landforms(vec3 loc, float mount, float rough, float fadeK, float detailK, float room) {
+vec2 landforms(vec3 loc, float mount, float rough, float fadeK, float detailK, float room, float flatK) {
   int eMin = uEMin;
   float own = 0.0, par = 0.0, stp = uL1.z, q = uL1.w, bump = uL2.x, kd = uL2.y, tail = uL2.z;
   gSlope = vec2(0.0);
@@ -360,16 +360,16 @@ vec2 landforms(vec3 loc, float mount, float rough, float fadeK, float detailK, f
         amp *= stp;
       }
       float uplift = 0.22 * M;
-      own += uplift + (M * (sum + tail * w * damp * rem)) / norm;
-      par += uplift + (M * (psum + tail * pw * pdamp * prem)) / norm;
-      slope *= M / norm;
+      own += uplift + ((1.0 - flatK) * M * (sum + tail * w * damp * rem)) / norm;
+      par += uplift + ((1.0 - flatK) * M * (psum + tail * pw * pdamp * prem)) / norm;
+      slope *= (1.0 - flatK) * M / norm;
       vec3 ax = cross(uAX, n), east = normalize(dot(ax, ax) > 1e-8 ? ax : cross(uE1, n)); // (the world's east; at a pole, any way along the ground)
       gSlope = vec2(dot(slope, east), dot(slope, cross(n, east)));
     }
     float mask = smth(uL1.x, uL1.x + 0.16, gnoise(loc, 16, layerKey(9u, 16)));
     if (mask > 0.0) {
       float d0 = gnoise(qp, 15, layerKey(10u, 15)) * 16384.0;
-      float H = uL0.z * mask * fadeK * smth(-0.05, 0.3, gnoise(loc, 13, layerKey(11u, 13)));
+      float H = uL0.z * mask * fadeK * (1.0 - flatK) * smth(-0.05, 0.3, gnoise(loc, 13, layerKey(11u, 13)));
       float j9 = 9 >= eMin ? 0.3 * 512.0 * gnoise(loc, 9, layerKey(12u, 9)) : 0.0, j7 = 7 >= eMin ? 0.3 * 128.0 * gnoise(loc, 7, layerKey(12u, 7)) : 0.0, j5 = 5 >= eMin ? 0.3 * 32.0 * gnoise(loc, 5, layerKey(12u, 5)) : 0.0;
       for (int k = 0; k < 2; k++) {
         float sp = k == 0 ? gS : 2.0 * gS, d = d0;
@@ -432,9 +432,11 @@ void terrain3At(vec3 off, out float hOwn, out float hPar, out float wetM) {
   }
   float fadeK = kc * kf * (1.0 - smth(0.02, 0.25, river)), detailK = kc * (0.3 + 0.7 * kf) * (1.0 - 0.6 * smth(0.05, 0.4, river));
   float base = R * u;
-  float mask = impMask(off); // (stage 4: impacts.js; the ranges give way inside craters, volcanoes and maria)
+  float m0 = impMask(off, gS), m1 = impMask(off, 2.0 * gS); // (stage 4: impacts.js; the ranges' ridges give way inside craters, volcanoes and maria, on each grid as its own band has them)
   float kDry = kc * kf, damp = dryDamp(loc) * kDry; // (stage 3: drylands.js, terrain3.js heightSmooth3)
-  vec2 L = landforms(loc, mount, rough, fadeK * (1.0 - damp) * (1.0 - mask), detailK * (1.0 - 0.85 * damp) * (1.0 - 0.5 * mask), 1.0 - 0.55 * smth(0.25, 0.85, u));
+  float room = 1.0 - 0.55 * smth(0.25, 0.85, u);
+  vec2 L = landforms(loc, mount, rough, fadeK * (1.0 - damp), detailK * (1.0 - 0.85 * damp) * (1.0 - 0.5 * m0), room, m0);
+  if (m1 != m0) L.y = landforms(loc, mount, rough, fadeK * (1.0 - damp), detailK * (1.0 - 0.85 * damp) * (1.0 - 0.5 * m1), room, m1).y;
   vec4 D = dryLand(loc, gS, kDry);
   float hb0 = base * 1000.0 + L.x + D.x, hb1 = base * 1000.0 + L.y + D.y;
   vec2 A = impApply(off, gS, hb0, hb1);

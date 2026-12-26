@@ -67,9 +67,10 @@ const smooth = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t
 /**
  * The landforms' height (m) at a point p (m, body-fixed, on the sea-level sphere) of the world whose record is G (geology.js): out[0] on the grid whose finest octave is eMin (eMinOf its vertex
  * spacing s, m), out[1] on the parent's (2s, eMin + 1). mount: the plates' mountain field there (0..1; 0 with none), rough: the ground's roughness (0..1), fadeK: how far the ranges and scarps
- * are let (0 at the sea, on a settlement's ground, in a river's valley), detailK: the same for the rolling detail, room: the share of a range's height there is room for on this ground.
+ * are let (0 at the sea, on a settlement's ground, in a river's valley), detailK: the same for the rolling detail, room: the share of a range's height there is room for on this ground, flatK:
+ * how much of the ranges' ridges and the scarps' steps give way while their uplift stays (stage 4: inside a crater, a volcano, a mare).
  */
-export function landforms(G, px, py, pz, s, mount, rough, fadeK, detailK, room = 1, out = [0, 0]) {
+export function landforms(G, px, py, pz, s, mount, rough, fadeK, detailK, room = 1, out = [0, 0], flatK = 0) {
   const K = G.keys, eMin = eMinOf(s);
   let own = 0, par = 0;
   // ---- the rolling detail, 8 km down to 8 m ----
@@ -108,15 +109,15 @@ export function landforms(G, px, py, pz, s, mount, rough, fadeK, detailK, room =
         if (e > eMin) { psum += c; pw = w; pdamp = damp; } else prem += a;
       }
       const uplift = 0.22 * M;
-      own += uplift + (M * (sum + G.tail * w * damp * rem)) / norm;
-      par += uplift + (M * (psum + G.tail * pw * pdamp * prem)) / norm;
+      own += uplift + ((1 - flatK) * M * (sum + G.tail * w * damp * rem)) / norm;
+      par += uplift + ((1 - flatK) * M * (psum + G.tail * pw * pdamp * prem)) / norm;
     }
     // ---- fault scarps: a sharp step along a wandering line, the ground easing back over a few kilometres behind it ----
     const mask = smooth(G.scarpT, G.scarpT + 0.16, gnoise(px, py, pz, 16, K[TAG.scarpMask][16]));
     if (mask > 0) {
       const d0 = gnoise(qx, qy, qz, 15, K[TAG.scarpLine][15]) * 16384;
       // (in lengths of a few kilometres that die away at their ends: a whole contour line would draw a round table)
-      const H = G.scarpM * mask * fadeK * smooth(-0.05, 0.3, gnoise(px, py, pz, 13, K[TAG.scarpStep][13]));
+      const H = G.scarpM * mask * fadeK * (1 - flatK) * smooth(-0.05, 0.3, gnoise(px, py, pz, 13, K[TAG.scarpStep][13]));
       // (the rim's jagged line: its finer waves dropped with the grid too, so each height is the one its own grid draws)
       const at = (lo, sp) => {
         let d = d0;

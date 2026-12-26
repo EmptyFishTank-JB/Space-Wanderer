@@ -246,7 +246,9 @@ export function impactSites(body, G, at, hot, sFine, plates = false) {
     });
   }
   if (!(kn.craters > 0)) feats = feats.filter((F) => F.kind !== IMP.crater);
-  if (!(kn.volcanism > 0) && !sol) feats = feats.filter((F) => F.kind === IMP.crater || F.kind === IMP.mare);
+  const set = (body.b && body.b.landforms) || {}; // (Sol's own are kept unless the record turns them off by name)
+  if (!(kn.volcanism > 0) && (!sol || set.volcanism === 0)) feats = feats.filter((F) => F.kind === IMP.crater || F.kind === IMP.mare);
+  if (set.maria === 0) feats = feats.filter((F) => F.kind !== IMP.mare);
   const rMax = sol ? 0.012 * Rm : Infinity, cells = cellParams(body, G, kn, sFine, rMax);
   if (body.b && body.b.id === 'io') cells.p = 0; // (Io is resurfaced faster than anything strikes it)
   return { Rm, feats, cells, kn };

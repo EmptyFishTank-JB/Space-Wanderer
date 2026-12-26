@@ -254,16 +254,16 @@ export function packImpacts(list, mid, data, row) {
 }
 
 // ───────── the profiles (both twins) ─────────
-/** How much of the landforms' ranges a feature's inside takes away (crater floors, volcanoes' bodies, maria): 0..1, the most of any. p: the sample (m). */
-export function impactMask(list, px, py, pz, Rm) {
+/** How much of the landforms' ridges a feature's inside flattens (crater floors, volcanoes' bodies, maria): 0..1, the most of any. p: the sample (m); sp: the grid's spacing (a feature fades in with its band). */
+export function impactMask(list, px, py, pz, Rm, sp) {
   let m = 0;
   for (const F of list) {
     const dx = px - F.c[0], dy = py - F.c[1], dz = pz - F.c[2], r = 2 * Rm * Math.asin(Math.min(1, Math.sqrt(dx * dx + dy * dy + dz * dz) / (2 * Rm)));
     if (r >= F.reach) continue;
     const x = r / F.R;
     let k = 0;
-    if (F.kind === IMP.crater) k = (1 - smooth(0.7, 1, x)) * smooth(2000, 8000, F.R) * (1 - 0.5 * F.age);
-    else if (F.kind === IMP.shield || F.kind === IMP.strato || F.kind === IMP.caldera) k = 0.8 * (1 - smooth(0.5, 1, x));
+    if (F.kind === IMP.crater) k = (1 - smooth(0.6, 0.95, x)) * smooth(2000, 8000, F.R) * (1 - F.age) * (1 - F.age) * (1 - smooth(200000, 600000, F.R)) * smooth(2 * sp, 4 * sp, F.R); // (a fresh crater's floor; an old basin keeps its hills)
+    else if (F.kind === IMP.shield || F.kind === IMP.strato || F.kind === IMP.caldera) k = 0.8 * (1 - smooth(0.5, 1, x)) * smooth(2 * sp, 4 * sp, F.R);
     else if (F.kind === IMP.mare) k = 0.9 * (1 - smooth(0.8, 1, r / Math.max(F.R, F.p[1])));
     if (k > m) m = k;
   }
@@ -293,7 +293,7 @@ function craterNoise(F, cs, sn, x, lx, ly) {
   N[2] = nz(lx / F.R * 9, ly / F.R * 9, 3.5, ikey(s, 4)); // the central peaks' cluster
   N[3] = nz(cs * 24, sn * 24, x * 2.5, ikey(s, 5)); // the ejecta's hummocks, streaked outward
   const ray = F.p[9] % 2;
-  if (ray > 0) N[4] = smooth(0.25, 0.75, nz(cs * 7, sn * 7, 6.5, ikey(s, 6))) * smooth(-0.3, 0.4, nz(cs * 7, sn * 7, 8.5 + x * 0.35, ikey(s, 7))); else N[4] = 0;
+  if (ray > 0) N[4] = smooth(0.12, 0.45, Math.abs(nz(cs * 9, sn * 9, 6.5, ikey(s, 6)))) * smooth(-0.35, 0.25, nz(cs * 9, sn * 9, 8.5 + x * 0.35, ikey(s, 7))); else N[4] = 0; // (rays: narrow where the noise stands far from nought, broken along their length)
 }
 /** A crater's height (m) at x (r / R) on a grid of spacing sp, and how much of the older relief its inside wipes (into K). */
 const K = { k: 0, br: 0, dk: 0 };
@@ -425,21 +425,27 @@ function mare(F, lx, ly, cs, sn, sp) {
 }
 
 const OUT = { h0: 0, h1: 0, br: 0, dk: 0 };
+/** Features a sample keeps apart (each one's share, so a younger one can wipe the older ones of its own size and smaller); past these they are summed and kept. */
+export const MAX_KEEP = 32;
+const KD0 = new Float64Array(MAX_KEEP), KD1 = new Float64Array(MAX_KEEP), KR = new Float64Array(MAX_KEEP);
+/** How much of an older feature of radius Ro a younger one of radius R wipes, of its own wipe: all of what is up to twice its size, none of what is four times it (a small crater does not dig the hole of a basin's whole relief). */
+const wipeOf = (Ro, R) => smooth(4, 2, Ro / R);
 /**
  * The features of list (oldest first) at the sample p (m, on the sea-level sphere), on top of the ground hb0 (m: on the grid of spacing sp) and hb1 (the parent's, 2 sp). Returns { h0, h1 (what
- * they add, m), br, dk (the card's marks: bright, dark, 0..1) }. marks: work the marks out too.
+ * they add, m), br, dk (the card's marks: bright, dark, 0..1) }. marks: work the marks out too. A younger feature's inside wipes what older ones of its size and smaller left there (K.k: its wipe);
+ * a mare fills to its level over all of it, and counts as its own size.
  */
 export function applyImpacts(list, px, py, pz, Rm, sp, hb0, hb1, marks = false, out = OUT) {
-  let c0 = 0, c1 = 0, br = 0, dk = 0;
+  let n = 0, s0 = 0, s1 = 0, f0 = 0, f1 = 0, br = 0, dk = 0; // (n kept apart; s0, s1 their sums; f0, f1 the rest's)
+  const keep = (d0, d1, R) => { if (n < MAX_KEEP) { KD0[n] = d0; KD1[n] = d1; KR[n] = R; n++; } else { f0 += d0; f1 += d1; } s0 += d0; s1 += d1; };
   for (const F of list) {
     if (!geom(F, px, py, pz, Rm, marks ? F.reachMark : F.reach)) continue;
     const { x, cs, sn, lx, ly } = G;
     if (F.kind === IMP.mare) {
       if (G.r >= F.reach) continue;
       mare(F, lx, ly, cs, sn, sp);
-      if (marks) dk = Math.max(dk, MARE.w * smooth(-20, 20, MARE.t0 - (hb0 + c0)) * F.p[3]);
-      c0 += MARE.w * Math.max(0, MARE.t0 - (hb0 + c0));
-      c1 += MARE.w * Math.max(0, MARE.t1 - (hb1 + c1));
+      if (marks) dk = Math.max(dk, MARE.w * smooth(-20, 20, MARE.t0 - (hb0 + s0)) * F.p[3]);
+      keep(MARE.w * Math.max(0, MARE.t0 - (hb0 + s0)), MARE.w * Math.max(0, MARE.t1 - (hb1 + s1)), Math.max(F.R, F.p[1]));
       continue;
     }
     // (the parent's grid first, its fade at twice the spacing; then this grid's, with the marks)
@@ -455,9 +461,16 @@ export function applyImpacts(list, px, py, pz, Rm, sp, hb0, hb1, marks = false, 
     }
     k0 = K.k;
     const br0 = K.br, dk0 = K.dk;
-    if (G.r < F.reach) { c0 = c0 * (1 - k0) + d0; c1 = c1 * (1 - k1) + d1; }
+    if (G.r < F.reach) {
+      if (k0 > 0 || k1 > 0) {
+        s0 = f0; s1 = f1;
+        for (let j = 0; j < n; j++) { const w = wipeOf(KR[j], F.R); KD0[j] *= 1 - k0 * w; KD1[j] *= 1 - k1 * w; s0 += KD0[j]; s1 += KD1[j]; }
+      }
+      keep(d0, d1, F.R);
+    }
     if (marks) { if (br0 > br) br = br0; if (dk0 > dk) dk = dk0; }
   }
+  const c0 = s0, c1 = s1;
   out.h0 = c0; out.h1 = c1; out.br = br; out.dk = dk;
   return out;
 }
