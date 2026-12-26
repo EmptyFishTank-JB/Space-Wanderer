@@ -146,7 +146,7 @@ export function travelOps(pl) {
     const d = S.destination;
     if (!S.fieldJob && S.jumpField && !S.jumpField.full && d && d.sky && J.leg.fromId === S.systemId) S.fieldJob = jumpFieldJob(S.seed, data.space, S.scene.sys, S.sky, d.sys, d.sky); // (the destination's sky made: the field again, whole)
     if (sh.crossCancel) { sh.crossCancel = false; crossKey(); if (!S.jump) return; }
-    if (S.crossSkip != null) { const P = J.leg.prof; J.tau = Math.max(J.tau, Math.min(S.crossSkip, P.T - 1e-6)); S.crossSkip = null; } // (the screenshots: the trip's clock moved on; its place is a pure function of it)
+    if (S.crossSkip != null && !J.stop) { const P = J.leg.prof, t = Math.max(J.tau, Math.min(S.crossSkip, P.T - 1e-6, J.destinationStatus === 'ready' || J.leg.targetIsLive || J.phase === 'in' ? Infinity : P.tArr - 1e-6)); if (sh.fuel !== undefined) sh.fuel = Math.max(0, sh.fuel - crossFuel(t - J.tau, J.tankK)); J.tau = t; S.crossSkip = null; } // (the screenshots: the trip's clock moved on, its fuel burned; its place is a pure function of it; never past the switch unprepared)
     const hold = S.crossHold != null && J.tau >= S.crossHold && !J.stop; // (the screenshots: the trip held at a moment of it)
     const r = crossTick(S, hold ? 0 : dt, { space: data.space, budgetMs: Math.max(0.5, CONTINUUM.budgetMs - (performance.now() - t0)), fieldReady: !S.fieldJob && !!S.jumpField && (S.jumpField.full || J.leg.targetIsLive) });
     if (!r) return;

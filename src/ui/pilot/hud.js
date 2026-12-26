@@ -319,10 +319,10 @@ export function hudOps(pl) {
         else o.prompts.push(`${jc.block.name.toUpperCase()} IN THE WAY: FLY ROUND IT`);
       }
       // the jump marker: where the star is, and whether the way to it is clear
-      if (c.jumpTo && c.mode !== 'hyper') { const jc = jumpCheck(sc, c); if (jc) o.jump = { dir: jc.dir, aligned: jc.off <= JUMP_ALIGN, block: jc.block && jc.block.name, name: c.jumpTo.name }; }
+      if (c.jumpTo && c.mode !== 'hyper') { const jc = jumpCheck(sc, c); if (jc) o.jump = { dir: jc.dir, aligned: jc.off <= JUMP_ALIGN, block: jc.block && jc.block.name, name: c.jumpTo.name, cross: !!c.jumpTo.cross }; }
       const ceil = scCeiling(sc, cw), scKey = lined ? K('SHIFT+J', 'ship.gravity') : K('J', 'ship.drive'); // lined up with a jump, the combination jumps: gravity drive is its own key then
       if (c.mode === 'normal' && !(st && v3.len(v3.sub(cw, st.c)) < 5) && c.fr.kind !== 'station') o.prompts.push(...(ceil.below && feedback.approach(o, c, sc) || [ceil.below ? `CLIMB ABOVE ${fmtDist(ceil.min)} FOR GRAVITY DRIVE` : c.gear ? `${K('L', 'ship.gear')} GEAR UP, THEN ${scKey} GRAVITY DRIVE` : `${scKey} GRAVITY DRIVE`]));
-      if (c.mode === 'gravity') o.prompts.push(`${scKey} DISENGAGE GRAVITY DRIVES`);
+      if (c.mode === 'gravity' && !c.cross) o.prompts.push(`${scKey} DISENGAGE GRAVITY DRIVES`); // (not in a gravity cross: J is its key, above)
       if (c.mode === 'glide') o.prompts.push(c.glide && c.glide.site ? 'GLIDE: PITCH AND YAW STEER, OR PICK ANOTHER TARGET' : 'GLIDE: PITCH AND YAW STEER');
       // something to scoop near: the cargo scoop
       if (c.mode === 'normal' && !c.hatch && pl.session.loot.some((l) => v3.len(v3.sub(toWorld(sc, l.fr, l.p), cw)) < 1.5)) o.prompts.push(`${K('HOME', 'ship.hatch')} DEPLOY THE CARGO SCOOP`);

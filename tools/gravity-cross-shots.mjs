@@ -79,12 +79,14 @@ async function open() {
 }
 /** In gravitational cruise beyond Earth, nose on the target (its marker: the jump direction), the target set as a cross; then J. */
 async function setOff(p) {
-  await p.evaluate((view) => { const P = window.__pilot, S = P.session; S.comms.length = 0; S.inside = false; S.at = null; S.noEncounters = true; P.dev.setView('ship', view); }, VIEW);
+  await p.waitForFunction(() => window.__pilot.session.systemId === 'real:sol', null, { timeout: 120000 }); // (the developer's way to Sol, ?system=, done)
+  await p.evaluate((view) => { const P = window.__pilot; if (P.flying !== 'ship') P.takeHelm(); const S = P.session; S.comms.length = 0; S.inside = false; S.at = null; S.noEncounters = true; P.dev.setView('ship', view); }, VIEW);
   return p.evaluate((to) => {
     const P = window.__pilot, S = P.session, sh = S.ship, earth = S.scene.byId.earth;
     // the target through the navigation list's own entry (Enter on it): the pilot's panel key, as a player picks it
     P.press('1'); // (the navigation panel)
     return new Promise((ok) => setTimeout(() => {
+      Object.assign(sh, { fr: { kind: 'star' }, mode: 'gravity', dock: null, gear: false }); // (the list is the ship's: in gravitational cruise, away from the station)
       const panel = P.panel, list = (panel && panel.entries) || [], i = list.findIndex((e) => e.kind === 'system' && e.sysId === to);
       if (i < 0) { P.press('1'); return ok({ err: `no ${to} on the navigation list`, kinds: list.map((e) => e.kind) }); }
       panel.sel = i; P.press('Enter'); P.press('1');
