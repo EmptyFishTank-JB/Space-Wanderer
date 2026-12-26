@@ -84,6 +84,7 @@ export function geologyOf(body) {
     bump: EARTH.bump - 0.3 * extra, // (the 4 and 8 km octaves' weight)
     kd: EARTH.kd, // (damping where the coarser octaves are steep)
   };
+  Object.assign(G, b.geology); // (a hand-made world's own numbers over the generated: src/space/authored.js)
   G.stp = Math.fround(2 ** -G.hurst);
   G.keys = keysOf(G.s128);
   G.tail = Math.fround(tailOf(G.q, G.stp, G.bump, G.kd));

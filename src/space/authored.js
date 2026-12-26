@@ -69,6 +69,16 @@ export const KELVARIS = {
     humidity: 0.05, baseScale: 0.55, windScale: 1.8,
     fogPool: { depth: 110, fall: 45, density: 0.008, cover: 1.2, color: [214, 226, 240], persist: 0.2 },
   },
+  // terrain version 3's ground (docs/worlds/kelvaris-nyxar-plan.md L1; geology.js, world-fields.js): smooth ice plains, low ranges poking through them (nunataks), rifts, pressure ridges by the sea ice
+  geology: { rangeM: 1500, beltWidth: 0.11, detailM: 55, scarpM: 220 },
+  landforms: {
+    dry: true, // (stage 3's regions on an ice world: only those listed here)
+    fields: [
+      { kind: 'canyon', count: 16, lat: [8, 68], r: [18, 34], lam: [1600, 2600], h: [160, 320], width: [2600, 4200], az: null, calm: true }, // (rift zones)
+      { kind: 'ridges', count: 6, r: [5, 9], lam: [80, 130], h: [5, 11], a: 0.85 }, // (pressure ridges)
+    ],
+    colors: { sand: [196, 210, 228], pave: [176, 192, 212], strata: [158, 188, 220] }, // (snow, old ice, blue ice)
+  },
   about: 'An ice world under Mavis 1102: ice sheets, peaks and auroras over a hidden ocean. No ports below.',
 };
 /**
@@ -96,6 +106,17 @@ export const NYXAR = {
     humidity: 0.06, humidityEquator: -0.24, humidityPole: 0.22, towersAtPoles: true, baseScale: 0.7, windScale: 0.25,
     fogPool: { depth: 220, fall: 90, density: 0.0045, cover: 1.6, color: [104, 122, 146], persist: 0.6 },
   },
+  // terrain version 3's ground (the plan's L1 and L2): water-ice hills and fog canyons, Titan's linear dunes of dark hydrocarbon sand round the equator running with the wind, yardangs and badlands poleward
+  geology: { rangeM: 2600, beltWidth: 0.15, detailM: 110, scarpM: 600 },
+  landforms: {
+    fields: [
+      { kind: 'canyon', count: 9, lat: [34, 56], r: [26, 44], lam: [1500, 2400], h: [450, 800], width: [2800, 4400], az: null, calm: true }, // (the fog canyons, in the wet country short of the lakes)
+      { kind: 'playa', count: 4, lat: [28, 45], r: [8, 18], lam: [1000, 1000], h: [0, 0] },
+      { kind: 'badlands', count: 8, lat: [24, 56], r: [20, 40], lam: [500, 520], h: [60, 110] },
+      { kind: 'yardang', count: 9, lat: [30, 50], r: [30, 70], lam: [140, 240], h: [30, 70], a: 0.85 },
+      { kind: 'erg', sub: 'linear', count: 57, lat: [0, 24], r: [250, 480], lam: [2300, 3300], h: [80, 150], az: 90, turn: 16, skipLon: [[70, 130]] }, // (longitudes 70 to 130: bright highland, left as bedrock)
+    ],
+  },
   about: 'A methane world: orange haze, dark dunes, cold lakes, a ringed giant overhead. No ports below.',
 };
 /** The one station over Kelvaris, set by hand (after the generated ones, which stay as they were). */
@@ -111,7 +132,7 @@ function handMoon(M, id, parent, parentMass, extra) {
     id, name: M.name, kind: 'moon', parent, type: 'icy', authored: M.id, noPorts: true,
     a: M.orbitKm / C_KMS_LS, period: orbitPeriodS(M.orbitKm, parentMass), phase0: extra.phase0, incl: M.inclRad, locked: true,
     radius: re * LS_PER_REARTH, radiusKm: M.radiusKm, mass: M.mass, gravity: M.mass / re ** 2,
-    tempK: M.tempK, atmosphere: M.atmosphere, breathable: false, rings: false, landable: true, liquid: { ...M.liquid }, weather: M.weather,
+    tempK: M.tempK, atmosphere: M.atmosphere, breathable: false, rings: false, landable: true, liquid: { ...M.liquid }, weather: M.weather, geology: M.geology, landforms: M.landforms,
     ore: 0.1, ice: true, beauty: 1, rarity: 0.9, about: M.about, ...extra,
   };
 }
