@@ -18,6 +18,7 @@
 //   { territory: 'haze' | 'bubbles' }                   how the map shows territory (src/flight/territory.js); the shooter's own default is the bubbles, as the tools that use it were made for
 //   { noWalls: true }                                    the card's bubbles with no walls (the probe page's)
 //   { mode: 'state' }                                    a map mode (src/flight/mapmode.js) coloring the stars by its category (the legend is the side panel's, not drawn here)
+//   { deck: false }                                      the stars recorded by the processor each frame (stage 4), not the card's star deck (stage 5)
 //   { frames: n }                                        draws it n times (the sight eases in; 3 by default)
 import { loadData } from '../src/load.js';
 import { MW1_SEED } from '../src/space/world.js';
@@ -31,6 +32,7 @@ import { hex } from '../src/render/gfx.js';
 import { setBubbleClose, BUBBLE_CLOSE } from '../src/render/bubblefill.js';
 import { setBubbleSmooth, BUBBLE_SMOOTH } from '../src/render/bubbles3d.js';
 import { live as gfxLive } from '../src/render/graphics.js';
+import { setStarDeck } from '../src/render/gpu/mapgeo-gl.js';
 
 /**
  * Wait for a 2D canvas's drawing (the benchmark's timing): a 1x1 patch of it drawn into a small canvas and read from there. A getImageData on the canvas
@@ -92,9 +94,12 @@ export const galmapShooter = (ctx) => (o) => {
   bubbleStats.forceGpu = o.gpu == null ? null : !!o.gpu; bubbleStats.cap = o.cap || 0; // (the card's or the processor's, and a cap on the bubbles drawn)
   gfxLive.renderer = { path: o.gpu ? 'gpu' : 'software', reason: 'setting', softwareGpu: false, gpu: '' };
   geoStats.forceGpu = o.geo != null ? !!o.geo : o.gpu == null ? null : !!o.gpu; geoStats.finish = !!o.finish; // (the card's geometry or the processor's; gpu alone sets both)
+  setStarDeck(o.deck !== false); // (stage 5: the card's star deck, or with deck: false stage 4's stars recorded by the processor each frame)
   setMapGpu(true); // (the harness asks for the card or the processor by name: the game's opt-in (?mapgpu=1) is not its business)
   const frames = o.frames || 3;
   let ms = 0; // (drawGalaxy's own time, the frames summed: the stars' records, the field's choosing, are the pilot's, not counted)
-  for (let i = 0; i < frames; i++) { ctx.clearRect(0, 0, 320, 180); { const t0 = performance.now(); drawGalaxy(ctx, gal, ui, null, null, { w: 320, h: 180 }); if (o.finish != null) syncCanvas(ctx); ms += performance.now() - t0; } if (ui.cam.sightT != null) ui.cam.sightT -= 200; }
-  return { ms: ms / frames, stars: stars.length, drawnStars: stars.filter((s) => s.at).length, bubbles: stars.filter((s) => s.inhabited && s.faction).length, drawn: { ...bubbleStats }, geo: { ...geoStats } };
+  const cpuOf = typeof process !== 'undefined' && process.cpuUsage ? () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; } : null; // (Node: the processor time the process spent, steadier than the clock on a busy machine)
+  let cpu = 0;
+  for (let i = 0; i < frames; i++) { ctx.clearRect(0, 0, 320, 180); { const t0 = performance.now(), c0 = cpuOf ? cpuOf() : 0; drawGalaxy(ctx, gal, ui, null, null, { w: 320, h: 180 }); if (o.finish != null) syncCanvas(ctx); ms += performance.now() - t0; if (cpuOf) cpu += cpuOf() - c0; } if (ui.cam.sightT != null) ui.cam.sightT -= 200; }
+  return { ms: ms / frames, cpuMs: cpu / frames, stars: stars.length, drawnStars: stars.filter((s) => s.at).length, bubbles: stars.filter((s) => s.inhabited && s.faction).length, drawn: { ...bubbleStats }, geo: { ...geoStats } };
 };

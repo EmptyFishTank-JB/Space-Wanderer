@@ -116,7 +116,7 @@ export class BubbleWorld {
     this.tex = { uSph: new WorldTex(4, 3 * Math.max(1, cap)), uWall: new WorldTex(4, 2), uIdx: new WorldTex(1, 4), uReg: new WorldTex(4, 4), uFac: new WorldTex(4, 1), uFlag: new WorldTex(1, Math.max(1, cap)) };
     this.blocks = new Blocks(this.tex.uIdx);
     this.dirtyNb = new Set(); this.dirtyBl = false; this.blTouched = new Set(); this.blSplit = []; this.blAdded = []; this.nextGrp = 0; this.grpSize = new Map(); this.fullBuild = false; this.relabelDue = false; this.sinceRelabel = 0; this.dirtyLive = new Set(); this.dirtySph = new Set(); this.wallsChanged = false;
-    this.inSlot = new Int32Array(0);
+    this.inSlot = new Int32Array(0); this.wDirty = new Set(); this.encBy = null; this.wcapWritten = -1;
   }
   /** The wall items the card bins: the lens walls' slots, then the filled regions' walls. */
   get walls() { return this.wcap + this.nrw; }
@@ -143,11 +143,14 @@ export class BubbleWorld {
     if (sig === this.sig && fsig === this.fillSig && kS === this.kS && shade === this.shade && !far) return false;
     let full = kS !== this.kS || shade !== this.shade || far || this.cap < spheres.length;
     // the set's spheres matched to their slots (by their place's array, the star's own, and their size and faction)
-    const inSlot = new Int32Array(spheres.length).fill(-1), seen = new Uint8Array(this.cap);
+    // (stage 5: the matching's arrays kept from sync to sync, not made afresh for every panning frame)
+    if (!this.inSlotBuf || this.inSlotBuf.length < spheres.length) this.inSlotBuf = new Int32Array(Math.max(256, spheres.length * 2));
+    if (!this.seenBuf || this.seenBuf.length < this.cap) this.seenBuf = new Uint8Array(Math.max(256, this.cap));
+    const inSlot = this.inSlotBuf.subarray(0, spheres.length).fill(-1), seen = this.seenBuf.subarray(0, this.cap).fill(0);
     let added = 0;
     if (!full) {
       for (let k = 0; k < spheres.length; k++) {
-        const s = spheres[k], q = this.slotOf.get(s.pos);
+        const s = spheres[k]; let q = s._wq; if (q === undefined || this.posOf[q] !== s.pos) q = this.slotOf.get(s.pos); // (stage 5: the slot the sphere was placed in, kept on it (the map's spheres are kept from frame to frame, galview.js bubbleSet), checked; else looked up by its place)
         if (q !== undefined && !seen[q] && this.r[q] === s.r && this.fac[q] === gf[s.fi]) { inSlot[k] = q; seen[q] = 1; } else added++;
       }
       const removed = this.n - (spheres.length - added);
@@ -172,7 +175,7 @@ export class BubbleWorld {
       for (const q of fresh) { this.link(q, false, linked); linked.add(q); } // (two new neighbors: the pair found once, by the first of them linked)
       this.stats.updates++; this.stats.added += fresh.length; this.stats.removed += removed;
     }
-    this.inSlot = inSlot;
+    this.inSlot = Int32Array.from(inSlot);
     this.finish(fill, gf, spheres);
     this.sig = sig; this.fillSig = fsig;
     this.stats.ms = (typeof performance !== 'undefined' ? performance.now() : 0) - t0;
@@ -181,7 +184,7 @@ export class BubbleWorld {
   /** Sphere s in slot q (its numbers relative to the origin), in its grid cell; no neighbors yet. */
   place(q, s, g) {
     this.x[q] = s.pos[0] - this.O[0]; this.y[q] = s.pos[1] - this.O[1]; this.z[q] = s.pos[2] - this.O[2]; this.r[q] = s.r; this.r2[q] = s.r * s.r; this.fac[q] = g; this.alive[q] = 1;
-    this.posOf[q] = s.pos; this.slotOf.set(s.pos, q); this.nb[q] = []; this.bl[q] = [];
+    this.posOf[q] = s.pos; this.slotOf.set(s.pos, q); s._wq = q; this.nb[q] = []; this.bl[q] = [];
     this.hs[q] = mix32(s.pos[0], s.pos[1], s.pos[2], s.r); // (its hash for the live cache, once)
     if (q >= this.n) this.n = q + 1;
     if (2 * s.r + this.kS > this.cs) this.regrid(2 * s.r + this.kS + 1e-9);
@@ -234,9 +237,9 @@ export class BubbleWorld {
     if (w >= this.wi.length) this.growWalls(Math.max(16, this.wi.length * 2));
     if (w >= this.wcap) this.wcap = w + 1;
     this.wi[w] = i; this.wj[w] = j; this.wn[3 * w] = nx; this.wn[3 * w + 1] = ny; this.wn[3 * w + 2] = nz; this.wk[w] = k; this.wpm[w] = pm; this.wenc[w] = 0;
-    this.wallKey.set(i * 1048576 + j, w); this.wallsChanged = true;
+    this.wallKey.set(i * 1048576 + j, w); this.wallsChanged = true; this.wDirty.add(w);
   }
-  dropWall(i, j) { const key = i * 1048576 + j, w = this.wallKey.get(key); if (w === undefined) return; this.wallKey.delete(key); this.wi[w] = -1; this.wj[w] = -1; this.wFree.push(w); this.wallsChanged = true; }
+  dropWall(i, j) { const key = i * 1048576 + j, w = this.wallKey.get(key); if (w === undefined) return; this.wallKey.delete(key); this.wi[w] = -1; this.wj[w] = -1; this.wFree.push(w); this.wallsChanged = true; this.wDirty.add(w); }
   growWalls(m) {
     const g = (A, T, per = 1, f = 0) => { const b = new T(m * per); b.fill(f); b.set(A); return b; };
     this.wn = g(this.wn, Float64Array, 3); this.wi = g(this.wi, Int32Array, 1, -1); this.wj = g(this.wj, Int32Array, 1, -1); this.wk = g(this.wk, Float64Array); this.wpm = g(this.wpm, Float64Array); this.wenc = g(this.wenc, Int8Array);
@@ -276,21 +279,24 @@ export class BubbleWorld {
       // ones; a removed sphere that held two or more partners may have split its group, which a short walk from one of them usually rules
       // out by finding the others, else its pieces are walked and the pieces other than the first numbered afresh)
       const setGrp = (i, g) => { const o = this.grp[i]; if (o === g) return; if (o >= 0) this.grpSize.set(o, (this.grpSize.get(o) || 1) - 1); if (g >= 0) this.grpSize.set(g, (this.grpSize.get(g) || 0) + 1); this.grp[i] = g; this.dirtySph.add(i); };
-      const walk = (a, g, limit = Infinity, stopAt = null) => { // (the group of a, breadth first, numbered g (null: left as it is); at most limit spheres, or until every one of stopAt is reached; returns the spheres reached)
-        const seen = new Set([a]), queue = [a], want = stopAt ? new Set(stopAt) : null;
+      const walk = (a, g, limit = Infinity, stopAt = null) => { // (the group of a, breadth first, numbered g (null: left as it is); at most limit spheres, or until every one of stopAt is reached; returns the spheres reached: { has(j), list }, good until the next walk)
+        // (stage 5: the spheres reached marked in an array kept for it, by a number for each walk, not a Set: a dense cluster's group is thousands)
+        if (!this.walkSeen || this.walkSeen.length < this.n) this.walkSeen = new Int32Array(Math.max(256, 2 * this.n));
+        const S = this.walkSeen, st = (this.walkStamp = (this.walkStamp || 0) + 1), queue = [a], want = stopAt ? new Set(stopAt) : null;
+        S[a] = st;
         let left = want ? want.size - (want.has(a) ? 1 : 0) : -1;
-        for (let h = 0; h < queue.length && seen.size <= limit && left !== 0; h++) {
+        for (let h = 0; h < queue.length && queue.length <= limit && left !== 0; h++) {
           const i = queue[h];
           if (g !== null) setGrp(i, g);
-          for (const j of this.bl[i]) if (!seen.has(j)) { if (g !== null && !this.fullBuild && this.grp[j] === g) continue; seen.add(j); queue.push(j); if (want && want.has(j)) left--; } // (renumbering: a sphere already of the number is of the group already, its side is not walked again)
+          for (const j of this.bl[i]) if (S[j] !== st) { if (g !== null && !this.fullBuild && this.grp[j] === g) continue; S[j] = st; queue.push(j); if (want && want.has(j)) left--; } // (renumbering: a sphere already of the number is of the group already, its side is not walked again)
         }
-        return seen;
+        return { has: (j) => S[j] === st, list: queue };
       };
       this.sinceRelabel++;
       if (this.fullBuild || (this.relabelDue && this.sinceRelabel >= RELABEL_FRAMES)) {
         this.relabelDue = false; this.sinceRelabel = 0;
         const done = new Uint8Array(this.n);
-        for (let a = 0; a < this.n; a++) { if (done[a] || !this.alive[a] || !this.bl[a].length) continue; const g = this.nextGrp++; for (const i of walk(a, g)) done[i] = 1; }
+        for (let a = 0; a < this.n; a++) { if (done[a] || !this.alive[a] || !this.bl[a].length) continue; const g = this.nextGrp++; for (const i of walk(a, g).list) done[i] = 1; }
       } else {
         for (const P0 of this.blSplit) {
           const P = P0.filter((p) => this.alive[p]);
@@ -334,6 +340,18 @@ export class BubbleWorld {
     const mapped = regs.map((rg) => ({ cands: rg.list.map(slotFor), rep: slotFor(rg.rep), pairs: rg.pairs.map(([a, b]) => [slotFor(a), slotFor(b)]) }));
     const regKey = `${fill && fill.sig}|${mapped.map((m) => `${m.cands.join(',')};${m.rep};${m.pairs.join(',')}`).join('|')}`;
     if (regKey === this.regKey && !this.wallsChanged) return;
+    // (stage 5: the regions as they were and the lens walls' slots no more than before: only the walls added or dropped are written, by the
+    // regions' enclosures as last worked out (a sphere that came or went is no region's candidate, or the key would have changed))
+    if (regKey === this.regKey && this.encBy && this.wcap === this.wcapWritten) {
+      const W = T.uWall, encBy = this.encBy, encOf = (i, j) => (encBy[i] >= 0 && this.fac[j] === encBy[i] ? 1 : encBy[j] >= 0 && this.fac[i] === encBy[j] ? 2 : 0);
+      for (const w of this.wDirty) {
+        const i = this.wi[w], j = this.wj[w];
+        if (i < 0) { W.set(2 * w, [0, 0, 0, 0]); W.set(2 * w + 1, [-1, -1, 0, 0]); continue; }
+        W.set(2 * w, [this.wn[3 * w], this.wn[3 * w + 1], this.wn[3 * w + 2], this.wk[w]]); W.set(2 * w + 1, [i, j, this.wpm[w], encOf(i, j) / 4]);
+      }
+      this.wDirty.clear(); this.wallsChanged = false;
+      return;
+    }
     this.regKey = regKey;
     for (let r = 0; r < this.nr; r++) this.blocks.release(this.regAt[r], this.regN[r]);
     const regWalls = [];
@@ -367,7 +385,7 @@ export class BubbleWorld {
       W.set(2 * w, [this.wn[3 * w], this.wn[3 * w + 1], this.wn[3 * w + 2], this.wk[w]]); W.set(2 * w + 1, [i, j, this.wpm[w], encOf(i, j) / 4]);
     }
     regWalls.forEach((rw, e) => { const w = this.wcap + e; W.set(2 * w, [rw.nx, rw.ny, rw.nz, rw.k]); W.set(2 * w + 1, [rw.i, rw.j, 0, rw.reg + encOf(rw.i, rw.j) / 4]); });
-    this.wallsChanged = false;
+    this.wallsChanged = false; this.wDirty.clear(); this.encBy = encBy; this.wcapWritten = this.wcap;
   }
 }
 

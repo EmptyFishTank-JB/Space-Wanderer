@@ -536,6 +536,46 @@ export function bubbleItems(gal, mw, stars = bubbleStars(gal, mw)) {
   return items;
 }
 /**
+ * Stage 5: the bubbles' spheres ({ spheres, facs }: bubbleSpheres(bubbleItems(...))) kept from frame to frame while the frame's settled stars
+ * are the last frame's (the same records in the same order, their factions and populations as they were) and where you are the same: then
+ * the last frame's very object, marked stable (its spheres array too), so what is worked out from it (the fill's signatures, the pictures'
+ * hashes of the set) is worked out once. hereIn: whether where you are is among the map's stars (else looked for).
+ */
+let BSET = null;
+const SPH = new WeakMap(); // (each settled star's sphere, kept while its population, faction and place stand: a set that changes by a few stars makes only theirs)
+export function bubbleSet(gal, mw, stars = bubbleStars(gal, mw), hereIn = null) {
+  const h = gal.here, addHere = !!(h.faction && gal.hereShown !== false && !(hereIn ?? gal.stars.some((s) => s.id === h.id))), P = BSET, n = stars.length;
+  let same = !!P && P.n === n && P.addHere === addHere && (!addHere || (P.hp === h.pos && P.hf === h.faction && P.hpop === h.pop));
+  if (same) for (let i = 0; i < n; i++) { const s = stars[i], e = P.ent[i]; if (!e || s !== P.stars[i] || s.pop !== e.pop || s.faction !== e.fac || s.pos !== e.sp.pos) { same = false; break; } }
+  if (same) return P.set;
+  // (bubbleSpheres(bubbleItems(...)) in one pass: the factions in the order their spheres come, each sphere { pos, r, fi })
+  const facs = [], spheres = [], ent = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const s = stars[i];
+    if (!s.faction) continue;
+    let fi = facs.indexOf(s.faction);
+    if (fi < 0) fi = facs.push(s.faction) - 1;
+    let e = SPH.get(s);
+    if (!e || e.pop !== s.pop || e.fac !== s.faction || e.sp.pos !== s.pos || e.sp.fi !== fi) { e = { pop: s.pop, fac: s.faction, sp: { pos: s.pos, r: bubbleRadius(s.pop || 0), fi } }; SPH.set(s, e); }
+    ent[i] = e; spheres.push(e.sp);
+  }
+  if (addHere) { let fi = facs.indexOf(h.faction); if (fi < 0) fi = facs.push(h.faction) - 1; spheres.push({ pos: h.pos, r: bubbleRadius(h.pop || 0), fi }); }
+  const set = { spheres, facs };
+  set.stable = true; spheres.stable = true;
+  BSET = { stars, n, ent, addHere, hp: h.pos, hf: h.faction, hpop: h.pop, set };
+  return set;
+}
+/**
+ * A hash of a sphere set (drawBubbles' and drawHaze's: what their pictures are kept by), kept on a stable set (bubbleSet) once worked out.
+ */
+export function setHash(bubbles) {
+  if (bubbles.stable && bubbles.hs !== undefined) return bubbles.hs;
+  let hs = 0;
+  for (const s of bubbles.spheres) hs = (Math.imul(hs, 31) + Math.round(s.pos[0] * 100)) ^ (Math.imul(Math.round(s.pos[1] * 100), 7919) + Math.imul(Math.round(s.pos[2] * 100), 104729) + Math.round(s.r * 100) + s.fi);
+  if (bubbles.stable) bubbles.hs = hs;
+  return hs;
+}
+/**
  * The bubbles as spheres in space, for the 3D bubbles (render/bubbles3d.js): each settled system (items: { pos, faction,
  * pop }) a sphere at its star's place (ly) with its radius from its population (bubbleRadius), one faction's to a list.
  * Returns { spheres: [{ pos, r, fi }], facs: [faction ids, fi indexing them] }.
