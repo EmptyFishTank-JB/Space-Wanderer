@@ -206,7 +206,7 @@ import { fmtDist } from './hud.js';
 import { rankOf, standingWord, factionName, fuelCost, repairCost, MAX_MISSIONS, OUTFIT, SLOT_NAMES, CARGO_MAX } from './career.js';
 import { footRows, newKit } from '../walk/fight.js';
 import { crumbs } from './outfitmenu.js';
-import { drawMwGrid, drawMwSectors, drawMwSectorNames, drawMwLayer, drawMwRegions, drawMwMarks, gridLabel, landmarkAlpha, LANDMARK_C, commas } from './galmw.js';
+import { drawMwGrid, drawMwSectors, drawMwSectorNames, drawMwLayer, drawMwRegions, drawMwMarks, gridLabel, landmarkAlpha, LANDMARK_C, commas, starRpx } from './galmw.js';
 import { constellations } from './constellations.js';
 import { arrowStep, arrowShapes, arrowShaft, arrowHits, arrowColor } from './maparrows.js';
 import { starLook, lookPixels, systemRadius, screenRadius, selRingRadius, SIZE_DEFAULT, POP_SCALE_DEFAULT, pickAt, strokeStem, drawFooting, stemReach, nameAlpha, hereGlyph, hereGlyphAt, bubbleSpheres, bubbleItems, bubbleStars, bubbleOwners, STEM_RADIUS_DEFAULT, STAR_LEGEND, starSize, STAR_RADIUS, GLINT, setStarBudget, STAR_BUDGET_CPU } from './galview.js';
@@ -613,6 +613,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   const projXYZ = (x, y, zz) => { const d0 = x - C0, d1 = y - C1, d2 = zz - C2, z = d0 * f0 + d1 * f1 + d2 * f2; if (z < 0.3) return null; return { x: cx + (FOC * (d0 * r0 + d1 * r1 + d2 * r2)) / z, y: cy - (FOC * (d0 * u0 + d1 * u1 + d2 * u2)) / z, z }; };
   const proj = (p) => projXYZ(p[0], p[1], p[2]);
   proj.xyz = projXYZ; // (galmw.js drawMwStars: a star's foot on the plane without an array made for it)
+  proj.cam = { C0, C1, C2, f0, f1, f2, r0, r1, r2, u0, u1, u2, cx, cy, FOC }; // (stage 5: the same numbers for galmw.js drawMwStars' inline projection and the card's star deck)
   const seg = (a, b, c, al = 1) => {
     let p = proj(a), q = proj(b);
     if (full && !p !== !q) { // (on the card, stage 3: a line running behind the camera is cut where it leaves the view instead of dropped, so a route or a figure close in stays drawn)
@@ -696,7 +697,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   const stemR = gal.stemR == null ? STEM_RADIUS_DEFAULT : gal.stemR;
   // a system's size on the screen (px), for the marks round it: the star's own as drawMwStars left it, else worked out the same way for a place that isn't among the drawn stars
   const sizeK = gal.sysSize == null ? SIZE_DEFAULT : gal.sysSize, popK = gal.popScale == null ? POP_SCALE_DEFAULT : gal.popScale, byIdMap = { m: null }, byId = { get: (id) => (byIdMap.m || (byIdMap.m = starsById(gal))).get(id) }; // (the route's stops and where you are only: made when first asked)
-  const radiusAt = (id, q, inhabited = false) => { const s = byId.get(id); if (s && s.rpx) return s.rpx; return q ? screenRadius(systemRadius({ inhabited, cls: s ? s.cls : undefined, raw: s ? s.raw : undefined, pop: s ? s.pop : 0 }, realV, null, popK), q.z, sizeK).r : 0.5; };
+  const radiusAt = (id, q, inhabited = false) => { const s = byId.get(id); const rp = starRpx(s); if (rp) return rp; return q ? screenRadius(systemRadius({ inhabited, cls: s ? s.cls : undefined, raw: s ? s.raw : undefined, pop: s ? s.pop : 0 }, realV, null, popK), q.z, sizeK).r : 0.5; };
   // the faction bubbles, behind everything else (settled systems, you among them)
   const bStars = gal.bubbles !== false ? bubbleStars(gal, M) : null; // (once a frame: the bubbles' spheres and the emblems both take them)
   if (gal.bubbles !== false) {
@@ -761,7 +762,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   }
   if (hq) { const ho = Math.max(3, Math.ceil(radiusAt(gal.here.id, hq, true) + 2)); rect(G, HC, hq.x - 1, hq.y - 1, 3, 3); for (const [dx, dy] of [[-ho, 0], [ho, 0], [0, -ho], [0, ho]]) px(G, HC, hq.x + dx, hq.y + dy); } // (the cross grows with the star)
   const J = jumpTo && gal.stars.find((s) => s.id === jumpTo.id);
-  if (J && J.at) { const jo = Math.max(3, Math.ceil((J.rpx || 0.5) + 2)); seg(here, J.pos, [140, 120, 70], 0.7); for (const [dx, dy] of [[-jo, 0], [jo, 0], [0, -jo], [0, jo]]) px(G, AMBER, J.at[0] + dx, J.at[1] + dy); }
+  if (J && J.at) { const jo = Math.max(3, Math.ceil((starRpx(J) || 0.5) + 2)); seg(here, J.pos, [140, 120, 70], 0.7); for (const [dx, dy] of [[-jo, 0], [jo, 0], [0, -jo], [0, jo]]) px(G, AMBER, J.at[0] + dx, J.at[1] + dy); }
   flush(); // (the route, where you are and the jump, before the sight's own place and the names)
   // the sight's own place: on the grid right under what the camera turns round (so, once the camera's on the picked
   // star, on that star's stem foot); it snaps to the star whose stem foot is within MAP_PICK_R of it on the screen, the
@@ -805,7 +806,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   const NAME_GAP = 3;
   const markExt = (s) => {
     let e = 1;
-    const rp = s.rpx || 0.5; // (its drawn radius: the glint's disc, the dot's, grown with the star)
+    const rp = starRpx(s) || 0.5; // (its drawn radius: the glint's disc, the dot's, grown with the star)
     if (realV) { const q = proj(s.pos), g = starLook(s, q ? q.z : 0); e = Math.max(rp, Math.floor(rp) + g.n) + 1; }
     else if (s.inhabited) e = ({ dots: 4, slow: 4, ring: 4, halo: 5, station: 7 }[gal.marker || 'foot'] || 2) + Math.max(0, rp - 1);
     else e = Math.max(1, rp + 0.5);
@@ -880,13 +881,13 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   if (gx && !full) geoDone(); // (a stand-in's passes were drawn on the spot; the whole map's frame is laid at the end)
   const onSel = !!sel && over === sel && sK > 0.5;
   // (the pick up (or down) at its own height: a small ring round its dot, not brackets, which are the sight's on the grid)
-  if (sel && sel.at && !(onSel && sel.foot && Math.hypot(sel.foot[0] - sel.at[0], sel.foot[1] - sel.at[1]) < 4)) { const sr = selRingRadius(sel.rpx || 0.5), n = Math.max(12, Math.round(sr * 3.4)); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; px(T, WHITE, sel.at[0] + Math.cos(a) * sr, sel.at[1] + Math.sin(a) * sr, 0.85); } }
+  if (sel && sel.at && !(onSel && sel.foot && Math.hypot(sel.foot[0] - sel.at[0], sel.foot[1] - sel.at[1]) < 4)) { const sr = selRingRadius(starRpx(sel) || 0.5), n = Math.max(12, Math.round(sr * 3.4)); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; px(T, WHITE, sel.at[0] + Math.cos(a) * sr, sel.at[1] + Math.sin(a) * sr, 0.85); } }
   // holding to plot (or clear) the route: a ring filling as it's held, round the sight just past its brackets when
   // it's on the pick (its word under it, as the system map's cursor has them), else round the picked star
   if (gal.hold && sel && sel.at && gal.hold.id === sel.id) {
     const c = gal.hold.action === 'clear' ? RED : AMBER, n = 28, lit = Math.floor(gal.hold.k * n), sc = onSel ? sq : null;
     const ext = sc ? Math.max(...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => { const q = proj([sP[0] + a * sS, sP[1] + b * sS, sP[2]]); return q ? Math.hypot(q.x - sc.x, q.y - sc.y) : 0; })) : 0;
-    const hx = sc ? sc.x : sel.at[0], hy = sc ? sc.y : sel.at[1], Rr = sc ? Math.max(7, Math.round(ext) + 3) : Math.max(7, Math.round(selRingRadius(sel.rpx || 0.5)) + 4);
+    const hx = sc ? sc.x : sel.at[0], hy = sc ? sc.y : sel.at[1], Rr = sc ? Math.max(7, Math.round(ext) + 3) : Math.max(7, Math.round(selRingRadius(starRpx(sel) || 0.5)) + 4);
     for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (i / n) * Math.PI * 2; px(T, c, hx + Math.cos(a) * Rr, hy + Math.sin(a) * Rr, i < lit ? 1 : 0.22); }
     const l = gal.hold.action === 'clear' ? 'CLEARING' : 'PLOTTING';
     text(T, l, Math.round(hx - textWidth(l) / 2), Math.round(hy + Rr + 3), c);
