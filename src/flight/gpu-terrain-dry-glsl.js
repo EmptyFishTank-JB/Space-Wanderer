@@ -1,6 +1,6 @@
 // The dry landforms on the card: drylands.js, line for line (same numbers, same order), for gpu-terrain-glsl.js LAND_LIB (it uses its gnoise, layerKey, hmix, gCi and smth). The regions come in
 // uDry, one row a region of four texels (drylands.js packRegions). dryDamp() and dryLand() are called by terrain3At; dryLand also leaves the card's marks in gDry (sand, playa, strata, arid).
-import { WINDWARD, SLIP, CLIFF, TALUS } from './drylands.js';
+import { WINDWARD, SLIP, CLIFF, TALUS, BREAK_MEAN } from './drylands.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 
@@ -15,14 +15,21 @@ float dRnd(int seed, int i, int j, int k) { return float(hmix(hmix(hmix(uint(see
 float dFr(float v) { return v - floor(v); }
 float c01(float v) { return clamp(v, 0.0, 1.0); }
 
-float dTransverse(vec3 p, float x, float y, float lam, float h, float sp, vec3 d) {
+float dTransverse(vec3 p, float x, float y, float lam, float h, float sp, vec3 d, float vary) {
   int e = dLog2(3.0 * lam);
+  float u0 = 0.0, lamL = lam;
+  if (vary > 0.5) { // (terrain version 4: the spacing wanders along the wind, the crests break: drylands.js transverse)
+    float dl = 0.5 * lam, n0 = dNoise(p, 14u, e + 3), n1 = dNoise(p + d * dl, 14u, e + 3);
+    u0 = 2.5 * n0; lamL = lam / max(0.6, 1.0 + 5.0 * (n1 - n0));
+  }
   p -= d * x;
-  float u = x / lam + 0.9 * dNoise(p, 14u, e) + 0.18 * dNoise(p, 15u, e - 2);
-  float hm = min(h * (0.6 + 0.4 * c01(0.5 + 1.2 * dNoise(p, 16u, e - 1))), lam / 7.7);
-  float X = dFr(u) * lam, Lw = max(hm / ${f(WINDWARD)}, 1.4 * sp), Ls = max(hm / ${f(SLIP)}, 1.4 * sp), v = 0.0;
+  float u = x / lam + u0 + 0.9 * dNoise(p, 14u, e) + 0.18 * dNoise(p, 15u, e - 2);
+  float hm0 = min(h * (0.6 + 0.4 * c01(0.5 + 1.2 * dNoise(p, 16u, e - 1))), lamL / 7.7), hm = hm0, kMean = 1.0;
+  if (vary > 0.5) { float c = mod(floor(u), 61.0) * lam * 2.3; hm = hm0 * smth(-0.35, 0.1, dNoise(p + d * c, 15u, e)); kMean = ${f(BREAK_MEAN)}; }
+  float X = dFr(u) * lamL, Lw = max(hm / ${f(WINDWARD)}, 1.4 * sp), Ls = max(hm / ${f(SLIP)}, 1.4 * sp), v = 0.0;
   if (X < Lw) { float t = X / Lw; v = hm * t * t * (3.0 - 2.0 * t); } else if (X < Lw + Ls) v = hm * (1.0 - (X - Lw) / Ls);
-  return mix(v, (hm * 0.5 * (Lw + Ls)) / lam, smth(lam / 14.0, lam / 5.0, sp));
+  float mean = vary > 0.5 ? (hm0 * kMean * 0.5 * (max(hm0 / ${f(WINDWARD)}, 1.4 * sp) + max(hm0 / ${f(SLIP)}, 1.4 * sp))) / lamL : (hm * 0.5 * (Lw + Ls)) / lamL;
+  return mix(v, mean, smth(lamL / 14.0, lamL / 5.0, sp));
 }
 float dLinear(vec3 p, float x, float y, float lam, float h, float sp) {
   int e = dLog2(3.0 * lam);
@@ -186,7 +193,7 @@ vec4 dryLand(vec3 loc, float sp, float k) {
     for (int pass = 0; pass < 2; pass++) {
       float s = pass == 1 ? 2.0 * sp : sp, z = 0.0;
       dRock = 0.0;
-      if (kind == 1) z = sub == 0 ? dBarchan(loc, x, y, lam, h, s, seed, a) : sub == 1 ? dTransverse(loc, x, y, lam, h, s, t2.xyz) : sub == 2 ? dLinear(loc, x, y, lam, h, s) : dStar(loc, x, y, lam, h, s, seed, a);
+      if (kind == 1) z = sub == 0 ? dBarchan(loc, x, y, lam, h, s, seed, a) : sub == 1 ? dTransverse(loc, x, y, lam, h, s, t2.xyz, t3.w) : sub == 2 ? dLinear(loc, x, y, lam, h, s) : dStar(loc, x, y, lam, h, s, seed, a);
       else if (kind == 2) z = dMesas(loc, x, y, lam, h, s, seed, a);
       else if (kind == 3) z = dScarp(loc, x, y, lam, h, s, seed);
       else if (kind == 4) z = dYardangs(loc, x, y, lam, h, s, seed, a);
