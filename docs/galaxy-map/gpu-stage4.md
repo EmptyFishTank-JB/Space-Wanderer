@@ -97,17 +97,48 @@ silhouette and texel box (haze.js `silhouette`, rule for rule). Pixel for pixel 
 
 Load 11 to 15 on 4 cores throughout (other agents): the numbers are inflated two to three times and noisy; read them as ratios.
 
-BUBBLES_TABLE
+| view (territory) | motion | before: rec median / p90 | after: rec median / p90 | before: up kB a frame | after: up kB a frame |
+|---|---|---|---|---|---|
+| galaxy-whole (bubbles) | orbit | 1.5 / 6.7 | **1.4** / 8.6 | 135 (textures 0) | 135 (textures 0.0) |
+| galaxy-whole (bubbles) | pan | 1.1 / 3.9 | **0.9** / 5.0 | 126 (textures 0) | 126 (textures 0.0) |
+| galaxy-edge (bubbles) | orbit | 1.6 / 5.0 | **0.9** / 5.7 | 116 (textures 0) | 116 (textures 0.0) |
+| galaxy-edge (bubbles) | pan | 1.1 / 3.4 | **0.8** / 0.9 | 119 (textures 0) | 119 (textures 0.0) |
+| sector-close (bubbles) | orbit | 22.3 / 33.1 | **13.6** / 30.2 | 327 (textures 67) | 260 (textures 0.0) |
+| sector-close (bubbles) | pan | 23.4 / 51.8 | **10.7** / 16.0 | 340 (textures 67) | 272 (textures 0.1) |
+| route (bubbles) | orbit | 91.3 / 281.7 | **12.6** / 36.3 | 2005 (textures 1711) | 294 (textures 0.0) |
+| route (bubbles) | pan | 69.1 / 101.1 | **29.1** / 51.2 | 1982 (textures 1695) | 293 (textures 6.5) |
+| bubble (bubbles) | orbit | 61.6 / 137.9 | **20.4** / 42.9 | 866 (textures 615) | 251 (textures 0.0) |
+| bubble (bubbles) | pan | 46.8 / 85.9 | **23.6** / 44.9 | 878 (textures 623) | 256 (textures 1.3) |
+| realistic (bubbles) | orbit | 139.7 / 423.3 | **24.1** / 54.5 | 2403 (textures 1595) | 808 (textures 0.0) |
+| realistic (bubbles) | pan | 80.8 / 177.4 | **34.4** / 65.5 | 2437 (textures 1623) | 824 (textures 10.6) |
+| route (haze) | orbit | 27.4 / 90.5 | **28.6** / 90.0 | 364 (textures 0) | 294 (textures 0.0) |
+| route (haze) | pan | 26.6 / 68.4 | **29.4** / 52.8 | 355 (textures 0) | 287 (textures 0.0) |
+| bubble (haze) | orbit | 23.9 / 47.8 | **22.1** / 41.7 | 264 (textures 0) | 251 (textures 0.0) |
+| bubble (haze) | pan | 23.7 / 50.5 | **20.9** / 38.6 | 267 (textures 0) | 255 (textures 0.0) |
+| realistic (haze) | orbit | 46.9 / 70.4 | **38.8** / 99.4 | 888 (textures 0) | 808 (textures 0.0) |
+| realistic (haze) | pan | 31.9 / 74.6 | **28.2** / 55.1 | 894 (textures 0) | 814 (textures 0.0) |
+
+The uploads left are the frame's instances (the stars, lines, labels: one buffer) and, in a pan, the world's changed texels; the haze's list goes up once a set and then only its changed slots (0 to 0.5 kB a frame). Readbacks: 0 in every frame of every view, before and after.
 
 ### SwiftShader, the browser (`tools/galmap-stage4.mjs`)
 
-BROWSER_TABLE
+SwiftShader stands in for the card, so its "card ms" is the processor's too (the two binning passes and the bits walked are slow there, 0.4 to 0.9 s a frame; on the RTX they are of the order of the bubbles' own 0.2 to 0.5 ms), and rec ms carries the harness's own garbage (its stars' records made afresh each frame). Load 10 to 14. ms a frame, rec median:
+
+| view | stage 3 (`galmap-stage3.mjs`, main) | stage 4 orbit | stage 4 pan | sphere tables up a frame: stage 3, stage 4 orbit, pan |
+|---|---|---|---|---|
+| the whole galaxy | 8.5 | 1.2 | 0.9 | 0, 0, 0 |
+| a sector close | 24.5 | 18.6 | 8.3 | 67 kB, 0.1 kB, 0.1 kB |
+| a plotted route | 67.0 | 17.2 | 26.1 | 727 kB, 0, 0 |
+| a bubble | 38.0 | 15.5 | 23.7 | 663 kB, 0, 1.9 kB |
+| REALISTIC | 310.7 | 37.9 | 63.9 | 1,827 kB, 0, 8.8 kB |
+
+The haze (`--territory haze`): route 15.1 / 17.3, bubble 22.3 / 41.2, REALISTIC 60.9 / 70.0 (orbit / pan), no texture uploads.
 
 ### Pictures
 
 `docs/galaxy-map/gpu-stage4/after-<view>.png` at 1X and `-3x`, the stage 3 views on the card (SwiftShader), made with
 `node tools/galmap-stage3.mjs --shots docs/galaxy-map/gpu-stage4 --tag after`. Against the processor's binning (stage 3's tiled shader, the same
-frame, `setBubbleBinning('processor')`): PICTURE_DIFFS
+frame, `setBubbleBinning('processor')`): bubble view 318 of 57,600 pixels differ (the smooth groups' numbers, section 4), REALISTIC 11 (none past 8 levels), route 9 (a sphere blended in stage 3 only through a region's off-screen candidate), the sector view none. The haze: no pixel differs in any view. The world's binning gives buildScene's own tile lists exactly in the bubble view (read back from the card on SwiftShader and compared, every tile), and in REALISTIC but for walls whose second sphere does not show (stage 3 listed them through a region's candidates; their lens is off the screen).
 
 ## 4. Left, and for the owner
 
