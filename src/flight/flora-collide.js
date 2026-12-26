@@ -9,8 +9,8 @@ import { versionOf, TERRAIN_V2 } from './terrain-version.js';
 import { scatterLayer, latticeOf, instanceAt, cleared, hasScatter, placeAt } from './scatter.js';
 import { cellsNear, faceDir, cellCenter, cellSizeM } from './cubesphere.js';
 import { pickPlant, floraOf } from './flora-place.js';
-import { growsFlora, v1Plant } from './flora.js';
-import { CLEAR_TALL, CLEAR_CROWN } from './gpu-flora-glsl.js';
+import { growsFlora, v1Plant } from './flora-cells.js';
+import { CLEAR_TALL, CLEAR_CROWN } from './flora-const.js';
 
 /**
  * The solid species: trunk (the radius that stops you, m at scale 1: the trunk's, a mangrove's stilts, a kapok's buttresses, a bush's woody middle) and each variant's [height, reach] (m at scale 1,
@@ -39,7 +39,7 @@ export const SOLID = {
   spiral: { trunk: 0.55, v: [[7.65, 3.47], [9.33, 4.26]] },
   cap: { trunk: 0.42, v: [[3.37, 2.21], [4.06, 2.65]] },
 };
-/** A ship clears this far past its hull (m); which plants and how much of their crowns: CLEAR_TALL and CLEAR_CROWN (gpu-flora-glsl.js, the card's same sums). */
+/** A ship clears this far past its hull (m); which plants and how much of their crowns: CLEAR_TALL and CLEAR_CROWN (flora-const.js; the card's same sums). */
 export const CLEAR_MARGIN = 1.5;
 /** A ship clears from CLEAR_FROM m over the ground on its way down, all of it by CLEAR_ALL (m: the plants fade out on a dither, and back in as it leaves). */
 export const CLEAR_FROM = 60, CLEAR_ALL = 25;
