@@ -1,7 +1,7 @@
 // The card's height function against the world's own (tests/gpu-terrain.test.mjs checks the JS twin; this checks the GLSL itself): headless Chromium, SwiftShader as the card. For a few worlds of the bench's
 // systems (Mars: craters, no plates; Earth: a map's seas; Tamsin: plates, islands, rivers, a plate world's sea; a dry plate world) it sends the same tables the game sends (gpu-terrain-draw.js worldTables),
 // runs gpu-terrain-glsl.js's HEIGHT_LIB over a few hundred random directions, reads the heights back (this tool only: the game reads nothing back) and prints the worst difference from world3d.js relief().
-//   node tools/terrain-gpu-check.mjs [--points 400] [--json out.json]
+//   node tools/terrain-gpu-check.mjs [--points 400] [--json out.json] [--v3only] [--only mars,earth]
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -46,7 +46,7 @@ S1.byId.earth.terrainVersion = 2; // (terrain version 2: a map world's coast is 
 const worlds = [['mars', S1.byId.mars], ['earth', S1.byId.earth], ['tamsin', S2.byId.pw], ['p0 (dry plates)', S2.byId.p0], ['p4m1 (icy plates)', S2.byId.p4m1]];
 const b64 = (a) => (a ? Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64') : null);
 const results = [];
-for (const [name, body] of worlds) {
+for (const [name, body] of args.includes('--v3only') ? [] : worlds) { // (--v3only: the version 3 part alone)
   const params = terrainParams(body); // (for Tamsin the drainage is made by the relief() calls below, so ask after them)
   const dirs = [];
   for (let k = 0; k < K; k++) { const z = Math.random() * 2 - 1, a = Math.random() * 6.2831853, r = Math.sqrt(1 - z * z); dirs.push([r * Math.cos(a), r * Math.sin(a), z]); }
@@ -110,7 +110,8 @@ const b64p = (a) => (a ? Buffer.from(a.buffer, a.byteOffset, a.byteLength).toStr
 const S3 = systemScene(MW1_SEED, 'mw1:9.0.4.4', data.space, 0), S4 = systemScene(MW1_SEED, 'mw1:0.0.0.11', data.space, 0);
 const v3Worlds = [['mars', S1.byId.mars], ['earth', S1.byId.earth], ['luna', S1.byId.luna], ['tamsin', S2.byId.pw], ['p0 (dry plates)', S2.byId.p0], ['p4m1 (icy plates)', S2.byId.p4m1], ['titan (dunes)', S1.byId.titan], ['9.0.4.4 p4 (cratered)', S3.byId.p4], ['0.0.0.11 p5m2 (volcanic)', S4.byId.p5m2]];
 const impStats = [];
-for (const [name, body] of v3Worlds) {
+const ONLY = opt('--only', ''); // (--only mars,earth: those version 3 worlds alone)
+for (const [name, body] of v3Worlds.filter(([n]) => !ONLY || ONLY.split(',').some((w) => n.startsWith(w)))) {
   body.terrainVersion = 3;
   relief(body, [1, 0, 0]);
   const params = terrainParams(body), Rm = body.R * 1000, top = maxLevel(Rm);

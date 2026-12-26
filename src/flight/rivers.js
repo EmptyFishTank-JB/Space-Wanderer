@@ -19,9 +19,9 @@ import { faceDir, dirToFace, cellCenter, cellAreaM2, cellsNear, latticeLevel, ce
 
 export const RIVK = { seg: 1, fan: 2 };
 /** Records a patch's list holds at most, texels a record, rows of the card's table (one a patch of a pass). */
-export const MAX_RIV = 96, RIV_TEXELS = 6, RIV_ROWS = 64;
+export const MAX_RIV = 128, RIV_TEXELS = 6, RIV_ROWS = 64;
 /** A grid of spacing s carries a record of size over BAND_LO s (faded in up to twice that). */
-export const BAND_LO = 6;
+export const BAND_LO = 8;
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const smooth = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -50,7 +50,8 @@ export function makeSeg(a, b, z0, z1, o, id) {
   const R = { kind: RIVK.seg, id, a, b, z0: fr(z0), z1: fr(z1), cw: fr(o.cw), cd: fr(o.cd), fw: fr(o.fw), ws: fr(o.ws), ter: fr(o.ter || 0), hmax: fr(o.hmax), ma: fr(o.ma || 0), mk: Math.max(1, Math.round(o.mk || 1)), sk: fr(o.sk || 0), wet: fr(o.wet || 0), wob: fr(o.wob || 0), wl: fr(o.wl || 1000), seed: (o.seed >>> 0) % 4194304, size: fr(o.size) };
   R.reach = fr(R.cw + R.fw + R.hmax / R.ws + R.ma + Math.abs(R.wob) + 1);
   R.mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
-  R.bound = L / 2 + R.reach + (L * L) / (4 * Rm) + 2; // (its every effect lies within this of its middle: the chord's sag under the sphere besides)
+  R.sag = R.reach + (L * L) / (4 * Rm) + 2; // (its every effect lies within this of its straight line: the chord's sag under the sphere besides)
+  R.bound = L / 2 + R.sag; // (and within this of its middle)
   return R;
 }
 /**
@@ -59,7 +60,7 @@ export function makeSeg(a, b, z0, z1, o, id) {
  */
 export function makeFan(a, axis, R, za, zt, half, build, nd, cw, cd, wet, seed, id) {
   const F = { kind: RIVK.fan, id, a, b: axis, R: fr(R), za: fr(za), zt: fr(zt), ch: fr(Math.cos(half)), half: fr(half), build: build ? 1 : 0, nd: Math.max(0, nd | 0), cw: fr(cw), cd: fr(cd), wet: fr(wet), seed: (seed >>> 0) % 4194304, size: fr(R) };
-  F.reach = fr(F.R * 1.05); F.mid = a; F.bound = F.reach + 2;
+  F.reach = fr(F.R * 1.05); F.mid = a; F.bound = F.reach + 2; F.sag = F.bound;
   return F;
 }
 const byOrder = (p, q) => q.kind - p.kind || q.size - p.size || p.id - q.id;
@@ -305,6 +306,14 @@ export function cellRecs(rv, k, f, ix, iy) {
   M.set(key, list);
   return list;
 }
+/** Whether a record's effect may reach within r of the point p (m): by its straight line (a fan by its apex). */
+function reaches(R, px, py, pz, r) {
+  const ax = px - R.a[0], ay = py - R.a[1], az = pz - R.a[2], lim = R.sag + r;
+  if (R.kind !== RIVK.seg) return ax * ax + ay * ay + az * az < lim * lim;
+  const ex = R.b[0] - R.a[0], ey = R.b[1] - R.a[1], ez = R.b[2] - R.a[2], t = clamp01((ax * ex + ay * ey + az * ez) / (ex * ex + ey * ey + ez * ez || 1));
+  const dx = ax - ex * t, dy = ay - ey * t, dz = az - ez * t;
+  return dx * dx + dy * dy + dz * dz < lim * lim;
+}
 const SEEN = new Set();
 /**
  * The records whose effect reaches the direction n on a grid of spacing sM (m), in the order they are applied, into out. rv: the world's (terrain3.js riversOf).
@@ -313,7 +322,7 @@ export function riversAt(rv, n, sM, out = []) {
   out.length = 0;
   if (!rv) return out;
   const Rm = rv.Rm, px = n[0] * Rm, py = n[1] * Rm, pz = n[2] * Rm;
-  const near = (R) => { const dx = px - R.mid[0], dy = py - R.mid[1], dz = pz - R.mid[2]; return dx * dx + dy * dy + dz * dz < R.bound * R.bound; };
+  const near = (R) => reaches(R, px, py, pz, 0);
   SEEN.clear();
   for (let k = 0; k < rv.levels.length; k++) {
     if (!(rv.levels[k].cell > BAND_LO * sM)) break;
@@ -331,7 +340,7 @@ export function riverList(rv, mid, rho, sM, out = [], stats = null) {
   out.length = 0;
   if (!rv) return out;
   const Rm = rv.Rm, ml = Math.hypot(mid[0], mid[1], mid[2]), n = [mid[0] / ml, mid[1] / ml, mid[2] / ml];
-  const near = (R) => { const dx = mid[0] - R.mid[0], dy = mid[1] - R.mid[1], dz = mid[2] - R.mid[2], r = R.bound + rho; return dx * dx + dy * dy + dz * dz < r * r; };
+  const near = (R) => reaches(R, mid[0], mid[1], mid[2], rho);
   SEEN.clear();
   for (let k = 0; k < rv.levels.length; k++) {
     const lv = rv.levels[k];
