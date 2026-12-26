@@ -67,8 +67,41 @@ export const JUMP_CHARGE_S = 6;
 export const HYPER_S = 10;
 /** Fuel (of a tank) a hyperspace jump of d ly takes: the drive's own curve, 8 t at full range. */
 export const jumpFuel = (d) => (8 * Math.min(1, d / JUMP_RANGE_LY) ** 2.45) / TANK_T;
-// scooping: in the zone round a scoopable star (3.5 radii in), fuel comes in faster the deeper you go, and so does the heat
+// scooping: in the zone round a scoopable star (3.5 radii in at the Sun's surface temperature), fuel comes in faster the deeper you
+// go, and so does the heat
 const SCOOP_OUT = 3.5, SCOOP_IN = 1.3, SCOOP_MAX = 0.012, HEAT_IN = 0.055, COOL = 0.03;
+/**
+ * The star's heat goes by the light it sends you (the owner, 2026-12-26: heat by the star's surface temperature; docs/DECISIONS.md):
+ * the flux at distance d from a star of radius R and surface temperature T is σT⁴ (R/d)², so it is told as the Sun-equivalent
+ * distance, sunRadii = (d/R) (T☉/T)²: how many of its own radii from the Sun (T☉ 5,772 K) you'd be to feel the same. The heat's
+ * curve is the one the game always had, in those radii, so a star at the Sun's temperature heats exactly as before at every
+ * distance; a 3,600 K red supergiant is 2.6 times gentler in radii (Betelgeuse never overheats you outside its push), a
+ * 12,100 K blue supergiant 4.4 times harsher. Past the Sun's push (HEAT_NEAR radii) the flux grows on as (HEAT_NEAR/sunRadii)²
+ * (only a star hotter than the Sun gets you there), held to HEAT_MAX times.
+ * The emergency drop (dropAltitude) and the star's push (STAR_PUSH) stay by radius.
+ */
+export const T_SUN_K = 5772, HEAT_NEAR = 1.15, HEAT_MAX = 25, STAR_PUSH = 1.15;
+/** A star's surface temperature (K): its record's (0 for a black hole, which sends no light), else the Sun's (a scene without one heats as it always did). */
+export const starTempK = (star) => { const T = star ? (star.b && star.b.tempK != null ? star.b.tempK : star.tempK) : null; return T == null || !Number.isFinite(T) ? T_SUN_K : Math.max(0, T); };
+/** The Sun-equivalent distance (in the Sun's radii) of a point dRadii of a star's radii from it: the same flux (Infinity for a star with no light). */
+export const sunRadii = (star, dRadii) => { const T = starTempK(star); return T > 0 ? dRadii * (T_SUN_K / T) ** 2 : Infinity; };
+/** How deep into the heat a Sun-equivalent distance is, 0 (out past SCOOP_OUT) to 1 (SCOOP_IN and in). */
+const heatDepth = (de) => (de < SCOOP_OUT ? Math.min(1, Math.max(0, (SCOOP_OUT - de) / (SCOOP_OUT - SCOOP_IN))) : 0);
+/** The star's heat a second (of the ship's heat, before what it sheds) at dRadii of its radii: HEAT_IN at the Sun's SCOOP_IN. */
+export function starHeatIn(star, dRadii) {
+  const de = sunRadii(star, dRadii), h = heatDepth(de);
+  return HEAT_IN * h * h * h * Math.min(HEAT_MAX, Math.max(1, (HEAT_NEAR / Math.max(de, 1e-9)) ** 2));
+}
+/** The share of the heat the hull keeps in (1 - hot/2 of the cooling works): heatDepth's at the same flux. */
+export const starHeatDepth = (star, dRadii) => heatDepth(sunRadii(star, dRadii));
+/**
+ * How deep in the scoop's zone dRadii is (0..1). A star hotter than the Sun is scooped where its heat is (the same flux, from
+ * farther out); a cooler one where it always was, by radius (the scoop takes the corona, which every star has close in: no star
+ * that could be scooped stops being so, and a red supergiant is scooped with little heat).
+ */
+export const scoopDepth = (star, dRadii) => { const T = starTempK(star); return T > 0 ? heatDepth(dRadii * Math.min(1, (T_SUN_K / T) ** 2)) : 0; };
+/** The ship's heat a second at dRadii from a star, holding still, with its normal cooling (positive: it heats). */
+export const netStarHeat = (star, dRadii) => starHeatIn(star, dRadii) - COOL * (1 - starHeatDepth(star, dRadii) * 0.5);
 export const DROP_KM = 25; // near the station at under this distance and SAFE_DROP_KMS: a safe drop, where you are
 export const SAFE_DROP_KMS = 12;
 /** The nearest a safe drop leaves you (km): clear of the station's structure, however it's built. */
@@ -295,14 +328,14 @@ export function flyStep(scene, c, input, dt) {
   // ── scooping, and the heat that comes with it ──
   if (c.fuel !== undefined) {
     const star = scene.star, d = v3.len(toWorld(scene, c.fr, c.p)) / star.R;
-    const k = star.scoopable && d < SCOOP_OUT ? Math.min(1, Math.max(0, (SCOOP_OUT - d) / (SCOOP_OUT - SCOOP_IN))) : 0;
+    const k = star.scoopable ? scoopDepth(star, d) : 0; // (by the star's light for a star hotter than the Sun, by radius for a cooler one)
     c.scoop = (c.mode === 'gravity' || c.mode === 'normal') && !(c.off && c.off.scoop) ? Math.max(k, air0 ? air0.skim : 0) : 0; // the fuel scoop switched off scoops nothing; a giant's air skims
     if (c.scoop > 0 && c.fuel < 1) c.fuel = Math.min(1, c.fuel + SCOOP_MAX * (c.scoopK ?? 1) * c.scoop * c.scoop * dt);
-    const hot = d < SCOOP_OUT ? Math.min(1, Math.max(0, (SCOOP_OUT - d) / (SCOOP_OUT - SCOOP_IN))) : 0;
+    const hot = starHeatDepth(star, d), heatIn = starHeatIn(star, d); // (by the light it sends: its surface temperature and how big it looks)
     // the star's heat while scooping, and what the ship makes itself (c.heatIn: the guns, a shield cell), against what it sheds:
     // little under silent running, a lot with a heat sink just thrown
     const shed = COOL * (c.silent ? 0.06 : 1) * (c.sinkUntil > scene.t ? 5 : 1);
-    c.heat = Math.max(0, Math.min(1.2, (c.heat || 0) + (HEAT_IN * hot ** 3 + (c.heatIn || 0) - shed * (1 - hot * 0.5)) * dt));
+    c.heat = Math.max(0, Math.min(1.2, (c.heat || 0) + (heatIn + (c.heatIn || 0) - shed * (1 - hot * 0.5)) * dt));
     if (c.heat >= 1) { c.burn = (c.burn || 0) + dt; c.impact = 0; c.overheat = true; if (Math.floor(c.burn * 2) !== Math.floor((c.burn - dt) * 2)) say(c, 'Heat critical: pull away from the star', 1.5); }
     else c.overheat = false;
   }
@@ -472,7 +505,7 @@ export function flyStep(scene, c, input, dt) {
   }
   // the star: its heat pushes you back
   W = toWorld(scene, c.fr, c.p);
-  if (v3.len(W) < scene.star.R * 1.15) { c.p = prev; c.v = v3.mul(c.v, -0.2); say(c, 'Heat critical: pull away from the star', 2); }
+  if (v3.len(W) < scene.star.R * STAR_PUSH) { c.p = prev; c.v = v3.mul(c.v, -0.2); say(c, 'Heat critical: pull away from the star', 2); }
 }
 
 /** The targeted site as the ship's glide has it (siteGlideFor's form), when it has one, with a point in the system. */

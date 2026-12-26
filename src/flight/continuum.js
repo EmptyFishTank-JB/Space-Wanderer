@@ -23,8 +23,8 @@
 // Pure apart from the clock (jumpTick's budget): no DOM, no card. src/ui/pilot.js runs it; src/flight/gpu-jump.js and its
 // drawer show it.
 import { systemScene, advance, v3, rotate } from './world3d.js';
-import { ortho, HYPER_S, dirToWorld } from './craft.js';
-import { getSystem, sysDir } from '../space/system.js';
+import { ortho, HYPER_S, dirToWorld, netStarHeat, C_KMS } from './craft.js';
+import { getSystem, sysDir, KM_PER_LS } from '../space/system.js';
 import { skyJob } from '../render/sky.js';
 import { prepTick } from './world-prep.js';
 import { loseRover } from './rover-parked.js';
@@ -146,17 +146,83 @@ export function toGalaxy(sys, d) {
 /** A direction from the galaxy's frame into a system's. */
 export const toSystem = (sys, d) => sysDir(sys, d);
 
+/** The Sun's radius (km, IAU 2015 nominal). */
+export const R_SUN_KM = 695700;
+/**
+ * How far out a jump drops the ship (the owner, 2026-12-26: "for truly large stars like Betelgeuse, arrive and you have this massive
+ * star in your face"; docs/DECISIONS.md). In the star's radii:
+ *   small      a star up to `smallSun` of the Sun's radii: six radii and 200,000 km, as always (`radii`, `km`);
+ *   giants     closer in radii the bigger the star: from the small stars' number at smallSun eased (smoothstep of log radius) to
+ *              `bigRadii` at `bigSun` and past it (Betelgeuse 764 R☉: 1.7 radii, its disc 72 degrees across, the default lens's width);
+ *   heat       never where the star would heat the ship sooner than `coolS` seconds flying straight at it at ARRIVE_THROTTLE (the
+ *              star's heat by its surface temperature: craft.js starHeatIn), so a hot star (Rigel, a white dwarf, the hottest
+ *              neutron stars) is arrived at farther out, whatever its size;
+ *   floor      never inside `minRadii` (outside the star, its push and its emergency drop at 1.3 radii);
+ *   worlds     a giant's never past `worldK` of its innermost world's orbit (the drop between the star and its worlds), the heat's
+ *              and the floor's limits kept.
+ * Deterministic: a function of the star (radius, surface temperature) and its worlds' orbits.
+ */
+export const ARRIVE = { radii: 6, km: 2e5, smallSun: 2, bigSun: 764, bigRadii: 1.7, minRadii: 1.45, coolS: 15, worldK: 0.5 };
+/** The arrival's distance in radii by size alone (ARRIVE's small and giant rules), for a star of radiusKm. */
+export function arrivalRadii(radiusKm) {
+  const A = ARRIVE, small = A.radii + A.km / radiusKm, rs = radiusKm / R_SUN_KM;
+  if (rs <= A.smallSun) return small;
+  const n2 = A.radii + A.km / (A.smallSun * R_SUN_KM), t = Math.min(1, Math.log(rs / A.smallSun) / Math.log(A.bigSun / A.smallSun)), e = t * t * (3 - 2 * t);
+  return n2 + (A.bigRadii - n2) * e;
+}
+/**
+ * The seconds a ship dropped at n radii of a star has, flying straight at it at ARRIVE_THROTTLE in gravitational cruise (craft.js's
+ * speed: from 30 km/s, rising at most e^0.75 a second to the throttle's share of a quarter of its height), before the star heats
+ * it (craft.js netStarHeat > 0) or it reaches the emergency drop; Infinity past `cap` seconds. star: { R (km), b: { tempK } }.
+ */
+export function coolSeconds(star, n, cap = 60) {
+  const R = star.R, dt = 1 / 30;
+  let alt = (n - 1) * R, sc = 30, t = 0;
+  while (t < cap) {
+    const d = alt / R + 1;
+    if (netStarHeat(star, d) > 0) return t;
+    if (alt < 0.3 * R) return Infinity; // (the emergency drop came first, cool: the drop is radius's)
+    const lim = Math.max(Math.min(30, Math.max(0.6, alt / 5)), Math.min(2001 * C_KMS, alt / 4)), goal = Math.max(Math.min(30, Math.max(0.6, alt / 5)), ARRIVE_THROTTLE * lim);
+    sc = Math.exp(Math.log(sc) + Math.max(-1.6 * dt, Math.min(0.75 * dt, Math.log(goal) - Math.log(sc))));
+    alt -= sc * dt; t += dt;
+  }
+  return Infinity;
+}
+/** The nearest (radii) a ship can drop at a star and have ARRIVE.coolS seconds before it heats, flying straight in (coolSeconds). */
+export function heatSafeRadii(star) {
+  if (coolSeconds(star, ARRIVE.minRadii) >= ARRIVE.coolS) return ARRIVE.minRadii;
+  let lo = ARRIVE.minRadii, hi = 4;
+  while (coolSeconds(star, hi) < ARRIVE.coolS) { lo = hi; hi *= 2; if (hi > 1e7) return hi; }
+  for (let k = 0; k < 40; k++) { const m = Math.sqrt(lo * hi); if (coolSeconds(star, m) >= ARRIVE.coolS) hi = m; else lo = m; }
+  return hi;
+}
+/**
+ * The arrival's distance from a scene's star (km): ARRIVE's rules (size, heat, floor, worlds). A star of up to 2 of the Sun's radii
+ * no hotter than its heat allows is at six radii and 200,000 km exactly, as before.
+ */
+export function arrivalDistance(scene) {
+  const S = scene.star, R = S.R, A = ARRIVE;
+  let n = arrivalRadii(R);
+  const safe = Math.max(A.minRadii, heatSafeRadii(S));
+  if (R / R_SUN_KM > A.smallSun) {
+    const top = ((scene.sys && scene.sys.bodies) || []).filter((b) => b.parent === 'star' && b.a > 0);
+    if (top.length) n = Math.min(n, (A.worldK * Math.min(...top.map((b) => b.a)) * KM_PER_LS) / R);
+  }
+  return Math.max(n, safe) * R;
+}
+
 /**
  * Where a jump drops the ship out, near a system's star on the side `back` points to (the way it came, in the system's
- * frame): six radii and 200,000 km out, a little above the plane, in gravitational cruise, turned to fly in. As plain data
+ * frame): arrivalDistance out (six radii and 200,000 km for a star like the Sun; a giant closer in radii, a hot star farther out:
+ * ARRIVE), a little above the plane (0.4 radii, kept inside a tenth of the distance), in gravitational cruise, turned to fly in. As plain data
  * (the fields set on the ship), so a plan can carry it without touching the ship. A jump's own switch (commitArrival) keeps
  * the place but not the attitude: the ship arrives turned the way the trip left it (the owner, 2026-12-23: no turn on arrival),
  * at rest (throttle 0). The attitude and throttle here are the developer's direct placement's (pilot.js placeArrival, and a direct
  * switch: commitArrival's o.placed).
  */
 export function arrivalPlacement(scene, back) {
-  const R = scene.star.R;
-  const P = v3.add(v3.mul(back, R * 6 + 2e5), [0, 0, R * 0.4]);
+  const R = scene.star.R, D = arrivalDistance(scene);
+  const P = v3.add(v3.mul(back, D), [0, 0, Math.min(R * 0.4, D * 0.1)]); // (a star like the Sun: six radii and 200,000 km, 0.4 radii up, as always)
   const look = v3.norm(v3.add(v3.norm(v3.mul(P, -1)), v3.mul(v3.norm(v3.cross([0, 0, 1], P)), 0.45)));
   const o = ortho(look, [0, 0, 1]);
   return { fr: { kind: 'star' }, p: P, f: o.f, r: o.r, u: o.u, mode: 'gravity', sc: 30, throttle: 0.3, v: [0, 0, 0], dock: null, dockBase: null, atBase: null, dockSpire: null, spireId: null, atSpire: null }; // (no clearance carried to another system)
