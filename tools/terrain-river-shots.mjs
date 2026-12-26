@@ -112,7 +112,8 @@ function planView(q) {
 fs.mkdirSync(OUT, { recursive: true });
 const planFile = path.join(OUT, 'views.json');
 let plans = {};
-if (fs.existsSync(planFile) && !args.includes('--plan')) plans = Object.fromEntries(JSON.parse(fs.readFileSync(planFile, 'utf8')).views.map((w) => [`${w.world}/${w.name}`, w]));
+const docPlans = path.join(ROOT, 'docs', 'terrain', 'stage5', 'views.json'); // (a new --out starts from the pictures' own cameras, so its numbers compare with theirs)
+if (!args.includes('--plan')) for (const f of [docPlans, planFile]) if (fs.existsSync(f)) Object.assign(plans, Object.fromEntries(JSON.parse(fs.readFileSync(f, 'utf8')).views.map((w) => [`${w.world}/${w.name}`, w])));
 const wantW = opt('--world', Object.keys(WORLDS).join(',')).split(','), wantV = opt('--views', '').split(',').filter(Boolean);
 const todo = VIEWS.filter((q) => wantW.includes(q.world) && (!wantV.length || wantV.includes(q.name)));
 for (const q of todo) { const k = `${q.world}/${q.name}`; if (!plans[k]) { const v = planView(q); if (v) { plans[k] = v; console.log(`plan ${k}: ${v.feature}, sun sin ${v.sunSin}`); } else console.log(`plan ${k}: no such feature`); } }
@@ -217,11 +218,11 @@ if (!args.includes('--sheet')) for (const [system, views] of Object.entries(bySy
         page ??= await open(way, system);
         const p = page.p, t0 = Date.now();
         await p.evaluate(placeJs, [way === 'before' && v.pBefore ? { ...v, p: v.pBefore } : v]);
-        await settle(p, `${v.world} ${v.name} ${way}`); await p.waitForTimeout(800); await settle(p, `${v.world} ${v.name} ${way}`);
+        await settle(p, `${v.world} ${v.name} ${way}`); const settleS = +((Date.now() - t0) / 1000).toFixed(1); await p.waitForTimeout(800); await settle(p, `${v.world} ${v.name} ${way}`);
         const dir = path.join(OUT, v.world); fs.mkdirSync(dir, { recursive: true });
         fs.writeFileSync(path.join(dir, `${v.name}-${way}.png`), await p.screenshot({ timeout: 240000 }));
         const gaps = await p.evaluate(gapsJs, REAL ? 120 : 3), st = await p.evaluate(statsJs);
-        keep({ world: v.world, view: v.name, way, medianMs: +median(gaps).toFixed(1), patches: st && st.patches });
+        keep({ world: v.world, view: v.name, way, settleS, medianMs: +median(gaps).toFixed(1), patches: st && st.patches }); // (settleS: from placing the camera to the first settle)
         console.log(`${v.world} ${v.name} ${way}: ${((Date.now() - t0) / 1000).toFixed(0)} s ${median(gaps).toFixed(0)} ms ${JSON.stringify(st)}`);
         break;
       } catch (e) { console.log(`${v.world} ${v.name} ${way}: ${String(e.message || e).split('\n')[0]}${tryN ? '' : ', again on a new page'}`); }
