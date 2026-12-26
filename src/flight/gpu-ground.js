@@ -112,10 +112,10 @@ export function staticTris(body, tex, g, nearAlt, rockC, crisp = false, seabed =
       put(0, A[0], A[1], A[2], i); put(1, B[0], B[1], B[2], j); put(2, C[0], C[1], C[2], bits);
       put(3, nn[0], nn[1], nn[2]); put(4, dp[0], dp[1], dp[2]); put(5, col[0], col[1], col[2]); put(6, tf.m[0], tf.m[1], tf.m[2], tf.m[3]);
       if (CV) {
-        put(7, CV.h[p], CV.h[q], CV.h[s], 0); put(8, CV.rs[p], CV.rs[q], CV.rs[s], 0);
+        put(7, CV.hD[p], CV.hD[q], CV.hD[s], 0); put(8, CV.rs[p], CV.rs[q], CV.rs[s], 0);
         put(9, CV.nv[p * 3], CV.nv[p * 3 + 1], CV.nv[p * 3 + 2]); put(10, CV.nv[q * 3], CV.nv[q * 3 + 1], CV.nv[q * 3 + 2]); put(11, CV.nv[s * 3], CV.nv[s * 3 + 1], CV.nv[s * 3 + 2]);
         // (the seamless look's: the heights and normals the corners morph to, the ring's coarser lattice's own, and where in the ring each corner is)
-        put(12, CV.hT[p], CV.hT[q], CV.hT[s], 0); put(16, CV.rT[p], CV.rT[q], CV.rT[s], 0);
+        put(12, CV.hTD[p], CV.hTD[q], CV.hTD[s], 0); put(16, CV.rT[p], CV.rT[q], CV.rT[s], 0);
         put(13, CV.nT[p * 3], CV.nT[p * 3 + 1], CV.nT[p * 3 + 2], p); put(14, CV.nT[q * 3], CV.nT[q * 3 + 1], CV.nT[q * 3 + 2], q); put(15, CV.nT[s * 3], CV.nT[s * 3 + 1], CV.nT[s * 3 + 2], s);
       }
       S.idx[t * 3] = p; S.idx[t * 3 + 1] = q; S.idx[t * 3 + 2] = s;
@@ -213,11 +213,14 @@ export function crispVerts(body, g, M, Pc = null, seabed = false) {
   }
   // (a stitched ring's odd rim vertices stand at the middle of the two beside them (ground.js stitched), not at the world's height there: the height the card reads for them is that middle's too, so the
   // surface its fragments take their depth on (gpu-ground-glsl.js, the chord's sagitta) is the one the coarser ring's edge makes there, and the two rings meet; land only, the sea's are pinned above)
+  // (h itself stays the world's relief(): hD and hTD are the heights the shader is handed)
+  let hD = h, hTD = hT;
   if (g.stitched) {
-    const pin = (v, a, b) => { if (!sea[v]) { h[v] = (h[a] + h[b]) / 2; hT[v] = h[v]; } };
+    hD = h.slice(); hTD = hT.slice();
+    const pin = (v, a, b) => { if (!sea[v]) { hD[v] = (h[a] + h[b]) / 2; hTD[v] = hD[v]; } };
     for (let k = 1; k < n - 1; k += 2) { pin(k, k - 1, k + 1); pin((n - 1) * n + k, (n - 1) * n + k - 1, (n - 1) * n + k + 1); pin(k * n, (k - 1) * n, (k + 1) * n); pin(k * n + n - 1, (k - 1) * n + n - 1, (k + 1) * n + n - 1); }
   }
-  return { h, rs, nv, hT, rT, nT, depth: bed || (seabed && depth) ? depth : null };
+  return { h, rs, nv, hT, rT, nT, hD, hTD, depth: bed || (seabed && depth) ? depth : null };
 }
 
 /** The share of a ring's nearest distance the eye may move before the ring's frame records are made again (frameRecords). 0: every frame. */
