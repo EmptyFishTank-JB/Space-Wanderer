@@ -17,7 +17,7 @@ import { scatterLayer, latticeOf, layerSeed, placeAt, cellHash, cleared, dryBare
 import { heightAt } from './terrain-sample.js';
 import { versionOf, TERRAIN_V2 } from './terrain-version.js';
 import { cellSizeM, cellCenter, projectToFace, faceDir, latticeLevel, cellsPerEdge, NARROWEST, dirToFace } from './cubesphere.js';
-import { floraOf, pickPlant, grassAt, TREES } from './flora-place.js';
+import { floraOf, pickPlant, grassAt, warmLand, TREES } from './flora-place.js';
 import { windOf } from './weather.js';
 import { windAt } from './sea.js';
 import { eastNorth } from './dry-regions.js';
@@ -208,11 +208,15 @@ export class Flora {
    * meet); farther out on heights read from a grid on the cube faces (40 m to 800 m out, 80 m to 1.6 km, 160 m past: a pixel's worth or less), a few thousand reads instead of one a tree.
    */
   *farJob(body, eyeB, tex) {
-    const fl = floraOf(body), d0 = v3.norm(eyeB), Rm = body.R * 1000, A = this.A, out = [], v2 = versionOf(body) >= TERRAIN_V2 && hasScatter(body);
+    const fl = floraOf(body), d0 = v3.norm(eyeB), Rm = body.R * 1000, A = this.A, v2 = versionOf(body) >= TERRAIN_V2 && hasScatter(body);
+    // (the list packed as it is gathered: no long packing at the end)
+    let buf = new Float32Array(4096 * INST), n = 0;
     const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
     let deadline = 0, cnt = 0;
     const resume = (b) => { deadline = now() + b; }; // (the clock read after the pause, not before it: a frame passes between)
     resume(yield);
+    // (the world's land heights first, a slice at a time: a generated world's or Earth's tree line is reckoned from them, flora-place.js)
+    if (fl && fl.family === 'earth') while (!warmLand(body, Math.max(0, deadline - now()))) resume(yield);
     const tick = () => (++cnt & 31) === 0 && now() > deadline;
     const exact = v2 ? (d) => heightAt(body, d) : (d) => relief(body, d), grid = this.heightGrid(body, exact);
     const hFor = (dist) => (dist < EXACT_M ? exact : (d) => grid(d, dist < 800 ? 0 : dist < 1600 ? 1 : 2));
@@ -223,7 +227,8 @@ export class Flora {
       const sp = A.species.get(pk.id);
       if (!sp) return;
       const v = sp.variants[Math.min(sp.variants.length - 1, pk.v)];
-      out.push({ rel: v3.mul(v3.sub(it.G, eyeB), 1000), up: it.nn, s: pk.s, yaw: yawOf(it), ph: phaseOf(it), tint: pk.tint, stiff: sp.stiff, alien: fl.family === 'alien' ? 1 : 0, sv: v.sv, fade: rank });
+      if ((n + 1) * INST > buf.length) { const bigger = new Float32Array(buf.length * 2); bigger.set(buf); buf = bigger; }
+      packInst(buf, n++, { rel: v3.mul(v3.sub(it.G, eyeB), 1000), up: it.nn, s: pk.s, yaw: yawOf(it), ph: phaseOf(it), tint: pk.tint, stiff: sp.stiff, alien: fl.family === 'alien' ? 1 : 0, sv: v.sv, fade: rank });
     };
     // (the three passes: the stride-4 cells out to the reach, the stride-2 ones while the thinning keeps more than a sixteenth, the rest while it keeps more than a quarter)
     const passes = [[4, reach], [2, Math.min(reach, THIN_M * 16 ** (2 / 3) + ANCHOR_MOVE)], [1, Math.min(reach, THIN_M * 4 ** (2 / 3) + ANCHOR_MOVE)]];
@@ -279,9 +284,7 @@ export class Flora {
       }
     }
     void near2;
-    const buf = new Float32Array(Math.max(1, out.length) * INST);
-    out.forEach((r, k) => packInst(buf, k, r));
-    return { buf, n: out.length, anchor: eyeB };
+    return { buf: buf.subarray(0, Math.max(1, n) * INST), n, anchor: eyeB };
   }
 
   /** Heights (km) read from grids on the cube faces, bilinear between their corners: level 0 cells of 40 m, 1 of 80 m, 2 of 160 m; the corners kept (for the world) across gatherings. */

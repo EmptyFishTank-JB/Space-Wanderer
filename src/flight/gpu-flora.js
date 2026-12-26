@@ -6,13 +6,17 @@
 // occlusion, a layer a species-variant of two texture arrays; a few layers a frame until all are done (a species-variant not baked yet is drawn at its level 2 instead).
 import { gpuDevice, gpuMade, gpuFeatureOn } from '../render/gpu/context.js';
 import { withZ } from '../render/gpu/frame.js';
-import { MESH_VS, MESH_FS, IMP_VS, IMP_FS, GRASS_VS, GRASS_FS, BAKE_VS, BAKE_FS, IMP_N, IMP_SIZE, GRASS_BLADES } from './gpu-flora-glsl.js';
+import { MESH_VS, MESH_FS, IMP_VS, IMP_FS, GRASS_VS, GRASS_FS, BAKE_VS, BAKE_FS, IMP_N, IMP_SIZE, GRASS_BLADES, GRASS_RINGS, RING_N } from './gpu-flora-glsl.js';
 import { Flora, INST, NEAR_REACH, NEAR_BAND, FAR_REACH, GRASS_REACH, floraWanted, growsFlora } from './flora.js';
+import { grassGround } from './flora-ground.js';
+import { v3 } from './world3d.js';
+import { floraShown } from './flora-collide.js';
+import { floraOf, warmLand } from './flora-place.js';
 import { floraAssets, boundOf } from './flora-assets.js';
 import { GROUND_SAMPLERS } from './gpu-ground-draw.js';
 
 /** The flora's own texture units (the ground's are 0..12). */
-export const FLORA_UNITS = { uAtlas: 13, uImpC: 13, uSV: 14, uImpN: 15 };
+export const FLORA_UNITS = { uAtlas: 13, uImpC: 13, uSV: 14, uImpN: 15, uRingH: 15 }; // (the grass's program its own samplers: the ring heights a plain texture)
 const BAKE_PER_FRAME = 6;
 
 function compile(gl, vs, fs, mode, what) {
@@ -32,10 +36,11 @@ function compile(gl, vs, fs, mode, what) {
   const b = gl.getUniformBlockIndex(p, 'Ground');
   if (b !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, b, 5);
   const U = {};
-  for (const n of ['uWind', 'uClock', 'uShEye', 'uShK', 'uShW', 'uShOn', 'uFar', 'uRange', 'uGrass', 'uC', 'uR', 'uV']) U[n] = gl.getUniformLocation(p, n);
+  for (const n of ['uRing', 'uPadC', 'uPadF', 'uPadR', 'uWind', 'uClock', 'uShEye', 'uShK', 'uShW', 'uShOn', 'uFar', 'uRange', 'uGrass', 'uC', 'uR', 'uV']) U[n] = gl.getUniformLocation(p, n);
   return { p, U };
 }
 
+const NO_RINGS = new Float32Array(GRASS_RINGS * 16);
 export class GpuFlora {
   constructor(dev, assets) {
     const gl = (this.gl = dev.gl);
@@ -98,6 +103,12 @@ export class GpuFlora {
     this.fbo = gl.createFramebuffer();
     this.depthRb = gl.createRenderbuffer();
     gl.bindRenderbuffer(gl.RENDERBUFFER, this.depthRb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, IMP_SIZE, IMP_SIZE);
+    // the drawn ground's finest rings' heights, for the grass (flora-ground.js)
+    this.ringTex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + FLORA_UNITS.uRingH); gl.bindTexture(gl.TEXTURE_2D, this.ringTex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R32F, RING_N, RING_N * GRASS_RINGS);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    this.ground = null;
     this.baked = new Uint8Array(nSV); this.nBaked = 0;
     this.last = { draws: 0, meshes: 0, imps: 0, far: 0, grass: 0, baked: 0 };
   }
@@ -154,10 +165,13 @@ export class GpuFlora {
    * The frame's work before the ground's pass: the impostors' bake, the near list's levels, the far list's slice, the grass; everything sent up. run: gpu-ground-draw.js's (c: the ground's
    * numbers, sink: detail()'s lists, view). Returns whether there is anything to draw.
    */
-  prepare(run, o, R) {
+  prepare(run, o, R, rings = null) {
     const gl = this.gl, c = run.c, body = c.body, F = this.flora;
     this.frame = null;
     if (!growsFlora(body)) return false;
+    floraShown(true); // (what is drawn is what is solid: flora-collide.js)
+    // (the world's land heights, a slice a frame: till they are in, nothing is picked: a dozen frames on arriving)
+    if (floraOf(body).family === 'earth' && !warmLand(body, 2)) return false;
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     this.bakeSome();
     const now = t0 / 1000, f1x = run.view.focal / Math.max(1e-6, (R.w || 320) / 320);
@@ -175,11 +189,22 @@ export class GpuFlora {
     if (this.farBody !== body) this.farN = 0;
     const G = F.grassFrame(body, c.eyeB, c.tex);
     if (G.n) { gl.bindBuffer(gl.ARRAY_BUFFER, this.grassBuf); gl.bufferData(gl.ARRAY_BUFFER, G.buf.subarray(0, G.n * INST), gl.DYNAMIC_DRAW); }
+    // (the drawn ground under the grass: the finest rings as they are drawn this frame)
+    let gnd = null;
+    if (G.n && rings && rings.slots.length) {
+      gnd = this.ground = grassGround(body, rings.slots, rings.morph, this.ground);
+      gl.activeTexture(gl.TEXTURE0 + FLORA_UNITS.uRingH); gl.bindTexture(gl.TEXTURE_2D, this.ringTex);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, RING_N, RING_N * GRASS_RINGS, gl.RED, gl.FLOAT, gnd.h);
+    }
+    // (the ship's clearing nearest the eye: flora-collide.js syncFloraPads)
+    let pad = null, padD = Infinity;
+    for (const p of body.floraPads || []) { const d = v3.len(v3.sub(p.c, c.eyeB)); if (d < padD) { pad = p; padD = d; } }
+    const pc = pad ? [...v3.mul(v3.sub(pad.c, c.eyeB), 1000), pad.k] : [0, 0, 0, 0], pf = pad ? [...pad.f, pad.hl] : [1, 0, 0, 0], pr = pad ? [...pad.r, pad.hw] : [0, 1, 0, 0];
     const U = F.uniformsOf(body, c.eyeB, (o && (o.scene && o.scene.mt != null ? o.scene.mt : o.t)) || 0);
     // (the near list is there while detail() gathers plants: the eye under 1.4 times its reach over the ground)
     const nearOn = (c.overG ?? 0) * 1000 <= NEAR_REACH * 1.4;
     const fa = this.farAnchor ? [(c.eyeB[0] - this.farAnchor[0]) * 1000, (c.eyeB[1] - this.farAnchor[1]) * 1000, (c.eyeB[2] - this.farAnchor[2]) * 1000] : [0, 0, 0];
-    this.frame = { N, G, U, nearOn, fa, f1x };
+    this.frame = { N, G, U, nearOn, fa, f1x, gnd, pc, pf, pr };
     F.stats.ms = (typeof performance !== 'undefined' ? performance.now() : 0) - t0;
     return N.n > 0 || this.farN > 0 || G.n > 0;
   }
@@ -192,6 +217,7 @@ export class GpuFlora {
     const setup = (P) => {
       gl.useProgram(P.p);
       gl.uniform4fv(P.U.uWind, fr.U.wind); gl.uniform4fv(P.U.uClock, fr.U.clock);
+      gl.uniform4fv(P.U.uPadC, fr.pc); gl.uniform4fv(P.U.uPadF, fr.pf); gl.uniform4fv(P.U.uPadR, fr.pr);
       gl.uniform2f(P.U.uShK, shade ? 1 : 0, shade && !shade.air ? 0.3 : 1.5);
       if (shade) { gl.uniform4f(P.U.uShEye, shade.eye[0], shade.eye[1], shade.eye[2], shade.R); shade.map.bind(P.U, GROUND_SAMPLERS.uShad); }
     };
@@ -199,6 +225,7 @@ export class GpuFlora {
     if (fr.N.imp > 0) {
       setup(this.mesh);
       gl.activeTexture(gl.TEXTURE0 + FLORA_UNITS.uAtlas); gl.bindTexture(gl.TEXTURE_2D, this.atlas);
+      gl.activeTexture(gl.TEXTURE0 + FLORA_UNITS.uSV); gl.bindTexture(gl.TEXTURE_2D, this.svTex);
       let pack = -1;
       for (const g of fr.N.groups) {
         if (g.pack !== pack) { pack = g.pack; gl.bindVertexArray(this.packs[pack].vao); }
@@ -229,6 +256,8 @@ export class GpuFlora {
     if (fr.G.n > 0) {
       setup(this.grass);
       gl.uniform4f(this.grass.U.uGrass, GRASS_REACH, 0.42, fr.f1x, 0);
+      gl.uniform4fv(this.grass.U.uRing, fr.gnd ? fr.gnd.uni : NO_RINGS);
+      gl.activeTexture(gl.TEXTURE0 + FLORA_UNITS.uRingH); gl.bindTexture(gl.TEXTURE_2D, this.ringTex);
       gl.bindVertexArray(this.grassVao);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, GRASS_BLADES * 3, fr.G.n); draws++;
     }
@@ -255,10 +284,10 @@ export function gpuFlora() {
 /**
  * The flora's drawer with this frame's lists made and sent (gpu-ground-draw.js, before its frame pass), or null: none, or it failed (then it stays off on this card: the old plants are drawn).
  */
-export function floraFor(run, o, R) {
+export function floraFor(run, o, R, rings = null) {
   const f = gpuFlora();
   if (!f || stand !== undefined) return f;
-  try { f.prepare(run, o, R); return f; } catch (e) { current = null; brokeGen = f.gen; console.warn('The flora failed: the old plants are drawn.', e); return null; }
+  try { f.prepare(run, o, R, rings); return f; } catch (e) { current = null; brokeGen = f.gen; console.warn('The flora failed: the old plants are drawn.', e); return null; }
 }
 /** For the tests: a stand-in (null for none, undefined for the real one). */
 export function setGpuFloraForTest(s) { stand = s; }
