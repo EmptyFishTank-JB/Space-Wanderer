@@ -6,9 +6,12 @@
 // Wind (docs/flora/README.md, "Wind"): the trunk sways with the height share squared, the branches bend, the leaves flutter on their branch's own phase, gusts travel down the wind. Every
 // clock is a whole number of turns of FLORA_WRAP (gpu-flora.js), so its wrap shows nothing.
 import { HEAD, PROJECT, INSTANCE_SHADOW } from './gpu-ground-glsl.js';
+import { CLEAR_TALL, CLEAR_CROWN } from './flora-const.js';
 
 /** Impostor views a side (hemi-octahedral), and texels a view. */
 export const IMP_N = 8, IMP_PX = 32, IMP_SIZE = IMP_N * IMP_PX;
+/** The drawn ground's rings handed to the grass (the finest reaches 27 m at its nearest rim, the next twice that: past the grass's 42 m), their cells a side (ground.js CELLS) and vertices. */
+export const GRASS_RINGS = 2, CELLS = 16, RING_N = CELLS + 1;
 /** The wind's loop (s): every sway, bend, flutter and gust is a whole number of turns of it. */
 export const FLORA_WRAP = 600;
 
@@ -64,6 +67,19 @@ vec3 plantHaze(vec3 c, vec3 rel, vec3 up) {
 float lum3(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }
 `;
 
+// a ship's clearing (flora-collide.js clearedBy, the same sums): how far a plant standing h m tall and reaching r m at the eye-relative foot is gone under the hull
+const CLEAR = `
+uniform vec4 uPadC;   // the hull box's middle (eye-relative m), w how far cleared (0 none)
+uniform vec4 uPadF;   // its ahead, w its half length (m)
+uniform vec4 uPadR;   // its starboard, w its half width
+float underShip(vec3 foot, float h, float r) {
+  if (!(uPadC.w > 0.0) || !(h > ${F(CLEAR_TALL)})) return 0.0;
+  vec3 d = foot - uPadC.xyz;
+  float m = ${F(CLEAR_CROWN)} * r;
+  return abs(dot(d, uPadF.xyz)) < uPadF.w + m && abs(dot(d, uPadR.xyz)) < uPadR.w + m ? uPadC.w : 0.0;
+}
+`;
+
 const OUT = `
 float bayer4(vec2 p) {
   ivec2 q = ivec2(mod(p, 4.0));
@@ -90,7 +106,8 @@ void put(vec3 c) {
 }`;
 
 /** The plants' meshes: an instance a plant, its mesh's vertices from the flora's buffer. */
-export const MESH_VS = `${HEAD}${PROJECT}${INSTANCE_SHADOW}${COMMON}
+export const MESH_VS = `${HEAD}${PROJECT}${INSTANCE_SHADOW}${COMMON}${CLEAR}
+uniform highp sampler2D uSV;
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec4 aNrm;
 layout(location = 2) in vec2 aUV;
@@ -113,6 +130,9 @@ void main() {
   plantFrame(up, iA.x, e, n);
   float s = iU.w;
   vec3 p = aPos * s, nr = aNrm.xyz;
+  vec4 sv = texelFetch(uSV, ivec2(int(iP.w + 0.5), 0), 0);
+  float gone = underShip(iP.xyz, sv.x * s, sv.y * s);
+  if (gone >= 1.0) { gl_Position = GONE; return; }
   // the wind: the trunk's sway down the wind (with the gust), the branches' bend, the leaves' flutter on their branch's phase
   float stiff = iT.w, str = uWind.w * (1.0 - 0.75 * stiff);
   vec3 wl = vec3(dot(uWind.xyz, e), dot(uWind.xyz, n), 0.0);
@@ -128,7 +148,7 @@ void main() {
   vN = normalize(e * nr.x + n * nr.y + up * nr.z);
   vUV = aUV;
   vAo = aAoMat.x;
-  vI = vec4(iA.y, floor(aAoMat.y * 255.0 + 0.5), fract(iA.z * 7.31), iA.w);
+  vI = vec4(iA.y <= 1.0 ? iA.y * (1.0 - gone) : iA.y, floor(aAoMat.y * 255.0 + 0.5), fract(iA.z * 7.31), iA.w);
   vTint = iT.xyz;
   vUp = up;
   float el = dot(up, uG[SH_LB].xyz);
@@ -174,7 +194,7 @@ void main() {
  * far ones from the far list (relative to its anchor: the eye's place from the anchor is uFar.xyz), their fade worked out here from the distance: the far list's thinning by each tree's rank
  * ((360 / d)^1.5), and every impostor's fade as it shrinks from 1.2 to 0.5 px.
  */
-export const IMP_VS = `${HEAD}${PROJECT}${INSTANCE_SHADOW}${COMMON}
+export const IMP_VS = `${HEAD}${PROJECT}${INSTANCE_SHADOW}${COMMON}${CLEAR}
 uniform highp sampler2D uSV;   // a row a species-variant: (height, radius, foot, the bound's radius)
 uniform vec4 uFar;   // xyz the eye from the far list's anchor (m), w: 1 for the far list
 uniform vec4 uRange; // x the near list's reach (m: the far list starts past it), y its fade band, z the focal length (px) over the 1X scale, w the far list's reach
@@ -208,6 +228,8 @@ void main() {
   // shrinking to nothing: from 1.2 px tall to 0.5
   float px = uRange.z * h / max(d, 0.1);
   fade *= clamp((px - 0.5) / 0.7, 0.0, 1.0);
+  float gone = underShip(foot, h, sv.y * s);
+  fade = gone >= 1.0 ? 0.0 : (fade <= 1.0 ? fade * (1.0 - gone) : fade);
   if (fade <= 0.002) { gl_Position = GONE; return; }
   vec3 V = -c / max(d, 1e-6);
   vec3 r = cross(V, up);
@@ -276,6 +298,27 @@ layout(location = 5) in vec4 iP;   // the patch's corner (eye-relative m), the d
 layout(location = 6) in vec4 iU;   // its u edge (m), the height at the (1, 0) corner
 layout(location = 7) in vec4 iA;   // its v edge (m), the height at (0, 1)
 layout(location = 8) in vec4 iT;   // color (packed 0..255 as r * 65536 + g * 256 + b), the height at (1, 1), the patch's seed, the middle's height over the corners' mean
+uniform vec4 uRing[${GRASS_RINGS * 4}];   // the drawn ground's finest rings (flora-ground.js): middle and in use, the two dual edges, up
+uniform highp sampler2D uRingH;   // their vertices' heights over their middles (m), ${RING_N} rows a ring
+// the point moved onto the triangle of the drawn ground under it (flora-ground.js groundAt), or left where no ring holds it
+vec3 onGround(vec3 p) {
+  for (int k = 0; k < ${GRASS_RINGS}; k++) {
+    vec4 o = uRing[k * 4];
+    if (o.w < 0.5) continue;
+    vec3 q = p - o.xyz, up = uRing[k * 4 + 3].xyz;
+    vec2 x = vec2(dot(q, uRing[k * 4 + 1].xyz), dot(q, uRing[k * 4 + 2].xyz)) + ${F(CELLS / 2)};
+    if (any(lessThan(x, vec2(0.0))) || any(greaterThan(x, vec2(${F(CELLS)})))) continue;
+    ivec2 c = ivec2(min(floor(x), vec2(${F(CELLS - 1)})));
+    vec2 f = x - vec2(c);
+    int row = k * ${RING_N} + c.y;
+    float a = texelFetch(uRingH, ivec2(c.x, row), 0).x, d = texelFetch(uRingH, ivec2(c.x + 1, row + 1), 0).x;
+    float h;
+    if (f.x >= f.y) { float b = texelFetch(uRingH, ivec2(c.x + 1, row), 0).x; h = a + (b - a) * f.x + (d - b) * f.y; }
+    else { float e = texelFetch(uRingH, ivec2(c.x, row + 1), 0).x; h = a + (d - e) * f.x + (e - a) * f.y; }
+    return p + up * (h - dot(q, up));
+  }
+  return p;
+}
 flat out vec3 vC;
 out float vK;
 out vec3 vRel;
@@ -289,7 +332,7 @@ void main() {
   float u = h01(sd), v = h01(sd + 1u), yaw = h01(sd + 2u) * F_TAU, hk = h01(sd + 3u);
   vec3 eu = iU.xyz, ev = iA.xyz, up = normalize(cross(eu, ev));
   float hg = mix(mix(0.0, iU.w, u), mix(iA.w, iT.y, u), v) + iT.w * (1.0 - abs(2.0 * u - 1.0)) * (1.0 - abs(2.0 * v - 1.0));
-  vec3 root = iP.xyz + eu * u + ev * v + up * (hg - 0.04);
+  vec3 root = onGround(iP.xyz + eu * u + ev * v + up * hg) - up * 0.04;
   float d = length(root);
   // the share of the patch's blades drawn at this distance (all near, none at the reach), and the blade's own cut-off
   float share = iP.w * clamp(1.0 - pow(d / uGrass.x, 1.5), 0.0, 1.0);

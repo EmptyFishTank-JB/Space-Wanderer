@@ -10,6 +10,7 @@
 // the lit hangar seen through it; the craft. All of it shares one depth
 // buffer in meters, so a moon passes behind its planet and the station
 // behind its host.
+import { floraShown } from './flora-collide.js';
 import { isLakeWorld, lakeWet, iceMarginM } from './lakes.js';
 import { W as W0, H as H0, mix, mul, hex, hash, noise3, clamp01, glow, rect, line, strHash } from '../render/gfx.js';
 import { FOCAL as FOCAL0, FOCAL_REF, setLens, bodyTexture, ringGeom, ringletK, ringProfile, ringBandAt, ATMO, typePalette, TEX_W, TEX_H, makeCanvas, rimOf, skyOf, CLOUD_C } from '../render/celestial.js';
@@ -1971,6 +1972,7 @@ export class SpaceRenderer {
     layers.forEach(([kind, cellM, reach, dens], li) => {
       if (mode && ((mode.herds && kind !== 'herd') || (sink && kind === 'herd'))) return;
       if (kind === 'herd' && kin) return;
+      if (kind === 'plant' && !sink) floraShown(false); // (the processor's blades and cones: nothing of the flora is solid, flora-collide.js)
       const dth = cellM / 1000 / R0, nCell = Math.ceil(reach / cellM);
       if (alt * 1000 > reach * 1.4) return; // too high up to see these
       // (one thing of the layer, drawn or noted: a rock, a plant, a herd; i, j its cell on version 1's grid)

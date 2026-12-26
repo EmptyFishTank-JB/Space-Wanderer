@@ -73,15 +73,26 @@ function latLonOf(body, d) {
  */
 export function landHeights(body) {
   if (body._floraLand && body._floraLand.seed === body.seed) return body._floraLand;
-  const hs = [], n = 600;
-  for (let k = 0; k < n; k++) {
-    const z = 1 - (2 * (k + 0.5)) / n, r = Math.sqrt(1 - z * z), a = k * 2.399963229728653, d = [r * Math.cos(a), r * Math.sin(a), z];
+  warmLand(body, Infinity);
+  return body._floraLand;
+}
+/** landHeights' sampling a slice at a time (ms: this call's budget): true once they are in. Its 600 reads of the relief are some tens of milliseconds, too long for one frame. */
+export function warmLand(body, ms) {
+  if (body._floraLand && body._floraLand.seed === body.seed) return true;
+  let J = body._floraLandJob;
+  if (!J || J.seed !== body.seed) J = body._floraLandJob = { seed: body.seed, k: 0, hs: [] };
+  const n = 600, t0 = performance.now(), from = J.k;
+  for (; J.k < n; J.k++) {
+    if ((J.k & 7) === 0 && J.k > from && performance.now() - t0 >= ms) return false; // (at least 8 a call, however small the budget)
+    const z = 1 - (2 * (J.k + 0.5)) / n, r = Math.sqrt(1 - z * z), a = J.k * 2.399963229728653, d = [r * Math.cos(a), r * Math.sin(a), z];
     const h = relief(body, d);
-    if (h > 0) hs.push(h);
+    if (h > 0) J.hs.push(h);
   }
-  hs.sort((x, y) => x - y);
+  const hs = J.hs.sort((x, y) => x - y);
   const q = (f) => (hs.length ? hs[Math.min(hs.length - 1, Math.floor(f * hs.length))] : 0);
-  return (body._floraLand = { seed: body.seed, p50: q(0.5), p85: q(0.85) });
+  body._floraLand = { seed: body.seed, p50: q(0.5), p85: q(0.85) };
+  body._floraLandJob = null;
+  return true;
 }
 /**
  * The growing season's temperature (C: what sets the tree line) at a latitude and a height (km over the sea): the world's own temperature (its tempK), 12 C warmer under the equator, 30 C
@@ -151,7 +162,7 @@ export function pickPlant(body, it, fl = floraOf(body)) {
   let out = null;
   if (fl && only) {
     // (a specimen here and there, the rest of the ground bare: one plant to look at)
-    if (it.h2 > 0.015) return (it._fl = null);
+    if (it.h2 > (globalThis.__floraOnlyShare || 0.015)) return (it._fl = null); // (__floraOnlyShare: a tool's denser stand)
     const nv = VARIANTS[only], v = Math.min(nv - 1, Math.floor(it.h3 * nv));
     const alienSp = only === 'lantern' || only === 'fan_tree' || only === 'spiral' || only === 'cap';
     out = { id: only, v, s: 0.78 + 0.44 * it.h1, tint: fl.family === 'alien' ? fl.hue : alienSp ? [0.78, 0.56, 0.96] : [1, 1, 1], biome: 'only', tree: TREES.has(only) };

@@ -10,7 +10,7 @@ import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuAerialWanted, gpuFeatu
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { GROUND_VS, GROUND_FS, groundVS, groundFS, ROCK_VS, ROCK_FS, PLANT_VS, FLAT_FS } from './gpu-ground-glsl.js';
 import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
-import { TRIS, STAT_TEXELS, DYN_TEXELS, MAX_GRIDS, MAX_ROCKS, MAX_PLANTS, MAX_SHAPES, LAYERS, SHAPE_W, INST_TEXELS, GROUND_FLOATS, MAX_FACETS, packGround, frameRecords, packShape, packRock, packPlant, ShapeTable } from './gpu-ground.js';
+import { TRIS, STAT_TEXELS, DYN_TEXELS, MAX_GRIDS, MAX_ROCKS, MAX_PLANTS, MAX_SHAPES, LAYERS, SHAPE_W, INST_TEXELS, GROUND_FLOATS, MAX_FACETS, packGround, frameRecords, packShape, SH, packRock, packPlant, ShapeTable } from './gpu-ground.js';
 import { grainFor, grainBroad, grainRock } from './grain.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { fineMap, fineMapStats } from './gpu-fine-map.js';
@@ -244,7 +244,8 @@ export class GpuGround {
     bind(GROUND_SAMPLERS.uRocks, gl.TEXTURE_2D, this.rockTab); bind(GROUND_SAMPLERS.uPlants, gl.TEXTURE_2D, this.plantTab);
     bind(GROUND_SAMPLERS.uMap, gl.TEXTURE_2D, maps ? maps.map : this.blankMap()); bind(GROUND_SAMPLERS.uHi, gl.TEXTURE_2D, maps && maps.hi ? maps.hi : this.blankMap());
     // (the flora, gpu-flora.js: its lists made and sent, its impostors baked, before the pass; it draws the plants in it instead of the blades and cones)
-    const flora = sink && !run.warm ? floraFor(run, o, R) : null;
+    // (rings: the drawn ground as it is this frame, for its grass: flora-ground.js; the geomorph's numbers where the look morphs, flags' bit 16)
+    const flora = sink && !run.warm ? floraFor(run, o, R, { slots, morph: flags & 16 ? this.block.slice(SH.MORPH * 4, (SH.MORPH + slots.length) * 4) : null }) : null;
     // the frame's pass: the picture as it stands, the ground drawn into it by depth
     const box = [0, 0, W - 1, H - 1];
     Fr.begin(box, { z: GROUND_SAMPLERS.uBaseZ }, R);

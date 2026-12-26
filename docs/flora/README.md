@@ -18,7 +18,8 @@ processor draws the old plants, as it always has); `?flora=0` brings the old pla
 | alien | lantern tree (glowing pods at night), fan tree, spiral, cap: painted pale, the world's own hue laid on (from its seed) |
 
 Pictures: `docs/flora/<sheet>/` (`tools/flora-shots.mjs`): `earth-temperate`, `earth-boreal`, `earth-tropic`, `life` (Tamsin), `life-alien`, `edge` (50 m, 500 m and 5 km up),
-`closeups` (every species, `?floraonly=<species>`). `-new` is the flora, `-old` the same camera with `?flora=0`.
+`closeups` (every species, `?floraonly=<species>`). `-new` is the flora, `-old` the same camera with `?flora=0`. `followups.png` and `followups/`: before (left) and after the fuller
+pine, the flat-rosette agave (it was a dark little pyramid far off), the grass on rough ground and a ship landed in a wood (`--sheets fixes`; SwiftShader).
 
 ## Where it grows (`src/flight/flora-place.js`)
 
@@ -36,10 +37,22 @@ species, `h3` variant and tint) and the climate where it stands:
 
 A biome's table can say `none`: a desert's open ground stays open (the cell is still there; only nothing is drawn in it).
 
+## Solid things and ships (`src/flight/flora-collide.js`)
+
+- **Solid**: tree trunks, krummholz, big bushes and scrub, saguaro, prickly pear, yucca and the alien trees stop the Beetle and a suit on foot (a trunk radius per species, `SOLID`, at the
+  plant's own scale). Grass, flowers, ferns, heather, cushions, reeds, tumbleweed, barrel cacti and agaves (half a meter tall) stay passable.
+- **The same plants as drawn**: the same cells, seeds and picks as the near list; only the cells within a few meters are asked. Solid only while the flora is what is drawn (not the
+  processor's plants, not `?flora=0`).
+- The Beetle is pushed out of a trunk and meets it as it meets a rock's face (head-on it stops with a small bounce, at a glance it turns along it, damage by the speed into it). Walking,
+  you are pushed out; a jump over a low shrub clears it.
+- **Ships clear, they are never blocked**: landing is allowed anywhere it was, and the plants taller than 1.2 m under the ship's (or skiff's) hull box, 1.5 m and 0.6 of their crown past
+  it, are not drawn and not solid. They go on the crossfade's dither from 60 m over the ground down to 25 m, and come back as it lifts. Nothing is saved: it follows from where the craft
+  is. Only the craft nearest the eye clears on the card (one box of uniforms).
+
 ## The levels (`src/flight/flora.js`)
 
 - **Near**: the plants `detail()` finds within 170 m (about 1,500 a frame) are drawn at a level by their height on screen at the real focal length: level 0 over 56 px tall (1X),
-  level 1 over 26, level 2 over 16, else the impostor; 15% of hysteresis. A change of level is a dithered crossfade of 0.35 s (both levels drawn on complementary halves of a 4 x 4
+  level 1 over 26, level 2 over 16, else the impostor (a shrub or ground plant wider than it is tall goes by its width); 15% of hysteresis. A change of level is a dithered crossfade of 0.35 s (both levels drawn on complementary halves of a 4 x 4
   pattern, each plant's own offset), so nothing pops. The near list fades out over its last 20 m on the pattern the far list fades in on.
 - **Far**: trees from there out to 3.2 km, impostors only, a list on the card relative to an anchor, gathered again a slice a frame once the eye is 250 m from it. Thinned as
   (360 / d)^1.5 by each tree's rank: cells on a stride-4 lattice rank first, then stride 2, then the rest, so the thinning is the same whatever the anchor and fades rather than pops.
@@ -49,6 +62,9 @@ A biome's table can say `none`: a desert's open ground stays open (the cell is s
   shows no step. Lit like the meshes.
 - **Grass**: shader blades on the cube lattice's cells of about 4 m out to 42 m, 224 blades a patch, one triangle each; fewer the farther (none at the reach), widened to a pixel when
   thinner, their corners on the ground's heights.
+- **Grass on the drawn ground** (`src/flight/flora-ground.js`): the near ground's two finest rings are coarser than the patches' 4 m samples and morph toward the next ring, so their
+  vertex heights as drawn go to the card each frame and every blade's root is put on the triangle under it. The unified terrain (`?terrain=unified`) has no rings: the blades stand on their own
+  samples there.
 
 ## Light and wind (`src/flight/gpu-flora-glsl.js`)
 
@@ -100,7 +116,8 @@ Measured (2026-12-26, SwiftShader in the cloud container, 1X on HIGH; a software
 - the processor's share a frame (the near list's picks, levels and packing, a slice of the far list, the grass): 0.5 to 1.5 ms typically, up to 7 ms on a frame a far gathering or new
   grass cells land in;
 - the far list's gathering in Node: about 0.6 s of work on terrain version 1 and 1.5 to 1.8 s on version 3, spread over frames of 2.5 ms (7.5 ms while nothing stands yet); its first
-  slices on a world can run 20 to 140 ms (the world's land heights and the terrain's own first-time tables);
+  slices no longer run long: the world's land heights (the one-time cost) are sampled a few ms a frame before anything is picked (a dozen frames on arriving), and the list is packed as
+  it is gathered (in Node, under load: the first eight slices 2 to 7 ms; later single slices of up to about 20 ms are the garbage collector's);
 - the impostors' bake: 77 layers, six a frame (13 frames), once a card; their two arrays take about 54 MB of the card's memory.
 
 Per-view numbers are in `docs/flora/check.json`.

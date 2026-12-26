@@ -516,3 +516,10 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **Four of the sheets' fifteen are built**: Tar Strider, Tarback Beetle and Mist Hound (herds, `herds.js`) and the Methane Skimmer (flocks). They replace the generated worlds' stand-in families on Nyxar (`src/fauna/nyxar.js`, `tools/blender/nyxar_fauna.py`), on the card only; the processor keeps the plain beasts. The Mist Hound shadows and backs off (the plan's question 3); no wading, attacking or calls yet. *Choice and sizes by Claude, for the owner to judge.*
 - **Canyon fog is its own layer on the canyons the terrain lists** (`src/flight/canyon-fog.js`), not a change to Nyxar's weather record's `fogPool`: full from night through dawn, a tenth of it once the sun is 19 degrees up, about 200 m over each floor and well under the rims. It exists only where the canyons do (terrain version 3), so the default ground looks as it did.
 - **Nyxar's herds keep off its lakes** (`herds.js nearLiquid` had passed them over, Nyxar having no sea).
+
+## 2026-12-26: flora follow-ups (collision, ships in woods, grass, pine and agave)
+
+- **Trunks, big shrubs and cacti are solid** for the Beetle and on foot; small plants and grass are not. Agaves and barrel cacti (under 0.8 m) stay passable. Only while the flora is what is drawn, so nothing invisible is ever hit.
+- **A ship clears the trees under its hull instead of being refused a landing** (forests would be unlandable). They fade from 60 m down to 25 m and return on lift-off. Rocks and marks are unaffected. *Source: Claude; for the owner to judge.*
+- **The grass takes its height from the ground's mesh as drawn**, not from finer samples of the relief.
+- **Pine and agave regenerated** (fuller crown, about 1,660 triangles at the nearest level; a flat rosette, two-sided, so its middle no longer draws black). Details: `docs/flora/README.md`.

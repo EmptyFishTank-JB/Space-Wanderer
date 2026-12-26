@@ -239,7 +239,8 @@ def spruce(rng, lod):
 
 def pine(rng, lod):
     H = rng.uniform(14, 22)
-    return broadleaf(rng, lod, H, H * rng.uniform(0.5, 0.6), H * rng.uniform(0.22, 0.28), H * 0.45, 'needle_pine', 'bark_pine', limbs=8, rise=0.25, twigs=4, cluster=1.35, leader=0.85, lean=0.03)
+    # (a full crown: many limbs, big tufts overlapping, so it reads as a pine's mass and not a few pom-poms on a pole)
+    return broadleaf(rng, lod, H, H * rng.uniform(0.42, 0.5), H * rng.uniform(0.21, 0.26), H * 0.53, 'needle_pine', 'bark_pine', limbs=13, rise=0.25, twigs=5, cluster=1.85, leader=0.95, lean=0.03)
 
 
 def krummholz(rng, lod):
@@ -538,14 +539,15 @@ def barrel(rng, lod):
 
 def agave(rng, lod):
     m = Mesh()
-    n = 22 if lod == 0 else 12 if lod == 1 else 7
+    n = 22 if lod == 0 else 14 if lod == 1 else 10
     L = rng.uniform(0.7, 1.3)
     C = (0, 0, 0.0)
     for k in range(n):
         a = GOLD * 2 * k
-        el = 0.25 + 1.0 * (k / n) ** 0.7
+        # (a flat open rosette of broad leaves: narrow upright ones blurred away in its impostor but for the middle, a little dark pyramid)
+        el = 0.15 + 0.75 * (k / n) ** 0.8
         d = (math.cos(a) * math.cos(el), math.sin(a) * math.cos(el), math.sin(el))
-        m.blade((0, 0, 0.05), d, L * 0.13, L * (1.05 - 0.4 * k / n), 0.15, 'agave', rng.random() * 0.2, segs=3 if lod == 0 else 2, mat=BARK, fold=0.5 if lod < 2 else 0.0, crown=(C, 0.3), ao_root=0.45)
+        m.blade((0, 0, 0.05), d, L * 0.22, L * (1.05 - 0.35 * k / n), 0.15, 'agave', rng.random() * 0.2, segs=3 if lod == 0 else 2, mat=M_FOLIAGE, fold=0.5 if lod < 2 else 0.0, crown=(C, 0.3), ao_root=0.7)
     for i in range(len(m.W)):
         m.W[i] = (0, 0, 0, 0)
     return m
