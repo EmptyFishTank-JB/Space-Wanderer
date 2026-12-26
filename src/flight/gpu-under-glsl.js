@@ -35,14 +35,15 @@ float causNet(vec2 q, float t) {
   return m * m * m;
 }
 // the sea's waves at a point p (m east, north of the eye): x the height over the sea's at the eye, yz its slope
-vec3 waves(vec2 p) {
+vec3 waves(vec2 p, int nw) {
   float h = 0.0; vec2 g = vec2(0.0);
   for (int i = 0; i < NW; i++) {
+    if (i >= nw) break;
     vec4 w = uU[UH_WV + i];
     float ph = dot(w.xy, p) + w.w, s = sin(ph), c = cos(ph);
     h += w.z * s; g += (w.z * c) * w.xy;
   }
-  return vec3(h - uU[UH_SEA].z, g);
+  return vec3(h - (nw >= NW ? uU[UH_SEA].z : uU[UH_WAT].w), g); // (taken from their own sum at the eye: all sixteen's, or the eight tallest's)
 }
 float tm, hSea, Rm, ripA, day;
 // the sky seen along a direction in the air (e, n, up): the horizon's paler band to the zenith's color, dimmed by night
@@ -53,8 +54,9 @@ vec3 skyCol(vec3 ra) {
   return mix(hor, zen, pow(el, 0.6)) * (0.25 + 0.75 * day);
 }
 // the surface's height over the mean level at p, the curve of the world taken off
-float surfAt(vec2 p, out vec2 g) {
-  vec3 w = waves(p);
+// (nw: how many of the waves, the tallest first: the search along a ray takes the eight tallest, the surface's own normal all of them)
+float surfAt(vec2 p, out vec2 g, int nw) {
+  vec3 w = waves(p, nw);
   g = w.yz;
   return hSea + w.x + ripA * (rippleH(p * 0.9 + vec2(11.0, 5.0), tm) - rippleH(vec2(11.0, 5.0), tm)) - dot(p, p) * 0.5 / Rm; // (the ripple, like the waves, taken from its own at the eye: the sea's height there is the processor's)
 }
@@ -92,7 +94,7 @@ void main() {
   vec2 p0 = rh * D;
   float z0 = hE + D * u;
   vec2 g0;
-  float hq = z0 - surfAt(p0, g0);
+  float hq = D > 0.0 ? z0 - surfAt(p0, g0, NW) : hW;            // (no dome: the start is the eye, the sea's height there the processor's)
   float cov = 1.0, men = 0.0;
   if (D > 0.0) {
     float fw = max(fwidth(hq), 1e-5);
@@ -104,28 +106,28 @@ void main() {
   vec3 above = base.rgb * 255.0;
   // (over the line with the eye at the waves: what the frame holds along a climbing ray at the waves' height over the eye is the sea's own mesh met from under it, where the drawn waves (the whole spectrum)
   // stand a little over the processor's (its biggest waves): the frame itself says the lens is in the water there, and the water's view is drawn)
-  if (D > 0.0 && cov < 1.0 && u > 0.0 && zb > 0.0 && tG < 60.0 && zG > z0 + 0.02) { vec2 gn; if (abs(zG - surfAt(p0 + rh * tG, gn)) < 0.3 + 0.5 * amp) { cov = 1.0; men = 0.0; hq = min(hq, -0.01); } }
+  if (D > 0.0 && cov < 1.0 && u > 0.0 && zb > 0.0 && tG < 60.0 && zG > z0 + 0.02) { vec2 gn; if (abs(zG - surfAt(p0 + rh * tG, gn, 8)) < 0.3 + 0.5 * amp) { cov = 1.0; men = 0.0; hq = min(hq, -0.01); } }
   if (D > 0.0 && cov <= 0.0 && men < 0.004) { oColor = base; oDepth = zEncode(zb); return; }
   float depS = max(0.0, -hq);                                   // (the start's depth under the waves over it)
   // the waves' underside along the ray: climbing, Newton's steps from where the level over the start would be met; level or down, a short march near the surface (a crest over the eye) and halving
   float tS = 1e9;
   if (u > 0.03) {
     float t = depS / u;
-    for (int i = 0; i < 5; i++) {
-      vec2 g; float f = z0 + t * u - surfAt(p0 + rh * t, g);
+    for (int i = 0; i < 4; i++) {
+      vec2 g; float f = z0 + t * u - surfAt(p0 + rh * t, g, 8);
       t = max(0.0, t - f / max(u - dot(g, rh), 0.5 * u));
     }
-    vec2 g; if (abs(z0 + t * u - surfAt(p0 + rh * t, g)) < 0.25 + 0.02 * t) tS = t;
+    vec2 g; if (abs(z0 + t * u - surfAt(p0 + rh * t, g, 8)) < 0.25 + 0.02 * t) tS = t;
     else tS = (depS + amp) / u;
   } else if (depS < amp * 2.0 + 0.5) {
     float ta = 0.0, tb = -1.0;
     for (int i = 1; i <= 12; i++) {
       float t = float(i) * float(i) * 0.25;                      // (0.25 m to 36 m, finer near)
-      vec2 g; if (z0 + t * u - surfAt(p0 + rh * t, g) > 0.0) { tb = t; break; }
+      vec2 g; if (z0 + t * u - surfAt(p0 + rh * t, g, 8) > 0.0) { tb = t; break; }
       ta = t;
     }
     if (tb > 0.0) {
-      for (int i = 0; i < 5; i++) { float m = 0.5 * (ta + tb); vec2 g; if (z0 + m * u - surfAt(p0 + rh * m, g) > 0.0) tb = m; else ta = m; }
+      for (int i = 0; i < 4; i++) { float m = 0.5 * (ta + tb); vec2 g; if (z0 + m * u - surfAt(p0 + rh * m, g, 8) > 0.0) tb = m; else ta = m; }
       tS = tb;
     }
   }
@@ -136,7 +138,7 @@ void main() {
   if (surf) {
     // the waves' underside where the ray meets them: their normal (the waves', the ripple's, fading with the distance), Snell's law to the air
     vec2 pS = p0 + rh * tS, g;
-    surfAt(pS, g);
+    surfAt(pS, g, NW);
     g += ripple(pS * 0.9 + vec2(11.0, 5.0), tm) * (ripA / 0.03) * exp(-tS / 60.0);
     vec3 nrm = normalize(vec3(-g, 1.0));                        // (in e, n, up)
     vec3 rdw = vec3(rx, ry, u);
@@ -167,7 +169,7 @@ void main() {
     vec3 bc = base.rgb * 255.0;
     // the caustics on what stands in the water: the star's light focused by the waves above it, on faces turned to it (the face's normal from the frame's depth)
     vec2 pG = p0 + rh * tG;
-    vec2 gg; float dG = surfAt(pG, gg) - zG;                    // (its depth under the waves)
+    float dG = hSea - zG;                                        // (its depth under the sea's height at the eye: near enough for the net's fade)
     if (dG > 0.05 && day * sunOn > 0.0) {
       vec3 Pc = v / zb;
       ivec2 Px = P + ivec2(P.x + 1 < int(W) ? 1 : -1, 0), Py = P + ivec2(0, P.y + 1 < int(Hh) ? 1 : -1);
