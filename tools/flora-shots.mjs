@@ -83,7 +83,9 @@ function planView(q, name, target = null, look = null) {
   const { sc, mt0, body } = sceneOf(q.world), R = body.R;
   const tgt = target || findPlace(q);
   const sunAt = (t) => { advance(sc, t); return toBody(body, v3.norm(v3.mul(body.c, -1))); };
-  const s = pickSunTime(tgt, sunAt, mt0, body.period || 86400, { steps: 480, want: q.sun });
+  let s = pickSunTime(tgt, sunAt, mt0, body.period || 86400, { steps: 480, want: q.sun });
+  // (a high latitude in its winter: half a year on, so the sun stands where it is wanted)
+  if (s.sin < q.sun * 0.7 && q.world === 'earth') { const s2 = pickSunTime(tgt, sunAt, mt0 + 182.6 * 86400, body.period || 86400, { steps: 480, want: q.sun }); if (s2.err < s.err) s = s2; }
   const sun = sunAt(s.t), up = v3.norm(tgt);
   // the camera: on the sun's side (the faces it looks at lit, a little across), q.dist from the target, q.up over the ground
   const sh = v3.norm(v3.sub(sun, v3.mul(up, v3.dot(sun, up)))), side = v3.cross(up, sh), way = v3.norm(v3.add(v3.mul(sh, 0.8), v3.mul(side, 0.6)));

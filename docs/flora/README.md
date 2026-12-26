@@ -47,7 +47,7 @@ A biome's table can say `none`: a desert's open ground stays open (the cell is s
 - **Impostors**: baked on the card from each species-variant's level 1 when the flora first draws (a few a frame): 8 x 8 views on the hemi-octahedron, 32 px each, albedo with
   coverage and normal with occlusion (two RGBA8 texture arrays, a layer a species-variant, mipmapped). The four views nearest the way a tree is seen are blended, so circling a tree
   shows no step. Lit like the meshes.
-- **Grass**: shader blades on the cube lattice's cells of about 4 m out to 42 m, 96 blades a patch, one triangle each; fewer the farther (none at the reach), widened to a pixel when
+- **Grass**: shader blades on the cube lattice's cells of about 4 m out to 42 m, 224 blades a patch, one triangle each; fewer the farther (none at the reach), widened to a pixel when
   thinner, their corners on the ground's heights.
 
 ## Light and wind (`src/flight/gpu-flora-glsl.js`)

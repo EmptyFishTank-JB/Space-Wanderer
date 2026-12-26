@@ -37,8 +37,8 @@ vec3 plantLight(vec3 alb, vec3 N, vec3 V, vec3 up, float ao, float fol, float su
   float lam = dot(N, L), w = fol > 0.5 ? 0.55 : 0.12;
   float dif = max(0.0, (lam + w) / (1.0 + w));
   float el = dot(up, L), day = clamp(el * 3.0 + 0.25, 0.0, 1.0);
-  float amb = (0.11 + 0.1 * clamp(dot(N, up) * 0.5 + 0.5, 0.0, 1.0)) * (0.35 + 0.65 * day) * ao + 0.025;
-  vec3 c = alb * (amb + 0.95 * dif * sunK * lit * (0.55 + 0.45 * ao));
+  float amb = (0.16 + 0.14 * clamp(dot(N, up) * 0.5 + 0.5, 0.0, 1.0)) * (0.3 + 0.7 * day) * (0.35 + 0.65 * ao) + 0.03;
+  vec3 c = alb * (amb + 1.05 * dif * sunK * lit * (0.7 + 0.3 * ao));
   if (fol > 0.5) {
     // light through the leaves: looking toward the star through the crown, warmer and yellower
     float tr = pow(max(0.0, dot(-V, L)), 3.0) * (0.35 + 0.65 * (1.0 - max(lam, 0.0)));
@@ -272,7 +272,7 @@ void main() {
  * The near grass: a patch an instance (a cell of the cube lattice about 4 m across, its corners' heights), BLADES blades a patch, each one triangle bending in the wind; the farther the
  * patch the fewer of its blades, so the grass thins out to nothing by its reach instead of ending at a line.
  */
-export const GRASS_BLADES = 96;
+export const GRASS_BLADES = 224;
 export const GRASS_VS = `${HEAD}${PROJECT}${INSTANCE_SHADOW}${COMMON}
 #define BLADES ${GRASS_BLADES}
 uniform vec4 uGrass;   // x the reach (m), y the blades' height (m), z the focal over the 1X scale
@@ -299,7 +299,7 @@ void main() {
   float share = iP.w * clamp(1.0 - pow(d / uGrass.x, 1.5), 0.0, 1.0);
   if (float(b) >= share * float(BLADES)) { gl_Position = GONE; vC = vec3(0.0); return; }
   float H = uGrass.y * (0.55 + 0.7 * hk) * (0.6 + 0.4 * clamp(share * 2.0, 0.0, 1.0));
-  vec3 side = normalize(eu * cos(yaw) + ev * sin(yaw)) * 0.035 * (0.7 + 0.6 * hk);
+  vec3 side = normalize(eu * cos(yaw) + ev * sin(yaw)) * 0.045 * (0.7 + 0.6 * hk);
   // at a pixel or less across, a blade is widened to stay a pixel (thin grass would shimmer): the height kept
   float px = uGrass.z * 0.07 / max(d, 0.1);
   side *= max(1.0, 0.9 / max(px, 0.01));

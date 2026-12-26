@@ -546,6 +546,10 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   Version 3 also has **scale and light** on the card (`docs/terrain/stage2/README.md`): mountain shadows kilometers long at a low sun, layered distance haze, gullies (terraces and talus on airless worlds) and the new ground seen from orbit.
   And **dry land and wind** (`docs/terrain/stage3/README.md`): dune fields of four kinds lying to the world's wind (their slip faces too steep to drive up), mesas and buttes, cliffs with alluvial fans, yardangs, badlands, playas and
   desert pavement; Earth's and Mars's in their true places, a generated world's where its climate is dry.
+  On the graphics card the plants are the **flora** (`docs/flora/README.md`): 31 modeled species (spruce and pine, oak, maple, birch, kapok, acacia, mangrove, palms, shrubs, cacti, grasses,
+  wildflowers, reeds and four alien families in the world's own hue) from Blender scripts (`tools/blender/flora/`), each in seeded variants and three levels of detail with an impostor, crossfading
+  with no pop; chosen by biome (Earth by its map, a generated world by its climate and a tree line on its ranges), trees standing to 3.2 km, grass blades round your feet, all swaying in the
+  wind. The same plants in the same places as before (saves are untouched); `?flora=0` brings back the old blades and cones, and the processor draws those as it always has.
 - **Depth of field**: the chase camera only (and its free look): in focus at your craft and well past it (thirty
   times as far), softening a little beyond, never much; the sky, the stars and the worlds stay sharp, so a planet,
   its orbit lines and the station ahead still read. The first-person views are never blurred.

@@ -16,7 +16,7 @@ import { isLakeWorld, lakeWet, iceMarginM } from './lakes.js';
 import { scatterLayer, latticeOf, layerSeed, placeAt, cellHash, cleared, dryBare, hasScatter } from './scatter.js';
 import { heightAt } from './terrain-sample.js';
 import { versionOf, TERRAIN_V2 } from './terrain-version.js';
-import { cellSizeM, cellCenter, projectToFace, faceDir, latticeLevel, cellsPerEdge, NARROWEST } from './cubesphere.js';
+import { cellSizeM, cellCenter, projectToFace, faceDir, latticeLevel, cellsPerEdge, NARROWEST, dirToFace } from './cubesphere.js';
 import { floraOf, pickPlant, grassAt, TREES } from './flora-place.js';
 import { windOf } from './weather.js';
 import { windAt } from './sea.js';
@@ -31,6 +31,8 @@ export const floraWanted = (search = (typeof location !== 'undefined' && locatio
 export const NEAR_REACH = 170, NEAR_BAND = 20;
 /** The far trees' reach (m), how far the eye goes before they are gathered again, and the thinning's constant (m). */
 export const FAR_REACH = 3200, ANCHOR_MOVE = 250, THIN_M = 360;
+/** Within this the far list's trees stand on the ground's own height (m); the gathering's time a frame (ms). */
+export const EXACT_M = 420, FAR_MS = 2.5;
 /** The near grass's reach (m) and its patches' cell (m, asked of the lattice). */
 export const GRASS_REACH = 42, GRASS_CELL = 4;
 /** The levels' thresholds (px tall at 1X), the hysteresis, the crossfade (s). */
@@ -70,13 +72,13 @@ export function windHere(body, nB) {
 }
 
 /** Terrain version 1's plant cells (render.js detail()'s latitude grid: the same seeds, the same tests): the instance of cell (i, j), or null. tex: the world's texture (its seas). */
-export function v1Plant(body, tex, i, j) {
+export function v1Plant(body, tex, i, j, hOf = null) {
   const R0 = body.R, seed = body.seed || 1, dth = 7 / 1000 / R0;
   if (!(hash(i, j, seed + 2 * 977) < 0.6)) return null;
   const la = (i + hash(i, j, seed + 11)) * dth, lo = (j + hash(i, j, seed + 12)) * (dth / Math.max(0.15, Math.cos((i + 0.5) * dth))), nn = atLatLon(body, la, lo);
   if (wetV1(body, tex, nn)) return null;
   for (const fl of body.flats || []) if (fl.city && Math.acos(Math.min(1, v3.dot(nn, fl.n))) * R0 < fl.r) return null;
-  return { G: v3.mul(nn, R0 + relief(body, nn)), nn, h1: hash(i, j, seed + 13), h2: hash(i, j, seed + 14), h3: hash(i, j, seed + 15) };
+  return { G: v3.mul(nn, R0 + (hOf ? hOf(nn) : relief(body, nn))), nn, h1: hash(i, j, seed + 13), h2: hash(i, j, seed + 14), h3: hash(i, j, seed + 15) };
 }
 /** render.js detail()'s wet(): nothing stands in a sea, a lake or on the sea ice. */
 export function wetV1(body, tex, d) {
@@ -91,11 +93,11 @@ export function wetV1(body, tex, d) {
   return tex.data[k + 2] > tex.data[k] * 1.6 && tex.data[k + 2] > tex.data[k + 1] * 1.08;
 }
 /** Terrain versions 2 and 3's plant of a lattice cell, as scatter.js instanceAt makes it but not kept in its store (the far list would crowd the near plants out of it), or null. */
-export function v2Plant(body, layer, f, ix, iy) {
+export function v2Plant(body, layer, f, ix, iy, hOf = null) {
   const dir = placeAt(body, layer, f, ix, iy);
   if (!dir || dryBare(body, layer, dir) || cleared(body, dir)) return null;
   const s = layerSeed(body, layer, f), h = (k) => cellHash(ix, iy, s, k);
-  return { dir, nn: dir, G: v3.mul(dir, body.R + heightAt(body, dir)), h1: h(13), h2: h(14), h3: h(15) };
+  return { dir, nn: dir, G: v3.mul(dir, body.R + (hOf ? hOf(dir) : heightAt(body, dir))), h1: h(13), h2: h(14), h3: h(15) };
 }
 
 /** Whether a world grows the flora (detail()'s own test: a living world, not one with herds of its own (Kelvaris) nor Nyxar). */
@@ -182,10 +184,10 @@ export class Flora {
   }
 
   /**
-   * The far trees' list, gathered a slice at a time (budget: cells to visit this frame) once the eye is ANCHOR_MOVE from its anchor: true when a new list is ready (this.far { anchor (km,
+   * The far trees' list, gathered a slice at a time (budget: milliseconds of this frame) once the eye is ANCHOR_MOVE from its anchor: true when a new list is ready (this.far { anchor (km,
    * body-fixed), buf (INST floats a tree, its place relative to the anchor in m, the rank in the fade's slot), n }). tex: the world's texture (version 1's seas).
    */
-  farFrame(body, eyeB, tex, budget = 14000) {
+  farFrame(body, eyeB, tex, budget = FAR_MS) {
     const F = this.far;
     if (!growsFlora(body)) { if (F.body !== body) { F.body = body; F.n = 0; F.anchor = null; F.job = null; } return false; }
     const moved = F.anchor && F.body === body ? v3.len(v3.sub(eyeB, F.anchor)) * 1000 : Infinity;
@@ -199,10 +201,17 @@ export class Flora {
     return true;
   }
 
-  /** The far list's gathering, as a generator taking a cell budget each step. */
+  /**
+   * The far list's gathering, as a generator taking a time budget (ms) each step. A tree within EXACT_M stands on the ground's own height (the near list's, so it is the same plant where they
+   * meet); farther out on heights read from a grid on the cube faces (40 m to 800 m out, 80 m to 1.6 km, 160 m past: a pixel's worth or less), a few thousand reads instead of one a tree.
+   */
   *farJob(body, eyeB, tex) {
     const fl = floraOf(body), d0 = v3.norm(eyeB), Rm = body.R * 1000, A = this.A, out = [], v2 = versionOf(body) >= TERRAIN_V2 && hasScatter(body);
-    let budget = yield;
+    const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    let deadline = now() + (yield), cnt = 0;
+    const tick = () => (++cnt & 31) === 0 && now() > deadline;
+    const exact = v2 ? (d) => heightAt(body, d) : (d) => relief(body, d), grid = this.heightGrid(body, exact);
+    const hFor = (dist) => (dist < EXACT_M ? exact : (d) => grid(d, dist < 800 ? 0 : dist < 1600 ? 1 : 2));
     const reach = FAR_REACH + ANCHOR_MOVE, near2 = 0;
     const take = (it, rank) => {
       const pk = pickPlant(body, it, fl);
@@ -234,11 +243,11 @@ export class Flora {
               faceDir(f, cellCenter(K, i), cellCenter(K, j), at);
               const dd = Math.acos(Math.min(1, v3.dot(at, d0))) * Rm;
               if (dd > rr + cell || rank >= keepAt(dd - ANCHOR_MOVE - cell)) continue;
-              const it = v2Plant(body, layer, f, i, j);
+              const it = v2Plant(body, layer, f, i, j, hFor(dd));
               if (it) take(it, rank);
-              if (--budget <= 0) budget = yield;
+              if (tick()) deadline = now() + (yield);
             }
-            if ((budget -= 8) <= 0) budget = yield;
+            if (tick()) deadline = now() + (yield);
           }
         }
       }
@@ -257,11 +266,11 @@ export class Flora {
             if (dEst > rr) continue;
             const rank = rankOf(i, j, hash(i, j, (body.seed || 1) + 31));
             if (rank >= Math.max(keepMin, keepAt(dEst - ANCHOR_MOVE))) continue;
-            const it = v1Plant(body, tex, i, j);
+            const it = v1Plant(body, tex, i, j, hFor(dEst + 10));
             if (it) take(it, rank);
-            if (--budget <= 0) budget = yield;
+            if (tick()) deadline = now() + (yield);
           }
-          if ((budget -= 8) <= 0) budget = yield;
+          if (tick()) deadline = now() + (yield);
         }
       }
     }
@@ -269,6 +278,23 @@ export class Flora {
     const buf = new Float32Array(Math.max(1, out.length) * INST);
     out.forEach((r, k) => packInst(buf, k, r));
     return { buf, n: out.length, anchor: eyeB };
+  }
+
+  /** Heights (km) read from grids on the cube faces, bilinear between their corners: level 0 cells of 40 m, 1 of 80 m, 2 of 160 m; the corners kept (for the world) across gatherings. */
+  heightGrid(body, exact) {
+    const Rm = body.R * 1000, key0 = `${body.seed}:${body.relief}:${body.terrainVersion}`;
+    if (!this.hg || this.hg.key !== key0) this.hg = { key: key0, map: new Map() };
+    const M = this.hg.map, L0 = latticeLevel(Rm, 40);
+    return (d, lvl) => {
+      const K = cellsPerEdge(Math.max(0, L0 - lvl)), { f, u, v } = dirToFace(d), x = ((u + 1) / 2) * K, y = ((v + 1) / 2) * K, i = Math.min(K - 1, Math.floor(x)), j = Math.min(K - 1, Math.floor(y)), fx = x - i, fy = y - j;
+      const at = (a, b) => {
+        const k = ((lvl * 6 + f) * (K + 1) + a) * (K + 1) + b; // (a number, not a string: this is the gathering's inner loop)
+        let h = M.get(k);
+        if (h === undefined) { h = exact(faceDir(f, -1 + (2 * a) / K, -1 + (2 * b) / K)); M.set(k, h); if (M.size > 40000) M.delete(M.keys().next().value); }
+        return h;
+      };
+      return (at(i, j) * (1 - fx) + at(i + 1, j) * fx) * (1 - fy) + (at(i, j + 1) * (1 - fx) + at(i + 1, j + 1) * fx) * fy;
+    };
   }
 
   /**
