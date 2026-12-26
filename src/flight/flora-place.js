@@ -141,15 +141,20 @@ function pickFrom(table, u) {
  * What a scatter plant is: null (nothing grows in the cell), or { id (species), v (variant), s (its scale), tint ([r, g, b] times its colors), biome, tree (a far impostor) }. it: the
  * plant's instance (render.js detail()'s, scatter.js instanceAt's): h1..h3 its draws, G its foot (km, body-fixed), dir or nn its direction. Kept on the instance (it._fl).
  */
-/** ?floraonly=<species>: every plant that one (the closeups' tool: tools/flora-shots.mjs). */
+/** ?floraonly=<species> (or a tool's globalThis.__floraOnly): a few plants that one, the rest bare (the closeups' tool: tools/flora-shots.mjs). */
 const ONLY = (() => { const q = /[?&]floraonly=([a-z_]+)/.exec((typeof location !== 'undefined' && location.search) || ''); return q && VARIANTS[q[1]] ? q[1] : null; })();
+const onlyNow = () => { const o = globalThis.__floraOnly; return o && VARIANTS[o] ? o : ONLY; };
 export function pickPlant(body, it, fl = floraOf(body)) {
-  if (it._fl !== undefined) return it._fl;
+  const only = onlyNow(), ok = only || '';
+  if (it._fl !== undefined && (it._flk || '') === ok) return it._fl;
+  if (ok) it._flk = ok; else if (it._flk) it._flk = '';
   let out = null;
-  if (fl && ONLY) {
-    const nv = VARIANTS[ONLY], v = Math.min(nv - 1, Math.floor(it.h3 * nv));
-    const alienSp = ONLY === 'lantern' || ONLY === 'fan_tree' || ONLY === 'spiral' || ONLY === 'cap';
-    out = { id: ONLY, v, s: 0.78 + 0.44 * it.h1, tint: fl.family === 'alien' ? fl.hue : alienSp ? [0.78, 0.56, 0.96] : [1, 1, 1], biome: 'only', tree: TREES.has(ONLY) };
+  if (fl && only) {
+    // (a specimen here and there, the rest of the ground bare: one plant to look at)
+    if (it.h2 > 0.06) return (it._fl = null);
+    const nv = VARIANTS[only], v = Math.min(nv - 1, Math.floor(it.h3 * nv));
+    const alienSp = only === 'lantern' || only === 'fan_tree' || only === 'spiral' || only === 'cap';
+    out = { id: only, v, s: 0.78 + 0.44 * it.h1, tint: fl.family === 'alien' ? fl.hue : alienSp ? [0.78, 0.56, 0.96] : [1, 1, 1], biome: 'only', tree: TREES.has(only) };
   } else if (fl) {
     const d = it.dir || it.nn, hKm = Math.hypot(it.G[0], it.G[1], it.G[2]) - body.R, bi = biomeAt(body, d, hKm, fl);
     const id = bi && pickFrom(BIOMES[bi.name], it.h2);

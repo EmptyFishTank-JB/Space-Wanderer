@@ -188,7 +188,8 @@ export class Flora {
    * body-fixed), buf (INST floats a tree, its place relative to the anchor in m, the rank in the fade's slot), n }). tex: the world's texture (version 1's seas).
    */
   farFrame(body, eyeB, tex, budget = globalThis.__floraFarMs || FAR_MS) { // (__floraFarMs: a tool's own slice, tools/flora-shots.mjs: a software card's frames are seconds long)
-    const F = this.far;
+    const F = this.far, ok = globalThis.__floraOnly || '';
+    if (F.onlyKey !== ok) { F.onlyKey = ok; F.anchor = null; F.job = null; } // (a tool's species override changed: gather again)
     if (!growsFlora(body)) { if (F.body !== body) { F.body = body; F.n = 0; F.anchor = null; F.job = null; } return false; }
     const moved = F.anchor && F.body === body ? v3.len(v3.sub(eyeB, F.anchor)) * 1000 : Infinity;
     if (!F.job && moved > ANCHOR_MOVE) F.job = this.farJob(body, eyeB.slice(), tex);

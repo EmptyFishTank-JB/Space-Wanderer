@@ -1,5 +1,5 @@
 // The flora (docs/flora/README.md), photographed in the game at 1X (320 x 180) on the HIGH preset: contact sheets of Earth's temperate, boreal and tropical country, a generated living world, an
-// alien one, the edge of the near and far lists from 50 m, 500 m and 5 km up, and a closeup of every species (?floraonly=<species>). Each view is also taken with ?flora=0 (the old plants)
+// alien one, the edge of the near and far lists from 50 m, 500 m and 5 km up, and a closeup of every species (?floraonly=<species>, set by the page's __floraOnly here). Each view is also taken with ?flora=0 (the old plants)
 // for comparing. The cameras are planned in Node from the same plant cells the game uses (flora.js v1Plant).
 //   node tools/flora-shots.mjs [--sheets earth-temperate,...] [--closeups] [--only oak,pine] [--old] [--out docs/flora] [--realgpu] [--resume] [--plan] [--views name,...] [--debug] [--v3]
 // --v3: terrain version 3 on the unified surface (the long shadows; its materials left out on a software card), the sheets' names with -v3.
@@ -106,7 +106,7 @@ function closeupOf(id) {
   const [lat, lon] = HOME[id], q = V('earth', lat, lon, 'any', 1, 10, 0.55);
   const { body } = sceneOf('earth'), d = findPlace(q);
   // the nearest plant to the place: with ?floraonly every plant is the species, so any will do; its size from the flora file
-  const its = plantsNear('earth', d, 60).sort((a, b) => v3.dot(b.nn, d) - v3.dot(a.nn, d));
+  const its = plantsNear('earth', d, 120).filter((q) => q.h2 <= 0.06).sort((a, b) => v3.dot(b.nn, d) - v3.dot(a.nn, d));
   const it = its[0], sp = FLORA.species.find((s) => s.id === id), nv = sp.variants.length, v = sp.variants[Math.min(nv - 1, Math.floor(it.h3 * nv))], s = 0.78 + 0.44 * it.h1, h = v.h * s;
   const dist = Math.max(2.2, h * 2.1 + v.r * s);
   return planView({ ...q, up: Math.max(0.8, h * 0.45), dist }, id, it.nn, { h: h * 0.45, only: id });
@@ -166,14 +166,15 @@ Object.assign(result, { card: REAL ? 'the real card' : 'SwiftShader', viewport: 
 const save = () => fs.writeFileSync(file, JSON.stringify(result, null, 1));
 const WAYS = args.includes('--old') ? [['new', ''], ['old', '&flora=0']] : [['new', '']];
 const groups = {};
-for (const v of plans) (groups[`${v.system}|${v.only || ''}`] ??= []).push(v);
+for (const v of plans) (groups[v.system] ??= []).push(v);
 for (const [key, views] of Object.entries(groups)) for (const [way, extra] of WAYS) {
-  const [system, only] = key.split('|');
+  const system = key;
   const left = views.filter((v) => !(args.includes('--resume') && fs.existsSync(path.join(OUT, v.sheet, `${v.name}-${way}.png`))));
   if (!left.length) continue;
-  const { ctx, p } = await open(system, extra + (only ? `&floraonly=${only}` : ''));
+  const { ctx, p } = await open(system, extra);
   for (const v of left) {
     const t0 = Date.now();
+    await p.evaluate((o) => { window.__floraOnly = o; }, v.only || null); // (a closeup: that species, a specimen here and there: flora-place.js)
     await p.evaluate(placeJs, [v]);
     // (settled: the far list gathered and every impostor baked, a few frames after)
     for (let k = 0; k < 400; k++) { await p.evaluate(twoFrames); const st = await p.evaluate(floraJs); if (args.includes('--debug')) console.log(k, JSON.stringify(st), JSON.stringify(await p.evaluate(async () => { const m = await import('/src/flight/gpu-flora.js'), f = m.gpuFlora(), F = f && f.flora.far; if (!F) return null; const s = window.__pilot.session, b = s.scene.byId.earth; return { anchor: F.anchor && F.anchor.map((x) => +x.toFixed(3)), job: !!F.job, sameBody: F.body === b, n: F.n, ms: window.__floraFarMs }; }))); if (way === 'old' || (st && st.total && st.baked >= st.total && !st.farBusy && k > 3)) break; }

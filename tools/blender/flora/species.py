@@ -214,6 +214,8 @@ def conifer(rng, lod, H, crown_base, R, tex, bark, whorl=0.5, per=5, droop=0.35,
                 if lod == 0 and Lb > 0.6:
                     tube_on(m, [st, tip], tr * 0.25 * (Lb / R + 0.2), 0.01, 3, bark, H, ph, 0.1, cap=False)
                 side = norm(cross(d, (0, 0, 1)))
+                if flag and j % 2 == 1:
+                    side = (0.0, 0.0, 1.0)  # (krummholz: every other spray stands on edge, so the flagged crown reads from the side too)
                 w = Lb * (0.5 if lod == 0 else 0.75) * (1.4 if step == 2 else 1.0)
                 wr, wt = (clamp(z / H) ** 2, 0.1, 0.1, ph), (clamp(z / H) ** 2, 0.8, 0.7, ph)
                 m.card(st, mul(side, w), sub(tip, st), tex, wr, wt, bend=-droop * Lb * 0.3, segs=2 if lod == 0 else 1, crown=(C, 0.55))
