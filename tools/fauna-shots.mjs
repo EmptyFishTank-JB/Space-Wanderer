@@ -48,21 +48,44 @@ const setup = () => p.evaluate(async ([BODY]) => {
   await T.loadBeetle();
   await WA.loadFaunaNow(WH.wildSpeciesOf(body));
   const Lb = W.toBody(body, v3.norm(v3.mul(body.c, -1)));
-  let best = null;
-  for (const lat of [0.15, -0.15, 0.4, -0.4, 0.7, -0.7]) for (let k = 0; k < 720 && !(best && best.score > 2.6); k += 3) {
-    const lon = (k / 720) * 2 * Math.PI, n = W.atLatLon(body, lat, lon), sun = v3.dot(n, Lb);
-    if (sun < 0.45 || sun > 0.8) continue;
-    const i = Math.round(lat / dth), dph = dth / Math.max(0.15, Math.cos((i + 0.5) * dth)), j0 = Math.floor(lon / dph);
-    for (let j = j0 - 30; j <= j0 + 30; j++) {
-      if (Gx.hash(i, j, seed + li * 977) >= 0.22) continue;
-      const la = (i + Gx.hash(i, j, seed + 11)) * dth, lo = (j + Gx.hash(i, j, seed + 12)) * (dth / Math.max(0.15, Math.cos((i + 0.5) * dth))), nn = W.atLatLon(body, la, lo);
-      if (W.wetAt(body, nn) || H.nearLiquid(body, nn, 60)) continue;
-      const h1 = Gx.hash(i, j, seed + 13), slope = H.slopeAt(body, nn, 25), score = (3 + Math.floor(h1 * 5)) / 3 - 20 * slope;
-      if (!best || score > best.score) best = { score, i, j, nn, h1, h2: Gx.hash(i, j, seed + 14), h3: Gx.hash(i, j, seed + 15), sun };
+  // a herd cell (render.js detail's herd layer, the same hashes) on dry, gentle ground round a direction, the best by size and flatness
+  const herdNear = (lat, lon, span, margin = 60) => {
+    let best = null;
+    const i0 = Math.round(lat / dth);
+    for (let i = i0 - span; i <= i0 + span; i++) {
+      const dph = dth / Math.max(0.15, Math.cos((i + 0.5) * dth)), j0 = Math.floor(lon / dph);
+      for (let j = j0 - span; j <= j0 + span; j++) {
+        if (Gx.hash(i, j, seed + li * 977) >= 0.22) continue;
+        const la = (i + Gx.hash(i, j, seed + 11)) * dth, lo = (j + Gx.hash(i, j, seed + 12)) * dph, nn = W.atLatLon(body, la, lo);
+        if (W.wetAt(body, nn) || H.nearLiquid(body, nn, margin)) continue; // (well off the water: render.js's own test of it is its map's nearest texel)
+        const h1 = Gx.hash(i, j, seed + 13), slope = H.slopeAt(body, nn, 25), score = (3 + Math.floor(h1 * 5)) / 3 - 20 * slope;
+        if (!best || score > best.score) best = { score, i, j, nn, h1, h2: Gx.hash(i, j, seed + 14), h3: Gx.hash(i, j, seed + 15), sun: v3.dot(nn, Lb) };
+      }
+    }
+    return best;
+  };
+  // first a sunlit coast with a herd near it (so the shore animals are in the same place), else any sunlit open ground
+  let best = null, shoreEye = null;
+  const roster = (await import('/src/fauna/wild.js')).wildRoster(body, WH.landOf(body));
+  if (roster.shore) {
+    search: for (const lat of [0.1, -0.1, 0.3, -0.3, 0.5, -0.5]) for (let k = 0; k < 2000; k++) {
+      const lon = (k / 2000) * 2 * Math.PI, a = W.atLatLon(body, lat, lon), b = W.atLatLon(body, lat, lon + Math.PI / 1000), sun = v3.dot(a, Lb);
+      if (sun < 0.45 || sun > 0.85 || W.wetAt(body, a) === W.wetAt(body, b)) continue;
+      let lo = lon, hi = lon + Math.PI / 1000;
+      for (let q = 0; q < 14; q++) { const mid = (lo + hi) / 2; if (W.wetAt(body, W.atLatLon(body, lat, mid)) === W.wetAt(body, a)) lo = mid; else hi = mid; }
+      const c = W.atLatLon(body, lat, lo), eye = v3.mul(c, body.R + 0.002);
+      if (WH.wildShore(roster, body, eye, pl.session.t).length < 2) continue;
+      shoreEye = eye; break search; // (render.js's herds keep off a coast by their map's coarse texels: the herd is found inland, below)
     }
   }
+  for (const lat of [0.15, -0.15, 0.4, -0.4, 0.7, -0.7]) for (let k = 0; k < 720 && !best; k += 3) {
+    const lon = (k / 720) * 2 * Math.PI, n = W.atLatLon(body, lat, lon), sun = v3.dot(n, Lb);
+    if (sun < 0.45 || sun > 0.8) continue;
+    const h = herdNear(lat, lon, 30);
+    if (h && h.score > 2.6) best = h;
+  }
   const { east, north } = W.rockFrame(body, best.nn);
-  window.__wild = { BODY, it: { nn: best.nn, east, north, h1: best.h1, h2: best.h2, h3: best.h3 }, G: v3.mul(best.nn, body.R + W.relief(body, best.nn)) };
+  window.__wild = { BODY, shoreEye, it: { nn: best.nn, east, north, h1: best.h1, h2: best.h2, h3: best.h3 }, G: v3.mul(best.nn, body.R + W.relief(body, best.nn)) };
   // the Beetle and the ship well off
   const r = C.makeCraft('rover', [0, 0, 0]), off = v3.norm(v3.add(best.nn, v3.mul(east, 60 / (body.R * 1000))));
   C.placeOnGround(sc, r, body.id, off, north);
@@ -71,7 +94,7 @@ const setup = () => p.evaluate(async ([BODY]) => {
   sh.dock = null; sh.atSpire = null; sh.dockSpire = null; pl.session.inside = false; pl.session.look = null; sh.fr = { kind: 'spin', id: body.id };
   sh.gear = true; C.placeOnGround(sc, sh, body.id, v3.norm(v3.add(best.nn, v3.mul(east, -400 / (body.R * 1000)))), north); sh.v = [0, 0, 0];
   if (!pl.session.fcam) pl.enterFreeCam();
-  return { cell: `${best.i}:${best.j}`, beasts: 3 + Math.floor(best.h1 * 5), sun: +best.sun.toFixed(2), slopeDeg: +((H.slopeAt(body, best.nn, 25) * 180) / Math.PI).toFixed(1), roster: WH.wildSpeciesOf(body).map((s) => `${s.role}: ${s.genome.options.join('+') || 'plain'}`) };
+  return { shore: !!window.__wild.shoreEye, cell: `${best.i}:${best.j}`, beasts: 3 + Math.floor(best.h1 * 5), sun: +best.sun.toFixed(2), slopeDeg: +((H.slopeAt(body, best.nn, 25) * 180) / Math.PI).toFixed(1), roster: WH.wildSpeciesOf(body).map((s) => `${s.role}: ${s.genome.options.join('+') || 'plain'}`) };
 }, [BODY]);
 
 /** The free camera: q.at 'herd' (the herd's middle), 'one' (beast q.k of the herd), 'beetle', 'flock', 'shore'; q.cam and q.look [ahead, aside, up] m in the subject's frame. */
@@ -82,13 +105,16 @@ const view = (q) => p.evaluate(async ([q]) => {
   const roster = WI.wildRoster(body, WH.landOf(body)), it = { ...S.it, rel: [0, 0, 0] };
   let base, F, R, U;
   if (q.at === 'flock' || q.at === 'shore') {
-    // the nearest flock or shore group to the herd: its animals' middle
-    const eye = v3.mul(v3.norm(S.G), v3.len(S.G) + 0.002), list = q.at === 'flock' ? WH.wildFliers(roster, body, eye, t) : WH.wildShore(roster, body, q.shoreEye || eye, t);
+    // the nearest flock or shore group: its animals' middle, or (q.k) one of them, in its own heading
+    const eye = q.at === 'shore' ? S.shoreEye : v3.mul(v3.norm(S.G), v3.len(S.G) + 0.002);
+    if (!eye) return { none: true };
+    const list = q.at === 'flock' ? WH.wildFliers(roster, body, eye, t) : WH.wildShore(roster, body, eye, t);
     if (!list.length) return { none: true };
     const first = list.sort((a, b) => a.dist - b.dist)[0], group = list.filter((a) => v3.len(v3.sub(a.G, first.G)) < 0.15);
-    base = v3.mul(group.reduce((s, a) => v3.add(s, a.G), [0, 0, 0]), 1 / group.length); U = v3.norm(base);
-    F = first.herd.north; R = v3.norm(v3.cross(F, U));
-    if (q.at === 'flock') base = v3.mul(U, body.R + W.relief(body, U));
+    const fit = group.filter((a) => (!q.swim || a.flat) && (!q.rest || !a.flat)), pick = q.k != null ? fit[q.k % Math.max(1, fit.length)] || first : null;
+    if (pick) { base = pick.G; U = v3.norm(base); F = v3.norm(v3.add(v3.mul(pick.herd.east, Math.cos(pick.state.hd)), v3.mul(pick.herd.north, Math.sin(pick.state.hd)))); }
+    else { base = v3.mul(group.reduce((s, a) => v3.add(s, a.G), [0, 0, 0]), 1 / group.length); U = v3.norm(base); F = first.herd.north; }
+    R = v3.norm(v3.cross(F, U));
   } else if (q.at === 'beetle') {
     const r = pl.session.rover; base = r.p ? W.toBody(body, v3.sub(r.p, body.c)) : S.G; U = v3.norm(base); F = S.it.north; R = v3.norm(v3.cross(F, U));
   } else {
@@ -109,7 +135,7 @@ const view = (q) => p.evaluate(async ([q]) => {
   if (v3.len(P) < floor) P = v3.mul(v3.norm(P), floor);
   const look = v3.norm(v3.sub(pt(q.look), P)), up = v3.norm(P), rr = v3.norm(v3.cross(look, up)), uu = v3.cross(rr, look), fc = pl.session.fcam;
   Object.assign(fc, { p: v3.add(body.c, W.fromBody(body, P)), f: W.fromBody(body, look), r: W.fromBody(body, v3.cross(look, uu)), u: W.fromBody(body, uu), hud: false, note: null, fov: q.fov });
-  return { dist: +(v3.len(v3.sub(P, base)) * 1000).toFixed(1) };
+  return { dist: +(v3.len(v3.sub(P, base)) * 1000).toFixed(1), up: +((v3.len(base) - body.R) * 1000).toFixed(1), camUp: +((v3.len(P) - body.R) * 1000).toFixed(1), fromHerdKm: +(v3.len(v3.sub(v3.norm(base), v3.norm(S.G))) * body.R).toFixed(1), shipKm: +(v3.len(v3.sub(W.toBody(body, v3.sub(pl.session.ship.p, body.c)), base))).toFixed(2) };
 }, [q]);
 
 const SHOTS = {};
@@ -124,9 +150,12 @@ for (const role of ['large', 'browser', 'runner']) {
 }
 SHOTS['herd-before'] = { at: 'herd', role: 'large', before: true, cam: [-30, 9, 7], look: [0, 0, 0.8] };
 for (let i = 0; i < 6; i++) SHOTS[`sequence-${i + 1}`] = { at: 'herd', role: 'large', cam: [-22, 6, 4], look: [0, 0, 1], step: i ? 0.5 : 0, seq: true };
-SHOTS.flock = { at: 'flock', cam: [-60, 20, 4], look: [0, 0, 55] };
-SHOTS['flock-close'] = { at: 'flock', cam: [-25, 8, 50], look: [0, 0, 60] };
-SHOTS.shore = { at: 'shore', cam: [-28, 10, 6], look: [0, 0, 0] };
+SHOTS.flock = { at: 'flock', cam: [-70, 25, -30], look: [0, 0, 0] };
+SHOTS['flock-close'] = { at: 'flock', k: 0, cam: [-5, 5, 1.2], look: [0.3, 0, 0] };
+SHOTS['flock-close-2'] = { at: 'flock', k: 1, cam: [2, -6, -1.5], look: [0, 0, 0] };
+SHOTS.shore = { at: 'shore', cam: [-30, 12, 7], look: [0, 0, 0] };
+SHOTS['shore-swim'] = { at: 'shore', k: 0, swim: true, cam: [-4, 5, 1.6], look: [0.4, 0, 0.2] };
+SHOTS['shore-beach'] = { at: 'shore', k: 0, rest: true, cam: [5, 5.5, 1.6], look: [0.3, 0, 0.3] };
 
 const timeFrames = (n) => p.evaluate((n) => new Promise((ok) => {
   const T = []; let last = null;
@@ -156,17 +185,56 @@ try {
   console.log('setup', JSON.stringify(await setup()));
   await view(SHOTS[opt('--first', 'large-herd')]);
   await p.waitForTimeout(12000);
+  // (the herd the detail pass really placed: its cells as the renderer keeps them, render.js detail; the nearest to the one picked, whose map may differ near a coast)
+  console.log('herd', JSON.stringify(await p.evaluate(async () => {
+    const W = await import('/src/flight/world3d.js'), H = await import('/src/flight/herds.js'), v3 = W.v3, S = window.__wild, body = window.__pilot.session.scene.byId[S.BODY];
+    const cells = window.__pilot.renderer.detailCache && window.__pilot.renderer.detailCache.cells;
+    if (!cells) return null;
+    let best = null;
+    for (const [k, it] of cells) {
+      if (!it || !k.startsWith('3:')) continue;
+      const d = v3.len(v3.sub(it.G, S.G)) * 1000, score = d + 4000 * H.slopeAt(body, it.nn, 25) - 30 * Math.floor(it.h1 * 5);
+      if (!best || score < best.score) best = { score, it, d };
+    }
+    if (!best) return null;
+    const it = best.it;
+    S.it = { nn: it.nn, east: it.east, north: it.north, h1: it.h1, h2: it.h2, h3: it.h3 }; S.G = it.G;
+    return { movedM: Math.round(best.d), beasts: 3 + Math.floor(it.h1 * 5) };
+  })));
   console.log('warm-up', JSON.stringify(await p.evaluate(async () => (await import('/src/fauna/herd-warm.js')).faunaWarmState())));
-  let first = true;
+  let first = true, shoreReady = false;
   for (const [name, q] of Object.entries(SHOTS)) {
     if (ONLY.length && !ONLY.some((o) => name.startsWith(o))) continue;
     if (q.step) await p.evaluate((dt) => { window.__pilot.session.t += dt; }, q.step);
+    if (q.at === 'shore' && !shoreReady) {
+      // (the ship set down by the shore, far from the herd: the ground there built before the pictures)
+      const ok = await p.evaluate(async () => {
+        const W = await import('/src/flight/world3d.js'), C = await import('/src/flight/craft.js'), v3 = W.v3, S = window.__wild, pl = window.__pilot, body = pl.session.scene.byId[S.BODY];
+        if (!S.shoreEye) return false;
+        const n = v3.norm(S.shoreEye), { north } = W.rockFrame(body, n);
+        C.placeOnGround(pl.session.scene, pl.session.ship, body.id, v3.norm(v3.add(n, v3.mul(north, 0.4 / body.R))), north);
+        return true;
+      });
+      if (!ok) { console.log(name, 'no shore'); continue; }
+      await view(q); await p.waitForTimeout(12000); shoreReady = true;
+    }
     const r = await view(q);
     if (r.none) { console.log(name, 'none near'); continue; }
     await p.waitForTimeout(first ? 6000 : q.seq ? 1200 : 2500);
     first = false;
     await view(q);
     await p.waitForTimeout(500);
+    if (q.at === 'one' && !q.seq) {
+      // (a tree of the ground's plants may stand between: the side with less of their dark green over the picture's middle is kept)
+      const green = async () => p.evaluate(() => { const c = document.querySelector('canvas'), g = document.createElement('canvas'); g.width = 160; g.height = 90; const x = g.getContext('2d'); x.drawImage(c, 0, 0, 160, 90); const d = x.getImageData(30, 10, 100, 70).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 1] > d[i] * 1.5 && d[i + 1] > d[i + 2] * 1.3 && d[i] < 60) n++; return n / (d.length / 4); });
+      const a = await green();
+      if (a > 0.04) {
+        const q2 = { ...q, cam: [q.cam[0], -q.cam[1], q.cam[2]] };
+        await view(q2); await p.waitForTimeout(1800); await view(q2); await p.waitForTimeout(400);
+        const b = await green();
+        if (b >= a) { await view(q); await p.waitForTimeout(1800); await view(q); await p.waitForTimeout(400); }
+      }
+    }
     await p.screenshot({ path: path.join(OUT, `${name}.png`) });
     const stats = await p.evaluate(() => { const s = window.__pilot.dev.stats(), L = (s.gpuFrame && s.gpuFrame.leftovers) || {}; return { animals: L.animals, wild: L.wild, boxes: L.herds, boxesCpu: L.herdsCpu, gpuScene: s.gpuScene && { instances: s.gpuScene.instances, polys: s.gpuScene.polys, ok: s.gpuScene.ok, readbacks: s.gpuScene.readbacks } }; });
     console.log(name, JSON.stringify(r), JSON.stringify(stats));
