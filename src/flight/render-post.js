@@ -710,6 +710,7 @@ export class GraphicsRenderer extends SpaceRenderer {
   groundOnCard(c) {
     const gc = this.groundCard(c);
     if (!gc) this.cpuSync('ground'); // (the processor draws it into the raster: the frame the card holds comes back first; a ground drawn after the card's ball is where this is)
+    if (!gc && this.handK < 1) { this.handK = 1; this.stats.handoff = { k: 1, cpu: true }; } // (the processor's ground covers every pixel: the sea and the sheet after it too, no band)
     return gc;
   }
   groundCard(c) {

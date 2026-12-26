@@ -86,22 +86,29 @@ switch for pictures).
   ten kilometers of parallax away from the picture it was a frame before. In the band it is set up at R as above, and only its depth is taken on the lower sphere (`zR`, both balls' shaders), so its
   pixels are the old ball's and the near world still lies in front of it. Should the card not draw it, the processor draws the ground's own ball and there is no band that frame.
 - **A map world's coast (Earth, terrain version 1).** The game's sea (`wetAt`, what the mesh's vertices find) is the mask's nearest texel, its column by floor and its row by round: a box half a texel
-  east of the texel's middle the ball's bilinear contour was centered on (52 km on Earth's equator). The ball reads the mask half a texel west, and from 4x the handoff's height down its contour
-  sharpens from the smooth half-way line to the boxes, anti-aliased over the pixel. At the handoff the ball's coast is `wetAt`'s at every coastal sample (the old read agreed at 76%). Version 2
-  and up and the plate worlds keep their read (theirs is `wetAt`'s contour already).
+  east of the texel's middle the ball's bilinear contour was centered on (52 km on Earth's equator). The ball now reads the mask half a texel west, from orbit down (its smooth contour agrees with
+  `wetAt` at 94% of coastal samples, the old read at 76%; read as boxes it is `wetAt` exactly), and through the band its contour leans toward the boxes, a third of the way and a bit at the band's
+  foot, because that is what the mesh's coast is (`wetAt`'s boxes at its vertices, rounded by its outer rings' cells). Measured on Earth's coast, ball alone (`?handk=0`) against mesh alone
+  (`?handk=1`), the share of pixels where one has water and the other land: 5.5% -> 2.5% at 300 km, 8.4% -> 4.1% at 160 km (the boxes themselves: 3.2% and 4.6%; the contour moved but not
+  sharpened: 2.5% and 4.4%). Version 2 and up and the plate worlds keep their read (theirs is `wetAt`'s contour already). `?handcoast=0` gives the old read.
 
 | world (SwiftShader, 320 steps) | | 30,000-300 km | 300-20 km | 20-2 km | 2 km-50 m |
 |---|---|---|---|---|---|
-FULL_TABLE
+| Earth (golden site) | before | 0 | 10, x7.5 | 0 | 0 |
+|  | after | 0 | 7, x3.4 | 0 | 0 |
+| Earth, a coast | before | 4, x3.5 | 6, x31.0 | 0 | 0 |
+|  | after | 5, x5.2 | 5, x3.7 | 0 | 0 |
+| a generated world (mw1:-1.-7.3.2 p4) | before | 0 | 1, x4.9 | 0 | 0 |
+|  | after | 0 | 0 | 0 | 0 |
 
-The handoff's step itself is no longer flagged on any of the five worlds (golden x7.5, Earth's coast x31, the generated world x4.9 before). Mars and the water world were flown over 1,500 to 15 km
+"Before" is main at b5071633, "after" this change, the same tool and the same day. The handoff's step itself is no longer flagged on any of the five worlds (golden x7.5, Earth's coast x31, the generated world x4.9 before). What is left over 300 km on Earth's coast (830 to 1,020 km, worst x5.2) was there before (x3.5, at twice the change: 9.2 levels against 4.2 now; its neighbors are quieter now, so the ratio is higher); under 300 km every flag left is one region of two to four levels, the lake wedges and the 20 km and 47 to 68 km ones listed below, as before. Mars and the water world were flown over 1,500 to 15 km
 only: no flags (Mars x5.6 before, with the tool's older placement). Pairs: `handoff-fade/before/<world>/`, `handoff-fade/after/<world>/`, the numbers in `handoff-fade/<tag>/<world>.json`. The band
 itself, before and after, every few steps: `handoff-fade/band-golden.png`, `handoff-fade/band-earth-coast.png` (the dither shows only where the two pictures differ: the mesh's lakes and rivers).
 
 ## What is left (and why)
 
 - **The handoff at 300 km**: crossfaded since 2026-12-26 (above). What the band still shows is what only the mesh has: its rivers (growing in from the handoff), its lakes of less than a texel
-  and, on Earth, its coast a little smoother than the boxes (the outer rings' cells round the boxes' corners). They come in a sixteenth of the pixels at a time over 150 km instead of at once.
+  and, on Earth, a coast that still differs from the ball's on 2.5 to 4% of the pixels (the outer rings' cells round wetAt's boxes by their own size, which the ball can only approximate). They come in a sixteenth of the pixels at a time over 150 km instead of at once.
   The 4 x 4 pattern is visible in those places for the band's length at 320 x 180; no real card has flown it.
 - **Lake wedges below the handoff** (golden x2.6 to x3.6, one region each, from 280 to 21 km; there are more of these small flags after than before, 9 against 6, because the big lobes that covered them all the way down are gone): the same small waters sampled by each ring's vertices, coming and going as the rings
   refine. A per-pixel water contour (the mask's, as the ball has it) would cure them; terrain version 2 has one for wetAt.
