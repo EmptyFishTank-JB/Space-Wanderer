@@ -1,0 +1,814 @@
+{
+ "card": "SwiftShader (software)",
+ "view": "bridge",
+ "to": "real:alpha-centauri",
+ "runs": {
+  "cross": {
+   "frames": [
+    "docs/continuum/gravity-cross/climb-start.png",
+    "docs/continuum/gravity-cross/climb.png",
+    "docs/continuum/gravity-cross/departure-0.png",
+    "docs/continuum/gravity-cross/departure-1.png",
+    "docs/continuum/gravity-cross/departure-2.png",
+    "docs/continuum/gravity-cross/deep.png",
+    "docs/continuum/gravity-cross/deep-mid.png",
+    "docs/continuum/gravity-cross/arrival-in.png",
+    "docs/continuum/gravity-cross/switch.png",
+    "docs/continuum/gravity-cross/switch-after.png",
+    "docs/continuum/gravity-cross/in.png",
+    "docs/continuum/gravity-cross/in-late.png",
+    "docs/continuum/gravity-cross/dropped.png"
+   ],
+   "stats": [
+    {
+     "name": "climb-start",
+     "systemId": "real:sol",
+     "mode": "gravity",
+     "cross": true,
+     "fuel": 0.99949,
+     "sc": 125.5,
+     "throttle": 0.5,
+     "jump": {
+      "kind": "cross",
+      "phase": "climb",
+      "tau": 1.5,
+      "s": 113.678,
+      "sp": 125.5,
+      "status": "idle",
+      "waited": 0,
+      "legs": 1,
+      "leftLy": 4.37,
+      "T": 186.1,
+      "tDep": 62.5,
+      "tArr": 155.7,
+      "view": null
+     },
+     "arrival": null,
+     "field": {
+      "n": 990,
+      "full": false,
+      "from": "real:sol"
+     },
+     "card": null,
+     "prep": null,
+     "star": {
+      "x": 84,
+      "y": -113.8,
+      "offNose": 44.45,
+      "discPx": 2.096,
+      "distAU": 0.984,
+      "system": "real:sol"
+     }
+    },
+    {
+     "name": "climb",
+     "systemId": "real:sol",
+     "mode": "gravity",
+     "cross": true,
+     "fuel": 0.99291,
+     "sc": 10100000,
+     "throttle": 0.5,
+     "jump": {
+      "kind": "cross",
+      "phase": "climb",
+      "tau": 34.38,
+      "s": 40773200,
+      "sp": 10100000,
+      "status": "idle",
+      "waited": 0,
+      "legs": 1,
+      "leftLy": 4.37,
+      "T": 186.1,
+      "tDep": 62.5,
+      "tArr": 155.7,
+      "view": null
+     },
+     "arrival": null,
+     "field": {
+      "n": 990,
+      "full": false,
+      "from": "real:sol"
+     },
+     "card": null,
+     "prep": null,
+     "star": {
+      "x": 34.3,
+      "y": -245.9,
+      "offNose": 58.27,
+      "discPx": 2.539,
+      "distAU": 0.812,
+      "system": "real:sol"
+     }
+    },
+    {
+     "name": "departure-0",
+     "systemId": "real:sol",
+     "mode": "gravity",
+     "cross": true,
+     "fuel": 0.98735,
+     "sc": 1127000000,
+     "throttle": 0.5,
+     "jump": {
+      "kind": "cross",
+      "phase": "climb",
+      "tau": 62.22,
+      "s": 8743200000,
+      "sp": 1127000000,
+      "status": "idle",
+      "waited": 0,
+      "legs": 1,
+      "leftLy": 4.3691,
+      "T": 186.1,
+      "tDep": 62.5,
+      "tArr": 155.7,
+      "view": null
+     },
+     "arrival": null,
+     "field": {
+      "n": 990,
+      "full": false,
+      "from": "real:sol"
+     },
+     "card": null,
+     "prep": null,
+     "star": {
+      "x": 158.3,
+      "y": 87.4,
+      "offNose": 179.2,
+      "discPx": 0.036,
+      "distAU": 57.746,
+      "system": "real:sol"
+     }
+    },
+    {
+     "name": "departure-1",
+     "systemId": "real:sol",
+     "mode": "gravity",
+     "cross": true,
+     "fuel": 0.98719,
+     "sc": 1249000000,
+     "throttle": 0.5,
+     "jump": {
+      "kind": "cross",
+      "phase": "deep",
+      "tau": 63.02,
+      "s": 9691330000,
+      "sp": 1249000000,
+      "status": "idle",
+      "waited": 0,
+      "legs": 1,
+      "leftLy": 4.369,
+      "T": 186.1,
+      "tDep": 62.5,
+      "tArr": 155.7,
+      "view": {
+       "k": 0.00023,
+       "u": 0.005,
+       "sceneK": 0.67,
+       "stretchK": 0.4,
+       "speed": 0.338
+      }
+     },
+     "arrival": null,
+     "field": {
+      "n": 990,
+      "full": false,
+      "from": "real:sol"
+     },
+     "card": {
+      "stars": 990,
+      "band": 14900,
+      "dust": 520,
+      "draws": 6,
+      "bytes": 0,
+      "uploads": 2,
+      "stretch": 0.123,
+      "body": 4.549,
+      "k": 0.0002,
+      "sceneK": 0.67
+     },
+     "prep": null,
+     "star": {
+      "x": 158.4,
+      "y": 86.8,
+      "offNose": 179.08,
+      "discPx": 0.032,
+      "distAU": 64.084,
+      "system": "real:sol"
+     }
+    },
+    {
+     "name": "departure-2",
+     "systemId": "real:sol",
+     "mode": "gravity",
+     "cross": true,
+     "fuel": 0.98701,
+     "sc": 1445000000,
+     "throttle": 0.5,
+     "jump": {
+      "kind": "cross",
+      "phase": "deep",
+      "tau": 63.92,
+      "s": 10900100000,
+      "sp": 1445000000,
+      "status": "idle",
+      "waited": 0,
+      "legs": 1,
+      "leftLy": 4.3689,
+      "T": 186.1,
+      "tDep": 62.5,
+      "tArr": 155.7,
+      "view": {
+       "k": 0.00026,
+       "u": 0.015,
+       "sceneK": 0,
+       "stretchK": 0.4,
+       "speed": 0.344
+      }
+     },
+     "arrival": null,
+     "field": {
+      "n": 990,
+      "full": false,
+      "from": "real:sol"
+     },
+     "card": {
+      "stars": 990,
+      "band": 14900,
+      "dust": 520,
+      "draws": 6,
+      "bytes": 0,
+      "uploads": 2,
+      "stretch": 0.723,
+      "body": 40,
+      "k": 0.0003,
+      "sceneK": 0
+     },
+     "prep": null,
+     "star": {
+      "x": 158.3,
+      "y": 86.8,
+      "offNose": 179.05,
+      "discPx": 0.029,
+      "distAU": 72.164,
+      "system": "real:sol"
+     }
+    },
+    {
+     "name": "deep",
+     "systemId": "real:sol",
+     "mode": "gravity",
+     "cross": true,
+     "fuel": 0.98609,
+     "sc": 6251000000,
+     "throttle": 0.5,
+     "jump": {
+      "kind": "cross",
+      "phase": "deep",
+      "tau": 68.52,
+      "s": 25213000000,
+      "sp": 6251000000,
+      "status": "idle",
+      "waited": 0,
+      "legs": 1,
+      "leftLy": 4.3673,
+      "T": 186.1,
+      "tDep": 62.5,
+      "tArr": 155.7,
+      "view": {
+       "k": 0.00061,
+       "u": 0.064,
+       "sceneK": 0,
+       "stretchK": 0.4,
+       "speed": 0.404
+      }
+     },
+     "arrival": null,
+     "field": {
+      "n": 990,
+      "full": false,
+      "from": "real:sol"
+     },
+     "card": {
+      "stars": 990,
+      "band": 14900,
+      "dust": 520,
+      "draws": 6,
+      "bytes": 0,
+      "uploads": 2,
+      "stretch": 2.4,
+      "body": 40,
+      "k": 0.0006,
+      "sceneK": 0
+     },
+     "prep": null,
+     "star": {
+      "x": 158,
+      "y": 84.5,
+      "offNose": 178.49,
+      "discPx": 0.012,
+      "distAU": 167.837,
+      "system": "real:sol"
+     }
+    },
+    {
+     "name": "deep-mid",
+     "systemId": "real:sol",
+     "mode": "gravity",
+     "cross": true,
+     "fuel": 0.97796,
+     "sc": 788400000000,
+     "throttle": 0.5,
+     "jump": {
+      "kind": "cross",
+      "phase": "deep",
+      "tau": 109.13,
+      "s": 19895700000000,
+      "sp": 788400000000,
+      "status": "idle",
+      "waited": 0,
+      "legs": 1,
+      "leftLy": 2.267,
+      "T": 186.1,
+      "tDep": 62.5,
+      "tArr": 155.7,
+      "view": {
+       "k": 0.48123,
+       "u": 0.5,
+       "sceneK": 0,
+       "stretchK": 0.4,
+       "speed": 0.6
+      }
+     },
+     "arrival": null,
+     "field": {
+      "n": 990,
+      "full": false,
+      "from": "real:sol"
+     },
+     "card": {
+      "stars": 990,
+      "band": 14900,
+      "dust": 520,
+      "draws": 6,
+      "bytes": 0,
+      "uploads": 2,
+      "stretch": 2.4,
+      "body": 40,
+      "k": 0.4812,
+      "sceneK": 0
+     },
+     "prep": null,
+     "star": {
+      "x": 152.4,
+      "y": 78.3,
+      "offNose": 176.39,
+      "discPx": 0,
+      "distAU": 132993.529,
+      "system": "real:sol"
+     }
+    },
+    {
+     "name": "arrival-in",
+     "systemId": "real:sol",
+     "mode": "gravity",
+     "cross": true,
+     "fuel": 0.9688,
+     "sc": 2749000000,
+     "throttle": 0.5,
+     "jump": {
+      "kind": "cross",
+      "phase": "deep",
+      "tau": 154.93,
+      "s": 41332500000000,
+      "sp": 2749000000,
+      "status": "ready",
+      "waited": 0,
+      "legs": 1,
+      "leftLy": 0.0012,
+      "T": 186.1,
+      "tDep": 62.5,
+      "tArr": 155.7,
+      "view": {
+       "k": 0.99974,
+       "u": 0.991,
+       "sceneK": 0,
+       "stretchK": 0.4,
+       "speed": 0.37
+      }
+     },
+     "arrival": null,
+     "field": {
+      "n": 1032,
+      "full": true,
+      "from": "real:sol"
+     },
+     "card": {
+      "stars": 1032,
+      "band": 29800,
+      "dust": 520,
+      "draws": 6,
+      "bytes": 0,
+      "uploads": 3,
+      "stretch": 2.1,
+      "body": 40,
+      "k": 0.9997,
+      "sceneK": 0
+     },
+     "prep": {
+      "slices": 87,
+      "worst": 3.1,
+      "ms": 91.1,
+      "ticks": 47
+     },
+     "star": {
+      "x": 148.5,
+      "y": 78.6,
+      "offNose": 175.82,
+      "discPx": 0,
+      "distAU": 276290.292,
+      "system": "real:sol"
+     }
+    },
+    {
+     "name": "switch",
+     "systemId": "real:alpha-centauri",
+     "mode": "gravity",
+     "cross": true,
+     "fuel": 0.96858,
+     "sc": 2080000000,
+     "throttle": 0.3,
+     "jump": {
+      "kind": "cross",
+      "phase": "in",
+      "tau": 156.05,
+      "s": 41335200000000,
+      "sp": 2080000000,
+      "status": "live",
+      "waited": 0,
+      "legs": 1,
+      "leftLy": 0.0009,
+      "T": 186.1,
+      "tDep": 62.5,
+      "tArr": 155.7,
+      "view": null
+     },
+     "arrival": {
+      "kind": "arrive",
+      "t": 0.27
+     },
+     "field": {
+      "n": 1032,
+      "full": true,
+      "from": "real:sol"
+     },
+     "card": {
+      "stars": 1032,
+      "band": 29800,
+      "dust": 0,
+      "draws": 5,
+      "bytes": 0,
+      "uploads": 3,
+      "stretch": 0,
+      "body": 0,
+      "k": 1,
+      "sceneK": 0.075
+     },
+     "prep": null,
+     "star": {
+      "x": 148.3,
+      "y": 78.6,
+      "offNose": 4.22,
+      "discPx": 0.046,
+      "distAU": 55.401,
+      "system": "real:alpha-centauri"
+     }
+    },
+    {
+     "name": "switch-after",
+     "systemId": "real:alpha-centauri",
+     "mode": "gravity",
+     "cross": true,
+     "fuel": 0.96839,
+     "sc": 1631000000,
+     "throttle": 0.3,
+     "jump": {
+      "kind": "cross",
+      "phase": "in",
+      "tau": 157.02,
+      "s": 41337000000000,
+      "sp": 1631000000,
+      "status": "live",
+      "waited": 0,
+      "legs": 1,
+      "leftLy": 0.0007,
+      "T": 186.1,
+      "tDep": 62.5,
+      "tArr": 155.7,
+      "view": null
+     },
+     "arrival": {
+      "kind": "arrive",
+      "t": 1.21
+     },
+     "field": {
+      "n": 1032,
+      "full": true,
+      "from": "real:sol"
+     },
+     "card": {
+      "stars": 1032,
+      "band": 29800,
+      "dust": 0,
+      "draws": 5,
+      "bytes": 0,
+      "uploads": 3,
+      "stretch": 0,
+      "body": 0,
+      "k": 1,
+      "sceneK": 0.849
+     },
+     "prep": null,
+     "star": {
+      "x": 148.4,
+      "y": 78.7,
+      "offNose": 4.19,
+      "discPx": 0.058,
+      "distAU": 43.432,
+      "system": "real:alpha-centauri"
+     }
+    },
+    {
+     "name": "in",
+     "systemId": "real:alpha-centauri",
+     "mode": "gravity",
+     "cross": true,
+     "fuel": 0.96561,
+     "sc": 50160000,
+     "throttle": 0.3,
+     "jump": {
+      "kind": "cross",
+      "phase": "in",
+      "tau": 170.92,
+      "s": 41343300000000,
+      "sp": 50160000,
+      "status": "live",
+      "waited": 0,
+      "legs": 1,
+      "leftLy": 0,
+      "T": 186.1,
+      "tDep": 62.5,
+      "tArr": 155.7,
+      "view": null
+     },
+     "arrival": null,
+     "field": {
+      "n": 1032,
+      "full": true,
+      "from": "real:sol"
+     },
+     "card": null,
+     "prep": null,
+     "star": {
+      "x": 147.9,
+      "y": 78.1,
+      "offNose": 4.37,
+      "discPx": 1.881,
+      "distAU": 1.341,
+      "system": "real:alpha-centauri"
+     }
+    },
+    {
+     "name": "in-late",
+     "systemId": "real:alpha-centauri",
+     "mode": "gravity",
+     "cross": true,
+     "fuel": 0.96317,
+     "sc": 2371000,
+     "throttle": 0.3,
+     "jump": {
+      "kind": "cross",
+      "phase": "in",
+      "tau": 183.1,
+      "s": 41343500000000,
+      "sp": 2371000,
+      "status": "live",
+      "waited": 0,
+      "legs": 1,
+      "leftLy": 0,
+      "T": 186.1,
+      "tDep": 62.5,
+      "tArr": 155.7,
+      "view": null
+     },
+     "arrival": null,
+     "field": {
+      "n": 1032,
+      "full": true,
+      "from": "real:sol"
+     },
+     "card": null,
+     "prep": null,
+     "star": {
+      "x": 147.9,
+      "y": 78.1,
+      "offNose": 4.38,
+      "discPx": 36.655,
+      "distAU": 0.069,
+      "system": "real:alpha-centauri"
+     }
+    },
+    {
+     "name": "dropped",
+     "systemId": "real:alpha-centauri",
+     "mode": "gravity",
+     "cross": false,
+     "fuel": 0.96199,
+     "sc": 206100,
+     "throttle": 0.3,
+     "jump": null,
+     "arrival": null,
+     "field": null,
+     "card": null,
+     "prep": null,
+     "star": {
+      "x": 142.1,
+      "y": 72.3,
+      "offNose": 6.48,
+      "discPx": 105.239,
+      "distAU": 0.024,
+      "system": "real:alpha-centauri"
+     }
+    }
+   ],
+   "errors": [],
+   "setOff": {
+    "jumpTo": {
+     "id": "real:alpha-centauri",
+     "name": "Alpha Centauri",
+     "d": 4.3699999996172885,
+     "fuel": 0.04443305903488874
+    },
+    "cross": true,
+    "msg": "Gravity cross to Alpha Centauri"
+   },
+   "flightMs": 33.3,
+   "deepMs": 33.3,
+   "profile": {
+    "T": 186.1,
+    "tDep": 62.5,
+    "tArr": 155.7,
+    "tPrep": 110.1,
+    "ly": 4.37
+   },
+   "climbMs": 33.3,
+   "saveMidCross": {
+    "key": "terrarium.mw1.flight",
+    "systemId": "real:sol",
+    "shipFromStar": 0.0013,
+    "liveFromStar": 0.8125,
+    "savedFuel": 0.9997886300000005,
+    "liveFuel": 0.9929117966666674,
+    "preFuel": 0.9997886300000005,
+    "crossKeys": [],
+    "mode": "gravity"
+   },
+   "log": [
+    "you: Gravity cross to Alpha Centauri: 4.37 ly, about 3:06",
+    "Ship: Gravity cross to Alpha Centauri",
+    "Navigation: Clear of Sol's wells. Deep space: 4.37 ly to Alpha Centauri",
+    "you: Crossed from Sol into Alpha Centauri: 1 world, Bussard Station"
+   ],
+   "strip": "docs/continuum/gravity-cross/cross-strip.png"
+  },
+  "stop": {
+   "frames": [
+    "docs/continuum/gravity-cross/stopped.png",
+    "docs/continuum/gravity-cross/resumed.png"
+   ],
+   "stats": [
+    {
+     "name": "stopped",
+     "systemId": "real:sol",
+     "mode": "gravity",
+     "cross": true,
+     "fuel": 0.97984,
+     "sc": 0,
+     "throttle": 0.5,
+     "jump": {
+      "kind": "cross",
+      "phase": "stopped",
+      "tau": 99.77,
+      "s": 13047200000000,
+      "sp": 0,
+      "status": "idle",
+      "waited": 0,
+      "legs": 1,
+      "leftLy": 2.9909,
+      "T": 186.1,
+      "tDep": 62.5,
+      "tArr": 155.7,
+      "view": {
+       "k": 0.31558,
+       "u": 0.4,
+       "sceneK": 0,
+       "stretchK": 0,
+       "speed": 0
+      }
+     },
+     "arrival": null,
+     "field": {
+      "n": 990,
+      "full": false,
+      "from": "real:sol"
+     },
+     "card": {
+      "stars": 990,
+      "band": 14900,
+      "dust": 0,
+      "draws": 5,
+      "bytes": 0,
+      "uploads": 2,
+      "stretch": 0,
+      "body": 40,
+      "k": 0.3156,
+      "sceneK": 0
+     },
+     "prep": null,
+     "star": {
+      "x": 158.1,
+      "y": 93.5,
+      "offNose": 178.97,
+      "discPx": 0,
+      "distAU": 87214.163,
+      "system": "real:sol"
+     }
+    },
+    {
+     "name": "resumed",
+     "systemId": "real:sol",
+     "mode": "gravity",
+     "cross": true,
+     "fuel": 0.97923,
+     "sc": 289,
+     "throttle": 0.5,
+     "jump": {
+      "kind": "cross",
+      "phase": "deep",
+      "tau": 3.02,
+      "s": 347.5,
+      "sp": 289,
+      "status": "idle",
+      "waited": 0,
+      "legs": 2,
+      "leftLy": 2.9909,
+      "T": 116.3,
+      "tDep": 0,
+      "tArr": 85.9,
+      "view": {
+       "k": 0,
+       "u": 0.035,
+       "sceneK": 0,
+       "stretchK": 0.4,
+       "speed": 0
+      }
+     },
+     "arrival": null,
+     "field": {
+      "n": 990,
+      "full": false,
+      "from": "real:sol"
+     },
+     "card": {
+      "stars": 990,
+      "band": 14900,
+      "dust": 0,
+      "draws": 5,
+      "bytes": 0,
+      "uploads": 2,
+      "stretch": 2.4,
+      "body": 40,
+      "k": 0,
+      "sceneK": 0
+     },
+     "prep": null,
+     "star": {
+      "x": 158.1,
+      "y": 93.5,
+      "offNose": 178.97,
+      "discPx": 0,
+      "distAU": 87214.163,
+      "system": "real:sol"
+     }
+    }
+   ],
+   "errors": [],
+   "saveStopped": {
+    "systemId": "real:sol",
+    "shipFromStarAU": 0.0013,
+    "mode": "gravity",
+    "fuel": 0.999789740000001
+   }
+  }
+ }
+}

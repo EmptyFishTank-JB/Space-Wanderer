@@ -79,6 +79,7 @@ export function fmtDist(km) {
   if (km < 100) return `${km.toFixed(1)} KM`;
   if (km < 1e6) return `${Math.round(km).toLocaleString('en-US')} KM`;
   const ls = km / C_KMS;
+  if (km >= 0.05 * 9.4607304725808e12) return `${(km / 9.4607304725808e12).toFixed(2)} LY`; // (another star: a gravity cross's neighbors, deep space)
   return ls < 1000 ? `${ls.toFixed(ls < 10 ? 2 : 1)} LS` : `${(ls / 499).toFixed(2)} AU`;
 }
 /**
@@ -91,7 +92,9 @@ export function fmtAlt(km, body = null) {
 export function fmtSpeed(kms) {
   if (kms < 1) return `${Math.round(kms * 1000)} M/S`;
   if (kms < 0.5 * C_KMS) return `${kms < 100 ? kms.toFixed(1) : Math.round(kms).toLocaleString('en-US')} KM/S`;
-  return `${(kms / C_KMS).toFixed(2)} C`;
+  const c = kms / C_KMS;
+  if (c >= 1e5) return c >= 1e6 ? `${(c / 1e6).toFixed(2)}M C` : `${Math.round(c / 1e3)}K C`; // (a gravity cross between the stars: up to 2.6 million c)
+  return `${c.toFixed(2)} C`;
 }
 
 /** How long to get somewhere: 0:17:20, 3 D 4 H, or > 1 YEAR. */
@@ -1027,7 +1030,7 @@ export function flagList(o, c, dash, t) {
     if (A.windMS > 3) flags.push([`WIND ${Math.round(A.windMS)} M/S${A.storm > 0.3 ? ' · STORM' : ''}`, A.storm > 0.3 ? AMBER : DIM]);
     if (A.over > 0) flags.push(['HULL STRESS: CLIMB', blink ? RED : AMBER]);
   }
-  if (c.jumpTo && c.mode !== 'hyper') flags.push([`JUMP: ${c.jumpTo.name.toUpperCase()}`, BLUE]);
+  if (c.jumpTo && c.mode !== 'hyper') flags.push([`${c.jumpTo.cross ? 'CROSS' : 'JUMP'}: ${c.jumpTo.name.toUpperCase()}`, BLUE]); // (a gravity cross target: gravity-cross.js)
   if (o.wanted) flags.push(['WANTED HERE', RED]);
   if (o.debt) flags.push([o.debt, o.debtLate ? RED : AMBER]);
   if (o.ap) flags.push([`DOCK COMPUTER: ${o.ap}`, BLUE]);
@@ -1228,7 +1231,7 @@ export function drawHud(ctx, o) {
     const s = screenOf(cam, v3.add(cam.p, v3.mul(o.jump.dir, 1e7))), col = o.jump.block ? RED : o.jump.aligned ? GREEN : AMBER;
     if (s.on) {
       for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2; line(ctx, col, s.x + Math.cos(a) * 5, s.y + Math.sin(a) * 5, s.x + Math.cos(a + Math.PI / 2) * 5, s.y + Math.sin(a + Math.PI / 2) * 5, 0.9); }
-      const lab = o.jump.block ? `${o.jump.block.toUpperCase()} IN THE WAY` : `JUMP ${o.jump.name.toUpperCase()}`;
+      const lab = o.jump.block ? `${o.jump.block.toUpperCase()} IN THE WAY` : `${o.jump.cross ? 'CROSS' : 'JUMP'} ${o.jump.name.toUpperCase()}`;
       text(ctx, lab, Math.max(2, Math.min(W - textWidth(lab) - 2, s.x - textWidth(lab) / 2)), s.y + 8, col, 0.85);
     } else rimArrow(ctx, s.a, col, 'JUMP');
   }

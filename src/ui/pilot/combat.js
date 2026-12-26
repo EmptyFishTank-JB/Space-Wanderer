@@ -686,6 +686,7 @@ export function combatOps(pl) {
     const sc = pl.session.scene, sh = pl.session.ship;
     if (pl.flying === 'rover' || sh.mode === 'docked' || sh.mode === 'landed' || sh.mode === 'hyper' || sh.mode === 'glide') return; // (no ambush mid-glide, as none in gravitational cruise; one pending comes once it's over)
     if (pl.session.noEncounters) return; // (a test harness's flight: no random pirates or interdictions, tools/golden-run.mjs; never saved)
+    if (sh.cross) return; // (a gravity cross under way, gravity-cross.js: nothing reaches a ship crossing, nor one at rest between the stars)
     if (sh.mode === 'gravity' && pl.session.interdict && !pl.session.interdict.drop) {
       const it = pl.session.interdict;
       if (it && !it.drop) {

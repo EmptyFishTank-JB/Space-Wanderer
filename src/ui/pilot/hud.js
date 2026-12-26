@@ -33,6 +33,7 @@ import { oceanStationMesh } from '../../flight/oceanmesh.js';
 import { probesFor, coverage } from '../../flight/probes.js';
 import { kitOf as beetleKit, roofOf } from '../../flight/beetle.js';
 import { shipModel } from '../../render/hull3d.js';
+import { crossHud, crossCancelWhy } from '../../flight/gravity-cross.js';
 import { UTIL } from '../../flight/kit.js';
 import { nextStep, goalPoint } from '../../flight/missions.js';
 import { shipModules } from '../../flight/shipsys.js';
@@ -112,6 +113,22 @@ export function hudOps(pl) {
     return lvl >= 2 ? null : `PROBES ${b.name.toUpperCase()}: ${Math.round(coverage(M.impacts, n, M.view, M.face) * 100)}% · ${M.fired}/${n}`;
   }
 
+  /** A gravity cross's lines for the HUD (gravity-cross.js crossHud): where to and how far, the time left; J stops it, or from rest goes on. */
+  function crossPrompts(K) {
+    const H = crossHud(pl.session), J = pl.session.jump, nm = String(H.toName).toUpperCase(), out = [];
+    const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+    if (H.stopped) {
+      const want = pl.session.ship.jumpTo && [J.leg.targetId, J.leg.otherId].includes(pl.session.ship.jumpTo.id) ? pl.session.ship.jumpTo.name : J.leg.toName;
+      out.push(`DEEP SPACE: ${H.goneLy.toFixed(2)} LY FROM ${String(H.fromName).toUpperCase()}, ${H.leftLy.toFixed(2)} TO ${nm}`);
+      out.push(`${K('J', 'ship.drive')} ${want === H.fromName ? 'BACK' : 'ON'} TO ${String(want).toUpperCase()}`);
+      return out;
+    }
+    if (J.phase === 'waiting') out.push(`CHARTING ${nm}`);
+    else if (J.phase === 'in') out.push(`GRAVITY CROSS: ${nm} ${mmss(H.secsLeft || 0)}`);
+    else out.push(`GRAVITY CROSS TO ${nm}: ${H.leftLy < 0.1 ? fmtDist(H.leftLy * 9.4607304725808e12) : `${H.leftLy.toFixed(2)} LY`} · ${mmss(H.secsLeft || 0)}`);
+    if (!crossCancelWhy(pl.session)) out.push(`${K('J', 'ship.drive')} ${J.phase === 'deep' || J.phase === 'waiting' ? 'STOP IN DEEP SPACE' : 'STOP THE CROSS'}`);
+    return out;
+  }
   function hudOpts(c, cam) {
     const sc = pl.session.scene, cw = pl.W(c).p;
     const o = { scene: sc, craft: c, cam, nose: pl.W(c), t: pl.session.t, craftWorld: cw, target: pl.targetInfo(pl.session.target), stick, prompts: [], blips: [], marks: [], comms: pl.session.comms.slice(-6).map((m) => ({ ...m, age: pl.session.t - m.t })) };
@@ -290,19 +307,22 @@ export function hudOps(pl) {
       if (c.mode === 'normal' && !pl.session.ap && !c.dock && !c.queue && !c.dockBase && ((st && v3.len(v3.sub(cw, st.c)) < 8) || c.fr.kind === 'station' || near)) o.prompts.push(`${K('B', 'ship.dock')} REQUEST DOCKING`);
       let lined = false;
       if (c.jcharge != null) o.prompts.push(`${K('J', 'ship.drive')} CANCEL THE JUMP`);
+      else if (pl.session.jump && pl.session.jump.kind === 'cross' && c === pl.session.ship) o.prompts.push(...crossPrompts(K)); // (a gravity cross: where to, how far, the time left, the key that stops it or goes on)
       else if (pl.session.jump && c === pl.session.ship) { const J = pl.session.jump; o.prompts.push(J.phase === 'waiting' ? `CHARTING ${String(J.toName).toUpperCase()}` : `TO ${String(J.toName).toUpperCase()}: ${Math.round(J.u * 100)}%`); if (!abortWhy(pl.session)) o.prompts.push(`${K('J', 'ship.drive')} ABORT THE JUMP`); } // (Continuum's trip: where to, how far, and the abort while it can be)
       else if (c.jumpTo && (c.mode === 'normal' || c.mode === 'gravity')) {
         const jc = jumpCheck(sc, c), nm = c.jumpTo.name.toUpperCase();
         lined = !jc || (jc.off <= JUMP_ALIGN && !jc.block);
-        if (lined) o.prompts.push(pl.session.rover && (pl.session.jumpAsk || 0) > pl.now() ? `${K('J', 'ship.drive')} AGAIN: JUMP TO ${nm}, LEAVING THE BEETLE BEHIND` : `${K('J', 'ship.drive')} JUMP TO ${nm}`);
-        else if (jc.off > JUMP_ALIGN) o.prompts.push(`FACE ${nm} TO JUMP: ${Math.round((jc.off * 180) / Math.PI)} DEG OFF`);
+        const verb = c.jumpTo.cross ? 'CROSS' : 'JUMP'; // (a gravity cross target: gravity-cross.js)
+        if (lined && c.jumpTo.cross && c.mode === 'normal') o.prompts.push(`${K('J', 'ship.drive')} GRAVITY DRIVE, THEN ${K('J', 'ship.drive')} TO CROSS TO ${nm}`);
+        else if (lined) o.prompts.push(pl.session.rover && (pl.session.jumpAsk || 0) > pl.now() ? `${K('J', 'ship.drive')} AGAIN: ${verb} TO ${nm}, LEAVING THE BEETLE BEHIND` : `${K('J', 'ship.drive')} ${c.jumpTo.cross ? 'GRAVITY CROSS' : 'JUMP'} TO ${nm}`);
+        else if (jc.off > JUMP_ALIGN) o.prompts.push(`FACE ${nm} TO ${verb}: ${Math.round((jc.off * 180) / Math.PI)} DEG OFF`);
         else o.prompts.push(`${jc.block.name.toUpperCase()} IN THE WAY: FLY ROUND IT`);
       }
       // the jump marker: where the star is, and whether the way to it is clear
-      if (c.jumpTo && c.mode !== 'hyper') { const jc = jumpCheck(sc, c); if (jc) o.jump = { dir: jc.dir, aligned: jc.off <= JUMP_ALIGN, block: jc.block && jc.block.name, name: c.jumpTo.name }; }
+      if (c.jumpTo && c.mode !== 'hyper') { const jc = jumpCheck(sc, c); if (jc) o.jump = { dir: jc.dir, aligned: jc.off <= JUMP_ALIGN, block: jc.block && jc.block.name, name: c.jumpTo.name, cross: !!c.jumpTo.cross }; }
       const ceil = scCeiling(sc, cw), scKey = lined ? K('SHIFT+J', 'ship.gravity') : K('J', 'ship.drive'); // lined up with a jump, the combination jumps: gravity drive is its own key then
       if (c.mode === 'normal' && !(st && v3.len(v3.sub(cw, st.c)) < 5) && c.fr.kind !== 'station') o.prompts.push(...(ceil.below && feedback.approach(o, c, sc) || [ceil.below ? `CLIMB ABOVE ${fmtDist(ceil.min)} FOR GRAVITY DRIVE` : c.gear ? `${K('L', 'ship.gear')} GEAR UP, THEN ${scKey} GRAVITY DRIVE` : `${scKey} GRAVITY DRIVE`]));
-      if (c.mode === 'gravity') o.prompts.push(`${scKey} DISENGAGE GRAVITY DRIVES`);
+      if (c.mode === 'gravity' && !c.cross) o.prompts.push(`${scKey} DISENGAGE GRAVITY DRIVES`); // (not in a gravity cross: J is its key, above)
       if (c.mode === 'glide') o.prompts.push(c.glide && c.glide.site ? 'GLIDE: PITCH AND YAW STEER, OR PICK ANOTHER TARGET' : 'GLIDE: PITCH AND YAW STEER');
       // something to scoop near: the cargo scoop
       if (c.mode === 'normal' && !c.hatch && pl.session.loot.some((l) => v3.len(v3.sub(toWorld(sc, l.fr, l.p), cw)) < 1.5)) o.prompts.push(`${K('HOME', 'ship.hatch')} DEPLOY THE CARGO SCOOP`);

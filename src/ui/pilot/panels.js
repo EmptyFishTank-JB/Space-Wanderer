@@ -8,7 +8,9 @@ import { v3 } from '../../flight/world3d.js';
 import { aerostatById } from '../../flight/aerostat.js';
 import { baseNear } from '../../flight/craft.js';
 import { TILES as DOCK_TILES } from '../../flight/dockmenu.js';
-import { systemName } from '../../space/galaxy.js';
+import { systemName, neighbors } from '../../space/galaxy.js';
+import { CROSS, crossHud } from '../../flight/gravity-cross.js';
+import { KM_PER_LY } from '../../flight/continuum.js';
 import { SEARCH_KEYS, SEARCH_LY } from '../../space/search.js';
 import { drawSystemMap, drawWorldFocus, drawPortFocus, drawOrrery, drawOrrery3d, drawMapCursor, portIn } from '../../flight/sysmap.js';
 import { applyTolerances } from '../../flight/tolerances.js';
@@ -293,12 +295,30 @@ export function panelsOps(pl) {
     }
     pl.command('dock');
   }
+  /**
+   * The navigation list's neighbor systems (gravity-cross.js): those within CROSS.rangeLy of the system you're in (kept per system), each a
+   * gravity cross's target on Enter; in deep space (a cross under way or stopped between the stars) the two systems of the cross, each as far
+   * as it is from the ship.
+   */
+  let crossNear = null;
+  function crossEntries() {
+    const S = pl.session, J = S.jump && S.jump.kind === 'cross' ? S.jump : null, H = J ? crossHud(S) : null;
+    const entry = (id, d) => { const st = id === S.scene.sys.id ? S.scene.sys : (crossNear && crossNear.list.find((x) => x.id === id)) || null; return { id: `sys:${id}`, sysId: id, name: systemName(S.seed, id), kind: 'system', d: d * KM_PER_LY, pos: st ? st.pos : null, cls: st && (st.cls || (st.star && st.star.cls)) }; };
+    if (J && J.phase !== 'in' && J.phase !== 'climb') {
+      const a = entry(J.leg.targetId, H.leftLy), b = entry(J.leg.otherId, H.goneLy ?? 0);
+      return [a, b].map((e) => ({ ...e, pos: e.pos || [0, 0, 0] }));
+    }
+    if (J) return [];
+    if (!crossNear || crossNear.id !== S.scene.sys.id) crossNear = { id: S.scene.sys.id, list: neighbors(S.seed, S.scene.sys.pos, CROSS.rangeLy, pl.data.space) };
+    return crossNear.list.map((n) => ({ id: `sys:${n.id}`, sysId: n.id, name: systemName(S.seed, n.id), kind: 'system', d: n.dist * KM_PER_LY, pos: n.pos, cls: n.cls }));
+  }
   function leftData(from) {
     const sc = pl.session.scene, bm = new Set(bookmarksIn(profile, sc.sys.id).map((b) => b.id)), L = labelOf;
     const all = pl.navEntries(from), isShip = (e) => /^(npc|sc|f):/.test(e.id), isPort = (e) => e.kind === 'station' || e.kind === 'settlement';
     // navigation: where to travel (the ports among them, to target); what's about you (ships, canisters, creatures in
     // the air, and the ports near enough to deal with) is under contacts
     const nav = all.filter((e) => !isShip(e) && e.kind !== 'cargo' && e.kind !== 'fauna').map((e) => (bm.has(e.id) ? { ...e, bm: true } : e));
+    nav.push(...crossEntries()); // (the neighbors within the gravity drive's reach, last: Enter makes one the gravity cross's target)
     const missions = profile.missions.map((m) => ({
       id: `mission:${m.id}`, here: pl.missionHere(m), title: m.title,
       status: !pl.missionHere(m) ? (m.kind === 'delivery' ? `to ${m.dest.sysName}` : 'elsewhere') : m.ready ? 'hand in' : m.stage === 'return' ? 'go back' : m.kind === 'cz' ? `${m.kills}/${m.need}` : 'under way',
