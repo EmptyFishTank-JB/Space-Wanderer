@@ -5,6 +5,7 @@
 // of it), or a slope it can't climb. The renderer (render.js detail) calls Herds.frame once a picture; gpu-herds.js turns what it returns into instances.
 import { v3, relief, wetAt, rockFrame, latLon, atLatLon, rotate } from './world3d.js';
 import { poseRow as frosthornPose, GAIT } from '../fauna/frosthorn-rig.js';
+import { NYXAR_HERDS, NYXAR_FLIERS } from '../fauna/nyxar.js';
 
 const TAU = Math.PI * 2;
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -27,6 +28,7 @@ export const SPECIES_HERD = {
     pose: frosthornPose, // (the pose's row for the card: (bones, state, into))
     load: () => import('../fauna/data/frosthorn.js'),
   },
+  ...NYXAR_HERDS, // (Nyxar's own: src/fauna/nyxar.js)
 };
 
 /** For shots and tests: calm (nothing flees); isLiquid(body, n) in place of the world's own water (W4's liquids come in through wetAt and body.thinIce). */
@@ -36,6 +38,12 @@ export const HERD_OPTS = { calm: false, isLiquid: null };
 export function herdSpeciesOf(body) {
   const id = body && body.b && (body.b.authored || body.b.id);
   return Object.values(SPECIES_HERD).filter((s) => s.worlds.includes(id));
+}
+
+/** The species of a world that fly (nyxar.js). */
+export function fliersOf(body) {
+  const id = body && body.b && (body.b.authored || body.b.id);
+  return Object.values(NYXAR_FLIERS).filter((s) => s.worlds.includes(id));
 }
 
 /** A number in [0, 1) from whole numbers, the same on every machine. */
@@ -54,7 +62,7 @@ function liquid(body, n) {
 }
 /** Whether there is liquid or thin ice within marginM of a direction: it, and two rings round it. */
 export function nearLiquid(body, n, marginM) {
-  if (!HERD_OPTS.isLiquid && !body.seas && !body.thinIce) return false;
+  if (!HERD_OPTS.isLiquid && !body.seas && !body.thinIce && !(body.b && body.b.authored === 'nyxar')) return false; // (Nyxar has no sea, but its lakes are wet: lakes.js)
   if (liquid(body, n)) return true;
   const { east, north } = rockFrame(body, n), k = marginM / (body.R * 1000);
   for (const r of [1, 0.5]) for (let i = 0; i < 8; i++) { const a = (i * TAU) / 8; if (liquid(body, v3.norm(v3.add(n, v3.add(v3.mul(east, Math.cos(a) * k * r), v3.mul(north, Math.sin(a) * k * r)))))) return true; }
@@ -74,12 +82,14 @@ export function canStand(body, sp, n, marginM = sp.margin) {
 /** The herd of a cell of the world's grid, or null (the same for the same world and cell). */
 export function herdAt(body, sp, i, j, seed = body.seed || 1) {
   const salt = sp.id.length * 7919 + sp.id.charCodeAt(0);
-  if (herdHash(i, j, seed, salt) >= sp.density) return null;
+  const u = herdHash(i, j, seed, salt); // (sp.density: the most of any place; a species with a habitat asks it for its share there)
+  if (u >= sp.density) return null;
   const dth = sp.cellM / 1000 / body.R, lat = (i + herdHash(i, j, seed, salt + 1)) * dth, lon = (j + herdHash(i, j, seed, salt + 2)) * (dth / Math.max(0.15, Math.cos((i + 0.5) * dth)));
   if (Math.abs(lat) > 1.55) return null;
   const n = atLatLon(body, lat, lon);
   if ((body.flats || []).some((fl) => fl.city && Math.acos(Math.min(1, v3.dot(n, fl.n))) * body.R < fl.r)) return null;
   const count = sp.count[0] + Math.floor(herdHash(i, j, seed, salt + 3) * (sp.count[1] - sp.count[0] + 1));
+  if (sp.habitat && u >= sp.habitat(body, n)) return null;
   // (the whole of its ground, every place a member may wander to, clear of liquid)
   const radius = sp.spacing * Math.sqrt(count) + sp.roam;
   if (!canStand(body, sp, n, radius + sp.margin)) return null;
@@ -113,7 +123,7 @@ const heading = (a, b, or) => (Math.hypot(b.x - a.x, b.y - a.y) > 0.3 ? Math.ata
  * A member at time t, from the seed and the clock alone (no memory): { x, y (m from the herd's point), hd (rad from east toward north), speed, walk (0..1),
  * graze (0..1), phase (cycles of its stride), chew, breathe, look }.
  */
-export function wander(body, herd, m, t, stride = GAIT.walk.stride) {
+export function wander(body, herd, m, t, stride = herd.sp.stride || GAIT.walk.stride) { // (the Frosthorn's gait unless the species says)
   const sp = herd.sp, u = (t + m.off) / m.period, k = Math.floor(u), tau = (u - k) * m.period;
   const a = waypoint(body, herd, m, k - 1), b = waypoint(body, herd, m, k), c = waypoint(body, herd, m, k - 2);
   const dist = Math.hypot(b.x - a.x, b.y - a.y), dur = Math.min(m.period * 0.7, dist / (sp.walk * (m.young ? 1.15 : 1)));
@@ -180,12 +190,13 @@ export function fleeStep(body, herd, m, base, threats, alarm, dt) {
 
 /** Where a member is and how it stands, its flight laid over its wandering. */
 export function memberState(body, herd, m, t, threats, alarm, dt) {
+  const sp = herd.sp;
   const w = wander(body, herd, m, t);
   if (!m.flee && !threats.length) return w;
   const st = fleeStep(body, herd, m, w, threats, alarm, dt);
   const speed = Math.hypot(st.vx, st.vy), off = Math.hypot(st.fx, st.fy), moving = smooth(speed / 0.5), run = smooth((speed - 1.8) / 2.2);
   const upset = Math.max(moving, smooth(1 - st.quiet / CALM_S));
-  st.phase += (speed * dt) / (lerp(GAIT.walk.stride, GAIT.run.stride, run) * m.scale);
+  st.phase += (speed * dt) / (lerp(sp.stride || GAIT.walk.stride, sp.runStride || GAIT.run.stride, run) * m.scale);
   if (speed > 0.2) { const to = Math.atan2(st.vy, st.vx); st.hd = st.hd == null ? w.hd : st.hd; st.hd += Math.max(-3.5 * dt, Math.min(3.5 * dt, turnTo(st.hd, to))); }
   else if (st.hd != null) { st.hd += turnTo(st.hd, w.hd) * Math.min(1, dt * (upset < 0.05 ? 0.8 : 0)); if (off < 0.05 && Math.abs(turnTo(st.hd, w.hd)) < 0.05) st.hd = null; }
   return {

@@ -53,6 +53,7 @@ function* warmJob(sp, getDrawer, slice) {
 
 /** The dark disc under a wild animal (gpu-herds.js), by its size: [half length, half width]; null for a flier; undefined (the Frosthorn's own) for a herds.js species. */
 function shadeOf(sp, model) {
+  if (sp.shade !== undefined) return sp.shade; // (a species that says its own: nyxar.js)
   if (!sp.wild) return undefined; // (a herds.js species: the Frosthorn's own disc)
   if (sp.role === 'flier') return null;
   let w = 0;

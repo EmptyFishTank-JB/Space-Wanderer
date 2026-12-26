@@ -427,4 +427,5 @@ def main(names):
         print(cid, 'triangles (all options):', counts, 'without options:', base, 'budget:', F['budget'], 'bounds', bounds)
 
 
-main(sys.argv[1:] or list(FAMILIES))
+if __name__ == '__main__':  # (nyxar_fauna.py takes its legs and plates from here)
+    main(sys.argv[1:] or list(FAMILIES))
