@@ -1,9 +1,9 @@
-// Terrain version 3's ground (docs/terrain/landforms-plan.md, contract.md): the world's broad shape (plates, or the dry worlds' own), its craters, then the landforms (landforms.js), the sea, and the
+// Terrain version 3's ground (docs/terrain/landforms-plan.md, contract.md): the world's broad shape (plates, or the dry worlds' own), the landforms (landforms.js), the dry land, the craters and volcanoes (impacts.js), the sea, and the
 // settlements' flats. heightSmooth3() is the function; felt3() is what is stood on: THE FINEST DRAWN TRIANGLES (the unified terrain's own lattice and diagonal), so the wheels, the gear and the boots
 // meet the picture even on a cliff. relief() (world3d.js) is felt3() on version 3. Versions 1 and 2 never come here.
 import { fbm3 } from '../render/gfx.js';
 import { terrainBase3, broadDry } from './terrain.js';
-import { wetAt, wetShare, terrainOf, tdir, cratersOf, SEA_H } from './world3d.js';
+import { wetAt, wetShare, terrainOf, tdir, SEA_H } from './world3d.js';
 import { faceDir, dirToFace, maxLevel, edgeM, PATCH_CELLS } from './cubesphere.js';
 import { geologyOf, isSol } from './geology.js';
 import { landforms } from './landforms.js';
@@ -23,17 +23,6 @@ const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 /** The ground distance (km) between two unit directions, by the chord (as the card's float32 can). */
 const groundKm = (a, b, R) => 2 * Math.asin(Math.min(1, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * 0.5)) * R;
-
-/** The craters (km), world3d.js craterRelief's shape, the distance by the chord. */
-export function craterRelief3(craters, n, R, relief) {
-  let h = 0;
-  for (const C of craters) {
-    if (dot(n, C.n) < C.cosOut) continue;
-    const th = groundKm(n, C.n, 1) / C.rad, depth = Math.min(R * C.rad * 0.05, relief * 1.2);
-    h += th < 0.84 ? -depth * (1 - (th / 0.84) ** 2) * 0.9 + depth * 0.1 : depth * 0.35 * Math.max(0, 1 - Math.abs(th - 0.92) / 0.23);
-  }
-  return h;
-}
 
 /** A dry world's broad shape (no plates): [height in units of the relief, roughness]. world3d.js rawRelief's large terms. */
 export function dryBase3(seed, x, y, z) {

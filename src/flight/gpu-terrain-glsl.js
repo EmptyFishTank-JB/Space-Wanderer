@@ -264,19 +264,6 @@ uniform int uLSeed; // (the dry worlds' broad fbm)
 uniform int uEMin; // the finest octave this grid carries (landforms.js eMinOf), worked on the processor
 vec2 gSlope = vec2(0.0); // the ridged ranges' own slope (m/m), east and north: card only, for later erosion and shading
 ivec3 gCi; vec3 gCf; float gS;
-float craterRelief3(vec3 n) {
-  float h = 0.0;
-  int nc = int(uT2.w + 0.5);
-  float R = uT3.y, rel = uT0.y;
-  for (int i = 0; i < MAX_CR; i++) {
-    if (i >= nc) break;
-    vec4 c = texelFetch(uCrat, ivec2(0, i), 0), q = texelFetch(uCrat, ivec2(1, i), 0);
-    if (dot(n, c.xyz) < c.w) continue;
-    float th = 2.0 * asin(min(1.0, length(n - c.xyz) * 0.5)) / q.x, depth = min(R * q.x * 0.05, rel * 1.2);
-    h += th < 0.84 ? -depth * (1.0 - (th / 0.84) * (th / 0.84)) * 0.9 + depth * 0.1 : depth * 0.35 * max(0.0, 1.0 - abs(th - 0.92) / 0.23);
-  }
-  return h;
-}
 uint hmix(uint v) { uint m = (v ^ (v >> 15)) * 0x5bd1e995u; return m ^ (m >> 13); }
 // a corner's gradient (landforms.js grad)
 vec3 gvec(uint h) {
