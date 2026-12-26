@@ -170,7 +170,7 @@ export class StarDeck {
   slot(s) {
     let i = s._ds;
     if (i === undefined || this.recs[i] !== s) {
-      i = this.free.length ? this.free.pop() : this.n++;
+      i = this.n++; // (a newcomer at the end, not in a freed slot: a pan's newcomers are then one run to send, not scattered over the deck; the freed slots go at the next compaction)
       if (i >= this.cap) this.grow(i + 1);
       this.recs[i] = s; s._ds = i; this.sig[i] = null; this.epoch++;
     }
@@ -201,7 +201,7 @@ export class StarDeck {
     const k = this.k, seen = this.seen, fr = this.frame;
     for (let i = 0; i < this.n; i++) if (seen[i] !== fr && this.recs[i]) { const s = this.recs[i]; if (s._ds === i) s._ds = undefined; this.recs[i] = null; this.sig[i] = null; k[i] = 0; this.free.push(i); this.epoch++; this.moved = true; }
     const live = this.n - this.free.length;
-    if (this.n > 1.5 * live + 256) this.compact(); // (a field mostly let go, a new view's: the slots in use moved down, so the draw runs over no more than it holds)
+    if (this.n > 2 * live + 1024) this.compact(); // (a field mostly let go, a new view's: the slots in use moved down, so the draw runs over no more than it holds)
     // (the stamp moves on when anything the card draws changed since the last frame: a slot written, let go or moved, a strength)
     let same = !this.moved && this.stats.wrote === 0 && this.n === this.nLast;
     if (same) for (let i = 0; i < this.n; i++) if (k[i] !== this.kLast[i]) { same = false; break; }
