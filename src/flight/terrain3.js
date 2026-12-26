@@ -9,7 +9,7 @@ import { geologyOf, isSol } from './geology.js';
 import { landforms } from './landforms.js';
 import { dryLand, dryDamp, packRegions, MAX_DRY } from './drylands.js';
 import { dryRegions, SOL_DRY } from './dry-regions.js';
-import { impactsAt, impactMask, applyImpacts, IMP } from './impacts.js';
+import { impactsAt, impactMask, applyImpacts, youngMask, IMP } from './impacts.js';
 import { impactSites } from './impact-sites.js';
 import { addBound } from './geology.js';
 import { makeRivers, riversAt, applyRivers } from './rivers.js';
@@ -194,7 +194,7 @@ export function riverFlags(body, n, sM = finestSpacingM(body)) {
   WET = false;
   const before = height3(body, n, sM, body.flats, [0, 0], { noRiv: true })[0] * 1000;
   if (WET || !list.length) return { wet: 0, dry: 0, cutM: 0, list };
-  const Rm = body.R * 1000, A = applyRivers(list, n[0] * Rm, n[1] * Rm, n[2] * Rm, n[0], n[1], n[2], sM, before, before, true, {});
+  const Rm = body.R * 1000, il = impactsAt(impactsOf(body), n, sM, false, []), A = applyRivers(list, n[0] * Rm, n[1] * Rm, n[2] * Rm, n[0], n[1], n[2], sM, before, before, true, {}, il.length ? youngMask(il, n[0] * Rm, n[1] * Rm, n[2] * Rm, Rm) : 0);
   return { wet: A.wet, dry: A.dry, cutM: before - A.h0, list };
 }
 /**
@@ -236,8 +236,9 @@ function height3(body, n, sM, flats, out, opt, keepBase = false) {
   let q0 = hb0 + (A ? A.h0 * kc : 0), q1 = hb1 + (A ? A.h1 * kc : 0);
   q0 += (DRY.pl - q0) * DRY.pw; q1 += (DRY.pl - q1) * DRY.pw; // (a playa lies flat)
   // (stage 5: the rivers' valleys, canyons, fans and deltas, over everything before)
+  const young = list.length && !(opt && opt.noRiv) ? youngMask(list, px, py, pz, Rm) : 0; // (before the network is asked: making its nodes reuses the impacts' list)
   const rv = opt && opt.noRiv ? null : riversOf(body), rl = rv ? riversAt(rv, n, sM, RLIST) : null;
-  if (rl && rl.length) { const R = applyRivers(rl, px, py, pz, n[0], n[1], n[2], sM, q0, q1); q0 = R.h0; q1 = R.h1; }
+  if (rl && rl.length) { const R = applyRivers(rl, px, py, pz, n[0], n[1], n[2], sM, q0, q1, false, undefined, young); q0 = R.h0; q1 = R.h1; }
   for (let k = 0; k < 2; k++) {
     let h = (k ? q1 : q0) / 1000;
     if (body.seas) h = Math.max(h, SEA_H + 0.004);

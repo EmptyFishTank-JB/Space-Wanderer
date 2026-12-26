@@ -76,7 +76,7 @@ function pickRiver(body, pick) {
     const N = node(i), R = N.recs.find((q) => q.kind === RIVK.seg);
     if (!R) continue;
     if (pick.big !== undefined && R.ws < 0.3 && !N.tgt.wetEnd && k++ === pick.big) return of(R, 0.5);
-    if (pick.steep !== undefined && R.ws > 0.5 && R.ws < 1 && k++ === pick.steep) return of(R, 0.5);
+    if (pick.steep !== undefined && R.ws > 0.35 && R.ws < 1 && k++ === pick.steep) return of(R, 0.5);
     if (pick.dry !== undefined && R.wet < 0 && k++ === pick.dry) return of(R, 0.5);
     if (pick.fan === 0) { const F = N.recs.find((q) => q.kind === RIVK.fan && !q.build); if (F) return of(F, 0.4); }
   }
