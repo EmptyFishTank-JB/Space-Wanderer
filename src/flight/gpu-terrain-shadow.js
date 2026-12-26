@@ -279,6 +279,7 @@ export class TerrainShadow {
     gl.uniform3f(H.u.uMid, c[0], c[1], c[2]);
     gl.uniform4f(H.u.uWin, w.f, w.i0, w.j0, w.du);
     gl.uniform1f(H.u.uSpacing, w.sM); gl.uniform1i(H.u.uEMin, Math.ceil(Math.log2(2 * w.sM)));
+    if (this.host.windowImpacts) this.host.windowImpacts(H.u, c, w.sM); // (stage 4: the window's craters and volcanoes)
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   drawMarch(J) {

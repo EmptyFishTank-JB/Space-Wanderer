@@ -90,4 +90,7 @@ export function geologyOf(body) {
   return G;
 }
 /** How far over (and under) the sea's level a version 3 world's ground can stand (km): for culling and the camera's bounds. */
-export const boundKm = (body) => { const G = geologyOf(body); return 1.2 * (body.relief || 0) + (1.25 * G.rangeM + G.scarpM + 2 * G.detailM) / 1000 + 0.5 + (G.airless ? 0 : 1); }; // (1 km: stage 3's mesas, scarps and dunes)
+const bounds = [];
+/** Another stage's share of the bounds (km), worked from the body: stage 4's volcanoes (terrain3.js). */
+export const addBound = (f) => { bounds.push(f); };
+export const boundKm = (body) => { const G = geologyOf(body); return 1.2 * (body.relief || 0) + (1.25 * G.rangeM + G.scarpM + 2 * G.detailM) / 1000 + 0.5 + (G.airless ? 0 : 1) + bounds.reduce((s, f) => s + f(body), 0); }; // (1 km: stage 3's mesas, scarps and dunes)

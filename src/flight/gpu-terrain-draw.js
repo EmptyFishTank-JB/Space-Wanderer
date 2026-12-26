@@ -16,6 +16,7 @@ import { TEX_W, TEX_H, meanTempC } from '../render/celestial.js';
 import { fineMap, fineMapStats } from './gpu-fine-map.js';
 import { TerrainMaterials, MAT_BUMP } from './gpu-terrain-materials.js';
 import { eMinOf } from './landforms.js';
+import { impactList, packImpacts, MAX_IMP, IMP_TEXELS, IMP_ROWS } from './impacts.js';
 import { glError } from '../render/gpu/gl-check.js';
 
 /** The units the terrain's textures are on (the frame's own depth is 0); the height pass reads its tables on the units after. */
@@ -27,6 +28,8 @@ export const lightFlags = (search = (typeof location !== 'undefined' && location
   return { on: !all, shadows: !all && !off('terrainshadow'), air: !all && !off('terrainair'), slopes: !all && !off('gullies') };
 };
 const HEIGHT_SAMPLERS = { uGrid: 6, uRiv: 7, uIsl: 8, uCrat: 9, uSea: 10, uDry: 11 };
+/** Version 3's per-patch table of craters and volcanoes (stage 4: impacts.js), on its own unit. */
+const IMP_UNIT = 12;
 const MAX_FAILS = 3;
 
 function shader(gl, type, src, mode, what) {
@@ -48,13 +51,21 @@ export function windAtEye(dry, eye) {
   return d;
 }
 
+/** How far a patch's farthest sample is from its middle (m): its craters' list reaches that far (kept on its offsets). */
+export function patchRho(off) {
+  if (off.rho) return off.rho;
+  let m = 0;
+  for (let i = 0; i < off.data.length; i += 4) m = Math.max(m, off.data[i] * off.data[i] + off.data[i + 1] * off.data[i + 1] + off.data[i + 2] * off.data[i + 2]);
+  return (off.rho = Math.sqrt(m));
+}
+
 export class GpuTerrain {
   /** On a card (context.js gpuDevice's): its programs and tables. Throws where they can't be made. */
   constructor(dev) {
     const gl = (this.gl = dev.gl);
     this.dev = dev; this.gen = dev.generation; this.fails = 0;
     if (dev.zMode !== 'float') throw new Error('the unified terrain wants float render targets');
-    if (!(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) >= 12) || !(gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) >= 4) || !(gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) >= 256)) throw new Error('the card\'s limits are too small for the unified terrain');
+    if (!(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) >= 13) || !(gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) >= 4) || !(gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) >= 256)) throw new Error('the card\'s limits are too small for the unified terrain');
     this.layers = Math.min(LAYERS, gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS));
     const make = (vs, fs, what, samplers) => {
       const p = gl.createProgram();
@@ -199,9 +210,9 @@ export class GpuTerrain {
   height3() {
     const gl = this.gl;
     if (this.hp3) return this.hp3;
-    this.hp3 = this.make(HEIGHT_VS, HEIGHT3_FS(), 'version 3 height', { ...HEIGHT_SAMPLERS, uOff: TERRAIN_SAMPLERS.uO });
+    this.hp3 = this.make(HEIGHT_VS, HEIGHT3_FS(), 'version 3 height', { ...HEIGHT_SAMPLERS, uOff: TERRAIN_SAMPLERS.uO, uImp: IMP_UNIT });
     this.hu3 = {};
-    for (const n of ['uT0', 'uT1', 'uT2', 'uT3', 'uE1', 'uAX', 'uE2', 'uFlatN', 'uFlatH', 'uFlats', 'uPatch', 'uStep', 'uL0', 'uL1', 'uL2', 'uLSeed', 'uSeed', 'uEMin', 'uCi', 'uCf', 'uLayer', 'uSpacing', 'uDryN']) this.hu3[n] = gl.getUniformLocation(this.hp3, n);
+    for (const n of ['uT0', 'uT1', 'uT2', 'uT3', 'uE1', 'uAX', 'uE2', 'uFlatN', 'uFlatH', 'uFlats', 'uPatch', 'uStep', 'uL0', 'uL1', 'uL2', 'uLSeed', 'uSeed', 'uEMin', 'uCi', 'uCf', 'uLayer', 'uSpacing', 'uDryN', 'uImpN', 'uImpRow']) this.hu3[n] = gl.getUniformLocation(this.hp3, n);
     return this.hp3;
   }
   /** The world's numbers and tables on a height program (u: its locations), for the patches' passes and the shadows' windows alike. */
@@ -220,7 +231,7 @@ export class GpuTerrain {
     for (const [name, unit] of Object.entries(HEIGHT_SAMPLERS)) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(name === 'uGrid' ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, this.world.tex[Object.keys(HEIGHT_SAMPLERS).indexOf(name)]); }
     if (params.v3) {
       const G = params.geo;
-      gl.uniform4f(u.uL0, G.rangeM, G.beltWidth, G.scarpM, G.scarpW); gl.uniform4f(u.uL1, G.scarpT, G.detailM, G.stp, G.q); gl.uniform4f(u.uL2, G.bump, G.kd, G.tail, 0); gl.uniform1i(u.uLSeed, G.seed);
+      gl.uniform4f(u.uL0, G.rangeM, G.beltWidth, G.scarpM, G.scarpW); gl.uniform4f(u.uL1, G.scarpT, G.detailM, G.stp, G.q); gl.uniform4f(u.uL2, G.bump, G.kd, G.tail, (params.imp && params.imp.flat) || 0); gl.uniform1i(u.uLSeed, G.seed);
       gl.uniform4ui(u.uSeed, G.s128[0], G.s128[1], G.s128[2], G.s128[3]);
     }
   }
@@ -228,9 +239,29 @@ export class GpuTerrain {
   heightWindow() {
     const gl = this.gl;
     if (this.hpW) return this.hpW;
-    const p = this.make(HEIGHT_VS, HEIGHTW_FS(), 'shadow height', HEIGHT_SAMPLERS), u = {};
-    for (const n of ['uT0', 'uT1', 'uT2', 'uT3', 'uE1', 'uAX', 'uE2', 'uFlatN', 'uFlatH', 'uFlats', 'uL0', 'uL1', 'uL2', 'uLSeed', 'uSeed', 'uEMin', 'uCi', 'uCf', 'uMid', 'uWin', 'uSpacing', 'uDryN']) u[n] = gl.getUniformLocation(p, n);
+    const p = this.make(HEIGHT_VS, HEIGHTW_FS(), 'shadow height', { ...HEIGHT_SAMPLERS, uImp: IMP_UNIT }), u = {};
+    for (const n of ['uT0', 'uT1', 'uT2', 'uT3', 'uE1', 'uAX', 'uE2', 'uFlatN', 'uFlatH', 'uFlats', 'uL0', 'uL1', 'uL2', 'uLSeed', 'uSeed', 'uEMin', 'uCi', 'uCf', 'uMid', 'uWin', 'uSpacing', 'uDryN', 'uImpN', 'uImpRow']) u[n] = gl.getUniformLocation(p, n);
     return (this.hpW = { p, u });
+  }
+  /**
+   * Stage 4: the craters and volcanoes of up to IMP_ROWS patches (or windows: { mid (m, body-fixed), rho (m), sM }) into the card's table, one row each (impacts.js impactList, packImpacts), bound on
+   * its unit. Returns the counts (into counts at k0 onward).
+   */
+  impRows(jobs, k0 = 0, counts = []) {
+    const gl = this.gl, imp = this.world.params.imp, W = MAX_IMP * IMP_TEXELS;
+    this.I ??= this.tex(IMP_UNIT, gl.TEXTURE_2D, gl.RGBA32F, W, IMP_ROWS);
+    this.impBuf ??= new Float32Array(W * IMP_ROWS * 4);
+    this.impStats ??= { max: 0, over: 0 };
+    let rows = 0;
+    jobs.slice(0, IMP_ROWS).forEach((j, r) => { counts[k0 + r] = packImpacts(impactList(imp, j.mid, j.rho, j.sM, this.impList ??= [], this.impStats), j.mid, this.impBuf, r); rows = r + 1; });
+    gl.activeTexture(gl.TEXTURE0 + IMP_UNIT); gl.bindTexture(gl.TEXTURE_2D, this.I);
+    if (rows) { gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, rows, gl.RGBA, gl.FLOAT, this.impBuf, 0); this.sent += W * rows * 16; }
+    return counts;
+  }
+  /** A shadow window's craters and volcanoes (only the bigger ones: a window holds hundreds of patches' worth), on the window's height program. */
+  windowImpacts(u, mid, sM) {
+    const gl = this.gl, c = this.impRows([{ mid, rho: 0.75 * 384 * sM, sM: 8 * sM }]);
+    gl.uniform1i(u.uImpRow, 0); gl.uniform1i(u.uImpN, c[0]);
   }
   /** The height pass: each new patch's samples into its layer of the heights. */
   heights(queue) {
@@ -241,7 +272,7 @@ export class GpuTerrain {
     const u = v3 ? this.hu3 : this.hu;
     this.setWorld(u);
     if (v3) {
-      this.S ??= this.tex(11, gl.TEXTURE_2D_ARRAY, gl.RG16F, NS, NS, this.layers); // (the ranges' slope beside the heights, for later erosion and shading)
+      this.S ??= this.tex(11, gl.TEXTURE_2D_ARRAY, gl.RGBA16F, NS, NS, this.layers); // (the ranges' slope beside the heights, for later erosion and shading; stage 4's marks)
       gl.activeTexture(gl.TEXTURE0 + TERRAIN_SAMPLERS.uO); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.O);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
@@ -249,7 +280,10 @@ export class GpuTerrain {
     gl.viewport(0, 0, NS, NS);
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
     gl.bindVertexArray(this.vao);
-    for (const { s, p } of queue) {
+    const counts = v3 ? this.impRows(queue.map(({ s, p }) => ({ mid: s.off.c, rho: patchRho(s.off), sM: edgeM(params.R * 1000, p.L) / N })), 0) : null;
+    queue.forEach(({ s, p }, qi) => {
+      if (v3 && qi % IMP_ROWS === 0 && qi) { this.impRows(queue.slice(qi, qi + IMP_ROWS).map((e) => ({ mid: e.s.off.c, rho: patchRho(e.s.off), sM: edgeM(params.R * 1000, e.p.L) / N })), qi, counts); gl.useProgram(hp); }
+      if (v3) { gl.uniform1i(u.uImpRow, qi % IMP_ROWS); gl.uniform1i(u.uImpN, counts[qi]); }
       gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, this.H, 0, s.layer);
       if (v3) gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, this.S, 0, s.layer);
       gl.uniform4i(u.uPatch, p.ix * N, p.iy * N, p.f, p.L);
@@ -261,7 +295,7 @@ export class GpuTerrain {
         gl.uniform1i(u.uLayer, s.layer); gl.uniform1f(u.uSpacing, sM); gl.uniform1i(u.uEMin, eMinOf(sM));
       }
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-    }
+    });
     gl.bindVertexArray(null);
     gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, null, 0, 0);
     if (v3) gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, null, 0, 0);
@@ -306,7 +340,7 @@ export class GpuTerrain {
     const F2 = this.flags, stage2 = !!params.v3 && F2.on;
     let shade = null;
     if (stage2 && F2.shadows && (cover > 0 || relief > 0)) {
-      this.shadow ??= new TerrainShadow(gl, { make: this.make, heightProgram: () => this.heightWindow(), setHeights: (u) => this.setWorld(u) });
+      this.shadow ??= new TerrainShadow(gl, { make: this.make, heightProgram: () => this.heightWindow(), setHeights: (u) => this.setWorld(u), windowImpacts: (u, mid, sM) => this.windowImpacts(u, mid, sM) });
       this.shadow.world(key, body.R * 1000, boundKm(body) * 1000);
       const el = Math.hypot(eye[0], eye[1], eye[2]);
       for (const [name, unit] of Object.entries(HEIGHT_SAMPLERS)) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(name === 'uGrid' ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, this.world.tex[Object.keys(HEIGHT_SAMPLERS).indexOf(name)]); }

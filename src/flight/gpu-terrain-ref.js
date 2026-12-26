@@ -3,7 +3,8 @@
 // fault in what the card is sent (a layout, a missing term) shows in Node, and tools/terrain-gpu-check.mjs compares the card's own output with both. Pure.
 import { noise3, fbm3 } from '../render/gfx.js';
 import { landforms } from './landforms.js';
-import { dryBase3, roomOf, fades, applyFlats3, craterRelief3 } from './terrain3.js';
+import { dryBase3, roomOf, fades, applyFlats3 } from './terrain3.js';
+import { impactsAt, impactMask, applyImpacts } from './impacts.js';
 import { dryLand, dryDamp } from './drylands.js';
 
 const PI = Math.PI, M = 72, CH = 4, PAD = 4, SEAM = 0.075;
@@ -140,11 +141,14 @@ export function terrainAtRef3(p, n, sM) {
   } else [u, rough] = dryBase3(p.geo.seed, n[0], n[1], n[2]);
   if (p.seas === 1) { const w = maskWet(p, td); wetM = w * 1000; wet = w < 0; if (!p.plates) kc = smth(0.02, 0.45, w); }
   if (wet) { const h = applyFlats3(0, n, p.R, p.flats); return { hKm: h, parKm: h, wetM }; }
-  const base = R * u + craterRelief3(p.craters, n, p.R, R), f = fades(n, p.R, p.flats, kc, river), Rm = p.R * 1000;
+  const base = R * u, f = fades(n, p.R, p.flats, kc, river), Rm = p.R * 1000;
   const px = n[0] * Rm, py = n[1] * Rm, pz = n[2] * Rm, regs = p.dry, D = { own: 0, par: 0, pw: 0, pl: 0, flags: [0, 0, 0, 0] };
+  const fl = (p.imp && p.imp.flat) || 0, list = impactsAt(p.imp, n, sM, false, []), m0 = Math.max(fl, list.length ? impactMask(list, px, py, pz, Rm, sM) : 0), m1 = Math.max(fl, list.length ? impactMask(list, px, py, pz, Rm, 2 * sM) : 0); // (stage 4: impacts.js, terrain3.js height3)
   const damp = regs && regs.count ? dryDamp(regs, p.geo, px, py, pz) * f.kDry : 0;
-  const L = landforms(p.geo, px, py, pz, sM, mount, rough, f.fadeK * (1 - damp), f.detailK * (1 - 0.85 * damp), roomOf(u));
+  const L = landforms(p.geo, px, py, pz, sM, mount, rough, f.fadeK * (1 - damp), f.detailK * (1 - 0.85 * damp) * (1 - 0.5 * m0), roomOf(u), [0, 0], m0);
+  if (m1 !== m0) L[1] = landforms(p.geo, px, py, pz, sM, mount, rough, f.fadeK * (1 - damp), f.detailK * (1 - 0.85 * damp) * (1 - 0.5 * m1), roomOf(u), [0, 0], m1)[1];
   if (regs && regs.count) dryLand(regs, p.geo, px, py, pz, sM, f.kDry, D);
-  const at = (l, a) => { let h = base + (l + a) / 1000; h += (D.pl / 1000 - h) * D.pw; if (p.seas) h = Math.max(h, 0.004); return applyFlats3(h, n, p.R, p.flats); };
-  return { hKm: at(L[0], D.own), parKm: at(L[1], D.par), wetM, flags: D.flags };
+  const hb0 = base * 1000 + L[0] + D.own, hb1 = base * 1000 + L[1] + D.par, A = list.length ? applyImpacts(list, px, py, pz, Rm, sM, hb0, hb1, true, {}) : { h0: 0, h1: 0, br: 0, dk: 0 };
+  const at = (hb, a) => { let h = (hb + a * kc) / 1000; h += (D.pl / 1000 - h) * D.pw; if (p.seas) h = Math.max(h, 0.004); return applyFlats3(h, n, p.R, p.flats); };
+  return { hKm: at(hb0, A.h0), parKm: at(hb1, A.h1), wetM, flags: D.flags, marks: [A.br, A.dk] };
 }

@@ -126,6 +126,7 @@ test('a landed ship\'s feet and the Beetle\'s wheels on a 35 degree slope are wi
 test('Tamsin and Mars have a range rising 3 km within 10 km, a tenth of its ground 30 degrees or steeper', () => {
   for (const name of ['tamsin', 'mars']) {
     const body = worlds[name], h = (n) => heightSmooth3(body, n, 40)[0];
+    const b0 = body.b; body.b = { ...b0, landforms: { ...(b0.landforms || {}), craters: 0, volcanism: 0, maria: 0 } }; delete body._imp; // (stage 4's craters and volcanoes set aside here: the steepest relief is theirs now, and they have their own tests)
     const found = findRanges(h, (n) => !!wetAt(body, n), body.R, { samples: 2500, count: 4, pole: body.basis[2], ringKm: 10, minSepKm: 150, maxLat: 0.9 });
     let best = null;
     for (const r of found) {
@@ -141,6 +142,7 @@ test('Tamsin and Mars have a range rising 3 km within 10 km, a tenth of its grou
       const m = { rise: (hi - lo) * 1000, p90: slopes[Math.floor(slopes.length * 0.9)] };
       if (m.rise >= 3000 && m.p90 >= 30) { best = m; break; }
     }
+    body.b = b0; delete body._imp; delete body._v3; // (stage 4's back, as the other tests have it)
     assert.ok(best, `${name}: no such range among ${found.length}`);
   }
 });
