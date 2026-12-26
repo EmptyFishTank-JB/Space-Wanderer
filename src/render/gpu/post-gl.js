@@ -649,7 +649,7 @@ void main() {
 SMALL_FS.glareGather = `${SHEAD}
 uniform sampler2D uPrev;
 uniform ivec2 uB; // b, 1: the eye's exposure taken
-uniform float uCap;
+uniform vec2 uCap; // the most a pixel's excess counts for, the light it is counted over (1: white; the cross: only bright points)
 void main() {
   ivec2 g = ivec2(gl_FragCoord.xy), N = textureSize(uBase, 0);
   ivec2 lo = g * uB.x, hi = min(lo + uB.x, N);
@@ -658,7 +658,7 @@ void main() {
   for (int y = lo.y; y < hi.y; y++) for (int x = lo.x; x < hi.x; x++) {
     vec3 s = texelFetch(uBase, ivec2(x, y), 0).rgb;
     if (any(isnan(s)) || max(s.r, max(s.g, s.b)) <= 0.6) continue;
-    S += min(max(pow(min(s, vec3(6.6)), vec3(2.2)) * ex - 1.0, vec3(0.0)), vec3(uCap));
+    S += min(max(pow(min(s, vec3(6.6)), vec3(2.2)) * ex - uCap.y, vec3(0.0)), vec3(uCap.x));
   }
   o = vec4(S / float(uB.x * uB.x), 1.0);
 }`;
@@ -1026,7 +1026,7 @@ export class GpuPost {
   glare(F, o, eye = null) {
     if (F.colorMode !== 'hdr' || !o) return null;
     const gl = this.gl, half = gl.RGBA16F, b = blockOf(4, o.scale), [lw, lh] = smallOf(F.w, F.h, b), G = [this.small('glG0', lw, lh, half)], ins = eye ? { [PU.b]: eye.tex } : null;
-    this.smallPass(F, 'glareGather', G[0], ins, () => { this.i2('uB', b, eye ? 1 : 0); this.f1('uCap', o.cap); });
+    this.smallPass(F, 'glareGather', G[0], ins, () => { this.i2('uB', b, eye ? 1 : 0); this.gl.uniform2f(this.loc('uCap'), o.cap, 1); });
     for (let i = 1; i < o.levels; i++) {
       const P = G[i - 1], [w, h] = [Math.max(1, Math.ceil(P.w / 2)), Math.max(1, Math.ceil(P.h / 2))], T = this.small(`glG${i}`, w, h, half);
       this.smallPass(F, 'glareDown', T, { [PU.a]: P.tex }, () => this.i2('uLn', P.w, P.h));
@@ -1044,7 +1044,7 @@ export class GpuPost {
       cb = Math.max(1, Math.round(o.scale));
       const [cw, ch] = smallOf(F.w, F.h, cb), B = this.small('glB', cw, ch, half);
       X = this.small('glX', cw, ch, half);
-      this.smallPass(F, 'glareGather', B, ins, () => { this.i2('uB', cb, eye ? 1 : 0); this.f1('uCap', o.cap); });
+      this.smallPass(F, 'glareGather', B, ins, () => { this.i2('uB', cb, eye ? 1 : 0); this.gl.uniform2f(this.loc('uCap'), o.cap, o.crossOver); });
       this.smallPass(F, 'glareCross', X, { [PU.a]: B.tex }, () => { this.i2('uLn', cw, ch); this.i2('uX', Math.min(32, o.reach), 0); this.f1('uDecay', o.decay); });
     }
     return { tex: U, k: o.k, b, scale: o.scale, cross: X, crossK: o.cross, cb };
