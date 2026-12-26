@@ -142,7 +142,8 @@ export class Flora {
       if (!pk) continue;
       const v = this.svOf(pk);
       if (!v) continue;
-      const dist = p.dist ?? Math.hypot(p.rel[0], p.rel[1], p.rel[2]), h = v.h * pk.s, px = (f1x * h) / Math.max(dist, 0.1);
+      // (a shrub or ground plant wider than it is tall, an agave, takes its level by its width: by its height alone it was an impostor a dozen meters off)
+      const dist = p.dist ?? Math.hypot(p.rel[0], p.rel[1], p.rel[2]), h = (pk.tree ? v.h : Math.max(v.h, v.r)) * pk.s, px = (f1x * h) / Math.max(dist, 0.1);
       // (the level: by height on screen; a change starts a crossfade from the level it had)
       const st = it._lod || (it._lod = { cur: lodFor(px), prev: -1, t0: -1e9 });
       const want = lodFor(px, st.cur);

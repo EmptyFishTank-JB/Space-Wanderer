@@ -455,99 +455,99 @@
      "lods": [
       {
        "first": 17550,
-       "count": 2727,
-       "verts": 1273,
-       "tris": 909
+       "count": 4989,
+       "verts": 2454,
+       "tris": 1663
       },
       {
-       "first": 20277,
-       "count": 777,
-       "verts": 377,
-       "tris": 259
+       "first": 22539,
+       "count": 1353,
+       "verts": 701,
+       "tris": 451
       },
       {
-       "first": 21054,
-       "count": 240,
-       "verts": 128,
-       "tris": 80
+       "first": 23892,
+       "count": 258,
+       "verts": 136,
+       "tris": 86
       }
      ],
-     "h": 22.833,
-     "r": 9.63,
+     "h": 23.003,
+     "r": 10.368,
      "zmin": -0.156,
      "box": [
-      -5.759,
-      -6.37,
+      -7.977,
+      -6.432,
       -0.156,
-      7.222,
-      4.759,
-      22.833
+      6.669,
+      6.623,
+      23.003
      ]
     },
     {
      "lods": [
       {
-       "first": 21294,
-       "count": 2727,
-       "verts": 1273,
-       "tris": 909
+       "first": 24150,
+       "count": 4989,
+       "verts": 2454,
+       "tris": 1663
       },
       {
-       "first": 24021,
-       "count": 777,
-       "verts": 377,
-       "tris": 259
+       "first": 29139,
+       "count": 1353,
+       "verts": 701,
+       "tris": 451
       },
       {
-       "first": 24798,
-       "count": 240,
-       "verts": 128,
-       "tris": 80
+       "first": 30492,
+       "count": 258,
+       "verts": 136,
+       "tris": 86
       }
      ],
-     "h": 18.924,
-     "r": 9.053,
+     "h": 19.915,
+     "r": 8.924,
      "zmin": -0.156,
      "box": [
-      -6.621,
-      -6.174,
+      -5.34,
+      -6.395,
       -0.156,
-      5.147,
-      4.878,
-      18.924
+      6.224,
+      6.287,
+      19.915
      ]
     },
     {
      "lods": [
       {
-       "first": 25038,
-       "count": 2727,
-       "verts": 1273,
-       "tris": 909
+       "first": 30750,
+       "count": 4989,
+       "verts": 2454,
+       "tris": 1663
       },
       {
-       "first": 27765,
-       "count": 777,
-       "verts": 377,
-       "tris": 259
+       "first": 35739,
+       "count": 1353,
+       "verts": 701,
+       "tris": 451
       },
       {
-       "first": 28542,
-       "count": 222,
-       "verts": 120,
-       "tris": 74
+       "first": 37092,
+       "count": 276,
+       "verts": 144,
+       "tris": 92
       }
      ],
-     "h": 17.833,
-     "r": 8.187,
+     "h": 18.921,
+     "r": 9.286,
      "zmin": -0.153,
      "box": [
-      -6.128,
-      -3.013,
+      -6.57,
+      -6.185,
       -0.153,
-      5.277,
-      5.429,
-      17.833
+      6.381,
+      6.562,
+      18.921
      ]
     }
    ]
@@ -561,19 +561,19 @@
     {
      "lods": [
       {
-       "first": 28764,
+       "first": 37368,
        "count": 579,
        "verts": 217,
        "tris": 193
       },
       {
-       "first": 29343,
+       "first": 37947,
        "count": 177,
        "verts": 73,
        "tris": 59
       },
       {
-       "first": 29520,
+       "first": 38124,
        "count": 78,
        "verts": 28,
        "tris": 26
@@ -594,19 +594,19 @@
     {
      "lods": [
       {
-       "first": 29598,
+       "first": 38202,
        "count": 1041,
        "verts": 433,
        "tris": 347
       },
       {
-       "first": 30639,
+       "first": 39243,
        "count": 225,
        "verts": 105,
        "tris": 75
       },
       {
-       "first": 30864,
+       "first": 39468,
        "count": 78,
        "verts": 28,
        "tris": 26
@@ -635,19 +635,19 @@
     {
      "lods": [
       {
-       "first": 30942,
+       "first": 39546,
        "count": 4011,
        "verts": 2002,
        "tris": 1337
       },
       {
-       "first": 34953,
+       "first": 43557,
        "count": 1077,
        "verts": 565,
        "tris": 359
       },
       {
-       "first": 36030,
+       "first": 44634,
        "count": 204,
        "verts": 112,
        "tris": 68
@@ -668,19 +668,19 @@
     {
      "lods": [
       {
-       "first": 36234,
+       "first": 44838,
        "count": 4011,
        "verts": 2002,
        "tris": 1337
       },
       {
-       "first": 40245,
+       "first": 48849,
        "count": 1077,
        "verts": 565,
        "tris": 359
       },
       {
-       "first": 41322,
+       "first": 49926,
        "count": 204,
        "verts": 112,
        "tris": 68
@@ -701,19 +701,19 @@
     {
      "lods": [
       {
-       "first": 41526,
+       "first": 50130,
        "count": 4011,
        "verts": 2002,
        "tris": 1337
       },
       {
-       "first": 45537,
+       "first": 54141,
        "count": 1077,
        "verts": 565,
        "tris": 359
       },
       {
-       "first": 46614,
+       "first": 55218,
        "count": 204,
        "verts": 112,
        "tris": 68
@@ -742,19 +742,19 @@
     {
      "lods": [
       {
-       "first": 46818,
+       "first": 55422,
        "count": 3591,
        "verts": 1785,
        "tris": 1197
       },
       {
-       "first": 50409,
+       "first": 59013,
        "count": 969,
        "verts": 505,
        "tris": 323
       },
       {
-       "first": 51378,
+       "first": 59982,
        "count": 204,
        "verts": 112,
        "tris": 68
@@ -775,19 +775,19 @@
     {
      "lods": [
       {
-       "first": 51582,
+       "first": 60186,
        "count": 3591,
        "verts": 1785,
        "tris": 1197
       },
       {
-       "first": 55173,
+       "first": 63777,
        "count": 969,
        "verts": 505,
        "tris": 323
       },
       {
-       "first": 56142,
+       "first": 64746,
        "count": 240,
        "verts": 128,
        "tris": 80
@@ -808,19 +808,19 @@
     {
      "lods": [
       {
-       "first": 56382,
+       "first": 64986,
        "count": 3591,
        "verts": 1785,
        "tris": 1197
       },
       {
-       "first": 59973,
+       "first": 68577,
        "count": 969,
        "verts": 505,
        "tris": 323
       },
       {
-       "first": 60942,
+       "first": 69546,
        "count": 204,
        "verts": 112,
        "tris": 68
@@ -849,19 +849,19 @@
     {
      "lods": [
       {
-       "first": 61146,
+       "first": 69750,
        "count": 3591,
        "verts": 1785,
        "tris": 1197
       },
       {
-       "first": 64737,
+       "first": 73341,
        "count": 969,
        "verts": 505,
        "tris": 323
       },
       {
-       "first": 65706,
+       "first": 74310,
        "count": 240,
        "verts": 128,
        "tris": 80
@@ -882,19 +882,19 @@
     {
      "lods": [
       {
-       "first": 65946,
+       "first": 74550,
        "count": 3591,
        "verts": 1785,
        "tris": 1197
       },
       {
-       "first": 69537,
+       "first": 78141,
        "count": 969,
        "verts": 505,
        "tris": 323
       },
       {
-       "first": 70506,
+       "first": 79110,
        "count": 240,
        "verts": 128,
        "tris": 80
@@ -915,19 +915,19 @@
     {
      "lods": [
       {
-       "first": 70746,
+       "first": 79350,
        "count": 3591,
        "verts": 1785,
        "tris": 1197
       },
       {
-       "first": 74337,
+       "first": 82941,
        "count": 969,
        "verts": 505,
        "tris": 323
       },
       {
-       "first": 75306,
+       "first": 83910,
        "count": 240,
        "verts": 128,
        "tris": 80
@@ -956,19 +956,19 @@
     {
      "lods": [
       {
-       "first": 75546,
+       "first": 84150,
        "count": 3429,
        "verts": 1609,
        "tris": 1143
       },
       {
-       "first": 78975,
+       "first": 87579,
        "count": 1143,
        "verts": 521,
        "tris": 381
       },
       {
-       "first": 80118,
+       "first": 88722,
        "count": 366,
        "verts": 160,
        "tris": 122
@@ -989,19 +989,19 @@
     {
      "lods": [
       {
-       "first": 80484,
+       "first": 89088,
        "count": 3429,
        "verts": 1609,
        "tris": 1143
       },
       {
-       "first": 83913,
+       "first": 92517,
        "count": 1143,
        "verts": 521,
        "tris": 381
       },
       {
-       "first": 85056,
+       "first": 93660,
        "count": 366,
        "verts": 160,
        "tris": 122
@@ -1030,19 +1030,19 @@
     {
      "lods": [
       {
-       "first": 85422,
+       "first": 94026,
        "count": 1953,
        "verts": 784,
        "tris": 651
       },
       {
-       "first": 87375,
+       "first": 95979,
        "count": 567,
        "verts": 249,
        "tris": 189
       },
       {
-       "first": 87942,
+       "first": 96546,
        "count": 114,
        "verts": 52,
        "tris": 38
@@ -1063,19 +1063,19 @@
     {
      "lods": [
       {
-       "first": 88056,
+       "first": 96660,
        "count": 1953,
        "verts": 784,
        "tris": 651
       },
       {
-       "first": 90009,
+       "first": 98613,
        "count": 567,
        "verts": 249,
        "tris": 189
       },
       {
-       "first": 90576,
+       "first": 99180,
        "count": 150,
        "verts": 68,
        "tris": 50
@@ -1096,19 +1096,19 @@
     {
      "lods": [
       {
-       "first": 90726,
+       "first": 99330,
        "count": 1953,
        "verts": 784,
        "tris": 651
       },
       {
-       "first": 92679,
+       "first": 101283,
        "count": 567,
        "verts": 249,
        "tris": 189
       },
       {
-       "first": 93246,
+       "first": 101850,
        "count": 150,
        "verts": 68,
        "tris": 50
@@ -1137,19 +1137,19 @@
     {
      "lods": [
       {
-       "first": 93396,
+       "first": 102000,
        "count": 3687,
        "verts": 1523,
        "tris": 1229
       },
       {
-       "first": 97083,
+       "first": 105687,
        "count": 1209,
        "verts": 497,
        "tris": 403
       },
       {
-       "first": 98292,
+       "first": 106896,
        "count": 384,
        "verts": 176,
        "tris": 128
@@ -1170,19 +1170,19 @@
     {
      "lods": [
       {
-       "first": 98676,
+       "first": 107280,
        "count": 3687,
        "verts": 1523,
        "tris": 1229
       },
       {
-       "first": 102363,
+       "first": 110967,
        "count": 1209,
        "verts": 497,
        "tris": 403
       },
       {
-       "first": 103572,
+       "first": 112176,
        "count": 384,
        "verts": 176,
        "tris": 128
@@ -1211,19 +1211,19 @@
     {
      "lods": [
       {
-       "first": 103956,
+       "first": 112560,
        "count": 546,
        "verts": 140,
        "tris": 182
       },
       {
-       "first": 104502,
+       "first": 113106,
        "count": 285,
        "verts": 77,
        "tris": 95
       },
       {
-       "first": 104787,
+       "first": 113391,
        "count": 174,
        "verts": 47,
        "tris": 58
@@ -1244,19 +1244,19 @@
     {
      "lods": [
       {
-       "first": 104961,
+       "first": 113565,
        "count": 546,
        "verts": 140,
        "tris": 182
       },
       {
-       "first": 105507,
+       "first": 114111,
        "count": 285,
        "verts": 77,
        "tris": 95
       },
       {
-       "first": 105792,
+       "first": 114396,
        "count": 174,
        "verts": 47,
        "tris": 58
@@ -1285,19 +1285,19 @@
     {
      "lods": [
       {
-       "first": 105966,
+       "first": 114570,
        "count": 1446,
        "verts": 394,
        "tris": 482
       },
       {
-       "first": 107412,
+       "first": 116016,
        "count": 549,
        "verts": 163,
        "tris": 183
       },
       {
-       "first": 107961,
+       "first": 116565,
        "count": 156,
        "verts": 57,
        "tris": 52
@@ -1318,19 +1318,19 @@
     {
      "lods": [
       {
-       "first": 108117,
+       "first": 116721,
        "count": 1446,
        "verts": 394,
        "tris": 482
       },
       {
-       "first": 109563,
+       "first": 118167,
        "count": 549,
        "verts": 163,
        "tris": 183
       },
       {
-       "first": 110112,
+       "first": 118716,
        "count": 156,
        "verts": 57,
        "tris": 52
@@ -1351,19 +1351,19 @@
     {
      "lods": [
       {
-       "first": 110268,
+       "first": 118872,
        "count": 1446,
        "verts": 394,
        "tris": 482
       },
       {
-       "first": 111714,
+       "first": 120318,
        "count": 549,
        "verts": 163,
        "tris": 183
       },
       {
-       "first": 112263,
+       "first": 120867,
        "count": 156,
        "verts": 57,
        "tris": 52
@@ -1392,19 +1392,19 @@
     {
      "lods": [
       {
-       "first": 112419,
+       "first": 121023,
        "count": 669,
        "verts": 289,
        "tris": 223
       },
       {
-       "first": 113088,
+       "first": 121692,
        "count": 177,
        "verts": 87,
        "tris": 59
       },
       {
-       "first": 113265,
+       "first": 121869,
        "count": 126,
        "verts": 60,
        "tris": 42
@@ -1425,19 +1425,19 @@
     {
      "lods": [
       {
-       "first": 113391,
+       "first": 121995,
        "count": 669,
        "verts": 289,
        "tris": 223
       },
       {
-       "first": 114060,
+       "first": 122664,
        "count": 177,
        "verts": 87,
        "tris": 59
       },
       {
-       "first": 114237,
+       "first": 122841,
        "count": 126,
        "verts": 60,
        "tris": 42
@@ -1466,19 +1466,19 @@
     {
      "lods": [
       {
-       "first": 114363,
+       "first": 122967,
        "count": 2241,
        "verts": 873,
        "tris": 747
       },
       {
-       "first": 116604,
+       "first": 125208,
        "count": 747,
        "verts": 291,
        "tris": 249
       },
       {
-       "first": 117351,
+       "first": 125955,
        "count": 324,
        "verts": 144,
        "tris": 108
@@ -1499,19 +1499,19 @@
     {
      "lods": [
       {
-       "first": 117675,
+       "first": 126279,
        "count": 2241,
        "verts": 873,
        "tris": 747
       },
       {
-       "first": 119916,
+       "first": 128520,
        "count": 747,
        "verts": 291,
        "tris": 249
       },
       {
-       "first": 120663,
+       "first": 129267,
        "count": 324,
        "verts": 144,
        "tris": 108
@@ -1532,19 +1532,19 @@
     {
      "lods": [
       {
-       "first": 120987,
+       "first": 129591,
        "count": 2241,
        "verts": 873,
        "tris": 747
       },
       {
-       "first": 123228,
+       "first": 131832,
        "count": 747,
        "verts": 291,
        "tris": 249
       },
       {
-       "first": 123975,
+       "first": 132579,
        "count": 324,
        "verts": 144,
        "tris": 108
@@ -1573,19 +1573,19 @@
     {
      "lods": [
       {
-       "first": 124299,
+       "first": 132903,
        "count": 2583,
        "verts": 868,
        "tris": 861
       },
       {
-       "first": 126882,
+       "first": 135486,
        "count": 945,
        "verts": 321,
        "tris": 315
       },
       {
-       "first": 127827,
+       "first": 136431,
        "count": 444,
        "verts": 176,
        "tris": 148
@@ -1606,19 +1606,19 @@
     {
      "lods": [
       {
-       "first": 128271,
+       "first": 136875,
        "count": 2583,
        "verts": 868,
        "tris": 861
       },
       {
-       "first": 130854,
+       "first": 139458,
        "count": 945,
        "verts": 321,
        "tris": 315
       },
       {
-       "first": 131799,
+       "first": 140403,
        "count": 444,
        "verts": 176,
        "tris": 148
@@ -1639,19 +1639,19 @@
     {
      "lods": [
       {
-       "first": 132243,
+       "first": 140847,
        "count": 2583,
        "verts": 868,
        "tris": 861
       },
       {
-       "first": 134826,
+       "first": 143430,
        "count": 945,
        "verts": 321,
        "tris": 315
       },
       {
-       "first": 135771,
+       "first": 144375,
        "count": 444,
        "verts": 176,
        "tris": 148
@@ -1680,19 +1680,19 @@
     {
      "lods": [
       {
-       "first": 136215,
+       "first": 144819,
        "count": 60,
        "verts": 40,
        "tris": 20
       },
       {
-       "first": 136275,
+       "first": 144879,
        "count": 36,
        "verts": 24,
        "tris": 12
       },
       {
-       "first": 136311,
+       "first": 144915,
        "count": 24,
        "verts": 16,
        "tris": 8
@@ -1713,19 +1713,19 @@
     {
      "lods": [
       {
-       "first": 136335,
+       "first": 144939,
        "count": 60,
        "verts": 40,
        "tris": 20
       },
       {
-       "first": 136395,
+       "first": 144999,
        "count": 36,
        "verts": 24,
        "tris": 12
       },
       {
-       "first": 136431,
+       "first": 145035,
        "count": 24,
        "verts": 16,
        "tris": 8
@@ -1754,19 +1754,19 @@
     {
      "lods": [
       {
-       "first": 136455,
+       "first": 145059,
        "count": 84,
        "verts": 56,
        "tris": 28
       },
       {
-       "first": 136539,
+       "first": 145143,
        "count": 48,
        "verts": 32,
        "tris": 16
       },
       {
-       "first": 136587,
+       "first": 145191,
        "count": 24,
        "verts": 16,
        "tris": 8
@@ -1787,19 +1787,19 @@
     {
      "lods": [
       {
-       "first": 136611,
+       "first": 145215,
        "count": 84,
        "verts": 56,
        "tris": 28
       },
       {
-       "first": 136695,
+       "first": 145299,
        "count": 48,
        "verts": 32,
        "tris": 16
       },
       {
-       "first": 136743,
+       "first": 145347,
        "count": 24,
        "verts": 16,
        "tris": 8
@@ -1828,19 +1828,19 @@
     {
      "lods": [
       {
-       "first": 136767,
+       "first": 145371,
        "count": 198,
        "verts": 88,
        "tris": 66
       },
       {
-       "first": 136965,
+       "first": 145569,
        "count": 84,
        "verts": 42,
        "tris": 28
       },
       {
-       "first": 137049,
+       "first": 145653,
        "count": 60,
        "verts": 30,
        "tris": 20
@@ -1861,19 +1861,19 @@
     {
      "lods": [
       {
-       "first": 137109,
+       "first": 145713,
        "count": 198,
        "verts": 88,
        "tris": 66
       },
       {
-       "first": 137307,
+       "first": 145911,
        "count": 84,
        "verts": 42,
        "tris": 28
       },
       {
-       "first": 137391,
+       "first": 145995,
        "count": 60,
        "verts": 30,
        "tris": 20
@@ -1894,19 +1894,19 @@
     {
      "lods": [
       {
-       "first": 137451,
+       "first": 146055,
        "count": 198,
        "verts": 88,
        "tris": 66
       },
       {
-       "first": 137649,
+       "first": 146253,
        "count": 84,
        "verts": 42,
        "tris": 28
       },
       {
-       "first": 137733,
+       "first": 146337,
        "count": 60,
        "verts": 30,
        "tris": 20
@@ -1935,19 +1935,19 @@
     {
      "lods": [
       {
-       "first": 137793,
+       "first": 146397,
        "count": 240,
        "verts": 55,
        "tris": 80
       },
       {
-       "first": 138033,
+       "first": 146637,
        "count": 126,
        "verts": 32,
        "tris": 42
       },
       {
-       "first": 138159,
+       "first": 146763,
        "count": 60,
        "verts": 18,
        "tris": 20
@@ -1968,19 +1968,19 @@
     {
      "lods": [
       {
-       "first": 138219,
+       "first": 146823,
        "count": 240,
        "verts": 55,
        "tris": 80
       },
       {
-       "first": 138459,
+       "first": 147063,
        "count": 126,
        "verts": 32,
        "tris": 42
       },
       {
-       "first": 138585,
+       "first": 147189,
        "count": 60,
        "verts": 18,
        "tris": 20
@@ -2009,19 +2009,19 @@
     {
      "lods": [
       {
-       "first": 138645,
+       "first": 147249,
        "count": 1236,
        "verts": 238,
        "tris": 412
       },
       {
-       "first": 139881,
+       "first": 148485,
        "count": 501,
        "verts": 105,
        "tris": 167
       },
       {
-       "first": 140382,
+       "first": 148986,
        "count": 195,
        "verts": 47,
        "tris": 65
@@ -2042,19 +2042,19 @@
     {
      "lods": [
       {
-       "first": 140577,
+       "first": 149181,
        "count": 1848,
        "verts": 356,
        "tris": 616
       },
       {
-       "first": 142425,
+       "first": 151029,
        "count": 732,
        "verts": 154,
        "tris": 244
       },
       {
-       "first": 143157,
+       "first": 151761,
        "count": 300,
        "verts": 72,
        "tris": 100
@@ -2075,19 +2075,19 @@
     {
      "lods": [
       {
-       "first": 143457,
+       "first": 152061,
        "count": 2460,
        "verts": 474,
        "tris": 820
       },
       {
-       "first": 145917,
+       "first": 154521,
        "count": 963,
        "verts": 203,
        "tris": 321
       },
       {
-       "first": 146880,
+       "first": 155484,
        "count": 405,
        "verts": 97,
        "tris": 135
@@ -2116,19 +2116,19 @@
     {
      "lods": [
       {
-       "first": 147285,
+       "first": 155889,
        "count": 3024,
        "verts": 720,
        "tris": 1008
       },
       {
-       "first": 150309,
+       "first": 158913,
        "count": 1620,
        "verts": 432,
        "tris": 540
       },
       {
-       "first": 151929,
+       "first": 160533,
        "count": 648,
        "verts": 180,
        "tris": 216
@@ -2149,19 +2149,19 @@
     {
      "lods": [
       {
-       "first": 152577,
+       "first": 161181,
        "count": 2856,
        "verts": 680,
        "tris": 952
       },
       {
-       "first": 155433,
+       "first": 164037,
        "count": 1530,
        "verts": 408,
        "tris": 510
       },
       {
-       "first": 156963,
+       "first": 165567,
        "count": 648,
        "verts": 180,
        "tris": 216
@@ -2182,19 +2182,19 @@
     {
      "lods": [
       {
-       "first": 157611,
+       "first": 166215,
        "count": 3192,
        "verts": 760,
        "tris": 1064
       },
       {
-       "first": 160803,
+       "first": 169407,
        "count": 1710,
        "verts": 456,
        "tris": 570
       },
       {
-       "first": 162513,
+       "first": 171117,
        "count": 720,
        "verts": 200,
        "tris": 240
@@ -2223,19 +2223,19 @@
     {
      "lods": [
       {
-       "first": 163233,
+       "first": 171837,
        "count": 648,
        "verts": 133,
        "tris": 216
       },
       {
-       "first": 163881,
+       "first": 172485,
        "count": 240,
        "verts": 55,
        "tris": 80
       },
       {
-       "first": 164121,
+       "first": 172725,
        "count": 108,
        "verts": 28,
        "tris": 36
@@ -2256,19 +2256,19 @@
     {
      "lods": [
       {
-       "first": 164229,
+       "first": 172833,
        "count": 648,
        "verts": 133,
        "tris": 216
       },
       {
-       "first": 164877,
+       "first": 173481,
        "count": 240,
        "verts": 55,
        "tris": 80
       },
       {
-       "first": 165117,
+       "first": 173721,
        "count": 108,
        "verts": 28,
        "tris": 36
@@ -2297,67 +2297,67 @@
     {
      "lods": [
       {
-       "first": 165225,
+       "first": 173829,
        "count": 792,
        "verts": 264,
        "tris": 264
       },
       {
-       "first": 166017,
-       "count": 288,
-       "verts": 108,
-       "tris": 96
+       "first": 174621,
+       "count": 336,
+       "verts": 126,
+       "tris": 112
       },
       {
-       "first": 166305,
-       "count": 84,
-       "verts": 42,
-       "tris": 28
+       "first": 174957,
+       "count": 120,
+       "verts": 60,
+       "tris": 40
       }
      ],
-     "h": 0.662,
-     "r": 1.45,
-     "zmin": 0.05,
+     "h": 0.527,
+     "r": 1.462,
+     "zmin": -0.022,
      "box": [
-      -0.967,
-      -1.009,
-      0.05,
-      1.041,
-      0.917,
-      0.662
+      -1.0,
+      -1.026,
+      -0.022,
+      1.042,
+      0.965,
+      0.527
      ]
     },
     {
      "lods": [
       {
-       "first": 166389,
+       "first": 175077,
        "count": 792,
        "verts": 264,
        "tris": 264
       },
       {
-       "first": 167181,
-       "count": 288,
-       "verts": 108,
-       "tris": 96
+       "first": 175869,
+       "count": 336,
+       "verts": 126,
+       "tris": 112
       },
       {
-       "first": 167469,
-       "count": 84,
-       "verts": 42,
-       "tris": 28
+       "first": 176205,
+       "count": 120,
+       "verts": 60,
+       "tris": 40
       }
      ],
-     "h": 0.588,
-     "r": 1.275,
-     "zmin": 0.05,
+     "h": 0.469,
+     "r": 1.285,
+     "zmin": -0.014,
      "box": [
-      -0.85,
-      -0.887,
-      0.05,
-      0.915,
-      0.806,
-      0.588
+      -0.879,
+      -0.902,
+      -0.014,
+      0.916,
+      0.848,
+      0.469
      ]
     }
    ]
@@ -2371,19 +2371,19 @@
     {
      "lods": [
       {
-       "first": 167553,
+       "first": 176325,
        "count": 861,
        "verts": 357,
        "tris": 287
       },
       {
-       "first": 168414,
+       "first": 177186,
        "count": 420,
        "verts": 189,
        "tris": 140
       },
       {
-       "first": 168834,
+       "first": 177606,
        "count": 300,
        "verts": 109,
        "tris": 100
@@ -2404,19 +2404,19 @@
     {
      "lods": [
       {
-       "first": 169134,
+       "first": 177906,
        "count": 861,
        "verts": 357,
        "tris": 287
       },
       {
-       "first": 169995,
+       "first": 178767,
        "count": 420,
        "verts": 189,
        "tris": 140
       },
       {
-       "first": 170415,
+       "first": 179187,
        "count": 300,
        "verts": 109,
        "tris": 100
@@ -2437,19 +2437,19 @@
     {
      "lods": [
       {
-       "first": 170715,
+       "first": 179487,
        "count": 234,
        "verts": 94,
        "tris": 78
       },
       {
-       "first": 170949,
+       "first": 179721,
        "count": 114,
        "verts": 50,
        "tris": 38
       },
       {
-       "first": 171063,
+       "first": 179835,
        "count": 84,
        "verts": 30,
        "tris": 28
@@ -2478,19 +2478,19 @@
     {
      "lods": [
       {
-       "first": 171147,
+       "first": 179919,
        "count": 24,
        "verts": 16,
        "tris": 8
       },
       {
-       "first": 171171,
+       "first": 179943,
        "count": 18,
        "verts": 12,
        "tris": 6
       },
       {
-       "first": 171189,
+       "first": 179961,
        "count": 12,
        "verts": 8,
        "tris": 4
@@ -2511,19 +2511,19 @@
     {
      "lods": [
       {
-       "first": 171201,
+       "first": 179973,
        "count": 24,
        "verts": 16,
        "tris": 8
       },
       {
-       "first": 171225,
+       "first": 179997,
        "count": 18,
        "verts": 12,
        "tris": 6
       },
       {
-       "first": 171243,
+       "first": 180015,
        "count": 12,
        "verts": 8,
        "tris": 4
@@ -2544,19 +2544,19 @@
     {
      "lods": [
       {
-       "first": 171255,
+       "first": 180027,
        "count": 24,
        "verts": 16,
        "tris": 8
       },
       {
-       "first": 171279,
+       "first": 180051,
        "count": 18,
        "verts": 12,
        "tris": 6
       },
       {
-       "first": 171297,
+       "first": 180069,
        "count": 12,
        "verts": 8,
        "tris": 4
@@ -2585,19 +2585,19 @@
     {
      "lods": [
       {
-       "first": 171309,
+       "first": 180081,
        "count": 48,
        "verts": 32,
        "tris": 16
       },
       {
-       "first": 171357,
+       "first": 180129,
        "count": 36,
        "verts": 24,
        "tris": 12
       },
       {
-       "first": 171393,
+       "first": 180165,
        "count": 12,
        "verts": 8,
        "tris": 4
@@ -2618,19 +2618,19 @@
     {
      "lods": [
       {
-       "first": 171405,
+       "first": 180177,
        "count": 48,
        "verts": 32,
        "tris": 16
       },
       {
-       "first": 171453,
+       "first": 180225,
        "count": 36,
        "verts": 24,
        "tris": 12
       },
       {
-       "first": 171489,
+       "first": 180261,
        "count": 12,
        "verts": 8,
        "tris": 4
@@ -2659,19 +2659,19 @@
     {
      "lods": [
       {
-       "first": 171501,
+       "first": 180273,
        "count": 72,
        "verts": 48,
        "tris": 24
       },
       {
-       "first": 171573,
+       "first": 180345,
        "count": 54,
        "verts": 36,
        "tris": 18
       },
       {
-       "first": 171627,
+       "first": 180399,
        "count": 24,
        "verts": 16,
        "tris": 8
@@ -2692,19 +2692,19 @@
     {
      "lods": [
       {
-       "first": 171651,
+       "first": 180423,
        "count": 72,
        "verts": 48,
        "tris": 24
       },
       {
-       "first": 171723,
+       "first": 180495,
        "count": 54,
        "verts": 36,
        "tris": 18
       },
       {
-       "first": 171777,
+       "first": 180549,
        "count": 24,
        "verts": 16,
        "tris": 8
@@ -2725,19 +2725,19 @@
     {
      "lods": [
       {
-       "first": 171801,
+       "first": 180573,
        "count": 72,
        "verts": 48,
        "tris": 24
       },
       {
-       "first": 171873,
+       "first": 180645,
        "count": 54,
        "verts": 36,
        "tris": 18
       },
       {
-       "first": 171927,
+       "first": 180699,
        "count": 24,
        "verts": 16,
        "tris": 8
@@ -2766,19 +2766,19 @@
     {
      "lods": [
       {
-       "first": 171951,
+       "first": 180723,
        "count": 36,
        "verts": 24,
        "tris": 12
       },
       {
-       "first": 171987,
+       "first": 180759,
        "count": 30,
        "verts": 20,
        "tris": 10
       },
       {
-       "first": 172017,
+       "first": 180789,
        "count": 12,
        "verts": 8,
        "tris": 4
@@ -2799,19 +2799,19 @@
     {
      "lods": [
       {
-       "first": 172029,
+       "first": 180801,
        "count": 36,
        "verts": 24,
        "tris": 12
       },
       {
-       "first": 172065,
+       "first": 180837,
        "count": 30,
        "verts": 20,
        "tris": 10
       },
       {
-       "first": 172095,
+       "first": 180867,
        "count": 12,
        "verts": 8,
        "tris": 4
@@ -2840,19 +2840,19 @@
     {
      "lods": [
       {
-       "first": 172107,
+       "first": 180879,
        "count": 1497,
        "verts": 420,
        "tris": 499
       },
       {
-       "first": 173604,
+       "first": 182376,
        "count": 561,
        "verts": 193,
        "tris": 187
       },
       {
-       "first": 174165,
+       "first": 182937,
        "count": 264,
        "verts": 84,
        "tris": 88
@@ -2873,19 +2873,19 @@
     {
      "lods": [
       {
-       "first": 174429,
+       "first": 183201,
        "count": 1497,
        "verts": 420,
        "tris": 499
       },
       {
-       "first": 175926,
+       "first": 184698,
        "count": 561,
        "verts": 193,
        "tris": 187
       },
       {
-       "first": 176487,
+       "first": 185259,
        "count": 264,
        "verts": 84,
        "tris": 88
@@ -2914,19 +2914,19 @@
     {
      "lods": [
       {
-       "first": 176751,
+       "first": 185523,
        "count": 273,
        "verts": 83,
        "tris": 91
       },
       {
-       "first": 177024,
+       "first": 185796,
        "count": 105,
        "verts": 39,
        "tris": 35
       },
       {
-       "first": 177129,
+       "first": 185901,
        "count": 84,
        "verts": 32,
        "tris": 28
@@ -2947,19 +2947,19 @@
     {
      "lods": [
       {
-       "first": 177213,
+       "first": 185985,
        "count": 273,
        "verts": 83,
        "tris": 91
       },
       {
-       "first": 177486,
+       "first": 186258,
        "count": 105,
        "verts": 39,
        "tris": 35
       },
       {
-       "first": 177591,
+       "first": 186363,
        "count": 84,
        "verts": 32,
        "tris": 28
@@ -2988,19 +2988,19 @@
     {
      "lods": [
       {
-       "first": 177675,
+       "first": 186447,
        "count": 1173,
        "verts": 251,
        "tris": 391
       },
       {
-       "first": 178848,
+       "first": 187620,
        "count": 447,
        "verts": 105,
        "tris": 149
       },
       {
-       "first": 179295,
+       "first": 188067,
        "count": 192,
        "verts": 50,
        "tris": 64
@@ -3021,19 +3021,19 @@
     {
      "lods": [
       {
-       "first": 179487,
+       "first": 188259,
        "count": 1173,
        "verts": 251,
        "tris": 391
       },
       {
-       "first": 180660,
+       "first": 189432,
        "count": 447,
        "verts": 105,
        "tris": 149
       },
       {
-       "first": 181107,
+       "first": 189879,
        "count": 192,
        "verts": 50,
        "tris": 64
@@ -3062,19 +3062,19 @@
     {
      "lods": [
       {
-       "first": 181299,
+       "first": 190071,
        "count": 651,
        "verts": 147,
        "tris": 217
       },
       {
-       "first": 181950,
+       "first": 190722,
        "count": 294,
        "verts": 76,
        "tris": 98
       },
       {
-       "first": 182244,
+       "first": 191016,
        "count": 180,
        "verts": 51,
        "tris": 60
@@ -3095,19 +3095,19 @@
     {
      "lods": [
       {
-       "first": 182424,
+       "first": 191196,
        "count": 651,
        "verts": 147,
        "tris": 217
       },
       {
-       "first": 183075,
+       "first": 191847,
        "count": 294,
        "verts": 76,
        "tris": 98
       },
       {
-       "first": 183369,
+       "first": 192141,
        "count": 180,
        "verts": 51,
        "tris": 60
@@ -3128,7 +3128,7 @@
    ]
   }
  ],
- "vertexBytes": 2065700,
- "indexOffset": 2065700,
- "indexCount": 183549
+ "vertexBytes": 2195256,
+ "indexOffset": 2195256,
+ "indexCount": 192321
 }

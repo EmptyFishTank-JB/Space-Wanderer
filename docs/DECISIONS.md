@@ -485,3 +485,10 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 
 - The card's shared frame is RGBA16F where a probe passes (else RGBA8, unchanged), in the same gamma 2.2 encoding, ending in one tone pass into bytes; FXAA, sharpening, motion blur and the palette follow it. The curve is still the knee and shoulder, with a short tail above white: the frame now holds more than white, but the picture under the knee must stay as tuned, so still not ACES.
 - Bloom keeps the byte threshold (passed as linear light) and luma, and the glow is added to the encoded values, capped at white: the spec's higher knee lost today's glow, its luminance weights made cyan panels glow, and linear adding veiled every star. Light source factors are lower than the spec's table (`src/render/emissive.js`). *Defaults chosen by Claude from the shots, for the owner to judge.* Details: `docs/float-frame/README.md`.
+
+## 2026-12-26: flora follow-ups (collision, ships in woods, grass, pine and agave)
+
+- **Trunks, big shrubs and cacti are solid** for the Beetle and on foot; small plants and grass are not. Agaves and barrel cacti (under 0.8 m) stay passable. Only while the flora is what is drawn, so nothing invisible is ever hit.
+- **A ship clears the trees under its hull instead of being refused a landing** (forests would be unlandable). They fade from 60 m down to 25 m and return on lift-off. Rocks and marks are unaffected. *Source: Claude; for the owner to judge.*
+- **The grass takes its height from the ground's mesh as drawn**, not from finer samples of the relief.
+- **Pine and agave regenerated** (fuller crown, about 1,660 triangles at the nearest level; a flat rosette, two-sided, so its middle no longer draws black). Details: `docs/flora/README.md`.
