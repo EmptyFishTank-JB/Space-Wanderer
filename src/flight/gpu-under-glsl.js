@@ -103,10 +103,9 @@ void main() {
   float tG = zb > 0.0 ? (1.0 / zb) * vl - D : 1e9, zG = z0 + tG * u, amp = uU[UH_SEA].w;
   vec3 above = base.rgb * 255.0;
   // (over the line with the eye at the waves: what the frame holds along a climbing ray at the waves' height over the eye is the sea's own mesh met from under it, where the drawn waves (the whole spectrum)
-  // stand a little over the processor's (its biggest waves): the air's sky is drawn there instead)
-  bool sky = false;
-  if (D > 0.0 && cov < 1.0 && u > 0.0 && zb > 0.0 && tG < 60.0 && zG > z0 + 0.02) { vec2 gn; if (abs(zG - surfAt(p0 + rh * tG, gn)) < 0.3 + 0.5 * amp) { above = skyCol(vec3(rx, ry, u)); sky = true; } }
-  if (D > 0.0 && cov <= 0.0 && men < 0.004) { oColor = sky ? vec4(floor(clamp(above, 0.0, 255.0)) / 255.0, base.a) : base; oDepth = zEncode(zb); return; }
+  // stand a little over the processor's (its biggest waves): the frame itself says the lens is in the water there, and the water's view is drawn)
+  if (D > 0.0 && cov < 1.0 && u > 0.0 && zb > 0.0 && tG < 60.0 && zG > z0 + 0.02) { vec2 gn; if (abs(zG - surfAt(p0 + rh * tG, gn)) < 0.3 + 0.5 * amp) { cov = 1.0; men = 0.0; hq = min(hq, -0.01); } }
+  if (D > 0.0 && cov <= 0.0 && men < 0.004) { oColor = base; oDepth = zEncode(zb); return; }
   float depS = max(0.0, -hq);                                   // (the start's depth under the waves over it)
   // the waves' underside along the ray: climbing, Newton's steps from where the level over the start would be met; level or down, a short march near the surface (a crest over the eye) and halving
   float tS = 1e9;
@@ -214,5 +213,9 @@ void main() {
     c2 = mix(c2, film, men * 0.8);
   }
   oColor = vec4(floor(clamp(c2, 0.0, 255.0)) / 255.0, base.a);
-  oDepth = zEncode(zb);
+  // (the water's underside, and the water itself where the ray meets nothing, stand in the depth now: what is drawn after by depth, the star's glare among it, is hidden behind them as it would be; the
+  // star is seen only through the window, refracted)
+  float zOut = zb;
+  if (cov >= 0.5) { if (surf) zOut = vl / (tS + D); else if (!(zb > 0.0 && tG < 4000.0)) zOut = vl / 4000.0; }
+  oDepth = zEncode(zOut);
 }`;
