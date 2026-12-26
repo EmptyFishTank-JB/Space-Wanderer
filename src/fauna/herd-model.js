@@ -7,11 +7,38 @@ const typed = (Type, s) => { const b = bytesOfBase64(s); return new Type(b.buffe
 
 /** The model's texture as the card's atlas takes it: RGBA words, with its smaller copies. */
 export function textureOf(M) {
+  const job = textureJob(M, Infinity);
+  for (;;) { const r = job.next(); if (r.done) return r.value; }
+}
+/** textureOf as a job: `rows` rows of texels a slice, then the smaller copies. */
+export function* textureJob(M, rows = 128) {
   const { w, h } = M.texture, pal = typed(Uint8Array, M.texture.palette), ix = typed(Uint8Array, M.texture.index), data = new Uint32Array(w * h);
-  for (let i = 0; i < data.length; i++) { const k = ix[i] * 3; data[i] = ((255 << 24) | (pal[k + 2] << 16) | (pal[k + 1] << 8) | pal[k]) >>> 0; }
+  for (let y = 0; y < h; y++) {
+    if (y && y % rows === 0) yield;
+    for (let i = y * w, e = i + w; i < e; i++) { const k = ix[i] * 3; data[i] = ((255 << 24) | (pal[k + 2] << 16) | (pal[k + 1] << 8) | pal[k]) >>> 0; }
+  }
   const tex = { w, h, data, wrap: false };
-  tex.mips = mipsOf(tex);
+  tex.mips = rows === Infinity ? mipsOf(tex) : yield* mipsJob(tex, rows);
   return tex;
+}
+/** hdm.js mipsOf as a job (the same smaller copies, texel for texel): `rows` rows of a copy a slice. */
+export function* mipsJob(tex, rows = 128, minSize = 8) {
+  const out = [tex];
+  let { w, h, data } = tex, n = 0;
+  while (w > minSize && h > minSize) {
+    const nw = w >> 1, nh = h >> 1, d = new Uint32Array(nw * nh);
+    for (let y = 0; y < nh; y++) {
+      if (++n % rows === 0) yield;
+      for (let x = 0; x < nw; x++) {
+        let r = 0, g = 0, b = 0;
+        for (let k = 0; k < 4; k++) { const c = data[(y * 2 + (k >> 1)) * w + x * 2 + (k & 1)]; r += c & 255; g += (c >> 8) & 255; b += (c >> 16) & 255; }
+        d[y * nw + x] = (255 << 24) | ((b >> 2) << 16) | ((g >> 2) << 8) | (r >> 2);
+      }
+    }
+    out.push({ w: nw, h: nh, data: d, wrap: false });
+    w = nw; h = nh; data = d;
+  }
+  return out;
 }
 
 const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
@@ -46,7 +73,7 @@ export function* polysJob(M, level, tex, slice = 1500) {
 
 /** herdModel as a job (herd-warm.js): the texture, then each level a slice at a time. */
 export function* herdModelJob(M, slice = 1500) {
-  const tex = textureOf(M);
+  const tex = yield* textureJob(M, slice === Infinity ? Infinity : 96);
   yield;
   const levels = [];
   for (let k = 0; k < M.lods.length; k++) levels.push(yield* polysJob(M, k, tex, slice));

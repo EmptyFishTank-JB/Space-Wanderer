@@ -259,7 +259,8 @@ export function importRigid(id, dir) {
   const sha = (b) => crypto.createHash('sha1').update(b).digest('hex');
   const model = {
     id: F.id, name: F.name, kind: F.kind, rig: F.rig, axes: F.axes, units: F.units, bounds: F.bounds, dimensions: F.dimensions, bones: F.bones,
-    ...(F.family ? { family: F.family, size: F.size, options: F.options, optionParts: F.optionParts, landmarks: F.landmarks } : {}), // (a wild family's: src/fauna/wild-model.js)
+    ...(F.family ? { family: F.family, size: F.size, options: F.options, optionParts: F.optionParts } : {}), // (a wild family's: src/fauna/wild-model.js)
+    ...(F.landmarks ? { landmarks: F.landmarks } : {}), // (the muzzle, for the grazing pose: src/fauna/wild-rig.js)
     materials, matNames, scale: RIGID_SCALE,
     texture: { w: png.w, h: png.h, ...(masks ? { masks: true } : {}), palette: b64(q.palette), index: b64(q.index) }, // (masks: four bytes a palette entry, recolored at load)
     lods: levels.map((g, k) => packRigid(g, matNames, F.bones.map((b) => b.name), `${id}/${RIGID_FILES[k]}`)),

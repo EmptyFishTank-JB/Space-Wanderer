@@ -184,3 +184,11 @@ export function wildPoseRow(model, p, into) {
   }
   return row;
 }
+
+/**
+ * A pose function for a herds.js species of your own (a creature exported with tools/blender/export_fauna.py): the shape SPECIES_HERD's `pose` takes,
+ * (bones, state, into) -> the xf row, posed by this rig as its kind ('grazer' or 'runner' on legs, 'flier', 'swimmer') and its muzzle (for grazing).
+ */
+export function poseFor(kind, landmarks = {}) {
+  return (bones, state, into) => wildPoseRow({ bones, kind, landmarks }, state, into);
+}
