@@ -834,14 +834,15 @@ void main() {
   vec4 aer = vec4(0.0); vec2 vl = vec2(0.0);
   float dA = max(length(vPW), 1e-9);
   if (aerK && uG[SH_AER0].z > 0.0) {
-    float mu = clamp(-dot(vPW / dA, dd), 0.0, 1.0), zP = hazeFloor(min(max(hm, 0.0), uG[SH_AER0].w), uG[SH_AER0].z), colF = clamp(abs(exp(-zP / HZ) - exp(-uG[SH_AER0].z / HZ)), 0.0, 1.0), lamS = dot(dd, Lb), m = 1.0 - mu;
+  // (the haze takes the point's own height, not one clamped to the ground's under the eye: that clamp made the whole land's haze jump as the eye crossed a coast; the same fix as gpu-ground-glsl.js, docs/approach-snaps)
+    float mu = clamp(-dot(vPW / dA, dd), 0.0, 1.0), zP = hazeFloor(max(hm, 0.0), uG[SH_AER0].z), colF = clamp(abs(exp(-zP / HZ) - exp(-uG[SH_AER0].z / HZ)), 0.0, 1.0), lamS = dot(dd, Lb), m = 1.0 - mu;
     if (uG[SH_AER2].w > 0.5) vl.x = pow(max(0.0, m), 1.25) * 0.85 * clamp(lamS * 1.3 + 0.45, 0.0, 1.0) * colF;
     if (uG[SH_AER1].w > 0.0) vl.y = m * m * m * uG[SH_AER1].w * clamp(lamS + 0.35, 0.0, 1.0) * colF;
   }
   vec3 tintClear = tint;
   if (uG[SH_HZ].w > 0.5) {
     if (aerK && uG[SH_AER0].x > 0.0) {
-      float mu = clamp(-dot(vPW / dA, dd), 0.0, 1.0), zP = hazeFloor(min(max(hm, 0.0), uG[SH_AER0].w), uG[SH_AER0].z);
+      float mu = clamp(-dot(vPW / dA, dd), 0.0, 1.0), zP = hazeFloor(max(hm, 0.0), uG[SH_AER0].z);
       float k = 1.0 - exp(-hazeTo(uG[SH_AER0].x, dA, mu, zP, uG[SH_AER0].z));
       aer = vec4(hazeSky(uG[SH_AER1].xyz, uG[SH_AER0].y, dd, vPW, Lb), k);
     } else {
