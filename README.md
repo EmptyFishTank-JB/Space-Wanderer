@@ -1696,6 +1696,15 @@ and graze are `src/fauna/frosthorn-rig.js` (16 rigid parts posed on the card). A
 `SPECIES_HERD`. Kelvaris no longer has the generic green trees. Shots: `docs/worlds/kelvaris-nyxar/fauna/`
 (`node tools/frosthorn-shots.mjs`, `--realgpu` for the card).
 
+**The animals of the generated worlds** (fauna pass, `docs/fauna/README.md`; on the graphics card only). The plain box beasts of every
+world with life of its own making are, on the card, detailed animals now: each world's seed picks three herd species (a large grazer,
+a long-legged browser, a small six-legged runner), a flier and, with seas, a shore animal, from five Blender families
+(`tools/blender/wildfauna.py`) with their options (horns, crests, tusks, a mane), proportions and colors. The herds keep their places,
+counts and walk exactly; flocks wheel over the ground and shore animals swim in the shallows and lie on the beaches. Feet stand on the
+slope, the Frosthorn's too, and every species is made ready a slice a frame on the approach, so its first sight costs nothing. The
+processor draws the boxes as before (`?wildfauna=0` brings them back on the card). Mavis 1102's creatures are untouched and pinned
+(`tests/mavis-fauna-pin.test.mjs`). Your own creature from Blender: `tools/blender/export_fauna.py`, the README's "Your own creatures".
+
 **A giant's clouds flow** (`src/flight/giantflow.js`), every giant's, Mavis 1102's, the Sun's four and the
 generated ones. Each has one field of winds: its jets, its storm and a few smaller ovals turning as vortices, and
 along the band edges where the jets shear hardest, rows of Kelvin-Helmholtz curls that roll up, slide along and
