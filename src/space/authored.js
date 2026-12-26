@@ -114,7 +114,7 @@ export const NYXAR = {
       { kind: 'playa', count: 4, lat: [28, 45], r: [8, 18], lam: [1000, 1000], h: [0, 0] },
       { kind: 'badlands', count: 8, lat: [24, 56], r: [20, 40], lam: [500, 520], h: [60, 110] },
       { kind: 'yardang', count: 9, lat: [30, 50], r: [30, 70], lam: [140, 240], h: [30, 70], a: 0.85 },
-      { kind: 'erg', sub: 'linear', count: 57, lat: [0, 24], r: [250, 480], lam: [2300, 3300], h: [80, 150], az: 90, turn: 16, skipLon: [[70, 130]] }, // (longitudes 70 to 130: bright highland, left as bedrock)
+      { kind: 'erg', sub: 'linear', count: 57, lat: [0, 24], r: [250, 480], lam: [1700, 2300], h: [110, 170], az: 90, turn: 16, skipLon: [[70, 130]] }, // (longitudes 70 to 130: bright highland, left as bedrock)
     ],
   },
   about: 'A methane world: orange haze, dark dunes, cold lakes, a ringed giant overhead. No ports below.',
