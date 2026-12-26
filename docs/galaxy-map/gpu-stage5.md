@@ -61,8 +61,40 @@ NUMBERS
 
 ## 3. Pictures
 
-PICTURES
+`docs/galaxy-map/gpu-stage5/deck-<view>[-haze][-3x].png`: every stage 3 view on the card (SwiftShader), the bubbles and the haze, 1X and 3X, made
+with `node tools/galmap-stage5.mjs --shots docs/galaxy-map/gpu-stage5` (the bubbles held at ray step 1, so two pictures differ only by what changed);
+`stage4-realistic*.png` beside them, the same frames drawn stage 4's way. Against stage 4's own code (the checkout of main, `b5071633`, the same tool):
+
+| view | bubbles 1X | bubbles 3X | haze 1X | haze 3X |
+|---|---|---|---|---|
+| the whole galaxy, edge-on, tilted | 0 | 0 | 0 | 0 |
+| a plotted route | 0 | 0 | 0 | 0 |
+| a bubble | 0 | 0 | 0 | 0 |
+| a sector close | 68 (51 past 8 levels) | 612 (459) | 1 (1 level) | 9 (1 level) |
+| REALISTIC | 6,311 (82 past 8, at most 25; 49 of them by the bubbles' history, as stage 4 against itself) | 56,511 (531, at most 17) | 6,314 (12 past 8, at most 11) | 56,826 (108, at most 11) |
+
+pixels differing, of 57,600 (1X) and 518,400 (3X). **The sector view's bubbles** differ by the bubbles' own history, not the stars: stage 4's code
+against itself, the same picture drawn twice in a row, differs in the same 67 and 603 pixels (the smooth groups' numbering, `gpu-stage4.md` section
+4), and the deck's picture is the second of them but for 1 pixel by 1 level. **REALISTIC** differs by rounding: a glint was up to five box instances and
+an aura instance, each added into the frame's 8 bits on its own; the deck adds their sum once. The sums are the same: the stars' pass worked out in
+float64 both ways from the instances each path records, at the pixels that differ most, gives the same light to the hundredth of a level (124.14
+both, at the worst pixel of the haze view). Most of those pixels differ by 1 level; SwiftShader's blending seems to cut each addition down rather than
+round it (the deck's picture is the brighter by a few levels where stage 4 added five or six instances), so a real card may differ less. The names,
+the labels, the grid, the route, the marks: no pixel differs anywhere (the names' hysteresis changes nothing on a still map, the text cache lays the
+very boxes).
 
 ## 4. Left, and for the owner
 
-LEFT
+- **The RTX run** is the owner's (no real card here): `node tools/galmap-stage4.mjs --realgpu --cpu --frames 30` and again with `--territory haze`
+  (`--deck off` for stage 4's way in the same checkout), `node tools/galmap-stage5.mjs --realgpu` for the pictures with and without the deck (a real
+  card's blending may round where SwiftShader cuts), and `node tools/galmap-rec.mjs` (no card needed) with and without `--deck off`. Whether every view
+  is under 4 ms there is not known yet: here the machine was loaded 11 to 17 on 4 cores throughout, which inflates every number two to three times
+  (stage 4's route view took 6.7 ms on this machine quiet, at the start of the session, and 9 to 12 under this load).
+- **What the processor still does each frame**: the lean pass over the field's stars (their places on the screen, their strengths into the deck:
+  0.5 to 1.5 ms here under load; the field's own choosing and the stars' records, the pilot's, are outside it), the grid laid again when the camera
+  moves, the stems and settled marks close in, the labels' and panels' boxes (a string's texels are kept, but each box is still an instance sent
+  up: the side panel's text is most of the 150 to 260 kB a frame left), and in a pan the bubbles' world update (the set changes each frame).
+- **The text on the card**: the next step is a glyph atlas on the card, a string one instance, which would take most of what is left of the uploads.
+- **A pan's world update** is still the bubbles' heaviest frame part: the matching of the set to the slots, the neighbor lists' sorting, the smooth
+  groups' walks; stage 5 trimmed its arrays and its wall texels, not its shape.
+- **The names' hysteresis** (12 units) is Claude's choice, for the owner to judge on the map in motion.
