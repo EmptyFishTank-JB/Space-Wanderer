@@ -77,12 +77,25 @@ the game keeps in memory (`willReadFrequently`); reading a canvas that is the pr
 game that made it. A view fails if any frame of it, after its settling time, has a readPixels or a readback, and the run prints one line, `GPU AUDIT: PASS|FAIL (...)`, and exits 1 on
 FAIL. `tests/gpu-audit.test.mjs` runs the probe on stand-in browser objects and checks the counters, the verdict, the summary and the table (fast, no browser).
 
-Per view, readbacks a frame (most / mean) and readPixels a frame, before (main at c73a949e) and after this work, HIGH preset at 1X (`audit/before.json`, `audit/before-extra.json`,
+Per view, readbacks a frame (most / mean) and readPixels a frame, before (main at c73a949e, the audit tool copied in) and after this work, HIGH preset at 1X, `--all` (`audit/before.json`,
 `audit/after.json`; the pictures of each view are `audit/<view>.png`):
 
-AUDIT_TABLE
+| view | before: result | before: readbacks a frame (most / mean) | before: readPixels a frame | before: cause | after: result | after: readbacks a frame | after: readPixels a frame |
+|---|---|---|---|---|---|---|---|
+| onfoot (on foot inside the survey ship) | FAIL (23 frames) | 1 / 1 | 0 / 0 | flight/render-post.js:377 (23 of 23 frames) | PASS (32 frames) | 0 / 0 | 0 / 0 |
+| concourse (on foot on the station's concourse) | PASS (31 frames) | 0 / 0 | 0 / 0 | - | PASS (31 frames) | 0 / 0 | 0 / 0 |
+| flight (the ship in flight over p4, chase view) | PASS (26 frames) | 0 / 0 | 0 / 0 | - | PASS (26 frames) | 0 / 0 | 0 / 0 |
+| bridge (the survey ship's bridge from the helm, p4 through the canopy) | FAIL (19 frames) | 1 / 1 | 0 / 0 | flight/render-post.js:377 (19 of 19 frames) | PASS (20 frames) | 0 / 0 | 0 / 0 |
+| galaxy (the galaxy map) | PASS (21 frames) | 0 / 0 | 0 / 0 | - | PASS (18 frames) | 0 / 0 | 0 / 0 |
+| sysmap (the system map) | PASS (26 frames) | 0 / 0 | 0 / 0 | - | PASS (29 frames) | 0 / 0 | 0 / 0 |
+| beetle (the Beetle's cab by day, the aft camera's tile on the glass) | FAIL (19 frames) | 1 / 0.21 | 0 / 0 | ui/pilot/view.js:168 (4 of 19 frames) | PASS (17 frames) | 0 / 0 | 0 / 0 |
+| station (the station's hangar hall from inside (flight renderer)) | PASS (17 frames) | 0 / 0 | 0 / 0 | - | PASS (19 frames) | 0 / 0 | 0 / 0 |
+| night (the Beetle's cab at night on p4, its lamps on the ground) | FAIL (20 frames) | 1 / 0.5 | 0 / 0 | ui/pilot/view.js:168 (10 of 20 frames) | PASS (19 frames) | 0 / 0 | 0 / 0 |
+| surface (Earth's land by day, 30 m up (ground, haze, the ship's shadow)) | PASS (19 frames) | 0 / 0 | 0 / 0 | - | PASS (20 frames) | 0 / 0 | 0 / 0 |
+| sea (Earth's sea, the sun low, 20 m up) | PASS (17 frames) | 0 / 0 | 0 / 0 | - | PASS (17 frames) | 0 / 0 | 0 / 0 |
+| descent (Earth from 9 km up (clouds, the air's haze)) | PASS (17 frames) | 0 / 0 | 0 / 0 | - | PASS (20 frames) | 0 / 0 | 0 / 0 |
 
-The two failing views before were the ones the brief named: at the helm the card's picture was copied into the processor's canvas every frame for the app's bloom, FXAA, sharpening
+The failing views before were the ones the brief named: at the helm (and on foot aboard where a window is in view) the card's picture was copied into the processor's canvas every frame for the app's bloom, FXAA, sharpening
 and palette (`render-post.js` drawImage into the canvas `app.js` keeps in memory), and in the Beetle's cab the aft camera's 80 x 45 picture was read back from its canvas at the
 tiles' rate (`ui/pilot/view.js`, about every fifth frame). On the ULTRA preset (SSAA, AO) the six views tried (flight, bridge, Beetle, station, surface, descent) are clean after too.
 
