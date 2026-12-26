@@ -433,6 +433,7 @@ void terrain3At(vec3 off, out float hOwn, out float hPar, out float wetM) {
   float q0 = hb0 + A.x * kc, q1 = hb1 + A.y * kc;
   q0 += (D.w - q0) * D.z; q1 += (D.w - q1) * D.z;
   vec2 RV = rivApply(off, gS, q0, q1, uRivN > 0 && impYoung(off)); // (stage 5: rivers.js; the valleys, canyons, fans and deltas over everything before)
+  RV = vec2(q0, q1) + (RV - vec2(q0, q1)) * (1.0 - D.z); // (a playa stays level)
   float a = RV.x * 0.001, b = RV.y * 0.001;
   if (sea > 0) { a = max(a, 0.004); b = max(b, 0.004); }
   hOwn = applyFlats3(a, n) * 1000.0;
