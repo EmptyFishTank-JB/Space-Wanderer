@@ -55,7 +55,7 @@ for (const w of WORLDS) {
     set('height', ramp(HYP, u < 0 ? 0.5 + u * 0.6 : 0.5 + u * 0.55));
     if (C) {
       const q = climateHere(C, d, Math.max(0, u) * relKm);
-      set('temp', ramp(TEMP, (q.T + 40) / 80).map((v) => (u < 0 ? v * 0.7 : v)));
+      set('temp', ramp(TEMP, ((u < 0 ? q.tSea : q.T) + 40) / 80));
       set('rain', ramp(RAIN, Math.log10(Math.max(10, q.rain)) / 3.6 - 0.25).map((v) => (u < 0 ? v * 0.55 : v)));
       set('biome', u < 0 ? [26, 40, 70] : BIOMES[q.biome].c);
       if (u >= 0) { bio[q.biome] += wt; landW += wt; }
@@ -63,7 +63,8 @@ for (const w of WORLDS) {
     const fu = ((i + 0.5) / W) * TEX_W - 0.5, fv = Math.max(0, Math.min(TEX_H - 1, (1 - (j + 0.5) / H) * (TEX_H - 1))), i0 = Math.floor(fu), j0 = Math.min(TEX_H - 2, Math.floor(fv)), a = fu - i0, c = fv - j0;
     set('map', [0, 1, 2].map((ch) => { const g = (jj, ii) => tex.data[(jj * TEX_W + ((ii + TEX_W) % TEX_W)) * 3 + ch]; return (g(j0, i0) * (1 - a) + g(j0, i0 + 1) * a) * (1 - c) + (g(j0 + 1, i0) * (1 - a) + g(j0 + 1, i0 + 1) * a) * c; }));
   }
-  // hillshade over the height panel; the winds as short strokes on the rain panel
+  // the coasts drawn dark on the climate's panels; hillshade over the height panel; the winds as short strokes on the rain panel
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const k = j * W + i, e = j * W + ((i + 1) % W), s = Math.min(H - 1, j + 1) * W + i; if ((hs[k] < 0) !== (hs[e] < 0) || (hs[k] < 0) !== (hs[s] < 0)) for (const name of ['temp', 'rain', 'age']) { panels[name][k * 4] = panels[name][k * 4 + 1] = panels[name][k * 4 + 2] = 20; } }
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const k = j * W + i, l = 1 + Math.max(-0.4, Math.min(0.4, (hs[k] - hs[j * W + ((i + 1) % W)] + hs[k] - hs[Math.min(H - 1, j + 1) * W + i]) * 25)); for (let c = 0; c < 3; c++) panels.height[k * 4 + c] = Math.max(0, Math.min(255, panels.height[k * 4 + c] * l)); }
   if (C) for (let j = 8; j < H; j += 16) for (let i = 8; i < W; i += 16) {
     const q = climateHere(C, dirOf(i, j), 0), sp = Math.hypot(q.wu, q.wv) || 1;

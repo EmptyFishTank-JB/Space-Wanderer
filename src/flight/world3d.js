@@ -24,7 +24,7 @@ import { bodyTexture, TEX_W, TEX_H, craterSpots } from '../render/celestial.js';
 import { coastDry, coastBedAt, coastBedXY, coastPlateau, hasCoast, bodyToCoast, DAMIAN_COAST } from './coast.js';
 import { oceanSite } from './oceanstation.js';
 import { cityRadiusKm } from '../city/gen.js';
-import { riverAt, terrainFor, terrainUnit } from './terrain.js';
+import { riverAt, terrainFor, terrainUnit, peekTerrain } from './terrain.js';
 
 // ───────── vectors ─────────
 export const v3 = {
@@ -520,6 +520,12 @@ export function terrainOf(body) {
   if (planetOn(body)) { if (body._terrPg === undefined) body._terrPg = body.b && body.texSeed !== undefined && body.b.radiusKm ? terrainFor(body.b, body.texSeed, true) : null; return body._terrPg; } // (terrain version 4: the planet generator's plates, planet-gen.js)
   if (body._terr === undefined) body._terr = body.b && body.texSeed !== undefined && body.b.radiusKm ? terrainFor(body.b, body.texSeed, false) : null;
   return body._terr;
+}
+/** A world's plates as terrainOf gives them, if they are made already (never builds them): its own version's (terrain version 4's are the planet generator's). */
+export function terrainPeek(body) {
+  if (!body || !body.b || body.texSeed === undefined || !body.b.radiusKm) return null;
+  const pg = planetOn(body), own = pg ? body._terrPg : body._terr;
+  return own !== undefined ? own : peekTerrain(body.b, body.texSeed, pg);
 }
 /** A body-fixed direction in the terrain's frame (the map's: x toward longitude 0, y up the pole, z toward 90 degrees east). */
 export function tdir(body, n) { const [e1, e2, ax] = body.basis; return [n[0] * e1[0] + n[1] * e1[1] + n[2] * e1[2], n[0] * ax[0] + n[1] * ax[1] + n[2] * ax[2], n[0] * e2[0] + n[1] * e2[1] + n[2] * e2[2]]; }

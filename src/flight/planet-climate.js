@@ -2,7 +2,8 @@
 // (x toward longitude 0, y up the pole, z toward 90 degrees east; row 0 the south pole), worked out ONCE a world, on first ask or in slices ahead of arrival (climateGen), and read bilinearly after:
 //   - the TEMPERATURE at the sea's level: the star's warmth and the latitude (celestial.js tempAtLat, the card's snow line's own curve), milder where the sea's air comes in on the wind and harsher in
 //     the middle of a continent (hot in the tropics, bitter toward the poles), a slow wobble; at the ground, 6.5 deg C a kilometer colder;
-//   - the PREVAILING WINDS: weather.js windOf's bands (the trades, the westerlies, the polar easterlies);
+//   - the PREVAILING WINDS: weather.js windOf's bands (the trades, the westerlies, the polar easterlies), with the ground's own turning across them (the trades toward the equator, the westerlies
+//     toward the pole: the surface's flow into the equator's low and out of the subtropical highs; windOf's own turning is the clouds' level's);
 //   - the RAIN: the sea's moisture (warm seas give more) carried on the wind over the land, raining out as it goes (more under the rising air of the equator and the storm tracks, little under the
 //     subtropical highs), heavily where the wind climbs a range and hardly at all in the lee (a rain shadow), some of it given back by the land; in millimeters a year;
 //   - the DISTANCE FROM THE SEA (km), and how much of the sea's air reaches a place (the maritime share).
@@ -33,30 +34,30 @@ export const aiOf = (T, rain) => rain / petOf(T);
 /** How dry (0..1) by the aridity index: what stage 3's dry regions and stage 5's rivers read. */
 export const aridOf = (T, rain) => 1 - smooth(0.12, 0.5, aiOf(T, rain));
 /** What a year's rain leaves to run off against a temperate world's mean (about 450 mm): what stage 5's rivers carry, 0.02 to 4. */
-export const runoffOf = (T, rain) => clamp((rain - 0.55 * Math.min(rain, petOf(T))) / 450, 0.02, 4);
+export const runoffOf = (T, rain) => clamp((rain - 0.75 * Math.min(rain, petOf(T))) / 450, 0.02, 4);
 
 /** The map's cell (i, j) as a unit direction in the terrain's frame. */
 const dirOf = (i, j) => { const lat = ((j + 0.5) / CLIM_H - 0.5) * Math.PI, lon = ((i + 0.5) / CLIM_W) * Math.PI * 2, c = Math.cos(lat); return [c * Math.cos(lon), Math.sin(lat), c * Math.sin(lon)]; };
 
 /** One step of the moisture and the sea's air along the wind (into S.q2, S.m2), then stirred every way back into S.q (the seasons' shifting winds, the monsoons and the eddies carry the sea's air onto lee coasts too). */
 function sweep(S, last) {
-  const { W, H, i0, wq, sea, oro, rowRate, rowCap, rowL, rain, kE, kM, mDecay, recycle } = S, q = S.q, q2 = S.q2, m = S.m, m2 = S.m2, keep = 1 - recycle;
+  const { W, H, i0, wq, sea, oro, rowRate, rowCap, L, rain, kE, kM, mDecay, recycle } = S, q = S.q, q2 = S.q2, m = S.m, m2 = S.m2, keep = 1 - recycle;
   for (let j = 0, k = 0; j < H; j++) {
-    const rate = rowRate[j], cap = rowCap[j], Lr = rowL[j], seaRain = Math.min(0.85, rate);
+    const rate = rowRate[j], cap = rowCap[j], seaRain = Math.min(0.85, rate);
     for (let i = 0; i < W; i++, k++) {
       const o = k * 4, a = i0[o], b = i0[o + 1], c = i0[o + 2], d = i0[o + 3], w0 = wq[o], w1 = wq[o + 1], w2 = wq[o + 2], w3 = wq[o + 3];
       const qu = w0 * q[a] + w1 * q[b] + w2 * q[c] + w3 * q[d], mu = w0 * m[a] + w1 * m[b] + w2 * m[c] + w3 * m[d];
       if (sea[k]) {
         const qq = qu + (cap - qu) * kE;
         q2[k] = qq; m2[k] = mu + (1 - mu) * kM;
-        if (last) rain[k] = (qq * seaRain) / Lr;
+        if (last) rain[k] = (qq * seaRain) / L;
       } else {
         const g = oro[k];
-        let pr = g >= 0 ? rate + g : rate / (1 + g);
+        let pr = g >= 0 ? rate + g : rate / (1 - g);
         if (pr > 0.85) pr = 0.85;
         const P = qu * pr;
         q2[k] = qu - P * keep; m2[k] = mu * mDecay;
-        if (last) rain[k] = P / Lr;
+        if (last) rain[k] = P / L; // (the rain on a cell is the water the air passing over it sheds: a slow wind brings less)
       }
     }
   }
@@ -78,6 +79,7 @@ export function climateOf(P, b) {
 /** climateOf as a job in slices (a generator; yields every row or so, well under a millisecond each); keeps the result on P.clim. */
 export function* climateGen(P, b) {
   if (!P || !P.pg || !P.living || P.clim) return P ? P.clim : null;
+  b = P.rec || b; // (the plates' own copy of the record's numbers: the same climate whoever asks first)
   const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
   const W = CLIM_W, H = CLIM_H, N = W * H, R = b.radiusKm || 6371, relKm = reliefKmOf(b), M = meanTempC(b), s = P.seed;
   const h = new Float32Array(N), hk = new Float32Array(N), sea = new Uint8Array(N), lat = new Float32Array(H), dx = new Float32Array(H), dy = (Math.PI * R) / H;
@@ -112,7 +114,7 @@ export function* climateGen(P, b) {
   const L = dy, wu = new Float32Array(H), wv = new Float32Array(H), lift = new Float32Array(H), tLat = new Float32Array(H), stp = new Float32Array(H);
   const i0 = new Int32Array(N * 4), wq = new Float32Array(N * 4), hu = new Float32Array(N);
   for (let j = 0; j < H; j++) {
-    const w = windOf(Math.sin(lat[j])), sp = Math.hypot(w.u, w.v), ux = sp > 1e-4 ? w.u / sp : 0, vy = sp > 1e-4 ? w.v / sp : 0, step = Math.max(0.35, Math.min(1, sp));
+    const w0 = windOf(Math.sin(lat[j])), w = { u: w0.u, v: -w0.v }, sp = Math.hypot(w.u, w.v), ux = sp > 1e-4 ? w.u / sp : 0, vy = sp > 1e-4 ? w.v / sp : 0, step = Math.max(0.35, Math.min(1, sp));
     wu[j] = w.u; wv[j] = w.v; stp[j] = step; lift[j] = liftOf(Math.abs(lat[j]) * 180 / Math.PI); tLat[j] = tempAtLat(M, lat[j]);
     const di = (-ux * step * L) / dx[j], djv = (-vy * step * L) / dy;
     for (let i = 0; i < W; i++) {
@@ -133,22 +135,23 @@ export function* climateGen(P, b) {
   for (let k = 0; k < N; k++) { const T = tLat[(k / W) | 0]; q[k] = sea[k] ? capOf(T) : 0.2; m[k] = sea[k] ? 1 : 0; }
   const sweeps = Math.ceil(Math.min(3 * W, (0.75 * W * Math.max(...dx)) / L) / 2) + 24;
   // (per row: how much the air rains out over a step of flat land, and the sea's moisture there; the land's own share from its climb: orographic rain, worked once)
-  const rowRate = new Float32Array(H), rowCap = new Float32Array(H), oro = new Float32Array(N), rowL = new Float32Array(H);
-  for (let j = 0; j < H; j++) { rowRate[j] = base * stp[j] * lift[j]; rowCap[j] = capOf(tLat[j]); rowL[j] = stp[j] * L; }
+  const rowRate = new Float32Array(H), rowCap = new Float32Array(H), oro = new Float32Array(N);
+  for (let j = 0; j < H; j++) { rowRate[j] = base * stp[j] * lift[j]; rowCap[j] = capOf(tLat[j]); }
   for (let k = 0; k < N; k++) {
     if (sea[k]) { oro[k] = 0; continue; }
     const up = hk[k] - hu[k];
-    // (air lifted a kilometer cools about 6 deg C and sheds a fifth of its water, once it is past the first few hundred meters' dryness; the air sinking down a lee slope warms and holds its water)
-    oro[k] = up > 0 ? 1 - Math.exp(-0.33 * Math.max(0, up - 0.3)) : -3 * up;
+    // (air lifted a kilometer cools about 6 deg C and sheds a tenth of its water, once it is past the first few hundred meters' dryness; the air sinking down a lee slope warms and holds its water)
+    // (and under the subtropical highs the sinking air's lid keeps even a range's rain small)
+    oro[k] = up > 0 ? (1 - Math.exp(-0.15 * Math.max(0, up - 0.3))) * (0.3 + 0.7 * Math.min(1, lift[(k / W) | 0])) : 3 * up; // (oro under 0: three times the fall, km)
   }
-  const S = { W, H, N, q, m, q2, m2, i0, wq, sea, oro, rowRate, rowCap, rowL, rain, kE, kM, mDecay, recycle };
+  const S = { W, H, N, q, m, q2, m2, i0, wq, sea, oro, rowRate, rowCap, L, rain, kE, kM, mDecay, recycle };
   for (let it = 0; it < sweeps; it++) {
     sweep(S, it === sweeps - 1);
     if (it & 1) yield;
   }
   q = S.q; m = S.m;
   // into millimeters a year, smoothed over the land (the wind's steps shouldn't show); the temperatures
-  const RAIN_K = 2.6e6, rr = new Float32Array(N), tSea = new Float32Array(N);
+  const RAIN_K = 3.0e6, rr = new Float32Array(N), tSea = new Float32Array(N);
   for (let k = 0; k < N; k++) rr[k] = rain[k] * RAIN_K;
   const tmp = new Float32Array(N);
   for (let pass = 0; pass < 2; pass++) {
