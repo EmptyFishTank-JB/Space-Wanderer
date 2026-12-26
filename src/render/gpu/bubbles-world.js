@@ -167,7 +167,8 @@ export class BubbleWorld {
       for (let q = 0; q < this.cap; q++) if (this.alive[q] && !seen[q]) { this.unplace(q); removed++; }
       const fresh = [];
       for (let k = 0; k < spheres.length; k++) if (inSlot[k] < 0) { const q = this.freeSlots.length ? this.freeSlots.pop() : this.n; inSlot[k] = q; this.place(q, spheres[k], gf[spheres[k].fi]); fresh.push(q); }
-      for (const q of fresh) this.link(q, false);
+      const linked = new Set();
+      for (const q of fresh) { this.link(q, false, linked); linked.add(q); } // (two new neighbors: the pair found once, by the first of them linked)
       this.stats.updates++; this.stats.added += fresh.length; this.stats.removed += removed;
     }
     this.inSlot = inSlot;
@@ -188,14 +189,14 @@ export class BubbleWorld {
   cellKey(x, y, z) { const c = this.cs; return ((Math.floor(x / c) + 50000) * 100000 + (Math.floor(y / c) + 50000)) * 100000 + (Math.floor(z / c) + 50000); }
   regrid(cs) { this.cs = cs; this.cells.clear(); for (let q = 0; q < this.n; q++) if (this.alive[q]) { const k = this.cellKey(this.x[q], this.y[q], this.z[q]); let l = this.cells.get(k); if (!l) this.cells.set(k, (l = [])); l.push(q); } }
   /** Slot q's neighbors (spheres that intersect it), its blend partners (same faction within the blend) and its walls, found through the grid; once: only the slots after it (a full build's sweep). */
-  link(q, once) {
+  link(q, once, linked = null) {
     if (!once) this.blAdded.push(q);
     const c = this.cs, X = this.x, Y = this.y, Z = this.z, kS = this.kS, bx = Math.floor(X[q] / c), by = Math.floor(Y[q] / c), bz = Math.floor(Z[q] / c);
     for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
       const l = this.cells.get(((bx + dx + 50000) * 100000 + (by + dy + 50000)) * 100000 + (bz + dz + 50000));
       if (!l) continue;
       for (const j of l) {
-        if (j === q || (once && j < q)) continue;
+        if (j === q || (once && j < q) || (linked && linked.has(j))) continue;
         const ex = X[j] - X[q], ey = Y[j] - Y[q], ez = Z[j] - Z[q], rs = this.r[q] + this.r[j], d2 = ex * ex + ey * ey + ez * ez;
         const same = this.fac[q] === this.fac[j];
         if (d2 >= rs * rs) { if (kS > 0 && same && d2 < (rs + kS) * (rs + kS)) this.join(q, j); continue; }
@@ -366,4 +367,71 @@ export class BubbleWorld {
     regWalls.forEach((rw, e) => { const w = this.wcap + e; W.set(2 * w, [rw.nx, rw.ny, rw.nz, rw.k]); W.set(2 * w + 1, [rw.i, rw.j, 0, rw.reg + encOf(rw.i, rw.j) / 4]); });
     this.wallsChanged = false;
   }
+}
+
+/**
+ * The card's binning (bubbles-glsl.js BOX_FS and BIN_FS) on the processor, rule for rule, in float64: the tests check it against buildScene's
+ * own lists. world: a synced BubbleWorld; cam { C, f, r, u, cx, cy, foc }; view { x0, y0, x1, y1 }; tile (px); kS, reach, shade. Returns
+ * { gw, gh, s, g, w, r }: each a list per tile of the slots (spheres, blended spheres), wall items and regions it holds, in order.
+ */
+export function binWorldCPU(world, cam, view, { tile = 8, kS = world.kS, reach = 0, shade = world.shade } = {}) {
+  const { f, r: R, u, cx, cy, foc } = cam, E = world.eye(cam.C), cap = world.cap, S = world.tex.uSph.data, G = world.tex.uReg.data, Wt = world.tex.uWall.data, I = world.tex.uIdx.data;
+  const EMPTY = [1e30, -1e30, 1e30, -1e30];
+  const silh = (mx, my, mz, rad) => {
+    const D2 = mx * mx + my * my + mz * mz, zc = mx * f[0] + my * f[1] + mz * f[2];
+    let b = [-1e9, 1e9, -1e9, 1e9];
+    if (!(D2 <= rad * rad * 1.0001 || zc < rad * 1.0001)) {
+      const mr = mx * R[0] + my * R[1] + mz * R[2], mu = mx * u[0] + my * u[1] + mz * u[2], kk = zc * zc - rad * rad, ex = rad * Math.sqrt(Math.max(0, mr * mr + kk)), ey = rad * Math.sqrt(Math.max(0, mu * mu + kk));
+      b = [cx + (foc * (mr * zc - ex)) / kk - 1, cx + (foc * (mr * zc + ex)) / kk + 1, cy - (foc * (mu * zc + ey)) / kk - 1, cy - (foc * (mu * zc - ey)) / kk + 1];
+    }
+    return { b, shows: !(zc < -rad) && !(b[1] < view.x0 || b[0] >= view.x1 || b[3] < view.y0 || b[2] >= view.y1) };
+  };
+  const sph = (s) => { const o = 8 * s; return [S[o] - E[0], S[o + 1] - E[1], S[o + 2] - E[2], S[o + 3]]; };
+  const showsS = (s) => { const A = sph(s); if (!(A[3] > 0)) return false; const rad = Math.sqrt(A[3]); return silh(A[0], A[1], A[2], rad).shows || (kS > 0 && silh(A[0], A[1], A[2], rad + reach).shows); };
+  const box = new Array(2 * cap + world.nr);
+  for (let s = 0; s < cap; s++) {
+    const A = sph(s);
+    box[s] = EMPTY; box[cap + s] = EMPTY;
+    if (!(A[3] > 0)) continue;
+    const rad = Math.sqrt(A[3]), a = silh(A[0], A[1], A[2], rad), g = kS > 0 ? silh(A[0], A[1], A[2], rad + reach) : { b: EMPTY, shows: false };
+    if (!(a.shows || g.shows)) continue;
+    box[s] = a.b;
+    if (kS > 0) { const N = 4 * (2 * cap + s), at = S[N], nn = S[N + 1]; let bl = false; for (let q = 0; q < nn; q++) if (showsS(I[at + q])) { bl = true; break; } if (bl) box[cap + s] = g.b; }
+  }
+  for (let q = 0; q < world.nr; q++) {
+    const o = 16 * q, a = silh(G[o + 12] - E[0], G[o + 13] - E[1], G[o + 14] - E[2], G[o + 15]);
+    box[2 * cap + q] = EMPTY;
+    if (!a.shows) continue;
+    let b = a.b, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, ok = true;
+    for (let k = 0; k < 8 && ok; k++) {
+      const mx = G[o] + (k & 1 ? (G[o + 4] - 1) * G[o + 3] : 0) - E[0], my = G[o + 1] + (k & 2 ? (G[o + 5] - 1) * G[o + 3] : 0) - E[1], mz = G[o + 2] + (k & 4 ? (G[o + 6] - 1) * G[o + 3] : 0) - E[2], zc = mx * f[0] + my * f[1] + mz * f[2];
+      if (zc < 0.3) { ok = false; break; }
+      const sx = cx + (foc * (mx * R[0] + my * R[1] + mz * R[2])) / zc, sy = cy - (foc * (mx * u[0] + my * u[1] + mz * u[2])) / zc;
+      x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
+    }
+    if (ok) { b = [x0 - 1, x1 + 1, y0 - 1, y1 + 1]; if (b[1] < view.x0 || b[0] >= view.x1 || b[3] < view.y0 || b[2] >= view.y1) b = EMPTY; }
+    box[2 * cap + q] = b;
+  }
+  const gw = Math.max(1, Math.ceil((view.x1 - view.x0) / tile)), gh = Math.max(1, Math.ceil((view.y1 - view.y0) / tile));
+  const covers = (b, tx, ty) => Math.floor((b[0] - view.x0) / tile) <= tx && tx <= Math.floor((b[1] - view.x0) / tile) && Math.floor((b[2] - view.y0) / tile) <= ty && ty <= Math.floor((b[3] - view.y0) / tile);
+  const area = (b) => (Math.min(b[1], view.x1) - Math.max(b[0], view.x0)) * (Math.min(b[3], view.y1) - Math.max(b[2], view.y0));
+  const out = { gw, gh, s: [], g: [], w: [], r: [] };
+  for (let ty = 0; ty < gh; ty++) for (let tx = 0; tx < gw; tx++) {
+    const s = [], g = [], w = [], r = [];
+    for (let i = 0; i < cap; i++) {
+      const bg = box[cap + i], blended = kS > 0 && bg[0] <= bg[1];
+      if (world.tex.uFlag.data[i] > 0.5 && (shade || !blended) && covers(box[i], tx, ty)) s.push(i);
+      if (kS > 0 && !shade && covers(bg, tx, ty)) g.push(i);
+    }
+    for (let q = 0; q < world.walls; q++) {
+      const i = Wt[8 * q + 4], j = Wt[8 * q + 5], rg = Math.floor(Wt[8 * q + 7]);
+      if (i < 0) continue;
+      if (rg > 0) { if (covers(box[2 * cap + rg - 1], tx, ty)) w.push(q); continue; }
+      const bi = box[i], bj = box[j];
+      if (bi[0] <= bi[1] && bj[0] <= bj[1] && covers(area(bi) <= area(bj) ? bi : bj, tx, ty)) w.push(q);
+    }
+    for (let q = 0; q < world.nr; q++) if (covers(box[2 * cap + q], tx, ty)) r.push(q);
+    out.s.push(s); out.g.push(g); out.w.push(w); out.r.push(r);
+  }
+  return out;
 }

@@ -396,7 +396,7 @@ export function computeFill(spheres, opts = {}) {
  * one) sends its jobs there and steps nothing on the main thread. setFillWorker(false) keeps the jobs on the main thread (the tests, Node).
  */
 let fillWorkerOn = true, fillWorkerInst;
-export function setFillWorker(on) { fillWorkerOn = !!on; }
+export function setFillWorker(on) { fillWorkerOn = !!on; fillWorkerInst = undefined; }
 function fillWorker() {
   if (!fillWorkerOn) return null;
   if (fillWorkerInst !== undefined) return fillWorkerInst;

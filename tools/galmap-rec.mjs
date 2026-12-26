@@ -53,9 +53,9 @@ const { galmapShooter } = await imp('dev/galmap-shot.js');
 const { STAGE3_CASES } = await imp('dev/galmap-cases.js');
 const PN = await imp('src/flight/panels.js'), { STAR_BUDGET_GPU } = PN;
 const BG = await imp('src/render/gpu/bubbles-gl.js');
-if (opt('--binning', '')) BG.setBubbleBinning(opt('--binning', 'card'));
+if (opt('--binning', '') && BG.setBubbleBinning) BG.setBubbleBinning(opt('--binning', 'card')); // (a checkout before stage 4 has none: stage 3's way)
 const HG = await imp('src/render/gpu/haze-gl.js');
-if (opt('--binning', '') === 'processor') HG.setHazeWorld(false);
+if (opt('--binning', '') === 'processor' && HG.setHazeWorld) HG.setHazeWorld(false);
 const shoot = galmapShooter(ctx2d());
 
 // ───────── where the time goes (--stages): a sampling profile of the measured frames alone (node:inspector), the map's functions by inclusive time ─────────
@@ -85,8 +85,8 @@ if (STAGES) {
 }
 const T = {};
 const cases = opt('--cases', '') ? opt('--cases', '').split(',') : Object.keys(STAGE3_CASES);
-const out = { frames: FRAMES, binning: BG.bubbleBinning(), rows: [] };
-console.log(`binning: ${BG.bubbleBinning()} (the processor's time on the card's path; the stand-in card does nothing)`);
+const out = { frames: FRAMES, binning: BG.bubbleBinning ? BG.bubbleBinning() : 'stage 3', rows: [] };
+console.log(`binning: ${BG.bubbleBinning ? BG.bubbleBinning() : 'stage 3 (before stage 4)'} (the processor's time on the card's path; the stand-in card does nothing)`);
 console.log('case          motion  rec med  rec p90  rec mean  up kB/frame  calls  tex kB  buf kB  draws  readback  world ms');
 const med = (v) => v.slice().sort((a, b) => a - b)[v.length >> 1], p90 = (v) => v.slice().sort((a, b) => a - b)[Math.floor(v.length * 0.9)];
 for (const name of cases) for (const motion of MOTIONS) {
@@ -100,7 +100,7 @@ for (const name of cases) for (const motion of MOTIONS) {
     for (const k of Object.keys(UP)) UP[k] = 0;
     const info = shoot({ ...o0, ...at(i), frames: 1 });
     await tick(); // (the fill's worker, between frames)
-    rows.push({ ms: info.ms, ...UP, worldMs: BG.bubbleUploads.worldMs || 0 });
+    rows.push({ ms: info.ms, ...UP, worldMs: (BG.bubbleUploads && BG.bubbleUploads.worldMs) || 0 });
   }
   if (PROFILE) await PROFILE.stop(`${name}-${motion}`);
   const col = (k) => rows.map((r) => r[k]);
