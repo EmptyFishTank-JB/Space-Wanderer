@@ -285,7 +285,7 @@ export function renderHazeGpu(spheres, cols, cam, size, view, opts = {}) {
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     let sc;
     const cap = opts.max || 6000, total = spheres.length + (opts.fill ? hazeBlobs(opts.fill, spheres).length : 0);
-    if (hazeWorldOn && (total <= cap || hazeCount(spheres, cam, size, view, opts.fill) <= cap)) { // (none to leave out by distance: all of them, or all that reach the picture, under the cap; else buildHaze's nearest)
+    if (hazeWorldOn && (total <= cap || hazeCount(spheres, cam, size, view, opts.fill, cap) <= cap)) { // (none to leave out by distance: all of them, or all that reach the picture, under the cap; else buildHaze's nearest)
       if (!world) world = new HazeWorld();
       world.sync(spheres, cols, cam.C, { fill: opts.fill, setSig: opts.setSig || '' });
       inst.drawWorld(world, cam, size, view);

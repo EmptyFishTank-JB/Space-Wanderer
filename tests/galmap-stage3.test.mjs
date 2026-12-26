@@ -189,7 +189,7 @@ test('the galaxy\'s own picture is a card pass (two draw calls, its map and poin
   const first = []; GL_LOG.length = 0;
   drawGalaxy(ctx2d(first), gal, ui, null, null, { w: 426, h: 240 });
   const ups = GL_LOG.filter((x) => x.startsWith('tex:')).length, statics = GL_LOG.filter((x) => x === 'static').length;
-  assert.equal(ups, 1, 'the galaxy\'s map, once'); assert.equal(statics, 1, 'the points, once');
+  assert.equal(ups, 1, 'the galaxy\'s map, once'); assert.equal(statics, 1 + 2, 'the points, once'); // (stage 5: + the star deck's two buffers, made once: render/gpu/mapstars.js)
   assert.deepEqual(first, ['card']);
   for (let i = 0; i < 2; i++) {
     GL_LOG.length = 0; ui.cam.yaw += 0.02; ui.cam.sightT -= 200; gal.mw.view = mapView(ui.cam, { w: 426, h: 240 });
