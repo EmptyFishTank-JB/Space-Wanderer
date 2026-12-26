@@ -260,7 +260,10 @@ vec3 crispTint(int fl, out vec2 wv, out float gk, out vec4 aer, out vec4 vl) {
   wv = vec2(0.0);
   if (live > 0.5 && !bed) {
     float rw = vLR.w + 0.35 * ((0.55 * lnoise(loc, K, 7) + 0.45 * lnoise(loc, K, 5)) - 0.5);
-    wv.x = vLR.w > 0.02 ? rw : 0.0;
+    // (the rivers grow in under the handoff, from nothing at it to all of them a fifth of the way down: the ball has none, and a river's water drawn at once was a pop: docs/approach-snaps)
+    vec3 gE = uG[SH_GRIDS + slot].xyz;
+    float RrE = 1.0 / rg.w, nuE = -2.0 * RrE * dot(rg.xyz, gE) + dot(gE, gE), eyeH = of.w + nuE / (sqrt(max(RrE * RrE + nuE, 0.0)) + RrE), swE = min(300000.0, 0.08 * (RrE - of.w));
+    wv.x = vLR.w > 0.02 ? rw * smoothstep(swE, 0.8 * swE, eyeH) : 0.0;
     wv.y = (1.0 - smoothstep(0.3, 3.2, hm)) * 0.9;
   }
   // the light: the star through sunSoft's terminator on the pixel's normal, the starlight floor, the racers' lamps
