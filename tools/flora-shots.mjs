@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadChromium, launchOptions, realGpu } from './browser-launch.mjs';
 import { MW1_SEED } from '../src/space/world.js';
-import { systemScene, advance, relief, toBody, v3, atLatLon } from '../src/flight/world3d.js';
+import { systemScene, advance, relief, toBody, v3, atLatLon, wetAt } from '../src/flight/world3d.js';
 import { getSystem } from '../src/space/system.js';
 import { mavisAt } from '../src/space/authored.js';
 import { data } from '../tests/helpers.mjs';
@@ -74,9 +74,11 @@ function plantsNear(world, d, reachM) {
 }
 function findPlace(q) {
   const { body } = sceneOf(q.world), fl = floraOf(body);
-  for (let r = 0; r <= 8; r += 0.25) for (let k = 0; k < Math.max(1, r * 12); k++) {
+  const maxR = body.b.id === 'earth' ? 8 : 40;
+  for (let r = 0; r <= maxR; r += r < 8 ? 0.25 : 1) for (let k = 0; k < Math.max(1, r * 12); k++) {
     const a = (k / Math.max(1, r * 12)) * 2 * Math.PI, lat = q.lat + r * Math.cos(a), lon = q.lon + r * Math.sin(a), d = atLatLon(body, lat * D, lon * D), h = relief(body, d);
     if (!fl) return d;
+    if (body.seas && (h <= 0.002 || wetAt(body, d))) continue; // (land only)
     const b = biomeAt(body, d, h, fl);
     if (b && (b.name === q.want || q.want === 'any') && !(body.b.id === 'earth' && /^(deep|ocean|shelf|lake|seaice)$/.test(EARTH_CLASSES[earthAt(lat, lon)]))) return d;
   }

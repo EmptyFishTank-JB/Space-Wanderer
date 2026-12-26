@@ -85,12 +85,12 @@ export function landHeights(body) {
 }
 /**
  * The growing season's temperature (C: what sets the tree line) at a latitude and a height (km over the sea): the world's own temperature (its tempK), 12 C warmer under the equator, 30 C
- * colder at a pole, 6.5 C a km colder above where its land usually lies.
+ * colder at a pole, 4.5 C a km colder above where its land usually lies (a gentler lapse than the air's 6.5: the game's relief stands taller than a real world's).
  */
 export function temperatureAt(body, lat, hKm) {
   const Tm = body.b && body.b.tempK ? body.b.tempK - 273.15 : 15;
   const s = Math.sin(lat);
-  return Tm + 12 - 30 * s * s - 6.5 * Math.max(0, hKm - landHeights(body).p50);
+  return Tm + 12 - 30 * s * s - 4.5 * Math.max(0, hKm - landHeights(body).p50);
 }
 /** How wet a place is, 0..1 (a generated world): its seed's broad noise, the rain under the equator and in the westerlies, the dry belts at about 25 degrees. */
 export function wetnessAt(body, d, lat) {
@@ -115,7 +115,7 @@ export function biomeAt(body, d, hKm, fl = floraOf(body)) {
     if (/^(deep|ocean|shelf|lake)$/.test(name)) name = 'coast'; // (a plant the map's coarse coastline puts in the sea stands on the shore)
   } else {
     const w = wetnessAt(body, d, lat);
-    if (Tt < -10 || Tt > 56) name = 'barren'; // (too cold for anything but cushions and lichen; too hot for anything at all)
+    if (Tt < -14 || Tt > 56) name = 'barren'; // (too cold for anything but cushions and lichen; too hot for anything at all)
     else if (Tt > 42) name = w > 0.75 ? 'savanna' : 'desert';
     else if (Tt < -2) name = 'tundra';
     else if (Tt < 3) name = w > 0.3 ? 'taiga' : 'tundra';
