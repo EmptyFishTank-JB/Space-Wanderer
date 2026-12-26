@@ -20,3 +20,6 @@ with them, with the film grain off (`--nograin`; its offset is random each frame
 |---|---|---|
 | Tamsin from orbit, Tamsin ground, Earth from orbit, Earth ground | 0 (identical) | 0 |
 | Mavis from orbit | 0.007 | 0.01% |
+
+`fog-canyons/` (`--views docs/worlds/kelvaris-nyxar/fog-canyons/views.json --out docs/worlds/kelvaris-nyxar/fog-canyons --query "&terrain=unified&terrainv=3"`):
+the fog in Nyxar's canyons (`src/flight/canyon-fog.js`), at dawn and by day. `nyxar-fauna/`: Nyxar's own animals (`tools/nyxar-fauna-shots.mjs`).

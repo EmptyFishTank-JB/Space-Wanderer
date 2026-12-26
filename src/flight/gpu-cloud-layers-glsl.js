@@ -26,6 +26,21 @@ uniform int uDbg;   // 1: the march's own numbers as colors (red the steps used,
 const float WL_ZMAX = ${f(WX.tropo.equator + 1500)}, WL_REACH = ${f(CL3.maxMarch)};
 const float WN_SIG = 3.9 / ${f(WX.near.vis)}, WN_SIGCB = 3.9 / ${f(WX.near.visCb)}, WN_FROM = ${f(WX.near.from)}, WN_TO = ${f(WX.near.to)}, WN_WISP = ${f(WX.near.wisp)};
 
+// a fog's color along the ray (0..255): lit by the sky it lies under, then the air's haze to where it is half opaque
+vec3 wxFogCol(in Wx w, vec3 o, vec3 v, float lamG, float zTop, float tHalf, float tM) {
+  float Rm = uS[SH_EYE].y;
+  vec3 L = uS[SH_L].xyz;
+  float lamE = lamG + sqrt(2.0 * max(zTop, 0.0) / Rm), tAb = wxTauAbove(w, zTop) / max(0.12, lamG + 0.05) * 0.9;
+  float warm = (1.0 - smoothstep(0.04, 0.32, lamE)) * min(1.0, uS[SH_SKY2].y * 40.0);
+  vec4 K7 = uS[SH_CLV7];
+  vec3 base = K7.x >= 0.0 ? K7.xyz : uS[SH_CCOL].xyz;
+  // (lit by the sky it lies under, more than the clouds above: a fog at dawn is pale, not a black slab)
+  vec3 col = uS[SH_SKY].xyz * uS[SH_SKY2].x * 0.55 + base * (0.09 + uS[SH_SKY2].x * 0.6 + lsSunSoft(lamE) * (exp(-tAb) * 0.6 + 0.08) * mix(vec3(1.0), vec3(1.0, 0.6, 0.36), warm) + fsSilver(dot(v, L), lamE) * 0.35 * lsSunSoft(lamE));
+  float dm = min(tHalf < 1e8 ? tHalf : tM * 0.5, 150000.0);
+  vec3 pm = o + v * dm, um = normalize(pm);
+  col = clamp(seaAir(col, dm, v, um, max(length(pm) - Rm, 0.0), max(-dot(v, um), 0.0005), dot(L, um)), 0.0, 255.0);
+  return col;
+}
 // the pooled fog along the ray (to tEnd): (its color 0..255 times its opacity, the opacity); t0 where it starts, tHalf where it is half opaque (1e9: not)
 vec4 wxPool(vec3 o, vec3 v, float tEnd, float foot, out float t0, out float tHalf) {
   t0 = 1e9; tHalf = 1e9;
@@ -69,16 +84,61 @@ vec4 wxPool(vec3 o, vec3 v, float tEnd, float foot, out float t0, out float tHal
   }
   if (tau <= 0.003) return vec4(0.0);
   float A = 1.0 - exp(-tau);
-  float lamE = lamG + sqrt(2.0 * max(zTop, 0.0) / Rm), tAb = wxTauAbove(w, zTop) / max(0.12, lamG + 0.05) * 0.9;
-  float warm = (1.0 - smoothstep(0.04, 0.32, lamE)) * min(1.0, uS[SH_SKY2].y * 40.0);
-  vec4 K7 = uS[SH_CLV7];
-  vec3 base = K7.x >= 0.0 ? K7.xyz : uS[SH_CCOL].xyz;
-  // (lit by the sky it lies under, more than the clouds above: a fog at dawn is pale, not a black slab)
-  vec3 col = uS[SH_SKY].xyz * uS[SH_SKY2].x * 0.55 + base * (0.09 + uS[SH_SKY2].x * 0.6 + lsSunSoft(lamE) * (exp(-tAb) * 0.6 + 0.08) * mix(vec3(1.0), vec3(1.0, 0.6, 0.36), warm) + fsSilver(dot(v, L), lamE) * 0.35 * lsSunSoft(lamE));
-  float dm = min(tHalf < 1e8 ? tHalf : tM * 0.5, 150000.0);
-  vec3 pm = o + v * dm, um = normalize(pm);
-  col = clamp(seaAir(col, dm, v, um, max(length(pm) - Rm, 0.0), max(-dot(v, um), 0.0005), dot(L, um)), 0.0, 255.0);
-  return vec4(col * A, A);
+  return vec4(wxFogCol(w, o, v, lamG, zTop, tHalf, tM) * A, A);
+}
+
+// the fog canyons' sheets (canyon-fog.js, whose canyonFogAt is the twin): each a footprint (|across| < half, |along| < len) with a top that runs with the canyon's floor. The ray is cut to the
+// footprint first (across and along are linear along it), so a canyon a few km wide is sampled finely however far off it is
+vec4 wxCanyon(vec3 o, vec3 v, float tEnd, out float t0, out float tHalf) {
+  t0 = 1e9; tHalf = 1e9;
+  vec4 K = uS[SH_CFOG];
+  float Rm = uS[SH_EYE].y, H = uS[SH_EYE].x, tau = 0.0, zTop = 0.0, lamF = 0.0, tMf = 0.0;
+  if (H > 12000.0 && dot(o, v) >= 0.0) return vec4(0.0);
+  vec3 L = uS[SH_L].xyz;
+  for (int i = 0; i < 2; i++) {
+    vec4 A = i == 0 ? uS[SH_CFA0] : uS[SH_CFA1], B = i == 0 ? uS[SH_CFB0] : uS[SH_CFB1], T = i == 0 ? uS[SH_CFT0] : uS[SH_CFT1];
+    float half_ = B.w, len = T.w, slope = i == 0 ? K.z : K.w;
+    if (half_ <= 0.0) continue;
+    vec3 mo = toMap(o), mv = toMap(v);
+    vec2 p0 = vec2(dot(mo, B.xyz), dot(mo, T.xyz)), dp = vec2(dot(mv, B.xyz), dot(mv, T.xyz)), lim = vec2(half_, len);
+    float a = 1.0, b = tEnd;
+    for (int k = 0; k < 2; k++) {
+      if (abs(dp[k]) < 1e-6) { if (abs(p0[k]) >= lim[k]) b = 0.0; continue; }
+      float q = (-lim[k] - p0[k]) / dp[k], r = (lim[k] - p0[k]) / dp[k];
+      a = max(a, min(q, r)); b = min(b, max(q, r));
+    }
+    if (b <= a) continue;
+    vec3 mid = o + v * (0.5 * (a + b));
+    if (dot(toMap(normalize(mid)), A.xyz) <= 0.9) continue; // (the far side of the world)
+    float lam = dot(L, normalize(mid)), gain = mix(1.0, K.y, smoothstep(0.12, 0.32, lam));
+    float ta = a, ha = length(o + v * a) - Rm;
+    for (int k = 1; k <= 16; k++) {
+      float q = float(k) / 16.0, tb = a + (b - a) * q * (0.35 + 0.65 * q), tm = 0.5 * (ta + tb);
+      vec3 pm = o + v * tm;
+      float hb = length(o + v * tb) - Rm, hm = length(pm) - Rm;
+      vec2 xy = p0 + dp * tm;
+      float zF = A.w + slope * xy.y, u0 = (zF - ha) / 80.0 + 0.5, um = (zF - hm) / 80.0 + 0.5, u1 = (zF - hb) / 80.0 + 0.5;
+      float frac = 0.5 * (wxPoolRun(u0, um) + wxPoolRun(um, u1));
+      if (frac > 0.002) {
+        vec2 edge = 1.0 - smoothstep(0.72 * lim, lim, abs(xy));
+        vec3 pd = wxDrift(toMap(normalize(pm)), 1.0) * Rm;
+        float m = 0.55 + 0.45 * smoothstep(0.25, 0.75, 0.65 * wxN(pd / 1700.0) + 0.35 * wxN(pd / 430.0 + 5.2));
+        float dt = K.x * gain * edge.x * edge.y * m * frac * (tb - ta);
+        if (dt > 0.001) {
+          t0 = min(t0, ha > zF ? ta + (tb - ta) * clamp((ha - zF) / max(ha - hb, 1.0), 0.0, 1.0) : ta);
+          if (tau < 0.69 && tau + dt >= 0.69) tHalf = ta + (tb - ta) * (0.69 - tau) / dt;
+          tau += dt; zTop = zF; lamF = lam; tMf = b;
+        }
+      }
+      ta = tb; ha = hb;
+      if (tau > 5.0) break;
+    }
+  }
+  if (tau <= 0.003) return vec4(0.0);
+  float alpha = 1.0 - exp(-tau);
+  vec3 pc = o + v * min(tMf * 0.5, 5000.0), up = normalize(pc), tmc = toMap(up);
+  Wx w = wxBroad(tmc, texUVG(tmc), lamF, pc);
+  return vec4(wxFogCol(w, o, v, lamF, zTop, tHalf, tMf) * alpha, alpha);
 }
 
 vec3 wxShade(vec3 pos, vec3 up, float h, vec4 d, in Wx w, vec3 v, float foot, int taps, float Rm, vec3 cc, int lv, float mpK) {
@@ -140,6 +200,7 @@ void main() {
   float tS = 1e9, zb = zDecode(texelFetch(uBaseZ, P, 0));
   if (zb > 0.0) tS = vl / zb;
   float zbSurf = max(zb, 0.0);
+  float tGround = tS; // (the surface the picture drew, before the sea level's cut below: the canyons' floors lie under it, and their fog with them)
   { float dd = bq * bq - (co - Rm * Rm); if (dd >= 0.0) { float t0 = -bq - sqrt(dd); if (t0 > 0.0) tS = min(tS, t0); } }
 
   // ── the sheet from above (the ball's own, what the volume is faded from) ──
@@ -304,6 +365,14 @@ void main() {
       }
     }
     pool = wxPool(o, v, min(tS, 60000.0), max(1.0, vl * uScl), pT0, pHalf);
+    if (uS[SH_CFOG].x > 0.0) { // (the fog canyons' own sheets: the nearer of the two fogs in front)
+      float cT0, cHalf;
+      vec4 cf = wxCanyon(o, v, min(zb > 0.0 ? tGround : tS, 90000.0), cT0, cHalf);
+      if (cf.a > 0.0) {
+        pool = cT0 < pT0 ? vec4(cf.rgb + (1.0 - cf.a) * pool.rgb, 1.0 - (1.0 - cf.a) * (1.0 - pool.a)) : vec4(pool.rgb + (1.0 - pool.a) * cf.rgb, 1.0 - (1.0 - cf.a) * (1.0 - pool.a));
+        pT0 = min(pT0, cT0); pHalf = min(pHalf, cHalf);
+      }
+    }
   }
 
   if (uDbg == 5) { oColor = vec4(nanD, isnan(vCol.x) || isnan(vA) ? 1.0 : 0.0, vA, 1.0); oDepth = vec4(0.0, 0.0, 0.0, 1.0); return; }

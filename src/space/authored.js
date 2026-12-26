@@ -105,6 +105,8 @@ export const NYXAR = {
     genus: { stratus: 1.5, stratocumulus: 1.1, cumulus: 0.35, cumulonimbus: 0.9, altocumulus: 0.2, altostratus: 0.8, nimbostratus: 1.1, cirrus: 0.25, cirrocumulus: 0, cirrostratus: 0.1 },
     humidity: 0.06, humidityEquator: -0.24, humidityPole: 0.22, towersAtPoles: true, baseScale: 0.7, windScale: 0.25,
     fogPool: { depth: 220, fall: 90, density: 0.0045, cover: 1.6, color: [104, 122, 146], persist: 0.6 },
+    // (the fog canyons' own sheets, on version 3's ground only, where the canyons are: canyon-fog.js. Full from night to dawn, burnt off to a tenth by a sun 19 degrees up)
+    canyonFog: { fill: 210, density: 0.005, dayShare: 0.1 },
   },
   // terrain version 3's ground (the plan's L1 and L2): water-ice hills and fog canyons, Titan's linear dunes of dark hydrocarbon sand round the equator running with the wind, yardangs and badlands poleward
   geology: { rangeM: 2600, beltWidth: 0.15, detailM: 110, scarpM: 600 },

@@ -79,7 +79,7 @@ test('the rig: at rest every part stays put; walking, a planted foot stays on th
 
 test('herds: Kelvaris has them, other worlds none; the same seed and time give the same herd', () => {
   assert.deepEqual(herdSpeciesOf(body).map((s) => s.id), ['frosthorn']);
-  for (const b of scene.bodies.filter((b) => b.id !== 'p4k')) assert.equal(herdSpeciesOf(b).length, 0, b.id);
+  for (const b of scene.bodies.filter((b) => b.id !== 'p4k' && b.id !== 'pnm')) assert.equal(herdSpeciesOf(b).length, 0, b.id); // (Nyxar has its own now: tests/nyxar-life.test.mjs)
   const [a] = someHerds(1), b = herdAt(body, sp, a.i, a.j);
   assert.ok(a.count >= sp.count[0] && a.count <= sp.count[1] && a.members.length === a.count);
   for (let k = 0; k < a.count; k++) for (const t of [0, 13.7, 5000.25]) assert.deepEqual(wander(body, a, a.members[k], t), wander(body, b, b.members[k], t));

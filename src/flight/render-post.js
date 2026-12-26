@@ -36,8 +36,8 @@ import { gpuLast } from './gpu-last-draw.js';
 import { gpuJump } from './gpu-jump-draw.js';
 import { jumpUniforms } from './gpu-jump.js';
 import { herdInstances } from './gpu-herds.js';
-import { wildAnimals, wildSpeciesOf, WILD } from './wild-herds.js'; // (a generated world's animals on the card: fauna, docs/fauna/README.md)
-import { herdSpeciesOf } from './herds.js';
+import { wildAnimals, wildFliers, wildSpeciesOf, WILD } from './wild-herds.js'; // (a generated world's animals on the card: fauna, docs/fauna/README.md)
+import { herdSpeciesOf, fliersOf } from './herds.js';
 import { wantFauna, warmFauna } from '../fauna/herd-warm.js';
 import { PointList, herdBeasts, cockpitSet, cockpitInstances, RecCtx, cabOps, lastOn } from './gpu-last.js';
 import { gpuModels } from './gpu-models-draw.js';
@@ -1244,7 +1244,7 @@ export class GraphicsRenderer extends SpaceRenderer {
   groundBody(o) {
     const near = super.groundBody(o);
     if (near && this.G && this.F && gpuModels()) {
-      const b = near.body, list = herdSpeciesOf(b).length ? herdSpeciesOf(b) : WILD.on ? wildSpeciesOf(b) : [];
+      const b = near.body, list = herdSpeciesOf(b).length ? herdSpeciesOf(b).concat(fliersOf(b)) : WILD.on ? wildSpeciesOf(b) : [];
       for (const sp of list) wantFauna(sp, () => gpuModels());
       warmFauna(() => gpuModels(), 2);
     }
@@ -1271,7 +1271,8 @@ export class GraphicsRenderer extends SpaceRenderer {
     const AL = this.airLightOf(o); // (a giant's air on the card: the hulls in it lit by it pixel by pixel, GPU stage 5f)
     // (GPU stage 5g: the herds' beasts the detail pass noted, and a shipyard ship's cockpit, are instances of this pass too)
     const HP = this.herdPend, wb = HP && WILD.on && HP.body && HP.frame && !HP.drawn && this.herdsOn(o) && !herdSpeciesOf(HP.body).length ? HP.body : null; // (a generated life world: its own animals in place of the plain beasts, fauna)
-    const wild = wb ? wildAnimals(wb, HP.eyeB, HP.t, HP.herds) : null;
+    const own = HP && !wb && HP.body && HP.frame && !HP.drawn && this.herdsOn(o) ? fliersOf(HP.body) : []; // (a world with its own species may have its own fliers: the Methane Skimmer)
+    const wild = wb ? wildAnimals(wb, HP.eyeB, HP.t, HP.herds) : own.length ? own.reduce((out, sp) => wildFliers({ flier: sp }, HP.body, HP.eyeB, HP.t, out), []) : null;
     const hp = HP && (HP.herds.length || HP.kin.length || (wild && wild.length)) && !HP.drawn && this.herdsOn(o) ? HP : null, beasts = hp && !wild ? herdBeasts(hp, MODE) : null;
     const kin = hp ? (wild && wild.length ? hp.kin.concat(wild) : hp.kin) : null;
     const herds = kin && kin.length ? herdInstances(kin, hp.frame, wild ? HP.eyeB : hp.eye, R.focal) : null; // (the herds by species: herds.js; a generated world's: wild-herds.js)

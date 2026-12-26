@@ -69,20 +69,20 @@ export function wildHerdBeasts(roster, body, eyeB, herds, t, out = []) {
 
 /** The flocks round the eye. */
 export function wildFliers(roster, body, eyeB, t, out = []) {
-  const sp = roster.flier, eyeN = v3.norm(eyeB), ll = latLon(body, eyeN), dth = FLOCK.cellM / 1000 / body.R, reach = WILD_REACH.flier;
+  const sp = roster.flier, FL = sp.flock || FLOCK, eyeN = v3.norm(eyeB), ll = latLon(body, eyeN), dth = FL.cellM / 1000 / body.R, reach = WILD_REACH.flier; // (sp.flock: a species' own flocks, the Methane Skimmer's)
   if (v3.len(eyeB) - body.R - relief(body, eyeN) > (reach * 1.3) / 1000) return out;
-  const nI = Math.ceil(reach / FLOCK.cellM) + 1, i0 = Math.floor(ll.lat / dth), seed = body.seed || 1;
+  const nI = Math.ceil(reach / FL.cellM) + 1, i0 = Math.floor(ll.lat / dth), seed = body.seed || 1;
   for (let i = i0 - nI; i <= i0 + nI; i++) {
     const dph = dth / Math.max(0.15, Math.cos((i + 0.5) * dth)), j0 = Math.floor(ll.lon / dph), mJ = Math.ceil((nI * dth) / dph);
     for (let j = j0 - mJ; j <= j0 + mJ; j++) {
       const h = (k) => wildHash(i, j, seed, 5501 + k);
-      if (h(0) >= FLOCK.density) continue;
+      if (h(0) >= FL.density) continue;
       const lat = (i + h(1)) * dth, lon = (j + h(2)) * dph;
       if (Math.abs(lat) > 1.5) continue;
       const c = atLatLon(body, lat, lon);
       if (v3.len(v3.sub(v3.mul(c, body.R), eyeB)) * 1000 > reach + 150) continue;
-      const { east, north } = rockFrame(body, c), count = FLOCK.count[0] + Math.floor(h(3) * (FLOCK.count[1] - FLOCK.count[0] + 1));
-      const alt = FLOCK.alt[0] + h(4) * (FLOCK.alt[1] - FLOCK.alt[0]), rad = FLOCK.radius[0] + h(5) * (FLOCK.radius[1] - FLOCK.radius[0]), v = FLOCK.speed[0] + h(6) * (FLOCK.speed[1] - FLOCK.speed[0]), dir = h(7) < 0.5 ? 1 : -1;
+      const { east, north } = rockFrame(body, c), count = FL.count[0] + Math.floor(h(3) * (FL.count[1] - FL.count[0] + 1));
+      const alt = FL.alt[0] + h(4) * (FL.alt[1] - FL.alt[0]), rad = FL.radius[0] + h(5) * (FL.radius[1] - FL.radius[0]), v = FL.speed[0] + h(6) * (FL.speed[1] - FL.speed[0]), dir = h(7) < 0.5 ? 1 : -1;
       for (let k = 0; k < count; k++) {
         const q = (x) => wildHash(i, j, seed, 5600 + k * 16 + x);
         const rk = rad + (q(0) - 0.5) * 14 + 4 * Math.sin(t * 0.13 + q(1) * TAU), th = (dir * v * t) / rad + k * 0.42 + q(2) * 0.3;
