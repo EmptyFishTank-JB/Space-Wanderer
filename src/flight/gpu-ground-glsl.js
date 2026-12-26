@@ -307,16 +307,18 @@ vec3 crispTint(int fl, out vec2 wv, out float gk, out vec4 aer, out vec4 vl) {
   vec3 tint = c * litV;
   aer = vec4(0.0); vl = vec4(0.0);
   float dA = max(length(vPW), 1e-9);
+  // (the haze takes the point's own height (hazeFloor eases it to the sea's level from high up), not one clamped to the ground's under the eye: that clamp held a plateau at the sea's level while the eye
+  // was over the water and let it go once the eye crossed the coast, the whole land's haze jumping in one frame: docs/approach-snaps)
   if (aerK && uG[SH_AER0].z > 0.0) {
     // the ball's limb and air's rim (gpu-worlds-glsl.js planetColor), by the share of the air the eye has under it (none from the ground, all from space), so they fade as the haze does
-    float mu = clamp(-dot(vPW / dA, dd), 0.0, 1.0), zP = hazeFloor(min(max(hm, 0.0), uG[SH_AER0].w), uG[SH_AER0].z), colF = clamp(abs(exp(-zP / HZ) - exp(-uG[SH_AER0].z / HZ)), 0.0, 1.0), lamS = dot(dd, Lb), m = 1.0 - mu;
+    float mu = clamp(-dot(vPW / dA, dd), 0.0, 1.0), zP = hazeFloor(max(hm, 0.0), uG[SH_AER0].z), colF = clamp(abs(exp(-zP / HZ) - exp(-uG[SH_AER0].z / HZ)), 0.0, 1.0), lamS = dot(dd, Lb), m = 1.0 - mu;
     if (uG[SH_AER2].w > 0.5) vl.x = pow(max(0.0, m), 1.25) * 0.85 * clamp(lamS * 1.3 + 0.45, 0.0, 1.0) * colF;
     if (uG[SH_AER1].w > 0.0) vl.y = m * m * m * uG[SH_AER1].w * clamp(lamS + 0.35, 0.0, 1.0) * colF;
   }
   if (uG[SH_HZ].w > 0.5 && !((fl & 64) != 0 && uG[SH_AER0].z < 0.0)) { // (an eye under the sea: no air between, the water's own fog is the underwater pass's)
     if ((fl & 8) != 0 && uG[SH_AER0].x > 0.0) {
       // the ball's own haze (aerial-glsl.js), through the air between the eye and this point: laid over the pixel's finished color (the grain and the water first: haze takes contrast away, it does not carry it)
-      float mu = clamp(-dot(vPW / dA, dd), 0.0, 1.0), zP = hazeFloor(min(max(hm, 0.0), uG[SH_AER0].w), uG[SH_AER0].z);
+      float mu = clamp(-dot(vPW / dA, dd), 0.0, 1.0), zP = hazeFloor(max(hm, 0.0), uG[SH_AER0].z);
       float k = 1.0 - exp(-hazeTo(uG[SH_AER0].x, dA, mu, zP, uG[SH_AER0].z));
       aer = vec4(hazeSky(uG[SH_AER1].xyz, uG[SH_AER0].y, dd, vPW, Lb), k);
       hz = k;
