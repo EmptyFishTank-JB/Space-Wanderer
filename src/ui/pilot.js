@@ -1218,7 +1218,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (kind === 'rover') {
       if (L) head(A('ship.yaw') || caxis('ship.yaw'), -(A('ship.pitch') || caxis('ship.pitch')));
       const r = session.rover;
-      return { ...IDLE, yaw: cl((L ? 0 : stick[0]) + kv('rover.kRight', 'rover.kLeft') + A('rover.steer') + touch.roll + touch.aim[0]), brake: kb('rover.brake') || !!(r && r.handbrake), up: kb('rover.thrust') || Hd('rover.thrust') ? 1 : 0 };
+      const turnKeys = (L ? 0 : stick[0]) + kv('rover.kRight', 'rover.kLeft') + touch.roll + touch.aim[0]; // (in the air they roll it, and pitch and roll have their own stick)
+      return { ...IDLE, yaw: cl(turnKeys + A('rover.steer')), roll: cl(turnKeys + A('rover.roll')), pitch: cl(kv('rover.kPitchUp', 'rover.kPitchDown') + A('rover.pitch') + touch.aim[1]), brake: kb('rover.brake') || !!(r && r.handbrake), up: kb('rover.thrust') || Hd('rover.thrust') ? 1 : 0 };
     }
     if (kind === 'suit') {
       const e = session.suit, turnK = 0.0026, inv = controls.invertWalk ? -1 : 1;
