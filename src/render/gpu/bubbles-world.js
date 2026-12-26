@@ -150,7 +150,7 @@ export class BubbleWorld {
     let added = 0;
     if (!full) {
       for (let k = 0; k < spheres.length; k++) {
-        const s = spheres[k], q = this.slotOf.get(s.pos);
+        const s = spheres[k]; let q = s._wq; if (q === undefined || this.posOf[q] !== s.pos) q = this.slotOf.get(s.pos); // (stage 5: the slot the sphere was placed in, kept on it (the map's spheres are kept from frame to frame, galview.js bubbleSet), checked; else looked up by its place)
         if (q !== undefined && !seen[q] && this.r[q] === s.r && this.fac[q] === gf[s.fi]) { inSlot[k] = q; seen[q] = 1; } else added++;
       }
       const removed = this.n - (spheres.length - added);
@@ -184,7 +184,7 @@ export class BubbleWorld {
   /** Sphere s in slot q (its numbers relative to the origin), in its grid cell; no neighbors yet. */
   place(q, s, g) {
     this.x[q] = s.pos[0] - this.O[0]; this.y[q] = s.pos[1] - this.O[1]; this.z[q] = s.pos[2] - this.O[2]; this.r[q] = s.r; this.r2[q] = s.r * s.r; this.fac[q] = g; this.alive[q] = 1;
-    this.posOf[q] = s.pos; this.slotOf.set(s.pos, q); this.nb[q] = []; this.bl[q] = [];
+    this.posOf[q] = s.pos; this.slotOf.set(s.pos, q); s._wq = q; this.nb[q] = []; this.bl[q] = [];
     this.hs[q] = mix32(s.pos[0], s.pos[1], s.pos[2], s.r); // (its hash for the live cache, once)
     if (q >= this.n) this.n = q + 1;
     if (2 * s.r + this.kS > this.cs) this.regrid(2 * s.r + this.kS + 1e-9);
@@ -279,21 +279,24 @@ export class BubbleWorld {
       // ones; a removed sphere that held two or more partners may have split its group, which a short walk from one of them usually rules
       // out by finding the others, else its pieces are walked and the pieces other than the first numbered afresh)
       const setGrp = (i, g) => { const o = this.grp[i]; if (o === g) return; if (o >= 0) this.grpSize.set(o, (this.grpSize.get(o) || 1) - 1); if (g >= 0) this.grpSize.set(g, (this.grpSize.get(g) || 0) + 1); this.grp[i] = g; this.dirtySph.add(i); };
-      const walk = (a, g, limit = Infinity, stopAt = null) => { // (the group of a, breadth first, numbered g (null: left as it is); at most limit spheres, or until every one of stopAt is reached; returns the spheres reached)
-        const seen = new Set([a]), queue = [a], want = stopAt ? new Set(stopAt) : null;
+      const walk = (a, g, limit = Infinity, stopAt = null) => { // (the group of a, breadth first, numbered g (null: left as it is); at most limit spheres, or until every one of stopAt is reached; returns the spheres reached: { has(j), list }, good until the next walk)
+        // (stage 5: the spheres reached marked in an array kept for it, by a number for each walk, not a Set: a dense cluster's group is thousands)
+        if (!this.walkSeen || this.walkSeen.length < this.n) this.walkSeen = new Int32Array(Math.max(256, 2 * this.n));
+        const S = this.walkSeen, st = (this.walkStamp = (this.walkStamp || 0) + 1), queue = [a], want = stopAt ? new Set(stopAt) : null;
+        S[a] = st;
         let left = want ? want.size - (want.has(a) ? 1 : 0) : -1;
-        for (let h = 0; h < queue.length && seen.size <= limit && left !== 0; h++) {
+        for (let h = 0; h < queue.length && queue.length <= limit && left !== 0; h++) {
           const i = queue[h];
           if (g !== null) setGrp(i, g);
-          for (const j of this.bl[i]) if (!seen.has(j)) { if (g !== null && !this.fullBuild && this.grp[j] === g) continue; seen.add(j); queue.push(j); if (want && want.has(j)) left--; } // (renumbering: a sphere already of the number is of the group already, its side is not walked again)
+          for (const j of this.bl[i]) if (S[j] !== st) { if (g !== null && !this.fullBuild && this.grp[j] === g) continue; S[j] = st; queue.push(j); if (want && want.has(j)) left--; } // (renumbering: a sphere already of the number is of the group already, its side is not walked again)
         }
-        return seen;
+        return { has: (j) => S[j] === st, list: queue };
       };
       this.sinceRelabel++;
       if (this.fullBuild || (this.relabelDue && this.sinceRelabel >= RELABEL_FRAMES)) {
         this.relabelDue = false; this.sinceRelabel = 0;
         const done = new Uint8Array(this.n);
-        for (let a = 0; a < this.n; a++) { if (done[a] || !this.alive[a] || !this.bl[a].length) continue; const g = this.nextGrp++; for (const i of walk(a, g)) done[i] = 1; }
+        for (let a = 0; a < this.n; a++) { if (done[a] || !this.alive[a] || !this.bl[a].length) continue; const g = this.nextGrp++; for (const i of walk(a, g).list) done[i] = 1; }
       } else {
         for (const P0 of this.blSplit) {
           const P = P0.filter((p) => this.alive[p]);
