@@ -211,7 +211,7 @@ export function jumpUniforms(jv, field, cam, extra = {}) {
   return {
     k, kTail, cam: camAt(v, k), camTail: camAt(v, kTail), f: g(cam.f), r: g(cam.r), u: g(cam.u),
     fromStar: [...E.from.d, E.from.m], toStar: [...E.to.d, E.to.m], fromC: field.fromC, toC: field.toC,
-    sceneK: jv.sceneK, speed: jv.speed ?? Math.min(1, (jv.rate || 0) / 0.1875), // (a gravity cross gives its own: its rate is the real one, too slow for the streaks to show) travel: D.map((x) => x / dl), bandW: k,
+    sceneK: jv.sceneK, speed: jv.speed ?? Math.min(1, (jv.rate || 0) / 0.1875) /* (a gravity cross gives its own: its rate is the real one, too slow for the streaks to show) */, travel: D.map((x) => x / dl), bandW: k,
     starK, endW, baseW, stretch: [St.sIn, St.sOut, STRETCH.starPush], body: [St.bIn, St.bOut, STRETCH.bodyPush], ...extra,
   };
 }
