@@ -153,6 +153,7 @@ export function terrainAtRef3(p, n, sM) {
   let q0 = hb0 + A.h0 * kc, q1 = hb1 + A.h1 * kc;
   q0 += (D.pl - q0) * D.pw; q1 += (D.pl - q1) * D.pw;
   const rl = p.rv ? riversAt(p.rv, n, sM, []) : [], RV = rl.length ? applyRivers(rl, px, py, pz, n[0], n[1], n[2], sM, q0, q1, true, {}, list.length && youngMask(list, px, py, pz, Rm) ? YOUNG : null) : { h0: q0, h1: q1, wet: 0, dry: 0 }; // (stage 5: rivers.js)
+  RV.h0 = q0 + (RV.h0 - q0) * (1 - D.pw); RV.h1 = q1 + (RV.h1 - q1) * (1 - D.pw);
   const at = (q) => { let h = q / 1000; if (p.seas) h = Math.max(h, 0.004); return applyFlats3(h, n, p.R, p.flats); };
   return { hKm: at(RV.h0), parKm: at(RV.h1), wetM, flags: D.flags, marks: [A.br, A.dk], riv: [RV.wet, RV.dry] };
 }

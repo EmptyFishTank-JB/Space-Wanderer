@@ -237,8 +237,8 @@ function height3(body, n, sM, flats, out, opt, keepBase = false) {
   q0 += (DRY.pl - q0) * DRY.pw; q1 += (DRY.pl - q1) * DRY.pw; // (a playa lies flat)
   // (stage 5: the rivers' valleys, canyons, fans and deltas, over everything before)
   const young = list.length && !(opt && opt.noRiv) && youngMask(list, px, py, pz, Rm) ? { k: YOUNG.k.slice(), r: YOUNG.r.slice(), n: YOUNG.n } : null; // (before the network is asked: making its nodes reuses the impacts' list)
-  const rv = opt && opt.noRiv ? null : riversOf(body), rl = rv ? riversAt(rv, n, sM, RLIST) : null;
-  if (rl && rl.length) { const R = applyRivers(rl, px, py, pz, n[0], n[1], n[2], sM, q0, q1, false, undefined, young); q0 = R.h0; q1 = R.h1; }
+  const pw = DRY.pw, rv = opt && opt.noRiv ? null : riversOf(body), rl = rv ? riversAt(rv, n, sM, RLIST) : null;
+  if (rl && rl.length) { const R = applyRivers(rl, px, py, pz, n[0], n[1], n[2], sM, q0, q1, false, undefined, young); q0 += (R.h0 - q0) * (1 - pw); q1 += (R.h1 - q1) * (1 - pw); } // (a playa stays level: the rivers end at its edge)
   for (let k = 0; k < 2; k++) {
     let h = (k ? q1 : q0) / 1000;
     if (body.seas) h = Math.max(h, SEA_H + 0.004);
