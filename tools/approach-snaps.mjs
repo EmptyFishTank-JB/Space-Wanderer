@@ -37,7 +37,7 @@ const WORLDS = {
   'earth-coast': { system: 'real:sol', body: 'earth', site: 'coast', name: 'Earth, a coast' },
   mars: { system: 'real:sol', body: 'mars', site: 'dry', name: 'Mars' },
   gen: { system: 'mw1:-1.-7.3.2', body: 'p4', site: 'coast', name: 'a generated world (mw1:-1.-7.3.2 p4)' },
-  water: { system: 'auto-water', body: null, site: 'any', name: 'a water world' },
+  water: { system: 'mw1:-8.-8.-3.1', body: 'p1', site: 'any', name: 'a water world (mw1:-8.-8.-3.1 p1)' },
 };
 const LIST = opt('--worlds', 'golden').split(',');
 for (const w of LIST) if (!WORLDS[w]) { console.log(`unknown world ${w}; worlds: ${Object.keys(WORLDS).join(', ')}`); process.exit(2); }
@@ -67,28 +67,11 @@ async function openPage(W) {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => console.log('page error:', e.message));
   p.on('console', (m) => { if ((m.type() === 'error' && !/404/.test(m.text())) || /shader|would not build/i.test(m.text())) console.log('console', m.type(), m.text().slice(0, 600)); });
-  let system = W.system;
-  if (system === 'auto-water') system = 'real:sol'; // (found below, from the galaxy's systems)
+  const system = W.system;
   // (--query's own flag=0 for one of the defaults takes it out: gpusea=0 leaves the card's sea off on a software card)
   const q = ['renderer=gpu', 'gpuframe=1', 'gpuground=1', 'gpusea=1', 'gputrack=1', ...(REAL ? [] : ['gpureal=1'])].filter((f) => !EXTRA.split('&').includes(f.replace('=1', '=0'))).join('&') + (EXTRA ? `&${EXTRA}` : '');
   await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${system}&${q}`);
   await p.waitForFunction(() => window.__pilot && window.__pilot.session && window.__pilot.session.scene, null, { timeout: 300000 });
-  if (W.system === 'auto-water') {
-    const found = await p.evaluate(async () => {
-      const S = await import('/src/space/system.js'), seed = window.__pilot.session.seed;
-      for (let x = -6; x <= 6; x++) for (let y = -6; y <= 6; y++) for (let z = -2; z <= 2; z++) {
-        const id = `mw1:${x}.${y}.${z}.1`;
-        let sys; try { sys = S.getSystem(seed, id, null); } catch { sys = null; }
-        const b = sys && sys.bodies && sys.bodies.find((b) => b.type === 'water_world' && b.landable !== false);
-        if (b) return { system: id, body: b.id };
-      }
-      return null;
-    });
-    if (!found) { console.log('no water world found among the systems tried'); await ctx.close(); return null; }
-    W.system = found.system; W.body = found.body; W.name = `a water world (${found.system} ${found.body})`;
-    await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${W.system}&${q}`);
-    await p.waitForFunction(() => window.__pilot && window.__pilot.session && window.__pilot.session.scene, null, { timeout: 300000 });
-  }
   await p.waitForTimeout(2500);
   await p.evaluate(() => window.__pilot.devOcean({ mode: 'ground' }));
   await p.waitForFunction(() => window.__pilot.dev.frameOn(), null, { timeout: 300000 }).catch(() => console.log('the card frame did not come on'));
