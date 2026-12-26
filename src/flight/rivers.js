@@ -15,7 +15,7 @@
 // gpu-terrain-river-glsl.js (same numbers, same order). The processor makes each patch's list (riverList, packRivers); the card reads it from a table, one row a patch, as stage 4's impacts.
 // Pure: no DOM.
 import { lhash } from './landforms.js';
-import { faceDir, dirToFace, cellCenter, cellAreaM2, cellsNear, latticeLevel, cellSizeM, projectToFace } from './cubesphere.js';
+import { faceDir, dirToFace, cellCenter, cellAreaM2, cellsNear, latticeLevel, cellSizeM, projectToFace, NARROWEST } from './cubesphere.js';
 
 export const RIVK = { seg: 1, fan: 2 };
 /** Records a patch's list holds at most, texels a record, rows of the card's table (one a patch of a pass). */
@@ -76,12 +76,12 @@ export function makeRivers(o) {
   for (let L = L0; levels.length < 5; L += 2) { const K = 32 * 2 ** L, cell = cellSizeM(Rm, K); if (cell < RIVER_MIN_CELL && levels.length) break; levels.push({ L, K, cell, half: cell * 0.75 }); }
   const NL = Math.max(1, Math.min(levels.length, Math.round(levels.length * Math.min(1, o.dens)) || 1));
   levels.length = o.kind === 'dry' ? Math.min(NL, 3) : NL;
-  const rv = { ...o, levels, memo: new Map(), gmemo: new Map(), cells: levels.map(() => new Map()), net0: null, canyons: (o.canyons || []).slice(), stats: { nodes: 0, g: 0 } };
+  const rv = { ...o, levels, memo: new Map(), gmemo: new Map(), cells: levels.map(() => new Map()), merged: new Map(), net0: null, canyons: (o.canyons || []).slice(), stats: { nodes: 0, g: 0 } };
   rv.canyons.forEach((C, i) => { C.id = 1e15 + i; });
   return rv;
 }
 const MEMO_MAX = 300000;
-function trim(rv) { if (rv.memo.size + rv.gmemo.size > MEMO_MAX) { rv.memo.clear(); rv.gmemo.clear(); rv.cells.forEach((m) => m.clear()); } }
+function trim(rv) { if (rv.memo.size + rv.gmemo.size + rv.merged.size > MEMO_MAX) { rv.memo.clear(); rv.gmemo.clear(); rv.merged.clear(); rv.cells.forEach((m) => m.clear()); } }
 
 const nodeKey = (k, f, ix, iy, K) => k + 8 * (f + 6 * (ix + K * iy));
 /** A node's unit direction: its cell's middle jittered within half the cell. */
@@ -273,17 +273,16 @@ function recordsOf(rv, N) {
     acc += seg[i];
   }
   // (a delta where a big river meets the sea; an alluvial fan where a steep stream leaves its mountains for gentle ground)
-  const S = (N.bed - T.z) / Math.max(1, tot);
   if (T.wetEnd && N.A > 20000 && (rv.deltaK ?? 1) > 0 && rv.kind !== 'dry') {
     const axis = unit(sub(T.p, N.p)), up = N.n, ax = unit(sub(axis, up.map((v) => v * dot(axis, up)))), R = Math.min(0.8 * tot, 9000 * Math.sqrt(N.A / 1e4) * (rv.deltaK ?? 1));
     out.push(makeFan(N.p, ax, R, Math.max(N.bed, 0) + sh.cd + 3, -4, 0.75, 0, 3 + Math.floor(3 * rnd(rv.seed, N.ix, N.iy, 11)), sh.cw * 0.45, sh.cd * 0.8, 1, (N.key * 3) % 4194301, N.key * 8 + 7));
-  } else if (T.M && S > 0.05 && N.k >= 1 && (rv.fanK ?? 1) > 0) {
-    const M = T.M, MT = M.tgt;
+  } else if (T.M && (N.h - T.M.h) / Math.max(1, tot) > 0.06 && N.k >= 1 && (rv.fanK ?? 1) > 0) { // (by the ground's own steepness: the beds are graded)
+    const M = T.M, MT = M.tgt, Sg = (N.h - M.h) / Math.max(1, tot);
     if (MT) {
-      const ml = Math.hypot(MT.p[0] - M.p[0], MT.p[1] - M.p[1], MT.p[2] - M.p[2]), so = (M.bed - MT.z) / Math.max(1, ml);
-      if (so < 0.02) {
+      const ml = Math.hypot(MT.p[0] - M.p[0], MT.p[1] - M.p[1], MT.p[2] - M.p[2]), so = (M.h - (MT.M ? MT.M.h : MT.z)) / Math.max(1, ml);
+      if (so < 0.3 * Sg && so < 0.02) {
         const dry = rv.kind === 'dry' ? 1 : N.arid, R = rv.levels[N.k].cell * (0.25 + 0.25 * dry) * (rv.fanK ?? 1), axis = unit(sub(MT.p, M.p)), up = M.n, ax = unit(sub(axis, up.map((v) => v * dot(axis, up))));
-        out.push(makeFan(M.p, ax, R, M.bed + 0.012 * R + 1, M.bed - 0.04 * R, 0.6 + 0.3 * rnd(rv.seed, N.ix, N.iy, 12), 1, 0, 0, 0, 0, (N.key * 5) % 4194301, N.key * 8 + 6));
+        out.push(makeFan(M.p, ax, R, M.h + 0.01 * R + 1, M.h - 0.035 * R, 0.6 + 0.3 * rnd(rv.seed, N.ix, N.iy, 12), 1, 0, 0, 0, 0, (N.key * 5) % 4194301, N.key * 8 + 6));
       }
     }
   }
@@ -314,23 +313,43 @@ function reaches(R, px, py, pz, r) {
   const dx = ax - ex * t, dy = ay - ey * t, dz = az - ez * t;
   return dx * dx + dy * dy + dz * dz < lim * lim;
 }
-const SEEN = new Set();
+let STAMP = 1;
+/** Visit the cells of level k a disk of radius rho (m) round n can touch (on every face it reaches; fewer than cubesphere.js cellsNear's square, which keeps a cell's margin). */
+function cellsCover(rv, k, n, rho, visit) {
+  const lv = rv.levels[k], K = lv.K, r = rho / (NARROWEST * lv.cell);
+  for (let f = 0; f < 6; f++) {
+    const p = projectToFace(n, f);
+    if (!p) continue;
+    const cu = ((p.u + 1) / 2) * K, cv = ((p.v + 1) / 2) * K, i0 = Math.max(0, Math.floor(cu - r)), i1 = Math.min(K - 1, Math.floor(cu + r)), j0 = Math.max(0, Math.floor(cv - r)), j1 = Math.min(K - 1, Math.floor(cv + r));
+    for (let y = j0; y <= j1; y++) for (let x = i0; x <= i1; x++) visit(f, x, y);
+  }
+}
+/** Everything that can reach a cell of level k, the coarser levels' and the world's canyons with it, in order; kept. */
+function mergedOf(rv, k, n) {
+  const [f, x, y] = cellOf(rv, k, n), key = nodeKey(k, f, x, y, rv.levels[k].K);
+  let list = rv.merged.get(key);
+  if (list) return list;
+  trim(rv);
+  const stamp = ++STAMP, lv = rv.levels[k], c = faceDir(f, cellCenter(lv.K, x), cellCenter(lv.K, y), [0, 0, 0]), Rm = rv.Rm;
+  list = [];
+  for (let j = 0; j <= k; j++) { const [g, a, b] = j === k ? [f, x, y] : cellOf(rv, j, c); for (const R of cellRecs(rv, j, g, a, b)) if (R._s !== stamp) { R._s = stamp; list.push(R); } }
+  for (const R of rv.canyons) if (reaches(R, c[0] * Rm, c[1] * Rm, c[2] * Rm, lv.half)) list.push(R);
+  list.sort(byOrder);
+  rv.merged.set(key, list);
+  return list;
+}
 /**
  * The records whose effect reaches the direction n on a grid of spacing sM (m), in the order they are applied, into out. rv: the world's (terrain3.js riversOf).
  */
 export function riversAt(rv, n, sM, out = []) {
   out.length = 0;
   if (!rv) return out;
-  const Rm = rv.Rm, px = n[0] * Rm, py = n[1] * Rm, pz = n[2] * Rm;
-  const near = (R) => reaches(R, px, py, pz, 0);
-  SEEN.clear();
-  for (let k = 0; k < rv.levels.length; k++) {
-    if (!(rv.levels[k].cell > BAND_LO * sM)) break;
-    const [f, x, y] = cellOf(rv, k, n);
-    for (const R of cellRecs(rv, k, f, x, y)) if (R.size > BAND_LO * sM && !SEEN.has(R.id) && near(R)) { SEEN.add(R.id); out.push(R); }
-  }
-  for (const R of rv.canyons) if (R.size > BAND_LO * sM && near(R)) out.push(R);
-  return out.length > 1 ? out.sort(byOrder) : out;
+  const Rm = rv.Rm, px = n[0] * Rm, py = n[1] * Rm, pz = n[2] * Rm, cut = BAND_LO * sM;
+  let k = -1;
+  while (k + 1 < rv.levels.length && rv.levels[k + 1].cell > cut) k++;
+  if (k < 0) { for (const R of rv.canyons) if (R.size > cut && reaches(R, px, py, pz, 0)) out.push(R); return out.length > 1 ? out.sort(byOrder) : out; }
+  for (const R of mergedOf(rv, k, n)) if (R.size > cut && reaches(R, px, py, pz, 0)) out.push(R);
+  return out;
 }
 /**
  * A patch's list for the card: every record that reaches any of its samples (mid: its middle, m, body-fixed; rho: how far its farthest sample is, m) on its grid of spacing sM, in order. stats
@@ -339,15 +358,13 @@ export function riversAt(rv, n, sM, out = []) {
 export function riverList(rv, mid, rho, sM, out = [], stats = null) {
   out.length = 0;
   if (!rv) return out;
-  const Rm = rv.Rm, ml = Math.hypot(mid[0], mid[1], mid[2]), n = [mid[0] / ml, mid[1] / ml, mid[2] / ml];
-  const near = (R) => reaches(R, mid[0], mid[1], mid[2], rho);
-  SEEN.clear();
+  const ml = Math.hypot(mid[0], mid[1], mid[2]), n = [mid[0] / ml, mid[1] / ml, mid[2] / ml], cut = BAND_LO * sM, stamp = ++STAMP;
+  const take = (R) => { if (R._s !== stamp) { R._s = stamp; if (R.size > cut && reaches(R, mid[0], mid[1], mid[2], rho)) out.push(R); } };
   for (let k = 0; k < rv.levels.length; k++) {
-    const lv = rv.levels[k];
-    if (!(lv.cell > BAND_LO * sM)) break;
-    cellsNear(n, Rm, lv.K, rho + lv.half, (f, x, y) => { for (const R of cellRecs(rv, k, f, x, y)) if (R.size > BAND_LO * sM && !SEEN.has(R.id) && near(R)) { SEEN.add(R.id); out.push(R); } });
+    if (!(rv.levels[k].cell > cut)) break;
+    cellsCover(rv, k, n, rho, (f, x, y) => { for (const R of cellRecs(rv, k, f, x, y)) take(R); });
   }
-  for (const R of rv.canyons) if (R.size > BAND_LO * sM && near(R)) out.push(R);
+  for (const R of rv.canyons) take(R);
   out.sort(byOrder);
   if (out.length > MAX_RIV) { if (stats) stats.over = (stats.over || 0) + out.length - MAX_RIV; out.length = MAX_RIV; }
   if (stats) stats.max = Math.max(stats.max || 0, out.length);
