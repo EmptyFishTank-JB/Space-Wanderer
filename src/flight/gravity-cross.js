@@ -264,7 +264,7 @@ export function crossTick(session, dt, ctx = {}) {
   if (J.stop) return stopTick(session, J, step, prepMs);
   // the clock: held just short of the switch while the destination (or the trip's whole sky) isn't ready
   const ready = leg.targetIsLive || J.phase === 'in' || (J.destinationStatus === 'ready' && ctx.fieldReady !== false);
-  let next = J.tau + step;
+  let next = Math.min(P.T, J.tau + step); // (never past the leg's end: the drop)
   const hold = P.tArr - 1e-6;
   if (!ready && next > hold) { next = Math.max(J.tau, Math.min(next, hold)); J.waited += step; J.phase = 'waiting'; }
   const burnt = next - J.tau;
@@ -388,6 +388,7 @@ export function resumeCross(session, toId, o) {
  */
 export function commitCross(session, profile) {
   const J = session.jump, sh = session.ship, oldSys = session.scene.sys;
+  if (!J || J.kind !== 'cross' || J.phase === 'in' || J.committed) return null; // (a second call: done already)
   const plan = planArrival(session);
   const sp = J.sp;
   const r = commitArrival(session, profile, plan, { cross: true });
