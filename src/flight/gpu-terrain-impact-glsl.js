@@ -3,12 +3,18 @@
 // impMask() is called before the landforms (the ranges give way inside craters, volcanoes and maria), impApply() after the dry land; it leaves the card's marks in gImp (bright, dark).
 import { MAX_IMP, IMP_TEXELS } from './impacts.js';
 
+const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
+/** The secondary chains' rows: nine ways out (impacts.js crater). */
+const SEC = Array.from({ length: 9 }, (_, k) => (k * 6.2831853) / 9);
+
 export const IMP_LIB = `
 #define MAX_IMP ${MAX_IMP}
 uniform highp sampler2D uImp;
 uniform int uImpN;
 uniform int uImpRow;
 vec2 gImp = vec2(0.0);
+const float SEC_C[9] = float[9](${SEC.map((a) => f(Math.cos(a))).join(', ')});
+const float SEC_S[9] = float[9](${SEC.map((a) => f(Math.sin(a))).join(', ')});
 vec4 iT(int i, int k) { return texelFetch(uImp, ivec2(i * ${IMP_TEXELS} + k, uImpRow), 0); }
 uint ikey(int seed, int k) { return hmix(hmix(hmix(uint(seed) * 0x165667b1u + uint(k)))); }
 // gradient noise on a feature's own small coordinates (landforms.js gnoise at e = 0), held to -1..1
@@ -64,16 +70,15 @@ float iCrater(float R, float a, int seed, vec4 t2, vec4 t3, vec4 t4, float x, fl
   if (t4.y > 0.0) h -= t4.y * (2.0 - smth(1.41, 1.49, xr) - smth(1.96, 2.04, xr));
   if (soft > 0.0) { float q = (xr - 1.0) / 0.32; h = mix(h, (hr - d) * (1.0 - smth(0.0, 1.1, xr)) + hr * exp(-(q * q)) * (1.0 - smth(0.55 * xe, xe, xr)), soft); }
   if (R > 4000.0 && a < 0.3 && xr > 1.5 && xr < xe) {
-    float th = atan(sn, cs);
-    int sec = int(floor((th / 6.2831853) * 9.0 + 0.5));
-    float dth = th - (float(sec) * 6.2831853) / 9.0, along = xr * cos(dth), lat = xr * sin(dth);
-    int j0 = int(floor((along - 1.5) / 0.22));
+    int sec = int(floor((atan(sn, cs) / 6.2831853) * 9.0 + 0.5)), sk = sec < 0 ? sec + 9 : sec; // (the chain's row: its way out from a table, not the card's own trigonometry)
+    float along = xr * (cs * SEC_C[sk] + sn * SEC_S[sk]), lat = xr * (sn * SEC_C[sk] - cs * SEC_S[sk]);
+    int j0 = int(floor((along - 1.5) / 0.22 + 0.25)) - 1;
     for (int j = j0; j <= j0 + 1; j++) {
       int q = (sec + 64) * 1024 + j + 512;
       if (dRnd(seed, q, 1, 0) > 0.75) continue;
       float rho = 0.045 + 0.04 * dRnd(seed, q, 1, 1), sa = 1.5 + (float(j) + 0.5 + 0.5 * (dRnd(seed, q, 1, 2) - 0.5)) * 0.22, so = (dRnd(seed, q, 1, 3) - 0.5) * 0.12 * sa;
       float dd = length(vec2(along - sa, lat - so)) / rho;
-      if (dd < 1.3) h += 0.4 * rho * R * (1.0 - a / 0.3) * smth(2.0 * sp, 4.0 * sp, rho * R) * (dd < 1.0 ? dd * dd - 0.85 : 0.15 * (1.0 - smth(1.0, 1.3, dd))) * (1.0 - smth(0.7 * xe, xe, xr));
+      if (dd < 1.3) h += 0.25 * rho * R * (1.0 - a / 0.3) * smth(2.0 * sp, 4.0 * sp, rho * R) * (dd < 1.0 ? dd * dd - 0.85 : 0.15 * (1.0 - smth(1.0, 1.3, dd))) * (1.0 - smth(0.7 * xe, xe, xr));
     }
   }
   iK = 0.92 * (1.0 - smth(0.8, 1.02, xr)) * (1.0 - 0.6 * a) * ff;
@@ -108,7 +113,7 @@ float iStrato(float R, vec4 t2, vec4 t3, vec4 t4, float x, float cs, float sn, f
     h = H * pow(1.0 - x, e);
     if (t3.y > 0.0) h *= 1.0 - t3.y * (1.0 - smth(0.0, 0.35, abs(N0))) * 4.0 * x * (1.0 - x) * smth(2.0 * sp, 6.0 * sp, x * R * 0.1);
     if (xk > 0.0) { float rim = H * pow(1.0 - xk, e), u = x / xk; h += (rim - dk * (1.0 - min(1.0, u * u)) - h) * (1.0 - smth(0.85 * xk, xk, x)); }
-    if (t3.z > -5.0) h -= smth(0.8, 0.95, cs * cos(t3.z) + sn * sin(t3.z)) * t3.w * H * (1.0 - smth(0.0, 0.6, x));
+    if (t3.z > -5.0) h -= smth(0.8, 0.95, cs * t4.z + sn * t4.w) * t3.w * H * (1.0 - smth(0.0, 0.6, x));
   }
   iK = 0.85 * (1.0 - smth(0.6, 1.0, x)) * ff;
   if (marks) { iBr = 0.0; iDk = x < 1.0 ? t4.y * (1.0 - smth(0.0, 0.1, abs(N1))) * 4.0 * x * (1.0 - x) : 0.0; }

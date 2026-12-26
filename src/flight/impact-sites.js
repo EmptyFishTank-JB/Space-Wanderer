@@ -116,7 +116,7 @@ function solFeat(body, e, Dt, Rm, i) {
   }
   if (e.k === IMP.mare) return makeFeat(IMP.mare, n, east, e.rLo * D * Rm * 0.95, e.t, seed, ordOf(e.t), [0, e.rLa * D * Rm * 0.95, 120, 1], Rm, e.name);
   if (e.k === IMP.shield) return makeFeat(IMP.shield, n, east, e.Rkm * 1000, e.t, seed, ordOf(e.t), [e.Hkm * 1000, e.xc ?? 0.08, (e.dcKm ?? 0.3) * 1000, (e.HsKm ?? 0) * 1000, e.xs ?? 0.92, e.lobe ?? 0.08, e.ridges ?? 0.008, e.dark ?? 0.3], Rm, e.name);
-  if (e.k === IMP.strato) return makeFeat(IMP.strato, n, east, e.Rkm * 1000, e.t, seed, ordOf(e.t), [e.Hkm * 1000, e.xk ?? 0.04, (e.dkKm ?? 0.12) * 1000, e.gully ?? 0.08, e.breach != null ? (90 - e.breach) * D : -10, e.breachK ?? 0, e.e ?? 1.8, e.dark ?? 0.2], Rm, e.name);
+  if (e.k === IMP.strato) { const b = e.breach != null ? (90 - e.breach) * D : -10; return makeFeat(IMP.strato, n, east, e.Rkm * 1000, e.t, seed, ordOf(e.t), [e.Hkm * 1000, e.xk ?? 0.04, (e.dkKm ?? 0.12) * 1000, e.gully ?? 0.08, b, e.breachK ?? 0, e.e ?? 1.8, e.dark ?? 0.2, Math.cos(b), Math.sin(b)], Rm, e.name); }
   if (e.k === IMP.cones) return makeFeat(IMP.cones, n, east, e.Rkm * 1000, e.t, seed, ordOf(e.t), [e.lamKm * 1000, e.dens, e.Hm, e.dark ?? 0.5], Rm, e.name);
   if (e.k === IMP.caldera) return makeFeat(IMP.caldera, n, east, e.Rkm * 1000, e.t, seed, ordOf(e.t), [e.dcM, e.wall ?? 0.08, e.dome ?? 0, e.rimM ?? 50, e.dark ?? 0], Rm, e.name);
   return makeFeat(IMP.rise, n, east, e.Rkm * 1000, e.t, seed, ordOf(e.t), [e.Hkm * 1000, e.lobe ?? 0.12], Rm, e.name);
@@ -199,7 +199,8 @@ function genFeats(body, G, kn, at, hot, Dt, Rm, plates) {
     const H = Math.min(4500, ceilM * 0.3) * (0.4 + 0.6 * r(1000 + i, 3)) * Math.sqrt(G.drama / 1.6) * gK ** 0.5, Rv = H * (3.2 + 2 * r(1000 + i, 4));
     if (!clear(n, Rv)) continue;
     const t = 0.02 + 0.2 * r(1000 + i, 5), br = r(1000 + i, 6) < 0.15;
-    out.push(makeFeat(IMP.strato, n, east(n), Rv, t, 7000 + i, ordOf(t), [H, 0.03 + 0.05 * r(1000 + i, 7), H * 0.08, 0.06 * Math.min(1.6, G.drama), br ? 6.2831853 * r(1000 + i, 8) : -10, br ? 0.3 : 0, 1.6 + 0.6 * r(1000 + i, 12), 0.2], Rm, `stratovolcano ${i}`));
+    const baz = br ? 6.2831853 * r(1000 + i, 8) : -10;
+    out.push(makeFeat(IMP.strato, n, east(n), Rv, t, 7000 + i, ordOf(t), [H, 0.03 + 0.05 * r(1000 + i, 7), H * 0.08, 0.06 * Math.min(1.6, G.drama), baz, br ? 0.3 : 0, 1.6 + 0.6 * r(1000 + i, 12), 0.2, Math.cos(baz), Math.sin(baz)], Rm, `stratovolcano ${i}`));
     k++;
   }
   // cinder cone fields and calderas: round the volcanoes and on their own

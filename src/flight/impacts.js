@@ -270,6 +270,7 @@ export function impactMask(list, px, py, pz, Rm) {
   return m;
 }
 
+const SEC_C = Array.from({ length: 9 }, (_, k) => Math.fround(Math.cos((k * 6.2831853) / 9))), SEC_S = Array.from({ length: 9 }, (_, k) => Math.fround(Math.sin((k * 6.2831853) / 9)));
 const G = { r: 0, x: 0, cs: 1, sn: 0, lx: 0, ly: 0 };
 /** The sample's place against a feature: r (m along the ground), x (r / R), cs, sn (the azimuth from e1 toward n x e1), lx, ly (m along e1 and n x e1). False out of reach. */
 function geom(F, px, py, pz, Rm, reach) {
@@ -312,16 +313,16 @@ function crater(F, x, cs, sn, sp, marks) {
   } else h = (hr / (xr * xr * xr)) * (1 - smooth(0.55 * xe, xe, xr)) * (1 + 0.35 * N[3] * (1 - a) * smooth(1, 1.4, xr) * smooth(2 * sp, 6 * sp, R * 0.25));
   if (p[7] > 0) h -= p[7] * (2 - smooth(1.41, 1.49, xr) - smooth(1.96, 2.04, xr)); // (the outer rings: scarps facing in)
   if (soft > 0) h = mix(h, (hr - d) * (1 - smooth(0, 1.1, xr)) + hr * Math.exp(-(((xr - 1) / 0.32) ** 2)) * (1 - smooth(0.55 * xe, xe, xr)), soft);
-  // secondary chains: pits in rows out from a big young crater
+  // secondary chains: pits in rows out from a big young crater (nine rows; their ways from a table both twins share)
   if (R > 4000 && a < 0.3 && xr > 1.5 && xr < xe) {
-    const th = Math.atan2(sn, cs), m = 9, sec = Math.floor((th / 6.2831853) * m + 0.5), dth = th - (sec * 6.2831853) / m;
-    const along = xr * Math.cos(dth), lat = xr * Math.sin(dth), j0 = Math.floor((along - 1.5) / 0.22);
+    const sec = Math.floor((Math.atan2(sn, cs) / 6.2831853) * 9 + 0.5), sk = sec < 0 ? sec + 9 : sec, c = SEC_C[sk], sk2 = SEC_S[sk];
+    const along = xr * (cs * c + sn * sk2), lat = xr * (sn * c - cs * sk2), j0 = Math.floor((along - 1.5) / 0.22 + 0.25) - 1; // (a pit reaches half a step either way of its middle, which lies in the middle half of its step)
     for (let j = j0; j <= j0 + 1; j++) {
       const q = (sec + 64) * 1024 + j + 512;
       if (rnd(F.seed, q, 1, 0) > 0.75) continue;
       const rho = 0.045 + 0.04 * rnd(F.seed, q, 1, 1), sa = 1.5 + (j + 0.5 + 0.5 * (rnd(F.seed, q, 1, 2) - 0.5)) * 0.22, so = (rnd(F.seed, q, 1, 3) - 0.5) * 0.12 * sa;
       const dd = Math.hypot(along - sa, lat - so) / rho;
-      if (dd < 1.3) h += 0.4 * rho * R * (1 - a / 0.3) * smooth(2 * sp, 4 * sp, rho * R) * (dd < 1 ? dd * dd - 0.85 : 0.15 * (1 - smooth(1, 1.3, dd))) * (1 - smooth(0.7 * xe, xe, xr));
+      if (dd < 1.3) h += 0.25 * rho * R * (1 - a / 0.3) * smooth(2 * sp, 4 * sp, rho * R) * (dd < 1 ? dd * dd - 0.85 : 0.15 * (1 - smooth(1, 1.3, dd))) * (1 - smooth(0.7 * xe, xe, xr));
     }
   }
   K.k = 0.92 * (1 - smooth(0.8, 1.02, xr)) * (1 - 0.6 * a) * ff;
@@ -365,7 +366,7 @@ function strato(F, x, cs, sn, sp, marks) {
     h = H * Math.pow(1 - x, e);
     if (p[3] > 0) h *= 1 - p[3] * (1 - smooth(0, 0.35, Math.abs(N[0]))) * 4 * x * (1 - x) * smooth(2 * sp, 6 * sp, x * R * 0.1);
     if (xk > 0) { const rim = H * Math.pow(1 - xk, e), u = x / xk; h += (rim - dk * (1 - Math.min(1, u * u)) - h) * (1 - smooth(0.85 * xk, xk, x)); }
-    if (p[4] > -5) h -= smooth(0.8, 0.95, cs * Math.cos(p[4]) + sn * Math.sin(p[4])) * p[5] * H * (1 - smooth(0, 0.6, x)); // (a breached crater, a sector blown out)
+    if (p[4] > -5) h -= smooth(0.8, 0.95, cs * p[8] + sn * p[9]) * p[5] * H * (1 - smooth(0, 0.6, x)); // (a breached crater, a sector blown out: p[8], p[9] its way)
   }
   K.k = 0.85 * (1 - smooth(0.6, 1, x)) * ff;
   if (marks) { K.br = 0; K.dk = x < 1 ? p[7] * (1 - smooth(0, 0.1, Math.abs(N[1]))) * 4 * x * (1 - x) : 0; }
