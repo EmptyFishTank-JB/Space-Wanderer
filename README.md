@@ -642,6 +642,13 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   (`src/render/bubblefill-worker.js`); the haze's instances are kept and placed by its vertex shader; the map looks through the stars drawn this
   frame instead of all 12,000. `node tools/galmap-rec.mjs` times the recording in Node (a stand-in card that only counts uploads),
   `node tools/galmap-stage4.mjs [--realgpu] [--motion orbit,pan] [--territory haze] [--profile]` in the browser.
+  **Stage 5** (2026-12-26, `docs/galaxy-map/gpu-stage5.md`) put the stars on the card: every star of the field is a slot of a buffer kept on the card
+  (`src/render/gpu/mapstars.js`, its static numbers written only when a star comes or changes, one float a slot a frame for its strength), placed, sized
+  and drawn by the shader (the REALISTIC glint one instance, not a box a pixel); the processor only works out where the stars are on the screen (the
+  pick, the sight, the names) in one lean pass. The bubbles' set is kept while it stands, a string's texels are kept, names hold their places with a
+  little hysteresis, and the filled territory's worker falls back to the frames where it cannot load (the desktop build's `app://`).
+  `node tools/galmap-stage5.mjs [--realgpu] [--shots dir]` compares each view's picture with and without the deck; `node tools/galmap-rec.mjs --deck off`
+  times stage 4's way in the same checkout.
   **The flight's models** are on the card too (stage 4a: ships, stations, asteroids and wrecks, ring rocks and the rover:
   `src/flight/gpu-models.js`, its shader `gpu-models-glsl.js`, its WebGL2 calls `gpu-models-draw.js`). The processor lights
   each polygon of a mesh in JavaScript and rasterizes it flat or by the texel; the card is handed the same meshes (the
