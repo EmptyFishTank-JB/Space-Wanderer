@@ -10,7 +10,7 @@ import { growsFlora } from './flora.js';
 import { SpaceRenderer, skyPoints, atmoOf, inClouds, coronaOf, airDepth } from './render.js';
 import { Raster, pack } from '../walk/raster.js';
 import { makeCanvas } from '../render/celestial.js';
-import { solid, groundUnder } from './world3d.js';
+import { solid, groundUnder, bedDepthM } from './world3d.js';
 import { gpuMade, gpuDevice, gpuFailed, frameState, gpuNearCloudWanted, gpuCloud3dSteps, gpuCloudShadow } from '../render/gpu/context.js';
 import { frameOf } from '../render/gpu/frame.js';
 import { gpuCompose, BlendList } from '../render/gpu/compose-gl.js';
@@ -861,10 +861,12 @@ export class GraphicsRenderer extends SpaceRenderer {
     if (!G) return;
     const { body } = near, { cam } = o, spin = -body.spin;
     const eyeB = rotate(v3.sub(cam.p, body.c), body.axis, spin);
-    const P = planUnder({ body, eyeB, fB: rotate(cam.f, body.axis, spin), rB: rotate(cam.r, body.axis, spin), uB: rotate(cam.u, body.axis, spin), Lb: rotate(v3.norm(v3.mul(body.c, -1)), body.axis, spin), skyC: skyOf(body.b), atmo: atmoOf(body), t: (this.o.scene.mt ?? o.t ?? 0) % 3600 }, { W: this.R.w, H: this.R.h, focal: this.R.focal }, this.underBlock || (this.underBlock = new Float32Array(UNDER_FLOATS)));
+    const mt = this.o.scene.mt ?? o.t ?? 0;
+    const P = planUnder({ body, eyeB, fB: rotate(cam.f, body.axis, spin), rB: rotate(cam.r, body.axis, spin), uB: rotate(cam.u, body.axis, spin), Lb: rotate(v3.norm(v3.mul(body.c, -1)), body.axis, spin), skyC: skyOf(body.b), atmo: atmoOf(body), t: mt % 3600, mt, get pal() { return typePalette(body.b); },
+      get floorM() { return bedDepthM(body, v3.norm(eyeB)); } }, { W: this.R.w, H: this.R.h, focal: this.R.focal }, this.underBlock || (this.underBlock = new Float32Array(UNDER_FLOATS))); // (the waves at the mission's time: under them, not the mean level; the palette and the floor's depth read only once the eye is near the water)
     if (!P) return;
     const t0 = performance.now();
-    try { G.over(this.forCard(), this.underBlock); G.ok(); this.stats.gpuUnder = { ok: true, ms: +(performance.now() - t0).toFixed(2), depth: +P.depth.toFixed(1) }; } catch (e) { G.failed(e); this.gpuProblem(e); }
+    try { G.over(this.forCard(), this.underBlock); G.ok(); this.stats.gpuUnder = { ok: true, ms: +(performance.now() - t0).toFixed(2), depth: +P.depth.toFixed(2), straddle: P.straddle, waves: P.waves }; } catch (e) { G.failed(e); this.gpuProblem(e); }
   }
   /** Nyxar's lakes and Kelvaris's leads and sea ice (gpu-lakes.js): one pass over the frame by its depth, in the one GPU frame only. this.stats.gpuLakes: { ok, ms, regions }. */
   lakesOnCard(R, f, o) {
