@@ -7,6 +7,7 @@ import { dryFlags } from './terrain3.js';
 /** Sand, pavement and strata colors (0..255) of a world: Sol's by the real ones, a generated world's picked by its seed. */
 export function dryColors(body) {
   const b = body.b || body;
+  if (b.landforms && b.landforms.colors) return b.landforms.colors; // (a hand-made world's own: ice, not tan rock)
   if (isSol(body)) {
     if (b.id === 'mars') return { sand: [96, 66, 54], pave: [138, 84, 56], strata: [166, 102, 70] }; // (Mars's dunes are dark basalt sand on rusty ground)
     if (b.id === 'titan') return { sand: [70, 52, 38], pave: [132, 100, 62], strata: [126, 100, 70] };
