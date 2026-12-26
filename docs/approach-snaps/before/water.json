@@ -1,0 +1,3167 @@
+{
+ "world": "a water world (mw1:-8.-8.-3.1 p1)",
+ "system": "mw1:-8.-8.-3.1",
+ "body": "p1",
+ "site": {
+  "lat": 34.3775,
+  "lon": 157,
+  "R": 5099,
+  "wet": true,
+  "ground": 0
+ },
+ "tag": "before",
+ "steps": 320,
+ "from": 30000,
+ "to": 0.05,
+ "dtMs": 50,
+ "perStep": 3,
+ "k": 2.6,
+ "min": 1.2,
+ "real": false,
+ "flagged": [
+  {
+   "step": 192,
+   "fromKm": 10.4106,
+   "toKm": 9.9853,
+   "ratio": 2.62,
+   "value": 10.19,
+   "base": 3.89,
+   "regions": [
+    3
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step192-9.985km.png"
+  },
+  {
+   "step": 193,
+   "fromKm": 9.9853,
+   "toKm": 9.5774,
+   "ratio": 4.64,
+   "value": 17.38,
+   "base": 3.75,
+   "regions": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    37
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step193-9.577km.png"
+  },
+  {
+   "step": 194,
+   "fromKm": 9.5774,
+   "toKm": 9.1862,
+   "ratio": 6.2,
+   "value": 26.73,
+   "base": 4.31,
+   "regions": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    28,
+    29,
+    37,
+    46
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step194-9.186km.png"
+  },
+  {
+   "step": 195,
+   "fromKm": 9.1862,
+   "toKm": 8.8109,
+   "ratio": 6.83,
+   "value": 29.32,
+   "base": 4.29,
+   "regions": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    26,
+    28,
+    29,
+    46
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step195-8.811km.png"
+  },
+  {
+   "step": 196,
+   "fromKm": 8.8109,
+   "toKm": 8.451,
+   "ratio": 3.53,
+   "value": 15.15,
+   "base": 4.29,
+   "regions": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step196-8.451km.png"
+  },
+  {
+   "step": 203,
+   "fromKm": 6.5801,
+   "toKm": 6.3113,
+   "ratio": 4.56,
+   "value": 34.43,
+   "base": 7.55,
+   "regions": [
+    46
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step203-6.311km.png"
+  },
+  {
+   "step": 204,
+   "fromKm": 6.3113,
+   "toKm": 6.0534,
+   "ratio": 2.98,
+   "value": 28.41,
+   "base": 9.54,
+   "regions": [
+    46
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step204-6.053km.png"
+  },
+  {
+   "step": 205,
+   "fromKm": 6.0534,
+   "toKm": 5.8062,
+   "ratio": 2.74,
+   "value": 33.8,
+   "base": 12.34,
+   "regions": [
+    46
+   ],
+   "systems": [
+    "near-ground rings (gpu-ground) [grids]",
+    "near-ground mesh plan (ground.js)"
+   ],
+   "changes": [
+    {
+     "key": "gpuGround.grids",
+     "from": 8,
+     "to": 9
+    },
+    {
+     "key": "groundTris",
+     "from": 3200,
+     "to": 3584
+    }
+   ],
+   "file": "step205-5.806km.png"
+  },
+  {
+   "step": 209,
+   "fromKm": 5.1233,
+   "toKm": 4.914,
+   "ratio": 3.41,
+   "value": 25,
+   "base": 7.34,
+   "regions": [
+    0,
+    1,
+    3,
+    5,
+    6,
+    7
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step209-4.914km.png"
+  },
+  {
+   "step": 211,
+   "fromKm": 4.7133,
+   "toKm": 4.5207,
+   "ratio": 4.32,
+   "value": 27.25,
+   "base": 6.3,
+   "regions": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    39
+   ],
+   "systems": [
+    "near-ground rings (gpu-ground) [grids]",
+    "near-ground mesh plan (ground.js)"
+   ],
+   "changes": [
+    {
+     "key": "gpuGround.grids",
+     "from": 9,
+     "to": 8
+    },
+    {
+     "key": "groundTris",
+     "from": 3584,
+     "to": 3200
+    }
+   ],
+   "file": "step211-4.521km.png"
+  },
+  {
+   "step": 214,
+   "fromKm": 4.1589,
+   "toKm": 3.989,
+   "ratio": 3.15,
+   "value": 27.56,
+   "base": 8.76,
+   "regions": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    41
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step214-3.989km.png"
+  },
+  {
+   "step": 216,
+   "fromKm": 3.8261,
+   "toKm": 3.6698,
+   "ratio": 2.96,
+   "value": 14.41,
+   "base": 4.87,
+   "regions": [
+    30,
+    38
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step216-3.670km.png"
+  },
+  {
+   "step": 217,
+   "fromKm": 3.6698,
+   "toKm": 3.5199,
+   "ratio": 7.65,
+   "value": 30.03,
+   "base": 3.93,
+   "regions": [
+    30,
+    38
+   ],
+   "systems": [
+    "sea and cloud sheet (gpu-sea) [levels]",
+    "sea and cloud sheet (gpu-sea) [quads]",
+    "sea and cloud sheet (gpu-sea) [issued]"
+   ],
+   "changes": [
+    {
+     "key": "gpuSea.levels",
+     "from": 6,
+     "to": 7
+    },
+    {
+     "key": "gpuSea.quads",
+     "from": 43776,
+     "to": 50688
+    },
+    {
+     "key": "gpuSea.issued",
+     "from": 43776,
+     "to": 50688
+    }
+   ],
+   "file": "step217-3.520km.png"
+  },
+  {
+   "step": 218,
+   "fromKm": 3.5199,
+   "toKm": 3.3761,
+   "ratio": 9.44,
+   "value": 35.2,
+   "base": 3.73,
+   "regions": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    38
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step218-3.376km.png"
+  },
+  {
+   "step": 219,
+   "fromKm": 3.3761,
+   "toKm": 3.2382,
+   "ratio": 13.8,
+   "value": 36.06,
+   "base": 2.61,
+   "regions": [
+    38,
+    39,
+    44,
+    47
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step219-3.238km.png"
+  },
+  {
+   "step": 220,
+   "fromKm": 3.2382,
+   "toKm": 3.1059,
+   "ratio": 17.87,
+   "value": 45.53,
+   "base": 2.55,
+   "regions": [
+    39,
+    47
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step220-3.106km.png"
+  },
+  {
+   "step": 221,
+   "fromKm": 3.1059,
+   "toKm": 2.979,
+   "ratio": 7.8,
+   "value": 12.69,
+   "base": 1.63,
+   "regions": [
+    32,
+    39
+   ],
+   "systems": [
+    "material detail"
+   ],
+   "changes": [
+    {
+     "key": "detail",
+     "to": 0
+    }
+   ],
+   "file": "step221-2.979km.png"
+  },
+  {
+   "step": 225,
+   "fromKm": 2.6287,
+   "toKm": 2.5213,
+   "ratio": 3.31,
+   "value": 24.16,
+   "base": 7.3,
+   "regions": [
+    24
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step225-2.521km.png"
+  },
+  {
+   "step": 227,
+   "fromKm": 2.4183,
+   "toKm": 2.3195,
+   "ratio": 3.89,
+   "value": 55.81,
+   "base": 14.33,
+   "regions": [
+    32
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step227-2.320km.png"
+  },
+  {
+   "step": 228,
+   "fromKm": 2.3195,
+   "toKm": 2.2248,
+   "ratio": 3.02,
+   "value": 35.85,
+   "base": 11.88,
+   "regions": [
+    32
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step228-2.225km.png"
+  },
+  {
+   "step": 230,
+   "fromKm": 2.1339,
+   "toKm": 2.0467,
+   "ratio": 3.08,
+   "value": 30.91,
+   "base": 10.03,
+   "regions": [
+    25
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step230-2.047km.png"
+  },
+  {
+   "step": 231,
+   "fromKm": 2.0467,
+   "toKm": 1.9631,
+   "ratio": 4.67,
+   "value": 18.67,
+   "base": 4,
+   "regions": [
+    24
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step231-1.963km.png"
+  },
+  {
+   "step": 232,
+   "fromKm": 1.9631,
+   "toKm": 1.8829,
+   "ratio": 15.77,
+   "value": 47.29,
+   "base": 3,
+   "regions": [
+    1,
+    2,
+    16,
+    17,
+    24,
+    25,
+    32
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step232-1.883km.png"
+  },
+  {
+   "step": 233,
+   "fromKm": 1.8829,
+   "toKm": 1.806,
+   "ratio": 5.39,
+   "value": 18.14,
+   "base": 3.37,
+   "regions": [
+    1,
+    2,
+    3,
+    8,
+    11,
+    16,
+    32,
+    40
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step233-1.806km.png"
+  },
+  {
+   "step": 234,
+   "fromKm": 1.806,
+   "toKm": 1.7322,
+   "ratio": 3.66,
+   "value": 12.09,
+   "base": 3.31,
+   "regions": [
+    1,
+    2,
+    3,
+    7,
+    11,
+    13
+   ],
+   "systems": [
+    "sea and cloud sheet (gpu-sea) [levels]",
+    "sea and cloud sheet (gpu-sea) [quads]",
+    "sea and cloud sheet (gpu-sea) [issued]"
+   ],
+   "changes": [
+    {
+     "key": "gpuSea.levels",
+     "from": 7,
+     "to": 8
+    },
+    {
+     "key": "gpuSea.quads",
+     "from": 50688,
+     "to": 57600
+    },
+    {
+     "key": "gpuSea.issued",
+     "from": 50688,
+     "to": 57600
+    }
+   ],
+   "file": "step234-1.732km.png"
+  },
+  {
+   "step": 235,
+   "fromKm": 1.7322,
+   "toKm": 1.6615,
+   "ratio": 17.06,
+   "value": 12.98,
+   "base": 0.76,
+   "regions": [
+    1,
+    2,
+    13,
+    21,
+    22,
+    23,
+    29,
+    30,
+    31
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step235-1.661km.png"
+  },
+  {
+   "step": 241,
+   "fromKm": 1.3487,
+   "toKm": 1.2936,
+   "ratio": 2.98,
+   "value": 13.99,
+   "base": 4.69,
+   "regions": [
+    40
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step241-1.294km.png"
+  },
+  {
+   "step": 242,
+   "fromKm": 1.2936,
+   "toKm": 1.2408,
+   "ratio": 2.64,
+   "value": 12.38,
+   "base": 4.69,
+   "regions": [
+    40
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step242-1.241km.png"
+  },
+  {
+   "step": 248,
+   "fromKm": 1.0072,
+   "toKm": 0.9661,
+   "ratio": 7.48,
+   "value": 16.26,
+   "base": 2.17,
+   "regions": [
+    20,
+    24,
+    27,
+    28,
+    29,
+    30,
+    33,
+    34,
+    35,
+    36,
+    37,
+    40,
+    41,
+    42,
+    43,
+    45
+   ],
+   "systems": [
+    "the card frame [passes]",
+    "world ball run (gpu-worlds) [ball]",
+    "water world pass (gpu-ocean)",
+    "water world pass (gpu-ocean) [box]",
+    "water world pass (gpu-ocean) [work]",
+    "water world pass (gpu-ocean) [body]",
+    "water world pass (gpu-ocean) [sent]",
+    "water world pass (gpu-ocean) [ok]"
+   ],
+   "changes": [
+    {
+     "key": "gpuFrame.passes",
+     "from": 9,
+     "to": 8
+    },
+    {
+     "key": "gpuRun.ball",
+     "from": false,
+     "to": true
+    },
+    {
+     "key": "gpuOcean",
+     "from": 0,
+     "to": null
+    },
+    {
+     "key": "gpuOceanRun.box",
+     "from": "[0,0,319,179]"
+    },
+    {
+     "key": "gpuOceanRun.work",
+     "from": 43200
+    },
+    {
+     "key": "gpuOceanRun.body",
+     "from": "p1"
+    },
+    {
+     "key": "gpuOceanRun.sent",
+     "from": true
+    },
+    {
+     "key": "gpuOceanRun.ok",
+     "from": true
+    },
+    {
+     "key": "gpuOceanRun",
+     "to": null
+    }
+   ],
+   "file": "step248-0.966km.png"
+  },
+  {
+   "step": 249,
+   "fromKm": 0.9661,
+   "toKm": 0.9266,
+   "ratio": 3.95,
+   "value": 5.29,
+   "base": 1.34,
+   "regions": [
+    27
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step249-0.927km.png"
+  },
+  {
+   "step": 255,
+   "fromKm": 0.7522,
+   "toKm": 0.7215,
+   "ratio": 4,
+   "value": 12.47,
+   "base": 3.12,
+   "regions": [
+    41,
+    43,
+    44
+   ],
+   "systems": [
+    "near-ground rings (gpu-ground) [grids]",
+    "near-ground mesh plan (ground.js)"
+   ],
+   "changes": [
+    {
+     "key": "gpuGround.grids",
+     "from": 9,
+     "to": 10
+    },
+    {
+     "key": "groundTris",
+     "from": 3584,
+     "to": 3968
+    }
+   ],
+   "file": "step255-0.721km.png"
+  },
+  {
+   "step": 256,
+   "fromKm": 0.7215,
+   "toKm": 0.692,
+   "ratio": 7.32,
+   "value": 21.73,
+   "base": 2.97,
+   "regions": [
+    34,
+    35,
+    36,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step256-0.692km.png"
+  },
+  {
+   "step": 257,
+   "fromKm": 0.692,
+   "toKm": 0.6637,
+   "ratio": 10.81,
+   "value": 29.64,
+   "base": 2.74,
+   "regions": [
+    34,
+    35,
+    36,
+    37,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step257-0.664km.png"
+  },
+  {
+   "step": 258,
+   "fromKm": 0.6637,
+   "toKm": 0.6366,
+   "ratio": 9.99,
+   "value": 27.86,
+   "base": 2.79,
+   "regions": [
+    35,
+    36,
+    37,
+    38,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step258-0.637km.png"
+  },
+  {
+   "step": 259,
+   "fromKm": 0.6366,
+   "toKm": 0.6106,
+   "ratio": 4.92,
+   "value": 30.51,
+   "base": 6.2,
+   "regions": [
+    37,
+    38,
+    39,
+    43,
+    44,
+    45,
+    46,
+    47
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step259-0.611km.png"
+  },
+  {
+   "step": 260,
+   "fromKm": 0.6106,
+   "toKm": 0.5857,
+   "ratio": 3.98,
+   "value": 26.46,
+   "base": 6.64,
+   "regions": [
+    16,
+    30,
+    39
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step260-0.586km.png"
+  },
+  {
+   "step": 261,
+   "fromKm": 0.5857,
+   "toKm": 0.5617,
+   "ratio": 3.82,
+   "value": 13.9,
+   "base": 3.64,
+   "regions": [
+    30,
+    31,
+    39
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step261-0.562km.png"
+  },
+  {
+   "step": 262,
+   "fromKm": 0.5617,
+   "toKm": 0.5388,
+   "ratio": 4.27,
+   "value": 17.03,
+   "base": 3.99,
+   "regions": [
+    31
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step262-0.539km.png"
+  },
+  {
+   "step": 263,
+   "fromKm": 0.5388,
+   "toKm": 0.5168,
+   "ratio": 3.58,
+   "value": 16.75,
+   "base": 4.68,
+   "regions": [
+    31
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step263-0.517km.png"
+  },
+  {
+   "step": 264,
+   "fromKm": 0.5168,
+   "toKm": 0.4957,
+   "ratio": 3.56,
+   "value": 11.1,
+   "base": 3.12,
+   "regions": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step264-0.496km.png"
+  },
+  {
+   "step": 265,
+   "fromKm": 0.4957,
+   "toKm": 0.4754,
+   "ratio": 4.37,
+   "value": 17.45,
+   "base": 3.99,
+   "regions": [
+    8,
+    9,
+    10,
+    11,
+    12,
+    40
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step265-0.475km.png"
+  },
+  {
+   "step": 266,
+   "fromKm": 0.4754,
+   "toKm": 0.456,
+   "ratio": 4.44,
+   "value": 22.05,
+   "base": 4.96,
+   "regions": [
+    0,
+    3,
+    4,
+    5,
+    6,
+    13,
+    14,
+    15
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step266-0.456km.png"
+  },
+  {
+   "step": 267,
+   "fromKm": 0.456,
+   "toKm": 0.4374,
+   "ratio": 9.73,
+   "value": 39.27,
+   "base": 4.04,
+   "regions": [
+    8,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    40,
+    41,
+    42,
+    43,
+    44
+   ],
+   "systems": [
+    "sea and cloud sheet (gpu-sea) [levels]",
+    "sea and cloud sheet (gpu-sea) [quads]",
+    "sea and cloud sheet (gpu-sea) [issued]"
+   ],
+   "changes": [
+    {
+     "key": "gpuSea.levels",
+     "from": 9,
+     "to": 10
+    },
+    {
+     "key": "gpuSea.quads",
+     "from": 64512,
+     "to": 71424
+    },
+    {
+     "key": "gpuSea.issued",
+     "from": 64512,
+     "to": 71424
+    }
+   ],
+   "file": "step267-0.437km.png"
+  },
+  {
+   "step": 268,
+   "fromKm": 0.4374,
+   "toKm": 0.4195,
+   "ratio": 4.58,
+   "value": 23.51,
+   "base": 5.13,
+   "regions": [
+    4,
+    5,
+    6,
+    15,
+    17,
+    18,
+    19,
+    21,
+    22,
+    23,
+    24,
+    29,
+    30,
+    37,
+    38,
+    39,
+    45,
+    46
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step268-0.420km.png"
+  },
+  {
+   "step": 270,
+   "fromKm": 0.4024,
+   "toKm": 0.3859,
+   "ratio": 2.9,
+   "value": 20.43,
+   "base": 7.05,
+   "regions": [
+    29,
+    30,
+    32,
+    33,
+    38,
+    41,
+    44
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step270-0.386km.png"
+  },
+  {
+   "step": 275,
+   "fromKm": 0.3266,
+   "toKm": 0.3133,
+   "ratio": 3.29,
+   "value": 33.28,
+   "base": 10.11,
+   "regions": [
+    4,
+    5,
+    6,
+    12,
+    13,
+    14,
+    15,
+    20,
+    21,
+    22,
+    28,
+    29,
+    30,
+    31,
+    36,
+    38,
+    43,
+    44,
+    45
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step275-0.313km.png"
+  },
+  {
+   "step": 276,
+   "fromKm": 0.3133,
+   "toKm": 0.3005,
+   "ratio": 6.67,
+   "value": 50.28,
+   "base": 7.54,
+   "regions": [
+    0,
+    1,
+    32,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step276-0.300km.png"
+  },
+  {
+   "step": 277,
+   "fromKm": 0.3005,
+   "toKm": 0.2882,
+   "ratio": 10.7,
+   "value": 48.8,
+   "base": 4.56,
+   "regions": [
+    27,
+    29,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step277-0.288km.png"
+  },
+  {
+   "step": 278,
+   "fromKm": 0.2882,
+   "toKm": 0.2764,
+   "ratio": 11.9,
+   "value": 32.57,
+   "base": 2.74,
+   "regions": [
+    0,
+    3,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step278-0.276km.png"
+  },
+  {
+   "step": 279,
+   "fromKm": 0.2764,
+   "toKm": 0.2652,
+   "ratio": 6.38,
+   "value": 10.21,
+   "base": 1.6,
+   "regions": [
+    16,
+    17,
+    18,
+    19,
+    21,
+    22,
+    23,
+    24,
+    26,
+    31,
+    32,
+    33,
+    34,
+    40,
+    41
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step279-0.265km.png"
+  },
+  {
+   "step": 281,
+   "fromKm": 0.2543,
+   "toKm": 0.2439,
+   "ratio": 2.72,
+   "value": 11.12,
+   "base": 4.08,
+   "regions": [
+    0
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step281-0.244km.png"
+  },
+  {
+   "step": 282,
+   "fromKm": 0.2439,
+   "toKm": 0.234,
+   "ratio": 2.81,
+   "value": 8.5,
+   "base": 3.03,
+   "regions": [
+    1
+   ],
+   "systems": [],
+   "changes": [],
+   "file": "step282-0.234km.png"
+  }
+ ],
+ "curve": [
+  {
+   "step": 1,
+   "km": 28774.5094,
+   "worst": 7.545,
+   "mean": 0.563
+  },
+  {
+   "step": 2,
+   "km": 27599.0797,
+   "worst": 7.61,
+   "mean": 0.595
+  },
+  {
+   "step": 3,
+   "km": 26471.666,
+   "worst": 8.508,
+   "mean": 0.65
+  },
+  {
+   "step": 4,
+   "km": 25390.3067,
+   "worst": 9.478,
+   "mean": 0.718
+  },
+  {
+   "step": 5,
+   "km": 24353.1207,
+   "worst": 9.842,
+   "mean": 0.754
+  },
+  {
+   "step": 6,
+   "km": 23358.3033,
+   "worst": 10.69,
+   "mean": 0.797
+  },
+  {
+   "step": 7,
+   "km": 22404.124,
+   "worst": 11.96,
+   "mean": 0.881
+  },
+  {
+   "step": 8,
+   "km": 21488.9225,
+   "worst": 12.842,
+   "mean": 0.95
+  },
+  {
+   "step": 9,
+   "km": 20611.1068,
+   "worst": 13.571,
+   "mean": 1.001
+  },
+  {
+   "step": 10,
+   "km": 19769.1495,
+   "worst": 13.349,
+   "mean": 1.071
+  },
+  {
+   "step": 11,
+   "km": 18961.586,
+   "worst": 12.442,
+   "mean": 1.164
+  },
+  {
+   "step": 12,
+   "km": 18187.0112,
+   "worst": 11.635,
+   "mean": 1.263
+  },
+  {
+   "step": 13,
+   "km": 17444.0775,
+   "worst": 10.825,
+   "mean": 1.345
+  },
+  {
+   "step": 14,
+   "km": 16731.4924,
+   "worst": 9.651,
+   "mean": 1.434
+  },
+  {
+   "step": 15,
+   "km": 16048.0161,
+   "worst": 9.262,
+   "mean": 1.517
+  },
+  {
+   "step": 16,
+   "km": 15392.4597,
+   "worst": 10.045,
+   "mean": 1.62
+  },
+  {
+   "step": 17,
+   "km": 14763.6826,
+   "worst": 10.79,
+   "mean": 1.752
+  },
+  {
+   "step": 18,
+   "km": 14160.5908,
+   "worst": 12.29,
+   "mean": 1.881
+  },
+  {
+   "step": 19,
+   "km": 13582.1351,
+   "worst": 12.99,
+   "mean": 1.999
+  },
+  {
+   "step": 20,
+   "km": 13027.3091,
+   "worst": 14.037,
+   "mean": 2.143
+  },
+  {
+   "step": 21,
+   "km": 12495.1476,
+   "worst": 14.853,
+   "mean": 2.289
+  },
+  {
+   "step": 22,
+   "km": 11984.7248,
+   "worst": 15.416,
+   "mean": 2.438
+  },
+  {
+   "step": 23,
+   "km": 11495.1525,
+   "worst": 16.495,
+   "mean": 2.617
+  },
+  {
+   "step": 24,
+   "km": 11025.5792,
+   "worst": 17.031,
+   "mean": 2.75
+  },
+  {
+   "step": 25,
+   "km": 10575.1877,
+   "worst": 17.983,
+   "mean": 2.873
+  },
+  {
+   "step": 26,
+   "km": 10143.1946,
+   "worst": 16.587,
+   "mean": 2.987
+  },
+  {
+   "step": 27,
+   "km": 9728.8483,
+   "worst": 16.896,
+   "mean": 3.162
+  },
+  {
+   "step": 28,
+   "km": 9331.4279,
+   "worst": 17.495,
+   "mean": 3.299
+  },
+  {
+   "step": 29,
+   "km": 8950.242,
+   "worst": 18.255,
+   "mean": 3.506
+  },
+  {
+   "step": 30,
+   "km": 8584.6274,
+   "worst": 19.746,
+   "mean": 3.661
+  },
+  {
+   "step": 31,
+   "km": 8233.9481,
+   "worst": 20.268,
+   "mean": 3.849
+  },
+  {
+   "step": 32,
+   "km": 7897.5939,
+   "worst": 20.621,
+   "mean": 4.096
+  },
+  {
+   "step": 33,
+   "km": 7574.9796,
+   "worst": 19.176,
+   "mean": 4.314
+  },
+  {
+   "step": 34,
+   "km": 7265.5441,
+   "worst": 19.896,
+   "mean": 4.562
+  },
+  {
+   "step": 35,
+   "km": 6968.7489,
+   "worst": 20.938,
+   "mean": 4.815
+  },
+  {
+   "step": 36,
+   "km": 6684.0777,
+   "worst": 21.388,
+   "mean": 5.062
+  },
+  {
+   "step": 37,
+   "km": 6411.0352,
+   "worst": 21.355,
+   "mean": 5.251
+  },
+  {
+   "step": 38,
+   "km": 6149.1464,
+   "worst": 22.179,
+   "mean": 5.255
+  },
+  {
+   "step": 39,
+   "km": 5897.9557,
+   "worst": 23.408,
+   "mean": 5.3
+  },
+  {
+   "step": 40,
+   "km": 5657.0261,
+   "worst": 22.422,
+   "mean": 5.469
+  },
+  {
+   "step": 41,
+   "km": 5425.9384,
+   "worst": 22.96,
+   "mean": 5.534
+  },
+  {
+   "step": 42,
+   "km": 5204.2905,
+   "worst": 22.999,
+   "mean": 5.662
+  },
+  {
+   "step": 43,
+   "km": 4991.6968,
+   "worst": 21.73,
+   "mean": 5.773
+  },
+  {
+   "step": 44,
+   "km": 4787.7876,
+   "worst": 19.102,
+   "mean": 5.928
+  },
+  {
+   "step": 45,
+   "km": 4592.208,
+   "worst": 22.651,
+   "mean": 6.076
+  },
+  {
+   "step": 46,
+   "km": 4404.6177,
+   "worst": 24.224,
+   "mean": 6.155
+  },
+  {
+   "step": 47,
+   "km": 4224.6905,
+   "worst": 24.759,
+   "mean": 6.263
+  },
+  {
+   "step": 48,
+   "km": 4052.1132,
+   "worst": 23.01,
+   "mean": 6.336
+  },
+  {
+   "step": 49,
+   "km": 3886.5856,
+   "worst": 23.933,
+   "mean": 6.43
+  },
+  {
+   "step": 50,
+   "km": 3727.8198,
+   "worst": 24.923,
+   "mean": 6.525
+  },
+  {
+   "step": 51,
+   "km": 3575.5396,
+   "worst": 25.503,
+   "mean": 6.24
+  },
+  {
+   "step": 52,
+   "km": 3429.4799,
+   "worst": 24.295,
+   "mean": 5.652
+  },
+  {
+   "step": 53,
+   "km": 3289.3867,
+   "worst": 23.479,
+   "mean": 5.141
+  },
+  {
+   "step": 54,
+   "km": 3155.0163,
+   "worst": 24.673,
+   "mean": 4.681
+  },
+  {
+   "step": 55,
+   "km": 3026.1349,
+   "worst": 25.868,
+   "mean": 4.249
+  },
+  {
+   "step": 56,
+   "km": 2902.5182,
+   "worst": 17.206,
+   "mean": 3.533
+  },
+  {
+   "step": 57,
+   "km": 2783.9513,
+   "worst": 13.189,
+   "mean": 3.387
+  },
+  {
+   "step": 58,
+   "km": 2670.2277,
+   "worst": 10.787,
+   "mean": 3.283
+  },
+  {
+   "step": 59,
+   "km": 2561.1498,
+   "worst": 10.175,
+   "mean": 3.25
+  },
+  {
+   "step": 60,
+   "km": 2456.5276,
+   "worst": 9.571,
+   "mean": 3.215
+  },
+  {
+   "step": 61,
+   "km": 2356.1792,
+   "worst": 10.075,
+   "mean": 3.203
+  },
+  {
+   "step": 62,
+   "km": 2259.93,
+   "worst": 10.379,
+   "mean": 3.221
+  },
+  {
+   "step": 63,
+   "km": 2167.6126,
+   "worst": 10.68,
+   "mean": 3.296
+  },
+  {
+   "step": 64,
+   "km": 2079.0663,
+   "worst": 11.469,
+   "mean": 3.401
+  },
+  {
+   "step": 65,
+   "km": 1994.1371,
+   "worst": 11.421,
+   "mean": 3.49
+  },
+  {
+   "step": 66,
+   "km": 1912.6772,
+   "worst": 11.69,
+   "mean": 3.586
+  },
+  {
+   "step": 67,
+   "km": 1834.545,
+   "worst": 10.825,
+   "mean": 3.681
+  },
+  {
+   "step": 68,
+   "km": 1759.6044,
+   "worst": 10.695,
+   "mean": 3.8
+  },
+  {
+   "step": 69,
+   "km": 1687.7251,
+   "worst": 11.488,
+   "mean": 3.893
+  },
+  {
+   "step": 70,
+   "km": 1618.782,
+   "worst": 11.825,
+   "mean": 3.994
+  },
+  {
+   "step": 71,
+   "km": 1552.6553,
+   "worst": 12.536,
+   "mean": 4.102
+  },
+  {
+   "step": 72,
+   "km": 1489.2298,
+   "worst": 12.814,
+   "mean": 4.181
+  },
+  {
+   "step": 73,
+   "km": 1428.3953,
+   "worst": 12.115,
+   "mean": 4.209
+  },
+  {
+   "step": 74,
+   "km": 1370.0458,
+   "worst": 11.077,
+   "mean": 4.258
+  },
+  {
+   "step": 75,
+   "km": 1314.0798,
+   "worst": 10.285,
+   "mean": 4.29
+  },
+  {
+   "step": 76,
+   "km": 1260.4001,
+   "worst": 10.24,
+   "mean": 4.321
+  },
+  {
+   "step": 77,
+   "km": 1208.9131,
+   "worst": 10.059,
+   "mean": 4.341
+  },
+  {
+   "step": 78,
+   "km": 1159.5294,
+   "worst": 9.483,
+   "mean": 4.316
+  },
+  {
+   "step": 79,
+   "km": 1112.163,
+   "worst": 9.016,
+   "mean": 4.297
+  },
+  {
+   "step": 80,
+   "km": 1066.7315,
+   "worst": 8.591,
+   "mean": 4.314
+  },
+  {
+   "step": 81,
+   "km": 1023.1558,
+   "worst": 8.566,
+   "mean": 4.318
+  },
+  {
+   "step": 82,
+   "km": 981.3602,
+   "worst": 10.779,
+   "mean": 5.338
+  },
+  {
+   "step": 83,
+   "km": 941.272,
+   "worst": 14.768,
+   "mean": 7.32
+  },
+  {
+   "step": 84,
+   "km": 902.8213,
+   "worst": 14.789,
+   "mean": 7.17
+  },
+  {
+   "step": 85,
+   "km": 865.9413,
+   "worst": 15.016,
+   "mean": 7.007
+  },
+  {
+   "step": 86,
+   "km": 830.5679,
+   "worst": 14.572,
+   "mean": 6.841
+  },
+  {
+   "step": 87,
+   "km": 796.6395,
+   "worst": 13.927,
+   "mean": 6.681
+  },
+  {
+   "step": 88,
+   "km": 764.097,
+   "worst": 13.167,
+   "mean": 6.516
+  },
+  {
+   "step": 89,
+   "km": 732.8839,
+   "worst": 12.776,
+   "mean": 6.382
+  },
+  {
+   "step": 90,
+   "km": 702.9458,
+   "worst": 13.063,
+   "mean": 6.238
+  },
+  {
+   "step": 91,
+   "km": 674.2307,
+   "worst": 12.867,
+   "mean": 6.079
+  },
+  {
+   "step": 92,
+   "km": 646.6886,
+   "worst": 12.626,
+   "mean": 5.907
+  },
+  {
+   "step": 93,
+   "km": 620.2716,
+   "worst": 11.373,
+   "mean": 5.761
+  },
+  {
+   "step": 94,
+   "km": 594.9337,
+   "worst": 11.084,
+   "mean": 5.631
+  },
+  {
+   "step": 95,
+   "km": 570.6308,
+   "worst": 11.125,
+   "mean": 5.53
+  },
+  {
+   "step": 96,
+   "km": 547.3207,
+   "worst": 10.49,
+   "mean": 5.41
+  },
+  {
+   "step": 97,
+   "km": 524.9628,
+   "worst": 9.974,
+   "mean": 5.312
+  },
+  {
+   "step": 98,
+   "km": 503.5183,
+   "worst": 9.467,
+   "mean": 5.198
+  },
+  {
+   "step": 99,
+   "km": 482.9497,
+   "worst": 9.108,
+   "mean": 5.085
+  },
+  {
+   "step": 100,
+   "km": 463.2214,
+   "worst": 8.865,
+   "mean": 4.925
+  },
+  {
+   "step": 101,
+   "km": 444.2989,
+   "worst": 8.423,
+   "mean": 4.801
+  },
+  {
+   "step": 102,
+   "km": 426.1494,
+   "worst": 8.285,
+   "mean": 4.721
+  },
+  {
+   "step": 103,
+   "km": 408.7414,
+   "worst": 8.777,
+   "mean": 4.641
+  },
+  {
+   "step": 104,
+   "km": 392.0444,
+   "worst": 9.372,
+   "mean": 4.545
+  },
+  {
+   "step": 105,
+   "km": 376.0295,
+   "worst": 9.782,
+   "mean": 4.448
+  },
+  {
+   "step": 106,
+   "km": 360.6688,
+   "worst": 10.119,
+   "mean": 4.344
+  },
+  {
+   "step": 107,
+   "km": 345.9356,
+   "worst": 10.282,
+   "mean": 4.229
+  },
+  {
+   "step": 108,
+   "km": 331.8043,
+   "worst": 10.071,
+   "mean": 4.11
+  },
+  {
+   "step": 109,
+   "km": 318.2502,
+   "worst": 8.698,
+   "mean": 3.966
+  },
+  {
+   "step": 110,
+   "km": 305.2497,
+   "worst": 8.547,
+   "mean": 3.864
+  },
+  {
+   "step": 111,
+   "km": 292.7804,
+   "worst": 6.795,
+   "mean": 3.55
+  },
+  {
+   "step": 112,
+   "km": 280.8204,
+   "worst": 4.672,
+   "mean": 2.359
+  },
+  {
+   "step": 113,
+   "km": 269.349,
+   "worst": 4.169,
+   "mean": 2.37
+  },
+  {
+   "step": 114,
+   "km": 258.3462,
+   "worst": 4.324,
+   "mean": 2.445
+  },
+  {
+   "step": 115,
+   "km": 247.7928,
+   "worst": 4.522,
+   "mean": 2.655
+  },
+  {
+   "step": 116,
+   "km": 237.6705,
+   "worst": 4.413,
+   "mean": 2.963
+  },
+  {
+   "step": 117,
+   "km": 227.9618,
+   "worst": 4.91,
+   "mean": 3.453
+  },
+  {
+   "step": 118,
+   "km": 218.6496,
+   "worst": 5.9,
+   "mean": 4.152
+  },
+  {
+   "step": 119,
+   "km": 209.7178,
+   "worst": 7.747,
+   "mean": 4.799
+  },
+  {
+   "step": 120,
+   "km": 201.1509,
+   "worst": 7.838,
+   "mean": 5.551
+  },
+  {
+   "step": 121,
+   "km": 192.934,
+   "worst": 8.866,
+   "mean": 6.627
+  },
+  {
+   "step": 122,
+   "km": 185.0527,
+   "worst": 10.308,
+   "mean": 7.317
+  },
+  {
+   "step": 123,
+   "km": 177.4933,
+   "worst": 13.724,
+   "mean": 8.415
+  },
+  {
+   "step": 124,
+   "km": 170.2428,
+   "worst": 14.124,
+   "mean": 9.345
+  },
+  {
+   "step": 125,
+   "km": 163.2884,
+   "worst": 15.69,
+   "mean": 10.158
+  },
+  {
+   "step": 126,
+   "km": 156.6181,
+   "worst": 16.968,
+   "mean": 11.078
+  },
+  {
+   "step": 127,
+   "km": 150.2203,
+   "worst": 17.605,
+   "mean": 11.837
+  },
+  {
+   "step": 128,
+   "km": 144.0839,
+   "worst": 20.178,
+   "mean": 12.732
+  },
+  {
+   "step": 129,
+   "km": 138.1981,
+   "worst": 20.507,
+   "mean": 13.425
+  },
+  {
+   "step": 130,
+   "km": 132.5528,
+   "worst": 22.142,
+   "mean": 14.257
+  },
+  {
+   "step": 131,
+   "km": 127.138,
+   "worst": 24.012,
+   "mean": 14.979
+  },
+  {
+   "step": 132,
+   "km": 121.9445,
+   "worst": 27.066,
+   "mean": 15.704
+  },
+  {
+   "step": 133,
+   "km": 116.9631,
+   "worst": 26.463,
+   "mean": 16.126
+  },
+  {
+   "step": 134,
+   "km": 112.1852,
+   "worst": 26.01,
+   "mean": 16.67
+  },
+  {
+   "step": 135,
+   "km": 107.6024,
+   "worst": 27.59,
+   "mean": 16.842
+  },
+  {
+   "step": 136,
+   "km": 103.2069,
+   "worst": 31.97,
+   "mean": 17.515
+  },
+  {
+   "step": 137,
+   "km": 98.9909,
+   "worst": 31.365,
+   "mean": 18.146
+  },
+  {
+   "step": 138,
+   "km": 94.9472,
+   "worst": 29.599,
+   "mean": 18.226
+  },
+  {
+   "step": 139,
+   "km": 91.0686,
+   "worst": 32.486,
+   "mean": 18.585
+  },
+  {
+   "step": 140,
+   "km": 87.3485,
+   "worst": 34.523,
+   "mean": 18.695
+  },
+  {
+   "step": 141,
+   "km": 83.7804,
+   "worst": 33.123,
+   "mean": 19.142
+  },
+  {
+   "step": 142,
+   "km": 80.3579,
+   "worst": 31.569,
+   "mean": 19.157
+  },
+  {
+   "step": 143,
+   "km": 77.0754,
+   "worst": 31.61,
+   "mean": 19.367
+  },
+  {
+   "step": 144,
+   "km": 73.9268,
+   "worst": 35.706,
+   "mean": 19.769
+  },
+  {
+   "step": 145,
+   "km": 70.907,
+   "worst": 44.287,
+   "mean": 19.824
+  },
+  {
+   "step": 146,
+   "km": 68.0104,
+   "worst": 45.238,
+   "mean": 20.343
+  },
+  {
+   "step": 147,
+   "km": 65.2322,
+   "worst": 37.985,
+   "mean": 20.218
+  },
+  {
+   "step": 148,
+   "km": 62.5675,
+   "worst": 37.204,
+   "mean": 20.372
+  },
+  {
+   "step": 149,
+   "km": 60.0116,
+   "worst": 38.186,
+   "mean": 20.328
+  },
+  {
+   "step": 150,
+   "km": 57.5602,
+   "worst": 37.224,
+   "mean": 20.767
+  },
+  {
+   "step": 151,
+   "km": 55.2089,
+   "worst": 42.241,
+   "mean": 20.13
+  },
+  {
+   "step": 152,
+   "km": 52.9536,
+   "worst": 47.255,
+   "mean": 20.421
+  },
+  {
+   "step": 153,
+   "km": 50.7905,
+   "worst": 50.145,
+   "mean": 20.642
+  },
+  {
+   "step": 154,
+   "km": 48.7157,
+   "worst": 49.541,
+   "mean": 20.474
+  },
+  {
+   "step": 155,
+   "km": 46.7257,
+   "worst": 42.915,
+   "mean": 19.988
+  },
+  {
+   "step": 156,
+   "km": 44.8169,
+   "worst": 34.718,
+   "mean": 19.173
+  },
+  {
+   "step": 157,
+   "km": 42.9862,
+   "worst": 30.049,
+   "mean": 18.393
+  },
+  {
+   "step": 158,
+   "km": 41.2302,
+   "worst": 28.452,
+   "mean": 17.272
+  },
+  {
+   "step": 159,
+   "km": 39.546,
+   "worst": 31.884,
+   "mean": 16.537
+  },
+  {
+   "step": 160,
+   "km": 37.9305,
+   "worst": 30.54,
+   "mean": 16.534
+  },
+  {
+   "step": 161,
+   "km": 36.3811,
+   "worst": 32.939,
+   "mean": 17.112
+  },
+  {
+   "step": 162,
+   "km": 34.8949,
+   "worst": 33.761,
+   "mean": 17.701
+  },
+  {
+   "step": 163,
+   "km": 33.4695,
+   "worst": 34.783,
+   "mean": 19.381
+  },
+  {
+   "step": 164,
+   "km": 32.1023,
+   "worst": 41.647,
+   "mean": 21.6
+  },
+  {
+   "step": 165,
+   "km": 30.7909,
+   "worst": 43.867,
+   "mean": 21.633
+  },
+  {
+   "step": 166,
+   "km": 29.5331,
+   "worst": 43.185,
+   "mean": 20.797
+  },
+  {
+   "step": 167,
+   "km": 28.3267,
+   "worst": 46.779,
+   "mean": 21.327
+  },
+  {
+   "step": 168,
+   "km": 27.1695,
+   "worst": 49.846,
+   "mean": 20.749
+  },
+  {
+   "step": 169,
+   "km": 26.0597,
+   "worst": 45.924,
+   "mean": 20.169
+  },
+  {
+   "step": 170,
+   "km": 24.9951,
+   "worst": 53.551,
+   "mean": 20.969
+  },
+  {
+   "step": 171,
+   "km": 23.9741,
+   "worst": 44.41,
+   "mean": 19.399
+  },
+  {
+   "step": 172,
+   "km": 22.9948,
+   "worst": 41.074,
+   "mean": 18.521
+  },
+  {
+   "step": 173,
+   "km": 22.0554,
+   "worst": 42.189,
+   "mean": 17.912
+  },
+  {
+   "step": 174,
+   "km": 21.1545,
+   "worst": 40.462,
+   "mean": 17.569
+  },
+  {
+   "step": 175,
+   "km": 20.2903,
+   "worst": 44.881,
+   "mean": 17.177
+  },
+  {
+   "step": 176,
+   "km": 19.4615,
+   "worst": 44.547,
+   "mean": 17.53
+  },
+  {
+   "step": 177,
+   "km": 18.6665,
+   "worst": 52.452,
+   "mean": 16.91
+  },
+  {
+   "step": 178,
+   "km": 17.904,
+   "worst": 36.406,
+   "mean": 16.102
+  },
+  {
+   "step": 179,
+   "km": 17.1726,
+   "worst": 38.397,
+   "mean": 15.847
+  },
+  {
+   "step": 180,
+   "km": 16.4711,
+   "worst": 39.765,
+   "mean": 15.984
+  },
+  {
+   "step": 181,
+   "km": 15.7983,
+   "worst": 43.114,
+   "mean": 16.438
+  },
+  {
+   "step": 182,
+   "km": 15.1529,
+   "worst": 49.208,
+   "mean": 16.391
+  },
+  {
+   "step": 183,
+   "km": 14.5339,
+   "worst": 58.113,
+   "mean": 16.258
+  },
+  {
+   "step": 184,
+   "km": 13.9402,
+   "worst": 51.314,
+   "mean": 15.861
+  },
+  {
+   "step": 185,
+   "km": 13.3708,
+   "worst": 54.438,
+   "mean": 15.486
+  },
+  {
+   "step": 186,
+   "km": 12.8246,
+   "worst": 51.557,
+   "mean": 15.188
+  },
+  {
+   "step": 187,
+   "km": 12.3007,
+   "worst": 41.964,
+   "mean": 14.134
+  },
+  {
+   "step": 188,
+   "km": 11.7982,
+   "worst": 43.147,
+   "mean": 14.532
+  },
+  {
+   "step": 189,
+   "km": 11.3162,
+   "worst": 54.068,
+   "mean": 13.634
+  },
+  {
+   "step": 190,
+   "km": 10.854,
+   "worst": 42.192,
+   "mean": 13.108
+  },
+  {
+   "step": 191,
+   "km": 10.4106,
+   "worst": 50.688,
+   "mean": 13.633
+  },
+  {
+   "step": 192,
+   "km": 9.9853,
+   "worst": 54.884,
+   "mean": 14.425
+  },
+  {
+   "step": 193,
+   "km": 9.5774,
+   "worst": 57.131,
+   "mean": 16.483
+  },
+  {
+   "step": 194,
+   "km": 9.1862,
+   "worst": 57.661,
+   "mean": 32.532
+  },
+  {
+   "step": 195,
+   "km": 8.8109,
+   "worst": 45.332,
+   "mean": 31.444
+  },
+  {
+   "step": 196,
+   "km": 8.451,
+   "worst": 52.107,
+   "mean": 15.493
+  },
+  {
+   "step": 197,
+   "km": 8.1058,
+   "worst": 43.307,
+   "mean": 12.474
+  },
+  {
+   "step": 198,
+   "km": 7.7747,
+   "worst": 37.703,
+   "mean": 12.715
+  },
+  {
+   "step": 199,
+   "km": 7.4571,
+   "worst": 39.753,
+   "mean": 12.667
+  },
+  {
+   "step": 200,
+   "km": 7.1525,
+   "worst": 44.661,
+   "mean": 12.186
+  },
+  {
+   "step": 201,
+   "km": 6.8603,
+   "worst": 47.908,
+   "mean": 11.804
+  },
+  {
+   "step": 202,
+   "km": 6.5801,
+   "worst": 33.602,
+   "mean": 10.724
+  },
+  {
+   "step": 203,
+   "km": 6.3113,
+   "worst": 34.426,
+   "mean": 11.281
+  },
+  {
+   "step": 204,
+   "km": 6.0534,
+   "worst": 32.915,
+   "mean": 11.578
+  },
+  {
+   "step": 205,
+   "km": 5.8062,
+   "worst": 45.187,
+   "mean": 11.266
+  },
+  {
+   "step": 206,
+   "km": 5.569,
+   "worst": 43.37,
+   "mean": 10.207
+  },
+  {
+   "step": 207,
+   "km": 5.3415,
+   "worst": 41.522,
+   "mean": 9.117
+  },
+  {
+   "step": 208,
+   "km": 5.1233,
+   "worst": 29.264,
+   "mean": 8.155
+  },
+  {
+   "step": 209,
+   "km": 4.914,
+   "worst": 28.728,
+   "mean": 10.929
+  },
+  {
+   "step": 210,
+   "km": 4.7133,
+   "worst": 26.938,
+   "mean": 8.368
+  },
+  {
+   "step": 211,
+   "km": 4.5207,
+   "worst": 41.331,
+   "mean": 13.04
+  },
+  {
+   "step": 212,
+   "km": 4.3361,
+   "worst": 45.92,
+   "mean": 11.53
+  },
+  {
+   "step": 213,
+   "km": 4.1589,
+   "worst": 34.384,
+   "mean": 11.082
+  },
+  {
+   "step": 214,
+   "km": 3.989,
+   "worst": 27.561,
+   "mean": 11.404
+  },
+  {
+   "step": 215,
+   "km": 3.8261,
+   "worst": 17.973,
+   "mean": 8.964
+  },
+  {
+   "step": 216,
+   "km": 3.6698,
+   "worst": 28.83,
+   "mean": 9.727
+  },
+  {
+   "step": 217,
+   "km": 3.5199,
+   "worst": 39.581,
+   "mean": 9.797
+  },
+  {
+   "step": 218,
+   "km": 3.3761,
+   "worst": 35.197,
+   "mean": 10.231
+  },
+  {
+   "step": 219,
+   "km": 3.2382,
+   "worst": 48.11,
+   "mean": 9.261
+  },
+  {
+   "step": 220,
+   "km": 3.1059,
+   "worst": 45.533,
+   "mean": 8.097
+  },
+  {
+   "step": 221,
+   "km": 2.979,
+   "worst": 22.074,
+   "mean": 6.831
+  },
+  {
+   "step": 222,
+   "km": 2.8573,
+   "worst": 20.073,
+   "mean": 6.303
+  },
+  {
+   "step": 223,
+   "km": 2.7406,
+   "worst": 17.519,
+   "mean": 6.376
+  },
+  {
+   "step": 224,
+   "km": 2.6287,
+   "worst": 22.922,
+   "mean": 6.639
+  },
+  {
+   "step": 225,
+   "km": 2.5213,
+   "worst": 24.162,
+   "mean": 6.807
+  },
+  {
+   "step": 226,
+   "km": 2.4183,
+   "worst": 33.847,
+   "mean": 6.519
+  },
+  {
+   "step": 227,
+   "km": 2.3195,
+   "worst": 55.806,
+   "mean": 6.717
+  },
+  {
+   "step": 228,
+   "km": 2.2248,
+   "worst": 35.85,
+   "mean": 6.549
+  },
+  {
+   "step": 229,
+   "km": 2.1339,
+   "worst": 34.261,
+   "mean": 6.749
+  },
+  {
+   "step": 230,
+   "km": 2.0467,
+   "worst": 30.906,
+   "mean": 6.591
+  },
+  {
+   "step": 231,
+   "km": 1.9631,
+   "worst": 18.673,
+   "mean": 6.635
+  },
+  {
+   "step": 232,
+   "km": 1.8829,
+   "worst": 47.288,
+   "mean": 8.564
+  },
+  {
+   "step": 233,
+   "km": 1.806,
+   "worst": 29.509,
+   "mean": 6.935
+  },
+  {
+   "step": 234,
+   "km": 1.7322,
+   "worst": 17.381,
+   "mean": 5.556
+  },
+  {
+   "step": 235,
+   "km": 1.6615,
+   "worst": 21.229,
+   "mean": 6.638
+  },
+  {
+   "step": 236,
+   "km": 1.5936,
+   "worst": 9.327,
+   "mean": 3.48
+  },
+  {
+   "step": 237,
+   "km": 1.5285,
+   "worst": 13.593,
+   "mean": 3.496
+  },
+  {
+   "step": 238,
+   "km": 1.4661,
+   "worst": 9.847,
+   "mean": 2.816
+  },
+  {
+   "step": 239,
+   "km": 1.4062,
+   "worst": 13.949,
+   "mean": 2.838
+  },
+  {
+   "step": 240,
+   "km": 1.3487,
+   "worst": 14.07,
+   "mean": 3.04
+  },
+  {
+   "step": 241,
+   "km": 1.2936,
+   "worst": 13.993,
+   "mean": 3.107
+  },
+  {
+   "step": 242,
+   "km": 1.2408,
+   "worst": 12.385,
+   "mean": 2.942
+  },
+  {
+   "step": 243,
+   "km": 1.1901,
+   "worst": 8.206,
+   "mean": 2.586
+  },
+  {
+   "step": 244,
+   "km": 1.1415,
+   "worst": 6.79,
+   "mean": 2.432
+  },
+  {
+   "step": 245,
+   "km": 1.0949,
+   "worst": 7.648,
+   "mean": 2.374
+  },
+  {
+   "step": 246,
+   "km": 1.0501,
+   "worst": 6.76,
+   "mean": 2.401
+  },
+  {
+   "step": 247,
+   "km": 1.0072,
+   "worst": 6.078,
+   "mean": 2.369
+  },
+  {
+   "step": 248,
+   "km": 0.9661,
+   "worst": 23.031,
+   "mean": 6.612
+  },
+  {
+   "step": 249,
+   "km": 0.9266,
+   "worst": 8.601,
+   "mean": 3.157
+  },
+  {
+   "step": 250,
+   "km": 0.8888,
+   "worst": 9.729,
+   "mean": 3.058
+  },
+  {
+   "step": 251,
+   "km": 0.8525,
+   "worst": 10.829,
+   "mean": 3.061
+  },
+  {
+   "step": 252,
+   "km": 0.8176,
+   "worst": 12.89,
+   "mean": 3.052
+  },
+  {
+   "step": 253,
+   "km": 0.7842,
+   "worst": 13.924,
+   "mean": 3.059
+  },
+  {
+   "step": 254,
+   "km": 0.7522,
+   "worst": 11.998,
+   "mean": 3.297
+  },
+  {
+   "step": 255,
+   "km": 0.7215,
+   "worst": 12.989,
+   "mean": 4.293
+  },
+  {
+   "step": 256,
+   "km": 0.692,
+   "worst": 21.73,
+   "mean": 6.224
+  },
+  {
+   "step": 257,
+   "km": 0.6637,
+   "worst": 29.643,
+   "mean": 7.801
+  },
+  {
+   "step": 258,
+   "km": 0.6366,
+   "worst": 28.942,
+   "mean": 7.175
+  },
+  {
+   "step": 259,
+   "km": 0.6106,
+   "worst": 30.507,
+   "mean": 5.408
+  },
+  {
+   "step": 260,
+   "km": 0.5857,
+   "worst": 26.465,
+   "mean": 4.298
+  },
+  {
+   "step": 261,
+   "km": 0.5617,
+   "worst": 21.048,
+   "mean": 3.701
+  },
+  {
+   "step": 262,
+   "km": 0.5388,
+   "worst": 17.032,
+   "mean": 3.653
+  },
+  {
+   "step": 263,
+   "km": 0.5168,
+   "worst": 16.751,
+   "mean": 3.975
+  },
+  {
+   "step": 264,
+   "km": 0.4957,
+   "worst": 12.23,
+   "mean": 4.449
+  },
+  {
+   "step": 265,
+   "km": 0.4754,
+   "worst": 18.742,
+   "mean": 6.265
+  },
+  {
+   "step": 266,
+   "km": 0.456,
+   "worst": 24.008,
+   "mean": 8.323
+  },
+  {
+   "step": 267,
+   "km": 0.4374,
+   "worst": 42.185,
+   "mean": 20.344
+  },
+  {
+   "step": 268,
+   "km": 0.4195,
+   "worst": 26.855,
+   "mean": 20.203
+  },
+  {
+   "step": 269,
+   "km": 0.4024,
+   "worst": 18.122,
+   "mean": 5.906
+  },
+  {
+   "step": 270,
+   "km": 0.3859,
+   "worst": 32.531,
+   "mean": 23.591
+  },
+  {
+   "step": 271,
+   "km": 0.3702,
+   "worst": 33.405,
+   "mean": 16.149
+  },
+  {
+   "step": 272,
+   "km": 0.3551,
+   "worst": 26.118,
+   "mean": 12.57
+  },
+  {
+   "step": 273,
+   "km": 0.3406,
+   "worst": 11.172,
+   "mean": 4.937
+  },
+  {
+   "step": 274,
+   "km": 0.3266,
+   "worst": 20.232,
+   "mean": 15.119
+  },
+  {
+   "step": 275,
+   "km": 0.3133,
+   "worst": 33.277,
+   "mean": 21.908
+  },
+  {
+   "step": 276,
+   "km": 0.3005,
+   "worst": 50.285,
+   "mean": 23.582
+  },
+  {
+   "step": 277,
+   "km": 0.2882,
+   "worst": 48.796,
+   "mean": 21.12
+  },
+  {
+   "step": 278,
+   "km": 0.2764,
+   "worst": 44.03,
+   "mean": 26.209
+  },
+  {
+   "step": 279,
+   "km": 0.2652,
+   "worst": 14.639,
+   "mean": 6.551
+  },
+  {
+   "step": 280,
+   "km": 0.2543,
+   "worst": 12.531,
+   "mean": 2.935
+  },
+  {
+   "step": 281,
+   "km": 0.2439,
+   "worst": 11.118,
+   "mean": 2.77
+  },
+  {
+   "step": 282,
+   "km": 0.234,
+   "worst": 10.656,
+   "mean": 2.093
+  },
+  {
+   "step": 283,
+   "km": 0.2244,
+   "worst": 5.051,
+   "mean": 1.544
+  },
+  {
+   "step": 284,
+   "km": 0.2152,
+   "worst": 3.766,
+   "mean": 1.393
+  },
+  {
+   "step": 285,
+   "km": 0.2065,
+   "worst": 3.332,
+   "mean": 1.202
+  },
+  {
+   "step": 286,
+   "km": 0.198,
+   "worst": 3.696,
+   "mean": 1.176
+  },
+  {
+   "step": 287,
+   "km": 0.1899,
+   "worst": 3.547,
+   "mean": 1.12
+  },
+  {
+   "step": 288,
+   "km": 0.1822,
+   "worst": 3.79,
+   "mean": 1.131
+  },
+  {
+   "step": 289,
+   "km": 0.1747,
+   "worst": 3.4,
+   "mean": 1.085
+  },
+  {
+   "step": 290,
+   "km": 0.1676,
+   "worst": 3.397,
+   "mean": 1.032
+  },
+  {
+   "step": 291,
+   "km": 0.1607,
+   "worst": 3.079,
+   "mean": 0.967
+  },
+  {
+   "step": 292,
+   "km": 0.1542,
+   "worst": 2.787,
+   "mean": 0.898
+  },
+  {
+   "step": 293,
+   "km": 0.1479,
+   "worst": 2.505,
+   "mean": 0.86
+  },
+  {
+   "step": 294,
+   "km": 0.1418,
+   "worst": 2.365,
+   "mean": 0.851
+  },
+  {
+   "step": 295,
+   "km": 0.136,
+   "worst": 2.399,
+   "mean": 0.844
+  },
+  {
+   "step": 296,
+   "km": 0.1305,
+   "worst": 2.085,
+   "mean": 0.814
+  },
+  {
+   "step": 297,
+   "km": 0.1252,
+   "worst": 2.055,
+   "mean": 0.845
+  },
+  {
+   "step": 298,
+   "km": 0.12,
+   "worst": 1.867,
+   "mean": 0.818
+  },
+  {
+   "step": 299,
+   "km": 0.1151,
+   "worst": 1.898,
+   "mean": 0.8
+  },
+  {
+   "step": 300,
+   "km": 0.1104,
+   "worst": 1.864,
+   "mean": 0.773
+  },
+  {
+   "step": 301,
+   "km": 0.1059,
+   "worst": 1.917,
+   "mean": 0.788
+  },
+  {
+   "step": 302,
+   "km": 0.1016,
+   "worst": 2.035,
+   "mean": 0.796
+  },
+  {
+   "step": 303,
+   "km": 0.0975,
+   "worst": 1.996,
+   "mean": 0.791
+  },
+  {
+   "step": 304,
+   "km": 0.0935,
+   "worst": 1.975,
+   "mean": 0.806
+  },
+  {
+   "step": 305,
+   "km": 0.0897,
+   "worst": 1.899,
+   "mean": 0.808
+  },
+  {
+   "step": 306,
+   "km": 0.086,
+   "worst": 1.838,
+   "mean": 0.763
+  },
+  {
+   "step": 307,
+   "km": 0.0825,
+   "worst": 1.833,
+   "mean": 0.765
+  },
+  {
+   "step": 308,
+   "km": 0.0791,
+   "worst": 1.77,
+   "mean": 0.768
+  },
+  {
+   "step": 309,
+   "km": 0.0759,
+   "worst": 1.792,
+   "mean": 0.796
+  },
+  {
+   "step": 310,
+   "km": 0.0728,
+   "worst": 1.689,
+   "mean": 0.791
+  },
+  {
+   "step": 311,
+   "km": 0.0698,
+   "worst": 1.699,
+   "mean": 0.816
+  },
+  {
+   "step": 312,
+   "km": 0.067,
+   "worst": 1.685,
+   "mean": 0.833
+  },
+  {
+   "step": 313,
+   "km": 0.0642,
+   "worst": 1.663,
+   "mean": 0.817
+  },
+  {
+   "step": 314,
+   "km": 0.0616,
+   "worst": 1.56,
+   "mean": 0.804
+  },
+  {
+   "step": 315,
+   "km": 0.0591,
+   "worst": 1.637,
+   "mean": 0.818
+  },
+  {
+   "step": 316,
+   "km": 0.0567,
+   "worst": 1.603,
+   "mean": 0.843
+  },
+  {
+   "step": 317,
+   "km": 0.0543,
+   "worst": 1.665,
+   "mean": 0.863
+  },
+  {
+   "step": 318,
+   "km": 0.0521,
+   "worst": 1.746,
+   "mean": 0.905
+  },
+  {
+   "step": 319,
+   "km": 0.05,
+   "worst": 1.754,
+   "mean": 0.936
+  }
+ ],
+ "wallS": 652
+}
