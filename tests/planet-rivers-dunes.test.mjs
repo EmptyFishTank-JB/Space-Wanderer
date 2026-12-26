@@ -14,6 +14,9 @@ import { riverAt, riversState, terrainUnit } from '../src/flight/terrain.js';
 import { climateOf, climateHere } from '../src/flight/planet-climate.js';
 import { bodyTexture, textureNow, setLazyTextures, TEX_W, TEX_H } from '../src/render/celestial.js';
 import { MAT_SIZE, MAT_STYLE, MAT_RULED, coarseScales } from '../src/flight/gpu-terrain-materials.js';
+import { dryOf } from '../src/flight/terrain3.js';
+import { geologyOf } from '../src/flight/geology.js';
+import { dryLand, packRegions, DRY_KIND, DUNE, WINDWARD, SLIP } from '../src/flight/drylands.js';
 
 const scene = (sys, v) => { V.setDefaultVersion(v); try { return systemScene(MW1_SEED, sys, data.space, 0); } finally { V.setDefaultVersion(null); } };
 const WET = 'mw1:0.-6.-2.3'; // (earth5: a temperate living world, 300 K)
@@ -62,6 +65,30 @@ test('version 4: a wet world\'s rivers are in its far raster where the rain feed
     n.land++; if (P4.riv.r[y * RW + x] > 64) n.v4++; if (P3.riv.r[y * RW + x] > 64) n.v3++;
   }
   assert.ok(n.land > 2000 && n.v4 > 100 && n.v4 > 0.8 * n.v3, `river texels on the wet land (${n.land} sampled): version 4 ${n.v4}, version 3 ${n.v3}`);
+});
+
+test('version 4 transverse dune fields: the spacing wanders along the wind and the crests break (version 3\'s are one spacing over and over)', () => {
+  const b4 = scene(WET, 4).byId.p2, b3 = scene(WET, 3).byId.p2, Rm = b4.R * 1000, G = geologyOf(b4);
+  const fields = dryOf(b4).list.filter((g) => g.kind === DRY_KIND.erg && g.sub === DUNE.transverse);
+  assert.ok(fields.length >= 1 && fields.every((g) => g.vary === 1), 'version 4\'s transverse fields vary');
+  assert.ok(dryOf(b3).list.every((g) => !g.vary), 'version 3\'s do not (their ground unchanged)');
+  const out = {};
+  for (const g of fields) {
+    // (the same field packed alone, with and without vary: the dunes' own height along the wind through its middle, every 10 m over 14 km)
+    const one = (vary) => { const list = [{ ...g, vary }]; return { count: 1, data: packRegions(list, Rm) }; };
+    const tw = [g.n[1] * g.d[2] - g.n[2] * g.d[1], g.n[2] * g.d[0] - g.n[0] * g.d[2], g.n[0] * g.d[1] - g.n[1] * g.d[0]]; // (across the wind)
+    const prof = (regs, sp = 2, y = 0) => { const h = []; for (let i = 0; i < 1400; i++) { const s = (i - 700) * 10, n = [0, 1, 2].map((c) => g.n[c] + (g.d[c] * s + tw[c] * y) / Rm), l = Math.hypot(...n); dryLand(regs, G, (n[0] / l) * Rm, (n[1] / l) * Rm, (n[2] / l) * Rm, sp, 1, out); h.push(out.own); } return h; };
+    const ruled = regularity(prof(one(0))), varied = prof(one(1)), r = regularity(varied);
+    assert.ok(ruled.r > 0.9, `without vary the field is ruled: ${ruled.r.toFixed(2)}`);
+    assert.ok(r.r < 0.75 && r.sd > 0.5, `with vary it is not: ${r.r.toFixed(2)} (sd ${r.sd.toFixed(2)} m), lam ${g.lam.toFixed(0)} m`);
+    // (every face keeps its angle: no step steeper than the slip face, give or take the 2 m grid's own widening)
+    const steep = (h) => { let w = 0; for (let i = 1; i < h.length; i++) w = Math.max(w, Math.abs(h[i] - h[i - 1]) / 10); return w; }, worst = steep(varied);
+    assert.ok(worst <= SLIP * 1.02 && worst > WINDWARD, `the steepest step ${worst.toFixed(3)}`);
+    // (a grid too coarse for the crests carries their mean, widened as every profile's band limit widens it; with the breaks (drylands.js BREAK_MEAN) the coarse grid stands over the fine one as it
+    // does without them, so the field does not rise or sink as the ground's detail changes)
+    const avg = (v, sp) => { let t = 0; for (const y of [-6000, -3000, 0, 3000, 6000]) t += prof(one(v), sp, y).reduce((p, q) => p + q, 0); return t; }, k0 = avg(0, g.lam / 4) / avg(0, 2), k1 = avg(1, g.lam / 4) / avg(1, 2); // (five transects, 3 km apart: the breaks' share is a mean over many crests)
+    assert.ok(Math.abs(k1 / k0 - 1) < 0.25, `the coarse grid's mean over the fine one's: ${k1.toFixed(2)} with the breaks, ${k0.toFixed(2)} without`);
+  }
 });
 
 // ───────── the stripes: the card's scale stack on the processor ─────────

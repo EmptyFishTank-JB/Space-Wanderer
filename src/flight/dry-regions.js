@@ -185,5 +185,6 @@ export function dryRegions(body, G, sort, at, levelAt, reliefAt, sol = null, ari
   }
   out = out.slice(0, MAX_DRY);
   for (const g of out) if (g.kind === 6) g.h = Math.fround(levelAt(g.n) - 1.5);
+  if (arid) for (const g of out) if (g.kind === DRY_KIND.erg && g.sub === DUNE.transverse) g.vary = 1; // (terrain version 4: a transverse field's spacing wanders and its crests break, drylands.js transverse)
   return out;
 }
