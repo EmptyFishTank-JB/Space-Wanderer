@@ -160,7 +160,7 @@ function net0Of(rv) {
     if (q < 0) { bed[i] = wet[i] ? -2 : h[i] - channelOf(Math.max(A[i], 1))[1]; continue; }
     const L = Math.hypot(dirs[i][0] - dirs[q][0], dirs[i][1] - dirs[q][1], dirs[i][2] - dirs[q][2]) * Rm, cd = channelOf(Math.max(A[i], 1))[1];
     len[i] = L;
-    bed[i] = Math.min(Math.max(h[i] - cd - incisionOf(rv, 0, A[i]), bed[q] + 0.0002 * L), bed[q] + gradeOf(A[i]) * L);
+    bed[i] = Math.min(Math.max(h[i] - cd - incisionOf(rv, 0, A[i]), bed[q] + 0.0002 * L), bed[q] + gradeOf(A[i]) * L * (rv.kind === 'dry' ? 5 : 1)); // (a dry world's beds were graded long ago, and less: they cut less deep)
   }
   return (rv.net0 = { K, N, h, wet, arid, A, down, bed, lev, dirs, idx });
 }
@@ -224,7 +224,7 @@ function nodeK(rv, k, f, ix, iy) {
     else { const M = nodeOf(rv, k, low.f, low.ix, low.iy); N.tgt = { k, f: low.f, ix: low.ix, iy: low.iy, p: M.p, z: M.bed, M }; bt = M.bed; }
   } else return N; // (a pit: the stream ends here)
   const L = Math.hypot(p[0] - N.tgt.p[0], p[1] - N.tgt.p[1], p[2] - N.tgt.p[2]);
-  N.bed = Math.min(Math.max(g.h - cd - incisionOf(rv, k, A), bt + 0.0005 * L), bt + gradeOf(A) * L);
+  N.bed = Math.min(Math.max(g.h - cd - incisionOf(rv, k, A), bt + 0.0005 * L), bt + gradeOf(A) * L * (rv.kind === 'dry' ? 5 : 1));
   N.tgt.z = bt;
   return N;
 }
@@ -389,6 +389,7 @@ function capOf(R, d, z, sp) {
  */
 export function applyRivers(list, px, py, pz, ux, uy, uz, sp, h0, h1, marks = false, out = OUT) {
   let wet = 0, dry = 0;
+  const g0 = h0, g1 = h1; // (the ground before any river: how deep a valley may cut and how high a bed may stand are measured from it)
   for (const R of list) {
     const ax = px - R.a[0], ay = py - R.a[1], az = pz - R.a[2];
     if (R.kind === RIVK.fan) {
@@ -433,13 +434,13 @@ export function applyRivers(list, px, py, pz, ux, uy, uz, sp, h0, h1, marks = fa
     for (let k = 0; k < 2; k++) {
       const s = k ? 2 * sp : sp, kb = smooth(BAND_LO * s, 2 * BAND_LO * s, R.size);
       if (!(kb > 0)) continue;
-      const h = k ? h1 : h0, cap = capOf(R, d, z, s), fade = (1 - smooth(0.75 * R.hmax, R.hmax, W)) * kb;
+      const h = k ? h1 : h0, g = k ? g1 : g0, ze = Math.min(Math.max(z, g - R.hmax), g - 0.5), cap = capOf(R, d, ze, s), fade = (1 - smooth(0.75 * R.hmax, R.hmax, W)) * kb;
       const hn = h - (h - smin(h, cap, R.sk)) * fade;
       if (k) h1 = hn;
       else {
         h0 = hn;
         if (marks && R.wet !== 0) {
-          const m = (1 - smooth(R.cw, R.cw + 0.6 * s, d)) * smooth(0.15 * s, 0.6 * s, R.cw) * (1 - smooth(0.5, 3, hn - z)) * kb; // (water only where the bed was cut down to)
+          const m = (1 - smooth(R.cw, R.cw + 0.6 * s, d)) * smooth(0.15 * s, 0.6 * s, R.cw) * (1 - smooth(0.5, 3, hn - ze)) * kb; // (water only where the bed was cut down to)
           if (R.wet > 0) wet = Math.max(wet, m * R.wet); else dry = Math.max(dry, -m * R.wet);
         }
       }

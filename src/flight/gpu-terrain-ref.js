@@ -6,6 +6,7 @@ import { landforms } from './landforms.js';
 import { dryBase3, roomOf, fades, applyFlats3 } from './terrain3.js';
 import { impactsAt, impactMask, applyImpacts } from './impacts.js';
 import { dryLand, dryDamp } from './drylands.js';
+import { riversAt, applyRivers } from './rivers.js';
 
 const PI = Math.PI, M = 72, CH = 4, PAD = 4, SEAM = 0.075;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -149,6 +150,9 @@ export function terrainAtRef3(p, n, sM) {
   if (m1 !== m0) L[1] = landforms(p.geo, px, py, pz, sM, mount, rough, f.fadeK * (1 - damp), f.detailK * (1 - 0.85 * damp) * (1 - 0.5 * m1), roomOf(u), [0, 0], m1)[1];
   if (regs && regs.count) dryLand(regs, p.geo, px, py, pz, sM, f.kDry, D);
   const hb0 = base * 1000 + L[0] + D.own, hb1 = base * 1000 + L[1] + D.par, A = list.length ? applyImpacts(list, px, py, pz, Rm, sM, hb0, hb1, true, {}) : { h0: 0, h1: 0, br: 0, dk: 0 };
-  const at = (hb, a) => { let h = (hb + a * kc) / 1000; h += (D.pl / 1000 - h) * D.pw; if (p.seas) h = Math.max(h, 0.004); return applyFlats3(h, n, p.R, p.flats); };
-  return { hKm: at(hb0, A.h0), parKm: at(hb1, A.h1), wetM, flags: D.flags, marks: [A.br, A.dk] };
+  let q0 = hb0 + A.h0 * kc, q1 = hb1 + A.h1 * kc;
+  q0 += (D.pl - q0) * D.pw; q1 += (D.pl - q1) * D.pw;
+  const rl = p.rv ? riversAt(p.rv, n, sM, []) : [], RV = rl.length ? applyRivers(rl, px, py, pz, n[0], n[1], n[2], sM, q0, q1, true, {}) : { h0: q0, h1: q1, wet: 0, dry: 0 }; // (stage 5: rivers.js)
+  const at = (q) => { let h = q / 1000; if (p.seas) h = Math.max(h, 0.004); return applyFlats3(h, n, p.R, p.flats); };
+  return { hKm: at(RV.h0), parKm: at(RV.h1), wetM, flags: D.flags, marks: [A.br, A.dk], riv: [RV.wet, RV.dry] };
 }
