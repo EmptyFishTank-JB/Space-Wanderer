@@ -80,16 +80,18 @@ const optsFor = (name, gpu, extra = {}) => {
 window.stage3 = {
   cases: Object.keys(CASES),
   shot(name, { gpu = true, frames = 4, ...extra } = {}) { const info = shoot({ ...optsFor(name, gpu, extra), frames }); return { name, gpu, drawnStars: info.drawnStars, stars: info.stars, geoOnCard: info.geo.gpu, bubblesOnCard: info.drawn.gpu, frame: info.geo.frame || null }; },
-  measure(name, { gpu = true, frames = 12, turn = 0.004, ...extra } = {}) {
+  measure(name, { gpu = true, frames = 12, turn = 0.004, motion = 'orbit', from = 0, ...extra } = {}) {
     const o0 = optsFor(name, gpu, extra), rows = [];
     shoot({ ...o0, frames: 2 }); // (the warm-up: programs built, textures up, the star field chosen)
+    // motion 'orbit': the camera turning round its target; 'pan': the target sliding across the plane, 0.4% of the camera's distance a frame (tools/galmap-stage4.mjs)
+    const at = (i0) => { const i = i0 + from; return (motion === 'pan' ? { routeAt: o0.focus, focus: [o0.focus[0] + o0.dist * 0.004 * (i + 1), o0.focus[1] + o0.dist * 0.002 * (i + 1), o0.focus[2]] } : { yaw: o0.yaw + turn * (i + 1) }); }; // (from: the frames start that many in, for a run measured a frame at a time)
     for (let i = 0; i < frames; i++) {
       zero();
-      const info = shoot({ ...o0, yaw: o0.yaw + turn * (i + 1), frames: 1 });
+      const info = shoot({ ...o0, ...at(i), frames: 1 });
       rows.push({ ms: info.ms, recMs: gpu ? info.ms - info.geo.ms : info.ms, cardMs: gpu ? info.geo.ms : 0, ...N, geoOnCard: info.geo.gpu, full: !!info.geo.full, bubblesOnCard: info.drawn.gpu, drawnStars: info.drawnStars });
     }
     const med = (k) => { const v = rows.map((r) => r[k]).sort((a, b) => a - b); return v[v.length >> 1]; };
-    const out = { name, gpu, frames, drawnStars: rows[0].drawnStars, geoOnCard: rows.every((r) => r.geoOnCard), bubblesOnCard: rows.every((r) => r.bubblesOnCard), msMedian: med('ms'), msMean: rows.reduce((a, r) => a + r.ms, 0) / rows.length, recMs: med('recMs'), cardMs: med('cardMs'), full: rows.every((r) => r.full) };
+    const out = { name, gpu, frames, drawnStars: rows[0].drawnStars, geoOnCard: rows.every((r) => r.geoOnCard), bubblesOnCard: rows.every((r) => r.bubblesOnCard), msMedian: med('ms'), msMean: rows.reduce((a, r) => a + r.ms, 0) / rows.length, recMs: med('recMs'), recP90: rows.map((r) => r.recMs).sort((a, b) => a - b)[Math.floor(rows.length * 0.9)], cardMs: med('cardMs'), full: rows.every((r) => r.full) };
     for (const k of Object.keys(N)) out[k] = med(k);
     return out;
   },

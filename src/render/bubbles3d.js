@@ -137,13 +137,17 @@ export function buildScene(spheres, cols, cam, size, view, opts = {}) {
     if (kS > 0) { const g = silh(mx, my, mz, rad + reach); e.gx0 = g.x0; e.gx1 = g.x1; e.gy0 = g.y0; e.gy1 = g.y1; e.shows = b.shows || g.shows; } // (a blended sphere's reach: the bounds its group's rays are binned by)
     return e;
   };
-  for (let k = 0; k < spheres.length; k++) { const e = entry(k); if (e.shows) list.push(e); }
+  // opts.world (the card's world scene, gpu/bubbles-world.js): every sphere, whatever the view (the card bins them to the screen itself each frame), every region, no
+  // screen grid; the eye C is then the world scene's origin, so the numbers are relative to it and do not change as the camera moves
+  const world = !!opts.world;
+  for (let k = 0; k < spheres.length; k++) { const e = entry(k); if (world || e.shows) list.push(e); }
   if (opts.max && list.length > opts.max) { list.sort((p, q) => p.D2 - q.D2); list.length = opts.max; }
   // (the filled regions in view, and the spheres they need whether or not those are in view: the owners of their cells)
   const regs = [], kmap = new Map();
   if (fill) {
     list.forEach((e, i) => kmap.set(e.k, i));
     fill.regions.forEach((rg, q) => {
+      if (world) { regs.push({ q, b: null }); return; } // (the world scene: every region; the card bins them)
       let b = silh(rg.c[0] - C[0], rg.c[1] - C[1], rg.c[2] - C[2], rg.rad);
       if (!b.shows) return;
       { // (the box's own eight corners, projected, bound it more tightly than its bounding sphere does, unless one is behind the eye's near plane)
@@ -174,16 +178,41 @@ export function buildScene(spheres, cols, cam, size, view, opts = {}) {
   const grp = new Int32Array(n).fill(-1), blend = new Uint8Array(n), uf = kS > 0 ? Int32Array.from({ length: n }, (_, i) => i) : null; // (the smooth groups: spheres of one faction within the blend of each other)
   const ufFind = (x) => { while (uf[x] !== x) { uf[x] = uf[uf[x]]; x = uf[x]; } return x; };
   const ufJoin = (i, j) => { blend[i] = blend[j] = 1; if (sn) { sn[i].push(j); sn[j].push(i); } const p = ufFind(i), q = ufFind(j); if (p !== q) uf[Math.max(p, q)] = Math.min(p, q); };
-  for (let a = 0; a < n; a++) {
-    const i = order[a];
-    for (let b = a + 1; b < n; b++) {
-      const j = order[b], dx = sc.mx[j] - sc.mx[i];
-      if (dx > sc.rr[i] + rmax + kS) break;
-      const dy = sc.my[j] - sc.my[i], dz = sc.mz[j] - sc.mz[i], rs = sc.rr[i] + sc.rr[j], d2 = dx * dx + dy * dy + dz * dz;
-      if (d2 >= rs * rs) { if (kS > 0 && sc.fi[i] === sc.fi[j] && d2 < (rs + kS) * (rs + kS)) ufJoin(i, j); continue; }
-      nbs[i].push(j); nbs[j].push(i);
-      if (sc.fi[i] !== sc.fi[j]) pairs.push(i < j ? [i, j] : [j, i]); else if (kS > 0) ufJoin(i, j);
+  // (the sweep's pairs, each i against the j after it in x order, found through a grid of cells 2 rmax + kS wide (two spheres that touch, or
+  // blend, are in the same cell or neighboring ones) instead of along the whole slab of x: a dense cluster's slab holds thousands. The pairs
+  // are put back in the sweep's order after, and each one's neighbors sorted with ties in it, so every list, pair and wall comes out as the
+  // sweep made them; the smooth groups do not depend on the order.)
+  const rank = new Int32Array(n);
+  for (let a = 0; a < n; a++) rank[order[a]] = a;
+  if (n) {
+    const cs = 2 * rmax + kS + 1e-9;
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (let i = 0; i < n; i++) { x0 = Math.min(x0, sc.mx[i]); x1 = Math.max(x1, sc.mx[i]); y0 = Math.min(y0, sc.my[i]); y1 = Math.max(y1, sc.my[i]); z0 = Math.min(z0, sc.mz[i]); z1 = Math.max(z1, sc.mz[i]); }
+    // (the cells' grid, bounded: a scene spread wide over a few spheres gets coarser cells, never more cells than a few per sphere)
+    let c = cs, gx = 0, gy = 0, gz = 0;
+    for (;;) { gx = Math.floor((x1 - x0) / c) + 1; gy = Math.floor((y1 - y0) / c) + 1; gz = Math.floor((z1 - z0) / c) + 1; if (gx * gy * gz <= Math.max(64, 8 * n)) break; c *= 2; }
+    const cellOf = new Int32Array(n), cx = new Int32Array(n), cy = new Int32Array(n), cz = new Int32Array(n), start = new Int32Array(gx * gy * gz + 1);
+    for (let i = 0; i < n; i++) { cx[i] = Math.min(gx - 1, Math.floor((sc.mx[i] - x0) / c)); cy[i] = Math.min(gy - 1, Math.floor((sc.my[i] - y0) / c)); cz[i] = Math.min(gz - 1, Math.floor((sc.mz[i] - z0) / c)); cellOf[i] = (cx[i] * gy + cy[i]) * gz + cz[i]; start[cellOf[i] + 1]++; }
+    for (let k = 0; k < gx * gy * gz; k++) start[k + 1] += start[k];
+    const items = new Int32Array(n), fillAt = start.slice(0, gx * gy * gz);
+    for (let i = 0; i < n; i++) items[fillAt[cellOf[i]]++] = i;
+    for (let i = 0; i < n; i++) {
+      const a = rank[i];
+      for (let ex = Math.max(0, cx[i] - 1); ex <= Math.min(gx - 1, cx[i] + 1); ex++) for (let ey = Math.max(0, cy[i] - 1); ey <= Math.min(gy - 1, cy[i] + 1); ey++) for (let ez = Math.max(0, cz[i] - 1); ez <= Math.min(gz - 1, cz[i] + 1); ez++) {
+        const k = (ex * gy + ey) * gz + ez;
+        for (let e = start[k], e1 = start[k + 1]; e < e1; e++) {
+          const j = items[e];
+          if (rank[j] <= a) continue;
+          const dx = sc.mx[j] - sc.mx[i], dy = sc.my[j] - sc.my[i], dz = sc.mz[j] - sc.mz[i], rs = sc.rr[i] + sc.rr[j], d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 >= rs * rs) { if (kS > 0 && sc.fi[i] === sc.fi[j] && d2 < (rs + kS) * (rs + kS)) ufJoin(i, j); continue; }
+          nbs[i].push(j); nbs[j].push(i);
+          if (sc.fi[i] !== sc.fi[j]) pairs.push(i < j ? [i, j] : [j, i]); else if (kS > 0) ufJoin(i, j);
+        }
+      }
     }
+    // (the sweep's order: by the first of the two in x order, then the second)
+    const lo = (p) => Math.min(rank[p[0]], rank[p[1]]), hi = (p) => Math.max(rank[p[0]], rank[p[1]]);
+    pairs.sort((p, q) => lo(p) - lo(q) || hi(p) - hi(q));
   }
   if (kS > 0) for (let i = 0; i < n; i++) if (blend[i]) grp[i] = ufFind(i);
   sc.kS = kS; sc.reach = reach; sc.grp = grp; sc.shade = shade;
@@ -191,8 +220,9 @@ export function buildScene(spheres, cols, cam, size, view, opts = {}) {
   sc.nbS = new Int32Array(n + 1); sc.nb = new Int32Array(nbs.reduce((s, l) => s + l.length, 0));
   for (let i = 0, q = 0; i < n; i++) { // (each one's neighbors, the deepest overlap first: the likeliest to hold a hit, so a rejected hit is rejected early)
     sc.nbS[i] = q;
-    const depth = (j) => sc.rr[j] - Math.hypot(sc.mx[j] - sc.mx[i], sc.my[j] - sc.my[i], sc.mz[j] - sc.mz[i]);
-    for (const j of nbs[i].sort((a, b) => depth(b) - depth(a))) sc.nb[q++] = j;
+    const l = nbs[i], dep = l.map((j) => sc.rr[j] - Math.hypot(sc.mx[j] - sc.mx[i], sc.my[j] - sc.my[i], sc.mz[j] - sc.mz[i])), at = l.map((_, t) => t); // (each depth worked out once, not at every comparison)
+    at.sort((a, b) => dep[b] - dep[a] || rank[l[a]] - rank[l[b]]); // (a tie in the sweep's order, the order the sweep listed them in)
+    for (const t of at) sc.nb[q++] = l[t];
     sc.nbS[i + 1] = q;
   }
   // the radical planes of the factions' contacts: p . n = k (eye-relative), a wall where it passes through the lens
@@ -261,6 +291,7 @@ export function buildScene(spheres, cols, cam, size, view, opts = {}) {
     exposure.set(key, { sig, on: live[i] });
   }
   sc.live = live;
+  if (world) { sc.world = true; sc.hrg = new Int32Array(MAXH); sc.ht = new Float64Array(MAXH); sc.hk = new Int8Array(MAXH); sc.hi = new Int32Array(MAXH); sc.hv = new Float64Array(MAXH); return sc; } // (no screen grid: the card's own binning, each frame)
   // the screen grid: each cell's spheres and walls (a wall by its smaller sphere's bounds: the lens lies in both)
   const cell = opts.cell || CELL, gw = Math.max(1, Math.ceil((view.x1 - view.x0) / cell)), gh = Math.max(1, Math.ceil((view.y1 - view.y0) / cell)); // (opts.cell: the GPU path bins finer)
   sc.gw = gw; sc.gh = gh; sc.cell = cell;

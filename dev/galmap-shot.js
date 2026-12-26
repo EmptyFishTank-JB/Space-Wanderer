@@ -61,7 +61,7 @@ export const galmapShooter = (ctx) => (o) => {
     const key = o.fieldKey || `${o.focus}|${o.dist}|${o.yaw}|${o.pitch}|${o.budget}`; // (o.fieldKey: one field for a run of shots, the camera turning between them: dev/benchmark.html)
     if (!field || key !== fieldKey) { field = starField(seed, space); fieldKey = key; } // (a new field for each view: none left over from another, fading out)
     for (let i = 0; i < 400; i++) { field.update(v, tier, { budget: o.budget || STAR_BUDGET_CPU, genMs: 50 }); if (field.complete) break; }
-    for (const { st, w } of field.drawn(0)) { const r = recOf(st, o.focus); r.vis = starAlpha(v, tier, r.pos) * tier.k * Math.max(w, 1); stars.push(r); }
+    for (const { st, w } of field.drawn(0)) { const r = recOf(st, o.routeAt || o.focus); r.vis = starAlpha(v, tier, r.pos) * tier.k * Math.max(w, 1); stars.push(r); }
   }
   for (const s of stars) { s.labelA = s.vis > 0 ? labelAlpha(cam.dist, s.pos, v.center, v.planeZ) * Math.min(1, s.vis * 1.5) : 0; if (!s.name && s.labelA > 0.01 && !o.synthetic) s.name = systemName(seed, s.id); }
   if (o.mode && o.mode !== 'default') { const MM = { mode: o.mode, hidden: {}, route: {} }, mc = { profileOf: (r) => systemProfile(seed, r.id, space), visited: () => false }; for (const s of stars) s.mcolor = modeColor(MM, s, mc); }
@@ -73,9 +73,9 @@ export const galmapShooter = (ctx) => (o) => {
   let route = null, lanes = null;
   if (o.route) {
     const n = (o.route.done || 0) + (o.route.fueled || 0) + (o.route.unfueled || 0), chain = [], left = byD.slice(0, 80);
-    let at = o.focus;
+    let at = o.routeAt || o.focus; // (o.routeAt: the route held where it was plotted while the map pans: tools/galmap-stage4.mjs)
     while (chain.length < n && left.length) { let b = 0; for (let i = 1; i < left.length; i++) if (Math.hypot(...left[i].pos.map((x, k) => x - at[k])) < Math.hypot(...left[b].pos.map((x, k) => x - at[k]))) b = i; const [st] = left.splice(b, 1); chain.push(st); at = st.pos; }
-    route = { mode: 'economical', name: 'Route', jumps: chain.length, left: chain.length - (o.route.done || 0), ly: 40, runsOutAt: o.route.unfueled ? 3 : -1, from: { pos: o.focus },
+    route = { mode: 'economical', name: 'Route', jumps: chain.length, left: chain.length - (o.route.done || 0), ly: 40, runsOutAt: o.route.unfueled ? 3 : -1, from: { pos: o.routeAt || o.focus },
       stops: chain.map((st, i) => ({ id: st.id, pos: st.pos, done: i < (o.route.done || 0), fueled: i < (o.route.done || 0) + (o.route.fueled || 0), scoop: i % 2 === 0 })) };
   }
   if (o.lanes) { const near = byD.slice(0, o.lanes); lanes = []; for (let i = 0; i < near.length; i++) for (let j = i + 1; j < near.length; j++) if (Math.hypot(...near[i].pos.map((x, k) => x - near[j].pos[k])) < 9) lanes.push([near[i], near[j]]); }
