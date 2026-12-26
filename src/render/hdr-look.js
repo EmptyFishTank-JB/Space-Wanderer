@@ -23,12 +23,12 @@ try {
 
 /**
  * The glare's options at a BLOOM level (1 low, 2 high; 0 none) and render scale s: k (the glow's strength, added to the encoded values as the float frame's bloom adds),
- * levels (the copies, each half the last: 80 x 45, 40 x 23, ...), the weight of each wider level against the one before (fall), the cross's strength and reach (in the
- * picture's own pixels; 0: none) and its fall-off a pixel, and the most a pixel's light over white counts for (a single blazing pixel would else light the whole frame).
+ * levels (the copies, each half the last: 80 x 45, 40 x 23, ...), the weight of each wider level against the one before (fall), the cross's strength, the light it is made of
+ * (over crossOver: bright points, a beacon, a star, not a lit lamp strip), its reach (in the picture's own pixels; 0: none) and its fall-off a pixel, and the most a pixel's light over white counts for (a single blazing pixel would else light the whole frame).
  */
 export const glareOptions = (level, s = 1) => (level >= 2
-  ? { k: 0.8, levels: 4, fall: 0.8, cross: 0.24, reach: 24, decay: 0.86, cap: 24, scale: s }
-  : level === 1 ? { k: 0.55, levels: 2, fall: 0.7, cross: 0, reach: 0, decay: 0.87, cap: 24, scale: s } : null);
+  ? { k: 0.8, levels: 4, fall: 0.8, cross: 0.3, crossOver: 1.6, reach: 24, decay: 0.86, cap: 24, scale: s }
+  : level === 1 ? { k: 0.55, levels: 2, fall: 0.7, cross: 0, crossOver: 1.6, reach: 0, decay: 0.86, cap: 24, scale: s } : null);
 
 /** A glow's weights by level, as the up chain adds them (each level plus `fall` times the wider one under it): level i's share of the whole. */
 export function glareWeights(o) {
@@ -46,7 +46,7 @@ export function glareWeights(o) {
  */
 export const EYE = {
   cells: [16, 9], samples: 6, lit: 0.003, center: 0.6,
-  lo: 0.025, hi: 0.18, up: 0.4, down: 0.8, min: 0.35, max: 1.2,
+  lo: 0.025, hi: 0.22, up: 0.4, down: 0.7, min: 0.35, max: 1.2,
   coverLo: 0.04, coverHi: 0.4,
   tauDown: 0.55, tauUp: 2.2, gap: 1,
   luma: [0.2126, 0.7152, 0.0722],

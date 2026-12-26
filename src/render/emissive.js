@@ -7,12 +7,12 @@
 // that fills the view (where its granules come back); EMISSIVE_P1 is phase 1's table, used where hdr-look.js HDR_LOOK.look is off (the before pictures).
 import { HDR_LOOK } from './hdr-look.js';
 export const EMISSIVE = {
-  star: 1.8,   // a star's face (gpu-worlds-glsl.js starColor, by uStar): its middle over white, its limb under (the limb darkening keeps it a disc, not a flat white coin)
+  star: 2,     // a star's face (gpu-worlds-glsl.js starColor, by uStar): its middle over white, its limb under (the limb darkening keeps it a disc, not a flat white coin)
   point: 4,    // a star too far to be a disc, drawn as a white point (gpu-worlds-glsl.js speck): the glare's cross is made of it
   glare: 2,    // the middle of the star's glare (gpu-overlays-glsl.js GLOW_FS)
   lamp: 1.4,   // a lit lamp polygon (gpu-models-glsl.js): the Beetle's switched lamps, thruster glows, sparkles
   beacon: 2.5, // a lit beacon or navigation light
-  station: 1.6, // a station's own lit lamps (its hull's lights, the hall's strips): phase 1 left them at paint; the glare (light over white only) now carries them, at a hall's strips' cost checked by shots
+  station: 1.3, // a station's own lit lamps (its hull's lights, the hall's strips): phase 1 left them at paint; 1.6 veiled the hall again (shots), 1.3 glows without a cross
   screen: 1,   // a cockpit's screen and its HUD panels: left at their paint (any boost doubled the glow round the HUD's text and dimmed its reading)
 };
 /** Phase 1's numbers (docs/float-frame/README.md): the star's face and point and the station's lamps at their paint. */
