@@ -1,0 +1,503 @@
+{
+ "card": "SwiftShader (?gpureal=1)",
+ "when": "2026-12-26T09:53:15.659Z",
+ "summary": "GPU AUDIT: PASS (12 views, 268 frames, 0 with readPixels, 0 with a readback)",
+ "views": [
+  {
+   "id": "onfoot",
+   "what": "on foot inside the survey ship",
+   "verdict": {
+    "ok": true,
+    "frames": 32,
+    "readPixelsFrames": 0,
+    "readbackFrames": 0,
+    "perFrame": {
+     "readPixels": {
+      "max": 0,
+      "mean": 0
+     },
+     "readbacks": {
+      "max": 0,
+      "mean": 0
+     },
+     "cpuReads": {
+      "max": 3,
+      "mean": 0.75
+     }
+    },
+    "game": {
+     "frames": 32,
+     "readbacks": 0,
+     "readPixels": 0,
+     "picturesFrames": 0,
+     "sent": [],
+     "syncs": []
+    },
+    "why": []
+   },
+   "state": {
+    "flying": null,
+    "view": null,
+    "panel": null,
+    "place": "ship",
+    "frameOn": true
+   },
+   "wallS": 5
+  },
+  {
+   "id": "concourse",
+   "what": "on foot on the station's concourse",
+   "verdict": {
+    "ok": true,
+    "frames": 31,
+    "readPixelsFrames": 0,
+    "readbackFrames": 0,
+    "perFrame": {
+     "readPixels": {
+      "max": 0,
+      "mean": 0
+     },
+     "readbacks": {
+      "max": 0,
+      "mean": 0
+     },
+     "cpuReads": {
+      "max": 6,
+      "mean": 1.65
+     }
+    },
+    "game": {
+     "frames": 31,
+     "readbacks": 0,
+     "readPixels": 0,
+     "picturesFrames": 0,
+     "sent": [],
+     "syncs": []
+    },
+    "why": []
+   },
+   "state": {
+    "flying": null,
+    "view": null,
+    "panel": null,
+    "place": "concourse:stn:mw1:0.-1.-1.4",
+    "frameOn": true
+   },
+   "wallS": 5
+  },
+  {
+   "id": "flight",
+   "what": "the ship in flight over p4, chase view",
+   "verdict": {
+    "ok": true,
+    "frames": 26,
+    "readPixelsFrames": 0,
+    "readbackFrames": 0,
+    "perFrame": {
+     "readPixels": {
+      "max": 0,
+      "mean": 0
+     },
+     "readbacks": {
+      "max": 0,
+      "mean": 0
+     },
+     "cpuReads": {
+      "max": 0,
+      "mean": 0
+     }
+    },
+    "game": {
+     "frames": 26,
+     "readbacks": 0,
+     "readPixels": 0,
+     "picturesFrames": 0,
+     "sent": [],
+     "syncs": []
+    },
+    "why": []
+   },
+   "state": {
+    "flying": "ship",
+    "view": "chase",
+    "panel": null,
+    "place": "concourse:stn:mw1:0.-1.-1.4",
+    "frameOn": true
+   },
+   "wallS": 5
+  },
+  {
+   "id": "bridge",
+   "what": "the survey ship's bridge from the helm, p4 through the canopy",
+   "verdict": {
+    "ok": true,
+    "frames": 20,
+    "readPixelsFrames": 0,
+    "readbackFrames": 0,
+    "perFrame": {
+     "readPixels": {
+      "max": 0,
+      "mean": 0
+     },
+     "readbacks": {
+      "max": 0,
+      "mean": 0
+     },
+     "cpuReads": {
+      "max": 3,
+      "mean": 1.8
+     }
+    },
+    "game": {
+     "frames": 20,
+     "readbacks": 0,
+     "readPixels": 0,
+     "picturesFrames": 0,
+     "sent": [],
+     "syncs": []
+    },
+    "why": []
+   },
+   "state": {
+    "flying": "ship",
+    "view": "bridge",
+    "panel": null,
+    "place": "concourse:stn:mw1:0.-1.-1.4",
+    "frameOn": true
+   },
+   "wallS": 7
+  },
+  {
+   "id": "galaxy",
+   "what": "the galaxy map",
+   "verdict": {
+    "ok": true,
+    "frames": 18,
+    "readPixelsFrames": 0,
+    "readbackFrames": 0,
+    "perFrame": {
+     "readPixels": {
+      "max": 0,
+      "mean": 0
+     },
+     "readbacks": {
+      "max": 0,
+      "mean": 0
+     },
+     "cpuReads": {
+      "max": 0,
+      "mean": 0
+     }
+    },
+    "game": {
+     "frames": 18,
+     "readbacks": 0,
+     "readPixels": 0,
+     "picturesFrames": 0,
+     "sent": [],
+     "syncs": []
+    },
+    "why": []
+   },
+   "state": {
+    "flying": "ship",
+    "view": "chase",
+    "panel": "galaxy",
+    "place": "concourse:stn:mw1:0.-1.-1.4",
+    "frameOn": true
+   },
+   "wallS": 6
+  },
+  {
+   "id": "sysmap",
+   "what": "the system map",
+   "verdict": {
+    "ok": true,
+    "frames": 29,
+    "readPixelsFrames": 0,
+    "readbackFrames": 0,
+    "perFrame": {
+     "readPixels": {
+      "max": 0,
+      "mean": 0
+     },
+     "readbacks": {
+      "max": 0,
+      "mean": 0
+     },
+     "cpuReads": {
+      "max": 0,
+      "mean": 0
+     }
+    },
+    "game": {
+     "frames": 29,
+     "readbacks": 0,
+     "readPixels": 0,
+     "picturesFrames": 0,
+     "sent": [],
+     "syncs": []
+    },
+    "why": []
+   },
+   "state": {
+    "flying": "ship",
+    "view": "chase",
+    "panel": "map",
+    "place": "concourse:stn:mw1:0.-1.-1.4",
+    "frameOn": true
+   },
+   "wallS": 6
+  },
+  {
+   "id": "beetle",
+   "what": "the Beetle's cab by day, the aft camera's tile on the glass",
+   "verdict": {
+    "ok": true,
+    "frames": 17,
+    "readPixelsFrames": 0,
+    "readbackFrames": 0,
+    "perFrame": {
+     "readPixels": {
+      "max": 0,
+      "mean": 0
+     },
+     "readbacks": {
+      "max": 0,
+      "mean": 0
+     },
+     "cpuReads": {
+      "max": 0,
+      "mean": 0
+     }
+    },
+    "game": {
+     "frames": 17,
+     "readbacks": 0,
+     "readPixels": 0,
+     "picturesFrames": 0,
+     "sent": [],
+     "syncs": []
+    },
+    "why": []
+   },
+   "state": {
+    "flying": "rover",
+    "view": "cockpit",
+    "panel": null,
+    "place": "concourse:stn:mw1:0.-1.-1.4",
+    "frameOn": true,
+    "beetle": true
+   },
+   "wallS": 14
+  },
+  {
+   "id": "station",
+   "what": "the station's hangar hall from inside (flight renderer)",
+   "verdict": {
+    "ok": true,
+    "frames": 19,
+    "readPixelsFrames": 0,
+    "readbackFrames": 0,
+    "perFrame": {
+     "readPixels": {
+      "max": 0,
+      "mean": 0
+     },
+     "readbacks": {
+      "max": 0,
+      "mean": 0
+     },
+     "cpuReads": {
+      "max": 0,
+      "mean": 0
+     }
+    },
+    "game": {
+     "frames": 19,
+     "readbacks": 0,
+     "readPixels": 0,
+     "picturesFrames": 0,
+     "sent": [],
+     "syncs": []
+    },
+    "why": []
+   },
+   "state": {
+    "flying": "ship",
+    "view": "free",
+    "panel": null,
+    "place": "concourse:stn:mw1:0.-1.-1.4",
+    "frameOn": true
+   },
+   "wallS": 11
+  },
+  {
+   "id": "night",
+   "what": "the Beetle's cab at night on p4, its lamps on the ground",
+   "verdict": {
+    "ok": true,
+    "frames": 19,
+    "readPixelsFrames": 0,
+    "readbackFrames": 0,
+    "perFrame": {
+     "readPixels": {
+      "max": 0,
+      "mean": 0
+     },
+     "readbacks": {
+      "max": 0,
+      "mean": 0
+     },
+     "cpuReads": {
+      "max": 0,
+      "mean": 0
+     }
+    },
+    "game": {
+     "frames": 19,
+     "readbacks": 0,
+     "readPixels": 0,
+     "picturesFrames": 0,
+     "sent": [],
+     "syncs": []
+    },
+    "why": []
+   },
+   "state": {
+    "flying": "rover",
+    "view": "cockpit",
+    "panel": null,
+    "place": "concourse:stn:mw1:0.-1.-1.4",
+    "frameOn": true,
+    "beetle": true
+   },
+   "wallS": 13
+  },
+  {
+   "id": "surface",
+   "what": "Earth's land by day, 30 m up (ground, haze, the ship's shadow)",
+   "verdict": {
+    "ok": true,
+    "frames": 20,
+    "readPixelsFrames": 0,
+    "readbackFrames": 0,
+    "perFrame": {
+     "readPixels": {
+      "max": 0,
+      "mean": 0
+     },
+     "readbacks": {
+      "max": 0,
+      "mean": 0
+     },
+     "cpuReads": {
+      "max": 0,
+      "mean": 0
+     }
+    },
+    "game": {
+     "frames": 20,
+     "readbacks": 0,
+     "readPixels": 0,
+     "picturesFrames": 10,
+     "sent": [
+      "opaque layer"
+     ],
+     "syncs": []
+    },
+    "why": []
+   },
+   "state": {
+    "flying": "ship",
+    "view": "free",
+    "panel": null,
+    "place": "ship",
+    "frameOn": true
+   },
+   "wallS": 44
+  },
+  {
+   "id": "sea",
+   "what": "Earth's sea, the sun low, 20 m up",
+   "verdict": {
+    "ok": true,
+    "frames": 17,
+    "readPixelsFrames": 0,
+    "readbackFrames": 0,
+    "perFrame": {
+     "readPixels": {
+      "max": 0,
+      "mean": 0
+     },
+     "readbacks": {
+      "max": 0,
+      "mean": 0
+     },
+     "cpuReads": {
+      "max": 0,
+      "mean": 0
+     }
+    },
+    "game": {
+     "frames": 17,
+     "readbacks": 0,
+     "readPixels": 0,
+     "picturesFrames": 0,
+     "sent": [],
+     "syncs": []
+    },
+    "why": []
+   },
+   "state": {
+    "flying": "ship",
+    "view": "free",
+    "panel": null,
+    "place": "ship",
+    "frameOn": true
+   },
+   "wallS": 37
+  },
+  {
+   "id": "descent",
+   "what": "Earth from 9 km up (clouds, the air's haze)",
+   "verdict": {
+    "ok": true,
+    "frames": 20,
+    "readPixelsFrames": 0,
+    "readbackFrames": 0,
+    "perFrame": {
+     "readPixels": {
+      "max": 0,
+      "mean": 0
+     },
+     "readbacks": {
+      "max": 0,
+      "mean": 0
+     },
+     "cpuReads": {
+      "max": 0,
+      "mean": 0
+     }
+    },
+    "game": {
+     "frames": 20,
+     "readbacks": 0,
+     "readPixels": 0,
+     "picturesFrames": 0,
+     "sent": [],
+     "syncs": []
+    },
+    "why": []
+   },
+   "state": {
+    "flying": "ship",
+    "view": "free",
+    "panel": null,
+    "place": "ship",
+    "frameOn": true
+   },
+   "wallS": 16
+  }
+ ]
+}

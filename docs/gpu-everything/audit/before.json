@@ -1,0 +1,346 @@
+{
+ "card": "SwiftShader (?gpureal=1)",
+ "when": "2026-12-26T09:25:20.087Z",
+ "summary": "GPU AUDIT: FAIL (8 views, 156 frames, 0 with readPixels, 20 with a readback); failing: bridge, beetle",
+ "views": [
+  {
+   "id": "concourse",
+   "what": "on foot on the station's concourse",
+   "verdict": {
+    "ok": true,
+    "frames": 25,
+    "readPixelsFrames": 0,
+    "readbackFrames": 0,
+    "perFrame": {
+     "readPixels": {
+      "max": 0,
+      "mean": 0
+     },
+     "readbacks": {
+      "max": 0,
+      "mean": 0
+     },
+     "cpuReads": {
+      "max": 6,
+      "mean": 2.4
+     }
+    },
+    "game": {
+     "frames": 25,
+     "readbacks": 0,
+     "readPixels": 0,
+     "picturesFrames": 0,
+     "sent": [],
+     "syncs": []
+    },
+    "why": []
+   },
+   "state": {
+    "flying": null,
+    "view": null,
+    "panel": null,
+    "place": "concourse:stn:mw1:0.-1.-1.4",
+    "frameOn": true
+   },
+   "wallS": 6
+  },
+  {
+   "id": "onfoot",
+   "what": "on foot inside the survey ship",
+   "verdict": {
+    "ok": true,
+    "frames": 32,
+    "readPixelsFrames": 0,
+    "readbackFrames": 0,
+    "perFrame": {
+     "readPixels": {
+      "max": 0,
+      "mean": 0
+     },
+     "readbacks": {
+      "max": 0,
+      "mean": 0
+     },
+     "cpuReads": {
+      "max": 6,
+      "mean": 1.47
+     }
+    },
+    "game": {
+     "frames": 32,
+     "readbacks": 0,
+     "readPixels": 0,
+     "picturesFrames": 0,
+     "sent": [],
+     "syncs": []
+    },
+    "why": []
+   },
+   "state": {
+    "flying": null,
+    "view": null,
+    "panel": null,
+    "place": "concourse:stn:mw1:0.-1.-1.4",
+    "frameOn": true
+   },
+   "wallS": 5
+  },
+  {
+   "id": "flight",
+   "what": "the ship in flight over p4, chase view",
+   "verdict": {
+    "ok": true,
+    "frames": 20,
+    "readPixelsFrames": 0,
+    "readbackFrames": 0,
+    "perFrame": {
+     "readPixels": {
+      "max": 0,
+      "mean": 0
+     },
+     "readbacks": {
+      "max": 0,
+      "mean": 0
+     },
+     "cpuReads": {
+      "max": 0,
+      "mean": 0
+     }
+    },
+    "game": {
+     "frames": 20,
+     "readbacks": 0,
+     "readPixels": 0,
+     "picturesFrames": 0,
+     "sent": [],
+     "syncs": []
+    },
+    "why": []
+   },
+   "state": {
+    "flying": "ship",
+    "view": "chase",
+    "panel": null,
+    "place": "concourse:stn:mw1:0.-1.-1.4",
+    "frameOn": true
+   },
+   "wallS": 6
+  },
+  {
+   "id": "bridge",
+   "what": "the survey ship's bridge from the helm, p4 through the canopy",
+   "verdict": {
+    "ok": false,
+    "frames": 17,
+    "readPixelsFrames": 0,
+    "readbackFrames": 17,
+    "perFrame": {
+     "readPixels": {
+      "max": 0,
+      "mean": 0
+     },
+     "readbacks": {
+      "max": 1,
+      "mean": 1
+     },
+     "cpuReads": {
+      "max": 4,
+      "mean": 4
+     }
+    },
+    "game": {
+     "frames": 17,
+     "readbacks": 0,
+     "readPixels": 0,
+     "picturesFrames": 0,
+     "sent": [],
+     "syncs": []
+    },
+    "why": [
+     [
+      "readback flight/render-post.js:377",
+      17
+     ]
+    ]
+   },
+   "state": {
+    "flying": "ship",
+    "view": "bridge",
+    "panel": null,
+    "place": "concourse:stn:mw1:0.-1.-1.4",
+    "frameOn": true
+   },
+   "wallS": 8
+  },
+  {
+   "id": "galaxy",
+   "what": "the galaxy map",
+   "verdict": {
+    "ok": true,
+    "frames": 16,
+    "readPixelsFrames": 0,
+    "readbackFrames": 0,
+    "perFrame": {
+     "readPixels": {
+      "max": 0,
+      "mean": 0
+     },
+     "readbacks": {
+      "max": 0,
+      "mean": 0
+     },
+     "cpuReads": {
+      "max": 0,
+      "mean": 0
+     }
+    },
+    "game": {
+     "frames": 16,
+     "readbacks": 0,
+     "readPixels": 0,
+     "picturesFrames": 0,
+     "sent": [],
+     "syncs": []
+    },
+    "why": []
+   },
+   "state": {
+    "flying": "ship",
+    "view": "chase",
+    "panel": "galaxy",
+    "place": "concourse:stn:mw1:0.-1.-1.4",
+    "frameOn": true
+   },
+   "wallS": 8
+  },
+  {
+   "id": "sysmap",
+   "what": "the system map",
+   "verdict": {
+    "ok": true,
+    "frames": 14,
+    "readPixelsFrames": 0,
+    "readbackFrames": 0,
+    "perFrame": {
+     "readPixels": {
+      "max": 0,
+      "mean": 0
+     },
+     "readbacks": {
+      "max": 0,
+      "mean": 0
+     },
+     "cpuReads": {
+      "max": 0,
+      "mean": 0
+     }
+    },
+    "game": {
+     "frames": 14,
+     "readbacks": 0,
+     "readPixels": 0,
+     "picturesFrames": 0,
+     "sent": [],
+     "syncs": []
+    },
+    "why": []
+   },
+   "state": {
+    "flying": "ship",
+    "view": "chase",
+    "panel": "map",
+    "place": "concourse:stn:mw1:0.-1.-1.4",
+    "frameOn": true
+   },
+   "wallS": 9
+  },
+  {
+   "id": "beetle",
+   "what": "the Beetle's cab by day, the aft camera's tile on the glass",
+   "verdict": {
+    "ok": false,
+    "frames": 16,
+    "readPixelsFrames": 0,
+    "readbackFrames": 3,
+    "perFrame": {
+     "readPixels": {
+      "max": 0,
+      "mean": 0
+     },
+     "readbacks": {
+      "max": 1,
+      "mean": 0.19
+     },
+     "cpuReads": {
+      "max": 0,
+      "mean": 0
+     }
+    },
+    "game": {
+     "frames": 16,
+     "readbacks": 0,
+     "readPixels": 0,
+     "picturesFrames": 0,
+     "sent": [],
+     "syncs": []
+    },
+    "why": [
+     [
+      "readback ui/pilot/view.js:168",
+      3
+     ]
+    ]
+   },
+   "state": {
+    "flying": "rover",
+    "view": "cockpit",
+    "panel": null,
+    "place": "concourse:stn:mw1:0.-1.-1.4",
+    "frameOn": true,
+    "beetle": true
+   },
+   "wallS": 16
+  },
+  {
+   "id": "station",
+   "what": "the station's hangar hall from inside (flight renderer)",
+   "verdict": {
+    "ok": true,
+    "frames": 16,
+    "readPixelsFrames": 0,
+    "readbackFrames": 0,
+    "perFrame": {
+     "readPixels": {
+      "max": 0,
+      "mean": 0
+     },
+     "readbacks": {
+      "max": 0,
+      "mean": 0
+     },
+     "cpuReads": {
+      "max": 0,
+      "mean": 0
+     }
+    },
+    "game": {
+     "frames": 16,
+     "readbacks": 0,
+     "readPixels": 0,
+     "picturesFrames": 0,
+     "sent": [],
+     "syncs": []
+    },
+    "why": []
+   },
+   "state": {
+    "flying": "ship",
+    "view": "free",
+    "panel": null,
+    "place": "concourse:stn:mw1:0.-1.-1.4",
+    "frameOn": true
+   },
+   "wallS": 12
+  }
+ ]
+}
