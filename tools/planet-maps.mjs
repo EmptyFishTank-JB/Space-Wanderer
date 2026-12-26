@@ -1,6 +1,6 @@
 // The planet generator's maps (terrain version 4, docs/terrain/planet/): for each world an equirectangular sheet of its plates and boundaries, the crust's age, the heights, the temperature, the rain
 // with the winds, the biomes and the map the game paints, plus the numbers (what the generator cost, the biomes' shares).
-//   node tools/planet-maps.mjs [--worlds name:system:body,...] [--out docs/terrain/planet/maps] [--w 384]
+//   node tools/planet-maps.mjs [--worlds name:system:body,...] [--out docs/terrain/planet/maps] [--w 384] [--keep-panels]
 // Node only (no browser). The sheets need python3 with PIL for the labels; the panels are written as PNGs either way.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -73,7 +73,7 @@ for (const w of WORLDS) {
   const dir = path.join(OUT, w.name); fs.mkdirSync(dir, { recursive: true });
   for (const [k, px] of Object.entries(panels)) fs.writeFileSync(path.join(dir, `${k}.png`), encodePng({ w: W, h: H, data: px }));
   const shares = Object.fromEntries(BIOMES.map((B, i) => [B.name, landW ? +((100 * bio[i]) / landW).toFixed(1) : 0]).filter(([, v]) => v > 0));
-  const row = { name: w.name, system: w.system, body: w.body, type: b.type, tempK: Math.round(b.tempK || 0), radiusKm: Math.round(b.radiusKm), plates: P.plates.length, landPct: +((100 * landW) / totW).toFixed(1), ms: { plates: +tP.toFixed(0), faces: +tF.toFixed(0), climate: +tC.toFixed(0), climateOwn: C ? +C.ms.toFixed(0) : 0, map: +tT.toFixed(0) }, biomes: shares };
+  const row = { name: w.name, system: w.system, body: w.body, type: b.type, tempK: Math.round(b.tempK || 0), radiusKm: Math.round(b.radiusKm), plates: P.plates.length, landPct: C ? +((100 * landW) / totW).toFixed(1) : null, ms: { plates: +tP.toFixed(0), faces: +tF.toFixed(0), climate: +tC.toFixed(0), climateOwn: C ? +C.ms.toFixed(0) : 0, map: +tT.toFixed(0) }, biomes: shares };
   stats.push(row); console.log(JSON.stringify(row));
   setDefaultVersion(null);
 }
@@ -85,7 +85,7 @@ S = json.load(open(${JSON.stringify(path.join(OUT, 'maps.json'))})); out = ${JSO
 names = [('plates', 'PLATES (red closing, cyan opening, yellow sliding)'), ('age', 'CRUST AGE (sea floor red young to blue old)'), ('height', 'HEIGHT'), ('temp', 'TEMPERATURE AT THE GROUND (-40 to 40 C)'), ('rain', 'RAIN (10 mm to 4 m a year) AND WINDS'), ('biome', 'BIOMES'), ('map', 'THE MAP THE GAME PAINTS')]
 for s in S:
   im = I.new('RGB', (2 * w + 12, 4 * (h + 18) + 40), (14, 16, 22)); d = D.Draw(im)
-  d.text((6, 4), '%s  %s %s  %s %dK  R %d km  %d plates  land %.0f%%' % (s['name'], s['system'], s['body'], s['type'], s['tempK'], s['radiusKm'], s['plates'], s['landPct']), fill=(230, 230, 230))
+  d.text((6, 4), '%s  %s %s  %s %dK  R %d km  %d plates%s' % (s['name'], s['system'], s['body'], s['type'], s['tempK'], s['radiusKm'], s['plates'], '  land %.0f%%' % s['landPct'] if s['landPct'] is not None else '  no seas: no climate'), fill=(230, 230, 230))
   d.text((6, 18), ', '.join('%s %.0f%%' % (k, v) for k, v in s['biomes'].items() if v >= 1)[:180], fill=(200, 200, 200))
   for n, (k, label) in enumerate(names):
     x, y = (n % 2) * (w + 12), 40 + (n // 2) * (h + 18)
@@ -96,4 +96,5 @@ for s in S:
     yy = y + m * 13; d.rectangle((x + 4, yy, x + 14, yy + 9), fill=tuple(c)); d.text((x + 20, yy - 1), nm, fill=(220, 220, 220))
   im.save('%s/sheet-%s.png' % (out, s['name']))
 `]);
+  if (!args.includes('--keep-panels')) for (const w of stats) fs.rmSync(path.join(OUT, w.name), { recursive: true, force: true }); // (the sheets hold them all)
 } catch (e) { console.log('(the sheets need python3 with PIL)', String(e.message).slice(0, 200)); }
