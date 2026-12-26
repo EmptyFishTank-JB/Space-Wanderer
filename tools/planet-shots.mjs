@@ -92,7 +92,8 @@ function planView(q) {
 fs.mkdirSync(OUT, { recursive: true });
 const planFile = path.join(OUT, 'views.json');
 let plans = {};
-if (fs.existsSync(planFile) && !args.includes('--plan')) plans = Object.fromEntries(JSON.parse(fs.readFileSync(planFile, 'utf8')).views.map((w) => [`${w.world}/${w.name}`, w]));
+const planIn = fs.existsSync(planFile) ? planFile : path.join(ROOT, 'docs', 'terrain', 'planet', 'views.json'); // (a fresh --out folder takes the kept cameras, so its pictures compare with the docs')
+if (fs.existsSync(planIn) && !args.includes('--plan')) plans = Object.fromEntries(JSON.parse(fs.readFileSync(planIn, 'utf8')).views.map((w) => [`${w.world}/${w.name}`, w]));
 const wantW = opt('--world', Object.keys(WORLDS).join(',')).split(','), wantV = opt('--views', '').split(',').filter(Boolean);
 const todo = VIEWS.filter((q) => wantW.includes(q.world) && (!wantV.length || wantV.includes(q.name)));
 for (const q of todo) { const k = `${q.world}/${q.name}`; if (!plans[k]) { const t0 = performance.now(), v = planView(q); if (v) { plans[k] = v; console.log(`plan ${k}: ${v.feature}, sun sin ${v.sunSin} (${((performance.now() - t0) / 1000).toFixed(1)} s)`); } else console.log(`plan ${k}: nothing found`); } }
