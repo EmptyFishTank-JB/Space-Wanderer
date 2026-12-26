@@ -162,6 +162,6 @@ So on a desktop card with every pass built, what is left is rare scenery and the
 - The old flat cab (the Beetle model off) still draws the processor's feed (its picture uploaded, not read back).
 - With no glass in view (on foot deep inside, the concourse's walls) the picture is the processor's alone: its effects run on its own memory and the film look uploads it. Nothing is
   read back, but nothing is on the card either until the walk's raster is.
-- The bridge on the ldr color mode (a card without float targets) takes its tone curve before the interior is laid, as the processor's effects had it, so the tone curve no longer
-  touches the interior there; on the float frame the boundary (tone, glare, eye) is the view's alone too, as before.
+- The tone curve (and on the float frame the boundary: tone, glare, eye) is the view's alone at the bridge, before the interior is laid, as it was when the interior was drawn on the
+  canvas after the card's picture; only bloom, FXAA, sharpening, the motion blur and the palette run over both. Bloom there is the byte bloom, not the float frame's.
 - The audit's views are fixed placings (tools/gpu-audit.mjs); the golden run remains the check over a whole play-through.
