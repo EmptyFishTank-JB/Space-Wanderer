@@ -624,6 +624,9 @@ function landColor(tc, rain, u, steep, beach = 0.012) {
 /** A generated world's face from its plates: land by biome on a living one (its rain and cold from latitude, height and winds), mineral highlands and dark basins on a barren one. */
 function plateTexture(b, s, P, sysSeed) { return runSync(plateTextureGen(b, s, P, sysSeed)); }
 function* plateTextureGen(b, s, P, sysSeed) {
+  // (a living world's drainage that is under way is finished first: riverAt reads none while it builds, and a map painted then would keep no rivers. The game's own order (world-prep.js baseJob,
+  // settleWorld) already has it done; a map asked for whole in between (textureNow from a tool) raced it, more often on version 4, whose drainage waits on the climate)
+  if (P.living && P.riv === null && P.rivJob) yield* P.rivJob;
   if (P.pg && P.living) return yield* pgTextureGen(b, s, P, sysSeed);
   const pal = typePalette(b), N = TEX_W * TEX_H, data = new Uint8ClampedArray(N * 3), clouds = new Uint8ClampedArray(N), cloudy = b.atmosphere === 'thick';
   const spots = living0(b) ? [] : craterSpots(b, sysSeed), C = yield* climateGen(b, P), living = b.type === 'earth_like', sea = living ? new Uint8Array(N) : null;

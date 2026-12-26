@@ -40,9 +40,11 @@ export const runoffOf = (T, rain) => clamp((rain - 0.75 * Math.min(rain, petOf(T
 const dirOf = (i, j) => { const lat = ((j + 0.5) / CLIM_H - 0.5) * Math.PI, lon = ((i + 0.5) / CLIM_W) * Math.PI * 2, c = Math.cos(lat); return [c * Math.cos(lon), Math.sin(lat), c * Math.sin(lon)]; };
 
 /** One step of the moisture and the sea's air along the wind (into S.q2, S.m2), then stirred every way back into S.q (the seasons' shifting winds, the monsoons and the eddies carry the sea's air onto lee coasts too). */
-function sweep(S, last) {
-  const { W, H, i0, wq, sea, oro, rowRate, rowCap, L, rain, kE, kM, mDecay, recycle } = S, q = S.q, q2 = S.q2, m = S.m, m2 = S.m2, keep = 1 - recycle;
-  for (let j = 0, k = 0; j < H; j++) {
+// (a sweep is in two parts, so it can be cut into bands of rows for the job's slices: carry (rows j0 to j1: each row reads only S.q and S.m, writes only its own S.q2 and S.m2), then stir (the whole
+// map); the same numbers whether cut or not)
+function carry(S, last, j0, j1) {
+  const { W, i0, wq, sea, oro, rowRate, rowCap, L, rain, kE, kM, mDecay, recycle } = S, q = S.q, q2 = S.q2, m = S.m, m2 = S.m2, keep = 1 - recycle;
+  for (let j = j0, k = j0 * W; j < j1; j++) {
     const rate = rowRate[j], cap = rowCap[j], seaRain = Math.min(0.85, rate);
     for (let i = 0; i < W; i++, k++) {
       const o = k * 4, a = i0[o], b = i0[o + 1], c = i0[o + 2], d = i0[o + 3], w0 = wq[o], w1 = wq[o + 1], w2 = wq[o + 2], w3 = wq[o + 3];
@@ -61,6 +63,9 @@ function sweep(S, last) {
       }
     }
   }
+}
+function stir(S) {
+  const { W, H } = S, q = S.q, q2 = S.q2;
   for (let j = 0; j < H; j++) {
     const r = j * W, rn = (j > 0 ? j - 1 : j) * W, rs = (j < H - 1 ? j + 1 : j) * W;
     for (let i = 0; i < W; i++) { const e = i + 1 === W ? 0 : i + 1, w = i === 0 ? W - 1 : i - 1; q[r + i] = 0.7 * q2[r + i] + 0.075 * (q2[r + e] + q2[r + w] + q2[rn + i] + q2[rs + i]); }
@@ -85,7 +90,7 @@ export function* climateGen(P, b) {
   const h = new Float32Array(N), hk = new Float32Array(N), sea = new Uint8Array(N), lat = new Float32Array(H), dx = new Float32Array(H), dy = (Math.PI * R) / H;
   for (let j = 0; j < H; j++) {
     lat[j] = ((j + 0.5) / H - 0.5) * Math.PI; dx[j] = Math.max(1, (2 * Math.PI * R * Math.cos(lat[j])) / W);
-    for (let i = 0; i < W; i++) { const k = j * W + i; h[k] = broadDry(P, dirOf(i, j)).h; sea[k] = h[k] < 0 ? 1 : 0; hk[k] = sea[k] ? 0 : h[k] * relKm; }
+    for (let i = 0; i < W; i++) { const k = j * W + i; h[k] = broadDry(P, dirOf(i, j)).h; sea[k] = h[k] < 0 ? 1 : 0; hk[k] = sea[k] ? 0 : h[k] * relKm; if ((i & 31) === 31 && i < W - 1) yield; } // (a slice a sixth of a row: the plates' first reads are slow)
     yield;
   }
   // the distance from the sea (km): a chamfer over the map, round the date line, a few sweeps each way
@@ -133,6 +138,7 @@ export function* climateGen(P, b) {
   let q = new Float32Array(N), m = new Float32Array(N), q2 = new Float32Array(N), m2 = new Float32Array(N);
   const rain = new Float32Array(N), kE = 1 - Math.exp(-L / 600), kM = 1 - Math.exp(-L / 300), mDecay = Math.exp(-L / 1400), base = L / 4000, recycle = 0.55;
   for (let k = 0; k < N; k++) { const T = tLat[(k / W) | 0]; q[k] = sea[k] ? capOf(T) : 0.2; m[k] = sea[k] ? 1 : 0; }
+  yield;
   const sweeps = Math.ceil(Math.min(3 * W, (0.75 * W * Math.max(...dx)) / L) / 2) + 24;
   // (per row: how much the air rains out over a step of flat land, and the sea's moisture there; the land's own share from its climb: orographic rain, worked once)
   const rowRate = new Float32Array(H), rowCap = new Float32Array(H), oro = new Float32Array(N);
@@ -144,9 +150,13 @@ export function* climateGen(P, b) {
     // (and under the subtropical highs the sinking air's lid keeps even a range's rain small)
     oro[k] = up > 0 ? (1 - Math.exp(-0.15 * Math.max(0, up - 0.3))) * (0.3 + 0.7 * Math.min(1, lift[(k / W) | 0])) : 3 * up; // (oro under 0: three times the fall, km)
   }
+  yield;
   const S = { W, H, N, q, m, q2, m2, i0, wq, sea, oro, rowRate, rowCap, L, rain, kE, kM, mDecay, recycle };
   for (let it = 0; it < sweeps; it++) {
-    sweep(S, it === sweeps - 1);
+    // (the first sweeps and the last (which writes the rain: a new path) in bands of rows, a slice each: run whole, before the engine had compiled them, they took 7 to 17 ms; the same numbers either way)
+    const band = it < 3 || it === sweeps - 1 ? 16 : H;
+    for (let j = 0; j < H; j += band) { carry(S, it === sweeps - 1, j, Math.min(H, j + band)); if (band < H) yield; }
+    stir(S);
     yield;
   }
   q = S.q; m = S.m;
@@ -156,7 +166,7 @@ export function* climateGen(P, b) {
   const tmp = new Float32Array(N);
   for (let pass = 0; pass < 2; pass++) {
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-      if (i === 0 && (j & 15) === 15) yield;
+      if (i === 0 && (j & 3) === 3) yield; // (every four rows: the first pass runs before it is compiled)
       const k = j * W + i;
       let sw = 0, sr = 0;
       for (let dj = -1; dj <= 1; dj++) { const jj = j + dj; if (jj < 0 || jj >= H) continue; for (let di = -1; di <= 1; di++) { const qk = jj * W + ((i + di + W) % W); if (sea[qk] !== sea[k]) continue; const w = (di ? 1 : 2) * (dj ? 1 : 2); sw += w; sr += w * rr[qk]; } }
