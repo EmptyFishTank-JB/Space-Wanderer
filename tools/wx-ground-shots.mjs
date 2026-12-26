@@ -5,7 +5,8 @@
 //   -> <out>/<scene>-<tag>.png (and <out>/strip-<tag>.png: the weather scenes in a row)
 // The weather is forced for each scene (window.__wx, render-post.js wxFrame: the state the field would give: rain, a storm, snow lying, the ground wet after rain), so the pictures show each look at
 // one moment; --real instead finds, on the world's own field (wx-here.js, the clouds' own), a moment and a place where it rains and one where it snows, and takes them as the game has them.
-// --against TAG: the clear scenes (clear-*) compared byte for byte with <out>/<scene>-TAG.png (take TAG with --root a checkout of main: the clear pictures must not change). --time: the frame's
+// --exact (and --against): the eye's adaptation and the glare off (?hdrlook=1: the eye's exposure follows the page's real clock before a picture is held, so two runs differ by a level here and
+// there). --against TAG: the clear scenes (clear-*) compared byte for byte with <out>/<scene>-TAG.png (take TAG with --root a checkout of main: the clear pictures must not change). --time: the frame's
 // milliseconds over frozen frames with the weather and with it off (?wxground=0 is the page's switch; here window.__wx = clear), and the rain pass's own stats. --check: the column at the eye from
 // wx-here.js against the card's own (gpu-sea-draw.js debugWeather), at the scene's place and moment and on a grid round it.
 // World: real:sol's Earth (--system, --body for another), the rover set down on dry, gently sloping land 20 or so degrees from the equator where the star is 30 degrees up. Scenes: the free camera 1.7 m over the ground beside the parked Beetle (clear-ground, rain, storm, snow, wet: after the rain, the sun out,
@@ -21,7 +22,7 @@ const TOOLS_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const ROOT = path.resolve(opt('--root', TOOLS_ROOT)), REAL = realGpu(args), TV = opt('--terrain', '1');
 const OUT = path.resolve(opt('--out', path.join(TOOLS_ROOT, 'docs', 'terrain', 'weather'))), TAG = opt('--tag', 'after'), TIME = args.includes('--time'), AGAINST = opt('--against', ''), CHECK = args.includes('--check'), FIND = args.includes('--real');
-const SYSTEM = opt('--system', 'real:sol'), BODY = opt('--body', 'earth');
+const SYSTEM = opt('--system', 'real:sol'), BODY = opt('--body', 'earth'), EXACT = args.includes('--exact') || !!AGAINST;
 const ONLY = opt('--only', '') ? opt('--only', '').split(',') : null;
 const F = {
   clear: { rain: 0, snow: 0, fall: 0, wet: 0, puddle: 0, snowCover: 0, snowCm: 0, overcast: 0 },
@@ -177,23 +178,29 @@ const checkColumn = () => p.evaluate(async ([BODY]) => {
   if (!G || !G.debugWeather) return { skipped: 'no card weather' };
   const r = pl.session.rover, n = V.norm(r.p), [e1, e2, ax] = body.basis;
   const lat = Math.asin(V.dot(n, ax)) * 180 / Math.PI, lon = Math.atan2(V.dot(n, e2), V.dot(n, e1)) * 180 / Math.PI, Lb = W.toBody(body, V.norm(V.mul(body.c, -1))), sun = V.dot(n, Lb);
+  window.__wxCheckAll = [];
+  { const Od = await import('/src/flight/gpu-ocean-draw.js'), O = Od.gpuOcean && Od.gpuOcean(); if (O && O.slot) O.slot({ tex, b: body }, O.stamp || 0); } // (the world's tables back on their units: the passes after the sea's bound others there)
   const nx = 9, ny = 5, d = 1.5, out = G.debugWeather(lat - d, lat + d, lon - d, lon + d, nx, ny, sun);
   let worst = { sys: 0, hum: 0, cNs: 0, cCb: 0 }, sum = { sys: 0, hum: 0, cNs: 0, cCb: 0 }, k = 0, rows = [];
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const la = (lat - d + (2 * d * (j + 0.5)) / ny) * Math.PI / 180, lo = (lon - d + (2 * d * (i + 0.5)) / nx) * Math.PI / 180;
     const q = W.atLatLon(body, la, lo), c = X.wxColumn(body, tex, q, sc.mt, sun, 0), o = (j * nx + i) * 16;
-    const card = { cNs: out[o + 3], cCb: out[o + 6], sys: out[o + 8], hum: out[o + 9] };
+    const card = { cNs: out[o + 3], cCb: out[o + 6], sys: out[o + 8], hum: out[o + 9], ins: out[o + 10], zt: out[o + 11], mp: out[o + 12], lift: out[o + 14] };
     for (const key of Object.keys(sum)) { const e = Math.abs(card[key] - c[key]); sum[key] += e; worst[key] = Math.max(worst[key], e); }
+    if (window.__wxCheckAll && j === 2 && i === 4) window.__wxCheckAll.push({ card, js: { ins: c.ins, zt: c.zt, mp: c.mp, lift: c.lift, sys: c.sys, hum: c.hum, parts: c.parts, lee: c.parts.lee }, cardLee: out[o + 15], cardShSt: out[o + 13], card0: Array.from(out.slice(o, o + 8)) });
     k++;
     if (j === 2 && i % 2 === 0) rows.push({ card: Object.fromEntries(Object.entries(card).map(([a, b]) => [a, +b.toFixed(3)])), js: { cNs: +c.cNs.toFixed(3), cCb: +c.cCb.toFixed(3), sys: +c.sys.toFixed(3), hum: +c.hum.toFixed(3) } });
   }
-  return { mean: Object.fromEntries(Object.entries(sum).map(([a, b]) => [a, +(b / k).toFixed(4)])), worst: Object.fromEntries(Object.entries(worst).map(([a, b]) => [a, +b.toFixed(4)])), rows };
+  const Sm = await import('/src/flight/gpu-sea.js'), Wm = await import('/src/flight/weather.js'), B = G.seaBlock, T = Wm.cloudTurns(body, sc.mt);
+  const slots = B ? { clv4: Array.from(B.slice(Sm.SH.CLV4 * 4, Sm.SH.CLV4 * 4 + 4)), clv7w: B[Sm.SH.CLV7 * 4 + 3], clw2: Array.from(B.slice(Sm.SH.CLW2 * 4, Sm.SH.CLW2 * 4 + 4)), clw3: Array.from(B.slice(Sm.SH.CLW3 * 4, Sm.SH.CLW3 * 4 + 4)), clw0: Array.from(B.slice(Sm.SH.CLW0 * 4, Sm.SH.CLW0 * 4 + 8)), clv3: Array.from(B.slice(Sm.SH.CLV3 * 4, Sm.SH.CLV3 * 4 + 4)), eye: Array.from(B.slice(Sm.SH.EYE * 4, Sm.SH.EYE * 4 + 4)) } : null;
+  const js = { clv4: [1, 1.25, 1.5, 2].map((k) => T * k - Math.floor(T * k)), clv7w: Wm.weatherClock(body, sc.mt), mt: sc.mt, T };
+  return { slots, js, all: window.__wxCheckAll, mean: Object.fromEntries(Object.entries(sum).map(([a, b]) => [a, +(b / k).toFixed(4)])), worst: Object.fromEntries(Object.entries(worst).map(([a, b]) => [a, +b.toFixed(4)])), rows };
 }, [BODY]);
 
 const shots = {};
 try {
   const tq = TV === '1' ? '' : `&terrain=unified&terrainv=${TV}`;
-  await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${SYSTEM}&gpureal=1&gpuframe=1&gpuground=1&gpusea=1${tq}`);
+  await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${SYSTEM}&gpureal=1&gpuframe=1&gpuground=1&gpusea=1${tq}${EXACT ? '&hdrlook=1' : ''}`);
   await p.waitForFunction(() => window.__pilot && window.__pilot.session && window.__pilot.session.scene, null, { timeout: 180000 });
   await p.evaluate(async () => { try { (await import('/src/render/gpu/context.js')).setWarmLimitsForTest(36e5, 9e5, 36e5); } catch { /* fine */ } });
   await p.evaluate(HOLD);
@@ -217,9 +224,10 @@ try {
     await wx(sc.wx);
     let r = await scene({ ...sc, fresh: first || !!sc.at || !!sc.sunward || sc.sunward !== list[list.indexOf(sc) - 1]?.sunward });
     first = false;
+    await p.waitForFunction(async ([BODY]) => { let P; try { P = await import('/src/flight/world-prep.js'); } catch { return true; } const b = window.__pilot.session.scene.byId[BODY]; return P.prepState(b).hi; }, [BODY], { timeout: 120000, polling: 500 }).catch(() => console.log('no fine map for', BODY));
     await p.waitForTimeout(6000);
     await p.evaluate((T) => window.__atMoment(T), sc.T ?? T_SHOT);
-    r = await scene({ ...sc, fresh: false });
+    r = await scene({ ...sc, fresh: true }); // (put down afresh at the moment: the rover settled on its springs while the ground came in)
     await p.evaluate(() => { window.__still = true; window.__stillAt = null; });
     await p.waitForTimeout(3000);
     let tm = '';
@@ -243,7 +251,17 @@ try {
       } else cmp = `(no ${AGAINST} picture to compare)`;
     }
     console.log(' ', path.relative(TOOLS_ROOT, file), JSON.stringify(r), JSON.stringify(st), tm, cmp);
-    if (CHECK && sc.n === list[0].n) console.log('  column, wx-here.js against the card:', JSON.stringify(await checkColumn()));
+    if (CHECK && sc.n === list[0].n) {
+      // (the card's debug read takes the sea pass's tables as the last pass bound them: from 25 km up, over the spot, only the ball, the sea and the clouds are drawn)
+      await p.evaluate(async ([BODY]) => {
+        const W = await import('/src/flight/world3d.js'), pl = window.__pilot, body = pl.session.scene.byId[BODY], V = W.v3, n = V.norm(pl.session.rover.p);
+        if (!pl.session.fcam) pl.enterFreeCam();
+        const e = V.norm(V.cross([0, 0, 1], n)), P = V.mul(n, body.R + 25), look = V.norm(V.add(V.mul(n, -0.6), V.mul(e, 0.8))), rr = V.norm(V.cross(look, n)), uu = V.cross(rr, look);
+        Object.assign(pl.session.fcam, { p: V.add(body.c, W.fromBody(body, P)), f: W.fromBody(body, look), r: W.fromBody(body, V.cross(look, uu)), u: W.fromBody(body, uu), hud: false, note: null });
+      }, [BODY]);
+      await p.waitForTimeout(4000);
+      console.log('  column, wx-here.js against the card:', JSON.stringify(await checkColumn()));
+    }
   }
   await p.evaluate(() => { window.__still = false; });
   const row = STRIP.map((n) => shots[n]).filter(Boolean).map((b) => decodePng(b));
