@@ -59,6 +59,7 @@ uniform sampler2D uBaseZ;
 /*Z_GLSL*/
 uniform sampler2DArray uFace;
 uniform sampler2DArray uAux;
+uniform vec2 uStar; // (the float frame's star, emissive.js star and point as factors on the gamma value: its face and its far white point; 1, 1 on a byte frame)
 uniform sampler2D uHi; // (the fine map of the one world in the run that has it: 1024 x 512, RGBA8, linear, mipmapped)
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oDepth;
@@ -194,7 +195,7 @@ void main() {
     if (kind == SPECK) {
       // speckDraw(), a world's: its light added where nothing solid is, and its depth once it's bright enough to hide what's behind
       vec4 s = uE[e + 2];
-      if (uE[e + 3].w > 0.5) { if (s.z > dep) { col = vec3(255.0); dep = s.z; alpha = 255.0; } continue; } // (a star's: a white point, speckDraw's)
+      if (uE[e + 3].w > 0.5) { if (s.z > dep) { col = vec3(255.0 * uStar.y); dep = s.z; alpha = 255.0; } continue; } // (a star's: a white point, speckDraw's)
       if (s.z > dep) {
         if (!(dep > 0.0)) { col = clamp(floor(col + uE[e + 3].rgb * s.w), 0.0, 255.0); alpha = 255.0; }
         dep = max(dep, s.w > 0.4 ? s.z : 0.0);
@@ -222,6 +223,7 @@ void main() {
           float mu = -dot(nn, d) / sqrt(a);
           vec3 c = kind == DISC_STAR ? starColor(e, bp, mu) : planetColor(e, flags, int(e0.z), int(e0.w), bp, nn, mu, dot(d, uE[e + 6].xyz) / sqrt(a), t, F);
           col = clamp(floor(c), 0.0, 255.0);
+          if (kind == DISC_STAR) col *= uStar.x; // (above white on a float frame: its middle over, its darkened limb under)
           alpha = 255.0;
           dep = iz;
         }

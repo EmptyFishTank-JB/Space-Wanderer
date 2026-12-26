@@ -21,6 +21,7 @@ import { leftoverShaders } from './leftovers-glsl.js';
 import { cardPictureOf } from './card-picture.js';
 import { TONE, shoulderS, shoulderSlope1 } from '../tone.js';
 import { bloomHdrOptions } from '../picture-fx.js';
+import { EYE } from '../hdr-look.js';
 
 /** The texture units a post pass reads from: the frame's color and depth, the depth snapshot, a small copy, another small copy. */
 export const PU = { c: 0, z: 1, s: 7, a: 8, b: 9 };
@@ -265,6 +266,12 @@ precision highp sampler2D;
 uniform sampler2D uBase;
 uniform sampler2D uBaseZ;
 uniform vec4 uT; // exposure, highlight desaturation, 1: the curve (0: a plain clamp), 1: dither
+uniform sampler2D uGl;  // the glare at the copy's size (hdr-look.js; glareUp's level 0)
+uniform sampler2D uEye; // the eye: 1 x 1, its exposure in r (eyeAdapt)
+uniform vec4 uGs; // the glare's strength (0: none), the render scale (the picture's own pixel), the copy's block b, 1: the eye's exposure taken
+uniform ivec2 uGn; // the glare copy's size
+uniform sampler2D uGx;  // the glare's cross at the picture's own pixels (0 strength: none)
+uniform vec4 uGc; // the cross's strength, its block (the picture's pixel in the frame's), its copy's size
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oDepth;
 const float KNEE = ${TONE.knee.toFixed(4)};
@@ -282,8 +289,19 @@ void main() {
   ivec2 P = ivec2(gl_FragCoord.xy);
   vec4 base = texelFetch(uBase, P, 0);
   vec3 s = clean(base.rgb), v;
+  if (uGs.x > 0.0) {
+    // the glare, read at the middle of the game's own 320 x 180 pixel this one is in (so it steps as the picture's pixels do), between its copy's four nearest texels, and added
+    // as the float frame's bloom adds (to the encoded values, never past white by itself: only a source's own light reaches the curve's tail)
+    vec2 f = max((floor(vec2(P) / uGs.y) + 0.5) * uGs.y / uGs.z - 0.5, vec2(0.0));
+    ivec2 i0 = min(ivec2(f), uGn - 1), i1 = min(i0 + 1, uGn - 1);
+    vec2 a = min(f - vec2(i0), vec2(1.0));
+    vec3 G = mix(mix(texelFetch(uGl, i0, 0).rgb, texelFetch(uGl, ivec2(i1.x, i0.y), 0).rgb, a.x), mix(texelFetch(uGl, ivec2(i0.x, i1.y), 0).rgb, texelFetch(uGl, i1, 0).rgb, a.x), a.y);
+    if (uGc.x > 0.0) G += texelFetch(uGx, min(ivec2(vec2(P) / uGc.y), ivec2(uGc.zw) - 1), 0).rgb * uGc.x;
+    s = min(s + clean(G) * uGs.x, max(s, vec3(1.0)));
+  }
   if (uT.z > 0.5) {
-    vec3 l = min(pow(s, vec3(2.2)), vec3(64.0)) * uT.x;
+    float ex = uT.x * (uGs.w > 0.5 ? clamp(texelFetch(uEye, ivec2(0), 0).r, ${EYE.min.toFixed(3)}, ${EYE.max.toFixed(3)}) : 1.0);
+    vec3 l = min(pow(s, vec3(2.2)), vec3(64.0)) * ex;
     vec3 y = vec3(shoulder(l.r), shoulder(l.g), shoulder(l.b));
     float h = smoothstep(${TONE.shoulder.map((x) => x.toFixed(2)).join(', ')}, max(max(y.r, y.g), y.b)) * uT.y;
     y = mix(y, vec3(dot(y, LW)), h);
@@ -625,6 +643,111 @@ void main() {
   oColor = vec4(c, 1.0);
 }`;
 
+// ───────── the float frame's glare and eye (hdr-look.js): copies at the game's 320 x 180, nothing read back ─────────
+// the glare, first step: each block's light ABOVE white (linear, each channel's own excess, at most uCap), averaged over the block: a picture with nothing over white gathers nothing
+// (taken at the eye's exposure, uPrev's r, where the eye is on: a view the eye has stopped down for glares less, as it would through a stopped-down lens)
+SMALL_FS.glareGather = `${SHEAD}
+uniform sampler2D uPrev;
+uniform ivec2 uB; // b, 1: the eye's exposure taken
+uniform vec2 uCap; // the most a pixel's excess counts for, the light it is counted over (1: white; the cross: only bright points)
+void main() {
+  ivec2 g = ivec2(gl_FragCoord.xy), N = textureSize(uBase, 0);
+  ivec2 lo = g * uB.x, hi = min(lo + uB.x, N);
+  float ex = uB.y > 0 ? clamp(texelFetch(uPrev, ivec2(0), 0).r, ${EYE.min.toFixed(3)}, ${EYE.max.toFixed(3)}) : 1.0;
+  vec3 S = vec3(0.0);
+  for (int y = lo.y; y < hi.y; y++) for (int x = lo.x; x < hi.x; x++) {
+    vec3 s = texelFetch(uBase, ivec2(x, y), 0).rgb;
+    if (any(isnan(s)) || max(s.r, max(s.g, s.b)) <= 0.6) continue;
+    S += min(max(pow(min(s, vec3(6.6)), vec3(2.2)) * ex - uCap.y, vec3(0.0)), vec3(uCap.x));
+  }
+  o = vec4(S / float(uB.x * uB.x), 1.0);
+}`;
+// the glare, the chain down: a copy half the size of the last, each texel a 4 x 4 tent (1 3 3 1) round its 2 x 2 (the light spread, its density kept)
+SMALL_FS.glareDown = `${SHEAD}
+uniform ivec2 uLn; // the bigger copy's size
+void main() {
+  ivec2 g = ivec2(gl_FragCoord.xy);
+  vec3 s = vec3(0.0);
+  for (int j = -1; j <= 2; j++) for (int i = -1; i <= 2; i++) {
+    float w = (i == -1 || i == 2 ? 1.0 : 3.0) * (j == -1 || j == 2 ? 1.0 : 3.0);
+    s += texelFetch(uA, clamp(g * 2 + ivec2(i, j), ivec2(0), uLn - 1), 0).rgb * w;
+  }
+  o = vec4(s * (1.0 / 64.0), 1.0);
+}`;
+// the glare, the chain up: a level's own light plus uF.x times the wider level's, read up between its four nearest texels
+SMALL_FS.glareUp = `${SHEAD}
+uniform sampler2D uPrev;
+uniform ivec2 uLn; // the wider level's size
+uniform vec2 uF; // fall, 0
+void main() {
+  ivec2 g = ivec2(gl_FragCoord.xy);
+  vec2 f = max((vec2(g) + 0.5) * 0.5 - 0.5, vec2(0.0));
+  ivec2 i0 = min(ivec2(f), uLn - 1), i1 = min(i0 + 1, uLn - 1);
+  vec2 a = min(f - vec2(i0), vec2(1.0));
+  vec3 W = mix(mix(texelFetch(uA, i0, 0).rgb, texelFetch(uA, ivec2(i1.x, i0.y), 0).rgb, a.x), mix(texelFetch(uA, ivec2(i0.x, i1.y), 0).rgb, texelFetch(uA, i1, 0).rgb, a.x), a.y);
+  o = vec4(texelFetch(uPrev, g, 0).rgb + W * uF.x, 1.0);
+}`;
+// the glare's cross: the light over white at the picture's own pixels (a gather of the picture's pixel blocks) carried along its rows and columns, uX.x pixels each way, falling
+// off by uDecay a pixel: a one-pixel four-pointed star of light, square to the picture's pixels, as a lens's would be
+SMALL_FS.glareCross = `${SHEAD}
+uniform ivec2 uLn;
+uniform ivec2 uX; // reach, 0
+uniform float uDecay;
+void main() {
+  ivec2 g = ivec2(gl_FragCoord.xy);
+  vec3 s = vec3(0.0);
+  float w = 1.0;
+  for (int d = 1; d <= 32; d++) {
+    if (d > uX.x) break;
+    w *= uDecay;
+    if (g.x + d < uLn.x) s += texelFetch(uA, ivec2(g.x + d, g.y), 0).rgb * w;
+    if (g.x - d >= 0) s += texelFetch(uA, ivec2(g.x - d, g.y), 0).rgb * w;
+    if (g.y + d < uLn.y) s += texelFetch(uA, ivec2(g.x, g.y + d), 0).rgb * w;
+    if (g.y - d >= 0) s += texelFetch(uA, ivec2(g.x, g.y - d), 0).rgb * w;
+  }
+  o = vec4(s, 1.0);
+}`;
+// the eye's meter: one texel a cell of the picture (EYE.cells), from EYE.samples x EYE.samples places in it, each sample's luminance (linear) counted where it is lit:
+// r the sum of their logs, g how many, b the samples taken
+SMALL_FS.eyeMeter = `${SHEAD}
+const int NS = ${EYE.samples};
+const vec3 LW = vec3(${EYE.luma.join(', ')});
+void main() {
+  ivec2 g = ivec2(gl_FragCoord.xy), N = textureSize(uBase, 0);
+  float lg = 0.0, lit = 0.0;
+  for (int b = 0; b < NS; b++) for (int a = 0; a < NS; a++) {
+    ivec2 p = min(ivec2(floor((vec2(g) + (vec2(a, b) + 0.5) / float(NS)) * vec2(N) / vec2(${EYE.cells[0]}.0, ${EYE.cells[1]}.0))), N - 1);
+    vec3 s = texelFetch(uBase, p, 0).rgb;
+    if (any(isnan(s))) continue;
+    float l = dot(pow(clamp(s, vec3(0.0), vec3(6.6)), vec3(2.2)), LW);
+    if (l > ${EYE.lit}) { lg += log(min(l, 64.0)); lit += 1.0; }
+  }
+  o = vec4(lg, lit, float(NS * NS), 1.0);
+}`;
+// the eye itself (1 x 1): the meter's cells weighted toward the middle, its target (hdr-look.js eyeTarget) and the exposure eased toward it from the last (eyeStep): r the
+// exposure, g the lit log-average, b the lit share, a the target
+SMALL_FS.eyeAdapt = `${SHEAD}
+uniform sampler2D uPrev;
+uniform vec2 uDt; // seconds since the last, 1: snap to the target
+float smooth1(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+void main() {
+  float sw = 0.0, sl = 0.0, sc = 0.0;
+  for (int j = 0; j < ${EYE.cells[1]}; j++) for (int i = 0; i < ${EYE.cells[0]}; i++) {
+    vec4 m = texelFetch(uA, ivec2(i, j), 0);
+    vec2 uv = (vec2(i, j) + 0.5) / vec2(${EYE.cells[0]}.0, ${EYE.cells[1]}.0) - 0.5;
+    float wt = 1.0 - ${EYE.center.toFixed(3)} * min(1.0, dot(uv, uv) / 0.5);
+    sw += wt * m.b; sl += wt * m.r; sc += wt * m.g;
+  }
+  float L = sc > 0.0 ? exp(sl / sc) : 0.0, cover = sw > 0.0 ? sc / sw : 0.0, t = 1.0;
+  if (L > ${EYE.hi.toFixed(4)}) t = max(${EYE.min.toFixed(3)}, pow(${EYE.hi.toFixed(4)} / L, ${EYE.down.toFixed(3)}));
+  else if (L < ${EYE.lo.toFixed(4)}) t = min(${EYE.max.toFixed(3)}, pow(${EYE.lo.toFixed(4)} / max(L, 1e-6), ${EYE.up.toFixed(3)}));
+  t = exp(log(t) * smooth1(${EYE.coverLo.toFixed(3)}, ${EYE.coverHi.toFixed(3)}, cover));
+  float e = texelFetch(uPrev, ivec2(0), 0).r;
+  if (uDt.y > 0.5 || !(e > 0.0) || isnan(e) || isinf(e) || uDt.x > ${EYE.gap.toFixed(2)}) e = t;
+  else e = exp(log(e) + (log(t) - log(e)) * (1.0 - exp(-max(uDt.x, 0.0) / (t < e ? ${EYE.tauDown.toFixed(3)} : ${EYE.tauUp.toFixed(3)}))));
+  o = vec4(e, L, cover, t);
+}`;
+
 /** The place a render scale's block comes to: post.js takes b = max(2, round(k * scale)) for every copy (round half up). */
 export const blockOf = (k, scale) => Math.max(2, Math.floor(k * scale + 0.5));
 /** A copy b times smaller: its width and height (post.js upTables). */
@@ -656,6 +779,7 @@ export class GpuPost {
       const p = build(gl, VS, BOUNDARY_FS, this.mode, 'post boundary');
       gl.useProgram(p);
       gl.uniform1i(gl.getUniformLocation(p, 'uBase'), PU.c); gl.uniform1i(gl.getUniformLocation(p, 'uBaseZ'), PU.z);
+      gl.uniform1i(gl.getUniformLocation(p, 'uGl'), PU.a); gl.uniform1i(gl.getUniformLocation(p, 'uEye'), PU.s); gl.uniform1i(gl.getUniformLocation(p, 'uGx'), PU.b);
       this.prog.boundary = { p, loc: {}, group: 'boundary' };
     }
     this.shadowProg = build(gl, SHADOW_VS, SHADOW_FS, this.mode, 'post shadow');
@@ -670,6 +794,8 @@ export class GpuPost {
     this.film = null; // { tex, w, h, src, stamp }: the canvas the film look reads, as last sent up
     this.filmFrom = { card: 0, upload: 0, kept: 0 }; // where the film look's picture came from, frames so far
     this.cur = null;
+    this.eyeAt = 0; // which of the eye's two 1 x 1 textures holds the newest
+    this.eyeSnap = false; // the next eye pass takes its target at once (a tool's still pictures; a scene cut)
   }
   // ───────── small things ─────────
   at(name) { this.cur = this.prog[name]; this.gl.useProgram(this.cur.p); return this.cur; }
@@ -809,8 +935,8 @@ export class GpuPost {
    * The boundary (the float frame's end): G's newest picture through the exposure and tone curve (u: tone.js toneUniform's, or null for TONE MAPPING off: a plain clamp)
    * into the byte frame of its size, dithered by half a level (dither: where no palette and dither follow). Returns the byte frame.
    */
-  boundary(G, u, dither) {
-    const gl = this.gl, L = this.ldrFrame(G.w, G.h), r = G.read(), b = L.write();
+  boundary(G, u, dither, look = null) {
+    const gl = this.gl, L = this.ldrFrame(G.w, G.h), r = G.read(), b = L.write(), gk = look && look.glare ? look.glare : null, eye = look && look.eye ? look.eye : null;
     gl.bindFramebuffer(gl.FRAMEBUFFER, b.fb);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
@@ -818,9 +944,13 @@ export class GpuPost {
     this.bind(PU.c, r.color); this.bind(PU.z, r.z);
     this.at('boundary');
     this.f4('uT', u ? u[0] : 1, u ? u[1] : 0, u ? 1 : 0, dither ? 1 : 0);
+    if (gk) { this.bind(PU.a, gk.tex.tex); this.i2('uGn', gk.tex.w, gk.tex.h); if (gk.cross) this.bind(PU.b, gk.cross.tex); }
+    this.f4('uGc', gk && gk.cross ? gk.crossK : 0, gk && gk.cross ? gk.cb : 1, gk && gk.cross ? gk.cross.w : 1, gk && gk.cross ? gk.cross.h : 1);
+    if (eye) this.bind(PU.s, eye.tex);
+    this.f4('uGs', gk ? gk.k : 0, gk ? gk.scale : 1, gk ? gk.b : 1, eye && u ? 1 : 0);
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    this.bind(PU.c, null); this.bind(PU.z, null);
+    this.bind(PU.c, null); this.bind(PU.z, null); this.bind(PU.a, null); this.bind(PU.s, null); this.bind(PU.b, null);
     L.cur = 1 - L.cur; L.where = 'gpu'; L.hwValid = false;
     L.counts.passes++;
     return L;
@@ -887,6 +1017,59 @@ export class GpuPost {
     const B = this.blurred(F, L, 'blH', 2, passes);
     this.framePass(F, 'bloomUpHdr', { [PU.a]: B.tex }, () => { this.i3('uG', b, lw, lh); this.f1('uK', k); });
     return true;
+  }
+  /**
+   * The float frame's glare (hdr-look.js glareOptions o): the light above white gathered into a copy at the game's 320 x 180 (blocks of b = blockOf(4, scale) pixels), down a
+   * chain of half-size copies and back up, the cross along the first copy's rows and columns. Small passes only: the boundary lays it on the picture. Returns
+   * { tex (the first level's sum), k, b, scale } for boundary(), or null on a byte frame.
+   */
+  glare(F, o, eye = null) {
+    if (F.colorMode !== 'hdr' || !o) return null;
+    const gl = this.gl, half = gl.RGBA16F, b = blockOf(4, o.scale), [lw, lh] = smallOf(F.w, F.h, b), G = [this.small('glG0', lw, lh, half)], ins = eye ? { [PU.b]: eye.tex } : null;
+    this.smallPass(F, 'glareGather', G[0], ins, () => { this.i2('uB', b, eye ? 1 : 0); this.gl.uniform2f(this.loc('uCap'), o.cap, 1); });
+    for (let i = 1; i < o.levels; i++) {
+      const P = G[i - 1], [w, h] = [Math.max(1, Math.ceil(P.w / 2)), Math.max(1, Math.ceil(P.h / 2))], T = this.small(`glG${i}`, w, h, half);
+      this.smallPass(F, 'glareDown', T, { [PU.a]: P.tex }, () => this.i2('uLn', P.w, P.h));
+      G.push(T);
+    }
+    let U = G[o.levels - 1];
+    for (let i = o.levels - 2; i >= 0; i--) {
+      const T = this.small(`glU${i}`, G[i].w, G[i].h, half), W = U;
+      this.smallPass(F, 'glareUp', T, { [PU.a]: W.tex, [PU.b]: G[i].tex }, () => { this.i2('uLn', W.w, W.h); this.gl.uniform2f(this.loc('uF'), o.fall, 0); });
+      U = T;
+    }
+    // the cross, at the picture's own pixels (blocks of the render scale's, rounded): the light over white gathered there, then carried along the rows and columns
+    let X = null, cb = 1;
+    if (o.cross > 0 && o.reach > 0) {
+      cb = Math.max(1, Math.round(o.scale));
+      const [cw, ch] = smallOf(F.w, F.h, cb), B = this.small('glB', cw, ch, half);
+      X = this.small('glX', cw, ch, half);
+      this.smallPass(F, 'glareGather', B, ins, () => { this.i2('uB', cb, eye ? 1 : 0); this.gl.uniform2f(this.loc('uCap'), o.cap, o.crossOver); });
+      this.smallPass(F, 'glareCross', X, { [PU.a]: B.tex }, () => { this.i2('uLn', cw, ch); this.i2('uX', Math.min(32, o.reach), 0); this.f1('uDecay', o.decay); });
+    }
+    return { tex: U, k: o.k, b, scale: o.scale, cross: X, crossK: o.cross, cb };
+  }
+  /**
+   * The eye (hdr-look.js EYE): the picture metered into EYE.cells, then the exposure eased toward its target from the last one, dt seconds on (the next one snapped when
+   * eyeSnap is set). All on the card: { tex } for boundary() to read, the newest of two 1 x 1 float textures. Null on a byte frame.
+   */
+  eye(F, dt) {
+    if (F.colorMode !== 'hdr') return null;
+    const [cx, cy] = EYE.cells, M = this.small('eyeM', cx, cy), A = [this.small('eyeA', 1, 1), this.small('eyeB', 1, 1)], from = A[this.eyeAt], to = A[1 - this.eyeAt], snap = this.eyeSnap;
+    this.smallPass(F, 'eyeMeter', M, null, null);
+    this.smallPass(F, 'eyeAdapt', to, { [PU.a]: M.tex, [PU.b]: from.tex }, () => this.gl.uniform2f(this.loc('uDt'), dt, snap ? 1 : 0));
+    this.eyeAt = 1 - this.eyeAt; this.eyeSnap = false;
+    return to;
+  }
+  /** The eye as it stands, read back: { exposure, L, cover, target }, or null. For the tools only (a readback): the game never calls it. */
+  eyeRead() {
+    const s = this.pool.get(this.eyeAt ? 'eyeB' : 'eyeA'), gl = this.gl;
+    if (!s) return null;
+    const px = new Float32Array(4);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, s.fb); gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, px);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { exposure: +px[0].toFixed(4), L: +px[1].toFixed(5), cover: +px[2].toFixed(4), target: +px[3].toFixed(4) };
   }
   /** fxaaPass. */
   fxaa(F) { this.framePass(F, 'fxaa', null, null); return true; }
