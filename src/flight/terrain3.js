@@ -9,9 +9,11 @@ import { geologyOf, isSol } from './geology.js';
 import { landforms } from './landforms.js';
 import { dryLand, dryDamp, packRegions, MAX_DRY } from './drylands.js';
 import { dryRegions, SOL_DRY } from './dry-regions.js';
-import { impactsAt, impactMask, applyImpacts, IMP } from './impacts.js';
+import { impactsAt, impactMask, applyImpacts, youngMask, YOUNG, IMP } from './impacts.js';
 import { impactSites } from './impact-sites.js';
 import { addBound } from './geology.js';
+import { makeRivers, riversAt, applyRivers } from './rivers.js';
+import { riverKnobs, canyonSites } from './river-sites.js';
 
 /** Whether version 3 has a ground of its own for a body (solid, with a relief, not a water world's sea). */
 export const hasV3 = (body) => !!body && body.relief > 0 && body.type !== 'water_world' && !!body.basis;
@@ -142,7 +144,7 @@ function mareLevel(body, F) {
   for (let i = 0; i < 48; i++) {
     const a = i * 2.399963, q = 0.78 * Math.sqrt((i + 0.5) / 48), x = Math.cos(a) * q * F.R, y = Math.sin(a) * q * F.p[1], e2 = [F.n[1] * F.e1[2] - F.n[2] * F.e1[1], F.n[2] * F.e1[0] - F.n[0] * F.e1[2], F.n[0] * F.e1[1] - F.n[1] * F.e1[0]];
     const m = [0, 1, 2].map((k) => F.n[k] * Rm + F.e1[k] * x + e2[k] * y), l = Math.hypot(...m);
-    hs.push(height3(body, m.map((v) => v / l), 1000, body.flats, [0, 0], { ordMax: F.ord, maskWith: F, noDry: true })[0] * 1000);
+    hs.push(height3(body, m.map((v) => v / l), 1000, body.flats, [0, 0], { ordMax: F.ord, maskWith: F, noDry: true, noRiv: true })[0] * 1000);
   }
   hs.sort((a, b) => a - b);
   return hs[Math.floor(0.85 * (hs.length - 1))] + 30;
@@ -156,6 +158,45 @@ export function impactFlags(body, n, sM = finestSpacingM(body)) {
   return { bright: A.br, dark: A.dk, addM: A.h0, list, hb };
 }
 const HB = [0, 0];
+let WET = false;
+/** The ground with no rivers (m) at n on a grid of spacing sM, whether it is sea, how arid: what a world's river network is laid on (rivers.js). */
+function groundNoRiv(body, n, sM) {
+  const P = terrainOf(body), k = P ? P.rivK : undefined;
+  if (P && P.riv) P.rivK = 1; // (the drainage's carving whole: the network does not depend on how far it has faded in)
+  WET = false;
+  const h = height3(body, n, sM, null, [0, 0], { noRiv: true })[0] * 1000, wet = WET;
+  if (P) P.rivK = k;
+  return { h, wet, arid: wet ? 0 : dryFlags(body, n, sM).arid };
+}
+/**
+ * A world's rivers and canyons (stage 5: river-sites.js chooses, rivers.js routes and shapes), made once, or null (none; or a living plate world's drainage not in yet: asked again later). ?rivers=0:
+ * stage 4's ground, for comparing.
+ */
+export function riversOf(body) {
+  if (body._riv !== undefined) return body._riv;
+  if (typeof location !== 'undefined' && /[?&]rivers=0\b/.test(location.search || '')) return (body._riv = null);
+  const G = geologyOf(body), kn = riverKnobs(body, G), P = terrainOf(body);
+  if (!kn.kind || !(kn.rivers > 0 || kn.canyons > 0)) return (body._riv = null);
+  if (P && P.living && P.riv === null) return null; // (the drainage is being made in slices: no rivers until it lands)
+  if (P && P.living && P.riv === undefined) terrainBase3(P, [1, 0, 0]);
+  const ground = (n, sM) => groundNoRiv(body, n, sM);
+  const canyons = canyonSites(body, G, kn, ground, impactsOf(body).feats);
+  const rv = makeRivers({ Rm: body.R * 1000, seed: G.s128[0] % 1000003, kind: kn.kind, dens: kn.rivers, sea: !!body.seas, ground, canyons, fanK: kn.fans, deltaK: kn.deltas, canyonK: kn.canyons });
+  rv.kn = kn;
+  if (!(kn.rivers > 0)) rv.levels.length = 0;
+  return (body._riv = rv);
+}
+addBound((body) => (hasV3(body) && isSol(body) && body.b && body.b.id === 'mars' ? 4 : 0)); // (Valles Marineris: 8 km under its rims)
+const RLIST = [];
+/** The rivers' marks at a body-fixed direction (for the tools and a world's looks): { wet, dry } (0..1, the card's), the height they take away there (m), and the records there. */
+export function riverFlags(body, n, sM = finestSpacingM(body)) {
+  const rv = riversOf(body), list = riversAt(rv, n, sM, []);
+  WET = false;
+  const before = height3(body, n, sM, body.flats, [0, 0], { noRiv: true })[0] * 1000;
+  if (WET || !list.length) return { wet: 0, dry: 0, cutM: 0, list };
+  const Rm = body.R * 1000, il = impactsAt(impactsOf(body), n, sM, false, []), yg = il.length && youngMask(il, n[0] * Rm, n[1] * Rm, n[2] * Rm, Rm) ? YOUNG : null, A = applyRivers(list, n[0] * Rm, n[1] * Rm, n[2] * Rm, n[0], n[1], n[2], sM, before, before, true, {}, yg);
+  return { wet: A.wet, dry: A.dry, cutM: before - A.h0, list };
+}
 /**
  * Version 3's height (km over the world's radius) at a body-fixed unit direction n, at vertex spacing sM (m): [own, the parent grid's (2 sM)]. flats: the settlements' flats to level (default the
  * body's). Pure in the world's own data.
@@ -171,7 +212,7 @@ function height3(body, n, sM, flats, out, opt, keepBase = false) {
     // (a plate world's sea is where the broad ground is under 0, as wetAt says: asked of it only while the rivers are still fading in)
     if (body.seas) { wet = P.rivK !== undefined && P.rivK < 1 ? wetAt(body, n, 3) : u < 0; kc = smooth(0, 0.06, u); }
   } else wet = body.seas && wetAt(body, n, 3);
-  if (wet) { out[0] = out[1] = applyFlats3(SEA_H, n, body.R, flats); HB[0] = HB[1] = SEA_H * 1000; return out; }
+  if (wet) { out[0] = out[1] = applyFlats3(SEA_H, n, body.R, flats); HB[0] = HB[1] = SEA_H * 1000; WET = true; return out; }
   if (!P) {
     [u, rough] = dryBase3(G.seed, n[0], n[1], n[2]);
     if (body.seas) kc = smooth(0.02, 0.45, 0.5 - wetShare(body, n));
@@ -192,9 +233,14 @@ function height3(body, n, sM, flats, out, opt, keepBase = false) {
   HB[0] = hb0; HB[1] = hb1;
   if (keepBase) return out;
   const A = list.length ? applyImpacts(list, px, py, pz, Rm, sM, hb0, hb1) : null;
+  let q0 = hb0 + (A ? A.h0 * kc : 0), q1 = hb1 + (A ? A.h1 * kc : 0);
+  q0 += (DRY.pl - q0) * DRY.pw; q1 += (DRY.pl - q1) * DRY.pw; // (a playa lies flat)
+  // (stage 5: the rivers' valleys, canyons, fans and deltas, over everything before)
+  const young = list.length && !(opt && opt.noRiv) && youngMask(list, px, py, pz, Rm) ? { k: YOUNG.k.slice(), r: YOUNG.r.slice(), n: YOUNG.n } : null; // (before the network is asked: making its nodes reuses the impacts' list)
+  const pw = DRY.pw, rv = opt && opt.noRiv ? null : riversOf(body), rl = rv ? riversAt(rv, n, sM, RLIST) : null;
+  if (rl && rl.length) { const R = applyRivers(rl, px, py, pz, n[0], n[1], n[2], sM, q0, q1, false, undefined, young); q0 += (R.h0 - q0) * (1 - pw); q1 += (R.h1 - q1) * (1 - pw); } // (a playa stays level: the rivers end at its edge)
   for (let k = 0; k < 2; k++) {
-    let h = ((k ? hb1 : hb0) + (A ? (k ? A.h1 : A.h0) * kc : 0)) / 1000;
-    h += (DRY.pl / 1000 - h) * DRY.pw; // (a playa lies flat)
+    let h = (k ? q1 : q0) / 1000;
     if (body.seas) h = Math.max(h, SEA_H + 0.004);
     out[k] = applyFlats3(h, n, body.R, flats);
   }

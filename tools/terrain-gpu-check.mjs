@@ -1,7 +1,7 @@
 // The card's height function against the world's own (tests/gpu-terrain.test.mjs checks the JS twin; this checks the GLSL itself): headless Chromium, SwiftShader as the card. For a few worlds of the bench's
 // systems (Mars: craters, no plates; Earth: a map's seas; Tamsin: plates, islands, rivers, a plate world's sea; a dry plate world) it sends the same tables the game sends (gpu-terrain-draw.js worldTables),
 // runs gpu-terrain-glsl.js's HEIGHT_LIB over a few hundred random directions, reads the heights back (this tool only: the game reads nothing back) and prints the worst difference from world3d.js relief().
-//   node tools/terrain-gpu-check.mjs [--points 400] [--json out.json]
+//   node tools/terrain-gpu-check.mjs [--points 400] [--json out.json] [--v3only] [--only mars,earth]
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,6 +17,9 @@ import { faceDir, dirToFace } from '../src/flight/cubesphere.js';
 import { parityDirs } from './terrain-parity-dirs.mjs';
 import { dryOf, impactsOf } from '../src/flight/terrain3.js';
 import { impactsAt } from '../src/flight/impacts.js';
+import { riversOf } from '../src/flight/terrain3.js';
+import { riverList, riversAt, nodeOf } from '../src/flight/rivers.js';
+import { patchRho } from '../src/flight/gpu-terrain-draw.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
@@ -43,7 +46,7 @@ S1.byId.earth.terrainVersion = 2; // (terrain version 2: a map world's coast is 
 const worlds = [['mars', S1.byId.mars], ['earth', S1.byId.earth], ['tamsin', S2.byId.pw], ['p0 (dry plates)', S2.byId.p0], ['p4m1 (icy plates)', S2.byId.p4m1]];
 const b64 = (a) => (a ? Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64') : null);
 const results = [];
-for (const [name, body] of worlds) {
+for (const [name, body] of args.includes('--v3only') ? [] : worlds) { // (--v3only: the version 3 part alone)
   const params = terrainParams(body); // (for Tamsin the drainage is made by the relief() calls below, so ask after them)
   const dirs = [];
   for (let k = 0; k < K; k++) { const z = Math.random() * 2 - 1, a = Math.random() * 6.2831853, r = Math.sqrt(1 - z * z); dirs.push([r * Math.cos(a), r * Math.sin(a), z]); }
@@ -107,7 +110,8 @@ const b64p = (a) => (a ? Buffer.from(a.buffer, a.byteOffset, a.byteLength).toStr
 const S3 = systemScene(MW1_SEED, 'mw1:9.0.4.4', data.space, 0), S4 = systemScene(MW1_SEED, 'mw1:0.0.0.11', data.space, 0);
 const v3Worlds = [['mars', S1.byId.mars], ['earth', S1.byId.earth], ['luna', S1.byId.luna], ['tamsin', S2.byId.pw], ['p0 (dry plates)', S2.byId.p0], ['p4m1 (icy plates)', S2.byId.p4m1], ['titan (dunes)', S1.byId.titan], ['9.0.4.4 p4 (cratered)', S3.byId.p4], ['0.0.0.11 p5m2 (volcanic)', S4.byId.p5m2]];
 const impStats = [];
-for (const [name, body] of v3Worlds) {
+const ONLY = opt('--only', ''); // (--only mars,earth: those version 3 worlds alone)
+for (const [name, body] of v3Worlds.filter(([n]) => !ONLY || ONLY.split(',').some((w) => n.startsWith(w)))) {
   body.terrainVersion = 3;
   relief(body, [1, 0, 0]);
   const params = terrainParams(body), Rm = body.R * 1000, top = maxLevel(Rm);
@@ -123,14 +127,33 @@ for (const [name, body] of v3Worlds) {
   const I = impactsOf(body), byK = {}, along = (F, x) => { const m = [0, 1, 2].map((c) => F.n[c] * Rm + F.e1[c] * x * F.R), l = Math.hypot(...m); return m.map((v) => v / l); };
   for (const F of I.feats) if ((byK[F.kind] = (byK[F.kind] || 0) + 1) <= 2) for (const x of [0.12, 0.6, 0.97, 1.5]) dirs.push(along(F, x));
   for (const F of impactsAt(I, dirs[0], 50, false, []).slice(0, 4)) for (const x of [0.5, 1]) dirs.push(along(F, x));
+  // (stage 5: on the rivers, a delta or fan, and the canyons: the biggest level 0 rivers and the finer streams by them, a little off their lines)
+  const rv = riversOf(body);
+  if (rv && rv.levels.length) {
+    nodeOf(rv, 0, 0, 0, 0);
+    const T = rv.net0, big = [];
+    for (let i = 0; i < T.N; i++) if (!T.wet[i] && T.down[i] >= 0) big.push(i);
+    big.sort((a, b) => T.A[b] - T.A[a]);
+    for (const i of big.filter((_, j) => j % 37 === 0).slice(0, 6)) {
+      const n0 = T.dirs[i];
+      for (const R of riversAt(rv, n0, 2, []).slice(0, 8)) { const q = R.kind === 2 ? R.a : [0, 1, 2].map((c) => R.a[c] + (R.b[c] - R.a[c]) * 0.4), l = Math.hypot(...q), side = R.kind === 2 ? 0.3 * R.R : 0.5 * R.cw; dirs.push(q.map((v, c) => v / l + (R.kind === 2 ? R.b[c] : 0) * side / Rm)); }
+    }
+  }
+  for (const R of (rv ? rv.canyons : []).filter((_, j) => j % 3 === 0)) { const q = [0, 1, 2].map((c) => R.a[c] + (R.b[c] - R.a[c]) * 0.5), l = Math.hypot(...q); dirs.push(q.map((v) => v / l)); }
+  for (let i = 0; i < dirs.length; i++) { const l = Math.hypot(...dirs[i]); dirs[i] = dirs[i].map((v) => v / l); }
   const patches = [];
   dirs.forEach((d, k) => { const { f, u, v } = dirToFace(d); for (const L of [top, k % 2 ? 12 : 9, k % 3 ? 6 : 3]) { const n = 2 ** L, at = (x) => Math.max(0, Math.min(n - 1, Math.floor(((x + 1) / 2) * n))); patches.push({ f, L, ix: at(u), iy: at(v) }); } });
   const P2 = terrainParams(body);
-  const ser = { ...P2, grid: b64p(P2.grid), riv: b64p(P2.riv), sea: P2.sea ? b64p(Uint8Array.from(P2.sea)) : null, tex: undefined, dry: P2.dry ? { count: P2.dry.count, data: b64p(P2.dry.data) } : null };
+  // (the rivers' lists made here, as the game makes them on the processor: the page gets each patch's, by its middle)
+  const rivLists = {};
+  let rivMax = 0;
+  if (P2.rv) for (const q of patches) { const off = patchOffsets(Rm, q.f, q.L, q.ix, q.iy), l = riverList(P2.rv, off.c, patchRho(off), edgeM(Rm, q.L) / N, []); rivMax = Math.max(rivMax, l.length); rivLists[off.c.map((v) => Math.round(v)).join(',')] = l.map((R) => ({ ...R })); }
+  const ser = { ...P2, rv: undefined, grid: b64p(P2.grid), riv: b64p(P2.riv), sea: P2.sea ? b64p(Uint8Array.from(P2.sea)) : null, tex: undefined, dry: P2.dry ? { count: P2.dry.count, data: b64p(P2.dry.data) } : null, rivLists: P2.rv ? rivLists : null };
   const got = await p.evaluate(async ([ser, patches, base]) => {
     const { GpuTerrain } = await import(`${base}/src/flight/gpu-terrain-draw.js`);
     const un = (s, T) => { if (!s) return null; const b = Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); return new T(b.buffer); };
     const params = { ...ser, grid: un(ser.grid, Float32Array), riv: un(ser.riv, Float32Array), sea: un(ser.sea, Uint8Array), dry: ser.dry ? { count: ser.dry.count, data: un(ser.dry.data, Float32Array) } : null };
+    if (ser.rivLists) params.rv = { listFor: (j) => ser.rivLists[j.mid.map((v) => Math.round(v)).join(',')] || [] };
     const c = document.createElement('canvas'); c.width = c.height = 8;
     const gl = c.getContext('webgl2'); gl.getExtension('EXT_color_buffer_float');
     window.__G ??= new GpuTerrain({ gl, generation: 1, zMode: 'float', lost: false });
@@ -155,13 +178,17 @@ for (const [name, body] of v3Worlds) {
     return { res, st };
   }, [ser, patches, `http://127.0.0.1:${srv.address().port}`]);
   const out = got.res, listMax = got.st.max || 0, listOver = got.st.over || 0;
-  let worst = 0, worstPar = 0, worstFelt = 0, worstSteep = 0, sum = 0, n = 0, steep = 0, over = 0, marked = 0, markOff = 0;
+  let worstAt = null, worst = 0, worstPar = 0, worstFelt = 0, worstSteep = 0, sum = 0, n = 0, steep = 0, over = 0, marked = 0, markOff = 0;
   const atSteep = [];
   patches.forEach((q, k) => {
     const sM = edgeM(Rm, q.L) / N, K = 2 ** q.L * N, px = out[k];
     for (let j = 0; j < NS; j += q.L === top ? 1 : 3) for (let i = 0; i < NS; i += q.L === top ? 1 : 3) {
       const d = faceDir(q.f, -1 + (2 * (q.ix * N + i - 1)) / K, -1 + (2 * (q.iy * N + j - 1)) / K), ref = terrainAtRef3(P2, d, sM), o = (j * NS + i) * 4;
       const e = Math.abs(px[o] - ref.hKm * 1000), ep = Math.abs(px[o + 2] - ref.parKm * 1000);
+      if (e > worst) {
+        worstAt = { level: q.L, sM: +sM.toFixed(2), d: d.map((v) => +v.toFixed(7)), gpu: +px[o].toFixed(2), twin: +(ref.hKm * 1000).toFixed(2), i, j };
+        if (P2.rv && process.env.DBG_RIV) { const off = patchOffsets(Rm, q.f, q.L, q.ix, q.iy), key = off.c.map((v) => Math.round(v)).join(','), pl = rivLists[key] || [], sl = riversAt(P2.rv, d, sM, []); worstAt.patchList = pl.length; worstAt.sampleList = sl.length; worstAt.missing = sl.filter((R) => !pl.some((Q) => Q.id === R.id)).map((R) => R.id); worstAt.idsDiffer = pl.filter((Q) => sl.some((R) => R.id === Q.id && (R.z0 !== Q.z0 || R.cw !== Q.cw))).length; }
+      }
       worst = Math.max(worst, e); worstPar = Math.max(worstPar, ep); sum += e; n++; if (e > 0.6) over++;
       if (ref.flags && ref.flags.some((x) => x > 0)) { // (stage 3's marks, six bits each in the height texture's spare value)
         marked++;
@@ -178,7 +205,7 @@ for (const [name, body] of v3Worlds) {
   atSteep.sort((a, b) => a - b);
   const slope = await p.evaluate(() => { const r = { slopeMax: +(window.__slopeMax || 0).toFixed(3), slopeBad: window.__slopeBad || 0 }; window.__slopeMax = 0; window.__slopeBad = 0; return r; });
   const p99 = atSteep.length ? atSteep[Math.floor(0.99 * (atSteep.length - 1))] : 0;
-  results.push({ world: `${name} v3`, features: I.feats.length, cellCraterShare: +I.cells.p.toFixed(3), listMax, listOver, patches: patches.length, vertices: n, worstM: +worst.toFixed(3), parentWorstM: +worstPar.toFixed(3), meanM: +(sum / n).toFixed(4), over06m: over, finestVsFeltM: +worstFelt.toFixed(3), steepVertices: steep, steepVsFeltM: +worstSteep.toFixed(3), steepVsFeltP99M: +p99.toFixed(3), dryVertices: marked, dryMarksOff: markOff, ...slope });
+  results.push({ world: `${name} v3`, features: I.feats.length, cellCraterShare: +I.cells.p.toFixed(3), listMax, listOver, patches: patches.length, vertices: n, worstM: +worst.toFixed(3), parentWorstM: +worstPar.toFixed(3), meanM: +(sum / n).toFixed(4), over06m: over, finestVsFeltM: +worstFelt.toFixed(3), steepVertices: steep, steepVsFeltM: +worstSteep.toFixed(3), steepVsFeltP99M: +p99.toFixed(3), dryVertices: marked, dryMarksOff: markOff, rivers: rv ? rv.levels.length : 0, canyons: rv ? rv.canyons.length : 0, rivListMax: rivMax, worstAt, ...slope });
   console.log(JSON.stringify(results[results.length - 1]));
   body.terrainVersion = 1;
 }
