@@ -260,7 +260,8 @@ const dms = (d, m, s) => Math.sign(d || 1) * (Math.abs(d) + m / 60 + s / 3600);
  * The real stars: { key, name, ra (h), dec (deg), ly, cls (the game's class), spec (its spectral type), v (its visual
  * magnitude as seen from Earth, a pair's or a triple's together), settled? (a real system the story has people in: its
  * faction, outpost and pop, as ports.js inhabited gives them, or null for one it has none in; left out, the rules decide),
- * companions? }; Sol has its absolute magnitude (absMag)
+ * companions?, star? (a giant's published size, the generated class's ranges otherwise: { radiusSun, tempK (its surface), massSun,
+ * label, src (where the numbers are from) }, its luminosity worked out from the two (system.js realStar)) }; Sol has its absolute magnitude (absMag)
  * instead. The nearest first (all the systems within about 13 ly the catalog knows), then the best known farther out.
  */
 export const CATALOG_SRC = [
@@ -297,20 +298,20 @@ export const CATALOG_SRC = [
   { key: 'altair', name: 'Altair', ra: hms(19, 50, 47), dec: dms(8, 52, 6), ly: 16.73, cls: 'A', spec: 'A7V', v: 0.76 },
   { key: 'vega', name: 'Vega', ra: hms(18, 36, 56), dec: dms(38, 47, 1), ly: 25.04, cls: 'A', spec: 'A0V', v: 0.03 },
   { key: 'fomalhaut', name: 'Fomalhaut', ra: hms(22, 57, 39), dec: dms(-29, 37, 20), ly: 25.13, cls: 'A', spec: 'A3V', v: 1.16 },
-  { key: 'pollux', name: 'Pollux', ra: hms(7, 45, 19), dec: dms(28, 1, 34), ly: 33.8, cls: 'K', spec: 'K0III', v: 1.14 },
-  { key: 'arcturus', name: 'Arcturus', ra: hms(14, 15, 40), dec: dms(19, 10, 57), ly: 36.7, cls: 'K', spec: 'K1.5III', v: -0.05 },
+  { key: 'pollux', name: 'Pollux', ra: hms(7, 45, 19), dec: dms(28, 1, 34), ly: 33.8, cls: 'K', spec: 'K0III', v: 1.14, star: { radiusSun: 9.06, tempK: 4586, massSun: 1.91, label: 'orange giant', src: 'Baines 2008 (interferometric radius), Heiter 2015 (Teff)' } },
+  { key: 'arcturus', name: 'Arcturus', ra: hms(14, 15, 40), dec: dms(19, 10, 57), ly: 36.7, cls: 'K', spec: 'K1.5III', v: -0.05, star: { radiusSun: 25.4, tempK: 4286, massSun: 1.08, label: 'orange giant', src: 'Ramírez & Allende Prieto 2011' } },
   { key: 'zeta-2-reticuli', name: 'Zeta² Reticuli', ra: hms(3, 18, 13), dec: dms(-62, 30, 23), ly: 39.3, cls: 'G', spec: 'G1V', v: 5.24 },
-  { key: 'capella', name: 'Capella', ra: hms(5, 16, 41), dec: dms(45, 59, 53), ly: 42.9, cls: 'G', spec: 'G3III + G0III', v: 0.08 },
+  { key: 'capella', name: 'Capella', ra: hms(5, 16, 41), dec: dms(45, 59, 53), ly: 42.9, cls: 'G', spec: 'G3III + G0III', v: 0.08, star: { radiusSun: 11.98, tempK: 4970, massSun: 2.57, label: 'yellow giant', src: 'Torres 2015 (Capella Aa)' } },
   { key: 'castor', name: 'Castor', ra: hms(7, 34, 36), dec: dms(31, 53, 18), ly: 51, cls: 'A', spec: 'A1V', v: 1.58 },
-  { key: 'aldebaran', name: 'Aldebaran', ra: hms(4, 35, 55), dec: dms(16, 30, 33), ly: 65.3, cls: 'K', spec: 'K5III', v: 0.86 },
+  { key: 'aldebaran', name: 'Aldebaran', ra: hms(4, 35, 55), dec: dms(16, 30, 33), ly: 65.3, cls: 'K', spec: 'K5III', v: 0.86, star: { radiusSun: 45.1, tempK: 3900, massSun: 1.16, label: 'orange giant', src: 'Richichi & Roccatagliata 2005, Stock 2018' } },
   { key: 'regulus', name: 'Regulus', ra: hms(10, 8, 22), dec: dms(11, 58, 2), ly: 79.3, cls: 'B', spec: 'B8IVn', v: 1.35 },
   { key: 'spica', name: 'Spica', ra: hms(13, 25, 12), dec: dms(-11, 9, 41), ly: 250, cls: 'B', spec: 'B1V', v: 0.97 },
-  { key: 'canopus', name: 'Canopus', ra: hms(6, 23, 57), dec: dms(-52, 41, 45), ly: 310, cls: 'F', spec: 'A9II', v: -0.74 },
-  { key: 'polaris', name: 'Polaris', ra: hms(2, 31, 49), dec: dms(89, 15, 51), ly: 433, cls: 'F', spec: 'F7Ib', v: 1.98 },
-  { key: 'betelgeuse', name: 'Betelgeuse', ra: hms(5, 55, 10), dec: dms(7, 24, 25), ly: 548, cls: 'M', spec: 'M1-2Ia', v: 0.42 },
-  { key: 'antares', name: 'Antares', ra: hms(16, 29, 24), dec: dms(-26, 25, 55), ly: 550, cls: 'M', spec: 'M1.5Iab', v: 0.96 },
-  { key: 'rigel', name: 'Rigel', ra: hms(5, 14, 32), dec: dms(-8, 12, 6), ly: 860, cls: 'B', spec: 'B8Ia', v: 0.13 },
-  { key: 'deneb', name: 'Deneb', ra: hms(20, 41, 26), dec: dms(45, 16, 49), ly: 2615, cls: 'A', spec: 'A2Ia', v: 1.25 },
+  { key: 'canopus', name: 'Canopus', ra: hms(6, 23, 57), dec: dms(-52, 41, 45), ly: 310, cls: 'F', spec: 'A9II', v: -0.74, star: { radiusSun: 71, tempK: 7400, massSun: 8, label: 'bright giant', src: 'Cruzalèbes 2013 (radius), Smiljanic 2006 (Teff)' } },
+  { key: 'polaris', name: 'Polaris', ra: hms(2, 31, 49), dec: dms(89, 15, 51), ly: 433, cls: 'F', spec: 'F7Ib', v: 1.98, star: { radiusSun: 37.5, tempK: 6015, massSun: 5.4, label: 'yellow supergiant', src: 'Evans 2018' } },
+  { key: 'betelgeuse', name: 'Betelgeuse', ra: hms(5, 55, 10), dec: dms(7, 24, 25), ly: 548, cls: 'M', spec: 'M1-2Ia', v: 0.42, star: { radiusSun: 764, tempK: 3600, massSun: 18, label: 'red supergiant', src: 'Joyce 2020 (radius, mass), Levesque & Massey 2020 (Teff)' } },
+  { key: 'antares', name: 'Antares', ra: hms(16, 29, 24), dec: dms(-26, 25, 55), ly: 550, cls: 'M', spec: 'M1.5Iab', v: 0.96, star: { radiusSun: 680, tempK: 3660, massSun: 12, label: 'red supergiant', src: 'Ohnaka 2013' } },
+  { key: 'rigel', name: 'Rigel', ra: hms(5, 14, 32), dec: dms(-8, 12, 6), ly: 860, cls: 'B', spec: 'B8Ia', v: 0.13, star: { radiusSun: 78.9, tempK: 12100, massSun: 21, label: 'blue supergiant', src: 'Moravveji 2012, Przybilla 2006' } },
+  { key: 'deneb', name: 'Deneb', ra: hms(20, 41, 26), dec: dms(45, 16, 49), ly: 2615, cls: 'A', spec: 'A2Ia', v: 1.25, star: { radiusSun: 203, tempK: 8525, massSun: 19, label: 'white supergiant', src: 'Schiller & Przybilla 2008' } },
   { key: 'sagittarius-a', name: 'Sagittarius A*', pos: MW.core, cls: 'BH', spec: 'supermassive black hole, about 4 million solar masses' },
 ];
 /** A star's absolute visual magnitude (as seen from 10 pc), from its magnitude seen from Earth and its distance (ly). */

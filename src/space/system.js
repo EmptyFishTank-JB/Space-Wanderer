@@ -174,8 +174,10 @@ export function generateSystem(seed, id, space) {
       bodies.push(moon);
     }
   }
-  const variant = exempt.has(`${seed}|${id}`) ? null : starVariant(seed, id, entry.cls, space);
+  const real = entry.real && entry.real.star; // (a catalog giant's published size: realStar, and no rare kind rolled over it)
+  const variant = real || exempt.has(`${seed}|${id}`) ? null : starVariant(seed, id, entry.cls, space);
   let kept = bodies;
+  if (real) realStar(star, kept, real);
   if (variant) {
     applyVariant(star, variant, space.variants[variant], hrng(seed, 'variant-star', id));
     // a swollen star swallows its inner worlds (and their moons)
@@ -185,6 +187,43 @@ export function generateSystem(seed, id, space) {
   addCompanion(star, entry.cls, space.binary, hrng(seed, 'binary', id), space.starClasses);
   star.type = variant || entry.cls;
   return { id, name, pos: entry.pos, star, bodies: kept, byId: Object.fromEntries(kept.map((b) => [b.id, b])) };
+}
+
+/** The Sun's surface temperature (K, IAU 2015 nominal), the luminosity's and the heat's reference. */
+export const T_SUN = 5772;
+/** A star's luminosity (the Sun's) from its radius (the Sun's) and surface temperature (K): Stefan-Boltzmann, L = R² (T / T☉)⁴. */
+export const lumOfRT = (radiusSun, tempK) => radiusSun * radiusSun * (tempK / T_SUN) ** 4;
+/** The nearest a catalog giant's innermost world orbits, in the star's radii. */
+export const REAL_INNER_RADII = 8;
+/**
+ * A catalog star given its published size (milkyway.js CATALOG_SRC's `star`: Betelgeuse 764 R☉ at 3,600 K, Rigel 78.9 R☉ at 12,100 K
+ * ...), in place of the one its class's ranges drew (which made every giant a dwarf). The generated worlds keep everything their
+ * draws gave them, their ids and kinds (a save finds them), and each moves out by the square root of the luminosity's change, so
+ * it gets the light it had and keeps its temperature (Betelgeuse's worlds go out to hundreds and thousands of AU: the owner,
+ * 2026-12-26, keeps that); the innermost is held REAL_INNER_RADII radii out at least (all of them moved out together further,
+ * their temperatures falling with it). Orbital periods by Kepler with the star's new mass; moons ride with their worlds.
+ * Changes star and bodies in place.
+ */
+export function realStar(star, bodies, rec) {
+  const L0 = star.lum > 0 ? star.lum : 0.0005, M0 = star.mass;
+  star.radiusSun = rec.radiusSun; star.radius = rec.radiusSun * LS_PER_RSUN;
+  star.tempK = rec.tempK; star.mass = rec.massSun ?? M0; star.lum = rec.lumSun ?? lumOfRT(rec.radiusSun, rec.tempK);
+  if (rec.label) star.label = rec.label;
+  star.real = true; star.giant = rec.radiusSun >= 5; // (sysmap-star.js starKind, the card's giant look: src/flight/giantstar.js)
+  star.rarity = Math.max(star.rarity || 0, Math.min(1, 0.6 + 0.1 * Math.log10(rec.radiusSun)));
+  star.beauty = Math.max(star.beauty || 0, Math.min(1, 0.7 + 0.1 * Math.log10(rec.radiusSun)));
+  const k = Math.sqrt(star.lum / L0), top = bodies.filter((b) => b.parent === 'star');
+  const inner = top.length ? Math.min(...top.map((b) => b.a)) * k : Infinity;
+  const extra = Math.max(1, (REAL_INNER_RADII * star.radius) / inner), cool = 1 / Math.sqrt(extra);
+  for (const b of bodies) {
+    if (b.parent === 'star') {
+      b.a *= k * extra;
+      const aAU = b.a / LS_PER_AU;
+      b.period = 365.25 * DAY * Math.sqrt(aAU ** 3 / Math.max(star.mass, 0.02));
+    }
+    if (extra > 1 && b.tempK != null) b.tempK = Math.round(b.tempK * cool);
+  }
+  return star;
 }
 
 function applyVariant(star, key, v, st) {
