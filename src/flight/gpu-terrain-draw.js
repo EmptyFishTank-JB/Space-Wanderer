@@ -32,6 +32,8 @@ export const lightFlags = (search = (typeof location !== 'undefined' && location
 const HEIGHT_SAMPLERS = { uGrid: 6, uRiv: 7, uIsl: 8, uCrat: 9, uSea: 10, uDry: 11 };
 /** Version 3's per-patch table of craters and volcanoes (stage 4: impacts.js), on its own unit. */
 const IMP_UNIT = 12;
+/** Most milliseconds a frame spends making its new patches' river lists on the processor (GpuTerrain rivAhead): past it the rest wait for the next frame. */
+export const RIV_LIST_MS = 6;
 /** Version 3's per-patch table of rivers and canyons (stage 5: rivers.js), on its own unit. */
 const RIV_UNIT = 13;
 const MAX_FAILS = 3;
@@ -272,10 +274,37 @@ export class GpuTerrain {
     this.rivBuf ??= new Float32Array(W * RIV_ROWS * 4);
     this.rivStats ??= { max: 0, over: 0 };
     let rows = 0;
-    jobs.slice(0, RIV_ROWS).forEach((j, r) => { counts[k0 + r] = rv ? packRivers(rv.listFor ? rv.listFor(j) : riverList(rv, j.mid, j.rho, j.sM, this.rivList ??= [], this.rivStats), j.mid, this.rivBuf, r) : 0; rows = r + 1; });
+    jobs.slice(0, RIV_ROWS).forEach((j, r) => { counts[k0 + r] = rv ? packRivers(rv.listFor ? rv.listFor(j) : this.rivListOf(rv, j), j.mid, this.rivBuf, r) : 0; rows = r + 1; });
     gl.activeTexture(gl.TEXTURE0 + RIV_UNIT); gl.bindTexture(gl.TEXTURE_2D, this.RV);
     if (rows && rv) { gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, rows, gl.RGBA, gl.FLOAT, this.rivBuf, 0); this.sent += W * rows * 16; }
     return counts;
+  }
+  /**
+   * A job's river list: a patch's made ahead this frame (rivAhead), used once; a shadow window's kept (its height pass is drawn in slices, a list each slice before); else made now.
+   */
+  rivListOf(rv, j) {
+    const pre = this.rivPre ??= new Map(), wk = j.key ? null : `${j.mid[0]},${j.mid[1]},${j.mid[2]}:${j.sM}`, k = j.key || wk;
+    let l = pre.get(k);
+    if (l && l.rv === rv) { if (j.key) pre.delete(k); return l; }
+    l = riverList(rv, j.mid, j.rho, j.sM, [], this.rivStats); l.rv = rv;
+    if (wk) { if (pre.size > 256) pre.clear(); pre.set(wk, l); }
+    return l;
+  }
+  /**
+   * Stage 5: the river lists of a frame's new patches made ahead, nearest first, until ms have gone (always the first): a patch's list over fresh ground makes its cells' nodes (rivers.js), up to tens
+   * of milliseconds. Returns how many of make, from the first, have their lists.
+   */
+  rivAhead(bodyId, make, ms) {
+    const rv = this.world.params.rv, pre = this.rivPre ??= new Map(), Rm = this.world.params.R * 1000, t0 = performance.now();
+    if (pre.size > 2048) pre.clear();
+    for (let i = 0; i < make.length; i++) {
+      const p = make[i], key = patchKey(bodyId, p), l = pre.get(key);
+      if (l && l.rv === rv) continue;
+      if (i && performance.now() - t0 > ms) return i;
+      const off = patchOffsets(Rm, p.f, p.L, p.ix, p.iy), list = riverList(rv, off.c, patchRho(off), edgeM(Rm, p.L) / N, [], this.rivStats);
+      list.rv = rv; pre.set(key, list);
+    }
+    return make.length;
   }
   /** A shadow window's craters and volcanoes (only the bigger ones: a window holds hundreds of patches' worth), and its rivers' and canyons' bigger ones, on the window's height program. */
   windowImpacts(u, mid, sM) {
@@ -352,7 +381,14 @@ export class GpuTerrain {
     let list = patches, pending = false;
     if (params.v3) { // (version 3: so many new patches a frame at most, nearest first; a coarser one stands in for the rest)
       const cap = (typeof window !== 'undefined' && window.__terrainCap) || FRESH_PER_FRAME; // (window.__terrainCap: tools/terrain-v3-check.mjs's measure with no cap)
-      const c = capFresh(patches, (p) => this.slots.has(patchKey(body.id, p)), cap, (L) => (L === 0 ? 1e30 : 2 * reachM(params.R * 1000, L, view.focal, run.tau)));
+      const ready = (p) => this.slots.has(patchKey(body.id, p)), rpOf = (L) => (L === 0 ? 1e30 : 2 * reachM(params.R * 1000, L, view.focal, run.tau));
+      let c = capFresh(patches, ready, cap, rpOf);
+      if (params.rv && !params.rv.listFor && c.make.length) { // (stage 5: no more than RIV_LIST_MS of river lists a frame; the rest of the new patches wait, a coarser one standing in)
+        this.rivStats ??= { max: 0, over: 0 };
+        const t0 = performance.now(), n = this.rivAhead(body.id, c.make, typeof window !== 'undefined' && window.__terrainCap ? Infinity : RIV_LIST_MS);
+        if (n < c.make.length) { c = capFresh(patches, ready, n, rpOf); this.rivAhead(body.id, c.make, Infinity); }
+        this.rivMs = performance.now() - t0;
+      } else this.rivMs = 0;
       for (const p of c.make) this.layerOf(body.id, p, queue);
       list = c.list; pending = c.pending;
     }
@@ -414,7 +450,7 @@ export class GpuTerrain {
     gl.bindVertexArray(null);
     gl.disable(gl.DEPTH_TEST);
     Fr.commit();
-    this.last = { materials: this.mats ? this.mats.count : 0, matMs: this.mats ? +this.mats.ms.toFixed(1) : 0, draws: n ? 1 : 0, patches: n, fresh: queue.length, pending, bytes: this.sent, heightPx: queue.length * NS * NS, layers: this.owner.filter(Boolean).length, shade, relief: over ? +relief.toFixed(2) : 0 };
+    this.last = { materials: this.mats ? this.mats.count : 0, matMs: this.mats ? +this.mats.ms.toFixed(1) : 0, draws: n ? 1 : 0, patches: n, fresh: queue.length, pending, bytes: this.sent, heightPx: queue.length * NS * NS, layers: this.owner.filter(Boolean).length, rivMs: +(this.rivMs || 0).toFixed(1), shade, relief: over ? +relief.toFixed(2) : 0 };
     this.totals.fresh += queue.length; this.totals.frames++;
     if (gl.isContextLost()) return false;
     if (!Fr.end(R, box)) return false;

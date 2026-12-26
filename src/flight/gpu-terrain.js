@@ -45,6 +45,8 @@ export const reachM = (Rm, L, focal, tau = TAU) => Math.max(((edgeM(Rm, L) / N) 
  * A patch's bounds, cached by key (the sphere is static): its middle's direction, its place (m, body-fixed) at the ground's height there, the bounding sphere's radius (m) and the angular radius (rad)
  * of the patch seen from the world's middle. The height is one sample of the world's own relief at the middle (heightM(dir), m; 0 where the caller has none) and the sphere takes in what the ground
  * may stand off it inside the patch (a share of the patch's edge, never more than E): a small patch is a tight sphere round its own piece of ground, a big one is as loose as the world's relief.
+ * slope.own: the middle's height too at the patch's own scale (heightM(dir, edge / 8), as its corners'), not the finest grid's: on a world with rivers the finest grid's height asks for the network's
+ * finest streams round every patch's middle out to the horizon, seconds of work (docs/terrain/stage5/README.md, Settling).
  */
 const metas = new Map();
 export function patchMeta(Rm, E, f, L, ix, iy, heightM = null, tag = '', slope = null) {
@@ -52,7 +54,7 @@ export function patchMeta(Rm, E, f, L, ix, iy, heightM = null, tag = '', slope =
   let m = metas.get(key);
   if (m) return m;
   const n = 2 ** L, u0 = -1 + (2 * ix) / n, u1 = -1 + (2 * (ix + 1)) / n, v0 = -1 + (2 * iy) / n, v1 = -1 + (2 * (iy + 1)) / n;
-  const d = faceDir(f, (u0 + u1) / 2, (v0 + v1) / 2), hc = heightM ? heightM(d) : 0, rc = Rm + hc, c = [d[0] * rc, d[1] * rc, d[2] * rc];
+  const d = faceDir(f, (u0 + u1) / 2, (v0 + v1) / 2), hc = heightM ? heightM(d, slope && slope.own ? edgeM(Rm, L) / 8 : undefined) : 0, rc = Rm + hc, c = [d[0] * rc, d[1] * rc, d[2] * rc];
   let rho = 0, ang = 0;
   const q = [0, 0, 0];
   for (const [u, v] of [[u0, v0], [u1, v0], [u0, v1], [u1, v1], [(u0 + u1) / 2, v0], [(u0 + u1) / 2, v1], [u0, (v0 + v1) / 2], [u1, (v0 + v1) / 2]]) {

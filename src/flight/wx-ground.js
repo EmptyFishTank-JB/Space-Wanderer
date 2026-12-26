@@ -6,6 +6,17 @@
 // The near tile is made over several frames (a time budget) as the eye moves; the first is made at once. Pure but for the clock of the budget: Node tests it. Sent to the card as texels (gpu-sea-draw.js),
 // never read back.
 import { relief, atLatLon } from './world3d.js';
+import { heightSmooth3, riversOf, hasV3 } from './terrain3.js';
+import { versionOf, TERRAIN_V3 } from './terrain-version.js';
+
+/**
+ * The ground (km) a sample of spacing sM (m) reads: relief(), but on a world with rivers (terrain version 3 stage 5) the ground at that spacing, carrying the valleys it can show (rivers.js BAND_LO):
+ * relief()'s finest triangles at a lone point make the river network's finest streams round it, tens of milliseconds a point (docs/terrain/stage5/README.md, Settling).
+ */
+function groundKm(body, n, sM) {
+  if (versionOf(body) >= TERRAIN_V3 && hasV3(body) && riversOf(body)) return heightSmooth3(body, n, sM)[0];
+  return relief(body, n);
+}
 
 /** The coarse map's size, the near tile's size and spacing (km), how far (cells) the tile's origin is snapped, and the budget a frame spends making the next tile (ms). */
 export const WXG = { GW: 128, GH: 64, N: 96, STEP: 4, SNAP: 8, BUDGET: 1.5, FIRST: 120, MARGIN: 3, NEAR_ALT: 120 };
@@ -18,7 +29,7 @@ export function coarseGround(body) {
   if (c && c.key === keyOf(body)) return c.data;
   const { GW, GH } = WXG, data = new Float32Array(GW * GH * 4);
   for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
-    const h = body.relief ? relief(body, atLatLon(body, ((j + 0.5) / GH - 0.5) * Math.PI, ((i + 0.5) / GW) * 2 * Math.PI)) * 1000 : 0, k = (j * GW + i) * 4;
+    const h = body.relief ? groundKm(body, atLatLon(body, ((j + 0.5) / GH - 0.5) * Math.PI, ((i + 0.5) / GW) * 2 * Math.PI), 10000) * 1000 : 0, k = (j * GW + i) * 4;
     data[k] = h; data[k + 1] = h;
   }
   coarse.set(body, { key: keyOf(body), data });
@@ -51,7 +62,7 @@ function work(J, budget, now) {
     if (J.done[k]) continue;
     const i = (k % M) - MARGIN + J.i0, j = ((k / M) | 0) - MARGIN + J.j0;
     const lat = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, j * J.d)), lon = i * J.d;
-    J.raw[k] = J.body.relief ? relief(J.body, atLatLon(J.body, lat, lon)) * 1000 : 0;
+    J.raw[k] = J.body.relief ? groundKm(J.body, atLatLon(J.body, lat, lon), 1000) * 1000 : 0;
     J.done[k] = 1;
     if (++n % 64 === 0 && now() - t0 > budget) return false;
   }
