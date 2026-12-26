@@ -152,7 +152,7 @@ export function makeLeg(live, P, target, other, v0, deep, targetIsLive) {
   const fromSys = targetIsLive ? other : liveSys, toSys = target;
   // the presentation's line (gpu-jump.js camAt): from the leg's start, ly from the system left in the galaxy's frame, to the star ahead
   const startOff = v3.add(toGalaxy(liveSys, P).map((x) => x / KM_PER_LY), v3.sub(liveSys.pos, fromSys.pos));
-  return { P0: P.slice(), dir, L, sEnd, sArr, prof, deep: !!deep, targetId: target.id, otherId: other.id, targetIsLive: !!targetIsLive, fromId: fromSys.id, toId: toSys.id, from: fromSys.pos.slice(), to: toSys.pos.slice(), startOff, toName: toSys.name, toCls: toSys.star && toSys.star.cls, fromName: fromSys.name };
+  return { P0: P.slice(), Bo, Bt, dir, L, sEnd, sArr, prof, deep: !!deep, targetId: target.id, otherId: other.id, targetIsLive: !!targetIsLive, fromId: fromSys.id, toId: toSys.id, from: fromSys.pos.slice(), to: toSys.pos.slice(), startOff, toName: toSys.name, toCls: toSys.star && toSys.star.cls, fromName: fromSys.name };
 }
 /** Where a leg has the ship at s (km), in the live system's frame. */
 export const legAt = (leg, s) => v3.add(leg.P0, v3.mul(leg.dir, s));
@@ -269,6 +269,7 @@ export function crossTick(session, dt, ctx = {}) {
   if (J.att0) { const o = turnedBy(J.att0, crossTurbulence(J)); sh.f = o.f; sh.r = o.r; sh.u = o.u; }
   if (J.phase !== 'in') J.phase = J.tau < P.tDep ? 'climb' : J.tau >= P.tArr && ready ? 'switch' : !ready && J.tau >= hold ? 'waiting' : 'deep';
   J.u = clamp(J.tau / Math.max(1e-6, P.T), 0, 1);
+  sh.crossDeep = J.phase !== 'climb' && J.phase !== 'in';
   J.view = crossViewOf(session, J);
   // in the new system: dropped where the leg ends, or short of a world in the way
   if (J.phase === 'in') {
@@ -289,7 +290,7 @@ function stopTick(session, J, step, prepMs) {
   const k = CROSS.down, tEnd = Math.log(Math.max(1, st.v0 / CROSS.stopV)) / k, t = Math.min(st.t, tEnd);
   J.s = st.s0 + (st.v0 / k) * (1 - Math.exp(-k * t));
   J.sp = st.t >= tEnd ? 0 : st.v0 * Math.exp(-k * t);
-  J.phase = st.t >= tEnd ? 'stopped' : 'stopping';
+  J.phase = st.t >= tEnd ? 'stopped' : 'stopping'; sh.crossDeep = true;
   sh.p = legAt(J.leg, J.s); sh.sc = J.sp; sh.v = [0, 0, 0];
   J.view = crossViewOf(session, J);
   return { phase: J.phase, prepMs };
@@ -345,7 +346,7 @@ export function cancelCross(session) {
 /** The trip handed back to the pilot: the ship in ordinary gravitational cruise where it is, at its speed and throttle, the cross cleared. */
 export function endCross(session, throttle = null) {
   const J = session.jump, sh = session.ship;
-  sh.cross = false; sh.crossGo = false; sh.crossCancel = false; sh.mode = 'gravity'; sh.sc = Math.max(0.6, (J && J.sp) || sh.sc || 30); sh.v = [0, 0, 0]; sh.rot = [0, 0, 0];
+  sh.cross = false; sh.crossGo = false; sh.crossCancel = false; sh.crossDeep = false; sh.mode = 'gravity'; sh.sc = Math.max(0.6, (J && J.sp) || sh.sc || 30); sh.v = [0, 0, 0]; sh.rot = [0, 0, 0];
   if (throttle != null) sh.throttle = throttle;
   session.jump = null; session.destination = null;
 }
@@ -409,6 +410,6 @@ export function crossHud(session) {
   const J = session.jump;
   if (!J || J.kind !== 'cross') return null;
   const leg = J.leg, left = leg.L - J.s;
-  return { phase: J.phase, toName: leg.toName, fromName: leg.fromName, leftLy: left / KM_PER_LY, goneLy: (v3.len(v3.add(legAt(leg, J.s), [0, 0, 0])) / KM_PER_LY), sp: J.sp, secsLeft: J.stop ? null : Math.max(0, leg.prof.T - J.tau), stopped: J.phase === 'stopped', back: leg.targetIsLive && J.legs > 1 };
+  return { phase: J.phase, toName: leg.toName, fromName: leg.fromName, leftLy: left / KM_PER_LY, goneLy: J.phase === 'in' ? null : v3.len(v3.sub(legAt(leg, J.s), leg.Bo)) / KM_PER_LY, sp: J.sp, secsLeft: J.stop ? null : Math.max(0, leg.prof.T - J.tau), stopped: J.phase === 'stopped', back: leg.targetIsLive && J.legs > 1 };
 }
 export { sysDir };

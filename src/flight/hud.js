@@ -79,6 +79,7 @@ export function fmtDist(km) {
   if (km < 100) return `${km.toFixed(1)} KM`;
   if (km < 1e6) return `${Math.round(km).toLocaleString('en-US')} KM`;
   const ls = km / C_KMS;
+  if (km >= 0.05 * 9.4607304725808e12) return `${(km / 9.4607304725808e12).toFixed(2)} LY`; // (another star: a gravity cross's neighbors, deep space)
   return ls < 1000 ? `${ls.toFixed(ls < 10 ? 2 : 1)} LS` : `${(ls / 499).toFixed(2)} AU`;
 }
 /**

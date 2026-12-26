@@ -314,7 +314,7 @@ export function commitArrival(session, profile, plan, o = {}) {
     jump: null, destination: null,
     arrival: { t: 0, kind: 'arrive', from: J.from, to: J.to, endOff: plan.endOff, startOff: J.startOff, k: 1, fromSys: plan.fromSys, toName: J.toName, toCls: J.toCls }, // (the presentation's: the new system fading in under the snapped stars, src/flight/gpu-jump.js)
   });
-  if (profile) { profile.jumps = (profile.jumps || 0) + 1; (profile.visited || (profile.visited = {}))[plan.systemId] = 1; }
+  if (profile) { if (!o.cross) profile.jumps = (profile.jumps || 0) + 1; (profile.visited || (profile.visited = {}))[plan.systemId] = 1; } // (o.cross: a gravity cross, gravity-cross.js: a visit, not a jump)
   return { systemId: plan.systemId, lostOn };
 }
 
@@ -382,16 +382,19 @@ export function invariantProblems(session) {
 export function jumpView(session) {
   const J = session.jump, A = session.arrival;
   let v = null;
-  if (J) {
+  if (J && J.kind === 'cross') v = J.view ? { ...J.view } : A && A.t < CONTINUUM.arriveS ? arrivalView(session, A) : null; // (a gravity cross: its deep part's numbers, gravity-cross.js crossViewOf; while a system is drawn none, but the switch's fade in)
+  else if (J) {
     const d = session.destination, plan = d && d.plan;
     v = { phase: J.phase, u: J.u, k: travelK(J.u), rate: travelRate(J.u) / J.duration, elapsed: J.elapsed, sceneK: 1 - smooth(0, CONTINUUM.departS, J.elapsed), from: J.from, to: J.to, startOff: J.startOff, endOff: plan ? plan.endOff : [0, 0, 0], waiting: J.phase === 'waiting', toName: J.toName, toCls: J.toCls, sys: session.scene.sys, toSys: d && d.sys, ready: J.destinationStatus === 'ready', fromSys: session.scene.sys, starK: 1 };
-  } else if (A && A.t < CONTINUUM.arriveS) {
-    const w = smooth(0, CONTINUUM.arriveS, A.t);
-    const k = A.kind === 'abort' ? A.k * (1 - w) : 1;
-    v = { phase: A.kind, u: k, k, rate: 0, t: A.t, sceneK: w, from: A.from, to: A.to, startOff: A.startOff, endOff: A.endOff, waiting: false, toName: A.toName, toCls: A.toCls, sys: session.scene.sys, fromSys: A.fromSys, toSys: A.kind === 'abort' ? null : session.scene.sys, ready: true, starK: 1 };
-  }
+  } else if (A && A.t < CONTINUUM.arriveS) v = arrivalView(session, A);
   if (v && session.jumpSceneK != null) Object.assign(v, { sceneK: session.jumpSceneK, starK: 1 - session.jumpSceneK, still: true });
   return v;
+}
+/** The presentation's numbers through the arrival's fade after the switch (or the abort): the new system fading in under the snapped stars. */
+function arrivalView(session, A) {
+  const w = smooth(0, CONTINUUM.arriveS, A.t);
+  const k = A.kind === 'abort' ? A.k * (1 - w) : 1;
+  return { phase: A.kind, u: k, k, rate: 0, t: A.t, sceneK: w, from: A.from, to: A.to, startOff: A.startOff, endOff: A.endOff, waiting: false, toName: A.toName, toCls: A.toCls, sys: session.scene.sys, fromSys: A.fromSys, toSys: A.kind === 'abort' ? null : session.scene.sys, ready: true, starK: 1 };
 }
 /** The fade after the switch (or the abort) moves on; cleared once done. */
 export function arrivalTick(session, dt) {

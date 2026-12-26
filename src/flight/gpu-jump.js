@@ -159,8 +159,10 @@ export function stretchOf(jv) {
   const S = STRETCH, out = { sIn: 0, sOut: 0, bIn: 0, bOut: 0 };
   if (!jv || jv.still) return out;
   if (jv.phase === 'tunnel' || jv.phase === 'waiting') {
-    const g = stretchGrow((jv.elapsed || 0) / S.starS), a = clamp01((jv.u - S.arriveFrom) / (1 - S.arriveFrom)), ai = clamp01(a / S.headFirst);
-    out.sIn = S.inMid * g * g * (1 - ai * ai * ai); out.sOut = S.outMid * g * (1 - a * a * a);
+    // (a gravity cross, gravity-cross.js crossViewOf: its own share for the stretch back in, and the stars' stretch scaled, stretchK)
+    const from = jv.arriveFrom ?? S.arriveFrom, K = jv.stretchK ?? 1;
+    const g = stretchGrow((jv.elapsed || 0) / S.starS), a = clamp01((jv.u - from) / (1 - from)), ai = clamp01(a / S.headFirst);
+    out.sIn = S.inMid * K * g * g * (1 - ai * ai * ai); out.sOut = S.outMid * K * g * (1 - a * a * a);
     const b = stretchGrow((jv.elapsed || 0) / CONTINUUM.departS);
     out.bIn = S.bodyMax * b * b; out.bOut = S.bodyMax * b;
     return out;
@@ -209,7 +211,7 @@ export function jumpUniforms(jv, field, cam, extra = {}) {
   return {
     k, kTail, cam: camAt(v, k), camTail: camAt(v, kTail), f: g(cam.f), r: g(cam.r), u: g(cam.u),
     fromStar: [...E.from.d, E.from.m], toStar: [...E.to.d, E.to.m], fromC: field.fromC, toC: field.toC,
-    sceneK: jv.sceneK, speed: Math.min(1, (jv.rate || 0) / 0.1875), travel: D.map((x) => x / dl), bandW: k,
+    sceneK: jv.sceneK, speed: jv.speed ?? Math.min(1, (jv.rate || 0) / 0.1875), // (a gravity cross gives its own: its rate is the real one, too slow for the streaks to show) travel: D.map((x) => x / dl), bandW: k,
     starK, endW, baseW, stretch: [St.sIn, St.sOut, STRETCH.starPush], body: [St.bIn, St.bOut, STRETCH.bodyPush], ...extra,
   };
 }

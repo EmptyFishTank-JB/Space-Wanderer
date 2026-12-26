@@ -28,6 +28,7 @@ export function modeChip(c, o = {}) {
   else if (t === 'hyper') { word = 'HYPERSPACE'; count = Math.max(0, HYPER_S - (c.hyperT || 0)).toFixed(0); cls = 'gravity'; }
   else if (c.jcharge != null) { word = 'JUMP CHARGE'; count = Math.max(0, JUMP_CHARGE_S - c.jcharge).toFixed(1); cls = o.beetleParked ? 'alert' : 'warn'; }
   else if (t === 'charging') { word = 'CHARGING'; count = Math.max(0, CHARGE_S - c.charge).toFixed(1); cls = 'warn'; }
+  else if (c.cross) { word = c.crossDeep ? 'DEEP SPACE' : 'GRAVITY CROSS'; cls = 'gravity'; } // (a gravity cross under way, gravity-cross.js; between the stars, deep space)
   else if (t === 'gravity') { word = 'GRAVITY CRUISE'; cls = 'gravity'; }
   else if (t === 'glide') { word = 'GLIDE'; cls = 'gravity'; }
   else if (t === 'docked') { word = 'DOCKED'; count = c.dock ? `PAD ${c.dock}` : ''; }
@@ -74,6 +75,10 @@ export function transitionOf(ev, K = (id, f) => f) {
     case 'gravity': return B('gravity', 'GRAVITY CRUISE', `THROTTLE SETS SPEED · ${K('ship.drive', 'J')} DROPS OUT`, 'gravity', 2, 1.6);
     case 'dropped': return B('dropped', 'DROPPED OUT', ev.station ? `${nm(ev.station)} ${km1(ev.km)} · REQUEST DOCKING ${K('ship.dock', 'B')}` : 'GRAVITY CRUISE OFF · FLIGHT', 'ok', 2, 1.6);
     case 'emergency': return B('emergency', 'EMERGENCY DROP', ev.why ? String(ev.why) : 'THE DRIVE LET GO', 'alert', 1, 2.4);
+    case 'cross': return B('cross', 'GRAVITY CROSS', `TO ${nm(ev.name)} · ${K('ship.drive', 'J')} STOPS`, 'gravity', 2, 2.0);
+    case 'crossIn': return B('crossIn', nm(ev.name), 'GRAVITY CROSS · INTO THE SYSTEM', 'gravity', 2, 2.4);
+    case 'crossDone': return B('crossDone', 'GRAVITY CROSS COMPLETE', ev.why ? `DROPPED SHORT OF ${nm(ev.why)}` : `GRAVITY CRUISE · ${nm(ev.name)}`, 'ok', 2, 2.4);
+    case 'crossStop': return B('crossStop', 'DEEP SPACE', `${ev.ly != null ? `${ev.ly.toFixed(2)} LY TO ${nm(ev.name)} · ` : ''}${K('ship.drive', 'J')} GOES ON`, 'warn', 2, 3.0);
     case 'glide': return B('glide', 'GLIDE', `TO ${nm(ev.name)} · ${km1(ev.km || 0)} · ${ev.site ? 'THE SITE' : 'NOSE 5-60° DOWN'}`, 'gravity', 2, 2.0);
     case 'glideDone': return B('glideDone', 'GLIDE COMPLETE', ev.name ? `STEER TO MARK · ${km1(ev.km || 0)} · GEAR ${K('ship.gear', 'L')}` : 'NO MARK SET', 'ok', 2, 2.4);
     case 'glideEnded': return B('glideEnded', 'GLIDE ENDED', ev.changed ? 'TARGET CHANGED' : 'NO TARGET', 'warn', 2, 2.0, { supersedesToast: false });
