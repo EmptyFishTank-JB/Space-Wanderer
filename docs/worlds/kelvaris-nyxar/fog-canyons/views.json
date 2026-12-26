@@ -1,0 +1,6 @@
+[
+ {"name": "dawn-floor", "world": "nyxar", "mt": 958217233, "ground": {"lat": 62.039, "lon": -7.5707, "altM": 60, "head": 9.3, "pitch": 1}, "note": "on the floor of canyon 2 at dawn (the landforms' own view)"},
+ {"name": "dawn-above", "world": "nyxar", "mt": 958217233, "ground": {"lat": 62.0, "lon": -7.58, "altM": 1100, "head": 9.3, "pitch": -20}, "note": "over the rim, down the canyon: the fog lies in it"},
+ {"name": "dawn-high", "world": "nyxar", "mt": 958217233, "ground": {"lat": 61.7, "lon": -7.6, "altM": 6000, "head": 5, "pitch": -36}, "note": "6 km up: the fog only in the canyon"},
+ {"name": "day-above", "world": "nyxar", "sunEl": 30, "ground": {"lat": 62.0, "lon": -7.58, "altM": 1100, "head": 9.3, "pitch": -20}, "note": "the same by day: thin"}
+]
