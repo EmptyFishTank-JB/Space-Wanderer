@@ -155,7 +155,7 @@ const put = (BODY, sc, atS) => p.evaluate(async ([BODY, sc, atS, T_SHOT]) => {
 
 /**
  * The cost (SwiftShader's unless --realgpu): the time between the game's frames over n frozen frames (each the same picture: the card's work shows in it, nothing waits on it), with the underwater pass and
- * with it left out (gpu-under-draw.js setGpuUnderForTest(null): the frame as the sea passes drew it), the processor's side of the pass, and the readbacks a frame.
+ * with it left out (gpu-under-draw.js setGpuUnderForTest(null): the frame as the sea passes drew it), the pass alone (drawn again eight times over the frozen frame and the card waited for: passMs), and the readbacks a frame.
  */
 const timing = (n) => p.evaluate(async (n) => {
   const A = await import('/src/render/app.js'), P = A.TerrariumRenderer.prototype, pn = window.__realNow || (window.__realNow = performance.now.bind(performance));
@@ -176,7 +176,16 @@ const timing = (n) => p.evaluate(async (n) => {
   const off = await run();
   if (D.setGpuUnderForTest) D.setGpuUnderForTest(undefined);
   await new Promise((ok) => setTimeout(ok, 400));
-  return { frameMs: on.ms, withoutPassMs: off.ms, passFrames: on.under, readbacks: Math.max(on.rb, off.rb) };
+  // the pass alone, timed on its own (a measurement's sync, never the game's): drawn again over the frame as it stands, eight times, then the card waited for; the median of five
+  let passMs = null;
+  const r = window.__pilot.renderer, G = D.gpuUnder();
+  if (G && r && r.F && r.underBlock && r.stats && r.stats.gpuUnder) {
+    const gl = G.gl, ms = [];
+    gl.finish();
+    for (let b = 0; b < 5; b++) { const t = pn(); for (let i = 0; i < 8; i++) G.over(r.F, r.underBlock); gl.finish(); ms.push((pn() - t) / 8); }
+    ms.sort((x, y) => x - y); passMs = +ms[2].toFixed(2);
+  }
+  return { frameMs: on.ms, withoutPassMs: off.ms, passMs, passFrames: on.under, readbacks: Math.max(on.rb, off.rb) };
 }, n);
 
 const shots = {};
@@ -196,10 +205,11 @@ try {
     const spot = await findSpots(w.body, !!w.reef);
     if (w.reef) { // (Damian's reef is where it is: the moment is moved on, a quarter hour at a time, until the star stands high over it)
       const T = await p.evaluate(async ([BODY, T0]) => {
-        const W = await import('/src/flight/world3d.js'), body = window.__pilot.session.scene.byId[BODY], V = W.v3, n = window.__sp.n;
+        const W = await import('/src/flight/world3d.js'), V = W.v3, n = window.__sp.n, B = () => window.__pilot.session.scene.byId[BODY];
+        const sunOf = (body) => W.toBody(body, V.norm(V.mul(body.c, -1)));
         let best = T0, top = -2;
-        for (let k = 0; k < 400; k++) { const T = T0 + k * 900; await window.__atMoment(T); const s = V.dot(n, W.toBody(body, V.norm(V.mul(body.c, -1)))); if (s > top) { top = s; best = T; } if (s > 0.62) break; }
-        await window.__atMoment(best); window.__sp.sun = W.toBody(body, V.norm(V.mul(body.c, -1))); window.__T_SHOT = best;
+        for (let k = 0; k < 480; k++) { const T = T0 + k * 1800; await window.__atMoment(T); const s = V.dot(n, sunOf(B())); if (s > top) { top = s; best = T; } if (s > 0.6) break; } // (its day is ten of ours: up to ten days on)
+        await window.__atMoment(best); window.__sp.sun = sunOf(B()); window.__T_SHOT = best;
         return { T: best, sunUp: +top.toFixed(2) };
       }, [w.body, T_SHOT]);
       console.log(w.name, 'moment', JSON.stringify(T));
@@ -215,7 +225,7 @@ try {
       await p.evaluate(() => { window.__still = true; window.__stillAt = null; });
       await p.waitForTimeout(2500);
       let tm = null;
-      if (TIME) tm = await timing(16);
+      if (TIME) { tm = await timing(16); await p.waitForTimeout(2000); } // (a few frames drawn afresh after the pass was timed over the frame)
       const st = await p.evaluate(() => { const r = window.__pilot.renderer, s = (r && r.stats) || {}; return { under: s.gpuUnder, sea: s.gpuSea && s.gpuSea.ok, rb: s.gpuFrame && s.gpuFrame.readbacks }; });
       const file = path.join(OUT, `${w.name}-${sc.n}-${TAG}.png`);
       const buf = await p.screenshot();
