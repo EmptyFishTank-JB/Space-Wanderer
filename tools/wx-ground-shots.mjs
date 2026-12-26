@@ -237,7 +237,19 @@ try {
       await wx(F.clear); await p.waitForTimeout(800);
       const off = await frameMs(12);
       await wx(sc.wx); await p.waitForTimeout(1500);
-      tm = JSON.stringify({ frameMs: on, clearMs: off });
+      // the passes alone, drawn again over the held frame eight times a batch and the card waited for by a pixel read (a measurement's sync, never the game's): the median of five batches
+      const pass = await p.evaluate(async () => {
+        const r = window.__pilot.renderer, D = (await import('/src/flight/gpu-precip.js')).gpuPrecip(), W = r && r.wxP;
+        if (!D) return null;
+        const gl = D.gl, px = new Uint8Array(4), wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px), R = r.R, view = { W: R.w, H: R.h, FOCAL: R.focal, scale: R.w / 320 };
+        const time = (fn) => { fn(); wait(); const ms = []; for (let b = 0; b < 5; b++) { const t = performance.now(); for (let i = 0; i < 8; i++) fn(); wait(); ms.push((performance.now() - t) / 8); } ms.sort((a, c) => a - c); return +ms[2].toFixed(2); };
+        const out = {};
+        if (W) out.rainMs = time(() => D.draw(W.P, { ...view, f: W.f, r: W.r, u: W.u }, W.camV));
+        const g = r.wxGlass && r.wxGlass.g;
+        if (g && g[0] + g[1] > 0) out.screenGlassMs = time(() => D.glass(g, view, [0, 1]));
+        return out;
+      });
+      tm = JSON.stringify({ frameMs: on, clearMs: off, ...(pass || {}) });
     }
     const st = await stats();
     const file = path.join(OUT, `${sc.n}-${TAG}.png`), buf = await p.screenshot();

@@ -446,7 +446,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const eyeB = toBody(body, v3.sub(o.cam.p, body.c)), r = v3.len(eyeB), nB = v3.mul(eyeB, 1 / r), hKm = heightAt(body, nB), agl = (r - body.R - Math.max(0, hKm)) * 1000;
     if (agl > 5000) return;
     const mt = o.scene.mt ?? o.t ?? 0, tex = bodyTexture(body.b, o.scene.texSeed), Lb = toBody(body, v3.norm(v3.mul(body.c, -1)));
-    if (this.wxBody !== body) { this.wxBody = body; this.wxCache = new Map(); this.wxLast = null; }
+    if (this.wxBody !== body) { this.wxBody = body; this.wxCache = new Map(); this.wxLast = {}; }
     const G = groundWeather(body, nB, mt, { tex, Lb, hKm: Math.max(0, hKm), height: (m) => Math.max(0, heightAt(body, m)), cache: this.wxCache });
     const forced = wxForced(search);
     if (forced && G.kind !== WX_KIND.none) Object.assign(G, forced);
@@ -456,17 +456,19 @@ export class GraphicsRenderer extends SpaceRenderer {
     setFrameWx(U);
     // the rain and snow round the eye: below the cloud's base, not under the sea, faded out by 1.5 km over the ground
     const k = 1 - Math.max(0, Math.min(1, (agl - 600) / 900)), sunUp = v3.dot(nB, Lb);
-    const eyeM = [eyeB[0] * 1000, eyeB[1] * 1000, eyeB[2] * 1000], t = o.t ?? mt, L = this.wxLast;
+    const view = o.post && o.post.feed ? 'feed' : 'main', lasts = this.wxLast || (this.wxLast = {}); // (each view its own eye: the Beetle's aft camera is drawn between the main view's frames)
+    const eyeM = [eyeB[0] * 1000, eyeB[1] * 1000, eyeB[2] * 1000], t = o.t ?? mt, L = lasts[view];
     const dt = L ? t - L.t : 0, camV = L && dt > 1e-4 && dt < 0.5 ? [(eyeM[0] - L.eyeM[0]) / dt, (eyeM[1] - L.eyeM[1]) / dt, (eyeM[2] - L.eyeM[2]) / dt] : (L && dt === 0 ? L.camV : [0, 0, 0]);
-    this.wxLast = { t, eyeM, camV };
+    lasts[view] = { t, eyeM, camV };
     const under = r - body.R < 0 && body.seas;
     const P = k > 0 && !under ? precipFrame({ ...G, rain: G.rain * k, snow: G.snow * k }, { dir: wind.dir, ms: U[11] }, { eyeM, up: nB }, mt, sunUp, body.g || 9.81, skyOf(body.b)) : null;
     if (P) this.wxP = { P, f: rotate(o.cam.f, body.axis, -body.spin), r: rotate(o.cam.r, body.axis, -body.spin), u: rotate(o.cam.u, body.axis, -body.spin), camV };
     // the water on glass (the models' pass): the rain landing on it, the wet it keeps after (drying faster than the ground), the clock, the air's push up it at the craft's speed
     const fallL = G.rain * k + (G.snow > 0 ? 0 : 0), glassWet = Math.min(1, G.wet * 0.7 + G.snow * 0.3 * k);
     if (fallL > 0.004 || glassWet > 0.004) {
-      setGlassWx(new Float32Array([fallL, glassWet, U[6], Math.min(1, Math.hypot(camV[0], camV[1], camV[2]) / 22)]));
-      this.wxGlass = { up: nB, r: rotate(o.cam.r, body.axis, -body.spin), u: rotate(o.cam.u, body.axis, -body.spin) };
+      const g = new Float32Array([fallL, glassWet, U[6], Math.min(1, Math.hypot(camV[0], camV[1], camV[2]) / 22)]);
+      setGlassWx(g);
+      this.wxGlass = { g, up: nB, r: rotate(o.cam.r, body.axis, -body.spin), u: rotate(o.cam.u, body.axis, -body.spin) };
     }
     this.stats.wx = { kind: G.kind, rain: +G.rain.toFixed(3), snow: +G.snow.toFixed(3), wet: +G.wet.toFixed(3), puddle: +G.puddle.toFixed(3), snowCover: +G.snowCover.toFixed(3), temp: +G.temp.toFixed(1), overcast: +G.overcast.toFixed(2), agl: Math.round(agl), forced: !!forced, precip: null };
   }
