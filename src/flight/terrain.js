@@ -53,7 +53,7 @@ export function* facesGen(P) {
   for (let f = 0; f < 6; f++) {
     if (P.built[f]) continue;
     for (let j = 0; j < M; j++) {
-      if ((j & 7) === 7) yield;
+      if ((j & 7) === 7 || (P.pg && (j & 1))) yield; // (the planet generator's crust costs more a texel: a slice every two rows)
       for (let i = 0; i < M; i++) { const d = faceDir(f, -1 + (2 * (i - PAD) + 1) / N, -1 + (2 * (j - PAD) + 1) / N), o = ((f * M + j) * M + i) * CH; fieldAt(P, d[0], d[1], d[2], tmp); P.grid[o] = tmp[0]; P.grid[o + 1] = tmp[1]; P.grid[o + 2] = tmp[2]; P.grid[o + 3] = tmp[3]; }
     }
     P.built[f] = 1;

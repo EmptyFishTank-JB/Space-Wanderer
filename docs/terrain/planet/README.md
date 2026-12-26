@@ -46,7 +46,23 @@ Cloud container (four cores shared with other sessions' test runs: the processor
 - **The JS twin** agrees with `heightSmooth3` to under 1e-9 km on version 4's plates (`tests/planet-gen.test.mjs`).
 - **Processor cost** (`node tools/planet-cost.mjs`, `cost.json`; two worlds, version 3 against 4): see the table below.
 
-COSTS_TABLE
+| | earth5 v3 | earth5 v4 | earth3 v3 | earth3 v4 |
+|---|---|---|---|---|
+| the plates (ms) | 89.4 | 80.8 | 29.1 | 117.4 |
+| the cube map's six faces (ms; in slices ahead of arrival) | 78 | 234.3 | 75.4 | 513.4 |
+| the climate, whole (ms; in slices) | - | 312.6 | - | 247.9 |
+| its slices | - | 296 | - | 296 |
+| its longest slice (ms, a loaded machine) | - | 17.5 | - | 15.7 |
+| a climate read (us) | - | 0.82 | - | 1.04 |
+| the old drainage raster (ms) | 636.8 | 442.2 | 439.2 | 474.2 |
+| the 384 x 192 map (ms) | 409.4 | 491.2 | 445.6 | 396.4 |
+| stage 3's dry regions (ms) | 91.6 | 29.9 | 36.9 | 18.3 |
+| stage 5's level 0 (ms) | 439.8 | 317.4 | 305.6 | 211.2 |
+| a height sample near a spot, cold (us) | 898 | 410 | 616 | 402 |
+| the same, warm (us) | 19 | 25 | 24 | 28 |
+| planetFlags (us) | - | 7.7 | - | 6.8 |
+
+The faces cost 3 to 7 times version 3's (the crust's age asks every pair of plates at each of the 31,000 texels); they are made in slices (a slice every two rows on version 4). The climate is the one new world-wide pass, about 0.2 to 0.3 s, in about 300 slices inside the old drainage's job. Samples cost what version 3's do (the climate is read only when a river node or a dry region is first made).
 
 ## Left rough
 
@@ -55,4 +71,5 @@ COSTS_TABLE
 - The map is painted for the scenes' default version: a world pinned to version 3 by a craft standing on it, in a version 4 flight, shows version 4's colors and coasts over version 3's ground until the craft leaves (visual only; the ground under the craft is the saved one).
 - The biomes drive the map's colors (and through them the materials' choice), the dry regions, the snow line and the rivers. They do not yet drive the plants' kinds and densities (`flora.js`), the rocks, the clouds' cover (`weather.js` reads the map's own clouds) or the processor's raster.
 - A dry rocky world's climate is not worked out (it has no seas: no rain to carry); its planet generator is the crust's age alone.
+- In the shots, earth5's orbit view sits over its polar ice continent (the camera's picker took the most land in view), so before and after are both mostly ice; the ground views' before and after share a camera planned on version 4's ground, so where the ground moved (a coast, the crust's age) the two look at different relief.
 - The card has not run version 4 (only SwiftShader here). Its cost there is version 3's: the height function is the same, the plates' cube map is the same size, and the snow line adds one texture read a pixel.
