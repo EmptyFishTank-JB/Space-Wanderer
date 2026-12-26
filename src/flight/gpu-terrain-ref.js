@@ -4,7 +4,7 @@
 import { noise3, fbm3 } from '../render/gfx.js';
 import { landforms } from './landforms.js';
 import { dryBase3, roomOf, fades, applyFlats3 } from './terrain3.js';
-import { impactsAt, impactMask, applyImpacts, youngMask } from './impacts.js';
+import { impactsAt, impactMask, applyImpacts, youngMask, YOUNG } from './impacts.js';
 import { dryLand, dryDamp } from './drylands.js';
 import { riversAt, applyRivers } from './rivers.js';
 
@@ -152,7 +152,7 @@ export function terrainAtRef3(p, n, sM) {
   const hb0 = base * 1000 + L[0] + D.own, hb1 = base * 1000 + L[1] + D.par, A = list.length ? applyImpacts(list, px, py, pz, Rm, sM, hb0, hb1, true, {}) : { h0: 0, h1: 0, br: 0, dk: 0 };
   let q0 = hb0 + A.h0 * kc, q1 = hb1 + A.h1 * kc;
   q0 += (D.pl - q0) * D.pw; q1 += (D.pl - q1) * D.pw;
-  const rl = p.rv ? riversAt(p.rv, n, sM, []) : [], RV = rl.length ? applyRivers(rl, px, py, pz, n[0], n[1], n[2], sM, q0, q1, true, {}, list.length ? youngMask(list, px, py, pz, Rm) : 0) : { h0: q0, h1: q1, wet: 0, dry: 0 }; // (stage 5: rivers.js)
+  const rl = p.rv ? riversAt(p.rv, n, sM, []) : [], RV = rl.length ? applyRivers(rl, px, py, pz, n[0], n[1], n[2], sM, q0, q1, true, {}, list.length && youngMask(list, px, py, pz, Rm) ? YOUNG : null) : { h0: q0, h1: q1, wet: 0, dry: 0 }; // (stage 5: rivers.js)
   const at = (q) => { let h = q / 1000; if (p.seas) h = Math.max(h, 0.004); return applyFlats3(h, n, p.R, p.flats); };
   return { hKm: at(RV.h0), parKm: at(RV.h1), wetM, flags: D.flags, marks: [A.br, A.dk], riv: [RV.wet, RV.dry] };
 }

@@ -59,7 +59,7 @@ export function canyonChain(pts, ground, o) {
     const fw = Math.max(0.15 * w, w - d / ws), Rm = o.Rm;
     out.push(makeSeg(a.n.map((v) => v * Rm), b.n.map((v) => v * Rm), z[i], z[i + 1], {
       cw: o.flood ? 0.15 * fw : 0.02 * fw, cd: o.flood ? 60 : 30, fw, ws, ter: o.ter * 1000, hmax: d + 300, ma: 0, mk: 1, sk: o.flood ? 120 : 40, wet: o.flood ? -0.6 : 0,
-      wob: (o.flood ? 0.08 : 0.16) * w, wl: Math.max(4000, 0.9 * w), seed: (o.seed + 131 * i) >>> 0, size: 2 * w,
+      wob: (o.flood ? 0.08 : 0.12) * w, wl: Math.max(4000, 1.2 * w), seed: (o.seed + 131 * i) >>> 0, size: 2 * w,
     }, (o.id0 || 0) + i));
     out[out.length - 1].name = o.name || 'canyon';
   }

@@ -44,6 +44,13 @@
    "way": "before",
    "medianMs": 2233.3,
    "patches": 392
+  },
+  {
+   "world": "earth",
+   "view": "delta",
+   "way": "after",
+   "medianMs": 783.3,
+   "patches": 125
   }
  ]
 }
