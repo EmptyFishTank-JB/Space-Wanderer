@@ -178,13 +178,17 @@ for (const [name, body] of v3Worlds.filter(([n]) => !ONLY || ONLY.split(',').som
     return { res, st };
   }, [ser, patches, `http://127.0.0.1:${srv.address().port}`]);
   const out = got.res, listMax = got.st.max || 0, listOver = got.st.over || 0;
-  let worst = 0, worstPar = 0, worstFelt = 0, worstSteep = 0, sum = 0, n = 0, steep = 0, over = 0, marked = 0, markOff = 0;
+  let worstAt = null, worst = 0, worstPar = 0, worstFelt = 0, worstSteep = 0, sum = 0, n = 0, steep = 0, over = 0, marked = 0, markOff = 0;
   const atSteep = [];
   patches.forEach((q, k) => {
     const sM = edgeM(Rm, q.L) / N, K = 2 ** q.L * N, px = out[k];
     for (let j = 0; j < NS; j += q.L === top ? 1 : 3) for (let i = 0; i < NS; i += q.L === top ? 1 : 3) {
       const d = faceDir(q.f, -1 + (2 * (q.ix * N + i - 1)) / K, -1 + (2 * (q.iy * N + j - 1)) / K), ref = terrainAtRef3(P2, d, sM), o = (j * NS + i) * 4;
       const e = Math.abs(px[o] - ref.hKm * 1000), ep = Math.abs(px[o + 2] - ref.parKm * 1000);
+      if (e > worst) {
+        worstAt = { level: q.L, sM: +sM.toFixed(2), d: d.map((v) => +v.toFixed(7)), gpu: +px[o].toFixed(2), twin: +(ref.hKm * 1000).toFixed(2), i, j };
+        if (P2.rv && process.env.DBG_RIV) { const off = patchOffsets(Rm, q.f, q.L, q.ix, q.iy), key = off.c.map((v) => Math.round(v)).join(','), pl = rivLists[key] || [], sl = riversAt(P2.rv, d, sM, []); worstAt.patchList = pl.length; worstAt.sampleList = sl.length; worstAt.missing = sl.filter((R) => !pl.some((Q) => Q.id === R.id)).map((R) => R.id); worstAt.idsDiffer = pl.filter((Q) => sl.some((R) => R.id === Q.id && (R.z0 !== Q.z0 || R.cw !== Q.cw))).length; }
+      }
       worst = Math.max(worst, e); worstPar = Math.max(worstPar, ep); sum += e; n++; if (e > 0.6) over++;
       if (ref.flags && ref.flags.some((x) => x > 0)) { // (stage 3's marks, six bits each in the height texture's spare value)
         marked++;
@@ -201,7 +205,7 @@ for (const [name, body] of v3Worlds.filter(([n]) => !ONLY || ONLY.split(',').som
   atSteep.sort((a, b) => a - b);
   const slope = await p.evaluate(() => { const r = { slopeMax: +(window.__slopeMax || 0).toFixed(3), slopeBad: window.__slopeBad || 0 }; window.__slopeMax = 0; window.__slopeBad = 0; return r; });
   const p99 = atSteep.length ? atSteep[Math.floor(0.99 * (atSteep.length - 1))] : 0;
-  results.push({ world: `${name} v3`, features: I.feats.length, cellCraterShare: +I.cells.p.toFixed(3), listMax, listOver, patches: patches.length, vertices: n, worstM: +worst.toFixed(3), parentWorstM: +worstPar.toFixed(3), meanM: +(sum / n).toFixed(4), over06m: over, finestVsFeltM: +worstFelt.toFixed(3), steepVertices: steep, steepVsFeltM: +worstSteep.toFixed(3), steepVsFeltP99M: +p99.toFixed(3), dryVertices: marked, dryMarksOff: markOff, rivers: rv ? rv.levels.length : 0, canyons: rv ? rv.canyons.length : 0, rivListMax: rivMax, ...slope });
+  results.push({ world: `${name} v3`, features: I.feats.length, cellCraterShare: +I.cells.p.toFixed(3), listMax, listOver, patches: patches.length, vertices: n, worstM: +worst.toFixed(3), parentWorstM: +worstPar.toFixed(3), meanM: +(sum / n).toFixed(4), over06m: over, finestVsFeltM: +worstFelt.toFixed(3), steepVertices: steep, steepVsFeltM: +worstSteep.toFixed(3), steepVsFeltP99M: +p99.toFixed(3), dryVertices: marked, dryMarksOff: markOff, rivers: rv ? rv.levels.length : 0, canyons: rv ? rv.canyons.length : 0, rivListMax: rivMax, worstAt, ...slope });
   console.log(JSON.stringify(results[results.length - 1]));
   body.terrainVersion = 1;
 }

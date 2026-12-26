@@ -275,20 +275,20 @@ function recordsOf(rv, N) {
   let acc = 0;
   for (let i = 0; i < seg.length; i++) {
     const z0 = mix(N.bed, T.z, acc / tot), z1 = mix(N.bed, T.z, (acc + seg[i]) / tot);
-    out.push(makeSeg(pts[i], pts[i + 1], z0, z1, { ...sh, wet, seed: (N.key * 4 + i) % 4194301 }, N.key * 8 + i));
+    out.push(makeSeg(pts[i], pts[i + 1], z0, z1, { ...sh, wet, seed: (N.key * 8 + i) % 4194301 }, N.key * 16 + i));
     acc += seg[i];
   }
   // (a delta where a big river meets the sea; an alluvial fan where a steep stream leaves its mountains for gentle ground)
   if (T.wetEnd && N.A > 20000 && (rv.deltaK ?? 1) > 0 && rv.kind !== 'dry') {
     const axis = unit(sub(T.p, N.p)), up = N.n, ax = unit(sub(axis, up.map((v) => v * dot(axis, up)))), R = Math.min(0.8 * tot, 9000 * Math.sqrt(N.A / 1e4) * (rv.deltaK ?? 1));
-    out.push(makeFan(N.p, ax, R, Math.max(N.bed, 0) + sh.cd + 3, -4, 0.75, 0, 3 + Math.floor(3 * rnd(rv.seed, N.ix, N.iy, 11)), sh.cw * 0.45, sh.cd * 0.8, 1, (N.key * 3) % 4194301, N.key * 8 + 7));
+    out.push(makeFan(N.p, ax, R, Math.max(N.bed, 0) + sh.cd + 3, -4, 0.75, 0, 3 + Math.floor(3 * rnd(rv.seed, N.ix, N.iy, 11)), sh.cw * 0.45, sh.cd * 0.8, 1, (N.key * 3) % 4194301, N.key * 16 + 15));
   } else if (T.M && (N.h - T.M.h) / Math.max(1, tot) > 0.06 && N.k >= 1 && (rv.fanK ?? 1) > 0) { // (by the ground's own steepness: the beds are graded)
     const M = T.M, MT = M.tgt, Sg = (N.h - M.h) / Math.max(1, tot);
     if (MT) {
       const ml = Math.hypot(MT.p[0] - M.p[0], MT.p[1] - M.p[1], MT.p[2] - M.p[2]), so = (M.h - (MT.M ? MT.M.h : MT.z)) / Math.max(1, ml);
       if (so < 0.3 * Sg && so < 0.02) {
         const dry = rv.kind === 'dry' ? 1 : N.arid, R = rv.levels[N.k].cell * (0.25 + 0.25 * dry) * (rv.fanK ?? 1), axis = unit(sub(MT.p, M.p)), up = M.n, ax = unit(sub(axis, up.map((v) => v * dot(axis, up))));
-        out.push(makeFan(M.p, ax, R, M.h + 0.01 * R + 1, M.h - 0.035 * R, 0.6 + 0.3 * rnd(rv.seed, N.ix, N.iy, 12), 1, 0, 0, 0, 0, (N.key * 5) % 4194301, N.key * 8 + 6));
+        out.push(makeFan(M.p, ax, R, M.h + 0.01 * R + 1, M.h - 0.035 * R, 0.6 + 0.3 * rnd(rv.seed, N.ix, N.iy, 12), 1, 0, 0, 0, 0, (N.key * 5) % 4194301, N.key * 16 + 14));
       }
     }
   }
@@ -301,7 +301,6 @@ export function cellRecs(rv, k, f, ix, iy) {
   const lv = rv.levels[k], key = nodeKey(k, f, ix, iy, lv.K), M = rv.cells[k];
   let list = M.get(key);
   if (list) return list;
-  trim(rv);
   const c = faceDir(f, cellCenter(lv.K, ix), cellCenter(lv.K, iy), [0, 0, 0]), Rm = rv.Rm, cp = [c[0] * Rm, c[1] * Rm, c[2] * Rm];
   list = [];
   const extra = lv.half + 0.6 * lv.cell;
@@ -335,7 +334,6 @@ function mergedOf(rv, k, n) {
   const [f, x, y] = cellOf(rv, k, n), key = nodeKey(k, f, x, y, rv.levels[k].K);
   let list = rv.merged.get(key);
   if (list) return list;
-  trim(rv);
   const stamp = ++STAMP, lv = rv.levels[k], c = faceDir(f, cellCenter(lv.K, x), cellCenter(lv.K, y), [0, 0, 0]), Rm = rv.Rm;
   list = [];
   for (let j = 0; j <= k; j++) { const [g, a, b] = j === k ? [f, x, y] : cellOf(rv, j, c); for (const R of cellRecs(rv, j, g, a, b)) if (R._s !== stamp) { R._s = stamp; list.push(R); } }
@@ -350,6 +348,7 @@ function mergedOf(rv, k, n) {
 export function riversAt(rv, n, sM, out = []) {
   out.length = 0;
   if (!rv) return out;
+  trim(rv); // (only here and in riverList: a list made while the kept nodes were cleared would hold one river twice)
   const Rm = rv.Rm, px = n[0] * Rm, py = n[1] * Rm, pz = n[2] * Rm, cut = BAND_LO * sM;
   let k = -1;
   while (k + 1 < rv.levels.length && rv.levels[k + 1].cell > cut) k++;
@@ -364,6 +363,7 @@ export function riversAt(rv, n, sM, out = []) {
 export function riverList(rv, mid, rho, sM, out = [], stats = null) {
   out.length = 0;
   if (!rv) return out;
+  trim(rv);
   const ml = Math.hypot(mid[0], mid[1], mid[2]), n = [mid[0] / ml, mid[1] / ml, mid[2] / ml], cut = BAND_LO * sM, stamp = ++STAMP;
   const take = (R) => { if (R._s !== stamp) { R._s = stamp; if (R.size > cut && reaches(R, mid[0], mid[1], mid[2], rho)) out.push(R); } };
   for (let k = 0; k < rv.levels.length; k++) {
@@ -405,6 +405,7 @@ const smin = (a, b, k) => { if (k <= 0) return Math.min(a, b); const h = clamp01
 /** The walls' wander along a river: a smooth value noise of its own, -1..1. */
 function wander(seed, x) { const i = Math.floor(x), f = x - i, a = rnd(seed, i, 0, 9), b = rnd(seed, i + 1, 0, 9), s = f * f * (3 - 2 * f); return 2 * (a + (b - a) * s) - 1; }
 const OUT = { h0: 0, h1: 0, wet: 0, dry: 0 };
+const fract = (x) => x - Math.floor(x); // (a meander's phase reduced first: the card's sine of a big angle is not exact)
 /** A river piece's cap (m) at lateral distance d (m) over its bed z on a grid of spacing sp (its channel, floor, walls and their strata), and the walls' raw height (into W). */
 let W = 0;
 function capOf(R, d, z, sp, al) {
@@ -464,7 +465,7 @@ export function applyRivers(list, px, py, pz, ux, uy, uz, sp, h0, h1, marks = fa
     let d;
     if (tt < 0) d = Math.sqrt(lat * lat + tt * tt * L2);
     else if (tt > 1) d = Math.sqrt(lat * lat + (tt - 1) * (tt - 1) * L2);
-    else d = Math.abs(lat - R.ma * Math.sin(Math.PI * R.mk * t) - (R.wob !== 0 ? R.wob * wander(R.seed, (t * L) / R.wl) * 4 * t * (1 - t) : 0)); // (its meanders, and its course's own wander)
+    else d = Math.abs(lat - R.ma * Math.sin(6.283185307179586 * fract(0.5 * R.mk * t)) - (R.wob !== 0 ? R.wob * wander(R.seed, (t * L) / R.wl) * 4 * t * (1 - t) : 0)); // (its meanders, and its course's own wander)
     if (d - R.ma - Math.abs(R.wob) >= R.reach) continue;
     const z = R.z0 + (R.z1 - R.z0) * t;
     for (let k = 0; k < 2; k++) {
