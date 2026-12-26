@@ -17,6 +17,9 @@ import { faceDir, dirToFace } from '../src/flight/cubesphere.js';
 import { parityDirs } from './terrain-parity-dirs.mjs';
 import { dryOf, impactsOf } from '../src/flight/terrain3.js';
 import { impactsAt } from '../src/flight/impacts.js';
+import { riversOf } from '../src/flight/terrain3.js';
+import { riverList, riversAt, nodeOf } from '../src/flight/rivers.js';
+import { patchRho } from '../src/flight/gpu-terrain-draw.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
@@ -123,14 +126,33 @@ for (const [name, body] of v3Worlds) {
   const I = impactsOf(body), byK = {}, along = (F, x) => { const m = [0, 1, 2].map((c) => F.n[c] * Rm + F.e1[c] * x * F.R), l = Math.hypot(...m); return m.map((v) => v / l); };
   for (const F of I.feats) if ((byK[F.kind] = (byK[F.kind] || 0) + 1) <= 2) for (const x of [0.12, 0.6, 0.97, 1.5]) dirs.push(along(F, x));
   for (const F of impactsAt(I, dirs[0], 50, false, []).slice(0, 4)) for (const x of [0.5, 1]) dirs.push(along(F, x));
+  // (stage 5: on the rivers, a delta or fan, and the canyons: the biggest level 0 rivers and the finer streams by them, a little off their lines)
+  const rv = riversOf(body);
+  if (rv && rv.levels.length) {
+    nodeOf(rv, 0, 0, 0, 0);
+    const T = rv.net0, big = [];
+    for (let i = 0; i < T.N; i++) if (!T.wet[i] && T.down[i] >= 0) big.push(i);
+    big.sort((a, b) => T.A[b] - T.A[a]);
+    for (const i of big.filter((_, j) => j % 37 === 0).slice(0, 6)) {
+      const n0 = T.dirs[i];
+      for (const R of riversAt(rv, n0, 2, []).slice(0, 8)) { const q = R.kind === 2 ? R.a : [0, 1, 2].map((c) => R.a[c] + (R.b[c] - R.a[c]) * 0.4), l = Math.hypot(...q), side = R.kind === 2 ? 0.3 * R.R : 0.5 * R.cw; dirs.push(q.map((v, c) => v / l + (R.kind === 2 ? R.b[c] : 0) * side / Rm)); }
+    }
+  }
+  for (const R of (rv ? rv.canyons : []).filter((_, j) => j % 3 === 0)) { const q = [0, 1, 2].map((c) => R.a[c] + (R.b[c] - R.a[c]) * 0.5), l = Math.hypot(...q); dirs.push(q.map((v) => v / l)); }
+  for (let i = 0; i < dirs.length; i++) { const l = Math.hypot(...dirs[i]); dirs[i] = dirs[i].map((v) => v / l); }
   const patches = [];
   dirs.forEach((d, k) => { const { f, u, v } = dirToFace(d); for (const L of [top, k % 2 ? 12 : 9, k % 3 ? 6 : 3]) { const n = 2 ** L, at = (x) => Math.max(0, Math.min(n - 1, Math.floor(((x + 1) / 2) * n))); patches.push({ f, L, ix: at(u), iy: at(v) }); } });
   const P2 = terrainParams(body);
-  const ser = { ...P2, grid: b64p(P2.grid), riv: b64p(P2.riv), sea: P2.sea ? b64p(Uint8Array.from(P2.sea)) : null, tex: undefined, dry: P2.dry ? { count: P2.dry.count, data: b64p(P2.dry.data) } : null };
+  // (the rivers' lists made here, as the game makes them on the processor: the page gets each patch's, by its middle)
+  const rivLists = {};
+  let rivMax = 0;
+  if (P2.rv) for (const q of patches) { const off = patchOffsets(Rm, q.f, q.L, q.ix, q.iy), l = riverList(P2.rv, off.c, patchRho(off), edgeM(Rm, q.L) / N, []); rivMax = Math.max(rivMax, l.length); rivLists[off.c.map((v) => Math.round(v)).join(',')] = l.map((R) => ({ ...R })); }
+  const ser = { ...P2, rv: undefined, grid: b64p(P2.grid), riv: b64p(P2.riv), sea: P2.sea ? b64p(Uint8Array.from(P2.sea)) : null, tex: undefined, dry: P2.dry ? { count: P2.dry.count, data: b64p(P2.dry.data) } : null, rivLists: P2.rv ? rivLists : null };
   const got = await p.evaluate(async ([ser, patches, base]) => {
     const { GpuTerrain } = await import(`${base}/src/flight/gpu-terrain-draw.js`);
     const un = (s, T) => { if (!s) return null; const b = Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); return new T(b.buffer); };
     const params = { ...ser, grid: un(ser.grid, Float32Array), riv: un(ser.riv, Float32Array), sea: un(ser.sea, Uint8Array), dry: ser.dry ? { count: ser.dry.count, data: un(ser.dry.data, Float32Array) } : null };
+    if (ser.rivLists) params.rv = { listFor: (j) => ser.rivLists[j.mid.map((v) => Math.round(v)).join(',')] || [] };
     const c = document.createElement('canvas'); c.width = c.height = 8;
     const gl = c.getContext('webgl2'); gl.getExtension('EXT_color_buffer_float');
     window.__G ??= new GpuTerrain({ gl, generation: 1, zMode: 'float', lost: false });
@@ -178,7 +200,7 @@ for (const [name, body] of v3Worlds) {
   atSteep.sort((a, b) => a - b);
   const slope = await p.evaluate(() => { const r = { slopeMax: +(window.__slopeMax || 0).toFixed(3), slopeBad: window.__slopeBad || 0 }; window.__slopeMax = 0; window.__slopeBad = 0; return r; });
   const p99 = atSteep.length ? atSteep[Math.floor(0.99 * (atSteep.length - 1))] : 0;
-  results.push({ world: `${name} v3`, features: I.feats.length, cellCraterShare: +I.cells.p.toFixed(3), listMax, listOver, patches: patches.length, vertices: n, worstM: +worst.toFixed(3), parentWorstM: +worstPar.toFixed(3), meanM: +(sum / n).toFixed(4), over06m: over, finestVsFeltM: +worstFelt.toFixed(3), steepVertices: steep, steepVsFeltM: +worstSteep.toFixed(3), steepVsFeltP99M: +p99.toFixed(3), dryVertices: marked, dryMarksOff: markOff, ...slope });
+  results.push({ world: `${name} v3`, features: I.feats.length, cellCraterShare: +I.cells.p.toFixed(3), listMax, listOver, patches: patches.length, vertices: n, worstM: +worst.toFixed(3), parentWorstM: +worstPar.toFixed(3), meanM: +(sum / n).toFixed(4), over06m: over, finestVsFeltM: +worstFelt.toFixed(3), steepVertices: steep, steepVsFeltM: +worstSteep.toFixed(3), steepVsFeltP99M: +p99.toFixed(3), dryVertices: marked, dryMarksOff: markOff, rivers: rv ? rv.levels.length : 0, canyons: rv ? rv.canyons.length : 0, rivListMax: rivMax, ...slope });
   console.log(JSON.stringify(results[results.length - 1]));
   body.terrainVersion = 1;
 }

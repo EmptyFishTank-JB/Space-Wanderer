@@ -20,6 +20,8 @@ import { LIGHT3_LIB } from './gpu-terrain-light.js';
 import { DRY_LIB } from './gpu-terrain-dry-glsl.js';
 import { DRY_LOOK_LIB } from './gpu-terrain-dry-look.js';
 import { IMP_LIB } from './gpu-terrain-impact-glsl.js';
+import { RIV_LIB } from './gpu-terrain-river-glsl.js';
+import { RIV_LOOK_LIB } from './gpu-terrain-river-look.js';
 import { IMP_LOOK_LIB } from './gpu-terrain-impact-look.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
@@ -372,6 +374,7 @@ vec2 landforms(vec3 loc, float mount, float rough, float fadeK, float detailK, f
 }
 ${DRY_LIB}
 ${IMP_LIB}
+${RIV_LIB}
 float applyFlats3(float h, vec3 n) {
   for (int i = 0; i < 32; i++) {
     if (i >= uFlats) break;
@@ -427,8 +430,10 @@ void terrain3At(vec3 off, out float hOwn, out float hPar, out float wetM) {
   vec4 D = dryLand(loc, gS, kDry);
   float hb0 = base * 1000.0 + L.x + D.x, hb1 = base * 1000.0 + L.y + D.y;
   vec2 A = impApply(off, gS, hb0, hb1);
-  float a = (hb0 + A.x * kc) * 0.001, b = (hb1 + A.y * kc) * 0.001;
-  a += (D.w * 0.001 - a) * D.z; b += (D.w * 0.001 - b) * D.z;
+  float q0 = hb0 + A.x * kc, q1 = hb1 + A.y * kc;
+  q0 += (D.w - q0) * D.z; q1 += (D.w - q1) * D.z;
+  vec2 RV = rivApply(off, gS, q0, q1); // (stage 5: rivers.js; the valleys, canyons, fans and deltas over everything before)
+  float a = RV.x * 0.001, b = RV.y * 0.001;
   if (sea > 0) { a = max(a, 0.004); b = max(b, 0.004); }
   hOwn = applyFlats3(a, n) * 1000.0;
   hPar = applyFlats3(b, n) * 1000.0;
@@ -450,7 +455,7 @@ void main() {
   float hOwn, hPar, wetM;
   terrain3At(texelFetch(uOff, ivec3(t, uLayer), 0).xyz, hOwn, hPar, wetM);
   oH = vec4(hOwn, wetM, hPar, dryPack());
-  oSlope = vec4(gSlope, gImp);
+  oSlope = vec4(gSlope, rivPack(gImp.x), gImp.y);
 }`;
 
 /** The same ground over a window of a face's lattice (the sun shadow's heights, gpu-terrain-shadow.js): the point (i, j) of the window uWin (face, i0, j0, du), its height into x. */
@@ -521,6 +526,7 @@ uniform highp sampler2DArray uS; // (version 3: the ridged ranges' slope, m/m ea
 out vec2 vSlope;
 out vec4 vDry; // (stage 3's marks: sand, playa, strata, arid)
 out vec2 vImp; // (stage 4's marks: bright (rays, fresh ejecta), dark (maria, lava))
+out vec2 vRiv; // (stage 5's marks: water, a dry bed: unpacked here, so they interpolate)
 out vec3 vPW;
 out vec3 vN;
 out vec3 vDir;
@@ -589,7 +595,9 @@ void main() {
   gl_Position = project(rel);
   vPW = rel; vN = nn; vDir = dir; vLoc = t4.xyz + p; vK = t3.xyz;
   vec4 sl4 = uV3 ? texelFetch(uS, ivec3(ij + 1, gLayer), 0) : vec4(0.0);
-  vSlope = sl4.xy; vImp = sl4.zw;
+  float rq = floor(sl4.z * 0.5);
+  vSlope = sl4.xy; vImp = vec2(sl4.z - 2.0 * rq, sl4.w);
+  vRiv = vec2(rq > 8.0 ? (rq - 8.0) / 7.0 : 0.0, rq < 8.0 ? rq / 7.0 : 0.0);
   float dm = uV3 ? texelFetch(uH, ivec3(ij + 1, gLayer), 0).w : 0.0;
   vDry = vec4(mod(dm, 64.0), mod(floor(dm / 64.0), 64.0), mod(floor(dm / 4096.0), 64.0), floor(dm / 262144.0)) / 63.0;
   vH = h; vWet = texelFetch(uH, ivec3(ij + 1, gLayer), 0).y; vCover = t4.w;
@@ -646,6 +654,7 @@ flat in float vCover;
 in vec2 vSlope;
 in vec4 vDry;
 in vec2 vImp;
+in vec2 vRiv;
 uniform bool uS2; // (terrain version 3 with stage 2's scale and light; off, the picture is stage 1's)
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oDepth;
@@ -660,6 +669,7 @@ ${SHADOW_LIB}
 ${LIGHT3_LIB}
 ${DRY_LOOK_LIB}
 ${IMP_LOOK_LIB}
+${RIV_LOOK_LIB}
 vec3 surface(SurfIn s) {
   float dk = s.dk, wm = s.wm, hm = s.hm, fa = s.fa, fb = s.fb, n16 = s.n16, n64 = s.n64, n256 = s.n256, live = s.live, slope = s.slope;
   vec3 base = s.base;
@@ -770,6 +780,7 @@ void main() {
     c = ds.c; nP = ds.n; nS = nP;
   }
   if (uS2 && (vImp.x > 0.002 || vImp.y > 0.002)) c = impactShade(c, vImp, loc, K, foot, n16, n64, n256); // (stage 4: rays, fresh ejecta, maria and lava; card only)
+  if (uS2 && (vRiv.x > 0.01 || vRiv.y > 0.01)) { RivShade rs = riverShade(c, nP, vRiv, dd, foot, n16, n64, n256); c = rs.c; nP = rs.n; nS = nP; so.rough = min(so.rough, rs.rough); } // (stage 5: water in the channels, dry beds; card only)
   if (farFade > 0.0) nS = normalize(mix(nS, dd, 0.3 * farFade));
   // the light: the star through sunSoft's terminator on the pixel's normal (the ball's own floor and terminator with the aerial look)
   vec3 Lb = uG[SH_LB].xyz;

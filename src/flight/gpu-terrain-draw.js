@@ -17,6 +17,7 @@ import { fineMap, fineMapStats } from './gpu-fine-map.js';
 import { TerrainMaterials, MAT_BUMP } from './gpu-terrain-materials.js';
 import { eMinOf } from './landforms.js';
 import { impactList, packImpacts, MAX_IMP, IMP_TEXELS, IMP_ROWS } from './impacts.js';
+import { riverList, packRivers, MAX_RIV, RIV_TEXELS, RIV_ROWS } from './rivers.js';
 import { glError } from '../render/gpu/gl-check.js';
 
 /** The units the terrain's textures are on (the frame's own depth is 0); the height pass reads its tables on the units after. */
@@ -30,6 +31,8 @@ export const lightFlags = (search = (typeof location !== 'undefined' && location
 const HEIGHT_SAMPLERS = { uGrid: 6, uRiv: 7, uIsl: 8, uCrat: 9, uSea: 10, uDry: 11 };
 /** Version 3's per-patch table of craters and volcanoes (stage 4: impacts.js), on its own unit. */
 const IMP_UNIT = 12;
+/** Version 3's per-patch table of rivers and canyons (stage 5: rivers.js), on its own unit. */
+const RIV_UNIT = 13;
 const MAX_FAILS = 3;
 
 function shader(gl, type, src, mode, what) {
@@ -210,9 +213,9 @@ export class GpuTerrain {
   height3() {
     const gl = this.gl;
     if (this.hp3) return this.hp3;
-    this.hp3 = this.make(HEIGHT_VS, HEIGHT3_FS(), 'version 3 height', { ...HEIGHT_SAMPLERS, uOff: TERRAIN_SAMPLERS.uO, uImp: IMP_UNIT });
+    this.hp3 = this.make(HEIGHT_VS, HEIGHT3_FS(), 'version 3 height', { ...HEIGHT_SAMPLERS, uOff: TERRAIN_SAMPLERS.uO, uImp: IMP_UNIT, uRivT: RIV_UNIT });
     this.hu3 = {};
-    for (const n of ['uT0', 'uT1', 'uT2', 'uT3', 'uE1', 'uAX', 'uE2', 'uFlatN', 'uFlatH', 'uFlats', 'uPatch', 'uStep', 'uL0', 'uL1', 'uL2', 'uLSeed', 'uSeed', 'uEMin', 'uCi', 'uCf', 'uLayer', 'uSpacing', 'uDryN', 'uImpN', 'uImpRow']) this.hu3[n] = gl.getUniformLocation(this.hp3, n);
+    for (const n of ['uT0', 'uT1', 'uT2', 'uT3', 'uE1', 'uAX', 'uE2', 'uFlatN', 'uFlatH', 'uFlats', 'uPatch', 'uStep', 'uL0', 'uL1', 'uL2', 'uLSeed', 'uSeed', 'uEMin', 'uCi', 'uCf', 'uLayer', 'uSpacing', 'uDryN', 'uImpN', 'uImpRow', 'uRivN', 'uRivRow']) this.hu3[n] = gl.getUniformLocation(this.hp3, n);
     return this.hp3;
   }
   /** The world's numbers and tables on a height program (u: its locations), for the patches' passes and the shadows' windows alike. */
@@ -239,8 +242,8 @@ export class GpuTerrain {
   heightWindow() {
     const gl = this.gl;
     if (this.hpW) return this.hpW;
-    const p = this.make(HEIGHT_VS, HEIGHTW_FS(), 'shadow height', { ...HEIGHT_SAMPLERS, uImp: IMP_UNIT }), u = {};
-    for (const n of ['uT0', 'uT1', 'uT2', 'uT3', 'uE1', 'uAX', 'uE2', 'uFlatN', 'uFlatH', 'uFlats', 'uL0', 'uL1', 'uL2', 'uLSeed', 'uSeed', 'uEMin', 'uCi', 'uCf', 'uMid', 'uWin', 'uSpacing', 'uDryN', 'uImpN', 'uImpRow']) u[n] = gl.getUniformLocation(p, n);
+    const p = this.make(HEIGHT_VS, HEIGHTW_FS(), 'shadow height', { ...HEIGHT_SAMPLERS, uImp: IMP_UNIT, uRivT: RIV_UNIT }), u = {};
+    for (const n of ['uT0', 'uT1', 'uT2', 'uT3', 'uE1', 'uAX', 'uE2', 'uFlatN', 'uFlatH', 'uFlats', 'uL0', 'uL1', 'uL2', 'uLSeed', 'uSeed', 'uEMin', 'uCi', 'uCf', 'uMid', 'uWin', 'uSpacing', 'uDryN', 'uImpN', 'uImpRow', 'uRivN', 'uRivRow']) u[n] = gl.getUniformLocation(p, n);
     return (this.hpW = { p, u });
   }
   /**
@@ -258,10 +261,25 @@ export class GpuTerrain {
     if (rows) { gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, rows, gl.RGBA, gl.FLOAT, this.impBuf, 0); this.sent += W * rows * 16; }
     return counts;
   }
-  /** A shadow window's craters and volcanoes (only the bigger ones: a window holds hundreds of patches' worth), on the window's height program. */
+  /**
+   * Stage 5: the rivers and canyons of up to RIV_ROWS patches (or windows) into the card's table, one row each (rivers.js riverList, packRivers), bound on its unit. Returns the counts.
+   */
+  rivRows(jobs, k0 = 0, counts = []) {
+    const gl = this.gl, rv = this.world.params.rv, W = MAX_RIV * RIV_TEXELS;
+    this.RV ??= this.tex(RIV_UNIT, gl.TEXTURE_2D, gl.RGBA32F, W, RIV_ROWS);
+    this.rivBuf ??= new Float32Array(W * RIV_ROWS * 4);
+    this.rivStats ??= { max: 0, over: 0 };
+    let rows = 0;
+    jobs.slice(0, RIV_ROWS).forEach((j, r) => { counts[k0 + r] = rv ? packRivers(rv.listFor ? rv.listFor(j) : riverList(rv, j.mid, j.rho, j.sM, this.rivList ??= [], this.rivStats), j.mid, this.rivBuf, r) : 0; rows = r + 1; });
+    gl.activeTexture(gl.TEXTURE0 + RIV_UNIT); gl.bindTexture(gl.TEXTURE_2D, this.RV);
+    if (rows && rv) { gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, rows, gl.RGBA, gl.FLOAT, this.rivBuf, 0); this.sent += W * rows * 16; }
+    return counts;
+  }
+  /** A shadow window's craters and volcanoes (only the bigger ones: a window holds hundreds of patches' worth), and its rivers' and canyons' bigger ones, on the window's height program. */
   windowImpacts(u, mid, sM) {
-    const gl = this.gl, c = this.impRows([{ mid, rho: 0.75 * 384 * sM, sM: 8 * sM }]);
+    const gl = this.gl, job = { mid, rho: 0.75 * 384 * sM, sM: 8 * sM }, c = this.impRows([job]), r = this.rivRows([job]);
     gl.uniform1i(u.uImpRow, 0); gl.uniform1i(u.uImpN, c[0]);
+    gl.uniform1i(u.uRivRow, 0); gl.uniform1i(u.uRivN, r[0]);
   }
   /** The height pass: each new patch's samples into its layer of the heights. */
   heights(queue) {
@@ -280,10 +298,11 @@ export class GpuTerrain {
     gl.viewport(0, 0, NS, NS);
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
     gl.bindVertexArray(this.vao);
-    const counts = v3 ? this.impRows(queue.map(({ s, p }) => ({ mid: s.off.c, rho: patchRho(s.off), sM: edgeM(params.R * 1000, p.L) / N })), 0) : null;
+    const jobOf = (e) => ({ mid: e.s.off.c, rho: patchRho(e.s.off), sM: edgeM(params.R * 1000, e.p.L) / N, key: e.s.key });
+    const counts = v3 ? this.impRows(queue.map(jobOf), 0) : null, rcounts = v3 ? this.rivRows(queue.map(jobOf), 0) : null; // (RIV_ROWS is IMP_ROWS: both tables turn over together)
     queue.forEach(({ s, p }, qi) => {
-      if (v3 && qi % IMP_ROWS === 0 && qi) { this.impRows(queue.slice(qi, qi + IMP_ROWS).map((e) => ({ mid: e.s.off.c, rho: patchRho(e.s.off), sM: edgeM(params.R * 1000, e.p.L) / N })), qi, counts); gl.useProgram(hp); }
-      if (v3) { gl.uniform1i(u.uImpRow, qi % IMP_ROWS); gl.uniform1i(u.uImpN, counts[qi]); }
+      if (v3 && qi % IMP_ROWS === 0 && qi) { const js = queue.slice(qi, qi + IMP_ROWS).map(jobOf); this.impRows(js, qi, counts); this.rivRows(js, qi, rcounts); gl.useProgram(hp); }
+      if (v3) { gl.uniform1i(u.uImpRow, qi % IMP_ROWS); gl.uniform1i(u.uImpN, counts[qi]); gl.uniform1i(u.uRivRow, qi % RIV_ROWS); gl.uniform1i(u.uRivN, rcounts[qi]); }
       gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, this.H, 0, s.layer);
       if (v3) gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, this.S, 0, s.layer);
       gl.uniform4i(u.uPatch, p.ix * N, p.iy * N, p.f, p.L);
