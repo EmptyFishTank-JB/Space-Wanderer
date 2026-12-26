@@ -155,10 +155,14 @@ export class HazeWorld {
     if (!this.O || far || colKey !== this.colKey || spheres.length + BLOB_MAX > this.cap) this.reset(C, spheres.length, colKey);
     const O = this.O, I = this.inst, seen = new Set();
     const put = (q, s, cw) => { const o = q * STRIDE, c = cols[s.fi] || [200, 200, 200]; I[o] = s.pos[0] - O[0]; I[o + 1] = s.pos[1] - O[1]; I[o + 2] = s.pos[2] - O[2]; I[o + 3] = s.r; I[o + 8] = c[0] / 255; I[o + 9] = c[1] / 255; I[o + 10] = c[2] / 255; I[o + 11] = cw; this.mark(q); };
-    const enclosed = new Set();
-    if (fill) for (const rg of fill.regions) for (const i of rg.list) if (spheres[i] && spheres[i].fi !== rg.fi) enclosed.add(i);
+    // (a foreign sphere in a pocket: by the fill's own spheres' places where it names them (bubblefill.js posOf), so a fill made for the set of a
+    // few frames ago, shown while a new one is worked out, still marks the same spheres; else by index, as buildHaze)
+    const enclosed = new Set(), regFi = new Map();
+    if (fill && fill.posOf) for (const rg of fill.regions) for (const i of rg.list) { const p = fill.posOf[i]; if (!p) continue; let f = regFi.get(p); if (!f) regFi.set(p, (f = new Set())); f.add(rg.fi); }
+    else if (fill) for (const rg of fill.regions) for (const i of rg.list) if (spheres[i] && spheres[i].fi !== rg.fi) enclosed.add(i);
+    const isEnclosed = (s, k) => { if (!regFi.size) return enclosed.has(k); const f = regFi.get(s.pos); if (!f) return false; for (const v of f) if (v !== s.fi) return true; return false; };
     spheres.forEach((s, k) => {
-      const key = s.pos, cw = enclosed.has(k) ? ENCLOSED_W : 1;
+      const key = s.pos, cw = isEnclosed(s, k) ? ENCLOSED_W : 1;
       let q = this.slotOf.get(key);
       if (q !== undefined && (I[q * STRIDE + 3] !== Math.fround(s.r) || I[q * STRIDE + 8] !== Math.fround((cols[s.fi] || [200])[0] / 255))) q = undefined; // (the same place, another sphere)
       if (q === undefined) { q = this.slotOf.get(key); if (q === undefined) q = this.free.length ? this.free.pop() : this.top++; this.slotOf.set(key, q); put(q, s, cw); }
@@ -189,7 +193,7 @@ export class HazeWorld {
     const d = this.dirty.sort((a, b) => a - b), runs = [];
     for (const q of d) { const l = runs[runs.length - 1]; if (l && q <= l[1]) l[1] = Math.max(l[1], q + 1); else runs.push([q, q + 1]); }
     this.dirty = [];
-    return runs.length > 64 ? { full: true, runs: [] } : { full: false, runs };
+    return runs.length > 256 ? { full: true, runs: [] } : { full: false, runs };
   }
 }
 /** The texels whose centers lie in the window and one beyond it (buildHaze's ti0, tj0, ti1, tj1). */

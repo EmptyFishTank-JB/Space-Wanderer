@@ -7,7 +7,7 @@
 //   3. blit: that small picture, bilinear, over the map's canvas where the geometry's frame puts the layer (the window only)
 // Anything wrong on the way (no WebGL2 or float color buffers, the card lost, a shader that won't build, an error) and nothing is
 // drawn: the caller draws the same haze on the processor, and three failures in a row turn the card's haze off until a reload.
-import { buildHaze, hazeDims, hazeWorld, hazeTexels, HazeWorld, STRIDE, HAZE_P, HAZE_Q, HAZE_DN, HAZE_D0, HAZE_A, HAZE_NEAR } from '../haze.js';
+import { buildHaze, hazeDims, hazeWorld, hazeTexels, HazeWorld, hazeBlobs, STRIDE, HAZE_P, HAZE_Q, HAZE_DN, HAZE_D0, HAZE_A, HAZE_NEAR } from '../haze.js';
 import { mapGl, mapGlSized, mapGlGeneration } from './mapgl.js';
 import { forgetGeoFrame } from './mapgeo-gl.js';
 
@@ -193,7 +193,6 @@ export class GpuHaze {
     gl.useProgram(this.splatW);
     gl.bindVertexArray(this.vaoW); gl.bindBuffer(gl.ARRAY_BUFFER, this.bufW);
     const fresh = this.wKey !== w || this.wCap !== w.cap, up = w.take();
-    hazeUploads.bytes = 0;
     if (fresh || up.full) { gl.bufferData(gl.ARRAY_BUFFER, w.inst, gl.DYNAMIC_DRAW); this.wKey = w; this.wCap = w.cap; hazeUploads.bytes = w.inst.byteLength; }
     else for (const [a, b] of up.runs) { const part = w.inst.subarray(a * STRIDE, b * STRIDE); gl.bufferSubData(gl.ARRAY_BUFFER, a * STRIDE * 4, part); hazeUploads.bytes += part.byteLength; }
     const e = [cam.C[0] - w.O[0], cam.C[1] - w.O[1], cam.C[2] - w.O[2]];
@@ -281,10 +280,11 @@ export function renderHazeGpu(spheres, cols, cam, size, view, opts = {}) {
   const m = opts.layer ? mapGl() : mapGlSized(size.w, size.h);
   if (!m || m.lost || m.gl.isContextLost()) return null;
   try {
+    hazeUploads.bytes = 0;
     if (!inst || inst.gen !== m.generation) inst = new GpuHaze(m);
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     let sc;
-    if (hazeWorldOn && spheres.length + (opts.fill ? 1500 : 0) <= (opts.max || 6000)) { // (all of them under the cap: none to leave out by distance, the camera's business)
+    if (hazeWorldOn && spheres.length + (opts.fill ? hazeBlobs(opts.fill, spheres).length : 0) <= (opts.max || 6000)) { // (all of them under the cap: none to leave out by distance, which is the camera's business; over it, buildHaze's nearest)
       if (!world) world = new HazeWorld();
       world.sync(spheres, cols, cam.C, { fill: opts.fill, setSig: opts.setSig || '' });
       inst.drawWorld(world, cam, size, view);
