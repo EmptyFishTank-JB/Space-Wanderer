@@ -6,6 +6,7 @@
 //   PLANT_VS + FLAT_FS     the tufts, shrubs and trees: five triangles from the instance alone
 // Every constant is the processor's: lighting.js's GLSL, scatter.js's lobe, the near plane (raster.js). Depth is the raster's own (1/z in meters, the same encoding every pass of the
 // frame writes: frame.js).
+import { WXG_DECL, WXG_LIB } from './gpu-wx-ground-glsl.js';
 import { HANDOFF_GLSL } from './handoff-fade.js';
 import { GLSL_LIGHT } from './lighting.js';
 import { AERIAL_GLSL } from './aerial-glsl.js';
@@ -258,6 +259,7 @@ vec3 crispTint(int fl, out vec2 wv, out float gk, out vec4 aer, out vec4 vl) {
   float lv = live * (1.0 - cold) * (1.0 - rk) * (bed ? 0.0 : 1.0) * smoothstep(0.0, 0.25, vW.y);
   float sandK = lv * (1.0 - smoothstep(1.5, 9.0, hm));
   c = mix(c, vec3(206.0, 190.0, 146.0) * (0.88 + 0.24 * n16), 0.78 * sandK);
+  if (!bed) c = wxSurface(c, nP, dd0, loc, K, foot, n16, length(vPW)); // (the weather on the ground: snow, the wet, puddles; nothing in clear dry weather: gpu-wx-ground-glsl.js)
   wv = vec2(0.0);
   if (live > 0.5 && !bed) {
     float rw = vLR.w + 0.35 * ((0.55 * lnoise(loc, K, 7) + 0.45 * lnoise(loc, K, 5)) - 0.5);
@@ -306,6 +308,7 @@ vec3 crispTint(int fl, out vec2 wv, out float gk, out vec4 aer, out vec4 vl) {
     litV = (litV - vec3(flr)) * attS + vec3(flr) * attA + glow;
   }
   vec3 tint = c * litV;
+  if (!bed) tint = wxSheen(tint, -vPW / max(length(vPW), 1e-9), dd0, Lb, sunT); // (the sky and the star in the wet: gpu-wx-ground-glsl.js)
   aer = vec4(0.0); vl = vec4(0.0);
   float dA = max(length(vPW), 1e-9);
   // (the haze takes the point's own height (hazeFloor eases it to the sea's level from high up), not one clamped to the ground's under the eye: that clamp held a plateau at the sea's level while the eye
@@ -462,7 +465,7 @@ void main() {
 }`;
 
 /** The grain, a pixel at a time (fx: with the racers' lamps' pools worked per pixel, and the clouds' shadow on the star's light). */
-export const groundFS = (fx) => `${HEAD}${CRISP_LIB}${HANDOFF_GLSL}
+export const groundFS = (fx) => `${HEAD}${CRISP_LIB}${WXG_DECL}${WXG_LIB}${HANDOFF_GLSL}
 uniform highp sampler2D uBaseZ;
 uniform highp usampler2D uGrain;
 uniform highp usampler2D uBroad;

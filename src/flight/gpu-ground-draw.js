@@ -6,6 +6,7 @@
 //
 // Made on the card context.js keeps, afresh each time the card comes back after a loss; built and tried while you choose the GPU (onWarm). A card whose compiler won't build it, with no
 // float render targets, or whose limits are too small, only loses the near ground.
+import { wxLocsOf, wxSet } from './gpu-wx-ground-glsl.js';
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuAerialWanted, gpuFeatureOn } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { GROUND_VS, GROUND_FS, groundVS, groundFS, ROCK_VS, ROCK_FS, PLANT_VS, FLAT_FS } from './gpu-ground-glsl.js';
@@ -52,6 +53,7 @@ export class GpuGround {
     };
     this.mesh = make(GROUND_VS, GROUND_FS, 'rings');
     this.meshFx = make(groundVS(true), groundFS(true), 'rings (effects)');
+    this.wxL = [this.mesh, this.meshFx].map((p) => ({ p, L: wxLocsOf(gl, p) })); // (the weather on the ground: gpu-wx-ground-glsl.js)
     this.cloudTex = (() => {
       const t = gl.createTexture();
       gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uCloud);
@@ -260,6 +262,7 @@ export class GpuGround {
       if (shade) { gl.uniform4f(u.uShEye, shade.eye[0], shade.eye[1], shade.eye[2], shade.R); shade.map.bind(u, GROUND_SAMPLERS.uShad); }
     }
     gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uCloud); gl.bindTexture(gl.TEXTURE_2D, cloudTex);
+    for (const w of this.wxL) { gl.useProgram(w.p); wxSet(gl, w.L); } // (this frame's weather on the ground: zeros in clear dry weather)
     setHand(gl, [this.mesh, this.meshFx], run.hand ?? 1); // (the handoff's band: the rings leave the ball's pixels to it, handoff-fade.js; 1 for every pixel theirs)
     gl.useProgram(fx ? this.meshFx : this.mesh);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, TRIS * 3, slots.length); draws++;
