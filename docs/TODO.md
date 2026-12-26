@@ -695,7 +695,7 @@ Their buttons are on the Controls screen already where noted; pressing them says
       the game held they look alike); the HUD does not follow a zoom.
 - [ ] **The rover:** the turret (its mode and aim) and a weapon for it, fire groups, the cargo scoop (and things on
       the ground to scoop), dismissing the ship to orbit, the codex, HUD modes, the camera suite, jettisoning
-      cargo, and pitch and roll in the air on the left stick.
+      and cargo. (Pitch and roll in the air on the left stick are done, 2026-12-26.)
 - [ ] **On foot:** melee, aiming down the sights, the item, emote and utility wheels, picking a weapon by slot and
       holstering, the previous grenade type, the flashlight, the suit's shield on and off, energy cells, the tools
       (energy link, profile analyser, genetic sampler) and their modes, the mission help panel, the access panel,

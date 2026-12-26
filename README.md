@@ -1412,7 +1412,7 @@ means hold X, press D-down.
 
 | | Walking the ship | The rover | On foot |
 |---|---|---|---|
-| sticks | left walk, right look | left steer | left walk, right look |
+| sticks | left walk, right look | left steer; in the air, left pitches (back: nose up) and rolls the Beetle | left walk, right look |
 | triggers | | RT drive, LT reverse | |
 | A | | target ahead (A+D-RIGHT next) | jump |
 | B | climb down (Q) | handbrake on, off | |
@@ -3776,8 +3776,8 @@ their own.
 | Input | Ship and skiff | Rover |
 |---|---|---|
 | mouse (click to capture it) | pitch and yaw (free look: turn your head) | steer |
-| ↑ ↓, ← → | pitch, yaw (the mouse's, on keys) | steer |
-| `A` `D` | roll | steer |
+| ↑ ↓, ← → | pitch, yaw (the mouse's, on keys) | ← → steer; in the air ↑ ↓ pitch, ← → roll |
+| `A` `D` | roll | steer (in the air: roll) |
 | `W` `S` | thrust forward, back while held (the throttle springs back to its set value when let go) | drive, reverse |
 | `Shift`+`W` `S`, `X` | raise, lower the set throttle (into reverse in normal space), where it stays; `X` zeroes it | |
 | `Q` `E` | thrust sideways, left and right | |

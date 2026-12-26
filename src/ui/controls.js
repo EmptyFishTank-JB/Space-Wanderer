@@ -156,6 +156,7 @@ export const AXES = [
   ['ship.altLat', 'ship', 'Left stick switched: thrust sideways', 'LX'], ['ship.altVert', 'ship', 'Left stick switched: thrust up, down', 'LY', false, true],
   ['ship.lat', 'ship', 'Thrust sideways', 'NONE'], ['ship.vert', 'ship', 'Thrust up, down', 'NONE'],
   ['rover.steer', 'rover', 'Steer', 'LX'], ['rover.drive', 'rover', 'Drive', 'RT'], ['rover.reverse', 'rover', 'Reverse', 'LT'],
+  ['rover.pitch', 'rover', 'Pitch (in the air)', 'LY', true], ['rover.roll', 'rover', 'Roll (in the air)', 'LX'], // (Elite's SRV; the steering's stick, since only one of them acts at a time)
   ['speeder.steer', 'speeder', 'Steer', 'LX'], ['speeder.throttle', 'speeder', 'Throttle', 'RT'], ['speeder.brake', 'speeder', 'Air brake', 'LT'],
   ['speeder.lookX', 'speeder', 'Look round the speeder: left, right', 'RX'], ['speeder.lookY', 'speeder', 'Look round the speeder: up, down', 'RY', true],
   ['suit.moveX', 'suit', 'Walk: sideways', 'LX'], ['suit.moveY', 'suit', 'Walk: forward, back', 'LY'], ['suit.lookX', 'suit', 'Look: left, right', 'RX'], ['suit.lookY', 'suit', 'Look: up, down', 'RY', true],
@@ -178,6 +179,7 @@ export const KEY_ACTIONS = [
   ['ship.kYawLeft', 'ship', 'Yaw left', ['ArrowLeft']], ['ship.kYawRight', 'ship', 'Yaw right', ['ArrowRight']], ['ship.kLeft', 'ship', 'Thrust left', ['q']], ['ship.kRight', 'ship', 'Thrust right', ['e']],
   ['ship.kUp', 'ship', 'Thrust up', [' ']], ['ship.kDown', 'ship', 'Thrust down', ['c']],
   ['rover.kDrive', 'rover', 'Drive', ['w']], ['rover.kReverse', 'rover', 'Reverse', ['s']], ['rover.kLeft', 'rover', 'Steer left', ['a', 'ArrowLeft']], ['rover.kRight', 'rover', 'Steer right', ['d', 'ArrowRight']],
+  ['rover.kPitchUp', 'rover', 'Pitch nose up (in the air)', ['ArrowUp']], ['rover.kPitchDown', 'rover', 'Pitch nose down (in the air)', ['ArrowDown']], // (in the air the steering's keys roll it)
   ['speeder.kThrottle', 'speeder', 'Throttle', ['w', 'ArrowUp']], ['speeder.kBrake', 'speeder', 'Air brake', ['s', 'ArrowDown']], ['speeder.kLeft', 'speeder', 'Steer left', ['a', 'ArrowLeft']], ['speeder.kRight', 'speeder', 'Steer right', ['d', 'ArrowRight']],
   ['suit.kFwd', 'suit', 'Walk forward', ['w']], ['suit.kBack', 'suit', 'Walk back', ['s']], ['suit.kLeft', 'suit', 'Step left', ['a']], ['suit.kRight', 'suit', 'Step right', ['d']],
   ['suit.kTurnLeft', 'suit', 'Turn left', ['ArrowLeft']], ['suit.kTurnRight', 'suit', 'Turn right', ['ArrowRight']], ['suit.kLookUp', 'suit', 'Look up', ['ArrowUp']], ['suit.kLookDown', 'suit', 'Look down', ['ArrowDown']],
@@ -340,9 +342,11 @@ export function setBinding(id, b) {
   controls.bind[id] = b ? copy(b) : null;
   saveControls();
 }
+/** The sticks' functions that act only with the Beetle in the air: they share a stick with the ground's (no swapping between the two). */
+const inAir = (id) => id === 'rover.pitch' || id === 'rover.roll';
 export function setAxis(id, axis) {
   const a = byId[id], old = controls.axes[id];
-  if (axis !== 'NONE') for (const o of AXES) if (o.id !== id && o.place === a.place && controls.axes[o.id] === axis) controls.axes[o.id] = old;
+  if (axis !== 'NONE') for (const o of AXES) if (o.id !== id && o.place === a.place && inAir(o.id) === inAir(id) && controls.axes[o.id] === axis) controls.axes[o.id] = old;
   controls.axes[id] = axis;
   saveControls();
 }
@@ -524,7 +528,7 @@ const HELP_ITEMS = {
     [['ship.thrUp', 'ship.thrDown'], 'THROTTLE'], [['ship.kLeft', 'ship.kRight'], 'SIDEWAYS'], [['ship.kUp', 'ship.kDown'], 'UP, DOWN'], [['ship.boost'], 'BOOST'], [['ship.stop'], 'STOP'], [['ship.gear'], 'SKIDS'],
     [['ship.dock'], 'DOCK WITH THE SHIP (UNDER ITS BAY)'], [['ship.ahead'], 'TARGET'], [['ship.next'], 'NEXT'], [['ship.nav'], 'NAVIGATION'], [['ship.sysmap'], 'MAP'], [['ship.orbits'], 'ORBITS'], [['ship.view'], 'VIEW'],
     [['ship.leave'], 'LEAVE (AT THE SHIP)']],
-  rover: [[['rover.kDrive', 'rover.kReverse'], 'DRIVE, REVERSE', ['rover.drive', 'rover.reverse']], [['rover.kLeft', 'rover.kRight'], 'STEER', ['rover.steer']], [['rover.brake'], 'BRAKE'],
+  rover: [[['rover.kDrive', 'rover.kReverse'], 'DRIVE, REVERSE', ['rover.drive', 'rover.reverse']], [['rover.kLeft', 'rover.kRight'], 'STEER (IN THE AIR: ROLL)', ['rover.steer']], [['rover.kPitchUp', 'rover.kPitchDown'], 'PITCH IN THE AIR', ['rover.pitch']], [['rover.brake'], 'BRAKE'],
     [['rover.stow'], 'STOW AT THE LIFT, OR RECALL THE SHIP'], [['rover.ahead'], 'TARGET AHEAD'], [['rover.next'], 'NEXT'], [['rover.lights'], 'HEADLIGHTS'], [['rover.nav'], 'NAVIGATION'], [['rover.sysmap'], 'MAP'],
     [['rover.thrust'], 'THRUSTERS'], [['rover.assist'], 'DRIVE ASSIST'], [['rover.pipSys', 'rover.pipEng', 'rover.pipWep', 'rover.pipReset'], 'POWER'], [['rover.galaxy'], 'GALAXY'],
     [['rover.right'], 'ROVER'], [['rover.comms'], 'COMMS'], [['rover.msglog'], 'MESSAGE LOG'], [['rover.view'], 'VIEW'], [['rover.utility'], 'SWAP ROOF KIT AT LIFT'], [['rover.help'], 'HELP'], [['rover.leave'], 'LEAVE THE SEAT (PARKED)']],
