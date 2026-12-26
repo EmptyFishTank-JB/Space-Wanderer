@@ -27,7 +27,7 @@ export function syncClearings(session, eye) {
 
 /** Once a frame: the version pins let go, the marks' clearings kept. */
 export function syncTerrain(session, eye) {
-  reconcilePins(session, eye);
+  for (const id of reconcilePins(session, eye)) { const b = session.scene.byId[id]; if (b) b._dry = b._imp = b._riv = b._v3 = undefined; } // (a world moved to another version: its version 3 ground's tables are made again, version 4's on the planet generator's plates)
   syncClearings(session, eye);
   syncFloraPads(session.scene, [session.ship, session.skiff]); // (the plants under a ship's hull: flora-collide.js)
 }

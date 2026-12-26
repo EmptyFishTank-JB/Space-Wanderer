@@ -107,12 +107,12 @@ void main() { vec3 n = texelFetch(uDirs, ivec2(gl_FragCoord.xy), 0).xyz; float h
 // ───────── terrain version 3: the game's own height pass (GpuTerrain.heights, the patches' offsets and all), against the twin at each vertex and against relief() at the finest vertices ─────────
 const b64p = (a) => (a ? Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64') : null);
 // (stage 4: a saturated airless world and a volcanic one with thin air, generated)
-const S3 = systemScene(MW1_SEED, 'mw1:9.0.4.4', data.space, 0), S4 = systemScene(MW1_SEED, 'mw1:0.0.0.11', data.space, 0);
-const v3Worlds = [['mars', S1.byId.mars], ['earth', S1.byId.earth], ['luna', S1.byId.luna], ['tamsin', S2.byId.pw], ['p0 (dry plates)', S2.byId.p0], ['p4m1 (icy plates)', S2.byId.p4m1], ['titan (dunes)', S1.byId.titan], ['9.0.4.4 p4 (cratered)', S3.byId.p4], ['0.0.0.11 p5m2 (volcanic)', S4.byId.p5m2]];
+const S3 = systemScene(MW1_SEED, 'mw1:9.0.4.4', data.space, 0), S4 = systemScene(MW1_SEED, 'mw1:0.0.0.11', data.space, 0), S5 = systemScene(MW1_SEED, 'mw1:0.-6.-2.3', data.space, 0);
+const v3Worlds = [['mars', S1.byId.mars], ['earth', S1.byId.earth], ['luna', S1.byId.luna], ['tamsin', S2.byId.pw], ['p0 (dry plates)', S2.byId.p0], ['p4m1 (icy plates)', S2.byId.p4m1], ['titan (dunes)', S1.byId.titan], ['9.0.4.4 p4 (cratered)', S3.byId.p4], ['0.0.0.11 p5m2 (volcanic)', S4.byId.p5m2], ['0.-6.-2.3 p2 v3', S5.byId.p2, 3], ['0.-6.-2.3 p2 v4 (planet generator)', S5.byId.p2, 4], ['tamsin v4', S2.byId.pw, 4]]; // (terrain version 4: a generated living world on the planet generator's plates and climate; Tamsin, authored, on version 3's ground)
 const impStats = [];
 const ONLY = opt('--only', ''); // (--only mars,earth: those version 3 worlds alone)
-for (const [name, body] of v3Worlds.filter(([n]) => !ONLY || ONLY.split(',').some((w) => n.startsWith(w)))) {
-  body.terrainVersion = 3;
+for (const [name, body, ver] of v3Worlds.filter(([n]) => !ONLY || ONLY.split(',').some((w) => n.startsWith(w)))) {
+  body.terrainVersion = ver || 3; body._dry = body._imp = body._riv = body._v3 = undefined; // (a world checked at two versions: its tables made again)
   relief(body, [1, 0, 0]);
   const params = terrainParams(body), Rm = body.R * 1000, top = maxLevel(Rm);
   let seed = 9; const r = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);

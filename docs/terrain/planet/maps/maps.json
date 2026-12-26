@@ -1,0 +1,167 @@
+[
+ {
+  "name": "earth2",
+  "system": "mw1:-1.-7.3.2",
+  "body": "p4",
+  "type": "earth_like",
+  "tempK": 244,
+  "radiusKm": 8064,
+  "plates": 20,
+  "landPct": 37.3,
+  "ms": {
+   "plates": 144,
+   "faces": 1504,
+   "climate": 0,
+   "climateOwn": 770,
+   "map": 344
+  },
+  "biomes": {
+   "ice": 51.3,
+   "tundra": 19,
+   "boreal forest": 9.1,
+   "cold desert": 5.3,
+   "cold steppe": 11.9,
+   "grassland": 0.5,
+   "temperate forest": 2.5,
+   "temperate rainforest": 0.4
+  }
+ },
+ {
+  "name": "earth3",
+  "system": "mw1:6.-4.6.4",
+  "body": "p2",
+  "type": "earth_like",
+  "tempK": 324,
+  "radiusKm": 7302,
+  "plates": 25,
+  "landPct": 31.4,
+  "ms": {
+   "plates": 59,
+   "faces": 883,
+   "climate": 0,
+   "climateOwn": 496,
+   "map": 268
+  },
+  "biomes": {
+   "ice": 19.9,
+   "tundra": 8.2,
+   "boreal forest": 6.1,
+   "cold steppe": 0.4,
+   "grassland": 0.8,
+   "temperate forest": 12.4,
+   "temperate rainforest": 8.4,
+   "shrubland": 6.8,
+   "desert": 8.2,
+   "savanna": 16,
+   "tropical seasonal forest": 8.7,
+   "tropical rainforest": 4.1
+  }
+ },
+ {
+  "name": "earth5",
+  "system": "mw1:0.-6.-2.3",
+  "body": "p2",
+  "type": "earth_like",
+  "tempK": 300,
+  "radiusKm": 6392,
+  "plates": 17,
+  "landPct": 38.1,
+  "ms": {
+   "plates": 78,
+   "faces": 743,
+   "climate": 0,
+   "climateOwn": 362,
+   "map": 356
+  },
+  "biomes": {
+   "ice": 26.7,
+   "tundra": 8.5,
+   "boreal forest": 6.3,
+   "cold steppe": 0.3,
+   "grassland": 1.7,
+   "temperate forest": 10.3,
+   "temperate rainforest": 7.2,
+   "shrubland": 6.9,
+   "desert": 8.3,
+   "savanna": 19.5,
+   "tropical seasonal forest": 3.5,
+   "tropical rainforest": 0.7
+  }
+ },
+ {
+  "name": "earth6",
+  "system": "mw1:-3.3.-7.2",
+  "body": "p2",
+  "type": "earth_like",
+  "tempK": 294,
+  "radiusKm": 5033,
+  "plates": 28,
+  "landPct": 28.4,
+  "ms": {
+   "plates": 106,
+   "faces": 1059,
+   "climate": 0,
+   "climateOwn": 597,
+   "map": 363
+  },
+  "biomes": {
+   "ice": 18.1,
+   "tundra": 13.6,
+   "boreal forest": 8.7,
+   "cold desert": 0.1,
+   "cold steppe": 0.6,
+   "grassland": 1.8,
+   "temperate forest": 13.9,
+   "temperate rainforest": 9.6,
+   "shrubland": 6.4,
+   "desert": 8.6,
+   "savanna": 14.4,
+   "tropical seasonal forest": 3.5,
+   "tropical rainforest": 0.7
+  }
+ },
+ {
+  "name": "earth7",
+  "system": "mw1:9.-5.-3.4",
+  "body": "p5",
+  "type": "earth_like",
+  "tempK": 241,
+  "radiusKm": 6986,
+  "plates": 25,
+  "landPct": 35.7,
+  "ms": {
+   "plates": 171,
+   "faces": 1326,
+   "climate": 0,
+   "climateOwn": 691,
+   "map": 428
+  },
+  "biomes": {
+   "ice": 81.6,
+   "tundra": 8.1,
+   "boreal forest": 4.5,
+   "cold desert": 1.7,
+   "cold steppe": 2.1,
+   "temperate forest": 1.8,
+   "temperate rainforest": 0.2
+  }
+ },
+ {
+  "name": "rocky2",
+  "system": "mw1:4.-7.1.3",
+  "body": "p1",
+  "type": "rocky",
+  "tempK": 274,
+  "radiusKm": 3892,
+  "plates": 14,
+  "landPct": null,
+  "ms": {
+   "plates": 53,
+   "faces": 211,
+   "climate": 0,
+   "climateOwn": 0,
+   "map": 360
+  },
+  "biomes": {}
+ }
+]

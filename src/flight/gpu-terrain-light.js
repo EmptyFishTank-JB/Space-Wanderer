@@ -11,7 +11,10 @@ export const HAZE_BETA = 3.6e-5, BLUE_BETA = 1.1e-5, HAZE_H = 1500, BLUE_H = 800
 /** The yearly mean temperature (deg C) under which snow stays, and the fall of it a kilometer up. */
 export const SNOW_T = -5, LAPSE_KM = 6.5;
 /** The snow line (m over the sea) at a latitude (rad) on a world of mean temperature meanC: celestial.js tempAtLat's climate with the lapse rate (the shader's snowLine; under 0: snow at the sea). */
-export const snowLineM = (meanC, lat) => ((meanC + 14 - 58 * Math.sin(lat) ** 4 - SNOW_T) / LAPSE_KM) * 1000;
+export const snowLineM = (meanC, lat, dT = 0) => ((meanC + 14 - 58 * Math.sin(lat) ** 4 + dT - SNOW_T) / LAPSE_KM) * 1000;
+/** The map's alpha code for a climate's sea-level temperature against the latitude's (deg C): 128 + 4 a degree (celestial.js pgTextureGen), and back. */
+export const snowCode = (dT) => Math.max(0, Math.min(255, Math.round(128 + 4 * dT)));
+export const snowDT = (code) => (code - 128) / 4;
 
 export function airOf(atmo, skyC) {
   if (!(atmo > 0)) return [0, 0, HAZE_H, BLUE_H];
@@ -61,7 +64,9 @@ vec4 aerial3(vec3 n, vec3 rel, vec3 L, float z, float zE) {
 // snow and bare rock by height on a living world (the map is painted from the old, lower ground). The snow line is the climate's (snowLineM: latitude and the world's mean temperature, the lapse rate),
 // lower on faces turned to the pole, thinning out on steep rock; the map's own white below the line is taken back to bare ground (its snow was painted where the old ground stood high).
 uniform float uMeanT; // (the world's mean temperature, deg C: celestial.js meanTempC)
-float snowLine(float lat) { float s = sin(lat); s *= s; return (uMeanT + 14.0 - 58.0 * s * s - (${SNOW_T}.0)) / ${LAPSE_KM} * 1000.0; }
+uniform float uSnowK; // (1 where the world's map carries its climate's temperature in its alpha: terrain version 4's planet generator, celestial.js pgTextureGen snowA)
+float gSnowDT = 0.0; // (that climate's sea-level temperature against the latitude's own here, deg C: snowLineAt)
+float snowLine(float lat) { float s = sin(lat); s *= s; return (uMeanT + 14.0 - 58.0 * s * s + gSnowDT - (${SNOW_T}.0)) / ${LAPSE_KM} * 1000.0; }
 // nm: the surface's normal, dd: up; north: the world's axis
 vec3 altitudeColor(vec3 base, float hm, float lat, vec3 nm, vec3 dd, vec3 north, float live, float n64, float n256, float n4k) {
   if (live < 0.5) return base;
