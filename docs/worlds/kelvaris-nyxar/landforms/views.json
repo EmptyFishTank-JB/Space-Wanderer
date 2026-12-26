@@ -1,0 +1,13 @@
+[
+ {"name": "nyxar-fog-canyon-dawn", "world": "nyxar", "mt": 958217233, "ground": {"lat": 62.039, "lon": -7.5707, "altM": 60, "head": 9.3, "pitch": 1}, "note": "the first fog canyon, at dawn"},
+ {"name": "nyxar-canyon-day", "world": "nyxar", "sunEl": 20, "ground": {"lat": -57.3417, "lon": 65.152, "altM": 2500, "head": -11.7, "pitch": -14}, "note": "walls and floor in daylight (a drier canyon)"},
+ {"name": "nyxar-dunes-ground", "world": "nyxar", "sunEl": 22, "ground": {"lat": 10.9347, "lon": -62.6448, "altM": 120, "head": 71.1, "pitch": -4}, "note": "linear dunes of dark sand, running with the wind"},
+ {"name": "nyxar-dunes-600m", "world": "nyxar", "sunEl": 14, "ground": {"lat": 10.9347, "lon": -62.6448, "altM": 700, "head": 84.1, "pitch": -16}, "note": "linear dunes, crests along the wind"},
+ {"name": "nyxar-yardangs", "world": "nyxar", "sunEl": 22, "ground": {"lat": 35.8835, "lon": 102.3125, "altM": 110, "head": 137.2, "pitch": -8}, "note": "yardangs"},
+ {"name": "nyxar-badlands", "world": "nyxar", "sunEl": 25, "ground": {"lat": -49.329, "lon": 6.969, "altM": 220, "head": 40, "pitch": -14}, "note": "badlands"},
+ {"name": "kelvaris-rift1", "world": "kelvaris", "sunEl": 18, "ground": {"lat": -19.6752, "lon": 3.4254, "altM": 80, "head": 165, "pitch": 3}, "note": "a rift zone"},
+ {"name": "kelvaris-rift-above", "world": "kelvaris", "sunEl": 30, "ground": {"lat": -19.6192, "lon": 3.4095, "altM": 2500, "head": 165, "pitch": -14}, "note": "walls and floor in daylight"},
+ {"name": "kelvaris-pressure-ridges-above", "world": "kelvaris", "sunEl": 14, "ground": {"lat": 24.1812, "lon": 15.9984, "altM": 170, "head": -8.799999999999997, "pitch": -20}, "note": "pressure ridges beside a sea-ice field"},
+ {"name": "kelvaris-nunatak1", "world": "kelvaris", "sunEl": 18, "ground": {"lat": -2.9262, "lon": -78.4986, "altM": 200, "head": 45.1, "pitch": 3}, "note": "a peak through the ice plain"},
+ {"name": "kelvaris-nunatak2", "world": "kelvaris", "sunEl": 18, "ground": {"lat": -62.5168, "lon": -56.1707, "altM": 200, "head": -135.1, "pitch": 3}, "note": "a peak through the ice plain"}
+]
