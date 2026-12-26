@@ -80,7 +80,7 @@ import { packSites, MAX_SITES } from '../city/lights.js';
 import { paletteOf } from '../city/palette.js';
 import { strHash } from '../render/gfx.js';
 import { planProps } from './trackside.js';
-import { planGround, canDrawGround } from './gpu-ground.js';
+import { planGround, canDrawGround, nearestLamps, MAX_LAMPS } from './gpu-ground.js';
 import { gpuGround } from './gpu-ground-draw.js';
 import { gpuUnder } from './gpu-under-draw.js';
 import { planUnder, UNDER_FLOATS } from './gpu-under.js';
@@ -741,7 +741,7 @@ export class GraphicsRenderer extends SpaceRenderer {
    * this.stats.gpuGround: { ok, reason, ms, draws, bytes, grids, tris, rocks, plants, px }.
    */
   groundOnCard(c) {
-    const gc = this.groundCard(c);
+    const gc = this.groundCard(c.lamps && c.lamps.length > MAX_LAMPS ? { ...c, lamps: nearestLamps(c.lamps) } : c); // (the card's block takes the nearest pools; the processor's ground, where it draws, keeps every lamp)
     if (!gc) this.cpuSync('ground'); // (the processor draws it into the raster: the frame the card holds comes back first; a ground drawn after the card's ball is where this is)
     if (!gc && this.handK < 1) { this.handK = 1; this.stats.handoff = { k: 1, cpu: true }; } // (the processor's ground covers every pixel: the sea and the sheet after it too, no band)
     return gc;
@@ -837,7 +837,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const eyeB = rotate(v3.sub(cam.p, body.c), body.axis, -body.spin), nb = v3.norm(eyeB);
     const grids = groundGrids(body, nb, Math.max(0.0005, near.alt - relief(body, nb)));
     const pal = typePalette(body.b), rock = pal.dark || mul(pal.land || pal.base || [120, 110, 100], 0.7);
-    const lamps = (o.lamps || []).map((l) => ({ p: v3.mul(v3.sub(rotate(v3.sub(l.p, body.c), body.axis, -body.spin), eyeB), 1000), d: rotate(l.d, body.axis, -body.spin), range: l.range, k: l.k }));
+    const lamps = nearestLamps((o.lamps || []).map((l) => ({ p: v3.mul(v3.sub(rotate(v3.sub(l.p, body.c), body.axis, -body.spin), eyeB), 1000), d: rotate(l.d, body.axis, -body.spin), range: l.range, k: l.k }))); // (the block's eight nearest pools: more no longer send the ground to the processor, gpu-ground.js nearestLamps)
     return { near, o, air, body, grids, eyeB, nb, tex: bodyTexture(body.b, this.o.scene.texSeed), pal, rock, lamps };
   }
   /**
