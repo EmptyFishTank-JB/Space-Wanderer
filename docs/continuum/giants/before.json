@@ -1,0 +1,217 @@
+{
+ "tag": "before",
+ "root": "../../../../../../tmp/claude-0/s/185946651600/scratchpad/main-before",
+ "card": "SwiftShader (software)",
+ "offNose": 6,
+ "stars": {
+  "betelgeuse": {
+   "id": "real:betelgeuse",
+   "name": "Betelgeuse",
+   "label": "red dwarf",
+   "radiusSun": 0.3909,
+   "tempK": 3007,
+   "arrivalKm": 1831804,
+   "arrivalRadii": 6.74,
+   "discDeg": 17.05,
+   "netHeatPerS": null,
+   "heatInPerS": null,
+   "coolS": null,
+   "heatAfter": 0,
+   "shots": {
+    "bridge": "docs/continuum/giants/before-betelgeuse-bridge.png",
+    "chase": "docs/continuum/giants/before-betelgeuse-chase.png"
+   },
+   "errors": []
+  },
+  "antares": {
+   "id": "real:antares",
+   "name": "Antares",
+   "label": "red dwarf",
+   "radiusSun": 0.4388,
+   "tempK": 3115,
+   "arrivalKm": 2031589,
+   "arrivalRadii": 6.66,
+   "discDeg": 17.25,
+   "netHeatPerS": null,
+   "heatInPerS": null,
+   "coolS": null,
+   "heatAfter": 0,
+   "shots": {
+    "bridge": "docs/continuum/giants/before-antares-bridge.png",
+    "chase": "docs/continuum/giants/before-antares-chase.png"
+   },
+   "errors": []
+  },
+  "rigel": {
+   "id": "real:rigel",
+   "name": "Rigel",
+   "label": "blue-white star",
+   "radiusSun": 5.285,
+   "tempK": 24529,
+   "arrivalKm": 22262656,
+   "arrivalRadii": 6.05,
+   "discDeg": 18.97,
+   "netHeatPerS": null,
+   "heatInPerS": null,
+   "coolS": null,
+   "heatAfter": 0,
+   "shots": {
+    "bridge": "docs/continuum/giants/before-rigel-bridge.png",
+    "chase": "docs/continuum/giants/before-rigel-chase.png"
+   },
+   "errors": []
+  },
+  "deneb": {
+   "id": "real:deneb",
+   "name": "Deneb",
+   "label": "white star",
+   "radiusSun": 1.421,
+   "tempK": 7633,
+   "arrivalKm": 6130837,
+   "arrivalRadii": 6.2,
+   "discDeg": 18.52,
+   "netHeatPerS": null,
+   "heatInPerS": null,
+   "coolS": null,
+   "heatAfter": 0,
+   "shots": {
+    "bridge": "docs/continuum/giants/before-deneb-bridge.png",
+    "chase": "docs/continuum/giants/before-deneb-chase.png"
+   },
+   "errors": []
+  },
+  "aldebaran": {
+   "id": "real:aldebaran",
+   "name": "Aldebaran",
+   "label": "orange dwarf",
+   "radiusSun": 0.8326,
+   "tempK": 4467,
+   "arrivalKm": 3675621,
+   "arrivalRadii": 6.35,
+   "discDeg": 18.1,
+   "netHeatPerS": null,
+   "heatInPerS": null,
+   "coolS": null,
+   "heatAfter": 0,
+   "shots": {
+    "bridge": "docs/continuum/giants/before-aldebaran-bridge.png",
+    "chase": "docs/continuum/giants/before-aldebaran-chase.png"
+   },
+   "errors": []
+  },
+  "arcturus": {
+   "id": "real:arcturus",
+   "name": "Arcturus",
+   "label": "orange dwarf",
+   "radiusSun": 0.7808,
+   "tempK": 4167,
+   "arrivalKm": 3459229,
+   "arrivalRadii": 6.37,
+   "discDeg": 18.03,
+   "netHeatPerS": null,
+   "heatInPerS": null,
+   "coolS": null,
+   "heatAfter": 0,
+   "shots": {
+    "bridge": "docs/continuum/giants/before-arcturus-bridge.png",
+    "chase": "docs/continuum/giants/before-arcturus-chase.png"
+   },
+   "errors": []
+  },
+  "sol": {
+   "id": "real:sol",
+   "name": "Sol",
+   "label": "yellow dwarf",
+   "radiusSun": 1,
+   "tempK": 5772,
+   "arrivalKm": 4374200,
+   "arrivalRadii": 6.29,
+   "discDeg": 18.27,
+   "netHeatPerS": null,
+   "heatInPerS": null,
+   "coolS": null,
+   "heatAfter": 0,
+   "shots": {
+    "bridge": "docs/continuum/giants/before-sol-bridge.png",
+    "chase": "docs/continuum/giants/before-sol-chase.png"
+   },
+   "errors": []
+  },
+  "alpha-centauri": {
+   "id": "real:alpha-centauri",
+   "name": "Alpha Centauri",
+   "label": "yellow dwarf",
+   "radiusSun": 1.223,
+   "tempK": 5795,
+   "arrivalKm": 5305376,
+   "arrivalRadii": 6.24,
+   "discDeg": 18.42,
+   "netHeatPerS": null,
+   "heatInPerS": null,
+   "coolS": null,
+   "heatAfter": 0,
+   "shots": {
+    "bridge": "docs/continuum/giants/before-alpha-centauri-bridge.png",
+    "chase": "docs/continuum/giants/before-alpha-centauri-chase.png"
+   },
+   "errors": []
+  },
+  "proxima": {
+   "id": "real:proxima",
+   "name": "Proxima Centauri",
+   "label": "red dwarf",
+   "radiusSun": 0.1542,
+   "tempK": 3042,
+   "arrivalKm": 843493,
+   "arrivalRadii": 7.86,
+   "discDeg": 14.59,
+   "netHeatPerS": null,
+   "heatInPerS": null,
+   "coolS": null,
+   "heatAfter": 0,
+   "shots": {
+    "bridge": "docs/continuum/giants/before-proxima-bridge.png",
+    "chase": "docs/continuum/giants/before-proxima-chase.png"
+   },
+   "errors": []
+  },
+  "van-maanen": {
+   "id": "real:van-maanen",
+   "name": "Van Maanen's Star",
+   "label": "white dwarf",
+   "radiusSun": 0.01052,
+   "tempK": 14715,
+   "arrivalKm": 243893,
+   "arrivalRadii": 33.34,
+   "discDeg": 3.44,
+   "netHeatPerS": null,
+   "heatInPerS": null,
+   "coolS": null,
+   "heatAfter": 0,
+   "shots": {
+    "bridge": "docs/continuum/giants/before-van-maanen-bridge.png",
+    "chase": "docs/continuum/giants/before-van-maanen-chase.png"
+   },
+   "errors": []
+  },
+  "neutron": {
+   "id": "mw1:0.-1.0.0",
+   "name": "Yarr 3887",
+   "label": "neutron star",
+   "radiusSun": 0.00001478,
+   "tempK": 296953,
+   "arrivalKm": 200062,
+   "arrivalRadii": 19451.45,
+   "discDeg": 0.01,
+   "netHeatPerS": null,
+   "heatInPerS": null,
+   "coolS": null,
+   "heatAfter": 0,
+   "shots": {
+    "bridge": "docs/continuum/giants/before-neutron-bridge.png",
+    "chase": "docs/continuum/giants/before-neutron-chase.png"
+   },
+   "errors": []
+  }
+ }
+}
