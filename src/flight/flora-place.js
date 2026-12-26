@@ -81,9 +81,9 @@ export function warmLand(body, ms) {
   if (body._floraLand && body._floraLand.seed === body.seed) return true;
   let J = body._floraLandJob;
   if (!J || J.seed !== body.seed) J = body._floraLandJob = { seed: body.seed, k: 0, hs: [] };
-  const n = 600, t0 = performance.now();
+  const n = 600, t0 = performance.now(), from = J.k;
   for (; J.k < n; J.k++) {
-    if ((J.k & 7) === 0 && J.k > 0 && performance.now() - t0 >= ms) return false;
+    if ((J.k & 7) === 0 && J.k > from && performance.now() - t0 >= ms) return false; // (at least 8 a call, however small the budget)
     const z = 1 - (2 * (J.k + 0.5)) / n, r = Math.sqrt(1 - z * z), a = J.k * 2.399963229728653, d = [r * Math.cos(a), r * Math.sin(a), z];
     const h = relief(body, d);
     if (h > 0) J.hs.push(h);

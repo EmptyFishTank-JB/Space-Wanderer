@@ -42,7 +42,8 @@ const SHEETS = {
   'life-alien': [V('alien', 20, 30, 'alien', 4, 50), V('alien', -30, 120, 'alien', 40, 300, 0.45, -0.05)],
   // (the follow-ups' views: a stand of one species far enough to be impostors, and grass on rough ground; `only` as a closeup's)
   fixes: [{ ...V('earth', 33, -112, 'any', 7, 75, 0.55, -0.06), only: 'agave', share: 0.5 }, { ...V('earth', 33, -112, 'any', 2.5, 16, 0.55, -0.1), only: 'agave', share: 0.5 },
-    { ...V('earth', 62, 100, 'any', 14, 110, 0.5, -0.03), only: 'pine', share: 0.25 }, V('earth', 46.52, 9.02, 'alpine', 1.6, 12, 0.55, -0.05), V('earth', 46.6, 8.9, 'alpine', 2.2, 25, 0.55, -0.12)],
+    { ...V('earth', 62, 100, 'any', 14, 110, 0.5, -0.03), only: 'pine', share: 0.25 }, V('earth', 46.52, 9.02, 'alpine', 1.6, 12, 0.55, -0.05), V('earth', 46.6, 8.9, 'alpine', 2.2, 25, 0.55, -0.12), V('earth', 46.56, 9.08, 'any', 1.0, 14, 0.4, -0.04),
+    { ...V('earth', 50.5, 10, 'forest', 120, 260, 0.5, -0.02), ship: true }], // (the ship landed in a wood: the trees under its hull cleared)
   edge: [V('earth', 50.5, 10, 'forest', 50, 600, 0.45, -0.12), V('earth', 50.5, 10, 'forest', 500, 4000, 0.45, -0.1), V('earth', 50.5, 10, 'forest', 5000, 25000, 0.45, -0.18)],
 };
 // a closeup a species: where it grows (or anywhere green with ?floraonly)
@@ -103,7 +104,7 @@ function planView(q, name, target = null, look = null) {
   let aim = v3.mul(tgt, R + relief(body, tgt) + aimH / 1000);
   if (q.pitch) aim = v3.add(aim, v3.mul(up, q.pitch * q.dist / 1000));
   const lf = lookFrame(p, aim, up);
-  return { name, world: q.world, system: WORLDS[q.world].system, body: WORLDS[q.world].body, mt: s.t, sunSin: +s.sin.toFixed(3), p: lf.p, f: lf.f, u: lf.u, only: look ? look.only : q.only || null, share: q.share || 0 };
+  return { name, world: q.world, system: WORLDS[q.world].system, body: WORLDS[q.world].body, mt: s.t, sunSin: +s.sin.toFixed(3), p: lf.p, f: lf.f, u: lf.u, only: look ? look.only : q.only || null, share: q.share || 0, ship: q.ship ? v3.norm(tgt) : null };
 }
 function closeupOf(id) {
   const [lat, lon] = HOME[id], q = V('earth', lat, lon, 'any', 1, 10, 0.55);
@@ -145,6 +146,7 @@ const placeJs = async ([v]) => {
   fc.p = wp(v.p); fc.f = wd(v.f); fc.u = wd(v.u); fc.r = Vv.norm(Vv.cross(fc.f, fc.u)); fc.v = [0, 0, 0]; fc.hud = false; fc.note = null; fc.lock = true; fc.attach = 'world'; fc.rel = null; fc.fov = 1.25;
   s.look = null; sh.dock = null; sh.fr = { kind: 'spin', id: body.id }; sh.gear = false; sh.v = [0, 0, 0]; sh.throttle = 0; sh.mode = 'normal'; sh.flash = 0;
   sh.p = Vv.add(v.p, Vv.mul(v.f, -0.6));
+  if (v.ship) { const C = await import('/src/flight/craft.js'); const n = Vv.norm(v.ship), e = Vv.norm(Vv.cross(body.basis[2], n)); sh.gear = true; C.placeOnGround(sc, sh, body.id, n, e); sh.mode = 'landed'; (await import('/src/flight/flora-collide.js')).syncFloraPads(sc, [sh]); } // (the free camera holds the game still: the clearing is made here)
 };
 const floraJs = async () => { const m = await import('/src/flight/gpu-ground-draw.js'), g = m.gpuGround(); return g && g.last ? { ...(g.last.flora || {}), plants: g.last.plants, rocks: g.last.rocks, draws: g.last.draws } : null; };
 const twoFrames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));

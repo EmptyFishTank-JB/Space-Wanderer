@@ -262,7 +262,7 @@ export class GpuFlora {
       gl.drawArraysInstanced(gl.TRIANGLES, 0, GRASS_BLADES * 3, fr.G.n); draws++;
     }
     gl.bindVertexArray(null);
-    this.last = { draws, meshes: fr.N.imp, groups: fr.N.groups.length, imps: fr.N.nImp, far: this.farN, grass: fr.G.n, baked: this.nBaked, total: this.A.sv.length, ms: +this.flora.stats.ms.toFixed(2), fading: this.flora.stats.fading, farBusy: !!this.flora.far.job };
+    this.last = { draws, shipClear: +fr.pc[3].toFixed(2), meshes: fr.N.imp, groups: fr.N.groups.length, imps: fr.N.nImp, far: this.farN, grass: fr.G.n, baked: this.nBaked, total: this.A.sv.length, ms: +this.flora.stats.ms.toFixed(2), fading: this.flora.stats.fading, farBusy: !!this.flora.far.job };
     return draws;
   }
 }

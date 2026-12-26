@@ -9,14 +9,14 @@ import { GRASS_RINGS, CELLS, RING_N } from './gpu-flora-glsl.js';
 export const RING_UNI = 16;
 export { GRASS_RINGS, RING_N };
 
-/** A ring's static offsets (kept on S): each vertex's sink (the shore's water side, m, body-fixed) and its geomorph's rise (hTD - hD, m), from the triangle table's texels. */
-function ringStatic(S, crisp) {
+/** A ring's static offsets (kept on S): each vertex's sink (the shore's water side, m, body-fixed) and its geomorph's rise (hTD - hD, m; zero where the look is not the crisp one), from the triangle table's texels. */
+function ringStatic(S) {
   if (S.grassStatic) return S.grassStatic;
   const N = RING_N * RING_N, sink = new Float64Array(N * 3), rise = new Float64Array(N), T = S.T, idx = S.idx;
   for (let t = 0; t < idx.length / 3; t++) for (let k = 0; k < 3; k++) {
     const v = idx[t * 3 + k];
     for (let z = 0; z < 3; z++) if (S.disp[t * 9 + k * 3 + z]) sink[v * 3 + z] = S.disp[t * 9 + k * 3 + z];
-    if (crisp && !S.skip[t]) rise[v] = T[(t * STAT_TEXELS + 12) * 4 + k] - T[(t * STAT_TEXELS + 7) * 4 + k];
+    if (!S.skip[t]) rise[v] = T[(t * STAT_TEXELS + 12) * 4 + k] - T[(t * STAT_TEXELS + 7) * 4 + k];
   }
   return (S.grassStatic = { sink, rise });
 }
@@ -32,7 +32,7 @@ export function grassGround(body, slots, morph, out = null) {
   G.uni.fill(0);
   const mid = (CELLS / 2) * RING_N + CELLS / 2;
   for (let k = 0; k < GRASS_RINGS && k < slots.length; k++) {
-    const { g, S, vx } = slots[k], st = ringStatic(S, !!morph), d = g.dir, N = RING_N * RING_N, P = new Float64Array(N * 3);
+    const { g, S, vx } = slots[k], st = ringStatic(S), d = g.dir, N = RING_N * RING_N, P = new Float64Array(N * 3);
     for (let v = 0; v < N; v++) {
       let lift = 0;
       if (morph) {

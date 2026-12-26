@@ -449,6 +449,12 @@ def paint_atlas(seed=7):
         a = rng.uniform(-1.3, 1.3)
         L = rng.uniform(0.55, 0.95) * 60
         stroke(t, 32 + rng.uniform(-3, 3), 62, 32 + np.sin(a) * L * 0.6, 62 - np.cos(a) * L, 0.5, vary([60, 96, 52], rng, 0.15))
+    # (more needles, thicker, so a crown keeps its body at a distance; their own draws, so the tiles painted after are as they were)
+    more = np.random.default_rng(seed + 231)
+    for k in range(90):
+        a = more.uniform(-1.45, 1.45)
+        L = more.uniform(0.3, 0.9) * 60
+        stroke(t, 32 + more.uniform(-5, 5), 62 - more.uniform(0, 8), 32 + np.sin(a) * L * 0.62, 60 - np.cos(a) * L, 0.9, vary([56, 90, 50], more, 0.18))
     # a fern frond: a midrib, its pinnae shrinking to the tip
     t = tile_px('fern')
     stroke(t, 32, 63, 32, 2, 0.7, [60, 96, 40])
