@@ -95,7 +95,7 @@ Frame time on SwiftShader (a processor standing in for the card, for shape only)
 - The eye's numbers come from these eight scenes only. Day land (0.17) is close to the band's top (0.22), so a brighter snowfield or desert at noon may stop down a little.
 - The Beetle's cab looking down at ground lit pale by its headlamps stops down to about 0.79: the pool loses its white blow-out but goes grayer.
 - A processor sync mid-frame (`syncs`) still clips above white, as in phase 1, so the glare is weaker on frames that sync.
-- In the bridge view at the giant star the app's own effects are not the card's (`frameState.fx` is null there, bloom is the processor's on bytes). The glare then reads BLOOM from the flight's options (`view.js postOpts`) and runs anyway.
+- In the bridge view at the giant star the app's own effects are not the card's (`frameState.fx` is null there, bloom is the processor's on bytes). The glare then reads BLOOM from the flight's options (`view.js postOpts`) and runs anyway. **Since 2026-12-26 the bridge's effects are the card's** where the view outside is seen (the walk's interior is laid over the view in the card's frame and the effects run after it there: `docs/gpu-everything/README.md`); the glare now reads the app's own BLOOM.
 
 ## Not built yet (TODO item 6's phases 2 to 4)
 
