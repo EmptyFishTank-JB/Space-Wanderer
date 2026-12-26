@@ -84,11 +84,11 @@ test('the layer order: the processor\'s picture under, the card\'s frame (grid, 
     // the card's draws, in the order they ran: the bubbles' rays drawn to their own picture while the map is drawn (before the frame is
     // presented), then the frame: the geometry's draws with the bubbles' picture (a blit) among them
     const draws = GL_LOG.filter((x) => /^(geo|tri):/.test(x)), firstGeo = draws.findIndex((x) => x.startsWith('geo:'));
-    assert.ok(firstGeo === 1 && draws[0].startsWith('tri:'), `the rays first, on the picture's own texture (${draws.join(' ')})`);
+    assert.ok(firstGeo === 3 && draws.slice(0, 3).every((x) => x.startsWith('tri:')), `the rays first, on the picture's own texture (${draws.join(' ')})`); // (edited for stage 4, docs/galaxy-map/gpu-stage4.md: the card bins the bubbles itself first, a pass for the boxes and one for the tiles' bits, then the rays)
     const blit = draws.findIndex((x, k) => k > firstGeo && x.startsWith('tri:'));
     assert.ok(blit > firstGeo + 1, `the bubbles' picture is laid after the grid, the stems and the stars' passes (${draws.join(' ')})`);
     assert.ok(draws.slice(firstGeo, blit).every((x) => x.startsWith('geo:')) && draws.slice(blit + 1).length >= 1 && draws.slice(blit + 1).every((x) => x.startsWith('geo:')), 'geometry before it (grid, stems, stars, rings) and after it (the route, the pick, the arrows)');
-    assert.equal(draws.filter((x) => x.startsWith('tri:')).length, 2, 'the rays once, the picture laid once');
+    assert.equal(draws.filter((x) => x.startsWith('tri:')).length, 4, 'the boxes, the bits and the rays once, the picture laid once'); // (edited for stage 4: the two binning passes before the rays)
     // the 2D: the card's frame is put on the picture after the picture's own drawing and before the layer of labels (a canvas of its own)
     const iCard = log.indexOf('card');
     assert.ok(iCard >= 0 && iCard === log.length - 1, `the card's frame last: the labels and panels are in it (${log.join(' ')})`); // (edited for stage 3, docs/galaxy-map/gpu-stage3.md: the labels' layer is recorded into the card's frame, so no 2D layer is laid over it)

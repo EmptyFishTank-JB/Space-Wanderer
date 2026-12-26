@@ -530,8 +530,8 @@ export const bubbleRadius = (pop) => (pop > 1e3 ? BUBBLE_MIN + 0.9 * Math.log10(
  * stars and the filter lets it through (gal.hereShown). -> [{ pos, faction, pop }]
  */
 export const bubbleStars = (gal, mw) => gal.stars.filter((s) => s.inhabited && s.faction && !(s.filtered ?? s.hidden) && (!mw || (s.vis ?? 1) > 0.25));
-export function bubbleItems(gal, mw) {
-  const items = bubbleStars(gal, mw).map((s) => ({ pos: s.pos, faction: s.faction, pop: s.pop || 0 }));
+export function bubbleItems(gal, mw, stars = bubbleStars(gal, mw)) {
+  const items = stars.map((s) => ({ pos: s.pos, faction: s.faction, pop: s.pop || 0 }));
   if (gal.here.faction && gal.hereShown !== false && !gal.stars.some((s) => s.id === gal.here.id)) items.push({ pos: gal.here.pos, faction: gal.here.faction, pop: gal.here.pop });
   return items;
 }

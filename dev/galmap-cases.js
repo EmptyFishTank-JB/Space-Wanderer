@@ -89,3 +89,15 @@ export const POCKET_REAL = [
   { name: 'pocket-real-b', o: { real: true, focus: [-2, 17, -3], yaw: 0.6, pitch: 0.5, dist: 24, show: { grid: false } } },
 ];
 
+const by = (n) => GEO_SHOTS.find((s) => s.name === n).o;
+/** The stage 3 views (dev/galmap-stage3.js, tools/galmap-rec.mjs): the whole galaxy, its disk edge-on and tilted, a sector close, a plotted route, a bubble, the REALISTIC view. */
+export const STAGE3_CASES = {
+  'galaxy-whole': { real: true, focus: [26000, 0, 0], yaw: -1.2, pitch: 1.0, dist: 120000, here: [0, 0, 0] },
+  'galaxy-edge': { real: true, focus: [26000, 0, 0], yaw: -0.4, pitch: 0.08, dist: 90000, here: [0, 0, 0] },
+  'galaxy-tilt': { real: true, focus: [26000, 0, 0], yaw: -0.9, pitch: 0.3, dist: 75000, here: [0, 0, 0] },
+  'sector-close': { real: true, focus: [2600, 1300, 0], yaw: -0.9, pitch: 0.55, dist: 900, here: [0, 0, 0] },
+  route: { ...by('route-lanes'), bubbles: true },
+  bubble: { real: true, focus: [-75.1, 297, 60.9], yaw: -1.9, pitch: 0.5, dist: 22, pick: [-75.1, 297, 60.9], bubbles: true },
+  realistic: { ...SOL, dist: 40, realistic: true, bubbles: true },
+};
+

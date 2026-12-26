@@ -161,6 +161,9 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0, fine = null) {
   const stemR = effectiveRadius(M.stemR == null ? STEM_RADIUS_DEFAULT : M.stemR, cam.dist), markR = effectiveRadius(M.markR == null ? MARK_RADIUS_DEFAULT : M.markR, cam.dist), marker = M.marker || 'foot', brush = { px: (x, y, c, a) => addPx(R, x, y, c, a), line: (x0, y0, x1, y1, c, a) => addLine(R, x0, y0, x1, y1, c, a), fine: fine ? (draw) => fine.push(draw) : null };
   // (two passes: every stem and footprint first, then the stars, so a star is never under another's stem)
   const todo = [], sizeK = gal.sysSize == null ? SIZE_DEFAULT : gal.sysSize, popK = gal.popScale == null ? POP_SCALE_DEFAULT : gal.popScale; // (the SYSTEM SIZE and POPULATION SCALING rows)
+  // (stage 4: the stars given a place on the screen (s.at) and a foot (s.foot) this frame, in the stars' order: what the map's picking, names and
+  // marks look through afterward, instead of every one of the field's stars again; gal.mwAt, gal.mwFoot)
+  const atList = (gal.mwAt = []), footList = (gal.mwFoot = []);
   for (const s of gal.stars) {
     s.at = null; s.foot = null; s.rpx = 0;
     let stemmed = false, footR = 0;
@@ -168,13 +171,13 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0, fine = null) {
     if (s.hidden || k < 0.02) continue; // (hidden is hidden, the pick and the jump too: only a plotted route's stop is kept drawn, by the map's data)
     const q = proj(s.pos);
     // (where its stem meets the grid, drawn or not, even with the star itself off the screen: what the sight snaps to)
-    if (k > 0.25) { const ft = proj([s.pos[0], s.pos[1], z0]); if (inWin(ft)) s.foot = [ft.x, ft.y]; }
+    if (k > 0.25) { const ft = (proj.xyz ? proj.xyz(s.pos[0], s.pos[1], z0) : proj([s.pos[0], s.pos[1], z0])); if (inWin(ft)) { s.foot = [ft.x, ft.y]; footList.push(s); } }
     if (!inWin(q)) continue;
-    if (k > 0.25) s.at = [q.x, q.y];
+    if (k > 0.25) { s.at = [q.x, q.y]; atList.push(s); }
     const c = s.mcolor ? (s.reach ? s.mcolor : mix(s.mcolor, [40, 40, 50], 0.3)) : s.reach ? s.color : mix(s.color, [40, 40, 50], 0.6); // (a map mode's color for it, or its class's)
     // close in, every star on its stem down (or up) to the grid, a footprint where it meets it
     if (stemR > 0) {
-      const foot = proj([s.pos[0], s.pos[1], z0]);
+      const foot = (proj.xyz ? proj.xyz(s.pos[0], s.pos[1], z0) : proj([s.pos[0], s.pos[1], z0]));
       // (fainter the farther from the camera, as the old map's, and from the grid's center, so the near ones read and
       // the far side of the cube isn't a forest of them)
       // (only the systems within the stem radius of the grid's center have them, fading out toward its edge: a sphere
@@ -186,7 +189,7 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0, fine = null) {
         // (the stem: as bright as ever but fine, as the grid's lines, fading out over its last pixels before the star)
         if (fine) fine.push((cx) => strokeStem(cx, q, foot, sc, fade)); else addLine(R, q.x, q.y, foot.x, foot.y, sc, fade);
         // (the footprint: a small circle on the grid, seen as the grid is: its two axes projected, the circle from them)
-        const rr = footR, ex = proj([s.pos[0] + rr, s.pos[1], z0]), ey = proj([s.pos[0], s.pos[1] + rr, z0]);
+        const rr = footR, ex = proj.xyz ? proj.xyz(s.pos[0] + rr, s.pos[1], z0) : proj([s.pos[0] + rr, s.pos[1], z0]), ey = proj.xyz ? proj.xyz(s.pos[0], s.pos[1] + rr, z0) : proj([s.pos[0], s.pos[1] + rr, z0]);
         if (ex && ey && fine) fine.push((cx) => drawFooting(cx, { x: foot.x, y: foot.y, ex: [ex.x - foot.x, ex.y - foot.y], ey: [ey.x - foot.x, ey.y - foot.y] }, [1], sc, Math.min(1, fade * 2)));
         else if (ex && ey) for (let i = 0; i < 8; i++) { const c0 = COS8[i], s0 = SIN8[i]; addPx(R, foot.x + (ex.x - foot.x) * c0 + (ey.x - foot.x) * s0, foot.y + (ex.y - foot.y) * c0 + (ey.y - foot.y) * s0, sc, Math.min(1, fade * 2)); }
       }
@@ -220,7 +223,7 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0, fine = null) {
     if (markA > 0.02) {
       const fc = FACTION_RING[s.faction] || [200, 200, 200], al = k * depth * markA;
       let foot = null;
-      if (footR > 0) { const f0 = proj([s.pos[0], s.pos[1], z0]), ex = proj([s.pos[0] + footR, s.pos[1], z0]), ey = proj([s.pos[0], s.pos[1] + footR, z0]); if (f0 && ex && ey) foot = { x: f0.x, y: f0.y, ex: [ex.x - f0.x, ex.y - f0.y], ey: [ey.x - f0.x, ey.y - f0.y] }; }
+      if (footR > 0) { const f0 = (proj.xyz ? proj.xyz(s.pos[0], s.pos[1], z0) : proj([s.pos[0], s.pos[1], z0])), ex = proj([s.pos[0] + footR, s.pos[1], z0]), ey = proj([s.pos[0], s.pos[1] + footR, z0]); if (f0 && ex && ey) foot = { x: f0.x, y: f0.y, ex: [ex.x - f0.x, ex.y - f0.y], ey: [ey.x - f0.x, ey.y - f0.y] }; }
       drawMarker(brush, marker, s, q, foot, fc, gal.t || 0, s.pos[0] % 7, al, marker === 'station' && s.station, markGrow(s.rpx)); // (the station looked for only for the glyph that shows it)
     }
   }

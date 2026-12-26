@@ -122,6 +122,96 @@ export function buildHaze(spheres, cols, cam, size, view, opts = {}) {
   return { n, dims, cam, view, size, inst };
 }
 
+/**
+ * The haze's WORLD instances (stage 4, docs/galaxy-map/gpu-stage4.md): the same list as buildHaze's before the camera is applied, each
+ * sphere (and pocket ball) [x, y, z relative to the origin O, r] [0, 0, 0, 0] [cr, cg, cb, color weight], in buildHaze's order; the card
+ * (gpu/haze-gl.js) works out each one's camera-axes place and texel box in its vertex shader, so the list goes up once a set, not every frame.
+ * -> { n, inst, O }.
+ */
+export function hazeWorld(spheres, cols, O, opts = {}) {
+  const all = opts.fill ? spheres.concat(hazeBlobs(opts.fill, opts.spheres || spheres)) : spheres, enclosed = new Set();
+  if (opts.fill) for (const rg of opts.fill.regions) for (const i of rg.list) if (spheres[i] && spheres[i].fi !== rg.fi) enclosed.add(i);
+  const n = all.length, inst = new Float32Array(Math.max(1, n) * STRIDE);
+  all.forEach((s, k) => {
+    const c = cols[s.fi] || [200, 200, 200], o = k * STRIDE;
+    inst[o] = s.pos[0] - O[0]; inst[o + 1] = s.pos[1] - O[1]; inst[o + 2] = s.pos[2] - O[2]; inst[o + 3] = s.r;
+    inst[o + 8] = c[0] / 255; inst[o + 9] = c[1] / 255; inst[o + 10] = c[2] / 255; inst[o + 11] = enclosed.has(k) ? ENCLOSED_W : 1;
+  });
+  return { n, inst, O };
+}
+/**
+ * hazeWorld's list kept from frame to frame and UPDATED as the set changes (a turning or panning view drops and adds a few spheres every
+ * frame: the whole list sent up again each time was more than buildHaze's own): each sphere keeps a slot (an emptied one has r 0, which the
+ * card's vertex shader draws nothing for), the pocket balls follow the spheres' slots, and only the slots written since are sent
+ * (take(): { full } or { runs: [[first, past]] } in instances). sync() returns whether anything changed.
+ */
+export class HazeWorld {
+  constructor() { this.O = null; this.cap = 0; this.inst = new Float32Array(0); this.slotOf = new Map(); this.free = []; this.top = 0; this.full = true; this.dirty = []; this.sig = ''; this.blobAt = 0; this.blobN = 0; this.fillKey = null; this.cw = new Map(); }
+  get n() { return this.blobAt + this.blobN; }
+  sync(spheres, cols, C, { fill = null, setSig = '' } = {}) {
+    const far = this.O && Math.hypot(C[0] - this.O[0], C[1] - this.O[1], C[2] - this.O[2]) > 256;
+    if (setSig && setSig === this.sig && (fill ? fill.sig : '-') === this.fillKey && !far) return false;
+    const colKey = cols.map((c) => c.join()).join(';');
+    if (!this.O || far || colKey !== this.colKey || spheres.length + BLOB_MAX > this.cap) this.reset(C, spheres.length, colKey);
+    const O = this.O, I = this.inst, seen = new Set();
+    const put = (q, s, cw) => { const o = q * STRIDE, c = cols[s.fi] || [200, 200, 200]; I[o] = s.pos[0] - O[0]; I[o + 1] = s.pos[1] - O[1]; I[o + 2] = s.pos[2] - O[2]; I[o + 3] = s.r; I[o + 8] = c[0] / 255; I[o + 9] = c[1] / 255; I[o + 10] = c[2] / 255; I[o + 11] = cw; this.mark(q); };
+    // (a foreign sphere in a pocket: by the fill's own spheres' places where it names them (bubblefill.js posOf), so a fill made for the set of a
+    // few frames ago, shown while a new one is worked out, still marks the same spheres; else by index, as buildHaze)
+    const enclosed = new Set(), regFi = new Map();
+    if (fill && fill.posOf) for (const rg of fill.regions) for (const i of rg.list) { const p = fill.posOf[i]; if (!p) continue; let f = regFi.get(p); if (!f) regFi.set(p, (f = new Set())); f.add(rg.fi); }
+    else if (fill) for (const rg of fill.regions) for (const i of rg.list) if (spheres[i] && spheres[i].fi !== rg.fi) enclosed.add(i);
+    const isEnclosed = (s, k) => { if (!regFi.size) return enclosed.has(k); const f = regFi.get(s.pos); if (!f) return false; for (const v of f) if (v !== s.fi) return true; return false; };
+    spheres.forEach((s, k) => {
+      const key = s.pos, cw = isEnclosed(s, k) ? ENCLOSED_W : 1;
+      let q = this.slotOf.get(key);
+      if (q !== undefined && (I[q * STRIDE + 3] !== Math.fround(s.r) || I[q * STRIDE + 8] !== Math.fround((cols[s.fi] || [200])[0] / 255))) q = undefined; // (the same place, another sphere)
+      if (q === undefined) { q = this.slotOf.get(key); if (q === undefined) q = this.free.length ? this.free.pop() : this.top++; this.slotOf.set(key, q); put(q, s, cw); }
+      else if (I[q * STRIDE + 11] !== cw) { I[q * STRIDE + 11] = cw; this.mark(q); }
+      seen.add(key);
+    });
+    for (const [key, q] of this.slotOf) if (!seen.has(key)) { this.slotOf.delete(key); I[q * STRIDE + 3] = 0; this.mark(q); this.free.push(q); }
+    // the pocket balls, after the spheres' slots (all of them again when the fill changed)
+    const fk = fill ? fill.sig : '-';
+    if (fk !== this.fillKey || this.blobAt !== this.cap - BLOB_MAX) {
+      const blobs = fill ? hazeBlobs(fill, spheres) : [];
+      this.blobAt = this.cap - BLOB_MAX; this.blobN = Math.min(BLOB_MAX, blobs.length);
+      for (let e = 0; e < BLOB_MAX; e++) { const q = this.blobAt + e; if (e < this.blobN) put(q, blobs[e], 1); else if (I[q * STRIDE + 3] !== 0) { I[q * STRIDE + 3] = 0; this.mark(q); } }
+      this.fillKey = fk;
+    }
+    this.sig = setSig || `${Math.random()}`;
+    return true;
+  }
+  reset(C, n, colKey) {
+    this.O = C.map((v) => Math.round(v)); this.colKey = colKey;
+    let cap = 1024; while (cap < (n + BLOB_MAX) * 1.25) cap *= 2;
+    this.cap = cap; this.inst = new Float32Array(cap * STRIDE); this.slotOf.clear(); this.free = []; this.top = 0; this.full = true; this.dirty = []; this.fillKey = null; this.blobAt = 0; this.blobN = 0;
+  }
+  mark(q) { if (!this.full) this.dirty.push(q); }
+  /** The instances to send since the last call: { full } or { runs: [[first, past]] } (merged). */
+  take() {
+    if (this.full) { this.full = false; this.dirty.length = 0; return { full: true, runs: [] }; }
+    const d = this.dirty.sort((a, b) => a - b), runs = [];
+    for (const q of d) { const l = runs[runs.length - 1]; if (l && q <= l[1]) l[1] = Math.max(l[1], q + 1); else runs.push([q, q + 1]); }
+    this.dirty = [];
+    return runs.length > 256 ? { full: true, runs: [] } : { full: false, runs };
+  }
+}
+/** How many of the spheres (and the fill's pocket balls) buildHaze would keep before its cap: those whose silhouette reaches a texel in reach. */
+export function hazeCount(spheres, cam, size, view, fill = null) {
+  const { C, f, r: R, u } = cam, { S } = hazeDims(size.w, size.h), [ti0, tj0, ti1, tj1] = hazeTexels(size, view), all = fill ? spheres.concat(hazeBlobs(fill, spheres)) : spheres;
+  let n = 0;
+  for (const s of all) {
+    const mx = s.pos[0] - C[0], my = s.pos[1] - C[1], mz = s.pos[2] - C[2], b = silhouette(mx * f[0] + my * f[1] + mz * f[2], mx * R[0] + my * R[1] + mz * R[2], mx * u[0] + my * u[1] + mz * u[2], s.r, cam);
+    if (b && Math.min(ti1, Math.floor(b.x1 / S - 0.5)) >= Math.max(ti0, Math.ceil(b.x0 / S - 0.5)) && Math.min(tj1, Math.floor(b.y1 / S - 0.5)) >= Math.max(tj0, Math.ceil(b.y0 / S - 0.5))) n++;
+  }
+  return n;
+}
+/** The texels whose centers lie in the window and one beyond it (buildHaze's ti0, tj0, ti1, tj1). */
+export function hazeTexels(size, view) {
+  const { bw, bh, S } = hazeDims(size.w, size.h);
+  return [Math.max(0, Math.ceil((view.x0 - S) / S - 0.5)), Math.max(0, Math.ceil((view.y0 - S) / S - 0.5)), Math.min(bw - 1, Math.floor((view.x1 + S) / S - 0.5)), Math.min(bh - 1, Math.floor((view.y1 + S) / S - 0.5))];
+}
+
 // ───────── the processor's rasterizer ─────────
 export const ACC = 5; // floats a texel of the accumulation: the colors' sum of w c (3), the sum of w, the sum of x^P
 

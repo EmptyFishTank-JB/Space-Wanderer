@@ -15,22 +15,12 @@
 //     composites    a WebGL canvas drawn into a 2D canvas (drawImage)      copies   a 2D canvas drawn into another
 //     draws         WebGL draw calls                       ops2d   2D fills and strokes (fillRect, fill, stroke): processor drawing
 import { galmapShooter } from './galmap-shot.js';
-import { GEO_SHOTS } from './galmap-cases.js';
+import { STAGE3_CASES } from './galmap-cases.js';
 import { STAR_BUDGET_GPU } from '../src/flight/panels.js';
 import { gridContext } from '../src/flight/hudfont.js';
 
-const by = (n) => GEO_SHOTS.find((s) => s.name === n).o;
-const SOL = { real: true, focus: [0, 0, 0], yaw: -1.2, pitch: 0.45 };
-/** The stage 3 views (budget: the card's, as the game gives it; the processor's own 3,000 is used when gpu is false). */
-export const CASES = {
-  'galaxy-whole': { real: true, focus: [26000, 0, 0], yaw: -1.2, pitch: 1.0, dist: 120000, here: [0, 0, 0] },
-  'galaxy-edge': { real: true, focus: [26000, 0, 0], yaw: -0.4, pitch: 0.08, dist: 90000, here: [0, 0, 0] },
-  'galaxy-tilt': { real: true, focus: [26000, 0, 0], yaw: -0.9, pitch: 0.3, dist: 75000, here: [0, 0, 0] },
-  'sector-close': { real: true, focus: [2600, 1300, 0], yaw: -0.9, pitch: 0.55, dist: 900, here: [0, 0, 0] },
-  route: { ...by('route-lanes'), bubbles: true },
-  bubble: { real: true, focus: [-75.1, 297, 60.9], yaw: -1.9, pitch: 0.5, dist: 22, pick: [-75.1, 297, 60.9], bubbles: true },
-  realistic: { ...SOL, dist: 40, realistic: true, bubbles: true },
-};
+/** The stage 3 views (budget: the card's, as the game gives it; the processor's own 3,000 is used when gpu is false): galmap-cases.js (tools/galmap-rec.mjs takes them too). */
+export const CASES = STAGE3_CASES;
 
 const N = { readPixels: 0, getImageData: 0, pictures: 0, tables: 0, tableBytes: 0, buffers: 0, bufferBytes: 0, composites: 0, copies: 0, draws: 0, ops2d: 0 };
 const zero = () => { for (const k of Object.keys(N)) N[k] = 0; };
@@ -71,7 +61,7 @@ const shoot = galmapShooter(gridContext(canvas.getContext('2d'), SCALE));
 const canvasB = document.createElement('canvas'); canvasB.width = canvas.width; canvasB.height = canvas.height;
 const shootB = galmapShooter(gridContext(canvasB.getContext('2d', { willReadFrequently: true }), SCALE));
 const optsFor = (name, gpu, extra = {}) => {
-  const o = { ...CASES[name], ...extra, gpu: !!gpu, finish: true, fillSync: true };
+  const o = { ...CASES[name], ...extra, gpu: !!gpu, finish: true, fillSync: extra.fillSync ?? true }; // (fillSync false: the fill spread over frames, the game's way: tools/galmap-stage4.mjs pans so)
   if (!o.budget) o.budget = gpu ? STAR_BUDGET_GPU : 3000;
   if (!gpu) { o.step = o.step || 3; o.cap = o.cap || 500; } // (the processor's own moving map: its 3x3 ray blocks and 500 bubbles, as in the game)
   o.fieldKey = `${name}|${o.budget}`; // (one star field for the case, the camera turning over it)
@@ -80,16 +70,18 @@ const optsFor = (name, gpu, extra = {}) => {
 window.stage3 = {
   cases: Object.keys(CASES),
   shot(name, { gpu = true, frames = 4, ...extra } = {}) { const info = shoot({ ...optsFor(name, gpu, extra), frames }); return { name, gpu, drawnStars: info.drawnStars, stars: info.stars, geoOnCard: info.geo.gpu, bubblesOnCard: info.drawn.gpu, frame: info.geo.frame || null }; },
-  measure(name, { gpu = true, frames = 12, turn = 0.004, ...extra } = {}) {
+  measure(name, { gpu = true, frames = 12, turn = 0.004, motion = 'orbit', from = 0, ...extra } = {}) {
     const o0 = optsFor(name, gpu, extra), rows = [];
     shoot({ ...o0, frames: 2 }); // (the warm-up: programs built, textures up, the star field chosen)
+    // motion 'orbit': the camera turning round its target; 'pan': the target sliding across the plane, 0.4% of the camera's distance a frame (tools/galmap-stage4.mjs)
+    const at = (i0) => { const i = i0 + from; return (motion === 'pan' ? { routeAt: o0.focus, focus: [o0.focus[0] + o0.dist * 0.004 * (i + 1), o0.focus[1] + o0.dist * 0.002 * (i + 1), o0.focus[2]] } : { yaw: o0.yaw + turn * (i + 1) }); }; // (from: the frames start that many in, for a run measured a frame at a time)
     for (let i = 0; i < frames; i++) {
       zero();
-      const info = shoot({ ...o0, yaw: o0.yaw + turn * (i + 1), frames: 1 });
+      const info = shoot({ ...o0, ...at(i), frames: 1 });
       rows.push({ ms: info.ms, recMs: gpu ? info.ms - info.geo.ms : info.ms, cardMs: gpu ? info.geo.ms : 0, ...N, geoOnCard: info.geo.gpu, full: !!info.geo.full, bubblesOnCard: info.drawn.gpu, drawnStars: info.drawnStars });
     }
     const med = (k) => { const v = rows.map((r) => r[k]).sort((a, b) => a - b); return v[v.length >> 1]; };
-    const out = { name, gpu, frames, drawnStars: rows[0].drawnStars, geoOnCard: rows.every((r) => r.geoOnCard), bubblesOnCard: rows.every((r) => r.bubblesOnCard), msMedian: med('ms'), msMean: rows.reduce((a, r) => a + r.ms, 0) / rows.length, recMs: med('recMs'), cardMs: med('cardMs'), full: rows.every((r) => r.full) };
+    const out = { name, gpu, frames, drawnStars: rows[0].drawnStars, geoOnCard: rows.every((r) => r.geoOnCard), bubblesOnCard: rows.every((r) => r.bubblesOnCard), msMedian: med('ms'), msMean: rows.reduce((a, r) => a + r.ms, 0) / rows.length, recMs: med('recMs'), recP90: rows.map((r) => r.recMs).sort((a, b) => a - b)[Math.floor(rows.length * 0.9)], cardMs: med('cardMs'), full: rows.every((r) => r.full) };
     for (const k of Object.keys(N)) out[k] = med(k);
     return out;
   },

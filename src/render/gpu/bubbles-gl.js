@@ -5,15 +5,28 @@
 // canvas for the map's context to drawImage; anything wrong on the way (no WebGL2, the card lost, a shader that won't
 // build, an error) and nothing is drawn: the caller draws the same picture on the processor, and three failures in a row
 // turn the card's bubbles off until a reload.
-import { buildScene, nextStep, BUBBLE_MS, BUBBLE_HARD_MS } from '../bubbles3d.js';
+import { buildScene, nextStep, BUBBLE_MS, BUBBLE_HARD_MS, SMOOTH_REACH, bubbleSmooth } from '../bubbles3d.js';
 import { cloudVolume, VOL } from '../bubbletex.js';
 import { mapGl, mapGlSized } from './mapgl.js';
 import { forgetGeoFrame } from './mapgeo-gl.js';
-import { BUBBLES_VS, bubblesFragment } from './bubbles-glsl.js';
-import { packScene, frameUniforms, TILE, GPU_MAX } from './bubbles-pack.js';
+import { BUBBLES_VS, bubblesFragment, bubblesWorldFragment, BOX_FS, BIN_FS } from './bubbles-glsl.js';
+import { packScene, frameUniforms, TILE, GPU_MAX, TEXW } from './bubbles-pack.js';
+import { BubbleWorld } from './bubbles-world.js';
 
 /** The shader's samplers and the texture units they're bound to. */
 export const SAMPLERS = { uSph: 0, uWall: 1, uIdx: 2, uTile: 3, uFac: 4, uVol: 5, uReg: 6, uRTile: 7, uSdf: 8 };
+/** The world scene's (stage 4) units: the tiled shader's, and the spheres' flags, the tiles' bits and the items' boxes. */
+export const WORLD_SAMPLERS = { ...SAMPLERS, uFlag: 10, uBin: 11, uBox: 12 };
+/**
+ * Who bins the bubbles to the screen's tiles: 'card' (stage 4, docs/galaxy-map/gpu-stage4.md: the scene kept in the world from frame to
+ * frame, bubbles-world.js, and binned by the card each frame, so a moving camera sends nothing up but uniforms) or 'processor' (stage 1's:
+ * buildScene each picture, the whole scene sent up). The probe page and the tests can ask for either.
+ */
+let binning = 'card';
+export function setBubbleBinning(how) { binning = how === 'processor' ? 'processor' : 'card'; }
+export const bubbleBinning = () => binning;
+/** What the last picture sent up (the card's binning: only what the world's update changed; the processor's: the whole scene), for the harness. */
+export const bubbleUploads = { texels: 0, bytes: 0, calls: 0, worldMs: 0, builds: 0, updates: 0 };
 
 function shader(gl, type, src) {
   const s = gl.createShader(type);
@@ -200,6 +213,150 @@ export class GpuBubbles {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     return !first;
   }
+  // ───────── stage 4: the world scene, binned by the card ─────────
+  /** The world scene's ray program for a smooth mode ('shade-world', 'march-world'), and the box and bin programs: built on first use. */
+  worldProgram(mode) {
+    const gl = this.gl;
+    let r = this.progs[`${mode}-world`];
+    if (r) return r;
+    const p = gl.createProgram();
+    gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, BUBBLES_VS));
+    gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, bubblesWorldFragment({ shade: !mode.startsWith('march'), hitsArray: mode.endsWith('-array') })));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the bubbles' world shader: ${gl.getProgramInfoLog(p)}`);
+    gl.useProgram(p);
+    for (const [name, unit] of Object.entries(WORLD_SAMPLERS)) gl.uniform1i(gl.getUniformLocation(p, name), unit);
+    const u = {};
+    for (const name of ['uF', 'uR', 'uU', 'uC', 'uFoc', 'uView', 'uLow', 'uStep', 'uTilePx', 'uCl0', 'uCl1', 'uAtlas', 'uK', 'uReach', 'uN', 'uBinO', 'uBinN', 'uGrid', 'uE']) u[name] = gl.getUniformLocation(p, name);
+    r = this.progs[`${mode}-world`] = { p, u };
+    return r;
+  }
+  auxProgram(name, fs, uniforms) {
+    const gl = this.gl;
+    let r = this.progs[name];
+    if (r) return r;
+    const p = gl.createProgram();
+    gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, BUBBLES_VS));
+    gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the bubbles' ${name} pass: ${gl.getProgramInfoLog(p)}`);
+    gl.useProgram(p);
+    for (const [sn, unit] of Object.entries(WORLD_SAMPLERS)) gl.uniform1i(gl.getUniformLocation(p, sn), unit);
+    const u = {};
+    for (const n of uniforms) u[n] = gl.getUniformLocation(p, n);
+    r = this.progs[name] = { p, u };
+    return r;
+  }
+  /** An unsigned integer texture (RGBA32UI, nearest) of at least w x h as a framebuffer's color: the box and bin passes' targets. */
+  uintTarget(key, w, h) {
+    const gl = this.gl;
+    let t = this[key];
+    if (!t) t = this[key] = { tex: gl.createTexture(), fbo: gl.createFramebuffer(), w: 0, h: 0 };
+    if (t.w < w || t.h < h) {
+      gl.deleteTexture(t.tex); t.tex = gl.createTexture();
+      t.w = Math.max(w, t.w); t.h = Math.max(h, Math.ceil(t.h * 1.25), h);
+      gl.activeTexture(gl.TEXTURE0 + (key === 'boxT' ? WORLD_SAMPLERS.uBox : WORLD_SAMPLERS.uBin));
+      gl.bindTexture(gl.TEXTURE_2D, t.tex);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, t.w, t.h);
+      for (const [k, val] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, val);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.tex, 0);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== 0x8CD5 && !gl.isContextLost()) // (FRAMEBUFFER_COMPLETE)
+        throw new Error('the bubbles\' binning target is not complete');
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    return t;
+  }
+  /**
+   * The world's textures up, only what changed since the last picture (bubbles-world.js WorldTex.take: whole where a copy was made or grew
+   * or most of it changed, else its runs of texels). Counts what went up in bubbleUploads.
+   */
+  uploadWorld(world) {
+    const gl = this.gl, ws = this.wstore || (this.wstore = {});
+    let texels = 0, calls = 0, bytes = 0;
+    for (const [name, T] of Object.entries(world.tex)) {
+      const unit = WORLD_SAMPLERS[name], one = T.ch === 1;
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      let st = ws[name];
+      const fresh = !st || st.rows !== T.rows || st.world !== world;
+      if (fresh) {
+        if (st) gl.deleteTexture(st.tex);
+        st = ws[name] = { tex: gl.createTexture(), rows: T.rows, world };
+        gl.bindTexture(gl.TEXTURE_2D, st.tex);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, one ? gl.R32F : gl.RGBA32F, TEXW, T.rows);
+        for (const [k, val] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, val);
+      } else gl.bindTexture(gl.TEXTURE_2D, st.tex);
+      const up = T.take();
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      if (fresh || up.full) { gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, TEXW, T.rows, one ? gl.RED : gl.RGBA, gl.FLOAT, T.data); texels += TEXW * T.rows; calls++; bytes += T.data.byteLength; continue; }
+      for (const [a, b] of up.runs) {
+        const y = Math.floor(a / TEXW), x = a - y * TEXW, n = b - a;
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, n, 1, one ? gl.RED : gl.RGBA, gl.FLOAT, T.data.subarray(a * T.ch, b * T.ch));
+        texels += n; calls++; bytes += n * T.ch * 4;
+      }
+    }
+    Object.assign(bubbleUploads, { texels, calls, bytes });
+  }
+  /**
+   * One picture of the world scene: its changes up, then three passes on the card: the items' screen boxes, each tile's bit masks, and the
+   * rays (the window only, one texel for each step x step block of it). U: frameUniforms' numbers and uE (the eye relative to the world's
+   * origin). Returns whether the ray pass was timed (as draw()).
+   */
+  drawWorld(world, P, U, step = 1) {
+    const gl = this.gl, [W, H] = U.size, [x0, y0, x1, y1] = U.view, lw = Math.max(1, Math.ceil((x1 - x0) / step)), lh = Math.max(1, Math.ceil((y1 - y0) / step));
+    this.uploadWorld(world);
+    if (!this.uploadAtlas(P.atlas)) throw new Error('the bubbles\' filled regions are bigger than the card\'s 3D textures');
+    const cap = world.cap, nr = world.nr, nw = P.noWalls ? 0 : world.walls, gw = Math.max(1, Math.ceil((x1 - x0) / TILE)), gh = Math.max(1, Math.ceil((y1 - y0) / TILE));
+    const blendBins = U.k > 0 && !P.shade;
+    const sT = Math.ceil(cap / 128), gT = blendBins ? sT : 0, wT = Math.ceil(nw / 128), rT = Math.ceil(nr / 128), binO = [0, sT, sT + gT, sT + gT + wT], binN = [sT, gT, wT, rT], binW = Math.max(1, sT + gT + wT + rT);
+    this.lastBins = { binO, binN, gw, gh, binW, cap, nw, nr };
+    gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.disable(gl.SCISSOR_TEST);
+    gl.bindVertexArray(this.vao);
+    // 1. the boxes
+    const nBox = 2 * cap + nr, boxRows = Math.max(1, Math.ceil(nBox / TEXW)), bt = this.uintTarget('boxT', TEXW, boxRows);
+    const bx = this.auxProgram('box', BOX_FS, ['uE', 'uF', 'uR', 'uU', 'uC', 'uFoc', 'uK', 'uReach', 'uView', 'uCap', 'uNR']);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, bt.fbo); gl.viewport(0, 0, TEXW, boxRows); gl.useProgram(bx.p);
+    gl.uniform3fv(bx.u.uE, U.e); gl.uniform3fv(bx.u.uF, U.f); gl.uniform3fv(bx.u.uR, U.r); gl.uniform3fv(bx.u.uU, U.u); gl.uniform2fv(bx.u.uC, U.c); gl.uniform1f(bx.u.uFoc, U.foc);
+    gl.uniform1f(bx.u.uK, U.k || 0); gl.uniform1f(bx.u.uReach, U.reach || 0); gl.uniform4fv(bx.u.uView, U.view); gl.uniform1i(bx.u.uCap, cap); gl.uniform1i(bx.u.uNR, nr);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    // 2. the tiles' bits
+    const tiles = gw * gh, nt = this.uintTarget('binT', binW, tiles);
+    const bn = this.auxProgram('bin', BIN_FS, ['uView', 'uTilePx', 'uGW', 'uCap', 'uNW', 'uNR', 'uShade', 'uK', 'uBinO']);
+    gl.activeTexture(gl.TEXTURE0 + WORLD_SAMPLERS.uBox); gl.bindTexture(gl.TEXTURE_2D, bt.tex);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, nt.fbo); gl.viewport(0, 0, binW, tiles); gl.useProgram(bn.p);
+    gl.uniform4fv(bn.u.uView, U.view); gl.uniform1f(bn.u.uTilePx, TILE); gl.uniform1i(bn.u.uGW, gw); gl.uniform1i(bn.u.uCap, cap); gl.uniform1i(bn.u.uNW, nw); gl.uniform1i(bn.u.uNR, nr);
+    gl.uniform1i(bn.u.uShade, P.shade ? 1 : 0); gl.uniform1f(bn.u.uK, U.k || 0); gl.uniform4iv(bn.u.uBinO, binO);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    // 3. the rays
+    this.ensureOut(lw, lh); this.drawn++; this.pic = { w: W, h: H, view: [x0, y0, x1, y1], step };
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    const mode = (P.shade || !U.k ? 'shade' : 'march') + (hitsArray ? '-array' : ''), { p: prog, u } = this.worldProgram(mode);
+    gl.useProgram(prog);
+    gl.activeTexture(gl.TEXTURE0 + WORLD_SAMPLERS.uBin); gl.bindTexture(gl.TEXTURE_2D, nt.tex);
+    gl.activeTexture(gl.TEXTURE0 + WORLD_SAMPLERS.uSdf); gl.bindTexture(gl.TEXTURE_3D, this.tex.uSdf);
+    gl.activeTexture(gl.TEXTURE0 + WORLD_SAMPLERS.uVol); gl.bindTexture(gl.TEXTURE_3D, this.tex.uVol);
+    gl.uniform3f(u.uAtlas, P.atlas ? P.atlas.nx : 1, P.atlas ? P.atlas.ny : 1, P.atlas ? P.atlas.nz : 1);
+    gl.uniform1i(u.uN, cap); gl.uniform3fv(u.uE, U.e); gl.uniform4iv(u.uBinO, binO); gl.uniform4iv(u.uBinN, binN); gl.uniform2i(u.uGrid, gw, gh);
+    gl.uniform3fv(u.uF, U.f); gl.uniform3fv(u.uR, U.r); gl.uniform3fv(u.uU, U.u); gl.uniform2fv(u.uC, U.c); gl.uniform1f(u.uFoc, U.foc);
+    gl.uniform4fv(u.uView, U.view); gl.uniform2i(u.uLow, lw, lh); gl.uniform1i(u.uStep, step); gl.uniform1i(u.uTilePx, TILE); gl.uniform3fv(u.uCl0, U.cl0); gl.uniform3fv(u.uCl1, U.cl1);
+    gl.uniform1f(u.uK, U.k || 0); gl.uniform1f(u.uReach, U.reach || 0);
+    gl.viewport(0, 0, lw, lh);
+    const key = `${mode}-world`, first = !this.prime.has(key); this.prime.add(key);
+    const q = first ? null : this.timer.begin();
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (q) this.timer.end(q, step);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return !first;
+  }
+  /** The last picture's tile bits read back (the tests' and the harness's check against the processor's lists; never in a frame): { w, h, data: Uint32Array }. */
+  readBins(which = 'binT') {
+    const gl = this.gl, t = this[which];
+    if (!t) return null;
+    const out = new Uint32Array(t.w * t.h * 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
+    try { gl.readPixels(0, 0, t.w, t.h, gl.RGBA_INTEGER, gl.UNSIGNED_INT, out); } finally { gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
+    return { w: t.w, h: t.h, data: out };
+  }
   /** Waits for the card with a 1-pixel read of the picture's texture: the time (ms) from t0 to the card being done. */
   syncMs(t0) {
     const gl = this.gl;
@@ -297,6 +454,8 @@ let inst = null, failures = 0, off = false, standIn;
 /** A stand-in for the card (the tests'): { render(...) -> { canvas, n, walls } | null }, or undefined to use the real one. */
 export function setGpuBubblesForTest(s) { standIn = s; }
 
+/** The card's bubbles' instance (the harness's: its world and readBins), or null. */
+export const gpuBubblesInst = () => inst;
 /** Whether the card's bubbles can be tried at all (no WebGL2, or three failures in a row, and they can't). */
 export const gpuBubblesOff = () => off;
 /** Forget the failures (a reload does; the tests). */
@@ -321,12 +480,26 @@ export function renderBubblesGpu(spheres, cols, cam, size, view, t, opts = {}) {
     const at = opts.fill && opts.fill.regions && opts.fill.regions.length ? opts.fill.atlas : null;
     if (at && (at.nx > inst.sdfMax || at.ny > inst.sdfMax || at.nz > inst.sdfMax)) return null; // (the filled regions' atlas is bigger than this card's 3D textures: the processor draws it, and the card is not counted as failing)
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
-    const sc = buildScene(spheres, cols, cam, size, view, { cell: TILE, max: opts.max || GPU_MAX, fill: opts.fill, smooth: opts.smooth, smoothMode: opts.smoothMode });
-    if (opts.noWalls) sc.wStart.fill(0); // (for the probe page: no tile has a wall)
     // the ray step: forced (a still shot, the harness), else the card's own, moved by what the pictures cost (above)
     const forced = opts.step === 1 || opts.step === 2 || opts.step === 3 ? opts.step : 0, step = forced || stepState.step;
     for (const r of inst.timer.take()) noteBubbleMs(r.step, r.ms, 'timer'); // (the timer queries that came in since: for the step in use only)
-    const gl = m.gl, packed = packScene(sc), frame = frameUniforms(sc, t), tDraw = performance.now(), timed = inst.draw(packed, frame, step);
+    let sc, timed, tDraw;
+    const gl = m.gl;
+    if (binning === 'card') { // (stage 4: the world scene updated with what changed, binned by the card)
+      const kS = opts.smooth != null ? Math.max(0, +opts.smooth || 0) : bubbleSmooth(), shade = kS > 0 && opts.smoothMode === 'shade', fill = opts.fill && opts.fill.regions && opts.fill.regions.length ? opts.fill : null;
+      const W = inst.world || (inst.world = new BubbleWorld()), tw = performance.now();
+      W.sync(spheres, opts.facs || cols.map((c) => c.join()), cols, fill, { kS, shade, C: cam.C, setSig: opts.setSig || '' });
+      Object.assign(bubbleUploads, { worldMs: performance.now() - tw, builds: W.stats.builds, updates: W.stats.updates });
+      sc = { n: W.n, nw: W.walls, cam, view, size, kS, reach: SMOOTH_REACH * kS };
+      const frame = { ...frameUniforms(sc, t), e: W.eye(cam.C) };
+      const P = { shade, noWalls: !!opts.noWalls, atlas: fill ? { key: fill.sig, nx: fill.atlas.nx, ny: fill.atlas.ny, nz: fill.atlas.nz, data: fill.atlas.data } : null };
+      tDraw = performance.now(); timed = inst.drawWorld(W, P, frame, step);
+    } else {
+      sc = buildScene(spheres, cols, cam, size, view, { cell: TILE, max: opts.max || GPU_MAX, fill: opts.fill, smooth: opts.smooth, smoothMode: opts.smoothMode });
+      if (opts.noWalls) sc.wStart.fill(0); // (for the probe page: no tile has a wall)
+      const packed = packScene(sc), frame = frameUniforms(sc, t);
+      tDraw = performance.now(); timed = inst.draw(packed, frame, step);
+    }
     stepState.draws++;
     // (in the map's one frame, opts.layer, nothing is ever read back (stage 3, docs/galaxy-map/gpu-stage3.md): with no clock the frames' own pace moves the step, noteMapFrame)
     if (opts.layer && !inst.timer.available && !forced) noteMapFrame(typeof performance !== 'undefined' ? performance.now() : 0, step);
