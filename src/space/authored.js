@@ -75,7 +75,7 @@ export const KELVARIS = {
     dry: true, // (stage 3's regions on an ice world: only those listed here)
     fields: [
       { kind: 'canyon', count: 16, lat: [8, 68], r: [18, 34], lam: [1600, 2600], h: [160, 320], width: [2600, 4200], az: null, calm: true }, // (rift zones)
-      { kind: 'ridges', count: 6, r: [5, 9], lam: [80, 130], h: [5, 11], a: 0.85 }, // (pressure ridges)
+      { kind: 'ridges', count: 6, r: [5, 9], lam: [80, 130], h: [8, 17], a: 0.85 }, // (pressure ridges)
     ],
     colors: { sand: [196, 210, 228], pave: [176, 192, 212], strata: [158, 188, 220] }, // (snow, old ice, blue ice)
   },
@@ -110,7 +110,7 @@ export const NYXAR = {
   geology: { rangeM: 2600, beltWidth: 0.15, detailM: 110, scarpM: 600 },
   landforms: {
     fields: [
-      { kind: 'canyon', count: 9, lat: [34, 56], r: [26, 44], lam: [1500, 2400], h: [450, 800], width: [2800, 4400], az: null, calm: true }, // (the fog canyons, in the wet country short of the lakes)
+      { kind: 'canyon', count: 9, lat: [50, 68], r: [26, 44], lam: [1500, 2400], h: [450, 800], width: [2800, 4400], az: null, calm: true }, // (the fog canyons, in the wet country short of the lakes)
       { kind: 'playa', count: 4, lat: [28, 45], r: [8, 18], lam: [1000, 1000], h: [0, 0] },
       { kind: 'badlands', count: 8, lat: [24, 56], r: [20, 40], lam: [500, 520], h: [60, 110] },
       { kind: 'yardang', count: 9, lat: [30, 50], r: [30, 70], lam: [140, 240], h: [30, 70], a: 0.85 },
