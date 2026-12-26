@@ -107,7 +107,7 @@ export function* climateGen(P, b) {
         }
         ocean[k] = d;
       }
-      if ((jj & 15) === 15) yield;
+      if ((jj & 7) === 7) yield;
     }
   }
   // the winds by latitude (weather.js windOf: u east, v north), and where each cell's air was a step back (the step: a cell's height, dy km), as four cells and weights
@@ -127,8 +127,8 @@ export function* climateGen(P, b) {
       let v = 0; for (let c = 0; c < 4; c++) v += wq[k * 4 + c] * hk[i0[k * 4 + c]];
       hu[k] = v;
     }
+    if ((j & 15) === 15) yield;
   }
-  yield;
   // the moisture and the sea's air carried on the wind until they settle (a step a sweep: as many sweeps as a wind needs to cross the widest continent)
   let q = new Float32Array(N), m = new Float32Array(N), q2 = new Float32Array(N), m2 = new Float32Array(N);
   const rain = new Float32Array(N), kE = 1 - Math.exp(-L / 600), kM = 1 - Math.exp(-L / 300), mDecay = Math.exp(-L / 1400), base = L / 4000, recycle = 0.55;
@@ -147,7 +147,7 @@ export function* climateGen(P, b) {
   const S = { W, H, N, q, m, q2, m2, i0, wq, sea, oro, rowRate, rowCap, L, rain, kE, kM, mDecay, recycle };
   for (let it = 0; it < sweeps; it++) {
     sweep(S, it === sweeps - 1);
-    if (it & 1) yield;
+    yield;
   }
   q = S.q; m = S.m;
   // into millimeters a year, smoothed over the land (the wind's steps shouldn't show); the temperatures
@@ -156,6 +156,7 @@ export function* climateGen(P, b) {
   const tmp = new Float32Array(N);
   for (let pass = 0; pass < 2; pass++) {
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      if (i === 0 && (j & 15) === 15) yield;
       const k = j * W + i;
       let sw = 0, sr = 0;
       for (let dj = -1; dj <= 1; dj++) { const jj = j + dj; if (jj < 0 || jj >= H) continue; for (let di = -1; di <= 1; di++) { const qk = jj * W + ((i + di + W) % W); if (sea[qk] !== sea[k]) continue; const w = (di ? 1 : 2) * (dj ? 1 : 2); sw += w; sr += w * rr[qk]; } }
