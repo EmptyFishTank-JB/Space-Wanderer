@@ -185,7 +185,9 @@ export function wxColumn(body, tex, n, mt, lamG = 0, zM = 0) {
   // the rain shafts' noise under nimbostratus (wxDens: 200 m across, 3 km tall, drifting with the low wind) at the point's height
   const a1 = turn(1) * TAU, c1 = Math.cos(a1), s1 = Math.sin(a1), sc = Rm / 200 + zM / 3000;
   const shaft = smooth(0.3, 0.7, wxN((c1 * tx - s1 * ty) * sc + 1.3, (s1 * tx + c1 * ty) * sc + 1.3, tz * sc + 1.3));
-  const rainNs = cNs > 0.02 ? 0.85 * cNs * (0.55 + 0.45 * shaft) : 0, rainCb = cCb > 0.02 ? 1.1 * smooth(0.35, 0.8, cb) : 0;
+  // (a total deck (Titan, Nyxar, a Venus) is all nimbostratus to the card: its rain at the ground comes in the systems the drifting noise still makes under it, a drizzle between them)
+  const thickK = thick ? 0.12 + 0.88 * smooth(0.62, 0.86, sR) : 1;
+  const rainNs = cNs > 0.02 ? 0.85 * cNs * (0.55 + 0.45 * shaft) * thickK : 0, rainCb = cCb > 0.02 ? 1.1 * smooth(0.35, 0.8, cb) : 0;
   return { sys, hum, ins, lift, heat, cNs, cCb, cb, mp: mpB, shaft, thick, rain: clamp(Math.max(rainNs, rainCb)), zt, parts: { n1, nH, nI, rd, dry, iceG, seaW, lee, itcz, trk, sub, tw, sR } };
 }
 // cbCellsId (the most cloud of the nine cells round it)
