@@ -88,3 +88,18 @@ export function setHand(gl, progs, k) {
 export function maskRead(mapV1, altKm, R) {
   return mapV1 ? { off: 0.5, sharp: coastSharp(altKm, R) } : { off: 0, sharp: 0 };
 }
+
+/**
+ * The ball's mask share at a map point (fu, fv: the map's texels, as the shader's worldColor has them), the shader's maskShare in JS (gpu-ocean-glsl.js): M the open-water mask (sea.js seaMaskOf,
+ * W x H bytes 0/1), off and sharp maskRead's, footTex the pixel's footprint in texels. Its half-way contour is wetAt's on a map world of version 1 once sharp is 1 (tests/handoff-fade.test.mjs).
+ */
+export function maskShare(M, W, H, fu, fv, off, sharp, footTex = 0) {
+  let gu = fu - off;
+  if (gu < 0) gu += W;
+  const i0 = Math.min(Math.floor(gu), W - 1), j0 = Math.floor(fv), i1 = (i0 + 1) % W, j1 = Math.min(H - 1, j0 + 1);
+  let a = gu - i0, b = fv - j0;
+  const w = Math.max(1 - sharp, footTex);
+  if (w < 1) { a = Math.min(1, Math.max(0, (a - 0.5) / w + 0.5)); b = Math.min(1, Math.max(0, (b - 0.5) / w + 0.5)); }
+  const m = (i, j) => M[j * W + i];
+  return (m(i0, j0) * (1 - a) + m(i1, j0) * a) * (1 - b) + (m(i0, j1) * (1 - a) + m(i1, j1) * a) * b;
+}
