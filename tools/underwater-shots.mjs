@@ -3,7 +3,7 @@
 //   node tools/underwater-shots.mjs [--realgpu] [--out docs/worlds/near/underwater] [--tag after] [--root DIR] [--worlds earth,damian] [--only shallow,mid] [--time] [--against before]
 //   -> <out>/<world>-<scene>-<tag>.png (and <world>-strip-<tag>.png: the underwater scenes in a row)
 // --root: another tree of the game to photograph the same way (the "before": a checkout of main). --against <tag>: the ABOVE-WATER scenes' pixels compared with <out>/<world>-<scene>-<tag>.png,
-// identical or not, the count of pixels that differ printed (the underwater view must not touch a picture taken above the water). --time: the frame's milliseconds (frozen frames, SwiftShader's
+// identical or not, the count of pixels that differ printed (the film's grain is off for the pictures: it moves every frame; --grain leaves it as set) (the underwater view must not touch a picture taken above the water). --time: the frame's milliseconds (frozen frames, SwiftShader's
 // unless --realgpu) with the underwater pass on and off (?under=0 is not a flag: the pass's own stats say what it cost), and the readbacks a frame.
 // Worlds: earth (real:sol, the golden run's Earth: a map-drawn world, its shelf by the distance to land) and damian (Damian 1020, the Mavis system's water world: clearer water, its own floor).
 // Scenes (each on a sunlit COAST found once a world, the same finder as tools/seabed-shots.mjs; the path runs seaward from a spot 9 km inland; Damian's reef has its own):
@@ -60,8 +60,9 @@ await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
 const browser = await chromium.launch(launchOptions(REAL));
 fs.mkdirSync(OUT, { recursive: true });
 const ctx = await browser.newContext({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 1 });
+if (args.includes('--grain')) await ctx.addInitScript(() => { window.__keepGrain = true; }); // (--grain: the film's grain left on: it moves every frame, so no two pictures are the same bytes)
 await ctx.addInitScript(() => {
-  try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); } catch { /* fine */ }
+  try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); if (!window.__keepGrain) localStorage.setItem('space-wanderer.filmGrain', '0'); } catch { /* fine */ }
   // (no random encounters while the pictures are taken: pirates and interdictions roll Math.random once a flight has gone on a while)
   let s = 0x2545f491; Math.random = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; };
 });

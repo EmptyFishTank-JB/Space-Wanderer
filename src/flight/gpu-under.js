@@ -50,7 +50,7 @@ export function waterOf(body, pal = null, floorM = null) {
     scatter = scatter.map((c, i) => c * Math.min(1.6, Math.max(0.5, pal.shallow[i] / ref[i])) ** 0.7);
   }
   if (floorM != null && floorM >= 0) {
-    const tb = Math.exp(-floorM / 20) * (ww ? 0.5 : 1); // (1 at the beach, a third at 20 m, nothing past 100)
+    const tb = Math.exp(-floorM / 12) * (ww ? 0.4 : 0.8); // (most at the beach, a fifth of that at 20 m, nothing past 80)
     kc = kc.map((k) => k * (1 + 1.6 * tb) + 0.05 * tb);
     kd = kd.map((k) => k * (1 + 0.8 * tb));
     scatter = scatter.map((c, i) => c * (1 + tb * [0.15, 0.1, -0.2][i]));
