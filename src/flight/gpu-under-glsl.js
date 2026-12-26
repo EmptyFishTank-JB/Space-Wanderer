@@ -29,6 +29,11 @@ vec2 ripple(vec2 q, float t) {
               cos(q.y * 1.9 - t * 1.1 + sin(q.x * 1.3 + t * 0.7)) * 0.5 + cos(q.y * 4.7 + q.x * 2.9 - t * 1.8) * 0.25) * 0.045;
 }
 float rippleH(vec2 q, float t) { return sin(q.x * 2.1 + t * 1.3 + sin(q.y * 1.7 - t * 0.9)) * 0.5 + sin(q.y * 1.9 - t * 1.1 + sin(q.x * 1.3 + t * 0.7)) * 0.5; }
+// the caustic net on what the light falls on: two of the ridge patterns crossing (the second turned and finer), the brighter of them, sharpened (its mean 0.25)
+float causNet(vec2 q, float t) {
+  float a = caustic(q, t), b = caustic(mat2(0.8, 0.6, -0.6, 0.8) * q * 1.37 + vec2(3.1, 1.7), t * 1.2), m = max(a, b);
+  return m * m * m;
+}
 // the sea's waves at a point p (m east, north of the eye): x the height over the sea's at the eye, yz its slope
 vec3 waves(vec2 p) {
   float h = 0.0; vec2 g = vec2(0.0);
@@ -39,12 +44,19 @@ vec3 waves(vec2 p) {
   }
   return vec3(h - uU[UH_SEA].z, g);
 }
-float tm, hSea, Rm, ripA;
+float tm, hSea, Rm, ripA, day;
+// the sky seen along a direction in the air (e, n, up): the horizon's paler band to the zenith's color, dimmed by night
+vec3 skyCol(vec3 ra) {
+  float el = clamp(ra.z, 0.0, 1.0);
+  vec3 sky = uU[UH_SKY].xyz;
+  vec3 zen = sky * (0.55 + 0.45 * day) * 0.95, hor = mix(sky, vec3(215.0, 225.0, 235.0), 0.35) * (0.5 + 0.5 * day);
+  return mix(hor, zen, pow(el, 0.6)) * (0.25 + 0.75 * day);
+}
 // the surface's height over the mean level at p, the curve of the world taken off
 float surfAt(vec2 p, out vec2 g) {
   vec3 w = waves(p);
   g = w.yz;
-  return hSea + w.x + ripA * rippleH(p * 0.9 + vec2(11.0, 5.0), tm) - dot(p, p) * 0.5 / Rm;
+  return hSea + w.x + ripA * (rippleH(p * 0.9 + vec2(11.0, 5.0), tm) - rippleH(vec2(11.0, 5.0), tm)) - dot(p, p) * 0.5 / Rm; // (the ripple, like the waves, taken from its own at the eye: the sea's height there is the processor's)
 }
 vec3 KD, KC, WS;
 float lum, dBlack;
@@ -71,7 +83,8 @@ void main() {
   float u = dot(rd, upC), rx = dot(rd, eC), ry = dot(rd, nC); // the ray in the world's up and a horizontal pair
   vec2 rh = vec2(rx, ry);
   KD = uU[UH_KD].xyz; KC = uU[UH_KC].xyz; WS = uU[UH_WAT].xyz;
-  float day = uU[UH_SUN].w, sunUp = uU[UH_SUN].z, sunOn = smoothstep(0.0, 0.12, sunUp);
+  day = uU[UH_SUN].w;
+  float sunUp = uU[UH_SUN].z, sunOn = smoothstep(0.0, 0.12, sunUp);
   vec3 Ls = normalize(uU[UH_SUN].xyz), Lw = uU[UH_LW].xyz;
   lum = 0.12 + 0.88 * day;
   dBlack = log(1024.0) / max(min(KD.x, min(KD.y, KD.z)), 1e-4);
@@ -135,10 +148,7 @@ void main() {
       float cost = sqrt(k);                                     // (the air's angle from the normal)
       vec3 ra = normalize(1.333 * rdw - (1.333 * cosi - cost) * nrm);
       float F0 = 0.02, fr = F0 + (1.0 - F0) * pow(1.0 - cost, 5.0), tr = 1.0 - fr;
-      float el = clamp(ra.z, 0.0, 1.0);
-      vec3 sky = uU[UH_SKY].xyz;
-      vec3 zen = sky * (0.55 + 0.45 * day) * 0.95, hor = mix(sky, vec3(215.0, 225.0, 235.0), 0.35) * (0.5 + 0.5 * day);
-      vec3 skyc = mix(hor, zen, pow(el, 0.6)) * (0.25 + 0.75 * day);
+      vec3 skyc = skyCol(ra);
       // the star, refracted in through each facet: a hard bright disc and a soft glow round it, broken up by the waves
       float sd = max(0.0, dot(ra, Ls)), disc = smoothstep(0.9993, 0.99985, sd) * 38.0, glow = pow(sd, 90.0) * 2.4 + pow(sd, 8.0) * 0.18;
       skyc += vec3(255.0, 246.0, 220.0) * (disc + glow) * sunOn;
@@ -167,9 +177,9 @@ void main() {
         vec3 LwC = Lw.x * eC + Lw.y * nC + Lw.z * upC;
         float ndl = max(0.0, dot(N, LwC)), px = (1.0 / zb) / FOC;   // (the pixel's size there, m)
         vec2 pc = pG + Lw.xy / max(Lw.z, 0.2) * dG;              // (where its light came down through the surface)
-        float cs = caustic(pc * 4.2, tm * 1.3), c3 = cs * cs * sqrt(cs); // (sharpened: the bright lines thin; its mean 0.17)
+        float c3 = causNet(pc * 2.6, tm * 1.3);
         float fade = smoothstep(0.15, 1.8, dG) * exp(-dG / 9.0) * clamp((0.75 / px - 3.0) / 5.0, 0.0, 1.0);
-        kc = 0.42 * fade * ndl * day * sunOn * (c3 / 0.171 - 1.0);
+        kc = 0.7 * fade * ndl * day * sunOn * (c3 / 0.252 - 1.0);
       }
       bc *= max(0.2, 1.0 + kc);
     }
@@ -195,6 +205,9 @@ void main() {
   }
   // the waterline: under the line the water's view, over it the frame as drawn, the meniscus between (a bright film over the line, its dark underside below)
   vec3 above = base.rgb * 255.0;
+  // (over the line with the eye at the waves: what the frame holds along a climbing ray at the waves' height over the eye is the sea's own mesh met from under it, where the drawn waves (the whole spectrum)
+  // stand a little over the processor's (its biggest waves): the air's sky is drawn there instead)
+  if (D > 0.0 && cov < 1.0 && u > 0.0 && zb > 0.0 && tG < 60.0 && zG > z0 + 0.02) { vec2 gn; if (abs(zG - surfAt(p0 + rh * tG, gn)) < 0.3 + 0.5 * amp) above = skyCol(vec3(rx, ry, u)); }
   vec3 c2 = mix(above, col, cov);
   if (men > 0.0) {
     vec3 film = hq > 0.0 ? min(above * 1.15 + uU[UH_SKY].xyz * 0.25, vec3(255.0)) : col * 0.45;
