@@ -305,8 +305,10 @@ void main() {
   vec2 d = u + S.xy;
   vec4 inv = uS[SH_INV];
   vec2 q = vec2(inv.x * d.x + inv.y * d.y, inv.z * d.x + inv.w * d.y);
-  float curve = uS[SH_EYE].z;
-  vec3 P = vec3(q, S.z - (q.x * q.x + q.y * q.y) * curve);
+  // (the sphere's own drop under the eye's tangent plane, r^2 / (R + sqrt(R^2 - r^2)), not the parabola r^2 / 2R: the parabola stands over the sphere by r^4 / 8R^3, 4 m at 300 km out and 30 m at
+  // 500, so from a few hundred km up the near sea's outer levels lay over low land a few meters above the sea's level and showed as flat patches of water that came and went: docs/approach-snaps)
+  float curve = uS[SH_EYE].z, Rc = 0.5 / curve, r2c = q.x * q.x + q.y * q.y;
+  vec3 P = vec3(q, S.z - r2c / (Rc + sqrt(max(Rc * Rc - r2c, 0.0))));
   vQ = P;
   vU = -S.xy;
   vec3 rel = P - vec3(0.0, 0.0, uS[SH_EYE].x);
