@@ -80,7 +80,7 @@ vec2 rivApply(vec3 off, float sp, float h0, float h1, bool young) {
     float lat = dot(v, sv), ma = t4.x, wob = t5.x, d;
     if (tt < 0.0) d = sqrt(lat * lat + tt * tt * L2);
     else if (tt > 1.0) d = sqrt(lat * lat + (tt - 1.0) * (tt - 1.0) * L2);
-    else d = abs(lat - ma * sin(3.14159265358979 * t4.y * t) - (wob != 0.0 ? wob * rWander(seed, (t * L) / t5.y) * 4.0 * t * (1.0 - t) : 0.0));
+    else d = abs(lat - ma * sin(6.283185307179586 * fract(0.5 * t4.y * t)) - (wob != 0.0 ? wob * rWander(seed, (t * L) / t5.y) * 4.0 * t * (1.0 - t) : 0.0));
     if (d - ma - abs(wob) >= reach) continue;
     float z = t2.x + (t2.y - t2.x) * t, hmax = t3.w;
     for (int k = 0; k < 2; k++) {

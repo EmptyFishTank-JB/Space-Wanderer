@@ -177,6 +177,7 @@ test('a patch\'s list holds every record its samples see, in their order, within
     const n = 2 ** L, ix = Math.floor(((u + 1) / 2) * n), iy = Math.floor(((v + 1) / 2) * n), off = patchOffsets(Rm, f, L, ix, iy), sM = edgeM(Rm, L) / N;
     const list = riverList(rv, off.c, patchRho(off), sM, []);
     assert.ok(list.length <= MAX_RIV);
+    assert.equal(new Set(list.map((R) => R.id)).size, list.length, 'no river twice in a list');
     const pos = new Map(list.map((R, k) => [R, k]));
     for (let s = 0; s < off.data.length; s += 4 * 37) {
       const p = [off.c[0] + off.data[s], off.c[1] + off.data[s + 1], off.c[2] + off.data[s + 2]], at = riversAt(rv, norm(p), sM, []);
