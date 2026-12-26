@@ -140,7 +140,15 @@ export function makeLeg(live, P, target, other, v0, deep, targetIsLive) {
   const L = v3.len(v3.sub(Bt, P)), dir = v3.mul(v3.sub(Bt, P), 1 / L);
   const arrive = targetIsLive ? arrivalDistance(live) : T.arrive, sEnd = L - arrive, sArr = L - EDGE_KM, ext = extentOf(live);
   const at = (s) => v3.add(P, v3.mul(dir, s));
-  const liveNear = (Q) => { const n = nearestSurface(live, Q).d, st = live.station ? v3.len(v3.sub(Q, live.station.c)) : Infinity; return { d: n, st }; };
+  // the live scene's worlds as flat numbers (world3d.js nearestSurface's sum, without its arrays: a leg's profile asks it thousands of times)
+  const nb = live.bodies.length, BW = new Float64Array(nb * 4);
+  live.bodies.forEach((b, i) => { BW[i * 4] = b.c[0]; BW[i * 4 + 1] = b.c[1]; BW[i * 4 + 2] = b.c[2]; BW[i * 4 + 3] = b.R; });
+  const stc = live.station ? live.station.c : null;
+  const liveNear = (Q) => {
+    let n = Infinity;
+    for (let i = 0; i < nb * 4; i += 4) { const x = Q[0] - BW[i], y = Q[1] - BW[i + 1], z = Q[2] - BW[i + 2], d = Math.sqrt(x * x + y * y + z * z) - BW[i + 3]; if (d < n) n = d; }
+    return { d: Math.max(0, n), st: stc ? Math.hypot(Q[0] - stc[0], Q[1] - stc[1], Q[2] - stc[2]) : Infinity };
+  };
   const nearAt = (s) => {
     const Q = at(s), dO = v3.len(v3.sub(Q, Bo)), dT = v3.len(v3.sub(Q, Bt));
     // the live system's worlds where the ship is among them; the other star's surface alone (its worlds aren't known yet)
@@ -243,8 +251,9 @@ export function crossTick(session, dt, ctx = {}) {
     const left = budget - (clock() - t0);
     if (left > 0.1) { const r = prepTick(d.scene, d.plan.warm, step, { targetId: d.plan.target, budgetMs: left }); J.worldTicks = r.pending ? J.worldTicks + 1 : CONTINUUM.worldTicks; }
   }
-  // the live system's worlds, made ready as ever while it's drawn (the pilot's own world-prep is off under session.jump)
-  if (ctx.worlds !== false && (J.phase === 'climb' || J.phase === 'in')) {
+  // the new system's worlds, made ready as ever on the way in (the pilot's own world-prep is off under session.jump; on the climb out the
+  // worlds left behind aren't wanted: their slices are the budget's waste)
+  if (ctx.worlds !== false && J.phase === 'in') {
     const left = budget - (clock() - t0);
     if (left > 0.1) prepTick(session.scene, legAt(leg, J.s), step, { targetId: session.target, budgetMs: left });
   }
