@@ -15,22 +15,12 @@
 //     composites    a WebGL canvas drawn into a 2D canvas (drawImage)      copies   a 2D canvas drawn into another
 //     draws         WebGL draw calls                       ops2d   2D fills and strokes (fillRect, fill, stroke): processor drawing
 import { galmapShooter } from './galmap-shot.js';
-import { GEO_SHOTS } from './galmap-cases.js';
+import { STAGE3_CASES } from './galmap-cases.js';
 import { STAR_BUDGET_GPU } from '../src/flight/panels.js';
 import { gridContext } from '../src/flight/hudfont.js';
 
-const by = (n) => GEO_SHOTS.find((s) => s.name === n).o;
-const SOL = { real: true, focus: [0, 0, 0], yaw: -1.2, pitch: 0.45 };
-/** The stage 3 views (budget: the card's, as the game gives it; the processor's own 3,000 is used when gpu is false). */
-export const CASES = {
-  'galaxy-whole': { real: true, focus: [26000, 0, 0], yaw: -1.2, pitch: 1.0, dist: 120000, here: [0, 0, 0] },
-  'galaxy-edge': { real: true, focus: [26000, 0, 0], yaw: -0.4, pitch: 0.08, dist: 90000, here: [0, 0, 0] },
-  'galaxy-tilt': { real: true, focus: [26000, 0, 0], yaw: -0.9, pitch: 0.3, dist: 75000, here: [0, 0, 0] },
-  'sector-close': { real: true, focus: [2600, 1300, 0], yaw: -0.9, pitch: 0.55, dist: 900, here: [0, 0, 0] },
-  route: { ...by('route-lanes'), bubbles: true },
-  bubble: { real: true, focus: [-75.1, 297, 60.9], yaw: -1.9, pitch: 0.5, dist: 22, pick: [-75.1, 297, 60.9], bubbles: true },
-  realistic: { ...SOL, dist: 40, realistic: true, bubbles: true },
-};
+/** The stage 3 views (budget: the card's, as the game gives it; the processor's own 3,000 is used when gpu is false): galmap-cases.js (tools/galmap-rec.mjs takes them too). */
+export const CASES = STAGE3_CASES;
 
 const N = { readPixels: 0, getImageData: 0, pictures: 0, tables: 0, tableBytes: 0, buffers: 0, bufferBytes: 0, composites: 0, copies: 0, draws: 0, ops2d: 0 };
 const zero = () => { for (const k of Object.keys(N)) N[k] = 0; };
