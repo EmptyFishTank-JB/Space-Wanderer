@@ -240,8 +240,14 @@ test('the near grass: patches round the eye on a grassland, none on a dead world
     assert.ok(dist < 60, `${dist} m`);
     assert.ok(Math.hypot(G.buf[o + 4], G.buf[o + 5], G.buf[o + 6]) > 3 && Math.hypot(G.buf[o + 4], G.buf[o + 5], G.buf[o + 6]) < 6, 'about 4 m a side');
     assert.ok(Math.abs(G.buf[o + 7]) < 5, 'the corners\' heights near the patch\'s');
+    const up = v3.cross([G.buf[o + 4], G.buf[o + 5], G.buf[o + 6]], [G.buf[o + 8], G.buf[o + 9], G.buf[o + 10]]);
+    assert.ok(v3.dot(v3.norm(up), d) > 0.99, 'u x v points out of the ground (the blades stand up on every cube face)');
   }
   assert.ok(grassAt(body, d, relief(body, d)).k > 0.5);
+  for (const [la, lo] of [[-3, 35], [-20, 140], [55, 40], [10, -60], [-35, -60], [45, 100]]) {
+    const q = atLatLon(body, la * D, lo * D), Gq = new Flora(A).grassFrame(body, v3.mul(q, body.R + relief(body, q) + 0.002), tex);
+    for (let k = 0; k < Gq.n; k++) { const o = k * INST, up = v3.cross([Gq.buf[o + 4], Gq.buf[o + 5], Gq.buf[o + 6]], [Gq.buf[o + 8], Gq.buf[o + 9], Gq.buf[o + 10]]); assert.ok(v3.dot(v3.norm(up), q) > 0.99, `${la}, ${lo}: the blades stand up`); }
+  }
   const dead = { b: { type: 'rocky' }, relief: 1, R: 3000, seed: 1 };
   assert.equal(F.grassFrame(dead, [0, 0, 3000.01], null).n, 0);
 });

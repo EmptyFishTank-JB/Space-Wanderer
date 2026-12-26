@@ -345,7 +345,10 @@ export class Flora {
           if (G.pk.size > 4000) G.pk.delete(G.pk.keys().next().value);
         }
         if (!pz) continue;
-        const a = hOf(f, i, j), b = hOf(f, i + 1, j), cc = hOf(f, i, j + 1), e = hOf(f, i + 1, j + 1), R = body.R, h0 = a.h;
+        const a = hOf(f, i, j), e = hOf(f, i + 1, j + 1), R = body.R, h0 = a.h;
+        // (the patch's u and v edges taken so u x v points out of the ground: half the cube's faces have their axes the other way round)
+        let b = hOf(f, i + 1, j), cc = hOf(f, i, j + 1);
+        { const u = v3.sub(b.d, a.d), w = v3.sub(cc.d, a.d); if (v3.dot(v3.cross(u, w), a.d) < 0) { const t = b; b = cc; cc = t; } }
         const P = (q) => [(q.d[0] * (R + h0) - eyeB[0]) * 1000, (q.d[1] * (R + h0) - eyeB[1]) * 1000, (q.d[2] * (R + h0) - eyeB[2]) * 1000];
         const o = P(a), pu = P(b), pv = P(cc);
         if (G.buf.length < (G.n + 1) * INST) { const nb = new Float32Array(G.buf.length * 2); nb.set(G.buf); G.buf = nb; }
