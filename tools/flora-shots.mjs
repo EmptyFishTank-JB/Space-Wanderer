@@ -106,9 +106,9 @@ function closeupOf(id) {
   const [lat, lon] = HOME[id], q = V('earth', lat, lon, 'any', 1, 10, 0.55);
   const { body } = sceneOf('earth'), d = findPlace(q);
   // the nearest plant to the place: with ?floraonly every plant is the species, so any will do; its size from the flora file
-  const its = plantsNear('earth', d, 120).filter((q) => q.h2 <= 0.06).sort((a, b) => v3.dot(b.nn, d) - v3.dot(a.nn, d));
+  const its = plantsNear('earth', d, 250).filter((q) => q.h2 <= 0.015).sort((a, b) => v3.dot(b.nn, d) - v3.dot(a.nn, d));
   const it = its[0], sp = FLORA.species.find((s) => s.id === id), nv = sp.variants.length, v = sp.variants[Math.min(nv - 1, Math.floor(it.h3 * nv))], s = 0.78 + 0.44 * it.h1, h = v.h * s;
-  const dist = Math.max(2.2, h * 2.1 + v.r * s);
+  const dist = Math.max(2.4, h * 1.75 + v.r * s * 1.2);
   return planView({ ...q, up: Math.max(0.8, h * 0.45), dist }, id, it.nn, { h: h * 0.45, only: id });
 }
 

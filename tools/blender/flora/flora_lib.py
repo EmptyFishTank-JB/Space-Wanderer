@@ -597,4 +597,10 @@ def paint_atlas(seed=7):
     t = tile_px('alien_gill')
     x = np.arange(64)[None, :]
     t[..., :3] = np.array([150, 140, 160]) * (0.6 + 0.4 * (np.sin(x / 64 * 2 * np.pi * 16) > 0))[..., None]; t[..., 3] = 255
+    # the transparent texels take their tile's mean color: the card's mip levels average them in, and black there would darken every far crown (and the impostors baked from it)
+    for (c, r, w, h) in TILES.values():
+        t = A[r * TILE:(r + h) * TILE, c * TILE:(c + w) * TILE]
+        m = t[..., 3] > 127
+        if m.any() and not m.all():
+            t[~m, :3] = t[m, :3].mean(axis=0)
     return np.clip(A, 0, 255).astype(np.uint8)

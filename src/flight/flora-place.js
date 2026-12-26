@@ -151,7 +151,7 @@ export function pickPlant(body, it, fl = floraOf(body)) {
   let out = null;
   if (fl && only) {
     // (a specimen here and there, the rest of the ground bare: one plant to look at)
-    if (it.h2 > 0.06) return (it._fl = null);
+    if (it.h2 > 0.015) return (it._fl = null);
     const nv = VARIANTS[only], v = Math.min(nv - 1, Math.floor(it.h3 * nv));
     const alienSp = only === 'lantern' || only === 'fan_tree' || only === 'spiral' || only === 'cap';
     out = { id: only, v, s: 0.78 + 0.44 * it.h1, tint: fl.family === 'alien' ? fl.hue : alienSp ? [0.78, 0.56, 0.96] : [1, 1, 1], biome: 'only', tree: TREES.has(only) };
