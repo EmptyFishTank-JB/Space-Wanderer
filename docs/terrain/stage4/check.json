@@ -1,0 +1,231 @@
+{
+ "card": "SwiftShader",
+ "viewport": "640x360, render scale 1",
+ "materials": false,
+ "frames": [
+  {
+   "world": "moon",
+   "view": "tycho",
+   "way": "before",
+   "medianMs": 533.3,
+   "patches": 123
+  },
+  {
+   "world": "moon",
+   "view": "copernicus-wall",
+   "way": "before",
+   "medianMs": 683.3,
+   "patches": 145
+  },
+  {
+   "world": "moon",
+   "view": "mare-imbrium",
+   "way": "before",
+   "medianMs": 416.7,
+   "patches": 150
+  },
+  {
+   "world": "moon",
+   "view": "small-craters",
+   "way": "before",
+   "medianMs": 916.6,
+   "patches": 211
+  },
+  {
+   "world": "mars",
+   "view": "olympus-mons",
+   "way": "before",
+   "medianMs": 516.7,
+   "patches": 83
+  },
+  {
+   "world": "mars",
+   "view": "olympus-scarp",
+   "way": "before",
+   "medianMs": 516.6,
+   "patches": 145
+  },
+  {
+   "world": "mars",
+   "view": "crater-field",
+   "way": "before",
+   "medianMs": 683.4,
+   "patches": 176
+  },
+  {
+   "world": "mars",
+   "view": "gale",
+   "way": "before",
+   "medianMs": 616.6,
+   "patches": 142
+  },
+  {
+   "world": "earth",
+   "view": "fuji",
+   "way": "before",
+   "medianMs": 1183.2,
+   "patches": 221
+  },
+  {
+   "world": "earth",
+   "view": "meteor-crater",
+   "way": "before",
+   "medianMs": 1633.2,
+   "patches": 312
+  },
+  {
+   "world": "moon",
+   "view": "tycho",
+   "way": "after",
+   "medianMs": 583.2,
+   "patches": 125
+  },
+  {
+   "world": "moon",
+   "view": "copernicus-wall",
+   "way": "after",
+   "medianMs": 599.9,
+   "patches": 151
+  },
+  {
+   "world": "moon",
+   "view": "mare-imbrium",
+   "way": "after",
+   "medianMs": 616.6,
+   "patches": 136
+  },
+  {
+   "world": "moon",
+   "view": "small-craters",
+   "way": "after",
+   "medianMs": 1349.9,
+   "patches": 219
+  },
+  {
+   "world": "mars",
+   "view": "olympus-mons",
+   "way": "after",
+   "medianMs": 516.7,
+   "patches": 101
+  },
+  {
+   "world": "mars",
+   "view": "olympus-scarp",
+   "way": "after",
+   "medianMs": 716.6,
+   "patches": 165
+  },
+  {
+   "world": "mars",
+   "view": "crater-field",
+   "way": "after",
+   "medianMs": 1049.9,
+   "patches": 192
+  },
+  {
+   "world": "mars",
+   "view": "gale",
+   "way": "after",
+   "medianMs": 1316.7,
+   "patches": 156
+  },
+  {
+   "world": "earth",
+   "view": "fuji",
+   "way": "after",
+   "medianMs": 916.6,
+   "patches": 226
+  },
+  {
+   "world": "earth",
+   "view": "meteor-crater",
+   "way": "after",
+   "medianMs": 1116.6,
+   "patches": 317
+  },
+  {
+   "world": "cratered",
+   "view": "saturated",
+   "way": "before",
+   "medianMs": 1266.7,
+   "patches": 197
+  },
+  {
+   "world": "cratered",
+   "view": "basin",
+   "way": "before",
+   "medianMs": 350.1,
+   "patches": 90
+  },
+  {
+   "world": "cratered",
+   "view": "saturated",
+   "way": "after",
+   "medianMs": 850,
+   "patches": 189
+  },
+  {
+   "world": "cratered",
+   "view": "basin",
+   "way": "after",
+   "medianMs": 449.9,
+   "patches": 94
+  },
+  {
+   "world": "volcanic",
+   "view": "shield",
+   "way": "before",
+   "medianMs": 366.6,
+   "patches": 110
+  },
+  {
+   "world": "volcanic",
+   "view": "shield-flank",
+   "way": "before",
+   "medianMs": 849.9,
+   "patches": 195
+  },
+  {
+   "world": "volcanic",
+   "view": "stratovolcano",
+   "way": "before",
+   "medianMs": 1266.5,
+   "patches": 203
+  },
+  {
+   "world": "volcanic",
+   "view": "cone-field",
+   "way": "before",
+   "medianMs": 866.5,
+   "patches": 249
+  },
+  {
+   "world": "volcanic",
+   "view": "shield",
+   "way": "after",
+   "medianMs": 433.3,
+   "patches": 126
+  },
+  {
+   "world": "volcanic",
+   "view": "shield-flank",
+   "way": "after",
+   "medianMs": 1083.3,
+   "patches": 209
+  },
+  {
+   "world": "volcanic",
+   "view": "stratovolcano",
+   "way": "after",
+   "medianMs": 1033.3,
+   "patches": 202
+  },
+  {
+   "world": "volcanic",
+   "view": "cone-field",
+   "way": "after",
+   "medianMs": 1550,
+   "patches": 258
+  }
+ ]
+}
