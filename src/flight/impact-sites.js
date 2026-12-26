@@ -23,9 +23,12 @@ export function impactKnobs(body, G) {
   const age = G.airless ? (b.volcanism ? 0.25 : G.activity < 0.6 ? 0.92 : 0.6) : thick ? 0.35 : 0.7;
   // (active: many; a living world or one with plates: its arcs; a big rocky world: a few old extinct shields, as Mars has; a small or icy world with none: none)
   const type = b.type || body.type, living = type === 'earth_like';
-  const volc = sol ? 0 : b.volcanism ? 0.8 : (b.tempK || 0) > 600 ? 0.6 : living ? 0.3 : type !== 'icy' && body.R > 2000 ? 0.12 : 0;
-  const maria = sol ? 0 : (b.type === 'rocky' || b.type === 'high_metal') && G.airless && body.R > 700 ? 0.5 : b.volcanism ? 0.4 : 0;
-  return { craters: 1, craterAge: age, volcanism: volc, maria, ...own };
+  // (a world drawn from a look of its own, made by hand (Kelvaris, Nyxar), grows none until its record asks: its landforms are its own job)
+  const own0 = sol || !!lookOf(b);
+  const volc = own0 ? 0 : b.volcanism ? 0.8 : (b.tempK || 0) > 600 ? 0.6 : living ? 0.3 : type !== 'icy' && body.R > 2000 ? 0.12 : 0;
+  const maria = own0 ? 0 : (b.type === 'rocky' || b.type === 'high_metal') && G.airless && body.R > 700 ? 0.5 : b.volcanism ? 0.4 : 0;
+  const craters = own0 && !sol && !craterSpots(b, body.texSeed).length ? 0 : 1; // (and a hand-made world whose look paints no craters has none)
+  return { craters, craterAge: age, volcanism: volc, maria, ...own };
 }
 
 /** The transition diameter (m) between simple and complex craters: about 3.2 km on Earth, inversely as gravity; ice is weaker. */
@@ -35,7 +38,7 @@ export const transitionM = (body) => (3200 * G0) / (body.g > 0 ? body.g : 1) * (
 export function cellParams(body, G, kn, sFine, rMax = Infinity) {
   const b = body.b || {}, air = b.atmosphere || body.atmosphere, Rm = body.R * 1000, S = clamp01(kn.craterAge);
   const thick = air === 'thick' || air === 'crushing', living = (b.type || body.type) === 'earth_like';
-  let base = G.airless ? 0.62 : thick ? 0.0003 : 0.3;
+  let base = G.airless ? 0.62 : thick ? 0.0003 : 0.45;
   if (living) base = 0; // (a living world's are its own: weathered away, buried, under the sea)
   if (b.volcanism && G.airless && !isSol(body)) base *= 0.3; // (a volcanic airless world is resurfaced)
   const drama = isSol(body) ? 1 : Math.min(1.3, G.drama / 1.6);

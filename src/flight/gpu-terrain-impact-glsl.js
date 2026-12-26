@@ -55,17 +55,17 @@ float impMask(vec3 off, float sp) {
   }
   return m;
 }
-float N0, N1, N2, N3, N4, iK, iBr, iDk;
+float N0, N1, N2, N3, N4, N5, iK, iBr, iDk;
 float iCrater(float R, float a, int seed, vec4 t2, vec4 t3, vec4 t4, float x, float cs, float sn, float sp, bool marks) {
   float d = t2.z, hr = t2.w, xf = t3.x, terN = t3.z, xe = t4.z;
   float ff = smth(2.0 * sp, 4.0 * sp, R), xr = x / (1.0 + 0.035 * N0), soft = smth(0.15, 0.85, a), h;
   if (xr < 1.0) {
     float t = xf > 0.0 ? clamp((xr - xf) / (1.0 - xf), 0.0, 1.0) : xr, s = t;
-    float ta = terN > 0.0 ? t3.w * smth(2.0 * sp, 5.0 * sp, ((1.0 - xf) * R) / terN) : 0.0;
-    if (ta > 0.0) { float k = t * terN + N1 * t * (1.0 - t), fl = floor(k); s = mix(t, (fl + smth(0.3, 0.7, k - fl)) / terN, ta); }
+    float ta = terN > 0.0 ? t3.w * smth(2.0 * sp, 5.0 * sp, ((1.0 - xf) * R) / terN) * smth(-0.6, 0.3, N5) : 0.0;
+    if (ta > 0.0) { float k = t * terN + 0.8 * N1 * t * (1.0 - t) * terN * 0.5, fl = floor(k); s = mix(t, (fl + smth(0.3, 0.7, k - fl)) / terN, ta); }
     h = hr - d + d * pow(max(s, 0.0), 2.0 - 0.5 * smth(0.0, 0.3, xf));
     if (t3.y > 0.0) { float xp = 0.17 * (1.0 + 0.25 * N2), u = xr / xp; if (u < 1.0) h += t3.y * smth(1.5 * sp, 4.0 * sp, xp * R) * pow(1.0 - u, 1.4) * (0.8 + 0.2 * N2); }
-    if (t4.x > 0.0) { float q = (xr - 0.5) / 0.06; h += t4.x * exp(-(q * q)) * (0.75 + 0.25 * N1); }
+    if (t4.x > 0.0) { float q = (xr - 0.5) / 0.06; h += t4.x * exp(-(q * q)) * (0.6 + 0.25 * N1); }
   } else h = (hr / (xr * xr * xr)) * (1.0 - smth(0.55 * xe, xe, xr)) * (1.0 + 0.35 * N3 * (1.0 - a) * smth(1.0, 1.4, xr) * smth(2.0 * sp, 6.0 * sp, R * 0.25));
   if (t4.y > 0.0) h -= t4.y * (2.0 - smth(1.41, 1.49, xr) - smth(1.96, 2.04, xr));
   if (soft > 0.0) { float q = (xr - 1.0) / 0.32; h = mix(h, (hr - d) * (1.0 - smth(0.0, 1.1, xr)) + hr * exp(-(q * q)) * (1.0 - smth(0.55 * xe, xe, xr)), soft); }
@@ -190,8 +190,9 @@ vec2 impApply(vec3 off, float sp, float hb0, float hb1) {
     }
     iBr = 0.0; iDk = 0.0;
     if (kind == 1) {
-      N0 = 0.7 * inz(vec3(cs * 3.0, sn * 3.0, 0.5), ikey(seed, 1)) + 0.3 * inz(vec3(cs * 9.0, sn * 9.0, 1.5), ikey(seed, 2));
-      N1 = inz(vec3(cs * 5.0, sn * 5.0, 2.5), ikey(seed, 3));
+      N0 = 0.6 * inz(vec3(cs * 3.0, sn * 3.0, 0.5), ikey(seed, 1)) + 0.25 * inz(vec3(cs * 9.0, sn * 9.0, 1.5), ikey(seed, 2)) + 0.15 * inz(vec3(cs * 21.0, sn * 21.0, 4.5), ikey(seed, 8));
+      N1 = inz(vec3(cs * 5.0, sn * 5.0, 2.5), ikey(seed, 3)) + 0.7 * inz(vec3(cs * 13.0, sn * 13.0, 7.5), ikey(seed, 9));
+      N5 = inz(vec3(cs * 4.0, sn * 4.0, 9.5), ikey(seed, 10));
       N2 = inz(vec3(lx / R * 9.0, ly / R * 9.0, 3.5), ikey(seed, 4));
       N3 = inz(vec3(cs * 24.0, sn * 24.0, x * 2.5), ikey(seed, 5));
       N4 = mod(t4.w, 2.0) > 0.0 ? smth(0.12, 0.45, abs(inz(vec3(cs * 9.0, sn * 9.0, 6.5), ikey(seed, 6)))) * smth(-0.35, 0.25, inz(vec3(cs * 9.0, sn * 9.0, 8.5 + x * 0.35), ikey(seed, 7))) : 0.0;

@@ -288,8 +288,9 @@ function geom(F, px, py, pz, Rm, reach) {
 const N = new Float64Array(8);
 function craterNoise(F, cs, sn, x, lx, ly) {
   const s = F.seed;
-  N[0] = 0.7 * nz(cs * 3, sn * 3, 0.5, ikey(s, 1)) + 0.3 * nz(cs * 9, sn * 9, 1.5, ikey(s, 2)); // the rim's scallops
-  N[1] = nz(cs * 5, sn * 5, 2.5, ikey(s, 3)); // the terraces' wander
+  N[0] = 0.6 * nz(cs * 3, sn * 3, 0.5, ikey(s, 1)) + 0.25 * nz(cs * 9, sn * 9, 1.5, ikey(s, 2)) + 0.15 * nz(cs * 21, sn * 21, 4.5, ikey(s, 8)); // the rim's scallops
+  N[1] = nz(cs * 5, sn * 5, 2.5, ikey(s, 3)) + 0.7 * nz(cs * 13, sn * 13, 7.5, ikey(s, 9)); // the terraces' wander
+  N[5] = nz(cs * 4, sn * 4, 9.5, ikey(s, 10)); // where the wall slumped in terraces, where it slid smooth
   N[2] = nz(lx / F.R * 9, ly / F.R * 9, 3.5, ikey(s, 4)); // the central peaks' cluster
   N[3] = nz(cs * 24, sn * 24, x * 2.5, ikey(s, 5)); // the ejecta's hummocks, streaked outward
   const ray = F.p[9] % 2;
@@ -305,11 +306,11 @@ function crater(F, x, cs, sn, sp, marks) {
   if (xr < 1) {
     const t = xf > 0 ? clamp01((xr - xf) / (1 - xf)) : xr;
     let s = t;
-    const ta = terN > 0 ? p[5] * smooth(2 * sp, 5 * sp, ((1 - xf) * R) / terN) : 0;
-    if (ta > 0) { const k = t * terN + N[1] * t * (1 - t), fl = Math.floor(k); s = mix(t, (fl + smooth(0.3, 0.7, k - fl)) / terN, ta); }
+    const ta = terN > 0 ? p[5] * smooth(2 * sp, 5 * sp, ((1 - xf) * R) / terN) * smooth(-0.6, 0.3, N[5]) : 0;
+    if (ta > 0) { const k = t * terN + 0.8 * N[1] * t * (1 - t) * terN * 0.5, fl = Math.floor(k); s = mix(t, (fl + smooth(0.3, 0.7, k - fl)) / terN, ta); }
     h = hr - d + d * Math.pow(Math.max(s, 0), 2 - 0.5 * smooth(0, 0.3, xf));
     if (p[3] > 0) { const xp = 0.17 * (1 + 0.25 * N[2]), u = xr / xp; if (u < 1) h += p[3] * smooth(1.5 * sp, 4 * sp, xp * R) * Math.pow(1 - u, 1.4) * (0.8 + 0.2 * N[2]); }
-    if (p[6] > 0) h += p[6] * Math.exp(-(((xr - 0.5) / 0.06) ** 2)) * (0.75 + 0.25 * N[1]);
+    if (p[6] > 0) h += p[6] * Math.exp(-(((xr - 0.5) / 0.06) ** 2)) * (0.6 + 0.25 * N[1]);
   } else h = (hr / (xr * xr * xr)) * (1 - smooth(0.55 * xe, xe, xr)) * (1 + 0.35 * N[3] * (1 - a) * smooth(1, 1.4, xr) * smooth(2 * sp, 6 * sp, R * 0.25));
   if (p[7] > 0) h -= p[7] * (2 - smooth(1.41, 1.49, xr) - smooth(1.96, 2.04, xr)); // (the outer rings: scarps facing in)
   if (soft > 0) h = mix(h, (hr - d) * (1 - smooth(0, 1.1, xr)) + hr * Math.exp(-(((xr - 1) / 0.32) ** 2)) * (1 - smooth(0.55 * xe, xe, xr)), soft);

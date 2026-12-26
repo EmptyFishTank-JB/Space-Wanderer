@@ -33,11 +33,11 @@ const WORLDS = {
 // ground, both as shares of the feature's radius when under 20), the azimuth from its e1 (degrees), the sun (sin)
 const V = (world, name, pick, x, dist, up, az = 200, sun = 0.3) => ({ world, name, pick, x, dist, up, az, sun });
 const VIEWS = [
-  V('moon', 'tycho', 'Tycho', 0, 3.2, 0.45, 210, 0.25), V('moon', 'copernicus-wall', 'Copernicus', 0.55, 1.1, 0.07, 160, 0.3), V('moon', 'mare-imbrium', 'Archimedes', 1.6, 2.6, 0.18, 240, 0.12),
-  V('moon', 'small-craters', { la: -30, lo: 10, rMin: 300, rMax: 1500 }, 0, 4, 0.35, 200, 0.2),
-  V('mars', 'olympus-mons', 'Olympus Mons', 0, 2.6, 0.2, 200, 0.35), V('mars', 'olympus-scarp', 'Olympus Mons', 0.93, 0.22, 0.012, 20, 0.3), V('mars', 'crater-field', { la: -35, lo: 150, rMin: 2000, rMax: 12000 }, 0, 4, 0.5, 200, 0.25),
-  V('cratered', 'saturated', { la: 20, lo: 40, rMin: 1500, rMax: 9000 }, 0, 5, 0.5, 200, 0.22), V('cratered', 'basin', [IMP.crater], 1, 1.2, 0.08, 180, 0.25),
-  V('volcanic', 'shield', [IMP.shield], 0, 2.4, 0.18, 200, 0.3), V('volcanic', 'stratovolcano', [IMP.strato], 0, 3.5, 0.12, 200, 0.3), V('volcanic', 'cone-field', [IMP.cones], 0.3, 0.6, 0.06, 200, 0.25),
+  V('moon', 'tycho', 'Tycho', 0, 2.0, 0.9, 210, 0.3), V('moon', 'copernicus-wall', 'Copernicus', 0.55, 1.1, 0.07, 160, 0.3), V('moon', 'mare-imbrium', 'Archimedes', 1.6, 2.6, 0.18, 240, 0.12),
+  V('moon', 'small-craters', { la: -30, lo: 10, rMin: 800, rMax: 3000 }, 0, 3, 0.6, 200, 0.35),
+  V('mars', 'olympus-mons', 'Olympus Mons', 0, 0.8, 0.5, 200, 0.25), V('mars', 'olympus-scarp', 'Olympus Mons', 0.93, 0.22, 0.012, 20, 0.3), V('mars', 'crater-field', { la: -25, lo: 20, rMin: 5000, rMax: 25000 }, 0, 3, 0.5, 200, 0.25), V('mars', 'gale', 'Gale', 0.3, 1.6, 0.12, 200, 0.25),
+  V('cratered', 'saturated', { la: 20, lo: 40, rMin: 1500, rMax: 9000 }, 0, 5, 0.8, 200, 0.35), V('cratered', 'basin', [IMP.crater, 0.6], 1, 1.5, 0.25, 180, 0.3),
+  V('volcanic', 'shield', [IMP.shield], 0, 0.7, 0.45, 200, 0.3), V('volcanic', 'shield-flank', [IMP.shield], 0.4, 1.25, 0.015, 200, 0.25), V('volcanic', 'stratovolcano', [IMP.strato], 0, 2.5, 0.05, 200, 0.3), V('volcanic', 'cone-field', [IMP.cones], 0.3, 0.6, 0.06, 200, 0.25),
   V('earth', 'fuji', 'Fuji', 0, 3, 0.12, 200, 0.3), V('earth', 'meteor-crater', 'Meteor Crater', 0, 3.5, 0.6, 200, 0.25),
 ];
 const D = Math.PI / 180;
@@ -59,7 +59,7 @@ const norm = (a) => v3.norm(a);
 function pickFeature(body, pick) {
   const I = impactsOf(body);
   if (typeof pick === 'string') return I.feats.find((F) => F.name === pick);
-  if (Array.isArray(pick)) return [...I.feats].filter((F) => F.kind === pick[0]).sort((a, b) => b.R - a.R)[0];
+  if (Array.isArray(pick)) return [...I.feats].filter((F) => F.kind === pick[0] && (pick[1] == null || F.age < pick[1])).sort((a, b) => b.R - a.R)[0];
   // (the biggest cell crater round a place, in its size range)
   const n = dirAtBody(body, pick.la * D, pick.lo * D), seen = new Set();
   let best = null;
@@ -74,9 +74,17 @@ function planView(q) {
   if (!F) return null;
   const e2 = v3.cross(F.n, F.e1), way = (az) => [0, 1, 2].map((k) => F.e1[k] * Math.cos(az * D) + e2[k] * Math.sin(az * D));
   const at = (x, az) => norm([0, 1, 2].map((k) => F.n[k] * Rm + way(az)[k] * x * F.R));
-  const target = at(q.x, q.az), dist = q.dist < 20 ? q.dist * F.R : q.dist, upM = q.up < 20 ? q.up * F.R : q.up;
   const sunAt = (t) => { advance(sc, t); return toBody(body, v3.norm(v3.mul(body.c, -1))); };
-  const s = pickSunTime(target, sunAt, mt0, body.period || 86400, { steps: 960, want: q.sun });
+  const s = pickSunTime(at(q.x, q.az), sunAt, mt0, body.period || 86400, { steps: 960, want: q.sun }), sun = sunAt(s.t);
+  // (the way to look from: of eight round the planned one, the one that has the sun about 70 degrees to the side of the line of sight, so the relief is lit across)
+  let az = q.az, bestS = -1e9;
+  for (let k = 0; k < 8; k++) {
+    const a = q.az + 45 * k, t0 = at(q.x, a), up0 = norm(t0), o = norm(v3.sub(way(a), v3.mul(up0, v3.dot(way(a), up0)))), sh = norm(v3.sub(sun, v3.mul(up0, v3.dot(sun, up0))));
+    const ang = Math.acos(Math.max(-1, Math.min(1, v3.dot(o, sh)))) / D, score = -Math.abs(ang - 70);
+    if (score > bestS) { bestS = score; az = a; }
+  }
+  q = { ...q, az };
+  const target = at(q.x, q.az), dist = q.dist < 20 ? q.dist * F.R : q.dist, upM = q.up < 20 ? q.up * F.R : q.up;
   const up = norm(target), out = norm(v3.sub(way(q.az), v3.mul(up, v3.dot(way(q.az), up))));
   const c = norm(v3.add(v3.mul(target, Rm), v3.mul(out, dist)));
   const ground = Math.max(relief(body, c), heightSmooth3(body, c, Math.max(20, dist / 400))[0]), p = v3.mul(c, R + ground + upM / 1000), aim = v3.mul(target, R + relief(body, target));
@@ -140,7 +148,8 @@ async function open(way, system) {
   await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&hudshot=1&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1&gputrack=1&gpureal=1&system=${encodeURIComponent(system)}&terrain=unified&terrainv=3&nearcloud=0&cloud3d=0&cloudlayers=low&cloudshadow=0${MATS ? '' : '&terrainmat=0'}${args.includes('--pops') || args.includes('--noshadow') ? '&terrainshadow=0' : ''}${WAYS[way]}`);
   await p.waitForFunction((x) => window.__pilot && window.__pilot.session && window.__pilot.session.systemId === x && window.__pilot.session.scene, system, { timeout: 180000 });
   await p.waitForTimeout(1500);
-  await p.evaluate(() => { const pl = window.__pilot; pl.devOcean({ mode: 'ground' }); if (!pl.freeCam) pl.enterFreeCam(); });
+  await p.waitForFunction(() => !(window.__pilot.continuum && window.__pilot.continuum.state && window.__pilot.continuum.state.jump), null, { timeout: 240000 }).catch(() => {}); // (the jump's flash gone)
+  await p.evaluate(() => { const pl = window.__pilot; pl.devOcean({ mode: 'ground' }); if (!pl.freeCam) pl.enterFreeCam(); if (pl.showOrbits) pl.command('orbits'); }); // (no orbit lines over the sky)
   return { ctx, p };
 }
 const settle = async (p, label) => {
