@@ -275,3 +275,8 @@ test('?flora=0 brings the old plants back; gpu-parity turns the flora off', () =
   const parity = fs.readFileSync(path.join(ROOT, 'tools/gpu-parity.mjs'), 'utf8');
   assert.ok(/flora=0/.test(parity));
 });
+
+test('the Steam build carries the flora\'s files (fetched when first drawn)', async () => {
+  const { LAZY_ASSETS } = await import('../electron/build-files.mjs');
+  assert.ok(LAZY_ASSETS.includes('assets/flora/'));
+});

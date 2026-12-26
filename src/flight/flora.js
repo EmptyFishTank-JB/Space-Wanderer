@@ -339,7 +339,7 @@ export class Flora {
           pz = null;
           const off = (v2 ? cleared(body, c) || dryBare(body, plantL, c) : wetV1(body, tex, c) || (body.flats || []).some((fl2) => fl2.city && Math.acos(Math.min(1, v3.dot(c, fl2.n))) * body.R < fl2.r));
           const ga = off ? null : grassAt(body, c, c00.h, fl);
-          if (ga) pz = { k: ga.k, col: (Math.round(ga.c[0]) << 16) + (Math.round(ga.c[1]) << 8) + Math.round(ga.c[2]), seed: ((f * 73856093) ^ (i * 19349663) ^ (j * 83492791)) & 0xffff };
+          if (ga) pz = { k: ga.k, col: (Math.round(ga.c[0]) << 16) + (Math.round(ga.c[1]) << 8) + Math.round(ga.c[2]), seed: ((f * 73856093) ^ (i * 19349663) ^ (j * 83492791)) & 0xffff, hc: v2 ? heightAt(body, c) : relief(body, c) };
           G.pk.set(key, pz);
           if (G.pk.size > 4000) G.pk.delete(G.pk.keys().next().value);
         }
@@ -352,7 +352,8 @@ export class Flora {
         B[k] = o[0]; B[k + 1] = o[1]; B[k + 2] = o[2]; B[k + 3] = pz.k;
         B[k + 4] = pu[0] - o[0]; B[k + 5] = pu[1] - o[1]; B[k + 6] = pu[2] - o[2]; B[k + 7] = (b.h - h0) * 1000;
         B[k + 8] = pv[0] - o[0]; B[k + 9] = pv[1] - o[1]; B[k + 10] = pv[2] - o[2]; B[k + 11] = (cc.h - h0) * 1000;
-        B[k + 12] = pz.col; B[k + 13] = (e.h - h0) * 1000; B[k + 14] = pz.seed; B[k + 15] = 1;
+        // (w: the middle's height over the corners' mean, m: the blades follow a tent through it, so a bump inside the cell does not bury them)
+        B[k + 12] = pz.col; B[k + 13] = (e.h - h0) * 1000; B[k + 14] = pz.seed; B[k + 15] = (pz.hc - (a.h + b.h + cc.h + e.h) / 4) * 1000;
       }
     }
     this.stats.grass = G.n;

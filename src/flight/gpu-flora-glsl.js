@@ -253,9 +253,9 @@ void main() {
     float wk = vW[k];
     if (wk <= 0.0) continue;
     vec2 uv = cellUV(vCell[k], vQ);
-    vec4 ck = texture(uImpC, vec3(uv, layer));
-    c += vec4(ck.rgb * ck.a, ck.a) * wk;
-    nm += texture(uImpN, vec3(uv, layer)) * ck.a * wk;
+    // (the bake leaves the empty texels zero, so the mips are premultiplied by coverage already: summed as they are, divided by the coverage once)
+    c += texture(uImpC, vec3(uv, layer)) * wk;
+    nm += texture(uImpN, vec3(uv, layer)) * wk;
   }
   if (c.a < 0.5) discard;
   vec3 alb = c.rgb / c.a * 255.0 * vTint;
@@ -279,7 +279,7 @@ uniform vec4 uGrass;   // x the reach (m), y the blades' height (m), z the focal
 layout(location = 5) in vec4 iP;   // the patch's corner (eye-relative m), the density share
 layout(location = 6) in vec4 iU;   // its u edge (m), the height at the (1, 0) corner
 layout(location = 7) in vec4 iA;   // its v edge (m), the height at (0, 1)
-layout(location = 8) in vec4 iT;   // color (packed 0..255 as r * 65536 + g * 256 + b), the height at (1, 1), the patch's seed, the eye-side fade
+layout(location = 8) in vec4 iT;   // color (packed 0..255 as r * 65536 + g * 256 + b), the height at (1, 1), the patch's seed, the middle's height over the corners' mean
 flat out vec3 vC;
 out float vK;
 out vec3 vRel;
@@ -292,7 +292,7 @@ void main() {
   uint sd = uint(iT.z) * 977u + uint(b) * 2654435761u;
   float u = h01(sd), v = h01(sd + 1u), yaw = h01(sd + 2u) * F_TAU, hk = h01(sd + 3u);
   vec3 eu = iU.xyz, ev = iA.xyz, up = normalize(cross(eu, ev));
-  float hg = mix(mix(0.0, iU.w, u), mix(iA.w, iT.y, u), v);
+  float hg = mix(mix(0.0, iU.w, u), mix(iA.w, iT.y, u), v) + iT.w * (1.0 - abs(2.0 * u - 1.0)) * (1.0 - abs(2.0 * v - 1.0));
   vec3 root = iP.xyz + eu * u + ev * v + up * (hg - 0.04);
   float d = length(root);
   // the share of the patch's blades drawn at this distance (all near, none at the reach), and the blade's own cut-off
