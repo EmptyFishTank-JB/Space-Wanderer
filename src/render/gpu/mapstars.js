@@ -110,6 +110,12 @@ void main() {
 }
 `;
 
+/** Slot numbers (unsorted, repeats allowed) as runs [a0, b0, a1, b1, ...] (b exclusive), sorted and merged. */
+export function slotRuns(list) {
+  const v = Int32Array.from(list).sort(), out = [];
+  for (let i = 0; i < v.length; i++) { const x = v[i]; if (out.length && x <= out[out.length - 1]) { if (x === out[out.length - 1]) out[out.length - 1] = x + 1; continue; } out.push(x, x + 1); }
+  return out;
+}
 function compile(gl, type, src) {
   const s = gl.createShader(type);
   gl.shaderSource(s, src); gl.compileShader(s);
@@ -129,7 +135,7 @@ export class StarDeck {
     this.sig = []; // (what each slot's static numbers were written from: [mcolor, reach, pop, inhabited, color], the record's own values)
     this.z = new Float64Array(0); this.zf = new Int32Array(0); // (each slot's depth this frame, and the frame it was worked out in: galmw.js starRpx)
     this.frame = 0; this.key = null; this.O = [0, 0, 0]; this.epoch = 0; // (epoch: moved on whenever a star comes into the deck or leaves it: what a frame's lookups by star can be kept by)
-    this.lo = Infinity; this.hi = -1; this.kDirty = true; this.stamp = 0; this.gl = null; this.gen = -1;
+    this.lo = Infinity; this.hi = -1; this.dirty = []; this.kDirty = true; this.stamp = 0; this.gl = null; this.gen = -1;
     this.stats = { slots: 0, wrote: 0, sentStatic: 0, sentK: 0 };
   }
   grow(n) {
@@ -187,6 +193,7 @@ export class StarDeck {
     f[o + 8] = c[0] / 255; f[o + 9] = c[1] / 255; f[o + 10] = c[2] / 255; f[o + 11] = al;
     if (i < this.lo) this.lo = i;
     if (i > this.hi) this.hi = i;
+    this.dirty.push(i);
     this.stats.wrote++;
   }
   /** The frame's stars are all put: a slot not seen this frame is let go (its strength 0, the slot free for another star). */
@@ -217,7 +224,7 @@ export class StarDeck {
     }
     for (let i = j; i < this.n; i++) { this.recs[i] = null; this.sig[i] = null; k[i] = 0; }
     this.recs.length = j; this.sig.length = j; this.n = j; this.free.length = 0; this.epoch++;
-    this.lo = 0; this.hi = j - 1; this.kSent.fill(NaN); this.moved = true;
+    this.lo = 0; this.hi = j - 1; this.kSent.fill(NaN); this.moved = true; this.whole = true; // (every slot moved: the range, not the written runs)
   }
   /** On the card: the slots' buffers brought up to date (only what changed), then one instanced draw of every slot, additive. */
   draw(m, W, H, s, u) {
@@ -229,7 +236,13 @@ export class StarDeck {
     if (this.n > 0) {
       gl.bindBuffer(gl.ARRAY_BUFFER, P.fb);
       if (this.resized || P.cap !== this.cap) { gl.bufferData(gl.ARRAY_BUFFER, this.f.subarray(0, this.cap * SLOT), gl.DYNAMIC_DRAW); this.stats.sentStatic += this.cap * SLOT * 4; }
-      else if (this.lo <= this.hi) { gl.bufferSubData(gl.ARRAY_BUFFER, this.lo * SLOT * 4, this.f.subarray(this.lo * SLOT, (this.hi + 1) * SLOT)); this.stats.sentStatic += (this.hi + 1 - this.lo) * SLOT * 4; }
+      else if (this.lo <= this.hi) {
+        // (the written slots as runs, where few: a pan's newcomers land in freed slots all over the deck, and one range from the lowest to the
+        // highest would send most of it; many runs, or a full one, and the range goes as one)
+        const runs = !this.whole && this.dirty.length <= 512 ? slotRuns(this.dirty) : null;
+        if (runs && runs.length <= 32) for (let r = 0; r < runs.length; r += 2) { gl.bufferSubData(gl.ARRAY_BUFFER, runs[r] * SLOT * 4, this.f.subarray(runs[r] * SLOT, runs[r + 1] * SLOT)); this.stats.sentStatic += (runs[r + 1] - runs[r]) * SLOT * 4; }
+        else { gl.bufferSubData(gl.ARRAY_BUFFER, this.lo * SLOT * 4, this.f.subarray(this.lo * SLOT, (this.hi + 1) * SLOT)); this.stats.sentStatic += (this.hi + 1 - this.lo) * SLOT * 4; }
+      }
       gl.bindBuffer(gl.ARRAY_BUFFER, P.kb);
       if (this.resized || P.cap !== this.cap) gl.bufferData(gl.ARRAY_BUFFER, this.k.subarray(0, this.cap), gl.DYNAMIC_DRAW);
       else {
@@ -239,7 +252,7 @@ export class StarDeck {
         if (lo >= 0) { gl.bufferSubData(gl.ARRAY_BUFFER, lo * 4, k.subarray(lo, hi + 1)); this.stats.sentK += (hi + 1 - lo) * 4; }
       }
       this.kSent.set(this.k.subarray(0, this.n));
-      P.cap = this.cap; this.resized = false; this.lo = Infinity; this.hi = -1;
+      P.cap = this.cap; this.resized = false; this.lo = Infinity; this.hi = -1; this.dirty.length = 0; this.whole = false;
       gl.uniform2f(P.u.size, W, H); gl.uniform1f(P.u.sc, s);
       gl.uniform3f(P.u.e, u.C[0] - this.O[0], u.C[1] - this.O[1], u.C[2] - this.O[2]);
       gl.uniform3f(P.u.f, u.f[0], u.f[1], u.f[2]); gl.uniform3f(P.u.r, u.r[0], u.r[1], u.r[2]); gl.uniform3f(P.u.u, u.u[0], u.u[1], u.u[2]);
