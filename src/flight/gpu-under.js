@@ -24,7 +24,7 @@ import { isLakeWorld } from './lakes.js';
 export const NWAVE = 16;
 /**
  * The block's layout (vec4 indexes), the card's `uU`: the view, the eye (its height over the mean level and over the waves, the dome), the world's up and a horizontal pair in the camera's axes, the star in that frame,
- * the sky, the water's color and optics, the sea at the eye (its slope, the waves' sum there, their reach), the star's light bent into the water, and the waves.
+ * the sky, the water's color (and the eight tallest waves' sum at the eye) and optics, the sea at the eye (its slope, the sixteen waves' sum there, their reach), the star's light bent into the water, and the waves.
  */
 export const UH = { VIEW: 0, EYE: 1, UP: 2, EA: 3, NO: 4, SUN: 5, SKY: 6, WAT: 7, KD: 8, KC: 9, SEA: 10, LW: 11, WV: 12, N: 12 + NWAVE };
 export const UNDER_FLOATS = UH.N * 4;
@@ -119,11 +119,12 @@ export function planUnder(c, view, out = new Float32Array(UNDER_FLOATS)) {
   const sk = c.skyC || [90, 130, 200];
   put(UH.SKY, sk[0], sk[1], sk[2], c.atmo ? 1 : 0);
   const W = waterOf(body, c.pal || null, c.floorM ?? null);
-  put(UH.WAT, ...W.scatter, ripA); put(UH.KD, ...W.kd, 0); put(UH.KC, ...W.kc, 0);
+  put(UH.KD, ...W.kd, 0); put(UH.KC, ...W.kc, 0);
   // the sea at the eye: its slope on (e, n) (the dominant anchor's plane axes turned into them), the shader's waves' own sum at the eye (so its surface passes through the sea's height there), their reach
   const waves = wavy ? wavesAt(body, up, c.mt, e, n, s.depth ?? 1e4) : [];
-  let sum0 = 0, amp = 0;
-  waves.forEach((w, i) => { put(UH.WV + i, w.ke, w.kn, w.a, w.ph); sum0 += w.a * Math.sin(w.ph); amp += w.a; });
+  let sum0 = 0, sum8 = 0, amp = 0;
+  waves.forEach((w, i) => { put(UH.WV + i, w.ke, w.kn, w.a, w.ph); sum0 += w.a * Math.sin(w.ph); if (i < 8) sum8 += w.a * Math.sin(w.ph); amp += w.a; });
+  put(UH.WAT, ...W.scatter, sum8); // (the eight tallest's own sum at the eye: the shader's search along a ray takes those)
   let ge = 0, gn = 0;
   if (wavy && !isLakeWorld(body)) {
     const A0 = anchorsAt(body, up, AN)[0].A, g3 = v3.add(v3.mul(A0.e, s.he), v3.mul(A0.n, s.hn));

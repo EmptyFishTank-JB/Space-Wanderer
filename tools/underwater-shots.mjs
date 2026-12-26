@@ -1,5 +1,6 @@
 // The view under the sea in the real game (index.html in headless Chromium on the card: SwiftShader here, the machine's own card with --realgpu), the free camera put where each picture wants it,
 // the game HELD STILL for the picture (the clock frozen inside each frame and the mission's time set to one moment), so the same tree draws the same bytes and two trees can be compared.
+//   node tools/underwater-shots.mjs --bench [--root DIR] [--realgpu]   the pass alone on a frame of its own, timed (see bench below)
 //   node tools/underwater-shots.mjs [--realgpu] [--out docs/worlds/near/underwater] [--tag after] [--root DIR] [--worlds earth,damian] [--only shallow,mid] [--time] [--against before]
 //   -> <out>/<world>-<scene>-<tag>.png (and <world>-strip-<tag>.png: the underwater scenes in a row)
 // --root: another tree of the game to photograph the same way (the "before": a checkout of main). --against <tag>: the ABOVE-WATER scenes' pixels compared with <out>/<world>-<scene>-<tag>.png,
@@ -13,7 +14,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadChromium, launchOptions, realGpu } from './browser-launch.mjs';
 import { decodePng, encodePng } from './png.mjs';
 
@@ -188,7 +189,54 @@ const timing = (n) => p.evaluate(async (n) => {
   return { frameMs: on.ms, withoutPassMs: off.ms, passMs, passFrames: on.under, readbacks: Math.max(on.rb, off.rb) };
 }, n);
 
+/**
+ * --bench: the pass alone, on a frame of its own (a 320 x 180 picture: the sky over a floor 8 to 48 m off, a GpuFrame like the game's), in a page with nothing else: the block planned in Node by the tree's own
+ * planUnder (earth1 of the Milky Way's first systems, deep water, at a fixed moment) for a few eyes, the tree's own shader drawn 24 times a batch and the card waited for by a pixel read (a measurement's sync),
+ * the median of seven batches. --root another tree: its own planner and shader (the before's has no waves: its block is its own).
+ */
+async function bench() {
+  const { data } = await import(pathToFileURL(path.join(ROOT, 'tests', 'helpers.mjs')).href);
+  const W3 = await import(pathToFileURL(path.join(ROOT, 'src', 'flight', 'world3d.js')).href), U = await import(pathToFileURL(path.join(ROOT, 'src', 'flight', 'gpu-under.js')).href);
+  const { MW1_SEED } = await import(pathToFileURL(path.join(ROOT, 'src', 'space', 'world.js')).href);
+  const body = W3.systemScene(MW1_SEED, 'mw1:-1.-7.3.2', data.space, 0).byId.p4, V = W3.v3;
+  let n = null; for (let k = 0; k < 2000 && !n; k++) { const q = W3.atLatLon(body, 0.31 + (k % 7) * 0.05, 0.7 + k * 0.013); if (W3.wetAt(body, q) && (W3.bedDepthM(body, q) ?? 0) > 60) n = q; }
+  const Lb = V.norm(V.add(V.mul(n, 0.6), V.mul(V.norm(V.cross(n, [0, 1, 0])), 0.8)));
+  const blocks = [];
+  for (const [name, h, pitch] of [['deep 15 m, level', -15, 0], ['5 m, looking up', -5, -30], ['at the waterline', 0.02, 0]]) {
+    const e = V.norm(V.cross(n, [0, 1, 0])), pr = (pitch * Math.PI) / 180, f = V.norm(V.add(V.mul(e, Math.cos(pr)), V.mul(n, -Math.sin(pr)))), r = V.norm(V.cross(f, n)), u = V.cross(r, f);
+    const out = new Float32Array(U.UNDER_FLOATS), mt = 4321.5;
+    let hh = h; if (h > -1) { const S = await import(pathToFileURL(path.join(ROOT, 'src', 'flight', 'sea.js')).href); hh = S.seaSample(body, n, mt, {}).h + h; }
+    const P = U.planUnder({ body, eyeB: V.mul(n, body.R + hh / 1000), fB: f, rB: r, uB: u, Lb, skyC: [90, 130, 200], atmo: 1, t: mt % 3600, mt, pal: { shallow: [50, 110, 150] }, floorM: 200 }, { W: 320, H: 180, focal: 250 }, out);
+    if (P) blocks.push({ name, block: [...out] });
+  }
+  await freshPage();
+  await p.goto(`http://127.0.0.1:${srv.address().port}/manifest.webmanifest`);
+  const res = await p.evaluate(async (blocks) => {
+    const canvas = document.createElement('canvas'); canvas.width = 320; canvas.height = 180;
+    const gl = canvas.getContext('webgl2'), float = !!gl.getExtension('EXT_color_buffer_float');
+    const Fm = await import('/src/render/gpu/frame.js'), D = await import('/src/flight/gpu-under-draw.js');
+    const dev = { gl, zMode: float ? 'float' : 'bytes', colorMode: 'ldr', generation: 1, lost: false };
+    const F = new Fm.GpuFrame(gl, dev.zMode, 'ldr'); F.size(320, 180);
+    const buf = new Uint32Array(320 * 180), depth = new Float32Array(320 * 180);
+    for (let y = 0; y < 180; y++) for (let x = 0; x < 320; x++) { const i = y * 320 + x; buf[i] = 0xff806040; depth[i] = y < 90 ? 0 : 1 / (8 + 40 * (1 - (y - 90) / 90)); }
+    const G = new D.GpuUnder(dev), px = new Uint8Array(4), wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const out = [];
+    for (const { name, block } of blocks) {
+      const B = new Float32Array(block), ms = [];
+      F.where = 'cpu'; F.upload({ buf: buf.buffer, depth });
+      G.over(F, B); wait();
+      for (let b = 0; b < 7; b++) { const t = performance.now(); for (let i = 0; i < 24; i++) G.over(F, B); wait(); ms.push((performance.now() - t) / 24); }
+      ms.sort((a, c) => a - c);
+      out.push({ name, ms: +ms[3].toFixed(2), err: gl.getError() });
+    }
+    return { renderer: gl.getParameter(gl.RENDERER), out };
+  }, blocks);
+  console.log('the underwater pass alone, 320 x 180,', res.renderer, '(' + (REAL ? 'the real card' : 'SwiftShader: the processor standing in for a card') + ')');
+  for (const o of res.out) console.log(`  ${o.name.padEnd(20)} ${o.ms} ms a pass${o.err ? ` (GL error ${o.err})` : ''}`);
+}
+
 const shots = {};
+if (args.includes('--bench')) { try { await bench(); } finally { await browser.close(); srv.close(); } process.exit(0); }
 try {
   for (const w of WORLDS) {
     await freshPage();
