@@ -98,13 +98,18 @@ void main() {
     float fw = max(fwidth(hq), 1e-5);
     cov = clamp(0.5 - hq / fw, 0.0, 1.0);                       // (the pixel's share under the water: the line anti-aliased over a pixel)
     men = exp(-(hq / (1.4 * fw)) * (hq / (1.4 * fw)));           // (the meniscus: the film of water the line is, a pixel or so wide)
-    if (cov <= 0.0 && men < 0.004) { oColor = base; oDepth = zEncode(zb); return; }
   }
+  // the path to what the frame holds (m along the ray from the dome; none where the frame is empty), and the height it is met at
+  float tG = zb > 0.0 ? (1.0 / zb) * vl - D : 1e9, zG = z0 + tG * u, amp = uU[UH_SEA].w;
+  vec3 above = base.rgb * 255.0;
+  // (over the line with the eye at the waves: what the frame holds along a climbing ray at the waves' height over the eye is the sea's own mesh met from under it, where the drawn waves (the whole spectrum)
+  // stand a little over the processor's (its biggest waves): the air's sky is drawn there instead)
+  bool sky = false;
+  if (D > 0.0 && cov < 1.0 && u > 0.0 && zb > 0.0 && tG < 60.0 && zG > z0 + 0.02) { vec2 gn; if (abs(zG - surfAt(p0 + rh * tG, gn)) < 0.3 + 0.5 * amp) { above = skyCol(vec3(rx, ry, u)); sky = true; } }
+  if (D > 0.0 && cov <= 0.0 && men < 0.004) { oColor = sky ? vec4(floor(clamp(above, 0.0, 255.0)) / 255.0, base.a) : base; oDepth = zEncode(zb); return; }
   float depS = max(0.0, -hq);                                   // (the start's depth under the waves over it)
-  // the path to what the frame holds (m along the ray; none where the frame is empty)
-  float tG = zb > 0.0 ? (1.0 / zb) * vl - D : 1e9;
   // the waves' underside along the ray: climbing, Newton's steps from where the level over the start would be met; level or down, a short march near the surface (a crest over the eye) and halving
-  float tS = 1e9, amp = uU[UH_SEA].w;
+  float tS = 1e9;
   if (u > 0.03) {
     float t = depS / u;
     for (int i = 0; i < 5; i++) {
@@ -126,7 +131,6 @@ void main() {
     }
   }
   // what the frame holds near the waves along a climbing ray is the waves themselves (the sea pass's surface from its other side): the underside is drawn there instead
-  float zG = z0 + tG * u;
   bool surf = tS < 1e8 && (tS < tG * 1.02 + 3.0 || (u > 0.0 && zG > hSea - amp - 1.0));
   float tEnd = surf ? tS : min(tG, 4000.0);
   vec3 col;
@@ -204,10 +208,6 @@ void main() {
     col += vec3(0.55, 0.9, 1.0) * 255.0 * shaft * sunOn;
   }
   // the waterline: under the line the water's view, over it the frame as drawn, the meniscus between (a bright film over the line, its dark underside below)
-  vec3 above = base.rgb * 255.0;
-  // (over the line with the eye at the waves: what the frame holds along a climbing ray at the waves' height over the eye is the sea's own mesh met from under it, where the drawn waves (the whole spectrum)
-  // stand a little over the processor's (its biggest waves): the air's sky is drawn there instead)
-  if (D > 0.0 && cov < 1.0 && u > 0.0 && zb > 0.0 && tG < 60.0 && zG > z0 + 0.02) { vec2 gn; if (abs(zG - surfAt(p0 + rh * tG, gn)) < 0.3 + 0.5 * amp) above = skyCol(vec3(rx, ry, u)); }
   vec3 c2 = mix(above, col, cov);
   if (men > 0.0) {
     vec3 film = hq > 0.0 ? min(above * 1.15 + uU[UH_SKY].xyz * 0.25, vec3(255.0)) : col * 0.45;
