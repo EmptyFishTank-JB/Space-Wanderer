@@ -2,22 +2,24 @@
 //   1: today's: rocks and plants on a latitude and longitude grid (the default path, frozen).
 //   2: rocks, stones and plants on the cube-face lattice (scatter.js), and a map world's coast the card's contour. Runs only with ?terrain=unified (or ?terrainv=2).
 //   3: version 2's, and the landforms (terrain3.js: ridged ranges, fault scarps; the felt ground is the finest drawn triangles). Runs only with ?terrain=unified&terrainv=3.
+//   4: version 3's, and the planet generator on generated plate worlds (planet-gen.js: crust age, hotspot tracks, climate and biomes driving the deserts, snow line, rivers and colors). An authored
+//      world (or one whose record says landforms.planet: false) has version 3's ground on it. Runs only with ?terrain=unified&terrainv=4.
 // A world where a craft of yours stands keeps the version it had (a "pin", written in the save) until every one of them has left it; nothing changes near you. Pure but for the page's address.
 
-export const TERRAIN_V1 = 1, TERRAIN_V2 = 2, TERRAIN_V3 = 3;
+export const TERRAIN_V1 = 1, TERRAIN_V2 = 2, TERRAIN_V3 = 3, TERRAIN_V4 = 4;
 /** The versions a save may pin a world to, over 1. */
-const PINNABLE = [TERRAIN_V2, TERRAIN_V3];
+const PINNABLE = [TERRAIN_V2, TERRAIN_V3, TERRAIN_V4];
 /** A pin is let go only once the eye is this many of the world's radii from its middle (world-prep.js fadeLowR). */
 export const RELEASE_R = 3;
 /** Your craft (savegame.js MINE). */
 const MINE = ['ship', 'skiff', 'rover', 'suit'];
 
 let forced = null;
-/** The version a new scene's worlds are built at: ?terrainv=1|2|3 (3 only with ?terrain=unified), else 2 with ?terrain=unified, else 1. */
+/** The version a new scene's worlds are built at: ?terrainv=1|2|3|4 (3 and 4 only with ?terrain=unified), else 2 with ?terrain=unified, else 1. */
 export function defaultVersion(search = (typeof location !== 'undefined' && location.search) || '') {
   if (forced != null) return forced;
-  const q = /[?&]terrainv=([123])\b/.exec(search || ''), unified = /[?&]terrain=unified\b/.test(search || '');
-  if (q && (q[1] !== '3' || unified)) return +q[1]; // (version 3 needs the unified surface to draw it)
+  const q = /[?&]terrainv=([1234])\b/.exec(search || ''), unified = /[?&]terrain=unified\b/.test(search || '');
+  if (q && (+q[1] < 3 || unified)) return +q[1]; // (versions 3 and 4 need the unified surface to draw them)
   return unified ? TERRAIN_V2 : TERRAIN_V1;
 }
 /** For tests and tools: hold the default at v (null: back to the address's). */

@@ -153,8 +153,9 @@ function calm(g, Rm, reliefAt) {
 /**
  * A world's dry regions (at most MAX_DRY). G: geology.js's record; at(n): { u, land } of its broad ground (no rivers: the list must not depend on what is loaded); levelAt(n): the ground's height
  * there (m) with no dry land on it (a playa lies flat at it); reliefAt(n): how high the ranges stand there (m). sort: null (none), 'water' (by climate), 'arid' (a dry world, everywhere), 'methane', or 'sol'.
+ * arid(n): how dry (0..1) a world with water is, where a climate has it (terrain version 4's planet generator: planet-climate.js); else aridity() below.
  */
-export function dryRegions(body, G, sort, at, levelAt, reliefAt, sol = null) {
+export function dryRegions(body, G, sort, at, levelAt, reliefAt, sol = null, arid = null) {
   const kn = dryKnobs(body);
   if (!sort || kn.dry === false) return [];
   let out = [];
@@ -173,7 +174,7 @@ export function dryRegions(body, G, sort, at, levelAt, reliefAt, sol = null) {
     cand.sort((p, q) => p.o - q.o);
     for (const c of cand) {
       if (out.length >= want) break;
-      if (sort === 'water') { if (aridity(body, c.n, at) < 0.6 + 0.15 * rnd(c.i, 4)) continue; } else if (!at(c.n).land) continue;
+      if (sort === 'water') { if (!at(c.n).land || (arid ? arid(c.n) : aridity(body, c.n, at)) < 0.6 + 0.15 * rnd(c.i, 4)) continue; } else if (!at(c.n).land) continue;
       let u = rnd(c.i, 5) * total, kind = weights[weights.length - 1][0];
       for (const [k, w] of weights) { if ((u -= w) < 0) { kind = k; break; } }
       const g = make(body, c.n, kind, (k) => rnd(c.i, 10 + k), G, kn, sort);

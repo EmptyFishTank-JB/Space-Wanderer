@@ -26,7 +26,7 @@ export function dryColors(body) {
 
 /** The color a loose rock takes on version 3's dry country (the pavement's stones), or null off it. Worked once a rock. */
 export function dryRock(body, it) {
-  if (body.terrainVersion !== 3 || !it.dir || !body.basis) return null;
+  if (!(body.terrainVersion >= 3) || !it.dir || !body.basis) return null;
   if (it.dry === undefined) it.dry = dryFlags(body, it.dir).arid > 0.35 ? dryColors(body).pave : null;
   return it.dry;
 }

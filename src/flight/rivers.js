@@ -70,7 +70,7 @@ const byOrder = (p, q) => q.kind - p.kind || q.size - p.size || p.id - q.id;
 const RIVER_MIN_CELL = 450;
 /**
  * A world's river network (made once; the cells' nodes made on first ask and kept). o: { Rm, seed, kind ('wet' | 'dry'), dens (0..1: how many of the levels), sea (a world with seas), ground(n, sM) =>
- * { h (m), wet (bool), arid (0..1) } the ground with no rivers at spacing sM, canyons (river-sites.js records), fanK, canyonK (the generated canyons' depth), deltaK }.
+ * { h (m), wet (bool), arid (0..1), rain (opt: the share of the flow the place's climate gives, terrain version 4's planet generator) } the ground with no rivers at spacing sM, canyons (river-sites.js records), fanK, canyonK (the generated canyons' depth), deltaK }.
  */
 export function makeRivers(o) {
   const Rm = o.Rm, L0 = latticeLevel(Rm, 150000), levels = [];
@@ -96,7 +96,7 @@ function groundOf(rv, k, f, ix, iy) {
   let g = rv.gmemo.get(key);
   if (!g) {
     const n = nodeDir(rv, k, f, ix, iy), G = rv.ground(n, rv.levels[k].cell / 4);
-    g = { n, h: G.h, wet: G.wet, arid: G.arid };
+    g = { n, h: G.h, wet: G.wet, arid: G.arid, rain: G.rain };
     rv.gmemo.set(key, g); rv.stats.g++;
   }
   return g;
@@ -128,11 +128,11 @@ function neighbors(rv, k, f, ix, iy) {
 function net0Of(rv) {
   if (rv.net0) return rv.net0;
   const { K, cell } = rv.levels[0], N = 6 * K * K, Rm = rv.Rm;
-  const h = new Float64Array(N), wet = new Uint8Array(N), arid = new Float32Array(N), area = new Float64Array(N), dirs = new Array(N);
+  const h = new Float64Array(N), wet = new Uint8Array(N), arid = new Float32Array(N), area = new Float64Array(N), dirs = new Array(N), rain = new Float32Array(N).fill(-1);
   const idx = (f, x, y) => (f * K + y) * K + x;
   for (let f = 0; f < 6; f++) for (let y = 0; y < K; y++) for (let x = 0; x < K; x++) {
     const i = idx(f, x, y), g = groundOf(rv, 0, f, x, y);
-    h[i] = g.h; wet[i] = g.wet ? 1 : 0; arid[i] = g.arid; dirs[i] = g.n; area[i] = cellAreaM2(Rm, K, x, y) / 1e6;
+    h[i] = g.h; wet[i] = g.wet ? 1 : 0; arid[i] = g.arid; dirs[i] = g.n; area[i] = cellAreaM2(Rm, K, x, y) / 1e6; if (g.rain !== undefined) rain[i] = g.rain;
   }
   const nb = new Array(N);
   for (let f = 0; f < 6; f++) for (let y = 0; y < K; y++) for (let x = 0; x < K; x++) nb[idx(f, x, y)] = neighbors(rv, 0, f, x, y).map(([g, a, b]) => idx(g, a, b));
@@ -151,9 +151,9 @@ function net0Of(rv) {
     const c = pop();
     for (const q of nb[c]) { if (done[q]) continue; done[q] = 1; lev[q] = Math.max(h[q], lev[c] + 0.01); down[q] = c; ord[no++] = q; push(q); }
   }
-  // (the flow: each land cell's area, wetter where it rains; summed downstream)
+  // (the flow: each land cell's area, wetter where it rains (a climate's runoff where the world has one: terrain version 4); summed downstream)
   const A = new Float64Array(N);
-  for (let i = 0; i < N; i++) A[i] = wet[i] ? 0 : area[i] * (rv.kind === 'dry' ? 1 : 1 - 0.6 * arid[i]);
+  for (let i = 0; i < N; i++) A[i] = wet[i] ? 0 : area[i] * (rv.kind === 'dry' ? 1 : rain[i] >= 0 ? rain[i] : 1 - 0.6 * arid[i]);
   for (let t = no - 1; t >= 0; t--) { const i = ord[t], q = down[i]; if (q >= 0 && !wet[i]) A[q] += A[i]; }
   // (the bed, downstream first: a stream's depth under the ground, never under the bed it runs into, never steeper than its flow allows)
   const bed = new Float64Array(N), len = new Float64Array(N);
@@ -212,7 +212,7 @@ function nearestOn(R, p, up, maxD) {
 }
 function nodeK(rv, k, f, ix, iy) {
   const lv = rv.levels[k], g = groundOf(rv, k, f, ix, iy), Rm = rv.Rm, n = g.n, p = [n[0] * Rm, n[1] * Rm, n[2] * Rm];
-  const A = (lv.cell * lv.cell) / 1e6 * (rv.kind === 'dry' ? 1 : 1 - 0.6 * g.arid), [, cd] = channelOf(A);
+  const A = (lv.cell * lv.cell) / 1e6 * (rv.kind === 'dry' ? 1 : g.rain !== undefined ? g.rain : 1 - 0.6 * g.arid), [, cd] = channelOf(A);
   const N = { k, f, ix, iy, n, p, h: g.h, wet: g.wet, arid: g.arid, bed: g.h - cd, A, tgt: null };
   if (g.wet) return N;
   // (the nearest coarser river within reach that lies below this node; the lowest neighbor of this level)

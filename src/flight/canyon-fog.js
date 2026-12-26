@@ -14,7 +14,7 @@ export const canyonFogKnobs = (body) => (body && ((body.weather && body.weather.
 const made = new WeakMap(); // body -> { key, list }
 /** A world's canyons as the fog needs them: [{ name, c (unit, body-fixed middle), d (across, unit), t (along, unit), half, len (m), h (the walls), floor: null (fitted when near) }]. */
 export function canyonsOf(body) {
-  if (!canyonFogKnobs(body) || body.terrainVersion !== 3) return [];
+  if (!canyonFogKnobs(body) || !(body.terrainVersion >= 3)) return [];
   const got = made.get(body);
   if (got) return got;
   const list = dryOf(body).list, R = body.R * 1000, out = [];

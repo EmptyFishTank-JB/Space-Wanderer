@@ -15,6 +15,7 @@ import { starById } from '../space/galaxy.js';
 import { hash, strHash, fbm3, noise3 } from '../render/gfx.js';
 import { rockOf, rockFacetZ, tangentFrame } from './rocks.js';
 import { defaultVersion, versionOf, TERRAIN_V1, TERRAIN_V2, TERRAIN_V3 } from './terrain-version.js';
+import { planetOn } from './planet-gen.js';
 import { felt3, heightSmooth3, finestSpacingM, hasV3 } from './terrain3.js';
 import { boundKm } from './geology.js';
 import { terrainBase3 } from './terrain.js';
@@ -180,7 +181,7 @@ function siteOf(base, body) {
   const n = atLatLon(body, base.lat, base.lon);
   // (its height is worked out when first read, over the flats laid before it: a scene made for its ports alone never asks the ground, so builds no plates for it)
   const before = body.flats ? body.flats.slice() : [];
-  let hv, hv3; const H = () => (versionOf(body) === TERRAIN_V3 && hasV3(body) ? (hv3 ??= heightSmooth3(body, n, finestSpacingM(body), before)[0]) // (version 3: the flat takes version 3's own local height, graded)
+  let hv, hv3; const H = () => (versionOf(body) >= TERRAIN_V3 && hasV3(body) ? (hv3 ??= heightSmooth3(body, n, finestSpacingM(body), before)[0]) // (version 3: the flat takes version 3's own local height, graded)
     : (hv ??= reliefOver(body, n, before, TERRAIN_V1))); // (the same height on versions 1 and 2: a port doesn't move)
   body.flats = [...before, { n, r: 1.3, get h() { return H(); } }]; // (another settlement on the same world keeps its own)
   const north = v3.norm(v3.sub(body.basis[2], v3.mul(n, v3.dot(body.basis[2], n))));
@@ -311,7 +312,7 @@ export const SEA_H = 0;
  * How high a world's ground stands at most over its radius (km): its relief, but a water world's is its sea and the few
  * islets of Damian's coast (coast.js), a few meters.
  */
-export const standOf = (body) => (body.type === 'water_world' ? 0.02 : versionOf(body) === TERRAIN_V3 && hasV3(body) ? boundKm(body) : body.relief || 0);
+export const standOf = (body) => (body.type === 'water_world' ? 0.02 : versionOf(body) >= TERRAIN_V3 && hasV3(body) ? boundKm(body) : body.relief || 0);
 /**
  * Whether a world-fixed direction is open sea: an earth-like world's seas, where its map shows water (the same
  * map it's drawn with), so the water you see is the water you can't land on.
@@ -411,7 +412,7 @@ function shelfBedM(body, n) {
 /** The ground's height with only the given flats leveled in (a settlement's own height is taken over the ones laid before it). */
 function reliefOver(body, n, flats, version = versionOf(body)) {
   if (!body.relief) return 0;
-  if (version === TERRAIN_V3 && hasV3(body)) return felt3(body, n, flats); // (the finest drawn triangles: terrain3.js)
+  if (version >= TERRAIN_V3 && hasV3(body)) return felt3(body, n, flats); // (the finest drawn triangles: terrain3.js)
   if (isLakeWorld(body)) return lakeGround(body, n, rawRelief(body, n)); // (flat liquid and sea ice, the ground eased to them round about; no ports there, so no flats)
   // a world with seas: the water lies flat at its level, the land stands at least a little above it
   const raw = body.seas ? (wetAt(body, n, version) ? SEA_H : body.type === 'water_world' ? Math.max(SEA_H + 0.0005, (coastBedAt(body, n) ?? 0) / 1000) : Math.max(rawRelief(body, n), SEA_H + 0.004)) : rawRelief(body, n);
@@ -516,7 +517,8 @@ export function slopeAt(body, n, stepKm = 0.05) {
 }
 /** A generated world's plates (terrain.js), or null: made once for the body. */
 export function terrainOf(body) {
-  if (body._terr === undefined) body._terr = body.b && body.texSeed !== undefined && body.b.radiusKm ? terrainFor(body.b, body.texSeed) : null;
+  if (planetOn(body)) { if (body._terrPg === undefined) body._terrPg = body.b && body.texSeed !== undefined && body.b.radiusKm ? terrainFor(body.b, body.texSeed, true) : null; return body._terrPg; } // (terrain version 4: the planet generator's plates, planet-gen.js)
+  if (body._terr === undefined) body._terr = body.b && body.texSeed !== undefined && body.b.radiusKm ? terrainFor(body.b, body.texSeed, false) : null;
   return body._terr;
 }
 /** A body-fixed direction in the terrain's frame (the map's: x toward longitude 0, y up the pole, z toward 90 degrees east). */

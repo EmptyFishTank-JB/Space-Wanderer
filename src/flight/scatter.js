@@ -3,7 +3,7 @@
 // boulderTop / rockTop) and the picture (render.js detail()), both from instanceAt: the pose is worked out once, in float64.
 // HOOK FOR STAGE 3: registerScatterLayer adds a layer; a layer's shape(inst) gives its facets (today rocks.js rockOf; the pool of 64 + 32 shapes replaces it there), and cellsOfPatch
 // (cubesphere.js) lists a patch's cells.
-import { v3 } from './world3d.js';
+import { v3, terrainOf } from './world3d.js';
 import { heightAt, seaAt, groundNormal } from './terrain-sample.js';
 import { rockOf } from './rocks.js';
 import { dryFlags } from './terrain3.js';
@@ -93,14 +93,14 @@ function poseAt(body, layer, f, nn, rock) {
 const MAX_CACHE = 30000;
 /** The body's made instances (kept while the ground is the same: a world's drainage fading in moves it, and then nothing is kept). */
 function cacheOf(body) {
-  const P = body._terr, key = `${body.seed}:${body.relief}:${body.terrainVersion}:${P ? `${P.riv ? 1 : 0}:${P.rivK ?? 1}` : ''}`;
+  const P = terrainOf(body), key = `${body.seed}:${body.relief}:${body.terrainVersion}:${P ? `${P.riv ? 1 : 0}:${P.rivK ?? 1}` : ''}`;
   if (!body._scatter || body._scatter.key !== key) body._scatter = { key, map: new Map() };
   return body._scatter.map;
 }
 
 /** Terrain version 3's dry land (stage 3): no plants in a desert (Earth: the map's own desert and arid ground too), and no rocks on sand or a playa's crust. Versions 1 and 2: as before. */
 export function dryBare(body, layer, dir) {
-  if (body.terrainVersion !== 3 || !body.b || !body.basis) return false;
+  if (!(body.terrainVersion >= 3) || !body.b || !body.basis) return false;
   const f = dryFlags(body, dir);
   if (layer.rock) return f.sand > 0.5 || f.playa > 0.5;
   if (f.arid > 0.35) return true;
