@@ -411,7 +411,7 @@ function fillWorker() {
   try {
     if (typeof Worker !== 'undefined') {
       fillWorkerInst = new Worker(new URL('./bubblefill-worker.js', import.meta.url), { type: 'module' });
-      fillWorkerInst.onerror = () => { fillWorkerInst = null; fillWorkerOn = false; }; // (no worker after all: the jobs go back to the frames)
+      fillWorkerInst.onerror = () => { fillWorkerInst = null; fillWorkerOn = false; }; // (no worker after all, as where its module will not load (a page's scheme, Electron's app://, that serves no module worker): the jobs go back to the frames)
     }
   } catch { fillWorkerInst = null; }
   return fillWorkerInst;
@@ -455,20 +455,19 @@ export class FillCache {
     // the worker's way (stage 4): the job posted once the set has settled, the last fill shown till it comes back; one job out at a time
     const wk = this.budget < 1e6 && !this.job ? fillWorker() : null;
     if (wk) {
-      if (this.posted) { this.active = true; return this.hold(spheres, close); }
+      if (this.posted && this.postedTo === wk) { this.active = true; return this.hold(spheres, close); } // (stage 5: a job posted to a worker since gone is not waited for)
       if (this.stable < this.settle) { this.active = false; return this.hold(spheres, close); }
       const id = (this.postId = (this.postId || 0) + 1), t0 = performance.now(), posOf = spheres.map((q) => q.pos); // (posOf: the places, the stars' own arrays, of the spheres the fill's indices name)
-      this.posted = sig;
+      this.posted = sig; this.postedTo = wk;
       const done = (e) => {
         if (!e.data || e.data.id !== id) return;
         wk.removeEventListener('message', done);
         this.posted = null;
+        if (e.data.error || !e.data.res) { fillWorkerInst = null; fillWorkerOn = false; return; } // (stage 5: a worker that loaded but could not work it out: the jobs go back to the frames, not posted again and again)
         if (e.data.res) { const r = e.data.res; r.stats.ms = performance.now() - t0; r.posOf = posOf; if (this.done.size > 6) this.done.delete(this.done.keys().next().value); this.done.set(sig, r); }
       };
       wk.addEventListener('message', done);
-      wk.postMessage({ id, close, spheres: spheres.map((q) => ({ pos: [q.pos[0], q.pos[1], q.pos[2]], r: q.r, fi: q.fi })) });
-      this.active = true;
-      return this.hold(spheres, close);
+      try { wk.postMessage({ id, close, spheres: spheres.map((q) => ({ pos: [q.pos[0], q.pos[1], q.pos[2]], r: q.r, fi: q.fi })) }); this.active = true; return this.hold(spheres, close); } catch { wk.removeEventListener('message', done); this.posted = null; fillWorkerInst = null; fillWorkerOn = false; } // (stage 5: a worker that will not take it: the frames' way, below)
     }
     if (!this.job) {
       if (this.stable < this.settle && this.budget < 1e6) { this.active = false; return this.hold(spheres, close); }

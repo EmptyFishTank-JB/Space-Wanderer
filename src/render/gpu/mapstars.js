@@ -124,7 +124,7 @@ function compile(gl, type, src) {
  */
 export class StarDeck {
   constructor() {
-    this.cap = 0; this.f = new Float32Array(0); this.k = new Float32Array(0); this.kSent = new Float32Array(0);
+    this.cap = 0; this.f = new Float32Array(0); this.k = new Float32Array(0); this.kSent = new Float32Array(0); this.kLast = new Float32Array(0); this.moved = false;
     this.recs = []; this.seen = new Int32Array(0); this.free = []; this.n = 0; // (slots in use reach n)
     this.sig = []; // (what each slot's static numbers were written from: [mcolor, reach, pop, inhabited, color], the record's own values)
     this.z = new Float64Array(0); this.zf = new Int32Array(0); // (each slot's depth this frame, and the frame it was worked out in: galmw.js starRpx)
@@ -139,6 +139,7 @@ export class StarDeck {
     const f = new Float32Array(cap * SLOT); f.set(this.f); this.f = f;
     const k = new Float32Array(cap); k.set(this.k); this.k = k;
     const ks = new Float32Array(cap); ks.set(this.kSent); this.kSent = ks;
+    const kl = new Float32Array(cap); kl.set(this.kLast); this.kLast = kl;
     const s = new Int32Array(cap); s.set(this.seen); this.seen = s;
     const z = new Float64Array(cap); z.set(this.z); this.z = z;
     const zf = new Int32Array(cap); zf.set(this.zf); this.zf = zf;
@@ -154,7 +155,7 @@ export class StarDeck {
     if (key !== this.key || far) {
       this.key = key; this.O = [Math.round(C[0]), Math.round(C[1]), Math.round(C[2])];
       this.sig.length = 0; // (every record's numbers written again)
-      this.lo = 0; this.hi = this.n - 1;
+      this.lo = 0; this.hi = this.n - 1; this.moved = true;
       return true;
     }
     return false;
@@ -191,11 +192,13 @@ export class StarDeck {
   /** The frame's stars are all put: a slot not seen this frame is let go (its strength 0, the slot free for another star). */
   end() {
     const k = this.k, seen = this.seen, fr = this.frame;
-    for (let i = 0; i < this.n; i++) if (seen[i] !== fr && this.recs[i]) { const s = this.recs[i]; if (s._ds === i) s._ds = undefined; this.recs[i] = null; this.sig[i] = null; k[i] = 0; this.free.push(i); this.epoch++; }
+    for (let i = 0; i < this.n; i++) if (seen[i] !== fr && this.recs[i]) { const s = this.recs[i]; if (s._ds === i) s._ds = undefined; this.recs[i] = null; this.sig[i] = null; k[i] = 0; this.free.push(i); this.epoch++; this.moved = true; }
     const live = this.n - this.free.length;
     if (this.n > 1.5 * live + 256) this.compact(); // (a field mostly let go, a new view's: the slots in use moved down, so the draw runs over no more than it holds)
-    let same = !this.resized && this.lo > this.hi;
-    if (same) for (let i = 0; i < this.n; i++) if (k[i] !== this.kSent[i]) { same = false; break; }
+    // (the stamp moves on when anything the card draws changed since the last frame: a slot written, let go or moved, a strength)
+    let same = !this.moved && this.stats.wrote === 0 && this.n === this.nLast;
+    if (same) for (let i = 0; i < this.n; i++) if (k[i] !== this.kLast[i]) { same = false; break; }
+    this.kLast.set(k.subarray(0, this.n)); this.nLast = this.n; this.moved = false;
     if (!same) this.stamp++;
     this.stats.slots = this.n;
   }
@@ -214,7 +217,7 @@ export class StarDeck {
     }
     for (let i = j; i < this.n; i++) { this.recs[i] = null; this.sig[i] = null; k[i] = 0; }
     this.recs.length = j; this.sig.length = j; this.n = j; this.free.length = 0; this.epoch++;
-    this.lo = 0; this.hi = j - 1; this.kSent.fill(NaN);
+    this.lo = 0; this.hi = j - 1; this.kSent.fill(NaN); this.moved = true;
   }
   /** On the card: the slots' buffers brought up to date (only what changed), then one instanced draw of every slot, additive. */
   draw(m, W, H, s, u) {
