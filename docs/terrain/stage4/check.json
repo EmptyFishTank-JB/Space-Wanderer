@@ -227,5 +227,28 @@
    "medianMs": 1550,
    "patches": 258
   }
+ ],
+ "pops": [
+  {
+   "world": "moon",
+   "view": "small-craters",
+   "way": "after",
+   "steps": 12,
+   "worstRatio": 1.9,
+   "diffs": [
+    8.59,
+    7.99,
+    7.6,
+    7.22,
+    6.77,
+    6.22,
+    5.86,
+    5.4,
+    5.09,
+    4.72,
+    4.31,
+    9.67
+   ]
+  }
  ]
 }

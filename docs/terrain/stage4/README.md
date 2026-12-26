@@ -38,8 +38,26 @@ node tools/terrain-impact-shots.mjs --pops --realgpu --world moon --views small-
 node tools/terrain-gpu-check.mjs
 ```
 
-MEASURED_HERE
+## Measured (cloud container, SwiftShader as the card; frame times are SwiftShader's, not a real card's)
+
+- **Card against processor** (`gpu-check.json`, the game's own height pass with its per-patch lists, patches placed on every kind of feature at its middle, wall, rim and ejecta and on the cell craters): 0.35 m worst at any level (Earth, where heights are biggest; the Moon 0.04 m, Mars 0.05 m, the volcanic world 0.08 m, the cratered world 0.05 m); none over 0.6 m. On the finest vertices of ground at 30 degrees or steeper, felt against drawn: 4.4 cm worst (Tamsin), 0.8 to 3.1 cm on the stage 4 worlds. A patch's list: at most 30 features (the cratered world and the Moon), never past the 128 the card takes.
+- **The JS twin** agrees with `heightSmooth3` to under 1e-9 km at every spacing (`tests/terrain-impacts.test.mjs`, and stage 1's twin test with the parent grid's height).
+- **Shapes** (`tests/terrain-impacts.test.mjs`): a young simple lunar crater's depth 0.14 to 0.26 of its width; Copernicus 2.5 to 7% of its width deep, a flat floor, a central peak; Tycho 3.5 to 6 km deep, rays out past six radii; Olympus Mons over 18 km above its plains, a caldera over 1.5 km deep, a basal escarpment steeper than 20 degrees; Hellas kilometers below its rim; Meteor Crater 120 to 230 m deep; Mare Imbrium level and dark over its middle.
+- **Driving:** the Beetle gets out of a worn crater (walls mostly under 25 degrees); a young bowl's walls are over 34 degrees near the rim and hold it most ways (speed, or a lower stretch of the wall, can see it over).
+- **A sample of the ground** in Node (a shared 4-core machine with a SwiftShader run beside it, so rough): a felt-height query on local ground 30 to 41 microseconds warm with the impacts, 11 to 27 without (Mars, the Moon); 90 to 124 microseconds cold, while the cells' craters are first made (kept in an open-addressed table, 2^19 entries a world). Making a world's features: under 20 ms, the Moon 0.5 s (its 28 maria's levels; not yet sliced into the arrival's preparation).
+- **Pops** (`--pops`, the Moon's small-craters view, 12 steps closing from 3 km): each step's picture differs from the last by 4.3 to 8.6 grey levels, falling smoothly as the steps shrink; no step stands out of its neighbors but the last, which moves 0.5 km where the one before moved 90 m (its ratio 1.9). `check.json` keeps the numbers.
+- **Frames** (SwiftShader, 640 x 360; `check.json`): 0.35 to 1.6 s a frame, before and after alike. No real card has run it.
+
 
 ## Left rough
 
-ROUGH_HERE
+- The card has not run any of it: the look with materials, the frame budget (the height pass now loops its patch's features, about 30 at most, twice for a crater's two grids), the shadows' windows with their craters.
+- Terraces on a big fresh crater still read as rings from some angles, though scalloped and slumped in places.
+- Shield volcanoes are true to life (Olympus Mons is 5 degrees on its flanks), so from far off and high up they read as gentle domes; their calderas and Olympus's cliff are what shows.
+- Mars and the Moon kept stage 1's ridged ranges; on a cratered world their ridges now give way over the whole world (65% on an old airless one, 35% on a thin-air rocky one) so the craters lead. Mars still looks more alpine than it is.
+- The craters of Sol's worlds are not tied to elevation data (none is in the game); Earth's volcanoes stand on whatever ground is there. Mare levels come from the ground under them; overlapping maria are held to within 150 m of the older one.
+- Generated craters on Sol's worlds are random in place (only the big ones are real), as the painted textures' small craters are.
+- Venus's domes and coronae, the icy moons' ridges and chaos, cryovolcanoes, wrinkle ridges as more than a low noise, and lava tubes and skylights are not built. Lava channels and rays are colors only (card).
+- From orbit the map does not show the new craters, rays or maria beyond what the world's texture already paints (the Moon's and Mars's do).
+- A world's features are made on first ask (up to 0.5 s on the Moon), not sliced into the arrival's preparation.
+
