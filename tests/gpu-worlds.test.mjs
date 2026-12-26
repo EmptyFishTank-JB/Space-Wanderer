@@ -344,7 +344,7 @@ test("the shader's text: its version first, its precisions, no discard, one Run 
   const samplers = [...WORLDS_FS.matchAll(/^uniform\s+(?:highp\s+)?(sampler\w+)\s+(\w+);/gm)].map((m) => m[2]).sort();
   assert.deepEqual(samplers, Object.keys(SAMPLERS).sort());
   assert.deepEqual(Object.values(SAMPLERS).sort(), [0, 1, 2, 3, 4], 'a unit each'); // (4: uHi, the fine map of a plate world's ball: world-prep round)
-  assert.equal([...WORLDS_FS.matchAll(/^uniform\s/gm)].length, 5, 'no loose uniforms but the samplers'); // (5: with uHi)
+  assert.equal([...WORLDS_FS.matchAll(/^uniform\s/gm)].length, 6, 'no loose uniforms but the samplers and uStar'); // (5: with uHi; 6: with uStar, the float frame's star factors (docs/float-frame/README.md phases 2 to 4), set each draw, 1, 1 on a byte frame)
   assert.match(WORLDS_FS, /layout\(location = 0\) out vec4 oColor;/);
   assert.match(WORLDS_FS, /layout\(location = 1\) out vec4 oDepth;/);
 });
