@@ -18,7 +18,7 @@ const PATCH = { '/src/render/gpu/context.js': [['WARM_LIMIT_MS = 150000, STEP_LI
 
 // camera: [ahead (the animal's own), aside, up] m from the chosen animal; look: the same, what it looks at
 const SHOTS = {
-  'tarstrider': { sp: 'tarstrider', cam: [9, 17, 3.5], look: [0, 0, 4.2], fov: 0.95 },
+  'tarstrider': { sp: 'tarstrider', cam: [11, 22, 3.6], look: [0, 0, 4.1], fov: 0.95 },
   'tarstrider-herd': { sp: 'tarstrider', cam: [38, 34, 9], look: [-6, -4, 3], fov: 1.1, herd: true },
   'tarback': { sp: 'tarback', cam: [3.6, 3.8, 1.7], look: [0, 0, 0.7], fov: 0.95 },
   'tarback-herd': { sp: 'tarback', cam: [11, 11, 4.5], look: [-1, -2, 0.3], fov: 1.05, herd: true },
@@ -56,6 +56,8 @@ try {
   await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${SYSTEM}&terrain=unified&terrainv=3${REAL ? '' : '&gpureal=1&gpusea=1&gpuground=1&gpuframe=1'}`);
   await p.waitForFunction(() => window.__pilot && window.__pilot.session && window.__pilot.session.scene, null, { timeout: 300000 });
   await p.waitForTimeout(2500);
+  // (SwiftShader's frames take over 1.5 s: the card's watchdog would give the frame to the processor; a quick frame told to it keeps the count down, as tools/fauna-shots.mjs does)
+  if (!REAL) await p.evaluate(async () => { const C = await import('/src/render/gpu/context.js'); setInterval(() => C.gpuFrameTook(0, true), 300); });
   await p.evaluate(() => window.__pilot.devOcean({ mode: 'ground' }));
   await p.waitForFunction(() => window.__pilot.dev.frameOn(), null, { timeout: 300000 }).catch(() => console.log('the card frame did not come on'));
   const view = (q) => p.evaluate(async ([q, BODY, PLACE, MT]) => {
@@ -112,7 +114,7 @@ try {
     await view(q);
     await p.waitForTimeout(3000);
     await p.screenshot({ path: path.join(OUT, `${name}.jpg`), type: 'jpeg', quality: 90 });
-    const stats = await p.evaluate(() => { const s = window.__pilot.dev.stats(); return { animals: s.leftovers && s.leftovers.animals, polys: s.gpuScene && s.gpuScene.polys, readbacks: s.gpuScene && s.gpuScene.readbacks }; });
+    const stats = await p.evaluate(async () => { const s = window.__pilot.dev.stats(), W = await import('/src/fauna/herd-warm.js'), r = window.__pilot.renderer; return { frameOn: window.__pilot.dev.frameOn(), left: s.leftovers, scene: s.gpuScene, warm: W.faunaWarmState(), cells: r.herds && [...r.herds.cells.values()].filter(Boolean).length, sink: r.herdPend && { kin: r.herdPend.kin.length, drawn: r.herdPend.drawn } }; });
     console.log(name, JSON.stringify(r), JSON.stringify(stats));
   }
 } finally { await browser.close(); srv.close(); }

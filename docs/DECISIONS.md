@@ -485,3 +485,9 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 
 - The card's shared frame is RGBA16F where a probe passes (else RGBA8, unchanged), in the same gamma 2.2 encoding, ending in one tone pass into bytes; FXAA, sharpening, motion blur and the palette follow it. The curve is still the knee and shoulder, with a short tail above white: the frame now holds more than white, but the picture under the knee must stay as tuned, so still not ACES.
 - Bloom keeps the byte threshold (passed as linear light) and luma, and the glow is added to the encoded values, capped at white: the spec's higher knee lost today's glow, its luminance weights made cyan panels glow, and linear adding veiled every star. Light source factors are lower than the spec's table (`src/render/emissive.js`). *Defaults chosen by Claude from the shots, for the owner to judge.* Details: `docs/float-frame/README.md`.
+
+## 2026-12-26: Nyxar's own animals and the fog in its canyons
+
+- **Four of the sheets' fifteen are built**: Tar Strider, Tarback Beetle and Mist Hound (herds, `herds.js`) and the Methane Skimmer (flocks). They replace the generated worlds' stand-in families on Nyxar (`src/fauna/nyxar.js`, `tools/blender/nyxar_fauna.py`), on the card only; the processor keeps the plain beasts. The Mist Hound shadows and backs off (the plan's question 3); no wading, attacking or calls yet. *Choice and sizes by Claude, for the owner to judge.*
+- **Canyon fog is its own layer on the canyons the terrain lists** (`src/flight/canyon-fog.js`), not a change to Nyxar's weather record's `fogPool`: full from night through dawn, a tenth of it once the sun is 19 degrees up, about 200 m over each floor and well under the rims. It exists only where the canyons do (terrain version 3), so the default ground looks as it did.
+- **Nyxar's herds keep off its lakes** (`herds.js nearLiquid` had passed them over, Nyxar having no sea).

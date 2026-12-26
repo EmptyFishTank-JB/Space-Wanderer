@@ -110,7 +110,7 @@ vec4 wxCanyon(vec3 o, vec3 v, float tEnd, out float t0, out float tHalf) {
     if (b <= a) continue;
     vec3 mid = o + v * (0.5 * (a + b));
     if (dot(toMap(normalize(mid)), A.xyz) <= 0.9) continue; // (the far side of the world)
-    float lam = dot(L, normalize(mid)), gain = mix(1.0, K.y, smoothstep(0.12, 0.42, lam));
+    float lam = dot(L, normalize(mid)), gain = mix(1.0, K.y, smoothstep(0.12, 0.32, lam));
     float ta = a, ha = length(o + v * a) - Rm;
     for (int k = 1; k <= 16; k++) {
       float q = float(k) / 16.0, tb = a + (b - a) * q * (0.35 + 0.65 * q), tm = 0.5 * (ta + tb);
@@ -200,6 +200,7 @@ void main() {
   float tS = 1e9, zb = zDecode(texelFetch(uBaseZ, P, 0));
   if (zb > 0.0) tS = vl / zb;
   float zbSurf = max(zb, 0.0);
+  float tGround = tS; // (the surface the picture drew, before the sea level's cut below: the canyons' floors lie under it, and their fog with them)
   { float dd = bq * bq - (co - Rm * Rm); if (dd >= 0.0) { float t0 = -bq - sqrt(dd); if (t0 > 0.0) tS = min(tS, t0); } }
 
   // ── the sheet from above (the ball's own, what the volume is faded from) ──
@@ -366,7 +367,7 @@ void main() {
     pool = wxPool(o, v, min(tS, 60000.0), max(1.0, vl * uScl), pT0, pHalf);
     if (uS[SH_CFOG].x > 0.0) { // (the fog canyons' own sheets: the nearer of the two fogs in front)
       float cT0, cHalf;
-      vec4 cf = wxCanyon(o, v, min(tS, 90000.0), cT0, cHalf);
+      vec4 cf = wxCanyon(o, v, min(zb > 0.0 ? tGround : tS, 90000.0), cT0, cHalf);
       if (cf.a > 0.0) {
         pool = cT0 < pT0 ? vec4(cf.rgb + (1.0 - cf.a) * pool.rgb, 1.0 - (1.0 - cf.a) * (1.0 - pool.a)) : vec4(pool.rgb + (1.0 - pool.a) * cf.rgb, 1.0 - (1.0 - cf.a) * (1.0 - pool.a));
         pT0 = min(pT0, cT0); pHalf = min(pHalf, cHalf);

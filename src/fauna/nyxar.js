@@ -17,7 +17,7 @@ const LOAD = {
 
 /** Their colors, off the sheets (in wild.js genomeColors' shape: coat, belly, pattern, horn, bare skin, eye) and how much stripe and spot. */
 export const NYXAR_COLORS = {
-  'nyxar-tarstrider': { colors: { coat: [92, 68, 56], belly: [150, 122, 98], pattern: [196, 104, 52], keratin: [66, 52, 46], skin: [40, 30, 28], eye: [255, 170, 60] }, stripes: 0.25, spots: 0.85 },
+  'nyxar-tarstrider': { colors: { coat: [92, 68, 56], belly: [112, 88, 74], pattern: [196, 104, 52], keratin: [66, 52, 46], skin: [40, 30, 28], eye: [255, 170, 60] }, stripes: 0.25, spots: 0.85 },
   'nyxar-tarback': { colors: { coat: [132, 92, 50], belly: [96, 74, 56], pattern: [58, 38, 24], keratin: [176, 134, 78], skin: [60, 44, 34], eye: [240, 180, 80] }, stripes: 0, spots: 0.55 },
   'nyxar-misthound': { colors: { coat: [142, 140, 128], belly: [196, 190, 172], pattern: [58, 62, 58], keratin: [210, 204, 186], skin: [148, 118, 106], eye: [236, 196, 90] }, stripes: 0.85, spots: 0.25 },
   'nyxar-skimmer': { colors: { coat: [120, 84, 60], belly: [180, 150, 116], pattern: [66, 44, 34], keratin: [208, 188, 150], skin: [134, 82, 58], eye: [255, 190, 70] }, stripes: 0.3, spots: 0.4 },

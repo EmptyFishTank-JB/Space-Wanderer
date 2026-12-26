@@ -54,7 +54,7 @@ export const topOf = (body, g, y) => { const f = floorOf(body, g), K = canyonFog
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** The share of its full density the fog has with the sun's sine so high (the card's: night and dawn whole, day dayShare). */
-export const canyonGain = (sunSin, dayShare = 0.15) => 1 + (dayShare - 1) * smooth(0.12, 0.42, sunSin);
+export const canyonGain = (sunSin, dayShare = 0.1) => 1 + (dayShare - 1) * smooth(0.12, 0.32, sunSin);
 /** The extinction (1/m) at a body-fixed direction n, altM over the sea, with the sun's sine there (the card's, less its wisps). */
 export function canyonFogAt(body, n, altM, sunSin) {
   const K = canyonFogKnobs(body), R = body.R * 1000;
@@ -84,6 +84,6 @@ export function canyonFogSlots(body, up) {
     out[2 + i] = f.b;
     out.splice(4 + i * 12, 12, ...map(g.c), topOf(body, g, 0), ...map(g.d), g.half, ...map(g.t), g.len);
   });
-  if (near.length) { out[0] = K.density; out[1] = K.dayShare ?? 0.15; }
+  if (near.length) { out[0] = K.density; out[1] = K.dayShare ?? 0.1; }
   return out;
 }

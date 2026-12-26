@@ -49,8 +49,22 @@ animal. Each species is a **family** (one Blender model with every optional part
   in the shallows (their backs a hand over the surface, the card's sea over the rest), some hauled out on the beach above the water's edge.
 - No concept art exists in `assets/concepts/` for generated worlds' fauna, so the shapes follow living animals' build (weight over the legs, joints
   where they bend), adapted, none copied. Kelvaris's and Nyxar's sheets (`assets/concepts/kelvaris/`, `assets/concepts/nyxar/`) are for those worlds'
-  own species (the plan's W6). **Nyxar** has the plain beasts on main (its herds walk onto its lakes: the plan's note); here it gets the families as a
-  stand-in until its sheet species are built.
+  own species (the plan's W6). **Nyxar** has its own species (next section), in place of the families.
+
+### Nyxar's own animals
+
+From the owner's sheets (`assets/concepts/nyxar/`), adapted: `tools/blender/nyxar_fauna.py` builds them (bpy), `tools/fauna-import.mjs` packs them,
+`src/fauna/nyxar.js` colors them (masks textures, as the families') and `wild-rig.js` moves them. Card only; the processor keeps the plain beasts.
+
+| Animal | Size | Triangles (lod0 / 1 / 2) | Runs on | Where |
+|---|---|---|---|---|
+| Tar Strider | 8 m to the head, 11 m long | 8,736 / 1,348 / 461 | herds of 2 to 5, four legs | everywhere, most by the lakes |
+| Tarback Beetle | 2.5 m shell | 8,469 / 1,193 / 297 | herds of 3 to 8, six legs | everywhere, most by the lakes |
+| Mist Hound | 1.2 m shoulder | 6,719 / 877 / 293 | packs of 3 to 6, four legs | mostly in the fog canyons (version 3's ground) |
+| Methane Skimmer | 7 m span | 4,596 / 841 / 283 | 1 to 4, 14 to 48 m up | everywhere |
+
+Shots: `node tools/nyxar-fauna-shots.mjs` to `docs/worlds/kelvaris-nyxar/nyxar-fauna/`. Not yet: the other eleven, wading, the hound's stalking and
+calls, the Skimmer keeping to the lakes. Lakes exist only below terrain version 3 and canyons only on it, so no one picture has both.
 
 ### How they are drawn
 
