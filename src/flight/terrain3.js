@@ -9,6 +9,9 @@ import { geologyOf, isSol } from './geology.js';
 import { landforms } from './landforms.js';
 import { dryLand, dryDamp, packRegions, MAX_DRY } from './drylands.js';
 import { dryRegions, SOL_DRY } from './dry-regions.js';
+import { impactsAt, impactMask, applyImpacts, IMP } from './impacts.js';
+import { impactSites } from './impact-sites.js';
+import { addBound } from './geology.js';
 
 /** Whether version 3 has a ground of its own for a body (solid, with a relief, not a water world's sea). */
 export const hasV3 = (body) => !!body && body.relief > 0 && body.type !== 'water_world' && !!body.basis;
@@ -96,7 +99,8 @@ function levelAt(body, n) {
   const G = geologyOf(body), B = broadAt(body, n), Rm = body.R * 1000;
   const f = fades(n, body.R, null, 1, 0);
   const L = landforms(G, n[0] * Rm, n[1] * Rm, n[2] * Rm, 200, 0, B.rough, f.fadeK * 0.3, f.detailK * 0.3, roomOf(B.u));
-  return (body.relief * B.u + craterRelief3(cratersOf(body), n, body.R, body.relief)) * 1000 + L[0];
+  const hb = body.relief * B.u * 1000 + L[0], list = impactsAt(impactsOf(body), n, 200, false, []);
+  return hb + (list.length ? applyImpacts(list, n[0] * Rm, n[1] * Rm, n[2] * Rm, Rm, 200, hb, hb).h0 : 0);
 }
 /** A world's dry regions, made once (the tables both twins read): { list, count, data (drylands.js packRegions) }. */
 export function dryOf(body) {
@@ -113,10 +117,55 @@ export function dryFlags(body, n, sM = finestSpacingM(body)) {
   return { sand: DRY.flags[0], playa: DRY.flags[1], strata: DRY.flags[2], arid: DRY.flags[3], addM: DRY.own };
 }
 /**
+ * A world's craters, volcanoes and maria (stage 4: impact-sites.js places them, impacts.js shapes them), made once: { Rm, feats, cells, kn }. The maria's levels are worked out here: each floods
+ * its basin to about two thirds of the way up what it covers, older features in, younger out.
+ */
+export function impactsOf(body) {
+  if (body._imp) return body._imp;
+  const G = geologyOf(body), P = terrainOf(body), [e1, e2, ax] = body.basis;
+  const hot = P && P.hot ? P.hot.map((h) => [0, 1, 2].map((k) => e1[k] * h.c[0] + ax[k] * h.c[1] + e2[k] * h.c[2])) : [];
+  const imp = (body._imp = impactSites(body, G, (n) => broadAt(body, n), hot, finestSpacingM(body), !!P));
+  for (const F of imp.feats.filter((q) => q.kind === IMP.mare).sort((a, b) => a.ord - b.ord)) F.p[0] = Math.fround(mareLevel(body, F));
+  return imp;
+}
+addBound((body) => (hasV3(body) ? impactBoundKm(body) : 0));
+/** How much higher than its ground a world's volcanoes stand, and deeper its basins (km): for the bounds. */
+function impactBoundKm(body) {
+  let up = 0;
+  for (const F of impactsOf(body).feats) {
+    if (F.kind === IMP.shield) up = Math.max(up, F.p[0] + F.p[3]);
+    else if (F.kind === IMP.strato || F.kind === IMP.rise) up = Math.max(up, F.p[0]);
+    else if (F.kind === IMP.crater) up = Math.max(up, F.p[0] + F.p[1]);
+  }
+  return up / 1000;
+}
+/** The level (m) a mare floods to: what lies under it (older features in, this one's damping of the ranges too), its 65th percentile and 40 m. */
+function mareLevel(body, F) {
+  const hs = [], Rm = body.R * 1000;
+  for (let i = 0; i < 48; i++) {
+    const a = i * 2.399963, q = 0.78 * Math.sqrt((i + 0.5) / 48), x = Math.cos(a) * q * F.R, y = Math.sin(a) * q * F.p[1], e2 = [F.n[1] * F.e1[2] - F.n[2] * F.e1[1], F.n[2] * F.e1[0] - F.n[0] * F.e1[2], F.n[0] * F.e1[1] - F.n[1] * F.e1[0]];
+    const m = [0, 1, 2].map((k) => F.n[k] * Rm + F.e1[k] * x + e2[k] * y), l = Math.hypot(...m);
+    hs.push(height3(body, m.map((v) => v / l), 1000, body.flats, [0, 0], { ordMax: F.ord, maskWith: F, noDry: true })[0] * 1000);
+  }
+  hs.sort((a, b) => a - b);
+  return hs[Math.floor(0.65 * (hs.length - 1))] + 40;
+}
+const LIST = [], MLIST = [];
+/** The impacts' marks at a body-fixed direction (for the tools and a world's looks): { bright, dark } (0..1, the card's), the height they add there (m), and the features there. */
+export function impactFlags(body, n, sM = finestSpacingM(body)) {
+  const imp = impactsOf(body), Rm = body.R * 1000, list = impactsAt(imp, n, sM, true, []);
+  const hb = heightSmooth3(body, n, sM, body.flats, [0, 0], true);
+  const A = applyImpacts(list, n[0] * Rm, n[1] * Rm, n[2] * Rm, Rm, sM, HB[0], HB[1], true, {});
+  return { bright: A.br, dark: A.dk, addM: A.h0, list, hb };
+}
+const HB = [0, 0];
+/**
  * Version 3's height (km over the world's radius) at a body-fixed unit direction n, at vertex spacing sM (m): [own, the parent grid's (2 sM)]. flats: the settlements' flats to level (default the
  * body's). Pure in the world's own data.
  */
-export function heightSmooth3(body, n, sM = finestSpacingM(body), flats = body.flats, out = [0, 0]) {
+export function heightSmooth3(body, n, sM = finestSpacingM(body), flats = body.flats, out = [0, 0], keepBase = false) { return height3(body, n, sM, flats, out, null, keepBase); }
+/** heightSmooth3, with (opt) only the features older than ordMax, maskWith's damping besides, no dry land: what a mare's level is worked from. */
+function height3(body, n, sM, flats, out, opt, keepBase = false) {
   const G = geologyOf(body), R = body.relief, P = terrainOf(body);
   let u, rough, mount = 0, river = 0, kc = 1, wet = false, B = null;
   if (P) {
@@ -125,17 +174,26 @@ export function heightSmooth3(body, n, sM = finestSpacingM(body), flats = body.f
     // (a plate world's sea is where the broad ground is under 0, as wetAt says: asked of it only while the rivers are still fading in)
     if (body.seas) { wet = P.rivK !== undefined && P.rivK < 1 ? wetAt(body, n, 3) : u < 0; kc = smooth(0, 0.06, u); }
   } else wet = body.seas && wetAt(body, n, 3);
-  if (wet) { out[0] = out[1] = applyFlats3(SEA_H, n, body.R, flats); return out; }
+  if (wet) { out[0] = out[1] = applyFlats3(SEA_H, n, body.R, flats); HB[0] = HB[1] = SEA_H * 1000; return out; }
   if (!P) {
     [u, rough] = dryBase3(G.seed, n[0], n[1], n[2]);
     if (body.seas) kc = smooth(0.02, 0.45, 0.5 - wetShare(body, n));
   }
-  const base = R * u + craterRelief3(cratersOf(body), n, body.R, R), f = fades(n, body.R, body.flats, kc, river), Rm = body.R * 1000, px = n[0] * Rm, py = n[1] * Rm, pz = n[2] * Rm;
-  const regs = dryOf(body), damp = regs.count ? dryDamp(regs, G, px, py, pz) * f.kDry : 0; // (stage 3: sand fills the lows and lies flat; the ranges and the rolling detail give way to it)
-  landforms(G, px, py, pz, sM, mount, rough, f.fadeK * (1 - damp), f.detailK * (1 - 0.85 * damp), roomOf(u), LAND);
+  const base = R * u, f = fades(n, body.R, body.flats, kc, river), Rm = body.R * 1000, px = n[0] * Rm, py = n[1] * Rm, pz = n[2] * Rm;
+  // (stage 4: the craters, volcanoes and maria here, oldest first; their insides take the ranges away)
+  let list = impactsAt(impactsOf(body), n, sM, false, LIST);
+  if (opt && opt.ordMax !== undefined) list = list.filter((F) => F.ord < opt.ordMax);
+  let mask = 0;
+  if (opt && opt.maskWith) { MLIST.length = 0; MLIST.push(...list, opt.maskWith); mask = impactMask(MLIST, px, py, pz, Rm); } else if (list.length) mask = impactMask(list, px, py, pz, Rm);
+  const regs = opt && opt.noDry ? { count: 0 } : dryOf(body), damp = regs.count ? dryDamp(regs, G, px, py, pz) * f.kDry : 0; // (stage 3: sand fills the lows and lies flat; the ranges and the rolling detail give way to it)
+  landforms(G, px, py, pz, sM, mount, rough, f.fadeK * (1 - damp) * (1 - mask), f.detailK * (1 - 0.85 * damp) * (1 - 0.5 * mask), roomOf(u), LAND);
   if (regs.count) dryLand(regs, G, px, py, pz, sM, f.kDry, DRY); else { DRY.own = DRY.par = DRY.pw = 0; }
+  const hb0 = base * 1000 + LAND[0] + DRY.own, hb1 = base * 1000 + LAND[1] + DRY.par;
+  HB[0] = hb0; HB[1] = hb1;
+  if (keepBase) return out;
+  const A = list.length ? applyImpacts(list, px, py, pz, Rm, sM, hb0, hb1) : null;
   for (let k = 0; k < 2; k++) {
-    let h = base + (LAND[k] + (k ? DRY.par : DRY.own)) / 1000;
+    let h = ((k ? hb1 : hb0) + (A ? (k ? A.h1 : A.h0) * kc : 0)) / 1000;
     h += (DRY.pl / 1000 - h) * DRY.pw; // (a playa lies flat)
     if (body.seas) h = Math.max(h, SEA_H + 0.004);
     out[k] = applyFlats3(h, n, body.R, flats);

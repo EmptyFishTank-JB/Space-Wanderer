@@ -17,7 +17,7 @@
 import { v3 } from './world3d.js';
 import { versionOf, TERRAIN_V3 } from './terrain-version.js';
 import { geologyOf } from './geology.js';
-import { hasV3, dryOf } from './terrain3.js';
+import { hasV3, dryOf, impactsOf } from './terrain3.js';
 import { FACES, faceDir, dirToFace, MIN_SPACING_M, maxLevel, edgeM } from './cubesphere.js';
 
 /** Cells a side of a patch's grid, the samples a side of a patch's height layer (the grid and a border of one), the skirt's vertices a side. */
@@ -231,7 +231,7 @@ export function terrainParams(body, sysSeed) {
   const P = body.b && body.texSeed !== undefined && body.b.radiusKm ? (peekTerrain(body.b, body.texSeed) || terrainFor(body.b, body.texSeed)) : null;
   const [e1, e2, ax] = body.basis;
   const seas = !!body.seas, tex = bodyTexture(body.b, body.texSeed), v3on = versionOf(body) === TERRAIN_V3 && hasV3(body);
-  const out = { relief: body.relief, R: body.R, seed: body.seed, bodySeed: body.seed, plates: !!P, e1, ax, e2, seas: !seas ? 0 : P && body.type !== 'water_world' ? 2 : 1, craters: [], flats, isl: [], grid: null, riv: null, rivOn: 0, tex, v3: v3on, geo: v3on ? { ...geologyOf(body) } : null, dry: v3on ? dryOf(body) : null };
+  const out = { relief: body.relief, R: body.R, seed: body.seed, bodySeed: body.seed, plates: !!P, e1, ax, e2, seas: !seas ? 0 : P && body.type !== 'water_world' ? 2 : 1, craters: [], flats, isl: [], grid: null, riv: null, rivOn: 0, tex, v3: v3on, geo: v3on ? { ...geologyOf(body) } : null, dry: v3on ? dryOf(body) : null, imp: v3on ? impactsOf(body) : null };
   if (P) {
     if (!facesBuilt(P)) { const g = facesGen(P); while (!g.next().done); }
     const st = riversState(P);

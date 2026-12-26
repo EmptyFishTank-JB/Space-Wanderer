@@ -19,6 +19,8 @@ import { SHADOW_LIB } from './gpu-terrain-shadow.js';
 import { LIGHT3_LIB } from './gpu-terrain-light.js';
 import { DRY_LIB } from './gpu-terrain-dry-glsl.js';
 import { DRY_LOOK_LIB } from './gpu-terrain-dry-look.js';
+import { IMP_LIB } from './gpu-terrain-impact-glsl.js';
+import { IMP_LOOK_LIB } from './gpu-terrain-impact-look.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 const DEFS = [
@@ -382,6 +384,7 @@ vec2 landforms(vec3 loc, float mount, float rough, float fadeK, float detailK, f
   return vec2(own, par);
 }
 ${DRY_LIB}
+${IMP_LIB}
 float applyFlats3(float h, vec3 n) {
   for (int i = 0; i < 32; i++) {
     if (i >= uFlats) break;
@@ -428,11 +431,14 @@ void terrain3At(vec3 off, out float hOwn, out float hPar, out float wetM) {
     if (d < fl.w * 2.2 + 10.0) kf = min(kf, smth(fl.w * 2.2 + 2.0, fl.w * 2.2 + 10.0, d));
   }
   float fadeK = kc * kf * (1.0 - smth(0.02, 0.25, river)), detailK = kc * (0.3 + 0.7 * kf) * (1.0 - 0.6 * smth(0.05, 0.4, river));
-  float base = R * u + craterRelief3(n);
+  float base = R * u;
+  float mask = impMask(off); // (stage 4: impacts.js; the ranges give way inside craters, volcanoes and maria)
   float kDry = kc * kf, damp = dryDamp(loc) * kDry; // (stage 3: drylands.js, terrain3.js heightSmooth3)
-  vec2 L = landforms(loc, mount, rough, fadeK * (1.0 - damp), detailK * (1.0 - 0.85 * damp), 1.0 - 0.55 * smth(0.25, 0.85, u));
+  vec2 L = landforms(loc, mount, rough, fadeK * (1.0 - damp) * (1.0 - mask), detailK * (1.0 - 0.85 * damp) * (1.0 - 0.5 * mask), 1.0 - 0.55 * smth(0.25, 0.85, u));
   vec4 D = dryLand(loc, gS, kDry);
-  float a = base + (L.x + D.x) * 0.001, b = base + (L.y + D.y) * 0.001;
+  float hb0 = base * 1000.0 + L.x + D.x, hb1 = base * 1000.0 + L.y + D.y;
+  vec2 A = impApply(off, gS, hb0, hb1);
+  float a = (hb0 + A.x * kc) * 0.001, b = (hb1 + A.y * kc) * 0.001;
   a += (D.w * 0.001 - a) * D.z; b += (D.w * 0.001 - b) * D.z;
   if (sea > 0) { a = max(a, 0.004); b = max(b, 0.004); }
   hOwn = applyFlats3(a, n) * 1000.0;
@@ -448,14 +454,14 @@ uniform ivec3 uCi;
 uniform vec3 uCf;
 uniform float uSpacing;
 layout(location = 0) out vec4 oH;
-layout(location = 1) out vec4 oSlope; // (the ranges' slope, m/m east and north: card only)
+layout(location = 1) out vec4 oSlope; // (the ranges' slope, m/m east and north; stage 4's marks, bright and dark: card only)
 void main() {
   ivec2 t = ivec2(gl_FragCoord.xy);
   gCi = uCi; gCf = uCf; gS = uSpacing;
   float hOwn, hPar, wetM;
   terrain3At(texelFetch(uOff, ivec3(t, uLayer), 0).xyz, hOwn, hPar, wetM);
   oH = vec4(hOwn, wetM, hPar, dryPack());
-  oSlope = vec4(gSlope, 0.0, 1.0);
+  oSlope = vec4(gSlope, gImp);
 }`;
 
 /** The same ground over a window of a face's lattice (the sun shadow's heights, gpu-terrain-shadow.js): the point (i, j) of the window uWin (face, i0, j0, du), its height into x. */
@@ -525,6 +531,7 @@ uniform bool uV3; // (terrain version 3: the height texture's third value is the
 uniform highp sampler2DArray uS; // (version 3: the ridged ranges' slope, m/m east and north: the height pass's second target)
 out vec2 vSlope;
 out vec4 vDry; // (stage 3's marks: sand, playa, strata, arid)
+out vec2 vImp; // (stage 4's marks: bright (rays, fresh ejecta), dark (maria, lava))
 out vec3 vPW;
 out vec3 vN;
 out vec3 vDir;
@@ -592,7 +599,8 @@ void main() {
   vec3 rel = crel + q;
   gl_Position = project(rel);
   vPW = rel; vN = nn; vDir = dir; vLoc = t4.xyz + p; vK = t3.xyz;
-  vSlope = uV3 ? texelFetch(uS, ivec3(ij + 1, gLayer), 0).xy : vec2(0.0);
+  vec4 sl4 = uV3 ? texelFetch(uS, ivec3(ij + 1, gLayer), 0) : vec4(0.0);
+  vSlope = sl4.xy; vImp = sl4.zw;
   float dm = uV3 ? texelFetch(uH, ivec3(ij + 1, gLayer), 0).w : 0.0;
   vDry = vec4(mod(dm, 64.0), mod(floor(dm / 64.0), 64.0), mod(floor(dm / 4096.0), 64.0), floor(dm / 262144.0)) / 63.0;
   vH = h; vWet = texelFetch(uH, ivec3(ij + 1, gLayer), 0).y; vCover = t4.w;
@@ -648,6 +656,7 @@ in float vWet;
 flat in float vCover;
 in vec2 vSlope;
 in vec4 vDry;
+in vec2 vImp;
 uniform bool uS2; // (terrain version 3 with stage 2's scale and light; off, the picture is stage 1's)
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oDepth;
@@ -661,6 +670,7 @@ ${MATERIAL_SURFACE}
 ${SHADOW_LIB}
 ${LIGHT3_LIB}
 ${DRY_LOOK_LIB}
+${IMP_LOOK_LIB}
 vec3 surface(SurfIn s) {
   float dk = s.dk, wm = s.wm, hm = s.hm, fa = s.fa, fb = s.fb, n16 = s.n16, n64 = s.n64, n256 = s.n256, live = s.live, slope = s.slope;
   vec3 base = s.base;
@@ -770,6 +780,7 @@ void main() {
     DryShade ds = dryShade(c, nP, vDry, dd, loc, K, hm, foot, n16, n64, n256, n1k);
     c = ds.c; nP = ds.n; nS = nP;
   }
+  if (uS2 && (vImp.x > 0.002 || vImp.y > 0.002)) c = impactShade(c, vImp, loc, K, foot, n16, n64, n256); // (stage 4: rays, fresh ejecta, maria and lava; card only)
   if (farFade > 0.0) nS = normalize(mix(nS, dd, 0.3 * farFade));
   // the light: the star through sunSoft's terminator on the pixel's normal (the ball's own floor and terminator with the aerial look)
   vec3 Lb = uG[SH_LB].xyz;

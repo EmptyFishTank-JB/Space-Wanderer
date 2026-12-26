@@ -13,7 +13,7 @@
 //
 // Pure: no DOM.
 import { gnoise, lhash } from './landforms.js';
-import { faceDir, cellsNear, cellCenter, cellAreaM2, dirToFace, FACES } from './cubesphere.js';
+import { faceDir, cellsNear, cellCenter, cellAreaM2, dirToFace, projectToFace, FACES, NARROWEST } from './cubesphere.js';
 
 export const IMP = { crater: 1, mare: 2, shield: 3, strato: 4, cones: 5, caldera: 6, rise: 7 };
 /** Features a patch's list holds at most, the texels of one, the rows the card's table has (one a patch of a pass), and a feature's numbers. */
@@ -65,7 +65,8 @@ function reachOf(F) {
   switch (F.kind) {
     case IMP.crater: return R * p[8] * 1.04;
     case IMP.mare: return Math.max(R, p[1]) * 1.27;
-    case IMP.shield: case IMP.rise: return R * (1 + p[5]) * 1.02;
+    case IMP.shield: return R * (1 + p[5]) * 1.02;
+    case IMP.rise: return R * (1 + p[1]) * 1.02;
     case IMP.strato: return R * 1.02;
     case IMP.cones: return R * 1.17;
     case IMP.caldera: return R * 1.6 * 1.06;
@@ -77,12 +78,12 @@ const markReachOf = (F) => (F.kind === IMP.crater ? Math.max(F.reach, F.R * Math
 
 /**
  * A feature as both twins read it. kind (IMP), n (unit, body-fixed), e1 (a tangent there: its azimuth's zero; the east for an authored one), R (m), age (0 fresh .. 1 worn: the profile's), seed
- * (< 2^24), ord (the order it is applied in: smaller first, the older), p (its numbers, IMP_P), Rm the world's radius (m).
+ * (taken under 2^22), ord (the order it is applied in: smaller first, the older), p (its numbers, IMP_P), Rm the world's radius (m).
  */
 export function makeFeat(kind, n, e1, R, age, seed, ord, p, Rm, name = '') {
   const P = new Array(IMP_P).fill(0);
   p.forEach((v, i) => { P[i] = fr(v); });
-  const F = { kind, name, n, c: [n[0] * Rm, n[1] * Rm, n[2] * Rm], e1: tangentOf(n, e1), R: fr(R), age: fr(age), seed: seed % 16777216, ord, p: P };
+  const F = { kind, name, n, c: [n[0] * Rm, n[1] * Rm, n[2] * Rm], e1: tangentOf(n, e1), R: fr(R), age: fr(age), seed: seed % 4194304, ord, p: P }; // (a seed under 2^22: the card's float holds it and a half exactly)
   F.reach = reachOf(F); F.reachMark = markReachOf(F);
   return F;
 }
@@ -93,13 +94,14 @@ export function makeFeat(kind, n, e1, R, age, seed, ord, p, Rm, name = '') {
  * ageExp (a crater's degradation from its relative age), dm: how the density changes over the world ('flat', 'noise', 'mars'), ax (the world's axis, for 'mars'), keyD (the density noise's key) }.
  */
 /** A class's cells along a face's edge (K), their size at a face's middle (m), its smallest crater (m). */
-export const classK = (L) => 32 * 2 ** L;
+const KS = Array.from({ length: 32 }, (_, i) => 32 * 2 ** (i - 8));
+export const classK = (L) => KS[L + 8];
 export const classCell = (Rm, L) => (Rm * Math.PI) / 2 / classK(L);
 /** The classes a grid of vertex spacing sM carries (their largest crater over two spacings), coarse to fine. */
 export function classesFor(P, sM) {
   const out = [];
   if (!P || !(P.p > 0)) return out;
-  for (let L = P.Lmin; L <= P.Lmax; L++) if (2 * CR_K * classCell(P.Rm, L) > 2 * sM) out.push(L);
+  for (let L = P.Lmin; L <= P.Lmax; L++) { const top = 2 * CR_K * classCell(P.Rm, L); if (top > 2 * sM && top > (P.rMin || 0)) out.push(L); } // (a thick air lets none of the small ones down)
   return out;
 }
 /** The density's change over the world at a crater's place (1 on average). */
@@ -110,18 +112,28 @@ function densAt(P, n) {
 }
 /** A crater's degradation from its relative age t (0 young .. 1 the oldest). */
 export const degradeOf = (P, t) => clamp01((t * P.ageMul) ** P.ageExp);
+/** The cells' craters made so far, a world's own table (open addressing on two integers: the class and face with ix, and iy; cleared when it fills). */
+const TBITS = 19, TSIZE = 1 << TBITS, TMASK = TSIZE - 1;
 const memo = new WeakMap();
-const NONE = { none: true };
+function tableOf(P) {
+  let T = memo.get(P);
+  if (!T) memo.set(P, (T = { ka: new Int32Array(TSIZE).fill(-1), kb: new Int32Array(TSIZE), v: new Int32Array(TSIZE), feats: [], n: 0 }));
+  return T;
+}
 /** The crater of a cell (level L, face f, ix, iy), made once and kept; null where the cell holds none. */
 export function cellCrater(P, L, f, ix, iy) {
-  let M = memo.get(P);
-  if (!M) memo.set(P, (M = new Map()));
-  const key = (((L + 8) * 6 + f) * 1048576 + ix) * 1048576 + iy; // (ix, iy < 2^20 at the finest class)
-  let c = M.get(key);
-  if (c !== undefined) return c === NONE ? null : c;
-  c = makeCell(P, L, f, ix, iy);
-  if (M.size > 400000) M.clear();
-  M.set(key, c || NONE);
+  const T = tableOf(P), a = ((L + 8) * 6 + f) * 1048576 + ix;
+  let h = (Math.imul(a, 0x9e3779b1) ^ Math.imul(iy, 0x85ebca77)) >>> (32 - TBITS);
+  for (;;) {
+    const k = T.ka[h];
+    if (k === -1) break;
+    if (k === a && T.kb[h] === iy) { const v = T.v[h]; return v < 0 ? null : T.feats[v]; }
+    h = (h + 1) & TMASK;
+  }
+  const c = makeCell(P, L, f, ix, iy);
+  if (T.n > TSIZE * 0.6) { T.ka.fill(-1); T.feats.length = 0; T.n = 0; return c; } // (full: start again; this one is not kept)
+  T.ka[h] = a; T.kb[h] = iy; T.n++;
+  if (c) { T.v[h] = T.feats.length; T.feats.push(c); } else T.v[h] = -1;
   return c;
 }
 function makeCell(P, L, f, ix, iy) {
@@ -169,18 +181,31 @@ export function impactsAt(imp, n, sM, marks = false, out = []) {
   out.length = 0;
   if (!imp) return out;
   const Rm = imp.Rm, px = n[0] * Rm, py = n[1] * Rm, pz = n[2] * Rm;
-  const near = (F) => { const dx = px - F.c[0], dy = py - F.c[1], dz = pz - F.c[2], r = marks ? F.reachMark : F.reach; return dx * dx + dy * dy + dz * dz < r * r; };
   if (imp.feats.length) {
     const { f, u, v } = dirToFace(n), i = Math.min(IDX_K - 1, Math.floor(((u + 1) / 2) * IDX_K)), j = Math.min(IDX_K - 1, Math.floor(((v + 1) / 2) * IDX_K));
-    for (const k of impIndex(imp).get((f * IDX_K + i) * IDX_K + j) || []) { const F = imp.feats[k]; if (carried(F, sM) && near(F)) out.push(F); }
+    for (const k of impIndex(imp).get((f * IDX_K + i) * IDX_K + j) || []) { const F = imp.feats[k]; if (carried(F, sM) && within(F, px, py, pz, marks ? F.reachMark : F.reach)) out.push(F); }
   }
-  const P = imp.cells;
-  for (const L of classesFor(P, sM)) {
-    const K = classK(L);
-    cellsNear(n, Rm, K, 0.64 * classCell(Rm, L), (f, x, y) => { const F = cellCrater(P, L, f, x, y); if (F && carried(F, sM) && near(F)) out.push(F); });
+  const P = imp.cells, Ls = classesFor(P, sM);
+  if (Ls.length) {
+    // (the point on each face's plane, once: cubesphere.js cellsNear's projection; a class's cells round it are then 3 x 3, its craters reaching 0.64 of a cell at most)
+    for (let fc = 0; fc < 6; fc++) {
+      const q = projectToFace(n, fc);
+      if (!q) continue;
+      for (const L of Ls) {
+        const K = classK(L), span = Math.ceil((0.64 * classCell(Rm, L)) / (NARROWEST * classCell(Rm, L)));
+        const ic = Math.floor(((q.u + 1) / 2) * K), jc = Math.floor(((q.v + 1) / 2) * K);
+        const i0 = Math.max(0, ic - span), i1 = Math.min(K - 1, ic + span), j0 = Math.max(0, jc - span), j1 = Math.min(K - 1, jc + span);
+        for (let y = j0; y <= j1; y++) for (let x = i0; x <= i1; x++) {
+          const F = cellCrater(P, L, fc, x, y);
+          if (F && carried(F, sM) && within(F, px, py, pz, marks ? F.reachMark : F.reach)) out.push(F);
+        }
+      }
+    }
   }
-  return out.sort(byOrd);
+  return out.length > 1 ? out.sort(byOrd) : out;
 }
+/** Whether the point (m) is within r of a feature's middle (by the chord: never less than along the ground). */
+function within(F, px, py, pz, r) { const dx = px - F.c[0], dy = py - F.c[1], dz = pz - F.c[2]; return dx * dx + dy * dy + dz * dz < r * r; }
 
 /**
  * A patch's list for the card: every feature that reaches any of its samples (mid: its middle, m, body-fixed, float64; rho: how far its farthest sample is, m) on its grid of spacing sM, oldest
