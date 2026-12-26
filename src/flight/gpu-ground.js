@@ -405,6 +405,18 @@ export function packPlant(p, out, k) {
  * The frame's plan: each ring's static data (made once, kept on the grid's memo: a stitched ring, whose rim the coarser ring pins, is its own), its vertices eye-relative, and whether the
  * card can draw it. c: render.js ground()'s numbers { body, tex, grids, eyeB, nearAlt, rockC }. { ok, reason, slots: [{ g, S, vx, ringTile }] }.
  */
+/**
+ * The lamps the block takes (at most max, MAX_LAMPS), where more are handed over: those whose pools come nearest the eye (a lamp's distance from it, eye-relative meters as the
+ * ground's numbers hold them, less its range), in the order given among the rest. More lamps than the block holds used to send the whole ground to the processor, the frame read
+ * back for it (a speeders' race at its grid: a hover glow under each racer near, the headlight, the ship's landing light); now the farthest pools are left out, as the sea leaves
+ * them (sea-draw.js: its first SEA_LAMP.max). Pure.
+ */
+export function nearestLamps(lamps, max = MAX_LAMPS) {
+  if (!lamps || lamps.length <= max) return lamps || [];
+  const reach = (l) => Math.max(0, Math.hypot(l.p[0], l.p[1], l.p[2]) - (l.range || 0));
+  return lamps.map((l, i) => ({ l, i, d: reach(l) })).sort((a, b) => a.d - b.d || a.i - b.i).slice(0, max).sort((a, b) => a.i - b.i).map((x) => x.l);
+}
+
 export function planGround(c) {
   const no = (reason) => ({ ok: false, reason, slots: [] });
   const { body, grids, eyeB } = c;

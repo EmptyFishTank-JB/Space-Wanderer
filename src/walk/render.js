@@ -185,6 +185,9 @@ function subtract(a, b, cuts) {
   return segs;
 }
 
+/** The walk's interior laid over the view outside inside the card's frame (compose, below); ?cover=0 off: drawn on the canvas after it, as before (the comparison tools flip `on`). */
+export const COVER = { on: !(typeof location !== 'undefined' && /[?&]cover=0\b/.test(location.search || '')) };
+
 export class WalkView {
   constructor(world, data) {
     this.world = world;
@@ -739,44 +742,68 @@ export class WalkView {
     // smaller than the canvas leaves an edge uncovered: drawn then too)
     const cv = ctx && ctx.canvas, seen = (cv && (cv.width > R.w || cv.height > R.h)) || R.seeThrough();
     this.outsideDrawn = false;
-    if (walker.mode === 'duct' || (walker.move && walker.move.kind === 'vent')) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); }
-    else if (seen) {
+    const look = [Math.cos(walker.pitch) * Math.cos(walker.yaw), Math.cos(walker.pitch) * Math.sin(walker.yaw), Math.sin(walker.pitch)];
+    const hullOn = (g) => {
+      if (!outside || this.world.noHull) return;
+      const f = state.ship.flight, hs = m.hull || {};
+      renderShip(g, { at: eye, look }, {
+        cull: true, walk: true, scale: s, focal0: FOCAL, heat: state.ship.thermal.heat, wear: state.ship.components.hull_plating.wear, landed: hs.landed ?? f.mode === 'landed', gearDown: hs.gearDown ?? ['landed', 'descent', 'ascent'].includes(f.mode),
+        drive: hs.drive ?? (view.scene === 'hyperspace' ? 1 : Math.max(view.charging || 0, view.speed > 0.0005 ? 0.8 : 0)), lit: (state.ship.power.lightLevel ?? 1) > 0.2,
+        shutFor: (part) => isShut(state, part.startsWith('win:') ? part.slice(4) : part.replace(/^hull:/, 'glass:')),
+        roverOut: !!(state.ship.rover && state.ship.rover.out), roverX: 0,
+      });
+    };
+    // what lies over the view: the interior (its AO and fog first), the room's tint, and caution strobes when the ship runs hot, as in the feeds
+    const here = walker.room && walker.mode === 'room' ? this.light(state, walker.room, t) : null, heat = state.ship.thermal.heat;
+    const over = (g) => {
+      this.post(R, s);
+      this.layer.getContext('2d').putImageData(this.img, 0, 0);
+      // (at a render scale, in the canvas's own pixels: drawn untransformed)
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+      g.drawImage(this.layer, 0, 0);
+      g.restore();
+      if (here && here.tint) { g.fillStyle = css(here.tint.c, here.tint.a); g.fillRect(0, 0, W, H); }
+      if (heat > 0.78 && Math.sin(t * (heat > 0.95 ? 9 : 5)) > 0.35) { g.fillStyle = heat > 0.95 ? 'rgba(255,40,30,0.16)' : 'rgba(255,160,30,0.11)'; g.fillRect(0, 0, W, H); }
+    };
+    if (walker.mode === 'duct' || (walker.move && walker.move.kind === 'vent')) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); over(ctx); }
+    else if (seen && m.outside && m.outside.cover && COVER.on && cv) {
+      // a flight in progress, seen from aboard with the card's frame (the helm, a window): the hull and the interior drawn first, onto a clear canvas of the picture's size, and handed to
+      // the view outside, so the card's frame lays them over it and runs the picture's own effects on the whole (src/flight/render-post.js gpuTail, o.cover); where it does not, they are
+      // drawn on the canvas after it, as before (source-over is associative: the same picture either way)
       this.outsideDrawn = true;
-      const look = [Math.cos(walker.pitch) * Math.cos(walker.yaw), Math.cos(walker.pitch) * Math.sin(walker.yaw), Math.sin(walker.pitch)];
-      // a flight in progress: the real system outside, seen from where the ship is
-      if (m.outside) m.outside(ctx, eye, R);
-      else {
-        // (the voyage's own sky, as fine as the rest of the view at a render scale: src/render/gfx.js GRAIN)
-        const was = setGrain(s);
-        try {
-          if (view.scene === 'surface') drawSurfaceScene(ctx, { body: view.body, sys: view.sys, t, altitudeKm: view.altitudeKm, yaw: walker.yaw, pitch: walker.pitch, entryHeat: view.entryHeat, base: view.base, sky: view.sky });
-          else drawSpaceScene(ctx, view, t, { yaw: walker.yaw, pitch: walker.pitch });
-        } finally { setGrain(was); }
-      }
-      if (outside && !this.world.noHull) {
-        const f = state.ship.flight, hs = m.hull || {};
-        renderShip(ctx, { at: eye, look }, {
-          cull: true, walk: true, scale: s, focal0: FOCAL, heat: state.ship.thermal.heat, wear: state.ship.components.hull_plating.wear, landed: hs.landed ?? f.mode === 'landed', gearDown: hs.gearDown ?? ['landed', 'descent', 'ascent'].includes(f.mode),
-          drive: hs.drive ?? (view.scene === 'hyperspace' ? 1 : Math.max(view.charging || 0, view.speed > 0.0005 ? 0.8 : 0)), lit: (state.ship.power.lightLevel ?? 1) > 0.2,
-          shutFor: (part) => isShut(state, part.startsWith('win:') ? part.slice(4) : part.replace(/^hull:/, 'glass:')),
-          roverOut: !!(state.ship.rover && state.ship.rover.out), roverX: 0,
-        });
-      }
-    } else if (m.outside && m.outside.unseen) m.outside.unseen(eye, R); // (none of it drawn: the storm out there goes on, heard through the hull)
-    this.post(R, s);
-    const lc = this.layer.getContext('2d');
-    lc.putImageData(this.img, 0, 0);
-    // (at a render scale, in the canvas's own pixels: drawn untransformed)
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(this.layer, 0, 0);
-    ctx.restore();
-    // the room's tint, and caution strobes when the ship runs hot, as in the feeds
-    const here = walker.room && walker.mode === 'room' ? this.light(state, walker.room, t) : null;
-    if (here && here.tint) { ctx.fillStyle = css(here.tint.c, here.tint.a); ctx.fillRect(0, 0, W, H); }
-    const heat = state.ship.thermal.heat;
-    if (heat > 0.78 && Math.sin(t * (heat > 0.95 ? 9 : 5)) > 0.35) { ctx.fillStyle = heat > 0.95 ? 'rgba(255,40,30,0.16)' : 'rgba(255,160,30,0.11)'; ctx.fillRect(0, 0, W, H); }
+      const C = this.coverOf(cv.width, cv.height), g = C.ctx;
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.restore();
+      g.setTransform(ctx.getTransform()); g.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
+      hullOn(g); over(g);
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      if (!m.outside(ctx, eye, R, false, C.canvas)) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(C.canvas, 0, 0); ctx.restore(); }
+    } else {
+      if (seen) {
+        this.outsideDrawn = true;
+        // a flight in progress: the real system outside, seen from where the ship is
+        if (m.outside) m.outside(ctx, eye, R);
+        else {
+          // (the voyage's own sky, as fine as the rest of the view at a render scale: src/render/gfx.js GRAIN)
+          const was = setGrain(s);
+          try {
+            if (view.scene === 'surface') drawSurfaceScene(ctx, { body: view.body, sys: view.sys, t, altitudeKm: view.altitudeKm, yaw: walker.yaw, pitch: walker.pitch, entryHeat: view.entryHeat, base: view.base, sky: view.sky });
+            else drawSpaceScene(ctx, view, t, { yaw: walker.yaw, pitch: walker.pitch });
+          } finally { setGrain(was); }
+        }
+        hullOn(ctx);
+      } else if (m.outside && m.outside.unseen) m.outside.unseen(eye, R); // (none of it drawn: the storm out there goes on, heard through the hull)
+      over(ctx);
+    }
     this.look = this.lookAt();
     if (!m.noHud) this.hud(m.ui || ctx, m, walker);
+  }
+
+  /** The canvas the hull and the interior are drawn on to lie over the view outside (the picture's size, clear where they leave it open): made again when the size changes. */
+  coverOf(w, h) {
+    const c = this.coverC;
+    if (c && c.canvas.width === w && c.canvas.height === h) return c;
+    const canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+    return (this.coverC = { canvas, ctx: canvas.getContext('2d') });
   }
 
   drawPeople(state, data, t, tracker, pos, vis, walker, tg) {

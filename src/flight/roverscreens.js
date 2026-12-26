@@ -11,6 +11,8 @@ export const TILE_SIZE = { pips_speed_hull: [80, 32], waves: [80, 8], wheels: [3
 const C = { bg: [6, 18, 24], grid: [18, 44, 54], white: [226, 244, 250], dim: [96, 140, 150], cyan: [100, 220, 255], amber: [245, 190, 90], green: [120, 240, 170], red: [255, 96, 80] };
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 
+/** A tile's texel where the card's own picture shows (alpha 1 of 255, black: gpu-models-draw.js FEED_KEY_ALPHA): the aft camera's, drawn by the card (card-feed.js). */
+export const FEED_KEY = 0x01000000;
 /** How often the six tiles are drawn again at most (a second's tenth: the numbers on them do not move faster than that can be read), and the glass HUD's text tiles (glasshud.js TEXT_HZ) the same. */
 export const TILE_HZ = 10;
 /**
@@ -30,7 +32,8 @@ export const roverScreensDue = (S, t) => S.lastT === undefined || !(t - S.lastT 
 
 /**
  * Draw the tiles from the rover's numbers: d = { speed (m/s), top (m/s), hull (0..1), pips [sys, eng, wpn] (half pips, 0..8), steer (rad, front wheels), travel [six wheels' m], scan: [{ a, k, c }],
- * lift: { distance (m), bearing (deg) } or null, rear: { w, h, data (Uint8ClampedArray RGBA) } or null (the aft camera's picture), t (s) }.
+ * lift: { distance (m), bearing (deg) } or null, rear: { w, h, data (Uint8ClampedArray RGBA) } or null (the aft camera's picture), rearCard (true: the card draws the aft camera's
+ * picture into its tile, only the label is drawn here), t (s) }.
  */
 export function drawRoverScreens(S, d) {
   if (!roverScreensDue(S, d.t || 0)) return S.tex;
@@ -80,9 +83,11 @@ export function drawRoverScreens(S, d) {
     if (d.lift) { const a = (d.lift.bearing * Math.PI) / 180, r = Math.min(R, 2 + d.lift.distance / 80); rect(c, C.green, Math.round(cx + Math.sin(a) * r), Math.round(cy - Math.cos(a) * r), 2, 2); }
     rect(c, C.white, cx - 1, cy - 1, 3, 3); rect(c, C.amber, cx, cy - 4, 1, 3);
   }
-  if (moved('aft_camera', `${q(d.t, 10)}`)) { // the aft camera: the picture of the rear camera, scaled to the tile
+  if (moved('aft_camera', d.rearCard ? 'card' : `${q(d.t, 10)}`)) { // the aft camera: the picture of the rear camera, scaled to the tile
     const c = fresh('aft_camera'), W = c.w, H = c.h, r = d.rear;
-    if (r && r.data) { const TW = c.tw, TH = c.th; for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) { const sx = Math.min(r.w - 1, Math.floor((x * r.w) / TW)), sy = Math.min(r.h - 1, Math.floor((y * r.h) / TH)), k = (sy * r.w + sx) * 4; c.data[y * TW + x] = (255 << 24) | (r.data[k + 2] << 16) | (r.data[k + 1] << 8) | r.data[k]; } } // (every texel of the finer tile samples the picture)
+    // (rearCard: the card draws the rear camera's picture into the tile itself, gpu-models-draw.js feedTiles: the tile holds the key where the picture shows, and its label, drawn once)
+    if (d.rearCard) c.data.fill(FEED_KEY);
+    else if (r && r.data) { const TW = c.tw, TH = c.th; for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) { const sx = Math.min(r.w - 1, Math.floor((x * r.w) / TW)), sy = Math.min(r.h - 1, Math.floor((y * r.h) / TH)), k = (sy * r.w + sx) * 4; c.data[y * TW + x] = (255 << 24) | (r.data[k + 2] << 16) | (r.data[k + 1] << 8) | r.data[k]; } } // (every texel of the finer tile samples the picture)
     else text(c, 'NO SIGNAL', 4, 12, C.dim);
     text(c, 'AFT', 2, 1, C.white);
   }

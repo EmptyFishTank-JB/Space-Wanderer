@@ -16,7 +16,8 @@ import { deployWhy, recallWhy } from '../../flight/rover-parked.js';
 import { RING as PROM_RING } from '../../walk/promenade.js';
 import { CARRIER } from '../../flight/carrier.js';
 import { interiorLayout } from '../../walk/shipint.js';
-import { ROVER_EYE, glassInputs } from '../../flight/rover-cab.js';
+import { ROVER_EYE, glassInputs, ROVER_REAR_LENS } from '../../flight/rover-cab.js';
+import { CardFeed } from '../../flight/card-feed.js';
 import { rideView } from '../../flight/beetle-ride.js';
 import { BEETLE_SCALE } from '../../flight/beetle-scale.js';
 import { btOf } from '../../flight/roverbody.js';
@@ -38,7 +39,7 @@ import { getSystem } from '../../space/system.js';
 import { settlersOf, settlerAt } from '../../flight/settlers.js';
 import { oceanLod } from '../../flight/oceanstation.js';
 import { cabHud, gfx, quantOf, live as gfxLive } from '../../render/graphics.js';
-import { gpuFrameWanted, gpuSeaWanted, gpuGroundWanted, gpuCrispWanted, gpuSeamlessWanted, gpuSeabedWanted, gpuFillWanted, gpuFxWanted } from '../../render/gpu/context.js';
+import { frameState, gpuFrameWanted, gpuSeaWanted, gpuGroundWanted, gpuCrispWanted, gpuSeamlessWanted, gpuSeabedWanted, gpuFillWanted, gpuFxWanted } from '../../render/gpu/context.js';
 import { goalPoint } from '../../flight/missions.js';
 import { strHash } from '../../render/gfx.js';
 import { jumpView, jumpShakeCam } from '../../flight/continuum.js';
@@ -161,16 +162,43 @@ export function viewOps(pl) {
     const hs = (() => { const v = gfx('renderScale') === 'auto' ? gfxLive.scale : gfx('renderScale'); return v >= 3 ? 3 : v >= 2 ? 2 : v >= 1.5 ? 1.5 : 1; })(), holo = cabHud() === 'hologram', lens = lensK(fovRad()), cfg = `${hs}|${holo}|${lensStep(fovRad())}`; // (and the FIELD OF VIEW: a texel to a picture pixel at its lens)
     if (pl.session.roverScreens && pl.session.roverScreens.cfg !== cfg) pl.session.roverScreens = null;
     const S = pl.session.roverScreens || (pl.session.roverScreens = Object.assign(newRoverScreens(beetleModel() && beetleModel().layout, hudStyle(), { scale: hs, holo, lens }), { cfg }));
+    // (the aft camera drawn by the card into its own texture, card-feed.js: the tile samples it there, nothing read back; else the processor's picture, read for the tile)
+    const onCard = !!(rearFeed && rearFeed.on === pl.session.t && rearFeed.ok);
+    S.tex.aft_camera.feed = onCard ? rearFeed : null;
     // (the six tiles at 10 Hz: the aft camera's picture is read back only when they are due)
     if (roverScreensDue(S, pl.session.t)) {
       let rear = null;
+      if (onCard) { drawRoverScreens(S, { ...tileData(c), rearCard: true }); return glassOn(c, S); }
       // (the aft camera's picture is read once each time it is drawn (every 0.1 s), not every frame: it is the same picture in between)
       try { if (pl.rearCamera && pl.rearCamera.canvas) { const fd = pl.rearCamera.read; if (fd && fd.time === pl.rearCamera.time) rear = fd.rear; else { const cv = pl.rearCamera.canvas, x = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height); rear = { w: x.width, h: x.height, data: x.data }; pl.rearCamera.read = { time: pl.rearCamera.time, rear }; } } } catch (e) { rear = null; }
-      drawRoverScreens(S, { speed: (c.speedRover || 0) * 1000, top: (c.spec.vmax || 0.025) * 1000, hull: c.hull ?? 1, pips: c.pips, steer: c.wheelSteer || 0, travel: c.wheelTravel, scan: pl.waveScan(c), lift: pl.roverLift(c), rear, t: pl.session.t });
+      drawRoverScreens(S, { ...tileData(c), rear });
     }
-    // the glass HUD (src/flight/glasshud.js): what the screen HUD says in the cockpit view, drawn on the windshield's textures; the HUD's own options of this frame (cabGlass, set where the view is drawn)
+    return glassOn(c, S);
+  }
+  /** The tiles' numbers from the rover (roverscreens.js drawRoverScreens's d, the aft camera's picture apart). */
+  const tileData = (c) => ({ speed: (c.speedRover || 0) * 1000, top: (c.spec.vmax || 0.025) * 1000, hull: c.hull ?? 1, pips: c.pips, steer: c.wheelSteer || 0, travel: c.wheelTravel, scan: pl.waveScan(c), lift: pl.roverLift(c), t: pl.session.t });
+  /** The glass HUD (src/flight/glasshud.js) on the screens S: what the screen HUD says in the cockpit view, drawn on the windshield's textures; the HUD's own options of this frame (cabGlass, set where the view is drawn). */
+  function glassOn(c, S) {
     if (pl.session.cabGlass) { const sc = pl.session.scene, w = pl.W(c), gd = glassData(pl.session.cabGlass, glassInputs(w, groundUnder(sc, w.p), Math.abs(c.speedRover || 0) * 1000, pl.session.t, (beetleModel() && beetleModel().layout.readouts.seen_from) || ROVER_EYE)); S.glass.hud = hudColor(beetleModel() && beetleModel().layout, hudStyle()); drawGlassHud(S.glass, gd, pl.session.t); }
     return S;
+  }
+  let rearFeed = null;
+  /**
+   * The Beetle's aft camera drawn by the card (src/flight/card-feed.js: the same passes as the view, into a texture of its own at 80 x 45, as often as the processor's feed was drawn),
+   * for the real model's cab with the one GPU frame on: returns the feed where the card holds its picture this frame (the tile on the glass samples it), else null (the processor's
+   * feed then: src/ui/pilot.js rearView). Called before the view is drawn.
+   */
+  function cardRear(rover) {
+    if (!gpuFrameOn() || !beetleOn()) return null;
+    const F = rearFeed || (rearFeed = new CardFeed(0.25));
+    const out = F.frame(rover, pl.session.t, () => {
+      const w = pl.W(rover), [x, , z] = ROVER_REAR_LENS;
+      const p = v3.add(w.p, v3.add(v3.mul(w.f, x / 1000), v3.mul(w.u, z / 1000)));
+      const cam = { p, ...ortho(v3.add(v3.mul(w.f, -1), v3.mul(w.u, -0.15)), w.u) };
+      return { ...renderOpts(rover, cam, models(rover, p)), orbits: false };
+    });
+    F.on = out ? pl.session.t : null; // (this frame's: the tile samples the card's picture only in a frame the feed was asked for)
+    return out;
   }
   function models(except, from, eyeCab = false) {
     const sc = pl.session.scene, out = [];
@@ -364,11 +392,16 @@ export function viewOps(pl) {
    * The windows, while walking: the world outside, from where the ship is. quiet: none of it shows (walk/render.js
    * draws it only where it can be seen), so nothing's drawn, but the storm out there goes on (renderer.stormTick).
    */
-  function outside(ctx, eye, R, quiet = false) {
-    if (!pl.session) return;
+  function outside(ctx, eye, R, quiet = false, cover = null) {
+    if (!pl.session) return false;
     const st = pl.session.scene.station;
+    // (cover: the interior and the hull the walk drew, a canvas of the picture's size with its alpha, src/walk/render.js: laid over the view inside the card's frame, with the picture's own
+    // effects after it there as the flight view has them (frameState.fx); true is returned where the card did, else the walk draws it on the canvas itself, as before)
+    // (not while spaceView draws on the canvas after the frame: a jump's way in by the old tunnel and the way out of one, which go over the view and under the interior; Continuum's jump is the card's, inside the frame)
+    const after = (ro) => (pl.session.ship.mode === 'hyper' || (pl.session.arrivedAt != null && pl.now() - pl.session.arrivedAt < JUMP_OUT)) && !((pl.session.jump || pl.session.arrival) && renderer.jumpReady && renderer.jumpReady(ro));
+    const withCover = (ro) => (cover && ro.post && ro.post.frame && !after(ro) ? { ...ro, cover, post: { ...ro.post, quant: frameQuant(), fx: frameState.fx } } : ro);
     // (the view from cam; its options asked for only when it's drawn)
-    const show = (cam, opts) => (quiet ? renderer.stormTick({ scene: pl.session.scene, cam, t: pl.session.t }) : spaceView(ctx, opts()));
+    const show = (cam, opts) => { if (quiet) return renderer.stormTick({ scene: pl.session.scene, cam, t: pl.session.t }); renderer.coverDrawn = false; spaceView(ctx, withCover(opts())); return !!cover && !!renderer.coverDrawn; };
     if (walk.place.startsWith('concourse') && st) {
       // on the concourse: it's set in behind the hangar's back wall, half way up, its x down the station's axis, so the
       // bay gallery's glass looks down the docking bay at the pads all round (concourse m to station m: CONCOURSE_AT)
@@ -414,9 +447,10 @@ export function viewOps(pl) {
     const s = pl.W(pl.session.ship);
     const toW = (d) => v3.add(v3.add(v3.mul(s.f, d[0]), v3.mul(s.r, d[1])), v3.mul(s.u, d[2]));
     const cam = { p: v3.add(s.p, v3.mul(toW(eye), 0.001)), f: toW(R.f), r: toW(R.r), u: toW(R.u) };
-    show(cam, () => ({ ...renderOpts(pl.session.ship, cam, models(pl.session.ship, cam.p)), cockpit: cockpitFor(pl.session.ship, eye) }));
+    return show(cam, () => ({ ...renderOpts(pl.session.ship, cam, models(pl.session.ship, cam.p)), cockpit: cockpitFor(pl.session.ship, eye) }));
   }
   outside.unseen = (eye, R) => outside(null, eye, R, true);
+  outside.cover = true; // (it takes a cover, the walk's interior to lie over the view inside the card's frame: src/walk/render.js)
   /** Where a station's concourse sits in it (m, station frame, from the concourse's own origin): its bay gallery's glass (x 68) just behind the hangar's back wall, half way up. */
   const CONCOURSE_AT = [STATION.hangar.x[0] - 69, -3, -40];
   /** A scene with nothing in it, for the trip's middle (kept per live scene): the renderer draws the ship or cockpit and the card the trip's sky. */
@@ -473,5 +507,5 @@ export function viewOps(pl) {
     if (!bay) return null;
     return { bay, out: !!r, why: r ? null : deployWhy(profile) || pl.roverBlocked(), recall: !!r && !recallWhy(pl.session, pl.W), text: r ? `BEETLE ${fmtDist(v3.len(v3.sub(pl.W(r).p, pl.W(pl.session.ship).p)))}` : null };
   }
-  return { camera, camera0, flightLag, models, renderOpts, postOpts, gpuFrameOn, frameQuant, outside, spaceView, groundPointOf, beetleState };
+  return { camera, camera0, flightLag, models, renderOpts, postOpts, gpuFrameOn, frameQuant, outside, spaceView, groundPointOf, beetleState, cardRear };
 }

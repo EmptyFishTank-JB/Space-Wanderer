@@ -80,7 +80,7 @@ import { packSites, MAX_SITES } from '../city/lights.js';
 import { paletteOf } from '../city/palette.js';
 import { strHash } from '../render/gfx.js';
 import { planProps } from './trackside.js';
-import { planGround, canDrawGround } from './gpu-ground.js';
+import { planGround, canDrawGround, nearestLamps, MAX_LAMPS } from './gpu-ground.js';
 import { gpuGround } from './gpu-ground-draw.js';
 import { gpuUnder } from './gpu-under-draw.js';
 import { planUnder, UNDER_FLOATS } from './gpu-under.js';
@@ -347,25 +347,38 @@ export class GraphicsRenderer extends SpaceRenderer {
     // the picture's own effects (the app's picturePasses, on the card): SSAA's average down first, then bloom, FXAA, sharpening, and the palette over it all
     const done = { bloom: false, fxaa: false, sharpen: false, quant: false, ssaa: false, motionBlur: false };
     let G2 = F;
+    const used = new Set(); // (the frames the end drew in besides F: the finer frame's passes and the render scale's are one frame's)
     // (the filmic tone curve, graphics setting TONE MAPPING: the picture's light, before the palette and dither; card-only)
     const tu = toneUniform(P.tone, P.exposure), quant = fx ? fx.quant : P.quant, hdr = !!X && F.colorMode === 'hdr';
-    if (fx) {
-      if (fx.ssaa) { G2 = X.frame2(fx.ssaa.w, fx.ssaa.h); X.downsample(F, G2); done.ssaa = true; }
-      if (fx.bloom) { X.bloom(G2, hdr ? bloomHdrOptions(fx.bloom, fx.scale) : bloomOptions(fx.bloom, fx.scale)); done.bloom = true; }
-    }
-    const fine = G2; // (the frame the render scale's picture was made in: its counts are the frame's too)
+    // (o.cover: a picture the processor drew to lie over this view, a canvas of the frame's size with its alpha: the walked interior and the hull round the glass at the helm, src/walk/render.js.
+    // The view outside ends first as it would alone (its tone curve; a float frame's boundary, glare and eye), the cover is laid over it, then the picture's own effects run on the two as one:
+    // the order the app's effects on the processor had (they read the canvas the interior was drawn on), now on the card)
+    const cover = X && o.cover && o.cover.width === F.w && o.cover.height === F.h ? o.cover : null;
+    this.coverDrawn = false;
     this.stats.hdrLook = null;
-    if (hdr) G2 = X.boundary(G2, tu, !quant, this.hdrLook(X, G2, fx, tu, P)); // (the float frame ends here: everything after is on bytes)
+    if (cover) G2 = this.coverEnd({ X, C, F, cover, fx, tu, quant, hdr, P, done, used });
+    else {
+      if (fx) {
+        if (fx.ssaa) { G2 = X.frame2(fx.ssaa.w, fx.ssaa.h); X.downsample(F, G2); done.ssaa = true; used.add(G2); }
+        if (fx.bloom) { X.bloom(G2, hdr ? bloomHdrOptions(fx.bloom, fx.scale) : bloomOptions(fx.bloom, fx.scale)); done.bloom = true; }
+      }
+      if (hdr) G2 = X.boundary(G2, tu, !quant, this.hdrLook(X, G2, fx, tu, P)); // (the float frame ends here: everything after is on bytes)
+      used.add(G2);
+    }
     if (fx) {
       if (fx.fxaa) { X.fxaa(G2); done.fxaa = true; }
       if (fx.sharpen) { X.sharpen(G2, SHARPEN_OPTIONS); done.sharpen = true; }
       if (fx.motionBlur) { X.motionBlur(G2, { k: fx.motionBlur === 1 ? 0.3 : 0.5, dt: fx.dt, frame: fx.frame }); done.motionBlur = true; } else X.motionBlurOff();
     }
-    if (tu && !hdr) C.tone(G2, tu);
+    if (tu && !hdr && !cover) C.tone(G2, tu);
+    const merge = () => { for (const E of used) if (E !== F) { for (const k of Object.keys(E.counts)) { F.counts[k] += E.counts[k]; E.counts[k] = 0; } } };
+    // (a second view for a texture, card-feed.js (P.feed: the Beetle's aft camera): its picture stays in its own frame for the main view to sample; nothing put on a page canvas, and the main
+    // frame's notes (the effects done, the palette, the card's picture on the canvas) left alone)
+    if (P.feed) { merge(); this.shown = null; this.tailOnCard = true; return; }
     if (quant && C.quant(G2, quant)) { frameState.quantDone = true; done.quant = true; }
     frameState.fxDone = fx ? done : null;
     const cv = C.present(G2);
-    for (const E of new Set([fine, G2])) if (E !== F) { for (const k of Object.keys(E.counts)) { F.counts[k] += E.counts[k]; E.counts[k] = 0; } } // (the finer frame's passes and the render scale's are one frame's)
+    merge();
     this.shown = G2;
     ctx.save();
     if (this.scale !== 1) ctx.setTransform(1, 0, 0, 1, 0, 0); // (at a render scale the canvas is the picture's own pixels: drawn untransformed)
@@ -395,6 +408,20 @@ export class GraphicsRenderer extends SpaceRenderer {
   }
   /** Whether the card can draw Continuum's jump into this frame (else the game draws the old tunnel: src/ui/pilot.js spaceView). */
   jumpReady(o) { return !!this.frameFor(o) && !!gpuJump(); }
+  /**
+   * The frame's end with a cover (gpuTail's o.cover: the walk's interior to lie over the view): the view ends as it would alone (its tone curve; a float frame's boundary, with its glare and
+   * eye), the cover is laid over it, then SSAA's average and bloom (the byte bloom: the picture is bytes by then) on the two as one; gpuTail runs FXAA, sharpening, the motion blur and the
+   * palette after. Returns the frame the picture is in.
+   */
+  coverEnd({ X, C, F, cover, fx, tu, quant, hdr, P, done, used }) {
+    let G = F;
+    if (hdr) G = X.boundary(F, tu, !quant, this.hdrLook(X, F, fx, tu, P)); else if (tu) C.tone(F, tu);
+    C.overlay(G, cover, 'over'); this.coverDrawn = true;
+    used.add(G);
+    if (fx && fx.ssaa) { const S2 = X.frame2(fx.ssaa.w, fx.ssaa.h, 'ldr'); X.downsample(G, S2); G = S2; done.ssaa = true; used.add(G); }
+    if (fx && fx.bloom) { X.bloom(G, bloomOptions(fx.bloom, fx.scale)); done.bloom = true; }
+    return G;
+  }
   /** Continuum's jump (o.jump: { jv, field, tint, dust }), one pass of the frame: the trip's sky added beyond the cockpit (gpu-jump-draw.js). stats.jump: what it drew. */
   jumpOnCard(o) {
     const J = o.jump, D = J && J.field ? gpuJump() : null;
@@ -724,7 +751,7 @@ export class GraphicsRenderer extends SpaceRenderer {
    * this.stats.gpuGround: { ok, reason, ms, draws, bytes, grids, tris, rocks, plants, px }.
    */
   groundOnCard(c) {
-    const gc = this.groundCard(c);
+    const gc = this.groundCard(c.lamps && c.lamps.length > MAX_LAMPS ? { ...c, lamps: nearestLamps(c.lamps) } : c); // (the card's block takes the nearest pools; the processor's ground, where it draws, keeps every lamp)
     if (!gc) this.cpuSync('ground'); // (the processor draws it into the raster: the frame the card holds comes back first; a ground drawn after the card's ball is where this is)
     if (!gc && this.handK < 1) { this.handK = 1; this.stats.handoff = { k: 1, cpu: true }; } // (the processor's ground covers every pixel: the sea and the sheet after it too, no band)
     return gc;
@@ -820,7 +847,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const eyeB = rotate(v3.sub(cam.p, body.c), body.axis, -body.spin), nb = v3.norm(eyeB);
     const grids = groundGrids(body, nb, Math.max(0.0005, near.alt - relief(body, nb)));
     const pal = typePalette(body.b), rock = pal.dark || mul(pal.land || pal.base || [120, 110, 100], 0.7);
-    const lamps = (o.lamps || []).map((l) => ({ p: v3.mul(v3.sub(rotate(v3.sub(l.p, body.c), body.axis, -body.spin), eyeB), 1000), d: rotate(l.d, body.axis, -body.spin), range: l.range, k: l.k }));
+    const lamps = nearestLamps((o.lamps || []).map((l) => ({ p: v3.mul(v3.sub(rotate(v3.sub(l.p, body.c), body.axis, -body.spin), eyeB), 1000), d: rotate(l.d, body.axis, -body.spin), range: l.range, k: l.k }))); // (the block's eight nearest pools: more no longer send the ground to the processor, gpu-ground.js nearestLamps)
     return { near, o, air, body, grids, eyeB, nb, tex: bodyTexture(body.b, this.o.scene.texSeed), pal, rock, lamps };
   }
   /**

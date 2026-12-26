@@ -16,6 +16,8 @@ import { diag, diagEvent } from '../render/gpu/diagnostics.js';
 import { MODELS_VS, MODELS_FS } from './gpu-models-glsl.js';
 import { ModelStore, atlasSizeFor, COST, bakeDynamic, ROW, VERT, SKIN_BLOCK, planScene, MODE, packInstance, instAt, XF_ROWS } from './gpu-models.js';
 import { glError } from '../render/gpu/gl-check.js';
+import { drawFeedTiles } from './feed-tiles.js';
+export { FEED_KEY_ALPHA } from './feed-tiles.js';
 
 /** The shaders' samplers and the units they're bound to. */
 export const SAMPLERS = { uPoly: 0, uInst: 1, uAtlas: 2, uRects: 3, uBaseZ: 4, uCorner: 5, uSkin: 6, uXf: 7 };
@@ -155,6 +157,8 @@ export class GpuModels {
     const r = A.rects();
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, A.entries.length * 2, 1, gl.RGBA, gl.FLOAT, r);
   }
+  /** The atlas's feed tiles written on the card (feed-tiles.js: the Beetle's aft camera, a picture the card drew, in its tile). */
+  feedTiles() { drawFeedTiles(this); }
   /** The instance table up (grown as needed). */
   sendInstances(plan) {
     const gl = this.gl, rows = Math.ceil(plan.inst.length / (ROW * 4));
@@ -239,6 +243,7 @@ export class GpuModels {
         this.dyn = { ...va, tex: t, n: dyn.nVerts, cap };
       }
     }
+    this.feedTiles(); // (a live texture that shows a picture the card drew, the Beetle's aft camera: written into the atlas on the card before the pass reads it)
     F.begin(plan.box, null, R); // (the raster up first if the processor drew since; what the other passes left on the card is read where it is)
     gl.useProgram(this.prog);
     gl.uniform4f(u.uView, R.w, R.h, R.focal, 0);

@@ -44,14 +44,14 @@ scenes, before this work).
 | flight | herds the models pass did not take (`herdsCpu`), a lens-bent model, a shipyard cockpit when the pass is not sent | black hole, fallbacks | a layer upload | lens-bent models: draw them in the models pass and bend in the lens pass (one stage) |
 | flight | detail scan (rocks, plants, herds records), ground ring records (`frameRecords`), models' instance records | every frame near ground | records, no picture; ground rings were 32% of a 30 ms city frame before the reuse of grid vertices | record reuse when the eye has not moved; not done |
 | flight | ground cloud shade: the coarse field (`cloudShadeField`) where the full shadow volume is off | low settings only | a small upload a frame | cache by (cell of eye, time step); clouds' area |
-| driving | the rear camera feed (`SpaceRenderer`, the processor, 80x45, up to 10 Hz), and a 2D `getImageData` of it for the cab's screen tiles | Beetle cockpit view, **with the real model's cab too**: the picture is read for the tiles | small picture; not measured | render the feed with the card into a second frame (`frame2`, as SSAA does) and sample that texture in the model's screen |
-| helm and walking | the whole interior (`src/walk/render.js` on `raster.js`), people, fx, AO/fog, and the hull through the glass (`render/hull3d.js`), put over the card's flight canvas with `putImageData` + `drawImage`; the film look then uploads the whole canvas | every frame aboard | hangar 10.4 ms, drum 8.2 ms CPU on the RTX machine | the helm bridge below |
+| driving | ~~the rear camera feed on the processor, read back for the cab's tile~~ **done 2026-12-26** (below, "The aft camera"): with the real model's cab and the one GPU frame the card draws the feed into a texture of its own and writes the tile on the card. Still the processor's: the old flat cab (the Beetle model off), which draws the processor's feed as before | Beetle cockpit view | | |
+| helm and walking | the whole interior (`src/walk/render.js` on `raster.js`), people, fx, AO/fog, and the hull through the glass (`render/hull3d.js`). **Since 2026-12-26** (below, "The bridge's effects on the card"), where the view outside is seen (the helm, a window), they are drawn onto a clear canvas and laid over the view inside the card's frame, and the picture's own effects run there: nothing read back, the interior uploaded once a frame. With no glass in view the picture is the processor's alone (its effects on the processor's own memory, uploaded by the film look) | every frame aboard | hangar 10.4 ms, drum 8.2 ms CPU on the RTX machine | the walk's raster on the card (below) |
 | stations, concourses, promenades | the same walk renderer | every frame | as above | the same |
 | surface and voyage scenes behind glass (`drawSpaceScene`, `drawSurfaceScene`) | 2D canvas, when there is no live `outside` | some walk views | not measured | with the walk pass |
 | speeder and races | the card's (stages 1 to 4), effects as records | | | |
 | maps, menus, HUD, panels | 2D canvas UI layer (not the picture). The galaxy map is one card frame since 2026-12-24 (`docs/galaxy-map/gpu-stage3.md`: no readback, no processor picture, one `drawImage` into the layer); the system map, menus, HUD and panels are drawn on the layer | when open | | the rest on 2D for now (TODO, "Everything on the GPU") |
 
-### The helm bridge (not done)
+### The helm bridge's interior on the card (not done)
 
 `TODO.md` asks for the helm bridge on the card to remove the last per-frame upload at the helm. It is not a small move: the bridge is `WalkView`'s software raster (textured polygons, people
 sprites, live screen textures, crosshair picking from its depth), then `hull3d.js`'s own raster for the hull seen through the glass, composed by 2D canvas over the flight frame. Plan:
@@ -62,3 +62,106 @@ sprites, live screen textures, crosshair picking from its depth), then `hull3d.j
 4. `post.js` AO and fog are passes that exist (`GpuPost.ao`, `haze`).
 
 That covers the helm, walking, stations and concourses at once (TODO's stage 7), about two stages.
+
+## 2026-12-26: the aft camera, the bridge's effects, the fallback, and the audit
+
+All measured on SwiftShader (`?gpureal=1`: the software card taken as a real one for every pass), so frame times are for shape only; nothing here has run on the owner's RTX.
+
+### The audit (`node tools/gpu-audit.mjs [--all] [--preset HIGH] [--realgpu]`)
+
+The real game (index.html, RENDERER on GPU, the one GPU frame), one page, the main views in turn: on foot aboard, on foot on the station's concourse, flight (chase view over p4),
+the helm's bridge, the galaxy map, the system map, the Beetle's cab (its aft camera tile on the glass), the station's hangar hall from inside; `--all` adds the Beetle at night, Earth's
+land, its sea and a descent from 9 km. A probe put in the page before the game loads (`tools/gpu-audit-lib.mjs auditProbe`) counts, frame by frame, every way the picture can leave
+the card: every WebGL `readPixels` (whoever makes it), every `getImageData` of a 2D canvas the browser may keep on the card, and every `drawImage` of the card's picture into a canvas
+the game keeps in memory (`willReadFrequently`); reading a canvas that is the processor's own memory is counted apart (`cpuReads`), not a failure. Each count carries the line of the
+game that made it. A view fails if any frame of it, after its settling time, has a readPixels or a readback, and the run prints one line, `GPU AUDIT: PASS|FAIL (...)`, and exits 1 on
+FAIL. `tests/gpu-audit.test.mjs` runs the probe on stand-in browser objects and checks the counters, the verdict, the summary and the table (fast, no browser).
+
+Per view, readbacks a frame (most / mean) and readPixels a frame, before (main at c73a949e, the audit tool copied in) and after this work, HIGH preset at 1X, `--all` (`audit/before.json`,
+`audit/after.json`; the pictures of each view are `audit/<view>.png`):
+
+| view | before: result | before: readbacks a frame (most / mean) | before: readPixels a frame | before: cause | after: result | after: readbacks a frame | after: readPixels a frame |
+|---|---|---|---|---|---|---|---|
+| onfoot (on foot inside the survey ship) | FAIL (23 frames) | 1 / 1 | 0 / 0 | flight/render-post.js:377 (23 of 23 frames) | PASS (32 frames) | 0 / 0 | 0 / 0 |
+| concourse (on foot on the station's concourse) | PASS (31 frames) | 0 / 0 | 0 / 0 | - | PASS (31 frames) | 0 / 0 | 0 / 0 |
+| flight (the ship in flight over p4, chase view) | PASS (26 frames) | 0 / 0 | 0 / 0 | - | PASS (26 frames) | 0 / 0 | 0 / 0 |
+| bridge (the survey ship's bridge from the helm, p4 through the canopy) | FAIL (19 frames) | 1 / 1 | 0 / 0 | flight/render-post.js:377 (19 of 19 frames) | PASS (20 frames) | 0 / 0 | 0 / 0 |
+| galaxy (the galaxy map) | PASS (21 frames) | 0 / 0 | 0 / 0 | - | PASS (18 frames) | 0 / 0 | 0 / 0 |
+| sysmap (the system map) | PASS (26 frames) | 0 / 0 | 0 / 0 | - | PASS (29 frames) | 0 / 0 | 0 / 0 |
+| beetle (the Beetle's cab by day, the aft camera's tile on the glass) | FAIL (19 frames) | 1 / 0.21 | 0 / 0 | ui/pilot/view.js:168 (4 of 19 frames) | PASS (17 frames) | 0 / 0 | 0 / 0 |
+| station (the station's hangar hall from inside (flight renderer)) | PASS (17 frames) | 0 / 0 | 0 / 0 | - | PASS (19 frames) | 0 / 0 | 0 / 0 |
+| night (the Beetle's cab at night on p4, its lamps on the ground) | FAIL (20 frames) | 1 / 0.5 | 0 / 0 | ui/pilot/view.js:168 (10 of 20 frames) | PASS (19 frames) | 0 / 0 | 0 / 0 |
+| surface (Earth's land by day, 30 m up (ground, haze, the ship's shadow)) | PASS (19 frames) | 0 / 0 | 0 / 0 | - | PASS (20 frames) | 0 / 0 | 0 / 0 |
+| sea (Earth's sea, the sun low, 20 m up) | PASS (17 frames) | 0 / 0 | 0 / 0 | - | PASS (17 frames) | 0 / 0 | 0 / 0 |
+| descent (Earth from 9 km up (clouds, the air's haze)) | PASS (17 frames) | 0 / 0 | 0 / 0 | - | PASS (20 frames) | 0 / 0 | 0 / 0 |
+
+The failing views before were the ones the brief named: at the helm (and on foot aboard where a window is in view) the card's picture was copied into the processor's canvas every frame for the app's bloom, FXAA, sharpening
+and palette (`render-post.js` drawImage into the canvas `app.js` keeps in memory), and in the Beetle's cab the aft camera's 80 x 45 picture was read back from its canvas at the
+tiles' rate (`ui/pilot/view.js`, about every fifth frame). On the ULTRA preset (SSAA, AO) the six views tried (flight, bridge, Beetle, station, surface, descent) are clean after too.
+
+### The aft camera (`src/flight/card-feed.js`)
+
+With the real model's cab and the one GPU frame, the aft camera is drawn by the card: a flight renderer of its own (`GraphicsRenderer`, the same passes as the view) draws the rear
+view into a GpuFrame of its own, lent to every pass for that draw (`frame.js withFrame`: every pass asks `frameOf(dev)` and gets it), at the feed's old size, 80 x 45, as often as the
+processor's feed was drawn (`rover-feed.js`: every 0.1 s, less often where it costs more), on the byte color mode, and ended without a page canvas, effects of the app or the eye
+(`gpuTail` with `o.post.feed`). The tile on the glass (64 x 30 texels at 1X) is drawn once by the processor as its label over a key (`roverscreens.js FEED_KEY`, alpha 1 of 255),
+and each frame the models' pass writes the tile's rectangle of its atlas on the card (`gpu-models-draw.js feedTiles`): the feed's picture where the key is, scaled by the whole texel
+as the processor's tile did, the label elsewhere. Nothing read back; nothing sent but the label, once. Where the card cannot draw the feed (no card frame, a lost card) the processor's
+feed and tile come back as they were; `?cardfeed=0` asks for them.
+
+`node tools/aft-feed-check.mjs [--realgpu]`: the tile from the same state both ways (`aft/aft-tile.png`, the processor's left, the card's right, 6x): the same framing, label and
+size; the card's picture is the card's look (its ground lit by the lamps as the card lights it), a mean of 15.9 levels from the processor's. Frames with a readback: 5 of 24 with the
+processor's feed, 0 of 23 with the card's. The feed's last draw cost the processor 11.3 ms, one draw every 0.14 s, on SwiftShader on a loaded machine (its prep and the GL calls, much
+of it SwiftShader's own; 6.7 ms in an earlier run); on a card the 80 x 45 frame's passes are tiny, but the draw's processor side (the scene's preparation for a second eye) lands in one
+frame of about seven, as the processor's feed did. The frame times of the whole cab (216 against 219 ms) are SwiftShader's, within its noise.
+
+### The bridge's effects on the card (`src/walk/render.js`, `render-post.js gpuTail` `o.cover`)
+
+Why the bridge had `frameState.fx` null and its bloom on the processor: the walk draws the view outside first (the flight renderer, through `outside`), then the hull and the interior
+over it on the canvas. The card's frame ended before the interior existed, so it could not run the picture's effects (they must see the interior too), and `outside` did not pass the
+app's `fx`; the app then saw no effects done on the card and kept its picture in memory, so the card's picture was copied back every frame and bloom, FXAA, sharpening and the palette
+ran on the processor.
+
+Now, where the view outside is seen and the card's frame is on, the walk draws the hull and the interior (with its AO and fog, the room's tint and the heat strobes) first, onto a clear
+canvas of the picture's size, and hands it to `outside`, which passes it with the app's `fx` to the flight renderer. The card's frame ends the view outside as it would alone (its
+tone curve; on the float frame its boundary, glare and eye), lays the canvas over it, and runs SSAA's average, bloom (the byte bloom: the picture is past the float frame's end there),
+FXAA, sharpening, the motion blur and the palette on the whole, in the order the processor's effects had. `outside` says whether the card did; where it did not the walk draws the
+canvas on the picture itself (source-over is associative: the same picture). `?cover=0` gives the old way.
+
+`node tools/bridge-card-check.mjs [--realgpu]` (`bridge/bridge.png`, old left, card right): from the same state the two pictures differ by a mean of 0 levels, at most 1, on HIGH;
+frames with a readback: 27 of 27 the old way, 0 of 20 now. The interior is still the processor's raster, uploaded once a frame (one canvas): drawing it on the card is the plan above.
+On a frame where spaceView draws on the canvas after the card's picture (the old tunnel's way into a jump and the way out of one) the cover is not handed over: the old way serves those
+frames (one readback each), so the tunnel never lands over the interior. Continuum's jump is the card's, inside the frame, and keeps the cover.
+
+### The `readPixels:2` fallback: what still triggers it
+
+`readPixels:2` is one `cpuSync` of the frame (`render-post.js`): the card's color and depth brought back because a processor drawer must draw into the frame. After the 2026-12-23
+fixes the golden run on the RTX logged none (`docs/rtx-runs/2026-12-24.md`), and the audit finds none in any of its twelve views on HIGH (nor in the six tried on ULTRA). What can still call it, from the
+code (each sync names its reason in `stats.gpuFrame.syncs`, which the audit prints):
+
+| reason | when | done |
+|---|---|---|
+| `ground` | more than 8 lamps round the eye (`canDrawGround`, MAX_LAMPS): a speeders' race at its grid (a hover glow under each racer within 420 m, the headlight, the ship's landing light), the Beetle's four lamps with a race or the skiff | **removed**: the card's ground takes the 8 lamps whose pools come nearest the eye (`gpu-ground.js nearestLamps`), as the sea takes its first 8; the processor's ground, where it draws, keeps all |
+| `ground` | a ring holding water, too many rings | rare; oceans and terrain areas |
+| `sea` | `canDrawSea` refuses (more patches than the card holds with Blackwater's storm, the eye's patch not in the blend), or the warm-up skipped the sea | oceans area |
+| `world` | a world the card refuses (`canDraw`) | rare |
+| `giant air`, `air`, `bolts`, `creature` | a card without the air's buffers (`canMarchAir`), or the air pass skipped | not on a desktop card |
+| `belt haze`, `lights`, `neutron star`, `shadows` | the post passes or the effects pass not built or skipped (`leftoverX`, `fxOn`), or more than 6 casts without the effects pass | not on a desktop card with every pass built |
+| `tail`, `haze` | more than 64 ships in gravitational cruise in view, a depth effect without the post passes | rare |
+| any | a pass the warm-up skipped (`src/render/gpu/skips.js`: too slow to build, would not build): it stays the processor's | by design; the options screen names the skipped passes |
+
+So on a desktop card with every pass built, what is left is rare scenery and the capability fallbacks.
+
+### What is rough (2026-12-26)
+
+- **Nothing here has run on a real card.** The owner's run: `node tools/gpu-audit.mjs --all --realgpu`, `node tools/aft-feed-check.mjs --realgpu`, `node tools/bridge-card-check.mjs --realgpu`.
+- The aft feed's frame is 80 x 45, the main one the picture's size: the passes that keep a texture of the frame's size (the compose layers, the post passes' small copies and
+  snapshot, the air's targets, the particles' depth, the sea's half-size targets) make them again each time the size changes, twice for each feed draw (about 7 times a second). Not
+  measured on a card; keeping one set per size is the fix if it shows.
+- The feed's draw is a whole second flight frame on the processor's side (the scene prepared for a second eye) in one frame of about seven, as the processor's feed was.
+- The old flat cab (the Beetle model off) still draws the processor's feed (its picture uploaded, not read back).
+- With no glass in view (on foot deep inside, the concourse's walls) the picture is the processor's alone: its effects run on its own memory and the film look uploads it. Nothing is
+  read back, but nothing is on the card either until the walk's raster is.
+- The tone curve (and on the float frame the boundary: tone, glare, eye) is the view's alone at the bridge, before the interior is laid, as it was when the interior was drawn on the
+  canvas after the card's picture; only bloom, FXAA, sharpening, the motion blur and the palette run over both. Bloom there is the byte bloom, not the float frame's.
+- The audit's views are fixed placings (tools/gpu-audit.mjs); the golden run remains the check over a whole play-through.

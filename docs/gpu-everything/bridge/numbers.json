@@ -1,0 +1,89 @@
+{
+ "card": "SwiftShader (?gpureal=1)",
+ "set": {},
+ "cardFrames": {
+  "ok": true,
+  "frames": 20,
+  "readbacks": {
+   "max": 0,
+   "mean": 0
+  },
+  "readPixels": {
+   "max": 0,
+   "mean": 0
+  },
+  "cpuReads": {
+   "max": 3,
+   "mean": 0.9
+  },
+  "why": []
+ },
+ "cardMs": {
+  "median": 54.9,
+  "worst": 61.5
+ },
+ "cardTail": {
+  "tail": true,
+  "cover": true,
+  "passes": 29,
+  "uploads": 3,
+  "readbacks": 0,
+  "pictures": 0,
+  "sent": []
+ },
+ "oldFrames": {
+  "ok": false,
+  "frames": 27,
+  "readbacks": {
+   "max": 1,
+   "mean": 1
+  },
+  "readPixels": {
+   "max": 0,
+   "mean": 0
+  },
+  "cpuReads": {
+   "max": 4,
+   "mean": 1.78
+  },
+  "why": [
+   [
+    "readback flight/render-post.js:390",
+    27
+   ]
+  ]
+ },
+ "oldMs": {
+  "median": 52.7,
+  "worst": 64.1
+ },
+ "oldTail": {
+  "tail": true,
+  "cover": false,
+  "passes": 19,
+  "uploads": 2,
+  "readbacks": 0,
+  "pictures": 0,
+  "sent": []
+ },
+ "cardTailStill": {
+  "tail": true,
+  "cover": true,
+  "passes": 29,
+  "uploads": 3,
+  "readbacks": 0,
+  "pictures": 0,
+  "sent": []
+ },
+ "compare": {
+  "size": [
+   960,
+   540
+  ],
+  "meanDiff": 0,
+  "maxDiff": 1,
+  "pctOver8": 0,
+  "pctOver32": 0
+ },
+ "summary": "BRIDGE ON THE CARD: PASS (card: 0 of 20 frames with a readback, frame 54.9 ms; old: 27 of 27 frames with a readback, frame 52.7 ms; picture difference mean 0 levels)"
+}
