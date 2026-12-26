@@ -341,8 +341,10 @@ vec3 crispTint(int fl, out vec2 wv, out float gk, out vec4 aer, out vec4 vl) {
     if (seam) {
       // (no repeat: each 64-texel tile of a scale is a window of the texture at its own random offset, turn and flip, and four tilings, each shifted half a tile from the next, are blended by windows that
       // are nil on their own tile's edges, with the variance kept (so a seam never shows and the blend does not wash the grain out): a pattern never comes round again, on the ground or in the sky's view of it)
-      g0 = grainTiled(uGrain, gcell(loc, K, ax, lo), 1); g1 = grainTiled(uGrain, gcell(loc, K, ax, lo + 1), 2);
-      b0 = grainTiled(uBroad, gcell(loc, K, ax.yx, lo + 2), 3); b1 = grainTiled(uBroad, gcell(loc, K, ax.yx, lo + 3), 4);
+      // (each scale's tiles hashed by the scale itself, not by which of the two crossfaded slots reads it: where the footprint crosses a power of two the finer slot hands its scale on to the
+      // coarser, and with a salt per slot the same scale's tiles turned another way there, a seam at a fixed distance that swept the ground as the eye came down: docs/approach-snaps)
+      g0 = grainTiled(uGrain, gcell(loc, K, ax, lo), 64 + lo); g1 = grainTiled(uGrain, gcell(loc, K, ax, lo + 1), 65 + lo);
+      b0 = grainTiled(uBroad, gcell(loc, K, ax.yx, lo + 2), 130 + lo); b1 = grainTiled(uBroad, gcell(loc, K, ax.yx, lo + 3), 131 + lo);
     } else {
       g0 = float(texelFetch(uGrain, gcell(loc, K, ax, lo) & 63, 0).r); g1 = float(texelFetch(uGrain, gcell(loc, K, ax, lo + 1) & 63, 0).r);
       b0 = float(texelFetch(uBroad, gcell(loc, K, ax.yx, lo + 2) & 63, 0).r); b1 = float(texelFetch(uBroad, gcell(loc, K, ax.yx, lo + 3) & 63, 0).r);
