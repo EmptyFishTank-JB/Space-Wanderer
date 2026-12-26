@@ -374,6 +374,7 @@ export function setColorMode(dev, mode) {
  * and made again once the card comes back after a loss.
  */
 export function frameOf(dev) {
+  if (lent && lent.dev === dev && lent.F.gen === dev.generation) return lent.F; // (a frame lent for a second view, withFrame)
   let f = frames.get(dev);
   if (!f || f.gen !== dev.generation) {
     f = new GpuFrame(dev.gl, dev.zMode || 'bytes', dev.colorMode || 'ldr');
@@ -381,4 +382,14 @@ export function frameOf(dev) {
     frames.set(dev, f);
   }
   return f;
+}
+let lent = null;
+/**
+ * fn run with F in place of the device's shared frame: every pass that asks frameOf(dev) draws into F (its own size and color mode, its textures its own), so a second view (the
+ * Beetle's aft camera, src/flight/card-feed.js) is drawn by the same passes without touching the main frame's pixels. F.gen must be the device's generation (else the shared frame).
+ */
+export function withFrame(dev, F, fn) {
+  const was = lent;
+  lent = { dev, F };
+  try { return fn(); } finally { lent = was; }
 }

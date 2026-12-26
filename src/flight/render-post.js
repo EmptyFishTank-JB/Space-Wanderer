@@ -362,6 +362,9 @@ export class GraphicsRenderer extends SpaceRenderer {
       if (fx.motionBlur) { X.motionBlur(G2, { k: fx.motionBlur === 1 ? 0.3 : 0.5, dt: fx.dt, frame: fx.frame }); done.motionBlur = true; } else X.motionBlurOff();
     }
     if (tu && !hdr) C.tone(G2, tu);
+    // (a second view for a texture, card-feed.js (P.feed: the Beetle's aft camera): its picture stays in its own frame for the main view to sample; nothing put on a page canvas, and the main
+    // frame's notes (the effects done, the palette, the card's picture on the canvas) left alone)
+    if (P.feed) { for (const E of new Set([fine, G2])) if (E !== F) { for (const k of Object.keys(E.counts)) { F.counts[k] += E.counts[k]; E.counts[k] = 0; } } this.shown = null; this.tailOnCard = true; return; }
     if (quant && C.quant(G2, quant)) { frameState.quantDone = true; done.quant = true; }
     frameState.fxDone = fx ? done : null;
     const cv = C.present(G2);
