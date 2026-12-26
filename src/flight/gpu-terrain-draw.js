@@ -2,6 +2,7 @@
 // heights (made on the card by the height pass, gpu-terrain-glsl.js: the same function as relief(), once a patch, nothing read back) and its sea-level offsets from its middle (made here in float64 once a
 // patch). A frame sends only the patches' small records, the block of the light and the haze (the near ground's own block: gpu-ground.js packGround), and draws all of them in one instanced call into the
 // one GPU frame (src/render/gpu/frame.js) by depth, over the picture as it stands. Anything wrong on the way (the card lost, an error) and the raster is as it was: the caller carries on as without it.
+import { wxLocsOf, wxSet } from './gpu-wx-ground-glsl.js';
 import { gpuDevice, gpuMade, gpuFailed, gpuOk, gpuAerialWanted } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { HEIGHT_VS, HEIGHT_FS, HEIGHT3_FS, HEIGHTW_FS, TERRAIN_VS, TERRAIN_FS } from './gpu-terrain-glsl.js';
@@ -114,6 +115,7 @@ export class GpuTerrain {
     this.du = gl.getUniformLocation(this.dp, 'uTr');
     this.du2 = {}; for (const n of ['uS2', 'uMode', 'uModeK', 'uFx', 'uAir', 'uAXd', 'uE1d', 'uShW', 'uShOn', 'uSand', 'uPave', 'uStrata', 'uDryWind', 'uMeanT', 'uSnowK']) this.du2[n] = gl.getUniformLocation(this.dp, n);
     this.dV3 = gl.getUniformLocation(this.dp, 'uV3');
+    this.dWx = wxLocsOf(gl, this.dp); // (the weather on the ground: gpu-wx-ground-glsl.js)
     this.dMatK = gl.getUniformLocation(this.dp, 'uMatK'); this.dMatW = gl.getUniformLocation(this.dp, 'uMatW');
     // the materials (stage 2): baked on the card a frame at a time; without them the stage 1 look
     this.mats = null;
@@ -385,6 +387,7 @@ export class GpuTerrain {
     gl.useProgram(this.dp);
     gl.uniform4f(this.du, body.R * 1000, params.v3 ? 0.2 : 0.03, gpuAerialWanted() ? 1 : 0, 0); // (version 3's cliffs want deeper skirts where levels meet)
     gl.uniform1i(this.dV3, params.v3 ? 1 : 0);
+    wxSet(gl, this.dWx); // (this frame's weather on the ground: zeros in clear dry weather)
     const mats = this.mats;
     if (mats) mats.bind();
     const bb = body.b || body;
