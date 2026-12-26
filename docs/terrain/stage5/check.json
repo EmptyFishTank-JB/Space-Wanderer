@@ -1,0 +1,49 @@
+{
+ "card": "SwiftShader",
+ "viewport": "640x360, render scale 1",
+ "materials": false,
+ "frames": [
+  {
+   "world": "earth",
+   "view": "big-river",
+   "way": "before",
+   "medianMs": 449.9,
+   "patches": 169
+  },
+  {
+   "world": "earth",
+   "view": "river-low",
+   "way": "before",
+   "medianMs": 583.3,
+   "patches": 232
+  },
+  {
+   "world": "earth",
+   "view": "valley",
+   "way": "before",
+   "medianMs": 733.3,
+   "patches": 232
+  },
+  {
+   "world": "earth",
+   "view": "delta",
+   "way": "before",
+   "medianMs": 516.6,
+   "patches": 125
+  },
+  {
+   "world": "mars",
+   "view": "coprates",
+   "way": "before",
+   "medianMs": 500,
+   "patches": 149
+  },
+  {
+   "world": "mars",
+   "view": "melas",
+   "way": "before",
+   "medianMs": 2033.3,
+   "patches": 392
+  }
+ ]
+}
