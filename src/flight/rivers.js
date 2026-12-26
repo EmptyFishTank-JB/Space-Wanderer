@@ -49,7 +49,7 @@ export const gradeOf = (A) => Math.max(0.0004, Math.min(0.25, 0.25 / Math.sqrt(M
 export function makeSeg(a, b, z0, z1, o, id) {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), Rm = Math.hypot(a[0], a[1], a[2]);
   const R = { kind: RIVK.seg, id, a, b, z0: fr(z0), z1: fr(z1), cw: fr(o.cw), cd: fr(o.cd), fw: fr(o.fw), ws: fr(o.ws), ter: fr(o.ter || 0), hmax: fr(o.hmax), ma: fr(o.ma || 0), mk: Math.max(1, Math.round(o.mk || 1)), sk: fr(o.sk || 0), wet: fr(o.wet || 0), wob: fr(o.wob || 0), wl: fr(o.wl || 1000), seed: (o.seed >>> 0) % 4194304, size: fr(o.size) };
-  R.reach = fr(R.cw + R.fw + R.hmax / R.ws + R.ma + Math.abs(R.wob) + 1);
+  R.reach = fr(R.cw + R.fw + (1 + (R.ter > 0 ? 0.28 : 0.06)) * R.hmax / R.ws + R.ma + Math.abs(R.wob) + 1); // (the walls' own wander besides)
   R.mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
   R.sag = R.reach + (L * L) / (4 * Rm) + 2; // (its every effect lies within this of its straight line: the chord's sag under the sphere besides)
   R.bound = L / 2 + R.sag; // (and within this of its middle)
@@ -241,7 +241,7 @@ function nodeK(rv, k, f, ix, iy) {
 function pathOf(rv, N) {
   const Rm = rv.Rm, s = (rv.seed ^ (N.key % 2147483647)) | 0;
   let pts = [N.p, N.tgt.p];
-  const steps = N.k === 0 ? 2 : 1;
+  const steps = N.k === 0 ? 3 : 1;
   for (let st = 0; st < steps; st++) {
     const out = [pts[0]];
     for (let i = 0; i + 1 < pts.length; i++) {
@@ -258,13 +258,13 @@ function shapeOf(rv, k, A, I, arid, Ls) {
   const [cw, cd] = channelOf(A), cell = rv.levels[k].cell;
   const mtn = smooth(25, 350, I), dry = rv.kind === 'dry' ? 1 : arid;
   const canyon = clamp01(dry * smooth(150, 700, I) * (rv.canyonK ?? 1));
-  let ws = mix(0.06, 0.45, mtn), fw = cw * mix(12, 1.2, mtn) + 0.04 * I * (1 - mtn);
+  let ws = mix(0.06, 0.4, mtn), fw = cw * mix(12, 1.2, mtn) + 0.04 * I * (1 - mtn);
   ws = mix(ws, 1.6, canyon); fw = mix(fw, cw * 1.5 + 0.06 * I, canyon);
   const lam = 24 * cw, flat = 1 - smooth(15, 120, I);
   const ma = Math.min(0.1 * lam, 0.4 * fw) * flat * (rv.kind === 'dry' ? 0.5 : 1), mk = Math.max(1, Math.round((2 * Ls) / lam));
   const ter = canyon > 0.05 ? mix(40, 160, rnd(rv.seed, k, Math.floor(A), 3)) : 0;
-  const wob = 0.07 * Ls, budget = Math.max(5, (0.9 * cell - cw - fw - ma - wob) * ws), hmax = Math.min(1.3 * I + 40, 2500, budget);
-  return { cw, cd: cd * (rv.kind === 'dry' ? 0.6 : 1), fw, ws, ter, hmax, ma, mk, sk: Math.min(30, 4 + 0.05 * hmax) * (1 - 0.7 * canyon), wob, wl: Math.max(200, Ls / 2.3), size: cell };
+  const wob = 0.1 * Ls, budget = Math.max(5, ((0.9 * cell - cw - fw - ma - wob) * ws) / 1.28), hmax = Math.min(1.3 * I + 40, 2500, budget);
+  return { cw, cd: cd * (rv.kind === 'dry' ? 0.6 : 1), fw, ws, ter, hmax, ma, mk, sk: Math.min(30, 4 + 0.05 * hmax) * (1 - 0.7 * canyon), wob, wl: Math.max(200, Ls / 3), size: cell };
 }
 function recordsOf(rv, N) {
   const pts = pathOf(rv, N), T = N.tgt, out = [];
@@ -407,12 +407,14 @@ function wander(seed, x) { const i = Math.floor(x), f = x - i, a = rnd(seed, i, 
 const OUT = { h0: 0, h1: 0, wet: 0, dry: 0 };
 /** A river piece's cap (m) at lateral distance d (m) over its bed z on a grid of spacing sp (its channel, floor, walls and their strata), and the walls' raw height (into W). */
 let W = 0;
-function capOf(R, d, z, sp) {
+function capOf(R, d, z, sp, al) {
   const kc = smooth(0.5 * sp, 1.5 * sp, R.cw), ch = d < R.cw ? -R.cd * kc * (1 - (d / R.cw) * (d / R.cw)) : 0;
-  const x = Math.max(0, d - R.cw - R.fw);
+  // (the walls wander in and out along the river, spurs and alcoves, more in a canyon; their strata steps wander in height)
+  const span = R.hmax / R.ws, scale = R.fw + span + 1, ww = (R.ter > 0 ? 0.28 : 0.06) * span * smooth(2 * sp, 6 * sp, span);
+  const x = Math.max(0, d - ww * wander(R.seed + 1, al / (2.5 * scale)) - R.cw - R.fw);
   let w = R.ws * x;
   W = w;
-  if (R.ter > 0) { const kt = smooth(3 * sp, 6 * sp, R.ter), q = w / R.ter, fl = Math.floor(q); w = mix(w, R.ter * (fl + smooth(0.5, 1, q - fl)), kt); }
+  if (R.ter > 0) { const kt = smooth(3 * sp, 6 * sp, R.ter), sh = 0.45 * wander(R.seed + 2, al / (4 * scale)), q = w / R.ter + sh, fl = Math.floor(q); w = mix(w, Math.max(0, R.ter * (fl + smooth(0.5, 1, q - fl) - sh)), kt); }
   return z + ch + w;
 }
 /**
@@ -468,7 +470,7 @@ export function applyRivers(list, px, py, pz, ux, uy, uz, sp, h0, h1, marks = fa
     for (let k = 0; k < 2; k++) {
       const s = k ? 2 * sp : sp, kb = smooth(BAND_LO * s, 2 * BAND_LO * s, R.size);
       if (!(kb > 0)) continue;
-      const h = k ? h1 : h0, g = k ? g1 : g0, ze = Math.min(Math.max(z, g - R.hmax), g - 0.5), cap = capOf(R, d, ze, s), cut = h - smin(h, cap, R.sk), fade = (1 - smooth(0.75 * R.hmax, R.hmax, W)) * kb * (yn ? keepAt(cut) : 1);
+      const h = k ? h1 : h0, g = k ? g1 : g0, ze = Math.min(Math.max(z, g - R.hmax), g - 0.5), cap = capOf(R, d, ze, s, t * L), cut = h - smin(h, cap, R.sk), fade = (1 - smooth(0.75 * R.hmax, R.hmax, W)) * kb * (yn ? keepAt(cut) : 1);
       const hn = h - cut * fade;
       if (k) h1 = hn;
       else {
