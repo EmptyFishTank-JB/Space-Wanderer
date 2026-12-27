@@ -269,7 +269,7 @@ export class GpuModels {
     const AL = plan.airLight;
     if (AL) {
       gl.uniform4fv(u.uU, AL.frame); gl.uniform4fv(u.uQE, AL.qe); gl.uniform4fv(u.uAL, AL.al);
-      bind(AIR_SAMPLERS.uNT, AL.GA.nt); bind(AIR_SAMPLERS.uTab, AL.GA.tab.t); bind(AIR_SAMPLERS.uColD, AL.GA.colD.t);
+      gl.activeTexture(gl.TEXTURE0 + AIR_SAMPLERS.uNT); gl.bindTexture(gl.TEXTURE_3D, AL.GA.nt); bind(AIR_SAMPLERS.uTab, AL.GA.tab.t); bind(AIR_SAMPLERS.uColD, AL.GA.colD.t);
     }
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
     gl.uniform1i(u.uDyn, 0);
