@@ -38,9 +38,13 @@ export function baseCell(altKm) {
  * h: Float32Array (relief km), dir: Float64Array, hole: [i0, i1, j0, j1] | null, memo }.
  */
 export function groundGrids(body, nb, altKm) {
+  // (asked twice a frame for the same eye, by the card's plan before the world's ball and by ground() after it: the second is the first's grids)
+  const L = lastGrids;
+  if (L && L.body === body && L.nb0 === nb[0] && L.nb1 === nb[1] && L.nb2 === nb[2] && L.alt === altKm && L.tv === body.terrainVersion && L.flats === (body.flats || []).length && L.ts === body.texSeed) return L.out.slice();
   const job = groundGridsGen(body, nb, altKm, false);
-  for (;;) { const r = job.next(); if (r.done) return r.value; }
+  for (;;) { const r = job.next(); if (r.done) { lastGrids = { body, nb0: nb[0], nb1: nb[1], nb2: nb[2], alt: altKm, tv: body.terrainVersion, flats: (body.flats || []).length, ts: body.texSeed, out: r.value }; return r.value.slice(); } }
 }
+let lastGrids = null;
 /**
  * groundGrids as a job: the same grids in the same order, handing the frame back after a few rows of each grid it has to make (a grid is 289 heights of the world's relief: 5 to 9 ms in one go). warm: only to have
  * the grids made and kept for the first frame that asks for them (world-prep.js), so the rim pinning is left to that frame. Returns the grids.
@@ -50,7 +54,7 @@ export function* groundGridsGen(body, nb, altKm, warm = true) {
   const g0 = baseCell(altKm);
   // (a water world's ground is its sea, and the few islets on it: no hills past the horizon to see over it to)
   const hor = Math.sqrt(2 * body.R * (Math.max(0, altKm) + standOf(body) * 1.6 + 0.3)) * 1.15;
-  const out = [];
+  const out = [], bases = [];
   let prev = null;
   for (let L = 0; L < 18; L++) {
     const g = g0 * 2 ** L, step = g / body.R;
@@ -65,13 +69,13 @@ export function* groundGridsGen(body, nb, altKm, warm = true) {
       if (cache.size > 160) cache.delete(cache.keys().next().value);
     }
     const hole = prev ? (() => { const i0 = Math.round((prev.cu - cu) / step) + CELLS / 4, j0 = Math.round((prev.cv - cv) / step) + CELLS / 4; return [i0, i0 + CELLS / 2, j0, j0 + CELLS / 2]; })() : null;
-    out.push({ ...grid, hole, g });
+    out.push({ ...grid, hole, g }); bases.push(grid);
     prev = { cu, cv };
     if (g * CELLS / 2 >= hor) break;
   }
   if (warm) return out;
   // pin each grid's rim to the next one out: its in-between rim vertices onto the coarser edge
-  for (let k = 0; k < out.length - 1; k++) out[k] = stitched(out[k]);
+  for (let k = 0; k < out.length - 1; k++) out[k] = stitched(out[k], bases[k]);
   return out;
 }
 
@@ -128,8 +132,11 @@ function* buildGen(body, F, cu, cv, step, level, mu, mv, lkey) {
   return { level, n, pos, h, dir, cu, cv, F, step, mu, mv, lkey, memo: {} }; // (memo: what render.js ground() works out for a grid once, by how near the eye is: its sea and river vertices and its colors)
 }
 
-function stitched(grid) {
+function stitched(grid, base = null) {
+  // (the pinned rim depends on the grid's own vertices alone: worked out once and kept with the cached grid, not every frame)
+  if (base && base.stitchedPos) return { ...grid, pos: base.stitchedPos, stitched: true };
   const n = grid.n, pos = grid.pos.slice();
+  if (base) base.stitchedPos = pos;
   const mid = (a, b, c) => { for (let q = 0; q < 3; q++) pos[a * 3 + q] = (grid.pos[b * 3 + q] + grid.pos[c * 3 + q]) / 2; };
   for (let i = 1; i < n - 1; i += 2) {
     mid(i, i - 1, i + 1); // the near edge
