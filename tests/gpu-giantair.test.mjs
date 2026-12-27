@@ -134,7 +134,7 @@ test('the shaders have no picture size in them, take the focal length and center
   // (the march writes the next state and the step it took: six targets; the processor's 48-step cap and its tail are the layers)
   assert.equal((MARCH_FS.match(/layout\(location = \d\) out vec4/g) || []).length, 6);
   assert.equal(NLAYER, CAP_STORM + 1);
-  assert.ok(OVER_FS.includes('hi = 48') || OVER_FS.includes(`hi = ${CAP_STORM}`), 'the steps\' search runs over the layers');
+  assert.ok(OVER_FS.includes('hi = 48') || OVER_FS.includes(`hi = ${CAP_STORM}`) || OVER_FS.includes('hi = int(U_GRID3.w + 0.5) - 1'), 'the steps\' search runs over the layers'); // (edited: the search runs over the layers the frame's march drew, 41 or 49, since the air's cost pass)
   // (no GLSL ES keyword used as a name: these shaders are built on a card whose compiler is strict about them)
   for (const src of [MARCH_FS, OVER_FS, BOLT_FS, BOLT_VS]) assert.ok(!/\b(float|int|vec3)\s+(half|smooth|sample|input|output|filter|common|partition|active|layout|patch)\b/.test(src));
   assert.equal(BOLT_VS.includes('gl_InstanceID'), true);
@@ -150,7 +150,7 @@ test('the march is a draw a step layer, every layer\'s steps copied on the card,
   const view = { w: Fm.w, h: Fm.h, focal: Fm.focal, cx: Fm.w / 2, cy: Fm.h / 2, cam: { f: Fm.f, r: Fm.r, u: Fm.u } };
   GA.march(A, Fm, view, 0);
   const draws = s.calls.filter(([n]) => n === 'drawArrays'), copies = s.calls.filter(([n]) => n === 'copyTexSubImage3D');
-  assert.equal(draws.length, NLAYER, 'a draw a layer');
+  assert.equal(draws.length, GA.last.layers, 'a draw a layer'); assert.ok([CAP_STORM + 1, 41].includes(GA.last.layers), 'every layer, or all but the storm\'s last eight'); // (edited: a frame with no storm tower draws 41 layers since the air's cost pass)
   assert.equal(copies.length, 0, 'no copies: a layer draws its three records straight into its own layer of the arrays'); // (edited: since the air's cost pass the records are drawn into two sets of arrays, even and odd layers, not copied)
   const layers = s.calls.filter(([n]) => n === 'framebufferTextureLayer'); assert.deepEqual(layers.slice(0, 3).map((c) => c[1][4]), [0, 0, 0], 'layer 0 first'); // (edited: the records' layers are attachments now, not copies)
   assert.equal(layers.length, NLAYER * 3); assert.equal(layers[layers.length - 1][1][4], (NLAYER - 1) >> 1); // (edited: the last layer is the even set's last, layer 48 at 24)
