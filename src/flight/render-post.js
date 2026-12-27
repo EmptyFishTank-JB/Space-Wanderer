@@ -86,7 +86,7 @@ import { packSites, MAX_SITES } from '../city/lights.js';
 import { paletteOf } from '../city/palette.js';
 import { strHash } from '../render/gfx.js';
 import { planProps } from './trackside.js';
-import { planGround, canDrawGround, nearestLamps, MAX_LAMPS } from './gpu-ground.js';
+import { planGround, canDrawGround, nearestLamps, MAX_LAMPS, staticsAhead } from './gpu-ground.js';
 import { gpuGround } from './gpu-ground-draw.js';
 import { gpuUnder } from './gpu-under-draw.js';
 import { planUnder, UNDER_FLOATS } from './gpu-under.js';
@@ -95,7 +95,7 @@ import { planLakes, LAKES_FLOATS } from './gpu-lakes.js';
 import { skyOf, rimOf, CLOUD_C } from '../render/celestial.js';
 import { lookOfAny } from '../render/looks.js';
 import { seaKOf } from './sea.js';
-import { groundGrids } from './ground.js';
+import { groundGrids, groundGridsAhead, finestKey } from './ground.js';
 import { rotate, relief, standOf } from './world3d.js';
 import { typePalette, bodyTexture } from '../render/celestial.js';
 import { mul } from '../render/gfx.js';
@@ -131,6 +131,8 @@ function wxForced(search) {
   const m = /[?&]wx=([a-z]+)/.exec(search || '');
   return m && WX_FORCED[m[1]] ? WX_FORCED[m[1]] : null;
 }
+/** The near rings made ahead of the eye: for where it will be this many seconds on, this many ms of a frame (groundAhead). */
+export const AHEAD_S = 0.5, AHEAD_MS = 1.2;
 export class GraphicsRenderer extends SpaceRenderer {
   constructor() {
     super();
@@ -869,8 +871,27 @@ export class GraphicsRenderer extends SpaceRenderer {
     const run = { hand: this.handK ?? 1, plan, view: { W: R.w, H: R.h, focal: R.focal }, origin, sink, fx, crisp: !!o.post.crisp, seamless: !!(o.post.crisp && o.post.seamless), seabed: !!(o.post.crisp && o.post.seabed), fill: !!(o.post.crisp && o.post.fill), c: { ...c, landC } };
     if (!c.body.seas) run.seabed = false;
     const ok = G.drawGround(R, run, o);
+    if (ok) this.groundAhead(c);
     this.stats.gpuGround = { ok, reason: ok ? '' : `the card failed: ${G.error || '?'}`, ms: +(performance.now() - t0).toFixed(2), ...(G.last || {}), px: R.w * R.h };
     return ok ? { tris: G.last.tris } : false;
+  }
+  /**
+   * The rings the eye will cross into, made ahead of it (the drive-out profile, docs/perf/drive-profile/README.md): where the eye has moved since the last frame, the grids for where it will be
+   * AHEAD_S on at its speed (ground.js groundGridsAhead) and their statics (gpu-ground.js staticsAhead), AHEAD_MS a frame, kept where the frame that crosses into them finds them; nothing where the
+   * eye is still or would stay in the grids it is in. The ground drawn is the same: only when its tables are made changes.
+   */
+  groundAhead(c) {
+    if (c.o && c.o.post && c.o.post.feed) return; // (the aft camera's own view: the main view's makes them)
+    const now = performance.now(), e = c.eyeB, L = this.aheadEye;
+    this.aheadEye = { e: [e[0], e[1], e[2]], t: now, body: c.body };
+    if (!L || L.body !== c.body || !(now > L.t) || now - L.t > 500) return;
+    const k = (AHEAD_S * 1000) / (now - L.t), A = [e[0] + (e[0] - L.e[0]) * k, e[1] + (e[1] - L.e[1]) * k, e[2] + (e[2] - L.e[2]) * k];
+    const m = Math.hypot(A[0] - e[0], A[1] - e[1], A[2] - e[2]) * 1000;
+    if (m < 1 || m > 400) return; // (parked, or flying faster than the near rings matter for)
+    const alt = Math.max(0.0005, c.overG), nbA = v3.norm(A);
+    if (finestKey(c.body, nbA, alt) === finestKey(c.body, c.nb, alt)) return;
+    const until = now + AHEAD_MS, grids = groundGridsAhead(c.body, nbA, alt, until), o = c.o;
+    if (grids) staticsAhead({ body: c.body, tex: c.tex, nearAlt: c.near.alt, rockC: c.rock, crisp: !!(o && o.post && o.post.crisp), seabed: !!(o && o.post && o.post.crisp && o.post.seabed) }, grids, until);
   }
   /**
    * The rocks, stones and plants on the unified surface (gpu-terrain.js, which has no rings for them): the ones detail() finds, drawn by the card's ground pass with no ring in it, by depth into the frame

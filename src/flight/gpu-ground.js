@@ -66,6 +66,11 @@ const m64 = (x) => ((x % 64) + 64) % 64;
 
 /** What the card needs to know of a grid's triangles that never changes with the eye: the static table's texels, and the arrays the frame's records are made from. Kept with the grid. */
 export function staticTris(body, tex, g, nearAlt, rockC, crisp = false, seabed = false) {
+  const job = staticTrisGen(body, tex, g, nearAlt, rockC, crisp, seabed);
+  for (;;) { const r = job.next(); if (r.done) return r.value; }
+}
+/** staticTris as a job handing the frame back after each row of cells (a ring's statics are a few milliseconds: made ahead of the eye a slice a frame, statics ahead below); the same table. */
+export function* staticTrisGen(body, tex, g, nearAlt, rockC, crisp = false, seabed = false) {
   const n = g.n, M = groundMemo(body, g, nearAlt), sea = M.sea, river = M.river, T = new Float32Array(TRIS * STAT_TEXELS * 4);
   const c = (n >> 1) * n + (n >> 1), Pc = [g.pos[c * 3], g.pos[c * 3 + 1], g.pos[c * 3 + 2]];
   const S = { Pc, T, idx: new Uint16Array(TRIS * 3), nn: new Float64Array(TRIS * 3), cell: new Uint16Array(TRIS * 2), tf: new Array(TRIS), skip: new Uint8Array(TRIS), disp: new Float64Array(TRIS * 9), wet: false, seaTris: 0, riverTris: 0 };
@@ -75,6 +80,7 @@ export function staticTris(body, tex, g, nearAlt, rockC, crisp = false, seabed =
   let t = 0, o = 0; // (o: the triangle's row in T, which put writes at; made once, not for every triangle)
   const put = (k, x, y, z, w = 0) => { T[o + k * 4] = x; T[o + k * 4 + 1] = y; T[o + k * 4 + 2] = z; T[o + k * 4 + 3] = w; };
   for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+    if (i === 0 && j > 0) yield; // (a row of cells a slice)
     const a = j * n + i, b = a + 1, cc = a + n + 1, d = a + n;
     let tf = null;
     for (const [p, q, s] of [[a, b, cc], [a, cc, d]]) {
@@ -425,6 +431,35 @@ export function nearestLamps(lamps, max = MAX_LAMPS) {
   return lamps.map((l, i) => ({ l, i, d: reach(l) })).sort((a, b) => a.d - b.d || a.i - b.i).slice(0, max).sort((a, b) => a.i - b.i).map((x) => x.l);
 }
 
+/** Where a grid's statics are kept (with the grid, by the look: ground.js groundMemo's), and the key. */
+const staticsSlot = (c, g) => [(groundMemo(c.body, g, c.nearAlt).gpu ??= {}), (g.stitched ? 1 : 0) + (c.crisp ? 2 : 0) + (c.crisp && c.seabed ? 4 : 0)];
+/** A grid's statics for the plan c ({ body, tex, nearAlt, rockC, crisp, seabed }): the kept ones, else made now (make) or null. A job made ahead and not finished is finished now. */
+export function staticsOf(c, g, make = false) {
+  const [G, k] = staticsSlot(c, g);
+  if (G[k]) return G[k];
+  if (!make) return null;
+  const pend = G[`job${k}`];
+  if (pend) { delete G[`job${k}`]; for (;;) { const r = pend.next(); if (r.done) return (G[k] = r.value); } }
+  return (G[k] = staticTris(c.body, c.tex, g, c.nearAlt, c.rockC, !!c.crisp, !!(c.crisp && c.seabed)));
+}
+/**
+ * The statics of the grids an eye will want next, made ahead of it a slice at a time until `until` (performance.now() ms): grids (ground.js groundGridsAhead's), in order, the nearest first. True when all
+ * of them are made. Kept where the plan finds them (staticsOf), so the frame that crosses into them makes none.
+ */
+export function staticsAhead(c, grids, until) {
+  for (const g of grids) {
+    const [G, k] = staticsSlot(c, g);
+    if (G[k]) continue;
+    const job = (G[`job${k}`] ||= staticTrisGen(c.body, c.tex, g, c.nearAlt, c.rockC, !!c.crisp, !!(c.crisp && c.seabed)));
+    for (;;) {
+      const r = job.next();
+      if (r.done) { G[k] = r.value; delete G[`job${k}`]; break; }
+      if (performance.now() >= until) return false;
+    }
+  }
+  return true;
+}
+
 export function planGround(c) {
   const no = (reason) => ({ ok: false, reason, slots: [] });
   const { body, grids, eyeB } = c;
@@ -433,8 +468,7 @@ export function planGround(c) {
   if ((c.lamps || []).length > MAX_LAMPS) return no(`more than ${MAX_LAMPS} lamps`);
   const slots = [];
   for (const g of grids) {
-    const M = groundMemo(body, g, c.nearAlt), key = g.stitched ? 1 : 0;
-    const S = ((M.gpu ??= {})[key + (c.crisp ? 2 : 0) + (c.crisp && c.seabed ? 4 : 0)] ??= staticTris(body, c.tex, g, c.nearAlt, c.rockC, !!c.crisp, !!(c.crisp && c.seabed)));
+    const S = staticsOf(c, g, true);
     const n = g.n, vx = new Float64Array(n * n * 3), P = g.pos;
     for (let i = 0; i < n * n; i++) { vx[i * 3] = (P[i * 3] - eyeB[0]) * 1000; vx[i * 3 + 1] = (P[i * 3 + 1] - eyeB[1]) * 1000; vx[i * 3 + 2] = (P[i * 3 + 2] - eyeB[2]) * 1000; }
     slots.push({ g, S, vx, ringTile: pow2(g.g * 4000) });
