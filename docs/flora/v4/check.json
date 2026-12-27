@@ -139,6 +139,150 @@
     "farBusy": false,
     "plants": 1107
    }
+  },
+  {
+   "view": "grove",
+   "way": "before",
+   "medianMs": 2983.2,
+   "flora": {
+    "draws": 20,
+    "shipClear": 0,
+    "meshes": 45,
+    "groups": 17,
+    "imps": 1059,
+    "far": 2928,
+    "grass": 376,
+    "baked": 109,
+    "total": 109,
+    "genBusy": false,
+    "gen": null,
+    "genMs": 0,
+    "meshTris": 11420,
+    "ms": 5.3,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1104
+   }
+  },
+  {
+   "view": "forest",
+   "way": "after",
+   "medianMs": 2549.9,
+   "flora": {
+    "draws": 42,
+    "shipClear": 0,
+    "meshes": 551,
+    "groups": 39,
+    "imps": 404,
+    "far": 34124,
+    "grass": 221,
+    "baked": 109,
+    "total": 109,
+    "genBusy": false,
+    "gen": "earth",
+    "genMs": 559,
+    "meshTris": 401439,
+    "ms": 3.6,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1075
+   }
+  },
+  {
+   "view": "boreal",
+   "way": "after",
+   "medianMs": 2916.5,
+   "flora": {
+    "draws": 34,
+    "shipClear": 0,
+    "meshes": 694,
+    "groups": 31,
+    "imps": 259,
+    "far": 39184,
+    "grass": 261,
+    "baked": 109,
+    "total": 109,
+    "genBusy": false,
+    "gen": "earth",
+    "genMs": 559,
+    "meshTris": 533626,
+    "ms": 1.5,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1094
+   }
+  },
+  {
+   "view": "savanna",
+   "way": "after",
+   "medianMs": 1499.9,
+   "flora": {
+    "draws": 13,
+    "shipClear": 0,
+    "meshes": 15,
+    "groups": 10,
+    "imps": 676,
+    "far": 3986,
+    "grass": 282,
+    "baked": 109,
+    "total": 109,
+    "genBusy": false,
+    "gen": "earth",
+    "genMs": 559,
+    "meshTris": 4741,
+    "ms": 0.8,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 978
+   }
+  },
+  {
+   "view": "desert",
+   "way": "after",
+   "medianMs": 1483.2,
+   "flora": {
+    "draws": 6,
+    "shipClear": 0,
+    "meshes": 5,
+    "groups": 3,
+    "imps": 160,
+    "far": 2229,
+    "grass": 318,
+    "baked": 109,
+    "total": 109,
+    "genBusy": false,
+    "gen": "earth",
+    "genMs": 559,
+    "meshTris": 714,
+    "ms": 0.7,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1012
+   }
+  },
+  {
+   "view": "tundra",
+   "way": "after",
+   "medianMs": 2516.6,
+   "flora": {
+    "draws": 5,
+    "shipClear": 0,
+    "meshes": 3,
+    "groups": 3,
+    "imps": 633,
+    "far": 0,
+    "grass": 376,
+    "baked": 109,
+    "total": 109,
+    "genBusy": false,
+    "gen": "earth",
+    "genMs": 559,
+    "meshTris": 1040,
+    "ms": 0.9,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1107
+   }
   }
  ]
 }

@@ -174,7 +174,7 @@ const V4 = [
   { name: 'temperate rainforest', t: { g_fir: 30, g_mapleish: 14, g_oakish: 6, snag: 2, fern: 30, bush: 12, grass: 4 }, keepW: 1, clump: 0.15, keepG: 1 },
   { name: 'shrubland', t: { g_shrub: 30, scrub: 14, bush: 10, tussock: 18, grass: 10, g_umbrella: 4, agave: 3, yucca: 3, wildflowers: 4 }, keepW: 0.8, clump: 0.6, keepG: 0.8 },
   { name: 'desert', t: { g_candelabra: 6, g_ocotillo: 6, saguaro: 5, barrel: 6, agave: 5, g_shrub: 10, scrub: 6, tussock: 6, tumbleweed: 4, none: 46 }, keepW: 0.35, clump: 0.5, keepG: 0.35 },
-  { name: 'savanna', t: { g_umbrella: 16, tussock: 36, grass: 28, g_shrub: 8, scrub: 5, wildflowers: 3, fan_palm: 1 }, keepW: 0.4, clump: 1, keepG: 1 },
+  { name: 'savanna', t: { g_umbrella: 24, tussock: 34, grass: 26, g_shrub: 8, scrub: 5, wildflowers: 3, fan_palm: 1 }, keepW: 0.55, clump: 1, keepG: 1 },
   { name: 'tropical seasonal forest', t: { g_tropical: 26, g_emergent: 6, g_umbrella: 4, fan_palm: 4, bush: 22, fern: 16, grass: 12, wildflowers: 4 }, keepW: 0.95, clump: 0.4, keepG: 0.9 },
   { name: 'tropical rainforest', t: { g_emergent: 14, g_tropical: 34, fan_palm: 5, coconut: 1, bush: 18, fern: 26, reeds: 2 }, keepW: 1, clump: 0.1, keepG: 1 },
 ].map((b) => ({ ...b, table: T(b.t) }));
