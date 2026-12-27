@@ -13,6 +13,14 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 
 ---
 
+## 2026-12-27, Claude: stage 3's rocks are a pool on the cube-face lattice, LODs switch under half a pixel, crater decals shade only
+
+- **A rock is a pool shape on the cube-face lattice** (`rock-pool.js`): a radius for each vertex of `cubesphere.js`'s tangent-warped cube, sampled at 5, 3, 2 and 1 cells a face edge (300, 108, 48 and 12 triangles; the middle LOD 36%). The card works the vertices out from the same radii and sums, and the touch tests the finest LOD in the shape's frame, so what is felt is what is drawn. **Why:** one function gives every LOD and its error, and nothing is stored per rock. **Rejected:** per-rock meshes in a table (the old `rockOf` shape table: a row per rock, unique shapes), and Blender-made meshes loaded from files (the owner's "generated, not stored"; `tools/blender/rock_pool_preview.py` only shows them).
+- **The LOD rule as a number:** a coarser LOD is drawn alone only under 0.35 px of its error against the finest, crossfaded by a 4 x 4 dither from 0.5 px, never past it. The pixel is the actual picture's, so the render scale counts. The same rule drives the racers' three levels on the card (`src/vehicles/lod-plan.js`). The racers' middle level (about 40%) is made by vertex clustering part by part. The processor keeps its two levels and its hysteresis.
+- **Rock density is local, inside version 2 (unfrozen):** each cell's chance is raised 3.5 times and thinned by clusters, slope, height and version 4's biome, keeping about the world's mean. New layers: outcrops (felt, also drawn by the processor so its picture shows what you bump into) and pebbles (card only, not felt). Version 1 is unchanged.
+- **Crater decals are color and normal only** (`crater-decals.js`, `?craterdecals=0`), from the world's version 3 crater list, faded by the air. No terrain version is needed.
+*Source: Claude, on the owner's stage 3 and pinned LOD items. Details: `docs/terrain/rocks/README.md`.*
+
 ## 2026-12-26: the float frame, phases 2 to 4 (light above white, glare, the eye)
 
 - **The phases are the brief's, not TODO item 6's:** phase 2 is the light sources above white, phase 3 the glare made of that light, phase 4 tone mapping with an eased exposure. These match the float frame spec's phases 3 and 4 (tone curve v2, emissive calibration) plus its optional card-side auto exposure. Clustered lights, the CRT material, failing lights, shafts, the shadow atlas and the froxel volume (what TODO item 6 calls phases 2 and 4) are **not** built. *Source: Claude, from the brief.*

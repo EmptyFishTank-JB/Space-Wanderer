@@ -41,11 +41,16 @@ export const ROCK_BOOST = 3.5;
 /** A biome's rocks against the world's (planet-climate.js BIOMES order): bare cold and dry ground has more, forests and rainforests far fewer (soil and litter cover them). */
 export const BIOME_ROCK = [0.9, 1.5, 0.55, 1.6, 1.15, 0.6, 0.45, 0.3, 1.1, 1.5, 0.75, 0.5, 0.28];
 const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-export function rockLocal(body, layer, dir, pose, hKm) {
+/** The clusters alone (no ground asked): a field of rock-strewn patches and bare ground between, two scales of noise on the ground's meters (no face, no seam); its mean about 1. */
+export function rockCluster(body, layer, dir) {
   const Rm = body.R * 1000, cs = layer.cellM * (layer.id === 'outcrop' ? 4 : 7), sd = ((body.seed || 1) + layer.off * 3) | 0;
-  // clusters: a field of rock-strewn patches and bare ground between, two scales of noise on the ground's meters (no face, no seam)
   const c = 0.5 + 0.5 * (0.7 * vnoise((dir[0] * Rm) / cs, (dir[1] * Rm) / cs, (dir[2] * Rm) / cs, sd) + 0.3 * vnoise((dir[0] * Rm) / (cs * 0.35), (dir[1] * Rm) / (cs * 0.35), (dir[2] * Rm) / (cs * 0.35), sd + 9));
-  let k = (0.1 + 2.1 * c * c) / 0.62; // (its mean about 1: the world's density, gathered into patches)
+  return (0.1 + 2.1 * c * c) / 0.62;
+}
+/** The most rockLocal's other factors (slope, height, biome) can give: a cell whose cluster times this is under its draw is out before the ground is asked. */
+export const localBound = (body, layer) => (layer.id === 'outcrop' ? 1.6 : 1.8) * 1.25 * (body.terrainVersion >= 4 ? 1.6 : 1);
+export function rockLocal(body, layer, dir, pose, hKm) {
+  let k = rockCluster(body, layer, dir);
   const sl = pose.slope;
   if (layer.id === 'outcrop') k *= sstep((layer.minSlope * Math.PI) / 180, ((layer.minSlope + 14) * Math.PI) / 180, sl) * 1.6;
   else k *= (0.55 + 0.8 * sstep(0.05, 0.42, sl)) / 0.75;
@@ -58,7 +63,7 @@ registerScatterLayer({ id: 'stone', off: 977, cellM: 7, dens: (b) => 0.45 * ston
 registerScatterLayer({ id: 'plant', off: 1954, cellM: 7, dens: (b) => (b.b.type === 'earth_like' || (b.b.signals && b.b.signals.bio > 0 && b.atmosphere) ? 0.6 : 0) });
 // (stage 3's layers, seed offsets 2931 + 977 k: the trees and the rest of the flora take the first few, the rocks k = 8 and 9 (docs/terrain/contract.md section 2))
 /** Outcrops and cliff chunks: big jointed rock standing out of steep ground (18 to 65 degrees), sunk a third or more, leaning nearly with the slope; felt. */
-registerScatterLayer({ id: 'outcrop', off: 2931 + 977 * 8, cellM: 60, dens: (b) => 0.5 * stony(b) + 0.15, rock: true, collide: true, farM: 17, lean: 0.88, minSlope: 18, maxSlope: 65, boost: ROCK_BOOST, local: rockLocal });
+registerScatterLayer({ id: 'outcrop', off: 2931 + 977 * 8, cellM: 60, dens: (b) => 0.025 * stony(b) + 0.01, rock: true, collide: true, farM: 17, lean: 0.88, minSlope: 18, maxSlope: 65, boost: ROCK_BOOST, local: rockLocal });
 /** Pebbles: a few centimeters to 16, the card's only (the processor keeps what it drew), not felt. */
 registerScatterLayer({ id: 'pebble', off: 2931 + 977 * 9, cellM: 2.5, dens: (b) => 0.4 * stony(b), rock: true, collide: false, farM: 0.2, maxSlope: 40, boost: ROCK_BOOST, local: rockLocal });
 
@@ -149,6 +154,7 @@ export function instanceAt(body, layer, f, ix, iy) {
   const dir = placeAt(body, layer, f, ix, iy);
   if (dir && !dryBare(body, layer, dir)) {
     const s = layerSeed(body, layer, f), h = (k) => cellHash(ix, iy, s, k);
+    if (layer.local === rockLocal && !(h(16) * layer.boost < rockCluster(body, layer, dir) * localBound(body, layer))) { map.set(key, null); return null; } // (out on its clusters alone: rockLocal can give no more)
     const rock = !layer.rock ? null : layer.pool ? new PoolRock(poolOf(body), layer.id, h(20), h(21), h(22), h(23)) : layer.shape(layer.id, (h(20) * 2147483647) | 0, (h(21) * 2147483647) | 0, (h(22) * 2147483647) | 0);
     const pose = poseAt(body, layer, f, dir, rock);
     if (pose && layer.local && !(h(16) * layer.boost < layer.local(body, layer, dir, pose, pose.h))) { map.set(key, null); return null; } // (thinned: the density here, stage 3)
