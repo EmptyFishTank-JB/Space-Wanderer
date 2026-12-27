@@ -18,7 +18,7 @@ float dAz(float az, float K, float seed) {
 }
 struct DecalOut { vec3 c; vec3 n; };
 DecalOut craterDecals(vec3 c, vec3 n, vec3 pw, float foot, float n16, float n64) {
-  float b = 0.0, wv = 0.0;
+  float b = 0.0;
   vec3 g = vec3(0.0);
   for (int i = 0; i < MAX_DECALS; i++) {
     if (i >= uDecalN) break;
@@ -40,23 +40,22 @@ DecalOut craterDecals(vec3 c, vec3 n, vec3 pw, float foot, float n16, float n64)
     float db = rim * (0.34 * fresh * fresh - 0.12 * age * (0.6 + 0.4 * n64));
     // the inner wall's fresh exposures, streaky down the slope
     float wall = smoothstep(0.3, 0.62, r) * (1.0 - smoothstep(0.9, 1.0, r));
-    db += wall * fresh * 0.16 * (0.45 + 0.9 * dAz(az, 40.0 + mod(seed, 23.0), seed + 3.0)) * (0.7 + 0.6 * n16);
+    db += wall * fresh * 0.1 * (0.45 + 0.9 * dAz(az, 40.0 + mod(seed, 23.0), seed + 3.0)) * (0.7 + 0.6 * n16);
     // the floor: melt pooled dark and smooth on a young complex crater; pale ponded dust in an old bowl
     float fr = max(xf, 0.28), fl = 1.0 - smoothstep(fr - 0.07, fr + 0.04, r);
     db += fl * (xf > 0.05 ? -0.24 * fresh * (0.85 + 0.3 * n64) : 0.1 * age);
     if (r > 0.92) {
       // the ejecta blanket: bright and streaky when young, a dark halo of dust in middle age
       float ej = (1.0 - smoothstep(1.0, xe, r)) * smoothstep(0.92, 1.08, r), st = dAz(az, 28.0 + mod(seed, 31.0), seed);
-      db += ej * (fresh * 0.3 * (0.5 + st * (1.2 - 0.4 * r / xe)) - 0.13 * age * fresh * 4.0 * (0.7 + 0.3 * st));
+      db += ej * (fresh * 0.17 * (0.6 + st * (0.8 - 0.3 * r / xe)) - 0.08 * age * fresh * 4.0 * (0.7 + 0.3 * st));
       // the rays: narrow streaks far past the blanket, as many and as turned as the seed says
       if (rays > 0.0 && r < xray) {
         float K = 9.0 + mod(seed, 13.0), q = dAz(az + 0.3 * sin(r * 0.7 + seed), K, seed + 7.0);
         float ray = pow(max(q * 1.25 - 0.25, 0.0), 4.0) * pow(1.0 - r / xray, 1.4) * smoothstep(1.0, 1.6, r);
-        db += ray * rays * 0.55 * (0.75 + 0.5 * dAz(az, 140.0, seed + 11.0));
+        db += ray * rays * 0.32 * (0.75 + 0.5 * dAz(az, 140.0, seed + 11.0));
       }
     }
     b += db * sm;
-    wv = max(wv, sm * (rim + fl * 0.5));
     // the bowl and the rim on the normal where the mesh is too coarse for this crater (a simple bowl's parabola to the rim, then the rim falling off as the cube of the distance)
     float wN = 1.0 - smoothstep(3.0 * foot, 8.0 * foot, R);
     if (wN > 0.0 && r > 1e-3) {
@@ -66,7 +65,8 @@ DecalOut craterDecals(vec3 c, vec3 n, vec3 pw, float foot, float n16, float n64)
   }
   DecalOut o;
   b *= uDecalK;
-  o.c = c * clamp(1.0 + b, 0.35, 2.2) + vec3(14.0, 15.0, 17.0) * max(b, 0.0);
+  b = b / (1.0 + 1.6 * abs(b)); // (many overlapping: a soft limit, so a field of young craters is not a mottle)
+  o.c = c * (1.0 + b) + vec3(10.0, 11.0, 12.0) * max(b, 0.0);
   g *= uDecalK;
   vec3 gt = g - n * dot(g, n);
   o.n = normalize(n - gt);

@@ -43,7 +43,7 @@ The owner's rule (`docs/DECISIONS.md`, "No visible LOD popping") is built the sa
 
 ## Craters
 
-`src/flight/crater-decals.js` picks the craters a frame can show from the world's own list (`impacts.js`: the world's own features and the cell craters, version 3 and up). Each must be at least 3 px across at the picture's focal length. The biggest-looking come first, up to 64. The list is picked again when the eye has moved a fiftieth of its height, or every 12 frames. The offsets go up every frame, measured from the eye in float64. The terrain's fragment shader (`gpu-terrain-decal-glsl.js`, in `TERRAIN_FS` after stage 4's marks) lays each one over the color:
+`src/flight/crater-decals.js` picks the craters a frame can show from the world's own list (`impacts.js`: the world's own features and the cell craters, version 3 and up). Each must be at least 20 px across its ejecta at the picture's focal length; smaller ones keep stage 4's per-vertex marks. The biggest-looking come first, up to 64. Each class of cell craters is searched only within the distance at which its largest could still look that big. A crater whose rim is past the horizon is left out. The pick is a job spread over frames (at most 1.5 ms a frame). It runs again when the eye has moved a fiftieth of its height, or every 12 frames. The offsets go up every frame, measured from the eye in float64. The terrain's fragment shader (`gpu-terrain-decal-glsl.js`, in `TERRAIN_FS` after stage 4's marks) lays each one over the color:
 
 - the rim: fresh rock thrown up bright when the crater is young, a worn darker lip when old;
 - the inner wall's fresh exposures, streaky;
@@ -55,11 +55,54 @@ Where the crater is smaller than the mesh can carry (under about 3 to 8 pixels' 
 
 ## Cost
 
-Frame times here are SwiftShader's (a software card); the golden run's budget is a real card's, not measured here. SEE THE TABLE BELOW, filled from `check.json`.
+**Not measured on a real card.** The golden run uses version 1 (the default path), which this work does not touch: its rocks are still `rocks.js rockOf`, drawn as before, so its frame budget cannot have changed. On `?terrain=unified` the card's new work is:
+
+- **The rock pool's triangles:** 15,000 to 88,000 in the shot views (the table below), in four draws (one a LOD).
+- **The rock pixels' detail:** three or four 27-cell Voronoi lookups, two noise octaves and the light, only where a rock is drawn.
+- **The decal loop:** up to 64 craters per terrain pixel. Most are rejected after one texel fetch and a distance test.
+
+On a 3060 Ti at 320 x 180 (57,600 pixels) that should be well under a millisecond. That is an estimate, not a measurement.
+
+The frame times below are SwiftShader's on this container (a 640 x 360 window at 1X, the median of 3 frames). **They are noisy:** other sessions held the load average near 20 on 4 cores. They show that nothing broke badly. They say nothing about what the real card will cost:
+
+| view | before (main) | after | rocks the card drew (instances, rows with crossfades, by LOD) | pool triangles | decals |
+|---|---|---|---|---|---|
+| Earth, the Colorado Plateau, 2 m | 5,816 ms | 10,250 ms | 145, 188, [27, 33, 56, 72] | 15,216 | 0 (air) |
+| Mars, Gale, 2 m | 2,783 ms | 6,133 ms | 383, 515, [81, 100, 157, 177] | 44,760 | 64 |
+| Moon, Descartes, 2 m | 3,450 ms | 4,367 ms | 790, 1,011, [166, 178, 295, 372] | 87,648 | 64 |
+| version 4 world, 2 m | 3,467 ms | 3,067 ms | 353, 476, [70, 90, 143, 173] | 39,660 | 0 (air) |
+| Moon, 2.5 km | 1,233 ms | 2,800 ms (no decals: 2,233) | none (too high) | 0 | 64 |
+| Mars, 2.5 km | 1,333 ms | 2,983 ms (no decals: 2,067) | none | 0 | 64 |
+
+The processor's side (Node on this container, also loaded):
+
+| work | before | after |
+|---|---|---|
+| the pool | none | 130 ms the first time (the 64 base shapes), then about 25 ms a world |
+| the near window gathered again (every 3 cells moved) | 9 to 14 ms a layer | 10 to 17 ms a layer |
+| the first window at a new place (every cell new) | boulders 0.6 s | boulders 1.0 s, outcrops 0.17 s |
+| a wheel's or foot's rock height (`rockTop`) | 50 us | 52 us |
+| the decals' pick | none | 8 to 29 ms in all, spread over frames at no more than 1.5 ms each; run again once the eye has moved 2% of its height, or every 12 frames |
+| a racer's middle level | none | about 250 ms once per craft, in a task of its own (the errors come from the table and cost nothing) |
+| the frame's pool plan and rows | none | under 1 ms for 1,000 rocks |
+
+There are no readbacks. The pool table is uploaded once per world, and the rows and decals every frame. Nothing is read back from the card.
 
 ## Pictures and commands
 
-`node tools/rock-crater-shots.mjs [--views ...] [--ways after,nodecal,before --root <main checkout>] [--realgpu]` takes the views in `views.json`: Earth, Mars, the Moon and a version 4 world, close to the ground and from a few km. On SwiftShader:
+`node tools/rock-crater-shots.mjs [--views ...] [--ways after,nodecal,before --root <a main checkout>] [--realgpu] [--sheet]` takes the views in `views.json`: Earth, Mars, the Moon and a version 4 world (`mw1:0.-6.-2.3 p2`). Each is shot close to the ground and from 2.5 km. For the close views it picks the levelest spot within 3 km and puts the sun to the side and behind. On the owner's card: `node tools/rock-crater-shots.mjs --realgpu --ways after,nodecal`.
+
+The pictures in `shots/` (SwiftShader, 1X, HIGH, all 13 materials baked):
+
+- `sheet.png`: before and after side by side.
+- `*-before.png`: main at cef425e3, with the pyramids.
+- `*-after.png`: this work.
+- `*-nodecal.png`: with `?craterdecals=0`.
+- `*-decal-diff.png`: what the decals change, six times brighter. On the Moon 28% of pixels change by more than 6 levels (mean 4.6). On Mars it is 0.2%: the decals are at half strength and its craters are older.
+
+The 2.5 km views show the decals are subtle there. Stage 4's per-vertex marks already carry the big young craters' rays. The decals show most near the ground, on rims and walls finer than the mesh (`moon-rocks2-after.png`).
+
+The pool's shapes are in `pool-sheet.png` (a plain world) and `pool-sheet-ice.png` (an icy one), drawn by `node tools/rock-pool-sheet.mjs`. There are 16 shapes to a row, and each band of 6 rows is one LOD (300, 108, 48 and 12 triangles).
 
 ## Tests
 
@@ -67,7 +110,9 @@ Frame times here are SwiftShader's (a software card); the golden run's budget is
 
 ## Rough, or for the owner
 
-- Untested on a real card. Run `node tools/rock-crater-shots.mjs --realgpu`.
+- Untested on a real card. Run `node tools/rock-crater-shots.mjs --realgpu --ways after,nodecal`.
+- On SwiftShader, a page that had been to one world crashed now and then on the next ("Target crashed"), so the tool now opens a page for each view. Main's code did three worlds on one page without a crash. I could not find a leak in this work, but it is not ruled out: worth a look on the real card by flying between worlds.
+- The version 4 view is in a snowy valley's shadow: the rocks are there (353) but hard to see. A sunnier spot would show the biome density better.
 - The pool's shapes are generated in JS. `tools/blender/rock_pool_preview.py` shows them in Blender from `node tools/rock-pool-export.mjs`. It does not author them: a parameter set is edited in `rock-pool.js KINDS` / `LOOKS`.
 - Rock density changes inside version 2 (still unfrozen per the contract), and so does what is felt there. Version 1, the default path and the golden run, is unchanged.
 - The racers' middle level is plain vertex clustering: good enough where it is drawn, because the rule only lets a level in under half a pixel of error. A quadric simplifier would give a better middle level that could be drawn nearer.
