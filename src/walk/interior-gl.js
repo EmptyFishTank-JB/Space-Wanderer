@@ -1,0 +1,452 @@
+// The walked interior on the graphics card: the helm's bridge, and any room seen from aboard with the view outside behind its glass. The walk's raster (raster.js) writes its
+// triangles down instead of filling them (record mode: screen x, y, 1/z, u/z, v/z and the material, the very corners tri() would fill), hull3d.js writes down the hull round the
+// glass, and this draws them into a picture of the frame's size on the card, inside the flight's own GPU frame (render-post.js gpuTail, o.cover with `card`), where it is laid over
+// the view outside as the processor's canvas was. The steps, all on the card, nothing read back:
+//   1. the hull: flat triangles by their depth (nearest wins), as renderShip's z-buffer did;
+//   2. the interior over it: its own depth, textured triangles (nearest texel, perspective-correct from u/z, v/z, the holes of a texture let through, the shade as tri()'s
+//      whole-number arithmetic) and flat ones; its 1/z kept beside the color, 0 where it drew nothing (the hull and the glass);
+//   3. the graphics settings' depth effects on the interior's own pixels (walk/render.js post, render/post.js): ambient occlusion on the picture's grid, smoothed, then the fog
+//      toward the average color of the interior's pixels (every seventh, as averageColor), summed on the card in two small passes;
+//   4. the room's tint and the heat's strobe over the whole (the canvas's fillRect, source-over), the result premultiplied, as a canvas upload would have been.
+// The textures (the walls' plating, the live back walls, the furniture's faces, the people's sprites) go into one atlas, each sent once: by its object, and the small ones by their
+// texels (the sprites and the lift's panel are new objects every frame with the same picture). A full atlas starts again with the frame's own.
+// Anything wrong (no WebGL2, no float color buffers, a shader that won't build, an error) and the card does not take the frame: the walk fills the same triangles on the processor.
+// Importable in Node: nothing runs on load but the warm-up's registration.
+import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
+
+const MAX_FAILS = 3;
+/** Floats a vertex: x, y, 1/z, u/z | v/z, atlas x, atlas y, texture w | texture h, mode (0 flat, 1 clamped, 2 wrapping), shade (tri()'s 0..), color (four bytes). */
+const VF = 12;
+/** Textures up to this many texels are known by their picture (a hash of the texels), bigger ones by their object. */
+const HASH_MAX = 1 << 14;
+/** The depth: 1/z is drawn as z = 1 - 2 (1/z) / IZ_SPAN (1/z at most 1 / 0.05 m = 20). */
+const IZ_SPAN = 64;
+
+const DRAW_VS = `#version 300 es
+precision highp float;
+uniform vec2 uSize;
+layout(location = 0) in vec4 aA; // x, y, 1/z, u/z
+layout(location = 1) in vec4 aB; // v/z, atlas x, atlas y, w
+layout(location = 2) in vec4 aC; // h, mode, shade, (unused)
+layout(location = 3) in vec4 aCol; // the flat color, 0..1
+out vec3 vZ;
+flat out vec4 vRect;
+flat out vec2 vMat;
+flat out vec4 vCol;
+void main() {
+  gl_Position = vec4(aA.x / uSize.x * 2.0 - 1.0, aA.y / uSize.y * 2.0 - 1.0, 1.0 - 2.0 * clamp(aA.z / ${IZ_SPAN}.0, 0.0, 1.0), 1.0); // (texel row y is the picture's row y, as the frame's)
+  vZ = vec3(aA.z, aA.w, aB.x);
+  vRect = vec4(aB.yzw, aC.x);
+  vMat = aC.yz;
+  vCol = aCol;
+}`;
+const DRAW_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform highp sampler2D uAtlas;
+uniform float uHull; // 1: the hull (no 1/z kept: the interior's effects leave it alone)
+in vec3 vZ;
+flat in vec4 vRect;
+flat in vec2 vMat;
+flat in vec4 vCol;
+layout(location = 0) out vec4 oC;
+layout(location = 1) out vec4 oZ;
+void main() {
+  float iz = vZ.x;
+  vec3 c;
+  if (vMat.x < 0.5) c = floor(vCol.rgb * 255.0 + 0.5);
+  else {
+    int tw = int(vRect.z), th = int(vRect.w);
+    int ix = int(vZ.y / iz), iy = int(vZ.z / iz); // (truncated toward zero, as tri()'s | 0)
+    if (vMat.x > 1.5) { ix -= tw * int(floor(float(ix) / float(tw))); iy -= th * int(floor(float(iy) / float(th))); ix = clamp(ix, 0, tw - 1); iy = clamp(iy, 0, th - 1); }
+    else { ix = clamp(ix, 0, tw - 1); iy = clamp(iy, 0, th - 1); }
+    vec4 t = texelFetch(uAtlas, ivec2(int(vRect.x) + ix, int(vRect.y) + iy), 0);
+    if (t.a * 255.0 < 127.5) discard; // (a hole: a door, a window, an empty corner of a sprite)
+    vec3 b = floor(t.rgb * 255.0 + 0.5);
+    float sh = vMat.y;
+    c = sh == 256.0 ? b : min(vec3(255.0), floor(b * sh / 256.0));
+  }
+  oC = vec4(c / 255.0, 1.0);
+  oZ = vec4(uHull > 0.5 ? 0.0 : iz, 0.0, 0.0, 0.0);
+}`;
+const TRI_VS = `#version 300 es
+void main() {
+  vec2 p = vec2(float((gl_VertexID & 1) << 2) - 1.0, float((gl_VertexID & 2) << 1) - 1.0);
+  gl_Position = vec4(p, 0.0, 1.0);
+}`;
+const HEAD = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+`;
+// ambient occlusion, per cell of the picture's grid (render/post.js aoPass, rule for rule): pairs of points opposite each other round the cell's pixel
+const AO_FS = `${HEAD}
+uniform sampler2D uZ;
+uniform vec4 uAo; // focal, radius, scale s, 0
+out vec4 o;
+void main() {
+  ivec2 N = textureSize(uZ, 0), g = ivec2(gl_FragCoord.xy);
+  int s = int(uAo.z);
+  int x = min(N.x - 1, g.x * s + (s >> 1)), y = min(N.y - 1, g.y * s + (s >> 1));
+  float iz = texelFetch(uZ, ivec2(x, y), 0).r, occ = 0.0;
+  if (iz > 0.0) {
+    float r = clamp(uAo.x * uAo.y * iz, 1.5 * float(s), 9.0 * float(s));
+    float nearZ = iz * 1.6, inv = 1.0 / (2.0 * iz);
+    vec2 D[4] = vec2[4](vec2(1.0, 0.0), vec2(0.0, 1.0), vec2(0.7071, 0.7071), vec2(0.7071, -0.7071));
+    for (int j = 0; j < 4; j++) {
+      int ox = int(floor(D[j].x * r + 0.5)), oy = int(floor(D[j].y * r + 0.5));
+      if (x - ox < 0 || x + ox < 0 || x - ox >= N.x || x + ox >= N.x || y - oy < 0 || y + oy < 0 || y - oy >= N.y || y + oy >= N.y) continue;
+      float za = texelFetch(uZ, ivec2(x + ox, y + oy), 0).r, zb = texelFetch(uZ, ivec2(x - ox, y - oy), 0).r;
+      if (za <= 0.0 || zb <= 0.0 || za > nearZ || zb > nearZ) continue;
+      float e = (za + zb) * inv - 1.004;
+      if (e > 0.0) occ += e > 1.0 / 9.0 ? 1.0 : e * 9.0;
+    }
+    occ *= 0.25;
+  }
+  o = vec4(occ, 0.0, 0.0, 0.0);
+}`;
+const SMOOTH_FS = `${HEAD}
+uniform sampler2D uA;
+out vec4 o;
+void main() {
+  ivec2 N = textureSize(uA, 0), g = ivec2(gl_FragCoord.xy);
+  float sum = 0.0, c = 0.0;
+  for (int yy = -1; yy <= 1; yy++) for (int xx = -1; xx <= 1; xx++) { ivec2 q = g + ivec2(xx, yy); if (q.x >= 0 && q.y >= 0 && q.x < N.x && q.y < N.y) { sum += texelFetch(uA, q, 0).r; c += 1.0; } }
+  o = vec4(sum / c, 0.0, 0.0, 0.0);
+}`;
+// the occlusion put on the interior's pixels (bytes, rounded as the processor's clamped bytes are)
+const APPLY_FS = `${HEAD}
+uniform sampler2D uC, uZ, uT;
+uniform vec4 uAo; // 0, 0, scale s, k
+out vec4 o;
+void main() {
+  ivec2 P = ivec2(gl_FragCoord.xy);
+  vec4 c = texelFetch(uC, P, 0);
+  float iz = texelFetch(uZ, P, 0).r;
+  if (iz > 0.0) {
+    float a = texelFetch(uT, P / int(uAo.z), 0).r;
+    if (a > 0.001) c.rgb = floor(floor(c.rgb * 255.0 + 0.5) * (1.0 - uAo.w * a) + 0.5) / 255.0;
+  }
+  o = c;
+}`;
+// the average color of the interior's pixels, every seventh (render/post.js averageColor): 256 partial sums, then one
+const SUM_FS = `${HEAD}
+uniform sampler2D uC, uZ;
+out vec4 o;
+void main() {
+  ivec2 N = textureSize(uC, 0);
+  int idx = int(gl_FragCoord.y) * 16 + int(gl_FragCoord.x), total = N.x * N.y;
+  vec4 s = vec4(0.0);
+  for (int j = 0; j < 8192; j++) {
+    int k = 7 * (idx + 256 * j);
+    if (k >= total) break;
+    ivec2 q = ivec2(k % N.x, k / N.x);
+    if (texelFetch(uZ, q, 0).r > 0.0) s += vec4(floor(texelFetch(uC, q, 0).rgb * 255.0 + 0.5), 1.0);
+  }
+  o = s;
+}`;
+const SUM2_FS = `${HEAD}
+uniform sampler2D uS;
+out vec4 o;
+void main() {
+  vec4 s = vec4(0.0);
+  for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) s += texelFetch(uS, ivec2(x, y), 0);
+  o = s;
+}`;
+// the end: the fog on the interior's pixels, the tints over the whole, premultiplied
+const END_FS = `${HEAD}
+uniform sampler2D uC, uZ, uAvg;
+uniform vec4 uFog; // on, near, far, max
+uniform float uPow;
+uniform vec4 uTint0, uTint1; // rgb 0..1, alpha (0: none)
+out vec4 o;
+void main() {
+  ivec2 P = ivec2(gl_FragCoord.xy);
+  vec4 c = texelFetch(uC, P, 0);
+  float iz = texelFetch(uZ, P, 0).r;
+  vec3 b = floor(c.rgb * 255.0 + 0.5);
+  if (uFog.x > 0.5 && iz > 0.0) {
+    vec4 s = texelFetch(uAvg, ivec2(0, 0), 0);
+    float t = (1.0 / iz - uFog.y) / (uFog.z - uFog.y);
+    if (s.a > 0.0 && t > 0.0) {
+      float f = uFog.w * pow((t >= 1.0 ? 256.0 : floor(t * 256.0)) / 256.0, uPow);
+      b = floor(b + (s.rgb / s.a - b) * f + 0.5);
+    }
+  }
+  vec4 r = vec4(b / 255.0 * c.a, c.a);
+  r = vec4(uTint0.rgb * uTint0.a, uTint0.a) + r * (1.0 - uTint0.a);
+  r = vec4(uTint1.rgb * uTint1.a, uTint1.a) + r * (1.0 - uTint1.a);
+  o = r;
+}`;
+
+function program(gl, vs, fs, what) {
+  const sh = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the interior's ${what} shader: ${gl.getShaderInfoLog(s)}`);
+    return s;
+  };
+  const p = gl.createProgram();
+  gl.attachShader(p, sh(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`the interior's ${what} shader: ${gl.getProgramInfoLog(p)}`);
+  return p;
+}
+
+/** An FNV-1a hash of a texture's texels and size (the small ones: known by their picture). */
+export function texHash(t) {
+  let h = 0x811c9dc5 ^ t.w ^ (t.h << 16) ^ (t.wrap ? 0x40000000 : 0);
+  const d = t.data;
+  for (let i = 0, n = t.w * t.h; i < n; i++) h = Math.imul(h ^ d[i], 0x01000193);
+  return `${t.w}x${t.h}:${h >>> 0}`;
+}
+
+/**
+ * The atlas's bookkeeping, on the processor (no GL: tested in Node): where each texture of the frame sits, which must be sent. Shelves, rows of the tallest texture in them. place(list)
+ * takes the frame's textures and returns { slots: Map(tex -> [x, y]), send: [tex...], reset } or null where one will not fit even in an empty atlas.
+ */
+export class AtlasPlan {
+  constructor(w, h) { this.w = w; this.h = h; this.start(); this.resets = 0; }
+  start() { this.byKey = new Map(); this.byObj = new WeakMap(); this.bigSlots = new WeakMap(); this.shelves = []; this.y = 0; }
+  key(t) {
+    if (t.w * t.h > HASH_MAX) return t;
+    let k = this.byObj.get(t);
+    if (k === undefined) { k = texHash(t); this.byObj.set(t, k); }
+    return k;
+  }
+  alloc(w, h) {
+    for (const s of this.shelves) if (h <= s.h && s.x + w <= this.w) { const at = [s.x, s.y]; s.x += w; return at; }
+    if (this.y + h > this.h || w > this.w) return null;
+    const s = { y: this.y, h, x: w };
+    this.shelves.push(s); this.y += h;
+    return [0, s.y];
+  }
+  place(texs) {
+    const slots = new Map(), send = [];
+    let reset = false;
+    for (let pass = 0; pass < 2; pass++) {
+      let ok = true;
+      for (const t of texs) {
+        if (slots.has(t)) continue;
+        const k = this.key(t), big = typeof k !== 'string';
+        let e = big ? this.bigSlots.get(t) : this.byKey.get(k);
+        if (!e || e.rev !== (t.rev | 0)) {
+          const at = e ? e.at : this.alloc(t.w, t.h);
+          if (!at) { ok = false; break; }
+          e = { at, rev: t.rev | 0 };
+          if (big) this.bigSlots.set(t, e); else this.byKey.set(k, e);
+          send.push(t);
+        }
+        slots.set(t, e.at);
+      }
+      if (ok) return { slots, send, reset };
+      if (pass === 1) return null;
+      this.start(); this.resets++; reset = true; slots.clear(); send.length = 0; // (full: the frame's own textures from an empty atlas)
+    }
+    return null;
+  }
+}
+
+export class InteriorCard {
+  constructor(dev) {
+    const gl = (this.gl = dev.gl);
+    this.dev = dev; this.gen = dev.generation; this.fails = 0; this.error = '';
+    if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('no float color buffers');
+    this.prog = {
+      draw: program(gl, DRAW_VS, DRAW_FS, 'draw'), ao: program(gl, TRI_VS, AO_FS, 'occlusion'), smooth: program(gl, TRI_VS, SMOOTH_FS, 'smoothing'),
+      apply: program(gl, TRI_VS, APPLY_FS, 'occlusion'), sum: program(gl, TRI_VS, SUM_FS, 'average'), sum2: program(gl, TRI_VS, SUM2_FS, 'average'), end: program(gl, TRI_VS, END_FS, 'end'),
+    };
+    this.u = {};
+    for (const [n, p] of Object.entries(this.prog)) { const m = (this.u[n] = {}); for (const k of ['uSize', 'uAtlas', 'uHull', 'uZ', 'uAo', 'uA', 'uC', 'uT', 'uS', 'uAvg', 'uFog', 'uPow', 'uTint0', 'uTint1']) m[k] = gl.getUniformLocation(p, k); }
+    const max = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    this.atlasW = Math.min(4096, max); this.atlasH = Math.min(2048, max);
+    this.atlas = this.tex(gl.RGBA8, this.atlasW, this.atlasH);
+    this.plan = new AtlasPlan(this.atlasW, this.atlasH);
+    this.buf = gl.createBuffer(); this.vao = gl.createVertexArray();
+    gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    for (let i = 0; i < 3; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, VF * 4, i * 16); }
+    gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, true, VF * 4, 44); // (the flat color's four bytes, the vertex's last word)
+    gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    this.empty = gl.createVertexArray();
+    this.verts = new Float32Array(VF * 3 * 4096); this.words = new Uint32Array(this.verts.buffer);
+    this.T = null; this.small = null;
+    this.last = { tris: 0, hull: 0, sent: 0, sentPx: 0, resets: 0, passes: 0, draws: 0, ms: 0 };
+  }
+  ok() { return this.fails < MAX_FAILS && !this.dev.lost && this.dev.generation === this.gen && !this.gl.isContextLost(); }
+  tex(fmt, w, h) {
+    const gl = this.gl, t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, fmt, w, h);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    return t;
+  }
+  fbo(color, depth = null) {
+    const gl = this.gl, f = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    color.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0));
+    if (depth) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+    const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (st !== gl.FRAMEBUFFER_COMPLETE && !gl.isContextLost()) throw new Error(`the interior's target is incomplete (${st})`);
+    return f;
+  }
+  /** The targets for a picture of w x h (made again when the size or the grid changes). */
+  targets(w, h, s) {
+    const T = this.T;
+    if (T && T.w === w && T.h === h && T.s === s) return T;
+    const gl = this.gl;
+    if (T) { for (const k of ['c', 'z', 'c2', 'a', 'at', 'out']) gl.deleteTexture(T[k]); for (const k of ['fDraw', 'fApply', 'fA', 'fAt', 'fOut']) gl.deleteFramebuffer(T[k]); gl.deleteRenderbuffer(T.depth); }
+    const aw = Math.ceil(w / s), ah = Math.ceil(h / s);
+    const N = { w, h, s, aw, ah, c: this.tex(gl.RGBA8, w, h), z: this.tex(gl.R32F, w, h), c2: this.tex(gl.RGBA8, w, h), a: this.tex(gl.R32F, aw, ah), at: this.tex(gl.R32F, aw, ah), out: this.tex(gl.RGBA8, w, h) };
+    N.depth = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, N.depth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT32F, w, h); gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+    N.fDraw = this.fbo([N.c, N.z], N.depth); N.fApply = this.fbo([N.c2]); N.fA = this.fbo([N.a]); N.fAt = this.fbo([N.at]); N.fOut = this.fbo([N.out]);
+    if (!this.small) { const s1 = this.tex(gl.RGBA32F, 16, 16), s2 = this.tex(gl.RGBA32F, 1, 1); this.small = { s1, s2, f1: this.fbo([s1]), f2: this.fbo([s2]) }; }
+    return (this.T = N);
+  }
+  /**
+   * The cover drawn: rec an InteriorRecord (raster.js), o { w, h, ao: { focal, scale } | null, fog: bool, tints: [[r, g, b (0..255), a]...] (two at most) }. Returns the texture
+   * (premultiplied, the picture's rows as the frame's), or null where the card failed (the caller fills the triangles on the processor).
+   */
+  draw(rec, o) {
+    if (!this.ok()) return null;
+    const gl = this.gl;
+    try { const t = this.drawIt(rec, o); this.fails = 0; gpuOk(); return t; } catch (e) {
+      this.error = String((e && e.message) || e);
+      if (++this.fails >= MAX_FAILS) console.warn('The interior\'s pass on the card failed three times in a row: the processor draws it until a reload.', e);
+      gpuFailed(e);
+      try { this.restore(gl); } catch { /* lost */ }
+      return null;
+    }
+  }
+  restore(gl) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.disable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST);
+    gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, null); gl.useProgram(null);
+    for (let i = 0; i < 4; i++) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, null); }
+    gl.activeTexture(gl.TEXTURE0);
+  }
+  /** The frame's textures into the atlas (those not there yet). */
+  upload(rec) {
+    const L = rec.list, texs = new Set();
+    for (let i = 3; i < L.length; i += 4) if (L[i].tex) texs.add(L[i].tex);
+    const P = this.plan.place(texs);
+    if (!P) throw new Error('a texture too big for the atlas');
+    const gl = this.gl;
+    let px = 0;
+    if (P.send.length) {
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.atlas);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      for (const t of P.send) { const at = P.slots.get(t); gl.texSubImage2D(gl.TEXTURE_2D, 0, at[0], at[1], t.w, t.h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(t.data.buffer, t.data.byteOffset, t.w * t.h * 4)); px += t.w * t.h; }
+      gl.bindTexture(gl.TEXTURE_2D, null);
+    }
+    this.last.sent = P.send.length; this.last.sentPx = px; this.last.resets = this.plan.resets;
+    return P.slots;
+  }
+  /** The vertices of a list of triangles: interior ([a, b, c, mat], corners [x, y, 1/z, u/z, v/z]) or the hull ([a, b, c, color], corners [x, y, z]). */
+  fill(L, slots, hull) {
+    const n = (L.length >> 2) * 3;
+    if (this.verts.length < n * VF) { let m = this.verts.length; while (m < n * VF) m *= 2; this.verts = new Float32Array(m); this.words = new Uint32Array(this.verts.buffer); }
+    const V = this.verts, U = this.words;
+    let k = 0;
+    for (let i = 0; i < L.length; i += 4) {
+      const m = L[i + 3];
+      let ax = 0, ay = 0, tw = 0, th = 0, mode = 0, sh = 0, col = 0;
+      if (hull) col = 0xff000000 | ((Math.round(m[2]) & 255) << 16) | ((Math.round(m[1]) & 255) << 8) | (Math.round(m[0]) & 255);
+      else if (m.tex) { const at = slots.get(m.tex); ax = at[0]; ay = at[1]; tw = m.tex.w; th = m.tex.h; mode = m.tex.wrap ? 2 : 1; sh = Math.round((m.shade ?? 1) * 256); }
+      else col = m.color >>> 0;
+      for (let j = 0; j < 3; j++) {
+        const p = L[i + j], o = k * VF;
+        V[o] = p[0]; V[o + 1] = p[1];
+        if (hull) { V[o + 2] = 1 / p[2]; V[o + 3] = 0; V[o + 4] = 0; } else { V[o + 2] = p[2]; V[o + 3] = p[3]; V[o + 4] = p[4]; }
+        V[o + 5] = ax; V[o + 6] = ay; V[o + 7] = tw; V[o + 8] = th; V[o + 9] = mode; V[o + 10] = sh; U[o + 11] = col;
+        k++;
+      }
+    }
+    return k;
+  }
+  drawIt(rec, o) {
+    const t0 = performance.now(), gl = this.gl, w = o.w, h = o.h, s = o.ao ? Math.max(1, Math.round(o.ao.scale)) : 1, T = this.targets(w, h, s);
+    const slots = this.upload(rec);
+    let passes = 0, draws = 0;
+    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, T.fDraw);
+    gl.viewport(0, 0, w, h);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]); gl.clearBufferfv(gl.DEPTH, 0, [1]);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true);
+    const D = this.prog.draw, u = this.u.draw;
+    gl.useProgram(D);
+    gl.uniform2f(u.uSize, w, h); gl.uniform1i(u.uAtlas, 0);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.atlas);
+    gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    const run = (L, hull) => {
+      const n = this.fill(L, slots, hull);
+      if (!n) return;
+      gl.uniform1f(u.uHull, hull ? 1 : 0);
+      gl.bufferData(gl.ARRAY_BUFFER, this.verts.subarray(0, n * VF), gl.STREAM_DRAW);
+      gl.drawArrays(gl.TRIANGLES, 0, n); draws++;
+    };
+    // the hull first, by its own depth; then the interior over it, by its own (where it drew it covers the hull, as the canvas's source-over of an opaque pixel did)
+    run(rec.hull, true);
+    if (rec.hull.length) gl.clearBufferfv(gl.DEPTH, 0, [1]);
+    run(rec.list, false);
+    passes++;
+    gl.disable(gl.DEPTH_TEST);
+    gl.bindVertexArray(this.empty);
+    const tri = (f, vw, vh, p, set) => { gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.viewport(0, 0, vw, vh); gl.useProgram(p); set(); gl.drawArrays(gl.TRIANGLES, 0, 3); passes++; draws++; };
+    const bind = (unit, tex, loc) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(loc, unit); };
+    let C = T.c;
+    if (o.ao) {
+      const A = this.u.ao;
+      tri(T.fA, T.aw, T.ah, this.prog.ao, () => { bind(1, T.z, A.uZ); gl.uniform4f(A.uAo, o.ao.focal, 0.35, s, 0); });
+      tri(T.fAt, T.aw, T.ah, this.prog.smooth, () => bind(2, T.a, this.u.smooth.uA));
+      const P = this.u.apply;
+      tri(T.fApply, w, h, this.prog.apply, () => { bind(0, T.c, P.uC); bind(1, T.z, P.uZ); bind(2, T.at, P.uT); gl.uniform4f(P.uAo, 0, 0, s, 0.55); });
+      C = T.c2;
+    }
+    if (o.fog) {
+      const S = this.u.sum;
+      tri(this.small.f1, 16, 16, this.prog.sum, () => { bind(0, C, S.uC); bind(1, T.z, S.uZ); });
+      tri(this.small.f2, 1, 1, this.prog.sum2, () => bind(2, this.small.s1, this.u.sum2.uS));
+    }
+    const E = this.u.end, tn = o.tints || [];
+    tri(T.fOut, w, h, this.prog.end, () => {
+      bind(0, C, E.uC); bind(1, T.z, E.uZ); bind(2, this.small.s2, E.uAvg);
+      gl.uniform4f(E.uFog, o.fog ? 1 : 0, 6, 140, 0.4); gl.uniform1f(E.uPow, 1.3);
+      const ti = (i) => (tn[i] ? [tn[i][0] / 255, tn[i][1] / 255, tn[i][2] / 255, tn[i][3]] : [0, 0, 0, 0]);
+      gl.uniform4fv(E.uTint0, ti(0)); gl.uniform4fv(E.uTint1, ti(1));
+    });
+    this.restore(gl);
+    this.last = { ...this.last, tris: rec.list.length >> 2, hull: rec.hull.length >> 2, passes, draws, ms: +(performance.now() - t0).toFixed(3), size: [w, h], ao: !!o.ao, fog: !!o.fog };
+    return T.out;
+  }
+  /** Built and tried on a small picture: a textured square and a flat one. Throws where it won't build. */
+  warm() {
+    const rec = { list: [], hull: [] }, tex = { w: 2, h: 2, data: new Uint32Array([0xff0000ff, 0xff00ff00, 0xffff0000, 0x00000000]) };
+    const q = (x0, y0, x1, y1, iz, mat) => { const P = (x, y, uu, vv) => [x, y, iz, uu * iz, vv * iz]; rec.list.push(P(x0, y0, 0, 0), P(x1, y0, 2, 0), P(x1, y1, 2, 2), mat, P(x0, y0, 0, 0), P(x1, y1, 2, 2), P(x0, y1, 0, 2), mat); };
+    q(0, 0, 4, 4, 0.5, { tex, shade: 1 });
+    q(4, 0, 8, 4, 0.5, { color: 0xff336699 });
+    if (!this.drawIt(rec, { w: 8, h: 4, ao: { focal: 4, scale: 1 }, fog: true, tints: [[255, 0, 0, 0.1]] })) throw new Error('the interior\'s pass drew nothing');
+    const err = this.gl.getError();
+    if (err !== this.gl.NO_ERROR && !this.gl.isContextLost()) throw new Error(`WebGL error ${err} drawing the interior`);
+  }
+}
+
+let current = null, brokeGen = -1, stand;
+/** The card's interior pass, or null (no card, lost, the pass skipped or broken). */
+export function interiorCard() {
+  if (stand !== undefined) return stand;
+  if (!gpuMade()) return null;
+  const dev = gpuDevice();
+  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation || !gpuFeatureOn('interior')) return null;
+  if (!current || current.gen !== dev.generation) {
+    try { current = new InteriorCard(dev); } catch (e) { current = null; brokeGen = dev.generation; console.warn('The interior\'s pass would not build here: the processor draws it.', e); return null; }
+  }
+  return current.ok() ? current : null;
+}
+/** For the tests: a stand-in (draw(rec, o) -> a texture or null), null for none, undefined for the real one again. */
+export function setInteriorCardForTest(s) { stand = s; }
+onWarm((dev) => { try { const g = new InteriorCard(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The interior\'s pass would not build here: the processor draws it.', e); throw e; } }, 'interior', { sources: () => [DRAW_VS, DRAW_FS, AO_FS, SMOOTH_FS, APPLY_FS, SUM_FS, SUM2_FS, END_FS] });
