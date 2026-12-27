@@ -69,7 +69,7 @@ export function occupantModels(o, m) {
   }
   const view = cockpit ? 'cockpit' : 'outside', who = pilotOf(O, r), craft = r.craft, C = cockpitOf(craft);
   m.skip = o.close && !cockpit ? skipBareOf(craft) : skipGlassOf(craft); // (the hull parts the craft's own cockpit replaces, its `replaces`, and the canopy glass)
-  if (cockpit) m.lod = 1; // (the hull seen from inside: its light level, whatever draws it)
+  if (cockpit) { m.lod = 1; m.lodPlan = null; } // (the hull seen from inside: its light level, whatever draws it; the card's plan too, lod-plan.js)
   const look = r.player ? o.look : { yaw: GLANCE * (o.ctl.steer || 0), pitch: 0 };
   const base = { fr: m.fr, p: m.p, f: m.f, r: m.r, u: m.u, burn: false, noShadow: true, ...(cockpit ? { sun: 0.85, amb: 0.6 } : detail ? { sun: 0.9, amb: 0.5 } : m.sun != null ? { sun: m.sun } : {}), ...(m.amb != null && !detail ? { amb: m.amb } : {}) };
   let screens = null;

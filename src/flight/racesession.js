@@ -19,6 +19,8 @@ import { newLook, stepLook, offAxis } from './racelook.js';
 import { chooseMapView, newCam3, stepCam3, heightOf } from './racemap3d.js';
 import { hash } from '../render/gfx.js';
 import { craftSpec, isVehicle, chaseHint, stepSwivel, screenLength, pickLod } from '../vehicles/model.js';
+import { cardPlan } from '../vehicles/lod-plan.js';
+import { renderScale } from '../render/ui.js';
 import { newSkids, stepSkids, skidDrop } from '../vehicles/skids.js';
 import { hasCockpit, markersOf, EYE_PITCH } from '../vehicles/cockpit.js';
 import { boardOnModel } from '../vehicles/boarding.js';
@@ -417,6 +419,8 @@ export class RaceSession {
         const px = this.cam && this.fovRad ? screenLength(craftSpec(r.craft).length, v3.len(v3.sub(P.p, this.cam.p)) * 1000, this.fovRad) : 999;
         const lod = pickLod(px, this.lods.get(r.id) ?? 1, r.player);
         this.lods.set(r.id, lod); m.lod = lod; m.px = px;
+        // (the card's own: three levels by how far each strays from the full model against half a pixel of the real picture, crossfaded by a dither; lod-plan.js. m.lod stays the processor's)
+        m.lodPlan = this.cam && this.fovRad ? cardPlan(r.craft, v3.len(v3.sub(P.p, this.cam.p)) * 1000, (160 / Math.tan(this.fovRad / 2)) * renderScale()) : null;
         m.swivel = this.swivel.get(r.id) || null;
         const sk = this.skids.get(r.id); m.skid = sk ? sk.t : 0; // (the skids: 0 down .. 1 stowed)
         boardOnModel(m, sk); // (the orb's doors, wing tips, chair and side jets: src/vehicles/boarding.js)
