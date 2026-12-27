@@ -163,13 +163,30 @@ const frameMs = (n) => p.evaluate(async (n) => {
   d.sort((x, y) => x - y);
   return +d[d.length >> 1].toFixed(1);
 }, n);
-/** The layers' three draws alone (march, upsample, depth), drawn again over the held frame eight times a batch, the card waited on by a pixel read (the measurement's sync): the median of five batches. */
-const passMs = () => p.evaluate(async () => {
-  const { gpuSea } = await import('/src/flight/gpu-sea-draw.js'), S = gpuSea();
-  if (!S || !S.cloudL) return null;
-  const gl = S.gl, px = new Uint8Array(4), wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-  const time = (fn) => { fn(); wait(); const ms = []; for (let b = 0; b < 5; b++) { const t = performance.now(); for (let i = 0; i < 8; i++) fn(); wait(); ms.push((performance.now() - t) / 8); } ms.sort((a, c) => a - c); return +ms[2].toFixed(2); };
-  try { return time(() => S.drawCloudL()); } catch (e) { return String(e.message || e); }
+/**
+ * The upsample's color draw alone (the only draw the fix makes heavier; the march's jitter is a formula either way), with the old four samples (sm 0) and the soft filter (sm 1): drawn again over the
+ * held frame's targets 16 times a batch into the frame's spare slot (the next frame draws over it), the card waited on by a pixel read (the measurement's sync, never the game's): the median of five batches, ms.
+ */
+const upMs = () => p.evaluate(async () => {
+  const { gpuSea } = await import('/src/flight/gpu-sea-draw.js'), { frameOf } = await import('/src/render/gpu/frame.js'), S = gpuSea();
+  if (!S || !S.cloudUp) return null;
+  const hf = [S.hf, S.hfSpare].filter(Boolean).sort((a, b) => b.w - a.w)[0], gl = S.gl, Fr = frameOf(S.dev), px = new Uint8Array(4);
+  if (!hf) return null;
+  const draw = (sm) => {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, Fr.write().fb); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]); gl.viewport(0, 0, Fr.w, Fr.h);
+    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    gl.useProgram(S.cloudUp); gl.bindVertexArray(S.vao); gl.uniform1i(S.clMode, 0); gl.uniform1i(S.clUpSm, sm);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, Fr.read().z);
+    gl.activeTexture(gl.TEXTURE0 + 14); gl.bindTexture(gl.TEXTURE_2D, hf.z);
+    gl.activeTexture(gl.TEXTURE0 + 15); gl.bindTexture(gl.TEXTURE_2D, hf.c);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+  const wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  const time = (sm) => { draw(sm); wait(); const ms = []; for (let b = 0; b < 5; b++) { const t = performance.now(); for (let i = 0; i < 16; i++) draw(sm); wait(); ms.push((performance.now() - t) / 16); } ms.sort((x, y) => x - y); return +ms[2].toFixed(3); };
+  const out = { old: time(0), soft: time(1) };
+  gl.disable(gl.BLEND); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+  for (const u of [1, 14, 15]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, null); }
+  return out;
 });
 /** Two pictures side by side at 640 x 360 each (the game's 320 x 180 doubled, nearest). */
 function pair(a, b) {
@@ -209,7 +226,7 @@ try {
       fs.writeFileSync(path.join(OUT, `${v.n}-${tag}.png`), buf);
       const ha = await halfAlpha();
       got[tag] = { img: decodePng(buf), ha };
-      if (TIME) { got[tag].frameMs = await frameMs(10); got[tag].passMs = await passMs(); }
+      if (TIME) got[tag].frameMs = await frameMs(10);
     }
     // the mask: the thin cloud where either look has it (each look's opacity box-blurred), so neither is favored
     if (got.before.ha && got.after.ha) {
@@ -222,9 +239,10 @@ try {
       const Y = luma320(got[tag].img);
       row[tag] = mask ? speck(Y, mask) : null;
       if (mask && got[tag].ha && got[tag].ha.pre && got[tag].ha.fw === 320) { const q = speck(Float32Array.from(got[tag].ha.pre), mask); row[tag].preSpeckE = q.speckE; row[tag].preMean = q.mean; } // (the frame before the film's look)
-      if (TIME) { row[tag].frameMs = got[tag].frameMs; row[tag].passMs = got[tag].passMs; }
+      if (TIME) row[tag].frameMs = got[tag].frameMs;
     }
-    if (row.before && row.after && row.before.hf > 0) { row.hfRatio = +(row.after.hf / row.before.hf).toFixed(3); row.speckRatio = row.before.specks > 0 ? +(row.after.specks / row.before.specks).toFixed(3) : null; row.maskPx = row.before.n; }
+    if (row.before && row.after && row.before.hf > 0) { row.hfRatio = +(row.after.hf / row.before.hf).toFixed(3); row.speckERatio = +(row.after.speckE / Math.max(row.before.speckE, 1e-9)).toFixed(3); row.speckRatio = row.before.specks > 0 ? +(row.after.specks / row.before.specks).toFixed(3) : null; row.maskPx = row.before.n; }
+    if (TIME) row.upsampleMs = await upMs();
     fs.writeFileSync(path.join(OUT, `${v.n}-pair.png`), pair(got.before.img, got.after.img));
     console.log(' ', v.n, JSON.stringify(row));
     rows.push(row);

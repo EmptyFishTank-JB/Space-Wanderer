@@ -1,0 +1,232 @@
+{
+ "realGpu": false,
+ "system": "real:sol",
+ "body": "earth",
+ "T": 7200.25,
+ "rows": [
+  {
+   "view": "ground",
+   "before": {
+    "hf": 3.91,
+    "speckE": 3.73,
+    "specks": 0.0105,
+    "mean": 239.86,
+    "n": 21259,
+    "preSpeckE": 4.93,
+    "preMean": 247.27,
+    "frameMs": 508.4
+   },
+   "after": {
+    "hf": 0.47,
+    "speckE": 0.34,
+    "specks": 0,
+    "mean": 238.94,
+    "n": 21259,
+    "preSpeckE": 0.14,
+    "preMean": 246.26,
+    "frameMs": 509.3
+   },
+   "hfRatio": 0.12,
+   "speckRatio": 0,
+   "maskPx": 21259,
+   "speckERatio": 0.091,
+   "preSpeckERatio": 0.028
+  },
+  {
+   "view": "cab",
+   "before": {
+    "hf": 11.95,
+    "speckE": 14.89,
+    "specks": 0.0458,
+    "mean": 224.47,
+    "n": 4584,
+    "preSpeckE": 21.74,
+    "preMean": 230.17,
+    "frameMs": 614
+   },
+   "after": {
+    "hf": 0.91,
+    "speckE": 0.78,
+    "specks": 0.0007,
+    "mean": 222.34,
+    "n": 4584,
+    "preSpeckE": 0.85,
+    "preMean": 227.91,
+    "frameMs": 595.5
+   },
+   "hfRatio": 0.076,
+   "speckRatio": 0.015,
+   "maskPx": 4584,
+   "speckERatio": 0.052,
+   "preSpeckERatio": 0.039
+  },
+  {
+   "view": "cockpit",
+   "before": {
+    "hf": 166.69,
+    "speckE": 128.34,
+    "specks": 0.0573,
+    "mean": 204.88,
+    "n": 10427,
+    "preSpeckE": 10.93,
+    "preMean": 233.75,
+    "frameMs": 238.9
+   },
+   "after": {
+    "hf": 160.81,
+    "speckE": 123.12,
+    "specks": 0.039,
+    "mean": 202.47,
+    "n": 10427,
+    "preSpeckE": 2.14,
+    "preMean": 231.15,
+    "frameMs": 270.6
+   },
+   "hfRatio": 0.965,
+   "speckRatio": 0.681,
+   "maskPx": 10427,
+   "speckERatio": 0.959,
+   "preSpeckERatio": 0.196
+  },
+  {
+   "view": "km1_5",
+   "before": {
+    "hf": 26.88,
+    "speckE": 12.04,
+    "specks": 0.029,
+    "mean": 177.39,
+    "n": 20732,
+    "preSpeckE": 15.37,
+    "preMean": 179.13,
+    "frameMs": 231
+   },
+   "after": {
+    "hf": 11.14,
+    "speckE": 3.55,
+    "specks": 0.0041,
+    "mean": 171.55,
+    "n": 20732,
+    "preSpeckE": 3.93,
+    "preMean": 172.87,
+    "frameMs": 218.4
+   },
+   "hfRatio": 0.414,
+   "speckRatio": 0.141,
+   "maskPx": 20732,
+   "speckERatio": 0.295,
+   "preSpeckERatio": 0.256
+  },
+  {
+   "view": "km4",
+   "before": {
+    "hf": 51.23,
+    "speckE": 33.74,
+    "specks": 0.0831,
+    "mean": 189.18,
+    "n": 21433,
+    "preSpeckE": 52.59,
+    "preMean": 191.94,
+    "frameMs": 152.1
+   },
+   "after": {
+    "hf": 18.79,
+    "speckE": 12.65,
+    "specks": 0.0255,
+    "mean": 179.9,
+    "n": 21433,
+    "preSpeckE": 18.75,
+    "preMean": 181.89,
+    "frameMs": 188.1
+   },
+   "hfRatio": 0.367,
+   "speckRatio": 0.307,
+   "maskPx": 21433,
+   "speckERatio": 0.375,
+   "preSpeckERatio": 0.357
+  },
+  {
+   "view": "km10",
+   "before": {
+    "hf": 90.84,
+    "speckE": 65.4,
+    "specks": 0.151,
+    "mean": 166.79,
+    "n": 31079,
+    "preSpeckE": 106.3,
+    "preMean": 168.45,
+    "frameMs": 139.9
+   },
+   "after": {
+    "hf": 11.51,
+    "speckE": 8.43,
+    "specks": 0.0149,
+    "mean": 147.38,
+    "n": 31079,
+    "preSpeckE": 10.13,
+    "preMean": 147.7,
+    "frameMs": 177.1
+   },
+   "hfRatio": 0.127,
+   "speckRatio": 0.099,
+   "maskPx": 31079,
+   "speckERatio": 0.129,
+   "preSpeckERatio": 0.095
+  },
+  {
+   "view": "km60",
+   "before": {
+    "hf": 99.22,
+    "speckE": 81.9,
+    "specks": 0.1788,
+    "mean": 139.75,
+    "n": 35955,
+    "preSpeckE": 124.9,
+    "preMean": 140.9,
+    "frameMs": 161.6
+   },
+   "after": {
+    "hf": 6.57,
+    "speckE": 5.2,
+    "specks": 0.0041,
+    "mean": 125.66,
+    "n": 35955,
+    "preSpeckE": 6.37,
+    "preMean": 125.89,
+    "frameMs": 161.2
+   },
+   "hfRatio": 0.066,
+   "speckRatio": 0.023,
+   "maskPx": 35955,
+   "speckERatio": 0.063,
+   "preSpeckERatio": 0.051
+  },
+  {
+   "view": "orbit",
+   "before": {
+    "hf": 133.23,
+    "speckE": 113.15,
+    "specks": 0.2092,
+    "mean": 121.72,
+    "n": 32457,
+    "preSpeckE": 171.79,
+    "preMean": 122.54,
+    "frameMs": 206.3
+   },
+   "after": {
+    "hf": 5.59,
+    "speckE": 4.86,
+    "specks": 0.0032,
+    "mean": 109.1,
+    "n": 32457,
+    "preSpeckE": 6.04,
+    "preMean": 109.13,
+    "frameMs": 195.9
+   },
+   "hfRatio": 0.042,
+   "speckRatio": 0.015,
+   "maskPx": 32457,
+   "speckERatio": 0.043,
+   "preSpeckERatio": 0.035
+  }
+ ]
+}
