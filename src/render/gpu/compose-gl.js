@@ -25,6 +25,7 @@ import { frameOf, GpuFrame, withZ, UPLOAD_UNIT } from './frame.js';
 import { quantTables } from '../post.js';
 import { TONE, shoulderS } from '../tone.js';
 import { pack } from '../../walk/raster.js';
+import { sizedPair } from './size-pair.js';
 
 /** The texture units: the frame's color and depth, then a layer's two textures, then the palette's three. */
 export const UNITS = { c: 0, z: 1, lc: 2, lz: 3, t0: 4, t1: 5, t2: 6 };
@@ -364,14 +365,10 @@ export class GpuCompose {
     gl.bindTexture(gl.TEXTURE_2D, null);
     return t;
   }
-  /** The layers' textures for a w x h picture (another size's let go). */
+  /** The layers' textures for a w x h picture, kept for two sizes (the view's and the aft camera's, size-pair.js: a third size lets the oldest go). */
   size(w, h) {
-    const T = this.tex;
-    if (T && T.w === w && T.h === h) return T;
-    const gl = this.gl;
-    if (T) for (const k of ['lc', 'lz', 'ov']) gl.deleteTexture(T[k]);
-    const zf = this.mode === 'float' ? gl.R32F : gl.RGBA8;
-    return (this.tex = { w, h, lc: this.make(gl.RGBA8, w, h), lz: this.make(zf, w, h), ov: this.make(gl.RGBA8, w, h) });
+    const gl = this.gl, zf = this.mode === 'float' ? gl.R32F : gl.RGBA8;
+    return sizedPair(this, 'tex', w, h, () => ({ w, h, lc: this.make(gl.RGBA8, w, h), lz: this.make(zf, w, h), ov: this.make(gl.RGBA8, w, h) }), (T) => { for (const k of ['lc', 'lz', 'ov']) gl.deleteTexture(T[k]); });
   }
   /** Rows y0..y1 of a layer's data up into a texture (whole rows: the layer's own width). */
   upRows(tex, w, y0, y1, format, type, data, offset) {

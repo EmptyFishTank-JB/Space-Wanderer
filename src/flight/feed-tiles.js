@@ -1,68 +1,51 @@
-// The models' atlas's feed tiles (gpu-models-draw.js calls drawFeedTiles before its pass): a live texture with a `feed` (card-feed.js CardFeed: a picture the card drew, its texture kept,
-// the Beetle's aft camera) has its rectangle of the atlas written on the card, the feed's picture where the texture's own texel is the key (roverscreens.js FEED_KEY), its texel
-// elsewhere (the label). Nothing read back. Kept apart from the models' draw code: its own small program, not the models' shaders.
+// The models' atlas's feed tile (gpu-models-draw.js): a live texture with a `feed` (card-feed.js CardFeed: a picture the card drew, its texture kept, the Beetle's aft camera) shows the
+// feed's picture where the texture's own texel is the key (roverscreens.js FEED_KEY), its texel elsewhere (the label). The models' own fragment shader does it as it reads the texel
+// (gpu-models-glsl.js texel(): the picture's texture on a unit of its own, SAMPLERS.uFeed, and the entry marked in the rectangle table), so nothing is drawn into the atlas: no pass of
+// its own, no switch of render target, and the atlas (up to 8192 x 8192) is never a render target, only sent to and sampled, as on the processor's feed. Nothing read back.
 
-/** The units the feed tiles' pass reads its two textures on (none the models' pass keeps a table on). */
-const FEED_UNITS = { label: 9, pic: 10 };
 /** The alpha (of 255) a live texture's texel has where its feed's picture shows (roverscreens.js FEED_KEY). */
 export const FEED_KEY_ALPHA = 1;
 
 /**
- * The atlas's feed tiles: a live texture with a `feed` (card-feed.js CardFeed: a picture the card drew this frame or before, its texture kept) has its rectangle of the atlas written
- * here on the card: where the texture's own texel is the key (alpha 1 of 255, FEED_KEY) the feed's picture, scaled to the tile by the whole texel as the processor's tile did
- * (roverscreens.js aft_camera), elsewhere the texel itself (the label, the frame). The texture's own texels go up to a small texture of their own only when its rev moves (the label
- * drawn once). Nothing read back. A feed with no picture leaves the rectangle as the texture's own texels.
+ * The atlas's entry showing a feed this frame, and the feed's picture: { index (in A.entries), pic { tex, w, h } }, or null (no feed has a picture: its tile shows its own texels,
+ * the key black). One feed a frame (the shader has one unit for it): the first entry with a picture, the Beetle's aft camera.
  */
-export function drawFeedTiles(D) {
-  const A = D.store.atlas, gl = D.gl;
-  for (const e of A.entries) {
-    const feed = e.tex.live && e.tex.feed, pic = feed && feed.picture(D.dev);
-    if (!pic) continue;
-    if (!D.feedProg) {
-      const vs = '#version 300 es\nvoid main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }';
-      const fs = `#version 300 es
-precision highp float; precision highp int;
-uniform highp sampler2D uLabel; uniform highp sampler2D uPic; uniform ivec4 uR; uniform ivec2 uP;
-out vec4 o;
-void main() {
-ivec2 q = ivec2(gl_FragCoord.xy) - uR.xy;
-vec4 l = texelFetch(uLabel, q, 0);
-if (abs(l.a * 255.0 - ${FEED_KEY_ALPHA}.0) < 0.5) { ivec2 s = min(uP - 1, (q * uP) / uR.zw); o = vec4(texelFetch(uPic, s, 0).rgb, 1.0); } else o = l;
-}`;
-      const mk = (type, src) => { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the feed tile's shader: ${gl.getShaderInfoLog(sh)}`); return sh; };
-      const p = gl.createProgram();
-      gl.attachShader(p, mk(gl.VERTEX_SHADER, vs)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`the feed tile's shader: ${gl.getProgramInfoLog(p)}`);
-      gl.useProgram(p);
-      gl.uniform1i(gl.getUniformLocation(p, 'uLabel'), FEED_UNITS.label); gl.uniform1i(gl.getUniformLocation(p, 'uPic'), FEED_UNITS.pic);
-      D.feedProg = { p, uR: gl.getUniformLocation(p, 'uR'), uP: gl.getUniformLocation(p, 'uP') };
-      D.feedFb = gl.createFramebuffer(); D.feedVao = gl.createVertexArray(); D.feedLabels = new Map();
-    }
-    let L = D.feedLabels.get(e);
-    if (!L || L.w !== e.w || L.h !== e.h) {
-      if (L) gl.deleteTexture(L.tex);
-      const t = gl.createTexture();
-      gl.activeTexture(gl.TEXTURE0 + FEED_UNITS.label); gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, e.w, e.h); D.nearest(gl.TEXTURE_2D);
-      L = { tex: t, w: e.w, h: e.h, rev: -1 }; D.feedLabels.set(e, L);
-    }
-    gl.activeTexture(gl.TEXTURE0 + FEED_UNITS.label); gl.bindTexture(gl.TEXTURE_2D, L.tex);
-    if (L.rev !== (e.tex.rev | 0)) { const d = e.tex.data; gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, e.w, e.h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(d.buffer, d.byteOffset, d.byteLength)); L.rev = e.tex.rev | 0; }
-    gl.activeTexture(gl.TEXTURE0 + FEED_UNITS.pic); gl.bindTexture(gl.TEXTURE_2D, pic.tex);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, D.feedFb);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, D.atlas, 0);
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
-    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
-    gl.viewport(e.x, e.y, e.w, e.h);
-    gl.useProgram(D.feedProg.p);
-    gl.uniform4i(D.feedProg.uR, e.x, e.y, e.w, e.h); gl.uniform2i(D.feedProg.uP, pic.w, pic.h);
-    gl.bindVertexArray(D.feedVao);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.bindVertexArray(null);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    for (const u of [FEED_UNITS.label, FEED_UNITS.pic]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, null); }
-    gl.activeTexture(gl.TEXTURE0);
-    D.last.feeds = (D.last.feeds || 0) + 1;
+export function feedOf(A, dev) {
+  for (let i = 0; i < A.entries.length; i++) {
+    const e = A.entries[i], feed = e.tex.live && e.tex.feed, pic = feed && feed.picture(dev);
+    if (pic) return { index: i, pic };
   }
+  return null;
 }
+
+/** The rectangle table (gpu-models.js ModelAtlas.rects: 8 floats an entry, x y w h, wrap and three spare) with the feed's entry marked (its sixth float 1: texel() looks for it). */
+export function markFeed(rects, feed) {
+  if (feed && feed.index * 8 + 5 < rects.length) rects[feed.index * 8 + 5] = 1;
+  return rects;
+}
+
+/** The picture's pixel a tile's texel (x, y) of a tile w x h shows, the picture P = [pw, ph]: scaled by the whole texel, as the processor's tile was (roverscreens.js aft_camera). */
+export const feedTexel = (x, y, w, h, pw, ph) => [Math.min(pw - 1, Math.floor((x * pw) / w)), Math.min(ph - 1, Math.floor((y * ph) / h))];
+
+/**
+ * The tile as the shader shows it, on the processor (the tools' pictures only: aft-feed-check.mjs): label (RGBA bytes, w x h, rows as in the atlas) with the picture (RGBA bytes,
+ * pw x ph, rows as in its texture) where the label's texel is the key. Returns new RGBA bytes.
+ */
+export function composeFeedTile(label, w, h, pic, pw, ph) {
+  const out = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    if (label[i + 3] === FEED_KEY_ALPHA) { const [sx, sy] = feedTexel(x, y, w, h, pw, ph), k = (sy * pw + sx) * 4; out[i] = pic[k]; out[i + 1] = pic[k + 1]; out[i + 2] = pic[k + 2]; out[i + 3] = 255; }
+    else for (let c = 0; c < 4; c++) out[i + c] = label[i + c];
+  }
+  return out;
+}
+
+/** The GLSL of the feed in texel() (gpu-models-glsl.js): c the atlas's texel, t its place in the entry's texture (size), x the rectangle table's second texel (y: the feed's mark). */
+export const FEED_GLSL = `uniform sampler2D uFeed;    // the feed's picture (card-feed.js: the Beetle's aft camera), where its tile's texel is the key (feed-tiles.js)
+uniform ivec2 uFeedP;       // its size; 0 0: no feed this frame
+vec4 feedTexel(vec4 c, vec4 x, ivec2 t, ivec2 size) {
+  if (x.y < 0.5 || uFeedP.x <= 0 || abs(c.a * 255.0 - ${FEED_KEY_ALPHA}.0) >= 0.5) return c;
+  ivec2 s = min(uFeedP - 1, (t * uFeedP) / size);
+  return vec4(texelFetch(uFeed, s, 0).rgb, 1.0);
+}`;

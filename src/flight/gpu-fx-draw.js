@@ -8,6 +8,7 @@ import { DISC_VS, DISC_FS, LINE_VS, LINE_FS, RING_VS, RING_FS, SMOKE_VS, SMOKE_F
 import { FX } from './gpu-fx.js';
 import { SMOKE, sortBack, obscure } from './race-smoke.js';
 import { glError } from '../render/gpu/gl-check.js';
+import { sizedPair } from '../render/gpu/size-pair.js';
 
 const MAX_FAILS = 3;
 export class GpuFx {
@@ -93,18 +94,19 @@ export class GpuFx {
   /** The density target (two half-float textures, the picture's size in retro pixels over the render scale), made for this size. */
   densityTarget(w, h) {
     const gl = this.gl;
-    if (this.dt && this.dt.w === w && this.dt.h === h) return this.dt;
-    if (this.dt) { gl.deleteTexture(this.dt.t0); gl.deleteTexture(this.dt.t1); gl.deleteFramebuffer(this.dt.fb); }
-    gl.activeTexture(gl.TEXTURE0 + UPLOAD_UNIT);
-    const tex = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, w, h); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
-    const t0 = tex(), t1 = tex(), fb = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t0, 0);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, t1, 0);
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('the smoke density target is incomplete');
-    return (this.dt = { w, h, t0, t1, fb });
+    // (kept for two sizes, the view's and the aft camera's: size-pair.js)
+    return sizedPair(this, 'dt', w, h, () => {
+      gl.activeTexture(gl.TEXTURE0 + UPLOAD_UNIT);
+      const tex = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, w, h); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
+      const t0 = tex(), t1 = tex(), fb = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t0, 0);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, t1, 0);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('the smoke density target is incomplete');
+      return { w, h, t0, t1, fb };
+    }, (d) => { gl.deleteTexture(d.t0); gl.deleteTexture(d.t1); gl.deleteFramebuffer(d.fb); });
   }
   /**
    * The smoke, as a volume of haze (gpu-fx-glsl.js SMOKE_*, HAZE_*): the nearest SMOKE.max puffs (race-smoke.js sortBack: far to near) added into a density target the picture's size in retro pixels (one

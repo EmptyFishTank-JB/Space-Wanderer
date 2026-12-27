@@ -31,6 +31,7 @@ import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
 import { OCEAN_FLOATS } from './gpu-ocean.js';
 import { gpuOceanReal as gpuOcean, SAMPLERS as OCEAN_SAMPLERS } from './gpu-ocean-draw.js';
 import { glError } from '../render/gpu/gl-check.js';
+import { sizedPair } from '../render/gpu/size-pair.js';
 
 export const WIND_FAR_KM = 1.5, WIND_FAR_EVERY = 4, WIND_STILL_KM = 8; // (water nearer than 1.5 km: every frame; farther: one grid in four a frame; farther than 8 km, or none: kept as it is)
 /** (The processor-FFT days' cadence for far water; the card works every grid every frame now. Kept: tests/rover-drive-perf.test.mjs holds it.)
@@ -782,18 +783,19 @@ export class GpuSea {
   /** The half-size targets of the layered march: the premultiplied color (RGBA16F) and the cloud's inverse distance (R32F). Made again where the picture's size changes. */
   halfTargets(w, h) {
     const gl = this.gl;
-    if (this.hf && this.hf.w === w && this.hf.h === h) return this.hf;
-    if (this.hf) { gl.deleteTexture(this.hf.c); gl.deleteTexture(this.hf.z); gl.deleteFramebuffer(this.hf.fb); }
-    gl.activeTexture(gl.TEXTURE0 + HALF_UNIT);
-    const mk = (fmt) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, fmt, w, h); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
-    const c = mk(gl.RGBA16F), z = mk(gl.RGBA32F), fb = gl.createFramebuffer();
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, c, 0);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, z, 0);
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
-    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('the cloud layers\' half-size framebuffer is incomplete');
-    return (this.hf = { w, h, c, z, fb });
+    // (kept for two sizes, the view's and the aft camera's: size-pair.js)
+    return sizedPair(this, 'hf', w, h, () => {
+      gl.activeTexture(gl.TEXTURE0 + HALF_UNIT);
+      const mk = (fmt) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, fmt, w, h); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
+      const c = mk(gl.RGBA16F), z = mk(gl.RGBA32F), fb = gl.createFramebuffer();
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, c, 0);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, z, 0);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('the cloud layers\' half-size framebuffer is incomplete');
+      return { w, h, c, z, fb };
+    }, (d) => { gl.deleteTexture(d.c); gl.deleteTexture(d.z); gl.deleteFramebuffer(d.fb); });
   }
   /**
    * The layers' three draws: the march at half the picture's size into the half-size targets (the frame's textures are read, not written: no loop), then the depth-aware upsample into the frame, the
