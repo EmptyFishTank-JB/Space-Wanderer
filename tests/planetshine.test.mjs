@@ -9,7 +9,7 @@ import { MW1_SEED } from '../src/space/world.js';
 import { systemScene, advance, v3 } from '../src/flight/world3d.js';
 import { getSystem } from '../src/space/system.js';
 import { bodyTexture, TEX_W, TEX_H } from '../src/render/celestial.js';
-import { albedoOf, ALBEDO_LOOK, colorGrid, flatGrid, sphereWrap, shineOf, sunVisible, diskHidden, planetshineFrame, psUniforms, GLSL_PS, PS } from '../src/flight/planetshine.js';
+import { albedoOf, ALBEDO_LOOK, colorGrid, flatGrid, sphereWrap, shineOf, ringShineOf, RING, sunVisible, diskHidden, planetshineFrame, psUniforms, GLSL_PS, PS } from '../src/flight/planetshine.js';
 import { MODELS_VS, MODELS_FS } from '../src/flight/gpu-models-glsl.js';
 import { modelInstance, packInstance, IT, LIGHT } from '../src/flight/gpu-models.js';
 import { GFX, PRESETS, gfx } from '../src/render/graphics.js';
@@ -76,6 +76,23 @@ test('the colors: a world\'s own, from its map (Neptune blue, Mars ochre), the m
   // a flat grid's albedo is the albedo, whatever its color's brightness
   const G = flatGrid([40, 40, 40]), S = shineOf(earth, at(1.0005, 0), LS, 0.3, G);
   near(lum(S.rgb), 0.3, 0.01, 'scaled to A');
+});
+
+test('a world\'s rings: their lit face bright, the face away dim (what comes through), dark where the world\'s shadow lies on them; a light of their own in the frame', () => {
+  // (the ring's axis tilted so the star stands 30 degrees over the sheet)
+  const ax = [Math.sin(Math.PI / 6), 0, Math.cos(Math.PI / 6)], e1 = [0, 1, 0], e2 = [ax[1] * e1[2] - ax[2] * e1[1], ax[2] * e1[0] - ax[0] * e1[2], ax[0] * e1[1] - ax[1] * e1[0]];
+  const sat = { id: 'sat', kind: 'planet', type: 'gas_giant', rings: true, b: { look: 'saturn' }, c: [AU * 9, 0, 0], R: 58232, basis: [e1, e2, ax] };
+  const Ls = [-1, 0, 0], ring = { inner: 1.2, outer: 2.3 }, kAt = () => 0.6, lit = Math.sign(ax[0] * Ls[0]);
+  const P = (h) => v3.add(sat.c, v3.mul(ax, h * sat.R));
+  const up = ringShineOf(sat, P(lit * 2), Ls, ring, kAt), down = ringShineOf(sat, P(-lit * 2), Ls, ring, kAt);
+  assert.ok(up.rgb[0] > 0.01, `over the lit face: ${up.rgb}`);
+  near(down.rgb[0] / up.rgb[0], RING.through * 0.4, 0.03, 'under it: the share that comes through');
+  assert.ok(v3.dot(up.D, ax) * lit < 0, 'from the sheet below');
+  assert.equal(ringShineOf(sat, P(2), [-ax[2], 0, ax[0]], ring, kAt), null, 'the star in the sheet\'s plane: edge on, unlit');
+  const none = ringShineOf(sat, P(lit * 2), Ls, ring, () => 0);
+  assert.equal(none, null, 'no particles, no light');
+  const F = planetshineFrame({ star: { kind: 'star', R: 696000 }, bodies: [sat] }, P(lit * 2), { ringOf: () => ({ ring, kAt, tint: [1, 1, 1] }) });
+  assert.ok(F.lights.some((x) => x.id === 'sat:rings'), 'the rings, a light');
 });
 
 test('albedos: the measured ones for the Sun\'s worlds, by type for the rest; an air thick with cloud is bright', () => {
