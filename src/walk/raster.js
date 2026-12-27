@@ -23,13 +23,15 @@ export class Raster {
     this.bytes = new Uint8ClampedArray(this.buf);
     this.depth = new Float32Array(w * h); // 1/z: 0 is infinitely far
     this.hit = null;
+    // record mode (src/walk/interior-gl.js, the interior on the card): `rec` an InteriorRecord, every triangle written down (screen x, y, 1/z, u/z, v/z and its material) instead of filled,
+    // the crosshair's pick worked out at its one pixel (hitIz: the nearest there so far); `fills` counts the triangles filled on the processor (the check's structural test)
+    this.rec = null; this.hitIz = 0; this.fills = 0;
   }
 
   /** Start a frame from an eye { at: [x, y, z], yaw, pitch } (yaw + toward starboard, pitch + up). */
   begin(eye) {
-    this.color.fill(0);
-    this.depth.fill(0);
-    this.hit = null;
+    if (!this.rec) { this.color.fill(0); this.depth.fill(0); } // (recording: nothing of the processor's picture is touched)
+    this.hit = null; this.hitIz = 0;
     const cp = Math.cos(eye.pitch), f = [cp * Math.cos(eye.yaw), cp * Math.sin(eye.yaw), Math.sin(eye.pitch)];
     let r = [-f[1], f[0], 0];
     const rl = Math.hypot(r[0], r[1]) || 1; r = [r[0] / rl, r[1] / rl, 0];
@@ -40,9 +42,8 @@ export class Raster {
 
   /** Start a frame from an eye and a full attitude: forward, right, up (unit vectors). */
   beginBasis(at, f, r, u) {
-    this.color.fill(0);
-    this.depth.fill(0);
-    this.hit = null;
+    if (!this.rec) { this.color.fill(0); this.depth.fill(0); }
+    this.hit = null; this.hitIz = 0;
     this.at = at; this.f = f; this.r = r; this.u = u;
     this.cx = this.w >> 1; this.cy = this.h >> 1;
   }
@@ -105,6 +106,8 @@ export class Raster {
   }
 
   tri(a, b, c, mat, id) {
+    if (this.rec) return this.recTri(a, b, c, mat, id);
+    this.fills++;
     let area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
     if (Math.abs(area) < 1e-9) return;
     if (area < 0) { const t = b; b = c; c = t; area = -area; }
@@ -163,4 +166,65 @@ export class Raster {
       }
     }
   }
+
+  /**
+   * A triangle written down for the card (record mode): what tri() would fill, the same screen corners, and its pick at the crosshair's pixel worked out here as tri() would leave it
+   * (the nearest there, a hole in a texture not counted), so lookAt() names the same thing. A material the card does not draw (a detail grain: the flight's ground) marks the record.
+   */
+  recTri(a, b, c, mat, id) {
+    let area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    if (Math.abs(area) < 1e-9) return;
+    if (area < 0) { const t = b; b = c; c = t; area = -area; }
+    const w = this.w, h = this.h;
+    const minX = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))), maxX = Math.min(w - 1, Math.ceil(Math.max(a[0], b[0], c[0])));
+    const minY = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))), maxY = Math.min(h - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
+    if (minX > maxX || minY > maxY) return;
+    this.rec.tri(a, b, c, mat, id);
+    const cx = this.cx, cy = this.cy;
+    if (cx < minX || cx > maxX || cy < minY || cy > maxY) return;
+    const s = sampleTri(a, b, c, area, mat, cx + 0.5, cy + 0.5);
+    if (s && s.iz > this.hitIz) { this.hitIz = s.iz; this.hit = { id, u: s.u, v: s.v, z: 1 / s.iz }; }
+  }
+
+  /** The recorded triangles filled on the processor after all (the card would not take the frame): the same picture tri() would have made, and the same pick. */
+  replay() {
+    const rec = this.rec;
+    this.rec = null;
+    this.color.fill(0); this.depth.fill(0);
+    this.hit = null; this.hitIz = 0;
+    if (!rec) return;
+    const L = rec.list;
+    for (let i = 0; i < L.length; i += 4) this.tri(L[i], L[i + 1], L[i + 2], L[i + 3], rec.ids ? rec.ids[i >> 2] : null);
+  }
+}
+
+/**
+ * What tri() leaves at one pixel center (px, py) of a triangle (its corners in tri()'s order, area > 0), or null: outside it, or a hole in its texture. { iz, u, v }.
+ */
+export function sampleTri(a, b, c, area, mat, px, py) {
+  const ia = 1 / area, EPS = -1e-4;
+  const w0 = ((c[0] - b[0]) * (py - b[1]) - (c[1] - b[1]) * (px - b[0])) * ia, w1 = ((a[0] - c[0]) * (py - c[1]) - (a[1] - c[1]) * (px - c[0])) * ia, e2 = ((b[0] - a[0]) * (py - a[1]) - (b[1] - a[1]) * (px - a[0])) * ia;
+  if (w0 < EPS || w1 < EPS || e2 < EPS) return null;
+  const w2 = 1 - w0 - w1, iz = w0 * a[2] + w1 * b[2] + w2 * c[2];
+  const dtl = mat.detail, tex = mat.tex || dtl;
+  if (!tex) return { iz, u: 0, v: 0 };
+  const u = (w0 * a[3] + w1 * b[3] + w2 * c[3]) / iz, v = (w0 * a[4] + w1 * b[4] + w2 * c[4]) / iz;
+  if (dtl) return { iz, u, v };
+  const tw = tex.w, th = tex.h;
+  let ix = u | 0, iy = v | 0;
+  if (tex.wrap) { ix %= tw; if (ix < 0) ix += tw; iy %= th; if (iy < 0) iy += th; }
+  else { if (ix < 0) ix = 0; else if (ix >= tw) ix = tw - 1; if (iy < 0) iy = 0; else if (iy >= th) iy = th - 1; }
+  if ((tex.data[iy * tw + ix] >>> 24) < 128) return null;
+  return { iz, u, v };
+}
+
+/**
+ * A frame's triangles written down for the card (Raster record mode): list holds [a, b, c, mat] per triangle (screen corners [x, y, 1/z, u/z, v/z] in tri()'s order, area > 0), ids their picks;
+ * hull holds the hull's flat triangles seen through the glass (src/render/hull3d.js renderShip o.rec: [a, b, c, color] with corners [x, y, z]); cpuOnly is set by a material the card does not draw.
+ */
+export class InteriorRecord {
+  constructor() { this.list = []; this.ids = []; this.hull = []; this.cpuOnly = false; }
+  clear() { this.list.length = 0; this.ids.length = 0; this.hull.length = 0; this.cpuOnly = false; }
+  tri(a, b, c, mat, id) { if (mat.detail) this.cpuOnly = true; this.list.push(a, b, c, mat); this.ids.push(id); }
+  get count() { return this.list.length >> 2; }
 }

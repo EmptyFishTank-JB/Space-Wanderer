@@ -54,7 +54,8 @@ import { travelerPose } from '../render/actor.js';
 import { roomLight } from '../render/feed.js';
 import { isShut } from '../render/shutters.js';
 import { activityLabel } from '../ui/telemetry-model.js';
-import { Raster, pack } from './raster.js';
+import { Raster, pack, InteriorRecord } from './raster.js';
+import { interiorCard } from './interior-gl.js';
 import { TextureStore, personSprite, BAND, FPPM, shortName } from './textures.js';
 import { roomPoint, DOOR_W, DOOR_H } from './world.js';
 import { clipAbove } from '../ships/build.js';
@@ -187,6 +188,8 @@ function subtract(a, b, cuts) {
 
 /** The walk's interior laid over the view outside inside the card's frame (compose, below); ?cover=0 off: drawn on the canvas after it, as before (the comparison tools flip `on`). */
 export const COVER = { on: !(typeof location !== 'undefined' && /[?&]cover=0\b/.test(location.search || '')) };
+/** The interior drawn by the card itself where the cover is handed to the card's frame (src/walk/interior-gl.js); ?interior=0 (or INTERIOR.on = false) gives the processor's raster laid as a canvas. */
+export const INTERIOR = { on: !(typeof location !== 'undefined' && /[?&]interior=0\b/.test(location.search || '')) };
 
 export class WalkView {
   constructor(world, data) {
@@ -602,6 +605,14 @@ export class WalkView {
     }
     const R = this.raster;
     setLens(fovRad()); R.focal = FOCAL * s; // (the walk views' lens is the FIELD OF VIEW setting: the helm, walking and the rover's cab, as the flight's views are)
+    // the interior on the card (src/walk/interior-gl.js): where the view outside takes a cover inside the card's frame, the triangles are written down, not filled (raster.js record mode)
+    const cv0 = ctx && ctx.canvas, vent = walker.mode === 'duct' || (walker.move && walker.move.kind === 'vent');
+    const IC = COVER.on && INTERIOR.on && m.outside && m.outside.cover && cv0 && cv0.width === R.w && cv0.height === R.h && !vent && !(this.fx && this.fx.length) ? interiorCard() : null;
+    const rec = IC ? this.rec || (this.rec = new InteriorRecord()) : null;
+    if (rec) rec.clear();
+    R.rec = rec;
+    this.cardStats = null; // (what the card's pass did this frame: the check tool's breakdown)
+    const tWalk0 = performance.now();
     this.animate(state, walker, dt || 0);
     // (a built hull is drawn as its author leans it: the eye goes where it's drawn from too)
     const eye = this.world.mesh && this.world.mesh.fit ? this.world.mesh.fit(walker.eye) : walker.eye;
@@ -740,13 +751,18 @@ export class WalkView {
     // ── compose: what's outside, the hull, then the interior over both ──
     // (only when some of it can be seen: the interior covering every pixel, what's behind it is never drawn. A raster
     // smaller than the canvas leaves an edge uncovered: drawn then too)
-    const cv = ctx && ctx.canvas, seen = (cv && (cv.width > R.w || cv.height > R.h)) || R.seeThrough();
+    const tRec = performance.now();
+    if (R.rec && (R.rec.cpuOnly || !outside)) R.replay(); // (no glass in view, or a material the card does not draw: the same triangles filled here, the old way below)
+    const cv = ctx && ctx.canvas, seen = !!R.rec || (cv && (cv.width > R.w || cv.height > R.h)) || R.seeThrough();
     this.outsideDrawn = false;
+    this.outsideMs = 0; // (the view outside's own time this frame: the breakdown's, tools/bridge-card-check.mjs)
+    const callOut = (...a) => { const t0 = performance.now(), r = m.outside(...a); this.outsideMs += performance.now() - t0; return r; };
     const look = [Math.cos(walker.pitch) * Math.cos(walker.yaw), Math.cos(walker.pitch) * Math.sin(walker.yaw), Math.sin(walker.pitch)];
-    const hullOn = (g) => {
+    const hullOn = (g, hrec = null) => {
       if (!outside || this.world.noHull) return;
       const f = state.ship.flight, hs = m.hull || {};
       renderShip(g, { at: eye, look }, {
+        rec: hrec,
         cull: true, walk: true, scale: s, focal0: FOCAL, heat: state.ship.thermal.heat, wear: state.ship.components.hull_plating.wear, landed: hs.landed ?? f.mode === 'landed', gearDown: hs.gearDown ?? ['landed', 'descent', 'ascent'].includes(f.mode),
         drive: hs.drive ?? (view.scene === 'hyperspace' ? 1 : Math.max(view.charging || 0, view.speed > 0.0005 ? 0.8 : 0)), lit: (state.ship.power.lightLevel ?? 1) > 0.2,
         shutFor: (part) => isShut(state, part.startsWith('win:') ? part.slice(4) : part.replace(/^hull:/, 'glass:')),
@@ -766,7 +782,34 @@ export class WalkView {
       if (heat > 0.78 && Math.sin(t * (heat > 0.95 ? 9 : 5)) > 0.35) { g.fillStyle = heat > 0.95 ? 'rgba(255,40,30,0.16)' : 'rgba(255,160,30,0.11)'; g.fillRect(0, 0, W, H); }
     };
     if (walker.mode === 'duct' || (walker.move && walker.move.kind === 'vent')) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); over(ctx); }
-    else if (seen && m.outside && m.outside.cover && COVER.on && cv) {
+    else if (R.rec) {
+      // the interior on the card: the hull's triangles written down too, and the whole drawn by the card inside its frame (o.cover's card, render-post.js gpuTail) with its AO, fog and
+      // tints; nothing of it filled or uploaded as a picture here. Where the card's frame does not take it, the triangles are filled here after all and laid as before
+      this.outsideDrawn = true;
+      hullOn(null, rec.hull);
+      const tints = [];
+      if (here && here.tint) tints.push([here.tint.c[0], here.tint.c[1], here.tint.c[2], here.tint.a]);
+      if (heat > 0.78 && Math.sin(t * (heat > 0.95 ? 9 : 5)) > 0.35) tints.push(heat > 0.95 ? [255, 40, 30, 0.16] : [255, 160, 30, 0.11]);
+      const st = (this.cardStats = { card: false, tris: rec.count, hull: rec.hull.length >> 2, recordMs: +(tRec - tWalk0).toFixed(3), ms: 0 });
+      const cover = {
+        width: cv.width, height: cv.height,
+        card: () => {
+          const tex = IC.draw(rec, { w: R.w, h: R.h, ao: gfx('ao') ? { focal: R.focal, scale: s } : null, fog: gfx('fog') === 'pixels', tints });
+          Object.assign(st, { card: !!tex, ...IC.last });
+          return tex ? { tex, passes: IC.last.passes, uploads: IC.last.sent } : null;
+        },
+      };
+      if (!callOut(ctx, eye, R, false, cover)) {
+        st.card = false; st.fallback = true;
+        R.replay();
+        const C = this.coverOf(cv.width, cv.height), g = C.ctx;
+        g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.restore();
+        g.setTransform(ctx.getTransform()); g.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
+        hullOn(g); over(g);
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(C.canvas, 0, 0); ctx.restore();
+      }
+    } else if (seen && m.outside && m.outside.cover && COVER.on && cv) {
       // a flight in progress, seen from aboard with the card's frame (the helm, a window): the hull and the interior drawn first, onto a clear canvas of the picture's size, and handed to
       // the view outside, so the card's frame lays them over it and runs the picture's own effects on the whole (src/flight/render-post.js gpuTail, o.cover); where it does not, they are
       // drawn on the canvas after it, as before (source-over is associative: the same picture either way)
@@ -776,12 +819,12 @@ export class WalkView {
       g.setTransform(ctx.getTransform()); g.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
       hullOn(g); over(g);
       g.setTransform(1, 0, 0, 1, 0, 0);
-      if (!m.outside(ctx, eye, R, false, C.canvas)) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(C.canvas, 0, 0); ctx.restore(); }
+      if (!callOut(ctx, eye, R, false, C.canvas)) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(C.canvas, 0, 0); ctx.restore(); }
     } else {
       if (seen) {
         this.outsideDrawn = true;
         // a flight in progress: the real system outside, seen from where the ship is
-        if (m.outside) m.outside(ctx, eye, R);
+        if (m.outside) callOut(ctx, eye, R);
         else {
           // (the voyage's own sky, as fine as the rest of the view at a render scale: src/render/gfx.js GRAIN)
           const was = setGrain(s);
@@ -794,6 +837,7 @@ export class WalkView {
       } else if (m.outside && m.outside.unseen) m.outside.unseen(eye, R); // (none of it drawn: the storm out there goes on, heard through the hull)
       over(ctx);
     }
+    R.rec = null;
     this.look = this.lookAt();
     if (!m.noHud) this.hud(m.ui || ctx, m, walker);
   }

@@ -1,10 +1,16 @@
-// The helm's bridge view with its effects on the card (src/walk/render.js compose: the interior laid over the view in the card's frame, render-post.js gpuTail o.cover) against the
-// old way (walk/render.js COVER off: the interior drawn on the canvas after the card's picture, the picture read back for the processor's bloom, FXAA, sharpening and palette): the real
-// game at the helm in flight over p4, the clock stopped, one picture each way from the same state, their difference, the readbacks a frame each way (the audit's probe,
-// tools/gpu-audit-lib.mjs) and the frame's time each way (medians over frames closed by gl.finish; SwiftShader: shape only).
+// The helm's bridge on the card. Three ways from the same state, the real game at the helm in flight over p4, the clock stopped for the pictures:
+//   card    the interior drawn by the card itself (src/walk/interior-gl.js: the raster's triangles recorded, the hull's too, drawn, AO'd, fogged and tinted on the card inside the flight's
+//           GPU frame, laid over the view outside; walk/render.js INTERIOR on);
+//   canvas  the interior filled by the processor's raster and laid over the view as a canvas inside the card's frame (INTERIOR off: the 2026-12-26 way);
+//   old     the interior drawn on the canvas after the card's picture, the picture read back for the processor's effects (COVER off).
+// For each: the readbacks a frame (the audit's probe, tools/gpu-audit-lib.mjs), the frame's time (medians over frames closed by gl.finish; SwiftShader: shape only), and a breakdown: the walk's
+// own time a frame (WalkView.render, wrapped), the triangles the raster filled and the hull pictures the processor made (the structural test: none of either with the card's interior on),
+// the card's interior pass (triangles, hull triangles, textures sent, passes, its submit time), the GPU frame's passes and uploads. Pictures: card and canvas against old.
 //
 //   node tools/bridge-card-check.mjs [--out docs/gpu-everything/bridge] [--scale 3] [--set id=value,...] [--realgpu]
-//   -> <out>/bridge.png (old left, card right, at --scale), numbers.json; PASS when the card's frames read nothing back
+//   -> <out>/bridge.png (old left, card right, at --scale), bridge-canvas.png (old left, canvas right), bridge-diff.png (card against old, the levels x4), numbers.json
+//   PASS when the card's frames read nothing back, the structural test holds (no processor raster of the helm, every frame's interior the card's), the picture is the old one's (mean
+//   difference under 1 level) and, on a real card, the card's frame is faster than the old one's
 // Playwright from $PLAYWRIGHT or /opt/node-tools/node_modules/playwright; without it, 'skipped' and exit 0.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -52,7 +58,7 @@ try {
     for (const [id, v] of Object.entries(G.PRESETS.HIGH)) G.setGfx(id, v);
     G.setGfx('renderScale', 1); G.setGfx('renderer', 'gpu');
     for (const id of ['grain', 'fringes', 'corners', 'motionBlur']) G.setGfx(id, 0); // (the grain is random every frame; the trail is the last frames')
-    for (const [id, v] of SET) G.setGfx(id, Number.isNaN(Number(v)) ? v : Number(v));
+    for (const [id, v] of SET) G.setGfx(id, v === 'true' ? true : v === 'false' ? false : Number.isNaN(Number(v)) ? v : Number(v));
   }, SET);
   await p.waitForFunction(() => window.__pilot.dev.frameOn(), null, { timeout: 300000 });
   // at the helm in open flight over p4's day side, the canopy toward it (tools/gpu-audit.mjs flyAt)
@@ -75,40 +81,71 @@ try {
     T.sort((a, b) => a - b);
     return { median: +T[7].toFixed(1), worst: +T[13].toFixed(1) };
   });
-  const setCover = (on) => p.evaluate(async (on) => { const M = await import('/src/walk/render.js'); M.COVER.on = on; }, on);
+  const setMode = (mode) => p.evaluate(async (mode) => { const M = await import('/src/walk/render.js'); M.COVER.on = mode !== 'old'; M.INTERIOR.on = mode === 'card'; }, mode);
   const tail = () => p.evaluate(() => { const g = window.__pilot.dev.stats().gpuFrame; return g ? { tail: g.tail, cover: !!window.__pilot.renderer.coverDrawn, passes: g.passes, uploads: g.uploads, readbacks: g.readbacks, pictures: g.pictures, sent: g.sentPictures } : null; });
   const grab = () => p.evaluate(() => { const c = [...document.querySelectorAll('canvas')].sort((a, b) => b.width * b.height - a.width * a.height)[0]; return c.toDataURL('image/png'); });
-  out.cardFrames = await count(16);
-  out.cardMs = await timed();
-  out.cardTail = await tail();
-  await setCover(false); await frames(4);
-  out.oldFrames = await count(16);
-  out.oldMs = await timed();
-  // the same state both ways, the clock stopped (a few frames each: the app's effects follow what the card did the frame before)
+  // the breakdown's probe: the walk's render wrapped (its time, the raster's fills, the hull's processor pictures, the card's interior stats), frame by frame
+  await p.evaluate(async () => {
+    const H = await import('/src/render/hull3d.js'), I = await import('/src/walk/interior-gl.js'), V = window.__pilot.walkUI.view, orig = V.render;
+    I.INTERIOR_TIMER.on = true;
+    window.__walkProbe = { on: false, rows: [] };
+    V.render = function (...a) {
+      const P = window.__walkProbe, f0 = this.raster.fills, h0 = H.hullStats.rasters, t0 = window.__realNow();
+      const r = orig.apply(this, a);
+      if (P.on) P.rows.push({ ms: window.__realNow() - t0, out: this.outsideMs || 0, fills: this.raster.fills - f0, hull: H.hullStats.rasters - h0, card: this.cardStats ? { ...this.cardStats } : null, outside: !!this.outsideDrawn });
+      return r;
+    };
+  });
+  const breakdown = async (n) => {
+    await p.evaluate(() => { window.__walkProbe.rows = []; window.__walkProbe.on = true; });
+    await frames(n);
+    const rows = await p.evaluate(() => { window.__walkProbe.on = false; return window.__walkProbe.rows; });
+    const med = (a) => { const b = a.filter((x) => Number.isFinite(x)).sort((x, y) => x - y); return b.length ? +b[b.length >> 1].toFixed(2) : null; };
+    const cs = rows.map((r) => r.card).filter(Boolean), last = cs[cs.length - 1] || null;
+    return {
+      frames: rows.length, walkMs: med(rows.map((r) => r.ms)), outsideMs: med(rows.map((r) => r.out)), walkOwnMs: med(rows.map((r) => r.ms - r.out)), cardGpuMs: med(cs.map((c) => c.gpuMs)), fills: med(rows.map((r) => r.fills)), fillsMax: Math.max(0, ...rows.map((r) => r.fills)), hullRasters: rows.reduce((s, r) => s + r.hull, 0),
+      cardFrames: cs.filter((c) => c.card).length, fallbacks: cs.filter((c) => c.fallback).length, recordMs: med(cs.map((c) => c.recordMs)), cardSubmitMs: med(cs.map((c) => c.ms)),
+      tris: last && last.tris, hullTris: last && last.hull, passes: last && last.passes, draws: last && last.draws, texturesSent: med(cs.map((c) => c.sent)), texelsSent: med(cs.map((c) => c.sentPx)), atlasResets: last && last.resets, size: last && last.size, ao: last && last.ao, fog: last && last.fog,
+    };
+  };
+  for (const mode of ['card', 'canvas', 'old']) {
+    await setMode(mode); await frames(4);
+    out[mode] = { frames: await count(16), ms: await timed(), tail: await tail(), breakdown: await breakdown(12) };
+  }
+  // the same state each way, the clock stopped (a few frames each: the app's effects follow what the card did the frame before)
   await p.evaluate(() => window.__still(true));
-  await frames(4);
-  const old = await grab();
-  out.oldTail = await tail();
-  await setCover(true); await frames(4);
-  const card = await grab();
-  out.cardTailStill = await tail();
-  const cmp = await p.evaluate(async ([a, b, K]) => {
+  const shots = {};
+  for (const mode of ['old', 'canvas', 'card']) { await setMode(mode); await frames(4); shots[mode] = await grab(); }
+  await setMode('card');
+  const compare = (a, b, diff) => p.evaluate(async ([a, b, K, diff]) => {
     const load = (u) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = u; });
     const A = await load(a), B = await load(b), w = A.width, h = A.height, c = document.createElement('canvas'); c.width = w; c.height = h;
     const g = c.getContext('2d'), px = (I) => { g.clearRect(0, 0, w, h); g.drawImage(I, 0, 0); return g.getImageData(0, 0, w, h).data; };
-    const pa = px(A), pb = px(B);
+    const pa = px(A), pb = px(B), dd = g.createImageData(w, h);
     let n = 0, sum = 0, max = 0, o8 = 0, o32 = 0;
-    for (let k = 0; k < pa.length; k += 4) { let d = 0; for (let j = 0; j < 3; j++) d = Math.max(d, Math.abs(pa[k + j] - pb[k + j])); n++; sum += d; max = Math.max(max, d); if (d > 8) o8++; if (d > 32) o32++; }
+    for (let k = 0; k < pa.length; k += 4) { let d = 0; for (let j = 0; j < 3; j++) d = Math.max(d, Math.abs(pa[k + j] - pb[k + j])); n++; sum += d; max = Math.max(max, d); if (d > 8) o8++; if (d > 32) o32++; dd.data[k] = dd.data[k + 1] = dd.data[k + 2] = Math.min(255, d * 4); dd.data[k + 3] = 255; }
     const big = document.createElement('canvas'); big.width = (w * 2 + 4) * K; big.height = h * K; const G = big.getContext('2d'); G.imageSmoothingEnabled = false; G.fillStyle = '#fff'; G.fillRect(0, 0, big.width, big.height);
     G.drawImage(A, 0, 0, w * K, h * K); G.drawImage(B, (w + 4) * K, 0, w * K, h * K);
-    return { size: [w, h], meanDiff: +(sum / n).toFixed(2), maxDiff: max, pctOver8: +((100 * o8) / n).toFixed(2), pctOver32: +((100 * o32) / n).toFixed(2), url: big.toDataURL('image/png') };
-  }, [old, card, K]);
-  fs.writeFileSync(path.join(OUT, 'bridge.png'), Buffer.from(cmp.url.split(',')[1], 'base64'));
-  delete cmp.url; out.compare = cmp;
+    let durl = null;
+    if (diff) { const d2 = document.createElement('canvas'); d2.width = w; d2.height = h; d2.getContext('2d').putImageData(dd, 0, 0); durl = d2.toDataURL('image/png'); }
+    return { size: [w, h], meanDiff: +(sum / n).toFixed(2), maxDiff: max, pctOver8: +((100 * o8) / n).toFixed(2), pctOver32: +((100 * o32) / n).toFixed(2), url: big.toDataURL('image/png'), durl };
+  }, [a, b, K, diff]);
+  const png = (name, url) => fs.writeFileSync(path.join(OUT, name), Buffer.from(url.split(',')[1], 'base64'));
+  const cc = await compare(shots.old, shots.card, true), cv = await compare(shots.old, shots.canvas, false);
+  png('bridge.png', cc.url); png('bridge-diff.png', cc.durl); png('bridge-canvas.png', cv.url);
+  delete cc.url; delete cc.durl; delete cv.url; delete cv.durl;
+  out.compare = cc; out.compareCanvas = cv;
 } finally { await browser.close(); srv.close(); }
-const brief = (v) => v && { ok: v.ok, frames: v.frames, readbacks: v.perFrame.readbacks, readPixels: v.perFrame.readPixels, cpuReads: v.perFrame.cpuReads, why: v.why };
-const line = `BRIDGE ON THE CARD: ${out.cardFrames && out.cardFrames.ok ? 'PASS' : 'FAIL'} (card: ${out.cardFrames ? out.cardFrames.readbackFrames : '?'} of ${out.cardFrames ? out.cardFrames.frames : '?'} frames with a readback, frame ${out.cardMs && out.cardMs.median} ms; old: ${out.oldFrames ? out.oldFrames.readbackFrames : '?'} of ${out.oldFrames ? out.oldFrames.frames : '?'} frames with a readback, frame ${out.oldMs && out.oldMs.median} ms; picture difference mean ${out.compare && out.compare.meanDiff} levels)`;
-fs.writeFileSync(path.join(OUT, 'numbers.json'), JSON.stringify({ ...out, cardFrames: brief(out.cardFrames), oldFrames: brief(out.oldFrames), summary: line }, null, 1) + '\n');
-console.log(JSON.stringify({ ...out, cardFrames: brief(out.cardFrames), oldFrames: brief(out.oldFrames) }));
+const brief = (v) => v && { ok: v.ok, frames: v.frames, readbackFrames: v.readbackFrames, readbacks: v.perFrame.readbacks, readPixels: v.perFrame.readPixels, cpuReads: v.perFrame.cpuReads, why: v.why };
+for (const m of ['card', 'canvas', 'old']) if (out[m]) out[m].frames = brief(out[m].frames);
+const C = out.card || {}, O = out.old || {}, B = C.breakdown || {};
+const structural = !!B.frames && B.fillsMax === 0 && B.hullRasters === 0 && B.cardFrames === B.frames && B.fallbacks === 0;
+const faster = !!(C.ms && O.ms && C.ms.median < O.ms.median);
+const same = !!out.compare && out.compare.meanDiff < 1;
+const ok = !!(C.frames && C.frames.ok) && structural && same && (!REAL || faster);
+out.verdict = { ok, readbacksNone: !!(C.frames && C.frames.ok), structural, samePicture: same, faster };
+const line = `BRIDGE ON THE CARD: ${ok ? 'PASS' : 'FAIL'} (card: ${C.frames ? C.frames.readbackFrames : '?'} of ${C.frames ? C.frames.frames : '?'} frames with a readback, frame ${C.ms && C.ms.median} ms, the walk's own ${B.walkOwnMs} ms (the interior pass ${B.cardSubmitMs} ms to send, ${B.cardGpuMs ?? '?'} ms on the card), ${B.fillsMax} triangles and ${B.hullRasters} hull pictures on the processor, ${B.cardFrames}/${B.frames} interiors the card's (${B.tris} triangles, ${B.hullTris} hull, ${B.passes} passes, ${B.texturesSent} textures sent a frame); canvas: frame ${out.canvas && out.canvas.ms && out.canvas.ms.median} ms, the walk's own ${out.canvas && out.canvas.breakdown.walkOwnMs} ms; old: ${O.frames ? O.frames.readbackFrames : '?'} of ${O.frames ? O.frames.frames : '?'} frames with a readback, frame ${O.ms && O.ms.median} ms, the walk's own ${O.breakdown && O.breakdown.walkOwnMs} ms; picture difference card/old mean ${out.compare && out.compare.meanDiff} levels, canvas/old ${out.compareCanvas && out.compareCanvas.meanDiff})`;
+fs.writeFileSync(path.join(OUT, 'numbers.json'), JSON.stringify({ ...out, summary: line }, null, 1) + '\n');
+console.log(JSON.stringify(out));
 console.log(line + (REAL ? '' : ' [SwiftShader]'));
-process.exit(line.includes('PASS') ? 0 : 1);
+process.exit(ok ? 0 : 1);
