@@ -134,7 +134,7 @@ test('the shaders have no picture size in them, take the focal length and center
   // (the march writes the next state and the step it took: six targets; the processor's 48-step cap and its tail are the layers)
   assert.equal((MARCH_FS.match(/layout\(location = \d\) out vec4/g) || []).length, 6);
   assert.equal(NLAYER, CAP_STORM + 1);
-  assert.ok(OVER_FS.includes('hi = 48') || OVER_FS.includes(`hi = ${CAP_STORM}`) || OVER_FS.includes('hi = int(U_GRID3.w + 0.5) - 1'), 'the steps\' search runs over the layers'); // (edited: the search runs over the layers the frame's march drew, 41 or 49, since the air's cost pass)
+  assert.ok(OVER_FS.includes('hi = 48') || OVER_FS.includes(`hi = ${CAP_STORM}`) || OVER_FS.includes(': int(U_GRID3.w + 0.5) - 1;'), 'the steps\' search runs over the layers'); // (edited: since the air's cost pass the search runs up to a ray's end layer, else over the layers the frame's march drew, 41 or 49)
   // (no GLSL ES keyword used as a name: these shaders are built on a card whose compiler is strict about them)
   for (const src of [MARCH_FS, OVER_FS, BOLT_FS, BOLT_VS]) assert.ok(!/\b(float|int|vec3)\s+(half|smooth|sample|input|output|filter|common|partition|active|layout|patch)\b/.test(src));
   assert.equal(BOLT_VS.includes('gl_InstanceID'), true);
