@@ -46,6 +46,20 @@ export function groundGrids(body, nb, altKm) {
 }
 let lastGrids = null;
 /**
+ * The grids an eye at nb will want (groundGrids' for it, the rims pinned), made a slice at a time until `until` (performance.now() ms) across calls: the list when done, else null. Asked each frame by the
+ * card's ground for the eye half a second ahead (render-post.js groundAhead): the grids it will cross into are made and kept before the frame that needs them. A new place forgets the old job.
+ */
+export function groundGridsAhead(body, nb, altKm, until) {
+  const F = faceOf(nb), g0 = baseCell(altKm), step = g0 / body.R;
+  const key = `${body.texSeed ?? ''}:${body.id}:${body.terrainVersion || 1}:${F.i}${F.s}:${g0}:${Math.round(F.u / (2 * step))}:${Math.round(F.v / (2 * step))}`;
+  if (!ahead || ahead.key !== key) ahead = { key, job: groundGridsGen(body, nb, altKm, false), out: null };
+  if (ahead.out) return ahead.out;
+  for (;;) { const r = ahead.job.next(); if (r.done) return (ahead.out = r.value); if (performance.now() >= until) return null; }
+}
+let ahead = null;
+/** The finest grid's place for an eye (its face, cell and lattice step): two eyes with the same are in the same grids. */
+export function finestKey(body, nb, altKm) { const F = faceOf(nb), step = baseCell(altKm) / body.R; return `${F.i}${F.s}:${Math.round(F.u / (2 * step))}:${Math.round(F.v / (2 * step))}`; }
+/**
  * groundGrids as a job: the same grids in the same order, handing the frame back after a few rows of each grid it has to make (a grid is 289 heights of the world's relief: 5 to 9 ms in one go). warm: only to have
  * the grids made and kept for the first frame that asks for them (world-prep.js), so the rim pinning is left to that frame. Returns the grids.
  */

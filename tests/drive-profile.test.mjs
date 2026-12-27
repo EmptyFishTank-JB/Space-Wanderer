@@ -9,8 +9,8 @@ import { partOfFrame, rankProfile, PART_METHODS } from '../tools/drive-profile-p
 import { cloudShadeField, CloudShadeCache, CLOUD_NODES, CLOUD_NODES_H, STAR_TURN } from '../src/flight/gpu-clouds.js';
 import { climateOf } from '../src/flight/gpu-cloud3d.js';
 import { cloudOffOf } from '../src/flight/weather.js';
-import { staticTris, frameRecords, TRIS, DYN_TEXELS } from '../src/flight/gpu-ground.js';
-import { groundGrids } from '../src/flight/ground.js';
+import { staticTris, staticTrisGen, staticsAhead, staticsOf, planGround, frameRecords, TRIS, DYN_TEXELS } from '../src/flight/gpu-ground.js';
+import { groundGrids, groundGridsAhead, finestKey } from '../src/flight/ground.js';
 import { SpaceRenderer } from '../src/flight/render.js';
 import { bodyTexture, FOCAL as F0 } from '../src/render/celestial.js';
 import { rotate, relief, v3 } from '../src/flight/world3d.js';
@@ -197,6 +197,27 @@ test('the grids asked twice for the same eye are the first call\'s, and a ring\'
       assert.ok(Math.abs(g.pos[i * 3 + q] - mid(i - 1, i + 1)) < 1e-9 && Math.abs(g.pos[(i * n) * 3 + q] - mid((i - 1) * n, (i + 1) * n)) < 1e-9, 'the rim on its neighbors\' midpoints');
     }
   }
+});
+
+test('the rings ahead of the eye, made a slice at a time, are the very grids and statics the frame that crosses into them takes: it makes none', async () => {
+  const { body, near, nb, alt, tex, grids } = await groundSetup();
+  // (a ring's statics as a job are staticTris's, slice for slice)
+  const g = grids[1], once = staticTris(body, tex, g, near.alt, [120, 100, 90]), job = staticTrisGen(body, tex, g, near.alt, [120, 100, 90]);
+  let r, slices = 0; while (!(r = job.next()).done) slices++;
+  assert.ok(slices >= 8, `${slices} slices`); assert.deepEqual(r.value.T, once.T); assert.deepEqual(r.value.idx, once.idx);
+  // (an eye a few finest cells on, as a rover half a second ahead)
+  const step = grids[0].step, nbA = v3.norm(v3.add(nb, [step * 5, step * 3, 0]));
+  assert.notEqual(finestKey(body, nbA, alt), finestKey(body, nb, alt), 'another finest grid');
+  const c = { body, tex, nearAlt: near.alt, rockC: [120, 100, 90], crisp: true, seabed: false };
+  let ahead = null, calls = 0;
+  while (!ahead) { ahead = groundGridsAhead(body, nbA, alt, performance.now() + 0.05); calls++; }
+  while (!staticsAhead(c, ahead, performance.now() + 0.05)) calls++;
+  assert.ok(calls > 3, `made over ${calls} calls`);
+  const later = groundGrids(body, nbA, alt);
+  assert.equal(later.length, ahead.length);
+  later.forEach((g2, k) => { assert.equal(g2.pos, ahead[k].pos, `ring ${k}: the same vertices`); assert.ok(staticsOf(c, g2), `ring ${k}: its statics there`); });
+  const before = staticsOf(c, later[0]), plan = planGround({ ...c, grids: later, eyeB: v3.mul(nbA, body.R + 0.002), lamps: [] });
+  assert.ok(plan.ok); assert.equal(plan.slots[0].S, before, 'the plan takes the statics made ahead');
 });
 
 // ───────── the ships' cast shadows ─────────
