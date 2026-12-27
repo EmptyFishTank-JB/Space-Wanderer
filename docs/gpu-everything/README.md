@@ -132,7 +132,9 @@ On the owner's RTX 3060 Ti the card's feed passed (no readback) but its frames t
 After (SwiftShader, GL calls a frame): a plain frame with the card's feed makes the same calls as with the processor's feed, and no frame attaches the atlas or makes a texture or a
 framebuffer. `tools/aft-feed-check.mjs` now fails where either comes back (`tools/aft-feed-lib.mjs feedStructure`), and prints where the time goes: frames with and without a feed draw,
 the processor's time a frame and, where the browser has `EXT_disjoint_timer_query_webgl2` (a real card), the card's, with the GL counts (`numbers.json` `cardBreakdown`,
-`cpuBreakdown`). `tests/aft-feed.test.mjs` guards both on a stand-in context. The RTX run decides how much of the 3.4 ms this was:
+`cpuBreakdown`). `tests/aft-feed.test.mjs` guards both on a stand-in context. On SwiftShader (`aft/numbers.json`): PASS, 0 of 22 card frames with a readback; a plain frame
+37 target switches and 38 draws with either feed, a feed draw's frame 61 and 51 with the card's (its 10 passes at 80 x 45), none of them making a texture; the tile as it was (the
+same picture, 17.07 levels from the processor's on average both before and after). SwiftShader's frame times say nothing here (its card is the processor). The RTX run decides how much of the 3.4 ms this was:
 `node tools/aft-feed-check.mjs --realgpu`.
 
 ### The bridge's effects on the card (`src/walk/render.js`, `render-post.js gpuTail` `o.cover`)

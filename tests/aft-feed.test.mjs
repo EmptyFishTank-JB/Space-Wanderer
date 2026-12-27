@@ -147,3 +147,17 @@ test('the post passes\' small copies, the snapshot and the compose layers: a fee
   P.release();
   assert.equal(calls.filter((c) => c.k === 'deleteTexture').length, 6, 'both sizes of each let go (2 small copies and the snapshot, two sizes)');
 });
+
+test('the check tool\'s breakdown: frames with and without a feed draw apart, and the structure fails on an atlas drawn into or a texture made', async () => {
+  const { feedBreakdown, feedStructure } = await import('../tools/aft-feed-lib.mjs');
+  const fr = (js, feed, gl = {}) => ({ js, gpu: null, feed, gl: { binds: 40, attach: 0, atlasTarget: 0, made: 0, syncs: 0, draws: 39, bytes: 1000, ...gl } });
+  const frames = [fr(6, false), fr(6.2, false), fr(5.8, false), fr(9, true, { binds: 66 }), fr(6.1, false), fr(6, false)];
+  const b = feedBreakdown(frames);
+  assert.equal(b.plain.frames, 5); assert.equal(b.feed.frames, 1); assert.equal(b.plain.js, 6); assert.equal(b.feed.js, 9); assert.equal(b.feedExtra.js, 3); assert.equal(b.feedEvery, 6);
+  assert.equal(b.plain.gpu, null, 'no timer: no card time');
+  assert.deepEqual(feedStructure(b), { ok: true, why: [] });
+  const bad = feedBreakdown([fr(6, false, { atlasTarget: 2, attach: 2 }), fr(9, true, { made: 2 })]);
+  const v = feedStructure(bad);
+  assert.equal(v.ok, false); assert.equal(v.why.length, 2);
+  assert.match(feedStructure(feedBreakdown([fr(6, false)])).why[0], /no frame with a feed draw/);
+});
