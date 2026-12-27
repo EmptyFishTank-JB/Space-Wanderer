@@ -3,6 +3,7 @@
 // the ground (its rings, statics and records), the rocks and plants (scatter), the models, the Beetle's posing, the cab, the aft camera's feed, the sky, the post passes, and the rest.
 //   node tools/drive-profile.mjs [--realgpu] [--terrain v1,v3] [--views chase,cab] [--seconds 20] [--warm 6] [--viewport 640x360] [--scale 1] [--preset HIGH]
 //                                [--system real:sol --body earth] [--profile DIR (a V8 sampling profile of each leg, ranked by part)] [--json out.json] [--shots DIR] [--query 'extra=flags']
+//                                [--glcalls (every WebGL and 2D call timed by name: what a frame waits in)] [--inspect "page expression" (printed before the legs)] [--verbose]
 //   --realgpu  the machine's installed Chrome on its real card (tools/browser-launch.mjs: SW_BROWSER, SW_ANGLE). The card's times need EXT_disjoint_timer_query_webgl2, which a real
 //              card's Chrome has and SwiftShader does not: here the card's column is empty and every number is SwiftShader's processor (it draws on the same cores: say so).
 // The drive: the ship set down on a dry sunlit site with some relief, the Beetle deployed by the game's own lift (dev.boardRover), then driven by the keys (W, S, A, D through the browser's
@@ -23,7 +24,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, flag = (n) => args.includes(n);
 const REAL = realGpu(args), TERRAINS = opt('--terrain', 'v1,v3').split(',').filter(Boolean), VIEWS = opt('--views', 'chase,cab').split(',').filter(Boolean);
 const SECONDS = Number(opt('--seconds', 20)), WARM = Number(opt('--warm', 6)), VP = opt('--viewport', '640x360').split('x').map(Number), SCALE = opt('--scale', '1'), PRESET = opt('--preset', 'HIGH');
-const VERBOSE = flag('--verbose'), GLCALLS = flag('--glcalls'), SYSTEM = opt('--system', 'real:sol'), BODY = opt('--body', 'earth'), PROFILE = opt('--profile', ''), JSON_OUT = opt('--json', ''), SHOTS = opt('--shots', ''), EXTRA = opt('--query', '');
+const VERBOSE = flag('--verbose'), GLCALLS = flag('--glcalls'), INSPECT = opt('--inspect', ''), SYSTEM = opt('--system', 'real:sol'), BODY = opt('--body', 'earth'), PROFILE = opt('--profile', ''), JSON_OUT = opt('--json', ''), SHOTS = opt('--shots', ''), EXTRA = opt('--query', '');
 const TERRAIN_Q = { v1: '', v2: 'terrain=unified&terrainv=2', v3: 'terrain=unified&terrainv=3', v4: 'terrain=unified&terrainv=4' };
 // (a software card bakes the unified surface's material swatches too slowly for its warm-up: there they are left out, as the terrain shot tools leave them; the real card has them)
 const SOFT_Q = { v1: '', v2: 'terrainmat=0', v3: 'terrainmat=0', v4: 'terrainmat=0' };
@@ -35,7 +36,11 @@ try { chromium = await loadChromium(); } catch { console.log('skipped: no Playwr
 const srv = http.createServer((req, res) => {
   const u = decodeURIComponent(new URL(req.url, 'http://x').pathname), file = path.join(ROOT, u === '/' ? 'index.html' : u);
   if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
-  fs.readFile(file, (err, buf) => { if (err) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' }); res.end(buf); });
+  fs.readFile(file, (err, buf) => {
+    if (err) { res.writeHead(404); return res.end(); }
+    // (a software card's frames on a busy machine pass the frame watchdog's 1.5 s four times running, and the card is given up for the processor: its limit lifted there, as the terrain shot tools lift it)
+    if (!REAL && u === '/src/render/gpu/context.js') buf = Buffer.from(String(buf).replace('FRAME_STALL_MS = 1500', 'FRAME_STALL_MS = 1e9'));
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' }); res.end(buf); });
 });
 await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
 const browser = await chromium.launch(REAL ? launchOptions(true) : { args: ['--use-gl=swiftshader', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -98,7 +103,7 @@ async function runTerrain(tv) {
   const q = [`skipmenu=1&system=${encodeURIComponent(SYSTEM)}&renderer=gpu`, REAL ? '' : `gpuframe=1&gpuground=1&gpusea=1&gpureal=1${SOFT_Q[tv] ? `&${SOFT_Q[tv]}` : ''}`, TERRAIN_Q[tv], EXTRA].filter(Boolean).join('&');
   await p.goto(`http://127.0.0.1:${srv.address().port}/?${q}`);
   await p.waitForFunction(() => window.__pilot, null, { timeout: 180000 });
-  if (!REAL) await ev(async () => { (await import('/src/render/gpu/context.js')).setWarmLimitsForTest(36e5, 9e5, 36e5); }); // (SwiftShader's warm-up is slow on a busy machine: its watchdog's limits raised, as the golden run does)
+  if (!REAL) await ev(async () => { (await import('/src/render/gpu/context.js')).setWarmLimitsForTest(36e5, 9e5, 36e5); }); // (SwiftShader's warm-up is slow on a busy machine: its watchdog's limits raised, as the golden run does; the frame watchdog's: the server below)
   await p.waitForFunction((s) => window.__pilot.session && window.__pilot.session.systemId === s, SYSTEM, { timeout: 180000 });
   await sleep(2500);
   await p.waitForFunction(() => window.__pilot.dev && window.__pilot.dev.frameOn(), null, { timeout: 240000 }).catch(() => console.log('the card frame did not come on'));
@@ -136,7 +141,7 @@ async function runTerrain(tv) {
   await sleep(3000);
   await ev(() => window.__pilot.dev.boardRover());
   if (VERBOSE) console.log(`${tv}: the Beetle asked for`);
-  await p.waitForFunction(() => window.__pilot.flying === 'rover', null, { timeout: 30000 });
+  await p.waitForFunction(() => window.__pilot.flying === 'rover', null, { timeout: 120000 }).catch(() => { throw new Error('the Beetle did not come out (the card frame crashed?)'); });
   await sleep(4000);
   // the system's worlds made ready first (world-prep.js prepTick until nothing is pending), as a session that flew down from orbit has them: else the far worlds' maps are made in the
   // legs' frames, a start-up cost and not the drive's
@@ -186,6 +191,7 @@ async function runTerrain(tv) {
     }
   };
   const threadMs = async (cdp) => { const { metrics } = await cdp.send('Performance.getMetrics'); const m = metrics.find((x) => x.name === 'ThreadTime'); return m ? m.value * 1000 : 0; };
+  if (INSPECT) for (let k = 0; k < 3; k++) { await sleep(1500); console.log(`${tv} inspect:`, JSON.stringify(await ev((x) => (0, eval)(x), INSPECT).catch((e) => String(e.message))).slice(0, 3000)); }
   const perf = await ctx.newCDPSession(p); await perf.send('Performance.enable');
   const legs = [];
   for (const view of VIEWS) {
@@ -243,7 +249,7 @@ try {
   for (const tv of TERRAINS) {
     let r = null;
     // (a page lost under the run (a busy machine's memory) is run again, once)
-    try { r = await runTerrain(tv); } catch (e) { if (!/crash|closed|card frame/i.test(String(e && e.message))) throw e; console.log(`${tv}: the page crashed (${String(e.message).split('\n')[0]}); once more`); await liveCtx.close().catch(() => {}); r = await runTerrain(tv); }
+    try { r = await runTerrain(tv); } catch (e) { if (!/crash|closed|card frame|Beetle did not/i.test(String(e && e.message))) throw e; console.log(`${tv}: the page crashed (${String(e.message).split('\n')[0]}); once more`); await liveCtx.close().catch(() => {}); r = await runTerrain(tv); }
     if (r) { runs.push(r); for (const L of r.legs) printLeg(L); if (r.errors.length) console.log(`  page errors: ${r.errors.length}`); } }
 } finally { await browser.close(); srv.close(); }
 if (JSON_OUT) { fs.mkdirSync(path.dirname(path.resolve(JSON_OUT)), { recursive: true }); fs.writeFileSync(JSON_OUT, JSON.stringify({ meta, runs }, null, 1)); console.log(`\n${JSON_OUT}`); }
