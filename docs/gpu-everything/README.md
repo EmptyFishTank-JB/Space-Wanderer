@@ -45,23 +45,17 @@ scenes, before this work).
 | flight | detail scan (rocks, plants, herds records), ground ring records (`frameRecords`), models' instance records | every frame near ground | records, no picture; ground rings were 32% of a 30 ms city frame before the reuse of grid vertices | record reuse when the eye has not moved; not done |
 | flight | ground cloud shade: the coarse field (`cloudShadeField`) where the full shadow volume is off | low settings only | a small upload a frame | cache by (cell of eye, time step); clouds' area |
 | driving | ~~the rear camera feed on the processor, read back for the cab's tile~~ **done 2026-12-26** (below, "The aft camera"): with the real model's cab and the one GPU frame the card draws the feed into a texture of its own and writes the tile on the card. Still the processor's: the old flat cab (the Beetle model off), which draws the processor's feed as before | Beetle cockpit view | | |
-| helm and walking | the whole interior (`src/walk/render.js` on `raster.js`), people, fx, AO/fog, and the hull through the glass (`render/hull3d.js`). **Since 2026-12-26** (below, "The bridge's effects on the card"), where the view outside is seen (the helm, a window), they are drawn onto a clear canvas and laid over the view inside the card's frame, and the picture's own effects run there: nothing read back, the interior uploaded once a frame. With no glass in view the picture is the processor's alone (its effects on the processor's own memory, uploaded by the film look) | every frame aboard | hangar 10.4 ms, drum 8.2 ms CPU on the RTX machine | the walk's raster on the card (below) |
+| helm and walking | the whole interior (`src/walk/render.js` on `raster.js`), people, fx, AO/fog, and the hull through the glass (`render/hull3d.js`). **Since 2026-12-26** (below, "The bridge's effects on the card"), where the view outside is seen (the helm, a window), they are drawn onto a clear canvas and laid over the view inside the card's frame, and the picture's own effects run there. **Since 2026-12-27** (below, "The helm's interior on the card") the card draws that interior itself there: the raster writes its triangles down, the hull its own, and the card draws, occludes, fogs and tints them inside its frame; nothing filled on the processor, no picture sent up. With no glass in view the picture is the processor's alone (its effects on the processor's own memory, uploaded by the film look) | every frame aboard | hangar 10.4 ms, drum 8.2 ms CPU on the RTX machine (before) | the rooms with no glass in view (below) |
 | stations, concourses, promenades | the same walk renderer | every frame | as above | the same |
 | surface and voyage scenes behind glass (`drawSpaceScene`, `drawSurfaceScene`) | 2D canvas, when there is no live `outside` | some walk views | not measured | with the walk pass |
 | speeder and races | the card's (stages 1 to 4), effects as records | | | |
 | maps, menus, HUD, panels | 2D canvas UI layer (not the picture). The galaxy map is one card frame since 2026-12-24 (`docs/galaxy-map/gpu-stage3.md`: no readback, no processor picture, one `drawImage` into the layer); the system map, menus, HUD and panels are drawn on the layer | when open | | the rest on 2D for now (TODO, "Everything on the GPU") |
 
-### The helm bridge's interior on the card (not done)
+### The helm bridge's interior on the card (done 2026-12-27, below)
 
-`TODO.md` asks for the helm bridge on the card to remove the last per-frame upload at the helm. It is not a small move: the bridge is `WalkView`'s software raster (textured polygons, people
-sprites, live screen textures, crosshair picking from its depth), then `hull3d.js`'s own raster for the hull seen through the glass, composed by 2D canvas over the flight frame. Plan:
-
-1. `Raster.poly` records triangles (screen x, y, 1/z, u/z, v/z, texture, shade) instead of filling them, picking tested per triangle at the center pixel only.
-2. A card pass draws them inside the flight frame (where the cab art goes now, `cabOnCard`), textures uploaded when they change.
-3. `hull3d.js` records the same way, drawn before the interior.
-4. `post.js` AO and fog are passes that exist (`GpuPost.ao`, `haze`).
-
-That covers the helm, walking, stations and concourses at once (TODO's stage 7), about two stages.
+The plan was: `Raster.poly` records triangles instead of filling them, picking tested at the center pixel only; a card pass draws them inside the flight frame; `hull3d.js` records the same
+way, drawn before the interior; AO and fog as passes. That is what was built (below, "2026-12-27: the helm's interior on the card"), as a pass of its own rather than in the models'
+pass: the interior's triangles are screen-space already (the walk's own lens and clipping), so drawing them as they are keeps the processor's picture pixel for pixel.
 
 ## 2026-12-26: the aft camera, the bridge's effects, the fallback, and the audit
 
@@ -186,3 +180,58 @@ So on a desktop card with every pass built, what is left is rare scenery and the
 - The tone curve (and on the float frame the boundary: tone, glare, eye) is the view's alone at the bridge, before the interior is laid, as it was when the interior was drawn on the
   canvas after the card's picture; only bloom, FXAA, sharpening, the motion blur and the palette run over both. Bloom there is the byte bloom, not the float frame's.
 - The audit's views are fixed placings (tools/gpu-audit.mjs); the golden run remains the check over a whole play-through.
+
+## 2026-12-27: the helm's interior on the card
+
+All measured on SwiftShader (`?gpureal=1`), so frame times are for shape only; the owner's run decides: `node tools/bridge-card-check.mjs --realgpu`.
+
+What was still the processor's at the helm after 2026-12-26: the whole interior (walls, consoles and their live screens, the bridge's furniture, the lights' lamps, people) filled by the
+walk's raster, the hull round the glass filled by `hull3d.js`, AO and fog on the raster's bytes, and the lot put on a canvas and sent up once a frame (`compose-gl.js overlay`). On the RTX
+that frame was 16.4 ms against the old way's 18.6 ms.
+
+### How (`src/walk/interior-gl.js`, `raster.js` record mode, `hull3d.js renderShip` `o.rec`, `render-post.js gpuTail` `cover.card`)
+
+- **Record, don't fill.** Where the view outside takes a cover inside the card's frame (`m.outside.cover`, COVER on, the canvas the raster's size, no fight's flashes in the frame),
+  `WalkView.render` gives the raster an `InteriorRecord`: `Raster.tri` writes each triangle down (the corners it would fill: screen x, y, 1/z, u/z, v/z, after the near clip, and its
+  material) and works out the crosshair's pick at its one pixel as it would have (nearest there, a texture's hole not counted: `sampleTri`), so `lookAt` names the same thing.
+  `renderShip` writes the hull's flat triangles down (`o.rec`) instead of filling its own picture.
+- **The card draws them** in one pass of its own, inside the flight's GPU frame (the cover's `card()` is called by `gpuTail` at the moment the canvas was laid): the hull by its depth,
+  then the interior by its own over it, into a color target and a 1/z target. Each triangle is an instance, drawn grown by a pixel round, and each pixel is tested in the fragment
+  shader as `tri()` tests it (the three edge weights at the pixel's center, in down to -1e-4; -1e-6 for the hull, as `renderShip`), with 1/z, u/z and v/z from those weights: the
+  card takes the very pixels the processor did, whatever its rasterizer's subpixel precision (SwiftShader's snapping put a whole row in that the processor left out before this).
+  The texel is `tri()`'s (truncated, clamped or wrapped), a texel under half alpha is a hole, the shade its whole-number arithmetic.
+- **The textures** go into one atlas (4096 x 2048 RGBA8), each sent once: by its object, the small ones (up to 16k texels) by a hash of their texels, since the people's sprites and the
+  lift's panel are new objects every frame with the same picture. The live back walls are new pictures every 0.15 s: one texture sent then (32k texels at the render scale). A full
+  atlas starts again with the frame's own.
+- **The effects**: AO on the picture's grid, smoothed, applied (`post.js aoPass`, rule for rule, ULTRA); the fog toward the average color of the interior's pixels (every seventh, as
+  `averageColor`), summed on the card in two small passes (16 x 16, then 1), applied in the end pass with the room's tint and the heat's strobe (source-over, premultiplied, as the
+  canvas held them). `compose-gl.js overlayTex` lays the result where `overlay` laid the canvas: nothing sent up.
+- **The processor keeps what it drew**: anywhere the card's frame does not take the cover (no card, `?cover=0`, `?interior=0`, a jump's old tunnel, the pass failing), and in rooms with
+  no glass in view, the recorded triangles are filled after all (`Raster.replay`, the same picture and pick) and laid as before.
+
+### Measured (`node tools/bridge-card-check.mjs`, SwiftShader, `bridge/numbers.json`)
+
+The tool now runs three ways from the same state (card: the interior on the card; canvas: the 2026-12-26 way, `?interior=0`; old: `?cover=0`) and prints a breakdown and a structural test:
+
+| | card | canvas | old |
+|---|---|---|---|
+| frames with a readback | 0 | 0 | all |
+| triangles filled on the processor a frame | 0 | 310 | 310 |
+| hull pictures filled on the processor | 0 | one a frame | one a frame |
+| the walk's own time a frame (without the view outside), 1X HIGH | ~1 ms | ~4 ms | ~4 ms |
+| the same, 2X with AO (ULTRA's) | 1.6 ms | 17.1 ms | 23.6 ms |
+| picture against old (mean / max levels) | 0 / 1 | 0 / 1 | - |
+
+The card's pass: 310 interior and 1071 hull triangles, 4 passes (7 with AO), 0.3-0.6 ms to send. SwiftShader's whole-frame times say nothing about a card (its card is the
+processor); on a real card the frame loses the walk's raster, the hull's raster, the canvas's upload and AO/fog on the processor. The tool fails if a readback comes back, if the
+processor fills any triangle or hull picture of the helm with the card's interior on, if a frame's interior is not the card's, if the picture moves from the old one by a mean of a
+level, or (`--realgpu` only) if the card's frame is not faster than the old one's. `tests/interior-card.test.mjs` holds the structural test in Node (a stand-in card): no processor
+raster at the helm, every triangle handed over, the same pick, the fallbacks fill.
+
+### What is rough (2026-12-27)
+
+- Rooms with no glass in view (on foot deep inside the ship, a station's inner rooms) are still the processor's raster, uploaded by the film look: the same pass could draw them
+  as the frame's whole picture (a frame with no view outside), not done.
+- A fight's flashes (`drawFx`, pixels into the raster's color) keep a frame on the processor's raster; the duct crawl too.
+- The card's own time for the pass is read where the card has `EXT_disjoint_timer_query_webgl2` (the tool turns it on); SwiftShader has none.
+
