@@ -198,7 +198,7 @@ export function riversOf(body) {
   if (P && P.living && P.riv === undefined) terrainBase3(P, [1, 0, 0]);
   const ground = (n, sM) => groundNoRiv(body, n, sM);
   const canyons = canyonSites(body, G, kn, ground, impactsOf(body).feats);
-  const rv = makeRivers({ Rm: body.R * 1000, seed: G.s128[0] % 1000003, kind: kn.kind, dens: kn.rivers, sea: !!body.seas, ground, canyons, fanK: kn.fans, deltaK: kn.deltas, canyonK: kn.canyons });
+  const rv = makeRivers({ Rm: body.R * 1000, seed: G.s128[0] % 1000003, kind: kn.kind, dens: kn.rivers, sea: !!body.seas, ground, canyons, fanK: kn.fans, deltaK: kn.deltas, canyonK: kn.canyons, shape: planetOn(body) ? 2 : 1 }); // (terrain version 4's valley walls: rivers.js capOf)
   rv.kn = kn;
   if (!(kn.rivers > 0)) rv.levels.length = 0;
   return (body._riv = rv);
