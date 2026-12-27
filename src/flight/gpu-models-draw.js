@@ -259,8 +259,8 @@ export class GpuModels {
     const bind = (unit, tex) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); };
     bind(SAMPLERS.uInst, this.inst); bind(SAMPLERS.uAtlas, this.atlas); bind(SAMPLERS.uRects, this.rects); bind(SAMPLERS.uBaseZ, F.read().z);
     if (plan.skin) { bind(SAMPLERS.uSkin, this.skinTex); gl.uniform1i(u.uSkin0, plan.skin.first); }
+    { const fp = this.feedNow && this.feedNow.pic; bind(SAMPLERS.uFeed, fp ? fp.tex : this.atlas); gl.uniform2i(u.uFeedP, fp ? fp.w : 0, fp ? fp.h : 0); if (fp) this.last.feeds = 1; } // (no feed: a texture bound all the same, never read; before uXf's: the poses' rows below go up to the texture on the unit left active)
     bind(SAMPLERS.uXf, this.xfTex);
-    { const fp = this.feedNow && this.feedNow.pic; bind(SAMPLERS.uFeed, fp ? fp.tex : this.atlas); gl.uniform2i(u.uFeedP, fp ? fp.w : 0, fp ? fp.h : 0); if (fp) this.last.feeds = 1; } // (no feed: a texture bound all the same, never read)
     if (plan.xf) {
       // (a row an instance, each as wide as what it holds: the Beetle's whole row, an animal's few dozen texels)
       plan.xf.slice(0, XF_ROWS).forEach((r, i) => { gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, i, r.length / 4, 1, gl.RGBA, gl.FLOAT, r); this.last.bytes += r.byteLength; });

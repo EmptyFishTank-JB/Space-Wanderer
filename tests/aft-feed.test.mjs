@@ -14,8 +14,8 @@ import { GpuCompose } from '../src/render/gpu/compose-gl.js';
 
 /** A stand-in WebGL2 context: every call logged (name, args), the objects it makes tagged, the answers a draw needs. */
 function fakeGl() {
-  const calls = [];
-  let n = 0;
+  const calls = [], bound = new Map();
+  let n = 0, unit = 0;
   const K = { TEXTURE_2D: 0x0de1, TEXTURE0: 0x84c0, FRAMEBUFFER: 0x8d40, READ_FRAMEBUFFER: 0x8ca8, DRAW_FRAMEBUFFER: 0x8ca9, COLOR_ATTACHMENT0: 0x8ce0, COLOR_ATTACHMENT1: 0x8ce1, FRAMEBUFFER_COMPLETE: 0x8cd5,
     MAX_TEXTURE_SIZE: 0x0d33, NO_ERROR: 0, RGBA: 0x1908, RGBA8: 0x8058, RGBA32F: 0x8814, R32F: 0x822e, RGBA16F: 0x881a, FLOAT: 0x1406, UNSIGNED_BYTE: 0x1401, NONE: 0 };
   const gl = new Proxy(K, {
@@ -29,6 +29,10 @@ function fakeGl() {
       if (k === 'isContextLost') return () => false;
       if (k.startsWith('create')) return (...a) => { const o = { made: k, id: ++n }; calls.push({ k, a, o }); return o; };
       if (k === 'getUniformLocation') return (p, name) => ({ uniform: name });
+      // (the texture each unit holds, so a sending call says which texture it went to: the one on the unit left active)
+      if (k === 'activeTexture') return (u) => { unit = u - K.TEXTURE0; calls.push({ k, a: [u] }); };
+      if (k === 'bindTexture') return (target, tex) => { bound.set(unit, tex); calls.push({ k, a: [target, tex] }); };
+      if (k === 'texSubImage2D') return (...a) => { calls.push({ k, a, to: bound.get(unit) }); };
       return (...a) => { calls.push({ k, a }); return undefined; };
     },
   });
@@ -46,7 +50,7 @@ function drawerWithTile() {
   const w = 8, R = { w, h: w, focal: w, buf: new ArrayBuffer(w * w * 4), depth: new Float32Array(w * w) };
   const E = g.store.mesh('tri', [{ pts: [[-1, -1, 2], [1, -1, 2], [0, 1, 2]], n: null, c: [200, 40, 20], kind: 'hull' }]);
   const I = { mode: MODE.model, q: [0, 0, 0], rows: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], L: [0, 0, 1], U: [0, 0, 1], sun: 1, top: 0, amb: 0.14, env: 1, sc: 1, thrust: 0, charge: 0, dm: 2, fineAt: 4000, gear: 1, dark: 0, pad: -1, lights: 1, excl: 0, inside: 0, front: 0, tint: [0, 0, 0] };
-  const plan = () => planFromInstances(g.store, E, I, R);
+  const plan = () => { const p = planFromInstances(g.store, E, I, R); p.xf = [new Float32Array(12)]; return p; }; // (with a posed part's row: it goes up to the poses' table on the unit left active)
   return { g, gl, calls, K, R, plan, index, PIC, setPic: (p) => { pic = p; } };
 }
 const rectUploads = (calls, n) => calls.filter((c) => c.k === 'texSubImage2D' && c.a[8] instanceof Float32Array && c.a[4] === n * 2 && c.a[5] === 1).map((c) => c.a[8]);
@@ -72,6 +76,9 @@ test('the models\' pass reads the feed\'s picture in its own shader: nothing dra
   assert.deepEqual([...new Set(units)], [SAMPLERS.uFeed]);
   assert.ok(steady.some((c) => c.k === 'uniform2i' && c.a[0] && c.a[0].uniform === 'uFeedP' && c.a[1] === 80 && c.a[2] === 45));
   assert.equal(g.last.feeds, 1);
+  const floats = steady.filter((c) => c.k === 'texSubImage2D' && c.a.includes(K.FLOAT));
+  assert.ok(floats.length > 0 && floats.every((c) => c.to !== g.atlas && c.to !== D.PIC), 'the float tables go to their own textures, never to the atlas or the feed\'s picture');
+  assert.ok(floats.some((c) => c.to === g.xfTex), 'the poses\' rows to the poses\' table');
   // the feed gone (the card lost under it, the processor's feed again): the table goes up unmarked, the size 0 0, the tile its own texels
   D.setPic(null);
   g.draw(D.R, D.plan());
