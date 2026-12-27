@@ -268,8 +268,8 @@ export class GpuBubbles {
     return t;
   }
   /**
-   * The world's textures up, only what changed since the last picture (bubbles-world.js WorldTex.take: whole where a copy was made or grew
-   * or most of it changed, else its runs of texels). Counts what went up in bubbleUploads.
+   * The world's textures up, only what changed since the last picture (bubbles-world.js WorldTex.takeRects: whole where a copy was made or grew
+   * or most of it changed, else a few rectangles round its runs of texels). Counts what went up in bubbleUploads.
    */
   uploadWorld(world) {
     const gl = this.gl, ws = this.wstore || (this.wstore = {});
@@ -286,12 +286,12 @@ export class GpuBubbles {
         gl.texStorage2D(gl.TEXTURE_2D, 1, one ? gl.R32F : gl.RGBA32F, TEXW, T.rows);
         for (const [k, val] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, val);
       } else gl.bindTexture(gl.TEXTURE_2D, st.tex);
-      const up = T.take();
+      const up = T.takeRects(); // (a few rectangles a texture, not a call for every run of texels written: WorldTex.takeRects)
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       if (fresh || up.full) { gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, TEXW, T.rows, one ? gl.RED : gl.RGBA, gl.FLOAT, T.data); texels += TEXW * T.rows; calls++; bytes += T.data.byteLength; continue; }
-      for (const [a, b] of up.runs) {
-        const y = Math.floor(a / TEXW), x = a - y * TEXW, n = b - a;
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, n, 1, one ? gl.RED : gl.RGBA, gl.FLOAT, T.data.subarray(a * T.ch, b * T.ch));
+      for (const [x, y, w, h] of up.rects) {
+        const a = y * TEXW + x, n = h > 1 ? TEXW * h : w; // (a band of whole rows, or a span of one)
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, one ? gl.RED : gl.RGBA, gl.FLOAT, T.data.subarray(a * T.ch, (a + n) * T.ch));
         texels += n; calls++; bytes += n * T.ch * 4;
       }
     }
