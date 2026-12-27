@@ -18,7 +18,7 @@ import { realGpu, loadChromium, launchOptions } from './browser-launch.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, flag = (n) => args.includes(n);
-const REAL = realGpu(args), FRAMES = Number(opt('--frames', 20)), JSON_OUT = opt('--json', ''), CPU = flag('--cpu'), PROFILE = flag('--profile'), TOP = Number(opt('--top', 25));
+const REAL = realGpu(args), FRAMES = Number(opt('--frames', 20)), JSON_OUT = opt('--json', ''), CPU = flag('--cpu'), PROFILE = flag('--profile'), TOP = Number(opt('--top', 25)), WORST = flag('--worst');
 const MOTIONS = opt('--motion', 'orbit,pan').split(','), TERR = opt('--territory', 'bubbles'), DECK = opt('--deck', 'on') !== 'off';
 let chromium;
 try { chromium = await loadChromium(); } catch { console.log('skipped: no Playwright (set PLAYWRIGHT)'); process.exit(0); }
@@ -62,7 +62,7 @@ try {
   const cdp = PROFILE ? await ctx.newCDPSession(p) : null;
   if (cdp) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 100 }); }
   const cases = opt('--cases', '') ? opt('--cases', '').split(',') : await p.evaluate(() => window.stage3.cases);
-  console.log('case          motion path  ms med  rec ms  rec p90  card ms  stars  readPx pictures  tables n(kB)  buffers n(kB)  draws');
+  console.log('case          motion path  ms med  ms max@i  rec ms  rec p90  card ms  stars  readPx pictures  tables n(kB)  buffers n(kB)  draws');
   for (const name of cases) for (const motion of MOTIONS) for (const gpu of CPU ? [true, false] : [true]) {
     await p.evaluate(([n, g, t, d]) => window.stage3.measure(n, { gpu: g, frames: 2, territory: t, deck: d }), [name, gpu, TERR, DECK]); // (a warm-up)
     if (cdp && gpu) await cdp.send('Profiler.start');
@@ -70,7 +70,8 @@ try {
     if (cdp && gpu) r.profile = summarize((await cdp.send('Profiler.stop')).profile);
     r.motion = motion;
     out.rows.push(r);
-    console.log(`${name.padEnd(13)} ${motion.padEnd(6)} ${gpu ? 'card' : 'cpu '}  ${r.msMedian.toFixed(1).padStart(6)}  ${r.recMs.toFixed(2).padStart(6)}  ${(r.recP90 ?? r.recMs).toFixed(2).padStart(7)}  ${r.cardMs.toFixed(1).padStart(7)}  ${String(r.drawnStars).padStart(5)}  ${String(r.readPixels).padStart(6)} ${String(r.pictures).padStart(8)}  ${`${r.tables}(${(r.tableBytes / 1024).toFixed(1)})`.padStart(12)}  ${`${r.buffers}(${(r.bufferBytes / 1024).toFixed(1)})`.padStart(13)}  ${String(r.draws).padStart(5)}`);
+    console.log(`${name.padEnd(13)} ${motion.padEnd(6)} ${gpu ? 'card' : 'cpu '}  ${r.msMedian.toFixed(1).padStart(6)}  ${`${r.msMax.toFixed(1)}@${r.msMaxAt}`.padStart(8)}  ${r.recMs.toFixed(2).padStart(6)}  ${(r.recP90 ?? r.recMs).toFixed(2).padStart(7)}  ${r.cardMs.toFixed(1).padStart(7)}  ${String(r.drawnStars).padStart(5)}  ${String(r.readPixels).padStart(6)} ${String(r.pictures).padStart(8)}  ${`${r.tables}(${(r.tableBytes / 1024).toFixed(1)})`.padStart(12)}  ${`${r.buffers}(${(r.bufferBytes / 1024).toFixed(1)})`.padStart(13)}  ${String(r.draws).padStart(5)}`);
+    if (WORST || r.msMax > Math.max(2 * r.msMedian, r.msMedian + 8)) console.log(`  worst frame ${r.msMaxAt}: ${r.msMax.toFixed(1)} ms (rec ${r.recMax.toFixed(1)}, card ${r.cardMax.toFixed(1)}, buffers ${r.maxBuffers}(${(r.maxBufferBytes / 1024).toFixed(1)} kB), tables ${r.maxTables}(${(r.maxTableBytes / 1024).toFixed(1)} kB)); p90 ${r.msP90.toFixed(1)}${WORST ? `; frames: ${r.perFrame.join(' ')}` : ''}`);
     if (r.profile) {
       const P = r.profile, per = (ms) => (ms / FRAMES).toFixed(2).padStart(6);
       console.log(`  profile: ${per(P.total)} ms a frame sampled; stages (inclusive, ms a frame): ${P.incl.map(([k, v]) => `${k} ${per(v).trim()}`).join(', ')}`);
