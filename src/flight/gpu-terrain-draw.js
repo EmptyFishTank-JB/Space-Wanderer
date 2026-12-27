@@ -15,7 +15,7 @@ import { NS, N, PATCH_VERTS, INST_TEXELS, LAYERS, MAX_PATCHES, MAX_ISL, MAX_CRAT
 import { GROUND_FLOATS, packGround } from './gpu-ground.js';
 import { TEX_W, TEX_H, meanTempC } from '../render/celestial.js';
 import { fineMap, fineMapStats } from './gpu-fine-map.js';
-import { TerrainMaterials, MAT_BUMP } from './gpu-terrain-materials.js';
+import { TerrainMaterials, MAT_BUMP, ruledMode } from './gpu-terrain-materials.js';
 import { eMinOf } from './landforms.js';
 import { impactList, packImpacts, MAX_IMP, IMP_TEXELS, IMP_ROWS } from './impacts.js';
 import { riverList, packRivers, MAX_RIV, RIV_TEXELS, RIV_ROWS } from './rivers.js';
@@ -121,7 +121,7 @@ export class GpuTerrain {
     this.dMatK = gl.getUniformLocation(this.dp, 'uMatK'); this.dMatW = gl.getUniformLocation(this.dp, 'uMatW');
     // the materials (stage 2): baked on the card a frame at a time; without them the stage 1 look
     this.mats = null;
-    { const q = /[?&]matdebug=(\d)/.exec(typeof location !== 'undefined' ? location.search : ''), c = /[?&]matcost=(\d+)/.exec(typeof location !== 'undefined' ? location.search : ''); this.matDebug = q ? +q[1] : 0; this.matCost = c ? +c[1] : 0; }
+    { const q = /[?&]matdebug=(\d)/.exec(typeof location !== 'undefined' ? location.search : ''), c = /[?&]matcost=(\d+)/.exec(typeof location !== 'undefined' ? location.search : ''); this.matDebug = q ? +q[1] : 0; this.matCost = c ? +c[1] : 0; this.matSearch = typeof location !== 'undefined' ? location.search : ''; }
     if (!/[?&]terrainmat=0/.test(typeof location !== 'undefined' ? location.search : '')) { try { this.mats = new TerrainMaterials(gl, TERRAIN_SAMPLERS.uMatA, TERRAIN_SAMPLERS.uMatB); } catch (e) { console.warn('The terrain materials are off here.', e); } }
   }
   blankTex(unit) {
@@ -427,7 +427,7 @@ export class GpuTerrain {
     const mats = this.mats;
     if (mats) mats.bind();
     const bb = body.b || body;
-    gl.uniform4f(this.dMatK, mats && mats.count ? 1 : 0, MAT_BUMP, mats ? mats.mask : 0, c.tex && c.tex.snowA ? 1 : 0); // (w: the planet generator's ground, its map carrying the climate: gpu-terrain-materials.js MAT_RULED)
+    gl.uniform4f(this.dMatK, mats && mats.count ? 1 : 0, MAT_BUMP, mats ? mats.mask : 0, ruledMode(!!(c.tex && c.tex.snowA), this.matSearch)); // (w: 1 the planet generator's ground, its map carrying the climate; 2 elsewhere: gpu-terrain-materials.js ruledMode)
     gl.uniform4f(this.dMatW, (bb.tempK || body.tempK || 0) > 600 ? 1 : (bb.volcanism || body.volcanism) && bb.type !== 'earth_like' ? 0.7 : 0, /* (a hot world is lava; a volcanic one that is not a living world, partly; Earth is not) */ params.P && params.P.icy ? 1 : 0, typeof window !== 'undefined' && window.__matCost !== undefined ? window.__matCost : this.matCost, this.matDebug);
     const U = this.du2, atmo = c.atmo || 0;
     gl.uniform1i(U.uS2, stage2 ? 1 : 0);
