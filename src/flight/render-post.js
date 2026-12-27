@@ -70,7 +70,7 @@ import { gpuSea } from './gpu-sea-draw.js';
 import { FxList } from './gpu-fx.js';
 import { OverlayList, OV } from './gpu-overlays.js';
 import { gpuOverlays } from './gpu-overlays-draw.js';
-import { cloudShadeField } from './gpu-clouds.js';
+import { cloudShadeField, CloudShadeCache } from './gpu-clouds.js';
 import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
 import { gpuFx } from './gpu-fx-draw.js';
 import { gpuProps } from './gpu-props-draw.js';
@@ -86,7 +86,7 @@ import { packSites, MAX_SITES } from '../city/lights.js';
 import { paletteOf } from '../city/palette.js';
 import { strHash } from '../render/gfx.js';
 import { planProps } from './trackside.js';
-import { planGround, canDrawGround, nearestLamps, MAX_LAMPS } from './gpu-ground.js';
+import { planGround, canDrawGround, nearestLamps, MAX_LAMPS, staticsAhead } from './gpu-ground.js';
 import { gpuGround } from './gpu-ground-draw.js';
 import { gpuUnder } from './gpu-under-draw.js';
 import { planUnder, UNDER_FLOATS } from './gpu-under.js';
@@ -95,9 +95,11 @@ import { planLakes, LAKES_FLOATS } from './gpu-lakes.js';
 import { skyOf, rimOf, CLOUD_C } from '../render/celestial.js';
 import { lookOfAny } from '../render/looks.js';
 import { seaKOf } from './sea.js';
-import { groundGrids } from './ground.js';
+import { groundGrids, groundGridsAhead, finestKey } from './ground.js';
 import { rotate, relief, standOf } from './world3d.js';
 import { typePalette, bodyTexture } from '../render/celestial.js';
+import { textureReady, airK, TEX_W, TEX_H, ringGeom, ringProfile } from '../render/celestial.js';
+import { planetshineFrame, psUniforms, colorGrid, flatGrid, PS } from './planetshine.js';
 import { mul } from '../render/gfx.js';
 import { terrainWanted, terrainFarWanted, terrainBody, terrainParamsOf, selectPatches, maxLevel, coverAt, TAU } from './gpu-terrain.js';
 import { gpuTerrain, lightFlags } from './gpu-terrain-draw.js';
@@ -131,6 +133,8 @@ function wxForced(search) {
   const m = /[?&]wx=([a-z]+)/.exec(search || '');
   return m && WX_FORCED[m[1]] ? WX_FORCED[m[1]] : null;
 }
+/** The near rings made ahead of the eye: for where it will be this many seconds on, this many ms of a frame (groundAhead). */
+export const AHEAD_S = 0.5, AHEAD_MS = 1.2;
 export class GraphicsRenderer extends SpaceRenderer {
   constructor() {
     super();
@@ -376,8 +380,12 @@ export class GraphicsRenderer extends SpaceRenderer {
     // (o.cover: a picture the processor drew to lie over this view, a canvas of the frame's size with its alpha: the walked interior and the hull round the glass at the helm, src/walk/render.js.
     // The view outside ends first as it would alone (its tone curve; a float frame's boundary, glare and eye), the cover is laid over it, then the picture's own effects run on the two as one:
     // the order the app's effects on the processor had (they read the canvas the interior was drawn on), now on the card)
-    const cover = X && o.cover && o.cover.width === F.w && o.cover.height === F.h ? o.cover : null;
+    let cover = X && o.cover && o.cover.width === F.w && o.cover.height === F.h ? o.cover : null;
     this.coverDrawn = false;
+    if (cover && cover.card) { // (the interior drawn by the card itself, src/walk/interior-gl.js: a texture, nothing sent up but its new textures; null where the card failed: no cover, the walk fills it on the processor)
+      const k = cover.card();
+      if (k && k.tex) { cover = { tex: k.tex }; F.counts.passes += k.passes | 0; if (k.uploads) F.counts.uploads++; } else cover = null;
+    }
     this.stats.hdrLook = null;
     if (cover) G2 = this.coverEnd({ X, C, F, cover, fx, tu, quant, hdr, P, done, used });
     else {
@@ -498,7 +506,8 @@ export class GraphicsRenderer extends SpaceRenderer {
   coverEnd({ X, C, F, cover, fx, tu, quant, hdr, P, done, used }) {
     let G = F;
     if (hdr) G = X.boundary(F, tu, !quant, this.hdrLook(X, F, fx, tu, P)); else if (tu) C.tone(F, tu);
-    C.overlay(G, cover, 'over'); this.coverDrawn = true;
+    if (cover.tex) C.overlayTex(G, cover.tex, 'over'); else C.overlay(G, cover, 'over');
+    this.coverDrawn = true;
     used.add(G);
     if (fx && fx.ssaa) { const S2 = X.frame2(fx.ssaa.w, fx.ssaa.h, 'ldr'); X.downsample(G, S2); G = S2; done.ssaa = true; used.add(G); }
     if (fx && fx.bloom) { X.bloom(G, bloomOptions(fx.bloom, fx.scale)); done.bloom = true; }
@@ -618,7 +627,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     try {
       const t0 = performance.now();
       // (the card's own settings, its stages 2 to 5 (gpu-air-glsl.js): rays finer than the processor's, 3 px at 1x (107 x 60), the grid of settings about as many points; the processor's Fm is left as it was, for the way back)
-      if (!(this.o.post && this.o.post.giantAir2 === false)) Fc = { ...Fm, fx2: true, step: Math.max(2, Math.round(Fm.step * 0.75)), G: 6 };
+      if (!(this.o.post && this.o.post.giantAir2 === false)) Fc = { ...Fm, fx2: true, step: Math.max(2, Math.round(Fm.step * 0.75)), G: 6, airDefs: (this.o.post && this.o.post.airDefs) || '' }; // (airDefs: the march's defines, gpu-air-glsl.js marchFs: 'AIR_NT8' the stage 5 noise, for before and after on a card)
       A.prepare(Fc);
       GA.march(A, Fc, { w: Fc.w, h: Fc.h, focal: Fc.focal, cx: Fc.w / 2, cy: Fc.h / 2, cam: { f: Fc.f, r: Fc.r, u: Fc.u } }, Fc.fade || 0);
       GA.ok();
@@ -862,15 +871,34 @@ export class GraphicsRenderer extends SpaceRenderer {
       const cloudC = { body: c.body, tex: c.tex, eyeB: c.eyeB, fB: c.fB, rB: c.rB, uB: c.uB, Lb: c.Lb, overG: c.overG, cloudOff: cloudOffOf(c.body, this.o.scene.mt ?? o.t ?? 0), clim: gpuNearCloudWanted() && gpuCloud3dSteps(o.post.cloud3d) > 0 && c.body.atmosphere !== 'none' ? climateOf(c.body) : null };
       // (the layered weather on: the ground's shade is the sun's optical depth through all ten genera, drawn on the card this frame (gpu-sea-draw.js shadowField); else the coarse field below)
       const cloudTex = this.fxOn(o, 'clouds') ? this.shadowOnCard(c, R, o) : null;
-      const cloud = !this.fxOn(o, 'clouds') || cloudTex ? false : cloudShadeField(cloudC, { W: R.w, H: R.h, focal: R.focal }, this.cloudBuf || (this.cloudBuf = new Uint8Array((CLOUD_NODES + 1) * (CLOUD_NODES_H + 1))));
+      const cloud = !this.fxOn(o, 'clouds') || cloudTex ? false : cloudShadeField(cloudC, { W: R.w, H: R.h, focal: R.focal }, this.cloudBuf || (this.cloudBuf = new Uint8Array((CLOUD_NODES + 1) * (CLOUD_NODES_H + 1))), this.cloudCache || (this.cloudCache = new CloudShadeCache())); // (the volume's shade kept on a lattice of the cloud field between frames: gpu-clouds.js)
       fx = { cloud: cloud ? this.cloudBuf : null, cloudTex, lamps: this.fxOn(o, 'lamps') };
     }
     // (the seabed only where there is a sea: without one, ground under the datum (a low plain, a basin) is dry ground, and was drawn as a floor in the dark under water)
     const run = { hand: this.handK ?? 1, plan, view: { W: R.w, H: R.h, focal: R.focal }, origin, sink, fx, crisp: !!o.post.crisp, seamless: !!(o.post.crisp && o.post.seamless), seabed: !!(o.post.crisp && o.post.seabed), fill: !!(o.post.crisp && o.post.fill), c: { ...c, landC } };
     if (!c.body.seas) run.seabed = false;
     const ok = G.drawGround(R, run, o);
+    if (ok) this.groundAhead(c);
     this.stats.gpuGround = { ok, reason: ok ? '' : `the card failed: ${G.error || '?'}`, ms: +(performance.now() - t0).toFixed(2), ...(G.last || {}), px: R.w * R.h };
     return ok ? { tris: G.last.tris } : false;
+  }
+  /**
+   * The rings the eye will cross into, made ahead of it (the drive-out profile, docs/perf/drive-profile/README.md): where the eye has moved since the last frame, the grids for where it will be
+   * AHEAD_S on at its speed (ground.js groundGridsAhead) and their statics (gpu-ground.js staticsAhead), AHEAD_MS a frame, kept where the frame that crosses into them finds them; nothing where the
+   * eye is still or would stay in the grids it is in. The ground drawn is the same: only when its tables are made changes.
+   */
+  groundAhead(c) {
+    if (c.o && c.o.post && c.o.post.feed) return; // (the aft camera's own view: the main view's makes them)
+    const now = performance.now(), e = c.eyeB, L = this.aheadEye;
+    this.aheadEye = { e: [e[0], e[1], e[2]], t: now, body: c.body };
+    if (!L || L.body !== c.body || !(now > L.t) || now - L.t > 500) return;
+    const k = (AHEAD_S * 1000) / (now - L.t), A = [e[0] + (e[0] - L.e[0]) * k, e[1] + (e[1] - L.e[1]) * k, e[2] + (e[2] - L.e[2]) * k];
+    const m = Math.hypot(A[0] - e[0], A[1] - e[1], A[2] - e[2]) * 1000;
+    if (m < 1 || m > 400) return; // (parked, or flying faster than the near rings matter for)
+    const alt = Math.max(0.0005, c.overG), nbA = v3.norm(A);
+    if (finestKey(c.body, nbA, alt) === finestKey(c.body, c.nb, alt)) return;
+    const until = now + AHEAD_MS, grids = groundGridsAhead(c.body, nbA, alt, until), o = c.o;
+    if (grids) staticsAhead({ body: c.body, tex: c.tex, nearAlt: c.near.alt, rockC: c.rock, crisp: !!(o && o.post && o.post.crisp), seabed: !!(o && o.post && o.post.crisp && o.post.seabed) }, grids, until);
   }
   /**
    * The rocks, stones and plants on the unified surface (gpu-terrain.js, which has no rings for them): the ones detail() finds, drawn by the card's ground pass with no ring in it, by depth into the frame
@@ -1415,7 +1443,8 @@ export class GraphicsRenderer extends SpaceRenderer {
     const herds = kin && kin.length ? herdInstances(kin, hp.frame, wild ? HP.eyeB : hp.eye, R.focal) : null; // (the herds by species: herds.js; a generated world's: wild-herds.js)
     const ck = o.cockpit && lastOn(o.post, 'cockpit') && this.F && this.G ? o.cockpit : null, ckSets = ck ? cockpitSet(ck.mesh) : null;
     const ckInst = ck ? cockpitInstances(ck, o.cam, MODE) : null, cockpit = ck ? ckSets.map((e) => ({ ...e, I: ckInst.find((x) => x.which === e.which).I })) : null;
-    const plan = planScene(store, o, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes(), fauna, airLight: !!AL, beasts, herds, cockpit, baked: !!(o.post && o.post.baked) });
+    const ps = this.planetshineOf(o); // (the light the worlds throw back on the models, and a world's shadow on them: planetshine.js)
+    const plan = planScene(store, o, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes(), fauna, airLight: !!AL, beasts, herds, cockpit, baked: !!(o.post && o.post.baked), ps });
     if (!plan) return false;
     if (AL) plan.airLight = AL;
     const sent = plan.track || plan.last || this.F ? true : sceneWorth(plan, G.cost); // (a race's track was handed over for the card by a session that knew it could: always sent; so is a cockpit or a herd, which the processor would have to draw into a layer of its own)
@@ -1547,6 +1576,44 @@ export class GraphicsRenderer extends SpaceRenderer {
    * card already, the march's): where the air of this frame is the card's (airCard), and o.post.airLight is not false (the parity page's and the tests' own before: one sample at each hull's middle,
    * as stage 5e had it). Else null: the instances carry the processor's one sample, as before.
    */
+  planetshineOf(o) {
+    // (the PLANETSHINE row, o.post.planetshine: the game's view and the menus pass it, true by default; a frame that does not say (the parity pages, the tools' own frames) has none, and the star's light as
+    // before, so the card still matches the processor there; the card's alone, the processor draws its models as ever)
+    if (!o.scene || !o.scene.bodies || !o.cam || !(o.post && o.post.planetshine === true)) { this.stats.planetshine = null; return null; }
+    const seed = o.scene.texSeed, grids = this.psGrids || (this.psGrids = new WeakMap());
+    const gridOf = (b) => {
+      // (its map in coarse cells once it is built, kept by the texture; until then its palette's main color)
+      if (seed !== undefined && textureReady(b.b, seed)) {
+        const tex = bodyTexture(b.b, seed);
+        let G = grids.get(tex);
+        if (!G) { G = colorGrid(tex, TEX_W, TEX_H); grids.set(tex, G); }
+        return G;
+      }
+      const pal = typePalette(b.b);
+      return flatGrid(pal.a || pal.ocean || pal.base || [150, 150, 150]);
+    };
+    const tintOf = (b) => {
+      const k = atmoOf(b) > 0 ? airK(b.b) : 0;
+      if (!(k > 0)) return null;
+      const c = rimOf(b.b).map((v) => Math.pow(v / 255, 2.2)), L = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+      return L > 0 ? { c: c.map((v) => v / L), k: Math.min(1, k) * PS.airTint } : null;
+    };
+    const airTop = (b) => (solid(b) ? (atmoOf(b) > 0 ? airDepth(b) : Math.max(2, b.R * 0.002)) : 0);
+    const rings = this.psRings || (this.psRings = new WeakMap());
+    const ringOf = (b) => {
+      // (its rings' geometry and color, kept a world)
+      let RG = rings.get(b);
+      if (!RG) {
+        const G = ringGeom(b.b, seed), c = (G.tint || [198, 190, 206]).map((v) => Math.pow(v / 255, 2.2)), L = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] || 1;
+        RG = { ring: G, kAt: (x) => ringProfile(G, x), tint: c.map((v) => v / L) };
+        rings.set(b, RG);
+      }
+      return RG;
+    };
+    const F = planetshineFrame(o.scene, o.cam.p, { gridOf, tintOf, airTop, ringOf, skip: this.airFrame ? this.airFrame.b : null });
+    this.stats.planetshine = { lights: F.lights.map((L) => ({ id: L.id, rgb: L.rgb.map((v) => +v.toFixed(4)), s2: +L.s2.toFixed(3) })), ecl: +F.ecl.toFixed(3) };
+    return { ecl: F.ecl, U: psUniforms(F, o.cam), F };
+  }
   airLightOf(o) {
     const C = this.airCard;
     if (!C || !this.airFrame || (o.post && o.post.airLight === false) || !C.GA.tab || !C.GA.colD) return null;

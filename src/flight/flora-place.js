@@ -8,7 +8,7 @@
 //   - a generated Earth-like world: a climate from the latitude, the world's own temperature (its tempK) and the height (the lapse rate: a tree line on its mountains), and a wetness from
 //     its seed's broad noise and the latitude's rain belts; terrain version 3 leaves its deserts bare (scatter.js dryBare) before this is asked;
 //   - any other living world: the alien families (lantern, fan tree, spiral, cap) and low ground cover, all in the world's own hue (from its seed).
-import { v3, relief } from './world3d.js';
+import { v3, reliefNoRivers } from './world3d.js';
 import { noise3 } from '../render/gfx.js';
 import { earthAt, EARTH_CLASSES } from '../render/earthmap.js';
 import { isSol } from './geology.js';
@@ -83,9 +83,9 @@ export function warmLand(body, ms) {
   if (!J || J.seed !== body.seed) J = body._floraLandJob = { seed: body.seed, k: 0, hs: [] };
   const n = 600, t0 = performance.now(), from = J.k;
   for (; J.k < n; J.k++) {
-    if (J.k > from && performance.now() - t0 >= ms) return false; // (at least one a call, however small the budget: on a world with rivers one read of fresh ground is tens of ms, rivers.js)
+    if (J.k > from && performance.now() - t0 >= ms) return false; // (at least one a call, however small the budget)
     const z = 1 - (2 * (J.k + 0.5)) / n, r = Math.sqrt(1 - z * z), a = J.k * 2.399963229728653, d = [r * Math.cos(a), r * Math.sin(a), z];
-    const h = relief(body, d);
+    const h = reliefNoRivers(body, d); // (the rivers left out: a read of fresh ground with them makes the river network round it, tens of ms each, 600 places over the whole world, a frame each)
     if (h > 0) J.hs.push(h);
   }
   const hs = J.hs.sort((x, y) => x - y);

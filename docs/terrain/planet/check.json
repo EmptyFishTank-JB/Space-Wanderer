@@ -56,8 +56,9 @@
    "world": "earth3",
    "view": "forest",
    "way": "after",
-   "medianMs": 1166.6,
-   "patches": 248
+   "medianMs": 933.3,
+   "patches": 249,
+   "jsMs": 47.86
   },
   {
    "world": "earth3",
@@ -126,8 +127,9 @@
    "world": "earth5",
    "view": "forest",
    "way": "after",
-   "medianMs": 950,
-   "patches": 184
+   "medianMs": 816.5,
+   "patches": 184,
+   "jsMs": 61.84
   },
   {
    "world": "earth5",
@@ -196,8 +198,9 @@
    "world": "earth6",
    "view": "forest",
    "way": "after",
-   "medianMs": 1700,
-   "patches": 235
+   "medianMs": 1449.9,
+   "patches": 235,
+   "jsMs": 52.44
   },
   {
    "world": "earth6",

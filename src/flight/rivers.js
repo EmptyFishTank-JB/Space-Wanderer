@@ -48,8 +48,9 @@ export const gradeOf = (A) => Math.max(0.0004, Math.min(0.25, 0.25 / Math.sqrt(M
  */
 export function makeSeg(a, b, z0, z1, o, id) {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), Rm = Math.hypot(a[0], a[1], a[2]);
-  const R = { kind: RIVK.seg, id, a, b, z0: fr(z0), z1: fr(z1), cw: fr(o.cw), cd: fr(o.cd), fw: fr(o.fw), ws: fr(o.ws), ter: fr(o.ter || 0), hmax: fr(o.hmax), ma: fr(o.ma || 0), mk: Math.max(1, Math.round(o.mk || 1)), sk: fr(o.sk || 0), wet: fr(o.wet || 0), wob: fr(o.wob || 0), wl: fr(o.wl || 1000), seed: (o.seed >>> 0) % 4194304, size: fr(o.size) };
-  R.reach = fr(R.cw + R.fw + (1 + (R.ter > 0 ? 0.28 : 0.06)) * R.hmax / R.ws + R.ma + Math.abs(R.wob) + 1); // (the walls' own wander besides)
+  const R = { kind: RIVK.seg, id, a, b, z0: fr(z0), z1: fr(z1), cw: fr(o.cw), cd: fr(o.cd), fw: fr(o.fw), ws: fr(o.ws), ter: fr(o.ter || 0), hmax: fr(o.hmax), ma: fr(o.ma || 0), mk: Math.max(1, Math.round(o.mk || 1)), sk: fr(o.sk || 0), wet: fr(o.wet || 0), wob: fr(o.wob || 0), wl: fr(o.wl || 1000), seed: (o.seed >>> 0) % 4194304, size: fr(o.size), v: o.v === 2 && !(o.ter > 0) ? 2 : 1 };
+  // (the walls' own wander besides; shape 2's foot (sk, its radius) and spurs (spurOf) push them out too)
+  R.reach = fr(R.cw + R.fw + (R.v === 2 ? (1.06 + spurOf(R.ws)) * R.hmax / R.ws + R.sk : (1 + (R.ter > 0 ? 0.28 : 0.06)) * R.hmax / R.ws) + R.ma + Math.abs(R.wob) + 1);
   R.mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
   R.sag = R.reach + (L * L) / (4 * Rm) + 2; // (its every effect lies within this of its straight line: the chord's sag under the sphere besides)
   R.bound = L / 2 + R.sag; // (and within this of its middle)
@@ -64,6 +65,8 @@ export function makeFan(a, axis, R, za, zt, half, build, nd, cw, cd, wet, seed, 
   F.reach = fr(F.R * 1.05); F.mid = a; F.bound = F.reach + 2; F.sag = F.bound;
   return F;
 }
+/** Shape 2's spurs: how far (a share of the walls' span) they push the upper walls in and out, more in a steep young valley (its interlocking spurs) than a broad old one. */
+const spurOf = (ws) => 0.1 + 0.1 * clamp01((ws - 0.06) / 0.34);
 const byOrder = (p, q) => q.kind - p.kind || q.size - p.size || p.id - q.id;
 
 // ───────── the network ─────────
@@ -71,7 +74,7 @@ const RIVER_MIN_CELL = 450;
 /**
  * A world's river network (made once; the cells' nodes made on first ask and kept). o: { Rm, seed, kind ('wet' | 'dry'), dens (0..1: how many of the levels), sea (a world with seas), ground(n, sM) =>
  * { h (m), wet (bool), arid (0..1), rain (opt: the share of the flow the place's climate gives, terrain version 4's planet generator) } the ground with no rivers at spacing sM, canyons (river-sites.js records), fanK, canyonK (the generated canyons' depth), deltaK,
- * prune (false: cellRecs makes every node of its square, for the tests that check mayReach changes nothing) }.
+ * prune (false: cellRecs makes every node of its square, for the tests that check mayReach changes nothing), shape (2: terrain version 4's valley walls, see capOf; else version 3's) }.
  */
 export function makeRivers(o) {
   const Rm = o.Rm, L0 = latticeLevel(Rm, 150000), levels = [];
@@ -280,8 +283,12 @@ function shapeOf(rv, k, A, I, arid, Ls) {
   const lam = 24 * cw, flat = 1 - smooth(15, 120, I);
   const ma = Math.min(0.1 * lam, 0.4 * fw) * flat * (rv.kind === 'dry' ? 0.5 : 1), mk = Math.max(1, Math.round((2 * Ls) / lam));
   const ter = canyon > 0.05 ? mix(40, 160, rnd(rv.seed, k, Math.floor(A), 3)) : 0;
-  const wob = 0.1 * Ls, budget = Math.max(5, ((0.9 * cell - cw - fw - ma - wob) * ws) / 1.28), hmax = Math.min(1.3 * I + 40, 2500, budget);
-  return { cw, cd: cd * (rv.kind === 'dry' ? 0.6 : 1), fw, ws, ter, hmax, ma, mk, sk: Math.min(30, 4 + 0.05 * hmax) * (1 - 0.7 * canyon), wob, wl: Math.max(200, Ls / 3), size: cell };
+  const v2 = rv.shape === 2 && !(ter > 0); // (shape 2: a valley's own walls, not a canyon's strata)
+  if (v2) ws *= 0.65; // (its eased cut steepens the walls' lower half to about 1.7 times ws and rounds their upper: the same steepest slope as version 3's straight walls, a little under)
+  const wob = 0.1 * Ls, budget = Math.max(5, ((0.9 * cell - cw - fw - ma - wob) * ws) / (v2 ? 1.5 : 1.28)), hmax = Math.min(1.3 * I + 40, 2500, budget);
+  // (shape 2: sk is the radius of the walls' foot, a share of their span: a young V's narrow, an old valley's broad)
+  const sk = v2 ? mix(0.2, 0.06, mtn) * (hmax / ws) : Math.min(30, 4 + 0.05 * hmax) * (1 - 0.7 * canyon);
+  return { cw, cd: cd * (rv.kind === 'dry' ? 0.6 : 1), fw, ws, ter, hmax, ma, mk, sk, wob, wl: Math.max(200, Ls / 3), size: cell, v: v2 ? 2 : 1 };
 }
 function recordsOf(rv, N) {
   const pts = pathOf(rv, N), T = N.tgt, out = [];
@@ -335,7 +342,8 @@ export function cellRecs(rv, k, f, ix, iy) {
  * making each would ask the ground round it and the coarser levels round that (a few thousand nodes for one point of fresh ground). The bounds follow recordsOf, pathOf and shapeOf:
  *  - a piece lies on the path from the node to its target T (Dt away), its middle point at most 0.531 Dt out (pushed aside by up to 0.18 of the way): a piece's middle and half length together
  *    reach at most 1.032 Dt from the node, past which its bound adds its reach and the chord's sag;
- *  - its reach is at most 0.9 cells and a meter where the walls' height is held by the cell's budget, else (held to 5 m) the channel, floor, meanders and wander besides 6.4 / 0.06 m of wall;
+ *  - its reach is at most 0.9 cells and a meter where the walls' height is held by the cell's budget, else (held to 5 m) the channel, floor, meanders and wander besides 6.4 / 0.06 m of wall
+ *    (shape 2's: 7.5 / 0.039, its foot and spurs besides and its gentlest walls 0.65 of version 3's);
  *  - a delta's apex is the node (radius at most 0.8 of the path), an alluvial fan's the target (radius at most half a cell, by fanK).
  * Exact: a node passed by has no record the list would take, so the list is the same, in the same order.
  */
@@ -370,7 +378,7 @@ function reachOf(rv, k, f, x, y) {
     for (let c = 0; c < 4; c++) { const q = faceDir(f, -1 + (2 * (c & 1 ? x + 2 : x - 1)) / K, -1 + (2 * (c & 2 ? y + 2 : y - 1)) / K, Q); Dt = Math.max(Dt, Math.hypot(q[0] - n[0], q[1] - n[1], q[2] - n[2]) * Rm + 1); }
   } else for (const [g, a, b] of neighbors(rv, k, f, x, y)) { const q = nodeDir(rv, k, g, a, b); Dt = Math.max(Dt, Math.hypot(q[0] - n[0], q[1] - n[1], q[2] - n[2]) * Rm + 1); }
   const fanK = Math.max(0, rv.fanK ?? 1), A = (cell * cell) / 1e6 * Af, cw = 0.6 * Math.sqrt(A), cd = 0.27 * A ** 0.3;
-  const lim = Math.max(1.04 * Dt + (0.25 * Dt * Dt) / Rm + Math.max(0.9 * cell, cw + 1.4 * (12 * cw + 0.06 * (cd + 2500)) + 0.06 * Dt + 6.4 / 0.06) + 5, 0.9 * Dt + 3, Dt + 0.53 * cell * fanK + 3) + 1;
+  const lim = Math.max(1.04 * Dt + (0.25 * Dt * Dt) / Rm + Math.max(0.9 * cell, cw + 1.4 * (12 * cw + 0.06 * (cd + 2500)) + 0.06 * Dt + (rv.shape === 2 ? 7.5 / 0.039 : 6.4 / 0.06)) + 5, 0.9 * Dt + 3, Dt + 0.53 * cell * fanK + 3) + 1;
   return { x: n[0] * Rm, y: n[1] * Rm, z: n[2] * Rm, lim, Dt };
 }
 /** Whether a record's effect may reach within r of the point p (m): by its straight line (a fan by its apex). */
@@ -450,7 +458,7 @@ export function packRivers(list, mid, data, row) {
       data[o + 8] = R.z0; data[o + 9] = R.z1; data[o + 10] = R.cw; data[o + 11] = R.cd;
       data[o + 12] = R.fw; data[o + 13] = R.ws; data[o + 14] = R.ter; data[o + 15] = R.hmax;
       data[o + 16] = R.ma; data[o + 17] = R.mk; data[o + 18] = R.sk; data[o + 19] = R.wet;
-      data[o + 20] = R.wob; data[o + 21] = R.wl; data[o + 22] = R.seed; data[o + 23] = R.reach;
+      data[o + 20] = R.wob; data[o + 21] = R.wl; data[o + 22] = R.seed + (R.v === 2 ? 4194304 : 0); data[o + 23] = R.reach; // (shape 2 in the seed's 23rd bit)
     } else {
       data[o + 4] = R.b[0]; data[o + 5] = R.b[1]; data[o + 6] = R.b[2]; data[o + 7] = R.size;
       data[o + 8] = R.za; data[o + 9] = R.zt; data[o + 10] = R.R; data[o + 11] = R.ch;
@@ -467,12 +475,22 @@ export function packRivers(list, mid, data, row) {
 const smin = (a, b, k) => { if (k <= 0) return Math.min(a, b); const h = clamp01(0.5 + (0.5 * (b - a)) / k); return mix(b, a, h) - k * h * (1 - h); };
 /** The walls' wander along a river: a smooth value noise of its own, -1..1. */
 function wander(seed, x) { const i = Math.floor(x), f = x - i, a = rnd(seed, i, 0, 9), b = rnd(seed, i + 1, 0, 9), s = f * f * (3 - 2 * f); return 2 * (a + (b - a) * s) - 1; }
-const OUT = { h0: 0, h1: 0, wet: 0, dry: 0 };
+const OUT = { h0: 0, h1: 0, wet: 0, dry: 0, wall: 0 };
 const fract = (x) => x - Math.floor(x); // (a meander's phase reduced first: the card's sine of a big angle is not exact)
-/** A river piece's cap (m) at lateral distance d (m) over its bed z on a grid of spacing sp (its channel, floor, walls and their strata), and the walls' raw height (into W). */
+/** A river piece's cap (m) at lateral distance d (m) over its bed z on a grid of spacing sp (its channel, floor, walls and their strata), and the walls' raw height (into W); al: how far along it (m), tl: the same as a share of it (shape 2). */
 let W = 0;
-function capOf(R, d, z, sp, al) {
+function capOf(R, d, z, sp, al, tl = 0.5) {
   const kc = smooth(0.5 * sp, 1.5 * sp, R.cw), ch = d < R.cw ? -R.cd * kc * (1 - (d / R.cw) * (d / R.cw)) : 0;
+  if (R.v === 2) {
+    // (shape 2: the walls start from the floor on a round foot (a hyperbola of radius sk, its slope ws far up), and their upper parts wander in and out along the river at two scales: spurs and
+    // the hollows between them, so no two contours run parallel; the floor's edge stays near its line)
+    // (the wander and spurs taper off at the piece's ends, where the next piece's, of another seed, take over: the walls meet there)
+    const span = R.hmax / R.ws, scale = R.fw + span + 1, kw = smooth(2 * sp, 6 * sp, span) * smooth(0, 0.25, tl) * smooth(0, 0.25, 1 - tl), ww = 0.06 * span * kw, A = spurOf(R.ws) * span * kw;
+    const xr = Math.max(0, d - ww * wander(R.seed + 1, al / (2.5 * scale)) - R.cw - R.fw), so = A * (0.75 * wander(R.seed + 3, al / (1.4 * scale)) + 0.25 * wander(R.seed + 4, al / (0.35 * scale)));
+    const x = Math.max(0, xr - so * xr / Math.sqrt(xr * xr + 0.49 * span * span));
+    W = R.ws * (Math.sqrt(x * x + R.sk * R.sk) - R.sk);
+    return z + ch + W;
+  }
   // (the walls wander in and out along the river, spurs and alcoves, more in a canyon; their strata steps wander in height)
   const span = R.hmax / R.ws, scale = R.fw + span + 1, ww = (R.ter > 0 ? 0.28 : 0.06) * span * smooth(2 * sp, 6 * sp, span);
   const x = Math.max(0, d - ww * wander(R.seed + 1, al / (2.5 * scale)) - R.cw - R.fw);
@@ -483,14 +501,15 @@ function capOf(R, d, z, sp, al) {
 }
 /**
  * The rivers of list (in order) at the sample p (m, on the sea-level sphere; up its unit direction), over the ground h0 (m: on the grid of spacing sp) and h1 (the parent's, 2 sp). Returns { h0, h1 (the
- * ground after, m), wet, dry (the card's marks: water and a dry bed, 0..1) }. marks: work the marks out too.
+ * ground after, m), wet, dry, wall (the card's marks: water, a dry bed, a shape 2 valley's wall, 0..1) }. marks: work the marks out too.
  */
 export function applyRivers(list, px, py, pz, ux, uy, uz, sp, h0, h1, marks = false, out = OUT, young = null) {
   // (a young crater keeps them off where they would cut less than about its own depth: impacts.js youngMask, { k, r, n }; a deep canyon still runs through a small one)
   const yn = young ? young.n : 0;
   const keepAt = (c) => { let m = 0; for (let i = 0; i < yn; i++) m = Math.max(m, young.k[i] * (1 - smooth(0.4 * young.r[i], 1.2 * young.r[i], c))); return 1 - m; };
-  let wet = 0, dry = 0;
+  let wet = 0, dry = 0, wall = 0;
   const g0 = h0, g1 = h1; // (the ground before any river: how deep a valley may cut and how high a bed may stand are measured from it)
+  let szR = -1, r0 = h0, r1 = h1; // (shape 2: the ground after the bigger streams' valleys only, so the pieces of one size do not cut under each other)
   for (const R of list) {
     const ax = px - R.a[0], ay = py - R.a[1], az = pz - R.a[2];
     if (R.kind === RIVK.fan) {
@@ -531,11 +550,28 @@ export function applyRivers(list, px, py, pz, ux, uy, uz, sp, h0, h1, marks = fa
     else d = Math.abs(lat - R.ma * Math.sin(6.283185307179586 * fract(0.5 * R.mk * t)) - (R.wob !== 0 ? R.wob * wander(R.seed, (t * L) / R.wl) * 4 * t * (1 - t) : 0)); // (its meanders, and its course's own wander)
     if (d - R.ma - Math.abs(R.wob) >= R.reach) continue;
     const z = R.z0 + (R.z1 - R.z0) * t;
+    if (R.size !== szR) { szR = R.size; r0 = h0; r1 = h1; }
     for (let k = 0; k < 2; k++) {
       const s = k ? 2 * sp : sp, kb = smooth(BAND_LO * s, 2 * BAND_LO * s, R.size);
       if (!(kb > 0)) continue;
-      const h = k ? h1 : h0, g = k ? g1 : g0, ze = Math.min(Math.max(z, g - R.hmax), g - 0.5), cap = capOf(R, d, ze, s, t * L), cut = h - smin(h, cap, R.sk), fade = (1 - smooth(0.75 * R.hmax, R.hmax, W)) * kb * (yn ? keepAt(cut) : 1);
-      const hn = h - cut * fade;
+      const h = k ? h1 : h0, g = k ? g1 : g0;
+      let ze, cut, hn;
+      if (R.v === 2) {
+        // (shape 2: the cut eased out from full on the floor to none where the wall meets the ground, by how far up the wall it is (u, of the ground the bigger streams left, b): a round shoulder, the
+        // ground's own relief kept on the upper walls, and no stream cutting a bench into a bigger valley's wall; the pieces of one size do not cut under each other (the lowest of them is kept).
+        // The bed is held as version 3's is: a stream measured from the ground before any river (held to b down a wall, it would cut a broad bench at its bed's height along the big valley)
+        const b = k ? r1 : r0;
+        ze = Math.min(Math.max(z, g - R.hmax), g - 0.5);
+        const cap = capOf(R, d, ze, s, t * L, t), u = W / Math.max(0.5, b - ze), su = 1 - smooth(0, 1, u);
+        cut = Math.max(0, b - cap) * su;
+        const fade = (1 - smooth(0.75 * R.hmax, R.hmax, W)) * kb * (yn ? keepAt(cut) : 1);
+        hn = smin(h, b - cut * fade, 0.2 * Math.max(0, g - ze) * su * fade); // (where it meets what is there, a bigger valley's wall or a piece of its own, rounded: inside its own walls only)
+        if (marks && !k) wall = Math.max(wall, smooth(1, 8, h - hn)); // (a valley's wall: the card draws its gullies to its size)
+      } else {
+        ze = Math.min(Math.max(z, g - R.hmax), g - 0.5); cut = h - smin(h, capOf(R, d, ze, s, t * L), R.sk);
+        const fade = (1 - smooth(0.75 * R.hmax, R.hmax, W)) * kb * (yn ? keepAt(cut) : 1);
+        hn = h - cut * fade;
+      }
       if (k) h1 = hn;
       else {
         h0 = hn;
@@ -546,7 +582,7 @@ export function applyRivers(list, px, py, pz, ux, uy, uz, sp, h0, h1, marks = fa
       }
     }
   }
-  out.h0 = h0; out.h1 = h1; out.wet = wet; out.dry = dry;
+  out.h0 = h0; out.h1 = h1; out.wet = wet; out.dry = dry; out.wall = wall;
   return out;
 }
 /** Whether the direction n lies on the face f's plane side (for the tools). */

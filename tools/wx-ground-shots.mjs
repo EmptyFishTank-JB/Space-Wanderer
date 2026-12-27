@@ -1,7 +1,7 @@
 // The weather on the ground in the real game (unified terrain stage 4: rain and snow round the eye, the wet ground and its puddles, fresh snow, drops on the Beetle's windshield and a cockpit's glass),
 // photographed: index.html in headless Chromium on the card (SwiftShader here, the machine's own card with --realgpu), the game HELD STILL for each picture (the clock frozen inside each frame, the
 // mission's time put at one moment), so the same tree draws the same bytes and two trees can be compared.
-//   node tools/wx-ground-shots.mjs [--realgpu] [--out docs/terrain/weather] [--tag after] [--root DIR] [--only a,b] [--terrain 1|3] [--against TAG] [--time] [--check] [--real]
+//   node tools/wx-ground-shots.mjs [--realgpu] [--out docs/terrain/weather] [--tag after] [--root DIR] [--only a,b] [--terrain 1|3] [--against TAG] [--time] [--check] [--real] [--preset high [--scale 1]]
 //   -> <out>/<scene>-<tag>.png (and <out>/strip-<tag>.png: the weather scenes in a row)
 // The weather is forced for each scene (window.__wx, render-post.js wxFrame: the state the field would give: rain, a storm, snow lying, the ground wet after rain), so the pictures show each look at
 // one moment; --real instead finds, on the world's own field (wx-here.js, the clouds' own), a moment and a place where it rains and one where it snows, and takes them as the game has them.
@@ -24,6 +24,12 @@ const ROOT = path.resolve(opt('--root', TOOLS_ROOT)), REAL = realGpu(args), TV =
 const OUT = path.resolve(opt('--out', path.join(TOOLS_ROOT, 'docs', 'terrain', 'weather'))), TAG = opt('--tag', 'after'), TIME = args.includes('--time'), AGAINST = opt('--against', ''), CHECK = args.includes('--check'), FIND = args.includes('--real');
 const SYSTEM = opt('--system', 'real:sol'), BODY = opt('--body', 'earth'), EXACT = args.includes('--exact') || !!AGAINST;
 const ONLY = opt('--only', '') ? opt('--only', '').split(',') : null;
+// --preset NAME: the graphics preset's costly settings (LOW, MEDIUM, HIGH, ULTRA: src/render/graphics.js PRESETS) at the render scale --scale (1: the 320 x 180 picture), as a player has them (FXAA, bloom,
+// the light shafts, depth of field on HIGH); without it the game's defaults (none of those). The film's color fringes stay at their default (subtle), the grain off.
+const PRESET = opt('--preset', '') ? opt('--preset', '').toUpperCase() : '', SCALE = +opt('--scale', '1');
+const { PRESETS } = PRESET ? await import('../src/render/graphics.js') : { PRESETS: {} };
+if (PRESET && !PRESETS[PRESET]) { console.log(`no preset ${PRESET}: ${Object.keys(PRESETS).join(', ')}`); process.exit(1); }
+const GFX = JSON.stringify({ ...(PRESET ? PRESETS[PRESET] : {}), ...(PRESET ? { renderScale: SCALE } : {}), renderer: 'gpu' });
 const F = {
   clear: { rain: 0, snow: 0, fall: 0, wet: 0, puddle: 0, snowCover: 0, snowCm: 0, overcast: 0 },
   rain: { rain: 0.65, snow: 0, fall: 0.65, wet: 0.85, puddle: 0.45, snowCover: 0, snowCm: 0, overcast: 0.9 },
@@ -59,10 +65,10 @@ await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
 const browser = await chromium.launch(launchOptions(REAL));
 fs.mkdirSync(OUT, { recursive: true });
 const ctx = await browser.newContext({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 1 });
-await ctx.addInitScript(() => {
-  try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); localStorage.setItem('space-wanderer.filmGrain', '0'); localStorage.setItem('space-wanderer.graphics', JSON.stringify({ renderer: 'gpu' })); } catch { /* fine */ }
+await ctx.addInitScript((GFX) => {
+  try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); localStorage.setItem('space-wanderer.filmGrain', '0'); localStorage.setItem('space-wanderer.graphics', GFX); } catch { /* fine */ }
   let s = 0x2545f491; Math.random = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; };
-});
+}, GFX);
 const p = await ctx.newPage();
 p.on('pageerror', (e) => console.log('page error:', e.message));
 p.on('console', (m) => { if (m.type() === 'error' || /rain shader|weather|warm|processor|watchdog|failed/i.test(m.text())) console.log('console:', m.text().slice(0, 300)); });

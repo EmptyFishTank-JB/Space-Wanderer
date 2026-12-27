@@ -531,6 +531,7 @@ out vec2 vSlope;
 out vec4 vDry; // (stage 3's marks: sand, playa, strata, arid)
 out vec2 vImp; // (stage 4's marks: bright (rays, fresh ejecta), dark (maria, lava))
 out vec2 vRiv; // (stage 5's marks: water, a dry bed: unpacked here, so they interpolate)
+out float vRivW; // (and a shape 2 valley's wall, terrain version 4)
 out vec3 vPW;
 out vec3 vN;
 out vec3 vDir;
@@ -601,6 +602,7 @@ void main() {
   vec4 sl4 = uV3 ? texelFetch(uS, ivec3(ij + 1, gLayer), 0) : vec4(0.0);
   float rq = floor(sl4.z * 0.5);
   vSlope = sl4.xy; vImp = vec2(sl4.z - 2.0 * rq, sl4.w);
+  vRivW = rq >= 16.0 ? 1.0 : 0.0; rq -= vRivW * 16.0;
   vRiv = vec2(rq > 8.0 ? (rq - 8.0) / 7.0 : 0.0, rq < 8.0 ? rq / 7.0 : 0.0);
   float dm = uV3 ? texelFetch(uH, ivec3(ij + 1, gLayer), 0).w : 0.0;
   vDry = vec4(mod(dm, 64.0), mod(floor(dm / 64.0), 64.0), mod(floor(dm / 4096.0), 64.0), floor(dm / 262144.0)) / 63.0;
@@ -659,6 +661,7 @@ in vec2 vSlope;
 in vec4 vDry;
 in vec2 vImp;
 in vec2 vRiv;
+in float vRivW;
 uniform bool uS2; // (terrain version 3 with stage 2's scale and light; off, the picture is stage 1's)
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oDepth;
@@ -778,7 +781,7 @@ void main() {
     if (aerK && !uS2) { float sw2 = min(300000.0, 0.08 * Rm); nS = normalize(mix(dd, nP, 1.0 - smoothstep(0.5 * sw2, sw2, zE))); }
   }
   if (uS2 && uFx.z > 0.5) { // (version 3: the gullies of a world with air, the slumping and terraces of one without; card only, no height changes)
-    Slopes sg = slopeShade(c, nP, vN, vSlope, dd, loc, K, hm, foot, n64, n256, n1k, uFx.z < 1.5);
+    Slopes sg = slopeShade(c, nP, vN, vSlope, dd, loc, K, hm, foot, n64, n256, n1k, uFx.z < 1.5, vRivW);
     c = sg.c; nP = sg.n; nS = nP;
   }
   if (uS2) { // (version 3 stage 3: sand, pavement, playa crust and strata; card only)

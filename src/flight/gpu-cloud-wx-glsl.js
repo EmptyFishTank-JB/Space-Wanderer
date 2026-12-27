@@ -117,6 +117,8 @@ Wx wxBroad(vec3 tm, vec2 f, float lamG, vec3 pc) {
   float zUp = wxCoarse(f - vec2(w.wl.x / cl, w.wl.y) * 1.3);
   // sea share over a wider ring (the marine air)
   float seaW = 0.4 * sea + 0.15 * (wxSeaAt(f + vec2(2.5, 0.0)) + wxSeaAt(f - vec2(2.5, 0.0)) + wxSeaAt(f + vec2(0.0, 2.5)) + wxSeaAt(f - vec2(0.0, 2.5)));
+  // (the mask is a 0 or 1 byte, so it reads as 0 or 1/255: terrain version 4 takes it as the share it is, versions 1 to 3 as the clouds have always had it: weather.js seaShareScale)
+  if (uS[SH_CLW4].x > 1.5) { sea = min(sea * uS[SH_CLW4].x, 1.0); seaW = min(seaW * uS[SH_CLW4].x, 1.0); }
   vec3 fc = texelFetch(uFace, ivec2(min(int(f.x - TEX_W * floor(f.x / TEX_W)), TEX_WI - 1), int(clamp(f.y, 0.0, TEX_H - 1.001))), 0).rgb;
   float dry = clamp((fc.r - fc.g) * 4.0 + (fc.r - fc.b) * 0.9 - 0.12, 0.0, 1.0) * (1.0 - sea);
   float iceG = smoothstep(0.78, 0.9, min(min(fc.r, fc.g), fc.b)) * (1.0 - sea);

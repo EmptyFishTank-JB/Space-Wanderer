@@ -22,19 +22,26 @@ ${defs()}
 uniform vec4 uU[${UI.N}];
 `;
 
-const RECS = `
+// (the steps' records are kept in two sets of arrays, the even layers' and the odd layers' (layer m at m >> 1 of its set), so the march writes a layer straight into one set while it
+// reads the layer before from the other: no copies, and no texture both drawn into and read. In the march uRecA..C are the set it reads, the layer before's)
+const RECS_REC = `
 // ───────── the records ─────────
-uniform sampler2DArray uRecA; // t, T, sig, where it's half hidden
+uniform sampler2DArray uRecA; // t, T, sig, where it's half hidden (the even layers)
 uniform sampler2DArray uRecB; // L: the light so far
 uniform sampler2DArray uRecC; // S: what the point scatters toward the eye
-uniform sampler2D uEndA;      // the final state: t (where the ray ends), T, L r, L g
-uniform sampler2D uEndB;      // L b, half, the last step, how it ended (0 running, 1 gone dark, 2 reached its end, 3 never came into the air)
-uniform sampler2D uEndC;      // hold, hold, the ray's end, whether the floor is behind it
+`;
+const RECS = `${RECS_REC}uniform sampler2D uEndA;      // the final state: t (where the ray ends), T, L r, L g
+uniform sampler2D uEndB;      // L b, half, the last step, how it ended and whether the floor is behind it: ended + 4 floor (ended: 0 running, 1 gone dark, 2 reached its end, 3 never came into the air)
+uniform sampler2D uEndC;      // hold, hold, the ray's end, the layer it ended at (-1 running): its last record
 `;
 
 /** What the march and the pass share: the point's air (haze.js sampleAt, finer, setRay, propsAt's interpolation) and the records' lookups. */
 const SAMPLE = `
-uniform sampler2D uNT;      // the noise's table (R8, 1024 x 32)
+#ifndef AIR_NT8
+uniform highp sampler3D uNT; // the noise's table (R8, 32 x 32 x 32, filtered linearly, repeating)
+#else
+uniform sampler2D uNT2;      // (AIR_NT8: the table as stage 5 read it, R8 1024 x 32, eight fetches a point: for before and after on a card)
+#endif
 uniform sampler2D uTab;     // the layers by height (n x 3 RGBA32F)
 uniform sampler2D uColD;    // the main deck's column table (dn x 21 R32F)
 #define DH 0.2
@@ -42,8 +49,17 @@ float clamp01(float x) { return clamp(x, 0.0, 1.0); }
 float sm3(float a, float b, float x) { float t = clamp01((x - a) / (b - a)); return t * t * (3.0 - 2.0 * t); }
 
 // ───────── the noise ─────────
-float nt(int x, int y, int z) { return texelFetch(uNT, ivec2(x + (y << 5), z), 0).r; }
-// 3D value noise, smooth between the table's cells, tiling every 32 (haze.js nzS)
+// 3D value noise, smooth between the table's cells, tiling every 32 (haze.js nzS): the eight corners' trilinear blend at the smoothed fraction is the card's own linear filter, one
+// fetch where the processor's way is eight (the cell's index wrapped here, so the coordinate stays small and exact far from the middle; the filter's repeat wraps cell 31 into 0)
+#ifndef AIR_NT8
+float nz(vec3 p) {
+  vec3 fl = floor(p), f = p - fl;
+  f = f * f * (3.0 - 2.0 * f);
+  vec3 i = vec3(ivec3(fl) & 31);
+  return textureLod(uNT, (i + f + 0.5) * (1.0 / 32.0), 0.0).r * (255.0 / 256.0);
+}
+#else
+float nt(int x, int y, int z) { return texelFetch(uNT2, ivec2(x + (y << 5), z), 0).r; }
 float nz(vec3 p) {
   vec3 fl = floor(p), f = p - fl;
   f = f * f * (3.0 - 2.0 * f);
@@ -54,6 +70,7 @@ float nz(vec3 p) {
   float ab = mix(a, b, f.x), cd = mix(c, d, f.x), ef = mix(e, g, f.x), gh = mix(h, k, f.x);
   return mix(mix(ab, cd, f.y), mix(ef, gh, f.y), f.z) * (255.0 / 256.0);
 }
+#endif
 
 // ───────── the tables by height ─────────
 vec4 tabAt(int row, int i) { return texelFetch(uTab, ivec2(i, row), 0); }
@@ -382,23 +399,30 @@ float crossAt(vec3 d, float bq, float perp) {
 }
 // the ray's own way: how much it takes the look from above (haze.js downAt), and its direction (from the pixel's offsets dx, dy off the axis)
 vec3 rayDir(float dx, float dy) { return normalize(U_CAMF.xyz + U_CAMR.xyz * dx + U_CAMU.xyz * dy); }
-void settleRay(vec3 d, float bq, float perp) {
+void settleQ(vec3 d, float bq, float perp) {
   float hk = U_DR2.y;
   if (hk > 0.0) {
     float tr = crossAt(d, bq, perp);
     vec3 p = U_EYE.xyz + d * tr;
     Q[5].y = sm3(-0.02, 0.04, -dot(p, d) / length(p)) * hk;
   }
-  setRay(dot(d, U_LB.xyz));
+}
+// the ray (i, j)'s way from the camera: its direction, and the eye's along it and off it
+void rayOf(int i, int j, out vec3 d, out float bq, out float perp) {
+  float step_ = U_GRID.z, focal = U_GRID.w;
+  float dx = ((float(i) + 0.5) * step_ - U_GRID3.x) / focal, dy = -((float(j) + 0.5) * step_ - U_GRID3.y) / focal;
+  d = rayDir(dx, dy);
+  bq = dot(U_EYE.xyz, d); perp = length(U_EYE.xyz - bq * d);
 }
 
 `;
 
 const COMMON = `${SAMPLE}${PROPS}`;
 
-const MARCH_FS = `${HEAD}#define GIANT_MARCH 1
-${COMMON}${RECS}
+const MARCH_BODY = `#define GIANT_MARCH 1
+${COMMON}${RECS_REC}
 uniform int uLayer;
+uniform sampler2DArray uRaySet; // each ray's settings (RAYSET_FS: six layers, the props between the grid's points as the ray takes them)
 uniform sampler2D uStA;
 uniform sampler2D uStB;
 uniform sampler2D uStC;
@@ -416,10 +440,8 @@ void main() {
   float dx = ((float(i) + 0.5) * step_ - U_GRID3.x) / focal, dy = -((float(j) + 0.5) * step_ - U_GRID3.y) / focal;
   vec3 d = rayDir(dx, dy), OB = U_EYE.xyz;
   float bq = dot(OB, d), perp = length(OB - bq * d), R = U_HZM.z, dist = U_HZM.w, Rt = U_RT.x, Rf = U_RT.y;
-  loadProps(i, j);
-  settleRay(d, bq, perp);
   float kk = U_HZT.z;
-  float t, T, hlf, pdt, holdT, holdDt, t1, bgv;
+  float t, T, hlf, pdt, holdT, holdDt, t1, bgv, endN = -1.0;
   vec3 L;
   int done;
   if (n == 0) {
@@ -440,11 +462,25 @@ void main() {
     }
   } else {
     vec4 a = texelFetch(uStA, ij, 0), b = texelFetch(uStB, ij, 0), c = texelFetch(uStC, ij, 0);
-    t = a.x; T = a.y; L = vec3(a.z, a.w, b.x); hlf = b.y; pdt = b.z; done = int(b.w + 0.5); holdT = c.x; holdDt = c.y; t1 = c.z; bgv = c.w;
+    int dd = int(b.w + 0.5);
+    t = a.x; T = a.y; L = vec3(a.z, a.w, b.x); hlf = b.y; pdt = b.z; done = dd & 3; bgv = float(dd >> 2); holdT = c.x; holdDt = c.y; t1 = c.z; endN = c.w;
   }
   // the record this layer keeps (what a step that begins here is: t, T, the thickness, the light so far, what it scatters) and the state it leaves
   float rt = 1e30, rT = 0.0, rsig = 0.0, rhalf = 0.0;
   vec3 rL3 = vec3(0.0), rS3 = vec3(0.0);
+  if (done != 0) {
+    // (a ray that has ended: nothing looked up. Most rays end well before the last layer, into a deck's dark or out of the air. The layer after the one it ended at copies its
+    // state into the other state, so both hold its end; after that it draws nothing at all: both states keep its end, and the records past its end layer are never read (the
+    // passes after search a ray's records up to its end layer, kept in the state))
+    if (n == 0) endN = 0.0;
+    else if (float(n) - endN >= 2.0) discard;
+    oSA = vec4(t, T, L.r, L.g); oSB = vec4(L.b, hlf, pdt, float(done) + 4.0 * bgv); oSC = vec4(holdT, holdDt, t1, endN);
+    oRA = vec4(rt, rT, rsig, rhalf); oRB = vec4(0.0); oRC = vec4(0.0);
+    return;
+  }
+  // (the ray's settings, a running ray's alone: worked out once a frame for every ray, RAYSET below, and read here)
+  for (int m = 0; m < 6; m++) Q[m] = texelFetch(uRaySet, ivec3(ij, m), 0);
+  setRay(dot(d, U_LB.xyz));
   int capN = rTowerH > 0.0 ? 48 : 40;
   if (done == 0) {
     if (n >= capN) {
@@ -467,9 +503,10 @@ void main() {
       bool retake = false;
       vec4 pA = vec4(0.0), pB = vec4(0.0), pC = vec4(0.0);
       if (n > 0) {
-        pA = texelFetch(uRecA, ivec3(ij, n - 1), 0);
-        pB = texelFetch(uRecB, ivec3(ij, n - 1), 0);
-        pC = texelFetch(uRecC, ivec3(ij, n - 1), 0);
+        ivec3 at = ivec3(ij, (n - 1) >> 1); // (the layer before, in the other set: the set this layer's program reads)
+        pA = texelFetch(uRecA, at, 0);
+        pB = texelFetch(uRecB, at, 0);
+        pC = texelFetch(uRecC, at, 0);
         retake = pdt > 0.06 && sig * pdt > 1.2 && pA.z * pdt < 0.6;
       }
       float dh = abs(dot(p, d) / rr), idh = 1.0 / max(dh, 1e-3);
@@ -511,41 +548,73 @@ void main() {
     }
   }
   oSA = vec4(t, T, L.r, L.g);
-  oSB = vec4(L.b, hlf, pdt, float(done));
-  oSC = vec4(holdT, holdDt, t1, bgv);
+  if (done != 0) endN = float(n); // (this layer's record is the ray's last)
+  oSB = vec4(L.b, hlf, pdt, float(done) + 4.0 * bgv);
+  oSC = vec4(holdT, holdDt, t1, endN);
   oRA = vec4(rt, rT, rsig, rhalf);
   oRB = vec4(rL3, 0.0);
   oRC = vec4(rS3, 0.0);
 }`;
 
+/**
+ * Each ray's own settings, once a frame before the march (the slow settings between the grid's points, haze.js march, and the way's own look from above, settleQ): the same for
+ * every step of the ray, so worked out here once and read by each layer (six texels) instead of blended from the grid's four points at every step.
+ */
+export const RAYSET_FS = `${HEAD}${COMMON}
+layout(location = 0) out vec4 o0;
+layout(location = 1) out vec4 o1;
+layout(location = 2) out vec4 o2;
+layout(location = 3) out vec4 o3;
+layout(location = 4) out vec4 o4;
+layout(location = 5) out vec4 o5;
+void main() {
+  ivec2 ij = ivec2(gl_FragCoord.xy);
+  vec3 d; float bq, perp;
+  rayOf(ij.x, ij.y, d, bq, perp);
+  loadProps(ij.x, ij.y);
+  settleQ(d, bq, perp);
+  o0 = Q[0]; o1 = Q[1]; o2 = Q[2]; o3 = Q[3]; o4 = Q[4]; o5 = Q[5];
+}`;
+
+/** The march's shader with defines over it (gpu-air-draw.js builds one a set: AIR_NT8 the noise read as stage 5 did, for before and after on a card). */
+export const marchFs = (defs = []) => `${HEAD}${defs.map((d) => `#define ${d} 1\n`).join('')}${MARCH_BODY}`;
+const MARCH_FS = marchFs();
+
 /** The pass over the picture, and the bolts: the records' lookups first. */
 const LOOKUP = `
+uniform sampler2DArray uRecA1; // the odd layers' records (uRecA..C the even ones')
+uniform sampler2DArray uRecB1;
+uniform sampler2DArray uRecC1;
+vec4 recA(ivec2 r, int m) { ivec3 at = ivec3(r, m >> 1); return (m & 1) == 0 ? texelFetch(uRecA, at, 0) : texelFetch(uRecA1, at, 0); }
+vec4 recB(ivec2 r, int m) { ivec3 at = ivec3(r, m >> 1); return (m & 1) == 0 ? texelFetch(uRecB, at, 0) : texelFetch(uRecB1, at, 0); }
+vec4 recC(ivec2 r, int m) { ivec3 at = ivec3(r, m >> 1); return (m & 1) == 0 ? texelFetch(uRecC, at, 0) : texelFetch(uRecC1, at, 0); }
 // the steps' records for a ray: the air along it up to s km into out (light) and T; ok false if the ray is the final state's alone
 struct Air { vec3 L; float T; float bg; };
 Air endOf(ivec2 r) {
   vec4 a = texelFetch(uEndA, r, 0), b = texelFetch(uEndB, r, 0), c = texelFetch(uEndC, r, 0);
-  int done = int(b.w + 0.5);
+  int dd = int(b.w + 0.5), done = dd & 3;
   Air e;
-  e.L = vec3(a.z, a.w, b.x); e.T = done == 1 ? 0.0 : a.y; e.bg = done == 1 || done == 3 ? 1.0 : c.w;
+  e.L = vec3(a.z, a.w, b.x); e.T = done == 1 ? 0.0 : a.y; e.bg = done == 1 || done == 3 ? 1.0 : float(dd >> 2);
   if (done == 3) { e.L = vec3(0.0); e.T = 1.0; }
   return e;
 }
-float tEndOf(ivec2 r) { vec4 a = texelFetch(uEndA, r, 0), b = texelFetch(uEndB, r, 0); return int(b.w + 0.5) == 3 ? 1e9 : a.x; }
+float tEndOf(ivec2 r) { vec4 a = texelFetch(uEndA, r, 0), b = texelFetch(uEndB, r, 0); return (int(b.w + 0.5) & 3) == 3 ? 1e9 : a.x; }
 float halfOf(ivec2 r) { return texelFetch(uEndB, r, 0).y; }
 // along(): within the step s is in, as the march took it
 Air alongRay(ivec2 r, float s) {
   Air e = endOf(r);
   if (s >= tEndOf(r)) return e;
   Air o; o.bg = 1.0; o.L = vec3(0.0); o.T = 1.0;
-  float t0 = texelFetch(uRecA, ivec3(r, 0), 0).x;
+  float t0 = texelFetch(uRecA, ivec3(r, 0), 0).x; // (layer 0: the even set's first)
   if (t0 > 1e29 || s <= t0) return o;
-  int lo = 0, hi = ${48};
+  float endN = texelFetch(uEndC, r, 0).w;
+  int lo = 0, hi = endN >= 0.0 ? int(endN + 0.5) : int(U_GRID3.w + 0.5) - 1; // (up to the ray's last record: the layer it ended at, else the last this frame's march drew)
   for (int q = 0; q < 6; q++) {
     if (lo >= hi) break;
     int m = (lo + hi + 1) >> 1;
-    if (texelFetch(uRecA, ivec3(r, m), 0).x <= s) lo = m; else hi = m - 1;
+    if (recA(r, m).x <= s) lo = m; else hi = m - 1;
   }
-  vec4 a = texelFetch(uRecA, ivec3(r, lo), 0), b = texelFetch(uRecB, ivec3(r, lo), 0), c = texelFetch(uRecC, ivec3(r, lo), 0);
+  vec4 a = recA(r, lo), b = recB(r, lo), c = recC(r, lo);
   float e1 = exp(-a.z * (s - a.x)), k = 1.0 - e1;
   o.T = a.y * e1;
   o.L = b.xyz + (a.y / a.z) * c.xyz * k;

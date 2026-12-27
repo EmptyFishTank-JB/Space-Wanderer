@@ -1,7 +1,8 @@
 // The card's height function against the world's own (tests/gpu-terrain.test.mjs checks the JS twin; this checks the GLSL itself): headless Chromium, SwiftShader as the card. For a few worlds of the bench's
 // systems (Mars: craters, no plates; Earth: a map's seas; Tamsin: plates, islands, rivers, a plate world's sea; a dry plate world) it sends the same tables the game sends (gpu-terrain-draw.js worldTables),
 // runs gpu-terrain-glsl.js's HEIGHT_LIB over a few hundred random directions, reads the heights back (this tool only: the game reads nothing back) and prints the worst difference from world3d.js relief().
-//   node tools/terrain-gpu-check.mjs [--points 400] [--json out.json] [--v3only] [--only mars,earth]
+//   node tools/terrain-gpu-check.mjs [--points 400] [--json out.json] [--v3only] [--only mars,earth] [--near x,y,z;x,y,z --levels 10,11,12 --dump out.json]
+// --near: patches round these body-fixed directions too (every version 3 world checked; with --only, one), at --levels (default 10 to 14) besides the finest; --dump: those patches' vertices, card and twin.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,7 +24,8 @@ import { patchRho } from '../src/flight/gpu-terrain-draw.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
-const K = Number(opt('--points', 400)), JSON_OUT = opt('--json', '');
+const K = Number(opt('--points', 400)), JSON_OUT = opt('--json', ''), DUMP = opt('--dump', '');
+const NEAR = opt('--near', '') ? opt('--near', '').split(';').map((t) => t.split(',').map(Number)) : [], NEAR_L = opt('--levels', '10,11,12,13,14').split(',').map(Number), dumps = [];
 let chromium;
 try { const at = process.env.PLAYWRIGHT || '/opt/node-tools/node_modules/playwright/index.mjs'; ({ chromium } = await import(at.startsWith('/') ? pathToFileURL(at).href : at)); } catch { console.log('skipped: no Playwright (set PLAYWRIGHT)'); process.exit(0); }
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json' };
@@ -143,6 +145,7 @@ for (const [name, body, ver] of v3Worlds.filter(([n]) => !ONLY || ONLY.split(','
   for (let i = 0; i < dirs.length; i++) { const l = Math.hypot(...dirs[i]); dirs[i] = dirs[i].map((v) => v / l); }
   const patches = [];
   dirs.forEach((d, k) => { const { f, u, v } = dirToFace(d); for (const L of [top, k % 2 ? 12 : 9, k % 3 ? 6 : 3]) { const n = 2 ** L, at = (x) => Math.max(0, Math.min(n - 1, Math.floor(((x + 1) / 2) * n))); patches.push({ f, L, ix: at(u), iy: at(v) }); } });
+  for (const d0 of NEAR) { const l = Math.hypot(...d0), d = d0.map((v) => v / l), { f, u, v } = dirToFace(d); for (const L of [top, ...NEAR_L]) { const n = 2 ** L, at = (x) => Math.max(0, Math.min(n - 1, Math.floor(((x + 1) / 2) * n))); patches.push({ f, L, ix: at(u), iy: at(v), near: true }); } }
   const P2 = terrainParams(body);
   // (the rivers' lists made here, as the game makes them on the processor: the page gets each patch's, by its middle)
   const rivLists = {};
@@ -182,9 +185,12 @@ for (const [name, body, ver] of v3Worlds.filter(([n]) => !ONLY || ONLY.split(','
   const atSteep = [];
   patches.forEach((q, k) => {
     const sM = edgeM(Rm, q.L) / N, K = 2 ** q.L * N, px = out[k];
-    for (let j = 0; j < NS; j += q.L === top ? 1 : 3) for (let i = 0; i < NS; i += q.L === top ? 1 : 3) {
+    const dump = q.near && DUMP ? { world: name, f: q.f, L: q.L, ix: q.ix, iy: q.iy, sM, gpu: [], twin: [] } : null;
+    if (dump) dumps.push(dump);
+    for (let j = 0; j < NS; j += q.L === top || q.near ? 1 : 3) for (let i = 0; i < NS; i += q.L === top || q.near ? 1 : 3) {
       const d = faceDir(q.f, -1 + (2 * (q.ix * N + i - 1)) / K, -1 + (2 * (q.iy * N + j - 1)) / K), ref = terrainAtRef3(P2, d, sM), o = (j * NS + i) * 4;
       const e = Math.abs(px[o] - ref.hKm * 1000), ep = Math.abs(px[o + 2] - ref.parKm * 1000);
+      if (dump) { dump.gpu.push(+px[o].toFixed(3)); dump.twin.push(+(ref.hKm * 1000).toFixed(3)); }
       if (e > worst) {
         worstAt = { level: q.L, sM: +sM.toFixed(2), d: d.map((v) => +v.toFixed(7)), gpu: +px[o].toFixed(2), twin: +(ref.hKm * 1000).toFixed(2), i, j };
         if (P2.rv && process.env.DBG_RIV) { const off = patchOffsets(Rm, q.f, q.L, q.ix, q.iy), key = off.c.map((v) => Math.round(v)).join(','), pl = rivLists[key] || [], sl = riversAt(P2.rv, d, sM, []); worstAt.patchList = pl.length; worstAt.sampleList = sl.length; worstAt.missing = sl.filter((R) => !pl.some((Q) => Q.id === R.id)).map((R) => R.id); worstAt.idsDiffer = pl.filter((Q) => sl.some((R) => R.id === Q.id && (R.z0 !== Q.z0 || R.cw !== Q.cw))).length; }
@@ -210,4 +216,5 @@ for (const [name, body, ver] of v3Worlds.filter(([n]) => !ONLY || ONLY.split(','
   body.terrainVersion = 1;
 }
 if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify(results, null, 1));
+if (DUMP) fs.writeFileSync(DUMP, JSON.stringify(dumps));
 await browser.close(); srv.close();

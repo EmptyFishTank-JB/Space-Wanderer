@@ -188,7 +188,7 @@ export class Flora {
     resume(yield);
     // (the world's land heights first, a slice at a time: a generated world's or Earth's tree line is reckoned from them, flora-place.js)
     if (fl && fl.family === 'earth') while (!warmLand(body, Math.max(0, deadline - now()))) resume(yield);
-    const tick = () => (++cnt & 31) === 0 && now() > deadline;
+    const tick = () => { if (++cnt < 32) return false; cnt = 0; return now() > deadline; }; // (a plant read counts 8: its heights are the dear part, tens of us each, more on fresh ground with rivers)
     const exact = v2 ? (d) => heightAt(body, d) : (d) => relief(body, d), grid = this.heightGrid(body, exact);
     const hFor = (dist) => (dist < EXACT_M ? exact : (d) => grid(d, dist < 800 ? 0 : dist < 1600 ? 1 : 2));
     const reach = FAR_REACH + ANCHOR_MOVE, near2 = 0;
@@ -224,6 +224,7 @@ export class Flora {
               const dd = Math.acos(Math.min(1, v3.dot(at, d0))) * Rm;
               if (dd > rr + cell || rank >= keepAt(dd - ANCHOR_MOVE - cell)) continue;
               const it = v2Plant(body, layer, f, i, j, hFor(dd));
+              cnt += 7;
               if (it) take(it, rank);
               if (tick()) resume(yield);
             }
@@ -247,6 +248,7 @@ export class Flora {
             const rank = rankOf(i, j, hash(i, j, (body.seed || 1) + 31));
             if (rank >= Math.max(keepMin, keepAt(dEst - ANCHOR_MOVE))) continue;
             const it = v1Plant(body, tex, i, j, hFor(dEst + 10));
+            cnt += 7;
             if (it) take(it, rank);
             if (tick()) resume(yield);
           }
@@ -288,8 +290,11 @@ export class Flora {
     const v2 = versionOf(body) >= TERRAIN_V2 && hasScatter(body), plantL = scatterLayer('plant');
     const hEye = (v3.len(eyeB) - body.R - (v2 ? heightAt(body, d0) : relief(body, d0))) * 1000;
     if (hEye > GRASS_REACH * 1.5) { this.stats.grass = 0; return G; }
+    // (the cells' keys as numbers, not strings: this runs for every patch round the eye, every frame; K + 1 by K + 1 a face, exact in a double for any lattice level)
+    const K1 = K + 1, kOf = (f, i, j) => (f * K1 + i) * K1 + j;
+    if (G.K !== K) { G.K = K; G.hk.clear(); G.pk.clear(); } // (a key holds only for its level's K)
     const hOf = (f, i, j) => {
-      const key = `${f}:${i}:${j}`;
+      const key = kOf(f, i, j);
       let h = G.hk.get(key);
       if (h === undefined) {
         const d = faceDir(f, -1 + (2 * i) / K, -1 + (2 * j) / K);
@@ -307,7 +312,7 @@ export class Flora {
       for (let j = Math.max(0, cj - span); j <= Math.min(K - 1, cj + span); j++) for (let i = Math.max(0, ci - span); i <= Math.min(K - 1, ci + span); i++) {
         const c = faceDir(f, cellCenter(K, i), cellCenter(K, j)), dd = Math.acos(Math.min(1, v3.dot(c, d0))) * Rm;
         if (Math.hypot(dd, hEye) > GRASS_REACH + cell) continue;
-        const key = `${f}:${i}:${j}`;
+        const key = kOf(f, i, j);
         let pz = G.pk.get(key);
         if (pz === undefined) {
           const c00 = hOf(f, i, j);

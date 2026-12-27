@@ -5,7 +5,11 @@
 // measured frames: the functions with the most self time, and the inclusive time of the map's own stages).
 // It drives dev/galmap-stage3.html (the game's own drawGalaxy at the 1X picture, 320 x 180).
 //
-//   node tools/galmap-stage4.mjs [--realgpu] [--frames 20] [--cases a,b] [--motion orbit,pan] [--territory bubbles|haze] [--deck on|off] [--cpu] [--profile] [--top 25] [--json out.json]
+//   node tools/galmap-stage4.mjs [--realgpu] [--frames 20] [--cases a,b] [--motion orbit,pan] [--territory bubbles|haze] [--deck on|off] [--recs kept|fresh] [--cpu] [--profile] [--top 25] [--worst] [--json out.json]
+//     ms max@i    the worst frame and which it was; a frame past twice the median (or 8 ms over it) is broken down on a line of its own: its
+//                 recording and card ms, its uploads, program links (a shader built), texture and buffer allocations; --worst: always, with every frame's ms
+//     --recs fresh each star's record made afresh every frame (the tool's way before 2026-12-27: every star a newcomer to the card's deck every
+//                 frame); default kept, as the pilot keeps them (docs/galaxy-map/gpu-stage4.md section 5)
 //     --deck off  stage 4's stars (recorded by the processor each frame), not stage 5's star deck on the card
 //     --realgpu   the machine's Chrome on its real card (tools/browser-launch.mjs); default: Playwright's Chromium on SwiftShader, whose times
 //                 are the processor's own and say nothing of a real card
@@ -18,8 +22,8 @@ import { realGpu, loadChromium, launchOptions } from './browser-launch.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, flag = (n) => args.includes(n);
-const REAL = realGpu(args), FRAMES = Number(opt('--frames', 20)), JSON_OUT = opt('--json', ''), CPU = flag('--cpu'), PROFILE = flag('--profile'), TOP = Number(opt('--top', 25));
-const MOTIONS = opt('--motion', 'orbit,pan').split(','), TERR = opt('--territory', 'bubbles'), DECK = opt('--deck', 'on') !== 'off';
+const REAL = realGpu(args), FRAMES = Number(opt('--frames', 20)), JSON_OUT = opt('--json', ''), CPU = flag('--cpu'), PROFILE = flag('--profile'), TOP = Number(opt('--top', 25)), WORST = flag('--worst');
+const MOTIONS = opt('--motion', 'orbit,pan').split(','), KEEP = opt('--recs', 'kept') !== 'fresh', TERR = opt('--territory', 'bubbles'), DECK = opt('--deck', 'on') !== 'off';
 let chromium;
 try { chromium = await loadChromium(); } catch { console.log('skipped: no Playwright (set PLAYWRIGHT)'); process.exit(0); }
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png' };
@@ -62,15 +66,16 @@ try {
   const cdp = PROFILE ? await ctx.newCDPSession(p) : null;
   if (cdp) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 100 }); }
   const cases = opt('--cases', '') ? opt('--cases', '').split(',') : await p.evaluate(() => window.stage3.cases);
-  console.log('case          motion path  ms med  rec ms  rec p90  card ms  stars  readPx pictures  tables n(kB)  buffers n(kB)  draws');
+  console.log('case          motion path  ms med  ms max@i  rec ms  rec p90  card ms  stars  readPx pictures  tables n(kB)  buffers n(kB)  draws');
   for (const name of cases) for (const motion of MOTIONS) for (const gpu of CPU ? [true, false] : [true]) {
-    await p.evaluate(([n, g, t, d]) => window.stage3.measure(n, { gpu: g, frames: 2, territory: t, deck: d }), [name, gpu, TERR, DECK]); // (a warm-up)
+    await p.evaluate(([n, g, t, d, k]) => window.stage3.measure(n, { gpu: g, frames: 2, territory: t, deck: d, keepRecs: k }), [name, gpu, TERR, DECK, KEEP]); // (a warm-up)
     if (cdp && gpu) await cdp.send('Profiler.start');
-    const r = await p.evaluate(([n, g, f, m, t, d]) => window.stage3.measure(n, { gpu: g, frames: f, motion: m, territory: t, deck: d, ...(m === 'pan' ? { fillSync: false } : {}) }), [name, gpu, FRAMES, motion, TERR, DECK]); // (a pan: the fill the game's way, spread over frames, not worked out whole each frame)
+    const r = await p.evaluate(([n, g, f, m, t, d, k]) => window.stage3.measure(n, { gpu: g, frames: f, motion: m, territory: t, deck: d, keepRecs: k, ...(m === 'pan' ? { fillSync: false } : {}) }), [name, gpu, FRAMES, motion, TERR, DECK, KEEP]); // (a pan: the fill the game's way, spread over frames, not worked out whole each frame)
     if (cdp && gpu) r.profile = summarize((await cdp.send('Profiler.stop')).profile);
     r.motion = motion;
     out.rows.push(r);
-    console.log(`${name.padEnd(13)} ${motion.padEnd(6)} ${gpu ? 'card' : 'cpu '}  ${r.msMedian.toFixed(1).padStart(6)}  ${r.recMs.toFixed(2).padStart(6)}  ${(r.recP90 ?? r.recMs).toFixed(2).padStart(7)}  ${r.cardMs.toFixed(1).padStart(7)}  ${String(r.drawnStars).padStart(5)}  ${String(r.readPixels).padStart(6)} ${String(r.pictures).padStart(8)}  ${`${r.tables}(${(r.tableBytes / 1024).toFixed(1)})`.padStart(12)}  ${`${r.buffers}(${(r.bufferBytes / 1024).toFixed(1)})`.padStart(13)}  ${String(r.draws).padStart(5)}`);
+    console.log(`${name.padEnd(13)} ${motion.padEnd(6)} ${gpu ? 'card' : 'cpu '}  ${r.msMedian.toFixed(1).padStart(6)}  ${`${r.msMax.toFixed(1)}@${r.msMaxAt}`.padStart(8)}  ${r.recMs.toFixed(2).padStart(6)}  ${(r.recP90 ?? r.recMs).toFixed(2).padStart(7)}  ${r.cardMs.toFixed(1).padStart(7)}  ${String(r.drawnStars).padStart(5)}  ${String(r.readPixels).padStart(6)} ${String(r.pictures).padStart(8)}  ${`${r.tables}(${(r.tableBytes / 1024).toFixed(1)})`.padStart(12)}  ${`${r.buffers}(${(r.bufferBytes / 1024).toFixed(1)})`.padStart(13)}  ${String(r.draws).padStart(5)}`);
+    if (WORST || r.msMax > Math.max(2 * r.msMedian, r.msMedian + 8)) console.log(`  worst frame ${r.msMaxAt}: ${r.msMax.toFixed(1)} ms (rec ${r.recMax.toFixed(1)}, card ${r.cardMax.toFixed(1)}, buffers ${r.maxBuffers}(${(r.maxBufferBytes / 1024).toFixed(1)} kB), tables ${r.maxTables}(${(r.maxTableBytes / 1024).toFixed(1)} kB), links ${r.worst.links}, allocations ${r.worst.texAllocs} textures ${r.worst.bufAllocs} buffers); p90 ${r.msP90.toFixed(1)}${WORST ? `; frames: ${r.perFrame.join(' ')}` : ''}`);
     if (r.profile) {
       const P = r.profile, per = (ms) => (ms / FRAMES).toFixed(2).padStart(6);
       console.log(`  profile: ${per(P.total)} ms a frame sampled; stages (inclusive, ms a frame): ${P.incl.map(([k, v]) => `${k} ${per(v).trim()}`).join(', ')}`);

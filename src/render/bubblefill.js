@@ -77,9 +77,9 @@ export function fillSignatures(spheres, close = closeLy) {
 }
 function fillSigs(spheres, close) {
   let h = 0x811c9dc5 ^ Math.round(close * 1000), g = 0x811c9dc5;
-  for (const s of spheres) {
-    for (const v of [s.pos[0], s.pos[1], s.pos[2], s.r, s.fi]) { const q = Math.round(v * 100) | 0; h = Math.imul(h ^ q, 0x01000193); h ^= h >>> 13; g = Math.imul(g ^ q, 0x01000193); g ^= g >>> 13; }
-  }
+  // (no array made for each sphere's five numbers: a pan asks for a new set's signatures every frame, thousands of spheres)
+  const mix = (v) => { const q = Math.round(v * 100) | 0; h = Math.imul(h ^ q, 0x01000193); h ^= h >>> 13; g = Math.imul(g ^ q, 0x01000193); g ^= g >>> 13; };
+  for (const s of spheres) { const p = s.pos; mix(p[0]); mix(p[1]); mix(p[2]); mix(s.r); mix(s.fi); }
   return [`${spheres.length}:${(h >>> 0).toString(36)}:${close}`, `${spheres.length}:${(g >>> 0).toString(36)}:0`];
 }
 

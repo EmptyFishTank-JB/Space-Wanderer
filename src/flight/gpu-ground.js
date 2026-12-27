@@ -66,6 +66,11 @@ const m64 = (x) => ((x % 64) + 64) % 64;
 
 /** What the card needs to know of a grid's triangles that never changes with the eye: the static table's texels, and the arrays the frame's records are made from. Kept with the grid. */
 export function staticTris(body, tex, g, nearAlt, rockC, crisp = false, seabed = false) {
+  const job = staticTrisGen(body, tex, g, nearAlt, rockC, crisp, seabed);
+  for (;;) { const r = job.next(); if (r.done) return r.value; }
+}
+/** staticTris as a job handing the frame back after each row of cells (a ring's statics are a few milliseconds: made ahead of the eye a slice a frame, statics ahead below); the same table. */
+export function* staticTrisGen(body, tex, g, nearAlt, rockC, crisp = false, seabed = false) {
   const n = g.n, M = groundMemo(body, g, nearAlt), sea = M.sea, river = M.river, T = new Float32Array(TRIS * STAT_TEXELS * 4);
   const c = (n >> 1) * n + (n >> 1), Pc = [g.pos[c * 3], g.pos[c * 3 + 1], g.pos[c * 3 + 2]];
   const S = { Pc, T, idx: new Uint16Array(TRIS * 3), nn: new Float64Array(TRIS * 3), cell: new Uint16Array(TRIS * 2), tf: new Array(TRIS), skip: new Uint8Array(TRIS), disp: new Float64Array(TRIS * 9), wet: false, seaTris: 0, riverTris: 0 };
@@ -75,6 +80,7 @@ export function staticTris(body, tex, g, nearAlt, rockC, crisp = false, seabed =
   let t = 0, o = 0; // (o: the triangle's row in T, which put writes at; made once, not for every triangle)
   const put = (k, x, y, z, w = 0) => { T[o + k * 4] = x; T[o + k * 4 + 1] = y; T[o + k * 4 + 2] = z; T[o + k * 4 + 3] = w; };
   for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+    if (i === 0 && j > 0) yield; // (a row of cells a slice)
     const a = j * n + i, b = a + 1, cc = a + n + 1, d = a + n;
     let tf = null;
     for (const [p, q, s] of [[a, b, cc], [a, cc, d]]) {
@@ -250,23 +256,30 @@ export function frameRecords(body, g, S, vx, view, origin, ringTile, out, row0) 
     if (same) return sg.drawn;
   }
   let drawn = 0;
+  // (the records are made into the ring's own copy (S.rec) and copied into the table's rows: a triangle's record is its grain laid on the world, its tile's step and whether it is drawn, so where
+  // the last records were made with the same numbers but for the eye, a triangle whose tile and facing are what they were keeps its record, and only the others are worked out: most of a near
+  // ring's, as the eye drives through it)
+  const holeKey = `${hi0},${hi1},${hj0},${hj1}`, rs = S.recSoft, rec = (S.rec ||= new Float32Array(TRIS * DYN_TEXELS * 4));
+  const keep = !!(rs && rs.focal === view.focal && rs.seam === seam && rs.u0 === u0 && rs.w0 === w0 && rs.Rm === Rm && rs.ringTile === ringTile && rs.hole === holeKey);
   // (the ring's corners' grain coordinates before the tile's division, once a call, not three times a triangle; the arrays the loop reads in locals)
   const NV = n * n, U0 = (S.recU ||= new Float64Array(NV)), V0 = (S.recV ||= new Float64Array(NV));
-  for (let i = 0; i < NV; i++) { U0[i] = (g.cu + ((i % n) - half) * step) * Rm - u0; V0[i] = (g.cv + (((i / n) | 0) - half) * step) * Rm - w0; }
+  if (!keep) for (let i = 0; i < NV; i++) { U0[i] = (g.cu + ((i % n) - half) * step) * Rm - u0; V0[i] = (g.cv + (((i / n) | 0) - half) * step) * Rm - w0; }
   const skip = S.skip, cell = S.cell, idx = S.idx, dq = S.disp, nn = S.nn, tfs = S.tf, focal = view.focal;
   for (let t = 0; t < TRIS; t++) {
-    const o = (row0 + t) * DYN_TEXELS * 4, ci = cell[t * 2], cj = cell[t * 2 + 1];
-    out[o + 8] = 0; out[o + 9] = 0; out[o + 10] = 0; out[o + 11] = 0;
-    if (skip[t] || (ci >= hi0 && ci < hi1 && cj >= hj0 && cj < hj1)) continue; // (all water, the sea's: or the finer ring's)
+    const o = t * DYN_TEXELS * 4, ci = cell[t * 2], cj = cell[t * 2 + 1];
+    if (skip[t] || (ci >= hi0 && ci < hi1 && cj >= hj0 && cj < hj1)) { rec[o + 8] = 0; rec[o + 9] = 0; rec[o + 10] = 0; rec[o + 11] = 0; continue; } // (all water, the sea's: or the finer ring's)
     const p = idx[t * 3], q = idx[t * 3 + 1], s2 = idx[t * 3 + 2], d9 = t * 9;
     // (a shore's water side is sunk: the processor's face test and distance read the sunk corners)
     const ax = vx[p * 3] + dq[d9], ay = vx[p * 3 + 1] + dq[d9 + 1], az = vx[p * 3 + 2] + dq[d9 + 2];
     // (facing away from the eye: the eye is at the origin; the seamless look's rings morph, so a triangle is let through to a margin past edge-on, its depth test hides the rest)
     const away = nn[t * 3] * ax + nn[t * 3 + 1] * ay + nn[t * 3 + 2] * az, la = Math.sqrt(ax * ax + ay * ay + az * az); // (sqrt of the sum, not Math.hypot: the same length, several times faster, and this runs for every triangle of every ring every frame)
-    if (seam ? away > 0.3 * la : away > 0) continue;
+    if (seam ? away > 0.3 * la : away > 0) { rec[o + 8] = 0; rec[o + 9] = 0; rec[o + 10] = 0; rec[o + 11] = 0; continue; }
     const bx = vx[q * 3] + dq[d9 + 3], by = vx[q * 3 + 1] + dq[d9 + 4], bz = vx[q * 3 + 2] + dq[d9 + 5], cx = vx[s2 * 3] + dq[d9 + 6], cy = vx[s2 * 3 + 1] + dq[d9 + 7], cz = vx[s2 * 3 + 2] + dq[d9 + 8];
     const dm = Math.min(la, Math.sqrt(bx * bx + by * by + bz * bz), Math.sqrt(cx * cx + cy * cy + cz * cz));
-    const tile = tileFor(dm, focal, ringTile), tf = tfs[t], sw = tf.sw, fu = tf.fu, fv = tf.fv, ou = tf.ou, ov = tf.ov;
+    const tile = tileFor(dm, focal, ringTile);
+    drawn++;
+    if (keep && rec[o + 8] === 1 && rec[o + 9] === tile) continue; // (drawn before at this tile: its record stands)
+    const tf = tfs[t], sw = tf.sw, fu = tf.fu, fv = tf.fv, ou = tf.ou, ov = tf.ov;
     // (each corner's grain coordinates, the tile's division and the cell's turn: the same sums as the processor's, into locals)
     let u1 = U0[p] / tile * GRAIN, v1 = V0[p] / tile * GRAIN, u2 = U0[q] / tile * GRAIN, v2 = V0[q] / tile * GRAIN, u3 = U0[s2] / tile * GRAIN, v3 = V0[s2] / tile * GRAIN, x;
     if (sw) { x = u1; u1 = v1; v1 = x; x = u2; u2 = v2; v2 = x; x = u3; u3 = v3; v3 = x; }
@@ -274,17 +287,18 @@ export function frameRecords(body, g, S, vx, view, origin, ringTile, out, row0) 
     if (fv) { v1 = -v1; v2 = -v2; v3 = -v3; }
     u1 += ou; v1 += ov; u2 += ou; v2 += ov; u3 += ou; v3 += ov;
     const m = tf.m;
-    out[o] = m64(u1); out[o + 1] = m64(v1);
-    out[o + 2] = m64(m[0] * u1 + m[1] * v1 + m[4]); out[o + 3] = m64(m[2] * u1 + m[3] * v1 + m[5]);
-    out[o + 4] = u2 - u1; out[o + 5] = v2 - v1; out[o + 6] = u3 - u1; out[o + 7] = v3 - v1;
+    rec[o] = m64(u1); rec[o + 1] = m64(v1);
+    rec[o + 2] = m64(m[0] * u1 + m[1] * v1 + m[4]); rec[o + 3] = m64(m[2] * u1 + m[3] * v1 + m[5]);
+    rec[o + 4] = u2 - u1; rec[o + 5] = v2 - v1; rec[o + 6] = u3 - u1; rec[o + 7] = v3 - v1;
     // (the processor's texel is the whole part toward zero: for a triangle laid at negative texels, as a mirrored cell's, the next one up from the floor)
-    out[o + 8] = 1; out[o + 9] = tile; out[o + 10] = u1 + u2 + u3 < 0 ? 1 : 0; out[o + 11] = v1 + v2 + v3 < 0 ? 1 : 0;
-    drawn++;
+    rec[o + 8] = 1; rec[o + 9] = tile; rec[o + 10] = u1 + u2 + u3 < 0 ? 1 : 0; rec[o + 11] = v1 + v2 + v3 < 0 ? 1 : 0;
   }
+  out.set(rec, row0 * DYN_TEXELS * 4);
+  S.recSoft = { focal: view.focal, seam, u0, w0, Rm, ringTile, hole: holeKey };
   // (the ring's nearest corner, m: how far the eye may go before the records are made again: a quarter percent of it; 0 where the eye is in the ring's own cells)
   let near2 = Infinity;
   for (let i = 0, L = vx.length; i < L; i += 3) { const d = vx[i] * vx[i] + vx[i + 1] * vx[i + 1] + vx[i + 2] * vx[i + 2]; if (d < near2) near2 = d; }
-  S.recSig = { out, focal: view.focal, seam, u0, w0, Rm, ringTile, hole: `${hi0},${hi1},${hj0},${hj1}`, vx: Float64Array.from(vx), drawn, hold: Math.sqrt(near2) * HOLD_K };
+  S.recSig = { out, focal: view.focal, seam, u0, w0, Rm, ringTile, hole: holeKey, vx: Float64Array.from(vx), drawn, hold: Math.sqrt(near2) * HOLD_K };
   owners.set(row0, S);
   return drawn;
 }
@@ -417,6 +431,35 @@ export function nearestLamps(lamps, max = MAX_LAMPS) {
   return lamps.map((l, i) => ({ l, i, d: reach(l) })).sort((a, b) => a.d - b.d || a.i - b.i).slice(0, max).sort((a, b) => a.i - b.i).map((x) => x.l);
 }
 
+/** Where a grid's statics are kept (with the grid, by the look: ground.js groundMemo's), and the key. */
+const staticsSlot = (c, g) => [(groundMemo(c.body, g, c.nearAlt).gpu ??= {}), (g.stitched ? 1 : 0) + (c.crisp ? 2 : 0) + (c.crisp && c.seabed ? 4 : 0)];
+/** A grid's statics for the plan c ({ body, tex, nearAlt, rockC, crisp, seabed }): the kept ones, else made now (make) or null. A job made ahead and not finished is finished now. */
+export function staticsOf(c, g, make = false) {
+  const [G, k] = staticsSlot(c, g);
+  if (G[k]) return G[k];
+  if (!make) return null;
+  const pend = G[`job${k}`];
+  if (pend) { delete G[`job${k}`]; for (;;) { const r = pend.next(); if (r.done) return (G[k] = r.value); } }
+  return (G[k] = staticTris(c.body, c.tex, g, c.nearAlt, c.rockC, !!c.crisp, !!(c.crisp && c.seabed)));
+}
+/**
+ * The statics of the grids an eye will want next, made ahead of it a slice at a time until `until` (performance.now() ms): grids (ground.js groundGridsAhead's), in order, the nearest first. True when all
+ * of them are made. Kept where the plan finds them (staticsOf), so the frame that crosses into them makes none.
+ */
+export function staticsAhead(c, grids, until) {
+  for (const g of grids) {
+    const [G, k] = staticsSlot(c, g);
+    if (G[k]) continue;
+    const job = (G[`job${k}`] ||= staticTrisGen(c.body, c.tex, g, c.nearAlt, c.rockC, !!c.crisp, !!(c.crisp && c.seabed)));
+    for (;;) {
+      const r = job.next();
+      if (r.done) { G[k] = r.value; delete G[`job${k}`]; break; }
+      if (performance.now() >= until) return false;
+    }
+  }
+  return true;
+}
+
 export function planGround(c) {
   const no = (reason) => ({ ok: false, reason, slots: [] });
   const { body, grids, eyeB } = c;
@@ -425,8 +468,7 @@ export function planGround(c) {
   if ((c.lamps || []).length > MAX_LAMPS) return no(`more than ${MAX_LAMPS} lamps`);
   const slots = [];
   for (const g of grids) {
-    const M = groundMemo(body, g, c.nearAlt), key = g.stitched ? 1 : 0;
-    const S = ((M.gpu ??= {})[key + (c.crisp ? 2 : 0) + (c.crisp && c.seabed ? 4 : 0)] ??= staticTris(body, c.tex, g, c.nearAlt, c.rockC, !!c.crisp, !!(c.crisp && c.seabed)));
+    const S = staticsOf(c, g, true);
     const n = g.n, vx = new Float64Array(n * n * 3), P = g.pos;
     for (let i = 0; i < n * n; i++) { vx[i * 3] = (P[i * 3] - eyeB[0]) * 1000; vx[i * 3 + 1] = (P[i * 3 + 1] - eyeB[1]) * 1000; vx[i * 3 + 2] = (P[i * 3 + 2] - eyeB[2]) * 1000; }
     slots.push({ g, S, vx, ringTile: pow2(g.g * 4000) });

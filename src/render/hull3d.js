@@ -9,6 +9,8 @@ import { FOCAL_REF as FOCAL0 } from './celestial.js'; // (the hull cameras' pict
 import { hullParts, station, profile, partY, moduleExtent, windowQuads, insideHull } from '../ship3d/geometry.js';
 
 let MODEL = null;
+/** How many hull pictures were filled on the processor (renderShip without o.rec): the helm's check counts none with the interior on the card. */
+export const hullStats = { rasters: 0 };
 /** Hand the renderer the 3D layout once it has loaded. */
 export function setShipModel(ship3d) { MODEL = ship3d ? buildModel(ship3d) : null; }
 export const shipModel = () => MODEL;
@@ -191,11 +193,9 @@ export function renderShip(ctx, cam, o = {}) {
   if (!M) return [];
   const s = o.scale > 0 ? o.scale : 1, W = Math.round(W0 * s), H = Math.round(H0 * s), FOCAL = (o.focal0 > 0 ? o.focal0 : FOCAL0) * s; // (o.focal0: the walk view's own lens, the FIELD OF VIEW setting's)
   if (!img || img.width !== W || img.height !== H) { img = new ImageData(W, H); layer = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W, H) : Object.assign(document.createElement('canvas'), { width: W, height: H }); }
-  const px = img.data;
-  px.fill(0);
+  const px = img.data, rec = o.rec || null; // (o.rec: an array the hull's triangles are written into, [a, b, c, color] with corners [x, y, z] on screen, for the card to draw (src/walk/interior-gl.js); nothing filled here)
   if (zbuf.length !== W * H) { zbuf = new Float32Array(W * H); idbuf = new Int32Array(W * H); } // (the picture's width changed, or the scale)
-  zbuf.fill(Infinity);
-  idbuf.fill(-1);
+  if (!rec) { px.fill(0); zbuf.fill(Infinity); idbuf.fill(-1); hullStats.rasters++; }
   // camera basis: forward along look, right to starboard, up
   const fl = Math.hypot(...cam.look), f = cam.look.map((v) => v / fl);
   let r = [-f[1], f[0], 0]; // cross(up, f) with up = +z
@@ -231,7 +231,7 @@ export function renderShip(ctx, cam, o = {}) {
     }
     if (clip.length < 3) return;
     const S = clip.map(([x, y, z]) => [W / 2 + (FOCAL * x) / z, H / 2 - (FOCAL * y) / z, z]);
-    for (let i = 1; i < S.length - 1; i++) raster(S[0], S[i], S[i + 1], color, pi);
+    for (let i = 1; i < S.length - 1; i++) if (rec) rec.push(S[0], S[i], S[i + 1], color); else raster(S[0], S[i], S[i + 1], color, pi);
   };
   const raster = (a, b, c, color, pi) => {
     const minX = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))), maxX = Math.min(W - 1, Math.ceil(Math.max(a[0], b[0], c[0])));
@@ -291,6 +291,7 @@ export function renderShip(ctx, cam, o = {}) {
     solid('rover', ROLE_C.rover, [cx - lx / 2, cx + lx / 2], [cy - ly / 2, cy + ly / 2], [z0 + 0.6, z0 + lz]);
     for (const wx of [-lx / 2 + 0.8, 0, lx / 2 - 0.8]) for (const wy of [-ly / 2, ly / 2 - 0.4]) solid('rover', [28, 28, 32], [cx + wx - 0.55, cx + wx + 0.55], [cy + wy, cy + wy + 0.4], [z0, z0 + 1.1]);
   }
+  if (rec) return []; // (recorded: the card draws it)
   // nav beacon on the mast head
   if (o.beacon && ex.beacon) {
     const p = view(ex.beacon);

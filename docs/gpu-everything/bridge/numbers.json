@@ -1,79 +1,183 @@
 {
- "card": "SwiftShader (?gpureal=1)",
+ "card": {
+  "frames": {
+   "ok": true,
+   "frames": 21,
+   "readbackFrames": 0,
+   "readbacks": {
+    "max": 0,
+    "mean": 0
+   },
+   "readPixels": {
+    "max": 0,
+    "mean": 0
+   },
+   "cpuReads": {
+    "max": 3,
+    "mean": 2.71
+   },
+   "why": []
+  },
+  "ms": {
+   "median": 147.9,
+   "worst": 438.7
+  },
+  "tail": {
+   "tail": true,
+   "cover": true,
+   "passes": 33,
+   "uploads": 3,
+   "readbacks": 0,
+   "pictures": 0,
+   "sent": []
+  },
+  "breakdown": {
+   "frames": 13,
+   "walkMs": 63.2,
+   "outsideMs": 59.3,
+   "walkOwnMs": 1.4,
+   "cardGpuMs": null,
+   "fills": 0,
+   "fillsMax": 0,
+   "hullRasters": 0,
+   "cardFrames": 13,
+   "fallbacks": 0,
+   "recordMs": 0.6,
+   "cardSubmitMs": 0.7,
+   "tris": 310,
+   "hullTris": 1071,
+   "passes": 4,
+   "draws": 5,
+   "texturesSent": 0,
+   "texelsSent": 0,
+   "atlasResets": 0,
+   "size": [
+    320,
+    180
+   ],
+   "ao": false,
+   "fog": true
+  }
+ },
  "set": {},
- "cardFrames": {
-  "ok": true,
-  "frames": 20,
-  "readbacks": {
-   "max": 0,
-   "mean": 0
+ "canvas": {
+  "frames": {
+   "ok": true,
+   "frames": 21,
+   "readbackFrames": 0,
+   "readbacks": {
+    "max": 0,
+    "mean": 0
+   },
+   "readPixels": {
+    "max": 0,
+    "mean": 0
+   },
+   "cpuReads": {
+    "max": 3,
+    "mean": 1.43
+   },
+   "why": []
   },
-  "readPixels": {
-   "max": 0,
-   "mean": 0
+  "ms": {
+   "median": 176.4,
+   "worst": 220.9
   },
-  "cpuReads": {
-   "max": 3,
-   "mean": 0.9
+  "tail": {
+   "tail": true,
+   "cover": true,
+   "passes": 29,
+   "uploads": 3,
+   "readbacks": 0,
+   "pictures": 0,
+   "sent": []
   },
-  "why": []
+  "breakdown": {
+   "frames": 13,
+   "walkMs": 79.1,
+   "outsideMs": 72.4,
+   "walkOwnMs": 7.8,
+   "cardGpuMs": null,
+   "fills": 310,
+   "fillsMax": 310,
+   "hullRasters": 13,
+   "cardFrames": 0,
+   "fallbacks": 0,
+   "recordMs": null,
+   "cardSubmitMs": null,
+   "tris": null,
+   "hullTris": null,
+   "passes": null,
+   "draws": null,
+   "texturesSent": null,
+   "texelsSent": null,
+   "atlasResets": null,
+   "size": null,
+   "ao": null,
+   "fog": null
+  }
  },
- "cardMs": {
-  "median": 54.9,
-  "worst": 61.5
- },
- "cardTail": {
-  "tail": true,
-  "cover": true,
-  "passes": 29,
-  "uploads": 3,
-  "readbacks": 0,
-  "pictures": 0,
-  "sent": []
- },
- "oldFrames": {
-  "ok": false,
-  "frames": 27,
-  "readbacks": {
-   "max": 1,
-   "mean": 1
-  },
-  "readPixels": {
-   "max": 0,
-   "mean": 0
-  },
-  "cpuReads": {
-   "max": 4,
-   "mean": 1.78
-  },
-  "why": [
-   [
-    "readback flight/render-post.js:390",
-    27
+ "old": {
+  "frames": {
+   "ok": false,
+   "frames": 22,
+   "readbackFrames": 22,
+   "readbacks": {
+    "max": 1,
+    "mean": 1
+   },
+   "readPixels": {
+    "max": 0,
+    "mean": 0
+   },
+   "cpuReads": {
+    "max": 4,
+    "mean": 3.32
+   },
+   "why": [
+    [
+     "readback flight/render-post.js:417",
+     22
+    ]
    ]
-  ]
- },
- "oldMs": {
-  "median": 52.7,
-  "worst": 64.1
- },
- "oldTail": {
-  "tail": true,
-  "cover": false,
-  "passes": 19,
-  "uploads": 2,
-  "readbacks": 0,
-  "pictures": 0,
-  "sent": []
- },
- "cardTailStill": {
-  "tail": true,
-  "cover": true,
-  "passes": 29,
-  "uploads": 3,
-  "readbacks": 0,
-  "pictures": 0,
-  "sent": []
+  },
+  "ms": {
+   "median": 134.1,
+   "worst": 308.8
+  },
+  "tail": {
+   "tail": true,
+   "cover": false,
+   "passes": 19,
+   "uploads": 2,
+   "readbacks": 0,
+   "pictures": 0,
+   "sent": []
+  },
+  "breakdown": {
+   "frames": 13,
+   "walkMs": 85.7,
+   "outsideMs": 74.5,
+   "walkOwnMs": 10,
+   "cardGpuMs": null,
+   "fills": 310,
+   "fillsMax": 310,
+   "hullRasters": 13,
+   "cardFrames": 0,
+   "fallbacks": 0,
+   "recordMs": null,
+   "cardSubmitMs": null,
+   "tris": null,
+   "hullTris": null,
+   "passes": null,
+   "draws": null,
+   "texturesSent": null,
+   "texelsSent": null,
+   "atlasResets": null,
+   "size": null,
+   "ao": null,
+   "fog": null
+  }
  },
  "compare": {
   "size": [
@@ -85,5 +189,22 @@
   "pctOver8": 0,
   "pctOver32": 0
  },
- "summary": "BRIDGE ON THE CARD: PASS (card: 0 of 20 frames with a readback, frame 54.9 ms; old: 27 of 27 frames with a readback, frame 52.7 ms; picture difference mean 0 levels)"
+ "compareCanvas": {
+  "size": [
+   960,
+   540
+  ],
+  "meanDiff": 0,
+  "maxDiff": 1,
+  "pctOver8": 0,
+  "pctOver32": 0
+ },
+ "verdict": {
+  "ok": true,
+  "readbacksNone": true,
+  "structural": true,
+  "samePicture": true,
+  "faster": false
+ },
+ "summary": "BRIDGE ON THE CARD: PASS (card: 0 of 21 frames with a readback, frame 147.9 ms, the walk's own 1.4 ms (the interior pass 0.7 ms to send, ? ms on the card), 0 triangles and 0 hull pictures on the processor, 13/13 interiors the card's (310 triangles, 1071 hull, 4 passes, 0 textures sent a frame); canvas: frame 176.4 ms, the walk's own 7.8 ms; old: 22 of 22 frames with a readback, frame 134.1 ms, the walk's own 10 ms; picture difference card/old mean 0 levels, canvas/old 0)"
 }

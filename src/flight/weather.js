@@ -123,6 +123,14 @@ export function weatherKnobsOf(body) {
   out[12] = W.humidityEquator || 0; out[13] = W.humidityPole || 0; out[14] = (P && P.persist) || 0; out[15] = W.towersAtPoles ? 1 : 0;
   return out;
 }
+/**
+ * What the weather's column multiplies the map's sea mask by (the card's wxTerrain and wxSeaAt; wx-here.js's twin): the mask is 0 or 1 in a byte of the aux texture, so the card reads it as 0 or 1/255.
+ * Terrain versions 1 to 3 keep that (1: the sea's share as the clouds have always had it, about nothing, so the sea barely moistens the air); version 4 (the planet generator's worlds, opt-in) reads it
+ * as the share it is (255): the marine air, the coast's low cloud base, no dry-ground or lee term over open water. A version and not a fix for all, because it changes the clouds and the rain over
+ * every world with seas (and so the wet ground under them).
+ */
+export const SEA_SHARE_VERSION = 4;
+export const seaShareScale = (body) => (((body && body.terrainVersion) || 1) >= SEA_SHARE_VERSION ? 255 : 1);
 /** The knobs' humidity at a latitude's sine, added to the model's (the GLSL's own sum: wxBroad). */
 export const knobHumidity = (knobs, sl) => knobs[10] + knobs[12] * (1 - smooth(0.2, 0.55, Math.abs(sl))) + knobs[13] * smooth(0.6, 0.9, Math.abs(sl));
 /** A genus mix with the knobs' shares (the covers the card multiplies the same way). */
