@@ -14,6 +14,7 @@ import { MODELS_VS, MODELS_FS } from '../src/flight/gpu-models-glsl.js';
 import { modelInstance, packInstance, IT, LIGHT } from '../src/flight/gpu-models.js';
 import { GFX, PRESETS, gfx } from '../src/render/graphics.js';
 import { GRAPHICS_ROWS } from '../src/flight/panels.js';
+import { GraphicsRenderer } from '../src/flight/render-post.js';
 
 const GRAY = flatGrid([128, 128, 128]);
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b} (±${tol})`);
@@ -195,4 +196,17 @@ test('the PLANETSHINE row: on by default and in every preset, a row of the graph
   assert.equal(gfx('planetshine'), true);
   for (const [n, p] of Object.entries(PRESETS)) assert.equal(p.planetshine, true, n);
   assert.equal(GRAPHICS_ROWS.filter((id) => id === 'planetshine').length, 1);
+});
+
+test('the renderer works it out once a frame where the frame asks for it (the game\'s view and the menus, by the row), and not where it does not say (the parity pages: the card still matches the processor)', () => {
+  const sys = getSystem(MW1_SEED, 'real:sol', data.space), sc = systemScene(MW1_SEED, 'real:sol', data.space, sys.startMt); advance(sc, sys.startMt);
+  const e = sc.byId.earth, Ls = v3.norm(v3.mul(e.c, -1)), p = v3.add(e.c, v3.mul(Ls, e.R + 420)), cam = { p, f: v3.mul(Ls, -1), r: [0, 0, 1], u: v3.norm(v3.cross([0, 0, 1], v3.mul(Ls, -1))) };
+  const r = new GraphicsRenderer();
+  assert.equal(r.planetshineOf({ scene: sc, cam, post: {} }), null, 'not asked: none');
+  assert.equal(r.planetshineOf({ scene: sc, cam, post: { planetshine: false } }), null, 'the row off: none');
+  const on = r.planetshineOf({ scene: sc, cam, post: { planetshine: true } });
+  assert.equal(on.F.lights[0].id, 'earth');
+  assert.equal(on.ecl, 1);
+  assert.ok(on.U[7] === 1 && on.U[2] > 0.9, 'the light from straight ahead of this eye (it looks down at Earth)');
+  assert.deepEqual(r.stats.planetshine.lights.map((x) => x.id), ['earth']);
 });

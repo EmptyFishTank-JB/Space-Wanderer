@@ -19,6 +19,7 @@ import { mavisAt } from '../space/authored.js';
 import { MW1_SEED } from '../space/world.js';
 import { MENU_SCENES, chooseScene, stageOf, driftCam, rememberScene } from './menustages.js';
 import { FOCAL_REF as FOCAL } from '../render/celestial.js'; // (the menus are drawn at the reference lens, not the FIELD OF VIEW setting)
+import { gfx } from '../render/graphics.js';
 import { W as PW, H as PH, text, rect, glow, clamp01, heading, cutPx } from '../render/gfx.js';
 import { ptrReset, ptrOffer, drawPointer, textBox } from '../ui/ptrcursor.js';
 import { UK } from '../render/ui.js';
@@ -180,7 +181,7 @@ export class MenuBackdrop {
       // (a fight's rounds, their strikes and a ship blowing up: the flight's own, render.js beams and compose)
       rounds: S.rounds ? S.rounds(t, cam) : [], impacts: S.impacts ? S.impacts(t, cam) : [], booms: S.booms ? S.booms(t, cam) : [],
       frameXf: S.frameXf, frameToWorld: (d) => d,
-      post: { fog: false, shafts: false, shadows: false, detail: true, dof: 0, gpu: !!gpu, ...(S.post || {}) } }, 1);
+      post: { fog: false, shafts: false, shadows: false, detail: true, dof: 0, gpu: !!gpu, planetshine: gfx('planetshine'), ...(S.post || {}) } }, 1); // (planetshine: the PLANETSHINE row, as the flight)
     // which lamps show: facing the camera, and nothing nearer over them in the picture's depth (a hair's room: the
     // lamp's own plate, or the hull it stands on, is at its depth)
     const R = this.R.R, dx = (w - 320) / 2;

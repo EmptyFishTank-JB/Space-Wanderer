@@ -147,7 +147,7 @@ const compare = (p, a, b) => p.evaluate(async ([a, b]) => {
   return { meanDiff: +(sum / n).toFixed(3), maxDiff: max, pctOver8: +((100 * over8) / n).toFixed(2), meanRgbChange: dc.map((v) => +(v / n).toFixed(2)) };
 }, [a, b]);
 /** Pictures in a grid `cols` across (nearest, K times), saved. */
-const save = async (p, urls, file, cols = 2) => {
+const save = async (p, urls, file, cols = 2, k = K) => {
   const big = await p.evaluate(async ([U, K, cols]) => {
     const I = await Promise.all(U.map((u) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = u; })));
     cols = Math.min(cols, I.length); const rows = Math.ceil(I.length / cols), w = I[0].width * K, h = I[0].height * K;
@@ -155,7 +155,7 @@ const save = async (p, urls, file, cols = 2) => {
     const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
     I.forEach((i, k) => g.drawImage(i, (k % cols) * (w + 2 * K), Math.floor(k / cols) * (h + 2 * K), w, h));
     return c.toDataURL('image/png');
-  }, [urls, K, cols]);
+  }, [urls, k, cols]);
   fs.writeFileSync(file, Buffer.from(big.split(',')[1], 'base64'));
 };
 const timed = (p) => p.evaluate(async () => {
@@ -173,13 +173,14 @@ const timed = (p) => p.evaluate(async () => {
 
 const NF = path.join(OUT, 'numbers.json'), NUMBERS = fs.existsSync(NF) ? JSON.parse(fs.readFileSync(NF, 'utf8')) : {};
 NUMBERS.card = REAL ? 'real GPU' : 'SwiftShader (software)';
-const sheet = [];
 let last = null;
 try {
   for (const [name, S] of Object.entries(SCENES)) {
     if (ONLY.length && !ONLY.includes(name)) continue;
     const t0 = Date.now();
-    const p = await open(S.system);
+    if (last) { await last.context().close(); last = null; } // (one page at a time: SwiftShader's frames are big)
+    let p;
+    try { p = await open(S.system); await S.setup(p); } catch (e) { console.log(`${name}: ${e.message.split('\n')[0]}; once more`); if (p) await p.context().close().catch(() => {}); p = await open(S.system); }
     const where = await S.setup(p);
     await p.evaluate(async () => { const R = await import('/src/flight/render.js'); R.SpaceRenderer.prototype.orbits = () => {}; R.SpaceRenderer.prototype.wells = () => {}; }); // (no orbit or gravity well lines in the pictures)
     await p.waitForTimeout(S.settle ?? 4000);
@@ -200,13 +201,13 @@ try {
     }
     await save(p, [before], path.join(OUT, `${name}-before.png`), 1);
     await save(p, [after], path.join(OUT, `${name}-after.png`), 1);
-    sheet.push(before, after);
     NUMBERS[name] = R;
     console.log(name, `${((Date.now() - t0) / 1000).toFixed(0)}s`, JSON.stringify(R));
     fs.writeFileSync(NF, JSON.stringify(NUMBERS, null, 1) + '\n');
-    if (last) await last.context().close();
     last = p;
   }
-  if (last && sheet.length && !ONLY.length) await save(last, sheet, path.join(OUT, 'sheet.png'), 2);
-  else if (last && sheet.length) await save(last, sheet, path.join(OUT, `sheet-${ONLY.join('-')}.png`), 2);
+  // the sheet: every scene whose pictures are in OUT (this run's or an earlier one's), before | after, a row a scene
+  const urls = [];
+  for (const name of Object.keys(SCENES)) for (const w of ['before', 'after']) { const f = path.join(OUT, `${name}-${w}.png`); if (fs.existsSync(f)) urls.push(`data:image/png;base64,${fs.readFileSync(f).toString('base64')}`); }
+  if (last && urls.length) await save(last, urls, path.join(OUT, 'sheet.png'), 2, 1);
 } finally { await browser.close(); srv.close(); }
