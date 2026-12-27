@@ -91,7 +91,10 @@ try {
     await p.evaluate(async () => {
       const X = await import('/src/render/gpu/context.js'), M = await import('/src/flight/gpu-models-draw.js'), C = await import('/src/flight/card-feed.js'), gl = X.gpuDevice().gl, P = window.__feedProbe, D = M.gpuModels();
       P.gl = gl; P.ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'); P.atlas = D ? D.atlas : null; P.frames = []; P.pending = [];
-      P.feedDraws = () => { if (!C.CARD_FEED.on) { const r = window.__pilot.rearCamera; return r ? r.time ?? null : null; } const S = window.__pilot.session.roverScreens, f = S && S.tex.aft_camera.feed; return f ? f.draws : null; };
+      // (the processor's feed: its own SpaceRenderer's draws, counted here; the main view's renderer is a GraphicsRenderer)
+      const SR = (await import('/src/flight/render.js')).SpaceRenderer;
+      if (!SR.prototype.__counted) { const o = SR.prototype.render; SR.prototype.render = function (...a) { if (this.constructor === SR) window.__cpuFeedDraws = (window.__cpuFeedDraws || 0) + 1; return o.apply(this, a); }; SR.prototype.__counted = true; }
+      P.feedDraws = () => { if (!C.CARD_FEED.on) return window.__cpuFeedDraws || 0; const S = window.__pilot.session.roverScreens, f = S && S.tex.aft_camera.feed; return f ? f.draws : null; };
       P.on = true;
     });
     await p.waitForFunction(() => window.__feedProbe.frames.length >= 90, null, { timeout: 600000, polling: 500 });
