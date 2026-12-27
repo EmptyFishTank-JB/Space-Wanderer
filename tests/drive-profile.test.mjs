@@ -1,7 +1,7 @@
 // The Beetle's drive-out profile (docs/perf/drive-profile/README.md): the section timer the tool cuts a frame with (processor and card times by part, no readback), the tool's sorting of a
 // profile into parts, and the processor cuts it led to, each the same picture as before: the volume's cloud shade from a lattice kept between frames (within a level of the direct sums), a near
 // ring's frame records kept for the triangles whose tile and facing are unchanged (the same records as a fresh ring's), the grids asked twice a frame made once and their pinned rims kept, the
-// ships' cast shadows' arrays reused (the same triangles).
+// near rings made ahead of the eye (the very grids and statics the frame takes).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSectionTimer, summarize } from '../src/bench/section-timer.js';
@@ -220,8 +220,8 @@ test('the rings ahead of the eye, made a slice at a time, are the very grids and
   assert.ok(plan.ok); assert.equal(plan.slots[0].S, before, 'the plan takes the statics made ahead');
 });
 
-// ───────── the ships' cast shadows ─────────
-test('the cast shadows\' corner and triangle arrays reused between frames give the same triangles as a renderer\'s first frame, for the Beetle and the racers', async () => {
+// ───────── the ships' cast shadows (kept as a check: a reuse of their arrays was tried and measured no faster) ─────────
+test('the cast shadows are the same frame after frame and follow the eye as a fresh renderer works them out, for the Beetle and the racers (the shadows\' arrays were tried reused: no gain measured, left as they were)', async () => {
   const shots = (await groundShots(data)).filter((s) => ['groundRover', 'groundRace'].includes(s.name));
   assert.equal(shots.length, 2);
   for (const sh of shots) {

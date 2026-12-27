@@ -39,13 +39,15 @@ cuts (the samples inside the game's frame, the waits and the far worlds' maps le
 |---|---|---:|
 | ground records | `gpu-ground.js frameRecords`: every finest ring's records made again each frame as the eye drives (`tileFor` with it) | 2.3 to 3.1 ms |
 | scatter | the near grass (`flora.js grassFrame`: a template-string key and a map lookup for every corner of every patch, every frame) and the near plants (`nearFrame`) | 1.3 to 3.6 ms |
-| shadows | `render.js shadowCasts`: the Beetle's 6,900 cast triangles, an array a corner and a triangle every frame | 0.7 to 2.5 ms |
+| shadows | `render.js shadowCasts`: the Beetle's 6,900 cast triangles, an array a corner and a triangle every frame (not cut: see 6) | 0.3 to 2 ms |
 | clouds | the ground's cloud shade (`gpu-clouds.js cloudShadeField`, with the volume: four `sunTau` taps a node, 1,372 nodes, each tap the map's cover, the cumulus and the column) | 0.9 ms |
 | ground statics | the rings' grids (`groundGrids`, asked twice a frame), their pinned rims copied every frame, and a ring's tables (`staticTris`) made in the frame that crosses into it | 0.5 to 1.2 ms, spikes of 8 ms |
 | gl calls | `bindTexture`, `activeTexture`, `texSubImage2D`, `drawBuffers`: the passes' binds and the tables sent | 4 to 6 ms (SwiftShader's; the card's driver is the real number) |
 | feed | the aft camera's second view: `checkFramebufferStatus` from the post passes' targets made again at the feed's size and back (the aft feed job's size-paired targets fix it: not touched here) | 2 to 4 ms in the cab |
 
-The unified surface (v3) on SwiftShader: see the numbers below.
+The unified surface (v3) could not be measured on the card's path here: on SwiftShader its frames passed the frame watchdog (now lifted in the tool's served copy) and, with it lifted, the page ran out
+of memory twice on this shared machine (the tool skips a terrain that crashes twice). The legs that did run were the processor's fallback (the tool flags those frames: `WARNING: only 0 of the frames
+were the card's`), not this profile's subject. v3 is for the real card's run.
 
 ## What changed
 
@@ -63,14 +65,28 @@ The unified surface (v3) on SwiftShader: see the numbers below.
 4. **The grids made once a frame** (`ground.js groundGrids`: the card's plan before the world's ball and `ground()` after it asked for the same eye's grids; the second call is the first's list) and
    **a ring's pinned rim kept with its grid** (`stitched`: worked out once, not copied every frame).
 5. **The near grass's keys as numbers** (`flora.js grassFrame`: a patch's corners and cells by `(face, i, j)` as one number, not a string, in the two maps read four and one times a patch).
-6. **The cast shadows' arrays reused** (`render.js shadowCasts`: the corners' and triangles' arrays kept by the cast's place in the renderer's list and written over; the same triangles, tested), and
-   **a rock's shape key kept on its cell's thing** (`render.js detail`).
+6. **A rock's shape key kept on its cell's thing** (`render.js detail`: one string a rock, not one a frame). Tried and dropped: reusing the cast shadows' corner and triangle arrays
+   (`shadowCasts`) measured no faster in Node (the young collector takes them cheaply); the shadows are left as they were (the test that they follow the eye is kept).
 
 Not touched: the river files (another job's), the aft feed's (`feed-tiles.js`, the post passes' size-paired targets: another job's), `pilot.js`.
 
 ## Before and after (SwiftShader, this machine, 640 x 360 at render scale 1, HIGH)
 
-NUMBERS
+**In Node, interleaved** (the base tree `ba29aa0c` and this one in one process, three rounds of 300 frames each, the medians; the rover's ground shot of the parity set driven at 14 m/s:
+the grids asked twice, the card's plan and every ring's records; the volume's cloud shade on Earth from 2 m; this machine under load 17 to 20, so the rounds vary by a factor of two):
+
+| a frame's work (ms) | before | after |
+|---|---:|---:|
+| the grids, asked twice (`groundGrids`) | 0.40 | 0.19 |
+| the plan and every ring's records (`planGround`, `frameRecords`) | 2.36 | 1.89 |
+| the volume's cloud shade (`cloudShadeField`) | 2.99 | 1.05 |
+| one finest ring's records alone (`frameRecords`, 1,000 calls) | 0.28 | 0.10 |
+
+**In the game** (`node tools/drive-profile.mjs --terrain v1 --profile`, before and after, the default ground): the per-frame totals of the frame's JavaScript are not comparable between the runs
+(the machine's load moved between them: the same legs' JS a frame went from 50 to 63 ms in one run to 72 to 106 in the next, with frames of 0.8 to 1.5 s); what the profiles do show is the cut
+functions' share: the records 2.5 to 3.4 ms a frame before, 1.3 to 1.9 after; the cloud map's own taps (`cloudParts`, `sunTau`) from 0.6 to nearly none (the lattice reads); the grids' rims and the
+twice-asked grids (`stitched`, `groundGridsGen`, `groundMemo`) 0.3 to 0.6 ms to under 0.3. Readbacks: 0 in every frame of every leg, before and after.
+Frame times here are SwiftShader's and this machine's; the owner's processor is faster and the card does not draw on it.
 
 ## What is left
 
