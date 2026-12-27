@@ -18,7 +18,7 @@ import { fineMap, fineMapStats } from './gpu-fine-map.js';
 import { TerrainMaterials, MAT_BUMP, ruledMode } from './gpu-terrain-materials.js';
 import { eMinOf } from './landforms.js';
 import { impactList, packImpacts, MAX_IMP, IMP_TEXELS, IMP_ROWS } from './impacts.js';
-import { pickDecals, packDecals, decalStrength, decalsOff, MAX_DECALS, DECAL_TEXELS } from './crater-decals.js';
+import { decalJob, packDecals, decalStrength, decalsOff, MAX_DECALS, DECAL_TEXELS } from './crater-decals.js';
 import { riverList, packRivers, MAX_RIV, RIV_TEXELS, RIV_ROWS } from './rivers.js';
 import { glError } from '../render/gpu/gl-check.js';
 
@@ -455,7 +455,9 @@ export class GpuTerrain {
       const D = this.decals, mv = D.at ? Math.hypot(eye[0] - D.at[0], eye[1] - D.at[1], eye[2] - D.at[2]) : Infinity, altM = Math.max(1, alt * 1000);
       this.DT ??= this.tex(DECAL_UNIT, gl.TEXTURE_2D, gl.RGBA32F, DECAL_TEXELS, MAX_DECALS);
       this.decalBuf ??= new Float32Array(MAX_DECALS * DECAL_TEXELS * 4);
-      if (mv > altM * 0.02 + 0.5 || ++D.frame > 12 || D.key !== key) { D.list = pickDecals(params.imp, eye, altM, view.focal); D.frame = 0; D.key = key; D.at = [eye[0], eye[1], eye[2]]; }
+      if (D.key !== key) { D.list = []; D.job = null; }
+      if (!D.job && (mv > altM * 0.02 + 0.5 || ++D.frame > 12 || D.key !== key)) { D.job = decalJob(params.imp, eye, altM, view.focal); D.frame = 0; D.key = key; D.at = [eye[0], eye[1], eye[2]]; }
+      if (D.job) { const t0 = performance.now(); for (;;) { const r = D.job.next(); if (r.done) { D.list = r.value; D.job = null; break; } if (performance.now() - t0 > 1.5) break; } } // (a class of cell craters a step, 1.5 ms a frame at most: the list swaps in when done)
       nd = packDecals(D.list, eye, this.decalBuf); // (the offsets go up every frame: they are from the eye)
       bind(DECAL_UNIT, gl.TEXTURE_2D, this.DT);
       if (nd) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, DECAL_TEXELS, nd, gl.RGBA, gl.FLOAT, this.decalBuf, 0);
