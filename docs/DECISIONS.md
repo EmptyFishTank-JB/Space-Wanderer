@@ -579,3 +579,7 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 - **The ground's state comes from the column's history on a fixed lattice** (10-minute moments, 4 km corners blended to the eye), not from a running sum: a running sum would depend on the frame rate and the path the eye took. Same moment, same ground.
 - **Clear and dry means no change at all**: every new uniform is 0, every new branch returns first, the rain pass is not drawn and the Beetle's cab draws no pane. Clear pictures are compared byte for byte with main.
 - **No weather where there is no water cycle**: an airless, thin dry, hot or crushing world gets none (Venus's rain never reaches the ground); a thin air gets it only if its record names a liquid or weather (Kelvaris's snow, not Mars). Methane on the cold thick airs.
+
+## 2026-12-27: the weather's ground on river worlds stays coarse
+
+- **The owner kept the coarse reading.** Since the river settling fix, on worlds with rivers the weather's ground (`wx-ground.js`) is read at 10 km for the world map and 1 km for the near tile instead of the finest relief, which took minutes and likely crashed Titan on the real card. Both maps are smoothed far beyond that anyway, so only valleys under about 1 km are lost to the weather. Worlds without rivers are unchanged. Reading the exact ground from the card instead is in `docs/TODO.md` (unified terrain stage 4) as a later improvement.
