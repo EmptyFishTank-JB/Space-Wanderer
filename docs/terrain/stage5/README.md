@@ -84,6 +84,12 @@ Measured (cloud container, SwiftShader; JavaScript in Node unless named):
 | Earth delta, settled (SwiftShader page) | | 95 s | 61 s |
 | Titan methane river, settled (SwiftShader page) | 396 s with the materials, 10.4 million nodes | 69 s without them | 53 s without them |
 
+| `terrain-river-shots.mjs`, placing the camera to the picture taken: Earth's four views | 246 to 323 s | 89 to 104 s | 74 to 100 s |
+| the same, Titan's methane river | 429 s | 87 s | 70 s |
+
+(The shots' runs before were made beside a full test run, so they are a little slow; the probe's 192 s for the valley was made alone.) The pictures after are the same as before: Earth's big
+river, low river and delta to the pixel, the valley within 2 levels of 255 over its lower half (its one patch fewer, or the sun's move over the longer wait before), Titan's in 952 pixels (0.4%).
+
 The SwiftShader page's settling is mostly its shader compiles (about 60 s whichever way); the rest after is the processor's rings in the frames before the card's ground is ready (about 10 s here),
 the settlements' lights and flats (about 5 s) and the flora's survey (3.6 s over 178 frames). To measure on a real card: `node tools/terrain-river-shots.mjs --realgpu --out <dir>` (each view's `settleS`
 and `medianMs` in `<dir>/check-realgpu.json`, the cameras taken from this folder's `views.json`).
