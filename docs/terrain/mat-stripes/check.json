@@ -16,6 +16,153 @@
    "medianMs": 616.6,
    "patches": 201,
    "materials": 0
+  },
+  {
+   "view": "earth-rubalkhali-v3",
+   "way": "before",
+   "medianMs": 2449.9,
+   "patches": 256,
+   "materials": 13
+  },
+  {
+   "view": "earth-antarctica-v3",
+   "way": "before",
+   "medianMs": 983.3,
+   "patches": 176,
+   "materials": 13
+  },
+  {
+   "view": "earth-himalaya-v3",
+   "way": "before",
+   "medianMs": 983.2,
+   "patches": 182,
+   "materials": 13
+  },
+  {
+   "view": "mars-northcap-v3",
+   "way": "before",
+   "medianMs": 1133.2,
+   "patches": 200,
+   "materials": 13
+  },
+  {
+   "view": "mars-olympia-v3",
+   "way": "before",
+   "medianMs": 1499.9,
+   "patches": 212,
+   "materials": 13
+  },
+  {
+   "view": "titan-pole-v3",
+   "way": "before",
+   "medianMs": 2416.6,
+   "patches": 175,
+   "materials": 13
+  },
+  {
+   "view": "europa-v3",
+   "way": "before",
+   "medianMs": 633.2,
+   "patches": 151,
+   "materials": 13
+  },
+  {
+   "view": "earth-sahara-v1",
+   "way": "before",
+   "medianMs": 566.7,
+   "patches": 202,
+   "materials": 13
+  },
+  {
+   "view": "earth-antarctica-v1",
+   "way": "before",
+   "medianMs": 500,
+   "patches": 169,
+   "materials": 13
+  },
+  {
+   "view": "mars-northcap-v1",
+   "way": "before",
+   "medianMs": 666.7,
+   "patches": 165,
+   "materials": 13
+  },
+  {
+   "view": "earth-sahara-v3",
+   "way": "after",
+   "medianMs": 2199.9,
+   "patches": 201,
+   "materials": 13
+  },
+  {
+   "view": "earth-rubalkhali-v3",
+   "way": "after",
+   "medianMs": 3416.4,
+   "patches": 256,
+   "materials": 13
+  },
+  {
+   "view": "earth-antarctica-v3",
+   "way": "after",
+   "medianMs": 1100.1,
+   "patches": 176,
+   "materials": 13
+  },
+  {
+   "view": "earth-himalaya-v3",
+   "way": "after",
+   "medianMs": 1666.6,
+   "patches": 182,
+   "materials": 13
+  },
+  {
+   "view": "mars-northcap-v3",
+   "way": "after",
+   "medianMs": 2483.3,
+   "patches": 200,
+   "materials": 13
+  },
+  {
+   "view": "mars-olympia-v3",
+   "way": "after",
+   "medianMs": 1616.5,
+   "patches": 212,
+   "materials": 13
+  },
+  {
+   "view": "titan-pole-v3",
+   "way": "after",
+   "medianMs": 2199.9,
+   "patches": 175,
+   "materials": 13
+  },
+  {
+   "view": "europa-v3",
+   "way": "after",
+   "medianMs": 1066.6,
+   "patches": 151,
+   "materials": 13
+  },
+  {
+   "view": "earth-sahara-v1",
+   "way": "after",
+   "medianMs": 1549.8,
+   "patches": 202,
+   "materials": 13
+  },
+  {
+   "view": "earth-antarctica-v1",
+   "way": "after",
+   "medianMs": 700.1,
+   "patches": 169,
+   "materials": 13
+  },
+  {
+   "view": "mars-northcap-v1",
+   "way": "after",
+   "medianMs": 616.7,
+   "patches": 165,
+   "materials": 13
   }
  ]
 }
