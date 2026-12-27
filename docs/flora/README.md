@@ -21,6 +21,9 @@ Pictures: `docs/flora/<sheet>/` (`tools/flora-shots.mjs`): `earth-temperate`, `e
 `closeups` (every species, `?floraonly=<species>`). `-new` is the flora, `-old` the same camera with `?flora=0`. `followups.png` and `followups/`: before (left) and after the fuller
 pine, the flat-rosette agave (it was a dark little pyramid far off), the grass on rough ground and a ship landed in a wood (`--sheets fixes`; SwiftShader).
 
+**Generated trees and version 4's biomes** (2026-12-27): on terrain version 4's worlds the climate's biomes choose the kinds and densities, with generated trees, each plant's own shape and a
+gust field: `generated.md`. Versions 1 to 3 and Earth are as below.
+
 ## Where it grows (`src/flight/flora-place.js`)
 
 The plants stand where they always did: the same cells and seeds (`render.js detail()` on terrain version 1's latitude grid, `scatter.js` on 2 and 3), so saves, marks' clearings and
