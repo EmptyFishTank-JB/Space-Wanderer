@@ -10,7 +10,7 @@ plants' kinds and densities). Card only, as the flora always was: the processor 
   ellipsoid, a flat-bottomed dome, a disk, a ground hemisphere, a column, an open cup); the conifers and the succulents by an **L-system-like recursion** (whorls shorter toward the top,
   sprays drooping; a candelabra's arms turning up; an ocotillo's whips). Radii by the pipe model; branches drawn as tubes with the bark tiles, leaves as crossed cards with the atlas's
   pixel-art leaf tiles (the pixel style), their normals bent out from the crown's middle.
-- **Species** (`GEN_SPECIES`), 3 variants each unless said: `g_emergent` (tropical rainforest emergent, buttressed), `g_tropical` (the forest's middle story), `g_oakish` and `g_mapleish`
+- **Species** (`GEN_SPECIES`), 3 variants each unless said: `g_emergent` (tropical rainforest emergent, its foot flared), `g_tropical` (the forest's middle story), `g_oakish` and `g_mapleish`
   (temperate deciduous: broad and ovoid crowns), `g_fir` and `g_pine` (boreal conifers: narrow cone, high open crown), `g_umbrella` (savanna acacia-like, forking low), `g_shrub` (dry
   shrubland and desert), `g_tundra` (2: low willow scrub), `g_candelabra` and `g_ocotillo` (2 each: desert succulents). 30 species-variants. An alien living world gets **three species of its
   own** from its seed (`alienSpecies`: a weeping, spire, umbrella, orb or chalice crown, alien leaf tiles, the world's hue laid on by the card; a pod-leaved one glows at night), 2 variants each.
@@ -91,4 +91,5 @@ generated-world climate) and the planet generator's climate disagree about many 
 - Dense rainforests are as dense as the plant lattice allows (7 m cells, about 60% filled): an understory denser than that would need a second plant layer (contract section 5's hook).
 - Version 4's dry regions (dunes, playas) stay bare (`scatter.js dryBare`, unchanged); the desert's succulents stand on the desert biome's other ground.
 - The bushes and grass "fading into the ground material's shading" farther out is the old grass (shader blades to 42 m) over the ground's materials; no new far grass shading.
-- The real card has not run it.
+- An alien world's umbrella crown reads as flat, table-like layers from the ground (`alien-after.png`): a smaller card or a curved layer would read better.
+- Shots are SwiftShader's without the terrain materials; the real card has not run it.
