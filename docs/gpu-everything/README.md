@@ -105,8 +105,9 @@ With the real model's cab and the one GPU frame, the aft camera is drawn by the 
 view into a GpuFrame of its own, lent to every pass for that draw (`frame.js withFrame`: every pass asks `frameOf(dev)` and gets it), at the feed's old size, 80 x 45, as often as the
 processor's feed was drawn (`rover-feed.js`: every 0.1 s, less often where it costs more), on the byte color mode, and ended without a page canvas, effects of the app or the eye
 (`gpuTail` with `o.post.feed`). The tile on the glass (64 x 30 texels at 1X) is drawn once by the processor as its label over a key (`roverscreens.js FEED_KEY`, alpha 1 of 255),
-and each frame the models' pass writes the tile's rectangle of its atlas on the card (`gpu-models-draw.js feedTiles`): the feed's picture where the key is, scaled by the whole texel
-as the processor's tile did, the label elsewhere. Nothing read back; nothing sent but the label, once. Where the card cannot draw the feed (no card frame, a lost card) the processor's
+and the models' own fragment shader shows the feed's picture where it reads the key (`feed-tiles.js`, `gpu-models-glsl.js texel()`: the picture on its own unit, `SAMPLERS.uFeed`,
+the tile's entry marked in the rectangle table), scaled by the whole texel as the processor's tile did, the label elsewhere. Nothing read back; nothing sent but the label, once; and
+nothing drawn into the atlas (since 2026-12-27, below). Without a feed picture `uFeedP` is 0 0 and the tile shows its own texels. Where the card cannot draw the feed (no card frame, a lost card) the processor's
 feed and tile come back as they were; `?cardfeed=0` asks for them.
 
 `node tools/aft-feed-check.mjs [--realgpu]`: the tile from the same state both ways (`aft/aft-tile.png`, the processor's left, the card's right, 6x): the same framing, label and
@@ -114,6 +115,25 @@ size; the card's picture is the card's look (its ground lit by the lamps as the 
 processor's feed, 0 of 23 with the card's. The feed's last draw cost the processor 11.3 ms, one draw every 0.14 s, on SwiftShader on a loaded machine (its prep and the GL calls, much
 of it SwiftShader's own; 6.7 ms in an earlier run); on a card the 80 x 45 frame's passes are tiny, but the draw's processor side (the scene's preparation for a second eye) lands in one
 frame of about seven, as the processor's feed did. The frame times of the whole cab (216 against 219 ms) are SwiftShader's, within its noise.
+
+### 2026-12-27: the aft feed's cost on the card
+
+On the owner's RTX 3060 Ti the card's feed passed (no readback) but its frames took 9.5 ms against 6.1 ms with the processor's feed. Counting the GL calls of each frame both ways
+(SwiftShader, the same placing as `tools/aft-feed-check.mjs`) showed two costs that only the card's feed had:
+
+- **Every frame, not only the feed's**: the tile was written by a pass of its own into the models' atlas (`feedTiles`): an 8192 x 8192 RGBA8 texture (256 MB) attached to a framebuffer and
+  drawn into, then sampled, and written by `texSubImage2D` the next frame (the glass HUD's texture goes up every frame). The processor's feed never made the atlas a render target. A
+  frame without a feed draw had the same GL calls both ways but for that pass (two attachments, a switch of target and a draw), so the gap in the median frame was there. Now the
+  models' shader reads the picture itself (above): no pass, no switch of target, the atlas only sent to and sampled, as with the processor's feed.
+- **Each feed draw**: the targets a pass keeps at the frame's size were made again twice (80 x 45 for the feed, then the view's size): the shadows' mask here, and in other places the
+  post passes' small copies (`post-gl.js small`), the depth snapshot, the compose layers, the smoke's density target, the sea's half-size targets; each new framebuffer's completeness
+  asked of the GPU process (a round trip). They are now kept for two sizes (`src/render/gpu/size-pair.js`, `sizedPair`): the view's and the feed's swap, a third size lets the oldest go.
+
+After (SwiftShader, GL calls a frame): a plain frame with the card's feed makes the same calls as with the processor's feed, and no frame attaches the atlas or makes a texture or a
+framebuffer. `tools/aft-feed-check.mjs` now fails where either comes back (`tools/aft-feed-lib.mjs feedStructure`), and prints where the time goes: frames with and without a feed draw,
+the processor's time a frame and, where the browser has `EXT_disjoint_timer_query_webgl2` (a real card), the card's, with the GL counts (`numbers.json` `cardBreakdown`,
+`cpuBreakdown`). `tests/aft-feed.test.mjs` guards both on a stand-in context. The RTX run decides how much of the 3.4 ms this was:
+`node tools/aft-feed-check.mjs --realgpu`.
 
 ### The bridge's effects on the card (`src/walk/render.js`, `render-post.js gpuTail` `o.cover`)
 
@@ -155,9 +175,8 @@ So on a desktop card with every pass built, what is left is rare scenery and the
 ### What is rough (2026-12-26)
 
 - **Nothing here has run on a real card.** The owner's run: `node tools/gpu-audit.mjs --all --realgpu`, `node tools/aft-feed-check.mjs --realgpu`, `node tools/bridge-card-check.mjs --realgpu`.
-- The aft feed's frame is 80 x 45, the main one the picture's size: the passes that keep a texture of the frame's size (the compose layers, the post passes' small copies and
-  snapshot, the air's targets, the particles' depth, the sea's half-size targets) make them again each time the size changes, twice for each feed draw (about 7 times a second). Not
-  measured on a card; keeping one set per size is the fix if it shows.
+- The aft feed's frame is 80 x 45, the main one the picture's size: **2026-12-27** the compose layers, the post passes' small copies and snapshot, the smoke's density target and the
+  sea's half-size targets are kept for both sizes (above). Still made again at each change of size: the air's ray targets (`gpu-air-draw.js targets`, a giant's air, where no Beetle drives).
 - The feed's draw is a whole second flight frame on the processor's side (the scene prepared for a second eye) in one frame of about seven, as the processor's feed was.
 - The old flat cab (the Beetle model off) still draws the processor's feed (its picture uploaded, not read back).
 - With no glass in view (on foot deep inside, the concourse's walls) the picture is the processor's alone: its effects run on its own memory and the film look uploads it. Nothing is
