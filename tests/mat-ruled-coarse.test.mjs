@@ -54,7 +54,7 @@ const MS = [null, [2, 1, -1, 2], [3, 2, -2, 3], [4, 3, -3, 4], [5, 2, -2, 5]]; /
 
 /**
  * matEval's stack at ground points d meters out along a heading (camera hC m up, a pixel dth rad), for one material: { c: the color's ratio to the tile's mean, t: the tilt along the heading (the gradient's
- * share a texel the light sees) }. mode: ruledMode's (0 every scale from the tile, as before; 2 from k = 2 the substitute `sub`'s brightness and height at `amp`).
+ * share a texel the light sees) }. mode: ruledMode's (0 every scale from the tile, as before; 1 version 4's cut, the finer two; 2 from k = 2 the substitute `sub`'s brightness and height at `amp`).
  */
 function stack(own, sub, amp, S, mode, d, hC, dth, head) {
   const fa = d * dth, fl = (d * d / hC) * dth, foot = Math.sqrt(fa * fl), ch = Math.cos(head), sh = Math.sin(head), x = d * ch, y = d * sh;
@@ -62,6 +62,7 @@ function stack(own, sub, amp, S, mode, d, hC, dth, head) {
   let c = Math.pow((lodAt(own.B, x / S, y / S, lod0) + 0.02) / (own.bm + 0.02), 1.25);
   let t = (lodAt(own.GX, x / S, y / S, lod0) * ch + lodAt(own.GY, x / S, y / S, lod0) * sh);
   for (let k = 1; k <= 4; k++) {
+    if (mode === 1 && k > 1) break; // (version 4's cut: the finer two scales only)
     const sk = mode === 2 && k >= 2, M = sk ? sub : own, kk = sk ? amp : 1;
     const sc = (1 / S) * 0.0625 ** k, [a, b, cc, e] = MS[k], det = a * e - b * cc, u = a * x * sc + cc * y * sc + 0.37 * k, v = b * x * sc + e * y * sc + 0.61 - 0.11 * k;
     const lod = Math.log2(Math.max(foot * sc * Math.sqrt(det) * N, 1e-6)) + 0.5;
@@ -94,13 +95,14 @@ function peakShare(sig) {
 const sand = mat(sandBright, sandHeight), snow = mat(snowBright, snowHeight), dirtT = dirtTile(), dirt = mat(dirtT, dirtT);
 /**
  * Along 12 headings, a view's ground (far: 2 to 14 km out from 1,500 m up, every 15 m; near: 150 m to 2 km from 300 m up, every 2 m), one signal (c: color, t: tilt): its stripe measures before
- * (?matruled=0), after, and on dirt's own ground (a noise tile at every scale, as every material that is no ruled tile draws: the repeats the lattice of tiles leaves anyway).
+ * (?matruled=0), after, on dirt's own ground (a noise tile at every scale, as every material that is no ruled tile draws: the repeats the lattice of tiles leaves anyway), and with the finer two
+ * scales alone (version 4's cut: the ripples to about a meter, kept on purpose).
  */
 function survey(own, name, which, far) {
   const { amp } = MAT_COARSE_SUB[name], S = MAT_STYLE[name].S, [d0, d1, step, hC] = far ? [2000, 14000, 15, 1500] : [150, 2000, 2, 300], rows = [];
   for (let h = 0; h < 12; h++) {
     const head = (h * Math.PI) / 12, sig = (M, mode, k) => { const out = []; for (let d = d0; d < d1; d += step) out.push(stack(M, dirt, k, S, mode, d, hC, 0.7 / 180, head)[which]); const g = regularity(out); return { r: g.r, sd: g.sd, p: peakShare(out) }; };
-    rows.push({ head, before: sig(own, 0, amp), after: sig(own, 2, amp), dirt: sig(dirt, 0, 1) });
+    rows.push({ head, before: sig(own, 0, amp), after: sig(own, 2, amp), dirt: sig(dirt, 0, 1), fine: sig(own, 1, amp) });
   }
   return rows;
 }
@@ -131,13 +133,15 @@ test('sand on versions 1 to 3: no ruled stripes in its color or its tilt far off
   assert.ok(col.every((r) => r.after.sd > 0.03) && median(col.map((r) => r.after.sd)) < 0.7 * median(col.map((r) => r.before.sd)), `the color's large-scale variation kept: ${say(col)}`);
 });
 
+// (near, the finer two scales' ripples, a meter and less, are kept on purpose (as version 4 keeps them): what the coarse scales add must be no more regular than dirt's ground or those ripples alone)
+const nearOk = (r) => r.after.p <= Math.max(r.dirt.p, r.fine.p) + 0.05 && r.after.r <= Math.max(r.dirt.r, r.fine.r) + 0.05;
 test('sand near: its coarse scales no more regular than dirt\'s ground', () => {
-  for (const which of ['c', 't']) { const rows = survey(sand, 'sand', which, false); assert.ok(rows.every((r) => r.after.p <= r.dirt.p + 0.05 && r.after.r <= r.dirt.r + 0.05), `${which}: ${say(rows)}`); }
+  for (const which of ['c', 't']) { const rows = survey(sand, 'sand', which, false); assert.ok(rows.every(nearOk), `${which}: ${say(rows)}`); }
 });
 
 test('snow on versions 1 to 3: no ruled bands of light and shade from its sastrugi, the tilt\'s variation kept', () => {
   const far = survey(snow, 'snow', 't', true), near = survey(snow, 'snow', 't', false);
   stripesGone(far, 'snow\'s tilt');
-  assert.ok(near.every((r) => r.after.p <= r.dirt.p + 0.05 && r.after.r <= r.dirt.r + 0.05), `snow near: ${say(near)}`);
+  assert.ok(near.every(nearOk), `snow near: ${say(near)}`);
   assert.ok(far.every((r) => r.after.sd > 0.15 * r.before.sd), `the tilt's variation kept: ${say(far)}`);
 });

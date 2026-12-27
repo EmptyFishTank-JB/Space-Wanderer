@@ -31,7 +31,7 @@ export const coarseScales = (name, pg) => (pg && MAT_RULED.has(name) ? 1 : NSCAL
  * tiles 512 m and more for sand) are read from a NOISE tile, dirt's (a smooth fbm: no line, no cell), its brightness only (no hue of its own), at `amp` of its contrast in color, height and tilt: the
  * large-scale variation stays (sand at about dirt's own, 5 to 8% over a few hundred meters; snow at a third, as its own color varies little), the ruled pattern goes. docs/terrain/mat-stripes/README.md.
  */
-export const MAT_COARSE_SUB = { sand: { src: 'dirt', amp: 1 }, snow: { src: 'dirt', amp: 0.35 } };
+export const MAT_COARSE_SUB = { sand: { src: 'dirt', amp: 0.5 }, snow: { src: 'dirt', amp: 0.35 } };
 /** ?matruled=0: versions 1 to 3 draw every scale of a ruled tile as they did (the stripes back; for before-and-after pictures). On by default: tests/mat-ruled-coarse.test.mjs measures the stripes gone. */
 export const ruledFixWanted = (search = (typeof location !== 'undefined' && location.search) || '') => !/[?&]matruled=0\b/.test(search || '');
 /** uMatK.w, how the ruled tiles' coarse scales are drawn: 1 the planet generator's ground (its map carrying the climate: MAT_RULED's cut), 2 elsewhere (MAT_COARSE_SUB), 0 with ?matruled=0 (as before). */
