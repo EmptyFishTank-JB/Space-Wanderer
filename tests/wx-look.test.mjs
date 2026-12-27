@@ -34,8 +34,7 @@ test('the sea\'s share of the weather\'s column: the mask over 255 on versions 1
     assert.ok(v4.hum > v1.hum + 0.2, `the marine air: ${v1.hum} -> ${v4.hum}`);
   } finally { earth.terrainVersion = 1; }
   // the card: both reads of the mask scaled by the block's slot, which the frame fills from the world's version
-  assert.equal((CLOUD_WX_GLSL.match(/\.b \* uS\[SH_CLW4\]\.x/g) || []).length, 1);
-  assert.ok(CLOUD_WX_GLSL.includes('wv) * uS[SH_CLW4].x;'));
+  assert.ok(CLOUD_WX_GLSL.includes('if (uS[SH_CLW4].x > 1.5) { sea = min(sea * uS[SH_CLW4].x, 1.0); seaW = min(seaW * uS[SH_CLW4].x, 1.0); }'));
   assert.ok(Number.isInteger(SH.CLW4) && SH.CLW4 > SH.CLW3);
   const me = { seaBlock: new Float32Array(SEA_FLOATS) }, F = { body: earth, mt: 9000, Ut: n };
   GpuSea.prototype.weatherSlots.call(me, F, null);
