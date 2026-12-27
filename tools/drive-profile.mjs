@@ -25,6 +25,8 @@ const REAL = realGpu(args), TERRAINS = opt('--terrain', 'v1,v3').split(',').filt
 const SECONDS = Number(opt('--seconds', 20)), WARM = Number(opt('--warm', 6)), VP = opt('--viewport', '640x360').split('x').map(Number), SCALE = opt('--scale', '1'), PRESET = opt('--preset', 'HIGH');
 const VERBOSE = flag('--verbose'), GLCALLS = flag('--glcalls'), SYSTEM = opt('--system', 'real:sol'), BODY = opt('--body', 'earth'), PROFILE = opt('--profile', ''), JSON_OUT = opt('--json', ''), SHOTS = opt('--shots', ''), EXTRA = opt('--query', '');
 const TERRAIN_Q = { v1: '', v2: 'terrain=unified&terrainv=2', v3: 'terrain=unified&terrainv=3', v4: 'terrain=unified&terrainv=4' };
+// (a software card bakes the unified surface's material swatches too slowly for its warm-up: there they are left out, as the terrain shot tools leave them; the real card has them)
+const SOFT_Q = { v1: '', v2: 'terrainmat=0', v3: 'terrainmat=0', v4: 'terrainmat=0' };
 for (const t of TERRAINS) if (!(t in TERRAIN_Q)) { console.log(`--terrain takes ${Object.keys(TERRAIN_Q).join(', ')}`); process.exit(2); }
 for (const v of VIEWS) if (!['chase', 'cab'].includes(v)) { console.log('--views takes chase, cab'); process.exit(2); }
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/json', '.bin': 'application/octet-stream' };
@@ -43,8 +45,9 @@ const PRESETS = { LOW: { aa: 'off', bloom: 0, fog: 'faces', shafts: false, ao: f
 if (!PRESETS[PRESET]) { console.log('--preset LOW|MEDIUM|HIGH|ULTRA'); process.exit(2); }
 
 /** One page: the world at a terrain version, the ship down, the Beetle out; its legs driven and measured. */
+let liveCtx = null;
 async function runTerrain(tv) {
-  const ctx = await browser.newContext({ viewport: { width: VP[0], height: VP[1] } });
+  const ctx = (liveCtx = await browser.newContext({ viewport: { width: VP[0], height: VP[1] } }));
   await ctx.addInitScript(([scale, preset]) => {
     try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); localStorage.setItem('space-wanderer.renderScale', scale); localStorage.setItem('space-wanderer.graphics', JSON.stringify({ ...preset, renderer: 'gpu', renderScale: Number(scale) || 1 })); } catch { /* fine */ }
   }, [SCALE, PRESETS[PRESET]]);
@@ -67,7 +70,7 @@ async function runTerrain(tv) {
       try { cb(ts); } finally {
         r = T.endFrame();
         const st = window.__pilot && window.__pilot.dev && window.__pilot.dev.stats ? window.__pilot.dev.stats() : null, gf = st && st.gpuFrame;
-        if (r && Object.keys(r.calls).length) D.frames.push({ tag: r.tag, at: t0, gap: D.last ? t0 - D.last : 0, js: Math.max(0, performance.now() - t0 - (window.__wait - w0)), wait: window.__wait - w0, wall: performance.now() - t0, cpu: r.cpu, readPixels: gf ? gf.readPixels || 0 : -1, syncs: gf && gf.syncs ? gf.syncs.length : 0, speed: window.__driveSpeed ? window.__driveSpeed() : 0 });
+        if (r && Object.keys(r.calls).length) D.frames.push({ tag: r.tag, at: t0, gap: D.last ? t0 - D.last : 0, js: Math.max(0, performance.now() - t0 - (window.__wait - w0)), wait: window.__wait - w0, wall: performance.now() - t0, cpu: r.cpu, card: !!(gf && gf.tail), readPixels: gf ? gf.readPixels || 0 : -1, syncs: gf && gf.syncs ? gf.syncs.length : 0, speed: window.__driveSpeed ? window.__driveSpeed() : 0 });
         if (r && Object.keys(r.calls).length) D.last = t0;
         for (const c of T.poll()) D.card.push(c);
       }
@@ -92,7 +95,7 @@ async function runTerrain(tv) {
   p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) console.log('console error:', m.text().slice(0, 200)); });
   p.on('response', (r) => { if (r.status() >= 400) console.log('http', r.status(), r.url().replace(/^http:\/\/127.0.0.1:\d+/, '')); });
   const sleep = (ms) => p.waitForTimeout(ms), ev = (f, a) => p.evaluate(f, a);
-  const q = [`skipmenu=1&system=${encodeURIComponent(SYSTEM)}&renderer=gpu`, REAL ? '' : 'gpuframe=1&gpuground=1&gpusea=1&gpureal=1', TERRAIN_Q[tv], EXTRA].filter(Boolean).join('&');
+  const q = [`skipmenu=1&system=${encodeURIComponent(SYSTEM)}&renderer=gpu`, REAL ? '' : `gpuframe=1&gpuground=1&gpusea=1&gpureal=1${SOFT_Q[tv] ? `&${SOFT_Q[tv]}` : ''}`, TERRAIN_Q[tv], EXTRA].filter(Boolean).join('&');
   await p.goto(`http://127.0.0.1:${srv.address().port}/?${q}`);
   await p.waitForFunction(() => window.__pilot, null, { timeout: 180000 });
   if (!REAL) await ev(async () => { (await import('/src/render/gpu/context.js')).setWarmLimitsForTest(36e5, 9e5, 36e5); }); // (SwiftShader's warm-up is slow on a busy machine: its watchdog's limits raised, as the golden run does)
@@ -100,6 +103,9 @@ async function runTerrain(tv) {
   await sleep(2500);
   await p.waitForFunction(() => window.__pilot.dev && window.__pilot.dev.frameOn(), null, { timeout: 240000 }).catch(() => console.log('the card frame did not come on'));
   // the ship down on a dry sunlit site with some relief (the golden run's choice of site), the Beetle out by the game's own lift
+  if (!(await ev(() => window.__pilot.dev.frameOn()))) throw new Error('the card frame did not come on (crashed GPU process?)');
+  const off = await ev(async () => { const C = await import('/src/render/gpu/context.js'); return ['sea', 'ground', 'models', 'ocean', 'sea clouds', 'sky', 'terrain'].filter((f) => C.gpuFeatureOn && !C.gpuFeatureOn(f)); }).catch(() => []);
+  if (off.length) console.log(`${tv}: WARNING: the warm-up left these passes on the processor: ${off.join(', ')}`);
   const site = await ev(async ([BODY]) => {
     const W = await import('/src/flight/world3d.js'), C = await import('/src/flight/craft.js'), G = await import('/src/flight/geo.js'), T = await import('/src/vehicles/trailglass.js'), V = W.v3;
     await T.loadBeetle();
@@ -138,7 +144,7 @@ async function runTerrain(tv) {
     const WP = await import('/src/flight/world-prep.js'), C = await import('/src/flight/craft.js'), s = window.__pilot.session, t0 = performance.now();
     let r = null, n = 0;
     let best = Infinity, still = 0;
-    do { r = WP.prepTick(s.scene, C.toWorld(s.scene, s.rover.fr, s.rover.p), 0, { budgetMs: 400 }); n++; if (r.pending < best) { best = r.pending; still = 0; } else still++; await new Promise((ok) => setTimeout(ok, 0)); } while (r.pending && still < 20 && performance.now() - t0 < 120000);
+    do { r = WP.prepTick(s.scene, C.toWorld(s.scene, s.rover.fr, s.rover.p), 0, { budgetMs: 120 }); n++; if (r.pending < best) { best = r.pending; still = 0; } else still++; await new Promise((ok) => setTimeout(ok, 0)); } while (r.pending && still < 400 && performance.now() - t0 < 150000);
     return { ms: Math.round(performance.now() - t0), ticks: n, pending: r.pending };
   });
   if (VERBOSE || prep.pending) console.log(`${tv}: worlds made ready in ${prep.ms} ms (${prep.ticks} slices${prep.pending ? `, ${prep.pending} jobs still pending` : ''})`);
@@ -161,15 +167,15 @@ async function runTerrain(tv) {
   });
   const st0 = await look();
   const base = st0.head, t00 = Date.now();
-  let stuck = 0, backUntil = 0, backSide = 'a', detours = 0;
+  let stuck = 0, backUntil = 0, backSide = 'a', detours = 0, biasUntil = 0, bias = 0;
   const drive = async (ms) => {
     const end = Date.now() + ms;
     while (Date.now() < end) {
       const s = await look(), now = Date.now();
       if (now < backUntil) { await hold(['s', backSide]); await sleep(100); continue; }
       if (s.speed < 0.4) { stuck = stuck || now; } else stuck = 0;
-      if (stuck && now - stuck > 2500) { detours++; backSide = detours % 2 ? 'a' : 'd'; backUntil = now + 2500; stuck = 0; continue; }
-      const want = base + 0.7 * Math.sin(((now - t00) / 14000) * 2 * Math.PI);
+      if (stuck && now - stuck > 2500) { detours++; backSide = detours % 2 ? 'a' : 'd'; backUntil = now + 2500; biasUntil = now + 9000; bias = backSide === 'a' ? 1 : -1; stuck = 0; continue; }
+      const want = base + 0.7 * Math.sin(((now - t00) / 14000) * 2 * Math.PI) + (now < biasUntil ? bias : 0); // (after backing off a boulder: round it, the way it backed)
       let err = want - s.head; err = Math.atan2(Math.sin(err), Math.cos(err));
       const keys = [];
       if (err > 0.06) keys.push('d'); else if (err < -0.06) keys.push('a');
@@ -212,14 +218,14 @@ function legReport(tv, view, { fr, card }, threadTotal, detours, prof) {
   const cpu = summarize(frames.map((f) => f.cpu)), cardS = summarize(card.map((c) => c.card)), cardTot = card.map((c) => c.total);
   const out = { terrain: tv, view, frames: frames.length, speedMean: r1(frames.reduce((s, f) => s + f.speed, 0) / Math.max(1, frames.length)), detours,
     gap: { median: r1(q(gaps, 0.5)), p95: r1(q(gaps, 0.95)) }, js: { median: r1(q(js, 0.5)), mean: r1(js.reduce((s, x) => s + x, 0) / Math.max(1, js.length)), p95: r1(q(js, 0.95)), over8: js.filter((x) => x > 8).length },
-    thread: r1(threadTotal / Math.max(1, frames.length)), wait: r1(frames.reduce((s, f) => s + f.wait, 0) / Math.max(1, frames.length)), readbacks: frames.reduce((s, f) => s + Math.max(0, f.readPixels), 0), syncFrames: frames.filter((f) => f.syncs > 0).length,
+    thread: r1(threadTotal / Math.max(1, frames.length)), wait: r1(frames.reduce((s, f) => s + f.wait, 0) / Math.max(1, frames.length)), readbacks: frames.reduce((s, f) => s + Math.max(0, f.readPixels), 0), cardFrames: frames.filter((f) => f.card).length, syncFrames: frames.filter((f) => f.syncs > 0).length,
     card: card.length ? { frames: card.length, median: r1(q(cardTot, 0.5)), p95: r1(q(cardTot, 0.95)) } : null, parts: {}, profile: null };
   for (const k of new Set([...Object.keys(cpu), ...Object.keys(cardS)])) out.parts[k] = { cpu: cpu[k] ? r1(cpu[k].mean) : 0, cpuP95: cpu[k] ? r1(cpu[k].p95) : 0, card: cardS[k] ? r1(cardS[k].mean) : null, cardP95: cardS[k] ? r1(cardS[k].p95) : null };
   if (prof) out.profile = rankProfile(prof);
   return out;
 }
 function printLeg(L) {
-  console.log(`\n${L.terrain} ${L.view}: ${L.frames} frames at ${L.speedMean} m/s (${L.detours} detours)  frame gap median ${L.gap.median} p95 ${L.gap.p95} ms  JS median ${L.js.median} mean ${L.js.mean} p95 ${L.js.p95} (over 8 ms: ${L.js.over8})  thread ${L.thread} ms/frame  waiting on the card ${L.wait} ms/frame  readbacks ${L.readbacks}${L.syncFrames ? `  frames brought back to the processor ${L.syncFrames}` : ''}${L.card ? `  card median ${L.card.median} p95 ${L.card.p95} ms (${L.card.frames} frames timed)` : '  card: no timer queries'}`);
+  console.log(`\n${L.terrain} ${L.view}: ${L.frames} frames at ${L.speedMean} m/s (${L.detours} detours)  frame gap median ${L.gap.median} p95 ${L.gap.p95} ms  JS median ${L.js.median} mean ${L.js.mean} p95 ${L.js.p95} (over 8 ms: ${L.js.over8})  thread ${L.thread} ms/frame  waiting on the card ${L.wait} ms/frame  readbacks ${L.readbacks}${L.cardFrames < L.frames ? `  WARNING: only ${L.cardFrames} of the frames were the card's (the rest the processor's: not this profile's numbers)` : ''}${L.syncFrames ? `  frames brought back to the processor ${L.syncFrames}` : ''}${L.card ? `  card median ${L.card.median} p95 ${L.card.p95} ms (${L.card.frames} frames timed)` : '  card: no timer queries'}`);
   console.log(`  ${'part'.padEnd(12)} ${'cpu mean'.padStart(9)} ${'cpu p95'.padStart(8)} ${'card mean'.padStart(10)} ${'card p95'.padStart(9)}`);
   for (const [k, v] of Object.entries(L.parts).sort((a, b) => (b[1].cpu + (b[1].card || 0)) - (a[1].cpu + (a[1].card || 0)))) console.log(`  ${k.padEnd(12)} ${v.cpu.toFixed(2).padStart(9)} ${v.cpuP95.toFixed(2).padStart(8)} ${v.card == null ? '-'.padStart(10) : v.card.toFixed(2).padStart(10)} ${v.cardP95 == null ? '-'.padStart(9) : v.cardP95.toFixed(2).padStart(9)}`);
   if (L.glcalls) console.log(`  GL calls by time over the leg (ms, calls): ${L.glcalls.map(([k, ms, n]) => `${k} ${ms} (${n})`).join(', ')}`);
@@ -233,6 +239,10 @@ const meta = { when: new Date().toISOString().slice(0, 10), machine: `${os.cpus(
 console.log(`drive profile: ${meta.card}, ${meta.viewport} at render scale ${SCALE}, ${PRESET}, ${SECONDS} s a leg, ${meta.world}`);
 const runs = [];
 try {
-  for (const tv of TERRAINS) { const r = await runTerrain(tv); if (r) { runs.push(r); for (const L of r.legs) printLeg(L); if (r.errors.length) console.log(`  page errors: ${r.errors.length}`); } }
+  for (const tv of TERRAINS) {
+    let r = null;
+    // (a page lost under the run (a busy machine's memory) is run again, once)
+    try { r = await runTerrain(tv); } catch (e) { if (!/crash|closed|card frame/i.test(String(e && e.message))) throw e; console.log(`${tv}: the page crashed (${String(e.message).split('\n')[0]}); once more`); await liveCtx.close().catch(() => {}); r = await runTerrain(tv); }
+    if (r) { runs.push(r); for (const L of r.legs) printLeg(L); if (r.errors.length) console.log(`  page errors: ${r.errors.length}`); } }
 } finally { await browser.close(); srv.close(); }
 if (JSON_OUT) { fs.mkdirSync(path.dirname(path.resolve(JSON_OUT)), { recursive: true }); fs.writeFileSync(JSON_OUT, JSON.stringify({ meta, runs }, null, 1)); console.log(`\n${JSON_OUT}`); }

@@ -70,7 +70,7 @@ import { gpuSea } from './gpu-sea-draw.js';
 import { FxList } from './gpu-fx.js';
 import { OverlayList, OV } from './gpu-overlays.js';
 import { gpuOverlays } from './gpu-overlays-draw.js';
-import { cloudShadeField } from './gpu-clouds.js';
+import { cloudShadeField, CloudShadeCache } from './gpu-clouds.js';
 import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
 import { gpuFx } from './gpu-fx-draw.js';
 import { gpuProps } from './gpu-props-draw.js';
@@ -862,7 +862,7 @@ export class GraphicsRenderer extends SpaceRenderer {
       const cloudC = { body: c.body, tex: c.tex, eyeB: c.eyeB, fB: c.fB, rB: c.rB, uB: c.uB, Lb: c.Lb, overG: c.overG, cloudOff: cloudOffOf(c.body, this.o.scene.mt ?? o.t ?? 0), clim: gpuNearCloudWanted() && gpuCloud3dSteps(o.post.cloud3d) > 0 && c.body.atmosphere !== 'none' ? climateOf(c.body) : null };
       // (the layered weather on: the ground's shade is the sun's optical depth through all ten genera, drawn on the card this frame (gpu-sea-draw.js shadowField); else the coarse field below)
       const cloudTex = this.fxOn(o, 'clouds') ? this.shadowOnCard(c, R, o) : null;
-      const cloud = !this.fxOn(o, 'clouds') || cloudTex ? false : cloudShadeField(cloudC, { W: R.w, H: R.h, focal: R.focal }, this.cloudBuf || (this.cloudBuf = new Uint8Array((CLOUD_NODES + 1) * (CLOUD_NODES_H + 1))));
+      const cloud = !this.fxOn(o, 'clouds') || cloudTex ? false : cloudShadeField(cloudC, { W: R.w, H: R.h, focal: R.focal }, this.cloudBuf || (this.cloudBuf = new Uint8Array((CLOUD_NODES + 1) * (CLOUD_NODES_H + 1))), this.cloudCache || (this.cloudCache = new CloudShadeCache())); // (the volume's shade kept on a lattice of the cloud field between frames: gpu-clouds.js)
       fx = { cloud: cloud ? this.cloudBuf : null, cloudTex, lamps: this.fxOn(o, 'lamps') };
     }
     // (the seabed only where there is a sea: without one, ground under the datum (a low plain, a basin) is dry ground, and was drawn as a floor in the dark under water)
