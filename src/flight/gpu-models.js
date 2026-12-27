@@ -375,6 +375,8 @@ export function modelInstance(m, o, g) {
   // (GPU stage 5f: where the card lights a hull from the air pixel by pixel (g.airLight), it is handed what the model has before the air has its say: sun0, amb0, and whether the air gives it its ambient (bit 2), which
   // the vertex shader passes on for the faces lit plainly; the one sample below still lights what is not (the glass, the lamps), and is the instance's light where the shader has no per-pixel air)
   const sun0 = sun, amb0 = amb, air = AF && g.airLight ? (m.amb == null ? 3 : 1) : 0;
+  // (a world's shadow (planetshine.js sunVisible, g.ps.ecl: the star's share the eye sees past the worlds): the star's light cut, not planetshine's, which takes sun0; out of a giant's air, whose own light has its shadow, and out of the hangar)
+  if (g.ps && !inHangar && !AF) sun *= g.ps.ecl;
   if (AF) {
     const pc = v3.sub(m.p, AF.b.c), E = AF.A.lightAt(v3.dot(pc, AF.T0), v3.dot(pc, AF.T1), v3.dot(pc, AF.T2), dm / 1000);
     const sunF = Math.min(1, E.sunT / 0.8);
@@ -390,7 +392,7 @@ export function modelInstance(m, o, g) {
   return {
     mode: mm === 'ship' ? MODE.ship : MODE.model, m, q: e.q, rows: e.rows, L, U, sun, top, amb, env, sc: 1,
     thrust: m.thrust || 0, charge: m.charge || 0, dm, fineAt: mm === 'aerostat' ? 10000 : mm === 'bastion' ? 6000 : 4000, gear: gearDown ? 1 : 0, dark: m.dark ? 1 : 0,
-    pad: m.pad != null ? m.pad : -1, lights: m.lights === false ? 0 : 1, excl: 0, inside: 0, front: 0, tint: [0, 0, 0], roll: m.wheelRoll || 0, steer: m.wheelSteer || 0, fade, air, sun0, amb0, sw: m.bt ? m.bt.mask : 0, bake: g.baked && m.bt && !m.dark ? 1 : 0, // (bake: the Beetle's baked light on: the BAKED LIGHTING setting, o.post.baked)
+    pad: m.pad != null ? m.pad : -1, lights: m.lights === false ? 0 : 1, excl: 0, inside: 0, front: 0, tint: [0, 0, 0], roll: m.wheelRoll || 0, steer: m.wheelSteer || 0, fade, air, sun0, amb0, noPs: inHangar ? 1 : 0, sw: m.bt ? m.bt.mask : 0, bake: g.baked && m.bt && !m.dark ? 1 : 0, // (bake: the Beetle's baked light on: the BAKED LIGHTING setting, o.post.baked)
   };
 }
 /** A station's instance (render.js station(): within 90 km, else it's a speck), or null. */
@@ -432,7 +434,7 @@ export function packInstance(I, out, off) {
     I.pad, I.lights, I.excl, I.amb0 || 0, // (the ambient before the air's: the per-pixel air's)
     I.inside, I.front, I.fade || 0, I.dither || 0, // (the share of a LOD crossfade this instance shows by screen door: +t the Bayer cells under t, -t the rest; a creature coming out of the haze: the share of it that shows, the card blends it; 0: opaque)
     I.tint[0], I.tint[1], I.tint[2], I.xf || 0, // (the instance's row of the xf table + 1: the Beetle's parts posed by the card; 0: none)
-    I.roll || 0, I.steer || 0, (I.air || 0) + (I.near ? 8 : 0), I.sun0 || 0, // (whether the air lights it per pixel, bit 1; the air gives it its ambient, bit 2; the sun before the air's; bit 8: drawn in the cockpit's own depth range, in front of the world)
+    I.roll || 0, I.steer || 0, (I.air || 0) + (I.near ? 8 : 0), I.noPs ? -1 : I.sun0 || 0, // (-1: no planetshine, a ship in the hangar; whether the air lights it per pixel, bit 1; the air gives it its ambient, bit 2; the sun before the air's; bit 8: drawn in the cockpit's own depth range, in front of the world)
   ], off);
 }
 /** Where an instance's record starts in the instance table's floats (rows of ROW texels). */
@@ -639,6 +641,7 @@ export function planScene(store, o, env) {
     preloadStation(st, o.cam); // (a station within range has its built model loaded and its polygons made before it is near enough to draw: the hand-coded one is never seen to be swapped)
     const I = stationInstance(st, o);
     if (!I) { cpuStations.push(st); continue; } // (a speck: drawn as ever)
+    if (env.ps) I.sun = env.ps.ecl; // (a world's shadow: the floodlit sides' star light)
     // the built drum (Blender: src/models/hd/drum*.js, drumhd.js) in the LOD its size in the picture asks for, a dithered crossfade between two where it is changing, and the hangar near the slot;
     // until it has loaded (or with ?models=classic) the hand-coded one
     const parts = stationParts(st.type, I.dm, view.FOCAL, st.id || st.type, I.front, I.inside);
@@ -674,13 +677,14 @@ export function planScene(store, o, env) {
   for (const k of o.rocks || []) {
     const I = shapes && rockInstance(k, o, view.FOCAL);
     if (!I) continue;
+    if (env.ps) I.sun = env.ps.ecl; // (in the world's shadow: the rock's star light)
     const sh = shapes[k.seed % shapes.length];
     items.push({ I, entry: store.mesh(`rock:${k.seed % shapes.length}`, sh, 'rock') });
   }
   // the herds' beasts and a cockpit (GPU stage 5g): instances of meshes made once, handed over by the renderer (env.beasts: gpu-last.js herdBeasts; env.cockpit: [{ id, which, polys, I }])
   for (const b of env.beasts || []) items.push({ I: b.I, entry: store.mesh(`herd:${b.step}`, beastMesh(b.step)) });
   for (const h of env.herds || []) items.push({ I: h.I, entry: store.mesh(h.label, h.src) }); // (the herds by species, gpu-herds.js: posed by their rows of the xf table)
-  for (const c of env.cockpit || []) items.push({ I: c.I, entry: store.mesh(`cockpit:${c.id}:${c.which}`, c.polys) });
+  for (const c of env.cockpit || []) items.push({ I: env.ps ? { ...c.I, sun0: c.I.sun, sun: c.I.sun * env.ps.ecl } : c.I, entry: store.mesh(`cockpit:${c.id}:${c.which}`, c.polys) }); // (a world's shadow on the cockpit too: its star light cut, the planetshine through the glass not)
   // the creatures that are posed (gpu-skin.js): the nearest tall ones at the full level, the rest the light one; drawn opaque (the haze's fade is for the shapes that are meshes)
   skins.sort((a, b) => a.I.dm - b.I.dm);
   skins.forEach((it, rank) => {
@@ -735,7 +739,7 @@ export function planScene(store, o, env) {
     for (const q of skinList) packSkin(q.entry, q.state, data, skinAt(q.slot - skin0));
     skin = { first: skin0, n: skinList.length, data, bytes: data.byteLength };
   }
-  return { view, t: o.t || 0, draws, inst, n: slot, dyn, xf: xfRows.length ? xfRows : null, skin, box, polys, px: (box[2] - box[0] + 1) * (box[3] - box[1] + 1), cpu, cpuStations, on, nRocks, last: (env.beasts && env.beasts.length) || (env.herds && env.herds.length) || (env.cockpit && env.cockpit.length) ? { beasts: (env.beasts || []).length, herds: (env.herds || []).length, cockpit: (env.cockpit || []).length } : null, phases: phasesOf(o.t || 0), track: TS ? { stats: track, parts: TS.parts.size, bytes: TS.bytes, tris: TS.tris, bakes: TS.bakes } : null };
+  return { view, t: o.t || 0, draws, inst, n: slot, dyn, xf: xfRows.length ? xfRows : null, skin, box, polys, px: (box[2] - box[0] + 1) * (box[3] - box[1] + 1), cpu, cpuStations, on, nRocks, last: (env.beasts && env.beasts.length) || (env.herds && env.herds.length) || (env.cockpit && env.cockpit.length) ? { beasts: (env.beasts || []).length, herds: (env.herds || []).length, cockpit: (env.cockpit || []).length } : null, phases: phasesOf(o.t || 0), ps: env.ps ? env.ps.U : null, track: TS ? { stats: track, parts: TS.parts.size, bytes: TS.bytes, tris: TS.tris, bakes: TS.bakes } : null };
 }
 
 /** The clock's phases, worked out in float64 here and handed over small (the card's float32 holds a big t too coarsely for a blink): the sines' angles and the chase lights' moduli. */
