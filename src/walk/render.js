@@ -604,14 +604,14 @@ export class WalkView {
       this.img = new ImageData(this.raster.bytes, rw, rh);
     }
     const R = this.raster;
-    setLens(fovRad()); R.focal = FOCAL * s;
+    setLens(fovRad()); R.focal = FOCAL * s; // (the walk views' lens is the FIELD OF VIEW setting: the helm, walking and the rover's cab, as the flight's views are)
     // the interior on the card (src/walk/interior-gl.js): where the view outside takes a cover inside the card's frame, the triangles are written down, not filled (raster.js record mode)
     const cv0 = ctx && ctx.canvas, vent = walker.mode === 'duct' || (walker.move && walker.move.kind === 'vent');
     const IC = COVER.on && INTERIOR.on && m.outside && m.outside.cover && cv0 && cv0.width === R.w && cv0.height === R.h && !vent && !(this.fx && this.fx.length) ? interiorCard() : null;
     const rec = IC ? this.rec || (this.rec = new InteriorRecord()) : null;
     if (rec) rec.clear();
     R.rec = rec;
-    this.cardStats = null; // (the walk views' lens is the FIELD OF VIEW setting: the helm, walking and the rover's cab, as the flight's views are)
+    this.cardStats = null; // (what the card's pass did this frame: the check tool's breakdown)
     const tWalk0 = performance.now();
     this.animate(state, walker, dt || 0);
     // (a built hull is drawn as its author leans it: the eye goes where it's drawn from too)

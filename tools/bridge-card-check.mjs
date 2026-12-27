@@ -58,7 +58,7 @@ try {
     for (const [id, v] of Object.entries(G.PRESETS.HIGH)) G.setGfx(id, v);
     G.setGfx('renderScale', 1); G.setGfx('renderer', 'gpu');
     for (const id of ['grain', 'fringes', 'corners', 'motionBlur']) G.setGfx(id, 0); // (the grain is random every frame; the trail is the last frames')
-    for (const [id, v] of SET) G.setGfx(id, Number.isNaN(Number(v)) ? v : Number(v));
+    for (const [id, v] of SET) G.setGfx(id, v === 'true' ? true : v === 'false' ? false : Number.isNaN(Number(v)) ? v : Number(v));
   }, SET);
   await p.waitForFunction(() => window.__pilot.dev.frameOn(), null, { timeout: 300000 });
   // at the helm in open flight over p4's day side, the canopy toward it (tools/gpu-audit.mjs flyAt)
