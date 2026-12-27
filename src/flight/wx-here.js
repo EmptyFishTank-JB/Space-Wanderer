@@ -117,8 +117,8 @@ function coarseAt(C, fu, fv) {
   const at = (i, j) => D[(j * GW + i) * 4];
   return (at(i0, j0) * (1 - wu) + at(i1, j0) * wu) * (1 - wv) + (at(i0, j0 + 1) * (1 - wu) + at(i1, j0 + 1) * wu) * wv;
 }
-// the map's sea share at a texel, as the card reads the aux texture's blue (the mask's 0 or 1 over 255, times the version's scale: see the header)
-const seaTexel = (C, i, j) => (C.sea ? C.sea[j * TEX_W + i] : 0) / 255 * C.seaK;
+// the map's sea share at a texel, as the card reads the aux texture's blue (the mask's 0 or 1 over 255: see the header; version 4 scales it in wxColumn)
+const seaTexel = (C, i, j) => (C.sea ? C.sea[j * TEX_W + i] : 0) / 255;
 
 /**
  * The column over a point (n: body-fixed unit direction) at mission time mt (s), as the card's wxBroad works it out: { sys, hum, ins, lift, cNs, cCb, cb (the cumulonimbus cell at the point), mp (the
@@ -138,11 +138,12 @@ export function wxColumn(body, tex, n, mt, lamG = 0, zM = 0) {
   const cu = TEX_W / WXG.GW, cv = (TEX_H - 1) / WXG.GH;
   const dx = (TAU * Rm * cosLat(j0)) / WXG.GW, dy = (Math.PI * Rm) / WXG.GH;
   const gr = [(coarseAt(C, fu + 0.5 * cu, fv) - coarseAt(C, fu - 0.5 * cu, fv)) / dx, (coarseAt(C, fu, fv + 0.5 * cv) - coarseAt(C, fu, fv - 0.5 * cv)) / dy];
-  const sea = (seaTexel(C, i0, j0) * (1 - wu) + seaTexel(C, i1, j0) * wu) * (1 - wv) + (seaTexel(C, i0, Math.min(j0 + 1, TEX_H - 1)) * (1 - wu) + seaTexel(C, i1, Math.min(j0 + 1, TEX_H - 1)) * wu) * wv;
+  let sea = (seaTexel(C, i0, j0) * (1 - wu) + seaTexel(C, i1, j0) * wu) * (1 - wv) + (seaTexel(C, i0, Math.min(j0 + 1, TEX_H - 1)) * (1 - wu) + seaTexel(C, i1, Math.min(j0 + 1, TEX_H - 1)) * wu) * wv;
   const seaAt = (u, v) => { const uu = u - TEX_W * Math.floor(u / TEX_W), vv = clamp(v, 0, TEX_H - 1.001); return seaTexel(C, Math.min(uu | 0, TEX_W - 1), vv | 0); };
   const wl = windL(sl), cl = Math.max(Math.sqrt(Math.max(1 - sl * sl, 0)), 0.2);
   const zUp = coarseAt(C, fu - (wl[0] / cl) * 1.3, fv - wl[1] * 1.3);
-  const seaW = 0.4 * sea + 0.15 * (seaAt(fu + 2.5, fv) + seaAt(fu - 2.5, fv) + seaAt(fu, fv + 2.5) + seaAt(fu, fv - 2.5));
+  let seaW = 0.4 * sea + 0.15 * (seaAt(fu + 2.5, fv) + seaAt(fu - 2.5, fv) + seaAt(fu, fv + 2.5) + seaAt(fu, fv - 2.5));
+  if (C.seaK > 1.5) { sea = Math.min(sea * C.seaK, 1); seaW = Math.min(seaW * C.seaK, 1); } // (version 4: the mask as the share, weather.js seaShareScale)
   let dry = 0, iceG = 0;
   if (C.face) {
     const k = ((fv | 0) * TEX_W + Math.min(fu | 0, TEX_W - 1)) * 3, r = C.face[k] / 255, g = C.face[k + 1] / 255, b = C.face[k + 2] / 255;

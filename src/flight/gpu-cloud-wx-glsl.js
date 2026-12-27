@@ -94,11 +94,11 @@ void wxTerrain(vec2 f, out float zt, out vec2 gr, out float sea) {
   zt = wxCoarse(f);
   float dx = S_TAU * Rm * cosLat(j0) / float(WXG_GW), dy = PI * Rm / float(WXG_GH);
   gr = vec2((wxCoarse(f + vec2(0.5 * cu, 0.0)) - wxCoarse(f - vec2(0.5 * cu, 0.0))) / dx, (wxCoarse(f + vec2(0.0, 0.5 * cv)) - wxCoarse(f - vec2(0.0, 0.5 * cv))) / dy);
-  sea = mix(mix(texelFetch(uAux, ivec2(i0, j0), 0).b, texelFetch(uAux, ivec2(i1, j0), 0).b, wu), mix(texelFetch(uAux, ivec2(i0, j0 + 1), 0).b, texelFetch(uAux, ivec2(i1, j0 + 1), 0).b, wu), wv) * uS[SH_CLW4].x; // (the mask's byte as the share: weather.js seaShareScale, 1 before terrain version 4)
+  sea = mix(mix(texelFetch(uAux, ivec2(i0, j0), 0).b, texelFetch(uAux, ivec2(i1, j0), 0).b, wu), mix(texelFetch(uAux, ivec2(i0, j0 + 1), 0).b, texelFetch(uAux, ivec2(i1, j0 + 1), 0).b, wu), wv);
 }
 float wxSeaAt(vec2 f) {
   float fu = f.x - TEX_W * floor(f.x / TEX_W), fv = clamp(f.y, 0.0, TEX_H - 1.001);
-  return texelFetch(uAux, ivec2(min(int(fu), TEX_WI - 1), int(fv)), 0).b * uS[SH_CLW4].x;
+  return texelFetch(uAux, ivec2(min(int(fu), TEX_WI - 1), int(fv)), 0).b;
 }
 
 // the slow fields of a column (tm: its up in the map's frame, f: its texels, lamG: the sun's height there)
@@ -117,6 +117,8 @@ Wx wxBroad(vec3 tm, vec2 f, float lamG, vec3 pc) {
   float zUp = wxCoarse(f - vec2(w.wl.x / cl, w.wl.y) * 1.3);
   // sea share over a wider ring (the marine air)
   float seaW = 0.4 * sea + 0.15 * (wxSeaAt(f + vec2(2.5, 0.0)) + wxSeaAt(f - vec2(2.5, 0.0)) + wxSeaAt(f + vec2(0.0, 2.5)) + wxSeaAt(f - vec2(0.0, 2.5)));
+  // (the mask is a 0 or 1 byte, so it reads as 0 or 1/255: terrain version 4 takes it as the share it is, versions 1 to 3 as the clouds have always had it: weather.js seaShareScale)
+  if (uS[SH_CLW4].x > 1.5) { sea = min(sea * uS[SH_CLW4].x, 1.0); seaW = min(seaW * uS[SH_CLW4].x, 1.0); }
   vec3 fc = texelFetch(uFace, ivec2(min(int(f.x - TEX_W * floor(f.x / TEX_W)), TEX_WI - 1), int(clamp(f.y, 0.0, TEX_H - 1.001))), 0).rgb;
   float dry = clamp((fc.r - fc.g) * 4.0 + (fc.r - fc.b) * 0.9 - 0.12, 0.0, 1.0) * (1.0 - sea);
   float iceG = smoothstep(0.78, 0.9, min(min(fc.r, fc.g), fc.b)) * (1.0 - sea);
