@@ -343,7 +343,7 @@ export function cellRecs(rv, k, f, ix, iy) {
  *  - a piece lies on the path from the node to its target T (Dt away), its middle point at most 0.531 Dt out (pushed aside by up to 0.18 of the way): a piece's middle and half length together
  *    reach at most 1.032 Dt from the node, past which its bound adds its reach and the chord's sag;
  *  - its reach is at most 0.9 cells and a meter where the walls' height is held by the cell's budget, else (held to 5 m) the channel, floor, meanders and wander besides 6.4 / 0.06 m of wall
- *    (shape 2's: 7.5 / 0.06, its foot and spurs besides);
+ *    (shape 2's: 7.5 / 0.039, its foot and spurs besides and its gentlest walls 0.65 of version 3's);
  *  - a delta's apex is the node (radius at most 0.8 of the path), an alluvial fan's the target (radius at most half a cell, by fanK).
  * Exact: a node passed by has no record the list would take, so the list is the same, in the same order.
  */
@@ -378,7 +378,7 @@ function reachOf(rv, k, f, x, y) {
     for (let c = 0; c < 4; c++) { const q = faceDir(f, -1 + (2 * (c & 1 ? x + 2 : x - 1)) / K, -1 + (2 * (c & 2 ? y + 2 : y - 1)) / K, Q); Dt = Math.max(Dt, Math.hypot(q[0] - n[0], q[1] - n[1], q[2] - n[2]) * Rm + 1); }
   } else for (const [g, a, b] of neighbors(rv, k, f, x, y)) { const q = nodeDir(rv, k, g, a, b); Dt = Math.max(Dt, Math.hypot(q[0] - n[0], q[1] - n[1], q[2] - n[2]) * Rm + 1); }
   const fanK = Math.max(0, rv.fanK ?? 1), A = (cell * cell) / 1e6 * Af, cw = 0.6 * Math.sqrt(A), cd = 0.27 * A ** 0.3;
-  const lim = Math.max(1.04 * Dt + (0.25 * Dt * Dt) / Rm + Math.max(0.9 * cell, cw + 1.4 * (12 * cw + 0.06 * (cd + 2500)) + 0.06 * Dt + (rv.shape === 2 ? 7.5 : 6.4) / 0.06) + 5, 0.9 * Dt + 3, Dt + 0.53 * cell * fanK + 3) + 1;
+  const lim = Math.max(1.04 * Dt + (0.25 * Dt * Dt) / Rm + Math.max(0.9 * cell, cw + 1.4 * (12 * cw + 0.06 * (cd + 2500)) + 0.06 * Dt + (rv.shape === 2 ? 7.5 / 0.039 : 6.4 / 0.06)) + 5, 0.9 * Dt + 3, Dt + 0.53 * cell * fanK + 3) + 1;
   return { x: n[0] * Rm, y: n[1] * Rm, z: n[2] * Rm, lim, Dt };
 }
 /** Whether a record's effect may reach within r of the point p (m): by its straight line (a fan by its apex). */

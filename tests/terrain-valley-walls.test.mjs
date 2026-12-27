@@ -10,7 +10,7 @@ import { systemScene, advance } from '../src/flight/world3d.js';
 import { getSystem } from '../src/space/system.js';
 import { mavisAt } from '../src/space/authored.js';
 import { heightSmooth3, riversOf } from '../src/flight/terrain3.js';
-import { riversAt, packRivers, RIVK, RIV_TEXELS, MAX_RIV } from '../src/flight/rivers.js';
+import { riversAt, riverList, makeRivers, packRivers, RIVK, RIV_TEXELS, MAX_RIV } from '../src/flight/rivers.js';
 import { landHeights } from '../src/flight/flora-place.js';
 import { setDefaultVersion } from '../src/flight/terrain-version.js';
 
@@ -67,4 +67,21 @@ test('the flora\'s land heights make no river network', () => {
   const L = landHeights(body);
   assert.ok(L.p50 > 0 && L.p85 > L.p50);
   assert.equal(rv.stats.nodes, n0, 'nodes made for the land heights');
+});
+
+test('shape 2\'s pruned cell lists are exact: the same records at every point and in every patch list as when every node is made', () => {
+  const body = scene('mw1:0.-6.-2.3', 4).byId.p2, rv = riversOf(body);
+  const o = { Rm: rv.Rm, seed: rv.seed, kind: rv.kind, dens: rv.dens, sea: rv.sea, ground: rv.ground, fanK: rv.fanK, deltaK: rv.deltaK, canyonK: rv.canyonK, shape: rv.shape };
+  assert.equal(rv.shape, 2);
+  const all = makeRivers({ ...o, canyons: rv.canyons.map((C) => ({ ...C })), prune: false }), some = makeRivers({ ...o, canyons: rv.canyons.map((C) => ({ ...C })) });
+  all.levels.length = some.levels.length = rv.levels.length;
+  const ids = (l) => l.map((R) => `${R.id}:${R.z0}:${R.z1}:${R.cw}:${R.reach}:${R.v}`).join(' ');
+  let q = 7; const rnd = () => ((q = (q * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  const dirs = [[-0.373058, -0.927345, 0.029303], [-0.3725, -0.9276, 0.0301]];
+  for (let i = 0; i < 6; i++) { const z = 2 * rnd() - 1, t = 2 * Math.PI * rnd(), r = Math.sqrt(1 - z * z); dirs.push([r * Math.cos(t), r * Math.sin(t), z]); }
+  for (const d of dirs) for (const sM of [1.5, 40, 600]) {
+    assert.equal(ids(riversAt(some, d, sM, [])), ids(riversAt(all, d, sM, [])), `at ${d.map((x) => x.toFixed(4))}, ${sM} m`);
+    const mid = d.map((x) => x * rv.Rm);
+    assert.equal(ids(riverList(some, mid, 50 * sM, sM, [])), ids(riverList(all, mid, 50 * sM, sM, [])), `patch list at ${d.map((x) => x.toFixed(4))}, ${sM} m`);
+  }
 });
