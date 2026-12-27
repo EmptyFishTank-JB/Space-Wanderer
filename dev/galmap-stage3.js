@@ -18,6 +18,7 @@ import { galmapShooter } from './galmap-shot.js';
 import { STAGE3_CASES } from './galmap-cases.js';
 import { STAR_BUDGET_GPU } from '../src/flight/panels.js';
 import { gridContext } from '../src/flight/hudfont.js';
+import { bubbleUploads } from '../src/render/gpu/bubbles-gl.js';
 
 /** The stage 3 views (budget: the card's, as the game gives it; the processor's own 3,000 is used when gpu is false): galmap-cases.js (tools/galmap-rec.mjs takes them too). */
 export const CASES = STAGE3_CASES;
@@ -81,7 +82,7 @@ window.stage3 = {
     for (let i = 0; i < frames; i++) {
       zero();
       const info = shoot({ ...o0, ...at(i), frames: 1 });
-      rows.push({ ms: info.ms, recMs: gpu ? info.ms - info.geo.ms : info.ms, cardMs: gpu ? info.geo.ms : 0, ...N, geoOnCard: info.geo.gpu, full: !!info.geo.full, bubblesOnCard: info.drawn.gpu, drawnStars: info.drawnStars, fillBusy: !!info.drawn.fillBusy, fillRegions: info.drawn.fillRegions, step: info.drawn.step });
+      rows.push({ ms: info.ms, recMs: gpu ? info.ms - info.geo.ms : info.ms, cardMs: gpu ? info.geo.ms : 0, ...N, geoOnCard: info.geo.gpu, full: !!info.geo.full, bubblesOnCard: info.drawn.gpu, drawnStars: info.drawnStars, fillBusy: !!info.drawn.fillBusy, fillRegions: info.drawn.fillRegions, step: info.drawn.step, worldMs: bubbleUploads.worldMs, builds: bubbleUploads.builds, updates: bubbleUploads.updates });
     }
     const med = (k) => { const v = rows.map((r) => r[k]).sort((a, b) => a - b); return v[v.length >> 1]; };
     const out = { name, gpu, frames, drawnStars: rows[0].drawnStars, geoOnCard: rows.every((r) => r.geoOnCard), bubblesOnCard: rows.every((r) => r.bubblesOnCard), msMedian: med('ms'), msMean: rows.reduce((a, r) => a + r.ms, 0) / rows.length, recMs: med('recMs'), recP90: rows.map((r) => r.recMs).sort((a, b) => a - b)[Math.floor(rows.length * 0.9)], cardMs: med('cardMs'), full: rows.every((r) => r.full) };

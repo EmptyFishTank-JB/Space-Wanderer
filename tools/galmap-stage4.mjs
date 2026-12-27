@@ -19,7 +19,7 @@ import { realGpu, loadChromium, launchOptions } from './browser-launch.mjs';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, flag = (n) => args.includes(n);
 const REAL = realGpu(args), FRAMES = Number(opt('--frames', 20)), JSON_OUT = opt('--json', ''), CPU = flag('--cpu'), PROFILE = flag('--profile'), TOP = Number(opt('--top', 25)), WORST = flag('--worst');
-const MOTIONS = opt('--motion', 'orbit,pan').split(','), TERR = opt('--territory', 'bubbles'), DECK = opt('--deck', 'on') !== 'off';
+const MOTIONS = opt('--motion', 'orbit,pan').split(','), KEEP = opt('--recs', 'kept') !== 'fresh', TERR = opt('--territory', 'bubbles'), DECK = opt('--deck', 'on') !== 'off';
 let chromium;
 try { chromium = await loadChromium(); } catch { console.log('skipped: no Playwright (set PLAYWRIGHT)'); process.exit(0); }
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png' };
@@ -64,9 +64,9 @@ try {
   const cases = opt('--cases', '') ? opt('--cases', '').split(',') : await p.evaluate(() => window.stage3.cases);
   console.log('case          motion path  ms med  ms max@i  rec ms  rec p90  card ms  stars  readPx pictures  tables n(kB)  buffers n(kB)  draws');
   for (const name of cases) for (const motion of MOTIONS) for (const gpu of CPU ? [true, false] : [true]) {
-    await p.evaluate(([n, g, t, d]) => window.stage3.measure(n, { gpu: g, frames: 2, territory: t, deck: d }), [name, gpu, TERR, DECK]); // (a warm-up)
+    await p.evaluate(([n, g, t, d, k]) => window.stage3.measure(n, { gpu: g, frames: 2, territory: t, deck: d, keepRecs: k }), [name, gpu, TERR, DECK, KEEP]); // (a warm-up)
     if (cdp && gpu) await cdp.send('Profiler.start');
-    const r = await p.evaluate(([n, g, f, m, t, d]) => window.stage3.measure(n, { gpu: g, frames: f, motion: m, territory: t, deck: d, ...(m === 'pan' ? { fillSync: false } : {}) }), [name, gpu, FRAMES, motion, TERR, DECK]); // (a pan: the fill the game's way, spread over frames, not worked out whole each frame)
+    const r = await p.evaluate(([n, g, f, m, t, d, k]) => window.stage3.measure(n, { gpu: g, frames: f, motion: m, territory: t, deck: d, keepRecs: k, ...(m === 'pan' ? { fillSync: false } : {}) }), [name, gpu, FRAMES, motion, TERR, DECK, KEEP]); // (a pan: the fill the game's way, spread over frames, not worked out whole each frame)
     if (cdp && gpu) r.profile = summarize((await cdp.send('Profiler.stop')).profile);
     r.motion = motion;
     out.rows.push(r);
