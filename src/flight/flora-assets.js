@@ -38,3 +38,27 @@ export function floraAssets() {
 }
 /** For the tests: put parsed files in place (null: none). */
 export function setFloraAssetsForTest(a) { loaded = a; loading = a ? Promise.resolve() : null; }
+
+// ───────── the generated trees (flora-gen.js): a world's pool laid beside the files' species ─────────
+/** What a generated species is drawn as till its world's pool is built (a second or a few after arriving): the nearest of the files' species. */
+export const GEN_FALLBACK = { g_emergent: 'kapok', g_tropical: 'maple', g_oakish: 'oak', g_mapleish: 'maple', g_fir: 'spruce', g_pine: 'pine', g_umbrella: 'acacia', g_shrub: 'scrub', g_tundra: 'bush',
+  g_candelabra: 'saguaro', g_ocotillo: 'yucca', ga_0: 'lantern', ga_1: 'fan_tree', ga_2: 'cap' };
+/**
+ * Lay a built pool (flora-gen.js genPool's) beside the files' species: A.gen = { key, base (the first reserved species-variant row: after the files' own), pack (its index in the card's packs),
+ * species: Map(id -> the files' shape, each variant's sv its row), sv (its rows), vertex, index, version (counts installs: the card uploads again when it changes) }. Pure.
+ */
+export function installGen(A, pool) {
+  if (A.gen && A.gen.key === pool.key) return A.gen;
+  const base = A.sv.length, pack = A.packs.length, species = new Map();
+  for (const [id, s] of pool.species) species.set(id, { ...s, variants: s.variants.map((v) => ({ h: v.h, r: v.r, zmin: v.zmin, sv: base + v.k, lods: v.lods.map((l) => ({ pack, first: l.first, count: l.count })) })) });
+  A.gen = { key: pool.key, base, pack, species, sv: pool.sv, vertex: pool.pack.vertex, index: pool.pack.index, stride: pool.pack.stride, version: ((A.gen && A.gen.version) || 0) + 1 };
+  return A.gen;
+}
+/** A species by id: a generated one from the installed pool, else the files' (a generated one not built yet: its fallback), or null. */
+export function speciesOf(A, id) {
+  const g = A.gen && A.gen.species.get(id);
+  if (g) return g;
+  return A.species.get(id) || A.species.get(GEN_FALLBACK[id]) || null;
+}
+/** A species-variant's row by its number (the files' first, then the pool's), or null. */
+export const svRowOf = (A, k) => (k < A.sv.length ? A.sv[k] : (A.gen && A.gen.sv[k - A.gen.base]) || null);

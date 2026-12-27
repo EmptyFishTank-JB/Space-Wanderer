@@ -14,6 +14,8 @@ export const IMP_N = 8, IMP_PX = 32, IMP_SIZE = IMP_N * IMP_PX;
 export const GRASS_RINGS = 2, CELLS = 16, RING_N = CELLS + 1;
 /** The wind's loop (s): every sway, bend, flutter and gust is a whole number of turns of it. */
 export const FLORA_WRAP = 600;
+/** The gust field (version 4's worlds, uVary.x): a value noise of GUST_CELL m cells repeating every GUST_N cells (GUST_P m), carried down the wind; the processor wraps its offset to GUST_P in float64. */
+export const GUST_CELL = 36, GUST_N = 32, GUST_P = GUST_CELL * GUST_N;
 
 const F = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 
@@ -32,8 +34,40 @@ void plantFrame(vec3 up, float yaw, out vec3 e, out vec3 n) {
 }
 // a whole number k of turns in the loop, phase ph (turns)
 float wv(float k, float ph) { return sin(F_TAU * (k * uClock.x / FLORA_WRAP + ph)); }
-// the gust at an eye-relative place: a wave running down the wind, 70 m long, a turn every 12 s (50 in the loop)
-float gustAt(vec3 rel) { return 0.55 + 0.45 * sin(dot(rel, uWind.xyz) * (F_TAU / 70.0) - F_TAU * 50.0 * uClock.x / FLORA_WRAP + uClock.y); }
+uniform vec4 uVary;   // x: 1 on version 4's worlds (each plant's own lean, bend, crown and leaf color, and the gust field); yzw: the gust field's offset (m: the eye's place less the wind's carry, wrapped to GUST_P)
+// a lattice value of the gust field, repeating every n cells
+float gHash(ivec3 c, int n) { c = c - (c / n) * n; uint h = (uint(c.x) * 73856093u) ^ (uint(c.y) * 19349663u) ^ (uint(c.z) * 83492791u); h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15; return float(h & 65535u) / 65535.0; }
+float gNoise(vec3 p, int n) {
+  vec3 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  ivec3 c = ivec3(i);
+  float a = mix(gHash(c, n), gHash(c + ivec3(1, 0, 0), n), f.x), b = mix(gHash(c + ivec3(0, 1, 0), n), gHash(c + ivec3(1, 1, 0), n), f.x);
+  float d = mix(gHash(c + ivec3(0, 0, 1), n), gHash(c + ivec3(1, 0, 1), n), f.x), e = mix(gHash(c + ivec3(0, 1, 1), n), gHash(c + ivec3(1, 1, 1), n), f.x);
+  return mix(mix(a, b, f.y), mix(d, e, f.y), f.z);
+}
+// the gust at an eye-relative place: a wave running down the wind, 70 m long, a turn every 12 s (50 in the loop); on version 4's worlds, with patches of stronger wind (the gust field, two
+// octaves of ${GUST_CELL} and ${GUST_CELL / 2} m) carried down the wind across the land, so a gust visibly sweeps through a stand of trees and rolls over a field (the grass reads the same field)
+float gustAt(vec3 rel) {
+  float wave = 0.55 + 0.45 * sin(dot(rel, uWind.xyz) * (F_TAU / 70.0) - F_TAU * 50.0 * uClock.x / FLORA_WRAP + uClock.y);
+  if (uVary.x < 0.5) return wave;
+  vec3 q = (rel + uVary.yzw) / ${F(GUST_CELL)} + ${F(GUST_N * 8)};   // (kept positive: whole periods added)
+  float n = 0.65 * gNoise(q, ${GUST_N}) + 0.35 * gNoise(q * 2.0, ${GUST_N * 2});
+  return clamp(0.35 * wave + 0.95 * smoothstep(0.3, 0.72, n), 0.0, 1.0);
+}
+// a plant's own shape (version 4's worlds): its crown squashed or stretched (sq), its lean (radians) and the way it leans (ld, in its own frame), and the bend that carries its crown further
+struct Vary { float sq, lean, bend; vec2 ld; vec3 jit; };
+Vary varyOf(float ph, float yaw) {
+  Vary v;
+  float a = fract(ph * 13.17 + yaw * 0.31), b = fract(ph * 5.73 + 0.37), c = fract(ph * 29.3 + yaw * 0.71), d = fract(ph * 41.9 + 0.13);
+  bool on = uVary.x > 0.5;
+  v.sq = on ? 1.0 + (a - 0.5) * 0.26 : 1.0;
+  v.lean = on ? 0.075 * c * c : 0.0;
+  v.bend = on ? 0.06 * a : 0.0;
+  v.ld = vec2(cos(b * F_TAU), sin(b * F_TAU));
+  // (the leaves' color: a little lighter or darker, a little yellower or bluer, plant by plant)
+  v.jit = on ? vec3(1.0 + 0.1 * (d - 0.5) + 0.06 * (a - 0.5), 1.0 + 0.07 * (d - 0.5), 1.0 - 0.06 * (d - 0.5) - 0.08 * (a - 0.5)) : vec3(1.0);
+  return v;
+}
 // the light a plant's pixel gets (0..255 color in, out): the star by the terminator at its foot (sunK) and the terrain's shadow (lit), wrap and translucency on foliage, the sky's light, occlusion
 vec3 plantLight(vec3 alb, vec3 N, vec3 V, vec3 up, float ao, float fol, float sunK, float lit) {
   vec3 L = uG[SH_LB].xyz;
@@ -125,6 +159,7 @@ out float vAo;
 flat out vec3 vTint;
 flat out vec3 vUp;
 flat out float vSun;
+out float vBr;   // the branch's phase (its leaves' color: each branch a little apart)
 void main() {
   vec3 up = iU.xyz, e, n;
   plantFrame(up, iA.x, e, n);
@@ -133,6 +168,11 @@ void main() {
   vec4 sv = texelFetch(uSV, ivec2(int(iP.w + 0.5), 0), 0);
   float gone = underShip(iP.xyz, sv.x * s, sv.y * s);
   if (gone >= 1.0) { gl_Position = GONE; return; }
+  // the plant's own shape (version 4's worlds): the crown squashed or stretched over the height share, a lean and a bend down its way (the impostor takes the same)
+  Vary vy = varyOf(iA.z, iA.x);
+  float hs = clamp(p.z / max(sv.x * s, 0.1), 0.0, 1.0);
+  p.z *= mix(1.0, vy.sq, hs); p.xy *= mix(1.0, inversesqrt(vy.sq), hs);
+  p.xy += vy.ld * (vy.lean * p.z + vy.bend * p.z * hs);
   // the wind: the trunk's sway down the wind (with the gust), the branches' bend, the leaves' flutter on their branch's phase
   float stiff = iT.w, str = uWind.w * (1.0 - 0.75 * stiff);
   vec3 wl = vec3(dot(uWind.xyz, e), dot(uWind.xyz, n), 0.0);
@@ -149,7 +189,8 @@ void main() {
   vUV = aUV;
   vAo = aAoMat.x;
   vI = vec4(iA.y <= 1.0 ? iA.y * (1.0 - gone) : iA.y, floor(aAoMat.y * 255.0 + 0.5), fract(iA.z * 7.31), iA.w);
-  vTint = iT.xyz;
+  vTint = iT.xyz * vy.jit;
+  vBr = aWind.w;
   vUp = up;
   float el = dot(up, uG[SH_LB].xyz);
   float sunK = lsSunSoft((el * 1.2 - 0.09) / 1.05);
@@ -168,6 +209,7 @@ in float vAo;
 flat in vec3 vTint;
 flat in vec3 vUp;
 flat in float vSun;
+in float vBr;
 ${OUT}
 void main() {
   if (behind() || faded(vI.x, vI.z)) discard;
@@ -181,6 +223,7 @@ void main() {
   }
   vec3 alb = t.rgb * 255.0 * vTint;
   if ((mat & 4) != 0 || vI.w > 0.5) alb = vec3(lum3(t.rgb) * 255.0 * 1.25) * vTint;
+  if ((mat & 2) != 0 && uVary.x > 0.5) alb *= 0.94 + 0.12 * fract(vBr * 7.31 + 0.5); // (each branch's leaves a shade apart)
   vec3 V = normalize(-vRel), N = normalize(vN);
   float fol = (mat & 2) != 0 ? 1.0 : 0.0;
   if (fol < 0.5 && dot(N, V) < 0.0 && !gl_FrontFacing) N = -N;
@@ -214,9 +257,11 @@ void main() {
   vec3 up = normalize(iU.xyz), e, n;
   plantFrame(up, iA.x, e, n);
   vec4 sv = texelFetch(uSV, ivec2(int(iP.w + 0.5), 0), 0);
-  float s = iU.w, h = sv.x * s, cz = 0.5 * (sv.x + sv.z) * s, Rb = sv.w * s;
+  Vary vy = varyOf(iA.z, iA.x);
+  float s = iU.w, h = sv.x * s * vy.sq, cz = 0.5 * (sv.x + sv.z) * s * vy.sq, Rb = sv.w * s;
   vec3 foot = uFar.w > 0.5 ? iP.xyz - uFar.xyz : iP.xyz;
-  vec3 c = foot + up * cz;
+  // (the mesh's own lean and bend at the bound's middle: the impostor stands where the crown is)
+  vec3 c = foot + up * cz + (e * vy.ld.x + n * vy.ld.y) * (vy.lean * cz + vy.bend * cz * 0.5);
   float d = length(c);
   float fade = iA.y;
   if (uFar.w > 0.5) {
@@ -236,7 +281,7 @@ void main() {
   r = dot(r, r) > 1e-8 ? normalize(r) : e;
   vec3 bu = cross(r, V);
   vec2 q = vec2(corner == 1 || corner == 2 || corner == 4 ? 1.0 : -1.0, corner >= 2 && corner != 3 ? 1.0 : -1.0);
-  vec3 w = c + (r * q.x + bu * q.y) * Rb;
+  vec3 w = c + (r * q.x * inversesqrt(vy.sq) + bu * q.y * vy.sq) * Rb;   // (the crown's squash as the mesh has it: taller and narrower, or lower and wider)
   vQ = q * 0.5 + 0.5;
   // the view's way in the plant's frame, onto the hemi-octahedron's grid of IMP_N views; the four nearest and their weights
   vec3 vl = vec3(dot(V, e), dot(V, n), max(dot(V, up), 0.0));
@@ -246,7 +291,7 @@ void main() {
   vCell = vec4(g0.x + g0.y * IMP_N, g0.x + 1.0 + g0.y * IMP_N, g0.x + (g0.y + 1.0) * IMP_N, g0.x + 1.0 + (g0.y + 1.0) * IMP_N);
   vW = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
   vI = vec4(fade, iP.w, fract(iA.z * 7.31), iA.w);
-  vTint = iT.xyz; vUp = up; vE = e; vNn = n;
+  vTint = iT.xyz * vy.jit; vUp = up; vE = e; vNn = n;
   float el = dot(up, uG[SH_LB].xyz);
   float sunK = lsSunSoft((el * 1.2 - 0.09) / 1.05);
   if (uShK.x > 0.5) sunK *= instanceSun(foot + up * min(cz, 6.0));
