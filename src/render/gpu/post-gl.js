@@ -22,6 +22,7 @@ import { cardPictureOf } from './card-picture.js';
 import { TONE, shoulderS, shoulderSlope1 } from '../tone.js';
 import { bloomHdrOptions } from '../picture-fx.js';
 import { EYE } from '../hdr-look.js';
+import { sizedPair, dropPair } from './size-pair.js';
 
 /** The texture units a post pass reads from: the frame's color and depth, the depth snapshot, a small copy, another small copy. */
 export const PU = { c: 0, z: 1, s: 7, a: 8, b: 9 };
@@ -816,19 +817,18 @@ export class GpuPost {
     gl.bindTexture(gl.TEXTURE_2D, null);
     return t;
   }
-  /** A float texture and its framebuffer, w x h, kept by name (made again when its size changes). */
+  /** A float texture and its framebuffer, w x h, kept by name, for two sizes (the view's and the aft camera's, size-pair.js: made again only for a third size). */
   small(key, w, h, fmt = this.gl.RGBA32F) {
-    let s = this.pool.get(key);
-    if (s && s.w === w && s.h === h && s.fmt === fmt) return s;
-    const gl = this.gl;
-    if (s) { gl.deleteTexture(s.tex); gl.deleteFramebuffer(s.fb); }
-    const tex = this.tex(fmt, w, h), fb = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
-    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('a post copy\'s framebuffer is incomplete');
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    s = { w, h, tex, fb, fmt };
+    const gl = this.gl, H = this.sized || (this.sized = Object.create(null));
+    const s = sizedPair(H, key, w, h, () => {
+      const tex = this.tex(fmt, w, h), fb = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('a post copy\'s framebuffer is incomplete');
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return { w, h, tex, fb, fmt };
+    }, (x) => { gl.deleteTexture(x.tex); gl.deleteFramebuffer(x.fb); }, { fmt });
     this.pool.set(key, s);
     return s;
   }
@@ -882,16 +882,15 @@ export class GpuPost {
   /** The frame's depth copied on the card (nothing read back): what the haze and the depth of field are to leave alone. The raster must be up first (frame.upload). */
   snapshot(F) {
     const gl = this.gl;
-    let s = this.snap;
-    if (!s || s.w !== F.w || s.h !== F.h) {
-      if (s) { gl.deleteTexture(s.tex); gl.deleteFramebuffer(s.fb); }
+    // (one for the view's size and one for the aft camera's, size-pair.js: not made again at each feed draw)
+    const s = sizedPair(this, 'snap', F.w, F.h, () => {
       const tex = this.tex(gl.R32F, F.w, F.h), fb = gl.createFramebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
       gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      s = this.snap = { w: F.w, h: F.h, tex, fb };
-    }
+      return { w: F.w, h: F.h, tex, fb };
+    }, (x) => { gl.deleteTexture(x.tex); gl.deleteFramebuffer(x.fb); });
     gl.disable(gl.SCISSOR_TEST);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, F.read().fb);
     gl.readBuffer(gl.COLOR_ATTACHMENT1);
@@ -957,7 +956,7 @@ export class GpuPost {
   }
   /** Whether a snapshot of this frame's size is held. */
   hasSnapshot(F) { return !!this.snap && this.snap.valid && this.snap.w === F.w && this.snap.h === F.h; }
-  dropSnapshot() { if (this.snap) this.snap.valid = false; }
+  dropSnapshot() { if (this.snap) this.snap.valid = false; if (this.snapSpare) this.snapSpare.valid = false; }
   // ───────── the effects: each as its processor pass takes its options (post.js) ─────────
   /** fogPass: o { color, near, far, max, power, keep (the snapshot says the worlds: left alone) }. */
   haze(F, o) {
@@ -1247,9 +1246,10 @@ export class GpuPost {
   release() {
     const gl = this.gl;
     if (this.mb && this.mb.prev) { gl.deleteTexture(this.mb.prev.tex); gl.deleteFramebuffer(this.mb.prev.fb); this.mb = null; }
-    for (const s of this.pool.values()) { gl.deleteTexture(s.tex); gl.deleteFramebuffer(s.fb); }
-    this.pool.clear();
-    if (this.snap) { gl.deleteTexture(this.snap.tex); gl.deleteFramebuffer(this.snap.fb); this.snap = null; }
+    const drop = (s) => { gl.deleteTexture(s.tex); gl.deleteFramebuffer(s.fb); };
+    for (const k of Object.keys(this.sized || {})) if (!k.endsWith('Spare')) dropPair(this.sized, k, drop);
+    this.sized = null; this.pool.clear();
+    dropPair(this, 'snap', drop);
     if (this.film) { gl.deleteTexture(this.film.tex); this.film = null; }
   }
   // ───────── the flight frame's leftovers (GPU stage 5c: leftovers-glsl.js) ─────────
