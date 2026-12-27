@@ -396,7 +396,7 @@ void settleRay(vec3 d, float bq, float perp) {
 
 const COMMON = `${SAMPLE}${PROPS}`;
 
-const MARCH_FS = `${HEAD}#define GIANT_MARCH 1
+const MARCH_BODY = `#define GIANT_MARCH 1
 ${COMMON}${RECS}
 uniform int uLayer;
 uniform sampler2D uStA;
@@ -416,8 +416,10 @@ void main() {
   float dx = ((float(i) + 0.5) * step_ - U_GRID3.x) / focal, dy = -((float(j) + 0.5) * step_ - U_GRID3.y) / focal;
   vec3 d = rayDir(dx, dy), OB = U_EYE.xyz;
   float bq = dot(OB, d), perp = length(OB - bq * d), R = U_HZM.z, dist = U_HZM.w, Rt = U_RT.x, Rf = U_RT.y;
-  loadProps(i, j);
+#ifdef AIR_REF
+  loadProps(i, j); // (stage 5: every ray's settings at every layer, ended or not)
   settleRay(d, bq, perp);
+#endif
   float kk = U_HZT.z;
   float t, T, hlf, pdt, holdT, holdDt, t1, bgv;
   vec3 L;
@@ -445,6 +447,17 @@ void main() {
   // the record this layer keeps (what a step that begins here is: t, T, the thickness, the light so far, what it scatters) and the state it leaves
   float rt = 1e30, rT = 0.0, rsig = 0.0, rhalf = 0.0;
   vec3 rL3 = vec3(0.0), rS3 = vec3(0.0);
+#ifndef AIR_REF
+  if (done != 0) {
+    // (a ray that has ended: its state kept and an empty record, nothing else looked up. Most rays end well before the last layer: into a deck's dark, or out of the air)
+    oSA = vec4(t, T, L.r, L.g); oSB = vec4(L.b, hlf, pdt, float(done)); oSC = vec4(holdT, holdDt, t1, bgv);
+    oRA = vec4(rt, rT, rsig, rhalf); oRB = vec4(0.0); oRC = vec4(0.0);
+    return;
+  }
+  // (the ray's settings, a running ray's alone)
+  loadProps(i, j);
+  settleRay(d, bq, perp);
+#endif
   int capN = rTowerH > 0.0 ? 48 : 40;
   if (done == 0) {
     if (n >= capN) {
@@ -517,6 +530,10 @@ void main() {
   oRB = vec4(rL3, 0.0);
   oRC = vec4(rS3, 0.0);
 }`;
+
+/** The march's shader with defines over it (gpu-air-draw.js builds one a set: AIR_REF the stage 5 march as it was, for before and after on a card). */
+export const marchFs = (defs = []) => `${HEAD}${defs.map((d) => `#define ${d} 1\n`).join('')}${MARCH_BODY}`;
+const MARCH_FS = marchFs();
 
 /** The pass over the picture, and the bolts: the records' lookups first. */
 const LOOKUP = `

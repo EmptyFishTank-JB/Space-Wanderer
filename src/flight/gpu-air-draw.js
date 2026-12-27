@@ -10,7 +10,7 @@ import { UPLOAD_UNIT } from '../render/gpu/frame.js';
 import { build, VS } from '../render/gpu/compose-gl.js';
 import { CloudMap, MU } from './gpu-cloudmap-draw.js';
 import { halfKm, texelKm } from './gpu-cloudmap.js';
-import { MARCH_FS, OVER_FS, BOLT_VS, BOLT_FS, WISP_VS, WISP_FS } from './gpu-air-glsl.js';
+import { MARCH_FS, marchFs, OVER_FS, BOLT_VS, BOLT_FS, WISP_VS, WISP_FS } from './gpu-air-glsl.js';
 import { FRAME_FLOATS, NLAYER, NOISE_W, NOISE_H, MAX_FLASH, packFrame, packProps, packTables, noiseBytes, flashSources, MAX_WISPS } from './gpu-air.js';
 
 /** The units the air's shaders read from: the frame's color and depth (as the post passes have them), then its own tables, state and records. */
@@ -33,6 +33,8 @@ export class GpuAir {
     };
     const common = { uNT: AU.nt, uTab: AU.tab, uColD: AU.colD, uProps: AU.props, uStA: AU.stA, uStB: AU.stB, uStC: AU.stC, uRecA: AU.recA, uRecB: AU.recB, uRecC: AU.recC, uEndA: AU.endA, uEndB: AU.endB, uEndC: AU.endC, uBase: AU.base, uBaseZ: AU.baseZ, uSeg: AU.seg, uMap: AU.map };
     this.march_ = prog(VS, MARCH_FS, 'air march', common);
+    this.marchFor = new Map([['', this.march_]]); // (the march with other defines, built when first asked for: marchProg)
+    this.prog_ = prog; this.common_ = common;
     this.over_ = prog(VS, OVER_FS, 'air over', common);
     this.bolt_ = prog(BOLT_VS, BOLT_FS, 'air bolts', common);
     this.wisp_ = null; this.wispBroke = false; this.wseg = null;
@@ -44,6 +46,12 @@ export class GpuAir {
     this.flashes = new Float32Array(MAX_FLASH * 8);
     this.last = null; this.fails = 0; this.error = null;
     this.map = null; this.mapBroke = false;
+  }
+  /** The march's program for a set of defines (gpu-air-glsl.js marchFs; '' the game's): AIR_REF is the stage 5 march as it was, for before and after on a card. Built once a set. */
+  marchProg(defs = '') {
+    let P = this.marchFor.get(defs);
+    if (!P) { P = this.prog_(VS, marchFs(defs.split(',').filter(Boolean)), `air march ${defs}`, this.common_); this.marchFor.set(defs, P); }
+    return P;
   }
   loc(P, n) { return n in P.loc ? P.loc[n] : (P.loc[n] = this.gl.getUniformLocation(P.p, n)); }
   /** A 2D texture (nearest, clamped) on a unit, bound there. */
@@ -120,7 +128,7 @@ export class GpuAir {
     this.table('tab', AU.tab, gl.RGBA32F, TP.n, 3, gl.RGBA, TP.tab);
     this.table('colD', AU.colD, gl.R32F, TP.dn, 21, gl.RED, TP.colD);
     this.table('props', AU.props, gl.RGBA32F, PP.w, PP.h, gl.RGBA, PP.data);
-    const R = this.targets(nbx, nby), P = this.march_;
+    const R = this.targets(nbx, nby), P = this.marchProg(Fm.airDefs || '');
     // (the giant's own field mapped under the eye, a strip a frame: stage 4. A card that can't make it keeps the march without: the decks from the grid and the noise)
     const M = Fm.fx2 && Fm.flow ? this.cloudMap() : null;
     if (M) M.update(Fm.OB, Fm.flow, Fm.R, Fm.W, Fm.key);
