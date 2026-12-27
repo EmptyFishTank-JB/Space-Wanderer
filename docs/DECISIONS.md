@@ -595,3 +595,7 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 ## 2026-12-27: the material stripes on versions 1 to 3
 
 - **The ground materials' ruled tiles (sand, snow) on versions 1 to 3 take their coarse scales from a noise tile** (dirt's brightness at a share of its contrast), so authored worlds' deserts, snowfields and poles lose the regular bands the repeated ripple tile drew (`docs/terrain/mat-stripes/`). This fixes the materials' look, not the ground: no heights, collision or saves change, so it is a default-on flag (`?matruled=0` gives the old look), not a terrain version. Version 4 keeps its own cut. The sand reads darker and duller at a low sun without the stripes' bright slopes; the owner has not judged it on the real card yet. *Chosen by Claude.*
+
+## 2026-12-27: the tree line reads the land without its valleys
+
+- **The owner accepted the small shift.** The flora's tree line reads the world's land heights (median and 85th percentile) from the ground without river valleys (`flora-place.js warmLand`, `world3d.js reliefNoRivers`), so finding the tree line no longer builds the river network across the whole world each frame (about 58 ms a frame in a v4 forest view, now about 1). Earth's median land height goes from 1,959 to 2,001 m and its 85th percentile from 3,668 to 3,781 m: the tree line sits a little lower, about 0.2 °C colder at a given height. Tamsin and the generated worlds move about as much. Valleys on version 4 worlds take the rounded "shape 2" walls; version 3's river heights are unchanged.

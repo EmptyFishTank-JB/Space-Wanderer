@@ -621,6 +621,10 @@ in the whole game, and what each would take (sizes are rough, a *step* being abo
 
 ### Graphics
 
+- [ ] **Diffraction of sunlight in the atmosphere** (owner note, 2026-12-27, for later): the optics light makes passing
+      small drops and ice in the air: coronas (colored rings close round the sun or a moon through thin cloud), glories
+      (rings round the craft's shadow on a cloud below), cloud iridescence at thin edges near the sun; with the ice
+      crystal halos and sun dogs (refraction) as their neighbors. Driven by the weather's cloud kinds and drop sizes.
 - [ ] Nebulae in flight, built from the menu's nebula scene (scene 20, menurender.js nebulaHaze): a system inside a
       nebula gets layered haze round the ship (lit by its star and its neighbors, glowing near them and dark away
       from them, sliding with parallax as you fly, veiling ships and stations at range), where today the flight sky
