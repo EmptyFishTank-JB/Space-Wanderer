@@ -98,6 +98,8 @@ import { seaKOf } from './sea.js';
 import { groundGrids } from './ground.js';
 import { rotate, relief, standOf } from './world3d.js';
 import { typePalette, bodyTexture } from '../render/celestial.js';
+import { textureReady, airK, TEX_W, TEX_H } from '../render/celestial.js';
+import { planetshineFrame, psUniforms, colorGrid, flatGrid, PS } from './planetshine.js';
 import { mul } from '../render/gfx.js';
 import { terrainWanted, terrainFarWanted, terrainBody, terrainParamsOf, selectPatches, maxLevel, coverAt, TAU } from './gpu-terrain.js';
 import { gpuTerrain, lightFlags } from './gpu-terrain-draw.js';
@@ -1414,7 +1416,8 @@ export class GraphicsRenderer extends SpaceRenderer {
     const herds = kin && kin.length ? herdInstances(kin, hp.frame, wild ? HP.eyeB : hp.eye, R.focal) : null; // (the herds by species: herds.js; a generated world's: wild-herds.js)
     const ck = o.cockpit && lastOn(o.post, 'cockpit') && this.F && this.G ? o.cockpit : null, ckSets = ck ? cockpitSet(ck.mesh) : null;
     const ckInst = ck ? cockpitInstances(ck, o.cam, MODE) : null, cockpit = ck ? ckSets.map((e) => ({ ...e, I: ckInst.find((x) => x.which === e.which).I })) : null;
-    const plan = planScene(store, o, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes(), fauna, airLight: !!AL, beasts, herds, cockpit, baked: !!(o.post && o.post.baked) });
+    const ps = this.planetshineOf(o); // (the light the worlds throw back on the models, and a world's shadow on them: planetshine.js)
+    const plan = planScene(store, o, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes(), fauna, airLight: !!AL, beasts, herds, cockpit, baked: !!(o.post && o.post.baked), ps });
     if (!plan) return false;
     if (AL) plan.airLight = AL;
     const sent = plan.track || plan.last || this.F ? true : sceneWorth(plan, G.cost); // (a race's track was handed over for the card by a session that knew it could: always sent; so is a cockpit or a herd, which the processor would have to draw into a layer of its own)
@@ -1546,6 +1549,32 @@ export class GraphicsRenderer extends SpaceRenderer {
    * card already, the march's): where the air of this frame is the card's (airCard), and o.post.airLight is not false (the parity page's and the tests' own before: one sample at each hull's middle,
    * as stage 5e had it). Else null: the instances carry the processor's one sample, as before.
    */
+  planetshineOf(o) {
+    // (the PLANETSHINE row, o.post.planetshine: off, none, and the star's light as before; the card's alone, the processor draws its models as ever)
+    if (!o.scene || !o.scene.bodies || !o.cam || (o.post && o.post.planetshine === false)) { this.stats.planetshine = null; return null; }
+    const seed = o.scene.texSeed, grids = this.psGrids || (this.psGrids = new WeakMap());
+    const gridOf = (b) => {
+      // (its map in coarse cells once it is built, kept by the texture; until then its palette's main color)
+      if (seed !== undefined && textureReady(b.b, seed)) {
+        const tex = bodyTexture(b.b, seed);
+        let G = grids.get(tex);
+        if (!G) { G = colorGrid(tex, TEX_W, TEX_H); grids.set(tex, G); }
+        return G;
+      }
+      const pal = typePalette(b.b);
+      return flatGrid(pal.a || pal.ocean || pal.base || [150, 150, 150]);
+    };
+    const tintOf = (b) => {
+      const k = atmoOf(b) > 0 ? airK(b.b) : 0;
+      if (!(k > 0)) return null;
+      const c = rimOf(b.b).map((v) => Math.pow(v / 255, 2.2)), L = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+      return L > 0 ? { c: c.map((v) => v / L), k: Math.min(1, k) * PS.airTint } : null;
+    };
+    const airTop = (b) => (solid(b) ? (atmoOf(b) > 0 ? airDepth(b) : Math.max(2, b.R * 0.002)) : 0);
+    const F = planetshineFrame(o.scene, o.cam.p, { gridOf, tintOf, airTop, skip: this.airFrame ? this.airFrame.b : null });
+    this.stats.planetshine = { lights: F.lights.map((L) => ({ id: L.id, rgb: L.rgb.map((v) => +v.toFixed(4)), s2: +L.s2.toFixed(3) })), ecl: +F.ecl.toFixed(3) };
+    return { ecl: F.ecl, U: psUniforms(F, o.cam), F };
+  }
   airLightOf(o) {
     const C = this.airCard;
     if (!C || !this.airFrame || (o.post && o.post.airLight === false) || !C.GA.tab || !C.GA.colD) return null;
