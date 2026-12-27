@@ -12,6 +12,7 @@ import { STATION } from './world3d.js';
 import { GLSL_LIGHT, GLSL_GLASS } from './lighting.js';
 import { AIR_DEFS, AIR_SAMPLE, AIR_LIGHT } from './gpu-air-glsl.js';
 import { BK } from '../vehicles/beetle-bake.js';
+import { FEED_GLSL } from './feed-tiles.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 const v3 = (c) => `vec3(${c.map(f).join(', ')})`;
@@ -352,6 +353,7 @@ uniform sampler2D uBaseZ;   // the picture's depth as it is before this pass (th
 /*Z_GLSL*/
 uniform sampler2D uAtlas;   // every texture's texels, side by side
 uniform sampler2D uRects;   // each texture's rectangle in it: x, y, w, h; then wrap
+${FEED_GLSL}
 uniform float uFilter;      // 0: nearest (the look); 1: bilinear
 uniform vec4 uEm;           // the float frame's light sources as factors on the gamma value: a lit lamp, a beacon, a screen, a station's lamp (emissive.js; all 1 on a byte frame)
 // the air's light on a hull, per pixel (GPU stage 5f: the same point of the air as the march takes, gpu-air-glsl.js)
@@ -397,13 +399,13 @@ float baseIz(ivec2 p) {
   return vNear > 0.5 ? 0.0 : zDecode(texelFetch(uBaseZ, p, 0)); // (a cockpit is in front of what is drawn: it is the eye's own, nothing to be behind)
 }
 vec4 encode(float z) { return zEncode(z); }
-// a texel, by its whole-number place in the texture (wrapped or held at the edge as the texture says)
+// a texel, by its whole-number place in the texture (wrapped or held at the edge as the texture says); the feed's tile shows the feed's picture where its texel is the key (feed-tiles.js)
 vec4 texel(int e, ivec2 t) {
   vec4 r = texelFetch(uRects, ivec2(e * 2, 0), 0), x = texelFetch(uRects, ivec2(e * 2 + 1, 0), 0);
   ivec2 size = ivec2(r.zw);
   if (x.x > 0.5) { t = ivec2(((t.x % size.x) + size.x) % size.x, ((t.y % size.y) + size.y) % size.y); }
   else { t = clamp(t, ivec2(0), size - 1); }
-  return texelFetch(uAtlas, ivec2(r.xy) + t, 0);
+  return feedTexel(texelFetch(uAtlas, ivec2(r.xy) + t, 0), x, t, size);
 }
 
 void main() {

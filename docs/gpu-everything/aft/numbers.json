@@ -2,7 +2,7 @@
  "card": "SwiftShader (?gpureal=1)",
  "cardFrames": {
   "ok": true,
-  "frames": 23,
+  "frames": 22,
   "readbacks": {
    "max": 0,
    "mean": 0
@@ -14,21 +14,63 @@
   "why": []
  },
  "cardMs": {
-  "median": 216.2,
-  "worst": 360.1
+  "median": 485.5,
+  "worst": 638.5
+ },
+ "cardBreakdown": {
+  "plain": {
+   "frames": 65,
+   "js": 390.9,
+   "gpu": null,
+   "gl": {
+    "binds": 37,
+    "attach": 0,
+    "atlasTarget": 0,
+    "made": 0,
+    "syncs": 0,
+    "draws": 38,
+    "bytes": 923049.35
+   }
+  },
+  "feed": {
+   "frames": 31,
+   "js": 410.5,
+   "gpu": null,
+   "gl": {
+    "binds": 61,
+    "attach": 0,
+    "atlasTarget": 0,
+    "made": 0,
+    "syncs": 0,
+    "draws": 51,
+    "bytes": 1859390.71
+   }
+  },
+  "feedExtra": {
+   "js": 19.6,
+   "gpu": null
+  },
+  "feedEvery": 3.1,
+  "timer": false
+ },
+ "structure": {
+  "ok": true,
+  "why": []
  },
  "feed": {
-  "draws": 26,
-  "ms": 11.3,
-  "every": 0.14,
-  "ok": true
+  "draws": 42,
+  "ms": 17.2,
+  "every": 0.23,
+  "ok": true,
+  "passes": 10,
+  "uploads": 3
  },
  "cpuFrames": {
   "ok": false,
-  "frames": 24,
+  "frames": 22,
   "readbacks": {
    "max": 1,
-   "mean": 0.21
+   "mean": 0.18
   },
   "readPixels": {
    "max": 0,
@@ -37,19 +79,55 @@
   "why": [
    [
     "readback ui/pilot/view.js:173",
-    5
+    4
    ]
   ]
  },
  "cpuMs": {
-  "median": 219.3,
-  "worst": 353.5
+  "median": 398,
+  "worst": 1163.9
+ },
+ "cpuBreakdown": {
+  "plain": {
+   "frames": 66,
+   "js": 330.7,
+   "gpu": null,
+   "gl": {
+    "binds": 37,
+    "attach": 0,
+    "atlasTarget": 0,
+    "made": 0,
+    "syncs": 0,
+    "draws": 38,
+    "bytes": 930878.91
+   }
+  },
+  "feed": {
+   "frames": 32,
+   "js": 339,
+   "gpu": null,
+   "gl": {
+    "binds": 37,
+    "attach": 0,
+    "atlasTarget": 0,
+    "made": 0,
+    "syncs": 0,
+    "draws": 38,
+    "bytes": 930416
+   }
+  },
+  "feedExtra": {
+   "js": 8.3,
+   "gpu": null
+  },
+  "feedEvery": 3.1,
+  "timer": false
  },
  "tile": {
   "w": 64,
   "h": 30,
-  "meanDiff": 15.86,
-  "maxDiff": 75
+  "meanDiff": 17.07,
+  "maxDiff": 78
  },
- "summary": "AFT FEED: PASS (card feed: 0 of 23 frames with a readback, frame 216.2 ms; processor feed: 5 of 24 frames with a readback, frame 219.3 ms)"
+ "summary": "AFT FEED: PASS (card feed: 0 of 22 frames with a readback, frame 485.5 ms; processor feed: 4 of 22 frames with a readback, frame 398 ms)\n  card feed: 390.9 ms processor a plain frame, 410.5 ms with a feed draw (1 in 3.1)\n  processor feed: 330.7 ms processor a plain frame, 339 ms with a feed draw (1 in 3.1)"
 }

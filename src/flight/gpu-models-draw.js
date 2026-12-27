@@ -17,11 +17,11 @@ import { diag, diagEvent } from '../render/gpu/diagnostics.js';
 import { MODELS_VS, MODELS_FS } from './gpu-models-glsl.js';
 import { ModelStore, atlasSizeFor, COST, bakeDynamic, ROW, VERT, SKIN_BLOCK, planScene, MODE, packInstance, instAt, XF_ROWS } from './gpu-models.js';
 import { glError } from '../render/gpu/gl-check.js';
-import { drawFeedTiles } from './feed-tiles.js';
+import { feedOf, markFeed } from './feed-tiles.js';
 export { FEED_KEY_ALPHA } from './feed-tiles.js';
 
 /** The shaders' samplers and the units they're bound to. */
-export const SAMPLERS = { uPoly: 0, uInst: 1, uAtlas: 2, uRects: 3, uBaseZ: 4, uCorner: 5, uSkin: 6, uXf: 7 };
+export const SAMPLERS = { uPoly: 0, uInst: 1, uAtlas: 2, uRects: 3, uBaseZ: 4, uCorner: 5, uSkin: 6, uXf: 7, uFeed: 8 }; // (uFeed: the feed's picture, feed-tiles.js)
 /** The air's own tables, read by the fragment shader for a hull's light in a giant's air (GPU stage 5f): the units gpu-air-draw.js keeps them on, bound again here (no table is sent for a model). */
 export const AIR_SAMPLERS = { uNT: 16, uTab: 17, uColD: 18 };
 const RECT_W = 4096; // (two texels an atlas entry)
@@ -49,7 +49,7 @@ export class GpuModels {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the models' shader: ${gl.getProgramInfoLog(p)}`);
     gl.useProgram(p);
     for (const [name, unit] of Object.entries({ ...SAMPLERS, ...AIR_SAMPLERS })) gl.uniform1i(gl.getUniformLocation(p, name), unit);
-    this.u = Object.fromEntries(['uView', 'uPhA', 'uPhB', 'uMod', 'uT', 'uBase', 'uDyn', 'uSkin0', 'uFilter', 'uU', 'uQE', 'uAL', 'uEm', 'uGlass'].map((n) => [n, gl.getUniformLocation(p, n)]));
+    this.u = Object.fromEntries(['uView', 'uPhA', 'uPhB', 'uMod', 'uT', 'uBase', 'uDyn', 'uSkin0', 'uFilter', 'uU', 'uQE', 'uAL', 'uEm', 'uGlass', 'uFeedP'].map((n) => [n, gl.getUniformLocation(p, n)]));
     // the atlas is allocated here, in the warm-up (not at the first model drawn, in the middle of a frame): as big as the card's MAX_TEXTURE_SIZE and its memory allow
     const nav = typeof navigator !== 'undefined' ? navigator : {};
     let size = atlasSizeFor(gl.getParameter(gl.MAX_TEXTURE_SIZE), nav.deviceMemory || 0, typeof location !== 'undefined' ? location.search : '');
@@ -144,8 +144,10 @@ export class GpuModels {
       for (const e of live) { const d = e.tex.data; e.rev = e.tex.rev | 0; gl.texSubImage2D(gl.TEXTURE_2D, 0, e.x, e.y, e.w, e.h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(d.buffer, d.byteOffset, d.byteLength)); }
       this.uploads.live = (this.uploads.live || 0) + live.length;
     }
-    if (!A.pending.length) return;
-    gl.bindTexture(gl.TEXTURE_2D, this.atlas);
+    // (the table goes up again with new textures, or when the feed's entry changes: the feed's mark rides in it, feed-tiles.js)
+    const mark = `${this.feedNow ? this.feedNow.index : -1}|${A.entries.length}`;
+    if (!A.pending.length && mark === this.rectsMark) return;
+    if (A.pending.length) gl.bindTexture(gl.TEXTURE_2D, this.atlas);
     for (const e of A.pending) {
       const d = e.tex.data;
       gl.texSubImage2D(gl.TEXTURE_2D, 0, e.x, e.y, e.w, e.h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(d.buffer, d.byteOffset, d.byteLength));
@@ -155,11 +157,10 @@ export class GpuModels {
     A.pending.length = 0;
     if (A.entries.length * 2 > RECT_W) throw new Error('the models\' atlas has more textures than the table holds');
     gl.bindTexture(gl.TEXTURE_2D, this.rects);
-    const r = A.rects();
+    const r = markFeed(A.rects(), this.feedNow); // (the feed's entry marked: the shader shows its picture there, feed-tiles.js)
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, A.entries.length * 2, 1, gl.RGBA, gl.FLOAT, r);
+    this.rectsMark = mark;
   }
-  /** The atlas's feed tiles written on the card (feed-tiles.js: the Beetle's aft camera, a picture the card drew, in its tile). */
-  feedTiles() { drawFeedTiles(this); }
   /** The instance table up (grown as needed). */
   sendInstances(plan) {
     const gl = this.gl, rows = Math.ceil(plan.inst.length / (ROW * 4));
@@ -211,6 +212,7 @@ export class GpuModels {
     const gl = this.gl, F = frameOf(this.dev), S = this.store, u = this.u;
     this.last = { uploads: 0, instances: plan.n, dyn: plan.dyn.length, bytes: 0, draws: plan.draws.length };
     F.size(R.w, R.h);
+    this.feedNow = feedOf(S.atlas, this.dev); // (the Beetle's aft camera: its picture read by this pass where its tile has the key, feed-tiles.js; nothing drawn into the atlas)
     // meshes, textures and instances
     const gm = plan.draws.map((d) => this.meshOf(d.entry));
     if (S.evicted) { for (const id of S.evicted) { const g = this.meshes.get(id); if (g) { this.dropMesh(g); this.meshes.delete(id); } } S.evicted = null; }
@@ -244,7 +246,6 @@ export class GpuModels {
         this.dyn = { ...va, tex: t, n: dyn.nVerts, cap };
       }
     }
-    this.feedTiles(); // (a live texture that shows a picture the card drew, the Beetle's aft camera: written into the atlas on the card before the pass reads it)
     F.begin(plan.box, null, R); // (the raster up first if the processor drew since; what the other passes left on the card is read where it is)
     gl.useProgram(this.prog);
     gl.uniform4f(u.uView, R.w, R.h, R.focal, 0);
@@ -258,6 +259,7 @@ export class GpuModels {
     const bind = (unit, tex) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); };
     bind(SAMPLERS.uInst, this.inst); bind(SAMPLERS.uAtlas, this.atlas); bind(SAMPLERS.uRects, this.rects); bind(SAMPLERS.uBaseZ, F.read().z);
     if (plan.skin) { bind(SAMPLERS.uSkin, this.skinTex); gl.uniform1i(u.uSkin0, plan.skin.first); }
+    { const fp = this.feedNow && this.feedNow.pic; bind(SAMPLERS.uFeed, fp ? fp.tex : this.atlas); gl.uniform2i(u.uFeedP, fp ? fp.w : 0, fp ? fp.h : 0); if (fp) this.last.feeds = 1; } // (no feed: a texture bound all the same, never read; before uXf's: the poses' rows below go up to the texture on the unit left active)
     bind(SAMPLERS.uXf, this.xfTex);
     if (plan.xf) {
       // (a row an instance, each as wide as what it holds: the Beetle's whole row, an animal's few dozen texels)
@@ -296,6 +298,7 @@ export class GpuModels {
     gl.bindVertexArray(null);
     gl.disable(gl.DEPTH_TEST);
     bind(SAMPLERS.uBaseZ, null); // (the frame's depth let go of: the next pass draws into it)
+    bind(SAMPLERS.uFeed, null); // (the feed's picture let go of: the feed's own frame draws into it next)
     F.commit();
     if (gl.isContextLost()) return false;
     if (!F.end(R, plan.box)) return false;
@@ -323,7 +326,7 @@ export class GpuModels {
 }
 
 /** A plan of one mesh and one instance (the warm-up's). */
-function planFromInstances(store, entry, I, R) {
+export function planFromInstances(store, entry, I, R) {
   const view = { W: R.w, H: R.h, FOCAL: R.focal };
   const inst = new Float32Array(ROW * 4);
   return { view, t: 0, draws: [{ entry, first: 0, count: 1 }], inst: packOne(I, inst), n: 1, dyn: [], box: [0, 0, R.w - 1, R.h - 1], polys: 1, px: R.w * R.h, cpu: [], on: [], phases: { ph: [0, 0, 0, 0, 0, 0, 0, 0], mod: [0, 0, 0, 0], t: 0 } };
