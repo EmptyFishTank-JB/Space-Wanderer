@@ -1,11 +1,14 @@
 // What stands on a world's ground, TERRAIN VERSION 2 (docs/terrain/contract.md): rocks, stones and plants on the cube-face lattice (cubesphere.js), no latitude or longitude anywhere, so no date line,
 // no pole and no cube edge shows in them. A thing is named by (layer, face, level, ix, iy): the same one at every level of detail and on every visit. One description for the touch (world3d.js
 // boulderTop / rockTop) and the picture (render.js detail()), both from instanceAt: the pose is worked out once, in float64.
-// HOOK FOR STAGE 3: registerScatterLayer adds a layer; a layer's shape(inst) gives its facets (today rocks.js rockOf; the pool of 64 + 32 shapes replaces it there), and cellsOfPatch
-// (cubesphere.js) lists a patch's cells.
+// HOOK FOR STAGE 3: registerScatterLayer adds a layer; a rock layer's shapes come from the pool (rock-pool.js: 64 + 32 shapes a world on the cube-face lattice, an instance a shape, a size, a
+// turn, the slope's lean and a depth sunk in; stage 3, docs/terrain/rocks/README.md), a layer with its own shape(kind, a, b, seed) keeps that; cellsOfPatch (cubesphere.js) lists a patch's cells.
+// Stage 3 also makes the rocks' density local (rockLocal: clusters, slope, height, the version 4 climate's rain and biome) and adds pebbles (the card's only, not felt) and outcrops on steep ground.
 import { v3, terrainOf } from './world3d.js';
 import { heightAt, seaAt, groundNormal } from './terrain-sample.js';
 import { rockOf } from './rocks.js';
+import { poolOf, pickShape, shapeVerts, trisOf, LOD_N, lodVerts, vnoise } from './rock-pool.js';
+import { planetFlags } from './terrain3.js';
 import { dryFlags } from './terrain3.js';
 import { earthAt, EARTH_CLASSES } from '../render/earthmap.js';
 import { isSol } from './geology.js';
@@ -24,16 +27,40 @@ export const JITTER = 0.9;
 const LAYERS = new Map();
 /**
  * Add a layer: { id, off (seed offset), cellM (requested cell size), dens(body) (share of cells of the requested size that hold one), rock (true: posed on the slope, culled on steep ground),
- * collide (true: touched), farM (nothing of one is farther from its middle than this), shape(kind, a, b, seed) }.
+ * collide (true: touched), farM (nothing of one is farther from its middle than this), shape(kind, a, b, seed) (a rock's facets; leave it out for the pool's), and stage 3's: pool (a rock from
+ * rock-pool.js), lean (how far up leans to the ground's normal), minSlope and maxSlope (degrees), boost (the cells' chance is raised by this and thinned again by local(): the most local may give),
+ * local(body, layer, dir, pose, hKm) (0..boost: the density here against the world's).
  */
-export function registerScatterLayer(layer) { LAYERS.set(layer.id, Object.freeze({ rock: false, collide: false, farM: 0, shape: rockOf, ...layer })); return LAYERS.get(layer.id); }
+export function registerScatterLayer(layer) { LAYERS.set(layer.id, Object.freeze({ rock: false, collide: false, farM: 0, lean: LEAN, minSlope: 0, maxSlope: MAX_SLOPE_DEG, boost: 1, ...layer, shape: layer.shape || (layer.rock ? null : rockOf), pool: !!layer.rock && !layer.shape })); return LAYERS.get(layer.id); }
 export const scatterLayer = (id) => LAYERS.get(id);
 export const scatterLayers = () => [...LAYERS.values()];
 
 const stony = (b) => STONY[b.b.type] ?? 0.7;
-registerScatterLayer({ id: 'boulder', off: 0, cellM: 40, dens: (b) => 0.32 * stony(b), rock: true, collide: true, farM: 22 });
-registerScatterLayer({ id: 'stone', off: 977, cellM: 7, dens: (b) => 0.45 * stony(b), rock: true, collide: true, farM: 2.5 });
+/** The rocks' density here against the world's (stage 3): its clusters, the slope, the height and, on version 4, the climate's rain and biome. At most ROCK_BOOST. */
+export const ROCK_BOOST = 2.5;
+/** A biome's rocks against the world's (planet-climate.js BIOMES order): bare cold and dry ground has more, forests and rainforests far fewer (soil and litter cover them). */
+export const BIOME_ROCK = [0.9, 1.5, 0.55, 1.6, 1.15, 0.6, 0.45, 0.3, 1.1, 1.5, 0.75, 0.5, 0.28];
+const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export function rockLocal(body, layer, dir, pose, hKm) {
+  const Rm = body.R * 1000, cs = layer.cellM * (layer.id === 'outcrop' ? 4 : 7), sd = ((body.seed || 1) + layer.off * 3) | 0;
+  // clusters: a field of rock-strewn patches and bare ground between, two scales of noise on the ground's meters (no face, no seam)
+  const c = 0.5 + 0.5 * (0.7 * vnoise((dir[0] * Rm) / cs, (dir[1] * Rm) / cs, (dir[2] * Rm) / cs, sd) + 0.3 * vnoise((dir[0] * Rm) / (cs * 0.35), (dir[1] * Rm) / (cs * 0.35), (dir[2] * Rm) / (cs * 0.35), sd + 9));
+  let k = 0.1 + 2.1 * c * c;
+  const sl = pose.slope;
+  if (layer.id === 'outcrop') k *= sstep((layer.minSlope * Math.PI) / 180, ((layer.minSlope + 14) * Math.PI) / 180, sl) * 1.6;
+  else k *= 0.55 + 0.8 * sstep(0.05, 0.42, sl);
+  if (body.relief > 0) k *= 0.8 + 0.45 * Math.max(0, Math.min(1, hKm / body.relief));
+  if (body.terrainVersion >= 4) { const pf = planetFlags(body, dir, hKm); if (pf && pf.biome != null) k *= BIOME_ROCK[pf.biome] ?? 1; }
+  return Math.min(ROCK_BOOST, k);
+}
+registerScatterLayer({ id: 'boulder', off: 0, cellM: 40, dens: (b) => 0.32 * stony(b), rock: true, collide: true, farM: 22, boost: ROCK_BOOST, local: rockLocal });
+registerScatterLayer({ id: 'stone', off: 977, cellM: 7, dens: (b) => 0.45 * stony(b), rock: true, collide: true, farM: 2.5, boost: ROCK_BOOST, local: rockLocal });
 registerScatterLayer({ id: 'plant', off: 1954, cellM: 7, dens: (b) => (b.b.type === 'earth_like' || (b.b.signals && b.b.signals.bio > 0 && b.atmosphere) ? 0.6 : 0) });
+// (stage 3's layers, seed offsets 2931 + 977 k: the trees and the rest of the flora take the first few, the rocks k = 8 and 9 (docs/terrain/contract.md section 2))
+/** Outcrops and cliff chunks: big jointed rock standing out of steep ground (18 to 65 degrees), sunk a third or more, leaning nearly with the slope; felt. */
+registerScatterLayer({ id: 'outcrop', off: 2931 + 977 * 8, cellM: 60, dens: (b) => 0.5 * stony(b) + 0.15, rock: true, collide: true, farM: 17, lean: 0.88, minSlope: 18, maxSlope: 65, boost: ROCK_BOOST, local: rockLocal });
+/** Pebbles: a few centimeters to 16, the card's only (the processor keeps what it drew), not felt. */
+registerScatterLayer({ id: 'pebble', off: 2931 + 977 * 9, cellM: 2.5, dens: (b) => 0.4 * stony(b), rock: true, collide: false, farM: 0.2, maxSlope: 40, boost: ROCK_BOOST, local: rockLocal });
 
 /** Whether a world has things on its ground. */
 export const hasScatter = (body) => !!body && !!body.b && body.relief > 0 && body.b.type !== 'water_world';
@@ -54,7 +81,7 @@ export function latticeOf(body, layer) {
 }
 
 /** The share of this cell that holds something (the chance: the same density to the km² wherever the cell is on the cube). */
-export const chance = (body, layer, K, ix, iy) => Math.min(0.95, (layer.dens(body) * cellAreaM2(body.R * 1000, K, ix, iy)) / (layer.cellM * layer.cellM));
+export const chance = (body, layer, K, ix, iy) => Math.min(0.95, (layer.dens(body) * (layer.boost || 1) * cellAreaM2(body.R * 1000, K, ix, iy)) / (layer.cellM * layer.cellM));
 
 /** The body-fixed direction a cell's thing stands at, or null where the cell is empty (integers choose, floats place). No ground is asked. */
 export function placeAt(body, layer, f, ix, iy, out = [0, 0, 0]) {
@@ -81,13 +108,14 @@ function poseAt(body, layer, f, nn, rock) {
   if (layer.rock) {
     const gn = groundNormal(body, nn, Math.max(1, rock.s0 * 0.5), h);
     slope = Math.acos(Math.max(-1, Math.min(1, v3.dot(gn, nn))));
-    if (slope > (MAX_SLOPE_DEG * Math.PI) / 180) return null;
-    up = v3.norm([LEAN * gn[0] + (1 - LEAN) * nn[0], LEAN * gn[1] + (1 - LEAN) * nn[1], LEAN * gn[2] + (1 - LEAN) * nn[2]]);
+    if (slope > (layer.maxSlope * Math.PI) / 180 || slope < (layer.minSlope * Math.PI) / 180) return null;
+    const ln = layer.lean;
+    up = v3.norm([ln * gn[0] + (1 - ln) * nn[0], ln * gn[1] + (1 - ln) * nn[1], ln * gn[2] + (1 - ln) * nn[2]]);
     const off = Math.acos(Math.min(1, v3.dot(up, gn)));
     sink = Math.max(0, rock.reach * Math.sin(off) - rock.s0 * 0.08) / 1000;
   }
   const s = FACES[f][1], k = v3.dot(s, up), east = v3.norm([s[0] - up[0] * k, s[1] - up[1] * k, s[2] - up[2] * k]);
-  return { G: v3.mul(nn, R + h - sink), east, north: v3.cross(up, east), up, slope };
+  return { G: v3.mul(nn, R + h - sink), east, north: v3.cross(up, east), up, slope, h };
 }
 
 const MAX_CACHE = 30000;
@@ -121,8 +149,9 @@ export function instanceAt(body, layer, f, ix, iy) {
   const dir = placeAt(body, layer, f, ix, iy);
   if (dir && !dryBare(body, layer, dir)) {
     const s = layerSeed(body, layer, f), h = (k) => cellHash(ix, iy, s, k);
-    const rock = layer.rock ? layer.shape(layer.id, (h(20) * 2147483647) | 0, (h(21) * 2147483647) | 0, (h(22) * 2147483647) | 0) : null;
+    const rock = !layer.rock ? null : layer.pool ? new PoolRock(poolOf(body), layer.id, h(20), h(21), h(22), h(23)) : layer.shape(layer.id, (h(20) * 2147483647) | 0, (h(21) * 2147483647) | 0, (h(22) * 2147483647) | 0);
     const pose = poseAt(body, layer, f, dir, rock);
+    if (pose && layer.local && !(h(16) * layer.boost < layer.local(body, layer, dir, pose, pose.h))) { map.set(key, null); return null; } // (thinned: the density here, stage 3)
     if (pose) it = { id: `${layer.id}:${f}:${latticeOf(body, layer).level}:${ix}:${iy}`, layer, f, ix, iy, dir, nn: pose.up, G: pose.G, east: pose.east, north: pose.north, slope: pose.slope, h1: h(13), h2: h(14), h3: h(15), rock };
   }
   map.set(key, it);
@@ -134,8 +163,16 @@ export function instanceAt(body, layer, f, ix, iy) {
 export function rockRadius(body, it, q) {
   const { G, east, north, nn: up, rock } = it, t0 = v3.dot(G, q);
   const px = q[0] * t0 - G[0], py = q[1] * t0 - G[1], pz = q[2] * t0 - G[2];
-  const ox = (px * east[0] + py * east[1] + pz * east[2]) * 1000, oy = (px * north[0] + py * north[1] + pz * north[2]) * 1000, oz = (px * up[0] + py * up[1] + pz * up[2]) * 1000;
-  const dx = v3.dot(q, east), dy = v3.dot(q, north), dz = v3.dot(q, up), V = rock.verts;
+  let ox = (px * east[0] + py * east[1] + pz * east[2]) * 1000, oy = (px * north[0] + py * north[1] + pz * north[2]) * 1000, oz = (px * up[0] + py * up[1] + pz * up[2]) * 1000;
+  let dx = v3.dot(q, east), dy = v3.dot(q, north), dz = v3.dot(q, up), V = rock.verts, scale = 1;
+  if (rock instanceof PoolRock) {
+    // (the pool's shape at unit reach, the line taken into its own frame: turned back, its lift taken off, its size divided out; the hit's distance scaled back)
+    if (ox * ox + oy * oy > rock.reach * rock.reach * 1.0001 && (dx * dx + dy * dy) < 1e-6) return -Infinity;
+    const c = rock.cy, sn = rock.sy, S = rock.s0;
+    [ox, oy] = [(ox * c + oy * sn) / S, (-ox * sn + oy * c) / S]; oz = (oz - rock.lift) / S;
+    [dx, dy] = [dx * c + dy * sn, -dx * sn + dy * c];
+    V = rock.unit; scale = S;
+  }
   let best = -Infinity;
   for (const [a, b, c] of rock.hi) {
     const A = V[a], B = V[b], C = V[c];
@@ -149,8 +186,43 @@ export function rockRadius(body, it, q) {
     const t = (e2x * kx + e2y * ky + e2z * kz) / det;
     if (t > best) best = t;
   }
-  return best === -Infinity ? best : t0 + best / 1000;
+  return best === -Infinity ? best : t0 + (best * scale) / 1000;
 }
+
+const CPU = new WeakMap(), UNIT = new Map();
+const unitVerts = (S) => { let v = UNIT.get(S); if (!v) { v = shapeVerts(S, 0); UNIT.set(S, v); if (UNIT.size > 512) UNIT.delete(UNIT.keys().next().value); } return v; };
+/**
+ * A rock of the pool (stage 3): { pool shape S, kind, s0 (its reach, m), reach, peak (its top over the ground, m), lift (m: its middle over the ground plane, its foot sunk by `bury` of its height),
+ * yaw (cy, sy), bury, idx (the pool's index) }. verts and hi are the finest LOD in the rock's own meters (the touch's and the tests'; worked out when asked), cpu the processor's own lighter pair
+ * (LOD 2 near, LOD 3 far: { verts, hi, lo, tint }); the card reads idx, s0, yaw and lift and works the same vertices out (gpu-rock-pool-glsl.js).
+ */
+export class PoolRock {
+  constructor(pool, layer, u1, u2, u3, u4) {
+    const p = pickShape(pool, layer, u1, u2, u3, u4), S = pool.shapes[p.idx], H = S.zMax - S.zMin;
+    this.idx = p.idx; this.kind = p.kind; this.s0 = p.s; this.reach = p.s; this.yaw = p.yaw; this.cy = Math.cos(p.yaw); this.sy = Math.sin(p.yaw); this.bury = p.bury;
+    this.lift = -(S.zMin + p.bury * H) * p.s; this.peak = (S.zMax - S.zMin) * (1 - p.bury) * p.s; this.lookId = pool.lookId;
+    Object.defineProperty(this, 'S', { value: S, enumerable: false });
+  }
+  /** The finest LOD's vertices at unit reach (shared by every rock of the shape). */
+  get unit() { return unitVerts(this.S); }
+  get hi() { return trisOf(0); }
+  /** The finest LOD's vertices in the rock's own meters (x east, y north, z up from the ground plane at its middle). */
+  get verts() { return this.place(this.unit); }
+  place(U) { const s = this.s0, c = this.cy, sn = this.sy, z = this.lift; return U.map(([x, y, w]) => [(x * c - y * sn) * s, (x * sn + y * c) * s, w * s + z]); }
+  /** The processor's pair (it keeps the few facets it drew: LOD 2 near, LOD 3 far), made when it first draws the rock. */
+  get cpu() {
+    let c = CPU.get(this);
+    if (!c) {
+      const a = shapeVerts(this.S, 2), b = shapeVerts(this.S, 3), n = a.length, hi = trisOf(2), lo = trisOf(3).map(([x, y, z]) => [x + n, y + n, z + n]), tint = [];
+      for (let f = 0; f < hi.length + lo.length; f++) { const v = cellHash(f, this.idx, 77) - 0.5, w = cellHash(this.idx, f, 78) - 0.5; tint.push([1 + v * 0.22 + w * 0.06, 1 + v * 0.22, 1 + v * 0.22 - w * 0.08]); }
+      c = { verts: this.place([...a, ...b]), hi, lo, tint, s0: this.s0, peak: this.peak, reach: this.reach };
+      CPU.set(this, c);
+    }
+    return c;
+  }
+}
+/** A pool rock's LOD count and the vertices a LOD has (for the card's tables). */
+export const POOL_LODS = LOD_N.length, poolVerts = (k) => lodVerts(LOD_N[k]);
 
 /** How high (km over the ground at q) a layer's rocks stand at the unit direction q; 0 where there's none. */
 export function scatterTop(body, q, id) {
@@ -198,3 +270,14 @@ export function scatterWindow(store, body, layer, d, reachM) {
 export const PAD_CLEAR = 0.45;
 /** A surface mark or a probe's landing is clear out this far (km: terrain-sync.js). */
 export const MARK_CLEAR = 0.025;
+/** A rock's facets that face up (what a wheel or a foot comes down on): a pool rock's whose outward normal is within 50 degrees of up, rocks.js's crown. For the tests and the tools. */
+export function topFacets(rock) {
+  if (!(rock instanceof PoolRock)) return rock.hi.slice(-rock.N);
+  const V = rock.verts;
+  return rock.hi.filter(([a, b, c]) => { const A = V[a], B = V[b], C = V[c], u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], w = [C[0] - A[0], C[1] - A[1], C[2] - A[2]], n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(n[0], n[1], n[2]) || 1, m = (A[2] + B[2] + C[2]) / 3; return n[2] / l > 0.64 && m > rock.peak * 0.3; });
+}
+/** A rock's highest vertex ([x, y, z] in its own meters): rocks.js's crown, a pool rock's top. */
+export function crownOf(rock) {
+  if (!(rock instanceof PoolRock)) return rock.verts[2 * rock.N];
+  return rock.verts.reduce((a, v) => (v[2] > a[2] ? v : a));
+}
