@@ -49,7 +49,7 @@ export class GpuModels {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the models' shader: ${gl.getProgramInfoLog(p)}`);
     gl.useProgram(p);
     for (const [name, unit] of Object.entries({ ...SAMPLERS, ...AIR_SAMPLERS })) gl.uniform1i(gl.getUniformLocation(p, name), unit);
-    this.u = Object.fromEntries(['uView', 'uPhA', 'uPhB', 'uMod', 'uT', 'uBase', 'uDyn', 'uSkin0', 'uFilter', 'uU', 'uQE', 'uAL', 'uEm', 'uGlass', 'uFeedP'].map((n) => [n, gl.getUniformLocation(p, n)]));
+    this.u = Object.fromEntries(['uView', 'uPhA', 'uPhB', 'uMod', 'uT', 'uBase', 'uDyn', 'uSkin0', 'uFilter', 'uU', 'uQE', 'uAL', 'uEm', 'uGlass', 'uFeedP', 'uPs', 'uPsOn'].map((n) => [n, gl.getUniformLocation(p, n)]));
     // the atlas is allocated here, in the warm-up (not at the first model drawn, in the middle of a frame): as big as the card's MAX_TEXTURE_SIZE and its memory allow
     const nav = typeof navigator !== 'undefined' ? navigator : {};
     let size = atlasSizeFor(gl.getParameter(gl.MAX_TEXTURE_SIZE), nav.deviceMemory || 0, typeof location !== 'undefined' ? location.search : '');
@@ -256,6 +256,7 @@ export class GpuModels {
     gl.uniform1f(u.uFilter, this.filtered ? 1 : 0);
     { const g = glassWxNow(); gl.uniform4f(u.uGlass, g[0], g[1], g[2], g[3]); } // (the weather's drops on glass: gpu-wx-ground-glsl.js; zeros in clear dry weather)
     { const hdr = F.colorMode === 'hdr' && !this.warming; gl.uniform4f(u.uEm, emissiveFor('lamp', hdr), emissiveFor('beacon', hdr), emissiveFor('screen', hdr), emissiveFor('station', hdr)); }
+    { const P = plan.ps || PS_NONE; gl.uniform4fv(u.uPs, P); gl.uniform1f(u.uPsOn, P[7] > 0.5 || P[15] > 0.5 ? 1 : 0); } // (planetshine: render-post.js planetshineOf, planetshine.js psUniforms; none: all 0)
     const bind = (unit, tex) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); };
     bind(SAMPLERS.uInst, this.inst); bind(SAMPLERS.uAtlas, this.atlas); bind(SAMPLERS.uRects, this.rects); bind(SAMPLERS.uBaseZ, F.read().z);
     if (plan.skin) { bind(SAMPLERS.uSkin, this.skinTex); gl.uniform1i(u.uSkin0, plan.skin.first); }
@@ -331,6 +332,8 @@ export function planFromInstances(store, entry, I, R) {
   const inst = new Float32Array(ROW * 4);
   return { view, t: 0, draws: [{ entry, first: 0, count: 1 }], inst: packOne(I, inst), n: 1, dyn: [], box: [0, 0, R.w - 1, R.h - 1], polys: 1, px: R.w * R.h, cpu: [], on: [], phases: { ph: [0, 0, 0, 0, 0, 0, 0, 0], mod: [0, 0, 0, 0], t: 0 } };
 }
+/** No planetshine: the uniforms all 0. */
+const PS_NONE = new Float32Array(16);
 function packOne(I, out) { packInstance(I, out, instAt(0)); return out; }
 
 let current = null, stand = undefined, brokeGen = -1;

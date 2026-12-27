@@ -13,6 +13,7 @@ import { GLSL_LIGHT, GLSL_GLASS } from './lighting.js';
 import { AIR_DEFS, AIR_SAMPLE, AIR_LIGHT } from './gpu-air-glsl.js';
 import { BK } from '../vehicles/beetle-bake.js';
 import { FEED_GLSL } from './feed-tiles.js';
+import { GLSL_PS } from './planetshine.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 const v3 = (c) => `vec3(${c.map(f).join(', ')})`;
@@ -49,6 +50,7 @@ precision highp sampler2D;
 ${HEAD}
 ${GLSL_LIGHT}
 ${GLSL_GLASS}
+${GLSL_PS}
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec2 aUV;
 layout(location = 2) in float aPoly;
@@ -76,6 +78,9 @@ flat out float vNear;      // 1: a cockpit's: in its own depth range, in front o
 flat out vec4 vAir;        // lit by the air per pixel (GPU stage 5f): 0, or the bits (1 lit by the air, 2 it gives the ambient, 4 a plate lit from either side), the factor, the ambient and the sun before the air's
 flat out vec3 vAirN;       // its face's normal, in the eye's axes (x right, y up, z ahead)
 flat out vec3 vAirL;       // the star's direction there
+uniform vec4 uPs[4];       // planetshine (planetshine.js psUniforms): two lights, each its direction in the eye's axes and its angular radius's sine squared, then its color (linear, relative to the star's) and 1 on
+flat out vec3 vPsF;        // the light a face takes from them, as a factor on its lit color (1: none): the face's
+out vec3 vPsS;             // and a smooth-shaded face's, per corner
 out vec2 vUV;
 flat out float vDith;     // a LOD crossfade's screen-door share (instance record: i9.w): 0 none; +t keeps the pixels whose Bayer threshold is under t, -t the others (the other LOD's)
 out vec4 vBk;             // the Beetle's baked light, per corner (rgb: light added, 0..255; a: what is left of the base light by occlusion); 0, 0, 0, 1 where there is none
@@ -140,6 +145,8 @@ void main() {
   vec3 tint = i10.rgb;
   int airBits = int(i11.z + 0.5), airB = airBits & 7; float sun0 = i11.w, amb0 = i8.w;
   bool airLit = false, airTwo = false; float airK = 1.0; vec3 airNrm = vec3(0.0, 0.0, 1.0);
+  // planetshine: the face's normal, the light it has (the scalar its color is multiplied by), and how much of a star's light it takes (its diffuse share: 0 none); sunP the star's before a world's shadow (i11.w where the instance gives it; -1 none)
+  vec3 psN = vec3(0.0, 0.0, 1.0); float psLam = 1.0, psK = 0.0; bool psTwo = false; float sunP = i11.w > 0.0 ? i11.w : i11.w < -0.5 ? 0.0 : sun; // (-1: none, a ship in the hangar)
   float sin11 = sin(uPhA.x), sin22 = sin(uPhA.w), ph23 = uPhB.x, sin3 = sin(uPhB.y), sin4 = sin(uPhB.z);
 
   // a wheel's (the rover's): rolled about its axle, turned about its upright by its steering, about its own middle
@@ -215,11 +222,13 @@ void main() {
   vec3 nn = hasN ? n : vec3(0.0, 0.0, 1.0);
 
   if (mode == MODE_ROCK) {
-    col = tint * (L_ROCK_AMB + L_ROCK_LIT * max(0.0, dot(n, L)));
+    psLam = L_ROCK_AMB + L_ROCK_LIT * max(0.0, dot(n, L)) * sun; psN = n; psK = L_ROCK_LIT; // (sun: a world's shadow, 1 out of it)
+    col = tint * psLam;
   } else if (mode == MODE_HERD) {
     col = tint * (c / 255.0) * (0.12 + 0.95 * abs(dot(n, L))); // (a beast's face: the hide's color, its own share of it, either face lit by |n . L|)
   } else if (mode == MODE_SHIP) {
     float lam = max(0.0, dot(n, L)) * sun * (1.0 - amb) + amb + (top != 0.0 ? top * max(0.0, dot(n, U)) : 0.0);
+    if (kind != KIND_WINDOW && kind != KIND_GLASS && !(kind == KIND_NOZZLE && thrust > L_NOZZLE_ON)) { psN = n; psLam = lam; psK = (1.0 - amb) * sunP; }
     if (kind == KIND_WINDOW) col = C_WINDOW;
     else if (kind == KIND_GLASS) col = mix(C_GLASS_DARK, C_GLASS_LIT, lam * 0.5);
     else if (kind == KIND_NOZZLE) { col = thrust > L_NOZZLE_ON ? mix(c * L_NOZZLE_COLD, C_NOZZLE_HOT, min(1.0, thrust)) : c * lam; if (thrust <= L_NOZZLE_ON) { airLit = true; airNrm = n; } }
@@ -234,7 +243,8 @@ void main() {
       else if (tag == TAG_APPROACH) col = c * (mod((12.0 - i_) - uMod.y, 12.0) < 1.6 ? 1.0 : 0.28);
       else if (tag == TAG_PADLIGHT) col = (ipadI == ppad) ? (mod(uMod.z + i_, 16.0) < 4.0 ? C_PAD_LIGHT : C_PAD_DIM) : c * 0.45;
     } else if (kind == KIND_EXT) {
-      k = (cullP.x > ST_HALF_L - 1.0 ? L_ST_FRONT : L_ST_SIDE) + L_ST_FLOOD * max(0.0, dot(hasN ? n : vec3(1.0, 0.0, 0.0), L));
+      k = (cullP.x > ST_HALF_L - 1.0 ? L_ST_FRONT : L_ST_SIDE) + L_ST_FLOOD * max(0.0, dot(hasN ? n : vec3(1.0, 0.0, 0.0), L)) * sun;
+      if (!inside) { psN = hasN ? n : vec3(1.0, 0.0, 0.0); psLam = k; psK = L_ST_FLOOD; }
       col = c * k;
     } else if (kind == KIND_GLASS) {
       col = c * L_ST_GLASS;
@@ -262,6 +272,7 @@ void main() {
       // a flat plate, turned either way, is lit from whichever side the star is
       float lam = hasN ? max(0.0, dot(lnS, L)) : abs(dot(lnS, L));
       float k = (amb + (1.0 - amb) * lam * sun + (top != 0.0 ? top * (hasN ? max(0.0, dot(lnS, U)) : abs(dot(lnS, U))) : 0.0)) * sh;
+      if (tag != TAG_SCREEN) { psN = lnS; psTwo = !hasN; psLam = k / max(sh, 1e-4); psK = (1.0 - amb) * sunP; }
       if (tag == TAG_SCREEN) k = sh; // (a cockpit's screen glows: its own light, whatever the star does; render.js model())
       if (dark) k *= L_DARK_HULL;
       // (lit by the air per pixel: the lamp's number, not this one, times what is left of k: the plate's own shade, and a derelict's dark)
@@ -281,7 +292,7 @@ void main() {
         else if (tag == TAG_SPARKLE) col = c * (0.45 + 0.55 * pow(max(0.0, sin(ph23 + i_)), 10.0));
         else if (tag == TAG_BEACON || tag == TAG_NAV) col = c * (0.3 + 0.7 * lsSoftOn(sin3, -0.25, 0.25));
       } else if (kind == KIND_GLASS) col = c * (L_GLASS_BASE + L_GLASS_SUN * max(0.0, dot(nn, L)) * sun) * env + lsGlassGloss(nn, L, normalize(q - cullP * sc), sun, env); // (the gloss: GLASS_SPEC, lighting.js; from the face's own point, as render.js model() has it)
-      else { col = c * (amb + (1.0 - amb) * max(0.0, dot(nn, L)) * sun + (top != 0.0 ? top * max(0.0, dot(nn, U)) : 0.0)); airLit = true; airNrm = nn; airK = dark ? L_DARK_HULL : 1.0; }
+      else { psLam = amb + (1.0 - amb) * max(0.0, dot(nn, L)) * sun + (top != 0.0 ? top * max(0.0, dot(nn, U)) : 0.0); col = c * psLam; airLit = true; airNrm = nn; airK = dark ? L_DARK_HULL : 1.0; psN = nn; psK = (1.0 - amb) * sunP; }
       // a derelict: its lights dead (a beacon now and then, red), its hull scorched dark
       if (dark) col = kind == KIND_LAMP ? (tag == TAG_BEACON && sin11 > 0.85 ? C_DERELICT_BEACON : C_DERELICT_DEAD) : col * L_DARK_HULL;
     }
@@ -316,6 +327,20 @@ void main() {
   // (what kind of light source, for the float frame: the fragment shader's uEm. A station's own lamps (4: uEm.w, emissive.js station) are brightened less than a ship's: whole arrays of hall strips veiled the hall at the lamps' 1.4)
   vCol.w = kind == KIND_LAMP ? (tag == TAG_BEACON || tag == TAG_NAV ? 2.0 : mode == MODE_STATION ? 4.0 : 1.0) : tag == TAG_SCREEN ? 3.0 : 0.0;
   vAir = airLit && airB != 0 ? vec4(float(airB + (airTwo ? 4 : 0)), airK, amb0, sun0) : vec4(0.0);
+  // planetshine (planetshine.js): each light a sphere light on the face (psWrap, by its angular radius), added to the light the face has as linear light (the face's light read as a gamma value), as a factor on its lit color
+  vec3 psR = vec3(1.0);
+  if (psK > 0.0 && !(airLit && airB != 0) && (uPs[1].w > 0.5 || uPs[3].w > 0.5)) {
+    vec3 add = vec3(0.0), pn = normalize(psN);
+    for (int k = 0; k < 2; k++) {
+      vec4 a = uPs[k * 2], b = uPs[k * 2 + 1];
+      if (b.w < 0.5) continue;
+      float x = dot(pn, a.x * rowR + a.y * rowU + a.z * rowF);
+      add += b.rgb * psWrap(psTwo ? abs(x) : x, a.w);
+    }
+    float l = max(psLam, 0.02);
+    psR = min(vec3(8.0), pow(vec3(pow(l, 2.2)) + add * psK, vec3(1.0 / 2.2)) / l);
+  }
+  vPsF = psR; vPsS = psR;
   vAirN = vec3(dot(rowR, airNrm), dot(rowU, airNrm), dot(rowF, airNrm));
   vAirL = vec3(dot(rowR, L), dot(rowU, L), dot(rowF, L));
   vUV = uv; vOrg = uvOrg; vFade = fade; vNear = (airBits & 8) != 0 ? 1.0 : 0.0;
@@ -344,6 +369,9 @@ in vec4 vBk;
 flat in vec4 vAir;
 flat in vec3 vAirN;
 flat in vec3 vAirL;
+flat in vec3 vPsF;
+in vec3 vPsS;
+uniform float uPsOn;        // 1: planetshine this frame (the VS's uPs has a light)
 in vec2 vUV;
 in vec3 vGl;
 uniform vec4 uGlass;        // (the VS's: the rain on the glass, its wet, the clock, the air's push)
@@ -418,6 +446,7 @@ void main() {
   if (vDith > 1.5) { if (glW < 0.5) discard; } // (a pane drawn for its water alone: the Beetle's glass with the eye in the cab)
   else if (vDith != 0.0 && glW < 0.5) { float b = bayer4(gl_FragCoord.xy); if (vDith > 0.0 ? b >= vDith : b < -vDith) discard; }
   vec3 c;
+  vec3 ps = uPsOn > 0.5 ? (vSm.y > 0.5 ? vPsS : vPsF) : vec3(1.0); // (planetshine's factor: 1, exactly, with none)
   // (a hull in a giant's air: the lamp's number for this pixel, from the air at the point it is)
   bool airA = vAir.x > 0.5;
   float lamA = 1.0;
@@ -452,8 +481,8 @@ void main() {
         grain = 1.0 + amt * ((hh - 0.5) * 0.14 - seam * 0.10 * step(0.55, hh)) + clamp((1.0 / max(rho2, 1e-4) - 5.0) * 0.25, 0.0, 1.0) * (h4 - 0.5) * 0.10;
       }
     }
-    c = min(vec3(255.0), floor(floor(tx.rgb * 255.0 + 0.5) * (sh * grain) / 256.0));
-  } else c = floor(clamp((airA ? vCol.rgb * lamA : vSm.y > 0.5 ? vCol.rgb * vSm.x : vCol.rgb) * vBk.a + vBk.rgb, 0.0, 255.0));
+    c = min(vec3(255.0), floor(floor(tx.rgb * 255.0 + 0.5) * (sh * grain) / 256.0 * ps));
+  } else c = floor(clamp((airA ? vCol.rgb * lamA : vSm.y > 0.5 ? vCol.rgb * vSm.x : vCol.rgb) * ps * vBk.a + vBk.rgb, 0.0, 255.0));
   if (glW > 0.0) { // (a drop: the view behind it turned over and drawn small, the sky in its lower half and the ground in its upper, a darker rim, its glint up toward the light)
     vec3 d = mix(mix(vec3(96.0, 96.0, 94.0), vec3(150.0, 156.0, 166.0), smoothstep(-0.8, 0.6, glD.y)), c, 0.3) * (1.0 - 0.25 * glD.z) + vec3(56.0, 58.0, 62.0) * glD.x;
     c = floor(clamp(mix(c, d, min(glW, 1.0)), 0.0, 255.0));
