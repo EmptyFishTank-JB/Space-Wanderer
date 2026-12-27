@@ -14,8 +14,9 @@ import { halfKm, texelKm } from './gpu-cloudmap.js';
 import { MARCH_FS, marchFs, OVER_FS, BOLT_VS, BOLT_FS, WISP_VS, WISP_FS } from './gpu-air-glsl.js';
 import { FRAME_FLOATS, NLAYER, REC_SETS, NOISE_W, NOISE_H, MAX_FLASH, packFrame, packProps, packTables, noiseBytes, flashSources, MAX_WISPS } from './gpu-air.js';
 
-/** The units the air's shaders read from: the frame's color and depth (as the post passes have them), then its own tables, state and records (recA..C the even layers', recA1..C1 the odd ones'). */
-export const AU = { base: 0, baseZ: 1, recA1: 2, recB1: 3, recC1: 4, nt: 16, tab: 17, colD: 18, props: 19, stA: 20, stB: 21, stC: 22, recA: 23, recB: 24, recC: 25, endA: 26, endB: 27, endC: 28, seg: 29, map: MU.map };
+/** The units the air's shaders read from: the frame's color and depth (as the post passes have them), then its own tables, state and records (recA..C the even layers', recA1..C1 the odd ones',
+ * on the march's state units: the march reads the state and never the odd set by those names, the passes after it read the odd set and never the state). */
+export const AU = { base: 0, baseZ: 1, nt: 16, tab: 17, colD: 18, props: 19, stA: 20, stB: 21, stC: 22, recA1: 20, recB1: 21, recC1: 22, recA: 23, recB: 24, recC: 25, endA: 26, endB: 27, endC: 28, seg: 29, map: MU.map };
 export const MAX_SEG = 4096;
 
 export class GpuAir {
@@ -157,8 +158,6 @@ export class GpuAir {
     this.flashN = FL.n;
     gl.bindVertexArray(this.vao);
     for (const [k, u] of [['nt', AU.nt], ['tab', AU.tab], ['colD', AU.colD], ['props', AU.props]]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, k === 'nt' ? this.nt : this[k].t); }
-    // (the odd records' units, which the march does not read: nothing of the rays' left there that a layer could draw into)
-    [AU.recA1, AU.recB1, AU.recC1].forEach((u) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null); });
     gl.viewport(0, 0, nbx, nby);
     const lay = this.loc(P, 'uLayer');
     for (let n = 0; n < NLAYER; n++) {

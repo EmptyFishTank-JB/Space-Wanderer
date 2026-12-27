@@ -151,9 +151,9 @@ test('the march is a draw a step layer, every layer\'s steps copied on the card,
   GA.march(A, Fm, view, 0);
   const draws = s.calls.filter(([n]) => n === 'drawArrays'), copies = s.calls.filter(([n]) => n === 'copyTexSubImage3D');
   assert.equal(draws.length, NLAYER, 'a draw a layer');
-  assert.equal(copies.length, NLAYER * 3, 'three records a layer, copied on the card');
-  assert.deepEqual(copies.slice(0, 3).map((c) => c[1][4]), [0, 0, 0], 'layer 0 first');
-  assert.equal(copies[copies.length - 1][1][4], NLAYER - 1);
+  assert.equal(copies.length, 0, 'no copies: a layer draws its three records straight into its own layer of the arrays'); // (edited: since the air's cost pass the records are drawn into two sets of arrays, even and odd layers, not copied)
+  const layers = s.calls.filter(([n]) => n === 'framebufferTextureLayer'); assert.deepEqual(layers.slice(0, 3).map((c) => c[1][4]), [0, 0, 0], 'layer 0 first'); // (edited: the records' layers are attachments now, not copies)
+  assert.equal(layers.length, NLAYER * 3); assert.equal(layers[layers.length - 1][1][4], (NLAYER - 1) >> 1); // (edited: the last layer is the even set's last, layer 48 at 24)
   assert.ok(!s.names().includes('readPixels') && !s.names().includes('getBufferSubData'), 'nothing read back');
   // (the state ping-pongs: the layers alternate their target framebuffers, the last one's is the rays' end)
   const fbs = s.calls.filter(([n, a]) => n === 'bindFramebuffer' && a[1] && a[1] !== null && !('length' in a[1]) ).length;
