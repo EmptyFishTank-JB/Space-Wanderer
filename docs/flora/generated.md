@@ -30,13 +30,15 @@ plants' kinds and densities). Card only, as the flora always was: the processor 
   the stands. A tropical rainforest is closed (emergents over the middle story over ferns and bushes), a temperate forest closed broadleaf, a boreal forest conifers with birch, a savanna open
   grass with stands of umbrella trees, a tundra low scrub and cushions with no trees, a desert bare with a succulent or a shrub here and there, ice bare. Warm low shores (under 6 m, within
   40 km of the sea on the climate's map) keep the palms and mangroves. The near grass's share and color follow the same biomes (`GRASS_V4`).
+- **An alien living world under the planet generator** (version 4; no seas, so no climate): its own three generated species take the alien families' place in its table (lantern, fan
+  tree, spiral and cap no longer grow there), without the biomes' densities.
 - **Deterministic per cell**: the cells, their seeds and draws are the scatter's (`scatter.js`, contract section 2); the pick and the keep are pure functions of the cell's draws, the
   climate and the clump noise, so the same spot has the same tree from any eye, on every visit (`tests/flora-gen.test.mjs`).
 
 ## What is untouched
 
-- **Terrain versions 1 to 3 and every Sol world** (Earth included, on any version): `floraGenOn(body)` is true only on version 4 with the planet generator's climate (a generated living
-  plate world). Elsewhere the picks, the species and the shaders' look are exactly as before (`uVary.x` 0: the old gust wave alone, no per-plant shape). `?floravary=1` turns the per-plant
+- **Terrain versions 1 to 3 and every Sol world** (Earth included, on any version): `floraGenOn(body)` is true only on version 4 under the planet generator (`planet-gen.js planetOn`), on a
+  living plate world with its climate or an alien living world. Elsewhere the picks, the species and the shaders' look are exactly as before (`uVary.x` 0: the old gust wave alone, no per-plant shape). `?floravary=1` turns the per-plant
   shape and the gust field on everywhere, to look at them.
 - **`?floragen=0`**: version 4's plants as they were (version 3's picks, no generated trees, no per-plant shape). The contract's rule for a change to placement on existing worlds is met by the
   version: version 4 is not frozen (contract section 3), and the flag gives the old look back for comparing.
@@ -55,26 +57,33 @@ its nearest Blender species (`GEN_FALLBACK`). The Earth-like pool is built once 
 
 ## Cost
 
-Measured 2026-12-27 in the cloud container (Node 22, 4 shared cores, other work running; a desktop is faster). SwiftShader frame times say little about a real card; the real card's
-numbers are still to take (`--realgpu`, below).
+Measured 2026-12-27 in the cloud container (4 shared cores at a load of 15 to 20 from other work, SwiftShader as the card). A software card's frame times say little about a real one,
+and the processor's numbers here run slow; the real card's are still to take (`--realgpu`, below). The golden run's budget is 7 to 12 ms a frame on the owner's RTX 3060 Ti at 1X on HIGH.
 
-| what | cost |
-| --- | --- |
-| the Earth-like pool (30 species-variants), built once a session | about 0.5 to 0.7 s of work, in slices of 2 ms a frame (about 250 to 350 frames, 4 to 6 s at 60 fps, done while descending); a slice can run to ~10 ms here when the garbage collector lands in it |
-| an alien world's pool (6) | about 70 ms of work |
-| the pool's memory on the card | vertices and indices about 3.4 MB; 32 more impostor layers (two RGBA8 arrays, 256 x 256 with mips): about 22 MB |
-| near trees drawn | the generated lod0 is 2,000 to 3,000 triangles (the Blender trees' 1,100 to 1,700): a forest view's ~400 near meshes are mostly lod1 and lod2 by size on screen; the far list (impostors) is unchanged |
-| picks | a version 4 plant's pick asks the climate (bilinear on a 192 x 96 map) and two noise reads, once a plant (kept on its instance) |
-| shaders | the gust field: 16 hashes a vertex (two octaves), on version 4 only; per-plant shape: a few multiplies; no texture reads added, no readbacks |
+| what | before | after | notes |
+| --- | --- | --- | --- |
+| the pool's building (Earth-like set, 30 species-variants), once a session | none | 170 ms of processor time warm, 380 ms cold (Node); 420 to 560 ms of wall time in the page here | in 2 ms slices a frame (`GEN_MS`); median piece 0.02 ms, 99th percentile 2.2 ms, worst piece 4 to 8 ms warm (17 ms cold) |
+| an alien world's pool (6) | none | about 70 ms | |
+| card memory | the flora's 77 impostor layers (~54 MB), 2.2 MB of meshes | + 32 impostor layers (~22 MB) + 3.7 MB of meshes (2.7 vertices, 1.0 indices) | the 32 layers are reserved whatever the world |
+| near meshes' triangles, a dense forest | Blender trees: earth5's tundra under the old picks (a broadleaf and spruce wood, 4 m up) 565 meshes, 197,000 triangles; Earth's forest (28 m up) 417 meshes, 145,000 | generated trees: earth5's forest (30 m up) 551 meshes, 401,000; its boreal forest (28 m up) 694 meshes, 534,000 | about twice the triangles a mesh: the generated levels are fuller (lod0 up to 3,000, lod1 up to 1,100 against the Blender trees' ~1,300 and ~360) |
+| draws, a forest | 44 (Earth) | 30 to 42 | one instanced draw a mesh level in use, as before |
+| the flora's processor time a frame (picks, levels, packing, far slice, grass) | 0.9 to 5.3 ms | 0.7 to 3.6 ms | on this loaded box; a version 4 pick asks the climate and two noise reads, once a plant |
+| the far list's gathering, a forest spot (Node, all slices) | 2.9 s (old picks, first call includes the climate) | 0.49 s for 34,000 trees | savanna 0.93 to 0.37 s, desert 0.88 to 0.39 s |
+| SwiftShader frame, earth5 forest view | 2,700 ms (old picks: open ground) | 2,550 ms (closed forest) | the dense forest costs no more on a software card than the old sparse picks |
+| SwiftShader frame, Earth's forest (version 1, unchanged) | 900 ms | 1,150 ms | the same picture: the difference is this box's load |
+| shaders | | the gust field: 16 hashes a vertex (two octaves); each plant's shape: a few multiplies | version 4 only (`uVary`); no texture reads added, no readbacks, no new passes |
 
-The golden run's budget is 7 to 12 ms a frame on the owner's RTX 3060 Ti at 1X on HIGH. What this adds a frame on the processor is the pool's 2 ms slice while it builds (once a session) and
-nothing after; on the card, more triangles in the near trees and the gust field's ALU. Per-view numbers: `docs/flora/v4/check.json`.
+So, against the golden run's budget: on the processor nothing a frame once the pool is built (a 2 ms slice a frame for a few seconds after arriving on a version 4 world); on the card, up to
+about half a million near-tree triangles in a dense forest (about twice the Blender trees' for the same number of trees) and the gust field's arithmetic. A 3060 Ti draws half a million
+instanced triangles in well under a millisecond (an estimate, not measured here); if the real card's run shows the forest over budget, lowering `LOD_TRIS` (flora-gen.js) is the knob.
+Per-view numbers: `docs/flora/v4/check.json`.
 
 ## Pictures
 
-`node tools/flora-v4-shots.mjs [--views forest,rainforest,boreal,savanna,desert,tundra,grove,earth-forest,earth-savanna] [--realgpu]` writes `docs/flora/v4/<view>-before.png` (`?floragen=0`)
-and `-after.png`, `sheet.png`, `check.json`. The cameras are planned from version 4's climate on earth5 (`mw1:0.-6.-2.3 p2`) and earth3 (`mw1:6.-4.6.4 p2`), and Earth on version 1 (no change
-expected). On the owner's card: `node tools/flora-v4-shots.mjs --realgpu --out docs/flora/v4-realgpu`.
+`node tools/flora-v4-shots.mjs [--views forest,rainforest,boreal,savanna,desert,tundra,grove,alien,earth-forest,earth-savanna] [--realgpu]` writes `docs/flora/v4/<view>-before.png` (`?floragen=0`)
+and `-after.png`, `sheet.png`, `check.json`. The cameras are planned from version 4's climate on earth5 (`mw1:0.-6.-2.3 p2`) and earth3 (`mw1:6.-4.6.4 p2`), an alien living world (`mw1:10.-2.-8.2 p3`), and Earth on
+version 1 (no change expected: the same picture before and after). The "before" of a version 4 view is a different stand of plants, not only different trees: the old rule (version 3's
+generated-world climate) and the planet generator's climate disagree about many places (the old picks put a broadleaf forest on earth5's tundra and a jungle on its boreal forest). On the owner's card: `node tools/flora-v4-shots.mjs --realgpu --out docs/flora/v4-realgpu`.
 
 ## Left
 

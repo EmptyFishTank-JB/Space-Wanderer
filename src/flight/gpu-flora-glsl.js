@@ -258,7 +258,7 @@ void main() {
   plantFrame(up, iA.x, e, n);
   vec4 sv = texelFetch(uSV, ivec2(int(iP.w + 0.5), 0), 0);
   Vary vy = varyOf(iA.z, iA.x);
-  float s = iU.w, h = sv.x * s * vy.sq, cz = 0.5 * (sv.x + sv.z) * s * vy.sq, Rb = sv.w * s * max(1.0, vy.sq);
+  float s = iU.w, h = sv.x * s * vy.sq, cz = 0.5 * (sv.x + sv.z) * s * vy.sq, Rb = sv.w * s;
   vec3 foot = uFar.w > 0.5 ? iP.xyz - uFar.xyz : iP.xyz;
   // (the mesh's own lean and bend at the bound's middle: the impostor stands where the crown is)
   vec3 c = foot + up * cz + (e * vy.ld.x + n * vy.ld.y) * (vy.lean * cz + vy.bend * cz * 0.5);
@@ -281,7 +281,7 @@ void main() {
   r = dot(r, r) > 1e-8 ? normalize(r) : e;
   vec3 bu = cross(r, V);
   vec2 q = vec2(corner == 1 || corner == 2 || corner == 4 ? 1.0 : -1.0, corner >= 2 && corner != 3 ? 1.0 : -1.0);
-  vec3 w = c + (r * q.x + bu * q.y) * Rb;
+  vec3 w = c + (r * q.x * inversesqrt(vy.sq) + bu * q.y * vy.sq) * Rb;   // (the crown's squash as the mesh has it: taller and narrower, or lower and wider)
   vQ = q * 0.5 + 0.5;
   // the view's way in the plant's frame, onto the hemi-octahedron's grid of IMP_N views; the four nearest and their weights
   vec3 vl = vec3(dot(V, e), dot(V, n), max(dot(V, up), 0.0));

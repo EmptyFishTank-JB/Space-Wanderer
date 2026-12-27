@@ -32,7 +32,7 @@ const WORLDS = {
 const V = (world, name, find, up, dist, sun = 0.45, pitch = -0.05) => ({ world, name, find, up, dist, sun, pitch });
 const VIEWS = [
   V('earth5', 'forest', { biome: ['temperate forest'] }, 30, 220),
-  V('earth3', 'rainforest', { biome: ['tropical rainforest', 'tropical seasonal forest'] }, 40, 260),
+  V('earth3', 'rainforest', { biome: ['tropical rainforest', 'tropical seasonal forest'] }, 95, 340, 0.45, -0.08),
   V('earth5', 'boreal', { biome: ['boreal forest'] }, 28, 220, 0.35),
   V('earth5', 'savanna', { biome: ['savanna'] }, 14, 160, 0.5),
   V('earth5', 'desert', { biome: ['desert'], dry: false }, 6, 70, 0.5, -0.08),
@@ -96,8 +96,9 @@ function planView(q) {
 fs.mkdirSync(OUT, { recursive: true });
 const planFile = path.join(OUT, 'views.json');
 let plans = {};
-if (fs.existsSync(planFile) && !args.includes('--plan')) plans = Object.fromEntries(JSON.parse(fs.readFileSync(planFile, 'utf8')).views.map((w) => [w.name, w]));
+if (fs.existsSync(planFile)) plans = Object.fromEntries(JSON.parse(fs.readFileSync(planFile, 'utf8')).views.map((w) => [w.name, w]));
 const wantV = opt('--views', '').split(',').filter(Boolean), todo = VIEWS.filter((q) => !wantV.length || wantV.includes(q.name));
+if (args.includes('--plan')) for (const q of todo) delete plans[q.name]; // (--plan: the views asked for planned again, the others kept)
 for (const q of todo) if (!plans[q.name]) { const t0 = performance.now(), v = planView(q); if (v) { plans[q.name] = v; console.log(`plan ${q.name}: ${v.feature}, sun ${v.sunSin} (${((performance.now() - t0) / 1000).toFixed(1)} s)`); } else console.log(`plan ${q.name}: nothing found`); }
 fs.writeFileSync(planFile, JSON.stringify({ note: 'positions (km from the world\'s middle), f and u in the body\'s frame; mt the mission clock (s); before: ?floragen=0', views: Object.values(plans) }, null, 1));
 if (args.includes('--plan')) process.exit(0);
