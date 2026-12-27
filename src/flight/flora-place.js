@@ -15,7 +15,7 @@ import { v3, reliefNoRivers } from './world3d.js';
 import { noise3 } from '../render/gfx.js';
 import { earthAt, EARTH_CLASSES } from '../render/earthmap.js';
 import { isSol } from './geology.js';
-import { planetFlags } from './terrain3.js';
+import { planetFlags, climateFor } from './terrain3.js';
 import { TERRAIN_V4 } from './terrain-version.js';
 import { GEN_SPECIES } from './flora-gen.js';
 
@@ -153,11 +153,11 @@ export function biomeAt(body, d, hKm, fl = floraOf(body)) {
 // ───────── terrain version 4: the climate's biomes choose the kinds and densities ─────────
 /** ?floragen=0 (or a tool's globalThis.__floraGen = false): version 4's plants as before. On by default. */
 const GEN_Q = (() => !/[?&]floragen=0\b/.test((typeof location !== 'undefined' && location.search) || ''))();
-/** Whether a world's plants are chosen by its climate's biomes (version 4 with a climate: planet-gen.js planetOn and a living plate world). */
+/** Whether a world's plants are chosen by its climate's biomes (version 4 with a climate: planet-gen.js planetOn and a living plate world; not Sol's worlds nor the authored ones). */
 export function floraGenOn(body) {
   const g = globalThis.__floraGen;
   if (g === false || (g === undefined && !GEN_Q)) return false;
-  return !!body && body.terrainVersion >= TERRAIN_V4;
+  return !!body && body.terrainVersion >= TERRAIN_V4 && !!climateFor(body);
 }
 /**
  * Each climate biome's plants (planet-climate.js BIOMES order): its table ([species, weight]; 'none' leaves a cell bare), the share of the cells its woody plants (trees and shrubs) keep
@@ -197,8 +197,8 @@ export function biomeV4(body, d, hKm, fl = floraOf(body)) {
   const pf = planetFlags(body, d, Math.max(0, hKm));
   if (!pf) return null;
   const k = pf.biome, b = V4[k];
-  // warm coasts: palms and mangroves on the low ground by the sea (the old rule, the climate's temperature)
-  if (fl.family !== 'alien' && pf.T > 19 && hKm < 0.012 && hKm > -0.05 && k !== 9 && k !== 0) return { name: 'coast', T: pf.T, v4: k, table: BIOMES.coast, keepW: 0.9, clump: 0.3, keepG: 0.9, tint: 'coast' };
+  // warm coasts: palms and mangroves on the low ground by the sea (the old rule with the climate's temperature, kept to the shore: a wide low plain far from the sea is its biome's)
+  if (fl.family !== 'alien' && pf.T > 19 && hKm < 0.006 && hKm > -0.05 && pf.ocean < 40 && k !== 9 && k !== 0) return { name: 'coast', T: pf.T, v4: k, table: BIOMES.coast, keepW: 0.9, clump: 0.3, keepG: 0.9, tint: 'coast' };
   return { name: fl.family === 'alien' ? 'alien' : b.name, T: pf.T, v4: k, table: fl.family === 'alien' ? alienTable(k) : b.table, keepW: b.keepW, clump: b.clump, keepG: b.keepG, tint: V4_TINT[k] };
 }
 /** A biome's leaf tint by the version 4 biome (BIOME_TINT's names). */
