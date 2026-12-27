@@ -12,7 +12,7 @@ import { build, VS } from '../render/gpu/compose-gl.js';
 import { CloudMap, MU } from './gpu-cloudmap-draw.js';
 import { halfKm, texelKm } from './gpu-cloudmap.js';
 import { MARCH_FS, marchFs, OVER_FS, BOLT_VS, BOLT_FS, WISP_VS, WISP_FS } from './gpu-air-glsl.js';
-import { FRAME_FLOATS, NLAYER, REC_SETS, NOISE_SIDE, NOISE_W, NOISE_H, MAX_FLASH, packFrame, packProps, packTables, noiseBytes, flashSources, MAX_WISPS } from './gpu-air.js';
+import { FRAME_FLOATS, NLAYER, REC_SETS, layersFor, NOISE_SIDE, NOISE_W, NOISE_H, MAX_FLASH, packFrame, packProps, packTables, noiseBytes, flashSources, MAX_WISPS } from './gpu-air.js';
 
 /**
  * The units the air's shaders read from: the frame's color and depth (as the post passes have them), then its own tables, the rays' state and their records. Each of the march's textures
@@ -201,7 +201,8 @@ export class GpuAir {
     this.bindRays(R);
     gl.viewport(0, 0, nbx, nby);
     const lay = P.map((Q) => this.loc(Q, 'uLayer'));
-    for (let n = 0; n < NLAYER; n++) {
+    const layers = layersFor(A);
+    for (let n = 0; n < layers; n++) {
       // (layer n: its program reads the state the layer before drew and, for a step taken again, that layer's record in the other set; its framebuffer is the other state and
       // its own layer n >> 1 of its set. Nothing rebound: four calls a layer)
       gl.useProgram(P[n & 1].p);
@@ -209,10 +210,10 @@ export class GpuAir {
       gl.uniform1i(lay[n & 1], n);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
-    // (the last layer drew the state with index NLAYER & 1: that is the rays' end)
-    R.last = NLAYER & 1;
+    // (the last layer drew the state with index layers & 1, the odd one (on endA..C): that is the rays' end)
+    R.last = layers & 1;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    this.last = { nbx, nby, layers: NLAYER, rays: nbx * nby, gx: A.grid.gx, gy: A.grid.gy };
+    this.last = { nbx, nby, layers, rays: nbx * nby, gx: A.grid.gx, gy: A.grid.gy };
     this.view = { A, Fm, view, fade };
     return true;
   }

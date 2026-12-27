@@ -29,7 +29,7 @@ const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] :
 const outDir = path.resolve(opt('--out', path.join(os.tmpdir(), `giant-air-cost-${process.pid}`))), reps = +opt('--reps', 5), diffDir = opt('--diff', null), post = JSON.parse(opt('--post', '{}'));
 const abArg = opt('--ab', null), baseDir = opt('--base', null);
 const want = args.filter((a, i) => !a.startsWith('--') && !VALUED.includes(args[i - 1]));
-export const DEFAULT_VIEWS = ['mavis:alt600', 'mavis:alt250', 'mavis:alt80', 'mavis:tops25', 'mavis:inside', 'mavis:speed', 'mavis:gap', 'mavis:dusk', 'gen:alt250', 'gen:tops25', 'gen:inside'];
+export const DEFAULT_VIEWS = ['mavis:alt600', 'mavis:alt250', 'mavis:storm200', 'mavis:alt80', 'mavis:tops25', 'mavis:inside', 'mavis:speed', 'mavis:gap', 'mavis:dusk', 'gen:alt250', 'gen:tops25', 'gen:inside'];
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.css': 'text/css' };
 async function serve(root) {

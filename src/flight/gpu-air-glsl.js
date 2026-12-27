@@ -608,7 +608,7 @@ Air alongRay(ivec2 r, float s) {
   Air o; o.bg = 1.0; o.L = vec3(0.0); o.T = 1.0;
   float t0 = texelFetch(uRecA, ivec3(r, 0), 0).x; // (layer 0: the even set's first)
   if (t0 > 1e29 || s <= t0) return o;
-  int lo = 0, hi = ${48};
+  int lo = 0, hi = int(U_GRID3.w + 0.5) - 1; // (the layers this frame's march drew: gpu-air.js layersFor, 41 or 49)
   for (int q = 0; q < 6; q++) {
     if (lo >= hi) break;
     int m = (lo + hi + 1) >> 1;

@@ -17,6 +17,17 @@ import { DARK_KM } from './atmosphere.js';
 
 /** Steps a ray takes at most: the processor's 40 (48 in a storm, whose towers want shorter steps) and the tail that takes the rest of the way: layers 0..48. */
 export const CAP_NORMAL = 40, CAP_STORM = 48, NLAYER = CAP_STORM + 1;
+/**
+ * The layers a frame's march draws: a ray takes at most CAP_NORMAL steps and the tail unless its settings have the storm's towers (haze.js propsAt's third number over 0.05 where the
+ * shader takes it, between the grid's points: rTowerH), when it takes CAP_STORM. Where no point of the grid comes near that, the last eight layers would be drawn for no ray at all.
+ * A: the GiantAir prepared for the frame. (Odd either way: the last layer draws the odd state, which the passes after read as the rays' end.)
+ */
+export function layersFor(A) {
+  const P = A.props, n = A.grid ? A.grid.gx * A.grid.gy : 0;
+  if (!P) return NLAYER;
+  for (let g = 0; g < n; g++) if (P[g * AIR_NP + 2] > 0.04) return NLAYER; // (a margin under the shader's 0.05: its blend of four corners rounds)
+  return CAP_NORMAL + 1;
+}
 /** The layers each set of the records holds: the even layers' set and the odd ones' (gpu-air-draw.js draws a layer into one set while the march reads the layer before from the other). */
 export const REC_SETS = (NLAYER + 1) >> 1;
 /** The noise table's bytes: 1024 x 32 (x + 32 y along a row, z down), which the card holds as a 3D texture NOISE_SIDE on a side (gpu-air-draw.js noise3). */
@@ -53,7 +64,7 @@ export function packFrame(A, Fm, view, fade, out = new Float32Array(FRAME_FLOATS
   const gd = A.grid;
   put('GRID', A.nbx, A.nby, A.step, view.focal);
   put('GRID2', view.w, view.h, gd.gx, gd.gy);
-  put('GRID3', view.cx ?? view.w / 2, view.cy ?? view.h / 2, gd.G, 0);
+  put('GRID3', view.cx ?? view.w / 2, view.cy ?? view.h / 2, gd.G, layersFor(A)); // (w: the layers the march draws, which the passes after search)
   put('CAMF', ...body(f)); put('CAMR', ...body(r)); put('CAMU', ...body(u));
   put('RT', Fm.R + B.top, Fm.R - DARK_KM - 3, DARK_KM, 0);
   // (the painted sphere seen from the eye, in the camera's axes: ocf, ocr, ocu of the eye from its middle, and c2 = |o|^2 - R^2)
