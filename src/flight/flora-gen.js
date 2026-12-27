@@ -422,7 +422,8 @@ function* scTree(P, H, r) {
       const total = spots.length, k0 = lod === 0 ? 1 : Math.sqrt(total / Math.max(1, list2.length)) * (lod === 1 ? 0.78 : 0.62);
       for (const sp of list2) {
         const size = P.card * (lod === 0 ? 1 : Math.max(1, k0)) * (0.85 + 0.3 * r());
-        const p = lod === 2 ? [C[0] + (sp.p[0] - C[0]) * 0.88, C[1] + (sp.p[1] - C[1]) * 0.88, C[2] + (sp.p[2] - C[2]) * 0.88] : sp.p;
+        const p = lod === 2 ? [C[0] + (sp.p[0] - C[0]) * 0.88, C[1] + (sp.p[1] - C[1]) * 0.88, C[2] + (sp.p[2] - C[2]) * 0.88] : sp.p.slice();
+        p[2] = Math.max(p[2], size * (P.flat ? 0.3 : P.kind === 'tree' ? 1.45 : 0.5)); // (no card into the ground)
         const wr = [clamp(p[2] / Hs) ** 2, 0.6, 0.35, sp.ph], wt = [clamp(p[2] / Hs) ** 2, 0.9, 1, (sp.ph + 0.07) % 1];
         if (P.flat) flatCard(m, r, p, size * 1.05, P.leaf, wr, wt, mat, C);
         else cluster(m, r, p, size, P.leaf, wr, wt, mat, C, lod === 2 ? 2 : P.cards, P.trop < -0.2 ? [0, 0, -1] : [0, 0, 1]);
@@ -442,7 +443,7 @@ function* conifer(P, H, r) {
   const cn = P.cone, tr = P.tr * H, base = cn.base * H, R = cn.r * H, C = [0, 0, base + (H - base) * 0.45], CR = [R, R, (H - base) * 0.55];
   // the plan: whorls up the trunk, each with its branches and their sprigs
   const whorls = [];
-  for (let z = base; z < H * 0.97; z += cn.whorl * (0.8 + 0.4 * r())) {
+  for (let z = Math.max(base, P.card * 2.2); z < H * 0.97; z += cn.whorl * (0.8 + 0.4 * r())) { // (the lowest sprays hang clear of the ground)
     const t = (z - base) / Math.max(0.1, H - base), L = R * (cn.open ? 0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, t * 1.1)) : 1 - t * 0.92) * (0.85 + 0.3 * r());
     const nb = cn.open ? 3 + Math.floor(r() * 2) : 4 + Math.floor(r() * 3), a0 = r() * 6.283, br = [];
     for (let b = 0; b < nb; b++) br.push({ a: a0 + (b / nb) * 6.283 + (r() - 0.5) * 0.5, L: L * (0.8 + 0.4 * r()), el: -cn.droop * (1 - t) + 0.12 + (r() - 0.5) * 0.15, ph: r(), sprigs: [r(), r(), r(), r()] });
