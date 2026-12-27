@@ -366,31 +366,32 @@ float bayer4(vec2 fc) {
   int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
   return (float(m[i]) + 0.5) / 16.0;
 }
-// the weather's water on glass at g (m: across, down the way it runs): beads that land and stay a while (2.4 cm cells, each its own moment, more in heavier rain and left behind while the glass is
-// wet), a drop 0.8 to 1.6 cm across (a few pixels from the seat: a lone pixel would be noise, and the color fringes would split it into colors), and runners sliding down their own lanes (4 cm apart,
+// the weather's water on glass at g (m: across, down the way it runs): beads that land and stay a while (5 cm cells, each its own moment, more in heavier rain and left behind while the glass is
+// wet), a drop 2 to 3.4 cm across (big for a drop, but 4 to 6 pixels from the Beetle's seat, the glass a meter and more away: a lone pixel would be noise, and the color fringes would split it into
+// colors), and runners sliding down their own lanes (7 cm apart,
 // each at its own whole number of turns of the clock) with a thin wet trail above them. Returns the water's share of the pixel; dr: the glint, the place down the drop (-1 its top, 1 its bottom), the rim.
 float glH(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
 float glassWater(vec2 g, out vec3 dr) {
   float rain = uGlass.x, wet = uGlass.y, t = uGlass.z, m = 0.0;
   dr = vec3(0.0);
-  vec2 q = g / 0.024, c = floor(q), f = q - c;
+  vec2 q = g / 0.05, c = floor(q), f = q - c;
   float h1 = glH(c), h2 = glH(c + 17.3), h3 = glH(c + 41.9);
   float per = 600.0 / floor(40.0 + 160.0 * h2), ep = floor(t / per + h1);
   if (glH(c + ep * 7.31) < 0.34 * rain + 0.24 * wet) {
-    float r = 0.17 + 0.16 * h3;
+    float r = 0.2 + 0.14 * h3;
     vec2 ctr = vec2(r + (1.0 - 2.0 * r) * h2, r + (1.0 - 2.0 * r) * glH(c + 5.7)), e = (f - ctr) / r;
     float d = length(e);
     if (d < 1.0) { m = 1.0; dr = vec3(smoothstep(0.5, 0.0, length(e - vec2(-0.35, -0.45))), e.y, smoothstep(0.5, 1.0, d)); }
   }
-  float lane = floor(g.x / 0.04), lh = glH(vec2(lane, 3.7));
+  float lane = floor(g.x / 0.07), lh = glH(vec2(lane, 3.7));
   if (lh < 0.45 * rain) {
     float k = floor(3.0 + 10.0 * glH(vec2(lane, 9.1))), run = 0.9;
     float s = fract(t * k / 600.0 + glH(vec2(lane, 5.3))) * run, y = mod(g.y, run), dy = y - s;
-    float x = (fract(g.x / 0.04) - 0.5) * 0.04;
-    vec2 e = vec2(x, dy * 0.7) / 0.006;
+    float x = (fract(g.x / 0.07) - 0.5) * 0.07;
+    vec2 e = vec2(x, dy * 0.7) / 0.011;
     float d = length(e);
     if (d < 1.0 && m < 1.0) { m = 1.0; dr = vec3(smoothstep(0.5, 0.0, length(e - vec2(-0.35, -0.45))), e.y, smoothstep(0.5, 1.0, d)); }
-    else if (m < 0.5 && dy < 0.0 && dy > -0.07 && abs(x) < 0.0017) { m = 1.0; dr = vec3(0.0, -0.3, 0.45); }
+    else if (m < 0.5 && dy < 0.0 && dy > -0.14 && abs(x) < 0.0035) { m = 1.0; dr = vec3(0.0, -0.3, 0.45); }
   }
   return m;
 }
