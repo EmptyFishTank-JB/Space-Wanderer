@@ -1984,7 +1984,7 @@ export class SpaceRenderer {
       if (!sink && kind !== 'herd' && FOCAL * (kind === 'plant' ? (it.h2 > 0.8 ? 3 + it.h1 * 5 : 0.5 + it.h1 * 1.6) : it.rock && it.rock.lift !== undefined ? 2 * it.rock.s0 : kind === 'boulder' ? 2 * (2 + it.h1 * it.h1 * 9) : 2 * (0.2 + it.h1 * 0.6)) < dist * 0.45) return;
       const at = (a, b, c) => v3.add(rel, v3.add(v3.add(v3.mul(it.east, a), v3.mul(it.north, b)), v3.mul(it.nn, c)));
       drawn++;
-      if (kind === 'boulder' || kind === 'stone') {
+      if (kind === 'boulder' || kind === 'stone' || kind === 'outcrop' || kind === 'pebble') { // (outcrop, pebble: stage 3's, scatter.js)
         // a faceted lump (rocks.js: the same facets the wheels and the landing gear stand on): its feet sunk, its shoulders near, its crown;
         // each facet shaded by the light on it and tinted its own way, a grain of rock laid on near ones; from afar, just the feet and the crown
         const rk0 = it.rock || (it.rock = rockOf(kind, i, j, seed)), rk = sink ? rk0 : rk0.cpu || rk0, near = dist < (ROCK_NEAR[kind] ?? 200), tris = near ? rk.hi : rk.lo, off = near ? 0 : rk.hi.length; // (a stage 3 pool rock: the processor keeps a few facets, rk0.cpu; the card draws the pool's own)
