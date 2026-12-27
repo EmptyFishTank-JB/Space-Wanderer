@@ -1,9 +1,9 @@
-// The ten genera in three layers, drawn (weather.js says what and why; gpu-cloud-wx-glsl.js is the density). Two programs:
+// The ten genera in three layers, drawn (weather.js says what and why; gpu-cloud-wx-glsl.js is the density). Two programs (and the soft filter between them, SEA_FS_CLOUDL_SOFT, below):
 //   SEA_FS_CLOUDL    the march, at half the picture's size (uScl 2): one raymarch through every layer. It writes the premultiplied color (RGBA16F) and, where the cloud is past half opaque, the distance's inverse
 //                    (R32F) into a small framebuffer of its own, from the frame the sea, the ground and the sky left (its depth read at the pixel's block);
 //   SEA_FS_CLOUDL_UP the depth-aware upsample into the frame, in two draws like the old volume's: the color blended on (one, one minus alpha), the depth alone by the depth test. Each full-size pixel takes the
-//                    four half-size samples round it weighted by how near their own surface's depth is to its (an edge of a hull or a ridge keeps its cloud on the right side of it); by default the color
-//                    takes the soft filter over 6 x 6 of them instead (c3Soft, the cloud-speck fix: thin edges smooth, not blocky specks; ?cloudsmooth=0 the four alone).
+//                    four half-size samples round it weighted by how near their own surface's depth is to its (an edge of a hull or a ridge keeps its cloud on the right side of it). By default the color
+//                    it reads is first softened at the half size (SEA_FS_CLOUDL_SOFT, the cloud-speck fix: thin edges smooth, not blocky specks; ?cloudsmooth=0 the march's own).
 // The march (the old volume's skeleton): along the pixel's ray through the shell between the sea and the tropopause (exact spheres), clipped by what the frame holds there; the eye's column's broad fields kept
 // for ~3.5 km of the ray; where no level holds the height the ray skips to the nearest level's edge (empty space), where one does it steps by the level's own length (low fine, mid 1.8 times, high 3.2); the
 // budget of fine steps by the quality; a fixed per-pixel jitter; front to back, early out at 97% opaque. The light at a sample: the sun through the cloud toward it (two or four taps, each a full column of
@@ -25,7 +25,7 @@ const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 export const SEA_FS_CLOUDL = `${COMMON}${INIT}
 uniform float uScl;
 uniform int uDbg;   // 1: the march's own numbers as colors (red the steps used, green the opacity, blue the last level), a dev hook (window.__c3dbg)
-uniform int uSmooth; // 1 (the default, gpu-cloud3d.js cloudSmoothOn): the jitter spread evenly over every 3 x 3 of pixels, for the upsample's soft filter; 0 (?cloudsmooth=0): the old white-noise hash
+uniform int uSmooth; // 1 (the default, gpu-cloud3d.js cloudSmoothOn): the jitter spread evenly over every 3 x 3 of pixels, for the soft filter (SEA_FS_CLOUDL_SOFT); 0 (?cloudsmooth=0): the old white-noise hash
 const float WL_ZMAX = ${f(WX.tropo.equator + 1500)}, WL_REACH = ${f(CL3.maxMarch)};
 const float WN_SIG = 3.9 / ${f(WX.near.vis)}, WN_SIGCB = 3.9 / ${f(WX.near.visCb)}, WN_FROM = ${f(WX.near.from)}, WN_TO = ${f(WX.near.to)}, WN_WISP = ${f(WX.near.wisp)};
 
@@ -257,7 +257,7 @@ void main() {
         vec3 acc = vec3(0.0);
         // (the jitter: a fixed one per pixel, no temporal noise. The old white-noise hash left neighbors that both hit or both missed a thin edge's lump, which the 2 x 2 upsample made blocky gray specks.
         // The fix's: interleaved gradient noise (Jimenez 2014: any 3 x 3 of pixels holds nine evenly spread offsets) with four tenths of the hash added, so that no lattice of the pattern shows where the
-        // cloud is sparse (a pure gradient noise drew a crosshatch over thin cumulus seen from above); the upsample's soft filter averages it back to the edge's true thinness)
+        // cloud is sparse (a pure gradient noise drew a crosshatch over thin cumulus seen from above); the soft filter (SEA_FS_CLOUDL_SOFT) averages it back to the edge's true thinness)
         float hsh = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453), ign = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
         float jit = uSmooth != 0 ? fract(ign + 0.4 * hsh) : hsh;
         Wx w;
@@ -420,36 +420,12 @@ precision highp sampler2D;
 ${HANDOFF_GLSL}
 uniform sampler2D uBaseZ;
 uniform sampler2D uCh;
-uniform sampler2D uZ;   // the march's second target: (the cloud's inverse depth, the frame's inverse depth the march saw at the sample, where the cloud starts m, where it is half opaque m)
 uniform int uMode;
-uniform int uSmooth;    // 1 (the default): the soft filter below; 0 (?cloudsmooth=0): the four nearest samples alone, as before
 /*Z_GLSL*/
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oDepth;
 // the half-size sample (i, j)'s surface: the frame's depth at its block's middle pixel
 float zAtHalf(ivec2 ij, ivec2 lim) { return zDecode(texelFetch(uBaseZ, min(ij * 2 + 1, lim), 0)); }
-// THE SOFT FILTER (the cloud-speck fix): the 6 x 6 half-size samples round the pixel, each weighted as the four were by how near its surface's depth is to the pixel's (a hull's or a ridge's edge keeps its
-// cloud on its side) and, where both are cloud, by how near the two clouds start to the nearest sample's (a near cumulus's edge over a far deck stays its own), under two Gaussians of their distance: a
-// narrow one (sigma 0.8 of a half-size sample, about three of the picture's pixels across) and a wide one (sigma 1.4). The cloud takes the narrow where it is opaque (its body's texture kept, its jitter's
-// sparkle in the sunlit tops averaged) and the wide where it is thin (a broken edge's few hits spread to the soft veil they stand for). It averages the march's jitter back to the true opacity: the gray
-// blocky specks at broken cumulus's thin edges were one sample's hit or miss upsampled 2 x 2. 36 + 36 fetches a pixel at the picture's size, the march untouched; no readback, the same one draw.
-vec4 c3Soft(ivec2 i0, vec2 fr, float z0, ivec2 hs) {
-  vec4 sN = vec4(0.0), sW = vec4(0.0);
-  float wN = 0.0, wW = 0.0;
-  ivec2 ir = clamp(i0 + ivec2(step(0.5, fr)), ivec2(0), hs);
-  float aR = texelFetch(uCh, ir, 0).a, dR = texelFetch(uZ, ir, 0).b;
-  for (int k = 0; k < 36; k++) {
-    ivec2 dk = ivec2(k % 6, k / 6) - 2, ij = clamp(i0 + dk, ivec2(0), hs);
-    vec2 dd = vec2(dk) - fr;
-    vec4 c = texelFetch(uCh, ij, 0), cz = texelFetch(uZ, ij, 0);
-    float rd = abs(cz.g - z0) / (max(cz.g, z0) + 1e-9), e = exp(-min(rd, 1.0) * 28.0) + 1e-6;
-    if (aR > 0.05 && c.a > 0.05 && dR > 1.0 && cz.b > 1.0) e *= exp(-3.0 * abs(log(cz.b / dR)));
-    float r2 = dot(dd, dd), kN = exp(-r2 * 0.78) * e, kW = exp(-r2 * 0.255) * e;
-    sN += c * kN; wN += kN; sW += c * kW; wW += kW;
-  }
-  vec4 n = sN / max(wN, 1e-9), w = sW / max(wW, 1e-9);
-  return mix(w, n, smoothstep(0.55, 0.95, n.a));
-}
 void main() {
   if (hoBall(ivec2(gl_FragCoord.xy))) discard; // (the handoff's band: the ball's pixel, as it is for the ground: handoff-fade.js)
   ivec2 P = ivec2(gl_FragCoord.xy), lim = textureSize(uBaseZ, 0) - 1, hs = textureSize(uCh, 0) - 1;
@@ -467,17 +443,47 @@ void main() {
     sum += c * wk; ws += wk;
     if (wk > best) { best = wk; bestIz = c.r; }
   }
-  if (uMode == 0) {
-    vec4 near = sum / ws;
-    if (uSmooth != 0) near = c3Soft(i0, fr, z0, hs);
-    oColor = near; oDepth = vec4(0.0); return;
-  }
+  if (uMode == 0) { oColor = sum / ws; oDepth = vec4(0.0); return; }
   gl_FragDepth = 1e-12;
   float iz = bestIz;
   if (iz <= 0.0) discard;
   oColor = vec4(0.0);
   oDepth = zEncode(iz);
   gl_FragDepth = iz / (1.0 + iz);
+}`;
+
+/**
+ * THE SOFT FILTER (the cloud-speck fix; on by default, ?cloudsmooth=0 leaves it out: gpu-cloud3d.js cloudSmoothOn): one draw at the march's half size between the march and the upsample, from the march's
+ * two targets into a third (RGBA16F) the upsample and the veil then read instead of the march's color. The gray blocky specks at broken cumulus's thin edges were one sample's hit or miss of a lump smaller
+ * than a step (the jitter's), made a 2 x 2 block by the upsample. Each sample here takes the 5 x 5 round it, each weighted by how near its surface's depth is to the sample's own (a hull's or a ridge's edge
+ * keeps its cloud on its side) and, where both are cloud, by how near the two clouds start (a near cumulus's edge over a far deck stays its own), under two Gaussians: a narrow one (sigma 0.7 of a sample)
+ * the cloud takes where it is opaque (its body's texture kept, the jitter's sparkle in sunlit tops averaged) and a wide one (sigma 1.3) where it is thin (a broken edge's few hits spread to the soft veil they
+ * stand for). The march's jitter (interleaved gradient noise with a share of the hash: every 3 x 3 of samples spread over the step) is what it averages back to the true opacity. 25 taps of the two targets
+ * at the half size (a quarter of the pixels the upsample has); no readback.
+ */
+export const SEA_FS_CLOUDL_SOFT = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+uniform sampler2D uCh;   // the march's color (premultiplied)
+uniform sampler2D uZ;    // the march's second target: (the cloud's inverse depth, the surface's inverse depth the march saw, where the cloud starts m, where it is half opaque m)
+layout(location = 0) out vec4 oColor;
+void main() {
+  ivec2 ij0 = ivec2(gl_FragCoord.xy), hs = textureSize(uCh, 0) - 1;
+  vec4 z0 = texelFetch(uZ, ij0, 0);
+  float a0 = texelFetch(uCh, ij0, 0).a;
+  vec4 sN = vec4(0.0), sW = vec4(0.0);
+  float wN = 0.0, wW = 0.0;
+  for (int k = 0; k < 25; k++) {
+    ivec2 dk = ivec2(k % 5, k / 5) - 2, ij = clamp(ij0 + dk, ivec2(0), hs);
+    vec4 c = texelFetch(uCh, ij, 0), cz = texelFetch(uZ, ij, 0);
+    float rd = abs(cz.g - z0.g) / (max(cz.g, z0.g) + 1e-9), e = exp(-min(rd, 1.0) * 28.0) + 1e-6;
+    if (a0 > 0.05 && c.a > 0.05 && z0.b > 1.0 && cz.b > 1.0) e *= exp(-3.0 * abs(log(cz.b / z0.b)));
+    float r2 = float(dk.x * dk.x + dk.y * dk.y), kN = exp(-r2 * 1.02) * e, kW = exp(-r2 * 0.296) * e;
+    sN += c * kN; wN += kN; sW += c * kW; wW += kW;
+  }
+  vec4 n = sN / max(wN, 1e-9), w = sW / max(wW, 1e-9);
+  oColor = mix(w, n, smoothstep(0.55, 0.95, n.a));
 }`;
 
 /** The weather field read out for the tools and the tests (GpuSea.debugWeather): a lat/lon grid's covers in four packets (uPack), a float target. Never part of a frame. */

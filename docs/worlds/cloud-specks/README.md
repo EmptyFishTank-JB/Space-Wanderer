@@ -9,7 +9,7 @@ On the owner's RTX the sky showed **gray blocky specks** at the thin edges of br
 
 The march is untouched (the jitter is a formula either way). The upsample reads the march's second target (already made, now bound on unit 14 for the color draw too): 72 fetches a pixel at the picture's size instead of 8, one draw as before, **no readback**. `gpu-cloud3d.js` `cloudSmoothOn()` is the switch (`window.__cloudSmooth` wins where set: the tool's way to switch inside one held frame). The old full-size volume (`?cloudlayers=low`, `SEA_FS_CLOUD3D`) is not changed.
 
-The filter keeps the cloud's light: with bloom, light shafts, depth of field and FXAA off (`--plain`), the mean luma of the thin cloud's pixels is the old one's (km10 139.4 before, 140.1 after in a test run; `plain.json`). At HIGH the old specks were bright enough to bloom, so a broken field read brighter than its cloud; without them it reads 1 to 12% dimmer in luma (the `mean` column), which is the cloud as drawn.
+The filter keeps the cloud's light: with bloom, light shafts, depth of field and FXAA off (`--plain`), the mean luma of the thin cloud's pixels is the old one's within 1% (cab 195.1 → 195.7, km10 138.8 → 140.0, orbit 110.9 → 110.2; `plain.json`), and the speckle's energy falls as at HIGH (to 1.4%, 8.7% and 3.8%). At HIGH the old specks were bright enough to bloom, so a broken field read brighter than its cloud; without them it reads 1 to 12% dimmer in luma (the `mean` column), which is the cloud as drawn.
 
 ## Pictures
 
