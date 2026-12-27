@@ -583,3 +583,7 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 ## 2026-12-27: the weather's ground on river worlds stays coarse
 
 - **The owner kept the coarse reading.** Since the river settling fix, on worlds with rivers the weather's ground (`wx-ground.js`) is read at 10 km for the world map and 1 km for the near tile instead of the finest relief, which took minutes and likely crashed Titan on the real card. Both maps are smoothed far beyond that anyway, so only valleys under about 1 km are lost to the weather. Worlds without rivers are unchanged. Reading the exact ground from the card instead is in `docs/TODO.md` (unified terrain stage 4) as a later improvement.
+
+## 2026-12-27: the material stripes on versions 1 to 3
+
+- **The ground materials' ruled tiles (sand, snow) on versions 1 to 3 take their coarse scales from a noise tile** (dirt's brightness at a share of its contrast), so authored worlds' deserts, snowfields and poles lose the regular bands the repeated ripple tile drew (`docs/terrain/mat-stripes/`). This fixes the materials' look, not the ground: no heights, collision or saves change, so it is a default-on flag (`?matruled=0` gives the old look), not a terrain version. Version 4 keeps its own cut. The sand reads darker and duller at a low sun without the stripes' bright slopes; the owner has not judged it on the real card yet. *Chosen by Claude.*

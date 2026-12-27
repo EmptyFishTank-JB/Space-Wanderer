@@ -57,7 +57,7 @@ Every mean is under 0.004 (rock's ridged multifractal is the largest, 0.0034 on 
   four coarser scales (x16 each, turned by integer matrices so a lattice cell's seam never shows) add detail where their mips still hold something, so detail keeps coming in down to the ground. The material gives the
   **detail over its own mean** on the world's color (`MAT_STYLE`): regolith rides on the map's color, rock on the world's rock color, snow and lava keep their own. The world's palette therefore tints every material. Bump
   from the gradient, a small sheen on smooth materials and lava's glow reach the light. The pixel look (floor, palette, dither) is unchanged.
-- **Cost**: `?matcost=N` (bits: 1 no coarse scales, 2 no stochastic blend, 4 one projection, 8 one material), `?matdebug=1..5`, `?terrainmat=0` are for measuring.
+- **Cost**: `?matcost=N` (bits: 1 no coarse scales, 2 no stochastic blend, 4 one projection, 8 one material), `?matdebug=1..5`, `?terrainmat=0` are for measuring; `?matruled=0` draws sand's and snow's coarse scales from their own ruled tiles as before (`docs/terrain/mat-stripes/README.md`).
 
 ## Numbers (`tools/terrain-descent.mjs --prebake`, 60 steps, 4000 km to 30 m **over the ground** (the bench scenes now use `agl`), 320 x 180, SwiftShader; JSON here)
 
