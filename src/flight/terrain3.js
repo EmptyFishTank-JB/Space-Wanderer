@@ -219,6 +219,8 @@ export function riverFlags(body, n, sM = finestSpacingM(body)) {
  * body's). Pure in the world's own data.
  */
 export function heightSmooth3(body, n, sM = finestSpacingM(body), flats = body.flats, out = [0, 0], keepBase = false) { return height3(body, n, sM, flats, out, null, keepBase); }
+/** heightSmooth3 without the rivers (stage 5): the ground they are cut in (km). For what wants a world's broad heights at many fresh places at once (flora-place.js landHeights): no river network is made. */
+export function heightNoRivers3(body, n, sM = finestSpacingM(body), flats = body.flats) { return height3(body, n, sM, flats, [0, 0], { noRiv: true })[0]; }
 /** heightSmooth3, with (opt) only the features older than ordMax, maskWith's damping besides, no dry land: what a mare's level is worked from. */
 function height3(body, n, sM, flats, out, opt, keepBase = false) {
   const G = geologyOf(body), R = body.relief, P = terrainOf(body);

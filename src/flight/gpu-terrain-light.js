@@ -117,7 +117,7 @@ vec4 stripes(vec3 loc, vec3 K, int e, vec3 a, int salt) {
 
 struct Slopes { vec3 c; vec3 n; };
 // The slope's own look: c the surface's color, nP the light's normal, nV the mesh's, sl the ranges' slope (east, north). air: gullies; else the airless faces.
-Slopes slopeShade(vec3 c, vec3 nP, vec3 nV, vec2 sl, vec3 dd, vec3 loc, vec3 K, float hm, float foot, float n64, float n256, float n1k, bool air) {
+Slopes slopeShade(vec3 c, vec3 nP, vec3 nV, vec2 sl, vec3 dd, vec3 loc, vec3 K, float hm, float foot, float n64, float n256, float n1k, bool air, float rw) {
   Slopes o = Slopes(c, nP);
   vec3 nm = normalize(nV);
   float up = max(dot(nm, dd), 0.25);
@@ -140,7 +140,7 @@ Slopes slopeShade(vec3 c, vec3 nP, vec3 nV, vec2 sl, vec3 dd, vec3 loc, vec3 K, 
       vec3 across = normalize(cross(dd, g + bump * 1.6)); // (each finer gully runs down the walls of the one above it: branches)
       vec4 w = stripes(loc, K, e, across, i + 1);
       float x = clamp(0.5 + 0.62 * w.x, 0.0, 1.0), h = sqrt(x + 0.05); // (narrow floors, round spurs)
-      float amp = k * fade * (i == 0 ? 1.0 : i == 1 ? 0.8 : 0.6);
+      float amp = k * fade * (i == 0 ? 1.0 - rw : i == 1 ? 0.8 : 0.6); // (rw: a river valley's wall (terrain version 4), a kilometer or two high: no gullies a kilometer apart on it, only its own spurs)
       bump += amp * 0.09 * (x > 0.0 && x < 1.0 ? 0.31 / h : 0.0) * w.yzw;
       floorK += amp * smoothstep(0.42, 0.05, x);
       spur += amp * smoothstep(0.62, 0.95, x);
