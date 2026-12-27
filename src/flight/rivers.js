@@ -70,7 +70,8 @@ const byOrder = (p, q) => q.kind - p.kind || q.size - p.size || p.id - q.id;
 const RIVER_MIN_CELL = 450;
 /**
  * A world's river network (made once; the cells' nodes made on first ask and kept). o: { Rm, seed, kind ('wet' | 'dry'), dens (0..1: how many of the levels), sea (a world with seas), ground(n, sM) =>
- * { h (m), wet (bool), arid (0..1), rain (opt: the share of the flow the place's climate gives, terrain version 4's planet generator) } the ground with no rivers at spacing sM, canyons (river-sites.js records), fanK, canyonK (the generated canyons' depth), deltaK }.
+ * { h (m), wet (bool), arid (0..1), rain (opt: the share of the flow the place's climate gives, terrain version 4's planet generator) } the ground with no rivers at spacing sM, canyons (river-sites.js records), fanK, canyonK (the generated canyons' depth), deltaK,
+ * prune (false: cellRecs makes every node of its square, for the tests that check mayReach changes nothing) }.
  */
 export function makeRivers(o) {
   const Rm = o.Rm, L0 = latticeLevel(Rm, 150000), levels = [];
@@ -197,9 +198,21 @@ function node0(rv, f, ix, iy) {
   return N;
 }
 /** Every record of levels below k whose bound comes near n (the cells' lists at n). */
-function coarserNear(rv, k, n) {
+function coarserNear(rv, k, n, p, maxD) {
   const out = [];
-  for (let j = 0; j < k; j++) { const [f, x, y] = cellOf(rv, j, n); for (const R of cellRecs(rv, j, f, x, y)) if (R.kind === RIVK.seg) out.push(R); }
+  for (let j = 0; j < k; j++) {
+    const [f, x, y] = cellOf(rv, j, n), lv = rv.levels[j], list = rv.cells[j].get(nodeKey(j, f, x, y, lv.K));
+    if (list || j === 0 || rv.prune === false) { for (const R of list || cellRecs(rv, j, f, x, y)) if (R.kind === RIVK.seg) out.push(R); continue; }
+    // (the cell's list not made yet: the same pieces in the same order, but a node not made yet is left out where none of its pieces can pass within maxD of p, so cannot be the junction)
+    const c = faceDir(f, cellCenter(lv.K, x), cellCenter(lv.K, y), [0, 0, 0]), Rm = rv.Rm, cp = [c[0] * Rm, c[1] * Rm, c[2] * Rm], extra = lv.half + 0.6 * lv.cell;
+    // (first by the cells between: a cell's every way across is at least NARROWEST of its size, and no node's pieces reach past its farthest target, 2.83 cells, from it)
+    const F = dirToFace(n), pu = ((F.u + 1) / 2) * lv.K, pv = ((F.v + 1) / 2) * lv.K, far = (3 * lv.cell + maxD + 5 + (11 * lv.cell * lv.cell) / Rm) / (NARROWEST * lv.cell);
+    cellsNear(c, Rm, lv.K, lv.half + 4.2 * lv.cell, (nf, a, b) => {
+      if (nf === F.f && Math.max(a - pu, pu - a - 1, b - pv, pv - b - 1) > far) return;
+      const N = rv.memo.get(nodeKey(j, nf, a, b, lv.K)) || (mayReach(rv, j, nf, a, b, cp, extra) && mayPass(rv, j, nf, a, b, p, maxD) ? nodeOf(rv, j, nf, a, b) : null);
+      if (N) for (const R of N.recs) { if (R.kind !== RIVK.seg) continue; const r = R.bound + extra, dx = cp[0] - R.mid[0], dy = cp[1] - R.mid[1], dz = cp[2] - R.mid[2]; if (dx * dx + dy * dy + dz * dz < r * r) out.push(R); }
+    });
+  }
   return out;
 }
 /** The nearest point (and its bed) on a river record to the point p (m) along the ground (the tangent plane at p): { d, t, pt, z } or null past maxD. */
@@ -221,7 +234,7 @@ function nodeK(rv, k, f, ix, iy) {
   if (g.wet) return N;
   // (the nearest coarser river within reach that lies below this node; the lowest neighbor of this level)
   let J = null;
-  for (const R of coarserNear(rv, k, n)) {
+  for (const R of coarserNear(rv, k, n, p, 2.2 * lv.cell)) {
     const c = nearestOn(R, p, n, 2.2 * lv.cell);
     if (c && c.z < g.h - 0.5 * cd && (!J || c.d < J.d)) J = c;
   }
@@ -310,7 +323,7 @@ export function cellRecs(rv, k, f, ix, iy) {
   const extra = lv.half + 0.6 * lv.cell;
   if (k > 0) net0Of(rv); // (the world's ground is known first: whether it has a climate)
   cellsNear(c, Rm, lv.K, lv.half + 4.2 * lv.cell, (nf, x, y) => { // (a node's pieces reach at most 2.2 cells to their target and 1 cell either side)
-    const N = rv.memo.get(nodeKey(k, nf, x, y, lv.K)) || (k > 0 && !mayReach(rv, k, nf, x, y, cp, extra) ? null : nodeOf(rv, k, nf, x, y));
+    const N = rv.memo.get(nodeKey(k, nf, x, y, lv.K)) || (k > 0 && rv.prune !== false && !mayReach(rv, k, nf, x, y, cp, extra) ? null : nodeOf(rv, k, nf, x, y));
     if (N) for (const R of N.recs) { const r = R.bound + extra; const dx = cp[0] - R.mid[0], dy = cp[1] - R.mid[1], dz = cp[2] - R.mid[2]; if (dx * dx + dy * dy + dz * dz < r * r) list.push(R); }
   });
   M.set(key, list);
@@ -335,7 +348,18 @@ function mayReach(rv, k, f, x, y, cp, extra) {
   const dx = cp[0] - S.x, dy = cp[1] - S.y, dz = cp[2] - S.z, r = S.lim + extra;
   return dx * dx + dy * dy + dz * dz < r * r;
 }
-/** A node's place (m) and how far from it a record of its can reach, without making it (mayReach): { x, y, z, lim } (lim under 0: none, a wet node). */
+/**
+ * Whether a node of level k (not made yet) could have a piece passing within maxD of p (m) along the ground there (nodeK's search for a junction, nearestOn): every point of its pieces lies within
+ * Dt (and the path's bulge) of the node, the chord under the sphere and the tilt of the ground's plane taken off. False only where none can.
+ */
+function mayPass(rv, k, f, x, y, p, maxD) {
+  const key = nodeKey(k, f, x, y, rv.levels[k].K), S = rv.pmemo.get(key) || reachOf(rv, k, f, x, y), Rm = rv.Rm;
+  if (!rv.pmemo.has(key)) rv.pmemo.set(key, S);
+  if (S.lim < 0) return false;
+  const Dp = S.Dt + (0.2 * S.Dt * S.Dt) / Rm + 1, s = Math.hypot(p[0] - S.x, p[1] - S.y, p[2] - S.z) - Dp;
+  return !(s - ((S.Dt * S.Dt) / Rm + 1 + (s * s) / (2 * Rm)) > maxD + 1);
+}
+/** A node's place (m) and how far from it a record of its can reach, without making it (mayReach): { x, y, z, lim, Dt (how far its target can be) } (lim under 0: none, a wet node). */
 function reachOf(rv, k, f, x, y) {
   const lv = rv.levels[k], cell = lv.cell, Rm = rv.Rm, K = lv.K, n = nodeDir(rv, k, f, x, y);
   let Af = 1.6; // (the share of the cell's area a stream's flow is, at most: 1 less 0.6 of the aridity, or 1 on a dry world)
@@ -347,7 +371,7 @@ function reachOf(rv, k, f, x, y) {
   } else for (const [g, a, b] of neighbors(rv, k, f, x, y)) { const q = nodeDir(rv, k, g, a, b); Dt = Math.max(Dt, Math.hypot(q[0] - n[0], q[1] - n[1], q[2] - n[2]) * Rm + 1); }
   const fanK = Math.max(0, rv.fanK ?? 1), A = (cell * cell) / 1e6 * Af, cw = 0.6 * Math.sqrt(A), cd = 0.27 * A ** 0.3;
   const lim = Math.max(1.04 * Dt + (0.25 * Dt * Dt) / Rm + Math.max(0.9 * cell, cw + 1.4 * (12 * cw + 0.06 * (cd + 2500)) + 0.06 * Dt + 6.4 / 0.06) + 5, 0.9 * Dt + 3, Dt + 0.53 * cell * fanK + 3) + 1;
-  return { x: n[0] * Rm, y: n[1] * Rm, z: n[2] * Rm, lim };
+  return { x: n[0] * Rm, y: n[1] * Rm, z: n[2] * Rm, lim, Dt };
 }
 /** Whether a record's effect may reach within r of the point p (m): by its straight line (a fan by its apex). */
 function reaches(R, px, py, pz, r) {
