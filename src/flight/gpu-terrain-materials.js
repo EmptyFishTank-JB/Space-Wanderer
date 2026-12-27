@@ -25,6 +25,17 @@ export const MAT_STYLE = {
 export const MAT_RULED = new Set(['sand', 'snow']);
 /** The coarse scales (of NSCALES) a material keeps: on the planet generator's ground (pg) a ruled one keeps one. */
 export const coarseScales = (name, pg) => (pg && MAT_RULED.has(name) ? 1 : NSCALES);
+/**
+ * Versions 1 to 3 (and an authored world on version 4: Earth, Mars, Titan, the icy moons) showed the same stripes: sand in Earth's deserts (its color and its tilt in the light, bands hundreds of meters
+ * apart), snow on every world's poles and white ground (its sastrugi are in its height: bands of light and shade). There the ruled tiles keep their own finest two scales, and their coarser ones (k >= 2,
+ * tiles 512 m and more for sand) are read from a NOISE tile, dirt's (a smooth fbm: no line, no cell), its brightness only (no hue of its own), at `amp` of its contrast in color, height and tilt: the
+ * large-scale variation stays (sand at about dirt's own, 5 to 8% over a few hundred meters; snow at a third, as its own color varies little), the ruled pattern goes. docs/terrain/mat-stripes/README.md.
+ */
+export const MAT_COARSE_SUB = { sand: { src: 'dirt', amp: 1 }, snow: { src: 'dirt', amp: 0.35 } };
+/** ?matruled=0: versions 1 to 3 draw every scale of a ruled tile as they did (the stripes back; for before-and-after pictures). On by default: tests/mat-ruled-coarse.test.mjs measures the stripes gone. */
+export const ruledFixWanted = (search = (typeof location !== 'undefined' && location.search) || '') => !/[?&]matruled=0\b/.test(search || '');
+/** uMatK.w, how the ruled tiles' coarse scales are drawn: 1 the planet generator's ground (its map carrying the climate: MAT_RULED's cut), 2 elsewhere (MAT_COARSE_SUB), 0 with ?matruled=0 (as before). */
+export const ruledMode = (climate, search) => (climate ? 1 : ruledFixWanted(search) ? 2 : 0);
 const ROWS = 128; // rows of a material's tile baked a frame on a real card (a software card: ROWS_SOFT)
 const ROWS_SOFT = 4;
 /** Rows a frame: ?matrows=N, else by the card (a software one, SwiftShader or llvmpipe, makes a few rows a frame so no frame stalls). */
@@ -162,13 +173,15 @@ export const MATERIAL_SURFACE = `
 ${IDS}
 uniform highp sampler2DArray uMatA;
 uniform highp sampler2DArray uMatB;
-uniform vec4 uMatK;  // x: 1 where the materials are used, y: the tilt of a unit gradient, z: ready mask (bits), w: 1 on the planet generator's ground (its map's alpha the climate's: MAT_RULED)
+uniform vec4 uMatK;  // x: 1 where the materials are used, y: the tilt of a unit gradient, z: ready mask (bits), w: the ruled tiles' coarse scales (ruledMode: 1 the planet generator's cut, 2 a noise tile's, 0 as before)
 uniform vec4 uMatW;  // the world's: x lava, y icy, z the biome's dryness (unused), w 0
 struct SurfOut { vec3 grad; float rough; vec3 glow; };
 ${arr('float', 'MS_S', (m) => f(MAT_STYLE[m.name].S))}
 ${arr('float', 'MS_ABS', (m) => f(MAT_STYLE[m.name].abs))}
 ${arr('int', 'MS_FAM', (m) => String(MAT_STYLE[m.name].fam))}
 ${arr('int', 'MS_COARSE_PG', (m) => String(coarseScales(m.name, true)))}
+${arr('int', 'MS_SUB', (m) => String(MAT_COARSE_SUB[m.name] ? MAT_ID[MAT_COARSE_SUB[m.name].src] : -1))}
+${arr('float', 'MS_SUBK', (m) => f(MAT_COARSE_SUB[m.name] ? MAT_COARSE_SUB[m.name].amp : 1))}
 float lum3(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 vec2 rot90(vec2 v, int r) { return r == 0 ? v : r == 1 ? vec2(-v.y, v.x) : r == 2 ? -v : vec2(v.y, -v.x); }
 // one material's layer at a point: the stochastic square-cell blend at the finest scale, one tap at each of two coarser ones
@@ -216,9 +229,15 @@ MS matEval(int m, vec4 mA, vec4 mB, vec3 loc, vec3 K, vec3 dLx, vec3 dLy, ivec3 
     float rg = t0.b.z;
     float sc = inv, ew = 1.0;
     int FL = int(uMatW.z);
-    int kN = uMatK.w > 0.5 ? MS_COARSE_PG[m] : ${NSCALES}; // (a ruled tile keeps its finer scales only on the planet generator's ground: MAT_RULED)
+    int mode = int(uMatK.w + 0.5), kN = mode == 1 ? MS_COARSE_PG[m] : ${NSCALES}; // (a ruled tile keeps its finer scales only on the planet generator's ground: MAT_RULED)
+    // (elsewhere its scales from k = 2 come from a noise tile, its brightness at MS_SUBK of its contrast: MAT_COARSE_SUB; not baked yet, none)
+    int sm = mode == 2 ? MS_SUB[m] : -1; float subK = MS_SUBK[m];
+    vec4 sA = mA, sB = mB;
+    if (sm >= 0) { if (((int(uMatK.z) >> sm) & 1) == 0) kN = 1; else { sA = textureLod(uMatA, vec3(0.5, 0.5, float(sm)), ${f(MAT_LEVELS - 1)}); sB = textureLod(uMatB, vec3(0.5, 0.5, float(sm)), ${f(MAT_LEVELS - 1)}); } }
     for (int k = 1; k <= ${NSCALES}; k++) {
       if ((FL & 1) != 0 || k > kN) break;
+      bool sk = sm >= 0 && k >= 2;
+      int lm = sk ? sm : m; vec4 kA = sk ? sA : mA, kB = sk ? sB : mB; float kk = sk ? subK : 1.0;
       sc *= 0.0625; ew *= 0.8;
       mat2 M = k == 1 ? mat2(2.0, 1.0, -1.0, 2.0) : k == 2 ? mat2(3.0, 2.0, -2.0, 3.0) : k == 3 ? mat2(4.0, 3.0, -3.0, 4.0) : mat2(5.0, 2.0, -2.0, 5.0);
       // (the lattice cell's own phase in this scale's tiles: a coarse tile is bigger than the cell, so the cell's place in it must be kept, or each cell would show its own seam)
@@ -226,13 +245,15 @@ MS matEval(int m, vec4 mA, vec4 mB, vec3 loc, vec3 K, vec3 dLx, vec3 dLy, ivec3 
       float lod = log2(max(sqrt(length(ddx) * length(ddy)) * ${f(MAT_SIZE)}, 1e-6)) + 0.5;
       if (lod > 7.5) continue;
       float lq = lod;
-      vec4 ak = textureLod(uMatA, vec3(u, float(m)), lq);
-      rt *= pow((ak.rgb + 0.02) / (mA.rgb + 0.02), vec3(0.9));
-      h += (ak.a - mA.a) * 0.4 * ew;
+      vec4 ak = textureLod(uMatA, vec3(u, float(lm)), lq);
+      vec3 rq = (ak.rgb + 0.02) / (kA.rgb + 0.02);
+      if (sk) rq = vec3(pow((lum3(ak.rgb) + 0.02) / (lum3(kA.rgb) + 0.02), kk)); // (the noise tile's brightness only)
+      rt *= pow(rq, vec3(0.9));
+      h += (ak.a - kA.a) * 0.4 * ew * kk;
       if (lod < 4.5) {
-        vec4 bk = textureLod(uMatB, vec3(u, float(m)), lq);
+        vec4 bk = textureLod(uMatB, vec3(u, float(lm)), lq);
         vec2 gk = transpose(M) * ((bk.xy - 0.5) / 3.0);
-        gt += gk * (ew * 0.35); rg += (bk.z - mB.z) * 0.3 * ew;
+        gt += gk * (ew * 0.35 * kk); rg += (bk.z - kB.z) * 0.3 * ew * kk;
       }
     }
     ratio += wp * rt; hh += wp * h; rr += wp * rg; ee += wp * t0.b.w; gw += wp * (gt.x * eU + gt.y * eV); wsum += wp;
