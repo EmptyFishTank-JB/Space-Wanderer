@@ -92,7 +92,6 @@ async function shot(name, o = {}) {
   for (let i = 0; i < frames; i++) {
     const tt = t + i / 60, vel = V.vel ? v3.mul(cam.f, V.vel / 1000) : [0, 0, 0];
     if (V.bolt) strike(r, tt, G.b); else r.bolts = [];
-    if (window.giantShots.onFrame) window.giantShots.onFrame(i); // (a measuring tool's hook: tools/giant-air-cost.mjs)
     const t0 = performance.now();
     r.render(ctx, { scene: G.scene, sky: G.sky, cam, t: tt, wt: G.wt + tt * 40, craft: null, models: [], lamps: [], spots: [], rocks: [], beams: [], cockpit: null, orbits: false, halos: false, figures: false, rounds: [], impacts: [], booms: [], vel, post }, 1);
     ctx.getImageData(0, 0, 1, 1); // (waits for the card: the time is the whole frame's)
