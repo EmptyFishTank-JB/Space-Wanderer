@@ -5,15 +5,15 @@
 // THE COLUMN OVER THE EYE (wxColumn): the card's broad fields of the column, line for line in float64 (the system's intensity from the drifting 3D noise and the map's cover, the humidity, the
 // instability, the lift and the lee from the world's coarse ground), so the nimbostratus and cumulonimbus covers are the very ones the clouds overhead are drawn from; then the cumulonimbus cells at
 // the eye (wxFine's cbCellsId). It rains where the volume draws its rain (rainOfMix: nimbostratus and the cumulonimbus's shafts), patchy as the shafts are (the same noise).
-//   (Kept as the card has it, a quirk included: the column's sea share reads the aux texture's blue channel unscaled, so it is the mask over 255. Fixing it is a cloud change, so it is the clouds' to
-//   make: tests/wx-here.test.mjs holds the twin to the card's arithmetic, tools/wx-ground-shots.mjs --check compares it with the card's own debug read.)
+//   (Kept as the card has it: on terrain versions 1 to 3 the column's sea share is the aux texture's blue channel unscaled, the mask over 255, as the clouds have always had it; version 4 reads it as
+//   the share (weather.js seaShareScale). tests/ground-weather.test.mjs holds the twin to the card's arithmetic, tools/wx-ground-shots.mjs --check compares it with the card's own debug read.)
 // WHAT FALLS: the world's own weather kind (weatherKindOf): water on a world with air and a water cycle (a thick air, or a thin one that names its liquid or its weather: Kelvaris), methane on a cold
 // thick air (Titan, Nyxar: their liquid), none elsewhere (no air, no clouds, a hot or crushing air whose rain never reaches the ground). Rain or snow by the temperature at the eye (the climate's on a
 // version 4 world, else the star's warmth by latitude, 6.5 deg C a km colder, a little warmer by day): snow below about 0 deg C, sleet between; methane freezes at 90.7 K.
 // WHAT LIES: a wet film, puddles and fresh snow from the history of the same column (a fixed lattice of past moments, LATTICE s apart, so the same moment is the same ground whatever path reached
 // it): the film wets in minutes of rain and dries in under an hour of sun (slower at night, in the cold, under cloud), puddles fill in a heavy shower and last hours, snow builds a few cm an hour
 // and melts above freezing (faster in rain). Deterministic: a function of the world, the place and the mission's clock.
-import { WX, windOf, cloudTurns, weatherClock, ownWeatherOf, weatherKnobsOf } from './weather.js';
+import { WX, windOf, cloudTurns, weatherClock, ownWeatherOf, weatherKnobsOf, seaShareScale } from './weather.js';
 import { coarseGround, WXG } from './wx-ground.js';
 import { DETAIL, DETAIL_N, DETAIL_K, cloudCover, cloudsOf } from './sea-draw.js';
 import { seaMaskOf } from './sea.js';
@@ -96,7 +96,7 @@ export function columnCtx(body, tex) {
   let C = ctxOf.get(body);
   if (C && C.tex === tex && C.ver === (body.terrainVersion || 1)) return C;
   const K = cloudsOf(body, tex), lookB = body.b || body;
-  C = { tex, ver: body.terrainVersion || 1, K, coarse: coarseGround(body), sea: tex ? seaMaskOf(body) : null, face: tex ? tex.data : null, knobs: weatherKnobsOf(body),
+  C = { tex, ver: body.terrainVersion || 1, K, coarse: coarseGround(body), sea: tex ? seaMaskOf(body) : null, seaK: seaShareScale(body), face: tex ? tex.data : null, knobs: weatherKnobsOf(body),
     thick: thickDeck(tex), ice: lookB && lookB.type === 'icy' ? 1 : 0, Rm: body.R * 1000 };
   ctxOf.set(body, C);
   return C;
@@ -117,8 +117,8 @@ function coarseAt(C, fu, fv) {
   const at = (i, j) => D[(j * GW + i) * 4];
   return (at(i0, j0) * (1 - wu) + at(i1, j0) * wu) * (1 - wv) + (at(i0, j0 + 1) * (1 - wu) + at(i1, j0 + 1) * wu) * wv;
 }
-// the map's sea share at a texel, as the card reads the aux texture's blue (the mask's 0 or 1 over 255: see the header)
-const seaTexel = (C, i, j) => (C.sea ? C.sea[j * TEX_W + i] : 0) / 255;
+// the map's sea share at a texel, as the card reads the aux texture's blue (the mask's 0 or 1 over 255, times the version's scale: see the header)
+const seaTexel = (C, i, j) => (C.sea ? C.sea[j * TEX_W + i] : 0) / 255 * C.seaK;
 
 /**
  * The column over a point (n: body-fixed unit direction) at mission time mt (s), as the card's wxBroad works it out: { sys, hum, ins, lift, cNs, cCb, cb (the cumulonimbus cell at the point), mp (the

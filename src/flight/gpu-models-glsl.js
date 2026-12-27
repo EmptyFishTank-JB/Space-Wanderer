@@ -377,7 +377,7 @@ float glassWater(vec2 g, out vec3 dr) {
   vec2 q = g / 0.05, c = floor(q), f = q - c;
   float h1 = glH(c), h2 = glH(c + 17.3), h3 = glH(c + 41.9);
   float per = 600.0 / floor(40.0 + 160.0 * h2), ep = floor(t / per + h1);
-  if (glH(c + ep * 7.31) < 0.34 * rain + 0.24 * wet) {
+  if (glH(c + ep * 7.31) < 0.24 * rain + 0.16 * wet) {
     float r = 0.2 + 0.14 * h3;
     vec2 ctr = vec2(r + (1.0 - 2.0 * r) * h2, r + (1.0 - 2.0 * r) * glH(c + 5.7)), e = (f - ctr) / r;
     float d = length(e);
@@ -453,7 +453,7 @@ void main() {
     c = min(vec3(255.0), floor(floor(tx.rgb * 255.0 + 0.5) * (sh * grain) / 256.0));
   } else c = floor(clamp((airA ? vCol.rgb * lamA : vSm.y > 0.5 ? vCol.rgb * vSm.x : vCol.rgb) * vBk.a + vBk.rgb, 0.0, 255.0));
   if (glW > 0.0) { // (a drop: the view behind it turned over and drawn small, the sky in its lower half and the ground in its upper, a darker rim, its glint up toward the light)
-    vec3 d = mix(mix(vec3(84.0, 82.0, 78.0), vec3(170.0, 177.0, 190.0), smoothstep(-0.7, 0.7, glD.y)), c, 0.25) * (1.0 - 0.35 * glD.z) + vec3(70.0, 72.0, 76.0) * glD.x;
+    vec3 d = mix(mix(vec3(118.0, 118.0, 114.0), vec3(176.0, 183.0, 196.0), smoothstep(-0.8, 0.6, glD.y)), c, 0.2) * (1.0 - 0.25 * glD.z) + vec3(70.0, 72.0, 76.0) * glD.x;
     c = floor(clamp(mix(c, d, min(glW, 1.0)), 0.0, 255.0));
   }
   if (vCol.w > 0.5) { // (a light source on the float frame: brighter than paint where it is lit; a lamp switched off or dim stays as it was)

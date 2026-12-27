@@ -94,11 +94,11 @@ void wxTerrain(vec2 f, out float zt, out vec2 gr, out float sea) {
   zt = wxCoarse(f);
   float dx = S_TAU * Rm * cosLat(j0) / float(WXG_GW), dy = PI * Rm / float(WXG_GH);
   gr = vec2((wxCoarse(f + vec2(0.5 * cu, 0.0)) - wxCoarse(f - vec2(0.5 * cu, 0.0))) / dx, (wxCoarse(f + vec2(0.0, 0.5 * cv)) - wxCoarse(f - vec2(0.0, 0.5 * cv))) / dy);
-  sea = mix(mix(texelFetch(uAux, ivec2(i0, j0), 0).b, texelFetch(uAux, ivec2(i1, j0), 0).b, wu), mix(texelFetch(uAux, ivec2(i0, j0 + 1), 0).b, texelFetch(uAux, ivec2(i1, j0 + 1), 0).b, wu), wv);
+  sea = mix(mix(texelFetch(uAux, ivec2(i0, j0), 0).b, texelFetch(uAux, ivec2(i1, j0), 0).b, wu), mix(texelFetch(uAux, ivec2(i0, j0 + 1), 0).b, texelFetch(uAux, ivec2(i1, j0 + 1), 0).b, wu), wv) * uS[SH_CLW4].x; // (the mask's byte as the share: weather.js seaShareScale, 1 before terrain version 4)
 }
 float wxSeaAt(vec2 f) {
   float fu = f.x - TEX_W * floor(f.x / TEX_W), fv = clamp(f.y, 0.0, TEX_H - 1.001);
-  return texelFetch(uAux, ivec2(min(int(fu), TEX_WI - 1), int(fv)), 0).b;
+  return texelFetch(uAux, ivec2(min(int(fu), TEX_WI - 1), int(fv)), 0).b * uS[SH_CLW4].x;
 }
 
 // the slow fields of a column (tm: its up in the map's frame, f: its texels, lamG: the sun's height there)
