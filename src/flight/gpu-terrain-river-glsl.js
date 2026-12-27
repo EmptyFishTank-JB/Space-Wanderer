@@ -10,7 +10,7 @@ export const RIV_LIB = `
 uniform highp sampler2D uRivT;
 uniform int uRivN;
 uniform int uRivRow;
-vec2 gRiv = vec2(0.0);
+vec3 gRiv = vec3(0.0); // (water, a dry bed, a shape 2 valley's wall)
 vec4 rT(int i, int k) { return texelFetch(uRivT, ivec2(i * ${RIV_TEXELS} + k, uRivRow), 0); }
 float rWander(int seed, float x) { float i = floor(x), fr = x - i, a = dRnd(seed, int(i), 0, 9), b = dRnd(seed, int(i) + 1, 0, 9), s = fr * fr * (3.0 - 2.0 * fr); return 2.0 * (a + (b - a) * s) - 1.0; }
 float rW;
@@ -30,16 +30,17 @@ float rCap(vec4 t2, vec4 t3, float d, float z, float sp, float al, int seed, boo
   if (ter > 0.0) { float kt = smth(3.0 * sp, 6.0 * sp, ter), sh = 0.45 * rWander(seed + 2, al / (4.0 * scale)), q = w / ter + sh, fl = floor(q); w = mix(w, max(0.0, ter * (fl + smth(0.5, 1.0, q - fl) - sh)), kt); }
   return z + ch + w;
 }
-// the marks packed with stage 4's bright mark in one half float (the slope texture's third value): bright (0..0.98) + 2 q, q 1..7 a dry bed's share in sevenths, 9..15 water's (8 + sevenths)
+// the marks packed with stage 4's bright mark in one half float (the slope texture's third value): bright (0..0.98) + 2 q, q 1..7 a dry bed's share in sevenths, 9..15 water's (8 + sevenths), 16
+// more on a shape 2 valley's wall (terrain version 4 only: there bright is kept to a 32nd)
 float rivPack(float bright) {
   float qw = floor(clamp(gRiv.x, 0.0, 1.0) * 7.0 + 0.5), qd = floor(clamp(gRiv.y, 0.0, 1.0) * 7.0 + 0.5);
-  return min(clamp(bright, 0.0, 1.0), 0.98) + 2.0 * (qw > 0.0 ? 8.0 + qw : qd);
+  return min(clamp(bright, 0.0, 1.0), 0.98) + 2.0 * ((qw > 0.0 ? 8.0 + qw : qd) + (gRiv.z > 0.5 ? 16.0 : 0.0));
 }
 float rSmin(float a, float b, float k) { if (k <= 0.0) return min(a, b); float h = clamp(0.5 + (0.5 * (b - a)) / k, 0.0, 1.0); return mix(b, a, h) - k * h * (1.0 - h); }
 // the records at the sample (off: its offset from the middle the list was made for) over the ground h0 (this grid) and h1 (the parent's): the ground after on each (m)
 float rKeep(float c) { float m = 0.0; for (int i = 0; i < 4; i++) m = max(m, gYK[i] * (1.0 - smth(0.4 * gYR[i], 1.2 * gYR[i], c))); return 1.0 - m; }
 vec2 rivApply(vec3 off, float sp, float h0, float h1, bool young) {
-  gRiv = vec2(0.0);
+  gRiv = vec3(0.0);
   bool rYoung = young;
   vec3 up = normalize(vec3(gCi) * 1024.0 + gCf + off);
   float g0 = h0, g1 = h1, szR = -1.0, r0 = h0, r1 = h1;
@@ -100,6 +101,7 @@ vec2 rivApply(vec3 off, float sp, float h0, float h1, bool young) {
       if (v2) {
         float b = k == 1 ? r1 : r0, cap = rCap(t2, t3, d, ze, s, t * L, seed, true, t, t4.z), u = rW / max(0.5, b - ze), cut = max(0.0, b - cap) * (1.0 - smth(0.0, 1.0, u)), fade = (1.0 - smth(0.75 * hmax, hmax, rW)) * kb * (rYoung ? rKeep(cut) : 1.0);
         hn = min(h, b - cut * fade);
+        if (k == 0) gRiv.z = max(gRiv.z, smth(1.0, 8.0, h - hn)); // (a valley's wall: the card's gullies drawn to its size, gpu-terrain-light.js slopeShade)
       } else {
         float cap = rCap(t2, t3, d, ze, s, t * L, seed, false, 0.0, 0.0), cut = h - rSmin(h, cap, t4.z), fade = (1.0 - smth(0.75 * hmax, hmax, rW)) * kb * (rYoung ? rKeep(cut) : 1.0);
         hn = h - cut * fade;

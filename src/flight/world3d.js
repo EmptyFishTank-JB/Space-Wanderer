@@ -16,7 +16,7 @@ import { hash, strHash, fbm3, noise3 } from '../render/gfx.js';
 import { rockOf, rockFacetZ, tangentFrame } from './rocks.js';
 import { defaultVersion, versionOf, TERRAIN_V1, TERRAIN_V2, TERRAIN_V3 } from './terrain-version.js';
 import { planetOn } from './planet-gen.js';
-import { felt3, heightSmooth3, finestSpacingM, hasV3 } from './terrain3.js';
+import { felt3, heightSmooth3, heightNoRivers3, finestSpacingM, hasV3 } from './terrain3.js';
 import { boundKm } from './geology.js';
 import { terrainBase3 } from './terrain.js';
 import { scatterTop, PAD_CLEAR } from './scatter.js';
@@ -345,6 +345,8 @@ export function wetShare(body, n) {
 /** How much of a river a body-fixed direction is on, 0..1, from the world's drainage (terrain.js); -1 where the world has none (no plates, or no rivers: use the noise's). */
 export function riverShare(body, n) { const P = terrainOf(body); return P && P.living && body.seas ? riverAt(P, tdir(body, n)) : -1; }
 export function relief(body, n) { return reliefOver(body, n, body.flats); }
+/** relief() without the rivers' valleys (terrain version 3 and up; the same as relief() elsewhere): a world's broad heights at many fresh places (flora-place.js landHeights), no river network made. */
+export function reliefNoRivers(body, n) { return body.relief && versionOf(body) >= TERRAIN_V3 && hasV3(body) ? heightNoRivers3(body, n) : relief(body, n); }
 /**
  * Where a plate world's sea has a floor: the ground's own height there (km, negative under the sea; relief() holds the sea flat at its level), or null on a world with no plates or no sea.
  * VISUAL ONLY (the near ground on the card sinks a shore's water side to this, so the coast is the contour of the real terrain across a cell); collision never reads it.

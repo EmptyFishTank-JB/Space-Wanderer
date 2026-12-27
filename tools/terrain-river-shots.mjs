@@ -1,7 +1,7 @@
 // Terrain landforms stage 5 (rivers and canyons), photographed (docs/terrain/stage5). Terrain version 3 (?terrain=unified&terrainv=3) at 1x on the HIGH preset, before (?rivers=0: stage 4's ground)
 // and after, the same cameras. The cameras are planned from the worlds' own rivers and canyons and written to views.json (kept: delete it, or --plan, to plan again). The jump's white flash is held off.
 //   --pops: a descent along the view's own line, 24 steps from 3 km back to the view (terrain-desert-shots.mjs's measure).
-//   node tools/terrain-river-shots.mjs [--pops] [--noshadow] [--world earth,tamsin,mars,titan,rift] [--views name,...] [--ways before,after] [--out docs/terrain/stage5] [--mats] [--realgpu] [--plan] [--resume] [--sheet]
+//   node tools/terrain-river-shots.mjs [--pops] [--noshadow] [--world earth,tamsin,mars,titan,rift] [--views name,...] [--ways before,after] [--out docs/terrain/stage5] [--mats] [--profile] [--realgpu] [--plan] [--resume] [--sheet]
 // SwiftShader unless --realgpu (tools/browser-launch.mjs). Without --mats the terrain materials are left out (a software card takes many minutes to bake them).
 import http from 'node:http';
 import fs from 'node:fs';
@@ -19,6 +19,7 @@ import { mavisAt } from '../src/space/authored.js';
 import { dirAtBody } from '../src/flight/dry-regions.js';
 import { setDefaultVersion } from '../src/flight/terrain-version.js';
 import { pickSunTime, lookFrame } from './mountain-shots-lib.mjs';
+import { profileFrames } from './frame-profile-lib.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
@@ -222,7 +223,9 @@ if (!args.includes('--sheet')) for (const [system, views] of Object.entries(bySy
         const dir = path.join(OUT, v.world); fs.mkdirSync(dir, { recursive: true });
         fs.writeFileSync(path.join(dir, `${v.name}-${way}.png`), await p.screenshot({ timeout: 240000 }));
         const gaps = await p.evaluate(gapsJs, REAL ? 120 : 3), st = await p.evaluate(statsJs);
-        keep({ world: v.world, view: v.name, way, settleS, medianMs: +median(gaps).toFixed(1), patches: st && st.patches }); // (settleS: from placing the camera to the first settle)
+        const prof = args.includes('--profile') ? await profileFrames(p, REAL ? 60 : 4, 15, /flight\/rivers\.js/) : null; // (--profile: the processor's share of a settled frame, by function)
+        if (prof) console.log(`  ${v.world} ${v.name} ${way}: JavaScript ${prof.jsMsPerFrame} ms a frame (${prof.wallMs} ms wall)\n${prof.top.map((t) => `    ${t.ms} ms ${t.fn}`).join('\n')}\n  into the rivers:\n${prof.callers.map((t) => `    ${t.ms} ms ${t.chain}`).join('\n')}`);
+        keep({ world: v.world, view: v.name, way, settleS, medianMs: +median(gaps).toFixed(1), patches: st && st.patches, ...(prof ? { jsMs: prof.jsMsPerFrame } : {}) }); // (settleS: from placing the camera to the first settle)
         console.log(`${v.world} ${v.name} ${way}: ${((Date.now() - t0) / 1000).toFixed(0)} s ${median(gaps).toFixed(0)} ms ${JSON.stringify(st)}`);
         break;
       } catch (e) { console.log(`${v.world} ${v.name} ${way}: ${String(e.message || e).split('\n')[0]}${tryN ? '' : ', again on a new page'}`); }

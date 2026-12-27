@@ -475,7 +475,7 @@ export function packRivers(list, mid, data, row) {
 const smin = (a, b, k) => { if (k <= 0) return Math.min(a, b); const h = clamp01(0.5 + (0.5 * (b - a)) / k); return mix(b, a, h) - k * h * (1 - h); };
 /** The walls' wander along a river: a smooth value noise of its own, -1..1. */
 function wander(seed, x) { const i = Math.floor(x), f = x - i, a = rnd(seed, i, 0, 9), b = rnd(seed, i + 1, 0, 9), s = f * f * (3 - 2 * f); return 2 * (a + (b - a) * s) - 1; }
-const OUT = { h0: 0, h1: 0, wet: 0, dry: 0 };
+const OUT = { h0: 0, h1: 0, wet: 0, dry: 0, wall: 0 };
 const fract = (x) => x - Math.floor(x); // (a meander's phase reduced first: the card's sine of a big angle is not exact)
 /** A river piece's cap (m) at lateral distance d (m) over its bed z on a grid of spacing sp (its channel, floor, walls and their strata), and the walls' raw height (into W); al: how far along it (m), tl: the same as a share of it (shape 2). */
 let W = 0;
@@ -501,13 +501,13 @@ function capOf(R, d, z, sp, al, tl = 0.5) {
 }
 /**
  * The rivers of list (in order) at the sample p (m, on the sea-level sphere; up its unit direction), over the ground h0 (m: on the grid of spacing sp) and h1 (the parent's, 2 sp). Returns { h0, h1 (the
- * ground after, m), wet, dry (the card's marks: water and a dry bed, 0..1) }. marks: work the marks out too.
+ * ground after, m), wet, dry, wall (the card's marks: water, a dry bed, a shape 2 valley's wall, 0..1) }. marks: work the marks out too.
  */
 export function applyRivers(list, px, py, pz, ux, uy, uz, sp, h0, h1, marks = false, out = OUT, young = null) {
   // (a young crater keeps them off where they would cut less than about its own depth: impacts.js youngMask, { k, r, n }; a deep canyon still runs through a small one)
   const yn = young ? young.n : 0;
   const keepAt = (c) => { let m = 0; for (let i = 0; i < yn; i++) m = Math.max(m, young.k[i] * (1 - smooth(0.4 * young.r[i], 1.2 * young.r[i], c))); return 1 - m; };
-  let wet = 0, dry = 0;
+  let wet = 0, dry = 0, wall = 0;
   const g0 = h0, g1 = h1; // (the ground before any river: how deep a valley may cut and how high a bed may stand are measured from it)
   let szR = -1, r0 = h0, r1 = h1; // (shape 2: the ground after the bigger streams' valleys only, so the pieces of one size do not cut under each other)
   for (const R of list) {
@@ -566,6 +566,7 @@ export function applyRivers(list, px, py, pz, ux, uy, uz, sp, h0, h1, marks = fa
         cut = Math.max(0, b - cap) * (1 - smooth(0, 1, u));
         const fade = (1 - smooth(0.75 * R.hmax, R.hmax, W)) * kb * (yn ? keepAt(cut) : 1);
         hn = Math.min(h, b - cut * fade);
+        if (marks && !k) wall = Math.max(wall, smooth(1, 8, h - hn)); // (a valley's wall: the card draws its gullies to its size)
       } else {
         ze = Math.min(Math.max(z, g - R.hmax), g - 0.5); cut = h - smin(h, capOf(R, d, ze, s, t * L), R.sk);
         const fade = (1 - smooth(0.75 * R.hmax, R.hmax, W)) * kb * (yn ? keepAt(cut) : 1);
@@ -581,7 +582,7 @@ export function applyRivers(list, px, py, pz, ux, uy, uz, sp, h0, h1, marks = fa
       }
     }
   }
-  out.h0 = h0; out.h1 = h1; out.wet = wet; out.dry = dry;
+  out.h0 = h0; out.h1 = h1; out.wet = wet; out.dry = dry; out.wall = wall;
   return out;
 }
 /** Whether the direction n lies on the face f's plane side (for the tools). */

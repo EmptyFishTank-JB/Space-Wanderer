@@ -1,6 +1,6 @@
 // The planet generator (terrain version 4, docs/terrain/planet/), photographed: several generated worlds from orbit and on the ground, before (version 3: ?terrainv=3) and after (?terrainv=4), the
 // same cameras, at 1x on the HIGH preset. The cameras are planned from the worlds' own climate (a desert, a forest, a snowy range, the coast) and written to views.json (kept: --plan plans again).
-//   node tools/planet-shots.mjs [--world earth3,earth5,earth6,rocky2] [--views name,...] [--ways before,after] [--out docs/terrain/planet] [--mats] [--noshadow] [--url '&gullies=0'] [--realgpu] [--plan] [--resume] [--sheet]
+//   node tools/planet-shots.mjs [--world earth3,earth5,earth6,rocky2] [--views name,...] [--ways before,after] [--out docs/terrain/planet] [--mats] [--noshadow] [--url '&gullies=0'] [--profile] [--realgpu] [--plan] [--resume] [--sheet]
 // SwiftShader unless --realgpu (tools/browser-launch.mjs); its frame times are a software card's. Without --mats the terrain materials are left out (a software card takes many minutes to bake them).
 import http from 'node:http';
 import fs from 'node:fs';
@@ -14,6 +14,7 @@ import { heightSmooth3, planetFlags, dryOf } from '../src/flight/terrain3.js';
 import { BIOMES } from '../src/flight/planet-climate.js';
 import { setDefaultVersion } from '../src/flight/terrain-version.js';
 import { pickSunTime, lookFrame } from './mountain-shots-lib.mjs';
+import { profileFrames } from './frame-profile-lib.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
@@ -181,7 +182,9 @@ if (!args.includes('--sheet')) for (const [system, views] of Object.entries(bySy
         const dir = path.join(OUT, v.world); fs.mkdirSync(dir, { recursive: true });
         fs.writeFileSync(path.join(dir, `${v.name}-${way}.png`), await p.screenshot({ timeout: 240000 }));
         const gaps = await p.evaluate(gapsJs, REAL ? 120 : 3), st = await p.evaluate(statsJs);
-        keep({ world: v.world, view: v.name, way, medianMs: +median(gaps).toFixed(1), patches: st && st.patches });
+        const prof = args.includes('--profile') ? await profileFrames(p, REAL ? 60 : 4, 15, /flight\/rivers\.js/) : null; // (--profile: the processor's share of a settled frame, by function)
+        if (prof) console.log(`  ${v.world} ${v.name} ${way}: JavaScript ${prof.jsMsPerFrame} ms a frame (${prof.wallMs} ms wall)\n${prof.top.map((t) => `    ${t.ms} ms ${t.fn}`).join('\n')}\n  into the rivers:\n${prof.callers.map((t) => `    ${t.ms} ms ${t.chain}`).join('\n')}`);
+        keep({ world: v.world, view: v.name, way, medianMs: +median(gaps).toFixed(1), patches: st && st.patches, ...(prof ? { jsMs: prof.jsMsPerFrame } : {}) });
         console.log(`${v.world} ${v.name} ${way}: ${((Date.now() - t0) / 1000).toFixed(0)} s ${median(gaps).toFixed(0)} ms ${JSON.stringify(st)}`);
         break;
       } catch (e) { console.log(`${v.world} ${v.name} ${way}: ${String(e.message || e).split('\n')[0]}${tryN ? '' : ', again on a new page'}`); if (page) { await page.ctx.close().catch(() => {}); page = null; } }
