@@ -16,6 +16,7 @@ import { noise3 } from '../render/gfx.js';
 import { earthAt, EARTH_CLASSES } from '../render/earthmap.js';
 import { isSol } from './geology.js';
 import { planetFlags, climateFor } from './terrain3.js';
+import { planetOn } from './planet-gen.js';
 import { TERRAIN_V4 } from './terrain-version.js';
 import { GEN_SPECIES } from './flora-gen.js';
 
@@ -122,9 +123,9 @@ export function wetnessAt(body, d, lat) {
 /** The biome at a body-fixed unit direction d, hKm over the sea: { name, T } (version 4 with the generated flora: also { v4: the climate's biome (planet-climate.js BIOMES index), table, keepW, clump, keepG }). */
 export function biomeAt(body, d, hKm, fl = floraOf(body)) {
   if (!fl) return null;
-  const b4 = floraGenOn(body) ? biomeV4(body, d, hKm, fl) : null;
+  const gen = floraGenOn(body), b4 = gen ? biomeV4(body, d, hKm, fl) : null;
   if (b4) return b4;
-  if (fl.family === 'alien') return { name: 'alien', T: 15 };
+  if (fl.family === 'alien') return gen ? { name: 'alien', T: 15, table: ALIEN_GEN } : { name: 'alien', T: 15 };
   const [lat, lon] = latLonOf(body, d), Tt = temperatureAt(body, lat, hKm);
   let name;
   if (fl.earth) {
@@ -153,12 +154,18 @@ export function biomeAt(body, d, hKm, fl = floraOf(body)) {
 // ───────── terrain version 4: the climate's biomes choose the kinds and densities ─────────
 /** ?floragen=0 (or a tool's globalThis.__floraGen = false): version 4's plants as before. On by default. */
 const GEN_Q = (() => !/[?&]floragen=0\b/.test((typeof location !== 'undefined' && location.search) || ''))();
-/** Whether a world's plants are chosen by its climate's biomes (version 4 with a climate: planet-gen.js planetOn and a living plate world; not Sol's worlds nor the authored ones). */
+/**
+ * Whether a world grows the generated flora: version 4 with the planet generator's climate (a living plate world: its biomes choose the kinds and densities), or an alien living world under
+ * the planet generator (no seas, so no climate: its own three generated species take the alien families' place in its table). Not Sol's worlds nor the authored ones.
+ */
 export function floraGenOn(body) {
   const g = globalThis.__floraGen;
   if (g === false || (g === undefined && !GEN_Q)) return false;
-  return !!body && body.terrainVersion >= TERRAIN_V4 && !!climateFor(body);
+  if (!body || !(body.terrainVersion >= TERRAIN_V4) || !planetOn(body)) return false;
+  return !!climateFor(body) || (floraOf(body) || {}).family === 'alien';
 }
+/** An alien world's table where it has no climate (the generated flora on): its own three species in the alien families' place. */
+const ALIEN_GEN = T({ ga_0: 10, ga_1: 8, ga_2: 6, fern: 22, grass: 22, cushion: 14, heather: 6, none: 4 });
 /**
  * Each climate biome's plants (planet-climate.js BIOMES order): its table ([species, weight]; 'none' leaves a cell bare), the share of the cells its woody plants (trees and shrubs) keep
  * (keepW), how strongly they clump (clump: 0 evenly, 1 in stands with open ground between), and the share its ground cover keeps (keepG).

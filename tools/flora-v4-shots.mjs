@@ -26,6 +26,7 @@ const WORLDS = {
   earth5: { system: 'mw1:0.-6.-2.3', body: 'p2', v: 4, what: 'earth5 (mw1:0.-6.-2.3 p2, 300 K, terrain version 4)' },
   earth3: { system: 'mw1:6.-4.6.4', body: 'p2', v: 4, what: 'earth3 (mw1:6.-4.6.4 p2, 324 K, terrain version 4)' },
   earth: { system: 'real:sol', body: 'earth', v: 1, what: 'Earth (terrain version 1)' },
+  alien: { system: 'mw1:10.-2.-8.2', body: 'p3', v: 4, what: 'an alien living world (mw1:10.-2.-8.2 p3, terrain version 4: no seas, no climate)' },
 };
 // a view: world, name, what to find (biome names on a version 4 world, or a place on Earth), camera height over the ground and distance from the spot (m), the sun's sine, a pitch
 const V = (world, name, find, up, dist, sun = 0.45, pitch = -0.05) => ({ world, name, find, up, dist, sun, pitch });
@@ -37,6 +38,7 @@ const VIEWS = [
   V('earth5', 'desert', { biome: ['desert'], dry: false }, 6, 70, 0.5, -0.08),
   V('earth5', 'tundra', { biome: ['tundra'] }, 4, 45, 0.35, -0.08),
   V('earth5', 'grove', { biome: ['temperate forest', 'grassland'] }, 2.2, 28, 0.5, 0.0),
+  V('alien', 'alien', { any: true }, 6, 80, 0.45, -0.04),
   V('earth', 'earth-forest', { lat: 50.5, lon: 10 }, 28, 260, 0.45),
   V('earth', 'earth-savanna', { lat: -3, lon: 35 }, 4, 60, 0.5, 0),
 ];
@@ -61,15 +63,15 @@ function findSpot(body, q) {
   for (const n0 of fib(6000)) {
     const h = relief(body, n0);
     if (h < 0.02 || (body.seas && wetAt(body, n0))) continue;
-    const f = planetFlags(body, n0, h);
-    if (!f || !q.find.biome.includes(BIOMES[f.biome].name)) continue;
+    const f = q.find.any ? { biome: -1 } : planetFlags(body, n0, h);
+    if (!q.find.any && (!f || !q.find.biome.includes(BIOMES[f.biome].name))) continue;
     // (the same biome all round within 300 m, gentle ground, no dry region's bare sand)
     const pts = ring(body, n0, 300);
     let same = 0, spread = 0;
-    for (const p of pts) { const hp = relief(body, p), g = planetFlags(body, p, hp); if (g && g.biome === f.biome && hp > 0.01) same++; spread = Math.max(spread, Math.abs(hp - h) * 1000); }
+    for (const p of pts) { const hp = relief(body, p), g = q.find.any ? f : planetFlags(body, p, hp); if (g && g.biome === f.biome && hp > 0.01) same++; spread = Math.max(spread, Math.abs(hp - h) * 1000); }
     if (same < 7) continue;
     if (dryFlags(body, n0).arid > 0.35) continue;
-    const s = -spread - q.find.biome.indexOf(BIOMES[f.biome].name) * 40;
+    const s = -spread - (q.find.any ? 0 : q.find.biome.indexOf(BIOMES[f.biome].name) * 40);
     if (s > bs) { bs = s; best = n0; }
   }
   return best;
@@ -89,7 +91,7 @@ function planView(q) {
   if (q.pitch) aim = v3.add(aim, v3.mul(up, (q.pitch * q.dist) / 1000));
   const lf = lookFrame(p, aim, up), hT = relief(body, tgt), f = planetFlags(body, tgt, hT);
   return { world: q.world, name: q.name, system: WORLDS[q.world].system, body: WORLDS[q.world].body, v: WORLDS[q.world].v, mt: s.t, sunSin: +s.sin.toFixed(3), p: lf.p, f: lf.f, u: lf.u,
-    feature: f ? `${BIOMES[f.biome].name}, ${f.T.toFixed(0)} C, ${f.rain.toFixed(0)} mm, ${(hT * 1000).toFixed(0)} m` : `${q.find.lat}, ${q.find.lon}` };
+    feature: f ? `${BIOMES[f.biome].name}, ${f.T.toFixed(0)} C, ${f.rain.toFixed(0)} mm, ${(hT * 1000).toFixed(0)} m` : q.find.any ? `its own generated species, ${(hT * 1000).toFixed(0)} m` : `${q.find.lat}, ${q.find.lon}` };
 }
 fs.mkdirSync(OUT, { recursive: true });
 const planFile = path.join(OUT, 'views.json');
@@ -185,7 +187,7 @@ if (!args.includes('--sheet')) {
 }
 // ───────── the contact sheet: before | after, a row a view ─────────
 {
-  const rows = views.filter((v) => Object.keys(WAYS).every((w) => fs.existsSync(path.join(OUT, `${v.name}-${w}.png`))));
+  const rows = VIEWS.map((q) => plans[q.name]).filter((v) => v && Object.keys(WAYS).every((w) => fs.existsSync(path.join(OUT, `${v.name}-${w}.png`)))); // (every view taken, whichever this run took)
   if (rows.length) {
     const ctx = await browser.newContext(), q = await ctx.newPage();
     const imgs = {}; for (const r of rows) for (const w of Object.keys(WAYS)) imgs[`${r.name}-${w}`] = fs.readFileSync(path.join(OUT, `${r.name}-${w}.png`)).toString('base64');
