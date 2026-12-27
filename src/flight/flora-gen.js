@@ -517,7 +517,7 @@ function* candelabra(P, H, r, scr) {
       pts[0] = [0, 0, A.z0 - tr * 0.5];
       tube(m, pts, pts.map((_, i) => tr * 0.62 * (1 - 0.15 * (i / n))), Math.max(3, sides - 2), P.bark, (k) => [clamp(pts[k][2] / H) ** 2 * 0.4, 0, 0, A.ph], () => 0.9, true, ribs);
     }
-    bakeAo(m, C, CR, 0.35, 0.5);
+    bakeAo(m, C, CR, 0.1, 0.8); // (a succulent has no crown to shade it: only its foot darker)
     return m;
   });
 }
