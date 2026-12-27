@@ -60,7 +60,7 @@ async function open(system) {
 
 /**
  * The ship held over a world and a free camera dist m from it, both still: q { body, sun (the star's cosine at the point under the ship), lat, altKm, cam: [up, toward the star
- * along the ground, sideways] (the camera's place from the ship, a direction), dist (m), aim (the view aimed that share of dist below the ship: the world's limb in the picture) }.
+ * along the ground, sideways] (the camera's place from the ship, a direction), dist (m), aim (the view aimed that share of dist below the ship: the world's limb in the picture), roll (rad: the ship rolled, its underside toward the camera's side) }.
  */
 const orbit = (p, q) => p.evaluate(async (q) => {
   const W = await import('/src/flight/world3d.js'), C = await import('/src/flight/craft.js'), pl = window.__pilot, s = pl.session, sc = s.scene, body = sc.byId[q.body], sh = s.ship, V = W.v3;
@@ -74,7 +74,8 @@ const orbit = (p, q) => p.evaluate(async (q) => {
   let Lh = V.sub(Lb, V.mul(n, V.dot(Lb, n)));
   Lh = V.len(Lh) > 1e-6 ? V.norm(Lh) : V.norm(V.cross(n, [0, 0, 1]));
   const side = V.norm(V.cross(n, Lh)), P = V.mul(n, body.R + q.altKm);
-  const o = C.ortho(V.norm(V.add(Lh, V.mul(side, 0.6))), n);
+  // (rolled by q.roll: its underside turned toward the camera's side as well as down to the world, so the picture has both the lit underside and the world under it)
+  const o = q.roll ? C.ortho(Lh, V.norm(V.sub(V.mul(n, Math.cos(q.roll)), V.mul(side, Math.sin(q.roll))))) : C.ortho(V.norm(V.add(Lh, V.mul(side, 0.6))), n);
   Object.assign(sh, { p: P, v: [0, 0, 0], f: o.f, r: o.r, u: o.u, mode: 'normal', gear: false, throttle: 0 });
   const c = q.cam, off = V.norm(V.add(V.add(V.mul(n, c[0]), V.mul(Lh, c[1])), V.mul(side, c[2]))), Pc = V.add(P, V.mul(off, q.dist / 1000));
   const look = V.norm(V.sub(V.sub(P, V.mul(n, ((q.aim ?? 0) * q.dist) / 1000)), Pc)), up0 = Math.abs(V.dot(look, n)) > 0.95 ? side : n, r = V.norm(V.cross(look, up0)), u = V.cross(r, look);
@@ -83,14 +84,21 @@ const orbit = (p, q) => p.evaluate(async (q) => {
   return { type: sh.type, lon: +lon.toFixed(3), sunDot: +V.dot(n, Lb).toFixed(3) };
 }, q);
 
-/** The camera near a station orbiting a world, the world behind it: q { body, dist (km from the station), side (the share sideways), up }. */
+/** The camera near a station orbiting a world: q { body, sun (the station moved round its world to where the star is that far from overhead), dist (km from the station), out (the share away from the world: negative, from the world's side), side (sideways), up }. */
 const station = (p, q) => p.evaluate(async (q) => {
   const W = await import('/src/flight/world3d.js'), pl = window.__pilot, s = pl.session, sc = s.scene, V = W.v3, body = sc.byId[q.body];
   if (pl.flying !== 'ship') pl.takeHelm();
   const st = (sc.stations || []).find((x) => x.body === q.body || (x.host && x.host === q.body)) || sc.station;
   if (!s.fcam) pl.enterFreeCam();
+  // (the station held over the world's day side, the star q.sun from overhead there: its place is an offset from its world, sc.stations' off)
+  if (q.sun != null && st.off) {
+    const Ls = V.norm(V.mul(body.c, -1)), o = st.off, k = V.len(o);
+    let perp = V.sub(o, V.mul(Ls, V.dot(o, Ls))); perp = V.len(perp) > 1e-6 ? V.norm(perp) : V.norm(V.cross(Ls, [0, 0, 1]));
+    st.off = V.mul(V.norm(V.add(V.mul(Ls, q.sun), V.mul(perp, Math.sqrt(1 - q.sun * q.sun)))), k);
+    st.c = V.add(body.c, st.off);
+  }
   const fr = W.stationFrame(st, sc.t), c = fr.c, out = V.norm(V.sub(c, body.c)), side = V.norm(V.cross(out, [0, 0, 1])), up = V.cross(side, out);
-  const P = V.add(c, V.mul(V.norm(V.add(V.add(out, V.mul(side, q.side ?? 0.5)), V.mul(up, q.up ?? 0.2))), q.dist));
+  const P = V.add(c, V.mul(V.norm(V.add(V.add(V.mul(out, q.out ?? 1), V.mul(side, q.side ?? 0.5)), V.mul(up, q.up ?? 0.2))), q.dist));
   const f = V.norm(V.sub(c, P)), r = V.norm(V.cross(f, up)), u = V.cross(r, f), sh = s.ship;
   sh.dock = null; sh.mode = 'normal'; sh.fr = { kind: 'station' }; sh.p = W.toStation(fr, V.add(P, V.mul(r, 0.4))).map((v) => v / 1000); sh.v = [0, 0, 0]; sh.gear = false;
   Object.assign(s.fcam, { p: P, f, r, u, hud: false, note: null });
@@ -100,19 +108,19 @@ const station = (p, q) => p.evaluate(async (q) => {
 const SCENES = {
   // Neptune: the ship 1500 km over the day side, seen from a little under it (its underside toward the world): the star behind it (the camera on its far side from the star), and lit from the side
   'neptune-back': { system: 'real:sol', setup: (p) => orbit(p, { body: 'neptune', sun: 0.55, altKm: 1500, cam: [-0.3, -1, 0.35], dist: 230 }) },
-  'neptune-side': { system: 'real:sol', setup: (p) => orbit(p, { body: 'neptune', sun: 0.7, altKm: 1500, cam: [-0.32, 0.15, 1], dist: 190, aim: 0.05, fov: 1.6 }) },
+  'neptune-side': { system: 'real:sol', setup: (p) => orbit(p, { body: 'neptune', sun: 0.7, altKm: 1500, cam: [0.1, 0.15, 1], dist: 170, aim: 0.22, fov: 1.6, roll: 0.95 }) },
   // Earth: the day side (the sun high), the terminator under the ship, and in Earth's shadow over the night side (the star cut: an eclipse)
-  'earth-day': { system: 'real:sol', setup: (p) => orbit(p, { body: 'earth', sun: 0.85, altKm: 420, cam: [-0.32, -0.3, 1], dist: 190, aim: 0.05, fov: 1.6 }) },
-  'earth-term': { system: 'real:sol', setup: (p) => orbit(p, { body: 'earth', sun: 0.1, altKm: 420, cam: [-0.32, 1, 0.6], dist: 190, aim: 0.05, fov: 1.6 }) },
+  'earth-day': { system: 'real:sol', setup: (p) => orbit(p, { body: 'earth', sun: 0.85, altKm: 420, cam: [0.1, -0.2, 1], dist: 170, aim: 0.22, fov: 1.6, roll: 0.95 }) },
+  'earth-term': { system: 'real:sol', setup: (p) => orbit(p, { body: 'earth', sun: 0.1, altKm: 420, cam: [0.1, 0.5, 1], dist: 170, aim: 0.22, fov: 1.6, roll: 0.95 }) },
   'earth-shadow': { system: 'real:sol', setup: (p) => orbit(p, { body: 'earth', sun: -0.45, altKm: 420, cam: [0.4, -0.6, 1], dist: 260 }) },
   // Mars by day
-  mars: { system: 'real:sol', setup: (p) => orbit(p, { body: 'mars', sun: 0.75, altKm: 300, cam: [-0.32, -0.3, 1], dist: 190, aim: 0.05, fov: 1.6 }) },
+  mars: { system: 'real:sol', setup: (p) => orbit(p, { body: 'mars', sun: 0.75, altKm: 300, cam: [0.1, -0.2, 1], dist: 170, aim: 0.22, fov: 1.6, roll: 0.95 }) },
   // Saturn, the ship 0.6 radii over its day side, the rings beyond
-  saturn: { system: 'real:sol', setup: (p) => orbit(p, { body: 'saturn', sun: 0.6, lat: 0.35, altKm: 36000, cam: [-0.32, -0.6, 1], dist: 190, aim: 0.05, fov: 1.6 }) },
+  saturn: { system: 'real:sol', setup: (p) => orbit(p, { body: 'saturn', sun: 0.6, lat: 0.35, altKm: 36000, cam: [0.1, -0.4, 1], dist: 170, aim: 0.15, fov: 1.6, roll: 0.95 }) },
   // the Moon: low lunar orbit, the day side
-  moon: { system: 'real:sol', setup: (p) => orbit(p, { body: 'luna', sun: 0.7, altKm: 100, cam: [-0.32, -0.3, 1], dist: 190, aim: 0.05, fov: 1.6 }) },
+  moon: { system: 'real:sol', setup: (p) => orbit(p, { body: 'luna', sun: 0.7, altKm: 100, cam: [0.1, -0.2, 1], dist: 170, aim: 0.22, fov: 1.6, roll: 0.95 }) },
   // a station over Earth, Earth behind it
-  station: { system: 'real:sol', settle: 12000, setup: (p) => station(p, { body: 'earth', dist: 1.6, side: 0.35, up: 0.35 }) },
+  station: { system: 'real:sol', settle: 12000, setup: (p) => station(p, { body: 'earth', sun: 0.7, dist: 1.6, out: -0.45, side: 1, up: 0.15 }) },
 };
 
 /** The picture as the page shows it, as a data URL, after `frames` frames. */

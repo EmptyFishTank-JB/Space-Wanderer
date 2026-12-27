@@ -38,8 +38,12 @@ export function albedoOf(bb) {
   return a;
 }
 
-/** How the strength and the shape are tuned: the light's share kept (1: as physics has it), the least worth sending, the patches of the sum, the most a channel's albedo may be over the color's luminance. */
-export const PS = { gain: 1, minE: 2e-4, rings: 12, around: 24, satCap: 2.2, airTint: 0.25 };
+/**
+ * How the strength and the shape are tuned: the light's share kept (1: as physics has it), the least worth sending, the patches of the sum, the maps' saturation kept (the painted maps
+ * are more saturated in linear light than the worlds' measured colors: Mars's red to blue about 4 to 1, Neptune's blue to red about 3.5 to 1, not 9 and 6), the most a channel's albedo
+ * may be over the color's luminance, the share of the air's own color laid over a world's.
+ */
+export const PS = { gain: 1, minE: 2e-4, rings: 10, around: 18, sat: 0.75, satCap: 2.2, airTint: 0.25 };
 
 const lin = (v) => Math.pow(v / 255, 2.2);
 const lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -67,18 +71,24 @@ export function colorGrid(tex, w, h, nx = 24, ny = 12) {
   return { nx, ny, rgb, meanLum: sw > 0 ? sl / sw : 0 };
 }
 /** A flat-colored world's grid (no map yet: its palette's main color), in the same form. */
-export function flatGrid(c) { const r = lin(c[0]), g = lin(c[1]), b = lin(c[2]); return { nx: 1, ny: 1, rgb: new Float32Array([r, g, b]), meanLum: lum(r, g, b) }; }
+export function flatGrid(c) {
+  const r = lin(c[0]), g = lin(c[1]), b = lin(c[2]), L = lum(r, g, b), cap = (v) => Math.max(0, Math.min(PS.satCap, 1 + (v / L - 1) * PS.sat));
+  return { nx: 1, ny: 1, rgb: new Float32Array([r, g, b]), meanLum: L, flat: L > 0 ? [cap(r), cap(g), cap(b)] : [1, 1, 1] };
+}
 
 /**
  * The world's albedo color at a body-frame direction (x, y along its turned equator's axes, z up its pole), linear: the
  * grid's cell, scaled so the map's mean luminance is A, each channel held to satCap times the cell's luminance and to 1.
  */
 function albedoAt(G, A, x, y, z, out) {
+  if (G.nx === 1 && G.ny === 1 && G.flat) { out[0] = G.flat[0] * A; out[1] = G.flat[1] * A; out[2] = G.flat[2] * A; return out; } // (one color: no lookup)
   const lat = Math.asin(z < -1 ? -1 : z > 1 ? 1 : z), lon = Math.atan2(y, x);
   let u = lon / (2 * Math.PI); u -= Math.floor(u);
   const ci = Math.min(G.nx - 1, Math.floor(u * G.nx)), cj = Math.min(G.ny - 1, Math.max(0, Math.floor((lat / Math.PI + 0.5) * G.ny)));
   const q = (cj * G.nx + ci) * 3, k = G.meanLum > 1e-6 ? A / G.meanLum : 0;
-  const r = G.rgb[q] * k, g = G.rgb[q + 1] * k, b = G.rgb[q + 2] * k, L = lum(r, g, b), cap = PS.satCap * L;
+  let r = G.rgb[q] * k, g = G.rgb[q + 1] * k, b = G.rgb[q + 2] * k;
+  const L = lum(r, g, b), cap = PS.satCap * L;
+  r = L + (r - L) * PS.sat; g = L + (g - L) * PS.sat; b = L + (b - L) * PS.sat;
   out[0] = Math.min(1, r, cap); out[1] = Math.min(1, g, cap); out[2] = Math.min(1, b, cap);
   return out;
 }
@@ -260,7 +270,7 @@ export function planetshineFrame(scene, P, opts = {}) {
   }
   cand.sort((x, y) => y.est - x.est);
   const lights = [];
-  for (const { b, A, d, RG } of cand.slice(0, n + 2)) {
+  for (const { b, A, d, RG } of cand.slice(0, n + 1)) {
     const lc = Math.hypot(b.c[0], b.c[1], b.c[2]) || 1, Ls = [-b.c[0] / lc, -b.c[1] / lc, -b.c[2] / lc];
     const S = RG ? ringShineOf(b, P, Ls, RG.ring, RG.kAt, RG.tint) : shineOf(b, P, Ls, A, opts.gridOf ? opts.gridOf(b) : flatGrid([160, 160, 160]), opts.tintOf ? opts.tintOf(b) : null);
     if (!S) continue;
