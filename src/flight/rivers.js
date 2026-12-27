@@ -562,10 +562,10 @@ export function applyRivers(list, px, py, pz, ux, uy, uz, sp, h0, h1, marks = fa
         // The bed is held as version 3's is: a stream measured from the ground before any river (held to b down a wall, it would cut a broad bench at its bed's height along the big valley)
         const b = k ? r1 : r0;
         ze = Math.min(Math.max(z, g - R.hmax), g - 0.5);
-        const cap = capOf(R, d, ze, s, t * L, t), u = W / Math.max(0.5, b - ze);
-        cut = Math.max(0, b - cap) * (1 - smooth(0, 1, u));
+        const cap = capOf(R, d, ze, s, t * L, t), u = W / Math.max(0.5, b - ze), su = 1 - smooth(0, 1, u);
+        cut = Math.max(0, b - cap) * su;
         const fade = (1 - smooth(0.75 * R.hmax, R.hmax, W)) * kb * (yn ? keepAt(cut) : 1);
-        hn = Math.min(h, b - cut * fade);
+        hn = smin(h, b - cut * fade, 0.2 * Math.max(0, g - ze) * su * fade); // (where it meets what is there, a bigger valley's wall or a piece of its own, rounded: inside its own walls only)
         if (marks && !k) wall = Math.max(wall, smooth(1, 8, h - hn)); // (a valley's wall: the card draws its gullies to its size)
       } else {
         ze = Math.min(Math.max(z, g - R.hmax), g - 0.5); cut = h - smin(h, capOf(R, d, ze, s, t * L), R.sk);
