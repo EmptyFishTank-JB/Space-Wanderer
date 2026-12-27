@@ -107,21 +107,33 @@ const len3 = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
 
 // ───────── the mesh ─────────
 class Mesh {
-  constructor() { this.P = []; this.N = []; this.UV = []; this.AO = []; this.MAT = []; this.W = []; this.I = []; }
-  get nv() { return this.P.length / 3; }
-  get tris() { return this.I.length / 3; }
-  v(p, n, u, v, mat, w, ao = 1) {
-    const l = len3(n[0], n[1], n[2]) || 1;
-    this.P.push(p[0], p[1], p[2]); this.N.push(n[0] / l, n[1] / l, n[2] / l); this.UV.push(u, v); this.MAT.push(mat); this.W.push(w[0], w[1], w[2], w[3]); this.AO.push(ao);
-    return this.nv - 1;
+  // (typed arrays grown by doubling: a tree's vertices are tens of thousands of numbers, and the garbage collector was most of the pool's time with plain arrays)
+  constructor() { this.cap = 1024; this.nv = 0; this.ni = 0; this.F = new Float32Array(this.cap * 15); this.MAT = new Uint8Array(this.cap); this.Ib = new Uint32Array(this.cap * 3); }
+  get tris() { return this.ni / 3; }
+  get I() { return this.Ib.subarray(0, this.ni); }
+  /** A vertex: place, normal (normalized here), uv, material, wind (4), occlusion; its number. Floats a vertex: p 0..2, n 3..5, uv 6..7, w 8..11, ao 12. */
+  v(px, py, pz, nx, ny, nz, u, vv, mat, w, ao = 1) {
+    if (this.nv >= this.cap) { this.cap *= 2; const F = new Float32Array(this.cap * 15); F.set(this.F); this.F = F; const M = new Uint8Array(this.cap); M.set(this.MAT); this.MAT = M; }
+    const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1, o = this.nv * 15, F = this.F;
+    F[o] = px; F[o + 1] = py; F[o + 2] = pz; F[o + 3] = nx / l; F[o + 4] = ny / l; F[o + 5] = nz / l; F[o + 6] = u; F[o + 7] = vv;
+    F[o + 8] = w[0]; F[o + 9] = w[1]; F[o + 10] = w[2]; F[o + 11] = w[3]; F[o + 12] = ao;
+    this.MAT[this.nv] = mat;
+    return this.nv++;
   }
-  quad(a, b, c, d) { this.I.push(a, b, c, a, c, d); }
+  push3(a, b, c) {
+    if (this.ni + 3 > this.Ib.length) { const I = new Uint32Array(this.Ib.length * 2); I.set(this.Ib); this.Ib = I; }
+    this.Ib[this.ni++] = a; this.Ib[this.ni++] = b; this.Ib[this.ni++] = c;
+  }
+  quad(a, b, c, d) { this.push3(a, b, c); this.push3(a, c, d); }
+  reset() { this.nv = 0; this.ni = 0; return this; }
 }
 /** A texel spot of an atlas tile (u, v in 0..1 of the tile, v 0 at a card's root: the tile's bottom row), as flora_lib.py uv(). */
+const UV = [0, 0];
 function uvOf(tile, u, v) {
-  const [c, r, w, h] = TILES[tile], pad = 0.5 / TILE;
+  const t = TILES[tile], pad = 0.5 / TILE;
   u = clamp(u, pad, 1 - pad); v = clamp(v, pad, 1 - pad);
-  return [((c + u * w) * TILE) / ATLAS, ((r + (1 - v) * h) * TILE) / ATLAS];
+  UV[0] = ((t[0] + u * t[2]) * TILE) / ATLAS; UV[1] = ((t[1] + (1 - v) * t[3]) * TILE) / ATLAS;
+  return UV;
 }
 /** Any unit vector square to d. */
 function perp(d) { const a = Math.abs(d[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]; const x = [a[1] * d[2] - a[2] * d[1], a[2] * d[0] - a[0] * d[2], a[0] * d[1] - a[1] * d[0]], l = len3(...x); return [x[0] / l, x[1] / l, x[2] / l]; }
@@ -145,31 +157,33 @@ function tube(m, pts, rs, sides, tile, wind, ao, cap = false, ribs = 0) {
     const w = cross(d, u), wi = wind(i), ai = ao(i), ring = [], tv = (along / circ) % 1;
     for (let s = 0; s <= sides; s++) {
       const ang = (2 * Math.PI * s) / sides, ca = Math.cos(ang), sa = Math.sin(ang);
-      const r = rs[i] * (ribs ? 1 - 0.18 * (0.5 - 0.5 * Math.cos(ang * ribs)) : 1), nn = [u[0] * ca + w[0] * sa, u[1] * ca + w[1] * sa, u[2] * ca + w[2] * sa];
-      const [tu, tvv] = uvOf(tile, s < sides ? ((s / sides) * wraps) % 1 : 0.999, tv);
-      ring.push(m.v([pts[i][0] + nn[0] * r, pts[i][1] + nn[1] * r, pts[i][2] + nn[2] * r], nn, tu, tvv, BARK, wi, ai));
+      const r = rs[i] * (ribs ? 1 - 0.18 * (0.5 - 0.5 * Math.cos(ang * ribs)) : 1), nx = u[0] * ca + w[0] * sa, ny = u[1] * ca + w[1] * sa, nz = u[2] * ca + w[2] * sa;
+      const t = uvOf(tile, s < sides ? ((s / sides) * wraps) % 1 : 0.999, tv);
+      ring.push(m.v(pts[i][0] + nx * r, pts[i][1] + ny * r, pts[i][2] + nz * r, nx, ny, nz, t[0], t[1], BARK, wi, ai));
     }
     rings.push(ring);
   }
   for (let i = 0; i < n - 1; i++) for (let s = 0; s < sides; s++) m.quad(rings[i][s], rings[i][s + 1], rings[i + 1][s + 1], rings[i + 1][s]);
   if (cap) {
-    const p = pts[n - 1], q = pts[n - 2], dn = norm([p[0] - q[0], p[1] - q[1], p[2] - q[2]]), [tu, tv] = uvOf(tile, 0.5, 0.5);
-    const tip = m.v([p[0] + dn[0] * rs[n - 1] * 0.6, p[1] + dn[1] * rs[n - 1] * 0.6, p[2] + dn[2] * rs[n - 1] * 0.6], dn, tu, tv, BARK, wind(n - 1), ao(n - 1));
-    for (let s = 0; s < sides; s++) m.I.push(rings[n - 1][s], rings[n - 1][s + 1], tip);
+    const p = pts[n - 1], q = pts[n - 2], dn = norm([p[0] - q[0], p[1] - q[1], p[2] - q[2]]), t = uvOf(tile, 0.5, 0.5), k = rs[n - 1] * 0.6;
+    const tip = m.v(p[0] + dn[0] * k, p[1] + dn[1] * k, p[2] + dn[2] * k, dn[0], dn[1], dn[2], t[0], t[1], BARK, wind(n - 1), ao(n - 1));
+    for (let s = 0; s < sides; s++) m.push3(rings[n - 1][s], rings[n - 1][s + 1], tip);
   }
 }
+const CARD_IDS = [0, 0, 0, 0];
 /**
  * A leaf card: a quad from c - right to c + right, from its root edge (c) out along up (the tile's v 0 at the root), its normals bent out from the crown's middle C by k (foliage lit as a
  * crown, not as flat cards), the wind from wr at the root to wt at the tip.
  */
 function card(m, c, right, up, tile, wr, wt, mat, C, k = 0.7) {
-  const n0 = norm(cross(right, up)), ids = [];
+  const n0 = norm(cross(right, up)), ids = CARD_IDS;
   for (let j = 0; j <= 1; j++) for (let i = 0; i <= 1; i++) {
-    const su = i ? 1 : -1, p = [c[0] + right[0] * su + up[0] * j, c[1] + right[1] * su + up[1] * j, c[2] + right[2] * su + up[2] * j];
-    let o = norm([p[0] - C[0], p[1] - C[1], p[2] - C[2]]);
-    const nn = norm([n0[0] + (o[0] - n0[0]) * k, n0[1] + (o[1] - n0[1]) * k, n0[2] + (o[2] - n0[2]) * k]);
-    const [u, v] = uvOf(tile, i, j), w = j ? wt : wr;
-    ids.push(m.v(p, nn, u, v, mat, w, 1));
+    const su = i ? 1 : -1, px = c[0] + right[0] * su + up[0] * j, py = c[1] + right[1] * su + up[1] * j, pz = c[2] + right[2] * su + up[2] * j;
+    let ox = px - C[0], oy = py - C[1], oz = pz - C[2];
+    const ol = Math.sqrt(ox * ox + oy * oy + oz * oz) || 1;
+    ox /= ol; oy /= ol; oz /= ol;
+    const t = uvOf(tile, i, j);
+    ids[j * 2 + i] = m.v(px, py, pz, n0[0] + (ox - n0[0]) * k, n0[1] + (oy - n0[1]) * k, n0[2] + (oz - n0[2]) * k, t[0], t[1], mat, j ? wt : wr, 1);
   }
   m.quad(ids[0], ids[1], ids[3], ids[2]);
 }
@@ -189,13 +203,14 @@ function flatCard(m, r, c, size, tile, wr, wt, mat, C) {
 }
 /** Darken what lies deep in a crown (by how far inside the ellipsoid C, radii it is, lower a little more) and the foot (the ground's shade), as flora_lib.py bake_crown_ao and ground_ao. */
 function bakeAo(m, C, R, k = 0.55, floor = 0.3) {
+  const F = m.F;
   for (let i = 0; i < m.nv; i++) {
-    const x = m.P[i * 3], y = m.P[i * 3 + 1], z = m.P[i * 3 + 2];
+    const o = i * 15, x = F[o], y = F[o + 1], z = F[o + 2];
     const qx = (x - C[0]) / R[0], qy = (y - C[1]) / R[1], qz = (z - C[2]) / R[2], rr = len3(qx, qy, qz);
     let ao = 1 - k * clamp(1 - rr) - 0.25 * clamp(-qz * 0.5 + 0.5) * clamp(1.2 - rr);
-    ao = Math.max(floor, Math.min(m.AO[i], ao));
+    ao = Math.max(floor, Math.min(F[o + 12], ao));
     if (z < 0.6) ao = Math.min(ao, 0.45 + 0.55 * clamp(z / 0.6));
-    m.AO[i] = ao;
+    F[o + 12] = ao;
   }
 }
 
@@ -365,7 +380,7 @@ function gridded(spots, g) {
 }
 
 /** A space-colonized tree's three levels: [Mesh, Mesh, Mesh]. */
-function* scTree(P, H, r) {
+function* scTree(P, H, r, scr) {
   const T = yield* colonize(P, H, r);
   // scaled to its height exactly (its skeleton's top at H less the leaves' reach above it)
   let top = 0;
@@ -387,8 +402,7 @@ function* scTree(P, H, r) {
     }
   }
   const windAt = (i, ch, leaf = 0) => [clamp(T.z[i] / Hs) ** 2, ch.order === 0 ? 0 : clamp(0.15 + dist[i] / Math.max(0.5, 0.6 * CR[0])), leaf, ch.ph];
-  return yield* levelsOf(r, function* (lod, c, r) {
-    const m = new Mesh();
+  return yield* levelsOf(r, scr, function* (lod, c, r, m) {
     let nb = 0;
     // the branches: thinner ones dropped at the coarser levels (and on each retry over the level's budget), fewer sides, fewer points
     const rMin = [tr * 0.07, tr * 0.2, tr * 0.42][lod] * 1.5 ** c;
@@ -439,7 +453,7 @@ const envRadii = (P, H) => (P.env ? [P.env.r * H, P.env.r * H, Math.max(0.2, ((P
 
 // ───────── L-system-like forms ─────────
 /** A conifer: a straight trunk; whorls of branches, shorter toward the top (a cone), drooping and rising at the tips, each with sprigs; needle sprays along them. Three levels. */
-function* conifer(P, H, r) {
+function* conifer(P, H, r, scr) {
   const cn = P.cone, tr = P.tr * H, base = cn.base * H, R = cn.r * H, C = [0, 0, base + (H - base) * 0.45], CR = [R, R, (H - base) * 0.55];
   // the plan: whorls up the trunk, each with its branches and their sprigs
   const whorls = [];
@@ -449,8 +463,8 @@ function* conifer(P, H, r) {
     for (let b = 0; b < nb; b++) br.push({ a: a0 + (b / nb) * 6.283 + (r() - 0.5) * 0.5, L: L * (0.8 + 0.4 * r()), el: -cn.droop * (1 - t) + 0.12 + (r() - 0.5) * 0.15, ph: r(), sprigs: [r(), r(), r(), r()] });
     whorls.push({ z, t, br });
   }
-  return yield* levelsOf(r, function* (lod, c, r) {
-    const m = new Mesh(), mat = LEAF;
+  return yield* levelsOf(r, scr, function* (lod, c, r, m) {
+    const mat = LEAF;
     const nT = lod === 0 ? 8 : lod === 1 ? 4 : 2, sides = [7, 5, 3][lod];
     const tp = Array.from({ length: nT + 1 }, (_, k) => [0, 0, -0.15 + (H * 0.98 + 0.15) * (k / nT)]);
     tube(m, tp, tp.map((p) => tr * (1 - 0.85 * clamp(p[2] / H)) * (p[2] < 0.5 ? 1.25 : 1)), sides, P.bark, (k) => [clamp(tp[k][2] / H) ** 2, 0, 0, 0.1], (k) => 0.7 + 0.3 * clamp(tp[k][2] / H), true);
@@ -488,14 +502,14 @@ function* conifer(P, H, r) {
 }
 
 /** A candelabra succulent: a short trunk, arms out and turning up, ribbed, a crown of shorter arms on the tallest; no leaves. Three levels. */
-function* candelabra(P, H, r) {
+function* candelabra(P, H, r, scr) {
   const tr = P.tr * H, trunkH = H * (0.25 + 0.15 * r()), arms = [], na = 3 + Math.floor(r() * 4), C = [0, 0, H * 0.55], CR = [H * 0.3, H * 0.3, H * 0.5];
   for (let k = 0; k < na; k++) {
     const a = (k / na) * 6.283 + r() * 0.6, z0 = trunkH * (0.7 + 0.3 * r()), out = H * (0.08 + 0.12 * r()), up = H * (0.95 - 0.25 * r()) - z0;
     arms.push({ a, z0, out, up, ph: r() });
   }
-  return yield* levelsOf(r, function* (lod) {
-    const m = new Mesh(), sides = [8, 6, 4][lod], ribs = lod === 0 ? 8 : lod === 1 ? 6 : 0;
+  return yield* levelsOf(r, scr, function* (lod, c, r, m) {
+    const sides = [8, 6, 4][lod], ribs = lod === 0 ? 8 : lod === 1 ? 6 : 0;
     tube(m, [[0, 0, -0.1], [0, 0, trunkH * 0.5], [0, 0, trunkH]], [tr * 1.1, tr, tr * 0.9], sides, P.bark, (k) => [0, 0, 0, 0.2], () => 0.85, false, ribs);
     for (const A of arms) {
       const c = Math.cos(A.a), s = Math.sin(A.a), n = lod === 0 ? 6 : lod === 1 ? 4 : 3, pts = [];
@@ -509,11 +523,11 @@ function* candelabra(P, H, r) {
 }
 
 /** An ocotillo: whips fanning up from the foot, thin and a little bent, tiny leaves along their upper half. Three levels. */
-function* ocotillo(P, H, r) {
+function* ocotillo(P, H, r, scr) {
   const nw = 9 + Math.floor(r() * 8), whips = [], C = [0, 0, H * 0.5], CR = [H * 0.4, H * 0.4, H * 0.5];
   for (let k = 0; k < nw; k++) { const a = r() * 6.283, sp = 0.15 + 0.35 * r(); whips.push({ d: norm([Math.cos(a) * sp, Math.sin(a) * sp, 1]), L: H * (0.7 + 0.3 * r()), bow: (r() - 0.5) * 0.2, ph: r(), lv: [r(), r(), r(), r(), r(), r()] }); }
-  return yield* levelsOf(r, function* (lod, c, r) {
-    const m = new Mesh(), mat = LEAF;
+  return yield* levelsOf(r, scr, function* (lod, c, r, m) {
+    const mat = LEAF;
     whips.forEach((w, wi) => {
       if (lod === 2 && wi % 2) return;
       const n = lod === 0 ? 5 : 3, pts = [];
@@ -533,41 +547,45 @@ function* ocotillo(P, H, r) {
 }
 
 /** The three levels from build(lod, c, r) (a Mesh), each built again coarser (c = 1, 2, ...) while it is over its triangle budget; each level's draws its own (r: from the tree's). */
-function* levelsOf(r0, build) {
+function* levelsOf(r0, scr, build) {
   const seed = Math.floor(r0() * 4294967296), out = [];
   for (let lod = 0; lod < 3; lod++) {
     let m;
-    for (let c = 0; c < 8; c++) { m = yield* build(lod, c, rng(seed + lod * 7919 + c * 104729)); if (m.tris <= LOD_TRIS[lod]) break; yield; }
+    for (let c = 0; c < 8; c++) { m = scr[lod].reset(); yield* build(lod, c, rng(seed + lod * 7919 + c * 104729), m); if (m.tris <= LOD_TRIS[lod]) break; yield; }
     out.push(m);
     yield;
   }
   return out;
 }
 
+/** A set of three meshes to build a tree's levels in (a pool's job keeps one and reuses it tree after tree: packTree copies a tree out before the next is built). */
+export const scratch = () => [new Mesh(), new Mesh(), new Mesh()];
+
 /** One species-variant's three levels, as a generator yielding between pieces of work (each well under a millisecond on a desktop). */
-export function* buildTree(id, P, v, seedKey = id) {
+export function* buildTree(id, P, v, seedKey = id, scr = scratch()) {
   const r = rng(hashStr(`${seedKey}:${v}`)), H = genHeight(P, v);
-  if (P.form === 'conifer') return yield* conifer(P, H, r);
-  if (P.form === 'candelabra') return yield* candelabra(P, H, r);
-  if (P.form === 'ocotillo') return yield* ocotillo(P, H, r);
-  return yield* scTree(P, H, r);
+  if (P.form === 'conifer') return yield* conifer(P, H, r, scr);
+  if (P.form === 'candelabra') return yield* candelabra(P, H, r, scr);
+  if (P.form === 'ocotillo') return yield* ocotillo(P, H, r, scr);
+  return yield* scTree(P, H, r, scr);
 }
 
 /** The three levels packed in the flora's vertex layout, with their bounds: { vertex (Uint8Array), index (Uint32Array, from 0), lods: [{ first, count }], h, r, zmin }. base: the first vertex's number. */
 export function packTree(levels, base = 0) {
-  const nv = levels.reduce((s, m) => s + m.nv, 0), ni = levels.reduce((s, m) => s + m.I.length, 0);
+  const nv = levels.reduce((s, m) => s + m.nv, 0), ni = levels.reduce((s, m) => s + m.ni, 0);
   const buf = new ArrayBuffer(nv * STRIDE), dv = new DataView(buf), index = new Uint32Array(ni), lods = [];
   let o = 0, vi = 0, ii = 0, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   const q = (x) => Math.max(-127, Math.min(127, Math.round(x * 127))), u16 = (x) => Math.max(0, Math.min(65535, Math.round(x * 65535))), u8 = (x) => Math.max(0, Math.min(255, Math.round(x * 255)));
   levels.forEach((m, L) => {
     const first = ii, v0 = vi;
+    const F = m.F;
     for (let i = 0; i < m.nv; i++, o += STRIDE) {
-      const x = m.P[i * 3], y = m.P[i * 3 + 1], z = m.P[i * 3 + 2];
+      const f = i * 15, x = F[f], y = F[f + 1], z = F[f + 2];
       dv.setFloat32(o, x, true); dv.setFloat32(o + 4, y, true); dv.setFloat32(o + 8, z, true);
-      dv.setInt8(o + 12, q(m.N[i * 3])); dv.setInt8(o + 13, q(m.N[i * 3 + 1])); dv.setInt8(o + 14, q(m.N[i * 3 + 2])); dv.setInt8(o + 15, 0);
-      dv.setUint16(o + 16, u16(m.UV[i * 2]), true); dv.setUint16(o + 18, u16(m.UV[i * 2 + 1]), true);
-      dv.setUint8(o + 20, u8(m.AO[i])); dv.setUint8(o + 21, m.MAT[i] & 255); dv.setUint8(o + 22, 0); dv.setUint8(o + 23, 0);
-      dv.setUint8(o + 24, u8(m.W[i * 4])); dv.setUint8(o + 25, u8(m.W[i * 4 + 1])); dv.setUint8(o + 26, u8(m.W[i * 4 + 2])); dv.setUint8(o + 27, u8(m.W[i * 4 + 3] % 1));
+      dv.setInt8(o + 12, q(F[f + 3])); dv.setInt8(o + 13, q(F[f + 4])); dv.setInt8(o + 14, q(F[f + 5])); dv.setInt8(o + 15, 0);
+      dv.setUint16(o + 16, u16(F[f + 6]), true); dv.setUint16(o + 18, u16(F[f + 7]), true);
+      dv.setUint8(o + 20, u8(F[f + 12])); dv.setUint8(o + 21, m.MAT[i] & 255); dv.setUint8(o + 22, 0); dv.setUint8(o + 23, 0);
+      dv.setUint8(o + 24, u8(F[f + 8])); dv.setUint8(o + 25, u8(F[f + 9])); dv.setUint8(o + 26, u8(F[f + 10])); dv.setUint8(o + 27, u8(F[f + 11] % 1));
       if (L === 0) { if (x < lo[0]) lo[0] = x; if (y < lo[1]) lo[1] = y; if (z < lo[2]) lo[2] = z; if (x > hi[0]) hi[0] = x; if (y > hi[1]) hi[1] = y; if (z > hi[2]) hi[2] = z; }
       vi++;
     }
@@ -604,12 +622,12 @@ export function genPool(key, set, ms = Infinity) {
 export const dropGenPools = () => pools.clear();
 
 function* poolJob(key, set) {
-  const species = new Map(), sv = [], parts = [];
+  const species = new Map(), sv = [], parts = [], scr = scratch();
   let nv = 0, ni = 0;
   for (const [id, P] of Object.entries(set)) {
     const row = { id, kind: P.kind, stiff: P.stiff, family: P.family, gen: true, variants: [] };
     for (let v = 0; v < P.variants && sv.length < GEN_SLOTS; v++) {
-      const levels = yield* buildTree(id, P, v, key === 'earth' ? id : `${key}:${id}`);
+      const levels = yield* buildTree(id, P, v, key === 'earth' ? id : `${key}:${id}`, scr);
       const pk = packTree(levels, nv);
       parts.push(pk);
       const iOff = ni;
