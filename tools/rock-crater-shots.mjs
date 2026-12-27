@@ -24,13 +24,13 @@ const ROOTS = { before: path.resolve(opt('--root', HERE)) };
 // name, system, body, terrain version, latitude and longitude (degrees), camera distance and height (m), the sun's height (sin), the downward look (share of the height to aim under the target), what
 const V = (name, system, body, tv, lat, lon, dist, up, sun, what) => ({ name, system, body, tv, lat, lon, dist, up, sun, what });
 const VIEWS = [
-  V('earth-rocks', 'real:sol', 'earth', 3, -22.0, -67.5, 28, 2.2, 0.35, 'Earth, the Altiplano, from 2 m (version 3)'),
-  V('mars-rocks', 'real:sol', 'mars', 3, -4.6, 137.4, 28, 2.2, 0.35, 'Mars, Gale crater, from 2 m (version 3)'),
-  V('moon-rocks', 'real:sol', 'luna', 3, -9.0, 15.5, 28, 2.2, 0.3, 'The Moon, the Descartes highlands, from 2 m (version 3)'),
-  V('v4-rocks', 'mw1:0.-6.-2.3', 'p2', 4, 0, 0, 28, 2.2, 0.35, 'A version 4 world (0.-6.-2.3 p2), on its highest ground, from 2 m'),
+  V('earth-rocks2', 'real:sol', 'earth', 3, 36.5, -110.5, 28, 2.2, 0.35, 'Earth, the Colorado Plateau, from 2 m (version 3)'),
+  V('mars-rocks2', 'real:sol', 'mars', 3, -4.6, 137.4, 28, 2.2, 0.35, 'Mars, Gale crater, from 2 m (version 3)'),
+  V('moon-rocks2', 'real:sol', 'luna', 3, -9.0, 15.5, 28, 2.2, 0.3, 'The Moon, the Descartes highlands, from 2 m (version 3)'),
+  V('v4-rocks2', 'mw1:0.-6.-2.3', 'p2', 4, 0, 0, 28, 2.2, 0.35, 'A version 4 world (0.-6.-2.3 p2), on its highest ground, from 2 m'),
   V('moon-craters', 'real:sol', 'luna', 3, -9.0, 15.5, 5000, 2500, 0.3, 'The Moon, the Descartes highlands, from 2.5 km (version 3)'),
   V('mars-craters', 'real:sol', 'mars', 3, -4.6, 137.4, 5000, 2500, 0.35, 'Mars, Gale crater, from 2.5 km (version 3)'),
-  V('moon-rover', 'real:sol', 'luna', 3, -9.0, 15.5, 60, 9, 0.3, 'The Moon, the Descartes highlands, from 9 m (version 3)'),
+  V('moon-rover2', 'real:sol', 'luna', 3, -9.0, 15.5, 60, 9, 0.3, 'The Moon, the Descartes highlands, from 9 m (version 3)'),
 ];
 const D = Math.PI / 180;
 
@@ -51,10 +51,19 @@ function planView(q) {
     n = best.d;
   }
   const sunAt = (t) => { advance(sc, t); return toBody(body, v3.norm(v3.mul(body.c, -1))); };
+  const tan = (m) => { const t1 = norm(v3.cross(m, Math.abs(m[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])); return [t1, v3.cross(m, t1)]; };
+  if (q.dist < 200) { // (near the ground: the levelest spot within 3 km, so the view is across the ground and not into a hillside)
+    const [a1, a2] = tan(n), slopeAt = (m) => { const [b1, b2] = tan(m), h0 = relief(body, m); let w = 0; for (const [x, y] of [[1, 0], [0, 1], [-1, 0], [0, -1], [0.7, 0.7], [-0.7, -0.7]]) { const o = norm(v3.add(v3.mul(m, Rm), v3.add(v3.mul(b1, x * 40), v3.mul(b2, y * 40)))); w = Math.max(w, Math.abs(relief(body, o) - h0) * 1000 / 40); } return w; };
+    let best = { m: n, w: slopeAt(n) };
+    for (let i = 1; i <= 80; i++) { const r = 3000 * Math.sqrt(i / 80), a = i * 2.39996, m = norm(v3.add(v3.mul(n, Rm), v3.add(v3.mul(a1, r * Math.cos(a)), v3.mul(a2, r * Math.sin(a))))), w = slopeAt(m); if (w < best.w) best = { m, w }; }
+    n = best.m;
+  }
   const s = pickSunTime(n, sunAt, mt0, body.period || 86400, { steps: 960, want: q.sun }), sun = sunAt(s.t);
-  const t1 = norm(v3.cross(n, Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), t2 = v3.cross(n, t1), sh = norm(v3.sub(sun, v3.mul(n, v3.dot(sun, n))));
+  const [t1, t2] = tan(n), sh = norm(v3.sub(sun, v3.mul(n, v3.dot(sun, n))));
+  // (the sun from the side and a little behind near the ground, so the rocks are lit and cast their shadows across the view; across the light from high up)
+  const want = q.dist < 200 ? 125 : 70;
   let way = t1, bestS = -1e9;
-  for (let k = 0; k < 16; k++) { const a = k * 22.5 * D, o = norm(v3.add(v3.mul(t1, Math.cos(a)), v3.mul(t2, Math.sin(a)))), ang = Math.acos(Math.max(-1, Math.min(1, v3.dot(v3.mul(o, -1), sh)))) / D, sc2 = -Math.abs(ang - 70); if (sc2 > bestS) { bestS = sc2; way = o; } }
+  for (let k = 0; k < 16; k++) { const a = k * 22.5 * D, o = norm(v3.add(v3.mul(t1, Math.cos(a)), v3.mul(t2, Math.sin(a)))), ang = Math.acos(Math.max(-1, Math.min(1, v3.dot(v3.mul(o, -1), sh)))) / D, sc2 = -Math.abs(ang - want); if (sc2 > bestS) { bestS = sc2; way = o; } }
   const c = norm(v3.add(v3.mul(n, Rm), v3.mul(way, q.dist))), p = v3.mul(c, R + relief(body, c) + q.up / 1000), aim = v3.mul(n, R + relief(body, n));
   const look = lookFrame(p, aim, n);
   return { name: q.name, what: q.what, system: q.system, body: q.body, tv: q.tv, mt: s.t, sunSin: +s.sin.toFixed(3), p: look.p, f: look.f, u: look.u };
