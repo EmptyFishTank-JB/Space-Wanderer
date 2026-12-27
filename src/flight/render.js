@@ -1959,6 +1959,7 @@ export class SpaceRenderer {
     if (life && (herdSpeciesOf(body).length || body.b.authored === 'nyxar')) { const pi = layers.findIndex((l) => l[0] === 'plant'); if (pi >= 0) layers.splice(pi, 1); }
     const rockGrain = grainRock(type);
     const v2 = versionOf(body) >= TERRAIN_V2;
+    if (v2) { layers.push(['outcrop', 60, 1500, 0]); if (sink) layers.push(['pebble', 2.5, 32, 0]); } // (stage 3, scatter.js: outcrops on steep ground, felt, so the processor draws them too; pebbles the card's only)
     const bodyKey = `${(this.o && this.o.scene && this.o.scene.sys.id) || ''}:${body.id}${v2 ? ':v2' : ''}`;
     if (!this.detailCache || this.detailCache.body !== bodyKey) this.detailCache = { body: bodyKey, cells: new Map(), wins: [], scatter: {} };
     const cache = this.detailCache.cells, seed = body.seed || 1;
@@ -1980,13 +1981,13 @@ export class SpaceRenderer {
       const rel = v3.mul(v3.sub(it.G, eyeB), 1000), dist = v3.len(rel);
       if (dist > reach) return;
       // (drawn by the processor, a thing under half a pixel across would put nothing in the picture (its triangles cover no pixel's middle): left out, which is most of a small picture's tufts and stones)
-      if (!sink && kind !== 'herd' && FOCAL * (kind === 'plant' ? (it.h2 > 0.8 ? 3 + it.h1 * 5 : 0.5 + it.h1 * 1.6) : kind === 'boulder' ? 2 * (2 + it.h1 * it.h1 * 9) : 2 * (0.2 + it.h1 * 0.6)) < dist * 0.45) return;
+      if (!sink && kind !== 'herd' && FOCAL * (kind === 'plant' ? (it.h2 > 0.8 ? 3 + it.h1 * 5 : 0.5 + it.h1 * 1.6) : it.rock && it.rock.lift !== undefined ? 2 * it.rock.s0 : kind === 'boulder' ? 2 * (2 + it.h1 * it.h1 * 9) : 2 * (0.2 + it.h1 * 0.6)) < dist * 0.45) return;
       const at = (a, b, c) => v3.add(rel, v3.add(v3.add(v3.mul(it.east, a), v3.mul(it.north, b)), v3.mul(it.nn, c)));
       drawn++;
       if (kind === 'boulder' || kind === 'stone') {
         // a faceted lump (rocks.js: the same facets the wheels and the landing gear stand on): its feet sunk, its shoulders near, its crown;
         // each facet shaded by the light on it and tinted its own way, a grain of rock laid on near ones; from afar, just the feet and the crown
-        const rk = it.rock || (it.rock = rockOf(kind, i, j, seed)), near = dist < ROCK_NEAR[kind], tris = near ? rk.hi : rk.lo, off = near ? 0 : rk.hi.length;
+        const rk0 = it.rock || (it.rock = rockOf(kind, i, j, seed)), rk = sink ? rk0 : rk0.cpu || rk0, near = dist < (ROCK_NEAR[kind] ?? 200), tris = near ? rk.hi : rk.lo, off = near ? 0 : rk.hi.length; // (a stage 3 pool rock: the processor keeps a few facets, rk0.cpu; the card draws the pool's own)
         const dryC = dryRock(body, it), base = mix(mix(rockC, dryC || mul(pal.land || pal.base || [120, 110, 100], 0.95), dryC ? 0.9 : 0.75), it.h3 > 0.5 ? [92, 76, 64] : [70, 74, 82], 0.1 + 0.2 * it.h1), c0 = mul(base, 0.85 + it.h2 * 0.5);
         // (the card's seamless look: a rock grows out of the ground over the last quarter of its reach instead of standing there at once, and its shape morphs to the far one over the last third of its near range)
         if (sink) { const sm = o.post && o.post.seamless, sc = sm ? 1 - smooth01((dist / reach - 0.75) / 0.25) : 1, w = sm ? 1 - smooth01((dist / ROCK_NEAR[kind] - 0.65) / 0.35) : near ? 1 : 0; sink.rocks.push({ key: it.id ? `${seed}:${it.id}` : `${kind}:${seed}:${i}:${j}`, it, rk, rel, near: near && w > 0, w, sc, c0, tile: Math.min(3, Math.max(0.5, rk.s0 * 0.4)) }); return; }

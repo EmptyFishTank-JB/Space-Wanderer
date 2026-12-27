@@ -37,7 +37,7 @@ export const scatterLayers = () => [...LAYERS.values()];
 
 const stony = (b) => STONY[b.b.type] ?? 0.7;
 /** The rocks' density here against the world's (stage 3): its clusters, the slope, the height and, on version 4, the climate's rain and biome. At most ROCK_BOOST. */
-export const ROCK_BOOST = 2.5;
+export const ROCK_BOOST = 3.5;
 /** A biome's rocks against the world's (planet-climate.js BIOMES order): bare cold and dry ground has more, forests and rainforests far fewer (soil and litter cover them). */
 export const BIOME_ROCK = [0.9, 1.5, 0.55, 1.6, 1.15, 0.6, 0.45, 0.3, 1.1, 1.5, 0.75, 0.5, 0.28];
 const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -45,10 +45,10 @@ export function rockLocal(body, layer, dir, pose, hKm) {
   const Rm = body.R * 1000, cs = layer.cellM * (layer.id === 'outcrop' ? 4 : 7), sd = ((body.seed || 1) + layer.off * 3) | 0;
   // clusters: a field of rock-strewn patches and bare ground between, two scales of noise on the ground's meters (no face, no seam)
   const c = 0.5 + 0.5 * (0.7 * vnoise((dir[0] * Rm) / cs, (dir[1] * Rm) / cs, (dir[2] * Rm) / cs, sd) + 0.3 * vnoise((dir[0] * Rm) / (cs * 0.35), (dir[1] * Rm) / (cs * 0.35), (dir[2] * Rm) / (cs * 0.35), sd + 9));
-  let k = 0.1 + 2.1 * c * c;
+  let k = (0.1 + 2.1 * c * c) / 0.62; // (its mean about 1: the world's density, gathered into patches)
   const sl = pose.slope;
   if (layer.id === 'outcrop') k *= sstep((layer.minSlope * Math.PI) / 180, ((layer.minSlope + 14) * Math.PI) / 180, sl) * 1.6;
-  else k *= 0.55 + 0.8 * sstep(0.05, 0.42, sl);
+  else k *= (0.55 + 0.8 * sstep(0.05, 0.42, sl)) / 0.75;
   if (body.relief > 0) k *= 0.8 + 0.45 * Math.max(0, Math.min(1, hKm / body.relief));
   if (body.terrainVersion >= 4) { const pf = planetFlags(body, dir, hKm); if (pf && pf.biome != null) k *= BIOME_ROCK[pf.biome] ?? 1; }
   return Math.min(ROCK_BOOST, k);
