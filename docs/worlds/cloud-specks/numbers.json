@@ -1,0 +1,280 @@
+{
+ "realGpu": false,
+ "system": "real:sol",
+ "body": "earth",
+ "T": 7200.25,
+ "rows": [
+  {
+   "view": "ground",
+   "before": {
+    "hf": 3.91,
+    "speckE": 3.73,
+    "specks": 0.0105,
+    "mean": 239.86,
+    "n": 21259,
+    "preSpeckE": 4.93,
+    "preMean": 247.27,
+    "frameMs": 565.6
+   },
+   "after": {
+    "hf": 0.38,
+    "speckE": 0.28,
+    "specks": 0,
+    "mean": 238.94,
+    "n": 21259,
+    "preSpeckE": 0.07,
+    "preMean": 246.26,
+    "frameMs": 315.4
+   },
+   "hfRatio": 0.097,
+   "speckERatio": 0.075,
+   "speckRatio": 0,
+   "maskPx": 21259,
+   "upsampleMs": {
+    "old": 2.719,
+    "soft": 6.613,
+    "layersOld": 15.2,
+    "layersSoft": 21.725,
+    "err": 0
+   }
+  },
+  {
+   "view": "cab",
+   "before": {
+    "hf": 12.35,
+    "speckE": 15.73,
+    "specks": 0.0443,
+    "mean": 224.55,
+    "n": 4586,
+    "preSpeckE": 23.03,
+    "preMean": 230.25,
+    "frameMs": 366
+   },
+   "after": {
+    "hf": 0.54,
+    "speckE": 0.37,
+    "specks": 0,
+    "mean": 222.21,
+    "n": 4586,
+    "preSpeckE": 0.22,
+    "preMean": 227.75,
+    "frameMs": 654.8
+   },
+   "hfRatio": 0.044,
+   "speckERatio": 0.024,
+   "speckRatio": 0,
+   "maskPx": 4586,
+   "upsampleMs": {
+    "old": 1.456,
+    "soft": 4.856,
+    "layersOld": 8.15,
+    "layersSoft": 12.325,
+    "err": 0
+   }
+  },
+  {
+   "view": "cockpit",
+   "before": {
+    "hf": 166.38,
+    "speckE": 126.92,
+    "specks": 0.0571,
+    "mean": 204.84,
+    "n": 10421,
+    "preSpeckE": 10.78,
+    "preMean": 233.69,
+    "frameMs": 189.6
+   },
+   "after": {
+    "hf": 159.95,
+    "speckE": 121.38,
+    "specks": 0.0391,
+    "mean": 202.5,
+    "n": 10421,
+    "preSpeckE": 1.91,
+    "preMean": 231.18,
+    "frameMs": 184.6
+   },
+   "hfRatio": 0.961,
+   "speckERatio": 0.956,
+   "speckRatio": 0.685,
+   "maskPx": 10421,
+   "upsampleMs": {
+    "old": 1.513,
+    "soft": 4.75,
+    "layersOld": 7.5,
+    "layersSoft": 10.95,
+    "err": 0
+   }
+  },
+  {
+   "view": "km1_5",
+   "before": {
+    "hf": 26.88,
+    "speckE": 12.04,
+    "specks": 0.029,
+    "mean": 177.39,
+    "n": 20732,
+    "preSpeckE": 15.37,
+    "preMean": 179.13,
+    "frameMs": 195
+   },
+   "after": {
+    "hf": 12.27,
+    "speckE": 2.59,
+    "specks": 0.0022,
+    "mean": 171.34,
+    "n": 20732,
+    "preSpeckE": 2.88,
+    "preMean": 172.65,
+    "frameMs": 242.8
+   },
+   "hfRatio": 0.456,
+   "speckERatio": 0.215,
+   "speckRatio": 0.076,
+   "maskPx": 20732,
+   "upsampleMs": {
+    "old": 2.644,
+    "soft": 7.338,
+    "layersOld": 22.1,
+    "layersSoft": 26.5,
+    "err": 0
+   }
+  },
+  {
+   "view": "km4",
+   "before": {
+    "hf": 51.23,
+    "speckE": 33.74,
+    "specks": 0.0831,
+    "mean": 189.18,
+    "n": 21433,
+    "preSpeckE": 52.59,
+    "preMean": 191.94,
+    "frameMs": 140
+   },
+   "after": {
+    "hf": 20.7,
+    "speckE": 10.19,
+    "specks": 0.0183,
+    "mean": 179.16,
+    "n": 21433,
+    "preSpeckE": 12.86,
+    "preMean": 181.1,
+    "frameMs": 136.8
+   },
+   "hfRatio": 0.404,
+   "speckERatio": 0.302,
+   "speckRatio": 0.22,
+   "maskPx": 21433,
+   "upsampleMs": {
+    "old": 1.619,
+    "soft": 4.831,
+    "layersOld": 32.675,
+    "layersSoft": 37.575,
+    "err": 0
+   }
+  },
+  {
+   "view": "km10",
+   "before": {
+    "hf": 99.73,
+    "speckE": 80.22,
+    "specks": 0.1676,
+    "mean": 157.38,
+    "n": 35577,
+    "preSpeckE": 128.17,
+    "preMean": 158.73,
+    "frameMs": 131.1
+   },
+   "after": {
+    "hf": 10.98,
+    "speckE": 6.29,
+    "specks": 0.0062,
+    "mean": 139.4,
+    "n": 35577,
+    "preSpeckE": 7.31,
+    "preMean": 139.56,
+    "frameMs": 113.3
+   },
+   "hfRatio": 0.11,
+   "speckERatio": 0.078,
+   "speckRatio": 0.037,
+   "maskPx": 35577,
+   "upsampleMs": {
+    "old": 1.537,
+    "soft": 4.813,
+    "layersOld": 17.875,
+    "layersSoft": 21.925,
+    "err": 0
+   }
+  },
+  {
+   "view": "km60",
+   "before": {
+    "hf": 99.22,
+    "speckE": 81.9,
+    "specks": 0.1788,
+    "mean": 139.75,
+    "n": 35955,
+    "preSpeckE": 124.9,
+    "preMean": 140.9,
+    "frameMs": 104
+   },
+   "after": {
+    "hf": 5.78,
+    "speckE": 4.39,
+    "specks": 0.0021,
+    "mean": 125.63,
+    "n": 35955,
+    "preSpeckE": 5.1,
+    "preMean": 125.85,
+    "frameMs": 121.9
+   },
+   "hfRatio": 0.058,
+   "speckERatio": 0.054,
+   "speckRatio": 0.012,
+   "maskPx": 35955,
+   "upsampleMs": {
+    "old": 1.519,
+    "soft": 4.837,
+    "layersOld": 23.975,
+    "layersSoft": 21.275,
+    "err": 0
+   }
+  },
+  {
+   "view": "orbit",
+   "before": {
+    "hf": 133.23,
+    "speckE": 113.16,
+    "specks": 0.2093,
+    "mean": 121.66,
+    "n": 32457,
+    "preSpeckE": 171.8,
+    "preMean": 122.48,
+    "frameMs": 165.7
+   },
+   "after": {
+    "hf": 4.73,
+    "speckE": 4.12,
+    "specks": 0.0018,
+    "mean": 109.18,
+    "n": 32457,
+    "preSpeckE": 4.9,
+    "preMean": 109.22,
+    "frameMs": 117
+   },
+   "hfRatio": 0.036,
+   "speckERatio": 0.036,
+   "speckRatio": 0.009,
+   "maskPx": 32457,
+   "upsampleMs": {
+    "old": 1.525,
+    "soft": 4.788,
+    "layersOld": 7.075,
+    "layersSoft": 10.3,
+    "err": 0
+   }
+  }
+ ]
+}

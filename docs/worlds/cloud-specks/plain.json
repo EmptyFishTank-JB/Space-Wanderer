@@ -1,0 +1,83 @@
+{
+ "realGpu": false,
+ "system": "real:sol",
+ "body": "earth",
+ "T": 7200.25,
+ "rows": [
+  {
+   "view": "cab",
+   "before": {
+    "hf": 54.19,
+    "speckE": 86.64,
+    "specks": 0.1033,
+    "mean": 195.58,
+    "n": 5226,
+    "preSpeckE": 92.18,
+    "preMean": 197.37
+   },
+   "after": {
+    "hf": 0.83,
+    "speckE": 0.54,
+    "specks": 0,
+    "mean": 196.52,
+    "n": 5226,
+    "preSpeckE": 0.5,
+    "preMean": 198.09
+   },
+   "hfRatio": 0.015,
+   "speckERatio": 0.006,
+   "speckRatio": 0,
+   "maskPx": 5226
+  },
+  {
+   "view": "km10",
+   "before": {
+    "hf": 139.87,
+    "speckE": 119.42,
+    "specks": 0.207,
+    "mean": 138.83,
+    "n": 31117,
+    "preSpeckE": 123.58,
+    "preMean": 139.16
+   },
+   "after": {
+    "hf": 13.54,
+    "speckE": 7.47,
+    "specks": 0.0117,
+    "mean": 140.49,
+    "n": 31117,
+    "preSpeckE": 7.64,
+    "preMean": 140.6
+   },
+   "hfRatio": 0.097,
+   "speckERatio": 0.063,
+   "speckRatio": 0.057,
+   "maskPx": 31117
+  },
+  {
+   "view": "orbit",
+   "before": {
+    "hf": 185.17,
+    "speckE": 171.62,
+    "specks": 0.2619,
+    "mean": 110.95,
+    "n": 32439,
+    "preSpeckE": 173.82,
+    "preMean": 111.09
+   },
+   "after": {
+    "hf": 5.62,
+    "speckE": 5.14,
+    "specks": 0.0065,
+    "mean": 110.44,
+    "n": 32439,
+    "preSpeckE": 5.05,
+    "preMean": 110.46
+   },
+   "hfRatio": 0.03,
+   "speckERatio": 0.03,
+   "speckRatio": 0.025,
+   "maskPx": 32439
+  }
+ ]
+}

@@ -22,10 +22,10 @@ import { FFT_N, FOAM_TAU } from './sea-fft.js';
 import { seaMaskOf, coastNear } from './sea.js';
 import { shoreRegionGen, latticeOf, REGION, SHORE } from './shore.js';
 import { SEA_FS_CLOUD3D } from './gpu-cloud3d-glsl.js';
-import { cloudFrame, packCloudBlock, layerState } from './gpu-cloud3d.js';
+import { cloudFrame, packCloudBlock, layerState, cloudSmoothOn } from './gpu-cloud3d.js';
 import { cloudTurns, weatherClock, fogPoolOf, weatherKnobsOf, seaShareScale } from './weather.js';
 import { canyonFogSlots } from './canyon-fog.js';
-import { SEA_FS_CLOUDL, SEA_FS_CLOUDL_UP, SEA_FS_WXDBG, SEA_FS_SHADOW, SEA_FS_VEIL } from './gpu-cloud-layers-glsl.js';
+import { SEA_FS_CLOUDL, SEA_FS_CLOUDL_UP, SEA_FS_CLOUDL_SOFT, SEA_FS_WXDBG, SEA_FS_SHADOW, SEA_FS_VEIL } from './gpu-cloud-layers-glsl.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { CLOUD_NODES, CLOUD_NODES_H } from './gpu-clouds.js';
 import { OCEAN_FLOATS } from './gpu-ocean.js';
@@ -116,7 +116,7 @@ export class GpuSea {
     this.levelU = gl.getUniformLocation(this.mesh, 'uLevel');
     this.makeFFT(dev, kicked);
     this.makeMeshIndices();
-    this.cloud3d = null; this.cloudL = null; this.cloudUp = null; this.shade = null; this.veil = null; this.storm = null;
+    this.cloud3d = null; this.cloudL = null; this.cloudUp = null; this.cloudSoft = null; this.hfCol = null; this.shade = null; this.veil = null; this.storm = null;
     this.lz = { shade: { st: 'idle' }, storm: { st: 'idle' } };
     this.hf = null; this.dbg = null; this.shTex = null; this.shFb = null;
     // (no staged warm-up: everything now, as it always was)
@@ -158,9 +158,12 @@ export class GpuSea {
     const gl = this.gl;
     try { this.cloud3d = this.makeProg(TRI_VS, SEA_FS_CLOUD3D, 'cloud3d', kicked); this.c3Mode = gl.getUniformLocation(this.cloud3d, 'uMode'); } catch (e) { this.cloud3d = null; console.warn('The cloud volume shader would not build here: the sheet draws the clouds.', e); }
     try {
-      this.cloudL = this.makeProg(TRI_VS, SEA_FS_CLOUDL, 'cloud layers', kicked); this.clScl = gl.getUniformLocation(this.cloudL, 'uScl'); this.clDbg = gl.getUniformLocation(this.cloudL, 'uDbg');
+      this.cloudL = this.makeProg(TRI_VS, SEA_FS_CLOUDL, 'cloud layers', kicked); this.clScl = gl.getUniformLocation(this.cloudL, 'uScl'); this.clDbg = gl.getUniformLocation(this.cloudL, 'uDbg'); this.clSm = gl.getUniformLocation(this.cloudL, 'uSmooth');
       this.cloudUp = this.makeProg(TRI_VS, SEA_FS_CLOUDL_UP, 'cloud upsample', kicked); this.clMode = gl.getUniformLocation(this.cloudUp, 'uMode');
       gl.useProgram(this.cloudUp); gl.uniform1i(gl.getUniformLocation(this.cloudUp, 'uBaseZ'), 1); gl.uniform1i(gl.getUniformLocation(this.cloudUp, 'uCh'), HALF_UNIT);
+      // (the soft filter between the march and the upsample, the cloud-speck fix: a small program with none of the sea's library, built here outside the warm-up's groups; where it will not build the
+      // march's own color is upsampled, as with ?cloudsmooth=0)
+      try { this.cloudSoft = this.makeProg(TRI_VS, SEA_FS_CLOUDL_SOFT, 'cloud soft', null); gl.uniform1i(gl.getUniformLocation(this.cloudSoft, 'uCh'), HALF_UNIT); gl.uniform1i(gl.getUniformLocation(this.cloudSoft, 'uZ'), HALF_UNIT - 1); } catch (e) { this.cloudSoft = null; console.warn('The clouds\' soft filter would not build here: the march\'s own color is upsampled.', e); }
       this.veil = this.makeProg(TRI_VS, SEA_FS_VEIL, 'cockpit veil', kicked);
       this.veilView = gl.getUniformLocation(this.veil, 'uView');
       gl.useProgram(this.veil); gl.uniform1i(gl.getUniformLocation(this.veil, 'uCh'), HALF_UNIT); gl.uniform1i(gl.getUniformLocation(this.veil, 'uZ'), HALF_UNIT - 1);
@@ -720,7 +723,7 @@ export class GpuSea {
       gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
       gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
-      gl.activeTexture(gl.TEXTURE0 + HALF_UNIT); gl.bindTexture(gl.TEXTURE_2D, this.hf.c);
+      gl.activeTexture(gl.TEXTURE0 + HALF_UNIT); gl.bindTexture(gl.TEXTURE_2D, this.hfCol || this.hf.c); // (the color the upsample drew from: the soft filter's by default)
       gl.activeTexture(gl.TEXTURE0 + HALF_UNIT - 1); gl.bindTexture(gl.TEXTURE_2D, this.hf.z);
       gl.useProgram(this.veil); gl.bindVertexArray(this.vao);
       gl.uniform4f(this.veilView, W, H, R.focal, this.ownReach || 0);
@@ -781,26 +784,30 @@ export class GpuSea {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     return out;
   }
-  /** The half-size targets of the layered march: the premultiplied color (RGBA16F) and the cloud's inverse distance (R32F). Made again where the picture's size changes. */
+  /** The half-size targets of the layered march: the premultiplied color (RGBA16F), the cloud's distances (RGBA32F), and the soft filter's color (RGBA16F, the cloud-speck fix). Made again where the picture's size changes. */
   halfTargets(w, h) {
     const gl = this.gl;
     // (kept for two sizes, the view's and the aft camera's: size-pair.js)
     return sizedPair(this, 'hf', w, h, () => {
       gl.activeTexture(gl.TEXTURE0 + HALF_UNIT);
       const mk = (fmt) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, fmt, w, h); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
-      const c = mk(gl.RGBA16F), z = mk(gl.RGBA32F), fb = gl.createFramebuffer();
+      const c = mk(gl.RGBA16F), z = mk(gl.RGBA32F), s = mk(gl.RGBA16F), fb = gl.createFramebuffer(), fbS = gl.createFramebuffer();
       gl.bindTexture(gl.TEXTURE_2D, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, c, 0);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, z, 0);
       gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
       if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('the cloud layers\' half-size framebuffer is incomplete');
-      return { w, h, c, z, fb };
-    }, (d) => { gl.deleteTexture(d.c); gl.deleteTexture(d.z); gl.deleteFramebuffer(d.fb); });
+      // (the soft filter's color, s: the cloud-speck fix's own target)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbS);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, s, 0);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('the clouds\' soft filter framebuffer is incomplete');
+      return { w, h, c, z, s, fb, fbS };
+    }, (d) => { gl.deleteTexture(d.c); gl.deleteTexture(d.z); gl.deleteTexture(d.s); gl.deleteFramebuffer(d.fb); gl.deleteFramebuffer(d.fbS); });
   }
   /**
-   * The layers' three draws: the march at half the picture's size into the half-size targets (the frame's textures are read, not written: no loop), then the depth-aware upsample into the frame, the
-   * color blended on and the depth alone by the depth test. 3 draw calls, whatever the eye's height.
+   * The layers' draws: the march at half the picture's size into the half-size targets (the frame's textures are read, not written: no loop), the soft filter at the half size (the cloud-speck fix;
+   * not with ?cloudsmooth=0), then the depth-aware upsample into the frame, the color blended on and the depth alone by the depth test. 4 draw calls (3 without the filter), whatever the eye's height.
    */
   drawCloudL() {
     const gl = this.gl, Fr = frameOf(this.dev), W = Fr.w, H = Fr.h, w2 = (W + 1) >> 1, h2 = (H + 1) >> 1, frame = Fr.write().fb;
@@ -811,13 +818,26 @@ export class GpuSea {
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(false);
     gl.viewport(0, 0, w2, h2);
-    gl.useProgram(this.cloudL); gl.uniform1f(this.clScl, 2); gl.uniform1i(this.clDbg, (typeof window !== 'undefined' && window.__c3dbg) | 0);
+    const sm = cloudSmoothOn() ? 1 : 0; // (the cloud-speck fix: the jitter's pattern and the soft filter; ?cloudsmooth=0 the old look)
+    gl.useProgram(this.cloudL); gl.uniform1f(this.clScl, 2); gl.uniform1i(this.clDbg, (typeof window !== 'undefined' && window.__c3dbg) | 0); gl.uniform1i(this.clSm, sm);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    // the soft filter (the cloud-speck fix): the march's two targets into the third, at the half size; the upsample and the veil read it instead of the march's color
+    let col = hf.c, n = 3;
+    if (sm && this.cloudSoft) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, hf.fbS); gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+      gl.useProgram(this.cloudSoft);
+      gl.activeTexture(gl.TEXTURE0 + HALF_UNIT - 1); gl.bindTexture(gl.TEXTURE_2D, hf.z);
+      gl.activeTexture(gl.TEXTURE0 + HALF_UNIT); gl.bindTexture(gl.TEXTURE_2D, hf.c);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.activeTexture(gl.TEXTURE0 + HALF_UNIT - 1); gl.bindTexture(gl.TEXTURE_2D, null);
+      col = hf.s; n = 4;
+    }
+    this.hfCol = col;
     gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
     gl.viewport(0, 0, W, H);
     gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, W, H);
     gl.useProgram(this.cloudUp);
-    gl.activeTexture(gl.TEXTURE0 + HALF_UNIT); gl.bindTexture(gl.TEXTURE_2D, hf.c);
+    gl.activeTexture(gl.TEXTURE0 + HALF_UNIT); gl.bindTexture(gl.TEXTURE_2D, col);
     gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
     gl.uniform1i(this.clMode, 0);
@@ -831,7 +851,7 @@ export class GpuSea {
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     gl.bindTexture(gl.TEXTURE_2D, null);
     this.hfFresh = true; // (the march's targets are this frame's: the cockpit's veil may read them)
-    return 3;
+    return n;
   }
   /**
    * A world with clouds and air and no sea: the volume (and the sheet over it from high up) alone, into the frame by the same pass. run: { f (render.js ground()'s numbers), view }. True once it is in; false,
