@@ -99,8 +99,8 @@ vec2 rivApply(vec3 off, float sp, float h0, float h1, bool young) {
       if (!(kb > 0.0)) continue;
       float h = k == 1 ? h1 : h0, g = k == 1 ? g1 : g0, ze = min(max(z, g - hmax), g - 0.5), hn;
       if (v2) {
-        float b = k == 1 ? r1 : r0, cap = rCap(t2, t3, d, ze, s, t * L, seed, true, t, t4.z), u = rW / max(0.5, b - ze), cut = max(0.0, b - cap) * (1.0 - smth(0.0, 1.0, u)), fade = (1.0 - smth(0.75 * hmax, hmax, rW)) * kb * (rYoung ? rKeep(cut) : 1.0);
-        hn = min(h, b - cut * fade);
+        float b = k == 1 ? r1 : r0, cap = rCap(t2, t3, d, ze, s, t * L, seed, true, t, t4.z), u = rW / max(0.5, b - ze), su = 1.0 - smth(0.0, 1.0, u), cut = max(0.0, b - cap) * su, fade = (1.0 - smth(0.75 * hmax, hmax, rW)) * kb * (rYoung ? rKeep(cut) : 1.0);
+        hn = rSmin(h, b - cut * fade, 0.2 * max(0.0, g - ze) * su * fade);
         if (k == 0) gRiv.z = max(gRiv.z, smth(1.0, 8.0, h - hn)); // (a valley's wall: the card's gullies drawn to its size, gpu-terrain-light.js slopeShade)
       } else {
         float cap = rCap(t2, t3, d, ze, s, t * L, seed, false, 0.0, 0.0), cut = h - rSmin(h, cap, t4.z), fade = (1.0 - smth(0.75 * hmax, hmax, rW)) * kb * (rYoung ? rKeep(cut) : 1.0);
