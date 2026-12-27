@@ -165,7 +165,7 @@ test('the deck: a slot a star, static numbers written only when a star comes or 
   assert.ok(keep.every((s, i) => deck.f[i * SLOT] === Math.fround(s.pos[0] - deck.O[0])), 'their numbers moved with them');
   // (the camera far from the origin: every slot written again round a new one; the view changed: likewise)
   S.v.C[0] += 2 * REBASE_LY; frame(); S.v.C[0] -= 2 * REBASE_LY;
-  assert.equal(deck.stats.wrote, 100);
+  assert.ok(deck.stats.wrote === 0 && deck.lo === 0 && deck.hi === 99 && keep.every((s, i) => deck.f[i * SLOT] === Math.fround(s.pos[0] - deck.O[0]))); // (2026-12-27, galmap-hitch: the origin moved, the places moved in place, all sent, no record written again)
   S.gal.realistic = true; frame();
   assert.equal(deck.stats.wrote, 100);
   assert.ok(keep.every((s, i) => (deck.f[i * SLOT + 7] & F_GLINT) !== 0));

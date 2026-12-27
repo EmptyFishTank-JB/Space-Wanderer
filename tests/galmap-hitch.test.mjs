@@ -5,7 +5,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { BubbleWorld, WorldTex, CALL_BYTES, MAX_RECTS, IDX_ROOM, joinRuns } from '../src/render/gpu/bubbles-world.js';
+import { BubbleWorld, WorldTex, CALL_BYTES, MAX_RECTS, IDX_ROOM, ADD_MAX, joinRuns, prewarmWorld } from '../src/render/gpu/bubbles-world.js';
+import { StarDeck, SLOT, REBASE_LY as DECK_REBASE } from '../src/render/gpu/mapstars.js';
 import { TEXW } from '../src/render/gpu/bubbles-pack.js';
 
 const COLS = [[255, 205, 110], [120, 200, 255], [200, 150, 255]], FACS = ['lantern', 'meridian', 'cobalt'];
@@ -77,7 +78,54 @@ test('a long pan through a field of bubbles: no full upload and no new storage a
   assert.ok(worst <= 6 * MAX_RECTS && calls / frames < 40, `a few calls a frame (${(calls / frames).toFixed(1)} on average, ${worst} the most)`);
 });
 
-test('joinRuns: a buffer's runs joined across small gaps, then across the smallest till there are at most max; every item still in one', () => {
+test('a pan past REBASE_LY moves the origin under the world (no full build), newcomers come in ADD_MAX a frame, and the world is a fresh build\'s', () => {
+  const all = field(60000, 900, 9), w = new BubbleWorld(), cards = {}, eye = (f) => [-300 + f * 3 + (f >= 60 ? 5 : 0), -20 + f * 0.5, 30]; // (at frame 60 a step of 5 ly more: a batch of newcomers, as a cell of the star field coming in)
+  const setAt = (f) => { const C = eye(f); return all.filter((s) => Math.hypot(s.pos[0] - C[0], s.pos[1] - C[1] - 40) < 50); };
+  let most = 0, spread = 0;
+  for (let f = 0; f < 140; f++) {
+    const f0 = Math.min(f, 130), set = setAt(f0), a0 = w.stats.added; // (the last ten frames still: whatever waited comes in)
+    w.sync(set, FACS, COLS, null, { kS: 2, C: eye(f0) });
+    if (f > 0) { most = Math.max(most, w.stats.added - a0); if (w.pending) spread++; }
+    for (const [name, T] of Object.entries(w.tex)) { const card = cards[name] || (cards[name] = {}); apply(card, T, T.takeRects()); assert.deepEqual(card.data, T.data, `frame ${f}, ${name}: the card's copy`); }
+  }
+  assert.equal(w.stats.builds, 1, 'built once');
+  assert.ok(w.stats.rebases >= 1, `the origin moved (${w.stats.rebases} times)`);
+  assert.ok(most <= ADD_MAX && spread > 0, `at most ${ADD_MAX} placed a frame (${most}), some frames leaving newcomers for the next (${spread})`);
+  assert.equal(w.pending, false, 'all in once the camera stood');
+  const set = setAt(130), F = new BubbleWorld();
+  F.sync(set, FACS, COLS, null, { kS: 2, C: eye(130) });
+  const key = (W, q) => W.posOf[q].join();
+  for (const sp of set) {
+    const a = w.slotOf.get(sp.pos), b = F.slotOf.get(sp.pos);
+    assert.deepEqual(w.nb[a].map((q) => key(w, q)).sort(), F.nb[b].map((q) => key(F, q)).sort(), 'the same neighbors');
+    assert.equal(w.live[a], F.live[b], 'shows the same');
+    assert.ok(Math.abs(w.tex.uSph.data[8 * a] + w.O[0] - sp.pos[0]) < 1e-3, 'its place, relative to the moved origin');
+  }
+  const walls = (W) => { const o = []; for (let q = 0; q < W.wcap; q++) if (W.wi[q] >= 0) { const n = [W.wn[3 * q], W.wn[3 * q + 1], W.wn[3 * q + 2]], k = W.wk[q] + n[0] * W.O[0] + n[1] * W.O[1] + n[2] * W.O[2]; const A = key(W, W.wi[q]), B = key(W, W.wj[q]), sg = A < B ? 1 : -1; o.push(`${A < B ? A : B}|${A < B ? B : A}:${((sg * k) / Math.hypot(...n)).toFixed(3)}`); } return o.sort(); }; // (the plane's normal from the first place to the second, by their names: the slots' order differs)
+  assert.deepEqual(walls(w), walls(F), 'the same walls, on the same planes');
+});
+
+test('the star deck: the camera past REBASE_LY moves the slots\' places to the new origin where they are, no record written again', () => {
+  const D = new StarDeck(), stars = Array.from({ length: 50 }, (_, i) => ({ pos: [i * 3.3, -i * 1.7, i * 0.1] }));
+  const frame = (C) => { D.begin('S|1', C); for (const s of stars) { const i = D.slot(s); if (D.changed(i, s)) { D.write(i, s.pos[0], s.pos[1], s.pos[2], 1, 0, 0, 0, 0, [255, 255, 255], 1); D.mark(i, s); } } D.end(); };
+  frame([0, 0, 0]); D.lo = Infinity; D.hi = -1;
+  frame([DECK_REBASE + 40.6, 0, 0]);
+  assert.equal(D.stats.wrote, 0, 'no record written again');
+  assert.deepEqual(D.O, [Math.round(DECK_REBASE + 40.6), 0, 0]);
+  assert.ok(D.lo === 0 && D.hi === stars.length - 1, 'every slot to send');
+  for (const [i, s] of stars.entries()) for (let c = 0; c < 3; c++) assert.equal(D.f[i * SLOT + c], Math.fround(s.pos[c] - D.O[c]), 'each place from the star\'s own, relative to the new origin');
+});
+
+test('prewarmWorld runs the world\'s panning code once a page: updates, a relabel and a rebase on a made-up field', () => {
+  const S = BubbleWorld.prototype.sync, R = BubbleWorld.prototype.rebase, seen = { updates: 0, rebases: 0 };
+  BubbleWorld.prototype.rebase = function (...a) { seen.rebases++; return R.apply(this, a); };
+  BubbleWorld.prototype.sync = function (...a) { const u = this.stats.updates, r = S.apply(this, a); if (this.stats.updates > u) seen.updates++; return r; };
+  try { prewarmWorld(); } finally { BubbleWorld.prototype.sync = S; BubbleWorld.prototype.rebase = R; }
+  assert.ok(seen.updates >= 10 && seen.rebases === 1, `updated ${seen.updates} times, rebased ${seen.rebases}`);
+  assert.equal(prewarmWorld(), 0, 'once a page');
+});
+
+test('joinRuns: a buffer\'s runs joined across small gaps, then across the smallest till there are at most max; every item still in one', () => {
   const runs = [[0, 2], [5, 6], [100, 101], [400, 410], [412, 413]];
   assert.deepEqual(joinRuns(runs, 10), [[0, 6], [100, 101], [400, 413]]);
   assert.deepEqual(joinRuns(runs, 10, 2), [[0, 101], [400, 413]]);
