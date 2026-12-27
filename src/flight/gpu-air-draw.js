@@ -11,7 +11,7 @@ import { UPLOAD_UNIT } from '../render/gpu/frame.js';
 import { build, VS } from '../render/gpu/compose-gl.js';
 import { CloudMap, MU } from './gpu-cloudmap-draw.js';
 import { halfKm, texelKm } from './gpu-cloudmap.js';
-import { MARCH_FS, marchFs, OVER_FS, BOLT_VS, BOLT_FS, WISP_VS, WISP_FS } from './gpu-air-glsl.js';
+import { MARCH_FS, marchFs, RAYSET_FS, OVER_FS, BOLT_VS, BOLT_FS, WISP_VS, WISP_FS } from './gpu-air-glsl.js';
 import { FRAME_FLOATS, NLAYER, REC_SETS, layersFor, NOISE_SIDE, NOISE_W, NOISE_H, MAX_FLASH, packFrame, packProps, packTables, noiseBytes, flashSources, MAX_WISPS } from './gpu-air.js';
 
 /**
@@ -19,9 +19,9 @@ import { FRAME_FLOATS, NLAYER, REC_SETS, layersFor, NOISE_SIDE, NOISE_W, NOISE_H
  * has its own unit for the whole march (bound once, nothing rebound a layer): the two states (stA..C the even one, endA..C the odd one, which the last layer draws: the rays' end) and
  * the two sets of records (recA..C the even layers', recA1..C1 the odd ones'). The march is two programs of one source, the even layers' (reading the even state and the odd records,
  * drawing the odd state and an even layer) and the odd layers' (the other way round), so a layer is a program, a framebuffer, its number and a draw, and no texture is ever read
- * where it is drawn. nt2: AIR_NT8's table (the stage 5 noise, for before and after).
+ * where it is drawn. raySet: each ray's settings, worked out once a frame before the march (RAYSET_FS). nt2: AIR_NT8's table (the stage 5 noise, for before and after).
  */
-export const AU = { base: 0, baseZ: 1, recA1: 2, recB1: 3, recC1: 4, nt2: 5, nt: 16, tab: 17, colD: 18, props: 19, stA: 20, stB: 21, stC: 22, recA: 23, recB: 24, recC: 25, endA: 26, endB: 27, endC: 28, seg: 29, map: MU.map };
+export const AU = { base: 0, baseZ: 1, recA1: 2, recB1: 3, recC1: 4, nt2: 5, raySet: 6, nt: 16, tab: 17, colD: 18, props: 19, stA: 20, stB: 21, stC: 22, recA: 23, recB: 24, recC: 25, endA: 26, endB: 27, endC: 28, seg: 29, map: MU.map };
 export const MAX_SEG = 4096;
 
 export class GpuAir {
@@ -38,7 +38,7 @@ export class GpuAir {
       for (const [n, u] of Object.entries(units)) { const l = gl.getUniformLocation(p, n); if (l) gl.uniform1i(l, u); }
       return { p, loc: {} };
     };
-    const common = { uRecA1: AU.recA1, uRecB1: AU.recB1, uRecC1: AU.recC1, uNT: AU.nt, uNT2: AU.nt2, uTab: AU.tab, uColD: AU.colD, uProps: AU.props, uRecA: AU.recA, uRecB: AU.recB, uRecC: AU.recC, uEndA: AU.endA, uEndB: AU.endB, uEndC: AU.endC, uBase: AU.base, uBaseZ: AU.baseZ, uSeg: AU.seg, uMap: AU.map };
+    const common = { uRaySet: AU.raySet, uRecA1: AU.recA1, uRecB1: AU.recB1, uRecC1: AU.recC1, uNT: AU.nt, uNT2: AU.nt2, uTab: AU.tab, uColD: AU.colD, uProps: AU.props, uRecA: AU.recA, uRecB: AU.recB, uRecC: AU.recC, uEndA: AU.endA, uEndB: AU.endB, uEndC: AU.endC, uBase: AU.base, uBaseZ: AU.baseZ, uSeg: AU.seg, uMap: AU.map };
     // (the march's two programs: the even layers' read the even state and the odd records, the odd layers' the odd state and the even records)
     this.marchUnits = [
       { ...common, uStA: AU.stA, uStB: AU.stB, uStC: AU.stC, uRecA: AU.recA1, uRecB: AU.recB1, uRecC: AU.recC1 },
@@ -46,6 +46,7 @@ export class GpuAir {
     ];
     this.prog_ = prog; this.marchFor = new Map(); this.nt2 = null;
     this.march_ = this.marchProg(''); // (the march with other defines is built when first asked for)
+    this.raySet_ = prog(VS, RAYSET_FS, 'air rays\' settings', common);
     this.over_ = prog(VS, OVER_FS, 'air over', common);
     this.bolt_ = prog(BOLT_VS, BOLT_FS, 'air bolts', common);
     this.wisp_ = null; this.wispBroke = false; this.wseg = null;
@@ -133,6 +134,12 @@ export class GpuAir {
     const mk = () => this.tex2(UPLOAD_UNIT, gl.RGBA32F, nbx, nby);
     const st = [0, 1].map(() => [mk(), mk(), mk()]);
     const rec = [0, 1].map(() => [0, 1, 2].map(() => this.texArray(UPLOAD_UNIT, nbx, nby, REC_SETS)));
+    // (each ray's settings: six layers, drawn once a frame before the march)
+    const set = this.texArray(UPLOAD_UNIT, nbx, nby, 6), fbSet = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbSet);
+    for (let k = 0; k < 6; k++) gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, set, 0, k);
+    gl.drawBuffers([0, 1, 2, 3, 4, 5].map((k) => gl.COLOR_ATTACHMENT0 + k));
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('the air\'s rays\' settings target is incomplete');
     const fbs = [];
     for (let n = 0; n < NLAYER; n++) {
       const fb = gl.createFramebuffer();
@@ -145,14 +152,14 @@ export class GpuAir {
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.activeTexture(gl.TEXTURE0 + UPLOAD_UNIT); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
-    R = this.rays = { nbx, nby, st, fbs, rec, last: 0 };
+    R = this.rays = { nbx, nby, st, fbs, rec, set, fbSet, last: 0 };
     return R;
   }
   dropRays() {
     const gl = this.gl, R = this.rays;
     if (!R) return;
-    for (const t of [...R.st.flat(), ...R.rec.flat()]) gl.deleteTexture(t);
-    for (const fb of R.fbs) gl.deleteFramebuffer(fb);
+    for (const t of [...R.st.flat(), ...R.rec.flat(), R.set]) gl.deleteTexture(t);
+    for (const fb of [...R.fbs, R.fbSet]) gl.deleteFramebuffer(fb);
     this.rays = null;
   }
   /** Every texture of the rays on its own unit (AU): the two states and the two sets of records. */
@@ -200,6 +207,12 @@ export class GpuAir {
     for (const [k, u] of [['tab', AU.tab], ['colD', AU.colD], ['props', AU.props]]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, this[k].t); }
     this.bindRays(R);
     gl.viewport(0, 0, nbx, nby);
+    // (each ray's settings first, one draw: the march's layers read them)
+    gl.useProgram(this.raySet_.p);
+    this.bindFrame(this.raySet_, A, Fm, view, fade);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, R.fbSet);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.activeTexture(gl.TEXTURE0 + AU.raySet); gl.bindTexture(gl.TEXTURE_2D_ARRAY, R.set);
     const lay = P.map((Q) => this.loc(Q, 'uLayer'));
     const layers = layersFor(A);
     for (let n = 0; n < layers; n++) {
@@ -326,6 +339,7 @@ export class GpuAir {
     gl.activeTexture(gl.TEXTURE0 + AU.nt); gl.bindTexture(gl.TEXTURE_3D, this.nt);
     for (const [u, t] of [[AU.tab, this.tab.t], [AU.colD, this.colD.t], [AU.props, this.props.t]]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); }
     this.bindRays(R);
+    gl.activeTexture(gl.TEXTURE0 + AU.raySet); gl.bindTexture(gl.TEXTURE_2D_ARRAY, R.set);
     gl.bindFramebuffer(gl.FRAMEBUFFER, R.fbs[0]);
     gl.viewport(0, 0, 1, 1);
     gl.uniform1i(this.loc(P, 'uLayer'), 0);

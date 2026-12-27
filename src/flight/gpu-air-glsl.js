@@ -428,14 +428,21 @@ float crossAt(vec3 d, float bq, float perp) {
 }
 // the ray's own way: how much it takes the look from above (haze.js downAt), and its direction (from the pixel's offsets dx, dy off the axis)
 vec3 rayDir(float dx, float dy) { return normalize(U_CAMF.xyz + U_CAMR.xyz * dx + U_CAMU.xyz * dy); }
-void settleRay(vec3 d, float bq, float perp) {
+void settleQ(vec3 d, float bq, float perp) {
   float hk = U_DR2.y;
   if (hk > 0.0) {
     float tr = crossAt(d, bq, perp);
     vec3 p = U_EYE.xyz + d * tr;
     Q[5].y = sm3(-0.02, 0.04, -dot(p, d) / length(p)) * hk;
   }
-  setRay(dot(d, U_LB.xyz));
+}
+void settleRay(vec3 d, float bq, float perp) { settleQ(d, bq, perp); setRay(dot(d, U_LB.xyz)); }
+// the ray (i, j)'s way from the camera: its direction, and the eye's along it and off it
+void rayOf(int i, int j, out vec3 d, out float bq, out float perp) {
+  float step_ = U_GRID.z, focal = U_GRID.w;
+  float dx = ((float(i) + 0.5) * step_ - U_GRID3.x) / focal, dy = -((float(j) + 0.5) * step_ - U_GRID3.y) / focal;
+  d = rayDir(dx, dy);
+  bq = dot(U_EYE.xyz, d); perp = length(U_EYE.xyz - bq * d);
 }
 
 `;
@@ -445,6 +452,7 @@ const COMMON = `${SAMPLE}${PROPS}`;
 const MARCH_BODY = `#define GIANT_MARCH 1
 ${COMMON}${RECS_REC}
 uniform int uLayer;
+uniform sampler2DArray uRaySet; // each ray's settings (RAYSET_FS: six layers, the props between the grid's points as the ray takes them)
 uniform sampler2D uStA;
 uniform sampler2D uStB;
 uniform sampler2D uStC;
@@ -503,9 +511,14 @@ void main() {
     oRA = vec4(rt, rT, rsig, rhalf); oRB = vec4(0.0); oRC = vec4(0.0);
     return;
   }
-  // (the ray's settings, a running ray's alone)
+  // (the ray's settings, a running ray's alone: worked out once a frame for every ray, RAYSET below, and read here)
+#ifdef AIR_PROPS_EACH
   loadProps(i, j);
   settleRay(d, bq, perp);
+#else
+  for (int m = 0; m < 6; m++) Q[m] = texelFetch(uRaySet, ivec3(ij, m), 0);
+  setRay(dot(d, U_LB.xyz));
+#endif
   int capN = rTowerH > 0.0 ? 48 : 40;
   if (done == 0) {
     if (n >= capN) {
@@ -579,6 +592,26 @@ void main() {
   oRA = vec4(rt, rT, rsig, rhalf);
   oRB = vec4(rL3, 0.0);
   oRC = vec4(rS3, 0.0);
+}`;
+
+/**
+ * Each ray's own settings, once a frame before the march (the slow settings between the grid's points, haze.js march, and the way's own look from above, settleRay): the same for
+ * every step of the ray, so worked out here once and read by each layer (six texels) instead of blended from the grid's four points at every step.
+ */
+export const RAYSET_FS = `${HEAD}${COMMON}
+layout(location = 0) out vec4 o0;
+layout(location = 1) out vec4 o1;
+layout(location = 2) out vec4 o2;
+layout(location = 3) out vec4 o3;
+layout(location = 4) out vec4 o4;
+layout(location = 5) out vec4 o5;
+void main() {
+  ivec2 ij = ivec2(gl_FragCoord.xy);
+  vec3 d; float bq, perp;
+  rayOf(ij.x, ij.y, d, bq, perp);
+  loadProps(ij.x, ij.y);
+  settleQ(d, bq, perp);
+  o0 = Q[0]; o1 = Q[1]; o2 = Q[2]; o3 = Q[3]; o4 = Q[4]; o5 = Q[5];
 }`;
 
 /** The march's shader with defines over it (gpu-air-draw.js builds one a set: AIR_NT8 the noise read as stage 5 did, for before and after on a card). */
