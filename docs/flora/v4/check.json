@@ -1,0 +1,29 @@
+{
+ "card": "SwiftShader",
+ "viewport": "640x360 window, 1X render (320x180), HIGH",
+ "frames": [
+  {
+   "view": "grove",
+   "way": "after",
+   "medianMs": 4433.2,
+   "flora": {
+    "draws": 48,
+    "shipClear": 0,
+    "meshes": 550,
+    "groups": 45,
+    "imps": 407,
+    "far": 34261,
+    "grass": 376,
+    "baked": 109,
+    "total": 109,
+    "genBusy": false,
+    "gen": "earth",
+    "genMs": 419,
+    "ms": 3.3,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1104
+   }
+  }
+ ]
+}
