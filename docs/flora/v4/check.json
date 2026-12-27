@@ -214,54 +214,6 @@
    }
   },
   {
-   "view": "rainforest",
-   "way": "before",
-   "medianMs": 2883.3,
-   "flora": {
-    "draws": 14,
-    "shipClear": 0,
-    "meshes": 38,
-    "groups": 11,
-    "imps": 1023,
-    "far": 7496,
-    "grass": 75,
-    "baked": 109,
-    "total": 109,
-    "genBusy": false,
-    "gen": null,
-    "genMs": 0,
-    "meshTris": 2600,
-    "ms": 0.6,
-    "fading": 0,
-    "farBusy": false,
-    "plants": 1061
-   }
-  },
-  {
-   "view": "rainforest",
-   "way": "after",
-   "medianMs": 4249.8,
-   "flora": {
-    "draws": 30,
-    "shipClear": 0,
-    "meshes": 544,
-    "groups": 27,
-    "imps": 502,
-    "far": 33132,
-    "grass": 75,
-    "baked": 109,
-    "total": 109,
-    "genBusy": false,
-    "gen": "earth",
-    "genMs": 409,
-    "meshTris": 494822,
-    "ms": 0.8,
-    "fading": 0,
-    "farBusy": false,
-    "plants": 1061
-   }
-  },
-  {
    "view": "earth-forest",
    "way": "before",
    "medianMs": 900,
@@ -379,6 +331,102 @@
     "fading": 0,
     "farBusy": false,
     "plants": 1107
+   }
+  },
+  {
+   "view": "alien",
+   "way": "before",
+   "medianMs": 1099.9,
+   "flora": {
+    "draws": 25,
+    "shipClear": 0,
+    "meshes": 153,
+    "groups": 22,
+    "imps": 902,
+    "far": 20495,
+    "grass": 1031,
+    "baked": 109,
+    "total": 109,
+    "genBusy": false,
+    "gen": null,
+    "genMs": 0,
+    "meshTris": 10389,
+    "ms": 2.3,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1105
+   }
+  },
+  {
+   "view": "alien",
+   "way": "after",
+   "medianMs": 1399.9,
+   "flora": {
+    "draws": 23,
+    "shipClear": 0,
+    "meshes": 206,
+    "groups": 20,
+    "imps": 844,
+    "far": 16704,
+    "grass": 1031,
+    "baked": 109,
+    "total": 109,
+    "genBusy": false,
+    "gen": "alien:14380",
+    "genMs": 220,
+    "meshTris": 135816,
+    "ms": 2.3,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1105
+   }
+  },
+  {
+   "view": "rainforest",
+   "way": "before",
+   "medianMs": 2599.9,
+   "flora": {
+    "draws": 5,
+    "shipClear": 0,
+    "meshes": 10,
+    "groups": 3,
+    "imps": 795,
+    "far": 7556,
+    "grass": 0,
+    "baked": 109,
+    "total": 109,
+    "genBusy": false,
+    "gen": null,
+    "genMs": 0,
+    "meshTris": 539,
+    "ms": 0.8,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 805
+   }
+  },
+  {
+   "view": "rainforest",
+   "way": "after",
+   "medianMs": 2983.2,
+   "flora": {
+    "draws": 23,
+    "shipClear": 0,
+    "meshes": 400,
+    "groups": 21,
+    "imps": 389,
+    "far": 33176,
+    "grass": 0,
+    "baked": 109,
+    "total": 109,
+    "genBusy": false,
+    "gen": "earth",
+    "genMs": 306,
+    "meshTris": 330970,
+    "ms": 1,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 805
    }
   }
  ]
