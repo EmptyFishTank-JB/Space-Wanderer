@@ -151,6 +151,7 @@ if (!args.includes('--sheet')) for (const views of Object.values(groups)) for (c
         const gaps = await p.evaluate(gapsJs, REAL ? 120 : 3), st = await p.evaluate(statsJs);
         keep({ view: v.name, way, medianMs: +median(gaps).toFixed(1), ...st });
         console.log(`${v.name} ${way}: ${((Date.now() - t0) / 1000).toFixed(0)} s ${median(gaps).toFixed(0)} ms ${JSON.stringify(st)}`);
+        if (!args.includes('--reuse')) { await page.ctx.close().catch(() => {}); page = null; } // (a page a view: on SwiftShader a page that has been to another world before crashed now and then)
         break;
       } catch (e) { console.log(`${v.name} ${way}: ${String(e.message || e).split('\n')[0]}${tryN ? '' : ', again on a new page'}`); if (page) { await page.ctx.close().catch(() => {}); page = null; } }
     }
