@@ -16,3 +16,16 @@ Pictures for README "The weather on the ground", taken with `node tools/wx-groun
 | `strip-v1.png` | rain, storm, snow, wet, the cab, the cockpit in a row |
 
 The forced pictures put rain under whatever sky the field has at that moment (a blue one here); the `--real` ones are the field's own weather, rain under its own cloud.
+
+## The look fixed (2026-12-27)
+
+The owner's card showed forced rain and snow as gray blocky specks, the cab's water as many-colored pixels, and the field's own rain barely at all (README "The weather on the ground", "The look, fixed"). Taken again with the same tool on SwiftShader, the same moment and places:
+
+| file | what |
+|---|---|
+| `rain-fix.png`, `snow-fix.png`, `rain-cab-fix.png`, `rain-cockpit-fix.png`, `strip-fix.png` | the forced states after the fix (compare `rain-v1.png`, `snow-v1.png`, `rain-cab-v1.png`, `rain-cockpit-v1.png`, `strip-v1.png`): streaks slanted by the wind, soft flakes, drops a few pixels across |
+| `real-rain-fix.png`, `real-rain-cab-fix.png`, `real-snow-fix.png` | `--real` after the fix (compare `real-rain-v1.png`: the field's rain at 0.75, barely visible before) |
+| `*-high-before.png`, `*-high-fix.png` | `--preset high` (the HIGH preset's settings at 1X: FXAA, bloom 2, the light shafts, depth of field, the filmic tone), main (bed159ed) and after, for rain, snow, the Beetle's cab and a Kestrel's cockpit |
+
+The blue-gray blocky specks in the sky of every picture, the clear ones too, are the cloud volume's (its fixed per-pixel jitter on broken cumulus's thin edges; `?cloud3d=sheet` has none), not the rain's.
+

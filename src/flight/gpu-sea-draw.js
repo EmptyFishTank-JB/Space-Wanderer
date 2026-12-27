@@ -23,7 +23,7 @@ import { seaMaskOf, coastNear } from './sea.js';
 import { shoreRegionGen, latticeOf, REGION, SHORE } from './shore.js';
 import { SEA_FS_CLOUD3D } from './gpu-cloud3d-glsl.js';
 import { cloudFrame, packCloudBlock, layerState } from './gpu-cloud3d.js';
-import { cloudTurns, weatherClock, fogPoolOf, weatherKnobsOf } from './weather.js';
+import { cloudTurns, weatherClock, fogPoolOf, weatherKnobsOf, seaShareScale } from './weather.js';
 import { canyonFogSlots } from './canyon-fog.js';
 import { SEA_FS_CLOUDL, SEA_FS_CLOUDL_UP, SEA_FS_WXDBG, SEA_FS_SHADOW, SEA_FS_VEIL } from './gpu-cloud-layers-glsl.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
@@ -620,6 +620,7 @@ export class GpuSea {
     put(SH.CLV7, [c[0], c[1], c[2], weatherClock(F.body, F.mt || 0)]);
     const W = weatherKnobsOf(F.body);
     [SH.CLW0, SH.CLW1, SH.CLW2, SH.CLW3].forEach((j, i) => put(j, W.slice(i * 4, i * 4 + 4))); // (the world's own weather knobs: weather.js; zeros where it has none)
+    put(SH.CLW4, [seaShareScale(F.body), 0, 0, 0]); // (the sea's share of the weather's column read from the map's mask: wx-here.js seaShareScale)
     const C = canyonFogSlots(F.body, U);
     [SH.CFOG, SH.CFA0, SH.CFB0, SH.CFT0, SH.CFA1, SH.CFB1, SH.CFT1].forEach((j, i) => put(j, C.slice(i * 4, i * 4 + 4))); // (fog canyons: canyon-fog.js)
   }
