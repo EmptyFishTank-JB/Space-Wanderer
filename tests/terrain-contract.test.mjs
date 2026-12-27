@@ -82,7 +82,8 @@ test('the same thing in the same place on every visit, and at every reach it is 
 test('no date line, no cube edge, no pole: the same density of rocks across each', () => {
   const b = world(), L = S.scatterLayer('boulder');
   const count = (d, reach) => { const { K } = S.latticeOf(b, L); let n = 0; C.cellsNear(d, b.R * 1000, K, reach, (f, x, y) => { const at = S.placeAt(b, L, f, x, y); if (at && km(b, at, d) * 1000 <= reach) n++; }); return n; };
-  const dens = L.dens(b) / (40 * 40), per = (d) => count(d, 1500) / (Math.PI * 1500 ** 2) / dens;
+  const dens = (L.dens(b) * L.boost) / (40 * 40), per = // (stage 3: the cells' chance is raised by the layer's boost and thinned again by the local density; this counts the cells)
+    (d) => count(d, 1500) / (Math.PI * 1500 ** 2) / dens;
   const spots = {
     'the date line': atLatLon(b, 0.2, Math.PI), 'a cube edge': v3.norm([1, 1, 0.2]), 'a cube corner': v3.norm([1, 1, 1]), 'a face middle': [1, 0, 0],
     'the world\'s north pole': b.basis[2], 'the world\'s south pole': v3.mul(b.basis[2], -1), 'a cube pole': [0, 0, 1],
@@ -106,7 +107,7 @@ test('what is drawn is felt: the height under a wheel is the facet it is drawn w
       const others = census(b, 'boulder', it.dir, 45).filter((o) => o.id !== it.id && km(b, o.dir, it.dir) * 1000 < o.rock.reach + it.rock.reach + 3);
       if (others.length || S.cleared(b, it.dir)) continue;
       const rk = it.rock;
-      for (const [a, c, d] of rk.hi.slice(-rk.N)) { // (the crown's facets: what a wheel or a foot comes down on)
+      for (const [a, c, d] of S.topFacets(rk)) { // (the crown's facets: what a wheel or a foot comes down on) (stage 3: a pool rock's are its upward facets, scatter.js topFacets)
         const u = 0.1 + r() * 0.3, v = 0.1 + r() * 0.3, P = [0, 1, 2].map((i) => rk.verts[a][i] * u + rk.verts[c][i] * v + rk.verts[d][i] * (1 - u - v));
         const at = v3.add(it.G, v3.mul(v3.add(v3.add(v3.mul(it.east, P[0]), v3.mul(it.north, P[1])), v3.mul(it.nn, P[2])), 0.001)); // (render.js detail()'s own placing of a vertex)
         const q = v3.norm(at), drawn = v3.len(at) - b.R - relief(b, q), felt = boulderTop(b, q);
@@ -135,7 +136,7 @@ test('on version 2 the rover drives up onto a rock and the landing gear meets it
   const sc = scene().sc, b = rocky(sc); b.terrainVersion = 2;
   const it = census(b, 'boulder', atLatLon(b, 0.2, 1.1), 2000).find((x) => !S.cleared(b, x.dir) && x.rock.peak > 2);
   assert.ok(it, 'a boulder to drive on');
-  const n = v3.norm(v3.add(it.G, v3.mul(v3.add(v3.mul(it.east, it.rock.verts[2 * it.rock.N][0]), v3.mul(it.north, it.rock.verts[2 * it.rock.N][1])), 0.001))), top = boulderTop(b, n) * 1000;
+  const cr = S.crownOf(it.rock), n = v3.norm(v3.add(it.G, v3.mul(v3.add(v3.mul(it.east, cr[0]), v3.mul(it.north, cr[1])), 0.001))), top = boulderTop(b, n) * 1000; // (stage 3: the crown is scatter.js crownOf, a pool rock's top vertex)
   assert.ok(top > it.rock.peak * 0.6, `the crown stands ${top.toFixed(2)} m`);
   const r = makeCraft('rover', [0, 0, 0]);
   placeOnGround(sc, r, b.id, n, [0, 0, 1]);

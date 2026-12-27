@@ -18,9 +18,13 @@ import { fineMap, fineMapStats } from './gpu-fine-map.js';
 import { glError } from '../render/gpu/gl-check.js';
 import { floraFor } from './gpu-flora.js';
 import { setHand } from './handoff-fade.js';
+import { POOL_VS, POOL_FS } from './gpu-rock-pool-glsl.js';
+import { POOL_W, POOL_INST, MAX_POOL, POOL_ROWS, packPoolTable, planPool, packPoolRock, runVerts, runOff } from './gpu-rock-pool.js';
+import { PoolRock } from './scatter.js';
+import { poolOf, LOD_N } from './rock-pool.js';
 
 /** The program's samplers and the units they're bound to (the frame's own depth is the first). */
-export const GROUND_SAMPLERS = { uBaseZ: 0, uGrain: 1, uBroad: 2, uRockGrain: 3, uStat: 4, uDyn: 5, uShapes: 6, uRocks: 7, uPlants: 8, uCloud: 9, uMap: 10, uHi: 11, uShad: 12 };
+export const GROUND_SAMPLERS = { uBaseZ: 0, uGrain: 1, uBroad: 2, uRockGrain: 3, uStat: 4, uDyn: 5, uShapes: 6, uRocks: 7, uPlants: 8, uCloud: 9, uMap: 10, uHi: 11, uShad: 12, uPoolShapes: 13, uPoolInst: 14 }; // (13, 14: stage 3's rock pool, gpu-rock-pool.js)
 const MAX_FAILS = 3;
 
 function shader(gl, type, src, mode, what) {
@@ -37,7 +41,7 @@ export class GpuGround {
     const gl = (this.gl = dev.gl);
     this.dev = dev; this.gen = dev.generation; this.fails = 0;
     if (dev.zMode !== 'float') throw new Error('the near ground wants float render targets');
-    if (!(gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) >= GROUND_FLOATS * 4) || !(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) >= 12) || !(gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) >= 5)) throw new Error('the card\'s limits are too small for the near ground');
+    if (!(gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) >= GROUND_FLOATS * 4) || !(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) >= 15) || !(gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) >= 5)) throw new Error('the card\'s limits are too small for the near ground');
     if (!(gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) >= LAYERS)) throw new Error('the card\'s texture arrays are too short for the near ground');
     const make = (vs, fs, what) => {
       const p = gl.createProgram();
@@ -64,7 +68,8 @@ export class GpuGround {
     })();
     this.rocks = make(ROCK_VS, ROCK_FS, 'rocks');
     this.plants = make(PLANT_VS, FLAT_FS, 'plants');
-    this.shadeU = [this.rocks, this.plants].map((p) => ({ p, uShEye: gl.getUniformLocation(p, 'uShEye'), uShK: gl.getUniformLocation(p, 'uShK'), uShW: gl.getUniformLocation(p, 'uShW'), uShOn: gl.getUniformLocation(p, 'uShOn') }));
+    this.pool = make(POOL_VS, POOL_FS, 'rock pool'); this.poolRun = gl.getUniformLocation(this.pool, 'uRun'); // (stage 3: the rock pool, gpu-rock-pool-glsl.js)
+    this.shadeU = [this.rocks, this.plants, this.pool].map((p) => ({ p, uShEye: gl.getUniformLocation(p, 'uShEye'), uShK: gl.getUniformLocation(p, 'uShK'), uShW: gl.getUniformLocation(p, 'uShW'), uShOn: gl.getUniformLocation(p, 'uShOn') }));
     this.vao = gl.createVertexArray();
     this.ubo = gl.createBuffer();
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo);
@@ -83,6 +88,8 @@ export class GpuGround {
     this.shapes = tex(GROUND_SAMPLERS.uShapes, gl.TEXTURE_2D, gl.RGBA32F, SHAPE_W, MAX_SHAPES);
     this.rockTab = tex(GROUND_SAMPLERS.uRocks, gl.TEXTURE_2D, gl.RGBA32F, INST_TEXELS, MAX_ROCKS);
     this.plantTab = tex(GROUND_SAMPLERS.uPlants, gl.TEXTURE_2D, gl.RGBA32F, INST_TEXELS, MAX_PLANTS);
+    this.poolTab = tex(GROUND_SAMPLERS.uPoolShapes, gl.TEXTURE_2D, gl.RGBA32F, POOL_W, POOL_ROWS); this.poolInst = tex(GROUND_SAMPLERS.uPoolInst, gl.TEXTURE_2D, gl.RGBA32F, POOL_INST, MAX_POOL);
+    this.poolKey = null; this.poolBuf = new Float32Array(MAX_POOL * POOL_INST * 4);
     const grain = (unit, g) => {
       const t = tex(unit, gl.TEXTURE_2D, gl.R8UI, g.w, g.h);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -203,10 +210,11 @@ export class GpuGround {
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, DYN_TEXELS, rows, gl.RGBA, gl.FLOAT, this.dynBuf, 0);
     this.sent += rows * DYN_TEXELS * 16;
     // the rocks' shapes (a shape once), the rocks and the plants
-    let nr = 0, np = 0;
+    let nr = 0, np = 0, pr = null, pp = null;
     if (sink) {
       gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uShapes); gl.bindTexture(gl.TEXTURE_2D, this.shapes);
       for (const r of sink.rocks) {
+        if (r.rk instanceof PoolRock) { (pr ??= []).push(r); continue; } // (stage 3's pool: its own table and draws, below)
         if (nr >= MAX_ROCKS) break;
         const { slot, fresh } = this.shapeTable.slot(r.key);
         if (slot < 0) continue;
@@ -215,6 +223,15 @@ export class GpuGround {
       }
       for (const p of sink.plants) { if (np >= MAX_PLANTS) break; packPlant(p, this.plantBuf, np++); }
       if (nr) { gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uRocks); gl.bindTexture(gl.TEXTURE_2D, this.rockTab); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, INST_TEXELS, nr, gl.RGBA, gl.FLOAT, this.rockBuf, 0); this.sent += nr * INST_TEXELS * 16; }
+      if (pr) {
+        // the rock pool (stage 3): the world's shapes once, the frame's rocks by LOD (gpu-rock-pool.js planPool: a crossfading rock in two runs)
+        const pool = poolOf(c.body);
+        gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uPoolShapes); gl.bindTexture(gl.TEXTURE_2D, this.poolTab);
+        if (this.poolKey !== pool.key || this.poolGen !== this.gen) { const T = packPoolTable(pool); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, POOL_W, POOL_ROWS, gl.RGBA, gl.FLOAT, T); this.sent += T.byteLength; this.poolKey = pool.key; this.poolGen = this.gen; }
+        pp = planPool(pr, view.focal, pool);
+        pp.rows.forEach((row, k) => packPoolRock(row, this.poolBuf, k));
+        if (pp.rows.length) { gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uPoolInst); gl.bindTexture(gl.TEXTURE_2D, this.poolInst); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, POOL_INST, pp.rows.length, gl.RGBA, gl.FLOAT, this.poolBuf, 0); this.sent += pp.rows.length * POOL_INST * 16; }
+      }
       if (np) { gl.activeTexture(gl.TEXTURE0 + GROUND_SAMPLERS.uPlants); gl.bindTexture(gl.TEXTURE_2D, this.plantTab); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, INST_TEXELS, np, gl.RGBA, gl.FLOAT, this.plantBuf, 0); this.sent += np * INST_TEXELS * 16; }
     }
     // the card's own light (o.post.raceFx): the racers' lamps per pixel, the clouds' shadows from a coarse field (gpu-clouds.js)
@@ -267,12 +284,17 @@ export class GpuGround {
     gl.useProgram(fx ? this.meshFx : this.mesh);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, TRIS * 3, slots.length); draws++;
     if (nr) { gl.useProgram(this.rocks); gl.drawArraysInstanced(gl.TRIANGLES, 0, MAX_FACETS * 3, nr); draws++; }
+    if (pp && pp.runs.length) {
+      gl.useProgram(this.pool);
+      bind(GROUND_SAMPLERS.uPoolShapes, gl.TEXTURE_2D, this.poolTab); bind(GROUND_SAMPLERS.uPoolInst, gl.TEXTURE_2D, this.poolInst);
+      for (const run of pp.runs) { gl.uniform3i(this.poolRun, LOD_N[run.lod], runOff(run.lod), run.first); gl.drawArraysInstanced(gl.TRIANGLES, 0, runVerts(run.lod), run.count); draws++; }
+    }
     if (np && !flora) { gl.useProgram(this.plants); gl.drawArraysInstanced(gl.TRIANGLES, 0, 5 * 3, np); draws++; }
     if (flora) draws += flora.draw(shade);
     gl.bindVertexArray(null);
     gl.disable(gl.DEPTH_TEST);
     Fr.commit();
-    this.last = { draws, bytes: this.sent, grids: slots.length, tris, rocks: nr, plants: np, fx: flags, crisp: !!maps, layers: this.layerOwner.filter(Boolean).length, flora: flora ? flora.last : null };
+    this.last = { draws, bytes: this.sent, grids: slots.length, tris, rocks: nr, plants: np, pool: pp ? { rocks: pr.length, rows: pp.rows.length, lods: pp.lods, fading: pp.fading, tris: pp.runs.reduce((a, r) => a + (runVerts(r.lod) / 3) * r.count, 0) } : null, fx: flags, crisp: !!maps, layers: this.layerOwner.filter(Boolean).length, flora: flora ? flora.last : null };
     this.uploads.frames++; this.uploads.bytes += this.sent;
     if (gl.isContextLost()) return false;
     if (!Fr.end(R, box)) return false;

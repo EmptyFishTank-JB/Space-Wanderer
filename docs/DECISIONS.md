@@ -13,6 +13,14 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 
 ---
 
+## 2026-12-27, Claude: stage 3's rocks are a pool on the cube-face lattice, LODs switch under half a pixel, crater decals shade only
+
+- **A rock is a pool shape on the cube-face lattice** (`rock-pool.js`): a radius for each vertex of `cubesphere.js`'s tangent-warped cube, sampled at 5, 3, 2 and 1 cells a face edge (300, 108, 48 and 12 triangles; the middle LOD 36%). The card works the vertices out from the same radii and sums, and the touch tests the finest LOD in the shape's frame, so what is felt is what is drawn. **Why:** one function gives every LOD and its error, and nothing is stored per rock. **Rejected:** per-rock meshes in a table (the old `rockOf` shape table: a row per rock, unique shapes), and Blender-made meshes loaded from files (the owner's "generated, not stored"; `tools/blender/rock_pool_preview.py` only shows them).
+- **The LOD rule as a number:** a coarser LOD is drawn alone only under 0.35 px of its error against the finest, crossfaded by a 4 x 4 dither from 0.5 px, never past it. The pixel is the actual picture's, so the render scale counts. The same rule drives the racers' three levels on the card (`src/vehicles/lod-plan.js`). The racers' middle level (about 40%) is made by vertex clustering part by part. The processor keeps its two levels and its hysteresis.
+- **Rock density is local, inside version 2 (unfrozen):** each cell's chance is raised 3.5 times and thinned by clusters, slope, height and version 4's biome, keeping about the world's mean. New layers: outcrops (felt, also drawn by the processor so its picture shows what you bump into) and pebbles (card only, not felt). Version 1 is unchanged.
+- **Crater decals are color and normal only** (`crater-decals.js`, `?craterdecals=0`), from the world's version 3 crater list, faded by the air. No terrain version is needed.
+*Source: Claude, on the owner's stage 3 and pinned LOD items. Details: `docs/terrain/rocks/README.md`.*
+
 ## 2026-12-27: the rain's look at 320 x 180, and the clouds' sea share behind terrain version 4 (Claude, on the owner's report from the RTX 3060 Ti)
 
 - **A streak is never shorter than a few pixels, and its light is added, not laid over.** At 320 x 180 a drop a pixel or two long is a speck, and a dim streak laid over a bright sky with its whole share darkens it: that was the gray specks. A shorter streak is drawn 3.5 pixels long (6 for the far sheets) and fainter by the square root of the shortfall; the blend takes away only a third of the streak's share of what is behind. Edges are smooth across the line (its share of the pixel), not a one-pixel quad's stair. *Rejected:* dropping the far drops (the sheets would go) and a screen-space rain texture (not anchored to the world, no slant with the eye's motion).

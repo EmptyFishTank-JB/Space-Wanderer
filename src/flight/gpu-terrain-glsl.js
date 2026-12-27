@@ -24,6 +24,7 @@ import { IMP_LIB } from './gpu-terrain-impact-glsl.js';
 import { RIV_LIB } from './gpu-terrain-river-glsl.js';
 import { RIV_LOOK_LIB } from './gpu-terrain-river-look.js';
 import { IMP_LOOK_LIB } from './gpu-terrain-impact-look.js';
+import { DECAL_LIB } from './gpu-terrain-decal-glsl.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 const DEFS = [
@@ -675,6 +676,7 @@ ${SHADOW_LIB}
 ${LIGHT3_LIB}
 ${DRY_LOOK_LIB}
 ${IMP_LOOK_LIB}
+${DECAL_LIB}
 ${RIV_LOOK_LIB}
 vec3 surface(SurfIn s) {
   float dk = s.dk, wm = s.wm, hm = s.hm, fa = s.fa, fb = s.fb, n16 = s.n16, n64 = s.n64, n256 = s.n256, live = s.live, slope = s.slope;
@@ -787,6 +789,7 @@ void main() {
     c = ds.c; nP = ds.n; nS = nP;
   }
   if (uS2 && (vImp.x > 0.002 || vImp.y > 0.002)) c = impactShade(c, vImp, loc, K, foot, n16, n64, n256); // (stage 4: rays, fresh ejecta, maria and lava; card only)
+  if (uDecalN > 0 && !modul) { DecalOut dc = craterDecals(c, nP, vPW, foot, n16, n64); c = dc.c; nP = dc.n; nS = nP; } // (stage 3's crater decals: color and normal, no height; crater-decals.js)
   if (uS2 && (vRiv.x > 0.01 || vRiv.y > 0.01)) { RivShade rs = riverShade(c, nP, vRiv, dd, foot, n16, n64, n256); c = rs.c; nP = rs.n; nS = nP; so.rough = min(so.rough, rs.rough); } // (stage 5: water in the channels, dry beds; card only)
   if (!modul) c = wxSurface(c, nP, dd, loc, K, foot, n16, length(vPW)); // (the weather on the ground: snow, the wet, puddles; nothing in clear dry weather: gpu-wx-ground-glsl.js)
   if (farFade > 0.0) nS = normalize(mix(nS, dd, 0.3 * farFade));

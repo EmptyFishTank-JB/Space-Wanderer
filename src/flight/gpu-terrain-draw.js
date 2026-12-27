@@ -18,6 +18,7 @@ import { fineMap, fineMapStats } from './gpu-fine-map.js';
 import { TerrainMaterials, MAT_BUMP, ruledMode } from './gpu-terrain-materials.js';
 import { eMinOf } from './landforms.js';
 import { impactList, packImpacts, MAX_IMP, IMP_TEXELS, IMP_ROWS } from './impacts.js';
+import { decalJob, packDecals, decalStrength, decalsOff, MAX_DECALS, DECAL_TEXELS } from './crater-decals.js';
 import { riverList, packRivers, MAX_RIV, RIV_TEXELS, RIV_ROWS } from './rivers.js';
 import { glError } from '../render/gpu/gl-check.js';
 
@@ -36,6 +37,8 @@ const IMP_UNIT = 12;
 export const RIV_LIST_MS = 6;
 /** Version 3's per-patch table of rivers and canyons (stage 5: rivers.js), on its own unit. */
 const RIV_UNIT = 13;
+/** Stage 3's crater decals (crater-decals.js), on their own unit. */
+const DECAL_UNIT = 14;
 const MAX_FAILS = 3;
 
 function shader(gl, type, src, mode, what) {
@@ -87,7 +90,8 @@ export class GpuTerrain {
     };
     this.make = make; this.hp3 = null; this.shadow = null; this.hpW = null; this.flags = lightFlags(); // (terrain version 3's height pass is built the first time a version 3 world is drawn)
     this.hp = make(HEIGHT_VS, HEIGHT_FS, 'height', HEIGHT_SAMPLERS);
-    this.dp = make(TERRAIN_VS, TERRAIN_FS, 'patch', TERRAIN_SAMPLERS);
+    this.dp = make(TERRAIN_VS, TERRAIN_FS, 'patch', { ...TERRAIN_SAMPLERS, uDecal: DECAL_UNIT });
+    this.dDecN = gl.getUniformLocation(this.dp, 'uDecalN'); this.dDecK = gl.getUniformLocation(this.dp, 'uDecalK'); this.decalOff = decalsOff(); this.decals = { n: 0, at: null, frame: 0, list: [] };
     this.vao = gl.createVertexArray();
     this.fbo = gl.createFramebuffer();
     this.ubo = gl.createBuffer();
@@ -444,13 +448,29 @@ export class GpuTerrain {
       bind(TERRAIN_SAMPLERS.uS, gl.TEXTURE_2D_ARRAY, this.S);
       if (this.shadow) this.shadow.bind(U, TERRAIN_SAMPLERS.uShad, !F2.shadows); else gl.uniform1fv(U.uShOn, new Float32Array(5));
     }
+    // stage 3's crater decals (version 3 and up, worlds with little air): the craters the view can show, picked again when the eye has moved a fiftieth of its height or every 12 frames
+    const dk = params.v3 && params.imp && !this.decalOff ? decalStrength(atmo) : 0;
+    let nd = 0;
+    if (dk > 0) {
+      const D = this.decals, mv = D.at ? Math.hypot(eye[0] - D.at[0], eye[1] - D.at[1], eye[2] - D.at[2]) : Infinity, altM = Math.max(1, alt * 1000);
+      this.DT ??= this.tex(DECAL_UNIT, gl.TEXTURE_2D, gl.RGBA32F, DECAL_TEXELS, MAX_DECALS);
+      this.decalBuf ??= new Float32Array(MAX_DECALS * DECAL_TEXELS * 4);
+      if (D.key !== key) { D.list = []; D.job = null; }
+      if (!D.job && (mv > altM * 0.02 + 0.5 || ++D.frame > 12 || D.key !== key)) { D.job = decalJob(params.imp, eye, altM, view.focal); D.frame = 0; D.key = key; D.at = [eye[0], eye[1], eye[2]]; }
+      if (D.job) { const t0 = performance.now(); for (;;) { const r = D.job.next(); if (r.done) { D.list = r.value; D.job = null; break; } if (performance.now() - t0 > 1.5) break; } } // (a class of cell craters a step, 1.5 ms a frame at most: the list swaps in when done)
+      nd = packDecals(D.list, eye, this.decalBuf); // (the offsets go up every frame: they are from the eye)
+      bind(DECAL_UNIT, gl.TEXTURE_2D, this.DT);
+      if (nd) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, DECAL_TEXELS, nd, gl.RGBA, gl.FLOAT, this.decalBuf, 0);
+      this.sent += nd * DECAL_TEXELS * 16;
+    }
+    gl.uniform1i(this.dDecN, nd); gl.uniform1f(this.dDecK, dk);
     gl.bindVertexArray(this.vao);
     if (n && (cover > 0 || !over)) { gl.uniform1i(U.uMode, 0); gl.drawArraysInstanced(gl.TRIANGLES, 0, PATCH_VERTS, n); }
     if (n && over) { gl.uniform1i(U.uMode, 1); gl.drawArraysInstanced(gl.TRIANGLES, 0, PATCH_VERTS, n); }
     gl.bindVertexArray(null);
     gl.disable(gl.DEPTH_TEST);
     Fr.commit();
-    this.last = { materials: this.mats ? this.mats.count : 0, matMs: this.mats ? +this.mats.ms.toFixed(1) : 0, draws: n ? 1 : 0, patches: n, fresh: queue.length, pending, bytes: this.sent, heightPx: queue.length * NS * NS, layers: this.owner.filter(Boolean).length, rivMs: +(this.rivMs || 0).toFixed(1), shade, relief: over ? +relief.toFixed(2) : 0 };
+    this.last = { decals: nd, materials: this.mats ? this.mats.count : 0, matMs: this.mats ? +this.mats.ms.toFixed(1) : 0, draws: n ? 1 : 0, patches: n, fresh: queue.length, pending, bytes: this.sent, heightPx: queue.length * NS * NS, layers: this.owner.filter(Boolean).length, rivMs: +(this.rivMs || 0).toFixed(1), shade, relief: over ? +relief.toFixed(2) : 0 };
     this.totals.fresh += queue.length; this.totals.frames++;
     if (gl.isContextLost()) return false;
     if (!Fr.end(R, box)) return false;

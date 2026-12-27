@@ -1,0 +1,259 @@
+{
+ "card": "SwiftShader",
+ "viewport": "640x360, render scale 1",
+ "materials": true,
+ "frames": [
+  {
+   "view": "earth-rocks2",
+   "way": "after",
+   "medianMs": 10249.6,
+   "terrain": {
+    "ok": true,
+    "patches": 375,
+    "materials": 13,
+    "decals": 0
+   },
+   "ground": null,
+   "scatter": {
+    "rocks": 0,
+    "plants": 0,
+    "pool": {
+     "rocks": 145,
+     "rows": 188,
+     "lods": [
+      27,
+      33,
+      56,
+      72
+     ],
+     "fading": 43,
+     "tris": 15216
+    },
+    "ms": 235.8
+   }
+  },
+  {
+   "view": "mars-rocks2",
+   "way": "after",
+   "medianMs": 6133.1,
+   "terrain": {
+    "ok": true,
+    "patches": 320,
+    "materials": 13,
+    "decals": 64
+   },
+   "ground": null,
+   "scatter": {
+    "rocks": 0,
+    "plants": 0,
+    "pool": {
+     "rocks": 383,
+     "rows": 515,
+     "lods": [
+      81,
+      100,
+      157,
+      177
+     ],
+     "fading": 132,
+     "tris": 44760
+    },
+    "ms": 0.4
+   }
+  },
+  {
+   "view": "moon-rocks2",
+   "way": "after",
+   "medianMs": 4366.5,
+   "terrain": {
+    "ok": true,
+    "patches": 307,
+    "materials": 13,
+    "decals": 64
+   },
+   "ground": null,
+   "scatter": {
+    "rocks": 0,
+    "plants": 0,
+    "pool": {
+     "rocks": 790,
+     "rows": 1011,
+     "lods": [
+      166,
+      178,
+      295,
+      372
+     ],
+     "fading": 221,
+     "tris": 87648
+    },
+    "ms": 0.6
+   }
+  },
+  {
+   "view": "moon-craters",
+   "way": "after",
+   "medianMs": 2800,
+   "terrain": {
+    "ok": true,
+    "patches": 184,
+    "materials": 13,
+    "decals": 64
+   },
+   "ground": null,
+   "scatter": null
+  },
+  {
+   "view": "mars-craters",
+   "way": "after",
+   "medianMs": 2983.2,
+   "terrain": {
+    "ok": true,
+    "patches": 203,
+    "materials": 13,
+    "decals": 64
+   },
+   "ground": null,
+   "scatter": null
+  },
+  {
+   "view": "earth-rocks2",
+   "way": "before",
+   "medianMs": 5816.4,
+   "terrain": {
+    "ok": true,
+    "patches": 375,
+    "materials": 13
+   },
+   "ground": null,
+   "scatter": {
+    "rocks": 161,
+    "plants": 0
+   }
+  },
+  {
+   "view": "mars-rocks2",
+   "way": "before",
+   "medianMs": 2783.2,
+   "terrain": {
+    "ok": true,
+    "patches": 320,
+    "materials": 13
+   },
+   "ground": null,
+   "scatter": {
+    "rocks": 468,
+    "plants": 0
+   }
+  },
+  {
+   "view": "moon-rocks2",
+   "way": "before",
+   "medianMs": 3449.9,
+   "terrain": {
+    "ok": true,
+    "patches": 307,
+    "materials": 13
+   },
+   "ground": null,
+   "scatter": {
+    "rocks": 435,
+    "plants": 0
+   }
+  },
+  {
+   "view": "moon-craters",
+   "way": "before",
+   "medianMs": 1233.3,
+   "terrain": {
+    "ok": true,
+    "patches": 184,
+    "materials": 13
+   },
+   "ground": null,
+   "scatter": null
+  },
+  {
+   "view": "mars-craters",
+   "way": "before",
+   "medianMs": 1333.3,
+   "terrain": {
+    "ok": true,
+    "patches": 203,
+    "materials": 13
+   },
+   "ground": null,
+   "scatter": null
+  },
+  {
+   "view": "v4-rocks2",
+   "way": "after",
+   "medianMs": 3066.7,
+   "terrain": {
+    "ok": true,
+    "patches": 339,
+    "materials": 13,
+    "decals": 0
+   },
+   "ground": null,
+   "scatter": {
+    "rocks": 0,
+    "plants": 1000,
+    "pool": {
+     "rocks": 353,
+     "rows": 476,
+     "lods": [
+      70,
+      90,
+      143,
+      173
+     ],
+     "fading": 123,
+     "tris": 39660
+    },
+    "ms": 43.5
+   }
+  },
+  {
+   "view": "v4-rocks2",
+   "way": "before",
+   "medianMs": 3466.5,
+   "terrain": {
+    "ok": true,
+    "patches": 339,
+    "materials": 13
+   },
+   "ground": null,
+   "scatter": {
+    "rocks": 169,
+    "plants": 1000
+   }
+  },
+  {
+   "view": "moon-craters",
+   "way": "nodecal",
+   "medianMs": 2233.3,
+   "terrain": {
+    "ok": true,
+    "patches": 184,
+    "materials": 13,
+    "decals": 0
+   },
+   "ground": null,
+   "scatter": null
+  },
+  {
+   "view": "mars-craters",
+   "way": "nodecal",
+   "medianMs": 2066.6,
+   "terrain": {
+    "ok": true,
+    "patches": 203,
+    "materials": 13,
+    "decals": 0
+   },
+   "ground": null,
+   "scatter": null
+  }
+ ]
+}

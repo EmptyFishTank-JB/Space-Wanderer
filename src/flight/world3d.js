@@ -509,9 +509,11 @@ function layerTop(body, n, kind) {
   }
   return top;
 }
-export function boulderTop(body, n) { return layerTop(body, n, 'boulder'); }
+// (terrain version 2 and up: stage 3's outcrops on steep ground are felt with the boulders: scatter.js; pebbles are not felt)
+const outcropTop = (body, n) => (body && body.b && versionOf(body) >= TERRAIN_V2 ? layerTop(body, n, 'outcrop') : 0);
+export function boulderTop(body, n) { return Math.max(layerTop(body, n, 'boulder'), outcropTop(body, n)); }
 /** How high the rocks stand at a body-fixed direction, the stones too (km over the relief): what the rover's wheels meet (rockdrive.js). Boulders alone are boulderTop. */
-export function rockTop(body, n) { return Math.max(layerTop(body, n, 'boulder'), layerTop(body, n, 'stone')); }
+export function rockTop(body, n) { return Math.max(layerTop(body, n, 'boulder'), layerTop(body, n, 'stone'), outcropTop(body, n)); }
 export function slopeAt(body, n, stepKm = 0.05) {
   const t1 = v3.norm(v3.cross(n, Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), t2 = v3.cross(n, t1), e = stepKm / body.R;
   const h0 = relief(body, n), ha = relief(body, v3.norm(v3.add(n, v3.mul(t1, e)))), hb = relief(body, v3.norm(v3.add(n, v3.mul(t2, e))));
