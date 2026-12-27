@@ -99,9 +99,9 @@ const station = (p, q) => p.evaluate(async (q) => {
   }
   const fr = W.stationFrame(st, sc.t), c = fr.c, out = V.norm(V.sub(c, body.c)), side = V.norm(V.cross(out, [0, 0, 1])), up = V.cross(side, out);
   const P = V.add(c, V.mul(V.norm(V.add(V.add(V.mul(out, q.out ?? 1), V.mul(side, q.side ?? 0.5)), V.mul(up, q.up ?? 0.2))), q.dist));
-  const f = V.norm(V.sub(c, P)), r = V.norm(V.cross(f, up)), u = V.cross(r, f), sh = s.ship;
+  const f = V.norm(V.sub(V.sub(c, V.mul(out, (q.aim ?? 0) * q.dist)), P)), r = V.norm(V.cross(f, up)), u = V.cross(r, f), sh = s.ship; // (aim: the view that share of dist toward the world, its limb in the picture)
   sh.dock = null; sh.mode = 'normal'; sh.fr = { kind: 'station' }; sh.p = W.toStation(fr, V.add(P, V.mul(r, 0.4))).map((v) => v / 1000); sh.v = [0, 0, 0]; sh.gear = false;
-  Object.assign(s.fcam, { p: P, f, r, u, hud: false, note: null });
+  Object.assign(s.fcam, { p: P, f, r, u, hud: false, note: null, fov: q.fov });
   return { station: st.id || st.type, distEarth: +(V.len(V.sub(c, body.c)) - body.R).toFixed(0) };
 }, q);
 
@@ -115,12 +115,12 @@ const SCENES = {
   'earth-shadow': { system: 'real:sol', setup: (p) => orbit(p, { body: 'earth', sun: -0.45, altKm: 420, cam: [0.4, -0.6, 1], dist: 260 }) },
   // Mars by day
   mars: { system: 'real:sol', setup: (p) => orbit(p, { body: 'mars', sun: 0.75, altKm: 300, cam: [0.1, -0.2, 1], dist: 170, aim: 0.22, fov: 1.6, roll: 0.95 }) },
-  // Saturn, the ship 0.6 radii over its day side, the rings beyond
-  saturn: { system: 'real:sol', setup: (p) => orbit(p, { body: 'saturn', sun: 0.6, lat: 0.35, altKm: 36000, cam: [0.1, -0.4, 1], dist: 170, aim: 0.15, fov: 1.6, roll: 0.95 }) },
+  // Saturn, the ship 12,000 km over its day side
+  saturn: { system: 'real:sol', setup: (p) => orbit(p, { body: 'saturn', sun: 0.6, lat: 0.35, altKm: 12000, cam: [0.1, -0.4, 1], dist: 170, aim: 0.3, fov: 1.6, roll: 0.95 }) },
   // the Moon: low lunar orbit, the day side
   moon: { system: 'real:sol', setup: (p) => orbit(p, { body: 'luna', sun: 0.7, altKm: 100, cam: [0.1, -0.2, 1], dist: 170, aim: 0.22, fov: 1.6, roll: 0.95 }) },
   // a station over Earth, Earth behind it
-  station: { system: 'real:sol', settle: 12000, setup: (p) => station(p, { body: 'earth', sun: 0.7, dist: 1.6, out: -0.45, side: 1, up: 0.15 }) },
+  station: { system: 'real:sol', settle: 12000, setup: (p) => station(p, { body: 'earth', sun: 0.7, dist: 4.5, out: -0.1, side: 1, up: 0.1, aim: 0.5, fov: 2.1 }) },
 };
 
 /** The picture as the page shows it, as a data URL, after `frames` frames. */
