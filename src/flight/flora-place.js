@@ -7,11 +7,17 @@
 //     coasts with palms and mangroves;
 //   - a generated Earth-like world: a climate from the latitude, the world's own temperature (its tempK) and the height (the lapse rate: a tree line on its mountains), and a wetness from
 //     its seed's broad noise and the latitude's rain belts; terrain version 3 leaves its deserts bare (scatter.js dryBare) before this is asked;
-//   - any other living world: the alien families (lantern, fan tree, spiral, cap) and low ground cover, all in the world's own hue (from its seed).
+//   - any other living world: the alien families (lantern, fan tree, spiral, cap) and low ground cover, all in the world's own hue (from its seed);
+//   - terrain version 4 (the planet generator's worlds, docs/flora/generated.md): the climate's Whittaker biome (planet-climate.js) chooses the kinds AND the densities: the generated trees
+//     (flora-gen.js) and the Blender species, each biome's share of its cells kept, the woody plants in clumps (a noise of ~90 m and ~35 m), so a rainforest is closed, a savanna open
+//     with stands of umbrella trees, a tundra low scrub, a desert bare with a succulent here and there. ?floragen=0: version 4 as before (version 3's picks).
 import { v3, reliefNoRivers } from './world3d.js';
 import { noise3 } from '../render/gfx.js';
 import { earthAt, EARTH_CLASSES } from '../render/earthmap.js';
 import { isSol } from './geology.js';
+import { planetFlags } from './terrain3.js';
+import { TERRAIN_V4 } from './terrain-version.js';
+import { GEN_SPECIES } from './flora-gen.js';
 
 /** The species the tables name (assets/flora/flora.json has them; the card resolves names to its meshes). */
 export const SPECIES_IDS = ['spruce', 'pine', 'krummholz', 'oak', 'maple', 'birch', 'kapok', 'acacia', 'mangrove', 'snag', 'coconut', 'fan_palm', 'bush', 'scrub', 'tumbleweed', 'heather', 'fern', 'cushion',
@@ -19,8 +25,11 @@ export const SPECIES_IDS = ['spruce', 'pine', 'krummholz', 'oak', 'maple', 'birc
 /** The variants each species has (the generator's: tools/blender/flora/species.py). */
 export const VARIANTS = { spruce: 3, pine: 3, krummholz: 2, oak: 3, maple: 3, birch: 3, kapok: 2, acacia: 3, mangrove: 2, snag: 2, coconut: 3, fan_palm: 2, bush: 3, scrub: 3, tumbleweed: 2, heather: 2,
   fern: 3, cushion: 2, saguaro: 3, prickly_pear: 3, barrel: 2, agave: 2, yucca: 3, grass: 3, tussock: 2, wildflowers: 3, reeds: 2, lantern: 2, fan_tree: 2, spiral: 2, cap: 2 };
-/** Species that stand to 3.2 km as impostors (the far list), the rest only near. */
-export const TREES = new Set(['spruce', 'pine', 'oak', 'maple', 'birch', 'kapok', 'acacia', 'mangrove', 'snag', 'coconut', 'fan_palm', 'saguaro', 'lantern', 'fan_tree', 'spiral', 'cap']);
+/** Species that stand to 3.2 km as impostors (the far list), the rest only near (the generated trees: flora-gen.js's kind 'tree', and an alien world's ga_*). */
+export const TREES = new Set(['spruce', 'pine', 'oak', 'maple', 'birch', 'kapok', 'acacia', 'mangrove', 'snag', 'coconut', 'fan_palm', 'saguaro', 'lantern', 'fan_tree', 'spiral', 'cap',
+  ...Object.keys(GEN_SPECIES).filter((id) => GEN_SPECIES[id].kind === 'tree'), 'ga_0', 'ga_1', 'ga_2']);
+/** A generated species' variants (an alien world's three have two each). */
+export const variantsOf = (id) => VARIANTS[id] || (GEN_SPECIES[id] ? GEN_SPECIES[id].variants : /^ga_\d$/.test(id) ? 2 : 1);
 
 // a biome's plants: [species, weight]; 'none' leaves the cell bare (a desert's open ground, the ice)
 const T = (o) => Object.entries(o);
@@ -110,9 +119,11 @@ export function wetnessAt(body, d, lat) {
   return Math.max(0, Math.min(1, n * 1.1 - 0.05 + 0.3 * rain - 0.35 * belt));
 }
 
-/** The biome at a body-fixed unit direction d, hKm over the sea: { name, T }. */
+/** The biome at a body-fixed unit direction d, hKm over the sea: { name, T } (version 4 with the generated flora: also { v4: the climate's biome (planet-climate.js BIOMES index), table, keepW, clump, keepG }). */
 export function biomeAt(body, d, hKm, fl = floraOf(body)) {
   if (!fl) return null;
+  const b4 = floraGenOn(body) ? biomeV4(body, d, hKm, fl) : null;
+  if (b4) return b4;
   if (fl.family === 'alien') return { name: 'alien', T: 15 };
   const [lat, lon] = latLonOf(body, d), Tt = temperatureAt(body, lat, hKm);
   let name;
@@ -139,6 +150,75 @@ export function biomeAt(body, d, hKm, fl = floraOf(body)) {
   return { name, T: Tt };
 }
 
+// ───────── terrain version 4: the climate's biomes choose the kinds and densities ─────────
+/** ?floragen=0 (or a tool's globalThis.__floraGen = false): version 4's plants as before. On by default. */
+const GEN_Q = (() => !/[?&]floragen=0\b/.test((typeof location !== 'undefined' && location.search) || ''))();
+/** Whether a world's plants are chosen by its climate's biomes (version 4 with a climate: planet-gen.js planetOn and a living plate world). */
+export function floraGenOn(body) {
+  const g = globalThis.__floraGen;
+  if (g === false || (g === undefined && !GEN_Q)) return false;
+  return !!body && body.terrainVersion >= TERRAIN_V4;
+}
+/**
+ * Each climate biome's plants (planet-climate.js BIOMES order): its table ([species, weight]; 'none' leaves a cell bare), the share of the cells its woody plants (trees and shrubs) keep
+ * (keepW), how strongly they clump (clump: 0 evenly, 1 in stands with open ground between), and the share its ground cover keeps (keepG).
+ */
+const V4 = [
+  { name: 'ice', t: { none: 1 }, keepW: 0, clump: 0, keepG: 0 },
+  { name: 'tundra', t: { g_tundra: 34, heather: 16, cushion: 14, tussock: 16, grass: 12, wildflowers: 5, krummholz: 3 }, keepW: 0.75, clump: 0.8, keepG: 0.7 },
+  { name: 'boreal forest', t: { g_fir: 40, g_pine: 18, birch: 10, snag: 2, g_tundra: 4, bush: 6, fern: 8, heather: 6, grass: 6 }, keepW: 0.95, clump: 0.35, keepG: 0.8 },
+  { name: 'cold desert', t: { cushion: 10, tussock: 14, g_shrub: 8, grass: 4, none: 64 }, keepW: 0.5, clump: 0.6, keepG: 0.5 },
+  { name: 'cold steppe', t: { tussock: 30, grass: 30, g_shrub: 10, wildflowers: 6, g_tundra: 6, cushion: 4, none: 14 }, keepW: 0.6, clump: 0.8, keepG: 0.95 },
+  { name: 'grassland', t: { grass: 42, wildflowers: 18, tussock: 12, g_oakish: 4, g_mapleish: 2, bush: 6, g_shrub: 3 }, keepW: 0.5, clump: 1, keepG: 1 },
+  { name: 'temperate forest', t: { g_oakish: 22, g_mapleish: 22, birch: 8, g_fir: 5, snag: 1, bush: 14, fern: 14, grass: 8, wildflowers: 4 }, keepW: 1, clump: 0.3, keepG: 0.85 },
+  { name: 'temperate rainforest', t: { g_fir: 30, g_mapleish: 14, g_oakish: 6, snag: 2, fern: 30, bush: 12, grass: 4 }, keepW: 1, clump: 0.15, keepG: 1 },
+  { name: 'shrubland', t: { g_shrub: 30, scrub: 14, bush: 10, tussock: 18, grass: 10, g_umbrella: 4, agave: 3, yucca: 3, wildflowers: 4 }, keepW: 0.8, clump: 0.6, keepG: 0.8 },
+  { name: 'desert', t: { g_candelabra: 6, g_ocotillo: 6, saguaro: 5, barrel: 6, agave: 5, g_shrub: 10, scrub: 6, tussock: 6, tumbleweed: 4, none: 46 }, keepW: 0.35, clump: 0.5, keepG: 0.35 },
+  { name: 'savanna', t: { g_umbrella: 16, tussock: 36, grass: 28, g_shrub: 8, scrub: 5, wildflowers: 3, fan_palm: 1 }, keepW: 0.4, clump: 1, keepG: 1 },
+  { name: 'tropical seasonal forest', t: { g_tropical: 26, g_emergent: 6, g_umbrella: 4, fan_palm: 4, bush: 22, fern: 16, grass: 12, wildflowers: 4 }, keepW: 0.95, clump: 0.4, keepG: 0.9 },
+  { name: 'tropical rainforest', t: { g_emergent: 14, g_tropical: 34, fan_palm: 5, coconut: 1, bush: 18, fern: 26, reeds: 2 }, keepW: 1, clump: 0.1, keepG: 1 },
+].map((b) => ({ ...b, table: T(b.t) }));
+export const V4_BIOMES = V4;
+/** The woody species (they clump and take keepW): the trees and shrubs. */
+const WOODY = new Set([...TREES, 'krummholz', 'bush', 'scrub', 'yucca', 'prickly_pear', 'g_shrub', 'g_tundra', 'g_ocotillo']);
+export const isWoody = (id) => WOODY.has(id);
+/** An alien world's version of a biome's table: its own three generated species (flora-gen.js alienSpecies) for the woody share, the alien ground cover for the rest. */
+const alienV4 = new Map();
+function alienTable(k) {
+  let t = alienV4.get(k);
+  if (t) return t;
+  const b = V4[k], tot = b.table.reduce((s, [, w]) => s + w, 0), ws = b.table.reduce((s, [id, w]) => s + (WOODY.has(id) ? w : 0), 0) / tot, bare = (b.t.none || 0) / tot;
+  t = T({ ga_0: 12 * ws, ga_1: 9 * ws, ga_2: 7 * ws, fern: 22 * (1 - ws), grass: 22 * (1 - ws), cushion: 14 * (1 - ws), heather: 6 * (1 - ws), none: 4 + 96 * bare }).filter(([, w]) => w > 0);
+  alienV4.set(k, t);
+  return t;
+}
+/** The version 4 biome at d (hKm over the sea), or null where the world has no climate (the old rules then). */
+export function biomeV4(body, d, hKm, fl = floraOf(body)) {
+  const pf = planetFlags(body, d, Math.max(0, hKm));
+  if (!pf) return null;
+  const k = pf.biome, b = V4[k];
+  // warm coasts: palms and mangroves on the low ground by the sea (the old rule, the climate's temperature)
+  if (fl.family !== 'alien' && pf.T > 19 && hKm < 0.012 && hKm > -0.05 && k !== 9 && k !== 0) return { name: 'coast', T: pf.T, v4: k, table: BIOMES.coast, keepW: 0.9, clump: 0.3, keepG: 0.9, tint: 'coast' };
+  return { name: fl.family === 'alien' ? 'alien' : b.name, T: pf.T, v4: k, table: fl.family === 'alien' ? alienTable(k) : b.table, keepW: b.keepW, clump: b.clump, keepG: b.keepG, tint: V4_TINT[k] };
+}
+/** A biome's leaf tint by the version 4 biome (BIOME_TINT's names). */
+const V4_TINT = ['barren', 'tundra', 'taiga', 'arid', 'grass', 'grass', 'forest', 'forest', 'arid', 'desert', 'savanna', 'jungle', 'jungle'];
+/** The clumping noise at d, 0..1 (stands of ~90 m with ~35 m texture), from the world's seed. */
+export function clumpAt(body, d) {
+  const Rm = body.R * 1000, s = (body.seed || 1) + 6007, a = Rm / 90, b = Rm / 35;
+  return 0.65 * noise3(d[0] * a, d[1] * a, d[2] * a, s) + 0.35 * noise3(d[0] * b + 17, d[1] * b, d[2] * b, s + 1);
+}
+/**
+ * Whether a version 4 plant picked as id stands: the woody ones by the biome's keepW, thinned to nothing between stands and kept whole inside them as clump nears 1; the ground cover by keepG,
+ * a little thinner inside the stands (their shade). The draw is the plant's own (its h1 and h3 mixed: deterministic per cell).
+ */
+export function keptV4(body, d, it, bi, id) {
+  const u = (((it.h1 * 7919.123 + it.h3 * 104.729 + it.h2 * 13.37) % 1) + 1) % 1, c = clumpAt(body, d), stand = Math.max(0, Math.min(1, (c - 0.34) / 0.3));
+  const st = stand * stand * (3 - 2 * stand);
+  if (WOODY.has(id)) return u < bi.keepW * (1 - bi.clump + bi.clump * 2 * st);
+  return u < bi.keepG * (1 - 0.35 * bi.clump * st);
+}
+
 const cum = new Map();
 function pickFrom(table, u) {
   let c = cum.get(table);
@@ -153,8 +233,9 @@ function pickFrom(table, u) {
  * plant's instance (render.js detail()'s, scatter.js instanceAt's): h1..h3 its draws, G its foot (km, body-fixed), dir or nn its direction. Kept on the instance (it._fl).
  */
 /** ?floraonly=<species> (or a tool's globalThis.__floraOnly): a few plants that one, the rest bare (the closeups' tool: tools/flora-shots.mjs). */
-const ONLY = (() => { const q = /[?&]floraonly=([a-z_]+)/.exec((typeof location !== 'undefined' && location.search) || ''); return q && VARIANTS[q[1]] ? q[1] : null; })();
-const onlyNow = () => { const o = globalThis.__floraOnly; return o && VARIANTS[o] ? o : ONLY; };
+const known = (id) => !!(VARIANTS[id] || GEN_SPECIES[id] || /^ga_\d$/.test(id));
+const ONLY = (() => { const q = /[?&]floraonly=([a-z0-9_]+)/.exec((typeof location !== 'undefined' && location.search) || ''); return q && known(q[1]) ? q[1] : null; })();
+const onlyNow = () => { const o = globalThis.__floraOnly; return o && known(o) ? o : ONLY; };
 export function pickPlant(body, it, fl = floraOf(body)) {
   const only = onlyNow(), ok = only || '';
   if (it._fl !== undefined && (it._flk || '') === ok) return it._fl;
@@ -163,15 +244,16 @@ export function pickPlant(body, it, fl = floraOf(body)) {
   if (fl && only) {
     // (a specimen here and there, the rest of the ground bare: one plant to look at)
     if (it.h2 > (globalThis.__floraOnlyShare || 0.015)) return (it._fl = null); // (__floraOnlyShare: a tool's denser stand)
-    const nv = VARIANTS[only], v = Math.min(nv - 1, Math.floor(it.h3 * nv));
-    const alienSp = only === 'lantern' || only === 'fan_tree' || only === 'spiral' || only === 'cap';
+    const nv = variantsOf(only), v = Math.min(nv - 1, Math.floor(it.h3 * nv));
+    const alienSp = only === 'lantern' || only === 'fan_tree' || only === 'spiral' || only === 'cap' || /^ga_/.test(only);
     out = { id: only, v, s: 0.78 + 0.44 * it.h1, tint: fl.family === 'alien' ? fl.hue : alienSp ? [0.78, 0.56, 0.96] : [1, 1, 1], biome: 'only', tree: TREES.has(only) };
   } else if (fl) {
     const d = it.dir || it.nn, hKm = Math.hypot(it.G[0], it.G[1], it.G[2]) - body.R, bi = biomeAt(body, d, hKm, fl);
-    const id = bi && pickFrom(BIOMES[bi.name], it.h2);
+    let id = bi && pickFrom(bi.table || BIOMES[bi.name], it.h2);
+    if (bi && bi.v4 && id && id !== 'none' && !keptV4(body, d, it, bi, id)) id = null; // (version 4: the biome's density and the clumps)
     if (id && id !== 'none') {
-      const nv = VARIANTS[id], v = Math.min(nv - 1, Math.floor(it.h3 * nv)), k = (it.h3 * nv) % 1;
-      const bt = BIOME_TINT[bi.name] || [1, 1, 1], j = 0.9 + 0.2 * k, jg = 0.94 + 0.12 * ((k * 7.31) % 1);
+      const nv = variantsOf(id), v = Math.min(nv - 1, Math.floor(it.h3 * nv)), k = (it.h3 * nv) % 1;
+      const bt = BIOME_TINT[bi.tint || bi.name] || [1, 1, 1], j = 0.9 + 0.2 * k, jg = 0.94 + 0.12 * ((k * 7.31) % 1);
       const tint = fl.family === 'alien' ? fl.hue.map((c, i) => c * (0.85 + 0.3 * ((k * (3 + i)) % 1))) : [bt[0] * j, bt[1] * jg, bt[2] * j];
       out = { id, v, s: 0.78 + 0.44 * it.h1, tint, biome: bi.name, tree: TREES.has(id) };
     }
@@ -183,10 +265,13 @@ export function pickPlant(body, it, fl = floraOf(body)) {
 /** Whether the near grass grows at d (its blades' share 0..1 and color): the biome's. */
 export const GRASS = { jungle: [0.5, [70, 110, 44]], forest: [0.55, [76, 112, 46]], taiga: [0.35, [82, 106, 52]], tundra: [0.6, [112, 116, 66]], grass: [1, [92, 128, 52]], savanna: [0.9, [168, 150, 90]],
   arid: [0.25, [160, 146, 98]], desert: [0, [0, 0, 0]], alpine: [0.6, [96, 118, 60]], barren: [0.05, [120, 120, 90]], coast: [0.5, [92, 126, 56]], alien: [0.5, [150, 150, 150]] };
+/** The near grass's share and color by the version 4 biome (planet-climate.js BIOMES order). */
+export const GRASS_V4 = [[0, [0, 0, 0]], [0.55, [112, 116, 66]], [0.35, [82, 106, 52]], [0.08, [150, 140, 100]], [0.8, [140, 136, 84]], [1, [92, 128, 52]], [0.5, [76, 112, 46]], [0.45, [70, 108, 46]],
+  [0.4, [150, 140, 90]], [0.02, [170, 150, 100]], [0.95, [176, 156, 90]], [0.55, [80, 116, 46]], [0.45, [70, 110, 44]]];
 export function grassAt(body, d, hKm, fl = floraOf(body)) {
   const bi = biomeAt(body, d, hKm, fl);
   if (!bi) return null;
-  const [k, c] = GRASS[bi.name];
+  const [k, c] = bi.v4 !== undefined && bi.name !== 'coast' ? GRASS_V4[bi.v4] : GRASS[bi.name];
   if (!(k > 0)) return null;
   const col = fl.family === 'alien' ? fl.hue.map((x) => x * 160) : c;
   return { k, c: col, biome: bi.name };

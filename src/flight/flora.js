@@ -17,13 +17,18 @@ import { versionOf, TERRAIN_V2 } from './terrain-version.js';
 import { cellSizeM, cellCenter, projectToFace, faceDir, latticeLevel, cellsPerEdge, NARROWEST, dirToFace } from './cubesphere.js';
 import { wetV1, v1Plant, growsFlora } from './flora-cells.js';
 export { wetV1, v1Plant, growsFlora };
-import { floraOf, pickPlant, grassAt, warmLand, TREES } from './flora-place.js';
+import { floraOf, pickPlant, grassAt, warmLand, TREES, floraGenOn } from './flora-place.js';
 import { windOf } from './weather.js';
 import { windAt } from './sea.js';
 import { eastNorth } from './dry-regions.js';
 import { wrap } from './card-time.js';
-import { FLORA_WRAP } from './gpu-flora-glsl.js';
+import { FLORA_WRAP, GUST_P } from './gpu-flora-glsl.js';
+import { speciesOf } from './flora-assets.js';
 
+/** ?floravary=1: each plant's own lean, bend, crown and leaf color, and the gust field, on every world (by default version 4's only: flora-place.js floraGenOn). */
+const VARY_Q = typeof location !== 'undefined' && /[?&]floravary=1\b/.test(location.search || '');
+/** The gust field's carry down the wind (m/s, at full strength; 40% of it in a calm). */
+export const GUST_SPEED = 11;
 /** ?flora=0: the old plants (blades and cones) on the card too. */
 export const floraWanted = (search = (typeof location !== 'undefined' && location.search) || '') => !/[?&]flora=0\b/.test(search || '');
 /** The near list's reach (m): render.js detail()'s plant layer; and the band the far list takes over in. */
@@ -91,7 +96,7 @@ export class Flora {
 
   /** The species-variant row and the record of a plant's pick. */
   svOf(pk) {
-    const sp = this.A.species.get(pk.id);
+    const sp = speciesOf(this.A, pk.id);
     if (!sp) return null;
     return sp.variants[Math.min(sp.variants.length - 1, pk.v)];
   }
@@ -123,7 +128,7 @@ export class Flora {
       // (past the near list's reach the far list takes the trees over: they go out over its band as it brings them in, on the complementary dither)
       const out = Math.max(0, Math.min(1, (NEAR_REACH - dist) / NEAR_BAND));
       if (out <= 0) continue;
-      const base = { rel: p.rel, up: it.nn, s: pk.s, yaw: yawOf(it), ph: phaseOf(it), tint: pk.tint, stiff: this.A.species.get(pk.id).stiff, alien: fl.family === 'alien' ? 1 : 0, sv: v.sv };
+      const base = { rel: p.rel, up: it.nn, s: pk.s, yaw: yawOf(it), ph: phaseOf(it), tint: pk.tint, stiff: speciesOf(this.A, pk.id).stiff, alien: fl.family === 'alien' ? 1 : 0, sv: v.sv };
       const lv = (l) => (l === 3 && !baked(v.sv) ? 2 : l);
       const cur = lv(st.cur);
       if (f < 1 && lv(st.prev) !== cur) {
@@ -195,7 +200,7 @@ export class Flora {
     const take = (it, rank) => {
       const pk = pickPlant(body, it, fl);
       if (!pk || !pk.tree) return;
-      const sp = A.species.get(pk.id);
+      const sp = speciesOf(A, pk.id);
       if (!sp) return;
       const v = sp.variants[Math.min(sp.variants.length - 1, pk.v)];
       if ((n + 1) * INST > buf.length) { const bigger = new Float32Array(buf.length * 2); bigger.set(buf); buf = bigger; }
@@ -343,11 +348,18 @@ export class Flora {
     return G;
   }
 
-  /** The wind and the clocks for the shaders: { wind [x, y, z, k], clock [t, gust phase, 0, alien] }. t: the mission's clock (s). */
+  /**
+   * The wind and the clocks for the shaders: { wind [x, y, z, k], clock [t, gust phase, 0, alien], vary [on, the gust field's offset (m)] }. t: the mission's clock (s). The gust field is
+   * carried down the wind at GUST_SPEED, the carry summed frame by frame (a change of the wind's way turns it, it never jumps), the offset wrapped to its period in float64. vary is on where
+   * the plants are the climate's (version 4: flora-place.js floraGenOn), or everywhere with ?floravary=1.
+   */
   uniformsOf(body, eyeB, t) {
     const nB = v3.norm(eyeB), w = windHere(body, nB), fl = floraOf(body);
     const eyeM = v3.mul(eyeB, 1000), gust = wrap(v3.dot(eyeM, w.dir) * ((2 * Math.PI) / 70), 2 * Math.PI);
-    return { wind: [...w.dir, w.k], clock: [wrap(t, FLORA_WRAP), gust, 0, fl && fl.family === 'alien' ? 1 : 0] };
+    const g = this.gust || (this.gust = { t: t, adv: [0, 0, 0] }), dt = Math.max(0, Math.min(0.25, t - g.t)), sp = GUST_SPEED * (0.4 + 0.6 * w.k);
+    g.t = t; g.adv = g.adv.map((a, i) => wrap(a + w.dir[i] * sp * dt, GUST_P));
+    const on = floraGenOn(body) || VARY_Q ? 1 : 0;
+    return { wind: [...w.dir, w.k], clock: [wrap(t, FLORA_WRAP), gust, 0, fl && fl.family === 'alien' ? 1 : 0], vary: [on, ...eyeM.map((x, i) => wrap(x - g.adv[i], GUST_P))] };
   }
 }
 
