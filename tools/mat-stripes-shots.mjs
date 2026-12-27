@@ -20,7 +20,7 @@ import { pickSunTime, lookFrame } from './mountain-shots-lib.mjs';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'terrain', 'mat-stripes'))), REAL = realGpu(args);
-const WAYS = { before: '&matruled=0', after: '' }, WANTWAYS = opt('--ways', 'before,after').split(',');
+const WAYS = { before: '&matruled=0', after: '' }, EXTRA = { nomat: '&terrainmat=0' }, WANTWAYS = opt('--ways', 'before,after').split(','); // (nomat: no materials at all, to tell the ground's own forms from the materials')
 // name, system, body, terrain version, latitude and longitude (degrees), camera distance and height (m), the sun's height (sin), what the material is
 const V = (name, system, body, tv, lat, lon, dist, up, sun, what) => ({ name, system, body, tv, lat, lon, dist, up, sun, what });
 const VIEWS = [
@@ -94,7 +94,7 @@ const placeJs = async ([v]) => {
   const C = await import('/src/render/celestial.js');
   if (body.b && body.b.tex !== false) { try { C.textureNow(body.b, body.texSeed); const g = C.hiTextureJob(body.b, body.texSeed); if (g) while (!g.next().done); } catch { /* a world without a made map */ } }
 };
-const settledJs = () => { const t = (window.__pilot.renderer.stats || {}).terrain; return !!t && t.fresh === 0 && !t.pending && (!t.shade || t.shade.idle) && (t.materials || 0) >= 13; };
+const settledJs = (mats) => { const t = (window.__pilot.renderer.stats || {}).terrain; return !!t && t.fresh === 0 && !t.pending && (!t.shade || t.shade.idle) && (!mats || (t.materials || 0) >= 13); };
 const statsJs = () => { const t = (window.__pilot.renderer.stats || {}).terrain; return t ? { ok: t.ok, reason: t.reason, patches: t.patches, shade: t.shade && t.shade.idle, materials: t.materials } : null; };
 const twoFrames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 const gapsJs = (n) => new Promise((ok) => { const out = []; let last = null; const tick = (t) => { if (last != null) out.push(t - last); last = t; if (out.length >= n) ok(out); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
@@ -106,16 +106,16 @@ async function open(way, system, tv) {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => console.log('page error:', e.message));
   p.on('console', (m) => { if ((m.type() === 'error' && !/404/.test(m.text())) || (m.type() === 'warning' && /terrain|shader/i.test(m.text()) && !/GL Driver/.test(m.text()))) console.log(`console ${m.type()}:`, m.text().slice(0, 600)); });
-  await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&hudshot=1&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1&gputrack=1&gpureal=1&system=${encodeURIComponent(system)}&terrain=unified&terrainv=${tv}&nearcloud=0&cloud3d=0&cloudlayers=low&cloudshadow=0${REAL ? '' : `&matrows=${opt('--matrows', '512')}`}${WAYS[way]}`);
+  await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&hudshot=1&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1&gputrack=1&gpureal=1&system=${encodeURIComponent(system)}&terrain=unified&terrainv=${tv}&nearcloud=0&cloud3d=0&cloudlayers=low&cloudshadow=0${REAL ? '' : `&matrows=${opt('--matrows', '512')}`}${WAYS[way] ?? EXTRA[way]}`);
   await p.waitForFunction((x) => window.__pilot && window.__pilot.session && window.__pilot.session.systemId === x && window.__pilot.session.scene, system, { timeout: 180000 });
   await p.waitForTimeout(1500);
   await p.waitForFunction(() => !(window.__pilot.continuum && window.__pilot.continuum.state && window.__pilot.continuum.state.jump), null, { timeout: 240000 }).catch(() => {});
   await p.evaluate(() => { const pl = window.__pilot; pl.devOcean({ mode: 'ground' }); if (!pl.freeCam) pl.enterFreeCam(); if (pl.showOrbits) pl.command('orbits'); });
   return { ctx, p };
 }
-const settle = async (p, label) => {
+const settle = async (p, label, way) => {
   await p.evaluate(twoFrames);
-  try { await p.waitForFunction(settledJs, null, { timeout: REAL ? 60000 : 900000, polling: 250 }); } catch { console.log(`  ${label}: not settled`, JSON.stringify(await p.evaluate(statsJs))); }
+  try { await p.waitForFunction(settledJs, way !== 'nomat', { timeout: REAL ? 60000 : 900000, polling: 250 }); } catch { console.log(`  ${label}: not settled`, JSON.stringify(await p.evaluate(statsJs))); }
   await p.evaluate(twoFrames);
 };
 const file = path.join(OUT, `check${REAL ? '-realgpu' : ''}.json`);
@@ -136,8 +136,8 @@ if (!args.includes('--sheet')) for (const views of Object.values(groups)) for (c
         page ??= await open(way, v.system, v.tv);
         const p = page.p, t0 = Date.now();
         await p.evaluate(placeJs, [v]);
-        await settle(p, `${v.name} ${way}`);
-        await p.waitForTimeout(REAL ? 800 : 3000); await settle(p, `${v.name} ${way}`);
+        await settle(p, `${v.name} ${way}`, way);
+        await p.waitForTimeout(REAL ? 800 : 3000); await settle(p, `${v.name} ${way}`, way);
         fs.writeFileSync(path.join(OUT, `${v.name}-${way}${sfx}.png`), await p.screenshot({ timeout: 240000 }));
         const gaps = await p.evaluate(gapsJs, REAL ? 120 : 3), st = await p.evaluate(statsJs);
         keep({ view: v.name, way, medianMs: +median(gaps).toFixed(1), patches: st && st.patches, materials: st && st.materials });
