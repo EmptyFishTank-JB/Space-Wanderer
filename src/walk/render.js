@@ -755,6 +755,8 @@ export class WalkView {
     if (R.rec && (R.rec.cpuOnly || !outside)) R.replay(); // (no glass in view, or a material the card does not draw: the same triangles filled here, the old way below)
     const cv = ctx && ctx.canvas, seen = !!R.rec || (cv && (cv.width > R.w || cv.height > R.h)) || R.seeThrough();
     this.outsideDrawn = false;
+    this.outsideMs = 0; // (the view outside's own time this frame: the breakdown's, tools/bridge-card-check.mjs)
+    const callOut = (...a) => { const t0 = performance.now(), r = m.outside(...a); this.outsideMs += performance.now() - t0; return r; };
     const look = [Math.cos(walker.pitch) * Math.cos(walker.yaw), Math.cos(walker.pitch) * Math.sin(walker.yaw), Math.sin(walker.pitch)];
     const hullOn = (g, hrec = null) => {
       if (!outside || this.world.noHull) return;
@@ -797,7 +799,7 @@ export class WalkView {
           return tex ? { tex, passes: IC.last.passes, uploads: IC.last.sent } : null;
         },
       };
-      if (!m.outside(ctx, eye, R, false, cover)) {
+      if (!callOut(ctx, eye, R, false, cover)) {
         st.card = false; st.fallback = true;
         R.replay();
         const C = this.coverOf(cv.width, cv.height), g = C.ctx;
@@ -817,12 +819,12 @@ export class WalkView {
       g.setTransform(ctx.getTransform()); g.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
       hullOn(g); over(g);
       g.setTransform(1, 0, 0, 1, 0, 0);
-      if (!m.outside(ctx, eye, R, false, C.canvas)) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(C.canvas, 0, 0); ctx.restore(); }
+      if (!callOut(ctx, eye, R, false, C.canvas)) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(C.canvas, 0, 0); ctx.restore(); }
     } else {
       if (seen) {
         this.outsideDrawn = true;
         // a flight in progress: the real system outside, seen from where the ship is
-        if (m.outside) m.outside(ctx, eye, R);
+        if (m.outside) callOut(ctx, eye, R);
         else {
           // (the voyage's own sky, as fine as the rest of the view at a render scale: src/render/gfx.js GRAIN)
           const was = setGrain(s);

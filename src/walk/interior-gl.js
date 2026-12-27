@@ -15,58 +15,85 @@
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
 
 const MAX_FAILS = 3;
-/** Floats a vertex: x, y, 1/z, u/z | v/z, atlas x, atlas y, texture w | texture h, mode (0 flat, 1 clamped, 2 wrapping), shade (tri()'s 0..), color (four bytes). */
-const VF = 12;
+/** Whether the pass times itself on the card (the check tool turns it on). */
+export const INTERIOR_TIMER = { on: false };
+/**
+ * Floats a triangle (one instance each): x0, y0, x1, y1 | x2, y2, mode (0 flat, 1 clamped, 2 wrapping), shade (tri()'s 0..) | 1/z at the corners, e | u/z at the corners, atlas x |
+ * v/z at the corners, atlas y | texture w, h | the flat color (four bytes, the last word).
+ */
+const VF = 23;
 /** Textures up to this many texels are known by their picture (a hash of the texels), bigger ones by their object. */
 const HASH_MAX = 1 << 14;
-/** The depth: 1/z is drawn as z = 1 - 2 (1/z) / IZ_SPAN (1/z at most 1 / 0.05 m = 20). */
+/** The depth: 1/z is written as 1 - (1/z) / IZ_SPAN (1/z at most 1 / 0.05 m = 20). */
 const IZ_SPAN = 64;
 
+// Each triangle is drawn grown by a pixel round (its corners moved out along the weights, so the rasterizer's own snapping and edge rule never leave a pixel out), and every pixel is
+// tested in the fragment shader exactly as the processor's tri() tests it: the three edge weights at the pixel's center, in down to -e; 1/z, u/z and v/z from those weights. So the
+// card takes the very pixels the processor's raster took, whatever its subpixel precision.
 const DRAW_VS = `#version 300 es
 precision highp float;
 uniform vec2 uSize;
-layout(location = 0) in vec4 aA; // x, y, 1/z, u/z
-layout(location = 1) in vec4 aB; // v/z, atlas x, atlas y, w
-layout(location = 2) in vec4 aC; // h, mode, shade, (unused)
-layout(location = 3) in vec4 aCol; // the flat color, 0..1
-out vec3 vZ;
-flat out vec4 vRect;
-flat out vec2 vMat;
+layout(location = 0) in vec4 aP0; // x0, y0, x1, y1
+layout(location = 1) in vec4 aP1; // x2, y2, mode, shade
+layout(location = 2) in vec4 aZ;  // 1/z at the corners, e
+layout(location = 3) in vec4 aU;  // u/z at the corners, atlas x
+layout(location = 4) in vec4 aV;  // v/z at the corners, atlas y
+layout(location = 5) in vec2 aT;  // texture w, h
+layout(location = 6) in vec4 aCol; // the flat color, 0..1
+flat out vec4 vP0;
+flat out vec4 vP1;
+flat out vec4 vZ;
+flat out vec4 vU;
+flat out vec4 vV;
+flat out vec2 vT;
 flat out vec4 vCol;
 void main() {
-  gl_Position = vec4(aA.x / uSize.x * 2.0 - 1.0, aA.y / uSize.y * 2.0 - 1.0, 1.0 - 2.0 * clamp(aA.z / ${IZ_SPAN}.0, 0.0, 1.0), 1.0); // (texel row y is the picture's row y, as the frame's)
-  vZ = vec3(aA.z, aA.w, aB.x);
-  vRect = vec4(aB.yzw, aC.x);
-  vMat = aC.yz;
-  vCol = aCol;
+  vec2 A = aP0.xy, B = aP0.zw, C = aP1.xy;
+  float area = abs((B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x));
+  // each edge moved out by a pixel: as weights, e_k = 1 px / the height over that edge (capped for a sliver)
+  vec3 e = min(vec3(length(C - B), length(A - C), length(B - A)) / max(area, 1e-12), vec3(64.0));
+  int k = gl_VertexID;
+  vec3 w = k == 0 ? vec3(1.0 + e.y + e.z, -e.y, -e.z) : k == 1 ? vec3(-e.x, 1.0 + e.x + e.z, -e.z) : vec3(-e.x, -e.y, 1.0 + e.x + e.y);
+  vec2 P = w.x * A + w.y * B + w.z * C;
+  gl_Position = vec4(P / uSize * 2.0 - 1.0, 0.5, 1.0); // (texel row y is the picture's row y, as the frame's)
+  vP0 = aP0; vP1 = aP1; vZ = aZ; vU = aU; vV = aV; vT = aT; vCol = aCol;
 }`;
 const DRAW_FS = `#version 300 es
 precision highp float;
 precision highp int;
 uniform highp sampler2D uAtlas;
 uniform float uHull; // 1: the hull (no 1/z kept: the interior's effects leave it alone)
-in vec3 vZ;
-flat in vec4 vRect;
-flat in vec2 vMat;
+flat in vec4 vP0;
+flat in vec4 vP1;
+flat in vec4 vZ;
+flat in vec4 vU;
+flat in vec4 vV;
+flat in vec2 vT;
 flat in vec4 vCol;
 layout(location = 0) out vec4 oC;
 layout(location = 1) out vec4 oZ;
 void main() {
-  float iz = vZ.x;
-  vec3 c;
-  if (vMat.x < 0.5) c = floor(vCol.rgb * 255.0 + 0.5);
+  vec2 a = vP0.xy, b = vP0.zw, c = vP1.xy, p = gl_FragCoord.xy;
+  float ia = 1.0 / ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+  float w0 = ((c.x - b.x) * (p.y - b.y) - (c.y - b.y) * (p.x - b.x)) * ia, w1 = ((a.x - c.x) * (p.y - c.y) - (a.y - c.y) * (p.x - c.x)) * ia, w2e = ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) * ia;
+  float E = -vZ.w;
+  if (w0 < E || w1 < E || w2e < E) discard;
+  float w2 = 1.0 - w0 - w1, iz = w0 * vZ.x + w1 * vZ.y + w2 * vZ.z;
+  vec3 col;
+  if (vP1.z < 0.5) col = floor(vCol.rgb * 255.0 + 0.5);
   else {
-    int tw = int(vRect.z), th = int(vRect.w);
-    int ix = int(vZ.y / iz), iy = int(vZ.z / iz); // (truncated toward zero, as tri()'s | 0)
-    if (vMat.x > 1.5) { ix -= tw * int(floor(float(ix) / float(tw))); iy -= th * int(floor(float(iy) / float(th))); ix = clamp(ix, 0, tw - 1); iy = clamp(iy, 0, th - 1); }
-    else { ix = clamp(ix, 0, tw - 1); iy = clamp(iy, 0, th - 1); }
-    vec4 t = texelFetch(uAtlas, ivec2(int(vRect.x) + ix, int(vRect.y) + iy), 0);
+    int tw = int(vT.x), th = int(vT.y);
+    int ix = int((w0 * vU.x + w1 * vU.y + w2 * vU.z) / iz), iy = int((w0 * vV.x + w1 * vV.y + w2 * vV.z) / iz); // (truncated toward zero, as tri()'s | 0)
+    if (vP1.z > 1.5) { ix -= tw * int(floor(float(ix) / float(tw))); iy -= th * int(floor(float(iy) / float(th))); }
+    ix = clamp(ix, 0, tw - 1); iy = clamp(iy, 0, th - 1);
+    vec4 t = texelFetch(uAtlas, ivec2(int(vU.w) + ix, int(vV.w) + iy), 0);
     if (t.a * 255.0 < 127.5) discard; // (a hole: a door, a window, an empty corner of a sprite)
-    vec3 b = floor(t.rgb * 255.0 + 0.5);
-    float sh = vMat.y;
-    c = sh == 256.0 ? b : min(vec3(255.0), floor(b * sh / 256.0));
+    vec3 bb = floor(t.rgb * 255.0 + 0.5);
+    float sh = vP1.w;
+    col = sh == 256.0 ? bb : min(vec3(255.0), floor(bb * sh / 256.0));
   }
-  oC = vec4(c / 255.0, 1.0);
+  gl_FragDepth = 1.0 - clamp(iz / ${IZ_SPAN}.0, 0.0, 1.0); // (nearest wins, the first drawn on a tie: tri()'s test)
+  oC = vec4(col / 255.0, 1.0);
   oZ = vec4(uHull > 0.5 ? 0.0 : iz, 0.0, 0.0, 0.0);
 }`;
 const TRI_VS = `#version 300 es
@@ -266,11 +293,12 @@ export class InteriorCard {
     this.plan = new AtlasPlan(this.atlasW, this.atlasH);
     this.buf = gl.createBuffer(); this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
-    for (let i = 0; i < 3; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, VF * 4, i * 16); }
-    gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, true, VF * 4, 44); // (the flat color's four bytes, the vertex's last word)
+    for (let i = 0; i < 5; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, VF * 4, i * 16); gl.vertexAttribDivisor(i, 1); }
+    gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 2, gl.FLOAT, false, VF * 4, 80); gl.vertexAttribDivisor(5, 1);
+    gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 4, gl.UNSIGNED_BYTE, true, VF * 4, 88); gl.vertexAttribDivisor(6, 1); // (the flat color's four bytes, the triangle's last word)
     gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, null);
     this.empty = gl.createVertexArray();
-    this.verts = new Float32Array(VF * 3 * 4096); this.words = new Uint32Array(this.verts.buffer);
+    this.verts = new Float32Array(VF * 4096); this.words = new Uint32Array(this.verts.buffer);
     this.T = null; this.small = null;
     this.last = { tris: 0, hull: 0, sent: 0, sentPx: 0, resets: 0, passes: 0, draws: 0, ms: 0 };
   }
@@ -345,29 +373,42 @@ export class InteriorCard {
     this.last.sent = P.send.length; this.last.sentPx = px; this.last.resets = this.plan.resets;
     return P.slots;
   }
-  /** The vertices of a list of triangles: interior ([a, b, c, mat], corners [x, y, 1/z, u/z, v/z]) or the hull ([a, b, c, color], corners [x, y, z]). */
+  /** The instances of a list of triangles: interior ([a, b, c, mat], corners [x, y, 1/z, u/z, v/z]) or the hull ([a, b, c, color], corners [x, y, z]). */
   fill(L, slots, hull) {
-    const n = (L.length >> 2) * 3;
+    const n = L.length >> 2;
     if (this.verts.length < n * VF) { let m = this.verts.length; while (m < n * VF) m *= 2; this.verts = new Float32Array(m); this.words = new Uint32Array(this.verts.buffer); }
-    const V = this.verts, U = this.words;
-    let k = 0;
-    for (let i = 0; i < L.length; i += 4) {
-      const m = L[i + 3];
-      let ax = 0, ay = 0, tw = 0, th = 0, mode = 0, sh = 0, col = 0;
+    const V = this.verts, U = this.words, e = hull ? 1e-6 : 1e-4; // (the processor's edge tests: renderShip's -1e-6, tri()'s -1e-4)
+    for (let i = 0, o = 0; i < L.length; i += 4, o += VF) {
+      const A = L[i], B = L[i + 1], C = L[i + 2], m = L[i + 3];
+      V[o] = A[0]; V[o + 1] = A[1]; V[o + 2] = B[0]; V[o + 3] = B[1]; V[o + 4] = C[0]; V[o + 5] = C[1];
+      let mode = 0, sh = 0, ax = 0, ay = 0, tw = 0, th = 0, col = 0;
       if (hull) col = 0xff000000 | ((Math.round(m[2]) & 255) << 16) | ((Math.round(m[1]) & 255) << 8) | (Math.round(m[0]) & 255);
       else if (m.tex) { const at = slots.get(m.tex); ax = at[0]; ay = at[1]; tw = m.tex.w; th = m.tex.h; mode = m.tex.wrap ? 2 : 1; sh = Math.round((m.shade ?? 1) * 256); }
       else col = m.color >>> 0;
-      for (let j = 0; j < 3; j++) {
-        const p = L[i + j], o = k * VF;
-        V[o] = p[0]; V[o + 1] = p[1];
-        if (hull) { V[o + 2] = 1 / p[2]; V[o + 3] = 0; V[o + 4] = 0; } else { V[o + 2] = p[2]; V[o + 3] = p[3]; V[o + 4] = p[4]; }
-        V[o + 5] = ax; V[o + 6] = ay; V[o + 7] = tw; V[o + 8] = th; V[o + 9] = mode; V[o + 10] = sh; U[o + 11] = col;
-        k++;
-      }
+      V[o + 6] = mode; V[o + 7] = sh;
+      if (hull) { V[o + 8] = 1 / A[2]; V[o + 9] = 1 / B[2]; V[o + 10] = 1 / C[2]; V[o + 12] = V[o + 13] = V[o + 14] = V[o + 16] = V[o + 17] = V[o + 18] = 0; }
+      else { V[o + 8] = A[2]; V[o + 9] = B[2]; V[o + 10] = C[2]; V[o + 12] = A[3]; V[o + 13] = B[3]; V[o + 14] = C[3]; V[o + 16] = A[4]; V[o + 17] = B[4]; V[o + 18] = C[4]; }
+      V[o + 11] = e; V[o + 15] = ax; V[o + 19] = ay; V[o + 20] = tw; V[o + 21] = th; U[o + 22] = col;
     }
-    return k;
+    return n;
+  }
+  /** The card's own time for the pass, where asked (INTERIOR_TIMER.on: the check tool) and the card can tell (EXT_disjoint_timer_query_webgl2): a query a frame, read when it is ready, frames later (no picture read back). */
+  timerBegin() {
+    const gl = this.gl;
+    if (!INTERIOR_TIMER.on) return null;
+    const X = this.tq === undefined ? (this.tq = gl.getExtension('EXT_disjoint_timer_query_webgl2')) : this.tq;
+    if (!X) return null;
+    const q = (this.queries ||= []);
+    while (q.length && gl.getQueryParameter(q[0], gl.QUERY_RESULT_AVAILABLE)) { const r = q.shift(); if (!gl.getParameter(X.GPU_DISJOINT_EXT)) this.last.gpuMs = +(gl.getQueryParameter(r, gl.QUERY_RESULT) / 1e6).toFixed(3); gl.deleteQuery(r); }
+    if (q.length > 8) return null;
+    const t = gl.createQuery(); gl.beginQuery(X.TIME_ELAPSED_EXT, t); q.push(t);
+    return X;
   }
   drawIt(rec, o) {
+    const X = this.timerBegin();
+    try { return this.drawPass(rec, o); } finally { if (X) this.gl.endQuery(X.TIME_ELAPSED_EXT); }
+  }
+  drawPass(rec, o) {
     const t0 = performance.now(), gl = this.gl, w = o.w, h = o.h, s = o.ao ? Math.max(1, Math.round(o.ao.scale)) : 1, T = this.targets(w, h, s);
     const slots = this.upload(rec);
     let passes = 0, draws = 0;
@@ -387,7 +428,7 @@ export class InteriorCard {
       if (!n) return;
       gl.uniform1f(u.uHull, hull ? 1 : 0);
       gl.bufferData(gl.ARRAY_BUFFER, this.verts.subarray(0, n * VF), gl.STREAM_DRAW);
-      gl.drawArrays(gl.TRIANGLES, 0, n); draws++;
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 3, n); draws++;
     };
     // the hull first, by its own depth; then the interior over it, by its own (where it drew it covers the hull, as the canvas's source-over of an opaque pixel did)
     run(rec.hull, true);
@@ -420,7 +461,7 @@ export class InteriorCard {
       gl.uniform4fv(E.uTint0, ti(0)); gl.uniform4fv(E.uTint1, ti(1));
     });
     this.restore(gl);
-    this.last = { ...this.last, tris: rec.list.length >> 2, hull: rec.hull.length >> 2, passes, draws, ms: +(performance.now() - t0).toFixed(3), size: [w, h], ao: !!o.ao, fog: !!o.fog };
+    this.last = { ...this.last, gpuMs: this.last.gpuMs ?? null, tris: rec.list.length >> 2, hull: rec.hull.length >> 2, passes, draws, ms: +(performance.now() - t0).toFixed(3), size: [w, h], ao: !!o.ao, fog: !!o.fog };
     return T.out;
   }
   /** Built and tried on a small picture: a textured square and a flat one. Throws where it won't build. */
