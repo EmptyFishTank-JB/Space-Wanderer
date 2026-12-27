@@ -5,9 +5,9 @@
 // ringlets across 202,300 km, the painting's look, its moons named for it and moved out to clear it and its rings. Pure,
 // and the same every time.
 import { neighbors, systemName, starById } from './galaxy.js';
-import { generateSystem, LS_PER_REARTH, LS_PER_AU } from './system.js';
+import { generateSystem, forgetSystem, LS_PER_REARTH, LS_PER_AU } from './system.js';
 import { inhabited } from './ports.js';
-import { strHash } from '../render/gfx.js';
+import { strHash, hash } from '../render/gfx.js';
 
 const JUPITER_KM = 71492;
 const C_KMS_LS = 299_792.458; // km in a light-second
@@ -121,6 +121,97 @@ export const NYXAR = {
   },
   about: 'A methane world: orange haze, dark dunes, cold lakes, a ringed giant overhead. No ports below.',
 };
+/**
+ * The ice giant beside Mavis 1102: the next world out from it round the star, in every galaxy, remade as an ice giant (the
+ * owner's find, Wren 4061 g, gives its numbers): 10.61 Earth masses, 29,113 km (0.51 g), 161 K, a day of 16.1 hours, its
+ * axis tilted 16°, no rings, one moon. Light blue and turquoise, banded white, with touches of other colors here and there
+ * (looks.js 'mavis_ice'). It keeps the generated system's name for it ("Gauss 2724 f"), its orbit and its place on it.
+ * Where no generated world lies out past Mavis 1102, one is added there, after everything else (docs/ice-giant/README.md).
+ */
+export const ICE_GIANT = {
+  id: 'mavis_ice', mass: 10.61, radiusKm: 29_113, tempK: 161, rotS: 16.1 * 3600, tiltRad: (16 * Math.PI) / 180,
+  // (its moon, where the generated world had none: a small icy moon well clear of it)
+  moon: { radiusKm: 1180, mass: 0.0035, orbitKm: 318_000, inclRad: (3 * Math.PI) / 180, phase0: 2.2 },
+  // (where it's added, past Mavis 1102: this many times Mavis's orbit out, as the generator spaces its worlds)
+  addAt: 1.75,
+  about: 'An ice giant, light blue and turquoise, banded and streaked white under a cold methane haze, a few faint storm spots in its bands. No surface at all.',
+};
+
+/** The systems (`seed|id`) where a saved game sits at the next world out from Mavis 1102 as it was generated: there it stays as it was (savegame.js, snapshot.js). */
+const keepGen = new Set();
+/** Keep the next world out from Mavis 1102 as it was generated in this system (a save is sitting at it). */
+export function keepNextWorld(seed, systemId) {
+  const key = `${seed}|${systemId}`;
+  if (keepGen.has(key)) return;
+  keepGen.add(key);
+  forgetSystem(seed, systemId);
+}
+/** Whether the next world out from Mavis 1102 is kept as generated in this system. */
+export const nextWorldKept = (seed, systemId) => keepGen.has(`${seed}|${systemId}`);
+/** For tests and tools: every system back to the ice giant. */
+export function releaseNextWorlds() { for (const key of keepGen) { const i = key.indexOf('|'); forgetSystem(+key.slice(0, i), key.slice(i + 1)); } keepGen.clear(); }
+
+/**
+ * The generated world the ice giant is made from, in a system as generated: the planet next out from Mavis 1102 (`g`, the
+ * generated giant it was made from) round the star, belts skipped; or null (none out past it: one is added).
+ */
+export function nextWorldOut(bodies, g) {
+  let best = null;
+  for (const b of bodies) if (b.kind === 'planet' && b.parent === 'star' && !b.authored && b.a > g.a && (!best || b.a < best.a)) best = b;
+  return best;
+}
+/** The ice giant's id where it's added (no generated world out past Mavis 1102). */
+const ICE_ADDED_ID = 'pi';
+/** Where the ice giant is in a galaxy: { systemId, bodyId, made ('remade': a generated world remade; 'added') } or null (no Mavis 1102). Pure. */
+export function iceGiantAt(seed, space) {
+  const at = mavisAt(seed, space);
+  if (!at) return null;
+  const sys = generateSystem(seed, at.systemId, space), g = sys.bodies.find((b) => b.id === at.bodyId), w = g && nextWorldOut(sys.bodies, g);
+  return { systemId: at.systemId, bodyId: w ? w.id : ICE_ADDED_ID, made: w ? 'remade' : 'added' };
+}
+/** The ice giant put into Mavis's system (after everything else: no generated draw moves, and the giant 'pn' keeps its letter). `g`: Mavis 1102. */
+function addIceGiant(sys, g, seed, gen) {
+  if (sys.bodies.some((b) => b.authored === ICE_GIANT.id)) return;
+  const I = ICE_GIANT, re = I.radiusKm / 6371, radius = re * LS_PER_REARTH, star = sys.star;
+  const w = gen ? sys.bodies.find((b) => b.id === gen.id) : null;
+  const pole = (id) => { const d = hash(strHash(`${seed}:${id}`), 6) * Math.PI * 2; return [Math.sin(I.tiltRad) * Math.cos(d), Math.sin(I.tiltRad) * Math.sin(d), Math.cos(I.tiltRad)]; }; // (16°, toward where its hash would have leaned it: world3d.js)
+  const giant = {
+    type: 'ice_giant', authored: I.id, look: I.id, noPorts: true, radius, radiusKm: I.radiusKm, mass: I.mass, gravity: I.mass / re ** 2, tempK: I.tempK, atmosphere: 'giant',
+    rotS: I.rotS, volcanism: false, rings: false, ring: undefined, landable: false, signals: { geo: 0, bio: 0, anomaly: null }, ore: 0, ice: false, beauty: 0.85, rarity: 0.6, hue: 0.52, about: I.about,
+  };
+  let b;
+  if (w) {
+    // a generated world remade: its name, orbit and place on it kept; what the ports were placed by kept beside it, so every port stays where it was (ports.js)
+    const was = { type: w.type, radius: w.radius, radiusKm: w.radiusKm, mass: w.mass, gravity: w.gravity, landable: w.landable, noPorts: !!w.noPorts };
+    b = Object.assign(w, giant, { generated: was, pole: pole(w.id) });
+    delete b.ring;
+    // its moons, out past it as it is now (none of them inside 3 of its radii: their years as far out are longer)
+    let n = 0;
+    for (const m of sys.bodies) {
+      if (m.parent !== w.id) continue;
+      n++;
+      const a = Math.max(m.a, radius * (3 + n));
+      m.period *= (a / m.a) ** 1.5; m.a = a;
+    }
+  } else {
+    // none out past Mavis 1102: one added there, named for the next letter of its system
+    const pn = sys.bodies.find((x) => x.authored === NYXAR_GIANT.id), gAU = g.a / LS_PER_AU, pnAU = pn && pn.a > g.a ? pn.a / LS_PER_AU : Infinity;
+    const aAU = Math.min(gAU * I.addAt, Math.sqrt(gAU * pnAU)), letters = 'bcdefghijklmnop', planets = sys.bodies.filter((x) => x.kind === 'planet' && x.authored !== TAMSIN.id).length;
+    b = { id: ICE_ADDED_ID, name: `${sys.name} ${letters[planets] || 'z'}`, kind: 'planet', parent: 'star', a: aAU * LS_PER_AU, period: 365.25 * 86400 * Math.sqrt(aAU ** 3 / Math.max(star.mass, 0.02)), phase0: 5.3, ...giant, pole: pole(ICE_ADDED_ID) };
+    delete b.ring;
+    put(sys, b);
+  }
+  // its one moon, where it had none
+  if (!sys.bodies.some((m) => m.parent === b.id)) {
+    const M = I.moon, mre = M.radiusKm / 6371;
+    put(sys, {
+      id: `${b.id}i`, name: `${b.name} 1`, kind: 'moon', parent: b.id, type: 'icy', noPorts: true,
+      a: M.orbitKm / C_KMS_LS, period: orbitPeriodS(M.orbitKm, I.mass), phase0: M.phase0, incl: M.inclRad, locked: true,
+      radius: mre * LS_PER_REARTH, radiusKm: M.radiusKm, mass: M.mass, gravity: M.mass / mre ** 2, tempK: Math.round(I.tempK * 0.8), atmosphere: 'none', volcanism: false, rings: false, landable: true,
+      signals: { geo: 0, bio: 0, anomaly: null }, ore: 0.1, ice: true, beauty: 0.7, rarity: 0.3, hue: 0.55,
+    });
+  }
+}
 /** The one station over Kelvaris, set by hand (after the generated ones, which stay as they were). */
 export const KELVARIS_STATION = { id: 'haldane', name: 'Haldane Station' };
 
@@ -237,6 +328,8 @@ export function applyAuthored(seed, sys, space) {
     put(sys, tb);
   }
   addIceAndMethaneWorlds(sys, g.id, seed);
+  // the ice giant, the next world out (unless a save sits at that world as it was generated: keepNextWorld)
+  if (!nextWorldKept(seed, sys.id)) addIceGiant(sys, g, seed, nextWorldOut(sys.bodies, g));
   return sys;
 }
 
