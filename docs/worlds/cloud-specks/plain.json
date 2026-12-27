@@ -7,27 +7,27 @@
   {
    "view": "cab",
    "before": {
-    "hf": 54.08,
-    "speckE": 85.84,
-    "specks": 0.1018,
-    "mean": 195.1,
-    "n": 5256,
-    "preSpeckE": 91.61,
-    "preMean": 196.84
+    "hf": 54.19,
+    "speckE": 86.64,
+    "specks": 0.1033,
+    "mean": 195.58,
+    "n": 5226,
+    "preSpeckE": 92.18,
+    "preMean": 197.37
    },
    "after": {
-    "hf": 1.52,
-    "speckE": 1.17,
-    "specks": 0.0015,
-    "mean": 195.69,
-    "n": 5256,
-    "preSpeckE": 1.16,
-    "preMean": 197.18
+    "hf": 0.83,
+    "speckE": 0.54,
+    "specks": 0,
+    "mean": 196.52,
+    "n": 5226,
+    "preSpeckE": 0.5,
+    "preMean": 198.09
    },
-   "hfRatio": 0.028,
-   "speckERatio": 0.014,
-   "speckRatio": 0.015,
-   "maskPx": 5256
+   "hfRatio": 0.015,
+   "speckERatio": 0.006,
+   "speckRatio": 0,
+   "maskPx": 5226
   },
   {
    "view": "km10",
@@ -41,42 +41,42 @@
     "preMean": 139.16
    },
    "after": {
-    "hf": 13.58,
-    "speckE": 10.37,
-    "specks": 0.0195,
-    "mean": 140,
+    "hf": 13.54,
+    "speckE": 7.47,
+    "specks": 0.0117,
+    "mean": 140.49,
     "n": 31117,
-    "preSpeckE": 10.62,
-    "preMean": 140.11
+    "preSpeckE": 7.64,
+    "preMean": 140.6
    },
    "hfRatio": 0.097,
-   "speckERatio": 0.087,
-   "speckRatio": 0.094,
+   "speckERatio": 0.063,
+   "speckRatio": 0.057,
    "maskPx": 31117
   },
   {
    "view": "orbit",
    "before": {
     "hf": 185.17,
-    "speckE": 171.63,
-    "specks": 0.262,
-    "mean": 110.9,
+    "speckE": 171.62,
+    "specks": 0.2619,
+    "mean": 110.95,
     "n": 32439,
-    "preSpeckE": 173.84,
-    "preMean": 111.03
+    "preSpeckE": 173.82,
+    "preMean": 111.09
    },
    "after": {
-    "hf": 6.96,
-    "speckE": 6.45,
-    "specks": 0.0105,
-    "mean": 110.18,
+    "hf": 5.62,
+    "speckE": 5.14,
+    "specks": 0.0065,
+    "mean": 110.44,
     "n": 32439,
-    "preSpeckE": 6.37,
-    "preMean": 110.2
+    "preSpeckE": 5.05,
+    "preMean": 110.46
    },
-   "hfRatio": 0.038,
-   "speckERatio": 0.038,
-   "speckRatio": 0.04,
+   "hfRatio": 0.03,
+   "speckERatio": 0.03,
+   "speckRatio": 0.025,
    "maskPx": 32439
   }
  ]
