@@ -153,24 +153,34 @@ if (!args.includes('--sheet')) {
   for (const list of Object.values(groups)) for (const way of WANTWAYS) {
     const left = list.filter((v) => !(args.includes('--resume') && fs.existsSync(path.join(OUT, `${v.name}-${way}.png`))));
     if (!left.length) continue;
-    const { ctx, p } = await open(left[0], WAYS[way]);
+    let page = null;
     for (const v of left) {
-      const t0 = Date.now();
-      await p.evaluate(placeJs, [v]);
-      let st = null;
-      for (let k = 0; k < (REAL ? 600 : 300); k++) {
-        await p.evaluate(twoFrames); st = await p.evaluate(floraJs);
-        const fl = st.flora, tr = st.terrain;
-        if (fl && fl.total && fl.baked >= fl.total && !fl.farBusy && !fl.genBusy && (!tr || (tr.fresh === 0 && !tr.pending && tr.shade)) && k > 4) break;
+      for (let tryN = 0; tryN < 3; tryN++) {
+        try {
+          page ??= await open(v, WAYS[way]);
+          const p = page.p, t0 = Date.now();
+          await p.evaluate(placeJs, [v]);
+          let st = null;
+          for (let k = 0; k < (REAL ? 600 : 300); k++) {
+            await p.evaluate(twoFrames); st = await p.evaluate(floraJs);
+            const fl = st.flora, tr = st.terrain;
+            if (fl && fl.total && fl.baked >= fl.total && !fl.farBusy && !fl.genBusy && (!tr || (tr.fresh === 0 && !tr.pending && tr.shade)) && k > 4) break;
+          }
+          await p.evaluate(placeJs, [v]); await p.waitForTimeout(REAL ? 1500 : 1000); await p.evaluate(twoFrames);
+          fs.writeFileSync(path.join(OUT, `${v.name}-${way}.png`), await p.screenshot({ timeout: 240000 }));
+          const gaps = await p.evaluate(gapsJs, REAL ? 120 : 3); st = await p.evaluate(floraJs);
+          (result.frames ??= []).splice(0, Infinity, ...(result.frames || []).filter((r) => !(r.view === v.name && r.way === way)), { view: v.name, way, medianMs: +median(gaps).toFixed(1), flora: st.flora });
+          save();
+          console.log(`${v.name} ${way}: ${((Date.now() - t0) / 1000).toFixed(0)} s, ${median(gaps).toFixed(0)} ms a frame, ${JSON.stringify(st.flora)}`);
+          break;
+        } catch (e) {
+          // (a software card under load can lose its page: again on a new one)
+          console.log(`${v.name} ${way}: ${String(e.message || e).split('\n')[0]}${tryN < 2 ? ', again on a new page' : ', given up'}`);
+          if (page) { await page.ctx.close().catch(() => {}); page = null; }
+        }
       }
-      await p.evaluate(placeJs, [v]); await p.waitForTimeout(REAL ? 1500 : 1000); await p.evaluate(twoFrames);
-      fs.writeFileSync(path.join(OUT, `${v.name}-${way}.png`), await p.screenshot({ timeout: 240000 }));
-      const gaps = await p.evaluate(gapsJs, REAL ? 120 : 3); st = await p.evaluate(floraJs);
-      (result.frames ??= []).splice(0, Infinity, ...(result.frames || []).filter((r) => !(r.view === v.name && r.way === way)), { view: v.name, way, medianMs: +median(gaps).toFixed(1), flora: st.flora });
-      save();
-      console.log(`${v.name} ${way}: ${((Date.now() - t0) / 1000).toFixed(0)} s, ${median(gaps).toFixed(0)} ms a frame, ${JSON.stringify(st.flora)}`);
     }
-    await ctx.close();
+    if (page) await page.ctx.close().catch(() => {});
   }
 }
 // ───────── the contact sheet: before | after, a row a view ─────────
