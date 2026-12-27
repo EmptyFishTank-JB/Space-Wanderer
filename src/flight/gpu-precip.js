@@ -79,9 +79,9 @@ void main() {
   float L0 = length(d), k = uView.w, L, R, aK;
   vec2 dir = L0 > 1e-3 ? d / L0 : vec2(0.0, 1.0), pp = vec2(-dir.y, dir.x);
   if (snow) {
-    // a flake 1.2 cm across, a round soft spot; one smaller than a pixel is as faint as its share of the pixel (never a hard square)
-    float D = uView.z * 0.012 / zH;
-    R = max(0.5 * D, 0.6 * k); aK = clamp(D * D / (4.0 * R * R), 0.12, 1.0); L = L0;
+    // a flake 1.8 cm across (the clumps a snowfall is made of), a round soft spot; one smaller than a pixel is as faint as its share of the pixel (never a hard square)
+    float D = uView.z * 0.018 / zH;
+    R = max(0.5 * D, 0.7 * k); aK = clamp(D * D / (4.0 * R * R), 0.25, 1.0); L = L0;
   } else {
     // a streak a pixel wide (at 320 x 180), never shorter than a few pixels (a short one is a speck, not rain: it is drawn that long and that much fainter), a long one a little fainter
     float Lmin = (uBox.w > 1.5 ? 6.0 : 3.5) * k;
@@ -180,7 +180,7 @@ void main() {
     vec2 m = gl_FragCoord.xy - (e.x * ac + e.y * dn) * k * 2.2;
     vec3 lens = (behind(m + vec2(-0.5, -0.5) * k) + behind(m + vec2(0.5, -0.5) * k) + behind(m + vec2(-0.5, 0.5) * k) + behind(m + vec2(0.5, 0.5) * k)) * 0.25;
     float rim = smoothstep(0.45, 1.0, length(n));
-    vec3 d = lens * (0.95 - 0.4 * rim) + vec3(0.9, 0.93, 1.0) * (0.42 * smoothstep(0.5, 0.0, length(n - vec2(-0.35, -0.45))) + 0.1 * smoothstep(0.35, 0.0, abs(length(n) - 0.75)) * step(0.3, n.y));
+    vec3 d = lens * (0.95 - 0.3 * rim) + vec3(0.9, 0.93, 1.0) * (0.42 * smoothstep(0.5, 0.0, length(n - vec2(-0.35, -0.45))) + 0.1 * smoothstep(0.35, 0.0, abs(length(n) - 0.75)) * step(0.3, n.y));
     col = mix(col, d, cov);
   }
   oColor = vec4(col, 1.0);
@@ -219,9 +219,9 @@ export function precipFrame(W, wind, eye, mt, sunUp = 0.5, g = 9.81, sky = null)
   if (W.rain > 0.004) {
     const v0 = meth ? 1.6 : Math.min(9, 7 * gk), a = (meth ? 1.3 : 1) * (0.75 + 0.25 * W.rain);
     // (each streak about as plain in a drizzle as in a downpour: how much rain there is shows in how many there are, the layers' counts in proportion to the rain)
-    lay('rainNear', PRECIP_LAYERS.rainNear, v0, 1, W.rain, 0.62 * a, 0);
-    lay('rain', PRECIP_LAYERS.rain, v0, 1, W.rain, 0.46 * a, 0);
-    lay('far', PRECIP_LAYERS.far, v0, 1, W.rain * W.rain, 0.26 * a, 2);
+    lay('rainNear', PRECIP_LAYERS.rainNear, v0, 1, W.rain, 0.52 * a, 0);
+    lay('rain', PRECIP_LAYERS.rain, v0, 1, W.rain, 0.4 * a, 0);
+    lay('far', PRECIP_LAYERS.far, v0, 1, W.rain * W.rain, 0.24 * a, 2);
   }
   if (W.snow > 0.004) {
     const v0 = meth ? 0.6 : 1.0;
