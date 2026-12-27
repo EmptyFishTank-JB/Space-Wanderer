@@ -22,9 +22,11 @@ ${defs()}
 uniform vec4 uU[${UI.N}];
 `;
 
+// (the steps' records are kept in two sets of arrays, the even layers' and the odd layers' (layer m at m >> 1 of its set), so the march writes a layer straight into one set while it
+// reads the layer before from the other: no copies, and no texture both drawn into and read. In the march uRecA..C are the set it reads, the layer before's)
 const RECS = `
 // ───────── the records ─────────
-uniform sampler2DArray uRecA; // t, T, sig, where it's half hidden
+uniform sampler2DArray uRecA; // t, T, sig, where it's half hidden (the even layers)
 uniform sampler2DArray uRecB; // L: the light so far
 uniform sampler2DArray uRecC; // S: what the point scatters toward the eye
 uniform sampler2D uEndA;      // the final state: t (where the ray ends), T, L r, L g
@@ -38,6 +40,31 @@ uniform sampler2D uNT;      // the noise's table (R8, 1024 x 32)
 uniform sampler2D uTab;     // the layers by height (n x 3 RGBA32F)
 uniform sampler2D uColD;    // the main deck's column table (dn x 21 R32F)
 #define DH 0.2
+#ifdef XNOSUN
+#define X_SUN false
+#else
+#define X_SUN true
+#endif
+#ifdef XNOHERE
+#define X_HERE false
+#else
+#define X_HERE true
+#endif
+#ifdef XNOREL
+#define X_REL false
+#else
+#define X_REL true
+#endif
+#ifdef XNOFIN
+#define X_FIN false
+#else
+#define X_FIN true
+#endif
+#ifdef XNOVEIL
+#define X_VEIL false
+#else
+#define X_VEIL true
+#endif
 float clamp01(float x) { return clamp(x, 0.0, 1.0); }
 float sm3(float a, float b, float x) { float t = clamp01((x - a) / (b - a)); return t * t * (3.0 - 2.0 * t); }
 
@@ -214,7 +241,7 @@ float gFlashK = 1.0; // (how much of the frame's flash is added at a point, by i
 void sampleAt(vec3 p, float h, float dist) {
   float k = U_HZT.z;
 #ifdef GIANT_MARCH
-  if (RICH && h < U_DECK.x + 40.0 * k && h > U_LOW.x - 20.0 * k) cloudHere(p, U_FT.x * dist + 1e-3);
+  if (X_HERE && RICH && h < U_DECK.x + 40.0 * k && h > U_LOW.x - 20.0 * k) cloudHere(p, U_FT.x * dist + 1e-3);
 #endif
   float fi = clamp((h - U_TAB.x) / DH, 0.0, U_TAB.y - 1.001);
   int i = int(fi);
@@ -243,7 +270,7 @@ void sampleAt(vec3 p, float h, float dist) {
   tw = tw * tw * (3.0 - 2.0 * tw);
   float tower = rTowerH * tw, lifted = 0.0, ext = 0.0;
 #ifdef GIANT_MARCH
-  if (RICH) { gFp = U_FT.x * dist + 1e-3; relief(p, gFp, lifted, ext); }
+  if (RICH && X_REL) { gFp = U_FT.x * dist + 1e-3; relief(p, gFp, lifted, ext); }
 #endif
   float up = U_DECK.y + tower + ext;
   float sh0 = rLift + lifted + (nl - 0.5) * 7.0 * k, shL = (nl - 0.5) * 4.0 * k + 0.4 * lifted;
@@ -263,7 +290,7 @@ void sampleAt(vec3 p, float h, float dist) {
   gPoss = poss;
   // where a deck could be, the finer noise: middling (nm), fine near the eye (nf), pushed about where it's turbulent, rolled into billows along a shear
   float nm = 0.5, nf = 0.5, roll = 0.0;
-  if (poss && wm > 0.01) {
+  if (poss && wm > 0.01 && X_FIN) {
     float mv, fv, rv;
     finer(xa, turb, layer, wf, mv, fv, rv);
     nm = mv; nf = fv; roll = rv;
@@ -292,7 +319,7 @@ void sampleAt(vec3 p, float h, float dist) {
     rt *= 0.5; // (the haze between the decks thinner: the gap under a deck reads as a space, not more cloud)
     float x = (h - veilH) / (1.6 * k);
     // (two sizes of patch, the finer only where it is a few pixels across; thinner from high over it, where the face's field is what is seen)
-    if (x * x < 7.0) {
+    if (x * x < 7.0 && X_VEIL) {
       float vf = clamp01((21.0 * k / (U_FT.x * dist + 1e-3) - 2.0) / 3.0);
       float vn = 0.55 * nz(vec3(p.y, p.z, p.x) / (75.0 * k)) + 0.25 * mix(0.5, nz(vec3(p.z, p.x, p.y) / (21.0 * k) + 5.0), vf) + 0.2 * nl;
       rv = (0.11 - 0.07 * sm3(60.0, 300.0, U_HZM.w - U_HZM.z)) * exp(-x * x) * sm3(0.47, 0.66, vn) * (0.6 + 0.8 * nm);
@@ -320,7 +347,7 @@ void sampleAt(vec3 p, float h, float dist) {
 #ifdef GIANT_MARCH
     // lit from above and from the star's side, the far side of every lump and tower in its own shade
     float thick = sig - gas;
-    if (thick > 0.03 && rSunK > 0.0 && dist < 2500.0) {
+    if (thick > 0.03 && rSunK > 0.0 && dist < 2500.0 && X_SUN) {
       // (taken from the deck's own top over this point, so how deep a step happened to land does not speckle it)
       float past = sunPast(p * ((U_HZM.z + max(h, dTop - 3.0 * k)) / (U_HZM.z + h)));
       past = mix(0.6, past, clamp01((60.0 * k / gFp - 2.0) / 6.0)); // (far off, shadows too small to see are their mean)
@@ -447,6 +474,9 @@ void main() {
   // the record this layer keeps (what a step that begins here is: t, T, the thickness, the light so far, what it scatters) and the state it leaves
   float rt = 1e30, rT = 0.0, rsig = 0.0, rhalf = 0.0;
   vec3 rL3 = vec3(0.0), rS3 = vec3(0.0);
+#ifdef XKILL
+  if (n > 0) done = 1;
+#endif
 #ifndef AIR_REF
   if (done != 0) {
     // (a ray that has ended: its state kept and an empty record, nothing else looked up. Most rays end well before the last layer: into a deck's dark, or out of the air)
@@ -480,9 +510,10 @@ void main() {
       bool retake = false;
       vec4 pA = vec4(0.0), pB = vec4(0.0), pC = vec4(0.0);
       if (n > 0) {
-        pA = texelFetch(uRecA, ivec3(ij, n - 1), 0);
-        pB = texelFetch(uRecB, ivec3(ij, n - 1), 0);
-        pC = texelFetch(uRecC, ivec3(ij, n - 1), 0);
+        ivec3 at = ivec3(ij, (n - 1) >> 1); // (the layer before, in the other set: bound there for this layer)
+        pA = texelFetch(uRecA, at, 0);
+        pB = texelFetch(uRecB, at, 0);
+        pC = texelFetch(uRecC, at, 0);
         retake = pdt > 0.06 && sig * pdt > 1.2 && pA.z * pdt < 0.6;
       }
       float dh = abs(dot(p, d) / rr), idh = 1.0 / max(dh, 1e-3);
@@ -537,6 +568,12 @@ const MARCH_FS = marchFs();
 
 /** The pass over the picture, and the bolts: the records' lookups first. */
 const LOOKUP = `
+uniform sampler2DArray uRecA1; // the odd layers' records (uRecA..C the even ones')
+uniform sampler2DArray uRecB1;
+uniform sampler2DArray uRecC1;
+vec4 recA(ivec2 r, int m) { ivec3 at = ivec3(r, m >> 1); return (m & 1) == 0 ? texelFetch(uRecA, at, 0) : texelFetch(uRecA1, at, 0); }
+vec4 recB(ivec2 r, int m) { ivec3 at = ivec3(r, m >> 1); return (m & 1) == 0 ? texelFetch(uRecB, at, 0) : texelFetch(uRecB1, at, 0); }
+vec4 recC(ivec2 r, int m) { ivec3 at = ivec3(r, m >> 1); return (m & 1) == 0 ? texelFetch(uRecC, at, 0) : texelFetch(uRecC1, at, 0); }
 // the steps' records for a ray: the air along it up to s km into out (light) and T; ok false if the ray is the final state's alone
 struct Air { vec3 L; float T; float bg; };
 Air endOf(ivec2 r) {
@@ -554,15 +591,15 @@ Air alongRay(ivec2 r, float s) {
   Air e = endOf(r);
   if (s >= tEndOf(r)) return e;
   Air o; o.bg = 1.0; o.L = vec3(0.0); o.T = 1.0;
-  float t0 = texelFetch(uRecA, ivec3(r, 0), 0).x;
+  float t0 = texelFetch(uRecA, ivec3(r, 0), 0).x; // (layer 0: the even set's first)
   if (t0 > 1e29 || s <= t0) return o;
   int lo = 0, hi = ${48};
   for (int q = 0; q < 6; q++) {
     if (lo >= hi) break;
     int m = (lo + hi + 1) >> 1;
-    if (texelFetch(uRecA, ivec3(r, m), 0).x <= s) lo = m; else hi = m - 1;
+    if (recA(r, m).x <= s) lo = m; else hi = m - 1;
   }
-  vec4 a = texelFetch(uRecA, ivec3(r, lo), 0), b = texelFetch(uRecB, ivec3(r, lo), 0), c = texelFetch(uRecC, ivec3(r, lo), 0);
+  vec4 a = recA(r, lo), b = recB(r, lo), c = recC(r, lo);
   float e1 = exp(-a.z * (s - a.x)), k = 1.0 - e1;
   o.T = a.y * e1;
   o.L = b.xyz + (a.y / a.z) * c.xyz * k;

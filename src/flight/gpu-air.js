@@ -17,6 +17,8 @@ import { DARK_KM } from './atmosphere.js';
 
 /** Steps a ray takes at most: the processor's 40 (48 in a storm, whose towers want shorter steps) and the tail that takes the rest of the way: layers 0..48. */
 export const CAP_NORMAL = 40, CAP_STORM = 48, NLAYER = CAP_STORM + 1;
+/** The layers each set of the records holds: the even layers' set and the odd ones' (gpu-air-draw.js draws a layer into one set while the march reads the layer before from the other). */
+export const REC_SETS = (NLAYER + 1) >> 1;
 /** The noise table as a texture: 1024 x 32 bytes (x + 32 y along a row, z down). */
 export const NOISE_W = 1024, NOISE_H = 32;
 /** A grid point's slow settings in the card's texture: 6 texels of 4 floats (haze.js NP = 22 numbers, then the light's share by the star's height, then a spare). */

@@ -1,6 +1,7 @@
 // What a gas giant's air costs the card, view by view: dev/giant-shots.html run in Chromium at render scale 1 (320 x 180, the target picture), the air's two parts timed on their own:
 //   march  the rays' steps (gpu-air-draw.js march: one draw a step layer over the grid of rays)
 //   over   the pass that lays the air over the frame by its depth
+//   setup  the processor's side (haze.js prepare: the tables, the slow settings on their grid, the eye's place)
 // each bracketed by the card's own timer (EXT_disjoint_timer_query_webgl2, where the browser has it: a real card) and by a wall clock round a one-pixel read of the tool's own (SwiftShader, which has no
 // timer; the wait is the measuring's, never the game's: the game's frame reads nothing back, and the frame's syncs and readbacks are its own count), plus the whole frame's time. Pictures are saved 1x, and with --diff DIR each is compared to DIR's
 // picture of the same name (mean and worst change in levels of 255, share of pixels over 8 levels).
@@ -86,6 +87,9 @@ try {
       };
     };
     wrap('march'); wrap('over');
+    // (and the processor's side: the frame's tables and slow settings, haze.js prepare)
+    const { GiantAir } = await import('/src/flight/haze.js'), prep = GiantAir.prototype.prepare;
+    GiantAir.prototype.prepare = function (...a) { const t0 = performance.now(), r = prep.apply(this, a); if (T.cur) T.cur.setup = (T.cur.setup || 0) + performance.now() - t0; return r; };
     T.poll = () => {
       T.pending = T.pending.filter((e) => {
         const { gl, q } = e;
@@ -122,20 +126,20 @@ try {
     const px = a.data.length / 4;
     return `mean ${(s / px).toFixed(2)} worst ${worst} over8 ${(100 * over8 / px).toFixed(2)}%`;
   };
-  console.log(`view            frame   march  (card)   over  (card)   rays     ${variants.length > 1 ? 'picture against the first variant\'s' : `diff vs ${diffDir || '-'}`}`);
+  console.log(`view            frame   march  (card)   over  (card)  setup   rays     ${variants.length > 1 ? 'picture against the first variant\'s' : `diff vs ${diffDir || '-'}`}`);
   const sums = variants.map(() => ({ march: 0, over: 0, frame: 0, n: 0 }));
   for (const n of list) {
-    const got = variants.map(() => ({ rows: [], ms: [] }));
+    const got = variants.map(() => ({ rows: [], ms: [], cpu: [] }));
     let fail = null;
     if (variants.length === 1) {
       const r = await runOne(n, variants[0], 2, reps);
-      if (r.error) fail = r.error; else Object.assign(got[0], { rows: r.rows, ms: [r.ms], last: r });
+      if (r.error) fail = r.error; else Object.assign(got[0], { rows: r.rows, ms: [r.ms], cpu: r.rows.map((x) => x.setup), last: r });
     } else {
       // (turn about, a frame of warming each time: the variant's own program and the view settle before its frame is timed)
       for (let i = 0; i < reps && !fail; i++) for (const v of variants) {
         const r = await runOne(n, v, 1, 1);
         if (r.error) { fail = r.error; break; }
-        got[v.k].rows.push(...r.rows); got[v.k].ms.push(r.ms); got[v.k].last = r;
+        got[v.k].rows.push(...r.rows); got[v.k].ms.push(r.ms); got[v.k].cpu.push(...r.rows.map((x) => x.setup)); got[v.k].last = r;
       }
     }
     if (fail) { console.log(`no card: ${fail}`); failed = true; break; }
@@ -153,7 +157,8 @@ try {
       const S = sums[k];
       S.march += mg ?? m ?? 0; S.over += og ?? o ?? 0; S.frame += ms; S.n++;
       const name = variants.length > 1 ? `${n} ${v.label}` : n;
-      console.log(`${name.padEnd(14)} ${f1(ms)} ${f1(m)} ${f1(mg)} ${f1(o)} ${f1(og)}   ${r.air ? `${r.air.nbx}x${r.air.nby}` : '-'.padEnd(7)}  ${diff}  syncs [${(r.syncs || []).join(', ')}] readbacks ${r.readbacks}`);
+      const cpu = med(g.cpu);
+      console.log(`${name.padEnd(14)} ${f1(ms)} ${f1(m)} ${f1(mg)} ${f1(o)} ${f1(og)} ${f1(cpu)}   ${r.air ? `${r.air.nbx}x${r.air.nby}` : '-'.padEnd(7)}  ${diff}  syncs [${(r.syncs || []).join(', ')}] readbacks ${r.readbacks}`);
     });
   }
   variants.forEach((v, k) => {
