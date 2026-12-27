@@ -1550,8 +1550,9 @@ export class GraphicsRenderer extends SpaceRenderer {
    * as stage 5e had it). Else null: the instances carry the processor's one sample, as before.
    */
   planetshineOf(o) {
-    // (the PLANETSHINE row, o.post.planetshine: off, none, and the star's light as before; the card's alone, the processor draws its models as ever)
-    if (!o.scene || !o.scene.bodies || !o.cam || (o.post && o.post.planetshine === false)) { this.stats.planetshine = null; return null; }
+    // (the PLANETSHINE row, o.post.planetshine: the game's view and the menus pass it, true by default; a frame that does not say (the parity pages, the tools' own frames) has none, and the star's light as
+    // before, so the card still matches the processor there; the card's alone, the processor draws its models as ever)
+    if (!o.scene || !o.scene.bodies || !o.cam || !(o.post && o.post.planetshine === true)) { this.stats.planetshine = null; return null; }
     const seed = o.scene.texSeed, grids = this.psGrids || (this.psGrids = new WeakMap());
     const gridOf = (b) => {
       // (its map in coarse cells once it is built, kept by the texture; until then its palette's main color)
