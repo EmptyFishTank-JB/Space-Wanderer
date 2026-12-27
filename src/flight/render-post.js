@@ -376,8 +376,12 @@ export class GraphicsRenderer extends SpaceRenderer {
     // (o.cover: a picture the processor drew to lie over this view, a canvas of the frame's size with its alpha: the walked interior and the hull round the glass at the helm, src/walk/render.js.
     // The view outside ends first as it would alone (its tone curve; a float frame's boundary, glare and eye), the cover is laid over it, then the picture's own effects run on the two as one:
     // the order the app's effects on the processor had (they read the canvas the interior was drawn on), now on the card)
-    const cover = X && o.cover && o.cover.width === F.w && o.cover.height === F.h ? o.cover : null;
+    let cover = X && o.cover && o.cover.width === F.w && o.cover.height === F.h ? o.cover : null;
     this.coverDrawn = false;
+    if (cover && cover.card) { // (the interior drawn by the card itself, src/walk/interior-gl.js: a texture, nothing sent up but its new textures; null where the card failed: no cover, the walk fills it on the processor)
+      const k = cover.card();
+      if (k && k.tex) { cover = { tex: k.tex }; F.counts.passes += k.passes | 0; if (k.uploads) F.counts.uploads++; } else cover = null;
+    }
     this.stats.hdrLook = null;
     if (cover) G2 = this.coverEnd({ X, C, F, cover, fx, tu, quant, hdr, P, done, used });
     else {
@@ -498,7 +502,8 @@ export class GraphicsRenderer extends SpaceRenderer {
   coverEnd({ X, C, F, cover, fx, tu, quant, hdr, P, done, used }) {
     let G = F;
     if (hdr) G = X.boundary(F, tu, !quant, this.hdrLook(X, F, fx, tu, P)); else if (tu) C.tone(F, tu);
-    C.overlay(G, cover, 'over'); this.coverDrawn = true;
+    if (cover.tex) C.overlayTex(G, cover.tex, 'over'); else C.overlay(G, cover, 'over');
+    this.coverDrawn = true;
     used.add(G);
     if (fx && fx.ssaa) { const S2 = X.frame2(fx.ssaa.w, fx.ssaa.h, 'ldr'); X.downsample(G, S2); G = S2; done.ssaa = true; used.add(G); }
     if (fx && fx.bloom) { X.bloom(G, bloomOptions(fx.bloom, fx.scale)); done.bloom = true; }

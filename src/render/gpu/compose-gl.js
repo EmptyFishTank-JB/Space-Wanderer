@@ -504,6 +504,18 @@ export class GpuCompose {
     });
     this.last.overlays++;
   }
+  /**
+   * A picture already on the card (a texture of the frame's size, premultiplied, its rows the frame's) laid on as overlay() lays a canvas: nothing sent up. The walk's interior drawn
+   * by the card (src/walk/interior-gl.js), where the processor's canvas was laid before.
+   */
+  overlayTex(F, tex, mode) {
+    this.pass(F, 'overlay', [0, F.h - 1], (g, p) => {
+      this.bindLayer(tex, null);
+      g.uniform1i(g.getUniformLocation(p, 'uMode'), mode === 'add' ? 0 : 1);
+      g.uniform4f(g.getUniformLocation(p, 'uSeen'), 0, 0, 0, 0);
+    });
+    this.last.overlays++;
+  }
   /** The picture moved by (jx, jy) pixels, what's uncovered black. */
   shift(F, jx, jy) {
     this.pass(F, 'shift', [0, F.h - 1], (g, p) => g.uniform2i(g.getUniformLocation(p, 'uShift'), jx, jy));
