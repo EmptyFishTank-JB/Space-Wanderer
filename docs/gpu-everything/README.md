@@ -218,11 +218,11 @@ The tool now runs three ways from the same state (card: the interior on the card
 | frames with a readback | 0 | 0 | all |
 | triangles filled on the processor a frame | 0 | 310 | 310 |
 | hull pictures filled on the processor | 0 | one a frame | one a frame |
-| the walk's own time a frame (without the view outside), 1X HIGH | ~1 ms | ~4 ms | ~4 ms |
+| the walk's own time a frame (without the view outside), 1X HIGH | 1.4 ms | 7.8 ms | 10 ms |
 | the same, 2X with AO (ULTRA's) | 1.6 ms | 17.1 ms | 23.6 ms |
 | picture against old (mean / max levels) | 0 / 1 | 0 / 1 | - |
 
-The card's pass: 310 interior and 1071 hull triangles, 4 passes (7 with AO), 0.3-0.6 ms to send. SwiftShader's whole-frame times say nothing about a card (its card is the
+The card's pass: 310 interior and 1071 hull triangles, 4 passes (7 with AO), 0.3-0.7 ms to send. The 2X/AO row is from `--set renderScale=2,ao=true`. SwiftShader's whole-frame times say nothing about a card (its card is the
 processor); on a real card the frame loses the walk's raster, the hull's raster, the canvas's upload and AO/fog on the processor. The tool fails if a readback comes back, if the
 processor fills any triangle or hull picture of the helm with the card's interior on, if a frame's interior is not the card's, if the picture moves from the old one by a mean of a
 level, or (`--realgpu` only) if the card's frame is not faster than the old one's. `tests/interior-card.test.mjs` holds the structural test in Node (a stand-in card): no processor
