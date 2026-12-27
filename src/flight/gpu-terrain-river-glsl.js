@@ -14,9 +14,16 @@ vec2 gRiv = vec2(0.0);
 vec4 rT(int i, int k) { return texelFetch(uRivT, ivec2(i * ${RIV_TEXELS} + k, uRivRow), 0); }
 float rWander(int seed, float x) { float i = floor(x), fr = x - i, a = dRnd(seed, int(i), 0, 9), b = dRnd(seed, int(i) + 1, 0, 9), s = fr * fr * (3.0 - 2.0 * fr); return 2.0 * (a + (b - a) * s) - 1.0; }
 float rW;
-float rCap(vec4 t2, vec4 t3, float d, float z, float sp, float al, int seed) {
+float rCap(vec4 t2, vec4 t3, float d, float z, float sp, float al, int seed, bool v2, float tl, float sk) {
   float cw = t2.z, cd = t2.w, fw = t3.x, ws = t3.y, ter = t3.z;
   float kc = smth(0.5 * sp, 1.5 * sp, cw), ch = d < cw ? -cd * kc * (1.0 - (d / cw) * (d / cw)) : 0.0;
+  if (v2) {
+    float span = t3.w / ws, scale = fw + span + 1.0, kw = smth(2.0 * sp, 6.0 * sp, span) * smth(0.0, 0.25, tl) * smth(0.0, 0.25, 1.0 - tl), ww = 0.06 * span * kw, A = (0.1 + 0.1 * clamp((ws - 0.06) / 0.34, 0.0, 1.0)) * span * kw;
+    float xr = max(0.0, d - ww * rWander(seed + 1, al / (2.5 * scale)) - cw - fw), so = A * (0.75 * rWander(seed + 3, al / (1.4 * scale)) + 0.25 * rWander(seed + 4, al / (0.35 * scale)));
+    float x = max(0.0, xr - so * xr / sqrt(xr * xr + 0.49 * span * span));
+    rW = ws * (sqrt(x * x + sk * sk) - sk);
+    return z + ch + rW;
+  }
   float span = t3.w / ws, scale = fw + span + 1.0, ww = (ter > 0.0 ? 0.28 : 0.06) * span * smth(2.0 * sp, 6.0 * sp, span);
   float x = max(0.0, d - ww * rWander(seed + 1, al / (2.5 * scale)) - cw - fw), w = ws * x;
   rW = w;
@@ -35,11 +42,13 @@ vec2 rivApply(vec3 off, float sp, float h0, float h1, bool young) {
   gRiv = vec2(0.0);
   bool rYoung = young;
   vec3 up = normalize(vec3(gCi) * 1024.0 + gCf + off);
-  float g0 = h0, g1 = h1;
+  float g0 = h0, g1 = h1, szR = -1.0, r0 = h0, r1 = h1;
   for (int i = 0; i < MAX_RIV; i++) {
     if (i >= uRivN) break;
     vec4 t0 = rT(i, 0), t1 = rT(i, 1), t2 = rT(i, 2), t3 = rT(i, 3), t4 = rT(i, 4), t5 = rT(i, 5);
     int kind = int(t0.w + 0.5), seed = int(t5.z + 0.5);
+    bool v2 = seed >= 4194304; // (shape 2 in the seed's 23rd bit: rivers.js packRivers)
+    if (v2) seed -= 4194304;
     vec3 av = off - t0.xyz;
     float size = t1.w, reach = t5.w;
     if (kind == 2) {
@@ -83,11 +92,18 @@ vec2 rivApply(vec3 off, float sp, float h0, float h1, bool young) {
     else d = abs(lat - ma * sin(6.283185307179586 * fract(0.5 * t4.y * t)) - (wob != 0.0 ? wob * rWander(seed, (t * L) / t5.y) * 4.0 * t * (1.0 - t) : 0.0));
     if (d - ma - abs(wob) >= reach) continue;
     float z = t2.x + (t2.y - t2.x) * t, hmax = t3.w;
+    if (size != szR) { szR = size; r0 = h0; r1 = h1; }
     for (int k = 0; k < 2; k++) {
       float s = k == 1 ? 2.0 * sp : sp, kb = smth(${f(BAND_LO)} * s, ${f(2 * BAND_LO)} * s, size);
       if (!(kb > 0.0)) continue;
-      float h = k == 1 ? h1 : h0, g = k == 1 ? g1 : g0, ze = min(max(z, g - hmax), g - 0.5), cap = rCap(t2, t3, d, ze, s, t * L, seed), cut = h - rSmin(h, cap, t4.z), fade = (1.0 - smth(0.75 * hmax, hmax, rW)) * kb * (rYoung ? rKeep(cut) : 1.0);
-      float hn = h - cut * fade;
+      float h = k == 1 ? h1 : h0, g = k == 1 ? g1 : g0, ze = min(max(z, g - hmax), g - 0.5), hn;
+      if (v2) {
+        float b = k == 1 ? r1 : r0, cap = rCap(t2, t3, d, ze, s, t * L, seed, true, t, t4.z), u = rW / max(0.5, b - ze), cut = max(0.0, b - cap) * (1.0 - smth(0.0, 1.0, u)), fade = (1.0 - smth(0.75 * hmax, hmax, rW)) * kb * (rYoung ? rKeep(cut) : 1.0);
+        hn = min(h, b - cut * fade);
+      } else {
+        float cap = rCap(t2, t3, d, ze, s, t * L, seed, false, 0.0, 0.0), cut = h - rSmin(h, cap, t4.z), fade = (1.0 - smth(0.75 * hmax, hmax, rW)) * kb * (rYoung ? rKeep(cut) : 1.0);
+        hn = h - cut * fade;
+      }
       if (k == 1) h1 = hn;
       else {
         h0 = hn;
