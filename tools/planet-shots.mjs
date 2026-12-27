@@ -1,6 +1,6 @@
 // The planet generator (terrain version 4, docs/terrain/planet/), photographed: several generated worlds from orbit and on the ground, before (version 3: ?terrainv=3) and after (?terrainv=4), the
 // same cameras, at 1x on the HIGH preset. The cameras are planned from the worlds' own climate (a desert, a forest, a snowy range, the coast) and written to views.json (kept: --plan plans again).
-//   node tools/planet-shots.mjs [--world earth3,earth5,earth6,rocky2] [--views name,...] [--ways before,after] [--out docs/terrain/planet] [--mats] [--realgpu] [--plan] [--resume] [--sheet]
+//   node tools/planet-shots.mjs [--world earth3,earth5,earth6,rocky2] [--views name,...] [--ways before,after] [--out docs/terrain/planet] [--mats] [--noshadow] [--url '&gullies=0'] [--realgpu] [--plan] [--resume] [--sheet]
 // SwiftShader unless --realgpu (tools/browser-launch.mjs); its frame times are a software card's. Without --mats the terrain materials are left out (a software card takes many minutes to bake them).
 import http from 'node:http';
 import fs from 'node:fs';
@@ -147,7 +147,7 @@ async function open(way, system) {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => console.log('page error:', e.message));
   p.on('console', (m) => { if ((m.type() === 'error' && !/404/.test(m.text())) || (m.type() === 'warning' && /terrain|shader/i.test(m.text()) && !/GL Driver/.test(m.text()))) console.log(`console ${m.type()}:`, m.text().slice(0, 600)); });
-  await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&hudshot=1&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1&gputrack=1&gpureal=1&system=${encodeURIComponent(system)}&terrain=unified&terrainv=${WAYS[way]}&nearcloud=0&cloud3d=0&cloudlayers=low&cloudshadow=0${MATS ? (REAL ? '' : `&matrows=${opt('--matrows', '512')}`) : '&terrainmat=0'}`);
+  await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&hudshot=1&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1&gputrack=1&gpureal=1&system=${encodeURIComponent(system)}&terrain=unified&terrainv=${WAYS[way]}&nearcloud=0&cloud3d=0&cloudlayers=low&cloudshadow=0${MATS ? (REAL ? '' : `&matrows=${opt('--matrows', '512')}`) : '&terrainmat=0'}${args.includes('--noshadow') ? '&terrainshadow=0' : ''}${opt('--url', '')}`);
   await p.waitForFunction((x) => window.__pilot && window.__pilot.session && window.__pilot.session.systemId === x && window.__pilot.session.scene, system, { timeout: 180000 });
   await p.waitForTimeout(1500);
   await p.waitForFunction(() => !(window.__pilot.continuum && window.__pilot.continuum.state && window.__pilot.continuum.state.jump), null, { timeout: 240000 }).catch(() => {});
