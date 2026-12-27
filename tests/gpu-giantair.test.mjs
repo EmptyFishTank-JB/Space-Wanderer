@@ -150,9 +150,9 @@ test('the march is a draw a step layer, every layer\'s steps copied on the card,
   const view = { w: Fm.w, h: Fm.h, focal: Fm.focal, cx: Fm.w / 2, cy: Fm.h / 2, cam: { f: Fm.f, r: Fm.r, u: Fm.u } };
   GA.march(A, Fm, view, 0);
   const draws = s.calls.filter(([n]) => n === 'drawArrays'), copies = s.calls.filter(([n]) => n === 'copyTexSubImage3D');
-  assert.equal(draws.length, GA.last.layers, 'a draw a layer'); assert.ok([CAP_STORM + 1, 41].includes(GA.last.layers), 'every layer, or all but the storm\'s last eight'); // (edited: a frame with no storm tower draws 41 layers since the air's cost pass)
+  assert.equal(draws.length, GA.last.layers + 1, 'a draw a layer, and the rays\' settings first'); assert.ok([CAP_STORM + 1, 41].includes(GA.last.layers), 'every layer, or all but the storm\'s last eight'); // (edited: a frame with no storm tower draws 41 layers, and each ray's settings are one draw before them, since the air's cost pass)
   assert.equal(copies.length, 0, 'no copies: a layer draws its three records straight into its own layer of the arrays'); // (edited: since the air's cost pass the records are drawn into two sets of arrays, even and odd layers, not copied)
-  const layers = s.calls.filter(([n]) => n === 'framebufferTextureLayer'); assert.deepEqual(layers.slice(0, 3).map((c) => c[1][4]), [0, 0, 0], 'layer 0 first'); // (edited: the records' layers are attachments now, not copies)
+  const layers = s.calls.filter(([n]) => n === 'framebufferTextureLayer').slice(6); assert.deepEqual(layers.slice(0, 3).map((c) => c[1][4]), [0, 0, 0], 'layer 0 first'); // (edited: the records' layers are attachments now, not copies; the first six are the rays' settings' target)
   assert.equal(layers.length, NLAYER * 3); assert.equal(layers[layers.length - 1][1][4], (NLAYER - 1) >> 1); // (edited: the last layer is the even set's last, layer 48 at 24)
   assert.ok(!s.names().includes('readPixels') && !s.names().includes('getBufferSubData'), 'nothing read back');
   // (the state ping-pongs: the layers alternate their target framebuffers, the last one's is the rays' end)
