@@ -24,6 +24,121 @@
     "farBusy": false,
     "plants": 1104
    }
+  },
+  {
+   "view": "forest",
+   "way": "before",
+   "medianMs": 2699.9,
+   "flora": {
+    "draws": 20,
+    "shipClear": 0,
+    "meshes": 50,
+    "groups": 17,
+    "imps": 1025,
+    "far": 2906,
+    "grass": 221,
+    "baked": 109,
+    "total": 109,
+    "genBusy": false,
+    "gen": null,
+    "genMs": 0,
+    "ms": 1.2,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1075
+   }
+  },
+  {
+   "view": "boreal",
+   "way": "before",
+   "medianMs": 3566.6,
+   "flora": {
+    "draws": 25,
+    "shipClear": 0,
+    "meshes": 288,
+    "groups": 22,
+    "imps": 806,
+    "far": 15719,
+    "grass": 261,
+    "baked": 109,
+    "total": 109,
+    "genBusy": false,
+    "gen": null,
+    "genMs": 0,
+    "ms": 0.9,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1094
+   }
+  },
+  {
+   "view": "savanna",
+   "way": "before",
+   "medianMs": 2249.9,
+   "flora": {
+    "draws": 28,
+    "shipClear": 0,
+    "meshes": 238,
+    "groups": 25,
+    "imps": 740,
+    "far": 13782,
+    "grass": 282,
+    "baked": 109,
+    "total": 109,
+    "genBusy": false,
+    "gen": null,
+    "genMs": 0,
+    "ms": 1,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 978
+   }
+  },
+  {
+   "view": "desert",
+   "way": "before",
+   "medianMs": 2266.6,
+   "flora": {
+    "draws": 19,
+    "shipClear": 0,
+    "meshes": 36,
+    "groups": 16,
+    "imps": 851,
+    "far": 2811,
+    "grass": 318,
+    "baked": 109,
+    "total": 109,
+    "genBusy": false,
+    "gen": null,
+    "genMs": 0,
+    "ms": 1,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1012
+   }
+  },
+  {
+   "view": "tundra",
+   "way": "before",
+   "medianMs": 5649.7,
+   "flora": {
+    "draws": 48,
+    "shipClear": 0,
+    "meshes": 565,
+    "groups": 45,
+    "imps": 542,
+    "far": 32966,
+    "grass": 376,
+    "baked": 109,
+    "total": 109,
+    "genBusy": false,
+    "gen": null,
+    "genMs": 0,
+    "ms": 1.1,
+    "fading": 0,
+    "farBusy": false,
+    "plants": 1107
+   }
   }
  ]
 }

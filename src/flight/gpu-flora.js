@@ -259,7 +259,7 @@ export class GpuFlora {
   draw(shade) {
     const gl = this.gl, fr = this.frame;
     if (!fr) return 0;
-    let draws = 0;
+    let draws = 0, tris = 0;
     const setup = (P) => {
       gl.useProgram(P.p);
       gl.uniform4fv(P.U.uWind, fr.U.wind); gl.uniform4fv(P.U.uClock, fr.U.clock); gl.uniform4fv(P.U.uVary, fr.U.vary);
@@ -277,7 +277,7 @@ export class GpuFlora {
         if (g.pack !== pack) { pack = g.pack; gl.bindVertexArray(this.packs[pack].vao); }
         this.instAttribs(this.inst, g.start * INST * 4);
         gl.drawElementsInstanced(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, g.first * 4, g.n);
-        draws++;
+        draws++; tris += (g.count / 3) * g.n;
       }
     }
     // the impostors: the near list's, then the far list's
@@ -308,7 +308,7 @@ export class GpuFlora {
       gl.drawArraysInstanced(gl.TRIANGLES, 0, GRASS_BLADES * 3, fr.G.n); draws++;
     }
     gl.bindVertexArray(null);
-    this.last = { draws, shipClear: +fr.pc[3].toFixed(2), meshes: fr.N.imp, groups: fr.N.groups.length, imps: fr.N.nImp, far: this.farN, grass: fr.G.n, baked: this.nBaked, total: this.nSV, genBusy: this.genPending, gen: this.A.gen ? this.A.gen.key : null, genMs: this.genMs ? +this.genMs.toFixed(0) : 0, ms: +this.flora.stats.ms.toFixed(2), fading: this.flora.stats.fading, farBusy: !!this.flora.far.job };
+    this.last = { draws, shipClear: +fr.pc[3].toFixed(2), meshes: fr.N.imp, groups: fr.N.groups.length, imps: fr.N.nImp, far: this.farN, grass: fr.G.n, baked: this.nBaked, total: this.nSV, genBusy: this.genPending, gen: this.A.gen ? this.A.gen.key : null, genMs: this.genMs ? +this.genMs.toFixed(0) : 0, meshTris: tris, ms: +this.flora.stats.ms.toFixed(2), fading: this.flora.stats.fading, farBusy: !!this.flora.far.job };
     return draws;
   }
 }
