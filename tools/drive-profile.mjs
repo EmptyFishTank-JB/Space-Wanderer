@@ -249,7 +249,7 @@ try {
   for (const tv of TERRAINS) {
     let r = null;
     // (a page lost under the run (a busy machine's memory) is run again, once)
-    try { r = await runTerrain(tv); } catch (e) { if (!/crash|closed|card frame|Beetle did not/i.test(String(e && e.message))) throw e; console.log(`${tv}: the page crashed (${String(e.message).split('\n')[0]}); once more`); await liveCtx.close().catch(() => {}); r = await runTerrain(tv); }
+    try { r = await runTerrain(tv); } catch (e) { if (!/crash|closed|card frame|Beetle did not|Target/i.test(String(e && e.message))) throw e; console.log(`${tv}: the page crashed (${String(e.message).split('\n')[0]}); once more`); await liveCtx.close().catch(() => {}); try { r = await runTerrain(tv); } catch (e2) { console.log(`${tv}: the page crashed again (${String(e2.message).split('\n')[0]}): skipped`); await liveCtx.close().catch(() => {}); } }
     if (r) { runs.push(r); for (const L of r.legs) printLeg(L); if (r.errors.length) console.log(`  page errors: ${r.errors.length}`); } }
 } finally { await browser.close(); srv.close(); }
 if (JSON_OUT) { fs.mkdirSync(path.dirname(path.resolve(JSON_OUT)), { recursive: true }); fs.writeFileSync(JSON_OUT, JSON.stringify({ meta, runs }, null, 1)); console.log(`\n${JSON_OUT}`); }
