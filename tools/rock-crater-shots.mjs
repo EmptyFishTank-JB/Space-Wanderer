@@ -94,7 +94,7 @@ const placeJs = async ([v]) => {
   if (body.b && body.b.tex !== false) { try { C.textureNow(body.b, body.texSeed); const g = C.hiTextureJob(body.b, body.texSeed); if (g) while (!g.next().done); } catch { /* a world without a made map */ } }
 };
 const settledJs = () => { const t = (window.__pilot.renderer.stats || {}).terrain; return !!t && t.fresh === 0 && !t.pending && (!t.shade || t.shade.idle) && (t.materials || 0) >= 13; };
-const statsJs = () => { const st = window.__pilot.renderer.stats || {}, t = st.terrain, g = st.gpuGround; return { terrain: t ? { ok: t.ok, patches: t.patches, materials: t.materials, decals: t.decals } : null, ground: g ? { ms: g.ms, draws: g.draws, rocks: g.rocks, pool: g.pool } : null }; };
+const statsJs = () => { const st = window.__pilot.renderer.stats || {}, t = st.terrain, g = st.gpuGround; return { terrain: t ? { ok: t.ok, patches: t.patches, materials: t.materials, decals: t.decals } : null, ground: g ? { ms: g.ms, draws: g.draws, rocks: g.rocks, pool: g.pool } : null, scatter: st.scatter || null }; };
 const twoFrames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 const gapsJs = (n) => new Promise((ok) => { const out = []; let last = null; const tick = (t) => { if (last != null) out.push(t - last); last = t; if (out.length >= n) ok(out); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
 const median = (a) => { const b = [...a].sort((x, y) => x - y); return b[b.length >> 1]; };

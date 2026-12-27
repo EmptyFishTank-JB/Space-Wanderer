@@ -335,6 +335,10 @@ export function meshOf(m, M, v) {
   const hd = hdMeshOf(m, v, M); // (a model built in Blender for this one, once loaded and with the gate on: src/models/; null draws the hand-coded one)
   if (hd) return hd;
   if (mm === 'ship') return M.shipModel() ? { label: 'ship', src: M.shipModel(), kind: 'ship' } : null;
+  if (mm === 'speeder' && m.craft && m.lodPlan) { // (a racer on the card: its level by lod-plan.js, the next one crossfaded by a dither in the band before a switch)
+    const p = m.lodPlan, a = speedMeshOf({ ...m, lod: p.lod }, true);
+    if (a) return { label: 'speeder', src: a, kind: 'poly', unique: true, ...(p.other != null ? { blend: { t: p.t, label: 'speeder', src: speedMeshOf({ ...m, lod: p.other }, true), kind: 'poly', unique: true } } : {}) };
+  }
   const src = isSpeedMesh(m) ? speedMeshOf(m, true) : mm === 'wpbeacon' ? wpBeaconMesh() : mm === 'skiff' ? M.skiffMesh() : mm === 'rover' ? M.beetleMesh(m.roverUtility, m.roverKit) : mm === 'npc' ? M.npcMesh(m.cls) : mm === 'base' ? M.baseMesh() : mm === 'oceanbase' ? oceanStationMesh(m.lod || 0) : mm === 'bastion' ? M.bastionMesh(m.doorK || 0, m.size || 'outpost', m.style || 'spire') : mm === 'satellite' ? M.satelliteMesh() : mm === 'charon' ? M.charonMesh() : mm === 'aerostat' ? M.AERO_KINDS[m.kind].mesh() : mm === 'aerotube' ? M.AERO_KINDS[m.kind].tube(m.padN, m.k) : mm === 'settler' ? M.settlerMesh(m.suit, m.frame) : mm === 'fauna' ? M.faunaMesh(m.sp, m.frame) : mm === 'canister' ? M.canisterMesh() : (M.shipTypeMesh(mm, m.fit) || M.markerMesh());
   return src ? { label: `${mm === 'npc' && m.cls ? `npc:${m.cls.id}` : mm === 'oceanbase' ? `oceanbase${m.lod || 0}` : mm}`, src, kind: 'poly', unique: true } : null;
 }

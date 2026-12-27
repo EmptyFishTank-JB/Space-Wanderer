@@ -11,6 +11,7 @@ import { MODEL as TALON } from './data/hover-talon.js';
 import { MODEL as OUTRIGGER } from './data/hover-outrigger.js';
 import { MODEL as ELEVEN } from './data/hover-eleven.js';
 import { MODEL as PILL } from './data/hover-pill.js';
+import { midOf } from './lod-plan.js';
 
 /** The craft the player can choose, in the order the choice goes round. 'placeholder' is the game's own slab (speedermesh.js). */
 export const CRAFT = [
@@ -226,7 +227,7 @@ export function materialLook(name, m) {
 const meshCache = new Map();
 /**
  * A craft's mesh for the renderer, in the game's polygon records ({ pts, n (the outward unit normal), c, kind, tag, grp, pv }): each
- * export polygon one record if it is flat and convex (the raster fans it), else one per triangle. lod 0 the full model, 1 the light
+ * export polygon one record if it is flat and convex (the raster fans it), else one per triangle. lod 0 the full model, 2 the middle one (lod-plan.js), 1 the light
  * one. tint (an index into speedermesh.js's TINTS; 0 the model's own) repaints the orange marking in a racer's color. A pivoted part's
  * polygons carry its pivot (pv, and grp, its id): the renderer turns them with the model's swivel. { tris } counts the triangles.
  */
@@ -254,7 +255,7 @@ export function vehicleMesh(id, lod = 0, tint = null, stowed = false, skip = nul
   }
   if (M.sideJets) for (const j of M.sideJets) jetOfPart.set(j.part, j.id);
   let tris = 0, i = 0;
-  for (const r of unpack(M, lod)) {
+  for (const r of lod === 2 ? midOf(id) : unpack(M, lod)) { // (lod 2: the middle level made from the full one, lod-plan.js; the card's only)
     if (skip && skip.includes(r.part)) continue;
     const look = looks[r.material], pv = pivotOf.get(r.part);
     const gk = gearOfPart.get(r.part), xs = boardOf.get(r.part), jet = jetOfPart.get(r.part);
