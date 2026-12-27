@@ -19,8 +19,8 @@ import { DARK_KM } from './atmosphere.js';
 export const CAP_NORMAL = 40, CAP_STORM = 48, NLAYER = CAP_STORM + 1;
 /** The layers each set of the records holds: the even layers' set and the odd ones' (gpu-air-draw.js draws a layer into one set while the march reads the layer before from the other). */
 export const REC_SETS = (NLAYER + 1) >> 1;
-/** The noise table as a texture: 1024 x 32 bytes (x + 32 y along a row, z down). */
-export const NOISE_W = 1024, NOISE_H = 32;
+/** The noise table's bytes: 1024 x 32 (x + 32 y along a row, z down), which the card holds as a 3D texture NOISE_SIDE on a side (gpu-air-draw.js noise3). */
+export const NOISE_W = 1024, NOISE_H = 32, NOISE_SIDE = 32;
 /** A grid point's slow settings in the card's texture: 6 texels of 4 floats (haze.js NP = 22 numbers, then the light's share by the star's height, then a spare). */
 export const PROP_TEXELS = 6;
 /** The frame block's vec4s, by name (the shader's #defines are made from these). */

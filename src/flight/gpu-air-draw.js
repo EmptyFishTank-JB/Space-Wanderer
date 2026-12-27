@@ -12,7 +12,7 @@ import { build, VS } from '../render/gpu/compose-gl.js';
 import { CloudMap, MU } from './gpu-cloudmap-draw.js';
 import { halfKm, texelKm } from './gpu-cloudmap.js';
 import { MARCH_FS, marchFs, OVER_FS, BOLT_VS, BOLT_FS, WISP_VS, WISP_FS } from './gpu-air-glsl.js';
-import { FRAME_FLOATS, NLAYER, REC_SETS, NOISE_W, NOISE_H, MAX_FLASH, packFrame, packProps, packTables, noiseBytes, flashSources, MAX_WISPS } from './gpu-air.js';
+import { FRAME_FLOATS, NLAYER, REC_SETS, NOISE_SIDE, MAX_FLASH, packFrame, packProps, packTables, noiseBytes, flashSources, MAX_WISPS } from './gpu-air.js';
 
 /** The units the air's shaders read from: the frame's color and depth (as the post passes have them), then its own tables, state and records (recA..C the even layers', recA1..C1 the odd ones',
  * on the march's state units: the march reads the state and never the odd set by those names, the passes after it read the odd set and never the state). */
@@ -41,8 +41,7 @@ export class GpuAir {
     this.bolt_ = prog(BOLT_VS, BOLT_FS, 'air bolts', common);
     this.wisp_ = null; this.wispBroke = false; this.wseg = null;
     this.vao = gl.createVertexArray();
-    this.nt = this.tex2(AU.nt, gl.R8, NOISE_W, NOISE_H);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NOISE_W, NOISE_H, gl.RED, gl.UNSIGNED_BYTE, noiseBytes());
+    this.nt = this.noise3(AU.nt);
     this.tab = null; this.colD = null; this.props = null; this.seg = null; this.tabFor = null; this.rays = null;
     this.block = new Float32Array(FRAME_FLOATS);
     this.flashes = new Float32Array(MAX_FLASH * 8);
@@ -56,6 +55,16 @@ export class GpuAir {
     return P;
   }
   loc(P, n) { return n in P.loc ? P.loc[n] : (P.loc[n] = this.gl.getUniformLocation(P.p, n)); }
+  /** The noise's table as a 3D texture (R8, NOISE_SIDE on a side, the bytes x + 32 y + 1024 z as haze.js keeps them), filtered linearly and repeating: nz() is one fetch. */
+  noise3(unit) {
+    const gl = this.gl, t = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_3D, t);
+    gl.texStorage3D(gl.TEXTURE_3D, 1, gl.R8, NOISE_SIDE, NOISE_SIDE, NOISE_SIDE);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT], [gl.TEXTURE_WRAP_R, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_3D, k, v);
+    gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, NOISE_SIDE, NOISE_SIDE, NOISE_SIDE, gl.RED, gl.UNSIGNED_BYTE, noiseBytes());
+    return t;
+  }
   /** A 2D texture (nearest, clamped) on a unit, bound there. */
   tex2(unit, fmt, w, h) {
     const gl = this.gl, t = gl.createTexture();
@@ -157,7 +166,8 @@ export class GpuAir {
     }
     this.flashN = FL.n;
     gl.bindVertexArray(this.vao);
-    for (const [k, u] of [['nt', AU.nt], ['tab', AU.tab], ['colD', AU.colD], ['props', AU.props]]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, k === 'nt' ? this.nt : this[k].t); }
+    gl.activeTexture(gl.TEXTURE0 + AU.nt); gl.bindTexture(gl.TEXTURE_3D, this.nt);
+    for (const [k, u] of [['tab', AU.tab], ['colD', AU.colD], ['props', AU.props]]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, this[k].t); }
     gl.viewport(0, 0, nbx, nby);
     const lay = this.loc(P, 'uLayer');
     for (let n = 0; n < NLAYER; n++) {
@@ -284,7 +294,8 @@ export class GpuAir {
     this.table('tab', AU.tab, gl.RGBA32F, 4, 3, gl.RGBA, new Float32Array(48));
     this.table('colD', AU.colD, gl.R32F, 4, 21, gl.RED, new Float32Array(84));
     this.table('props', AU.props, gl.RGBA32F, 6, 1, gl.RGBA, new Float32Array(24));
-    for (const [u, t] of [[AU.nt, this.nt], [AU.tab, this.tab.t], [AU.colD, this.colD.t], [AU.props, this.props.t]]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); }
+    gl.activeTexture(gl.TEXTURE0 + AU.nt); gl.bindTexture(gl.TEXTURE_3D, this.nt);
+    for (const [u, t] of [[AU.tab, this.tab.t], [AU.colD, this.colD.t], [AU.props, this.props.t]]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); }
     this.bindRecSet(R, 1);
     [AU.stA, AU.stB, AU.stC].forEach((u, k) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, R.st[0][k]); });
     gl.bindFramebuffer(gl.FRAMEBUFFER, R.fbs[0]);

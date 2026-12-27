@@ -36,7 +36,7 @@ uniform sampler2D uEndC;      // hold, hold, the ray's end, whether the floor is
 
 /** What the march and the pass share: the point's air (haze.js sampleAt, finer, setRay, propsAt's interpolation) and the records' lookups. */
 const SAMPLE = `
-uniform sampler2D uNT;      // the noise's table (R8, 1024 x 32)
+uniform highp sampler3D uNT; // the noise's table (R8, 32 x 32 x 32, filtered linearly, repeating)
 uniform sampler2D uTab;     // the layers by height (n x 3 RGBA32F)
 uniform sampler2D uColD;    // the main deck's column table (dn x 21 R32F)
 #define DH 0.2
@@ -69,17 +69,13 @@ float clamp01(float x) { return clamp(x, 0.0, 1.0); }
 float sm3(float a, float b, float x) { float t = clamp01((x - a) / (b - a)); return t * t * (3.0 - 2.0 * t); }
 
 // ───────── the noise ─────────
-float nt(int x, int y, int z) { return texelFetch(uNT, ivec2(x + (y << 5), z), 0).r; }
-// 3D value noise, smooth between the table's cells, tiling every 32 (haze.js nzS)
+// 3D value noise, smooth between the table's cells, tiling every 32 (haze.js nzS): the eight corners' trilinear blend at the smoothed fraction is the card's own linear filter, one
+// fetch where the processor's way is eight (the cell's index wrapped here, so the coordinate stays small and exact far from the middle; the filter's repeat wraps cell 31 into 0)
 float nz(vec3 p) {
   vec3 fl = floor(p), f = p - fl;
   f = f * f * (3.0 - 2.0 * f);
-  ivec3 i = ivec3(fl);
-  int x0 = i.x & 31, x1 = (i.x + 1) & 31, y0 = i.y & 31, y1 = (i.y + 1) & 31, z0 = i.z & 31, z1 = (i.z + 1) & 31;
-  float a = nt(x0, y0, z0), b = nt(x1, y0, z0), c = nt(x0, y1, z0), d = nt(x1, y1, z0);
-  float e = nt(x0, y0, z1), g = nt(x1, y0, z1), h = nt(x0, y1, z1), k = nt(x1, y1, z1);
-  float ab = mix(a, b, f.x), cd = mix(c, d, f.x), ef = mix(e, g, f.x), gh = mix(h, k, f.x);
-  return mix(mix(ab, cd, f.y), mix(ef, gh, f.y), f.z) * (255.0 / 256.0);
+  vec3 i = vec3(ivec3(fl) & 31);
+  return textureLod(uNT, (i + f + 0.5) * (1.0 / 32.0), 0.0).r * (255.0 / 256.0);
 }
 
 // ───────── the tables by height ─────────
