@@ -180,10 +180,38 @@ program links, texture and buffer allocations and upload calls; the tool prints 
 - **The haze** (`gpu/haze-gl.js`, the game's default territory) sent each run of its instances by itself, up to 256 calls: now joined across
   small gaps into at most 16 (`joinRuns`).
 - `bubblefill.js fillSigs` (a new set's signatures, every panning frame) no longer makes an array a sphere.
+- **Every 256 ly of a pan** (`REBASE_LY`: at 40 ly out the map pans 36 ly a second, so every 7 seconds) the world was built afresh round the
+  camera (every sphere linked again, 2 MB up) and the star deck wrote all 12,000 slots again (each star's numbers worked out afresh, 576 kB up).
+  Now the origin moves under them: `BubbleWorld.rebase` shifts the slots' places and the walls' planes and writes the regions again (the
+  neighbors, walls, groups and lists stand: none depends on the origin), and `StarDeck.begin` puts each slot's place again from its star's own
+  (no record worked out again); what goes up is the spheres' table and the deck's places.
+- **A cell of the star field coming in** (every dozen frames of the REALISTIC pan, 43 to 58 settled systems at once where a frame has 2 to 7)
+  is placed `ADD_MAX` (24) a frame, the nearest to the eye first; the rest the next frames (`drawBubbles` draws again while the world has some
+  waiting, the map still or not).
+- **The first panning frames** after the map opened cost 60 to 90 ms more than the same pan run again (SwiftShader's processor): the browser
+  runs a function interpreted until it has run a while, and the world's update path first runs in the first pan. `prewarmWorld` runs it (a
+  made-up field: a build, 16 updates, a relabel, a rebase; about 50 ms cold in Node) once, when the page is idle after the map's first build
+  (`requestIdleCallback`). Part of that first-frame cost in the harness was its own: its views' targets are whole numbers (Sol at 0, 0, 0), and a
+  pan's first fractional one made the browser throw away code compiled for whole numbers (the grid's layout alone, 66 ms in that frame); the
+  game's camera is fractional from its first glide.
 
 No program is built during a pan (0 links in every measured frame after the warm-up), nothing is read back. `tests/galmap-hitch.test.mjs` pans
 a 20,000-system field 120 frames through the world: built once, no full upload and no new storage after the first build, at most 16 calls a
-texture, and the card's copies (the rectangles applied) equal to the world's every frame; it also holds the tool to the kept records.
+texture, and the card's copies (the rectangles applied) equal to the world's every frame; a second pan of 400 ly past `REBASE_LY` with a batch
+of newcomers: never built again, at most `ADD_MAX` placed a frame, and at its end the same neighbors, live spheres, places and wall planes as a
+fresh build; the deck's rebase writes no record; it also holds the tool to the kept records.
+
+Node (`tools/galmap-rec.mjs --motion pan --frames 60`, the processor's recording with a stand-in card, which now prints the worst frame; this
+machine was busy, so the clock's numbers wander and the processor-time column, cpu, is the steadier), main against this branch:
+
+| view, pan | cpu med | rec med | rec max | upload calls a frame | uploaded a frame |
+|---|---|---|---|---|---|
+| REALISTIC | 11.9 / 10.5 | 24.9 / 19.5 | 103.6 / 66.2 | 235 / 26 | 258 / 562 kB |
+| route | 9.3 / 10.6 | 17.2 / 17.2 | 52.0 / 43.4 | 164 / 26 | 243 / 535 kB |
+| bubble | 5.3 / 5.4 | 10.2 / 11.9 | 40.4 / 29.7 | 43 / 10 | 232 / 290 kB |
+
+The trade: about a tenth of the calls for about twice the bytes (a few hundred kB a frame is nothing to the card's bus; a call is a copy and a
+command in the browser and in the driver, and on some drivers a texture the last frame still reads, updated piecemeal).
 
 SwiftShader's frame times are its own (a second a frame for the card's share); the real card's worst frame and steady cost are for the owner's
 run: `node tools/galmap-stage4.mjs --realgpu --cpu --frames 60 --worst` (and `--territory haze`). Before and after on the same card:

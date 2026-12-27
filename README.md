@@ -645,7 +645,9 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   what it uploaded, built or allocated; stars' records kept from frame to frame as the pilot keeps them, `--recs fresh` for the old way, which
   made every star a newcomer to the card's deck every frame). Pans (2026-12-27, section 5 of the stage 4 note): the bubbles' world sends a pan's
   changes as a few rectangles a texture (`WorldTex.takeRects`), not a call a run and the whole neighbor lists every dozen frames; a full build
-  leaves the lists room to grow; a relabel keeps the smooth groups' numbers; the haze's runs go in a few calls (`joinRuns`).
+  leaves the lists room to grow; a relabel keeps the smooth groups' numbers; the haze's runs go in a few calls (`joinRuns`); every 256 ly of a
+  pan the origin moves under the world and the star deck instead of both being built and written afresh; a batch of newcomers is placed 24 a
+  frame; the world's panning code is run once when the page is idle after the map opens (`prewarmWorld`). `tools/galmap-rec.mjs` prints the worst frame too.
   **Stage 5** (2026-12-26, `docs/galaxy-map/gpu-stage5.md`) put the stars on the card: every star of the field is a slot of a buffer kept on the card
   (`src/render/gpu/mapstars.js`, its static numbers written only when a star comes or changes, one float a slot a frame for its strength), placed, sized
   and drawn by the shader (the REALISTIC glint one instance, not a box a pixel); the processor only works out where the stars are on the screen (the
