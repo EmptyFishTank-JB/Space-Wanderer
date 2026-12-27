@@ -96,6 +96,16 @@ export class WorldTex {
 }
 /** takeRects: a call's cost counted as this many bytes sent (a join that sends no more than this saves a call), and the most calls a texture. */
 export const CALL_BYTES = 8192, MAX_RECTS = 16;
+/**
+ * Sorted, disjoint runs [[a, b]] (b exclusive) joined where the gap between two is at most `gap`, then, past `max`, across the smallest gaps
+ * till there are `max`: the same items sent in fewer calls (a buffer's runs: haze-gl.js, the haze's instances, as takeRects joins a texture's).
+ */
+export function joinRuns(runs, gap, max = MAX_RECTS) {
+  const R = [];
+  for (const [a, b] of runs) { const l = R[R.length - 1]; if (l && a - l[1] <= gap) l[1] = Math.max(l[1], b); else R.push([a, b]); }
+  while (R.length > max) { let k = 0; for (let i = 1; i + 1 < R.length; i++) if (R[i + 1][0] - R[i][1] < R[k + 1][0] - R[k][1]) k = i; R.splice(k, 2, [R[k][0], R[k + 1][1]]); }
+  return R;
+}
 
 /** A block allocator over a growing R32F copy (the neighbor lists, the blended neighbors, the regions' candidates): blocks of a power of two texels. */
 class Blocks {

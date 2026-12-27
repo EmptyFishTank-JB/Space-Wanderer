@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { BubbleWorld, WorldTex, CALL_BYTES, MAX_RECTS, IDX_ROOM } from '../src/render/gpu/bubbles-world.js';
+import { BubbleWorld, WorldTex, CALL_BYTES, MAX_RECTS, IDX_ROOM, joinRuns } from '../src/render/gpu/bubbles-world.js';
 import { TEXW } from '../src/render/gpu/bubbles-pack.js';
 
 const COLS = [[255, 205, 110], [120, 200, 255], [200, 150, 255]], FACS = ['lantern', 'meridian', 'cobalt'];
@@ -75,6 +75,16 @@ test('a long pan through a field of bubbles: no full upload and no new storage a
   assert.equal(w.stats.builds, 1, 'built once, then updated');
   assert.ok(w.stats.added > 2000 && w.stats.removed > 1500, `the pan moved spheres in and out (${w.stats.added} in, ${w.stats.removed} out)`);
   assert.ok(worst <= 6 * MAX_RECTS && calls / frames < 40, `a few calls a frame (${(calls / frames).toFixed(1)} on average, ${worst} the most)`);
+});
+
+test('joinRuns: a buffer's runs joined across small gaps, then across the smallest till there are at most max; every item still in one', () => {
+  const runs = [[0, 2], [5, 6], [100, 101], [400, 410], [412, 413]];
+  assert.deepEqual(joinRuns(runs, 10), [[0, 6], [100, 101], [400, 413]]);
+  assert.deepEqual(joinRuns(runs, 10, 2), [[0, 101], [400, 413]]);
+  assert.deepEqual(joinRuns(runs, 0), runs);
+  const many = Array.from({ length: 300 }, (_, i) => [i * 50, i * 50 + 1 + (i % 3)]), J = joinRuns(many, 4, MAX_RECTS);
+  assert.ok(J.length <= MAX_RECTS);
+  for (const [a, b] of many) assert.ok(J.some(([x, y]) => x <= a && b <= y), `run ${a}..${b} sent`);
 });
 
 test('the stage 4 tool pans the game\'s way (records kept) and reports the worst frame and what it uploaded', () => {

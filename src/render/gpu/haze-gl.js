@@ -10,6 +10,7 @@
 import { buildHaze, hazeDims, hazeWorld, hazeTexels, HazeWorld, hazeBlobs, hazeCount, STRIDE, HAZE_P, HAZE_Q, HAZE_DN, HAZE_D0, HAZE_A, HAZE_NEAR } from '../haze.js';
 import { mapGl, mapGlSized, mapGlGeneration } from './mapgl.js';
 import { forgetGeoFrame } from './mapgeo-gl.js';
+import { joinRuns, CALL_BYTES, MAX_RECTS } from './bubbles-world.js';
 
 const fl = (x) => (Number.isInteger(x) ? `${x}.0` : String(x));
 
@@ -194,7 +195,8 @@ export class GpuHaze {
     gl.bindVertexArray(this.vaoW); gl.bindBuffer(gl.ARRAY_BUFFER, this.bufW);
     const fresh = this.wKey !== w || this.wCap !== w.cap, up = w.take();
     if (fresh || up.full) { gl.bufferData(gl.ARRAY_BUFFER, w.inst, gl.DYNAMIC_DRAW); this.wKey = w; this.wCap = w.cap; hazeUploads.bytes = w.inst.byteLength; }
-    else for (const [a, b] of up.runs) { const part = w.inst.subarray(a * STRIDE, b * STRIDE); gl.bufferSubData(gl.ARRAY_BUFFER, a * STRIDE * 4, part); hazeUploads.bytes += part.byteLength; }
+    // (a pan's scattered slots in a few calls, not one a run: bubbles-world.js joinRuns)
+    else for (const [a, b] of joinRuns(up.runs, Math.ceil(CALL_BYTES / (STRIDE * 4)), MAX_RECTS)) { const part = w.inst.subarray(a * STRIDE, b * STRIDE); gl.bufferSubData(gl.ARRAY_BUFFER, a * STRIDE * 4, part); hazeUploads.bytes += part.byteLength; }
     const e = [cam.C[0] - w.O[0], cam.C[1] - w.O[1], cam.C[2] - w.O[2]];
     gl.uniform2f(this.wu.uBuf, bw, bh); gl.uniform3fv(this.wu.uE, e); gl.uniform3fv(this.wu.uF, cam.f); gl.uniform3fv(this.wu.uR, cam.r); gl.uniform3fv(this.wu.uU, cam.u);
     gl.uniform4f(this.wu.uCam, cam.cx, cam.cy, cam.foc, S); gl.uniform4fv(this.wu.uTi, hazeTexels(size, view));
