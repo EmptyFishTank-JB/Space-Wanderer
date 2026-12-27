@@ -154,3 +154,37 @@ frame, `setBubbleBinning('processor')`): bubble view 318 of 57,600 pixels differ
 - The map's static per-star data on the card (positions, classes) with the stars placed by a shader, which the brief asked for, is not done: the
   processor needs every star's place each frame anyway (the pick, the sight's snap, the names, with no readback), so it would save only the
   instances' writing and upload.
+
+## 5. Pans: the worst frame (2026-12-27)
+
+On the RTX 3060 Ti `tools/galmap-stage4.mjs --realgpu` had the card's map ahead of the processor's (route 13 against 55 ms, REALISTIC 31 against
+63), but a REALISTIC pan had a 146 ms worst frame. What a pan did, frame by frame (SwiftShader, `dev/galmap-stage3.js` now counts each frame's
+program links, texture and buffer allocations and upload calls; the tool prints the worst frame and, with `--worst`, every frame):
+
+- **The tool, not the game, made most of it.** The harness made every star's record afresh each frame, where the pilot keeps them
+  (`src/ui/pilot/galaxy-map.js mwRec`). To the star deck (stage 5) every star was then a newcomer every frame: all 12,000 slots written and
+  sent again (576 kB a frame), the deck's buffer grown (0.8, 1.5, then 3.1 MB made afresh on the card) and compacted every few frames, and
+  12,000 records made and dropped a frame for the garbage collector (175 ms a frame of collection in the profile). The tool now keeps the records,
+  as the game does (`--recs fresh` for the old way). On main, SwiftShader, median recording ms (the processor's share): REALISTIC orbit 16.6 to
+  8.5, pan 38.2 to 16.6; route orbit 8.0 to 3.1, pan 8.5 to 5.9; buffers up a frame 872 kB to 223 / 253 kB (REALISTIC), 380 kB to 216 kB (route).
+- **The bubbles' world in a pan** (`render/gpu/bubbles-world.js`, `bubbles-gl.js`): 100 to 380 texture upload calls a frame (each run of texels
+  written, by itself), and every dozen frames the whole neighbor lists (1.3 MB) or the whole spheres' table (0.4 MB) sent at once: past 256 runs
+  the copy went whole, the lists' copy outgrew its storage a few seconds into the pan (a new texture on the card, 1.6 MB up), and a relabel of the
+  smooth groups (every 30 updates after a split) gave every group a new number, so every sphere's texels changed. Now:
+  - `WorldTex.takeRects`: a row's runs go as one span, rows near each other as one band of whole rows where the texels between cost less than a
+    call (`CALL_BYTES`, 8 kB), at most `MAX_RECTS` (16) a texture: 15 to 28 calls a frame, 150 to 550 kB (it was 8 to 14 kB in 200 calls, and
+    1.3 to 1.6 MB in the frames that went whole);
+  - a full build leaves the lists' copy half as much room again (`IDX_ROOM`), so a pan does not outgrow it;
+  - a relabel keeps the groups' numbers (each group takes its first sphere's number unless a group walked before took it): only a split-off
+    piece is numbered afresh, only its spheres go up.
+- **The haze** (`gpu/haze-gl.js`, the game's default territory) sent each run of its instances by itself, up to 256 calls: now joined across
+  small gaps into at most 16 (`joinRuns`).
+- `bubblefill.js fillSigs` (a new set's signatures, every panning frame) no longer makes an array a sphere.
+
+No program is built during a pan (0 links in every measured frame after the warm-up), nothing is read back. `tests/galmap-hitch.test.mjs` pans
+a 20,000-system field 120 frames through the world: built once, no full upload and no new storage after the first build, at most 16 calls a
+texture, and the card's copies (the rectangles applied) equal to the world's every frame; it also holds the tool to the kept records.
+
+SwiftShader's frame times are its own (a second a frame for the card's share); the real card's worst frame and steady cost are for the owner's
+run: `node tools/galmap-stage4.mjs --realgpu --cpu --frames 60 --worst` (and `--territory haze`). Before and after on the same card:
+`--recs fresh` gives the old harness's way.

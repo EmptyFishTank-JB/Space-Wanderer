@@ -641,7 +641,11 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   pass before the rays), so a moving camera sends no sphere tables up (was up to 1.8 MB a frame); the filled territory is worked out in a worker
   (`src/render/bubblefill-worker.js`); the haze's instances are kept and placed by its vertex shader; the map looks through the stars drawn this
   frame instead of all 12,000. `node tools/galmap-rec.mjs` times the recording in Node (a stand-in card that only counts uploads),
-  `node tools/galmap-stage4.mjs [--realgpu] [--motion orbit,pan] [--territory haze] [--profile]` in the browser.
+  `node tools/galmap-stage4.mjs [--realgpu] [--motion orbit,pan] [--territory haze] [--profile] [--worst]` in the browser (the worst frame and
+  what it uploaded, built or allocated; stars' records kept from frame to frame as the pilot keeps them, `--recs fresh` for the old way, which
+  made every star a newcomer to the card's deck every frame). Pans (2026-12-27, section 5 of the stage 4 note): the bubbles' world sends a pan's
+  changes as a few rectangles a texture (`WorldTex.takeRects`), not a call a run and the whole neighbor lists every dozen frames; a full build
+  leaves the lists room to grow; a relabel keeps the smooth groups' numbers; the haze's runs go in a few calls (`joinRuns`).
   **Stage 5** (2026-12-26, `docs/galaxy-map/gpu-stage5.md`) put the stars on the card: every star of the field is a slot of a buffer kept on the card
   (`src/render/gpu/mapstars.js`, its static numbers written only when a star comes or changes, one float a slot a frame for its strength), placed, sized
   and drawn by the shader (the REALISTIC glint one instance, not a box a pixel); the processor only works out where the stars are on the screen (the

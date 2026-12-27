@@ -5,7 +5,11 @@
 // measured frames: the functions with the most self time, and the inclusive time of the map's own stages).
 // It drives dev/galmap-stage3.html (the game's own drawGalaxy at the 1X picture, 320 x 180).
 //
-//   node tools/galmap-stage4.mjs [--realgpu] [--frames 20] [--cases a,b] [--motion orbit,pan] [--territory bubbles|haze] [--deck on|off] [--cpu] [--profile] [--top 25] [--json out.json]
+//   node tools/galmap-stage4.mjs [--realgpu] [--frames 20] [--cases a,b] [--motion orbit,pan] [--territory bubbles|haze] [--deck on|off] [--recs kept|fresh] [--cpu] [--profile] [--top 25] [--worst] [--json out.json]
+//     ms max@i    the worst frame and which it was; a frame past twice the median (or 8 ms over it) is broken down on a line of its own: its
+//                 recording and card ms, its uploads, program links (a shader built), texture and buffer allocations; --worst: always, with every frame's ms
+//     --recs fresh each star's record made afresh every frame (the tool's way before 2026-12-27: every star a newcomer to the card's deck every
+//                 frame); default kept, as the pilot keeps them (docs/galaxy-map/gpu-stage4.md section 5)
 //     --deck off  stage 4's stars (recorded by the processor each frame), not stage 5's star deck on the card
 //     --realgpu   the machine's Chrome on its real card (tools/browser-launch.mjs); default: Playwright's Chromium on SwiftShader, whose times
 //                 are the processor's own and say nothing of a real card
@@ -71,7 +75,7 @@ try {
     r.motion = motion;
     out.rows.push(r);
     console.log(`${name.padEnd(13)} ${motion.padEnd(6)} ${gpu ? 'card' : 'cpu '}  ${r.msMedian.toFixed(1).padStart(6)}  ${`${r.msMax.toFixed(1)}@${r.msMaxAt}`.padStart(8)}  ${r.recMs.toFixed(2).padStart(6)}  ${(r.recP90 ?? r.recMs).toFixed(2).padStart(7)}  ${r.cardMs.toFixed(1).padStart(7)}  ${String(r.drawnStars).padStart(5)}  ${String(r.readPixels).padStart(6)} ${String(r.pictures).padStart(8)}  ${`${r.tables}(${(r.tableBytes / 1024).toFixed(1)})`.padStart(12)}  ${`${r.buffers}(${(r.bufferBytes / 1024).toFixed(1)})`.padStart(13)}  ${String(r.draws).padStart(5)}`);
-    if (WORST || r.msMax > Math.max(2 * r.msMedian, r.msMedian + 8)) console.log(`  worst frame ${r.msMaxAt}: ${r.msMax.toFixed(1)} ms (rec ${r.recMax.toFixed(1)}, card ${r.cardMax.toFixed(1)}, buffers ${r.maxBuffers}(${(r.maxBufferBytes / 1024).toFixed(1)} kB), tables ${r.maxTables}(${(r.maxTableBytes / 1024).toFixed(1)} kB)); p90 ${r.msP90.toFixed(1)}${WORST ? `; frames: ${r.perFrame.join(' ')}` : ''}`);
+    if (WORST || r.msMax > Math.max(2 * r.msMedian, r.msMedian + 8)) console.log(`  worst frame ${r.msMaxAt}: ${r.msMax.toFixed(1)} ms (rec ${r.recMax.toFixed(1)}, card ${r.cardMax.toFixed(1)}, buffers ${r.maxBuffers}(${(r.maxBufferBytes / 1024).toFixed(1)} kB), tables ${r.maxTables}(${(r.maxTableBytes / 1024).toFixed(1)} kB), links ${r.worst.links}, allocations ${r.worst.texAllocs} textures ${r.worst.bufAllocs} buffers); p90 ${r.msP90.toFixed(1)}${WORST ? `; frames: ${r.perFrame.join(' ')}` : ''}`);
     if (r.profile) {
       const P = r.profile, per = (ms) => (ms / FRAMES).toFixed(2).padStart(6);
       console.log(`  profile: ${per(P.total)} ms a frame sampled; stages (inclusive, ms a frame): ${P.incl.map(([k, v]) => `${k} ${per(v).trim()}`).join(', ')}`);

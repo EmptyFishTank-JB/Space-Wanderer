@@ -11,7 +11,7 @@ import { mapGl, mapGlSized } from './mapgl.js';
 import { forgetGeoFrame } from './mapgeo-gl.js';
 import { BUBBLES_VS, bubblesFragment, bubblesWorldFragment, BOX_FS, BIN_FS } from './bubbles-glsl.js';
 import { packScene, frameUniforms, TILE, GPU_MAX, TEXW } from './bubbles-pack.js';
-import { BubbleWorld } from './bubbles-world.js';
+import { BubbleWorld, prewarmWorld } from './bubbles-world.js';
 
 /** The shader's samplers and the texture units they're bound to. */
 export const SAMPLERS = { uSph: 0, uWall: 1, uIdx: 2, uTile: 3, uFac: 4, uVol: 5, uReg: 6, uRTile: 7, uSdf: 8 };
@@ -450,10 +450,14 @@ export function noteBubbleMs(at, ms, source = 'timer') {
   if (at === stepState.step) stepState.step = nextStep(at, ms, BUBBLE_MS, BUBBLE_HARD_MS);
 }
 
-let inst = null, failures = 0, off = false, standIn;
+let inst = null, failures = 0, off = false, standIn, warmAsked = false;
+/** fn run when the page is idle (requestIdleCallback, within 2 s), else soon after this frame. */
+const whenIdle = (fn) => { if (typeof requestIdleCallback === 'function') requestIdleCallback(() => fn(), { timeout: 2000 }); else if (typeof setTimeout === 'function') setTimeout(fn, 50); };
 /** A stand-in for the card (the tests'): { render(...) -> { canvas, n, walls } | null }, or undefined to use the real one. */
 export function setGpuBubblesForTest(s) { standIn = s; }
 
+/** Whether the card's world has newcomers it has not placed yet (bubbles-world.js ADD_MAX a frame): the map draws its bubbles again till it has none. */
+export const bubblesPending = () => !!(inst && inst.world && inst.world.pending);
 /** The card's bubbles' instance (the harness's: its world and readBins), or null. */
 export const gpuBubblesInst = () => inst;
 /** Whether the card's bubbles can be tried at all (no WebGL2, or three failures in a row, and they can't). */
@@ -489,6 +493,7 @@ export function renderBubblesGpu(spheres, cols, cam, size, view, t, opts = {}) {
       const kS = opts.smooth != null ? Math.max(0, +opts.smooth || 0) : bubbleSmooth(), shade = kS > 0 && opts.smoothMode === 'shade', fill = opts.fill && opts.fill.regions && opts.fill.regions.length ? opts.fill : null;
       const W = inst.world || (inst.world = new BubbleWorld()), tw = performance.now();
       W.sync(spheres, opts.facs || cols.map((c) => c.join()), cols, fill, { kS, shade, C: cam.C, setSig: opts.setSig || '' });
+      if (!warmAsked) { warmAsked = true; whenIdle(prewarmWorld); } // (the world's panning code run once while the processor is idle, not in the first panning frames: bubbles-world.js prewarmWorld)
       Object.assign(bubbleUploads, { worldMs: performance.now() - tw, builds: W.stats.builds, updates: W.stats.updates });
       sc = { n: W.n, nw: W.walls, cam, view, size, kS, reach: SMOOTH_REACH * kS };
       const frame = { ...frameUniforms(sc, t), e: W.eye(cam.C) };
