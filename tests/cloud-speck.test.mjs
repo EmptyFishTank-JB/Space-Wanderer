@@ -1,11 +1,11 @@
-// The cloud-speck fix (gpu-cloud-layers-glsl.js, gpu-sea-draw.js drawCloudL, gpu-cloud3d.js cloudSmoothOn; docs/worlds/cloud-specks/README.md): the thin edges of broken cumulus drew gray blocky specks,
-// one half-size sample's hit or miss of a thin lump (a white-noise jitter) upsampled 2 x 2. The fix: the jitter spread evenly over every 3 x 3 of pixels and a soft, edge-aware filter in the upsample. On by
+// The cloud-speck fix (gpu-cloud-layers-glsl.js SEA_FS_CLOUDL's jitter and SEA_FS_CLOUDL_SOFT, gpu-sea-draw.js drawCloudL, gpu-cloud3d.js cloudSmoothOn; docs/worlds/cloud-specks/README.md): the thin edges of broken cumulus drew gray blocky specks,
+// one half-size sample's hit or miss of a thin lump (a white-noise jitter) upsampled 2 x 2. The fix: the jitter spread evenly over every 3 x 3 of pixels and a soft, edge-aware filter at the half size before the upsample. On by
 // default; ?cloudsmooth=0 the old look. Here: the switch, the shaders' structure (the old path kept bit for bit, the filter's parts, no readback in the draw), and the fix's model on the processor (the same
 // jitters and the same filter) cutting the speckle of a thin edge while keeping its mean.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { SEA_FS_CLOUDL, SEA_FS_CLOUDL_UP } from '../src/flight/gpu-cloud-layers-glsl.js';
+import { SEA_FS_CLOUDL, SEA_FS_CLOUDL_UP, SEA_FS_CLOUDL_SOFT } from '../src/flight/gpu-cloud-layers-glsl.js';
 import { cloudSmoothOn } from '../src/flight/gpu-cloud3d.js';
 import { jitHash, jitIgn, upNear, upSoft, speck, edgeMask, luma320 } from '../tools/speck-metric.mjs';
 
@@ -26,25 +26,29 @@ test('the march: the old hash kept as it was for ?cloudsmooth=0, the new jitter 
   assert.ok(/float jit = uSmooth != 0 \? fract\(ign \+ 0\.4 \* hsh\) : hsh;/.test(SEA_FS_CLOUDL));
 });
 
-test('the upsample: the soft filter over 6 x 6 samples, edge-aware by the surface and the cloud\'s start, narrow where opaque and wide where thin; the old four kept', () => {
+test('the soft filter: 5 x 5 samples at the half size, edge-aware by the surface and the cloud\'s start, narrow where opaque and wide where thin; the upsample as it was', () => {
+  const f = SEA_FS_CLOUDL_SOFT;
+  assert.ok(/uniform sampler2D uCh;/.test(f) && /uniform sampler2D uZ;/.test(f));
+  assert.ok(/k < 25/.test(f) && /ivec2\(k % 5, k \/ 5\) - 2/.test(f));
+  assert.ok(/exp\(-min\(rd, 1\.0\) \* 28\.0\)/.test(f), 'the same depth weight as the upsample\'s');
+  assert.ok(/log\(cz\.b \/ z0\.b\)/.test(f), 'the cloud\'s start compared');
+  assert.ok(/exp\(-r2 \* 1\.02\)/.test(f) && /exp\(-r2 \* 0\.296\)/.test(f), 'sigma 0.7 and 1.3 samples');
+  assert.ok(/mix\(w, n, smoothstep\(0\.55, 0\.95, n\.a\)\)/.test(f));
   const up = SEA_FS_CLOUDL_UP;
-  assert.ok(/uniform sampler2D uZ;/.test(up) && /uniform int uSmooth;/.test(up));
-  assert.ok(/vec4 c3Soft\(/.test(up) && /k < 36/.test(up) && /ivec2\(k % 6, k \/ 6\) - 2/.test(up));
-  assert.ok(/exp\(-min\(rd, 1\.0\) \* 28\.0\)/.test(up), 'the same depth weight as the four samples\'');
-  assert.ok(/log\(cz\.b \/ dR\)/.test(up), 'the cloud\'s start compared');
-  assert.ok(/exp\(-r2 \* 0\.78\)/.test(up) && /exp\(-r2 \* 0\.255\)/.test(up), 'sigma 0.8 and 1.4 half-size samples');
-  assert.ok(/if \(uSmooth != 0\) near = c3Soft\(/.test(up));
-  assert.ok(/for \(int k = 0; k < 4; k\+\+\)/.test(up) && /if \(wk > best\) \{ best = wk; bestIz = c\.r; \}/.test(up), 'the four nearest and the depth\'s pick as before');
+  assert.ok(!/uSmooth|uZ/.test(up), 'the upsample untouched: it reads whichever color it is given');
+  assert.ok(/for \(int k = 0; k < 4; k\+\+\)/.test(up) && /if \(wk > best\) \{ best = wk; bestIz = c\.r; \}/.test(up));
 });
 
-test('the draw: the switch to both programs, the march\'s second target bound for the filter, no readback in the layers\' draw', () => {
+test('the draw: the switch to the march, the soft pass between the march and the upsample, the veil reading the same color, no readback', () => {
   const src = readFileSync(new URL('../src/flight/gpu-sea-draw.js', import.meta.url), 'utf8');
   const a = src.indexOf('  drawCloudL() {'), b = src.indexOf('\n  }\n', a), body = src.slice(a, b);
   assert.ok(a > 0 && b > a);
-  assert.ok(/const sm = cloudSmoothOn\(\) \? 1 : 0;/.test(body) && /gl\.uniform1i\(this\.clSm, sm\)/.test(body) && /gl\.uniform1i\(this\.clUpSm, sm\)/.test(body));
-  assert.ok(/TEXTURE0 \+ HALF_UNIT - 1\); gl\.bindTexture\(gl\.TEXTURE_2D, hf\.z\)/.test(body));
+  assert.ok(/const sm = cloudSmoothOn\(\) \? 1 : 0;/.test(body) && /gl\.uniform1i\(this\.clSm, sm\)/.test(body));
+  assert.ok(/if \(sm && this\.cloudSoft\)/.test(body) && /bindFramebuffer\(gl\.FRAMEBUFFER, hf\.fbS\)/.test(body) && /col = hf\.s; n = 4;/.test(body) && /this\.hfCol = col;/.test(body));
+  assert.ok(body.indexOf('this.cloudSoft);') < body.indexOf('gl.useProgram(this.cloudUp)'), 'the filter before the upsample');
   assert.ok(!/readPixels|getBufferSubData|clientWaitSync/.test(body), 'zero readbacks');
-  assert.ok(/'uZ'\), HALF_UNIT - 1\)/.test(src));
+  assert.ok(/bindTexture\(gl\.TEXTURE_2D, this\.hfCol \|\| this\.hf\.c\)/.test(src), 'the veil reads the color the upsample drew from');
+  assert.ok(/SEA_FS_CLOUDL_SOFT, 'cloud soft', null\)/.test(src) && /this\.cloudSoft = null; console\.warn/.test(src), 'built outside the warm-up\'s groups, and the march\'s own color where it will not build');
 });
 
 // a thin edge at the march's half size: a lump that fills a share f of the step (f falling off from the middle) is hit where the pixel's jitter is under f (opacity 0.7), else a trace

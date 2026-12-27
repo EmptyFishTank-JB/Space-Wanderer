@@ -70,17 +70,17 @@ export function upNear(A, aw, ah, w, h) {
   }
   return out;
 }
-/** The new upsample (c3Soft, all on one surface and one cloud): the four nearest where they are all near opaque, the 4 x 4 Gaussian (sigma 0.8) where the cloud is thin, mixed by thinness. */
-export function upSoft(A, aw, ah, w, h) {
-  const near = upNear(A, aw, ah, w, h), out = new Float32Array(w * h);
+/** The soft filter at the half size (SEA_FS_CLOUDL_SOFT, all on one surface and one cloud; opacity only): each sample the 5 x 5 round it, sigma 0.7 where opaque, 1.3 where thin, mixed by the narrow's opacity. */
+export function softHalf(A, aw, ah) {
+  const out = new Float32Array(aw * ah);
   const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const ux = (x + 0.5) / 2 - 0.5, uy = (y + 0.5) / 2 - 0.5, ix = Math.floor(ux), iy = Math.floor(uy), fx = ux - ix, fy = uy - iy;
-    const at = (i, j) => A[Math.min(ah - 1, Math.max(0, j)) * aw + Math.min(aw - 1, Math.max(0, i))];
-    const aMin = Math.min(at(ix, iy), at(ix + 1, iy), at(ix, iy + 1), at(ix + 1, iy + 1)), s = 1 - sm(0.8, 0.985, aMin);
-    let sum = 0, ws = 0;
-    for (let k = 0; k < 16; k++) { const dx = (k & 3) - 1, dy = (k >> 2) - 1, ddx = dx - fx, ddy = dy - fy, wk = Math.exp(-(ddx * ddx + ddy * ddy) * 0.78); sum += at(ix + dx, iy + dy) * wk; ws += wk; }
-    out[y * w + x] = near[y * w + x] * (1 - s) + (sum / ws) * s;
+  for (let y = 0; y < ah; y++) for (let x = 0; x < aw; x++) {
+    let sN = 0, wN = 0, sW = 0, wW = 0;
+    for (let k = 0; k < 25; k++) { const dx = (k % 5) - 2, dy = ((k / 5) | 0) - 2, v = A[Math.min(ah - 1, Math.max(0, y + dy)) * aw + Math.min(aw - 1, Math.max(0, x + dx))], r2 = dx * dx + dy * dy, kN = Math.exp(-r2 * 1.02), kW = Math.exp(-r2 * 0.296); sN += v * kN; wN += kN; sW += v * kW; wW += kW; }
+    const n = sN / wN, w = sW / wW, t = sm(0.55, 0.95, n);
+    out[y * aw + x] = w * (1 - t) + n * t;
   }
   return out;
 }
+/** The new path: the soft filter at the half size, then the four nearest as before. */
+export const upSoft = (A, aw, ah, w, h) => upNear(softHalf(A, aw, ah), aw, ah, w, h);

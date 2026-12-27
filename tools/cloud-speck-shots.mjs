@@ -164,26 +164,38 @@ const frameMs = (n) => p.evaluate(async (n) => {
   return +d[d.length >> 1].toFixed(1);
 }, n);
 /**
- * The upsample's color draw alone (the only draw the fix makes heavier; the march's jitter is a formula either way), with the old four samples (sm 0) and the soft filter (sm 1): drawn again over the
- * held frame's targets 16 times a batch into the frame's spare slot (the next frame draws over it), the card waited on by a pixel read (the measurement's sync, never the game's): the median of five batches, ms.
+ * What the fix adds to the frame's work, timed over the held frame's targets (the card waited on by a pixel read: the measurement's sync, never the game's; the median of five batches of 16, ms): `old`,
+ * the upsample's color draw from the march's own color; `soft`, the soft filter at the half size and the same upsample from its color. And `layersOld` / `layersSoft`: the layers' draws whole (the march
+ * included: drawCloudL as the frame makes them), with the switch off and on. The extra draws go to the spare targets (the next frame draws over them).
  */
 const upMs = () => p.evaluate(async () => {
   const { gpuSea } = await import('/src/flight/gpu-sea-draw.js'), { frameOf } = await import('/src/render/gpu/frame.js'), S = gpuSea();
   if (!S || !S.cloudUp) return null;
-  const hf = [S.hf, S.hfSpare].filter(Boolean).sort((a, b) => b.w - a.w)[0], gl = S.gl, Fr = frameOf(S.dev), px = new Uint8Array(4);
+  const hf = [S.hf, S.hfSpare].filter(Boolean).sort((a, b) => b.w - a.w)[0], gl = S.gl, Fr = frameOf(S.dev), px = new Uint8Array(4), pf = new Float32Array(4);
   if (!hf) return null;
   const draw = (sm) => {
+    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(S.vao);
+    if (sm && S.cloudSoft) {
+      gl.disable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, hf.fbS); gl.drawBuffers([gl.COLOR_ATTACHMENT0]); gl.viewport(0, 0, hf.w, hf.h);
+      gl.useProgram(S.cloudSoft);
+      gl.activeTexture(gl.TEXTURE0 + 14); gl.bindTexture(gl.TEXTURE_2D, hf.z);
+      gl.activeTexture(gl.TEXTURE0 + 15); gl.bindTexture(gl.TEXTURE_2D, hf.c);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, Fr.write().fb); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]); gl.viewport(0, 0, Fr.w, Fr.h);
-    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-    gl.useProgram(S.cloudUp); gl.bindVertexArray(S.vao); gl.uniform1i(S.clMode, 0); gl.uniform1i(S.clUpSm, sm);
+    gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    gl.useProgram(S.cloudUp); gl.uniform1i(S.clMode, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, Fr.read().z);
-    gl.activeTexture(gl.TEXTURE0 + 14); gl.bindTexture(gl.TEXTURE_2D, hf.z);
-    gl.activeTexture(gl.TEXTURE0 + 15); gl.bindTexture(gl.TEXTURE_2D, hf.c);
+    gl.activeTexture(gl.TEXTURE0 + 15); gl.bindTexture(gl.TEXTURE_2D, sm && S.cloudSoft ? hf.s : hf.c);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
-  const wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-  const time = (sm) => { draw(sm); wait(); const ms = []; for (let b = 0; b < 5; b++) { const t = performance.now(); for (let i = 0; i < 16; i++) draw(sm); wait(); ms.push((performance.now() - t) / 16); } ms.sort((x, y) => x - y); return +ms[2].toFixed(3); };
-  const out = { old: time(0), soft: time(1) };
+  // (a float frame is read as floats)
+  const wait = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, Fr.write().fb); if (Fr.colorMode === 'hdr') gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, pf); else gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
+  const time = (fn, n = 16, batches = 5) => { fn(); wait(); const ms = []; for (let b = 0; b < batches; b++) { const t = performance.now(); for (let i = 0; i < n; i++) fn(); wait(); ms.push((performance.now() - t) / n); } ms.sort((x, y) => x - y); return +ms[batches >> 1].toFixed(3); };
+  const out = { old: time(() => draw(0)), soft: time(() => draw(1)) };
+  const whole = (sm) => { window.__cloudSmooth = sm; S.drawCloudL(); };
+  out.layersOld = time(() => whole(0), 4, 3); out.layersSoft = time(() => whole(1), 4, 3); out.err = gl.getError();
+  window.__cloudSmooth = 1;
   gl.disable(gl.BLEND); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
   for (const u of [1, 14, 15]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, null); }
   return out;
