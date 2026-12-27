@@ -162,6 +162,47 @@ export function shineOf(body, P, Ls, A, G, tint = null, nr = PS.rings, na = PS.a
   return { D, rgb, s2: 1 - cosS * cosS, sum, lit: allW > 0 ? litW / allW : 0 };
 }
 
+/** A ring's particles: their Bond albedo (Saturn's B ring's, about), and the share of the light that comes through the sheet to its unlit face, of what its lit face throws back. */
+export const RING = { albedo: 0.5, through: 0.25, radii: 10, around: 36 };
+/**
+ * The light a world's rings throw on a point: the sheet in its world's equator (body.basis[2] its axis), from ring.inner to ring.outer radii, each
+ * patch's opacity k (kAt(x), x in radii: celestial.js ringProfile), lit as a Lambertian sheet of albedo RING.albedo x k on its lit face (on the other,
+ * RING.through of it, times 1 - k: what comes through), dark where the world's shadow falls on it, hidden where the world stands in front of it.
+ * tint: its color, linear, luminance 1. Returns shineOf's { D, rgb, s2, sum } or null.
+ */
+export function ringShineOf(body, P, Ls, ring, kAt, tint = [1, 1, 1], nr = RING.radii, na = RING.around) {
+  const C = body.c, R = body.R, ax = (body.basis || [[1, 0, 0], [0, 1, 0], [0, 0, 1]])[2], e1 = body.basis[0], e2 = body.basis[1];
+  const mu0 = ax[0] * Ls[0] + ax[1] * Ls[1] + ax[2] * Ls[2];
+  if (Math.abs(mu0) < 1e-4) return null; // (the star in the ring's plane: edge on, unlit)
+  const dx = P[0] - C[0], dy = P[1] - C[1], dz = P[2] - C[2], side = dx * ax[0] + dy * ax[1] + dz * ax[2];
+  const litFace = side * mu0 > 0, r0 = ring.inner * R, r1 = ring.outer * R, dr = (r1 - r0) / nr, dp = (2 * Math.PI) / na;
+  const F = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], Fs = [0, 0, 0];
+  for (let i = 0; i < nr; i++) {
+    const rr = r0 + (i + 0.5) * dr, k = Math.max(0, Math.min(1, kAt(rr / R)));
+    if (k <= 0) continue;
+    const L0 = (RING.albedo * k * Math.abs(mu0)) / Math.PI * (litFace ? 1 : RING.through * (1 - k));
+    if (L0 <= 0) continue;
+    for (let j = 0; j < na; j++) {
+      const ph = (j + 0.5) * dp, c = Math.cos(ph) * rr, sn = Math.sin(ph) * rr;
+      const sx = e1[0] * c + e2[0] * sn, sy = e1[1] * c + e2[1] * sn, sz = e1[2] * c + e2[2] * sn; // (from the world's middle)
+      // in the world's shadow: behind it from the star, within its radius of the line through its middle
+      const sl = sx * Ls[0] + sy * Ls[1] + sz * Ls[2];
+      if (sl < 0 && sx * sx + sy * sy + sz * sz - sl * sl < R * R) continue;
+      const vx = sx - dx, vy = sy - dy, vz = sz - dz, d2 = vx * vx + vy * vy + vz * vz, d = Math.sqrt(d2), w = [vx / d, vy / d, vz / d];
+      // the world in front of it: the ray from the point to the patch through the sphere
+      const b = dx * w[0] + dy * w[1] + dz * w[2], cc = dx * dx + dy * dy + dz * dz - R * R, disc = b * b - cc;
+      if (disc > 0) { const t = -b - Math.sqrt(disc); if (t > 0 && t < d) continue; }
+      const dw = (rr * dr * dp * Math.abs(w[0] * ax[0] + w[1] * ax[1] + w[2] * ax[2])) / d2;
+      for (let q = 0; q < 3; q++) { const e = L0 * tint[q] * dw; F[q][0] += e * w[0]; F[q][1] += e * w[1]; F[q][2] += e * w[2]; Fs[q] += e; }
+    }
+  }
+  const FL = [0, 1, 2].map((a) => lum(F[0][a], F[1][a], F[2][a])), fl = Math.hypot(FL[0], FL[1], FL[2]), sum = lum(Fs[0], Fs[1], Fs[2]);
+  if (!(fl > 1e-14)) return null;
+  const D = [FL[0] / fl, FL[1] / fl, FL[2] / fl], rgb = [0, 1, 2].map((q) => Math.max(0, F[q][0] * D[0] + F[q][1] * D[1] + F[q][2] * D[2]));
+  const cosS = Math.max(-1, Math.min(1, 2 * Math.min(1, fl / sum) - 1));
+  return { D, rgb, s2: 1 - cosS * cosS, sum };
+}
+
 /** The share of a disk of radius a hidden by a disk of radius b, their middles c apart (all angles, small enough to take as flat). */
 export function diskHidden(a, b, c) {
   if (c >= a + b) return 0;
@@ -209,16 +250,24 @@ export function planetshineFrame(scene, P, opts = {}) {
     const est = A * s * s * (0.05 + (1 + cosA) / 2); // (a quick guess, to choose: the albedo, the solid angle, the lit share)
     if (est > PS.minE * 0.25) cand.push({ b, A, d, est });
   }
+  // (a world's rings: their own light, where opts.ringOf(b) gives them { ring (inner, outer radii), kAt, tint })
+  if (opts.ringOf) for (const b of bodies) {
+    if (b.kind === 'star' || !b.rings || b === opts.skip) continue;
+    const RG = opts.ringOf(b);
+    if (!RG) continue;
+    const d = Math.hypot(P[0] - b.c[0], P[1] - b.c[1], P[2] - b.c[2]), s = (RG.ring.outer * b.R) / Math.max(d, b.R);
+    cand.push({ b, RG, d, est: RING.albedo * 0.3 * s * s });
+  }
   cand.sort((x, y) => y.est - x.est);
   const lights = [];
-  for (const { b, A, d } of cand.slice(0, n + 1)) {
+  for (const { b, A, d, RG } of cand.slice(0, n + 2)) {
     const lc = Math.hypot(b.c[0], b.c[1], b.c[2]) || 1, Ls = [-b.c[0] / lc, -b.c[1] / lc, -b.c[2] / lc];
-    const S = shineOf(b, P, Ls, A, opts.gridOf ? opts.gridOf(b) : flatGrid([160, 160, 160]), opts.tintOf ? opts.tintOf(b) : null);
+    const S = RG ? ringShineOf(b, P, Ls, RG.ring, RG.kAt, RG.tint) : shineOf(b, P, Ls, A, opts.gridOf ? opts.gridOf(b) : flatGrid([160, 160, 160]), opts.tintOf ? opts.tintOf(b) : null);
     if (!S) continue;
-    const top = opts.airTop ? opts.airTop(b) : 0, alt = d - b.R, f = top > 0 ? Math.max(0, Math.min(1, (alt - top) / top)) : 1, fade = f * f * (3 - 2 * f);
+    const top = opts.airTop && !RG ? opts.airTop(b) : 0, alt = d - b.R, f = top > 0 ? Math.max(0, Math.min(1, (alt - top) / top)) : 1, fade = f * f * (3 - 2 * f);
     const rgb = S.rgb.map((v) => v * fade * PS.gain);
     if (Math.max(rgb[0], rgb[1], rgb[2]) < PS.minE) continue;
-    lights.push({ id: b.id, D: S.D, rgb, s2: S.s2, lit: S.lit });
+    lights.push({ id: RG ? `${b.id}:rings` : b.id, D: S.D, rgb, s2: S.s2, lit: S.lit });
   }
   lights.sort((x, y) => Math.max(...y.rgb) - Math.max(...x.rgb));
   return { lights: lights.slice(0, n), ecl: sunVisible(P, bodies, starR) };

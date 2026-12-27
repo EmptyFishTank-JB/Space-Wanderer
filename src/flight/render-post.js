@@ -98,7 +98,7 @@ import { seaKOf } from './sea.js';
 import { groundGrids } from './ground.js';
 import { rotate, relief, standOf } from './world3d.js';
 import { typePalette, bodyTexture } from '../render/celestial.js';
-import { textureReady, airK, TEX_W, TEX_H } from '../render/celestial.js';
+import { textureReady, airK, TEX_W, TEX_H, ringGeom, ringProfile } from '../render/celestial.js';
 import { planetshineFrame, psUniforms, colorGrid, flatGrid, PS } from './planetshine.js';
 import { mul } from '../render/gfx.js';
 import { terrainWanted, terrainFarWanted, terrainBody, terrainParamsOf, selectPatches, maxLevel, coverAt, TAU } from './gpu-terrain.js';
@@ -1571,7 +1571,18 @@ export class GraphicsRenderer extends SpaceRenderer {
       return L > 0 ? { c: c.map((v) => v / L), k: Math.min(1, k) * PS.airTint } : null;
     };
     const airTop = (b) => (solid(b) ? (atmoOf(b) > 0 ? airDepth(b) : Math.max(2, b.R * 0.002)) : 0);
-    const F = planetshineFrame(o.scene, o.cam.p, { gridOf, tintOf, airTop, skip: this.airFrame ? this.airFrame.b : null });
+    const rings = this.psRings || (this.psRings = new WeakMap());
+    const ringOf = (b) => {
+      // (its rings' geometry and color, kept a world)
+      let RG = rings.get(b);
+      if (!RG) {
+        const G = ringGeom(b.b, seed), c = (G.tint || [198, 190, 206]).map((v) => Math.pow(v / 255, 2.2)), L = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] || 1;
+        RG = { ring: G, kAt: (x) => ringProfile(G, x), tint: c.map((v) => v / L) };
+        rings.set(b, RG);
+      }
+      return RG;
+    };
+    const F = planetshineFrame(o.scene, o.cam.p, { gridOf, tintOf, airTop, ringOf, skip: this.airFrame ? this.airFrame.b : null });
     this.stats.planetshine = { lights: F.lights.map((L) => ({ id: L.id, rgb: L.rgb.map((v) => +v.toFixed(4)), s2: +L.s2.toFixed(3) })), ecl: +F.ecl.toFixed(3) };
     return { ecl: F.ecl, U: psUniforms(F, o.cam), F };
   }

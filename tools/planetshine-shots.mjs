@@ -60,7 +60,7 @@ async function open(system) {
 
 /**
  * The ship held over a world and a free camera dist m from it, both still: q { body, sun (the star's cosine at the point under the ship), lat, altKm, cam: [up, toward the star
- * along the ground, sideways] (the camera's place from the ship, a direction), dist (m), belly (the ship's underside toward the world: 1, default) }.
+ * along the ground, sideways] (the camera's place from the ship, a direction), dist (m), aim (the view aimed that share of dist below the ship: the world's limb in the picture) }.
  */
 const orbit = (p, q) => p.evaluate(async (q) => {
   const W = await import('/src/flight/world3d.js'), C = await import('/src/flight/craft.js'), pl = window.__pilot, s = pl.session, sc = s.scene, body = sc.byId[q.body], sh = s.ship, V = W.v3;
@@ -77,7 +77,7 @@ const orbit = (p, q) => p.evaluate(async (q) => {
   const o = C.ortho(V.norm(V.add(Lh, V.mul(side, 0.6))), n);
   Object.assign(sh, { p: P, v: [0, 0, 0], f: o.f, r: o.r, u: o.u, mode: 'normal', gear: false, throttle: 0 });
   const c = q.cam, off = V.norm(V.add(V.add(V.mul(n, c[0]), V.mul(Lh, c[1])), V.mul(side, c[2]))), Pc = V.add(P, V.mul(off, q.dist / 1000));
-  const look = V.mul(off, -1), up0 = Math.abs(V.dot(look, n)) > 0.95 ? side : n, r = V.norm(V.cross(look, up0)), u = V.cross(r, look);
+  const look = V.norm(V.sub(V.sub(P, V.mul(n, ((q.aim ?? 0) * q.dist) / 1000)), Pc)), up0 = Math.abs(V.dot(look, n)) > 0.95 ? side : n, r = V.norm(V.cross(look, up0)), u = V.cross(r, look);
   Object.assign(s.fcam, { p: V.add(body.c, W.fromBody(body, Pc)), f: W.fromBody(body, look), r: W.fromBody(body, r), u: W.fromBody(body, u), hud: false, note: null, fov: q.fov });
   s.comms.length = 0;
   return { type: sh.type, lon: +lon.toFixed(3), sunDot: +V.dot(n, Lb).toFixed(3) };
@@ -98,19 +98,19 @@ const station = (p, q) => p.evaluate(async (q) => {
 }, q);
 
 const SCENES = {
-  // Neptune: the ship 1500 km over the day side, the star behind it (the camera looking from the night side of the ship toward it), and side lit
+  // Neptune: the ship 1500 km over the day side, seen from a little under it (its underside toward the world): the star behind it (the camera on its far side from the star), and lit from the side
   'neptune-back': { system: 'real:sol', setup: (p) => orbit(p, { body: 'neptune', sun: 0.55, altKm: 1500, cam: [-0.3, -1, 0.35], dist: 230 }) },
-  'neptune-side': { system: 'real:sol', setup: (p) => orbit(p, { body: 'neptune', sun: 0.7, altKm: 1500, cam: [0.35, 0.1, 1], dist: 230 }) },
+  'neptune-side': { system: 'real:sol', setup: (p) => orbit(p, { body: 'neptune', sun: 0.7, altKm: 1500, cam: [-0.32, 0.15, 1], dist: 190, aim: 0.05, fov: 1.6 }) },
   // Earth: the day side (the sun high), the terminator under the ship, and in Earth's shadow over the night side (the star cut: an eclipse)
-  'earth-day': { system: 'real:sol', setup: (p) => orbit(p, { body: 'earth', sun: 0.85, altKm: 420, cam: [0.5, -0.4, 1], dist: 230 }) },
-  'earth-term': { system: 'real:sol', setup: (p) => orbit(p, { body: 'earth', sun: 0.08, altKm: 420, cam: [0.5, -1, 0.5], dist: 230 }) },
-  'earth-shadow': { system: 'real:sol', setup: (p) => orbit(p, { body: 'earth', sun: -0.45, altKm: 420, cam: [0.5, -0.6, 1], dist: 230 }) },
+  'earth-day': { system: 'real:sol', setup: (p) => orbit(p, { body: 'earth', sun: 0.85, altKm: 420, cam: [-0.32, -0.3, 1], dist: 190, aim: 0.05, fov: 1.6 }) },
+  'earth-term': { system: 'real:sol', setup: (p) => orbit(p, { body: 'earth', sun: 0.1, altKm: 420, cam: [-0.32, 1, 0.6], dist: 190, aim: 0.05, fov: 1.6 }) },
+  'earth-shadow': { system: 'real:sol', setup: (p) => orbit(p, { body: 'earth', sun: -0.45, altKm: 420, cam: [0.4, -0.6, 1], dist: 260 }) },
   // Mars by day
-  mars: { system: 'real:sol', setup: (p) => orbit(p, { body: 'mars', sun: 0.75, altKm: 300, cam: [0.5, -0.5, 1], dist: 230 }) },
+  mars: { system: 'real:sol', setup: (p) => orbit(p, { body: 'mars', sun: 0.75, altKm: 300, cam: [-0.32, -0.3, 1], dist: 190, aim: 0.05, fov: 1.6 }) },
   // Saturn, the ship 0.6 radii over its day side, the rings beyond
-  saturn: { system: 'real:sol', setup: (p) => orbit(p, { body: 'saturn', sun: 0.6, lat: 0.35, altKm: 36000, cam: [0.55, -0.8, 0.6], dist: 230 }) },
+  saturn: { system: 'real:sol', setup: (p) => orbit(p, { body: 'saturn', sun: 0.6, lat: 0.35, altKm: 36000, cam: [-0.32, -0.6, 1], dist: 190, aim: 0.05, fov: 1.6 }) },
   // the Moon: low lunar orbit, the day side
-  moon: { system: 'real:sol', setup: (p) => orbit(p, { body: 'luna', sun: 0.7, altKm: 100, cam: [0.5, -0.5, 1], dist: 230 }) },
+  moon: { system: 'real:sol', setup: (p) => orbit(p, { body: 'luna', sun: 0.7, altKm: 100, cam: [-0.32, -0.3, 1], dist: 190, aim: 0.05, fov: 1.6 }) },
   // a station over Earth, Earth behind it
   station: { system: 'real:sol', settle: 12000, setup: (p) => station(p, { body: 'earth', dist: 1.6, side: 0.35, up: 0.35 }) },
 };
@@ -173,8 +173,7 @@ try {
     const t0 = Date.now();
     const p = await open(S.system);
     const where = await S.setup(p);
-    if (await p.evaluate(() => window.__pilot.showOrbits)) { await p.keyboard.press('o'); await p.waitForTimeout(300); } // (the orbit lines off: the ORBITS key)
-    if (await p.evaluate(() => window.__pilot.showOrbits)) console.log('the orbit lines are still on');
+    await p.evaluate(async () => { const R = await import('/src/flight/render.js'); R.SpaceRenderer.prototype.orbits = () => {}; R.SpaceRenderer.prototype.wells = () => {}; }); // (no orbit or gravity well lines in the pictures)
     await p.waitForTimeout(S.settle ?? 4000);
     await S.setup(p); // (again: the session may have moved the ship while things loaded)
     await grab(p, 20);
