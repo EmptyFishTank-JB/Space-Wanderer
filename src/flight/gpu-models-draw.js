@@ -326,7 +326,7 @@ export class GpuModels {
 }
 
 /** A plan of one mesh and one instance (the warm-up's). */
-function planFromInstances(store, entry, I, R) {
+export function planFromInstances(store, entry, I, R) {
   const view = { W: R.w, H: R.h, FOCAL: R.focal };
   const inst = new Float32Array(ROW * 4);
   return { view, t: 0, draws: [{ entry, first: 0, count: 1 }], inst: packOne(I, inst), n: 1, dyn: [], box: [0, 0, R.w - 1, R.h - 1], polys: 1, px: R.w * R.h, cpu: [], on: [], phases: { ph: [0, 0, 0, 0, 0, 0, 0, 0], mod: [0, 0, 0, 0], t: 0 } };
