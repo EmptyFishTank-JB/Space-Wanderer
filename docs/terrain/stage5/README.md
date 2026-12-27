@@ -98,6 +98,37 @@ and `medianMs` in `<dir>/check-realgpu.json`, the cameras taken from this folder
 dearest of all: its weather map alone ran 5.4 minutes in one frame in Node and peaked at 757 MB, its view made 10.4 million nodes before it settled; on a real card that is the likeliest way to the
 renderer running out of memory or being killed hung. After it, Titan's view settles in the same budgets as Earth's (`tests/terrain-rivers-cost.test.mjs`).
 
+## Valley walls (terrain version 4)
+
+*2026-12-27. The planet generator's worlds only (`?terrain=unified&terrainv=4`, rivers.js `shape: 2`, set by terrain3.js riversOf where `planetOn(body)`); version 3's worlds, Earth, Mars, Titan and Tamsin among them, are the same to the bit (`tests/terrain-valley-walls.test.mjs` holds their heights by their biggest rivers as they were at main bed159ed).*
+
+**What was wrong.** Earth5's forest view (`docs/terrain/planet`) showed its big river's valley wall as a row of regular terraces. Two things together, measured across the wall (`heightSmooth3`, 25 m steps, 6 km along the river):
+
+- *The wall was a plane.* A version 3 valley caps the ground with its profile (`min` of the ground and the bed plus a straight wall, softened by `sk`, at most 30 m): the wall was 0.400 m/m to the third decimal over 1.25 km, with none of the ground's relief left on it, its rim turning from 0.40 to 0.04 m/m within one or two 25 m steps (the slope jumping by 0.39 between neighbors) and its foot as sharp. Its side valleys hung on it as flat benches.
+- *The card's gullies striped it.* `gpu-terrain-light.js slopeShade` draws gullies on every slope over about 10 degrees where there is air, at 1,024, 256 and 64 m, downhill. On real slopes the downhill way turns and they read as gullies; on a plane of one slope and one heading the 1,024 m scale is a row of identical lit lobes and dark grooves, about a kilometer apart on a wall a kilometer high: the terraces. With `&gullies=0` they were gone; the heights on the card matched the processor's (0.18 m worst, `tools/terrain-gpu-check.mjs --near`), so it was not the card's twin, and there was no quantized depth (the river has no strata: `ter` 0; a canyon's strata steps are only where the ground is dry) nor a blend between levels (the river is level 0, its band weight 1 at every spacing).
+
+**Shape 2** (`capOf`, `applyRivers`, the GLSL twin line for line):
+
+- The wall rises from the floor on a round foot (a hyperbola of radius `sk`: 6% of its span in a young, steep valley, 20% in a broad old one) toward its slope, which is 0.65 of version 3's.
+- The cut is eased out from full on the floor to none where the wall meets the ground, by how far up the wall it is (`u`, a smoothstep): the wall is steepest in its lower half (about 1.7 times its slope, so the steepest is a little under version 3's) and rounds over into the ground at the rim with no break; the ground's own relief stays on the upper wall.
+- The upper walls wander in and out along the river at two scales (spurs and the hollows between, 10 to 20% of the span, more in a young valley), tapering to nothing at the piece's ends so pieces meet.
+- Each valley is measured from the ground the bigger streams left; the pieces of one size do not cut under one another (the lowest kept), and where one meets what is there (a bigger valley's wall, a hanging side valley's floor, a piece of its own at a bend) the two are joined by a smooth minimum inside its own walls only.
+- A stream's bed is held as version 3's is (measured from the ground before any river): held to the ground the bigger valleys left instead, a side stream running along a big valley's wall cut a broad bench at its bed's height.
+- The budget that keeps a piece's reach within its cell counts the foot and spurs (`1.5` in place of `1.28`; `reachOf`'s bound with it), so the pruned cell lists stay exact.
+- Canyons (strata steps, `ter > 0`) keep version 3's shape.
+
+Across the same wall now: the slope changes by at most 0.21 between neighboring 25 m steps (where a hanging side valley's floor meets the wall), 0.51 m/m at the steepest, 0.42 halfway up on average. On the card a shape 2 wall carries a mark (16 more in the slope texture's river value; there the bright mark is kept to a 32nd) and the gullies leave out their 1,024 m scale on it (only the 256 and 64 m ones, its own spurs besides). Card against processor on earth5 version 4: 0.20 m worst over 208,000 vertices, the patches on the valley wall 0.004 m (`node tools/terrain-gpu-check.mjs --v3only --only '0.-6.-2.3 p2 v4' --near '-0.373034,-0.927341,0.029735'`).
+
+Pictures (SwiftShader, no materials), before and after: `../planet/earth5/forest-after.png` against `valley-walls/forest-before.png` (main bed159ed) and `valley-walls/forest-nogullies.png` (bed159ed with `&gullies=0`); the processor's ground there, shaded, 16 by 8 km at 25 m along the river: `valley-walls/relief-before.png` and `relief-after.png`. On a real card:
+
+```
+node tools/planet-shots.mjs --world earth5,earth3,earth6 --views forest --ways after --realgpu --profile
+```
+
+## A settled frame's cost with rivers
+
+*2026-12-27.* On the owner's card a settled river view cost much more with rivers than without (Earth's low river 8 against 16 ms, its valley 8 against 17, Tamsin's valley 7 against 23; the planet generator's forests 4 to 5 against 12 to 27). A profile of the page's main thread over settled frames (`tools/frame-profile-lib.mjs`, the shot tools' `--profile`: the JavaScript a frame by function, and the call chains into rivers.js) found the processor, not the card: the flora's land heights (`flora-place.js warmLand`, the median and 85th percentile of the world's land, 600 places spread over the whole world, read a slice a frame before any plant is picked) read the felt ground with its rivers, and each read of fresh ground made the river network round it (about 10 ms each here, at least one a call and several calls a frame): 58 ms of JavaScript a frame in earth5's forest view on this machine, for about 600 frames, the network's memory cleared and made again on the way. They now read the ground the rivers are cut in (`world3d.js reliefNoRivers`, `terrain3.js heightNoRivers3`): the rivers' share of a settled frame there is about 1 ms. The tree line moves with it (the land's median a few tens of meters higher: Earth 1,959 to 2,001 m, its 85th percentile 3,668 to 3,781 m; Tamsin 2,111 to 2,133; earth5 2,863 to 2,978), about 0.2 C at a given height on Earth.
+
 ## Left rough
 
 - In the shots the alluvial fan on Tamsin barely reads (a gentle cone under haze), Earth's low river view shows its river only near the horizon, and many of the cameras sit in a low sun's dim light.

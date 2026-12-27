@@ -52,6 +52,10 @@ What it gives (`maps/maps.json`, the land's share of each biome): a temperate wo
 
 Tests: `tests/planet-rivers-dunes.test.mjs` (a map asked for during the drainage keeps its rivers; a wet world's rivers on its wet land as dense as version 3's; the transverse fields' regularity, slopes and mean; the sand's stripes measured on a processor model of the card's scale stack from a desert view's camera: the autocorrelation of the color along the ground, 0.4 to 0.7 along most headings before, 0 after).
 
+## Fixed: the terraced valley walls and the river views' frame cost
+
+*2026-12-27.* Earth5's forest view showed its river's valley wall as a row of regular terraces: the wall was a plane of one slope (0.400 m/m over a kilometer, a knife-edged rim) and the card's gullies, drawn downhill at 1,024 m, made identical lobes of it. Version 4's valleys now have walls of their own (a round foot, a rounded rim, the ground's relief on their upper parts, spurs; version 3's worlds the same to the bit), and on their walls the card leaves out the 1,024 m gullies: `../stage5/README.md`, "Valley walls (terrain version 4)"; `forest-after.png` of the three living worlds are this. The river views' extra frame cost on the owner's card was the flora's land heights making the river network at 600 places over each world, a frame at a time: `../stage5/README.md`, "A settled frame's cost with rivers". `node tools/planet-shots.mjs --profile` prints the JavaScript a settled frame by function (`--noshadow`, `--url '&gullies=0'` for comparing).
+
 ## Measured
 
 Cloud container (four cores shared with other sessions' test runs: the processor's timings are rough), SwiftShader as the card: frame times are a software card's, not a real card's.
