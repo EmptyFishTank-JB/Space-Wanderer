@@ -390,7 +390,7 @@ function* scTree(P, H, r, scr) {
   const tr = P.tr * H, R = radii(T, tr), C = envCenter(P, H), CR = envRadii(P, H);
   const { list, dist } = chains(T, R, r);
   const Hs = H;
-  const mat = LEAF | (P.alien ? M_ALIEN : 0);
+  const mat = LEAF | (P.alien ? M_ALIEN : 0) | (P.glow ? M_GLOW : 0); // (a pod-leaved alien glows by night, as the lantern's pods)
   // the leaf spots: the last `twig` nodes of every chain (not the trunk's foot), the direction they grow
   const spots = [];
   for (const ch of list) {

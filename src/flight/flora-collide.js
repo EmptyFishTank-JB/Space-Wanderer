@@ -42,7 +42,7 @@ export const SOLID = {
 };
 /** A generated species' trunk (flora-gen.js genSolid: from its parameters, no mesh needed; an alien world's own three by its seed), kept by world. */
 function solidGen(body, id) {
-  if (!/^g/.test(id)) return null;
+  if (!/^ga?_/.test(id)) return null;
   if (!/^ga_/.test(id)) return genSolid(id);
   const k = `${body.seed}:${id}`;
   if (!solidGen.m || solidGen.k !== body.seed) { solidGen.m = new Map(); solidGen.k = body.seed; }

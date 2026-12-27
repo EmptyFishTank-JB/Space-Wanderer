@@ -178,7 +178,7 @@ test('versions 1 to 3 and Earth are untouched; ?floragen=0 brings version 4\'s o
     assert.equal(floraGenOn(b4), false);
     const ids = new Set();
     for (let k = 0; k < 3000; k++) { const it = instanceAt(b4, layer, 1, 15000 + (k % 60) * 2, 15000 + Math.floor(k / 60) * 2); if (!it) continue; it._fl = undefined; const pk = pickPlant(b4, it); if (pk) ids.add(pk.id); }
-    assert.ok(![...ids].some((id) => /^g/.test(id)), `no generated species: ${[...ids].join(',')}`);
+    assert.ok(![...ids].some((id) => /^ga?_/.test(id)), `no generated species: ${[...ids].join(',')}`);
   } finally { globalThis.__floraGen = was; }
   // the shaders' new parts are off where uVary.x is 0: version 1 to 3's uniforms say so
   const F = new Flora(assets());
@@ -195,4 +195,19 @@ test('the shaders: each plant\'s own shape on mesh and impostor alike, the gust 
   assert.ok(/if \(uVary\.x < 0\.5\) return wave;/.test(MESH_VS), 'versions 1 to 3: the old gust wave alone');
   assert.ok(/bool on = uVary\.x > 0\.5;/.test(MESH_VS));
   assert.ok(/uVary\.x > 0\.5\) alb \*=/.test(MESH_FS));
+});
+
+test('an alien living world under the planet generator grows its own three generated species; on version 3 the alien families as before', () => {
+  const ids = (ver) => {
+    const body = scene('mw1:10.-2.-8.2', 'p3', ver), layer = scatterLayer('plant'), out = new Set();
+    for (let k = 0; k < 4000; k++) { const it = instanceAt(body, layer, 3, 20000 + (k % 80) * 2, 20000 + Math.floor(k / 80) * 2); const pk = it && pickPlant(body, it); if (pk) out.add(pk.id); }
+    return { body, out };
+  };
+  const a = ids(4), b = ids(3);
+  assert.equal(floraOf(a.body).family, 'alien');
+  assert.ok(floraGenOn(a.body), 'version 4: the generated flora');
+  assert.ok(['ga_0', 'ga_1', 'ga_2'].some((id) => a.out.has(id)), `version 4: ${[...a.out].join(',')}`);
+  assert.ok(![...a.out].some((id) => ['lantern', 'fan_tree', 'spiral', 'cap'].includes(id)), 'the alien families\' place taken');
+  assert.equal(floraGenOn(b.body), false);
+  assert.ok(![...b.out].some((id) => /^ga?_/.test(id)) && [...b.out].some((id) => ['lantern', 'fan_tree', 'spiral', 'cap'].includes(id)), `version 3: ${[...b.out].join(',')}`);
 });
