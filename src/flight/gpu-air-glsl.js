@@ -24,19 +24,24 @@ uniform vec4 uU[${UI.N}];
 
 // (the steps' records are kept in two sets of arrays, the even layers' and the odd layers' (layer m at m >> 1 of its set), so the march writes a layer straight into one set while it
 // reads the layer before from the other: no copies, and no texture both drawn into and read. In the march uRecA..C are the set it reads, the layer before's)
-const RECS = `
+const RECS_REC = `
 // ───────── the records ─────────
 uniform sampler2DArray uRecA; // t, T, sig, where it's half hidden (the even layers)
 uniform sampler2DArray uRecB; // L: the light so far
 uniform sampler2DArray uRecC; // S: what the point scatters toward the eye
-uniform sampler2D uEndA;      // the final state: t (where the ray ends), T, L r, L g
+`;
+const RECS = `${RECS_REC}uniform sampler2D uEndA;      // the final state: t (where the ray ends), T, L r, L g
 uniform sampler2D uEndB;      // L b, half, the last step, how it ended (0 running, 1 gone dark, 2 reached its end, 3 never came into the air)
 uniform sampler2D uEndC;      // hold, hold, the ray's end, whether the floor is behind it
 `;
 
 /** What the march and the pass share: the point's air (haze.js sampleAt, finer, setRay, propsAt's interpolation) and the records' lookups. */
 const SAMPLE = `
+#ifndef AIR_NT8
 uniform highp sampler3D uNT; // the noise's table (R8, 32 x 32 x 32, filtered linearly, repeating)
+#else
+uniform sampler2D uNT2;      // (AIR_NT8: the table as stage 5 read it, R8 1024 x 32, eight fetches a point: for before and after on a card)
+#endif
 uniform sampler2D uTab;     // the layers by height (n x 3 RGBA32F)
 uniform sampler2D uColD;    // the main deck's column table (dn x 21 R32F)
 #define DH 0.2
@@ -71,12 +76,26 @@ float sm3(float a, float b, float x) { float t = clamp01((x - a) / (b - a)); ret
 // ───────── the noise ─────────
 // 3D value noise, smooth between the table's cells, tiling every 32 (haze.js nzS): the eight corners' trilinear blend at the smoothed fraction is the card's own linear filter, one
 // fetch where the processor's way is eight (the cell's index wrapped here, so the coordinate stays small and exact far from the middle; the filter's repeat wraps cell 31 into 0)
+#ifndef AIR_NT8
 float nz(vec3 p) {
   vec3 fl = floor(p), f = p - fl;
   f = f * f * (3.0 - 2.0 * f);
   vec3 i = vec3(ivec3(fl) & 31);
   return textureLod(uNT, (i + f + 0.5) * (1.0 / 32.0), 0.0).r * (255.0 / 256.0);
 }
+#else
+float nt(int x, int y, int z) { return texelFetch(uNT2, ivec2(x + (y << 5), z), 0).r; }
+float nz(vec3 p) {
+  vec3 fl = floor(p), f = p - fl;
+  f = f * f * (3.0 - 2.0 * f);
+  ivec3 i = ivec3(fl);
+  int x0 = i.x & 31, x1 = (i.x + 1) & 31, y0 = i.y & 31, y1 = (i.y + 1) & 31, z0 = i.z & 31, z1 = (i.z + 1) & 31;
+  float a = nt(x0, y0, z0), b = nt(x1, y0, z0), c = nt(x0, y1, z0), d = nt(x1, y1, z0);
+  float e = nt(x0, y0, z1), g = nt(x1, y0, z1), h = nt(x0, y1, z1), k = nt(x1, y1, z1);
+  float ab = mix(a, b, f.x), cd = mix(c, d, f.x), ef = mix(e, g, f.x), gh = mix(h, k, f.x);
+  return mix(mix(ab, cd, f.y), mix(ef, gh, f.y), f.z) * (255.0 / 256.0);
+}
+#endif
 
 // ───────── the tables by height ─────────
 vec4 tabAt(int row, int i) { return texelFetch(uTab, ivec2(i, row), 0); }
@@ -420,7 +439,7 @@ void settleRay(vec3 d, float bq, float perp) {
 const COMMON = `${SAMPLE}${PROPS}`;
 
 const MARCH_BODY = `#define GIANT_MARCH 1
-${COMMON}${RECS}
+${COMMON}${RECS_REC}
 uniform int uLayer;
 uniform sampler2D uStA;
 uniform sampler2D uStB;
