@@ -1,0 +1,433 @@
+{
+ "card": "SwiftShader (software)",
+ "neptune-back": {
+  "where": {
+   "type": "survey",
+   "lon": 0.253,
+   "sunDot": 0.55
+  },
+  "change": {
+   "meanDiff": 2.128,
+   "maxDiff": 79,
+   "pctOver8": 4.46,
+   "meanRgbChange": [
+    0.77,
+    1.18,
+    2.13
+   ]
+  },
+  "on": {
+   "ps": {
+    "lights": [
+     {
+      "id": "neptune",
+      "rgb": [
+       0.0912,
+       0.1657,
+       0.3904
+      ],
+      "s2": 0.878
+     }
+    ],
+    "ecl": 1
+   },
+   "readbacks": 0,
+   "readPixels": 0,
+   "scene": {
+    "instances": 1,
+    "ok": true
+   }
+  },
+  "off": {
+   "ps": null,
+   "readbacks": 0,
+   "readPixels": 0,
+   "scene": {
+    "instances": 1,
+    "ok": true
+   }
+  }
+ },
+ "neptune-side": {
+  "where": {
+   "type": "survey",
+   "lon": 0.009,
+   "sunDot": 0.7
+  },
+  "change": {
+   "meanDiff": 3.24,
+   "maxDiff": 75,
+   "pctOver8": 7.28,
+   "meanRgbChange": [
+    1.17,
+    1.81,
+    3.24
+   ]
+  },
+  "on": {
+   "ps": {
+    "lights": [
+     {
+      "id": "neptune",
+      "rgb": [
+       0.1168,
+       0.2122,
+       0.5001
+      ],
+      "s2": 0.88
+     }
+    ],
+    "ecl": 1
+   },
+   "readbacks": 0,
+   "readPixels": 0,
+   "scene": {
+    "instances": 1,
+    "ok": true
+   }
+  },
+  "off": {
+   "ps": null,
+   "readbacks": 0,
+   "readPixels": 0,
+   "scene": {
+    "instances": 1,
+    "ok": true
+   }
+  }
+ },
+ "earth-day": {
+  "where": {
+   "type": "survey",
+   "lon": 1.689,
+   "sunDot": 0.83
+  },
+  "change": {
+   "meanDiff": 1.522,
+   "maxDiff": 38,
+   "pctOver8": 7.08,
+   "meanRgbChange": [
+    0.69,
+    0.99,
+    1.52
+   ]
+  },
+  "on": {
+   "ps": {
+    "lights": [
+     {
+      "id": "earth",
+      "rgb": [
+       0.0569,
+       0.0876,
+       0.1487
+      ],
+      "s2": 0.921
+     }
+    ],
+    "ecl": 1
+   },
+   "readbacks": 0,
+   "readPixels": 0,
+   "scene": {
+    "instances": 1,
+    "ok": true
+   }
+  },
+  "off": {
+   "ps": null,
+   "readbacks": 0,
+   "readPixels": 0,
+   "scene": {
+    "instances": 1,
+    "ok": true
+   }
+  }
+ },
+ "earth-term": {
+  "where": {
+   "type": "survey",
+   "lon": 0.314,
+   "sunDot": 0.1
+  },
+  "change": {
+   "meanDiff": 0.641,
+   "maxDiff": 23,
+   "pctOver8": 4.17,
+   "meanRgbChange": [
+    0.5,
+    0.54,
+    0.64
+   ]
+  },
+  "on": {
+   "ps": {
+    "lights": [
+     {
+      "id": "earth",
+      "rgb": [
+       0.0462,
+       0.0489,
+       0.0567
+      ],
+      "s2": 0.79
+     }
+    ],
+    "ecl": 1
+   },
+   "readbacks": 0,
+   "readPixels": 0,
+   "scene": {
+    "instances": 1,
+    "ok": true
+   }
+  },
+  "off": {
+   "ps": null,
+   "readbacks": 0,
+   "readPixels": 0,
+   "scene": {
+    "instances": 1,
+    "ok": true
+   }
+  }
+ },
+ "earth-shadow": {
+  "where": {
+   "type": "survey",
+   "lon": 3.687,
+   "sunDot": -0.45
+  },
+  "change": {
+   "meanDiff": 0.055,
+   "maxDiff": 52,
+   "pctOver8": 0.25,
+   "meanRgbChange": [
+    -0.05,
+    -0.05,
+    -0.05
+   ]
+  },
+  "on": {
+   "ps": {
+    "lights": [],
+    "ecl": 0
+   },
+   "readbacks": 0,
+   "readPixels": 0,
+   "scene": {
+    "instances": 1,
+    "ok": true
+   }
+  },
+  "off": {
+   "ps": null,
+   "readbacks": 0,
+   "readPixels": 0,
+   "scene": {
+    "instances": 1,
+    "ok": true
+   }
+  }
+ },
+ "mars": {
+  "where": {
+   "type": "survey",
+   "lon": 2.814,
+   "sunDot": 0.749
+  },
+  "change": {
+   "meanDiff": 2.291,
+   "maxDiff": 59,
+   "pctOver8": 7.14,
+   "meanRgbChange": [
+    2.29,
+    1.24,
+    0.87
+   ]
+  },
+  "on": {
+   "ps": {
+    "lights": [
+     {
+      "id": "mars",
+      "rgb": [
+       0.3256,
+       0.1189,
+       0.0667
+      ],
+      "s2": 0.842
+     }
+    ],
+    "ecl": 1
+   },
+   "readbacks": 0,
+   "readPixels": 0,
+   "scene": {
+    "instances": 1,
+    "ok": true
+   }
+  },
+  "off": {
+   "ps": null,
+   "readbacks": 0,
+   "readPixels": 0,
+   "scene": {
+    "instances": 1,
+    "ok": true
+   }
+  }
+ },
+ "saturn": {
+  "where": {
+   "type": "survey",
+   "lon": 0.746,
+   "sunDot": 0.6
+  },
+  "change": {
+   "meanDiff": 1.607,
+   "maxDiff": 41,
+   "pctOver8": 7.4,
+   "meanRgbChange": [
+    1.6,
+    1.46,
+    1.14
+   ]
+  },
+  "on": {
+   "ps": {
+    "lights": [
+     {
+      "id": "saturn",
+      "rgb": [
+       0.1794,
+       0.1489,
+       0.0958
+      ],
+      "s2": 0.667
+     },
+     {
+      "id": "saturn:rings",
+      "rgb": [
+       0.0011,
+       0.001,
+       0.0007
+      ],
+      "s2": 0.879
+     }
+    ],
+    "ecl": 1
+   },
+   "readbacks": 0,
+   "readPixels": 0,
+   "scene": {
+    "instances": 1,
+    "ok": true
+   }
+  },
+  "off": {
+   "ps": null,
+   "readbacks": 0,
+   "readPixels": 0,
+   "scene": {
+    "instances": 1,
+    "ok": true
+   }
+  }
+ },
+ "moon": {
+  "where": {
+   "type": "survey",
+   "lon": 4.577,
+   "sunDot": 0.7
+  },
+  "change": {
+   "meanDiff": 0.958,
+   "maxDiff": 30,
+   "pctOver8": 7.02,
+   "meanRgbChange": [
+    0.9,
+    0.93,
+    0.95
+   ]
+  },
+  "on": {
+   "ps": {
+    "lights": [
+     {
+      "id": "luna",
+      "rgb": [
+       0.077,
+       0.0755,
+       0.0713
+      ],
+      "s2": 0.888
+     }
+    ],
+    "ecl": 1
+   },
+   "readbacks": 0,
+   "readPixels": 0,
+   "scene": {
+    "instances": 1,
+    "ok": true
+   }
+  },
+  "off": {
+   "ps": null,
+   "readbacks": 0,
+   "readPixels": 0,
+   "scene": {
+    "instances": 1,
+    "ok": true
+   }
+  }
+ },
+ "station": {
+  "where": {
+   "station": "stn:real:sol:earth",
+   "distEarth": 4990
+  },
+  "change": {
+   "meanDiff": 0.839,
+   "maxDiff": 28,
+   "pctOver8": 4.8,
+   "meanRgbChange": [
+    0.53,
+    0.58,
+    0.8
+   ]
+  },
+  "on": {
+   "ps": {
+    "lights": [
+     {
+      "id": "earth",
+      "rgb": [
+       0.0335,
+       0.0368,
+       0.0518
+      ],
+      "s2": 0.258
+     }
+    ],
+    "ecl": 1
+   },
+   "readbacks": 0,
+   "readPixels": 0,
+   "scene": {
+    "instances": 51,
+    "ok": true
+   }
+  },
+  "off": {
+   "ps": null,
+   "readbacks": 0,
+   "readPixels": 0,
+   "scene": {
+    "instances": 51,
+    "ok": true
+   }
+  }
+ }
+}
