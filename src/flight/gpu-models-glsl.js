@@ -367,7 +367,7 @@ float bayer4(vec2 fc) {
   return (float(m[i]) + 0.5) / 16.0;
 }
 // the weather's water on glass at g (m: across, down the way it runs): beads that land and stay a while (5 cm cells, each its own moment, more in heavier rain and left behind while the glass is
-// wet), a drop 2 to 3.4 cm across (big for a drop, but 4 to 6 pixels from the Beetle's seat, the glass a meter and more away: a lone pixel would be noise, and the color fringes would split it into
+// wet), a drop 2.4 to 3.6 cm across (big for a drop, but 4 to 6 pixels from the Beetle's seat, the glass a meter and more away: a lone pixel would be noise, and the color fringes would split it into
 // colors), and runners sliding down their own lanes (7 cm apart,
 // each at its own whole number of turns of the clock) with a thin wet trail above them. Returns the water's share of the pixel; dr: the glint, the place down the drop (-1 its top, 1 its bottom), the rim.
 float glH(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
@@ -378,7 +378,7 @@ float glassWater(vec2 g, out vec3 dr) {
   float h1 = glH(c), h2 = glH(c + 17.3), h3 = glH(c + 41.9);
   float per = 600.0 / floor(40.0 + 160.0 * h2), ep = floor(t / per + h1);
   if (glH(c + ep * 7.31) < 0.24 * rain + 0.16 * wet) {
-    float r = 0.2 + 0.14 * h3;
+    float r = 0.24 + 0.12 * h3;
     vec2 ctr = vec2(r + (1.0 - 2.0 * r) * h2, r + (1.0 - 2.0 * r) * glH(c + 5.7)), e = (f - ctr) / r;
     float d = length(e);
     if (d < 1.0) { m = 1.0; dr = vec3(smoothstep(0.5, 0.0, length(e - vec2(-0.35, -0.45))), e.y, smoothstep(0.5, 1.0, d)); }
@@ -453,7 +453,7 @@ void main() {
     c = min(vec3(255.0), floor(floor(tx.rgb * 255.0 + 0.5) * (sh * grain) / 256.0));
   } else c = floor(clamp((airA ? vCol.rgb * lamA : vSm.y > 0.5 ? vCol.rgb * vSm.x : vCol.rgb) * vBk.a + vBk.rgb, 0.0, 255.0));
   if (glW > 0.0) { // (a drop: the view behind it turned over and drawn small, the sky in its lower half and the ground in its upper, a darker rim, its glint up toward the light)
-    vec3 d = mix(mix(vec3(118.0, 118.0, 114.0), vec3(176.0, 183.0, 196.0), smoothstep(-0.8, 0.6, glD.y)), c, 0.2) * (1.0 - 0.25 * glD.z) + vec3(70.0, 72.0, 76.0) * glD.x;
+    vec3 d = mix(mix(vec3(96.0, 96.0, 94.0), vec3(150.0, 156.0, 166.0), smoothstep(-0.8, 0.6, glD.y)), c, 0.3) * (1.0 - 0.25 * glD.z) + vec3(56.0, 58.0, 62.0) * glD.x;
     c = floor(clamp(mix(c, d, min(glW, 1.0)), 0.0, 255.0));
   }
   if (vCol.w > 0.5) { // (a light source on the float frame: brighter than paint where it is lit; a lamp switched off or dim stays as it was)

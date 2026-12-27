@@ -4,7 +4,11 @@
 //
 // Each drop has a place in a box round the eye that is a lattice of the WORLD (its body-fixed meters, wrapped by the box's side), carried down and along by its speed class and the wind: so drops do
 // not travel with the eye, and the same moment is the same rain. The streak is the drop's path over the exposure as the eye sees it (its velocity less the eye's own: driving into rain slants it),
-// a pixel wide. Snow flutters on whole-number turns of the 600 s clock. The far layer is a box four times the size, fewer and fainter streaks whose density runs in bands down the wind (the sheets).
+// a pixel wide with its edges smooth (a slanted streak is a thin line, not a stair of blocks), and never shorter than a few pixels: a drop whose streak would be shorter is drawn that long and that
+// much fainter, since at 320 x 180 a one- or two-pixel speck reads as noise, not rain. Its light is added with only a third of its share of what is behind taken away, so a streak never darkens a
+// bright sky into gray specks. How heavy the rain is shows in how many streaks there are (in proportion), each about as plain in a drizzle as in a downpour. A snowflake is a soft round spot 1.8 cm
+// across, one smaller than a pixel as faint as its share of it. Snow flutters on whole-number turns of the 600 s clock. The far layer is a box four times the size, fewer and fainter streaks whose
+// density runs in bands down the wind (the sheets).
 // Methane rain (Titan, Nyxar): big slow drops (about 1.6 m/s in the thick cold air and low gravity) stained by the tholins.
 import { gpuDevice, gpuMade, gpuFailed, gpuOk } from '../render/gpu/context.js';
 import { frameOf } from '../render/gpu/frame.js';
@@ -121,7 +125,8 @@ void main() {
 
 /**
  * The water on a cockpit's glass that is not a model's pane (a shipyard ship's canopy, the struts' flat cockpit, the helm's windows under the walk's cover): one full-screen pass over the frame, the
- * drops on the screen (the glass moves with the eye), each a little lens that shows the frame behind it turned over and drawn small (the frame read where it stands: no readback), with a glint;
+ * drops on the screen (the glass moves with the eye), each a little lens 3 to 8 pixels across that shows the frame behind it turned over and drawn small round its middle (the frame read where it
+ * stands, four taps averaged: no readback), a darker rim and a glint (a one-pixel drop showing one far pixel was noise, and the color fringes split it into colors);
  * beads that land and stay a while and runners sliding down the screen's down (the world's up through the camera), faster where the craft moves. Not on the cockpit's own pixels (its depth is the
  * eye's own range, gpu-models-glsl.js), nor under the walk's cover, laid over after.
  */
