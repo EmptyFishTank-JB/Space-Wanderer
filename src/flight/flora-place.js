@@ -83,7 +83,7 @@ export function warmLand(body, ms) {
   if (!J || J.seed !== body.seed) J = body._floraLandJob = { seed: body.seed, k: 0, hs: [] };
   const n = 600, t0 = performance.now(), from = J.k;
   for (; J.k < n; J.k++) {
-    if ((J.k & 7) === 0 && J.k > from && performance.now() - t0 >= ms) return false; // (at least 8 a call, however small the budget)
+    if (J.k > from && performance.now() - t0 >= ms) return false; // (at least one a call, however small the budget: on a world with rivers one read of fresh ground is tens of ms, rivers.js)
     const z = 1 - (2 * (J.k + 0.5)) / n, r = Math.sqrt(1 - z * z), a = J.k * 2.399963229728653, d = [r * Math.cos(a), r * Math.sin(a), z];
     const h = relief(body, d);
     if (h > 0) J.hs.push(h);
