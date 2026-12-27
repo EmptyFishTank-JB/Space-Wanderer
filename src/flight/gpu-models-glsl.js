@@ -366,30 +366,31 @@ float bayer4(vec2 fc) {
   int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
   return (float(m[i]) + 0.5) / 16.0;
 }
-// the weather's water on glass at g (m: across, down the way it runs): beads that land and stay a while (1.6 cm cells, each its own moment, more in heavier rain and left behind while the glass is
-// wet), and runners sliding down their own lanes (2.4 cm apart, each at its own whole number of turns of the clock) with a wet trail above them. Returns the water's share of the pixel; hi its glint.
+// the weather's water on glass at g (m: across, down the way it runs): beads that land and stay a while (2.4 cm cells, each its own moment, more in heavier rain and left behind while the glass is
+// wet), a drop 0.8 to 1.6 cm across (a few pixels from the seat: a lone pixel would be noise, and the color fringes would split it into colors), and runners sliding down their own lanes (4 cm apart,
+// each at its own whole number of turns of the clock) with a thin wet trail above them. Returns the water's share of the pixel; dr: the glint, the place down the drop (-1 its top, 1 its bottom), the rim.
 float glH(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
-float glassWater(vec2 g, out float hi) {
+float glassWater(vec2 g, out vec3 dr) {
   float rain = uGlass.x, wet = uGlass.y, t = uGlass.z, m = 0.0;
-  hi = 0.0;
-  vec2 q = g / 0.016, c = floor(q), f = q - c;
+  dr = vec3(0.0);
+  vec2 q = g / 0.024, c = floor(q), f = q - c;
   float h1 = glH(c), h2 = glH(c + 17.3), h3 = glH(c + 41.9);
   float per = 600.0 / floor(40.0 + 160.0 * h2), ep = floor(t / per + h1);
-  if (glH(c + ep * 7.31) < 0.32 * rain + 0.22 * wet) {
-    vec2 ctr = vec2(0.3 + 0.4 * h2, 0.3 + 0.4 * h3);
-    float r = 0.16 + 0.2 * h3, d = length(f - ctr);
-    m = max(m, smoothstep(r, r * 0.55, d));
-    hi = max(hi, smoothstep(r * 0.5, 0.0, length(f - ctr + vec2(0.08, 0.1))));
+  if (glH(c + ep * 7.31) < 0.34 * rain + 0.24 * wet) {
+    float r = 0.17 + 0.16 * h3;
+    vec2 ctr = vec2(r + (1.0 - 2.0 * r) * h2, r + (1.0 - 2.0 * r) * glH(c + 5.7)), e = (f - ctr) / r;
+    float d = length(e);
+    if (d < 1.0) { m = 1.0; dr = vec3(smoothstep(0.5, 0.0, length(e - vec2(-0.35, -0.45))), e.y, smoothstep(0.5, 1.0, d)); }
   }
-  float lane = floor(g.x / 0.024), lh = glH(vec2(lane, 3.7));
+  float lane = floor(g.x / 0.04), lh = glH(vec2(lane, 3.7));
   if (lh < 0.45 * rain) {
     float k = floor(3.0 + 10.0 * glH(vec2(lane, 9.1))), run = 0.9;
     float s = fract(t * k / 600.0 + glH(vec2(lane, 5.3))) * run, y = mod(g.y, run), dy = y - s;
-    float x = abs(fract(g.x / 0.024) - 0.5) * 0.024;
-    float head = smoothstep(0.0045, 0.002, length(vec2(x, dy * 0.6)));
-    float trail = dy < 0.0 && dy > -0.12 ? smoothstep(0.0022, 0.001, x) * (1.0 + dy / 0.12) * 0.7 : 0.0;
-    m = max(m, max(head, trail));
-    hi = max(hi, head * 0.8);
+    float x = (fract(g.x / 0.04) - 0.5) * 0.04;
+    vec2 e = vec2(x, dy * 0.7) / 0.006;
+    float d = length(e);
+    if (d < 1.0 && m < 1.0) { m = 1.0; dr = vec3(smoothstep(0.5, 0.0, length(e - vec2(-0.35, -0.45))), e.y, smoothstep(0.5, 1.0, d)); }
+    else if (m < 0.5 && dy < 0.0 && dy > -0.07 && abs(x) < 0.0017) { m = 1.0; dr = vec3(0.0, -0.3, 0.45); }
   }
   return m;
 }
@@ -409,8 +410,8 @@ vec4 texel(int e, ivec2 t) {
 void main() {
   float iz = gl_FragCoord.w;
   if (iz <= baseIz(ivec2(gl_FragCoord.xy))) discard;
-  float glW = 0.0, glHi = 0.0;
-  if (vGl.z > 0.5) glW = glassWater(vGl.xy, glHi); // (only where the glass has the weather's water: uGlass all 0 in clear dry weather, and then vGl is 0)
+  float glW = 0.0; vec3 glD = vec3(0.0);
+  if (vGl.z > 0.5) glW = glassWater(vGl.xy, glD); // (only where the glass has the weather's water: uGlass all 0 in clear dry weather, and then vGl is 0)
   if (vDith > 1.5) { if (glW < 0.5) discard; } // (a pane drawn for its water alone: the Beetle's glass with the eye in the cab)
   else if (vDith != 0.0 && glW < 0.5) { float b = bayer4(gl_FragCoord.xy); if (vDith > 0.0 ? b >= vDith : b < -vDith) discard; }
   vec3 c;
@@ -450,7 +451,10 @@ void main() {
     }
     c = min(vec3(255.0), floor(floor(tx.rgb * 255.0 + 0.5) * (sh * grain) / 256.0));
   } else c = floor(clamp((airA ? vCol.rgb * lamA : vSm.y > 0.5 ? vCol.rgb * vSm.x : vCol.rgb) * vBk.a + vBk.rgb, 0.0, 255.0));
-  if (glW > 0.0) c = floor(clamp(mix(c, mix(c, vec3(150.0, 158.0, 170.0), 0.55) + vec3(45.0, 46.0, 48.0) * glHi, glW), 0.0, 255.0)); // (a drop: the sky and the ground behind it bent small into a gray, its glint)
+  if (glW > 0.0) { // (a drop: the view behind it turned over and drawn small, the sky in its lower half and the ground in its upper, a darker rim, its glint up toward the light)
+    vec3 d = mix(mix(vec3(84.0, 82.0, 78.0), vec3(170.0, 177.0, 190.0), smoothstep(-0.7, 0.7, glD.y)), c, 0.25) * (1.0 - 0.35 * glD.z) + vec3(70.0, 72.0, 76.0) * glD.x;
+    c = floor(clamp(mix(c, d, min(glW, 1.0)), 0.0, 255.0));
+  }
   if (vCol.w > 0.5) { // (a light source on the float frame: brighter than paint where it is lit; a lamp switched off or dim stays as it was)
     float k = vCol.w < 1.5 ? uEm.x : vCol.w < 2.5 ? uEm.y : vCol.w < 3.5 ? uEm.z : uEm.w;
     c *= mix(1.0, k, abs(vCol.w - 3.0) < 0.5 ? 1.0 : smoothstep(215.0, 250.0, max(c.r, max(c.g, c.b))));
