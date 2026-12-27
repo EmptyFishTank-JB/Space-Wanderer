@@ -45,31 +45,6 @@ uniform sampler2D uNT2;      // (AIR_NT8: the table as stage 5 read it, R8 1024 
 uniform sampler2D uTab;     // the layers by height (n x 3 RGBA32F)
 uniform sampler2D uColD;    // the main deck's column table (dn x 21 R32F)
 #define DH 0.2
-#ifdef XNOSUN
-#define X_SUN false
-#else
-#define X_SUN true
-#endif
-#ifdef XNOHERE
-#define X_HERE false
-#else
-#define X_HERE true
-#endif
-#ifdef XNOREL
-#define X_REL false
-#else
-#define X_REL true
-#endif
-#ifdef XNOFIN
-#define X_FIN false
-#else
-#define X_FIN true
-#endif
-#ifdef XNOVEIL
-#define X_VEIL false
-#else
-#define X_VEIL true
-#endif
 float clamp01(float x) { return clamp(x, 0.0, 1.0); }
 float sm3(float a, float b, float x) { float t = clamp01((x - a) / (b - a)); return t * t * (3.0 - 2.0 * t); }
 
@@ -256,7 +231,7 @@ float gFlashK = 1.0; // (how much of the frame's flash is added at a point, by i
 void sampleAt(vec3 p, float h, float dist) {
   float k = U_HZT.z;
 #ifdef GIANT_MARCH
-  if (X_HERE && RICH && h < U_DECK.x + 40.0 * k && h > U_LOW.x - 20.0 * k) cloudHere(p, U_FT.x * dist + 1e-3);
+  if (RICH && h < U_DECK.x + 40.0 * k && h > U_LOW.x - 20.0 * k) cloudHere(p, U_FT.x * dist + 1e-3);
 #endif
   float fi = clamp((h - U_TAB.x) / DH, 0.0, U_TAB.y - 1.001);
   int i = int(fi);
@@ -285,7 +260,7 @@ void sampleAt(vec3 p, float h, float dist) {
   tw = tw * tw * (3.0 - 2.0 * tw);
   float tower = rTowerH * tw, lifted = 0.0, ext = 0.0;
 #ifdef GIANT_MARCH
-  if (RICH && X_REL) { gFp = U_FT.x * dist + 1e-3; relief(p, gFp, lifted, ext); }
+  if (RICH) { gFp = U_FT.x * dist + 1e-3; relief(p, gFp, lifted, ext); }
 #endif
   float up = U_DECK.y + tower + ext;
   float sh0 = rLift + lifted + (nl - 0.5) * 7.0 * k, shL = (nl - 0.5) * 4.0 * k + 0.4 * lifted;
@@ -305,7 +280,7 @@ void sampleAt(vec3 p, float h, float dist) {
   gPoss = poss;
   // where a deck could be, the finer noise: middling (nm), fine near the eye (nf), pushed about where it's turbulent, rolled into billows along a shear
   float nm = 0.5, nf = 0.5, roll = 0.0;
-  if (poss && wm > 0.01 && X_FIN) {
+  if (poss && wm > 0.01) {
     float mv, fv, rv;
     finer(xa, turb, layer, wf, mv, fv, rv);
     nm = mv; nf = fv; roll = rv;
@@ -334,7 +309,7 @@ void sampleAt(vec3 p, float h, float dist) {
     rt *= 0.5; // (the haze between the decks thinner: the gap under a deck reads as a space, not more cloud)
     float x = (h - veilH) / (1.6 * k);
     // (two sizes of patch, the finer only where it is a few pixels across; thinner from high over it, where the face's field is what is seen)
-    if (x * x < 7.0 && X_VEIL) {
+    if (x * x < 7.0) {
       float vf = clamp01((21.0 * k / (U_FT.x * dist + 1e-3) - 2.0) / 3.0);
       float vn = 0.55 * nz(vec3(p.y, p.z, p.x) / (75.0 * k)) + 0.25 * mix(0.5, nz(vec3(p.z, p.x, p.y) / (21.0 * k) + 5.0), vf) + 0.2 * nl;
       rv = (0.11 - 0.07 * sm3(60.0, 300.0, U_HZM.w - U_HZM.z)) * exp(-x * x) * sm3(0.47, 0.66, vn) * (0.6 + 0.8 * nm);
@@ -362,7 +337,7 @@ void sampleAt(vec3 p, float h, float dist) {
 #ifdef GIANT_MARCH
     // lit from above and from the star's side, the far side of every lump and tower in its own shade
     float thick = sig - gas;
-    if (thick > 0.03 && rSunK > 0.0 && dist < 2500.0 && X_SUN) {
+    if (thick > 0.03 && rSunK > 0.0 && dist < 2500.0) {
       // (taken from the deck's own top over this point, so how deep a step happened to land does not speckle it)
       float past = sunPast(p * ((U_HZM.z + max(h, dTop - 3.0 * k)) / (U_HZM.z + h)));
       past = mix(0.6, past, clamp01((60.0 * k / gFp - 2.0) / 6.0)); // (far off, shadows too small to see are their mean)
@@ -412,11 +387,7 @@ void loadProps(int i, int j) {
   float fy = j1 > j0 ? float(j - j0) / float(j1 - j0) : 0.0, fx = i1 > i0 ? float(i - i0) / float(i1 - i0) : 0.0;
   int gj1 = min(gj + 1, gy - 1), gi1 = min(gi + 1, gx - 1);
   float wa = (1.0 - fx) * (1.0 - fy), wb = fx * (1.0 - fy), wc = (1.0 - fx) * fy, we = fx * fy;
-#ifdef XPROP1
-  for (int m = 0; m < 6; m++) Q[m] = propAt(gi, gj, m);
-#else
   for (int m = 0; m < 6; m++) Q[m] = propAt(gi, gj, m) * wa + propAt(gi1, gj, m) * wb + propAt(gi, gj1, m) * wc + propAt(gi1, gj1, m) * we;
-#endif
 }
 // how far along a way (d, body-fixed, unit) it crosses the deck's middle, or 60 km on from where it comes into the air (haze.js crossAt)
 float crossAt(vec3 d, float bq, float perp) {
@@ -436,7 +407,6 @@ void settleQ(vec3 d, float bq, float perp) {
     Q[5].y = sm3(-0.02, 0.04, -dot(p, d) / length(p)) * hk;
   }
 }
-void settleRay(vec3 d, float bq, float perp) { settleQ(d, bq, perp); setRay(dot(d, U_LB.xyz)); }
 // the ray (i, j)'s way from the camera: its direction, and the eye's along it and off it
 void rayOf(int i, int j, out vec3 d, out float bq, out float perp) {
   float step_ = U_GRID.z, focal = U_GRID.w;
@@ -498,9 +468,6 @@ void main() {
   // the record this layer keeps (what a step that begins here is: t, T, the thickness, the light so far, what it scatters) and the state it leaves
   float rt = 1e30, rT = 0.0, rsig = 0.0, rhalf = 0.0;
   vec3 rL3 = vec3(0.0), rS3 = vec3(0.0);
-#ifdef XKILL
-  if (n > 0 && done == 0) { done = 1; endN = float(n); }
-#endif
   if (done != 0) {
     // (a ray that has ended: nothing looked up. Most rays end well before the last layer, into a deck's dark or out of the air. The layer after the one it ended at copies its
     // state into the other state, so both hold its end; after that it draws nothing at all: both states keep its end, and the records past its end layer are never read (the
@@ -512,13 +479,8 @@ void main() {
     return;
   }
   // (the ray's settings, a running ray's alone: worked out once a frame for every ray, RAYSET below, and read here)
-#ifdef AIR_PROPS_EACH
-  loadProps(i, j);
-  settleRay(d, bq, perp);
-#else
   for (int m = 0; m < 6; m++) Q[m] = texelFetch(uRaySet, ivec3(ij, m), 0);
   setRay(dot(d, U_LB.xyz));
-#endif
   int capN = rTowerH > 0.0 ? 48 : 40;
   if (done == 0) {
     if (n >= capN) {
@@ -541,7 +503,7 @@ void main() {
       bool retake = false;
       vec4 pA = vec4(0.0), pB = vec4(0.0), pC = vec4(0.0);
       if (n > 0) {
-        ivec3 at = ivec3(ij, (n - 1) >> 1); // (the layer before, in the other set: bound there for this layer)
+        ivec3 at = ivec3(ij, (n - 1) >> 1); // (the layer before, in the other set: the set this layer's program reads)
         pA = texelFetch(uRecA, at, 0);
         pB = texelFetch(uRecB, at, 0);
         pC = texelFetch(uRecC, at, 0);
@@ -595,7 +557,7 @@ void main() {
 }`;
 
 /**
- * Each ray's own settings, once a frame before the march (the slow settings between the grid's points, haze.js march, and the way's own look from above, settleRay): the same for
+ * Each ray's own settings, once a frame before the march (the slow settings between the grid's points, haze.js march, and the way's own look from above, settleQ): the same for
  * every step of the ray, so worked out here once and read by each layer (six texels) instead of blended from the grid's four points at every step.
  */
 export const RAYSET_FS = `${HEAD}${COMMON}
