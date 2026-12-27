@@ -188,7 +188,7 @@ export class Flora {
     resume(yield);
     // (the world's land heights first, a slice at a time: a generated world's or Earth's tree line is reckoned from them, flora-place.js)
     if (fl && fl.family === 'earth') while (!warmLand(body, Math.max(0, deadline - now()))) resume(yield);
-    const tick = () => (++cnt & 31) === 0 && now() > deadline;
+    const tick = () => { if (++cnt < 32) return false; cnt = 0; return now() > deadline; }; // (a plant read counts 8: its heights are the dear part, tens of us each, more on fresh ground with rivers)
     const exact = v2 ? (d) => heightAt(body, d) : (d) => relief(body, d), grid = this.heightGrid(body, exact);
     const hFor = (dist) => (dist < EXACT_M ? exact : (d) => grid(d, dist < 800 ? 0 : dist < 1600 ? 1 : 2));
     const reach = FAR_REACH + ANCHOR_MOVE, near2 = 0;
@@ -224,6 +224,7 @@ export class Flora {
               const dd = Math.acos(Math.min(1, v3.dot(at, d0))) * Rm;
               if (dd > rr + cell || rank >= keepAt(dd - ANCHOR_MOVE - cell)) continue;
               const it = v2Plant(body, layer, f, i, j, hFor(dd));
+              cnt += 7;
               if (it) take(it, rank);
               if (tick()) resume(yield);
             }
@@ -247,6 +248,7 @@ export class Flora {
             const rank = rankOf(i, j, hash(i, j, (body.seed || 1) + 31));
             if (rank >= Math.max(keepMin, keepAt(dEst - ANCHOR_MOVE))) continue;
             const it = v1Plant(body, tex, i, j, hFor(dEst + 10));
+            cnt += 7;
             if (it) take(it, rank);
             if (tick()) resume(yield);
           }
