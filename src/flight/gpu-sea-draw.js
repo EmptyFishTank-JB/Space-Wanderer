@@ -22,7 +22,7 @@ import { FFT_N, FOAM_TAU } from './sea-fft.js';
 import { seaMaskOf, coastNear } from './sea.js';
 import { shoreRegionGen, latticeOf, REGION, SHORE } from './shore.js';
 import { SEA_FS_CLOUD3D } from './gpu-cloud3d-glsl.js';
-import { cloudFrame, packCloudBlock, layerState } from './gpu-cloud3d.js';
+import { cloudFrame, packCloudBlock, layerState, cloudSmoothOn } from './gpu-cloud3d.js';
 import { cloudTurns, weatherClock, fogPoolOf, weatherKnobsOf, seaShareScale } from './weather.js';
 import { canyonFogSlots } from './canyon-fog.js';
 import { SEA_FS_CLOUDL, SEA_FS_CLOUDL_UP, SEA_FS_WXDBG, SEA_FS_SHADOW, SEA_FS_VEIL } from './gpu-cloud-layers-glsl.js';
@@ -158,9 +158,9 @@ export class GpuSea {
     const gl = this.gl;
     try { this.cloud3d = this.makeProg(TRI_VS, SEA_FS_CLOUD3D, 'cloud3d', kicked); this.c3Mode = gl.getUniformLocation(this.cloud3d, 'uMode'); } catch (e) { this.cloud3d = null; console.warn('The cloud volume shader would not build here: the sheet draws the clouds.', e); }
     try {
-      this.cloudL = this.makeProg(TRI_VS, SEA_FS_CLOUDL, 'cloud layers', kicked); this.clScl = gl.getUniformLocation(this.cloudL, 'uScl'); this.clDbg = gl.getUniformLocation(this.cloudL, 'uDbg');
-      this.cloudUp = this.makeProg(TRI_VS, SEA_FS_CLOUDL_UP, 'cloud upsample', kicked); this.clMode = gl.getUniformLocation(this.cloudUp, 'uMode');
-      gl.useProgram(this.cloudUp); gl.uniform1i(gl.getUniformLocation(this.cloudUp, 'uBaseZ'), 1); gl.uniform1i(gl.getUniformLocation(this.cloudUp, 'uCh'), HALF_UNIT);
+      this.cloudL = this.makeProg(TRI_VS, SEA_FS_CLOUDL, 'cloud layers', kicked); this.clScl = gl.getUniformLocation(this.cloudL, 'uScl'); this.clDbg = gl.getUniformLocation(this.cloudL, 'uDbg'); this.clSm = gl.getUniformLocation(this.cloudL, 'uSmooth');
+      this.cloudUp = this.makeProg(TRI_VS, SEA_FS_CLOUDL_UP, 'cloud upsample', kicked); this.clMode = gl.getUniformLocation(this.cloudUp, 'uMode'); this.clUpSm = gl.getUniformLocation(this.cloudUp, 'uSmooth');
+      gl.useProgram(this.cloudUp); gl.uniform1i(gl.getUniformLocation(this.cloudUp, 'uBaseZ'), 1); gl.uniform1i(gl.getUniformLocation(this.cloudUp, 'uCh'), HALF_UNIT); gl.uniform1i(gl.getUniformLocation(this.cloudUp, 'uZ'), HALF_UNIT - 1);
       this.veil = this.makeProg(TRI_VS, SEA_FS_VEIL, 'cockpit veil', kicked);
       this.veilView = gl.getUniformLocation(this.veil, 'uView');
       gl.useProgram(this.veil); gl.uniform1i(gl.getUniformLocation(this.veil, 'uCh'), HALF_UNIT); gl.uniform1i(gl.getUniformLocation(this.veil, 'uZ'), HALF_UNIT - 1);
@@ -811,12 +811,14 @@ export class GpuSea {
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(false);
     gl.viewport(0, 0, w2, h2);
-    gl.useProgram(this.cloudL); gl.uniform1f(this.clScl, 2); gl.uniform1i(this.clDbg, (typeof window !== 'undefined' && window.__c3dbg) | 0);
+    const sm = cloudSmoothOn() ? 1 : 0; // (the cloud-speck fix: the jitter's pattern and the upsample's soft edge filter; ?cloudsmooth=0 the old look)
+    gl.useProgram(this.cloudL); gl.uniform1f(this.clScl, 2); gl.uniform1i(this.clDbg, (typeof window !== 'undefined' && window.__c3dbg) | 0); gl.uniform1i(this.clSm, sm);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
     gl.viewport(0, 0, W, H);
     gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, W, H);
-    gl.useProgram(this.cloudUp);
+    gl.useProgram(this.cloudUp); gl.uniform1i(this.clUpSm, sm);
+    gl.activeTexture(gl.TEXTURE0 + HALF_UNIT - 1); gl.bindTexture(gl.TEXTURE_2D, hf.z); // (the soft edge filter reads where each sample's cloud starts and its surface)
     gl.activeTexture(gl.TEXTURE0 + HALF_UNIT); gl.bindTexture(gl.TEXTURE_2D, hf.c);
     gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
@@ -830,6 +832,7 @@ export class GpuSea {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE0 + HALF_UNIT - 1); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0 + HALF_UNIT);
     this.hfFresh = true; // (the march's targets are this frame's: the cockpit's veil may read them)
     return 3;
   }

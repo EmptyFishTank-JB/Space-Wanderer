@@ -46,6 +46,16 @@ export const volKLayers = (H) => { const t = smooth(CL3.fadeHiLayers, CL3.fadeLo
 /** The quality's step budget (0 for the sheet alone), from a graphics setting's value or ?cloud3d= (0, low, high). */
 export function cloud3dSteps(q) { return q === 'low' ? CL3.steps.low : q === 'sheet' || q === 'off' || q === '0' ? 0 : CL3.steps.high; }
 
+/**
+ * Whether the layered clouds' thin edges are smoothed (the cloud-speck fix, on by default): the march's per-pixel jitter is interleaved gradient noise and the upsample filters the thin parts of the cloud over
+ * 4 x 4 of its samples, edge-aware (gpu-cloud-layers-glsl.js c3Soft). ?cloudsmooth=0 gives the old look (a white-noise jitter, the four nearest samples alone: blocky gray specks at broken cumulus's edges).
+ * window.__cloudSmooth (0 or 1), where set, wins: the before-and-after tool's switch within one page (tools/cloud-speck-shots.mjs).
+ */
+export function cloudSmoothOn(search = (typeof location !== 'undefined' && location.search) || '') {
+  if (typeof window !== 'undefined' && window.__cloudSmooth !== undefined) return !!window.__cloudSmooth;
+  return !/[?&]cloudsmooth=(0|off)\b/.test(search || '');
+}
+
 /** The column of cloud over a point: the three covers (the map's mp, the cumulus cu, the storm st), the tower noise nh and the base's nb (0..1). null where there is none. */
 export function columnOf(mp, cu, st, clim, nh = 0.5, nb = 0.5) {
   const a = 1 - (1 - mp) * (1 - cu) * (1 - st);
