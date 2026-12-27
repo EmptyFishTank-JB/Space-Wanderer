@@ -250,23 +250,30 @@ export function frameRecords(body, g, S, vx, view, origin, ringTile, out, row0) 
     if (same) return sg.drawn;
   }
   let drawn = 0;
+  // (the records are made into the ring's own copy (S.rec) and copied into the table's rows: a triangle's record is its grain laid on the world, its tile's step and whether it is drawn, so where
+  // the last records were made with the same numbers but for the eye, a triangle whose tile and facing are what they were keeps its record, and only the others are worked out: most of a near
+  // ring's, as the eye drives through it)
+  const holeKey = `${hi0},${hi1},${hj0},${hj1}`, rs = S.recSoft, rec = (S.rec ||= new Float32Array(TRIS * DYN_TEXELS * 4));
+  const keep = !!(rs && rs.focal === view.focal && rs.seam === seam && rs.u0 === u0 && rs.w0 === w0 && rs.Rm === Rm && rs.ringTile === ringTile && rs.hole === holeKey);
   // (the ring's corners' grain coordinates before the tile's division, once a call, not three times a triangle; the arrays the loop reads in locals)
   const NV = n * n, U0 = (S.recU ||= new Float64Array(NV)), V0 = (S.recV ||= new Float64Array(NV));
-  for (let i = 0; i < NV; i++) { U0[i] = (g.cu + ((i % n) - half) * step) * Rm - u0; V0[i] = (g.cv + (((i / n) | 0) - half) * step) * Rm - w0; }
+  if (!keep) for (let i = 0; i < NV; i++) { U0[i] = (g.cu + ((i % n) - half) * step) * Rm - u0; V0[i] = (g.cv + (((i / n) | 0) - half) * step) * Rm - w0; }
   const skip = S.skip, cell = S.cell, idx = S.idx, dq = S.disp, nn = S.nn, tfs = S.tf, focal = view.focal;
   for (let t = 0; t < TRIS; t++) {
-    const o = (row0 + t) * DYN_TEXELS * 4, ci = cell[t * 2], cj = cell[t * 2 + 1];
-    out[o + 8] = 0; out[o + 9] = 0; out[o + 10] = 0; out[o + 11] = 0;
-    if (skip[t] || (ci >= hi0 && ci < hi1 && cj >= hj0 && cj < hj1)) continue; // (all water, the sea's: or the finer ring's)
+    const o = t * DYN_TEXELS * 4, ci = cell[t * 2], cj = cell[t * 2 + 1];
+    if (skip[t] || (ci >= hi0 && ci < hi1 && cj >= hj0 && cj < hj1)) { rec[o + 8] = 0; rec[o + 9] = 0; rec[o + 10] = 0; rec[o + 11] = 0; continue; } // (all water, the sea's: or the finer ring's)
     const p = idx[t * 3], q = idx[t * 3 + 1], s2 = idx[t * 3 + 2], d9 = t * 9;
     // (a shore's water side is sunk: the processor's face test and distance read the sunk corners)
     const ax = vx[p * 3] + dq[d9], ay = vx[p * 3 + 1] + dq[d9 + 1], az = vx[p * 3 + 2] + dq[d9 + 2];
     // (facing away from the eye: the eye is at the origin; the seamless look's rings morph, so a triangle is let through to a margin past edge-on, its depth test hides the rest)
     const away = nn[t * 3] * ax + nn[t * 3 + 1] * ay + nn[t * 3 + 2] * az, la = Math.sqrt(ax * ax + ay * ay + az * az); // (sqrt of the sum, not Math.hypot: the same length, several times faster, and this runs for every triangle of every ring every frame)
-    if (seam ? away > 0.3 * la : away > 0) continue;
+    if (seam ? away > 0.3 * la : away > 0) { rec[o + 8] = 0; rec[o + 9] = 0; rec[o + 10] = 0; rec[o + 11] = 0; continue; }
     const bx = vx[q * 3] + dq[d9 + 3], by = vx[q * 3 + 1] + dq[d9 + 4], bz = vx[q * 3 + 2] + dq[d9 + 5], cx = vx[s2 * 3] + dq[d9 + 6], cy = vx[s2 * 3 + 1] + dq[d9 + 7], cz = vx[s2 * 3 + 2] + dq[d9 + 8];
     const dm = Math.min(la, Math.sqrt(bx * bx + by * by + bz * bz), Math.sqrt(cx * cx + cy * cy + cz * cz));
-    const tile = tileFor(dm, focal, ringTile), tf = tfs[t], sw = tf.sw, fu = tf.fu, fv = tf.fv, ou = tf.ou, ov = tf.ov;
+    const tile = tileFor(dm, focal, ringTile);
+    drawn++;
+    if (keep && rec[o + 8] === 1 && rec[o + 9] === tile) continue; // (drawn before at this tile: its record stands)
+    const tf = tfs[t], sw = tf.sw, fu = tf.fu, fv = tf.fv, ou = tf.ou, ov = tf.ov;
     // (each corner's grain coordinates, the tile's division and the cell's turn: the same sums as the processor's, into locals)
     let u1 = U0[p] / tile * GRAIN, v1 = V0[p] / tile * GRAIN, u2 = U0[q] / tile * GRAIN, v2 = V0[q] / tile * GRAIN, u3 = U0[s2] / tile * GRAIN, v3 = V0[s2] / tile * GRAIN, x;
     if (sw) { x = u1; u1 = v1; v1 = x; x = u2; u2 = v2; v2 = x; x = u3; u3 = v3; v3 = x; }
@@ -274,17 +281,18 @@ export function frameRecords(body, g, S, vx, view, origin, ringTile, out, row0) 
     if (fv) { v1 = -v1; v2 = -v2; v3 = -v3; }
     u1 += ou; v1 += ov; u2 += ou; v2 += ov; u3 += ou; v3 += ov;
     const m = tf.m;
-    out[o] = m64(u1); out[o + 1] = m64(v1);
-    out[o + 2] = m64(m[0] * u1 + m[1] * v1 + m[4]); out[o + 3] = m64(m[2] * u1 + m[3] * v1 + m[5]);
-    out[o + 4] = u2 - u1; out[o + 5] = v2 - v1; out[o + 6] = u3 - u1; out[o + 7] = v3 - v1;
+    rec[o] = m64(u1); rec[o + 1] = m64(v1);
+    rec[o + 2] = m64(m[0] * u1 + m[1] * v1 + m[4]); rec[o + 3] = m64(m[2] * u1 + m[3] * v1 + m[5]);
+    rec[o + 4] = u2 - u1; rec[o + 5] = v2 - v1; rec[o + 6] = u3 - u1; rec[o + 7] = v3 - v1;
     // (the processor's texel is the whole part toward zero: for a triangle laid at negative texels, as a mirrored cell's, the next one up from the floor)
-    out[o + 8] = 1; out[o + 9] = tile; out[o + 10] = u1 + u2 + u3 < 0 ? 1 : 0; out[o + 11] = v1 + v2 + v3 < 0 ? 1 : 0;
-    drawn++;
+    rec[o + 8] = 1; rec[o + 9] = tile; rec[o + 10] = u1 + u2 + u3 < 0 ? 1 : 0; rec[o + 11] = v1 + v2 + v3 < 0 ? 1 : 0;
   }
+  out.set(rec, row0 * DYN_TEXELS * 4);
+  S.recSoft = { focal: view.focal, seam, u0, w0, Rm, ringTile, hole: holeKey };
   // (the ring's nearest corner, m: how far the eye may go before the records are made again: a quarter percent of it; 0 where the eye is in the ring's own cells)
   let near2 = Infinity;
   for (let i = 0, L = vx.length; i < L; i += 3) { const d = vx[i] * vx[i] + vx[i + 1] * vx[i + 1] + vx[i + 2] * vx[i + 2]; if (d < near2) near2 = d; }
-  S.recSig = { out, focal: view.focal, seam, u0, w0, Rm, ringTile, hole: `${hi0},${hi1},${hj0},${hj1}`, vx: Float64Array.from(vx), drawn, hold: Math.sqrt(near2) * HOLD_K };
+  S.recSig = { out, focal: view.focal, seam, u0, w0, Rm, ringTile, hole: holeKey, vx: Float64Array.from(vx), drawn, hold: Math.sqrt(near2) * HOLD_K };
   owners.set(row0, S);
   return drawn;
 }
