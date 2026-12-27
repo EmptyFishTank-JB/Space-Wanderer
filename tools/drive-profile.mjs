@@ -144,7 +144,7 @@ async function runTerrain(tv) {
     const WP = await import('/src/flight/world-prep.js'), C = await import('/src/flight/craft.js'), s = window.__pilot.session, t0 = performance.now();
     let r = null, n = 0;
     let best = Infinity, still = 0;
-    do { r = WP.prepTick(s.scene, C.toWorld(s.scene, s.rover.fr, s.rover.p), 0, { budgetMs: 120 }); n++; if (r.pending < best) { best = r.pending; still = 0; } else still++; await new Promise((ok) => setTimeout(ok, 0)); } while (r.pending && still < 400 && performance.now() - t0 < 150000);
+    do { r = WP.prepTick(s.scene, C.toWorld(s.scene, s.rover.fr, s.rover.p), 0, { budgetMs: 120 }); n++; if (r.pending < best) { best = r.pending; still = 0; } else still++; await new Promise((ok) => setTimeout(ok, 0)); } while (r.pending && still < 400 && performance.now() - t0 < 60000);
     return { ms: Math.round(performance.now() - t0), ticks: n, pending: r.pending };
   });
   if (VERBOSE || prep.pending) console.log(`${tv}: worlds made ready in ${prep.ms} ms (${prep.ticks} slices${prep.pending ? `, ${prep.pending} jobs still pending` : ''})`);

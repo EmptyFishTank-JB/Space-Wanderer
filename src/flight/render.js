@@ -2438,18 +2438,28 @@ export class SpaceRenderer {
       if (k < 0.03) continue;
       // each vertex, from the ship's frame to the ground (km), then to the screen (the same sums as v3's, written out: no array a step)
       const mp = m.p, mf = m.f, mr = m.r, mu = m.u, cpp = cam.p, nx = n[0], ny = n[1], nz = n[2], Lx = L[0], Ly = L[1], Lz = L[2], gx = G[0], gy = G[1], gz = G[2], iL = 1 / cosL;
-      const proj = (v0, v1, v2) => {
+      const proj = (v0, v1, v2, into = null) => {
         const Px = mp[0] + (mf[0] * v0 + mr[0] * v1 + mu[0] * v2) * 0.001, Py = mp[1] + (mf[1] * v0 + mr[1] * v1 + mu[1] * v2) * 0.001, Pz = mp[2] + (mf[2] * v0 + mr[2] * v1 + mu[2] * v2) * 0.001;
         const t = ((Px - gx) * nx + (Py - gy) * ny + (Pz - gz) * nz) * iL;
         const dx = (Px - Lx * t - cpp[0]) * 1000, dy = (Py - Ly * t - cpp[1]) * 1000, dz = (Pz - Lz * t - cpp[2]) * 1000, z = dx * f[0] + dy * f[1] + dz * f[2];
         if (z < 0.5) return null;
-        return [W / 2 + (FOCAL * (dx * r[0] + dy * r[1] + dz * r[2])) / z, H / 2 - (FOCAL * (dx * u[0] + dy * u[1] + dz * u[2])) / z, 1 / z];
+        const q = into || [0, 0, 0];
+        q[0] = W / 2 + (FOCAL * (dx * r[0] + dy * r[1] + dz * r[2])) / z; q[1] = H / 2 - (FOCAL * (dx * u[0] + dy * u[1] + dz * u[2])) / z; q[2] = 1 / z;
+        return q;
       };
-      const cast = [];
+      let cast = [];
       if (tris.vi) {
-        const vi = tris.vi, ti = tris.ti, pv = new Array(vi.length / 3).fill(undefined);
-        const get = (j) => { let q = pv[j]; if (q === undefined) q = pv[j] = proj(vi[j * 3], vi[j * 3 + 1], vi[j * 3 + 2]); return q; };
-        for (let i = 0; i < ti.length; i += 3) { const a = get(ti[i]), b = get(ti[i + 1]), c = get(ti[i + 2]); if (a && b && c) cast.push([a, b, c]); }
+        // (the corners' and the triangles' arrays kept by the cast's place in this renderer's list and written over each frame: the Beetle's 4,200 corners and 6,900 triangles were as many new arrays
+        // a frame. The list is read in the frame it is made: the card's shadow pass and the processor's shadows() take it at once)
+        const vi = tris.vi, ti = tris.ti, nv = vi.length / 3, P = (this.castPool ||= [])[out.length] ||= { pts: [], corner: [], trs: [], cast: [], stamp: null, gen: 0 };
+        if (!P.stamp || P.stamp.length < nv) P.stamp = new Uint32Array(nv);
+        if (P.gen >= 0xfffffff0) { P.gen = 0; P.stamp.fill(0); }
+        const pts = P.pts, stamp = P.stamp, gen = ++P.gen, corner = P.corner; // (stamp[j] = gen: corner j worked out this time; its array is pts[j], or null behind the eye)
+        const get = (j) => { if (stamp[j] === gen) return pts[j]; stamp[j] = gen; const q = proj(vi[j * 3], vi[j * 3 + 1], vi[j * 3 + 2], corner[j] ||= [0, 0, 0]); pts[j] = q; return q; };
+        cast = P.cast; cast.length = 0;
+        const TR = P.trs;
+        let nt = 0;
+        for (let i = 0; i < ti.length; i += 3) { const a = get(ti[i]), b = get(ti[i + 1]), c = get(ti[i + 2]); if (a && b && c) { const T = TR[nt] ||= [null, null, null]; T[0] = a; T[1] = b; T[2] = c; cast.push(T); nt++; } }
       } else {
         for (const tr of tris) {
           const a = proj(tr[0][0], tr[0][1], tr[0][2]), b = proj(tr[1][0], tr[1][1], tr[1][2]), c = proj(tr[2][0], tr[2][1], tr[2][2]);
