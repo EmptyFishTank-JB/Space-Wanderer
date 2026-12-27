@@ -77,12 +77,12 @@ export function makeRivers(o) {
   for (let L = L0; levels.length < 5; L += 2) { const K = 32 * 2 ** L, cell = cellSizeM(Rm, K); if (cell < RIVER_MIN_CELL && levels.length) break; levels.push({ L, K, cell, half: cell * 0.75 }); }
   const NL = Math.max(1, Math.min(levels.length, Math.round(levels.length * Math.min(1, o.dens)) || 1));
   levels.length = o.kind === 'dry' ? Math.min(NL, 3) : NL;
-  const rv = { ...o, levels, memo: new Map(), gmemo: new Map(), cells: levels.map(() => new Map()), merged: new Map(), net0: null, canyons: (o.canyons || []).slice(), stats: { nodes: 0, g: 0 } };
+  const rv = { ...o, levels, memo: new Map(), gmemo: new Map(), pmemo: new Map(), cells: levels.map(() => new Map()), merged: new Map(), net0: null, canyons: (o.canyons || []).slice(), stats: { nodes: 0, g: 0 } };
   rv.canyons.forEach((C, i) => { C.id = 1e15 + i; });
   return rv;
 }
 const MEMO_MAX = 160000;
-function trim(rv) { if (rv.memo.size + rv.gmemo.size + rv.merged.size > MEMO_MAX) { rv.memo.clear(); rv.gmemo.clear(); rv.merged.clear(); rv.cells.forEach((m) => m.clear()); } }
+function trim(rv) { if (rv.memo.size + rv.gmemo.size + rv.merged.size + (rv.pmemo.size >> 2) > MEMO_MAX) { rv.memo.clear(); rv.gmemo.clear(); rv.merged.clear(); rv.pmemo.clear(); rv.cells.forEach((m) => m.clear()); } }
 
 const nodeKey = (k, f, ix, iy, K) => k + 8 * (f + 6 * (ix + K * iy));
 /** A node's unit direction: its cell's middle jittered within half the cell. */
@@ -98,6 +98,7 @@ function groundOf(rv, k, f, ix, iy) {
     const n = nodeDir(rv, k, f, ix, iy), G = rv.ground(n, rv.levels[k].cell / 4);
     g = { n, h: G.h, wet: G.wet, arid: G.arid, rain: G.rain };
     rv.gmemo.set(key, g); rv.stats.g++;
+    if (g.rain !== undefined) rv.rainy = true; // (a climate's world: a stream's flow is not held to its cell's area, cellRecs asks the ground before it passes a node by)
   }
   return g;
 }
@@ -203,6 +204,9 @@ function coarserNear(rv, k, n) {
 }
 /** The nearest point (and its bed) on a river record to the point p (m) along the ground (the tangent plane at p): { d, t, pt, z } or null past maxD. */
 function nearestOn(R, p, up, maxD) {
+  // (first by its middle: the piece's shadow on the ground's plane lies within half its length of its middle's, so one farther than that past maxD is out; most of a cell's list is)
+  const wx = p[0] - R.mid[0], wy = p[1] - R.mid[1], wz = p[2] - R.mid[2], wu = wx * up[0] + wy * up[1] + wz * up[2], far = Math.sqrt(Math.max(0, wx * wx + wy * wy + wz * wz - wu * wu)) - (R.bound - R.sag) - 1;
+  if (far > maxD) return null;
   const v = sub(p, R.a), e = sub(R.b, R.a), vu = dot(v, up), eu = dot(e, up);
   const vx = v[0] - up[0] * vu, vy = v[1] - up[1] * vu, vz = v[2] - up[2] * vu, ex = e[0] - up[0] * eu, ey = e[1] - up[1] * eu, ez = e[2] - up[2] * eu;
   const L2 = ex * ex + ey * ey + ez * ez || 1, t = clamp01((vx * ex + vy * ey + vz * ez) / L2), d = Math.hypot(vx - ex * t, vy - ey * t, vz - ez * t);
@@ -304,11 +308,46 @@ export function cellRecs(rv, k, f, ix, iy) {
   const c = faceDir(f, cellCenter(lv.K, ix), cellCenter(lv.K, iy), [0, 0, 0]), Rm = rv.Rm, cp = [c[0] * Rm, c[1] * Rm, c[2] * Rm];
   list = [];
   const extra = lv.half + 0.6 * lv.cell;
+  if (k > 0) net0Of(rv); // (the world's ground is known first: whether it has a climate)
   cellsNear(c, Rm, lv.K, lv.half + 4.2 * lv.cell, (nf, x, y) => { // (a node's pieces reach at most 2.2 cells to their target and 1 cell either side)
-    for (const R of nodeOf(rv, k, nf, x, y).recs) { const r = R.bound + extra; const dx = cp[0] - R.mid[0], dy = cp[1] - R.mid[1], dz = cp[2] - R.mid[2]; if (dx * dx + dy * dy + dz * dz < r * r) list.push(R); }
+    const N = rv.memo.get(nodeKey(k, nf, x, y, lv.K)) || (k > 0 && !mayReach(rv, k, nf, x, y, cp, extra) ? null : nodeOf(rv, k, nf, x, y));
+    if (N) for (const R of N.recs) { const r = R.bound + extra; const dx = cp[0] - R.mid[0], dy = cp[1] - R.mid[1], dz = cp[2] - R.mid[2]; if (dx * dx + dy * dy + dz * dz < r * r) list.push(R); }
   });
   M.set(key, list);
   return list;
+}
+/**
+ * Whether a node of level k (not made yet) could have a record that cellRecs takes for the cell whose middle is cp (m), with its margin extra (m): false only where none can, from where the node lies
+ * and how far its target can be (a junction within 2.2 cells, or its farthest neighbor), without making it. The square cellsNear visits is most of it nodes that reach nowhere near the cell, and
+ * making each would ask the ground round it and the coarser levels round that (a few thousand nodes for one point of fresh ground). The bounds follow recordsOf, pathOf and shapeOf:
+ *  - a piece lies on the path from the node to its target T (Dt away), its middle point at most 0.531 Dt out (pushed aside by up to 0.18 of the way): a piece's middle and half length together
+ *    reach at most 1.032 Dt from the node, past which its bound adds its reach and the chord's sag;
+ *  - its reach is at most 0.9 cells and a meter where the walls' height is held by the cell's budget, else (held to 5 m) the channel, floor, meanders and wander besides 6.4 / 0.06 m of wall;
+ *  - a delta's apex is the node (radius at most 0.8 of the path), an alluvial fan's the target (radius at most half a cell, by fanK).
+ * Exact: a node passed by has no record the list would take, so the list is the same, in the same order.
+ */
+const Q = [0, 0, 0];
+function mayReach(rv, k, f, x, y, cp, extra) {
+  const lv = rv.levels[k], key = nodeKey(k, f, x, y, lv.K);
+  let S = rv.pmemo.get(key);
+  if (!S) { S = reachOf(rv, k, f, x, y); rv.pmemo.set(key, S); }
+  if (S.lim < 0) return false;
+  const dx = cp[0] - S.x, dy = cp[1] - S.y, dz = cp[2] - S.z, r = S.lim + extra;
+  return dx * dx + dy * dy + dz * dz < r * r;
+}
+/** A node's place (m) and how far from it a record of its can reach, without making it (mayReach): { x, y, z, lim } (lim under 0: none, a wet node). */
+function reachOf(rv, k, f, x, y) {
+  const lv = rv.levels[k], cell = lv.cell, Rm = rv.Rm, K = lv.K, n = nodeDir(rv, k, f, x, y);
+  let Af = 1.6; // (the share of the cell's area a stream's flow is, at most: 1 less 0.6 of the aridity, or 1 on a dry world)
+  if (rv.rainy) { const g = groundOf(rv, k, f, x, y); if (g.wet) return { x: 0, y: 0, z: 0, lim: -1 }; Af = rv.kind === 'dry' ? 1 : g.rain !== undefined ? Math.max(0, g.rain) : 1.6; }
+  // (its target: a junction within 2.2 cells, or a neighbor's node, which lies in the block of nine cells round it: on its face none farther than the block's farthest corner, its edges great circles)
+  let Dt = 2.2 * cell * 1.01 + 1;
+  if (x > 0 && y > 0 && x < K - 1 && y < K - 1) {
+    for (let c = 0; c < 4; c++) { const q = faceDir(f, -1 + (2 * (c & 1 ? x + 2 : x - 1)) / K, -1 + (2 * (c & 2 ? y + 2 : y - 1)) / K, Q); Dt = Math.max(Dt, Math.hypot(q[0] - n[0], q[1] - n[1], q[2] - n[2]) * Rm + 1); }
+  } else for (const [g, a, b] of neighbors(rv, k, f, x, y)) { const q = nodeDir(rv, k, g, a, b); Dt = Math.max(Dt, Math.hypot(q[0] - n[0], q[1] - n[1], q[2] - n[2]) * Rm + 1); }
+  const fanK = Math.max(0, rv.fanK ?? 1), A = (cell * cell) / 1e6 * Af, cw = 0.6 * Math.sqrt(A), cd = 0.27 * A ** 0.3;
+  const lim = Math.max(1.04 * Dt + (0.25 * Dt * Dt) / Rm + Math.max(0.9 * cell, cw + 1.4 * (12 * cw + 0.06 * (cd + 2500)) + 0.06 * Dt + 6.4 / 0.06) + 5, 0.9 * Dt + 3, Dt + 0.53 * cell * fanK + 3) + 1;
+  return { x: n[0] * Rm, y: n[1] * Rm, z: n[2] * Rm, lim };
 }
 /** Whether a record's effect may reach within r of the point p (m): by its straight line (a fan by its apex). */
 function reaches(R, px, py, pz, r) {

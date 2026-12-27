@@ -106,7 +106,7 @@ import { handoffK, handoffFadeWanted, handoffForced } from './handoff-fade.js';
 import { boundKm } from './geology.js';
 import { heightSmooth3, finestSpacingM } from './terrain3.js';
 /** How far version 3's ground may stand off a patch's one height sample, as a share of the patch's edge (gpu-terrain.js patchMeta). */
-const V3_SLOPE = { split: 0.3, cull: 0.3 };
+const V3_SLOPE = { split: 0.3, cull: 0.3 }, V3_SLOPE_RIV = { ...V3_SLOPE, own: true }; // (a world with rivers: every patch's middle at its own scale, gpu-terrain.js patchMeta)
 import { hazeBeta } from './sea-draw.js';
 import { dustOf } from '../render/scatter.js';
 import { noteCardPicture, forgetCardPicture } from '../render/gpu/card-picture.js';
@@ -1203,7 +1203,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const v3on = params.v3, E = Math.max(v3on ? boundKm(body) : body.relief * 1.15, 0.05) * 1000; // (version 3's ground stands higher and steeper than the world's relief: geology.js)
     const t1 = performance.now();
     const sel = selectPatches({ Rm, E, eye, f: fB, r: rB, u: uB, focal: R.focal, W: R.w, H: R.h, maxL: maxLevel(Rm), heightM: v3on ? (d, sM) => heightSmooth3(body, d, sM ?? finestSpacingM(body))[0] * 1000 : (d) => relief(body, d) * 1000, // (version 3: the smooth ground at the patch's own scale, a fraction of the cost)
-      tag: `${body.id}:${body.seed}:${params.version}`, slope: v3on ? V3_SLOPE : null });
+      tag: `${body.id}:${body.seed}:${params.version}`, slope: v3on ? (params.rv ? V3_SLOPE_RIV : V3_SLOPE) : null });
     const tSel = performance.now() - t1;
     const Lb = rotate(v3.norm(v3.mul(body.c, -1)), body.axis, -body.spin);
     const tex = bodyTexture(body.b, this.o.scene.texSeed), pal = typePalette(body.b), rock = pal.dark || mul(pal.land || pal.base || [120, 110, 100], 0.7);
