@@ -22,6 +22,10 @@ import { TEXW } from './bubbles-pack.js';
 export const REBASE_LY = 256;
 /** A set changed by more than this share of its spheres is built afresh (cheaper than so many updates). */
 export const REBUILD_SHARE = 1 / 3;
+/** Newcomers placed a frame, at most (the rest the next frames, the nearest first). */
+export const ADD_MAX = 24;
+/** A full build leaves the neighbor lists' copy this many times the room its blocks take. */
+export const IDX_ROOM = 1.5;
 
 /** A float texture's copy here, TEXW texels wide (ch channels), and the runs of it written since the card last took them. */
 export class WorldTex {
@@ -48,18 +52,61 @@ export class WorldTex {
    */
   take() {
     if (this.full) { this.full = false; this.d.length = 0; return { full: true, runs: [] }; }
-    const d = this.d, pairs = [];
-    for (let i = 0; i < d.length; i += 2) pairs.push([d[i], d[i + 1]]);
-    d.length = 0;
-    pairs.sort((a, b) => a[0] - b[0]);
-    const runs = [];
-    for (const [a, b] of pairs) { const l = runs[runs.length - 1]; if (l && a <= l[1]) l[1] = Math.max(l[1], b); else runs.push([a, b]); }
+    const runs = this.merged();
     let n = 0; for (const [a, b] of runs) n += b - a;
     if (n > 0.5 * this.rows * TEXW || runs.length > 256) return { full: true, runs: [] }; // (most of it, or a scatter dearer to send piece by piece)
     const out = [];
     for (let [a, b] of runs) while (a < b) { const e = Math.min(b, (Math.floor(a / TEXW) + 1) * TEXW); out.push([a, e]); a = e; }
     return { full: false, runs: out };
   }
+  /** The texels written since the last take, as sorted, merged runs [[k0, k1]]; then nothing is pending. */
+  merged() {
+    const d = this.d, pairs = [];
+    for (let i = 0; i < d.length; i += 2) pairs.push([d[i], d[i + 1]]);
+    d.length = 0;
+    pairs.sort((a, b) => a[0] - b[0]);
+    const runs = [];
+    for (const [a, b] of pairs) { const l = runs[runs.length - 1]; if (l && a <= l[1]) l[1] = Math.max(l[1], b); else runs.push([a, b]); }
+    return runs;
+  }
+  /**
+   * What to send since the last call as a few rectangles, each one texSubImage2D: { full: true } (the whole copy: it was made or grown, or
+   * the rectangles would carry most of it) or { rects: [[x, y, w, h]] } (texels). take() sends each run of texels by itself, and a pan writes
+   * a hundred or more scattered runs a frame into the neighbor lists and the spheres: as many calls, each one a copy and a command for the
+   * browser and the driver (and on some drivers a texture the last frame still reads updated piecemeal), and past 256 of them all of the
+   * neighbor lists, 1.3 MB, at once (the REALISTIC view's pans, every dozen frames: docs/galaxy-map/gpu-stage4.md). Here a row's runs go as
+   * one span, and spans rows apart as one band of whole rows where the texels between cost less than another call (CALL_BYTES), at most
+   * MAX_RECTS a texture (the nearest bands joined till then): a few calls a texture, a little more data.
+   */
+  takeRects() {
+    if (this.full) { this.full = false; this.d.length = 0; return { full: true, rects: [] }; }
+    const runs = this.merged();
+    if (!runs.length) return { full: false, rects: [] };
+    // one span a row: [y0, y1 (exclusive), x0, x1]
+    const R = [];
+    for (let [a, b] of runs) while (a < b) { const y = Math.floor(a / TEXW), e = Math.min(b, (y + 1) * TEXW), l = R[R.length - 1]; if (l && l[0] === y) l[3] = e - y * TEXW; else R.push([y, y + 1, a - y * TEXW, e - y * TEXW]); a = e; }
+    const B = 4 * this.ch, size = (r) => (r[1] - r[0] > 1 ? TEXW * (r[1] - r[0]) : r[3] - r[2]) * B;
+    const join = (p, q) => (p[0] === q[0] ? [p[0], p[1], Math.min(p[2], q[2]), Math.max(p[3], q[3])] : [p[0], q[1], 0, TEXW]);
+    const extra = (i) => size(join(R[i], R[i + 1])) - size(R[i]) - size(R[i + 1]); // (the texels a join sends more)
+    // (neighbors joined while that costs less than the call it saves; then, past MAX_RECTS, the cheapest joins till there are that many)
+    for (let i = 0; i + 1 < R.length;) if (extra(i) <= CALL_BYTES) { R.splice(i, 2, join(R[i], R[i + 1])); if (i) i--; } else i++;
+    while (R.length > MAX_RECTS) { let b = 0, bx = Infinity; for (let i = 0; i + 1 < R.length; i++) { const x = extra(i); if (x < bx) { bx = x; b = i; } } R.splice(b, 2, join(R[b], R[b + 1])); }
+    let bytes = 0; for (const r of R) bytes += size(r);
+    if (bytes > 0.75 * this.rows * TEXW * B) return { full: true, rects: [] };
+    return { full: false, rects: R.map((r) => [r[2], r[0], r[3] - r[2], r[1] - r[0]]) };
+  }
+}
+/** takeRects: a call's cost counted as this many bytes sent (a join that sends no more than this saves a call), and the most calls a texture. */
+export const CALL_BYTES = 8192, MAX_RECTS = 16;
+/**
+ * Sorted, disjoint runs [[a, b]] (b exclusive) joined where the gap between two is at most `gap`, then, past `max`, across the smallest gaps
+ * till there are `max`: the same items sent in fewer calls (a buffer's runs: haze-gl.js, the haze's instances, as takeRects joins a texture's).
+ */
+export function joinRuns(runs, gap, max = MAX_RECTS) {
+  const R = [];
+  for (const [a, b] of runs) { const l = R[R.length - 1]; if (l && a - l[1] <= gap) l[1] = Math.max(l[1], b); else R.push([a, b]); }
+  while (R.length > max) { let k = 0; for (let i = 1; i + 1 < R.length; i++) if (R[i + 1][0] - R[i][1] < R[k + 1][0] - R[k][1]) k = i; R.splice(k, 2, [R[k][0], R[k + 1][1]]); }
+  return R;
 }
 
 /** A block allocator over a growing R32F copy (the neighbor lists, the blended neighbors, the regions' candidates): blocks of a power of two texels. */
@@ -101,7 +148,7 @@ const mix32 = (x, y, z, r) => mix1(mix1(mix1(mix1(0x9e3779b9, x), y), z), r) >>>
  * (tex.uSph, uWall, uIdx, uReg, uFac, uFlag) and the counts (cap: sphere slots, walls: wall items, nr: regions) are what the card reads.
  */
 export class BubbleWorld {
-  constructor() { this.reset(0); this.stats = { builds: 0, updates: 0, added: 0, removed: 0, ms: 0 }; this.facIndex = new Map(); this.facNames = []; }
+  constructor() { this.reset(0); this.stats = { builds: 0, updates: 0, rebases: 0, added: 0, removed: 0, ms: 0 }; this.facIndex = new Map(); this.facNames = []; }
   /** Everything forgotten, room for `cap` spheres. */
   reset(cap) {
     this.cap = cap; this.O = [0, 0, 0]; this.kS = -1; this.shade = false; this.sig = ''; this.fillSig = ''; this.n = 0;
@@ -141,13 +188,14 @@ export class BubbleWorld {
     const fsig = fill && fill.regions && fill.regions.length ? fill.sig : '-';
     const far = Math.hypot(C[0] - this.O[0], C[1] - this.O[1], C[2] - this.O[2]) > REBASE_LY;
     if (sig === this.sig && fsig === this.fillSig && kS === this.kS && shade === this.shade && !far) return false;
-    let full = kS !== this.kS || shade !== this.shade || far || this.cap < spheres.length;
+    let full = kS !== this.kS || shade !== this.shade || this.cap < spheres.length;
+    if (far && !full) this.rebase(C); // (the origin moved under the slots, not the world built afresh: a pan at 40 ly out crosses REBASE_LY every few seconds)
     // the set's spheres matched to their slots (by their place's array, the star's own, and their size and faction)
     // (stage 5: the matching's arrays kept from sync to sync, not made afresh for every panning frame)
     if (!this.inSlotBuf || this.inSlotBuf.length < spheres.length) this.inSlotBuf = new Int32Array(Math.max(256, spheres.length * 2));
     if (!this.seenBuf || this.seenBuf.length < this.cap) this.seenBuf = new Uint8Array(Math.max(256, this.cap));
     const inSlot = this.inSlotBuf.subarray(0, spheres.length).fill(-1), seen = this.seenBuf.subarray(0, this.cap).fill(0);
-    let added = 0;
+    let added = 0, pending = false;
     if (!full) {
       for (let k = 0; k < spheres.length; k++) {
         const s = spheres[k]; let q = s._wq; if (q === undefined || this.posOf[q] !== s.pos) q = this.slotOf.get(s.pos); // (stage 5: the slot the sphere was placed in, kept on it (the map's spheres are kept from frame to frame, galview.js bubbleSet), checked; else looked up by its place)
@@ -169,17 +217,40 @@ export class BubbleWorld {
       // out: the slots not in this set; in: the spheres not matched
       let removed = 0;
       for (let q = 0; q < this.cap; q++) if (this.alive[q] && !seen[q]) { this.unplace(q); removed++; }
-      const fresh = [];
-      for (let k = 0; k < spheres.length; k++) if (inSlot[k] < 0) { const q = this.freeSlots.length ? this.freeSlots.pop() : this.n; inSlot[k] = q; this.place(q, spheres[k], gf[spheres[k].fi]); fresh.push(q); }
+      const fresh = [], want = [];
+      for (let k = 0; k < spheres.length; k++) if (inSlot[k] < 0) want.push(k);
+      // (a batch of newcomers, the star field's cells coming in as a pan crosses into them, is placed ADD_MAX a frame, the nearest to the eye first:
+      // the rest the next frames (the set's signature is not kept till they are in), so no one frame links and lists them all)
+      if (want.length > ADD_MAX) {
+        const d2 = (k) => { const p = spheres[k].pos; return (p[0] - C[0]) ** 2 + (p[1] - C[1]) ** 2 + (p[2] - C[2]) ** 2; };
+        want.sort((a, b) => d2(a) - d2(b)); want.length = ADD_MAX; pending = true;
+      }
+      for (const k of want) { const q = this.freeSlots.length ? this.freeSlots.pop() : this.n; inSlot[k] = q; this.place(q, spheres[k], gf[spheres[k].fi]); fresh.push(q); }
       const linked = new Set();
       for (const q of fresh) { this.link(q, false, linked); linked.add(q); } // (two new neighbors: the pair found once, by the first of them linked)
       this.stats.updates++; this.stats.added += fresh.length; this.stats.removed += removed;
     }
     this.inSlot = Int32Array.from(inSlot);
     this.finish(fill, gf, spheres);
-    this.sig = sig; this.fillSig = fsig;
+    // (a full build sends everything anyway: the neighbor lists' copy given room to grow by half, so the blocks a pan moves about do not
+    // outgrow it a few seconds later, a new storage on the card and all 1.3 MB of it sent again in the middle of the pan)
+    if (full) this.tex.uIdx.ensure(Math.ceil(this.blocks.top * IDX_ROOM));
+    this.sig = pending ? '' : sig; this.fillSig = fsig; this.pending = pending;
     this.stats.ms = (typeof performance !== 'undefined' ? performance.now() : 0) - t0;
     return true;
+  }
+  /**
+   * The origin moved to the camera C (rounded) under the world: every slot's numbers, the walls' planes and the regions written relative to it
+   * again, the grid's cells keyed again; the neighbors, walls, groups and lists stand (none of them depends on where the origin is). A full
+   * build did this before: every sphere linked again and all of it sent up, every REBASE_LY of a pan.
+   */
+  rebase(C) {
+    const O = C.map((v) => Math.round(v)), d0 = O[0] - this.O[0], d1 = O[1] - this.O[1], d2 = O[2] - this.O[2];
+    for (let q = 0; q < this.n; q++) if (this.alive[q]) { this.x[q] -= d0; this.y[q] -= d1; this.z[q] -= d2; this.dirtySph.add(q); }
+    for (let w = 0; w < this.wcap; w++) if (this.wi[w] >= 0) { this.wk[w] -= this.wn[3 * w] * d0 + this.wn[3 * w + 1] * d1 + this.wn[3 * w + 2] * d2; this.wDirty.add(w); }
+    this.O = O; this.wallsChanged = true; this.regKey = null;
+    this.regrid(this.cs);
+    this.stats.rebases++;
   }
   /** Sphere s in slot q (its numbers relative to the origin), in its grid cell; no neighbors yet. */
   place(q, s, g) {
@@ -279,7 +350,7 @@ export class BubbleWorld {
       // ones; a removed sphere that held two or more partners may have split its group, which a short walk from one of them usually rules
       // out by finding the others, else its pieces are walked and the pieces other than the first numbered afresh)
       const setGrp = (i, g) => { const o = this.grp[i]; if (o === g) return; if (o >= 0) this.grpSize.set(o, (this.grpSize.get(o) || 1) - 1); if (g >= 0) this.grpSize.set(g, (this.grpSize.get(g) || 0) + 1); this.grp[i] = g; this.dirtySph.add(i); };
-      const walk = (a, g, limit = Infinity, stopAt = null) => { // (the group of a, breadth first, numbered g (null: left as it is); at most limit spheres, or until every one of stopAt is reached; returns the spheres reached: { has(j), list }, good until the next walk)
+      const walk = (a, g, limit = Infinity, stopAt = null, whole = false) => { // (the group of a, breadth first, numbered g (null: left as it is); at most limit spheres, or until every one of stopAt is reached; returns the spheres reached: { has(j), list }, good until the next walk)
         // (stage 5: the spheres reached marked in an array kept for it, by a number for each walk, not a Set: a dense cluster's group is thousands)
         if (!this.walkSeen || this.walkSeen.length < this.n) this.walkSeen = new Int32Array(Math.max(256, 2 * this.n));
         const S = this.walkSeen, st = (this.walkStamp = (this.walkStamp || 0) + 1), queue = [a], want = stopAt ? new Set(stopAt) : null;
@@ -288,15 +359,22 @@ export class BubbleWorld {
         for (let h = 0; h < queue.length && queue.length <= limit && left !== 0; h++) {
           const i = queue[h];
           if (g !== null) setGrp(i, g);
-          for (const j of this.bl[i]) if (S[j] !== st) { if (g !== null && !this.fullBuild && this.grp[j] === g) continue; S[j] = st; queue.push(j); if (want && want.has(j)) left--; } // (renumbering: a sphere already of the number is of the group already, its side is not walked again)
+          for (const j of this.bl[i]) if (S[j] !== st) { if (g !== null && !this.fullBuild && !whole && this.grp[j] === g) continue; S[j] = st; queue.push(j); if (want && want.has(j)) left--; } // (renumbering: a sphere already of the number is of the group already, its side is not walked again)
         }
         return { has: (j) => S[j] === st, list: queue };
       };
       this.sinceRelabel++;
       if (this.fullBuild || (this.relabelDue && this.sinceRelabel >= RELABEL_FRAMES)) {
         this.relabelDue = false; this.sinceRelabel = 0;
-        const done = new Uint8Array(this.n);
-        for (let a = 0; a < this.n; a++) { if (done[a] || !this.alive[a] || !this.bl[a].length) continue; const g = this.nextGrp++; for (const i of walk(a, g).list) done[i] = 1; }
+        // (a relabel keeps the numbers: each group walked takes the number its first sphere had, if no group walked before took it, so only a
+        // split-off piece is numbered afresh. Numbered afresh, every sphere's texels changed and all the spheres went up at once, mid-pan)
+        const done = new Uint8Array(this.n), claimed = new Set();
+        for (let a = 0; a < this.n; a++) {
+          if (done[a] || !this.alive[a] || !this.bl[a].length) continue;
+          const o = this.grp[a], g = !this.fullBuild && o >= 0 && !claimed.has(o) ? o : this.nextGrp++;
+          claimed.add(g);
+          for (const i of walk(a, g, Infinity, null, true).list) done[i] = 1;
+        }
       } else {
         for (const P0 of this.blSplit) {
           const P = P0.filter((p) => this.alive[p]);
@@ -454,4 +532,32 @@ export function binWorldCPU(world, cam, view, { tile = 8, kS = world.kS, reach =
     out.s.push(s); out.g.push(g); out.w.push(w); out.r.push(r);
   }
   return out;
+}
+
+/**
+ * The world's panning code run once, on a small made-up field, before a pan needs it: a scratch world built, then updated over PREWARM_FRAMES
+ * frames of a pan (spheres in and out, their neighbors, walls, groups and lists) with each texture's rectangles taken. Until a function has
+ * run a while, the browser interprets it, many times slower than once compiled: the first panning frames after the map opened cost 60 to 90 ms
+ * more than the next ones on SwiftShader's processor (docs/galaxy-map/gpu-stage4.md section 5). bubbles-gl.js calls it when the processor is
+ * idle after the map's first build. Returns the ms it took; once a page.
+ */
+export const PREWARM_FRAMES = 16;
+let prewarmed = false;
+export function prewarmWorld() {
+  if (prewarmed) return 0;
+  prewarmed = true;
+  const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+  let s = 12345;
+  const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 2 ** 32; };
+  const all = [];
+  for (let i = 0; i < 900; i++) all.push({ pos: [(rnd() - 0.5) * 120, (rnd() - 0.5) * 120, (rnd() - 0.5) * 20], r: 1.2 + rnd() * 4, fi: Math.floor(rnd() * 2) });
+  const w = new BubbleWorld(), facs = ['a', 'b'], cols = [[255, 205, 110], [120, 200, 255]];
+  for (let f = 0; f <= PREWARM_FRAMES; f++) {
+    const cx = -20 + f * 1.5, set = all.filter((q) => Math.abs(q.pos[0] - cx) < 25 && Math.abs(q.pos[1]) < 25);
+    if (f === PREWARM_FRAMES) set.length = Math.max(0, set.length - 3); // (a removal that may split a group: the relabel's walk)
+    w.relabelDue = w.relabelDue || f === PREWARM_FRAMES; w.sinceRelabel = f === PREWARM_FRAMES ? RELABEL_FRAMES : w.sinceRelabel;
+    w.sync(set, facs, cols, null, { kS: 2, C: [cx + (f === PREWARM_FRAMES ? REBASE_LY + 1 : 0), -40, 20] }); // (the last frame far from the origin: the rebase too)
+    for (const T of Object.values(w.tex)) T.takeRects();
+  }
+  return (typeof performance !== 'undefined' ? performance.now() : 0) - t0;
 }

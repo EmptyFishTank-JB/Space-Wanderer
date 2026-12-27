@@ -97,7 +97,7 @@ test('a camera that only moves changes nothing: no sync work, nothing to send up
   assert.equal(w.sync(S, FACS, COLS, null, { kS: 2, C: [5, -55, 22] }), false);
   for (const [k, t] of Object.entries(w.tex)) { const r = t.take(); assert.ok(!r.full && r.runs.length === 0, `${k}: nothing to send`); }
   assert.equal(w.sync(S, FACS, COLS, null, { kS: 2, C: [REBASE_LY + 10, -60, 20] }), true, 'far from the origin: built again round the camera');
-  assert.equal(w.stats.builds, 2);
+  assert.equal(w.stats.builds + w.stats.rebases, 2); // (2026-12-27, galmap-hitch: a far camera moves the origin under the world, a rebase, not a full build)
 });
 
 test('the texture copies send their changed runs, merged, none across a row', () => {

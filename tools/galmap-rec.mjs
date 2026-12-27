@@ -91,7 +91,7 @@ const T = {};
 const cases = opt('--cases', '') ? opt('--cases', '').split(',') : Object.keys(STAGE3_CASES);
 const out = { frames: FRAMES, binning: BG.bubbleBinning ? BG.bubbleBinning() : 'stage 3', rows: [] };
 console.log(`binning: ${BG.bubbleBinning ? BG.bubbleBinning() : 'stage 3 (before stage 4)'} (the processor's time on the card's path; the stand-in card does nothing)`);
-console.log('case          motion  cpu med  rec med  rec p90  rec mean  up kB/frame  calls  tex kB  buf kB  draws  readback  world ms');
+console.log('case          motion  cpu med  rec med  rec p90  rec mean  rec max@i  up kB/frame  calls  tex kB  buf kB  draws  readback  world ms');
 const med = (v) => v.slice().sort((a, b) => a - b)[v.length >> 1], p90 = (v) => v.slice().sort((a, b) => a - b)[Math.floor(v.length * 0.9)];
 for (const name of cases) for (const motion of MOTIONS) {
   const o0 = { ...STAGE3_CASES[name], gpu: true, finish: false, fillSync: false, keepRecs: true, budget: STAR_BUDGET_GPU, territory: opt('--territory', 'bubbles'), deck: opt('--deck', '') !== 'off', fieldKey: `${name}|node` };
@@ -108,9 +108,9 @@ for (const name of cases) for (const motion of MOTIONS) {
   }
   if (PROFILE) await PROFILE.stop(`${name}-${motion}`);
   const col = (k) => rows.map((r) => r[k]);
-  const r = { name, motion, cpuMedian: med(col('cpu')), recMedian: med(col('ms')), recP90: p90(col('ms')), recMean: col('ms').reduce((a, b) => a + b, 0) / rows.length, upKB: med(col('bytes')) / 1024, calls: med(col('calls')), texKB: med(col('textures')) / 1024, bufKB: med(col('buffers')) / 1024, draws: med(col('draws')), readbacks: Math.max(...col('readbacks')), worldMs: med(col('worldMs')) };
+  const r = { name, motion, cpuMedian: med(col('cpu')), recMedian: med(col('ms')), recP90: p90(col('ms')), recMean: col('ms').reduce((a, b) => a + b, 0) / rows.length, upKB: med(col('bytes')) / 1024, calls: med(col('calls')), texKB: med(col('textures')) / 1024, bufKB: med(col('buffers')) / 1024, draws: med(col('draws')), readbacks: Math.max(...col('readbacks')), worldMs: med(col('worldMs')), recMax: Math.max(...col('ms')), recMaxAt: col('ms').indexOf(Math.max(...col('ms'))), perFrame: col('ms').map((v) => +v.toFixed(2)), perFrameCpu: col('cpu').map((v) => +v.toFixed(2)), perFrameWorld: col('worldMs').map((v) => +v.toFixed(2)), perFrameKB: col('bytes').map((v) => Math.round(v / 1024)) }; // (the worst frame and which it was: a pan's first frames run code not yet compiled, bubbles-world.js prewarmWorld)
   out.rows.push(r);
-  console.log(`${name.padEnd(13)} ${motion.padEnd(6)} ${r.cpuMedian.toFixed(2).padStart(8)} ${r.recMedian.toFixed(2).padStart(8)} ${r.recP90.toFixed(2).padStart(8)} ${r.recMean.toFixed(2).padStart(9)} ${r.upKB.toFixed(1).padStart(12)} ${String(r.calls).padStart(6)} ${r.texKB.toFixed(1).padStart(7)} ${r.bufKB.toFixed(1).padStart(7)} ${String(r.draws).padStart(6)} ${String(r.readbacks).padStart(9)} ${r.worldMs.toFixed(2).padStart(9)}`);
+  console.log(`${name.padEnd(13)} ${motion.padEnd(6)} ${r.cpuMedian.toFixed(2).padStart(8)} ${r.recMedian.toFixed(2).padStart(8)} ${r.recP90.toFixed(2).padStart(8)} ${r.recMean.toFixed(2).padStart(9)} ${`${r.recMax.toFixed(1)}@${r.recMaxAt}`.padStart(10)} ${r.upKB.toFixed(1).padStart(12)} ${String(r.calls).padStart(6)} ${r.texKB.toFixed(1).padStart(7)} ${r.bufKB.toFixed(1).padStart(7)} ${String(r.draws).padStart(6)} ${String(r.readbacks).padStart(9)} ${r.worldMs.toFixed(2).padStart(9)}`);
 }
 void T;
 if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify(out, null, 1));

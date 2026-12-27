@@ -18,11 +18,12 @@ import { galmapShooter } from './galmap-shot.js';
 import { STAGE3_CASES } from './galmap-cases.js';
 import { STAR_BUDGET_GPU } from '../src/flight/panels.js';
 import { gridContext } from '../src/flight/hudfont.js';
+import { bubbleUploads } from '../src/render/gpu/bubbles-gl.js';
 
 /** The stage 3 views (budget: the card's, as the game gives it; the processor's own 3,000 is used when gpu is false): galmap-cases.js (tools/galmap-rec.mjs takes them too). */
 export const CASES = STAGE3_CASES;
 
-const N = { readPixels: 0, getImageData: 0, pictures: 0, tables: 0, tableBytes: 0, buffers: 0, bufferBytes: 0, composites: 0, copies: 0, draws: 0, ops2d: 0 };
+const N = { readPixels: 0, getImageData: 0, pictures: 0, tables: 0, tableBytes: 0, buffers: 0, bufferBytes: 0, composites: 0, copies: 0, draws: 0, ops2d: 0, links: 0, texAllocs: 0, bufAllocs: 0, fillDone: 0 };
 const zero = () => { for (const k of Object.keys(N)) N[k] = 0; };
 const isPicture = (v) => v && typeof v === 'object' && !ArrayBuffer.isView(v) && (typeof ImageData !== 'undefined' && v instanceof ImageData || typeof v.width === 'number');
 const bytesOf = (v) => (ArrayBuffer.isView(v) ? v.byteLength : 0);
@@ -39,6 +40,9 @@ for (const C of [globalThis.HTMLCanvasElement, globalThis.OffscreenCanvas]) {
 }
 const GL = globalThis.WebGL2RenderingContext && WebGL2RenderingContext.prototype;
 wrap(GL, 'readPixels', () => { N.readPixels++; });
+wrap(GL, 'linkProgram', () => { N.links++; }); // (a program built: a shader compile, the commonest one-off hitch on a real card)
+for (const n of ['texImage2D', 'texImage3D', 'texStorage2D', 'texStorage3D']) wrap(GL, n, () => { N.texAllocs++; }); // (a texture (re)allocated, not updated in place)
+wrap(GL, 'bufferData', () => { N.bufAllocs++; }); // (a buffer (re)allocated, not updated in place)
 for (const n of ['texImage2D', 'texSubImage2D', 'texImage3D', 'texSubImage3D']) wrap(GL, n, (a) => { const src = a[a.length - 1]; if (isPicture(src)) N.pictures++; else if (ArrayBuffer.isView(src)) { N.tables++; N.tableBytes += bytesOf(src); } });
 wrap(GL, 'bufferData', (a) => { N.buffers++; N.bufferBytes += typeof a[1] === 'number' ? 0 : bytesOf(a[1]); });
 wrap(GL, 'bufferSubData', (a) => { N.buffers++; N.bufferBytes += bytesOf(a[2]); });
@@ -78,10 +82,13 @@ window.stage3 = {
     for (let i = 0; i < frames; i++) {
       zero();
       const info = shoot({ ...o0, ...at(i), frames: 1 });
-      rows.push({ ms: info.ms, recMs: gpu ? info.ms - info.geo.ms : info.ms, cardMs: gpu ? info.geo.ms : 0, ...N, geoOnCard: info.geo.gpu, full: !!info.geo.full, bubblesOnCard: info.drawn.gpu, drawnStars: info.drawnStars });
+      rows.push({ ms: info.ms, recMs: gpu ? info.ms - info.geo.ms : info.ms, cardMs: gpu ? info.geo.ms : 0, ...N, geoOnCard: info.geo.gpu, full: !!info.geo.full, bubblesOnCard: info.drawn.gpu, drawnStars: info.drawnStars, fillBusy: !!info.drawn.fillBusy, fillRegions: info.drawn.fillRegions, step: info.drawn.step, worldMs: bubbleUploads.worldMs, builds: bubbleUploads.builds, updates: bubbleUploads.updates });
     }
     const med = (k) => { const v = rows.map((r) => r[k]).sort((a, b) => a - b); return v[v.length >> 1]; };
     const out = { name, gpu, frames, drawnStars: rows[0].drawnStars, geoOnCard: rows.every((r) => r.geoOnCard), bubblesOnCard: rows.every((r) => r.bubblesOnCard), msMedian: med('ms'), msMean: rows.reduce((a, r) => a + r.ms, 0) / rows.length, recMs: med('recMs'), recP90: rows.map((r) => r.recMs).sort((a, b) => a - b)[Math.floor(rows.length * 0.9)], cardMs: med('cardMs'), full: rows.every((r) => r.full) };
+    // the worst frame (a hitch: a one-off rebuild, an upload, a program built on first use), which frame it was, and its card share and uploads
+    const wi = rows.reduce((b, r, i) => (r.ms > rows[b].ms ? i : b), 0), w = rows[wi];
+    Object.assign(out, { msMax: w.ms, msMaxAt: wi, recMax: w.recMs, cardMax: w.cardMs, maxBuffers: w.buffers, maxBufferBytes: w.bufferBytes, maxTables: w.tables, maxTableBytes: w.tableBytes, msP90: rows.map((r) => r.ms).sort((a, b) => a - b)[Math.floor(rows.length * 0.9)], perFrame: rows.map((r) => +r.ms.toFixed(2)), worst: w, frameRows: rows });
     for (const k of Object.keys(N)) out[k] = med(k);
     return out;
   },

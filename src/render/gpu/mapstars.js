@@ -152,13 +152,20 @@ export class StarDeck {
     this.cap = cap; this.lo = 0; this.hi = this.n - 1; this.resized = true;
   }
   /**
-   * A frame starts: key (what every slot's static numbers depend on: the view, the POPULATION SCALING row), C (the camera, ly). A new key, or the
-   * camera REBASE_LY from the origin, and every slot is written again. Returns whether the slots were all let go.
+   * A frame starts: key (what every slot's static numbers depend on: the view, the POPULATION SCALING row), C (the camera, ly). A new key and every
+   * slot is written again; the camera REBASE_LY from the origin and the slots' places are moved to a new one where they are (2026-12-27: they were
+   * written again, the 12,000 records' numbers worked out afresh in one frame, every REBASE_LY of a pan). Returns whether the slots were all let go.
    */
   begin(key, C) {
     this.frame++; this.stats.wrote = 0;
     const far = Math.hypot(C[0] - this.O[0], C[1] - this.O[1], C[2] - this.O[2]) > REBASE_LY;
-    if (key !== this.key || far) {
+    if (key === this.key && far) { // (only the origin moved: the slots' places moved under it in place, the records' numbers not worked out again; the range sent)
+      const O = [Math.round(C[0]), Math.round(C[1]), Math.round(C[2])], f = this.f;
+      for (let i = 0; i < this.n; i++) { const s = this.recs[i]; if (!s) continue; const o = i * SLOT, p = s.pos; f[o] = p[0] - O[0]; f[o + 1] = p[1] - O[1]; f[o + 2] = p[2] - O[2]; } // (from the star's own place, as write() puts it: no float error carried from one origin to the next)
+      this.O = O; this.lo = 0; this.hi = this.n - 1; this.whole = true; this.moved = true;
+      return false;
+    }
+    if (key !== this.key) {
       this.key = key; this.O = [Math.round(C[0]), Math.round(C[1]), Math.round(C[2])];
       this.sig.length = 0; // (every record's numbers written again)
       this.lo = 0; this.hi = this.n - 1; this.moved = true;

@@ -7,7 +7,7 @@
 // selection.
 import { renderBubbles, renderScene, buildScene, nextStep, BUBBLE_MS, BUBBLE_HARD_MS, BUBBLE_MAX, bubbleSmooth } from '../render/bubbles3d.js';
 import { FillCache, bubbleClose } from '../render/bubblefill.js';
-import { renderBubblesGpu, gpuStepState, bubbleBinning } from '../render/gpu/bubbles-gl.js';
+import { renderBubblesGpu, gpuStepState, bubbleBinning, bubblesPending } from '../render/gpu/bubbles-gl.js';
 import { territoryOf, drawHaze } from './territory.js';
 import { mapGlGeneration } from '../render/gpu/mapgl.js';
 import { smoothingNow } from './tolerances.js';
@@ -122,6 +122,7 @@ export function drawBubbles(ctx, bubbles, cam, W, H, t = 0, view = { x0: 0, y0: 
   for (const v of [...cam.C, ...cam.f, cam.cx, cam.cy, cam.foc]) sig += `,${Math.round(v * 1e4)}`;
   hs = setHash(bubbles); // (stage 5: kept on a set that stands from frame to frame, galview.js bubbleSet)
   sig += `,${bubbles.facs.join()},${hs},${fillOn ? fillOn.sig : '-'}`;
+  if (path === 'gpu' && bubblesPending()) bubSig = ''; // (the card's world has newcomers still to place, ADD_MAX a frame: drawn again till they are in, the map still or not)
   if (settling && sig !== bubSig) {
     const cols = bubbles.facs.map((f) => FACTION_C[f] || [200, 200, 200]), t1 = performance.now();
     if (!settleJob || settleJob.sig !== sig) settleJob = { sig, sc: buildScene(bubbles.spheres, cols, cam, { w: W, h: H }, view, { max: opts.max || STILL_MAX, fill: fillOn, smoothMode }), t: tsUse / BUBBLE_FPS, y: view.y0, rows: 6, ms: 0 };
