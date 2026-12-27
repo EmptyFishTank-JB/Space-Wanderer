@@ -1,0 +1,21 @@
+{
+ "card": "SwiftShader",
+ "viewport": "640x360, render scale 1",
+ "materials": true,
+ "frames": [
+  {
+   "view": "earth-sahara-v3",
+   "way": "before",
+   "medianMs": 1433.3,
+   "patches": 201,
+   "materials": 13
+  },
+  {
+   "view": "earth-sahara-v3",
+   "way": "nomat",
+   "medianMs": 616.6,
+   "patches": 201,
+   "materials": 0
+  }
+ ]
+}
