@@ -148,6 +148,10 @@ export function keepNextWorld(seed, systemId) {
 }
 /** Whether the next world out from Mavis 1102 is kept as generated in this system. */
 export const nextWorldKept = (seed, systemId) => keepGen.has(`${seed}|${systemId}`);
+/** Let go of the kept worlds of this galaxy in systems other than `systemId` (the flight's): once you've left the system, the ice giant is there when you come back. */
+export function releaseNextWorldsBut(seed, systemId) {
+  for (const key of [...keepGen]) { const i = key.indexOf('|'); if (+key.slice(0, i) === seed && key.slice(i + 1) !== systemId) { keepGen.delete(key); forgetSystem(seed, key.slice(i + 1)); } }
+}
 /** For tests and tools: every system back to the ice giant. */
 export function releaseNextWorlds() { for (const key of keepGen) { const i = key.indexOf('|'); forgetSystem(+key.slice(0, i), key.slice(i + 1)); } keepGen.clear(); }
 

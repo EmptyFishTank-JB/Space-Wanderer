@@ -11,6 +11,7 @@ import { weatherOf } from '../src/flight/atmosphere.js';
 import { MW1_SEED } from '../src/space/world.js';
 import { boltGrow } from '../src/flight/lightning.js';
 import { gpuAir } from '../src/flight/gpu-air-draw.js';
+import { iceGiantAt, keepNextWorld, releaseNextWorlds } from '../src/space/authored.js';
 
 const data = await loadData();
 const S = stageOf(4, data.space), sky0 = skyFor(S.seed, S.scene.sys, data.space);
@@ -18,7 +19,19 @@ const mavis = { id: 'mavis', scene: S.scene, sky: S.skyOf ? S.skyOf(sky0) : sky0
 const gs = systemScene(MW1_SEED, 'mw1:0.0.0.14', data.space, 0);
 advance(gs, 0);
 const gen = { id: 'gen', scene: gs, sky: skyFor(MW1_SEED, gs.sys, data.space), b: gs.byId.p9, wt: 0 };
-const GIANTS = { mavis, gen };
+// the ice giant beside Mavis 1102 (authored.js ICE_GIANT, docs/ice-giant/): 'ice' as it is; 'icegen' the same world drawn as a plain generated ice giant (no look: before);
+// 'icewas' the world it was made from, as generated (a save sitting there keeps it: before, from orbit)
+const IA = iceGiantAt(MW1_SEED, data.space);
+const iceScene = (mod) => { const sc = systemScene(MW1_SEED, IA.systemId, data.space, 0); advance(sc, 0); if (mod) mod(sc); return { scene: sc, sky: skyFor(MW1_SEED, sc.sys, data.space), wt: 0 }; };
+const ice = { id: 'ice', ...iceScene() };
+ice.b = ice.scene.byId[IA.bodyId];
+const icegen = { id: 'icegen', ...iceScene((sc) => { const b = sc.byId[IA.bodyId]; b.id = `${IA.bodyId}x`; b.b = { ...b.b, id: b.id, look: undefined, authored: undefined, generated: undefined }; sc.byId[b.id] = b; }) };
+icegen.b = icegen.scene.byId[`${IA.bodyId}x`];
+keepNextWorld(MW1_SEED, IA.systemId);
+const icewas = { id: 'icewas', ...iceScene() };
+icewas.b = icewas.scene.byId[IA.bodyId];
+releaseNextWorlds();
+const GIANTS = { mavis, gen, ice, icegen, icewas };
 
 const D2R = Math.PI / 180;
 /** The world direction of a place on a giant (lat, lon on its turning face). */
@@ -46,6 +59,7 @@ function camAt(G, o) {
 /** Each view: giant, camera, and what else (bolt: a lightning stroke struck now; vel: the ship's speed, m/s forward). */
 const VIEWS = {
   orbit: { radii: 1.55, storm: true, pitch: Math.PI / 2 - 0.001 },
+  far: { radii: 3.6, mu: 0.8, pitch: Math.PI / 2 - 0.001 },
   high900: { alt: 900, pitch: 0.75, mu: 0.55 },
   alt600: { alt: 600, pitch: 0.6, mu: 0.55 },
   alt500: { alt: 500, pitch: 0.6, mu: 0.55 },
@@ -81,7 +95,7 @@ function strike(r, t, giant) {
 /** One view of one giant ('mavis:alt500'), after `warm` frames; o.post: settings over POST. Returns { url (320 x 180), ms (median of the frames timed), air, syncs, readbacks, renderer }. */
 async function shot(name, o = {}) {
   const [gid, view] = name.split(':'), G = GIANTS[gid];
-  const V = gid === 'gen' && view === 'orbit' ? { radii: 1.55, mu: 0.75, pitch: Math.PI / 2 - 0.001 } : VIEWS[view]; // (the generated giant's storm is on its night side: seen from the day)
+  const V = (gid === 'gen' || gid === 'icewas') && view === 'orbit' ? { radii: 1.55, mu: 0.75, pitch: Math.PI / 2 - 0.001 } : VIEWS[view]; // (the generated giant's storm is on its night side: seen from the day)
   const decision = gpuDecide('gpu', location.search);
   if (decision.path !== 'gpu') return { error: decision.reason };
   const r = renderers[gid] || (renderers[gid] = new GraphicsRenderer());

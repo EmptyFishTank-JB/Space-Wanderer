@@ -9,6 +9,7 @@ import { initPrisoners } from '../space/prisoners.js';
 import { ensureStories } from '../space/paxstories.js';
 import { getSystem, exemptFromVariants } from '../space/system.js';
 import { MW1_SEED } from '../space/world.js';
+import { iceGiantAt, keepNextWorld } from '../space/authored.js';
 
 export const SNAPSHOT_KEY = 'deep-space-terrarium.snapshot';
 export const BACKUP_KEY = 'deep-space-terrarium.snapshot.prev';
@@ -88,7 +89,14 @@ export function migrate(state, version, data = null) {
     // a voyage begun in the old galaxy (removed): it carries on in the Milky Way, the ship back at the voyage's start there
     initSpace(state, data);
   }
+  if (version < 13 && data && state.space) {
+    // the ice giant beside Mavis 1102 (authored.js ICE_GIANT), remade from the next world out: a voyage parked at that world, or on its way there, keeps it as it was generated
+    const at = iceGiantAt(state.space.galaxySeed, data.space), f = state.ship && state.ship.flight, id = at && at.bodyId;
+    const its = (x) => typeof x === 'string' && (x === id || new RegExp(`^${id}m\\d+$`).test(x));
+    if (at && at.made === 'remade' && state.space.systemId === at.systemId && f && (its(f.at) || its(f.target && f.target.body))) state.space.nextWorldKept = [at.systemId];
+  }
   if (state.space) for (const id of state.space.variantExempt || []) exemptFromVariants(state.space.galaxySeed, id);
+  if (state.space) for (const id of state.space.nextWorldKept || []) if (id === state.space.systemId) keepNextWorld(state.space.galaxySeed, id); // (while the voyage is still in that system)
   state.version = STATE_VERSION;
   return state;
 }
