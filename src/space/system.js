@@ -26,6 +26,9 @@ export function exemptFromVariants(seed, id) {
   cache.delete(key);
 }
 
+/** Drop a system from the cache, so it's made again next time it's asked for (authored.js keepNextWorld). */
+export function forgetSystem(seed, id) { cache.delete(`${seed}|${id}`); }
+
 /**
  * Whether a star's system is made by hand whole rather than generated: Sol, when the Solar System's
  * data is loaded (space.sol, data/sol.json), and the real systems the space data has (space.real, data/realsystems.json:

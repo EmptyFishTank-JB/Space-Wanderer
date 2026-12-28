@@ -466,6 +466,68 @@ const NEPTUNE_WEATHER = {
   haze: [70, 110, 190], deck: [72, 110, 200], trough: [36, 56, 130], edge: [232, 240, 252], flowK: 0.2, detailK: 0.5,
 };
 
+// ───────────────────────── the ice giant beside Mavis 1102 ─────────────────────────
+/**
+ * The ice giant beside Mavis 1102 (authored.js ICE_GIANT; the owner's find, Wren 4061 g: pale blue with white streaks and
+ * bands): light blue and turquoise, softly banded, the methane's blue deepest in the middle latitudes and paler toward the
+ * poles, its north hooded brighter; white bands and streaks drawn out along the jets; touches of other colors here and
+ * there (a lavender sheen, a pale sea green, a faint gold); a faint dark storm spot at 24°S with white clouds along its
+ * southern edge, a smaller one at 41°N with a bright core, and a few white ovals. The same in every galaxy.
+ */
+const ICE_PAL = { a: [128, 196, 214], c: [190, 230, 236], dark: [70, 128, 170] };
+const ICE_BANDS = [
+  [-90, [160, 206, 226]], [-66, [138, 192, 228]], [-52, [112, 172, 218]], [-40, [128, 190, 226]], [-30, [100, 168, 214]], [-17, [122, 194, 220]],
+  [-6, [150, 210, 230]], [6, [138, 204, 226]], [17, [108, 178, 216]], [30, [104, 170, 214]], [44, [120, 186, 224]], [54, [94, 156, 208]], [68, [136, 194, 226]], [80, [176, 220, 234]],
+];
+const ICE_STORM_LON = 140;
+function iceFace(P, s, x, y, z) {
+  const la0 = latOf(y), lo = lonOf(x, z), la = la0 + (vfbm(x * 2.4, y * 6, z * 2.4, s, 3) - 0.5) * 3.2 + 0.8 * Math.sin((lo * R) * 2 + 1.1);
+  let c = bands(ICE_BANDS, la, 3);
+  // turquoise in the bands either side of the equator and in the south's middle latitudes, waxing and waning round the world
+  const tq = (0.5 + 1.1 * vfbm(x * 1.5, y * 0.6, z * 1.5, s + 11, 2)) * (band(la, 12, 9) + band(la, -24, 8) + 0.8 * band(la, 37, 6) + 0.6 * band(la, -58, 7));
+  c = mix(c, [64, 198, 180], clamp01(tq) * 0.85);
+  // soft banding: a slight ripple of light and dark between the bands, and the streaks along them
+  const st = vfbm(x * 4, y * 34, z * 4, s + 3, 3), fine = vfbm(x * 9, y * 70, z * 9, s + 5, 2);
+  c = mul(c, 1 + 0.04 * Math.sin(la * R * 11) + (st - 0.5) * 0.1 + (fine - 0.5) * 0.05);
+  // white bands, broken along their length as the jets draw them out
+  const brk = (k, cut) => clamp01((vfbm(x * 6, y * 44, z * 6, s + k, 2) - cut) * 3.5);
+  c = mix(c, [234, 246, 250], band(la, -36.5, 2.3) * (0.4 + 0.6 * brk(21, 0.35)) * 0.9);
+  c = mix(c, [232, 244, 250], band(la, 24, 1.9) * (0.35 + 0.65 * brk(23, 0.4)) * 0.85);
+  c = mix(c, [236, 246, 250], band(la, 59, 1.4) * brk(25, 0.45) * 0.75);
+  c = mix(c, [226, 240, 246], band(la, -8, 1.1) * brk(27, 0.55) * 0.5);
+  // bright streaks in the middle latitudes
+  const cir = clamp01((st - 0.62) * 5) * (band(la, 31, 7) + band(la, -44, 6) + 0.5 * band(la, 3, 5));
+  c = mix(c, [238, 246, 250], cir * 0.7);
+  // touches of other colors here and there: a lavender sheen, a pale sea green, a faint gold
+  const tint = (k, sx) => smooth(0.58, 0.7, vfbm(x * sx, y * sx * 2.5, z * sx, s + k, 3));
+  c = mix(c, [156, 150, 214], tint(41, 2.2) * band(la, -50, 6) * 0.7);
+  c = mix(c, [146, 214, 160], tint(43, 2.6) * band(la, 10, 6) * 0.6);
+  c = mix(c, [218, 204, 150], tint(45, 3) * (band(la, 46, 4) + band(la, -20, 3)) * 0.55);
+  c = mix(c, [178, 150, 200], tint(47, 4) * 0.3);
+  // the north hooded brighter
+  c = mix(c, [206, 236, 240], smooth(66, 84, la) * 0.55);
+  if (la0 > -50 && la0 < 50) {
+    // the faint dark storm at 24°S, white clouds along its southern edge; the smaller one at 41°N with its bright core; white ovals
+    const g = oval(la0, lo, -24, ICE_STORM_LON, 4.2, 9);
+    c = mix(c, [58, 112, 168], smooth(0.3, 0.75, g) * 0.55);
+    c = mix(c, [80, 140, 186], smooth(0.08, 0.3, g) * 0.3);
+    c = mix(c, [240, 246, 252], Math.max(oval(la0, lo, -29.2, ICE_STORM_LON + 3, 1.1, 5.5), oval(la0, lo, -27.6, ICE_STORM_LON - 7, 0.8, 3.2) * 0.8) * 0.8);
+    const d2 = oval(la0, lo, 41, ICE_STORM_LON + 160, 2.2, 4);
+    c = mix(mix(c, [64, 120, 172], smooth(0.25, 0.6, d2) * 0.5), [224, 240, 248], smooth(0.75, 0.95, d2) * 0.6);
+    for (const [ola, olo, r] of [[-33, 260, 1.2], [18, 40, 1], [-12, 300, 0.9]]) c = mix(c, [236, 246, 250], oval(la0, lo, ola, olo, r, r * 2) * 0.75);
+  }
+  return c;
+}
+/** Its winds: a broad retrograde equatorial jet and strong prograde jets near ±60° (as the Sun's ice giants have), its dark storm turning anticlockwise (south: an anticyclone). */
+const ICE_WEATHER = {
+  id: 'mavis_ice', referenceTempK: 80,
+  jets: [{ latitude: 0, width: 24 * R, eastMS: -220 }, { latitude: 58 * R, width: 13 * R, eastMS: 200 }, { latitude: -60 * R, width: 13 * R, eastMS: 210 }, { latitude: -36 * R, width: 3 * R, eastMS: 60 }],
+  storm: { latitude: -24 * R, longitude: ICE_STORM_LON * R, width: 4.2 * R, driftRadS: 0, windMS: 90 },
+  // (the air's colors: a cold methane haze, a pale blue deck, a deep turquoise-blue under it, the white of its bands; hazier than a gas giant's and its deck thinner)
+  haze: [128, 196, 220], deck: [150, 210, 224], trough: [66, 130, 176], edge: [234, 246, 250], hazeK: 2.2, deckK: 0.85, flowK: 0.25, detailK: 0.6,
+  methane: 1, // (the deep light bluer, not redder: methane takes the red out of the starlight as it goes down: haze.js, gpu-air-glsl.js)
+};
+
 // ───────────────────────── the inner worlds ─────────────────────────
 /**
  * Mercury: gray, cratered all over, darker bluish low-reflectance patches and brighter smooth plains (the northern
@@ -1129,6 +1191,7 @@ export const LOOKS = {
   jupiter: { palette: JUPITER_PAL, face: jupiterFace, weather: JUPITER_WEATHER, rim: [200, 196, 190], field: { exposure: 0.75, rim: [150, 190, 255], stormPaint: 'bake', eyeK: 0.15 } },
   saturn: { palette: SATURN_PAL, face: saturnFace, weather: SATURN_WEATHER, rim: [222, 206, 166], field: { streakK: 0.6, billK: 0.6, rim: [170, 200, 255], stormPaint: 'bake', ovals: 2 } },
   uranus: { palette: URANUS_PAL, face: uranusFace, weather: URANUS_WEATHER, rim: [180, 230, 238], field: { streakK: 0.2, billK: 0.2, rim: [190, 235, 255], stormPaint: 'bake', ovals: 1 } },
+  mavis_ice: { palette: ICE_PAL, face: iceFace, weather: ICE_WEATHER, rim: [170, 222, 240], field: { streakK: 0.75, billK: 0.7, rim: [176, 226, 255], stormPaint: 'bake', ovals: 3, eyeK: 0.12 } },
   neptune: { palette: NEPTUNE_PAL, face: neptuneFace, weather: NEPTUNE_WEATHER, rim: [110, 150, 240], field: { streakK: 0.5, billK: 0.5, rim: [140, 170, 255], stormPaint: 'bake', ovals: 2 } },
   io: { palette: IO_PAL, face: ioFace },
   europa: { palette: EUROPA_PAL, face: europaFace, craters: [{ la: -25.2, lo: 88.6, r: 0.9 }] },

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { data } from './helpers.mjs';
 import { MW1_SEED as SEED } from '../src/space/world.js';
-import { mavisAt, KELVARIS, NYXAR, NYXAR_GIANT } from '../src/space/authored.js';
+import { mavisAt, KELVARIS, NYXAR, NYXAR_GIANT, keepNextWorld, releaseNextWorlds } from '../src/space/authored.js'; // (keepNextWorld: Gauss 2724 f as generated, before the ice giant: docs/ice-giant)
 import { getSystem } from '../src/space/system.js';
 import { stationsIn, basesIn } from '../src/space/ports.js';
 import { systemScene, v3, wetAt } from '../src/flight/world3d.js';
@@ -89,7 +89,7 @@ const BOARDS = {
   'spire:sagan': 'ed188a668b3c8757 54f0915db1416caf 95248e0070de383a 7a0938645cf75e84',
   'spire:huygens': '1feb58c27b925e80 c6674189478540bd 331bbe7a313f2091 6f524fdf92f79725',
 };
-const boardsOf = (id) => [0, 1e6, 5e6, 9.9e6].map((mt) => { const s = scene(mt), port = ports(s).find((p) => p.id === id); return [board(s, port, mt), board(s, port, mt, CTX)]; });
+const boardsOf = (id) => { keepNextWorld(SEED, GAUSS); try { return [0, 1e6, 5e6, 9.9e6].map((mt) => { const s = scene(mt), port = ports(s).find((p) => p.id === id); return [board(s, port, mt), board(s, port, mt, CTX)]; }); } finally { releaseNextWorlds(); } }; // (with Gauss 2724 f as generated: it is an ice giant since, its jobs made for it as it is, every other job as here: tests/ice-giant.test.mjs)
 
 test('the mission boards, unchanged at every port there was', () => {
   for (const [id, want] of Object.entries(BOARDS)) assert.equal(boardsOf(id).map(hash).join(' '), want, id);
@@ -111,7 +111,7 @@ test('the new station has a board of its own, its work to the other ports; no wo
 
 test('the combat zones, signals, resource sites and ships crossing: as they were', () => {
   const sc = scene();
-  assert.deepEqual(zonesIn(sc, SEED, sp).map((z) => [z.id, z.name, z.bodyId, hash(z.off)]), [['cz:0', 'Civil War Zone [High Intensity]', 'p4', 'f843d4bfa1525fd9'], ['cz:1', 'Civil War Zone [Low Intensity]', 'p5', '88ccc4aa2ca61bb8']]);
+  assert.deepEqual(zonesIn(sc, SEED, sp).map((z) => [z.id, z.name, z.bodyId, hash(z.off)]), [['cz:0', 'Civil War Zone [High Intensity]', 'p4', 'f843d4bfa1525fd9'], ['cz:1', 'Civil War Zone [Low Intensity]', 'p5', '6dcfb5c02e3c998e']]); // (cz:1 moved out from Gauss 2724 f as it grew into an ice giant: its place is by the world's radius; docs/ice-giant. Was 88ccc4aa2ca61bb8)
   assert.deepEqual(poisIn(sc, SEED).map((p) => [p.id, p.kind, p.body, hash(p.off)]), [['poi:0', 'satellite', 'p2', 'c4f221cd2ceedb0d'], ['poi:1', 'satellite', 'p0', 'd7f287cdf2852f28']]);
   // (the sites there were; the new giant's rings add their own)
   assert.deepEqual(sitesInSystem(sc).map((s) => s.id).filter((id) => !id.startsWith('res:pn:')), ['res:p4:0', 'res:belt:belt3:0', 'res:belt:belt3:3', 'res:belt:belt6:1']);
@@ -125,5 +125,5 @@ test('a save made before these worlds loads and finds its station (SAVE_VERSION 
   const r = unpackSession(JSON.parse(JSON.stringify(saved)), sp);
   assert.equal(r.scene.station.name, 'Osei Terminal'); assert.equal(r.scene.station.host, 'p4d');
   assert.equal(r.ship.mode, 'docked'); assert.equal(r.ship.dock, 1);
-  assert.deepEqual(JSON.parse(JSON.stringify(packSession(r, { flying: 'ship' }))), saved, 'saved again: the same');
+  assert.deepEqual(JSON.parse(JSON.stringify(packSession(r, { flying: 'ship' }))), { ...saved, nextWorld: 'giant' }, 'saved again: the same'); // (and now says it has the ice giant beside Mavis 1102: savegame.js sitsAtNextWorld)
 });
