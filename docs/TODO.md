@@ -511,6 +511,7 @@ in the whole game, and what each would take (sizes are rough, a *step* being abo
       - Gas giant cloud racing is built (`docs/DONE.md`, `docs/cloud-racing/`). Its follow-ups: a Blender-made gate and drogue to replace the hand-coded ones once
         the user has drawn them; courses round other giants' aerostats when there are any (`cloudtrack.js` COURSES); the rivals' ships with the player's own
         flight model rather than flown along the line; a sound of their own for a strike cell charging.
+        - **Racers in the cloud races (owner, 2026-12-28):** the cloud races are flown in racers or small ships like them, not your own ship; the rivals in racers too (the racer roster); a racer to take out from the aerostat; handling tuned for the giant's air. With the Crown Fall import (the Blender session's course and gate kit, `CLOUD_RACING_HANDOVER.md`): import the kit as props, Crown Fall as a second course at Sagan Spire (the start slots fly clear after the start; the Spire holds more than one course).
       - [ ] **Underwater racing (maybe):** sealed racers through reefs and trenches under the surface; buoyancy and drag rather than hover.
       - [ ] **Orbital / space racing from orbiting stations:** zero-g gate runs round a station and its ring, entered from the station's menu (the RACING row is
         built to appear there: stations are "later" in `racingOffered`), thrusters not hover.
