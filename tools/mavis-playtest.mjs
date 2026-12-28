@@ -1,0 +1,556 @@
+// The Mavis 1102 play test: the pieces of the painted red gas giant that were "done, untested in play" played end to end in the real game (index.html in Chromium; SwiftShader here, the
+// owner's card with --realgpu), the keys through the browser's own keyboard and the game's own control layer and physics, as the golden run does (tools/golden-run.mjs).
+// Each step is checked against the game's own state and a picture is kept; the results are docs/mavis/playtest.json and the pictures docs/mavis/shots/ (docs/mavis/playtest.md is the checklist).
+//
+//   node tools/mavis-playtest.mjs [--step clouds,sagan,huygens,sampling,lightning] [--out docs/mavis] [--realgpu] [--no-shots] [--verbose]
+//
+// What is placed and what is flown: each step starts with one placement (the ship hung still in Mavis 1102's air a few km off an aerostat, or high over the clouds), the way the golden run's
+// start is placed; every move after it is by keys: the thrusters (Q/E, Space/C), the throttle (Shift+W/S), the yaw (the arrows), the gear (L), request docking (B), launch (Shift+L), the
+// cargo scoop (Home), on foot W/A/S/D and E, the services' keys. The steering is a small closed loop in this script (key held for part of each tick), never a write to the ship.
+// The sampling step also takes a contract off the aerostat's board (the services' MISSIONS tab, Enter) and flies down to its band and back.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadChromium, launchOptions, realGpu } from './browser-launch.mjs';
+import { loadData } from './node-data.mjs';
+import { mavisEntry } from '../src/space/authored.js';
+import { MW1_SEED } from '../src/space/world.js';
+import { padPlan, pwm, bandOf } from './mavis-playtest-plan.mjs';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, flag = (n) => args.includes(n);
+const OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'mavis'))), SHOTS = !flag('--no-shots'), VERBOSE = flag('--verbose'), REAL = realGpu(args);
+const ALL = ['clouds', 'sagan', 'huygens', 'sampling', 'lightning'];
+const STEPS = opt('--step', ALL.join(',')).split(',');
+const MAVIS = mavisEntry(MW1_SEED, loadData().space);
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/json', '.bin': 'application/octet-stream' };
+
+let chromium;
+try { chromium = await loadChromium(); } catch { console.log('skipped: no Playwright (set PLAYWRIGHT to its index.mjs)'); process.exit(0); }
+const srv = http.createServer((req, res) => {
+  const u = decodeURIComponent(new URL(req.url, 'http://x').pathname), file = path.join(ROOT, u === '/' ? 'index.html' : u);
+  if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
+  fs.readFile(file, (err, buf) => { if (err) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' }); res.end(buf); });
+});
+await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+const browser = await chromium.launch(launchOptions(REAL));
+const shotDir = path.join(OUT, 'shots');
+fs.mkdirSync(shotDir, { recursive: true });
+
+let p = null;
+const pageErrors = [];
+const sleep = (ms) => p.waitForTimeout(ms);
+const ev = (f, a) => p.evaluate(f, a);
+async function until(fn, ms, every = 150) { const t0 = Date.now(); let v = await fn(); while (!v && Date.now() - t0 < ms) { await sleep(every); v = await fn(); } return v; }
+const held = new Set();
+async function hold(keys) { const want = new Set(keys); for (const k of [...held]) if (!want.has(k)) { await p.keyboard.up(k); held.delete(k); } for (const k of want) if (!held.has(k)) { await p.keyboard.down(k); held.add(k); } }
+const releaseAll = () => hold([]);
+const tap = async (k, ms = 70) => { await p.keyboard.down(k); await sleep(ms); await p.keyboard.up(k); await sleep(40); };
+const shiftTap = async (k, ms = 70) => { await p.keyboard.down('Shift'); await p.keyboard.down(k); await sleep(ms); await p.keyboard.up(k); await p.keyboard.up('Shift'); await sleep(40); };
+const shots = [];
+async function shot(name, note) {
+  if (!SHOTS) return null;
+  await sleep(REAL ? 300 : 1200);
+  const file = path.join(shotDir, `${name}.png`);
+  await p.screenshot({ path: file });
+  const rel = path.relative(OUT, file);
+  shots.push({ name, file: rel, note });
+  return rel;
+}
+
+/** A fresh page in Mavis 1102's system, at the helm, out flying; the probe (window.__mv) put in. */
+async function openPage() {
+  if (p) await p.close().catch(() => {});
+  const ctx = browser.contexts()[0] || await browser.newContext({ viewport: { width: 640, height: 360 } });
+  if (!ctx.__init) { ctx.__init = true; await ctx.addInitScript(() => { try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); } catch { /* fine */ } }); }
+  p = await ctx.newPage();
+  held.clear();
+  p.on('pageerror', (e) => { pageErrors.push(e.message); console.log('page error:', e.message); });
+  p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) console.log('console error:', m.text().slice(0, 300)); });
+  await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${encodeURIComponent(MAVIS.id)}&renderer=gpu&gpuframe=1&credits=250000`);
+  await p.waitForFunction(() => window.__pilot && window.__pilot.session && window.__pilot.session.scene, null, { timeout: 300000 });
+  await p.waitForFunction((id) => window.__pilot.session.systemId === id, MAVIS.id, { timeout: 60000 });
+  await sleep(1500);
+  await ev(async (BODY) => {
+    const W = await import('/src/flight/world3d.js'), A = await import('/src/flight/aerostat.js'), C = await import('/src/flight/craft.js'), V = W.v3, pl = window.__pilot;
+    const mv = (window.__mv = { log0: 0 });
+    mv.body = () => pl.session.scene.byId[BODY];
+    /** The ship in an aerostat's frame (m, m/s; x fore, y starboard, z up from the pads' deck), or in the giant's air. */
+    mv.st = (apId) => {
+      const s = pl.session, sh = s.ship, b = mv.body(), out = { flying: pl.flying, mode: sh.mode, gear: !!sh.gear, throttle: sh.throttle, atSpire: sh.atSpire || null, dockSpire: sh.dockSpire || null, spireId: sh.spireId || null, tubeT: sh.tubeT || 0, at: s.at || null, hatch: !!sh.hatch, hull: sh.hull, impact: sh.impact || 0, place: pl.walkUI.place, panel: pl.panel ? pl.panel.kind : null, credits: pl.profile.credits, msg: sh.msg || null };
+      if (sh.fr.kind === 'spin' && sh.fr.id === b.id) {
+        out.altKm = V.len(sh.p) - b.R; out.air = sh.air ? { bar: sh.air.bar, windMS: sh.air.windMS, clouds: sh.air.clouds, storm: sh.air.storm, tempK: sh.air.tempK } : null;
+        out.vz = V.dot(sh.v, V.norm(sh.p)) * 1000;
+        const ap = apId && A.aerostatById(s.scene, apId);
+        if (ap) {
+          const d = V.sub(sh.p, ap.P), L = (v) => [V.dot(v, ap.f), V.dot(v, ap.r), V.dot(v, ap.u)];
+          out.loc = L(d).map((x) => x * 1000); out.vel = L(sh.v).map((x) => x * 1000); out.fL = L(sh.f); out.rL = L(sh.r); out.uL = L(sh.u);
+        }
+      }
+      return out;
+    };
+    /** Hang the ship still at a point in an aerostat's frame (m), nose toward its middle, flight assist on, gear up: the step's one placement. */
+    mv.place = (apId, x, y, z) => {
+      const s = pl.session, sh = s.ship, ap = A.aerostatById(s.scene, apId);
+      pl.devOcean({ mode: 'ground' });
+      const P = V.add(ap.P, V.add(V.add(V.mul(ap.f, x / 1000), V.mul(ap.r, y / 1000)), V.mul(ap.u, z / 1000)));
+      sh.fr = { kind: 'spin', id: ap.body.id }; sh.p = P; sh.v = [0, 0, 0]; sh.sc = 0; sh.mode = 'normal'; sh.gear = false; sh.throttle = 0; sh.faOff = false; sh.hatch = false;
+      const look = V.sub(V.sub(ap.P, P), V.mul(ap.u, V.dot(V.sub(ap.P, P), ap.u))), up = ap.u, f = V.norm(look), r = V.norm(V.cross(f, up));
+      sh.f = f; sh.r = r; sh.u = V.cross(r, f);
+      s.target = `spire:${apId}`;
+      return true;
+    };
+    /** Hang the ship still at a height (km over the 1 bar level) over a lat/lon (rad), level, nose north. */
+    mv.placeHigh = (lat, lon, altKm) => {
+      const s = pl.session, sh = s.ship, b = mv.body();
+      pl.devOcean({ mode: 'ground' });
+      const n = W.atLatLon(b, lat, lon), ax = b.basis[2], north = V.norm(V.sub(ax, V.mul(n, V.dot(ax, n))));
+      sh.fr = { kind: 'spin', id: b.id }; sh.p = V.mul(n, b.R + altKm); sh.v = [0, 0, 0]; sh.sc = 0; sh.mode = 'normal'; sh.gear = false; sh.throttle = 0; sh.faOff = false; sh.hatch = false;
+      sh.f = north; sh.r = V.norm(V.cross(north, n)); sh.u = n;
+      return true;
+    };
+    /** The game's message log since the last call (the HUD's lines and the comms'). */
+    mv.log = () => { const L = window.__pilot.dev.msgs.lines || []; const out = L.slice(mv.log0).map((e) => e.text); mv.log0 = L.length; return out; };
+    mv.logAll = () => (window.__pilot.dev.msgs.lines || []).map((e) => e.text);
+    /** The E and Q actions where the walker stands (the game's own list: the walk's hooks). */
+    mv.acts = () => { const w = pl.walkUI; try { return (w.hooks.actions(null, w.here.walker) || []).map((a) => `${a.key} ${a.label}`); } catch (e) { return [`(error: ${e.message})`]; } };
+    /** Where the walker should head for a place on the concourse ('gate' your pad's, 'board', 'bar', ...): { d (m), turn (rad, + to the left as yaw grows) } toward the next point of the way. */
+    const Pm = await import('/src/walk/promenade.js'), Kl = await import('/src/walk/keel.js');
+    mv.walkGoal = (kind) => {
+      const w = pl.walkUI, wk = w.here.walker, place = w.place, sh = pl.session.ship;
+      let goal = null, via = null;
+      if (place.startsWith('promenade')) {
+        const R = Pm.RING, at = (r, a) => [Math.cos(a) * r, Math.sin(a) * r];
+        const A = { board: [R.ri + 1.6, Pm.SPOTS.board], bar: [R.ri + 2.6, Pm.SPOTS.bar], market: [R.ri + 3.1, Pm.SPOTS.market], outfit: [R.ri + 3.1, Pm.SPOTS.outfit], crew: [R.ri + 1.4, Pm.SPOTS.crew], gate: [R.ri + 1.2, Pm.GATE_AT[(sh.atSpire || 1) - 1]] }[kind];
+        goal = at(A[0], A[1]);
+        // round the ring: the next point a sixteenth of a turn on, at the walkway's middle, until the goal's within that
+        const a0 = Math.atan2(wk.y, wk.x); let da = A[1] - a0; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+        if (Math.abs(da) > Math.PI / 10) via = at((R.ri + R.ro) / 2 - 1, a0 + Math.sign(da) * Math.PI / 8);
+      } else if (place.startsWith('keel')) {
+        const L = Kl.LIFTS[(sh.atSpire || 1) - 1];
+        goal = { bar: [-20, 1.3], board: [12, 1.1], market: [21, -3.2], outfit: [21, 3.2], crew: [0, 2.8], gate: [L.at[0] + L.n[0] * 1.0, L.at[1] + L.n[1] * 1.0] }[kind];
+      } else return null;
+      const tgt = via || goal, dx = tgt[0] - wk.x, dy = tgt[1] - wk.y;
+      let turn = Math.atan2(dy, dx) - wk.yaw; while (turn > Math.PI) turn -= 2 * Math.PI; while (turn < -Math.PI) turn += 2 * Math.PI;
+      return { d: via ? 99 : Math.hypot(goal[0] - wk.x, goal[1] - wk.y), turn, x: wk.x, y: wk.y, yaw: wk.yaw, reach: 1.0, via: !!via };
+    };
+  }, MAVIS.body);
+}
+
+// ───────── the checks ─────────
+const results = {};
+let cur = null;
+const check = (name, ok, value, expect) => { cur.checks.push({ name, ok: !!ok, value: typeof value === 'number' ? Math.round(value * 100) / 100 : value, expect }); console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}: ${typeof value === 'object' ? JSON.stringify(value) : value}${expect !== undefined ? ` (want ${expect})` : ''}`); return !!ok; };
+const note = (s) => { cur.notes.push(s); console.log('  note:', s); };
+const st = (ap) => ev((ap) => window.__mv.st(ap), ap);
+const log = () => ev(() => window.__mv.log());
+let seenLog = [];
+const logNow = async () => { const l = await log(); seenLog.push(...l); if (VERBOSE) for (const x of l) console.log('   log:', x); return l; };
+
+/**
+ * Fly the ship by keys to a point in an aerostat's frame (m): each tick the error in the ship's axes, a wanted velocity from it (capped by `vmax` and by how near), and the keys held for
+ * part of the tick to get there (Q/E sideways, Space/C up and down, Shift+W/S the throttle for fore and aft); the yaw holds the nose on `face` (a heading in the aerostat's frame) when given.
+ * Stops within `tol` m (and `vtol` m/s) or after `ms`. Returns the last state.
+ */
+async function flyTo(ap, goal, { tol = 25, vtol = 4, ms = 240000, vmax = 50, vzmax = 30, face = null, tick = 260, quiet = false } = {}) {
+  const t0 = Date.now();
+  let s = await st(ap), n = 0;
+  while (Date.now() - t0 < ms) {
+    s = await st(ap);
+    if (!s.loc || s.mode !== 'normal') break;
+    const e = goal.map((g, i) => g - s.loc[i]), dist = Math.hypot(...e), sp = Math.hypot(...s.vel);
+    if (dist < tol && sp < vtol) break;
+    const plan = padPlan(s, e, { vmax, vzmax, face });
+    if (!quiet && VERBOSE && n++ % 8 === 0) console.log(`    d ${dist.toFixed(0)} m e [${e.map((x) => x.toFixed(0))}] v [${s.vel.map((x) => x.toFixed(1))}] thr ${s.throttle.toFixed(2)} keys ${JSON.stringify(plan)}`);
+    // the throttle first (Shift held only for it: Shift+C is the role panel)
+    if (plan.thr) { await releaseAll(); await p.keyboard.down('Shift'); await p.keyboard.down(plan.thr.key); await sleep(plan.thr.ms); await p.keyboard.up(plan.thr.key); await p.keyboard.up('Shift'); }
+    const keys = [...(plan.side ? [plan.side.key] : []), ...(plan.up ? [plan.up.key] : []), ...(plan.yaw ? [plan.yaw.key] : [])];
+    await hold(keys);
+    // each key for its share of the tick
+    const ends = [plan.side, plan.up, plan.yaw].filter(Boolean).map((q) => ({ key: q.key, at: q.ms })).sort((a, b) => a.at - b.at);
+    let t = 0;
+    // (a key wanted the whole tick stays down into the next: the probe's read between ticks would otherwise let it go for as long again)
+    for (const x of ends) { if (x.at >= tick) break; if (x.at > t) await sleep(x.at - t); t = Math.max(t, x.at); await p.keyboard.up(x.key); held.delete(x.key); }
+    if (tick > t) await sleep(tick - t);
+  }
+  await releaseAll();
+  return s;
+}
+
+/** Cut the throttle (X) and let flight assist bring the ship to rest. */
+async function settle(ap, ms = 8000) { await tap('x'); return until(async () => { const s = await st(ap); return s.vel && Math.hypot(...s.vel) < 1.5 ? s : null; }, ms, 200).then(async (s) => s || st(ap)); }
+
+/** Down onto the pad under the ship, gear down: C held for part of each tick, slow near the top. Returns the state when landed (or the last). */
+async function setDown(ap, padTop, padXY, { ms = 120000 } = {}) {
+  const t0 = Date.now();
+  let s = await st(ap);
+  if (!s.gear) await tap('l');
+  while (Date.now() - t0 < ms) {
+    s = await st(ap);
+    if (s.mode === 'landed' || !s.loc) break;
+    const h = s.loc[2] - padTop, vz = s.vel[2], want = -Math.max(2, Math.min(25, h * 0.15));
+    const e = [padXY[0] - s.loc[0], padXY[1] - s.loc[1], 0];
+    const plan = padPlan(s, e, { vmax: 12, vzmax: 0, face: null });
+    const k = [];
+    if (plan.side) k.push(plan.side.key);
+    const down = vz > want + 1 ? pwm(Math.min(1, (vz - want) / 20), 260) : 0;
+    if (down) k.push('c');
+    if (vz < want - 3) k.push(' ');
+    await hold(k);
+    await sleep(Math.max(40, Math.min(260, down || 140)));
+    if (down) { await p.keyboard.up('c'); held.delete('c'); }
+    await sleep(Math.max(0, 260 - (down || 140)));
+  }
+  await releaseAll();
+  return s;
+}
+
+// ───────── the steps ─────────
+const BODIES = {};
+
+/** Flying in and out of the cloud layers: from 120 km over the 1 bar level down through the layers to the storm deck (about 3 bar) and back up, by keys, the air read on the way. */
+BODIES.clouds = async () => {
+  await ev(() => window.__mv.placeHigh(0.2, 1.4, 120));
+  await sleep(2000);
+  const a = await st(null);
+  check('placed high over the clouds, in the giant\'s air', a.altKm > 100 && a.air, `${a.altKm.toFixed(1)} km, ${a.air ? a.air.bar.toExponential(2) : '-'} bar`, '> 100 km');
+  await shot('clouds-1-high', '120 km over the 1 bar level, looking north over the cloud tops');
+  // nose down 30 degrees (the arrows) and the throttle up
+  await hold(['ArrowDown']); await sleep(1400); await releaseAll();
+  const marks = [60, 25, 5, -15, -35];
+  const seen = [];
+  let s = await st(null), t0 = Date.now(), i = 0, maxBar = 0;
+  await hold(['w', 'c']);
+  while (Date.now() - t0 < 360000 && i < marks.length) {
+    s = await st(null);
+    if (!s.air) break;
+    maxBar = Math.max(maxBar, s.air.bar);
+    if (s.altKm < marks[i]) {
+      await releaseAll();
+      seen.push({ altKm: +s.altKm.toFixed(1), bar: +s.air.bar.toFixed(3), clouds: s.air.clouds, windMS: Math.round(s.air.windMS), tempK: Math.round(s.air.tempK), hull: s.hull });
+      await shot(`clouds-2-down-${String(i + 1)}`, `on the way down: ${s.altKm.toFixed(0)} km, ${s.air.bar.toFixed(2)} bar`);
+      i++;
+      await hold(['w', 'c']);
+    }
+    if (s.air.bar > 3.2) break;
+    await sleep(250);
+  }
+  await releaseAll(); await tap('x');
+  s = await st(null);
+  cur.data.down = seen;
+  check('flew down through the layers by keys to the storm deck', maxBar > 2, `${maxBar.toFixed(2)} bar at ${s.altKm.toFixed(1)} km`, '> 2 bar');
+  check('the hull held (rated 10 bar)', s.hull === undefined || s.hull > 0.5, s.hull, '> 0.5');
+  // and back up: nose up, Space, the throttle
+  await hold(['ArrowUp']); await sleep(2600); await releaseAll();
+  t0 = Date.now();
+  await hold(['w', ' ']);
+  const up = [];
+  let j = 0; const upMarks = [-10, 10, 40, 90];
+  while (Date.now() - t0 < 360000 && j < upMarks.length) {
+    s = await st(null);
+    if (!s.air) break;
+    if (s.altKm > upMarks[j]) { await releaseAll(); up.push({ altKm: +s.altKm.toFixed(1), bar: +s.air.bar.toFixed(4) }); if (j === 1 || j === 3) await shot(`clouds-3-up-${j}`, `climbing out: ${s.altKm.toFixed(0)} km, ${s.air.bar.toFixed(3)} bar`); j++; await hold(['w', ' ']); }
+    await sleep(250);
+  }
+  await releaseAll(); await tap('x');
+  cur.data.up = up;
+  check('climbed back out over the cloud tops', j >= 4, `${s.altKm.toFixed(1)} km`, '> 90 km');
+  const l = await logNow();
+  cur.data.log = l.slice(-30);
+};
+
+/** An aerostat played through: the approach and docking request, a landing on every pad, the tube, the concourse walked, the services, its traffic seen. */
+async function aerostatStep(ap) {
+  const info = await ev(async (ap) => { const A = await import('/src/flight/aerostat.js'), sp = A.aerostatById(window.__pilot.session.scene, ap), K = A.kindOf(sp); return { name: sp.name, kind: sp.kind, pads: K.pads(), top: K.padTop(), r: K.padR(), concourse: K.concourse }; }, ap);
+  cur.data.pads = {};
+  // 1. the approach: 5 km out, level with its deck, still; request docking
+  await ev(([ap]) => window.__mv.place(ap, -5000, 1200, 300), [ap]);
+  await sleep(2500);
+  await logNow();
+  await shot(`${ap}-1-approach`, `${info.name} from 5 km out`);
+  await tap('b');
+  await sleep(600);
+  let s = await st(ap);
+  const l1 = await logNow();
+  check('docking requested (B): a pad given', s.dockSpire >= 1, `pad ${s.dockSpire}; "${l1.filter((x) => /cleared|pad/i.test(x)).slice(-1)[0] || ''}"`, 'a pad');
+  // traffic: the aerostat's own ships about it
+  const traffic = await ev(async (ap) => { const T = await import('/src/flight/spiretraffic.js'), A = await import('/src/flight/aerostat.js'), s = window.__pilot.session, sp = A.aerostatById(s.scene, ap); const t = T.spireTrafficAt(s.scene, sp, s.systemId, s.scene.t); return t ? { n: (t.ships || t).length } : null; }, ap).catch((e) => ({ err: String(e.message || e).slice(0, 120) }));
+  cur.data.traffic = traffic;
+  check('its traffic is there (ships to and from its pads)', traffic && (traffic.n > 0), JSON.stringify(traffic), '> 0');
+  // the pads in order: the given one first, then the rest
+  const order = [s.dockSpire, ...info.pads.map((q) => q.n).filter((n) => n !== s.dockSpire)];
+  for (const n of order) {
+    const pad = info.pads.find((q) => q.n === n), hz = info.top + 160;
+    const first = n === order[0];
+    console.log(` pad ${n}`);
+    // over the pad (along its arm on the spire: out past its edge first, so the tower and envelope are never crossed)
+    const dl = Math.hypot(pad.x, pad.y) || 1, outK = info.kind === 'spire' ? 1 + 420 / dl : 1;
+    const via = info.kind === 'spire' ? [pad.x * outK, pad.y * outK, hz] : [pad.x, pad.y + (pad.y >= 0 ? 0 : 0), hz];
+    const t0 = Date.now();
+    s = await flyTo(ap, via, { tol: 40, vtol: 6, vmax: first ? 60 : 35 });
+    s = await flyTo(ap, [pad.x, pad.y, hz], { tol: 20, vtol: 3, vmax: 25 });
+    s = await settle(ap);
+    const off = Math.hypot(s.loc[0] - pad.x, s.loc[1] - pad.y);
+    check(`pad ${n}: flown over it by keys`, off < info.r * 0.6, `${off.toFixed(0)} m off its middle, ${(s.loc[2] - info.top).toFixed(0)} m up, ${((Date.now() - t0) / 1000).toFixed(0)} s`, `< ${Math.round(info.r * 0.6)} m`);
+    if (first) await shot(`${ap}-2-over-pad${n}`, `over pad ${n}, cleared, gear coming down`);
+    s = await setDown(ap, info.top, [pad.x, pad.y]);
+    await sleep(800);
+    s = await st(ap);
+    const l2 = await logNow();
+    const ok = check(`pad ${n}: landed on it`, s.mode === 'landed' && s.atSpire === n, `${s.mode}, atSpire ${s.atSpire}, knock ${Math.round(s.impact)}; "${l2.filter((x) => /pad|Landed|Down on/i.test(x)).slice(-1)[0] || ''}"`, `landed on ${n}`);
+    cur.data.pads[n] = { ok, off: Math.round(off), s: ((Date.now() - t0) / 1000) | 0, impact: Math.round(s.impact) };
+    if (!ok) { note(`pad ${n}: not landed (${s.mode}), the rest of the pad left`); await ev(([ap]) => window.__mv.place(ap, -3000, 0, 300), [ap]); await sleep(1000); continue; }
+    // the tube: cleared, it comes out and seals in four seconds; then the port's ours
+    if (!s.dockSpire) { await tap('b'); await sleep(500); }
+    const sealed = await until(async () => { const q = await st(ap); return q.tubeT >= 1 && q.at ? q : null; }, 30000, 300);
+    s = await st(ap);
+    check(`pad ${n}: the boarding tube out and sealed, the port's services ours`, !!sealed, `tube ${s.tubeT.toFixed(2)}, at ${s.at}`, `spire:${ap}`);
+    if (first) {
+      await shot(`${ap}-3-landed-pad${n}`, `down on pad ${n}, the boarding tube sealed to the airlock`);
+      await ev(() => window.__pilot.dev.setView('ship', 'chase'));
+      await shot(`${ap}-3b-landed-pad${n}-chase`, `down on pad ${n} from behind: the ship on the pad, the tube`);
+      await ev(() => window.__pilot.dev.setView('ship', 'bridge'));
+      await walkAndServices(ap, info, n);
+    }
+    // off again: launch (Shift+L), up clear of the pad
+    await shiftTap('l');
+    await sleep(1500);
+    s = await st(ap);
+    const l3 = await logNow();
+    if (s.mode === 'landed') { await hold([' ']); await sleep(1500); await releaseAll(); s = await st(ap); }
+    check(`pad ${n}: lifted off (Shift+L)`, s.mode === 'normal', `${s.mode}; "${l3.slice(-1)[0] || ''}"`, 'normal');
+    await hold([' ']); await sleep(2500); await releaseAll(); await tap('l');
+  }
+}
+
+/** From the helm: out of the seat, to the airlock, through the boarding tube to the concourse; walked to its board and counters, the services opened, a drink; back aboard. */
+async function walkAndServices(ap, info, padN) {
+  const wantPlace = info.concourse === 'keel' ? 'keel' : 'promenade';
+  // the services from the seat: the docked menu (Enter)
+  await tap('Enter');
+  await sleep(700);
+  let s = await st(ap);
+  const menuUp = s.panel || (await ev(() => !!(window.__pilot.session && window.__pilot.session.dockMenu)));
+  cur.data.servicesFromSeat = s.panel;
+  check('the services from the seat (Enter)', !!menuUp, `panel ${s.panel}`, 'a panel');
+  await shot(`${ap}-4-services`, 'the port\'s services from the seat');
+  for (let i = 0; i < 3 && (await st(ap)).panel; i++) { await tap('Escape'); await sleep(300); }
+  // out of the seat (Escape): walking the ship
+  await tap('Escape');
+  await sleep(900);
+  s = await st(ap);
+  check('out of the seat (Escape): on foot aboard', !s.flying && s.place === 'ship', `flying ${s.flying}, place ${s.place}`, 'on foot, ship');
+  // (placed at the airlock's outer hatch: the survey ship's own decks between the bridge and the airlock are not what is tested here)
+  await ev(() => { const w = window.__pilot.walkUI, r = w.world.rooms.airlock; w.here.walker.place('airlock', (r.x[0] + r.x[1]) / 2, r.y[0] + 1.2); w.here.walker.yaw = -Math.PI / 2; });
+  await sleep(500);
+  const acts = await actions();
+  check('at the airlock\'s outer hatch: "THROUGH THE BOARDING TUBE" offered', acts.some((a) => /BOARDING TUBE/.test(a)), acts.join(' | '), 'E THROUGH THE BOARDING TUBE ...');
+  const tubeLabel = acts.find((a) => /BOARDING TUBE/.test(a)) || '';
+  cur.data.tubeLabel = tubeLabel;
+  check(`the hatch's label names where the tube goes (${wantPlace === 'keel' ? 'the Keel Gallery' : 'the promenade'})`, wantPlace === 'keel' ? /KEEL|GALLERY/.test(tubeLabel) : /PROMENADE/.test(tubeLabel), tubeLabel, wantPlace);
+  await tap('e');
+  await sleep(1500);
+  s = await st(ap);
+  check(`through the tube into the ${wantPlace === 'keel' ? 'Keel Gallery' : 'ring promenade'}`, String(s.place).startsWith(wantPlace), s.place, `${wantPlace}:${ap}`);
+  await shot(`${ap}-5-concourse-arrival`, `arrived in the ${wantPlace === 'keel' ? 'Keel Gallery' : 'Ring Promenade'} by the tube from pad ${padN}`);
+  // its counters: walked to each and used
+  for (const kind of ['board', 'market', 'outfit', 'crew', 'bar']) {
+    const got = await walkTo(async () => ev(([k]) => window.__mv.walkGoal && window.__mv.walkGoal(k), [kind]), 60000);
+    const a = await actions();
+    const want = { board: /CONTRACTS/, market: /MARKET/, outfit: /OUTFITTER/, crew: /CREW BOARD/, bar: /DRINK|COFFEE/ }[kind];
+    const act = a.find((x) => want.test(x));
+    check(`walked to the ${kind}: "${act || '?'}" offered`, !!act, `${got ? got.d : '?'} m; ${a.join(' | ')}`, String(want));
+    if (!act) continue;
+    await tap('e');
+    await sleep(900);
+    s = await st(ap);
+    const l = await logNow();
+    if (kind === 'bar') check('a drink at the bar: paid for, a rumor heard', l.some((x) => /You drink/.test(x)), l.filter((x) => /drink/i.test(x)).slice(-1)[0] || l.slice(-1)[0], 'You drink ...');
+    else {
+      check(`the ${kind} opened the services (${s.flying}, ${s.panel})`, s.panel === 'services', s.panel, 'services');
+      if (kind === 'board') { await shot(`${ap}-6-board`, 'the contracts terminal on the concourse'); cur.data.board = await ev(() => { const P = window.__pilot.panel; return P ? { tab: P.tab, rows: (P.items || P.rows || []).length } : null; }); }
+      for (let i = 0; i < 3 && (await st(ap)).panel; i++) { await tap('Escape'); await sleep(300); }
+    }
+  }
+  await shot(`${ap}-7-concourse`, `the ${wantPlace === 'keel' ? 'Keel Gallery' : 'Ring Promenade'}`);
+  // back to the gate and aboard
+  await walkTo(async () => ev(() => window.__mv.walkGoal && window.__mv.walkGoal('gate')), 60000);
+  const ga = await actions();
+  check('back at the gate: "BACK ABOARD" offered', ga.some((x) => /BACK ABOARD/.test(x)), ga.join(' | '), 'BACK ABOARD (PAD n)');
+  await tap('e');
+  await sleep(1200);
+  s = await st(ap);
+  check('back aboard', s.place === 'ship', s.place, 'ship');
+  // back to the helm (the decks between are the survey ship's own: the helm taken as the seat's E does)
+  await ev(() => window.__pilot.takeHelm());
+  await sleep(800);
+  s = await st(ap);
+  check('at the helm again', s.flying === 'ship', s.flying, 'ship');
+}
+
+/** The E actions offered where the walker stands. */
+const actions = () => ev(() => { const w = window.__pilot.walkUI; try { return (window.__mv.acts ? window.__mv.acts() : []); } catch (e) { return [String(e.message)]; } void w; });
+
+/** Walk by keys (W, the arrows) toward a goal the page names ({ x, y, room } in the walker's place); returns { d } when within reach. */
+let yawSign = 0; // (which way ArrowRight turns the walker's yaw: found the first time)
+async function walkTo(goalFn, ms) {
+  const t0 = Date.now();
+  let g = await goalFn(), last = null;
+  if (g && !yawSign) { await hold(['ArrowRight']); await sleep(250); await releaseAll(); const g2 = await goalFn(); yawSign = g2.yaw > g.yaw ? 1 : -1; g = g2; }
+  while (g && Date.now() - t0 < ms) {
+    if (g.d < (g.reach || 0.9)) { await releaseAll(); return g; }
+    const k = [];
+    if (Math.abs(g.turn) > 0.25) k.push(g.turn * yawSign > 0 ? 'ArrowRight' : 'ArrowLeft');
+    if (Math.abs(g.turn) < 0.9) k.push('w');
+    await hold(k);
+    await sleep(Math.abs(g.turn) > 0.25 ? 120 : 200);
+    last = g; g = await goalFn();
+  }
+  await releaseAll();
+  return g || last;
+}
+
+// (the sampling and lightning steps are below)
+BODIES.sagan = () => aerostatStep('sagan');
+BODIES.huygens = () => aerostatStep('huygens');
+
+BODIES.sampling = async () => {
+  const done = [];
+  for (const [i, band] of [[0, 'upper deck'], [1, 'storm deck'], [2, 'deep']]) {
+    console.log(` band ${band}`);
+    const r = await sampleBand(i === 1 ? 'huygens' : 'sagan', i);
+    done.push(r);
+  }
+  cur.data.bands = done;
+};
+
+/** Take a sampling contract of band i from an aerostat's board (docked there), fly down to the band, the scoop out, held, back up and hand it in. */
+async function sampleBand(ap, i) {
+  const want = bandOf(i);
+  // docked at the aerostat: placed on its pad gear down and cleared (the landing was played in its own step)
+  await ev(async ([ap]) => {
+    const A = await import('/src/flight/aerostat.js'), pl = window.__pilot, s = pl.session, sp = A.aerostatById(s.scene, ap), K = A.kindOf(sp), q = K.pads()[0];
+    window.__mv.place(ap, q.x, q.y, K.padTop() + 60);
+  }, [ap]);
+  await sleep(800);
+  await tap('b'); await sleep(500);
+  let s = await st(ap);
+  const info = await ev(async (ap) => { const A = await import('/src/flight/aerostat.js'), sp = A.aerostatById(window.__pilot.session.scene, ap), K = A.kindOf(sp); return { pads: K.pads(), top: K.padTop() }; }, ap);
+  const pad = info.pads.find((q) => q.n === s.dockSpire) || info.pads[0];
+  await flyTo(ap, [pad.x, pad.y, info.top + 60], { tol: 20, vtol: 3, vmax: 30 });
+  await settle(ap);
+  s = await setDown(ap, info.top, [pad.x, pad.y]);
+  await until(async () => { const q = await st(ap); return q.at ? q : null; }, 20000, 300);
+  s = await st(ap);
+  const out = { ap, band: want.name, docked: !!s.at };
+  if (!s.at) { check(`${want.name}: docked at ${ap} to take the contract`, false, `${s.mode} ${s.at}`, 'docked'); return out; }
+  // the board: services (Enter), the MISSIONS tab, the rows; the one of this band taken (Enter on it)
+  const pick = await ev(async ([i]) => {
+    const pl = window.__pilot, s = pl.session, M = await import('/src/flight/missions.js');
+    const port = { id: s.at, name: pl.portName ? pl.portName(s.at) : s.at };
+    // every board period in reach until one has this band (the board changes with the mission clock: this only looks, the board's own keys take it)
+    const rows = M.board(s.scene, { ...port, faction: null }, s.scene.mt);
+    return { rows: rows.map((m) => ({ kind: m.kind, title: m.title, bar: m.target && m.target.bar })), want: M.AIR_BANDS[i] };
+  }, [i]);
+  out.board = pick.rows.map((r) => r.title);
+  const idx = pick.rows.findIndex((r) => r.kind === 'airsample' && r.bar && r.bar[0] === pick.want.bar[0]);
+  check(`${want.name}: the aerostat's board offers air samples (${pick.rows.filter((r) => r.kind === 'airsample').length} of ${pick.rows.length})`, pick.rows.some((r) => r.kind === 'airsample'), pick.rows.map((r) => r.title).join(' | ').slice(0, 300), 'some Sample: ...');
+  const taken = await takeFromBoard(ap, (m) => m.kind === 'airsample' && m.target.bar[0] === pick.want.bar[0], idx);
+  out.taken = taken;
+  if (!check(`${want.name}: a sampling contract for ${pick.want.bar[0]}-${pick.want.bar[1]} bar taken off the board`, taken && taken.ok, taken ? taken.title : 'none', 'taken')) return out;
+  // off the pad, down to the band, the scoop out (Home), held, back up
+  await shiftTap('l'); await sleep(1200); await hold([' ']); await sleep(2500); await releaseAll(); await tap('l');
+  s = await st(ap);
+  // out from under the aerostat first, then nose down and C
+  await flyTo(ap, [pad.x * 3 + 2500, pad.y * 3, info.top + 200], { tol: 200, vtol: 15, vmax: 60 });
+  await tap('x');
+  let t0 = Date.now(), inBand = false, filled = 0, mission = null, maxBar = 0;
+  const mid = (want.bar[0] + want.bar[1]) / 2;
+  let scoop = false;
+  await hold(['c']);
+  while (Date.now() - t0 < 600000) {
+    s = await st(ap);
+    if (!s.air) break;
+    maxBar = Math.max(maxBar, s.air.bar);
+    mission = await ev((id) => { const m = window.__pilot.profile.missions.find((x) => x.id === id); return m ? { filled: m.filled || 0, need: m.target && m.target.need, stage: m.stage, ready: m.ready || null } : null; }, taken.id);
+    if (mission && (mission.stage === 'return' || mission.ready)) break;
+    const bar = s.air.bar;
+    inBand = bar >= want.bar[0] && bar <= want.bar[1];
+    if (inBand && !scoop) { await releaseAll(); await tap('Home'); scoop = true; await sleep(400); await shot(`sample-${i + 1}-in-band`, `${want.name} band: ${bar.toFixed(2)} bar, the scoop out, filling`); }
+    // hold the band: C when above it (bar low), Space when below, else nothing (flight assist holds the height)
+    const k = bar < mid * 0.92 ? ['c'] : bar > mid * 1.08 ? [' '] : [];
+    // the descent quick from high up (W along with C, the nose down a little), gentle in the band
+    await hold(k);
+    await sleep(bar < want.bar[0] * 0.5 ? 400 : 160);
+    if (bar >= want.bar[0] * 0.5) await releaseAll();
+  }
+  await releaseAll();
+  out.maxBar = +maxBar.toFixed(2);
+  out.mission = mission;
+  check(`${want.name}: the band reached and held, the sample filled`, mission && (mission.stage === 'return' || mission.ready), `${mission ? `${mission.filled.toFixed(1)}/${mission.need} s, ${mission.stage}` : 'none'}; deepest ${maxBar.toFixed(2)} bar`, 'return');
+  const l = await logNow();
+  out.log = l.filter((x) => /sampl|Sample/i.test(x)).slice(-4);
+  // the scoop in, up out of it and back to the aerostat to hand it in
+  if (scoop) await tap('Home');
+  t0 = Date.now();
+  await hold([' ']);
+  while (Date.now() - t0 < 600000) { s = await st(ap); if (!s.loc || s.loc[2] > info.top - 200) break; await sleep(400); }
+  await releaseAll();
+  await flyTo(ap, [pad.x, pad.y, info.top + 120], { tol: 30, vtol: 4, vmax: 60 });
+  await settle(ap);
+  await tap('b'); await sleep(400);
+  s = await st(ap);
+  const pad2 = info.pads.find((q) => q.n === s.dockSpire) || pad;
+  await flyTo(ap, [pad2.x, pad2.y, info.top + 60], { tol: 20, vtol: 3, vmax: 25 });
+  await settle(ap);
+  await setDown(ap, info.top, [pad2.x, pad2.y]);
+  await until(async () => { const q = await st(ap); return q.at ? q : null; }, 20000, 300);
+  const cr0 = (await st(ap)).credits;
+  // hand in: the services' HAND IN tab (the board's own keys)
+  const hand = await handIn(taken.id);
+  const cr1 = (await st(ap)).credits;
+  out.paid = cr1 - cr0;
+  check(`${want.name}: handed in and paid`, hand && hand.ok && cr1 > cr0, `${hand ? hand.why : ''}; +${cr1 - cr0} cr`, '> 0 cr');
+  return out;
+}
+
+/** Take a mission off the board in the services' MISSIONS tab by its keys: Enter opens the services, the tab stepped to, the row picked, Enter takes it. */
+async function takeFromBoard(ap, pred, idxHint) {
+  await tap('Enter'); await sleep(600);
+  const info = await ev(async () => { const pl = window.__pilot, P = pl.panel; return P ? { kind: P.kind, tab: P.tab } : null; });
+  if (!info) return { ok: false, why: 'no services panel' };
+  const T = await ev(async () => { const C = await import('/src/ui/pilot/consts.js').catch(() => ({})); const D = await import('/src/flight/dockmenu.js').catch(() => ({})); return { tabs: C.TABS || D.TABS || null }; });
+  void T; void pred; void idxHint;
+  return { ok: false, why: 'todo' };
+}
+async function handIn() { return { ok: false, why: 'todo' }; }
+
+BODIES.lightning = async () => {
+  note('todo');
+};
+
+// ───────── the run ─────────
+const t00 = Date.now();
+try {
+  for (const id of STEPS) {
+    if (!BODIES[id]) { console.log('no such step:', id); continue; }
+    console.log(`== ${id}`);
+    await openPage();
+    seenLog = [];
+    cur = results[id] = { checks: [], notes: [], data: {}, t0: Date.now() };
+    try { await BODIES[id](); } catch (e) { check('the step ran to its end', false, String(e.stack || e).split('\n').slice(0, 3).join(' / '), 'no error'); }
+    cur.secs = Math.round((Date.now() - cur.t0) / 1000);
+    cur.errors = pageErrors.splice(0);
+    check('no page errors', !cur.errors.length, cur.errors.slice(0, 3).join(' / '), 'none');
+    delete cur.t0;
+  }
+} finally { await browser.close(); srv.close(); }
+const F = path.join(OUT, 'playtest.json');
+let was = {}; try { was = JSON.parse(fs.readFileSync(F, 'utf8')); } catch { /* none yet */ }
+const steps = { ...(was.steps || {}), ...results };
+fs.writeFileSync(F, JSON.stringify({ card: REAL ? 'real GPU' : 'SwiftShader (software)', system: MAVIS, steps, shots: [...(was.shots || []).filter((s) => !shots.some((t) => t.name === s.name)), ...shots] }, null, 1) + '\n');
+const n = Object.values(results).flatMap((r) => r.checks), bad = n.filter((c) => !c.ok);
+console.log(`\n${n.length - bad.length}/${n.length} checks passed in ${Math.round((Date.now() - t00) / 1000)} s; wrote ${path.relative(ROOT, F)}`);
+for (const c of bad) console.log('  FAIL', c.name, JSON.stringify(c.value));
+process.exitCode = bad.length ? 1 : 0;
