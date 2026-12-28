@@ -124,7 +124,7 @@ import { roomPoint } from '../walk/world.js';
 import { packSession, unpackSession, loadFlight, saveFlight } from '../flight/savegame.js';
 import { planArrival, jumpSave, fuelForSave, jumpView, arrivalTick } from '../flight/continuum.js'; // (Continuum's jump: one live system, the destination made ready during the trip, an atomic switch, no saves mid-jump)
 import { toggleBookmark, isBookmarked } from '../flight/bookmarks.js';
-import { IDLE, TARGET_KM, RECALL_M, CMD_OF, FIXED_KEYS, placeOf, keyNames, PANEL_KEYS, MAP_KEYS, FSS_KEYS, DOCK_KEYS, FAUNA_KM, dockReply, leaveHelmLine } from './pilot/consts.js'; // (the command tables, the screens' own keys, the shared ranges)
+import { IDLE, TARGET_KM, RECALL_M, CMD_OF, FIXED_KEYS, placeOf, keyNames, PANEL_KEYS, MAP_KEYS, FSS_KEYS, DOCK_KEYS, FAUNA_KM, dockReply, leaveHelmLine, padTrafficLine } from './pilot/consts.js'; // (the command tables, the screens' own keys, the shared ranges)
 import { travelOps } from './pilot/travel.js';
 import { freeCamOps } from './pilot/freecam.js';
 import { waypointOps } from './pilot/waypoints.js';
@@ -1517,9 +1517,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         session.phases[n.id] = n.phase;
         if (!was || was === n.phase || !hear) continue;
         const who = `${n.cls.name} ${n.name}`;
-        if (n.phase === 'approach') comm(sp.name, `${who}, cleared to land, pad ${n.pad}. Come in along its arm.`);
+        if (n.phase === 'approach' || n.phase === 'out') comm(sp.name, padTrafficLine(sp.kind, n.phase, who, n.pad)); // (a carrier's pads are down its deck, a spire's on arms: pilot/consts.js)
         else if (n.phase === 'docked') comm(who, `Down on pad ${n.pad}. Tube's on. Thanks, ${sp.name}.`);
-        else if (n.phase === 'out') comm(sp.name, `${who}, cleared to lift. Climb out along the arm.`);
         else if (n.phase === 'jump') comm(who, 'Clear of the clouds. Jumping out.');
       }
     }

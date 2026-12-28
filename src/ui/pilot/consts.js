@@ -51,3 +51,8 @@ export function dockReply(r, who) {
  */
 export const leaveHelmLine = (c) => (c.mode === 'docked' || c.mode === 'landed' ? `You leave the helm. The ship sits ${c.mode === 'docked' || c.atSpire || c.atBase ? 'on its pad' : 'on its gear'}, its engines idle` : 'You leave the helm. The ship holds its course');
 export const FAUNA_KM = 3; // (fauna in the nav list and to target: within 3 km, the most the air shows them at)
+/**
+ * An aerostat's traffic control to a ship of its own, coming in to a pad or lifting off it: a spire's pads stand out on arms, a carrier's lie down its flight deck
+ * (found in the Mavis 1102 play test: the Huygens Carrier told its ships to "come in along its arm"; it has none). kind: 'spire' or 'carrier' (aerostat.js AEROSTATS).
+ */
+export const padTrafficLine = (kind, phase, who, pad) => (phase === 'approach' ? `${who}, cleared to land, pad ${pad}. ${kind === 'carrier' ? 'Come in over the stern, down the deck.' : 'Come in along its arm.'}` : `${who}, cleared to lift. ${kind === 'carrier' ? 'Climb out off the bow.' : 'Climb out along the arm.'}`);
