@@ -91,6 +91,8 @@ import { gpuGround } from './gpu-ground-draw.js';
 import { gpuUnder } from './gpu-under-draw.js';
 import { planUnder, UNDER_FLOATS } from './gpu-under.js';
 import { gpuLakes } from './gpu-lakes-draw.js';
+import { gpuGrid } from './gpu-grid-draw.js';
+import { planGrid, GRID_FLOATS } from './gpu-grid.js';
 import { planLakes, LAKES_FLOATS } from './gpu-lakes.js';
 import { skyOf, rimOf, CLOUD_C } from '../render/celestial.js';
 import { lookOfAny } from '../render/looks.js';
@@ -1183,7 +1185,21 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.terr = this.terrainPick(o);
     this.worlds0(o, air, list, near);
     if (this.terr && !this.terrDone) this.terrDone = this.terrainDraw(o, air); // (a world too high for the ground's own handoff: the surface is drawn here, after every world's ball)
+    this.gridOnCard(o); // (the near world's latitude and longitude laid on what the frame holds of it, before anything stands in front: gpu-grid.js)
     this.alienAir(o, 0); // (where no ground was drawn this frame)
+  }
+  /** The world's grid on its ground (planet-grid.js, gpu-grid.js): one pass over the frame by its depth, in the one GPU frame only; the processor draws none. this.stats.gpuGrid: { ok, ms, h, k, coarse, fine } or null. */
+  gridOnCard(o) {
+    this.stats.gpuGrid = null;
+    if (!(this.F && o.post && o.post.gpu) || o.jump) return false;
+    const G = gpuGrid();
+    if (!G) return false;
+    const R = this.R;
+    this.gridBlock ??= new Float32Array(GRID_FLOATS);
+    const P = planGrid(o.scene, o.cam, { W: R.w, H: R.h, focal: R.focal, scale: R.w / 320 }, this.gridBlock);
+    if (!P) return false;
+    const t0 = performance.now();
+    try { G.over(this.forCard(), this.gridBlock); G.ok(); this.stats.gpuGrid = { ok: true, ms: +(performance.now() - t0).toFixed(2), body: P.body.id, h: +P.h.toFixed(2), k: +P.k.toFixed(2), coarse: P.coarse, fine: P.fine }; return true; } catch (e) { G.failed(e); this.gpuProblem(e); return false; }
   }
   /** Kelvaris's and Nyxar's air (gpu-alien-air.js), in the one GPU frame: mode 0 the veil over the sky and what lies beyond the air (once a frame), 1 the light's grade over what is near. A world without a veil or a grade: nothing. */
   alienAir(o, mode) {

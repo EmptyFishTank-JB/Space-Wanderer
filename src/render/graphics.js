@@ -40,6 +40,7 @@ export const GFX = [
   { id: 'palette', label: 'PALETTE', values: ['off', 'c256', 'c64', 'c16', 'gray', 'amber', 'green'], names: ['OFF', '256 COLORS', '64 COLORS', '16 COLORS', '4 GRAYS', 'AMBER', 'GREEN'], note: 'THE 3D IN FEWER COLORS: A 256 OR 64 CUBE, 16 OF ITS OWN, 4 GRAYS, AMBER, GREEN' },
   { id: 'dither', label: 'DITHER', values: [0, 2, 4], names: ['OFF', 'ORDERED 2X2', 'ORDERED 4X4'], note: 'THE SHADES BETWEEN TWO COLORS MADE OF A FIXED PATTERN OF BOTH. FINER: 4X4' },
   { id: 'fpsCap', label: 'FRAME RATE', values: [30, 60, 0], names: ['30', '60', 'DISPLAY'], note: 'AT MOST 30 OR 60 FRAMES A SECOND, OR AS MANY AS THE SCREEN SHOWS' },
+  { id: 'navGrid', label: 'NAV GRID', values: [false, true], names: ['OFF', 'ON'], note: 'A WORLD\'S LATITUDE AND LONGITUDE: ON ITS GROUND FROM HIGH UP, IN THE SKY LOW DOWN' }, // (src/flight/planet-grid.js)
   { id: 'renderer', label: 'RENDERER', values: ['software', 'gpu'], names: ['SOFTWARE', 'GPU'], note: 'GPU: THE WORLDS ON THE GRAPHICS CARD, SAME PIXELS. SOFTWARE: ALL ON THE PROCESSOR' },
 ];
 const BY_ID = Object.fromEntries(GFX.map((r) => [r.id, r]));
@@ -61,7 +62,7 @@ export const PRESETS = {
 export const PRESET_NAMES = Object.keys(PRESETS);
 
 /** A new player's settings: the picture as it always was (the render scale and the film's parts from their own keys), on the processor. */
-const DEFAULTS = { aa: 'off', upscale: 'pixel', fpsCap: 0, bloom: 0, fog: 'faces', shafts: false, ao: false, shadows: true, detail: 'high', clouds3d: 'high', sharpen: false, dof: false, motionBlur: 0, camLag: 1, speedFx: 1, palette: 'off', dither: 0, tone: 'filmic', bakedLight: true, planetshine: true, renderer: 'software' };
+const DEFAULTS = { aa: 'off', upscale: 'pixel', fpsCap: 0, bloom: 0, fog: 'faces', shafts: false, ao: false, shadows: true, detail: 'high', clouds3d: 'high', sharpen: false, dof: false, motionBlur: 0, camLag: 1, speedFx: 1, palette: 'off', dither: 0, tone: 'filmic', bakedLight: true, planetshine: true, navGrid: true, renderer: 'software' };
 let held = { ...DEFAULTS }, auto = false;
 try {
   const s = JSON.parse((globalThis.localStorage && globalThis.localStorage.getItem(KEY)) || 'null');

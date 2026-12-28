@@ -257,9 +257,9 @@ export function hudOps(pl) {
       // near a star (within three of its radii): the same gauge, the line the one where gravity drive drops you out of it
       if (g.body && g.body.kind === 'star' && g.alt < g.body.R * 3) o.gauge = { ...g, shown: g.alt, star: true, warn: c.mode === 'gravity' && g.alt < g.min * 1.6 };
       else if (g.body && g.body.kind !== 'star' && g.alt < g.body.R * 3) {
-        if (!pl.session.ringIn) o.horizon = { up: v3.norm(v3.sub(cw, g.body.c)), body: g.body }; // in a ring, the world's horizon is only clutter
         // (the gauge reads what's below you: from the ground under you to your gear, so it reads 0 as you touch down)
         const gu = groundUnder(sc, cw);
+        if (!pl.session.ringIn) o.horizon = { up: v3.norm(v3.sub(cw, g.body.c)), body: g.body, alt: gu && gu.body === g.body ? gu.alt : g.alt }; // in a ring, the world's horizon is only clutter (alt: over the ground, for the world's grid in the sky, planet-grid.js)
         if (c.kind !== 'rover') o.gauge = { ...g, shown: gu && gu.body === g.body ? gu.alt - (c.spec.clear || 0) : g.alt };
       }
     }

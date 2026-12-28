@@ -23,6 +23,7 @@ import { pipGeom, pipBlock } from './hudtiles.js';
 import { drawModeBox, groundScope } from './landing-draw.js'; // (the chip and the ground check's scope: landing and transition feedback)
 import { panelModel, layoutPanel, drawPanel, panelMaxW, widthFor } from './msgpanel.js'; // (every word the HUD says, in one box: the message panel)
 import { whereLine } from './transitions.js';
+import { gridOn, skyGrid, skyShares, GRID_COLORS } from './planet-grid.js';
 import { C_KMS, altitude, MASS_LOCK_KM, CHARGE_S, JUMP_CHARGE_S, HYPER_S, scCeiling, BOOST_COOL, dirToWorld } from './craft.js';
 
 export const GREEN = [150, 240, 190], AMBER = [240, 200, 120], BLUE = [140, 190, 255], RED = [255, 110, 90], DIM = [110, 150, 130], FAR = [140, 160, 215];
@@ -266,20 +267,6 @@ export function headingFrame(hz, fwd, side) {
 }
 /** A heading's angle along the ladder's horizon (rad, as `at` takes it), from headingFrame's answer. */
 export const headingPh = (F, deg) => (F.sgn * (((((deg - F.hd) % 360) + 540) % 360) - 180) * Math.PI) / 180;
-/**
- * The meridians drawn on the ladder (owner, 2026-12-28): one every 30 degrees of heading, from the poles (straight up
- * and down) toward the horizon, fading out before they reach it: { deg, ph, kind ('prime' for north, 'anti' for south,
- * else 'line') }. Pure.
- */
-export function ladderMeridians(F) {
-  if (!F) return [];
-  const out = [];
-  for (let deg = 0; deg < 360; deg += 30) out.push({ deg, ph: headingPh(F, deg), kind: deg === 0 ? 'prime' : deg === 180 ? 'anti' : 'line' });
-  return out;
-}
-/** How strongly a meridian shows at a pitch (degrees, either way): full near the pole, gone by MERIDIAN_FADE[0] from the horizon. */
-export const MERIDIAN_FADE = [14, 34];
-export const meridianFade = (pitchDeg) => clamp01((Math.abs(pitchDeg) - MERIDIAN_FADE[0]) / (MERIDIAN_FADE[1] - MERIDIAN_FADE[0]));
 export function horizonMarks(hz, fwd, side) {
   const F = headingFrame(hz, fwd, side);
   if (!F) return [];
@@ -293,9 +280,6 @@ export function horizonMarks(hz, fwd, side) {
   }
   return out;
 }
-/** The latitudes along the ladder: from (rad off the nose's line, past the rungs' ends at 0.16) to, and over what they fade in. */
-export const LATITUDE_FROM = 0.24, LATITUDE_TO = 1.5, LATITUDE_IN = 0.14;
-export const latitudeFade = (ph) => clamp01((ph - LATITUDE_FROM) / LATITUDE_IN);
 export const PITCH_GAP = 58; // (clear of the rungs and their numbers)
 /**
  * Where the two pitch markers go (owner, 2026-12-28: they ride the ladder): on the rung through the nose, N its point on
@@ -311,6 +295,32 @@ export function pitchMarkers(N, d, s) {
     out.push({ x: Math.round(c[0] - w / 2), y: Math.round(c[1] - 4.5), w, tip, u });
   }
   return out;
+}
+/**
+ * The world's grid in the sky (owner, 2026-12-28; src/flight/planet-grid.js): from the air the latitude and longitude projected up onto a
+ * dome over you, your own crossing straight overhead, fading out before the horizon; over a gas giant its cloud tops' grid from above its
+ * air. hz: the ladder's { body, alt (km over the ground) }. Under the ladder's rungs, fainter than they are; a cross and the pole's letter at a pole.
+ */
+export function gridSky(ctx, cam, hz) {
+  const b = hz && hz.body;
+  if (!b || !b.basis || !gridOn()) return;
+  const h = hz.alt ?? v3.len(v3.sub(cam.p, b.c)) - b.R, sh = skyShares(b, h);
+  const proj = (P) => {
+    const d = v3.sub(P, cam.p), z = v3.dot(d, cam.f);
+    if (z < 0.02 * v3.len(d)) return null;
+    const x = W / 2 + (FOCAL * UK * v3.dot(d, cam.r)) / z, y = H / 2 - (FOCAL * UK * v3.dot(d, cam.u)) / z;
+    return x > -W && x < 2 * W && y > -H && y < 2 * H ? [x, y] : null;
+  };
+  for (const [mode, k] of [['dome', sh.dome], ['ball', sh.ball]]) {
+    if (!(k > 0.02)) continue;
+    const G = skyGrid(b, cam.p, h, proj, mode, k);
+    for (const s of G.segs) line(ctx, GRID_COLORS[s.kind], s.x0, s.y0, s.x1, s.y1, s.a);
+    for (const p of G.poles) {
+      const c = GRID_COLORS.pole;
+      line(ctx, c, p.x - 4, p.y, p.x + 4, p.y, p.a); line(ctx, c, p.x, p.y - 4, p.x, p.y + 4, p.a);
+      if (p.x > 4 && p.x < W - 12 && p.y > 4 && p.y < H - 8) text(ctx, p.label, Math.round(p.x) + 6, Math.round(p.y) - 3, c, Math.min(1, p.a * 1.4));
+    }
+  }
 }
 export function ladder(ctx, cam, hz, nose, aim = null) {
   const up = hz.up, ax = aim ? aim.x : W / 2, ay = aim ? aim.y : H / 2;
@@ -350,37 +360,7 @@ export function ladder(ctx, cam, hz, nose, aim = null) {
   }
   // the compass on the horizon line (owner, 2026-12-28): a tick every 5 degrees of heading, taller every 10, the quarters
   // lettered and every 30 numbered over it, sliding along the horizon as you turn (clear of the reticle in the middle)
-  // the latitudes (owner, 2026-12-28): each rung carried on round the view, fainter, starting only after a gap past the
-  // rung's end and fading in, so it never touches the rung (dashed below the horizon, as the rungs are)
-  for (let deg = -80; deg <= 80; deg += 10) {
-    if (!deg) continue;
-    const th = (deg * Math.PI) / 180;
-    for (const sgn of [-1, 1]) for (let i = 0, ph = LATITUDE_FROM; ph < LATITUDE_TO; i++, ph += 0.05) {
-      if (deg < 0 && i % 2 === 1) continue;
-      const p = at(th, sgn * ph), q = at(th, sgn * (ph + 0.05)), k = latitudeFade(ph + 0.025);
-      if (p && q && k > 0.02) fline(p, q, 0.2 * k);
-    }
-  }
-  // the meridians (fainter than the rungs), the prime one (north) amber and solid, the one opposite (south) blue and
-  // dotted, the rest faint green and dashed; each fading out well before the horizon; a cross at each pole
-  const HF = headingFrame(hz, fwd, side);
-  const MC = { prime: [255, 190, 90], anti: [120, 170, 255], line: col }, MA = { prime: 0.5, anti: 0.42, line: 0.22 };
-  for (const m of ladderMeridians(HF)) {
-    for (const s2 of [1, -1]) for (let i = 0, d = MERIDIAN_FADE[0]; d < 88; i++, d += 3) {
-      if (m.kind === 'line' && i % 2 === 1) continue; // (dashed)
-      if (m.kind === 'anti' && i % 3 !== 0) continue; // (dotted: short pieces, wide gaps)
-      const k = meridianFade(d + 1.5), p = at((s2 * d * Math.PI) / 180, m.ph), q = at((s2 * Math.min(88, d + 3) * Math.PI) / 180, m.ph);
-      if (p && q && k > 0.02) fline(p, q, MA[m.kind] * k, MC[m.kind]);
-    }
-  }
-  if (HF) for (const s2 of [1, -1]) {
-    const c = at((s2 * Math.PI) / 2, 0);
-    if (!c) continue;
-    const kb = fadeAt(c[0], c[1]);
-    if (kb < 0.02) continue;
-    line(ctx, col, c[0] - 4, c[1], c[0] + 4, c[1], 0.6 * kb); line(ctx, col, c[0], c[1] - 4, c[0], c[1] + 4, 0.6 * kb);
-    if (c[0] > 4 && c[0] < W - 30 && c[1] > 4 && c[1] < H - 8) text(ctx, s2 > 0 ? 'UP' : 'DOWN', c[0] + 6, c[1] - 3, col, 0.5 * kb);
-  }
+  // (the ladder's own meridians, latitudes and UP/DOWN crosses gave way to the world's real grid, gridSky: owner, 2026-12-28)
   for (const m of horizonMarks(hz, fwd, side)) {
     const p = at(0, m.ph), q = at(m.tall, m.ph), kb = p ? fadeAt(p[0], p[1]) : 0;
     if (!p || !q || kb < 0.02) continue;
@@ -1400,6 +1380,7 @@ export function drawHud(ctx, o) {
     else rimArrow(ctx, s6.a, BLUE, 'ESCAPE');
   }
   // near a world: the pitch ladder in front of you, and the altitude gauge with the line gravity drive needs
+  if (o.horizon) gridSky(ctx, cam, o.horizon); // (the world's grid in the sky, under the rungs: src/flight/planet-grid.js)
   if (o.horizon) ladder(ctx, cam, o.horizon, o.nose || cam, aim);
   if (o.horizon && o.horizon.body && o.horizon.body.axis) put('compass-tape', Math.round(W / 2) - 64, 3, 129, 22, (g, X, Y) => compass(g, o.horizon, o.nose || cam, Y + 1, o.wp ? o.wp.bearing : null, X + 64));
   if (o.coords) put('coords', Math.round(W / 2) - 70, 4 + 22, 140, 9, (g, X, Y) => coordsLine(g, o.coords, Y - 22, X + 70)); // (under the heading box; the glide's readout steps down below it)
