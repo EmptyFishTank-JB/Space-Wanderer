@@ -86,7 +86,7 @@ await page.evaluate(() => { const pl = window.__pilot; pl.devOcean({ mode: 'grou
 // in the page: go there (a direct switch to another system: the pilot's arrive, as a resumed flight or the developer's jump does), the free camera put down
 const placeJs = async (v) => {
   const W = await import('/src/flight/world3d.js'), pl = window.__pilot;
-  if (v.system && v.system !== pl.session.systemId) { (window.__leftScenes ??= []).push({ id: pl.session.systemId, ref: new WeakRef(pl.session.scene) }); pl.devOcean({ system: v.system, mode: 'ground' }); } // (a weak hold on the scene left: still alive after a full collection, something keeps it)
+  if (v.system && v.system !== pl.session.systemId) { (window.__leftScenes ??= []).push({ id: pl.session.systemId, ref: new WeakRef(pl.session.scene), bodies: pl.session.scene.bodies.map((b) => new WeakRef(b)) }); pl.devOcean({ system: v.system, mode: 'ground' }); } // (a weak hold on the scene left: still alive after a full collection, something keeps it)
   globalThis.__floraGen = v.gen === false ? false : undefined;
   const s = pl.session, sc = s.scene, Vv = W.v3;
   if (!pl.freeCam) pl.enterFreeCam();
@@ -113,7 +113,7 @@ const busyJs = async () => {
 };
 const twoFrames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 const gapsJs = (n) => new Promise((ok) => { const out = []; let last = null; const tick = (t) => { if (last != null) out.push(t - last); last = t; if (out.length >= n) ok(out); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
-const leftJs = () => { const L = window.__leftScenes || [], cur = window.__pilot.session.scene; return L.filter((x) => { const sc = x.ref.deref(); return sc && sc !== cur; }).map((x) => x.id); };
+const leftJs = () => { const L = window.__leftScenes || [], cur = window.__pilot.session.scene; const bodies = L.flatMap((x) => x.bodies.map((w) => w.deref()).filter((b) => b && !cur.bodies.includes(b))); return { scenes: L.filter((x) => { const sc = x.ref.deref(); return sc && sc !== cur; }).map((x) => x.id), bodies: bodies.length, heavy: bodies.filter((b) => b._riv || b._imp || b._v3).map((b) => b.id) }; };
 const cachesJs = async () => { try { const m = await import('/src/render/resource-life.js'); return m.memoryReport(); } catch (e) { return { error: String(e.message || e) }; } };
 const nvidia = () => { if (!REAL) return null; try { return Number(execFileSync('nvidia-smi', ['--query-gpu=memory.used', '--format=csv,noheader,nounits'], { encoding: 'utf8' }).split('\n')[0]); } catch { return null; } };
 const median = (a) => { const b = [...a].sort((x, y) => x - y); return b[b.length >> 1]; };
@@ -143,7 +143,7 @@ for (let i = 0; i < route.length && !crashed; i++) {
       cdp.off('HeapProfiler.addHeapSnapshotChunk', on); fs.closeSync(fd);
     }
     const prev = rows.slice(0, -1).reverse().find((r) => !r.error), d = prev ? row.glMb.total - prev.glMb.total : 0, dh = prev ? row.heapMb - prev.heapMb : 0;
-    console.log(`${String(i).padStart(2)} ${v.name.padEnd(15)} ${row.s.toFixed(0).padStart(4)} s ${String(row.ms).padStart(6)} ms | GL ${String(row.glMb.total).padStart(7)} MB (${d >= 0 ? '+' : ''}${d.toFixed(1)}) tex ${row.glMb.texture} buf ${row.glMb.buffer} rb ${row.glMb.renderbuffer} | tex ${gl.live.texture} buf ${gl.live.buffer} fb ${gl.live.framebuffer || 0} prog ${gl.live.program || 0} vao ${gl.live.vao || 0} | heap ${row.heapMb} MB (${dh >= 0 ? '+' : ''}${dh.toFixed(1)}) backing ${row.backingMb}${bufs ? ` (big arrays ${bufs.mb} MB in ${bufs.n})` : ''}${row.nvidiaMb != null ? ` | card ${row.nvidiaMb} MB` : ''} | old scenes alive ${scenesAlive.length}`);
+    console.log(`${String(i).padStart(2)} ${v.name.padEnd(15)} ${row.s.toFixed(0).padStart(4)} s ${String(row.ms).padStart(6)} ms | GL ${String(row.glMb.total).padStart(7)} MB (${d >= 0 ? '+' : ''}${d.toFixed(1)}) tex ${row.glMb.texture} buf ${row.glMb.buffer} rb ${row.glMb.renderbuffer} | tex ${gl.live.texture} buf ${gl.live.buffer} fb ${gl.live.framebuffer || 0} prog ${gl.live.program || 0} vao ${gl.live.vao || 0} | heap ${row.heapMb} MB (${dh >= 0 ? '+' : ''}${dh.toFixed(1)}) backing ${row.backingMb}${bufs ? ` (big arrays ${bufs.mb} MB in ${bufs.n})` : ''}${row.nvidiaMb != null ? ` | card ${row.nvidiaMb} MB` : ''} | old scenes alive ${scenesAlive.scenes.length}, their worlds ${scenesAlive.bodies} (with caches: ${scenesAlive.heavy.length})`);
   } catch (e) {
     console.log(`${i} ${v.name}: ${String(e.message || e).split('\n')[0]}`);
     rows.push({ i, name: v.name, error: String(e.message || e).split('\n')[0] });
