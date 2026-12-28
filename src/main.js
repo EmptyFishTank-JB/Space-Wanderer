@@ -129,6 +129,8 @@ async function main() {
   };
   // the GPU guard: the last start or switch to GPU froze before drawing its frames, so this one is on SOFTWARE (src/render/graphics.js)
   if (gpuRecovered) hint('the GPU renderer froze last time, so the game started on SOFTWARE · OPTIONS › VIDEO › RENDERER to try GPU again', 14);
+  // the desktop shell loaded the game again after its page's process died (electron/main.js: out of memory or a crash, docs/crash-memory/README.md)
+  { const m = /[?&]pagecrash=([a-z-]+)/.exec(location.search); if (m) hint(`the game's page ${m[1] === 'oom' ? 'ran out of memory' : 'stopped'} and was loaded again from your last save · DEVELOPER › GPU DIAGNOSTICS saves a file to send`, 16); }
   if (/[?&]gpurescue=1\b/.test(location.search)) hint('the game stopped answering while it prepared the GPU, so it was restarted on SOFTWARE · OPTIONS › VIDEO › RENDERER to try GPU again (DEVELOPER › GPU DIAGNOSTICS saves a file to send)', 16);
   // the GPU's shaders are built a step a frame while the processor draws (src/render/gpu/context.js): a line on screen says so, and says when it is done; the watchdog's notices come through here too
   {

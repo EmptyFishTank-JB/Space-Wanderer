@@ -138,6 +138,17 @@ function createWindow() {
     }, 45000);
   });
   win.on('responsive', () => { if (hangTimer) { clearTimeout(hangTimer); hangTimer = null; } gpuLog('the window answers again'); });
+  // The page's process gone (out of memory, or crashed: docs/crash-memory/README.md): the game is loaded again, so the player is back at the menu with the last save rather than
+  // at a dead window, and told why (src/main.js reads ?pagecrash=). Not more than once in two minutes: a page that dies again at once is left on its error so it can't loop.
+  let lastReload = 0;
+  win.webContents.on('render-process-gone', (e, d) => {
+    const why = (d && d.reason) || 'gone';
+    if (why === 'clean-exit' || hangTimer || SHOT || win.isDestroyed()) return;
+    if (Date.now() - lastReload < 120000) { gpuLog(`the page's process is gone again (${why}): not loaded again`); return; }
+    lastReload = Date.now();
+    gpuLog(`the page's process is gone (${why}): loading the game again`);
+    setTimeout(() => { try { if (!win.isDestroyed()) win.loadURL(`app://game/index.html?pagecrash=${encodeURIComponent(why)}`); } catch { /* closing */ } }, 400);
+  });
   win.loadURL('app://game/index.html');
   if (SHOT) {
     win.webContents.once('did-finish-load', () => setTimeout(async () => {

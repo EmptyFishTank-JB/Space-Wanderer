@@ -3,7 +3,7 @@
 // bytes (tools/gl-ledger-lib.mjs wraps the context's create/delete/upload calls), the game's own caches (src/render/resource-life.js memoryReport) and,
 // on a real card, the card's memory in use (nvidia-smi). A page that keeps what it no longer needs climbs visit after visit; a page that lets go
 // reaches a plateau. Written to OUT/soak[-realgpu].json and a table on the console.
-//   node tools/world-soak.mjs [--visits 30] [--route NAME,NAME,...] [--out DIR] [--frames 90] [--realgpu] [--sites]
+//   node tools/world-soak.mjs [--visits 30] [--route NAME,NAME,...] [--out DIR] [--frames 90] [--realgpu] [--sites] [--tag T] [--snap 3,12 (heap snapshots after those visits: tools/heap-diff.mjs)]
 // The route (default): the plant views of tools/flora-v4-shots.mjs (docs/flora/v4/views.json) BEFORE (flora generation off) and AFTER, then Sol (Earth,
 // Mars, the Moon), Mavis (Tamsin), Mavis 1102's gas giant (in its air), a generated alien world, and back and forth, until --visits. SwiftShader unless
 // --realgpu (tools/browser-launch.mjs); here the frame times are a software card's, and the bytes are the same either way (the ledger counts what the
@@ -33,7 +33,7 @@ for (const n of ['forest', 'boreal', 'savanna', 'desert', 'tundra', 'grove', 'ra
 }
 const ROUND = ['forest-before', 'boreal-before', 'savanna-before', 'desert-before', 'tundra-before', 'grove-before', 'boreal-after', 'savanna-after', 'desert-after', 'tundra-after', 'grove-after', 'forest-after',
   'sol-earth', 'sol-mars', 'sol-moon', 'tamsin', 'giant-air', 'giant-high', 'alien', 'rainforest-after', 'boreal-after', 'sol-earth', 'tamsin', 'giant-air', 'desert-after', 'alien', 'sol-mars', 'savanna-after', 'sol-moon', 'forest-after'];
-const routeArg = opt('--route', '');
+const routeArg = opt('--route', ''), SNAPS = opt('--snap', '').split(',').filter(Boolean).map(Number);
 const route = (routeArg ? routeArg.split(',') : Array.from({ length: NV }, (_, i) => ROUND[i % ROUND.length])).filter((n) => PLACES[n] || console.log(`(no place ${n})`)).map((n) => PLACES[n]);
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.bin': 'application/octet-stream', '.webmanifest': 'application/json' };
@@ -120,6 +120,12 @@ for (let i = 0; i < route.length && !crashed; i++) {
     const row = { i, name: v.name, where, frames: k, ms: +median(gaps).toFixed(1), s: +((Date.now() - t0) / 1000).toFixed(1), heapMb: mb(heap.usedSize), heapTotalMb: mb(heap.totalSize), backingMb: heap.backingStorageSize != null ? mb(heap.backingStorageSize) : null,
       glMb: gl.mb, live: gl.live, collected: gl.collected, lost: gl.lost, nvidiaMb: nvidia(), caches, sites: gl.sites };
     rows.push(row);
+    if (SNAPS.includes(i)) { // (a heap snapshot after this visit, for tools/heap-diff.mjs: written as the browser streams it)
+      const fd = fs.openSync(path.join(OUT, `heap-${i}.heapsnapshot`), 'w'), on = (c) => fs.writeSync(fd, c.chunk);
+      cdp.on('HeapProfiler.addHeapSnapshotChunk', on);
+      await cdp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false, captureNumericValue: false });
+      cdp.off('HeapProfiler.addHeapSnapshotChunk', on); fs.closeSync(fd);
+    }
     const d = rows.length > 1 ? row.glMb.total - rows[rows.length - 2].glMb.total : 0, dh = rows.length > 1 ? row.heapMb - rows[rows.length - 2].heapMb : 0;
     console.log(`${String(i).padStart(2)} ${v.name.padEnd(15)} ${row.s.toFixed(0).padStart(4)} s ${String(row.ms).padStart(6)} ms | GL ${String(row.glMb.total).padStart(7)} MB (${d >= 0 ? '+' : ''}${d.toFixed(1)}) tex ${row.glMb.texture} buf ${row.glMb.buffer} rb ${row.glMb.renderbuffer} | tex ${gl.live.texture} buf ${gl.live.buffer} fb ${gl.live.framebuffer || 0} prog ${gl.live.program || 0} vao ${gl.live.vao || 0} | heap ${row.heapMb} MB (${dh >= 0 ? '+' : ''}${dh.toFixed(1)}) backing ${row.backingMb}${row.nvidiaMb != null ? ` | card ${row.nvidiaMb} MB` : ''}`);
   } catch (e) {
