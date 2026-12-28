@@ -54,3 +54,9 @@ test('shallow water is worked out per pixel, never the nodes\' blend', () => {
   for (const [name, fs] of [['mesh', SEA_FS_MESH], ['far', SEA_FS_FAR]]) assert.match(fs, /\|\| depthAt\(fuv2\.x, fuv2\.y\) < SHELF_M\) fc = seaFar/, `${name}: the map's shallows`);
   assert.match(SEA_FS_NODES, /\|\| depthAt\(f2\.x, f2\.y\) < SHELF_M \? 2\.0 : 1\.0/, 'the nodes flag the map\'s shallows');
 });
+
+test('breakers only on a beach shelf, their mean where the lines are under a few pixels', () => {
+  assert.match(SEA_FS_MESH, /if \(int\(uS\[SH_COAST\]\.x \+ 0\.5\) == 2\) \{/, 'gated on BED.BEACH');
+  assert.match(SEA_FS_MESH, /float kAA = clamp\(Sb \/ \(foot \* 4\.0\) - 1\.0, 0\.0, 1\.0\);/, 'faded by the pixel against the wavelength');
+  assert.match(SEA_FS_MESH, /mix\(0\.2, line, kAA\)/, 'toward their mean coverage, never a switch');
+});
