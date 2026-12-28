@@ -39,6 +39,7 @@ import { rect, text, textWidth } from '../../render/gfx.js';
 import { gameLog } from '../../flight/msglog.js';
 import { lineColor } from '../../flight/msgpanel.js';
 import { isBookmarked, bookmarkList, bookmarkedSystems, bookmarksIn } from '../../flight/bookmarks.js';
+import { gfx } from '../../render/graphics.js'; // (the navigation grid's row on the FUNCTIONS tab)
 import { RECALL_M } from './consts.js';
 
 export function panelsOps(pl) {
@@ -394,6 +395,7 @@ export function panelsOps(pl) {
     if (ship) out.push({ id: 'hatch', label: 'Cargo scoop', value: c.hatch ? 'deployed' : 'retracted', on: !!c.hatch }, { id: 'dockpc', label: 'Docking computer', value: profile.dockComputer !== false ? 'on' : 'off', on: profile.dockComputer !== false });
     out.push(
       { id: 'orbits', label: 'Orbit and well lines', value: pl.showOrbits ? 'shown' : 'hidden', on: pl.showOrbits },
+      { id: 'navgrid', label: 'Navigation grid', value: gfx('navGrid') ? 'shown' : 'hidden', on: !!gfx('navGrid') }, // (owner 2026-12-28: off by default, switched here; also the VIDEO screen's NAV GRID)
       { id: 'alt', label: 'Left stick', value: pl.session.altFlight ? 'thrust' : 'roll, throttle', on: null },
       { id: 'radarUp', label: 'Scanner range', value: `${Math.round(8 * (pl.session.radarK || 1))} km`, on: null },
       { id: 'view', label: 'View', value: pl.session.views[pl.flying] || 'bridge', on: null },

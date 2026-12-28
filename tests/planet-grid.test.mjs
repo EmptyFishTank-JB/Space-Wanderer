@@ -103,6 +103,7 @@ test('a giant from above its air: the grid on its cloud tops, only on the near s
 });
 
 test('the card\'s pass: a plan over a rocky world from orbit, none over a giant, low down, or with NAV GRID off', () => {
+  G.setGfx('navGrid', true); // (edited 2026-12-28: NAV GRID is off by default now (owner), so the plan is tested with it switched on)
   const B = world(), J = { ...world(70000, 'planet', 'gas_giant'), id: 'j', c: [1e7, 0, 0] };
   const scene = { bodies: [B, J] }, view = { W: 640, H: 360, focal: 320, scale: 2 };
   const up = v3.norm([0.3, 0.4, 0.8]), p = v3.add(B.c, v3.mul(up, B.R + 800)), cam = { p, f: v3.mul(up, -1), r: v3.norm(v3.cross(up, [1, 0, 0])), u: null };
@@ -122,7 +123,7 @@ test('the card\'s pass: a plan over a rocky world from orbit, none over a giant,
   assert.equal(GG.planGrid(scene, g, view, out), null);
   // the setting
   const was = G.gfx('navGrid');
-  assert.equal(was, true, 'on by default');
+  assert.match(readFileSync(new URL('../src/render/graphics.js', import.meta.url), 'utf8'), /navGrid: false,/, 'off by default'); // (edited 2026-12-28: off by default now (owner); switched from the FUNCTIONS tab or the VIDEO screen)
   G.setGfx('navGrid', false);
   assert.equal(PG.gridOn(), false); assert.equal(GG.planGrid(scene, cam, view, out), null);
   G.setGfx('navGrid', true);

@@ -13,6 +13,7 @@ import { pad, BTN } from '../gamepad.js';
 import { tap as ctap, tapNav as cnav, controls, controlsInput, saveControls, WHEEL_S } from '../controls.js';
 import { nearestCluster } from '../../flight/belts.js';
 import { craftId, craftLabel, cycleCraft, DEFAULT_CRAFT } from '../../vehicles/model.js';
+import { gfx, setGfx } from '../../render/graphics.js'; // (the navigation grid's switch on the FUNCTIONS tab)
 import { newNav, outfitNav } from '../../flight/outfitmenu.js';
 import { buyShip, switchShip, sellShip, shipName, transferShip } from '../../flight/shiptypes.js';
 import { buyOne, sellOne } from '../../flight/market.js';
@@ -158,6 +159,7 @@ export function panelKeyOps(pl) {
           if (pl.panel.confirm === it.i && pl.now() < (pl.panel.confirmUntil || 0)) { pl.jettison(it.i); pl.panel.confirm = null; }
           else { pl.panel.confirm = it.i; pl.panel.confirmUntil = pl.now() + 3; }
         } else if (RIGHT_TABS[t] === 'FUNCTIONS') {
+          if (it.id === 'navgrid') { setGfx('navGrid', !gfx('navGrid')); sound.play('beep', { k: 0.5 }); pl.say(`Navigation grid ${gfx('navGrid') ? 'on: latitude and longitude on the ground and in the sky' : 'off'}`, 1.8); return; }
           if (it.id === 'rotcorr') { const c = pl.cur(); c.rotCorr = c.rotCorr === false; pl.say(`Rotational correction ${c.rotCorr ? 'on' : 'off'}`, 1.4); }
           else if (it.id === 'fgMenu') { pl.panel.fg = true; pl.panel.sel = 0; pl.panel.top = 0; sound.play('ui'); }
           else if (it.id === 'hpTriggers') { controls.hpTriggers = controls.hpTriggers === false; saveControls(); pl.say(controls.hpTriggers ? 'The fire triggers put the hardpoints out' : 'The hardpoints go out only with X (the triggers fire only once they\'re out)', 2.2); }

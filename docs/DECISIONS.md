@@ -621,3 +621,4 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 ## 2026-12-28: gas giant races are flown in racers
 
 - **The cloud races (the Spire Drop, the Keel Run, and Crown Fall to come) are for racers, or small ships like them** (owner): not your own ship as built so far (`docs/cloud-racing/README.md`: "flown in your own ship"). The rivals fly racers too. To do with the Crown Fall import: a racer to take out from the aerostat (hired or your own), the rivals' models from the racer roster, and the handling tuned for the gas giant's air.
+- **The navigation grid is off by default** (owner, 2026-12-28): switched on from the ship's right panel, FUNCTIONS tab, "Navigation grid" (also the VIDEO screen's NAV GRID). Saved with the graphics settings.
