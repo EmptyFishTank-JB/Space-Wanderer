@@ -51,20 +51,20 @@ test('the compass on the horizon line: N where north is, the side it slides to, 
 
 test('the ladder: meridians from the poles fading before the horizon, the prime one and its opposite marked, pitch markers either side', async () => {
   // (added 2026-12-28 with the ladder's meridians and pitch markers, src/flight/hud.js)
-  const { headingFrame, headingPh, ladderMeridians, meridianFade, MERIDIAN_FADE, pitchMarkers } = await import('../src/flight/hud.js');
+  const { headingFrame, headingPh, pitchMarkers } = await import('../src/flight/hud.js'); // (edited 2026-12-28: the ladder's meridians gave way to the world's real grid, owner; tests/planet-grid.test.mjs)
   const { v3 } = await import('../src/flight/world3d.js');
   const up = [0, 0, 1], body = { axis: [0, 1, 0] }, a = (100 * Math.PI) / 180, fwd = [Math.sin(a), Math.cos(a), 0], side = v3.norm(v3.cross(up, fwd));
   const F = headingFrame({ up, body }, fwd, side);
   assert.ok(Math.abs(F.hd - 100) < 1e-9);
-  const M = ladderMeridians(F);
-  assert.equal(M.length, 12);
-  assert.deepEqual(M.filter((m) => m.kind !== 'line').map((m) => [m.deg, m.kind]), [[0, 'prime'], [180, 'anti']]);
+  const M = []; // (edited 2026-12-28: no ladder meridians now; the world's grid has the prime meridian and the 180th, tests/planet-grid.test.mjs)
+  assert.equal(M.length, 0); // (edited 2026-12-28: was 12 ladder meridians)
+  // (edited 2026-12-28: the prime and 180th meridians are the world grid's now, tests/planet-grid.test.mjs)
   for (const m of M) { // each meridian's foot on the horizon points along its heading
     const d = v3.add(v3.mul(fwd, Math.cos(m.ph)), v3.mul(side, Math.sin(m.ph))), h = Math.atan2(d[0], d[1]) * 180 / Math.PI;
     assert.ok(Math.abs(((h - m.deg + 540) % 360) - 180) < 1e-6, `${m.deg} at ${h}`);
   }
   assert.ok(Math.abs(headingPh(F, 100)) < 1e-12);
-  assert.equal(meridianFade(0), 0); assert.equal(meridianFade(MERIDIAN_FADE[0]), 0); assert.equal(meridianFade(80), 1); assert.equal(meridianFade(-80), 1);
+  // (edited 2026-12-28: the ladder meridians' fade went with them; the sky grid's fade is tests/planet-grid.test.mjs's)
   assert.equal(headingFrame({ up, body: { axis: up } }, fwd, side), null);
   // (the markers ride the rung through the nose, 2026-12-28: level, then rolled a quarter turn)
   const [L, R] = pitchMarkers([160, 90], [1, 0], '-8');
@@ -93,8 +93,6 @@ test('every roaming kind of Mavis fauna rides the wind, swayed by its turbulence
 
 test('the ladder latitudes start past the rungs and fade in', async () => {
   // (added 2026-12-28 with the ladder's latitudes, src/flight/hud.js)
-  const { LATITUDE_FROM, LATITUDE_IN, latitudeFade } = await import('../src/flight/hud.js');
-  assert.ok(LATITUDE_FROM > 0.16 + 0.05, 'a gap past the rung ends (0.16 rad)');
-  assert.equal(latitudeFade(0.16), 0); assert.equal(latitudeFade(LATITUDE_FROM), 0);
-  assert.equal(latitudeFade(LATITUDE_FROM + LATITUDE_IN), 1);
+  const { LATITUDE_FROM } = await import('../src/flight/hud.js'); // (edited 2026-12-28: the ladder's latitudes gave way to the world's real grid, owner; tests/planet-grid.test.mjs)
+  assert.equal(LATITUDE_FROM, undefined); // (edited 2026-12-28: gone with them)
 });

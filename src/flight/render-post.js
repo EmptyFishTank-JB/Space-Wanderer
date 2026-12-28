@@ -91,6 +91,8 @@ import { gpuGround } from './gpu-ground-draw.js';
 import { gpuUnder } from './gpu-under-draw.js';
 import { planUnder, UNDER_FLOATS } from './gpu-under.js';
 import { gpuLakes } from './gpu-lakes-draw.js';
+import { gpuGrid } from './gpu-grid-draw.js';
+import { planGrid, GRID_FLOATS } from './gpu-grid.js';
 import { planLakes, LAKES_FLOATS } from './gpu-lakes.js';
 import { skyOf, rimOf, CLOUD_C } from '../render/celestial.js';
 import { lookOfAny } from '../render/looks.js';
@@ -1183,7 +1185,21 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.terr = this.terrainPick(o);
     this.worlds0(o, air, list, near);
     if (this.terr && !this.terrDone) this.terrDone = this.terrainDraw(o, air); // (a world too high for the ground's own handoff: the surface is drawn here, after every world's ball)
+    this.gridOnCard(o); // (the near world's latitude and longitude laid on what the frame holds of it, before anything stands in front: gpu-grid.js)
     this.alienAir(o, 0); // (where no ground was drawn this frame)
+  }
+  /** The world's grid on its ground (planet-grid.js, gpu-grid.js): one pass over the frame by its depth, in the one GPU frame only; the processor draws none. this.stats.gpuGrid: { ok, ms, h, k, coarse, fine } or null. */
+  gridOnCard(o) {
+    this.stats.gpuGrid = null;
+    if (!(this.F && o.post && o.post.gpu) || o.jump) return false;
+    const G = gpuGrid();
+    if (!G) return false;
+    const R = this.R;
+    this.gridBlock ??= new Float32Array(GRID_FLOATS);
+    const P = planGrid(o.scene, o.cam, { W: R.w, H: R.h, focal: R.focal, scale: R.w / 320 }, this.gridBlock);
+    if (!P) return false;
+    const t0 = performance.now();
+    try { G.over(this.forCard(), this.gridBlock); G.ok(); this.stats.gpuGrid = { ok: true, ms: +(performance.now() - t0).toFixed(2), body: P.body.id, h: +P.h.toFixed(2), k: +P.k.toFixed(2), coarse: P.coarse, fine: P.fine }; return true; } catch (e) { G.failed(e); this.gpuProblem(e); return false; }
   }
   /** Kelvaris's and Nyxar's air (gpu-alien-air.js), in the one GPU frame: mode 0 the veil over the sky and what lies beyond the air (once a frame), 1 the light's grade over what is near. A world without a veil or a grade: nothing. */
   alienAir(o, mode) {
@@ -1561,7 +1577,7 @@ export class GraphicsRenderer extends SpaceRenderer {
       this.lightsBlock = this.lightsBlock || new Float32Array(MAX_SITES * 16);
       const n = packSites(L, body.R, this.lightsBlock);
       // (clouds hide the lights: the world's cloud field over each site, and over the city its own weather's cloud; refreshed every two seconds of the clock, the field drifts slowly)
-      const ck = `${body.id}:${Math.floor((o.t || 0) / 2)}:${String(Object.values(getConditionsOverride() || {}))}`, cc = (this.cloudCache ||= {});
+      const ck = `${body.id}:${Math.floor((o.t || 0) / 2)}:${String(Object.values(getConditionsOverride() || {}))}`, cc = (this.lightsCloudCache ||= {}); // (its own name: this.cloudCache is the ground's CloudShadeCache, and sharing it broke the near ground after the lights had run from orbit)
       if (cc.key !== ck) { cc.key = ck; cc.cover = new Float32Array(MAX_SITES); const cf = cloudCoverOf(body), mt = this.o.scene.mt ?? o.t ?? 0; L.sites.forEach((s, i) => { if (i < MAX_SITES) cc.cover[i] = cf(s.dir, mt); }); if (city) { const cn = cityConditionsAt(body, city, scene.star, o.t || 0, Lb).cloud; L.sites.forEach((s, i) => { if (i < MAX_SITES && s.geom) cc.cover[i] = Math.max(cc.cover[i], cn); }); } }
       for (let i = 0; i < n; i++) { const k = i * 16, v = 1 - 0.97 * cc.cover[i]; this.lightsBlock[k + 4] *= v; this.lightsBlock[k + 7] *= v; } // (the power and the highway's; the geometry flag and the haze stay: the glow under a cloud shows on it)
       this.flushLayers();

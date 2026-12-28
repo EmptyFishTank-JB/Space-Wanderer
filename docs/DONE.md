@@ -807,6 +807,7 @@ Finished work moved out of `docs/TODO.md` on 2026-12-22 (review finding Grok Bot
 
 ## Flight and HUD
 
+- [x] **The world's navigational grid** *(built 2026-12-28 on SwiftShader, untested on a real card: `docs/planet-grid/README.md`, `tests/planet-grid.test.mjs`, `tools/planet-grid-shots.mjs`)*: the owner's description of latitude and longitude on a world's ground from high up (the card's pass over the frame by its depth) and in the sky from the air (the HUD's dome, your own lines crossing overhead, fading before the horizon), a gas giant's in its air and on its cloud tops, the prime meridian amber and solid, the 180th blue and dotted, the poles marked, NAV GRID on the VIDEO screen. Replaces the pitch ladder's first-pass meridians, latitudes and UP/DOWN crosses.
 - [x] The system map's world close-up shows where you are over it: a small pointer down to the spot, zoomed out; an
       arrowhead turned the way you're heading, zoomed in; set to one side and faded where it would sit on a port's icon;
       round the far side, a faint caret at the edge. *(done, untested)*

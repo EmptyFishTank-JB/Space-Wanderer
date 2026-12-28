@@ -715,6 +715,8 @@ Their buttons are on the Controls screen already where noted; pressing them says
 - [ ] The orb's clear panes (`hideWhenSeated`: garden bowl, water, ball glass, gyro glass) stay hidden until glass blends; then take them out of the list.
 - [ ] The orb has no eject action: `eject` and `eject_pull` poses (and the handle) are posable only; wire them when the game has one.
 - [ ] A menu row for the level option (`occ.level = 'ship'`), and for the player's craft color (the cockpit takes any tint the hull is given).
+- [ ] **The world's grid under the clouds** (`docs/planet-grid/README.md`): the ground's lines are one pass over the finished frame, so they lie over the clouds the ball and the near sea draw. Put the pass between the near sea's water and its cloud passes (`gpu-sea-draw.js draw`, after the far sea, before `drawCloud3d`/`drawTop`) and give the ocean ball's cloud sheet (`gpu-ocean-glsl.js cloudSheet`) the lines under it, if the owner wants them hidden by cloud.
+- [ ] **The world's grid on the real card** *(built 2026-12-28 on SwiftShader, untested by the owner)*: `node tools/planet-grid-shots.mjs --realgpu` for the views, and `node tools/scene-perf.mjs --scene handoff-300km --renderer gpu --preset HIGH --scale 1 --realgpu` against `--query navgrid=0` for the pass's cost at 1X HIGH.
 
 ## Beetle glass HUD
 
