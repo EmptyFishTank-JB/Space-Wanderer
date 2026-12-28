@@ -7,8 +7,9 @@
 //   auroraOf(body) -> { pole (unit, body-fixed: z the spin axis), colat (rad: the oval's distance from the magnetic pole), width
 //     (rad: the oval's half-width), strength (0..1.5), color (the curtain's foot, 0..255), top (its top's), h0, hw (km over the
 //     1-bar level: the curtains' middle and half-height), seed }
-//   auroraField(A, b, t) -> 0..about 1.3: how much curtain there is over the body-fixed direction b at mission time t (the same
-//     function as the shaders' auroraAt; for the tests and the tools)
+//   auroraField(A, b, t, fine) -> 0..about 1.3: how much curtain there is over the body-fixed direction b at mission time t (the same
+//     function as the shaders' auroraAt; for the tests and the tools); fine 0..1 adds the curtains' rays (some tens of km apart: the
+//     sky seen from under them has them; from orbit they'd be finer than a pixel)
 import { strHash, hash } from '../render/gfx.js';
 import { weatherOf } from './atmosphere.js';
 
@@ -53,7 +54,7 @@ function h1(i, s) {
 function vn(x, s, n) { const i = Math.floor(x), u = x - i, w = u * u * (3 - 2 * u), i0 = ((i % n) + n) % n, i1 = (i0 + 1) % n; return h1(i0, s) + (h1(i1, s) - h1(i0, s)) * w; }
 
 /** How much curtain over body-fixed direction b (unit) at time t: the oval's band, wavy and rayed, and the cap's glow. */
-export function auroraField(A, b, t) {
+export function auroraField(A, b, t, fine = 0) {
   const cm = b[0] * A.pole[0] + b[1] * A.pole[1] + b[2] * A.pole[2], hemi = cm < 0 ? -1 : 1;
   const th = Math.acos(Math.min(1, Math.abs(cm)));
   if (th > A.colat + 9 * A.width) return 0;
@@ -67,7 +68,8 @@ export function auroraField(A, b, t) {
   const x = (th - A.colat) / A.width + wav, arc = 0.5 + 0.5 * Math.cos(x * 4.2 + 2.6 * vn(u * 23 - t * 0.02, s + 7, 23)), oval = Math.exp(-x * x) * (0.1 + 0.9 * arc ** 6);
   const patch = 0.45 + 0.55 * vn(u * 7 - t * 0.006, s + 3, 7), rays = (0.35 + 0.65 * vn(u * 40 + t * 0.05, s + 4, 40) ** 2) * (0.35 + 0.65 * vn(u * 400 + t * 0.3, s + 6, 400));
   const cap = 0.015 * Math.max(0, Math.min(1, (A.colat - th) / A.colat));
-  return A.strength * (oval * patch * rays + cap);
+  const streak = fine > 0 ? 1 - fine + fine * (0.25 + 1.2 * vn(u * 2400 + t * 0.8, s + 8, 2400) ** 3) : 1;
+  return A.strength * (oval * patch * rays * streak + cap);
 }
 
 /** The aurora's clock as the shaders take it: mission time folded so float32 keeps its fractions (a seam every 5.5 hours). */
@@ -87,7 +89,7 @@ float aurH1(int i, int s) {
   return float(x ^ (x >> 16)) / 4294967296.0;
 }
 float aurVn(float x, int s, int n) { float fi = floor(x), u = x - fi, w = u * u * (3.0 - 2.0 * u); int i0 = ((int(fi) % n) + n) % n, i1 = (i0 + 1) % n; float a = aurH1(i0, s); return a + (aurH1(i1, s) - a) * w; }
-float auroraAt(vec3 b, vec4 A0, vec4 A1) {
+float auroraAt(vec3 b, vec4 A0, vec4 A1, float fine) {
   if (A0.w <= 0.0) return 0.0;
   float cm = dot(b, A0.xyz), hemi = cm < 0.0 ? -1.0 : 1.0;
   float th = acos(min(1.0, abs(cm)));
@@ -100,6 +102,7 @@ float auroraAt(vec3 b, vec4 A0, vec4 A1) {
   float x = (th - A1.x) / A1.y + wav, arc = 0.5 + 0.5 * cos(x * 4.2 + 2.6 * aurVn(u * 23.0 - t * 0.02, s + 7, 23)), a2 = arc * arc, oval = exp(-x * x) * (0.1 + 0.9 * a2 * a2 * a2);
   float patchK = 0.45 + 0.55 * aurVn(u * 7.0 - t * 0.006, s + 3, 7), rv = aurVn(u * 40.0 + t * 0.05, s + 4, 40), rays = (0.35 + 0.65 * rv * rv) * (0.35 + 0.65 * aurVn(u * 400.0 + t * 0.3, s + 6, 400));
   float cap = 0.015 * clamp((A1.x - th) / A1.x, 0.0, 1.0);
-  return A0.w * (oval * patchK * rays + cap);
+  float sv = fine > 0.0 ? aurVn(u * 2400.0 + t * 0.8, s + 8, 2400) : 0.0, streak = fine > 0.0 ? 1.0 - fine + fine * (0.25 + 1.2 * sv * sv * sv) : 1.0;
+  return A0.w * (oval * patchK * rays * streak + cap);
 }
 `;

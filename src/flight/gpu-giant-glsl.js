@@ -507,7 +507,7 @@ void main() {
       if ((flags & F_GLOW) != 0 && glow > 0.0) lit += uG[H_GLOWC].xyz * (glow * (0.6 + 0.6 * (1.0 - clamp01(kLight))));
       // the auroras (aurora.js): the curtains over the poles, seen from above, the night side's, the day washing them out; a
       // slant look through them (toward the limb) longer and brighter
-      float aur = auroraAt(bv, uG[H_AUR0], uG[H_AUR1]);
+      float aur = auroraAt(bv, uG[H_AUR0], uG[H_AUR1], 0.0);
       if (aur > 0.002) {
         float night = 0.06 + 0.94 * smth(0.12, -0.12, lam);
         lit += mix(uG[H_AUR2].xyz, uG[H_AUR3].xyz, 0.3) * (aur * night * 1.1 / max(0.3, mu));
@@ -541,7 +541,7 @@ void main() {
       float hmin = (sqrt(max(0.0, q2 / a)) - 1.0) * gR, h0 = uG[H_AUR2].w, hw = uG[H_AUR3].w, z = (hmin - h0) / hw;
       if (z > -2.5 && z < 2.5) {
         vec3 q = gOC + d * tc, qn = normalize(q), qb = vec3(dot(qn, gT0), dot(qn, gT1), dot(qn, gT2));
-        float aur = auroraAt(qb, uG[H_AUR0], uG[H_AUR1]);
+        float aur = auroraAt(qb, uG[H_AUR0], uG[H_AUR1], 0.0);
         if (aur > 0.002) {
           float night = 0.1 + 0.9 * smth(0.15, -0.15, dot(qn, gLd)), w = aur * night * exp(-z * z) * 0.9;
           col = clamp(floor(col + mix(uG[H_AUR2].xyz, uG[H_AUR3].xyz, clamp01(0.5 + 0.35 * z)) * w), 0.0, 255.0); alpha = 255.0;

@@ -659,12 +659,12 @@ vec3 auroraSky(float dx, float dy, ivec2 P) {
     float pl = length(p), z = (pl - R - h0) / hw;
     if (z < -1.2 || z > 4.0) continue;
     vec3 pn = p / pl;
-    float e = auroraAt(pn, U_AUR0, U_AUR1);
+    float e = auroraAt(pn, U_AUR0, U_AUR1, 1.0);
     if (e <= 0.002) continue;
     float night = 0.08 + 0.92 * aurSm(0.15, -0.15, dot(pn, U_LB.xyz));
     acc += mix(U_AUR2.xyz, U_AUR3.xyz, clamp(0.25 + 0.3 * z, 0.0, 1.0)) * (e * night * (z < 0.0 ? exp(-4.84 * z * z) : exp(-0.9 * z))); // (aurora.js curtainProfile)
   }
-  vec3 c = acc * (0.8 * ds / hw);
+  vec3 c = acc * (1.4 * ds / hw);
   return c / (1.0 + max(c.r, max(c.g, c.b)) / 180.0); // (bright curtains held under white, their hue kept)
 }
 void main() {
