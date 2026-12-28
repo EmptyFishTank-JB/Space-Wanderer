@@ -20,10 +20,11 @@ export const TILE_HZ = 10;
  * (src/flight/glasshud.js: the text tiles and the markers' sheet; S.glass), their places the layout's over the defaults (layout: the model's layout.json; style: the HUD style set).
  */
 export function newRoverScreens(layout = null, style = 'classic', opts = {}) {
-  const k = opts.scale > 1 ? opts.scale : 1, S = { tex: {}, ctx: {}, keys: {}, lastT: undefined, k, holo: !!opts.holo };
-  // (opts: { scale (the render scale: k texels to a picture pixel, and the font and strokes finer with them), holo (the hologram placement) }; the tile's picture pixels are the texels it had at 1x)
+  const k = opts.scale > 1 ? opts.scale : 1, S = { tex: {}, ctx: {}, keys: {}, lastT: undefined, k, holo: !!opts.holo && !opts.screen, screen: !!opts.screen };
+  // (opts: { scale (the render scale: k texels to a picture pixel, and the font and strokes finer with them), holo (the hologram placement), screen (the flat screen display, src/flight/roverhud.js:
+  // only the aft camera's tile is drawn here, as the cab's small monitor; the rest is drawn flat on the UI layer) }; the tile's picture pixels are the texels it had at 1x)
   for (const [name, [w, h]] of Object.entries(TILE_SIZE)) { const ctx = new HiCtx(w, h, k); ctx.clear(C.bg); S.ctx[name] = ctx; S.tex[name] = { w: ctx.tw, h: ctx.th, data: ctx.data, wrap: false, live: true, rev: 1 }; }
-  S.glass = newGlassHud(layout, style, opts);
+  S.glass = newGlassHud(layout, style, { ...opts, holo: S.holo }); S.glass.screen = S.screen; // (readoutPolys reads the placement off the glass's)
   Object.assign(S.tex, S.glass.tex); Object.assign(S.ctx, S.glass.ctx);
   return S;
 }
@@ -43,7 +44,7 @@ export function drawRoverScreens(S, d) {
   const pending = [], fin = () => { if (S.holo) for (const c of pending) holoFinish(c, { dim: C.dim, bright: C.white }, S.glass.power); }; // (the hologram's frame on each tile drawn)
   // (a tile is drawn again only when what it shows moved: a key of its numbers, rounded to what its texels can say)
   const q = (x, k = 1) => Math.round((x || 0) * k);
-  const moved = (n, key) => { if (S.keys[n] === key) return false; S.keys[n] = key; return true; };
+  const moved = (n, key) => { if (S.screen && n !== 'aft_camera') return false; if (S.keys[n] === key) return false; S.keys[n] = key; return true; }; // (the screen display: the aft camera's tile alone, the rest is the UI layer's)
   if (moved('pips_speed_hull', `${q(Math.abs(d.speed || 0) * 3.6)}|${q(d.speed) < 0}|${q(d.top)}|${(d.pips || []).join()}|${q(d.hull ?? 1, 100)}`)) { // speed, power, hull
     const c = fresh('pips_speed_hull'), W = c.w, kmh = Math.abs(d.speed || 0) * 3.6, k = clamp01(Math.abs(d.speed || 0) / Math.max(1, d.top || 25));
     text(c, 'SPEED', 2, 2, C.dim); text(c, 'KM/H', W - 2 - textWidth('KM/H'), 2, C.dim);

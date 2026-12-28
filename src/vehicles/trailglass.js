@@ -339,7 +339,7 @@ export function glassFit(hit, dirOf, area, margin = 8) {
 export function holoTiles(model, opts = {}) {
   const eye = model.layout.readouts.seen_from, R0 = opts.radius ?? HOLO.radius, lean = Math.tan((opts.lean ?? HOLO.lean) * Math.PI / 180), out = {};
   const dirOf = (rd, ud) => { const a = rd * Math.PI / 180, b = ud * Math.PI / 180; return unit([Math.cos(b) * Math.cos(a), Math.cos(b) * Math.sin(a), Math.sin(b)]); };
-  for (const [name, t] of Object.entries(hudTiles(model.layout))) {
+  for (const [name, t] of Object.entries(opts.tiles || hudTiles(model.layout))) { // (opts.tiles: other places than the layout's, e.g. the screen display's aft monitor, beetle-hud-layout.js SCREEN_TILES)
     if (![t.right_degrees, t.up_degrees, t.width_at_1m, t.height_at_1m].every(Number.isFinite)) continue;
     const c = dirOf(t.right_degrees, t.up_degrees), d = holoDist(R0, t.up_degrees, opts.rake ?? HOLO.rake), center = [eye[0] + c[0] * d, eye[1] + c[1] * d, eye[2] + c[2] * d];
     // the panel's axis: from the eye, tipped so the panel's face looks a little up (its top leaning back)

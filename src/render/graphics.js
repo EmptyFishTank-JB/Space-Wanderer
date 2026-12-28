@@ -109,14 +109,15 @@ armGpuGuard(); // (a start on GPU is guarded until it has drawn its frames)
 
 // ── the cab HUD's placement ──
 /**
- * Where the Beetle's HUD is in its cab: 'glass' (on the windshield) or 'hologram' (flat panels floating in front of it, src/vehicles/trailglass.js holoTiles). Its own key, outside the rows above:
- * the GRAPHICS screen has no room for another (its layout tests pin the rows), so for now it is set by ?cabhud=glass|hologram, setCabHud, or the key (docs/vehicles/beetle/holo-hud/README.md).
+ * Where the Beetle's HUD is in its cab: 'screen' (a flat display round the screen's edges and corners, src/flight/roverhud.js: the default since the owner's 2026-12-28 call, docs/rover-hud/README.md),
+ * 'glass' (on the windshield) or 'hologram' (flat panels floating in front of it, src/vehicles/trailglass.js holoTiles; parked, kept to come back to). Its own key, outside the rows above:
+ * the GRAPHICS screen has no room for another (its layout tests pin the rows), so for now it is set by ?cabhud=screen|glass|hologram, setCabHud, or the key (docs/vehicles/beetle/holo-hud/README.md).
  */
-export const CAB_HUDS = ['glass', 'hologram'];
+export const CAB_HUDS = ['screen', 'glass', 'hologram'];
 const CAB_KEY = 'space-wanderer.cabHud';
-let cabHudNow = 'hologram';
+let cabHudNow = 'screen';
 try {
-  const q = (globalThis.location && globalThis.location.search) || '', m = /[?&]cabhud=(glass|hologram)\b/.exec(q), v = m ? m[1] : globalThis.localStorage && globalThis.localStorage.getItem(CAB_KEY);
+  const q = (globalThis.location && globalThis.location.search) || '', m = /[?&]cabhud=(screen|glass|hologram)\b/.exec(q), v = m ? m[1] : globalThis.localStorage && globalThis.localStorage.getItem(CAB_KEY);
   if (CAB_HUDS.includes(v)) cabHudNow = v;
 } catch { /* the default */ }
 export const cabHud = () => cabHudNow;
