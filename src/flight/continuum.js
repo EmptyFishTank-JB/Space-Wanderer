@@ -316,7 +316,7 @@ export function commitArrival(session, profile, plan, o = {}) {
     jump: null, destination: null,
     arrival: { t: 0, kind: 'arrive', from: J.from, to: J.to, endOff: plan.endOff, startOff: J.startOff, k: 1, fromSys: plan.fromSys, toName: J.toName, toCls: J.toCls }, // (the presentation's: the new system fading in under the snapped stars, src/flight/gpu-jump.js)
   });
-  systemLeft(fromId, plan.systemId); // (what was kept for the system left is let go: docs/crash-memory/README.md)
+  systemLeft(fromId, plan.systemId, scene); // (what was kept for the system left is let go: docs/crash-memory/README.md)
   if (profile) { if (!o.cross) profile.jumps = (profile.jumps || 0) + 1; (profile.visited || (profile.visited = {}))[plan.systemId] = 1; } // (o.cross: a gravity cross, gravity-cross.js: a visit, not a jump)
   return { systemId: plan.systemId, lostOn };
 }

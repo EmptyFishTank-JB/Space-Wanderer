@@ -4,6 +4,7 @@
 // on a real card, the card's memory in use (nvidia-smi). A page that keeps what it no longer needs climbs visit after visit; a page that lets go
 // reaches a plateau. Written to OUT/soak[-realgpu].json and a table on the console.
 //   node tools/world-soak.mjs [--visits 30] [--route NAME,NAME,...] [--out DIR] [--frames 90] [--realgpu] [--sites] [--tag T] [--snap 3,12 (heap snapshots after those visits: tools/heap-diff.mjs)]
+//   [--stay N --step 25 (then N frames where the route ended, measured every 25)]
 // The route (default): the plant views of tools/flora-v4-shots.mjs (docs/flora/v4/views.json) BEFORE (flora generation off) and AFTER, then Sol (Earth,
 // Mars, the Moon), Mavis (Tamsin), Mavis 1102's gas giant (in its air), a generated alien world, and back and forth, until --visits. SwiftShader unless
 // --realgpu (tools/browser-launch.mjs); here the frame times are a software card's, and the bytes are the same either way (the ledger counts what the
@@ -24,7 +25,7 @@ const views = Object.fromEntries(JSON.parse(fs.readFileSync(path.join(ROOT, 'doc
 const G = (system, body, lat, lon, up, name) => ({ kind: 'ground', name, system, body, lat, lon, up });
 const PLACES = {
   'sol-earth': G('real:sol', 'earth', 50.5, 10, 30, 'sol-earth'), 'sol-mars': G('real:sol', 'mars', 18.4, -134, 40, 'sol-mars'), 'sol-moon': G('real:sol', 'moon', 0.7, 23.5, 20, 'sol-moon'),
-  'tamsin': G('mavis', 'pw', 12, 40, 30, 'tamsin'), 'alien': G('mw1:10.-2.-8.2', 'p3', 20, 30, 10, 'alien'),
+  'tamsin': G('mw1:-1.0.0.11', 'pw', 12, 40, 30, 'tamsin'), 'alien': G('mw1:10.-2.-8.2', 'p3', 20, 30, 10, 'alien'),
   'giant-air': { kind: 'air', name: 'giant-air', system: 'mw1:-1.0.0.11', up: 60 }, 'giant-high': { kind: 'air', name: 'giant-high', system: 'mw1:-1.0.0.11', up: 3000 },
 };
 for (const n of ['forest', 'boreal', 'savanna', 'desert', 'tundra', 'grove', 'rainforest']) if (views[n]) {
@@ -126,7 +127,7 @@ for (let i = 0; i < route.length && !crashed; i++) {
       await cdp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false, captureNumericValue: false });
       cdp.off('HeapProfiler.addHeapSnapshotChunk', on); fs.closeSync(fd);
     }
-    const d = rows.length > 1 ? row.glMb.total - rows[rows.length - 2].glMb.total : 0, dh = rows.length > 1 ? row.heapMb - rows[rows.length - 2].heapMb : 0;
+    const prev = rows.slice(0, -1).reverse().find((r) => !r.error), d = prev ? row.glMb.total - prev.glMb.total : 0, dh = prev ? row.heapMb - prev.heapMb : 0;
     console.log(`${String(i).padStart(2)} ${v.name.padEnd(15)} ${row.s.toFixed(0).padStart(4)} s ${String(row.ms).padStart(6)} ms | GL ${String(row.glMb.total).padStart(7)} MB (${d >= 0 ? '+' : ''}${d.toFixed(1)}) tex ${row.glMb.texture} buf ${row.glMb.buffer} rb ${row.glMb.renderbuffer} | tex ${gl.live.texture} buf ${gl.live.buffer} fb ${gl.live.framebuffer || 0} prog ${gl.live.program || 0} vao ${gl.live.vao || 0} | heap ${row.heapMb} MB (${dh >= 0 ? '+' : ''}${dh.toFixed(1)}) backing ${row.backingMb}${row.nvidiaMb != null ? ` | card ${row.nvidiaMb} MB` : ''}`);
   } catch (e) {
     console.log(`${i} ${v.name}: ${String(e.message || e).split('\n')[0]}`);
@@ -134,6 +135,22 @@ for (let i = 0; i < route.length && !crashed; i++) {
     if (/crash|closed/i.test(String(e.message))) crashed = String(e.message).split('\n')[0];
   }
   fs.writeFileSync(file, JSON.stringify({ card: REAL ? 'the real card' : 'SwiftShader', when: new Date().toISOString(), minutes: +((Date.now() - t00) / 60000).toFixed(1), crashed, rows }, null, 1));
+}
+// --stay N: then N more frames where the route ended, the heap and the GL bytes every STEP frames (a leak a frame shows here: a real card draws a hundred frames
+// for each of a software card's, so a few kilobytes a frame is a crash on the card long before it shows in the visits)
+const STAY = Number(opt('--stay', 0)), STEP = Number(opt('--step', 25)), stay = [];
+if (STAY && !crashed) {
+  try {
+    for (let f = 0; f <= STAY; f += STEP) {
+      if (f) for (let k = 0; k < STEP; k += 2) await page.evaluate(twoFrames);
+      await cdp.send('HeapProfiler.collectGarbage');
+      const h = await cdp.send('Runtime.getHeapUsage'), g = await page.evaluate(ledgerReport, 4);
+      stay.push({ frame: f, heapMb: mb(h.usedSize), backingMb: h.backingStorageSize != null ? mb(h.backingStorageSize) : null, glMb: g.mb.total, live: g.live });
+      console.log(`stay ${String(f).padStart(5)} frames: heap ${mb(h.usedSize)} MB, backing ${stay.at(-1).backingMb} MB, GL ${g.mb.total} MB (tex ${g.live.texture} buf ${g.live.buffer})`);
+    }
+    if (stay.length > 2) { const a = stay[1], z = stay.at(-1), n = z.frame - a.frame; console.log(`stay: ${(((z.heapMb - a.heapMb) * 1024) / n).toFixed(1)} KB a frame of heap, ${(((z.backingMb - a.backingMb) * 1024) / n).toFixed(1)} KB of buffers, ${(((z.glMb - a.glMb) * 1024) / n).toFixed(1)} KB of GL, over ${n} frames`); }
+  } catch (e) { console.log(`stay: ${String(e.message || e).split('\n')[0]}`); if (/crash|closed/i.test(String(e.message))) crashed = String(e.message).split('\n')[0]; }
+  fs.writeFileSync(file, JSON.stringify({ card: REAL ? 'the real card' : 'SwiftShader', when: new Date().toISOString(), minutes: +((Date.now() - t00) / 60000).toFixed(1), crashed, rows, stay }, null, 1));
 }
 // the growth: the second half of the route against the first visit of each place
 const ok = rows.filter((r) => !r.error);

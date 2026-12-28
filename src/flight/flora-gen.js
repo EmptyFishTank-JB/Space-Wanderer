@@ -15,6 +15,7 @@
 // The vertex is the flora's (assets/flora/flora.json "layout", 28 bytes): position, normal, uv (into the atlas), occlusion and material, wind (trunk sway, branch bend, leaf flutter, phase).
 // Wind weights: the trunk's sway by the square of the height share, the bend growing out along a branch from where it leaves the trunk, the flutter on the leaves, and each branch's own
 // phase (its leaves take it): the windward and lee sides of a crown move apart.
+import { trackCache } from '../render/resource-life.js';
 
 /** The vertex's bytes (the flora's), the atlas's size and tile (texels), the material flags (flora.json "materials"). */
 export const STRIDE = 28, ATLAS = 512, TILE = 64;
@@ -603,6 +604,7 @@ export function genSetOf(fl, seed) { return fl && fl.family === 'alien' ? alienS
 export const genKeyOf = (fl, seed) => (fl && fl.family === 'alien' ? `alien:${seed >>> 0}` : 'earth');
 
 const pools = new Map(); // key -> { key, set, gen (the job), done, species, sv, pack }
+trackCache('generated plant pools (flora-gen.js)', () => { let bytes = 0; for (const p of pools.values()) if (p.done) bytes += p.done.pack.vertex.byteLength + p.done.pack.index.byteLength; return { n: pools.size, bytes }; });
 /**
  * A world's generated pool, built a slice at a time (ms: this call's budget): null till it is done, then { key, species: Map(id -> { id, kind, stiff, family, variants: [{ h, r, zmin, k (its
  * place in sv), lods: [{ first, count }] }] }), sv: [{ id, v, h, r, zmin }], pack: { vertex, index, stride }, ms (the work it took) }. Kept for the session.
