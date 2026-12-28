@@ -18,7 +18,8 @@ import { factionName } from '../../flight/career.js';
 import { CLASSES } from '../../flight/padboard.js';
 import { growBolt, thunderOf } from '../../flight/lightning.js';
 import { FOCAL } from '../../render/celestial.js';
-import { UW, UH } from '../../render/ui.js';
+import { UW, UH, UK } from '../../render/ui.js';
+import { SpaceRenderer } from '../../flight/render.js';
 import { mavisAt } from '../../space/authored.js';
 
 /** How far (km) from the course's line a racer may stray while racing before the race is given up; how long the finish card stays (s). */
@@ -27,6 +28,7 @@ const LEAVE_KM = 16, CARD_S = 9;
 export function cloudRaceOps(pl) {
   const { profile, sound } = pl;
   let R = null, mission = null, sp = null, F = null, ghost = null, splitT = -9, split = null, msg = null, flashT = 0, doneAt = null, record = false, league = null;
+  let noseAt = null; // (the nose's height on the layer that the race's column was laid out by: it steps over the pitch markers there)
   const bolts = []; // (the strikes on the view: each { q (the renderer's bolt), cell })
 
   const body = () => sp && sp.body;
@@ -246,7 +248,14 @@ export function cloudRaceOps(pl) {
   function hud(ctx, cam) {
     if (!R || !cam) return;
     layBolts(cam);
-    drawCloudHud(ctx, hudData(cam, UW, UH), UW, UH);
+    const h = hudData(cam, UW, UH), c = pl.session.ship;
+    // (where the pitch ladder's markers ride: the nose's line on the layer, as the ship HUD finds it)
+    const q = c && !c.launch ? SpaceRenderer.projectPicture(cam, v3.add(pl.W(c).p, v3.mul(pl.W(c).f, 1e5))) : null;
+    // (held where it was until the nose is 5 units away from it, so the column doesn't twitch as the chase camera lags a turn: a third down in the chase
+    // view, a little lower in the cockpit)
+    if (q) { const y = Math.round(q.y * UK); if (noseAt == null || Math.abs(y - noseAt) > 5) noseAt = Math.max(Math.round(UH * 0.2), Math.min(Math.round(UH * 0.6), y)); }
+    h.noseY = noseAt ?? Math.round(UH * 0.34);
+    drawCloudHud(ctx, h, UW, UH);
   }
 
   /**

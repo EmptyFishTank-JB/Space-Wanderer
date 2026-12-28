@@ -113,6 +113,7 @@ try {
       await strikeAt(p, c, 0.01, false); await frames(p, 1); await p.evaluate(() => { window.__pilot.cloud.race.freeze = true; }); await shot(p, 'cloud-strike', { ...i, cell: c }, 2);
       await p.evaluate(() => { window.__pinBolt = false; });
     }
+    if (want('cockpit')) { const i = await place(p, { k: 6, d: 1500, view: 'cockpit' }); await shot(p, 'cockpit-dive', { ...i, view: 'cockpit' }); await p.evaluate(() => { window.__pilot.session.views.ship = 'chase'; }); } // (the race's column steps over the pitch markers' band where the cockpit puts the nose)
     if (want('upwind')) { const i = await place(p, { k: 11, d: 2000 }); await shot(p, 'upwind-headwind', i); }
     if (want('finish')) {
       // the last gate (the start gate again) just ahead; the stand-in let go through it

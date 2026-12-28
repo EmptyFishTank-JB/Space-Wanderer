@@ -21,16 +21,27 @@ function big(ctx, str, x, y, c, k = 2, align = 'l', a = 1) {
 }
 const mid = (ctx, s, cx, y, c, a = 1) => text(ctx, s, Math.round(cx - tw(s) / 2), y, c, a);
 
-/** Where each part sits on a layer of W x H: plain rectangles { x, y, w, h }. */
-export function cloudHudLayout(W = UW, H = UH) {
+/**
+ * Where each part sits on a layer of W x H: plain rectangles { x, y, w, h }. noseY: the height of the nose on the layer, where the pitch ladder's two
+ * pitch markers ride (hud.js pitchMarkers, PITCH_GAP either side of it on the rung through the nose: the right one under the race's column when flying
+ * level), its band left clear; by default where the chase view puts it (about a third down; the cockpit's a little lower).
+ */
+export function cloudHudLayout(W = UW, H = UH, noseY = Math.round(H * 0.34)) {
   // (the ship HUD's own stays where it is: its height, climb and g in the top right corner, its place's coordinates under the heading tape, its altitude tape
-  // down the right edge, the fuel and the status lamps under the tape, the dashboard along the bottom; the race's column stands just left of the tape, under them)
-  const m = 5, right = 59, bw = 78, x = W - right - bw;
+  // down the right edge, the fuel and the status lamps under the tape, the dashboard along the bottom; the race's column stands just left of the tape, under them,
+  // its rows stacked down from the coordinates, stepping over the pitch markers' band, the standings as many rows as fit above the dashboard, up to 5)
+  const m = 5, right = 59, bw = 78, x = W - right - bw, band = [noseY - 5, noseY + 5], floor = Math.floor(H * 0.75) - 4; // (floor: clear of the dashboard's speed under it)
+  let y = m + 30;
+  const put = (h) => { if (y < band[1] && y + h > band[0]) y = band[1]; const at = y; y += h; return at; };
+  const clock = { x, y: put(20), w: bw, h: 20 }, split = { x, y: put(8), w: bw, h: 7 }, air = { x: x - 30, y: put(17), w: bw + 30, h: 16 };
+  const fit = (top, bottom) => Math.min(5, Math.floor((bottom - top - 8) / 7));
+  let rows = fit(y, floor);
+  if (y < band[1] && y + 8 + 7 * rows > band[0]) { const above = fit(y, band[0]), below = fit(Math.max(y, band[1]), floor); if (below >= above) { y = Math.max(y, band[1]); rows = below; } else rows = above; } // (above the band or under it, whichever holds more)
+  rows = Math.max(1, rows);
   return {
-    m,
-    clock: { x, y: m + 32, w: bw, h: 28 },
-    air: { x: x - 30, y: m + 62, w: bw + 30, h: 16 },
-    board: { x, y: m + 80, w: bw, h: 8 + 7 * 5 },
+    m, band,
+    clock, split, air,
+    board: { x, y, w: bw, h: 8 + 7 * rows, rows },
     center: { x: Math.round(W / 2) - 70, y: Math.round(H * 0.3), w: 140, h: 40 },
     msg: { y: Math.round(H * 0.5) },
     card: { x: Math.round(W / 2) - 82, y: Math.round(H * 0.07), w: 164 },
@@ -53,7 +64,7 @@ function edgeArrow(ctx, ang, W, H, c) {
 /** The HUD. h: PilotCloud's hud(); null draws nothing. */
 export function drawCloudHud(ctx, h, W = UW, H = UH) {
   if (!h) return;
-  const L = cloudHudLayout(W, H), t = h.now || 0, cx = Math.round(W / 2);
+  const L = cloudHudLayout(W, H, h.noseY == null ? undefined : h.noseY), t = h.now || 0, cx = Math.round(W / 2);
   const sh = (r, a = 0.55) => rect(ctx, C.shade, r.x - 2, r.y - 1, r.w + 4, r.h + 2, a);
   // ── on the view: the next gate, the one after, the charging cells
   if (h.next && h.phase !== 'done' && h.finished == null) {
@@ -64,21 +75,28 @@ export function drawCloudHud(ctx, h, W = UW, H = UH) {
   for (const q of h.cells || []) if (q.on) { const a = 0.5 + 0.5 * Math.sin(t * 20) ** 2; rect(ctx, C.red, Math.round(q.x) - 1, Math.round(q.y) - 6, 3, 9, a); rect(ctx, C.red, Math.round(q.x) - 1, Math.round(q.y) + 5, 3, 2, a); }
   // ── top right: the clock, the split, place, lap and gate (gone under the finish card)
   if (h.finished == null) {
-  sh({ ...L.clock, h: L.clock.h });
+  sh(L.clock);
   const clock = h.phase === 'stage' || h.phase === 'grid' ? fmtTime(0) : h.finished != null ? fmtTime(h.finished) : fmtTime(h.t + (h.penalty || 0));
-  big(ctx, clock, L.clock.x + L.clock.w - 2, L.clock.y + 1, h.finished != null ? C.amber : C.white, 2, 'r');
-  if (h.split != null && h.splitAge < 3.5) { const c = h.split <= 0 ? C.green : C.red, s = fmtSplit(h.split); text(ctx, s, L.clock.x + L.clock.w - 2 - tw(s), L.clock.y + 13, c); }
-  else if (h.best) { const s = `BEST ${fmtTime(h.best)}`; text(ctx, s, L.clock.x + L.clock.w - 2 - tw(s), L.clock.y + 13, C.dim); }
-  if (h.penalty > 0) text(ctx, `+${h.penalty}S`, L.clock.x, L.clock.y + 13, C.red);
   const where = `${h.practice ? 'TRIAL' : `P${h.place}/${h.of}`}  LAP ${h.lap}/${h.laps}  G ${Math.min(h.gate, h.gates)}/${h.gates}`;
-  text(ctx, where, L.clock.x + L.clock.w - 2 - tw(where), L.clock.y + 21, h.place === 1 && !h.practice ? C.amber : C.cyan);
+  text(ctx, where, L.clock.x + L.clock.w - 2 - tw(where), L.clock.y, h.place === 1 && !h.practice ? C.amber : C.cyan);
+  big(ctx, clock, L.clock.x + L.clock.w - 2, L.clock.y + 6, h.finished != null ? C.amber : C.white, 2, 'r');
+  // (the split, the best or the penalty under the pitch markers' band: hud.js draws a pitch marker either side of the nose)
+  let sp = null, spc = C.dim;
+  if (h.split != null && h.splitAge < 3.5) { sp = fmtSplit(h.split); spc = h.split <= 0 ? C.green : C.red; } else if (h.best) sp = `BEST ${fmtTime(h.best)}`;
+  if (sp || h.penalty > 0) {
+    const pen = h.penalty > 0 ? `+${h.penalty}S` : '', wd = tw(sp || '') + (pen ? tw(pen) + 4 : 0);
+    rect(ctx, C.shade, L.split.x + L.split.w - wd - 4, L.split.y - 1, wd + 6, 8, 0.5);
+    if (sp) text(ctx, sp, L.split.x + L.split.w - 2 - tw(sp), L.split.y, spc);
+    if (pen) text(ctx, pen, L.split.x + L.split.w - 2 - wd, L.split.y, C.red);
+  }
   }
   // ── the standings
   if (!h.practice && h.board && h.board.length && h.finished == null) {
-    const rows = Math.min(5, h.board.length), box = { ...L.board, h: 8 + 7 * rows };
+    const rows = Math.min(L.board.rows, h.board.length), box = { ...L.board, h: 8 + 7 * rows };
     sh(box, 0.45);
     text(ctx, 'STANDINGS', box.x + 1, box.y + 1, C.dim);
-    h.board.slice(0, rows).forEach((b, i) => { const s = `${b.place} ${b.name.slice(0, 10)}`; text(ctx, s, box.x + 1, box.y + 9 + i * 7, b.you ? C.orange : C.white); if (b.gap) text(ctx, b.gap, box.x + box.w - 1 - tw(b.gap), box.y + 9 + i * 7, C.dim); });
+    const me = h.board.findIndex((b) => b.you), shown = me < rows ? h.board.slice(0, rows) : [...h.board.slice(0, rows - 1), h.board[me]]; // (you always on it: the leaders, then you)
+    shown.forEach((b, i) => { const s = `${b.place} ${b.name.slice(0, 10)}`; text(ctx, s, box.x + 1, box.y + 9 + i * 7, b.you ? C.orange : C.white); if (b.gap) text(ctx, b.gap, box.x + box.w - 1 - tw(b.gap), box.y + 9 + i * 7, C.dim); });
   }
   // ── the air: the stream along your way, a cell charging
   if (h.air && h.phase !== 'done' && h.finished == null) {
@@ -103,7 +121,7 @@ export function drawCloudHud(ctx, h, W = UW, H = UH) {
     big(ctx, String(n), cx, L.center.y - 8, C.red, 6, 'c', pulse);
     for (let i = 0; i < 3; i++) rect(ctx, i < 4 - n ? C.red : [60, 24, 24], cx - 17 + i * 12, L.center.y + 26, 9, 4);
   } else if (h.go) big(ctx, 'GO', cx, L.center.y - 8, C.green, 6, 'c');
-  if (h.msg && t - h.msg.t < 2.6 && h.phase !== 'stage') { const a = clamp01(2.6 - (t - h.msg.t)), s = h.msg.text; rect(ctx, C.shade, cx - Math.round(tw(s) / 2) - 3, L.msg.y - 1, tw(s) + 6, 9, 0.5 * a); mid(ctx, s, cx, L.msg.y, h.msg.bad ? C.red : C.amber, a); }
+  if (h.msg && t - h.msg.t < 2.6 && h.phase !== 'stage') { const a = clamp01(2.6 - (t - h.msg.t)), s = h.msg.text; rect(ctx, C.shade, cx - Math.round(tw(s) / 2) - 3, L.msg.y - 1, tw(s) + 6, 9, 0.85 * a); /* (dark enough to read over the standings it can cross) */ mid(ctx, s, cx, L.msg.y, h.msg.bad ? C.red : C.amber, a); }
   if (h.flash > 0) rect(ctx, [230, 236, 255], 0, 0, W, H, 0.35 * clamp01(h.flash));
   // ── the finish card
   if (h.finished != null) {

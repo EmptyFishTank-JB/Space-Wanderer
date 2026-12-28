@@ -304,6 +304,18 @@ test("the race's HUD stands clear of the ship HUD's corner, tape and fuel, its p
   }
 });
 
+test("the race's column steps over the pitch markers' band wherever the nose is on the layer (chase view or cockpit)", () => {
+  for (const [W, H] of [[320, 180], [480, 270], [640, 360]]) {
+    for (let noseY = Math.round(H * 0.2); noseY <= Math.round(H * 0.6); noseY++) {
+      const L = cloudHudLayout(W, H, noseY), parts = [L.clock, L.split, L.air, L.board];
+      for (const r of parts) assert.ok(r.y >= L.band[1] || r.y + r.h <= L.band[0], `${W}x${H} nose ${noseY}: ${JSON.stringify(r)} in ${L.band}`);
+      for (let i = 1; i < parts.length; i++) assert.ok(parts[i].y >= parts[i - 1].y + parts[i - 1].h, 'stacked, apart');
+      assert.ok(L.board.rows >= 1 && L.board.rows <= 5 && L.board.y + L.board.h <= H * 0.75, `${W}x${H} nose ${noseY}: ${JSON.stringify(L.board)}`);
+      if (noseY === Math.round(H * 0.34)) assert.ok(L.board.rows >= 4, 'the chase view: four or five on the standings');
+    }
+  }
+});
+
 test("the pilot's wiring: entered at the board through accept, stepped with the flight, its models in the view's, its HUD over the flight's, a dev address", () => {
   const P = readFileSync(new URL('../src/ui/pilot.js', import.meta.url), 'utf8'), V = readFileSync(new URL('../src/ui/pilot/view.js', import.meta.url), 'utf8'), M = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.match(P, /m\.discipline === 'cloud' \? cloud\.start\(m, opts\)/);
