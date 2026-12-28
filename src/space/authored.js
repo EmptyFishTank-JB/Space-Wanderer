@@ -187,7 +187,7 @@ function addIceGiant(sys, g, seed, gen) {
   if (w) {
     // a generated world remade: its name, orbit and place on it kept; what the ports were placed by kept beside it, so every port stays where it was (ports.js)
     const was = { type: w.type, radius: w.radius, radiusKm: w.radiusKm, mass: w.mass, gravity: w.gravity, landable: w.landable, noPorts: !!w.noPorts };
-    b = Object.assign(w, giant, { generated: was, pole: pole(w.id) });
+    b = Object.assign(w, giant, { generated: was, noPorts: was.noPorts, pole: pole(w.id) }); // (noPorts as it was: the boards, the signals and the war's zones keep it in their lists)
     delete b.ring;
     // its moons, out past it as it is now (none of them inside 3 of its radii: their years as far out are longer)
     let n = 0;

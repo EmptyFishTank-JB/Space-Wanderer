@@ -22,6 +22,7 @@ import { migrate, serialize, deserialize } from '../src/persist/snapshot.js';
 import { STATE_VERSION } from '../src/sim/index.js';
 import { packFrame, UI, FRAME_FLOATS } from '../src/flight/gpu-air.js';
 import { MARCH_FS } from '../src/flight/gpu-air-glsl.js';
+import { board, ports } from '../src/flight/missions.js';
 
 const sp = data.space, SEEDS = [MW1_SEED, 1, 2, 3, 777, 99, 4242, 31337];
 const planetsOut = (sys) => sys.bodies.filter((b) => b.kind === 'planet' && b.parent === 'star').sort((a, b) => a.a - b.a);
@@ -201,4 +202,30 @@ test('the card\'s air: methane takes the red first under an ice giant\'s decks (
   assert.equal(ice[UI.DR2 * 4 + 2], 1);
   assert.equal(mav[UI.DR2 * 4 + 2], 0);
   assert.ok(MARCH_FS.includes('U_DR2.z'));
+});
+
+test('the mission boards: every job as it was; one that falls on the remade world made for it as it is, but no ground samples there', () => {
+  const at = iceGiantAt(MW1_SEED, sp), CTX = { ores: [{ name: 'Iron', value: 100 }], war: { a: 'A', b: 'B' }, nearby: [{ id: 'x', name: 'X', portId: 'p', portName: 'P', d: 5 }], goods: ['Grain'], hold: 16 };
+  let atIce = 0;
+  for (const mt of [0, 1e6, 5e6, 9.9e6]) {
+    const sNow = systemScene(MW1_SEED, at.systemId, sp, mt);
+    keepNextWorld(MW1_SEED, at.systemId);
+    const sWas = systemScene(MW1_SEED, at.systemId, sp, mt);
+    releaseNextWorlds();
+    for (const port of ports(sWas)) {
+      for (const ctx of [null, CTX]) {
+        const now = board(sNow, ports(sNow).find((p) => p.id === port.id), mt, ctx), was = board(sWas, port, mt, ctx);
+        const keep = was.filter((m) => !(m.kind === 'sample' && m.target && m.target.bodyId === at.bodyId));
+        assert.deepEqual(now.map((m) => m.id), keep.map((m) => m.id), `${port.id} at ${mt}`);
+        for (let i = 0; i < now.length; i++) {
+          if (!(now[i].target && now[i].target.bodyId === at.bodyId)) { assert.deepEqual(now[i], keep[i]); continue; }
+          atIce++;
+          const off = now[i].target.off;
+          if (off) assert.ok(Math.hypot(...off) > ICE_GIANT.radiusKm * 1.3, `${now[i].title}: clear of the giant`);
+          assert.notEqual(now[i].kind, 'sample');
+        }
+      }
+    }
+  }
+  assert.ok(atIce > 0, 'some jobs at the ice giant');
 });
