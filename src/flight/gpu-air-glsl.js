@@ -328,12 +328,13 @@ void sampleAt(vec3 p, float h, float dist) {
   float a = exp(-0.12 * col * rInvMu), a2 = a * a, a3 = a2 * a, sunD = 1.05 / rInvMu + 0.08, sun = min(sunD, rSunK) * rPhase * 255.0;
   gA = a;
   float ramp = r2.x * rAmbK, dif = (170.0 * ramp * (0.6 + 1.7 * (1.0 - exp(-col / 12.0)))) / (1.0 + 0.012 * col), sky = ramp / (1.0 + 0.05 * col), tq = col < 40.0 ? col * 0.015 : 0.6;
-  vec3 sunL = vec3(sun * a3, sun * a3 * sqrt(a), sun * a2 * a2), difL = dif * (1.0 - tq * (1.0 - rTint)), skyL = sky * U_CA.xyz;
+  // (an ice giant's methane (U_DR2.z, its weather's methane: looks.js) takes the red out first instead: its starlight bluer the deeper it goes)
+  vec3 sunL = sun * mix(vec3(a3, a3 * sqrt(a), a2 * a2), vec3(a2 * a2 * a, a3 * sqrt(a), a3), U_DR2.z), difL = dif * (1.0 - tq * (1.0 - rTint)), skyL = sky * U_CA.xyz;
   vec3 deepK = vec3(1.0);
   if (RICH) {
-    // the deeper, the less of the star's light and the redder: the gas and the cloud overhead take the blue first, then the green; under the decks it falls away to the dark
+    // the deeper, the less of the star's light and the redder (an ice giant's bluer): the gas and the cloud overhead take the blue first, then the green; under the decks it falls away to the dark
     float dp = max(0.0, U_DECK.x + 9.0 * k - h) / k;
-    deepK = exp(-vec3(0.0055, 0.0125, 0.021) * dp) * exp(-max(0.0, dp - 8.0) / 130.0);
+    deepK = exp(-mix(vec3(0.0055, 0.0125, 0.021), vec3(0.021, 0.0105, 0.0062), U_DR2.z) * dp) * exp(-max(0.0, dp - 8.0) / 130.0); // (methane: the red first, then the green; blue-green under the decks)
 #ifdef GIANT_MARCH
     // lit from above and from the star's side, the far side of every lump and tower in its own shade
     float thick = sig - gas;

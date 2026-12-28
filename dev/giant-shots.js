@@ -7,7 +7,7 @@ import { W as W0, H as H0 } from '../src/render/gfx.js';
 import { stageOf } from '../src/flight/menustages.js';
 import { skyFor } from '../src/render/sky.js';
 import { systemScene, advance, rotate, v3 } from '../src/flight/world3d.js';
-import { weatherOf } from '../src/flight/atmosphere.js';
+import { weatherOf, cloudBands } from '../src/flight/atmosphere.js';
 import { MW1_SEED } from '../src/space/world.js';
 import { boltGrow } from '../src/flight/lightning.js';
 import { gpuAir } from '../src/flight/gpu-air-draw.js';
@@ -31,6 +31,8 @@ keepNextWorld(MW1_SEED, IA.systemId);
 const icewas = { id: 'icewas', ...iceScene() };
 icewas.b = icewas.scene.byId[IA.bodyId];
 releaseNextWorlds();
+// (the ice giant's layers stand twice as tall as Mavis 1102's (its scale height: atmosphere.js cloudBands' k), so the views in the air are as high in its layers as Mavis's are in its)
+for (const G of [ice, icegen]) G.altK = cloudBands(weatherOf(G.b), G.b.g).k;
 const GIANTS = { mavis, gen, ice, icegen, icewas };
 
 const D2R = Math.PI / 180;
@@ -95,7 +97,8 @@ function strike(r, t, giant) {
 /** One view of one giant ('mavis:alt500'), after `warm` frames; o.post: settings over POST. Returns { url (320 x 180), ms (median of the frames timed), air, syncs, readbacks, renderer }. */
 async function shot(name, o = {}) {
   const [gid, view] = name.split(':'), G = GIANTS[gid];
-  const V = (gid === 'gen' || gid === 'icewas') && view === 'orbit' ? { radii: 1.55, mu: 0.75, pitch: Math.PI / 2 - 0.001 } : VIEWS[view]; // (the generated giant's storm is on its night side: seen from the day)
+  let V = (gid === 'gen' || gid === 'icewas') && view === 'orbit' ? { radii: 1.55, mu: 0.75, pitch: Math.PI / 2 - 0.001 } : VIEWS[view];
+  if (G.altK && V.alt != null && Math.abs(V.alt) < 300) V = { ...V, alt: V.alt * G.altK }; // (the generated giant's storm is on its night side: seen from the day)
   const decision = gpuDecide('gpu', location.search);
   if (decision.path !== 'gpu') return { error: decision.reason };
   const r = renderers[gid] || (renderers[gid] = new GraphicsRenderer());
