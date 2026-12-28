@@ -14,6 +14,7 @@
 // is exact to a few millimeters at any size of world), and the noise's lattice is the patch middle's cell (as gpu-ground-glsl.js's rings) with the offset in it.
 // HEIGHTS are made on the card, once a patch, into a layer of a float texture (the 35 x 35 samples of its 33 x 33 vertices and a border of one, so normals agree across a patch's edge): gpu-terrain-glsl.js
 // ports terrain.js and world3d.js's relief (the plates' cube map, the folded ranges, the fbm octaves, the islands, the river valleys, the craters, the coast, the sea's level). No readback.
+import { onSystemLeft } from '../render/resource-life.js';
 import { v3, terrainOf, terrainPeek } from './world3d.js';
 import { versionOf, TERRAIN_V3 } from './terrain-version.js';
 import { geologyOf } from './geology.js';
@@ -254,6 +255,8 @@ export function terrainParams(body, sysSeed) {
 }
 
 const pcache = new WeakMap();
+// a system left: its worlds' parameters let go (they hold each world's rivers and craters; a body still held by a "last world" holder kept them, docs/crash-memory/README.md)
+onSystemLeft((from, to, scene, left) => { if (left && left !== scene) for (const b of left.bodies || []) pcache.delete(b); });
 /** terrainParams kept with the body (made again when its drainage lands, the only thing that changes in it). */
 export function terrainParamsOf(body) {
   const P = terrainPeek(body);

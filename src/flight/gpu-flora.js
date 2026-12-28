@@ -4,6 +4,7 @@
 //
 // The impostors are baked here, on the card, from each species-variant's middle level: IMP_N x IMP_N views on the hemi-octahedron, IMP_PX texels each, albedo with coverage and normal with
 // occlusion, a layer a species-variant of two texture arrays; a few layers a frame until all are done (a species-variant not baked yet is drawn at its level 2 instead).
+import { onSystemLeft } from '../render/resource-life.js';
 import { gpuDevice, gpuMade, gpuFeatureOn } from '../render/gpu/context.js';
 import { withZ } from '../render/gpu/frame.js';
 import { MESH_VS, MESH_FS, IMP_VS, IMP_FS, GRASS_VS, GRASS_FS, BAKE_VS, BAKE_FS, IMP_N, IMP_SIZE, GRASS_BLADES, GRASS_RINGS, RING_N } from './gpu-flora-glsl.js';
@@ -314,6 +315,8 @@ export class GpuFlora {
 }
 
 let current = null, brokeGen = -1, stand;
+// a system left: the plants' world let go (docs/crash-memory/README.md)
+onSystemLeft(() => { if (current) { current.flora.forgetWorld(); current.farBody = null; current.farAnchor = null; current.farN = 0; } });
 /** The flora's drawer on the card as it is now, or null: no card, ?flora=0, the files not in yet, or its shaders would not build (the old plants are drawn then). */
 export function gpuFlora() {
   if (stand !== undefined) return stand;

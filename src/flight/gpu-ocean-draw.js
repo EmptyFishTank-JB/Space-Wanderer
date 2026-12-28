@@ -10,6 +10,7 @@
 // compiler won't build it, or whose limits are too small, only loses the water worlds (the processor draws those). The
 // draw takes the raster's colors and depths as the two input textures and writes the two outputs, which is all a shared
 // GPU frame (stage 4a) has to provide: the up and back are the only parts that go when the passes chain on the card.
+import { onSystemLeft } from '../render/resource-life.js';
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
@@ -201,6 +202,8 @@ export class GpuOcean {
 }
 
 let current = null, stand = undefined, brokeGen = -1;
+// a system left: the weather's near tile and its job let go (each holds its world's body, and the body its caches: docs/crash-memory/README.md)
+onSystemLeft(() => { if (current) { current.near = new NearGround(); current.wxBody = null; current.wxSerial = 0; } });
 /**
  * The water worlds' drawer on the card as it is now (one a card, made again once it's back after a loss), or null: no card
  * made (RENDERER on SOFTWARE), it's lost, or its shader would not build here (the processor draws the water worlds). Never

@@ -1,7 +1,7 @@
 // What keeps an object alive in a heap snapshot (tools/world-soak.mjs --snap): the objects that have all the properties named, and for each the
 // shortest chains of retainers back to the page's roots (breadth first from the roots, weak edges left out). docs/crash-memory/README.md.
 //   node tools/heap-retainers.mjs FILE.heapsnapshot --props sys,bodies,byId [--where sys.id=mw1:0.-6.-2.3] [--max 4] [--depth 30]
-// (--where follows one property to a string: an object whose sys has id "mw1:0.-6.-2.3".)
+// (--where follows one property to a string: an object whose sys has id "mw1:0.-6.-2.3"; ^= for a prefix.)
 import fs from 'node:fs';
 
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
@@ -21,7 +21,7 @@ const wanted = [];
 for (let i = 0; i < n; i++) {
   if (type(i) !== 'object') continue;
   if (!PROPS.every((p) => prop(i, p) >= 0)) continue;
-  if (WHERE) { const [path, val] = WHERE.split('='); let at = i; for (const p of path.split('.')) { at = at >= 0 ? prop(at, p) : -1; } if (at < 0 || name(at) !== val) continue; }
+  if (WHERE) { const pre = WHERE.includes('^='), [path, val] = WHERE.split(pre ? '^=' : '='); let at = i; for (const p of path.split('.')) { at = at >= 0 ? prop(at, p) : -1; } if (at < 0 || (pre ? !String(name(at)).startsWith(val) : name(at) !== val)) continue; }
   wanted.push(i);
 }
 console.log(`${wanted.length} objects with ${PROPS.join(', ')}${WHERE ? ` and ${WHERE}` : ''}`);
