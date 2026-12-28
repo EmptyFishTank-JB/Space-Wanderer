@@ -1,5 +1,6 @@
 // The terrain's state kept with the flight, once a frame (pilot.js; docs/terrain/contract.md): a world nothing of yours stands on any more moves to the current terrain version (terrain-version.js),
 // and your surface marks and the probes' landings keep a little ground clear of rocks and plants (scatter.js, version 2 only).
+import { onSystemLeft } from '../render/resource-life.js';
 import { v3, toBody } from './world3d.js';
 import { dirOf } from './geo.js';
 import { versionOf, reconcilePins, TERRAIN_V2 } from './terrain-version.js';
@@ -24,6 +25,16 @@ export function syncClearings(session, eye) {
     b.marked = list; b.markedSig = sig; b._scatterGen = (b._scatterGen || 0) + 1;
   }
 }
+
+/**
+ * A world's own caches, kept on its body (all made again from the seed when next asked for, the same): its rivers' routed records (up to ~100 MB on a living
+ * world, rivers.js MEMO_MAX), its craters' table (6 MB), version 3's heights, its dry regions, its rocks' and stones' cells, its plants' collisions. Let go
+ * when the ship leaves the world's system (resource-life.js systemLeft, below): a body left behind can still be held by a module's "last world drawn"
+ * (the ground weather, the ground's look-ahead, the grass: those let go too), and with these on it each one held up to a world's worth of memory (docs/crash-memory/README.md).
+ */
+export const BODY_CACHES = ['_riv', '_imp', '_v3', '_dry', '_scatter', '_flV1', '_rockPool', '_floraLand', '_floraLandJob', '_craters'];
+export function releaseBody(b) { if (b) for (const k of BODY_CACHES) if (b[k] !== undefined) b[k] = undefined; }
+onSystemLeft((from, to, scene, left) => { if (left && left !== scene) for (const b of left.bodies || []) releaseBody(b); });
 
 /** Once a frame: the version pins let go, the marks' clearings kept. */
 export function syncTerrain(session, eye) {

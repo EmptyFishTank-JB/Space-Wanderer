@@ -5,6 +5,7 @@
 // the world's surface and step as the eye moves, so the hills don't swim, and
 // each grid's rim is pinned to the coarser grid outside it, so there are no
 // cracks. Pure: no DOM.
+import { onSystemLeft } from '../render/resource-life.js';
 import { relief, standOf, wetAt, riverShare, v3 } from './world3d.js';
 import { mix, mul, clamp01, noise3, hash } from '../render/gfx.js';
 import { TEX_W, TEX_H, groundBiome } from '../render/celestial.js';
@@ -57,6 +58,8 @@ export function groundGridsAhead(body, nb, altKm, until) {
   for (;;) { const r = ahead.job.next(); if (r.done) return (ahead.out = r.value); if (performance.now() >= until) return null; }
 }
 let ahead = null;
+// a system left: the last grids and the look-ahead let go (each holds its world's body, and the body its caches: docs/crash-memory/README.md)
+onSystemLeft(() => { lastGrids = null; ahead = null; });
 /** The finest grid's place for an eye (its face, cell and lattice step): two eyes with the same are in the same grids. */
 export function finestKey(body, nb, altKm) { const F = faceOf(nb), step = baseCell(altKm) / body.R; return `${F.i}${F.s}:${Math.round(F.u / (2 * step))}:${Math.round(F.v / (2 * step))}`; }
 /**

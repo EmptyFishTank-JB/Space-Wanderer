@@ -7,6 +7,7 @@
 //
 // Made on the card context.js keeps, afresh each time the card comes back after a loss; built and tried while you choose the GPU (onWarm). A card whose compiler won't build
 // it, with no float render targets (the nodes' textures), or whose limits are too small, only loses the near sea.
+import { onSystemLeft } from '../render/resource-life.js';
 import { setHand } from './handoff-fade.js';
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuShelfWanted, gpuAerialWanted, gpuNearCloudWanted, gpuCloud3dSteps, gpuCloudLayers, gpuFeatureOn, gpuSkipFeature, gpuSkipKept, BUDGET_MS } from '../render/gpu/context.js';
 import { hashText } from '../render/gpu/skips.js';
@@ -999,6 +1000,8 @@ export class GpuSea {
   }
 }
 let current = null, stand = undefined, brokeGen = -1;
+// a system left: the shore's region and its job let go (each holds its world's body: docs/crash-memory/README.md)
+onSystemLeft(() => { if (current) { current.shoreJob = null; current.shore = null; current.coastFor = null; } });
 /**
  * The near sea's drawer on the card as it is now (one a card, made again once it's back after a loss), or null: no card made (RENDERER on SOFTWARE), it's lost, or its shader would
  * not build here (the processor draws the sea). Never makes a card itself.

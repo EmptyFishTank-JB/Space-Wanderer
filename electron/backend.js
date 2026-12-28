@@ -178,4 +178,19 @@ function saveState(fs, file, state) {
   try { fs.writeFileSync(file + '.tmp', JSON.stringify(sanitize(state), null, 2)); fs.renameSync(file + '.tmp', file); return true; } catch { return false; }
 }
 
-module.exports = { CHAIN, CHOICES, DEFAULT_BACKEND, PIN_LIMIT, STARTUP_MS, SLOW_WARM_MS, normalize, emptyState, sanitize, argOf, chooseBackend, switchesFor, nextBackend, recordFailure, recordSuccess, recordStart, vendorOf, glOnTrial, judgeWarm, shouldRelaunch, pick, fileOf, loadState, saveState };
+/** A page's process that died is loaded again at most once in this long (ms): one that dies again at once is left, so it cannot loop. */
+const PAGE_RELOAD_MS = 120000;
+/**
+ * What to do when the page's process is gone (webContents 'render-process-gone': docs/crash-memory/README.md): { reload, url } or { reload: false, why }.
+ * A clean exit, a hang being rescued already, a screenshot run or a second death within PAGE_RELOAD_MS is not reloaded; else the game is loaded again with
+ * ?pagecrash=<reason> (src/main.js says why), back at the menu with the last save.
+ */
+function pageGoneAction(reason, lastReload, now, o = {}) {
+  const why = String(reason || 'gone').replace(/[^a-z-]/g, '') || 'gone';
+  if (why === 'clean-exit') return { reload: false, why: 'clean exit' };
+  if (o.hang || o.shot) return { reload: false, why: o.hang ? 'the hang rescue reloads it' : 'a screenshot run' };
+  if (lastReload && now - lastReload < PAGE_RELOAD_MS) return { reload: false, why: 'gone again within two minutes' };
+  return { reload: true, url: `app://game/index.html?pagecrash=${why}` };
+}
+
+module.exports = { PAGE_RELOAD_MS, pageGoneAction, CHAIN, CHOICES, DEFAULT_BACKEND, PIN_LIMIT, STARTUP_MS, SLOW_WARM_MS, normalize, emptyState, sanitize, argOf, chooseBackend, switchesFor, nextBackend, recordFailure, recordSuccess, recordStart, vendorOf, glOnTrial, judgeWarm, shouldRelaunch, pick, fileOf, loadState, saveState };

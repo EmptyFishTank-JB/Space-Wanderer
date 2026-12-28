@@ -1,7 +1,8 @@
 // The plants of unified terrain stage 3 (docs/flora/generated.md), photographed: a version 4 world's forest, rainforest, savanna, desert and tundra (the planet generator's climate choosing
 // the kinds and densities, the generated trees, each plant's own shape and the gust field) and Earth (terrain version 1: unchanged), BEFORE (?floragen=0: version 4's plants as they were)
 // and AFTER, the same cameras, at 1X (320 x 180) on the HIGH preset. The cameras are planned in Node from the worlds' own climate and kept in views.json (--plan plans again).
-//   node tools/flora-v4-shots.mjs [--views name,...] [--ways before,after] [--out docs/flora/v4] [--realgpu] [--plan] [--resume] [--sheet]
+//   node tools/flora-v4-shots.mjs [--views name,...] [--ways before,after] [--out docs/flora/v4] [--realgpu] [--plan] [--resume] [--sheet] [--ledger]
+// --ledger: after each shot the page's JS heap and its live GL objects' bytes (tools/gl-ledger-lib.mjs, docs/crash-memory/README.md) printed and kept in check.json.
 // SwiftShader unless --realgpu (tools/browser-launch.mjs); its frame times are a software card's. The terrain materials are left out on SwiftShader (as tools/planet-shots.mjs does).
 import http from 'node:http';
 import fs from 'node:fs';
@@ -16,10 +17,12 @@ import { planetFlags, dryFlags } from '../src/flight/terrain3.js';
 import { BIOMES } from '../src/flight/planet-climate.js';
 import { setDefaultVersion } from '../src/flight/terrain-version.js';
 import { pickSunTime, lookFrame } from './mountain-shots-lib.mjs';
+import { installLedger, ledgerReport } from './gl-ledger-lib.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'flora', 'v4'))), REAL = realGpu(args);
+const LEDGER = args.includes('--ledger');
 const WAYS = { before: '&floragen=0', after: '' }, WANTWAYS = opt('--ways', 'before,after').split(',');
 const D = Math.PI / 180;
 const WORLDS = {
@@ -134,12 +137,13 @@ async function open(v, extra) {
   const ctx = await browser.newContext({ viewport: { width: 640, height: 360 } });
   await ctx.addInitScript((real) => { window.__floraFarMs = real ? 2.5 : 400; window.__floraGenMs = real ? 2 : 400; try { for (const [k, x] of [['uiSize', '1'], ['hudStyle', 'classic'], ['renderScale', '1'], ['filmGrain', '0'], ['colorFringes', '0'], ['darkCorners', '0']]) localStorage.setItem(`space-wanderer.${k}`, x);
     localStorage.setItem('space-wanderer.graphics', JSON.stringify({ tone: 'filmic', bakedLight: true, aa: 'fxaa', bloom: 2, fog: 'pixels', shafts: true, ao: false, shadows: true, detail: 'high', clouds3d: 'high', dof: false, renderScale: 1 })); } catch { /* fine */ } if (!real) window.__terrainShadowSlow = true; }, REAL);
+  if (LEDGER) await ctx.addInitScript(installLedger);
   const p = await ctx.newPage();
   p.on('pageerror', (e) => console.log('page error:', e.message));
   p.on('console', (m) => { if ((m.type() === 'error' && !/404/.test(m.text())) || (m.type() === 'warning' && /flora|shader/i.test(m.text()) && !/GL Driver/.test(m.text()))) console.log(`console ${m.type()}:`, m.text().slice(0, 900)); });
   const terr = v.v >= 2 ? `&terrain=unified&terrainv=${v.v}${REAL ? '' : '&terrainmat=0'}` : '';
   await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&hudshot=1&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1&gputrack=1&gpureal=1&system=${encodeURIComponent(v.system)}${terr}&nearcloud=0&cloud3d=0&cloudlayers=low&cloudshadow=0${extra}`);
-  await p.waitForFunction((x) => window.__pilot && window.__pilot.session && window.__pilot.session.systemId === x && window.__pilot.session.scene, v.system, { timeout: 180000 });
+  await p.waitForFunction((x) => window.__pilot && window.__pilot.session && window.__pilot.session.systemId === x && !!window.__pilot.session.scene, v.system, { timeout: 180000 }).then((h) => h.dispose()); // (a boolean, the handle let go: a handle on the scene keeps it alive, docs/crash-memory/README.md)
   await p.waitForTimeout(1500);
   await p.waitForFunction(() => !(window.__pilot.continuum && window.__pilot.continuum.state && window.__pilot.continuum.state.jump), null, { timeout: 240000 }).catch(() => {});
   await p.evaluate(() => { const pl = window.__pilot; pl.devOcean({ mode: 'ground' }); if (!pl.freeCam) pl.enterFreeCam(); if (pl.showOrbits) pl.command('orbits'); });
@@ -172,7 +176,9 @@ if (!args.includes('--sheet')) {
           await p.evaluate(placeJs, [v]); await p.waitForTimeout(REAL ? 1500 : 1000); await p.evaluate(twoFrames);
           fs.writeFileSync(path.join(OUT, `${v.name}-${way}.png`), await p.screenshot({ timeout: 240000 }));
           const gaps = await p.evaluate(gapsJs, REAL ? 120 : 3); st = await p.evaluate(floraJs);
-          (result.frames ??= []).splice(0, Infinity, ...(result.frames || []).filter((r) => !(r.view === v.name && r.way === way)), { view: v.name, way, medianMs: +median(gaps).toFixed(1), flora: st.flora });
+          let mem = null;
+          if (LEDGER) { const c = await p.context().newCDPSession(p); await c.send('HeapProfiler.collectGarbage'); const h = await c.send('Runtime.getHeapUsage'), g = await p.evaluate(ledgerReport, 4); await c.detach(); mem = { heapMb: +(h.usedSize / 1048576).toFixed(1), backingMb: h.backingStorageSize != null ? +(h.backingStorageSize / 1048576).toFixed(1) : null, glMb: g && g.mb.total }; console.log(`  memory: heap ${mem.heapMb} MB, backing ${mem.backingMb} MB, GL ${mem.glMb} MB`); }
+          (result.frames ??= []).splice(0, Infinity, ...(result.frames || []).filter((r) => !(r.view === v.name && r.way === way)), { view: v.name, way, medianMs: +median(gaps).toFixed(1), flora: st.flora, ...(mem ? { mem } : {}) });
           save();
           console.log(`${v.name} ${way}: ${((Date.now() - t0) / 1000).toFixed(0)} s, ${median(gaps).toFixed(0)} ms a frame, ${JSON.stringify(st.flora)}`);
           break;

@@ -94,6 +94,9 @@ export class Flora {
     this.stats = { near: 0, meshes: 0, imps: 0, far: 0, grass: 0, fading: 0, ms: 0 };
   }
 
+  /** A system left (gpu-flora.js): the far list's and the grass's world let go (each held its body; made again for the next world drawn). */
+  forgetWorld() { const F = this.far, G = this.grass; F.body = null; F.anchor = null; F.job = null; F.n = 0; F.gen++; G.body = null; G.hk.clear(); G.pk.clear(); G.n = 0; this.hg = null; }
+
   /** The species-variant row and the record of a plant's pick. */
   svOf(pk) {
     const sp = speciesOf(this.A, pk.id);

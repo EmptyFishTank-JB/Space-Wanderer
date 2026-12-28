@@ -2,6 +2,7 @@
 // heights (made on the card by the height pass, gpu-terrain-glsl.js: the same function as relief(), once a patch, nothing read back) and its sea-level offsets from its middle (made here in float64 once a
 // patch). A frame sends only the patches' small records, the block of the light and the haze (the near ground's own block: gpu-ground.js packGround), and draws all of them in one instanced call into the
 // one GPU frame (src/render/gpu/frame.js) by depth, over the picture as it stands. Anything wrong on the way (the card lost, an error) and the raster is as it was: the caller carries on as without it.
+import { onSystemLeft } from '../render/resource-life.js';
 import { wxLocsOf, wxSet } from './gpu-wx-ground-glsl.js';
 import { gpuDevice, gpuMade, gpuFailed, gpuOk, gpuAerialWanted } from '../render/gpu/context.js';
 import { frameOf, withZ } from '../render/gpu/frame.js';
@@ -171,6 +172,7 @@ export class GpuTerrain {
   }
   dropWorld() {
     const gl = this.gl;
+    if (this.rivPre) this.rivPre.clear(); // (each list holds its world's whole river network, rv: a world left kept it alive, docs/crash-memory/README.md)
     if (!this.world) return;
     for (const t of this.world.tex) gl.deleteTexture(t);
     this.world = null;
@@ -481,6 +483,8 @@ export class GpuTerrain {
 }
 
 let current = null, brokeGen = -1;
+// a system left: its world's tables and river lists let go (they hold the world's rivers and craters; the next world drawn makes its own)
+onSystemLeft(() => { if (current) current.dropWorld(); });
 /** The unified terrain's drawer on the card as it is now (made on the first ask; one a card), or null: no card made, it is lost, or its shaders would not build here. */
 export function gpuTerrain() {
   if (!gpuMade()) return null;

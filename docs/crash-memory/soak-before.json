@@ -1,0 +1,2519 @@
+{
+ "card": "SwiftShader",
+ "when": "2026-12-28T06:37:27.942Z",
+ "minutes": 38.8,
+ "crashed": "page.evaluate: Target crashed ",
+ "rows": [
+  {
+   "i": 0,
+   "name": "forest-after",
+   "where": "mw1:0.-6.-2.3 p2 (earth_like)",
+   "frames": 10,
+   "ms": 2316.6,
+   "s": 302,
+   "heapMb": 271.8,
+   "heapTotalMb": 276.5,
+   "backingMb": 363.7,
+   "glMb": {
+    "texture": 473.1,
+    "buffer": 10.5,
+    "renderbuffer": 0.7,
+    "total": 484.3
+   },
+   "live": {
+    "texture": 129,
+    "renderbuffer": 4,
+    "framebuffer": 40,
+    "program": 119,
+    "shader": 238,
+    "vao": 59,
+    "buffer": 47
+   },
+   "collected": {
+    "shader": 14,
+    "program": 7,
+    "vao": 2,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 7,
+      "cap": 24,
+      "bytes": 8595846
+     },
+     "planet maps (celestial.js)": {
+      "n": 2,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 1936128
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 1,
+      "bytes": 3750392
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 11,
+      "cap": 288,
+      "atlasEntries": 20,
+      "atlasRow": 0,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 8968568
+     }
+    },
+    "bytes": 23250934,
+    "mb": 22.2
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:87",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:102",
+     "kind": "texture",
+     "n": 12,
+     "bytes": 43824065,
+     "mb": 41.79
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:350",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    },
+    {
+     "site": "/src/flight/gpu-ground-draw.js:79",
+     "kind": "texture",
+     "n": 10,
+     "bytes": 12290048,
+     "mb": 11.72
+    },
+    {
+     "site": "/src/flight/gpu-worlds-draw.js:57",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 9437184,
+     "mb": 9
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:110",
+     "kind": "buffer",
+     "n": 6,
+     "bytes": 6714932,
+     "mb": 6.4
+    },
+    {
+     "site": "/src/flight/gpu-ocean-draw.js:85",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 4732400,
+     "mb": 4.51
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:78",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 3801088,
+     "mb": 3.63
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:95",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 2441216,
+     "mb": 2.33
+    },
+    {
+     "site": "/src/render/gpu/post-gl.js:812",
+     "kind": "texture",
+     "n": 18,
+     "bytes": 2440576,
+     "mb": 2.33
+    },
+    {
+     "site": "/src/render/gpu/frame.js:128",
+     "kind": "texture",
+     "n": 8,
+     "bytes": 2304000,
+     "mb": 2.2
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:61",
+     "kind": "buffer",
+     "n": 2,
+     "bytes": 2183936,
+     "mb": 2.08
+    },
+    {
+     "site": "/src/flight/gpu-hole-draw.js:67",
+     "kind": "texture",
+     "n": 6,
+     "bytes": 1884760,
+     "mb": 1.8
+    }
+   ]
+  },
+  {
+   "i": 1,
+   "name": "sol-earth",
+   "where": "real:sol earth (earth_like)",
+   "frames": 10,
+   "ms": 3416.5,
+   "s": 179.1,
+   "heapMb": 398.8,
+   "heapTotalMb": 425.5,
+   "backingMb": 406,
+   "glMb": {
+    "texture": 475.7,
+    "buffer": 12.9,
+    "renderbuffer": 0.7,
+    "total": 489.2
+   },
+   "live": {
+    "texture": 159,
+    "renderbuffer": 4,
+    "framebuffer": 40,
+    "program": 121,
+    "shader": 242,
+    "vao": 84,
+    "buffer": 71
+   },
+   "collected": {
+    "shader": 14,
+    "program": 7,
+    "vao": 2,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 7,
+      "cap": 24,
+      "bytes": 8595846
+     },
+     "planet maps (celestial.js)": {
+      "n": 4,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 2525952
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 1,
+      "bytes": 3750392
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 36,
+      "cap": 288,
+      "atlasEntries": 66,
+      "atlasRow": 0,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 23295480
+     }
+    },
+    "bytes": 38167670,
+    "mb": 36.4
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:87",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:102",
+     "kind": "texture",
+     "n": 12,
+     "bytes": 39205032,
+     "mb": 37.39
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:350",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    },
+    {
+     "site": "/src/flight/gpu-ground-draw.js:79",
+     "kind": "texture",
+     "n": 10,
+     "bytes": 12290048,
+     "mb": 11.72
+    },
+    {
+     "site": "/src/flight/gpu-worlds-draw.js:57",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 9437184,
+     "mb": 9
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:95",
+     "kind": "texture",
+     "n": 31,
+     "bytes": 8126464,
+     "mb": 7.75
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:110",
+     "kind": "buffer",
+     "n": 6,
+     "bytes": 6714932,
+     "mb": 6.4
+    },
+    {
+     "site": "/src/flight/gpu-ocean-draw.js:85",
+     "kind": "texture",
+     "n": 12,
+     "bytes": 5617136,
+     "mb": 5.36
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:78",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 3801088,
+     "mb": 3.63
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:104",
+     "kind": "vao",
+     "n": 62,
+     "bytes": 3765384,
+     "mb": 3.59
+    },
+    {
+     "site": "/src/render/gpu/post-gl.js:812",
+     "kind": "texture",
+     "n": 18,
+     "bytes": 2440576,
+     "mb": 2.33
+    },
+    {
+     "site": "/src/render/gpu/frame.js:128",
+     "kind": "texture",
+     "n": 8,
+     "bytes": 2304000,
+     "mb": 2.2
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:61",
+     "kind": "buffer",
+     "n": 2,
+     "bytes": 2021824,
+     "mb": 1.93
+    }
+   ]
+  },
+  {
+   "i": 2,
+   "name": "giant-air",
+   "where": "mw1:-1.0.0.11 p4 (gas_giant)",
+   "frames": 9,
+   "ms": 333.4,
+   "s": 33.6,
+   "heapMb": 357.4,
+   "heapTotalMb": 360.4,
+   "backingMb": 427.8,
+   "glMb": {
+    "texture": 496.7,
+    "buffer": 13.7,
+    "renderbuffer": 0.7,
+    "total": 511.1
+   },
+   "live": {
+    "texture": 180,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 85,
+    "buffer": 72
+   },
+   "collected": {
+    "shader": 14,
+    "program": 7,
+    "vao": 2,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 12,
+      "cap": 24,
+      "bytes": 15806348
+     },
+     "planet maps (celestial.js)": {
+      "n": 5,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 2820864
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 1,
+      "bytes": 3750392
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 36,
+      "cap": 288,
+      "atlasEntries": 66,
+      "atlasRow": 0,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 23295480
+     }
+    },
+    "bytes": 45673084,
+    "mb": 43.6
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:87",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:102",
+     "kind": "texture",
+     "n": 12,
+     "bytes": 39205032,
+     "mb": 37.39
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-air-draw.js:105",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 16024320,
+     "mb": 15.28
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:350",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    },
+    {
+     "site": "/src/flight/gpu-ground-draw.js:79",
+     "kind": "texture",
+     "n": 10,
+     "bytes": 12290048,
+     "mb": 11.72
+    },
+    {
+     "site": "/src/flight/gpu-worlds-draw.js:57",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 9437184,
+     "mb": 9
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:95",
+     "kind": "texture",
+     "n": 31,
+     "bytes": 8126464,
+     "mb": 7.75
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:110",
+     "kind": "buffer",
+     "n": 6,
+     "bytes": 6714932,
+     "mb": 6.4
+    },
+    {
+     "site": "/src/flight/gpu-ocean-draw.js:85",
+     "kind": "texture",
+     "n": 12,
+     "bytes": 5617136,
+     "mb": 5.36
+    },
+    {
+     "site": "/src/flight/gpu-cloudmap-draw.js:29",
+     "kind": "texture",
+     "n": 5,
+     "bytes": 5144576,
+     "mb": 4.91
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:78",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 3801088,
+     "mb": 3.63
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:104",
+     "kind": "vao",
+     "n": 62,
+     "bytes": 3765384,
+     "mb": 3.59
+    },
+    {
+     "site": "/src/render/gpu/post-gl.js:812",
+     "kind": "texture",
+     "n": 20,
+     "bytes": 2555776,
+     "mb": 2.44
+    }
+   ]
+  },
+  {
+   "i": 3,
+   "name": "alien",
+   "where": "mw1:10.-2.-8.2 p3 (rocky)",
+   "frames": 10,
+   "ms": 3883.2,
+   "s": 177,
+   "heapMb": 383,
+   "heapTotalMb": 386.1,
+   "backingMb": 423.9,
+   "glMb": {
+    "texture": 500.2,
+    "buffer": 11.5,
+    "renderbuffer": 0.7,
+    "total": 512.4
+   },
+   "live": {
+    "texture": 193,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 97,
+    "buffer": 84
+   },
+   "collected": {
+    "shader": 14,
+    "program": 7,
+    "vao": 2,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 13,
+      "cap": 24,
+      "bytes": 16304418
+     },
+     "planet maps (celestial.js)": {
+      "n": 8,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 4442880
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 2,
+      "bytes": 4616216
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 49,
+      "cap": 288,
+      "atlasEntries": 92,
+      "atlasRow": 512,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 31520384
+     }
+    },
+    "bytes": 56883898,
+    "mb": 54.2
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:87",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:102",
+     "kind": "texture",
+     "n": 13,
+     "bytes": 39634249,
+     "mb": 37.8
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-air-draw.js:105",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 16024320,
+     "mb": 15.28
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:350",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    },
+    {
+     "site": "/src/flight/gpu-ground-draw.js:79",
+     "kind": "texture",
+     "n": 10,
+     "bytes": 12290048,
+     "mb": 11.72
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:95",
+     "kind": "texture",
+     "n": 43,
+     "bytes": 11354112,
+     "mb": 10.83
+    },
+    {
+     "site": "/src/flight/gpu-worlds-draw.js:57",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 9437184,
+     "mb": 9
+    },
+    {
+     "site": "/src/flight/gpu-ocean-draw.js:85",
+     "kind": "texture",
+     "n": 12,
+     "bytes": 5617136,
+     "mb": 5.36
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:104",
+     "kind": "vao",
+     "n": 86,
+     "bytes": 5250000,
+     "mb": 5.01
+    },
+    {
+     "site": "/src/flight/gpu-cloudmap-draw.js:29",
+     "kind": "texture",
+     "n": 5,
+     "bytes": 5144576,
+     "mb": 4.91
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:110",
+     "kind": "buffer",
+     "n": 6,
+     "bytes": 3830364,
+     "mb": 3.65
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:78",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 3801088,
+     "mb": 3.63
+    },
+    {
+     "site": "/src/render/gpu/post-gl.js:812",
+     "kind": "texture",
+     "n": 20,
+     "bytes": 2555776,
+     "mb": 2.44
+    }
+   ]
+  },
+  {
+   "i": 4,
+   "name": "tamsin",
+   "where": "mw1:-1.0.0.11 pw (earth_like)",
+   "frames": 10,
+   "ms": 3133.2,
+   "s": 187,
+   "heapMb": 452,
+   "heapTotalMb": 455.3,
+   "backingMb": 477,
+   "glMb": {
+    "texture": 508.9,
+    "buffer": 12.3,
+    "renderbuffer": 0.7,
+    "total": 521.9
+   },
+   "live": {
+    "texture": 211,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   },
+   "collected": {
+    "shader": 14,
+    "program": 7,
+    "vao": 2,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 13,
+      "cap": 24,
+      "bytes": 16304418
+     },
+     "planet maps (celestial.js)": {
+      "n": 11,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 6138624
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 2,
+      "bytes": 4616216
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 64,
+      "cap": 288,
+      "atlasEntries": 125,
+      "atlasRow": 512,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 42342432
+     }
+    },
+    "bytes": 69401690,
+    "mb": 66.2
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:87",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:102",
+     "kind": "texture",
+     "n": 13,
+     "bytes": 43829281,
+     "mb": 41.8
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-air-draw.js:105",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 16024320,
+     "mb": 15.28
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:95",
+     "kind": "texture",
+     "n": 58,
+     "bytes": 15400960,
+     "mb": 14.69
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:350",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    },
+    {
+     "site": "/src/flight/gpu-ground-draw.js:79",
+     "kind": "texture",
+     "n": 10,
+     "bytes": 12290048,
+     "mb": 11.72
+    },
+    {
+     "site": "/src/flight/gpu-worlds-draw.js:57",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 9437184,
+     "mb": 9
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:104",
+     "kind": "vao",
+     "n": 116,
+     "bytes": 7132272,
+     "mb": 6.8
+    },
+    {
+     "site": "/src/flight/gpu-ocean-draw.js:85",
+     "kind": "texture",
+     "n": 15,
+     "bytes": 6501872,
+     "mb": 6.2
+    },
+    {
+     "site": "/src/flight/gpu-cloudmap-draw.js:29",
+     "kind": "texture",
+     "n": 5,
+     "bytes": 5144576,
+     "mb": 4.91
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:110",
+     "kind": "buffer",
+     "n": 6,
+     "bytes": 3830364,
+     "mb": 3.65
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:78",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 3801088,
+     "mb": 3.63
+    },
+    {
+     "site": "/src/render/gpu/post-gl.js:812",
+     "kind": "texture",
+     "n": 20,
+     "bytes": 2555776,
+     "mb": 2.44
+    }
+   ]
+  },
+  {
+   "i": 5,
+   "name": "forest-after",
+   "where": "mw1:0.-6.-2.3 p2 (earth_like)",
+   "frames": 10,
+   "ms": 3983.2,
+   "s": 163.5,
+   "heapMb": 506,
+   "heapTotalMb": 511.4,
+   "backingMb": 469.6,
+   "glMb": {
+    "texture": 508.9,
+    "buffer": 17.1,
+    "renderbuffer": 0.7,
+    "total": 526.7
+   },
+   "live": {
+    "texture": 211,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   },
+   "collected": {
+    "shader": 14,
+    "program": 7,
+    "vao": 2,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 13,
+      "cap": 24,
+      "bytes": 16304418
+     },
+     "planet maps (celestial.js)": {
+      "n": 12,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 6359808
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 2,
+      "bytes": 4616216
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 64,
+      "cap": 288,
+      "atlasEntries": 125,
+      "atlasRow": 512,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 42342432
+     }
+    },
+    "bytes": 69622874,
+    "mb": 66.4
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:87",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:102",
+     "kind": "texture",
+     "n": 13,
+     "bytes": 43829185,
+     "mb": 41.8
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-air-draw.js:105",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 16024320,
+     "mb": 15.28
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:95",
+     "kind": "texture",
+     "n": 58,
+     "bytes": 15400960,
+     "mb": 14.69
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:350",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    },
+    {
+     "site": "/src/flight/gpu-ground-draw.js:79",
+     "kind": "texture",
+     "n": 10,
+     "bytes": 12290048,
+     "mb": 11.72
+    },
+    {
+     "site": "/src/flight/gpu-worlds-draw.js:57",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 9437184,
+     "mb": 9
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:104",
+     "kind": "vao",
+     "n": 116,
+     "bytes": 7132272,
+     "mb": 6.8
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:110",
+     "kind": "buffer",
+     "n": 6,
+     "bytes": 6714932,
+     "mb": 6.4
+    },
+    {
+     "site": "/src/flight/gpu-ocean-draw.js:85",
+     "kind": "texture",
+     "n": 15,
+     "bytes": 6501872,
+     "mb": 6.2
+    },
+    {
+     "site": "/src/flight/gpu-cloudmap-draw.js:29",
+     "kind": "texture",
+     "n": 5,
+     "bytes": 5144576,
+     "mb": 4.91
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:78",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 3801088,
+     "mb": 3.63
+    },
+    {
+     "site": "/src/render/gpu/post-gl.js:812",
+     "kind": "texture",
+     "n": 20,
+     "bytes": 2555776,
+     "mb": 2.44
+    }
+   ]
+  },
+  {
+   "i": 6,
+   "name": "sol-earth",
+   "where": "real:sol earth (earth_like)",
+   "frames": 10,
+   "ms": 4616.5,
+   "s": 183.1,
+   "heapMb": 559.1,
+   "heapTotalMb": 563.7,
+   "backingMb": 461.8,
+   "glMb": {
+    "texture": 509.5,
+    "buffer": 17,
+    "renderbuffer": 0.7,
+    "total": 527.1
+   },
+   "live": {
+    "texture": 211,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   },
+   "collected": {
+    "shader": 14,
+    "program": 7,
+    "vao": 2,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 13,
+      "cap": 24,
+      "bytes": 16304418
+     },
+     "planet maps (celestial.js)": {
+      "n": 13,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 6580992
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 2,
+      "bytes": 4616216
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 64,
+      "cap": 288,
+      "atlasEntries": 125,
+      "atlasRow": 512,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 42342432
+     }
+    },
+    "bytes": 69844058,
+    "mb": 66.6
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:87",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:102",
+     "kind": "texture",
+     "n": 13,
+     "bytes": 39210152,
+     "mb": 37.39
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-air-draw.js:105",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 16024320,
+     "mb": 15.28
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:95",
+     "kind": "texture",
+     "n": 58,
+     "bytes": 15400960,
+     "mb": 14.69
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:350",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    },
+    {
+     "site": "/src/flight/gpu-ground-draw.js:79",
+     "kind": "texture",
+     "n": 10,
+     "bytes": 12290048,
+     "mb": 11.72
+    },
+    {
+     "site": "/src/flight/gpu-worlds-draw.js:57",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 9437184,
+     "mb": 9
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:104",
+     "kind": "vao",
+     "n": 116,
+     "bytes": 7132272,
+     "mb": 6.8
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:110",
+     "kind": "buffer",
+     "n": 6,
+     "bytes": 6714932,
+     "mb": 6.4
+    },
+    {
+     "site": "/src/flight/gpu-ocean-draw.js:85",
+     "kind": "texture",
+     "n": 15,
+     "bytes": 6501872,
+     "mb": 6.2
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:314",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 5242880,
+     "mb": 5
+    },
+    {
+     "site": "/src/flight/gpu-cloudmap-draw.js:29",
+     "kind": "texture",
+     "n": 5,
+     "bytes": 5144576,
+     "mb": 4.91
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:78",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 3801088,
+     "mb": 3.63
+    }
+   ]
+  },
+  {
+   "i": 7,
+   "name": "giant-air",
+   "where": "mw1:-1.0.0.11 p4 (gas_giant)",
+   "frames": 9,
+   "ms": 300.1,
+   "s": 35.8,
+   "heapMb": 558.3,
+   "heapTotalMb": 562,
+   "backingMb": 476.6,
+   "glMb": {
+    "texture": 509.5,
+    "buffer": 16.9,
+    "renderbuffer": 0.7,
+    "total": 527.1
+   },
+   "live": {
+    "texture": 211,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   },
+   "collected": {
+    "shader": 14,
+    "program": 7,
+    "vao": 2,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 13,
+      "cap": 24,
+      "bytes": 16304418
+     },
+     "planet maps (celestial.js)": {
+      "n": 14,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 6875904
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 2,
+      "bytes": 4616216
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 64,
+      "cap": 288,
+      "atlasEntries": 125,
+      "atlasRow": 512,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 42342432
+     }
+    },
+    "bytes": 70138970,
+    "mb": 66.9
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:87",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:102",
+     "kind": "texture",
+     "n": 13,
+     "bytes": 39210152,
+     "mb": 37.39
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-air-draw.js:105",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 16024320,
+     "mb": 15.28
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:95",
+     "kind": "texture",
+     "n": 58,
+     "bytes": 15400960,
+     "mb": 14.69
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:350",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    },
+    {
+     "site": "/src/flight/gpu-ground-draw.js:79",
+     "kind": "texture",
+     "n": 10,
+     "bytes": 12290048,
+     "mb": 11.72
+    },
+    {
+     "site": "/src/flight/gpu-worlds-draw.js:57",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 9437184,
+     "mb": 9
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:104",
+     "kind": "vao",
+     "n": 116,
+     "bytes": 7132272,
+     "mb": 6.8
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:110",
+     "kind": "buffer",
+     "n": 6,
+     "bytes": 6714932,
+     "mb": 6.4
+    },
+    {
+     "site": "/src/flight/gpu-ocean-draw.js:85",
+     "kind": "texture",
+     "n": 15,
+     "bytes": 6501872,
+     "mb": 6.2
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:314",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 5242880,
+     "mb": 5
+    },
+    {
+     "site": "/src/flight/gpu-cloudmap-draw.js:29",
+     "kind": "texture",
+     "n": 5,
+     "bytes": 5144576,
+     "mb": 4.91
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:78",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 3801088,
+     "mb": 3.63
+    }
+   ]
+  },
+  {
+   "i": 8,
+   "name": "alien",
+   "where": "mw1:10.-2.-8.2 p3 (rocky)",
+   "frames": 10,
+   "ms": 3783.2,
+   "s": 198,
+   "heapMb": 564.4,
+   "heapTotalMb": 569.9,
+   "backingMb": 462.4,
+   "glMb": {
+    "texture": 509.9,
+    "buffer": 13.3,
+    "renderbuffer": 0.7,
+    "total": 523.9
+   },
+   "live": {
+    "texture": 211,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   },
+   "collected": {
+    "shader": 14,
+    "program": 7,
+    "vao": 2,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 13,
+      "cap": 24,
+      "bytes": 16304418
+     },
+     "planet maps (celestial.js)": {
+      "n": 14,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 6875904
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 2,
+      "bytes": 4616216
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 64,
+      "cap": 288,
+      "atlasEntries": 125,
+      "atlasRow": 512,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 42342432
+     }
+    },
+    "bytes": 70138970,
+    "mb": 66.9
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:87",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:102",
+     "kind": "texture",
+     "n": 13,
+     "bytes": 39634249,
+     "mb": 37.8
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-air-draw.js:105",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 16024320,
+     "mb": 15.28
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:95",
+     "kind": "texture",
+     "n": 58,
+     "bytes": 15400960,
+     "mb": 14.69
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:350",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    },
+    {
+     "site": "/src/flight/gpu-ground-draw.js:79",
+     "kind": "texture",
+     "n": 10,
+     "bytes": 12290048,
+     "mb": 11.72
+    },
+    {
+     "site": "/src/flight/gpu-worlds-draw.js:57",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 9437184,
+     "mb": 9
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:104",
+     "kind": "vao",
+     "n": 116,
+     "bytes": 7132272,
+     "mb": 6.8
+    },
+    {
+     "site": "/src/flight/gpu-ocean-draw.js:85",
+     "kind": "texture",
+     "n": 15,
+     "bytes": 6501872,
+     "mb": 6.2
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:314",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 5242880,
+     "mb": 5
+    },
+    {
+     "site": "/src/flight/gpu-cloudmap-draw.js:29",
+     "kind": "texture",
+     "n": 5,
+     "bytes": 5144576,
+     "mb": 4.91
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:110",
+     "kind": "buffer",
+     "n": 6,
+     "bytes": 3830364,
+     "mb": 3.65
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:78",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 3801088,
+     "mb": 3.63
+    }
+   ]
+  },
+  {
+   "i": 9,
+   "name": "tamsin",
+   "where": "mw1:-1.0.0.11 pw (earth_like)",
+   "frames": 10,
+   "ms": 3983.1,
+   "s": 177.5,
+   "heapMb": 650.9,
+   "heapTotalMb": 654.3,
+   "backingMb": 488.1,
+   "glMb": {
+    "texture": 513.9,
+    "buffer": 12.3,
+    "renderbuffer": 0.7,
+    "total": 526.9
+   },
+   "live": {
+    "texture": 211,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   },
+   "collected": {
+    "shader": 14,
+    "program": 7,
+    "vao": 2,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 13,
+      "cap": 24,
+      "bytes": 16304418
+     },
+     "planet maps (celestial.js)": {
+      "n": 15,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 7170816
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 2,
+      "bytes": 4616216
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 64,
+      "cap": 288,
+      "atlasEntries": 125,
+      "atlasRow": 512,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 42342432
+     }
+    },
+    "bytes": 70433882,
+    "mb": 67.2
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:87",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:102",
+     "kind": "texture",
+     "n": 13,
+     "bytes": 43829281,
+     "mb": 41.8
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-air-draw.js:105",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 16024320,
+     "mb": 15.28
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:95",
+     "kind": "texture",
+     "n": 58,
+     "bytes": 15400960,
+     "mb": 14.69
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:350",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    },
+    {
+     "site": "/src/flight/gpu-ground-draw.js:79",
+     "kind": "texture",
+     "n": 10,
+     "bytes": 12290048,
+     "mb": 11.72
+    },
+    {
+     "site": "/src/flight/gpu-worlds-draw.js:57",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 9437184,
+     "mb": 9
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:104",
+     "kind": "vao",
+     "n": 116,
+     "bytes": 7132272,
+     "mb": 6.8
+    },
+    {
+     "site": "/src/flight/gpu-ocean-draw.js:85",
+     "kind": "texture",
+     "n": 15,
+     "bytes": 6501872,
+     "mb": 6.2
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:314",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 5242880,
+     "mb": 5
+    },
+    {
+     "site": "/src/flight/gpu-cloudmap-draw.js:29",
+     "kind": "texture",
+     "n": 5,
+     "bytes": 5144576,
+     "mb": 4.91
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:110",
+     "kind": "buffer",
+     "n": 6,
+     "bytes": 3830364,
+     "mb": 3.65
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:78",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 3801088,
+     "mb": 3.63
+    }
+   ]
+  },
+  {
+   "i": 10,
+   "name": "forest-after",
+   "where": "mw1:0.-6.-2.3 p2 (earth_like)",
+   "frames": 10,
+   "ms": 3799.9,
+   "s": 187.8,
+   "heapMb": 603.8,
+   "heapTotalMb": 609.7,
+   "backingMb": 478.2,
+   "glMb": {
+    "texture": 513.9,
+    "buffer": 17.1,
+    "renderbuffer": 0.7,
+    "total": 531.7
+   },
+   "live": {
+    "texture": 211,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   },
+   "collected": {
+    "shader": 14,
+    "program": 7,
+    "vao": 2,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 13,
+      "cap": 24,
+      "bytes": 16304418
+     },
+     "planet maps (celestial.js)": {
+      "n": 16,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 7392000
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 2,
+      "bytes": 4616216
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 64,
+      "cap": 288,
+      "atlasEntries": 125,
+      "atlasRow": 512,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 42342432
+     }
+    },
+    "bytes": 70655066,
+    "mb": 67.4
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:87",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:102",
+     "kind": "texture",
+     "n": 13,
+     "bytes": 43829185,
+     "mb": 41.8
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-air-draw.js:105",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 16024320,
+     "mb": 15.28
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:95",
+     "kind": "texture",
+     "n": 58,
+     "bytes": 15400960,
+     "mb": 14.69
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:350",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    },
+    {
+     "site": "/src/flight/gpu-ground-draw.js:79",
+     "kind": "texture",
+     "n": 10,
+     "bytes": 12290048,
+     "mb": 11.72
+    },
+    {
+     "site": "/src/flight/gpu-worlds-draw.js:57",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 9437184,
+     "mb": 9
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:104",
+     "kind": "vao",
+     "n": 116,
+     "bytes": 7132272,
+     "mb": 6.8
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:110",
+     "kind": "buffer",
+     "n": 6,
+     "bytes": 6714932,
+     "mb": 6.4
+    },
+    {
+     "site": "/src/flight/gpu-ocean-draw.js:85",
+     "kind": "texture",
+     "n": 15,
+     "bytes": 6501872,
+     "mb": 6.2
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:314",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 5242880,
+     "mb": 5
+    },
+    {
+     "site": "/src/flight/gpu-cloudmap-draw.js:29",
+     "kind": "texture",
+     "n": 5,
+     "bytes": 5144576,
+     "mb": 4.91
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:78",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 3801088,
+     "mb": 3.63
+    }
+   ]
+  },
+  {
+   "i": 11,
+   "name": "sol-earth",
+   "where": "real:sol earth (earth_like)",
+   "frames": 10,
+   "ms": 4649.8,
+   "s": 180.3,
+   "heapMb": 585.8,
+   "heapTotalMb": 591.5,
+   "backingMb": 471.2,
+   "glMb": {
+    "texture": 509.5,
+    "buffer": 17,
+    "renderbuffer": 0.7,
+    "total": 527.1
+   },
+   "live": {
+    "texture": 211,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   },
+   "collected": {
+    "shader": 14,
+    "program": 7,
+    "vao": 2,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 13,
+      "cap": 24,
+      "bytes": 16304418
+     },
+     "planet maps (celestial.js)": {
+      "n": 17,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 7686912
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 2,
+      "bytes": 4616216
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 64,
+      "cap": 288,
+      "atlasEntries": 125,
+      "atlasRow": 512,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 42342432
+     }
+    },
+    "bytes": 70949978,
+    "mb": 67.7
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:87",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:102",
+     "kind": "texture",
+     "n": 13,
+     "bytes": 39210152,
+     "mb": 37.39
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-air-draw.js:105",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 16024320,
+     "mb": 15.28
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:95",
+     "kind": "texture",
+     "n": 58,
+     "bytes": 15400960,
+     "mb": 14.69
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:350",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    },
+    {
+     "site": "/src/flight/gpu-ground-draw.js:79",
+     "kind": "texture",
+     "n": 10,
+     "bytes": 12290048,
+     "mb": 11.72
+    },
+    {
+     "site": "/src/flight/gpu-worlds-draw.js:57",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 9437184,
+     "mb": 9
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:104",
+     "kind": "vao",
+     "n": 116,
+     "bytes": 7132272,
+     "mb": 6.8
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:110",
+     "kind": "buffer",
+     "n": 6,
+     "bytes": 6714932,
+     "mb": 6.4
+    },
+    {
+     "site": "/src/flight/gpu-ocean-draw.js:85",
+     "kind": "texture",
+     "n": 15,
+     "bytes": 6501872,
+     "mb": 6.2
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:314",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 5242880,
+     "mb": 5
+    },
+    {
+     "site": "/src/flight/gpu-cloudmap-draw.js:29",
+     "kind": "texture",
+     "n": 5,
+     "bytes": 5144576,
+     "mb": 4.91
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:78",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 3801088,
+     "mb": 3.63
+    }
+   ]
+  },
+  {
+   "i": 12,
+   "name": "giant-air",
+   "where": "mw1:-1.0.0.11 p4 (gas_giant)",
+   "frames": 9,
+   "ms": 266.7,
+   "s": 41.9,
+   "heapMb": 585.3,
+   "heapTotalMb": 588.9,
+   "backingMb": 484.7,
+   "glMb": {
+    "texture": 509.5,
+    "buffer": 16.9,
+    "renderbuffer": 0.7,
+    "total": 527.1
+   },
+   "live": {
+    "texture": 211,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   },
+   "collected": {
+    "shader": 14,
+    "program": 7,
+    "vao": 2,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 13,
+      "cap": 24,
+      "bytes": 16304418
+     },
+     "planet maps (celestial.js)": {
+      "n": 20,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 8424192
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 2,
+      "bytes": 4616216
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 64,
+      "cap": 288,
+      "atlasEntries": 125,
+      "atlasRow": 512,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 42342432
+     }
+    },
+    "bytes": 71687258,
+    "mb": 68.4
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:87",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:102",
+     "kind": "texture",
+     "n": 13,
+     "bytes": 39210152,
+     "mb": 37.39
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-air-draw.js:105",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 16024320,
+     "mb": 15.28
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:95",
+     "kind": "texture",
+     "n": 58,
+     "bytes": 15400960,
+     "mb": 14.69
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:350",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    },
+    {
+     "site": "/src/flight/gpu-ground-draw.js:79",
+     "kind": "texture",
+     "n": 10,
+     "bytes": 12290048,
+     "mb": 11.72
+    },
+    {
+     "site": "/src/flight/gpu-worlds-draw.js:57",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 9437184,
+     "mb": 9
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:104",
+     "kind": "vao",
+     "n": 116,
+     "bytes": 7132272,
+     "mb": 6.8
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:110",
+     "kind": "buffer",
+     "n": 6,
+     "bytes": 6714932,
+     "mb": 6.4
+    },
+    {
+     "site": "/src/flight/gpu-ocean-draw.js:85",
+     "kind": "texture",
+     "n": 15,
+     "bytes": 6501872,
+     "mb": 6.2
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:314",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 5242880,
+     "mb": 5
+    },
+    {
+     "site": "/src/flight/gpu-cloudmap-draw.js:29",
+     "kind": "texture",
+     "n": 5,
+     "bytes": 5144576,
+     "mb": 4.91
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:78",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 3801088,
+     "mb": 3.63
+    }
+   ]
+  },
+  {
+   "i": 13,
+   "name": "alien",
+   "where": "mw1:10.-2.-8.2 p3 (rocky)",
+   "frames": 10,
+   "ms": 4649.9,
+   "s": 174.8,
+   "heapMb": 578.2,
+   "heapTotalMb": 584.3,
+   "backingMb": 463.9,
+   "glMb": {
+    "texture": 509.9,
+    "buffer": 13.3,
+    "renderbuffer": 0.7,
+    "total": 523.9
+   },
+   "live": {
+    "texture": 211,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   },
+   "collected": {
+    "shader": 14,
+    "program": 7,
+    "vao": 2,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 13,
+      "cap": 24,
+      "bytes": 16304418
+     },
+     "planet maps (celestial.js)": {
+      "n": 20,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 8424192
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 2,
+      "bytes": 4616216
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 64,
+      "cap": 288,
+      "atlasEntries": 125,
+      "atlasRow": 512,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 42342432
+     }
+    },
+    "bytes": 71687258,
+    "mb": 68.4
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:87",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:102",
+     "kind": "texture",
+     "n": 13,
+     "bytes": 39634249,
+     "mb": 37.8
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-air-draw.js:105",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 16024320,
+     "mb": 15.28
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:95",
+     "kind": "texture",
+     "n": 58,
+     "bytes": 15400960,
+     "mb": 14.69
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:350",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    },
+    {
+     "site": "/src/flight/gpu-ground-draw.js:79",
+     "kind": "texture",
+     "n": 10,
+     "bytes": 12290048,
+     "mb": 11.72
+    },
+    {
+     "site": "/src/flight/gpu-worlds-draw.js:57",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 9437184,
+     "mb": 9
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:104",
+     "kind": "vao",
+     "n": 116,
+     "bytes": 7132272,
+     "mb": 6.8
+    },
+    {
+     "site": "/src/flight/gpu-ocean-draw.js:85",
+     "kind": "texture",
+     "n": 15,
+     "bytes": 6501872,
+     "mb": 6.2
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:314",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 5242880,
+     "mb": 5
+    },
+    {
+     "site": "/src/flight/gpu-cloudmap-draw.js:29",
+     "kind": "texture",
+     "n": 5,
+     "bytes": 5144576,
+     "mb": 4.91
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:110",
+     "kind": "buffer",
+     "n": 6,
+     "bytes": 3830364,
+     "mb": 3.65
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:78",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 3801088,
+     "mb": 3.63
+    }
+   ]
+  },
+  {
+   "i": 14,
+   "name": "tamsin",
+   "error": "page.evaluate: Target crashed "
+  }
+ ]
+}

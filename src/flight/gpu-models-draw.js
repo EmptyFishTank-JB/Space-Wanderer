@@ -8,6 +8,7 @@
 //
 // Made on the card context.js keeps (made only once the GPU is chosen), afresh each time the card comes back after a loss;
 // built and tried while you're on the GRAPHICS screen choosing it (onWarm), not in the middle of a flight.
+import { trackCache, bytesDeep } from '../render/resource-life.js';
 import { glassWxNow } from './gpu-wx-ground-glsl.js';
 import { emissiveFor } from '../render/emissive.js';
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk, gpuFeatureOn } from '../render/gpu/context.js';
@@ -68,6 +69,7 @@ export class GpuModels {
     diag.atlas = { size, bytesMB: Math.round(size * size * 4 / 1048576), maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE) };
     diagEvent(`the models' atlas: ${size} x ${size} (${diag.atlas.bytesMB} MB)`);
     this.store = new ModelStore(undefined, size);
+    trackCache('models (gpu-models-draw.js)', () => { const A = this.store.atlas; let bytes = 0; for (const e of A.entries) bytes += bytesDeep(e.tex, 1); for (const m of this.store.meshes.values()) bytes += bytesDeep(m, 1); return { n: this.store.meshes.size, cap: this.store.cap, atlasEntries: A.entries.length, atlasRow: A.y, atlasSize: A.size, atlasFull: A.full, bytes }; });
     this.meshes = new Map(); // a mesh's id -> { version, vao, vbo, tex }
     this.inst = null; this.instRows = 0;
     this.skinTex = null; this.skinRows = 0; // (the posed creatures' blocks, gpu-skin.js)

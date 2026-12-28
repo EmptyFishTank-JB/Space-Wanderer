@@ -5,6 +5,7 @@
 // rover's rear view, say) it draws exactly as SpaceRenderer does. With RENDERER on GPU (o.post.gpu), the worlds the
 // graphics card can draw are drawn there (gpu-worlds.js), the same pixels, the rest here as ever. Kept apart from
 // render.js, which stays the drawing.
+import { onSystemLeft } from '../render/resource-life.js';
 import { gpuFlora } from './gpu-flora.js';
 import { growsFlora } from './flora.js';
 import { SpaceRenderer, skyPoints, atmoOf, inClouds, coronaOf, airDepth } from './render.js';
@@ -456,6 +457,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     const eyeB = toBody(body, v3.sub(o.cam.p, body.c)), r = v3.len(eyeB), nB = v3.mul(eyeB, 1 / r), hKm = heightAt(body, nB), agl = (r - body.R - Math.max(0, hKm)) * 1000;
     if (agl > 5000) return;
     const mt = o.scene.mt ?? o.t ?? 0, tex = bodyTexture(body.b, o.scene.texSeed), Lb = toBody(body, v3.norm(v3.mul(body.c, -1)));
+    if (!this.wxLeave) this.wxLeave = onSystemLeft(() => { this.wxBody = null; this.wxCache = new Map(); this.wxLast = {}; }); // (a system left: its world let go, docs/crash-memory/README.md: a body held here kept its rivers and craters)
     if (this.wxBody !== body) { this.wxBody = body; this.wxCache = new Map(); this.wxLast = {}; }
     const G = groundWeather(body, nB, mt, { tex, Lb, hKm: Math.max(0, hKm), height: (m) => Math.max(0, heightAt(body, m)), cache: this.wxCache });
     const forced = wxForced(search);

@@ -22,6 +22,7 @@
 //
 // Pure apart from the clock (jumpTick's budget): no DOM, no card. src/ui/pilot.js runs it; src/flight/gpu-jump.js and its
 // drawer show it.
+import { systemLeft } from '../render/resource-life.js';
 import { systemScene, advance, v3, rotate } from './world3d.js';
 import { ortho, HYPER_S, dirToWorld } from './craft.js';
 import { getSystem, sysDir } from '../space/system.js';
@@ -304,6 +305,7 @@ export function commitArrival(session, profile, plan, o = {}) {
   advance(scene, (session.mt0 || 0) + (session.t || 0));
   J.committed = true;
   const lostOn = session.rover ? loseRover(session, profile) : null; // (named on the world it was parked on: before the scene is the new system's)
+  const fromId = session.systemId, leftScene = session.scene; // (the system left: its holders let go below, resource-life.js)
   // the attitude carried through as it is (the owner, 2026-12-23: no turn on arrival): the same directions in the galaxy, now in the new
   // system's frame, so the star lands on the screen wherever the trip's drift left it; the ship at the arrival throttle (ARRIVE_THROTTLE)
   const carry = (d) => toSystem(scene.sys, toGalaxy(session.scene.sys, dirToWorld(session.scene, sh.fr, d)));
@@ -314,6 +316,7 @@ export function commitArrival(session, profile, plan, o = {}) {
     jump: null, destination: null,
     arrival: { t: 0, kind: 'arrive', from: J.from, to: J.to, endOff: plan.endOff, startOff: J.startOff, k: 1, fromSys: plan.fromSys, toName: J.toName, toCls: J.toCls }, // (the presentation's: the new system fading in under the snapped stars, src/flight/gpu-jump.js)
   });
+  systemLeft(fromId, plan.systemId, scene, leftScene); // (what was kept for the system left is let go: docs/crash-memory/README.md)
   if (profile) { if (!o.cross) profile.jumps = (profile.jumps || 0) + 1; (profile.visited || (profile.visited = {}))[plan.systemId] = 1; } // (o.cross: a gravity cross, gravity-cross.js: a visit, not a jump)
   return { systemId: plan.systemId, lostOn };
 }

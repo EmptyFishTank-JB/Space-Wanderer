@@ -12,7 +12,8 @@ import { hasPlates, terrainFor, peekTerrain, terrainJob, startRivers, fadeRivers
 import { warmSea } from './sea.js';
 import { warmGround } from './ground.js';
 import { v3, rotate, relief } from './world3d.js';
-import { textureJob, plainTextureJob, hiTextureJob, dropHiTexture, wantedTextures, textureNow, textureReady, setLazyTextures, textureBytes, textureHasHi as hiReady, HI_W, HI_H } from '../render/celestial.js';
+import { onSystemLeft } from '../render/resource-life.js';
+import { textureJob, plainTextureJob, hiTextureJob, dropHiTexture, dropHiTexturesExcept, wantedTextures, textureNow, textureReady, setLazyTextures, textureBytes, textureHasHi as hiReady, HI_W, HI_H } from '../render/celestial.js';
 
 /** The knobs: budgetMs a frame (more for a world the player is near: nearK), how far (in the world's radii) worlds are made ready from, how near the fine map is wanted, and when the player counts as low (settled whole). */
 export const PREP = { plainK: 1e-7, plainMs: 2, seaR: 4, seaMs: 2, groundK: 4, groundMs: 2, budgetMs: 1.5, nearK: 2, farR: 2500, hiR: 14, hiTargetR: 200, hiMs: 3, hiDropR: 100, lowR: 1.6, maxHi: 3, fadeLowR: 3 };
@@ -131,6 +132,24 @@ export function prepTick(scene, camP, dt, opts = {}) {
   prepStats.total += out.ms; prepStats.ticks++; prepStats.worst = Math.max(prepStats.worst, out.ms);
   return out;
 }
+
+/**
+ * The ship has left a system for `scene`'s (resource-life.js systemLeft, from continuum.js commitArrival): the jobs of worlds not in the new scene are let go (an unfinished one holds
+ * its half-built plates or maps: one or two a system left, kept for the session before), and so are those worlds' fine maps (2 MB each; the far worlds' are let go each frame, but only
+ * the live scene's were looked at, so a system's left behind stayed). Their base maps and plates stay in their own caches (celestial.js, terrain.js: kept to a number of worlds), so a
+ * return finds them. Returns { jobs, hi } let go.
+ */
+export function leaveWorlds(scene) {
+  const keep = new Set(), bodies = (scene && scene.bodies) || [];
+  for (const b of bodies) if (b.b && b.texSeed !== undefined) keep.add(keyOf(b));
+  let n = 0;
+  for (const k of [...jobs.keys()]) if (!keep.has(k.replace(/:(hi|plain)$/, ''))) { jobs.delete(k); n++; }
+  for (const k of [...plainKept]) if (!keep.has(k)) plainKept.delete(k);
+  return { jobs: n, hi: dropHiTexturesExcept(bodies) };
+}
+onSystemLeft((from, to, scene) => { if (scene) leaveWorlds(scene); });
+/** How many jobs are held (finished base jobs are kept as marks): for the tests and the memory report. */
+export const prepJobCount = () => jobs.size;
 
 /** Run a job until the time is up; true when it finished (and is forgotten). */
 function runJob(key, job, end) {

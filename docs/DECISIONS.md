@@ -12,6 +12,21 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 **deferred** (with what it waits on).
 
 ---
+## 2026-12-28, Claude: what a world keeps is let go when its system is left; caches named by size; a lost page is loaded again
+
+- **Leaving a system lets go of what was made for it** (one hook, `src/render/resource-life.js` `onSystemLeft`, called by `continuum.js` `commitArrival`
+  for every jump, gravity cross and direct switch): the worlds' own caches on their bodies (rivers, craters, version 3 heights, dry regions, cells),
+  the world preparation's unfinished jobs and the left system's fine maps, the animal models' unfinished jobs. Made again from the seed, the same, if
+  the system is visited again; a return costs the work of making them, as a first visit does (spread over frames by the existing jobs).
+- **Long-lived caches are kept by count with an LRU**, not for the session: the animal models (24 species), the generated plant pools (4 worlds, the
+  Earth-like one always). The others were already bounded (the planet maps 160, the plates 24, the fine maps 4, the models' meshes 288).
+- **Rejected:** releasing a world's caches when the camera leaves the world (within a system): moving between a system's worlds is common and the
+  caches are capped by count, so the cost of making them again would show as stalls; and dropping the high-detail models (a fixed set of seven).
+- **The desktop build loads the game again when its page's process dies** (`render-process-gone`: not a clean exit, not the hang rescue, not twice in
+  two minutes) with `?pagecrash=`, and the game says so. In a browser nothing can be done from inside a dead page.
+- **The tools wait on booleans**: a `waitForFunction` that returns the scene leaves Playwright a handle that keeps that scene alive for the page's life.
+*Source: Claude, on the coordinator's crash report from the owner's RTX run. Details: `docs/crash-memory/README.md`.*
+
 
 ## 2026-12-28, owner: the Beetle's HUD is a flat display on the screen; the hologram is parked
 

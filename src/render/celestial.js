@@ -2,6 +2,7 @@
 // terminators, atmospheres, clouds and rings), hyperspace, the void.
 import { W, H, hex, mix, mul, css, rect, px, glow, hash, strHash, fbm3, noise3, clamp01, line, text, GRAIN } from './gfx.js';
 import { registerSkyPick } from './picks.js';
+import { trackCache, bytesDeep } from './resource-life.js';
 import { lookOf, lookKey, lookCraters, lookAir } from './looks.js';
 import { terrainFor, terrainUnit, reliefKmOf, riverAt, startRivers } from '../flight/terrain.js';
 import { pgDefault } from '../flight/planet-gen.js';
@@ -426,6 +427,14 @@ export function hiTextureJob(b, sysSeed) {
 export const textureHasHi = (b, sysSeed) => { const t = texCache.get(cacheKey(b, sysSeed)); return !!(t && t.hi); };
 /** Let go of a world's fine map (it is far: 2 MB a world). */
 export function dropHiTexture(b, sysSeed) { const t = texCache.get(cacheKey(b, sysSeed)); if (t && t.hi) { t.hi = null; return true; } return false; }
+/** The fine maps of every world but those in `bodies` (a scene's: { b, texSeed }) let go: the ship has left their system (world-prep.js leaveWorlds). Returns how many. */
+export function dropHiTexturesExcept(bodies) {
+  const keep = new Set();
+  for (const w of bodies || []) if (w && w.b && w.texSeed !== undefined) keep.add(cacheKey(w.b, w.texSeed));
+  let n = 0;
+  for (const [k, t] of texCache) if (t.hi && !keep.has(k)) { t.hi = null; n++; }
+  return n;
+}
 /** The bytes a built world's maps take (base color, clouds, fine map): for the memory report. */
 export function textureBytes(b, sysSeed) { const t = texCache.get(cacheKey(b, sysSeed)); return t ? t.data.length + (t.clouds ? t.clouds.length : 0) + (t.sea ? t.sea.length : 0) + (t.hi ? t.hi.rgba.length : 0) : 0; }
 
@@ -489,6 +498,7 @@ export function plainTextureJob(b, sysSeed) {
 
 /** How many textures are kept (about 0.45 MB each): all of Sol's (about 95) and a generated system's or two besides. */
 const TEX_KEPT = 160;
+trackCache('planet maps (celestial.js)', () => { let bytes = 0, hi = 0; for (const t of texCache.values()) { bytes += bytesDeep(t, 3); if (t.hi) hi++; } return { n: texCache.size, cap: TEX_KEPT, hi, bytes }; });
 const texLater = new Set();
 /**
  * A body's texture if it's built, else null, its building queued for between frames (one a task, so a view showing

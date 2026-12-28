@@ -6,6 +6,7 @@
 // Heights are in units of the world's relief (1 = the highest range); the sea's level is 0 on a world with seas. Pure.
 import { hash, strHash, fbm3, noise3 } from '../render/gfx.js';
 import { pgDefault } from './planet-gen.js';
+import { trackCache, bytesDeep } from '../render/resource-life.js';
 import { climateGen, climateHere } from './planet-climate.js';
 
 const LEGACY = typeof process !== 'undefined' && !!process.env && process.env.SW_LEGACY_TERRAIN === '1';
@@ -38,6 +39,7 @@ export function terrainFor(b, sysSeed, pg = pgDefault(b)) {
 }
 /** A world's plates if they're made already, else null (never builds them). */
 export const peekTerrain = (b, sysSeed, pg = pgDefault(b)) => cache.get(`${sysSeed}:${b.id}${pg ? ':pg' : ''}`) || null;
+trackCache('plates (terrain.js)', () => { let bytes = 0; for (const P of cache.values()) bytes += bytesDeep(P, 2); return { n: cache.size, cap: 24, bytes }; });
 const keep = (key, P) => { if (cache.size >= 24) cache.delete(cache.keys().next().value); cache.set(key, P); };
 const runWhole = (g) => { let r; while (!(r = g.next()).done); return r.value; };
 /** A world's plates made as a job in slices (a generator, its value the plates); null where it has none or already has them. world-prep.js drives it between frames. */
