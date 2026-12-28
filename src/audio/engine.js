@@ -7,10 +7,12 @@ import { Speaker } from './music.js';
 import { defaultLevels, snapLevel, gainOf, channelOfLayer, masterGain, cleanLevels } from './volume.js';
 import { travelerPose } from '../render/actor.js';
 import { evaActive } from '../render/eva.js';
+import { setTarget } from './guard.js';
 /** The sim's events that are the traveler's own doing (in the game, with nobody of the sim's aboard, unheard). */
 const TRAVELERS_OWN = new Set(['hatch_cycle', 'activity_start', 'repair', 'meal_prepared', 'eva_phase']);
 
 const TC = 0.12; // parameter smoothing time constant (s)
+const MAX_REBUILDS = 5; // (a context lost to the audio device or the renderer is built again this many times at most; then the game goes on silent)
 const TYPING = new Set(['write_log', 'check_scans', 'nav_review', 'survey_system', 'scan_body', 'plot_route', 'inspect_engineering', 'inspect_lifesupport']);
 const WATERY = new Set(['wash', 'drink_water', 'wash_dishes', 'tend_trays', 'tend_algae']);
 
@@ -29,12 +31,14 @@ export class AudioEngine {
     this.lastEvaStep = null;
     this.yawning = false;
     this.lastMix = null;
+    this.losses = 0; // (contexts lost: lost())
   }
 
   get enabled() { return !!this.ctx && this.ctx.state === 'running'; }
 
   /** Must be called from a user gesture (browser autoplay rules). */
   async enable() {
+    if (!this.ctx && this.losses > MAX_REBUILDS) return false; // (lost too often: silent from here on)
     if (!this.ctx) this.build();
     if (this.ctx.state !== 'running') await this.ctx.resume();
     return this.enabled;
@@ -66,6 +70,9 @@ export class AudioEngine {
     const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
     const ctx = new AC({ latencyHint: 'playback' });
     this.ctx = ctx;
+    this.chans = { music: [], effects: [], ambience: [] }; // (a context built again starts its channels afresh)
+    // the context lost ("The AudioContext encountered an error from the audio device or the WebAudio renderer"), or closed: let go of it, quietly, and build another
+    if (ctx.addEventListener) { ctx.addEventListener('error', () => this.lost(ctx, 'error')); ctx.addEventListener('statechange', () => { if (ctx.state === 'closed') this.lost(ctx, 'closed'); }); }
     this.N = { white: noiseBuffer(ctx, 'white'), pink: noiseBuffer(ctx, 'pink'), brown: noiseBuffer(ctx, 'brown') };
     this.master = gain(ctx, 0);
     const comp = ctx.createDynamicsCompressor();
@@ -154,11 +161,33 @@ export class AudioEngine {
     for (const n of ['foley', 'suit', 'pa', 'drive', 'chirps', 'pumpRattle', 'lsRattle', 'arc', 'hullGroan', 'crackle', 'bubbles', 'creak', 'airlock']) this.layer(n, n === 'suit' || n === 'pa' ? 0.1 : 0.8);
   }
 
-  set(param, v, now) { param.setTargetAtTime(v, now, TC); }
+  /**
+   * The context `ctx` lost (why: 'error', 'closed'): dropped (the sound falls silent, the frame goes on: update() does nothing without one), closed,
+   * and after a moment built again and resumed, MAX_REBUILDS times at most (a key press builds it too: enable()). The flight's sound (flightsound.js)
+   * lets go of the old one itself and the pilot attaches it to the new.
+   */
+  lost(ctx, why) {
+    if (ctx !== this.ctx) return;
+    this.ctx = null; this.losses++;
+    console.warn(`terrarium: the audio context was lost (${why}); ${this.losses > MAX_REBUILDS ? 'the sound stays off' : 'building it again'}`);
+    if (why !== 'closed') { try { ctx.close().catch(() => {}); } catch { /* gone */ } }
+    this.changed();
+    if (this.losses > MAX_REBUILDS) return;
+    setTimeout(() => {
+      if (this.ctx || this.losses > MAX_REBUILDS) return;
+      try { this.build(); this.applyLevels(); this.ctx.resume().catch(() => {}); this.changed(); } catch (e) { this.ctx = null; console.warn('terrarium: audio unavailable', e); }
+    }, 1500 * this.losses);
+  }
 
-  /** Per-frame update from the renderer. */
+  /** A layer's param toward v (guard.js: never a value that isn't finite, inside the param's range, and not re-set every frame for nothing). */
+  set(param, v, now) { setTarget(param, v, now, TC); }
+
+  /** Per-frame update from the renderer. Never throws: the sound failing leaves the frame alone. */
   update(fr) {
     if (!this.ctx) return;
+    try { this.updateNow(fr); } catch (e) { if ((this.faults = (this.faults || 0) + 1) <= 3) console.warn('terrarium: audio frame failed', e); }
+  }
+  updateNow(fr) {
     const c = this.ctx;
     const now = c.currentTime;
     const { state, data } = fr;
@@ -182,7 +211,7 @@ export class AudioEngine {
     this.lastMix = mix;
     this.set(this.master.gain, masterGain(mix.master, this.levels), now);
     this.set(this.wet.gain, mix.reverb.wet, now);
-    if (Math.abs(mix.reverb.size - this.verbSize) > 0.2) { this.verbSize = mix.reverb.size; this.verb.buffer = impulse(c, 0.3 + mix.reverb.size * 1.8, 0.6); }
+    if (Number.isFinite(mix.reverb.size) && Math.abs(mix.reverb.size - this.verbSize) > 0.2) { this.verbSize = mix.reverb.size; this.verb.buffer = impulse(c, 0.3 + mix.reverb.size * 1.8, 0.6); }
 
     const L = this.L;
     const M = mix.layers;

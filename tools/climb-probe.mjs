@@ -5,6 +5,8 @@
 // browser's own log (the AudioContext's error) are caught. The rows go to --out (default: the system's temp folder).
 //
 //   node tools/climb-probe.mjs [--realgpu] [--renderer gpu|cpu] [--from -30] [--to 45] [--max-min 25] [--out file.json] [--boost]
+//     --audio-hz N   the flight sound's per-frame calls (update, redline, city) made N more times a second with each frame's own arguments, as an
+//                    uncapped card's frame rate makes them (SwiftShader draws about 10 frames a second; the owner's card hundreds)
 //     --boost   tap the boost (Tab, the ship's boost binding) each time it's ready, as hard a climb as the ship has
 import http from 'node:http';
 import fs from 'node:fs';
@@ -20,6 +22,7 @@ import { AUDIO_PROBE_INIT, WRAP_SOUND, readAudioProbe, audioProbeSummary } from 
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, flag = (n) => args.includes(n);
+const HZ = +opt('--audio-hz', 0); // (the game's per-frame flight sound called this many extra times a second, with the frame's own arguments: a fast card's frame rate)
 const REAL = realGpu(args), RENDERER = opt('--renderer', 'gpu'), FROM = +opt('--from', -30), TO = +opt('--to', 45), MAXMIN = +opt('--max-min', 25), BOOST = flag('--boost');
 const OUT = path.resolve(opt('--out', path.join(os.tmpdir(), `climb-probe-${Date.now()}.json`)));
 const MAVIS = mavisEntry(MW1_SEED, loadData().space);
@@ -83,6 +86,15 @@ try {
     }
     return out;
   });
+  if (HZ > 0) await p.evaluate((hz) => {
+    const s = window.__pilot.sound, last = {};
+    for (const m of ['update', 'redline', 'city']) { const f = s[m]; s[m] = function (...a) { last[m] = a; return f.apply(this, a); }; s[m].real = f; }
+    let owe = 0, t = performance.now();
+    setInterval(() => {
+      const now = performance.now(); owe += ((now - t) / 1000) * hz; t = now;
+      for (; owe >= 1; owe--) for (const m of ['update', 'redline', 'city']) if (last[m]) s[m].real.apply(s, last[m]);
+    }, 4);
+  }, HZ);
   await sleep(1500);
   // the nose up by the arrows
   for (let i = 0, s = await st(); i < 200 && s.pitch != null && Math.abs(s.pitch - 70) > 4; i++, s = await st()) { await hold([s.pitch > 70 ? 'ArrowDown' : 'ArrowUp']); await sleep(Math.min(300, Math.abs(s.pitch - 70) * 12)); await hold([]); }
@@ -97,7 +109,7 @@ try {
     if (BOOST && !(s.boostT > 0)) { await p.keyboard.press('Tab').catch(() => {}); }
     const row = { wall: Math.round((Date.now() - t0) / 1000), ...s, audio: a, rss: browserRss() };
     out.rows.push(row);
-    console.log(`${String(row.wall).padStart(4)} s  ${s.altKm ?? '-'} km ${s.bar ?? '-'} bar vz ${s.vz} spd ${s.spd} hull ${s.hull} | heap ${a && a.heapMB} MB nodes ${a && a.liveNodes} src ${a && a.liveSources} made/s ${a && a.perS && a.perS.created} params/s ${a && a.perS && a.perS.params} nonfinite ${a && a.nonFinite} range ${a && a.outOfRange} errs ${a && a.errors} ${a && a.ctxState} plays ${a && JSON.stringify(a.playsSince || {})} | rss ${JSON.stringify(row.rss)}`);
+    console.log(`${String(row.wall).padStart(4)} s  ${s.altKm ?? '-'} km ${s.bar ?? '-'} bar vz ${s.vz} spd ${s.spd} hull ${s.hull} | heap ${a && a.heapMB} MB nodes ${a && a.liveNodes} src ${a && a.liveSources} fps ${a && a.perS && a.perS.fps} bufMB/s ${a && a.perS && a.perS.bufferMB} conv ${a && a.convolverSets} made/s ${a && a.perS && a.perS.created} params/s ${a && a.perS && a.perS.params} nonfinite ${a && a.nonFinite} range ${a && a.outOfRange} errs ${a && a.errors} ${a && a.ctxState} plays ${a && JSON.stringify(a.playsSince || {})} | rss ${JSON.stringify(row.rss)}`);
     if (s.altKm == null || s.altKm > TO) break;
   }
   await hold([]).catch(() => {});

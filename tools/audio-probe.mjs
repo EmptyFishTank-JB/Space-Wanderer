@@ -17,8 +17,10 @@ export function AUDIO_PROBE_INIT() {
   const P = (window.__audioProbe = {
     created: {}, live: {}, startedSrc: 0, endedSrc: 0, gcNodes: 0, disconnects: 0,
     paramCalls: 0, curveCalls: 0, nonFinite: 0, outOfRange: 0, samples: [], rangeSamples: [],
-    states: [], errors: [], plays: {}, playsTotal: 0, ctxs: 0, last: null,
+    states: [], errors: [], plays: {}, playsTotal: 0, ctxs: 0, last: null, buffers: 0, bufferMB: 0, convolverSets: 0, frames: 0,
   });
+  // the frames drawn (a sound set once a frame is set as often as the card draws: uncapped on the owner's card)
+  { const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (fn) => raf((t) => { P.frames++; return fn(t); }); }
   const reg = typeof FinalizationRegistry === 'function' ? new FinalizationRegistry((kind) => { P.live[kind] = (P.live[kind] || 1) - 1; P.gcNodes++; }) : null;
   const where = () => String(new Error().stack || '').split('\n').slice(3, 7).map((l) => l.trim().replace(/^at /, '').replace(/https?:\/\/[^/]+/, '')).join(' < ');
   const note = (list, x) => { if (list.length < 40) list.push(x); };
@@ -33,6 +35,8 @@ export function AUDIO_PROBE_INIT() {
       return n;
     };
   }
+  { const real = BaseAudioContext.prototype.createBuffer; BaseAudioContext.prototype.createBuffer = function (ch, n, sr) { P.buffers++; P.bufferMB += (ch * n * 4) / 1048576; return real.call(this, ch, n, sr); }; }
+  if (typeof ConvolverNode !== 'undefined') { const d = Object.getOwnPropertyDescriptor(ConvolverNode.prototype, 'buffer'); if (d && d.set) Object.defineProperty(ConvolverNode.prototype, 'buffer', { configurable: true, enumerable: d.enumerable, get: d.get, set(b) { P.convolverSets++; d.set.call(this, b); } }); }
   if (typeof AudioScheduledSourceNode !== 'undefined') {
     const start = AudioScheduledSourceNode.prototype.start;
     AudioScheduledSourceNode.prototype.start = function (...a) { P.startedSrc++; this.addEventListener('ended', () => { P.endedSrc++; }, { once: true }); return start.apply(this, a); };
@@ -85,8 +89,25 @@ export function WRAP_SOUND() {
   return true;
 }
 
-/** The readings now, and the change since the last read (per second where it's a rate). */
+/** The page's JS heap now (MB), exactly (CDP's Performance metrics; performance.memory is rounded and cached unless the browser is told otherwise), or null. */
+const cdps = new WeakMap();
+export async function preciseHeapMB(page) {
+  try {
+    let s = cdps.get(page);
+    if (!s) { s = await page.context().newCDPSession(page); await s.send('Performance.enable'); cdps.set(page, s); }
+    const m = (await s.send('Performance.getMetrics')).metrics, v = (n) => (m.find((x) => x.name === n) || {}).value;
+    return { used: +(v('JSHeapUsedSize') / 1048576).toFixed(1), total: +(v('JSHeapTotalSize') / 1048576).toFixed(1), nodes: v('Nodes'), listeners: v('JSEventListeners') };
+  } catch { return null; }
+}
+
+/** The readings now, and the change since the last read (per second where it's a rate); heap: the exact JS heap (preciseHeapMB). */
 export async function readAudioProbe(page) {
+  const heap = await preciseHeapMB(page);
+  const r = await readRaw(page);
+  if (r && heap) { r.heapMB = heap.used; r.heapTotalMB = heap.total; r.domNodes = heap.nodes; r.listeners = heap.listeners; }
+  return r;
+}
+function readRaw(page) {
   return page.evaluate(() => {
     const P = window.__audioProbe;
     if (!P) return null;
@@ -96,16 +117,17 @@ export async function readAudioProbe(page) {
       liveNodes: Object.values(P.live).reduce((a, b) => a + b, 0), liveSources: P.startedSrc - P.endedSrc,
       createdNodes: Object.values(P.created).reduce((a, b) => a + b, 0),
       paramCalls: P.paramCalls, nonFinite: P.nonFinite, outOfRange: P.outOfRange, playsTotal: P.playsTotal, errors: P.errors.length,
+      buffers: P.buffers, bufferMB: +P.bufferMB.toFixed(1), convolverSets: P.convolverSets, frames: P.frames,
       ctxState: null,
     };
     try { const a = window.__pilot && window.__pilot.sound && window.__pilot.sound.ctx; r.ctxState = a ? a.state : null; } catch { /* none */ }
     const L = P.last;
     if (L) {
       const s = Math.max(1e-3, (now - L.at) / 1000);
-      r.perS = { created: +((r.createdNodes - L.createdNodes) / s).toFixed(1), params: Math.round((r.paramCalls - L.paramCalls) / s), plays: +((r.playsTotal - L.playsTotal) / s).toFixed(1) };
+      r.perS = { created: +((r.createdNodes - L.createdNodes) / s).toFixed(1), params: Math.round((r.paramCalls - L.paramCalls) / s), plays: +((r.playsTotal - L.playsTotal) / s).toFixed(1), fps: +((r.frames - L.frames) / s).toFixed(1), bufferMB: +((r.bufferMB - L.bufferMB) / s).toFixed(2) };
       r.playsSince = {}; for (const [k, v] of Object.entries(P.plays)) { const d = v - (L.plays[k] || 0); if (d) r.playsSince[k] = d; }
     }
-    P.last = { at: now, createdNodes: r.createdNodes, paramCalls: r.paramCalls, playsTotal: r.playsTotal, plays: { ...P.plays } };
+    P.last = { at: now, createdNodes: r.createdNodes, paramCalls: r.paramCalls, playsTotal: r.playsTotal, plays: { ...P.plays }, frames: r.frames, bufferMB: r.bufferMB };
     return r;
   });
 }
@@ -115,6 +137,6 @@ export async function audioProbeSummary(page) {
   return page.evaluate(() => {
     const P = window.__audioProbe;
     if (!P) return null;
-    return { created: P.created, live: P.live, startedSrc: P.startedSrc, endedSrc: P.endedSrc, gcNodes: P.gcNodes, paramCalls: P.paramCalls, curveCalls: P.curveCalls, nonFinite: P.nonFinite, outOfRange: P.outOfRange, nonFiniteSamples: P.samples.slice(0, 12), outOfRangeSamples: P.rangeSamples.slice(0, 12), plays: P.plays, states: P.states, errors: P.errors, contexts: P.ctxs };
+    return { buffers: P.buffers, bufferMB: +P.bufferMB.toFixed(1), convolverSets: P.convolverSets, frames: P.frames, created: P.created, live: P.live, startedSrc: P.startedSrc, endedSrc: P.endedSrc, gcNodes: P.gcNodes, paramCalls: P.paramCalls, curveCalls: P.curveCalls, nonFinite: P.nonFinite, outOfRange: P.outOfRange, nonFiniteSamples: P.samples.slice(0, 12), outOfRangeSamples: P.rangeSamples.slice(0, 12), plays: P.plays, states: P.states, errors: P.errors, contexts: P.ctxs };
   });
 }
