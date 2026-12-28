@@ -120,7 +120,7 @@ stand-in flying the ship round the line kinematically, not by its drive) and put
 | `stream-tailwind.png` | The downwind run in the stream, TAILWIND on the HUD |
 | `cloud-charge.png` | In the deck, a strike cell charging by the line, the LIGHTNING warning |
 | `cloud-strike.png` | Its strike (the bolt's stroke held for the picture: it lasts 0.08 s, less than a SwiftShader frame) |
-| `upwind-headwind.png` | The upwind run in the second stream, HEADWIND |
+| `upwind-headwind.png` | The upwind run: the stand-in (the best line) arced up out of the second stream, the HUD's HEADWIND what is left of it (10 m/s of its 45) |
 | `finish-card.png` | The finish card: the time, a new best, the field |
 | `huygens-deck.png` | The Keel Run's gate over the carrier's deck, the next beyond |
 | `huygens-pods.png` | Outboard of the carrier's fan pods |
