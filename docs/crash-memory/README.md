@@ -87,7 +87,9 @@ everything (common, and each cache is capped by count).
 ### The lost card and the lost page
 
 A lost WebGL context was already handled (context.js: marked lost, the processor draws, everything is built again through the warm-up when it is
-restored; three losses in five minutes and the card is left until a reload). A page whose process dies cannot help itself, so the desktop build now
+restored; three losses in five minutes and the card is left until a reload). Checked here with `world-soak.mjs --lose` (`soak-lose.json`): the context lost on purpose
+(`WEBGL_lose_context`) after two visits and given back 3 s later; the page went on drawing throughout, the context came back, the warm-up reported
+ready, and frames went on at 133 ms (SwiftShader). A page whose process dies cannot help itself, so the desktop build now
 does: `electron/main.js` listens for `render-process-gone` and loads the game again (`electron/backend.js` `pageGoneAction`: not for a clean exit, the
 hang rescue or a screenshot run, and not twice in two minutes so it cannot loop) with `?pagecrash=<reason>`, and `src/main.js` tells the player that
 the page ran out of memory (or stopped) and was loaded again from the last save.

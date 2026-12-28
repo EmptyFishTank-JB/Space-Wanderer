@@ -4,7 +4,7 @@
 // on a real card, the card's memory in use (nvidia-smi). A page that keeps what it no longer needs climbs visit after visit; a page that lets go
 // reaches a plateau. Written to OUT/soak[-realgpu].json and a table on the console.
 //   node tools/world-soak.mjs [--visits 30] [--route NAME,NAME,...] [--out DIR] [--frames 90] [--realgpu] [--sites] [--tag T] [--buffers (the big typed arrays by where they were made)] [--sample (the JS heap by the function that made it)] [--snap 3,12 (heap snapshots after those visits: tools/heap-diff.mjs)]
-//   [--stay N --step 25 (then N frames where the route ended, measured every 25)]
+//   [--stay N --step 25 (then N frames where the route ended, measured every 25)] [--lose (the card's context lost and given back after the route)]
 // The route (default): the plant views of tools/flora-v4-shots.mjs (docs/flora/v4/views.json) BEFORE (flora generation off) and AFTER, then Sol (Earth,
 // Mars, the Moon), Mavis (Tamsin), Mavis 1102's gas giant (in its air), a generated alien world, and back and forth, until --visits. SwiftShader unless
 // --realgpu (tools/browser-launch.mjs); here the frame times are a software card's, and the bytes are the same either way (the ledger counts what the
@@ -122,6 +122,7 @@ const mb = (b) => +(b / 1048576).toFixed(1);
 fs.mkdirSync(OUT, { recursive: true });
 const file = path.join(OUT, `soak${REAL ? '-realgpu' : ''}${opt('--tag', '') ? `-${opt('--tag', '')}` : ''}.json`);
 const rows = [];
+let lose = null;
 const t00 = Date.now();
 for (let i = 0; i < route.length && !crashed; i++) {
   const v = route[i], t0 = Date.now();
@@ -150,6 +151,27 @@ for (let i = 0; i < route.length && !crashed; i++) {
     if (/crash|closed/i.test(String(e.message))) crashed = String(e.message).split('\n')[0];
   }
   fs.writeFileSync(file, JSON.stringify({ card: REAL ? 'the real card' : 'SwiftShader', when: new Date().toISOString(), minutes: +((Date.now() - t00) / 60000).toFixed(1), crashed, rows }, null, 1));
+}
+// --lose: after the route, the card's context lost on purpose (WEBGL_lose_context) and given back 3 s later: the page must go on drawing (on the processor
+// meanwhile), build the card's passes again and not die (src/render/gpu/context.js)
+if (args.includes('--lose') && !crashed) {
+  try {
+    const before = await page.evaluate(() => ({ warm: window.__swGpuContext && window.__swGpuContext.warm().state, frames: window.__pilot.renderer.frames || null }));
+    const ext = await page.evaluate(() => { const g = window.__swGpuContext && window.__swGpuContext.gl, x = g && g.getExtension('WEBGL_lose_context'); if (!x) return false; window.__loseExt = x; x.loseContext(); return true; });
+    if (!ext) console.log('lose: no WEBGL_lose_context here');
+    else {
+      for (let k = 0; k < 6; k++) await page.evaluate(twoFrames);
+      const lost = await page.evaluate(() => ({ lost: window.__swGpuContext.gl.isContextLost(), errors: (window.__glLedger || {}).lost }));
+      await page.waitForTimeout(3000);
+      await page.evaluate(() => window.__loseExt.restoreContext());
+      let st = null;
+      for (let k = 0; k < 120; k++) { await page.evaluate(twoFrames); st = await page.evaluate(() => ({ lost: window.__swGpuContext.gl.isContextLost(), warm: window.__swGpuContext.warm().state })); if (!st.lost && st.warm === 'ready' && k > 4) break; }
+      const gaps = await page.evaluate(gapsJs, 4);
+      console.log(`lose: before ${JSON.stringify(before)}, while lost ${JSON.stringify(lost)}, after restore ${JSON.stringify(st)}, frames go on (${median(gaps).toFixed(0)} ms a frame); page ${crashed ? 'CRASHED' : 'alive'}`);
+      lose = { before, lost, after: st, ms: +median(gaps).toFixed(1) };
+    }
+  } catch (e) { console.log(`lose: ${String(e.message || e).split('\n')[0]}`); if (/crash|closed/i.test(String(e.message))) crashed = String(e.message).split('\n')[0]; }
+  fs.writeFileSync(file, JSON.stringify({ card: REAL ? 'the real card' : 'SwiftShader', when: new Date().toISOString(), crashed, rows, lose }, null, 1));
 }
 // --stay N: then N more frames where the route ended, the heap and the GL bytes every STEP frames (a leak a frame shows here: a real card draws a hundred frames
 // for each of a software card's, so a few kilobytes a frame is a crash on the card long before it shows in the visits)
