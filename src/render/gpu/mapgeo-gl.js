@@ -25,6 +25,7 @@ import { geoGlSized } from './mapgl.js';
 import { GEO_VS, GEO_FS } from './mapgeo-glsl.js';
 import { GeoRec, replay, STRIDE } from './mapgeo-pack.js';
 import { GpuDisk } from './galdisk-gl.js';
+import { galaxyModel } from '../../space/milkyway.js';
 import { StarDeck } from './mapstars.js';
 
 /** The map's backdrop (panels.js drawGalaxy: [2, 3, 7] at 0.95) and the window's (opaque: the processor's picture of the galaxy is laid on it with every pixel's alpha 1). */
@@ -276,7 +277,7 @@ export class GeoFrame {
           this.gpu.begin(W, H, s, data, this.full ? { win: this.win ? box(this.win) : null, bare: !!this.bare } : null); st.uploads++;
           for (const g of this.segs) {
             if (g.layer) { g.layer.inst.blit(W, H, false); st.draws++; continue; }
-            if (g.macro) { if (!disk || disk.gen !== this.m.generation) disk = new GpuDisk(this.m); st.draws += disk.draw(g.macro, W, H, s); continue; }
+            if (g.macro) { if (!disk || disk.gen !== this.m.generation || disk.model !== galaxyModel()) { if (disk && disk.gen === this.m.generation) disk.dispose(); disk = new GpuDisk(this.m); } st.draws += disk.draw(g.macro, W, H, s); continue; }
             if (g.clip) { gl.enable(gl.SCISSOR_TEST); gl.scissor(...box(g.clip)); }
             if (g.stars) g.stars.deck.draw(this.m, W, H, s, g.stars.u);
             else if (g.pic) { const p = g.pic; if (this.gpu.picture({ ...p, dst: [p.x * s, p.y * s, p.w * s, p.h * s] }, W, H)) st.pictures++; }

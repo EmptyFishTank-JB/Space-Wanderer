@@ -8,6 +8,7 @@ import { mapLayer, addPx, addDisc, addLine } from '../render/galmacro.js';
 import { SECTOR_LY, sectorName, sectorIndex } from './sectors.js';
 import { GLINT } from './galview.js';
 import { F_GLINT, F_HOLE } from '../render/gpu/mapstars.js';
+import { galaxyModel } from '../space/milkyway.js';
 import { gridTiers, smoothstep, FOC, starLook, lookPixels, STEM_UP, STEM_DOWN, strokeStem, drawFooting, stemFade, stemRadiusFade, effectiveRadius, drawMarker, STEM_RADIUS_DEFAULT, MARK_RADIUS_DEFAULT, systemRadius, screenRadius, markGrow, SIZE_DEFAULT, POP_SCALE_DEFAULT } from './galview.js';
 
 /** panels.js MAP_PICK_R: how near the sight's middle (UI units) a star's foot is to be the one it is over. */
@@ -135,7 +136,7 @@ function drawMwLayerCard(ctx, gal, ui, jumpTo, proj, z0, gx) {
   for (const draw of fine) draw(gx.rec);
   gx.flush(ctx, gx.rec);
   if (alpha > 0.003) {
-    const key = [...v.C, ...v.f, ...v.u, v.cx, v.cy, w, h, alpha].map((x) => x.toFixed(4)).join(' ');
+    const key = `${[...v.C, ...v.f, ...v.u, v.cx, v.cy, w, h, alpha].map((x) => x.toFixed(4)).join(' ')} ${galaxyModel()}`; // (the map's version: its picture is that map's)
     gx.macro({ view: v, alpha, x0: 0, y0: v.top, w, h, key, cpu: (c) => { if (!LAYER) LAYER = mapLayer(); LAYER.begin(v, alpha); LAYER.end(c); } });
   }
   if (deck) { const c = proj.cam; gx.stars(deck, { C: [c.C0, c.C1, c.C2], f: [c.f0, c.f1, c.f2], r: [c.r0, c.r1, c.r2], u: [c.u0, c.u1, c.u2], cx: c.cx, cy: c.cy, foc: c.FOC, dist: ui.cam.dist, MW: v.MW, H: v.H, sizeK: gal.sysSize == null ? SIZE_DEFAULT : gal.sysSize, ras: [0, v.top, w, h] }, (rec) => deckFallback(rec, gal, ui, jumpTo, proj)); }

@@ -4,7 +4,7 @@
 // brightness, the grid in powers of ten, where names are written, and how the whole galaxy's picture fades in as the
 // map zooms out. The galaxy map (src/flight/panels.js) draws with this.
 // Pure but for the stars it loads (src/space/milkyway.js): no DOM.
-import { MW, ARMS, armRadius, fromPolar, starsInCube } from '../space/milkyway.js';
+import { MW, armMarks, fromPolar, starsInCube } from '../space/milkyway.js';
 
 /** The farthest the map zooms out (ly), and how far from the core its focus may go. */
 export const MAP_FAR_MW = MW.maxZoom;
@@ -349,14 +349,7 @@ export const farFrom = (focus, dist, to) => Math.hypot(to[0] - focus[0], to[1] -
  */
 export function landmarks(regions = []) {
   const out = [{ kind: 'star', name: 'Sol', pos: [0, 0, 0], id: 'real:sol' }, { kind: 'star', name: 'Sagittarius A*', pos: MW.core.slice(), id: 'real:sagittarius-a' }];
-  for (const A of ARMS) {
-    for (let b = A.from + 15; b <= A.to - 10; b += 25) {
-      const R = armRadius(A, b);
-      if (R < 0.25 * MW.R0 || R > 0.95 * MW.radius) continue;
-      const p = fromPolar(R, b);
-      out.push({ kind: 'arm', name: A.name, pos: [p[0], p[1], 0] });
-    }
-  }
+  for (const m of armMarks()) { const p = fromPolar(m.R, m.beta); out.push({ kind: 'arm', name: m.name, pos: [p[0], p[1], 0] }); } // (the map's version's arms)
   for (const r of regions) out.push({ kind: 'region', name: r.name, pos: r.pos.slice(), radius: r.radius, faction: r.faction });
   return out;
 }

@@ -83,7 +83,7 @@ import { drawHudAny } from '../flight/hudstyles/index.js';
 import { gameLog } from '../flight/msglog.js'; // (the message log the HUD's message panel and the comms panel's LOG tab read)
 import { marksOn, markById, markPos, markText, wpNum } from '../flight/waypoint.js';
 import { fmtDist, RETICLES, reticle, setReticle } from '../flight/hud.js';
-import { MW1_SEED, worldStore, seedLine } from '../space/world.js';
+import { MW1_SEED, worldStore, seedLine, careerGalaxy } from '../space/world.js';
 import { moveLegacyCareer, moveProfile, startPort, MOVED_NOTICE } from '../persist/legacy.js';
 import { trafficAt, gravityCruiseAt, CLASSES as SHIP_CLASSES } from '../flight/traffic.js';
 import { padKey, padLoadOf, padTime, busyPads, setPadsFull, HOLD_S } from '../flight/padboard.js';
@@ -144,6 +144,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   // a sandbox flight (not the game) reads your career to start from, and writes none of it: every save path goes here.
   // the career, kept under its own keys (world.js); one saved in the old galaxy (removed) is moved into the Milky Way first
   let movedNote = game && moveLegacyCareer(store, data.space) ? MOVED_NOTICE : null;
+  careerGalaxy(store, game); // (the galaxy map's version the career began in: an old career keeps the first, world.js)
   const storage = game ? worldStore(store) : readOnlyStore(worldStore(store));
   installCursors(); // (the game's own mouse cursors)
   // game: your flight is the game, saved as it goes and picked up again on the next visit; without it, a sandbox beside the voyage

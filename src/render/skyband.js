@@ -11,7 +11,7 @@
 // ly of position (on arrival in a system: about 40 ms) and cached. The band's points (bandPoints) are drawn from it in
 // proportion to its light and turned into the system's own frame (sys.frame, a 3x3 matrix taking the galaxy's
 // directions into the system's; with none, the galaxy's own).
-import { MW, galaxyMap } from '../space/milkyway.js';
+import { MW, galaxyMap, galaxyModel } from '../space/milkyway.js';
 import { hash, noise3 } from './gfx.js';
 
 export const BAND_W = 96; // columns (longitude, 3.75° each)
@@ -164,7 +164,7 @@ export function bandMap(pos) {
  */
 export function* bandMapJob(pos) {
   const q = pos.map((v) => Math.round(v / QUANT_LY));
-  const key = q.join(',');
+  const key = `${galaxyModel()}|${q.join(',')}`; // (the map's version: the band is the whole galaxy's light)
   const hit = cache.get(key);
   if (hit) return hit;
   const at = q.map((v) => v * QUANT_LY);

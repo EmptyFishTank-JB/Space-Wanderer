@@ -5,20 +5,21 @@
 // the same density (sparkle, and the disk's thickness seen edge-on), all into one ImageData at the UI's resolution. The
 // layer's micro stars, their stems and the lanes go into the same picture (additive), and the whole is laid over the
 // map's grid in one drawImage. The picture of the galaxy is kept while the camera is still.
-import { MW, galaxyMap, heightFalloff } from '../space/milkyway.js';
+import { MW, galaxyMap, heightFalloff, galaxyModel } from '../space/milkyway.js';
 import { seedRng, rand, hashString } from '../sim/rng.js';
 import { FOC } from '../flight/galview.js';
 
 const WARM = [1.0, 0.8, 0.56], BLUE = [0.6, 0.74, 1.0];
 const smooth01 = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
-let TEX = null;
+const TEXS = new Map(); // (one a version of the map: milkyway.js galaxyModel)
 /**
  * The map's light as a texture: the baked map turned to color (core and bar warm, arms blue-white, dust darkening
  * both), tone-mapped to 0..1, and halved down level by level (so a zoomed-out view reads its average, not its noise):
  * { levels: [{ n, data (Float32 RGB) }], texel (ly, at the finest) }.
  */
 export function macroTexture() {
+  const TEX = TEXS.get(galaxyModel());
   if (TEX) return TEX;
   const M = galaxyMap(), N = M.size, d = M.data, L0 = new Float32Array(N * N * 3);
   for (let i = 0; i < N * N; i++) {
@@ -36,7 +37,9 @@ export function macroTexture() {
     }
     levels.push({ n, data: out });
   }
-  return (TEX = { levels, texel: MW.mapSize / N });
+  const T = { levels, texel: MW.mapSize / N };
+  TEXS.set(galaxyModel(), T);
+  return T;
 }
 
 /**
@@ -68,9 +71,9 @@ export function samplePoints(n = 24000, seed = 'milky-way-v1|map-points') {
   }
   return { n, pos, col };
 }
-let PTS = null;
-/** The map's proxy points, made once. */
-export const macroPoints = () => PTS || (PTS = samplePoints());
+const PTS = new Map();
+/** The map's proxy points, made once a version of the map. */
+export const macroPoints = () => PTS.get(galaxyModel()) || (PTS.set(galaxyModel(), samplePoints()), PTS.get(galaxyModel()));
 
 /**
  * Sample a level of the texture (bilinear) at texel coordinates (fx, fy), adding k times it into out[0..2]. Outside the
@@ -190,7 +193,7 @@ export function mapLayer() {
     begin(v, alpha) {
       const w = Math.max(1, Math.round(v.MW)), h = Math.max(1, Math.round(v.bottom - v.top));
       if (!cv || cv.width !== w || cv.height !== h) { cv = makeCanvas(w, h); g = cv.getContext('2d'); img = g.createImageData(w, h); macro = new Uint8ClampedArray(w * h * 4); key = ''; }
-      const k = [...v.C, ...v.f, ...v.u, v.cx, v.cy, w, h, alpha.toFixed(3)].map((x) => (typeof x === 'number' ? x.toFixed(4) : x)).join(',');
+      const k = [...v.C, ...v.f, ...v.u, v.cx, v.cy, w, h, alpha.toFixed(3), galaxyModel()].map((x) => (typeof x === 'number' ? x.toFixed(4) : x)).join(',');
       if (k !== key) { renderMacro(macro, w, h, v, 0, v.top, alpha); key = k; }
       img.data.set(macro);
       at = { data: img.data, w, h, x0: 0, y0: v.top };

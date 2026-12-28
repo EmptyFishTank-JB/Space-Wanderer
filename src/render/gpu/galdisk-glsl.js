@@ -130,3 +130,82 @@ void main() {
   o = vec4(c, max(c.r, max(c.g, c.b)));
 }
 `;
+
+// FIELD (milky-way map fix, docs/galmap-mw/README.md): the galaxy's own stars between the map's drawn ones and its glow. The map draws
+// real systems only within the camera set (galview.js CAMERA_SET_LY of its eye) and the galaxy as a 195 ly-a-texel glow, so from a few
+// hundred to a few tens of thousands of light-years out the middle of the view was empty: a cap of stars round the camera and a dim
+// wash where you look, a hollow. These are made on the card from nothing but the instance's number (no buffer, nothing sent up): two
+// levels of a FIELD_K x FIELD_K grid of square cells on the plane round the camera's target, the cell's side following the zoom (a
+// level's cells twice the last's, the two drawn crossfaded, so nothing pops as it changes); each cell one candidate star at a hashed
+// place, kept with a chance that is the map's density there against Sol's (more and brighter in the bulge and the arms, none past the
+// rim), raised off the plane by the disk's own height profile (milkyway.js heightFalloff's thin disk), a hashed color (blue-white
+// commoner in the arms) and brightness. Fading in past the camera set's edge, so a drawn system is never doubled. The same view gives
+// the same stars (the hash is of the cell and its size). Each a point sprite (one vertex a star, the cheapest on a card that is the
+// processor's own, SwiftShader), laid as the proxy points are (FIELD_FS: POINTS_FS's half-pixel splat at its exact place), added.
+export const FIELD_K = 128;
+export const FIELD_VS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uMap;
+uniform vec3 uC, uF, uR, uU; uniform vec2 uCen; uniform float uFoc;
+uniform vec2 uSize; uniform float uS;
+uniform vec3 uCore; uniform float uMapSize, uTexel, uLodMax;
+uniform float uThin, uBulgeH, uBulgeR;
+uniform vec2 uTarget; // the camera's target on the plane (ly)
+uniform float uCell, uMix; // the finer level's cell (ly), how far toward the coarser (0..1)
+uniform float uGain, uSolD, uNear; // the layer's strength; the map's density at Sol (R + 0.55 G); the camera set's reach (ly from the eye)
+flat out vec3 vCol;
+uvec3 pcg(uvec3 v) {
+  v = v * 1664525u + 1013904223u;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  v ^= v >> 16u;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  return v;
+}
+float u01(uint x) { return float(x >> 8u) * (1.0 / 16777216.0); }
+void main() {
+  int K = ${FIELD_K}, level = gl_VertexID / (K * K), idx = gl_VertexID - level * K * K;
+  float cell = uCell * (level == 0 ? 1.0 : 2.0), w = level == 0 ? 1.0 - uMix : uMix;
+  ivec2 lc = ivec2(idx % K, idx / K), ci = ivec2(floor(uTarget / cell)) - K / 2 + lc;
+  uvec3 h = pcg(uvec3(uint(ci.x), uint(ci.y), uint(int(round(log2(cell)))) * 747796405u + 2891336453u));
+  uvec3 h2 = pcg(h ^ uvec3(0x9e3779b9u));
+  vec2 xy = (vec2(ci) + vec2(u01(h.x), u01(h.y))) * cell;
+  vec2 q = xy - uCore.xy;
+  vec3 m = textureLod(uMap, q / uMapSize + 0.5, clamp(log2(cell / uTexel), 0.0, uLodMax)).rgb;
+  float dens = (m.r + 0.55 * m.g) / uSolD;
+  // (kept by the density's chance, each kept one brighter where the density is over the chance's 1)
+  float keep = clamp(dens * 0.55, 0.0, 1.0), boost = sqrt(max(1.0, dens * 0.55));
+  float bf = exp(-dot(q, q) / (uBulgeR * uBulgeR)), hh = uThin + (uBulgeH - uThin) * bf;
+  float z = (u01(h2.x) < 0.5 ? -1.0 : 1.0) * hh * 0.72 * -log(max(1e-6, u01(h2.y)));
+  vec3 p = vec3(xy, z), dd = p - uC;
+  // (the grid's edge soft, so its square never shows; past the camera set's reach only, where no drawn system is)
+  vec2 off = abs(vec2(lc) - float(K / 2) + 0.5) / float(K / 2);
+  w *= 1.0 - smoothstep(0.62, 0.98, max(off.x, off.y));
+  w *= smoothstep(uNear * 0.85, uNear * 1.7, length(dd));
+  float zc = dot(dd, uF);
+  if (u01(h.z) >= keep || w <= 0.002 || zc < 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 1.0; vCol = vec3(0.0); return; }
+  vec2 at = vec2(uCen.x + uFoc * dot(dd, uR) / zc, uCen.y - uFoc * dot(dd, uU) / zc);
+  vec2 pos = at * uS;
+  gl_PointSize = 3.0 * uS; // (3 UI units across, as a proxy point's square)
+  // the color: blue-white commoner in the arms (young stars), else white, yellow and orange; the brightness a steep spread
+  float t = u01(h2.z), arm = clamp(m.g * 1.6, 0.0, 1.0);
+  vec3 c = t < 0.07 + 0.3 * arm ? vec3(0.62, 0.74, 1.0) : t < 0.4 + 0.2 * arm ? vec3(1.0, 0.97, 0.92) : t < 0.72 + 0.1 * arm ? vec3(1.0, 0.86, 0.62) : vec3(1.0, 0.68, 0.42);
+  float b = (0.3 + 0.7 * pow(u01(h2.x ^ h2.y), 5.0)) * boost * w;
+  vCol = c * b * uGain;
+  gl_Position = vec4(pos.x / uSize.x * 2.0 - 1.0, 1.0 - pos.y / uSize.y * 2.0, 0.0, 1.0);
+}
+`;
+export const FIELD_FS = `#version 300 es
+precision highp float;
+flat in vec3 vCol;
+uniform float uS;
+out vec4 o;
+void main() {
+  vec2 vL = (gl_PointCoord - 0.5) * 3.0; // (UI units from the sprite's middle, the star's exact place)
+  vec2 e = min(vL + 0.5 / uS, vec2(0.25)) - max(vL - 0.5 / uS, vec2(-0.25)); // (its light half a pixel across: POINTS_FS's)
+  float cov = max(e.x, 0.0) * max(e.y, 0.0) * uS * uS * 4.0;
+  if (cov <= 0.0) discard;
+  vec3 c = vCol * cov;
+  o = vec4(c, max(c.r, max(c.g, c.b)));
+}
+`;

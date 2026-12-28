@@ -4,7 +4,7 @@
 // functions (going aboard, the options' AUDIO, VIDEO, GAME and CONTROLS screens, the progress export and import, the
 // developer pages); the backdrop
 // and the drawing are src/flight/menuscene.js's.
-import { worldStore } from '../space/world.js';
+import { worldStore, GALAXY_KEY } from '../space/world.js';
 import { MENU_SCENES } from '../flight/menustages.js';
 
 /**
@@ -229,6 +229,7 @@ export const CAREER_KEYS = ['terrarium.pilot', 'terrarium.flight'];
  */
 export function clearCareer(store) {
   for (const k of CAREER_KEYS) { try { store.removeItem(k); } catch { /* nothing to clear */ } }
+  try { store.removeItem(GALAXY_KEY); } catch { /* nothing to clear */ } // (the galaxy's version too: a new career is in the newest)
 }
 /** NEW CAREER (root: the whole local store): the career cleared, so the next load starts a new one in the Milky Way. */
 export function startNewCareer(root) {

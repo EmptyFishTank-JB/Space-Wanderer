@@ -125,6 +125,8 @@ Next wave:
 
 Nothing here moves until the owner answers or the Blender session delivers. (Entries are kept as written.)
 
+- [ ] **The Milky Way map fix on the real card** (2026-12-28, `docs/galmap-mw/README.md`): shots and timing with `node tools/galmap-mw-shots.mjs --realgpu --out docs/galmap-mw/rtx` and `--realgpu --perf 24`; the owner to judge the arms' pitch and width, the bar, and the field stars' density and brightness (the 3,000 and 12,000 ly views are still grid-heavy).
+
 ### Models and layouts
 
 **The survey ship model (and its bridge)** — what the work is waiting on is the owner's concept and the Blender model:
