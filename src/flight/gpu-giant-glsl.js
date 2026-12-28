@@ -510,7 +510,7 @@ void main() {
       float aur = auroraAt(bv, uG[H_AUR0], uG[H_AUR1], 0.0);
       if (aur > 0.002) {
         float night = 0.06 + 0.94 * smth(0.12, -0.12, lam);
-        lit += mix(uG[H_AUR2].xyz, uG[H_AUR3].xyz, 0.3) * (aur * night * 1.1 / max(0.3, mu));
+        lit += mix(uG[H_AUR2].xyz, uG[H_AUR3].xyz, 0.3) * (aur * night * 1.8 / max(0.3, mu));
       }
       col = clamp(floor(lit), 0.0, 255.0);
       alpha = 255.0;
@@ -543,7 +543,7 @@ void main() {
         vec3 q = gOC + d * tc, qn = normalize(q), qb = vec3(dot(qn, gT0), dot(qn, gT1), dot(qn, gT2));
         float aur = auroraAt(qb, uG[H_AUR0], uG[H_AUR1], 0.0);
         if (aur > 0.002) {
-          float night = 0.1 + 0.9 * smth(0.15, -0.15, dot(qn, gLd)), w = aur * night * exp(-z * z) * 0.9;
+          float night = 0.1 + 0.9 * smth(0.15, -0.15, dot(qn, gLd)), w = aur * night * exp(-z * z) * 3.0;
           col = clamp(floor(col + mix(uG[H_AUR2].xyz, uG[H_AUR3].xyz, clamp01(0.5 + 0.35 * z)) * w), 0.0, 255.0); alpha = 255.0;
         }
       }

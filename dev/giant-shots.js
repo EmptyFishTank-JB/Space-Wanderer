@@ -95,7 +95,7 @@ const VIEWS = {
   greateye: { alt: 12, great: true, pitch: 0.02, yaw: 0.3 },
   greatwall: { alt: 3, great: true, dlat: -0.36, pitch: 0.0, yaw: 1.2 },
   aurorbit: { radii: 1.5, polar: 55, pitch: 1.05 },
-  aurlimb: { radii: 1.25, polar: 42, pitch: 0.85 },
+  aurlimb: { radii: 1.25, polar: 40, pitch: 0.6 },
   aurin: { alt: 90, polar: 72, under: 0.5, pitch: -0.45 },
 };
 const POST = { gpu: true, frame: true, air: true, leftovers: true, airLight: true, fog: false, shafts: true, dof: 0, shadows: true, detail: true, tone: 'filmic' };
