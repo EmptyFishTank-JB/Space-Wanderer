@@ -293,18 +293,24 @@ export function horizonMarks(hz, fwd, side) {
   }
   return out;
 }
-/**
- * Where the two pitch markers go round the reticle at (ax, ay), for the pitch's text s: [{ x, y, w (the backing box),
- * cx, cy (the caret's tip side), dir (+1: the caret points right, at the nose) }], the left one first. Pure.
- */
 /** The latitudes along the ladder: from (rad off the nose's line, past the rungs' ends at 0.16) to, and over what they fade in. */
 export const LATITUDE_FROM = 0.24, LATITUDE_TO = 1.5, LATITUDE_IN = 0.14;
 export const latitudeFade = (ph) => clamp01((ph - LATITUDE_FROM) / LATITUDE_IN);
 export const PITCH_GAP = 58; // (clear of the rungs and their numbers)
-export function pitchMarkers(ax, ay, s) {
-  const w = textWidth(s) + 4, y = Math.round(ay) - 4, cy = Math.round(ay);
-  const lx = Math.round(ax) - PITCH_GAP - w, rx = Math.round(ax) + PITCH_GAP;
-  return [{ x: lx, y, w, cx: lx + w + 2, cy, dir: 1 }, { x: rx, y, w, cx: rx - 2, cy, dir: -1 }];
+/**
+ * Where the two pitch markers go (owner, 2026-12-28: they ride the ladder): on the rung through the nose, N its point on
+ * the screen and d ([dx, dy], unit) the way along that rung there, PITCH_GAP out each way; s the pitch's text. Each:
+ * { x, y, w (its backing box, upright, beyond the arrow), tip ([x, y]: the arrow's point), u ([x, y]: outward along the
+ * rung; the arrow points back along -u, at the nose) }. Pure.
+ */
+export function pitchMarkers(N, d, s) {
+  const w = textWidth(s) + 4, out = [];
+  for (const sgn of [-1, 1]) {
+    const u = [d[0] * sgn, d[1] * sgn], tip = [N[0] + u[0] * PITCH_GAP, N[1] + u[1] * PITCH_GAP];
+    const hx = Math.abs(u[0]) * (w / 2) + Math.abs(u[1]) * 4.5 + 1, c = [tip[0] + u[0] * (4 + hx), tip[1] + u[1] * (4 + hx)];
+    out.push({ x: Math.round(c[0] - w / 2), y: Math.round(c[1] - 4.5), w, tip, u });
+  }
+  return out;
 }
 export function ladder(ctx, cam, hz, nose, aim = null) {
   const up = hz.up, ax = aim ? aim.x : W / 2, ay = aim ? aim.y : H / 2;
@@ -409,10 +415,21 @@ export function ladder(ctx, cam, hz, nose, aim = null) {
   const s = `${pitch > 0 ? '+' : ''}${pitch}°`.replace('°', '');
   // (owner, 2026-12-28: in place of one PITCH box, a marker either side of the reticle at the nose's level, each with
   // the pitch on a dark backing, so a rung's tick can't turn its minus into a plus, and a caret pointing in at the nose)
-  for (const m of pitchMarkers(ax, ay, s)) {
-    box(ctx, m.x, m.y, m.w, 9);
-    text(ctx, s, m.x + 2, m.y + 2, col, 0.85);
-    for (let i = 0; i < 3; i++) line(ctx, col, m.cx + m.dir * i, m.cy - (2 - i), m.cx + m.dir * i, m.cy + (2 - i), 0.85);
+  // (they ride the rung through the nose: round the reticle as the ship rolls, the arrows turned along the rung, the
+  // numbers kept upright)
+  const thE = Math.asin(Math.max(-1, Math.min(1, v3.dot(nose.f, up)))), N = at(thE, 0), Np = at(thE, 0.05), Nm = at(thE, -0.05);
+  if (N && Np && Nm) {
+    let d = [Np[0] - Nm[0], Np[1] - Nm[1]];
+    const dl = Math.hypot(d[0], d[1]);
+    if (dl > 1e-6) {
+      d = [d[0] / dl, d[1] / dl];
+      for (const m of pitchMarkers(N, d, s)) {
+        box(ctx, m.x, m.y, m.w, 9);
+        text(ctx, s, m.x + 2, m.y + 2, col, 0.85);
+        const pp = [-m.u[1], m.u[0]];
+        for (let k = -2.5; k <= 2.5; k += 0.5) line(ctx, col, m.tip[0], m.tip[1], m.tip[0] + m.u[0] * 3 + pp[0] * k, m.tip[1] + m.u[1] * 3 + pp[1] * k, 0.85);
+      }
+    }
   }
   // (the room left before the limit, not an order to pull up; on a dark backing so the band's lines and labels can't hide
   // it; across the reticle from the pitch, clear of the target's name)

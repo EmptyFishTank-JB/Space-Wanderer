@@ -66,10 +66,13 @@ test('the ladder: meridians from the poles fading before the horizon, the prime 
   assert.ok(Math.abs(headingPh(F, 100)) < 1e-12);
   assert.equal(meridianFade(0), 0); assert.equal(meridianFade(MERIDIAN_FADE[0]), 0); assert.equal(meridianFade(80), 1); assert.equal(meridianFade(-80), 1);
   assert.equal(headingFrame({ up, body: { axis: up } }, fwd, side), null);
-  const [L, R] = pitchMarkers(160, 90, '-8');
-  assert.equal(L.y, R.y); assert.equal(L.dir, 1); assert.equal(R.dir, -1);
+  // (the markers ride the rung through the nose, 2026-12-28: level, then rolled a quarter turn)
+  const [L, R] = pitchMarkers([160, 90], [1, 0], '-8');
+  assert.equal(L.y, R.y); assert.equal(L.u[0], -1); assert.equal(R.u[0], 1);
   assert.equal(160 - (L.x + L.w), R.x - 160); // (the same gap each side of the reticle)
   assert.ok(R.x - 160 > 50, 'clear of the rungs and their numbers');
+  const [U, D] = pitchMarkers([160, 90], [0, 1], '+12');
+  assert.equal(U.tip[0], 160); assert.equal(D.tip[0], 160); assert.ok(U.y + 9 < 90 - 50 && D.y > 90 + 50, 'above and below the nose when rolled');
   const src = (await import('node:fs')).readFileSync(new URL('../src/flight/hud.js', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /`PITCH \$\{s\}`/); // (the single PITCH box is gone)
 });
