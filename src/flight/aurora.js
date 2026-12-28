@@ -72,7 +72,7 @@ export function auroraField(A, b, t) {
 
 /** The aurora's clock as the shaders take it: mission time folded so float32 keeps its fractions (a seam every 5.5 hours). */
 /** How much of a curtain's light at z half-heights (hw) from its middle h0: a sharp lower border, a long fading top. */
-export const curtainProfile = (z) => (z < 0 ? Math.exp(-(2.2 * z) ** 2) : Math.exp(-0.9 * z));
+export const curtainProfile = (z) => (z < 0 ? Math.exp(-((2.2 * z) ** 2)) : Math.exp(-0.9 * z));
 export const auroraClock = (t) => ((t % 20000) + 20000) % 20000;
 /** The four vec4s a shader is handed: pole and strength; colat, width, clock, seed; foot color and h0; top color and hw. */
 export function auroraVec4s(A, t) {
