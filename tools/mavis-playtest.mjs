@@ -61,6 +61,7 @@ async function shot(name, note) {
   const file = path.join(shotDir, `${name}.png`);
   await p.screenshot({ path: file });
   const rel = path.relative(OUT, file);
+  for (let k = shots.findIndex((q) => q.name === name); k >= 0; k = shots.findIndex((q) => q.name === name)) shots.splice(k, 1); // (the same picture taken again: the last one kept)
   shots.push({ name, file: rel, note });
   return rel;
 }
@@ -511,7 +512,8 @@ BODIES['huygens-walk'] = () => walkOnly('huygens');
 
 BODIES.sampling = async () => {
   const done = [];
-  for (const [i, band] of [[0, 'upper deck'], [1, 'storm deck'], [2, 'deep']]) {
+  const only = opt('--bands', '0,1,2').split(',').map(Number); // (--bands 1,2: only those of the three, as a run cut short is played again)
+  for (const [i, band] of [[0, 'upper deck'], [1, 'storm deck'], [2, 'deep']].filter(([i]) => only.includes(i))) {
     console.log(` band ${band}`);
     // (the aerostat whose board has this band now: each board is fresh every four hours of the mission clock, three of its six rows air samples of a band drawn at random)
     const ap = await ev(async (i) => {
@@ -705,6 +707,39 @@ BODIES.lightning = async () => {
 /** Where each step is played, for its morning (lat, lon rad): the lightning step keeps the clock as it is (a bolt shows best in the dark). */
 const apAt = (id) => { const a = AEROSTATS.find((q) => q.id === id); return [a.lat, a.lon]; };
 const DAYSPOT = { clouds: [0.2, 1.4], sagan: apAt('sagan'), huygens: apAt('huygens'), sampling: apAt('sagan') };
+/**
+ * A soak (not in the default steps): the page left in Mavis's air, the ship hung off the Huygens Carrier in its storm-deck air and turning slowly, for --soak-min minutes
+ * (default 20), the page's JS heap and the browser's processes' memory read every 30 s: to see whether a long stay in the giant's air grows the page until it crashes, as
+ * twice happened in the long runs ("Target crashed" after 25 and 45 minutes).
+ */
+let cp = null;
+import('node:child_process').then((m) => { cp = m; });
+/** The resident memory (MB) of the browser and every process under it. */
+function browserRss() {
+  try {
+    const root = process.pid; if (!cp) return null; // (every process under this tool's own: the browser it launched and its children)
+    const rows = cp.execSync('ps -eo pid=,ppid=,rss=,args=').toString().trim().split('\n').map((l) => l.trim().split(/\s+/)).map((r) => ({ pid: +r[0], ppid: +r[1], rss: +r[2], type: (r.slice(3).join(' ').match(/--type=([a-z-]+)/) || [])[1] || 'browser' }));
+    const mine = new Set([root]); let grew = true; while (grew) { grew = false; for (const r of rows) if (!mine.has(r.pid) && mine.has(r.ppid)) { mine.add(r.pid); grew = true; } }
+    const by = {}; for (const r of rows) if (mine.has(r.pid)) by[r.type] = Math.round((by[r.type] || 0) + r.rss / 1024);
+    return by;
+  } catch { return null; }
+}
+BODIES.soak = async () => {
+  const min = +opt('--soak-min', 20), t0 = Date.now(), rows = [];
+  await ev(() => window.__mv.place('huygens', -3000, 800, -4000));
+  await sleep(2000);
+  while (Date.now() - t0 < min * 60000) {
+    await hold(['ArrowLeft']); await sleep(400); await releaseAll();
+    const m = await ev(() => ({ heap: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, t: window.__pilot.session.t, bar: window.__pilot.session.ship.air ? window.__pilot.session.ship.air.bar : null }));
+    const r = { min: +((Date.now() - t0) / 60000).toFixed(1), heapMB: m.heap, gameS: Math.round(m.t), bar: m.bar && +m.bar.toFixed(2), rssMB: browserRss() };
+    rows.push(r); console.log('    soak', JSON.stringify(r));
+    await sleep(29000);
+  }
+  cur.data.soak = rows;
+  const h0 = rows[1] ? rows[1].heapMB : rows[0].heapMB, h1 = rows[rows.length - 1].heapMB;
+  check(`the page's heap holds over ${min} minutes in the giant's air`, h1 < h0 * 1.5 + 50, `${h0} -> ${h1} MB`, '< 1.5x');
+};
+
 // ───────── the run ─────────
 const t00 = Date.now();
 try {
@@ -712,7 +747,7 @@ try {
     if (!BODIES[id]) { console.log('no such step:', id); continue; }
     console.log(`== ${id}`);
     seenLog = [];
-    cur = results[id] = { checks: [], notes: [], data: {}, t0: Date.now() };
+    cur = results[id === 'sampling' && opt('--bands') ? `sampling-bands-${opt('--bands').replace(/,/g, '')}` : id] = { checks: [], notes: [], data: {}, t0: Date.now() }; // (some of the bands: kept beside the whole step's results)
     try {
       await openPage();
       const at = DAYSPOT[id.replace(/-walk$/, '')];

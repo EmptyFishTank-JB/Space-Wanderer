@@ -383,8 +383,8 @@ in the whole game, and what each would take (sizes are rough, a *step* being abo
 - [ ] A habitat and one coastal animal that forages, rests and shies from headlights; a lab objective to find it.
 - [ ] The painted red gas giant: an atmosphere (pressure, wind, cloud layers) shared by the renderer and the
       flight, a guided entry, a climb-out corridor. Then the first atmospheric sampling contract. *(the sampling
-      contract done, untested: down to a band (1, 3 or 6-ish bar), the scoop out, held there; aerostat boards offer it
-      most)*
+      contract: down to a band (1, 3 or 6-ish bar), the scoop out, held there; aerostat boards offer it most. Tested in
+      play 2026-12-28, every band taken, flown, sealed and handed in: `docs/mavis/playtest.md`)*
 
 ## Decided 2026-12-05 (the galaxy, terrain, HUD)
 
@@ -437,11 +437,14 @@ in the whole game, and what each would take (sizes are rough, a *step* being abo
 ## Places made by hand
 
 - [ ] **Mavis 1102** (the painted red gas giant): built and bookmarked; flying in its clouds (the air and its cloud
-      layers drawn, done, untested in play); an aerostat, Sagan Spire (built, solid, its pads landable, done, untested
-      in play; docking, its boarding tube and services done, untested in play; its traffic and its ring promenade
-      concourse done, untested in play); a second aerostat, the Huygens Carrier (the twin-envelope carrier, with
-      its traffic and the Keel Gallery concourse: done, untested in play); lightning and its thunder (done, untested); a great storm, polar auroras and gusts that move a drifting ship (done 2026-12-28, untested: `docs/giant-polish/`); then an aerostat
-      station in its atmosphere once the giant works properly.
+      layers drawn: tested in play); an aerostat, Sagan Spire (built, solid, its pads landable: tested in play; docking,
+      its boarding tube and services: tested in play; its traffic and its ring promenade concourse: tested in play); a
+      second aerostat, the Huygens Carrier (the twin-envelope carrier, with its traffic and the Keel Gallery concourse:
+      tested in play); lightning and its thunder (tested in play); a great storm, polar auroras and gusts that move a drifting ship (done
+      2026-12-28, untested: `docs/giant-polish/`). The aerostat station in its atmosphere "once the giant
+      works properly" that this entry planned is Sagan Spire (with the Huygens Carrier a second): met, no third built.
+      *(Play-tested end to end 2026-12-28 on SwiftShader, processor renderer: `tools/mavis-playtest.mjs`, checklist,
+      bugs fixed and pictures in `docs/mavis/playtest.md`. Still open: the same run on the owner's card, `--realgpu`.)*
 - [ ] **The family system, Acqueline-0910** (named for its star), the one you customize in full, with more worlds
       and features to come. Agreed so far:
       - Near where careers start, not hundreds of light-years out.
