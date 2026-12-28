@@ -66,14 +66,15 @@ export const tauUp = (C, h) => C.ext.map((e) => e * C.H * Math.exp(-h / C.H));
 
 /**
  * The column (km at 1 bar's density) along a straight way from O (body-fixed km from the middle) along d (unit) from s0 to s1 km, through air thinning e-fold every H over the 1-bar
- * radius R: the integral of e^(-h/H). n steps, closer near s0 (t = s0 + (s1 - s0) u^1.6), as the shader's apRay takes it.
+ * radius R: the integral of e^(-h/H), h no lower than floor (the shader's: the lower deck's middle, under which the march's own murk is the air). n steps, closer near s0
+ * (t = s0 + (s1 - s0) u^1.6), as the shader's apRay takes it.
  */
-export function columnAlong(O, d, s0, s1, R, H, n = AP.steps) {
+export function columnAlong(O, d, s0, s1, R, H, n = AP.steps, floor = -400) {
   let sum = 0, tPrev = s0;
   for (let i = 1; i <= n; i++) {
     const t = s0 + (s1 - s0) * (i / n) ** 1.6, tm = 0.5 * (tPrev + t);
     const x = O[0] + d[0] * tm, y = O[1] + d[1] * tm, z = O[2] + d[2] * tm, h = Math.hypot(x, y, z) - R;
-    sum += Math.exp(-Math.max(h, -400) / H) * (t - tPrev);
+    sum += Math.exp(-Math.max(h, floor) / H) * (t - tPrev);
     tPrev = t;
   }
   return sum;

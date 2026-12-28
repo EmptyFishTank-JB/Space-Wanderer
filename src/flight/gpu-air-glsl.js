@@ -56,20 +56,21 @@ void apRay(vec3 d, float s, out vec3 Tr, out vec3 Li) {
   if (D <= 0.0) { if (c > 0.0) return; } else { float sq = sqrt(D); if (c > 0.0) s0 = max(0.0, -bq - sq); s = min(s, -bq + sq); }
   if (s <= s0) return;
   float cosT = dot(d, U_LB.xyz), g = 0.6;
-  float pA = min(4.0, (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * cosT, 1.5)) * 0.85 + 0.15, ph = mix(pA, 0.75 * (1.0 + cosT * cosT), U_AP2.w);
+  float pA = min(4.0, (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * cosT, 1.5)) * 0.65 + 0.35, // (the haze's forward lobe (Henyey-Greenstein, g 0.6) over the light it scatters on and on)
+        ph = mix(pA, 0.75 * (1.0 + cosT * cosT), U_AP2.w);
   vec3 tau = vec3(0.0);
   float tp = s0;
   for (int i = 1; i <= AP_N; i++) {
     float u = float(i) / float(AP_N), t = s0 + (s - s0) * pow(u, 1.6), tm = 0.5 * (tp + t), dt = t - tp;
     tp = t;
     vec3 p = O + d * tm;
-    float pl = length(p), h = pl - R, rho = exp(-max(h, -400.0) / H);
-    vec3 dTau = U_AP0.xyz * (rho * dt), Tm = exp(-(tau + 0.5 * dTau));
+    float pl = length(p), h = pl - R, rho = exp(-max(h, U_LOW.x) / H); // (no thicker than at the lower deck: under it the march's own murk is the air)
+    vec3 dTau = U_AP0.xyz * (rho * dt), T0 = exp(-tau);
     float mu = dot(p, U_LB.xyz) / pl, sunLv = clamp(2.2 * mu + 0.25, 0.0, 1.0) * apSm(-0.12, 0.06, mu); // (haze.js propsAt's light by the star's height; none past the terminator)
-    vec3 Ts = exp(-U_AP0.xyz * (H * rho / max(mu, 0.06))); // (the star's light through the clear air over the point)
+    vec3 Ts = exp(-U_AP0.xyz * (0.5 * H * rho / max(mu, 0.06))); // (the star's light through the clear air over the point: half its optical depth, what the haze scatters forward still coming on)
     float under = mix(0.1, 1.0, apSm(U_DECK.x - 6.0 * k, U_AP2.z, h)), deep = exp(-max(0.0, U_DECK.x - 9.0 * k - h) / (40.0 * k)); // (under the main deck's tops the deck has the star's light; deeper, the dark)
     vec3 J = (U_AP1.w * sunLv * ph * ringSun(p) * under) * Ts + U_CA.xyz * ((0.06 + 0.94 * sunLv) * 0.8);
-    Li += U_AP1.xyz * (rho * dt) * J * Tm * deep;
+    Li += (U_AP1.xyz / U_AP0.xyz) * J * T0 * (1.0 - exp(-dTau)) * deep; // (the step's own light, exactly for air the same along it: thick steps far off saturate, not vanish)
     tau += dTau;
   }
   Tr = exp(-tau);

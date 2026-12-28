@@ -75,11 +75,11 @@ export function packFrame(A, Fm, view, fade, out = new Float32Array(FRAME_FLOATS
   auroraVec4s(Fm.aurora && Fm.OB && auroraSeen(Fm.aurora, Fm.OB, Fm.R) ? Fm.aurora : null, Fm.mt || 0).forEach((a, i) => put(`AUR${i}`, ...a)); // (the auroras seen from inside the air: the over pass's sky)
   // (card only, its stages 2 to 5: the air at its true scale, giant-scale.js. The aerial perspective: the clear gas's and the haze's extinction and what they scatter, per km at
   // 1 bar, their scale height; its light; where the decks' fine detail fades out. The rings' shadow: their edges (km) and whether the table's fourth row holds them)
-  if (Fm.fx2 && Fm.W) {
+  if (Fm.fx2 && Fm.W && !Fm.scaleOff) {
     const C = apCoeffs(B, Fm.W, Fm.g || 24);
     put('AP0', ...C.ext, C.H); put('AP1', ...C.sca, AP.bright * 255); put('AP2', AP.farKm[0] * B.k, AP.farKm[1] * B.k, C.hazeTop, C.rayShare);
   }
-  const RG = Fm.fx2 && Fm.ringG;
+  const RG = Fm.fx2 && !Fm.scaleOff && Fm.ringG;
   if (RG) put('RNG', RG.inner * Fm.R, RG.outer * Fm.R, 0, 1);
   put('FADE', fade, Fm.fx2 ? 1 : 0); // (y: the card's own stages 2 to 5 on: light with depth, shadows, glow; off draws the ported march, for the parity page)
   return out;

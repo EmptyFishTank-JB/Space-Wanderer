@@ -35,7 +35,10 @@ icewas.b = icewas.scene.byId[IA.bodyId];
 releaseNextWorlds();
 // (the ice giant's layers stand twice as tall as Mavis 1102's (its scale height: atmosphere.js cloudBands' k), so the views in the air are as high in its layers as Mavis's are in its)
 for (const G of [ice, icegen]) G.altK = cloudBands(weatherOf(G.b), G.b.g).k;
-const GIANTS = { mavis, gen, ice, icegen, icewas };
+// (Nyxar's giant, beside Mavis 1102 (authored.js NYXAR_GIANT): ringed and Saturn-like, its rings Saturn's look's bands, the C, B and A rings and the Cassini Division: docs/giant-scale/)
+const nyxar = { id: 'nyxar', scene: S.scene, sky: mavis.sky, b: S.scene.bodies.find((x) => x.b && x.b.authored === 'nyxar_giant'), wt: mavis.wt };
+if (nyxar.b) nyxar.altK = cloudBands(weatherOf(nyxar.b), nyxar.b.g).k;
+const GIANTS = { mavis, gen, ice, icegen, icewas, ...(nyxar.b ? { nyxar } : {}) };
 
 const D2R = Math.PI / 180;
 /** The world direction of a place on a giant (lat, lon on its turning face). */
@@ -133,8 +136,9 @@ const VIEWS = {
   horizon: { alt: 12, lat: 22, lonOff: 0.35, yaw: -1.25, pitch: 0.035 },
   arch: { alt: 14, lat: 25, lonOff: 0.3, pitch: -0.45 },
   archlow: { alt: 14, lat: 35, lonOff: 0.3, pitch: -0.2 },
-  rshadow: { alt: 14, edge: 0.6, lonOff: 0.25, pitch: 0.1 },
-  rshadowup: { alt: 14, edge: -0.4, lonOff: 0.25, pitch: -0.35, yaw: Math.PI },
+  rshadow: { alt: 14, edge: 0.05, lonOff: 0.25, pitch: 0.12 },
+  rshadowup: { alt: 14, edge: -0.03, lonOff: 0.25, pitch: -0.4, yaw: Math.PI },
+  archhigh: { alt: 30, lat: 25, lonOff: 0.3, pitch: -0.45 }, // (over the high veil: the arch in a clear sky)
   between: { alt: -20, lat: 20, lonOff: 0.3, yaw: 1.2, pitch: 0.2 },
   water: { alt: -47, lat: 20, lonOff: 0.3, yaw: 1.2, pitch: 0.28 },
 };
@@ -184,7 +188,7 @@ async function shot(name, o = {}) {
   G.b.spin = spin0;
   times.sort((a, b) => a - b);
   const f = r.stats.gpuFrame;
-  return { url: cv.toDataURL('image/png'), ms: times[times.length >> 1], air: r.stats.gpuAir, syncs: f ? f.syncs : null, readbacks: f ? f.readbacks : null, renderer: decision.probe && decision.probe.renderer };
+  return { url: cv.toDataURL('image/png'), ms: times[times.length >> 1], air: r.stats.gpuAir, airRings: r.leftovers ? r.leftovers.airRings || 0 : null, syncs: f ? f.syncs : null, readbacks: f ? f.readbacks : null, renderer: decision.probe && decision.probe.renderer };
 }
 /**
  * A descent in steps down one way (no pop from the ball to the volume, and the map kept as you go): from alt0 to alt1 km in `step` km, the view fixed. Each frame's mean change from
@@ -207,5 +211,5 @@ async function descent(gid, { alt0 = 640, alt1 = 340, step = 5, every = 10, mu =
   const GA = gpuAir();
   return { rows, urls, strips: GA && GA.map ? GA.map.strips : 0 };
 }
-window.giantShots = { descent, SHOTS: Object.keys(GIANTS).flatMap((g) => Object.keys(VIEWS).map((v) => `${g}:${v}`)), shot };
+window.giantShots = { renderers, GIANTS, descent, SHOTS: Object.keys(GIANTS).flatMap((g) => Object.keys(VIEWS).map((v) => `${g}:${v}`)), shot };
 window.giantShotsReady = true;

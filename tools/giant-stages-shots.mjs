@@ -2,7 +2,7 @@
 //
 //   node tools/giant-stages-shots.mjs                       every view of both giants into docs/gpu-giants/stages2-5/
 //   node tools/giant-stages-shots.mjs mavis:alt alt600      the views named (any part of the name)
-//   --out DIR  --tag before  (files are <tag->giant-view.png)   --k 3 (times up)   --reps 3 (frames timed)   --off  (the new air features off: post.giantAir2 false, for before/after)
+//   --out DIR  --tag before  (files are <tag->giant-view.png)   --k 3 (times up)   --reps 3 (frames timed)   --off  (the new air features off: post.giantAir2 false, for before/after)   --noscale  (the air at its true scale off: post.giantScale false, docs/giant-scale/)
 //   --descent: a descent from 640 to 340 km in 5 km steps (the ball handing over to the volume), its frame-to-frame change and a sheet of every 10th frame
 //   --realgpu (or SW_REAL_GPU=1): the machine's own card (tools/browser-launch.mjs); else SwiftShader, whose times say only how the work is spread.
 // The times printed are the whole frame's (render plus a one-pixel read that waits for the card).
@@ -55,14 +55,14 @@ try {
     }
   } else {
   for (const n of list) {
-    const r = await p.evaluate(([n, o]) => window.giantShots.shot(n, o), [n, { reps, post: off ? { giantAir2: false } : {} }]);
+    const r = await p.evaluate(([n, o]) => window.giantShots.shot(n, o), [n, { reps, post: off ? { giantAir2: false } : args.includes('--noscale') ? { giantScale: false } : {} }]);
     if (r.error) { console.log(`no card: ${r.error}`); failed = true; break; }
     if (r.skip) { console.log(`${n}  skipped: ${r.skip}`); continue; }
     const img = decodePng(Buffer.from(r.url.split(',')[1], 'base64')), W = img.w * K, H = img.h * K, data = new Uint8Array(W * H * 4);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) data.set(img.data.subarray((((y / K) | 0) * img.w + ((x / K) | 0)) * 4, (((y / K) | 0) * img.w + ((x / K) | 0)) * 4 + 4), (y * W + x) * 4);
     const file = path.join(outDir, `${tag ? `${tag}-` : ''}${n.replace(':', '-')}.png`);
     fs.writeFileSync(file, encodePng({ w: W, h: H, data }));
-    console.log(`${n}  ${r.ms.toFixed(1)} ms  syncs [${(r.syncs || []).join(', ')}] readbacks ${r.readbacks}  air ${r.air ? `${r.air.nbx}x${r.air.nby} rays` : '-'}  ${file}`);
+    console.log(`${n}  ${r.ms.toFixed(1)} ms  syncs [${(r.syncs || []).join(', ')}] readbacks ${r.readbacks}  air ${r.air ? `${r.air.nbx}x${r.air.nby} rays` : '-'}${r.airRings ? `  rings seen through the air` : ''}  ${file}`);
   }
   }
   console.log(real ? 'real card' : 'SwiftShader (not a card: times are not the game\'s)');

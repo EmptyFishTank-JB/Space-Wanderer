@@ -629,7 +629,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     try {
       const t0 = performance.now();
       // (the card's own settings, its stages 2 to 5 (gpu-air-glsl.js): rays finer than the processor's, 3 px at 1x (107 x 60), the grid of settings about as many points; the processor's Fm is left as it was, for the way back)
-      if (!(this.o.post && this.o.post.giantAir2 === false)) Fc = { ...Fm, fx2: true, step: Math.max(2, Math.round(Fm.step * 0.75)), G: 6, airDefs: (this.o.post && this.o.post.airDefs) || '' , ringG: this.airRingOf(b) }; // (airDefs: the march's defines, gpu-air-glsl.js marchFs: 'AIR_NT8' the stage 5 noise, for before and after on a card)
+      if (!(this.o.post && this.o.post.giantAir2 === false)) Fc = { ...Fm, fx2: true, step: Math.max(2, Math.round(Fm.step * 0.75)), G: 6, airDefs: (this.o.post && this.o.post.airDefs) || '' , ringG: this.airRingOf(b), scaleOff: !!(this.o.post && this.o.post.giantScale === false) }; // (scaleOff: the air at its true scale off, giant-scale.js: for before and after) // (airDefs: the march's defines, gpu-air-glsl.js marchFs: 'AIR_NT8' the stage 5 noise, for before and after on a card)
       A.prepare(Fc);
       GA.march(A, Fc, { w: Fc.w, h: Fc.h, focal: Fc.focal, cx: Fc.w / 2, cy: Fc.h / 2, cam: { f: Fc.f, r: Fc.r, u: Fc.u } }, Fc.fade || 0);
       GA.ok();
