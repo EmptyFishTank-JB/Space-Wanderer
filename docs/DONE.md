@@ -520,6 +520,17 @@ Finished work moved out of `docs/TODO.md` on 2026-12-22 (review finding Grok Bot
 
 ## Places made by hand
 
+- [x] **An ice giant beside Mavis 1102** *(done 2026-12-28 on SwiftShader, untested in play and on a real card: `docs/ice-giant/README.md`, `tests/ice-giant.test.mjs`; the real-card check is in TODO.md, Waiting)*: the next world out from Mavis 1102,
+      in every galaxy, as an ice giant: light blue and turquoise with white bands and touches of other colors here and there. It keeps the generated
+      system's name for it. (One like it was seen in Codex's preview, whose galaxy is new at every load, so that one is lost; the pause menu now shows
+      the galaxy's seed, so a world seen again can be found.) A close match found since: Wren 4061 g, an ice giant of 10.61 Earth masses, 29,113 km
+      across its radius, 0.51 g, 161 K, a day of 16.1 hours, tilted 16°, no rings, one moon; pale blue with white streaks and bands. *Built:* in the
+      Milky Way it is Gauss 2724 f (the icy world just past Mavis 1102, remade; where no world lies past Mavis, one is added); those numbers, one small
+      icy moon; its look on the card from orbit (`looks.js mavis_ice`: soft bands, turquoise, white bands and streaks, lavender, sea-green and gold
+      touches, a faint dark storm and spots) and its air descending (the giant air in its colors, hazier and colder layers, methane taking the red out
+      of the light deep down, card only); no fauna, no aerostats; planetshine from its map. Saves: every port where it was, a save sitting at the
+      world it was made from keeps that world as generated (flight saves and the voyage's snapshot, `STATE_VERSION` 13).
+
 - [x] **Sol**: the Solar System made in full, everything in it. The Sun; all eight planets; the dwarf planets
       (Ceres, Pluto and Charon, Eris, Haumea, Makemake and the rest); every major moon and the many small ones;
       Saturn's rings and the other giants' ring systems; the asteroid belt, the Trojans and Hildas, the near-Earth

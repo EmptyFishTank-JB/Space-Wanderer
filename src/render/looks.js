@@ -524,7 +524,7 @@ const ICE_WEATHER = {
   jets: [{ latitude: 0, width: 24 * R, eastMS: -220 }, { latitude: 58 * R, width: 13 * R, eastMS: 200 }, { latitude: -60 * R, width: 13 * R, eastMS: 210 }, { latitude: -36 * R, width: 3 * R, eastMS: 60 }],
   storm: { latitude: -24 * R, longitude: ICE_STORM_LON * R, width: 4.2 * R, driftRadS: 0, windMS: 90 },
   // (the air's colors: a cold methane haze, a pale blue deck, a deep turquoise-blue under it, the white of its bands; hazier than a gas giant's and its deck thinner)
-  haze: [128, 196, 220], deck: [150, 210, 224], trough: [66, 130, 176], edge: [234, 246, 250], hazeK: 2.2, deckK: 0.85, flowK: 0.25, detailK: 0.4,
+  haze: [128, 196, 220], deck: [150, 210, 224], trough: [66, 130, 176], edge: [234, 246, 250], hazeK: 2.2, deckK: 0.85, flowK: 0.25, detailK: 0.6,
   methane: 1, // (the deep light bluer, not redder: methane takes the red out of the starlight as it goes down: haze.js, gpu-air-glsl.js)
 };
 
@@ -1191,7 +1191,7 @@ export const LOOKS = {
   jupiter: { palette: JUPITER_PAL, face: jupiterFace, weather: JUPITER_WEATHER, rim: [200, 196, 190], field: { exposure: 0.75, rim: [150, 190, 255], stormPaint: 'bake', eyeK: 0.15 } },
   saturn: { palette: SATURN_PAL, face: saturnFace, weather: SATURN_WEATHER, rim: [222, 206, 166], field: { streakK: 0.6, billK: 0.6, rim: [170, 200, 255], stormPaint: 'bake', ovals: 2 } },
   uranus: { palette: URANUS_PAL, face: uranusFace, weather: URANUS_WEATHER, rim: [180, 230, 238], field: { streakK: 0.2, billK: 0.2, rim: [190, 235, 255], stormPaint: 'bake', ovals: 1 } },
-  mavis_ice: { palette: ICE_PAL, face: iceFace, weather: ICE_WEATHER, rim: [170, 222, 240], field: { streakK: 0.45, billK: 0.4, rim: [176, 226, 255], stormPaint: 'bake', ovals: 3, eyeK: 0.12 } },
+  mavis_ice: { palette: ICE_PAL, face: iceFace, weather: ICE_WEATHER, rim: [170, 222, 240], field: { streakK: 0.75, billK: 0.7, rim: [176, 226, 255], stormPaint: 'bake', ovals: 3, eyeK: 0.12 } },
   neptune: { palette: NEPTUNE_PAL, face: neptuneFace, weather: NEPTUNE_WEATHER, rim: [110, 150, 240], field: { streakK: 0.5, billK: 0.5, rim: [140, 170, 255], stormPaint: 'bake', ovals: 2 } },
   io: { palette: IO_PAL, face: ioFace },
   europa: { palette: EUROPA_PAL, face: europaFace, craters: [{ la: -25.2, lo: 88.6, r: 0.9 }] },
