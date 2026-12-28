@@ -355,7 +355,7 @@ void compose(Cn c, vec3 b, float fw, float FP, out vec3 rgb, out float glow, out
   rgb *= gk;
   vec3 E = uG[H_EDGE].xyz, Tr = uG[H_TROUGH].xyz;
   float gg = c.near >= 0 && vortex(c.near).great > 0.0 ? 1.0 : 0.0; // (a great storm's: giantflow.js compose)
-  float pale = clamp01((c.bill - 0.35) * 1.2) * 0.15 + c.wall * (0.22 + 0.3 * gg) * (0.6 + 0.4 * clamp01(0.5 + st)) + c.kh * 0.2 * clamp01(st * 2.0);
+  float pale = clamp01((c.bill - 0.35) * 1.2) * 0.15 + c.wall * 0.22 * (0.6 + 0.4 * clamp01(0.5 + st)) + c.kh * 0.2 * clamp01(st * 2.0) + 0.3 * gg * c.wall;
   rgb += (E - rgb) * pale;
   float darkK = c.eye * 0.55 + clamp01(-st - 0.5) * 0.15 + gg * 0.22 * clamp01(c.core - c.arm * 1.6 - c.wall) * (1.0 - c.eye);
   rgb += (Tr * 0.6 - rgb) * darkK;

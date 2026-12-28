@@ -665,7 +665,7 @@ vec3 auroraSky(float dx, float dy, ivec2 P) {
     acc += mix(U_AUR2.xyz, U_AUR3.xyz, clamp(0.25 + 0.3 * z, 0.0, 1.0)) * (e * night * (z < 0.0 ? exp(-4.84 * z * z) : exp(-0.9 * z))); // (aurora.js curtainProfile)
   }
   vec3 c = acc * (1.4 * ds / hw);
-  return c / (1.0 + max(c.r, max(c.g, c.b)) / 180.0); // (bright curtains held under white, their hue kept)
+  return c / (1.0 + max(c.r, max(c.g, c.b)) / 175.0); // (bright curtains held under white, their hue kept)
 }
 void main() {
   ivec2 P = ivec2(gl_FragCoord.xy);

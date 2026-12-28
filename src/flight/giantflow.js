@@ -467,7 +467,7 @@ export function compose(GF, FR, V, out) {
   const E = GF.edge, Tr = GF.trough;
   // (a great storm's eyewall and band crests paler still, the lanes between its bands and the moat round its wall darker: greatstorm.js)
   const gg = V[8] > 0 && FR.vs[V[8] - 1].v.great ? 1 : 0;
-  const pale = clamp01((bill - 0.35) * 1.2) * 0.15 + wall * (0.22 + 0.3 * gg) * (0.6 + 0.4 * clamp01(0.5 + st)) + kh * 0.2 * clamp01(st * 2);
+  const pale = clamp01((bill - 0.35) * 1.2) * 0.15 + wall * 0.22 * (0.6 + 0.4 * clamp01(0.5 + st)) + kh * 0.2 * clamp01(st * 2) + 0.3 * gg * wall;
   r += (E[0] - r) * pale; g += (E[1] - g) * pale; b += (E[2] - b) * pale;
   const dark = eye * 0.55 + clamp01(-st - 0.5) * 0.15 + gg * 0.22 * clamp01(core - arm * 1.6 - wall) * (1 - eye);
   r += (Tr[0] * 0.6 - r) * dark; g += (Tr[1] * 0.6 - g) * dark; b += (Tr[2] * 0.6 - b) * dark;
