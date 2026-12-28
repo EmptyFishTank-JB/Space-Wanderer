@@ -85,11 +85,15 @@ comms say your place.
 
 ## The HUD (`src/flight/cloudhud.js`)
 
-Over the ship's own HUD, which stays as it is: the race's column stands just left of the altitude tape, under the height and the coordinates (the clock, the split
-to your best at each gate, your place, the lap and the gate; under it the air line and the lightning warning; under them the standings). On the view: the next
+Over the ship's own HUD, which stays as it is: the race's column stands just left of the altitude tape, under the height and the coordinates (your place, the lap
+and the gate over the clock; the split to your best at each gate; the air line and the lightning warning; the standings, as many rows as fit above the dashboard,
+you always on them). The pitch ladder's two pitch markers ride the rung through the nose (hud.js `pitchMarkers`), and flying level the right one would sit in the
+column: the column's rows step over that band, wherever the nose is on the layer (`cloudHudLayout(W, H, noseY)`; about a third down in the chase view, a little
+lower in the cockpit; held until the nose moves 5 units, so a lagging chase camera doesn't make it twitch). Rolled, a marker can still cross the column. On the view: the next
 gate bracketed at its ring's size with its distance, the one after it a small diamond, an arrow at the edge when the next is off the screen. In the middle: the
 start box's instructions, the lights and GO, the messages (missed, struck, jump start, a lap), the finish card. `tests/cloud-racing.test.mjs` checks the layout
-stands clear of the ship HUD's corner, tape and fuel at 320x180, 480x270 and 640x360.
+stands clear of the ship HUD's corner, tape and fuel at 320x180, 480x270 and 640x360, and of the pitch markers' band for every height of the nose from a fifth
+to three fifths down.
 
 ## The models (`src/flight/cloudmesh.js`)
 
@@ -107,7 +111,7 @@ race could not be flown there):
 
 `node tools/cloud-race-shots.mjs [--only ...] [--realgpu]` runs the real game (`?cloudrace=sagan&auto=1`: the ship set down on the pad, the race entered, a
 stand-in flying the ship round the line kinematically, not by its drive) and puts the stand-in at points of the lap in turn, with the sun put up over the aerostat
-(the mission clock moved on part of a turn of the world). On SwiftShader here, so the frame times in `frame-times.txt` are SwiftShader's (50 to 150 ms), not a card's.
+(the mission clock moved on part of a turn of the world). On SwiftShader here, so the frame times in `frame-times.txt` are SwiftShader's (70 to 170 ms, taken with a test suite running beside it), not a card's.
 
 | Picture | What |
 |---|---|
@@ -120,6 +124,7 @@ stand-in flying the ship round the line kinematically, not by its drive) and put
 | `stream-tailwind.png` | The downwind run in the stream, TAILWIND on the HUD |
 | `cloud-charge.png` | In the deck, a strike cell charging by the line, the LIGHTNING warning |
 | `cloud-strike.png` | Its strike (the bolt's stroke held for the picture: it lasts 0.08 s, less than a SwiftShader frame) |
+| `cockpit-dive.png` | The cockpit view on the dive: the race's column stepped over the pitch markers, lower here than in the chase view |
 | `upwind-headwind.png` | The upwind run: the stand-in (the best line) arced up out of the second stream, the HUD's HEADWIND what is left of it (10 m/s of its 45) |
 | `finish-card.png` | The finish card: the time, a new best, the field |
 | `huygens-deck.png` | The Keel Run's gate over the carrier's deck, the next beyond |
