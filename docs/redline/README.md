@@ -12,7 +12,7 @@ The Redline Burn pushes the main drive past its limit to climb out of a gas gian
 | `src/ui/pilot/redline.js` | `redlineOps(pl)`: the two keys, the HUD's data and prompts, the sounds and the rumble. |
 | `src/flight/craft.js` | Hooks: the tick and the stick before the turn, the burn's thrust and the deep air's grip in normal flight, the hull and seals in `airStep`, the scoop shut while burning. |
 | `tools/redline-run.mjs` | The scripted run in the real game (shots, `--realgpu`). |
-| `tests/redline.test.mjs`, `tests/redline-hud.test.mjs`, `tests/redline-ice.test.mjs` | The tests (23). |
+| `tests/redline.test.mjs`, `tests/redline-hud.test.mjs`, `tests/redline-ice.test.mjs` | The tests (19). |
 
 ## The deep air
 
@@ -135,15 +135,18 @@ The skiff and the rover feel the pressure as they always have.
 
 ## The air's roughness
 
-`src/flight/redline-air.js roughAir(body, p, mt)` is the only place the burn asks how rough the air is. Today it takes atmosphere.js's own turbulence (`sampleAir`'s turb, which is `turbulenceAt()`: the shear where cloud layers meet, the jets' edges, the storm).
+`src/flight/redline-air.js roughAir(body, p, mt)` is the only place the burn asks how rough the air is. It reads the giant's gusts (`src/flight/giant-gusts.js gustAt`, merged from main 4e79df4b). Their intensity (0 to 1) is the roughness. It is built on atmosphere.js `turbulenceAt()` (the shear where cloud layers meet, the jets' edges, the storms) and grown by depth, the wind's speed and the storms.
 
-That weather lives round the cloud deck and dies away below it, which would leave the depths calm. So the adapter adds a **stand-in for the deep convection**:
+The gusts reach the depths, rougher the denser the air, so the stand-in for the deep convection that came before them is gone. Survey-ship numbers on Mavis 1102 (mission time 1000 s):
 
-- none above 2 bar, full by 8 bar, twice as strong under the storm;
-- it swells and fades over minutes along the ship's way;
-- it is deterministic: the world's position and the mission clock.
+| | 40 km down | 66 km | 84 km |
+|---|---:|---:|---:|
+| Calm air | 0.35 | 0.32 | 0.34 |
+| Under the storm | 0.61 | 0.57 | 0.59 |
 
-Another agent is adding gusts for a giant's turbulence; they aren't on main yet. When they land, add them in `roughAir`, and drop the stand-in if they reach the depths. Nothing else in the burn reads the air's roughness, and `tests/redline-hud.test.mjs` checks that.
+The stand-in gave 0.14, 0.24 and 0.37 in calm air, and 0.22, 0.38 and 0.51 under the storm.
+
+The gusts also push the ship itself (`craft.js gustStep`), burning or not. `roughAir` only says how hard the air fights the burn's steering, and the shove's pattern is still the burn's own (`redline.js`). Nothing else in the burn reads the air's roughness, and `tests/redline-hud.test.mjs` checks that.
 
 ## Controls
 
@@ -226,4 +229,3 @@ The card's frame, holding the moment, took a median of about 199 ms on SwiftShad
 - **The numbers** need playing. They include each ship's thrust, duration and autopilot, the deep convection's strength, the tumble's rates, and the zone's 15%. They are all in `RL` and `SHIPS` at the top of `redline.js`.
 - **The margin** stops at the first safe moment. It doesn't count the climb the ship coasts after a cut, so it is a little pessimistic, and the autopilot's cut a little late.
 - **Not tried on a real card:** the plume's glow and the HUD at 1X HIGH (`node tools/redline-run.mjs --realgpu`).
-- **The giant's gusts** go into `roughAir` when they land (see above).

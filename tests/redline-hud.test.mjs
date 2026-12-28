@@ -8,7 +8,7 @@ import { ACTIONS, KEY_DEFAULTS, inConflict, conflicts, keyActions } from '../src
 import { BTN } from '../src/ui/gamepad.js';
 import { CMD_OF } from '../src/ui/pilot/consts.js';
 import { drawRedline, marginText } from '../src/flight/redline-hud.js';
-import { roughAir, deepConvection, SOURCE } from '../src/flight/redline-air.js';
+import { roughAir, SOURCE } from '../src/flight/redline-air.js'; // (deepConvection went with the giant's gusts: redline-air.js reads giant-gusts.js now)
 import { redlineOps } from '../src/ui/pilot/redline.js';
 import { EFFECTS } from '../src/ui/haptics.js';
 import { readFileSync } from 'node:fs';
@@ -78,16 +78,13 @@ test('the pilot\'s module: the keys reach only the ship flown; its events become
   for (const id of ['redline', 'redlinePushL', 'redlinePushR', 'tumble', 'redlineKick', 'redlineVent']) assert.ok(EFFECTS[id] && EFFECTS[id].desc, id);
 });
 
-test('the air\'s roughness comes from one adapter: atmosphere.js\'s turbulence, and a convection stand-in below 2 bar, stronger deeper and under a storm', () => {
-  assert.equal(SOURCE, 'atmosphere');
-  assert.equal(deepConvection(1.5, 1, [0, 0, 0], 0), 0);
-  assert.ok(deepConvection(8, 0, [0, 0, 0], 0) > deepConvection(4, 0, [0, 0, 0], 0));
-  assert.ok(deepConvection(8, 1, [0, 0, 0], 0) > deepConvection(8, 0, [0, 0, 0], 0));
+test('the air\'s roughness comes from one adapter: the giant\'s gusts (giant-gusts.js)', () => { // (retitled: the source moved from atmosphere.js\'s turbulence and a convection stand-in to the gusts)
+  assert.equal(SOURCE, 'gusts'); // (the source is the giant's gusts now, giant-gusts.js; the convection stand-in's checks went with it)
   const body = { id: 'g1', kind: 'planet', type: 'gas_giant', R: 70000, g: 24, axis: [0, 0, 1], basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], seed: 3 };
   const r = roughAir(body, [70000 - 70, 0, 0], 0);
   assert.ok(r.turb >= r.layer && r.turb >= r.conv && r.bar > 2);
   assert.equal(roughAir(null, [0, 0, 0], 0), null);
-  // nothing else in the burn reads atmosphere.js's turbulence (the switch to the wind work's turbulenceAt is one file)
+  // nothing else in the burn reads the air's roughness (the source is one file)
   const src = readFileSync(new URL('../src/flight/redline.js', import.meta.url), 'utf8');
   assert.ok(!/turbulenceAt\(|\ba\.turb\b|airAt\(/.test(src) && /from '\.\/redline-air\.js'/.test(src));
 });
