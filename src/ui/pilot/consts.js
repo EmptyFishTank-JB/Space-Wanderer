@@ -45,4 +45,9 @@ export function dockReply(r, who) {
   const comm = String(r).replace(/^[^:]+: /, '');
   return { toast: `${who}: ${comm}` === r ? null : r, comm };
 }
+/**
+ * What leaving the survey ship's helm says: in flight it holds its course; down (docked, or landed on a pad or the ground) it doesn't fly anywhere (found in the Mavis 1102
+ * play test: docked at an aerostat with the tube sealed, "The ship holds its course").
+ */
+export const leaveHelmLine = (c) => (c.mode === 'docked' || c.mode === 'landed' ? `You leave the helm. The ship sits ${c.mode === 'docked' || c.atSpire || c.atBase ? 'on its pad' : 'on its gear'}, its engines idle` : 'You leave the helm. The ship holds its course');
 export const FAUNA_KM = 3; // (fauna in the nav list and to target: within 3 km, the most the air shows them at)

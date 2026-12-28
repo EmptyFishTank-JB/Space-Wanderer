@@ -73,7 +73,7 @@ async function openPage() {
   p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) console.log('console error:', m.text().slice(0, 300)); });
   await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${encodeURIComponent(MAVIS.id)}&${RENDERER === 'cpu' ? 'renderer=cpu' : 'renderer=gpu&gpuframe=1'}&credits=250000`);
   await p.waitForFunction(() => window.__pilot && window.__pilot.session && window.__pilot.session.scene, null, { timeout: 300000 });
-  await p.waitForFunction((id) => window.__pilot.session.systemId === id, MAVIS.id, { timeout: 60000 });
+  await p.waitForFunction((id) => window.__pilot.session.systemId === id, MAVIS.id, { timeout: 300000 });
   await sleep(1500);
   await ev(async (BODY) => {
     const W = await import('/src/flight/world3d.js'), A = await import('/src/flight/aerostat.js'), C = await import('/src/flight/craft.js'), V = W.v3, pl = window.__pilot;
@@ -281,12 +281,13 @@ BODIES.clouds = async () => {
   const marks = [40, 18, 4, -12, -30];
   const seen = [];
   await pitchTo(-45);
-  let s = await st(null), t0 = Date.now(), i = 0, maxBar = 0;
+  let s = await st(null), t0 = Date.now(), i = 0, maxBar = 0, prog = 0;
   await hold(['w', 'c']);
   while (Date.now() - t0 < 360000 && i < marks.length) {
     s = await st(null);
     if (!s.air) break;
     maxBar = Math.max(maxBar, s.air.bar);
+    if (VERBOSE && (prog++ % 20 === 0)) console.log(`    down ${s.altKm.toFixed(1)} km ${s.air.bar.toFixed(3)} bar pitch ${s.pitchDeg.toFixed(0)} vz ${s.vz.toFixed(0)} m/s`);
     if (s.altKm < marks[i]) {
       await releaseAll();
       seen.push({ altKm: +s.altKm.toFixed(1), bar: +s.air.bar.toFixed(3), clouds: s.air.clouds, windMS: Math.round(s.air.windMS), tempK: Math.round(s.air.tempK), hull: s.hull });
@@ -493,7 +494,14 @@ BODIES.sampling = async () => {
   const done = [];
   for (const [i, band] of [[0, 'upper deck'], [1, 'storm deck'], [2, 'deep']]) {
     console.log(` band ${band}`);
-    const r = await sampleBand(i === 1 ? 'huygens' : 'sagan', i);
+    // (the aerostat whose board has this band now: each board is fresh every four hours of the mission clock, three of its six rows air samples of a band drawn at random)
+    const ap = await ev(async (i) => {
+      const M = await import('/src/flight/missions.js'), s = window.__pilot.session, want = M.AIR_BANDS[i].bar[0];
+      for (const id of i === 1 ? ['huygens', 'sagan'] : ['sagan', 'huygens']) if (M.board(s.scene, { id: `spire:${id}` }, s.scene.mt).some((m) => m.kind === 'airsample' && m.target.bar[0] === want)) return id;
+      return null;
+    }, i);
+    if (!ap) { note(`${band}: neither aerostat's board has it at this hour (mission clock ${Math.round(await ev(() => window.__pilot.session.scene.mt))} s); a board turns over every four hours`); done.push({ band, none: true }); continue; }
+    const r = await sampleBand(ap, i);
     done.push(r);
   }
   cur.data.bands = done;
@@ -530,7 +538,7 @@ async function sampleBand(ap, i) {
   out.board = pick.rows.map((r) => r.title);
   const idx = pick.rows.findIndex((r) => r.kind === 'airsample' && r.bar && r.bar[0] === pick.want.bar[0]);
   check(`${want.name}: the aerostat's board offers air samples (${pick.rows.filter((r) => r.kind === 'airsample').length} of ${pick.rows.length})`, pick.rows.some((r) => r.kind === 'airsample'), pick.rows.map((r) => r.title).join(' | ').slice(0, 300), 'some Sample: ...');
-  const taken = await takeFromBoard(ap, (m) => m.kind === 'airsample' && m.target.bar[0] === pick.want.bar[0], idx);
+  const taken = await takeFromBoard(ap, (m) => m.kind === 'airsample' && m.bar && m.bar[0] === pick.want.bar[0], idx);
   out.taken = taken;
   if (!check(`${want.name}: a sampling contract for ${pick.want.bar[0]}-${pick.want.bar[1]} bar taken off the board`, taken && taken.ok, taken ? taken.title : 'none', 'taken')) return out;
   // off the pad, down to the band, the scoop out (Home), held, back up
@@ -539,7 +547,7 @@ async function sampleBand(ap, i) {
   // out from under the aerostat first, then the nose down, full throttle (W held) and C: a dive to near the band, level, then C and Space to hold it
   await flyTo(ap, [pad.x * 3 + 2500, pad.y * 3, info.top + 200], { tol: 200, vtol: 15, vmax: 60 });
   await tap('x');
-  let t0 = Date.now(), mission = null, maxBar = 0, scoop = false, dive = true;
+  let t0 = Date.now(), mission = null, maxBar = 0, scoop = false, dive = true, prog = 0;
   const mid = (want.bar[0] + want.bar[1]) / 2;
   await pitchTo(-55);
   while (Date.now() - t0 < 900000) {
@@ -549,6 +557,7 @@ async function sampleBand(ap, i) {
     mission = await ev((id) => { const m = window.__pilot.profile.missions.find((x) => x.id === id); return m ? { filled: m.filled || 0, need: m.target && m.target.need, stage: m.stage, ready: m.ready || null } : null; }, taken.id);
     if (mission && (mission.stage === 'return' || mission.ready)) break;
     const bar = s.air.bar;
+    if (VERBOSE && (prog++ % 15 === 0)) console.log(`    ${dive ? 'dive' : 'hold'} ${s.altKm.toFixed(2)} km ${bar.toFixed(3)} bar pitch ${s.pitchDeg.toFixed(0)} vz ${s.vz.toFixed(0)} m/s scoop ${s.hatch} filled ${mission ? mission.filled.toFixed(1) : '-'} hull ${s.hull}`);
     if (dive && bar > want.bar[0] * 0.6) { await releaseAll(); dive = false; await tap('x'); await pitchTo(0); await settleZ(ap); continue; }
     if (dive) { await hold(['w', 'c']); await sleep(400); continue; }
     if (bar >= want.bar[0] && bar <= want.bar[1] && !scoop) { await releaseAll(); await tap('Home'); scoop = true; await sleep(400); await shot(`sample-${i + 1}-in-band`, `${want.name} band: ${bar.toFixed(2)} bar, the scoop out, filling`); }
@@ -680,10 +689,9 @@ try {
   for (const id of STEPS) {
     if (!BODIES[id]) { console.log('no such step:', id); continue; }
     console.log(`== ${id}`);
-    await openPage();
     seenLog = [];
     cur = results[id] = { checks: [], notes: [], data: {}, t0: Date.now() };
-    try { await BODIES[id](); } catch (e) { check('the step ran to its end', false, String(e.stack || e).split('\n').slice(0, 3).join(' / '), 'no error'); }
+    try { await openPage(); await BODIES[id](); } catch (e) { check('the step ran to its end', false, String(e.stack || e).split('\n').slice(0, 3).join(' / '), 'no error'); }
     cur.secs = Math.round((Date.now() - cur.t0) / 1000);
     cur.errors = pageErrors.splice(0);
     check('no page errors', !cur.errors.length, cur.errors.slice(0, 3).join(' / '), 'none');

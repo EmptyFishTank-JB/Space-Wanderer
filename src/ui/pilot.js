@@ -124,7 +124,7 @@ import { roomPoint } from '../walk/world.js';
 import { packSession, unpackSession, loadFlight, saveFlight } from '../flight/savegame.js';
 import { planArrival, jumpSave, fuelForSave, jumpView, arrivalTick } from '../flight/continuum.js'; // (Continuum's jump: one live system, the destination made ready during the trip, an atomic switch, no saves mid-jump)
 import { toggleBookmark, isBookmarked } from '../flight/bookmarks.js';
-import { IDLE, TARGET_KM, RECALL_M, CMD_OF, FIXED_KEYS, placeOf, keyNames, PANEL_KEYS, MAP_KEYS, FSS_KEYS, DOCK_KEYS, FAUNA_KM, dockReply } from './pilot/consts.js'; // (the command tables, the screens' own keys, the shared ranges)
+import { IDLE, TARGET_KM, RECALL_M, CMD_OF, FIXED_KEYS, placeOf, keyNames, PANEL_KEYS, MAP_KEYS, FSS_KEYS, DOCK_KEYS, FAUNA_KM, dockReply, leaveHelmLine } from './pilot/consts.js'; // (the command tables, the screens' own keys, the shared ranges)
 import { travelOps } from './pilot/travel.js';
 import { freeCamOps } from './pilot/freecam.js';
 import { waypointOps } from './pilot/waypoints.js';
@@ -2068,7 +2068,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
           walk.say(c.mode === 'docked' || c.mode === 'landed' ? `You get up from the seat. The airlock is ${shipType().id === 'linnet' ? 'just behind you' : shipType().id === 'latchwing' ? 'at the stern, through engineering and the pressure hatch' : 'aft, to port'}` : 'You leave the seat. The ship holds its course', 3);
           return;
         }
-        if (flying === 'ship') { flying = null; session.look = null; seatWalker(); save(); walk.say('You leave the helm. The ship holds its course', 3); return; }
+        if (flying === 'ship') { flying = null; session.look = null; seatWalker(); save(); walk.say(leaveHelmLine(c), 3); return; } // (down, it holds no course: pilot/consts.js)
         const h = nearHome(c);
         if (h.ok) return stow(flying);
         return say(`Take ${c.kind === 'skiff' ? 'the skiff back under the ship\'s bay' : 'the rover back to the ship\'s lift'} first (${Math.round(h.d)} m away)`, 3);
