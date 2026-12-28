@@ -154,7 +154,7 @@ const put = (s, h, pitch, head) => p.evaluate(async ([s, h, pitch, head, CAM, SU
 }, [s, h, pitch, head, CAM, SUNWARD]);
 
 const frames = (n) => p.evaluate(async (n) => { const goal = window.__frames + n; await new Promise((ok) => { const t = () => (window.__frames >= goal ? ok() : setTimeout(t, 50)); t(); }); }, n);
-const stats = () => p.evaluate(() => { const r = window.__pilot.renderer, s = (r && r.stats) || {}; return { sea: s.gpuSea && s.gpuSea.ok, rb: s.gpuFrame && s.gpuFrame.readbacks, tail: s.gpuFrame && s.gpuFrame.tail }; });
+const stats = () => p.evaluate(() => { const r = window.__pilot.renderer, s = (r && r.stats) || {}; return { seaMs: s.gpuSea && s.gpuSea.ms, sea: s.gpuSea && s.gpuSea.ok, rb: s.gpuFrame && s.gpuFrame.readbacks, tail: s.gpuFrame && s.gpuFrame.tail }; });
 
 /** The 320 x 180 cell of a 960 x 540 picture (each cell's middle pixel). */
 function cellOf(buf) {
