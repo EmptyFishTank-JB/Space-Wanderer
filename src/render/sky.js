@@ -16,7 +16,7 @@
 // from wherever you are, at any distance, so from Sol the bright stars are
 // where they are in Earth's sky.
 import { nebulaeNear, starVariant } from '../space/galaxy.js';
-import { MW, CATALOG, densityAt, starsInCube } from '../space/milkyway.js';
+import { MW, CATALOG, densityAt, starsInCube, galaxyModel } from '../space/milkyway.js';
 import { bandMap, bandMapJob, bandPointsJob, bandLight, applyFrame } from './skyband.js';
 import { hex, hash, strHash } from './gfx.js';
 
@@ -54,7 +54,7 @@ export function skyFor(seed, sys, space) {
  * made whole, a new system's sky is a 50-90 ms stall.
  */
 export function* skyJob(seed, sys, space) {
-  const key = `${seed}|${sys.id}`;
+  const key = `${galaxyModel()}|${seed}|${sys.id}`; // (the map's version: the band and the far stars are its)
   const hit = cache.get(key);
   if (hit) return hit;
   const sky = yield* milkyWaySky(seed, sys, space);
@@ -70,7 +70,7 @@ function keep(key, sky) {
 
 const PC10 = 32.6156; // ly in 10 parsecs, where a star's absolute magnitude is its brightness
 const MAXLUM = new WeakMap();
-let SOL_LIGHT = null; // the band's light seen from Sol, what every Milky Way sky's faint field is measured against
+const SOL_LIGHT = new Map(); // the band's light seen from Sol (a map's version each), what every Milky Way sky's faint field is measured against
 /** The most luminous a star of each class can be (its own or any of its variants', at the 1.5 the hash can give). */
 function classMaxLum(space) {
   let m = MAXLUM.get(space);
@@ -81,6 +81,7 @@ function classMaxLum(space) {
   MAXLUM.set(space, m);
   return m;
 }
+const solLight = () => { const m = galaxyModel(); if (!SOL_LIGHT.has(m)) SOL_LIGHT.set(m, bandLight(bandMap([0, 0, 0]))); return SOL_LIGHT.get(m); };
 const SOL_BRIGHT = 2; // Earth's sky has only a few dozen stars brighter than this, the brightest of them the catalog's
 
 /**
@@ -170,7 +171,7 @@ function* milkyWaySky(seed, sys, space) {
   yield;
   // (the faint field of distant stars follows the galaxy's light too, against Sol's: sparse out on the rim, thick in
   // the bulge)
-  const field = Math.max(0.12, Math.min(1.6, bandLight(map) / (SOL_LIGHT ??= bandLight(bandMap([0, 0, 0]))))); // (Sol's light worked out once, whatever the map cache has let go)
+  const field = Math.max(0.12, Math.min(1.6, bandLight(map) / solLight())); // (Sol's light worked out once, whatever the map cache has let go)
   const points = yield* bandPointsJob(map, F);
   return { stars, nebulae, coreAz: core.az, coreEl: core.el, asterisms, band: { map, points, field } };
 }

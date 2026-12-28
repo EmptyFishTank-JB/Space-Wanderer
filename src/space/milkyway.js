@@ -20,6 +20,17 @@
 // `mw1:cx.cy.cz.n` (n the draw, so a star left out never moves another's id). The real stars near Sol (and the best-known
 // ones farther out) are a catalog placed where they are, ids `real:<key>` ('real:sol'); generated stars keep out of the
 // bubble the catalog covers. Pure: no DOM.
+//
+// Two versions of the top-down map (the galaxy's world model, docs/galmap-mw/README.md). 'milky-way-v1', the first: Reid's arms
+// each drawn over the stretch of azimuth it was given, which left every arm on one side of the core, wrapped round it like a
+// nautilus shell, with Sagittarius-Carina and Norma-Outer bent into near circles past their kinks, and a bulge 8,000 ly round.
+// 'milky-way-v2' (new careers): a barred spiral, four arms at one pitch (MW2.pitch) each wound from near the bar's ends out to
+// the rim, crossing Sol's azimuth where Reid puts them (Scutum-Centaurus and Perseus the major pair, 180 degrees apart; Sagittarius-Carina
+// and Norma-Outer the minor, Norma becoming the Outer arm a turn out), the Local Arm as before, a smaller bulge and a
+// flat-ended bar. Within MW2.keepLy of Sol v2's map is v1's to the byte (blended to v2 over MW2.blendLy), so the stars
+// round Sol, everything settled and the catalog's neighbors, are the same in both; farther out the stars follow the new map.
+// A career keeps the version it began in (world.js careerGalaxy): saves made before v2 stay on v1. galaxyModel() is the
+// one in use; the caches below are each kept per version.
 import { hashString, seedRng, rand } from '../sim/rng.js';
 
 export const MW = {
@@ -46,6 +57,24 @@ export const MW = {
 const D2R = Math.PI / 180;
 const KPC = MW.R0 / 8.15; // light-years to a kiloparsec, at Reid's 8.15 kpc to the center
 
+/** The map's versions (the galaxy's world model), oldest first; a new career's is MW_MODEL_DEFAULT. */
+export const MW_MODELS = ['milky-way-v1', 'milky-way-v2'];
+export const MW_MODEL_DEFAULT = 'milky-way-v2';
+let MODEL = MW_MODEL_DEFAULT;
+/** The version in use (the career's: world.js careerGalaxy sets it as the career loads). */
+export const galaxyModel = () => MODEL;
+/** Use a version of the map (an unknown one is refused: the version in use is kept). Returns the version in use. */
+export function setGalaxyModel(id) {
+  if (MW_MODELS.includes(id)) MODEL = id;
+  return MODEL;
+}
+/**
+ * v2's shape: the arms' one pitch (deg), how far from Sol (ly) its map is v1's exactly and over how much more it blends to
+ * its own, the bulge's radius on the map (ly: the thickening in height, heightFalloff, is MW.bulgeR in both), the disk's
+ * scale length (ly) and the bar's half-width (ly: its half-length MW.barHalfLen).
+ */
+export const MW2 = { pitch: 11, keepLy: 8000, blendLy: 8000, bulgeR: 3800, diskH: 13000, barHalfWid: 2700 };
+
 /**
  * The arms, Reid et al. 2019 table 2: where each kinks (azimuth βk from the Sun's direction, the way the disk turns, and
  * radius Rk, kpc), its pitch inside and outside the kink (ψ, deg) and its width (kpc); the azimuths it's drawn over;
@@ -71,6 +100,36 @@ export function polar(x, y) {
 }
 /** A point in the plane from galactocentric radius (ly) and azimuth β (deg). */
 export const fromPolar = (R, beta) => [MW.core[0] - R * Math.cos(beta * D2R), MW.core[1] + R * Math.sin(beta * D2R)];
+/**
+ * v2's four arms: each one log spiral at MW2.pitch, R(β) = R0 exp(-β tan ψ), R0 where it crosses Sol's azimuth (β = 0): Reid's
+ * own arm there (armRadius(arm, 0)), so near Sol the arms are where the masers put them; `rin` (kpc) where it starts, near the
+ * bar's ends, fading in over the next 1.5 kpc; `k` its strength, `w` its width (kpc) as Reid's. The Local Arm is v1's.
+ */
+export const ARMS2 = [
+  { name: 'Scutum-Centaurus', k: 1, R0: armRadius(ARMS[0], 0), w: 0.3, rin: 3.9 },
+  { name: 'Perseus', k: 1, R0: armRadius(ARMS[1], 0), w: 0.36, rin: 3.9 },
+  { name: 'Sagittarius-Carina', k: 0.62, R0: armRadius(ARMS[2], 0), w: 0.27, rin: 3.6 },
+  { name: 'Norma-Outer', k: 0.62, R0: armRadius(ARMS[3], 0), w: 0.24, rin: 3.4 },
+];
+const TAN2 = Math.tan(MW2.pitch * D2R);
+/** A v2 arm's radius (ly) at a galactocentric azimuth β (deg, unwrapped: β - 360 is a turn farther out). */
+export const armRadius2 = (arm, beta) => arm.R0 * Math.exp(-beta * D2R * TAN2);
+/** The azimuths (deg, unwrapped) a v2 arm is drawn over: from its start near the bar out to the rim. */
+export const armSpan2 = (arm) => ({ to: Math.log(arm.R0 / (arm.rin * KPC)) / (D2R * TAN2), from: Math.log(arm.R0 / MW.radius) / (D2R * TAN2) });
+
+/**
+ * The arms' names along them, for the map's labels: [{ name, R (ly), beta (deg) }] every 25 degrees of each arm in the version
+ * in use (inside 0.25 and 0.95 of the way out).
+ */
+export function armMarks() {
+  const out = [], put = (name, R, b) => { if (R >= 0.25 * MW.R0 && R <= 0.95 * MW.radius) out.push({ name, R, beta: b }); };
+  if (MODEL === 'milky-way-v1') { for (const A of ARMS) for (let b = A.from + 15; b <= A.to - 10; b += 25) put(A.name, armRadius(A, b), b); return out; }
+  for (const A of ARMS2) { const sp = armSpan2(A); for (let b = sp.from + 15; b <= sp.to - 30; b += 25) put(A.name, armRadius2(A, b), b); }
+  const L = ARMS[4];
+  for (let b = L.from + 15; b <= L.to - 10; b += 25) put(L.name, armRadius(L, b), b);
+  return out;
+}
+
 /**
  * The bar's angle φ (deg) to the line from the core to Sol, its near end on the positive-longitude side: the one that puts
  * the near end (half its length out) at galactic longitude MW.barTipLon as seen from Sol.
@@ -104,7 +163,8 @@ const noise2 = (x, y, s) => noise3(x, y, 0.5, s);
  * The arms at a point in the plane: { arm (0..1, the strongest), dust (0..1, on the arms' inner edges), name (the arm it's
  * in, or null) }.
  */
-export function armsAt(x, y) {
+export function armsAt(x, y, model = MODEL) {
+  if (model !== 'milky-way-v1') return armsAt2(x, y);
   const { R, beta } = polar(x, y);
   let arm = 0, dust = 0, name = null;
   if (R < 0.6 * KPC || R > MW.radius) return { arm, dust, name };
@@ -123,29 +183,82 @@ export function armsAt(x, y) {
   }
   return { arm: clamp01(arm), dust: clamp01(dust), name };
 }
+/** v2's arms at a point in the plane (armsAt's): the four wound arms, each turn of each, and v1's Local Arm. */
+function armsAt2(x, y) {
+  const { R, beta } = polar(x, y);
+  let arm = 0, dust = 0, name = null;
+  if (R < 0.6 * KPC || R > MW.radius) return { arm, dust, name };
+  const add = (k, Ra, sig, ends, nm) => {
+    const d = (R - Ra) / sig, v = k * Math.exp(-0.5 * d * d) * ends;
+    if (v > arm) { arm = v; name = v > 0.35 ? nm : name; }
+    const dl = (R - (Ra - sig * 0.9)) / (sig * 0.45); // (the dust a little inside the arm, on its inner edge)
+    dust = Math.max(dust, k * Math.exp(-0.5 * dl * dl) * ends);
+  };
+  for (const A of ARMS2) {
+    const r0 = A.rin * KPC;
+    for (let t = -2; t <= 2; t++) {
+      const Ra = armRadius2(A, beta + 360 * t);
+      if (Ra < 0.75 * r0 || Ra > MW.radius * 1.1) continue;
+      const sig = A.w * KPC * (0.75 + 0.35 * (Ra / MW.R0));
+      add(A.k, Ra, sig, smooth(clamp01((Ra - 0.85 * r0) / (1.5 * KPC))), A.name);
+    }
+  }
+  const L = ARMS[4]; // (the Local Arm, the Orion Spur, as v1 has it: a short spur between Sagittarius and Perseus)
+  for (const b of [beta - 360, beta, beta + 360]) {
+    if (b < L.from - 30 || b > L.to + 30) continue;
+    const Ra = armRadius(L, b), sig = L.w * KPC * (0.75 + 0.35 * (Ra / MW.R0));
+    add(L.k, Ra, sig, clamp01(1 - Math.max(L.from - b, b - L.to, 0) / 30), L.name);
+  }
+  return { arm: clamp01(arm), dust: clamp01(dust), name };
+}
 
-let MAP = null;
-/** The top-down density map, baked once: { size, data (RGBA), sample(x, y) → { r, g, b } (0..1, bilinear) }. */
-export function galaxyMap() {
-  if (MAP) return MAP;
-  const N = MW.mapPx, data = new Uint8Array(N * N * 4);
+/** One texel of v1's map (its old stars, arms, dust: 0..255 each) at a point in the plane (ly). */
+function texelV1(x, y, ax) {
+  const dx = x - MW.core[0], dy = y - MW.core[1], r = Math.hypot(dx, dy);
+  if (r >= MW.radius) return [0, 0, 0];
+  const edge = clamp01((MW.radius - r) / (MW.radius * 0.22));
+  const bulge = Math.exp(-(r * r) / (MW.bulgeR * MW.bulgeR));
+  const along = dx * ax[0] + dy * ax[1], across = -dx * ax[1] + dy * ax[0];
+  const bar = 0.75 * Math.exp(-((across / MW.barHalfWid) ** 2 + (along / MW.barHalfLen) ** 2));
+  const clump = 0.65 + 0.7 * noise2(x * 0.00016 + 13.7, y * 0.00016 - 9.2, 7);
+  const disk = 0.42 * Math.exp(-r / 21000);
+  const A = armsAt(x, y, 'milky-way-v1');
+  return [Math.round(clamp01((bulge + bar + disk) * edge) * 255), Math.round(clamp01(A.arm * clump * 0.9 * edge * (1 - bulge * 0.6)) * 255), Math.round(clamp01(A.dust * Math.exp(-r / 22000) * 1.6 * clump * edge) * 255)];
+}
+/**
+ * One texel of v2's own map (before the blend into v1's round Sol): a disk falling off over MW2.diskH (as bright as v1's at Sol), a
+ * bulge MW2.bulgeR round, a bar with flat ends (its brightness along it a fourth-power fall), the wound arms.
+ */
+function texelV2(x, y, ax) {
+  const dx = x - MW.core[0], dy = y - MW.core[1], r = Math.hypot(dx, dy);
+  if (r >= MW.radius) return [0, 0, 0];
+  const edge = clamp01((MW.radius - r) / (MW.radius * 0.22));
+  const bulge = 0.5 * Math.exp(-(r * r) / (MW2.bulgeR * MW2.bulgeR));
+  const along = dx * ax[0] + dy * ax[1], across = -dx * ax[1] + dy * ax[0];
+  const bar = 0.5 * Math.exp(-((across / MW2.barHalfWid) ** 2) - (along / MW.barHalfLen) ** 4);
+  const clump = 0.65 + 0.7 * noise2(x * 0.00016 + 13.7, y * 0.00016 - 9.2, 7);
+  const disk = 0.42 * Math.exp(-MW.R0 / 21000) * Math.exp((MW.R0 - r) / MW2.diskH); // (v1's at Sol's radius)
+  const A = armsAt2(x, y), inner = clamp01(bulge * 2);
+  return [Math.round(clamp01((bulge + bar + disk) * edge) * 255), Math.round(clamp01(A.arm * clump * 0.9 * edge * (1 - inner * 0.6)) * 255), Math.round(clamp01(A.dust * Math.exp(-r / 22000) * 1.6 * clump * edge) * 255)];
+}
+
+const MAPS = new Map();
+/**
+ * The top-down density map of the version in use (or `model`), baked once each: { model, size, data (RGBA), sample(x, y) → { r, g, b }
+ * (0..1, bilinear) }. v2's: within MW2.keepLy of Sol v1's texels exactly, blending to its own over the next MW2.blendLy.
+ */
+export function galaxyMap(model = MODEL) {
+  const hit = MAPS.get(model);
+  if (hit) return hit;
+  const N = MW.mapPx, data = new Uint8Array(N * N * 4), v2 = model !== 'milky-way-v1';
   // the bar's axis: from the core toward its near end, at azimuth BAR_PHI (its tip at longitude +28° from Sol)
   const nearEnd = fromPolar(1, BAR_PHI), ax = [nearEnd[0] - MW.core[0], nearEnd[1] - MW.core[1]];
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = MW.core[0] + ((i + 0.5) / N - 0.5) * MW.mapSize, y = MW.core[1] + ((j + 0.5) / N - 0.5) * MW.mapSize, o = (j * N + i) * 4;
-    const dx = x - MW.core[0], dy = y - MW.core[1], r = Math.hypot(dx, dy);
     data[o + 3] = 255;
-    if (r >= MW.radius) continue;
-    const edge = clamp01((MW.radius - r) / (MW.radius * 0.22));
-    const bulge = Math.exp(-(r * r) / (MW.bulgeR * MW.bulgeR));
-    const along = dx * ax[0] + dy * ax[1], across = -dx * ax[1] + dy * ax[0];
-    const bar = 0.75 * Math.exp(-((across / MW.barHalfWid) ** 2 + (along / MW.barHalfLen) ** 2));
-    const clump = 0.65 + 0.7 * noise2(x * 0.00016 + 13.7, y * 0.00016 - 9.2, 7);
-    const disk = 0.42 * Math.exp(-r / 21000);
-    const A = armsAt(x, y);
-    data[o] = Math.round(clamp01((bulge + bar + disk) * edge) * 255);
-    data[o + 1] = Math.round(clamp01(A.arm * clump * 0.9 * edge * (1 - bulge * 0.6)) * 255);
-    data[o + 2] = Math.round(clamp01(A.dust * Math.exp(-r / 22000) * 1.6 * clump * edge) * 255);
+    const w = v2 ? smooth(clamp01((Math.hypot(x, y) - MW2.keepLy) / MW2.blendLy)) : 0; // (how much of v2's own: none near Sol)
+    const a = w < 1 ? texelV1(x, y, ax) : null, b = w > 0 ? texelV2(x, y, ax) : null;
+    for (let c = 0; c < 3; c++) data[o + c] = !b ? a[c] : !a ? b[c] : Math.round(a[c] + (b[c] - a[c]) * w);
   }
   const sample = (x, y) => {
     const u = (x - MW.core[0]) / MW.mapSize + 0.5, v = (y - MW.core[1]) / MW.mapSize + 0.5;
@@ -155,7 +268,9 @@ export function galaxyMap() {
     const at = (c) => { const a = data[(y0 * N + x0) * 4 + c], b = data[(y0 * N + x1) * 4 + c], d = data[(y1 * N + x0) * 4 + c], e = data[(y1 * N + x1) * 4 + c]; return (a + (b - a) * tx + (d - a + (e - d - (b - a)) * tx) * ty) / 255; };
     return { r: at(0), g: at(1), b: at(2) };
   };
-  return (MAP = { size: N, data, sample });
+  const M = { model, size: N, data, sample };
+  MAPS.set(model, M);
+  return M;
 }
 
 /** How the disk thins with height at a point (0..1): a thin disk thickening into the bulge, and a thick disk. */
@@ -180,10 +295,10 @@ export function densityAt(p, smoothed = false) {
   const noise = smoothed ? 1 : 0.65 + 0.7 * noise3(p[0] * 0.0045, p[1] * 0.0045, p[2] * 0.0045, 11);
   return { density: ((m.r + m.g * 0.55) * h * noise + haloAt(p[0], p[1], p[2])) / SOL_DENSITY(), arm: clamp01(m.g * h), dust: clamp01(m.b * h) };
 }
-let solD = 0;
+const solD = new Map();
 function SOL_DENSITY() {
-  if (!solD) { const m = galaxyMap().sample(0, 0); solD = (m.r + m.g * 0.55) * (1 + MW.thickK) + haloAt(0, 0, 0); }
-  return solD;
+  if (!solD.has(MODEL)) { const m = galaxyMap().sample(0, 0); solD.set(MODEL, (m.r + m.g * 0.55) * (1 + MW.thickK) + haloAt(0, 0, 0)); }
+  return solD.get(MODEL);
 }
 
 /** A Poisson draw (Knuth's, for small means; normal approximation above 40). */
@@ -215,7 +330,7 @@ const cubeCache = new Map();
  * Seeded by the galaxy's seed and the cube, so every visit finds the same stars in the same order.
  */
 export function starsInCube(seed, cx, cy, cz, space) {
-  const key = `${MW.id}|${seed}|${cx}|${cy}|${cz}`;
+  const key = `${MODEL}|${seed}|${cx}|${cy}|${cz}`; // (the map's version too: its seed is the galaxy's name, the same in both)
   const hit = cubeCache.get(key);
   if (hit) return hit;
   const C = MW.cubeLy, mid = [(cx + 0.5) * C, (cy + 0.5) * C, (cz + 0.5) * C];
