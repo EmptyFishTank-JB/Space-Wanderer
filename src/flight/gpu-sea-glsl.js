@@ -630,6 +630,20 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
       float sf = coastTex(0, cg).g;
       if (sf > 0.0) surfV = sf * smv(0.35 + h / uS[SH_FLG].z) * smv((fade2G(xy.x * 0.3 + 7.0, xy.y * 0.3 + 101.0, clk.z) + sf - 0.55) / max(0.2, min(0.5, foot * 0.2)));
     }
+    // breakers where a beach's shelf shoals (docs/coast-blur, card only): a shore drawn by its distance (BED.BEACH), the water shallower than the waves can stand (breaking from about 1.3 times the swell's
+    // height, crest to trough, and a meter more for the bores' run in, down to the swash), bores of foam a wavelength apart (the shallow water's: 6.3 s times sqrt(g d)) running in to the beach once a wash period, each a sharp front with a fading wake, broken up along
+    // the shore; their mean coverage where the lines are under a few pixels, so they never shimmer or switch
+    if (int(uS[SH_COAST].x + 0.5) == 2) {
+      float Aw = max(uS[SH_FLG].z, 0.05), fS = sShoreFine(d);
+      if (fS >= 0.0 && dep < 2.6 * Aw + 1.2 && fS < S_REACH) {
+        float kb = smv((2.6 * Aw + 1.2 - dep) / (1.3 * Aw + 0.6)) * (1.0 - smv((fS - 0.6 * S_REACH) / (0.4 * S_REACH)));
+        float Sb = 6.3 * sqrt(9.81 * max(dep, 0.4)), ph = fS / Sb + clk.w / S_TAU + 0.3 * detailN(xy.x * 0.004 + 61.0, xy.y * 0.004), v = ph - floor(ph);
+        float line = smv((v - 0.45) / 0.5) * smv((v - 0.45) / 0.5) * (1.0 - smv((v - 0.965) / 0.035));
+        float kAA = clamp(Sb / (foot * 4.0) - 1.0, 0.0, 1.0);
+        float brk = kb * mix(0.2, line, kAA) * smv((detailN(xy.x * 0.05 + 17.0, xy.y * 0.05 + 5.0) - 0.25) / 0.3);
+        surfV = max(surfV, brk * 0.9);
+      }
+    }
     float F0;
     vec3 c = seaLightN(Wc, bedK, n, u, v, L, sig2, uS[SH_SKY].xyz, uS[SH_SKY].w, lit, wcap, F0);
     // the lamps' pools

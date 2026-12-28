@@ -117,7 +117,10 @@ const findCoast = (s) => p.evaluate(async (s) => {
     window.__coast = { c, sea };
     // (the moment: the first, a quarter hour at a time over three days, when the star stands at the coast as it does at mid-morning: its dot with up 0.6)
     const ses = pl.session, sc = ses.scene;
-    for (let k = 0; k < 864 && Math.abs(V.dot(c, W.toBody(body, V.norm(V.mul(body.c, -1)))) - 0.6) > 0.04; k++) { const T = ses.t + 300; ses.t = T; sc.t = T; W.advance(sc, ses.mt0 + T); }
+    const T0 = ses.t, sunAt = () => V.dot(c, W.toBody(body, V.norm(V.mul(body.c, -1))));
+    let bestT = T0, bestS = -2;
+    for (let k = 0; k < 864 && Math.abs(sunAt() - 0.6) > 0.04; k++) { if (sunAt() > bestS) { bestS = sunAt(); bestT = ses.t; } const T = ses.t + 300; ses.t = T; sc.t = T; W.advance(sc, ses.mt0 + T); }
+    if (Math.abs(sunAt() - 0.6) > 0.04) { ses.t = bestT; sc.t = bestT; W.advance(sc, ses.mt0 + bestT); } // (a winter's high latitude: the star's highest in the three days)
     window.__T = ses.t;
     const Lb2 = W.toBody(body, V.norm(V.mul(body.c, -1)));
     const ll = G.latLonOfDir(body, c);
@@ -127,12 +130,12 @@ const findCoast = (s) => p.evaluate(async (s) => {
 }, s);
 
 /** The view: h km over the sea, the eye a way out from the coast (seaward), looking `pitch` degrees down, heading `head` degrees off straight at the coast. */
-const put = (s, h, pitch, head) => p.evaluate(async ([s, h, pitch, head, CAM, SUNWARD]) => {
+const put = (s, h, pitch, head) => p.evaluate(async ([s, h, pitch, head, CAM, SUNWARD, BACK]) => {
   const W = await import('/src/flight/world3d.js'), pl = window.__pilot, sc = pl.session.scene, body = sc.byId[s.body], sh = pl.session.ship, V = W.v3;
   const km = (d) => d / body.R, mv = (n, t, d) => V.norm(V.add(V.mul(n, Math.cos(km(d))), V.mul(t, Math.sin(km(d)))));
   const { c, sea } = window.__coast;
   // (the eye over the water where the line of sight at the sweep's middle pitch meets the coast: out by h / tan(pitch) km, at least 0.3 km)
-  const back = Math.max(0.3, Math.min(400, h / Math.tan(((h > 100 ? 35 : h > 10 ? 22 : h > 1 ? 14 : 6) * Math.PI) / 180) * 0.8)); // (the height's own pitch: the eye stays put through a sweep)
+  const back = BACK !== '' ? +BACK : Math.max(0.3, Math.min(400, h / Math.tan(((h > 100 ? 35 : h > 10 ? 22 : h > 1 ? 14 : 6) * Math.PI) / 180) * 0.8)); // (the height's own pitch: the eye stays put through a sweep)
   const n = mv(c, sea, back), toC = V.norm(V.sub(V.mul(sea, -1), V.mul(n, V.dot(V.mul(sea, -1), n))));
   if (SUNWARD) { const Lb = W.toBody(body, V.norm(V.mul(body.c, -1))), t = V.sub(Lb, V.mul(n, V.dot(Lb, n))); if (V.len(t) > 1e-6) toC.splice(0, 3, ...V.norm(t)); }
   const side = V.norm(V.cross(n, toC)), a = (head * Math.PI) / 180, hd = V.norm(V.add(V.mul(toC, Math.cos(a)), V.mul(side, Math.sin(a))));
@@ -151,10 +154,21 @@ const put = (s, h, pitch, head) => p.evaluate(async ([s, h, pitch, head, CAM, SU
     pl.session.views.ship = 'chase';
   }
   return { back: +back.toFixed(2), wet: W.wetAt(body, n), bedM: W.bedDepthM(body, n) };
-}, [s, h, pitch, head, CAM, SUNWARD]);
+}, [s, h, pitch, head, CAM, SUNWARD, opt('--back', '')]);
 
+/** --time: the frame's milliseconds (median of n frames' spacing, the clock held: the card's work shows in it; SwiftShader's here). */
+const TIME = args.includes('--time');
+const frameMs = (n) => p.evaluate(async (n) => {
+  const pn = window.__realNow || (window.__realNow = performance.now.bind(performance)), T = [];
+  const goal = window.__frames + n + 1;
+  let last = window.__frames;
+  await new Promise((ok) => { const t = () => { if (window.__frames !== last) { last = window.__frames; T.push(pn()); } if (window.__frames >= goal) ok(); else setTimeout(t, 2); }; t(); });
+  const d = []; for (let i = 1; i < T.length; i++) d.push(T[i] - T[i - 1]);
+  d.sort((a, b) => a - b);
+  return +d[d.length >> 1].toFixed(1);
+}, n);
 const frames = (n) => p.evaluate(async (n) => { const goal = window.__frames + n; await new Promise((ok) => { const t = () => (window.__frames >= goal ? ok() : setTimeout(t, 50)); t(); }); }, n);
-const stats = () => p.evaluate(() => { const r = window.__pilot.renderer, s = (r && r.stats) || {}; return { seaMs: s.gpuSea && s.gpuSea.ms, sea: s.gpuSea && s.gpuSea.ok, rb: s.gpuFrame && s.gpuFrame.readbacks, tail: s.gpuFrame && s.gpuFrame.tail }; });
+const stats = () => p.evaluate(() => { const r = window.__pilot.renderer, s = (r && r.stats) || {}; return { seaMs: s.gpuSea && s.gpuSea.ms, sea: s.gpuSea ? s.gpuSea.ok || s.gpuSea.reason : 'none (the processor\'s frame?)', path: window.__pilot.renderer && window.__pilot.renderer.F ? 'gpu' : 'cpu', rb: s.gpuFrame && s.gpuFrame.readbacks, tail: s.gpuFrame && s.gpuFrame.tail }; });
 
 /** The 320 x 180 cell of a 960 x 540 picture (each cell's middle pixel). */
 function cellOf(buf) {
@@ -210,7 +224,7 @@ try {
       await p.waitForFunction(() => window.__pilot && window.__pilot.session && window.__pilot.session.scene, null, { timeout: 180000 });
       await p.evaluate(async () => { try { (await import('/src/render/gpu/context.js')).setWarmLimitsForTest(36e5, 9e5, 36e5); } catch { /* fine */ } });
       await p.evaluate(HOLD); await p.evaluate(() => window.__holdReady);
-      if (s.tv && s.tv !== 1) await p.evaluate(() => { window.__holdAll = true; window.__still = true; }); // (version 3 and 4's ground takes this software card past the frame watchdog's 1.5 s: the clock held from here on, as wx-ground-shots.mjs does)
+      await p.evaluate(() => { window.__holdAll = true; window.__still = true; }); // (the clock held from here on, as wx-ground-shots.mjs does: a software card's frames past the watchdog's 1.5 s would hand the game to the processor, whose sea is another picture)
       await p.waitForTimeout(2500);
       await p.evaluate(async () => { try { const P = await import('/src/flight/world-prep.js'); P.PREP.budgetMs = 40; P.PREP.nearK = 1; } catch { /* fine */ } });
       lastKey = key;
@@ -230,6 +244,7 @@ try {
           await put(s, h, v.pitch, v.head);
           await p.evaluate(() => { window.__still = true; window.__stillAt = null; });
           await frames(3);
+          if (TIME && cells.length === Math.floor(sw.length / 2)) console.log(`  frame ms (median of 8, held): ${await frameMs(8)}`);
           const buf = await p.screenshot(), im = cellOf(buf), m = sharpness(im);
           cells.push(im); labels.push(m);
           if (FULL) fs.writeFileSync(path.join(OUT, `${s.n}-${h}km-${kind}-${cells.length - 1}-${TAG}.png`), buf);
