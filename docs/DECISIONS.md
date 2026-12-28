@@ -607,3 +607,9 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 ## 2026-12-27: the tree line reads the land without its valleys
 
 - **The owner accepted the small shift.** The flora's tree line reads the world's land heights (median and 85th percentile) from the ground without river valleys (`flora-place.js warmLand`, `world3d.js reliefNoRivers`), so finding the tree line no longer builds the river network across the whole world each frame (about 58 ms a frame in a v4 forest view, now about 1). Earth's median land height goes from 1,959 to 2,001 m and its 85th percentile from 3,668 to 3,781 m: the tree line sits a little lower, about 0.2 °C colder at a given height. Tamsin and the generated worlds move about as much. Valleys on version 4 worlds take the rounded "shape 2" walls; version 3's river heights are unchanged.
+
+## 2026-12-28: gas giants, from the owner's flight in Mavis 1102
+
+- **Nobody follows you down into a giant's clouds.** Random pirates thin out from 0.05 bar and stop by 0.3 bar (`src/flight/combat.js giantAirOdds`, `QUIET_BAR`); pirates and police chasing you break off past 0.6 bar, the top of the main cloud deck (`CHASE_BAR`), and called police wait for you to climb back over 0.3 bar.
+- **Mavis's fauna spawn more often.** The owner asked for it, which lifts the earlier "leave the Mavis fauna alone" pin for the spawn numbers only (the creatures' looks and motion are unchanged): about twice the roaming groups, back about twice as fast, and met from farther above or below their bands (`fauna.js ROAM`, `SPAWN.margin` 1.4 to 2). The pins in `tests/mavis-fauna-pin.test.mjs` were updated with it.
+- **The pitch ladder shows the minus sign on the rungs below the horizon** (`-10`, `-20`, ...).

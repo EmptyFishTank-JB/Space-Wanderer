@@ -163,11 +163,13 @@ export function faunaGroupsNear(scene, body, pFixed, seed = 0, mt = 0, pop = nul
  * whether the wind carries it, whether it keeps to the storm, and how far it rises and sinks (km) and how slowly (s a
  * cycle).
  */
+// (owner, 2026-12-28: "make them spawn a bit more often": about twice the groups, coming back about twice as fast, and
+// met from farther above or below their bands; was live 2/2/2/1, wait 20/20/30/75 s, margin 1.4, most 16)
 export const ROAM = {
-  vesper: { live: 2, wait: 20, speed: [4, 8], spread: 0.6, across: 0.6 },
-  glint: { live: 2, wait: 20, speed: [2, 4], spread: 0.6, across: 0.8, wind: true },
-  keelhook: { live: 2, wait: 30, speed: [1, 3], spread: 0.6, across: 0.1, wind: true, storm: true },
-  knockbell: { live: 1, wait: 75, speed: [1, 2.5], spread: 0.9, across: 0.2, bob: [0.1, 0.3], period: [400, 900] },
+  vesper: { live: 4, wait: 8, speed: [4, 8], spread: 0.6, across: 0.6 },
+  glint: { live: 3, wait: 10, speed: [2, 4], spread: 0.6, across: 0.8, wind: true },
+  keelhook: { live: 3, wait: 15, speed: [1, 3], spread: 0.6, across: 0.1, wind: true, storm: true },
+  knockbell: { live: 2, wait: 35, speed: [1, 2.5], spread: 0.9, across: 0.2, bob: [0.1, 0.3], period: [400, 900] },
 };
 /**
  * The spawner's settings: how often it runs (s), how near a band counts (its pressures stretched by this factor each
@@ -175,7 +177,7 @@ export const ROAM = {
  * (km: none made inside it either), how far out a new group is made (shares of how far it's hidden from), past which
  * share it's dropped, and the most kept at once.
  */
-export const SPAWN = { every: 0.5, margin: 1.4, depth: 0.5, listKm: 3, out: [1.03, 1.25], drop: 2.2, most: 16 };
+export const SPAWN = { every: 0.5, margin: 2, depth: 0.5, listKm: 3, out: [1.03, 1.25], drop: 2.2, most: 24 };
 /** A seeded random source (mulberry32): 0..1, the same run for the same seed. */
 export function faunaRng(seed) {
   let a = seed >>> 0;

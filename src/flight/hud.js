@@ -277,7 +277,7 @@ export function ladder(ctx, cam, hz, nose, aim = null) {
       if (deg < 0) { for (let k = 0; k < 4; k += 2) { const p = at(th, sgn * (inner + ((outer - inner) * k) / 4)), q = at(th, sgn * (inner + ((outer - inner) * (k + 1)) / 4)); if (p && q) fline(p, q, 0.45); } }
       else fline(a, b, horizon ? 0.6 : 0.4);
       // a tick toward the horizon at each end, and the number
-      if (!horizon) { const tk = at(th - Math.sign(deg) * 0.025, sgn * outer), kb = fadeAt(b[0], b[1]); if (tk && kb > 0.02) line(ctx, col, b[0], b[1], tk[0], tk[1], 0.4 * kb); if (sgn > 0 && kb > 0.05 && b[0] > 4 && b[0] < W - 20 && b[1] > 4 && b[1] < H - 8) text(ctx, String(Math.abs(deg)), b[0] + 3, b[1] - 2, col, 0.55 * kb); }
+      if (!horizon) { const tk = at(th - Math.sign(deg) * 0.025, sgn * outer), kb = fadeAt(b[0], b[1]); if (tk && kb > 0.02) line(ctx, col, b[0], b[1], tk[0], tk[1], 0.4 * kb); if (sgn > 0 && kb > 0.05 && b[0] > 4 && b[0] < W - 20 && b[1] > 4 && b[1] < H - 8) text(ctx, String(deg), b[0] + 3, b[1] - 2, col, 0.55 * kb); }
     }
   }
   // gliding: the band the nose is kept in, its two limits across it, longer and bolder than the rungs, joined down either

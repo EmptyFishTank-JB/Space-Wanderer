@@ -24,7 +24,7 @@ const FILES = {
   'assets/fauna/knockbell/geometry.json': null, 'assets/fauna/knockbell/geometry-lod1.json': null, 'assets/fauna/knockbell/materials.json': null, 'src/flight/gpu-skin.js': null,
 };
 const PINS = {
-  'src/flight/fauna.js': 'f6aae840af6fcd3be4c7e0e25d199d692f473dc066d9d265a7587dfd12f9bf30',
+  'src/flight/fauna.js': '22b7991e9295c02bc474dd308fedbbd80362385f467a187b052cd37565eb0342', // (owner 2026-12-28: fauna spawn more often, ROAM/SPAWN)
   'src/flight/fauna/shape.js': 'b6b69ef00146f4d53aca2743400e01fbc3a011f5a4f54fd48d2a516ff568895e',
   'src/flight/fauna/glint.js': 'bcf70dfe63713e0eb9ff7d895d1c88facfc60e5695939c334883642a7a8adf71',
   'src/flight/fauna/vesper.js': '89c7cdb61f522b079c8de0703594ef93a6a9b36130bd01182196c3aa159dd7d6',
@@ -43,7 +43,7 @@ const PINS = {
   'src/flight/gpu-skin.js': '81a556361d4bfe0cba434dfd6a47801e50099caccf94868d3ea6034733e212f8',
 };
 for (const k of Object.keys(FILES)) FILES[k] = PINS[k];
-const MESHES = '75d4f433707a937e1a13ab5116cf06c017594660ae43d0415ee627cec5eaf9b6', MOTION = 'ddf4b6ef8ed160837cd4d4e93e84087769ff8442bc4284089565c0d26d1922f8';
+const MESHES = '75d4f433707a937e1a13ab5116cf06c017594660ae43d0415ee627cec5eaf9b6', MOTION = '338c88d7827f5a714406c222e2e5beb276477137fba0d68408d626fc6c31d2c5'; // (owner 2026-12-28: more roaming groups, so the population differs; meshes unchanged)
 
 test('Mavis fauna: every source file as main had it', () => {
   for (const [f, want] of Object.entries(FILES)) assert.equal(sha(fs.readFileSync(new URL(`../${f}`, import.meta.url))), want, `${f} changed: the Mavis fauna is to be left alone (owner, 2026-12-26)`);
