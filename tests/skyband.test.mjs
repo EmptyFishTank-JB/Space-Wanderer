@@ -98,7 +98,7 @@ test('a system\'s own frame turns every direction in its sky: the stars, the ban
   assert.ok(angle(unit(sir(turned).az, sir(turned).el), want) < 1e-9, 'Sirius turned');
   assert.ok(angle(unit(turned.coreAz, turned.coreEl), applyFrame(F, [1, 0, 0])) < 1e-9, 'the core turned');
   assert.equal(turned.band.points.length, plain.band.points.length);
-  for (const k of [0, 17, 999]) assert.ok(angle(turned.band.points[k].d, applyFrame(F, plain.band.points[k].d)) < 1e-9, `band point ${k}`);
+  for (const k of [0, 17, 999]) assert.ok(angle(turned.band.points[k].d, applyFrame(F, plain.band.points[k].d)) < 3e-8, `band point ${k}`); // (3e-8, was 1e-9: acos of a dot product one rounding below 1 is 1.5e-8, and the Milky Way map's version 2 moved which point is 999th; in v1 a quarter of all points were over 1e-9 too)
   // the same matrix given as nine numbers, row by row
   assert.deepEqual(applyFrame(F.flat(), [0.3, -0.2, 0.9]), applyFrame(F, [0.3, -0.2, 0.9]));
   assert.deepEqual(applyFrame(null, [1, 2, 3]), [1, 2, 3]);
