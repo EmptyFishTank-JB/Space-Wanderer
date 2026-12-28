@@ -91,6 +91,7 @@ export function drawRoverScreens(S, d) {
     else if (r && r.data) { const TW = c.tw, TH = c.th; for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) { const sx = Math.min(r.w - 1, Math.floor((x * r.w) / TW)), sy = Math.min(r.h - 1, Math.floor((y * r.h) / TH)), k = (sy * r.w + sx) * 4; c.data[y * TW + x] = (255 << 24) | (r.data[k + 2] << 16) | (r.data[k + 1] << 8) | r.data[k]; } } // (every texel of the finer tile samples the picture)
     else text(c, 'NO SIGNAL', 4, 12, C.dim);
     text(c, 'AFT', 2, 1, C.white);
+    if (S.screen) { rect(c, C.dim, 0, 0, W, 1); rect(c, C.dim, 0, H - 1, W, 1); rect(c, C.dim, 0, 0, 1, H); rect(c, C.dim, W - 1, 0, 1, H); } // (the screen display's monitor: a thin bezel, so it reads as a screen in the cab)
   }
   if (moved('ship', JSON.stringify(d.lift && [q(d.lift.bearing), q(d.lift.distance)]))) { // the ship: its distance and the bearing, an arrow
     const c = fresh('ship'), W = c.w;

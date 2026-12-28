@@ -14,7 +14,7 @@
 // Pure apart from the canvas drawing calls: no DOM.
 import { rect, text, textWidth, line, frame, clamp01 } from '../render/gfx.js';
 import { UW, UH, UK } from '../render/ui.js';
-import { GREEN, AMBER, DIM, RED, box, compass, screenOf, brackets, rimArrow, flagList, fmtAlt } from './hud.js';
+import { GREEN, AMBER, DIM, RED, box, screenOf, brackets, rimArrow, flagList, fmtAlt } from './hud.js';
 import { panelModel, layoutPanel, drawPanel, panelMaxW, widthFor } from './msgpanel.js';
 import { drawModeBox } from './landing-draw.js';
 import { whereLine } from './transitions.js';
@@ -100,6 +100,32 @@ function reticle(ctx, x, y) {
   rect(ctx, GREEN, x - 5, y, 3, 1, 0.75); rect(ctx, GREEN, x + 3, y, 3, 1, 0.75); rect(ctx, GREEN, x, y + 3, 1, 2, 0.75);
 }
 
+/**
+ * The compass tape along the top, as the ship HUD's (hud.js compass) but from the heading the cab HUD works out (glasshud.js headingOf: 0 north, 90 east; null over a pole): ticks every 5 degrees,
+ * the quarters lettered and the rest numbered every 30, the waypoint's bearing a diamond on the tape (an arrow at its end when off it), the heading under the caret.
+ */
+export function drawCompass(ctx, g, hd, wp = null) {
+  const cx = g.x + 64, y = g.y + 1, half = 60, span = 50;
+  if (hd == null || !Number.isFinite(hd)) return false;
+  rect(ctx, [0, 0, 0], cx - half - 2, y - 1, half * 2 + 5, 12, 0.3);
+  for (let a = Math.ceil((hd - span) / 5) * 5; a <= hd + span; a += 5) {
+    const x = Math.round(cx + ((a - hd) / span) * half), dd = ((a % 360) + 360) % 360, major = dd % 30 === 0, k = 1 - (Math.abs(a - hd) / span) * 0.6;
+    rect(ctx, AMBER, x, y, 1, major ? 4 : 2, 0.75 * k);
+    if (major) { const lab = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[dd] ?? String(dd / 10).padStart(2, '0'); text(ctx, lab, x - Math.floor(textWidth(lab) / 2), y + 5, AMBER, 0.85 * k); }
+  }
+  if (wp != null && Number.isFinite(wp)) {
+    const df = ((wp - hd + 540) % 360) - 180, on = Math.abs(df) <= span, X = Math.round(cx + (Math.max(-span, Math.min(span, df)) / span) * half), WC = [255, 214, 90];
+    rect(ctx, [0, 0, 0], X - 3, y - 1, 7, 7, 0.45);
+    for (const [dx, dy] of [[0, 0], [-1, 1], [1, 1], [-2, 2], [2, 2], [-1, 3], [1, 3], [0, 4]]) rect(ctx, WC, X + dx, y - 1 + dy, 1, 1, on ? 1 : 0.8);
+    if (!on) rect(ctx, WC, X + (df > 0 ? 3 : -4), y + 1, 1, 3, 0.9);
+  }
+  rect(ctx, [255, 255, 255], cx, y - 1, 1, 5, 0.9);
+  const hs = String(Math.round(hd) % 360).padStart(3, '0');
+  box(ctx, cx - Math.ceil(textWidth(hs) / 2) - 2, y + 12, textWidth(hs) + 4, 8);
+  text(ctx, hs, cx - Math.floor(textWidth(hs) / 2), y + 13, [255, 255, 255], 0.95);
+  return true;
+}
+
 function drawNav(ctx, g, d) {
   const rows = [];
   if (d.nav) rows.push([`WP ${d.nav.name}`, WHITE], [`DIST ${d.nav.dist}`, d.nav.arrived ? WHITE : GREEN], [`ETA ${d.nav.eta}`, GREEN]);
@@ -125,7 +151,7 @@ function drawSpeed(ctx, g, T) {
   const v = `${back ? 'R ' : ''}${kmh} KM/H`; text(ctx, v, x + w - 3 - textWidth(v), y + 2, back ? AMBER : WHITE);
   rect(ctx, GRID, x + 3, y + 9, w - 6, 3); rect(ctx, back ? AMBER : GREEN, x + 3, y + 10, Math.round((w - 6) * k), 1);
   const pips = T.pips || [4, 4, 4];
-  PIP_SETS.forEach((s, i) => { const px = x + 3 + i * 23; text(ctx, s.full, px, y + 15, DIM); for (let j = 0; j < 4; j++) rect(ctx, s.col, px + 12 + j * 3, y + 15, 2, 5, j < Math.round(pips[i] / 2) ? 1 : 0.18); });
+  PIP_SETS.forEach((s, i) => { const px = x + 3 + i * 23; text(ctx, s.short, px, y + 15, DIM); for (let j = 0; j < 4; j++) rect(ctx, s.col, px + 10 + j * 3, y + 15, 2, 5, j < Math.round(pips[i] / 2) ? 1 : 0.18); }); // (SY EN WP, four pips each: a pip a pair of half pips)
   const hull = clamp01(T.hull ?? 1); text(ctx, 'HULL', x + 3, y + 24, DIM); rect(ctx, GRID, x + 21, y + 25, w - 24, 3); rect(ctx, hull < 0.3 ? RED : hull < 0.6 ? AMBER : GREEN, x + 21, y + 26, Math.round((w - 24) * hull), 1);
 }
 
@@ -200,7 +226,7 @@ export function drawRoverHud(ctx, o, d, T, cam, opt = {}) {
   drawModeBox(ctx, c, o, whereLine(where, true), t, L.mode.x, L.mode.y);
   drawNav(ctx, L.nav, d);
   // top middle: the compass
-  if (o.horizon && o.horizon.body && o.horizon.body.axis) compass(ctx, o.horizon, o.nose || cam, L.compass.y + 1, o.wp ? o.wp.bearing : null, L.compass.x + 64);
+  drawCompass(ctx, L.compass, d.heading, d.wpBearing);
   // top right: the status and the flags
   drawStatus(ctx, L.status, statusRows(o, t), t);
   // bottom right: the instruments
