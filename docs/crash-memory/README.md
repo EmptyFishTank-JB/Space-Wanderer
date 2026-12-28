@@ -39,7 +39,7 @@ sea's at Tamsin) and then stay at about 527 MB, the same objects reused; every t
 (the worlds' layers, the terrain's layers, the fine maps kept to four, the models' meshes by their store's cap). 256 MB of it is the models' atlas,
 made once at 8192 x 8192. No GL object leaks.
 
-**The JS heap did not: it climbed from 272 to over 600 MB in three rounds, and the page was lost on the fourteenth visit** (in this container the cgroup's
+**The JS heap did not: it climbed from 272 to over 600 MB in three rounds, and the page was lost on the fifteenth visit** (in this container the cgroup's
 out-of-memory killer took the renderer at 1.3 GB). What held it, found with the tools above:
 
 1. **The measuring tools kept the first scene alive.** `page.waitForFunction(() => … && window.__pilot.session.scene)` resolves to a handle on the
@@ -47,13 +47,17 @@ out-of-memory killer took the renderer at 1.3 GB). What held it, found with the 
    scene`). So every tool that waits that way (55 of them) keeps the first world it opened, with everything made for it. `world-soak.mjs` and
    `flora-v4-shots.mjs` now wait on a boolean and let the handle go; the others are listed in TODO.md. This is the tools', not the game's: in play
    there is no such handle.
-2. **The worlds left behind kept their own caches.** A world keeps its heavy caches on its body: its rivers' routed records (rivers.js keeps up to
-   160,000 nodes, about 100 MB on a living world), its craters' table (6 MB), version 3's heights, its dry regions, its rocks' and stones' cells, its
-   plants' collisions. That is fine while the scene is alive, but a body left behind can still be held by a module that keeps "the last world drawn"
-   (`ground.js` keeps its last grids and its look-ahead job with their body, for one; which module held which body was not traced): after leaving Sol
-   and the giant, two and then three of their bodies were still alive, each with its caches, while their scenes were gone. **Fix:** when the ship leaves a system its bodies let go of those caches
-   (`src/flight/terrain-sync.js` `releaseBody`, through the new switch hook below). A body still held is now a few kilobytes; every cache is made again
-   from the seed, the same, if the world is drawn again.
+2. **The worlds left behind kept their own caches.** A world keeps its heavy caches on its body or keyed by it: its rivers' routed records (rivers.js
+   keeps up to 160,000 nodes, about 100 MB on a living world), its craters' table (6 MB), version 3's heights, its dry regions, its rocks' and stones'
+   cells, its plants' collisions, and the card's terrain parameters (which hold the rivers and craters again). That is fine while its scene is alive, but
+   a body left behind was still held by the modules that keep "the last world drawn": the ground weather's body on the renderer (`render-post.js`
+   `wxBody`, found with `heap-retainers.mjs`: the one chain in a snapshot after leaving a world), the weather tables' near tile and its job
+   (`gpu-ocean-draw.js`), the ground's last grids and look-ahead (`ground.js`), the plants' far list and grass (`flora.js`, `gpu-flora.js`), the shore's
+   region (`gpu-sea-draw.js`). And the terrain drawer kept every river list it had made (up to 2,048), each holding its world's whole river network, so a
+   world left kept all of its rivers until the list filled. **Fixes:** when the ship leaves a system its bodies let go of those caches
+   (`src/flight/terrain-sync.js` `releaseBody`) and of their terrain parameters (`gpu-terrain.js`), each holder above lets go of its last world, and the
+   terrain drawer's river lists go with its world (`gpu-terrain-draw.js` `dropWorld`, on a world change too). Every cache is made again from the seed,
+   the same, if the world is drawn again.
 3. **Every living world's animal models were kept for the session.** `src/fauna/herd-warm.js` kept each species' model forever, and every living world
    has its own wild species (three herds, a flier, a shore kind), a few MB of polygons each, so a flight past many living worlds grew without end (here
    19 MB of models after two). **Fix:** the last 24 species drawn are kept (about five worlds); one let go is made again the same.
@@ -62,6 +66,11 @@ out-of-memory killer took the renderer at 1.3 GB). What held it, found with the 
    (`src/flight/world-prep.js` `leaveWorlds`); the generated plants' pools are kept to four worlds (`src/flight/flora-gen.js` `POOLS_KEPT`, the
    Earth-like one always); the animals' shadow discs to the last 64 sizes.
 
+**After the fixes the heap levels off by the second round** (the forest 268, 381, 382 MB; Sol's Earth 333, 354, 365; Tamsin 374, 410, 412) instead
+of climbing a hundred MB or more a round, no old scene and no old world's caches are alive after a switch, the page took all sixteen visits and 100
+frames held after them, and the GL side is unchanged (it was not leaking). The second round sits above the first because the caches below fill as the
+places are first seen; the third adds next to nothing. The tables are under "The numbers".
+
 What stays, by design, and is a plateau, not a climb: the high-detail models once loaded (the drum station's hull, hangar and bays and the Courser: about
 150 MB of arrays and 80 MB of polygons; seven models, a fixed set), the plates of the last 24 worlds (`terrain.js`), the maps of the last 160
 (`celestial.js`), the rivers of the worlds of the system you are in.
@@ -69,7 +78,10 @@ What stays, by design, and is a plateau, not a climb: the high-detail models onc
 ### The new switch hook
 
 `src/render/resource-life.js`: `onSystemLeft(fn)` registers a holder; `src/flight/continuum.js` `commitArrival` (every jump, gravity cross and direct
-switch) calls `systemLeft(from, to, scene, left)` once the new system is the live one. World preparation, the bodies' caches and the animal jobs use it.
+switch) calls `systemLeft(from, to, scene, left)` once the new system is the live one. World preparation (`leaveWorlds`), the bodies' caches (`terrain-sync.js`), the terrain parameters (`gpu-terrain.js`), the terrain drawer's
+world (`gpu-terrain-draw.js`), the ground weather (`render-post.js`, `gpu-ocean-draw.js`), the ground grids (`ground.js`), the plants (`gpu-flora.js`), the
+shore (`gpu-sea-draw.js`) and the animal jobs (`herd-warm.js`) use it. Only a system switch lets go: moving between the worlds of one system keeps
+everything (common, and each cache is capped by count).
 `trackCache(name, fn)` lets a cache report its size; `memoryReport()` lists them (the soak reads it).
 
 ### The lost card and the lost page
@@ -82,13 +94,67 @@ the page ran out of memory (or stopped) and was loaded again from the last save.
 
 ## The numbers
 
-BEFORE (the tools holding the first scene, the game as it was; `soak-after1.json`, the same route three times):
+The same route three times (a v4 world's forest with its generated plants, Sol's Earth, the gas giant's air, the alien world, Tamsin), the JS heap after a full collection:
 
-TABLE_BEFORE
+| place | JS heap, rounds 1 / 2 / 3, before (MB) | after (MB) | GL, round 3, before / after (MB) |
+| --- | --- | --- | --- |
+| forest-after | 271.8 / 506 / 603.8 | 268.3 / 381.2 / 382.1 | 531.7 / 531.7 |
+| sol-earth | 398.8 / 559.1 / 585.8 | 332.8 / 353.6 / 364.7 | 527.1 / 527.1 |
+| giant-air | 357.4 / 558.3 / 585.3 | 295.2 / 331.5 / 334.4 | 527.1 / 527 |
+| alien | 383 / 564.4 / 578.2 | 319.3 / 339 / 340.3 | 523.9 / 523.9 |
+| tamsin | 452 / 650.9 / lost | 374.4 / 410.2 / 412.1 | lost / 526.9 |
 
-AFTER (all of the above; `soak-after3.json`):
+BEFORE in full (the tools holding the first scene, the game as it was: `soak-before.json`; the page was lost at the fifteenth visit, taken by the container's out-of-memory killer at 1.3 GB):
 
-TABLE_AFTER
+| # | visit | JS heap MB | ArrayBuffers MB | GL MB (est.) | GL textures | old worlds alive |
+| ---: | --- | ---: | ---: | ---: | ---: | --- |
+| 0 | forest-after | 271.8 | 363.7 | 484.3 | 129 |  |
+| 1 | sol-earth | 398.8 | 406 | 489.2 | 159 |  |
+| 2 | giant-air | 357.4 | 427.8 | 511.1 | 180 |  |
+| 3 | alien | 383 | 423.9 | 512.4 | 193 |  |
+| 4 | tamsin | 452 | 477 | 521.9 | 211 |  |
+| 5 | forest-after | 506 | 469.6 | 526.7 | 211 |  |
+| 6 | sol-earth | 559.1 | 461.8 | 527.1 | 211 |  |
+| 7 | giant-air | 558.3 | 476.6 | 527.1 | 211 |  |
+| 8 | alien | 564.4 | 462.4 | 523.9 | 211 |  |
+| 9 | tamsin | 650.9 | 488.1 | 526.9 | 211 |  |
+| 10 | forest-after | 603.8 | 478.2 | 531.7 | 211 |  |
+| 11 | sol-earth | 585.8 | 471.2 | 527.1 | 211 |  |
+| 12 | giant-air | 585.3 | 484.7 | 527.1 | 211 |  |
+| 13 | alien | 578.2 | 463.9 | 523.9 | 211 |  |
+| 14 | tamsin | page.evaluate: Target crashed  | | | | |
+
+
+AFTER in full (all of the above: `soak-after.json`), then 100 frames held in the last place (no climb: the heap moves by about 2 MB either way, the GL bytes not at all):
+
+| # | visit | JS heap MB | ArrayBuffers MB | GL MB (est.) | GL textures | old worlds alive |
+| ---: | --- | ---: | ---: | ---: | ---: | --- |
+| 0 | forest-after | 268.3 | 361.5 | 483 | 126 | 0 scenes, 0 bodies (0 with caches) |
+| 1 | sol-earth | 332.8 | 389.5 | 487.2 | 153 | 0 scenes, 2 bodies (0 with caches) |
+| 2 | giant-air | 295.2 | 411.2 | 510 | 171 | 0 scenes, 3 bodies (0 with caches) |
+| 3 | alien | 319.3 | 406.5 | 511.4 | 190 | 0 scenes, 4 bodies (0 with caches) |
+| 4 | tamsin | 374.4 | 453.7 | 520.9 | 208 | 0 scenes, 3 bodies (0 with caches) |
+| 5 | forest-after | 381.2 | 446.6 | 526.7 | 211 | 0 scenes, 3 bodies (0 with caches) |
+| 6 | sol-earth | 353.6 | 438.7 | 527.1 | 211 | 0 scenes, 3 bodies (0 with caches) |
+| 7 | giant-air | 331.5 | 452.1 | 527 | 205 | 0 scenes, 3 bodies (0 with caches) |
+| 8 | alien | 339 | 438.2 | 523.9 | 211 | 0 scenes, 4 bodies (0 with caches) |
+| 9 | tamsin | 410.2 | 457.6 | 526.9 | 211 | 0 scenes, 3 bodies (0 with caches) |
+| 10 | forest-after | 382.1 | 449.5 | 531.7 | 211 | 0 scenes, 3 bodies (0 with caches) |
+| 11 | sol-earth | 364.7 | 442.1 | 527.1 | 211 | 0 scenes, 3 bodies (0 with caches) |
+| 12 | giant-air | 334.4 | 453.9 | 527 | 205 | 0 scenes, 3 bodies (0 with caches) |
+| 13 | alien | 340.3 | 439.4 | 523.9 | 211 | 0 scenes, 4 bodies (0 with caches) |
+| 14 | tamsin | 412.1 | 458.7 | 526.9 | 211 | 0 scenes, 3 bodies (0 with caches) |
+| 15 | forest-after | 384.1 | 451.2 | 531.7 | 211 | 0 scenes, 3 bodies (0 with caches) |
+
+| frames held | JS heap MB | ArrayBuffers MB | GL MB |
+| ---: | ---: | ---: | ---: |
+| 0 | 384.2 | 451.2 | 531.7 |
+| 20 | 385.7 | 451.4 | 531.7 |
+| 40 | 384.6 | 451.8 | 531.7 |
+| 60 | 384.5 | 451.7 | 531.7 |
+| 80 | 384.7 | 451.7 | 531.7 |
+| 100 | 386.4 | 451.7 | 531.7 |
+
 
 ## What is still open
 

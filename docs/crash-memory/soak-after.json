@@ -1,0 +1,4612 @@
+{
+ "card": "SwiftShader",
+ "when": "2026-12-28T08:16:00.272Z",
+ "minutes": 39.7,
+ "crashed": null,
+ "rows": [
+  {
+   "i": 0,
+   "name": "forest-after",
+   "where": "mw1:0.-6.-2.3 p2 (earth_like)",
+   "frames": 10,
+   "ms": 2033.3,
+   "s": 259.4,
+   "heapMb": 268.3,
+   "heapTotalMb": 273.6,
+   "backingMb": 361.5,
+   "glMb": {
+    "texture": 472.2,
+    "buffer": 10.1,
+    "renderbuffer": 0.7,
+    "total": 483
+   },
+   "live": {
+    "texture": 126,
+    "renderbuffer": 4,
+    "framebuffer": 40,
+    "program": 119,
+    "shader": 238,
+    "vao": 56,
+    "buffer": 44
+   },
+   "collected": {
+    "shader": 14,
+    "vao": 2,
+    "program": 7,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 7,
+      "cap": 24,
+      "bytes": 8595846
+     },
+     "planet maps (celestial.js)": {
+      "n": 1,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 1714944
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 1,
+      "bytes": 3750392
+     },
+     "animal models (herd-warm.js)": {
+      "n": 1,
+      "cap": 24,
+      "jobs": 4,
+      "bytes": 1048576
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 6,
+      "cap": 288,
+      "atlasEntries": 7,
+      "atlasRow": 0,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 5160920
+     }
+    },
+    "bytes": 20270678,
+    "mb": 19.3
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:88",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:103",
+     "kind": "texture",
+     "n": 12,
+     "bytes": 43824065,
+     "mb": 41.79
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:351",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    },
+    {
+     "site": "/src/flight/gpu-ground-draw.js:79",
+     "kind": "texture",
+     "n": 10,
+     "bytes": 12290048,
+     "mb": 11.72
+    },
+    {
+     "site": "/src/flight/gpu-worlds-draw.js:57",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 9437184,
+     "mb": 9
+    }
+   ],
+   "bufs": {
+    "mb": 212,
+    "n": 89,
+    "sites": [
+     {
+      "site": "/src/models/hdm.js:53 < /src/models/hdm.js:50",
+      "n": 5,
+      "bytes": 92536832,
+      "mb": 88.25
+     },
+     {
+      "site": "/src/models/hdm.js:20 < /src/models/index.js:60",
+      "n": 3,
+      "bytes": 33800080,
+      "mb": 32.23
+     },
+     {
+      "site": "/src/models/hdm.js:35 < /src/models/hdm.js:56",
+      "n": 11,
+      "bytes": 30408704,
+      "mb": 29
+     },
+     {
+      "site": "/src/flight/impacts.js:120 < /src/flight/impacts.js:125",
+      "n": 6,
+      "bytes": 12582912,
+      "mb": 12
+     },
+     {
+      "site": "/src/flight/terrain.js:493 < /src/flight/terrain.js:430",
+      "n": 2,
+      "bytes": 4718592,
+      "mb": 4.5
+     },
+     {
+      "site": "/src/render/celestial.js:718 < /src/render/celestial.js:424",
+      "n": 2,
+      "bytes": 4194304,
+      "mb": 4
+     },
+     {
+      "site": "/src/flight/flora.js:209 < /src/flight/flora.js:236",
+      "n": 1,
+      "bytes": 4194304,
+      "mb": 4
+     },
+     {
+      "site": "/src/flight/flora-gen.js:652 < /src/flight/flora-gen.js:625",
+      "n": 2,
+      "bytes": 3750392,
+      "mb": 3.58
+     },
+     {
+      "site": "/src/flight/terrain.js:146 < /src/flight/terrain.js:44",
+      "n": 7,
+      "bytes": 3483648,
+      "mb": 3.32
+     },
+     {
+      "site": "/src/render/galmacro.js:23 < /src/ui/pilot.js:392",
+      "n": 1,
+      "bytes": 3145728,
+      "mb": 3
+     },
+     {
+      "site": "/src/flight/sea.js:164 < /src/flight/sea.js:234",
+      "n": 1,
+      "bytes": 2359296,
+      "mb": 2.25
+     },
+     {
+      "site": "/src/flight/gpu-models.js:254 < /src/flight/gpu-models.js:296",
+      "n": 2,
+      "bytes": 2293760,
+      "mb": 2.19
+     },
+     {
+      "site": "/src/fauna/wild-model.js:70 < /src/fauna/wild-model.js:90",
+      "n": 2,
+      "bytes": 2097152,
+      "mb": 2
+     },
+     {
+      "site": "/src/render/gpu/frame.js:163 < /src/flight/render-post.js:1156",
+      "n": 2,
+      "bytes": 1843200,
+      "mb": 1.76
+     }
+    ]
+   },
+   "heapBy": [
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < outside /src/flight/drumhd.js:38",
+     "mb": 53.25
+    },
+    {
+     "site": "makeSeg /src/flight/rivers.js:49 < recordsOf /src/flight/rivers.js:293",
+     "mb": 51.04
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:17 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 12.98
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:25 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 8.19
+    },
+    {
+     "site": "(anon) /src/flight/rivers.js:332 < cellsNear /src/flight/cubesphere.js:57",
+     "mb": 7.65
+    },
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < inside /src/flight/drumhd.js:48",
+     "mb": 7.54
+    },
+    {
+     "site": "starsInCube /src/space/milkyway.js:217 < milkyWaySky /src/render/sky.js:110",
+     "mb": 7.22
+    },
+    {
+     "site": "nodeDir /src/flight/rivers.js:93 < groundOf /src/flight/rivers.js:98",
+     "mb": 5.94
+    },
+    {
+     "site": "reachOf /src/flight/rivers.js:371 < (anon) /src/flight/rivers.js:332",
+     "mb": 5.23
+    },
+    {
+     "site": "recordsOf /src/flight/rivers.js:293 < (anon) /src/flight/rivers.js:332",
+     "mb": 4.76
+    },
+    {
+     "site": "groundOf /src/flight/rivers.js:98 < reachOf /src/flight/rivers.js:371",
+     "mb": 4.41
+    },
+    {
+     "site": "pathOf /src/flight/rivers.js:261 < recordsOf /src/flight/rivers.js:293",
+     "mb": 4.35
+    },
+    {
+     "site": "nodeK /src/flight/rivers.js:233 < (anon) /src/flight/rivers.js:332",
+     "mb": 4.29
+    },
+    {
+     "site": "withZLean /src/render/gpu/frame.js:84 < (anon) /src/flight/gpu-sea-draw.js:87",
+     "mb": 2.77
+    }
+   ],
+   "scenesAlive": {
+    "scenes": [],
+    "bodies": 0,
+    "heavy": []
+   }
+  },
+  {
+   "i": 1,
+   "name": "sol-earth",
+   "where": "real:sol earth (earth_like)",
+   "frames": 10,
+   "ms": 3516.5,
+   "s": 183.9,
+   "heapMb": 332.8,
+   "heapTotalMb": 342.4,
+   "backingMb": 389.5,
+   "glMb": {
+    "texture": 474.3,
+    "buffer": 12.2,
+    "renderbuffer": 0.7,
+    "total": 487.2
+   },
+   "live": {
+    "texture": 153,
+    "renderbuffer": 4,
+    "framebuffer": 40,
+    "program": 121,
+    "shader": 242,
+    "vao": 78,
+    "buffer": 65
+   },
+   "collected": {
+    "shader": 14,
+    "vao": 2,
+    "program": 7,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 7,
+      "cap": 24,
+      "bytes": 8595846
+     },
+     "planet maps (celestial.js)": {
+      "n": 4,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 2525952
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 1,
+      "bytes": 3750392
+     },
+     "animal models (herd-warm.js)": {
+      "n": 9,
+      "cap": 24,
+      "jobs": 1,
+      "bytes": 6291456
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 30,
+      "cap": 288,
+      "atlasEntries": 59,
+      "atlasRow": 0,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 19782832
+     }
+    },
+    "bytes": 40946478,
+    "mb": 39
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:88",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:103",
+     "kind": "texture",
+     "n": 12,
+     "bytes": 39205032,
+     "mb": 37.39
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:351",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    },
+    {
+     "site": "/src/flight/gpu-ground-draw.js:79",
+     "kind": "texture",
+     "n": 10,
+     "bytes": 12290048,
+     "mb": 11.72
+    },
+    {
+     "site": "/src/flight/gpu-worlds-draw.js:57",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 9437184,
+     "mb": 9
+    }
+   ],
+   "bufs": {
+    "mb": 219.6,
+    "n": 113,
+    "sites": [
+     {
+      "site": "/src/models/hdm.js:53 < /src/models/hdm.js:50",
+      "n": 5,
+      "bytes": 92536832,
+      "mb": 88.25
+     },
+     {
+      "site": "/src/models/hdm.js:20 < /src/models/index.js:60",
+      "n": 3,
+      "bytes": 33800080,
+      "mb": 32.23
+     },
+     {
+      "site": "/src/models/hdm.js:35 < /src/models/hdm.js:56",
+      "n": 11,
+      "bytes": 30408704,
+      "mb": 29
+     },
+     {
+      "site": "/src/flight/impacts.js:120 < /src/flight/impacts.js:125",
+      "n": 6,
+      "bytes": 12582912,
+      "mb": 12
+     },
+     {
+      "site": "/src/flight/gpu-models.js:254 < /src/flight/gpu-models.js:296",
+      "n": 10,
+      "bytes": 6995968,
+      "mb": 6.67
+     },
+     {
+      "site": "/src/fauna/wild-model.js:70 < /src/fauna/wild-model.js:90",
+      "n": 9,
+      "bytes": 6291456,
+      "mb": 6
+     },
+     {
+      "site": "/src/flight/terrain.js:493 < /src/flight/terrain.js:430",
+      "n": 2,
+      "bytes": 4718592,
+      "mb": 4.5
+     },
+     {
+      "site": "/src/flight/sea.js:164 < /src/flight/sea.js:234",
+      "n": 2,
+      "bytes": 4718592,
+      "mb": 4.5
+     },
+     {
+      "site": "/src/flight/flora-gen.js:652 < /src/flight/flora-gen.js:625",
+      "n": 2,
+      "bytes": 3750392,
+      "mb": 3.58
+     },
+     {
+      "site": "/src/flight/terrain.js:146 < /src/flight/terrain.js:44",
+      "n": 7,
+      "bytes": 3483648,
+      "mb": 3.32
+     },
+     {
+      "site": "/src/render/galmacro.js:23 < /src/ui/pilot.js:392",
+      "n": 1,
+      "bytes": 3145728,
+      "mb": 3
+     },
+     {
+      "site": "/src/flight/gpu-models.js:255 < /src/flight/gpu-models.js:296",
+      "n": 6,
+      "bytes": 2602824,
+      "mb": 2.48
+     },
+     {
+      "site": "/src/flight/flora.js:209 < /src/flight/flora.js:236",
+      "n": 1,
+      "bytes": 2097152,
+      "mb": 2
+     },
+     {
+      "site": "/src/render/gpu/frame.js:163 < /src/flight/render-post.js:1156",
+      "n": 2,
+      "bytes": 1843200,
+      "mb": 1.76
+     }
+    ]
+   },
+   "heapBy": [
+    {
+     "site": "makeSeg /src/flight/rivers.js:49 < recordsOf /src/flight/rivers.js:293",
+     "mb": 78.54
+    },
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < outside /src/flight/drumhd.js:38",
+     "mb": 53.25
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:17 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 12.98
+    },
+    {
+     "site": "(anon) /src/flight/rivers.js:332 < cellsNear /src/flight/cubesphere.js:57",
+     "mb": 11.05
+    },
+    {
+     "site": "variantModelJob /src/fauna/wild-model.js:88 < job /src/fauna/wild.js:86",
+     "mb": 9.12
+    },
+    {
+     "site": "reachOf /src/flight/rivers.js:371 < (anon) /src/flight/rivers.js:332",
+     "mb": 8.82
+    },
+    {
+     "site": "nodeK /src/flight/rivers.js:233 < (anon) /src/flight/rivers.js:332",
+     "mb": 8.46
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:25 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 8.19
+    },
+    {
+     "site": "starsInCube /src/space/milkyway.js:217 < milkyWaySky /src/render/sky.js:110",
+     "mb": 7.68
+    },
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < inside /src/flight/drumhd.js:48",
+     "mb": 7.54
+    },
+    {
+     "site": "recordsOf /src/flight/rivers.js:293 < (anon) /src/flight/rivers.js:332",
+     "mb": 7.2
+    },
+    {
+     "site": "groundOf /src/flight/rivers.js:98 < nodeK /src/flight/rivers.js:233",
+     "mb": 6.32
+    },
+    {
+     "site": "pathOf /src/flight/rivers.js:261 < recordsOf /src/flight/rivers.js:293",
+     "mb": 6.13
+    },
+    {
+     "site": "nodeDir /src/flight/rivers.js:93 < groundOf /src/flight/rivers.js:98",
+     "mb": 5.79
+    }
+   ],
+   "scenesAlive": {
+    "scenes": [],
+    "bodies": 2,
+    "heavy": []
+   }
+  },
+  {
+   "i": 2,
+   "name": "giant-air",
+   "where": "mw1:-1.0.0.11 p4 (gas_giant)",
+   "frames": 9,
+   "ms": 283.3,
+   "s": 39.8,
+   "heapMb": 295.2,
+   "heapTotalMb": 299.1,
+   "backingMb": 411.2,
+   "glMb": {
+    "texture": 495.9,
+    "buffer": 13.4,
+    "renderbuffer": 0.7,
+    "total": 510
+   },
+   "live": {
+    "texture": 171,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 82,
+    "buffer": 69
+   },
+   "collected": {
+    "shader": 14,
+    "vao": 2,
+    "program": 7,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 12,
+      "cap": 24,
+      "bytes": 15806348
+     },
+     "planet maps (celestial.js)": {
+      "n": 5,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 2820864
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 1,
+      "bytes": 3750392
+     },
+     "animal models (herd-warm.js)": {
+      "n": 9,
+      "cap": 24,
+      "jobs": 0,
+      "bytes": 6291456
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 33,
+      "cap": 288,
+      "atlasEntries": 59,
+      "atlasRow": 0,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 20863588
+     }
+    },
+    "bytes": 49532648,
+    "mb": 47.2
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:88",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:103",
+     "kind": "texture",
+     "n": 6,
+     "bytes": 39124992,
+     "mb": 37.31
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-air-draw.js:105",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 16024320,
+     "mb": 15.28
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:351",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    },
+    {
+     "site": "/src/flight/gpu-ground-draw.js:79",
+     "kind": "texture",
+     "n": 10,
+     "bytes": 12290048,
+     "mb": 11.72
+    }
+   ],
+   "bufs": {
+    "mb": 239.5,
+    "n": 129,
+    "sites": [
+     {
+      "site": "/src/models/hdm.js:53 < /src/models/hdm.js:50",
+      "n": 5,
+      "bytes": 92536832,
+      "mb": 88.25
+     },
+     {
+      "site": "/src/models/hdm.js:20 < /src/models/index.js:60",
+      "n": 3,
+      "bytes": 33800080,
+      "mb": 32.23
+     },
+     {
+      "site": "/src/models/hdm.js:35 < /src/models/hdm.js:56",
+      "n": 11,
+      "bytes": 30408704,
+      "mb": 29
+     },
+     {
+      "site": "/src/flight/impacts.js:120 < /src/flight/impacts.js:125",
+      "n": 12,
+      "bytes": 25165824,
+      "mb": 24
+     },
+     {
+      "site": "/src/flight/terrain.js:493 < /src/flight/terrain.js:430",
+      "n": 4,
+      "bytes": 9437184,
+      "mb": 9
+     },
+     {
+      "site": "/src/flight/gpu-models.js:254 < /src/flight/gpu-models.js:296",
+      "n": 10,
+      "bytes": 6995968,
+      "mb": 6.67
+     },
+     {
+      "site": "/src/fauna/wild-model.js:70 < /src/fauna/wild-model.js:90",
+      "n": 9,
+      "bytes": 6291456,
+      "mb": 6
+     },
+     {
+      "site": "/src/flight/terrain.js:146 < /src/flight/terrain.js:44",
+      "n": 12,
+      "bytes": 5971968,
+      "mb": 5.7
+     },
+     {
+      "site": "/src/flight/sea.js:164 < /src/flight/sea.js:234",
+      "n": 2,
+      "bytes": 4718592,
+      "mb": 4.5
+     },
+     {
+      "site": "/src/flight/flora-gen.js:652 < /src/flight/flora-gen.js:625",
+      "n": 2,
+      "bytes": 3750392,
+      "mb": 3.58
+     },
+     {
+      "site": "/src/render/galmacro.js:23 < /src/ui/pilot.js:392",
+      "n": 1,
+      "bytes": 3145728,
+      "mb": 3
+     },
+     {
+      "site": "/src/flight/gpu-models.js:255 < /src/flight/gpu-models.js:296",
+      "n": 6,
+      "bytes": 2602824,
+      "mb": 2.48
+     },
+     {
+      "site": "/src/flight/flora.js:209 < /src/flight/flora.js:236",
+      "n": 1,
+      "bytes": 2097152,
+      "mb": 2
+     },
+     {
+      "site": "/src/render/gpu/frame.js:163 < /src/flight/render-post.js:1156",
+      "n": 2,
+      "bytes": 1843200,
+      "mb": 1.76
+     }
+    ]
+   },
+   "heapBy": [
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < outside /src/flight/drumhd.js:38",
+     "mb": 53.25
+    },
+    {
+     "site": "makeSeg /src/flight/rivers.js:49 < recordsOf /src/flight/rivers.js:293",
+     "mb": 50.86
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:17 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 12.98
+    },
+    {
+     "site": "variantModelJob /src/fauna/wild-model.js:88 < job /src/fauna/wild.js:86",
+     "mb": 9.12
+    },
+    {
+     "site": "starsInCube /src/space/milkyway.js:217 < milkyWaySky /src/render/sky.js:110",
+     "mb": 8.22
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:25 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 8.19
+    },
+    {
+     "site": "(anon) /src/flight/rivers.js:332 < cellsNear /src/flight/cubesphere.js:57",
+     "mb": 7.66
+    },
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < inside /src/flight/drumhd.js:48",
+     "mb": 7.54
+    },
+    {
+     "site": "reachOf /src/flight/rivers.js:371 < (anon) /src/flight/rivers.js:332",
+     "mb": 5.32
+    },
+    {
+     "site": "nodeDir /src/flight/rivers.js:93 < groundOf /src/flight/rivers.js:98",
+     "mb": 4.91
+    },
+    {
+     "site": "recordsOf /src/flight/rivers.js:293 < (anon) /src/flight/rivers.js:332",
+     "mb": 4.76
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:113 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 4.69
+    },
+    {
+     "site": "groundOf /src/flight/rivers.js:98 < reachOf /src/flight/rivers.js:371",
+     "mb": 4.41
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:115 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 4.38
+    }
+   ],
+   "scenesAlive": {
+    "scenes": [],
+    "bodies": 3,
+    "heavy": []
+   }
+  },
+  {
+   "i": 3,
+   "name": "alien",
+   "where": "mw1:10.-2.-8.2 p3 (rocky)",
+   "frames": 10,
+   "ms": 3933.2,
+   "s": 156.7,
+   "heapMb": 319.3,
+   "heapTotalMb": 324.9,
+   "backingMb": 406.5,
+   "glMb": {
+    "texture": 499.5,
+    "buffer": 11.2,
+    "renderbuffer": 0.7,
+    "total": 511.4
+   },
+   "live": {
+    "texture": 190,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 94,
+    "buffer": 81
+   },
+   "collected": {
+    "shader": 14,
+    "vao": 2,
+    "program": 7,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 13,
+      "cap": 24,
+      "bytes": 16304418
+     },
+     "planet maps (celestial.js)": {
+      "n": 7,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 4147968
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 2,
+      "bytes": 4616216
+     },
+     "animal models (herd-warm.js)": {
+      "n": 13,
+      "cap": 24,
+      "jobs": 0,
+      "bytes": 8912896
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 46,
+      "cap": 288,
+      "atlasEntries": 85,
+      "atlasRow": 512,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 29088492
+     }
+    },
+    "bytes": 63069990,
+    "mb": 60.1
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:88",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:103",
+     "kind": "texture",
+     "n": 13,
+     "bytes": 39634249,
+     "mb": 37.8
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-air-draw.js:105",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 16024320,
+     "mb": 15.28
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:351",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    },
+    {
+     "site": "/src/flight/gpu-ground-draw.js:79",
+     "kind": "texture",
+     "n": 10,
+     "bytes": 12290048,
+     "mb": 11.72
+    }
+   ],
+   "bufs": {
+    "mb": 233.8,
+    "n": 140,
+    "sites": [
+     {
+      "site": "/src/models/hdm.js:53 < /src/models/hdm.js:50",
+      "n": 5,
+      "bytes": 92536832,
+      "mb": 88.25
+     },
+     {
+      "site": "/src/models/hdm.js:20 < /src/models/index.js:60",
+      "n": 3,
+      "bytes": 33800080,
+      "mb": 32.23
+     },
+     {
+      "site": "/src/models/hdm.js:35 < /src/models/hdm.js:56",
+      "n": 11,
+      "bytes": 30408704,
+      "mb": 29
+     },
+     {
+      "site": "/src/flight/gpu-models.js:254 < /src/flight/gpu-models.js:296",
+      "n": 14,
+      "bytes": 9584640,
+      "mb": 9.14
+     },
+     {
+      "site": "/src/flight/terrain.js:493 < /src/flight/terrain.js:430",
+      "n": 4,
+      "bytes": 9437184,
+      "mb": 9
+     },
+     {
+      "site": "/src/fauna/wild-model.js:70 < /src/fauna/wild-model.js:90",
+      "n": 13,
+      "bytes": 8912896,
+      "mb": 8.5
+     },
+     {
+      "site": "/src/flight/terrain.js:146 < /src/flight/terrain.js:44",
+      "n": 13,
+      "bytes": 6469632,
+      "mb": 6.17
+     },
+     {
+      "site": "/src/flight/impacts.js:120 < /src/flight/impacts.js:125",
+      "n": 3,
+      "bytes": 6291456,
+      "mb": 6
+     },
+     {
+      "site": "/src/flight/sea.js:164 < /src/flight/sea.js:234",
+      "n": 2,
+      "bytes": 4718592,
+      "mb": 4.5
+     },
+     {
+      "site": "/src/flight/flora-gen.js:652 < /src/flight/flora-gen.js:625",
+      "n": 3,
+      "bytes": 4374848,
+      "mb": 4.17
+     },
+     {
+      "site": "/src/render/celestial.js:718 < /src/render/celestial.js:424",
+      "n": 2,
+      "bytes": 4194304,
+      "mb": 4
+     },
+     {
+      "site": "/src/flight/gpu-models.js:255 < /src/flight/gpu-models.js:296",
+      "n": 8,
+      "bytes": 3473484,
+      "mb": 3.31
+     },
+     {
+      "site": "/src/render/galmacro.js:23 < /src/ui/pilot.js:392",
+      "n": 1,
+      "bytes": 3145728,
+      "mb": 3
+     },
+     {
+      "site": "/src/flight/flora.js:209 < /src/flight/flora.js:236",
+      "n": 1,
+      "bytes": 2097152,
+      "mb": 2
+     }
+    ]
+   },
+   "heapBy": [
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < outside /src/flight/drumhd.js:38",
+     "mb": 53.25
+    },
+    {
+     "site": "makeSeg /src/flight/rivers.js:49 < recordsOf /src/flight/rivers.js:293",
+     "mb": 53.02
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:17 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 12.98
+    },
+    {
+     "site": "variantModelJob /src/fauna/wild-model.js:88 < job /src/fauna/wild.js:86",
+     "mb": 12.88
+    },
+    {
+     "site": "starsInCube /src/space/milkyway.js:217 < milkyWaySky /src/render/sky.js:110",
+     "mb": 11.69
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:25 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 8.19
+    },
+    {
+     "site": "(anon) /src/flight/rivers.js:332 < cellsNear /src/flight/cubesphere.js:57",
+     "mb": 7.64
+    },
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < inside /src/flight/drumhd.js:48",
+     "mb": 7.54
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:113 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 6.79
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:115 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 6.25
+    },
+    {
+     "site": "reachOf /src/flight/rivers.js:371 < (anon) /src/flight/rivers.js:332",
+     "mb": 5.26
+    },
+    {
+     "site": "nodeDir /src/flight/rivers.js:93 < groundOf /src/flight/rivers.js:98",
+     "mb": 4.91
+    },
+    {
+     "site": "recordsOf /src/flight/rivers.js:293 < (anon) /src/flight/rivers.js:332",
+     "mb": 4.88
+    },
+    {
+     "site": "M /src/fauna/wild-model.js:27 < (anon) /src/fauna/wild-model.js:103",
+     "mb": 4.82
+    }
+   ],
+   "scenesAlive": {
+    "scenes": [],
+    "bodies": 4,
+    "heavy": []
+   }
+  },
+  {
+   "i": 4,
+   "name": "tamsin",
+   "where": "mw1:-1.0.0.11 pw (earth_like)",
+   "frames": 10,
+   "ms": 2833.2,
+   "s": 130.5,
+   "heapMb": 374.4,
+   "heapTotalMb": 378.4,
+   "backingMb": 453.7,
+   "glMb": {
+    "texture": 508.2,
+    "buffer": 12,
+    "renderbuffer": 0.7,
+    "total": 520.9
+   },
+   "live": {
+    "texture": 208,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 109,
+    "buffer": 96
+   },
+   "collected": {
+    "shader": 14,
+    "vao": 2,
+    "program": 7,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 13,
+      "cap": 24,
+      "bytes": 16304418
+     },
+     "planet maps (celestial.js)": {
+      "n": 9,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 5622528
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 2,
+      "bytes": 4616216
+     },
+     "animal models (herd-warm.js)": {
+      "n": 18,
+      "cap": 24,
+      "jobs": 0,
+      "bytes": 12582912
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 61,
+      "cap": 288,
+      "atlasEntries": 118,
+      "atlasRow": 512,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 39910540
+     }
+    },
+    "bytes": 79036614,
+    "mb": 75.4
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:88",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:103",
+     "kind": "texture",
+     "n": 13,
+     "bytes": 43829281,
+     "mb": 41.8
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-air-draw.js:105",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 16024320,
+     "mb": 15.28
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:95",
+     "kind": "texture",
+     "n": 55,
+     "bytes": 14696448,
+     "mb": 14.02
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:351",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    }
+   ],
+   "bufs": {
+    "mb": 263.5,
+    "n": 174,
+    "sites": [
+     {
+      "site": "/src/models/hdm.js:53 < /src/models/hdm.js:50",
+      "n": 5,
+      "bytes": 92536832,
+      "mb": 88.25
+     },
+     {
+      "site": "/src/models/hdm.js:20 < /src/models/index.js:60",
+      "n": 3,
+      "bytes": 33800080,
+      "mb": 32.23
+     },
+     {
+      "site": "/src/models/hdm.js:35 < /src/models/hdm.js:56",
+      "n": 11,
+      "bytes": 30408704,
+      "mb": 29
+     },
+     {
+      "site": "/src/flight/impacts.js:120 < /src/flight/impacts.js:125",
+      "n": 12,
+      "bytes": 25165824,
+      "mb": 24
+     },
+     {
+      "site": "/src/flight/gpu-models.js:254 < /src/flight/gpu-models.js:296",
+      "n": 19,
+      "bytes": 12861440,
+      "mb": 12.27
+     },
+     {
+      "site": "/src/fauna/wild-model.js:70 < /src/fauna/wild-model.js:90",
+      "n": 18,
+      "bytes": 12582912,
+      "mb": 12
+     },
+     {
+      "site": "/src/flight/terrain.js:493 < /src/flight/terrain.js:430",
+      "n": 4,
+      "bytes": 9437184,
+      "mb": 9
+     },
+     {
+      "site": "/src/flight/sea.js:164 < /src/flight/sea.js:234",
+      "n": 3,
+      "bytes": 7077888,
+      "mb": 6.75
+     },
+     {
+      "site": "/src/flight/terrain.js:146 < /src/flight/terrain.js:44",
+      "n": 13,
+      "bytes": 6469632,
+      "mb": 6.17
+     },
+     {
+      "site": "/src/flight/gpu-models.js:255 < /src/flight/gpu-models.js:296",
+      "n": 11,
+      "bytes": 4688124,
+      "mb": 4.47
+     },
+     {
+      "site": "/src/flight/flora-gen.js:652 < /src/flight/flora-gen.js:625",
+      "n": 3,
+      "bytes": 4374848,
+      "mb": 4.17
+     },
+     {
+      "site": "/src/render/celestial.js:718 < /src/render/celestial.js:424",
+      "n": 2,
+      "bytes": 4194304,
+      "mb": 4
+     },
+     {
+      "site": "/src/render/galmacro.js:23 < /src/ui/pilot.js:392",
+      "n": 1,
+      "bytes": 3145728,
+      "mb": 3
+     },
+     {
+      "site": "/src/fauna/herd-model.js:29 < /src/fauna/wild-model.js:73",
+      "n": 10,
+      "bytes": 2621440,
+      "mb": 2.5
+     }
+    ]
+   },
+   "heapBy": [
+    {
+     "site": "makeSeg /src/flight/rivers.js:49 < recordsOf /src/flight/rivers.js:293",
+     "mb": 72.09
+    },
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < outside /src/flight/drumhd.js:38",
+     "mb": 53.25
+    },
+    {
+     "site": "variantModelJob /src/fauna/wild-model.js:88 < job /src/fauna/wild.js:86",
+     "mb": 18.2
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:17 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 12.98
+    },
+    {
+     "site": "starsInCube /src/space/milkyway.js:217 < milkyWaySky /src/render/sky.js:110",
+     "mb": 11.69
+    },
+    {
+     "site": "reachOf /src/flight/rivers.js:371 < (anon) /src/flight/rivers.js:332",
+     "mb": 11.27
+    },
+    {
+     "site": "(anon) /src/flight/rivers.js:332 < cellsNear /src/flight/cubesphere.js:57",
+     "mb": 10.89
+    },
+    {
+     "site": "nodeK /src/flight/rivers.js:233 < (anon) /src/flight/rivers.js:332",
+     "mb": 9.43
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:115 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 9.23
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:113 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 9.07
+    },
+    {
+     "site": "groundOf /src/flight/rivers.js:98 < nodeK /src/flight/rivers.js:233",
+     "mb": 8.23
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:25 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 8.19
+    },
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < inside /src/flight/drumhd.js:48",
+     "mb": 7.54
+    },
+    {
+     "site": "recordsOf /src/flight/rivers.js:293 < (anon) /src/flight/rivers.js:332",
+     "mb": 6.69
+    }
+   ],
+   "scenesAlive": {
+    "scenes": [],
+    "bodies": 3,
+    "heavy": []
+   }
+  },
+  {
+   "i": 5,
+   "name": "forest-after",
+   "where": "mw1:0.-6.-2.3 p2 (earth_like)",
+   "frames": 10,
+   "ms": 2899.8,
+   "s": 134,
+   "heapMb": 381.2,
+   "heapTotalMb": 386.3,
+   "backingMb": 446.6,
+   "glMb": {
+    "texture": 508.9,
+    "buffer": 17.1,
+    "renderbuffer": 0.7,
+    "total": 526.7
+   },
+   "live": {
+    "texture": 211,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   },
+   "collected": {
+    "shader": 14,
+    "vao": 2,
+    "program": 7,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 13,
+      "cap": 24,
+      "bytes": 16304418
+     },
+     "planet maps (celestial.js)": {
+      "n": 11,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 6064896
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 2,
+      "bytes": 4616216
+     },
+     "animal models (herd-warm.js)": {
+      "n": 19,
+      "cap": 24,
+      "jobs": 0,
+      "bytes": 13631488
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 64,
+      "cap": 288,
+      "atlasEntries": 125,
+      "atlasRow": 512,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 42342432
+     }
+    },
+    "bytes": 82959450,
+    "mb": 79.1
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:88",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:103",
+     "kind": "texture",
+     "n": 13,
+     "bytes": 43829185,
+     "mb": 41.8
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-air-draw.js:105",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 16024320,
+     "mb": 15.28
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:95",
+     "kind": "texture",
+     "n": 58,
+     "bytes": 15400960,
+     "mb": 14.69
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:351",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    }
+   ],
+   "bufs": {
+    "mb": 256.6,
+    "n": 171,
+    "sites": [
+     {
+      "site": "/src/models/hdm.js:53 < /src/models/hdm.js:50",
+      "n": 5,
+      "bytes": 92536832,
+      "mb": 88.25
+     },
+     {
+      "site": "/src/models/hdm.js:20 < /src/models/index.js:60",
+      "n": 3,
+      "bytes": 33800080,
+      "mb": 32.23
+     },
+     {
+      "site": "/src/models/hdm.js:35 < /src/models/hdm.js:56",
+      "n": 11,
+      "bytes": 30408704,
+      "mb": 29
+     },
+     {
+      "site": "/src/fauna/wild-model.js:70 < /src/fauna/wild-model.js:90",
+      "n": 19,
+      "bytes": 13631488,
+      "mb": 13
+     },
+     {
+      "site": "/src/flight/gpu-models.js:254 < /src/flight/gpu-models.js:296",
+      "n": 20,
+      "bytes": 13434880,
+      "mb": 12.81
+     },
+     {
+      "site": "/src/flight/impacts.js:120 < /src/flight/impacts.js:125",
+      "n": 6,
+      "bytes": 12582912,
+      "mb": 12
+     },
+     {
+      "site": "/src/flight/terrain.js:493 < /src/flight/terrain.js:430",
+      "n": 4,
+      "bytes": 9437184,
+      "mb": 9
+     },
+     {
+      "site": "/src/flight/sea.js:164 < /src/flight/sea.js:234",
+      "n": 3,
+      "bytes": 7077888,
+      "mb": 6.75
+     },
+     {
+      "site": "/src/flight/terrain.js:146 < /src/flight/terrain.js:44",
+      "n": 13,
+      "bytes": 6469632,
+      "mb": 6.17
+     },
+     {
+      "site": "/src/flight/gpu-models.js:255 < /src/flight/gpu-models.js:296",
+      "n": 12,
+      "bytes": 4956924,
+      "mb": 4.73
+     },
+     {
+      "site": "/src/flight/flora-gen.js:652 < /src/flight/flora-gen.js:625",
+      "n": 3,
+      "bytes": 4374848,
+      "mb": 4.17
+     },
+     {
+      "site": "/src/render/celestial.js:718 < /src/render/celestial.js:424",
+      "n": 2,
+      "bytes": 4194304,
+      "mb": 4
+     },
+     {
+      "site": "/src/flight/flora.js:209 < /src/flight/flora.js:236",
+      "n": 1,
+      "bytes": 4194304,
+      "mb": 4
+     },
+     {
+      "site": "/src/render/galmacro.js:23 < /src/ui/pilot.js:392",
+      "n": 1,
+      "bytes": 3145728,
+      "mb": 3
+     }
+    ]
+   },
+   "heapBy": [
+    {
+     "site": "makeSeg /src/flight/rivers.js:49 < recordsOf /src/flight/rivers.js:293",
+     "mb": 82.65
+    },
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < outside /src/flight/drumhd.js:38",
+     "mb": 53.25
+    },
+    {
+     "site": "variantModelJob /src/fauna/wild-model.js:88 < job /src/fauna/wild.js:86",
+     "mb": 19.1
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:17 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 12.98
+    },
+    {
+     "site": "starsInCube /src/space/milkyway.js:217 < milkyWaySky /src/render/sky.js:110",
+     "mb": 11.69
+    },
+    {
+     "site": "(anon) /src/flight/rivers.js:332 < cellsNear /src/flight/cubesphere.js:57",
+     "mb": 10.51
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:115 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 9.69
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:113 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 9.35
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:25 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 8.19
+    },
+    {
+     "site": "nodeDir /src/flight/rivers.js:93 < groundOf /src/flight/rivers.js:98",
+     "mb": 8.13
+    },
+    {
+     "site": "pathOf /src/flight/rivers.js:261 < recordsOf /src/flight/rivers.js:293",
+     "mb": 7.79
+    },
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < inside /src/flight/drumhd.js:48",
+     "mb": 7.54
+    },
+    {
+     "site": "M /src/fauna/wild-model.js:27 < (anon) /src/fauna/wild-model.js:103",
+     "mb": 6.54
+    },
+    {
+     "site": "recordsOf /src/flight/rivers.js:293 < (anon) /src/flight/rivers.js:332",
+     "mb": 5.91
+    }
+   ],
+   "scenesAlive": {
+    "scenes": [],
+    "bodies": 3,
+    "heavy": []
+   }
+  },
+  {
+   "i": 6,
+   "name": "sol-earth",
+   "where": "real:sol earth (earth_like)",
+   "frames": 10,
+   "ms": 3466.5,
+   "s": 175.3,
+   "heapMb": 353.6,
+   "heapTotalMb": 359.6,
+   "backingMb": 438.7,
+   "glMb": {
+    "texture": 509.5,
+    "buffer": 17,
+    "renderbuffer": 0.7,
+    "total": 527.1
+   },
+   "live": {
+    "texture": 211,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   },
+   "collected": {
+    "shader": 14,
+    "vao": 2,
+    "program": 7,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 13,
+      "cap": 24,
+      "bytes": 16304418
+     },
+     "planet maps (celestial.js)": {
+      "n": 12,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 6286080
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 2,
+      "bytes": 4616216
+     },
+     "animal models (herd-warm.js)": {
+      "n": 19,
+      "cap": 24,
+      "jobs": 0,
+      "bytes": 13631488
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 64,
+      "cap": 288,
+      "atlasEntries": 125,
+      "atlasRow": 512,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 42342432
+     }
+    },
+    "bytes": 83180634,
+    "mb": 79.3
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:88",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:103",
+     "kind": "texture",
+     "n": 13,
+     "bytes": 39210152,
+     "mb": 37.39
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-air-draw.js:105",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 16024320,
+     "mb": 15.28
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:95",
+     "kind": "texture",
+     "n": 58,
+     "bytes": 15400960,
+     "mb": 14.69
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:351",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    }
+   ],
+   "bufs": {
+    "mb": 250.9,
+    "n": 170,
+    "sites": [
+     {
+      "site": "/src/models/hdm.js:53 < /src/models/hdm.js:50",
+      "n": 5,
+      "bytes": 92536832,
+      "mb": 88.25
+     },
+     {
+      "site": "/src/models/hdm.js:20 < /src/models/index.js:60",
+      "n": 3,
+      "bytes": 33800080,
+      "mb": 32.23
+     },
+     {
+      "site": "/src/models/hdm.js:35 < /src/models/hdm.js:56",
+      "n": 11,
+      "bytes": 30408704,
+      "mb": 29
+     },
+     {
+      "site": "/src/fauna/wild-model.js:70 < /src/fauna/wild-model.js:90",
+      "n": 19,
+      "bytes": 13631488,
+      "mb": 13
+     },
+     {
+      "site": "/src/flight/gpu-models.js:254 < /src/flight/gpu-models.js:296",
+      "n": 20,
+      "bytes": 13434880,
+      "mb": 12.81
+     },
+     {
+      "site": "/src/flight/impacts.js:120 < /src/flight/impacts.js:125",
+      "n": 6,
+      "bytes": 12582912,
+      "mb": 12
+     },
+     {
+      "site": "/src/flight/terrain.js:493 < /src/flight/terrain.js:430",
+      "n": 4,
+      "bytes": 9437184,
+      "mb": 9
+     },
+     {
+      "site": "/src/flight/sea.js:164 < /src/flight/sea.js:234",
+      "n": 3,
+      "bytes": 7077888,
+      "mb": 6.75
+     },
+     {
+      "site": "/src/flight/terrain.js:146 < /src/flight/terrain.js:44",
+      "n": 13,
+      "bytes": 6469632,
+      "mb": 6.17
+     },
+     {
+      "site": "/src/flight/gpu-models.js:255 < /src/flight/gpu-models.js:296",
+      "n": 12,
+      "bytes": 4956924,
+      "mb": 4.73
+     },
+     {
+      "site": "/src/flight/flora-gen.js:652 < /src/flight/flora-gen.js:625",
+      "n": 3,
+      "bytes": 4374848,
+      "mb": 4.17
+     },
+     {
+      "site": "/src/render/galmacro.js:23 < /src/ui/pilot.js:392",
+      "n": 1,
+      "bytes": 3145728,
+      "mb": 3
+     },
+     {
+      "site": "/src/fauna/herd-model.js:29 < /src/fauna/wild-model.js:73",
+      "n": 11,
+      "bytes": 2883584,
+      "mb": 2.75
+     },
+     {
+      "site": "/src/flight/flora.js:209 < /src/flight/flora.js:236",
+      "n": 1,
+      "bytes": 2097152,
+      "mb": 2
+     }
+    ]
+   },
+   "heapBy": [
+    {
+     "site": "makeSeg /src/flight/rivers.js:49 < recordsOf /src/flight/rivers.js:293",
+     "mb": 59.79
+    },
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < outside /src/flight/drumhd.js:38",
+     "mb": 53.25
+    },
+    {
+     "site": "variantModelJob /src/fauna/wild-model.js:88 < job /src/fauna/wild.js:86",
+     "mb": 19.1
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:17 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 12.98
+    },
+    {
+     "site": "starsInCube /src/space/milkyway.js:217 < milkyWaySky /src/render/sky.js:110",
+     "mb": 11.69
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:115 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 9.69
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:113 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 9.35
+    },
+    {
+     "site": "(anon) /src/flight/rivers.js:332 < cellsNear /src/flight/cubesphere.js:57",
+     "mb": 8.83
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:25 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 8.19
+    },
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < inside /src/flight/drumhd.js:48",
+     "mb": 7.54
+    },
+    {
+     "site": "reachOf /src/flight/rivers.js:371 < (anon) /src/flight/rivers.js:332",
+     "mb": 7.39
+    },
+    {
+     "site": "nodeDir /src/flight/rivers.js:93 < groundOf /src/flight/rivers.js:98",
+     "mb": 7.32
+    },
+    {
+     "site": "M /src/fauna/wild-model.js:27 < (anon) /src/fauna/wild-model.js:103",
+     "mb": 6.54
+    },
+    {
+     "site": "nodeK /src/flight/rivers.js:233 < (anon) /src/flight/rivers.js:332",
+     "mb": 5.98
+    }
+   ],
+   "scenesAlive": {
+    "scenes": [],
+    "bodies": 3,
+    "heavy": []
+   }
+  },
+  {
+   "i": 7,
+   "name": "giant-air",
+   "where": "mw1:-1.0.0.11 p4 (gas_giant)",
+   "frames": 9,
+   "ms": 266.6,
+   "s": 35.7,
+   "heapMb": 331.5,
+   "heapTotalMb": 335.6,
+   "backingMb": 452.1,
+   "glMb": {
+    "texture": 509.4,
+    "buffer": 16.9,
+    "renderbuffer": 0.7,
+    "total": 527
+   },
+   "live": {
+    "texture": 205,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   },
+   "collected": {
+    "shader": 14,
+    "vao": 2,
+    "program": 7,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 13,
+      "cap": 24,
+      "bytes": 16304418
+     },
+     "planet maps (celestial.js)": {
+      "n": 14,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 6875904
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 2,
+      "bytes": 4616216
+     },
+     "animal models (herd-warm.js)": {
+      "n": 19,
+      "cap": 24,
+      "jobs": 0,
+      "bytes": 13631488
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 64,
+      "cap": 288,
+      "atlasEntries": 125,
+      "atlasRow": 512,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 42342432
+     }
+    },
+    "bytes": 83770458,
+    "mb": 79.9
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:88",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:103",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 39130112,
+     "mb": 37.32
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-air-draw.js:105",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 16024320,
+     "mb": 15.28
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:95",
+     "kind": "texture",
+     "n": 58,
+     "bytes": 15400960,
+     "mb": 14.69
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:351",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    }
+   ],
+   "bufs": {
+    "mb": 262.6,
+    "n": 175,
+    "sites": [
+     {
+      "site": "/src/models/hdm.js:53 < /src/models/hdm.js:50",
+      "n": 5,
+      "bytes": 92536832,
+      "mb": 88.25
+     },
+     {
+      "site": "/src/models/hdm.js:20 < /src/models/index.js:60",
+      "n": 3,
+      "bytes": 33800080,
+      "mb": 32.23
+     },
+     {
+      "site": "/src/models/hdm.js:35 < /src/models/hdm.js:56",
+      "n": 11,
+      "bytes": 30408704,
+      "mb": 29
+     },
+     {
+      "site": "/src/flight/impacts.js:120 < /src/flight/impacts.js:125",
+      "n": 12,
+      "bytes": 25165824,
+      "mb": 24
+     },
+     {
+      "site": "/src/fauna/wild-model.js:70 < /src/fauna/wild-model.js:90",
+      "n": 19,
+      "bytes": 13631488,
+      "mb": 13
+     },
+     {
+      "site": "/src/flight/gpu-models.js:254 < /src/flight/gpu-models.js:296",
+      "n": 20,
+      "bytes": 13434880,
+      "mb": 12.81
+     },
+     {
+      "site": "/src/flight/terrain.js:493 < /src/flight/terrain.js:430",
+      "n": 4,
+      "bytes": 9437184,
+      "mb": 9
+     },
+     {
+      "site": "/src/flight/sea.js:164 < /src/flight/sea.js:234",
+      "n": 3,
+      "bytes": 7077888,
+      "mb": 6.75
+     },
+     {
+      "site": "/src/flight/terrain.js:146 < /src/flight/terrain.js:44",
+      "n": 13,
+      "bytes": 6469632,
+      "mb": 6.17
+     },
+     {
+      "site": "/src/flight/gpu-models.js:255 < /src/flight/gpu-models.js:296",
+      "n": 12,
+      "bytes": 4956924,
+      "mb": 4.73
+     },
+     {
+      "site": "/src/flight/flora-gen.js:652 < /src/flight/flora-gen.js:625",
+      "n": 3,
+      "bytes": 4374848,
+      "mb": 4.17
+     },
+     {
+      "site": "/src/render/galmacro.js:23 < /src/ui/pilot.js:392",
+      "n": 1,
+      "bytes": 3145728,
+      "mb": 3
+     },
+     {
+      "site": "/src/fauna/herd-model.js:29 < /src/fauna/wild-model.js:73",
+      "n": 11,
+      "bytes": 2883584,
+      "mb": 2.75
+     },
+     {
+      "site": "/src/flight/flora.js:209 < /src/flight/flora.js:236",
+      "n": 1,
+      "bytes": 2097152,
+      "mb": 2
+     }
+    ]
+   },
+   "heapBy": [
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < outside /src/flight/drumhd.js:38",
+     "mb": 53.25
+    },
+    {
+     "site": "makeSeg /src/flight/rivers.js:49 < recordsOf /src/flight/rivers.js:293",
+     "mb": 50.79
+    },
+    {
+     "site": "variantModelJob /src/fauna/wild-model.js:88 < job /src/fauna/wild.js:86",
+     "mb": 19.1
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:17 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 12.98
+    },
+    {
+     "site": "starsInCube /src/space/milkyway.js:217 < milkyWaySky /src/render/sky.js:110",
+     "mb": 11.69
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:115 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 9.69
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:113 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 9.35
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:25 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 8.19
+    },
+    {
+     "site": "(anon) /src/flight/rivers.js:332 < cellsNear /src/flight/cubesphere.js:57",
+     "mb": 7.66
+    },
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < inside /src/flight/drumhd.js:48",
+     "mb": 7.54
+    },
+    {
+     "site": "M /src/fauna/wild-model.js:27 < (anon) /src/fauna/wild-model.js:103",
+     "mb": 6.54
+    },
+    {
+     "site": "reachOf /src/flight/rivers.js:371 < (anon) /src/flight/rivers.js:332",
+     "mb": 5.29
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:103 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 5.16
+    },
+    {
+     "site": "nodeDir /src/flight/rivers.js:93 < groundOf /src/flight/rivers.js:98",
+     "mb": 4.91
+    }
+   ],
+   "scenesAlive": {
+    "scenes": [],
+    "bodies": 3,
+    "heavy": []
+   }
+  },
+  {
+   "i": 8,
+   "name": "alien",
+   "where": "mw1:10.-2.-8.2 p3 (rocky)",
+   "frames": 10,
+   "ms": 4199.8,
+   "s": 143.6,
+   "heapMb": 339,
+   "heapTotalMb": 343.5,
+   "backingMb": 438.2,
+   "glMb": {
+    "texture": 509.9,
+    "buffer": 13.3,
+    "renderbuffer": 0.7,
+    "total": 523.9
+   },
+   "live": {
+    "texture": 211,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   },
+   "collected": {
+    "shader": 14,
+    "vao": 2,
+    "program": 7,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 13,
+      "cap": 24,
+      "bytes": 16304418
+     },
+     "planet maps (celestial.js)": {
+      "n": 15,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 7170816
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 2,
+      "bytes": 4616216
+     },
+     "animal models (herd-warm.js)": {
+      "n": 19,
+      "cap": 24,
+      "jobs": 0,
+      "bytes": 13631488
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 64,
+      "cap": 288,
+      "atlasEntries": 125,
+      "atlasRow": 512,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 42342432
+     }
+    },
+    "bytes": 84065370,
+    "mb": 80.2
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:88",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:103",
+     "kind": "texture",
+     "n": 13,
+     "bytes": 39634249,
+     "mb": 37.8
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-air-draw.js:105",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 16024320,
+     "mb": 15.28
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:95",
+     "kind": "texture",
+     "n": 58,
+     "bytes": 15400960,
+     "mb": 14.69
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:351",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    }
+   ],
+   "bufs": {
+    "mb": 248.6,
+    "n": 168,
+    "sites": [
+     {
+      "site": "/src/models/hdm.js:53 < /src/models/hdm.js:50",
+      "n": 5,
+      "bytes": 92536832,
+      "mb": 88.25
+     },
+     {
+      "site": "/src/models/hdm.js:20 < /src/models/index.js:60",
+      "n": 3,
+      "bytes": 33800080,
+      "mb": 32.23
+     },
+     {
+      "site": "/src/models/hdm.js:35 < /src/models/hdm.js:56",
+      "n": 11,
+      "bytes": 30408704,
+      "mb": 29
+     },
+     {
+      "site": "/src/fauna/wild-model.js:70 < /src/fauna/wild-model.js:90",
+      "n": 19,
+      "bytes": 13631488,
+      "mb": 13
+     },
+     {
+      "site": "/src/flight/gpu-models.js:254 < /src/flight/gpu-models.js:296",
+      "n": 20,
+      "bytes": 13434880,
+      "mb": 12.81
+     },
+     {
+      "site": "/src/flight/terrain.js:493 < /src/flight/terrain.js:430",
+      "n": 4,
+      "bytes": 9437184,
+      "mb": 9
+     },
+     {
+      "site": "/src/flight/sea.js:164 < /src/flight/sea.js:234",
+      "n": 3,
+      "bytes": 7077888,
+      "mb": 6.75
+     },
+     {
+      "site": "/src/flight/terrain.js:146 < /src/flight/terrain.js:44",
+      "n": 13,
+      "bytes": 6469632,
+      "mb": 6.17
+     },
+     {
+      "site": "/src/flight/impacts.js:120 < /src/flight/impacts.js:125",
+      "n": 3,
+      "bytes": 6291456,
+      "mb": 6
+     },
+     {
+      "site": "/src/flight/gpu-models.js:255 < /src/flight/gpu-models.js:296",
+      "n": 12,
+      "bytes": 4956924,
+      "mb": 4.73
+     },
+     {
+      "site": "/src/flight/flora-gen.js:652 < /src/flight/flora-gen.js:625",
+      "n": 3,
+      "bytes": 4374848,
+      "mb": 4.17
+     },
+     {
+      "site": "/src/render/celestial.js:718 < /src/render/celestial.js:424",
+      "n": 2,
+      "bytes": 4194304,
+      "mb": 4
+     },
+     {
+      "site": "/src/render/galmacro.js:23 < /src/ui/pilot.js:392",
+      "n": 1,
+      "bytes": 3145728,
+      "mb": 3
+     },
+     {
+      "site": "/src/fauna/herd-model.js:29 < /src/fauna/wild-model.js:73",
+      "n": 11,
+      "bytes": 2883584,
+      "mb": 2.75
+     }
+    ]
+   },
+   "heapBy": [
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < outside /src/flight/drumhd.js:38",
+     "mb": 53.25
+    },
+    {
+     "site": "makeSeg /src/flight/rivers.js:49 < recordsOf /src/flight/rivers.js:293",
+     "mb": 52.92
+    },
+    {
+     "site": "variantModelJob /src/fauna/wild-model.js:88 < job /src/fauna/wild.js:86",
+     "mb": 19.1
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:17 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 12.98
+    },
+    {
+     "site": "starsInCube /src/space/milkyway.js:217 < milkyWaySky /src/render/sky.js:110",
+     "mb": 11.69
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:115 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 9.69
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:113 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 9.35
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:25 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 8.19
+    },
+    {
+     "site": "(anon) /src/flight/rivers.js:332 < cellsNear /src/flight/cubesphere.js:57",
+     "mb": 7.85
+    },
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < inside /src/flight/drumhd.js:48",
+     "mb": 7.54
+    },
+    {
+     "site": "M /src/fauna/wild-model.js:27 < (anon) /src/fauna/wild-model.js:103",
+     "mb": 6.54
+    },
+    {
+     "site": "reachOf /src/flight/rivers.js:371 < (anon) /src/flight/rivers.js:332",
+     "mb": 5.38
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:103 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 5.16
+    },
+    {
+     "site": "nodeDir /src/flight/rivers.js:93 < groundOf /src/flight/rivers.js:98",
+     "mb": 4.91
+    }
+   ],
+   "scenesAlive": {
+    "scenes": [],
+    "bodies": 4,
+    "heavy": []
+   }
+  },
+  {
+   "i": 9,
+   "name": "tamsin",
+   "where": "mw1:-1.0.0.11 pw (earth_like)",
+   "frames": 10,
+   "ms": 2250,
+   "s": 122.9,
+   "heapMb": 410.2,
+   "heapTotalMb": 413.6,
+   "backingMb": 457.6,
+   "glMb": {
+    "texture": 513.9,
+    "buffer": 12.3,
+    "renderbuffer": 0.7,
+    "total": 526.9
+   },
+   "live": {
+    "texture": 211,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   },
+   "collected": {
+    "shader": 14,
+    "vao": 2,
+    "program": 7,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 13,
+      "cap": 24,
+      "bytes": 16304418
+     },
+     "planet maps (celestial.js)": {
+      "n": 15,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 7170816
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 2,
+      "bytes": 4616216
+     },
+     "animal models (herd-warm.js)": {
+      "n": 19,
+      "cap": 24,
+      "jobs": 0,
+      "bytes": 13631488
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 64,
+      "cap": 288,
+      "atlasEntries": 125,
+      "atlasRow": 512,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 42342432
+     }
+    },
+    "bytes": 84065370,
+    "mb": 80.2
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:88",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:103",
+     "kind": "texture",
+     "n": 13,
+     "bytes": 43829281,
+     "mb": 41.8
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-air-draw.js:105",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 16024320,
+     "mb": 15.28
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:95",
+     "kind": "texture",
+     "n": 58,
+     "bytes": 15400960,
+     "mb": 14.69
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:351",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    }
+   ],
+   "bufs": {
+    "mb": 265.6,
+    "n": 178,
+    "sites": [
+     {
+      "site": "/src/models/hdm.js:53 < /src/models/hdm.js:50",
+      "n": 5,
+      "bytes": 92536832,
+      "mb": 88.25
+     },
+     {
+      "site": "/src/models/hdm.js:20 < /src/models/index.js:60",
+      "n": 3,
+      "bytes": 33800080,
+      "mb": 32.23
+     },
+     {
+      "site": "/src/models/hdm.js:35 < /src/models/hdm.js:56",
+      "n": 11,
+      "bytes": 30408704,
+      "mb": 29
+     },
+     {
+      "site": "/src/flight/impacts.js:120 < /src/flight/impacts.js:125",
+      "n": 12,
+      "bytes": 25165824,
+      "mb": 24
+     },
+     {
+      "site": "/src/fauna/wild-model.js:70 < /src/fauna/wild-model.js:90",
+      "n": 19,
+      "bytes": 13631488,
+      "mb": 13
+     },
+     {
+      "site": "/src/flight/gpu-models.js:254 < /src/flight/gpu-models.js:296",
+      "n": 20,
+      "bytes": 13434880,
+      "mb": 12.81
+     },
+     {
+      "site": "/src/flight/terrain.js:493 < /src/flight/terrain.js:430",
+      "n": 4,
+      "bytes": 9437184,
+      "mb": 9
+     },
+     {
+      "site": "/src/flight/sea.js:164 < /src/flight/sea.js:234",
+      "n": 3,
+      "bytes": 7077888,
+      "mb": 6.75
+     },
+     {
+      "site": "/src/flight/terrain.js:146 < /src/flight/terrain.js:44",
+      "n": 13,
+      "bytes": 6469632,
+      "mb": 6.17
+     },
+     {
+      "site": "/src/flight/gpu-models.js:255 < /src/flight/gpu-models.js:296",
+      "n": 12,
+      "bytes": 4956924,
+      "mb": 4.73
+     },
+     {
+      "site": "/src/flight/flora-gen.js:652 < /src/flight/flora-gen.js:625",
+      "n": 3,
+      "bytes": 4374848,
+      "mb": 4.17
+     },
+     {
+      "site": "/src/render/celestial.js:718 < /src/render/celestial.js:424",
+      "n": 2,
+      "bytes": 4194304,
+      "mb": 4
+     },
+     {
+      "site": "/src/render/galmacro.js:23 < /src/ui/pilot.js:392",
+      "n": 1,
+      "bytes": 3145728,
+      "mb": 3
+     },
+     {
+      "site": "/src/fauna/herd-model.js:29 < /src/fauna/wild-model.js:73",
+      "n": 11,
+      "bytes": 2883584,
+      "mb": 2.75
+     }
+    ]
+   },
+   "heapBy": [
+    {
+     "site": "makeSeg /src/flight/rivers.js:49 < recordsOf /src/flight/rivers.js:293",
+     "mb": 95.26
+    },
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < outside /src/flight/drumhd.js:38",
+     "mb": 53.25
+    },
+    {
+     "site": "variantModelJob /src/fauna/wild-model.js:88 < job /src/fauna/wild.js:86",
+     "mb": 19.1
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:17 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 12.98
+    },
+    {
+     "site": "starsInCube /src/space/milkyway.js:217 < milkyWaySky /src/render/sky.js:110",
+     "mb": 11.69
+    },
+    {
+     "site": "(anon) /src/flight/rivers.js:332 < cellsNear /src/flight/cubesphere.js:57",
+     "mb": 11.08
+    },
+    {
+     "site": "reachOf /src/flight/rivers.js:371 < (anon) /src/flight/rivers.js:332",
+     "mb": 10.55
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:115 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 9.69
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:113 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 9.35
+    },
+    {
+     "site": "nodeK /src/flight/rivers.js:233 < (anon) /src/flight/rivers.js:332",
+     "mb": 9.14
+    },
+    {
+     "site": "pathOf /src/flight/rivers.js:261 < recordsOf /src/flight/rivers.js:293",
+     "mb": 8.51
+    },
+    {
+     "site": "recordsOf /src/flight/rivers.js:293 < (anon) /src/flight/rivers.js:332",
+     "mb": 8.32
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:25 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 8.19
+    },
+    {
+     "site": "groundOf /src/flight/rivers.js:98 < nodeK /src/flight/rivers.js:233",
+     "mb": 7.76
+    }
+   ],
+   "scenesAlive": {
+    "scenes": [],
+    "bodies": 3,
+    "heavy": []
+   }
+  },
+  {
+   "i": 10,
+   "name": "forest-after",
+   "where": "mw1:0.-6.-2.3 p2 (earth_like)",
+   "frames": 10,
+   "ms": 2516.5,
+   "s": 109.2,
+   "heapMb": 382.1,
+   "heapTotalMb": 388.6,
+   "backingMb": 449.5,
+   "glMb": {
+    "texture": 513.9,
+    "buffer": 17.1,
+    "renderbuffer": 0.7,
+    "total": 531.7
+   },
+   "live": {
+    "texture": 211,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   },
+   "collected": {
+    "shader": 14,
+    "vao": 2,
+    "program": 7,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 13,
+      "cap": 24,
+      "bytes": 16304418
+     },
+     "planet maps (celestial.js)": {
+      "n": 16,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 7392000
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 2,
+      "bytes": 4616216
+     },
+     "animal models (herd-warm.js)": {
+      "n": 19,
+      "cap": 24,
+      "jobs": 0,
+      "bytes": 13631488
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 64,
+      "cap": 288,
+      "atlasEntries": 125,
+      "atlasRow": 512,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 42342432
+     }
+    },
+    "bytes": 84286554,
+    "mb": 80.4
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:88",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:103",
+     "kind": "texture",
+     "n": 13,
+     "bytes": 43829185,
+     "mb": 41.8
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-air-draw.js:105",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 16024320,
+     "mb": 15.28
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:95",
+     "kind": "texture",
+     "n": 58,
+     "bytes": 15400960,
+     "mb": 14.69
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:351",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    }
+   ],
+   "bufs": {
+    "mb": 256.6,
+    "n": 171,
+    "sites": [
+     {
+      "site": "/src/models/hdm.js:53 < /src/models/hdm.js:50",
+      "n": 5,
+      "bytes": 92536832,
+      "mb": 88.25
+     },
+     {
+      "site": "/src/models/hdm.js:20 < /src/models/index.js:60",
+      "n": 3,
+      "bytes": 33800080,
+      "mb": 32.23
+     },
+     {
+      "site": "/src/models/hdm.js:35 < /src/models/hdm.js:56",
+      "n": 11,
+      "bytes": 30408704,
+      "mb": 29
+     },
+     {
+      "site": "/src/fauna/wild-model.js:70 < /src/fauna/wild-model.js:90",
+      "n": 19,
+      "bytes": 13631488,
+      "mb": 13
+     },
+     {
+      "site": "/src/flight/gpu-models.js:254 < /src/flight/gpu-models.js:296",
+      "n": 20,
+      "bytes": 13434880,
+      "mb": 12.81
+     },
+     {
+      "site": "/src/flight/impacts.js:120 < /src/flight/impacts.js:125",
+      "n": 6,
+      "bytes": 12582912,
+      "mb": 12
+     },
+     {
+      "site": "/src/flight/terrain.js:493 < /src/flight/terrain.js:430",
+      "n": 4,
+      "bytes": 9437184,
+      "mb": 9
+     },
+     {
+      "site": "/src/flight/sea.js:164 < /src/flight/sea.js:234",
+      "n": 3,
+      "bytes": 7077888,
+      "mb": 6.75
+     },
+     {
+      "site": "/src/flight/terrain.js:146 < /src/flight/terrain.js:44",
+      "n": 13,
+      "bytes": 6469632,
+      "mb": 6.17
+     },
+     {
+      "site": "/src/flight/gpu-models.js:255 < /src/flight/gpu-models.js:296",
+      "n": 12,
+      "bytes": 4956924,
+      "mb": 4.73
+     },
+     {
+      "site": "/src/flight/flora-gen.js:652 < /src/flight/flora-gen.js:625",
+      "n": 3,
+      "bytes": 4374848,
+      "mb": 4.17
+     },
+     {
+      "site": "/src/render/celestial.js:718 < /src/render/celestial.js:424",
+      "n": 2,
+      "bytes": 4194304,
+      "mb": 4
+     },
+     {
+      "site": "/src/flight/flora.js:209 < /src/flight/flora.js:236",
+      "n": 1,
+      "bytes": 4194304,
+      "mb": 4
+     },
+     {
+      "site": "/src/render/galmacro.js:23 < /src/ui/pilot.js:392",
+      "n": 1,
+      "bytes": 3145728,
+      "mb": 3
+     }
+    ]
+   },
+   "heapBy": [
+    {
+     "site": "makeSeg /src/flight/rivers.js:49 < recordsOf /src/flight/rivers.js:293",
+     "mb": 79.11
+    },
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < outside /src/flight/drumhd.js:38",
+     "mb": 53.25
+    },
+    {
+     "site": "variantModelJob /src/fauna/wild-model.js:88 < job /src/fauna/wild.js:86",
+     "mb": 19.1
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:17 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 12.98
+    },
+    {
+     "site": "starsInCube /src/space/milkyway.js:217 < milkyWaySky /src/render/sky.js:110",
+     "mb": 11.69
+    },
+    {
+     "site": "(anon) /src/flight/rivers.js:332 < cellsNear /src/flight/cubesphere.js:57",
+     "mb": 10.13
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:115 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 9.69
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:113 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 9.35
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:25 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 8.19
+    },
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < inside /src/flight/drumhd.js:48",
+     "mb": 7.54
+    },
+    {
+     "site": "pathOf /src/flight/rivers.js:261 < recordsOf /src/flight/rivers.js:293",
+     "mb": 7.16
+    },
+    {
+     "site": "nodeDir /src/flight/rivers.js:93 < groundOf /src/flight/rivers.js:98",
+     "mb": 6.73
+    },
+    {
+     "site": "M /src/fauna/wild-model.js:27 < (anon) /src/fauna/wild-model.js:103",
+     "mb": 6.54
+    },
+    {
+     "site": "recordsOf /src/flight/rivers.js:293 < (anon) /src/flight/rivers.js:332",
+     "mb": 5.94
+    }
+   ],
+   "scenesAlive": {
+    "scenes": [],
+    "bodies": 3,
+    "heavy": []
+   }
+  },
+  {
+   "i": 11,
+   "name": "sol-earth",
+   "where": "real:sol earth (earth_like)",
+   "frames": 10,
+   "ms": 1966.6,
+   "s": 131.2,
+   "heapMb": 364.7,
+   "heapTotalMb": 371,
+   "backingMb": 442.1,
+   "glMb": {
+    "texture": 509.5,
+    "buffer": 17,
+    "renderbuffer": 0.7,
+    "total": 527.1
+   },
+   "live": {
+    "texture": 211,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   },
+   "collected": {
+    "shader": 14,
+    "vao": 2,
+    "program": 7,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 13,
+      "cap": 24,
+      "bytes": 16304418
+     },
+     "planet maps (celestial.js)": {
+      "n": 17,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 7613184
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 2,
+      "bytes": 4616216
+     },
+     "animal models (herd-warm.js)": {
+      "n": 19,
+      "cap": 24,
+      "jobs": 0,
+      "bytes": 13631488
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 64,
+      "cap": 288,
+      "atlasEntries": 125,
+      "atlasRow": 512,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 42342432
+     }
+    },
+    "bytes": 84507738,
+    "mb": 80.6
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:88",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:103",
+     "kind": "texture",
+     "n": 13,
+     "bytes": 39210152,
+     "mb": 37.39
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-air-draw.js:105",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 16024320,
+     "mb": 15.28
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:95",
+     "kind": "texture",
+     "n": 58,
+     "bytes": 15400960,
+     "mb": 14.69
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:351",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    }
+   ],
+   "bufs": {
+    "mb": 250.9,
+    "n": 170,
+    "sites": [
+     {
+      "site": "/src/models/hdm.js:53 < /src/models/hdm.js:50",
+      "n": 5,
+      "bytes": 92536832,
+      "mb": 88.25
+     },
+     {
+      "site": "/src/models/hdm.js:20 < /src/models/index.js:60",
+      "n": 3,
+      "bytes": 33800080,
+      "mb": 32.23
+     },
+     {
+      "site": "/src/models/hdm.js:35 < /src/models/hdm.js:56",
+      "n": 11,
+      "bytes": 30408704,
+      "mb": 29
+     },
+     {
+      "site": "/src/fauna/wild-model.js:70 < /src/fauna/wild-model.js:90",
+      "n": 19,
+      "bytes": 13631488,
+      "mb": 13
+     },
+     {
+      "site": "/src/flight/gpu-models.js:254 < /src/flight/gpu-models.js:296",
+      "n": 20,
+      "bytes": 13434880,
+      "mb": 12.81
+     },
+     {
+      "site": "/src/flight/impacts.js:120 < /src/flight/impacts.js:125",
+      "n": 6,
+      "bytes": 12582912,
+      "mb": 12
+     },
+     {
+      "site": "/src/flight/terrain.js:493 < /src/flight/terrain.js:430",
+      "n": 4,
+      "bytes": 9437184,
+      "mb": 9
+     },
+     {
+      "site": "/src/flight/sea.js:164 < /src/flight/sea.js:234",
+      "n": 3,
+      "bytes": 7077888,
+      "mb": 6.75
+     },
+     {
+      "site": "/src/flight/terrain.js:146 < /src/flight/terrain.js:44",
+      "n": 13,
+      "bytes": 6469632,
+      "mb": 6.17
+     },
+     {
+      "site": "/src/flight/gpu-models.js:255 < /src/flight/gpu-models.js:296",
+      "n": 12,
+      "bytes": 4956924,
+      "mb": 4.73
+     },
+     {
+      "site": "/src/flight/flora-gen.js:652 < /src/flight/flora-gen.js:625",
+      "n": 3,
+      "bytes": 4374848,
+      "mb": 4.17
+     },
+     {
+      "site": "/src/render/galmacro.js:23 < /src/ui/pilot.js:392",
+      "n": 1,
+      "bytes": 3145728,
+      "mb": 3
+     },
+     {
+      "site": "/src/fauna/herd-model.js:29 < /src/fauna/wild-model.js:73",
+      "n": 11,
+      "bytes": 2883584,
+      "mb": 2.75
+     },
+     {
+      "site": "/src/flight/flora.js:209 < /src/flight/flora.js:236",
+      "n": 1,
+      "bytes": 2097152,
+      "mb": 2
+     }
+    ]
+   },
+   "heapBy": [
+    {
+     "site": "makeSeg /src/flight/rivers.js:49 < recordsOf /src/flight/rivers.js:293",
+     "mb": 66.13
+    },
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < outside /src/flight/drumhd.js:38",
+     "mb": 53.25
+    },
+    {
+     "site": "variantModelJob /src/fauna/wild-model.js:88 < job /src/fauna/wild.js:86",
+     "mb": 19.1
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:17 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 12.98
+    },
+    {
+     "site": "starsInCube /src/space/milkyway.js:217 < milkyWaySky /src/render/sky.js:110",
+     "mb": 11.69
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:115 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 9.69
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:113 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 9.35
+    },
+    {
+     "site": "(anon) /src/flight/rivers.js:332 < cellsNear /src/flight/cubesphere.js:57",
+     "mb": 9.24
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:25 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 8.19
+    },
+    {
+     "site": "nodeDir /src/flight/rivers.js:93 < groundOf /src/flight/rivers.js:98",
+     "mb": 7.7
+    },
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < inside /src/flight/drumhd.js:48",
+     "mb": 7.54
+    },
+    {
+     "site": "reachOf /src/flight/rivers.js:371 < (anon) /src/flight/rivers.js:332",
+     "mb": 7.07
+    },
+    {
+     "site": "M /src/fauna/wild-model.js:27 < (anon) /src/fauna/wild-model.js:103",
+     "mb": 6.54
+    },
+    {
+     "site": "recordsOf /src/flight/rivers.js:293 < (anon) /src/flight/rivers.js:332",
+     "mb": 6.29
+    }
+   ],
+   "scenesAlive": {
+    "scenes": [],
+    "bodies": 3,
+    "heavy": []
+   }
+  },
+  {
+   "i": 12,
+   "name": "giant-air",
+   "where": "mw1:-1.0.0.11 p4 (gas_giant)",
+   "frames": 9,
+   "ms": 233.3,
+   "s": 24.7,
+   "heapMb": 334.4,
+   "heapTotalMb": 338.4,
+   "backingMb": 453.9,
+   "glMb": {
+    "texture": 509.4,
+    "buffer": 16.9,
+    "renderbuffer": 0.7,
+    "total": 527
+   },
+   "live": {
+    "texture": 205,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   },
+   "collected": {
+    "shader": 14,
+    "vao": 2,
+    "program": 7,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 13,
+      "cap": 24,
+      "bytes": 16304418
+     },
+     "planet maps (celestial.js)": {
+      "n": 19,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 8129280
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 2,
+      "bytes": 4616216
+     },
+     "animal models (herd-warm.js)": {
+      "n": 19,
+      "cap": 24,
+      "jobs": 0,
+      "bytes": 13631488
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 64,
+      "cap": 288,
+      "atlasEntries": 125,
+      "atlasRow": 512,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 42342432
+     }
+    },
+    "bytes": 85023834,
+    "mb": 81.1
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:88",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:103",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 39130112,
+     "mb": 37.32
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-air-draw.js:105",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 16024320,
+     "mb": 15.28
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:95",
+     "kind": "texture",
+     "n": 58,
+     "bytes": 15400960,
+     "mb": 14.69
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:351",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    }
+   ],
+   "bufs": {
+    "mb": 262.6,
+    "n": 175,
+    "sites": [
+     {
+      "site": "/src/models/hdm.js:53 < /src/models/hdm.js:50",
+      "n": 5,
+      "bytes": 92536832,
+      "mb": 88.25
+     },
+     {
+      "site": "/src/models/hdm.js:20 < /src/models/index.js:60",
+      "n": 3,
+      "bytes": 33800080,
+      "mb": 32.23
+     },
+     {
+      "site": "/src/models/hdm.js:35 < /src/models/hdm.js:56",
+      "n": 11,
+      "bytes": 30408704,
+      "mb": 29
+     },
+     {
+      "site": "/src/flight/impacts.js:120 < /src/flight/impacts.js:125",
+      "n": 12,
+      "bytes": 25165824,
+      "mb": 24
+     },
+     {
+      "site": "/src/fauna/wild-model.js:70 < /src/fauna/wild-model.js:90",
+      "n": 19,
+      "bytes": 13631488,
+      "mb": 13
+     },
+     {
+      "site": "/src/flight/gpu-models.js:254 < /src/flight/gpu-models.js:296",
+      "n": 20,
+      "bytes": 13434880,
+      "mb": 12.81
+     },
+     {
+      "site": "/src/flight/terrain.js:493 < /src/flight/terrain.js:430",
+      "n": 4,
+      "bytes": 9437184,
+      "mb": 9
+     },
+     {
+      "site": "/src/flight/sea.js:164 < /src/flight/sea.js:234",
+      "n": 3,
+      "bytes": 7077888,
+      "mb": 6.75
+     },
+     {
+      "site": "/src/flight/terrain.js:146 < /src/flight/terrain.js:44",
+      "n": 13,
+      "bytes": 6469632,
+      "mb": 6.17
+     },
+     {
+      "site": "/src/flight/gpu-models.js:255 < /src/flight/gpu-models.js:296",
+      "n": 12,
+      "bytes": 4956924,
+      "mb": 4.73
+     },
+     {
+      "site": "/src/flight/flora-gen.js:652 < /src/flight/flora-gen.js:625",
+      "n": 3,
+      "bytes": 4374848,
+      "mb": 4.17
+     },
+     {
+      "site": "/src/render/galmacro.js:23 < /src/ui/pilot.js:392",
+      "n": 1,
+      "bytes": 3145728,
+      "mb": 3
+     },
+     {
+      "site": "/src/fauna/herd-model.js:29 < /src/fauna/wild-model.js:73",
+      "n": 11,
+      "bytes": 2883584,
+      "mb": 2.75
+     },
+     {
+      "site": "/src/flight/flora.js:209 < /src/flight/flora.js:236",
+      "n": 1,
+      "bytes": 2097152,
+      "mb": 2
+     }
+    ]
+   },
+   "heapBy": [
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < outside /src/flight/drumhd.js:38",
+     "mb": 53.25
+    },
+    {
+     "site": "makeSeg /src/flight/rivers.js:49 < recordsOf /src/flight/rivers.js:293",
+     "mb": 50.86
+    },
+    {
+     "site": "variantModelJob /src/fauna/wild-model.js:88 < job /src/fauna/wild.js:86",
+     "mb": 19.1
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:17 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 12.98
+    },
+    {
+     "site": "starsInCube /src/space/milkyway.js:217 < milkyWaySky /src/render/sky.js:110",
+     "mb": 11.69
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:115 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 9.69
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:113 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 9.35
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:25 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 8.19
+    },
+    {
+     "site": "(anon) /src/flight/rivers.js:332 < cellsNear /src/flight/cubesphere.js:57",
+     "mb": 7.61
+    },
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < inside /src/flight/drumhd.js:48",
+     "mb": 7.54
+    },
+    {
+     "site": "M /src/fauna/wild-model.js:27 < (anon) /src/fauna/wild-model.js:103",
+     "mb": 6.54
+    },
+    {
+     "site": "nodeDir /src/flight/rivers.js:93 < groundOf /src/flight/rivers.js:98",
+     "mb": 5.66
+    },
+    {
+     "site": "reachOf /src/flight/rivers.js:371 < (anon) /src/flight/rivers.js:332",
+     "mb": 5.19
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:103 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 5.16
+    }
+   ],
+   "scenesAlive": {
+    "scenes": [],
+    "bodies": 3,
+    "heavy": []
+   }
+  },
+  {
+   "i": 13,
+   "name": "alien",
+   "where": "mw1:10.-2.-8.2 p3 (rocky)",
+   "frames": 10,
+   "ms": 2533.2,
+   "s": 132.7,
+   "heapMb": 340.3,
+   "heapTotalMb": 347.2,
+   "backingMb": 439.4,
+   "glMb": {
+    "texture": 509.9,
+    "buffer": 13.3,
+    "renderbuffer": 0.7,
+    "total": 523.9
+   },
+   "live": {
+    "texture": 211,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   },
+   "collected": {
+    "shader": 14,
+    "vao": 2,
+    "program": 7,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 13,
+      "cap": 24,
+      "bytes": 16304418
+     },
+     "planet maps (celestial.js)": {
+      "n": 19,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 8129280
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 2,
+      "bytes": 4616216
+     },
+     "animal models (herd-warm.js)": {
+      "n": 19,
+      "cap": 24,
+      "jobs": 0,
+      "bytes": 13631488
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 64,
+      "cap": 288,
+      "atlasEntries": 125,
+      "atlasRow": 512,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 42342432
+     }
+    },
+    "bytes": 85023834,
+    "mb": 81.1
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:88",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:103",
+     "kind": "texture",
+     "n": 13,
+     "bytes": 39634249,
+     "mb": 37.8
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-air-draw.js:105",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 16024320,
+     "mb": 15.28
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:95",
+     "kind": "texture",
+     "n": 58,
+     "bytes": 15400960,
+     "mb": 14.69
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:351",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    }
+   ],
+   "bufs": {
+    "mb": 248.6,
+    "n": 168,
+    "sites": [
+     {
+      "site": "/src/models/hdm.js:53 < /src/models/hdm.js:50",
+      "n": 5,
+      "bytes": 92536832,
+      "mb": 88.25
+     },
+     {
+      "site": "/src/models/hdm.js:20 < /src/models/index.js:60",
+      "n": 3,
+      "bytes": 33800080,
+      "mb": 32.23
+     },
+     {
+      "site": "/src/models/hdm.js:35 < /src/models/hdm.js:56",
+      "n": 11,
+      "bytes": 30408704,
+      "mb": 29
+     },
+     {
+      "site": "/src/fauna/wild-model.js:70 < /src/fauna/wild-model.js:90",
+      "n": 19,
+      "bytes": 13631488,
+      "mb": 13
+     },
+     {
+      "site": "/src/flight/gpu-models.js:254 < /src/flight/gpu-models.js:296",
+      "n": 20,
+      "bytes": 13434880,
+      "mb": 12.81
+     },
+     {
+      "site": "/src/flight/terrain.js:493 < /src/flight/terrain.js:430",
+      "n": 4,
+      "bytes": 9437184,
+      "mb": 9
+     },
+     {
+      "site": "/src/flight/sea.js:164 < /src/flight/sea.js:234",
+      "n": 3,
+      "bytes": 7077888,
+      "mb": 6.75
+     },
+     {
+      "site": "/src/flight/terrain.js:146 < /src/flight/terrain.js:44",
+      "n": 13,
+      "bytes": 6469632,
+      "mb": 6.17
+     },
+     {
+      "site": "/src/flight/impacts.js:120 < /src/flight/impacts.js:125",
+      "n": 3,
+      "bytes": 6291456,
+      "mb": 6
+     },
+     {
+      "site": "/src/flight/gpu-models.js:255 < /src/flight/gpu-models.js:296",
+      "n": 12,
+      "bytes": 4956924,
+      "mb": 4.73
+     },
+     {
+      "site": "/src/flight/flora-gen.js:652 < /src/flight/flora-gen.js:625",
+      "n": 3,
+      "bytes": 4374848,
+      "mb": 4.17
+     },
+     {
+      "site": "/src/render/celestial.js:718 < /src/render/celestial.js:424",
+      "n": 2,
+      "bytes": 4194304,
+      "mb": 4
+     },
+     {
+      "site": "/src/render/galmacro.js:23 < /src/ui/pilot.js:392",
+      "n": 1,
+      "bytes": 3145728,
+      "mb": 3
+     },
+     {
+      "site": "/src/fauna/herd-model.js:29 < /src/fauna/wild-model.js:73",
+      "n": 11,
+      "bytes": 2883584,
+      "mb": 2.75
+     }
+    ]
+   },
+   "heapBy": [
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < outside /src/flight/drumhd.js:38",
+     "mb": 53.25
+    },
+    {
+     "site": "makeSeg /src/flight/rivers.js:49 < recordsOf /src/flight/rivers.js:293",
+     "mb": 52.99
+    },
+    {
+     "site": "variantModelJob /src/fauna/wild-model.js:88 < job /src/fauna/wild.js:86",
+     "mb": 19.1
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:17 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 12.98
+    },
+    {
+     "site": "starsInCube /src/space/milkyway.js:217 < milkyWaySky /src/render/sky.js:110",
+     "mb": 11.69
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:115 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 9.69
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:113 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 9.35
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:25 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 8.19
+    },
+    {
+     "site": "(anon) /src/flight/rivers.js:332 < cellsNear /src/flight/cubesphere.js:57",
+     "mb": 7.76
+    },
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < inside /src/flight/drumhd.js:48",
+     "mb": 7.54
+    },
+    {
+     "site": "M /src/fauna/wild-model.js:27 < (anon) /src/fauna/wild-model.js:103",
+     "mb": 6.54
+    },
+    {
+     "site": "reachOf /src/flight/rivers.js:371 < (anon) /src/flight/rivers.js:332",
+     "mb": 5.35
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:103 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 5.16
+    },
+    {
+     "site": "wetPoint /src/flight/shore.js:43 < shoreRegionGen /src/flight/shore.js:137",
+     "mb": 4.97
+    }
+   ],
+   "scenesAlive": {
+    "scenes": [],
+    "bodies": 4,
+    "heavy": []
+   }
+  },
+  {
+   "i": 14,
+   "name": "tamsin",
+   "where": "mw1:-1.0.0.11 pw (earth_like)",
+   "frames": 10,
+   "ms": 2066.6,
+   "s": 134.1,
+   "heapMb": 412.1,
+   "heapTotalMb": 416,
+   "backingMb": 458.7,
+   "glMb": {
+    "texture": 513.9,
+    "buffer": 12.3,
+    "renderbuffer": 0.7,
+    "total": 526.9
+   },
+   "live": {
+    "texture": 211,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   },
+   "collected": {
+    "shader": 14,
+    "vao": 2,
+    "program": 7,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 13,
+      "cap": 24,
+      "bytes": 16304418
+     },
+     "planet maps (celestial.js)": {
+      "n": 21,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 8645376
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 2,
+      "bytes": 4616216
+     },
+     "animal models (herd-warm.js)": {
+      "n": 19,
+      "cap": 24,
+      "jobs": 0,
+      "bytes": 13631488
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 64,
+      "cap": 288,
+      "atlasEntries": 125,
+      "atlasRow": 512,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 42342432
+     }
+    },
+    "bytes": 85539930,
+    "mb": 81.6
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:88",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:103",
+     "kind": "texture",
+     "n": 13,
+     "bytes": 43829281,
+     "mb": 41.8
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-air-draw.js:105",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 16024320,
+     "mb": 15.28
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:95",
+     "kind": "texture",
+     "n": 58,
+     "bytes": 15400960,
+     "mb": 14.69
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:351",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    }
+   ],
+   "bufs": {
+    "mb": 265.6,
+    "n": 178,
+    "sites": [
+     {
+      "site": "/src/models/hdm.js:53 < /src/models/hdm.js:50",
+      "n": 5,
+      "bytes": 92536832,
+      "mb": 88.25
+     },
+     {
+      "site": "/src/models/hdm.js:20 < /src/models/index.js:60",
+      "n": 3,
+      "bytes": 33800080,
+      "mb": 32.23
+     },
+     {
+      "site": "/src/models/hdm.js:35 < /src/models/hdm.js:56",
+      "n": 11,
+      "bytes": 30408704,
+      "mb": 29
+     },
+     {
+      "site": "/src/flight/impacts.js:120 < /src/flight/impacts.js:125",
+      "n": 12,
+      "bytes": 25165824,
+      "mb": 24
+     },
+     {
+      "site": "/src/fauna/wild-model.js:70 < /src/fauna/wild-model.js:90",
+      "n": 19,
+      "bytes": 13631488,
+      "mb": 13
+     },
+     {
+      "site": "/src/flight/gpu-models.js:254 < /src/flight/gpu-models.js:296",
+      "n": 20,
+      "bytes": 13434880,
+      "mb": 12.81
+     },
+     {
+      "site": "/src/flight/terrain.js:493 < /src/flight/terrain.js:430",
+      "n": 4,
+      "bytes": 9437184,
+      "mb": 9
+     },
+     {
+      "site": "/src/flight/sea.js:164 < /src/flight/sea.js:234",
+      "n": 3,
+      "bytes": 7077888,
+      "mb": 6.75
+     },
+     {
+      "site": "/src/flight/terrain.js:146 < /src/flight/terrain.js:44",
+      "n": 13,
+      "bytes": 6469632,
+      "mb": 6.17
+     },
+     {
+      "site": "/src/flight/gpu-models.js:255 < /src/flight/gpu-models.js:296",
+      "n": 12,
+      "bytes": 4956924,
+      "mb": 4.73
+     },
+     {
+      "site": "/src/flight/flora-gen.js:652 < /src/flight/flora-gen.js:625",
+      "n": 3,
+      "bytes": 4374848,
+      "mb": 4.17
+     },
+     {
+      "site": "/src/render/celestial.js:718 < /src/render/celestial.js:424",
+      "n": 2,
+      "bytes": 4194304,
+      "mb": 4
+     },
+     {
+      "site": "/src/render/galmacro.js:23 < /src/ui/pilot.js:392",
+      "n": 1,
+      "bytes": 3145728,
+      "mb": 3
+     },
+     {
+      "site": "/src/fauna/herd-model.js:29 < /src/fauna/wild-model.js:73",
+      "n": 11,
+      "bytes": 2883584,
+      "mb": 2.75
+     }
+    ]
+   },
+   "heapBy": [
+    {
+     "site": "makeSeg /src/flight/rivers.js:49 < recordsOf /src/flight/rivers.js:293",
+     "mb": 93.41
+    },
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < outside /src/flight/drumhd.js:38",
+     "mb": 53.25
+    },
+    {
+     "site": "variantModelJob /src/fauna/wild-model.js:88 < job /src/fauna/wild.js:86",
+     "mb": 19.1
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:17 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 12.98
+    },
+    {
+     "site": "(anon) /src/flight/rivers.js:332 < cellsNear /src/flight/cubesphere.js:57",
+     "mb": 11.83
+    },
+    {
+     "site": "starsInCube /src/space/milkyway.js:217 < milkyWaySky /src/render/sky.js:110",
+     "mb": 11.69
+    },
+    {
+     "site": "reachOf /src/flight/rivers.js:371 < (anon) /src/flight/rivers.js:332",
+     "mb": 10.83
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:115 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 9.69
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:113 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 9.35
+    },
+    {
+     "site": "nodeK /src/flight/rivers.js:233 < (anon) /src/flight/rivers.js:332",
+     "mb": 8.61
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:25 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 8.19
+    },
+    {
+     "site": "pathOf /src/flight/rivers.js:261 < recordsOf /src/flight/rivers.js:293",
+     "mb": 8.13
+    },
+    {
+     "site": "groundOf /src/flight/rivers.js:98 < nodeK /src/flight/rivers.js:233",
+     "mb": 8.1
+    },
+    {
+     "site": "recordsOf /src/flight/rivers.js:293 < (anon) /src/flight/rivers.js:332",
+     "mb": 7.88
+    }
+   ],
+   "scenesAlive": {
+    "scenes": [],
+    "bodies": 3,
+    "heavy": []
+   }
+  },
+  {
+   "i": 15,
+   "name": "forest-after",
+   "where": "mw1:0.-6.-2.3 p2 (earth_like)",
+   "frames": 10,
+   "ms": 2266.6,
+   "s": 116.7,
+   "heapMb": 384.1,
+   "heapTotalMb": 390.7,
+   "backingMb": 451.2,
+   "glMb": {
+    "texture": 513.9,
+    "buffer": 17.1,
+    "renderbuffer": 0.7,
+    "total": 531.7
+   },
+   "live": {
+    "texture": 211,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   },
+   "collected": {
+    "shader": 14,
+    "vao": 2,
+    "program": 7,
+    "texture": 1,
+    "buffer": 1
+   },
+   "lost": 0,
+   "nvidiaMb": null,
+   "caches": {
+    "caches": {
+     "plates (terrain.js)": {
+      "n": 13,
+      "cap": 24,
+      "bytes": 16304418
+     },
+     "planet maps (celestial.js)": {
+      "n": 22,
+      "cap": 160,
+      "hi": 0,
+      "bytes": 8866560
+     },
+     "generated plant pools (flora-gen.js)": {
+      "n": 2,
+      "bytes": 4616216
+     },
+     "animal models (herd-warm.js)": {
+      "n": 19,
+      "cap": 24,
+      "jobs": 0,
+      "bytes": 13631488
+     },
+     "models (gpu-models-draw.js)": {
+      "n": 64,
+      "cap": 288,
+      "atlasEntries": 125,
+      "atlasRow": 512,
+      "atlasSize": 8192,
+      "atlasFull": false,
+      "bytes": 42342432
+     }
+    },
+    "bytes": 85761114,
+    "mb": 81.8
+   },
+   "sites": [
+    {
+     "site": "/src/flight/gpu-models-draw.js:58",
+     "kind": "texture",
+     "n": 1,
+     "bytes": 268435456,
+     "mb": 256
+    },
+    {
+     "site": "/src/flight/gpu-flora.js:88",
+     "kind": "texture",
+     "n": 2,
+     "bytes": 76196232,
+     "mb": 72.67
+    },
+    {
+     "site": "/src/flight/gpu-terrain-draw.js:103",
+     "kind": "texture",
+     "n": 13,
+     "bytes": 43829185,
+     "mb": 41.8
+    },
+    {
+     "site": "/src/walk/interior-gl.js:307",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 33559312,
+     "mb": 32
+    },
+    {
+     "site": "/src/flight/gpu-terrain-shadow.js:201",
+     "kind": "texture",
+     "n": 4,
+     "bytes": 17694720,
+     "mb": 16.88
+    },
+    {
+     "site": "/src/flight/gpu-air-draw.js:105",
+     "kind": "texture",
+     "n": 7,
+     "bytes": 16024320,
+     "mb": 15.28
+    },
+    {
+     "site": "/src/flight/gpu-models-draw.js:95",
+     "kind": "texture",
+     "n": 58,
+     "bytes": 15400960,
+     "mb": 14.69
+    },
+    {
+     "site": "/src/flight/gpu-sea-draw.js:351",
+     "kind": "texture",
+     "n": 9,
+     "bytes": 13806208,
+     "mb": 13.17
+    }
+   ],
+   "bufs": {
+    "mb": 256.6,
+    "n": 171,
+    "sites": [
+     {
+      "site": "/src/models/hdm.js:53 < /src/models/hdm.js:50",
+      "n": 5,
+      "bytes": 92536832,
+      "mb": 88.25
+     },
+     {
+      "site": "/src/models/hdm.js:20 < /src/models/index.js:60",
+      "n": 3,
+      "bytes": 33800080,
+      "mb": 32.23
+     },
+     {
+      "site": "/src/models/hdm.js:35 < /src/models/hdm.js:56",
+      "n": 11,
+      "bytes": 30408704,
+      "mb": 29
+     },
+     {
+      "site": "/src/fauna/wild-model.js:70 < /src/fauna/wild-model.js:90",
+      "n": 19,
+      "bytes": 13631488,
+      "mb": 13
+     },
+     {
+      "site": "/src/flight/gpu-models.js:254 < /src/flight/gpu-models.js:296",
+      "n": 20,
+      "bytes": 13434880,
+      "mb": 12.81
+     },
+     {
+      "site": "/src/flight/impacts.js:120 < /src/flight/impacts.js:125",
+      "n": 6,
+      "bytes": 12582912,
+      "mb": 12
+     },
+     {
+      "site": "/src/flight/terrain.js:493 < /src/flight/terrain.js:430",
+      "n": 4,
+      "bytes": 9437184,
+      "mb": 9
+     },
+     {
+      "site": "/src/flight/sea.js:164 < /src/flight/sea.js:234",
+      "n": 3,
+      "bytes": 7077888,
+      "mb": 6.75
+     },
+     {
+      "site": "/src/flight/terrain.js:146 < /src/flight/terrain.js:44",
+      "n": 13,
+      "bytes": 6469632,
+      "mb": 6.17
+     },
+     {
+      "site": "/src/flight/gpu-models.js:255 < /src/flight/gpu-models.js:296",
+      "n": 12,
+      "bytes": 4956924,
+      "mb": 4.73
+     },
+     {
+      "site": "/src/flight/flora-gen.js:652 < /src/flight/flora-gen.js:625",
+      "n": 3,
+      "bytes": 4374848,
+      "mb": 4.17
+     },
+     {
+      "site": "/src/render/celestial.js:718 < /src/render/celestial.js:424",
+      "n": 2,
+      "bytes": 4194304,
+      "mb": 4
+     },
+     {
+      "site": "/src/flight/flora.js:209 < /src/flight/flora.js:236",
+      "n": 1,
+      "bytes": 4194304,
+      "mb": 4
+     },
+     {
+      "site": "/src/render/galmacro.js:23 < /src/ui/pilot.js:392",
+      "n": 1,
+      "bytes": 3145728,
+      "mb": 3
+     }
+    ]
+   },
+   "heapBy": [
+    {
+     "site": "makeSeg /src/flight/rivers.js:49 < recordsOf /src/flight/rivers.js:293",
+     "mb": 80.36
+    },
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < outside /src/flight/drumhd.js:38",
+     "mb": 53.25
+    },
+    {
+     "site": "variantModelJob /src/fauna/wild-model.js:88 < job /src/fauna/wild.js:86",
+     "mb": 19.1
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:17 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 12.98
+    },
+    {
+     "site": "starsInCube /src/space/milkyway.js:217 < milkyWaySky /src/render/sky.js:110",
+     "mb": 11.69
+    },
+    {
+     "site": "(anon) /src/flight/rivers.js:332 < cellsNear /src/flight/cubesphere.js:57",
+     "mb": 10.48
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:115 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 9.69
+    },
+    {
+     "site": "(anon) /src/fauna/wild-model.js:113 < variantModelJob /src/fauna/wild-model.js:88",
+     "mb": 9.35
+    },
+    {
+     "site": "(anon) /src/flight/drumhd.js:25 < stationPolysOf /src/flight/drumhd.js:13",
+     "mb": 8.19
+    },
+    {
+     "site": "pathOf /src/flight/rivers.js:261 < recordsOf /src/flight/rivers.js:293",
+     "mb": 7.85
+    },
+    {
+     "site": "stationPolysOf /src/flight/drumhd.js:13 < inside /src/flight/drumhd.js:48",
+     "mb": 7.54
+    },
+    {
+     "site": "M /src/fauna/wild-model.js:27 < (anon) /src/fauna/wild-model.js:103",
+     "mb": 6.54
+    },
+    {
+     "site": "groundOf /src/flight/rivers.js:98 < net0Of /src/flight/rivers.js:133",
+     "mb": 6.16
+    },
+    {
+     "site": "recordsOf /src/flight/rivers.js:293 < (anon) /src/flight/rivers.js:332",
+     "mb": 5.85
+    }
+   ],
+   "scenesAlive": {
+    "scenes": [],
+    "bodies": 3,
+    "heavy": []
+   }
+  }
+ ],
+ "stay": [
+  {
+   "frame": 0,
+   "heapMb": 384.2,
+   "backingMb": 451.2,
+   "glMb": 531.7,
+   "live": {
+    "texture": 211,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   }
+  },
+  {
+   "frame": 20,
+   "heapMb": 385.7,
+   "backingMb": 451.4,
+   "glMb": 531.7,
+   "live": {
+    "texture": 211,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   }
+  },
+  {
+   "frame": 40,
+   "heapMb": 384.6,
+   "backingMb": 451.8,
+   "glMb": 531.7,
+   "live": {
+    "texture": 211,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   }
+  },
+  {
+   "frame": 60,
+   "heapMb": 384.5,
+   "backingMb": 451.7,
+   "glMb": 531.7,
+   "live": {
+    "texture": 211,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   }
+  },
+  {
+   "frame": 80,
+   "heapMb": 384.7,
+   "backingMb": 451.7,
+   "glMb": 531.7,
+   "live": {
+    "texture": 211,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   }
+  },
+  {
+   "frame": 100,
+   "heapMb": 386.4,
+   "backingMb": 451.7,
+   "glMb": 531.7,
+   "live": {
+    "texture": 211,
+    "renderbuffer": 4,
+    "framebuffer": 93,
+    "program": 123,
+    "shader": 246,
+    "vao": 112,
+    "buffer": 99
+   }
+  }
+ ]
+}
