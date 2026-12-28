@@ -19,7 +19,7 @@ export function hdPatch(src, from, to) {
 
 /** The game's sampleAt with the HD hooks in (each under AIR_HD, so the patched text without the define is the game's own). */
 export function hdSample() {
-  let s = AIR_SAMPLE;
+  let s = `#ifndef HDQ\n#define HDQ false\n#endif\n${AIR_SAMPLE}`;
   // the decks' cover eroded by the detail noise, just before it becomes their thickness
   s = hdPatch(s, '  float sigD = U_DECK.w, sigL = U_LOW.w;', '#ifdef AIR_HD\n  hdErode(p, dist, fd, fl);\n#endif\n  float sigD = U_DECK.w, sigL = U_LOW.w;');
   // the middling noise not softened near the eye: the HD steps follow it
@@ -95,8 +95,8 @@ void hdErode(vec3 p, float dist, inout float fd, inout float fl) {
   int oct = int(uHD4.w + 0.5);
   float fine = clamp01((0.25 * sz / fp - 1.5) / 3.0); // (the finest octaves only near)
   float n = hdFbm(q, fine > 0.5 ? oct : max(1, oct - 1));
-  float billow = 1.0 - abs(2.0 * n - 1.0); // (rounded heads, sharp creases)
-  float e = uHD2.x * wt * clamp01(1.05 - 0.75 * billow - 0.35 * n);
+  float puff = sm3(0.28, 0.72, n); // (rounded heads where the noise is high, eaten away where it is low)
+  float e = uHD2.x * wt * (1.0 - puff);
   if (!d0) fd = clamp01((fd - e) / max(1.0 - e, 0.05));
   if (!l0) fl = clamp01((fl - e * 0.8) / max(1.0 - e * 0.8, 0.05));
 }

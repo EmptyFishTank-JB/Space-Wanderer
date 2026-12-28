@@ -15,17 +15,18 @@ export const HD_DEFAULTS = Object.freeze({
   stepK: 0.3, // (each step this share of the game's own)
   maxSteps: 360,
   erode: 0.6, detailKm: 1.3, octaves: 3, // (the detail noise: how much it eats the edges, its largest size in km of the air's scale, octaves)
-  lightReach: 14, lightSteps: 7, shadowK: 0.22, ambShade: 0.45, // (the march toward the star: reach in km of the scale, steps, the optical depth's scale, the glow left in deep shade)
-  gFwd: 0.62, gBack: -0.25, powder: 0.5,
+  lightReach: 14, lightSteps: 7, shadowK: 0.1, ambShade: 0.55, // (the march toward the star: reach in km of the scale, steps, the optical depth's scale, the glow left in deep shade)
+  gFwd: 0.62, gBack: -0.25, powder: 0.35,
   tile: 96, finish: true,
 });
 
-/** The phase's scale: a point lit from the side, unshadowed, as bright as the game's (its own phase there, 0.78, times the light its shadow test gives unshadowed, 1.24). */
+/** The phase's scale: a point lit from the side, unshadowed, as bright as the game's (its own phase there, 0.78, times the light its shadow test gives unshadowed, 1.24), and a little more (1.15: the
+ * game's slope term brightens the sunward faces up to 1.38, which the light march gives only where the face is unshadowed). */
 export function hdPhaseScale(o = HD_DEFAULTS) {
   const hg = (c, g) => (1 - g * g) / Math.pow(1 + g * g - 2 * g * c, 1.5), ph = (c, k) => hg(c, o.gFwd * k) * 0.78 + hg(c, o.gBack * k) * 0.22;
   let ms = 0, a = 1, g = 1;
   for (let i = 0; i < 4; i++) { ms += a * ph(0, g); a *= 0.55; g *= 0.6; }
-  return (0.78 * 1.24) / ms;
+  return (0.78 * 1.24 * 1.15) / ms;
 }
 
 export class GpuAirHD extends GpuAir {
