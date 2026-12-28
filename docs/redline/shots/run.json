@@ -18,30 +18,31 @@
     "docs/redline/shots/escape-2-sinking.png",
     "docs/redline/shots/escape-3-lit.png",
     "docs/redline/shots/escape-4-burning.png",
+    "docs/redline/shots/escape-4b-burning-side.png",
     "docs/redline/shots/escape-5-clear.png"
    ],
    "before": {
-    "alt": -66.66906603451935,
-    "bar": 6.08144524461128,
+    "alt": -66.48933600902092,
+    "bar": 6.058208132730826,
     "margin": {
      "level": "green",
-     "t": 13.5,
+     "t": 13,
      "why": null
     }
    },
    "after": {
-    "alt": -62.40935552393785,
-    "burnS": 15.9,
-    "fuelUsed": 0.0355,
+    "alt": -62.28908699401654,
+    "burnS": 15.6,
+    "fuelUsed": 0.032,
     "heatPeak": 0.508,
-    "hull": 0.9999738130272875,
+    "hull": 0.9999805667210498,
     "parts": {
      "t1": 1,
      "t2": 1,
      "plant": 1,
      "coils": 1
     },
-    "seals": 0.9983368365335977,
+    "seals": 0.9987416413536089,
     "said": [
      "REDLINE BURN: hold the escape vector",
      "Clear of the depths: burn cut after 16 s. Cooling down"
@@ -64,14 +65,14 @@
     }
    },
    "after": {
-    "alt": -71.2551927389286,
-    "hull": 0.8445948201639891,
-    "heat": 0.8361362714255098,
+    "alt": -71.55353634618223,
+    "hull": 0.843553090695103,
+    "heat": 0.8361623554400525,
     "parts": {
-     "t1": 0.7368846554167935,
-     "t2": 0.6888157705424295,
-     "plant": 0.7369236344127312,
-     "coils": 0.5963009975489519
+     "t1": 0.7355098002114575,
+     "t2": 0.6898339916376105,
+     "plant": 0.736290852295738,
+     "coils": 0.5957547251109199
     },
     "said": [
      "EMERGENCY VENT: burn cut, heat dumped. Thrusters back in 3 s"
@@ -86,7 +87,7 @@
    "tumbled": true,
    "after": {
     "recovered": true,
-    "hull": 0.9999790853514295,
+    "hull": 0.9999775514523308,
     "said": [
      "Redline burn cut after 3 s. Cooling down: 10 s",
      "Control back: the spin is out"
@@ -95,9 +96,9 @@
   }
  },
  "frameMs": {
-  "frames": 15,
-  "median": 201.3,
-  "p90": 244.9
+  "frames": 14,
+  "median": 229,
+  "p90": 269.6
  },
  "errors": []
 }

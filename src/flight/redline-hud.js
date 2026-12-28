@@ -40,7 +40,17 @@ export function drawRedline(ctx, o) {
   // ── the escape vector: where to point the nose ──
   if (R.dir && cam && (R.zone || R.on || R.tumble)) {
     const s = screenOf(cam, v3.add(cam.p, v3.mul(R.dir, 1e7))), col = R.on ? (R.th > RL.VEER_LIMIT ? RED : R.th > 0.35 ? AMBER : GREEN) : mcol;
-    if (s.on) {
+    // (the cue's field: the middle of the view, clear of the message panel on the left and the column on the right; past it,
+    // an arrow at the field's edge on the line from the boresight, pointing the way to turn)
+    const fx0 = W / 2 - 56, fx1 = W / 2 + 56, fy0 = 18, fy1 = H - 58;
+    if (s.on && (s.x < fx0 || s.x > fx1 || s.y < fy0 || s.y > fy1)) {
+      const dx = s.x - aim.x, dy = s.y - aim.y, kx = dx > 0 ? (fx1 - aim.x) / dx : dx < 0 ? (fx0 - aim.x) / dx : Infinity, ky = dy > 0 ? (fy1 - aim.y) / dy : dy < 0 ? (fy0 - aim.y) / dy : Infinity;
+      const k = Math.max(0, Math.min(1, kx, ky)), x = Math.round(aim.x + dx * k), y = Math.round(aim.y + dy * k), a = Math.atan2(dy, dx);
+      const tip = [x + Math.cos(a) * 4, y + Math.sin(a) * 4];
+      line(ctx, col, x + Math.cos(a + 2.5) * 5, y + Math.sin(a + 2.5) * 5, tip[0], tip[1], 0.95); line(ctx, col, x + Math.cos(a - 2.5) * 5, y + Math.sin(a - 2.5) * 5, tip[0], tip[1], 0.95);
+      const lab = 'ESCAPE';
+      text(ctx, lab, Math.round(Math.max(fx0, Math.min(fx1 - textWidth(lab), x - textWidth(lab) / 2))), dy > 0 ? y - 10 : y + 6, col, 0.85);
+    } else if (s.on) {
       const x = Math.round(s.x), y = Math.round(s.y);
       pixelEllipse(ctx, col, x, y, 6, 6, 0.9);
       line(ctx, col, x - 3, y + 1, x, y - 2, 0.95); line(ctx, col, x, y - 2, x + 3, y + 1, 0.95); // (a chevron, pointing the way out)
