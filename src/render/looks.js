@@ -484,8 +484,8 @@ function iceFace(P, s, x, y, z) {
   const la0 = latOf(y), lo = lonOf(x, z), la = la0 + (vfbm(x * 2.4, y * 6, z * 2.4, s, 3) - 0.5) * 3.2 + 0.8 * Math.sin((lo * R) * 2 + 1.1);
   let c = bands(ICE_BANDS, la, 3);
   // turquoise in the bands either side of the equator and in the south's middle latitudes, waxing and waning round the world
-  const tq = (0.4 + 1.1 * vfbm(x * 1.5, y * 0.6, z * 1.5, s + 11, 2)) * (band(la, 12, 6) + band(la, -24, 5.5) + 0.7 * band(la, 37, 4.5) + 0.5 * band(la, -58, 5));
-  c = mix(c, [84, 200, 194], clamp01(tq) * 0.7);
+  const tq = (0.5 + 1.1 * vfbm(x * 1.5, y * 0.6, z * 1.5, s + 11, 2)) * (band(la, 12, 9) + band(la, -24, 8) + 0.8 * band(la, 37, 6) + 0.6 * band(la, -58, 7));
+  c = mix(c, [64, 198, 180], clamp01(tq) * 0.85);
   // soft banding: a slight ripple of light and dark between the bands, and the streaks along them
   const st = vfbm(x * 4, y * 34, z * 4, s + 3, 3), fine = vfbm(x * 9, y * 70, z * 9, s + 5, 2);
   c = mul(c, 1 + 0.04 * Math.sin(la * R * 11) + (st - 0.5) * 0.1 + (fine - 0.5) * 0.05);
@@ -499,11 +499,11 @@ function iceFace(P, s, x, y, z) {
   const cir = clamp01((st - 0.62) * 5) * (band(la, 31, 7) + band(la, -44, 6) + 0.5 * band(la, 3, 5));
   c = mix(c, [238, 246, 250], cir * 0.7);
   // touches of other colors here and there: a lavender sheen, a pale sea green, a faint gold
-  const tint = (k, sx) => smooth(0.64, 0.8, vfbm(x * sx, y * sx * 2.5, z * sx, s + k, 3));
-  c = mix(c, [158, 156, 208], tint(41, 2.2) * band(la, -50, 6) * 0.45);
-  c = mix(c, [150, 216, 176], tint(43, 2.6) * band(la, 10, 6) * 0.4);
-  c = mix(c, [214, 206, 156], tint(45, 3) * (band(la, 46, 4) + band(la, -20, 3)) * 0.3);
-  c = mix(c, [176, 150, 196], tint(47, 4) * 0.18);
+  const tint = (k, sx) => smooth(0.58, 0.7, vfbm(x * sx, y * sx * 2.5, z * sx, s + k, 3));
+  c = mix(c, [156, 150, 214], tint(41, 2.2) * band(la, -50, 6) * 0.7);
+  c = mix(c, [146, 214, 160], tint(43, 2.6) * band(la, 10, 6) * 0.6);
+  c = mix(c, [218, 204, 150], tint(45, 3) * (band(la, 46, 4) + band(la, -20, 3)) * 0.55);
+  c = mix(c, [178, 150, 200], tint(47, 4) * 0.3);
   // the north hooded brighter
   c = mix(c, [206, 236, 240], smooth(66, 84, la) * 0.55);
   if (la0 > -50 && la0 < 50) {
