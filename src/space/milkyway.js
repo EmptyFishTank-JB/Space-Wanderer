@@ -235,7 +235,7 @@ function texelV1(x, y, ax) {
 }
 /**
  * One texel of v2's own map (before the blend into v1's round Sol): a disk falling off over MW2.diskH (as bright as v1's at Sol), a
- * bulge MW2.bulgeR round, a bar with flat ends (its brightness along it a fourth-power fall), the wound arms.
+ * bulge MW2.bulgeR round, a bar with flat ends (its brightness along it a fourth-power fall), the wound arms (dimmer outward).
  */
 function texelV2(x, y, ax) {
   const dx = x - MW.core[0], dy = y - MW.core[1], r = Math.hypot(dx, dy);
@@ -246,8 +246,9 @@ function texelV2(x, y, ax) {
   const bar = 0.5 * Math.exp(-((across / MW2.barHalfWid) ** 2) - (along / MW.barHalfLen) ** 4);
   const clump = 0.65 + 0.7 * noise2(x * 0.00016 + 13.7, y * 0.00016 - 9.2, 7);
   const disk = 0.42 * Math.exp(-MW.R0 / 21000) * Math.exp((MW.R0 - r) / MW2.diskH); // (v1's at Sol's radius)
-  const A = armsAt2(x, y), inner = clamp01(bulge * 2);
-  return [Math.round(clamp01((bulge + bar + disk) * edge) * 255), Math.round(clamp01(A.arm * clump * 0.9 * edge * (1 - inner * 0.6)) * 255), Math.round(clamp01(A.dust * Math.exp(-r / 22000) * 1.6 * clump * edge) * 255)];
+  // (the arms' light falling outward with the disk's, as a real spiral's does: as v1's at Sol, half of it near the rim, at most 1.5 times it inside)
+  const A = armsAt2(x, y), inner = clamp01(bulge * 2), fall = Math.min(1.5, Math.exp(-(r - MW.R0) / 26000));
+  return [Math.round(clamp01((bulge + bar + disk) * edge) * 255), Math.round(clamp01(A.arm * fall * clump * 0.9 * edge * (1 - inner * 0.6)) * 255), Math.round(clamp01(A.dust * Math.exp(-r / 22000) * 1.6 * clump * edge) * 255)];
 }
 
 const MAPS = new Map();
