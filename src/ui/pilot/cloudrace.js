@@ -98,18 +98,24 @@ export function cloudRaceOps(pl) {
     if (rend.thunder) rend.thunder.push(thunderOf(st, snd)); else rend.thunder = [thunderOf(st, snd)];
     bolts.push({ q, cell: e });
   }
-  /** Each bolt laid on the view where its column is now (the picture's 320-wide units, as the card draws them; the last frame's camera). */
-  function layBolts() {
-    const cam = pl.session.cam;
+  const sessCam = (cam) => { const b = body(); return rotate(v3.sub(cam.p, b.c), b.axis, -b.spin); }; // (the camera's place, body-fixed km)
+  /**
+   * Each bolt laid on the view where its column is (the picture's 320-wide units, as the card draws them), from this frame's camera once it is drawn: the next
+   * frame draws it there (a frame behind, which a bolt's half second hides; laid out while the frame's models were being gathered it came out a long way off).
+   */
+  function layBolts(cam) {
     for (let i = bolts.length - 1; i >= 0; i--) {
       const { q, cell } = bolts[i];
       if (q.over || pl.session.t - q.doneAt > 2) { bolts.splice(i, 1); continue; }
       if (!cam) continue;
-      const pt = (z) => { const d = v3.mul(v3.sub(world([cell.x, cell.y, z]), cam.p), 1000), zf = v3.dot(d, cam.f); return { zf, x: 160 + (FOCAL * v3.dot(d, cam.r)) / Math.max(30, zf), y: 90 - (FOCAL * v3.dot(d, cam.u)) / Math.max(30, zf), d: v3.len(d) }; };
-      const a = pt(cell.z1), b = pt(cell.z0);
-      if (a.zf < 30 && b.zf < 30) { q.rx = -999; continue; }
-      const dist = Math.max(60, Math.min(a.d, b.d)), wpx = Math.max(4, (FOCAL * 220) / dist), xc = (a.x + b.x) / 2; // (the channel wanders some 220 m either way of its column)
-      q.rx = xc - wpx / 2; q.ry = Math.min(a.y, b.y); q.cw = wpx / q.st.w; q.ch = Math.max(4, Math.abs(b.y - a.y)) / q.st.h;
+      // (where the column is across the view: its point level with the eye; its ends up and down the view, an end behind the eye off the view's edge)
+      const cs = (z) => { const d = v3.mul(v3.sub(world([cell.x, cell.y, z]), cam.p), 1000); return [v3.dot(d, cam.r), v3.dot(d, cam.u), v3.dot(d, cam.f), v3.len(d)]; };
+      const zc = Math.max(cell.z0, Math.min(cell.z1, F.toLocal(sessCam(cam))[2])), C = cs(zc);
+      if (C[2] < 40) { q.rx = -999; continue; }
+      const A = cs(cell.z1), B = cs(cell.z0), y = (P, off) => (P[2] > 40 ? 90 - (FOCAL * P[1]) / P[2] : off);
+      const ya = Math.max(-120, Math.min(300, y(A, -120))), yb = Math.max(-120, Math.min(300, y(B, 300)));
+      const dist = Math.max(60, C[3]), wpx = Math.max(4, (FOCAL * 220) / dist), xc = 160 + (FOCAL * C[0]) / C[2]; // (the channel wanders some 220 m either way of its column)
+      q.rx = xc - wpx / 2; q.ry = Math.min(ya, yb); q.cw = wpx / q.st.w; q.ch = Math.max(4, Math.abs(yb - ya)) / q.st.h;
       q.snd.distKm = dist / 1000;
     }
   }
@@ -160,7 +166,6 @@ export function cloudRaceOps(pl) {
   /** The course's models near the eye (from: world km): the gates, the rivals' ships, the cells charging, the streams' chevrons. */
   function models(from) {
     if (!R) return [];
-    layBolts();
     const out = [], track = R.track, up = worldDir([0, 0, 1]), near = (q, km) => v3.len(v3.sub(q, from)) < km;
     const next = nextGate(R, R.player), nk = next ? next.k : -1, done = R.player.gatesDone, n = track.gates.length;
     for (const g of track.gates) {
@@ -240,6 +245,7 @@ export function cloudRaceOps(pl) {
   /** The HUD over the flight's own (the frame's camera). */
   function hud(ctx, cam) {
     if (!R || !cam) return;
+    layBolts(cam);
     drawCloudHud(ctx, hudData(cam, UW, UH), UW, UH);
   }
 

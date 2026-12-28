@@ -198,7 +198,7 @@ function stepRival(race, r, dt) {
   const track = race.track;
   r.boostT = Math.max(0, r.boostT - dt); r.boostCD = Math.max(0, r.boostCD - dt); r.slowT = Math.max(0, r.slowT - dt);
   const here = lineAt(track, r.s), cur = streamAt(track, [here.x, here.y, here.z], gustAt(race.t, 0)), felt = r.lift > 1 ? streamAt(track, [here.x, here.y, here.z + r.lift], gustAt(race.t, 0)) : cur;
-  if (race.phase === 'run' || r.finished != null) {
+  if (race.phase === 'run' || race.phase === 'done') {
     const want = r.finished != null ? SHIP.vmax * 0.6 : rivalPace(race, r, dt, cur), a = r.boostT > 0 ? SHIP.accel * 4 : SHIP.accel;
     r.v = clamp(r.v + clamp(want - r.v, -a * dt, a * dt), 0, SHIP.boost);
     // (carried by the stream along the line; a climb out of one costs a little way)

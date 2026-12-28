@@ -103,8 +103,10 @@ try {
     if (want('dive')) { const i = await place(p, { k: 5, d: 1400 }); await shot(p, 'dive', i); }
     if (want('stream')) { const i = await place(p, { k: 7, d: 1800 }); await shot(p, 'stream-tailwind', i); }
     if (want('cloud')) {
-      const i = await place(p, { k: 8, d: 900 });
+      // (the stand-in 550 m short of the near cell by gate 8, along the line: the cell ahead and a little to the side)
       const c = await p.evaluate(() => window.__pilot.cloud.race.track.cells.findIndex((x) => x.k === 8 && x.near));
+      const d = await p.evaluate((c) => { const T = window.__pilot.cloud.race.track, C = T.cells[c], g = T.gates[8]; let best = null; for (const q of T.pts) { if (q.z < C.z0 || q.z > C.z1) continue; const e = Math.hypot(q.x - C.x, q.y - C.y); if (!best || e < best.e) best = { e, s: q.s }; } return g.s - best.s + 550; }, c);
+      const i = await place(p, { k: 8, d });
       await strikeAt(p, c, 0.5); await shot(p, 'cloud-charge', { ...i, cell: c });
       // (the bolt's return stroke lasts 0.08 s, less than a SwiftShader frame: for the picture its phase is pinned at the stroke, render.js stepBolts wrapped here)
       await p.evaluate(async () => { const { SpaceRenderer } = await import('/src/flight/render.js'), P = SpaceRenderer.prototype; if (!P.__pin) { P.__pin = true; const f0 = P.stepBolts; P.stepBolts = function (t) { const r = f0.call(this, t); for (const q of this.bolts || []) if (q.cloudRace && window.__pinBolt) { q.ph = { reach: 1, leader: 0.7, stroke: 1, flash: 0.9 }; q.over = false; } return window.__pinBolt ? Math.max(r, 0.9) : r; }; } window.__pinBolt = true; });
@@ -130,6 +132,10 @@ try {
     await ctx.close();
   }
 } finally {
-  if (times.length) fs.writeFileSync(path.join(OUT, `frame-times${REAL ? '-realgpu' : ''}.txt`), `${times.join('\n')}\n`);
+  if (times.length) {
+    // (a run of some of the pictures keeps the other pictures' lines)
+    const file = path.join(OUT, `frame-times${REAL ? '-realgpu' : ''}.txt`), was = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean) : [], mine = new Set(times.map((l) => l.split(':')[0]));
+    fs.writeFileSync(file, `${[...was.filter((l) => !mine.has(l.split(':')[0])), ...times].join('\n')}\n`);
+  }
   await browser.close(); srv.close();
 }
