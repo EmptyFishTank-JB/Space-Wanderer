@@ -85,6 +85,7 @@ async function openPage() {
     mv.body = () => pl.session.scene.byId[BODY];
     /** The ship in an aerostat's frame (m, m/s; x fore, y starboard, z up from the pads' deck), or in the giant's air. */
     mv.st = (apId) => {
+      pl.session.noEncounters = true; // no random pirates or interdictions in a play test (a wanted pirate cut the cloud dive short on the RTX, 2026-12-28); the session's own switch, as tools/golden-run.mjs uses
       const s = pl.session, sh = s.ship, b = mv.body(), out = { flying: pl.flying, mode: sh.mode, gear: !!sh.gear, throttle: sh.throttle, atSpire: sh.atSpire || null, dockSpire: sh.dockSpire || null, spireId: sh.spireId || null, tubeT: sh.tubeT || 0, at: s.at || null, hatch: !!sh.hatch, hull: sh.hull, impact: sh.impact || 0, place: pl.walkUI.place, panel: pl.panel ? pl.panel.kind : null, credits: pl.profile.credits, msg: sh.msg || null };
       if (sh.fr.kind === 'spin' && sh.fr.id === b.id) {
         out.altKm = V.len(sh.p) - b.R; out.air = sh.air ? { bar: sh.air.bar, windMS: sh.air.windMS, clouds: sh.air.clouds, storm: sh.air.storm, tempK: sh.air.tempK } : null;
@@ -319,7 +320,7 @@ BODIES.clouds = async () => {
   await releaseAll(); await tap('x');
   s = await st(null);
   cur.data.down = seen;
-  check('flew down through the layers by keys to the storm deck', maxBar > 2, `${maxBar.toFixed(2)} bar at ${s.altKm.toFixed(1)} km`, '> 2 bar');
+  check('flew down through the layers by keys to the storm deck', maxBar > 2, `${maxBar.toFixed(2)} bar at ${s.altKm === undefined ? 'out of the giant\'s air' : `${s.altKm.toFixed(1)} km`}`, '> 2 bar');
   check('the hull held (rated 10 bar)', s.hull === undefined || s.hull > 0.5, s.hull, '> 0.5');
   // and back up: the nose up, Space, the throttle full
   await pitchTo(70);
