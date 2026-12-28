@@ -18,16 +18,20 @@ import { MiningRingsScore } from './mining-rings-score.js';
 import { MiningScoreV2 } from './improved/mining-v2.js';
 import { SirensScore } from './sirens-score.js';
 import { CitySound } from './city-sound.js';
+import { setTarget, oneShotOpts, cleanThunder, finite } from './guard.js';
 
 /** The composed scores the music director (music-director.js) can play, by their levels.js ids (Unbounded is the original, not the improved one). */
 export const DIRECTED_SCORES = { 'score-cosmic': CosmicScore, 'score-horizon': HorizonScore, 'score-planet': PlanetScore, 'score-mining-rings': MiningRingsScore, 'improved-score-mining': MiningScoreV2, sirens: SirensScore };
 
 const TC = 0.08;
+const MAX_VOICES = 96; // (one-shot sources sounding at once: past this a new one-shot is dropped, not stacked)
+const SAME_GAP_MS = 25; // (the same one-shot started again sooner than this is dropped: a sound asked for every frame plays once)
+const MAX_ROLLS = 4; // (thunder rolls sounding at once)
 const lerp = (a, b, k) => a + (b - a) * k;
 
 export class FlightAudio {
   /** opts (the measuring tool's): { musicTable, musicLimiter: false } to play the score without levels.js's gains or limiter. */
-  constructor(opts = {}) { this.ctx = null; this.timers = {}; this.mood = null; this.levels = defaultLevels(); this.opts = opts; }
+  constructor(opts = {}) { this.ctx = null; this.timers = {}; this.mood = null; this.levels = defaultLevels(); this.opts = opts; this.voices = 0; this.rolls = 0; this.lastPlay = {}; this.dropped = 0; this.faults = 0; }
 
   /**
    * Into the observation window's audio graph (out: its master). Everything goes through one of three channel buses
@@ -35,8 +39,11 @@ export class FlightAudio {
    * corona, the wind), each at its level (setLevels), under the master's.
    */
   attach(ctx, out, levels = null) {
-    if (this.ctx || !ctx) return;
+    if (this.ctx || !ctx || ctx.state === 'closed') return;
     this.ctx = ctx;
+    this.voices = 0; this.rolls = 0; this.lastPlay = {};
+    // (the context lost, to an error from the audio device or the renderer, or closed: let go of it, quietly; the pilot attaches the next one: engine.js rebuilds it)
+    if (ctx.addEventListener) { ctx.addEventListener('error', () => this.detach(ctx, 'error')); ctx.addEventListener('statechange', () => { if (ctx.state === 'closed') this.detach(ctx, 'closed'); }); }
     if (levels) this.levels = { ...this.levels, ...levels };
     this.out = gain(ctx, 0);
     this.out.connect(out);
@@ -78,10 +85,24 @@ export class FlightAudio {
     this.tracks = {}; this.trackNow = null;
     // nobody flying (the walk closed, the cameras back): fall quiet
     this.seen = performance.now();
-    setInterval(() => { if (performance.now() - this.seen > 600) { this.set(this.out.gain, 0); this.music.setMood(null); this.playTrack(null); } }, 300);
+    this.idle = setInterval(() => { if (this.ctx && performance.now() - this.seen > 600) { try { this.set(this.out.gain, 0); this.music.setMood(null); this.playTrack(null); } catch (e) { this.fault('idle', e); } } }, 300);
   }
 
-  set(p, v) { p.setTargetAtTime(v, this.ctx.currentTime, TC); }
+  /** Let go of the context (`ctx`: only if it's still this one; why: 'error' or 'closed' when it was lost): the timers stopped, the scores and the city quiet; attach() takes a new one. */
+  detach(ctx = this.ctx, why = null) {
+    if (!this.ctx || ctx !== this.ctx) return;
+    clearInterval(this.idle); this.idle = null;
+    try { this.music.setMood(null); } catch { /* gone with the context */ }
+    for (const t of Object.values(this.tracks || {})) { clearTimeout(t.stopper); try { t.score.setActive(false); } catch { /* gone */ } }
+    this.tracks = {}; this.trackNow = null; this.citySound = null; this.ctx = null;
+    if (why) console.warn(`terrarium: the flight sound let go of its audio context (${why})`);
+  }
+
+  /** Something in the sound failed: counted and told once, never thrown into the frame. */
+  fault(where, e) { if (this.faults++ < 3) console.warn(`terrarium: flight sound (${where}) failed`, e); }
+
+  /** A continuous layer's param toward v (guard.js: never a value that isn't finite, inside the param's range, and not re-set every frame for nothing). */
+  set(p, v) { setTarget(p, v, this.ctx.currentTime, TC); }
 
   /**
    * The Redline Burn's own sound, each step: s { on, k (0..1: how far into its duration), heat (0..1.2), tumble (rad/s) } or null. The drive's note climbs and
@@ -90,6 +111,9 @@ export class FlightAudio {
    */
   redline(s, dt) {
     if (!this.ctx) return;
+    try { this.redlineNow(s, dt); } catch (e) { this.fault('redline', e); }
+  }
+  redlineNow(s, dt) {
     const L = this.L, on = !!(s && s.on), k = on ? s.k || 0 : 0, heat = s ? Math.min(1.2, s.heat || 0) : 0, sw = s && s.tumble ? 0.5 + 0.5 * Math.sin(this.ctx.currentTime * Math.max(1, s.tumble) * 2) : 1;
     this.set(L.strain.g.gain, on ? (0.06 + 0.06 * k + 0.04 * Math.max(0, heat - 0.6)) * sw : 0);
     L.strain.o.forEach((o, i) => this.set(o.frequency, (62 + 40 * k + 30 * Math.max(0, heat - 0.5)) * [1, 1.02 + 0.03 * heat, 0.5][i]));
@@ -104,6 +128,9 @@ export class FlightAudio {
    */
   city(ear, dt, cabin = false) {
     if (!this.ctx) return;
+    try { this.cityNow(ear, finite(dt, 0), cabin); } catch (e) { this.fault('city', e); }
+  }
+  cityNow(ear, dt, cabin) {
     if (!this.citySound) { if (!ear) return; this.citySound = new CitySound(this.ctx, this.bus.ambience); }
     this.citySound.update(ear ? { ...ear, cabin } : null, dt);
     const want = ear ? this.citySound.info.duck || 0 : 0; this.duck = (this.duck || 0) + (want - (this.duck || 0)) * Math.min(1, dt * (want > (this.duck || 0) ? 0.7 : 0.35)); // (in slowly, out slower: the music does not pump)
@@ -125,6 +152,9 @@ export class FlightAudio {
   update(s, dt) {
     if (!this.ctx) return;
     this.seen = performance.now();
+    try { this.updateNow(s || {}, finite(dt, 0)); } catch (e) { this.fault('update', e); }
+  }
+  updateNow(s, dt) {
     const c = this.ctx, L = this.L;
     this.set(this.out.gain, s.active ? 1 : 0);
     if (!s.active) { this.music.setMood(null); this.playTrack(null); return; }
@@ -218,8 +248,12 @@ export class FlightAudio {
    * following the channel's arrivals bin by bin, through a filter only as bright as the distance leaves it. Inside a
    * hull, duller and quieter.
    */
-  thunder(th, { inside = false } = {}) {
-    if (!this.ctx || !th || !th.bins || th.delay > 30) return;
+  thunder(raw, { inside = false } = {}) {
+    const th = cleanThunder(raw);
+    if (!this.ctx || !th || th.delay > 30 || this.rolls >= MAX_ROLLS) return;
+    try { this.thunderNow(th, inside); } catch (e) { this.fault('thunder', e); }
+  }
+  thunderNow(th, inside) {
     const c = this.ctx, t = c.currentTime + th.delay, k = th.loud * (inside ? 0.55 : 0.8), lp = th.lp * (inside ? 0.45 : 1);
     if (th.crack > 0.05) {
       const s = c.createBufferSource(); s.buffer = this.N.white; const fl = filter(c, 'highpass', 900), g = gain(c, 0);
@@ -240,27 +274,43 @@ export class FlightAudio {
       g.gain.setTargetAtTime(0.0001, t + dur + 0.001, tail / 2.5);
       fl.frequency.setValueAtTime(f, t); fl.frequency.exponentialRampToValueAtTime(Math.max(60, f * 0.4), t + dur + tail);
       s.start(t, Math.random() * 2); s.stop(t + dur + tail + 0.1);
+      if (kind === 'brown') { this.rolls++; s.onended = () => { this.rolls = Math.max(0, this.rolls - 1); }; } // (one roll: counted while it sounds)
     }
   }
 
   /** The wave scanner's ping: a short tone, panned to where the signal lies (-1 port .. 1 starboard), higher when near. */
   ping(pan, k = 1, near = 0.5) {
-    if (!this.ctx) return;
+    if (!this.ctx || this.voices >= MAX_VOICES) return;
+    pan = Math.max(-1, Math.min(1, finite(pan, 0))); k = Math.max(0, Math.min(4, finite(k, 1))); near = Math.max(0, Math.min(1, finite(near, 0.5)));
+    try { this.pingNow(pan, k, near); } catch (e) { this.fault('ping', e); }
+  }
+  pingNow(pan, k, near) {
     const c = this.ctx, t = c.currentTime + 0.01, o = c.createOscillator(), g = gain(c, 0), p = c.createStereoPanner ? c.createStereoPanner() : null;
     o.type = 'sine'; o.frequency.value = 520 + 900 * near;
     o.connect(g); if (p) { p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p).connect(this.sfx); } else g.connect(this.sfx);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.06 * k, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
-    o.start(t); o.stop(t + 0.22);
+    o.start(t); o.stop(t + 0.22); this.voice(o);
   }
 
+  /** A one-shot source counted while it sounds (MAX_VOICES). */
+  voice(src) { this.voices++; src.onended = () => { this.voices = Math.max(0, this.voices - 1); }; }
+
   /** A one-shot. k: loudness (0..1), for distance. */
-  play(name, { k = 1, size = 60, pan = 0, snap = 0 } = {}) {
-    if (!this.ctx || k <= 0.01) return;
+  play(name, opts) {
+    const o = oneShotOpts(opts || {});
+    if (!this.ctx || !(o.k > 0.01)) return;
+    // (the same sound asked for again at once, or too many sounding: dropped, not stacked)
+    const wall = performance.now();
+    if (wall - (this.lastPlay[name] ?? -1e9) < SAME_GAP_MS || this.voices >= MAX_VOICES) { this.dropped++; return; }
+    this.lastPlay[name] = wall;
+    try { this.playNow(name, o); } catch (e) { this.fault(`play ${name}`, e); }
+  }
+  playNow(name, { k = 1, size = 60, pan = 0, snap = 0 }) {
     const c = this.ctx, t = c.currentTime + 0.01;
     let out = this.sfx;
     if (pan && c.createStereoPanner) { out = c.createStereoPanner(); out.pan.value = Math.max(-1, Math.min(1, pan)); out.connect(this.sfx); } // (to one side: a pylon going by)
-    const tone = (type, f0, f1, peak, a, d, when = t) => { const o = c.createOscillator(), g = gain(c, 0); o.type = type; o.frequency.value = f0; o.connect(g).connect(out); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(peak * k, when + a); g.gain.exponentialRampToValueAtTime(0.0001, when + a + d); if (f1) o.frequency.exponentialRampToValueAtTime(f1, when + a + d); o.start(when); o.stop(when + a + d + 0.05); };
-    const burst = (kind, type, f0, f1, peak, a, d, Q = 0.8, when = t) => { const s = c.createBufferSource(); s.buffer = this.N[kind]; s.loop = true; const fl = filter(c, type, f0, Q), g = gain(c, 0); s.connect(fl).connect(g).connect(out); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(peak * k, when + a); g.gain.exponentialRampToValueAtTime(0.0001, when + a + d); if (f1) fl.frequency.exponentialRampToValueAtTime(f1, when + a + d); s.start(when, Math.random() * 2); s.stop(when + a + d + 0.05); };
+    const tone = (type, f0, f1, peak, a, d, when = t) => { const o = c.createOscillator(), g = gain(c, 0); o.type = type; o.frequency.value = f0; o.connect(g).connect(out); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(peak * k, when + a); g.gain.exponentialRampToValueAtTime(0.0001, when + a + d); if (f1) o.frequency.exponentialRampToValueAtTime(f1, when + a + d); o.start(when); o.stop(when + a + d + 0.05); this.voice(o); };
+    const burst = (kind, type, f0, f1, peak, a, d, Q = 0.8, when = t) => { const s = c.createBufferSource(); s.buffer = this.N[kind]; s.loop = true; const fl = filter(c, type, f0, Q), g = gain(c, 0); s.connect(fl).connect(g).connect(out); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(peak * k, when + a); g.gain.exponentialRampToValueAtTime(0.0001, when + a + d); if (f1) fl.frequency.exponentialRampToValueAtTime(f1, when + a + d); s.start(when, Math.random() * 2); s.stop(when + a + d + 0.05); this.voice(s); };
     switch (name) {
       case 'zap': tone('square', 1800, 380, 0.07, 0.002, 0.09); burst('white', 'highpass', 4000, null, 0.03, 0.001, 0.03); break;
       case 'burst': tone('sawtooth', 1300, 240, 0.09, 0.002, 0.13); tone('square', 2600, 600, 0.03, 0.002, 0.08); break;
