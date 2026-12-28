@@ -146,5 +146,5 @@ test('NAV GRID is a row of the VIDEO screen, ON or OFF, not a preset\'s; the sha
   // the HUD's old ladder lines are gone, the grid drawn under the rungs
   const hud = readFileSync(new URL('../src/flight/hud.js', import.meta.url), 'utf8');
   assert.doesNotMatch(hud, /ladderMeridians|latitudeFade|'UP' : 'DOWN'/);
-  assert.ok(hud.indexOf('gridSky(ctx, cam, o.horizon)') < hud.indexOf('ladder(ctx, cam, o.horizon'));
+  assert.ok(hud.indexOf('gridSky(ctx, cam, o.horizon,') > 0 && hud.indexOf('gridSky(ctx, cam, o.horizon,') < hud.indexOf('ladder(ctx, cam, o.horizon'));
 });

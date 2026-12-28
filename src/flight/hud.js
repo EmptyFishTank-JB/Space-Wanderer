@@ -299,9 +299,9 @@ export function pitchMarkers(N, d, s) {
 /**
  * The world's grid in the sky (owner, 2026-12-28; src/flight/planet-grid.js): from the air the latitude and longitude projected up onto a
  * dome over you, your own crossing straight overhead, fading out before the horizon; over a gas giant its cloud tops' grid from above its
- * air. hz: the ladder's { body, alt (km over the ground) }. Under the ladder's rungs, fainter than they are; a cross and the pole's letter at a pole.
+ * air. hz: the ladder's { body, alt (km over the ground) }; foot: the screen's y the lines fade out above (the dashboard's top). Under the ladder's rungs, fainter than they are; a cross and the pole's letter at a pole.
  */
-export function gridSky(ctx, cam, hz) {
+export function gridSky(ctx, cam, hz, foot = H) {
   const b = hz && hz.body;
   if (!b || !b.basis || !gridOn()) return;
   const h = hz.alt ?? v3.len(v3.sub(cam.p, b.c)) - b.R, sh = skyShares(b, h);
@@ -314,9 +314,16 @@ export function gridSky(ctx, cam, hz) {
   for (const [mode, k] of [['dome', sh.dome], ['ball', sh.ball]]) {
     if (!(k > 0.02)) continue;
     const G = skyGrid(b, cam.p, h, proj, mode, k);
-    for (const s of G.segs) line(ctx, GRID_COLORS[s.kind], s.x0, s.y0, s.x1, s.y1, s.a);
+    // (faded out above the dashboard's top, foot, so no line runs over the instruments)
+    const kf = (y) => Math.max(0, Math.min(1, (foot - y) / (H * 0.1)));
+    for (const s of G.segs) {
+      if ((s.x0 < 0 && s.x1 < 0) || (s.x0 >= W && s.x1 >= W) || (s.y0 < 0 && s.y1 < 0) || (s.y0 >= foot && s.y1 >= foot)) continue; // (wholly off the screen, or under the foot)
+      const a = s.a * kf(Math.max(s.y0, s.y1));
+      if (a > 0.01) line(ctx, GRID_COLORS[s.kind], s.x0, s.y0, s.x1, s.y1, a);
+    }
     for (const p of G.poles) {
       const c = GRID_COLORS.pole;
+      if (kf(p.y + 4) < 0.5) continue;
       line(ctx, c, p.x - 4, p.y, p.x + 4, p.y, p.a); line(ctx, c, p.x, p.y - 4, p.x, p.y + 4, p.a);
       if (p.x > 4 && p.x < W - 12 && p.y > 4 && p.y < H - 8) text(ctx, p.label, Math.round(p.x) + 6, Math.round(p.y) - 3, c, Math.min(1, p.a * 1.4));
     }
@@ -1380,7 +1387,7 @@ export function drawHud(ctx, o) {
     else rimArrow(ctx, s6.a, BLUE, 'ESCAPE');
   }
   // near a world: the pitch ladder in front of you, and the altitude gauge with the line gravity drive needs
-  if (o.horizon) gridSky(ctx, cam, o.horizon); // (the world's grid in the sky, under the rungs: src/flight/planet-grid.js)
+  if (o.horizon) gridSky(ctx, cam, o.horizon, dash ? H * 0.72 : H); // (the world's grid in the sky, under the rungs: src/flight/planet-grid.js)
   if (o.horizon) ladder(ctx, cam, o.horizon, o.nose || cam, aim);
   if (o.horizon && o.horizon.body && o.horizon.body.axis) put('compass-tape', Math.round(W / 2) - 64, 3, 129, 22, (g, X, Y) => compass(g, o.horizon, o.nose || cam, Y + 1, o.wp ? o.wp.bearing : null, X + 64));
   if (o.coords) put('coords', Math.round(W / 2) - 70, 4 + 22, 140, 9, (g, X, Y) => coordsLine(g, o.coords, Y - 22, X + 70)); // (under the heading box; the glide's readout steps down below it)

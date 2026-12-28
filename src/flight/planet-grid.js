@@ -54,9 +54,9 @@ export const giantTopShare = (h) => smooth((h - GIANT_BLEND_KM[0]) / (GIANT_BLEN
 export const GRID_COLORS = { line: [150, 240, 190], own: [150, 240, 190], prime: [255, 190, 90], anti: [120, 170, 255], pole: [150, 240, 190] };
 export const GRID_ALPHA = { line: 0.26, own: 0.34, prime: 0.38, anti: 0.36, pole: 0.5 };
 /** The sky's lines fade out before the horizon: gone at the first elevation (degrees), whole at the second. */
-export const SKY_FADE_DEG = [3, 16];
-/** The dome's height over the eye, in grid spacings: neighboring lines stand about 31, 17 and 11 degrees up, the next ones lower. */
-export const DOME_K = 0.6;
+export const SKY_FADE_DEG = [12, 26];
+/** The dome's height over the eye, in grid spacings: neighboring lines stand about 68, 51, 40 and 32 degrees up (a grid overhead), and below 12 degrees, where the lines would crowd closer than a few pixels, none. */
+export const DOME_K = 2.5;
 
 /** The world whose grid is on the ground for a camera at p (km): the nearest rocky one within its coordinates' range (two radii up), or null. */
 export function groundGridBody(scene, p) {
@@ -114,8 +114,10 @@ export function skyGrid(body, eye, h, proj, mode = 'dome', share = 1) {
   const lonSpan = (lat) => { const c = Math.cos(lat * DEG); return c < 1e-6 ? 180 : Math.min(180, thD / c); };
   const polar = Math.abs(latE) + thD >= 89.9, dLonE = polar ? 180 : lonSpan(latE);
   const near = (lon) => Math.abs(((lon - lonE + 540) % 360) - 180) <= dLonE + 1e-9;
-  const latLine = (lat, kind, w) => { const dl = lonSpan(lat); run((t) => [lat, lonE - dl + 2 * dl * t], 28, kind, w); };
-  const lonLine = (lon, kind, w) => run((t) => [latLo + (latHi - latLo) * t, lon], kind === 'anti' ? 84 : 28, kind, w, kind === 'anti');
+  // (the pieces closer together near the eye's own place, where the dome is overhead and a piece spans the most sky; the dome's lines only)
+  const g = mode === 'dome' ? (t) => { const u = 2 * t - 1; return u * Math.abs(u); } : (t) => 2 * t - 1;
+  const latLine = (lat, kind, w) => { const dl = lonSpan(lat); run((t) => [lat, lonE + dl * g(t)], 24, kind, w); };
+  const lonLine = (lon, kind, w) => run((t) => [Math.max(-90, Math.min(90, latE + thD * g(t))), lon], kind === 'anti' ? 72 : 24, kind, w, kind === 'anti');
   const multiple = (x, L) => Math.abs(x / L - Math.round(x / L)) < 1e-6;
   for (const [L, w, coarser] of [[sp.coarse, 1, null], [sp.fine, sp.k, sp.coarse]]) {
     if (!(w > 0.02) || L === coarser) continue;

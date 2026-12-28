@@ -17,7 +17,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const REAL = realGpu(args), OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'planet-grid', 'shots'))), ONLY = opt('--only', '').split(',').filter(Boolean);
 const SYSTEM = 'mw1:-1.0.0.11'; // (Mavis 1102's: Tamsin, the settled Earth-like world, and the giant)
-const OFF = args.includes('--off'), WAIT = +opt('--wait', REAL ? 1500 : 4000);
+const OFF = args.includes('--off'), WAIT = +opt('--wait', REAL ? 1500 : 8000);
 /**
  * Each view: the world ('rocky': Tamsin, the settled Earth-like world; 'giant': Mavis 1102), latitude and longitude (degrees; the longitude east of the point under the star, so the place is
  * lit, unless abs), height (km over the ground), heading (degrees from north), pitch (degrees).
@@ -90,12 +90,13 @@ try {
     if (where.none) { console.log(name, 'no such world here'); continue; }
     await p.waitForTimeout(WAIT);
     const file = path.join(OUT, `${name}${OFF ? '-off' : ''}.png`);
-    await p.screenshot({ path: file });
+    await p.screenshot({ path: file, timeout: 300000 });
     const st = await p.evaluate(() => { const s = window.__pilot.dev.stats(); return { gpuGrid: s.gpuGrid || null, readbacks: s.gpuFrame ? s.gpuFrame.readbacks : null, frameMs: s.frame ?? null }; });
     report.shots[name] = { ...s, ...where, file: path.relative(ROOT, file), ...st };
     console.log(name, JSON.stringify(report.shots[name]));
   }
 } finally { await browser.close(); srv.close(); }
 const F = path.join(OUT, `shots${OFF ? '-off' : ''}.json`);
-fs.writeFileSync(F, JSON.stringify(report, null, 1) + '\n');
+let was = {}; try { was = JSON.parse(fs.readFileSync(F, 'utf8')); } catch { /* none yet */ }
+fs.writeFileSync(F, JSON.stringify({ ...report, shots: { ...(was.shots || {}), ...report.shots } }, null, 1) + '\n'); // (a run of a few views keeps the others')
 console.log('wrote', path.relative(ROOT, F));

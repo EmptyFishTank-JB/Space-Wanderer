@@ -14,8 +14,8 @@ export const GG = { VIEW: 0, FWD: 1, RGT: 2, UPC: 3, EYE: 4, RAD: 5, LINE: 6, PR
 export const GRID_N = 10, GRID_FLOATS = GRID_N * 4;
 /** The pole's ring, in picture pixels at the 320 x 180 base (times the render scale). */
 export const POLE_RING_PX = 4;
-/** How strongly the ground's lines are drawn against the HUD's (GRID_ALPHA): a little more, the ground's colors being busier than the sky's. */
-export const GROUND_GAIN = 1.25;
+/** How strongly the ground's lines are drawn against the HUD's (GRID_ALPHA): the same (1.25 read too strong over the dark side's ground). */
+export const GROUND_GAIN = 1;
 
 /**
  * The plan for a frame, or null where nothing is drawn (the setting off, no rocky world near, too low over the ground): scene, cam { p, f, r, u }
