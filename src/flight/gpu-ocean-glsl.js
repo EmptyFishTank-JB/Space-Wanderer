@@ -118,6 +118,30 @@ float noise3(vec3 p, int s) {
 }
 float cl01(float x) { return x <= 0.0 ? 0.0 : x >= 1.0 ? 1.0 : x; }
 
+// ───────── the seabed's own pattern under shallow water (card only; docs/coast-blur): sand, and rock and weed in patches ─────────
+// One octave: n (noise, 0 to 1; the two-noise sum's share over its middle goes as 0.5 + 2.6 bias near it) cut at its middle (+ bias) into patches whose edge is a pixel wide where the cell spans several pixels (crisp at any height and angle), faded to the patches'
+// mean share where the cell shrinks under three pixels (so nothing shimmers, and nothing switches: the mean is what the pixel would average to). foot: the pixel's size, cell: the octave's, the same unit.
+float bedOct(float n, float cell, float foot, float bias) {
+  float mean = clamp(0.5 + bias * 2.6, 0.0, 1.0), k = clamp(cell / (foot * 3.0) - 1.0, 0.0, 1.0);
+  if (k <= 0.0) return mean;
+  float w = clamp(foot / cell, 0.02, 0.6) * 0.2;
+  return mean + (smoothstep(-w, w, n - 0.5 + bias) - mean) * k;
+}
+// How much of the floor at a point t of the map's frame is rock and weed (0 sand, 1 all of it), for waterBody's rock: patches of 2.4 km, 480 m and 96 m, each edge broken by the next finer noise,
+// on the world's sphere (meters: R km in uO[8].x). Their mean is 0.35, the share the sea far off always had, which is what a pixel wider than the 96 m patches sees: the ball from orbit unchanged.
+float bedRockFar(vec3 t, float footM) {
+  float Rm = uO[8].x * 1000.0, r = 0.1047; // (0.35 - 0.84 x the octaves' mean share, 0.292: 0.35 exactly where all three are under a pixel)
+  int sd = int(KSEED * 7.0) + 4111;
+  float cell = 2400.0, wgt = 0.42;
+  for (int q = 0; q < 3; q++) {
+    vec3 p = t * (Rm / cell);
+    float n = 0.62 * noise3(p, sd + q * 13) + 0.38 * noise3(p * 3.1 + 17.0, sd + q * 13 + 5);
+    r += wgt * bedOct(n, cell, footM, -0.08);
+    cell *= 0.2; wgt = q == 0 ? 0.24 : 0.18;
+  }
+  return clamp(r, 0.0, 1.0);
+}
+
 // ───────── the clouds (sea-draw.js cloudCover, cumulusAt, stormAt, cloudAt, cloudSheet) ─────────
 float detailN(float x, float y) {
   float fi = floor(x), fj = floor(y);
@@ -355,7 +379,7 @@ vec3 seaFar(vec3 t, float fu, float fv, vec3 v, vec3 L, float footM, float cloud
   float n2 = WATER_N * WATER_N, cv = sqrt(max(0.0, 1.0 - (1.0 - mu * mu) / n2)), cs = sqrt(max(0.0, 1.0 - (1.0 - lam * lam) / n2));
   float dm = depthAt(fu, fv);
   if (HID >= 0.0) dm = min(dm, HID);
-  vec4 wb = waterBody(dm, cv, cs, 0.35);
+  vec4 wb = waterBody(dm, cv, cs, dm < 60.0 ? bedRockFar(t, footM) : 0.35); // (the floor's own patches where it shows through: docs/coast-blur)
   vec3 W = wb.xyz * waterMottle(fu, fv, footM);
   float cl0 = 0.0, lit = 1.0;
   if ((FLAGS & (CLOUDS | CUMULUS | STORM)) != 0) {

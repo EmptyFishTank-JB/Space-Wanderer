@@ -601,10 +601,24 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
     float depC = dep, hdn = shelfDepth(toMap(u), dist / (uS[SH_VIEW].z * Rm));
     if (hdn >= 0.0 && hdn < depC) depC = hdn;
     float depthM = depC + h, n2w = uO[OH_LIQA].w * uO[OH_LIQA].w, cvw = sqrt(max(0.0, 1.0 - (1.0 - mu * mu) / n2w)), csw = sqrt(max(0.0, 1.0 - (1.0 - lamG * lamG) / n2w));
-    float pat = depthM < 40.0 && foot < 8.0 ? (detailN(xy.x * 0.11 + 31.0, xy.y * 0.11) - 0.5) * (1.0 - foot / 8.0) : 0.0;
+    // the floor through the water (docs/coast-blur): the far sea's own patches (gpu-ocean-glsl.js bedRockFar, the same at the same point: no step where the far sea takes over), and on the plane the
+    // finer ones (24 m and 6 m cells of rock and weed in the sand) and the sand's ripples (0.9 m), each crisp where it spans pixels and its mean where it doesn't; once a single soft 9 m blot
+    float rockB = 0.35;
+    if (depthM < 60.0) {
+      rockB = bedRockFar(toMap(u), foot0);
+      float cell = 24.0;
+      for (int q = 0; q < 2; q++) {
+        float n4 = 0.62 * detailN(xy.x / cell + 31.0 + float(q) * 71.0, xy.y / cell) + 0.38 * detailN(xy.x * 3.1 / cell + 7.0, xy.y * 3.1 / cell + 57.0 + float(q) * 31.0);
+        rockB += (q == 0 ? 0.22 : 0.14) * (bedOct(n4, cell, foot, -0.04) - clamp(0.5 - 0.04 * 2.6, 0.0, 1.0));
+        cell *= 0.25;
+      }
+      float kr = clamp(0.9 / (foot * 4.0) - 1.0, 0.0, 1.0);
+      if (kr > 0.0) { float ang = detailN(xy.x * 0.004 + 3.0, xy.y * 0.004) * 6.0; rockB += 0.09 * kr * (1.0 - rockB) * sin(dot(xy, vec2(cos(ang), sin(ang))) * (S_TAU / 0.9) + 5.0 * detailN(xy.x * 0.07, xy.y * 0.07 + 9.0)); }
+      rockB = clamp(rockB, 0.0, 1.0);
+    }
     vec3 Wc = DEEP * mot;
     float bedK = 0.0;
-    if (depthM <= 90.0) { vec4 wb = waterBody(depthM, cvw, csw, smv(0.35 + pat * 2.2)); Wc = wb.rgb * mot; bedK = wb.w; }
+    if (depthM <= 90.0) { vec4 wb = waterBody(depthM, cvw, csw, rockB); Wc = wb.rgb * mot; bedK = wb.w; }
     float shoreF = 0.0, surfV = 0.0;
     vec4 clk = uS[SH_TIME]; // (the foam's clocks, reduced in float64: card-time.js)
     if (depthM < 2.6) {
@@ -615,6 +629,20 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
     if (coastAt(xy, cg)) {
       float sf = coastTex(0, cg).g;
       if (sf > 0.0) surfV = sf * smv(0.35 + h / uS[SH_FLG].z) * smv((fade2G(xy.x * 0.3 + 7.0, xy.y * 0.3 + 101.0, clk.z) + sf - 0.55) / max(0.2, min(0.5, foot * 0.2)));
+    }
+    // breakers where a beach's shelf shoals (docs/coast-blur, card only): a shore drawn by its distance (BED.BEACH), the water shallower than the waves can stand (breaking from about 1.3 times the swell's
+    // height, crest to trough, and a meter more for the bores' run in, down to the swash), bores of foam a wavelength apart (the shallow water's: 6.3 s times sqrt(g d)) running in to the beach once a wash period, each a sharp front with a fading wake, broken up along
+    // the shore; their mean coverage where the lines are under a few pixels, so they never shimmer or switch
+    if (int(uS[SH_COAST].x + 0.5) == 2) {
+      float Aw = max(uS[SH_FLG].z, 0.05), fS = sShoreFine(d);
+      if (fS >= 0.0 && dep < 2.6 * Aw + 1.2 && fS < S_REACH) {
+        float kb = smv((2.6 * Aw + 1.2 - dep) / (1.3 * Aw + 0.6)) * (1.0 - smv((fS - 0.6 * S_REACH) / (0.4 * S_REACH)));
+        float Sb = 6.3 * sqrt(9.81 * max(dep, 0.4)), ph = fS / Sb + clk.w / S_TAU + 0.3 * detailN(xy.x * 0.004 + 61.0, xy.y * 0.004), v = ph - floor(ph);
+        float line = smv((v - 0.45) / 0.5) * smv((v - 0.45) / 0.5) * (1.0 - smv((v - 0.965) / 0.035));
+        float kAA = clamp(Sb / (foot * 4.0) - 1.0, 0.0, 1.0);
+        float brk = kb * mix(0.2, line, kAA) * smv((detailN(xy.x * 0.05 + 17.0, xy.y * 0.05 + 5.0) - 0.25) / 0.3);
+        surfV = max(surfV, brk * 0.9);
+      }
     }
     float F0;
     vec3 c = seaLightN(Wc, bedK, n, u, v, L, sig2, uS[SH_SKY].xyz, uS[SH_SKY].w, lit, wcap, F0);
@@ -687,7 +715,8 @@ vec3 seaPixel(vec3 q, vec4 nv, bool nvOk, vec2 cxy, float blockIn, out float izO
     vec3 fc = nodeFar(cxy, fok, fsh);
     // the fine map's shelf, as the ball has it (the same GLSL: gpu-ocean-glsl.js hiShelf): the depth under the pixel at its own size sets HID, which seaFar takes the water's color from
     float hd = shelfDepth(tm, dist / (uS[SH_VIEW].z * Rm));
-    if (!fok || fsh || (hd >= 0.0 && hd < SHELF_M)) fc = seaFar(tm, fuv2.x, fuv2.y, wm, Lt, foot0, 0.0);
+    // (and over the map's own shallows: the floor's patches show there at the pixel's size, which the nodes' four-cell blend smeared: docs/coast-blur)
+    if (!fok || fsh || (hd >= 0.0 && hd < SHELF_M) || depthAt(fuv2.x, fuv2.y) < SHELF_M) fc = seaFar(tm, fuv2.x, fuv2.y, wm, Lt, foot0, 0.0);
     float a = 0.0;
     if (above && clouds) {
       a = cloudSheet(tm, fuv2.x, fuv2.y, wm, foot0 * (blockN > 1.0 ? blockN * 1.6 : 1.0)) * sheetK;
@@ -785,7 +814,7 @@ void main() {
   vec3 tm = toMap(u), wm = toMap(v);
   vec2 f2 = texUVG(tm);
   float hd = shelfDepth(tm, (t * vl) / (uS[SH_VIEW].z * Rm));
-  oDepth = vec4(seaFar(tm, f2.x, f2.y, wm, uS[SH_LT].xyz, foot0, 0.0), hd >= 0.0 && hd < SHELF_M ? 2.0 : 1.0);
+  oDepth = vec4(seaFar(tm, f2.x, f2.y, wm, uS[SH_LT].xyz, foot0, 0.0), (hd >= 0.0 && hd < SHELF_M) || depthAt(f2.x, f2.y) < SHELF_M ? 2.0 : 1.0);
 }`;
 
 /**
