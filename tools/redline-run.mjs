@@ -8,6 +8,10 @@
 //   node tools/redline-run.mjs [--realgpu] [--out docs/redline/shots] [--only escape,deep,tumble] [--ship survey] [--json file]
 //   -> <out>/<scenario>-<moment>.png (the picture as the page shows it, 960 x 540) and <out>/run.json (the numbers: the margin said
 //      against the burn flown, fuel, heat, hull, parts, and the frame times, SwiftShader's unless --realgpu)
+//   --profile [--only none] [--seconds 8] [--spots deep40,storm68,deep84] [--grids off,on] [--modes held,live] [--cpuprofile DIR] [--pshots (each leg's last picture in <out>)]: after the scenarios
+//      (none with --only none), the deep-air frame cut into its parts at each place, the navigation grid off and on (tools/redline-profile.mjs,
+//      docs/deep-giant-perf/README.md): the renderer's parts (processor ms, and card ms where the card has timer queries), the game's functions'
+//      self ms and calls a frame (the air samples, gusts, burn, margin, flight step, fauna, HUD, grid...); in run.json's "profile"
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,6 +22,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const REAL = realGpu(args), OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'redline', 'shots'))), SHIP = opt('--ship', 'survey');
 const ONLY = opt('--only', '') ? opt('--only', '').split(',') : null, JSON_OUT = opt('--json', path.join(OUT, 'run.json'));
+const PROFILE = args.includes('--profile'), PROF = PROFILE ? await import(pathToFileURL(path.join(ROOT, 'tools/redline-profile.mjs')).href) : null; // (--profile: the deep-air frame's parts)
 const { loadData } = await import(pathToFileURL(path.join(ROOT, 'tools/node-data.mjs')).href);
 const { mavisAt } = await import(pathToFileURL(path.join(ROOT, 'src/space/authored.js')).href);
 const { MW1_SEED } = await import(pathToFileURL(path.join(ROOT, 'src/space/world.js')).href);
@@ -29,7 +34,7 @@ try { chromium = await loadChromium(); } catch { console.log('skipped: no Playwr
 const srv = http.createServer((req, res) => {
   const u = decodeURIComponent(new URL(req.url, 'http://x').pathname), file = path.join(ROOT, u === '/' ? 'index.html' : u);
   if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
-  fs.readFile(file, (err, buf) => { if (err) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' }); res.end(buf); });
+  fs.readFile(file, (err, buf) => { if (err) { res.writeHead(404); return res.end(); } if (PROF && u.endsWith('.js')) buf = Buffer.from(PROF.profileTransform(u, String(buf))); res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' }); res.end(buf); });
 });
 await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
 const browser = await chromium.launch(launchOptions(REAL));
@@ -39,6 +44,7 @@ await ctx.addInitScript(() => {
   try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); localStorage.setItem('space-wanderer.filmGrain', '0'); localStorage.setItem('space-wanderer.graphics', JSON.stringify({ renderer: 'gpu', renderScale: 1 })); } catch { /* fine */ }
   let s = 0x2545f491; Math.random = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; };
 });
+if (PROF) await ctx.addInitScript(PROF.profileInit);
 const p = await ctx.newPage();
 const errors = [];
 p.on('pageerror', (e) => { errors.push(e.message); console.log('page error:', e.message); });
@@ -167,6 +173,11 @@ try {
     for (let k = 0; k < 30 && st.tumble; k++) st = await fly(0.5);
     log('tumble', 'caught', st); S.shots.push(await shot('tumble', '2-caught'));
     S.after = { recovered: !st.tumble, hull: st.hull, said: st.said };
+  }
+  if (PROF) {
+    const { summarize } = await import(pathToFileURL(path.join(ROOT, 'src/bench/section-timer.js')).href), list = (n) => (opt(n, '') ? opt(n, '').split(',') : null);
+    const cp = opt('--cpuprofile', '');
+    report.profile = await PROF.runProfile(p, place, { real: REAL, seconds: Number(opt('--seconds', 8)), spots: list('--spots'), grids: list('--grids') && list('--grids').map((g) => g === 'on'), modes: list('--modes'), cpuprofile: cp && path.resolve(cp), shots: args.includes('--pshots') ? OUT : '', ctx, summarize, fs, path });
   }
   // the frame times, the game drawing the held moment (the card's own loop, SwiftShader here)
   report.frameMs = await p.evaluate(async () => { window.__T = []; await new Promise((ok) => setTimeout(ok, 3000)); const T = window.__T; window.__T = null; const d = T.slice(1).map((x, i) => x - T[i]).sort((a, b) => a - b); return d.length ? { frames: d.length, median: +d[d.length >> 1].toFixed(1), p90: +d[Math.floor(d.length * 0.9)].toFixed(1) } : null; });

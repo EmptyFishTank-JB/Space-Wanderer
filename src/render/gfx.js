@@ -75,6 +75,7 @@ export function line(ctx, c, x0, y0, x1, y1, a = 1) {
   const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0);
   const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
   let err = dx + dy;
+  if (snaps(ctx)) { runLine(ctx, x0, y0, x1, y1, q, 2000 * g); return; } // (the same pixels, a straight run of them a rectangle: docs/deep-giant-perf/)
   for (let i = 0, n = 2000 * g; i < n; i++) {
     ctx.fillRect(x0 * q, y0 * q, q, q);
     if (x0 === x1 && y0 === y1) break;
@@ -83,6 +84,50 @@ export function line(ctx, c, x0, y0, x1, y1, a = 1) {
     if (e2 <= dx) { err += dx; y0 += sy; }
   }
 }
+
+/**
+ * Whether ctx puts every rectangle on whole texels, unturned (hudfont.js's gridContext with no turn in its transform, its HiCtx): there a run
+ * of pixels side by side in a row or a column can be filled as one rectangle and the pixels are the same ones (each rectangle's edges round
+ * to the texels the pixels' own would, and they never overlap). Elsewhere (a plain canvas, a recorder) every pixel is still its own.
+ */
+export const snaps = (ctx) => ctx.texSnap === true || (ctx.grid === true && typeof ctx.unturned === 'function' && ctx.unturned() === true);
+/** The Bresenham line from (x0, y0) to (x1, y1) in grain pixels (q = 1 / grain), its straight runs (a row's or a column's) one fillRect each. */
+function runLine(ctx, x0, y0, x1, y1, q, n) {
+  const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+  let err = dx + dy, ax = x0, ay = y0, bx = x0, by = y0; // (the run so far: from a to b, along a row or a column)
+  const flush = () => { const lx = Math.min(ax, bx), ly = Math.min(ay, by); ctx.fillRect(lx * q, ly * q, (Math.abs(bx - ax) + 1) * q, (Math.abs(by - ay) + 1) * q); };
+  for (let i = 1; i < n; i++) {
+    if (x0 === x1 && y0 === y1) break;
+    const e2 = 2 * err;
+    if (e2 >= dy) { err += dy; x0 += sx; }
+    if (e2 <= dx) { err += dx; y0 += sy; }
+    // (on along the run's own row or column, the next pixel joins it; else the run is filled and a new one begins)
+    if (y0 === by && ay === by && x0 === bx + sx) bx = x0;
+    else if (x0 === bx && ax === bx && y0 === by + sy) by = y0;
+    else { flush(); ax = bx = x0; ay = by = y0; }
+  }
+  flush();
+}
+/** A glyph's lit pixels (rows of '0' and '1') as rectangles: each row's runs, a run joined with the same run in the rows under it. [[x, y, w, h]...], the same pixels, none twice. */
+export function glyphRects(rows) {
+  const out = [], open = new Map(); // (open: a run's "x,w" -> its rectangle, while the row before had it too)
+  rows.forEach((r, j) => {
+    const now = new Map();
+    for (let i = 0; i < r.length;) {
+      if (r[i] !== '1') { i++; continue; }
+      let e = i;
+      while (e < r.length && r[e] === '1') e++;
+      const key = `${i},${e - i}`, R = open.get(key);
+      if (R) { R[3]++; now.set(key, R); } else { const N = [i, j, e - i, 1]; out.push(N); now.set(key, N); }
+      i = e;
+    }
+    open.clear();
+    for (const [k, v] of now) open.set(k, v);
+  });
+  return out;
+}
+const GLYPH_RECTS = new Map();
+const rectsOfGlyph = (key, rows) => { let R = GLYPH_RECTS.get(key); if (!R) GLYPH_RECTS.set(key, (R = glyphRects(rows))); return R; };
 
 /** Filled pixel disc (its rows the grain's). */
 export function disc(ctx, c, cx, cy, r, a = 1) {
@@ -185,6 +230,17 @@ export function text(ctx, str, x, y, c, a = 1) {
   if (ctx.fine && ctx.k >= 1.25) return ctx.fine(ctx, str, x, y, c, a); // (the UI layer finer than 1 texel a unit: hudfont.js's finer font, the same advance)
   ctx.fillStyle = css(c, a);
   let cx = Math.round(x);
+  if (snaps(ctx)) { // (each glyph's pixels a few rectangles, the same pixels: docs/deep-giant-perf/)
+    const Y = Math.round(y);
+    for (const ch of String(str).toUpperCase()) {
+      const w = WIDE_GLYPHS[ch];
+      if (w) { w.rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] === '1') ctx.fillRect(cx + i, Y + w.dy + j, 1, 1); }); cx += r0(w); continue; } // (a button's glyph, rare: as it was)
+      const g = GLYPHS[ch] ? ch : ' ';
+      for (const R of rectsOfGlyph(g, GLYPH_ROWS(GLYPHS[g]))) ctx.fillRect(cx + R[0], Y + R[1], R[2], R[3]);
+      cx += 4;
+    }
+    return cx;
+  }
   for (const ch of String(str).toUpperCase()) {
     const w = WIDE_GLYPHS[ch];
     if (w) { w.rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] === '1') ctx.fillRect(cx + i, Math.round(y) + w.dy + j, 1, 1); }); cx += r0(w); continue; }
@@ -195,6 +251,7 @@ export function text(ctx, str, x, y, c, a = 1) {
   return cx;
 }
 const r0 = (w) => w.rows[0].length + 1;
+const GLYPH_ROWS = (g) => [g.slice(0, 3), g.slice(3, 6), g.slice(6, 9), g.slice(9, 12), g.slice(12, 15)];
 /**
  * An ellipse's outline in whole pixels, one pixel wide, no smoothing (the midpoint algorithm): the pixel look, where a
  * canvas stroke would be a soft, fine line. Center and radii rounded to whole pixels.
@@ -203,13 +260,19 @@ export function pixelEllipse(ctx, c, cx, cy, rx, ry, a = 1) {
   const g = ctx.hair > 1 ? ctx.hair : 1, q = 1 / g; // (on the HUD's finer grid: the same ellipse, its pixels texels)
   cx = Math.round(Math.round(cx) * g); cy = Math.round(Math.round(cy) * g); rx = Math.max(1, Math.round(Math.max(1, Math.round(rx)) * g)); ry = Math.max(1, Math.round(Math.max(1, Math.round(ry)) * g));
   ctx.fillStyle = css(c, a);
-  const seen = new Set(), put = (x, y) => { const k = (x + 4096) * 16384 + (y + 4096); if (seen.has(k)) return; seen.add(k); ctx.fillRect(x * q, y * q, q, q); };
+  // (where rectangles snap, gfx.js snaps: the outline's pixels gathered, then each row's runs one rectangle: the same pixels, each once)
+  const runs = snaps(ctx), rows = runs ? new Map() : null;
+  const seen = new Set(), put = (x, y) => { const k = (x + 4096) * 16384 + (y + 4096); if (seen.has(k)) return; seen.add(k); if (runs) { let r = rows.get(y); if (!r) rows.set(y, (r = [])); r.push(x); } else ctx.fillRect(x * q, y * q, q, q); };
   const four = (x, y) => { put(cx + x, cy + y); put(cx - x, cy + y); put(cx + x, cy - y); put(cx - x, cy - y); };
   const a2 = rx * rx, b2 = ry * ry;
   let x = 0, y = ry, d = b2 - a2 * ry + a2 / 4;
   while (b2 * x <= a2 * y) { four(x, y); if (d < 0) d += b2 * (2 * x + 3); else { d += b2 * (2 * x + 3) + a2 * (-2 * y + 2); y--; } x++; }
   d = b2 * (x + 0.5) ** 2 + a2 * (y - 1) ** 2 - a2 * b2;
   while (y >= 0) { four(x, y); if (d > 0) d += a2 * (-2 * y + 3); else { d += b2 * (2 * x + 2) + a2 * (-2 * y + 3); x++; } y--; }
+  if (runs) for (const [ry, xs] of rows) {
+    xs.sort((p, r) => p - r);
+    for (let i = 0; i < xs.length;) { let e = i; while (e + 1 < xs.length && xs[e + 1] === xs[e] + 1) e++; ctx.fillRect(xs[i] * q, ry * q, (xs[e] - xs[i] + 1) * q, q); i = e + 1; }
+  }
 }
 /** An ellipse filled in whole pixels, row by row (its edge stepped, not smoothed). */
 export function pixelEllipseFill(ctx, c, cx, cy, rx, ry, a = 1) {

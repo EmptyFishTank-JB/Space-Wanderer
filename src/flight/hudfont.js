@@ -5,7 +5,7 @@
 //              glyph's advance and height the same physical size at every scale (4 and 5 picture pixels), so a line of text takes the same room whatever the scale and has more pixels to say it.
 //   line, tick fine lines a texel thick at any scale (so a gauge's strokes get thinner as the picture gets finer).
 // Pure: no DOM.
-import { text as textBase, textWidth, WIDE_GLYPHS, css } from '../render/gfx.js';
+import { text as textBase, textWidth, WIDE_GLYPHS, css, snaps, glyphRects } from '../render/gfx.js';
 
 export { textWidth };
 
@@ -59,11 +59,27 @@ export function glyphTexels(ch, k) {
   return g;
 }
 
+const runCache = new Map();
+/** A glyph's texels at a scale as rectangles ([[x, y, w, h]...]: gfx.js glyphRects, cached): the same texels, for a stroke a texel thick. */
+export function glyphRuns(ch, k) {
+  const key = `${ch}|${k}`;
+  let R = runCache.get(key);
+  if (R) return R;
+  const T = glyphTexels(ch, k), w = T.reduce((m, [x]) => Math.max(m, x + 1), 0), h = T.reduce((m, [, y]) => Math.max(m, y + 1), 0);
+  const rows = Array.from({ length: h }, () => Array(w).fill('0'));
+  for (const [x, y] of T) if (x >= 0 && y >= 0) rows[y][x] = '1';
+  R = glyphRects(rows.map((r) => r.join('')));
+  for (const [x, y] of T) if (x < 0 || y < 0) R.push([x, y, 1, 1]); // (none expected: a stroke outside its cell kept as it is)
+  runCache.set(key, R);
+  return R;
+}
+
 /** A drawing context in the picture's pixels (w x h) over a texture k times as fine (`tw` x `th` texels). */
 export class HiCtx {
   constructor(w, h, k = 1) {
     this.w = w; this.h = h; this.k = k; this.tw = Math.max(1, Math.round(w * k)); this.th = Math.max(1, Math.round(h * k));
     this.data = new Uint32Array(this.tw * this.th); this.fillStyle = 'rgb(0,0,0)';
+    this.texSnap = true; // (every rectangle on whole texels: gfx.js snaps, runs of pixels as one rectangle)
   }
   set fillStyle(s) { this._s = s; const m = /^rgba?\(([^)]*)\)/.exec(s); const p = m ? m[1].split(',').map(Number) : [0, 0, 0]; this._c = [p[0] | 0, p[1] | 0, p[2] | 0, p.length > 3 ? p[3] : 1]; }
   get fillStyle() { return this._s; }
@@ -92,7 +108,7 @@ export function text(ctx, str, x, y, c, a = 1, m = 1) {
   const F = fontAt(k), ox = Math.round(x * ctx.k), oy = Math.round(y * ctx.k);
   col(ctx, c, a);
   let cx = ox;
-  const thick = Math.max(F.thick, Math.floor(m));
+  const thick = Math.max(F.thick, Math.floor(m)), runs = thick === 1 && snaps(ctx); // (texels a texel thick never overlap: their runs as rectangles, the same texels)
   for (const ch0 of String(str).toUpperCase()) {
     const wide = WIDE_GLYPHS[ch0];
     if (wide) {
@@ -102,7 +118,8 @@ export function text(ctx, str, x, y, c, a = 1, m = 1) {
       wide.rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] === '1') ctx.texRect(x0 + i * b, y0 + j * b, x0 + (i + 1) * b, y0 + (j + 1) * b); });
       cx += Math.round((cols + 1) * k); continue;
     }
-    for (const [gx, gy] of glyphTexels(ch0, k)) ctx.texRect(cx + gx, oy + gy, cx + gx + thick, oy + gy + thick);
+    if (runs) for (const R of glyphRuns(ch0, k)) ctx.texRect(cx + R[0], oy + R[1], cx + R[0] + R[2], oy + R[1] + R[3]);
+    else for (const [gx, gy] of glyphTexels(ch0, k)) ctx.texRect(cx + gx, oy + gy, cx + gx + thick, oy + gy + thick);
     cx += F.adv;
   }
   return cx / ctx.k;
@@ -114,7 +131,16 @@ export const textEnd = (str, x, m = 1) => x + (textWidth(str) + 1) * m - 1;
 export function line(ctx, c, x0, y0, x1, y1, a = 1) {
   const k = ctx.k || 1;
   col(ctx, c, a);
-  for (const [x, y] of walk(Math.round(x0 * k), Math.round(y0 * k), Math.round(x1 * k), Math.round(y1 * k))) ctx.texRect(x, y, x + 1, y + 1);
+  if (!snaps(ctx)) { for (const [x, y] of walk(Math.round(x0 * k), Math.round(y0 * k), Math.round(x1 * k), Math.round(y1 * k))) ctx.texRect(x, y, x + 1, y + 1); return; }
+  // (a straight run of the texels, a row's or a column's, as one rectangle: the same texels, none twice)
+  let ax = null, ay = 0, bx = 0, by = 0;
+  const flush = () => { if (ax !== null) ctx.texRect(Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx) + 1, Math.max(ay, by) + 1); };
+  for (const [x, y] of walk(Math.round(x0 * k), Math.round(y0 * k), Math.round(x1 * k), Math.round(y1 * k))) {
+    if (ax !== null && y === by && ay === by && Math.abs(x - bx) === 1 && (ax === bx || Math.sign(x - bx) === Math.sign(bx - ax))) bx = x;
+    else if (ax !== null && x === bx && ax === bx && Math.abs(y - by) === 1 && (ay === by || Math.sign(y - by) === Math.sign(by - ay))) by = y;
+    else { flush(); ax = bx = x; ay = by = y; }
+  }
+  flush();
 }
 /** A one texel wide vertical tick at picture x from picture y0, `len` picture pixels long (at 1x: the pixel it always was). */
 export function vtick(ctx, c, x, y0, len, a = 1) {
@@ -151,6 +177,7 @@ function installGrid(g) {
     g[n] = (...a) => { m = null; return f(...a); };
   }
   const M = () => m || (m = g.getTransform());
+  g.unturned = () => { const T = M(); return !(T.b || T.c); }; // (gfx.js snaps: rectangles land on whole texels only unturned)
   g.fillRect = (x, y, w, h) => {
     const T = M();
     if (T.b || T.c) return fill(x, y, w, h); // (turned: left as it is)

@@ -92,7 +92,7 @@ test('one-unit strokes and ellipses are a texel thick where the grid is finer; s
   rect(g, [1, 2, 3], 4, 4, 10, 1); rect(g, [1, 2, 3], 4, 4, 1, 10); rect(g, [1, 2, 3], 4, 4, 2, 1);
   assert.deepEqual(rects.map((r) => [r.w, r.h]), [[20, 1], [1, 20], [4, 2]]);
   rects.length = 0; pixelEllipse(g, [1, 2, 3], 50, 50, 20, 10);
-  assert.ok(rects.length > 60 && rects.every((r) => r.w === 1 && r.h === 1 && onGrid(r)));
+  assert.ok(rects.reduce((n, r) => n + r.w * r.h, 0) > 60 && rects.every((r) => r.h === 1 && onGrid(r))); // (edited 2026-12-28, docs/deep-giant-perf/: the outline's pixels in a row now go as one run a texel tall, the same texels; was every rect 1 x 1)
 });
 
 test('polygons fill in whole texels, and the ramps go through the ordered dither', () => {
