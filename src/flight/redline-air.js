@@ -1,9 +1,10 @@
 // The Redline Burn's view of a gas giant's rough air (docs/redline/): one place that says how hard the air shoves a ship
 // burning out of the depths, so the source can change without touching the burn. Today it reads the winds and the
-// turbulence atmosphere.js already has (sampleAir's turb: the shear where cloud layers meet, the jets' edges, the storm)
-// and adds a stand-in for the deep air's convection, which atmosphere.js does not model (its weather lives round the
-// cloud deck and dies away below it). When the wind and turbulence work exports its own turbulenceAt(), switch
-// `SOURCE` below to it and drop the stand-in: nothing else in the burn reads the air's roughness. Pure.
+// turbulence atmosphere.js already has (sampleAir's turb, which is atmosphere.js turbulenceAt: the shear where cloud
+// layers meet, the jets' edges, the storm) and adds a stand-in for the deep air's convection, which atmosphere.js does
+// not model (its weather lives round the cloud deck and dies away below it). When the giant's gusts land (another
+// agent's work, not on main yet), add them here and drop the stand-in if they reach the depths: nothing else in the burn
+// reads the air's roughness. Pure.
 import { airAt, PA_PER_BAR } from './atmosphere.js';
 import { v3 } from './world3d.js';
 
