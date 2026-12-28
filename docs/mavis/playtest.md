@@ -51,7 +51,7 @@ In `playtest.json`, 144 of 145 checks pass. The one that fails is the whole samp
 The hull (rated 10 bar) took nothing in any band. The whole step was played first in one page. Its upper deck band passed. Its storm deck band
 was cut off on the way down when the OOM killer took the page (see below). The other two bands were then played again on their own (`--bands 1`, `--bands 2`).
 The storm deck's own run passed, but its entry in the JSON was rebuilt from the run's log, because a second run, stopped as it started, had
-written over it. The deep band was sealed in four separate runs, and its climb back was cut off twice by the OOM killer before this run went through to the hand-in.
+written over it. The deep band was sealed in three runs. The first was stopped on its way back, to give the machine to the other steps. In the second, the OOM killer cut off the climb. The third went through to the hand-in.
 
 ## Bugs found and fixed
 
