@@ -95,7 +95,7 @@ export function groundGridBody(scene, p) {
  *           together (CROWD_PX; the wider sets reach lower), focal the view's (picture pixels);
  *   'ball'  the grid on the world's own sphere seen from outside (a giant's cloud tops from above its air), fading toward the limb.
  * share: how much of it (groundShare's complement, giantTopShare); look: { f, cos } to leave out what is far off the view (pieces both of whose ends
- * are more than acos(cos) off f). Pure.
+ * are more than acos(cos) off f); air: how far into a giant's quiet grid the eye is (giantAirShare, 0..1; the dome only). Pure.
  */
 export function skyGrid(body, eye, h, proj, mode = 'dome', share = 1, focal = 230, look = null, air = 0) {
   const out = { segs: [], poles: [] };
