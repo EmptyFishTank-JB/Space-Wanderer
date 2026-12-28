@@ -51,6 +51,7 @@ export function shadePolys(rx = 2.2, ry = 1.05) {
   disc = [];
   for (let i = 0; i < 16; i++) disc.push({ pts: [[-0.05, 0, 0.07], P(i), P(i + 1)], n: [0, 0, 1], c: [30, 40, 66], kind: 'int', noCull: true });
   discs.set(key, disc);
+  if (discs.size > 64) discs.delete(discs.keys().next().value); // (a wild species' own size each: kept to the last 64, docs/crash-memory/README.md)
   return disc;
 }
 
