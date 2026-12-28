@@ -7,7 +7,7 @@
 //   node tools/hd-showcase.mjs k4                   the 4K still (view --k4view, default rA)
 //   node tools/hd-showcase.mjs refinish             the stills and sheets again from the raw pictures kept (--raw DIR): the finish (bloom, glare) retuned without a render
 //   node tools/hd-showcase.mjs fly                  the flythrough (resumable: frames already made are kept, in --frames DIR)
-//   --out DIR (docs/hd-showcase)  --subs 4 (jittered sub-frames a still)  --fly-scale 4 (1280 x 720)  --fps 30  --seconds 8  --fly-subs 1  --no-denoise (the video's light temporal denoise off: one sub-frame a frame leaves grain, which a real-time version's temporal filter would take)  --frames DIR  --raw DIR (the unfinished pictures, kept: a still already there is not rendered again; --force does)  --png (stills as PNG too)
+//   --out DIR (docs/hd-showcase)  --subs 4 (jittered sub-frames a still)  --fly-scale 4 (1280 x 720)  --fps 24  --seconds 8  --fly-subs 1  --no-denoise (the video's light temporal denoise off: one sub-frame a frame leaves grain, which a real-time version's temporal filter would take)  --frames DIR  --raw DIR (the unfinished pictures, kept: a still already there is not rendered again; --force does)  --png (stills as PNG too)
 //   --realgpu (or SW_REAL_GPU=1): the machine's own card (tools/browser-launch.mjs); else SwiftShader. Times printed are the page's, whole frames.
 // Video and the JPEG stills by ffmpeg where it is on the PATH; without it the stills are PNG and the flythrough is left as PNG frames (and a note says so).
 import http from 'node:http';
@@ -25,7 +25,7 @@ const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] :
 const VALUED = ['--raw', '--out', '--subs', '--fly-scale', '--fps', '--seconds', '--fly-subs', '--frames', '--k4view', '--k4subs'];
 const words = args.filter((a, i) => !a.startsWith('--') && !VALUED.includes(args[i - 1]));
 const OUT = path.resolve(opt('--out', path.join(ROOT, 'docs/hd-showcase')));
-const SUBS = +opt('--subs', 4), FLY_SCALE = +opt('--fly-scale', 4), FPS = +opt('--fps', 30), SECONDS = +opt('--seconds', 8), FLY_SUBS = +opt('--fly-subs', 1);
+const SUBS = +opt('--subs', 4), FLY_SCALE = +opt('--fly-scale', 4), FPS = +opt('--fps', 24), SECONDS = +opt('--seconds', 8), FLY_SUBS = +opt('--fly-subs', 1);
 const FRAMES = path.resolve(opt('--frames', path.join(os.tmpdir(), 'hd-showcase-frames'))), RAW = path.resolve(opt('--raw', path.join(os.tmpdir(), 'hd-showcase-raw'))), K4VIEW = opt('--k4view', 'rA'), K4SUBS = +opt('--k4subs', 1);
 const ALL_VIEWS = ['rA', 'sD', 'rC', 'lA', 'lC', 'sB'];
 const TITLES = { rA: 'Storm tower, the star and the rings', sD: 'Storm tower', rC: 'Ring arc over the decks', lA: 'Low star through the haze', lC: 'The star through high cloud', sB: 'Across the tops' };
@@ -226,11 +226,11 @@ try {
     if (made) timing.push({ what: `flythrough frame at scale ${FLY_SCALE}, ${FLY_SUBS} sub-frame(s)`, s: ms / made / 1000 });
     if (FFMPEG) {
       const mp4 = path.join(OUT, 'flythrough.mp4');
-      const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(FRAMES, 'f%04d.png'), ...(args.includes('--no-denoise') ? [] : ['-vf', 'hqdn3d=3:3:6:6']), '-c:v', 'libx264', '-preset', 'slow', '-crf', '21', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', mp4]);
+      const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(FRAMES, 'f%04d.png'), ...(args.includes('--no-denoise') ? [] : ['-vf', 'hqdn3d=3:3:6:6']), '-c:v', 'libx264', '-preset', 'slow', '-crf', '24', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', mp4]);
       console.log(r.status === 0 ? `  -> ${path.relative(ROOT, mp4)} (${(fs.statSync(mp4).size / 1e6).toFixed(1)} MB)` : `  ffmpeg failed: ${String(r.stderr).slice(0, 400)}`);
       const gif = path.join(OUT, 'flythrough-preview.webp');
       spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(FRAMES, 'f%04d.png'), '-vf', 'fps=15,scale=480:-1:flags=lanczos', '-c:v', 'libwebp_anim', '-q:v', '60', '-loop', '0', gif]);
-    } else console.log(`  no ffmpeg: the frames are in ${FRAMES} (encode them with: ffmpeg -framerate ${FPS} -i f%04d.png -c:v libx264 -crf 21 -pix_fmt yuv420p flythrough.mp4)`);
+    } else console.log(`  no ffmpeg: the frames are in ${FRAMES} (encode them with: ffmpeg -framerate ${FPS} -i f%04d.png -c:v libx264 -crf 24 -pix_fmt yuv420p flythrough.mp4)`);
   }
 } finally {
   if (timing.length) {

@@ -81,7 +81,7 @@ balance, so only the ratios mean much. `timing-swiftshader.json` has the stills'
 |---|---|---|
 | 1920 x 1080 still, 4 sub-frames | 0.5 to 1.0 s | 8.5 to 12.7 min (126 to 190 s a sub-frame) |
 | 3840 x 2160 still, 1 sub-frame | | 15 min (900 s; one sub-frame, so the cloud edges keep the rays' jitter as grain) |
-| 1280 x 720 flythrough frame, 1 sub-frame, flythrough settings | | FLYTIME |
+| 1280 x 720 flythrough frame, 1 sub-frame, flythrough settings | | about 65 s (192 frames: 3.5 hours) |
 
 One HD sub-frame is about 200 times today's whole frame at the same size. Where it goes (view rA at 640 x 360, one sub-frame, each part taken out alone; rough, the load
 varied between runs):

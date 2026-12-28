@@ -39,5 +39,9 @@
   "what": "rA HD 3840x2160, 1 sub-frame(s)",
   "s": 1016.647,
   "perSub": 900.19
+ },
+ {
+  "what": "flythrough frame at scale 4, 1 sub-frame(s)",
+  "s": 65.28119791666667
  }
 ]
