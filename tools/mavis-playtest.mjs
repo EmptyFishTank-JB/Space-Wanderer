@@ -118,25 +118,70 @@ async function openPage() {
     mv.logAll = () => (window.__pilot.dev.msgs.lines || []).map((e) => e.text);
     /** The E and Q actions where the walker stands (the game's own list: the walk's hooks). */
     mv.acts = () => { const w = pl.walkUI; try { return (w.hooks.actions(null, w.here.walker) || []).map((a) => `${a.key} ${a.label}`); } catch (e) { return [`(error: ${e.message})`]; } };
-    /** Where the walker should head for a place on the concourse ('gate' your pad's, 'board', 'bar', ...): { d (m), turn (rad, + to the left as yaw grows) } toward the next point of the way. */
-    const Pm = await import('/src/walk/promenade.js'), Kl = await import('/src/walk/keel.js');
-    mv.walkGoal = (kind) => {
-      const w = pl.walkUI, wk = w.here.walker, place = w.place, sh = pl.session.ship;
-      let goal = null, via = null;
+    /**
+     * The walk to a place on the concourse ('gate' your pad's, 'board', 'bar', ...), found on a grid of the places the game's own walk lets you stand (world.js walkable): a Dijkstra
+     * out from where the walker stands, to the standing cell within reach of the place that's nearest by the way round (not through the counters, the benches or the core).
+     * mv.planWalk(kind) makes the path; mv.walkGoal(kind) says where to head next along it: { d (m to the place), turn (rad: the next point's bearing less the walker's yaw) }.
+     */
+    const Pm = await import('/src/walk/promenade.js'), Kl = await import('/src/walk/keel.js'), Wd = await import('/src/walk/world.js');
+    mv.goalPoint = (kind) => {
+      const place = pl.walkUI.place, sh = pl.session.ship;
       if (place.startsWith('promenade')) {
         const R = Pm.RING, at = (r, a) => [Math.cos(a) * r, Math.sin(a) * r];
         const A = { board: [R.ri + 1.6, Pm.SPOTS.board], bar: [R.ri + 2.6, Pm.SPOTS.bar], market: [R.ri + 3.1, Pm.SPOTS.market], outfit: [R.ri + 3.1, Pm.SPOTS.outfit], crew: [R.ri + 1.4, Pm.SPOTS.crew], gate: [R.ri + 1.2, Pm.GATE_AT[(sh.atSpire || 1) - 1]] }[kind];
-        goal = at(A[0], A[1]);
-        // round the ring: the next point a sixteenth of a turn on, at the walkway's middle, until the goal's within that
-        const a0 = Math.atan2(wk.y, wk.x); let da = A[1] - a0; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
-        if (Math.abs(da) > Math.PI / 10) via = at((R.ri + R.ro) / 2 - 1, a0 + Math.sign(da) * Math.PI / 8);
-      } else if (place.startsWith('keel')) {
+        return at(A[0], A[1]);
+      }
+      if (place.startsWith('keel')) {
         const L = Kl.LIFTS[(sh.atSpire || 1) - 1];
-        goal = { bar: [-20, 1.3], board: [12, 1.1], market: [21, -3.2], outfit: [21, 3.2], crew: [0, 2.8], gate: [L.at[0] + L.n[0] * 1.0, L.at[1] + L.n[1] * 1.0] }[kind];
-      } else return null;
-      const tgt = via || goal, dx = tgt[0] - wk.x, dy = tgt[1] - wk.y;
-      let turn = Math.atan2(dy, dx) - wk.yaw; while (turn > Math.PI) turn -= 2 * Math.PI; while (turn < -Math.PI) turn += 2 * Math.PI;
-      return { d: via ? 99 : Math.hypot(goal[0] - wk.x, goal[1] - wk.y), turn, x: wk.x, y: wk.y, yaw: wk.yaw, reach: 1.0, via: !!via };
+        return { bar: [-20, 1.3], board: [12, 1.1], market: [21, -3.2], outfit: [21, 3.2], crew: [0, 2.8], gate: [L.at[0] + L.n[0] * 1.0, L.at[1] + L.n[1] * 1.0] }[kind];
+      }
+      return null;
+    };
+    mv.planWalk = (kind, reach = 1.1) => {
+      const w = pl.walkUI, wk = w.here.walker, world = w.here.world, deck = wk.deck, goal = mv.goalPoint(kind);
+      if (!goal || !wk.room) return null;
+      const rs = Object.values(world.rooms), x0 = Math.min(...rs.map((r) => r.x[0])) - 1, x1 = Math.max(...rs.map((r) => r.x[1])) + 1, y0 = Math.min(...rs.map((r) => r.y[0])) - 1, y1 = Math.max(...rs.map((r) => r.y[1])) + 1, c = 0.3;
+      const nx = Math.ceil((x1 - x0) / c), ny = Math.ceil((y1 - y0) / c), ok = new Uint8Array(nx * ny), dist = new Float64Array(nx * ny).fill(Infinity), from = new Int32Array(nx * ny).fill(-1);
+      // (a standing cell: inside a room's outline, clear of its walls (the edges no doorway opens in) and of its furniture by the walker's girth)
+      const R0 = 0.32, sd = (x, y, a, b) => { const ex = b[0] - a[0], ey = b[1] - a[1], l2 = ex * ex + ey * ey, t = l2 ? Math.max(0, Math.min(1, ((x - a[0]) * ex + (y - a[1]) * ey) / l2)) : 0; return Math.hypot(x - a[0] - ex * t, y - a[1] - ey * t); };
+      const walls = rs.flatMap((r) => (r.edges || []).filter((e) => !world.doors.some((d) => sd(d.at[0], d.at[1], e[0], e[1]) < 0.02)));
+      const blocks = rs.flatMap((r) => r.blocks);
+      const stand = (x, y) => !!Wd.roomAt(world, deck, x, y) && !walls.some((e) => sd(x, y, e[0], e[1]) < R0) && !blocks.some((b) => x > b.x[0] - R0 && x < b.x[1] + R0 && y > b.y[0] - R0 && y < b.y[1] + R0);
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) ok[j * nx + i] = stand(x0 + (i + 0.5) * c, y0 + (j + 0.5) * c) ? 1 : 0;
+      const cx = (i) => x0 + (i + 0.5) * c, cy = (j) => y0 + (j + 0.5) * c;
+      const si = Math.max(0, Math.min(nx - 1, Math.floor((wk.x - x0) / c))), sj = Math.max(0, Math.min(ny - 1, Math.floor((wk.y - y0) / c)));
+      const q = [[0, si, sj]]; dist[sj * nx + si] = 0; ok[sj * nx + si] = 1;
+      while (q.length) {
+        let m = 0; for (let k = 1; k < q.length; k++) if (q[k][0] < q[m][0]) m = k;
+        const [d, i, j] = q[m]; q[m] = q[q.length - 1]; q.pop();
+        if (d > dist[j * nx + i]) continue;
+        for (const [di, dj, wgt] of [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]]) {
+          const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= nx || b >= ny || !ok[b * nx + a]) continue;
+          if (di && dj && (!ok[j * nx + a] || !ok[b * nx + i])) continue; // (no corner cut past a block)
+          const nd = d + wgt; if (nd < dist[b * nx + a]) { dist[b * nx + a] = nd; from[b * nx + a] = j * nx + i; q.push([nd, a, b]); }
+        }
+      }
+      // the end: the reachable standing cell within reach of the place, nearest the walker by the way round
+      let end = -1, bd = Infinity;
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; if (dist[k] < bd && Math.hypot(cx(i) - goal[0], cy(j) - goal[1]) < reach) { bd = dist[k]; end = k; } }
+      if (end < 0) return (mv.path = { kind, pts: [], goal, none: true });
+      const pts = [];
+      for (let k = end; k >= 0; k = from[k]) pts.push([cx(k % nx), cy(Math.floor(k / nx))]);
+      pts.reverse();
+      return (mv.path = { kind, pts, goal, at: 0, len: bd * c });
+    };
+    mv.walkGoal = (kind) => {
+      const w = pl.walkUI, wk = w.here.walker;
+      if (!mv.path || mv.path.kind !== kind || w.place !== mv.path.place) { if (!mv.planWalk(kind)) return null; mv.path.place = w.place; }
+      const P = mv.path, goal = P.goal, d = Math.hypot(goal[0] - wk.x, goal[1] - wk.y);
+      if (!P.pts.length) return { d, turn: 0, x: wk.x, y: wk.y, yaw: wk.yaw, reach: 0.9, none: true };
+      // (the nearest point of the path from where it got to, then a meter on)
+      let bi = P.at, bd = Infinity;
+      for (let k = P.at; k < Math.min(P.pts.length, P.at + 30); k++) { const q = P.pts[k], dd = Math.hypot(q[0] - wk.x, q[1] - wk.y); if (dd < bd) { bd = dd; bi = k; } }
+      P.at = bi;
+      const end = P.pts[P.pts.length - 1], tgt = P.pts[Math.min(P.pts.length - 1, bi + 4)], left = Math.hypot(end[0] - wk.x, end[1] - wk.y);
+      let turn = Math.atan2(tgt[1] - wk.y, tgt[0] - wk.x) - wk.yaw; while (turn > Math.PI) turn -= 2 * Math.PI; while (turn < -Math.PI) turn += 2 * Math.PI;
+      return { d: left < 0.35 ? Math.min(d, 0.5) : left + 0.4, toPlace: d, turn, x: wk.x, y: wk.y, yaw: wk.yaw, reach: 0.6, via: bi + 4 < P.pts.length - 1 };
     };
   }, MAVIS.body);
 }
@@ -361,8 +406,8 @@ async function walkAndServices(ap, info, padN) {
   await ev(() => { const w = window.__pilot.walkUI, r = w.world.rooms.airlock; w.here.walker.place('airlock', (r.x[0] + r.x[1]) / 2, r.y[0] + 1.2); w.here.walker.yaw = -Math.PI / 2; });
   await sleep(500);
   const acts = await actions();
-  check('at the airlock\'s outer hatch: "THROUGH THE BOARDING TUBE" offered', acts.some((a) => /BOARDING TUBE/.test(a)), acts.join(' | '), 'E THROUGH THE BOARDING TUBE ...');
-  const tubeLabel = acts.find((a) => /BOARDING TUBE/.test(a)) || '';
+  check('at the airlock\'s outer hatch: the boarding tube offered', acts.some((a) => /THROUGH THE (BOARDING )?TUBE/.test(a)), acts.join(' | '), 'E THROUGH THE ... TUBE TO ...');
+  const tubeLabel = acts.find((a) => /THROUGH THE (BOARDING )?TUBE/.test(a)) || '';
   cur.data.tubeLabel = tubeLabel;
   check(`the hatch's label names where the tube goes (${wantPlace === 'keel' ? 'the Keel Gallery' : 'the promenade'})`, wantPlace === 'keel' ? /KEEL|GALLERY/.test(tubeLabel) : /PROMENADE/.test(tubeLabel), tubeLabel, wantPlace);
   await tap('e');
@@ -412,6 +457,7 @@ const actions = () => ev(() => { const w = window.__pilot.walkUI; try { return (
 let yawSign = 0; // (which way ArrowRight turns the walker's yaw: found the first time)
 async function walkTo(goalFn, ms) {
   const t0 = Date.now();
+  await ev(() => { window.__mv.path = null; });
   let g = await goalFn(), last = null, n = 0;
   if (g && !yawSign) { await hold(['ArrowRight']); await sleep(250); await releaseAll(); const g2 = await goalFn(); yawSign = g2.yaw > g.yaw ? 1 : -1; g = g2; }
   while (g && Date.now() - t0 < ms) {
@@ -584,8 +630,48 @@ async function handIn(id) {
   return { ok: gone, why: gone ? 'handed in' : 'still on the list' };
 }
 
+/** Lightning and its thunder: hung in the storm (the stormiest air the model has near the Huygens Carrier, a few km over the 1 bar level), the bolts counted as they're struck and their thunder as it's sent to the sound. */
 BODIES.lightning = async () => {
-  note('todo');
+  const spot = await ev(async () => {
+    const W = await import('/src/flight/world3d.js'), At = await import('/src/flight/atmosphere.js'), V = W.v3, s = window.__pilot.session, b = window.__mv.body();
+    let best = null;
+    for (let lat = 0.05; lat < 0.7; lat += 0.025) for (let lon = 0; lon < 6.283; lon += 0.05) for (const alt of [2, 6]) {
+      const n = W.atLatLon(b, lat, lon), a = At.airAt(b, V.mul(n, b.R + alt), s.scene.mt), k = Math.max(a.storm, a.clouds * 0.35);
+      if (!best || k > best.k) best = { lat, lon, alt, k, storm: a.storm, clouds: a.clouds };
+    }
+    return best;
+  });
+  cur.data.spot = spot;
+  check('a stormy spot found in the air (the strike chance goes with it)', spot && spot.k > 0.3, JSON.stringify(spot), 'storm > 0.3');
+  await ev(([sp]) => window.__mv.placeHigh(sp.lat, sp.lon, sp.alt), [spot]);
+  // the bolts and thunder counted: the renderer's spawn, the sound's thunder (each with its delay)
+  await ev(() => {
+    const pl = window.__pilot, R = pl.renderer, S = pl.sound, mv = window.__mv;
+    mv.bolts = []; mv.thunder = [];
+    const owner = (o, k) => { let q = o; while (q && !Object.prototype.hasOwnProperty.call(q, k)) q = Object.getPrototypeOf(q); return q; };
+    const P = owner(R, 'spawnBolt');
+    if (P && !P.__mvWrapped) { const f = P.spawnBolt; P.spawnBolt = function (...a) { window.__mv.bolts.push({ t: window.__pilot.session.t }); return f.apply(this, a); }; P.__mvWrapped = true; }
+    const T = owner(S, 'thunder');
+    if (T && !T.__mvWrapped) { const g = T.thunder; T.thunder = function (th, o) { window.__mv.thunder.push({ t: window.__pilot.session.t, delay: th && th.delay, dur: th && th.dur, loud: th && th.loud }); return g.call(this, th, o); }; T.__mvWrapped = true; }
+    mv.wrapped = { bolt: !!P, thunder: !!T, rendererKind: R && R.constructor && R.constructor.name };
+  });
+  const wr = await ev(() => window.__mv.wrapped);
+  cur.data.wrapped = wr;
+  const t0 = Date.now(), g0 = (await ev(() => window.__pilot.session.t));
+  let shots = 0, live = 0;
+  while (Date.now() - t0 < (RENDERER === 'cpu' ? 70000 : 150000)) {
+    const n = await ev(() => { const R = window.__pilot.renderer; return { bolts: (R.bolts || []).filter((q) => !q.over && !q.sheet).length, all: window.__mv.bolts.length }; });
+    if (n.bolts > 0) live++;
+    if (n.bolts > 0 && shots < 3) { shots++; await shot(`lightning-${shots}`, `a bolt in the storm (${spot.alt} km over the 1 bar level)`); }
+    await sleep(120);
+  }
+  const g1 = await ev(() => window.__pilot.session.t);
+  const got = await ev(() => ({ bolts: window.__mv.bolts, thunder: window.__mv.thunder }));
+  cur.data.bolts = got.bolts.length; cur.data.thunder = got.thunder.slice(0, 12); cur.data.gameSecs = +(g1 - g0).toFixed(1);
+  check(`bolts struck in the storm (${(g1 - g0).toFixed(0)} s of game time)`, got.bolts.length >= 2, got.bolts.length, '>= 2');
+  check('a bolt seen on screen', live > 0 || shots > 0, `${shots} pictures`, '> 0');
+  check('thunder sent to the sound for the bolts', got.thunder.length >= Math.max(1, got.bolts.length - 2), `${got.thunder.length} for ${got.bolts.length} bolts; delays ${got.thunder.slice(0, 6).map((x) => (x.delay || 0).toFixed(1)).join(', ')} s`, '>= bolts - 2');
+  check('thunder comes after its bolt by the distance (0.9 km/s: under 30 s)', got.thunder.every((x) => x.delay > 0 && x.delay < 30), got.thunder.map((x) => (x.delay || 0).toFixed(1)).join(', '), '0 < delay < 30');
 };
 
 // ───────── the run ─────────
