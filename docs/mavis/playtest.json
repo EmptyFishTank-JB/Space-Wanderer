@@ -1,0 +1,1246 @@
+{
+ "card": "SwiftShader (software)",
+ "renderer": "cpu",
+ "system": {
+  "id": "mw1:-1.0.0.11",
+  "pos": [
+   -5.924107204191387,
+   13.89944358728826,
+   2.3377751978114247
+  ],
+  "name": "Gauss 2724 (Mavis 1102)",
+  "body": "p4"
+ },
+ "steps": {
+  "clouds": {
+   "checks": [
+    {
+     "name": "placed high over the clouds, in the giant's air",
+     "ok": true,
+     "value": "60.0 km, 1.21e-1 bar",
+     "expect": "> 50 km"
+    },
+    {
+     "name": "flew down through the layers by keys to the storm deck",
+     "ok": false,
+     "value": "0.47 bar at 21.1 km",
+     "expect": "> 2 bar"
+    },
+    {
+     "name": "the hull held (rated 10 bar)",
+     "ok": true,
+     "value": 1,
+     "expect": "> 0.5"
+    },
+    {
+     "name": "climbed back out over the cloud tops",
+     "ok": true,
+     "value": "55.0 km",
+     "expect": "> 55 km"
+    },
+    {
+     "name": "no page errors",
+     "ok": true,
+     "value": "",
+     "expect": "none"
+    }
+   ],
+   "notes": [],
+   "data": {
+    "down": [
+     {
+      "altKm": 40,
+      "bar": 0.245,
+      "clouds": 0.2576912915879584,
+      "windMS": 69,
+      "tempK": 165,
+      "hull": 1
+     }
+    ],
+    "up": [
+     {
+      "altKm": 20.6,
+      "bar": 0.4846
+     },
+     {
+      "altKm": 20.6,
+      "bar": 0.4846
+     },
+     {
+      "altKm": 30,
+      "bar": 0.3479
+     },
+     {
+      "altKm": 55,
+      "bar": 0.1443
+     }
+    ],
+    "log": [
+     "Moreau Exchange: Systems check complete. The port's services are on your console.",
+     "Your ship, docked at Moreau Exchange, pad 1 in Aster 7828. The helm is on the bridge",
+     "Survey office: Worth the trip: Mavis 1102, a deep red gas giant in Gauss 2724, 31.3 ly from here. Bookmarked on your galaxy map; search MAVIS 1102 to find it.",
+     "Moreau Exchange: Pad 1 is lit for you. Keep it slow in here.",
+     "you: Arrived at Gauss 2724: 15 worlds, 5 stations, 6 settlements",
+     "Gauss 2724",
+     "Scanner: Mapped: Mavis 1102. 19,950 cr of data, to sell at a station's cartographics"
+    ]
+   },
+   "secs": 634,
+   "errors": []
+  },
+  "sagan": {
+   "checks": [
+    {
+     "name": "docking requested (B): a pad given",
+     "ok": true,
+     "value": "pad 1; \"Sagan Spire: cleared for pad 1. Gear down and set down on it; the boarding tube comes out to you\"",
+     "expect": "a pad"
+    },
+    {
+     "name": "its traffic is there (ships to and from its pads)",
+     "ok": true,
+     "value": "{\"n\":3}",
+     "expect": "> 0"
+    },
+    {
+     "name": "pad 1: flown over it by keys",
+     "ok": true,
+     "value": "19 m off its middle, 160 m up, 268 s",
+     "expect": "< 87 m"
+    },
+    {
+     "name": "pad 1: landed on it",
+     "ok": true,
+     "value": "landed, atSpire 1, knock 0; \"LANDED: SAGAN SPIRE PAD 1 · TUBE COMING\"",
+     "expect": "landed on 1"
+    },
+    {
+     "name": "pad 1: the boarding tube out and sealed, the port's services ours",
+     "ok": true,
+     "value": "tube 1.00, at spire:sagan",
+     "expect": "spire:sagan"
+    },
+    {
+     "name": "the services from the seat (Enter)",
+     "ok": true,
+     "value": "panel services",
+     "expect": "a panel"
+    },
+    {
+     "name": "out of the seat (Escape): on foot aboard",
+     "ok": true,
+     "value": "flying null, place ship",
+     "expect": "on foot, ship"
+    },
+    {
+     "name": "at the airlock's outer hatch: the boarding tube offered",
+     "ok": true,
+     "value": "E THROUGH THE BOARDING TUBE TO THE PROMENADE",
+     "expect": "E THROUGH THE ... TUBE TO ..."
+    },
+    {
+     "name": "the hatch's label names where the tube goes (the promenade)",
+     "ok": true,
+     "value": "E THROUGH THE BOARDING TUBE TO THE PROMENADE",
+     "expect": "promenade"
+    },
+    {
+     "name": "through the tube into the ring promenade",
+     "ok": true,
+     "value": "promenade:sagan",
+     "expect": "promenade:sagan"
+    },
+    {
+     "name": "walked to the board: \"E CONTRACTS TERMINAL\" offered",
+     "ok": true,
+     "value": "0.5 m; E CONTRACTS TERMINAL",
+     "expect": "/CONTRACTS/"
+    },
+    {
+     "name": "the board opened the services (kiosk, services)",
+     "ok": true,
+     "value": "services",
+     "expect": "services"
+    },
+    {
+     "name": "walked to the market: \"?\" offered",
+     "ok": false,
+     "value": "2.7914693367128547 m; ",
+     "expect": "/MARKET/"
+    },
+    {
+     "name": "walked to the outfit: \"E THE OUTFITTER\" offered",
+     "ok": true,
+     "value": "0.5 m; E THE OUTFITTER",
+     "expect": "/OUTFITTER/"
+    },
+    {
+     "name": "the outfit opened the services (kiosk, services)",
+     "ok": true,
+     "value": "services",
+     "expect": "services"
+    },
+    {
+     "name": "walked to the crew: \"E THE CREW BOARD\" offered",
+     "ok": true,
+     "value": "0.5 m; E THE CREW BOARD",
+     "expect": "/CREW BOARD/"
+    },
+    {
+     "name": "the crew opened the services (kiosk, services)",
+     "ok": true,
+     "value": "services",
+     "expect": "services"
+    },
+    {
+     "name": "walked to the bar: \"?\" offered",
+     "ok": false,
+     "value": "12.088967272879328 m; ",
+     "expect": "/DRINK|COFFEE/"
+    },
+    {
+     "name": "back at the gate: \"BACK ABOARD\" offered",
+     "ok": true,
+     "value": "E BACK ABOARD (PAD 1)",
+     "expect": "BACK ABOARD (PAD n)"
+    },
+    {
+     "name": "back aboard",
+     "ok": true,
+     "value": "ship",
+     "expect": "ship"
+    },
+    {
+     "name": "at the helm again",
+     "ok": true,
+     "value": "ship",
+     "expect": "ship"
+    },
+    {
+     "name": "pad 1: lifted off (Shift+L)",
+     "ok": true,
+     "value": "normal; \"LIFT OFF: GEAR UP L · CLIMB ABOVE 99.8 KM\"",
+     "expect": "normal"
+    },
+    {
+     "name": "pad 2: flown over it by keys",
+     "ok": true,
+     "value": "18 m off its middle, 157 m up, 109 s",
+     "expect": "< 87 m"
+    },
+    {
+     "name": "pad 2: landed on it",
+     "ok": true,
+     "value": "landed, atSpire 2, knock 0; \"LANDED: UNCLEARED: REQUEST DOCKING B\"",
+     "expect": "landed on 2"
+    },
+    {
+     "name": "pad 2: the boarding tube out and sealed, the port's services ours",
+     "ok": true,
+     "value": "tube 1.00, at spire:sagan",
+     "expect": "spire:sagan"
+    },
+    {
+     "name": "pad 2: lifted off (Shift+L)",
+     "ok": true,
+     "value": "normal; \"LIFT OFF: GEAR UP L · CLIMB ABOVE 99.8 KM\"",
+     "expect": "normal"
+    },
+    {
+     "name": "the step ran to its end",
+     "ok": false,
+     "value": "keyboard.down: Target crashed  /     at hold (/home/user/space-wanderer/.claude/worktrees/agent-a10eff7711dad6a11/tools/mavis-playtest.mjs:50:205) /     at async flyTo (/home/user/space-wanderer/.claude/worktrees/agent-a10eff7711dad6a11/tools/mavis-playtest.mjs:217:5)",
+     "expect": "no error"
+    },
+    {
+     "name": "no page errors",
+     "ok": true,
+     "value": "",
+     "expect": "none"
+    }
+   ],
+   "notes": [],
+   "data": {
+    "pads": {
+     "1": {
+      "ok": true,
+      "off": 19,
+      "s": 377,
+      "impact": 0
+     },
+     "2": {
+      "ok": true,
+      "off": 18,
+      "s": 205,
+      "impact": 0
+     }
+    },
+    "traffic": {
+     "n": 3
+    },
+    "servicesFromSeat": "services",
+    "tubeLabel": "E THROUGH THE BOARDING TUBE TO THE PROMENADE",
+    "board": {
+     "tab": 0,
+     "rows": 0
+    }
+   },
+   "secs": 924,
+   "errors": []
+  },
+  "huygens": {
+   "checks": [
+    {
+     "name": "docking requested (B): a pad given",
+     "ok": true,
+     "value": "pad 2; \"Huygens Carrier: cleared for pad 2. Gear down and set down on it; the boarding tube comes out to you\"",
+     "expect": "a pad"
+    },
+    {
+     "name": "its traffic is there (ships to and from its pads)",
+     "ok": true,
+     "value": "{\"n\":2}",
+     "expect": "> 0"
+    },
+    {
+     "name": "pad 2: flown over it by keys",
+     "ok": true,
+     "value": "5 m off its middle, 162 m up, 108 s",
+     "expect": "< 42 m"
+    },
+    {
+     "name": "pad 2: landed on it",
+     "ok": true,
+     "value": "landed, atSpire 2, knock 0; \"LANDED: HUYGENS CARRIER PAD 2 · TUBE COMING\"",
+     "expect": "landed on 2"
+    },
+    {
+     "name": "pad 2: the boarding tube out and sealed, the port's services ours",
+     "ok": true,
+     "value": "tube 1.00, at spire:huygens",
+     "expect": "spire:huygens"
+    },
+    {
+     "name": "the services from the seat (Enter)",
+     "ok": true,
+     "value": "panel services",
+     "expect": "a panel"
+    },
+    {
+     "name": "out of the seat (Escape): on foot aboard",
+     "ok": true,
+     "value": "flying null, place ship",
+     "expect": "on foot, ship"
+    },
+    {
+     "name": "at the airlock's outer hatch: the boarding tube offered",
+     "ok": true,
+     "value": "E THROUGH THE TUBE TO THE KEEL GALLERY",
+     "expect": "E THROUGH THE ... TUBE TO ..."
+    },
+    {
+     "name": "the hatch's label names where the tube goes (the Keel Gallery)",
+     "ok": true,
+     "value": "E THROUGH THE TUBE TO THE KEEL GALLERY",
+     "expect": "keel"
+    },
+    {
+     "name": "through the tube into the Keel Gallery",
+     "ok": true,
+     "value": "keel:huygens",
+     "expect": "keel:huygens"
+    },
+    {
+     "name": "walked to the board: \"E CONTRACTS TERMINAL\" offered",
+     "ok": true,
+     "value": "0.5 m; E CONTRACTS TERMINAL",
+     "expect": "/CONTRACTS/"
+    },
+    {
+     "name": "the board opened the services (kiosk, services)",
+     "ok": true,
+     "value": "services",
+     "expect": "services"
+    },
+    {
+     "name": "walked to the market: \"E THE MARKET STALL\" offered",
+     "ok": true,
+     "value": "0.5 m; E THE MARKET STALL",
+     "expect": "/MARKET/"
+    },
+    {
+     "name": "the market opened the services (kiosk, services)",
+     "ok": true,
+     "value": "services",
+     "expect": "services"
+    },
+    {
+     "name": "walked to the outfit: \"E THE OUTFITTER\" offered",
+     "ok": true,
+     "value": "0.5 m; E THE OUTFITTER",
+     "expect": "/OUTFITTER/"
+    },
+    {
+     "name": "the outfit opened the services (kiosk, services)",
+     "ok": true,
+     "value": "services",
+     "expect": "services"
+    },
+    {
+     "name": "walked to the crew: \"E THE CREW BOARD\" offered",
+     "ok": true,
+     "value": "0.5 m; E THE CREW BOARD",
+     "expect": "/CREW BOARD/"
+    },
+    {
+     "name": "the crew opened the services (kiosk, services)",
+     "ok": true,
+     "value": "services",
+     "expect": "services"
+    },
+    {
+     "name": "walked to the bar: \"E A COFFEE AT THE BALLAST CUP (8 CR)\" offered",
+     "ok": true,
+     "value": "0.5 m; E A COFFEE AT THE BALLAST CUP (8 CR)",
+     "expect": "/DRINK|COFFEE/"
+    },
+    {
+     "name": "a drink at the bar: paid for, a rumor heard",
+     "ok": true,
+     "value": "You drink. The barista leans in: \"The storm's pushing north. If it reaches us, the fans will have to work for their keep.\"",
+     "expect": "You drink ..."
+    },
+    {
+     "name": "back at the gate: \"BACK ABOARD\" offered",
+     "ok": false,
+     "value": "",
+     "expect": "BACK ABOARD (PAD n)"
+    },
+    {
+     "name": "back aboard",
+     "ok": false,
+     "value": "keel:huygens",
+     "expect": "ship"
+    },
+    {
+     "name": "at the helm again",
+     "ok": true,
+     "value": "ship",
+     "expect": "ship"
+    },
+    {
+     "name": "pad 2: lifted off (Shift+L)",
+     "ok": true,
+     "value": "normal; \"Heron Quiet Kite: Clear of the clouds. Jumping out.\"",
+     "expect": "normal"
+    },
+    {
+     "name": "pad 1: flown over it by keys",
+     "ok": true,
+     "value": "5 m off its middle, 157 m up, 22 s",
+     "expect": "< 42 m"
+    },
+    {
+     "name": "pad 1: landed on it",
+     "ok": true,
+     "value": "landed, atSpire 1, knock 0; \"LANDED: UNCLEARED: REQUEST DOCKING B\"",
+     "expect": "landed on 1"
+    },
+    {
+     "name": "pad 1: the boarding tube out and sealed, the port's services ours",
+     "ok": true,
+     "value": "tube 1.00, at spire:huygens",
+     "expect": "spire:huygens"
+    },
+    {
+     "name": "pad 1: lifted off (Shift+L)",
+     "ok": true,
+     "value": "normal; \"LIFT OFF: GEAR UP L · CLIMB ABOVE 99.8 KM\"",
+     "expect": "normal"
+    },
+    {
+     "name": "pad 3: flown over it by keys",
+     "ok": true,
+     "value": "18 m off its middle, 164 m up, 27 s",
+     "expect": "< 42 m"
+    },
+    {
+     "name": "pad 3: landed on it",
+     "ok": true,
+     "value": "landed, atSpire 3, knock 0; \"LANDED: UNCLEARED: REQUEST DOCKING B\"",
+     "expect": "landed on 3"
+    },
+    {
+     "name": "pad 3: the boarding tube out and sealed, the port's services ours",
+     "ok": true,
+     "value": "tube 1.00, at spire:huygens",
+     "expect": "spire:huygens"
+    },
+    {
+     "name": "pad 3: lifted off (Shift+L)",
+     "ok": true,
+     "value": "normal; \"LIFT OFF: GEAR UP L · CLIMB ABOVE 99.8 KM\"",
+     "expect": "normal"
+    },
+    {
+     "name": "pad 4: flown over it by keys",
+     "ok": true,
+     "value": "5 m off its middle, 158 m up, 26 s",
+     "expect": "< 42 m"
+    },
+    {
+     "name": "pad 4: landed on it",
+     "ok": true,
+     "value": "landed, atSpire 4, knock 0; \"LANDED: UNCLEARED: REQUEST DOCKING B\"",
+     "expect": "landed on 4"
+    },
+    {
+     "name": "pad 4: the boarding tube out and sealed, the port's services ours",
+     "ok": true,
+     "value": "tube 1.00, at spire:huygens",
+     "expect": "spire:huygens"
+    },
+    {
+     "name": "pad 4: lifted off (Shift+L)",
+     "ok": true,
+     "value": "normal; \"LIFT OFF: GEAR UP L · CLIMB ABOVE 99.8 KM\"",
+     "expect": "normal"
+    },
+    {
+     "name": "pad 5: flown over it by keys",
+     "ok": true,
+     "value": "19 m off its middle, 160 m up, 19 s",
+     "expect": "< 42 m"
+    },
+    {
+     "name": "pad 5: landed on it",
+     "ok": true,
+     "value": "landed, atSpire 5, knock 0; \"LANDED: UNCLEARED: REQUEST DOCKING B\"",
+     "expect": "landed on 5"
+    },
+    {
+     "name": "pad 5: the boarding tube out and sealed, the port's services ours",
+     "ok": true,
+     "value": "tube 1.00, at spire:huygens",
+     "expect": "spire:huygens"
+    },
+    {
+     "name": "pad 5: lifted off (Shift+L)",
+     "ok": true,
+     "value": "normal; \"LIFT OFF: GEAR UP L · CLIMB ABOVE 99.8 KM\"",
+     "expect": "normal"
+    },
+    {
+     "name": "no page errors",
+     "ok": true,
+     "value": "",
+     "expect": "none"
+    }
+   ],
+   "notes": [],
+   "data": {
+    "sunDeg": 39.7,
+    "pads": {
+     "1": {
+      "ok": true,
+      "off": 5,
+      "s": 80,
+      "impact": 0
+     },
+     "2": {
+      "ok": true,
+      "off": 5,
+      "s": 172,
+      "impact": 0
+     },
+     "3": {
+      "ok": true,
+      "off": 18,
+      "s": 91,
+      "impact": 0
+     },
+     "4": {
+      "ok": true,
+      "off": 5,
+      "s": 88,
+      "impact": 0
+     },
+     "5": {
+      "ok": true,
+      "off": 19,
+      "s": 75,
+      "impact": 0
+     }
+    },
+    "traffic": {
+     "n": 2
+    },
+    "servicesFromSeat": "services",
+    "tubeLabel": "E THROUGH THE TUBE TO THE KEEL GALLERY",
+    "board": {
+     "tab": 0,
+     "rows": 0
+    }
+   },
+   "secs": 669,
+   "errors": []
+  },
+  "sampling": {
+   "checks": [
+    {
+     "name": "upper deck: the aerostat's board offers air samples (2 of 6)",
+     "ok": true,
+     "value": "Sample: storm deck gas, Mavis 1102 | Survey: Damian 1020 | Survey: Gauss 2724 f | Courier: survey drones to Ashby Field | Survey: Gauss 2724 b | Sample: upper deck gas, Mavis 1102",
+     "expect": "some Sample: ..."
+    },
+    {
+     "name": "upper deck: a sampling contract for 0.8-1.5 bar taken off the board",
+     "ok": true,
+     "value": "Sample: upper deck gas, Mavis 1102",
+     "expect": "taken"
+    },
+    {
+     "name": "upper deck: the band reached and held with the scoop out, the sample filled",
+     "ok": true,
+     "value": "20.0/20 s, return; deepest 0.80 bar, hull 1",
+     "expect": "return"
+    },
+    {
+     "name": "upper deck: handed in and paid",
+     "ok": true,
+     "value": "handed in; +5100 cr",
+     "expect": "> 0 cr"
+    },
+    {
+     "name": "storm deck: the aerostat's board offers air samples (2 of 6)",
+     "ok": true,
+     "value": "Sample: storm deck gas, Mavis 1102 | Survey: Damian 1020 | Survey: Gauss 2724 f | Courier: survey drones to Ashby Field | Survey: Gauss 2724 b | Sample: upper deck gas, Mavis 1102",
+     "expect": "some Sample: ..."
+    },
+    {
+     "name": "storm deck: a sampling contract for 2-4 bar taken off the board",
+     "ok": true,
+     "value": "Sample: storm deck gas, Mavis 1102",
+     "expect": "taken"
+    },
+    {
+     "name": "storm deck: the band reached and held with the scoop out, the sample filled",
+     "ok": true,
+     "value": "25.1/25 s, return; deepest 2.02 bar, hull 1",
+     "expect": "return"
+    },
+    {
+     "name": "storm deck: handed in and paid",
+     "ok": false,
+     "value": "not ready here ({\"stage\":\"return\"}); +0 cr",
+     "expect": "> 0 cr"
+    },
+    {
+     "name": "deep: the aerostat's board offers air samples (3 of 6)",
+     "ok": true,
+     "value": "Sample: storm deck gas, Mavis 1102 | Courier: mail to Ashby Field | Survey: Gauss 2724 d | Sample: storm deck gas, Mavis 1102 | Sample: deep gas, Mavis 1102 | Survey: Mavis 1102 2",
+     "expect": "some Sample: ..."
+    },
+    {
+     "name": "deep: a sampling contract for 5-8 bar taken off the board",
+     "ok": true,
+     "value": "Sample: deep gas, Mavis 1102",
+     "expect": "taken"
+    },
+    {
+     "name": "deep: the band reached and held with the scoop out, the sample filled",
+     "ok": true,
+     "value": "30.0/30 s, return; deepest 5.17 bar, hull 1",
+     "expect": "return"
+    },
+    {
+     "name": "the step ran to its end",
+     "ok": false,
+     "value": "page.waitForTimeout: Target page, context or browser has been closed /     at sleep (/home/user/space-wanderer/.claude/worktrees/agent-a10eff7711dad6a11/tools/mavis-playtest.mjs:46:25) /     at flyTo (/home/user/space-wanderer/.claude/worktrees/agent-a10eff7711dad6a11/tools/mavis-playtest.mjs:223:25)",
+     "expect": "no error"
+    },
+    {
+     "name": "no page errors",
+     "ok": true,
+     "value": "",
+     "expect": "none"
+    }
+   ],
+   "notes": [],
+   "data": {},
+   "secs": 3882,
+   "errors": []
+  },
+  "lightning": {
+   "checks": [
+    {
+     "name": "a stormy spot found in the air (the strike chance goes with it)",
+     "ok": true,
+     "value": "{\"lat\":0.27499999999999997,\"lon\":1.1500000000000004,\"alt\":2,\"k\":0.9519023852040153,\"storm\":0.9519023852040153,\"clouds\":1}",
+     "expect": "storm > 0.3"
+    },
+    {
+     "name": "bolts struck in the storm (70 s of game time)",
+     "ok": true,
+     "value": 25,
+     "expect": ">= 2"
+    },
+    {
+     "name": "a bolt seen on screen",
+     "ok": true,
+     "value": "3 pictures",
+     "expect": "> 0"
+    },
+    {
+     "name": "thunder sent to the sound for the bolts",
+     "ok": true,
+     "value": "23 for 25 bolts; delays 9.5, 1.5, 1.7, 6.4, 6.0, 5.7 s",
+     "expect": ">= bolts - 2"
+    },
+    {
+     "name": "thunder comes after its bolt by the distance (0.9 km/s: under 30 s)",
+     "ok": true,
+     "value": "9.5, 1.5, 1.7, 6.4, 6.0, 5.7, 10.0, 6.7, 8.6, 5.7, 7.3, 13.2, 2.8, 7.9, 11.2, 7.0, 1.3, 3.3, 1.1, 6.7, 6.5, 12.3, 2.5",
+     "expect": "0 < delay < 30"
+    },
+    {
+     "name": "no page errors",
+     "ok": true,
+     "value": "",
+     "expect": "none"
+    }
+   ],
+   "notes": [],
+   "data": {
+    "spot": {
+     "lat": 0.27499999999999997,
+     "lon": 1.1500000000000004,
+     "alt": 2,
+     "k": 0.9519023852040153,
+     "storm": 0.9519023852040153,
+     "clouds": 1
+    },
+    "wrapped": {
+     "bolt": true,
+     "thunder": true,
+     "rendererKind": "GraphicsRenderer"
+    },
+    "bolts": 25,
+    "thunder": [
+     {
+      "t": 7.911300000004468,
+      "delay": 9.539762475129411,
+      "dur": 1.12,
+      "loud": 0.29117892452978456
+     },
+     {
+      "t": 10.233400000002232,
+      "delay": 1.477425277362672,
+      "dur": 2.8000000000000003,
+      "loud": 1
+     },
+     {
+      "t": 11.70930000000447,
+      "delay": 1.747572578482597,
+      "dur": 2.66,
+      "loud": 1
+     },
+     {
+      "t": 13.17880000000447,
+      "delay": 6.3695267259011095,
+      "dur": 2.2800000000000002,
+      "loud": 0.4361042660331722
+     },
+     {
+      "t": 16.682300000004467,
+      "delay": 6.006675309238501,
+      "dur": 1.5,
+      "loud": 0.46244846521093746
+     },
+     {
+      "t": 22.57660000000521,
+      "delay": 5.723762177344171,
+      "dur": 2.9,
+      "loud": 0.48530628836620676
+     },
+     {
+      "t": 25.172100000005212,
+      "delay": 9.95646743666389,
+      "dur": 1.72,
+      "loud": 0.2789923027869136
+     },
+     {
+      "t": 28.257800000004465,
+      "delay": 6.690001599484963,
+      "dur": 9.28,
+      "loud": 0.4152133204260561
+     },
+     {
+      "t": 42.78920000000298,
+      "delay": 8.56848501413463,
+      "dur": 2.48,
+      "loud": 0.32418540421037517
+     },
+     {
+      "t": 43.68460000000521,
+      "delay": 5.743135368696744,
+      "dur": 3.18,
+      "loud": 0.48366921541118446
+     },
+     {
+      "t": 45.93940000000223,
+      "delay": 7.2969583516336955,
+      "dur": 2.74,
+      "loud": 0.38067611789998346
+     },
+     {
+      "t": 47.93370000000298,
+      "delay": 13.214657387844404,
+      "dur": 0.8200000000000001,
+      "loud": 0.21020429786798225
+     }
+    ],
+    "gameSecs": 69.9
+   },
+   "secs": 80,
+   "errors": []
+  },
+  "sagan-walk": {
+   "checks": [
+    {
+     "name": "the services from the seat (Enter)",
+     "ok": true,
+     "value": "panel services",
+     "expect": "a panel"
+    },
+    {
+     "name": "out of the seat (Escape): on foot aboard",
+     "ok": true,
+     "value": "flying null, place ship",
+     "expect": "on foot, ship"
+    },
+    {
+     "name": "at the airlock's outer hatch: the boarding tube offered",
+     "ok": true,
+     "value": "E THROUGH THE BOARDING TUBE TO THE PROMENADE",
+     "expect": "E THROUGH THE ... TUBE TO ..."
+    },
+    {
+     "name": "the hatch's label names where the tube goes (the promenade)",
+     "ok": true,
+     "value": "E THROUGH THE BOARDING TUBE TO THE PROMENADE",
+     "expect": "promenade"
+    },
+    {
+     "name": "through the tube into the ring promenade",
+     "ok": true,
+     "value": "promenade:sagan",
+     "expect": "promenade:sagan"
+    },
+    {
+     "name": "walked to the board: \"E CONTRACTS TERMINAL\" offered",
+     "ok": true,
+     "value": "0.5 m; E CONTRACTS TERMINAL",
+     "expect": "/CONTRACTS/"
+    },
+    {
+     "name": "the board opened the services (kiosk, services)",
+     "ok": true,
+     "value": "services",
+     "expect": "services"
+    },
+    {
+     "name": "walked to the market: \"E THE MARKET STALL\" offered",
+     "ok": true,
+     "value": "0.5 m; E THE MARKET STALL",
+     "expect": "/MARKET/"
+    },
+    {
+     "name": "the market opened the services (kiosk, services)",
+     "ok": true,
+     "value": "services",
+     "expect": "services"
+    },
+    {
+     "name": "walked to the outfit: \"E THE OUTFITTER\" offered",
+     "ok": true,
+     "value": "0.5 m; E THE OUTFITTER",
+     "expect": "/OUTFITTER/"
+    },
+    {
+     "name": "the outfit opened the services (kiosk, services)",
+     "ok": true,
+     "value": "services",
+     "expect": "services"
+    },
+    {
+     "name": "walked to the crew: \"E THE CREW BOARD\" offered",
+     "ok": true,
+     "value": "0.5 m; E THE CREW BOARD",
+     "expect": "/CREW BOARD/"
+    },
+    {
+     "name": "the crew opened the services (kiosk, services)",
+     "ok": true,
+     "value": "services",
+     "expect": "services"
+    },
+    {
+     "name": "walked to the bar: \"E A DRINK AT THE UPDRAFT (15 CR)\" offered",
+     "ok": true,
+     "value": "0.5 m; E A DRINK AT THE UPDRAFT (15 CR)",
+     "expect": "/DRINK|COFFEE/"
+    },
+    {
+     "name": "a drink at the bar: paid for, a rumor heard",
+     "ok": true,
+     "value": "You drink. The bartender leans in: \"The storm's eye drifted west again. The sampling crews follow it like gulls.\"",
+     "expect": "You drink ..."
+    },
+    {
+     "name": "back at the gate: \"BACK ABOARD\" offered",
+     "ok": true,
+     "value": "E BACK ABOARD (PAD 2)",
+     "expect": "BACK ABOARD (PAD n)"
+    },
+    {
+     "name": "back aboard",
+     "ok": true,
+     "value": "ship",
+     "expect": "ship"
+    },
+    {
+     "name": "at the helm again",
+     "ok": true,
+     "value": "ship",
+     "expect": "ship"
+    },
+    {
+     "name": "no page errors",
+     "ok": true,
+     "value": "",
+     "expect": "none"
+    }
+   ],
+   "notes": [],
+   "data": {
+    "sunDeg": 40.2,
+    "servicesFromSeat": "services",
+    "tubeLabel": "E THROUGH THE BOARDING TUBE TO THE PROMENADE",
+    "board": {
+     "tab": 0,
+     "rows": 0
+    }
+   },
+   "secs": 193,
+   "errors": []
+  },
+  "huygens-walk": {
+   "checks": [
+    {
+     "name": "the services from the seat (Enter)",
+     "ok": true,
+     "value": "panel services",
+     "expect": "a panel"
+    },
+    {
+     "name": "out of the seat (Escape): on foot aboard",
+     "ok": true,
+     "value": "flying null, place ship",
+     "expect": "on foot, ship"
+    },
+    {
+     "name": "at the airlock's outer hatch: the boarding tube offered",
+     "ok": true,
+     "value": "E THROUGH THE TUBE TO THE KEEL GALLERY",
+     "expect": "E THROUGH THE ... TUBE TO ..."
+    },
+    {
+     "name": "the hatch's label names where the tube goes (the Keel Gallery)",
+     "ok": true,
+     "value": "E THROUGH THE TUBE TO THE KEEL GALLERY",
+     "expect": "keel"
+    },
+    {
+     "name": "through the tube into the Keel Gallery",
+     "ok": true,
+     "value": "keel:huygens",
+     "expect": "keel:huygens"
+    },
+    {
+     "name": "walked to the board: \"E CONTRACTS TERMINAL\" offered",
+     "ok": true,
+     "value": "0.5 m; E CONTRACTS TERMINAL",
+     "expect": "/CONTRACTS/"
+    },
+    {
+     "name": "the board opened the services (kiosk, services)",
+     "ok": true,
+     "value": "services",
+     "expect": "services"
+    },
+    {
+     "name": "walked to the market: \"E THE MARKET STALL\" offered",
+     "ok": true,
+     "value": "0.5 m; E THE MARKET STALL",
+     "expect": "/MARKET/"
+    },
+    {
+     "name": "the market opened the services (kiosk, services)",
+     "ok": true,
+     "value": "services",
+     "expect": "services"
+    },
+    {
+     "name": "walked to the outfit: \"E THE OUTFITTER\" offered",
+     "ok": true,
+     "value": "0.5 m; E THE OUTFITTER",
+     "expect": "/OUTFITTER/"
+    },
+    {
+     "name": "the outfit opened the services (kiosk, services)",
+     "ok": true,
+     "value": "services",
+     "expect": "services"
+    },
+    {
+     "name": "walked to the crew: \"E THE CREW BOARD\" offered",
+     "ok": true,
+     "value": "0.5 m; E THE CREW BOARD",
+     "expect": "/CREW BOARD/"
+    },
+    {
+     "name": "the crew opened the services (kiosk, services)",
+     "ok": true,
+     "value": "services",
+     "expect": "services"
+    },
+    {
+     "name": "walked to the bar: \"E A COFFEE AT THE BALLAST CUP (8 CR)\" offered",
+     "ok": true,
+     "value": "0.5 m; E A COFFEE AT THE BALLAST CUP (8 CR)",
+     "expect": "/DRINK|COFFEE/"
+    },
+    {
+     "name": "a drink at the bar: paid for, a rumor heard",
+     "ok": true,
+     "value": "You drink. The barista leans in: \"The storm's pushing north. If it reaches us, the fans will have to work for their keep.\"",
+     "expect": "You drink ..."
+    },
+    {
+     "name": "back at the gate: \"BACK ABOARD\" offered",
+     "ok": true,
+     "value": "E BACK ABOARD (PAD 2)",
+     "expect": "BACK ABOARD (PAD n)"
+    },
+    {
+     "name": "back aboard",
+     "ok": true,
+     "value": "ship",
+     "expect": "ship"
+    },
+    {
+     "name": "at the helm again",
+     "ok": true,
+     "value": "ship",
+     "expect": "ship"
+    },
+    {
+     "name": "no page errors",
+     "ok": true,
+     "value": "",
+     "expect": "none"
+    }
+   ],
+   "notes": [],
+   "data": {
+    "sunDeg": 39.9,
+    "servicesFromSeat": "services",
+    "tubeLabel": "E THROUGH THE TUBE TO THE KEEL GALLERY",
+    "board": {
+     "tab": 0,
+     "rows": 0
+    }
+   },
+   "secs": 118,
+   "errors": []
+  }
+ },
+ "shots": [
+  {
+   "name": "clouds-1-high",
+   "file": "shots/clouds-1-high.png",
+   "note": "60 km over the 1 bar level, looking north over the cloud tops"
+  },
+  {
+   "name": "clouds-2-down-1",
+   "file": "shots/clouds-2-down-1.png",
+   "note": "on the way down: 40 km, 0.25 bar"
+  },
+  {
+   "name": "clouds-3-up-1",
+   "file": "shots/clouds-3-up-1.png",
+   "note": "climbing out: 21 km, 0.485 bar"
+  },
+  {
+   "name": "clouds-3-up-3",
+   "file": "shots/clouds-3-up-3.png",
+   "note": "climbing out: 55 km, 0.144 bar"
+  },
+  {
+   "name": "sagan-1-approach",
+   "file": "shots/sagan-1-approach.png",
+   "note": "Sagan Spire from 5 km out"
+  },
+  {
+   "name": "sagan-2-over-pad1",
+   "file": "shots/sagan-2-over-pad1.png",
+   "note": "over pad 1, cleared, gear coming down"
+  },
+  {
+   "name": "sagan-3-landed-pad1",
+   "file": "shots/sagan-3-landed-pad1.png",
+   "note": "down on pad 1, the boarding tube sealed to the airlock"
+  },
+  {
+   "name": "sagan-3b-landed-pad1-chase",
+   "file": "shots/sagan-3b-landed-pad1-chase.png",
+   "note": "down on pad 1 from behind: the ship on the pad, the tube"
+  },
+  {
+   "name": "huygens-2-over-pad5",
+   "file": "shots/huygens-2-over-pad5.png",
+   "note": "over pad 5, cleared, gear coming down"
+  },
+  {
+   "name": "board-huygens-taken",
+   "file": "shots/board-huygens-taken.png",
+   "note": "the MISSIONS tab: a sampling contract taken"
+  },
+  {
+   "name": "sample-1-in-band",
+   "file": "shots/sample-1-in-band.png",
+   "note": "upper deck band: 0.80 bar, the scoop out, filling"
+  },
+  {
+   "name": "sample-hand-in",
+   "file": "shots/sample-hand-in.png",
+   "note": "the HAND IN tab: the sample handed in"
+  },
+  {
+   "name": "board-huygens-taken",
+   "file": "shots/board-huygens-taken.png",
+   "note": "the MISSIONS tab: a sampling contract taken"
+  },
+  {
+   "name": "sample-2-in-band",
+   "file": "shots/sample-2-in-band.png",
+   "note": "storm deck band: 2.00 bar, the scoop out, filling"
+  },
+  {
+   "name": "board-sagan-taken",
+   "file": "shots/board-sagan-taken.png",
+   "note": "the MISSIONS tab: a sampling contract taken"
+  },
+  {
+   "name": "sample-3-in-band",
+   "file": "shots/sample-3-in-band.png",
+   "note": "deep band: 5.00 bar, the scoop out, filling"
+  },
+  {
+   "name": "lightning-1",
+   "file": "shots/lightning-1.png",
+   "note": "a bolt in the storm (2 km over the 1 bar level)"
+  },
+  {
+   "name": "lightning-2",
+   "file": "shots/lightning-2.png",
+   "note": "a bolt in the storm (2 km over the 1 bar level)"
+  },
+  {
+   "name": "lightning-3",
+   "file": "shots/lightning-3.png",
+   "note": "a bolt in the storm (2 km over the 1 bar level)"
+  },
+  {
+   "name": "huygens-1-approach",
+   "file": "shots/huygens-1-approach.png",
+   "note": "Huygens Carrier from 5 km out"
+  },
+  {
+   "name": "huygens-2-over-pad2",
+   "file": "shots/huygens-2-over-pad2.png",
+   "note": "over pad 2, cleared, gear coming down"
+  },
+  {
+   "name": "huygens-3-landed-pad2",
+   "file": "shots/huygens-3-landed-pad2.png",
+   "note": "down on pad 2, the boarding tube sealed to the airlock"
+  },
+  {
+   "name": "huygens-3b-landed-pad2-chase",
+   "file": "shots/huygens-3b-landed-pad2-chase.png",
+   "note": "down on pad 2 from behind: the ship on the pad, the tube"
+  },
+  {
+   "name": "huygens-4-services",
+   "file": "shots/huygens-4-services.png",
+   "note": "the port's services from the seat"
+  },
+  {
+   "name": "huygens-5-concourse-arrival",
+   "file": "shots/huygens-5-concourse-arrival.png",
+   "note": "arrived in the Keel Gallery by the tube from pad 2"
+  },
+  {
+   "name": "huygens-6-board",
+   "file": "shots/huygens-6-board.png",
+   "note": "the contracts terminal on the concourse"
+  },
+  {
+   "name": "huygens-7-concourse",
+   "file": "shots/huygens-7-concourse.png",
+   "note": "the Keel Gallery"
+  },
+  {
+   "name": "sagan-4-services",
+   "file": "shots/sagan-4-services.png",
+   "note": "the port's services from the seat"
+  },
+  {
+   "name": "sagan-5-concourse-arrival",
+   "file": "shots/sagan-5-concourse-arrival.png",
+   "note": "arrived in the Ring Promenade by the tube from pad 2"
+  },
+  {
+   "name": "sagan-6-board",
+   "file": "shots/sagan-6-board.png",
+   "note": "the contracts terminal on the concourse"
+  },
+  {
+   "name": "sagan-7-concourse",
+   "file": "shots/sagan-7-concourse.png",
+   "note": "the Ring Promenade"
+  },
+  {
+   "name": "huygens-4-services",
+   "file": "shots/huygens-4-services.png",
+   "note": "the port's services from the seat"
+  },
+  {
+   "name": "huygens-5-concourse-arrival",
+   "file": "shots/huygens-5-concourse-arrival.png",
+   "note": "arrived in the Keel Gallery by the tube from pad 2"
+  },
+  {
+   "name": "huygens-6-board",
+   "file": "shots/huygens-6-board.png",
+   "note": "the contracts terminal on the concourse"
+  },
+  {
+   "name": "huygens-7-concourse",
+   "file": "shots/huygens-7-concourse.png",
+   "note": "the Keel Gallery"
+  }
+ ]
+}

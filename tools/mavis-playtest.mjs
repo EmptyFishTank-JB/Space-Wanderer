@@ -455,7 +455,9 @@ async function walkAndServices(ap, info, padN) {
   await shot(`${ap}-7-concourse`, `the ${wantPlace === 'keel' ? 'Keel Gallery' : 'Ring Promenade'}`);
   // back to the gate and aboard
   await walkTo(async () => ev(() => window.__mv.walkGoal && window.__mv.walkGoal('gate')), 240000);
-  const ga = await actions();
+  let ga = await actions();
+  // (once in a while the walker comes to rest just outside the gate's reach as the keys let go, at SwiftShader's frame rate: the path planned again from there and walked)
+  if (!ga.some((x) => /BACK ABOARD/.test(x))) { note(`the gate not in reach at the first try (${JSON.stringify(await ev(() => { const w = window.__pilot.walkUI.here.walker; return [w.x, w.y]; }))}): walked again`); await walkTo(async () => ev(() => window.__mv.walkGoal && window.__mv.walkGoal('gate')), 60000); ga = await actions(); }
   check('back at the gate: "BACK ABOARD" offered', ga.some((x) => /BACK ABOARD/.test(x)), ga.join(' | '), 'BACK ABOARD (PAD n)');
   await tap('e');
   await sleep(1200);
