@@ -78,8 +78,41 @@ COST_TABLE
 
 ## Making it real-time at 1080p on an RTX 3060 Ti
 
-REALTIME
+A candid estimate, not a measurement: the HD drawer has not run on a real card yet (the `--realgpu` command above gives the real numbers).
+
+**How far off it is.** On SwiftShader a whole 1080p frame of today's renderer takes under a second; one HD sub-frame takes about two minutes (RATIO times as long), and a still
+is four of them. The work is a ray for each of 2.07 million pixels, 100 to 360 steps each, and at every step the game's whole point of air plus seven more looks toward the
+star: around 10^9 to 3 x 10^9 looks at the air a sub-frame, where today's march takes a few hundred thousand. On an RTX 3060 Ti that is likely somewhere between a fraction of
+a second and a few seconds a frame: fine for screenshots and a photo mode, two to three orders of magnitude from real time. Today's whole frame is meant to fit in 7 to 12 ms
+(the golden run), and the giant's air alone measured 11 to 16 ms in the owner's RTX run of 2026-12-24 (`docs/gpu-giantair-cost/`), mostly overhead.
+
+**What it would take** (the standard path for real-time volumetric clouds, as shipped in games since about 2015; each factor rough):
+
+| Step | Saves (about) | Cost to the picture |
+|---|---|---|
+| Trace at quarter resolution (960 x 540) and upsample by depth | 4x | softer far edges; fine with the next step |
+| Temporal reprojection: trace 1 pixel in 16 a frame (4 x 4 checkerboard), reproject the rest from earlier frames by the cloud's depth and the camera's motion, reject what moved | 16x | ghosting at speed (the ship flies at hundreds of m/s through cloud: the hardest part to get right) |
+| 64 to 96 steps with blue-noise offsets (the temporal filter averages them), empty-space skipping from the cloud map's top heights | 3 to 5x | a little noise, filtered away |
+| The star's light from a shadow map of the decks (the cloud map's heights and a thickness, a strip a frame) plus 2 short looks, not 7 | 3x | less exact self-shadowing of small lumps |
+| Detail noise baked into a 128^3 tiling texture (Perlin-Worley), one fetch, not warped value noise | 2x | none (it looks better) |
+| Far away: the game's own cheaper air, blended in by distance | 1.5 to 2x | none at that distance |
+
+Together roughly 1,000 to 2,000 times less work a frame, which is what it needs. Teams that have shipped this report about 2 ms a frame on a PS4 at 1080p
+(Horizon Zero Dawn's clouds), and an RTX 3060 Ti is several times a PS4. So a 1080p HD mode for the giant's air at 60 fps is plausible at roughly **3 to 6 ms a frame**, but it is
+a new renderer for the air, not a setting: on the order of **4 to 8 weeks** of focused graphics work for the giant's air alone (the temporal reprojection with ghost rejection
+being half of it), plus tuning so it stays recognizably the game's look. 4K is about 4x the pixels; with the same tricks and upscaling (DLSS/FSR or the game's own) it is
+about the same work again in tuning, not in code.
+
+The rest of the picture is the larger job: the game is designed at 320 x 180 (pixel-style models and textures, the HUD, the ground's detail by distance). At 1080p the
+rings, sky and stars already hold up (they are the game's own here); models, terrain and the cockpit would need HD assets and LODs, which is months, not weeks, and is a
+design decision as much as an engineering one.
 
 ## What carries over to rocky worlds
 
-CARRY
+- **Clouds and haze on rocky worlds**: the ray per pixel, the detail erosion, the light march toward the star, the multiple-scattering phase and powder term, and the
+  temporal reprojection a real-time version needs are the same techniques for any cloud layer; only the density function changes (the rocky worlds' cloud layers and
+  weather instead of the giant's decks). This is the bulk of the work, and it would serve both.
+- **Light shafts** through gaps in cloud over a rocky world's ground come from the same shadowed march in the haze.
+- **The finish**: bloom, the star's glare, and the float (HDR) frame the game already has.
+- **Not carried**: the ground itself (height detail, textures and rocks at 1080p need finer data and LODs), models in the pixel style, and the 320 HUD: these are art and
+  data work, not a shader.
