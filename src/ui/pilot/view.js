@@ -43,6 +43,7 @@ import { frameState, gpuFrameWanted, gpuSeaWanted, gpuGroundWanted, gpuCrispWant
 import { goalPoint } from '../../flight/missions.js';
 import { strHash } from '../../render/gfx.js';
 import { jumpView, jumpShakeCam } from '../../flight/continuum.js';
+import { gustShakeCam } from '../../flight/giant-gusts.js';
 import { emptyField, tintOf } from '../../flight/gpu-jump.js';
 
 export function viewOps(pl) {
@@ -237,6 +238,7 @@ export function viewOps(pl) {
       out.push({ mesh: 'aerostat', kind: sp.kind, ...w, pad: mine ? sh.dockSpire || sh.atSpire || null : null });
       if (mine && sh.atSpire && sh.dockSpire && sh.tubeT > 0) out.push({ mesh: 'aerotube', kind: sp.kind, ...w, padN: sh.atSpire, k: sh.tubeT });
     }
+    for (const m of pl.cloud ? pl.cloud.models(from) : []) out.push(m); // (a cloud race's gates, rivals, strike cells and streams: src/ui/pilot/cloudrace.js)
     // Mavis 1102's fauna, each kind at its depth (fauna.js): the Aero-glint swarms as specks, the rest as themselves
     // (lit all round by the cloud they swim in); a Keelhook that's taken hold of the hull, on it
     const giant = sc.bodies.find(hasFauna);
@@ -488,7 +490,7 @@ export function viewOps(pl) {
       ctx.save(); ctx.globalAlpha = ease(Math.max(0, (k - 0.35) / 0.65)); drawHyperspace(ctx, { tunnelColor: pl.tunnelColor() }, pl.session.t); ctx.restore();
       return;
     }
-    renderer.render(ctx, opts);
+    renderer.render(ctx, sh.gust && sh.gust.k > 0.005 ? { ...opts, cam: gustShakeCam(opts.cam, sh.gust.k, pl.session.t || 0) } : opts); // (a giant's gusts shake the view: giant-gusts.js)
     const a = pl.session.arrivedAt != null ? 1 - (pl.now() - pl.session.arrivedAt) / JUMP_OUT : 0;
     if (a > 0) {
       zoomBlur(ctx, ease(a));

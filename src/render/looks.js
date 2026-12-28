@@ -245,6 +245,8 @@ const MAVIS_WEATHER = {
   jets: [{ latitude: 0.17, width: 0.1, eastMS: 150 }, { latitude: -0.23, width: 0.09, eastMS: 105 }, { latitude: -0.63, width: 0.1, eastMS: -85 }],
   // (a northern anticyclone, turning clockwise seen from above: its windMS negative)
   storm: { latitude: 0.272, longitude: 0.8, width: 0.07, driftRadS: -0.000002, windMS: -85 },
+  // (and its great storm, a cyclone made from the world's seed between its two dark southern belts: flight/greatstorm.js)
+  great: 'seed', greatLat: [-0.5, -0.38],
   haze: [61, 88, 97], deck: [150, 64, 58], trough: [46, 38, 48], edge: [222, 218, 232],
 };
 

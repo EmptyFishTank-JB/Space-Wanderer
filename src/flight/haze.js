@@ -291,8 +291,9 @@ function propsAt(F, d0, d1, d2, out, o) {
   const bright = clamp01((lum - F.lumDeck * 0.55) / Math.max(0.05, F.lumEdge - F.lumDeck * 0.55));
   // the storm's clouds: thickest and tallest round its eye, the eye clearer than its wall
   const stormC = clamp01(ws.wall + 0.3 * ws.stormK * Math.min(1, ws.wall * 3)), eye = ws.stormK * (1 - Math.min(1, ws.wall * 1.6));
-  out[o] = clamp01(0.42 + 0.3 * bright + 0.18 * ws.band + 0.45 * stormC - 0.3 * eye); // cover (the eye clearer)
-  out[o + 1] = (2.5 * (bright - 0.5) + 4 * stormC - 3 * eye) * B.k; // lift
+  // (a great storm's eye, ws.geye, clearer still: open down to the lower deck, its floor sunk; greatstorm.js)
+  out[o] = clamp01(0.42 + 0.3 * bright + 0.18 * ws.band + 0.45 * stormC - 0.3 * eye - 0.4 * (ws.geye || 0)); // cover (the eye clearer)
+  out[o + 1] = (2.5 * (bright - 0.5) + 4 * stormC - 3 * eye - 5 * (ws.geye || 0)) * B.k; // lift
   out[o + 2] = stormC * 22 * B.k; // towers
   out[o + 3] = stormC;
   // the star's height there: its light, and the way it comes through the column overhead

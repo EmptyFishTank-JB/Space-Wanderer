@@ -137,7 +137,7 @@ export function portOps(pl) {
   // the racing hub (src/ui/pilot-racinghub.js): a panel of the pilot's own, opened from the docked menu's RACING row
   let hubBoardAt = null;
   const hub = hubOps({
-    session: () => pl.session, profile, now: pl.now, sound, save: pl.save, accept: (m, o) => pl.accept(m, o), raceActive: () => pl.race.active(),
+    session: () => pl.session, profile, now: pl.now, sound, save: pl.save, accept: (m, o) => pl.accept(m, o), raceActive: () => pl.race.active() || !!(pl.cloud && pl.cloud.active()),
     panel: () => pl.panel, setPanel: (p) => { pl.panel = p; },
     board: () => { const sc = pl.session.scene, key = `${pl.session.at}:${sc.sys.id}:${Math.floor(sc.mt / 14400)}`; if (!hubBoardAt || hubBoardAt.key !== key) hubBoardAt = { key, list: board(sc, pl.portList().find((p) => p.id === pl.session.at), sc.mt, pl.missionCtx()) }; return hubBoardAt.list; },
     venueName: () => pl.portName(pl.session.at), padOn: () => pad.connected,

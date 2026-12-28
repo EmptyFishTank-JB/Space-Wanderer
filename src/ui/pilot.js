@@ -61,6 +61,7 @@ import { roverOps } from './pilot-rover.js';
 import { createFeedback } from '../flight/landing-feedback.js'; // (landing and transition feedback: the mode chip, banners, the steer-to-mark cue, the ground check, the idle hint; docs/hud/landing-feedback/README.md)
 import { deployWhy, parkedStep, syncParkedMark, jumpWarning, loseRover } from '../flight/rover-parked.js'; // (the Beetle left parked, lost on a jump, bought again: docs/DECISIONS.md)
 import { raceOps } from './pilot-race.js';
+import { cloudRaceOps } from './pilot/cloudrace.js';
 import { licenseWhy } from '../flight/racecareer.js';
 import { respawn as respawnRacer, DIFFICULTIES, DIFFICULTY, difficultyOf } from '../flight/race.js';
 import { SPEED_NAMES } from '../flight/speedfx.js';
@@ -274,6 +275,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     get zoomInto() { return zoomInto; },
     // redline.js (and hud.js reads redlineHud)
     get redlineHud() { return redlineHud; },
+    // cloudrace.js
+    get cloud() { return cloud; }, get earn() { return earn; },
   };
 
   // ───────── the ship you fly: its type (the survey ship, or one from a shipyard) and what that makes of it ─────────
@@ -1320,6 +1323,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     poiStep();
     relicStep2();
     hookStep(dt);
+    cloud.step(dt);
     if (flying === 'speeder') race.step(dt);
     const me = flying && session[flying];
     if (me && flying !== 'speeder') {
@@ -1541,7 +1545,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** The missions in hand: has any moved on? */
   function missionStep() {
     const sc = session.scene, mt = sc.mt;
-    race.cleanStale();
+    if (!cloud.active()) race.cleanStale(); // (a cloud race's entry is on the books while it is flown)
     bountyStep();
     const crafts = [];
     for (const kind of ['ship', 'skiff', 'rover']) { const c = session[kind]; if (c && !c.launch) crafts.push({ c, w: W(c).p, v: c.kind === 'rover' ? Math.abs(c.speedRover) : v3.len(c.v) }); }
@@ -1606,7 +1610,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (session.ship.mode !== 'landed' || session.at !== m.issuer.id) return 'Race from the pad at the venue';
       const lic = licenseWhy(profile, m); // (the racing license: the board's and the racing hub's entries both ask for it)
       if (lic) return lic;
-      const why = race.start(m, opts);
+      const why = m.discipline === 'cloud' ? cloud.start(m, opts) : race.start(m, opts); // (a cloud race: your own ship, src/ui/pilot/cloudrace.js)
       return why || `Entered: ${m.title}`;
     }
     if (profile.missions.some((x) => x.id === m.id)) return 'Already in hand';
@@ -1703,6 +1707,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   // the panels' keys (panelKey) and the controller's buttons each frame (padButtons) (src/ui/pilot/panel-keys.js)
   const { panelKey, padButtons } = panelKeyOps(pl);
   const { redlineCmd, redlineTick, redlineHud } = redlineOps(pl); // (the Redline Burn's keys, HUD data, sound and rumble: src/ui/pilot/redline.js)
+  // GAS GIANT CLOUD RACING, flown in your own ship over the flight (src/ui/pilot/cloudrace.js)
+  const cloud = cloudRaceOps(pl);
   /** Whether a menu or a map is open (the mouse is the pointer there: no capture, the game's own cursor showing). */
   // (the docked menu too: its pointer, until free look; and the click that chose on it isn't one to capture the mouse
   // with, for walking or flying, once it's gone)
@@ -1907,6 +1913,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // the docked menu, over the dashboard's middle: up by itself on a port's pad, fading as it comes and goes
     dock.boxes = c === session.ship && !panel && !fc && session.at && dock.a > 0.02 ? drawDockMenu(ui, { items: dockState(), sel: dock.sel, a: dock.a, header: dockHeader(), info: dock.note && now() < dock.noteUntil ? dock.note : null }, UI.UW, UI.UH) : [];
     if (wheel && (hudDrew === null || hudDrew === 'classic')) drawComboHud(ui, wheel, Math.round(UI.UW / 2), wheelY(UI.UH));
+    if (!panel || ['nav', 'ship', 'comms', 'role'].includes(panel.kind)) cloud.hud(ui, cam); // (a cloud race's HUD over the flight's)
     drawPanel(ui);
   };
   /** The helmet's visor: its rim dark round the edge, a glint, the suit's lamp (src/flight/cab-art.js: the card draws the same art inside the frame, GPU stage 5g). */
@@ -2497,7 +2504,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     grantCredits: (n) => { profile.credits = Math.max(profile.credits || 0, Math.floor(n)); save(); return profile.credits; },
     pause: () => hooks.leave(), boardSkiff, boardRover, goOutside: (s) => goOutside(s), enterInterior: (spot) => enterInterior(spot), goConcourse: (s) => goConcourse(s), step, renderer, profile, accept, setTarget, press: onKey,
     /** The speeder races: the race in progress, start one off a board entry or a spec, the frame times (the developer page, tests). */
-    get race() { return race; }, get renderer() { return renderer; }, startRace: (m, opts) => race.start(m, opts), devRace: (o) => devRace(o), devOcean: (o) => devOcean(o), devSubCam: (d, p) => devSubCam(d, p), get walkUI() { return walk; },
+    get race() { return race; }, get renderer() { return renderer; }, startRace: (m, opts) => race.start(m, opts), devRace: (o) => devRace(o), devOcean: (o) => devOcean(o), cloud, devCloud: (o) => cloud.dev(o), devSubCam: (d, p) => devSubCam(d, p), get walkUI() { return walk; },
     /** The racing hub: its ops (open, key, click, hover, model), the panel's state, and the developer's way in (?racinghub=1). */
     hub, get hubPanel() { return panel && panel.kind === 'racing' ? panel : null; }, devHub: (o) => devHub(o),
     sound, targetAhead: () => targetAhead(), spawnPirates: (n = 1) => spawnPirates(n), fire: (on) => { mouseDown = on; }, interdict: () => startInterdiction(),

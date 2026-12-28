@@ -5,6 +5,7 @@
 import { pay, spend, adjustStanding, MAX_MISSIONS } from './career.js';
 import { prizeFor, recordBest } from './race.js';
 import { ensureRacing, noteRace, noteAbandon, entryFee } from './racecareer.js';
+import { noteStanding } from './racestandings.js';
 
 /** Why a race can't be entered now, or null. */
 export function whyNot(profile, m) {
@@ -44,6 +45,7 @@ export function finishRace(profile, m, race) {
   if (m && !practice && m.issuer && prize > 0) adjustStanding(profile, m.issuer.faction, m.stand || 2);
   if (m) profile.missions = (profile.missions || []).filter((x) => x.id !== m.id);
   const car = noteRace(profile, m, race, { place, prize, dnf }); // (the racing career: src/flight/racecareer.js, shown on the racing hub's CAREER page)
+  if (m && m.issuer) noteStanding(profile, m.issuer.faction, { place, dnf }, practice); // (the venue's faction's league: src/flight/racestandings.js)
   race.result = { ...res, place, prize, record: rec.record, lapRecord: rec.lapRecord, dnf, license: car.promoted ? car.promoted.name : null };
   return race.result;
 }

@@ -21,7 +21,8 @@
 // exposure, rim (the thin haze at the limb), ovals (how many small vortices), eyeK (how dark its storm's eye),
 // stormPaint ('bake': the storm's paint from the look's painting, turning with it; 'field': the storm drawn from the
 // field alone, a pale wall round a dark eye) and zonalK (1: the colors by streamline only, 0: the painting as it is).
-import { weatherOf, cloudBands } from './atmosphere.js';
+import { weatherOf, cloudBands, greatOf } from './atmosphere.js';
+import { GREAT_ASPECT, bandsAt } from './greatstorm.js';
 import { lookOfAny } from '../render/looks.js';
 
 const TAU = Math.PI * 2;
@@ -145,9 +146,17 @@ function makeField(b, tex) {
   const S = W.storm, vort = [];
   const vortex = (lat, lon0, drift, w, V, eyeK, wallK, armK, main) => ({ lat, lon0, drift, w, V, eyeK, wallK, armK, main, om0: V / (w * R * 1000), sgn: V < 0 ? -1 : 1, chiK: look.vortexK * (main ? 1 : 0.5) * (Math.abs(V) / Uref) * w * R * 0.5 * (V < 0 ? -1 : 1) }); // (an oval bends the streamlines round it less: the air it holds is its own band's)
   vort.push(vortex(S.latitude, S.longitude, S.driftRadS, S.width, S.windMS, look.eyeK, 1, 1, true));
+  // the great storm (greatstorm.js), where the weather has one: a deep clear eye, its eyewall and spiral bands drawn by
+  // vortexAt's great branch; it bends the bands round it no harder than half again the mean jet would (its winds are fast)
+  const Gt = greatOf(W);
+  if (Gt) {
+    const v = vortex(Gt.latitude, Gt.longitude, Gt.driftRadS, Gt.width, Gt.windMS, 0.9, 1, 1, false);
+    v.great = Gt; v.chiK = look.vortexK * Math.min(1.5, Math.abs(Gt.windMS) / Uref) * Gt.width * R * 0.5 * v.sgn;
+    vort.push(v);
+  }
   for (let q = 0, tries = 0; q < look.ovals && tries < 80; tries++) {
     const la = (h3(tries, 1, 0, seed) - 0.5) * 1.5, li = Math.round((la / Math.PI + 0.5) * (NL - 1));
-    if (Math.abs(la - S.latitude) < S.width * 4 || vort.some((v) => Math.abs(v.lat - la) < 0.06)) continue;
+    if (Math.abs(la - S.latitude) < S.width * 4 || (Gt && Math.abs(la - Gt.latitude) < Gt.width * 2.6) || vort.some((v) => Math.abs(v.lat - la) < 0.06)) continue;
     if (Math.abs(sh[li]) / shMax > 0.5) continue; // (not in the fastest shear: torn apart there)
     vort.push(vortex(la, h3(tries, 3, 0, seed) * TAU, 0, S.width * (0.2 + 0.25 * h3(tries, 2, 0, seed)), -Math.sign(sh[li] || 1) * (50 + 50 * h3(tries, 4, 0, seed)), 0, 0.5, 0.7, false));
     q++;
@@ -226,7 +235,7 @@ export function cornerAt(GF, FR, bx, by, bz, kmPx, A, o, gp = G) {
   let vm = 0, vb = null, vdx = 0, vdy = 0, vr = 0, near = -1, nr2 = 16, ndx = 0, ndy = 0, eye = 0, wall = 0, arm = 0, dome = 0, core = 0;
   const vs = FR.vs;
   for (let q = 0; q < vs.length; q++) {
-    const F = vs[q], v = F.v, dx = (wrap(lon - F.lonC) * cl) / (1.5 * v.w), dy = (lat - v.lat) / v.w, r2 = dx * dx + dy * dy;
+    const F = vs[q], v = F.v, dx = (wrap(lon - F.lonC) * cl) / ((v.great ? GREAT_ASPECT : 1.5) * v.w), dy = (lat - v.lat) / v.w, r2 = dx * dx + dy * dy;
     if (r2 < nr2) { nr2 = r2; near = q; ndx = dx; ndy = dy; }
     if (r2 > 9) continue;
     const r = Math.sqrt(r2);
@@ -302,8 +311,10 @@ export function cornerAt(GF, FR, bx, by, bz, kmPx, A, o, gp = G) {
   // its paint's and let go while the storm spans few grid cells, so its shading never shows them)
   let hvV = 0;
   if (near >= 0) {
-    const v = FR.vs[near].v, r = Math.sqrt(nr2), x = (r - 0.6) / 0.3, res = smooth(1.5, 4, (0.55 * v.w * R) / (kmPx * gp));
-    if (res > 0) hvV = Math.min(FR.relX * k, 0.006 * v.w * R) * res * (12 * v.wallK * Math.exp(-x * x) - 15 * v.eyeK * Math.exp(-r * r * 8) + 5 * (1 - v.eyeK) * Math.exp(-r * r * 2.2));
+    const v = FR.vs[near].v, r = Math.sqrt(nr2), res = smooth(1.5, 4, (0.55 * v.w * R) / (kmPx * gp));
+    // (a great storm's wall stands round its own eye, nearer its middle: greatstorm.js's radii)
+    const rw = v.great ? v.great.wall : 0.6, x = (r - rw) / (rw * 0.5), ek = v.great ? 1 / (v.great.eye * v.great.eye) : 8;
+    if (res > 0) hvV = Math.min(FR.relX * k, 0.006 * v.w * R) * res * (12 * v.wallK * Math.exp(-x * x) - 15 * v.eyeK * Math.exp(-r * r * ek) + 5 * (1 - v.eyeK) * Math.exp(-r * r * 2.2));
   }
   A[o + 4] = hv * nr * L.billK * wk + hvV;
   A[o + 5] = palAt(GF, chi, 9);
@@ -320,6 +331,7 @@ const VX = new Float64Array(5), ND = new Float64Array(2), LL = new Float64Array(
 function vortexAt(F, D, i0, out) {
   const v = F.v, dx = D[i0], dy = D[i0 + 1], r2 = dx * dx + dy * dy;
   if (r2 > 5.29) { out[0] = out[1] = out[2] = out[3] = out[4] = 0; return; } // (past 2.3 of its widths: none of them)
+  if (v.great) { greatFace(v, dx, dy, Math.sqrt(r2), out); return; }
   const r = Math.sqrt(r2), x = (r - 0.55) / 0.22;
   out[0] = v.eyeK * smooth(0.42, 0.06, r);
   out[1] = v.wallK * nexp(x * x);
@@ -331,6 +343,20 @@ function vortexAt(F, D, i0, out) {
     out[2] = v.armK * (0.5 + 0.5 * (ca * cp - sa * sp)) * smooth(0.2, 0.5, r) * smooth(2.3, 1.1, r);
   } else out[2] = 0;
   out[3] = (1 - v.eyeK) * nexp(r2 * 2.2);
+  out[4] = smooth(1.3, 0.8, r);
+}
+/**
+ * A great storm's face (greatstorm.js) at (dx, dy) of its widths, r from its middle, into out[0..4]: the eye (dark: you see
+ * down into it), the wall (pale: its eyewall, and the crests of its spiral bands, sharp), the arms (the bands' broad swell),
+ * no dome, its core. A standing pattern: the bands don't turn, the clouds stream through them (the two phases turn).
+ */
+function greatFace(v, dx, dy, r, out) {
+  const G = v.great, rw = G.wall, x = (r - rw) / (0.3 * rw), band = bandsAt(G, dx, dy, r), b2 = band * band;
+  const win = smooth(rw * 0.9, rw * 1.9, r) * smooth(2.3, 1.0, r);
+  out[0] = v.eyeK * smooth(G.eye * 1.15, G.eye * 0.6, r);
+  out[1] = Math.max(Math.exp(-x * x), 0.75 * b2 * b2 * win);
+  out[2] = band * win;
+  out[3] = 0;
   out[4] = smooth(1.3, 0.8, r);
 }
 /** The spiral arms' turn by radius, cos and sin of 3.4 ln(r + 0.08), from r 0.2 to 2.3 of a vortex's widths. */
@@ -439,9 +465,11 @@ export function compose(GF, FR, V, out) {
   r *= gk; g *= gk; b *= gk;
   // the storm's wall and the edge curls pale, the eye and the deepest lanes dark
   const E = GF.edge, Tr = GF.trough;
-  const pale = clamp01((bill - 0.35) * 1.2) * 0.15 + wall * 0.22 * (0.6 + 0.4 * clamp01(0.5 + st)) + kh * 0.2 * clamp01(st * 2);
+  // (a great storm's eyewall and band crests paler still, the lanes between its bands and the moat round its wall darker: greatstorm.js)
+  const gg = V[8] > 0 && FR.vs[V[8] - 1].v.great ? 1 : 0;
+  const pale = clamp01((bill - 0.35) * 1.2) * 0.15 + wall * 0.22 * (0.6 + 0.4 * clamp01(0.5 + st)) + kh * 0.2 * clamp01(st * 2) + 0.3 * gg * wall;
   r += (E[0] - r) * pale; g += (E[1] - g) * pale; b += (E[2] - b) * pale;
-  const dark = eye * 0.55 + clamp01(-st - 0.5) * 0.15;
+  const dark = eye * 0.55 + clamp01(-st - 0.5) * 0.15 + gg * 0.22 * clamp01(core - arm * 1.6 - wall) * (1 - eye);
   r += (Tr[0] * 0.6 - r) * dark; g += (Tr[1] * 0.6 - g) * dark; b += (Tr[2] * 0.6 - b) * dark;
   out[0] = r; out[1] = g; out[2] = b; out[3] = V[5]; out[4] = SX[2] * sK; out[5] = sK;
   return out;

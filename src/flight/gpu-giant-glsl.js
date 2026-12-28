@@ -19,6 +19,8 @@ import { NL, NI, TAPS } from './giantflow.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { G as GSCAT, HAZE } from '../render/scatter.js';
 import { HEAD, VORT_AT, CHAIN_AT, FLASH_AT, GIANT_VEC4, MAX_V, MAX_C, MAX_F, GFLAG, NT_KEY } from './gpu-giant.js';
+import { GREAT_ASPECT } from './greatstorm.js';
+import { AURORA_GLSL } from './aurora.js';
 
 /** One triangle covering the screen, from the vertex's index alone (no buffers). */
 export const GIANT_VS = `#version 300 es
@@ -46,6 +48,8 @@ const int FLASH_AT = ${FLASH_AT};
 const int GIANT_VEC4 = ${GIANT_VEC4};
 const int H_VIEW = ${HEAD.VIEW}, H_BOX = ${HEAD.BOX}, H_OC = ${HEAD.OC}, H_T0 = ${HEAD.T0}, H_T1 = ${HEAD.T1}, H_T2 = ${HEAD.T2}, H_LD = ${HEAD.LD}, H_GEO = ${HEAD.GEO};
 const int H_FLD = ${HEAD.FLD}, H_LOOK = ${HEAD.LOOK}, H_RIM = ${HEAD.RIM}, H_LIMB = ${HEAD.LIMB}, H_EDGE = ${HEAD.EDGE}, H_TROUGH = ${HEAD.TROUGH}, H_PAL = ${HEAD.PAL}, H_POL = ${HEAD.POL};
+const int H_GREAT = ${HEAD.GREAT}, H_AUR0 = ${HEAD.AUR0}, H_AUR1 = ${HEAD.AUR1}, H_AUR2 = ${HEAD.AUR2}, H_AUR3 = ${HEAD.AUR3};
+const float GREAT_ASPECT = ${f(GREAT_ASPECT)};
 const int H_FLAGS = ${HEAD.FLAGS}, H_GLOWC = ${HEAD.GLOWC}, H_AIR = ${HEAD.AIR}, H_AIR2 = ${HEAD.AIR2}, H_PH0 = ${HEAD.PH0}, H_PH1 = ${HEAD.PH1}, H_PHZ = ${HEAD.PHZ};
 const int F_HALO = ${GFLAG.HALO};
 const int F_GLOW = ${GFLAG.GLOW};
@@ -114,15 +118,28 @@ float vn1(float x, int s) {
 }
 
 // a vortex of the frame (gpu-giant.js packGiant)
-struct Vort { float lat, lonC, w, chiK, om0, sgn, eyeK, wallK, armK, mainK, cs, sn, c2, s2, lon0; };
+struct Vort { float lat, lonC, w, chiK, om0, sgn, eyeK, wallK, armK, mainK, cs, sn, c2, s2, lon0, great; };
 Vort vortex(int q) {
   vec4 a = uG[VORT_AT + q * 4], b = uG[VORT_AT + q * 4 + 1], c = uG[VORT_AT + q * 4 + 2], d = uG[VORT_AT + q * 4 + 3];
-  return Vort(a.x, a.y, a.z, a.w, b.x, b.y, b.z, b.w, c.x, c.y, c.z, c.w, d.x, d.y, d.z);
+  return Vort(a.x, a.y, a.z, a.w, b.x, b.y, b.z, b.w, c.x, c.y, c.z, c.w, d.x, d.y, d.z, d.w);
+}
+// giantflow.js greatFace: a great storm's eye, its eyewall and the sharp crests of its spiral bands (greatstorm.js bandsAt)
+void greatFace(Vort v, float dx, float dy, float r, out float eye, out float wall, out float arm, out float dome, out float core) {
+  vec4 G = uG[H_GREAT];
+  float rw = G.y, x = (r - rw) / (0.3 * rw);
+  float band = r < 1e-6 ? 0.0 : 0.5 + 0.5 * cos(G.z * atan(dy, dx) + v.sgn * G.w * log(r + 0.05)), b2 = band * band;
+  float win = smth(rw * 0.9, rw * 1.9, r) * smth(2.3, 1.0, r);
+  eye = v.eyeK * smth(G.x * 1.15, G.x * 0.6, r);
+  wall = max(exp(-x * x), 0.75 * b2 * b2 * win);
+  arm = band * win;
+  dome = 0.0;
+  core = smth(1.3, 0.8, r);
 }
 // giantflow.js vortexAt: the eye, wall, arms, dome and core at (dx, dy) widths from its middle
 void vortexAt(Vort v, float dx, float dy, out float eye, out float wall, out float arm, out float dome, out float core) {
   float r2 = dx * dx + dy * dy;
   if (r2 > 5.29) { eye = 0.0; wall = 0.0; arm = 0.0; dome = 0.0; core = 0.0; return; }
+  if (v.great > 0.0) { greatFace(v, dx, dy, sqrt(r2), eye, wall, arm, dome, core); return; }
   float r = sqrt(r2), x = (r - 0.55) / 0.22;
   eye = v.eyeK * smth(0.42, 0.06, r);
   wall = v.wallK * exp(-x * x);
@@ -170,7 +187,7 @@ Cn corner(vec3 b, float kmPx, bool full) {
   for (int q = 0; q < MAX_V; q++) {
     if (q >= gNV) break;
     Vort v = vortex(q);
-    float dx = (wrapA(lon - v.lonC) * cl) / (1.5 * v.w), dy = (lat - v.lat) / v.w, r2 = dx * dx + dy * dy;
+    float dx = (wrapA(lon - v.lonC) * cl) / ((v.great > 0.0 ? GREAT_ASPECT : 1.5) * v.w), dy = (lat - v.lat) / v.w, r2 = dx * dx + dy * dy;
     if (r2 < nr2) { nr2 = r2; near = q; ndx = dx; ndy = dy; }
     if (r2 > 9.0) continue;
     float r = sqrt(r2);
@@ -257,8 +274,10 @@ Cn corner(vec3 b, float kmPx, bool full) {
   float hvV = 0.0;
   if (near >= 0) {
     Vort v = vortex(near);
-    float r = sqrt(nr2), x = (r - 0.6) / 0.3, res = smth(1.5, 4.0, (0.55 * v.w * R) / (kmPx * gGp));
-    if (res > 0.0) hvV = min(gRelX * k, 0.006 * v.w * R) * res * (12.0 * v.wallK * exp(-x * x) - 15.0 * v.eyeK * exp(-r * r * 8.0) + 5.0 * (1.0 - v.eyeK) * exp(-r * r * 2.2));
+    vec4 G = uG[H_GREAT];
+    float rw = v.great > 0.0 ? G.y : 0.6, ek = v.great > 0.0 ? 1.0 / (G.x * G.x) : 8.0;
+    float r = sqrt(nr2), x = (r - rw) / (rw * 0.5), res = smth(1.5, 4.0, (0.55 * v.w * R) / (kmPx * gGp));
+    if (res > 0.0) hvV = min(gRelX * k, 0.006 * v.w * R) * res * (12.0 * v.wallK * exp(-x * x) - 15.0 * v.eyeK * exp(-r * r * ek) + 5.0 * (1.0 - v.eyeK) * exp(-r * r * 2.2));
   }
   c.hv = hv * nr * gLook.y * wk + hvV;
   c.glow = 0.0;
@@ -335,9 +354,10 @@ void compose(Cn c, vec3 b, float fw, float FP, out vec3 rgb, out float glow, out
   }
   rgb *= gk;
   vec3 E = uG[H_EDGE].xyz, Tr = uG[H_TROUGH].xyz;
-  float pale = clamp01((c.bill - 0.35) * 1.2) * 0.15 + c.wall * 0.22 * (0.6 + 0.4 * clamp01(0.5 + st)) + c.kh * 0.2 * clamp01(st * 2.0);
+  float gg = c.near >= 0 && vortex(c.near).great > 0.0 ? 1.0 : 0.0; // (a great storm's: giantflow.js compose)
+  float pale = clamp01((c.bill - 0.35) * 1.2) * 0.15 + c.wall * 0.22 * (0.6 + 0.4 * clamp01(0.5 + st)) + c.kh * 0.2 * clamp01(st * 2.0) + 0.3 * gg * c.wall;
   rgb += (E - rgb) * pale;
-  float darkK = c.eye * 0.55 + clamp01(-st - 0.5) * 0.15;
+  float darkK = c.eye * 0.55 + clamp01(-st - 0.5) * 0.15 + gg * 0.22 * clamp01(c.core - c.arm * 1.6 - c.wall) * (1.0 - c.eye);
   rgb += (Tr * 0.6 - rgb) * darkK;
   glow = c.glow; ridge = SX.z * sK;
 }
@@ -384,6 +404,8 @@ bool heightAtPx(vec2 pc, out float h) {
   return true;
 }
 
+// aurora.js: the auroras' curtains over a body-fixed direction (card only)
+${AURORA_GLSL}
 void main() {
   ivec2 P = ivec2(gl_FragCoord.xy);
   vec4 base = texelFetch(uBase, P, 0);
@@ -483,6 +505,13 @@ void main() {
       if (flashK != 0.0) lit += vec3(225.0, 215.0, 255.0) * flashK;
       // what glows of its own, on the night side as on the day
       if ((flags & F_GLOW) != 0 && glow > 0.0) lit += uG[H_GLOWC].xyz * (glow * (0.6 + 0.6 * (1.0 - clamp01(kLight))));
+      // the auroras (aurora.js): the curtains over the poles, seen from above, the night side's, the day washing them out; a
+      // slant look through them (toward the limb) longer and brighter
+      float aur = auroraAt(bv, uG[H_AUR0], uG[H_AUR1], 0.0);
+      if (aur > 0.002) {
+        float night = 0.06 + 0.94 * smth(0.12, -0.12, lam);
+        lit += mix(uG[H_AUR2].xyz, uG[H_AUR3].xyz, 0.3) * (aur * night * 1.8 / max(0.3, mu));
+      }
       col = clamp(floor(lit), 0.0, 255.0);
       alpha = 255.0;
       dep = iz;
@@ -501,6 +530,22 @@ void main() {
         float cT = dot(gLd, d) / sa, ga = 1.0 + G_GIANT_HAZE * G_GIANT_HAZE, fb = 1.0 + GIANT_HAZE_K * max(0.0, pow(ga / (ga - 2.0 * G_GIANT_HAZE * cT), 1.5) - 1.0);
         float w = kk * kk * uG[H_AIR2].x * 0.85 * lit * fb;
         if (w > 0.004) { col = clamp(floor(col + uG[H_AIR].xyz * w), 0.0, 255.0); alpha = 255.0; }
+      }
+    }
+  }
+  if (!hit && inBox && uG[H_AUR0].w > 0.0) {
+    // the auroras over the limb: the curtains' glow where the way passes through their shell (h0 +- hw over the ball), seen
+    // edge-on, the foot pink and the top violet (aurora.js)
+    float tc = -bq / a;
+    if (tc > 0.0 && dep < 1.0 / (tc * gR * 1000.0)) {
+      float hmin = (sqrt(max(0.0, q2 / a)) - 1.0) * gR, h0 = uG[H_AUR2].w, hw = uG[H_AUR3].w, z = (hmin - h0) / hw;
+      if (z > -2.5 && z < 2.5) {
+        vec3 q = gOC + d * tc, qn = normalize(q), qb = vec3(dot(qn, gT0), dot(qn, gT1), dot(qn, gT2));
+        float aur = auroraAt(qb, uG[H_AUR0], uG[H_AUR1], 0.0);
+        if (aur > 0.002) {
+          float night = 0.1 + 0.9 * smth(0.15, -0.15, dot(qn, gLd)), w = aur * night * exp(-z * z) * 3.0;
+          col = clamp(floor(col + mix(uG[H_AUR2].xyz, uG[H_AUR3].xyz, clamp01(0.5 + 0.35 * z)) * w), 0.0, 255.0); alpha = 255.0;
+        }
       }
     }
   }

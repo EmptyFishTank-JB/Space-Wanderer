@@ -549,6 +549,8 @@ Finished work moved out of `docs/TODO.md` on 2026-12-22 (review finding Grok Bot
       markings and caps, the moons' and dwarfs' own faces, the real craters stamped in the ground. Haumea is drawn
       round: its elongated shape waits for the renderer and the ground to take ellipsoids.)*
 
+- [x] **Flying inside the gas giants: gusts, the great storm, auroras** *(built 2026-12-28 on SwiftShader, untested in play and on a real card: `docs/giant-polish/README.md`, `tests/giant-gusts.test.mjs`, `tests/giant-greatstorm.test.mjs`, `tests/giant-aurora.test.mjs`)*: (1) gusts that push a ship about whether it flies through the air or drifts with the wind (the owner: "only turbulence when traveling"), with flight assist on as well as off, and turn and shake it, stronger in shear, storms, fast wind and deeper down; `giant-gusts.js gustAt` for the Redline Burn to read; a smooth camera shake. (2) A great storm on Mavis 1102 and every generated giant, from the seed: a round cyclone with a clear deep eye, a towering eyewall, the fastest winds and its lightning, two or three spiral bands; in the winds, the air's settings, the face from orbit and the cloud map. (3) Polar auroras over every giant, card only: hydrogen pink to violet curtains on an oval round each magnetic pole, from orbit on the night side and over the limb, and in the sky from inside the upper air.
+
 ## Requested (the latest list)
 
 ### 2026-12-06
@@ -704,6 +706,18 @@ Finished work moved out of `docs/TODO.md` on 2026-12-22 (review finding Grok Bot
 
 - **More race disciplines, to slot into the racing hub** (its open part is in docs/TODO.md): done parts
       - [x] **Water surface racing** (built: the ocean station's WATER SURFACE events, `src/flight/watertrack.js`): hover racers skimming an ocean world's sea (`src/flight/sea*.js` has the waves), buoy gates, spray, swell as the course.
+      - [x] **Gas giant cloud racing** (built 2026-12-28, `docs/cloud-racing/`, README "Gas giant cloud racing"): a course round each aerostat over Mavis 1102 (`src/flight/cloudtrack.js`):
+        at Sagan Spire a ring of gates hung on cables between the four pad platforms, under them, and one from the intake funnel; at the Huygens Carrier gates over its
+        bow, deck and stern and past its fan pods; then down through the haze to the main deck's top, a ribbon of fast air (the deck top's shear layer, along the prevailing
+        wind of `atmosphere.js`) ridden downwind and another fought upwind (the better line climbs out of it), a gate inside the deck where strike cells charge and strike
+        (the lightning grown by `lightning.js` and drawn as the storm's own bolts, pinned to their columns), and back up. Flown in your own ship over the flight as it is:
+        entered on the aerostat's board or its racing hub (the RACING row now shows at `spire:` ports, the DISCIPLINES card is open), the docking computer lifts you off,
+        you hold in the start box for the lights; the race's bookkeeping, purse, best times and HUD formats are the speeder races' own (`race.js`, `racemission.js`,
+        `speederhud.js`); the rivals are other pilots' ships on the line at the ship's own limits (`src/flight/cloudrace.js`). Its HUD stands beside the ship's (stepping over the pitch markers)
+        (`src/flight/cloudhud.js`), its models are drawn on the card in the pixel style (`src/flight/cloudmesh.js`). Tests: `tests/cloud-racing.test.mjs`; a scripted lap with
+        pictures: `node tools/cloud-race-shots.mjs [--realgpu]`; the developer's address `?cloudrace=sagan|huygens&auto=1`.
+      - [x] **Race standings per faction** (built with the cloud racing): every race with a field counts in its venue's faction's league (`src/flight/racestandings.js`, kept by
+        `racemission.js finishRace` in `profile.racing.factions`), scored as the license scores a race, against the faction's own seeded pilots; shown on the cloud race's finish card.
 - **Tube racing** (its open part is in docs/TODO.md): done parts
       - [x] **Stage 1, the tube and the ride** *(done, untested on a controller; README "Tube racing")*: the seeded generator (`src/flight/tubetrack.js`:
         sweepers, S-bend, loop, corkscrew, pinch, hills, closed tube / half-pipe / trough, superellipse sections 48 m across, a wide low start),

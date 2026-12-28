@@ -14,18 +14,19 @@ import { craftBars } from './speeder.js';
 import { CRAFT, craftId, craftLabel, DEFAULT_CRAFT } from '../vehicles/model.js';
 import { DISCIPLINE_OF, LICENSES, ensureRacing, licenseOf, levelOfEvent, kindOfId, careerLines, RACES_OPEN, entryFee } from './racecareer.js';
 import { shapeOf } from './trackshape.js';
+import { cloudVenue } from './cloudtrack.js';
 
 export const PAGES = ['EVENTS', 'TRACKS', 'GARAGE', 'CAREER', 'DISCIPLINES'];
 export const EVENTS = 0, TRACKS = 1, GARAGE = 2, CAREER = 3, DISCS = 4;
 
-/** Whether a port offers racing: a settlement with a speeder venue (missions.js hasVenue). Stations will, when orbital racing comes (the coming disciplines are in DISCIPLINES). */
-export const racingOffered = (scene, port) => hasVenue(scene, port);
+/** Whether a port offers racing: a settlement with a speeder venue (missions.js hasVenue), or an aerostat with a cloud course (cloudtrack.js cloudVenue). Stations will, when orbital racing comes (the coming disciplines are in DISCIPLINES). */
+export const racingOffered = (scene, port) => hasVenue(scene, port) || cloudVenue(scene, port);
 
 /** The disciplines (race kinds). status 'open' or 'coming'; `needs` the license level for an open one. The assets for the coming ones are being made by the game's author. */
 export const DISCIPLINES = [
   { id: 'ground', name: 'GROUND', status: 'open', blurb: 'Circuits, runs and time trials over open ground in a hired hover speeder. Prizes for the podium.' },
   { id: 'built', name: 'BUILT RACEWAY', status: 'open', blurb: 'Raised decks on pylons: banked bends, ramp jumps over a chasm or lava, forks. Needs a PRO license.' },
-  { id: 'cloud', name: 'GAS GIANT CLOUD RACING', status: 'coming', blurb: 'Gates hung through the cloud decks of a giant, riding the wind and dodging lightning.' },
+  { id: 'cloud', name: 'GAS GIANT CLOUD RACING', status: 'open', blurb: 'In your own ship, round the aerostats over Mavis 1102: gates hung between the platforms and under drogues down through the cloud decks, ribbons of fast air to ride (and to climb out of when they run against you), lightning cells to dodge as they charge. At aerostats.' },
   { id: 'water', name: 'WATER SURFACE', status: 'open', blurb: 'Regattas on the open sea round an ocean station: ring gates and pontoon arches, lit buoys, swell, spray and rogue crests; a run to the drilling rig. At ocean stations (water worlds).' },
   { id: 'underwater', name: 'UNDERWATER', status: 'coming', blurb: 'Sealed racers through reefs and trenches under the surface. Maybe.' },
   { id: 'orbital', name: 'ORBITAL / SPACE', status: 'coming', blurb: 'Zero-g gate runs round an orbiting station and its ring. Entered from stations.' },
@@ -44,8 +45,8 @@ export const CRAFT_INFO = {
   'hover-pill': { blurb: 'A sturdy capsule: slow off the line, very fast once it runs, and it shoves rivals aside.', hire: 0 },
 };
 
-const KIND_LABEL = { circuit: 'CIRCUIT', p2p: 'RUN', trial: 'TIME TRIAL', built: 'BUILT RACEWAY', tube: 'TUBE TRIAL' };
-export const kindLabel = (v, m = null) => (v === 'tube' && m && !m.practice ? 'TUBE RACE' : KIND_LABEL[v] || 'RACE');
+const KIND_LABEL = { circuit: 'CIRCUIT', p2p: 'RUN', trial: 'TIME TRIAL', built: 'BUILT RACEWAY', tube: 'TUBE TRIAL', cloud: 'CLOUD RACE' };
+export const kindLabel = (v, m = null) => (v === 'tube' && m && !m.practice ? 'TUBE RACE' : v === 'cloud' && m && m.practice ? 'CLOUD TRIAL' : KIND_LABEL[v] || 'RACE');
 /** The discipline an event or a track of this kind belongs to. */
 export const disciplineOf = (m) => m.discipline || DISCIPLINE_OF[m.variant || (m.track && m.track.kind)] || 'ground';
 
@@ -196,6 +197,7 @@ export function hubKey(ui, k, m, now = 0) {
     if (!ev) return null;
     if (ev.locked) { say(ui, now, `NEEDS A ${LICENSES[ev.needs].name} LICENSE (CAREER PAGE)`); return null; }
     if (ev.failed) { say(ui, now, 'NO COURSE CAN BE LAID FOR THIS ONE'); return null; }
+    if (ev.discipline === 'cloud') return { do: 'start', event: ev, craft: null, laps: lapsChoosable(ev) ? lapsFor(ui, ev) : 0 }; // (a cloud race is flown in your own ship: no craft to choose)
     const c = m.crafts.findIndex((x) => x.selected);
     ui.pick = Math.max(0, c); ui.stage = 'craft';
   } else if (ui.page === TRACKS) {
