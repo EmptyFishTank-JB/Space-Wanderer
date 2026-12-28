@@ -1684,6 +1684,14 @@ that never moves off, its towers standing 10 km high on the horizon, sits 42 km 
 the survey put it) in its own heavy sea. The names are the survey's: the Tideglass reef, the Lanterntide lagoon, the Saltfold shelf, the
 Windward Reach, the Clearwater approach. There's nowhere to set the ship down yet (the islets are too small).
 
+**The ice giant beside Mavis 1102** (`src/space/authored.js` `ICE_GIANT`, `docs/ice-giant/README.md`): the next world out from Mavis 1102 is an ice
+giant in every galaxy, keeping the generated system's name for it (**Gauss 2724 f** in the Milky Way, remade from the small icy world generated there; where
+no world lies past Mavis, one is added). The owner's find's numbers: 10.61 Earth masses, 29,113 km, 0.51 g, 161 K, a 16.1-hour day, tilted 16°, no rings,
+one small icy moon. Light blue and turquoise, banded and streaked white, touches of lavender, sea green and gold, a faint dark storm at 24° S (looks.js
+`mavis_ice`, drawn on the card from orbit as Uranus and Neptune are); its air the giant air in its own colors, hazier and colder, methane taking the red
+out of the light deep down (card only). No fauna, no aerostats. The ports stay where they were (placed by the world as generated); a save sitting at the
+world it was made from keeps that world as generated until you leave the system (flight saves write `nextWorld`; the snapshot is version 13).
+
 **Kelvaris and Nyxar** (`src/space/authored.js`, stage W1 of `docs/worlds/kelvaris-nyxar-plan.md`; concept sheets
 `assets/concepts/kelvaris/` and `assets/concepts/nyxar/`) are two more worlds in the same system, put in after everything
 generated: **Kelvaris**, an ice moon of Mavis 1102 (483,500 km out, a 28-hour day, 0.9 g, thin air, 190 K), and

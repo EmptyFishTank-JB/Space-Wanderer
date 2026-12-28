@@ -16,6 +16,7 @@ import { typeOf } from './shiptypes.js';
 import { migrateFlightSave } from '../persist/rename-drives.js';
 import { packMarks, unpackMarks, wpNum, markById } from './waypoint.js';
 import { packPins, applyPins } from './terrain-version.js';
+import { iceGiantAt, keepNextWorld, nextWorldKept, releaseNextWorldsBut } from '../space/authored.js';
 
 export const FLIGHT_KEY = 'terrarium.flight';
 export const SAVE_VERSION = 1;
@@ -72,6 +73,8 @@ export function packSession(s, extra = {}) {
     ...clone(extra),
   };
   for (const k of MINE) out[k] = packCraft(s[k], names);
+  releaseNextWorldsBut(s.seed, s.systemId); // (a world kept as generated in a system you've since left: the ice giant's there when you come back)
+  out.nextWorld = nextWorldKept(s.seed, s.systemId) ? 'kept' : 'giant'; // (the world next out from Mavis 1102 as this flight has it: authored.js ICE_GIANT; a save from before it has none)
   const terrain = packPins(s); // (the worlds a craft of yours stands on, on a ground newer than version 1: terrain-version.js)
   if (terrain) out.terrain = terrain;
   return out;
@@ -88,9 +91,30 @@ export function validSave(o) {
     && o.ship && o.ship.fr && finite(o.ship.p) && finite(o.ship.v) && finite(o.ship.f) && finite(o.ship.u));
 }
 
-/** The flight again from its saved form: the scene rebuilt at the saved moment, every craft back with its spec. */
-export function unpackSession(o, space) {
+/**
+ * Whether a save sits at the world the ice giant beside Mavis 1102 was remade from, as it was generated (authored.js
+ * ICE_GIANT): a save from before the ice giant (no `nextWorld` in it) with a craft of yours in that world's frame or one
+ * of its moons', gliding down to it, its marks or probes or map run there, or it your target; or a mission of yours
+ * (`missions`: the career's) sending you there. A save written since says which it had ('kept' or 'giant').
+ */
+export function sitsAtNextWorld(o, space, missions = []) {
+  if (!o) return false;
+  if (o.nextWorld) return o.nextWorld === 'kept';
+  const at = iceGiantAt(o.seed, space);
+  if (!at || at.made !== 'remade' || at.systemId !== o.systemId) return false;
+  const id = at.bodyId, its = (x) => typeof x === 'string' && (x === id || new RegExp(`^${id}m\\d+$`).test(x)); // (it, or one of its generated moons)
+  for (const k of MINE) { const c = o[k]; if (c && ((c.fr && its(c.fr.id)) || (c.glide && its(c.glide.body)))) return true; }
+  if (its(o.target)) return true;
+  if (o.marks && Array.isArray(o.marks.list) && o.marks.list.some((m) => m && m.sys === o.systemId && its(m.body))) return true;
+  if ((o.probes || []).some((p) => p && (its(p.body) || its(p.bodyId)))) return true;
+  if (o.mapRuns && Object.keys(o.mapRuns).some(its)) return true;
+  return (missions || []).some((m) => m && !m.done && (!m.system || m.system === o.systemId) && m.target && its(m.target.bodyId));
+}
+
+/** The flight again from its saved form: the scene rebuilt at the saved moment, every craft back with its spec. `missions`: the career's (sitsAtNextWorld). */
+export function unpackSession(o, space, missions = []) {
   migrateFlightSave(o); // (a save from before the drives were renamed: its words brought up to date)
+  if (sitsAtNextWorld(o, space, missions)) keepNextWorld(o.seed, o.systemId); // (a save at the world the ice giant was made from: it stays as it was)
   const mt = o.mt0 + o.t;
   const scene = systemScene(o.seed, o.systemId, space, mt);
   scene.t = o.t;

@@ -423,7 +423,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   }
   /** The flight back as it was saved: the system at that moment, your craft, where you stood. */
   function restore(o) {
-    const s = unpackSession(o, data.space);
+    const s = unpackSession(o, data.space, profile.missions); // (a mission at the world the ice giant was made from keeps it as it was: savegame.js sitsAtNextWorld)
     s.sky = skyFor(s.seed, s.scene.sys, data.space);
     s.ship.type = s.ship.type || activeShip(profile).type;
     applyShip(s.ship);

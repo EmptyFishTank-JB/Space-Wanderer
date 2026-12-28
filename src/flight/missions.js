@@ -52,7 +52,14 @@ export function ports(scene) {
 }
 
 /** A world worth work: any but the star, the small bodies (Sol's moonlets, asteroids and comets: b.minor) and the frontier worlds set by hand (b.noPorts: their work is authored). */
-const major = (b) => b.kind !== 'star' && !(b.b && (b.b.minor || b.b.noPorts));
+const major = (b) => b.kind !== 'star' && !(b.b && (b.b.minor || (b.b.generated ? b.b.generated.noPorts : b.b.noPorts)));
+/**
+ * The boards are rolled on the worlds as they were generated: the ice giant beside Mavis 1102 was remade from a generated world (authored.js ICE_GIANT,
+ * its old record kept as `generated`), so it stays in the lists as what it was and every other job is as it was; a job that falls on it is made for
+ * it as it is now (a survey of its cloud tops, a canister off it), but for a ground sample, which is not offered.
+ */
+const remade = (b) => !!(b && b.b && b.b.generated);
+const wasSolid = (b) => (remade(b) ? !['gas_giant', 'ice_giant'].includes(b.b.generated.type) : solid(b));
 /** The ports a board sends work to from `port`: every other, but not a frontier station set by hand (so the boards are as they were before it). */
 const elsewhere = (scene, port) => ports(scene).filter((p) => p.id !== port.id && !p.frontier);
 
@@ -65,8 +72,8 @@ export function board(scene, port, mt, ctx = null) {
   const h = strHash(`${scene.sys.id}:${port.id}:board:${period}`);
   const others = elsewhere(scene, port);
   const worlds = scene.bodies.filter(major);
-  const ground = worlds.filter((b) => solid(b) && b.relief > 0);
-  const giants = worlds.filter((b) => !solid(b) && b.kind === 'planet' && b.kind !== 'star');
+  const ground = worlds.filter((b) => wasSolid(b) && (remade(b) || b.relief > 0));
+  const giants = worlds.filter((b) => !wasSolid(b) && b.kind === 'planet' && b.kind !== 'star');
   const aero = String(port.id).startsWith('spire:'); // (an aerostat's board: mostly the air below it)
   const out = [];
   for (let i = 0; i < 6; i++) {
@@ -129,7 +136,7 @@ export function board(scene, port, mt, ctx = null) {
   }
   if (ctx) out.push(...moreWork(scene, port, mt, ctx, period));
   out.push(...raceWork(scene, port, mt, period));
-  return out;
+  return out.filter((m) => !(m.kind === 'sample' && m.target && remade(scene.byId[m.target.bodyId]))); // (no ground to take cores from on a world remade as a giant since; its other jobs are made for it as it is)
 }
 
 /** Whether a settlement offers the built raceway: an ore-rich or volcanic world's, and about two in five of the others (by the settlement's own hash, so it is the same every visit). */

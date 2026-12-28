@@ -23,7 +23,7 @@ export const ALBEDO_LOOK = {
   io: 0.63, europa: 0.68, ganymede: 0.35, callisto: 0.13, amalthea: 0.06, mimas: 0.6, enceladus: 0.81, titan: 0.265, hyperion: 0.3,
   iapetus: 0.2, miranda: 0.2, triton: 0.76, pluto: 0.72, charon: 0.25, ceres: 0.04, vesta: 0.2, haumea: 0.5, makemake: 0.74,
   eris: 0.96, gonggong: 0.1, sedna: 0.3, comet: 0.04, asteroid: 0.1, icy: 0.5,
-  kelvaris: 0.32, nyxar: 0.45, mavis: 0.45, damian: 0.3,
+  kelvaris: 0.32, nyxar: 0.45, mavis: 0.45, damian: 0.3, mavis_ice: 0.32,
 };
 /** A generated world's Bond albedo by its type. */
 export const ALBEDO_TYPE = { gas_giant: 0.45, ice_giant: 0.3, earth_like: 0.3, water_world: 0.25, ammonia: 0.4, icy: 0.6, metal_rich: 0.08, high_metal: 0.12, rocky: 0.12 };

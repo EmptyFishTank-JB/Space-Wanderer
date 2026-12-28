@@ -56,7 +56,7 @@ export function packFrame(A, Fm, view, fade, out = new Float32Array(FRAME_FLOATS
   put('NZ', S.iLow, S.iMid, S.cLow, S.cMid);
   put('FT', S.foot, S.rollA, S.rollK, S.flash);
   put('DR', S.age, S.ageB, S.wNow, airPhase(S.tw));
-  put('DR2', airPhase(S.boil), Fm.hk, 0, 0);
+  put('DR2', airPhase(S.boil), Fm.hk, Math.min(1, Math.max(0, (Fm.W && Fm.W.methane) || 0)), 0); // (z: how much methane colors the deep light: an ice giant's weather, looks.js)
   put('OA', S.oA0, S.oA1, S.oA2); put('OB', S.oB0, S.oB1, S.oB2);
   put('EYE', ...Fm.OB); put('LB', ...Fm.Lb);
   put('CH', Fm.hR, Fm.hG, Fm.hB); put('CT', ...Fm.tr); put('CE', S.eR, S.eG, S.eB); put('CG', S.gcR, S.gcG, S.gcB);

@@ -244,6 +244,74 @@ export function coordsLine(ctx, K, y = 4, at = W / 2) {
   text(ctx, s, x + 3, top + 2, AMBER, 0.95);
   return top + 9;
 }
+/**
+ * The compass marks along the pitch ladder's horizon line: for each heading within 45 degrees of the nose's, every 5
+ * degrees, { deg (the heading), ph (its angle along the horizon as the ladder's `at` takes it: + toward `side`), tall
+ * (the tick's height, rad), label (N/E/S/W at the quarters, the number every 30, else none), quarter }. fwd and side are
+ * the ladder's level forward and its side (cross(up, fwd)). None right over a pole (no north). Pure.
+ */
+/**
+ * The ladder's heading frame: { hd (the level nose's heading, degrees), sgn (+1 if `side` is a quarter turn east of the
+ * nose, else -1) }, so heading deg lies at the ladder's angle sgn * (deg - hd) along the horizon; null right over a pole.
+ */
+export function headingFrame(hz, fwd, side) {
+  const up = hz.up, ax = hz.body && hz.body.axis;
+  if (!ax) return null;
+  let north = v3.sub(ax, v3.mul(up, v3.dot(ax, up)));
+  if (v3.len(north) < 1e-6) return null;
+  north = v3.norm(north);
+  const east = v3.cross(north, up), hd = (Math.atan2(v3.dot(fwd, east), v3.dot(fwd, north)) * 180) / Math.PI;
+  const sideHd = (Math.atan2(v3.dot(side, east), v3.dot(side, north)) * 180) / Math.PI;
+  return { hd, sgn: Math.sin(((sideHd - hd) * Math.PI) / 180) >= 0 ? 1 : -1 }; // (side is a quarter turn from fwd: which way)
+}
+/** A heading's angle along the ladder's horizon (rad, as `at` takes it), from headingFrame's answer. */
+export const headingPh = (F, deg) => (F.sgn * (((((deg - F.hd) % 360) + 540) % 360) - 180) * Math.PI) / 180;
+/**
+ * The meridians drawn on the ladder (owner, 2026-12-28): one every 30 degrees of heading, from the poles (straight up
+ * and down) toward the horizon, fading out before they reach it: { deg, ph, kind ('prime' for north, 'anti' for south,
+ * else 'line') }. Pure.
+ */
+export function ladderMeridians(F) {
+  if (!F) return [];
+  const out = [];
+  for (let deg = 0; deg < 360; deg += 30) out.push({ deg, ph: headingPh(F, deg), kind: deg === 0 ? 'prime' : deg === 180 ? 'anti' : 'line' });
+  return out;
+}
+/** How strongly a meridian shows at a pitch (degrees, either way): full near the pole, gone by MERIDIAN_FADE[0] from the horizon. */
+export const MERIDIAN_FADE = [14, 34];
+export const meridianFade = (pitchDeg) => clamp01((Math.abs(pitchDeg) - MERIDIAN_FADE[0]) / (MERIDIAN_FADE[1] - MERIDIAN_FADE[0]));
+export function horizonMarks(hz, fwd, side) {
+  const F = headingFrame(hz, fwd, side);
+  if (!F) return [];
+  const hd = F.hd, sgn = F.sgn;
+  const out = [], Q = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' };
+  for (let deg = 0; deg < 360; deg += 5) {
+    const rel = ((((deg - hd) % 360) + 540) % 360) - 180;
+    if (Math.abs(rel) > 45 || Math.abs(rel) < 4) continue; // (clear of the reticle in the middle)
+    const quarter = deg in Q, label = quarter ? Q[deg] : deg % 30 === 0 ? String(deg) : null;
+    out.push({ deg, ph: (sgn * rel * Math.PI) / 180, tall: deg % 10 === 0 ? 0.018 : 0.009, label, quarter });
+  }
+  return out;
+}
+/** The latitudes along the ladder: from (rad off the nose's line, past the rungs' ends at 0.16) to, and over what they fade in. */
+export const LATITUDE_FROM = 0.24, LATITUDE_TO = 1.5, LATITUDE_IN = 0.14;
+export const latitudeFade = (ph) => clamp01((ph - LATITUDE_FROM) / LATITUDE_IN);
+export const PITCH_GAP = 58; // (clear of the rungs and their numbers)
+/**
+ * Where the two pitch markers go (owner, 2026-12-28: they ride the ladder): on the rung through the nose, N its point on
+ * the screen and d ([dx, dy], unit) the way along that rung there, PITCH_GAP out each way; s the pitch's text. Each:
+ * { x, y, w (its backing box, upright, beyond the arrow), tip ([x, y]: the arrow's point), u ([x, y]: outward along the
+ * rung; the arrow points back along -u, at the nose) }. Pure.
+ */
+export function pitchMarkers(N, d, s) {
+  const w = textWidth(s) + 4, out = [];
+  for (const sgn of [-1, 1]) {
+    const u = [d[0] * sgn, d[1] * sgn], tip = [N[0] + u[0] * PITCH_GAP, N[1] + u[1] * PITCH_GAP];
+    const hx = Math.abs(u[0]) * (w / 2) + Math.abs(u[1]) * 4.5 + 1, c = [tip[0] + u[0] * (4 + hx), tip[1] + u[1] * (4 + hx)];
+    out.push({ x: Math.round(c[0] - w / 2), y: Math.round(c[1] - 4.5), w, tip, u });
+  }
+  return out;
+}
 export function ladder(ctx, cam, hz, nose, aim = null) {
   const up = hz.up, ax = aim ? aim.x : W / 2, ay = aim ? aim.y : H / 2;
   // (round the nose's heading, not the camera's: from behind the ship, the camera looks down at it)
@@ -277,8 +345,47 @@ export function ladder(ctx, cam, hz, nose, aim = null) {
       if (deg < 0) { for (let k = 0; k < 4; k += 2) { const p = at(th, sgn * (inner + ((outer - inner) * k) / 4)), q = at(th, sgn * (inner + ((outer - inner) * (k + 1)) / 4)); if (p && q) fline(p, q, 0.45); } }
       else fline(a, b, horizon ? 0.6 : 0.4);
       // a tick toward the horizon at each end, and the number
-      if (!horizon) { const tk = at(th - Math.sign(deg) * 0.025, sgn * outer), kb = fadeAt(b[0], b[1]); if (tk && kb > 0.02) line(ctx, col, b[0], b[1], tk[0], tk[1], 0.4 * kb); if (sgn > 0 && kb > 0.05 && b[0] > 4 && b[0] < W - 20 && b[1] > 4 && b[1] < H - 8) text(ctx, String(Math.abs(deg)), b[0] + 3, b[1] - 2, col, 0.55 * kb); }
+      if (!horizon) { const tk = at(th - Math.sign(deg) * 0.025, sgn * outer), kb = fadeAt(b[0], b[1]); if (tk && kb > 0.02) line(ctx, col, b[0], b[1], tk[0], tk[1], 0.4 * kb); if (sgn > 0 && kb > 0.05 && b[0] > 20 && b[0] < W - 20 && b[1] > 4 && b[1] < H - 8) { const lab = String(deg), lx = b[0] < a[0] ? b[0] - 3 - textWidth(lab) : b[0] + 3; text(ctx, lab, lx, b[1] - 2, col, 0.55 * kb); } } // (the number outside the rung's end, whichever side of the view that end is)
     }
+  }
+  // the compass on the horizon line (owner, 2026-12-28): a tick every 5 degrees of heading, taller every 10, the quarters
+  // lettered and every 30 numbered over it, sliding along the horizon as you turn (clear of the reticle in the middle)
+  // the latitudes (owner, 2026-12-28): each rung carried on round the view, fainter, starting only after a gap past the
+  // rung's end and fading in, so it never touches the rung (dashed below the horizon, as the rungs are)
+  for (let deg = -80; deg <= 80; deg += 10) {
+    if (!deg) continue;
+    const th = (deg * Math.PI) / 180;
+    for (const sgn of [-1, 1]) for (let i = 0, ph = LATITUDE_FROM; ph < LATITUDE_TO; i++, ph += 0.05) {
+      if (deg < 0 && i % 2 === 1) continue;
+      const p = at(th, sgn * ph), q = at(th, sgn * (ph + 0.05)), k = latitudeFade(ph + 0.025);
+      if (p && q && k > 0.02) fline(p, q, 0.2 * k);
+    }
+  }
+  // the meridians (fainter than the rungs), the prime one (north) amber and solid, the one opposite (south) blue and
+  // dotted, the rest faint green and dashed; each fading out well before the horizon; a cross at each pole
+  const HF = headingFrame(hz, fwd, side);
+  const MC = { prime: [255, 190, 90], anti: [120, 170, 255], line: col }, MA = { prime: 0.5, anti: 0.42, line: 0.22 };
+  for (const m of ladderMeridians(HF)) {
+    for (const s2 of [1, -1]) for (let i = 0, d = MERIDIAN_FADE[0]; d < 88; i++, d += 3) {
+      if (m.kind === 'line' && i % 2 === 1) continue; // (dashed)
+      if (m.kind === 'anti' && i % 3 !== 0) continue; // (dotted: short pieces, wide gaps)
+      const k = meridianFade(d + 1.5), p = at((s2 * d * Math.PI) / 180, m.ph), q = at((s2 * Math.min(88, d + 3) * Math.PI) / 180, m.ph);
+      if (p && q && k > 0.02) fline(p, q, MA[m.kind] * k, MC[m.kind]);
+    }
+  }
+  if (HF) for (const s2 of [1, -1]) {
+    const c = at((s2 * Math.PI) / 2, 0);
+    if (!c) continue;
+    const kb = fadeAt(c[0], c[1]);
+    if (kb < 0.02) continue;
+    line(ctx, col, c[0] - 4, c[1], c[0] + 4, c[1], 0.6 * kb); line(ctx, col, c[0], c[1] - 4, c[0], c[1] + 4, 0.6 * kb);
+    if (c[0] > 4 && c[0] < W - 30 && c[1] > 4 && c[1] < H - 8) text(ctx, s2 > 0 ? 'UP' : 'DOWN', c[0] + 6, c[1] - 3, col, 0.5 * kb);
+  }
+  for (const m of horizonMarks(hz, fwd, side)) {
+    const p = at(0, m.ph), q = at(m.tall, m.ph), kb = p ? fadeAt(p[0], p[1]) : 0;
+    if (!p || !q || kb < 0.02) continue;
+    line(ctx, col, p[0], p[1], q[0], q[1], 0.5 * kb);
+    if (m.label && kb > 0.05 && q[0] > 4 && q[0] < W - 12 && q[1] > 10 && q[1] < H - 4) text(ctx, m.label, Math.round(q[0] - textWidth(m.label) / 2), Math.round(q[1]) - 7, col, (m.quarter ? 0.8 : 0.55) * kb);
   }
   // gliding: the band the nose is kept in, its two limits across it, longer and bolder than the rungs, joined down either
   // side, so you see how far you can pull up before the glide breaks (red and flashing once you're past it)
@@ -306,11 +413,27 @@ export function ladder(ctx, cam, hz, nose, aim = null) {
   // the nose's pitch over the ground (gliding, and how far it can come up before the band's limit)
   const pitch = Math.round((Math.asin(Math.max(-1, Math.min(1, v3.dot(nose.f, up)))) * 180) / Math.PI);
   const s = `${pitch > 0 ? '+' : ''}${pitch}°`.replace('°', '');
-  box(ctx, Math.round(ax) + 10, Math.round(ay) + 5, textWidth(`PITCH ${s}`) + 4, 8); // (a dark backing, so a rung's tick can't turn its minus into a plus)
-  text(ctx, `PITCH ${s}`, Math.round(ax) + 12, Math.round(ay) + 6, col, 0.7);
+  // (owner, 2026-12-28: in place of one PITCH box, a marker either side of the reticle at the nose's level, each with
+  // the pitch on a dark backing, so a rung's tick can't turn its minus into a plus, and a caret pointing in at the nose)
+  // (they ride the rung through the nose: round the reticle as the ship rolls, the arrows turned along the rung, the
+  // numbers kept upright)
+  const thE = Math.asin(Math.max(-1, Math.min(1, v3.dot(nose.f, up)))), N = at(thE, 0), Np = at(thE, 0.05), Nm = at(thE, -0.05);
+  if (N && Np && Nm) {
+    let d = [Np[0] - Nm[0], Np[1] - Nm[1]];
+    const dl = Math.hypot(d[0], d[1]);
+    if (dl > 1e-6) {
+      d = [d[0] / dl, d[1] / dl];
+      for (const m of pitchMarkers(N, d, s)) {
+        box(ctx, m.x, m.y, m.w, 9);
+        text(ctx, s, m.x + 2, m.y + 2, col, 0.85);
+        const pp = [-m.u[1], m.u[0]];
+        for (let k = -2.5; k <= 2.5; k += 0.5) line(ctx, col, m.tip[0], m.tip[1], m.tip[0] + m.u[0] * 3 + pp[0] * k, m.tip[1] + m.u[1] * 3 + pp[1] * k, 0.85);
+      }
+    }
+  }
   // (the room left before the limit, not an order to pull up; on a dark backing so the band's lines and labels can't hide
   // it; across the reticle from the pitch, clear of the target's name)
-  if (G) { const r = G.room >= 0 ? `${Math.round(G.room)} TO LIMIT` : 'PAST THE LIMIT', rx = Math.round(ax) - 12 - textWidth(r), ry = Math.round(ay) + 6; box(ctx, rx - 2, ry - 1, textWidth(r) + 4, 8); text(ctx, r, rx, ry, G.room >= 0 ? [140, 190, 255] : [255, 110, 90], 0.8); }
+  if (G) { const r = G.room >= 0 ? `${Math.round(G.room)} TO LIMIT` : 'PAST THE LIMIT', rx = Math.round(ax) - Math.round(textWidth(r) / 2), ry = Math.round(ay) + 12; box(ctx, rx - 2, ry - 1, textWidth(r) + 4, 8); text(ctx, r, rx, ry, G.room >= 0 ? [140, 190, 255] : [255, 110, 90], 0.8); }
 }
 
 /**
