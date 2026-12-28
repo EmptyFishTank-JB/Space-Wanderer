@@ -7,7 +7,7 @@
 //   node tools/hd-showcase.mjs k4                   the 4K still (view --k4view, default rA)
 //   node tools/hd-showcase.mjs refinish             the stills and sheets again from the raw pictures kept (--raw DIR): the finish (bloom, glare) retuned without a render
 //   node tools/hd-showcase.mjs fly                  the flythrough (resumable: frames already made are kept, in --frames DIR)
-//   --out DIR (docs/hd-showcase)  --subs 4 (jittered sub-frames a still)  --fly-scale 4 (1280 x 720)  --fps 30  --seconds 8  --fly-subs 1  --frames DIR  --raw DIR (the unfinished pictures, kept: a still already there is not rendered again; --force does)  --png (stills as PNG too)
+//   --out DIR (docs/hd-showcase)  --subs 4 (jittered sub-frames a still)  --fly-scale 4 (1280 x 720)  --fps 30  --seconds 8  --fly-subs 1  --no-denoise (the video's light temporal denoise off: one sub-frame a frame leaves grain, which a real-time version's temporal filter would take)  --frames DIR  --raw DIR (the unfinished pictures, kept: a still already there is not rendered again; --force does)  --png (stills as PNG too)
 //   --realgpu (or SW_REAL_GPU=1): the machine's own card (tools/browser-launch.mjs); else SwiftShader. Times printed are the page's, whole frames.
 // Video and the JPEG stills by ffmpeg where it is on the PATH; without it the stills are PNG and the flythrough is left as PNG frames (and a note says so).
 import http from 'node:http';
@@ -226,7 +226,7 @@ try {
     if (made) timing.push({ what: `flythrough frame at scale ${FLY_SCALE}, ${FLY_SUBS} sub-frame(s)`, s: ms / made / 1000 });
     if (FFMPEG) {
       const mp4 = path.join(OUT, 'flythrough.mp4');
-      const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(FRAMES, 'f%04d.png'), '-c:v', 'libx264', '-preset', 'slow', '-crf', '21', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', mp4]);
+      const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(FRAMES, 'f%04d.png'), ...(args.includes('--no-denoise') ? [] : ['-vf', 'hqdn3d=3:3:6:6']), '-c:v', 'libx264', '-preset', 'slow', '-crf', '21', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', mp4]);
       console.log(r.status === 0 ? `  -> ${path.relative(ROOT, mp4)} (${(fs.statSync(mp4).size / 1e6).toFixed(1)} MB)` : `  ffmpeg failed: ${String(r.stderr).slice(0, 400)}`);
       const gif = path.join(OUT, 'flythrough-preview.webp');
       spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(FRAMES, 'f%04d.png'), '-vf', 'fps=15,scale=480:-1:flags=lanczos', '-c:v', 'libwebp_anim', '-q:v', '60', '-loop', '0', gif]);
