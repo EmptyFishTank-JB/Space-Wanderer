@@ -86,7 +86,7 @@ function tablesFor(W, g) {
   T = { B, h0, n, deck: F(n), low: F(n), haze: F(n), trough: F(n), deep: F(n), gas: F(n), sig: F(n), col: F(n), cap: F(n), far: F(n), ramp: F(n), layer: F(n), envW: F(n), inCl: F(n) };
   const fill = (s, cov) => smooth(0, 1, (s * cov - 0.22) / 0.38), raw = F(n);
   for (let i = 0; i < n; i++) {
-    const h = h0 + i * DH, L = layersAt(B, h), deep = deepSigma(B.deep, h);
+    const h = h0 + i * DH, L = layersAt(B, h), deep = deepSigma(B.deep, h) + (B.water ? B.water.sigma * L.water : 0); // (the water deck (layout 2: atmosphere.js LAYOUTS) with the murk: drawn as it is, a soft floor far under the decks)
     T.deck[i] = L.deck; T.low[i] = L.low; T.haze[i] = L.haze; T.trough[i] = L.trough; T.deep[i] = deep;
     T.gas[i] = Math.min(0.006, 0.0015 * Math.exp(-h / (28 * k))); // (the clear gas itself: a faint blue-gray, by its pressure)
     // (all but the main deck: its column's worked out for where its own top is, below)

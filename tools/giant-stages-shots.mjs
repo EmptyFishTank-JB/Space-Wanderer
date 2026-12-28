@@ -57,6 +57,7 @@ try {
   for (const n of list) {
     const r = await p.evaluate(([n, o]) => window.giantShots.shot(n, o), [n, { reps, post: off ? { giantAir2: false } : {} }]);
     if (r.error) { console.log(`no card: ${r.error}`); failed = true; break; }
+    if (r.skip) { console.log(`${n}  skipped: ${r.skip}`); continue; }
     const img = decodePng(Buffer.from(r.url.split(',')[1], 'base64')), W = img.w * K, H = img.h * K, data = new Uint8Array(W * H * 4);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) data.set(img.data.subarray((((y / K) | 0) * img.w + ((x / K) | 0)) * 4, (((y / K) | 0) * img.w + ((x / K) | 0)) * 4 + 4), (y * W + x) * 4);
     const file = path.join(outDir, `${tag ? `${tag}-` : ''}${n.replace(':', '-')}.png`);

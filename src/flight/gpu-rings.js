@@ -79,7 +79,7 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
  * view's axes (forward, right, up: a pixel's ray is (1, dx, dy)), the light the same, the light's strength on the plane.
  *   [0] W, H, FOCAL, 0         [1] the box x0, y0, x1, y1      [2] the eye from the world's middle (radii), the radius (km)
  *   [3] the axis, the eye's height over the plane (radii)      [4] the light, 0.5 + 0.5 |light . axis|
- *   [5] inner, outer (radii), bands, gaps      [6] ringlets, 1 where it has bands, the light . the axis (signed: which side of the sheet the sun is on), 0      [7] the tint, the star's angular radius (tan)
+ *   [5] inner, outer (radii), bands, gaps      [6] ringlets, 1 where it has bands, the light . the axis (signed: which side of the sheet the sun is on), 1 seen from inside the air      [7] the tint, the star's angular radius (tan)
  * view: { W, H, FOCAL, cam: { f, r, u } }.
  */
 export function packRing(plan, view, out = new Float32Array(RING_FLOATS)) {
@@ -92,7 +92,7 @@ export function packRing(plan, view, out = new Float32Array(RING_FLOATS)) {
   put(HEAD.AXIS, S.fA, S.rA, S.uA, S.ocA / R);
   put(HEAD.LIGHT, ...ax(S.Ld), 0.5 + 0.5 * Math.abs(dot(S.Ld, S.ringA)));
   put(HEAD.EDGES, G.inner, G.outer, G.bands ? G.bands.length : 0, G.bands ? (G.gaps || []).length : 0);
-  put(HEAD.KIND, G.ringlets || 0, G.bands ? 1 : 0, dot(S.Ld, S.ringA));
+  put(HEAD.KIND, G.ringlets || 0, G.bands ? 1 : 0, dot(S.Ld, S.ringA), plan.inAir ? 1 : 0); // (w: seen from inside a giant's air, the card's own: the sheet as opaque as the way's slant through it makes it)
   put(HEAD.TINT, ...G.tint, S.sunTan || 0);
   return out;
 }

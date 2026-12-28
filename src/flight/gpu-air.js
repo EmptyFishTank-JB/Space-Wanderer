@@ -15,6 +15,7 @@ import { airPhase } from './card-time.js';
 import { airTables, AIR_NOISE, AIR_NP, airLitK, AIR_DH } from './haze.js';
 import { DARK_KM } from './atmosphere.js';
 import { auroraVec4s, auroraSeen } from './aurora.js';
+import { apCoeffs, AP, ringShadowTable } from './giant-scale.js';
 
 /** Steps a ray takes at most: the processor's 40 (48 in a storm, whose towers want shorter steps) and the tail that takes the rest of the way: layers 0..48. */
 export const CAP_NORMAL = 40, CAP_STORM = 48, NLAYER = CAP_STORM + 1;
@@ -36,7 +37,7 @@ export const NOISE_W = 1024, NOISE_H = 32, NOISE_SIDE = 32;
 /** A grid point's slow settings in the card's texture: 6 texels of 4 floats (haze.js NP = 22 numbers, then the light's share by the star's height, then a spare). */
 export const PROP_TEXELS = 6;
 /** The frame block's vec4s, by name (the shader's #defines are made from these). */
-export const UI = { TAB: 0, DECK: 1, LOW: 2, HZT: 3, HZM: 4, NZ: 5, FT: 6, DR: 7, DR2: 8, OA: 9, OB: 10, EYE: 11, LB: 12, CH: 13, CT: 14, CE: 15, CG: 16, CA: 17, CS: 18, GRID: 19, GRID2: 20, GRID3: 21, CAMF: 22, CAMR: 23, CAMU: 24, RT: 25, SPH: 26, FADE: 27, AUR0: 28, AUR1: 29, AUR2: 30, AUR3: 31, N: 32 }; // (AUR0-3: the auroras, aurora.js auroraVec4s)
+export const UI = { TAB: 0, DECK: 1, LOW: 2, HZT: 3, HZM: 4, NZ: 5, FT: 6, DR: 7, DR2: 8, OA: 9, OB: 10, EYE: 11, LB: 12, CH: 13, CT: 14, CE: 15, CG: 16, CA: 17, CS: 18, GRID: 19, GRID2: 20, GRID3: 21, CAMF: 22, CAMR: 23, CAMU: 24, RT: 25, SPH: 26, FADE: 27, AUR0: 28, AUR1: 29, AUR2: 30, AUR3: 31, AP0: 32, AP1: 33, AP2: 34, RNG: 35, N: 36 }; // (AUR0-3: the auroras, aurora.js auroraVec4s; AP0-2 the aerial perspective and RNG the rings' shadow: giant-scale.js)
 export const FRAME_FLOATS = UI.N * 4;
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -72,6 +73,14 @@ export function packFrame(A, Fm, view, fade, out = new Float32Array(FRAME_FLOATS
   const O = Fm.O;
   put('SPH', dot(O, f), dot(O, r), dot(O, u), dot(O, O) - Fm.R * Fm.R);
   auroraVec4s(Fm.aurora && Fm.OB && auroraSeen(Fm.aurora, Fm.OB, Fm.R) ? Fm.aurora : null, Fm.mt || 0).forEach((a, i) => put(`AUR${i}`, ...a)); // (the auroras seen from inside the air: the over pass's sky)
+  // (card only, its stages 2 to 5: the air at its true scale, giant-scale.js. The aerial perspective: the clear gas's and the haze's extinction and what they scatter, per km at
+  // 1 bar, their scale height; its light; where the decks' fine detail fades out. The rings' shadow: their edges (km) and whether the table's fourth row holds them)
+  if (Fm.fx2 && Fm.W) {
+    const C = apCoeffs(B, Fm.W, Fm.g || 24);
+    put('AP0', ...C.ext, C.H); put('AP1', ...C.sca, AP.bright * 255); put('AP2', AP.farKm[0] * B.k, AP.farKm[1] * B.k, C.hazeTop, C.rayShare);
+  }
+  const RG = Fm.fx2 && Fm.ringG;
+  if (RG) put('RNG', RG.inner * Fm.R, RG.outer * Fm.R, 0, 1);
   put('FADE', fade, Fm.fx2 ? 1 : 0); // (y: the card's own stages 2 to 5 on: light with depth, shadows, glow; off draws the ported march, for the parity page)
   return out;
 }
@@ -102,6 +111,27 @@ export function packTables(T) {
   P = { tab, colD, n, dn };
   tabCache.set(T, P);
   return P;
+}
+const ringTabs = new Map();
+/**
+ * The layers' tables with a fourth row (n x 4 RGBA32F): the rings' shadow by radius (giant-scale.js ringShadowTable, n texels over the ring's edges: the optical depth the star's
+ * light sees there), read by the air wherever it is lit (gpu-air-glsl.js ringSun). G: the ring (celestial.js ringGeom), or null (the row left empty). Made once a table and ring.
+ */
+export function packTablesRing(T, G, key = '') {
+  const P = packTables(T);
+  if (!G) return { ...P, tab4: P.tab4 || (P.tab4 = (() => { const a = new Float32Array(P.n * 4 * 4); a.set(P.tab); return a; })()) };
+  const k = `${key}:${P.n}:${G.inner}:${G.outer}`;
+  let a = ringTabs.get(k);
+  if (!a || a.src !== P.tab) {
+    const row = ringShadowTable(G, P.n);
+    a = new Float32Array(P.n * 4 * 4);
+    a.set(P.tab);
+    for (let i = 0; i < P.n; i++) a[(3 * P.n + i) * 4] = row[i];
+    a.src = P.tab;
+    if (ringTabs.size > 8) ringTabs.delete(ringTabs.keys().next().value);
+    ringTabs.set(k, a);
+  }
+  return { ...P, tab4: a };
 }
 /** The noise table's bytes in the order the texture reads them (the same: x + 32 y + 1024 z, as 1024 wide and 32 high). */
 export const noiseBytes = () => AIR_NOISE;

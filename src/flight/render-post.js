@@ -598,7 +598,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     if (!this.airRingsOk(S)) return false;
     const R = this.R;
     try {
-      gpuRings().over(this.forCard(), planRing({ ...S, ringsOnly: false }, { W: R.w, H: R.h, rings: true }), { W: R.w, H: R.h, FOCAL: R.focal, cam: o.cam });
+      gpuRings().over(this.forCard(), { ...planRing({ ...S, ringsOnly: false }, { W: R.w, H: R.h, rings: true }), inAir: true }, { W: R.w, H: R.h, FOCAL: R.focal, cam: o.cam }); // (inAir: the sheet's slant, gpu-rings.js)
       this.leftovers.airRings = (this.leftovers.airRings || 0) + 1;
       return true;
     } catch (e) { this.gpuProblem(e); return false; }
@@ -629,7 +629,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     try {
       const t0 = performance.now();
       // (the card's own settings, its stages 2 to 5 (gpu-air-glsl.js): rays finer than the processor's, 3 px at 1x (107 x 60), the grid of settings about as many points; the processor's Fm is left as it was, for the way back)
-      if (!(this.o.post && this.o.post.giantAir2 === false)) Fc = { ...Fm, fx2: true, step: Math.max(2, Math.round(Fm.step * 0.75)), G: 6, airDefs: (this.o.post && this.o.post.airDefs) || '' }; // (airDefs: the march's defines, gpu-air-glsl.js marchFs: 'AIR_NT8' the stage 5 noise, for before and after on a card)
+      if (!(this.o.post && this.o.post.giantAir2 === false)) Fc = { ...Fm, fx2: true, step: Math.max(2, Math.round(Fm.step * 0.75)), G: 6, airDefs: (this.o.post && this.o.post.airDefs) || '' , ringG: this.airRingOf(b) }; // (airDefs: the march's defines, gpu-air-glsl.js marchFs: 'AIR_NT8' the stage 5 noise, for before and after on a card)
       A.prepare(Fc);
       GA.march(A, Fc, { w: Fc.w, h: Fc.h, focal: Fc.focal, cx: Fc.w / 2, cy: Fc.h / 2, cam: { f: Fc.f, r: Fc.r, u: Fc.u } }, Fc.fade || 0);
       GA.ok();
@@ -644,6 +644,13 @@ export class GraphicsRenderer extends SpaceRenderer {
     A.through = (x, y, s) => this.airProbe(x, y, s)[3];
     A.fog = (x, y, s, out) => { const q = this.airProbe(x, y, s); out[0] = q[0]; out[1] = q[1]; out[2] = q[2]; out[3] = q[4]; return out; };
     this.leftovers.air = (this.leftovers.air || 0) + 1;
+  }
+  /** A giant's rings for the card's air (their shadow on the decks: giant-scale.js), in its radii (celestial.js ringGeom), kept a giant at a time; null for none. */
+  airRingOf(b) {
+    if (!b || !b.rings || !b.b) return null;
+    const seed = this.o && this.o.scene ? this.o.scene.texSeed : undefined, key = `${b.id}:${seed}`;
+    if (!this.airRingG || this.airRingG.key !== key) this.airRingG = { key, G: ringGeom(b.b, seed) };
+    return this.airRingG.G;
   }
   /** The air before what is s km along pixel (x, y)'s way, from one ray marched on its own through that pixel: [light r, g, b, T (what gets through), T times the floor's share]. */
   airProbe(x, y, s) {
