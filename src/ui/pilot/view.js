@@ -24,6 +24,7 @@ import { btOf } from '../../flight/roverbody.js';
 import { newRoverScreens, drawRoverScreens, roverScreensDue } from '../../flight/roverscreens.js';
 import { glassData, drawGlassHud, lensK, lensStep } from '../../flight/glasshud.js';
 import { hudColor } from '../../vehicles/beetle-hud-layout.js';
+import { drawRoverHud } from '../../flight/roverhud.js';
 import { beetleOn } from '../../vehicles/trailglass-draw.js';
 import { beetleModel } from '../../vehicles/trailglass.js';
 import { marksOn, markPos, markable } from '../../flight/waypoint.js';
@@ -160,9 +161,9 @@ export function viewOps(pl) {
   /** The Beetle's windshield readouts, drawn from the rover's numbers (src/flight/roverscreens.js): its live textures, the model draws them on the glass where the layout puts them. */
   function roverScreens(c) {
     // (the cab HUD's placement and the render scale make its textures: made again when either changes; the finer the picture, the finer the font and the gauges: src/flight/hudfont.js)
-    const hs = (() => { const v = gfx('renderScale') === 'auto' ? gfxLive.scale : gfx('renderScale'); return v >= 3 ? 3 : v >= 2 ? 2 : v >= 1.5 ? 1.5 : 1; })(), holo = cabHud() === 'hologram', lens = lensK(fovRad()), cfg = `${hs}|${holo}|${lensStep(fovRad())}`; // (and the FIELD OF VIEW: a texel to a picture pixel at its lens)
+    const hs = (() => { const v = gfx('renderScale') === 'auto' ? gfxLive.scale : gfx('renderScale'); return v >= 3 ? 3 : v >= 2 ? 2 : v >= 1.5 ? 1.5 : 1; })(), place = cabHud(), holo = place === 'hologram', screen = place === 'screen', lens = lensK(fovRad()), cfg = `${hs}|${place}|${lensStep(fovRad())}`; // (and the FIELD OF VIEW: a texel to a picture pixel at its lens; screen: the flat display, src/flight/roverhud.js)
     if (pl.session.roverScreens && pl.session.roverScreens.cfg !== cfg) pl.session.roverScreens = null;
-    const S = pl.session.roverScreens || (pl.session.roverScreens = Object.assign(newRoverScreens(beetleModel() && beetleModel().layout, hudStyle(), { scale: hs, holo, lens }), { cfg }));
+    const S = pl.session.roverScreens || (pl.session.roverScreens = Object.assign(newRoverScreens(beetleModel() && beetleModel().layout, hudStyle(), { scale: hs, holo, screen, lens }), { cfg }));
     // (the aft camera drawn by the card into its own texture, card-feed.js: the tile samples it there, nothing read back; else the processor's picture, read for the tile)
     const onCard = !!(rearFeed && rearFeed.on === pl.session.t && rearFeed.ok);
     S.tex.aft_camera.feed = onCard ? rearFeed : null;
@@ -180,8 +181,20 @@ export function viewOps(pl) {
   const tileData = (c) => ({ speed: (c.speedRover || 0) * 1000, top: (c.spec.vmax || 0.025) * 1000, hull: c.hull ?? 1, pips: c.pips, steer: c.wheelSteer || 0, travel: c.wheelTravel, scan: pl.waveScan(c), lift: pl.roverLift(c), t: pl.session.t });
   /** The glass HUD (src/flight/glasshud.js) on the screens S: what the screen HUD says in the cockpit view, drawn on the windshield's textures; the HUD's own options of this frame (cabGlass, set where the view is drawn). */
   function glassOn(c, S) {
-    if (pl.session.cabGlass) { const sc = pl.session.scene, w = pl.W(c), gd = glassData(pl.session.cabGlass, glassInputs(w, groundUnder(sc, w.p), Math.abs(c.speedRover || 0) * 1000, pl.session.t, (beetleModel() && beetleModel().layout.readouts.seen_from) || ROVER_EYE)); S.glass.hud = hudColor(beetleModel() && beetleModel().layout, hudStyle()); drawGlassHud(S.glass, gd, pl.session.t); }
+    if (pl.session.cabGlass && !S.screen) { const gd = glassOf(c, pl.session.cabGlass); S.glass.hud = hudColor(beetleModel() && beetleModel().layout, hudStyle()); drawGlassHud(S.glass, gd, pl.session.t); } // (the screen display draws its own, roverHud)
     return S;
+  }
+  /** What the cab HUD says (glasshud.js glassData) from the HUD's options o of this frame. */
+  function glassOf(c, o) { const sc = pl.session.scene, w = pl.W(c); return glassData(o, glassInputs(w, groundUnder(sc, w.p), Math.abs(c.speedRover || 0) * 1000, pl.session.t, (beetleModel() && beetleModel().layout.readouts.seen_from) || ROVER_EYE)); }
+  /**
+   * The rover's HUD as a flat display on the screen (CAB HUD: SCREEN, the default; src/flight/roverhud.js), where the cab's own HUD holds the ship HUD off (cabGlass, the cockpit view of the
+   * real model on the card): drawn on the UI layer after the view. wheel: the hold menu, if a button is held. Does nothing for the glass and the hologram (they are drawn in the cab).
+   */
+  function roverHud(ui, c, cam, wheel = null) {
+    const o = pl.session.cabGlass;
+    if (!o || c.kind !== 'rover' || cabHud() !== 'screen') return false;
+    drawRoverHud(ui, o, glassOf(c, o), tileData(c), cam, { wheel });
+    return true;
   }
   let rearFeed = null;
   /**
@@ -509,5 +522,5 @@ export function viewOps(pl) {
     if (!bay) return null;
     return { bay, out: !!r, why: r ? null : deployWhy(profile) || pl.roverBlocked(), recall: !!r && !recallWhy(pl.session, pl.W), text: r ? `BEETLE ${fmtDist(v3.len(v3.sub(pl.W(r).p, pl.W(pl.session.ship).p)))}` : null };
   }
-  return { camera, camera0, flightLag, models, renderOpts, postOpts, gpuFrameOn, frameQuant, outside, spaceView, groundPointOf, beetleState, cardRear };
+  return { camera, camera0, flightLag, models, renderOpts, postOpts, gpuFrameOn, frameQuant, outside, spaceView, groundPointOf, beetleState, cardRear, roverHud };
 }

@@ -120,7 +120,7 @@ test('the card gets the panels: readoutPolys in the hologram placement are the p
   assert.ok(polys.every((p) => p.tex && p.tex.w >= 8), 'each with its live texture');
   const holo = polys.find((p) => p.part === 'readout_nav'), eye = beetleModel().layout.readouts.seen_from;
   assert.ok(Math.hypot(holo.pts[0][0] - eye[0], holo.pts[0][1] - eye[1]) < 0.85);
-  assert.equal(cabHud(), 'hologram'); setCabHud('glass'); assert.equal(cabHud(), 'glass'); setCabHud('nope'); assert.equal(cabHud(), 'glass'); setCabHud('hologram');
+  assert.equal(cabHud(), 'screen'); setCabHud('glass'); // (the default is the flat screen display since the owner's call of 2026-12-28, the hologram parked: docs/rover-hud/README.md) assert.equal(cabHud(), 'glass'); setCabHud('nope'); assert.equal(cabHud(), 'glass'); setCabHud('hologram');
 });
 
 test('the owner\'s six tiles at 2x: drawn with the finer font, in the same pixels; the aft camera\'s every texel samples the picture', () => {

@@ -13,6 +13,15 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 
 ---
 
+## 2026-12-28, owner: the Beetle's HUD is a flat display on the screen; the hologram is parked
+
+- **The owner:** "can you task an agent to redesign the hud for the rover? The hud used is horribly in the way of the entire view. Just make it a display on screen in lieu of the hologram that we were going for. We'll work on it again later."
+- **Decided:** the cab HUD's placement gets a third value, `screen`, and it is the default (`CAB_HUDS = ['screen', 'glass', 'hologram']`, `src/render/graphics.js`). In the Beetle's cockpit view it draws everything the hologram and the glass said flat on the UI layer, in the ship HUD's look, kept to the edges and corners: the waypoint top left, the compass tape top middle, the status and flags top right, the message panel bottom left, the instruments bottom right (`src/flight/roverhud.js`). The middle of the view holds only a small reticle and the small marks on the world itself (the waypoint's diamond, the ship, the target's brackets). **Why:** the owner's call; the hologram's twelve panels covered the middle of the view.
+- **The aft camera stays in the cab as a small monitor at the right edge** (`SCREEN_TILES`, `src/vehicles/beetle-hud-layout.js`), not a picture on the UI layer. **Why:** the card draws the aft camera's picture into the tile's texture (zero readbacks); putting it on the 2D layer would need a readback every few frames or a new screen-space pass. *Rejected:* dropping the aft camera (it is information the old HUD gave).
+- **The hologram is parked, not deleted:** all of its code is kept and `?cabhud=hologram` brings it back (TODO: "Rover hologram HUD: parked (owner 2026-12-28), revisit later"). The glass placement stays too.
+- **The chase view is left as it was:** the rover never had the hologram there; it keeps the flat flight HUD it always had, and the ship's flight HUD is not touched. The processor's flat cab (the Beetle model off, or no card frame) is unchanged too.
+*Source: the owner (2026-12-28); the layout and the aft monitor are Claude's. Details: `docs/rover-hud/README.md`.*
+
 ## 2026-12-27, Claude: stage 3's rocks are a pool on the cube-face lattice, LODs switch under half a pixel, crater decals shade only
 
 - **A rock is a pool shape on the cube-face lattice** (`rock-pool.js`): a radius for each vertex of `cubesphere.js`'s tangent-warped cube, sampled at 5, 3, 2 and 1 cells a face edge (300, 108, 48 and 12 triangles; the middle LOD 36%). The card works the vertices out from the same radii and sums, and the touch tests the finest LOD in the shape's frame, so what is felt is what is drawn. **Why:** one function gives every LOD and its error, and nothing is stored per rock. **Rejected:** per-rock meshes in a table (the old `rockOf` shape table: a row per rock, unique shapes), and Blender-made meshes loaded from files (the owner's "generated, not stored"; `tools/blender/rock_pool_preview.py` only shows them).

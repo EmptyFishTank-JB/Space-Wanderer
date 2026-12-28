@@ -58,3 +58,11 @@ export function hudColor(layout, style = 'classic') {
 export const HOLO = { radius: 0.62, markerRadius: 0.67, rake: 1.0, lean: 5, area: { right_degrees: [-26, 28], up_degrees: [-9.5, 11] } };
 /** The distance along the ray at (up degrees) to the hologram surface of horizontal radius R0: R0 / (1 + rake tan up) / cos up. */
 export const holoDist = (R0, upDeg, rake = HOLO.rake) => { const b = upDeg * Math.PI / 180; return Math.min(R0 + 0.18, R0 / (1 + rake * Math.tan(b)) / Math.cos(b)); }; // (not farther than 0.18 m past the radius, low in the view)
+
+/**
+ * The screen display's (CAB HUD: SCREEN, src/flight/roverhud.js) one piece in the cab: the aft camera's tile as a small flat monitor at the right edge of the view, a little under the eye's level,
+ * facing the eye (the card draws its picture into the tile, zero readbacks, so it stays a quad in the cab, not a UI picture). Everything else is flat on the UI layer. `radius`: m from the eye, nearer than
+ * the windshield and the A-pillar so nothing of the cab cuts it; `rake` 0 and `lean` 0: square to the eye.
+ */
+export const SCREEN_TILES = { aft_camera: { right_degrees: 28.5, up_degrees: -5, width_at_1m: 0.2, height_at_1m: 0.092 } };
+export const SCREEN_MONITOR = { radius: 0.5, rake: 0, lean: 0 };

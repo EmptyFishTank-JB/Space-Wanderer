@@ -5,6 +5,7 @@
 import { glassWxNow } from '../flight/gpu-wx-ground-glsl.js';
 import { beetleModel, beetlePolys, rigOf, posePoly, restState, readoutTiles, hudGrid, holoTiles, holoGrid, BEETLE } from './trailglass.js';
 import { lodPlan } from '../models/hdm.js';
+import { SCREEN_TILES, SCREEN_MONITOR } from './beetle-hud-layout.js';
 
 /** Whether the Beetle model replaces the hand-coded rover: on unless the page asks ?beetle=classic (or the module has not loaded: the hand-coded one is drawn till it has). */
 let classic = null;
@@ -67,16 +68,17 @@ export function kitPolys(kit, M) {
 }
 
 const readoutCache = new WeakMap();
-let tilesAt = null, gridAt = null, holoAt = null, holoGridAt = null;
+let tilesAt = null, gridAt = null, holoAt = null, holoGridAt = null, screenAt = null;
 /** The windshield readouts as quads, each with its live texture (src/flight/roverscreens.js newRoverScreens): where the layout puts them on the bent glass, turned to the driver's eye. */
 export function readoutPolys(screens) {
   let out = readoutCache.get(screens);
   if (out) return out;
   const model = beetleModel();
   const holo = !!(screens.glass && screens.glass.holo); // (the hologram placement: flat panels floating in the cab, trailglass.js holoTiles; else the glass's)
-  if (holo) { if (!holoAt) holoAt = holoTiles(model); } else if (!tilesAt) tilesAt = readoutTiles(model, beetlePolys({ level: 'near', glass: true }).filter((p) => p.part === 'cab_glass'));
+  const flat = !!(screens.screen || (screens.glass && screens.glass.screen)); // (the screen display, src/flight/roverhud.js: only the aft camera's monitor is in the cab, no marker sheet)
+  if (flat) { if (!screenAt) screenAt = holoTiles(model, { ...SCREEN_MONITOR, tiles: SCREEN_TILES }); } else if (holo) { if (!holoAt) holoAt = holoTiles(model); } else if (!tilesAt) tilesAt = readoutTiles(model, beetlePolys({ level: 'near', glass: true }).filter((p) => p.part === 'cab_glass'));
   out = [];
-  for (const [name, t] of Object.entries(holo ? holoAt : tilesAt)) {
+  for (const [name, t] of Object.entries(flat ? screenAt : holo ? holoAt : tilesAt)) {
     const tex = screens.tex[name];
     if (!tex) continue;
     const [a, b, c] = t.corners, n0 = [(b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])], l = Math.hypot(...n0) || 1;
@@ -84,7 +86,7 @@ export function readoutPolys(screens) {
   }
   // the glass HUD's marker sheet: a grid of quads on the glass over the HUD area, its texels running in degrees from the eye (trailglass.js hudGrid; src/flight/glasshud.js draws the markers in it)
   const mk = screens.tex.hud_markers, area = screens.glass && screens.glass.area;
-  if (mk && area) {
+  if (mk && area && !flat) {
     let grid;
     if (holo) { if (!holoGridAt) holoGridAt = holoGrid(model, area); grid = holoGridAt; } else { if (!gridAt) gridAt = hudGrid(model, beetlePolys({ level: 'near', glass: true }).filter((p) => p.part === 'cab_glass'), area); grid = gridAt; }
     for (const q of grid.quads) {

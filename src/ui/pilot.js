@@ -1696,7 +1696,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     return null;
   }
   // the view: the camera and its lag, the models drawn, the lamps, the renderer's options, the outside and space views (src/ui/pilot/view.js)
-  const { camera, camera0, flightLag, models, renderOpts, postOpts, gpuFrameOn, frameQuant, outside, spaceView, groundPointOf, beetleState, cardRear } = viewOps(pl);
+  const { camera, camera0, flightLag, models, renderOpts, postOpts, gpuFrameOn, frameQuant, outside, spaceView, groundPointOf, beetleState, cardRear, roverHud } = viewOps(pl);
 
   let mouseUi = null; // where the pointer is on the UI layer (while it isn't captured for flying), and when
   // ───────── the panels ─────────
@@ -1909,7 +1909,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const fc = session.fcam, wheel = !panel && !fc && comboHud(placeOf(c));
     if (fc) drawCamNote(ui, fc);
     let hudDrew = null; // (the style that drew the HUD: a new style draws the hold menu itself)
-    if ((!panel || ['nav', 'ship', 'comms', 'role'].includes(panel.kind)) && !(fc && !fc.hud) && !(draw && session.cabGlass)) { const o = hudOpts(c, cam); if (wheel) { o.help = null; o.holdWheel = wheel; } hudDrew = drawHudAny(ui, o); }
+    if ((!panel || ['nav', 'ship', 'comms', 'role'].includes(panel.kind)) && !(fc && !fc.hud) && !(draw && session.cabGlass)) { const o = hudOpts(c, cam); if (wheel) { o.help = null; o.holdWheel = wheel; } hudDrew = drawHudAny(ui, o); } else if ((!panel || ['nav', 'ship', 'comms', 'role'].includes(panel.kind)) && !(fc && !fc.hud) && draw) roverHud(ui, c, cam, wheel); // (the rover's flat screen HUD where its cab's HUD holds this one off: src/flight/roverhud.js)
     // the docked menu, over the dashboard's middle: up by itself on a port's pad, fading as it comes and goes
     dock.boxes = c === session.ship && !panel && !fc && session.at && dock.a > 0.02 ? drawDockMenu(ui, { items: dockState(), sel: dock.sel, a: dock.a, header: dockHeader(), info: dock.note && now() < dock.noteUntil ? dock.note : null }, UI.UW, UI.UH) : [];
     if (wheel && (hudDrew === null || hudDrew === 'classic')) drawComboHud(ui, wheel, Math.round(UI.UW / 2), wheelY(UI.UH));
