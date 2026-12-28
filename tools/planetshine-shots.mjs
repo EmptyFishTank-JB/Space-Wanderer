@@ -2,7 +2,7 @@
 // station) held still near a world, drawn twice from the very same state: the PLANETSHINE row off (before: the star and the space's ambient, as the game had it) and on (after:
 // the world's own light on it, and its shadow). Each scene's frame numbers (the lights, their colors and sizes, the star's share seen) are read from the renderer's stats.
 //
-//   node tools/planetshine-shots.mjs [--only neptune-back,neptune-side,earth-day,earth-term,earth-shadow,mars,saturn,moon,station] [--out docs/planetshine] [--scale 3] [--realgpu] [--time]
+//   node tools/planetshine-shots.mjs [--only neptune-back,neptune-side,ice-giant,earth-day,earth-term,earth-shadow,mars,saturn,moon,station] [--out docs/planetshine] [--scale 3] [--realgpu] [--time]
 //     --time    also the frame's time off and on, medians over frames each closed by gl.finish (on SwiftShader: for shape only)
 //   -> <out>/<scene>-before.png, -after.png, <out>/sheet.png (before | after, a row a scene), numbers.json
 // Playwright from $PLAYWRIGHT or /opt/node-tools/node_modules/playwright; without it, 'skipped' and exit 0.
@@ -115,6 +115,8 @@ const SCENES = {
   'earth-shadow': { system: 'real:sol', setup: (p) => orbit(p, { body: 'earth', sun: -0.45, altKm: 420, cam: [0.4, -0.6, 1], dist: 260 }) },
   // Mars by day
   mars: { system: 'real:sol', setup: (p) => orbit(p, { body: 'mars', sun: 0.75, altKm: 300, cam: [0.1, -0.2, 1], dist: 170, aim: 0.22, fov: 1.6, roll: 0.95 }) },
+  // the ice giant beside Mavis 1102 (Gauss 2724 f in the Milky Way: authored.js ICE_GIANT), the ship 1500 km over its day side, its underside lit pale blue
+  'ice-giant': { system: 'mw1:-1.0.0.11', setup: (p) => orbit(p, { body: 'p5', sun: 0.7, altKm: 1500, cam: [0.1, 0.15, 1], dist: 170, aim: 0.22, fov: 1.6, roll: 0.95 }) },
   // Saturn, the ship 12,000 km over its day side
   saturn: { system: 'real:sol', setup: (p) => orbit(p, { body: 'saturn', sun: 0.6, lat: 0.35, altKm: 12000, cam: [0.1, -0.4, 1], dist: 170, aim: 0.3, fov: 1.6, roll: 0.95 }) },
   // the Moon: low lunar orbit, the day side

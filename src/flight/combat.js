@@ -182,3 +182,14 @@ export function behind(scene, c, k = 0.5) {
 }
 
 export { dirToWorld };
+
+// ───────── a giant's air: nobody chases you into the clouds ─────────
+/** Over this pressure (bar), the top of a giant's main cloud deck, pirates and police chasing you break off and leave. */
+export const CHASE_BAR = 0.6;
+/** Over this pressure (bar), no random pirate finds you and the police don't come down for you (they wait for you to climb out). */
+export const QUIET_BAR = 0.3;
+/**
+ * The share of the usual odds of a random pirate in a giant's air, by the pressure where you are (bar; 0 out of one):
+ * all of them in thin air over the clouds (to 0.05 bar), fading to none at QUIET_BAR.
+ */
+export const giantAirOdds = (bar) => (bar <= 0.05 ? 1 : bar >= QUIET_BAR ? 0 : 1 - (bar - 0.05) / (QUIET_BAR - 0.05));

@@ -65,6 +65,14 @@ export function inhabited(seed, star) {
 /** The ports placed by hand in a system made whole by hand (Sol's: sys.ports, sol.js), or null: they come before the rules. */
 const portsByHand = (seed, starId, space) => (authoredSystemAt(seed, starId, space) ? getSystem(seed, starId, space).ports || null : null);
 
+/**
+ * A world as the ports were placed by: as it was generated. The ice giant beside Mavis 1102 was remade from a generated
+ * world (authored.js addIceGiant), which keeps what it was beside it (`generated`), so every port stays where it was.
+ */
+const asGen = (b) => (b.generated ? { ...b, authored: undefined, ...b.generated } : b);
+/** Whether a world was remade from what the ports were placed by (no settlement on the ground stands on it now). */
+const remade = (b) => !!b.generated;
+
 const portCache = new Map();
 /** The station in a system, or null: { id, name, faction, body (host world id), kind, outpost }. */
 export function stationIn(seed, starId, space) {
@@ -77,7 +85,7 @@ export function stationIn(seed, starId, space) {
   let stn = null;
   if (who) {
     const sys = getSystem(seed, starId, space);
-    const near = sys.bodies.filter((b) => !b.noPorts && b.kind === 'planet' && b.parent === 'star' && b.a < 4000); // (noPorts: a world set by hand with none, authored.js)
+    const near = sys.bodies.map(asGen).filter((b) => !b.noPorts && b.kind === 'planet' && b.parent === 'star' && b.a < 4000); // (noPorts: a world set by hand with none, authored.js)
     const host = near.find((b) => b.type === 'gas_giant') || near.sort((a, c) => c.radius - a.radius)[0] || null;
     if (host) {
       const st = hrng(seed, 'station', starId);
@@ -109,7 +117,8 @@ export function baseIn(seed, starId, space) {
     const st = hrng(seed, 'base', starId);
     if (rand(st) < 0.55) {
       const sys = getSystem(seed, starId, space);
-      const site = sys.bodies.find((b) => !b.authored && !b.noPorts && b.landable && b.kind !== 'belt' && b.gravity > 0.1 && b.gravity < 1.6 && b.a < 4000); // (authored: a world put in by hand is no site for a generated base: saved games stay where they were)
+      const ok = (b) => !b.authored && !b.noPorts && b.landable && b.kind !== 'belt' && b.gravity > 0.1 && b.gravity < 1.6 && b.a < 4000, all = sys.bodies.map(asGen), at = all.findIndex(ok);
+      const site = at >= 0 && remade(all[at]) ? all.slice(at + 1).find((b) => ok(b) && !remade(b)) : all[at]; // (authored: a world put in by hand is no site for a generated base: saved games stay where they were; where the first site was remade as a giant since, the next one)
       if (site) base = { id: `base:${starId}`, starId, body: site.id, faction: who.faction, kind: 'base', name: `${pick(st, FOUNDERS)} ${pick(st, BASE_SUFFIX)}`, system: sys.name, world: site.name };
     }
   }
@@ -135,7 +144,7 @@ export function stationsIn(seed, starId, space) {
   if (first && who && !who.outpost) {
     const st = hrng(seed, 'stations', starId), sys = getSystem(seed, starId, space);
     const n = Math.min(4, 1 + Math.floor((who.pop || 0) * 2.6 + rand(st) * 0.9));
-    const hosts = sys.bodies.filter((b) => !b.noPorts && b.authored !== 'tamsin' && (b.kind === 'planet' || b.kind === 'moon') && b.radius > 0 && b.id !== first.body && reachOf(sys, b) < 4000) // (Tamsin is no host for a generated station: they stay where they were)
+    const hosts = sys.bodies.map(asGen).filter((b) => !b.noPorts && b.authored !== 'tamsin' && (b.kind === 'planet' || b.kind === 'moon') && b.radius > 0 && b.id !== first.body && reachOf(sys, b) < 4000) // (Tamsin is no host for a generated station: they stay where they were)
       .sort((a, c) => (c.type === 'gas_giant') - (a.type === 'gas_giant') || c.radius - a.radius);
     const names = new Set([first.name]);
     for (let k = 2; k <= n; k++) {
@@ -166,17 +175,19 @@ export function basesIn(seed, starId, space) {
   if (who && !who.outpost) {
     const st = hrng(seed, 'bases', starId), sys = getSystem(seed, starId, space);
     const n = Math.min(3, Math.floor((who.pop || 0) * 3.4 + rand(st) * 0.9));
-    const sites = sys.bodies.filter((b) => !b.noPorts && b.authored !== 'tamsin' && b.landable && b.kind !== 'belt' && b.gravity > 0.1 && b.gravity < 1.6 && reachOf(sys, b) < 4000);
+    const sites = sys.bodies.map(asGen).filter((b) => !b.noPorts && b.authored !== 'tamsin' && b.landable && b.kind !== 'belt' && b.gravity > 0.1 && b.gravity < 1.6 && reachOf(sys, b) < 4000);
     const names = new Set(out.map((b) => b.name));
     for (let k = 2; k <= n + 1 && sites.length; k++) {
       const site = sites[(k - 1 + (first ? 0 : 1)) % sites.length];
+      if (remade(site)) continue; // (a world remade as a giant since: no settlement there, the others where they were)
       let name = '';
       for (let tries = 0; tries < 6 && (!name || names.has(name)); tries++) name = `${pick(st, FOUNDERS)} ${pick(st, BASE_SUFFIX)}`;
       names.add(name);
       out.push({ id: `base:${starId}:${k}`, starId, body: site.id, faction: who.faction, kind: 'base', name, system: sys.name, world: site.name });
     }
     // a water world's one port: an ocean station (flight/oceanstation.js), a ring on the sea with a moon pool, its pads on the deck
-    const sea = sys.bodies.find((b) => b.type === 'water_world' && (b.kind === 'planet' || b.kind === 'moon') && reachOf(sys, b) < 4000);
+    const sea0 = sys.bodies.map(asGen).find((b) => b.type === 'water_world' && (b.kind === 'planet' || b.kind === 'moon') && reachOf(sys, b) < 4000);
+    const sea = sea0 && !remade(sea0) ? sea0 : null; // (a water world remade as a giant since: no ocean station on it)
     if (sea) {
       const so = hrng(seed, 'ocean', starId);
       out.push({ id: `base:${starId}:ocean`, starId, body: sea.id, faction: who.faction, kind: 'base', ocean: true, name: `${pick(so, FOUNDERS)} ${pick(so, OCEAN_SUFFIX)}`, system: sys.name, world: sea.name });

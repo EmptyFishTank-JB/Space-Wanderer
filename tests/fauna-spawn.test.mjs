@@ -41,7 +41,7 @@ const where = {
 
 test('each kind is made only in its own band, and only when you are in it or near it', () => {
   const { sc, mavis } = setup();
-  const kinds = { high: ['glint'], deck: ['vesper', 'glint'], deep: ['knockbell'], storm: ['keelhook'] };
+  const kinds = { high: ['glint', 'vesper'], deck: ['vesper', 'glint'], deep: ['knockbell'], storm: ['keelhook', 'knockbell'] }; // (owner 2026-12-28: wider SPAWN.margin, so over Sagan Spire at 0.3 bar the Vesper Rays below are met too, and in the storm the Knockbells under it)
   for (const [k, want] of Object.entries(kinds)) {
     const [la, lo, bar] = where[k](mavis), pop = faunaPop(faunaRng(11)), { made } = fly(sc, mavis, pop, run(mavis, la, lo, bar, 0.15), 300);
     const got = new Set(made.map((q) => q.g.sp));

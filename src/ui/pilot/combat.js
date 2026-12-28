@@ -15,7 +15,7 @@ import { poiLoot } from '../../flight/poi.js';
 import { relicLabel, relicStep } from '../../flight/charon.js';
 import { FG_LETTERS, normalizeGroups, slotTrigger, slotsOn, kitOn } from '../../flight/firegroups.js';
 import { hasFauna, HOOK, gripStep } from '../../flight/fauna.js';
-import { makeFighter, aiInput, shoot, recover, behind, sizeOf, damage, LASER } from '../../flight/combat.js';
+import { makeFighter, aiInput, shoot, recover, behind, sizeOf, damage, LASER, CHASE_BAR, QUIET_BAR, giantAirOdds } from '../../flight/combat.js';
 import { CLASSES as SHIP_CLASSES } from '../../flight/traffic.js';
 import { ringAt, rocksNear, rockAt, INTENSITY } from '../../flight/rings.js';
 import { rockContent, beamHit, MINE_S, MINE_RANGE } from '../../flight/mining.js';
@@ -198,6 +198,13 @@ export function combatOps(pl) {
       if (d > 40) { if (f.role === 'pirate') pl.comm('you', `${f.name} got away`); return false; }
       return true;
     });
+    // down in a giant's clouds: pirates and police won't follow you in; they turn back, jump out and are gone
+    if (airBar() > CHASE_BAR) for (const f of pl.session.fighters) {
+      if ((f.role !== 'pirate' && !f.authority && f.role !== 'patrol') || f.dead || f.leaving) continue;
+      f.leaving = pl.session.t;
+      pl.comm(f.name, f.role === 'pirate' ? 'Not following you down there. Enjoy the crush.' : 'Breaking off pursuit. We are not going into that.');
+    }
+    for (const f of pl.session.fighters) if ((f.role === 'pirate' || f.role === 'patrol') && f.leaving && pl.session.t - f.leaving > 4) f.gone = true;
     if (sh.hull <= 0) return destroyed();
     // what the wrecks left: scoop it up, slow and close
     const scoopers = [pl.session.ship, pl.session.skiff].filter((x) => x && !x.launch);
@@ -227,7 +234,7 @@ export function combatOps(pl) {
       pl.comm(st.name, wantedHere() ? `${f.cls.name} ${f.name}, launch and intercept the wanted ship.` : `${f.cls.name} ${f.name} launching. Hold on, we're coming.`);
     }
     // the System Authority: arriving when their time's up; and once there's nothing to fight, back to their patrol
-    if (pl.session.policeAt != null && pl.session.t >= pl.session.policeAt && sh.mode !== 'gravity' && sh.mode !== 'hyper' && sh.mode !== 'docked') {
+    if (pl.session.policeAt != null && pl.session.t >= pl.session.policeAt && sh.mode !== 'gravity' && sh.mode !== 'hyper' && sh.mode !== 'docked' && airBar() <= QUIET_BAR) { // (none come down into a giant's clouds)
       if (pl.session.fighters.some((f) => f.role === 'pirate' && !f.dead) || wantedHere()) policeArrive(); else pl.session.policeAt = null;
     }
     for (const f of pl.session.fighters) {
@@ -681,6 +688,8 @@ export function combatOps(pl) {
     pl.comm(who, wanted ? 'You are wanted in this system. Power down and submit, or be destroyed.' : pl.session.fighters.some((f) => f.role === 'pirate') ? 'System Authority vessels responding. Engaging the hostiles.' : 'Responding to a report of a disturbance. Stand by.');
     pl.say(wanted ? 'The police are here, and they want you' : 'The police have arrived', 3);
   }
+  /** The pressure where the ship is in a giant's air (bar; 0 out of one), craft.js airStep's c.air. */
+  function airBar() { const a = pl.session.ship && pl.session.ship.air; return a ? a.bar : 0; }
   /** Pirates: now and then, away from the station, one finds you; in gravitational cruise it can pull you out. */
   function encounters(dt) {
     const sc = pl.session.scene, sh = pl.session.ship;
@@ -717,7 +726,7 @@ export function combatOps(pl) {
     const lawless = !sc.station && !sc.bases.length;
     pl.session.calm += dt;
     if (pl.session.calm < 60) return; // a breather after the last fight, or after arriving
-    const perMin = (lawless ? 0.16 : 0.06) * (1 + profile.notoriety * 0.1) * (sh.silent ? 0.3 : 1);
+    const perMin = (lawless ? 0.16 : 0.06) * (1 + profile.notoriety * 0.1) * (sh.silent ? 0.3 : 1) * giantAirOdds(airBar());
     if (sh.mode === 'gravity') {
       pl.session.scT += dt;
       if (!pl.session.interdict && pl.session.scT > 45 && Math.random() < (perMin / 60) * dt) startInterdiction();
