@@ -260,13 +260,19 @@ export function pixelEllipse(ctx, c, cx, cy, rx, ry, a = 1) {
   const g = ctx.hair > 1 ? ctx.hair : 1, q = 1 / g; // (on the HUD's finer grid: the same ellipse, its pixels texels)
   cx = Math.round(Math.round(cx) * g); cy = Math.round(Math.round(cy) * g); rx = Math.max(1, Math.round(Math.max(1, Math.round(rx)) * g)); ry = Math.max(1, Math.round(Math.max(1, Math.round(ry)) * g));
   ctx.fillStyle = css(c, a);
-  const seen = new Set(), put = (x, y) => { const k = (x + 4096) * 16384 + (y + 4096); if (seen.has(k)) return; seen.add(k); ctx.fillRect(x * q, y * q, q, q); };
+  // (where rectangles snap, gfx.js snaps: the outline's pixels gathered, then each row's runs one rectangle: the same pixels, each once)
+  const runs = snaps(ctx), rows = runs ? new Map() : null;
+  const seen = new Set(), put = (x, y) => { const k = (x + 4096) * 16384 + (y + 4096); if (seen.has(k)) return; seen.add(k); if (runs) { let r = rows.get(y); if (!r) rows.set(y, (r = [])); r.push(x); } else ctx.fillRect(x * q, y * q, q, q); };
   const four = (x, y) => { put(cx + x, cy + y); put(cx - x, cy + y); put(cx + x, cy - y); put(cx - x, cy - y); };
   const a2 = rx * rx, b2 = ry * ry;
   let x = 0, y = ry, d = b2 - a2 * ry + a2 / 4;
   while (b2 * x <= a2 * y) { four(x, y); if (d < 0) d += b2 * (2 * x + 3); else { d += b2 * (2 * x + 3) + a2 * (-2 * y + 2); y--; } x++; }
   d = b2 * (x + 0.5) ** 2 + a2 * (y - 1) ** 2 - a2 * b2;
   while (y >= 0) { four(x, y); if (d > 0) d += a2 * (-2 * y + 3); else { d += b2 * (2 * x + 2) + a2 * (-2 * y + 3); x++; } y--; }
+  if (runs) for (const [ry, xs] of rows) {
+    xs.sort((p, r) => p - r);
+    for (let i = 0; i < xs.length;) { let e = i; while (e + 1 < xs.length && xs[e + 1] === xs[e] + 1) e++; ctx.fillRect(xs[i] * q, ry * q, (xs[e] - xs[i] + 1) * q, q); i = e + 1; }
+  }
 }
 /** An ellipse filled in whole pixels, row by row (its edge stepped, not smoothed). */
 export function pixelEllipseFill(ctx, c, cx, cy, rx, ry, a = 1) {

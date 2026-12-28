@@ -1,9 +1,9 @@
 // The HUD's pixels drawn as runs (docs/deep-giant-perf/): on a context that puts every rectangle on whole texels (hudfont.js's gridContext,
-// unturned; its HiCtx) a line's straight runs and a glyph's strokes go as one rectangle each, far fewer fills, and the pixels are exactly the
+// unturned; its HiCtx) a line's straight runs, a glyph's strokes and an outline's rows go as one rectangle each, far fewer fills, and the pixels are exactly the
 // ones the pixel-at-a-time drawing makes, alpha and all. Elsewhere (a turned transform, a plain context) every pixel is still its own.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { text, line, snaps, glyphRects, GLYPHS } from '../src/render/gfx.js';
+import { text, line, snaps, glyphRects, GLYPHS, pixelEllipse } from '../src/render/gfx.js';
 import { gridContext, HiCtx, text as fineText, line as fineLine, glyphRuns, glyphTexels } from '../src/flight/hudfont.js';
 
 /** A raster 2D context: fills (through its scale-and-shift transform) blended into a float RGB buffer; counts its fills; a fill off whole pixels is noted. */
@@ -36,6 +36,7 @@ function scene(g) {
   text(g, 'HULL 87%  -71.9 KM  6.8 BAR', 10.4, 90.6, [255, 190, 90], 0.7);
   for (const [x0, y0, x1, y1] of [[2, 2, 300, 2], [5, 120, 5, 10], [10, 10, 200, 47], [200, 47, 10, 10], [30, 170, 70, 20], [70, 20, 30, 170], [3.4, 100.6, 250.2, 140.7], [100, 100, 100, 100], [300, 10, 290, 160], [12, 150, 13, 151]])
     line(g, [120, 170, 255], x0, y0, x1, y1, 0.3);
+  for (const [cx, cy, rx, ry] of [[160, 150, 36, 12], [60, 60, 9, 9], [250, 80, 3, 20]]) pixelEllipse(g, [240, 200, 120], cx, cy, rx, ry, 0.55);
 }
 
 test('a glyph\'s rectangles are its lit pixels, each once', () => {
