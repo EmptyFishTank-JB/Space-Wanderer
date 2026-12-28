@@ -23,13 +23,16 @@ const mid = (ctx, s, cx, y, c, a = 1) => text(ctx, s, Math.round(cx - tw(s) / 2)
 
 /** Where each part sits on a layer of W x H: plain rectangles { x, y, w, h }. */
 export function cloudHudLayout(W = UW, H = UH) {
-  const m = 5, bw = 100, x = W - m - bw;
+  // (the ship HUD's own stays where it is: its height, climb and g in the top right corner, its place's coordinates under the heading tape, its altitude tape
+  // down the right edge, the fuel and the status lamps under the tape, the dashboard along the bottom; the race's column stands just left of the tape, under them)
+  const m = 5, right = 59, bw = 78, x = W - right - bw;
   return {
     m,
-    clock: { x, y: m + 12, w: bw, h: 30 }, // (under the ship HUD's own top line on the right)
-    board: { x, y: m + 46, w: bw, h: 8 + 7 * 6 },
-    air: { x, y: m + 100, w: bw, h: 20 },
+    clock: { x, y: m + 32, w: bw, h: 28 },
+    air: { x: x - 30, y: m + 62, w: bw + 30, h: 16 },
+    board: { x, y: m + 80, w: bw, h: 8 + 7 * 5 },
     center: { x: Math.round(W / 2) - 70, y: Math.round(H * 0.3), w: 140, h: 40 },
+    msg: { y: Math.round(H * 0.5) },
     card: { x: Math.round(W / 2) - 82, y: Math.round(H * 0.07), w: 164 },
   };
 }
@@ -59,7 +62,8 @@ export function drawCloudHud(ctx, h, W = UW, H = UH) {
   }
   if (h.after && h.after.on && h.finished == null) polyFill(ctx, C.amber, [[h.after.x, h.after.y - 3], [h.after.x + 3, h.after.y], [h.after.x, h.after.y + 3], [h.after.x - 3, h.after.y]], 0.7);
   for (const q of h.cells || []) if (q.on) { const a = 0.5 + 0.5 * Math.sin(t * 20) ** 2; rect(ctx, C.red, Math.round(q.x) - 1, Math.round(q.y) - 6, 3, 9, a); rect(ctx, C.red, Math.round(q.x) - 1, Math.round(q.y) + 5, 3, 2, a); }
-  // ── top right: the clock, the split, place, lap and gate
+  // ── top right: the clock, the split, place, lap and gate (gone under the finish card)
+  if (h.finished == null) {
   sh({ ...L.clock, h: L.clock.h });
   const clock = h.phase === 'stage' || h.phase === 'grid' ? fmtTime(0) : h.finished != null ? fmtTime(h.finished) : fmtTime(h.t + (h.penalty || 0));
   big(ctx, clock, L.clock.x + L.clock.w - 2, L.clock.y + 1, h.finished != null ? C.amber : C.white, 2, 'r');
@@ -68,24 +72,25 @@ export function drawCloudHud(ctx, h, W = UW, H = UH) {
   if (h.penalty > 0) text(ctx, `+${h.penalty}S`, L.clock.x, L.clock.y + 13, C.red);
   const where = `${h.practice ? 'TRIAL' : `P${h.place}/${h.of}`}  LAP ${h.lap}/${h.laps}  G ${Math.min(h.gate, h.gates)}/${h.gates}`;
   text(ctx, where, L.clock.x + L.clock.w - 2 - tw(where), L.clock.y + 21, h.place === 1 && !h.practice ? C.amber : C.cyan);
+  }
   // ── the standings
   if (!h.practice && h.board && h.board.length && h.finished == null) {
-    const rows = Math.min(6, h.board.length), box = { ...L.board, h: 8 + 7 * rows };
+    const rows = Math.min(5, h.board.length), box = { ...L.board, h: 8 + 7 * rows };
     sh(box, 0.45);
     text(ctx, 'STANDINGS', box.x + 1, box.y + 1, C.dim);
-    h.board.slice(0, rows).forEach((b, i) => { const s = `${b.place} ${b.name.slice(0, 12)}`; text(ctx, s, box.x + 1, box.y + 9 + i * 7, b.you ? C.orange : C.white); if (b.gap) text(ctx, b.gap, box.x + box.w - 1 - tw(b.gap), box.y + 9 + i * 7, C.dim); });
+    h.board.slice(0, rows).forEach((b, i) => { const s = `${b.place} ${b.name.slice(0, 10)}`; text(ctx, s, box.x + 1, box.y + 9 + i * 7, b.you ? C.orange : C.white); if (b.gap) text(ctx, b.gap, box.x + box.w - 1 - tw(b.gap), box.y + 9 + i * 7, C.dim); });
   }
   // ── the air: the stream along your way, a cell charging
   if (h.air && h.phase !== 'done' && h.finished == null) {
-    const y0 = L.air.y + (h.practice ? -40 : 0);
+    const y0 = L.air.y;
     if (Math.abs(h.air.along) >= 4) {
       const tail = h.air.along > 0, s = `${tail ? 'TAILWIND' : 'HEADWIND'} ${Math.round(Math.abs(h.air.along))} M/S`, c = tail ? C.green : C.red;
       rect(ctx, C.shade, L.air.x + L.air.w - tw(s) - 4, y0 - 1, tw(s) + 6, 8, 0.5); text(ctx, s, L.air.x + L.air.w - 1 - tw(s), y0, c);
-      if (!tail && h.air.climb) { const q = 'CLIMB OUT OF IT'; text(ctx, q, L.air.x + L.air.w - 1 - tw(q), y0 + 8, C.dim); }
+      if (!tail && h.air.climb) { const q = 'CLIMB OUT OF IT'; text(ctx, q, L.air.x + L.air.w - 1 - tw(q) - tw(s) - 6, y0, C.dim); }
     } else if (h.air.near) { const s = `STREAM ${h.air.near > 0 ? 'ABOVE' : 'BELOW'}`; text(ctx, s, L.air.x + L.air.w - 1 - tw(s), y0, C.dim); }
     if (h.warn) {
       const a = 0.6 + 0.4 * Math.sin(t * 18) ** 2, s = h.warn.inside ? 'LIGHTNING: MOVE!' : `LIGHTNING ${h.warn.d >= 1000 ? `${(h.warn.d / 1000).toFixed(1)} KM` : `${Math.round(h.warn.d / 10) * 10} M`}`;
-      rect(ctx, C.shade, L.air.x + L.air.w - tw(s) - 4, y0 + 15, tw(s) + 6, 8, 0.6); text(ctx, s, L.air.x + L.air.w - 1 - tw(s), y0 + 16, h.warn.inside ? C.red : C.violet, a);
+      rect(ctx, C.shade, L.air.x + L.air.w - tw(s) - 4, y0 + 8, tw(s) + 6, 8, 0.6); text(ctx, s, L.air.x + L.air.w - 1 - tw(s), y0 + 9, h.warn.inside ? C.red : C.violet, a);
     }
   }
   // ── the middle: the box, the lights and GO, the messages
@@ -98,7 +103,7 @@ export function drawCloudHud(ctx, h, W = UW, H = UH) {
     big(ctx, String(n), cx, L.center.y - 8, C.red, 6, 'c', pulse);
     for (let i = 0; i < 3; i++) rect(ctx, i < 4 - n ? C.red : [60, 24, 24], cx - 17 + i * 12, L.center.y + 26, 9, 4);
   } else if (h.go) big(ctx, 'GO', cx, L.center.y - 8, C.green, 6, 'c');
-  if (h.msg && t - h.msg.t < 2.6 && h.phase !== 'stage') { const a = clamp01(2.6 - (t - h.msg.t)), s = h.msg.text; rect(ctx, C.shade, cx - Math.round(tw(s) / 2) - 3, L.center.y + 33, tw(s) + 6, 9, 0.5 * a); mid(ctx, s, cx, L.center.y + 34, h.msg.bad ? C.red : C.amber, a); }
+  if (h.msg && t - h.msg.t < 2.6 && h.phase !== 'stage') { const a = clamp01(2.6 - (t - h.msg.t)), s = h.msg.text; rect(ctx, C.shade, cx - Math.round(tw(s) / 2) - 3, L.msg.y - 1, tw(s) + 6, 9, 0.5 * a); mid(ctx, s, cx, L.msg.y, h.msg.bad ? C.red : C.amber, a); }
   if (h.flash > 0) rect(ctx, [230, 236, 255], 0, 0, W, H, 0.35 * clamp01(h.flash));
   // ── the finish card
   if (h.finished != null) {
@@ -116,7 +121,7 @@ export function drawCloudHud(ctx, h, W = UW, H = UH) {
     lines.forEach((s, i) => mid(ctx, s, cx, box.y + 32 + i * 8, s.startsWith('NEW') ? C.green : s.startsWith('PRIZE') ? C.amber : s.startsWith('PEN') ? C.red : C.dim));
     let y = box.y + 32 + lines.length * 8 + 2;
     list.forEach((q) => {
-      const col = q.you ? C.orange : q.out ? C.red : C.white, right = q.out ? 'OUT' : q.time != null ? (q.lead > 0.004 ? `+${q.lead.toFixed(2)}` : fmtTime(q.time)) : q.behind != null ? `${(q.behind / 1000).toFixed(1)} KM` : '';
+      const col = q.you ? C.orange : q.out ? C.red : C.white, right = q.out ? 'OUT' : q.time != null ? (q.lead > 0.004 ? `+${q.lead.toFixed(2)}` : fmtTime(q.time)) : q.behind != null ? `${(q.behind / 1000).toFixed(1)} KM TO GO` : '';
       text(ctx, `${q.place} ${q.name.slice(0, 13)}`, box.x + 8, y, col); text(ctx, right, box.x + box.w - 8 - tw(right), y, q.time != null ? col : C.dim); y += 7;
     });
     if (lg) {

@@ -108,7 +108,7 @@ export function cloudRaceOps(pl) {
       const pt = (z) => { const d = v3.mul(v3.sub(world([cell.x, cell.y, z]), cam.p), 1000), zf = v3.dot(d, cam.f); return { zf, x: 160 + (FOCAL * v3.dot(d, cam.r)) / Math.max(30, zf), y: 90 - (FOCAL * v3.dot(d, cam.u)) / Math.max(30, zf), d: v3.len(d) }; };
       const a = pt(cell.z1), b = pt(cell.z0);
       if (a.zf < 30 && b.zf < 30) { q.rx = -999; continue; }
-      const dist = Math.max(60, Math.min(a.d, b.d)), wpx = Math.max(6, (FOCAL * 700) / dist), xc = (a.x + b.x) / 2;
+      const dist = Math.max(60, Math.min(a.d, b.d)), wpx = Math.max(4, (FOCAL * 220) / dist), xc = (a.x + b.x) / 2; // (the channel wanders some 220 m either way of its column)
       q.rx = xc - wpx / 2; q.ry = Math.min(a.y, b.y); q.cw = wpx / q.st.w; q.ch = Math.max(4, Math.abs(b.y - a.y)) / q.st.h;
       q.snd.distKm = dist / 1000;
     }
@@ -123,7 +123,8 @@ export function cloudRaceOps(pl) {
     if (!ship.fr || ship.fr.kind !== 'spin' || ship.fr.id !== sp.body.id) { if (R.phase !== 'stage' || R.stageT > 20) { quit('You left the course'); return; } }
     // the stand-in flies the ship (the scripted lap), else the stream carries it
     if (ghost) {
-      stepGhost(R, ghost, dt);
+      stepGhost(R, ghost, ghost.hold ? 0 : dt); // (hold: the tools' pictures keep the stand-in where they put it)
+      if (ghost.hold) ghost.vel = v3.mul(ghost.fwd, ghost.v);
       const f = v3.norm(F.dirFixed(ghost.fwd)), r = v3.norm(v3.cross(sp.u, f)), u = v3.cross(f, r); // (the craft's axes in its own frame, the world's turning one: u = f x r)
       Object.assign(ship, { mode: 'normal', gear: false, dock: null, atSpire: null, dockSpire: null, tubeT: 0, fr: { kind: 'spin', id: sp.body.id }, p: F.toFixed(ghost.p), v: F.dirFixed(ghost.vel).map((x) => x / 1000), throttle: 0.9, f, r, u });
     } else if (ship.mode !== 'landed' && ship.mode !== 'docked' && ship.fr && ship.fr.kind === 'spin') {
@@ -132,7 +133,7 @@ export function cloudRaceOps(pl) {
       R.cur = cur;
     }
     const pLoc = F.toLocal(ship.p), vLoc = F.dirLocal(ship.v || [0, 0, 0]).map((x) => x * 1000);
-    const evs = stepCloudRace(R, dt, { p: pLoc, v: vLoc });
+    const evs = stepCloudRace(R, R.freeze ? 0 : dt, { p: pLoc, v: vLoc }); // (freeze: the tools' pictures hold the race's clock)
     for (const e of evs) {
       if (e.type === 'staged') { say(e.inBox ? 'IN THE BOX: THE LIGHTS' : 'THE LIGHTS: GO FOR THE START GATE'); sound.play('ui'); }
       else if (e.type === 'count') sound.play('count');
@@ -245,7 +246,7 @@ export function cloudRaceOps(pl) {
   /**
    * The developer's way onto a course (?cloudrace=sagan|huygens on the game's address, main.js; tools/cloud-race-shots.mjs): to Mavis 1102's system if this isn't it, the ship set
    * down on a pad of the aerostat, then the race entered from there with no entry (o.rivals 0: a time trial), and with o.auto a stand-in flying the ship round the line.
-   * o: { ap, rivals, auto, seed, laps }. Returns why not, or null.
+   * o: { ap, rivals, auto, seed, laps, mode ('hub': the racing hub open there instead; 'pad': only set down), page }. Returns why not, or null.
    */
   function dev(o = {}) {
     const session = pl.session;
@@ -260,6 +261,8 @@ export function cloudRaceOps(pl) {
     const f = v3.norm(v3.sub(pad.P, ap.P)), fh = v3.norm(v3.sub(f, v3.mul(ap.u, v3.dot(f, ap.u))));
     sh.f = fh; sh.u = ap.u; sh.r = v3.cross(ap.u, fh); // (facing out along the pad's arm; u = f x r)
     pl.flying = 'ship'; pl.panel = null; pl.session.inside = false; pl.session.look = null; pl.session.at = `spire:${ap.id}`;
+    if (o.mode === 'hub') { pl.hub.open(o.page || 0); return null; } // (the racing hub at the aerostat, as its RACING row opens it)
+    if (o.mode === 'pad') return null; // (just set down on its pad: the docked menu and its RACING row)
     const n = o.rivals == null || o.rivals === '' ? 4 : Math.max(0, Math.min(5, Number(o.rivals)));
     const m = { id: `dev:cloud:${apId}`, kind: 'race', variant: 'cloud', discipline: 'cloud', track: { kind: 'cloud', apId, seed: 'course' }, practice: n === 0, fee: 1800, prizes: [0, 0, 0], rivals: n, issuer: { id: `spire:${apId}`, name: ap.name, faction: null }, title: `Dev cloud race: ${ap.name}`, stand: 0 };
     return start(m, { dev: true, seed: o.seed ?? 'dev', auto: !!o.auto, laps: +o.laps || undefined });

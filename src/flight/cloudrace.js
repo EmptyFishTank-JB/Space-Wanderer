@@ -146,10 +146,12 @@ function playerS(race, r) {
 /** A rival's aim this step: how fast it wants to go (m/s), and whether it boosts. */
 function rivalPace(race, r, dt, cur) {
   const track = race.track, skillK = 0.8 + 0.2 * clamp(r.skill, 0, 1.1), top = SHIP.vmax * skillK;
-  const kAhead = bendAhead(track, r.s, 160 + r.v * 1.6), boosting = r.boostT > 0;
-  let want = Math.min(boosting ? SHIP.boost : top, bendSpeed(kAhead, boosting) * (0.9 + 0.1 * clamp(r.skill, 0, 1)));
+  const boosting = r.boostT > 0, care = 0.9 + 0.1 * clamp(r.skill, 0, 1), brake = SHIP.accel * 0.9, reach = (r.v * r.v) / (2 * brake) + 200;
+  // (each bend ahead: as fast as it can be taken, and no faster than the ship can brake down to that by the time it gets there)
+  let want = boosting ? SHIP.boost : top;
+  for (let d = 0; d <= reach; d += 40) { const vb = bendSpeed(lineAt(track, r.s + d).k, boosting) * care; want = Math.min(want, Math.sqrt(vb * vb + 2 * brake * d)); }
   // a boost on a straight, when it's ready (the better pilots more often)
-  if (!boosting && r.boostCD <= 0 && race.phase === 'run' && bendAhead(track, r.s, 900) < 1 / 2600 && hash01(race, r, Math.floor(race.t)) < 0.25 + 0.5 * r.skill) { r.boostT = SHIP.boostS; r.boostCD = SHIP.boostS + SHIP.boostCool; }
+  if (!boosting && r.boostCD <= 0 && race.phase === 'run' && bendAhead(track, r.s, 3600) < 1 / 3000 && hash01(race, r, Math.floor(race.t)) < 0.25 + 0.5 * r.skill) { r.boostT = SHIP.boostS; r.boostCD = SHIP.boostS + SHIP.boostCool; }
   if (r.slowT > 0) want *= 0.55;
   void dt; void cur;
   return want;
@@ -304,10 +306,10 @@ export function stepCloudRace(race, dt, me) {
 }
 
 // ───────── what the HUD is told ─────────
-/** The finish's list: each racer's place, name, time (or how far behind, m, if still out), and whether it is you. */
+/** The finish's list: each racer's place, name, time (or, still out, how far it has to go to the line: `behind`, m), and whether it is you. */
 export function standingsOf(race) {
   const lead = race.finishOrder[0];
-  return race.racers.slice().sort((a, b) => a.place - b.place).map((r) => ({ place: r.place, name: r.player ? 'YOU' : r.name, you: r.player, time: r.finished != null && !(r.player && race.result && race.result.dnf) ? r.finished : null, lead: r.finished != null && lead ? r.finished - lead.finished : null, behind: r.finished == null ? Math.max(0, progressOf(race, race.racers.find((x) => x.place === 1)) - progressOf(race, r)) : null, out: r.player && race.result && race.result.dnf }));
+  return race.racers.slice().sort((a, b) => a.place - b.place).map((r) => ({ place: r.place, name: r.player ? 'YOU' : r.name, you: r.player, time: r.finished != null && !(r.player && race.result && race.result.dnf) ? r.finished : null, lead: r.finished != null && lead ? r.finished - lead.finished : null, behind: r.finished == null ? Math.max(0, race.laps * race.track.length - progressOf(race, r)) : null, out: r.player && race.result && race.result.dnf }));
 }
 /** The purse your place would win now (cr). */
 export const purseOf = (race) => (race.practice ? 0 : prizeFor(race.player.place, race.fee, false));

@@ -162,16 +162,16 @@ export function streamAt(track, q, gust = 1) {
 export const gustAt = (t, i = 0) => 1 + 0.1 * Math.sin(t * 0.37 + i * 1.7) + 0.05 * Math.sin(t * 1.13 + i * 0.6);
 
 /**
- * The strike cells: by each 'cloud' gate, two cells: one close by the line on the approach (80 to 150 m off it, 300 to 900 m short of the gate: the line runs through
+ * The strike cells: by each 'cloud' gate, two cells: one close by the line on the approach (60 to 130 m off it, 300 to 900 m short of the gate: the line runs through
  * its reach, so a pilot who sees it charging steps aside), one farther off (300 to 500 m). A column of charge from 1.4 km under the gate to 1.9 km over it.
  */
-function cellsOf(sp, gates, rnd) {
-  const out = [];
+function cellsOf(sp, gates, rnd, L) {
+  const out = [], P = L.pts, len = L.length;
+  const at = (s) => { const u = ((s % len) + len) % len; let i = P.findIndex((p) => p.s > u); i = i < 0 ? P.length - 1 : Math.max(0, i - 1); return P[i]; };
   for (const g of gates) {
     if (g.lane !== 'cloud') continue;
-    const side = v3.norm(v3.cross(g.n, [0, 0, 1]));
-    [[80 + rnd() * 70, 300 + rnd() * 600], [300 + rnd() * 200, (rnd() - 0.3) * 900]].forEach(([off, back], j) => {
-      const sgn = (j === 0) === (rnd() < 0.5) ? 1 : -1, x = g.x + side[0] * off * sgn - g.n[0] * back, y = g.y + side[1] * off * sgn - g.n[1] * back;
+    [[60 + rnd() * 70, 300 + rnd() * 600], [300 + rnd() * 200, (rnd() - 0.3) * 900]].forEach(([off, back], j) => {
+      const p = at(g.s - back), side = v3.norm(v3.cross(p.t, [0, 0, 1])), sgn = rnd() < 0.5 ? 1 : -1, x = p.x + side[0] * off * sgn, y = p.y + side[1] * off * sgn;
       out.push({ x, y, z0: g.z - 1400, z1: g.z + 1900, k: g.k, near: j === 0, period: lerp(CLOUD.strike.period[0], CLOUD.strike.period[1], rnd()), phase: rnd() * 10 });
     });
   }
@@ -199,7 +199,7 @@ export function cloudTrack(scene, apId, o = {}) {
     g.anchors = anchorsOf(sp, g);
     return g;
   });
-  const streams = streamsOf(sp, W, gates), cells = cellsOf(sp, gates, rnd);
+  const streams = streamsOf(sp, W, gates), cells = cellsOf(sp, gates, rnd, L);
   // the start box: behind the start gate along the line, the grid abreast in it, all facing the gate
   const g0 = gates[0], back = v3.sub([g0.x, g0.y, g0.z], v3.mul(g0.n, CLOUD.boxBack)), side = v3.norm(v3.cross(g0.n, [0, 0, 1]));
   const box = { x: back[0], y: back[1], z: back[2], n: g0.n.slice(), side, r: 420 };
