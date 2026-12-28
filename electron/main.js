@@ -127,12 +127,12 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   // A page that stops answering (a shader build or a card that hangs while the game waits for it) is given 45 s; then it is stopped and the game starts again on SOFTWARE (the page's ?renderer=software wins over
   // the saved setting; the GPU guard in src/render/graphics.js keeps the next start on SOFTWARE too). Once only: a second hang is left to the player.
-  let hangTimer = null, rescued = false;
+  let hangTimer = null, rescued = false, rescueAt = 0;
   win.on('unresponsive', () => {
     gpuLog('the window stopped responding');
     if (hangTimer || rescued || SHOT) return;
     hangTimer = setTimeout(() => {
-      hangTimer = null; rescued = true; gpuLog('still not responding after 45 s: restarting the page on SOFTWARE'); backendFailed('hang', false);
+      hangTimer = null; rescued = true; rescueAt = Date.now(); gpuLog('still not responding after 45 s: restarting the page on SOFTWARE'); backendFailed('hang', false);
       try { win.webContents.forcefullyCrashRenderer(); } catch { /* gone already */ }
       setTimeout(() => { try { if (!win.isDestroyed()) win.loadURL('app://game/index.html?renderer=software&gpurescue=1'); } catch { /* closing */ } }, 600);
     }, 45000);
@@ -142,12 +142,11 @@ function createWindow() {
   // at a dead window, and told why (src/main.js reads ?pagecrash=). Not more than once in two minutes: a page that dies again at once is left on its error so it can't loop.
   let lastReload = 0;
   win.webContents.on('render-process-gone', (e, d) => {
-    const why = (d && d.reason) || 'gone';
-    if (why === 'clean-exit' || hangTimer || SHOT || win.isDestroyed()) return;
-    if (Date.now() - lastReload < 120000) { gpuLog(`the page's process is gone again (${why}): not loaded again`); return; }
+    const why = (d && d.reason) || 'gone', act = B.pageGoneAction(why, lastReload, Date.now(), { hang: !!hangTimer || (rescued && Date.now() - rescueAt < 5000), shot: !!SHOT });
+    if (!act.reload || win.isDestroyed()) { if (why !== 'clean-exit') gpuLog(`the page's process is gone (${why}): not loaded again (${act.why})`); return; }
     lastReload = Date.now();
     gpuLog(`the page's process is gone (${why}): loading the game again`);
-    setTimeout(() => { try { if (!win.isDestroyed()) win.loadURL(`app://game/index.html?pagecrash=${encodeURIComponent(why)}`); } catch { /* closing */ } }, 400);
+    setTimeout(() => { try { if (!win.isDestroyed()) win.loadURL(act.url); } catch { /* closing */ } }, 400);
   });
   win.loadURL('app://game/index.html');
   if (SHOT) {

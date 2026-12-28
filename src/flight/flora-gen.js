@@ -604,14 +604,21 @@ export function genSetOf(fl, seed) { return fl && fl.family === 'alien' ? alienS
 export const genKeyOf = (fl, seed) => (fl && fl.family === 'alien' ? `alien:${seed >>> 0}` : 'earth');
 
 const pools = new Map(); // key -> { key, set, gen (the job), done, species, sv, pack }
+/** How many worlds' pools are kept (docs/crash-memory/README.md: a long flight past many alien worlds kept every one). */
+export const POOLS_KEPT = 4;
 trackCache('generated plant pools (flora-gen.js)', () => { let bytes = 0; for (const p of pools.values()) if (p.done) bytes += p.done.pack.vertex.byteLength + p.done.pack.index.byteLength; return { n: pools.size, bytes }; });
 /**
  * A world's generated pool, built a slice at a time (ms: this call's budget): null till it is done, then { key, species: Map(id -> { id, kind, stiff, family, variants: [{ h, r, zmin, k (its
- * place in sv), lods: [{ first, count }] }] }), sv: [{ id, v, h, r, zmin }], pack: { vertex, index, stride }, ms (the work it took) }. Kept for the session.
+ * place in sv), lods: [{ first, count }] }] }), sv: [{ id, v, h, r, zmin }], pack: { vertex, index, stride }, ms (the work it took) }. The last POOLS_KEPT asked for are kept (the Earth-like one always).
  */
 export function genPool(key, set, ms = Infinity) {
   let p = pools.get(key);
-  if (!p) pools.set(key, (p = { key, set, job: poolJob(key, set), done: null, ms: 0 }));
+  if (p) { pools.delete(key); pools.set(key, p); } // (the last asked for kept longest)
+  else {
+    // past POOLS_KEPT, the least recently asked for goes (an alien world's own set: 0.7 MB and 0.2 s to make again; the Earth-like set, shared by every such world, is kept)
+    for (const k of pools.keys()) { if (pools.size < POOLS_KEPT) break; if (k !== 'earth') pools.delete(k); }
+    pools.set(key, (p = { key, set, job: poolJob(key, set), done: null, ms: 0 }));
+  }
   if (p.done) return p.done;
   const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()), t0 = now();
   for (;;) {
@@ -620,6 +627,8 @@ export function genPool(key, set, ms = Infinity) {
     if (now() - t0 >= ms) { p.ms += now() - t0; return null; }
   }
 }
+/** How many pools are kept now (for the tests). */
+export const genPoolCount = () => pools.size;
 /** For the tests: forget the pools. */
 export const dropGenPools = () => pools.clear();
 
