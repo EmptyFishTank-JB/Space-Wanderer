@@ -86,8 +86,8 @@ const BOARDS = {
   [`base:${GAUSS}:4`]: '56ad3d9bff68a3d8 7b006ecc41fa91ce 24d1e2b3bcc33ea7 2e175c7396231a60',
   [`base:${GAUSS}:ocean`]: '2303e194d9490df3 aec7e350b3bd27e7 d617d9d9e3b08af0 6c6142acb4f6647f',
   [`base:${GAUSS}:merrow`]: 'eb744be0081d29d6 8162e3947e85da57 c701b65e39b6e650 9b0a43482217dccf',
-  'spire:sagan': 'ed188a668b3c8757 54f0915db1416caf 95248e0070de383a 7a0938645cf75e84',
-  'spire:huygens': '1feb58c27b925e80 c6674189478540bd 331bbe7a313f2091 6f524fdf92f79725',
+  'spire:sagan': 'f6e2dc88a16e0ca4 4a56c38c5cefa904 e5b619404b4ee2b8 afadcd5a9c99cde7', // (was ed188a66 54f0915d 95248e00 7a093864: the aerostats' boards offer a cloud race and its trial now, docs/cloud-racing; without those entries the old pins hold, checked)
+  'spire:huygens': '2b10def7d30c30b5 8e48854fe9eb4ea2 a9bcd9cb8fe5d774 34b6140069fc27af', // (was 1feb58c2 c6674189 331bbe7a 6f524fdf: the cloud race entries added, as above)
 };
 const boardsOf = (id) => { keepNextWorld(SEED, GAUSS); try { return [0, 1e6, 5e6, 9.9e6].map((mt) => { const s = scene(mt), port = ports(s).find((p) => p.id === id); return [board(s, port, mt), board(s, port, mt, CTX)]; }); } finally { releaseNextWorlds(); } }; // (with Gauss 2724 f as generated: it is an ice giant since, its jobs made for it as it is, every other job as here: tests/ice-giant.test.mjs)
 

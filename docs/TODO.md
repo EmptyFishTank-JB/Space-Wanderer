@@ -505,14 +505,16 @@ in the whole game, and what each would take (sizes are rough, a *step* being abo
 - [ ] **More race disciplines, to slot into the racing hub** (`docs/racing-hub/`, README "Racing hub": its DISCIPLINES page lists them as COMING; events and
       track records already carry a `discipline` field, and a license level, so each is a new kind of event and track with no change to the pages). **The
       user is making the assets for these**; the work here is the track and physics side when they arrive.
-      - [ ] **Gas giant cloud racing:** gates hung through a giant's cloud decks (from the Spire platforms), the wind as a current to ride, lightning to dodge.
-        Entered from an aerostat's port (`spire:` ports have no venue yet: `racingOffered` in `src/flight/racinghub.js` is where they get one).
+      - Gas giant cloud racing is built (`docs/DONE.md`, `docs/cloud-racing/`). Its follow-ups: a Blender-made gate and drogue to replace the hand-coded ones once
+        the user has drawn them; courses round other giants' aerostats when there are any (`cloudtrack.js` COURSES); the rivals' ships with the player's own
+        flight model rather than flown along the line; a sound of their own for a strike cell charging.
       - [ ] **Underwater racing (maybe):** sealed racers through reefs and trenches under the surface; buoyancy and drag rather than hover.
       - [ ] **Orbital / space racing from orbiting stations:** zero-g gate runs round a station and its ring, entered from the station's menu (the RACING row is
         built to appear there: stations are "later" in `racingOffered`), thrusters not hover.
       - [ ] **Tube racing** is the item below; its hub card is TUBE.
       - Hub follow-ups: owned speeders in the garage (with "Speeders carried and launched from the ship" above: the YOUR OWN SPEEDER row is held for it), hire costs for
-        better crafts, wagers, a ghost of your best lap on the track map, standings per faction, a second license ladder for the coming disciplines.
+        better crafts, wagers, a ghost of your best lap on the track map, a second license ladder for the coming disciplines; the faction leagues (built:
+        `src/flight/racestandings.js`, on the cloud race's finish card) shown on the hub's CAREER page too.
       - **Concepts (the user's ideas to choose from, not yet planned work):**
         - **Race variant worlds:**
           - *Volcanic / basalt caldera:* circuits across cooled basalt flats, lava-tube tunnels and thermal updraft fissures, where heat management and
@@ -560,8 +562,7 @@ in the whole game, and what each would take (sizes are rough, a *step* being abo
       - **Races, next:** wagers; a speeder carried in the ship (like the rover) instead of hired; the track's
         terrain walls and canyons with real collision against the ground's own boulders (`boulderTop`); a ghost of
         your best lap; two settlements' real pairs on a world (the generated systems rarely have two near);
-        race standings per faction; in a gas giant, gates hung between the Spire's platforms through the cloud
-        decks, the wind as a current to ride and lightning to dodge.
+        (race standings per faction and the gas giant's cloud racing are built: `docs/DONE.md`).
       - **Deliveries (next):** cargo from a settlement to an outpost or a landed ship in a time window; fragile or
         hot goods, rough ground, weather. The speeder and its track finder (`racetrack.js` p2pTrack) are the base.
       - **Interception (next):** another faction's ground convoy to stop (disable it, take its cargo), or an escort job
