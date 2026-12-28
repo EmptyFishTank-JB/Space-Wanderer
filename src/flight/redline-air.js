@@ -28,11 +28,12 @@ export function deepConvection(bar, storm, p, mt) {
 /**
  * How rough the air is where a craft is (p: its position in the giant's turning frame, km; mt: mission seconds):
  * { turb (0..1, the whole of it), layer (atmosphere.js's share: shear, jets, storm), conv (the convection stand-in),
- * storm (0..1), bar, wind (km/s, the frame's), up (the local up) }. Null for a body that is not a giant.
+ * storm (0..1), bar, wind (km/s, the frame's), up (the local up) }. Null for a body that is not a giant. sample: airAt's answer
+ * for the same place and time, when the caller has it already (craft.js's airStep does), so the air isn't sampled twice.
  */
-export function roughAir(body, p, mt) {
+export function roughAir(body, p, mt, sample = null) {
   if (!body || body.kind === 'star') return null;
-  const a = airAt(body, p, mt), bar = a.pressurePa / PA_PER_BAR;
+  const a = sample || airAt(body, p, mt), bar = a.pressurePa / PA_PER_BAR;
   const conv = deepConvection(bar, a.storm, p, mt);
   const layer = clamp(a.turb || 0, 0, 1);
   return { turb: clamp(Math.max(layer, conv) + 0.35 * Math.min(layer, conv), 0, 1), layer, conv, storm: a.storm, bar, wind: a.wind, up: v3.norm(p) };

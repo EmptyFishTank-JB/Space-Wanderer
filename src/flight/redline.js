@@ -274,6 +274,7 @@ function nag(r, t, key, every, f) { if (!(r.last[key] > t - every)) { r.last[key
 export function redlineTick(scene, c, input, dt, say) {
   const s = burnSpec(c);
   if (!s) { if (c.rlAsk) { say(c, 'No redline burn: this craft\'s drive can\'t take it', 2.5); c.rlAsk = null; } return; }
+  if (!c.redline && !c.rlAsk) return; // (nothing to do for a ship that has never been deep or asked: its state is made when first wanted)
   const r = rlState(c), t = scene.t || 0, x = r.ctx && r.ctx.t > t - 0.5 ? r.ctx : null, ask = c.rlAsk;
   c.rlAsk = null;
   r.cool = Math.max(0, r.cool - dt); r.vent = Math.max(0, r.vent - dt); r.gfail = Math.max(0, r.gfail - dt);
@@ -403,7 +404,7 @@ export function redlineAir(scene, c, a, body, dt, say) {
     if (r.seals < 0.8) nag(r, t, 'seals', 12, () => say(c, `HULL SEALS ${Math.round(r.seals * 100)}%: LEAKING`, 2.5));
     if (frac > RL.FATIGUE_FROM && frac <= 1) nag(r, t, 'creak', 9, () => r.events.push('creak'));
   }
-  const rough = roughAir(body, c.p, scene.mt || 0);
+  const rough = roughAir(body, c.p, scene.mt || 0, a);
   const e = escapeVector(c.p, c.v, a.wind);
   const wasZone = r.ctx && r.ctx.zone;
   r.ctx = { t, body: body.id, bar, rated, g, zone: D.zone, safe: D.safe, deficit: D.deficit, grip: D.grip, kN: D.kN, turb: rough ? rough.turb : 0, e };

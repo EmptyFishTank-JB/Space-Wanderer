@@ -1430,7 +1430,7 @@ export function drawServices(ctx, svc, ui) {
     text(ctx, 'GRAVITY DRIVE BURNS FUEL; THE THRUSTERS DO NOT.', X, Y + 40, DIM);
     text(ctx, sep('ENTER REFUEL'), X, Y + 136, AMBER);
   } else if (tab === 'REPAIR') {
-    const c = repairCost(profile, svc.repairK);
+    const c = repairCost(profile, svc.repairK) + (svc.redlineRepair || 0); // (and a Redline Burn's damage: its parts and the seals, src/flight/redline.js)
     text(ctx, `HULL ${Math.round(profile.hull * 100)}%`, X, Y, WHITE);
     rect(ctx, DIM, X, Y + 10, 100, 4, 0.4); rect(ctx, profile.hull < 0.5 ? RED : GREEN, X, Y + 10, 100 * profile.hull, 4);
     text(ctx, c > 0 ? `REPAIR THE HULL: ${c.toLocaleString('en-US')} CR` : 'THE HULL IS SOUND', X, Y + 22, AMBER);
