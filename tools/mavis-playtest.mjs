@@ -277,13 +277,14 @@ BODIES.clouds = async () => {
   const a = await st(null);
   check('placed high over the clouds, in the giant\'s air', a.altKm > 50 && a.air, `${a.altKm.toFixed(1)} km, ${a.air ? a.air.bar.toExponential(2) : '-'} bar`, '> 50 km');
   await shot('clouds-1-high', '60 km over the 1 bar level, looking north over the cloud tops');
-  // the nose down 45 degrees (the arrows), then the throttle full (W held) and C
+  // the nose down 70 degrees (the arrows), then the throttle full (W held) and C (on SwiftShader the game's clock runs at about a third of real time,
+  // so the 90 km down and back take most of an hour of wall time: the loops' limits are long)
   const marks = [40, 18, 4, -12, -30];
   const seen = [];
-  await pitchTo(-45);
+  await pitchTo(-70);
   let s = await st(null), t0 = Date.now(), i = 0, maxBar = 0, prog = 0;
   await hold(['w', 'c']);
-  while (Date.now() - t0 < 360000 && i < marks.length) {
+  while (Date.now() - t0 < 2400000 && i < marks.length) {
     s = await st(null);
     if (!s.air) break;
     maxBar = Math.max(maxBar, s.air.bar);
@@ -304,12 +305,12 @@ BODIES.clouds = async () => {
   check('flew down through the layers by keys to the storm deck', maxBar > 2, `${maxBar.toFixed(2)} bar at ${s.altKm.toFixed(1)} km`, '> 2 bar');
   check('the hull held (rated 10 bar)', s.hull === undefined || s.hull > 0.5, s.hull, '> 0.5');
   // and back up: the nose up, Space, the throttle full
-  await pitchTo(50);
+  await pitchTo(70);
   t0 = Date.now();
   await hold(['w', ' ']);
   const up = [];
   let j = 0; const upMarks = [-10, 10, 30, 55];
-  while (Date.now() - t0 < 360000 && j < upMarks.length) {
+  while (Date.now() - t0 < 2400000 && j < upMarks.length) {
     s = await st(null);
     if (!s.air) break;
     if (s.altKm > upMarks[j]) { await releaseAll(); up.push({ altKm: +s.altKm.toFixed(1), bar: +s.air.bar.toFixed(4) }); if (j === 1 || j === 3) await shot(`clouds-3-up-${j}`, `climbing out: ${s.altKm.toFixed(0)} km, ${s.air.bar.toFixed(3)} bar`); j++; await hold(['w', ' ']); }
@@ -418,7 +419,7 @@ async function walkAndServices(ap, info, padN) {
   await shot(`${ap}-5-concourse-arrival`, `arrived in the ${wantPlace === 'keel' ? 'Keel Gallery' : 'Ring Promenade'} by the tube from pad ${padN}`);
   // its counters: walked to each and used
   for (const kind of ['board', 'market', 'outfit', 'crew', 'bar']) {
-    const got = await walkTo(async () => ev(([k]) => window.__mv.walkGoal && window.__mv.walkGoal(k), [kind]), 60000);
+    const got = await walkTo(async () => ev(([k]) => window.__mv.walkGoal && window.__mv.walkGoal(k), [kind]), 240000); // (on SwiftShader under load the walk runs at a third of real time: 30 m is a couple of minutes)
     const a = await actions();
     const want = { board: /CONTRACTS/, market: /MARKET/, outfit: /OUTFITTER/, crew: /CREW BOARD/, bar: /DRINK|COFFEE/ }[kind];
     const act = a.find((x) => want.test(x));
@@ -437,7 +438,7 @@ async function walkAndServices(ap, info, padN) {
   }
   await shot(`${ap}-7-concourse`, `the ${wantPlace === 'keel' ? 'Keel Gallery' : 'Ring Promenade'}`);
   // back to the gate and aboard
-  await walkTo(async () => ev(() => window.__mv.walkGoal && window.__mv.walkGoal('gate')), 60000);
+  await walkTo(async () => ev(() => window.__mv.walkGoal && window.__mv.walkGoal('gate')), 240000);
   const ga = await actions();
   check('back at the gate: "BACK ABOARD" offered', ga.some((x) => /BACK ABOARD/.test(x)), ga.join(' | '), 'BACK ABOARD (PAD n)');
   await tap('e');
