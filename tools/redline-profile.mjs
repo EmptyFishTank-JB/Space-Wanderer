@@ -102,8 +102,8 @@ const mean = (a) => a.reduce((s, x) => s + x, 0) / Math.max(1, a.length);
 
 /**
  * The legs, on the page p (the game loaded, held as redline-run.mjs holds it), with place(o) (redline-run's: the ship put deep). opts: { real, seconds,
- * spots (ids), grids ([false, true]), modes (['held', 'live']), cpuprofile (a folder, or ''), ctx (the browser context, for the CDP profiler), summarize,
- * log }. Returns { card: timer queries on?, legs: [...] }.
+ * spots (ids), grids ([false, true]), modes (['held', 'live']), cpuprofile (a folder, or ''), shots (a folder for each leg's last picture, or ''),
+ * ctx (the browser context, for the CDP profiler), summarize, log, fs, path }. Returns { card: timer queries on?, legs: [...] }.
  */
 export async function runProfile(p, place, opts) {
   const { real, seconds = 8, cpuprofile = '', ctx, summarize, log = console.log, fs, path } = opts;
@@ -142,6 +142,7 @@ export async function runProfile(p, place, opts) {
         await p.waitForTimeout(real ? 300 : 800); // (the last frames' card queries come in)
         const got = await p.evaluate((i0) => { const D = window.__dgp, fr = D.frames.slice(i0), tags = new Set(fr.map((f) => f.tag)); return { fr, card: D.card.filter((c) => tags.has(c.tag)), alt: (() => { const s = window.__pilot.session, sh = s.ship, b = s.scene.byId[sh.fr.id]; return Math.hypot(...sh.p) - b.R; })() }; }, i0);
         const L = legOf(spot.id, grid, mode, got, summarize);
+        if (opts.shots) { fs.mkdirSync(opts.shots, { recursive: true }); L.shot = path.join(opts.shots, `profile-${spot.id}-${grid ? 'grid' : 'nogrid'}-${mode}.png`); await p.screenshot({ path: L.shot }); }
         if (prof) { L.top = topFunctions(prof); if (fs) { fs.mkdirSync(cpuprofile, { recursive: true }); fs.writeFileSync(path.join(cpuprofile, `${spot.id}-${grid ? 'grid' : 'nogrid'}-${mode}.cpuprofile`), JSON.stringify(prof)); } }
         printLeg(L, log);
         legs.push(L);

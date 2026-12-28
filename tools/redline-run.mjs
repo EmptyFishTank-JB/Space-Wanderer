@@ -8,7 +8,7 @@
 //   node tools/redline-run.mjs [--realgpu] [--out docs/redline/shots] [--only escape,deep,tumble] [--ship survey] [--json file]
 //   -> <out>/<scenario>-<moment>.png (the picture as the page shows it, 960 x 540) and <out>/run.json (the numbers: the margin said
 //      against the burn flown, fuel, heat, hull, parts, and the frame times, SwiftShader's unless --realgpu)
-//   --profile [--only none] [--seconds 8] [--spots deep40,storm68,deep84] [--grids off,on] [--modes held,live] [--cpuprofile DIR]: after the scenarios
+//   --profile [--only none] [--seconds 8] [--spots deep40,storm68,deep84] [--grids off,on] [--modes held,live] [--cpuprofile DIR] [--pshots (each leg's last picture in <out>)]: after the scenarios
 //      (none with --only none), the deep-air frame cut into its parts at each place, the navigation grid off and on (tools/redline-profile.mjs,
 //      docs/deep-giant-perf/README.md): the renderer's parts (processor ms, and card ms where the card has timer queries), the game's functions'
 //      self ms and calls a frame (the air samples, gusts, burn, margin, flight step, fauna, HUD, grid...); in run.json's "profile"
@@ -177,7 +177,7 @@ try {
   if (PROF) {
     const { summarize } = await import(pathToFileURL(path.join(ROOT, 'src/bench/section-timer.js')).href), list = (n) => (opt(n, '') ? opt(n, '').split(',') : null);
     const cp = opt('--cpuprofile', '');
-    report.profile = await PROF.runProfile(p, place, { real: REAL, seconds: Number(opt('--seconds', 8)), spots: list('--spots'), grids: list('--grids') && list('--grids').map((g) => g === 'on'), modes: list('--modes'), cpuprofile: cp && path.resolve(cp), ctx, summarize, fs, path });
+    report.profile = await PROF.runProfile(p, place, { real: REAL, seconds: Number(opt('--seconds', 8)), spots: list('--spots'), grids: list('--grids') && list('--grids').map((g) => g === 'on'), modes: list('--modes'), cpuprofile: cp && path.resolve(cp), shots: args.includes('--pshots') ? OUT : '', ctx, summarize, fs, path });
   }
   // the frame times, the game drawing the held moment (the card's own loop, SwiftShader here)
   report.frameMs = await p.evaluate(async () => { window.__T = []; await new Promise((ok) => setTimeout(ok, 3000)); const T = window.__T; window.__T = null; const d = T.slice(1).map((x, i) => x - T[i]).sort((a, b) => a - b); return d.length ? { frames: d.length, median: +d[d.length >> 1].toFixed(1), p90: +d[Math.floor(d.length * 0.9)].toFixed(1) } : null; });
