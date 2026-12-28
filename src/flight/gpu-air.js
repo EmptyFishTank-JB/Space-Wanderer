@@ -14,7 +14,7 @@
 import { airPhase } from './card-time.js';
 import { airTables, AIR_NOISE, AIR_NP, airLitK, AIR_DH } from './haze.js';
 import { DARK_KM } from './atmosphere.js';
-import { auroraVec4s } from './aurora.js';
+import { auroraVec4s, auroraSeen } from './aurora.js';
 
 /** Steps a ray takes at most: the processor's 40 (48 in a storm, whose towers want shorter steps) and the tail that takes the rest of the way: layers 0..48. */
 export const CAP_NORMAL = 40, CAP_STORM = 48, NLAYER = CAP_STORM + 1;
@@ -71,7 +71,7 @@ export function packFrame(A, Fm, view, fade, out = new Float32Array(FRAME_FLOATS
   // (the painted sphere seen from the eye, in the camera's axes: ocf, ocr, ocu of the eye from its middle, and c2 = |o|^2 - R^2)
   const O = Fm.O;
   put('SPH', dot(O, f), dot(O, r), dot(O, u), dot(O, O) - Fm.R * Fm.R);
-  auroraVec4s(Fm.aurora || null, Fm.mt || 0).forEach((a, i) => put(`AUR${i}`, ...a)); // (the auroras seen from inside the air: the over pass's sky)
+  auroraVec4s(Fm.aurora && Fm.OB && auroraSeen(Fm.aurora, Fm.OB, Fm.R) ? Fm.aurora : null, Fm.mt || 0).forEach((a, i) => put(`AUR${i}`, ...a)); // (the auroras seen from inside the air: the over pass's sky)
   put('FADE', fade, Fm.fx2 ? 1 : 0); // (y: the card's own stages 2 to 5 on: light with depth, shadows, glow; off draws the ported march, for the parity page)
   return out;
 }

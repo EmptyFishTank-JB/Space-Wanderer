@@ -73,6 +73,19 @@ export function auroraField(A, b, t, fine = 0) {
 }
 
 /** The aurora's clock as the shaders take it: mission time folded so float32 keeps its fractions (a seam every 5.5 hours). */
+/**
+ * Whether any curtain can be in sight from an eye (body-fixed km from the middle, R the 1-bar radius): its magnetic
+ * colatitude, either pole's, within the oval's reach plus how far round the world the eye sees the curtains' tops. The air's
+ * over pass is handed none otherwise (it costs nothing where no aurora can be seen).
+ */
+export function auroraSeen(A, eye, R) {
+  if (!A) return false;
+  const d = Math.hypot(eye[0], eye[1], eye[2]), top = R + A.h0 + 4 * A.hw;
+  if (d <= 0) return false;
+  const reach = Math.acos(Math.min(1, R / Math.max(R, d))) + Math.acos(R / top) + A.colat + 9 * A.width + 0.02;
+  const th = Math.acos(Math.min(1, Math.abs(eye[0] * A.pole[0] + eye[1] * A.pole[1] + eye[2] * A.pole[2]) / d));
+  return th < reach;
+}
 /** How much of a curtain's light at z half-heights (hw) from its middle h0: a sharp lower border, a long fading top. */
 export const curtainProfile = (z) => (z < 0 ? Math.exp(-((2.2 * z) ** 2)) : Math.exp(-0.9 * z));
 export const auroraClock = (t) => ((t % 20000) + 20000) % 20000;
@@ -92,6 +105,7 @@ float aurVn(float x, int s, int n) { float fi = floor(x), u = x - fi, w = u * u 
 float auroraAt(vec3 b, vec4 A0, vec4 A1, float fine) {
   if (A0.w <= 0.0) return 0.0;
   float cm = dot(b, A0.xyz), hemi = cm < 0.0 ? -1.0 : 1.0;
+  if (abs(cm) < cos(min(3.0, A1.x + 9.0 * A1.y))) return 0.0; // (far from either oval: no acos)
   float th = acos(min(1.0, abs(cm)));
   if (th > A1.x + 9.0 * A1.y) return 0.0;
   vec3 m = A0.xyz * hemi, rf = abs(m.z) < 0.9 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);

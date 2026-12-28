@@ -641,7 +641,7 @@ ${LOOKUP}
 ${AURORA_GLSL}
 float aurSm(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 // the auroras in the sky seen from inside the air (aurora.js): the way through their shell (h0 +- 2 hw over the 1-bar level, the
-// ball's own surface stopping it) in sixteen steps, each its curtains' glow by height (the foot pink, the top violet) on the night
+// ball's own surface stopping it) in twelve steps, each its curtains' glow by height (the foot pink, the top violet) on the night
 // side; light in 0..255, laid behind the air like anything else in the sky
 vec3 auroraSky(float dx, float dy, ivec2 P) {
   if (U_AUR0.w <= 0.0) return vec3(0.0);
@@ -652,9 +652,9 @@ vec3 auroraSky(float dx, float dy, ivec2 P) {
   float t1 = -b + sqrt(D1), t0 = max(0.0, -b - sqrt(D1)), D0 = b * b - (oo - R * R);
   if (D0 > 0.0 && -b - sqrt(D0) > 0.0) t1 = min(t1, -b - sqrt(D0));
   if (t1 <= t0) return vec3(0.0);
-  float ds = (t1 - t0) / 16.0, j = fract(52.9829189 * fract(0.06711056 * float(P.x) + 0.00583715 * float(P.y)));
+  float ds = (t1 - t0) / 12.0, j = fract(52.9829189 * fract(0.06711056 * float(P.x) + 0.00583715 * float(P.y)));
   vec3 acc = vec3(0.0);
-  for (int i = 0; i < 16; i++) {
+  for (int i = 0; i < 12; i++) {
     vec3 p = O + dv * (t0 + (float(i) + j) * ds);
     float pl = length(p), z = (pl - R - h0) / hw;
     if (z < -1.2 || z > 4.0) continue;
