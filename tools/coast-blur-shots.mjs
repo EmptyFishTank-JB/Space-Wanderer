@@ -23,19 +23,28 @@ const ALTS = opt('--alts', '0.03,3,40,300').split(',').map(Number), CAM = opt('-
 const FULL = args.includes('--full'); // (each picture at full size too: <out>/<spot>-<alt>km-<sweep>-<i>-<tag>.png)
 const PRESET = opt('--preset', 'high').toUpperCase(), SCALE = +opt('--scale', '1');
 const { PRESETS } = await import('../src/render/graphics.js');
-const GFX = JSON.stringify({ ...(PRESETS[PRESET] || {}), renderScale: SCALE, renderer: 'gpu', camLag: 0, grain: 'off' });
+// --set id=value,...: settings over the preset's (dof=false, aa=off, bloom=0: each suspect alone)
+const SET = Object.fromEntries((opt('--set', '') || '').split(',').filter(Boolean).map((kv) => { const [k, v] = kv.split('='); return [k, v === 'true' ? true : v === 'false' ? false : isNaN(+v) ? v : +v]; }));
+const GFX = JSON.stringify({ ...(PRESETS[PRESET] || {}), renderScale: SCALE, renderer: 'gpu', camLag: 0, grain: 'off', ...SET });
 const ALL_SPOTS = {
+  // Tamsin (Mavis 1102's settled world, where the owner saw it; terrain version 1, the game's own): shelves a few to 20 m deep near Port Merrow, from a scan of bedDepthM
+  tamsin1: { system: 'mw1:-1.0.0.11', body: 'pw', lat: -19, lon: 127 },
+  tamsin2: { system: 'mw1:-1.0.0.11', body: 'pw', lat: -24, lon: 112 },
+  tamsin3: { system: 'mw1:-1.0.0.11', body: 'pw', lat: -21, lon: 136 },
   bahamas: { system: 'real:sol', body: 'earth', lat: 24.3, lon: -77.9 },
   redsea: { system: 'real:sol', body: 'earth', lat: 19.6, lon: 38.0 },
   northsea: { system: 'real:sol', body: 'earth', lat: 53.2, lon: 4.4 },
-  gen1: { system: 'mw1:-1.-7.3.2', body: 'p4', tv: 1 },
-  gen3: { system: 'mw1:-1.-7.3.2', body: 'p4', tv: 3 },
-  gen4: { system: 'mw1:-1.-7.3.2', body: 'p4', tv: 4 },
+  gen1: { system: 'mw1:-1.-7.3.2', body: 'p4', tv: 1, lat: -45, lon: -34.5 }, // (a shelf a few meters deep: found by a scan of the world's bedDepthM)
+  gen1s: { system: 'mw1:-1.-7.3.2', body: 'p4', tv: 1, steep: true }, // (the first coast on the sunlit side, a steep one)
+  gen3: { system: 'mw1:-1.-7.3.2', body: 'p4', tv: 3, lat: -45, lon: -34.5 }, // (a shelf a few meters deep: found by a scan of the world's bedDepthM)
+  gen4: { system: 'mw1:-1.-7.3.2', body: 'p4', tv: 4, lat: -45, lon: -34.5 }, // (a shelf a few meters deep: found by a scan of the world's bedDepthM)
 };
-const SPOTS = opt('--spots', 'bahamas,redsea,northsea,gen1,gen3,gen4').split(',').map((n) => ({ n, ...ALL_SPOTS[n] }));
+const SPOTS = opt('--spots', 'tamsin1,tamsin2,tamsin3,bahamas,redsea,northsea,gen1,gen3,gen4').split(',').map((n) => ({ n, ...ALL_SPOTS[n] }));
 /** The pitch a height looks down at when the heading sweeps (degrees): steeper as the eye climbs. */
 const pitchOf = (h) => (h > 100 ? 35 : h > 10 ? 22 : h > 1 ? 14 : 6);
+const PITCHES = opt('--pitches', '') ? opt('--pitches', '').split(',').map(Number) : null; // (the pitch sweep's own angles, in place of the steps)
 const sweepOf = (kind, h) => {
+  if (PITCHES && kind === 'pitch') return PITCHES.map((p) => ({ pitch: p, head: 0 }));
   const n = STEPS, lin = (a, b) => Array.from({ length: n }, (_, i) => +(a + ((b - a) * i) / (n - 1)).toFixed(2));
   return kind === 'pitch' ? lin(h < 0.1 ? 1 : 2, h < 0.1 ? 30 : 60).map((p) => ({ pitch: p, head: 0 })) : lin(-90, 90).map((d) => ({ pitch: pitchOf(h), head: d }));
 };
@@ -86,7 +95,7 @@ const findCoast = (s) => p.evaluate(async (s) => {
     const wet0 = W.wetAt(body, n0);
     for (let a = 0; a < 24; a++) {
       const t = tang(n0, (a / 24) * 2 * Math.PI);
-      for (let d = 0.5; d < 400; d += 0.5) {
+      for (let d = 0.5; d < (s.lat != null ? 400 : 60); d += 0.5) {
         if (W.wetAt(body, mv(n0, t, d)) === wet0) continue;
         if (!best || d < best.d) best = { d, t };
         break;
@@ -102,6 +111,7 @@ const findCoast = (s) => p.evaluate(async (s) => {
     if (V.len(sea) < 1e-6) sea = wet0 ? V.mul(tc, -1) : tc;
     sea = V.norm(V.sub(sea, V.mul(c, V.dot(sea, c))));
     const bed = (d) => { const b = W.bedDepthM ? W.bedDepthM(body, mv(c, sea, d), true) : null; return b == null ? null : +b.toFixed(1); };
+    if (s.lat == null && !s.steep && !(bed(3) < 40 && bed(1) < 25)) continue; // (a generated world: a coast with a shallow shelf, the water under 40 m deep 3 km out)
     window.__coast = { c, sea };
     // (the moment: the first, a quarter hour at a time over three days, when the star stands at the coast as it does at mid-morning: its dot with up 0.6)
     const ses = pl.session, sc = ses.scene;
@@ -120,7 +130,7 @@ const put = (s, h, pitch, head) => p.evaluate(async ([s, h, pitch, head, CAM]) =
   const km = (d) => d / body.R, mv = (n, t, d) => V.norm(V.add(V.mul(n, Math.cos(km(d))), V.mul(t, Math.sin(km(d)))));
   const { c, sea } = window.__coast;
   // (the eye over the water where the line of sight at the sweep's middle pitch meets the coast: out by h / tan(pitch) km, at least 0.3 km)
-  const back = Math.max(0.3, Math.min(400, h / Math.tan((Math.max(pitch, 4) * Math.PI) / 180) * 0.8));
+  const back = Math.max(0.3, Math.min(400, h / Math.tan(((h > 100 ? 35 : h > 10 ? 22 : h > 1 ? 14 : 6) * Math.PI) / 180) * 0.8)); // (the height's own pitch: the eye stays put through a sweep)
   const n = mv(c, sea, back), toC = V.norm(V.sub(V.mul(sea, -1), V.mul(n, V.dot(V.mul(sea, -1), n))));
   const side = V.norm(V.cross(n, toC)), a = (head * Math.PI) / 180, hd = V.norm(V.add(V.mul(toC, Math.cos(a)), V.mul(side, Math.sin(a))));
   const pr = (pitch * Math.PI) / 180, f = V.norm(V.add(V.mul(hd, Math.cos(pr)), V.mul(n, -Math.sin(pr)))), r = V.norm(V.cross(f, n)), u = V.cross(r, f);
@@ -137,7 +147,7 @@ const put = (s, h, pitch, head) => p.evaluate(async ([s, h, pitch, head, CAM]) =
     sh.p = P; sh.v = [0, 0, 0]; sh.mode = 'normal'; sh.gear = false; sh.f = f; sh.r = r; sh.u = u; sh.w = [0, 0, 0];
     pl.session.views.ship = 'chase';
   }
-  return { back: +back.toFixed(2) };
+  return { back: +back.toFixed(2), wet: W.wetAt(body, n), bedM: W.bedDepthM(body, n) };
 }, [s, h, pitch, head, CAM]);
 
 const frames = (n) => p.evaluate(async (n) => { const goal = window.__frames + n; await new Promise((ok) => { const t = () => (window.__frames >= goal ? ok() : setTimeout(t, 50)); t(); }); }, n);
@@ -197,11 +207,12 @@ try {
       await p.waitForFunction(() => window.__pilot && window.__pilot.session && window.__pilot.session.scene, null, { timeout: 180000 });
       await p.evaluate(async () => { try { (await import('/src/render/gpu/context.js')).setWarmLimitsForTest(36e5, 9e5, 36e5); } catch { /* fine */ } });
       await p.evaluate(HOLD); await p.evaluate(() => window.__holdReady);
+      if (s.tv && s.tv !== 1) await p.evaluate(() => { window.__holdAll = true; window.__still = true; }); // (version 3 and 4's ground takes this software card past the frame watchdog's 1.5 s: the clock held from here on, as wx-ground-shots.mjs does)
       await p.waitForTimeout(2500);
       await p.evaluate(async () => { try { const P = await import('/src/flight/world-prep.js'); P.PREP.budgetMs = 40; P.PREP.nearK = 1; } catch { /* fine */ } });
       lastKey = key;
     }
-    await p.evaluate(() => { window.__still = false; });
+    await p.evaluate(() => { window.__still = !!window.__holdAll; window.__stillAt = null; });
     const coast = await findCoast(s);
     console.log(s.n, 'coast', JSON.stringify(coast));
     if (!coast) continue;
@@ -209,7 +220,7 @@ try {
       for (const kind of SWEEP === 'both' ? ['pitch', 'heading'] : [SWEEP]) {
         const sw = sweepOf(kind, h), cells = [], labels = [];
         await put(s, h, sw[0].pitch, sw[0].head);
-        await p.evaluate(() => { window.__still = false; });
+        await p.evaluate(() => { window.__still = !!window.__holdAll; window.__stillAt = null; });
         await p.waitForFunction(async ([B]) => { let P; try { P = await import('/src/flight/world-prep.js'); } catch { return true; } return P.prepState(window.__pilot.session.scene.byId[B]).hi; }, [s.body], { timeout: 120000, polling: 500 }).catch(() => {});
         await frames(6);
         for (const v of sw) {
@@ -219,9 +230,9 @@ try {
           const buf = await p.screenshot(), im = cellOf(buf), m = sharpness(im);
           cells.push(im); labels.push(m);
           if (FULL) fs.writeFileSync(path.join(OUT, `${s.n}-${h}km-${kind}-${cells.length - 1}-${TAG}.png`), buf);
-          const st = await stats();
+          const st = { ...(await stats()), ...(cells.length === 1 ? await put(s, h, v.pitch, v.head) : {}) };
           console.log(`  ${s.n} ${h}km ${kind} pitch ${v.pitch} head ${v.head}: sharp ${m.sharp} (${m.px} px) ${JSON.stringify(st)}`);
-          await p.evaluate(() => { window.__still = false; });
+          await p.evaluate(() => { window.__still = !!window.__holdAll; window.__stillAt = null; });
         }
         const name = `${s.n}-${h}km-${kind}-${TAG}.png`;
         fs.writeFileSync(path.join(OUT, name), strip(cells, labels));
