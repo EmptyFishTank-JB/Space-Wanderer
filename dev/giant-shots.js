@@ -7,7 +7,8 @@ import { W as W0, H as H0 } from '../src/render/gfx.js';
 import { stageOf } from '../src/flight/menustages.js';
 import { skyFor } from '../src/render/sky.js';
 import { systemScene, advance, rotate, v3 } from '../src/flight/world3d.js';
-import { weatherOf } from '../src/flight/atmosphere.js';
+import { weatherOf, greatOf } from '../src/flight/atmosphere.js';
+import { auroraOf, auroraField } from '../src/flight/aurora.js';
 import { MW1_SEED } from '../src/space/world.js';
 import { boltGrow } from '../src/flight/lightning.js';
 import { gpuAir } from '../src/flight/gpu-air-draw.js';
@@ -30,14 +31,39 @@ function dirAt(G, lat, lon) {
 function camAt(G, o) {
   const b = G.b, Ld = v3.norm(v3.mul(b.c, -1)), ax = b.basis[2], side = v3.norm(v3.cross(ax, Ld));
   let n;
-  if (o.storm) {
+  if (o.great) {
+    // (over the great storm: greatstorm.js, dlat and dlon in its widths)
+    const Gt = greatOf(weatherOf(b)), mt = G.scene.mt ?? 0;
+    n = dirAt(G, Gt.latitude + (o.dlat || 0) * Gt.width, Gt.longitude + Gt.driftRadS * mt + (o.dlon || 0) * Gt.width);
+  } else if (o.polar != null) {
+    // (on the night side at latitude o.polar (deg), the north: for the auroras)
+    const ax0 = b.basis[2], nd = v3.mul(Ld, -1), perp = v3.norm(v3.sub(nd, v3.mul(ax0, v3.dot(nd, ax0))));
+    let la = o.polar * D2R;
+    if (o.under) {
+      // (o.under degrees short of where the oval is brightest on this meridian: aurora.js auroraField, in the body's own axes)
+      const [e1, e2] = b.basis, T0 = rotate(e1, ax0, b.spin), T1 = rotate(e2, ax0, b.spin), A = auroraOf(b);
+      let best = 0, bl = la;
+      for (let l = 55; l <= 89; l += 0.5) {
+        const w = v3.add(v3.mul(perp, Math.cos(l * D2R)), v3.mul(ax0, Math.sin(l * D2R))), e = auroraField(A, [v3.dot(w, T0), v3.dot(w, T1), v3.dot(w, ax0)], 40);
+        if (e > best) { best = e; bl = l * D2R; }
+      }
+      la = bl - o.under * D2R;
+    }
+    n = v3.norm(v3.add(v3.mul(perp, Math.cos(la)), v3.mul(ax0, Math.sin(la))));
+  } else if (o.storm) {
     const W = weatherOf(b), St = W.storm, mt = G.scene.mt ?? 0;
     n = dirAt(G, St.latitude + (o.dlat || 0) * St.width, St.longitude + St.driftRadS * mt + (o.dlon || 0) * St.width);
   } else {
     const mu = o.mu ?? 0.6, sn = Math.sqrt(1 - mu * mu);
     n = v3.norm(v3.add(v3.mul(Ld, mu), v3.mul(side, sn)));
   }
-  const toSun = v3.norm(v3.sub(Ld, v3.mul(n, v3.dot(Ld, n)))), fw0 = v3.norm(v3.cross(n, toSun));
+  const toSun = v3.norm(v3.sub(Ld, v3.mul(n, v3.dot(Ld, n)))), toPole = v3.norm(v3.sub(ax, v3.mul(n, v3.dot(ax, n))));
+  let fw0 = o.polar != null ? toPole : v3.norm(v3.cross(n, toSun));
+  if (o.great && (o.dlat || o.dlon)) {
+    // (facing the great storm's middle)
+    const Gt = greatOf(weatherOf(b)), cd = dirAt(G, Gt.latitude, Gt.longitude + Gt.driftRadS * (G.scene.mt ?? 0));
+    fw0 = v3.norm(v3.sub(cd, v3.mul(n, v3.dot(cd, n))));
+  }
   const yaw = o.yaw || 0, fw = v3.norm(v3.add(v3.mul(fw0, Math.cos(yaw)), v3.mul(toSun, Math.sin(yaw))));
   const pitch = o.pitch || 0, f = v3.norm(v3.add(v3.mul(fw, Math.cos(pitch)), v3.mul(n, -Math.sin(pitch)))), r = v3.norm(v3.cross(f, n)), u = v3.cross(r, f);
   return { p: v3.add(b.c, v3.mul(n, b.R * (o.radii || 1) + (o.alt || 0))), f, r, u, n, fw };
@@ -62,6 +88,15 @@ const VIEWS = {
   nightstorm: { alt: 90, storm: true, dlat: -1.4, pitch: 0.28 },
   flash: { alt: 6, pitch: 0.02, mu: 0.45, bolt: true },
   speed: { alt: 1, pitch: 0.03, mu: 0.5, yaw: 0.4, vel: 420 },
+  // the great storm (greatstorm.js) and the auroras (aurora.js): docs/giant-polish/
+  greatorbit: { radii: 1.45, great: true, pitch: Math.PI / 2 - 0.001 },
+  great2500: { alt: 2500, great: true, dlat: -0.95, pitch: 0.3 },
+  great200: { alt: 200, great: true, dlat: -0.34, pitch: 0.12 },
+  greateye: { alt: 12, great: true, pitch: 0.02, yaw: 0.3 },
+  greatwall: { alt: 3, great: true, dlat: -0.36, pitch: 0.0, yaw: 1.2 },
+  aurorbit: { radii: 1.5, polar: 55, pitch: 1.05 },
+  aurlimb: { radii: 1.25, polar: 42, pitch: 0.85 },
+  aurin: { alt: 90, polar: 72, under: 0.5, pitch: -0.45 },
 };
 const POST = { gpu: true, frame: true, air: true, leftovers: true, airLight: true, fog: false, shafts: true, dof: 0, shadows: true, detail: true, tone: 'filmic' };
 const renderers = {};
@@ -87,6 +122,12 @@ async function shot(name, o = {}) {
   const r = renderers[gid] || (renderers[gid] = new GraphicsRenderer());
   const ctx = cv.getContext('2d', { willReadFrequently: true });
   const post = { ...POST, ...o.post }, times = [];
+  // (a view of the great storm by day: the world turned for the shot so its storm is in the afternoon light, then turned back)
+  const spin0 = G.b.spin;
+  if (V.great && V.day !== false) {
+    const [e1, e2] = G.b.basis, Ld = v3.norm(v3.mul(G.b.c, -1)), Gt = greatOf(weatherOf(G.b));
+    G.b.spin = Math.atan2(v3.dot(Ld, e2), v3.dot(Ld, e1)) - (Gt.longitude + Gt.driftRadS * (G.scene.mt ?? 0)) - 0.55;
+  }
   const cam = camAt(G, V), t = 40;
   const frames = (o.warm ?? 2) + (o.reps ?? 3);
   for (let i = 0; i < frames; i++) {
@@ -98,6 +139,7 @@ async function shot(name, o = {}) {
     if (i >= (o.warm ?? 2)) times.push(performance.now() - t0);
     await new Promise((ok) => setTimeout(ok, 0));
   }
+  G.b.spin = spin0;
   times.sort((a, b) => a - b);
   const f = r.stats.gpuFrame;
   return { url: cv.toDataURL('image/png'), ms: times[times.length >> 1], air: r.stats.gpuAir, syncs: f ? f.syncs : null, readbacks: f ? f.readbacks : null, renderer: decision.probe && decision.probe.renderer };

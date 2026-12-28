@@ -9,6 +9,7 @@
 // The depth is the frame's own (1/m, frame.js zGlsl); the picture's size is read from the frame; the focal length and the center are uniforms. No screen-space trick
 // beyond the rays' grid: every ray is from the camera's axes (in the giant's own axes) and the focal length, so a second eye is another set of axes.
 import { UI, AIRLIGHT, AL_VEC4, MAX_FLASH } from './gpu-air.js';
+import { AURORA_GLSL } from './aurora.js';
 
 const defs = () => Object.entries(UI).filter(([k]) => k !== 'N').map(([k, i]) => `#define U_${k} uU[${i}]`).join('\n');
 
@@ -637,6 +638,35 @@ ${'uniform sampler2D uSnap;'}
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oDepth;
 ${LOOKUP}
+${AURORA_GLSL}
+float aurSm(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+// the auroras in the sky seen from inside the air (aurora.js): the way through their shell (h0 +- 2 hw over the 1-bar level, the
+// ball's own surface stopping it) in sixteen steps, each its curtains' glow by height (the foot pink, the top violet) on the night
+// side; light in 0..255, laid behind the air like anything else in the sky
+vec3 auroraSky(float dx, float dy, ivec2 P) {
+  if (U_AUR0.w <= 0.0) return vec3(0.0);
+  vec3 dv = normalize(U_CAMF.xyz + dx * U_CAMR.xyz + dy * U_CAMU.xyz), O = U_EYE.xyz;
+  float R = U_HZM.z, h0 = U_AUR2.w, hw = U_AUR3.w, r1 = R + h0 + 4.0 * hw;
+  float b = dot(O, dv), oo = dot(O, O), D1 = b * b - (oo - r1 * r1);
+  if (D1 <= 0.0) return vec3(0.0);
+  float t1 = -b + sqrt(D1), t0 = max(0.0, -b - sqrt(D1)), D0 = b * b - (oo - R * R);
+  if (D0 > 0.0 && -b - sqrt(D0) > 0.0) t1 = min(t1, -b - sqrt(D0));
+  if (t1 <= t0) return vec3(0.0);
+  float ds = (t1 - t0) / 16.0, j = fract(52.9829189 * fract(0.06711056 * float(P.x) + 0.00583715 * float(P.y)));
+  vec3 acc = vec3(0.0);
+  for (int i = 0; i < 16; i++) {
+    vec3 p = O + dv * (t0 + (float(i) + j) * ds);
+    float pl = length(p), z = (pl - R - h0) / hw;
+    if (z < -1.2 || z > 4.0) continue;
+    vec3 pn = p / pl;
+    float e = auroraAt(pn, U_AUR0, U_AUR1);
+    if (e <= 0.002) continue;
+    float night = 0.08 + 0.92 * aurSm(0.15, -0.15, dot(pn, U_LB.xyz));
+    acc += mix(U_AUR2.xyz, U_AUR3.xyz, clamp(0.25 + 0.3 * z, 0.0, 1.0)) * (e * night * (z < 0.0 ? exp(-4.84 * z * z) : exp(-0.9 * z))); // (aurora.js curtainProfile)
+  }
+  vec3 c = acc * (0.8 * ds / hw);
+  return c / (1.0 + max(c.r, max(c.g, c.b)) / 180.0); // (bright curtains held under white, their hue kept)
+}
 void main() {
   ivec2 P = ivec2(gl_FragCoord.xy);
   vec4 base = texelFetch(uBase, P, 0);
@@ -644,6 +674,8 @@ void main() {
   vec2 px = vec2(P) + 0.5;
   float dx = (px.x - U_GRID3.x) / U_GRID.w, dy = -(px.y - U_GRID3.y) / U_GRID.w, ln = sqrt(1.0 + dx * dx + dy * dy);
   float fade = U_FADE.x;
+  // (the auroras: only where nothing is drawn, the sky; as much as the painted sphere has gone, which draws its own)
+  if (dep0 <= 0.0 && U_AUR0.w > 0.0 && fade < 1.0) base.rgb = min(vec3(1.0), base.rgb + floor(auroraSky(dx, dy, P) * (1.0 - fade)) / 255.0);
   // (the painted sphere is the decks seen from afar, not something in front of them or behind: where it's drawn the air is laid on as where nothing is; crossfaded below)
   if (fade > 0.0 && dep > 0.0) {
     vec3 dv = vec3(1.0, dx, dy);

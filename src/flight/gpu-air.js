@@ -14,6 +14,7 @@
 import { airPhase } from './card-time.js';
 import { airTables, AIR_NOISE, AIR_NP, airLitK, AIR_DH } from './haze.js';
 import { DARK_KM } from './atmosphere.js';
+import { auroraVec4s } from './aurora.js';
 
 /** Steps a ray takes at most: the processor's 40 (48 in a storm, whose towers want shorter steps) and the tail that takes the rest of the way: layers 0..48. */
 export const CAP_NORMAL = 40, CAP_STORM = 48, NLAYER = CAP_STORM + 1;
@@ -35,7 +36,7 @@ export const NOISE_W = 1024, NOISE_H = 32, NOISE_SIDE = 32;
 /** A grid point's slow settings in the card's texture: 6 texels of 4 floats (haze.js NP = 22 numbers, then the light's share by the star's height, then a spare). */
 export const PROP_TEXELS = 6;
 /** The frame block's vec4s, by name (the shader's #defines are made from these). */
-export const UI = { TAB: 0, DECK: 1, LOW: 2, HZT: 3, HZM: 4, NZ: 5, FT: 6, DR: 7, DR2: 8, OA: 9, OB: 10, EYE: 11, LB: 12, CH: 13, CT: 14, CE: 15, CG: 16, CA: 17, CS: 18, GRID: 19, GRID2: 20, GRID3: 21, CAMF: 22, CAMR: 23, CAMU: 24, RT: 25, SPH: 26, FADE: 27, N: 28 };
+export const UI = { TAB: 0, DECK: 1, LOW: 2, HZT: 3, HZM: 4, NZ: 5, FT: 6, DR: 7, DR2: 8, OA: 9, OB: 10, EYE: 11, LB: 12, CH: 13, CT: 14, CE: 15, CG: 16, CA: 17, CS: 18, GRID: 19, GRID2: 20, GRID3: 21, CAMF: 22, CAMR: 23, CAMU: 24, RT: 25, SPH: 26, FADE: 27, AUR0: 28, AUR1: 29, AUR2: 30, AUR3: 31, N: 32 }; // (AUR0-3: the auroras, aurora.js auroraVec4s)
 export const FRAME_FLOATS = UI.N * 4;
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -70,6 +71,7 @@ export function packFrame(A, Fm, view, fade, out = new Float32Array(FRAME_FLOATS
   // (the painted sphere seen from the eye, in the camera's axes: ocf, ocr, ocu of the eye from its middle, and c2 = |o|^2 - R^2)
   const O = Fm.O;
   put('SPH', dot(O, f), dot(O, r), dot(O, u), dot(O, O) - Fm.R * Fm.R);
+  auroraVec4s(Fm.aurora || null, Fm.mt || 0).forEach((a, i) => put(`AUR${i}`, ...a)); // (the auroras seen from inside the air: the over pass's sky)
   put('FADE', fade, Fm.fx2 ? 1 : 0); // (y: the card's own stages 2 to 5 on: light with depth, shadows, glow; off draws the ported march, for the parity page)
   return out;
 }
