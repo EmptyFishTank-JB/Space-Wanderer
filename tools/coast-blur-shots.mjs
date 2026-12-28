@@ -262,6 +262,7 @@ try {
     }
   }
 } finally {
-  fs.writeFileSync(path.join(OUT, `metrics-${TAG}.json`), JSON.stringify(metrics, null, 1));
+  const mf = path.join(OUT, `metrics-${TAG}.json`); let had = {}; try { had = JSON.parse(fs.readFileSync(mf, 'utf8')); } catch { /* none yet */ }
+  fs.writeFileSync(mf, JSON.stringify({ ...had, ...metrics }, null, 1)); // (merged with a run's before: one spot a run)
   await browser.close(); srv.close();
 }
