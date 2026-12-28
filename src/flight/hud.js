@@ -23,8 +23,10 @@ import { pipGeom, pipBlock } from './hudtiles.js';
 import { drawModeBox, groundScope } from './landing-draw.js'; // (the chip and the ground check's scope: landing and transition feedback)
 import { panelModel, layoutPanel, drawPanel, panelMaxW, widthFor } from './msgpanel.js'; // (every word the HUD says, in one box: the message panel)
 import { whereLine } from './transitions.js';
-import { gridOn, skyGrid, skyShares, GRID_COLORS } from './planet-grid.js';
+import { gridOn, skyGrid, skyShares, giantAirShare, GRID_COLORS } from './planet-grid.js';
 import { C_KMS, altitude, MASS_LOCK_KM, CHARGE_S, JUMP_CHARGE_S, HYPER_S, scCeiling, BOOST_COOL, dirToWorld } from './craft.js';
+/** Inside a giant's air, the sky grid's lines fade out between these shares of the way from the screen's middle to its corners (hud.js gridSky). */
+export const GRID_AIR_EDGE = [0.3, 0.55];
 
 export const GREEN = [150, 240, 190], AMBER = [240, 200, 120], BLUE = [140, 190, 255], RED = [255, 110, 90], DIM = [110, 150, 130], FAR = [140, 160, 215];
 export const box = (ctx, x, y, w, h) => rect(ctx, [0, 0, 0], x, y, w, h, 0.5);
@@ -312,19 +314,23 @@ export function gridSky(ctx, cam, hz, foot = H) {
     return x > -W && x < 2 * W && y > -H && y < 2 * H ? [x, y] : null;
   };
   const look = { f: cam.f, cos: Math.cos(Math.min(1.45, Math.atan(Math.hypot(W / 2, H / 2) / (FOCAL * UK)) + 0.35)) }; // (the view's corner and 20 degrees more)
+  // (inside a giant's air the dome is quiet, planet-grid.js giantAirShare: fewer, shorter, fainter lines, and these faded out toward the middle of
+  // the screen, gone by GRID_AIR_EDGE of the way to its edges, so none runs across the HUD's panels round them)
+  const air = giantAirShare(b, h), ke = (x, y) => clamp01((GRID_AIR_EDGE[1] - Math.hypot((x - W / 2) / (W / 2), (y - H / 2) / (H / 2))) / (GRID_AIR_EDGE[1] - GRID_AIR_EDGE[0]));
+  const edge = air > 0 ? (x0, y0, x1, y1) => 1 - air + air * Math.min(ke(x0, y0), ke(x1, y1)) : () => 1;
   for (const [mode, k] of [['dome', sh.dome], ['ball', sh.ball]]) {
     if (!(k > 0.02)) continue;
-    const G = skyGrid(b, cam.p, h, proj, mode, k, FOCAL, look);
+    const G = skyGrid(b, cam.p, h, proj, mode, k, FOCAL, look, air);
     // (faded out above the dashboard's top, foot, so no line runs over the instruments)
     const kf = (y) => Math.max(0, Math.min(1, (foot - y) / (H * 0.1)));
     for (const s of G.segs) {
       if ((s.x0 < 0 && s.x1 < 0) || (s.x0 >= W && s.x1 >= W) || (s.y0 < 0 && s.y1 < 0) || (s.y0 >= foot && s.y1 >= foot)) continue; // (wholly off the screen, or under the foot)
-      const a = s.a * kf(Math.max(s.y0, s.y1));
+      const a = s.a * kf(Math.max(s.y0, s.y1)) * edge(s.x0, s.y0, s.x1, s.y1);
       if (a > 0.01) line(ctx, GRID_COLORS[s.kind], s.x0, s.y0, s.x1, s.y1, a);
     }
     for (const p of G.poles) {
       const c = GRID_COLORS.pole;
-      if (kf(p.y + 4) < 0.5) continue;
+      if (kf(p.y + 4) < 0.5 || edge(p.x - 6, p.y - 6, p.x + 12, p.y + 6) < 0.5) continue;
       line(ctx, c, p.x - 4, p.y, p.x + 4, p.y, p.a); line(ctx, c, p.x, p.y - 4, p.x, p.y + 4, p.a);
       if (p.x > 4 && p.x < W - 12 && p.y > 4 && p.y < H - 8) text(ctx, p.label, Math.round(p.x) + 6, Math.round(p.y) - 3, c, Math.min(1, p.a * 1.4));
     }

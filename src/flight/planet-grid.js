@@ -14,7 +14,8 @@ import { gfx } from '../render/graphics.js';
 const DEG = Math.PI / 180;
 const smooth = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 
-const OFF_ASKED = () => typeof location !== 'undefined' && /[?&]navgrid=0\b/.test(location.search || '');
+let offAsked = null; // (the page's address read once: it was read on every frame's call)
+const OFF_ASKED = () => offAsked ?? (offAsked = typeof location !== 'undefined' && /[?&]navgrid=0\b/.test(location.search || ''));
 /** Whether the grid is wanted (the NAV GRID setting, on unless switched off; ?navgrid=0 turns it off for a comparison). */
 export const gridOn = () => gfx('navGrid') !== false && !OFF_ASKED();
 
@@ -40,6 +41,20 @@ export function gridSpacing(R, h) {
   const k = fine < coarse ? smooth(Math.log(coarse / s) / Math.log(coarse / fine)) : 0;
   return { s, sKm: s * kmPerDeg, coarse, fine, k };
 }
+
+/**
+ * Inside a giant's air the dome is quiet (owner, 2026-12-28: its long faint lines had taken over the view): fully so below the first height (km over
+ * the 1 bar level), as on any other world above the second; giantAirShare. Quiet: only the grid's coarse set (no finer set fading in, no wider sets
+ * reaching down the sky), every line gone below AIR_FADE_DEG's first elevation and whole only above its second, AIR_ALPHA of its strength, and
+ * (the HUD's part, hud.js gridSky) faded out well before the screen's edges, so no line runs across the HUD's panels.
+ */
+export const GIANT_AIR_KM = [40, 80];
+/** In a giant's air: the elevations (degrees) the dome's lines are gone under and whole over. */
+export const AIR_FADE_DEG = [30, 48];
+/** In a giant's air: the lines' strength, a share of their own. */
+export const AIR_ALPHA = 0.6;
+/** How far into a giant's quiet grid a camera h km over its 1 bar level is: 1 deep in its air, 0 over it and on any solid world. */
+export const giantAirShare = (body, h) => (!body || body.kind === 'star' || solid(body) ? 0 : 1 - smooth((h - GIANT_AIR_KM[0]) / (GIANT_AIR_KM[1] - GIANT_AIR_KM[0])));
 
 /** Heights (km over the ground) between which a rocky world's grid moves from the sky (below) to the ground (above): groundShare. */
 export const GRID_BLEND_KM = [3, 25];
@@ -82,7 +97,7 @@ export function groundGridBody(scene, p) {
  * share: how much of it (groundShare's complement, giantTopShare); look: { f, cos } to leave out what is far off the view (pieces both of whose ends
  * are more than acos(cos) off f). Pure.
  */
-export function skyGrid(body, eye, h, proj, mode = 'dome', share = 1, focal = 230, look = null) {
+export function skyGrid(body, eye, h, proj, mode = 'dome', share = 1, focal = 230, look = null, air = 0) {
   const out = { segs: [], poles: [] };
   if (!(share > 0.02) || !body || !body.basis) return out;
   const rel = v3.sub(eye, body.c), re = v3.len(rel);
@@ -90,6 +105,9 @@ export function skyGrid(body, eye, h, proj, mode = 'dome', share = 1, focal = 23
   const up = v3.mul(rel, 1 / re), q = latLon(body, toBody(body, up)), latE = q.lat / DEG, lonE = q.lon / DEG;
   const sp = gridSpacing(body.R, h), kmPerDeg = body.R * DEG, dome = mode !== 'ball';
   const Hd = Math.max(0.05, DOME_K * sp.sKm);
+  // (in a giant's air, air 0..1: the dome quiet, giantAirShare; its fade higher up the sky, its lines fainter, only its coarse set)
+  const quiet = dome ? Math.max(0, Math.min(1, air || 0)) : 0, fade0 = SKY_FADE_DEG[0] + (AIR_FADE_DEG[0] - SKY_FADE_DEG[0]) * quiet, fade1 = SKY_FADE_DEG[1] + (AIR_FADE_DEG[1] - SKY_FADE_DEG[1]) * quiet;
+  share *= 1 - (1 - AIR_ALPHA) * quiet;
   let Rs, thW, alphaAt;
   if (!dome) {
     Rs = body.R;
@@ -98,8 +116,8 @@ export function skyGrid(body, eye, h, proj, mode = 'dome', share = 1, focal = 23
     alphaAt = (P) => { const n = v3.norm(v3.sub(P, body.c)), d = v3.sub(eye, P), dl = v3.len(d); return dl > 0 ? smooth((v3.dot(n, d) / dl - 0.05) / 0.3) : 0; };
   } else {
     Rs = re + Hd;
-    thW = Math.min(1.2, ((Hd / Math.tan(SKY_FADE_DEG[0] * DEG)) / body.R) * 1.05);
-    const e0 = SKY_FADE_DEG[0] * DEG, e1 = SKY_FADE_DEG[1] * DEG, s0 = Math.sin(e0), s1 = Math.sin(e1);
+    thW = Math.min(1.2, ((Hd / Math.tan(fade0 * DEG)) / body.R) * 1.05);
+    const e0 = fade0 * DEG, e1 = fade1 * DEG, s0 = Math.sin(e0), s1 = Math.sin(e1);
     // (by its elevation, and for a set of lines L degrees apart by how far apart they stand there: the next line up the dome is
     // L km x sin^2(elevation) / the dome's height radians off, gone under CROWD_PX picture pixels)
     alphaAt = (P, L = 0) => {
@@ -147,7 +165,8 @@ export function skyGrid(body, eye, h, proj, mode = 'dome', share = 1, focal = 23
   const multiple = (x, L) => Math.abs(x / L - Math.round(x / L)) < 1e-6;
   // the sets drawn: from orbit the coarse whole and the fine fading in; on the dome every coarser set too, each line with the fade of the coarsest set it is in, so the
   // wider sets reach lower toward the horizon before they crowd (each line once: a set leaves out the lines of the one above it)
-  const ci = GRID_LEVELS.indexOf(sp.coarse), sets = [[sp.fine, sp.k, sp.coarse]];
+  // (quiet, in a giant's air: the finer set fading in is left out; the wider sets' lines, all gone under the higher fade, look as the coarse set's)
+  const ci = GRID_LEVELS.indexOf(sp.coarse), sets = [[sp.fine, sp.k * (1 - quiet), sp.coarse]];
   for (let i = ci; i >= (dome ? 0 : ci); i--) sets.push([GRID_LEVELS[i], 1, i > 0 && dome ? GRID_LEVELS[i - 1] : null]);
   for (const [L, w, coarser] of sets) {
     if (!(w > 0.1) || L === coarser || (L === sp.fine && L === sp.coarse)) continue; // (a set fading in is left out until a tenth in: too faint to see, and the most lines)
@@ -156,7 +175,7 @@ export function skyGrid(body, eye, h, proj, mode = 'dome', share = 1, focal = 23
     if (dome) {
       const s2 = (CROWD_PX[0] * Hd) / (focal * L * kmPerDeg);
       if (s2 >= 1) continue; // (crowded even overhead)
-      th = Math.min(thD, ((Hd / Math.tan(Math.max(SKY_FADE_DEG[0] * DEG, Math.asin(Math.sqrt(s2))))) / body.R / DEG) * 1.05);
+      th = Math.min(thD, ((Hd / Math.tan(Math.max(fade0 * DEG, Math.asin(Math.sqrt(s2))))) / body.R / DEG) * 1.05);
     }
     // the latitudes in reach (not the poles themselves: they're a point)
     const lo = Math.max(-90, latE - th), hi = Math.min(90, latE + th), i0 = Math.ceil(lo / L - 1e-9), i1 = Math.floor(hi / L + 1e-9);

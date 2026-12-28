@@ -26,8 +26,8 @@
 // the spin dies away (the autopilot catches it once slow enough). Kept burning while tumbling, the frame's stress
 // builds; with the heat over BREAK_HEAT too, it tears itself apart. The emergency vent cuts the burn and dumps heat at
 // a cost (the thrusters out for a few seconds, the coils and hull marked).
-import { v3, latLon } from './world3d.js';
-import { sampleAir, weatherOf, overPressure, PA_PER_BAR } from './atmosphere.js';
+import { v3 } from './world3d.js';
+import { thermoAt, weatherOf, overPressure, PA_PER_BAR } from './atmosphere.js';
 import { roughAir } from './redline-air.js';
 
 export const RL = {
@@ -182,22 +182,25 @@ export function partWear(T, t, holdS, part) {
  * thrust, gravity, drag, pressure, heat, part wear, seal leak and fuel the flight runs; dt 0.5 s, at most 240 s).
  * { ok, t (s to safety), hull, heat (the peak), fuel, coils, damaged (a part was marked), why ('hull', 'fuel', 'coils',
  * 'weak': the burn can't climb here, the point of no return; 'time'), level ('green' | 'amber' | 'red') }. body: the
- * giant; mt: the mission's clock.
+ * giant; mt: the mission's clock (the climb's air is a column of heights at the place, which the clock doesn't change: kept for the callers).
  */
 export function escapeMargin(c, body, mt = 0) {
   const s = burnSpec(c);
   if (!s || !body) return null;
-  const R = body.R, g = body.g || 24, n = v3.norm(c.p), { lat, lon } = latLon(body, n), W = weatherOf(body), rated = ratedOf(c);
+  const R = body.R, g = body.g || 24, n = v3.norm(c.p), W = weatherOf(body), rated = ratedOf(c);
   const beta = (c.spec && c.spec.ballistic) || 1500, rl = c.redline || {}, draw = burnDraw(c);
   let h = v3.len(c.p) - R, vu = v3.dot(c.v || [0, 0, 0], n) * 1000, heat = c.heat || 0, hull = c.hull ?? 1, fuel = c.fuel ?? 1, t0 = rl.on ? rl.t : 0, peak = heat;
   const parts = { ...partsOf(c) }, seals = rl.seals ?? 1;
+  // (the craft as deepAir reads it, with the climb's own parts: made once, not the whole craft copied at each step; the air a column at this
+  // place, atmosphere.js thermoAt, sampleAir's pressure and density without the winds and storms the climb doesn't read: the same numbers)
+  const cx = { kind: c.kind, type: c.type, spec: c.spec, pips: c.pips, ratedBar: c.ratedBar, redline: { parts } };
   // (first the swing onto the vector, at the autopilot's turn rate: the thrust's share up is the cosine of what's left of it)
   const e0 = escapeVector(c.p, c.v || [0, 0, 0]), th0 = c.f ? Math.acos(clamp(v3.dot(c.f, e0), -1, 1)) : 0, wTurn = Math.max(0.05, s.ap * Math.max(...((c.spec && c.spec.rates) || [0.75, 0.4]).slice(0, 2)));
   let damaged = false;
   const dt = 0.5;
   for (let t = 0; t <= 240; t += dt) {
-    const a = sampleAir(W, g, lat, lon, h, mt), bar = a.pressurePa / PA_PER_BAR, frac = bar / rated;
-    const D = deepAir({ ...c, redline: { parts } }, bar, g);
+    const a = thermoAt(W, g, h), bar = a.pressurePa / PA_PER_BAR, frac = bar / rated;
+    const D = deepAir(cx, bar, g);
     if (D.safe) return grade({ ok: true, t, hull, heat: peak, fuel, coils: parts.coils, damaged });
     const Arl = burnAccel(c, bar, { ...parts, thr: (parts.t1 + parts.t2) / 2 }) * Math.cos(Math.max(0, th0 - wTurn * t)), net = Arl - g;
     if (net <= 0 && vu <= 0 && wTurn * t >= th0) return grade({ ok: false, t, hull, heat: peak, fuel, coils: parts.coils, damaged, why: 'weak' });

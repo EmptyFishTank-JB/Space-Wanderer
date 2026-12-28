@@ -175,14 +175,30 @@ function turbulenceOf(W, g, J, S, altKm, Gs) {
 }
 /** The winds' own share of the turbulence, from the jets' shear and the storm's (each 0..1). */
 export const horizTurb = (shear, storm) => 0.75 * shear + storm;
-/** The jets' shear and the storm's turbulence at a place (the parts of turbulenceAt that don't change with height). */
-export function windShear(W, lat, lon, mt) {
+/**
+ * The jets' shear and the storm's turbulence at a place (the parts of turbulenceAt that don't change with height). With a height (km, altKm),
+ * also windENU: the wind there, sampleAir's own (the same jets, storm and great storm worked out once for both: haze.js propsAt wants both).
+ */
+export function windShear(W, lat, lon, mt, altKm = null) {
   const J = jets(W, lat, lon, mt), S = stormAt(W, lat, lon, mt), Gs = greatAt(greatOf(W), lat, lon, mt);
   // (the great storm's eyewall and its spiral bands count as a storm's wall: towering; its eye, geye, clearer still than a storm's)
-  return {
+  const out = {
     shear: clamp(Math.abs(J.shear) / shearMax(W), 0, 1), storm: clamp(0.3 * S.storm + 0.9 * S.wall + Gs.turb, 0, 1),
     wall: Math.max(S.wall, clamp(Gs.wall + 0.55 * Gs.arm, 0, 1)), stormK: Math.max(S.storm, Gs.core), band: J.band, geye: Gs.eye * Gs.core, garm: Gs.arm,
   };
+  if (altKm != null) out.windENU = windOf(W, J, S, Gs, envelopeAt(Math.max(-DEEP_KM, altKm)));
+  return out;
+}
+/** The weather's envelope at a height (km): where the winds live, round the cloud deck. */
+const envelopeAt = (altKm) => Math.exp(-(((altKm - 5) / 40) ** 2));
+/**
+ * The wind (east, north, up, m/s) from the jets, the storm and the great storm at a place, by the envelope: round the storm's eye anticlockwise
+ * seen from above for a positive windMS, clockwise for a negative; and the great storm's (greatstorm.js): its eyewall's winds, the spiral in
+ * past it, rising in the wall and sinking in the eye.
+ */
+function windOf(W, J, St, Gs, envelope) {
+  const S = W.storm, { dx, dy } = St;
+  return [(J.east - S.windMS * dy * St.storm + Gs.east) * envelope, (S.windMS * dx * St.storm + Gs.north) * envelope, (12 * St.storm * Math.sin(3 * dx) + Gs.up) * envelope];
 }
 
 /**
@@ -192,20 +208,27 @@ export function windShear(W, lat, lon, mt) {
  */
 export function sampleAir(W, g, lat, lon, altKm, mt) {
   altKm = Math.max(-DEEP_KM, altKm);
-  const h = altKm * 1000, T0 = W.referenceTempK;
-  const temperatureK = T0 + Math.max(0, -h) * g / GAS_CP;
-  const pressurePa = h >= 0 ? PA_PER_BAR * Math.exp((-g * h) / (GAS_R * T0)) : PA_PER_BAR * (temperatureK / T0) ** (GAS_CP / GAS_R);
-  const density = pressurePa / (GAS_R * temperatureK);
-  const envelope = Math.exp(-(((altKm - 5) / 40) ** 2)); // (the weather lives round the cloud deck)
-  const J = jets(W, lat, lon, mt), { band, east } = J;
-  const St = stormAt(W, lat, lon, mt), S = W.storm, { dx, dy } = St, Gs = greatAt(greatOf(W), lat, lon, mt);
-  // (round the storm's eye: anticlockwise seen from above for a positive windMS, clockwise for a negative; and the great
-  // storm's, greatstorm.js: its eyewall's winds, the spiral in past it, rising in the wall and sinking in the eye)
-  const windENU = [(east - S.windMS * dy * St.storm + Gs.east) * envelope, (S.windMS * dx * St.storm + Gs.north) * envelope, (12 * St.storm * Math.sin(3 * dx) + Gs.up) * envelope];
+  const { pressurePa, temperatureK, density } = thermoAt(W, g, altKm);
+  const envelope = envelopeAt(altKm); // (the weather lives round the cloud deck)
+  const J = jets(W, lat, lon, mt), { band } = J;
+  const St = stormAt(W, lat, lon, mt), Gs = greatAt(greatOf(W), lat, lon, mt);
+  const windENU = windOf(W, J, St, Gs, envelope); // (round the storm's eye, and the great storm's: windOf)
   // (the great storm counts as a storm where its clouds are: its wall and bands, not its clear eye)
   const storm = Math.max(St.storm, clamp(Gs.core * (1 - Gs.eye) * 0.7 + 0.5 * Gs.wall + 0.3 * Gs.arm, 0, 1));
   const clouds = clamp((0.12 + 0.44 * band + 0.8 * storm) * envelope, 0, 1);
   return { pressurePa, temperatureK, density, band, storm, clouds, windENU, turb: turbulenceOf(W, g, J, St, altKm, Gs).turb };
+}
+
+/**
+ * The air's pressure (Pa), temperature (K) and density (kg/m³) at a height (km over the 1-bar level, sampleAir's own clamp to DEEP_KM applied)
+ * on a world pulling g: the part of sampleAir that depends on nothing but the height (no place, no time), the same numbers. For a column of
+ * heights at one place (redline.js escapeMargin's climb), where the winds and storms aren't wanted.
+ */
+export function thermoAt(W, g, altKm) {
+  const h = Math.max(-DEEP_KM, altKm) * 1000, T0 = W.referenceTempK;
+  const temperatureK = T0 + Math.max(0, -h) * g / GAS_CP;
+  const pressurePa = h >= 0 ? PA_PER_BAR * Math.exp((-g * h) / (GAS_R * T0)) : PA_PER_BAR * (temperatureK / T0) ** (GAS_CP / GAS_R);
+  return { pressurePa, temperatureK, density: pressurePa / (GAS_R * temperatureK) };
 }
 
 /**

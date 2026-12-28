@@ -11,7 +11,7 @@
 // (atmosphere.js sampleAir's winds carry the noise, with the eddies between the jets), forming and thinning as it goes,
 // churning where the winds shear (turbulenceAt), whether you move or not; near the eye, specks of it are carried past
 // (render.js airSpecks). Its buffers are kept between frames; no DOM.
-import { cloudBands, bandShape, deepSigma, layersAt, turbMix, horizTurb, windShear, sampleAir, DARK_KM } from './atmosphere.js';
+import { cloudBands, bandShape, deepSigma, layersAt, turbMix, horizTurb, windShear, DARK_KM } from './atmosphere.js';
 import { hash } from '../render/gfx.js';
 import { sunSoft } from './lighting.js';
 import { faceShade } from './giantflow.js';
@@ -286,7 +286,7 @@ function propsAt(F, d0, d1, d2, out, o) {
   const tr = F.rep0 ? 0 : crossAt(F, d0, d1, d2);
   const px = OB[0] + d0 * tr, py = OB[1] + d1 * tr, pz = OB[2] + d2 * tr, pl = Math.hypot(px, py, pz);
   const nx = px / pl, ny = py / pl, nz = pz / pl, lat = Math.asin(Math.max(-1, Math.min(1, nz))), lon = Math.atan2(ny, nx);
-  const ws = windShear(F.W, lat, lon, F.mt), air = sampleAir(F.W, F.g, lat, lon, B.deck.mid, F.mt);
+  const ws = windShear(F.W, lat, lon, F.mt, B.deck.mid), air = ws; // (its windENU sampleAir's at the deck's middle, the jets and storms worked out once)
   const p = F.paint(nx, ny, nz, (tr + 1) / F.focal), lum = (p[0] * 0.3 + p[1] * 0.5 + p[2] * 0.2) / 255;
   const bright = clamp01((lum - F.lumDeck * 0.55) / Math.max(0.05, F.lumEdge - F.lumDeck * 0.55));
   // the storm's clouds: thickest and tallest round its eye, the eye clearer than its wall
