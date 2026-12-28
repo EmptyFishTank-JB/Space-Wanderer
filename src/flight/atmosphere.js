@@ -11,6 +11,7 @@
 import { latLon, v3 } from './world3d.js';
 import { hash, strHash } from '../render/gfx.js';
 import { LOOKS, lookOfAny } from '../render/looks.js';
+import { makeGreat, greatFromKey, greatAt } from './greatstorm.js';
 
 export const PA_PER_BAR = 100_000;
 const GAS_R = 3615; // J/(kg K): a hydrogen-helium mix
@@ -32,7 +33,7 @@ export const MAVIS_WEATHER = LOOKS.mavis.weather;
  */
 export function weatherOf(body) {
   const sim = body.b || body, L = lookOfAny(sim);
-  if (L && L.weather) return L.weather;
+  if (L && L.weather) { if (L.weather.great === 'seed') seededGreat(L.weather); return L.weather; }
   // (one made from the seed is kept, so the same weather comes back each call: what's worked out from it once, its
   // strongest shear, is kept with it rather than worked out again on every physics step)
   const key = `${body.seed || 0}:${body.id}:${body.type}`;
@@ -45,12 +46,23 @@ export function weatherOf(body) {
   return M;
 }
 const madeWeather = new Map();
+/**
+ * A look's weather whose great storm comes from its own seed (Mavis 1102's: `great: 'seed'`, in the band of latitude its look
+ * gives, greatLat): made once and put in the look's weather (the authored world is the same in every galaxy, so is its storm).
+ */
+function seededGreat(LW) {
+  const [lo, hi] = LW.greatLat || [null, null];
+  LW.great = greatFromKey(LW.id, LW.storm, lo, hi);
+}
+/** A weather's great storm (greatstorm.js), or null: the real giants have none, a generated one and Mavis 1102 one each. */
+export const greatOf = (W) => (W && W.great && typeof W.great === 'object' ? W.great : null);
 function makeWeather(body) {
   const h = strHash(`${body.seed || 0}:${body.id}:weather`), ice = body.type === 'ice_giant';
   const jets = [0, 1, 2].map((k) => ({ latitude: (hash(h, 1 + k) - 0.5) * 1.2, width: 0.06 + hash(h, 5 + k) * 0.08, eastMS: (hash(h, 9 + k) - 0.4) * (ice ? 160 : 220) }));
+  const storm = { latitude: (hash(h, 21) - 0.5) * 1.0, longitude: hash(h, 22) * Math.PI * 2, width: 0.08 + hash(h, 23) * 0.1, driftRadS: (hash(h, 24) - 0.5) * 5e-6, windMS: 40 + hash(h, 25) * 60 };
   return {
-    id: `gen:${body.id}`, referenceTempK: ice ? 70 : 130 + hash(h, 20) * 60, jets,
-    storm: { latitude: (hash(h, 21) - 0.5) * 1.0, longitude: hash(h, 22) * Math.PI * 2, width: 0.08 + hash(h, 23) * 0.1, driftRadS: (hash(h, 24) - 0.5) * 5e-6, windMS: 40 + hash(h, 25) * 60 },
+    id: `gen:${body.id}`, referenceTempK: ice ? 70 : 130 + hash(h, 20) * 60, jets, storm,
+    great: makeGreat(strHash(`${body.seed || 0}:${body.id}:great`), storm), // (its great storm: greatstorm.js)
     haze: ice ? [90, 140, 170] : [120, 110, 90], deck: ice ? [120, 170, 200] : [200, 160, 110], trough: ice ? [60, 90, 120] : [120, 80, 60], edge: [220, 220, 220],
   };
 }
@@ -153,20 +165,24 @@ function stormAt(W, lat, lon, mt) {
  * in the clear air between. Pure. { turb (0..1), shear (the jets', 0..1), storm (the storm's, 0..1), layer (0..1) }.
  */
 export function turbulenceAt(W, g, lat, lon, altKm, mt) {
-  const J = jets(W, lat, lon, mt), S = stormAt(W, lat, lon, mt);
-  return turbulenceOf(W, g, J, S, altKm);
+  const J = jets(W, lat, lon, mt), S = stormAt(W, lat, lon, mt), Gs = greatAt(greatOf(W), lat, lon, mt);
+  return turbulenceOf(W, g, J, S, altKm, Gs);
 }
-function turbulenceOf(W, g, J, S, altKm) {
+function turbulenceOf(W, g, J, S, altKm, Gs) {
   const L = layersAt(cloudBands(W, g), altKm);
-  const shear = clamp(Math.abs(J.shear) / shearMax(W), 0, 1), storm = clamp(0.3 * S.storm + 0.9 * S.wall, 0, 1);
+  const shear = clamp(Math.abs(J.shear) / shearMax(W), 0, 1), storm = clamp(0.3 * S.storm + 0.9 * S.wall + Gs.turb, 0, 1);
   return { turb: turbMix(L.layer, horizTurb(shear, storm), L.envelope, L.inCloud), shear, storm, layer: L.layer };
 }
 /** The winds' own share of the turbulence, from the jets' shear and the storm's (each 0..1). */
 export const horizTurb = (shear, storm) => 0.75 * shear + storm;
 /** The jets' shear and the storm's turbulence at a place (the parts of turbulenceAt that don't change with height). */
 export function windShear(W, lat, lon, mt) {
-  const J = jets(W, lat, lon, mt), S = stormAt(W, lat, lon, mt);
-  return { shear: clamp(Math.abs(J.shear) / shearMax(W), 0, 1), storm: clamp(0.3 * S.storm + 0.9 * S.wall, 0, 1), wall: S.wall, stormK: S.storm, band: J.band };
+  const J = jets(W, lat, lon, mt), S = stormAt(W, lat, lon, mt), Gs = greatAt(greatOf(W), lat, lon, mt);
+  // (the great storm's eyewall and its spiral bands count as a storm's wall: towering; its eye, geye, clearer still than a storm's)
+  return {
+    shear: clamp(Math.abs(J.shear) / shearMax(W), 0, 1), storm: clamp(0.3 * S.storm + 0.9 * S.wall + Gs.turb, 0, 1),
+    wall: Math.max(S.wall, clamp(Gs.wall + 0.55 * Gs.arm, 0, 1)), stormK: Math.max(S.storm, Gs.core), band: J.band, geye: Gs.eye * Gs.core, garm: Gs.arm,
+  };
 }
 
 /**
@@ -182,11 +198,14 @@ export function sampleAir(W, g, lat, lon, altKm, mt) {
   const density = pressurePa / (GAS_R * temperatureK);
   const envelope = Math.exp(-(((altKm - 5) / 40) ** 2)); // (the weather lives round the cloud deck)
   const J = jets(W, lat, lon, mt), { band, east } = J;
-  const St = stormAt(W, lat, lon, mt), S = W.storm, { dx, dy, storm } = St;
-  // (round the storm's eye: anticlockwise seen from above for a positive windMS, clockwise for a negative)
-  const windENU = [(east - S.windMS * dy * storm) * envelope, S.windMS * dx * storm * envelope, 12 * storm * Math.sin(3 * dx) * envelope];
+  const St = stormAt(W, lat, lon, mt), S = W.storm, { dx, dy } = St, Gs = greatAt(greatOf(W), lat, lon, mt);
+  // (round the storm's eye: anticlockwise seen from above for a positive windMS, clockwise for a negative; and the great
+  // storm's, greatstorm.js: its eyewall's winds, the spiral in past it, rising in the wall and sinking in the eye)
+  const windENU = [(east - S.windMS * dy * St.storm + Gs.east) * envelope, (S.windMS * dx * St.storm + Gs.north) * envelope, (12 * St.storm * Math.sin(3 * dx) + Gs.up) * envelope];
+  // (the great storm counts as a storm where its clouds are: its wall and bands, not its clear eye)
+  const storm = Math.max(St.storm, clamp(Gs.core * (1 - Gs.eye) * 0.7 + 0.5 * Gs.wall + 0.3 * Gs.arm, 0, 1));
   const clouds = clamp((0.12 + 0.44 * band + 0.8 * storm) * envelope, 0, 1);
-  return { pressurePa, temperatureK, density, band, storm, clouds, windENU, turb: turbulenceOf(W, g, J, St, altKm).turb };
+  return { pressurePa, temperatureK, density, band, storm, clouds, windENU, turb: turbulenceOf(W, g, J, St, altKm, Gs).turb };
 }
 
 /**

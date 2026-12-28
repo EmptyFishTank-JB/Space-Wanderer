@@ -26,6 +26,7 @@ export const SITE_RANGE_KM = 2500;
 /** The site glide's speed (km/s) this far (km) out: 100 m/s at its end, brisker the farther out (1.4 km/s at its start). */
 export const siteGlideSpeed = (d) => 0.1 + Math.max(0, d - SITE_END_KM) / 20;
 import { airAt, airDrag, overPressure, giantDepth, PA_PER_BAR, DEEP_KM } from './atmosphere.js';
+import { gustAt, couplingAt } from './giant-gusts.js';
 import { aerostatsOf, aerostatNear, kindOf } from './aerostat.js';
 import { deckAt, padRoom, oceanSolidAt, localOf, SOLID_REACH } from './oceanstation.js';
 import { surfaceAt, seaMaxM, bedAt } from './sea.js';
@@ -294,7 +295,7 @@ export function flyStep(scene, c, input, dt) {
   if (c.mode === 'hyper') { c.hyperT = (c.hyperT || 0) + dt; return; } // in the tunnel: the controller brings you out
   if (c.cross) { if (input.sc) c.crossCancel = true; return; } // a gravity cross flies the ship (gravity-cross.js); the drive's key asks it to stop
   const S = c.spec, air0 = c.air;
-  c.air = null; // (the air round you: set again below if you're in a giant's)
+  c.air = null; c.gust = null; // (the air round you: set again below if you're in a giant's)
   // ── the hyperspace drive: a target star, a longer charge, then away ──
   if (input.jump && S.sc && c.jumpTo && c.jumpTo.cross && c.jcharge == null) {
     // a gravity cross target (gravity-cross.js): no charge, the gravity drive carries the ship across. In normal space J charges the
@@ -1058,6 +1059,7 @@ function airStep(scene, c, dt, body) {
     const t = scene.t || 0, w = (k) => Math.sin(t * (5.3 + k) + k * 2.1) * Math.sin(t * (2.9 + k * 0.7) + k);
     turn(c, c.r, w(1) * buffet * 0.6 * dt); turn(c, c.f, w(2) * buffet * 0.8 * dt);
   }
+  gustStep(scene, c, dt, body, a);
   // the hull under pressure: past its rating it gives way, and fast: a little past, a slow creak; half again its rating,
   // about ten seconds; twice it, about three. No hull goes far past its rating and lives (there's no floor below)
   const over = overPressure(a.pressurePa, rated), was = c.air0Bar || 0;
@@ -1071,6 +1073,29 @@ function airStep(scene, c, dt, body) {
     c.p = v3.mul(n, body.R - DEEP_KM + 5); c.v = v3.add(c.v, v3.mul(n, Math.max(0, -v3.dot(c.v, n)))); }
   const skim = bar < 0.05 ? 0 : Math.min(1, (bar - 0.05) / 0.95);
   c.air = { body: body.id, bar, rated, tempK: a.temperatureK, alt: a.altKm, wind: a.wind, windMS: v3.len(a.wind) * 1000, q: d.qPa, clouds: a.clouds, storm: a.storm, skim, over, depth: giantDepth(a.pressurePa, a.altKm, rated) }; // (depth: how deep and how dangerous, atmosphere.js)
+}
+/**
+ * The air's gusts (giant-gusts.js gustAt) on a craft, moving or drifting with the wind alike: each gust shoves the ship
+ * (a real change of velocity, harder the denser the air and the faster through it), turns it a little and shakes it. With
+ * flight assist on, the thrusters hold the speed the throttle asks for, but they take a moment to catch a gust: its push
+ * (c.gv, km/s) is carried apart from the held speed and caught over GUST_CATCH_S; with it off, it goes into the speed
+ * itself and stays until drag or the stick takes it out. c.gust = { k (0..1), ms } for the camera and the HUD.
+ */
+export const GUST_CATCH_S = 1.2;
+function gustStep(scene, c, dt, body, a) {
+  const mt = scene.mt || 0, G = gustAt(body, c.p, mt, a);
+  if (!(G.intensity > 0.003)) { c.gust = null; if (c.gv) c.gv = v3.mul(c.gv, Math.max(0, 1 - dt / GUST_CATCH_S)); return; }
+  const vrel = v3.len(v3.sub(c.v, a.wind)) * 1000, kick = v3.mul(G.gust, couplingAt(a.density, vrel) * dt);
+  if (c.faOff && c.mode === 'normal') c.v = v3.add(c.v, kick);
+  else {
+    c.gv = v3.add(v3.mul(c.gv || [0, 0, 0], Math.max(0, 1 - dt / GUST_CATCH_S)), kick);
+    c.p = v3.add(c.p, v3.mul(c.gv, dt));
+  }
+  // (and turned and shaken by it: a lurch the stick has to hold, at rest as much as at speed)
+  const t = mt, k = G.intensity, w = (q) => Math.sin(t * (1.7 + 0.9 * q) + q * 2.3) * Math.sin(t * (0.61 + 0.37 * q) + q);
+  turn(c, c.r, w(1) * k * 0.3 * dt); turn(c, c.f, w(2) * k * 0.45 * dt); turn(c, c.u, w(3) * k * 0.2 * dt);
+  c.shake = Math.max(c.shake, Math.min(0.6, 0.55 * k));
+  c.gust = { k, ms: G.gustMS };
 }
 /** Near a world's ground: the terrain under you, a landing if gear down and gentle, a scrape if not; in a giant's air, its weather (airStep). */
 function groundContact(scene, c, input, dt) {

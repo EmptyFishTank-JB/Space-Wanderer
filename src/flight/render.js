@@ -52,7 +52,8 @@ import { rockOf, ROCK_NEAR } from './rocks.js';
 import { dryRock } from './gpu-terrain-dry-look.js';
 import { scatterWindow, scatterLayer, hasScatter } from './scatter.js';
 import { versionOf, TERRAIN_V2 } from './terrain-version.js';
-import { weatherOf, sampleAir } from './atmosphere.js';
+import { weatherOf, sampleAir, greatOf } from './atmosphere.js';
+import { greatCenter, GREAT_ASPECT } from './greatstorm.js';
 import { GiantAir } from './haze.js';
 import { SeaPass, seaFar, cloudSheet, seaFarCtx, hazeBeta, hazeOver } from './sea-draw.js';
 const HZ3 = [0, 0, 0, 0];
@@ -289,11 +290,18 @@ export const weatherTime = (o) => (o.wt != null ? o.wt : o.scene && o.scene.wlea
  */
 function stormFlashes(b, mt, t) {
   const Wx = weatherOf(b), S = Wx.storm, tick = Math.floor(t * 8), out = [], seed = (b.seed || 1) % 997;
-  const slon = S.longitude + S.driftRadS * mt;
+  const slon = S.longitude + S.driftRadS * mt, G = greatOf(Wx);
   for (let k = 0; k < 10; k++) {
-    if (hash(tick, 60 + k, seed) > 0.45) continue;
+    if (hash(tick, 60 + k, seed) > (G && k >= 4 && k < 8 ? 0.7 : 0.45)) continue;
     let lat, lon;
-    if (k < 6) {
+    if (G && k >= 4 && k < 8) {
+      // (a great storm's: in its eyewall, or out along a spiral band's crest; greatstorm.js)
+      const c = greatCenter(G, mt), wallK = hash(tick, 75 + k, seed) < 0.6, th = hash(tick, 80 + k, seed) * TAU;
+      const r = wallK ? G.wall * (0.85 + 0.35 * hash(tick, 70 + k, seed)) : G.wall * 1.6 + 1.2 * hash(tick, 70 + k, seed);
+      // (on a band: the angle whose band crest passes at this radius, cos(arms·θ + sgn·pitch·ln r) = 1)
+      const ang = wallK ? th : (-Math.sign(G.windMS) * G.pitch * Math.log(r + 0.05) + TAU * Math.floor(th * G.arms / TAU)) / G.arms;
+      lat = c.lat + r * Math.sin(ang) * G.width; lon = c.lon + (r * Math.cos(ang) * GREAT_ASPECT * G.width) / Math.max(0.1, Math.cos(lat));
+    } else if (k < 6) {
       // (in the wall round the eye, 0.4 to 0.8 of its width out)
       const r = 0.4 + 0.4 * hash(tick, 70 + k, seed), th = hash(tick, 80 + k, seed) * TAU;
       lat = S.latitude + r * Math.sin(th) * S.width; lon = slon + (r * Math.cos(th) * 1.5 * S.width) / Math.max(0.1, Math.cos(lat));
