@@ -1,0 +1,88 @@
+{
+ "format": "trackside-materials",
+ "version": 1,
+ "materials": {
+  "AmberGlow": {
+   "color": "#ff951d",
+   "emissive": true
+  },
+  "BlinkRed": {
+   "color": "#ff4535",
+   "emissive": true
+  },
+  "CableSteel": {
+   "color": "#42454c"
+  },
+  "CheckWhite": {
+   "color": "#deded6"
+  },
+  "Concrete": {
+   "color": "#aaacad"
+  },
+  "CyanGlow": {
+   "color": "#45ddf9",
+   "emissive": true
+  },
+  "Envelope": {
+   "color": "#cec8bc"
+  },
+  "EnvelopeOrange": {
+   "color": "#d6782c"
+  },
+  "FloodLamp": {
+   "color": "#eff8ff",
+   "emissive": true
+  },
+  "Galvanized": {
+   "color": "#95979a"
+  },
+  "Gunmetal": {
+   "color": "#67696e"
+  },
+  "HazardAmber": {
+   "color": "#dea430"
+  },
+  "HazardCharcoal": {
+   "color": "#34363c"
+  },
+  "Orange": {
+   "color": "#ef972c"
+  },
+  "Panel": {
+   "color": "#404348"
+  },
+  "Recess": {
+   "color": "#222327"
+  },
+  "Rubber": {
+   "color": "#2d2e30"
+  },
+  "ScreenBack": {
+   "color": "#193c45"
+  },
+  "ScreenGlass": {
+   "color": "#1d2229"
+  },
+  "Solar": {
+   "color": "#273f65"
+  },
+  "StartLight": {
+   "color": "#ff4b38",
+   "emissive": true
+  },
+  "StateGlow": {
+   "color": "#6ee1ff",
+   "emissive": true
+  },
+  "Steel": {
+   "color": "#52565b"
+  },
+  "StreamGlow": {
+   "color": "#c8ecff",
+   "emissive": true
+  },
+  "White": {
+   "color": "#ced0d2"
+  }
+ }
+}
