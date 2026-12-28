@@ -47,3 +47,28 @@ test('the switch\'s hook reaches world-prep (systemLeft with the new scene)', ()
   leaveWorlds(B);
   assert.equal(prepJobCount(), left, 'already let go by the hook');
 });
+
+test('a system left: its worlds\' own caches (rivers, craters, heights) let go from their bodies, and made again the same', async () => {
+  const { setDefaultVersion } = await import('../src/flight/terrain-version.js');
+  const { riversOf, impactsOf, riverFlags } = await import('../src/flight/terrain3.js');
+  const { releaseBody, BODY_CACHES } = await import('../src/flight/terrain-sync.js');
+  setDefaultVersion(3);
+  const A = sceneOf('real:sol'), B = sceneOf('mw1:-1.0.0.11');
+  setDefaultVersion(null);
+  const mars = A.byId.mars, n = [0.3, 0.5, Math.sqrt(1 - 0.34)];
+  setDefaultVersion(3);
+  try {
+    riversOf(mars); impactsOf(mars);
+    const before = riverFlags(mars, n, 30);
+    assert.ok(mars._imp && mars._riv !== undefined);
+    systemLeft('real:sol', 'mw1:-1.0.0.11', B, A);
+    for (const k of BODY_CACHES) assert.equal(mars[k], undefined, `${k} let go`);
+    const again = riverFlags(mars, n, 30);
+    assert.deepEqual({ wet: again.wet, dry: again.dry, cutM: again.cutM }, { wet: before.wet, dry: before.dry, cutM: before.cutM }, 'made again from the seed: the same ground');
+    // the new system's own bodies are not touched
+    const tam = B.byId.pw; impactsOf(tam);
+    systemLeft('real:sol', 'mw1:-1.0.0.11', B, A);
+    assert.ok(tam._imp, 'the system arrived in keeps its own');
+    releaseBody(null); // (nothing to let go: no throw)
+  } finally { setDefaultVersion(null); }
+});

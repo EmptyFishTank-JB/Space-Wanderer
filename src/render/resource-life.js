@@ -1,7 +1,7 @@
 // What the page holds, and letting go of a world's (docs/crash-memory/README.md). Two small registries with no imports of their own, so any module can use them:
 //   trackCache(name, fn)  a cache says how big it is: fn() -> { n (entries), bytes (an estimate), cap (its limit, if it has one) }; memoryReport() asks them all
 //                         (tools/world-soak.mjs reads it after each visit, and DEVELOPER > GPU DIAGNOSTICS could)
-//   onSystemLeft(fn)      a holder of a system's things is told when the ship has left that system for another: fn(fromSystemId, toSystemId, scene (the new system's)).
+//   onSystemLeft(fn)      a holder of a system's things is told when the ship has left that system for another: fn(fromSystemId, toSystemId, scene (the new system's), left (the scene left)).
 //                         The pilot's switch (src/flight/continuum.js commitArrival) calls systemLeft once the new system is the live one.
 // Pure but for the registries.
 
@@ -18,13 +18,13 @@ export function memoryReport() {
   out.mb = +(out.bytes / 1048576).toFixed(1);
   return out;
 }
-/** fn(fromSystemId, toSystemId, scene) on each switch to another system; returns a function that unregisters it. */
+/** fn(fromSystemId, toSystemId, scene, left) on each switch to another system; returns a function that unregisters it. */
 export function onSystemLeft(fn) { leavers.add(fn); return () => leavers.delete(fn); }
 /** The switch to another system is done: every holder lets go of what it keeps for `from` (a throw in one does not stop the others). Returns how many were told. */
-export function systemLeft(from, to, scene = null) {
+export function systemLeft(from, to, scene = null, left = null) {
   if (from == null || from === to) return 0;
   let n = 0;
-  for (const fn of [...leavers]) { try { fn(from, to, scene); n++; } catch (e) { if (typeof console !== 'undefined') console.warn('resource-life: a holder failed to let go', e); } }
+  for (const fn of [...leavers]) { try { fn(from, to, scene, left); n++; } catch (e) { if (typeof console !== 'undefined') console.warn('resource-life: a holder failed to let go', e); } }
   return n;
 }
 /** The bytes of a typed array or ArrayBuffer (0 for anything else), and of a list of them. */
