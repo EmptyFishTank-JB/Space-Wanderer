@@ -42,11 +42,12 @@ Next wave:
 
 - **A loading screen that warms the game up before play** (owner, 2026-12-28). Our own design, not a copy of any game's.
   - **Why:** the first frames in a new place stall while shaders compile and tables upload (the galaxy map's first frames take 20–33 ms on the RTX, for example). The loading screen does that work up front, before the player gets control.
-  - **Version A, a galaxy hologram:** a light, slowly turning hologram of the barred-spiral Milky Way (the card already draws it), with a progress readout and a line saying what is being prepared.
-  - **Version B, a flythrough:** a short flight past a few systems (a rocky world, a gas giant, a station). Drawing those scenes compiles their shaders as it goes, so the loading itself is what the player watches.
-  - **Combined:** start on the galaxy hologram, then zoom into a system or two as things finish loading.
-  - **Fallback:** a plain black screen with the game's name, a "loading and preparing" notice and a small graphic, for slow machines or the SOFTWARE renderer.
-  - Wait to hand over until every shader and table the game uses can be listed, so the screen ends only when they are all ready. Zero readbacks; skippable once it has run before on this machine.
+  - **The main version (owner, 2026-12-28): a black screen with a progress bar.** The game's name, a "loading and preparing" notice, a small graphic and a bar that shows real progress through the shaders and tables being warmed up behind it. Simplest and cheapest to build; build this first.
+  - **Later options, as polish:**
+    - **A galaxy hologram:** a light, slowly turning hologram of the barred-spiral Milky Way (the card already draws it), with the progress readout.
+    - **A flythrough:** a short flight past a few systems (a rocky world, a gas giant, a station). Drawing those scenes compiles their shaders as it goes, so the loading itself is what the player watches.
+    - **Combined:** start on the galaxy hologram, then zoom into a system or two as things finish loading.
+  - The screen ends only when every shader and table the game uses is ready, so they must be listable first. Zero readbacks; skippable once it has run before on this machine.
 
 - **Death and respawn: clones and insured ships** (owner, 2026-12-22).
   - **The character:** each respawn is a literal clone of the original pilot, not the same person.
