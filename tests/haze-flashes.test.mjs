@@ -53,7 +53,7 @@ test('a ship blowing up 5 km into a deck is hidden by it; over the decks it show
 
 test('an Aero-glint and a far ship\'s light are fogged by the air before them, not by all of it', () => {
   const t4 = [0, 0, 0, 0];
-  for (const [alt, look, km, m] of [[-20, 0, 1, { mesh: 'speck', glint: 0 }], [-20, 0, 1, { mesh: 'speck', glint: 1 }], [18, -0.3, 0.4, { mesh: 'speck', glint: 0 }], [25, -0.05, 50, { mesh: 'courser' }], [-20, 0, 45, { mesh: 'courser' }]]) {
+  for (const [alt, look, km, m] of [[-18, 0, 1, { mesh: 'speck', glint: 0 }], [-18, 0, 1, { mesh: 'speck', glint: 1 }], [18, -0.3, 0.4, { mesh: 'speck', glint: 0 }], [25, -0.05, 50, { mesh: 'courser' }], [-33, 0, 45, { mesh: 'courser' }]]) { // (-20 to -18 and -33: deck layout 2 (docs/giant-scale/) made -20 km the clear gap between the decks, where a ship 45 km off is seen; -33 km is in the lower deck)
     const cam = camAt(alt, look), p = v3.add(cam.p, v3.mul(cam.f, km));
     const shot = (models) => { const Rn = new SpaceRenderer(); Rn.render(null, { scene, cam, t: 3, models, orbits: false }, 1); return Rn; };
     const A = shot([{ ...m, p, f: cam.f, r: cam.r, u: cam.u }]), Z = shot([]);

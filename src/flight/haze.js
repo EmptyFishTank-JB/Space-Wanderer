@@ -11,7 +11,7 @@
 // (atmosphere.js sampleAir's winds carry the noise, with the eddies between the jets), forming and thinning as it goes,
 // churning where the winds shear (turbulenceAt), whether you move or not; near the eye, specks of it are carried past
 // (render.js airSpecks). Its buffers are kept between frames; no DOM.
-import { cloudBands, bandShape, deepSigma, layersAt, turbMix, horizTurb, windShear, DARK_KM } from './atmosphere.js';
+import { cloudBands, bandShape, deepSigma, layersAt, turbMix, horizTurb, windShear, DARK_KM, DECKS_V } from './atmosphere.js';
 import { hash } from '../render/gfx.js';
 import { sunSoft } from './lighting.js';
 import { faceShade } from './giantflow.js';
@@ -77,16 +77,16 @@ const tableCache = new Map();
  * the most there could be at a height however ragged the layers (cap), how far it is to where there could be anything
  * thick (far), how much light the depth leaves (ramp), and the turbulence's parts by height (layer, envW, inCl).
  */
-function tablesFor(W, g) {
-  const key = `${W.id}:${W.referenceTempK}:${g}`;
+function tablesFor(W, g, layout = DECKS_V) {
+  const key = `${W.id}:${W.referenceTempK}:${g}:${layout}`;
   let T = tableCache.get(key);
   if (T) return T;
-  const B = cloudBands(W, g), k = B.k, h0 = -DARK_KM - 40, n = Math.ceil((B.top + 40 - h0) / DH) + 1;
+  const B = cloudBands(W, g, layout), k = B.k, h0 = -DARK_KM - 40, n = Math.ceil((B.top + 40 - h0) / DH) + 1;
   const F = (len) => new Float32Array(len);
   T = { B, h0, n, deck: F(n), low: F(n), haze: F(n), trough: F(n), deep: F(n), gas: F(n), sig: F(n), col: F(n), cap: F(n), far: F(n), ramp: F(n), layer: F(n), envW: F(n), inCl: F(n) };
   const fill = (s, cov) => smooth(0, 1, (s * cov - 0.22) / 0.38), raw = F(n);
   for (let i = 0; i < n; i++) {
-    const h = h0 + i * DH, L = layersAt(B, h), deep = deepSigma(B.deep, h);
+    const h = h0 + i * DH, L = layersAt(B, h), deep = deepSigma(B.deep, h) + (B.water ? B.water.sigma * L.water : 0); // (the water deck (layout 2: atmosphere.js LAYOUTS) with the murk: drawn as it is, a soft floor far under the decks)
     T.deck[i] = L.deck; T.low[i] = L.low; T.haze[i] = L.haze; T.trough[i] = L.trough; T.deep[i] = deep;
     T.gas[i] = Math.min(0.006, 0.0015 * Math.exp(-h / (28 * k))); // (the clear gas itself: a faint blue-gray, by its pressure)
     // (all but the main deck: its column's worked out for where its own top is, below)
@@ -475,8 +475,8 @@ export class GiantAir {
     const L = F.Ld;
     F.Lb = [L[0] * T0[0] + L[1] * T0[1] + L[2] * T0[2], L[0] * T1[0] + L[1] * T1[1] + L[2] * T1[2], L[0] * T2[0] + L[1] * T2[1] + L[2] * T2[2]];
     F.dist = Math.hypot(O[0], O[1], O[2]);
-    F.B = cloudBands(F.W, F.g);
-    const tab = tablesFor(F.W, F.g), B = F.B;
+    F.B = cloudBands(F.W, F.g, F.layout); // (F.layout: another deck layout, atmosphere.js LAYOUTS, for a picture of before (render-post.js, post.giantScale false); the world's own otherwise)
+    const tab = tablesFor(F.W, F.g, F.layout), B = F.B;
     this.top = B.top; // (the air's top: over it, what's lit is lit as out in space, lightAt)
     // (how much a way down takes the painted sphere's look, by the eye's height and the star's over it: lookFrom)
     F.hk = lookFrom(B, F.dist - F.R, (F.OB[0] * F.Lb[0] + F.OB[1] * F.Lb[1] + F.OB[2] * F.Lb[2]) / F.dist);

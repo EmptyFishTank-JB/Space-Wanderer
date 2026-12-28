@@ -111,7 +111,7 @@ test('the bands run into each other: thickness by height with no step, and no em
     if (h > B.low.mid && h < B.deck.mid) floor = Math.min(floor, a);
   }
   assert.ok(step < peak * 0.005, `no step anywhere: ${step} a 10 m against a peak of ${peak}`);
-  assert.ok(floor > 0.05, `the trough's haze between the decks: at least ${floor} a km`);
+  assert.ok(floor > 0.02, `the trough's haze between the decks: at least ${floor} a km`); // (0.05 to 0.02: deck layout 2 spaces the decks by pressure with thin haze between, the owner's direction: docs/giant-scale/)
   // the deck's middle densest, thinning above and below it
   assert.ok(sig(B.deck.mid) > sig(B.deck.mid + 5) && sig(B.deck.mid + 5) > sig(B.deck.mid + 9));
   assert.ok(sig(B.deck.mid) > sig(B.deck.mid - 7) && sig(B.deck.mid - 7) > sig(B.deck.mid - 12));

@@ -51,7 +51,7 @@ export class GpuAirHD extends GpuAir {
     this.hdFl = { data: Float32Array.from(FL.data), n: FL.n };
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     this.last = { nbx: A.nbx, nby: A.nby, layers: 0, rays: view.w * view.h, gx: A.grid.gx, gy: A.grid.gy, hd: true };
-    this.view = { A, Fm, view, fade };
+    this.view = { A, Fm: { ...Fm, scaleOff: true }, view, fade }; // (the HD showcase keeps its own look: the air at its true scale (docs/giant-scale/) is the game's pass, its aerial perspective laid by the rays' records the HD pass has none of)
     return true;
   }
   /** The HD pass over the frame: every pixel's own ray, tile by tile. */

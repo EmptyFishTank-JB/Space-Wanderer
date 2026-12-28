@@ -13,6 +13,7 @@ import { MW1_SEED } from '../src/space/world.js';
 import { boltGrow } from '../src/flight/lightning.js';
 import { gpuAir } from '../src/flight/gpu-air-draw.js';
 import { iceGiantAt, keepNextWorld, releaseNextWorlds } from '../src/space/authored.js';
+import { ringGeom } from '../src/render/celestial.js';
 
 const data = await loadData();
 const S = stageOf(4, data.space), sky0 = skyFor(S.seed, S.scene.sys, data.space);
@@ -34,7 +35,10 @@ icewas.b = icewas.scene.byId[IA.bodyId];
 releaseNextWorlds();
 // (the ice giant's layers stand twice as tall as Mavis 1102's (its scale height: atmosphere.js cloudBands' k), so the views in the air are as high in its layers as Mavis's are in its)
 for (const G of [ice, icegen]) G.altK = cloudBands(weatherOf(G.b), G.b.g).k;
-const GIANTS = { mavis, gen, ice, icegen, icewas };
+// (Nyxar's giant, beside Mavis 1102 (authored.js NYXAR_GIANT): ringed and Saturn-like (its ring the generated profile, 1.3 to 2.2 radii), for the rings seen from inside: docs/giant-scale/)
+const nyxar = { id: 'nyxar', scene: S.scene, sky: mavis.sky, b: S.scene.bodies.find((x) => x.b && x.b.authored === 'nyxar_giant'), wt: mavis.wt };
+if (nyxar.b) nyxar.altK = cloudBands(weatherOf(nyxar.b), nyxar.b.g).k;
+const GIANTS = { mavis, gen, ice, icegen, icewas, ...(nyxar.b ? { nyxar } : {}) };
 
 const D2R = Math.PI / 180;
 /** The world direction of a place on a giant (lat, lon on its turning face). */
@@ -44,9 +48,25 @@ function dirAt(G, lat, lon) {
 }
 /** A camera alt km over a giant where the star stands mu high (mu null: over its storm), looking pitch rad down, turned yaw from across the star's way (yaw +pi/2: toward the star). */
 function camAt(G, o) {
-  const b = G.b, Ld = v3.norm(v3.mul(b.c, -1)), ax = b.basis[2], side = v3.norm(v3.cross(ax, Ld));
-  let n;
-  if (o.great) {
+  const G0 = G, b = G.b, Ld = v3.norm(v3.mul(b.c, -1)), ax = b.basis[2], side = v3.norm(v3.cross(ax, Ld));
+  let n, faceEq = null;
+  if (o.lat != null || o.edge != null) {
+    // (docs/giant-scale/: at a latitude (deg) and o.lonOff rad past the star's noon; o.edge: o.edge degrees on the lit side of the rings' shadow's inner edge (its latitude found
+    // where the star's way from the point crosses the plane at the ring's inner edge, giant-scale.js ringShadowAt), facing into the shadow)
+    const perp = v3.norm(v3.sub(Ld, v3.mul(ax, v3.dot(Ld, ax)))), east = v3.cross(ax, perp), lo = o.lonOff || 0, r0 = b.R * (o.radii || 1) + (o.alt || 0);
+    const nAt = (la) => v3.norm(v3.add(v3.mul(v3.add(v3.mul(perp, Math.cos(lo)), v3.mul(east, Math.sin(lo))), Math.cos(la)), v3.mul(ax, Math.sin(la))));
+    let la = (o.lat || 0) * D2R;
+    if (o.edge != null) {
+      const aL = v3.dot(Ld, ax), sg = aL > 0 ? -1 : 1, G = ringGeom(b.b, G0.scene.texSeed);
+      const crossR = (l) => { const rel = v3.mul(nAt(l), r0), sd = -v3.dot(rel, ax) / aL; return sd > 0 ? v3.len(v3.add(rel, v3.mul(Ld, sd))) / b.R : 0; };
+      let a = 0, c = sg * 40 * D2R;
+      const edgeR = o.edgeR ?? G.inner; // (o.edgeR: another radius's line, in the giant's radii: the edge of a gap)
+      for (let i = 0; i < 60; i++) { const m = 0.5 * (a + c); if (crossR(m) < edgeR) a = m; else c = m; }
+      la = 0.5 * (a + c) - sg * o.edge * D2R;
+      faceEq = sg; // (facing into the shadow: toward its pole, along the axis +1 north, -1 south)
+    } else faceEq = la >= 0 ? -1 : 1; // (facing the equator)
+    n = nAt(la);
+  } else if (o.great) {
     // (over the great storm: greatstorm.js, dlat and dlon in its widths)
     const Gt = greatOf(weatherOf(b)), mt = G.scene.mt ?? 0;
     n = dirAt(G, Gt.latitude + (o.dlat || 0) * Gt.width, Gt.longitude + Gt.driftRadS * mt + (o.dlon || 0) * Gt.width);
@@ -73,7 +93,7 @@ function camAt(G, o) {
     n = v3.norm(v3.add(v3.mul(Ld, mu), v3.mul(side, sn)));
   }
   const toSun = v3.norm(v3.sub(Ld, v3.mul(n, v3.dot(Ld, n)))), toPole = v3.norm(v3.sub(ax, v3.mul(n, v3.dot(ax, n))));
-  let fw0 = o.polar != null ? toPole : v3.norm(v3.cross(n, toSun));
+  let fw0 = o.polar != null ? toPole : faceEq != null ? v3.mul(toPole, faceEq) : v3.norm(v3.cross(n, toSun));
   if (o.great && (o.dlat || o.dlon)) {
     // (facing the great storm's middle)
     const Gt = greatOf(weatherOf(b)), cd = dirAt(G, Gt.latitude, Gt.longitude + Gt.driftRadS * (G.scene.mt ?? 0));
@@ -113,6 +133,16 @@ const VIEWS = {
   aurorbit: { radii: 1.5, polar: 55, pitch: 1.05 },
   aurlimb: { radii: 1.25, polar: 40, pitch: 0.6 },
   aurin: { alt: 90, polar: 72, under: 0.5, pitch: -0.45 },
+  // the air at its true scale (docs/giant-scale/): from the cloud tops to the horizon, up at the rings' arch, the rings' shadow on the decks, down between the decks
+  horizon: { alt: 12, lat: 22, lonOff: 0.35, yaw: -1.25, pitch: 0.035 },
+  arch: { alt: 14, lat: 25, lonOff: 0.3, pitch: -0.45 },
+  archlow: { alt: 14, lat: 35, lonOff: 0.3, pitch: -0.2 },
+  rshadow: { alt: 30, edge: 0.03, lonOff: 0.25, pitch: 0.5 },
+  rshadowgap: { alt: 30, edge: 0.03, edgeR: 2.149, lonOff: 0.25, pitch: 0.5 }, // (Mavis 1102's ring gap's edge: the dense ring's shadow behind, the gap's light ahead)
+  rshadowup: { alt: 14, edge: -0.03, lonOff: 0.25, pitch: -0.4, yaw: Math.PI },
+  archhigh: { alt: 30, lat: 25, lonOff: 0.3, pitch: -0.45 }, // (over the high veil: the arch in a clear sky)
+  between: { alt: -20, lat: 20, lonOff: 0.3, yaw: 1.2, pitch: 0.2 },
+  water: { alt: -47, lat: 20, lonOff: 0.3, yaw: 1.2, pitch: 0.28 },
 };
 const POST = { gpu: true, frame: true, air: true, leftovers: true, airLight: true, fog: false, shafts: true, dof: 0, shadows: true, detail: true, tone: 'filmic' };
 const renderers = {};
@@ -134,6 +164,7 @@ async function shot(name, o = {}) {
   const [gid, view] = name.split(':'), G = GIANTS[gid];
   let V = (gid === 'gen' || gid === 'icewas') && view === 'orbit' ? { radii: 1.55, mu: 0.75, pitch: Math.PI / 2 - 0.001 } : VIEWS[view];
   if (G.altK && V.alt != null && Math.abs(V.alt) < 300) V = { ...V, alt: V.alt * G.altK }; // (the generated giant's storm is on its night side: seen from the day)
+  if (V.great && !greatOf(weatherOf(G.b))) return { skip: `${gid} has no great storm` }; // (the ice giant: its storm views skipped, not crashed)
   const decision = gpuDecide('gpu', location.search);
   if (decision.path !== 'gpu') return { error: decision.reason };
   const r = renderers[gid] || (renderers[gid] = new GraphicsRenderer());
@@ -159,7 +190,7 @@ async function shot(name, o = {}) {
   G.b.spin = spin0;
   times.sort((a, b) => a - b);
   const f = r.stats.gpuFrame;
-  return { url: cv.toDataURL('image/png'), ms: times[times.length >> 1], air: r.stats.gpuAir, syncs: f ? f.syncs : null, readbacks: f ? f.readbacks : null, renderer: decision.probe && decision.probe.renderer };
+  return { url: cv.toDataURL('image/png'), ms: times[times.length >> 1], air: r.stats.gpuAir, airRings: r.leftovers ? r.leftovers.airRings || 0 : null, syncs: f ? f.syncs : null, readbacks: f ? f.readbacks : null, renderer: decision.probe && decision.probe.renderer };
 }
 /**
  * A descent in steps down one way (no pop from the ball to the volume, and the map kept as you go): from alt0 to alt1 km in `step` km, the view fixed. Each frame's mean change from
@@ -182,5 +213,5 @@ async function descent(gid, { alt0 = 640, alt1 = 340, step = 5, every = 10, mu =
   const GA = gpuAir();
   return { rows, urls, strips: GA && GA.map ? GA.map.strips : 0 };
 }
-window.giantShots = { descent, SHOTS: Object.keys(GIANTS).flatMap((g) => Object.keys(VIEWS).map((v) => `${g}:${v}`)), shot };
+window.giantShots = { renderers, GIANTS, descent, SHOTS: Object.keys(GIANTS).flatMap((g) => Object.keys(VIEWS).map((v) => `${g}:${v}`)), shot };
 window.giantShotsReady = true;

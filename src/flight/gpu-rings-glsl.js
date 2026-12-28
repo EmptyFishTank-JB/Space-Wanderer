@@ -214,6 +214,8 @@ void main() {
       if (rr > ed.x && rr < ed.y) {
         float pp = tr / (F * max(0.1, abs(dA)));
         float ra = ringProfile(rr, pp, nb, ng, bands, ed.x, ed.y) * 0.9 * clamp01((trKm - 6.0) / 90.0) * ringletK(rr, pp, ed.x, ed.y, kd.x);
+        // (seen from inside a giant's air, card only: the way crosses the sheet slant, through tau / |cos| of it, so the arch low in the sky is a solid band, not a see-through streak)
+        if (kd.w > 0.5 && ra > 0.0) ra = min(0.98, 1.0 - exp(-ringTau(ra) / max(abs(dA) / length(d), 0.03)));
         // (the world's shadow, its edge soft: planetShadow)
         float sc = planetShadow(p, lt.xyz, pp, uR[H_TINT].w);
         float lit = lt.w, gl = 0.0;

@@ -77,31 +77,48 @@ const bandsCache = new Map();
 /**
  * A giant's cloud layers, each a band of cloud with a height to it (km over the 1-bar level), thickest at its middle
  * and thinning above and below, the bands overlapping where they meet: the high haze, the main deck, the trough's haze
- * under it, the lower deck, and the murk below them all thickening into the dark. Each { mid, up, down (how far it
+ * under it, the lower deck, the water deck (layout 2), and the murk below them all thickening into the dark. Each { mid, up, down (how far it
  * reaches above and below its middle), p (its shape: 2 a soft swell, 4 a deck with a body to it), sigma (how thick at
  * its middle: its extinction, per km; 3.9 over it is how far you see in it) }; the deep's { top, scale, sigma } (its
  * thickness growing e-fold every `scale` km down from `top`); `top` the highest the air's drawn. Mavis 1102's as here;
  * any other giant's scaled by its own scale height against Mavis 1102's, so each layer sits at about the same pressure
  * on every giant, and by its weather's hazeK (a hazier sky: Saturn's, the ice giants'). k: the scale.
  */
-export function cloudBands(W, g) {
-  const key = `${W.id}:${W.referenceTempK}:${g}`;
+export function cloudBands(W, g, layout = DECKS_V) {
+  const key = `${W.id}:${W.referenceTempK}:${g}:${layout}`;
   let B = bandsCache.get(key);
   if (B) return B;
-  const k = Math.max(0.5, Math.min(2.2, (GAS_R * W.referenceTempK) / Math.max(1, g) / MAVIS_H)), hz = W.hazeK ?? 1;
+  const k = Math.max(0.5, Math.min(2.2, (GAS_R * W.referenceTempK) / Math.max(1, g) / MAVIS_H)), hz = W.hazeK ?? 1, L = LAYOUTS[layout] || LAYOUTS[DECKS_V];
+  const band = (a, p, sigma) => ({ mid: a[0] * k, up: a[1] * k, down: a[2] * k, p, sigma });
   B = {
-    k,
-    haze: { mid: 38 * k, up: 4.5 * k, down: 4 * k, p: 2, sigma: 0.022 * hz },
-    deck: { mid: -5 * k, up: 8 * k, down: 11 * k, p: 4, sigma: 4 * (W.deckK ?? 1) },
-    trough: { mid: -22 * k, up: 10 * k, down: 9 * k, p: 2, sigma: 0.11 * Math.sqrt(hz) },
-    low: { mid: -31 * k, up: 5.5 * k, down: 6 * k, p: 4, sigma: 4.5 },
-    deep: { top: -37 * k, scale: 45 * k, sigma: 0.25 },
+    k, layout,
+    haze: band(L.haze, 2, 0.022 * hz),
+    deck: band(L.deck, 4, 4 * (W.deckK ?? 1)),
+    trough: band(L.trough, 2, L.troughK * 0.11 * Math.sqrt(hz)),
+    low: band(L.low, 4, 4.5),
+    water: L.water ? band(L.water, 4, L.water[3]) : null,
+    deep: { top: L.deep[0] * k, scale: L.deep[1] * k, sigma: 0.25 },
     top: 78 * k,
   };
   if (bandsCache.size > 32) bandsCache.delete(bandsCache.keys().next().value);
   bandsCache.set(key, B);
   return B;
 }
+/**
+ * The cloud layers' layouts (km on Mavis 1102: [middle, reach up, reach down], each giant's scaled by its k), by version. Heights are over the 1-bar level.
+ *   1 (to 2026-12): the decks stacked close, as Earth's cloud layers are: the main deck's base running into the lower deck's top, the trough's haze filling the gap.
+ *   2 (docs/giant-scale/): spaced by pressure, as Jupiter's are. The main (ammonia) deck stays where every height in the game hangs off it (its tops near 0.75 bar, the aerostats over
+ *     them: Sagan Spire at 18 km, ~0.5 bar), thinner below (its base near 1.5 bar); the lower (NH4SH) deck near 2.7 bar, ~28 km under it with clear air and a thin haze between; the
+ *     water deck at 5-6 bar, ~30 km under that; the murk thickening into the dark below the water. (giant-scale.js deckPressures says the pressures; tests/giant-scale.test.mjs holds them.)
+ * Nothing saved holds a deck's height (a save holds where you are; the decks are drawn and felt from these), so a layout is the world's look and feel, not its data: every giant has
+ * the newest, and a layout is kept here to compare against (cloudBands(W, g, 1)).
+ */
+export const LAYOUTS = {
+  1: { haze: [38, 4.5, 4], deck: [-5, 8, 11], trough: [-22, 10, 9], troughK: 1, low: [-31, 5.5, 6], water: null, deep: [-37, 45] },
+  2: { haze: [38, 4.5, 4], deck: [-5, 8, 5.5], trough: [-20, 8, 9], troughK: 0.4, low: [-33, 4, 5], water: [-64, 4.5, 7, 2.2], deep: [-72, 45] },
+};
+/** The newest layout (every giant's). */
+export const DECKS_V = 2;
 /** How much of a band there is at a height (km): 1 at its middle, falling away above and below. */
 export function bandShape(b, h) {
   const u = (h - b.mid) / (h > b.mid ? b.up : b.down), u2 = u * u;
@@ -120,11 +137,11 @@ export const deepSigma = (d, h) => (d.sigma * Math.exp((d.top - h) / d.scale)) /
  * the haze's), envelope (where the winds live: round the deck).
  */
 export function layersAt(B, h) {
-  const deck = bandShape(B.deck, h), low = bandShape(B.low, h), haze = bandShape(B.haze, h), trough = bandShape(B.trough, h);
+  const deck = bandShape(B.deck, h), low = bandShape(B.low, h), haze = bandShape(B.haze, h), trough = bandShape(B.trough, h), water = B.water ? bandShape(B.water, h) : 0;
   return {
-    deck, low, haze, trough,
-    inCloud: Math.max(deck, low, 0.6 * trough, 0.4 * haze),
-    layer: clamp(Math.max(bandEdge(B.deck, h), 0.9 * bandEdge(B.low, h), 0.35 * bandEdge(B.haze, h)), 0, 1),
+    deck, low, haze, trough, water,
+    inCloud: Math.max(deck, low, water, 0.6 * trough, 0.4 * haze),
+    layer: clamp(Math.max(bandEdge(B.deck, h), 0.9 * bandEdge(B.low, h), 0.35 * bandEdge(B.haze, h)), 0, 1), // (the water deck (layout 2) has no shear of its own here yet: the depths' gusts, and the Redline Burn tuned on them, as they were: docs/giant-scale/)
     envelope: Math.exp(-(((h - 5) / 40) ** 2)),
   };
 }
