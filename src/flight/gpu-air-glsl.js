@@ -68,7 +68,8 @@ void apRay(vec3 d, float s, out vec3 Tr, out vec3 Li) {
     vec3 dTau = U_AP0.xyz * (rho * dt), T0 = exp(-tau);
     float mu = dot(p, U_LB.xyz) / pl, sunLv = clamp(2.2 * mu + 0.25, 0.0, 1.0) * apSm(-0.12, 0.06, mu); // (haze.js propsAt's light by the star's height; none past the terminator)
     vec3 Ts = exp(-U_AP0.xyz * (0.5 * H * rho / max(mu, 0.06))); // (the star's light through the clear air over the point: half its optical depth, what the haze scatters forward still coming on)
-    float under = mix(0.1, 1.0, apSm(U_DECK.x - 6.0 * k, U_AP2.z, h)), deep = exp(-max(0.0, U_DECK.x - 9.0 * k - h) / (40.0 * k)); // (under the main deck's tops the deck has the star's light; deeper, the dark)
+    float under = mix(0.25, 1.0, apSm(U_DECK.x - 6.0 * k, U_AP2.z, h)), // (a quarter under the deck: what a thick cloud lets through is mostly its scattered light, ~1 / (1 + 0.75 tau (1 - g)))
+          deep = exp(-max(0.0, U_DECK.x - 9.0 * k - h) / (40.0 * k)); // (under the main deck's tops the deck has the star's light; deeper, the dark)
     vec3 J = (U_AP1.w * sunLv * ph * ringSun(p) * under) * Ts + U_CA.xyz * ((0.06 + 0.94 * sunLv) * 0.8);
     Li += (U_AP1.xyz / U_AP0.xyz) * J * T0 * (1.0 - exp(-dTau)) * deep; // (the step's own light, exactly for air the same along it: thick steps far off saturate, not vanish)
     tau += dTau;

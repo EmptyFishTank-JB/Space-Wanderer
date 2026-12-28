@@ -35,7 +35,7 @@ icewas.b = icewas.scene.byId[IA.bodyId];
 releaseNextWorlds();
 // (the ice giant's layers stand twice as tall as Mavis 1102's (its scale height: atmosphere.js cloudBands' k), so the views in the air are as high in its layers as Mavis's are in its)
 for (const G of [ice, icegen]) G.altK = cloudBands(weatherOf(G.b), G.b.g).k;
-// (Nyxar's giant, beside Mavis 1102 (authored.js NYXAR_GIANT): ringed and Saturn-like, its rings Saturn's look's bands, the C, B and A rings and the Cassini Division: docs/giant-scale/)
+// (Nyxar's giant, beside Mavis 1102 (authored.js NYXAR_GIANT): ringed and Saturn-like (its ring the generated profile, 1.3 to 2.2 radii), for the rings seen from inside: docs/giant-scale/)
 const nyxar = { id: 'nyxar', scene: S.scene, sky: mavis.sky, b: S.scene.bodies.find((x) => x.b && x.b.authored === 'nyxar_giant'), wt: mavis.wt };
 if (nyxar.b) nyxar.altK = cloudBands(weatherOf(nyxar.b), nyxar.b.g).k;
 const GIANTS = { mavis, gen, ice, icegen, icewas, ...(nyxar.b ? { nyxar } : {}) };
