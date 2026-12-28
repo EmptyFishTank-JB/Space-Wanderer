@@ -14,6 +14,7 @@
 // then, and a ring's pixel in front of it is drawn the way it was drawn over the ball in the one pass). The worlds' own
 // program still draws neither giants nor rings (gpu-worlds.js canDraw).
 import { NL, NI, TAPS } from './giantflow.js';
+import { auroraOf, auroraVec4s } from './aurora.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { packTextures } from './gpu-worlds.js';
 import { planRing, RING_K } from './gpu-rings.js';
@@ -23,9 +24,11 @@ export const MAX_V = 16, MAX_C = 64, MAX_F = 10;
 /** The block's vec4s: its header, then the vortices (4 each), the chains (2) and the flashes (2). */
 export const HEAD = {
   VIEW: 0, BOX: 1, OC: 2, T0: 3, T1: 4, T2: 5, LD: 6, GEO: 7, FLD: 8, LOOK: 9, RIM: 10, LIMB: 11, EDGE: 12, TROUGH: 13, PAL: 14, POL: 15,
-  FLAGS: 16, GLOWC: 17, AIR: 18, AIR2: 19, PH0: 20, PH1: 21, PHZ: 22, N: 23,
+  FLAGS: 16, GLOWC: 17, AIR: 18, AIR2: 19, PH0: 20, PH1: 21, PHZ: 22,
+  // (the great storm's radii, arms and pitch, greatstorm.js; the auroras' four, aurora.js auroraVec4s)
+  GREAT: 23, AUR0: 24, AUR1: 25, AUR2: 26, AUR3: 27, N: 28,
 };
-export const VORT_AT = 24, CHAIN_AT = VORT_AT + MAX_V * 4, FLASH_AT = CHAIN_AT + MAX_C * 2, GIANT_VEC4 = FLASH_AT + MAX_F * 2;
+export const VORT_AT = 28, CHAIN_AT = VORT_AT + MAX_V * 4, FLASH_AT = CHAIN_AT + MAX_C * 2, GIANT_VEC4 = FLASH_AT + MAX_F * 2;
 export const GIANT_FLOATS = GIANT_VEC4 * 4;
 /** What the card's flags say: the air's halo round the limb, what glows of its own, the storm's paint baked, the look's limb. */
 export const GFLAG = { HALO: 1, GLOW: 2, BAKE: 4, LIMB: 8 };
@@ -150,8 +153,11 @@ export function packGiant(run, view, out = new Float32Array(GIANT_FLOATS)) {
   GF.vort.forEach((v, q) => {
     const F = FR.vs[q], at = VORT_AT + q * 4;
     put(at, v.lat, F.lonC, v.w, v.chiK); put(at + 1, v.om0, v.sgn, v.eyeK, v.wallK);
-    put(at + 2, v.armK, v.main ? 1 : 0, F.cs, F.sn); put(at + 3, F.c2, F.s2, v.lon0, 0);
+    put(at + 2, v.armK, v.main ? 1 : 0, F.cs, F.sn); put(at + 3, F.c2, F.s2, v.lon0, v.great ? 1 : 0);
+    if (v.great) put(HEAD.GREAT, v.great.eye, v.great.wall, v.great.arms, v.great.pitch);
   });
+  // the auroras (card only: the processor draws none; the cloud map, packMapBlock, has no world and so none)
+  auroraVec4s(S.b ? auroraOf(S.b) : null, FR.mt || 0).forEach((a, i) => put(HEAD.AUR0 + i, ...a));
   GF.chains.forEach((c, q) => { const at = CHAIN_AT + q * 2; put(at, c.lat, c.del, c.lam, c.chiK); put(at + 1, FR.kh[q], c.s, 0, 0); });
   S.storms.forEach((s, q) => { const at = FLASH_AT + q * 2; put(at, s[0], s[1], s[2], s[3]); put(at + 1, s[4], 0, 0, 0); });
   return out;

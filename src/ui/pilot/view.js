@@ -43,6 +43,7 @@ import { frameState, gpuFrameWanted, gpuSeaWanted, gpuGroundWanted, gpuCrispWant
 import { goalPoint } from '../../flight/missions.js';
 import { strHash } from '../../render/gfx.js';
 import { jumpView, jumpShakeCam } from '../../flight/continuum.js';
+import { gustShakeCam } from '../../flight/giant-gusts.js';
 import { emptyField, tintOf } from '../../flight/gpu-jump.js';
 
 export function viewOps(pl) {
@@ -489,7 +490,7 @@ export function viewOps(pl) {
       ctx.save(); ctx.globalAlpha = ease(Math.max(0, (k - 0.35) / 0.65)); drawHyperspace(ctx, { tunnelColor: pl.tunnelColor() }, pl.session.t); ctx.restore();
       return;
     }
-    renderer.render(ctx, opts);
+    renderer.render(ctx, sh.gust && sh.gust.k > 0.005 ? { ...opts, cam: gustShakeCam(opts.cam, sh.gust.k, pl.session.t || 0) } : opts); // (a giant's gusts shake the view: giant-gusts.js)
     const a = pl.session.arrivedAt != null ? 1 - (pl.now() - pl.session.arrivedAt) / JUMP_OUT : 0;
     if (a > 0) {
       zoomBlur(ctx, ease(a));

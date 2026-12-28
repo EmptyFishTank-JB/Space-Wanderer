@@ -548,6 +548,8 @@ Finished work moved out of `docs/TODO.md` on 2026-12-22 (review finding Grok Bot
       markings and caps, the moons' and dwarfs' own faces, the real craters stamped in the ground. Haumea is drawn
       round: its elongated shape waits for the renderer and the ground to take ellipsoids.)*
 
+- [x] **Flying inside the gas giants: gusts, the great storm, auroras** *(built 2026-12-28 on SwiftShader, untested in play and on a real card: `docs/giant-polish/README.md`, `tests/giant-gusts.test.mjs`, `tests/giant-greatstorm.test.mjs`, `tests/giant-aurora.test.mjs`)*: (1) gusts that push a ship about whether it flies through the air or drifts with the wind (the owner: "only turbulence when traveling"), with flight assist on as well as off, and turn and shake it, stronger in shear, storms, fast wind and deeper down; `giant-gusts.js gustAt` for the Redline Burn to read; a smooth camera shake. (2) A great storm on Mavis 1102 and every generated giant, from the seed: a round cyclone with a clear deep eye, a towering eyewall, the fastest winds and its lightning, two or three spiral bands; in the winds, the air's settings, the face from orbit and the cloud map. (3) Polar auroras over every giant, card only: hydrogen pink to violet curtains on an oval round each magnetic pole, from orbit on the night side and over the limb, and in the sky from inside the upper air.
+
 ## Requested (the latest list)
 
 ### 2026-12-06
