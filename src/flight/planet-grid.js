@@ -51,10 +51,10 @@ export const giantTopShare = (h) => smooth((h - GIANT_BLEND_KM[0]) / (GIANT_BLEN
 
 /** Colors (the HUD's green; the prime meridian amber; the 180th blue) and how strongly each is drawn (fainter than the pitch ladder's rungs, 0.4). */
 export const GRID_COLORS = { line: [150, 240, 190], own: [150, 240, 190], prime: [255, 190, 90], anti: [120, 170, 255], pole: [150, 240, 190] };
-export const GRID_ALPHA = { line: 0.2, own: 0.3, prime: 0.38, anti: 0.36, pole: 0.5 };
+export const GRID_ALPHA = { line: 0.26, own: 0.34, prime: 0.38, anti: 0.36, pole: 0.5 };
 /** The sky's lines fade out before the horizon: gone at the first elevation (degrees), whole at the second. */
-export const SKY_FADE_DEG = [10, 32];
-/** The dome's height over the eye, in grid spacings: neighboring lines stand about 30, 17 and 11 degrees up. */
+export const SKY_FADE_DEG = [3, 16];
+/** The dome's height over the eye, in grid spacings: neighboring lines stand about 31, 17 and 11 degrees up, the next ones lower. */
 export const DOME_K = 0.6;
 
 /** The world whose grid is on the ground for a camera at p (km): the nearest rocky one within its coordinates' range (two radii up), or null. */
