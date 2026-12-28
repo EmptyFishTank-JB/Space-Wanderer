@@ -237,6 +237,7 @@ export function viewOps(pl) {
       out.push({ mesh: 'aerostat', kind: sp.kind, ...w, pad: mine ? sh.dockSpire || sh.atSpire || null : null });
       if (mine && sh.atSpire && sh.dockSpire && sh.tubeT > 0) out.push({ mesh: 'aerotube', kind: sp.kind, ...w, padN: sh.atSpire, k: sh.tubeT });
     }
+    for (const m of pl.cloud ? pl.cloud.models(from) : []) out.push(m); // (a cloud race's gates, rivals, strike cells and streams: src/ui/pilot/cloudrace.js)
     // Mavis 1102's fauna, each kind at its depth (fauna.js): the Aero-glint swarms as specks, the rest as themselves
     // (lit all round by the cloud they swim in); a Keelhook that's taken hold of the hull, on it
     const giant = sc.bodies.find(hasFauna);

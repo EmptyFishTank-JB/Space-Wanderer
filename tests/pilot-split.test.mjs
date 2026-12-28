@@ -14,6 +14,7 @@ const MODULES = {
   'travel.js': 'travelOps', 'freecam.js': 'freeCamOps', 'waypoints.js': 'waypointOps', 'scanner.js': 'scannerOps', 'galaxy-map.js': 'galaxyMapOps',
   'combat.js': 'combatOps', 'port.js': 'portOps', 'onfoot.js': 'onFootOps', 'view.js': 'viewOps', 'hud.js': 'hudOps', 'system-map.js': 'systemMapOps',
   'panels.js': 'panelsOps', 'panel-keys.js': 'panelKeyOps',
+  'cloudrace.js': 'cloudRaceOps', // (added with gas giant cloud racing: a module made the way the doc's "Where the hooks go" says)
 };
 const src = (f) => read(`src/ui/pilot/${f}`);
 const plStart = P.indexOf('\n  const pl = {\n'), plBlock = P.slice(plStart, P.indexOf('\n  };\n', plStart));

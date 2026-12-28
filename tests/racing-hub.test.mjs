@@ -174,7 +174,7 @@ test('the crafts: each of the game\'s, with bars, a description and no hire cost
 
 test('the disciplines: ground and built open, the rest coming; each with a name and a few words', () => {
   assert.deepEqual(DISCIPLINES.map((d) => d.id), ['ground', 'built', 'cloud', 'water', 'underwater', 'orbital', 'tube']);
-  assert.deepEqual(DISCIPLINES.filter((d) => d.status === 'open').map((d) => d.id), ['ground', 'built', 'water', 'tube']); // (WATER SURFACE is open now: at ocean stations; TUBE is open for the time trial)
+  assert.deepEqual(DISCIPLINES.filter((d) => d.status === 'open').map((d) => d.id), ['ground', 'built', 'cloud', 'water', 'tube']); // (WATER SURFACE is open now: at ocean stations; TUBE is open for the time trial) (cloud added: GAS GIANT CLOUD RACING is open at the aerostats)
   assert.ok(DISCIPLINES.every((d) => d.name && d.blurb.length > 30));
   assert.ok(DISCIPLINES.find((d) => d.id === 'cloud').name.includes('CLOUD')); assert.ok(DISCIPLINES.find((d) => d.id === 'orbital').blurb.includes('station'));
 });
@@ -213,7 +213,7 @@ test('the garage picks the craft for the next race; the tracks page jumps to its
   ui.sels[GARAGE] = 2; const r = hubKey(ui, 'Enter', m, 5);
   assert.deepEqual(r, { do: 'select', craft: 'hover-saucer' }); assert.match(ui.note, /SAUCER/);
   ui.page = TRACKS; ui.sels[TRACKS] = 0; hubKey(ui, 'Enter', m); assert.equal(ui.page, EVENTS); assert.equal(ui.sels[EVENTS], m.tracks[0].event);
-  ui.page = DISCS; ui.sels[DISCS] = 2; hubKey(ui, 'Enter', m, 1); assert.equal(ui.page, DISCS); assert.match(ui.note, /GAS GIANT CLOUD RACING: COMING SOON/);
+  ui.page = DISCS; ui.sels[DISCS] = 4; hubKey(ui, 'Enter', m, 1); assert.equal(ui.page, DISCS); assert.match(ui.note, /UNDERWATER: COMING SOON/); // (was the cloud row, 2: cloud racing is open now, so a coming one is asked for)
   ui.sels[DISCS] = 0; hubKey(ui, 'Enter', m); assert.equal(ui.page, EVENTS);
   ui.page = CAREER; assert.equal(countOf(ui, m), 0); assert.equal(hubKey(ui, 'Enter', m), null);
 });

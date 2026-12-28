@@ -32,6 +32,7 @@ import { lavaWorld } from './builttrack.js';
 import { tubeFileIds } from './tubetrack.js';
 import { waterFileIds, waterFileInfo } from './watertrack.js';
 import { seaState, beaufortOf } from './sea.js';
+import { cloudWork } from './cloudtrack.js';
 
 const BOARD_S = 4 * 3600; // a fresh board every four hours
 const FIRST = ['Ada', 'Bram', 'Cass', 'Dov', 'Esme', 'Fen', 'Gil', 'Hana', 'Ivo', 'Juno', 'Kit', 'Lior', 'Mara', 'Nils', 'Oona', 'Pell', 'Rafe', 'Sana', 'Teo', 'Vesna'];
@@ -160,6 +161,7 @@ export function hasVenue(scene, port) {
  * board's hour), so the best times kept for one stay for it; what changes with the board is the fee, the field and the hour it closes.
  */
 export function raceWork(scene, port, mt, period) {
+  if (String(port.id).startsWith('spire:')) return cloudWork(scene, port, mt, period); // (an aerostat's board: GAS GIANT CLOUD RACING round it, cloudtrack.js)
   if (!hasVenue(scene, port)) return [];
   const base = scene.bases.find((b) => b.id === port.id), body = scene.byId[base.bodyId];
   if (base.ocean) return waterWork(scene, port, base, body, mt, period);
