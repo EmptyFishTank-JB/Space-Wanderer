@@ -16,11 +16,12 @@ import { fileURLToPath } from 'node:url';
 import { loadChromium, launchOptions, realGpu } from './browser-launch.mjs';
 import { decodePng, encodePng } from './png.mjs';
 
-const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
-const REAL = realGpu(args), OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'coast-blur'))), TAG = opt('--tag', 'after'), EXTRA = opt('--extra', '');
+const TOOLS_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), ROOT = path.resolve(opt('--root', TOOLS_ROOT)); // (--root DIR: serve another checkout, e.g. main's, for the before pictures)
+const REAL = realGpu(args), OUT = path.resolve(opt('--out', path.join(TOOLS_ROOT, 'docs', 'coast-blur'))), TAG = opt('--tag', 'after'), EXTRA = opt('--extra', '');
 const ALTS = opt('--alts', '0.03,3,40,300').split(',').map(Number), CAM = opt('--cam', 'free'), SWEEP = opt('--sweep', 'both'), STEPS = +opt('--steps', '9');
-const FULL = args.includes('--full'); // (each picture at full size too: <out>/<spot>-<alt>km-<sweep>-<i>-<tag>.png)
+const SUNWARD = args.includes('--sunward'); // (heading 0 toward the star's bearing instead of the coast: the glint and the light shafts in view)
+const FULL = args.includes('--full'), SETTLE = +opt('--settle', '40'); // (each picture at full size too: <out>/<spot>-<alt>km-<sweep>-<i>-<tag>.png)
 const PRESET = opt('--preset', 'high').toUpperCase(), SCALE = +opt('--scale', '1');
 const { PRESETS } = await import('../src/render/graphics.js');
 // --set id=value,...: settings over the preset's (dof=false, aa=off, bloom=0: each suspect alone)
@@ -41,7 +42,8 @@ const ALL_SPOTS = {
 };
 const SPOTS = opt('--spots', 'tamsin1,tamsin2,tamsin3,bahamas,redsea,northsea,gen1,gen3,gen4').split(',').map((n) => ({ n, ...ALL_SPOTS[n] }));
 /** The pitch a height looks down at when the heading sweeps (degrees): steeper as the eye climbs. */
-const pitchOf = (h) => (h > 100 ? 35 : h > 10 ? 22 : h > 1 ? 14 : 6);
+const HPITCH = opt('--hpitch', ''); // (the heading sweep's pitch, degrees, in place of the height's own)
+const pitchOf = (h) => (HPITCH !== '' ? +HPITCH : h > 100 ? 35 : h > 10 ? 22 : h > 1 ? 14 : 6);
 const PITCHES = opt('--pitches', '') ? opt('--pitches', '').split(',').map(Number) : null; // (the pitch sweep's own angles, in place of the steps)
 const sweepOf = (kind, h) => {
   if (PITCHES && kind === 'pitch') return PITCHES.map((p) => ({ pitch: p, head: 0 }));
@@ -125,13 +127,14 @@ const findCoast = (s) => p.evaluate(async (s) => {
 }, s);
 
 /** The view: h km over the sea, the eye a way out from the coast (seaward), looking `pitch` degrees down, heading `head` degrees off straight at the coast. */
-const put = (s, h, pitch, head) => p.evaluate(async ([s, h, pitch, head, CAM]) => {
+const put = (s, h, pitch, head) => p.evaluate(async ([s, h, pitch, head, CAM, SUNWARD]) => {
   const W = await import('/src/flight/world3d.js'), pl = window.__pilot, sc = pl.session.scene, body = sc.byId[s.body], sh = pl.session.ship, V = W.v3;
   const km = (d) => d / body.R, mv = (n, t, d) => V.norm(V.add(V.mul(n, Math.cos(km(d))), V.mul(t, Math.sin(km(d)))));
   const { c, sea } = window.__coast;
   // (the eye over the water where the line of sight at the sweep's middle pitch meets the coast: out by h / tan(pitch) km, at least 0.3 km)
   const back = Math.max(0.3, Math.min(400, h / Math.tan(((h > 100 ? 35 : h > 10 ? 22 : h > 1 ? 14 : 6) * Math.PI) / 180) * 0.8)); // (the height's own pitch: the eye stays put through a sweep)
   const n = mv(c, sea, back), toC = V.norm(V.sub(V.mul(sea, -1), V.mul(n, V.dot(V.mul(sea, -1), n))));
+  if (SUNWARD) { const Lb = W.toBody(body, V.norm(V.mul(body.c, -1))), t = V.sub(Lb, V.mul(n, V.dot(Lb, n))); if (V.len(t) > 1e-6) toC.splice(0, 3, ...V.norm(t)); }
   const side = V.norm(V.cross(n, toC)), a = (head * Math.PI) / 180, hd = V.norm(V.add(V.mul(toC, Math.cos(a)), V.mul(side, Math.sin(a))));
   const pr = (pitch * Math.PI) / 180, f = V.norm(V.add(V.mul(hd, Math.cos(pr)), V.mul(n, -Math.sin(pr)))), r = V.norm(V.cross(f, n)), u = V.cross(r, f);
   const P = V.mul(n, body.R + Math.max(0, W.relief(body, n)) + h);
@@ -148,7 +151,7 @@ const put = (s, h, pitch, head) => p.evaluate(async ([s, h, pitch, head, CAM]) =
     pl.session.views.ship = 'chase';
   }
   return { back: +back.toFixed(2), wet: W.wetAt(body, n), bedM: W.bedDepthM(body, n) };
-}, [s, h, pitch, head, CAM]);
+}, [s, h, pitch, head, CAM, SUNWARD]);
 
 const frames = (n) => p.evaluate(async (n) => { const goal = window.__frames + n; await new Promise((ok) => { const t = () => (window.__frames >= goal ? ok() : setTimeout(t, 50)); t(); }); }, n);
 const stats = () => p.evaluate(() => { const r = window.__pilot.renderer, s = (r && r.stats) || {}; return { sea: s.gpuSea && s.gpuSea.ok, rb: s.gpuFrame && s.gpuFrame.readbacks, tail: s.gpuFrame && s.gpuFrame.tail }; });
@@ -222,7 +225,7 @@ try {
         await put(s, h, sw[0].pitch, sw[0].head);
         await p.evaluate(() => { window.__still = !!window.__holdAll; window.__stillAt = null; });
         await p.waitForFunction(async ([B]) => { let P; try { P = await import('/src/flight/world-prep.js'); } catch { return true; } return P.prepState(window.__pilot.session.scene.byId[B]).hi; }, [s.body], { timeout: 120000, polling: 500 }).catch(() => {});
-        await frames(6);
+        await frames(SETTLE); // (the shore's square round the eye is made a slice a frame, the plants come in: the first pictures waited for)
         for (const v of sw) {
           await put(s, h, v.pitch, v.head);
           await p.evaluate(() => { window.__still = true; window.__stillAt = null; });
