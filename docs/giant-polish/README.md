@@ -81,9 +81,51 @@ In `docs/giant-polish/`, 3x nearest from the card's 320 x 180 frame on SwiftShad
   - `aurin`: under the oval at night, 90 km up, looking up toward the pole.
 - For the great storm views, the dev page turns the world for the shot so the storm is in afternoon light (it is on the night side at the stage's time).
 
-## Cost (SwiftShader: says how the work is spread, not a card's ms)
+## Cost (SwiftShader, not a card: the times say how the work is spread, not a card's ms)
 
-See the tables in "Numbers" below; the command for the owner's card is under "On the owner's card".
+`node tools/giant-air-cost.mjs --base <worktree of main 1fd6eef1> --reps 5`. The two trees take turns view by view on a loaded 4-core machine, which shares its memory with other agents. Times are in ms, the median of 5 frames.
+
+**The twelve standard views** (none has the great storm or an aurora in sight): every picture is the same as main's (mean change under 0.6 of a level, worst 1, no pixel over 8). The costs are main's within the machine's noise:
+
+| | frame | march | over |
+|---|---|---|---|
+| main, mean of 12 | 165.8 | 123.8 | 4.4 |
+| this, mean of 12 | 160.0 | 117.5 | 4.2 |
+
+0 syncs and 0 readbacks in every view. The great storm adds no work to the march (it only changes the settings the march reads). The auroras are culled on the processor (`auroraSeen`), so the over pass pays nothing where none can be seen. A first run without the cull had the over pass at 9.7 ms against 3.6 in every view; that is why the cull exists.
+
+**The new views** (the base tree is the same camera with nothing there):
+
+| view | frame main / this | march main / this | over main / this |
+|---|---|---|---|
+| mavis great200 | 127.7 / 134.5 | 93.6 / 99.2 | 5.6 / 4.6 |
+| mavis greateye | 170.4 / 152.6 | 148.6 / 129.4 | 2.6 / 2.8 |
+| mavis greatwall | 157.2 / 165.2 | 138.9 / 145.1 | 4.0 / 6.5 |
+| gen great200 | 99.6 / 109.1 | 78.4 / 86.4 | 4.7 / 3.4 |
+| gen greatwall | 97.0 / 97.6 | 73.9 / 77.5 | 4.8 / 6.3 |
+| mavis aurin (12 steps) | 44.8 / 82.2 | 20.3 / 18.8 | 2.4 / 38.4 |
+| gen aurin (12 steps) | 61.8 / 98.9 | 39.4 / 34.5 | 4.4 / 41.9 |
+
+- **The great storm** costs what the existing storm's towers cost: the march takes its 49 layers where a grid point has a tower, as in the white spot, against 41 elsewhere. That is up to about 8% more march in the eyewall.
+- **The auroras in the sky** are the one real cost: up to 40 ms of SwiftShader's over pass with the whole sky under the oval. That is 12 steps per sky pixel, each step a handful of hashed noises. It only applies near a pole on the night side, inside the air. A card does this kind of arithmetic a hundred times or more faster than SwiftShader, so it should be a fraction of a millisecond, but **only the owner's card can say**. If it is too dear there, the lever is a half-size aurora pass upsampled, or 8 steps.
+- **The processor's side:** `setup` (`haze.js prepare`) is 0.8 to 1.7 ms in both trees; the great storm's two calls per grid point are cheap.
+
+## On the owner's card
+
+```
+git worktree add ../sw-before 1fd6eef1
+cp docs/giant-polish/giant-shots-base.js ../sw-before/dev/giant-shots.js && cp src/flight/greatstorm.js src/flight/aurora.js ../sw-before/src/flight/
+```
+
+`giant-shots-base.js` is this tree's dev page with a `greatOf` shim, so main's tree can take the same cameras. It is what the before pictures were taken with. Then run:
+
+```
+node tools/giant-air-cost.mjs --realgpu --base ../sw-before --reps 9
+node tools/giant-air-cost.mjs --realgpu --base ../sw-before --reps 9 mavis:great200 mavis:greateye mavis:greatwall mavis:aurin gen:great200 gen:greatwall gen:aurin
+node tools/giant-stages-shots.mjs --realgpu great aur --out docs/giant-polish/rtx --tag rtx
+```
+
+The first run checks that the standard views did not move. The second gives the new views by the card's timer, the over pass's aurora cost most of all. The third gives the look at 1X on the card.
 
 ## Not done, rough
 
