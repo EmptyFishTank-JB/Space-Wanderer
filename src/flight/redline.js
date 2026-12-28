@@ -431,7 +431,7 @@ export function redlineView(c, t = 0) {
   for (const k of ['t1', 't2', 'coils', 'plant']) { const h = r.parts[k] ?? 1; if (h < 0.6) W.push([h <= 0.05 ? `${PART_NAMES[k]} FAILED` : `${PART_NAMES[k]} ${Math.round(h * 100)}%${k === 't1' ? ': PULLS TO PORT' : k === 't2' ? ': PULLS TO STARBOARD' : ''}`, h < 0.3 ? 'red' : 'amber']); }
   if (r.seals < 0.8) W.push([`HULL SEALS ${Math.round(r.seals * 100)}%: LEAKING`, r.seals < 0.5 ? 'red' : 'amber']);
   if (r.stress > 0.3) W.push([`FRAME STRESS ${Math.round(r.stress * 100)}%`, r.stress > 0.6 ? 'red' : 'amber']);
-  if (x && x.deficit > 0 && !r.on) W.push(['SINKING: THE DRIVE CAN\'T HOLD YOU', 'amber']);
+  if (x && x.deficit > 0 && !r.on) W.push([`SINKING: THE DRIVE ${Math.round(x.deficit * 10) / 10} M/S2 SHORT`, 'amber']);
   return { on: r.on, t: r.t, holdS: s.holdS, heat: c.heat || 0, cool: r.cool, vent: r.vent, zone: !!(x && x.zone), safe: !!(x && x.safe), margin: r.margin || null, e: x ? x.e : null, th: r.th || 0, tumble: r.tumble ? Math.hypot(...r.tumble.w) : 0, gfail: r.gfail, stress: r.stress, parts: P, seals: r.seals, sinking: x ? Math.max(0, x.deficit) : 0, push: r.dist || [0, 0], ap: r.ap || null, warnings: W.slice(0, 5) };
 }
 

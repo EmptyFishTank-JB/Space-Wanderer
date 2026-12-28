@@ -1,0 +1,103 @@
+{
+ "card": "SwiftShader (software: frame times are not the game's)",
+ "ship": "survey",
+ "mavis": {
+  "systemId": "mw1:-1.0.0.11",
+  "bodyId": "p4",
+  "name": "Gauss 2724",
+  "pos": [
+   -5.924107204191387,
+   13.89944358728826,
+   2.3377751978114247
+  ]
+ },
+ "scenarios": {
+  "escape": {
+   "shots": [
+    "docs/redline/shots/escape-1-dive.png",
+    "docs/redline/shots/escape-2-sinking.png",
+    "docs/redline/shots/escape-3-lit.png",
+    "docs/redline/shots/escape-4-burning.png",
+    "docs/redline/shots/escape-5-clear.png"
+   ],
+   "before": {
+    "alt": -66.66906603451935,
+    "bar": 6.08144524461128,
+    "margin": {
+     "level": "green",
+     "t": 13.5,
+     "why": null
+    }
+   },
+   "after": {
+    "alt": -62.40935552393785,
+    "burnS": 15.9,
+    "fuelUsed": 0.0355,
+    "heatPeak": 0.508,
+    "hull": 0.9999738130272875,
+    "parts": {
+     "t1": 1,
+     "t2": 1,
+     "plant": 1,
+     "coils": 1
+    },
+    "seals": 0.9983368365335977,
+    "said": [
+     "REDLINE BURN: hold the escape vector",
+     "Clear of the depths: burn cut after 16 s. Cooling down"
+    ]
+   }
+  },
+  "deep": {
+   "shots": [
+    "docs/redline/shots/deep-1-red-margin.png",
+    "docs/redline/shots/deep-2-damage.png",
+    "docs/redline/shots/deep-3-vent.png"
+   ],
+   "before": {
+    "alt": -84.02715517632896,
+    "bar": 8.645159684841508,
+    "margin": {
+     "level": "red",
+     "t": 39,
+     "why": "coils"
+    }
+   },
+   "after": {
+    "alt": -71.2551927389286,
+    "hull": 0.8445948201639891,
+    "heat": 0.8361362714255098,
+    "parts": {
+     "t1": 0.7368846554167935,
+     "t2": 0.6888157705424295,
+     "plant": 0.7369236344127312,
+     "coils": 0.5963009975489519
+    },
+    "said": [
+     "EMERGENCY VENT: burn cut, heat dumped. Thrusters back in 3 s"
+    ]
+   }
+  },
+  "tumble": {
+   "shots": [
+    "docs/redline/shots/tumble-1-tumbling.png",
+    "docs/redline/shots/tumble-2-caught.png"
+   ],
+   "tumbled": true,
+   "after": {
+    "recovered": true,
+    "hull": 0.9999790853514295,
+    "said": [
+     "Redline burn cut after 3 s. Cooling down: 10 s",
+     "Control back: the spin is out"
+    ]
+   }
+  }
+ },
+ "frameMs": {
+  "frames": 15,
+  "median": 201.3,
+  "p90": 244.9
+ },
+ "errors": []
+}

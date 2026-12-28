@@ -63,11 +63,10 @@ export function drawRedline(ctx, o) {
     const s = marginText(R.margin), w = textWidth(s) + 8, x = Math.round(W / 2 - w / 2), y = 34;
     box(ctx, x, y, w, 9);
     text(ctx, s, x + 4, y + 2, R.margin && R.margin.level === 'red' && blink ? RED : mcol);
-    if (R.sinking > 0.05 && !R.on) { const ss = `SINKING · DRIVE ${Math.round(R.sinking * 10) / 10} M/S2 SHORT`, ws = textWidth(ss) + 8; box(ctx, Math.round(W / 2 - ws / 2), y + 10, ws, 9); text(ctx, ss, Math.round(W / 2 - ws / 2) + 4, y + 12, AMBER); }
   }
-  // ── the redline gauge, down the left side: the heat to the damage line, and the burn's seconds to its duration ──
+  // ── the redline gauge, right of the pitch ladder (clear of the message panel and the right-hand column): the heat to the damage line, and the burn's seconds to its duration ──
   {
-    const x = 6, y0 = Math.round(H * 0.3), hh = Math.round(H * 0.34), heat = Math.min(1.2, R.heat), fill = Math.round((Math.min(1, heat) * hh));
+    const x = Math.round(W / 2 + 80), y0 = 56, hh = 40, heat = Math.min(1.2, R.heat), fill = Math.round((Math.min(1, heat) * hh));
     box(ctx, x - 2, y0 - 10, 22, hh + 22);
     text(ctx, 'RL', x, y0 - 8, R.on ? (blink && heat > RL.HEAT_DAMAGE ? RED : AMBER) : DIM);
     rect(ctx, DIM, x, y0, 5, hh, 0.25);
@@ -82,10 +81,10 @@ export function drawRedline(ctx, o) {
     const lab = R.on ? `${Math.round(R.t)}S` : R.cool > 0 ? `${Math.ceil(R.cool)}S` : `${Math.round(heat * 100)}`;
     text(ctx, lab, x, y0 + hh + 3, R.on ? GREEN : R.cool > 0 ? DIM : hcol, 0.9);
   }
-  // ── the warnings, by name, under the boresight ──
+  // ── the warnings, by name, under the margin (above the ship in the chase view, clear of the radar) ──
   const Wn = R.warnings || [];
   for (let i = 0; i < Math.min(3, Wn.length); i++) {
-    const [s, lv] = Wn[i], w = textWidth(s) + 6, x = Math.round(W / 2 - w / 2), y = Math.round(H / 2 + 20 + i * 10);
+    const [s, lv] = Wn[i], w = textWidth(s) + 6, x = Math.round(W / 2 - w / 2), y = 44 + i * 10;
     box(ctx, x, y, w, 9);
     text(ctx, s, x + 3, y + 2, lv === 'red' ? (blink ? RED : AMBER) : AMBER);
   }
