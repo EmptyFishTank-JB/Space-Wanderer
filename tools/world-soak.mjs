@@ -1,0 +1,143 @@
+// THE WORLD SOAK (docs/crash-memory/README.md): one page of the game visits many worlds and places in turn, the way play goes from world to world, and
+// after each visit records what the page holds: the JS heap (after a full garbage collection, CDP), the card's live GL objects and an estimate of their
+// bytes (tools/gl-ledger-lib.mjs wraps the context's create/delete/upload calls), the game's own caches (src/render/resource-life.js memoryReport) and,
+// on a real card, the card's memory in use (nvidia-smi). A page that keeps what it no longer needs climbs visit after visit; a page that lets go
+// reaches a plateau. Written to OUT/soak[-realgpu].json and a table on the console.
+//   node tools/world-soak.mjs [--visits 30] [--route NAME,NAME,...] [--out DIR] [--frames 90] [--realgpu] [--sites]
+// The route (default): the plant views of tools/flora-v4-shots.mjs (docs/flora/v4/views.json) BEFORE (flora generation off) and AFTER, then Sol (Earth,
+// Mars, the Moon), Mavis (Tamsin), Mavis 1102's gas giant (in its air), a generated alien world, and back and forth, until --visits. SwiftShader unless
+// --realgpu (tools/browser-launch.mjs); here the frame times are a software card's, and the bytes are the same either way (the ledger counts what the
+// game asks for, not what the driver does with it).
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { loadChromium, launchOptions, realGpu } from './browser-launch.mjs';
+import { installLedger, ledgerReport } from './gl-ledger-lib.mjs';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
+const REAL = realGpu(args), OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'crash-memory'))), NV = Number(opt('--visits', 30)), FRAMES = Number(opt('--frames', REAL ? 240 : 90));
+const views = Object.fromEntries(JSON.parse(fs.readFileSync(path.join(ROOT, 'docs', 'flora', 'v4', 'views.json'), 'utf8')).views.map((v) => [v.name, v]));
+// the places: a plant view (its planned camera), or a world's ground at a latitude and longitude, or a gas giant's air
+const G = (system, body, lat, lon, up, name) => ({ kind: 'ground', name, system, body, lat, lon, up });
+const PLACES = {
+  'sol-earth': G('real:sol', 'earth', 50.5, 10, 30, 'sol-earth'), 'sol-mars': G('real:sol', 'mars', 18.4, -134, 40, 'sol-mars'), 'sol-moon': G('real:sol', 'moon', 0.7, 23.5, 20, 'sol-moon'),
+  'tamsin': G('mavis', 'pw', 12, 40, 30, 'tamsin'), 'alien': G('mw1:10.-2.-8.2', 'p3', 20, 30, 10, 'alien'),
+  'giant-air': { kind: 'air', name: 'giant-air', system: 'mw1:-1.0.0.11', up: 60 }, 'giant-high': { kind: 'air', name: 'giant-high', system: 'mw1:-1.0.0.11', up: 3000 },
+};
+for (const n of ['forest', 'boreal', 'savanna', 'desert', 'tundra', 'grove', 'rainforest']) if (views[n]) {
+  PLACES[`${n}-before`] = { ...views[n], kind: 'view', name: `${n}-before`, gen: false, vname: n };
+  PLACES[`${n}-after`] = { ...views[n], kind: 'view', name: `${n}-after`, gen: true, vname: n };
+}
+const ROUND = ['forest-before', 'boreal-before', 'savanna-before', 'desert-before', 'tundra-before', 'grove-before', 'boreal-after', 'savanna-after', 'desert-after', 'tundra-after', 'grove-after', 'forest-after',
+  'sol-earth', 'sol-mars', 'sol-moon', 'tamsin', 'giant-air', 'giant-high', 'alien', 'rainforest-after', 'boreal-after', 'sol-earth', 'tamsin', 'giant-air', 'desert-after', 'alien', 'sol-mars', 'savanna-after', 'sol-moon', 'forest-after'];
+const routeArg = opt('--route', '');
+const route = (routeArg ? routeArg.split(',') : Array.from({ length: NV }, (_, i) => ROUND[i % ROUND.length])).filter((n) => PLACES[n] || console.log(`(no place ${n})`)).map((n) => PLACES[n]);
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.bin': 'application/octet-stream', '.webmanifest': 'application/json' };
+let chromium;
+try { chromium = await loadChromium(); } catch { console.log('skipped: no Playwright (set PLAYWRIGHT)'); process.exit(0); }
+const srv = http.createServer((req, res) => {
+  const u = decodeURIComponent(new URL(req.url, 'http://x').pathname), file = path.join(ROOT, u === '/' ? 'index.html' : u);
+  if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
+  fs.readFile(file, (err, buf) => { if (err) { res.writeHead(404); return res.end(); }
+    if (!REAL && u === '/src/render/gpu/context.js') buf = Buffer.from(String(buf).replace('FRAME_STALL_MS = 1500', 'FRAME_STALL_MS = 1e9').replace('WARM_LIMIT_MS = 150000, STEP_LIMIT_MS = 45000, BUDGET_MS = 60000', 'WARM_LIMIT_MS = 1e9, STEP_LIMIT_MS = 1e9, BUDGET_MS = 1e9'));
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' }); res.end(buf); });
+});
+await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+const browser = await chromium.launch(launchOptions(REAL));
+const ctx = await browser.newContext({ viewport: { width: 640, height: 360 } });
+await ctx.addInitScript((real) => {
+  window.__floraFarMs = real ? 2.5 : 4000; window.__floraGenMs = real ? 2 : 4000; // (a software card's frames are slow: the plants' jobs given more of each, so a visit settles in a few)
+  try { for (const [k, x] of [['uiSize', '1'], ['hudStyle', 'classic'], ['renderScale', '1'], ['filmGrain', '0'], ['colorFringes', '0'], ['darkCorners', '0']]) localStorage.setItem(`space-wanderer.${k}`, x);
+    localStorage.setItem('space-wanderer.graphics', JSON.stringify({ tone: 'filmic', bakedLight: true, aa: 'fxaa', bloom: 2, fog: 'pixels', shafts: true, ao: false, shadows: true, detail: 'high', clouds3d: 'high', dof: false, renderScale: 1 })); } catch { /* fine */ }
+  if (!real) window.__terrainShadowSlow = true;
+}, REAL);
+await ctx.addInitScript(installLedger);
+const page = await ctx.newPage();
+let crashed = null;
+page.on('crash', () => { crashed = 'the page crashed'; });
+page.on('pageerror', (e) => console.log('page error:', e.message.slice(0, 300)));
+page.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) console.log('console error:', m.text().slice(0, 300)); });
+const cdp = await ctx.newCDPSession(page);
+const first = route[0], start = first.system || 'real:sol';
+await page.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&hudshot=1&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1&gputrack=1&gpureal=1&system=${encodeURIComponent(start)}&terrain=unified&terrainv=4${REAL ? '' : '&terrainmat=0'}&nearcloud=0&cloudlayers=low&cloudshadow=0`);
+await page.waitForFunction((x) => window.__pilot && window.__pilot.session && window.__pilot.session.systemId === x && window.__pilot.session.scene, start, { timeout: 240000 });
+await page.waitForTimeout(1500);
+await page.evaluate(() => { const pl = window.__pilot; pl.devOcean({ mode: 'ground' }); if (!pl.freeCam) pl.enterFreeCam(); if (pl.showOrbits) pl.command('orbits'); });
+
+// in the page: go there (a direct switch to another system: the pilot's arrive, as a resumed flight or the developer's jump does), the free camera put down
+const placeJs = async (v) => {
+  const W = await import('/src/flight/world3d.js'), pl = window.__pilot;
+  if (v.system && v.system !== pl.session.systemId) pl.devOcean({ system: v.system, mode: 'ground' });
+  globalThis.__floraGen = v.gen === false ? false : undefined;
+  const s = pl.session, sc = s.scene, Vv = W.v3;
+  if (!pl.freeCam) pl.enterFreeCam();
+  const fc = pl.freeCam, sh = s.ship;
+  let body, p, f, u;
+  if (v.kind === 'view') {
+    body = sc.byId[v.body]; s.mt0 = v.mt - s.t; W.advance(sc, v.mt); p = v.p; f = v.f; u = v.u;
+  } else {
+    body = v.kind === 'air' ? sc.bodies.find((b) => b.type === 'gas_giant' || b.type === 'giant' || /giant/.test(b.type || '')) : sc.byId[v.body];
+    if (!body) return `no body ${v.body || 'giant'} in ${s.systemId}`;
+    const D = Math.PI / 180, n = v.kind === 'air' ? Vv.norm([0.3, 0.2, 0.93]) : W.atLatLon(body, v.lat * D, v.lon * D), h = v.kind === 'air' ? 0 : W.relief(body, n);
+    p = Vv.mul(n, body.R + h + v.up / 1000);
+    const e = Vv.norm(Vv.cross([0, 0, 1], n)); f = Vv.norm(Vv.add(e, Vv.mul(n, -0.08))); u = Vv.norm(Vv.cross(Vv.cross(f, n), f)); if (Vv.dot(u, n) < 0) u = Vv.mul(u, -1);
+  }
+  const wp = (b) => Vv.add(body.c, W.fromBody(body, b)), wd = (b) => W.fromBody(body, b);
+  fc.p = wp(p); fc.f = wd(f); fc.u = wd(u); fc.r = Vv.norm(Vv.cross(fc.f, fc.u)); fc.v = [0, 0, 0]; fc.hud = false; fc.note = null; fc.lock = true; fc.attach = 'world'; fc.rel = null; fc.fov = 1.25;
+  s.look = null; sh.dock = null; sh.fr = { kind: 'spin', id: body.id }; sh.gear = false; sh.v = [0, 0, 0]; sh.throttle = 0; sh.mode = 'normal'; sh.flash = 0;
+  sh.p = Vv.add(p, Vv.mul(f, -0.6));
+  return `${s.systemId} ${body.id} (${body.type})`;
+};
+const busyJs = async () => {
+  const m = await import('/src/flight/gpu-ground-draw.js'), g = m.gpuGround(), t = (window.__pilot.renderer.stats || {}).terrain, fl = g && g.last ? g.last.flora : null;
+  return { flora: fl && fl.total ? !(fl.baked >= fl.total && !fl.farBusy && !fl.genBusy) : false, terrain: t ? !(t.fresh === 0 && !t.pending && (!t.shade || t.shade.idle)) : false };
+};
+const twoFrames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+const gapsJs = (n) => new Promise((ok) => { const out = []; let last = null; const tick = (t) => { if (last != null) out.push(t - last); last = t; if (out.length >= n) ok(out); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+const cachesJs = async () => { try { const m = await import('/src/render/resource-life.js'); return m.memoryReport(); } catch (e) { return { error: String(e.message || e) }; } };
+const nvidia = () => { if (!REAL) return null; try { return Number(execFileSync('nvidia-smi', ['--query-gpu=memory.used', '--format=csv,noheader,nounits'], { encoding: 'utf8' }).split('\n')[0]); } catch { return null; } };
+const median = (a) => { const b = [...a].sort((x, y) => x - y); return b[b.length >> 1]; };
+const mb = (b) => +(b / 1048576).toFixed(1);
+
+fs.mkdirSync(OUT, { recursive: true });
+const file = path.join(OUT, `soak${REAL ? '-realgpu' : ''}${opt('--tag', '') ? `-${opt('--tag', '')}` : ''}.json`);
+const rows = [];
+const t00 = Date.now();
+for (let i = 0; i < route.length && !crashed; i++) {
+  const v = route[i], t0 = Date.now();
+  try {
+    const where = await page.evaluate(placeJs, v);
+    let k = 0;
+    for (; k < FRAMES; k++) { await page.evaluate(twoFrames); if (k > 6 && k % 3 === 0) { const b = await page.evaluate(busyJs); if (!b.flora && !b.terrain) break; } }
+    const gaps = await page.evaluate(gapsJs, REAL ? 60 : 4);
+    await cdp.send('HeapProfiler.collectGarbage'); await page.waitForTimeout(300); await cdp.send('HeapProfiler.collectGarbage');
+    const heap = await cdp.send('Runtime.getHeapUsage');
+    const gl = await page.evaluate(ledgerReport, args.includes('--sites') ? 16 : 8), caches = await page.evaluate(cachesJs);
+    const row = { i, name: v.name, where, frames: k, ms: +median(gaps).toFixed(1), s: +((Date.now() - t0) / 1000).toFixed(1), heapMb: mb(heap.usedSize), heapTotalMb: mb(heap.totalSize), backingMb: heap.backingStorageSize != null ? mb(heap.backingStorageSize) : null,
+      glMb: gl.mb, live: gl.live, collected: gl.collected, lost: gl.lost, nvidiaMb: nvidia(), caches, sites: gl.sites };
+    rows.push(row);
+    const d = rows.length > 1 ? row.glMb.total - rows[rows.length - 2].glMb.total : 0, dh = rows.length > 1 ? row.heapMb - rows[rows.length - 2].heapMb : 0;
+    console.log(`${String(i).padStart(2)} ${v.name.padEnd(15)} ${row.s.toFixed(0).padStart(4)} s ${String(row.ms).padStart(6)} ms | GL ${String(row.glMb.total).padStart(7)} MB (${d >= 0 ? '+' : ''}${d.toFixed(1)}) tex ${row.glMb.texture} buf ${row.glMb.buffer} rb ${row.glMb.renderbuffer} | tex ${gl.live.texture} buf ${gl.live.buffer} fb ${gl.live.framebuffer || 0} prog ${gl.live.program || 0} vao ${gl.live.vao || 0} | heap ${row.heapMb} MB (${dh >= 0 ? '+' : ''}${dh.toFixed(1)}) backing ${row.backingMb}${row.nvidiaMb != null ? ` | card ${row.nvidiaMb} MB` : ''}`);
+  } catch (e) {
+    console.log(`${i} ${v.name}: ${String(e.message || e).split('\n')[0]}`);
+    rows.push({ i, name: v.name, error: String(e.message || e).split('\n')[0] });
+    if (/crash|closed/i.test(String(e.message))) crashed = String(e.message).split('\n')[0];
+  }
+  fs.writeFileSync(file, JSON.stringify({ card: REAL ? 'the real card' : 'SwiftShader', when: new Date().toISOString(), minutes: +((Date.now() - t00) / 60000).toFixed(1), crashed, rows }, null, 1));
+}
+// the growth: the second half of the route against the first visit of each place
+const ok = rows.filter((r) => !r.error);
+if (ok.length > 2) {
+  const firstHalf = ok.slice(0, ok.length >> 1), second = ok.slice(ok.length >> 1);
+  const top = (a, k) => Math.max(...a.map((r) => (k === 'gl' ? r.glMb.total : r.heapMb)));
+  console.log(`peak GL: first half ${top(firstHalf, 'gl')} MB, second half ${top(second, 'gl')} MB; peak heap: first half ${top(firstHalf, 'heap')} MB, second half ${top(second, 'heap')} MB; ${crashed ? `CRASHED: ${crashed}` : 'no crash'}`);
+  const bySite = new Map();
+  for (const s of ok[ok.length - 1].sites || []) bySite.set(s.site, s);
+  console.log('the biggest holders at the end:'); for (const s of bySite.values()) console.log(`  ${s.kind.padEnd(12)} ${String(s.n).padStart(5)} x ${String(s.mb).padStart(8)} MB  ${s.site}`);
+}
+console.log(`written ${file}`);
+await browser.close(); srv.close();
