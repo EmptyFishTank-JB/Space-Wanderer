@@ -532,6 +532,20 @@ BODIES.sampling = async () => {
   cur.data.bands = done;
 };
 
+/**
+ * On the spire, from wherever the ship is to the outside of a pad's arm, the long way round (out past the pads' edges, a quarter of the way round at a time): never across the
+ * tower, the ring deck or another pad's arm (as a pilot flies it; a straight line from one pad to the one across goes through the core and stops there). The carrier: nothing.
+ */
+async function roundTo(ap, info, pad, hz) {
+  if (info.kind !== 'spire') return;
+  const dl = Math.hypot(pad.x, pad.y), R = dl + 420, aT = Math.atan2(pad.y, pad.x);
+  let s = await st(ap);
+  let a = Math.atan2(s.loc[1], s.loc[0]);
+  let d = aT - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+  if (Math.abs(d) < 0.2 && Math.hypot(s.loc[0], s.loc[1]) > dl * 0.7) return; // (already on that pad's side)
+  const steps = Math.max(1, Math.ceil(Math.abs(d) / (Math.PI / 2)));
+  for (let k = 0; k <= steps; k++) { const ak = a + (d * k) / steps; await flyTo(ap, [Math.cos(ak) * R, Math.sin(ak) * R, hz], { tol: 60, vtol: 8, vmax: 40 }); }
+}
 /** Take a sampling contract of band i from an aerostat's board (docked there), fly down to the band, the scoop out, held, back up and hand it in. */
 async function sampleBand(ap, i) {
   const want = bandOf(i);
@@ -543,8 +557,9 @@ async function sampleBand(ap, i) {
   await sleep(800);
   await tap('b'); await sleep(500);
   let s = await st(ap);
-  const info = await ev(async (ap) => { const A = await import('/src/flight/aerostat.js'), sp = A.aerostatById(window.__pilot.session.scene, ap), K = A.kindOf(sp); return { pads: K.pads(), top: K.padTop() }; }, ap);
+  const info = await ev(async (ap) => { const A = await import('/src/flight/aerostat.js'), sp = A.aerostatById(window.__pilot.session.scene, ap), K = A.kindOf(sp); return { kind: sp.kind, pads: K.pads(), top: K.padTop() }; }, ap);
   const pad = info.pads.find((q) => q.n === s.dockSpire) || info.pads[0];
+  await roundTo(ap, info, pad, info.top + 60);
   await flyTo(ap, [pad.x, pad.y, info.top + 60], { tol: 20, vtol: 3, vmax: 30 });
   await settle(ap);
   s = await setDown(ap, info.top, [pad.x, pad.y]);
@@ -611,6 +626,7 @@ async function sampleBand(ap, i) {
   await tap('b'); await sleep(400);
   s = await st(ap);
   const pad2 = info.pads.find((q) => q.n === s.dockSpire) || pad;
+  await roundTo(ap, info, pad2, info.top + 60);
   await flyTo(ap, [pad2.x, pad2.y, info.top + 60], { tol: 20, vtol: 3, vmax: 25 });
   await settle(ap);
   await setDown(ap, info.top, [pad2.x, pad2.y]);

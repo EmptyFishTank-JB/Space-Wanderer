@@ -1218,28 +1218,10 @@
   "sampling-bands-2": {
    "checks": [
     {
-     "name": "deep: the aerostat's board offers air samples (4 of 6)",
-     "ok": true,
-     "value": "Sample: upper deck gas, Mavis 1102 | Sample: deep gas, Mavis 1102 | Courier: seed stock to Vance Camp | Survey: Gauss 2724 d | Sample: deep gas, Mavis 1102 | Sample: deep gas, Mavis 1102",
-     "expect": "some Sample: ..."
-    },
-    {
-     "name": "deep: a sampling contract for 5-8 bar taken off the board",
-     "ok": true,
-     "value": "Sample: deep gas, Mavis 1102",
-     "expect": "taken"
-    },
-    {
-     "name": "deep: the band reached and held with the scoop out, the sample filled",
-     "ok": true,
-     "value": "30.1/30 s, return; deepest 5.19 bar, hull 1",
-     "expect": "return"
-    },
-    {
-     "name": "the step ran to its end",
+     "name": "deep: docked at sagan to take the contract",
      "ok": false,
-     "value": "page.evaluate: Target crashed  /     at ev (/home/user/space-wanderer/.claude/worktrees/agent-a10eff7711dad6a11/tools/mavis-playtest.mjs:50:24) /     at st (/home/user/space-wanderer/.claude/worktrees/agent-a10eff7711dad6a11/tools/mavis-playtest.mjs:210:20)",
-     "expect": "no error"
+     "value": "normal null",
+     "expect": "docked"
     },
     {
      "name": "no page errors",
@@ -1250,9 +1232,16 @@
    ],
    "notes": [],
    "data": {
-    "sunDeg": 39.8
+    "sunDeg": 39.8,
+    "bands": [
+     {
+      "ap": "sagan",
+      "band": "deep",
+      "docked": false
+     }
+    ]
    },
-   "secs": 1092,
+   "secs": 580,
    "errors": []
   }
  },
