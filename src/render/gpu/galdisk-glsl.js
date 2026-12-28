@@ -140,7 +140,8 @@ void main() {
 // place, kept with a chance that is the map's density there against Sol's (more and brighter in the bulge and the arms, none past the
 // rim), raised off the plane by the disk's own height profile (milkyway.js heightFalloff's thin disk), a hashed color (blue-white
 // commoner in the arms) and brightness. Fading in past the camera set's edge, so a drawn system is never doubled. The same view gives
-// the same stars (the hash is of the cell and its size). Drawn with POINTS_FS, added.
+// the same stars (the hash is of the cell and its size). Each a point sprite (one vertex a star, the cheapest on a card that is the
+// processor's own, SwiftShader), laid as the proxy points are (FIELD_FS: POINTS_FS's half-pixel splat at its exact place), added.
 export const FIELD_K = 128;
 export const FIELD_VS = `#version 300 es
 precision highp float;
@@ -153,7 +154,7 @@ uniform float uThin, uBulgeH, uBulgeR;
 uniform vec2 uTarget; // the camera's target on the plane (ly)
 uniform float uCell, uMix; // the finer level's cell (ly), how far toward the coarser (0..1)
 uniform float uGain, uSolD, uNear; // the layer's strength; the map's density at Sol (R + 0.55 G); the camera set's reach (ly from the eye)
-flat out vec3 vCol; out vec2 vL;
+flat out vec3 vCol;
 uvec3 pcg(uvec3 v) {
   v = v * 1664525u + 1013904223u;
   v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
@@ -163,8 +164,7 @@ uvec3 pcg(uvec3 v) {
 }
 float u01(uint x) { return float(x >> 8u) * (1.0 / 16777216.0); }
 void main() {
-  vec2 q4 = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
-  int K = ${FIELD_K}, level = gl_InstanceID / (K * K), idx = gl_InstanceID - level * K * K;
+  int K = ${FIELD_K}, level = gl_VertexID / (K * K), idx = gl_VertexID - level * K * K;
   float cell = uCell * (level == 0 ? 1.0 : 2.0), w = level == 0 ? 1.0 - uMix : uMix;
   ivec2 lc = ivec2(idx % K, idx / K), ci = ivec2(floor(uTarget / cell)) - K / 2 + lc;
   uvec3 h = pcg(uvec3(uint(ci.x), uint(ci.y), uint(int(round(log2(cell)))) * 747796405u + 2891336453u));
@@ -183,15 +183,29 @@ void main() {
   w *= 1.0 - smoothstep(0.62, 0.98, max(off.x, off.y));
   w *= smoothstep(uNear * 0.85, uNear * 1.7, length(dd));
   float zc = dot(dd, uF);
-  if (u01(h.z) >= keep || w <= 0.002 || zc < 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vCol = vec3(0.0); vL = vec2(0.0); return; }
+  if (u01(h.z) >= keep || w <= 0.002 || zc < 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 1.0; vCol = vec3(0.0); return; }
   vec2 at = vec2(uCen.x + uFoc * dot(dd, uR) / zc, uCen.y - uFoc * dot(dd, uU) / zc);
-  vL = mix(vec2(-1.5), vec2(1.5), q4);
-  vec2 pos = (at + vL) * uS;
+  vec2 pos = at * uS;
+  gl_PointSize = 3.0 * uS; // (3 UI units across, as a proxy point's square)
   // the color: blue-white commoner in the arms (young stars), else white, yellow and orange; the brightness a steep spread
   float t = u01(h2.z), arm = clamp(m.g * 1.6, 0.0, 1.0);
   vec3 c = t < 0.07 + 0.3 * arm ? vec3(0.62, 0.74, 1.0) : t < 0.4 + 0.2 * arm ? vec3(1.0, 0.97, 0.92) : t < 0.72 + 0.1 * arm ? vec3(1.0, 0.86, 0.62) : vec3(1.0, 0.68, 0.42);
   float b = (0.3 + 0.7 * pow(u01(h2.x ^ h2.y), 5.0)) * boost * w;
   vCol = c * b * uGain;
   gl_Position = vec4(pos.x / uSize.x * 2.0 - 1.0, 1.0 - pos.y / uSize.y * 2.0, 0.0, 1.0);
+}
+`;
+export const FIELD_FS = `#version 300 es
+precision highp float;
+flat in vec3 vCol;
+uniform float uS;
+out vec4 o;
+void main() {
+  vec2 vL = (gl_PointCoord - 0.5) * 3.0; // (UI units from the sprite's middle, the star's exact place)
+  vec2 e = min(vL + 0.5 / uS, vec2(0.25)) - max(vL - 0.5 / uS, vec2(-0.25)); // (its light half a pixel across: POINTS_FS's)
+  float cov = max(e.x, 0.0) * max(e.y, 0.0) * uS * uS * 4.0;
+  if (cov <= 0.0) discard;
+  vec3 c = vCol * cov;
+  o = vec4(c, max(c.r, max(c.g, c.b)));
 }
 `;

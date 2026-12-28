@@ -2,9 +2,11 @@
 // (the 1X picture, 320 x 180, on the card's whole-map path), for a Milky Way career's stars, from the local bubble round Sol out to the
 // whole galaxy face-on and edge-on, in the standard view and the REALISTIC one, and a contact sheet of them all.
 //
-//   node tools/galmap-mw-shots.mjs [--realgpu] [--out dir] [--views a,b] [--modes std,real] [--scale 1|3] [--sheet name.png]
+//   node tools/galmap-mw-shots.mjs [--realgpu] [--out dir] [--views a,b] [--modes std,real] [--scale 1|3] [--sheet name.png] [--perf N] [--json out.json]
 //     --out     where the shots go (default docs/galmap-mw/after): <view>-<mode>.png, and sheet.png
 //     --model   the map's version (milkyway.js MW_MODELS: milky-way-v1, an old career's; milky-way-v2, a new one's, the default)
+//     --perf    instead of shots: N frames of each view (std) with the camera turning (stage3.measure: nothing reused), the median frame (ms), the
+//               card's share, the draw calls and the readbacks, processor pictures and uploads a frame (all must stay 0 but the draws)
 // Prints each shot's path and its mean brightness. Exits 0 with 'skipped' where there is no Playwright.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -29,6 +31,7 @@ export const VIEWS = {
   'whole-edge': { focus: [26000, 0, 0], yaw: -0.4, pitch: 0.05, dist: 100000 },
 };
 const MODES = { std: {}, real: { realistic: true } };
+const PERF = Number(opt('--perf', 0)), JSON_OUT = opt('--json', '');
 const views = opt('--views', '') ? opt('--views', '').split(',') : Object.keys(VIEWS), modes = opt('--modes', 'std,real').split(',');
 let chromium;
 try { chromium = await loadChromium(); } catch { console.log('skipped: no Playwright (set PLAYWRIGHT)'); process.exit(0); }
@@ -50,6 +53,27 @@ try {
   await p.goto(`http://127.0.0.1:${srv.address().port}/dev/galmap-stage3.html?renderer=gpu`);
   await p.waitForFunction(() => window.stage3Ready, null, { timeout: 180000 });
   if (MODEL) console.log('map version:', await p.evaluate(async (m) => (await import('/src/space/milkyway.js')).setGalaxyModel(m), MODEL));
+  if (PERF) {
+    const rows = [];
+    for (const view of views) {
+      const o = { ...VIEWS[view], here: [0, 0, 0], bubbles: false, budget: 12000 + Object.keys(VIEWS).indexOf(view) * 2, frames: PERF };
+      // (with the field stars and without, alternating runs of 4 frames in the same page, so the machine's own drift falls on both alike; a base
+      // checkout without the field: 'off' is the same as 'on')
+      const runs = { on: [], off: [] };
+      let last = null;
+      for (let k = 0; k < PERF / 4; k++) for (const on of [true, false]) {
+        const r = await p.evaluate(async ([oo, onn, from]) => { const g = await import('/src/render/gpu/galdisk-gl.js'); if (g.fieldStars) g.fieldStars.on = onn; const x = window.stage3.measure('galaxy-whole', { ...oo, frames: 4, from }); delete x.frameRows; delete x.worst; return x; }, [o, on, k * 4]);
+        runs[on ? 'on' : 'off'].push(...r.perFrame); if (on) last = r;
+      }
+      const med = (a) => { const v = a.slice().sort((x, y) => x - y); return v[v.length >> 1]; }, r = last, on = med(runs.on), off = med(runs.off);
+      rows.push({ view, msOn: on, msOff: off, field: on - off, draws: r.draws, readPixels: r.readPixels, getImageData: r.getImageData, pictures: r.pictures, buffers: r.buffers, tables: r.tables, recMs: r.recMs });
+      console.log(`${view.padEnd(12)} ms ${on.toFixed(2).padStart(7)} (field off ${off.toFixed(2).padStart(7)}: the field ${(on - off).toFixed(2).padStart(6)})  draws ${r.draws}  readPixels ${r.readPixels}  getImageData ${r.getImageData}  pictures ${r.pictures}  buffers ${r.buffers}  tables ${r.tables}`);
+    }
+    if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify({ real: REAL, model: MODEL || 'default', rows }, null, 1));
+    await ctx.close();
+    await browser.close(); srv.close();
+    process.exit(0);
+  }
   for (const view of views) for (const mode of modes) {
     // (the budget the card's, 12,000, plus the view's place in the list: the harness keeps one star field a budget, and a field left from another view would fade out in this one)
     const o = { ...VIEWS[view], ...MODES[mode], here: [0, 0, 0], bubbles: false, frames: 4, budget: 12000 + Object.keys(VIEWS).indexOf(view) * 2 + (mode === 'real' ? 1 : 0) };

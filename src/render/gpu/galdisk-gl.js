@@ -2,7 +2,7 @@
 // baked top-down map (milkyway.js galaxyMap, 512 x 512) goes up once as a mipmapped texture and the 24,000 proxy points (galmacro.js
 // macroPoints) once as a static buffer; a frame of it is then two draw calls and a handful of uniforms, nothing sent up. Made once a
 // context (the map's card, mapgl.js: a lost context makes it again), by the map's one frame (mapgeo-gl.js GeoFrame.macro).
-import { DISK_VS, DISK_FS, POINTS_VS, POINTS_FS, DISK_STEPS, DISK_STEPS_FAINT, FAINT_ALPHA, FIELD_VS, FIELD_K } from './galdisk-glsl.js';
+import { DISK_VS, DISK_FS, POINTS_VS, POINTS_FS, DISK_STEPS, DISK_STEPS_FAINT, FAINT_ALPHA, FIELD_VS, FIELD_FS, FIELD_K } from './galdisk-glsl.js';
 import { MW, galaxyMap, galaxyModel } from '../../space/milkyway.js';
 import { macroPoints } from '../galmacro.js';
 import { FOC, microTier } from '../../flight/galview.js';
@@ -17,6 +17,8 @@ export const diskGain = (alpha, dist) => alpha * (0.3 + 0.7 * smooth01((dist - 2
  * closer), full from 600 ly, and going as the whole galaxy comes into view (its glow and proxy points carry it from 70,000 ly).
  */
 export const fieldGain = (dist) => 1.1 * smooth01((dist - 150) / 450) * (1 - smooth01((dist - 25000) / 45000));
+/** The field stars on (the default) or off: tools/galmap-mw-shots.mjs --perf times the map both ways in one page. */
+export const fieldStars = { on: true };
 /** The field's finer cell (ly, a power of two) and how far toward the next level up (0..1): the grid FIELD_K cells a side spans 3 times the zoom. */
 export function fieldCells(dist) {
   const L = Math.log2(Math.max(1, (3 * dist) / FIELD_K)), l0 = Math.floor(L);
@@ -49,7 +51,7 @@ export class GpuDisk {
     this.pts = program(gl, POINTS_VS, POINTS_FS, 'points');
     this.u = Object.fromEntries(UNIFORMS.map((n) => [n, gl.getUniformLocation(this.disk, n)]));
     this.pu = Object.fromEntries(UNIFORMS.map((n) => [n, gl.getUniformLocation(this.pts, n)]));
-    this.field = program(gl, FIELD_VS, POINTS_FS, 'field stars');
+    this.field = program(gl, FIELD_VS, FIELD_FS, 'field stars');
     this.fu = Object.fromEntries(UNIFORMS.map((n) => [n, gl.getUniformLocation(this.field, n)]));
     { const m = galaxyMap().sample(0, 0); this.solD = m.r + 0.55 * m.g; } // (the map's density at Sol: the field's chance is measured against it)
     // the map, mipmapped (its levels are the averages the processor's macroTexture halves down to)
@@ -116,7 +118,7 @@ export class GpuDisk {
     // the field stars (none close in, none of the whole galaxy: fieldGain)
     let draws = 2;
     const fg = fieldGain(v.dist);
-    if (fg > 0.003 && v.target) {
+    if (fieldStars.on && fg > 0.003 && v.target) {
       const F = this.fu, fc = fieldCells(v.dist);
       gl.useProgram(this.field);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.uniform1i(F.uMap, 0);
@@ -126,7 +128,7 @@ export class GpuDisk {
       gl.uniform2f(F.uTarget, v.target[0], v.target[1]); gl.uniform1f(F.uCell, fc.cell); gl.uniform1f(F.uMix, fc.mix);
       gl.uniform1f(F.uGain, fg); gl.uniform1f(F.uSolD, this.solD); gl.uniform1f(F.uNear, microTier(v.dist).depth);
       gl.bindVertexArray(this.empty);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 2 * FIELD_K * FIELD_K);
+      gl.drawArrays(gl.POINTS, 0, 2 * FIELD_K * FIELD_K);
       draws++;
     }
     gl.bindVertexArray(null);
