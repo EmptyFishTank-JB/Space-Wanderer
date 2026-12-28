@@ -1176,10 +1176,28 @@
   "sampling-bands-1": {
    "checks": [
     {
-     "name": "the step ran to its end",
-     "ok": false,
-     "value": "page.evaluate: Target crashed  /     at ev (/home/user/space-wanderer/.claude/worktrees/agent-a10eff7711dad6a11/tools/mavis-playtest.mjs:50:24) /     at st (/home/user/space-wanderer/.claude/worktrees/agent-a10eff7711dad6a11/tools/mavis-playtest.mjs:210:20)",
-     "expect": "no error"
+     "name": "storm deck: the aerostat's board offers air samples (5 of 6)",
+     "ok": true,
+     "value": "Sample: deep gas, Mavis 1102 | Sample: upper deck gas, Mavis 1102 | Courier: medical stores to Vance Camp | Sample: storm deck gas, Mavis 1102 | Sample: deep gas, Mavis 1102 | Sample: upper deck gas, Mavis 1102",
+     "expect": "some Sample: ..."
+    },
+    {
+     "name": "storm deck: a sampling contract for 2-4 bar taken off the board",
+     "ok": true,
+     "value": "Sample: storm deck gas, Mavis 1102",
+     "expect": "taken"
+    },
+    {
+     "name": "storm deck: the band reached and held with the scoop out, the sample filled",
+     "ok": true,
+     "value": "25.0/25 s, return; deepest 2.09 bar, hull 1",
+     "expect": "return"
+    },
+    {
+     "name": "storm deck: handed in and paid",
+     "ok": true,
+     "value": "handed in; +6900 cr",
+     "expect": "> 0 cr"
     },
     {
      "name": "no page errors",
@@ -1188,11 +1206,13 @@
      "expect": "none"
     }
    ],
-   "notes": [],
+   "notes": [
+    "(rebuilt from the run's own log: a second run, stopped at its start, had written over it)"
+   ],
    "data": {
     "sunDeg": 39.8
    },
-   "secs": 60,
+   "secs": 1873,
    "errors": []
   },
   "sampling-bands-2": {
@@ -1256,11 +1276,6 @@
    "name": "huygens-2-over-pad5",
    "file": "shots/huygens-2-over-pad5.png",
    "note": "over pad 5, cleared, gear coming down"
-  },
-  {
-   "name": "sample-2-in-band",
-   "file": "shots/sample-2-in-band.png",
-   "note": "storm deck band: 2.00 bar, the scoop out, filling"
   },
   {
    "name": "lightning-1",
@@ -1423,24 +1438,29 @@
    "note": "upper deck band: 0.80 bar, the scoop out, filling"
   },
   {
-   "name": "sample-hand-in",
-   "file": "shots/sample-hand-in.png",
-   "note": "the HAND IN tab: the sample handed in"
-  },
-  {
    "name": "board-huygens-taken",
    "file": "shots/board-huygens-taken.png",
-   "note": "the MISSIONS tab: a sampling contract taken"
-  },
-  {
-   "name": "board-sagan-taken",
-   "file": "shots/board-sagan-taken.png",
    "note": "the MISSIONS tab: a sampling contract taken"
   },
   {
    "name": "sample-3-in-band",
    "file": "shots/sample-3-in-band.png",
    "note": "deep band: 5.00 bar, the scoop out, filling"
+  },
+  {
+   "name": "sample-2-in-band",
+   "file": "shots/sample-2-in-band.png",
+   "note": "storm deck band: 2.00 bar, the scoop out, filling"
+  },
+  {
+   "name": "sample-hand-in",
+   "file": "shots/sample-hand-in.png",
+   "note": "the HAND IN tab: the sample handed in"
+  },
+  {
+   "name": "board-sagan-taken",
+   "file": "shots/board-sagan-taken.png",
+   "note": "the MISSIONS tab: a sampling contract taken"
   }
  ]
 }
