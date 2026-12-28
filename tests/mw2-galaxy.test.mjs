@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { data } from './helpers.mjs';
 import { MW, MW2, MW_MODELS, MW_MODEL_DEFAULT, galaxyMap, galaxyModel, setGalaxyModel, armsAt, densityAt, fromPolar, starsInCube, armMarks, BAR_PHI } from '../src/space/milkyway.js';
-import { MW1_SEED, GALAXY_KEY, careerGalaxy, worldStore } from '../src/space/world.js';
+import { MW1_SEED, GALAXY_KEY, careerGalaxy, worldStore, savesFitV2 } from '../src/space/world.js';
 import { clearCareer } from '../src/ui/mainmenu.js';
 import { buildGameExport, readGameExport, applyGameExport } from '../src/flight/gameexport.js';
 import { fieldGain, fieldCells } from '../src/render/gpu/galdisk-gl.js';
@@ -120,20 +120,25 @@ test('round Sol the two versions are one map: v1\'s texels within MW2.keepLy, so
   assert.ok(farCubes.some((c) => cube(V2, c) !== cube(V1, c)), 'far from Sol the stars follow the new map');
 });
 
-test('a career keeps its galaxy: a new one is v2, one under way before v2 stays on v1, a sandbox writes nothing, a new career resets it', () => {
+test('a career keeps its galaxy: a new one is v2; one under way before v2 moves to it only if every star it names is shared, else stays on v1; a sandbox writes nothing; a new career resets it', () => {
   const was = galaxyModel();
   try {
     const fresh = store();
     assert.equal(careerGalaxy(fresh), V2);
     assert.equal(fresh.getItem('terrarium.mw1.galaxy'), V2, 'kept under the career\'s own keys');
     assert.equal(galaxyModel(), V2, 'and put in use');
-    const old = store({ 'terrarium.mw1.pilot': '{"v":1,"credits":9}' });
-    assert.equal(careerGalaxy(old), V1, 'a career saved before v2: its stars are v1\'s');
+    // a career saved before v2 that has been out past the shared region (a star 20,000 ly out in its record): its stars are v1's
+    const far = '{"v":1,"visited":["real:sol","mw1:-1000.3.0.4"]}', near = '{"v":1,"visited":["real:sol","real:sirius","mw1:-4.14.3.2","mw1:250.-40.0.1"]}';
+    const old = store({ 'terrarium.mw1.pilot': far });
+    assert.equal(careerGalaxy(old), V1, 'a career that has been far: v1');
     assert.equal(old.getItem('terrarium.mw1.galaxy'), V1);
     assert.equal(galaxyModel(), V1);
-    assert.equal(careerGalaxy(store({ 'terrarium.mw1.flight': '{}' })), V1, 'a flight alone counts');
-    assert.equal(careerGalaxy(store({ 'terrarium.mw1.pilot': '{}', 'terrarium.mw1.galaxy': V2 })), V2, 'what it keeps wins');
-    const sandbox = store({ 'terrarium.mw1.pilot': '{}' });
+    assert.equal(careerGalaxy(store({ 'terrarium.mw1.flight': '{"systemId":"real:sagittarius-a"}' })), V1, 'a flight alone counts (at Sagittarius A*: far)');
+    // one whose every star is in the region the two share (all the settled space round Sol): the same stars in v2, so v2
+    assert.equal(careerGalaxy(store({ 'terrarium.mw1.pilot': near, 'terrarium.mw1.flight': '{"systemId":"mw1:-4.14.3.2"}' })), V2, 'a career near Sol: v2');
+    assert.equal(careerGalaxy(store({ 'terrarium.mw1.pilot': near, 'terrarium.mw1.galaxy': V1 })), V1, 'what it keeps wins');
+    assert.equal(careerGalaxy(store({ 'terrarium.mw1.pilot': far, 'terrarium.mw1.galaxy': V2 })), V2);
+    const sandbox = store({ 'terrarium.mw1.pilot': far });
     assert.equal(careerGalaxy(sandbox, false), V1);
     assert.equal(sandbox.getItem('terrarium.mw1.galaxy'), null, 'a sandbox reads only');
     // NEW CAREER clears it with the career, so the next one is v2
@@ -142,6 +147,12 @@ test('a career keeps its galaxy: a new one is v2, one under way before v2 stays 
     assert.equal(careerGalaxy(old), V2);
     assert.equal(GALAXY_KEY, 'terrarium.galaxy');
   } finally { setGalaxyModel(was); }
+});
+
+test('the shared region holds the settled space: every star the settled regions and the catalog\'s near ones name is the same in both', () => {
+  assert.ok(savesFitV2(['real:sol real:alpha-centauri real:deneb real:betelgeuse mw1:0.0.0.0 mw1:-300.200.10.3']));
+  assert.equal(savesFitV2(['real:sagittarius-a']), false);
+  assert.equal(savesFitV2(['mw1:-420.0.0.0']), false, '8,400 ly out: past the shared region');
 });
 
 test('the game\'s export carries the galaxy; one made before it was kept brings the career in on v1', () => {

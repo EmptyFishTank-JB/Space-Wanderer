@@ -61,6 +61,14 @@ const KPC = MW.R0 / 8.15; // light-years to a kiloparsec, at Reid's 8.15 kpc to 
 export const MW_MODELS = ['milky-way-v1', 'milky-way-v2'];
 export const MW_MODEL_DEFAULT = 'milky-way-v2';
 let MODEL = MW_MODEL_DEFAULT;
+/**
+ * Whether a point (ly) is where v2's stars are v1's, star for star: its cube's middle (a cube's stars are drawn from the map round its
+ * middle, bilinear over the texels a texel away) well inside MW2.keepLy of Sol, where v2's texels are v1's.
+ */
+export function sameInBoth(p) {
+  const C = MW.cubeLy, mx = (Math.floor(p[0] / C) + 0.5) * C, my = (Math.floor(p[1] / C) + 0.5) * C;
+  return Math.hypot(mx, my) < MW2.keepLy - 2 * (MW.mapSize / MW.mapPx) - C;
+}
 /** The version in use (the career's: world.js careerGalaxy sets it as the career loads). */
 export const galaxyModel = () => MODEL;
 /** Use a version of the map (an unknown one is refused: the version in use is kept). Returns the version in use. */
