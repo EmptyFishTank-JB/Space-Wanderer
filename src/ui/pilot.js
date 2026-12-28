@@ -124,7 +124,7 @@ import { roomPoint } from '../walk/world.js';
 import { packSession, unpackSession, loadFlight, saveFlight } from '../flight/savegame.js';
 import { planArrival, jumpSave, fuelForSave, jumpView, arrivalTick } from '../flight/continuum.js'; // (Continuum's jump: one live system, the destination made ready during the trip, an atomic switch, no saves mid-jump)
 import { toggleBookmark, isBookmarked } from '../flight/bookmarks.js';
-import { IDLE, TARGET_KM, RECALL_M, CMD_OF, FIXED_KEYS, placeOf, keyNames, PANEL_KEYS, MAP_KEYS, FSS_KEYS, DOCK_KEYS, FAUNA_KM } from './pilot/consts.js'; // (the command tables, the screens' own keys, the shared ranges)
+import { IDLE, TARGET_KM, RECALL_M, CMD_OF, FIXED_KEYS, placeOf, keyNames, PANEL_KEYS, MAP_KEYS, FSS_KEYS, DOCK_KEYS, FAUNA_KM, dockReply, leaveHelmLine, padTrafficLine } from './pilot/consts.js'; // (the command tables, the screens' own keys, the shared ranges)
 import { travelOps } from './pilot/travel.js';
 import { freeCamOps } from './pilot/freecam.js';
 import { waypointOps } from './pilot/waypoints.js';
@@ -1522,9 +1522,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         session.phases[n.id] = n.phase;
         if (!was || was === n.phase || !hear) continue;
         const who = `${n.cls.name} ${n.name}`;
-        if (n.phase === 'approach') comm(sp.name, `${who}, cleared to land, pad ${n.pad}. Come in along its arm.`);
+        if (n.phase === 'approach' || n.phase === 'out') comm(sp.name, padTrafficLine(sp.kind, n.phase, who, n.pad)); // (a carrier's pads are down its deck, a spire's on arms: pilot/consts.js)
         else if (n.phase === 'docked') comm(who, `Down on pad ${n.pad}. Tube's on. Thanks, ${sp.name}.`);
-        else if (n.phase === 'out') comm(sp.name, `${who}, cleared to lift. Climb out along the arm.`);
         else if (n.phase === 'jump') comm(who, 'Clear of the clouds. Jumping out.');
       }
     }
@@ -2074,7 +2073,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
           walk.say(c.mode === 'docked' || c.mode === 'landed' ? `You get up from the seat. The airlock is ${shipType().id === 'linnet' ? 'just behind you' : shipType().id === 'latchwing' ? 'at the stern, through engineering and the pressure hatch' : 'aft, to port'}` : 'You leave the seat. The ship holds its course', 3);
           return;
         }
-        if (flying === 'ship') { flying = null; session.look = null; seatWalker(); save(); walk.say('You leave the helm. The ship holds its course', 3); return; }
+        if (flying === 'ship') { flying = null; session.look = null; seatWalker(); save(); walk.say(leaveHelmLine(c), 3); return; } // (down, it holds no course: pilot/consts.js)
         const h = nearHome(c);
         if (h.ok) return stow(flying);
         return say(`Take ${c.kind === 'skiff' ? 'the skiff back under the ship\'s bay' : 'the rover back to the ship\'s lift'} first (${Math.round(h.d)} m away)`, 3);
@@ -2102,9 +2101,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         if (wantedHere()) { const w = profile.wanted[session.systemId]; say(`Docking denied: there is a bounty of ${w.fine.toLocaleString('en-US')} cr on you here`, 4); comm(sc.station ? sc.station.name : 'Authority', 'Docking denied. Leave the system or face the patrols.'); return; }
         c.apOff = false;
         const r = requestDocking(sc, c, [], (ap) => spirePadsTaken(session.systemId, sc.t, ap)); // (a pad no ship is on or coming down to: one due later goes elsewhere)
-        say(r, 4);
-        const who = baseNear(sc, c), sp = aerostatNear(sc, c, 8), atSpire = sp && r.startsWith(sp.name);
-        comm(atSpire ? sp.name : who ? who.name : sc.station ? sc.station.name : 'you', r.replace(/^[^:]+: /, ''));
+        const who = baseNear(sc, c), sp = aerostatNear(sc, c, 8), atSpire = sp && r.startsWith(sp.name), from = atSpire ? sp.name : who ? who.name : sc.station ? sc.station.name : 'you', dr = dockReply(r, from);
+        if (dr.toast) say(dr.toast, 4); comm(from, dr.comm); // (not said twice: the comms line is the same words: pilot/consts.js dockReply)
         return;
       }
       case 'dockpc':

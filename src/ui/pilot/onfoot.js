@@ -5,7 +5,7 @@
 // Made by onFootOps(pl) (no behavior of its own beyond the code moved here): pl is the pilot's shared object (src/ui/pilot.js), whose getters and setters
 // reach the pilot's live state and functions; every name read through it is listed in docs/engine/pilot-split.md.
 import { v3, toBody, solid } from '../../flight/world3d.js';
-import { aerostatById } from '../../flight/aerostat.js';
+import { aerostatById, tubeLabel } from '../../flight/aerostat.js';
 import { makeCraft, dirToWorld, placeOnGround } from '../../flight/craft.js';
 import { concourseLayout } from '../../walk/concourse.js';
 import { deployWhy, syncParkedMark } from '../../flight/rover-parked.js';
@@ -118,7 +118,7 @@ export function onFootOps(pl) {
     if (st.outer === 'OPEN' && wk.room.id === sp.room && Math.hypot(wk.x - sp.x, wk.y - sp.y) < 1.4 && sh) {
       tunnelAction(out);
       if (sh.mode === 'docked' && pl.session.scene.station) out.push({ key: 'E', label: 'DOWN THE GANGWAY TO THE CONCOURSE', run: () => goConcourse(s) });
-      else if (spireDocked()) out.push({ key: 'E', label: 'THROUGH THE BOARDING TUBE TO THE PROMENADE', run: () => goConcourse(s) });
+      else if (spireDocked()) out.push({ key: 'E', label: tubeTo(), run: () => goConcourse(s) });
       else out.push({ key: 'E', label: sh.mode === 'landed' && sh.fr.kind === 'spin' ? 'OUT THROUGH THE COLLAR (EVA)' : 'THE COLLAR (LAND FIRST)', run: () => goOutside(s) });
     }
     return out;
@@ -132,7 +132,7 @@ export function onFootOps(pl) {
     if (near(sp.outer, 2) && sh) {
       tunnelAction(out);
       if (sh.mode === 'docked' && pl.session.scene.station) out.push({ key: 'E', label: 'STEP OUT ONTO THE CONCOURSE', run: () => goConcourse(s) });
-      else if (spireDocked()) out.push({ key: 'E', label: 'THROUGH THE BOARDING TUBE TO THE PROMENADE', run: () => goConcourse(s) });
+      else if (spireDocked()) out.push({ key: 'E', label: tubeTo(), run: () => goConcourse(s) });
       else out.push({ key: 'E', label: sh.mode === 'landed' && sh.fr.kind === 'spin' ? 'GO OUTSIDE (EVA)' : 'THE OUTER HATCH (LAND FIRST)', run: () => goOutside(s) });
     }
     if (sp.roverbay && near(sp.roverbay, 2.6) && sh) {
@@ -252,6 +252,8 @@ export function onFootOps(pl) {
     } });
     return out;
   }
+  /** The airlock's line for the tube: where it goes at this aerostat (the carrier's goes to its Keel Gallery, not a promenade). */
+  function tubeTo() { return tubeLabel(aerostatById(pl.session.scene, pl.session.ship.spireId || 'sagan')); }
   /** Docked at an aerostat, the boarding tube sealed to the ship: its port, by the tube. */
   function spireDocked() { const p = pl.session && pl.portAt(); return !!p && p.startsWith('spire:'); }
   /** Along the boarding tube and up through the pad's arm into the aerostat's ring promenade, at your pad's gate. */
@@ -474,7 +476,7 @@ export function onFootOps(pl) {
       tunnelAction(out);
       if (docked) out.push({ key: 'E', label: 'STEP OUT ONTO THE CONCOURSE', run: () => goConcourse(s) });
       else if (pl.oceanHere()) out.push({ key: 'E', label: 'THROUGH THE BLAST DOOR TO THE MOON POOL CONCOURSE', run: () => goConcourse(s) });
-      else if (spireDocked()) out.push({ key: 'E', label: 'THROUGH THE BOARDING TUBE TO THE PROMENADE', run: () => goConcourse(s) });
+      else if (spireDocked()) out.push({ key: 'E', label: tubeTo(), run: () => goConcourse(s) });
       else out.push({ key: 'E', label: pl.session && pl.session.ship.mode === 'landed' && pl.session.ship.fr.kind === 'spin' ? 'GO OUTSIDE (EVA)' : 'THE OUTER HATCH (LAND FIRST)', run: () => goOutside(s) });
     }
     if (walk.place.startsWith('concourse')) return concourseActions(s, wk, out);

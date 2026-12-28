@@ -37,4 +37,22 @@ export const MAP_KEYS = ['w', 'a', 's', 'd', 'c', ' ', 'q', 'e', 'r', 'f', 't', 
 export const FSS_KEYS = ['a', 'd', ' ', 'q', 'e']; // the scanner's, while it's open (tuning, scanning)
 /** The docked menu's keys, while it's up (src/flight/dockmenu.js): the arrows and WASD step through it, Enter, Space or E chooses. */
 export const DOCK_KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right', Enter: 'choose', ' ': 'choose', e: 'choose' };
+/**
+ * A docking request's answer as the HUD gets it: the reply r (craft.js requestDocking) on the comms from `who`, and as the pilot's own toast only when the comms line would not
+ * already say it word for word (an aerostat's or a settlement's "Name: cleared for pad n" was shown twice, the toast's and the comms', the same line). { toast, comm }.
+ */
+export function dockReply(r, who) {
+  const comm = String(r).replace(/^[^:]+: /, '');
+  return { toast: `${who}: ${comm}` === r ? null : r, comm };
+}
+/**
+ * What leaving the survey ship's helm says: in flight it holds its course; down (docked, or landed on a pad or the ground) it doesn't fly anywhere (found in the Mavis 1102
+ * play test: docked at an aerostat with the tube sealed, "The ship holds its course").
+ */
+export const leaveHelmLine = (c) => (c.mode === 'docked' || c.mode === 'landed' ? `You leave the helm. The ship sits ${c.mode === 'docked' || c.atSpire || c.atBase ? 'on its pad' : 'on its gear'}, its engines idle` : 'You leave the helm. The ship holds its course');
 export const FAUNA_KM = 3; // (fauna in the nav list and to target: within 3 km, the most the air shows them at)
+/**
+ * An aerostat's traffic control to a ship of its own, coming in to a pad or lifting off it: a spire's pads stand out on arms, a carrier's lie down its flight deck
+ * (found in the Mavis 1102 play test: the Huygens Carrier told its ships to "come in along its arm"; it has none). kind: 'spire' or 'carrier' (aerostat.js AEROSTATS).
+ */
+export const padTrafficLine = (kind, phase, who, pad) => (phase === 'approach' ? `${who}, cleared to land, pad ${pad}. ${kind === 'carrier' ? 'Come in over the stern, down the deck.' : 'Come in along its arm.'}` : `${who}, cleared to lift. ${kind === 'carrier' ? 'Climb out off the bow.' : 'Climb out along the arm.'}`);
