@@ -1,12 +1,12 @@
 // The Redline Burn on the HUD (src/flight/redline.js; docs/redline/), drawn over whichever HUD style is up (hudstyles/index.js
 // drawHudAny), in the HUD's own palette and pixel font: the escape vector as a steering cue (a ringed chevron where the best
-// direction to burn is, a line from the boresight to it while burning off it, an arrow on the rim when it's behind), the
+// direction to burn is, a line from the boresight to it while burning off it, an arrow at the middle field's edge when it's past it or behind), the
 // live escape margin (green, amber, red, with the seconds a clean burn takes or why it can't), the redline gauge (the heat
 // against the damage line, the burn's seconds against the ship's duration), the warnings by name, the air's push beside the
 // boresight, and the redline glow round the picture's edge. o.redline is the pilot's (src/ui/pilot/redline.js redlineHud).
 import { rect, text, textWidth, line, px, pixelEllipse } from '../render/gfx.js';
 import { UW as W, UH as H, UK } from '../render/ui.js';
-import { screenOf, rimArrow, GREEN, AMBER, RED, DIM } from './hud.js';
+import { screenOf, GREEN, AMBER, RED, DIM } from './hud.js';
 import { v3 } from './world3d.js';
 import { RL } from './redline.js';
 
@@ -43,8 +43,8 @@ export function drawRedline(ctx, o) {
     // (the cue's field: the middle of the view, clear of the message panel on the left and the column on the right; past it,
     // an arrow at the field's edge on the line from the boresight, pointing the way to turn)
     const fx0 = W / 2 - 56, fx1 = W / 2 + 56, fy0 = 18, fy1 = H - 58;
-    if (s.on && (s.x < fx0 || s.x > fx1 || s.y < fy0 || s.y > fy1)) {
-      const dx = s.x - aim.x, dy = s.y - aim.y, kx = dx > 0 ? (fx1 - aim.x) / dx : dx < 0 ? (fx0 - aim.x) / dx : Infinity, ky = dy > 0 ? (fy1 - aim.y) / dy : dy < 0 ? (fy0 - aim.y) / dy : Infinity;
+    if (!s.on || s.x < fx0 || s.x > fx1 || s.y < fy0 || s.y > fy1) { // (off the screen too: behind, the way to turn)
+      const dx = s.on ? s.x - aim.x : Math.cos(s.a) * 1e4, dy = s.on ? s.y - aim.y : Math.sin(s.a) * 1e4, kx = dx > 0 ? (fx1 - aim.x) / dx : dx < 0 ? (fx0 - aim.x) / dx : Infinity, ky = dy > 0 ? (fy1 - aim.y) / dy : dy < 0 ? (fy0 - aim.y) / dy : Infinity;
       const k = Math.max(0, Math.min(1, kx, ky)), x = Math.round(aim.x + dx * k), y = Math.round(aim.y + dy * k), a = Math.atan2(dy, dx);
       const tip = [x + Math.cos(a) * 4, y + Math.sin(a) * 4];
       line(ctx, col, x + Math.cos(a + 2.5) * 5, y + Math.sin(a + 2.5) * 5, tip[0], tip[1], 0.95); line(ctx, col, x + Math.cos(a - 2.5) * 5, y + Math.sin(a - 2.5) * 5, tip[0], tip[1], 0.95);
@@ -60,7 +60,7 @@ export function drawRedline(ctx, o) {
       }
       const lab = 'ESCAPE';
       text(ctx, lab, Math.max(2, Math.min(W - textWidth(lab) - 2, x - textWidth(lab) / 2)), y + 9, col, 0.85);
-    } else rimArrow(ctx, s.a, col, 'ESCAPE');
+    }
   }
   // ── the air's push, either side of the boresight (which way the ship is being shoved) ──
   if (R.on && !R.tumble) {

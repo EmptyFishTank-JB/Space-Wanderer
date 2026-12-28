@@ -98,7 +98,7 @@ The uncertainty is the turbulence and the steering, as the owner asked. In the s
 - **a damaged thruster:** its pull;
 - **a guidance failure:** the heat over 98%, or the plant under 40%. The autopilot then does nothing.
 
-The ship veers. The HUD draws the vector cue: a ringed chevron where to point, dotted from the boresight while off it, an arrow on the rim when it's behind. Amber arrows beside the boresight show which way the air is shoving, and the pad rumbles on that side.
+The ship veers. The HUD draws the vector cue: a ringed chevron where to point, dotted from the boresight while off it, an arrow at the edge of the middle of the view when it's further out or behind (clear of the side panels). Amber arrows beside the boresight show which way the air is shoving, and the pad rumbles on that side.
 
 **The tumble.** Off the vector by more than 55° for 1.2 s, and not closing on it, the ship tumbles like an unbalanced bottle rocket: 1.4 rad/s to begin with. Swinging round onto the vector at the light is not a veer. Kept burning, the spin builds by 0.7 rad/s² up to 3.2 rad/s, and its axis wobbles. Recovering is possible (refinement 1):
 
