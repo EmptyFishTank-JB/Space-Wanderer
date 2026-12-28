@@ -15,8 +15,9 @@ export const HD_DEFAULTS = Object.freeze({
   stepK: 0.3, // (each step this share of the game's own)
   maxSteps: 360,
   erode: 0.6, detailKm: 1.3, octaves: 3, // (the detail noise: how much it eats the edges, its largest size in km of the air's scale, octaves)
-  lightReach: 14, lightSteps: 7, shadowK: 0.1, ambShade: 0.55, // (the march toward the star: reach in km of the scale, steps, the optical depth's scale, the glow left in deep shade)
+  lightReach: 14, lightSteps: 7, shadowK: 0.08, ambShade: 0.7, // (the march toward the star: reach in km of the scale, steps, the optical depth's scale, the glow left in deep shade)
   gFwd: 0.62, gBack: -0.25, powder: 0.35,
+  pixelFoot: true, // (every noise scale as fine as a pixel's footprint; false: the game's ray grid's)
   tile: 96, finish: true,
 });
 
@@ -64,7 +65,7 @@ export class GpuAirHD extends GpuAir {
     gl.useProgram(P.p);
     this.bindFrame(P, A, Fm, view, fade);
     // (every noise scale as fine as a pixel, not the ray grid's block: the footprint a km off is a pixel's)
-    this.block[UI.FT * 4] = 1 / view.focal;
+    if (o.pixelFoot) this.block[UI.FT * 4] = 1 / view.focal;
     gl.uniform4fv(this.loc(P, 'uU'), this.block);
     gl.uniform4f(this.loc(P, 'uHD'), o.jitter[0], o.jitter[1], o.seed, o.stepK);
     gl.uniform4f(this.loc(P, 'uHD2'), o.erode, o.detailKm, o.lightReach, o.shadowK);

@@ -57,8 +57,8 @@ const VIEWS = {
  */
 function flyCam(u, km = 36) {
   const V = VIEWS.sD, n0 = normalOf(V), c0 = camFrom(n0, V.alt, V.yaw, 0);
-  const e = u * u * (3 - 2 * u), s = km * u / G.b.R; // (eased turns; the glide at an even speed)
-  const n = v3.norm(v3.add(v3.mul(n0, Math.cos(s)), v3.mul(c0.fw, Math.sin(s))));
+  const e = u * u * (3 - 2 * u), s = km * u / G.b.R, side = 6 * e / G.b.R; // (eased turns; the glide at an even speed, drifting 6 km right to pass the tower, not through it)
+  const r0 = v3.norm(v3.cross(c0.fw, n0)), n = v3.norm(v3.add(v3.add(v3.mul(n0, Math.cos(s)), v3.mul(c0.fw, Math.sin(s))), v3.mul(r0, side)));
   return camFrom(n, V.alt + 3.5 * e, V.yaw + (2.0 - V.yaw) * e, 0.03 + (-0.2 - 0.03) * e, 0.05 * Math.sin(Math.PI * u));
 }
 const POST = { gpu: true, frame: true, air: true, leftovers: true, airLight: true, fog: false, shafts: true, dof: 0, shadows: true, detail: true, tone: 'filmic' };

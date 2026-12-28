@@ -5,8 +5,9 @@
 //   node tools/hd-showcase.mjs                      everything: the six stills, their sheets, the 4K still, the flythrough
 //   node tools/hd-showcase.mjs stills sD rA         only these views' stills (and sheets)
 //   node tools/hd-showcase.mjs k4                   the 4K still (view --k4view, default rA)
+//   node tools/hd-showcase.mjs refinish             the stills and sheets again from the raw pictures kept (--raw DIR): the finish (bloom, glare) retuned without a render
 //   node tools/hd-showcase.mjs fly                  the flythrough (resumable: frames already made are kept, in --frames DIR)
-//   --out DIR (docs/hd-showcase)  --subs 4 (jittered sub-frames a still)  --fly-scale 4 (1280 x 720)  --fps 30  --seconds 8  --fly-subs 1  --frames DIR  --png (stills as PNG too)
+//   --out DIR (docs/hd-showcase)  --subs 4 (jittered sub-frames a still)  --fly-scale 4 (1280 x 720)  --fps 30  --seconds 8  --fly-subs 1  --frames DIR  --raw DIR (the unfinished pictures, kept: a still already there is not rendered again; --force does)  --png (stills as PNG too)
 //   --realgpu (or SW_REAL_GPU=1): the machine's own card (tools/browser-launch.mjs); else SwiftShader. Times printed are the page's, whole frames.
 // Video and the JPEG stills by ffmpeg where it is on the PATH; without it the stills are PNG and the flythrough is left as PNG frames (and a note says so).
 import http from 'node:http';
@@ -15,17 +16,17 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { encodePng } from './png.mjs';
+import { encodePng, decodePng } from './png.mjs';
 import { loadChromium, launchOptions, realGpu } from './browser-launch.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
-const VALUED = ['--out', '--subs', '--fly-scale', '--fps', '--seconds', '--fly-subs', '--frames', '--k4view', '--k4subs'];
+const VALUED = ['--raw', '--out', '--subs', '--fly-scale', '--fps', '--seconds', '--fly-subs', '--frames', '--k4view', '--k4subs'];
 const words = args.filter((a, i) => !a.startsWith('--') && !VALUED.includes(args[i - 1]));
 const OUT = path.resolve(opt('--out', path.join(ROOT, 'docs/hd-showcase')));
 const SUBS = +opt('--subs', 4), FLY_SCALE = +opt('--fly-scale', 4), FPS = +opt('--fps', 30), SECONDS = +opt('--seconds', 8), FLY_SUBS = +opt('--fly-subs', 1);
-const FRAMES = path.resolve(opt('--frames', path.join(os.tmpdir(), 'hd-showcase-frames'))), K4VIEW = opt('--k4view', 'rA'), K4SUBS = +opt('--k4subs', 1);
+const FRAMES = path.resolve(opt('--frames', path.join(os.tmpdir(), 'hd-showcase-frames'))), RAW = path.resolve(opt('--raw', path.join(os.tmpdir(), 'hd-showcase-raw'))), K4VIEW = opt('--k4view', 'rA'), K4SUBS = +opt('--k4subs', 1);
 const ALL_VIEWS = ['rA', 'sD', 'rC', 'lA', 'lC', 'sB'];
 const TITLES = { rA: 'Storm tower, the star and the rings', sD: 'Storm tower', rC: 'Ring arc over the decks', lA: 'Low star through the haze', lC: 'The star through high cloud', sB: 'Across the tops' };
 const what = words[0] || 'all', wantViews = words.slice(1).length ? words.slice(1) : ALL_VIEWS;
@@ -62,12 +63,12 @@ function finish(px, w, h, star) {
   const n = w * h, lin = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
   for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) lin[c][i] = toLin[px[i * 4 + c]];
   const add = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
-  // bloom: the light over 0.6 (linear), blurred at three sizes, on a quarter-size copy
+  // bloom: the light over 0.8 (linear), blurred at three sizes, on a quarter-size copy
   const q = 4, qw = Math.ceil(w / q), qh = Math.ceil(h / q);
   for (let c = 0; c < 3; c++) {
     const m = new Float32Array(qw * qh);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = lin[c][y * w + x]; m[((y / q) | 0) * qw + ((x / q) | 0)] += Math.max(0, v - 0.6) / (q * q); }
-    for (const [r, k] of [[Math.round(qw * 0.004) + 1, 0.35], [Math.round(qw * 0.016) + 1, 0.3], [Math.round(qw * 0.05) + 1, 0.25]]) {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = lin[c][y * w + x]; m[((y / q) | 0) * qw + ((x / q) | 0)] += Math.max(0, v - 0.8) / (q * q); }
+    for (const [r, k] of [[Math.round(qw * 0.004) + 1, 0.3], [Math.round(qw * 0.016) + 1, 0.2], [Math.round(qw * 0.05) + 1, 0.12]]) {
       const b = Float32Array.from(m);
       blur(b, qw, qh, r);
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) add[c][y * w + x] += k * b[((y / q) | 0) * qw + ((x / q) | 0)];
@@ -88,7 +89,7 @@ function finish(px, w, h, star) {
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         const dx = x - star[0], dy = y - star[1], r = Math.sqrt(dx * dx + dy * dy) / w, th = Math.atan2(dy, dx);
         const g = 0.9 * Math.exp(-r / 0.004) + 0.22 * Math.exp(-r / 0.025) + 0.07 * Math.exp(-r / 0.11);
-        const spike = 0.25 * Math.exp(-r / 0.09) * Math.pow(Math.abs(Math.cos(3 * (th + 0.3))), 300) + 0.12 * Math.exp(-r / 0.05) * Math.pow(Math.abs(Math.cos(3 * (th + 0.3) + Math.PI / 2)), 400);
+        const spike = 0.14 * Math.exp(-r / 0.09) * Math.pow(Math.abs(Math.cos(3 * (th + 0.3))), 300) + 0.07 * Math.exp(-r / 0.05) * Math.pow(Math.abs(Math.cos(3 * (th + 0.3) + Math.PI / 2)), 400);
         const v = vis * (g + spike);
         if (v < 1e-4) continue;
         for (let c = 0; c < 3; c++) add[c][y * w + x] += v * tint[c];
@@ -149,12 +150,14 @@ const srv = http.createServer((req, res) => {
 await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
 const real = realGpu(args), lo = launchOptions(real);
 lo.args = [...lo.args, '--disable-gpu-watchdog']; // (a frame's pass runs for minutes on SwiftShader)
-const browser = await (await loadChromium()).launch(lo);
-const page = await browser.newPage({ viewport: { width: 1000, height: 600 } });
-page.on('pageerror', (e) => console.log('page error:', e.message));
-page.setDefaultTimeout(0);
-await page.goto(`http://127.0.0.1:${srv.address().port}/dev/hd-showcase.html?gpu=1`);
-await page.waitForFunction(() => window.hdShowReady, null, { timeout: 300000 });
+const browser = what === 'refinish' ? null : await (await loadChromium()).launch(lo);
+const page = browser && await browser.newPage({ viewport: { width: 1000, height: 600 } });
+if (page) {
+  page.on('pageerror', (e) => console.log('page error:', e.message));
+  page.setDefaultTimeout(0);
+  await page.goto(`http://127.0.0.1:${srv.address().port}/dev/hd-showcase.html?gpu=1`);
+  await page.waitForFunction(() => window.hdShowReady, null, { timeout: 300000 });
+}
 fs.mkdirSync(OUT, { recursive: true });
 const frame = async (o) => {
   const r = await page.evaluate((o) => window.hdShow.frame(o), o);
@@ -164,24 +167,45 @@ const frame = async (o) => {
   return r;
 };
 const timing = [];
+/** A picture rendered, or the raw one kept from before (RAW: its PNG and its star), unless --force. */
+async function rendered(name, o) {
+  const f = path.join(RAW, `${name}.png`), j = f.replace(/\.png$/, '.json');
+  if (!args.includes('--force') && fs.existsSync(f) && fs.existsSync(j)) { const im = decodePng(fs.readFileSync(f)); return { w: im.w, h: im.h, data: im.data, ...JSON.parse(fs.readFileSync(j, 'utf8')), old: true }; }
+  const r = await frame(o);
+  fs.mkdirSync(RAW, { recursive: true });
+  savePng(f, r.w, r.h, r.data);
+  fs.writeFileSync(j, JSON.stringify({ star: r.star, ms: r.ms, stats: r.stats }));
+  return r;
+}
+/** A view's three stills and its sheet, from its three raw pictures. */
+function stillsOf(v, g1, g6, hd) {
+  const f1 = saveStill(path.join(OUT, `${v}-today-320x180`), 1920, 1080, upscale(g1.data, g1.w, g1.h, 6));
+  const f2 = saveStill(path.join(OUT, `${v}-today-native-1080p`), g6.w, g6.h, g6.data);
+  const f3 = saveStill(path.join(OUT, `${v}-hd-1080p`), hd.w, hd.h, finish(hd.data, hd.w, hd.h, hd.star));
+  sheet(path.join(OUT, `${v}-sheet.jpg`), [{ file: f1, label: 'Today: 320 x 180 (the game), shown at 1080p' }, { file: f2, label: 'Today\'s renderer at native 1920 x 1080' }, { file: f3, label: 'HD showcase, 1920 x 1080' }], `Mavis 1102: ${TITLES[v]} (view ${v})`);
+}
 try {
   if (what === 'all' || what === 'stills') {
     for (const v of wantViews) {
       console.log(`${v}: ${TITLES[v]}`);
-      const g1 = await frame({ view: v, scale: 1, mode: 'game', warm: 3 });
-      const f1 = saveStill(path.join(OUT, `${v}-today-320x180`), 1920, 1080, upscale(g1.data, g1.w, g1.h, 6));
-      const g6 = await frame({ view: v, scale: 6, mode: 'game', warm: 2 });
-      const f2 = saveStill(path.join(OUT, `${v}-today-native-1080p`), g6.w, g6.h, g6.data);
-      const t0 = Date.now(), hd = await frame({ view: v, scale: 6, mode: 'hd', subs: SUBS, warm: 2 });
-      const f3 = saveStill(path.join(OUT, `${v}-hd-1080p`), hd.w, hd.h, finish(hd.data, hd.w, hd.h, hd.star));
-      timing.push({ what: `${v} HD 1920x1080, ${SUBS} sub-frames`, s: (Date.now() - t0) / 1000, perSub: hd.ms / SUBS / 1000, today: g6.ms / 1000 });
-      console.log(`  today 1x, today 1080p ${g6.ms} ms, HD ${(hd.ms / 1000).toFixed(0)} s (${(hd.ms / SUBS / 1000).toFixed(0)} s a sub-frame) -> ${path.relative(ROOT, f3)}`);
-      sheet(path.join(OUT, `${v}-sheet.jpg`), [{ file: f1, label: 'Today: 320 x 180 (the game), shown at 1080p' }, { file: f2, label: 'Today\'s renderer at native 1920 x 1080' }, { file: f3, label: 'HD showcase, 1920 x 1080' }], `Mavis 1102: ${TITLES[v]} (view ${v})`);
+      const g1 = await rendered(`${v}-today-1x`, { view: v, scale: 1, mode: 'game', warm: 3 });
+      const g6 = await rendered(`${v}-today-6x`, { view: v, scale: 6, mode: 'game', warm: 2 });
+      const t0 = Date.now(), hd = await rendered(`${v}-hd-6x`, { view: v, scale: 6, mode: 'hd', subs: SUBS, warm: 2 });
+      if (!hd.old) timing.push({ what: `${v} HD 1920x1080, ${SUBS} sub-frames`, s: (Date.now() - t0) / 1000, perSub: hd.ms / SUBS / 1000, today: g6.ms / 1000 });
+      if (!hd.old) console.log(`  today 1080p ${g6.ms} ms, HD ${(hd.ms / 1000).toFixed(0)} s (${(hd.ms / SUBS / 1000).toFixed(0)} s a sub-frame)`);
+      stillsOf(v, g1, g6, hd);
     }
+  }
+  if (what === 'refinish') for (const v of wantViews) {
+    const ld = (n) => { const f = path.join(RAW, `${n}.png`); if (!fs.existsSync(f)) return null; const im = decodePng(fs.readFileSync(f)); return { w: im.w, h: im.h, data: im.data, star: JSON.parse(fs.readFileSync(f.replace(/\.png$/, '.json'), 'utf8')).star }; };
+    const [g1, g6, hd] = [`${v}-today-1x`, `${v}-today-6x`, `${v}-hd-6x`].map(ld);
+    if (g1 && g6 && hd) { stillsOf(v, g1, g6, hd); console.log(`${v}: refinished`); }
+    const k4 = ld(`${v}-hd-12x`);
+    if (k4) saveStill(path.join(OUT, `${v}-hd-2160p`), k4.w, k4.h, finish(k4.data, k4.w, k4.h, k4.star), 3);
   }
   if (what === 'all' || what === 'k4') {
     console.log(`4K: ${K4VIEW}`);
-    const t0 = Date.now(), hd = await frame({ view: K4VIEW, scale: 12, mode: 'hd', subs: K4SUBS, warm: 2 });
+    const t0 = Date.now(), hd = await rendered(`${K4VIEW}-hd-12x`, { view: K4VIEW, scale: 12, mode: 'hd', subs: K4SUBS, warm: 2 });
     const f = saveStill(path.join(OUT, `${K4VIEW}-hd-2160p`), hd.w, hd.h, finish(hd.data, hd.w, hd.h, hd.star), 3);
     timing.push({ what: `${K4VIEW} HD 3840x2160, ${K4SUBS} sub-frame(s)`, s: (Date.now() - t0) / 1000, perSub: hd.ms / K4SUBS / 1000 });
     console.log(`  ${(hd.ms / 1000).toFixed(0)} s -> ${path.relative(ROOT, f)}`);
@@ -213,5 +237,6 @@ try {
     const tf = path.join(OUT, `timing-${real ? 'realgpu' : 'swiftshader'}.json`), old = fs.existsSync(tf) ? JSON.parse(fs.readFileSync(tf, 'utf8')) : [];
     fs.writeFileSync(tf, JSON.stringify([...old.filter((o) => !timing.some((t) => t.what === o.what)), ...timing], null, 1) + '\n');
   }
-  await browser.close(); srv.close();
+  if (browser) await browser.close();
+  srv.close();
 }
