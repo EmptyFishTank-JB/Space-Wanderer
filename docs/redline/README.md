@@ -87,7 +87,7 @@ Repairs at a port mend the parts and the seals (their cost is added to the hull'
   - "TOO DEEP" (out of time);
   - "NO ESCAPE: PAST RETURN" (here even the burn can't out-push gravity).
 
-The uncertainty is the turbulence and the steering, as the owner asked. In the scripted run the margin said 13.5 s and the flown burn took 16 s. The tests hold the flight to within -30% and +60% of the margin. A red margin's flight fails as it says it will.
+The uncertainty is the turbulence and the steering, as the owner asked. In the scripted runs the margin said 13 to 13.5 s and the flown burn took 14 to 16 s. The tests hold the flight to within -30% and +60% of the margin. A red margin's flight fails as it says it will.
 
 ## Steering, the veer and the tumble
 
@@ -203,23 +203,24 @@ The burn's state is `c.redline`, plain data saved with the ship (`savegame.js pa
 node tools/redline-run.mjs [--realgpu] [--out docs/redline/shots] [--only escape,deep,tumble] [--ship survey]
 ```
 
-The run uses the real game (`index.html`), held still for each picture with its clock frozen, and steps the flight at 30 steps a second. Runs come out nearly the same, not exactly: three runs on 2026-12-28 differed by a few hundred meters where the drive lost its grip, by about 50 m/s in the climb, and by a second in the burn's length. The keys are the game's own (R, SHIFT+R). It writes `shots/*.png` and `shots/run.json`. SwiftShader numbers (2026-12-28), survey ship:
+The run uses the real game (`index.html`), held still for each picture with its clock frozen, and steps the flight at 30 steps a second. Runs come out nearly the same, not exactly: five runs on 2026-12-28 differed by a few hundred meters where the drive lost its grip, by about 50 m/s in the climb, and by a second in the burn's length. The keys are the game's own (R, SHIFT+R). It writes `shots/*.png` and `shots/run.json`. SwiftShader numbers (2026-12-28), survey ship:
 
 - **escape:**
   - the dive from 38 km down, nose 55° down at full throttle (`escape-1-dive`);
-  - by 66.8 km down (6.1 bar) the drive can't hold it, and it sinks at 97 m/s. The margin says GREEN, 13.5 s (`escape-2-sinking`);
+  - by 66.7 km down (6.1 bar) the drive can't hold it, and it sinks at 84 m/s. The margin says GREEN, 13 s (`escape-2-sinking`);
   - R lights the burn (`escape-3-lit`, swinging up);
-  - climbing at 299 m/s 8.5 s in (`escape-4-burning`);
-  - the autopilot cuts it after 16 s, 62.6 km down and climbing at 558 m/s: 4.6% of the tank, heat peaking at 53%, nothing marked (`escape-5-clear`).
+  - climbing at 383 m/s 8.5 s in (`escape-4-burning`);
+  - the autopilot cuts it after 14 s, 62.6 km down and climbing at 549 m/s: 3.9% of the tank, heat peaking at 46%, nothing marked (`escape-5-clear`).
 - **deep:**
-  - 84 km down (8.6 bar), the margin is RED, DRIVE BURNS OUT (39 s) (`deep-1-red-margin`);
+  - 84 km down (8.6 bar), away from the storm, the margin is RED, DRIVE BURNS OUT (39 s) (`deep-1-red-margin`);
   - burned anyway, after 31 s the thrusters and coils are named, overheating and damaged, and the heat is at 120% (`deep-2-damage`);
   - SHIFT+R vents (`deep-3-vent`). The escape cue sits at the edge of the middle of the view when the vector is further out, clear of the side panels.
+- Under the storm, the gusts are rough enough (0.6) that the deep burn tumbles before its parts are named, so the deep run is away from it.
 - **tumble:**
   - under the storm with the guidance failed and nobody steering, it tumbles in about 3 s (`tumble-1-tumbling`, 2.8 rad/s);
   - R cuts the burn, and the autopilot has caught it within 6 s (`tumble-2-caught`).
 
-The card's frame, holding the moment, took a median of about 199 ms on SwiftShader (15 frames). That is not the game's time: run with `--realgpu` on the owner's card.
+The card's frame, holding the moment, took a median of about 89 ms on SwiftShader (34 frames; 199 ms in an earlier run the same day, so the software card's times swing widely). That is not the game's time: run with `--realgpu` on the owner's card.
 
 ## Left, and for the owner
 
