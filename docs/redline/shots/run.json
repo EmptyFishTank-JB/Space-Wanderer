@@ -22,83 +22,47 @@
     "docs/redline/shots/escape-5-clear.png"
    ],
    "before": {
-    "alt": -66.76780089331442,
-    "bar": 6.094237920747387,
+    "alt": -66.54898343665991,
+    "bar": 6.065890378159408,
     "margin": {
      "level": "green",
-     "t": 13.5,
+     "t": 13,
      "why": null
     }
    },
    "after": {
-    "alt": -62.60999175783945,
-    "burnS": 16.3,
-    "fuelUsed": 0.0415,
-    "heatPeak": 0.526,
-    "hull": 0.9999679658270946,
+    "alt": -62.32144856319064,
+    "burnS": 13.7,
+    "fuelUsed": 0.0265,
+    "heatPeak": 0.443,
+    "hull": 0.9999868363315131,
     "parts": {
      "t1": 1,
      "t2": 1,
      "plant": 1,
      "coils": 1
     },
-    "seals": 0.9979578954275707,
+    "seals": 0.9991081161079461,
     "said": [
      "REDLINE BURN: hold the escape vector",
-     "Clear of the depths: burn cut after 16 s. Cooling down"
+     "Clear of the depths: burn cut after 14 s. Cooling down"
     ]
    }
   },
   "deep": {
    "shots": [
-    "docs/redline/shots/deep-1-red-margin.png",
-    "docs/redline/shots/deep-2-damage.png",
-    "docs/redline/shots/deep-3-vent.png"
+    "docs/redline/shots/deep-1-red-margin.png"
    ],
    "before": {
-    "alt": -84.02715517632896,
-    "bar": 8.645159684841508,
+    "alt": -84.02286253072089,
+    "bar": 8.644445434686,
     "margin": {
      "level": "red",
      "t": 39,
      "why": "coils"
     }
-   },
-   "after": {
-    "alt": -71.41794974004733,
-    "hull": 0.8437373565361127,
-    "heat": 0.8361500383363715,
-    "parts": {
-     "t1": 0.7362581419926487,
-     "t2": 0.6888925580771427,
-     "plant": 0.736595003896095,
-     "coils": 0.5960183664803739
-    },
-    "said": [
-     "EMERGENCY VENT: burn cut, heat dumped. Thrusters back in 3 s"
-    ]
-   }
-  },
-  "tumble": {
-   "shots": [
-    "docs/redline/shots/tumble-1-tumbling.png",
-    "docs/redline/shots/tumble-2-caught.png"
-   ],
-   "tumbled": true,
-   "after": {
-    "recovered": true,
-    "hull": 0.9999795934050771,
-    "said": [
-     "Redline burn cut after 3 s. Cooling down: 10 s",
-     "Control back: the spin is out"
-    ]
    }
   }
- },
- "frameMs": {
-  "frames": 15,
-  "median": 198.5,
-  "p90": 252
  },
  "errors": []
 }

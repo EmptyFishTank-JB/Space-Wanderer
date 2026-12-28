@@ -99,10 +99,10 @@ try {
         if (hook === 'dive') sh.throttle = 1;
         pl.step(1 / 30);
         if (sh.msg && said[said.length - 1] !== sh.msg) said.push(sh.msg);
-        if ((sh.hull ?? 1) <= 0) break;
+        if ((sh.hull ?? 1) <= 0 || pl.session.ship !== sh) break; // (destroyed: the game's own destruction follows, a new ship)
       }
       const r = sh.redline || {}, n = V.norm(sh.p);
-      return { t: s.t, alt: V.len(sh.p) - b.R, vs: V.dot(sh.v, n) * 1000, bar: sh.air ? sh.air.bar : null, hull: sh.hull, heat: sh.heat, fuel: sh.fuel, on: !!r.on, burnT: r.t || 0, cool: r.cool || 0, parts: r.parts || null, seals: r.seals ?? 1, tumble: r.tumble ? Math.hypot(...r.tumble.w) : 0, margin: r.margin ? { level: r.margin.level, t: r.margin.t, why: r.margin.why || null } : null, zone: !!(r.ctx && r.ctx.zone), said };
+      return { lost: (sh.hull ?? 1) <= 0 || pl.session.ship !== sh, t: s.t, alt: V.len(sh.p) - b.R, vs: V.dot(sh.v, n) * 1000, bar: sh.air ? sh.air.bar : null, hull: sh.hull, heat: sh.heat, fuel: sh.fuel, on: !!r.on, burnT: r.t || 0, cool: r.cool || 0, parts: r.parts || null, seals: r.seals ?? 1, tumble: r.tumble ? Math.hypot(...r.tumble.w) : 0, margin: r.margin ? { level: r.margin.level, t: r.margin.t, why: r.margin.why || null } : null, zone: !!(r.ctx && r.ctx.zone), said };
     }, [secs, hook]);
     await p.waitForTimeout(REAL ? 300 : 900); // (a few of the card's frames of the held moment)
     return st;
@@ -144,11 +144,11 @@ try {
   }
   if (want('deep')) {
     const S = report.scenarios.deep = { shots: [] };
-    await place({ depth: 84, lat: 0.3, lon: 1.4, pitch: 0 });
+    await place({ depth: 84, lat: -0.4, lon: 2.0, pitch: 0 }); // (away from the storm: its gusts there would tumble the burn before the parts are named)
     let st = await fly(2); log('deep', 'red', st); S.shots.push(await shot('deep', '1-red-margin'));
     S.before = { alt: st.alt, bar: st.bar, margin: st.margin };
     await key('r');
-    for (let k = 0; k < 40 && !(st.parts && Object.values(st.parts).some((h) => h < 0.7)); k++) st = await fly(1);
+    for (let k = 0; k < 40 && !st.lost && !(st.parts && Object.values(st.parts).some((h) => h < 0.7)); k++) st = await fly(1);
     log('deep', 'damage', st); S.shots.push(await shot('deep', '2-damage'));
     await key('Shift+R');
     st = await fly(0.5); log('deep', 'vent', st); S.shots.push(await shot('deep', '3-vent'));
