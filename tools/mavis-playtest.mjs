@@ -516,9 +516,13 @@ BODIES.sampling = async () => {
   for (const [i, band] of [[0, 'upper deck'], [1, 'storm deck'], [2, 'deep']].filter(([i]) => only.includes(i))) {
     console.log(` band ${band}`);
     // (the aerostat whose board has this band now: each board is fresh every four hours of the mission clock, three of its six rows air samples of a band drawn at random)
+    // (neither board has it now: the mission clock moved on a board's period at a time, up to a day, as a pilot would wait for the next board; a placement, as the morning is)
     const ap = await ev(async (i) => {
-      const M = await import('/src/flight/missions.js'), s = window.__pilot.session, want = M.AIR_BANDS[i].bar[0];
-      for (const id of i === 1 ? ['huygens', 'sagan'] : ['sagan', 'huygens']) if (M.board(s.scene, { id: `spire:${id}` }, s.scene.mt).some((m) => m.kind === 'airsample' && m.target.bar[0] === want)) return id;
+      const M = await import('/src/flight/missions.js'), W = await import('/src/flight/world3d.js'), s = window.__pilot.session, want = M.AIR_BANDS[i].bar[0];
+      for (let k = 0; k < 7; k++) {
+        if (k) { s.mt0 += M.BOARD_S; W.advance(s.scene, s.mt0 + s.t); }
+        for (const id of i === 1 ? ['huygens', 'sagan'] : ['sagan', 'huygens']) if (M.board(s.scene, { id: `spire:${id}` }, s.scene.mt).some((m) => m.kind === 'airsample' && m.target.bar[0] === want)) return id;
+      }
       return null;
     }, i);
     if (!ap) { note(`${band}: neither aerostat's board has it at this hour (mission clock ${Math.round(await ev(() => window.__pilot.session.scene.mt))} s); a board turns over every four hours`); done.push({ band, none: true }); continue; }
@@ -585,8 +589,9 @@ async function sampleBand(ap, i) {
     // hold the band: C when above it (the pressure low), Space when below, else nothing (flight assist holds the height)
     const k = bar < mid * 0.95 ? ['c'] : bar > mid * 1.05 ? [' '] : [];
     await hold(k);
-    await sleep(Math.abs(bar - mid) > (want.bar[1] - want.bar[0]) * 0.4 ? 300 : 120);
-    await releaseAll();
+    const far = Math.abs(bar - mid) > (want.bar[1] - want.bar[0]) * 0.4;
+    await sleep(far ? 300 : 120);
+    if (!far) await releaseAll(); // (far from the band's middle the key stays held, so the ship keeps sinking or climbing at the thrusters' speed: let go each tick, flight assist stops it each time)
   }
   await releaseAll();
   out.maxBar = +maxBar.toFixed(2);

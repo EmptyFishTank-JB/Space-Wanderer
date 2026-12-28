@@ -1130,6 +1130,110 @@
    },
    "secs": 118,
    "errors": []
+  },
+  "sampling-bands-12": {
+   "checks": [
+    {
+     "name": "deep: the aerostat's board offers air samples (4 of 6)",
+     "ok": true,
+     "value": "Sample: upper deck gas, Mavis 1102 | Sample: deep gas, Mavis 1102 | Courier: seed stock to Vance Camp | Survey: Gauss 2724 d | Sample: deep gas, Mavis 1102 | Sample: deep gas, Mavis 1102",
+     "expect": "some Sample: ..."
+    },
+    {
+     "name": "deep: a sampling contract for 5-8 bar taken off the board",
+     "ok": true,
+     "value": "Sample: deep gas, Mavis 1102",
+     "expect": "taken"
+    },
+    {
+     "name": "deep: the band reached and held with the scoop out, the sample filled",
+     "ok": false,
+     "value": "0.0/30 s, go; deepest 3.18 bar, hull 1",
+     "expect": "return"
+    },
+    {
+     "name": "the step ran to its end",
+     "ok": false,
+     "value": "page.evaluate: Target crashed  /     at ev (/home/user/space-wanderer/.claude/worktrees/agent-a10eff7711dad6a11/tools/mavis-playtest.mjs:50:24) /     at st (/home/user/space-wanderer/.claude/worktrees/agent-a10eff7711dad6a11/tools/mavis-playtest.mjs:210:20)",
+     "expect": "no error"
+    },
+    {
+     "name": "no page errors",
+     "ok": true,
+     "value": "",
+     "expect": "none"
+    }
+   ],
+   "notes": [
+    "storm deck: neither aerostat's board has it at this hour (mission clock 958054891 s); a board turns over every four hours"
+   ],
+   "data": {
+    "sunDeg": 39.8
+   },
+   "secs": 1214,
+   "errors": []
+  },
+  "sampling-bands-1": {
+   "checks": [
+    {
+     "name": "the step ran to its end",
+     "ok": false,
+     "value": "page.evaluate: Target crashed  /     at ev (/home/user/space-wanderer/.claude/worktrees/agent-a10eff7711dad6a11/tools/mavis-playtest.mjs:50:24) /     at st (/home/user/space-wanderer/.claude/worktrees/agent-a10eff7711dad6a11/tools/mavis-playtest.mjs:210:20)",
+     "expect": "no error"
+    },
+    {
+     "name": "no page errors",
+     "ok": true,
+     "value": "",
+     "expect": "none"
+    }
+   ],
+   "notes": [],
+   "data": {
+    "sunDeg": 39.8
+   },
+   "secs": 60,
+   "errors": []
+  },
+  "sampling-bands-2": {
+   "checks": [
+    {
+     "name": "deep: the aerostat's board offers air samples (4 of 6)",
+     "ok": true,
+     "value": "Sample: upper deck gas, Mavis 1102 | Sample: deep gas, Mavis 1102 | Courier: seed stock to Vance Camp | Survey: Gauss 2724 d | Sample: deep gas, Mavis 1102 | Sample: deep gas, Mavis 1102",
+     "expect": "some Sample: ..."
+    },
+    {
+     "name": "deep: a sampling contract for 5-8 bar taken off the board",
+     "ok": true,
+     "value": "Sample: deep gas, Mavis 1102",
+     "expect": "taken"
+    },
+    {
+     "name": "deep: the band reached and held with the scoop out, the sample filled",
+     "ok": true,
+     "value": "30.1/30 s, return; deepest 5.19 bar, hull 1",
+     "expect": "return"
+    },
+    {
+     "name": "the step ran to its end",
+     "ok": false,
+     "value": "page.evaluate: Target crashed  /     at ev (/home/user/space-wanderer/.claude/worktrees/agent-a10eff7711dad6a11/tools/mavis-playtest.mjs:50:24) /     at st (/home/user/space-wanderer/.claude/worktrees/agent-a10eff7711dad6a11/tools/mavis-playtest.mjs:210:20)",
+     "expect": "no error"
+    },
+    {
+     "name": "no page errors",
+     "ok": true,
+     "value": "",
+     "expect": "none"
+    }
+   ],
+   "notes": [],
+   "data": {
+    "sunDeg": 39.8
+   },
+   "secs": 1092,
+   "errors": []
   }
  },
  "shots": [
@@ -1157,11 +1261,6 @@
    "name": "sample-2-in-band",
    "file": "shots/sample-2-in-band.png",
    "note": "storm deck band: 2.00 bar, the scoop out, filling"
-  },
-  {
-   "name": "sample-3-in-band",
-   "file": "shots/sample-3-in-band.png",
-   "note": "deep band: 5.00 bar, the scoop out, filling"
   },
   {
    "name": "lightning-1",
@@ -1319,11 +1418,6 @@
    "note": "climbing out: 55 km, 0.145 bar"
   },
   {
-   "name": "board-sagan-taken",
-   "file": "shots/board-sagan-taken.png",
-   "note": "the MISSIONS tab: a sampling contract taken"
-  },
-  {
    "name": "sample-1-in-band",
    "file": "shots/sample-1-in-band.png",
    "note": "upper deck band: 0.80 bar, the scoop out, filling"
@@ -1337,6 +1431,16 @@
    "name": "board-huygens-taken",
    "file": "shots/board-huygens-taken.png",
    "note": "the MISSIONS tab: a sampling contract taken"
+  },
+  {
+   "name": "board-sagan-taken",
+   "file": "shots/board-sagan-taken.png",
+   "note": "the MISSIONS tab: a sampling contract taken"
+  },
+  {
+   "name": "sample-3-in-band",
+   "file": "shots/sample-3-in-band.png",
+   "note": "deep band: 5.00 bar, the scoop out, filling"
   }
  ]
 }
