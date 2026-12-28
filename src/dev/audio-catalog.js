@@ -93,6 +93,14 @@ export const ENTRIES = [
 
   // ───────────── comms, alarms, menus ─────────────
   { id: 'beep', group: 'comms', title: 'beep: comms and confirmations', use: 'A message arrives, a target is set, a trade or a refuel goes through: the most-heard confirmation.', how: fa('beep'), dur: 0.5 },
+  // the Redline Burn (src/flight/redline.js, src/ui/pilot/redline.js)
+  { id: 'redlineOn', group: 'drive', title: 'redlineOn: the Redline Burn lit', use: 'The main drive pushed past its limit deep in a gas giant: a hard bang and a rising howl.', how: fa('redlineOn'), dur: 1.5 },
+  { id: 'redlineOff', group: 'drive', title: 'redlineOff: the burn cut', use: 'The Redline Burn cut by the pilot, or by the autopilot once clear of the depths.', how: fa('redlineOff'), dur: 1 },
+  { id: 'redlineVent', group: 'drive', title: 'redlineVent: the emergency vent', use: 'The burn cut and its heat dumped at a cost: a long hiss.', how: fa('redlineVent'), dur: 2.5 },
+  { id: 'redlineAlarm', group: 'comms', title: 'redlineAlarm: lost control', use: 'The ship tumbling off the escape vector: a three-note klaxon.', how: fa('redlineAlarm'), dur: 1 },
+  { id: 'redlineFail', group: 'comms', title: 'redlineFail: a part failing', use: 'A thruster, the drive coils or the power plant damaged or failed under the burn, or guidance lost.', how: fa('redlineFail'), dur: 0.5 },
+  { id: 'hullGroan', group: 'drive', title: 'hullGroan: the frame overstressed', use: 'A tumble under the burn straining the frame, and its break-up.', how: fa('hullGroan'), dur: 2 },
+  { id: 'hullCreak', group: 'drive', title: 'hullCreak: the hull under pressure', use: 'Deep in a giant past three quarters of the hull\'s rated pressure, now and then.', how: fa('hullCreak'), dur: 0.6 },
   { id: 'alarm', group: 'comms', title: 'alarm: low shield, hull or heat', use: 'Repeats every 0.9 s while the ship is in trouble.', how: fa('alarm'), dur: 0.6 },
   { id: 'derelictPing', group: 'comms', title: 'ping: a derelict\'s beacon', use: 'The DSCF Charon\'s faint repeating beacon, once every 17 s within 3 million km, or whenever it is the target.', how: fa('ping'), dur: 2.4 },
   { id: 'ui', group: 'comms', title: 'ui: a menu click', use: 'Moving through the menus and panels, under the mouse or the pad.', how: fa('ui'), dur: 0.2 },
