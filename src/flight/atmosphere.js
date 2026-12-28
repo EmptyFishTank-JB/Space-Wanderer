@@ -141,7 +141,7 @@ export function layersAt(B, h) {
   return {
     deck, low, haze, trough, water,
     inCloud: Math.max(deck, low, water, 0.6 * trough, 0.4 * haze),
-    layer: clamp(Math.max(bandEdge(B.deck, h), 0.9 * bandEdge(B.low, h), B.water ? 0.8 * bandEdge(B.water, h) : 0, 0.35 * bandEdge(B.haze, h)), 0, 1),
+    layer: clamp(Math.max(bandEdge(B.deck, h), 0.9 * bandEdge(B.low, h), 0.35 * bandEdge(B.haze, h)), 0, 1), // (the water deck (layout 2) has no shear of its own here yet: the depths' gusts, and the Redline Burn tuned on them, as they were: docs/giant-scale/)
     envelope: Math.exp(-(((h - 5) / 40) ** 2)),
   };
 }

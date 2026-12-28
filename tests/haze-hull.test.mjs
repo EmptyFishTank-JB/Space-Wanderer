@@ -41,7 +41,7 @@ test('in the clear air over the decks the hull has the star\'s full light, as it
 });
 
 test('under the decks the hull is lit by the gloom, not the star: dim as the air, and still a shape in it', () => {
-  for (const alt of [-30, -40]) {
+  for (const alt of [-30, -56]) { // (-40 to -56: deck layout 2 (docs/giant-scale/) put the lower deck's base at -41 km; -56 is under it, as -40 was under layout 1's)
     const h = hullAt(alt), eyeL = lum(h.eye.light);
     assert.ok(h.eye.sunT < 0.01, `${alt} km: no starlight gets down here (${h.eye.sunT})`);
     // (lit by the full star, its faces were 2-3 times as bright as the air's own light: (150, 144, 126) at -40 km)

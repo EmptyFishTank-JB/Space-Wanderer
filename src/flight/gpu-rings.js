@@ -92,7 +92,8 @@ export function packRing(plan, view, out = new Float32Array(RING_FLOATS)) {
   put(HEAD.AXIS, S.fA, S.rA, S.uA, S.ocA / R);
   put(HEAD.LIGHT, ...ax(S.Ld), 0.5 + 0.5 * Math.abs(dot(S.Ld, S.ringA)));
   put(HEAD.EDGES, G.inner, G.outer, G.bands ? G.bands.length : 0, G.bands ? (G.gaps || []).length : 0);
-  put(HEAD.KIND, G.ringlets || 0, G.bands ? 1 : 0, dot(S.Ld, S.ringA), plan.inAir ? 1 : 0); // (w: seen from inside a giant's air, the card's own: the sheet as opaque as the way's slant through it makes it)
+  put(HEAD.KIND, G.ringlets || 0, G.bands ? 1 : 0, dot(S.Ld, S.ringA));
+  out[HEAD.KIND * 4 + 3] = plan.inAir ? 1 : 0; // (seen from inside a giant's air, the card's own: the sheet as opaque as the way's slant through it makes it)
   put(HEAD.TINT, ...G.tint, S.sunTan || 0);
   return out;
 }

@@ -60,7 +60,8 @@ function camAt(G, o) {
       const aL = v3.dot(Ld, ax), sg = aL > 0 ? -1 : 1, G = ringGeom(b.b, G0.scene.texSeed);
       const crossR = (l) => { const rel = v3.mul(nAt(l), r0), sd = -v3.dot(rel, ax) / aL; return sd > 0 ? v3.len(v3.add(rel, v3.mul(Ld, sd))) / b.R : 0; };
       let a = 0, c = sg * 40 * D2R;
-      for (let i = 0; i < 60; i++) { const m = 0.5 * (a + c); if (crossR(m) < G.inner) a = m; else c = m; }
+      const edgeR = o.edgeR ?? G.inner; // (o.edgeR: another radius's line, in the giant's radii: the edge of a gap)
+      for (let i = 0; i < 60; i++) { const m = 0.5 * (a + c); if (crossR(m) < edgeR) a = m; else c = m; }
       la = 0.5 * (a + c) - sg * o.edge * D2R;
       faceEq = sg; // (facing into the shadow: toward its pole, along the axis +1 north, -1 south)
     } else faceEq = la >= 0 ? -1 : 1; // (facing the equator)
@@ -136,7 +137,8 @@ const VIEWS = {
   horizon: { alt: 12, lat: 22, lonOff: 0.35, yaw: -1.25, pitch: 0.035 },
   arch: { alt: 14, lat: 25, lonOff: 0.3, pitch: -0.45 },
   archlow: { alt: 14, lat: 35, lonOff: 0.3, pitch: -0.2 },
-  rshadow: { alt: 14, edge: 0.05, lonOff: 0.25, pitch: 0.12 },
+  rshadow: { alt: 30, edge: 0.03, lonOff: 0.25, pitch: 0.5 },
+  rshadowgap: { alt: 30, edge: 0.03, edgeR: 2.149, lonOff: 0.25, pitch: 0.5 }, // (Mavis 1102's ring gap's edge: the dense ring's shadow behind, the gap's light ahead)
   rshadowup: { alt: 14, edge: -0.03, lonOff: 0.25, pitch: -0.4, yaw: Math.PI },
   archhigh: { alt: 30, lat: 25, lonOff: 0.3, pitch: -0.45 }, // (over the high veil: the arch in a clear sky)
   between: { alt: -20, lat: 20, lonOff: 0.3, yaw: 1.2, pitch: 0.2 },
