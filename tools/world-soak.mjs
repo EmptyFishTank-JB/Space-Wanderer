@@ -3,7 +3,7 @@
 // bytes (tools/gl-ledger-lib.mjs wraps the context's create/delete/upload calls), the game's own caches (src/render/resource-life.js memoryReport) and,
 // on a real card, the card's memory in use (nvidia-smi). A page that keeps what it no longer needs climbs visit after visit; a page that lets go
 // reaches a plateau. Written to OUT/soak[-realgpu].json and a table on the console.
-//   node tools/world-soak.mjs [--visits 30] [--route NAME,NAME,...] [--out DIR] [--frames 90] [--realgpu] [--sites] [--tag T] [--snap 3,12 (heap snapshots after those visits: tools/heap-diff.mjs)]
+//   node tools/world-soak.mjs [--visits 30] [--route NAME,NAME,...] [--out DIR] [--frames 90] [--realgpu] [--sites] [--tag T] [--buffers (the big typed arrays by where they were made)] [--sample (the JS heap by the function that made it)] [--snap 3,12 (heap snapshots after those visits: tools/heap-diff.mjs)]
 //   [--stay N --step 25 (then N frames where the route ended, measured every 25)]
 // The route (default): the plant views of tools/flora-v4-shots.mjs (docs/flora/v4/views.json) BEFORE (flora generation off) and AFTER, then Sol (Earth,
 // Mars, the Moon), Mavis (Tamsin), Mavis 1102's gas giant (in its air), a generated alien world, and back and forth, until --visits. SwiftShader unless
@@ -15,7 +15,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadChromium, launchOptions, realGpu } from './browser-launch.mjs';
-import { installLedger, ledgerReport } from './gl-ledger-lib.mjs';
+import { installLedger, ledgerReport, installBufferLedger, bufferReport } from './gl-ledger-lib.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
@@ -57,22 +57,36 @@ await ctx.addInitScript((real) => {
   if (!real) window.__terrainShadowSlow = true;
 }, REAL);
 await ctx.addInitScript(installLedger);
+const BUFS = args.includes('--buffers'), SAMPLE = args.includes('--sample');
+if (BUFS) await ctx.addInitScript(installBufferLedger);
 const page = await ctx.newPage();
 let crashed = null;
 page.on('crash', () => { crashed = 'the page crashed'; });
 page.on('pageerror', (e) => console.log('page error:', e.message.slice(0, 300)));
 page.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) console.log('console error:', m.text().slice(0, 300)); });
 const cdp = await ctx.newCDPSession(page);
+if (SAMPLE) await cdp.send('HeapProfiler.startSampling', { samplingInterval: 32768 });
+// the sampled heap's live bytes by the function that made them (the sampling heap profiler: about one allocation in 32 KB recorded with its stack)
+const sampled = async (n = 12) => {
+  const { profile } = await cdp.send('HeapProfiler.getSamplingProfile'), by = new Map();
+  const walk = (node, stack) => {
+    const f = node.callFrame, here = f.url ? `${f.functionName || '(anon)'} ${f.url.replace(/^https?:\/\/[^/]+/, '')}:${f.lineNumber + 1}` : null, st = here ? [here, ...stack].slice(0, 2) : stack;
+    if (node.selfSize && st.length) { const k = st.join(' < '); by.set(k, (by.get(k) || 0) + node.selfSize); }
+    for (const c of node.children || []) walk(c, st);
+  };
+  walk(profile.head, []);
+  return [...by].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, b]) => ({ site: k, mb: +(b / 1048576).toFixed(2) }));
+};
 const first = route[0], start = first.system || 'real:sol';
 await page.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&hudshot=1&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1&gputrack=1&gpureal=1&system=${encodeURIComponent(start)}&terrain=unified&terrainv=4${REAL ? '' : '&terrainmat=0'}&nearcloud=0&cloudlayers=low&cloudshadow=0`);
-await page.waitForFunction((x) => window.__pilot && window.__pilot.session && window.__pilot.session.systemId === x && window.__pilot.session.scene, start, { timeout: 240000 });
+await page.waitForFunction((x) => window.__pilot && window.__pilot.session && window.__pilot.session.systemId === x && !!window.__pilot.session.scene, start, { timeout: 240000 }).then((h) => h.dispose()); // (a boolean: a predicate that returns the scene leaves Playwright a handle on it, which keeps that scene alive for the page's life)
 await page.waitForTimeout(1500);
 await page.evaluate(() => { const pl = window.__pilot; pl.devOcean({ mode: 'ground' }); if (!pl.freeCam) pl.enterFreeCam(); if (pl.showOrbits) pl.command('orbits'); });
 
 // in the page: go there (a direct switch to another system: the pilot's arrive, as a resumed flight or the developer's jump does), the free camera put down
 const placeJs = async (v) => {
   const W = await import('/src/flight/world3d.js'), pl = window.__pilot;
-  if (v.system && v.system !== pl.session.systemId) pl.devOcean({ system: v.system, mode: 'ground' });
+  if (v.system && v.system !== pl.session.systemId) { (window.__leftScenes ??= []).push({ id: pl.session.systemId, ref: new WeakRef(pl.session.scene) }); pl.devOcean({ system: v.system, mode: 'ground' }); } // (a weak hold on the scene left: still alive after a full collection, something keeps it)
   globalThis.__floraGen = v.gen === false ? false : undefined;
   const s = pl.session, sc = s.scene, Vv = W.v3;
   if (!pl.freeCam) pl.enterFreeCam();
@@ -99,6 +113,7 @@ const busyJs = async () => {
 };
 const twoFrames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 const gapsJs = (n) => new Promise((ok) => { const out = []; let last = null; const tick = (t) => { if (last != null) out.push(t - last); last = t; if (out.length >= n) ok(out); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+const leftJs = () => { const L = window.__leftScenes || [], cur = window.__pilot.session.scene; return L.filter((x) => { const sc = x.ref.deref(); return sc && sc !== cur; }).map((x) => x.id); };
 const cachesJs = async () => { try { const m = await import('/src/render/resource-life.js'); return m.memoryReport(); } catch (e) { return { error: String(e.message || e) }; } };
 const nvidia = () => { if (!REAL) return null; try { return Number(execFileSync('nvidia-smi', ['--query-gpu=memory.used', '--format=csv,noheader,nounits'], { encoding: 'utf8' }).split('\n')[0]); } catch { return null; } };
 const median = (a) => { const b = [...a].sort((x, y) => x - y); return b[b.length >> 1]; };
@@ -117,9 +132,9 @@ for (let i = 0; i < route.length && !crashed; i++) {
     const gaps = await page.evaluate(gapsJs, REAL ? 60 : 4);
     await cdp.send('HeapProfiler.collectGarbage'); await page.waitForTimeout(300); await cdp.send('HeapProfiler.collectGarbage');
     const heap = await cdp.send('Runtime.getHeapUsage');
-    const gl = await page.evaluate(ledgerReport, args.includes('--sites') ? 16 : 8), caches = await page.evaluate(cachesJs);
+    const gl = await page.evaluate(ledgerReport, args.includes('--sites') ? 16 : 8), caches = await page.evaluate(cachesJs), bufs = BUFS ? await page.evaluate(bufferReport, 14) : null, heapBy = SAMPLE ? await sampled(14) : null, scenesAlive = await page.evaluate(leftJs);
     const row = { i, name: v.name, where, frames: k, ms: +median(gaps).toFixed(1), s: +((Date.now() - t0) / 1000).toFixed(1), heapMb: mb(heap.usedSize), heapTotalMb: mb(heap.totalSize), backingMb: heap.backingStorageSize != null ? mb(heap.backingStorageSize) : null,
-      glMb: gl.mb, live: gl.live, collected: gl.collected, lost: gl.lost, nvidiaMb: nvidia(), caches, sites: gl.sites };
+      glMb: gl.mb, live: gl.live, collected: gl.collected, lost: gl.lost, nvidiaMb: nvidia(), caches, sites: gl.sites, bufs, heapBy, scenesAlive };
     rows.push(row);
     if (SNAPS.includes(i)) { // (a heap snapshot after this visit, for tools/heap-diff.mjs: written as the browser streams it)
       const fd = fs.openSync(path.join(OUT, `heap-${i}.heapsnapshot`), 'w'), on = (c) => fs.writeSync(fd, c.chunk);
@@ -128,7 +143,7 @@ for (let i = 0; i < route.length && !crashed; i++) {
       cdp.off('HeapProfiler.addHeapSnapshotChunk', on); fs.closeSync(fd);
     }
     const prev = rows.slice(0, -1).reverse().find((r) => !r.error), d = prev ? row.glMb.total - prev.glMb.total : 0, dh = prev ? row.heapMb - prev.heapMb : 0;
-    console.log(`${String(i).padStart(2)} ${v.name.padEnd(15)} ${row.s.toFixed(0).padStart(4)} s ${String(row.ms).padStart(6)} ms | GL ${String(row.glMb.total).padStart(7)} MB (${d >= 0 ? '+' : ''}${d.toFixed(1)}) tex ${row.glMb.texture} buf ${row.glMb.buffer} rb ${row.glMb.renderbuffer} | tex ${gl.live.texture} buf ${gl.live.buffer} fb ${gl.live.framebuffer || 0} prog ${gl.live.program || 0} vao ${gl.live.vao || 0} | heap ${row.heapMb} MB (${dh >= 0 ? '+' : ''}${dh.toFixed(1)}) backing ${row.backingMb}${row.nvidiaMb != null ? ` | card ${row.nvidiaMb} MB` : ''}`);
+    console.log(`${String(i).padStart(2)} ${v.name.padEnd(15)} ${row.s.toFixed(0).padStart(4)} s ${String(row.ms).padStart(6)} ms | GL ${String(row.glMb.total).padStart(7)} MB (${d >= 0 ? '+' : ''}${d.toFixed(1)}) tex ${row.glMb.texture} buf ${row.glMb.buffer} rb ${row.glMb.renderbuffer} | tex ${gl.live.texture} buf ${gl.live.buffer} fb ${gl.live.framebuffer || 0} prog ${gl.live.program || 0} vao ${gl.live.vao || 0} | heap ${row.heapMb} MB (${dh >= 0 ? '+' : ''}${dh.toFixed(1)}) backing ${row.backingMb}${bufs ? ` (big arrays ${bufs.mb} MB in ${bufs.n})` : ''}${row.nvidiaMb != null ? ` | card ${row.nvidiaMb} MB` : ''} | old scenes alive ${scenesAlive.length}`);
   } catch (e) {
     console.log(`${i} ${v.name}: ${String(e.message || e).split('\n')[0]}`);
     rows.push({ i, name: v.name, error: String(e.message || e).split('\n')[0] });
@@ -160,6 +175,9 @@ if (ok.length > 2) {
   console.log(`peak GL: first half ${top(firstHalf, 'gl')} MB, second half ${top(second, 'gl')} MB; peak heap: first half ${top(firstHalf, 'heap')} MB, second half ${top(second, 'heap')} MB; ${crashed ? `CRASHED: ${crashed}` : 'no crash'}`);
   const bySite = new Map();
   for (const s of ok[ok.length - 1].sites || []) bySite.set(s.site, s);
+  const L = ok[ok.length - 1];
+  if (L.bufs) { console.log(`the big typed arrays at the end (${L.bufs.mb} MB):`); for (const b of L.bufs.sites) console.log(`  ${String(b.n).padStart(5)} x ${String(b.mb).padStart(8)} MB  ${b.site}`); }
+  if (L.heapBy) { console.log('the sampled JS heap at the end:'); for (const h of L.heapBy) console.log(`  ${String(h.mb).padStart(8)} MB  ${h.site}`); }
   console.log('the biggest holders at the end:'); for (const s of bySite.values()) console.log(`  ${s.kind.padEnd(12)} ${String(s.n).padStart(5)} x ${String(s.mb).padStart(8)} MB  ${s.site}`);
 }
 console.log(`written ${file}`);

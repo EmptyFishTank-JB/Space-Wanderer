@@ -143,7 +143,7 @@ async function open(v, extra) {
   p.on('console', (m) => { if ((m.type() === 'error' && !/404/.test(m.text())) || (m.type() === 'warning' && /flora|shader/i.test(m.text()) && !/GL Driver/.test(m.text()))) console.log(`console ${m.type()}:`, m.text().slice(0, 900)); });
   const terr = v.v >= 2 ? `&terrain=unified&terrainv=${v.v}${REAL ? '' : '&terrainmat=0'}` : '';
   await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&hudshot=1&renderer=gpu&gpuframe=1&gpuground=1&gpusea=1&gputrack=1&gpureal=1&system=${encodeURIComponent(v.system)}${terr}&nearcloud=0&cloud3d=0&cloudlayers=low&cloudshadow=0${extra}`);
-  await p.waitForFunction((x) => window.__pilot && window.__pilot.session && window.__pilot.session.systemId === x && window.__pilot.session.scene, v.system, { timeout: 180000 });
+  await p.waitForFunction((x) => window.__pilot && window.__pilot.session && window.__pilot.session.systemId === x && !!window.__pilot.session.scene, v.system, { timeout: 180000 }).then((h) => h.dispose()); // (a boolean, the handle let go: a handle on the scene keeps it alive, docs/crash-memory/README.md)
   await p.waitForTimeout(1500);
   await p.waitForFunction(() => !(window.__pilot.continuum && window.__pilot.continuum.state && window.__pilot.continuum.state.jump), null, { timeout: 240000 }).catch(() => {});
   await p.evaluate(() => { const pl = window.__pilot; pl.devOcean({ mode: 'ground' }); if (!pl.freeCam) pl.enterFreeCam(); if (pl.showOrbits) pl.command('orbits'); });

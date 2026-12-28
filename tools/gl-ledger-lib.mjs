@@ -107,3 +107,38 @@ export function ledgerReport(nSites = 12) {
   const total = L.bytes.texture + L.bytes.buffer + L.bytes.renderbuffer;
   return { live: { ...L.live }, made: { ...L.made }, deleted: { ...L.deleted }, collected: { ...L.collected }, mb: { texture: +(L.bytes.texture / 1048576).toFixed(1), buffer: +(L.bytes.buffer / 1048576).toFixed(1), renderbuffer: +(L.bytes.renderbuffer / 1048576).toFixed(1), total: +(total / 1048576).toFixed(1) }, sites, lost: L.lost, restored: L.restored, contexts: L.contexts };
 }
+
+// The buffer ledger: the page's big typed arrays (MIN bytes and over) by where they were made, while they live (FinalizationRegistry on their buffer).
+// The typed array constructors are wrapped (subclasses, so instanceof and the species still work); a view over an existing buffer is not counted.
+export function installBufferLedger(MIN = 262144) {
+  if (window.__bufLedger) return;
+  const B = (window.__bufLedger = { sites: new Map(), bytes: 0, n: 0 });
+  const gone = new FinalizationRegistry((r) => { B.bytes -= r.b; B.n--; const s = B.sites.get(r.site); s.n--; s.bytes -= r.b; });
+  const siteOf = () => {
+    const ls = (new Error().stack || '').split('\n').slice(3).filter((l) => !/gl-ledger|<anonymous>/.test(l));
+    return ls.slice(0, 2).map((l) => { const m = /\(?((?:https?:\/\/[^/]+)?\/?[^():]*):(\d+):\d+\)?\s*$/.exec(l.trim()); return m ? `${m[1].replace(/^https?:\/\/[^/]+/, '')}:${m[2]}` : l.trim().slice(0, 60); }).join(' < ');
+  };
+  for (const name of ['Float32Array', 'Float64Array', 'Uint8Array', 'Uint8ClampedArray', 'Int8Array', 'Uint16Array', 'Int16Array', 'Uint32Array', 'Int32Array']) {
+    const C = window[name];
+    if (!C) continue;
+    const W = class extends C {
+      constructor(...a) {
+        super(...a);
+        const x = a[0];
+        if (this.byteLength >= MIN && !(x instanceof ArrayBuffer) && !(typeof SharedArrayBuffer !== 'undefined' && x instanceof SharedArrayBuffer)) {
+          const site = siteOf(); let s = B.sites.get(site); if (!s) B.sites.set(site, (s = { site, n: 0, bytes: 0 }));
+          s.n++; s.bytes += this.byteLength; B.bytes += this.byteLength; B.n++;
+          gone.register(this.buffer, { b: this.byteLength, site });
+        }
+      }
+    };
+    Object.defineProperty(W, 'name', { value: name });
+    Object.defineProperty(window, name, { value: W, writable: true, configurable: true });
+  }
+}
+/** In the page: the buffer ledger's total and its biggest sites. */
+export function bufferReport(nSites = 12) {
+  const B = window.__bufLedger;
+  if (!B) return null;
+  return { mb: +(B.bytes / 1048576).toFixed(1), n: B.n, sites: [...B.sites.values()].filter((s) => s.n > 0).sort((a, b) => b.bytes - a.bytes).slice(0, nSites).map((s) => ({ ...s, mb: +(s.bytes / 1048576).toFixed(2) })) };
+}
