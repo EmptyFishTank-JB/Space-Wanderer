@@ -22,30 +22,30 @@
     "docs/redline/shots/escape-5-clear.png"
    ],
    "before": {
-    "alt": -66.64620405287133,
-    "bar": 6.0784858765694025,
+    "alt": -66.76780089331442,
+    "bar": 6.094237920747387,
     "margin": {
      "level": "green",
-     "t": 13,
+     "t": 13.5,
      "why": null
     }
    },
    "after": {
-    "alt": -62.446251427871175,
-    "burnS": 15,
-    "fuelUsed": 0.034,
-    "heatPeak": 0.476,
-    "hull": 0.9999789319738882,
+    "alt": -62.60999175783945,
+    "burnS": 16.3,
+    "fuelUsed": 0.0415,
+    "heatPeak": 0.526,
+    "hull": 0.9999679658270946,
     "parts": {
      "t1": 1,
      "t2": 1,
      "plant": 1,
      "coils": 1
     },
-    "seals": 0.9986075911556763,
+    "seals": 0.9979578954275707,
     "said": [
      "REDLINE BURN: hold the escape vector",
-     "Clear of the depths: burn cut after 15 s. Cooling down"
+     "Clear of the depths: burn cut after 16 s. Cooling down"
     ]
    }
   },
@@ -65,14 +65,14 @@
     }
    },
    "after": {
-    "alt": -71.35846845747437,
-    "hull": 0.8438168741773723,
-    "heat": 0.8361455937891977,
+    "alt": -71.41794974004733,
+    "hull": 0.8437373565361127,
+    "heat": 0.8361500383363715,
     "parts": {
-     "t1": 0.7302395537888295,
-     "t2": 0.7036735512822244,
-     "plant": 0.7367149827814381,
-     "coils": 0.5961239212831724
+     "t1": 0.7362581419926487,
+     "t2": 0.6888925580771427,
+     "plant": 0.736595003896095,
+     "coils": 0.5960183664803739
     },
     "said": [
      "EMERGENCY VENT: burn cut, heat dumped. Thrusters back in 3 s"
@@ -87,7 +87,7 @@
    "tumbled": true,
    "after": {
     "recovered": true,
-    "hull": 0.9999769105728359,
+    "hull": 0.9999795934050771,
     "said": [
      "Redline burn cut after 3 s. Cooling down: 10 s",
      "Control back: the spin is out"
@@ -96,9 +96,9 @@
   }
  },
  "frameMs": {
-  "frames": 14,
-  "median": 229.3,
-  "p90": 311.3
+  "frames": 15,
+  "median": 198.5,
+  "p90": 252
  },
  "errors": []
 }
