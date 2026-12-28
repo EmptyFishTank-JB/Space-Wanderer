@@ -29,6 +29,22 @@ test('the pilot wires it: odds on random pirates, the break-off and the police h
 
 test('the pitch ladder labels negative rungs with their minus sign', () => {
   const src = readFileSync(new URL('../src/flight/hud.js', import.meta.url), 'utf8');
-  assert.match(src, /text\(ctx, String\(deg\), b\[0\] \+ 3/);
+  assert.match(src, /const lab = String\(deg\)/); // (the label moved outside the rung's end, 2026-12-28)
   assert.doesNotMatch(src, /String\(Math\.abs\(deg\)\)/);
+});
+
+test('the compass on the horizon line: N where north is, the side it slides to, letters and numbers', async () => {
+  // (added 2026-12-28 with the horizon compass, src/flight/hud.js horizonMarks)
+  const { horizonMarks } = await import('../src/flight/hud.js');
+  const { v3 } = await import('../src/flight/world3d.js');
+  const up = [0, 0, 1], body = { axis: [0, 1, 0] }; // (north along +y here, east = north x up = +x)
+  const a = (10 * Math.PI) / 180, fwd = [Math.sin(a), Math.cos(a), 0], side = v3.norm(v3.cross(up, fwd)); // heading 10
+  const M = horizonMarks({ up, body }, fwd, side), n = M.find((m) => m.label === 'N');
+  assert.ok(n, 'N within reach');
+  // the north mark's direction on the horizon is fwd cos(ph) + side sin(ph): it must point north
+  const d = v3.add(v3.mul(fwd, Math.cos(n.ph)), v3.mul(side, Math.sin(n.ph)));
+  assert.ok(Math.abs(d[0]) < 1e-9 && d[1] > 0.999, `N points ${d}`);
+  assert.ok(M.find((m) => m.deg === 30).label === '30' && M.find((m) => m.deg === 25).label === null);
+  assert.ok(!M.some((m) => m.deg === 10 || m.deg === 90), 'clear of the reticle and within 45 degrees');
+  assert.deepEqual(horizonMarks({ up, body: { axis: up } }, fwd, side), []); // (over a pole)
 });

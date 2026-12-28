@@ -244,6 +244,29 @@ export function coordsLine(ctx, K, y = 4, at = W / 2) {
   text(ctx, s, x + 3, top + 2, AMBER, 0.95);
   return top + 9;
 }
+/**
+ * The compass marks along the pitch ladder's horizon line: for each heading within 45 degrees of the nose's, every 5
+ * degrees, { deg (the heading), ph (its angle along the horizon as the ladder's `at` takes it: + toward `side`), tall
+ * (the tick's height, rad), label (N/E/S/W at the quarters, the number every 30, else none), quarter }. fwd and side are
+ * the ladder's level forward and its side (cross(up, fwd)). None right over a pole (no north). Pure.
+ */
+export function horizonMarks(hz, fwd, side) {
+  const up = hz.up, ax = hz.body && hz.body.axis;
+  if (!ax) return [];
+  let north = v3.sub(ax, v3.mul(up, v3.dot(ax, up)));
+  if (v3.len(north) < 1e-6) return [];
+  north = v3.norm(north);
+  const east = v3.cross(north, up), hd = (Math.atan2(v3.dot(fwd, east), v3.dot(fwd, north)) * 180) / Math.PI;
+  const sideHd = (Math.atan2(v3.dot(side, east), v3.dot(side, north)) * 180) / Math.PI, sgn = Math.sin(((sideHd - hd) * Math.PI) / 180) >= 0 ? 1 : -1; // (side is a quarter turn from fwd: which way)
+  const out = [], Q = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' };
+  for (let deg = 0; deg < 360; deg += 5) {
+    const rel = ((((deg - hd) % 360) + 540) % 360) - 180;
+    if (Math.abs(rel) > 45 || Math.abs(rel) < 4) continue; // (clear of the reticle in the middle)
+    const quarter = deg in Q, label = quarter ? Q[deg] : deg % 30 === 0 ? String(deg) : null;
+    out.push({ deg, ph: (sgn * rel * Math.PI) / 180, tall: deg % 10 === 0 ? 0.018 : 0.009, label, quarter });
+  }
+  return out;
+}
 export function ladder(ctx, cam, hz, nose, aim = null) {
   const up = hz.up, ax = aim ? aim.x : W / 2, ay = aim ? aim.y : H / 2;
   // (round the nose's heading, not the camera's: from behind the ship, the camera looks down at it)
@@ -277,8 +300,16 @@ export function ladder(ctx, cam, hz, nose, aim = null) {
       if (deg < 0) { for (let k = 0; k < 4; k += 2) { const p = at(th, sgn * (inner + ((outer - inner) * k) / 4)), q = at(th, sgn * (inner + ((outer - inner) * (k + 1)) / 4)); if (p && q) fline(p, q, 0.45); } }
       else fline(a, b, horizon ? 0.6 : 0.4);
       // a tick toward the horizon at each end, and the number
-      if (!horizon) { const tk = at(th - Math.sign(deg) * 0.025, sgn * outer), kb = fadeAt(b[0], b[1]); if (tk && kb > 0.02) line(ctx, col, b[0], b[1], tk[0], tk[1], 0.4 * kb); if (sgn > 0 && kb > 0.05 && b[0] > 4 && b[0] < W - 20 && b[1] > 4 && b[1] < H - 8) text(ctx, String(deg), b[0] + 3, b[1] - 2, col, 0.55 * kb); }
+      if (!horizon) { const tk = at(th - Math.sign(deg) * 0.025, sgn * outer), kb = fadeAt(b[0], b[1]); if (tk && kb > 0.02) line(ctx, col, b[0], b[1], tk[0], tk[1], 0.4 * kb); if (sgn > 0 && kb > 0.05 && b[0] > 20 && b[0] < W - 20 && b[1] > 4 && b[1] < H - 8) { const lab = String(deg), lx = b[0] < a[0] ? b[0] - 3 - textWidth(lab) : b[0] + 3; text(ctx, lab, lx, b[1] - 2, col, 0.55 * kb); } } // (the number outside the rung's end, whichever side of the view that end is)
     }
+  }
+  // the compass on the horizon line (owner, 2026-12-28): a tick every 5 degrees of heading, taller every 10, the quarters
+  // lettered and every 30 numbered over it, sliding along the horizon as you turn (clear of the reticle in the middle)
+  for (const m of horizonMarks(hz, fwd, side)) {
+    const p = at(0, m.ph), q = at(m.tall, m.ph), kb = p ? fadeAt(p[0], p[1]) : 0;
+    if (!p || !q || kb < 0.02) continue;
+    line(ctx, col, p[0], p[1], q[0], q[1], 0.5 * kb);
+    if (m.label && kb > 0.05 && q[0] > 4 && q[0] < W - 12 && q[1] > 10 && q[1] < H - 4) text(ctx, m.label, Math.round(q[0] - textWidth(m.label) / 2), Math.round(q[1]) - 7, col, (m.quarter ? 0.8 : 0.55) * kb);
   }
   // gliding: the band the nose is kept in, its two limits across it, longer and bolder than the rungs, joined down either
   // side, so you see how far you can pull up before the glide breaks (red and flashing once you're past it)
