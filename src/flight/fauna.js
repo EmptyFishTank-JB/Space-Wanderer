@@ -165,11 +165,13 @@ export function faunaGroupsNear(scene, body, pFixed, seed = 0, mt = 0, pop = nul
  */
 // (owner, 2026-12-28: "make them spawn a bit more often": about twice the groups, coming back about twice as fast, and
 // met from farther above or below their bands; was live 2/2/2/1, wait 20/20/30/75 s, margin 1.4, most 16)
+// (owner, 2026-12-28: "the fauna should move with the wind as well": every kind is carried by the air it lives in, its
+// own flying on top, and swayed by the air's turbulence where it was met: see SWAY)
 export const ROAM = {
-  vesper: { live: 4, wait: 8, speed: [4, 8], spread: 0.6, across: 0.6 },
+  vesper: { live: 4, wait: 8, speed: [4, 8], spread: 0.6, across: 0.6, wind: true },
   glint: { live: 3, wait: 10, speed: [2, 4], spread: 0.6, across: 0.8, wind: true },
   keelhook: { live: 3, wait: 15, speed: [1, 3], spread: 0.6, across: 0.1, wind: true, storm: true },
-  knockbell: { live: 2, wait: 35, speed: [1, 2.5], spread: 0.9, across: 0.2, bob: [0.1, 0.3], period: [400, 900] },
+  knockbell: { live: 2, wait: 35, speed: [1, 2.5], spread: 0.9, across: 0.2, bob: [0.1, 0.3], period: [400, 900], wind: true },
 };
 /**
  * The spawner's settings: how often it runs (s), how near a band counts (its pressures stretched by this factor each
@@ -197,12 +199,31 @@ const reachOf = (g) => (g.adult ? SPECIES.glintAdult.drawKm : Math.max(SPECIES[g
  * its members' spread (an Aero-glint adult, seen from far, near its middle; its spawn, seen only near, all round it).
  */
 export const hiddenKm = (g) => Math.max(reachOf(g) + (g.adult ? 0.2 : ROAM[g.sp].across), SPAWN.listKm + ROAM[g.sp].across);
-/** Where a group's middle is at time t: { n, altKm } (one at an aerostat stays put; a roaming one goes its way). */
+/**
+ * How the air's turbulence pushes a group about, on top of the wind carrying it: the most it's shoved each way across
+ * (km, at full turbulence and in the storm), up and down (km), and the gusts' periods (s, slow swells and quicker
+ * shoves). Each group sways on two horizontal and one vertical swell of its own, from where it was met.
+ */
+export const SWAY = { km: 0.03, stormKm: 0.03, upKm: 0.02, period: [[60, 110], [18, 30]] }; // (gusts of up to about 7 m/s through the air round them)
+/** A group's sway from the turbulence (0..1) and storm (0..1) where it was met, the local east/north there, and a random source. */
+export function swayOf(turb, storm, B, rnd) {
+  const a = SWAY.km * turb + SWAY.stormKm * storm;
+  if (a < 1e-4) return null;
+  const P = (i) => (Math.PI * 2) / (SWAY.period[i][0] + rnd() * (SWAY.period[i][1] - SWAY.period[i][0]));
+  return { E: B.east, N: B.north, a, up: SWAY.upKm * Math.min(1, turb + storm), w: [P(0), P(1), P(0), P(1), P(1)], ph: [0, 1, 2, 3, 4].map(() => rnd() * Math.PI * 2) };
+}
+/** Where a group's middle is at time t: { n, altKm } (one at an aerostat stays put; a roaming one goes its way, swayed by the air). */
 export function groupAt(body, g, t) {
   const w = g.roam;
   if (!w) return g;
-  const dt = t - w.t0, n = v3.norm(v3.add(w.P0, v3.mul(w.v, dt)));
-  return { n, altKm: w.alt0 + (w.bob ? w.bob.a * Math.sin(w.bob.w * dt + w.bob.ph) : 0) };
+  const dt = t - w.t0, S = w.sway;
+  let P = v3.add(w.P0, v3.mul(w.v, dt)), up = 0;
+  if (S) {
+    const s = (i) => Math.sin(S.w[i] * dt + S.ph[i]);
+    P = v3.add(P, v3.add(v3.mul(S.E, S.a * (0.8 * s(0) + 0.2 * s(1))), v3.mul(S.N, S.a * (0.8 * s(2) + 0.2 * s(3)))));
+    up = S.up * s(4);
+  }
+  return { n: v3.norm(P), altKm: w.alt0 + up + (w.bob ? w.bob.a * Math.sin(w.bob.w * dt + w.bob.ph) : 0) };
 }
 /** Whether a place is in the storm (its eye and its walls) at mission time mt. */
 function inStorm(body, lat, lon, mt) {
@@ -266,7 +287,7 @@ export function faunaStep(pop, scene, body, pFixed, t, mt = 0, keep = []) {
       const altKm = lo + rnd() * (hi - lo);
       // its own way (and the wind's, where that carries it), and so where it comes from, as you go: upstream of you
       const hd = rnd() * Math.PI * 2, s = (K.speed[0] + rnd() * (K.speed[1] - K.speed[0])) / 1000;
-      const wind = K.wind ? sampleAir(weatherOf(body), body.g || 24, lat, lon, altKm, mt).windENU : [0, 0, 0];
+      const air = sampleAir(weatherOf(body), body.g || 24, lat, lon, altKm, mt), wind = K.wind ? air.windENU : [0, 0, 0];
       const ve = Math.cos(hd) * s + wind[0] / 1000, vn = Math.sin(hd) * s + wind[1] / 1000, re = ve - vs[0], rn = vn - vs[1];
       const from = !fresh && Math.hypot(re, rn) > 0.0005 ? Math.atan2(-rn, -re) + (rnd() * 2 - 1) * K.spread : rnd() * Math.PI * 2;
       // out of sight: at the edge of it, or (just come to the band) anywhere out to where they'd be dropped
@@ -274,6 +295,7 @@ export function faunaStep(pop, scene, body, pFixed, t, mt = 0, keep = []) {
       const dz = altKm - alt, rh = Math.max(Math.sqrt(Math.max(0, D * D - dz * dz)), D * 0.25);
       const P0 = v3.mul(v3.norm(v3.add(v3.mul(n0, R), v3.add(v3.mul(B.east, Math.cos(from) * rh), v3.mul(B.north, Math.sin(from) * rh)))), R), Bg = enu(v3.norm(P0), ax);
       g.roam = { P0, v: v3.add(v3.mul(Bg.east, ve), v3.mul(Bg.north, vn)), t0: t, alt0: altKm, bob: A ? { a: A, w: (Math.PI * 2) / (K.period[0] + rnd() * (K.period[1] - K.period[0])), ph: rnd() * Math.PI * 2 } : null };
+      g.roam.sway = swayOf(K.wind ? air.turb || 0 : 0, air.storm || 0, Bg, rnd);
       const G = groupAt(body, g, t);
       g.n = G.n; g.altKm = G.altKm;
       if (K.storm) { const q = latLon(body, g.n); if (!inStorm(body, q.lat, q.lon, mt)) continue; } // (the storm's edge: none out of it)
