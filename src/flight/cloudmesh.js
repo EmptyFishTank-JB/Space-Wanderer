@@ -3,7 +3,7 @@
 // - a gate: a ring of twenty box-section segments, banded hazard amber and charcoal (the start gate checkered), a lamp on every other segment's face and a
 //   strip of lamp round its inside, colored by its state (the next gate cyan, the later ones amber, the ones taken a dim green); hung on cables to the pad
 //   platforms, the funnel, or its own drogue: a small banded gasbag with two fan pods and a red light;
-// - a strike cell's charge: a column of crossed lamp strips that brightens as the cell charges (three steps);
+// - a strike cell's charge: thin filaments of lamp up its column that brighten as the cell charges (three steps);
 // - a stream marker: a lit chevron pointing downwind, set along each ribbon of fast air.
 // Pure: no DOM. Meshes are kept (one array per shape), so the card bakes each once.
 
@@ -86,13 +86,16 @@ function bag(out, at) {
 }
 
 const charges = new Map();
-/** A strike cell's charge: crossed lamp strips up its column (h m tall, from z 0), bright by step (0..2). */
+/**
+ * A strike cell's charge: three thin filaments of lamp up its column (h m tall, from z 0), a little apart and leaning, like the faint discharges that run
+ * through a cloud before it strikes; brighter and thicker by step (0..2). Thin on purpose: a column of glow as wide as the strike's reach would white out the view.
+ */
 export function chargeMesh(h, step) {
   const key = `${Math.round(h)}:${step}`;
   if (charges.has(key)) return charges.get(key);
-  const out = [], c = CHARGE[step], w0 = 18 + step * 10, w1 = 60 + step * 30;
-  for (const [ax, ay] of [[1, 0], [0, 1], [0.707, 0.707], [0.707, -0.707]]) {
-    out.push({ pts: [[-ax * w0, -ay * w0, 0], [ax * w0, ay * w0, 0], [ax * w1, ay * w1, h], [-ax * w1, -ay * w1, h]], n: null, c, kind: 'lamp', tag: 'glow' });
+  const out = [], c = CHARGE[step], w = 2.5 + step * 1.5;
+  for (const [x0, y0, x1, y1] of [[-30, 10, 20, -15], [25, 25, -10, 30], [5, -35, 30, 10]]) {
+    for (const [ax, ay] of [[1, 0], [0, 1]]) out.push({ pts: [[x0 - ax * w, y0 - ay * w, 0], [x0 + ax * w, y0 + ay * w, 0], [x1 + ax * w, y1 + ay * w, h], [x1 - ax * w, y1 - ay * w, h]], n: null, c, kind: 'lamp', tag: 'glow' });
   }
   charges.set(key, out);
   return out;

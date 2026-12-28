@@ -106,7 +106,10 @@ try {
       const i = await place(p, { k: 8, d: 900 });
       const c = await p.evaluate(() => window.__pilot.cloud.race.track.cells.findIndex((x) => x.k === 8 && x.near));
       await strikeAt(p, c, 0.5); await shot(p, 'cloud-charge', { ...i, cell: c });
-      await strikeAt(p, c, 0.01, false); await frames(p, 1); await p.evaluate(() => { window.__pilot.cloud.race.freeze = true; }); await shot(p, 'cloud-strike', { ...i, cell: c }, 0);
+      // (the bolt's return stroke lasts 0.08 s, less than a SwiftShader frame: for the picture its phase is pinned at the stroke, render.js stepBolts wrapped here)
+      await p.evaluate(async () => { const { SpaceRenderer } = await import('/src/flight/render.js'), P = SpaceRenderer.prototype; if (!P.__pin) { P.__pin = true; const f0 = P.stepBolts; P.stepBolts = function (t) { const r = f0.call(this, t); for (const q of this.bolts || []) if (q.cloudRace && window.__pinBolt) { q.ph = { reach: 1, leader: 0.7, stroke: 1, flash: 0.9 }; q.over = false; } return window.__pinBolt ? Math.max(r, 0.9) : r; }; } window.__pinBolt = true; });
+      await strikeAt(p, c, 0.01, false); await frames(p, 1); await p.evaluate(() => { window.__pilot.cloud.race.freeze = true; }); await shot(p, 'cloud-strike', { ...i, cell: c }, 2);
+      await p.evaluate(() => { window.__pinBolt = false; });
     }
     if (want('upwind')) { const i = await place(p, { k: 11, d: 2000 }); await shot(p, 'upwind-headwind', i); }
     if (want('finish')) {
