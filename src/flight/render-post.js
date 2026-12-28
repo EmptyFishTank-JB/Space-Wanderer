@@ -1577,7 +1577,7 @@ export class GraphicsRenderer extends SpaceRenderer {
       this.lightsBlock = this.lightsBlock || new Float32Array(MAX_SITES * 16);
       const n = packSites(L, body.R, this.lightsBlock);
       // (clouds hide the lights: the world's cloud field over each site, and over the city its own weather's cloud; refreshed every two seconds of the clock, the field drifts slowly)
-      const ck = `${body.id}:${Math.floor((o.t || 0) / 2)}:${String(Object.values(getConditionsOverride() || {}))}`, cc = (this.cloudCache ||= {});
+      const ck = `${body.id}:${Math.floor((o.t || 0) / 2)}:${String(Object.values(getConditionsOverride() || {}))}`, cc = (this.lightsCloudCache ||= {}); // (its own name: this.cloudCache is the ground's CloudShadeCache, and sharing it broke the near ground after the lights had run from orbit)
       if (cc.key !== ck) { cc.key = ck; cc.cover = new Float32Array(MAX_SITES); const cf = cloudCoverOf(body), mt = this.o.scene.mt ?? o.t ?? 0; L.sites.forEach((s, i) => { if (i < MAX_SITES) cc.cover[i] = cf(s.dir, mt); }); if (city) { const cn = cityConditionsAt(body, city, scene.star, o.t || 0, Lb).cloud; L.sites.forEach((s, i) => { if (i < MAX_SITES && s.geom) cc.cover[i] = Math.max(cc.cover[i], cn); }); } }
       for (let i = 0; i < n; i++) { const k = i * 16, v = 1 - 0.97 * cc.cover[i]; this.lightsBlock[k + 4] *= v; this.lightsBlock[k + 7] *= v; } // (the power and the highway's; the geometry flag and the haze stay: the glow under a cloud shows on it)
       this.flushLayers();

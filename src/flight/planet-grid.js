@@ -14,8 +14,9 @@ import { gfx } from '../render/graphics.js';
 const DEG = Math.PI / 180;
 const smooth = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 
-/** Whether the grid is wanted (the NAV GRID setting, on unless switched off). */
-export const gridOn = () => gfx('navGrid') !== false;
+const OFF_ASKED = () => typeof location !== 'undefined' && /[?&]navgrid=0\b/.test(location.search || '');
+/** Whether the grid is wanted (the NAV GRID setting, on unless switched off; ?navgrid=0 turns it off for a comparison). */
+export const gridOn = () => gfx('navGrid') !== false && !OFF_ASKED();
 
 /** The spacings the grid steps through (degrees), coarsest first; each divides the one before it, so a finer set holds every coarser line. */
 export const GRID_LEVELS = [30, 10, 5, 1, 0.5, 0.1, 0.05, 0.01, 0.005, 0.001];
