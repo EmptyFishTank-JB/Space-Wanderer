@@ -74,13 +74,32 @@ game's air (the storms and turbulence work) flow into the showcase.
 
 ## What each part costs (SwiftShader, 4 cores shared with other work)
 
-COST_TABLE
+Measured on SwiftShader in this container (4 cores, shared with other agents' work, so every number moves by tens of percent with the load); a real card is a different
+balance, so only the ratios mean much. `timing-swiftshader.json` has the stills' numbers.
+
+| Picture | Today's renderer, whole frame | HD |
+|---|---|---|
+| 1920 x 1080 still, 4 sub-frames | 0.5 to 1.0 s | 8.5 to 12.7 min (126 to 190 s a sub-frame) |
+| 3840 x 2160 still, 1 sub-frame | | 15 min (900 s; one sub-frame, so the cloud edges keep the rays' jitter as grain) |
+| 1280 x 720 flythrough frame, 1 sub-frame, flythrough settings | | FLYTIME |
+
+One HD sub-frame is about 200 times today's whole frame at the same size. Where it goes (view rA at 640 x 360, one sub-frame, each part taken out alone; rough, the load
+varied between runs):
+
+| Part | Its share (about) |
+|---|---|
+| Short steps (0.3 of the game's lengths, up to 360) | half: the game's lengths take about half the time |
+| Every noise scale at the pixel's footprint (more of the game's own noise and relief switched on) | half: the ray grid's footprint takes about half the time |
+| The light march toward the star (7 steps, 5 in thin air) | 15 to 20% (one step instead of seven) |
+| Detail erosion (3 octaves and the warp) | about 20% (none), about 10% (one octave) |
+| Multiple scattering, powder, phase | small (arithmetic only) |
+| The tool's bloom and glare (Node, on the finished bytes) | a few seconds a still |
 
 ## Making it real-time at 1080p on an RTX 3060 Ti
 
 A candid estimate, not a measurement: the HD drawer has not run on a real card yet (the `--realgpu` command above gives the real numbers).
 
-**How far off it is.** On SwiftShader a whole 1080p frame of today's renderer takes under a second; one HD sub-frame takes about two minutes (RATIO times as long), and a still
+**How far off it is.** On SwiftShader a whole 1080p frame of today's renderer takes under a second; one HD sub-frame takes about two minutes (about 200 times as long), and a still
 is four of them. The work is a ray for each of 2.07 million pixels, 100 to 360 steps each, and at every step the game's whole point of air plus seven more looks toward the
 star: around 10^9 to 3 x 10^9 looks at the air a sub-frame, where today's march takes a few hundred thousand. On an RTX 3060 Ti that is likely somewhere between a fraction of
 a second and a few seconds a frame: fine for screenshots and a photo mode, two to three orders of magnitude from real time. Today's whole frame is meant to fit in 7 to 12 ms
