@@ -27,6 +27,7 @@ export const SITE_RANGE_KM = 2500;
 export const siteGlideSpeed = (d) => 0.1 + Math.max(0, d - SITE_END_KM) / 20;
 import { airAt, airDrag, overPressure, giantDepth, PA_PER_BAR, DEEP_KM } from './atmosphere.js';
 import { aerostatsOf, aerostatNear, kindOf } from './aerostat.js';
+import { redlineTick, redlineSteer, redlineAccel, redlineAir, hullPressureRate } from './redline.js'; // (the Redline Burn and the deep air: docs/redline/)
 import { deckAt, padRoom, oceanSolidAt, localOf, SOLID_REACH } from './oceanstation.js';
 import { surfaceAt, seaMaxM, bedAt } from './sea.js';
 import { isLakeWorld, iceMarginM, thinIce, lakeWet, FREEBOARD_M } from './lakes.js';
@@ -345,14 +346,14 @@ export function flyStep(scene, c, input, dt) {
   if (c.fuel !== undefined) {
     const star = scene.star, d = v3.len(toWorld(scene, c.fr, c.p)) / star.R;
     const k = star.scoopable ? scoopDepth(star, d) : 0; // (by the star's light for a star hotter than the Sun, by radius for a cooler one)
-    c.scoop = (c.mode === 'gravity' || c.mode === 'normal') && !(c.off && c.off.scoop) ? Math.max(k, air0 ? air0.skim : 0) : 0; // the fuel scoop switched off scoops nothing; a giant's air skims
+    c.scoop = (c.mode === 'gravity' || c.mode === 'normal') && !(c.off && c.off.scoop) && !(c.redline && c.redline.on) ? Math.max(k, air0 ? air0.skim : 0) : 0; // the fuel scoop switched off scoops nothing; a giant's air skims
     if (c.scoop > 0 && c.fuel < 1) c.fuel = Math.min(1, c.fuel + SCOOP_MAX * (c.scoopK ?? 1) * c.scoop * c.scoop * dt);
     const hot = starHeatDepth(star, d), heatIn = starHeatIn(star, d); // (by the light it sends: its surface temperature and how big it looks)
     // the star's heat while scooping, and what the ship makes itself (c.heatIn: the guns, a shield cell), against what it sheds:
     // little under silent running, a lot with a heat sink just thrown
     const shed = COOL * (c.silent ? 0.06 : 1) * (c.sinkUntil > scene.t ? 5 : 1);
     c.heat = Math.max(0, Math.min(1.2, (c.heat || 0) + (heatIn + (c.heatIn || 0) - shed * (1 - hot * 0.5)) * dt));
-    if (c.heat >= 1) { c.burn = (c.burn || 0) + dt; c.impact = 0; c.overheat = true; if (Math.floor(c.burn * 2) !== Math.floor((c.burn - dt) * 2)) say(c, 'Heat critical: pull away from the star', 1.5); }
+    if (c.heat >= 1) { c.burn = (c.burn || 0) + dt; c.impact = 0; c.overheat = true; if (Math.floor(c.burn * 2) !== Math.floor((c.burn - dt) * 2)) say(c, c.redline && c.redline.on ? 'Heat critical: cut the burn' : 'Heat critical: pull away from the star', 1.5); }
     else c.overheat = false;
   }
   let W = toWorld(scene, c.fr, c.p);
@@ -423,11 +424,14 @@ export function flyStep(scene, c, input, dt) {
       say(c, 'Gravity drive engaged', 1.5); event(c, 'gravity');
     }
   }
+  // the Redline Burn (redline.js): the keys' request, its clocks, heat, fuel, parts and tumble; then the stick as the autopilot, the air and a damaged thruster change it
+  if (c.kind === 'ship' && (c.mode === 'normal' || c.rlAsk || (c.redline && c.redline.on))) { redlineTick(scene, c, input, dt, say); if (c.mode === 'normal') input = redlineSteer(c, input); }
   // ── turning: flight assist damps it; gravity drive turns slowly ──
   // with flight assist off (normal space only), the stick fires the attitude thrusters and the turn carries on until you stop it
   const k = c.mode === 'gravity' ? 0.38 : 1, faOff = c.faOff && c.mode === 'normal';
   const target = [input.pitch * S.rates[0] * k, input.yaw * S.rates[1] * k, input.roll * S.rates[2] * k];
-  if (faOff) for (let i = 0; i < 3; i++) c.rot[i] = Math.max(-S.rates[i] * 1.2, Math.min(S.rates[i] * 1.2, c.rot[i] + target[i] * 1.6 * dt));
+  if (c.redline && c.redline.tumble && c.mode === 'normal') c.rot = c.redline.tumble.w.slice(); // (tumbling: the spin, whatever flight assist would do)
+  else if (faOff) for (let i = 0; i < 3; i++) c.rot[i] = Math.max(-S.rates[i] * 1.2, Math.min(S.rates[i] * 1.2, c.rot[i] + target[i] * 1.6 * dt));
   else for (let i = 0; i < 3; i++) c.rot[i] += (target[i] - c.rot[i]) * Math.min(1, dt * (c.mode === 'gravity' ? 2.2 : 4.5));
   // (pitch up toward u, yaw toward r, roll the right side down, whichever hand the frame is)
   { const h = hand(c); turn(c, c.r, -h * c.rot[0] * dt); turn(c, c.u, h * c.rot[1] * dt); turn(c, c.f, -h * c.rot[2] * dt); }
@@ -497,18 +501,20 @@ export function flyStep(scene, c, input, dt) {
   const boosting = c.boostT > 0;
   const engK = 0.85 + 0.0375 * (c.pips || [4, 4, 4])[1]; // the engines' power: top speed 85% with none, 115% with all of it
   const fwd = boosting ? S.boost : c.throttle >= 0 ? c.throttle * S.vmax * engK : (c.throttle / 0.4) * S.rev;
-  const v0 = c.v;
-  if (faOff && !boosting) {
+  const v0 = c.v, RA = redlineAccel(c, dt), grip = RA ? RA.grip : 1; // (the deep air and the burn: redline.js; null wherever the drive holds as it always has)
+  if (RA && RA.burn) c.v = v3.add(c.v, RA.burn); // (burning: the thrust down the nose and the ship's weight; flight assist off)
+  else if (faOff && !boosting) {
     // flight assist off: the throttle and the thrusters push, nothing holds the speed; it drifts, up to the top speed
     const push = v3.add(v3.add(v3.mul(c.f, c.throttle >= 0 ? c.throttle : c.throttle / 0.4 * (S.rev / S.vmax)), v3.mul(c.u, (input.up || 0) * (S.lat / S.vmax))), v3.mul(c.r, (input.side || 0) * (S.lat / S.vmax)));
-    c.v = v3.add(c.v, v3.mul(push, S.accel * dt));
+    c.v = v3.add(c.v, v3.mul(push, S.accel * dt * grip));
     const sp = v3.len(c.v), top = S.vmax * engK;
     if (sp > top) c.v = v3.mul(c.v, Math.max(top, sp - S.accel * dt) / sp); // past top speed (after a boost) it eases back
   } else {
     const goal = v3.add(v3.add(v3.mul(c.f, fwd), v3.mul(c.u, (input.up || 0) * S.lat)), v3.mul(c.r, (input.side || 0) * S.lat));
-    const dv = v3.sub(goal, c.v), dl = v3.len(dv), amax = S.accel * dt * (boosting ? 4 : 1);
+    const dv = v3.sub(goal, c.v), dl = v3.len(dv), amax = S.accel * dt * (boosting ? 4 : 1) * grip;
     c.v = dl > amax ? v3.add(c.v, v3.mul(dv, amax / dl)) : goal;
   }
+  if (RA && RA.sink > 0) c.v = v3.sub(c.v, v3.mul(v3.norm(c.p), (RA.sink * dt) / 1000)); // (the weight the drive can't hold: sinking)
   pushOf(c, v3.mul(v3.sub(c.v, v0), 1 / Math.max(1e-9, S.accel * dt)), dt);
   const prev = c.p;
   c.p = v3.add(c.p, v3.mul(c.v, dt));
@@ -1061,7 +1067,7 @@ function airStep(scene, c, dt, body) {
   // the hull under pressure: past its rating it gives way, and fast: a little past, a slow creak; half again its rating,
   // about ten seconds; twice it, about three. No hull goes far past its rating and lives (there's no floor below)
   const over = overPressure(a.pressurePa, rated), was = c.air0Bar || 0;
-  if (over > 0 && c.hull !== undefined) { c.hull = Math.max(0, c.hull - (0.05 * over + 0.3 * over * over) * dt); c.impact = Math.max(c.impact || 0, 0); }
+  if (over > 0 && c.hull !== undefined) { c.hull = Math.max(0, c.hull - hullPressureRate(over) * dt); c.impact = Math.max(c.impact || 0, 0); }
   if (bar > rated * 0.75 && was <= rated * 0.75) say(c, `Hull stress: ${bar.toFixed(1)} bar of ${rated}. Climb`, 3);
   else if (over > 0 && Math.floor(scene.t || 0) !== Math.floor((scene.t || 0) - dt)) say(c, `The hull is giving: ${bar.toFixed(1)} bar. Climb now`, 1.2);
   c.air0Bar = bar;
@@ -1070,6 +1076,7 @@ function airStep(scene, c, dt, body) {
   if (a.altKm < -DEEP_KM + 5) {
     c.p = v3.mul(n, body.R - DEEP_KM + 5); c.v = v3.add(c.v, v3.mul(n, Math.max(0, -v3.dot(c.v, n)))); }
   const skim = bar < 0.05 ? 0 : Math.min(1, (bar - 0.05) / 0.95);
+  redlineAir(scene, c, a, body, dt, say); // (the deep air's slower work, the danger zone, the escape vector and margin: redline.js)
   c.air = { body: body.id, bar, rated, tempK: a.temperatureK, alt: a.altKm, wind: a.wind, windMS: v3.len(a.wind) * 1000, q: d.qPa, clouds: a.clouds, storm: a.storm, skim, over, depth: giantDepth(a.pressurePa, a.altKm, rated) }; // (depth: how deep and how dangerous, atmosphere.js)
 }
 /** Near a world's ground: the terrain under you, a landing if gear down and gentle, a scrape if not; in a giant's air, its weather (airStep). */

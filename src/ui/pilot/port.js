@@ -44,6 +44,7 @@ import { TABS } from '../../flight/panels.js';
 import { strHash } from '../../render/gfx.js';
 import { roomPoint } from '../../walk/world.js';
 import { alienOf, describe as describePerson, lookOf as lookOfPerson } from '../../aliens/alien.js';
+import { redlineRepairCost, redlineReset } from '../../flight/redline.js';
 
 export function portOps(pl) {
   const { data, walk, sound, profile, feedback } = pl; // (the pilot's own objects, fixed for its life)
@@ -63,10 +64,10 @@ export function portOps(pl) {
   /** Mend the hull, at this port's price for this ship. */
   function repairHere() {
     syncShip();
-    const c = repairCost(profile, repairPriceK(pl.shipType()));
+    const c = repairCost(profile, repairPriceK(pl.shipType())) + redlineRepairCost(pl.session.ship); // (and what a Redline Burn marked: its parts and the hull's seals, src/flight/redline.js)
     if (c <= 0) return 'The hull is sound';
     if (!spend(profile, c)) return 'Not enough credits';
-    pl.session.ship.hull = 1; profile.hull = 1; pl.save();
+    pl.session.ship.hull = 1; profile.hull = 1; redlineReset(pl.session.ship); pl.save();
     return `Repaired: ${c} CR`;
   }
   /** The ROVER tab of a port's services (station or settlement): a replacement Beetle when the bay is empty; Enter twice, for the price. */

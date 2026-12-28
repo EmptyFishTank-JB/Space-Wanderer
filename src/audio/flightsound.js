@@ -66,6 +66,9 @@ export class FlightAudio {
       hollow: noise('pink', 'bandpass', 180, 1.4),
       grind: noise('brown', 'bandpass', 520, 2),
       surge: tones(['sawtooth', 'sine'], [330, 660], 'bandpass', 1100, 3),
+      // the Redline Burn (src/ui/pilot/redline.js drives them through redline()): the drive straining past its limit, a ragged roar under it, and the frame's shudder
+      strain: tones(['sawtooth', 'sawtooth', 'square'], [62, 63.3, 31], 'lowpass', 420, 1.2),
+      rage: noise('brown', 'bandpass', 240, 0.9),
     };
     // the score goes through levels.js's bus (each mood's gain, the bass reinforcement, the limiter) into the music channel
     this.musicBus = createMusicBus(ctx, this.bus.music, 'mood-explore', { table: this.opts.musicTable, limiter: this.opts.musicLimiter !== false });
@@ -79,6 +82,21 @@ export class FlightAudio {
   }
 
   set(p, v) { p.setTargetAtTime(v, this.ctx.currentTime, TC); }
+
+  /**
+   * The Redline Burn's own sound, each step: s { on, k (0..1: how far into its duration), heat (0..1.2), tumble (rad/s) } or null. The drive's note climbs and
+   * roughens with the burn and the heat (a straining, uneven howl, the strain's two saws beating faster as it heats), the roar under it grows, and a tumble
+   * swings it with the spin.
+   */
+  redline(s, dt) {
+    if (!this.ctx) return;
+    const L = this.L, on = !!(s && s.on), k = on ? s.k || 0 : 0, heat = s ? Math.min(1.2, s.heat || 0) : 0, sw = s && s.tumble ? 0.5 + 0.5 * Math.sin(this.ctx.currentTime * Math.max(1, s.tumble) * 2) : 1;
+    this.set(L.strain.g.gain, on ? (0.06 + 0.06 * k + 0.04 * Math.max(0, heat - 0.6)) * sw : 0);
+    L.strain.o.forEach((o, i) => this.set(o.frequency, (62 + 40 * k + 30 * Math.max(0, heat - 0.5)) * [1, 1.02 + 0.03 * heat, 0.5][i]));
+    this.set(L.strain.f.frequency, 380 + 900 * k + 600 * heat);
+    this.set(L.rage.g.gain, on ? (0.08 + 0.12 * k) * sw : s && s.tumble ? 0.05 : 0);
+    this.set(L.rage.f.frequency, 180 + 420 * k + 300 * heat);
+  }
 
   /**
    * The city's sound (city-sound.js), once a frame: `ear` is what the renderer saw (render-post.js cityEar: the ear in the city's frame, the clock and the hour, the city's life) or null where no city
@@ -288,6 +306,14 @@ export class FlightAudio {
       case 'clamp': tone('square', 90, 60, 0.25, 0.002, 0.15); tone('square', 90, 60, 0.22, 0.002, 0.15, t + 0.25); burst('white', 'highpass', 2000, 600, 0.12, 0.05, 0.6, 0.7, t + 0.3); break;
       case 'beep': tone('sine', 1320, null, 0.05, 0.005, 0.07); tone('sine', 1760, null, 0.04, 0.005, 0.07, t + 0.09); break;
       case 'alarm': tone('square', 880, 660, 0.05, 0.005, 0.25); break;
+      // the Redline Burn: the light (a hard bang and a rising howl), the cut, the vent's long hiss, the tumble's klaxon, a part failing, the hull's groan and creak
+      case 'redlineOn': burst('brown', 'lowpass', 600, 90, 0.45, 0.003, 0.6); tone('sawtooth', 50, 140, 0.16, 0.02, 1.2); burst('pink', 'bandpass', 300, 2400, 0.25, 0.05, 1.4, 1.1); break;
+      case 'redlineOff': tone('sawtooth', 130, 45, 0.12, 0.01, 0.9); burst('pink', 'lowpass', 2000, 120, 0.18, 0.01, 0.9); break;
+      case 'redlineVent': burst('white', 'highpass', 2500, 900, 0.3, 0.02, 2.2, 0.8); burst('pink', 'bandpass', 1400, 300, 0.18, 0.05, 2.4, 1.2); tone('sine', 90, 40, 0.15, 0.005, 0.6); break;
+      case 'redlineAlarm': for (const w of [0, 0.3, 0.6]) tone('square', 660, 440, 0.06, 0.005, 0.22, t + w); break;
+      case 'redlineFail': tone('square', 300, 90, 0.08, 0.002, 0.3); burst('white', 'bandpass', 2600, 700, 0.14, 0.002, 0.25, 2); break;
+      case 'hullGroan': tone('sawtooth', 70, 38, 0.14, 0.12, 1.8); tone('triangle', 141, 96, 0.06, 0.15, 1.6); burst('brown', 'bandpass', 220, 120, 0.2, 0.2, 1.6, 2.5); break;
+      case 'hullCreak': tone('triangle', 420, 300, 0.035, 0.05, 0.5); burst('brown', 'bandpass', 900, 500, 0.05, 0.05, 0.45, 4); break;
       // a derelict's beacon (the DSCF Charon's): one low, faint ping, ringing a long while, a thin octave over it
       case 'ping': tone('sine', 440, 432, 0.09, 0.01, 2.4); tone('sine', 880, null, 0.022, 0.01, 1.6); break;
       case 'scoop': burst('white', 'bandpass', 2400, null, 0.08, 0.005, 0.12, 3); tone('sine', 520, 780, 0.05, 0.005, 0.15); break;

@@ -69,6 +69,11 @@ export const EFFECTS = {
   shake: { kind: 'layer', low: [0.75, 1], high: [0.35, 1], up: 0.01, down: 0.2, desc: 'The hull shaking (a hit, a hook, a jump): x is the ship\'s own shake.' },
   tug: { kind: 'layer', low: [0.8, 1], high: 0.1, wobble: [2.6, 0.7], up: 0.1, down: 0.2, desc: 'An interdiction pulling the ship out of gravitational cruise: heavy pulls.' },
   roverTerrain: { kind: 'layer', low: [0.35, 1], high: [0.3, 1], grit: 0.5, up: 0.04, down: 0.1, desc: 'The rover over rough ground: bumps through the wheels (x = roughness times speed).' },
+  // the Redline Burn (src/ui/pilot/redline.js): the drive straining, the air's push on one grip or the other (which way the ship is being shoved), the tumble
+  redline: { kind: 'layer', low: [0.55, 1], high: [0.3, 1.2], rt: [0.5, 1], grit: 0.35, wobble: [17, 0.2], up: 0.08, down: 0.3, desc: 'The Redline Burn: the drive past its limit, a heavy uneven rumble rising with x (how far into its duration).' },
+  redlinePushL: { kind: 'layer', low: [0.5, 1], lt: [0.35, 1], up: 0.06, down: 0.12, desc: 'The air shoving a burning ship to port: the strong motor (the left grip) and the left trigger.' },
+  redlinePushR: { kind: 'layer', high: [0.55, 1], rt: [0.35, 1], up: 0.06, down: 0.12, desc: 'The air shoving a burning ship to starboard: the weak motor (the right grip) and the right trigger.' },
+  tumble: { kind: 'layer', low: [0.8, 1], high: [0.5, 1], wobble: [3, 0.8], up: 0.1, down: 0.3, desc: 'Tumbling out of control: heavy pulses at the spin\'s beat (x is the spin).' },
   roverEngine: { kind: 'layer', low: [0.2, 1], high: 0.03, up: 0.1, down: 0.15, desc: 'The rover\'s motor.' },
   // ── racing: the one-shots ──
   gateTick: { kind: 'shot', high: 0.75, low: 0.18, attack: 0.002, decay: 0.04, priority: 3, duck: 0.35, desc: 'Through a gate: a crisp short tick.' },
@@ -116,6 +121,8 @@ export const EFFECTS = {
   creatureKnock: { kind: 'shot', low: 0.35, high: 0.05, attack: 0.004, decay: 0.2, priority: 2, desc: 'One snap of a Knockbell\'s vanes (its knock is two, shut then open), through the hull.' }, // (no `then`: each snap is its own knock now)
   rockBump: { kind: 'shot', low: 0.6, high: 0.4, attack: 0.002, decay: 0.1, priority: 3, cooldown: 0.05, desc: 'A wheel climbing a rock: a bump through the wheels, scaled by its size and the speed (a pebble is a tick; a medium rock a thump).' },
   thud: { kind: 'shot', low: 0.25, attack: 0.004, decay: 0.12, priority: 1, desc: 'Something heavy falling nearby.' },
+  redlineKick: { kind: 'shot', low: 1, high: 0.7, rt: 1, attack: 0.004, hold: 0.12, decay: 0.7, priority: 7, duck: 0.6, desc: 'The Redline Burn lighting: a hard kick.' },
+  redlineVent: { kind: 'shot', low: 0.6, high: 0.8, attack: 0.02, hold: 0.3, decay: 1.4, curve: 1.2, priority: 6, desc: 'The emergency vent: a long hissing shudder.' },
   // ── on foot ──
   hurt: { kind: 'shot', low: 0.8, high: 0.55, attack: 0.002, decay: 0.22, priority: 6, duck: 0.6, desc: 'Damage taken on foot.' },
   claw: { kind: 'shot', high: 0.5, low: 0.3, attack: 0.002, decay: 0.12, priority: 4, desc: 'A creature\'s claws.' },

@@ -4,6 +4,7 @@ import { drawHud } from '../hud.js';
 import { drawSpeederHud } from '../speederhud.js';
 import { hudStyle } from '../../render/ui.js';
 import { hudState } from '../hudstate.js';
+import { drawRedline } from '../redline-hud.js';
 import * as consoleStyle from './console.js';
 import * as visorStyle from './visor.js';
 import * as clusterStyle from './cluster.js';
@@ -26,8 +27,9 @@ export function drawHudAny(ctx, o) {
   const hair = ctx.hair;
   if (ctx.grid && ctx.k > 1) ctx.hair = ctx.k;
   try {
-    if (st === 'classic') { drawHud(ctx, o); return st; }
-    STYLES[st].draw(ctx, o, hudState(o)); // (the banner, the steer-to-mark cue, the ground word and the idle hint are lines of the style's message panel: src/flight/msgpanel.js)
+    if (st === 'classic') drawHud(ctx, o);
+    else STYLES[st].draw(ctx, o, hudState(o)); // (the banner, the steer-to-mark cue, the ground word and the idle hint are lines of the style's message panel: src/flight/msgpanel.js)
+    if (o.redline) drawRedline(ctx, o); // (the Redline Burn's gauge, margin, vector and warnings over any style: src/flight/redline-hud.js)
     return st;
   } finally { if (ctx.grid) ctx.hair = hair; }
 }
