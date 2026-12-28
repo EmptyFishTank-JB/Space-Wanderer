@@ -1,0 +1,47 @@
+[
+ {
+  "what": "rA HD 1920x1080, 4 sub-frames",
+  "s": 548.702,
+  "perSub": 136.70125,
+  "today": 0.794
+ },
+ {
+  "what": "sD HD 1920x1080, 4 sub-frames",
+  "s": 506.598,
+  "perSub": 126.0805,
+  "today": 0.528
+ },
+ {
+  "what": "rC HD 1920x1080, 4 sub-frames",
+  "s": 580.131,
+  "perSub": 144.42,
+  "today": 0.545
+ },
+ {
+  "what": "lA HD 1920x1080, 4 sub-frames",
+  "s": 650.1,
+  "perSub": 161.804,
+  "today": 0.76
+ },
+ {
+  "what": "lC HD 1920x1080, 4 sub-frames",
+  "s": 712.202,
+  "perSub": 177.214,
+  "today": 1.036
+ },
+ {
+  "what": "sB HD 1920x1080, 4 sub-frames",
+  "s": 762.84,
+  "perSub": 190.0005,
+  "today": 0.628
+ },
+ {
+  "what": "rA HD 3840x2160, 1 sub-frame(s)",
+  "s": 1016.647,
+  "perSub": 900.19
+ },
+ {
+  "what": "flythrough frame at scale 4, 1 sub-frame(s)",
+  "s": 65.28119791666667
+ }
+]
