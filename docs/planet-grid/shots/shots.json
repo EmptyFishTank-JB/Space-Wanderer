@@ -1,0 +1,74 @@
+{
+ "card": "SwiftShader (software: its times say nothing of a card)",
+ "off": false,
+ "shots": {
+  "pole-orbit": {
+   "world": "rocky",
+   "lat": 78,
+   "lon": 10,
+   "km": 700,
+   "hd": 0,
+   "pitch": -50,
+   "body": "Tamsin",
+   "R": 6435,
+   "lonDeg": 88.64,
+   "file": "docs/planet-grid/shots/pole-orbit.png",
+   "gpuGrid": {
+    "ok": true,
+    "ms": 0,
+    "body": "pw",
+    "h": 700.03,
+    "k": 1,
+    "coarse": 30,
+    "fine": 10
+   },
+   "readbacks": 0,
+   "frameMs": null
+  },
+  "pole-low": {
+   "world": "rocky",
+   "lat": 89.97,
+   "lon": 10,
+   "km": 1.5,
+   "hd": 0,
+   "pitch": 40,
+   "body": "Tamsin",
+   "R": 6435,
+   "lonDeg": 88.626,
+   "file": "docs/planet-grid/shots/pole-low.png",
+   "gpuGrid": null,
+   "readbacks": 0,
+   "frameMs": null
+  },
+  "mavis-air": {
+   "world": "giant",
+   "lat": 10,
+   "lon": 30,
+   "km": 60,
+   "hd": 20,
+   "pitch": 18,
+   "body": "Mavis 1102",
+   "R": 144628,
+   "lonDeg": -86.022,
+   "file": "docs/planet-grid/shots/mavis-air.png",
+   "gpuGrid": null,
+   "readbacks": 0,
+   "frameMs": null
+  },
+  "mavis-tops": {
+   "world": "giant",
+   "lat": 10,
+   "lon": 30,
+   "km": 1400,
+   "hd": 20,
+   "pitch": -35,
+   "body": "Mavis 1102",
+   "R": 144628,
+   "lonDeg": -86.029,
+   "file": "docs/planet-grid/shots/mavis-tops.png",
+   "gpuGrid": null,
+   "readbacks": 0,
+   "frameMs": null
+  }
+ }
+}

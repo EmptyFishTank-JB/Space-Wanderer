@@ -311,9 +311,10 @@ export function gridSky(ctx, cam, hz, foot = H) {
     const x = W / 2 + (FOCAL * UK * v3.dot(d, cam.r)) / z, y = H / 2 - (FOCAL * UK * v3.dot(d, cam.u)) / z;
     return x > -W && x < 2 * W && y > -H && y < 2 * H ? [x, y] : null;
   };
+  const look = { f: cam.f, cos: Math.cos(Math.min(1.45, Math.atan(Math.hypot(W / 2, H / 2) / (FOCAL * UK)) + 0.35)) }; // (the view's corner and 20 degrees more)
   for (const [mode, k] of [['dome', sh.dome], ['ball', sh.ball]]) {
     if (!(k > 0.02)) continue;
-    const G = skyGrid(b, cam.p, h, proj, mode, k);
+    const G = skyGrid(b, cam.p, h, proj, mode, k, FOCAL, look);
     // (faded out above the dashboard's top, foot, so no line runs over the instruments)
     const kf = (y) => Math.max(0, Math.min(1, (foot - y) / (H * 0.1)));
     for (const s of G.segs) {
