@@ -67,8 +67,12 @@ Each one has a test.
   out of time 3 m and 12 m short; the limits are longer now. The second runs passed.
 - The Huygens Carrier's pads 1 and 5 were not landed in the first run: the set-down hit its time limit (120 s of wall time at about a third
   of game speed). In the second run all five pads landed. The limit is now 300 s, with progress lines.
-- Once, the Chromium page crashed ("Target crashed") on Sagan Spire's third pad after about 25 minutes. The machine was running several other
-  agents' browsers at the time. The second full Sagan run (all four pads, the tube, the walk) did not crash. Not reproduced.
+- The Chromium page was killed ("Target crashed") five times: on Sagan Spire's third pad, and in the sampling runs on the way down or back
+  up. These were not the game. The kernel log (`dmesg`) shows the container's memory cgroup running out each time: other agents' test suites were taking
+  up to 5 GB each (`galmap-stem-radius`, a known memory hog among them), and the OOM killer took the headless browser's processes first
+  (Chromium marks them `oom_score_adj` 300). To check for a leak, a soak (`--step soak`) left the page hanging in the giant's air off the Huygens Carrier:
+  over 11 minutes (380 s of game time) the page's JS heap held at 273 MB and the renderer process at 775 to 905 MB, with no growth. The second full
+  Sagan run (all four pads, the tubes, the walk) went through. Each band that was cut short was played again on its own (`--bands`).
 - The first storm-deck hand-in failed because the tool flew the 7 km back to the carrier in reverse (the nose still pointed down-wind from the dive)
   and ran out of time. The tool now turns the nose to the goal when it's far.
 - Once, the walker stopped just outside the Keel Gallery gate's reach as the keys were let go, so "BACK ABOARD" wasn't offered. The same walk passed
