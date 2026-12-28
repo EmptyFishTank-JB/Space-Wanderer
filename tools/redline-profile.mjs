@@ -144,6 +144,13 @@ export async function runProfile(p, place, opts) {
         const L = legOf(spot.id, grid, mode, got, summarize);
         if (opts.shots) { fs.mkdirSync(opts.shots, { recursive: true }); L.shot = path.join(opts.shots, `profile-${spot.id}-${grid ? 'grid' : 'nogrid'}-${mode}.png`); await p.screenshot({ path: L.shot }); }
         if (prof) { L.top = topFunctions(prof); if (fs) { fs.mkdirSync(cpuprofile, { recursive: true }); fs.writeFileSync(path.join(cpuprofile, `${spot.id}-${grid ? 'grid' : 'nogrid'}-${mode}.cpuprofile`), JSON.stringify(prof)); } }
+        // (and with the grid on, the nose pitched 60 degrees up: the dome's lines overhead, as the quiet grid in a giant's air keeps them)
+        if (opts.shots && grid && mode === 'held') {
+          await place({ depth: spot.depth, lat: spot.lat, lon: spot.lon, pitch: 60 });
+          await p.evaluate(() => { window.__still = true; window.__stillAt = undefined; window.__pilot.step(1 / 30); });
+          await p.waitForTimeout(real ? 600 : 2500);
+          L.shotUp = path.join(opts.shots, `profile-${spot.id}-grid-up.png`); await p.screenshot({ path: L.shotUp });
+        }
         printLeg(L, log);
         legs.push(L);
       }

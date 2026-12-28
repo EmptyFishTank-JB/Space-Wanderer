@@ -1,0 +1,4185 @@
+{
+ "card": "SwiftShader (software: frame times are not the game's)",
+ "ship": "survey",
+ "mavis": {
+  "systemId": "mw1:-1.0.0.11",
+  "bodyId": "p4",
+  "name": "Gauss 2724",
+  "pos": [
+   -5.924107204191387,
+   13.89944358728826,
+   2.3377751978114247
+  ]
+ },
+ "scenarios": {},
+ "profile": {
+  "card": false,
+  "legs": [
+   {
+    "spot": "deep40",
+    "grid": false,
+    "mode": "held",
+    "alt": -40,
+    "frames": 26,
+    "gap": {
+     "median": 215.5,
+     "p90": 302.5
+    },
+    "js": {
+     "median": 201.7,
+     "mean": 211.45,
+     "p90": 283.4
+    },
+    "wait": 7.85,
+    "readbacks": 0,
+    "syncFrames": 0,
+    "cardFrames": 26,
+    "card": null,
+    "parts": {
+     "post": {
+      "cpu": 182.86,
+      "card": null
+     },
+     "other": {
+      "cpu": 13.68,
+      "card": null
+     },
+     "worlds": {
+      "cpu": 7.19,
+      "card": null
+     },
+     "sky": {
+      "cpu": 3.13,
+      "card": null
+     },
+     "layers": {
+      "cpu": 1.73,
+      "card": null
+     },
+     "render": {
+      "cpu": 1.4,
+      "card": null
+     },
+     "models": {
+      "cpu": 1.27,
+      "card": null
+     },
+     "lights": {
+      "cpu": 0.07,
+      "card": null
+     },
+     "weather": {
+      "cpu": 0.04,
+      "card": null
+     },
+     "shadows": {
+      "cpu": 0.02,
+      "card": null
+     },
+     "ground": {
+      "cpu": 0.01,
+      "card": null
+     },
+     "cab": {
+      "cpu": 0,
+      "card": null
+     },
+     "scatter": {
+      "cpu": 0,
+      "card": null
+     },
+     "sea": {
+      "cpu": 0,
+      "card": null
+     }
+    },
+    "sections": {
+     "hud": 6.72,
+     "air": 0.71,
+     "fauna": 0.2,
+     "aerostats": 0.11,
+     "prep": 0.1,
+     "craft": 0.09,
+     "redline": 0.02,
+     "gusts": 0.02,
+     "grid": 0.02
+    },
+    "functions": {
+     "hud:drawHudAny": {
+      "ms": 6.719,
+      "calls": 1
+     },
+     "air:sampleAir": {
+      "ms": 0.496,
+      "calls": 212
+     },
+     "air:windShear": {
+      "ms": 0.208,
+      "calls": 210
+     },
+     "fauna:vesperPodsNear": {
+      "ms": 0.142,
+      "calls": 1
+     },
+     "aerostats:spireWorld": {
+      "ms": 0.108,
+      "calls": 8
+     },
+     "prep:prepTick": {
+      "ms": 0.096,
+      "calls": 1
+     },
+     "craft:flyStep": {
+      "ms": 0.092,
+      "calls": 1
+     },
+     "fauna:membersOf": {
+      "ms": 0.031,
+      "calls": 3
+     },
+     "gusts:gustAt": {
+      "ms": 0.019,
+      "calls": 2
+     },
+     "grid:gridSky": {
+      "ms": 0.015,
+      "calls": 1
+     },
+     "fauna:faunaGroupsNear": {
+      "ms": 0.012,
+      "calls": 1
+     },
+     "redline:redlineTick": {
+      "ms": 0.012,
+      "calls": 1
+     },
+     "redline:redlineAccel": {
+      "ms": 0.008,
+      "calls": 1
+     },
+     "air:airAt": {
+      "ms": 0.008,
+      "calls": 1
+     },
+     "fauna:groupAt": {
+      "ms": 0.008,
+      "calls": 14
+     },
+     "fauna:faunaNear": {
+      "ms": 0.004,
+      "calls": 1
+     }
+    },
+    "shot": "/tmp/claude-0/s/185946651600/scratchpad/dgp/pB/profile-deep40-nogrid-held.png",
+    "top": [
+     [
+      "(gc, all)",
+      26.035999999999998
+     ],
+     [
+      "(program and idle, all)",
+      902.2679999999996
+     ],
+     [
+      "present render/gpu/compose-gl.js:557",
+      357.08199999999994
+     ],
+     [
+      "filmLook render/gpu/post-gl.js:1219",
+      125.66999999999997
+     ],
+     [
+      "g.fillRect flight/hudfont.js:154",
+      73.91700000000002
+     ],
+     [
+      "bindFramebuffer :0",
+      46.623999999999995
+     ],
+     [
+      "skyPoint flight/gpu-sky.js:15",
+      32.69
+     ],
+     [
+      "activeTexture :0",
+      27.711
+     ],
+     [
+      "fillRect :0",
+      23.837
+     ],
+     [
+      "drawArrays :0",
+      22.492
+     ],
+     [
+      "rect render/gfx.js:35",
+      18.445
+     ],
+     [
+      "drawBuffers :0",
+      18.274000000000004
+     ],
+     [
+      "(anon) flight/hud.js:1467",
+      15.873
+     ],
+     [
+      "cornerAt flight/giantflow.js:227",
+      15.503000000000002
+     ],
+     [
+      "disable :0",
+      12.59
+     ],
+     [
+      "bindTexture :0",
+      11.623
+     ],
+     [
+      "w bench/section-timer.js:97",
+      11.600999999999999
+     ],
+     [
+      "enable :0",
+      11.167
+     ],
+     [
+      "text render/gfx.js:182",
+      11.107000000000001
+     ],
+     [
+      "layoutPanel flight/msgpanel.js:102",
+      11.077
+     ],
+     [
+      "airDepth flight/render.js:325",
+      10.298
+     ],
+     [
+      "vn3 flight/giantflow.js:61",
+      9.284
+     ],
+     [
+      "bufferData :0",
+      8.689
+     ],
+     [
+      "planScene flight/gpu-models.js:640",
+      7.992999999999999
+     ],
+     [
+      "depthMask :0",
+      7.708
+     ],
+     [
+      "draw flight/gpu-worlds-draw.js:120",
+      7.19
+     ],
+     [
+      "window.__holdReady.P.frame :7",
+      7.075
+     ],
+     [
+      "worldsSpan flight/render-post.js:1361",
+      6.989
+     ],
+     [
+      "models ui/pilot/view.js:204",
+      6.712999999999999
+     ],
+     [
+      "propsAt flight/haze.js:283",
+      6.5280000000000005
+     ],
+     [
+      "draw flight/gpu-sky.js:147",
+      6.271
+     ],
+     [
+      "uniform4f :0",
+      6.068
+     ],
+     [
+      "uniform4fv :0",
+      5.968
+     ],
+     [
+      "visitOn flight/padboard.js:64",
+      5.920999999999999
+     ],
+     [
+      "vesperPodsNear flight/fauna.js:139",
+      5.703
+     ],
+     [
+      "airWisps flight/render-post.js:721",
+      5.579000000000001
+     ],
+     [
+      "blitFramebuffer :0",
+      5.539
+     ],
+     [
+      "useProgram :0",
+      5.247
+     ],
+     [
+      "hudOpts ui/pilot/hud.js:132",
+      5.22
+     ],
+     [
+      "drawModeBox flight/landing-draw.js:35",
+      5.043
+     ],
+     [
+      "drawShield flight/hud.js:549",
+      5.019
+     ],
+     [
+      "line render/gfx.js:69",
+      4.968999999999999
+     ]
+    ]
+   },
+   {
+    "spot": "deep40",
+    "grid": false,
+    "mode": "live",
+    "alt": -39.99,
+    "frames": 27,
+    "gap": {
+     "median": 214.8,
+     "p90": 240.8
+    },
+    "js": {
+     "median": 199.8,
+     "mean": 206.37,
+     "p90": 225
+    },
+    "wait": 7.76,
+    "readbacks": 0,
+    "syncFrames": 0,
+    "cardFrames": 27,
+    "card": null,
+    "parts": {
+     "post": {
+      "cpu": 168.31,
+      "card": null
+     },
+     "other": {
+      "cpu": 16.73,
+      "card": null
+     },
+     "worlds": {
+      "cpu": 10.13,
+      "card": null
+     },
+     "layers": {
+      "cpu": 5.2,
+      "card": null
+     },
+     "sky": {
+      "cpu": 2.26,
+      "card": null
+     },
+     "render": {
+      "cpu": 1.49,
+      "card": null
+     },
+     "models": {
+      "cpu": 1.36,
+      "card": null
+     },
+     "lights": {
+      "cpu": 0.5,
+      "card": null
+     },
+     "shadows": {
+      "cpu": 0.3,
+      "card": null
+     },
+     "ground": {
+      "cpu": 0.03,
+      "card": null
+     },
+     "weather": {
+      "cpu": 0.01,
+      "card": null
+     },
+     "cab": {
+      "cpu": 0,
+      "card": null
+     },
+     "scatter": {
+      "cpu": 0,
+      "card": null
+     },
+     "sea": {
+      "cpu": 0,
+      "card": null
+     }
+    },
+    "sections": {
+     "hud": 6.69,
+     "prep": 2.19,
+     "air": 0.79,
+     "craft": 0.26,
+     "fauna": 0.17,
+     "redline": 0.07,
+     "grid": 0.03,
+     "gusts": 0.02,
+     "aerostats": 0.01
+    },
+    "functions": {
+     "hud:drawHudAny": {
+      "ms": 6.693,
+      "calls": 1
+     },
+     "prep:prepTick": {
+      "ms": 2.185,
+      "calls": 1
+     },
+     "air:windShear": {
+      "ms": 0.407,
+      "calls": 210.6
+     },
+     "craft:flyStep": {
+      "ms": 0.263,
+      "calls": 1
+     },
+     "air:sampleAir": {
+      "ms": 0.215,
+      "calls": 212.8
+     },
+     "air:turbulenceAt": {
+      "ms": 0.156,
+      "calls": 2
+     },
+     "fauna:faunaGroupsNear": {
+      "ms": 0.122,
+      "calls": 1
+     },
+     "redline:redlineTick": {
+      "ms": 0.033,
+      "calls": 1
+     },
+     "grid:gridSky": {
+      "ms": 0.033,
+      "calls": 1
+     },
+     "fauna:membersOf": {
+      "ms": 0.022,
+      "calls": 1
+     },
+     "redline:redlineAir": {
+      "ms": 0.015,
+      "calls": 1
+     },
+     "gusts:gustAt": {
+      "ms": 0.015,
+      "calls": 2
+     },
+     "fauna:vesperPodsNear": {
+      "ms": 0.011,
+      "calls": 1
+     },
+     "fauna:faunaStep": {
+      "ms": 0.007,
+      "calls": 1
+     },
+     "air:airAt": {
+      "ms": 0.007,
+      "calls": 1
+     },
+     "redline:redlineView": {
+      "ms": 0.007,
+      "calls": 1
+     },
+     "aerostats:aerostatsOf": {
+      "ms": 0.007,
+      "calls": 9
+     },
+     "redline:roughAir": {
+      "ms": 0.007,
+      "calls": 1
+     },
+     "redline:redlineAccel": {
+      "ms": 0.004,
+      "calls": 1
+     },
+     "fauna:faunaNear": {
+      "ms": 0.004,
+      "calls": 1
+     },
+     "fauna:groupAt": {
+      "ms": 0.004,
+      "calls": 10.2
+     },
+     "gusts:gustShakeCam": {
+      "ms": 0.004,
+      "calls": 1
+     },
+     "aerostats:spireWorld": {
+      "ms": 0.004,
+      "calls": 8
+     }
+    },
+    "shot": "/tmp/claude-0/s/185946651600/scratchpad/dgp/pB/profile-deep40-nogrid-live.png",
+    "top": [
+     [
+      "(gc, all)",
+      39.915
+     ],
+     [
+      "(program and idle, all)",
+      689.0239999999995
+     ],
+     [
+      "present render/gpu/compose-gl.js:557",
+      205.85599999999988
+     ],
+     [
+      "g.fillRect flight/hudfont.js:154",
+      111.35099999999998
+     ],
+     [
+      "filmLook render/gpu/post-gl.js:1219",
+      105.25499999999998
+     ],
+     [
+      "h render/gfx.js:126",
+      44.068
+     ],
+     [
+      "bindTexture :0",
+      39.001999999999995
+     ],
+     [
+      "hash render/gfx.js:109",
+      36.620000000000005
+     ],
+     [
+      "fillRect :0",
+      35.63399999999999
+     ],
+     [
+      "useProgram :0",
+      27.152000000000005
+     ],
+     [
+      "skyPoint flight/gpu-sky.js:15",
+      23.217999999999996
+     ],
+     [
+      "bindFramebuffer :0",
+      22.892
+     ],
+     [
+      "shell flight/gpu-air.js:269",
+      21.933000000000003
+     ],
+     [
+      "activeTexture :0",
+      17.587
+     ],
+     [
+      "plumes flight/render.js:2527",
+      17.364
+     ],
+     [
+      "cornerAt flight/giantflow.js:227",
+      16.377999999999997
+     ],
+     [
+      "rows render/gpu/compose-gl.js:388",
+      14.111
+     ],
+     [
+      "sampleFace flight/terrain.js:303",
+      13.468000000000002
+     ],
+     [
+      "clear :0",
+      13.393999999999998
+     ],
+     [
+      "uniform1i :0",
+      13.095000000000002
+     ],
+     [
+      "jets flight/atmosphere.js:145",
+      12.925999999999998
+     ],
+     [
+      "coarseTexture render/celestial.js:374",
+      12.763
+     ],
+     [
+      "fieldAt flight/terrain.js:174",
+      12.634
+     ],
+     [
+      "pixelEllipse render/gfx.js:202",
+      11.754999999999999
+     ],
+     [
+      "drawBuffers :0",
+      11.671000000000001
+     ],
+     [
+      "fbm3 render/gfx.js:133",
+      11.382999999999997
+     ],
+     [
+      "toW flight/render.js:2571",
+      11.163999999999998
+     ],
+     [
+      "w bench/section-timer.js:97",
+      11.087
+     ],
+     [
+      "step ui/pilot.js:1289",
+      9.708
+     ],
+     [
+      "enable :0",
+      9.311
+     ],
+     [
+      "draw flight/gpu-sky.js:147",
+      9.038
+     ],
+     [
+      "drawArrays :0",
+      8.949
+     ],
+     [
+      "bindVertexArray :0",
+      8.876999999999999
+     ],
+     [
+      "now :0",
+      8.703
+     ],
+     [
+      "starsInCube space/milkyway.js:217",
+      8.421000000000001
+     ],
+     [
+      "halos flight/render-post.js:1120",
+      8.097999999999999
+     ],
+     [
+      "drawShield flight/hud.js:549",
+      8.015
+     ],
+     [
+      "bindFrame flight/gpu-air-draw.js:172",
+      7.818
+     ],
+     [
+      "buildFace flight/terrain.js:164",
+      7.8069999999999995
+     ],
+     [
+      "uniform4fv :0",
+      7.385000000000001
+     ],
+     [
+      "cell render/gfx.js:55",
+      7.245
+     ],
+     [
+      "css render/gfx.js:22",
+      7.163999999999999
+     ]
+    ]
+   },
+   {
+    "spot": "deep40",
+    "grid": true,
+    "mode": "held",
+    "alt": -40,
+    "frames": 27,
+    "gap": {
+     "median": 216.7,
+     "p90": 240.5
+    },
+    "js": {
+     "median": 202,
+     "mean": 203.23,
+     "p90": 226.8
+    },
+    "wait": 7.69,
+    "readbacks": 0,
+    "syncFrames": 0,
+    "cardFrames": 27,
+    "card": null,
+    "parts": {
+     "post": {
+      "cpu": 171.91,
+      "card": null
+     },
+     "other": {
+      "cpu": 15.56,
+      "card": null
+     },
+     "worlds": {
+      "cpu": 7.93,
+      "card": null
+     },
+     "layers": {
+      "cpu": 3.27,
+      "card": null
+     },
+     "models": {
+      "cpu": 1.83,
+      "card": null
+     },
+     "sky": {
+      "cpu": 1.3,
+      "card": null
+     },
+     "render": {
+      "cpu": 1.25,
+      "card": null
+     },
+     "lights": {
+      "cpu": 0.08,
+      "card": null
+     },
+     "shadows": {
+      "cpu": 0.02,
+      "card": null
+     },
+     "weather": {
+      "cpu": 0.01,
+      "card": null
+     },
+     "ground": {
+      "cpu": 0.01,
+      "card": null
+     },
+     "scatter": {
+      "cpu": 0,
+      "card": null
+     },
+     "sea": {
+      "cpu": 0,
+      "card": null
+     },
+     "cab": {
+      "cpu": 0,
+      "card": null
+     }
+    },
+    "sections": {
+     "hud": 5.2,
+     "grid": 4.02,
+     "air": 0.51,
+     "craft": 0.19,
+     "prep": 0.08,
+     "gusts": 0.04,
+     "fauna": 0.03,
+     "redline": 0.03,
+     "aerostats": 0.02
+    },
+    "functions": {
+     "hud:drawHudAny": {
+      "ms": 5.204,
+      "calls": 1
+     },
+     "grid:gridSky": {
+      "ms": 4.022,
+      "calls": 1
+     },
+     "air:windShear": {
+      "ms": 0.363,
+      "calls": 210
+     },
+     "craft:flyStep": {
+      "ms": 0.189,
+      "calls": 1
+     },
+     "air:sampleAir": {
+      "ms": 0.144,
+      "calls": 212
+     },
+     "prep:prepTick": {
+      "ms": 0.078,
+      "calls": 1
+     },
+     "gusts:gustAt": {
+      "ms": 0.033,
+      "calls": 2
+     },
+     "aerostats:aerostatsOf": {
+      "ms": 0.015,
+      "calls": 9
+     },
+     "redline:redlineView": {
+      "ms": 0.011,
+      "calls": 1
+     },
+     "fauna:faunaGroupsNear": {
+      "ms": 0.007,
+      "calls": 1
+     },
+     "redline:redlineAir": {
+      "ms": 0.007,
+      "calls": 1
+     },
+     "gusts:gustShakeCam": {
+      "ms": 0.007,
+      "calls": 1
+     },
+     "fauna:membersOf": {
+      "ms": 0.007,
+      "calls": 1
+     },
+     "fauna:groupAt": {
+      "ms": 0.007,
+      "calls": 11
+     },
+     "aerostats:spireWorld": {
+      "ms": 0.007,
+      "calls": 8
+     },
+     "redline:redlineAccel": {
+      "ms": 0.007,
+      "calls": 1
+     },
+     "fauna:vesperPodsNear": {
+      "ms": 0.004,
+      "calls": 1
+     },
+     "air:airAt": {
+      "ms": 0.004,
+      "calls": 1
+     },
+     "redline:redlineTick": {
+      "ms": 0.004,
+      "calls": 1
+     },
+     "fauna:faunaNear": {
+      "ms": 0.004,
+      "calls": 1
+     }
+    },
+    "shot": "/tmp/claude-0/s/185946651600/scratchpad/dgp/pB/profile-deep40-grid-held.png",
+    "top": [
+     [
+      "(gc, all)",
+      12.276000000000002
+     ],
+     [
+      "(program and idle, all)",
+      868.7450000000002
+     ],
+     [
+      "present render/gpu/compose-gl.js:557",
+      201.82600000000008
+     ],
+     [
+      "g.fillRect flight/hudfont.js:154",
+      117.57999999999998
+     ],
+     [
+      "filmLook render/gpu/post-gl.js:1219",
+      105.70000000000003
+     ],
+     [
+      "fillRect :0",
+      42.708999999999996
+     ],
+     [
+      "activeTexture :0",
+      41.152
+     ],
+     [
+      "drawBuffers :0",
+      29.116000000000003
+     ],
+     [
+      "useProgram :0",
+      23.634999999999998
+     ],
+     [
+      "css render/gfx.js:22",
+      23.367
+     ],
+     [
+      "bindFramebuffer :0",
+      19.4
+     ],
+     [
+      "drawArrays :0",
+      18.864000000000004
+     ],
+     [
+      "sceneOnCard flight/render-post.js:1444",
+      16.701
+     ],
+     [
+      "prepare flight/haze.js:470",
+      16.491
+     ],
+     [
+      "bindTexture :0",
+      14.626
+     ],
+     [
+      "texSubImage2D :0",
+      14.41
+     ],
+     [
+      "line render/gfx.js:69",
+      14.318999999999999
+     ],
+     [
+      "scissor :0",
+      13.94
+     ],
+     [
+      "propsAt flight/haze.js:283",
+      12.953999999999999
+     ],
+     [
+      "bindBuffer :0",
+      12.584
+     ],
+     [
+      "figureLines flight/render.js:640",
+      11.794999999999998
+     ],
+     [
+      "viewport :0",
+      11.428
+     ],
+     [
+      "clear :0",
+      10.948
+     ],
+     [
+      "depthMask :0",
+      10.921
+     ],
+     [
+      "(anon) ui/pilot/hud.js:196",
+      10.790000000000001
+     ],
+     [
+      "uniform4fv :0",
+      10.571
+     ],
+     [
+      "uniform1i :0",
+      10.561000000000002
+     ],
+     [
+      "put flight/hud.js:1187",
+      10.513
+     ],
+     [
+      "at flight/planet-grid.js:130",
+      10.314999999999998
+     ],
+     [
+      "step ui/pilot.js:1289",
+      9.697
+     ],
+     [
+      "draw flight/gpu-fx-draw.js:54",
+      9.196
+     ],
+     [
+      "w :9",
+      8.75
+     ],
+     [
+      "disc flight/gpu-fx.js:62",
+      8.693
+     ],
+     [
+      "hudOpts ui/pilot/hud.js:132",
+      8.396999999999998
+     ],
+     [
+      "w bench/section-timer.js:97",
+      7.918
+     ],
+     [
+      "bindVertexArray :0",
+      7.346
+     ],
+     [
+      "smallPass render/gpu/post-gl.js:840",
+      7.135
+     ],
+     [
+      "bufferSubData :0",
+      6.974
+     ],
+     [
+      "(anon) flight/render.js:2573",
+      6.885999999999999
+     ],
+     [
+      "run flight/planet-grid.js:128",
+      6.682
+     ],
+     [
+      "skyGrid flight/planet-grid.js:85",
+      5.6899999999999995
+     ],
+     [
+      "blitFramebuffer :0",
+      5.586
+     ]
+    ]
+   },
+   {
+    "spot": "deep40",
+    "grid": true,
+    "mode": "live",
+    "alt": -39.98,
+    "frames": 29,
+    "gap": {
+     "median": 196,
+     "p90": 229.8
+    },
+    "js": {
+     "median": 181.9,
+     "mean": 186.79,
+     "p90": 218.6
+    },
+    "wait": 8.8,
+    "readbacks": 0,
+    "syncFrames": 0,
+    "cardFrames": 29,
+    "card": null,
+    "parts": {
+     "post": {
+      "cpu": 156.41,
+      "card": null
+     },
+     "other": {
+      "cpu": 15.92,
+      "card": null
+     },
+     "worlds": {
+      "cpu": 5.81,
+      "card": null
+     },
+     "layers": {
+      "cpu": 4.16,
+      "card": null
+     },
+     "render": {
+      "cpu": 1.48,
+      "card": null
+     },
+     "sky": {
+      "cpu": 1.34,
+      "card": null
+     },
+     "models": {
+      "cpu": 1.11,
+      "card": null
+     },
+     "lights": {
+      "cpu": 0.25,
+      "card": null
+     },
+     "shadows": {
+      "cpu": 0.21,
+      "card": null
+     },
+     "weather": {
+      "cpu": 0.04,
+      "card": null
+     },
+     "scatter": {
+      "cpu": 0.01,
+      "card": null
+     },
+     "cab": {
+      "cpu": 0.01,
+      "card": null
+     },
+     "ground": {
+      "cpu": 0,
+      "card": null
+     },
+     "sea": {
+      "cpu": 0,
+      "card": null
+     }
+    },
+    "sections": {
+     "hud": 5.75,
+     "grid": 3.4,
+     "air": 0.7,
+     "prep": 0.29,
+     "craft": 0.22,
+     "gusts": 0.16,
+     "fauna": 0.1,
+     "redline": 0.09
+    },
+    "functions": {
+     "hud:drawHudAny": {
+      "ms": 5.748,
+      "calls": 1
+     },
+     "grid:gridSky": {
+      "ms": 3.397,
+      "calls": 1
+     },
+     "air:sampleAir": {
+      "ms": 0.414,
+      "calls": 215.6
+     },
+     "prep:prepTick": {
+      "ms": 0.286,
+      "calls": 1
+     },
+     "air:windShear": {
+      "ms": 0.272,
+      "calls": 210
+     },
+     "craft:flyStep": {
+      "ms": 0.217,
+      "calls": 1
+     },
+     "gusts:gustAt": {
+      "ms": 0.152,
+      "calls": 2
+     },
+     "fauna:membersOf": {
+      "ms": 0.072,
+      "calls": 0.9
+     },
+     "redline:redlineAccel": {
+      "ms": 0.062,
+      "calls": 1
+     },
+     "redline:roughAir": {
+      "ms": 0.017,
+      "calls": 1
+     },
+     "air:airAt": {
+      "ms": 0.01,
+      "calls": 1
+     },
+     "fauna:faunaNear": {
+      "ms": 0.01,
+      "calls": 1
+     },
+     "gusts:gustShakeCam": {
+      "ms": 0.007,
+      "calls": 1
+     },
+     "redline:redlineTick": {
+      "ms": 0.007,
+      "calls": 1
+     },
+     "fauna:groupAt": {
+      "ms": 0.007,
+      "calls": 10
+     },
+     "redline:redlineAir": {
+      "ms": 0.007,
+      "calls": 1
+     },
+     "fauna:vesperPodsNear": {
+      "ms": 0.003,
+      "calls": 1
+     },
+     "fauna:faunaStep": {
+      "ms": 0.003,
+      "calls": 1
+     },
+     "fauna:faunaGroupsNear": {
+      "ms": 0.003,
+      "calls": 1
+     }
+    },
+    "shot": "/tmp/claude-0/s/185946651600/scratchpad/dgp/pB/profile-deep40-grid-live.png",
+    "top": [
+     [
+      "(gc, all)",
+      14.480999999999998
+     ],
+     [
+      "(program and idle, all)",
+      743.0199999999999
+     ],
+     [
+      "g.fillRect flight/hudfont.js:154",
+      121.20800000000006
+     ],
+     [
+      "present render/gpu/compose-gl.js:557",
+      120.56499999999996
+     ],
+     [
+      "fillRect :0",
+      87.87600000000002
+     ],
+     [
+      "filmLook render/gpu/post-gl.js:1219",
+      71.38299999999998
+     ],
+     [
+      "plumes flight/render.js:2527",
+      51.910000000000004
+     ],
+     [
+      "line render/gfx.js:69",
+      51.579
+     ],
+     [
+      "activeTexture :0",
+      33.448
+     ],
+     [
+      "bindFramebuffer :0",
+      20.711000000000002
+     ],
+     [
+      "cornerAt flight/giantflow.js:227",
+      20.206
+     ],
+     [
+      "readBuffer :0",
+      17.333
+     ],
+     [
+      "drawArrays :0",
+      16.767000000000003
+     ],
+     [
+      "drawBuffers :0",
+      15.282999999999998
+     ],
+     [
+      "clear :0",
+      14.785
+     ],
+     [
+      "useProgram :0",
+      14.77
+     ],
+     [
+      "bindTexture :0",
+      14.597000000000001
+     ],
+     [
+      "now :0",
+      13.422
+     ],
+     [
+      "vn3 flight/giantflow.js:61",
+      12.600999999999999
+     ],
+     [
+      "OFF_ASKED flight/planet-grid.js:17",
+      12.547
+     ],
+     [
+      "wisps flight/gpu-air-draw.js:293",
+      12.527000000000001
+     ],
+     [
+      "figureLines flight/render.js:640",
+      12.163999999999998
+     ],
+     [
+      "disc flight/gpu-fx.js:62",
+      12.078999999999997
+     ],
+     [
+      "ladder flight/hud.js:333",
+      11.149999999999999
+     ],
+     [
+      "at flight/planet-grid.js:130",
+      11.023
+     ],
+     [
+      "w :9",
+      10.834000000000001
+     ],
+     [
+      "text render/gfx.js:182",
+      9.163
+     ],
+     [
+      "bindVertexArray :0",
+      8.46
+     ],
+     [
+      "css render/gfx.js:22",
+      7.934
+     ],
+     [
+      "trafficAt flight/traffic.js:43",
+      7.811
+     ],
+     [
+      "uniform4fv :0",
+      7.693999999999999
+     ],
+     [
+      "groundUnder flight/world3d.js:557",
+      6.914000000000001
+     ],
+     [
+      "draw flight/gpu-fx-draw.js:54",
+      6.889
+     ],
+     [
+      "enable :0",
+      6.672000000000001
+     ],
+     [
+      "texSubImage2D :0",
+      6.575
+     ],
+     [
+      "bindBufferBase :0",
+      6.3420000000000005
+     ],
+     [
+      "shieldRings flight/hud.js:531",
+      6.313
+     ],
+     [
+      "inFx flight/render-post.js:1053",
+      6.226
+     ],
+     [
+      "halos flight/render.js:2872",
+      6.035
+     ],
+     [
+      "uniform1i :0",
+      5.958
+     ],
+     [
+      "frame render/app.js:209",
+      5.346
+     ],
+     [
+      "packFrame flight/gpu-air.js:48",
+      5.291
+     ]
+    ]
+   },
+   {
+    "spot": "storm68",
+    "grid": false,
+    "mode": "held",
+    "alt": -68,
+    "frames": 40,
+    "gap": {
+     "median": 137.6,
+     "p90": 172.7
+    },
+    "js": {
+     "median": 123.6,
+     "mean": 144.9,
+     "p90": 182.3
+    },
+    "wait": 7.41,
+    "readbacks": 0,
+    "syncFrames": 0,
+    "cardFrames": 40,
+    "card": null,
+    "parts": {
+     "post": {
+      "cpu": 107.67,
+      "card": null
+     },
+     "other": {
+      "cpu": 17.34,
+      "card": null
+     },
+     "worlds": {
+      "cpu": 6.8,
+      "card": null
+     },
+     "layers": {
+      "cpu": 4.96,
+      "card": null
+     },
+     "render": {
+      "cpu": 4.23,
+      "card": null
+     },
+     "models": {
+      "cpu": 2.41,
+      "card": null
+     },
+     "sky": {
+      "cpu": 1.02,
+      "card": null
+     },
+     "lights": {
+      "cpu": 0.35,
+      "card": null
+     },
+     "shadows": {
+      "cpu": 0.04,
+      "card": null
+     },
+     "weather": {
+      "cpu": 0.02,
+      "card": null
+     },
+     "ground": {
+      "cpu": 0.01,
+      "card": null
+     },
+     "sea": {
+      "cpu": 0.01,
+      "card": null
+     },
+     "scatter": {
+      "cpu": 0,
+      "card": null
+     },
+     "cab": {
+      "cpu": 0,
+      "card": null
+     }
+    },
+    "sections": {
+     "hud": 8.23,
+     "air": 0.55,
+     "craft": 0.25,
+     "redline": 0.09,
+     "prep": 0.08,
+     "fauna": 0.03,
+     "aerostats": 0.01,
+     "gusts": 0.01,
+     "grid": 0
+    },
+    "functions": {
+     "hud:drawHudAny": {
+      "ms": 8.232,
+      "calls": 1
+     },
+     "air:sampleAir": {
+      "ms": 0.345,
+      "calls": 212
+     },
+     "craft:flyStep": {
+      "ms": 0.245,
+      "calls": 1
+     },
+     "air:windShear": {
+      "ms": 0.187,
+      "calls": 210
+     },
+     "prep:prepTick": {
+      "ms": 0.077,
+      "calls": 1
+     },
+     "redline:redlineTick": {
+      "ms": 0.027,
+      "calls": 1
+     },
+     "redline:redlineAir": {
+      "ms": 0.023,
+      "calls": 1
+     },
+     "redline:redlineView": {
+      "ms": 0.02,
+      "calls": 1
+     },
+     "air:airAt": {
+      "ms": 0.013,
+      "calls": 1
+     },
+     "redline:redlineAccel": {
+      "ms": 0.012,
+      "calls": 1
+     },
+     "fauna:faunaGroupsNear": {
+      "ms": 0.01,
+      "calls": 1
+     },
+     "fauna:faunaStep": {
+      "ms": 0.005,
+      "calls": 1
+     },
+     "aerostats:spireWorld": {
+      "ms": 0.005,
+      "calls": 8
+     },
+     "gusts:gustAt": {
+      "ms": 0.005,
+      "calls": 2
+     },
+     "fauna:vesperPodsNear": {
+      "ms": 0.005,
+      "calls": 1
+     },
+     "redline:roughAir": {
+      "ms": 0.005,
+      "calls": 1
+     },
+     "air:turbulenceAt": {
+      "ms": 0.003,
+      "calls": 2
+     },
+     "fauna:faunaNear": {
+      "ms": 0.003,
+      "calls": 1
+     },
+     "grid:gridSky": {
+      "ms": 0.003,
+      "calls": 1
+     },
+     "fauna:groupAt": {
+      "ms": 0.002,
+      "calls": 9
+     },
+     "aerostats:aerostatsOf": {
+      "ms": 0.002,
+      "calls": 9
+     }
+    },
+    "shot": "/tmp/claude-0/s/185946651600/scratchpad/dgp/pB/profile-storm68-nogrid-held.png",
+    "top": [
+     [
+      "(gc, all)",
+      322.9290000000001
+     ],
+     [
+      "(program and idle, all)",
+      980.2540000000006
+     ],
+     [
+      "present render/gpu/compose-gl.js:557",
+      220.952
+     ],
+     [
+      "filmLook render/gpu/post-gl.js:1219",
+      175.44999999999993
+     ],
+     [
+      "g.fillRect flight/hudfont.js:154",
+      134.997
+     ],
+     [
+      "fillRect :0",
+      76.54299999999999
+     ],
+     [
+      "activeTexture :0",
+      44.86399999999999
+     ],
+     [
+      "uniform3fv :0",
+      36.233
+     ],
+     [
+      "(anon) flight/render.js:2573",
+      33.147999999999996
+     ],
+     [
+      "css render/gfx.js:22",
+      31.770999999999997
+     ],
+     [
+      "vn3 flight/giantflow.js:61",
+      29.768
+     ],
+     [
+      "texSubImage2D :0",
+      23.661
+     ],
+     [
+      "disc flight/gpu-fx.js:62",
+      21.488
+     ],
+     [
+      "bindTexture :0",
+      21.050000000000004
+     ],
+     [
+      "uniform1i :0",
+      19.872
+     ],
+     [
+      "cornerAt flight/giantflow.js:227",
+      19.539
+     ],
+     [
+      "bindFramebuffer :0",
+      19.322000000000003
+     ],
+     [
+      "drawBuffers :0",
+      17.31
+     ],
+     [
+      "readBuffer :0",
+      17.262
+     ],
+     [
+      "layoutPanel flight/msgpanel.js:102",
+      17.112000000000002
+     ],
+     [
+      "figureLines flight/render.js:640",
+      16.739
+     ],
+     [
+      "propsAt flight/haze.js:283",
+      16.422
+     ],
+     [
+      "line render/gfx.js:69",
+      14.683999999999997
+     ],
+     [
+      "useProgram :0",
+      14.174
+     ],
+     [
+      "rotate flight/world3d.js:41",
+      13.694000000000003
+     ],
+     [
+      "w :9",
+      13.483000000000002
+     ],
+     [
+      "jets flight/atmosphere.js:145",
+      13.157
+     ],
+     [
+      "h3 flight/giantflow.js:55",
+      12.459999999999999
+     ],
+     [
+      "clearRect :0",
+      11.953000000000001
+     ],
+     [
+      "shell flight/gpu-air.js:269",
+      11.706000000000001
+     ],
+     [
+      "w bench/section-timer.js:97",
+      11.158999999999999
+     ],
+     [
+      "step ui/haptics.js:297",
+      10.293
+     ],
+     [
+      "drawArrays :0",
+      10.285
+     ],
+     [
+      "text render/gfx.js:182",
+      9.991
+     ],
+     [
+      "bufferData :0",
+      9.49
+     ],
+     [
+      "uniform4f :0",
+      9.253
+     ],
+     [
+      "pixelEllipse render/gfx.js:202",
+      9.17
+     ],
+     [
+      "(anon) flight/world-prep.js:40",
+      9.146
+     ],
+     [
+      "plumes flight/render.js:2527",
+      8.56
+     ],
+     [
+      "getContext :0",
+      8.553
+     ],
+     [
+      "rows render/gpu/compose-gl.js:388",
+      8.155
+     ],
+     [
+      "flyStep flight/craft.js:289",
+      8.04
+     ]
+    ]
+   },
+   {
+    "spot": "storm68",
+    "grid": false,
+    "mode": "live",
+    "alt": -68.06,
+    "frames": 37,
+    "gap": {
+     "median": 158,
+     "p90": 182.8
+    },
+    "js": {
+     "median": 143.5,
+     "mean": 147.38,
+     "p90": 166.3
+    },
+    "wait": 7.59,
+    "readbacks": 0,
+    "syncFrames": 0,
+    "cardFrames": 37,
+    "card": null,
+    "parts": {
+     "post": {
+      "cpu": 115.33,
+      "card": null
+     },
+     "other": {
+      "cpu": 17.15,
+      "card": null
+     },
+     "worlds": {
+      "cpu": 8.19,
+      "card": null
+     },
+     "layers": {
+      "cpu": 2.85,
+      "card": null
+     },
+     "sky": {
+      "cpu": 1.73,
+      "card": null
+     },
+     "render": {
+      "cpu": 1.37,
+      "card": null
+     },
+     "models": {
+      "cpu": 0.58,
+      "card": null
+     },
+     "lights": {
+      "cpu": 0.05,
+      "card": null
+     },
+     "shadows": {
+      "cpu": 0.04,
+      "card": null
+     },
+     "ground": {
+      "cpu": 0.01,
+      "card": null
+     },
+     "weather": {
+      "cpu": 0.01,
+      "card": null
+     },
+     "cab": {
+      "cpu": 0.01,
+      "card": null
+     },
+     "scatter": {
+      "cpu": 0,
+      "card": null
+     },
+     "sea": {
+      "cpu": 0,
+      "card": null
+     }
+    },
+    "sections": {
+     "hud": 8.56,
+     "air": 0.82,
+     "margin": 0.61,
+     "fauna": 0.29,
+     "craft": 0.12,
+     "prep": 0.09,
+     "redline": 0.05,
+     "gusts": 0.02,
+     "aerostats": 0.01,
+     "grid": 0.01
+    },
+    "functions": {
+     "hud:drawHudAny": {
+      "ms": 8.559,
+      "calls": 1
+     },
+     "air:sampleAir": {
+      "ms": 0.689,
+      "calls": 224.9
+     },
+     "margin:escapeMargin": {
+      "ms": 0.605,
+      "calls": 0.3
+     },
+     "fauna:faunaStep": {
+      "ms": 0.246,
+      "calls": 1
+     },
+     "craft:flyStep": {
+      "ms": 0.124,
+      "calls": 1
+     },
+     "air:windShear": {
+      "ms": 0.114,
+      "calls": 210.7
+     },
+     "prep:prepTick": {
+      "ms": 0.095,
+      "calls": 1
+     },
+     "fauna:faunaNear": {
+      "ms": 0.03,
+      "calls": 1
+     },
+     "redline:redlineTick": {
+      "ms": 0.019,
+      "calls": 1
+     },
+     "gusts:gustAt": {
+      "ms": 0.016,
+      "calls": 2
+     },
+     "redline:redlineAir": {
+      "ms": 0.011,
+      "calls": 1
+     },
+     "gusts:gustShakeCam": {
+      "ms": 0.008,
+      "calls": 1
+     },
+     "redline:redlineAccel": {
+      "ms": 0.008,
+      "calls": 1
+     },
+     "fauna:faunaGroupsNear": {
+      "ms": 0.008,
+      "calls": 1
+     },
+     "redline:redlineView": {
+      "ms": 0.008,
+      "calls": 1
+     },
+     "air:airAt": {
+      "ms": 0.008,
+      "calls": 1
+     },
+     "aerostats:aerostatsOf": {
+      "ms": 0.005,
+      "calls": 9
+     },
+     "air:turbulenceAt": {
+      "ms": 0.005,
+      "calls": 2
+     },
+     "grid:gridSky": {
+      "ms": 0.005,
+      "calls": 1
+     },
+     "fauna:vesperPodsNear": {
+      "ms": 0.005,
+      "calls": 1
+     }
+    },
+    "shot": "/tmp/claude-0/s/185946651600/scratchpad/dgp/pB/profile-storm68-nogrid-live.png",
+    "top": [
+     [
+      "(gc, all)",
+      59.07500000000001
+     ],
+     [
+      "(program and idle, all)",
+      842.265
+     ],
+     [
+      "present render/gpu/compose-gl.js:557",
+      379.3629999999998
+     ],
+     [
+      "filmLook render/gpu/post-gl.js:1219",
+      152.17000000000004
+     ],
+     [
+      "g.fillRect flight/hudfont.js:154",
+      145.72699999999995
+     ],
+     [
+      "fillRect :0",
+      50.97700000000001
+     ],
+     [
+      "bindFramebuffer :0",
+      39.893
+     ],
+     [
+      "drawArrays :0",
+      38.805
+     ],
+     [
+      "bindTexture :0",
+      38.738
+     ],
+     [
+      "bindVertexArray :0",
+      36.254999999999995
+     ],
+     [
+      "useProgram :0",
+      35.649
+     ],
+     [
+      "text render/gfx.js:182",
+      31.937
+     ],
+     [
+      "css render/gfx.js:22",
+      28.825999999999997
+     ],
+     [
+      "cornerAt flight/giantflow.js:227",
+      25.32
+     ],
+     [
+      "uniform1i :0",
+      24.306000000000004
+     ],
+     [
+      "plumes flight/render.js:2527",
+      19.384
+     ],
+     [
+      "activeTexture :0",
+      19.234
+     ],
+     [
+      "enable :0",
+      19.18
+     ],
+     [
+      "uniform4fv :0",
+      17.96
+     ],
+     [
+      "readBuffer :0",
+      17.090999999999998
+     ],
+     [
+      "escapeMargin flight/redline.js:187",
+      16.785
+     ],
+     [
+      "bufferData :0",
+      15.939
+     ],
+     [
+      "bufferSubData :0",
+      13.205
+     ],
+     [
+      "drawBuffers :0",
+      13.036999999999999
+     ],
+     [
+      "now :0",
+      12.881999999999998
+     ],
+     [
+      "step ui/pilot.js:1289",
+      12.41
+     ],
+     [
+      "disc flight/gpu-fx.js:62",
+      11.476999999999999
+     ],
+     [
+      "line render/gfx.js:69",
+      11.366
+     ],
+     [
+      "viewport :0",
+      10.996
+     ],
+     [
+      "texSubImage2D :0",
+      10.948
+     ],
+     [
+      "(anon) flight/hudtiles.js:123",
+      9.388
+     ],
+     [
+      "cloudBands flight/atmosphere.js:87",
+      9.342
+     ],
+     [
+      "swayOf flight/fauna.js:209",
+      8.949
+     ],
+     [
+      "sunRadii flight/craft.js:90",
+      8.016
+     ],
+     [
+      "uniform3fv :0",
+      7.873
+     ],
+     [
+      "requestAnimationFrame :0",
+      7.516000000000001
+     ],
+     [
+      "worlds0 flight/render-post.js:1281",
+      7.115
+     ],
+     [
+      "four render/gfx.js:207",
+      6.946
+     ],
+     [
+      "shell flight/gpu-air.js:269",
+      6.7459999999999996
+     ],
+     [
+      "textWidth render/gfx.js:226",
+      6.2299999999999995
+     ],
+     [
+      "flashSources flight/gpu-air.js:216",
+      6.218
+     ],
+     [
+      "propsAt flight/haze.js:283",
+      5.938
+     ]
+    ]
+   },
+   {
+    "spot": "storm68",
+    "grid": true,
+    "mode": "held",
+    "alt": -68,
+    "frames": 42,
+    "gap": {
+     "median": 137.1,
+     "p90": 174.3
+    },
+    "js": {
+     "median": 122.4,
+     "mean": 125.08,
+     "p90": 140.4
+    },
+    "wait": 8.14,
+    "readbacks": 0,
+    "syncFrames": 0,
+    "cardFrames": 42,
+    "card": null,
+    "parts": {
+     "post": {
+      "cpu": 93.18,
+      "card": null
+     },
+     "other": {
+      "cpu": 17.17,
+      "card": null
+     },
+     "worlds": {
+      "cpu": 6.19,
+      "card": null
+     },
+     "layers": {
+      "cpu": 3.46,
+      "card": null
+     },
+     "models": {
+      "cpu": 1.76,
+      "card": null
+     },
+     "render": {
+      "cpu": 1.56,
+      "card": null
+     },
+     "sky": {
+      "cpu": 1.5,
+      "card": null
+     },
+     "lights": {
+      "cpu": 0.08,
+      "card": null
+     },
+     "shadows": {
+      "cpu": 0.07,
+      "card": null
+     },
+     "weather": {
+      "cpu": 0.04,
+      "card": null
+     },
+     "ground": {
+      "cpu": 0,
+      "card": null
+     },
+     "sea": {
+      "cpu": 0,
+      "card": null
+     },
+     "scatter": {
+      "cpu": 0,
+      "card": null
+     },
+     "cab": {
+      "cpu": 0,
+      "card": null
+     }
+    },
+    "sections": {
+     "hud": 7.81,
+     "grid": 3.46,
+     "air": 0.81,
+     "craft": 0.35,
+     "prep": 0.1,
+     "gusts": 0.06,
+     "aerostats": 0.04,
+     "redline": 0.04,
+     "fauna": 0.03
+    },
+    "functions": {
+     "hud:drawHudAny": {
+      "ms": 7.81,
+      "calls": 1
+     },
+     "grid:gridSky": {
+      "ms": 3.457,
+      "calls": 1
+     },
+     "air:sampleAir": {
+      "ms": 0.629,
+      "calls": 212
+     },
+     "craft:flyStep": {
+      "ms": 0.355,
+      "calls": 1
+     },
+     "air:windShear": {
+      "ms": 0.16,
+      "calls": 210
+     },
+     "prep:prepTick": {
+      "ms": 0.1,
+      "calls": 1
+     },
+     "gusts:gustAt": {
+      "ms": 0.055,
+      "calls": 2
+     },
+     "aerostats:spireWorld": {
+      "ms": 0.031,
+      "calls": 8
+     },
+     "redline:redlineView": {
+      "ms": 0.021,
+      "calls": 1
+     },
+     "air:airAt": {
+      "ms": 0.017,
+      "calls": 1
+     },
+     "aerostats:aerostatsOf": {
+      "ms": 0.01,
+      "calls": 9
+     },
+     "fauna:vesperPodsNear": {
+      "ms": 0.01,
+      "calls": 1
+     },
+     "redline:redlineTick": {
+      "ms": 0.01,
+      "calls": 1
+     },
+     "redline:redlineAir": {
+      "ms": 0.007,
+      "calls": 1
+     },
+     "gusts:gustShakeCam": {
+      "ms": 0.007,
+      "calls": 1
+     },
+     "fauna:faunaStep": {
+      "ms": 0.005,
+      "calls": 1
+     },
+     "fauna:faunaNear": {
+      "ms": 0.005,
+      "calls": 1
+     },
+     "fauna:groupAt": {
+      "ms": 0.005,
+      "calls": 8
+     },
+     "fauna:faunaGroupsNear": {
+      "ms": 0.005,
+      "calls": 1
+     },
+     "redline:redlineAccel": {
+      "ms": 0.002,
+      "calls": 1
+     },
+     "air:turbulenceAt": {
+      "ms": 0.002,
+      "calls": 2
+     }
+    },
+    "shot": "/tmp/claude-0/s/185946651600/scratchpad/dgp/pB/profile-storm68-grid-held.png",
+    "top": [
+     [
+      "(gc, all)",
+      25.875
+     ],
+     [
+      "(program and idle, all)",
+      847.8090000000001
+     ],
+     [
+      "present render/gpu/compose-gl.js:557",
+      263.99
+     ],
+     [
+      "g.fillRect flight/hudfont.js:154",
+      216.57400000000007
+     ],
+     [
+      "fillRect :0",
+      97.27700000000004
+     ],
+     [
+      "filmLook render/gpu/post-gl.js:1219",
+      89.22000000000004
+     ],
+     [
+      "text render/gfx.js:182",
+      54.964000000000006
+     ],
+     [
+      "line render/gfx.js:69",
+      33.185
+     ],
+     [
+      "activeTexture :0",
+      32.419
+     ],
+     [
+      "bindFramebuffer :0",
+      31.554
+     ],
+     [
+      "bindTexture :0",
+      30.040999999999993
+     ],
+     [
+      "drawArrays :0",
+      28.700999999999993
+     ],
+     [
+      "css render/gfx.js:22",
+      26.72
+     ],
+     [
+      "plumes flight/render.js:2527",
+      24.682000000000002
+     ],
+     [
+      "drawBuffers :0",
+      24.004999999999995
+     ],
+     [
+      "uniform1i :0",
+      21.334000000000003
+     ],
+     [
+      "cornerAt flight/giantflow.js:227",
+      19.664999999999996
+     ],
+     [
+      "rows render/gpu/compose-gl.js:388",
+      16.527
+     ],
+     [
+      "hudOpts ui/pilot/hud.js:132",
+      16.344
+     ],
+     [
+      "cloudBands flight/atmosphere.js:87",
+      15.594000000000001
+     ],
+     [
+      "disable :0",
+      15.330000000000002
+     ],
+     [
+      "gridSky flight/hud.js:304",
+      15.239
+     ],
+     [
+      "smallPass render/gpu/post-gl.js:840",
+      15.124999999999998
+     ],
+     [
+      "shell flight/gpu-air.js:269",
+      14.871999999999998
+     ],
+     [
+      "drawHud flight/hud.js:1181",
+      14.564999999999998
+     ],
+     [
+      "uniform3fv :0",
+      13.745999999999999
+     ],
+     [
+      "draw flight/gpu-fx-draw.js:54",
+      13.476999999999997
+     ],
+     [
+      "texSubImage2D :0",
+      13.264
+     ],
+     [
+      "useProgram :0",
+      12.158999999999999
+     ],
+     [
+      "bufferData :0",
+      12.155000000000001
+     ],
+     [
+      "now :0",
+      12.07
+     ],
+     [
+      "vn3 flight/giantflow.js:61",
+      11.247999999999998
+     ],
+     [
+      "(anon) flight/render.js:2573",
+      10.623
+     ],
+     [
+      "draw flight/gpu-sky.js:147",
+      10.394
+     ],
+     [
+      "readBuffer :0",
+      9.837000000000002
+     ],
+     [
+      "rotate flight/world3d.js:41",
+      9.687999999999999
+     ],
+     [
+      "xf flight/render.js:2557",
+      9.592999999999998
+     ],
+     [
+      "enable :0",
+      9.414
+     ],
+     [
+      "packWisps flight/gpu-air.js:259",
+      9.136000000000001
+     ],
+     [
+      "viewport :0",
+      8.712
+     ],
+     [
+      "skyPoint flight/gpu-sky.js:15",
+      8.628
+     ],
+     [
+      "(anon) flight/render-post.js:1290",
+      7.8149999999999995
+     ]
+    ]
+   },
+   {
+    "spot": "storm68",
+    "grid": true,
+    "mode": "live",
+    "alt": -68.07,
+    "frames": 40,
+    "gap": {
+     "median": 150.5,
+     "p90": 176.4
+    },
+    "js": {
+     "median": 134.4,
+     "mean": 135.45,
+     "p90": 160.9
+    },
+    "wait": 7.78,
+    "readbacks": 0,
+    "syncFrames": 0,
+    "cardFrames": 40,
+    "card": null,
+    "parts": {
+     "post": {
+      "cpu": 102.91,
+      "card": null
+     },
+     "other": {
+      "cpu": 17.31,
+      "card": null
+     },
+     "worlds": {
+      "cpu": 7.11,
+      "card": null
+     },
+     "layers": {
+      "cpu": 3.22,
+      "card": null
+     },
+     "render": {
+      "cpu": 1.74,
+      "card": null
+     },
+     "sky": {
+      "cpu": 1.51,
+      "card": null
+     },
+     "models": {
+      "cpu": 1.45,
+      "card": null
+     },
+     "weather": {
+      "cpu": 0.08,
+      "card": null
+     },
+     "lights": {
+      "cpu": 0.06,
+      "card": null
+     },
+     "shadows": {
+      "cpu": 0.02,
+      "card": null
+     },
+     "ground": {
+      "cpu": 0.01,
+      "card": null
+     },
+     "scatter": {
+      "cpu": 0,
+      "card": null
+     },
+     "sea": {
+      "cpu": 0,
+      "card": null
+     },
+     "cab": {
+      "cpu": 0,
+      "card": null
+     }
+    },
+    "sections": {
+     "hud": 7.18,
+     "grid": 3.09,
+     "air": 0.67,
+     "margin": 0.32,
+     "prep": 0.15,
+     "craft": 0.1,
+     "redline": 0.08,
+     "fauna": 0.04,
+     "aerostats": 0.02,
+     "gusts": 0.02
+    },
+    "functions": {
+     "hud:drawHudAny": {
+      "ms": 7.185,
+      "calls": 1
+     },
+     "grid:gridSky": {
+      "ms": 3.085,
+      "calls": 1
+     },
+     "air:sampleAir": {
+      "ms": 0.41,
+      "calls": 221.5
+     },
+     "margin:escapeMargin": {
+      "ms": 0.32,
+      "calls": 0.3
+     },
+     "air:windShear": {
+      "ms": 0.258,
+      "calls": 210
+     },
+     "prep:prepTick": {
+      "ms": 0.153,
+      "calls": 1
+     },
+     "craft:flyStep": {
+      "ms": 0.097,
+      "calls": 1
+     },
+     "redline:redlineView": {
+      "ms": 0.058,
+      "calls": 1
+     },
+     "fauna:vesperPodsNear": {
+      "ms": 0.033,
+      "calls": 1
+     },
+     "gusts:gustAt": {
+      "ms": 0.018,
+      "calls": 2
+     },
+     "aerostats:spireWorld": {
+      "ms": 0.017,
+      "calls": 8
+     },
+     "redline:redlineTick": {
+      "ms": 0.008,
+      "calls": 1
+     },
+     "aerostats:aerostatNear": {
+      "ms": 0.007,
+      "calls": 1
+     },
+     "redline:redlineAir": {
+      "ms": 0.007,
+      "calls": 1
+     },
+     "air:airAt": {
+      "ms": 0.005,
+      "calls": 1
+     },
+     "redline:redlineSteer": {
+      "ms": 0.005,
+      "calls": 1
+     },
+     "fauna:faunaStep": {
+      "ms": 0.005,
+      "calls": 1
+     },
+     "air:turbulenceAt": {
+      "ms": 0.003,
+      "calls": 2
+     },
+     "gusts:gustShakeCam": {
+      "ms": 0.003,
+      "calls": 1
+     },
+     "fauna:faunaGroupsNear": {
+      "ms": 0.002,
+      "calls": 1
+     },
+     "redline:redlineAccel": {
+      "ms": 0.002,
+      "calls": 1
+     }
+    },
+    "shot": "/tmp/claude-0/s/185946651600/scratchpad/dgp/pB/profile-storm68-grid-live.png",
+    "top": [
+     [
+      "(gc, all)",
+      50.327
+     ],
+     [
+      "(program and idle, all)",
+      866.8279999999997
+     ],
+     [
+      "present render/gpu/compose-gl.js:557",
+      260.305
+     ],
+     [
+      "g.fillRect flight/hudfont.js:154",
+      225.39899999999983
+     ],
+     [
+      "filmLook render/gpu/post-gl.js:1219",
+      152.501
+     ],
+     [
+      "fillRect :0",
+      60.032
+     ],
+     [
+      "activeTexture :0",
+      41.516000000000005
+     ],
+     [
+      "bindTexture :0",
+      40.62500000000001
+     ],
+     [
+      "useProgram :0",
+      38.509
+     ],
+     [
+      "bindFramebuffer :0",
+      34.609
+     ],
+     [
+      "drawArrays :0",
+      31.713
+     ],
+     [
+      "uniform1i :0",
+      29.715999999999998
+     ],
+     [
+      "css render/gfx.js:22",
+      27.441999999999997
+     ],
+     [
+      "line render/gfx.js:69",
+      27.150999999999996
+     ],
+     [
+      "plumes flight/render.js:2527",
+      23.215999999999998
+     ],
+     [
+      "shell flight/gpu-air.js:269",
+      19.067999999999998
+     ],
+     [
+      "jets flight/atmosphere.js:145",
+      18.663
+     ],
+     [
+      "disable :0",
+      18.59
+     ],
+     [
+      "texSubImage2D :0",
+      16.744
+     ],
+     [
+      "uniform3fv :0",
+      15.174
+     ],
+     [
+      "scissor :0",
+      15.108999999999998
+     ],
+     [
+      "hullArc flight/hud.js:739",
+      13.105
+     ],
+     [
+      "at flight/planet-grid.js:130",
+      12.044999999999998
+     ],
+     [
+      "draw flight/gpu-sky.js:147",
+      11.592
+     ],
+     [
+      "now :0",
+      11.327000000000002
+     ],
+     [
+      "hooks.frame ui/pilot.js:1826",
+      10.961000000000002
+     ],
+     [
+      "uniform4fv :0",
+      10.535
+     ],
+     [
+      "step ui/pilot.js:1289",
+      10.5
+     ],
+     [
+      "cornerAt flight/giantflow.js:227",
+      10.471000000000002
+     ],
+     [
+      "hudOpts ui/pilot/hud.js:132",
+      10.154
+     ],
+     [
+      "bindVertexArray :0",
+      9.392
+     ],
+     [
+      "uniform4f :0",
+      9.081
+     ],
+     [
+      "w :9",
+      8.61
+     ],
+     [
+      "drawRedline flight/redline-hud.js:24",
+      8.589
+     ],
+     [
+      "bindBuffer :0",
+      8.303
+     ],
+     [
+      "drawBuffers :0",
+      8.077
+     ],
+     [
+      "planetshineOf flight/render-post.js:1595",
+      7.779
+     ],
+     [
+      "rows render/gpu/compose-gl.js:388",
+      7.632
+     ],
+     [
+      "worlds0 flight/render-post.js:1281",
+      7.537
+     ],
+     [
+      "frame render/app.js:209",
+      7.419
+     ],
+     [
+      "h3 flight/giantflow.js:55",
+      7.366
+     ],
+     [
+      "horizonMarks flight/hud.js:270",
+      7.304
+     ]
+    ]
+   },
+   {
+    "spot": "deep84",
+    "grid": false,
+    "mode": "held",
+    "alt": -84,
+    "frames": 48,
+    "gap": {
+     "median": 121.9,
+     "p90": 154.8
+    },
+    "js": {
+     "median": 108.1,
+     "mean": 111.33,
+     "p90": 144.6
+    },
+    "wait": 7.1,
+    "readbacks": 0,
+    "syncFrames": 0,
+    "cardFrames": 48,
+    "card": null,
+    "parts": {
+     "post": {
+      "cpu": 85.42,
+      "card": null
+     },
+     "other": {
+      "cpu": 13.51,
+      "card": null
+     },
+     "worlds": {
+      "cpu": 4.14,
+      "card": null
+     },
+     "layers": {
+      "cpu": 3.94,
+      "card": null
+     },
+     "render": {
+      "cpu": 1.48,
+      "card": null
+     },
+     "models": {
+      "cpu": 1.43,
+      "card": null
+     },
+     "sky": {
+      "cpu": 1.17,
+      "card": null
+     },
+     "lights": {
+      "cpu": 0.1,
+      "card": null
+     },
+     "shadows": {
+      "cpu": 0.04,
+      "card": null
+     },
+     "weather": {
+      "cpu": 0.03,
+      "card": null
+     },
+     "ground": {
+      "cpu": 0.01,
+      "card": null
+     },
+     "scatter": {
+      "cpu": 0,
+      "card": null
+     },
+     "sea": {
+      "cpu": 0,
+      "card": null
+     },
+     "cab": {
+      "cpu": 0,
+      "card": null
+     }
+    },
+    "sections": {
+     "hud": 7.45,
+     "air": 0.58,
+     "prep": 0.2,
+     "craft": 0.09,
+     "aerostats": 0.08,
+     "redline": 0.08,
+     "grid": 0.04,
+     "gusts": 0.03,
+     "fauna": 0.02
+    },
+    "functions": {
+     "hud:drawHudAny": {
+      "ms": 7.454,
+      "calls": 1
+     },
+     "air:sampleAir": {
+      "ms": 0.306,
+      "calls": 212
+     },
+     "air:windShear": {
+      "ms": 0.262,
+      "calls": 210
+     },
+     "prep:prepTick": {
+      "ms": 0.196,
+      "calls": 1
+     },
+     "craft:flyStep": {
+      "ms": 0.085,
+      "calls": 1
+     },
+     "aerostats:spireWorld": {
+      "ms": 0.071,
+      "calls": 8
+     },
+     "grid:gridSky": {
+      "ms": 0.037,
+      "calls": 1
+     },
+     "redline:redlineSteer": {
+      "ms": 0.035,
+      "calls": 1
+     },
+     "gusts:gustAt": {
+      "ms": 0.029,
+      "calls": 2
+     },
+     "redline:redlineView": {
+      "ms": 0.015,
+      "calls": 1
+     },
+     "fauna:vesperPodsNear": {
+      "ms": 0.01,
+      "calls": 1
+     },
+     "redline:redlineTick": {
+      "ms": 0.01,
+      "calls": 1
+     },
+     "redline:redlineAir": {
+      "ms": 0.006,
+      "calls": 1
+     },
+     "air:airAt": {
+      "ms": 0.006,
+      "calls": 1
+     },
+     "air:turbulenceAt": {
+      "ms": 0.006,
+      "calls": 2
+     },
+     "redline:redlineAccel": {
+      "ms": 0.004,
+      "calls": 1
+     },
+     "aerostats:aerostatsOf": {
+      "ms": 0.004,
+      "calls": 9
+     },
+     "redline:roughAir": {
+      "ms": 0.004,
+      "calls": 1
+     },
+     "aerostats:aerostatNear": {
+      "ms": 0.004,
+      "calls": 1
+     },
+     "fauna:faunaGroupsNear": {
+      "ms": 0.002,
+      "calls": 1
+     },
+     "fauna:faunaNear": {
+      "ms": 0.002,
+      "calls": 1
+     },
+     "fauna:groupAt": {
+      "ms": 0.002,
+      "calls": 8
+     },
+     "gusts:gustShakeCam": {
+      "ms": 0.002,
+      "calls": 1
+     }
+    },
+    "shot": "/tmp/claude-0/s/185946651600/scratchpad/dgp/pB/profile-deep84-nogrid-held.png",
+    "top": [
+     [
+      "(gc, all)",
+      19.634
+     ],
+     [
+      "(program and idle, all)",
+      912.01
+     ],
+     [
+      "present render/gpu/compose-gl.js:557",
+      284.56299999999993
+     ],
+     [
+      "g.fillRect flight/hudfont.js:154",
+      183.319
+     ],
+     [
+      "filmLook render/gpu/post-gl.js:1219",
+      138.08100000000005
+     ],
+     [
+      "fillRect :0",
+      88.231
+     ],
+     [
+      "bindTexture :0",
+      51.275999999999996
+     ],
+     [
+      "text render/gfx.js:182",
+      42.638999999999996
+     ],
+     [
+      "add flight/world3d.js:31",
+      30.747
+     ],
+     [
+      "activeTexture :0",
+      25.694
+     ],
+     [
+      "uniform4f :0",
+      24.367
+     ],
+     [
+      "css render/gfx.js:22",
+      23.625
+     ],
+     [
+      "rotate flight/world3d.js:41",
+      21.890999999999995
+     ],
+     [
+      "propsAt flight/haze.js:283",
+      21.624
+     ],
+     [
+      "plumes flight/render.js:2527",
+      20.817999999999998
+     ],
+     [
+      "vn3 flight/giantflow.js:61",
+      20.462
+     ],
+     [
+      "shell flight/gpu-air.js:269",
+      17.719000000000005
+     ],
+     [
+      "xf flight/render.js:2557",
+      17.596
+     ],
+     [
+      "skyPoint flight/gpu-sky.js:15",
+      17.293999999999997
+     ],
+     [
+      "drawBuffers :0",
+      17.183
+     ],
+     [
+      "uniform1i :0",
+      16.546
+     ],
+     [
+      "bindFramebuffer :0",
+      16.331
+     ],
+     [
+      "useProgram :0",
+      16.119999999999997
+     ],
+     [
+      "line render/gfx.js:69",
+      15.338
+     ],
+     [
+      "bindVertexArray :0",
+      14.768999999999998
+     ],
+     [
+      "texSubImage2D :0",
+      14.464
+     ],
+     [
+      "draw flight/gpu-fx-draw.js:54",
+      14.433000000000002
+     ],
+     [
+      "depthMask :0",
+      14.123999999999999
+     ],
+     [
+      "drawArrays :0",
+      13.131
+     ],
+     [
+      "layoutPanel flight/msgpanel.js:102",
+      12.563
+     ],
+     [
+      "jets flight/atmosphere.js:145",
+      12.458
+     ],
+     [
+      "drawHudAny flight/hudstyles/index.js:23",
+      11.861
+     ],
+     [
+      "M flight/hudfont.js:153",
+      11.594000000000001
+     ],
+     [
+      "cornerAt flight/giantflow.js:227",
+      11.254999999999999
+     ],
+     [
+      "panelModel flight/msgpanel.js:76",
+      10.841000000000001
+     ],
+     [
+      "airSpecks flight/render.js:2709",
+      10.208
+     ],
+     [
+      "readBuffer :0",
+      9.351
+     ],
+     [
+      "(anon) flight/render.js:2573",
+      9.169
+     ],
+     [
+      "rows render/gpu/compose-gl.js:388",
+      8.872
+     ],
+     [
+      "draw flight/gpu-sky.js:147",
+      8.129999999999999
+     ],
+     [
+      "h3 flight/giantflow.js:55",
+      7.318
+     ],
+     [
+      "uniform3fv :0",
+      6.998
+     ]
+    ]
+   },
+   {
+    "spot": "deep84",
+    "grid": false,
+    "mode": "live",
+    "alt": -84.56,
+    "frames": 44,
+    "gap": {
+     "median": 138.5,
+     "p90": 153.3
+    },
+    "js": {
+     "median": 126.4,
+     "mean": 122.66,
+     "p90": 141.7
+    },
+    "wait": 6.8,
+    "readbacks": 0,
+    "syncFrames": 0,
+    "cardFrames": 44,
+    "card": null,
+    "parts": {
+     "post": {
+      "cpu": 96.73,
+      "card": null
+     },
+     "other": {
+      "cpu": 13.6,
+      "card": null
+     },
+     "worlds": {
+      "cpu": 4.8,
+      "card": null
+     },
+     "layers": {
+      "cpu": 2.56,
+      "card": null
+     },
+     "render": {
+      "cpu": 1.99,
+      "card": null
+     },
+     "models": {
+      "cpu": 1.56,
+      "card": null
+     },
+     "sky": {
+      "cpu": 1.16,
+      "card": null
+     },
+     "ground": {
+      "cpu": 0.1,
+      "card": null
+     },
+     "lights": {
+      "cpu": 0.07,
+      "card": null
+     },
+     "shadows": {
+      "cpu": 0.02,
+      "card": null
+     },
+     "weather": {
+      "cpu": 0,
+      "card": null
+     },
+     "sea": {
+      "cpu": 0,
+      "card": null
+     },
+     "scatter": {
+      "cpu": 0,
+      "card": null
+     },
+     "cab": {
+      "cpu": 0,
+      "card": null
+     }
+    },
+    "sections": {
+     "hud": 6.63,
+     "margin": 0.58,
+     "air": 0.47,
+     "craft": 0.28,
+     "redline": 0.08,
+     "prep": 0.07,
+     "fauna": 0.06,
+     "gusts": 0.02,
+     "aerostats": 0.01,
+     "grid": 0
+    },
+    "functions": {
+     "hud:drawHudAny": {
+      "ms": 6.627,
+      "calls": 1
+     },
+     "margin:escapeMargin": {
+      "ms": 0.575,
+      "calls": 0.3
+     },
+     "craft:flyStep": {
+      "ms": 0.275,
+      "calls": 1
+     },
+     "air:windShear": {
+      "ms": 0.22,
+      "calls": 210
+     },
+     "air:sampleAir": {
+      "ms": 0.216,
+      "calls": 238.1
+     },
+     "prep:prepTick": {
+      "ms": 0.066,
+      "calls": 1
+     },
+     "redline:redlineAir": {
+      "ms": 0.048,
+      "calls": 1
+     },
+     "air:turbulenceAt": {
+      "ms": 0.023,
+      "calls": 2
+     },
+     "fauna:vesperPodsNear": {
+      "ms": 0.018,
+      "calls": 1
+     },
+     "fauna:faunaGroupsNear": {
+      "ms": 0.016,
+      "calls": 1
+     },
+     "fauna:faunaNear": {
+      "ms": 0.014,
+      "calls": 1
+     },
+     "redline:redlineTick": {
+      "ms": 0.011,
+      "calls": 1
+     },
+     "gusts:gustAt": {
+      "ms": 0.011,
+      "calls": 2
+     },
+     "air:airAt": {
+      "ms": 0.011,
+      "calls": 1
+     },
+     "redline:redlineView": {
+      "ms": 0.009,
+      "calls": 1
+     },
+     "redline:redlineAccel": {
+      "ms": 0.009,
+      "calls": 1
+     },
+     "gusts:gustShakeCam": {
+      "ms": 0.007,
+      "calls": 1
+     },
+     "fauna:faunaStep": {
+      "ms": 0.007,
+      "calls": 1
+     },
+     "aerostats:aerostatsOf": {
+      "ms": 0.005,
+      "calls": 9
+     },
+     "aerostats:spireWorld": {
+      "ms": 0.005,
+      "calls": 8
+     },
+     "redline:redlineSteer": {
+      "ms": 0.002,
+      "calls": 1
+     },
+     "grid:gridSky": {
+      "ms": 0.002,
+      "calls": 1
+     },
+     "fauna:groupAt": {
+      "ms": 0.002,
+      "calls": 8
+     }
+    },
+    "shot": "/tmp/claude-0/s/185946651600/scratchpad/dgp/pB/profile-deep84-nogrid-live.png",
+    "top": [
+     [
+      "(gc, all)",
+      24.524
+     ],
+     [
+      "(program and idle, all)",
+      971.1540000000006
+     ],
+     [
+      "present render/gpu/compose-gl.js:557",
+      373.1719999999997
+     ],
+     [
+      "filmLook render/gpu/post-gl.js:1219",
+      135.87499999999997
+     ],
+     [
+      "g.fillRect flight/hudfont.js:154",
+      127.81799999999994
+     ],
+     [
+      "fillRect :0",
+      60.471999999999994
+     ],
+     [
+      "bindTexture :0",
+      50.274
+     ],
+     [
+      "activeTexture :0",
+      40.522999999999996
+     ],
+     [
+      "drawArrays :0",
+      29.368
+     ],
+     [
+      "line render/gfx.js:69",
+      26.788999999999994
+     ],
+     [
+      "css render/gfx.js:22",
+      26.076
+     ],
+     [
+      "text render/gfx.js:182",
+      25.943
+     ],
+     [
+      "escapeMargin flight/redline.js:187",
+      25.609999999999996
+     ],
+     [
+      "useProgram :0",
+      20.249
+     ],
+     [
+      "bindFramebuffer :0",
+      19.538
+     ],
+     [
+      "rotate flight/world3d.js:41",
+      18.141000000000002
+     ],
+     [
+      "drawBuffers :0",
+      17.734
+     ],
+     [
+      "texSubImage2D :0",
+      17.345999999999997
+     ],
+     [
+      "M flight/hudfont.js:153",
+      16.416
+     ],
+     [
+      "rows render/gpu/compose-gl.js:388",
+      15.358000000000002
+     ],
+     [
+      "propsAt flight/haze.js:283",
+      13.699
+     ],
+     [
+      "now :0",
+      13.279
+     ],
+     [
+      "shell flight/gpu-air.js:269",
+      13.135000000000002
+     ],
+     [
+      "plumes flight/render.js:2527",
+      12.870000000000001
+     ],
+     [
+      "jets flight/atmosphere.js:145",
+      12.345999999999997
+     ],
+     [
+      "bufferData :0",
+      12.325000000000001
+     ],
+     [
+      "vn3 flight/giantflow.js:61",
+      12.2
+     ],
+     [
+      "beginBasis walk/raster.js:44",
+      11.842
+     ],
+     [
+      "setItem :0",
+      11.693000000000001
+     ],
+     [
+      "uniform4fv :0",
+      11.396999999999998
+     ],
+     [
+      "uniform4f :0",
+      11.11
+     ],
+     [
+      "w :9",
+      10.330999999999998
+     ],
+     [
+      "put render/gfx.js:206",
+      9.873
+     ],
+     [
+      "w bench/section-timer.js:97",
+      9.836
+     ],
+     [
+      "cornerAt flight/giantflow.js:227",
+      9.803999999999998
+     ],
+     [
+      "uniform1i :0",
+      9.093
+     ],
+     [
+      "h3 flight/giantflow.js:55",
+      9.023
+     ],
+     [
+      "scissor :0",
+      8.929
+     ],
+     [
+      "uniform3fv :0",
+      8.921999999999999
+     ],
+     [
+      "enable :0",
+      8.906
+     ],
+     [
+      "skyPoint flight/gpu-sky.js:15",
+      8.602
+     ],
+     [
+      "commit render/gpu/frame.js:275",
+      7.598
+     ]
+    ]
+   },
+   {
+    "spot": "deep84",
+    "grid": true,
+    "mode": "held",
+    "alt": -84,
+    "frames": 48,
+    "gap": {
+     "median": 127.8,
+     "p90": 140.4
+    },
+    "js": {
+     "median": 113,
+     "mean": 111.37,
+     "p90": 126.2
+    },
+    "wait": 8.21,
+    "readbacks": 0,
+    "syncFrames": 0,
+    "cardFrames": 48,
+    "card": null,
+    "parts": {
+     "post": {
+      "cpu": 84.47,
+      "card": null
+     },
+     "other": {
+      "cpu": 15.26,
+      "card": null
+     },
+     "worlds": {
+      "cpu": 4.74,
+      "card": null
+     },
+     "layers": {
+      "cpu": 2.92,
+      "card": null
+     },
+     "render": {
+      "cpu": 1.88,
+      "card": null
+     },
+     "models": {
+      "cpu": 1.29,
+      "card": null
+     },
+     "sky": {
+      "cpu": 0.57,
+      "card": null
+     },
+     "lights": {
+      "cpu": 0.12,
+      "card": null
+     },
+     "shadows": {
+      "cpu": 0.05,
+      "card": null
+     },
+     "ground": {
+      "cpu": 0.01,
+      "card": null
+     },
+     "weather": {
+      "cpu": 0.01,
+      "card": null
+     },
+     "sea": {
+      "cpu": 0,
+      "card": null
+     },
+     "scatter": {
+      "cpu": 0,
+      "card": null
+     },
+     "cab": {
+      "cpu": 0,
+      "card": null
+     }
+    },
+    "sections": {
+     "hud": 6.72,
+     "grid": 3.14,
+     "air": 0.76,
+     "prep": 0.24,
+     "redline": 0.11,
+     "craft": 0.1,
+     "fauna": 0.05,
+     "gusts": 0.03,
+     "aerostats": 0.01
+    },
+    "functions": {
+     "hud:drawHudAny": {
+      "ms": 6.717,
+      "calls": 1
+     },
+     "grid:gridSky": {
+      "ms": 3.142,
+      "calls": 1
+     },
+     "air:sampleAir": {
+      "ms": 0.435,
+      "calls": 212
+     },
+     "air:windShear": {
+      "ms": 0.31,
+      "calls": 210
+     },
+     "prep:prepTick": {
+      "ms": 0.242,
+      "calls": 1
+     },
+     "craft:flyStep": {
+      "ms": 0.102,
+      "calls": 1
+     },
+     "redline:redlineTick": {
+      "ms": 0.092,
+      "calls": 1
+     },
+     "fauna:faunaGroupsNear": {
+      "ms": 0.027,
+      "calls": 1
+     },
+     "gusts:gustAt": {
+      "ms": 0.019,
+      "calls": 2
+     },
+     "gusts:gustShakeCam": {
+      "ms": 0.01,
+      "calls": 1
+     },
+     "fauna:vesperPodsNear": {
+      "ms": 0.01,
+      "calls": 1
+     },
+     "redline:redlineAir": {
+      "ms": 0.008,
+      "calls": 1
+     },
+     "air:airAt": {
+      "ms": 0.008,
+      "calls": 1
+     },
+     "redline:redlineView": {
+      "ms": 0.008,
+      "calls": 1
+     },
+     "aerostats:spireWorld": {
+      "ms": 0.008,
+      "calls": 8
+     },
+     "air:turbulenceAt": {
+      "ms": 0.008,
+      "calls": 2
+     },
+     "fauna:faunaNear": {
+      "ms": 0.006,
+      "calls": 1
+     },
+     "fauna:groupAt": {
+      "ms": 0.004,
+      "calls": 8
+     },
+     "redline:redlineAccel": {
+      "ms": 0.004,
+      "calls": 1
+     },
+     "fauna:faunaStep": {
+      "ms": 0.004,
+      "calls": 1
+     },
+     "redline:roughAir": {
+      "ms": 0.002,
+      "calls": 1
+     },
+     "aerostats:aerostatsOf": {
+      "ms": 0.002,
+      "calls": 9
+     },
+     "aerostats:aerostatNear": {
+      "ms": 0.002,
+      "calls": 1
+     }
+    },
+    "shot": "/tmp/claude-0/s/185946651600/scratchpad/dgp/pB/profile-deep84-grid-held.png",
+    "top": [
+     [
+      "(gc, all)",
+      19.591
+     ],
+     [
+      "(program and idle, all)",
+      802.0529999999994
+     ],
+     [
+      "g.fillRect flight/hudfont.js:154",
+      233.61800000000002
+     ],
+     [
+      "present render/gpu/compose-gl.js:557",
+      199.00999999999996
+     ],
+     [
+      "filmLook render/gpu/post-gl.js:1219",
+      105.96200000000002
+     ],
+     [
+      "fillRect :0",
+      100.07100000000004
+     ],
+     [
+      "drawArrays :0",
+      61.64799999999999
+     ],
+     [
+      "line render/gfx.js:69",
+      46.36500000000001
+     ],
+     [
+      "activeTexture :0",
+      40.77
+     ],
+     [
+      "text render/gfx.js:182",
+      40.31399999999999
+     ],
+     [
+      "plumes flight/render.js:2527",
+      34.228
+     ],
+     [
+      "packWisps flight/gpu-air.js:259",
+      29.500999999999998
+     ],
+     [
+      "bindTexture :0",
+      28.148000000000003
+     ],
+     [
+      "now :0",
+      19.467000000000002
+     ],
+     [
+      "texSubImage2D :0",
+      18.716
+     ],
+     [
+      "readBuffer :0",
+      18.269
+     ],
+     [
+      "gridSky flight/hud.js:304",
+      16.309
+     ],
+     [
+      "layoutPanel flight/msgpanel.js:102",
+      15.657
+     ],
+     [
+      "blitFramebuffer :0",
+      13.999
+     ],
+     [
+      "css render/gfx.js:22",
+      13.566999999999998
+     ],
+     [
+      "disc flight/gpu-fx.js:62",
+      13.475999999999999
+     ],
+     [
+      "M flight/hudfont.js:153",
+      12.412
+     ],
+     [
+      "w :9",
+      12.203999999999999
+     ],
+     [
+      "rows render/gpu/compose-gl.js:388",
+      11.887999999999998
+     ],
+     [
+      "uniform4fv :0",
+      11.404
+     ],
+     [
+      "xf flight/render.js:2557",
+      11.402999999999997
+     ],
+     [
+      "jets flight/atmosphere.js:145",
+      11.131999999999998
+     ],
+     [
+      "worlds0 flight/render-post.js:1281",
+      10.847
+     ],
+     [
+      "disable :0",
+      10.652000000000001
+     ],
+     [
+      "since flight/render.js:89",
+      10.49
+     ],
+     [
+      "h3 flight/giantflow.js:55",
+      9.846
+     ],
+     [
+      "drawBuffers :0",
+      9.599
+     ],
+     [
+      "w bench/section-timer.js:97",
+      9.527
+     ],
+     [
+      "hooks.tick ui/pilot.js:1717",
+      9.279
+     ],
+     [
+      "rotate flight/world3d.js:41",
+      8.639
+     ],
+     [
+      "useProgram :0",
+      8.164
+     ],
+     [
+      "frame render/app.js:209",
+      8.066
+     ],
+     [
+      "clear :0",
+      7.7459999999999996
+     ],
+     [
+      "cloudBands flight/atmosphere.js:87",
+      7.536
+     ],
+     [
+      "cornerAt flight/giantflow.js:227",
+      7.446
+     ],
+     [
+      "uniform1f :0",
+      7.148000000000001
+     ],
+     [
+      "weatherOf flight/atmosphere.js:34",
+      6.879
+     ]
+    ]
+   },
+   {
+    "spot": "deep84",
+    "grid": true,
+    "mode": "live",
+    "alt": -84.5,
+    "frames": 44,
+    "gap": {
+     "median": 126,
+     "p90": 171.2
+    },
+    "js": {
+     "median": 113.3,
+     "mean": 119.54,
+     "p90": 158.6
+    },
+    "wait": 7.95,
+    "readbacks": 0,
+    "syncFrames": 0,
+    "cardFrames": 44,
+    "card": null,
+    "parts": {
+     "post": {
+      "cpu": 89.94,
+      "card": null
+     },
+     "other": {
+      "cpu": 16.47,
+      "card": null
+     },
+     "worlds": {
+      "cpu": 4.9,
+      "card": null
+     },
+     "layers": {
+      "cpu": 3.79,
+      "card": null
+     },
+     "models": {
+      "cpu": 1.67,
+      "card": null
+     },
+     "render": {
+      "cpu": 1.41,
+      "card": null
+     },
+     "sky": {
+      "cpu": 1.02,
+      "card": null
+     },
+     "shadows": {
+      "cpu": 0.11,
+      "card": null
+     },
+     "lights": {
+      "cpu": 0.1,
+      "card": null
+     },
+     "weather": {
+      "cpu": 0.05,
+      "card": null
+     },
+     "ground": {
+      "cpu": 0.01,
+      "card": null
+     },
+     "scatter": {
+      "cpu": 0,
+      "card": null
+     },
+     "sea": {
+      "cpu": 0,
+      "card": null
+     },
+     "cab": {
+      "cpu": 0,
+      "card": null
+     }
+    },
+    "sections": {
+     "hud": 6.93,
+     "grid": 3.23,
+     "air": 1.01,
+     "margin": 0.72,
+     "fauna": 0.37,
+     "craft": 0.2,
+     "prep": 0.07,
+     "redline": 0.05,
+     "gusts": 0.02,
+     "aerostats": 0.02
+    },
+    "functions": {
+     "hud:drawHudAny": {
+      "ms": 6.934,
+      "calls": 1
+     },
+     "grid:gridSky": {
+      "ms": 3.232,
+      "calls": 1
+     },
+     "margin:escapeMargin": {
+      "ms": 0.723,
+      "calls": 0.3
+     },
+     "air:sampleAir": {
+      "ms": 0.527,
+      "calls": 240
+     },
+     "air:windShear": {
+      "ms": 0.402,
+      "calls": 210.1
+     },
+     "craft:flyStep": {
+      "ms": 0.205,
+      "calls": 1
+     },
+     "fauna:vesperPodsNear": {
+      "ms": 0.189,
+      "calls": 1
+     },
+     "fauna:faunaGroupsNear": {
+      "ms": 0.107,
+      "calls": 1
+     },
+     "air:airAt": {
+      "ms": 0.08,
+      "calls": 1
+     },
+     "prep:prepTick": {
+      "ms": 0.073,
+      "calls": 1
+     },
+     "fauna:faunaStep": {
+      "ms": 0.055,
+      "calls": 1
+     },
+     "redline:redlineTick": {
+      "ms": 0.02,
+      "calls": 1
+     },
+     "redline:redlineAir": {
+      "ms": 0.018,
+      "calls": 1
+     },
+     "gusts:gustAt": {
+      "ms": 0.016,
+      "calls": 2
+     },
+     "fauna:faunaNear": {
+      "ms": 0.016,
+      "calls": 1
+     },
+     "aerostats:spireWorld": {
+      "ms": 0.011,
+      "calls": 8
+     },
+     "redline:redlineView": {
+      "ms": 0.009,
+      "calls": 1
+     },
+     "gusts:gustShakeCam": {
+      "ms": 0.005,
+      "calls": 1
+     },
+     "aerostats:aerostatNear": {
+      "ms": 0.005,
+      "calls": 1
+     },
+     "air:turbulenceAt": {
+      "ms": 0.002,
+      "calls": 2
+     }
+    },
+    "shot": "/tmp/claude-0/s/185946651600/scratchpad/dgp/pB/profile-deep84-grid-live.png",
+    "top": [
+     [
+      "(gc, all)",
+      34.471999999999994
+     ],
+     [
+      "(program and idle, all)",
+      871.3739999999991
+     ],
+     [
+      "g.fillRect flight/hudfont.js:154",
+      252.04300000000006
+     ],
+     [
+      "present render/gpu/compose-gl.js:557",
+      194.68600000000006
+     ],
+     [
+      "fillRect :0",
+      112.162
+     ],
+     [
+      "filmLook render/gpu/post-gl.js:1219",
+      96.15799999999999
+     ],
+     [
+      "css render/gfx.js:22",
+      49.475
+     ],
+     [
+      "activeTexture :0",
+      43.244
+     ],
+     [
+      "escapeMargin flight/redline.js:187",
+      32.749
+     ],
+     [
+      "(anon) flight/render.js:2573",
+      31.887
+     ],
+     [
+      "bindTexture :0",
+      30.591
+     ],
+     [
+      "line render/gfx.js:69",
+      26.279
+     ],
+     [
+      "rotate flight/world3d.js:41",
+      21.947999999999997
+     ],
+     [
+      "useProgram :0",
+      21.423000000000002
+     ],
+     [
+      "plumes flight/render.js:2527",
+      21.162
+     ],
+     [
+      "bindFramebuffer :0",
+      20.367
+     ],
+     [
+      "skyPoint flight/gpu-sky.js:15",
+      18.481
+     ],
+     [
+      "vn3 flight/giantflow.js:61",
+      16.269
+     ],
+     [
+      "cornerAt flight/giantflow.js:227",
+      16.025
+     ],
+     [
+      "uniform4f :0",
+      15.857
+     ],
+     [
+      "text render/gfx.js:182",
+      14.083
+     ],
+     [
+      "rows render/gpu/compose-gl.js:388",
+      14.066
+     ],
+     [
+      "uniform1f :0",
+      13.299999999999999
+     ],
+     [
+      "uniform3fv :0",
+      12.368000000000002
+     ],
+     [
+      "readBuffer :0",
+      12.178999999999998
+     ],
+     [
+      "uniform1i :0",
+      12.014
+     ],
+     [
+      "lookOf render/looks.js:1228",
+      11.927
+     ],
+     [
+      "jets flight/atmosphere.js:145",
+      11.889999999999999
+     ],
+     [
+      "drawBuffers :0",
+      11.764999999999999
+     ],
+     [
+      "compass flight/hud.js:205",
+      11.454
+     ],
+     [
+      "cloudBands flight/atmosphere.js:87",
+      11.378
+     ],
+     [
+      "drawArrays :0",
+      10.851
+     ],
+     [
+      "fadeAt flight/hud.js:348",
+      10.831
+     ],
+     [
+      "bufferData :0",
+      10.374000000000002
+     ],
+     [
+      "draw flight/gpu-fx-draw.js:54",
+      10.372
+     ],
+     [
+      "sphereSetup flight/render.js:1274",
+      10.312
+     ],
+     [
+      "now :0",
+      9.999
+     ],
+     [
+      "uniform4fv :0",
+      9.024999999999999
+     ],
+     [
+      "flyStep flight/craft.js:289",
+      8.89
+     ],
+     [
+      "bindVertexArray :0",
+      8.818
+     ],
+     [
+      "greatAt flight/greatstorm.js:68",
+      8.573
+     ],
+     [
+      "podUnder flight/fauna.js:105",
+      8.494
+     ]
+    ]
+   }
+  ]
+ },
+ "frameMs": {
+  "frames": 24,
+  "median": 127.8,
+  "p90": 144.8
+ },
+ "errors": []
+}

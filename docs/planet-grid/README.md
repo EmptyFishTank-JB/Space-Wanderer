@@ -17,7 +17,7 @@ The first pass (the ladder's own "meridians" of heading meeting straight up and 
 | Low, facing the horizon or up | The grid in the sky (the HUD): projected up from the surface onto a dome over you; your own latitude and longitude cross straight overhead; the grid's lines round them; every line fades out before the horizon: a set of lines fades where its lines would stand closer than 3 to 7 pixels, so near the horizon only the wider sets are left (1, 5, 10 degrees ...), and nothing is drawn within 3 degrees of it |
 | Along a meridian | That meridian running up the sky ahead of you, its neighbors beside it, the latitudes across |
 | At a pole | A ring and a dot on the ground at the pole (from high up); low down, a cross and N or S in the sky over it |
-| A gas giant | No ground grid. In its air (below 150 km over the 1 bar level) the dome over you; above it (from 500 km) the lines on its cloud tops, faded toward the limb (the HUD, both renderers) |
+| A gas giant | No ground grid. In its air (below 150 km over the 1 bar level) the dome over you, quiet deep in the air (below 40 to 80 km: fewer, shorter, fainter lines, kept to the middle of the screen, clear of the HUD's panels; `docs/deep-giant-perf/README.md`); above it (from 500 km) the lines on its cloud tops, faded toward the limb (the HUD, both renderers) |
 
 Colors: the HUD's green (150, 240, 190) for the grid; the prime meridian amber (255, 190, 90), solid; the 180th blue (120, 170, 255), dotted. All fainter than the pitch ladder's rungs (rungs 0.4; grid 0.26, your own lines 0.34, the two named meridians 0.38 and 0.36; the same on the ground). Lines one picture pixel wide at the 320 x 180 base whatever the render scale.
 
