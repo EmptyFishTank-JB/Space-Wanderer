@@ -1131,48 +1131,6 @@
    "secs": 118,
    "errors": []
   },
-  "sampling-bands-12": {
-   "checks": [
-    {
-     "name": "deep: the aerostat's board offers air samples (4 of 6)",
-     "ok": true,
-     "value": "Sample: upper deck gas, Mavis 1102 | Sample: deep gas, Mavis 1102 | Courier: seed stock to Vance Camp | Survey: Gauss 2724 d | Sample: deep gas, Mavis 1102 | Sample: deep gas, Mavis 1102",
-     "expect": "some Sample: ..."
-    },
-    {
-     "name": "deep: a sampling contract for 5-8 bar taken off the board",
-     "ok": true,
-     "value": "Sample: deep gas, Mavis 1102",
-     "expect": "taken"
-    },
-    {
-     "name": "deep: the band reached and held with the scoop out, the sample filled",
-     "ok": false,
-     "value": "0.0/30 s, go; deepest 3.18 bar, hull 1",
-     "expect": "return"
-    },
-    {
-     "name": "the step ran to its end",
-     "ok": false,
-     "value": "page.evaluate: Target crashed  /     at ev (/home/user/space-wanderer/.claude/worktrees/agent-a10eff7711dad6a11/tools/mavis-playtest.mjs:50:24) /     at st (/home/user/space-wanderer/.claude/worktrees/agent-a10eff7711dad6a11/tools/mavis-playtest.mjs:210:20)",
-     "expect": "no error"
-    },
-    {
-     "name": "no page errors",
-     "ok": true,
-     "value": "",
-     "expect": "none"
-    }
-   ],
-   "notes": [
-    "storm deck: neither aerostat's board has it at this hour (mission clock 958054891 s); a board turns over every four hours"
-   ],
-   "data": {
-    "sunDeg": 39.8
-   },
-   "secs": 1214,
-   "errors": []
-  },
   "sampling-bands-1": {
    "checks": [
     {
@@ -1218,10 +1176,28 @@
   "sampling-bands-2": {
    "checks": [
     {
-     "name": "deep: docked at sagan to take the contract",
-     "ok": false,
-     "value": "normal null",
-     "expect": "docked"
+     "name": "deep: the aerostat's board offers air samples (4 of 6)",
+     "ok": true,
+     "value": "Sample: upper deck gas, Mavis 1102 | Sample: deep gas, Mavis 1102 | Courier: seed stock to Vance Camp | Survey: Gauss 2724 d | Sample: deep gas, Mavis 1102 | Sample: deep gas, Mavis 1102",
+     "expect": "some Sample: ..."
+    },
+    {
+     "name": "deep: a sampling contract for 5-8 bar taken off the board",
+     "ok": true,
+     "value": "Sample: deep gas, Mavis 1102",
+     "expect": "taken"
+    },
+    {
+     "name": "deep: the band reached and held with the scoop out, the sample filled",
+     "ok": true,
+     "value": "30.1/30 s, return; deepest 5.19 bar, hull 1",
+     "expect": "return"
+    },
+    {
+     "name": "deep: handed in and paid",
+     "ok": true,
+     "value": "handed in; +12600 cr",
+     "expect": "> 0 cr"
     },
     {
      "name": "no page errors",
@@ -1237,35 +1213,49 @@
      {
       "ap": "sagan",
       "band": "deep",
-      "docked": false
+      "docked": true,
+      "board": [
+       "Sample: upper deck gas, Mavis 1102",
+       "Sample: deep gas, Mavis 1102",
+       "Courier: seed stock to Vance Camp",
+       "Survey: Gauss 2724 d",
+       "Sample: deep gas, Mavis 1102",
+       "Sample: deep gas, Mavis 1102"
+      ],
+      "taken": {
+       "ok": true,
+       "id": "spire:sagan:66531:1",
+       "title": "Sample: deep gas, Mavis 1102",
+       "kind": "airsample",
+       "bar": [
+        5,
+        8
+       ],
+       "need": 30,
+       "reward": 12600
+      },
+      "maxBar": 5.19,
+      "mission": {
+       "filled": 30.058599948883057,
+       "need": 30,
+       "stage": "return",
+       "ready": null
+      },
+      "hullAfter": 1,
+      "log": [
+       "Target: Sample Mavis 1102's air",
+       "you: Sample sealed: 5-8 bar gas aboard. Back to Sagan Spire.",
+       "Air sample taken: climb out, and hand it in where you took it"
+      ],
+      "paid": 12600
      }
     ]
    },
-   "secs": 580,
+   "secs": 2363,
    "errors": []
   }
  },
  "shots": [
-  {
-   "name": "sagan-2-over-pad1",
-   "file": "shots/sagan-2-over-pad1.png",
-   "note": "over pad 1, cleared, gear coming down"
-  },
-  {
-   "name": "sagan-3-landed-pad1",
-   "file": "shots/sagan-3-landed-pad1.png",
-   "note": "down on pad 1, the boarding tube sealed to the airlock"
-  },
-  {
-   "name": "sagan-3b-landed-pad1-chase",
-   "file": "shots/sagan-3b-landed-pad1-chase.png",
-   "note": "down on pad 1 from behind: the ship on the pad, the tube"
-  },
-  {
-   "name": "huygens-2-over-pad5",
-   "file": "shots/huygens-2-over-pad5.png",
-   "note": "over pad 5, cleared, gear coming down"
-  },
   {
    "name": "lightning-1",
    "file": "shots/lightning-1.png",
@@ -1387,24 +1377,9 @@
    "note": "the MISSIONS tab: a sampling contract taken"
   },
   {
-   "name": "sample-3-in-band",
-   "file": "shots/sample-3-in-band.png",
-   "note": "deep band: 5.00 bar, the scoop out, filling"
-  },
-  {
    "name": "sample-2-in-band",
    "file": "shots/sample-2-in-band.png",
    "note": "storm deck band: 2.00 bar, the scoop out, filling"
-  },
-  {
-   "name": "sample-hand-in",
-   "file": "shots/sample-hand-in.png",
-   "note": "the HAND IN tab: the sample handed in"
-  },
-  {
-   "name": "board-sagan-taken",
-   "file": "shots/board-sagan-taken.png",
-   "note": "the MISSIONS tab: a sampling contract taken"
   },
   {
    "name": "huygens-1-approach",
@@ -1445,6 +1420,21 @@
    "name": "huygens-7-concourse",
    "file": "shots/huygens-7-concourse.png",
    "note": "the Keel Gallery"
+  },
+  {
+   "name": "board-sagan-taken",
+   "file": "shots/board-sagan-taken.png",
+   "note": "the MISSIONS tab: a sampling contract taken"
+  },
+  {
+   "name": "sample-3-in-band",
+   "file": "shots/sample-3-in-band.png",
+   "note": "deep band: 5.00 bar, the scoop out, filling"
+  },
+  {
+   "name": "sample-hand-in",
+   "file": "shots/sample-hand-in.png",
+   "note": "the HAND IN tab: the sample handed in"
   }
  ]
 }

@@ -24,23 +24,34 @@ real time for much of the run.
 
 ## The checklist
 
+In `playtest.json`, 144 of 145 checks pass. The one that fails is the whole sampling step's "ran to its end": the OOM killer cut it off, and its bands were played again on their own and passed.
+
 | TODO item | Played | Result |
 |---|---|---|
 | Flying in its cloud layers | from 60 km over the 1 bar level (0.12 bar), nose 70° down, full throttle and C, down through the layers to the storm deck (2.5 bar at -30 km), then nose up and climbed back out to 55 km | **tested**: 5/5 checks. Pressure, wind and temperature read on the way; the hull held (rated 10 bar) |
-| Sagan Spire: solid, landable pads | flown to each of its four pads by keys (out along the pad's arm, so the tower and envelope are never crossed), set down gear down | **tested**: all four pads landed (knock 0), lifted off with Shift+L |
+| Sagan Spire: solid, landable pads | flown to each of its four pads by keys (out along the pad's arm, so the tower and envelope are never crossed), set down gear down | **tested**: all four pads landed (knock 0), lifted off with Shift+L; 37/37 checks |
 | Sagan Spire: docking, boarding tube | B from 5 km out: a pad given ("cleared for pad n"); down on it, the tube out and sealed in four seconds; the port's services ours. Uncleared pads too: "UNCLEARED: REQUEST DOCKING B", then the tube once cleared | **tested** |
 | Sagan Spire: services | Enter at the helm: the docked menu, Station Services | **tested** |
 | Sagan Spire: traffic | its own ships to and from its pads (3 at the time), their comms lines heard | **tested** |
 | Sagan Spire: Ring Promenade concourse | out of the seat, the airlock's hatch ("THROUGH THE BOARDING TUBE TO THE PROMENADE"), through the tube, walked by keys to the contracts terminal, the market stall, the outfitter, the crew board and the bar (a drink, a rumor), each one opened; back to the gate, "BACK ABOARD (PAD n)", the helm | **tested**: 19/19 checks |
-| The Huygens Carrier: pads, docking, tube | all five pads down its deck, landed and lifted off; docking and tube as at the spire | **tested** |
+| The Huygens Carrier: pads, docking, tube | all five pads down its deck, landed and lifted off; docking and tube as at the spire | **tested**: 41/41 checks |
 | The Huygens Carrier: traffic | 2 ships at the time | **tested** (one wording bug fixed, below) |
 | The Huygens Carrier: Keel Gallery concourse | the hatch ("THROUGH THE TUBE TO THE KEEL GALLERY"), the tube and lift, every counter walked to and used, coffee at the Ballast Cup, back aboard | **tested**: 19/19 checks |
 | Lightning and its thunder | held 2 km over the 1 bar level in the stormiest air near the Huygens Carrier (storm 0.95) for 70 s of game time | **tested**: 25 bolts struck; thunder sent to the sound for 23 of them, each after its bolt by the distance at 0.9 km/s (1.1 to 13.2 s) |
-| The atmospheric sampling contract | docked at an aerostat, a "Sample: ... gas" contract taken off the MISSIONS tab by keys; off the pad, dived to the band, the scoop out (Home), held in the band until the sample sealed, climbed back, docked, handed in on the HAND IN tab | **tested**: see below |
+| The atmospheric sampling contract | docked at an aerostat, a "Sample: ... gas" contract taken off the MISSIONS tab by keys; off the pad, dived to the band, the scoop out (Home), held in the band until the sample sealed, climbed back, docked, handed in on the HAND IN tab | **tested**: all three bands, each one paid; see below |
 
 ### The sampling contract, band by band
 
-SAMPLING_TABLE
+| Band | Aerostat | Board | Flown | Sealed | Handed in | Result in `playtest.json` |
+|---|---|---|---|---|---|---|
+| upper deck, 0.8-1.5 bar | Sagan Spire | 5 of its 6 rows air samples | dived to 0.6 of the band's top, leveled, C to the band, scoop out | 20.1 of 20 s, at 0.81 bar | +3,600 cr | `sampling` (the step's first band) |
+| storm deck, 2-4 bar | Huygens Carrier | 5 of 6 | the same, down to 2.09 bar | 25.0 of 25 s | +6,900 cr, after 20 km back up and across to the carrier | `sampling-bands-1` |
+| deep, 5-8 bar | Sagan Spire | 4 of 6 | the same, down to 5.19 bar (-59 km) | 30.1 of 30 s | +12,600 cr, after 73 km of climb and 33 km back | `sampling-bands-2` |
+
+The hull (rated 10 bar) took nothing in any band. The whole step was played first in one page. Its upper deck band passed. Its storm deck band
+was cut off on the way down when the OOM killer took the page (see below). The other two bands were then played again on their own (`--bands 1`, `--bands 2`).
+The storm deck's own run passed, but its entry in the JSON was rebuilt from the run's log, because a second run, stopped as it started, had
+written over it. The deep band was sealed in four separate runs, and its climb back was cut off twice by the OOM killer before this run went through to the hand-in.
 
 ## Bugs found and fixed
 
@@ -75,12 +86,54 @@ Each one has a test.
   Sagan run (all four pads, the tubes, the walk) went through. Each band that was cut short was played again on its own (`--bands`).
 - The first storm-deck hand-in failed because the tool flew the 7 km back to the carrier in reverse (the nose still pointed down-wind from the dive)
   and ran out of time. The tool now turns the nose to the goal when it's far.
+- In one deep-band run, the ship was given the pad across the spire from where it was placed. The tool flew straight at that pad and stopped
+  against the core: the tower and ring deck are solid, so that was correct. Then the tool set the ship down 650 m short, onto an arm's tube head, where it sat at 9.8 m
+  (arm tops are walked on, not landed on, also correct). The tool now flies round outside the arms, a quarter turn at a time.
 - Once, the walker stopped just outside the Keel Gallery gate's reach as the keys were let go, so "BACK ABOARD" wasn't offered. The same walk passed
   in the next run. The tool now re-plans and walks again if the gate isn't in reach.
 
 ## Shots
 
-SHOTS_TABLE
+All from the processor renderer on SwiftShader, 640x360, in the morning where each was taken (the lightning in its own light).
+
+| Picture | What |
+|---|---|
+| [lightning-1](shots/lightning-1.png) | a bolt in the storm (2 km over the 1 bar level) |
+| [lightning-2](shots/lightning-2.png) | a bolt in the storm (2 km over the 1 bar level) |
+| [lightning-3](shots/lightning-3.png) | a bolt in the storm (2 km over the 1 bar level) |
+| [huygens-2-over-pad2](shots/huygens-2-over-pad2.png) | over pad 2, cleared, gear coming down |
+| [huygens-3-landed-pad2](shots/huygens-3-landed-pad2.png) | down on pad 2, the boarding tube sealed to the airlock |
+| [huygens-3b-landed-pad2-chase](shots/huygens-3b-landed-pad2-chase.png) | down on pad 2 from behind: the ship on the pad, the tube |
+| [sagan-1-approach](shots/sagan-1-approach.png) | Sagan Spire from 5 km out |
+| [sagan-2-over-pad2](shots/sagan-2-over-pad2.png) | over pad 2, cleared, gear coming down |
+| [sagan-3-landed-pad2](shots/sagan-3-landed-pad2.png) | down on pad 2, the boarding tube sealed to the airlock |
+| [sagan-3b-landed-pad2-chase](shots/sagan-3b-landed-pad2-chase.png) | down on pad 2 from behind: the ship on the pad, the tube |
+| [sagan-4-services](shots/sagan-4-services.png) | the port's services from the seat |
+| [sagan-5-concourse-arrival](shots/sagan-5-concourse-arrival.png) | arrived in the Ring Promenade by the tube from pad 2 |
+| [sagan-6-board](shots/sagan-6-board.png) | the contracts terminal on the concourse |
+| [sagan-7-concourse](shots/sagan-7-concourse.png) | the Ring Promenade |
+| [clouds-1-high](shots/clouds-1-high.png) | 60 km over the 1 bar level, looking north over the cloud tops |
+| [clouds-2-down-1](shots/clouds-2-down-1.png) | on the way down: 40 km, 0.25 bar |
+| [clouds-2-down-2](shots/clouds-2-down-2.png) | on the way down: 18 km, 0.53 bar |
+| [clouds-2-down-3](shots/clouds-2-down-3.png) | on the way down: 4 km, 0.87 bar |
+| [clouds-2-down-4](shots/clouds-2-down-4.png) | on the way down: -12 km, 1.49 bar |
+| [clouds-2-down-5](shots/clouds-2-down-5.png) | on the way down: -30 km, 2.52 bar |
+| [clouds-3-up-1](shots/clouds-3-up-1.png) | climbing out: 10 km, 0.703 bar |
+| [clouds-3-up-3](shots/clouds-3-up-3.png) | climbing out: 55 km, 0.145 bar |
+| [sample-1-in-band](shots/sample-1-in-band.png) | upper deck band: 0.80 bar, the scoop out, filling |
+| [board-huygens-taken](shots/board-huygens-taken.png) | the MISSIONS tab: a sampling contract taken |
+| [sample-2-in-band](shots/sample-2-in-band.png) | storm deck band: 2.00 bar, the scoop out, filling |
+| [huygens-1-approach](shots/huygens-1-approach.png) | Huygens Carrier from 5 km out |
+| [huygens-2-over-pad3](shots/huygens-2-over-pad3.png) | over pad 3, cleared, gear coming down |
+| [huygens-3-landed-pad3](shots/huygens-3-landed-pad3.png) | down on pad 3, the boarding tube sealed to the airlock |
+| [huygens-3b-landed-pad3-chase](shots/huygens-3b-landed-pad3-chase.png) | down on pad 3 from behind: the ship on the pad, the tube |
+| [huygens-4-services](shots/huygens-4-services.png) | the port's services from the seat |
+| [huygens-5-concourse-arrival](shots/huygens-5-concourse-arrival.png) | arrived in the Keel Gallery by the tube from pad 3 |
+| [huygens-6-board](shots/huygens-6-board.png) | the contracts terminal on the concourse |
+| [huygens-7-concourse](shots/huygens-7-concourse.png) | the Keel Gallery |
+| [board-sagan-taken](shots/board-sagan-taken.png) | the MISSIONS tab: a sampling contract taken |
+| [sample-3-in-band](shots/sample-3-in-band.png) | deep band: 5.00 bar, the scoop out, filling |
+| [sample-hand-in](shots/sample-hand-in.png) | the HAND IN tab: the sample handed in |
 
 ## An aerostat station "once the giant works properly"
 
