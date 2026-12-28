@@ -1,6 +1,6 @@
 // The audio probe for the browser-driven play tests (tools/mavis-playtest.mjs, tools/climb-probe.mjs): what the page's Web Audio is doing,
 // read once a second or once a step, to find a sound that runs away or a bad value that reaches the audio thread (the climb out of Mavis
-// 1102's storm deck crashed the page on the owner's card, 2026-12-28, the AudioContext reporting an error first: docs/crash-audio/).
+// 1102's storm deck crashed the page on the owner's card, 2026-12-28, the AudioContext reporting an error first: README, "The audio's guard").
 //
 //   await context.addInitScript(AUDIO_PROBE_INIT);        // before the page's own scripts: wraps the Web Audio API
 //   await page.evaluate(WRAP_SOUND);                      // once window.__pilot is up: counts the game's sound.play calls by name
@@ -37,9 +37,12 @@ export function AUDIO_PROBE_INIT() {
   }
   { const real = BaseAudioContext.prototype.createBuffer; BaseAudioContext.prototype.createBuffer = function (ch, n, sr) { P.buffers++; P.bufferMB += (ch * n * 4) / 1048576; return real.call(this, ch, n, sr); }; }
   if (typeof ConvolverNode !== 'undefined') { const d = Object.getOwnPropertyDescriptor(ConvolverNode.prototype, 'buffer'); if (d && d.set) Object.defineProperty(ConvolverNode.prototype, 'buffer', { configurable: true, enumerable: d.enumerable, get: d.get, set(b) { P.convolverSets++; d.set.call(this, b); } }); }
-  if (typeof AudioScheduledSourceNode !== 'undefined') {
-    const start = AudioScheduledSourceNode.prototype.start;
-    AudioScheduledSourceNode.prototype.start = function (...a) { P.startedSrc++; this.addEventListener('ended', () => { P.endedSrc++; }, { once: true }); return start.apply(this, a); };
+  // (an AudioBufferSourceNode has a start of its own, so each prototype that owns one is wrapped)
+  for (const C of ['AudioScheduledSourceNode', 'AudioBufferSourceNode', 'OscillatorNode', 'ConstantSourceNode']) {
+    const proto = window[C] && window[C].prototype;
+    if (!proto || !Object.prototype.hasOwnProperty.call(proto, 'start')) continue;
+    const start = proto.start;
+    proto.start = function (...a) { P.startedSrc++; this.addEventListener('ended', () => { P.endedSrc++; }, { once: true }); return start.apply(this, a); };
   }
   const disc = AudioNode.prototype.disconnect;
   AudioNode.prototype.disconnect = function (...a) { P.disconnects++; return disc.apply(this, a); };

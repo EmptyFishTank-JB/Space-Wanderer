@@ -11,6 +11,9 @@
 // start is placed; every move after it is by keys: the thrusters (Q/E, Space/C), the throttle (Shift+W/S), the yaw (the arrows), the gear (L), request docking (B), launch (Shift+L), the
 // cargo scoop (Home), on foot W/A/S/D and E, the services' keys. The steering is a small closed loop in this script (key held for part of each tick), never a write to the ship.
 // The sampling step also takes a contract off the aerostat's board (the services' MISSIONS tab, Enter) and flies down to its band and back.
+// Each step also reads the page every 5 s (tools/audio-probe.mjs): the JS heap (exact), the Web Audio nodes alive and made, the AudioParam calls a
+// second and every value set on one that isn't finite or is out of its range, the AudioContext's errors, the one-shots played by name, the frames a
+// second and the browser's memory: printed every 30 s (each 5 s with --verbose) and kept in playtest.json (steps.<id>.data.audio), up to a crash.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,6 +24,7 @@ import { mavisEntry } from '../src/space/authored.js';
 import { MW1_SEED } from '../src/space/world.js';
 import { padPlan, pwm, bandOf } from './mavis-playtest-plan.mjs';
 import { AEROSTATS } from '../src/flight/aerostat.js';
+import { AUDIO_PROBE_INIT, WRAP_SOUND, readAudioProbe, audioProbeSummary } from './audio-probe.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, flag = (n) => args.includes(n);
@@ -70,11 +74,12 @@ async function shot(name, note) {
 async function openPage() {
   if (p) await p.close().catch(() => {});
   const ctx = browser.contexts()[0] || await browser.newContext({ viewport: { width: 640, height: 360 } });
-  if (!ctx.__init) { ctx.__init = true; await ctx.addInitScript(() => { try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); } catch { /* fine */ } }); }
+  if (!ctx.__init) { ctx.__init = true; await ctx.addInitScript(() => { try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); } catch { /* fine */ } }); await ctx.addInitScript(AUDIO_PROBE_INIT); }
   p = await ctx.newPage();
   held.clear();
   p.on('pageerror', (e) => { pageErrors.push(e.message); console.log('page error:', e.message); });
-  p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) console.log('console error:', m.text().slice(0, 300)); });
+  p.on('console', (m) => { if ((m.type() === 'error' && !/Failed to load resource/.test(m.text())) || /AudioContext|terrarium: (the audio|the flight sound|flight sound|audio)/.test(m.text())) { console.log(`console ${m.type()}:`, m.text().slice(0, 300)); if (cur && /AudioContext|audio context/.test(m.text())) cur.notes.push(`console ${m.type()}: ${m.text().slice(0, 200)}`); } });
+  p.on('crash', () => { console.log('PAGE CRASHED; the last audio reading:', JSON.stringify(audioRows[audioRows.length - 1] || null)); if (cur) cur.notes.push(`the page crashed (${new Date().toISOString()})`); });
   await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&system=${encodeURIComponent(MAVIS.id)}&${RENDERER === 'cpu' ? 'renderer=cpu' : 'renderer=gpu&gpuframe=1'}&credits=250000`);
   await p.waitForFunction(() => window.__pilot && window.__pilot.session && window.__pilot.session.scene, null, { timeout: 300000 });
   await p.waitForFunction((id) => window.__pilot.session.systemId === id, MAVIS.id, { timeout: 300000 });
@@ -201,6 +206,41 @@ async function openPage() {
       return { d: left < 0.35 ? Math.min(d, 0.5) : left + 0.4, toPlace: d, turn, x: wk.x, y: wk.y, yaw: wk.yaw, reach: 0.6, via: bi + 4 < P.pts.length - 1 };
     };
   }, MAVIS.body);
+  await ev(WRAP_SOUND).catch(() => false); // (the one-shots counted by name: the sound object is the game's, made at boot)
+}
+
+// ───────── the audio and memory readings, each step ─────────
+let audioRows = [], audioTimer = null;
+/** Read the page every 5 s while a step runs (tools/audio-probe.mjs); the rows kept even if the page dies. */
+function audioWatch(on) {
+  clearInterval(audioTimer); audioTimer = null;
+  if (!on) return;
+  audioRows = [];
+  const t0 = Date.now();
+  let busy = false;
+  audioTimer = setInterval(async () => {
+    if (busy || !p) return;
+    busy = true;
+    try {
+      await ev(WRAP_SOUND).catch(() => false);
+      const a = await readAudioProbe(p);
+      if (!a) return;
+      const row = { s: Math.round((Date.now() - t0) / 1000), heapMB: a.heapMB, liveNodes: a.liveNodes, liveSources: a.liveSources, nodesPerS: a.perS ? a.perS.created : null, paramsPerS: a.perS ? a.perS.params : null, fps: a.perS ? a.perS.fps : null, nonFinite: a.nonFinite, outOfRange: a.outOfRange, errors: a.errors, ctx: a.ctxState, plays: a.playsSince || {}, rssMB: browserRss() };
+      audioRows.push(row);
+      if (VERBOSE || audioRows.length % 6 === 1) console.log(`    audio ${row.s} s: heap ${row.heapMB} MB, nodes ${row.liveNodes} (sources ${row.liveSources}, ${row.nodesPerS ?? "-"}/s made), params ${row.paramsPerS ?? "-"}/s at ${row.fps ?? "-"} fps, non-finite ${row.nonFinite}, out of range ${row.outOfRange}, context errors ${row.errors} (${row.ctx}), plays ${JSON.stringify(row.plays)}, rss ${JSON.stringify(row.rssMB)}`);
+    } catch { /* the page closed or crashed: the rows so far stay */ } finally { busy = false; }
+  }, 5000);
+}
+/** At a step's end: the readings and the probe's totals kept, and checked (no value that isn't finite, no context lost). */
+async function audioReport() {
+  audioWatch(false);
+  const sum = await audioProbeSummary(p).catch(() => null);
+  const rows = audioRows, max = (k) => rows.reduce((m, r) => Math.max(m, r[k] ?? 0), 0);
+  cur.data.audio = { samples: rows, peak: { heapMB: max('heapMB'), liveNodes: max('liveNodes'), liveSources: max('liveSources'), paramsPerS: max('paramsPerS') }, summary: sum };
+  if (!sum) { note('no audio reading at the end of the step (the page gone, or no sound)'); return; }
+  check('no value that is not finite reached Web Audio', sum.nonFinite === 0, `${sum.nonFinite} of ${sum.paramCalls} param calls${sum.nonFiniteSamples.length ? `; first: ${sum.nonFiniteSamples[0].method}(${sum.nonFiniteSamples[0].v}) at ${sum.nonFiniteSamples[0].at}` : ''}`, '0');
+  check('the AudioContext had no error', !sum.errors.length, sum.errors.length ? JSON.stringify(sum.errors.slice(0, 3)) : 'none', 'none');
+  if (sum.outOfRange) note(`${sum.outOfRange} audio param values out of range (clamped by the browser); first: ${JSON.stringify(sum.outOfRangeSamples[0])}`);
 }
 
 // ───────── the checks ─────────
@@ -772,10 +812,12 @@ try {
     cur = results[id === 'sampling' && opt('--bands') ? `sampling-bands-${opt('--bands').replace(/,/g, '')}` : id] = { checks: [], notes: [], data: {}, t0: Date.now() }; // (some of the bands: kept beside the whole step's results)
     try {
       await openPage();
+      audioWatch(true);
       const at = DAYSPOT[id.replace(/-walk$/, '')];
       if (!NIGHT && at) cur.data.sunDeg = +(await ev(([la, lo]) => window.__mv.dayAt(la, lo), at)).toFixed(1);
       await BODIES[id]();
     } catch (e) { check('the step ran to its end', false, String(e.stack || e).split('\n').slice(0, 3).join(' / '), 'no error'); }
+    await audioReport();
     cur.secs = Math.round((Date.now() - cur.t0) / 1000);
     cur.errors = pageErrors.splice(0);
     check('no page errors', !cur.errors.length, cur.errors.slice(0, 3).join(' / '), 'none');

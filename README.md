@@ -461,6 +461,22 @@ button's (the three agree). Each level is kept in this browser (`space-wanderer.
 `src/audio/volume.js`, applied in `engine.js` (a channel gain on each layer, the master's on the output, from the mix's
 0.9) and `flightsound.js` (a music, an effects and an ambience bus).
 
+**The audio's guard** (`src/audio/guard.js`): every continuous layer of both (`engine.js`, `flightsound.js`) is moved through
+`setTarget`, so a value that isn't finite (NaN, Infinity) never reaches Web Audio (dropped and counted), one outside the param's
+own range is brought inside it, and a param isn't re-set every frame for nothing (the same target again is skipped and refreshed
+once a second; a small move at most once in 8 ms; a move over 5% at once). The layers were set each frame, and on an uncapped card
+(vsync off: hundreds of frames a second) that was hundreds of automation events a second for each of about 150 params. A one-shot's
+options are made finite first (a loudness that isn't finite is silence), the same one-shot asked for again within 25 ms is dropped,
+not stacked, at most 96 one-shot voices and 4 thunder rolls sound at once, and broken thunder isn't played. Nothing the sound does
+is thrown into the frame. If the AudioContext reports an error ("The AudioContext encountered an error from the audio device or the
+WebAudio renderer") or closes, the game goes on silent: the flight's sound lets go of it, the window's engine closes it and builds
+another after a moment (or at the next key press), five times at most, then stays silent. `tests/audio-guard.test.mjs`.
+`tools/audio-probe.mjs` reads a page's Web Audio for the browser-driven tools (nodes made and alive, param calls a second, every
+value that isn't finite or is out of range with where it came from, the context's errors, the one-shots by name, the exact JS heap,
+the frames a second): `tools/mavis-playtest.mjs` keeps its readings for each step (`playtest.json`, `steps.<id>.data.audio`), and
+`node tools/climb-probe.mjs [--realgpu] [--audio-hz N]` is the clouds step's climb alone (from -30 km at full throttle with the up
+thrusters, to 45 km, read each second; `--audio-hz` makes the flight sound's per-frame calls N more times a second, as a fast card would).
+
 **Game** has the controller's buttons, the inverts and the reticle (the rest of the old Options; its UI size, screen fit
 and FPS counter moved to Video). **Video** has the UI's size, in steps that
 follow the render scale (at 1x: 100%, the default, or FINE at about half; at
