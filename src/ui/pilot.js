@@ -124,7 +124,7 @@ import { roomPoint } from '../walk/world.js';
 import { packSession, unpackSession, loadFlight, saveFlight } from '../flight/savegame.js';
 import { planArrival, jumpSave, fuelForSave, jumpView, arrivalTick } from '../flight/continuum.js'; // (Continuum's jump: one live system, the destination made ready during the trip, an atomic switch, no saves mid-jump)
 import { toggleBookmark, isBookmarked } from '../flight/bookmarks.js';
-import { IDLE, TARGET_KM, RECALL_M, CMD_OF, FIXED_KEYS, placeOf, keyNames, PANEL_KEYS, MAP_KEYS, FSS_KEYS, DOCK_KEYS, FAUNA_KM } from './pilot/consts.js'; // (the command tables, the screens' own keys, the shared ranges)
+import { IDLE, TARGET_KM, RECALL_M, CMD_OF, FIXED_KEYS, placeOf, keyNames, PANEL_KEYS, MAP_KEYS, FSS_KEYS, DOCK_KEYS, FAUNA_KM, dockReply } from './pilot/consts.js'; // (the command tables, the screens' own keys, the shared ranges)
 import { travelOps } from './pilot/travel.js';
 import { freeCamOps } from './pilot/freecam.js';
 import { waypointOps } from './pilot/waypoints.js';
@@ -2095,9 +2095,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         if (wantedHere()) { const w = profile.wanted[session.systemId]; say(`Docking denied: there is a bounty of ${w.fine.toLocaleString('en-US')} cr on you here`, 4); comm(sc.station ? sc.station.name : 'Authority', 'Docking denied. Leave the system or face the patrols.'); return; }
         c.apOff = false;
         const r = requestDocking(sc, c, [], (ap) => spirePadsTaken(session.systemId, sc.t, ap)); // (a pad no ship is on or coming down to: one due later goes elsewhere)
-        say(r, 4);
-        const who = baseNear(sc, c), sp = aerostatNear(sc, c, 8), atSpire = sp && r.startsWith(sp.name);
-        comm(atSpire ? sp.name : who ? who.name : sc.station ? sc.station.name : 'you', r.replace(/^[^:]+: /, ''));
+        const who = baseNear(sc, c), sp = aerostatNear(sc, c, 8), atSpire = sp && r.startsWith(sp.name), from = atSpire ? sp.name : who ? who.name : sc.station ? sc.station.name : 'you', dr = dockReply(r, from);
+        if (dr.toast) say(dr.toast, 4); comm(from, dr.comm); // (not said twice: the comms line is the same words: pilot/consts.js dockReply)
         return;
       }
       case 'dockpc':

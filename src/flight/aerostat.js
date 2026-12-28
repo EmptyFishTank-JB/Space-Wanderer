@@ -49,11 +49,13 @@ export const AEROSTATS = [{ ...SAGAN, kind: 'spire', heading: 0 }, HUYGENS];
  * its boarding tube, its contact (what's solid, what's landed on), its traffic's lanes, and its concourse.
  */
 export const AERO_KINDS = {
-  spire: { label: 'aerostat', pads: () => SPIRE_PADS, padTop: () => SPIRE.pad.top, padR: () => SPIRE.pad.r, mesh: () => spireMesh(), holo: () => spireHoloMesh(), tube: (n, k) => tubeMesh(n, k), contact: (ap, c, input) => spireContact(ap, c, input), lanes: (pad, hgt, az, az2) => spireLanes(pad, hgt, az, az2), concourse: 'promenade', reachM: 1600 },
-  carrier: { label: 'aerostat carrier', pads: () => CARRIER_PADS, padTop: () => CARRIER.pad.top, padR: () => CARRIER.pad.half, mesh: () => carrierMesh(), holo: () => carrierHoloMesh(), tube: (n, k) => carrierTubeMesh(n, k), contact: (ap, c, input) => carrierContact(ap, c, input), lanes: (pad, hgt, az, az2) => carrierLanes(pad, hgt, az, az2), concourse: 'keel', reachM: 1300 },
+  spire: { label: 'aerostat', pads: () => SPIRE_PADS, padTop: () => SPIRE.pad.top, padR: () => SPIRE.pad.r, mesh: () => spireMesh(), holo: () => spireHoloMesh(), tube: (n, k) => tubeMesh(n, k), contact: (ap, c, input) => spireContact(ap, c, input), lanes: (pad, hgt, az, az2) => spireLanes(pad, hgt, az, az2), concourse: 'promenade', toHall: 'THROUGH THE BOARDING TUBE TO THE PROMENADE', reachM: 1600 },
+  carrier: { label: 'aerostat carrier', pads: () => CARRIER_PADS, padTop: () => CARRIER.pad.top, padR: () => CARRIER.pad.half, mesh: () => carrierMesh(), holo: () => carrierHoloMesh(), tube: (n, k) => carrierTubeMesh(n, k), contact: (ap, c, input) => carrierContact(ap, c, input), lanes: (pad, hgt, az, az2) => carrierLanes(pad, hgt, az, az2), concourse: 'keel', toHall: 'THROUGH THE TUBE TO THE KEEL GALLERY', reachM: 1300 },
 };
 /** An aerostat's kind. */
 export const kindOf = (ap) => AERO_KINDS[ap.kind];
+/** What the airlock's E says, docked at an aerostat with its tube sealed: where the tube goes (its kind's concourse: the spire's promenade, the carrier's Keel Gallery; short enough for the prompt's 46 characters with its key). */
+export const tubeLabel = (ap) => ((ap && AERO_KINDS[ap.kind]) || AERO_KINDS.spire).toHall;
 /**
  * The aerostats in a scene, where their world is there: each { id, name, kind, body, P (its middle, body-fixed km),
  * f, r, u (its axes, body-fixed), L (its frame, m, to body-fixed km), pads: [{ n, P }] }.

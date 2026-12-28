@@ -32,9 +32,9 @@ export function padPlan(s, e, { vmax = 40, vzmax = 25, face = null, tick = TICK 
   const fh = [f[0], f[1], 0], rh = [r[0], r[1], 0];
   const eF = dot(e, fh), eR = dot(e, rh), eZ = e[2], vF = dot(s.vel, fh), vR = dot(s.vel, rh), vZ = s.vel[2];
   const dist = Math.hypot(eF, eR);
-  // slow near: about a tenth of the distance a second, never past vmax (a third of it under 300 m)
-  const cap = dist < 300 ? Math.min(vmax, Math.max(8, vmax / 3)) : vmax;
-  const want = (x, c) => clamp(x * 0.12, -c, c);
+  // slow near: about a tenth of the distance a second (never under 3 m/s), never past vmax (half of it under 300 m)
+  const cap = dist < 300 ? Math.min(vmax, Math.max(15, vmax / 2)) : vmax;
+  const want = (x, c) => (Math.abs(x) < 4 ? 0 : clamp(Math.sign(x) * Math.max(3, Math.abs(x) * 0.12), -c, c));
   const vdF = want(eF, cap), vdR = want(eR, cap), vdZ = want(eZ, vzmax);
   const side = axisKeys(vR, vdR, 'e', 'q', tick);
   const up = vzmax > 0 ? axisKeys(vZ, vdZ, ' ', 'c', tick) : null;

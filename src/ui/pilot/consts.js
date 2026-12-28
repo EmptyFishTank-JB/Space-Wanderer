@@ -37,4 +37,12 @@ export const MAP_KEYS = ['w', 'a', 's', 'd', 'c', ' ', 'q', 'e', 'r', 'f', 't', 
 export const FSS_KEYS = ['a', 'd', ' ', 'q', 'e']; // the scanner's, while it's open (tuning, scanning)
 /** The docked menu's keys, while it's up (src/flight/dockmenu.js): the arrows and WASD step through it, Enter, Space or E chooses. */
 export const DOCK_KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right', Enter: 'choose', ' ': 'choose', e: 'choose' };
+/**
+ * A docking request's answer as the HUD gets it: the reply r (craft.js requestDocking) on the comms from `who`, and as the pilot's own toast only when the comms line would not
+ * already say it word for word (an aerostat's or a settlement's "Name: cleared for pad n" was shown twice, the toast's and the comms', the same line). { toast, comm }.
+ */
+export function dockReply(r, who) {
+  const comm = String(r).replace(/^[^:]+: /, '');
+  return { toast: `${who}: ${comm}` === r ? null : r, comm };
+}
 export const FAUNA_KM = 3; // (fauna in the nav list and to target: within 3 km, the most the air shows them at)
