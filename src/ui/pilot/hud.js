@@ -344,6 +344,7 @@ export function hudOps(pl) {
       if (c.kind === 'rover' && pl.roverLift(c).canSwap) o.prompts.push(`${K('M', 'rover.utility')} SWAP ROOF KIT`);
       if (c.kind === 'skiff' && c.mode === 'landed' && !c.launch) o.prompts.push(`${K('SHIFT+L', 'ship.launch')} LIFT OFF`);
     }
+    if (c.kind === 'ship') { o.redline = pl.redlineHud(c, K); if (o.redline) o.prompts.push(...o.redline.prompts); } // (the Redline Burn: its gauge, margin, vector and warnings, src/ui/pilot/redline.js)
     if (hudStyle() !== 'classic' && c.kind === 'ship') {
       // the new HUD styles' items, from what the game has: the mission list, the hold, the modules' health, the drive's cooldown (nothing else is made up)
       const m0 = pl.missionsHere().slice().sort((a, b) => a.deadline - b.deadline)[0];

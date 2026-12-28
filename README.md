@@ -2027,6 +2027,21 @@ rating), a deep-atmosphere hull (2.4 times) and an abyssal hull (5 times). Past 
 little past it, a slow creak; half again past it, about ten seconds; twice it, about three. On Mavis 1102 a standard
 hull's 8 bar is about 80 km below the cloud tops; an abyssal survey ship's 50 bar is about 200 km down, in the dark.
 
+**The Redline Burn** (`docs/redline/README.md`). Deep down, the drive's exhaust pushes against the air's own pressure,
+so its thrust falls away. Past where it can still hold the ship's weight (about 6 bar for the survey ship, some 63 km
+down on Mavis 1102), flight assist loses its grip and the ship sinks. The HUD says SINKING, shows the ESCAPE MARGIN and
+draws the ESCAPE vector. Only there, R (on a pad, B held with Y) lights the Redline Burn:
+- every bit of thrust goes down the nose, several times the drive's own;
+- it drinks fuel at 8 to 15 times the main drive's rate, and the heat climbs fast;
+- past the redline gauge's damage line, the thrusters, the coils and the plant are named as they overheat, then damaged;
+- the autopilot holds the vector until the air, a storm, a damaged thruster or a guidance failure is too much for it,
+  and then you steer;
+- neglected, the ship tumbles. Cut the burn and counter-steer to get it back. Only a tumble under the burn with the heat
+  near its limit tears the ship apart;
+- SHIFT+R (B with X) vents it at a cost.
+
+Green on the margin means a clean, well-steered burn gets out; red says why it can't.
+
 **The Sun's worlds** have real looks (`src/render/looks.js`, a registry of looks by name; a body takes one by its
 `look`, as `data/sol.json` names them). Each is painted at the game's own texture resolution (384 × 192, about a
 degree a texel), so it reads at a glance:

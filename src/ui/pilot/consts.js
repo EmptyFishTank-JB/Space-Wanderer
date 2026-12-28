@@ -14,7 +14,7 @@ export const CMDS = {
     ['rover.pipSys', 'pipSys'], ['rover.pipEng', 'pipEng'], ['rover.pipWep', 'pipWep'], ['rover.pipReset', 'pipReset'],
     ['rover.fire', 'notYet'], ['rover.fire2', 'notYet'], ['rover.turret', 'notYet'], ['rover.groupNext', 'notYet'], ['rover.groupPrev', 'notYet'], ['rover.scoop', 'notYet'],
     ['rover.hudMode', 'notYet'], ['rover.codex', 'notYet'], ['rover.camera', 'notYet'], ['rover.eject', 'notYet'], ['rover.freecam', 'freecam']],
-  ship: [['ship.boost', 'boost'], ['ship.drive', 'sc'], ['ship.gravity', 'sconly'], ['ship.jump', 'jump'], ['ship.stop', 'stop'], ['ship.ahead', 'ahead'], ['ship.next', 'next'], ['ship.prev', 'prev'],
+  ship: [['ship.boost', 'boost'], ['ship.redline', 'redline'], ['ship.redlineAbort', 'redlineAbort'], ['ship.drive', 'sc'], ['ship.gravity', 'sconly'], ['ship.jump', 'jump'], ['ship.stop', 'stop'], ['ship.ahead', 'ahead'], ['ship.next', 'next'], ['ship.prev', 'prev'],
     ['ship.threat', 'threat'], ['ship.hostile', 'hostile'], ['ship.pipSys', 'pipSys'], ['ship.pipEng', 'pipEng'], ['ship.pipWep', 'pipWep'], ['ship.pipReset', 'pipReset'],
     ['ship.nav', 'nav'], ['ship.galaxy', 'galaxy'], ['ship.sysmap', 'sysmap'], ['ship.dock', 'dock'], ['ship.dockpc', 'dockpc'], ['ship.gear', 'gear'], ['ship.view', 'view'],
     ['ship.look', 'look'], ['ship.freecam', 'freecam'], ['ship.alt', 'alt'], ['ship.orbits', 'orbits'], ['ship.help', 'help'], ['ship.leave', 'leave'], ['ship.start', 'start'],

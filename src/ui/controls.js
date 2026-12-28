@@ -56,6 +56,8 @@ export const ACTIONS = [
   ['walk.arm', 'walk', 'Next weapon', k(B.UP)], ['walk.grenade', 'walk', 'Next grenade', k(B.RIGHT)], ['walk.medkit', 'walk', 'Use a medkit', k(B.LEFT)],
 
   ['ship.fire', 'ship', 'Fire (hold)', k(B.RT), true], ['ship.boost', 'ship', 'Boost', k(B.B)],
+  // the Redline Burn (src/flight/redline.js): B, the boost's button, held with Y, the drive's: the main drive pushed past its limit (only in real danger); B with X vents it
+  ['ship.redline', 'ship', 'Redline Burn on, off (only in real danger: the drive can\'t hold you up deep in a gas giant)', k(B.B, B.Y)], ['ship.redlineAbort', 'ship', 'Redline Burn: emergency vent (cut it, dump the heat, at a cost)', k(B.B, B.X)],
   ['ship.drive', 'ship', 'Hyperspace when lined up with a jump, else gravity drive', k(B.Y)], ['ship.gravity', 'ship', 'Gravity drive only', k(B.Y, B.DOWN)], ['ship.jump', 'ship', 'Hyperspace jump only', null],
   ['ship.thrUp', 'ship', 'Throttle up (hold)', k(B.RB), true], ['ship.thrDown', 'ship', 'Throttle down, reverse (hold)', k(B.LB), true], ['ship.stop', 'ship', 'Cut the throttle', k(B.LB, B.RB)],
   ['ship.ahead', 'ship', 'Target ahead', k(B.A)], ['ship.next', 'ship', 'Next target', k(B.A, B.RIGHT)], ['ship.prev', 'ship', 'Previous target', k(B.A, B.LEFT)],
@@ -192,7 +194,7 @@ export const KEY_ACTIONS = [
 export const KEY_DEFAULTS = {
   'walk.use': ['e'], 'walk.down': ['q'], 'walk.crouch': ['c'], 'walk.plan': ['p'], 'walk.find': ['g'], 'walk.shutters': ['h'], 'walk.help': ['?', '/'], 'walk.pause': ['Escape'],
   'walk.fire': [' '], 'walk.throw': ['x'], 'walk.reload': ['r'], 'walk.arm': ['1'], 'walk.grenade': ['z'], 'walk.medkit': ['m'],
-  'ship.boost': ['Tab'], 'ship.drive': ['j'], 'ship.gravity': ['shift+j'], 'ship.jump': ['k'], 'ship.thrUp': ['w'], 'ship.thrDown': ['s'], 'ship.stop': ['x'],
+  'ship.boost': ['Tab'], 'ship.redline': ['r'], 'ship.redlineAbort': ['shift+r'], 'ship.drive': ['j'], 'ship.gravity': ['shift+j'], 'ship.jump': ['k'], 'ship.thrUp': ['w'], 'ship.thrDown': ['s'], 'ship.stop': ['x'],
   'ship.ahead': ['t'], 'ship.next': ['g'], 'ship.prev': ['shift+g'], 'ship.threat': ['h'], 'ship.hostile': ['shift+h'], 'ship.pipSys': ['5'], 'ship.pipEng': ['6'], 'ship.pipWep': ['7'], 'ship.pipReset': ['8'],
   'ship.nav': ['1'], 'ship.sysmap': ['2'], 'ship.galaxy': ['3'], 'ship.right': ['4'], 'ship.dock': ['b'], 'ship.dockpc': ['y'], 'ship.gear': ['l'], 'ship.view': ['v'], 'ship.look': ['u'],
   'ship.orbits': ['o', '='], 'ship.help': ['?', '/'], 'ship.leave': ['Escape', 'Backspace'], 'ship.start': ['Enter'], 'ship.fa': ['z'], 'ship.hatch': ['Home'], 'ship.launch': ['shift+l'], 'ship.rover': ['shift+b'], 'ship.comms': ['m'], 'ship.role': ['shift+c'],

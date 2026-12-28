@@ -23,7 +23,7 @@ test('the default ship keys: each key does one thing', () => {
   assert.deepEqual(keyActions('ship', 's'), ['ship.thrDown']);
   assert.deepEqual(keysOf('ship.kUp'), [' ', null]);
   assert.deepEqual(keysOf('ship.kDown'), ['c', null]);
-  for (const k of ['r', 'f']) assert.deepEqual(keyActions('ship', k), [], `${k} no longer thrusts`);
+  for (const k of ['r', 'f']) assert.deepEqual(keyActions('ship', k).filter((id) => id !== 'ship.redline'), [], `${k} no longer thrusts`); // (R is the Redline Burn now, src/flight/redline.js: not a thrust)
 });
 
 test('A and D no longer yaw, and nothing else on the ship page shares a key', () => {

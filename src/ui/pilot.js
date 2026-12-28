@@ -138,6 +138,7 @@ import { hudOps } from './pilot/hud.js';
 import { systemMapOps } from './pilot/system-map.js';
 import { panelsOps } from './pilot/panels.js';
 import { panelKeyOps } from './pilot/panel-keys.js';
+import { redlineOps } from './pilot/redline.js';
 
 export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: store = platform.storage, game = false }) {
   // a sandbox flight (not the game) reads your career to start from, and writes none of it: every save path goes here.
@@ -272,6 +273,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     get startHold() { return startHold; }, get startMapHold() { return startMapHold; }, get startWpHold() { return startWpHold; },
     get stepFireGroup() { return stepFireGroup; }, get turretMode() { return turretMode; }, get wpPad() { return wpPad; }, get zoomBack() { return zoomBack; },
     get zoomInto() { return zoomInto; },
+    // redline.js (and hud.js reads redlineHud)
+    get redlineHud() { return redlineHud; },
     // cloudrace.js
     get cloud() { return cloud; }, get earn() { return earn; },
   };
@@ -1397,6 +1400,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       flyStep(sc, c, inp, dt);
       if (c === me && (inp.pitch || inp.yaw || inp.roll || inp.up || inp.side || inp.sc || inp.gear || inp.launch || keys.size)) feedback.poke(); // (any input: the idle hint goes)
     }
+    redlineTick(dt);
     if ((sh.mode === 'hyper' || sh.crossGo) && !session.jump) startJump(preJ); // (into the tunnel: Continuum's trip begins; or a gravity cross sets off: travel.js)
     if (sh.event) feedback.craftEvent(sh, { deployable: !deployWhy(profile) && (survey() || !!shipType().roverAt) && !session.rover && !roverBlocked(), ceilMin: scCeiling(sc, W(sh).p).min, parked: session.rover && session.rover.fr && session.rover.fr.kind === 'spin' ? { body: (sc.byId[session.rover.fr.id] || {}).name, system: sc.sys.name } : null }); // (the banner for what the ship just did: src/flight/landing-feedback.js)
     if (sh.mode === 'docked') { sh.undock = false; sh.apOff = false; }
@@ -1702,6 +1706,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   const { onPanel, drawPanel, pointerFree, hoverOf, boxIndex, hoverAt, clickAt, COORD_NEAR_R, CONTACT_ACTS, dockAt, stepFireGroup, fireGroupKey, jettison } = panelsOps(pl);
   // the panels' keys (panelKey) and the controller's buttons each frame (padButtons) (src/ui/pilot/panel-keys.js)
   const { panelKey, padButtons } = panelKeyOps(pl);
+  const { redlineCmd, redlineTick, redlineHud } = redlineOps(pl); // (the Redline Burn's keys, HUD data, sound and rumble: src/ui/pilot/redline.js)
   // GAS GIANT CLOUD RACING, flown in your own ship over the flight (src/ui/pilot/cloudrace.js)
   const cloud = cloudRaceOps(pl);
   /** Whether a menu or a map is open (the mouse is the pointer there: no capture, the game's own cursor showing). */
@@ -2080,6 +2085,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         if (c.mode !== 'docked' && c.mode !== 'landed') return say(c.kind === 'skiff' ? 'Already flying' : 'Already flying: launch is for leaving a pad or the ground', 1.6);
         pending.launch = true; return;
       case 'boost': pending.boost = true; return;
+      case 'redline': case 'redlineAbort': return redlineCmd(cmd);
       case 'dock': {
         if (vehicle) {
           const h = nearHome(c);

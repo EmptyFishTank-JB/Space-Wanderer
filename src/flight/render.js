@@ -2575,6 +2575,12 @@ export class SpaceRenderer {
         const L = e.r * (4 + 16 * k) * fl, n = Math.min(30, Math.max(8, Math.ceil(L / (e.r * 0.45))));
         // the nozzle's mouth white-hot, then the stream, narrowing and going blue
         disc(v3.add(P, v3.mul(D, e.r * 0.0002)), e.r * 1.7, [190, 215, 255], 0.6 * Math.min(1, k + 0.25));
+        // the Redline Burn (m.redline, 0..1): the drive past its limit glows red round the nozzle and down a longer, ragged stream. The card's only (new visual work is card-only)
+        if ((FXL || BL) && m.redline > 0) { // (FXL: the card's particle list; BL: the card's blend layer; neither: the processor's own frame, which keeps what it drew)
+          const rk = m.redline, L2 = L * (1.6 + 0.5 * rk), nr = Math.min(24, n + 6);
+          disc(v3.add(P, v3.mul(D, e.r * 0.0004)), e.r * (3.2 + 1.2 * rk), [255, 90, 40], 0.5 * rk * fl);
+          for (let i = 0; i < nr; i++) { const s = i / (nr - 1), Q = v3.add(P, v3.mul(D, (L2 * s) / 1000)), j = 0.85 + 0.3 * Math.sin(t * 43 + i * 2.7 + ei); disc(Q, e.r * (2.6 - 1.2 * s) * j, [255, 120 - 60 * s, 50], 0.32 * rk * (1 - s * 0.8)); }
+        }
         for (let i = 0; i < n; i++) {
           const s = i / (n - 1), Q = v3.add(P, v3.mul(D, (L * s) / 1000)), rad = e.r * (1.15 - 0.75 * s);
           disc(Q, rad * 2.2, [60, 100, 255], 0.26 * k * (1 - s * 0.75));

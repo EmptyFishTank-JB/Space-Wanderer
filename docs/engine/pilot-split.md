@@ -321,3 +321,12 @@ Those come next, module by module, each with its own focused tests. Shrinking a 
 
   Every run hit a single frame of 40 to 50 s during the drop, so the drop failed each time. The mark and drive steps are the known waypoint failure under SwiftShader. Every step the split failed also failed on a `701206f` run. None of the three runs had page errors.
 - **The full suite:** `node --test --test-concurrency=2 tests/*.test.mjs` ran 3,088 tests: 3,079 passed, 7 were skipped, and 2 failed, both on load. `world-prep` (a plain world built in slices) and `galmacro` (fast enough) each passed when rerun alone. `galmap-stem-radius` also passed alone. On `701206f` the suite ran 3,084 tests, with 5 load failures.
+
+### `redline.js`: `redlineOps(pl)` (added with the Redline Burn, 2026-12-28; `docs/redline/README.md`)
+
+- **Exports to the coordinator:** `redlineCmd` (the commands `redline` and `redlineAbort`), `redlineTick` (each step, after the flight's), `redlineHud` (read by `hud.js` as `pl.redlineHud`).
+- **Captured once at its call:** `sound`.
+- **The pilot's state it reads through pl:** `flying`, `session`.
+- **The coordinator's functions and values it uses:** `say`.
+- **The wiring in `pilot.js`:** the import, the factory's call after `panelKeyOps(pl)`, a `get redlineHud()` in `pl`, one `case` in `command(cmd)`, and `redlineTick(dt)` in `step(dt)` after the crafts' flight.
+

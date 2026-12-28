@@ -44,6 +44,7 @@ import { TABS } from '../../flight/panels.js';
 import { strHash } from '../../render/gfx.js';
 import { roomPoint } from '../../walk/world.js';
 import { alienOf, describe as describePerson, lookOf as lookOfPerson } from '../../aliens/alien.js';
+import { redlineRepairCost, redlineReset } from '../../flight/redline.js';
 
 export function portOps(pl) {
   const { data, walk, sound, profile, feedback } = pl; // (the pilot's own objects, fixed for its life)
@@ -63,10 +64,10 @@ export function portOps(pl) {
   /** Mend the hull, at this port's price for this ship. */
   function repairHere() {
     syncShip();
-    const c = repairCost(profile, repairPriceK(pl.shipType()));
+    const c = repairCost(profile, repairPriceK(pl.shipType())) + redlineRepairCost(pl.session.ship); // (and what a Redline Burn marked: its parts and the hull's seals, src/flight/redline.js)
     if (c <= 0) return 'The hull is sound';
     if (!spend(profile, c)) return 'Not enough credits';
-    pl.session.ship.hull = 1; profile.hull = 1; pl.save();
+    pl.session.ship.hull = 1; profile.hull = 1; redlineReset(pl.session.ship); pl.save();
     return `Repaired: ${c} CR`;
   }
   /** The ROVER tab of a port's services (station or settlement): a replacement Beetle when the bay is empty; Enter twice, for the price. */
@@ -196,7 +197,7 @@ export function portOps(pl) {
     syncShip();
     return dockItems({
       fuel: sh.fuel, hull: sh.hull, credits: profile.credits,
-      fuelCost: fuelCost(profile, fuelPriceK(pl.shipType())), repairCost: repairCost(profile, repairPriceK(pl.shipType())), restock: restockCost(),
+      fuelCost: fuelCost(profile, fuelPriceK(pl.shipType())), repairCost: repairCost(profile, repairPriceK(pl.shipType())) + redlineRepairCost(sh), restock: restockCost(),
       hangar: hangarHere(), port: { kind: pl.spireDocked() ? 'spire' : port.kind || 'station' }, ready: profile.missions.filter((m) => m.ready === pl.session.at).length,
       walk: walkHere(), computer: profile.dockComputer !== false && sh.mode === 'docked', launchKey: promptOf('ship.launch', 'SHIFT+L'),
       racing: racingOffered(pl.session.scene, port) ? { right: licenseOf(profile).license.name } : null, // (the racing hub's row, where a settlement has a speeder venue)
@@ -410,7 +411,7 @@ export function portOps(pl) {
     if (pl.panel && pl.panel.kind === 'services' && TABS[pl.panel.tab] === 'OUTFIT' && pl.panel.focus === 'menu') pl.panel.out = newNav(); // (the menu's folders start at the top each time)
     const outCtx = outfitCtx(), outNav = (pl.panel && pl.panel.out) || newNav();
     return { utilMounts: pl.shipType().utility, outfit: { ...outfitView(outNav, outCtx), nav: outNav, ctx: outCtx }, carto: atStation ? carto : null, market: marketHere(), held: pl.holdCounts(), rover: { empty: !!deployWhy(profile), out: !!pl.session.rover, price: BEETLE_PRICE }, yard: atStation ? (() => { const rows = yardRows(); return { rows, flying: shipName(activeShip(profile)), plan: profile.plan, mt: pl.planClock(), preview: pl.panel && TABS[pl.panel.tab] === 'SHIPYARD' ? yardPreview((rows[Math.min(rows.length - 1, pl.panel.sel || 0)] || {}).type) : null }; })() : null,
-      fleet: atStation ? (() => { const rows = fleetRows(); return { rows, preview: pl.panel && TABS[pl.panel.tab] === 'YOUR SHIPS' ? yardPreview((rows[Math.min(rows.length - 1, pl.panel.sel || 0)] || {}).type) : null }; })() : null, crew: atStation ? { rows: crewRows(), berths: BERTHS[pl.shipType().id] ?? 0, mine: (profile.crew || []).length, max: MAX_CREW, share: (profile.crew || []).reduce((a, c) => a + c.share, 0) } : null, fuelK: fuelPriceK(pl.shipType()), repairK: repairPriceK(pl.shipType()), cargoMax: pl.cargoMax(), port, board: board(sc, port, sc.mt, pl.missionCtx()), active: profile.missions, ready: profile.missions.filter((m) => m.ready && m.ready === pl.session.at), profile, raceDifficulty: controls.raceDifficulty || 'normal', mt: sc.mt, system: pl.session.systemId, note: pl.panel && pl.panel.note && pl.now() < pl.panel.noteUntil ? pl.panel.note : null, handed: pl.panel && pl.panel.handed && pl.now() - pl.panel.handed.at < 8 ? pl.panel.handed : null };
+      fleet: atStation ? (() => { const rows = fleetRows(); return { rows, preview: pl.panel && TABS[pl.panel.tab] === 'YOUR SHIPS' ? yardPreview((rows[Math.min(rows.length - 1, pl.panel.sel || 0)] || {}).type) : null }; })() : null, crew: atStation ? { rows: crewRows(), berths: BERTHS[pl.shipType().id] ?? 0, mine: (profile.crew || []).length, max: MAX_CREW, share: (profile.crew || []).reduce((a, c) => a + c.share, 0) } : null, fuelK: fuelPriceK(pl.shipType()), repairK: repairPriceK(pl.shipType()), redlineRepair: redlineRepairCost(pl.session.ship), cargoMax: pl.cargoMax(), port, board: board(sc, port, sc.mt, pl.missionCtx()), active: profile.missions, ready: profile.missions.filter((m) => m.ready && m.ready === pl.session.at), profile, raceDifficulty: controls.raceDifficulty || 'normal', mt: sc.mt, system: pl.session.systemId, note: pl.panel && pl.panel.note && pl.now() < pl.panel.noteUntil ? pl.panel.note : null, handed: pl.panel && pl.panel.handed && pl.now() - pl.panel.handed.at < 8 ? pl.panel.handed : null };
   }
   return { refuelHere, repairHere, buyRoverHere, launchHere, oceanHere, disembarkHere, openServices, hub, devHub, dock, dockWanted, dockLive, dockStep, dockHeader, dockState, dockKey, sellCargo, claimVouchers, crewFx, earn, crewCut, shareNote, crewChanged, placeCrew, portHere, replaceShip, outfitCtx, outfitView, outfitAct, services };
 }
