@@ -2,7 +2,8 @@
 // owner's card with --realgpu), the keys through the browser's own keyboard and the game's own control layer and physics, as the golden run does (tools/golden-run.mjs).
 // Each step is checked against the game's own state and a picture is kept; the results are docs/mavis/playtest.json and the pictures docs/mavis/shots/ (docs/mavis/playtest.md is the checklist).
 //
-//   node tools/mavis-playtest.mjs [--step clouds,sagan,huygens,sampling,lightning] [--renderer gpu|cpu] [--out docs/mavis] [--realgpu] [--no-shots] [--verbose]
+//   node tools/mavis-playtest.mjs [--step clouds,sagan,huygens,sampling,lightning,sagan-walk,huygens-walk] [--renderer gpu|cpu] [--out docs/mavis] [--realgpu] [--no-shots] [--verbose] [--as-is]
+//     --as-is          the mission clock as a fresh save has it (by default each step but the lightning is moved on to the morning where it is played, for its pictures)
 //     --renderer cpu   the processor renderer: on SwiftShader the card's frame in Mavis's air is about 3.5 a second (the game's clock then runs at a third of real time), the
 //                      processor's about 14, so the long flights are played there; the pictures that matter are taken on the card
 //
@@ -19,10 +20,12 @@ import { loadData } from './node-data.mjs';
 import { mavisEntry } from '../src/space/authored.js';
 import { MW1_SEED } from '../src/space/world.js';
 import { padPlan, pwm, bandOf } from './mavis-playtest-plan.mjs';
+import { AEROSTATS } from '../src/flight/aerostat.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, flag = (n) => args.includes(n);
 const OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'mavis'))), SHOTS = !flag('--no-shots'), VERBOSE = flag('--verbose'), REAL = realGpu(args);
+const NIGHT = flag('--as-is'); // (the mission clock as the save has it; by default each step is moved on to the morning where it's played, for its pictures)
 const RENDERER = opt('--renderer', 'gpu'); // gpu: the card (?renderer=gpu&gpuframe=1); cpu: the processor, about four times quicker on SwiftShader (the play itself is the same)
 const ALL = ['clouds', 'sagan', 'huygens', 'sampling', 'lightning'];
 const STEPS = opt('--step', ALL.join(',')).split(',');
@@ -113,6 +116,18 @@ async function openPage() {
       sh.f = north; sh.r = V.norm(V.cross(north, n)); sh.u = n;
       return true;
     };
+    /**
+     * Daylight where the step is played (for its pictures: the play is the same by night): the mission clock moved on (session.mt0, the one start the clock counts from) to the
+     * time in the next day of the world's turning when the sun stands `elevDeg` over the horizon at lat/lon (rad), in the morning. Returns the sun's height there (deg).
+     */
+    mv.dayAt = (lat, lon, elevDeg = 40) => {
+      const s = pl.session, sc = s.scene, b = mv.body(), star = sc.bodies.find((q) => q.kind === 'star'), n0 = W.atLatLon(b, lat, lon), mt0 = s.mt0 + s.t;
+      const elev = (mt) => { W.advance(sc, mt); const n = W.rotate(n0, b.axis, b.spin), sun = V.norm(V.sub(star ? star.c : [0, 0, 0], b.c)); return (Math.asin(Math.max(-1, Math.min(1, V.dot(n, sun)))) * 180) / Math.PI; };
+      let best = mt0, bd = 1e9, prev = elev(mt0);
+      for (let k = 1; k <= 400; k++) { const mt = mt0 + (b.period * k) / 400, e = elev(mt); if (e > prev && Math.abs(e - elevDeg) < bd) { bd = Math.abs(e - elevDeg); best = mt; } prev = e; }
+      s.mt0 += best - mt0; W.advance(sc, s.mt0 + s.t);
+      return elev(s.mt0 + s.t);
+    };
     /** The game's message log since the last call (the HUD's lines and the comms'). */
     mv.log = () => { const L = window.__pilot.dev.msgs.lines || []; const out = L.slice(mv.log0).map((e) => e.text); mv.log0 = L.length; return out; };
     mv.logAll = () => (window.__pilot.dev.msgs.lines || []).map((e) => e.text);
@@ -201,7 +216,7 @@ const logNow = async () => { const l = await log(); seenLog.push(...l); if (VERB
  * part of the tick to get there (Q/E sideways, Space/C up and down, Shift+W/S the throttle for fore and aft); the yaw holds the nose on `face` (a heading in the aerostat's frame) when given.
  * Stops within `tol` m (and `vtol` m/s) or after `ms`. Returns the last state.
  */
-async function flyTo(ap, goal, { tol = 25, vtol = 4, ms = 240000, vmax = 50, vzmax = 30, face = null, tick = 260, quiet = false } = {}) {
+async function flyTo(ap, goal, { tol = 25, vtol = 4, ms = 240000, vmax = 50, vzmax = 30, face = null, faceGoal = false, tick = 260, quiet = false } = {}) {
   const t0 = Date.now();
   let s = await st(ap), n = 0;
   while (Date.now() - t0 < ms) {
@@ -209,7 +224,7 @@ async function flyTo(ap, goal, { tol = 25, vtol = 4, ms = 240000, vmax = 50, vzm
     if (!s.loc || s.mode !== 'normal') break;
     const e = goal.map((g, i) => g - s.loc[i]), dist = Math.hypot(...e), sp = Math.hypot(...s.vel);
     if (dist < tol && sp < vtol) break;
-    const plan = padPlan(s, e, { vmax, vzmax, face });
+    const plan = padPlan(s, e, { vmax, vzmax, face: faceGoal && Math.hypot(e[0], e[1]) > 600 ? Math.atan2(e[1], e[0]) : face }); // (faceGoal: the nose turned to the goal while it's far: a long way flown tail first is slow)
     if (!quiet && VERBOSE && n++ % 8 === 0) console.log(`    d ${dist.toFixed(0)} m e [${e.map((x) => x.toFixed(0))}] v [${s.vel.map((x) => x.toFixed(1))}] thr ${s.throttle.toFixed(2)} keys ${JSON.stringify(plan)}`);
     // the throttle first (Shift held only for it, no other key pressed meanwhile: Shift+C is the role panel)
     if (plan.thr) { await p.keyboard.down('Shift'); await p.keyboard.down(plan.thr.key); await sleep(plan.thr.ms); await p.keyboard.up(plan.thr.key); await p.keyboard.up('Shift'); }
@@ -243,14 +258,15 @@ async function settleZ(ap, ms = 20000) { return until(async () => { const s = aw
 async function settle(ap, ms = 8000) { await tap('x'); return until(async () => { const s = await st(ap); return s.vel && Math.hypot(...s.vel) < 1.5 ? s : null; }, ms, 200).then(async (s) => s || st(ap)); }
 
 /** Down onto the pad under the ship, gear down: C held for part of each tick, slow near the top. Returns the state when landed (or the last). */
-async function setDown(ap, padTop, padXY, { ms = 120000 } = {}) {
+async function setDown(ap, padTop, padXY, { ms = 300000 } = {}) {
   const t0 = Date.now();
-  let s = await st(ap);
+  let s = await st(ap), prog = 0;
   if (!s.gear) await tap('l');
   while (Date.now() - t0 < ms) {
     s = await st(ap);
     if (s.mode === 'landed' || !s.loc) break;
     const h = s.loc[2] - padTop, vz = s.vel[2], want = -Math.max(2, Math.min(25, h * 0.15));
+    if (VERBOSE && (prog++ % 12 === 0)) console.log(`    down h ${h.toFixed(1)} m vz ${vz.toFixed(1)} want ${want.toFixed(1)} off ${Math.hypot(padXY[0] - s.loc[0], padXY[1] - s.loc[1]).toFixed(1)} m gear ${s.gear} mode ${s.mode}`);
     const e = [padXY[0] - s.loc[0], padXY[1] - s.loc[1], 0];
     const plan = padPlan(s, e, { vmax: 12, vzmax: 0, face: null });
     const k = [];
@@ -581,7 +597,7 @@ async function sampleBand(ap, i) {
   t0 = Date.now();
   while (Date.now() - t0 < 900000) { s = await st(ap); if (!s.loc || s.loc[2] > info.top - 600) break; await hold(['w', ' ']); await sleep(400); }
   await releaseAll(); await tap('x'); await pitchTo(0); await settleZ(ap);
-  await flyTo(ap, [pad.x, pad.y, info.top + 120], { tol: 30, vtol: 4, vmax: 60 });
+  await flyTo(ap, [pad.x, pad.y, info.top + 120], { tol: 30, vtol: 4, vmax: 60, faceGoal: true, ms: 900000 });
   await settle(ap);
   await tap('b'); await sleep(400);
   s = await st(ap);
@@ -684,6 +700,9 @@ BODIES.lightning = async () => {
   check('thunder comes after its bolt by the distance (0.9 km/s: under 30 s)', got.thunder.every((x) => x.delay > 0 && x.delay < 30), got.thunder.map((x) => (x.delay || 0).toFixed(1)).join(', '), '0 < delay < 30');
 };
 
+/** Where each step is played, for its morning (lat, lon rad): the lightning step keeps the clock as it is (a bolt shows best in the dark). */
+const apAt = (id) => { const a = AEROSTATS.find((q) => q.id === id); return [a.lat, a.lon]; };
+const DAYSPOT = { clouds: [0.2, 1.4], sagan: apAt('sagan'), huygens: apAt('huygens'), sampling: apAt('sagan') };
 // ───────── the run ─────────
 const t00 = Date.now();
 try {
@@ -692,7 +711,12 @@ try {
     console.log(`== ${id}`);
     seenLog = [];
     cur = results[id] = { checks: [], notes: [], data: {}, t0: Date.now() };
-    try { await openPage(); await BODIES[id](); } catch (e) { check('the step ran to its end', false, String(e.stack || e).split('\n').slice(0, 3).join(' / '), 'no error'); }
+    try {
+      await openPage();
+      const at = DAYSPOT[id.replace(/-walk$/, '')];
+      if (!NIGHT && at) cur.data.sunDeg = +(await ev(([la, lo]) => window.__mv.dayAt(la, lo), at)).toFixed(1);
+      await BODIES[id]();
+    } catch (e) { check('the step ran to its end', false, String(e.stack || e).split('\n').slice(0, 3).join(' / '), 'no error'); }
     cur.secs = Math.round((Date.now() - cur.t0) / 1000);
     cur.errors = pageErrors.splice(0);
     check('no page errors', !cur.errors.length, cur.errors.slice(0, 3).join(' / '), 'none');
