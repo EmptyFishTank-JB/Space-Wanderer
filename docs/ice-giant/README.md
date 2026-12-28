@@ -65,8 +65,10 @@ Planetshine (`planetshine.js`) lights a ship near it from its own map (pale blue
   when you come back.
 - **The voyage's snapshot**: `STATE_VERSION` 13. A snapshot from before parked at (or flying to) that world keeps it (`state.space.nextWorldKept`) while the
   voyage is still in that system.
-- What does change in the Milky Way: Mavis's system's mission boards roll on its worlds' types, so the boards there are not the ones they would have been
-  (missions in hand are kept, as above).
+- **Mission boards** (`missions.js`): rolled on the worlds as they were generated, so every board has the same jobs; a job that falls on the remade world
+  is made for it as it is now (a survey of its cloud tops, a canister or a derelict off it, out past its radius), but a ground sample there is not offered.
+  The war's zone near it (`conflict.js`, placed by the world's radius) and any traffic round it stand out past the giant now: in the Milky Way, Gauss 2724's
+  second civil war zone (`tests/kelvaris-nyxar.test.mjs` pins it; the edit is commented there).
 
 ## Pictures
 
@@ -81,10 +83,14 @@ the ice giant over its storm from 1.55 radii), **in the air** over the deck tops
 ![sheet](sheet.png)
 
 Planetshine: `node tools/planetshine-shots.mjs --only ice-giant --out docs/ice-giant/planetshine [--realgpu]` (a ship 1,500 km over its day side, the
-PLANETSHINE row off and on).
+PLANETSHINE row off and on): its light on the hull linear [0.109, 0.242, 0.255] of the star's (pale blue-green from its own map, the eclipse factor 1),
+the hull's mean change 2.2 levels, 6.8% of the pixels over 8; 0 readbacks.
 
-Frame times on SwiftShader (median of 3, the whole frame with a one-pixel read; not a card's numbers): from orbit 38 to 58 ms (the plain one 38), upper air
-160 to 200 ms, in the air 140 to 170 ms, deep 78 ms; the same work as Mavis 1102's air (0 syncs, 0 readbacks in every view).
+![planetshine](planetshine/sheet.png)
+
+Frame times on SwiftShader (median of 3, the whole frame with a one-pixel read; under a loaded machine; not a card's numbers): from afar 44 ms (the plain
+ice giant 22, the icy world it was 18), over its storm at 1.55 radii 167 ms, upper air 137 ms (the plain one 144), over the deck tops 121 ms (115), in the
+trough 120 ms (134), under the low deck 71 ms (87). The same work as any giant's air: 0 syncs and 0 readbacks in every view.
 
 ## Rough, and for the owner
 

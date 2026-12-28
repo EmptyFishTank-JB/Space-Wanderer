@@ -1,0 +1,51 @@
+{
+ "card": "SwiftShader (software)",
+ "ice-giant": {
+  "where": {
+   "type": "survey",
+   "lon": 2.4,
+   "sunDot": 0.7
+  },
+  "change": {
+   "meanDiff": 2.158,
+   "maxDiff": 51,
+   "pctOver8": 6.83,
+   "meanRgbChange": [
+    1.12,
+    1.98,
+    2.16
+   ]
+  },
+  "on": {
+   "ps": {
+    "lights": [
+     {
+      "id": "p5",
+      "rgb": [
+       0.1085,
+       0.2419,
+       0.2546
+      ],
+      "s2": 0.897
+     }
+    ],
+    "ecl": 1
+   },
+   "readbacks": 0,
+   "readPixels": 0,
+   "scene": {
+    "instances": 1,
+    "ok": true
+   }
+  },
+  "off": {
+   "ps": null,
+   "readbacks": 0,
+   "readPixels": 0,
+   "scene": {
+    "instances": 1,
+    "ok": true
+   }
+  }
+ }
+}
