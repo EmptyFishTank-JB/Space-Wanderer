@@ -23,7 +23,7 @@ the end).
   flora v4 views, flora generation off or on), `sol-earth`, `sol-mars`, `sol-moon`, `tamsin`, `alien` (a generated alien world, terrain version 4),
   `giant-air`, `giant-high`), `--visits N` (the default route repeated), `--frames N`, `--buffers` (the big typed arrays by where they were made),
   `--sample` (the JS heap by the function that made it: V8's sampling heap profiler), `--stay N --step S` (then N more frames in the last place, measured
-  every S: a leak per frame), `--snap 3,12` (heap snapshots: `tools/heap-diff.mjs`, `tools/heap-retainers.mjs`), `--tag`, `--out`, `--realgpu`.
+  every S: a leak per frame), `--lose` (the card's context lost on purpose after the route and given back), `--snap 3,12` (heap snapshots: `tools/heap-diff.mjs`, `tools/heap-retainers.mjs`), `--tag`, `--out`, `--realgpu`.
 - **`tools/gl-ledger-lib.mjs`**: an init script that wraps the WebGL context's create, delete, bind, upload and storage calls, keeping each live object's
   bytes (texture levels by format, all levels for `texStorage`, a third more for `generateMipmap`, buffers' `bufferData`, renderbuffers by samples) and
   the game's file and line that made it. An object whose JS wrapper is collected is counted as freed. Its buffer ledger wraps the typed-array
