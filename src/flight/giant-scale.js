@@ -26,6 +26,8 @@ import { thermoAt, PA_PER_BAR } from './atmosphere.js';
  *   bright       the sky light's strength (levels of 255 the haze comes to, lit straight on by the star, where it is thick)
  *   farKm        where the decks' fine detail fades into soft bands, km (times the layers' scale k): [begins, gone]
  *   steps        the steps of the integral along a way (gpu-air-glsl.js apRay)
+ *   farSteps     the steps from where a ray is half hidden to its end (the light behind a broken veil or a thin deck, hidden by the march's own cloud)
+ *   knee         levels of 255 over which the haze's light rolls off toward white, its hue kept (softKnee: the forward glare toward a low star)
  */
 export const AP = {
   rayleighTau: 0.09, hazeTau: 0.35, ang: 1.0,
@@ -34,6 +36,8 @@ export const AP = {
   bright: 0.62,
   farKm: [70, 240],
   steps: 12,
+  farSteps: 6,
+  knee: 200,
 };
 /** The three colors' wavelengths (um): red, green, blue. */
 export const LAMBDA = [0.68, 0.55, 0.44];
@@ -41,7 +45,8 @@ export const LAMBDA = [0.68, 0.55, 0.44];
 export const MAVIS_H = (3615 * 165) / 20.98 / 1000;
 
 /**
- * A giant's aerial perspective: { H (km), ext (per km at the 1-bar level, by color), sca (the share scattered, per km at 1 bar), ray (the gas's own, Rayleigh), rayShare (its share of
+ * A giant's aerial perspective: { H (km), ext (per km at the 1-bar level, by color), sca (the share scattered, per km at 1 bar), ray (the gas's own, Rayleigh), haze (the haze's own
+ * extinction, which the card keeps over the main deck alone: hazeShare), rayShare (its share of
  * the scattering in green: how much of the phase is the gas's), hazeTop (km: the main deck's top) }. Both the gas
  * and the haze thin e-fold every H, so along a way the optical depth is ext times the column (columnAlong). B: cloudBands; W: the weather; g: m/s².
  */
@@ -49,7 +54,7 @@ export function apCoeffs(B, W, g, o = AP) {
   const H = B.k * MAVIS_H, hazeTop = B.deck.mid + B.deck.up, hz = Math.sqrt(W.hazeK ?? 1), meth = Math.max(0, Math.min(1, W.methane || 0));
   // (the palette's haze color, its brightest channel 1: the hue the art direction wants scattered)
   const pal = W.haze || [200, 190, 170], pm = Math.max(1, ...pal), alb = o.albedo.map((a, i) => (a + (o.albedoIce[i] - a) * meth) * (1 - o.paletteK) + (pal[i] / pm) * o.paletteK * 0.95);
-  const ext = [0, 0, 0], sca = [0, 0, 0], ray = [0, 0, 0];
+  const ext = [0, 0, 0], sca = [0, 0, 0], ray = [0, 0, 0], haze = [0, 0, 0];
   for (let i = 0; i < 3; i++) {
     const x = 0.55 / LAMBDA[i];
     const sR = (o.rayleighTau * (24.8 / Math.max(1, g)) * x ** 4) / H; // (straight up from 1 bar: sR H)
@@ -58,8 +63,9 @@ export function apCoeffs(B, W, g, o = AP) {
     ext[i] = sR + sA + sM;
     sca[i] = sR + sA * alb[i];
     ray[i] = sR;
+    haze[i] = sA;
   }
-  return { H, ext, sca, ray, hazeTop, rayShare: ray[1] / sca[1] };
+  return { H, ext, sca, ray, haze, hazeTop, rayShare: ray[1] / sca[1] };
 }
 /** The optical depth straight up from a height h (km), by color: ext H e^(-h/H). */
 export const tauUp = (C, h) => C.ext.map((e) => e * C.H * Math.exp(-h / C.H));
@@ -189,4 +195,112 @@ export function deckPressures(B, W, g) {
   });
   const gaps = decks.slice(1).map((d, i) => decks[i].base - d.top);
   return { decks, gaps };
+}
+
+// ───────── the re-tune (docs/giant-scale/retune/): light under the decks, the rings' shadow filled, the rays' edges ─────────
+/**
+ * The light under a cloud deck (card only: gpu-air-glsl.js APCODE). A deck of optical depth tau (at 550 nm) lets the star's beam through as e^(-tau/mu) and the rest of what gets
+ * through as diffuse light: for a thick, nearly conservative cloud of strongly forward-scattering particles the two-stream total is ~1 / (1 + 0.75 (1 - g) tau) (Kokhanovsky's asymptote),
+ * dimmed by what the particles absorb, e^(-k tau) with the diffusion's k = sqrt(3 (1 - w) (1 - g w)). Tune these:
+ *   tauK    the clouds' optical depth a unit of the march's column (haze.js col: its beam goes as e^(-0.12 col / mu), so 0.12)
+ *   g       the cloud particles' asymmetry (ammonia ice and NH4SH: ~0.85 in the visible)
+ *   albedo  their single-scattering albedo (0.995: Jupiter's deep clouds take a little, the chromophores)
+ *   deckCov the main deck's cover its column is taken at (haze.js colD's row, in tenths: 10 = cover 1)
+ */
+export const UNDER = { tauK: 0.12, g: 0.85, albedo: 0.995, deckCov: 10 };
+/** What gets through a cloud of optical depth tau to a point under it, the star at mu (cosine of its height): { direct, diffuse, total } as shares of the star's light on the top. */
+export function cloudTransmit(tau, mu, o = UNDER) {
+  const m = Math.max(mu, 0.06), t = Math.max(0, tau), direct = Math.exp(-t / m);
+  const kAbs = Math.sqrt(3 * (1 - o.albedo) * (1 - o.g * o.albedo)), total = Math.max(direct, Math.exp(-kAbs * t) / (1 + 0.75 * (1 - o.g) * t));
+  return { direct, diffuse: total - direct, total };
+}
+/**
+ * The optical depth over a height h (km) from the decks: the main deck's full column (haze.js colD at UNDER.deckCov, its foot, colFull) times how much of it is over h (none over its top,
+ * all under its base, smoothly between), plus the column of the rest (the lower and water decks, the murk: haze.js T.col at h, colRest), times UNDER.tauK.
+ * B: cloudBands. The shader's apDeckTau.
+ */
+export function deckTauAbove(h, B, colFull, colRest, o = UNDER) {
+  const top = bandTop(B.deck, B.k), base = bandBase(B.deck, B.k), x = Math.max(0, Math.min(1, (h - base) / (top - base))), over = 1 - x * x * (3 - 2 * x);
+  return o.tauK * (colFull * over + colRest);
+}
+/** The photochemical haze's share at a height (it forms over the cloud tops and is taken out in the main deck: none under the deck's base, all over its middle). B: cloudBands. */
+export function hazeShare(h, B) {
+  const base = bandBase(B.deck, B.k), x = Math.max(0, Math.min(1, (h - base) / (B.deck.mid - base)));
+  return x * x * (3 - 2 * x);
+}
+
+/**
+ * The rings' shadow filled (card only: gpu-air-glsl.js ringLight). The shadow at a point is a function of the radius its way to the star crosses the ring plane at (ringShadowAt);
+ * the light the point gets is that share taken over a spread of radii:
+ *   - the star's disc (starRad, its angular radius: Jupiter's sun is 0.00093 rad) smears the edge by s starRad / |Lz| in radius (s: how far the plane is along the star's way);
+ *   - inside a cloud deck the light wanders sideways before it comes out (diffKm: the diffusion's reach, km), and the sky's light comes from the haze a few scale heights round (skyKm),
+ *     each mapped to radii by how fast the crossing radius moves as the point moves sideways (|grad r| along the ground: ~1 / |Lz|, 7 on Mavis);
+ *   - and the ring itself sends some of what it stops on through as diffuse light: its particles' albedo times the share scattered forward, for a sheet of optical depth tau
+ *     ringFwd (1 - e^(-tau/mu)) / (1 + 0.75 tau) (multiple scattering in a dense ring keeps it from growing with tau).
+ * The diffuse light under the shadow is half the cloud's own (diffKm) and half the sky's (skyKm), plus that fill where both are shadowed. Tune these.
+ */
+export const RING_FILL = { starRad: 0.00093, diffKm: 25, skyKm: 120, ringFwd: 0.5 * 0.35 };
+/** The ring's own diffuse light through a sheet of optical depth tau (the dust out) for the star at |Lz| = mu: a share of the star's light. */
+export const ringFill = (tau, mu, o = RING_FILL) => (tau > 0 ? (o.ringFwd * (1 - Math.exp(-tau / Math.max(mu, RING.MU_MIN)))) / (1 + 0.75 * tau) : 0);
+/**
+ * The light a point under the rings gets (ringShadowAt's, spread as RING_FILL says): { direct (the star's beam, over the disc and the cloud's sideways reach), diffuse (the cloud's and
+ * the sky's light, filled by the ring's own), rr, grad (km of radius a km sideways) }. p: body-fixed km; Lb: toward the star; ring: { inner, outer, tau(rr) }; k: the layers' scale.
+ */
+export function ringLightAt(p, Lb, ring, k = 1, o = RING_FILL) {
+  const Lz = Lb[2];
+  if (Math.abs(Lz) < 1e-9) return { direct: 1, diffuse: 1, rr: null, grad: 0 };
+  const s = -p[2] / Lz;
+  if (s <= 0) return { direct: 1, diffuse: 1, rr: null, grad: 0 };
+  const cx = p[0] + Lb[0] * s, cy = p[1] + Lb[1] * s, rr = Math.hypot(cx, cy);
+  // (how the crossing radius moves with the point: d rr / d p = (cx, cy, 0) / rr - e_z (c . Lxy) / (rr Lz), its part along the ground)
+  const ux = cx / rr, uy = cy / rr, v = [ux, uy, -(ux * Lb[0] + uy * Lb[1]) / Lz], pl = Math.hypot(...p), up = p.map((x) => x / pl), vu = v[0] * up[0] + v[1] * up[1] + v[2] * up[2];
+  const grad = Math.hypot(v[0] - up[0] * vu, v[1] - up[1] * vu, v[2] - up[2] * vu);
+  const mu = Math.abs(Lz), f = (r) => (r > ring.inner && r < ring.outer ? 1 - shadowK(ring.tau(r), mu) : 1);
+  const dPen = (s * o.starRad) / Math.max(mu, RING.MU_MIN), dA = Math.hypot(dPen, o.diffKm * k * grad), dS = o.skyKm * k * grad;
+  const f0 = f(rr), near = (f(rr - dA) + 2 * f0 + f(rr + dA)) / 4, sky = (f(rr - dS) + f0 + f(rr + dS)) / 3, lit = 0.5 * near + 0.5 * sky;
+  const fill = rr > ring.inner && rr < ring.outer ? ringFill(ring.tau(rr), mu, o) : 0;
+  return { direct: near, diffuse: lit + (1 - lit) * fill, rr, grad };
+}
+
+/**
+ * The over pass's upsample between the rays (card only: gpu-air-glsl.js OVER_FS). The march's rays are 3 px apart at 1X; read bilinearly between them, an edge that is sharp at the
+ * rays' scale (a deck's silhouette on the rings' arch, a lit cloud on a dark one) comes out as stairs a ray wide. Where the four rays round a pixel differ by more than e0 levels, the
+ * sixteen round it are read and the edge's direction is taken from their structure tensor (the gradients' outer product, by central differences at the four inner rays, weighted as
+ * the bilinear weights): the weights then follow the edge, a Gaussian along it (sigma `along` rays) and narrow across it (`across`), mixed in by how sure the edge is (the tensor's
+ * coherence, times how strong it is between e0 and e1 levels). Flat or textured air keeps the bilinear weights: near clouds stay as crisp as the rays drew them. Tune these.
+ */
+export const EDGE = { along: 1.0, across: 0.45, e0: 4, e1: 16 };
+/**
+ * The sixteen weights (row by row, the rays at -1..2 round the cell) for a pixel at (fx, fy) in the cell between the inner four, from the rays' guide values G (16, the same order:
+ * a ray's look against a middling sky, gpu-air-glsl.js edgeGuide). { w (sums to 1), A (how much of it follows the edge: 0 bilinear), n (across the edge, unit) }.
+ */
+export function edgeWeights(G, fx, fy, o = EDGE) {
+  const bil = [(1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy], inner = [[1, 1], [2, 1], [1, 2], [2, 2]];
+  let a = 0, b = 0, c = 0;
+  inner.forEach(([i, j], q) => {
+    const gx = (G[j * 4 + i + 1] - G[j * 4 + i - 1]) / 2, gy = (G[(j + 1) * 4 + i] - G[(j - 1) * 4 + i]) / 2;
+    a += bil[q] * gx * gx; b += bil[q] * gx * gy; c += bil[q] * gy * gy;
+  });
+  const tr = 0.5 * (a + c), dd = Math.sqrt(0.25 * (a - c) * (a - c) + b * b), l1 = tr + dd, l2 = tr - dd;
+  let nx = Math.abs(b) > 1e-6 ? b : a >= c ? 1 : 0, ny = Math.abs(b) > 1e-6 ? l1 - a : a >= c ? 0 : 1;
+  const nl = Math.hypot(nx, ny) || 1;
+  nx /= nl; ny /= nl;
+  const sm = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+  const A = ((l1 - l2) / (l1 + l2 + 1e-6)) * sm(o.e0, o.e1, Math.sqrt(Math.max(0, l1)));
+  const w = new Array(16).fill(0), ws = new Array(16);
+  let sum = 0;
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+    const ox = i - 1 - fx, oy = j - 1 - fy, al = -ny * ox + nx * oy, ac = nx * ox + ny * oy;
+    sum += ws[j * 4 + i] = Math.exp(-(al * al) / (2 * o.along * o.along) - (ac * ac) / (2 * o.across * o.across));
+  }
+  for (let q = 0; q < 16; q++) w[q] = (A * ws[q]) / sum;
+  inner.forEach(([i, j], q) => { w[j * 4 + i] += (1 - A) * bil[q]; });
+  return { w, A, n: [nx, ny] };
+}
+/** The haze's light rolled off over `knee` levels toward 255, its hue kept (a forward glare far brighter than white reads as a soft glow, not a flat clipped band). */
+export function softKnee(c, knee = AP.knee) {
+  const m = Math.max(...c);
+  if (m <= knee) return c.slice();
+  const r = 255 - knee, to = knee + r * (1 - Math.exp(-(m - knee) / r));
+  return c.map((x) => (x * to) / m);
 }

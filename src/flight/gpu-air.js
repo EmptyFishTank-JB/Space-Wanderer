@@ -15,7 +15,7 @@ import { airPhase } from './card-time.js';
 import { airTables, AIR_NOISE, AIR_NP, airLitK, AIR_DH } from './haze.js';
 import { DARK_KM } from './atmosphere.js';
 import { auroraVec4s, auroraSeen } from './aurora.js';
-import { apCoeffs, AP, ringShadowTable } from './giant-scale.js';
+import { apCoeffs, AP, ringShadowTable, UNDER, RING_FILL } from './giant-scale.js';
 
 /** Steps a ray takes at most: the processor's 40 (48 in a storm, whose towers want shorter steps) and the tail that takes the rest of the way: layers 0..48. */
 export const CAP_NORMAL = 40, CAP_STORM = 48, NLAYER = CAP_STORM + 1;
@@ -37,7 +37,7 @@ export const NOISE_W = 1024, NOISE_H = 32, NOISE_SIDE = 32;
 /** A grid point's slow settings in the card's texture: 6 texels of 4 floats (haze.js NP = 22 numbers, then the light's share by the star's height, then a spare). */
 export const PROP_TEXELS = 6;
 /** The frame block's vec4s, by name (the shader's #defines are made from these). */
-export const UI = { TAB: 0, DECK: 1, LOW: 2, HZT: 3, HZM: 4, NZ: 5, FT: 6, DR: 7, DR2: 8, OA: 9, OB: 10, EYE: 11, LB: 12, CH: 13, CT: 14, CE: 15, CG: 16, CA: 17, CS: 18, GRID: 19, GRID2: 20, GRID3: 21, CAMF: 22, CAMR: 23, CAMU: 24, RT: 25, SPH: 26, FADE: 27, AUR0: 28, AUR1: 29, AUR2: 30, AUR3: 31, AP0: 32, AP1: 33, AP2: 34, RNG: 35, N: 36 }; // (AUR0-3: the auroras, aurora.js auroraVec4s; AP0-2 the aerial perspective and RNG the rings' shadow: giant-scale.js)
+export const UI = { TAB: 0, DECK: 1, LOW: 2, HZT: 3, HZM: 4, NZ: 5, FT: 6, DR: 7, DR2: 8, OA: 9, OB: 10, EYE: 11, LB: 12, CH: 13, CT: 14, CE: 15, CG: 16, CA: 17, CS: 18, GRID: 19, GRID2: 20, GRID3: 21, CAMF: 22, CAMR: 23, CAMU: 24, RT: 25, SPH: 26, FADE: 27, AUR0: 28, AUR1: 29, AUR2: 30, AUR3: 31, AP0: 32, AP1: 33, AP2: 34, RNG: 35, AP3: 36, AP4: 37, N: 38 }; // (AUR0-3: the auroras, aurora.js auroraVec4s; AP0-4 the aerial perspective, the light under the decks, the rings' shadow's spread and the rays' upsample, RNG the rings' shadow: giant-scale.js)
 export const FRAME_FLOATS = UI.N * 4;
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -78,6 +78,10 @@ export function packFrame(A, Fm, view, fade, out = new Float32Array(FRAME_FLOATS
   if (Fm.fx2 && Fm.W && !Fm.scaleOff) {
     const C = apCoeffs(B, Fm.W, Fm.g || 24);
     put('AP0', ...C.ext, C.H); put('AP1', ...C.sca, AP.bright * 255); put('AP2', AP.farKm[0] * B.k, AP.farKm[1] * B.k, C.hazeTop, C.rayShare);
+    // (the re-tune, docs/giant-scale/retune/: the haze's own extinction (kept over the main deck) and the main deck's full column (haze.js colD at UNDER.deckCov, its foot: the light
+    // under it); the rings' shadow's spread, the cloud's sideways reach and the sky's (km, by the layers' scale) and the star's angular radius; the edge-aware upsample on)
+    put('AP3', ...C.haze, T.colD ? T.colD[Math.min(20, UNDER.deckCov) * T.dn] : 0);
+    put('AP4', RING_FILL.diffKm * B.k, RING_FILL.skyKm * B.k, RING_FILL.starRad, Fm.edgeOff ? 0 : 1);
   }
   const RG = Fm.fx2 && !Fm.scaleOff && Fm.ringG;
   if (RG) put('RNG', RG.inner * Fm.R, RG.outer * Fm.R, 0, 1);
