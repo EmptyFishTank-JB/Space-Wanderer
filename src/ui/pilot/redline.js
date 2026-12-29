@@ -1,13 +1,32 @@
-// The Redline Burn, as the pilot has it (src/flight/redline.js is the burn itself; docs/redline/): the two keys (the burn on
-// and off, and the emergency vent), the HUD's data and prompts, and how it is heard and felt each step (the drive's strain,
-// the cues, the rumble that says which way the air is shoving the ship). Made by redlineOps(pl); pl is the pilot's shared
-// object (src/ui/pilot.js).
+// The Redline Burn, as the pilot has it (src/flight/redline.js is the burn itself; docs/redline/): the two keys (REDLINE BURN:
+// light or cut; REDLINE VENT: dump the heat, which cuts the burn), the HUD's data and prompts, the one-time explainer the first
+// time it is lit (profile.redlineTold, saved with the career), and how it is heard and felt each step (the drive's strain, the
+// cues, the rumble that says which way the air is shoving the ship). Made by redlineOps(pl); pl is the pilot's shared object
+// (src/ui/pilot.js).
 import { redlineView, redlineReset, burnSpec } from '../../flight/redline.js';
+import { v3 } from '../../flight/world3d.js';
 import { dirToWorld } from '../../flight/craft.js';
 import { haptics } from '../haptics.js';
+import { promptOf } from '../controls.js';
+
+/** The pressure (bar) under which the ship counts as down in a giant's clouds, for the optional prompt (the ammonia deck's tops are near 0.75 bar). */
+export const CLOUD_BAR = 0.75;
+/** The climb (m/s) that says the pilot is climbing out, for the optional prompt. */
+export const CLIMBING_MS = 20;
+/** The one-time explainer, the first time the burn is lit (K: a function's prompt label, as hud.js's). */
+export const explainerText = (K) => `REDLINE BURN: the main drive pushed past its limit, a fast climb out of a giant's air. It costs fuel and heat, and past the red line its parts take damage. ${K('R', 'ship.redline')} cuts it; ${K('SHIFT+R', 'ship.redlineAbort')} vents the heat (and cuts it)`;
 
 export function redlineOps(pl) {
   const { sound } = pl;
+  /** Said once in a career, the first time the burn lights (pl.profile.redlineTold; saved with it). */
+  function explainOnce() {
+    const P = pl.profile;
+    if (!P || P.redlineTold) return false;
+    P.redlineTold = true;
+    pl.say(explainerText((key, id) => promptOf(id, key)), 9);
+    if (pl.save) try { pl.save(); } catch { /* a sandbox flight: fine */ }
+    return true;
+  }
   /** The keys: 'redline' (on, off) and 'redlineAbort' (the vent), handed to the ship's next flight step. */
   function redlineCmd(cmd) {
     const s = pl.session;
@@ -26,7 +45,7 @@ export function redlineOps(pl) {
     R.hullSeen = sh.hull ?? 1;
     for (const ev of (R.events || []).splice(0)) {
       sound.play({ ignite: 'redlineOn', cut: 'redlineOff', clear: 'redlineOff', vent: 'redlineVent', tumble: 'redlineAlarm', recover: 'beep', groan: 'hullGroan', creak: 'hullCreak', fail: 'redlineFail', breakup: 'hullGroan' }[ev] || 'beep');
-      if (ev === 'ignite') haptics.fire('redlineKick');
+      if (ev === 'ignite') { haptics.fire('redlineKick'); explainOnce(); }
       else if (ev === 'vent') haptics.fire('redlineVent');
       else if (ev === 'groan' || ev === 'breakup' || ev === 'fail') haptics.fire('hullHit');
     }
@@ -47,17 +66,30 @@ export function redlineOps(pl) {
     const s = pl.session;
     if (!s || !c || c !== s.ship) return null;
     const v = redlineView(c, s.t);
-    if (!v) return null;
-    v.dir = v.e ? dirToWorld(s.scene, c.fr, v.e) : null;
-    v.prompts = [];
-    if (c.mode === 'normal') {
-      if (v.on) v.prompts.push(`${K('R', 'ship.redline')} CUT THE BURN`, `${K('SHIFT+R', 'ship.redlineAbort')} EMERGENCY VENT`);
-      else if (v.tumble) v.prompts.push('COUNTER-STEER AGAINST THE SPIN', `${K('SHIFT+R', 'ship.redlineAbort')} EMERGENCY VENT`);
-      else if (v.vent > 0) v.prompts.push(`VENTING: THRUSTERS BACK IN ${Math.ceil(v.vent)} S`);
-      else if (v.cool > 0) v.prompts.push(`REDLINE COOLING: ${Math.ceil(v.cool)} S`);
-      else if (v.zone) v.prompts.push(`${K('R', 'ship.redline')} REDLINE BURN`);
+    if (!v) {
+      // (idle out of danger, down in a giant's clouds and climbing: the burn offered, calmly, as the fast way up; nothing drawn)
+      const x = c.redline && c.redline.ctx, air = c.air;
+      if (c.mode === 'normal' && !c.gear && air && x && x.t > s.t - 0.5 && air.bar >= CLOUD_BAR && c.p && c.v && v3.dot(c.v, v3.norm(c.p)) * 1000 > CLIMBING_MS) return { idle: true, prompts: [`${K('R', 'ship.redline')} REDLINE BURN: FAST CLIMB (OPTIONAL)`] };
+      return null;
     }
+    v.dir = v.e ? dirToWorld(s.scene, c.fr, v.e) : null;
+    v.prompts = redlinePrompts(v, c.mode, K);
     return v;
   }
-  return { redlineCmd, redlineTick, redlineHud };
+  return { redlineCmd, redlineTick, redlineHud, explainOnce };
+}
+
+/**
+ * The prompts for the burn's state (v: redlineView's, mode: the craft's flight mode, K(key, id): a function's prompt label):
+ * each names its full binding (B+Y, B+X on the pad; R, SHIFT+R on the keys) and what it does, the burn and the vent apart.
+ */
+export function redlinePrompts(v, mode, K) {
+  const P = [], burn = K('R', 'ship.redline'), vent = K('SHIFT+R', 'ship.redlineAbort');
+  if (mode !== 'normal' || !v) return P;
+  if (v.on) P.push(`${burn} CUT THE REDLINE BURN`, `${vent} REDLINE VENT: DUMP HEAT`);
+  else if (v.tumble) P.push('COUNTER-STEER AGAINST THE SPIN', `${vent} REDLINE VENT: DUMP HEAT`);
+  else if (v.vent > 0) P.push(`VENTING: THRUSTERS BACK IN ${Math.ceil(v.vent)} S`);
+  else if (v.cool > 0) P.push(`REDLINE COOLING: ${Math.ceil(v.cool)} S`);
+  else if (v.zone) P.push(`${burn} LIGHT THE REDLINE BURN: CLIMB OUT`);
+  return P;
 }

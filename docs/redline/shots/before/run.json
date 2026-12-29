@@ -1,0 +1,89 @@
+{
+ "card": "SwiftShader (software: frame times are not the game's)",
+ "ship": "survey",
+ "mavis": {
+  "systemId": "mw1:-1.0.0.11",
+  "bodyId": "p4",
+  "name": "Gauss 2724",
+  "pos": [
+   -5.924107204191387,
+   13.89944358728826,
+   2.3377751978114247
+  ]
+ },
+ "scenarios": {
+  "escape": {
+   "shots": [
+    "../before/escape-1-dive.png",
+    "../before/escape-2-sinking.png",
+    "../before/escape-3-lit.png",
+    "../before/escape-4-burning.png",
+    "../before/escape-4b-burning-side.png",
+    "../before/escape-5-clear.png"
+   ],
+   "before": {
+    "alt": -66.6222728822031,
+    "bar": 6.075393523205483,
+    "margin": {
+     "level": "green",
+     "t": 13,
+     "why": null
+    }
+   },
+   "after": {
+    "alt": -62.76375907470356,
+    "burnS": 14.4,
+    "fuelUsed": 0.0375,
+    "heatPeak": 0.469,
+    "hull": 0.9999838394570548,
+    "parts": {
+     "t1": 1,
+     "t2": 1,
+     "plant": 1,
+     "coils": 1
+    },
+    "seals": 0.9988821960178093,
+    "said": [
+     "REDLINE BURN: hold the escape vector",
+     "Clear of the depths: burn cut after 14 s. Cooling down"
+    ]
+   }
+  },
+  "deep": {
+   "shots": [
+    "../before/deep-1-red-margin.png",
+    "../before/deep-2-damage.png",
+    "../before/deep-3-vent.png"
+   ],
+   "before": {
+    "alt": -84.03096713181003,
+    "bar": 8.645792280186042,
+    "margin": {
+     "level": "red",
+     "t": 39,
+     "why": "coils"
+    }
+   },
+   "after": {
+    "alt": -71.56980508173001,
+    "hull": 0.84346845967043,
+    "heat": 0.8361654883891252,
+    "parts": {
+     "t1": 0.7338110783820473,
+     "t2": 0.6984141673222971,
+     "plant": 0.7361730813673052,
+     "coils": 0.5956499989038344
+    },
+    "said": [
+     "EMERGENCY VENT: burn cut, heat dumped. Thrusters back in 3 s"
+    ]
+   }
+  }
+ },
+ "frameMs": {
+  "frames": 30,
+  "median": 93.9,
+  "p90": 166
+ },
+ "errors": []
+}

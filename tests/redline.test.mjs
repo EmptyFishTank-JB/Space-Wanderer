@@ -121,9 +121,9 @@ test('the margin is honest: red where a clean burn burns out the drive, and the 
   assert.equal(k.redline.margin.level, 'green');
 });
 
-test('only in real danger: refused high in the air, refused with the gear down', () => {
-  const sc = scene(), { c } = shipAt(sc, 'survey', 30);
-  c.rlAsk = 'toggle';
+test('only in real danger: refused high in the air, refused with the gear down', () => { // (since 2026-12-29 it lights at will anywhere in a giant's air: refused only out of it; tests/redline-atwill.test.mjs)
+  const sc = scene(), { c } = shipAt(sc, 'survey', -500); // (out of the giant's air, 500 km over the 1-bar level: 30 km down it lights now)
+  fly(sc, c, 0.2); c.rlAsk = 'toggle'; // (asked after a step, as in play)
   const said = fly(sc, c, 0.5);
   assert.ok(said.some((s) => /No redline burn here/.test(s)) && !(c.redline && c.redline.on));
   const sc2 = scene(), d = shipAt(sc2, 'survey', 70).c;

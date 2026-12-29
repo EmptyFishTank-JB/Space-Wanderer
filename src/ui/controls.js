@@ -56,8 +56,10 @@ export const ACTIONS = [
   ['walk.arm', 'walk', 'Next weapon', k(B.UP)], ['walk.grenade', 'walk', 'Next grenade', k(B.RIGHT)], ['walk.medkit', 'walk', 'Use a medkit', k(B.LEFT)],
 
   ['ship.fire', 'ship', 'Fire (hold)', k(B.RT), true], ['ship.boost', 'ship', 'Boost', k(B.B)],
-  // the Redline Burn (src/flight/redline.js): B, the boost's button, held with Y, the drive's: the main drive pushed past its limit (only in real danger); B with X vents it
-  ['ship.redline', 'ship', 'Redline Burn on, off (only in real danger: the drive can\'t hold you up deep in a gas giant)', k(B.B, B.Y)], ['ship.redlineAbort', 'ship', 'Redline Burn: emergency vent (cut it, dump the heat, at a cost)', k(B.B, B.X)],
+  // the Redline Burn (src/flight/redline.js): B, the boost's button, held with Y, the drive's: the main drive pushed past its limit, lit at will in a gas giant's air
+  // (a fast climb out; the rescue deep down); B with X, the REDLINE VENT. The ids are the ones saved bindings have (the labels changed 2026-12-29, the owner: the wheel cut
+  // both to "REDLINE BURN", one with an O that read as a 0); SHORT_LABEL names them apart on the wheel
+  ['ship.redline', 'ship', 'REDLINE BURN: light or cut (the main drive past its limit: a fast climb out of a gas giant\'s air, for fuel and heat)', k(B.B, B.Y)], ['ship.redlineAbort', 'ship', 'REDLINE VENT: dump the heat (cuts the burn; only while it burns or the drive is hot; marks the coils and hull)', k(B.B, B.X)],
   ['ship.drive', 'ship', 'Hyperspace when lined up with a jump, else gravity drive', k(B.Y)], ['ship.gravity', 'ship', 'Gravity drive only', k(B.Y, B.DOWN)], ['ship.jump', 'ship', 'Hyperspace jump only', null],
   ['ship.thrUp', 'ship', 'Throttle up (hold)', k(B.RB), true], ['ship.thrDown', 'ship', 'Throttle down, reverse (hold)', k(B.LB), true], ['ship.stop', 'ship', 'Cut the throttle', k(B.LB, B.RB)],
   ['ship.ahead', 'ship', 'Target ahead', k(B.A)], ['ship.next', 'ship', 'Next target', k(B.A, B.RIGHT)], ['ship.prev', 'ship', 'Previous target', k(B.A, B.LEFT)],
@@ -522,6 +524,7 @@ const HELP_ITEMS = {
     [['walk.grenade'], 'GRENADE TYPE'], [['walk.arm'], 'WEAPON'], [['walk.medkit'], 'MEDKIT'], [['walk.plan'], 'PLAN'], [['walk.help'], 'HELP'], [['walk.pause'], 'PAUSE']],
   ship: [[null, 'MOUSE PITCH, YAW'], [['ship.kYawLeft', 'ship.kYawRight'], 'YAW', ['ship.yaw']], [['ship.kPitchUp', 'ship.kPitchDown'], 'PITCH', ['ship.pitch']], [['ship.kRollLeft', 'ship.kRollRight'], 'ROLL', ['ship.roll']],
     [['ship.thrUp', 'ship.thrDown'], 'THROTTLE (SHIFT: SET IT)'], [['ship.kLeft', 'ship.kRight'], 'SIDEWAYS', ['ship.lat']], [['ship.kUp', 'ship.kDown'], 'UP, DOWN', ['ship.vert']], [['ship.boost'], 'BOOST'], [['ship.stop'], 'STOP'],
+    [['ship.redline'], 'REDLINE BURN: FAST CLIMB IN A GIANT\'S AIR (FUEL, HEAT)'], [['ship.redlineAbort'], 'REDLINE VENT: DUMP HEAT'],
     [['ship.gear'], 'GEAR'], [['ship.launch'], 'LAUNCH'], [['ship.drive'], 'JUMP OR GRAVITY DRIVE'], [['ship.gravity'], 'GRAVITY DRIVE'], [['ship.jump'], 'JUMP'], [['ship.ahead'], 'TARGET AHEAD'], [['ship.next'], 'NEXT'],
     [['ship.threat'], 'THREAT'], [['ship.dock'], 'REQUEST DOCKING'], [['ship.dockpc'], 'DOCK PC'], [['ship.fire'], 'FIRE'], [['ship.nav'], 'NAV'], [['ship.sysmap'], 'SYSTEM'], [['ship.galaxy'], 'GALAXY'],
     [['ship.right'], 'SHIP'], [['ship.pipSys', 'ship.pipEng', 'ship.pipWep', 'ship.pipReset'], 'POWER'], [['ship.orbits'], 'ORBITS'], [['ship.fa'], 'FLIGHT ASSIST'], [['ship.hatch'], 'CARGO SCOOP'],
@@ -579,6 +582,7 @@ const SHORT_LABEL = {
   'ship.nav': 'EXTERNAL PANEL', 'ship.galaxy': 'GALAXY MAP', 'ship.sysmap': 'SYSTEM MAP', 'ship.dock': 'REQUEST DOCK', 'ship.dockpc': 'DOCK COMPUTER', 'ship.gear': 'LANDING GEAR',
   'ship.view': 'VIEW', 'ship.orbits': 'ORBIT LINES', 'ship.help': 'HELP', 'ship.right': 'INTERNAL PANEL', 'ship.comms': 'COMMS PANEL', 'ship.msglog': 'MESSAGE LOG', 'rover.msglog': 'MESSAGE LOG', 'suit.msglog': 'MESSAGE LOG', 'ship.role': 'ROLE PANEL', 'ship.fa': 'FLIGHT ASSIST', 'ship.hatch': 'CARGO SCOOP', 'ship.launch': 'LAUNCH',
   'ship.lights': 'LIGHTS', 'ship.nv': 'NIGHT VISION', 'ship.groupNext': 'CYCLE NEXT FIRE GROUP', 'ship.groupPrev': 'CYCLE PREVIOUS FIRE GROUP', 'ship.fss': 'SCANNER (FSS)',
+  'ship.redline': 'REDLINE BURN', 'ship.redlineAbort': 'REDLINE VENT', // (apart on the wheel: the labels' own cut read alike)
   'ship.hudStyle': 'HUD STYLE', 'ship.heatsink': 'HEAT SINK', 'ship.chaff': 'CHAFF', 'ship.cell': 'SHIELD CELL', 'ship.ecm': 'ECM', 'ship.silent': 'SILENT RUN', 'ship.stop': 'CUT THROTTLE',
   'rover.next': 'NEXT TARGET', 'rover.stow': 'STOW', 'rover.view': 'VIEW', 'rover.nav': 'NAVIGATION', 'rover.sysmap': 'SYSTEM MAP', 'rover.help': 'HELP', 'rover.lights': 'HEADLIGHTS', 'rover.utility': 'SWAP ROOF KIT', 'rover.nv': 'NIGHT VISION',
   'rover.galaxy': 'GALAXY MAP', 'rover.comms': 'COMMS PANEL', 'rover.role': 'ROLE PANEL', 'rover.right': 'ROVER PANEL', 'rover.assist': 'DRIVE ASSIST', 'rover.thrust': 'THRUSTERS',

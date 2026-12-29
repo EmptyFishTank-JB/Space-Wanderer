@@ -493,7 +493,7 @@ export function flyStep(scene, c, input, dt) {
   // ── normal space: thrusters hold the speed the throttle asks for ──
   // a boost: a kick, then every thruster flat out forward whatever the throttle, for a few seconds; then it recharges
   c.boostCD = Math.max(0, (c.boostCD || 0) - dt);
-  if (input.boost && c.boostT <= 0 && c.boostCD <= 0) {
+  if (input.boost && c.boostT <= 0 && c.boostCD <= 0 && !(c.redline && c.redline.on)) { // (not while a Redline Burn runs: the drive is already past its limit, redline.js)
     const eng = (c.pips || [4, 4, 4])[1];
     c.boostT = BOOST_S; c.boostCD = BOOST_S + BOOST_COOL * (1.4 - 0.1 * eng); c.boosts = (c.boosts || 0) + 1; // engines' power recharges it sooner
     if (c.heat !== undefined || c.fuel !== undefined) c.heat = (c.heat || 0) + 0.1; // the boost's kick heats the ship
