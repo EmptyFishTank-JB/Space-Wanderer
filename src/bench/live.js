@@ -109,6 +109,20 @@ async function buildGround(spec, data) {
     },
   };
 }
+/** A giant's air (EXTRA_SCENES giant-air): over its day side, the star sunDeg off the zenith, the camera sinking through the upper air and looking along the cloud tops. */
+async function buildGiantAir(spec, data) {
+  const S = solOf(data), b = S.scene.byId[spec.body];
+  advance(S.scene, S.startMt);
+  const Ld = v3.norm(v3.mul(b.c, -1)), side = v3.norm(v3.cross(Ld, [0, 0, 1])), a = spec.path.sunDeg * D2R;
+  const up = v3.norm(v3.add(v3.mul(Ld, Math.cos(a)), v3.mul(side, Math.sin(a)))), head = v3.norm(v3.cross(Ld, side));
+  return {
+    kind: 'flight',
+    opts: (u, el, clock) => {
+      const alt = altitudeKm(spec, u), pitch = pitchDeg(spec, u) * D2R, f = v3.add(v3.mul(head, Math.cos(pitch)), v3.mul(up, Math.sin(pitch)));
+      return { scene: S.scene, sky: S.sky, cam: { p: v3.add(b.c, v3.mul(up, b.R + alt)), ...ortho(f, up) }, t: clock, orbits: false };
+    },
+  };
+}
 async function buildCity(spec, data) {
   const at = mavisAt(BENCH_SEED, data.space), scene = systemScene(BENCH_SEED, at.systemId, data.space, 0), sky = skyFor(BENCH_SEED, scene.sys, data.space);
   const body = scene.byId[spec.body], site = scene.bases.find((x) => x.city);
@@ -202,7 +216,7 @@ async function buildMap(spec, data) {
     key,
   };
 }
-const BUILDERS = { 'earth-orbit': buildEarthOrbit, 'handoff-300km': buildGround, 'cloud-descent': buildGround, 'terrain-descent-seas': buildGround, 'terrain-descent-dry': buildGround, 'city-night': buildCity, 'drum-approach': buildDrum, 'drum-hangar': buildHangar, 'courser-close': buildCourser, 'galaxy-map': buildMap, 'deep-space': buildDeep };
+const BUILDERS = { 'earth-orbit': buildEarthOrbit, 'handoff-300km': buildGround, 'cloud-descent': buildGround, 'terrain-descent-seas': buildGround, 'terrain-descent-dry': buildGround, 'city-night': buildCity, 'drum-approach': buildDrum, 'drum-hangar': buildHangar, 'courser-close': buildCourser, 'galaxy-map': buildMap, 'deep-space': buildDeep, 'giant-air': buildGiantAir };
 
 // ───────── what is recorded about the machine ─────────
 const COUNT = /readbacks|passes|steps|quads|levels|uploads|draws|count/i; // (counts, not times)

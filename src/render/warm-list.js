@@ -9,7 +9,7 @@
 // browser's program cache's: the page never stops for a compile and the bar moves. Elsewhere (no extension: SwiftShader, some drivers) each pass is simply made, one a
 // frame. Nothing is read back.
 //
-// An item: id; name (the pixel font's letters, for the screen); card 'worlds' (context.js's) or 'map' (the galaxy map's own, mapgl.js); kind 'shaders' or 'tables'
+// An item: id; name (the pixel font's letters, for the screen); card 'worlds' (context.js's), 'map' (the galaxy map's own, mapgl.js) or 'any' (the processor's work, no card); kind 'shaders' or 'tables'
 // (what its first use used to stall on); wanted(env) whether the game would use it here (env: { renderer: the app's gpuDecide answer, search }); ready() for one that
 // waits on files first (the flora's); make(dev) the pass made on a device (for the capture); run() the pass made for real through its own function (false: it would
 // not be made here, as at first use); more(), a generator for work that goes on a step a frame after it is made (the terrain's materials baking).
@@ -78,11 +78,11 @@ export function* warmItem(item, env, deps = {}) {
   const dOf = deps.deviceOf || deviceOf, capture = deps.capture || captureSources, par = deps.parallel || parallelBuild;
   if (!item.wanted(env)) return 'skipped';
   if (item.ready) for (let i = 0; !item.ready() && i < 1e6; i++) yield;
-  const dev = dOf(item);
+  const dev = item.card === 'any' ? { gl: null } : dOf(item); // (card 'any': processor's work, no card needed)
   if (!dev) return 'none';
   let kicked = null;
   try {
-    if (item.make && par(dev.gl)) {
+    if (item.make && dev.gl && par(dev.gl)) {
       kicked = kickAll(dev.gl, capture(dev, item.make));
       while (kicked.programs.length && !programsReady(dev.gl, kicked.programs)) yield;
     }

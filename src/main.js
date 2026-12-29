@@ -36,6 +36,8 @@ import { gpuWarmState, takeGpuNotice, gpuBuildId } from './render/gpu/context.js
 import { LoadingScreen, loadingWanted, recordKeyOf } from './ui/loading.js';
 import { LoadingStation } from './ui/loading-station.js';
 import { WARM_LIST, warmItem } from './render/warm-list.js';
+import { prepTick } from './flight/world-prep.js';
+import { worldOf } from './flight/craft.js';
 
 async function openJournal() {
   try {
@@ -131,7 +133,19 @@ async function main() {
     // (its own item: the station's first picture on the card, which builds the frame's passes and the station's model as the game draws them)
     const stationItem = { id: 'station', name: 'STATION', card: 'worlds', kind: 'shaders', wanted: (e) => !!(station && !station.failed && e.renderer && e.renderer.path === 'gpu'), run: () => true,
       *more() { for (let i = 0; i < 1e6 && station && !station.onCard && !station.failed && loading && loading.shown; i++) yield; } };
-    loading = new LoadingScreen({ warmState: gpuWarmState, list: [stationItem, ...WARM_LIST], warmItem, store: platform.storage || (() => { try { return localStorage; } catch { return null; } })(),
+    // (and the worlds where the player is: their ground, faces and maps, which the game makes ready a little a frame as they are approached (src/flight/world-prep.js), made
+    // ready now with a bigger budget, so the first frames aboard neither build them nor show their coarse stand-ins; on the card's path only: on SOFTWARE the screen is a beat, and the game
+    // makes them ready behind play as it always has)
+    const placeItem = { id: 'place', name: 'THIS PLACE', card: 'any', kind: 'tables', wanted: (e) => !!(e.renderer && e.renderer.path === 'gpu' && renderer.pilot && renderer.pilot.session && renderer.pilot.session.scene), run: () => true,
+      *more() {
+        for (let i = 0; i < 20000; i++) {
+          const s = renderer.pilot && renderer.pilot.session, c0 = s && s.ship;
+          if (!s || !c0 || s.jump) return;
+          if (!prepTick(s.scene, worldOf(s.scene, c0).p, 0.016, { targetId: s.target, budgetMs: 12 }).pending) return;
+          yield;
+        }
+      } };
+    loading = new LoadingScreen({ warmState: gpuWarmState, list: [stationItem, placeItem, ...WARM_LIST], warmItem, store: platform.storage || (() => { try { return localStorage; } catch { return null; } })(),
       cardKey: (r) => recordKeyOf(r && r.gpu, gpuBuildId()), search: location.search, clock: () => performance.now() });
     renderer.loading = loading;
     if (station && !station.failed) loading.scene = null; // (the station is the graphic: drawn into the picture under the screen's layer)

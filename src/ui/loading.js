@@ -94,7 +94,7 @@ export function drawLoading(ctx, view, W, H, t, scene = SPIRAL_SCENE) {
   // the notice, the bar and what it's on
   const dots = '...'.slice(0, 1 + (Math.floor(t * 2.5) % 3));
   const notice = view.ending ? 'READY' : view.software ? 'LOADING' : `LOADING AND PREPARING${dots}`;
-  hudText(ctx, notice, cx - Math.round(textWidth('LOADING AND PREPARING...') / 2), top + 74, view.ending ? GREEN : AMBER, a);
+  hudText(ctx, notice, cx - Math.round(textWidth(notice.replace(/\.+$/, '')) / 2), top + 74, view.ending ? GREEN : AMBER, a); // (centered without its dots: they come and go)
   const bw = 160, bx = cx - bw / 2, by = top + 84, f = Math.max(0, Math.min(1, view.fraction || 0));
   rect(ctx, DIM, bx - 1, by - 1, bw + 2, 1, 0.7 * a); rect(ctx, DIM, bx - 1, by + 5, bw + 2, 1, 0.7 * a); rect(ctx, DIM, bx - 1, by, 1, 5, 0.7 * a); rect(ctx, DIM, bx + bw, by, 1, 5, 0.7 * a);
   const fill = Math.floor(f * bw);
@@ -102,7 +102,7 @@ export function drawLoading(ctx, view, W, H, t, scene = SPIRAL_SCENE) {
   for (let x = bx + 16; x < bx + bw; x += 16) rect(ctx, [0, 0, 0], x, by + 1, 1, 3, 0.5 * a); // (the bar in sixteen-pixel cells, the HUD's gauges' way)
   const pct = `${Math.floor(f * 100)}%`;
   hudText(ctx, pct, bx + bw - textWidth(pct), by + 9, GREEN, a);
-  const what = view.software ? 'SOFTWARE RENDERER: NOTHING TO PREPARE' : view.label || '';
+  const what = view.label || (view.software ? 'SOFTWARE RENDERER' : '');
   if (what) hudText(ctx, what.length > 30 ? `${what.slice(0, 29)}.` : what, bx, by + 9, DIM, a);
   if (view.canSkip && !view.ending) { const s = 'A OR START: SKIP'; hudText(ctx, s, cx - Math.round(textWidth(s) / 2), Math.min(H - 10, by + 24), DIM, a); }
 }
@@ -145,7 +145,7 @@ export class LoadingScreen {
       const softwareNow = r.path !== 'gpu' && r.reason !== 'preparing';
       if (!this.plan.warm.final) this.software = softwareNow && (this.d.warmState().state === 'idle');
       this.plan.setWarm(this.d.warmState(), this.software);
-      if (!this.plan.itemsKnown) this.plan.expect(this.software ? 0 : this.d.list.filter((it) => it.wanted({ renderer: { path: 'gpu', softwareGpu: !!r.softwareGpu }, search: this.d.search || '' })).length);
+      if (!this.plan.itemsKnown) this.plan.expect(this.d.list.filter((it) => it.wanted({ renderer: { path: 'gpu', softwareGpu: !!r.softwareGpu }, search: this.d.search || '' })).length);
       if (this.plan.warm.final && !this.plan.itemsKnown) {
         const env = { renderer: r, search: this.d.search || '' };
         this.queue = this.d.list.filter((it) => { try { return it.wanted(env); } catch { return false; } });

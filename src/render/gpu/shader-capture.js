@@ -7,14 +7,16 @@
 // the stand-in drops every call that would. A maker that throws part way (a check the stand-in can't pass) gives what it recorded before the throw.
 // Importable in Node: nothing runs as it loads.
 
-const STUB_GEN = -0x5157; // (the stand-in device's generation: no pass's cache keeps an object made on it, as no real card has this generation)
+const STUB_GEN = -0x5157;
+/** WebGL's own values of the constants the stand-in tells apart, for a capture with no real context (the tests). */
+const CONST = { VERTEX_SHADER: 0x8b31, FRAGMENT_SHADER: 0x8b30, ATTACHED_SHADERS: 0x8b85, FRAMEBUFFER_COMPLETE: 0x8cd5, CONDITION_SATISFIED: 0x911c, SIGNALED: 0x9119, COMPILE_STATUS: 0x8b81, LINK_STATUS: 0x8b82 }; // (the stand-in device's generation: no pass's cache keeps an object made on it, as no real card has this generation)
 
 /** A stand-in WebGL2 context over `real` (or none): records the programs; returns { gl, programs: [[vs, fs], ...] }. */
 export function stubGl(real) {
   const programs = [], srcOf = new Map(), kindOf = new Map(), attached = new Map();
   let next = 1;
   const obj = (kind) => ({ __stub: kind, id: next++ });
-  const realGet = (k) => { try { return real ? real[k] : undefined; } catch { return undefined; } };
+  const realGet = (k) => { try { const v = real ? real[k] : undefined; return v === undefined ? CONST[k] : v; } catch { return CONST[k]; } };
   const extStub = (name) => {
     const e = real && typeof real.getExtension === 'function' ? (() => { try { return real.getExtension(name); } catch { return null; } })() : null;
     if (!e) return null;
@@ -75,7 +77,10 @@ export function stubGl(real) {
 export function captureSources(dev, make) {
   const { gl, programs } = stubGl(dev && dev.gl);
   const stubDev = { ...(dev || {}), gl, generation: STUB_GEN, lost: false, stub: true };
-  try { make(stubDev); } catch { /* (a check the stand-in can't pass: the programs recorded so far are the ones it builds first) */ }
+  // (quiet while it runs: a warmer's own check of its test draw fails on the stand-in, which draws nothing, and it would say "would not build here" of a pass that builds)
+  const c = typeof console !== 'undefined' ? console : null, was = c && [c.warn, c.error, c.log, c.info];
+  if (c) c.warn = c.error = c.log = c.info = () => {};
+  try { make(stubDev); } catch { /* (a check the stand-in can't pass: the programs recorded so far are the ones it builds first) */ } finally { if (c) [c.warn, c.error, c.log, c.info] = was; }
   const seen = new Set(), out = [];
   for (const [vs, fs] of programs) { const k = `${vs.length}:${fs.length}:${vs}\u0000${fs}`; if (!seen.has(k)) { seen.add(k); out.push([vs, fs]); } }
   return out;
