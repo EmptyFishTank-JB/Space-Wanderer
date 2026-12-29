@@ -191,6 +191,9 @@ try {
       await key('r');
       st = await fly(1.5, 'up'); log(`atwill-${name}`, 'lit', st); T.shots.push(await shot(`atwill-${name}`, '2-lit'));
       st = await fly(6, 'up'); log(`atwill-${name}`, 'burning', st); T.shots.push(await shot(`atwill-${name}`, '3-burning'));
+      // (the same moment with the navigation grid on: the panel against the grid, the pitch ladder and the compass tape)
+      const grid = async (on) => { await p.evaluate(async (on) => { (await import('/src/render/graphics.js')).setGfx('navGrid', on); }, on); await p.waitForTimeout(REAL ? 300 : 900); };
+      await grid(true); T.shots.push(await shot(`atwill-${name}`, '3b-burning-grid')); await grid(false);
       T.burning = { alt: st.alt, vs: st.vs, heat: st.heat, fuel: st.fuel, on: st.on, said: st.said };
       await key('r');
       st = await fly(1, 'up'); log(`atwill-${name}`, 'cooling', st); T.shots.push(await shot(`atwill-${name}`, '4-cooling'));

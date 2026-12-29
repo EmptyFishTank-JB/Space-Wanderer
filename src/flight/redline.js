@@ -316,7 +316,7 @@ export function redlineTick(scene, c, input, dt, say) {
     } else say(c, 'Nothing to vent: the redline vent is for a burn running or a hot drive', 2);
   }
   if (r.on && c.mode !== 'normal') end('cut', null);
-  if (r.on && !x) end('clear', 'Out of the deep air: redline burn cut', 3);
+  if (r.on && !x) end('clear', r.rescue === false ? 'Out of the giant\'s air: redline burn cut' : 'Out of the deep air: redline burn cut', 3);
   if (r.on) {
     r.t += dt;
     c.heat = Math.min(1.2, (c.heat || 0) + s.heatIn * dt);
