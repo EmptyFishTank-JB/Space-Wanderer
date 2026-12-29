@@ -73,3 +73,44 @@ what Galileo, Cassini and Juno found, the rendering methods and why this design.
 - **The glow's color** leans slightly violet (FLASH_LOOK.tint in gpu-lightning-draw.js): our nod to a hydrogen air's Balmer lines. The core is white.
 - **The leader's pace** is real for a channel this long (2×10⁵ m/s down, 10⁵ m/s for crawlers), not slowed for show.
 - **Rough**: the leader frames cost the processor ~2–3 ms each (the 2D breakdown model); a faster DBM would remove that. The cloud race still uses the old screen-laid bolts.
+
+## Superbolts, sprites and elves (added 2026-12-29)
+
+The owner asked for the two realistic gas-giant kinds still missing. RESEARCH.md sections 5 and 6 have the physics, Juno's flashes and the color argument.
+
+- **Superbolts** (`lightning3d.js` kind `super`). A rare, extra-energetic deep flash in the water deck.
+  - **Rate**: a roll of its own (`superChance`), only under a storm of 0.35 or more, more toward the poles. At most 8 % of the deep flashes, a quarter of that at the equator. At the strongest polar storm that's one every ~5 minutes.
+  - **Strokes**: 3–6 re-strikes nearly as strong as the first. The first holds a 0.22–0.5 s continuing current.
+  - **Light**: the deck is lit from below with lampshade spots up to 90 km wide, so the cloud bank blazes from inside and shows a wide patch from above.
+  - **Thunder**: a long, deep roll (no crack, 110 Hz low-pass, a 4 s+ echo tail). You hear it only within 27 km, which means down between the decks.
+- **Sprites and elves** (`src/flight/tle3d.js`). Set off by superbolts (98 % of them, 1.8 sprites and 1.6 elves each on average) and by the strongest fifth of deep flashes (15 % of all of them).
+  - **Sprites**: columns with pink tops and blue-violet tendrils, 240–345 km over the 1 bar level.
+  - **Elves**: blue-violet rings 325–345 km up, growing to 160–420 km radius.
+  - **Timing**: elves are held 60 ms, sprites 35–60 ms with their tops lingering. That way 60 fps sees them.
+  - **Visibility**: faint and additive, hidden by day and behind cloud.
+  - **Cost**: drawn by the flash pass as a second instanced draw from the same texture rows. No new program and no readbacks.
+- **Seen from high up**: deep flashes and superbolts are now rolled at any height in the air, not only under 80 km. From high up they're placed out toward the horizon (40 + alt × 3–11 km, at most 900 km), so their sprites are in view.
+- **Tests**: `tests/lightning-tle.test.mjs` (7) covers rates, placement, triggers, timing at 60 fps, determinism, day and night, and packing. `tests/lightning3d.test.mjs` is unchanged and passes.
+
+### Shots (SwiftShader; `node tools/lightning-shots.mjs --only super|tle|tlestrip`, add `--realgpu` for the card)
+
+- `night-inside-super.png` / `-off` / `-cc`: from inside the main deck (+2 km). A superbolt 20 km off in the water deck lights the whole deck from below. `-cc` is 120 ms later, during its continuing current.
+- `night-between-super.png` / `-off`: the same superbolt from between the decks (-20 km).
+- `night-tops-super.png` / `-off`: from over the decks (+25 km). A superbolt 70 km off is a wide glowing patch across the tops. Compare `night-tops-deep.png`.
+- `night-high60-sprite.png`, `night-high150-sprite.png`, `night-orbit-sprite.png` (each with `-off`): a sprite over a superbolt 700–900 km off, seen from 60 km up, 150 km up and a 500 km low orbit, at night.
+- `night-high150-elf.png`, `night-orbit-elf.png` (each with `-off`): an elf ring.
+- `tle-strip.png`: a superbolt with its elf and sprite from 150 km up, over time. Frame 1 is the leader (-48 ms). Frames 2–4 are the stroke, with the elf growing over three frames. Frames 5–9 are the sprite at 60–145 ms: held, then the tendrils fading. Frames 10–12 are the pink tops lingering while later strokes land (171–291 ms). Frame 13 is everything over.
+
+| Superbolt / TLE numbers (SwiftShader, median of 3) | |
+|---|---|
+| Ribbons | superbolt channel 258–371; a sprite (3 columns) ~130–230; an elf 64 |
+| Frame with / without | inside 74.0 / 71.5 ms; tops 78.9 / 72.6; 150 km sprite 50.0 / 40.3; orbit sprite 81.4 / 73.9; orbit elf 78.7 / 75.0 (SwiftShader noise is ~±10 ms) |
+| Readbacks | 0 in every shot |
+
+### For the owner to judge (superbolts and TLEs)
+
+- **How bright the superbolt's blaze from inside is.** Inside the deck it saturates the march's in-cloud glow cap (`glowAt`, the air re-tune's file), so the stroke and its continuing current look alike (`night-inside-super` vs `-cc`). On the card with bloom it should read bigger. Lifting the cap is the re-tune's call.
+- **The sprites' color and faintness** (`TLE_LOOK`): pink tops and blue-violet tendrils, the colors argued in RESEARCH.md section 6 and unverified. Judge whether they're faint enough. Real ones are barely naked-eye objects.
+- **The elf ring** is held 60 ms (real ones last under 1 ms) and reads as a soft blue halo. Say if it's too strong.
+- **Rarity**: a superbolt every ~5 minutes at best under the strongest polar storm, and rarer elsewhere. Raise `SUPER.roll` if it's too rare to ever see.
+- **Rough**: TLEs are card-only (the processor path draws the superbolt as a deep flash, with no sprites). From a true orbit (outside the 600 km air) nothing is drawn. Sprites need night at their place; dusk is a 0.16 ramp.
