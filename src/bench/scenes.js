@@ -61,6 +61,9 @@ export const EXTRA_SCENES = [
   { id: 'terrain-descent-dry', name: 'ORBIT TO GROUND, DRY', kind: 'flight', seconds: 14, clock: 12.5, system: 'real:sol', body: 'mars', log: true, sunHigh: true, agl: true,
     why: 'from 4000 km down to 30 m over a dry world, the unified terrain (?terrain=unified) against the ball and the near ground',
     path: { altKm: [4000, 0.03], pitchDeg: [-55, -8], lat: 0.2, lon: 0.6, headingDeg: 40 } },
+];
+/** Scenes for tools/first-use-probe.mjs only (outside the tour and outside EXTRA_SCENES): the first frames of a giant's air, before and after the loading screen. */
+export const PROBE_SCENES = [
   { id: 'giant-air', name: 'IN A GIANT\'S AIR', kind: 'flight', seconds: 10, clock: 12.5, system: 'real:sol', body: 'jupiter',
     why: 'in Jupiter\'s upper air on its day side, sinking from 400 km to 120 km over the cloud tops, looking along them (the loading screen\'s first-use probe: tools/first-use-probe.mjs)',
     path: { altKm: [400, 120], pitchDeg: [-6, 2], sunDeg: 50 } },

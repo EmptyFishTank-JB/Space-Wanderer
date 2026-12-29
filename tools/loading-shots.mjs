@@ -28,7 +28,7 @@ const srv = http.createServer((req, res) => {
 });
 await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
 const browser = await chromium.launch(launchOptions(REAL));
-fs.mkdirSync(path.join(ROOT, OUT), { recursive: true });
+fs.mkdirSync(path.resolve(ROOT, OUT), { recursive: true });
 
 /** The station's box on a screenshot: the lit pixels in the picture's top 52% (above the name), in 320 x 180 picture pixels. */
 function stationBox(png, w, h) {
@@ -65,7 +65,7 @@ for (const scale of SCALES) {
     track.push({ s: +((Date.now() - t0) / 1000).toFixed(1), f: +st.f.toFixed(3), label: st.label });
     if (!shot && (st.f >= AT || !st.shown)) {
       shot = true;
-      const file = path.join(ROOT, OUT, `loading-${SOFT ? 'software' : 'gpu'}-${scale}x.png`);
+      const file = path.resolve(ROOT, OUT, `loading-${SOFT ? 'software' : 'gpu'}-${scale}x.png`);
       const png = await p.screenshot({ path: file, timeout: 240000 });
       summary.push({ scale, shot: path.relative(ROOT, file), at: st.f, station: stationBox(png, VP[0], VP[1]) });
     }

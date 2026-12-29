@@ -61,7 +61,7 @@ for (const mode of MODES) {
   for (const id of SCENES) {
     await p.evaluate(async ([id, sec]) => {
       const S = await import('/src/bench/scenes.js');
-      if (!window.__allScenes) window.__allScenes = [...S.BENCH_SCENES, ...(S.EXTRA_SCENES || [])];
+      if (!window.__allScenes) window.__allScenes = [...S.BENCH_SCENES, ...(S.EXTRA_SCENES || []), ...(S.PROBE_SCENES || [])];
       S.BENCH_SCENES.splice(0, S.BENCH_SCENES.length, ...window.__allScenes.filter((s) => s.id === id).map((s) => ({ ...s, seconds: sec })));
       window.__probe.tag = id;
       window.__pilot.runBenchmark();
