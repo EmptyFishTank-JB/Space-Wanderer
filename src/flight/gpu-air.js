@@ -237,13 +237,23 @@ export function packAirLight(A, Fm, view, fade, bolts) {
 // ───────── lightning inside the decks (card only) ─────────
 /** How many glowing places the march is handed at most: the giant's storm cells (render.js stormFlashes, the same list its face flickers with from orbit), your bolts and the flickers round you. */
 export const MAX_FLASH = 12;
+/**
+ * The lightning's own light in the cloud (card only: gpu-air-glsl.js sampleAt; docs/giant-scale/retune/). A flash's light deep in a deck random-walks out through it (the lampshade:
+ * Galileo saw 45-80 km spots from ~75 km down), so round a bolt's light the cloud's own light falls as 1 / r out of a core its reach wide (diffusion from a point, no absorption),
+ * and fades over lengthKm (km, times the layers' scale: about a deck's depth, where it leaks out of the top; a lampshade spot wider than that over its own width) instead of the
+ * reach's Gaussian; strength k at the channel's core,
+ * rolled off toward cap (no hard clamp); in the cloud's white, a little blue; as bright by day, where it shows with less contrast against the lit cloud. The storm cells' and the
+ * random flickers keep the old modest glow (0.5 at most, dimmed by day).
+ */
+export const BOLT_GLOW = { k: 1.5, cap: 3, lengthKm: 14, color: [235, 238, 255] };
 const fh = (a, b, c) => {
   let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263) ^ Math.imul(c | 0, 2147483647);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 /**
- * The lights inside the clouds this frame, as the march reads them: MAX_FLASH pairs of vec4s, [center (body-fixed km from the middle), its reach (km)], [strength, 0, 0, 0].
+ * The lights inside the clouds this frame, as the march reads them: MAX_FLASH pairs of vec4s, [center (body-fixed km from the middle), its reach (km)], [strength, 1 a bolt's own light
+ * (BOLT_GLOW) or 0 a storm cell's or a flicker's, 0, 0].
  * From Fm: storms() (the face's own cells: [x, y, z (body-fixed direction), 1 - cos of the reach, strength]), OB (the eye), R, B (the layers), t (s, for the flickers), and
  * bolts (boltLights' segments in the camera's axes, with the view's axes). Intra-cloud flickers: cells 45 km across round you, a few lit in any tenth of a second, more in
  * the storm (storm, 0..1, the eye's place). Deterministic in t. Returns { data, n }.
@@ -251,16 +261,16 @@ const fh = (a, b, c) => {
 export function flashSources(Fm, bolts, view, storm = 0, out = new Float32Array(MAX_FLASH * 8)) {
   out.fill(0);
   const B = Fm.B, R = Fm.R, OB = Fm.OB, list = [], deck = R + B.deck.mid;
-  const push = (p, range, k) => { const d = Math.hypot(p[0] - OB[0], p[1] - OB[1], p[2] - OB[2]); list.push({ p, range, k, rank: k * range / (20 + d) }); };
+  const push = (p, range, k, bolt = 0) => { const d = Math.hypot(p[0] - OB[0], p[1] - OB[1], p[2] - OB[2]); list.push({ p, range, k, bolt, rank: k * range / (20 + d) }); };
   for (const s of (Fm.storms ? Fm.storms() : [])) push([s[0] * deck, s[1] * deck, s[2] * deck], Math.min(260, Math.sqrt(2 * s[3]) * R), s[4] * 1.4);
   // (a 3D flash's own lights, where it is in the cloud: lightning3d.js lightsOf, render.js placeFlashes)
-  for (const q of bolts || []) if (q.b3 && q.lightsB) for (const L of q.lightsB) { push(L.p, L.range, L.k); list[list.length - 1].rank += 100; } // (first claim on the slots: the flash you see)
+  for (const q of bolts || []) if (q.b3 && q.lightsB) for (const L of q.lightsB) { push(L.p, L.range, L.k, 1); list[list.length - 1].rank += 100; } // (first claim on the slots: the flash you see)
   if (bolts && view) {
     const { al, n } = boltLights(bolts.filter((q) => !q.b3), view), T0 = Fm.T0, T1 = Fm.T1, T2 = Fm.T2, { f, r, u } = view.cam;
     for (let i = 0; i < n; i++) {
       const o = (1 + 2 * i) * 4, x = (al[o] + al[o + 4]) / 2, y = (al[o + 1] + al[o + 5]) / 2, z = (al[o + 2] + al[o + 6]) / 2;
       const w = [0, 1, 2].map((c) => f[c] * z + r[c] * x + u[c] * y);
-      push([OB[0] + dot(w, T0), OB[1] + dot(w, T1), OB[2] + dot(w, T2)], 5, al[o + 3] * 0.45);
+      push([OB[0] + dot(w, T0), OB[1] + dot(w, T1), OB[2] + dot(w, T2)], 5, al[o + 3] * 0.45, 1);
     }
   }
   // the flickers: cells of the ground under you, a tenth of a second at a time
@@ -277,7 +287,7 @@ export function flashSources(Fm, bolts, view, storm = 0, out = new Float32Array(
   }
   list.sort((a, b) => b.rank - a.rank);
   const n = Math.min(MAX_FLASH, list.length);
-  for (let i = 0; i < n; i++) { const L = list[i], o = i * 8; out[o] = L.p[0]; out[o + 1] = L.p[1]; out[o + 2] = L.p[2]; out[o + 3] = L.range; out[o + 4] = L.k; }
+  for (let i = 0; i < n; i++) { const L = list[i], o = i * 8; out[o] = L.p[0]; out[o + 1] = L.p[1]; out[o + 2] = L.p[2]; out[o + 3] = L.range; out[o + 4] = L.k; out[o + 5] = L.bolt; } // (y: 1 a bolt's own light, BOLT_GLOW)
   return { data: out, n };
 }
 

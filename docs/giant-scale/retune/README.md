@@ -2,7 +2,7 @@
 
 *2026-12-29, on SwiftShader; untested on a real card and in play.* Card path only (`src/flight/gpu-air-glsl.js`, `gpu-air.js`, `gpu-air-draw.js`; the physics and the numbers in `src/flight/giant-scale.js`; `tests/giant-retune.test.mjs`). It follows `docs/giant-scale/README.md`. The color palettes are not part of it: `AP.paletteK`, the haze's albedos and every authored giant color are as they were.
 
-The owner asked for three fixes: the light between the decks and in the rings' shadow, the blocky edges of the coarse ray grid, and the hard glare band at the horizon.
+The owner asked for three fixes: the light between the decks and in the rings' shadow, the blocky edges of the coarse ray grid, and the hard glare band at the horizon. Then a fourth: lightning that lights the whole cloud bank (section 4).
 
 ## 1. Light between the decks and in the rings' shadow
 
@@ -58,6 +58,33 @@ So the band was physical in its place and hue, but an artifact in its edge and i
 - **The integral goes on behind where a ray is half hidden** (`AP.farSteps`, 4 steps to the ray's end), with the light there hidden by the march's own cloud (its T along the ray), and the march's light dimmed by where along the ray it comes from (a third target of the per-ray pass). In front of the half-hidden point it is as before. Taking the march's thin air as hiding the haze in front too was tried and dropped: the haze's strong forward lobe toward the star was then replaced by the march clouds' flatter light, and near towers and the pink clouds sank into gray.
 - **The haze's light rolls off toward white** (`AP.knee`, from 200 levels, its hue kept: `softKnee`) instead of clipping. The band now peaks at 233 to 235 (the brightest channel; it was 247 flat) and its lower edge steps 226, 221, 205 (before 244, 226, 192), with the haze behind the veil now in it.
 
+## 4. Lightning that lights the cloud bank (added 2026-12-29)
+
+**Before** (the 3D lightning as merged, 51bc6814): the march read every light in the cloud through one `glowAt`, its sum clamped at 0.5, dimmed by 65% by day, as a Gaussian its reach wide (3 to 16 km a bolt light), in a purple tint. On the RTX a crawler at the spire's height was a faint smudge and an intra-cloud flash a dim purple patch.
+
+**Now** (`gpu-air.js BOLT_GLOW`, `flashSources`, `gpu-air-glsl.js glowAt`):
+
+- **A bolt's own lights are marked** (the 3D flash's `lightsOf`, the old 2D bolts' too); the giant's storm cells and the random flickers round you keep the old modest glow (0.5 at most, dimmed by day).
+- **The lampshade:** light from a channel deep in a deck random-walks out through it (nearly no absorption). So round a bolt's light the cloud's own light falls as 1 / r out of a core the light's reach wide, not a Gaussian, and fades over a deck's depth (14 km times the layers' scale; a lampshade spot wider than that fades over its own width). The whole bank round a flash lights, brightest over the channel. With `lightsOf`'s spots on the deck's tops, a flash under the tops comes out as a bright diffuse spot about as wide as it is deep.
+- **No clamp:** its strength (1.5 at the core) rolls off toward 3, then the march's own optical depth saturates the cloud's light as for any lit cloud.
+- **By day as by night:** added to the lit cloud, so it shows with less contrast, as real lightning does.
+- **The cloud's white, a little blue** (235, 238, 255), not purple.
+
+`node tools/lightning-shots.mjs --only views` (SwiftShader, `--reps 3`). The flash's own light is its picture's mean minus its `-off` twin's:
+
+| view | before | after | share of the frame lit over 16 levels, before / after |
+|---|---|---|---|
+| night-inside-intra | +22.9 | +67.6 | 40% / 56% |
+| night-spire-crawl | +8.4 | +40.2 | 17% / 68% |
+| night-tops-intra | +5.0 | +38.5 | 10% / 81% |
+| night-tops-deep | +13.9 | +25.6 | 29% / 99% |
+| night-inside-down | +27.5 | +60.6 | 48% / 57% |
+| night-between-crawl | +29.5 | +124.6 | 54% / 100% |
+| night-water-deep | +16.6 | +144.9 | 48% / 83% |
+| day-between-down (the picture's mean) | 51.2 | 125.7 | |
+
+Pictures: `lightning/before-*.png` and `lightning/after-*.png` (five views and the night ones' `-off` twins). Zero readbacks in all 19 shots. The flash's own cost while it lasts grows by about 1 to 10 ms on SwiftShader: each cloudy point now weighs every bolt light, cut at four fade lengths. It costs nothing without a flash. Tune `BOLT_GLOW` (`k`, `cap`, `lengthKm`, `color`). The water-deck view is one large warm glow; if it is too much, `cap` or the deep kind's `bright` (lightning3d.js `KINDS`) are the places.
+
 ## Cost
 
 SwiftShader, which only shows how the work is spread, not the game's frame times. `node tools/giant-air-cost.mjs <views> --base <539f5cb3 tree> --reps 3`, both trees taken turn about in one browser:
@@ -106,6 +133,7 @@ git worktree add ../sw-before 539f5cb3
 node tools/giant-air-cost.mjs --realgpu --base ../sw-before --reps 9 mavis:alt250 mavis:tops25 mavis:inside mavis:gap mavis:dusk gen:tops25 ice:tops25 mavis:archhigh mavis:between mavis:rshadowgap
 node tools/giant-stages-shots.mjs --realgpu mavis:horizon mavis:tops25 mavis:arch mavis:archhigh mavis:rshadowgap mavis:between mavis:water ice:horizon ice:tops25 ice:between nyxar:archhigh --out docs/giant-scale/retune/rtx --tag rtx
 node tools/giant-air-cost.mjs --realgpu --reps 9 --ab '|' --post '{"giantEdge":false}' mavis:archhigh mavis:tops25 nyxar:archhigh
+node tools/lightning-shots.mjs --realgpu --only views --out docs/giant-scale/retune/lightning/rtx
 ```
 
 The last one times the edge-aware upsample on and off in this tree; the pictures it saves show the two side by side.
@@ -117,6 +145,7 @@ The last one times the edge-aware upsample on and off in this tree; the pictures
   - `RING_FILL`: the rings' shadow. `starRad` (0.00093 rad), `diffKm` (25), `skyKm` (120), `ringFwd` (0.175: the particles' albedo times the share scattered forward; the fill deep in the shadow).
   - `EDGE`: the upsample. `along` (1.0 ray), `across` (0.45 ray; smaller is a harder edge), `e0` and `e1` (4 and 16 levels: where it starts to follow an edge), `trigger` (10 levels: where the sixteen are read).
   - `AP.knee` (200: where the haze's light rolls off), `AP.farSteps` (4).
+- `src/flight/gpu-air.js BOLT_GLOW`: the lightning's light in the cloud. `k` (1.5 at the channel), `cap` (3: its roll-off), `lengthKm` (14: how far through a deck it spreads), `color`.
 - `post.giantEdge: false`: the upsample off.
 
 ## Rough edges

@@ -8,7 +8,7 @@
 //   BOLTS   the lightning: segments drawn as quads over the frame, each dimmed by the cloud between it and you (the records again).
 // The depth is the frame's own (1/m, frame.js zGlsl); the picture's size is read from the frame; the focal length and the center are uniforms. No screen-space trick
 // beyond the rays' grid: every ray is from the camera's axes (in the giant's own axes) and the focal length, so a second eye is another set of axes.
-import { UI, AIRLIGHT, AL_VEC4, MAX_FLASH } from './gpu-air.js';
+import { UI, AIRLIGHT, AL_VEC4, MAX_FLASH, BOLT_GLOW } from './gpu-air.js';
 import { AURORA_GLSL } from './aurora.js';
 import { RING } from '../render/scatter.js';
 import { AP, UNDER, RING_FILL, EDGE, LAMBDA } from './giant-scale.js';
@@ -340,15 +340,18 @@ float sunPast(vec3 p) {
   float tau = cheapDeck(p + U_LB.xyz * (1.6 * k)) * (2.2 * k) + cheapDeck(p + U_LB.xyz * (7.0 * k)) * (5.0 * k) + cheapDeck(p + U_LB.xyz * (24.0 * k)) * (9.0 * k);
   return exp(-min(tau * 0.16, 2.2));
 }
-// the light of lightning inside the cloud at a point
-float glowAt(vec3 p) {
-  float g = 0.0;
+// the light of lightning inside the cloud at a point: (the storm cells' and the flickers', a Gaussian their reach wide; the bolts', diffused through the deck as 1 / r out of a core
+// their reach wide, fading over BOLT_GLOW.lengthKm: the lampshade)
+vec2 glowAt(vec3 p) {
+  vec2 g = vec2(0.0);
+  float L = ${flt(BOLT_GLOW.lengthKm)} * U_HZT.z;
   for (int q = 0; q < ${MAX_FLASH}; q++) {
     if (q >= uFlN) break;
-    vec4 a = uFl[2 * q];
+    vec4 a = uFl[2 * q], b = uFl[2 * q + 1];
     vec3 d = p - a.xyz;
-    float d2 = dot(d, d) / (a.w * a.w);
-    if (d2 < 9.0) g += uFl[2 * q + 1].x * exp(-d2);
+    float r2 = dot(d, d), d2 = r2 / (a.w * a.w);
+    if (b.y > 0.5) { float Lq = max(L, a.w); if (r2 < 16.0 * Lq * Lq) g.y += b.x * a.w / sqrt(r2 + a.w * a.w) * exp(-sqrt(r2) / Lq); } // (a lampshade spot wider than a deck fades over its own width)
+    else if (d2 < 9.0) g.x += b.x * exp(-d2);
   }
   return g;
 }
@@ -495,8 +498,12 @@ void sampleAt(vec3 p, float h, float dist) {
 #ifdef GIANT_MARCH
   if (RICH && uFlN > 0 && sig - gas > 0.004) {
     // the lightning inside the decks: the cloud round it lit from within, the thicker the brighter
-    float gl = min(glowAt(p), 0.5) * (1.0 - 0.65 * clamp01(rSunK)); // (by day a glow is faint against the lit tops)
+    vec2 g2 = glowAt(p);
+    float gl = min(g2.x, 0.5) * (1.0 - 0.65 * clamp01(rSunK)); // (the cells and flickers: by day a glow is faint against the lit tops)
     if (gl > 0.002) s += gl * min(sig - gas, 2.0) * vec3(190.0, 175.0, 255.0) * 1.1;
+    // (a bolt's own light: the cloud round it blazes, rolled off toward BOLT_GLOW.cap, by day as by night (gpu-air.js BOLT_GLOW))
+    float gb = g2.y * ${flt(BOLT_GLOW.k)};
+    if (gb > 0.002) s += gb / (1.0 + gb / ${flt(BOLT_GLOW.cap)}) * min(sig - gas, 2.0) * vec3(${BOLT_GLOW.color.map(flt).join(', ')});
   }
 #endif
   // (card: the flash round the eye caps at a middling cloud's thickness, so a near bolt lights the cloud and does not white out the picture)

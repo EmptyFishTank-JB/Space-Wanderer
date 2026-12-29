@@ -8,7 +8,7 @@ import {
   AP, UNDER, RING_FILL, EDGE, cloudTransmit, deckTauAbove, hazeShare, ringFill, ringLightAt, ringShadowAt, shadowK, edgeWeights, softKnee, apCoeffs, bandTop, bandBase,
 } from '../src/flight/giant-scale.js';
 import { RING } from '../src/render/scatter.js';
-import { UI, FRAME_FLOATS, packFrame } from '../src/flight/gpu-air.js';
+import { UI, FRAME_FLOATS, packFrame, flashSources, BOLT_GLOW, MAX_FLASH } from '../src/flight/gpu-air.js';
 import { APRAY_FS, OVER_FS, MARCH_FS } from '../src/flight/gpu-air-glsl.js';
 
 const MAVIS_G = 20.98, MAVIS_R = 144628;
@@ -188,4 +188,20 @@ test('the card carries the same numbers: the frame block\'s new rows, the shader
   assert.ok(MARCH_FS.includes(`${RING_FILL.ringFwd}`));
   assert.ok(!OVER_FS.includes('mix(0.25, 1.0'), 'the quarter under the deck is gone');
   assert.ok(RING.MU_MIN > 0);
+});
+
+test('lightning in the cloud: a bolt\'s own lights are marked for the lampshade glow (no cap, by day too); the storm cells and flickers keep the modest one', () => {
+  const R = 70000, Fm = { R, B: { k: 1, deck: { mid: -5 } }, OB: [R + 10, 0, 0], t: 12, storms: () => [[1, 0, 0, 0.000002, 0.8]], T0: [1, 0, 0], T1: [0, 1, 0], T2: [0, 0, 1] };
+  const bolt = { b3: true, lightsB: [{ p: [R - 8, 3, 0], range: 6, k: 0.9 }, { p: [R + 7, 3, 0], range: 30, k: 0.4 }] };
+  const { data, n } = flashSources(Fm, [bolt], null, 0.8);
+  assert.ok(n >= 2 && n <= MAX_FLASH);
+  // (the flash you see first, flagged; the rest not)
+  assert.equal(data[5], 1); assert.equal(data[13], 1);
+  for (let i = 2; i < n; i++) assert.equal(data[i * 8 + 5], 0, 'a cell or a flicker');
+  assert.ok(MARCH_FS.includes('if (b.y > 0.5)') && MARCH_FS.includes('min(g2.x, 0.5) * (1.0 - 0.65 * clamp01(rSunK))'), 'the cap and the day\'s dimming for the cells and flickers only');
+  assert.ok(MARCH_FS.includes(`gb / (1.0 + gb / ${BOLT_GLOW.cap}.0)`) && MARCH_FS.includes(`${BOLT_GLOW.lengthKm}.0 * U_HZT.z`), 'the bolts\' rolled off and diffused through the deck');
+  assert.ok(!/min\(glowAt\(p\), 0\.5\)/.test(MARCH_FS));
+  // (1 / r out of the core, fading over a deck's depth: at three reaches of a 6 km light still ~9% of the core's, where the old Gaussian left e^-9)
+  const r = 3, glow = (1 / Math.sqrt(r * r + 1)) * Math.exp(-(r * 6) / Math.max(BOLT_GLOW.lengthKm, 6));
+  assert.ok(glow > 0.05 && Math.exp(-9) < 0.001);
 });
