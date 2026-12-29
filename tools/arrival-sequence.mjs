@@ -3,11 +3,12 @@
 // frame's uploads by site (and with --profile its hot functions, the DevTools protocol's CPU profile). Each arrival is made twice (`second`: the same place again,
 // what a player returning there sees).
 //   map        the galaxy map opened in flight (the game's own key, 3), shut and opened again
+//   (the order matters: the jump leaves Sol, so it goes last)
 //   jump       a jump into another system (the navigation list's target, J, the tunnel, the switch: continuum.js commitArrival), frames from the switch
 //   drop       supercruise toward a world, dropped near it and the descent toward the ground (the scene's frames from the drop on)
 //   dock       a station approach and docking (the ship put on the approach, the docking computer brings it in)
 //   bench:<id> one of the benchmark's scenes as tools/first-use-probe.mjs enters it (galaxy-map, terrain-descent-dry, giant-air, drum-approach)
-//   node tools/arrival-sequence.mjs [--only map,jump,drop,dock,bench:galaxy-map,...] [--seconds 4] [--profile] [--draws] [--json out.json] [--realgpu]\n// --root <checkout>: serve another tree (a worktree of main: the before numbers)
+//   node tools/arrival-sequence.mjs [--only map,jump,drop,dock,bench:galaxy-map,...] [--seconds 4] [--drop-seconds 30] [--profile] [--draws] [--json out.json] [--realgpu]\n// --root <checkout>: serve another tree (a worktree of main: the before numbers)
 // --draws: the worst frame's draws by site (calls, megapixels of viewport), for the card's one-time passes
 // Here: SwiftShader with ?gpureal=1 (every pass of a real card): the times are SwiftShader's; --realgpu runs the machine's installed Chrome on its card.
 import http from 'node:http';
@@ -19,7 +20,8 @@ import { arrivalProbe, windowStats, uploadSites, profileWindow, drawSites } from
 
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const ROOT = path.resolve(opt('--root', path.join(path.dirname(fileURLToPath(import.meta.url)), '..'))); // (--root: another checkout served, the before numbers from main's tree)
-const ONLY = opt('--only', 'map,jump,drop,dock').split(','), SECONDS = Number(opt('--seconds', 4)), PROFILE = args.includes('--profile'), JSON_OUT = opt('--json', ''), REAL = realGpu(args);
+const ONLY = opt('--only', 'map,dock,drop,jump').split(','), SECONDS = Number(opt('--seconds', 4)), PROFILE = args.includes('--profile'), JSON_OUT = opt('--json', ''), REAL = realGpu(args);
+const DROP_S = Number(opt('--drop-seconds', 30)); // (the glide's frames measured: its first 30 s, the descent; the whole glide with a larger number)
 const QUERY = [opt('--query', ''), args.includes('--draws') ? 'arrdraws=1' : ''].filter(Boolean).join('&');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/json', '.bin': 'application/octet-stream', '.glb': 'model/gltf-binary' };
 let chromium;
@@ -73,6 +75,7 @@ async function measure(name, go, secs = SECONDS, after = null, pick = null) {
   const st = windowStats(fr), w = fr[st.worstIndex];
   const out = { arrival: name, ...st, first: fr.slice(0, 8).map((f) => +f.ms.toFixed(1)), worstSites: w ? uploadSites(w) : [], ...(w && w.draws ? { worstDraws: drawSites(w), nextDraws: fr[st.worstIndex + 3] ? drawSites(fr[st.worstIndex + 3], 4) : [] } : {}) };
   if (prof && w) out.hot = profileWindow(prof.profile, prof.offset, w.at, w.at + w.ms);
+  if (prof && fr.length) { const e = fr[Math.min(4, fr.length - 1)]; out.hotStart = profileWindow(prof.profile, prof.offset, fr[0].at, e.at + e.ms); } // (the first five frames together: the arrival's own work, whatever frame it fell in)
   console.log(JSON.stringify(out));
   return out;
 }
@@ -113,7 +116,7 @@ const SCEN = {
   },
   /**
    * A supercruise drop to a world and the descent: gravitational cruise from 30,000 km over a mark on Mars, the throttle up, the game's own drop into the glide and the glide
-   * down (craft.js glideFrom), the frames from the drop on until the glide ends (or SECONDS * 6). Second: the same again.
+   * down (craft.js glideFrom), the frames from the drop on for DROP_S seconds (--drop-seconds). Second: the same again.
    */
   async drop() {
     await atHelm(); await statePhase();
@@ -130,8 +133,8 @@ const SCEN = {
         await p.keyboard.down('w'); await p.waitForTimeout(2500); await p.keyboard.up('w');
       }, 0, async () => {
         await until(() => window.__pilot.session.ship.mode === 'glide', 300000);
-        await until(() => window.__pilot.session.ship.mode !== 'glide', SECONDS * 6000);
-      }, (all) => { const i = all.findIndex((f) => /\|(glide|normal)\|/.test(f.phase || '')); return i < 0 ? [] : all.slice(i); });
+        await until(() => window.__pilot.session.ship.mode !== 'glide', DROP_S * 1000);
+      }, fromFirst((ph) => /\|(glide|normal)\|/.test(ph), DROP_S));
       report.arrivals.push(r);
       await p.evaluate(() => { const sh = window.__pilot.session.ship; sh.mode = 'normal'; sh.sc = 0; });
     }

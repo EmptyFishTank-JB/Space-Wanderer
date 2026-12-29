@@ -19,12 +19,25 @@ export function arrivalProbe() {
     return got.join(' < ') || '?';
   };
   const P = WebGL2RenderingContext.prototype;
+  // (the bytes a call sends, not its source array's: a chunk of a big array (src/render/gpu/upload-queue.js, a source offset) is only its rows)
+  const CH = { 0x1908: 4, 0x1907: 3, 0x8227: 2, 0x1903: 1, 0x8d99: 4, 0x8d98: 3, 0x8228: 2, 0x8d94: 1, 0x1909: 1, 0x190a: 2 };
+  const upBytes = (gl, name, a) => {
+    const v = a.find((x) => x && x.byteLength !== undefined), img = !v && a.find((x) => x && typeof x === 'object' && 'width' in x && 'height' in x);
+    if (name === 'bufferData') return v ? v.byteLength : typeof a[1] === 'number' ? a[1] : 0;
+    if (name === 'bufferSubData') return v ? (typeof a[4] === 'number' ? a[4] : v.length - (a[3] || 0)) * (v.BYTES_PER_ELEMENT || 1) : 0;
+    if (img) return img.width * img.height * 4;
+    if (!v) return 0;
+    const bpe = v.BYTES_PER_ELEMENT || 1;
+    // (texImage2D(t, l, if, w, h, b, f, ty, src) / texSubImage2D(t, l, x, y, w, h, f, ty, src) / 3D with z and d)
+    const dims = name === 'texImage2D' ? [a[3], a[4], 1, a[6]] : name === 'texSubImage2D' ? [a[4], a[5], 1, a[6]] : name === 'texImage3D' ? [a[3], a[4], a[5], a[7]] : name === 'texSubImage3D' ? [a[5], a[6], a[7], a[8]] : null;
+    if (!dims || !(dims[0] > 0)) return v.byteLength;
+    return Math.min(v.byteLength, dims[0] * dims[1] * dims[2] * (CH[dims[3]] || 4) * bpe); // (capped at the array: a packed type's one value a texel)
+  };
   const wrapUp = (name) => {
     const o = P[name];
     P[name] = function (...a) {
       if (!A.cur) return o.apply(this, a);
-      const v = a.find((x) => x && x.byteLength !== undefined), img = !v && a.find((x) => x && typeof x === 'object' && 'width' in x && 'height' in x);
-      const bytes = v ? v.byteLength : img ? img.width * img.height * 4 : typeof a[1] === 'number' && name === 'bufferData' ? a[1] : 0;
+      const bytes = upBytes(this, name, a);
       const t = performance.now();
       try { return o.apply(this, a); } finally { const ms = performance.now() - t; A.cur.upMs += ms; A.cur.upBytes += bytes; if (bytes >= 65536 || ms >= 0.5) A.cur.up.push({ api: name, bytes, ms: +ms.toFixed(2), site: site() }); }
     };

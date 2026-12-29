@@ -1276,7 +1276,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   const { bodyType, scanOpts, fssStep, fssKey, fssData, mapStepClose } = scannerOps(pl);
 
   // the galaxy map: its filter panel and view rows, the stars' records, the camera, picks, search and holds; routes; bookmarks (src/ui/pilot/galaxy-map.js)
-  const { galMapView, namesOn, bubblesOn, setGalMapView, stemRadius, markRadius, marker, radiusRow, fpRows, popOf, filterPanel, centerOn, mapGo, galaxyData, mapStep, starAt, mapPick, openSearch, searchPick, searchKey, searchPad, HOLD_S, TAP_S, startHold, startMapHold, mapHoldStep, mapHoldAt, mapCursor, note, routeSet, galPanelStep, fpOpen, fpTab, fpAct, routePanel, routeRow, setJump, filterChanged, clearRoute, routeNext, mark, sysPos, itemMark, goBookmark } = galaxyMapOps(pl);
+  const { mapPrewarm, galMapView, namesOn, bubblesOn, setGalMapView, stemRadius, markRadius, marker, radiusRow, fpRows, popOf, filterPanel, centerOn, mapGo, galaxyData, mapStep, starAt, mapPick, openSearch, searchPick, searchKey, searchPad, HOLD_S, TAP_S, startHold, startMapHold, mapHoldStep, mapHoldAt, mapCursor, note, routeSet, galPanelStep, fpOpen, fpTab, fpAct, routePanel, routeRow, setJump, filterChanged, clearRoute, routeNext, mark, sysPos, itemMark, goBookmark } = galaxyMapOps(pl);
   // the jump flow: into the tunnel, a frame of the trip, the abort and the arrival (Continuum's switch) (src/ui/pilot/travel.js)
   const { arrive, placeArrival, startJump, chargeWarm, jumpStep, abortTrip, tunnelColor } = travelOps(pl);
   /** The docking computer hands the ship back, for the rest of this approach or departure. */
@@ -1319,6 +1319,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // and the system's points of interest: satellites, debris fields, escape pods, distress calls
     discoverStep();
     waypointStep();
+    mapPrewarm(); // (the galaxy map's star field and populations made ready a slice a frame while it is shut: pilot/galaxy-map.js)
     session.pois = poisIn(sc, session.seed);
     for (const q of session.pois) sc.signals.push({ p: q.p, name: q.kind === 'relic' ? relicLabel(q.relic, relicKnown(profile, session.systemId, q.relic.id)) : q.name });
     poiStep();

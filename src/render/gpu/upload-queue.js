@@ -39,6 +39,7 @@ export class UploadQueue {
     this.frame = -1; this.spent = 0; this.spentMs = 0;
     /** Totals: bytes sent, chunks, jobs done, finished early (finish), frames that pumped, the most bytes one frame sent. */
     this.stats = { bytes: 0, chunks: 0, done: 0, finished: 0, frames: 0, maxFrameBytes: 0 };
+    this.late = [];
   }
   /**
    * A region of a 2D texture: rows y..y+h of columns x..x+w, from `data` (a typed array, rows tight from the region's first row, bottom up as GL reads
@@ -139,8 +140,10 @@ export class UploadQueue {
   finish(key) {
     const job = this.byKey.get(key);
     if (!job) return false;
+    const left = (job.rows - job.done) * job.rowBytes;
     while (job.done < job.rows) this.chunk(job, job.rows);
     this.stats.finished++;
+    this.late.push({ key: String(key), bytes: left }); if (this.late.length > 16) this.late.shift(); // (the last few finished early, for the diagnostics: a prefetch that came too late)
     this.retire(job);
     return true;
   }
