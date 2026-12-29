@@ -135,7 +135,52 @@ of the solids, for the exterior's collision when the spire is wired.
 
 ## The test content and what it measured
 
-MEASUREMENTS
+All on **SwiftShader** (the processor emulating a card: its frame times are not a real card's), render scale 1 (320 x 180), the one GPU frame,
+`node tools/glb-shots.mjs` (numbers and shots in `docs/engine/glb-loader/`).
+
+**The stress set** (`tools/glb-export.mjs stress`, 12.3 MB of files, quantized and meshopt-compressed): an exterior in three levels (1,386,680 / 37,994 /
+3,630 triangles: the near level over four times the handover's budget on purpose), four zones (hangar 452,528 triangles drawn, two corridors 302,320 each,
+a hall 604,878; about 300,000 stored in each, the rest kit), 5,164 kit instances in the zones (EXT_mesh_gpu_instancing and linked duplicates), 3,153
+`col_*`, 4 links with doors, spawns, lights. About 3.0 million triangles drawn, 2.2 million stored.
+
+| file | on disk | fetch | parse | bake (worker) | on the card |
+|---|---|---|---|---|---|
+| exterior_far | 0.04 MB | 15 ms | 43 ms | 41 ms | 0.3 MB |
+| exterior_mid | 0.19 MB | 16 ms | 88 ms | 198 ms | 3.1 MB |
+| exterior_near (1.39 M triangles) | 5.71 MB | 98 ms | 131 ms | 1,441 ms | 113 MB |
+| zone_hangar_1 | 2.07 MB | 18 ms | 100 ms | 356 ms | 24.6 MB |
+| zone_corridor_a | 0.82 MB | 15 ms | 34 ms | 186 ms | 24.4 MB |
+| zone_hall | 2.69 MB | 20 ms | 118 ms | 412 ms | 24.6 MB |
+
+(All in the worker: the frames pay only the uploads. The first file's parse includes the worker's start.)
+
+**The stream** (a fly-in of 241 frames from 18 radii out to the hangar's hatch, then a walk of 420 frames through the hangar, both corridors and into
+the hall, the eye moved every frame):
+
+| | defaults (4 MB a frame, 256 MB of zones) | tight (`--budget 2 --zonemb 60`) |
+|---|---|---|
+| frames uploading (fly / walk) | 49 / 14 | 99 / 32 |
+| most sent in a frame | 3.82 MB | 1.86 MB |
+| the uploads' time in a frame, at most (fly / walk) | 6.2 / 1.2 ms | 4.4 / 3.2 ms |
+| upload cost | 0.24 to 0.64 ms a MB | 0.32 to 0.44 ms a MB |
+| zones kept at most | 97.9 MB (all four) | 73.3 MB (the three wanted are never dropped), 7 drops |
+| readbacks in 20 frames, no waiting | **0** | **0** |
+| most triangles in a frame / instances / draws | 1.79 M / 2,456 / 165 | the same |
+
+The frames that uploaded were no slower than their neighbors (the largest, 3.82 MB, in 0.8 to 2.7 ms, in frames of 240 to 390 ms that are SwiftShader
+rasterizing up to 1.8 million triangles): on SwiftShader the uploads are lost in the raster, so the stall measure is the uploads' own time, at most a few
+milliseconds a frame. On a real card the frame is the question: see below.
+
+**The processor's side a frame** (Node, the stress set, `set.items` and the pass's packing of what it hands over): the hall, 1,765 chunks and kit pieces
+handed over, 0.9 ms plus 0.5 ms of packing (it was 3.6 plus 1.0 before child instances were made one shape and their middles kept); the hangar with its
+doorway to the corridor, 624, 0.7 ms plus 1.3 ms; from outside, a level of a few chunks, under 0.1 ms.
+
+**The drum station** from `.glb` (its three levels, 26,670 / 13,251 / 2,513 triangles, 0.6 MB of files) and **a ship** (the Courser's hand-coded
+mesh, 246 triangles): drawn as the game draws them, the crossfade between the drum's levels by size (`drum-space-*.png`, `ship-space-*.png`). In
+**Mavis 1102's air** where Sagan Spire floats (`--scene mavis`), the set is hazed and lit by the giant's air like the ships round it (`stress-mavis-*.png`).
+
+Shots, `stress-space-*`: `far` (the far level crossfading in), `mid`, `crossfade` (near and mid at 47/53), `near`, `pad`, `deck`, `hangar`, `corridor`
+(through two doorways), `hall`, `door-shut` (the corridor beyond hidden), `door-open` (a door slid by `set.pose`).
 
 ## On the real card
 
