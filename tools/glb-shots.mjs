@@ -52,7 +52,7 @@ const rows = await page.evaluate(async ({ quick }) => {
     const p = lerp(path[k], path[k + 1], 1 - Math.pow(1 - u, 2)), at = [250, 0, -20], d = at.map((x, j) => x - p[j]);
     V.place(p, Math.atan2(d[1], d[0]), Math.atan2(d[2], Math.hypot(d[0], d[1])));
     const r = V.frame({ sync: true, dt: 1 / 30 });
-    out.push({ phase: 'fly', i, ms: +r.ms.toFixed(2), up: r.glb ? r.glb.bytes || 0 : 0, meshUps: r.glb ? r.glb.uploads || 0 : 0, inst: r.scene ? r.scene.instances : 0, polys: r.scene ? r.scene.polys : 0, draws: r.scene ? r.scene.draws : 0, zone: r.set.cur, vis: r.set.visible.join('+'), lod: r.set.lod ? `${r.set.lod.lod}${r.set.lod.other != null ? `/${r.set.lod.other}:${r.set.lod.t.toFixed(2)}` : ''}` : '-', res: r.set.residentMB, loading: r.set.loading });
+    out.push({ phase: 'fly', i, ms: +r.ms.toFixed(2), upMs: r.glb ? r.glb.uploadMs || 0 : 0, up: r.glb ? r.glb.bytes || 0 : 0, meshUps: r.glb ? r.glb.uploads || 0 : 0, inst: r.scene ? r.scene.instances : 0, polys: r.scene ? r.scene.polys : 0, draws: r.scene ? r.scene.draws : 0, zone: r.set.cur, vis: r.set.visible.join('+'), lod: r.set.lod ? `${r.set.lod.lod}${r.set.lod.other != null ? `/${r.set.lod.other}:${r.set.lod.t.toFixed(2)}` : ''}` : '-', res: r.set.residentMB, loading: r.set.loading });
     await wait();
   }
   if (!V.set.manifest.zones.length) return out; // (a set with no zones: the fly-in only)
@@ -64,7 +64,7 @@ const rows = await page.evaluate(async ({ quick }) => {
   for (let i = 0; i < steps; i++) {
     const st = V.steer(0.2, { fwd: 1, run: true, side: Math.abs(W.y) > 0.6 ? -Math.sign(W.y) * 0.5 : 0 });
     const r = V.frame({ sync: true, dt: 0.2 });
-    out.push({ phase: 'walk', i, ms: +r.ms.toFixed(2), up: r.glb ? r.glb.bytes || 0 : 0, meshUps: r.glb ? r.glb.uploads || 0 : 0, inst: r.scene ? r.scene.instances : 0, polys: r.scene ? r.scene.polys : 0, draws: r.scene ? r.scene.draws : 0, zone: r.set.cur, vis: r.set.visible.join('+'), lod: '-', res: r.set.residentMB, loading: r.set.loading, x: +W.x.toFixed(1), z: +W.z.toFixed(2), blocked: st ? st.blocked : null });
+    out.push({ phase: 'walk', i, ms: +r.ms.toFixed(2), upMs: r.glb ? r.glb.uploadMs || 0 : 0, up: r.glb ? r.glb.bytes || 0 : 0, meshUps: r.glb ? r.glb.uploads || 0 : 0, inst: r.scene ? r.scene.instances : 0, polys: r.scene ? r.scene.polys : 0, draws: r.scene ? r.scene.draws : 0, zone: r.set.cur, vis: r.set.visible.join('+'), lod: '-', res: r.set.residentMB, loading: r.set.loading, x: +W.x.toFixed(1), z: +W.z.toFixed(2), blocked: st ? st.blocked : null });
     await wait();
     if (W.x < 20) break;
   }
@@ -72,7 +72,7 @@ const rows = await page.evaluate(async ({ quick }) => {
 }, { quick: QUICK });
 const sum = (ph) => {
   const r = rows.filter((x) => x.phase === ph), ms = r.map((x) => x.ms).sort((a, b) => a - b), ups = r.map((x) => x.up);
-  return { frames: r.length, msMedian: ms[ms.length >> 1], msP95: ms[Math.floor(ms.length * 0.95)], msMax: ms[ms.length - 1], maxUpMB: +(Math.max(...ups) / 1048576).toFixed(2), totalUpMB: +(ups.reduce((a, b) => a + b, 0) / 1048576).toFixed(1), framesUploading: ups.filter((x) => x > 0).length, maxInstances: Math.max(...r.map((x) => x.inst)), maxPolys: Math.max(...r.map((x) => x.polys)), maxDraws: Math.max(...r.map((x) => x.draws)), zones: [...new Set(r.map((x) => x.zone))].join(' > '), maxResidentMB: Math.max(...r.map((x) => x.res)) };
+  return { frames: r.length, msMedian: ms[ms.length >> 1], msP95: ms[Math.floor(ms.length * 0.95)], msMax: ms[ms.length - 1], maxUpMB: +(Math.max(...ups) / 1048576).toFixed(2), totalUpMB: +(ups.reduce((a, b) => a + b, 0) / 1048576).toFixed(1), framesUploading: ups.filter((x) => x > 0).length, maxUploadMs: Math.max(0, ...r.map((x) => x.upMs || 0)), uploadMsPerMB: (() => { const u = r.filter((x) => x.up > 0); const mb = u.reduce((a, x) => a + x.up, 0) / 1048576; return mb ? +(u.reduce((a, x) => a + (x.upMs || 0), 0) / mb).toFixed(3) : 0; })(), maxInstances: Math.max(...r.map((x) => x.inst)), maxPolys: Math.max(...r.map((x) => x.polys)), maxDraws: Math.max(...r.map((x) => x.draws)), zones: [...new Set(r.map((x) => x.zone))].join(' > '), maxResidentMB: Math.max(...r.map((x) => x.res)) };
 };
 const fly = sum('fly'), walk = rows.some((x) => x.phase === 'walk') ? sum('walk') : null;
 console.log('fly-in:', JSON.stringify(fly));
@@ -80,7 +80,7 @@ console.log('walk:  ', JSON.stringify(walk));
 const walkEnd = rows.filter((x) => x.phase === 'walk').pop();
 console.log(`walked to x ${walkEnd && walkEnd.x} (the hall starts at x 80), last zone ${walkEnd && walkEnd.zone}`);
 // (uploads against frame time: the frames that sent most, and their times beside the median)
-const upFrames = rows.filter((x) => x.up > 0).sort((a, b) => b.up - a.up).slice(0, 5).map((x) => `${x.phase}#${x.i} ${(x.up / 1048576).toFixed(2)} MB ${x.ms} ms`);
+const upFrames = rows.filter((x) => x.up > 0).sort((a, b) => b.up - a.up).slice(0, 5).map((x) => `${x.phase}#${x.i} ${(x.up / 1048576).toFixed(2)} MB in ${x.upMs} ms (frame ${x.ms} ms)`);
 console.log('largest upload frames:', upFrames.join(', '));
 
 // ── 2. readbacks: frames with no waiting ──

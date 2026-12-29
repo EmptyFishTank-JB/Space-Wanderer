@@ -157,6 +157,7 @@ frames"), `readbacks: 0`, and the shots (`docs/engine/glb-loader/*-realgpu-*.png
 2. Look at it: `dev/glb-viewer.html?dir=assets/stations/sagan-spire` (fly with WASD, walk with G).
 3. Set `AERO_KINDS.spire.glb = 'assets/stations/sagan-spire/manifest.json'` (`src/flight/aerostat.js`). The card draws the set from then on; the processor
    and the system map keep the procedural mesh.
+   Add `'assets/stations/sagan-spire/'` to the lazily fetched assets in `electron/build-files.mjs`, so a packaged build carries the files.
 4. Then, one at a time: the pads from the `land_N` markers (`AERO_KINDS.spire.pads`), contact and docking from `pushSphere` and the exterior's `col_*`,
    the walk from the hangar (`spawn_*`) through the zones in place of the promenade, the lifts and hatches posed by the game's timing (`set.pose`), the
    shops and people at the `npc_*` and `seat_*` markers, the lights from `light_*`.

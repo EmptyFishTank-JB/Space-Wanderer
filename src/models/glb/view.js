@@ -8,7 +8,7 @@
 // a model { mesh: 'glb', glb: <GlbSet>, p, f, r, u } (or an aerostat kind whose AERO_KINDS entry names a set: src/flight/aerostat.js), and its frame
 // is the model's (x fore, y starboard, z up, meters).
 import { loadGlb } from './load.js';
-import { LodFade, thresholdsOf, lodPx } from './lod.js';
+import { LodFade, thresholdsOf, lodPx, lodPick } from './lod.js';
 import { zoneGraph, zoneAt, wantedZones, visibleZones, planEviction, hops, clipRect } from './zones.js';
 import { collisionWorld } from './collide.js';
 
@@ -341,9 +341,12 @@ export class GlbSet {
         else assetItems(a, I, ctx, items, opt);
         shown = true;
       }
-      // the levels either side of the one on show sent ahead, so a switch finds them on the card
-      const on = plan ? plan.lod : this.levels.length - 1;
-      for (const i of [on - 1, on + 1]) { const L = this.levels[i]; if (L && L.asset) for (const e of entriesOf(L.asset, this.kitMap)) if (!preload(ctx, e)) break; }
+      // sent ahead: the level wanted at this size (it may be two away, after a jump), every loaded one while none is on show (coarsest first), and the
+      // levels either side of the one on show, so a switch finds them on the card
+      const want = lodPick(px, T).lod, order = [want];
+      if (!plan) for (let i = this.levels.length - 1; i >= 0; i--) order.push(i);
+      else order.push(plan.lod - 1, plan.lod + 1);
+      for (const i of order) { const L = this.levels[i]; if (L && L.asset) for (const e of entriesOf(L.asset, this.kitMap)) if (!preload(ctx, e)) break; }
     }
     // ── the zones on show ──
     const Iin = vis.size ? interiorOf(I) : null;
