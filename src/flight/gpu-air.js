@@ -146,8 +146,8 @@ export { AIR_DH };
  * view, in the picture's own size), the share of its color it takes (the leader's channels faint, the struck path blinding), whether it is the wide strike, and how far
  * the bolt is (km, for how much cloud lies between). Returns { n, data (a Float32Array of 8 floats a segment: x0 y0 x1 y1 / a wide far 0) }.
  */
-export function boltSegments(bolts, cap = 4096) {
-  const data = new Float32Array(cap * 8);
+export function boltSegments(bolts, cap = 4096, out = null) {
+  const data = out && out.length >= cap * 8 ? out : new Float32Array(cap * 8); // (out: a buffer kept from frame to frame, read only up to n: docs/deep-giant-perf/README.md, the second round)
   let n = 0;
   for (const q of bolts || []) {
     if (!q.st || !q.ph || q.b3) continue; // (a 3D flash is drawn by its own pass: gpu-lightning-draw.js)
