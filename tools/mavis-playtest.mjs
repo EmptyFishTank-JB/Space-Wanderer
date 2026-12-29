@@ -778,6 +778,7 @@ let cp = null;
 import('node:child_process').then((m) => { cp = m; });
 /** The resident memory (MB) of the browser and every process under it. */
 function browserRss() {
+  if (process.platform === 'win32') return null; // (no ps -o on Windows: the heap reading from CDP still works)
   try {
     const root = process.pid; if (!cp) return null; // (every process under this tool's own: the browser it launched and its children)
     const rows = cp.execSync('ps -eo pid=,ppid=,rss=,args=').toString().trim().split('\n').map((l) => l.trim().split(/\s+/)).map((r) => ({ pid: +r[0], ppid: +r[1], rss: +r[2], type: (r.slice(3).join(' ').match(/--type=([a-z-]+)/) || [])[1] || 'browser' }));

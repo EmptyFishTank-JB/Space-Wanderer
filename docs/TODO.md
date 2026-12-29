@@ -463,7 +463,11 @@ in the whole game, and what each would take (sizes are rough, a *step* being abo
       2026-12-28, untested: `docs/giant-polish/`). The aerostat station in its atmosphere "once the giant
       works properly" that this entry planned is Sagan Spire (with the Huygens Carrier a second): met, no third built.
       *(Play-tested end to end 2026-12-28 on SwiftShader, processor renderer: `tools/mavis-playtest.mjs`, checklist,
-      bugs fixed and pictures in `docs/mavis/playtest.md`. Still open: the same run on the owner's card, `--realgpu`.)*
+      bugs fixed and pictures in `docs/mavis/playtest.md`. On the owner's RTX 2026-12-28/29: lightning passes (51 bolts, thunder for each); the cloud dive passes
+      (2.52 bar at -30 km, hull whole); the climb alone passes on OpenGL and Direct3D (`tools/climb-probe.mjs --realgpu`, -30 to 45 km at about 200 fps, no audio errors).
+      The "page crash" partway up the climb was the coordinator's own 570 s time limit on PC commands: Playwright closes the browser when its process is told to stop,
+      which logs two AudioContext errors and "Target crashed". The whole clouds step takes about 10 minutes on the card, so run it where it can take longer than that.
+      Still open: the Sagan, Huygens, walks and sampling steps on the card.)*
 - [ ] **The family system, Acqueline-0910** (named for its star), the one you customize in full, with more worlds
       and features to come. Agreed so far:
       - Near where careers start, not hundreds of light-years out.

@@ -49,6 +49,7 @@ p.on('pageerror', (e) => { out.console.push({ type: 'pageerror', text: e.message
 p.on('console', (m) => { const t = m.text(); if (m.type() === 'error' || m.type() === 'warning' || /AudioContext|WebAudio/i.test(t)) { if (out.console.length < 400) out.console.push({ type: m.type(), text: t.slice(0, 300) }); if (m.type() === 'error' || /AudioContext/.test(t)) console.log(`console ${m.type()}:`, t.slice(0, 200)); } });
 /** The resident memory (MB) of this tool's browser processes, by kind. */
 function browserRss() {
+  if (process.platform === 'win32') return null; // (no ps -o on Windows: the heap reading from CDP still works)
   try {
     const rows = execSync('ps -eo pid=,ppid=,rss=,args=').toString().trim().split('\n').map((l) => l.trim().split(/\s+/)).map((r) => ({ pid: +r[0], ppid: +r[1], rss: +r[2], type: (r.slice(3).join(' ').match(/--type=([a-z-]+)/) || [])[1] || 'browser', util: (r.slice(3).join(' ').match(/--utility-sub-type=([a-zA-Z.]+)/) || [])[1] }));
     const mine = new Set([process.pid]); let grew = true; while (grew) { grew = false; for (const r of rows) if (!mine.has(r.pid) && mine.has(r.ppid)) { mine.add(r.pid); grew = true; } }
