@@ -75,6 +75,7 @@ async function measure(name, go, secs = SECONDS, after = null, pick = null) {
   const st = windowStats(fr), w = fr[st.worstIndex];
   const out = { arrival: name, ...st, first: fr.slice(0, 8).map((f) => +f.ms.toFixed(1)), worstSites: w ? uploadSites(w) : [], ...(w && w.draws ? { worstDraws: drawSites(w), nextDraws: fr[st.worstIndex + 3] ? drawSites(fr[st.worstIndex + 3], 4) : [] } : {}) };
   if (prof && w) out.hot = profileWindow(prof.profile, prof.offset, w.at, w.at + w.ms);
+  if (prof && fr.length > 12) out.hotLate = profileWindow(prof.profile, prof.offset, fr[10].at, fr[fr.length - 1].at + fr[fr.length - 1].ms); // (the frames after the arrival's first ten: what the steady frames spend)
   if (prof && fr.length) { const e = fr[Math.min(4, fr.length - 1)]; out.hotStart = profileWindow(prof.profile, prof.offset, fr[0].at, e.at + e.ms); } // (the first five frames together: the arrival's own work, whatever frame it fell in)
   console.log(JSON.stringify(out));
   return out;
