@@ -217,6 +217,7 @@ export class GpuModels {
     this.feedNow = feedOf(S.atlas, this.dev); // (the Beetle's aft camera: its picture read by this pass where its tile has the key, feed-tiles.js; nothing drawn into the atlas)
     // meshes, textures and instances
     const gm = plan.draws.map((d) => this.meshOf(d.entry));
+    if (plan.preload) for (const e of plan.preload) this.meshOf(e); // (a .glb set's chunks sent ahead of being drawn, within its frame's budget: src/models/glb/view.js)
     if (S.evicted) { for (const id of S.evicted) { const g = this.meshes.get(id); if (g) { this.dropMesh(g); this.meshes.delete(id); } } S.evicted = null; }
     if (S.droppedTrack) { for (const id of S.droppedTrack) { const g = this.meshes.get(id); if (g) { this.dropMesh(g); this.meshes.delete(id); } } S.droppedTrack = null; } // (a race's track that is over: its parts let go)
     this.sendAtlas();

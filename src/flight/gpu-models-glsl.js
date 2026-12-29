@@ -133,6 +133,7 @@ void main() {
   float i_ = float(pi);
   float texM = p8.x; int grp = int(p8.y + 0.5); vec2 org = p8.zw;
   vec4 p9 = P(poly, 9), p10 = P(poly, 10);
+  if (has(fl, F_GLB)) { n = octDecode(aUV); ln = n; cullP = n * aInst; } // (a .glb's face, src/models/glb/record.js: its normal and its plane's offset ride in the vertex; one record a material)
 
   vec3 q = i0.xyz; float sc = i0.w;
   vec3 rowR = i1.xyz, rowU = i2.xyz, rowF = i3.xyz; int mode = int(i1.w + 0.5);
