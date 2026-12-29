@@ -97,8 +97,55 @@ neighborhood reads as a star field. At 12,000 ly the Scutum-Centaurus and Sagitt
 30,000 ly out it is a barred spiral: a warm bar and bulge, four blue-white arms with dust on their inner edges, and Sol in the spur
 between Sagittarius and Perseus. Edge-on it is a thin band with the bulge standing out of it.
 
-The harness's "NO STARS HERE" in the far views is the harness's own: it has no always-drawn landmark stars, while the game draws Sol
-and Sagittarius A* at every zoom.
+The harness's "NO STARS HERE" in the far views was the harness's own: it had no always-drawn landmark stars, while the game draws Sol
+and Sagittarius A* at every zoom (`galaxy-map.js` adds `galview.js exemptIds` to the map's stars, never culled). The harness now does
+the same when asked (`dev/galmap-shot.js`, `{ landmarkStars: true }`, which `tools/galmap-mw-shots.mjs` passes), so the far views
+show the two stars and no "NO STARS HERE".
+
+## A quieter grid at the middle zooms (card only)
+
+At 3,000 and 12,000 ly the picture was grid-heavy: two or three power-of-ten sets of lines at once (at 3,000 ly the 1,000 ly set with
+the 100 ly one 6 units apart under it; at 12,000 ly the 10,000 ly set over a 1,000 ly one 15 units apart, since `gridTiers` holds its
+tiers at 10,000 / 1,000 from there out), drawn out to 2.75 times the zoom at an even strength, with the sector boundaries (every 1,300 ly)
+as a second lattice over them and up to 14 sector names. The arms, the field stars and the glow read weakly under it. The fix,
+on the card's path only (the processor draws what it drew):
+
+- **One set of lines at a time** (`galview.js gridTiersCard`): each power of ten is weighted by its spacing on the screen at the focus
+  (`gridLevelWeight`: full at 80 units, none a decade off; `smoothstep(0.25, 0.75, 1 - |log10(px / 80)|)`). Two neighboring decades'
+  weights always sum to 1, so one set holds most of the zoom and the next takes over across the middle half of the decade: no popping,
+  and never more than two sets at once. The 10,000 ly set is the coarsest and is held as the zoom goes out, so the whole galaxy keeps
+  a 10,000 ly grid to read coordinates off. All lines are one width there (at 2X and finer the major/minor widths ease into one).
+- **Lines fade with their distance from the focus** (`gridFocusFade`: full within 0.45 of the zoom, gone by 1.5 of it), like a chart's
+  grid round what you're looking at, and lines that crowd toward the horizon fade earlier (6 to 13 units, not 2.5 to 6).
+- **Labels follow:** the coordinates along the edges are the leading set's, fading with its weight as the sets hand over and with their
+  line's fade from the focus where it leaves the view. The header gives the one spacing ("GRID 1,000 LY").
+- **The sector boundaries** are 0.45 as strong at the middle zooms and gone once they come closer than about 20 units (by 12,000 ly), and
+  they fade from the focus as well (`galmw.js sectorLineAlphaCard`). At most 4 sector names are drawn there, the nearest the middle.
+- **The glow and the field stars are lifted** at the middle zooms (`galdisk-gl.js midLift`: up to x1.6 the glow and x1.3 the field
+  between 3,000 and 10,000 ly, x1 close in and from 25,000 ly out). Only uniforms change. `diskGain`, the processor's exposure, is as
+  it was.
+- All of it blends in over 600 to 1,600 ly (`gridCardMix`), so the local bubble and 400 ly views are the same as before, to the pixel.
+
+Shots: `midzoom/before/` (main, with the harness's landmark stars) and `midzoom/after/`, one per zoom in each view, and
+`midzoom/before-after-std.png` and `midzoom/before-after-real.png` (before on the left). On the card at 3,000 ly the grid is now 179
+segments, down from 1,163, and at 12,000 ly it is 76, down from 888 (`tests/galmap-grid-fade.test.mjs` lays the real grid out both ways).
+
+`node tools/galmap-mw-shots.mjs --perf 24` (SwiftShader, the median frame, ms; the run-to-run noise here is about ±10 ms):
+
+| view | before | after | after, again | the processor's share before / after (recMs) |
+|---|---|---|---|---|
+| local-60 | 68.3 | 60.6 | | 8.2 / 4.9 |
+| near-400 | 66.6 | 66.8 | | 12.2 / 6.6 |
+| mid-1200 | 89.2 | 94.9 | 91.2 | 3.6 / 3.4 |
+| region-3000 | 82.3 | 89.2 | 73.0 | 1.2 / 0.8 |
+| spur-12000 | 78.3 | 79.0 | 73.9 | 1.0 / 0.8 |
+| arms-30000 | 85.1 | 77.5 | | 1.2 / 0.9 |
+| whole-face | 81.3 | 80.2 | | 0.8 / 0.8 |
+| whole-tilt | 85.8 | 80.0 | | 0.9 / 0.7 |
+| whole-edge | 83.4 | 85.0 | | 0.8 / 0.6 |
+
+The same draws (9 or 10 a frame) and, in every view, 0 readPixels, 0 getImageData, 0 processor pictures and 0 texture uploads. The
+grid has fewer strokes to record, and the lifts are two uniforms.
 
 ## Numbers (SwiftShader, 320 x 180, the card's whole-map path)
 
@@ -137,7 +184,8 @@ is drawn).
 ## Rough, or for the owner
 
 - **The look is for the owner to judge on the card.** Arm pitch (11°), arm widths, bar and bulge sizes, the field's density and
-  brightness are first choices from the shots. The 3,000 and 12,000 ly views are still grid-heavy.
+  brightness are first choices from the shots. So are the middle zooms' grid (80 units a set's spacing, the fade from the focus at 0.45
+  to 1.5 of the zoom) and the glow and field lifts there (x1.6 and x1.3).
 - An old career that has been past ~7,000 ly from Sol keeps the old (shell) arms. Moving it would change stars it has seen.
 - v2's minor arms are not evenly placed (Norma-Outer and Sagittarius-Carina are 129° apart, not 180°). That is where Reid's masers put
   them at Sol's azimuth, kept so the arms round Sol are real.
@@ -148,4 +196,6 @@ is drawn).
 ```
 node tools/galmap-mw-shots.mjs --realgpu --out docs/galmap-mw/rtx
 node tools/galmap-mw-shots.mjs --realgpu --perf 24 --json docs/galmap-mw/rtx-perf.json
+node tools/galmap-mw-shots.mjs --realgpu --out docs/galmap-mw/midzoom/rtx
+node tools/galmap-mw-shots.mjs --realgpu --perf 24 --json docs/galmap-mw/midzoom/rtx-perf.json
 ```
