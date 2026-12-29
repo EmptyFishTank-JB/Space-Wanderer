@@ -35,6 +35,7 @@
 
 import { stripGlsl } from './glsl-strip.js';
 import { glError } from './gl-check.js';
+import { quiet } from './readback-watch.js';
 import { copierOf, bytesFromFloat } from './frame-hdr.js';
 
 /** The texture units a pass can leave to the frame's own binding (the models' pass uses them as its base). */
@@ -300,11 +301,14 @@ export class GpuFrame {
     gl.pixelStorei(gl.PACK_ROW_LENGTH, W);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, s.fb);
     gl.readBuffer(gl.COLOR_ATTACHMENT0);
-    if (T.f) gl.readPixels(x0, y0, w, h, gl.RGBA, gl.FLOAT, T.f, at * 4); // (a float slot: read as floats, rounded below)
-    else gl.readPixels(x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, T.c, at * 4);
-    gl.readBuffer(gl.COLOR_ATTACHMENT1);
-    if (this.mode === 'float') gl.readPixels(x0, y0, w, h, gl.RGBA, gl.FLOAT, T.z, at * 4);
-    else gl.readPixels(x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, T.z, at * 4);
+    // (counted here, below, as the frame's own trip: left out of the readback watch's strays)
+    quiet(() => {
+      if (T.f) gl.readPixels(x0, y0, w, h, gl.RGBA, gl.FLOAT, T.f, at * 4); // (a float slot: read as floats, rounded below)
+      else gl.readPixels(x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, T.c, at * 4);
+      gl.readBuffer(gl.COLOR_ATTACHMENT1);
+      if (this.mode === 'float') gl.readPixels(x0, y0, w, h, gl.RGBA, gl.FLOAT, T.z, at * 4);
+      else gl.readPixels(x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, T.z, at * 4);
+    });
     gl.readBuffer(gl.COLOR_ATTACHMENT0);
     gl.pixelStorei(gl.PACK_ROW_LENGTH, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -354,8 +358,10 @@ export class GpuFrame {
     const gl = this.gl, s = this.read(), W = this.w, H = this.h, out = new Uint8Array(W * H * 4); // (framebuffer row j is the raster's row j: nothing to flip)
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, s.fb);
     gl.readBuffer(gl.COLOR_ATTACHMENT0);
-    if (this.colorMode === 'hdr') { const f = new Float32Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.FLOAT, f); bytesFromFloat(f, out, 0, out.length); }
-    else gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    quiet(() => { // (a capture, counted below: not the frame's)
+      if (this.colorMode === 'hdr') { const f = new Float32Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.FLOAT, f); bytesFromFloat(f, out, 0, out.length); }
+      else gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    });
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     this.counts.captures++; this.counts.readPixels++;
     return out;

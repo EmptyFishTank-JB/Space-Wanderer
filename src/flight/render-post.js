@@ -42,6 +42,7 @@ import { herdSpeciesOf, fliersOf } from './herds.js';
 import { wantFauna, warmFauna } from '../fauna/herd-warm.js';
 import { PointList, herdBeasts, cockpitSet, cockpitInstances, RecCtx, cabOps, lastOn } from './gpu-last.js';
 import { gpuModels } from './gpu-models-draw.js';
+import { takeStrays, strayReadbacks, noteReadback, cpuContext } from '../render/gpu/readback-watch.js';
 import { warmBeetle } from './beetle-warm.js';
 import { shipModel } from '../render/hull3d.js';
 import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
@@ -189,6 +190,10 @@ export class GraphicsRenderer extends SpaceRenderer {
       F.deferred = false; this.G = null; this.F = null; this.BL = null; this.inLayer = false; F.where = 'cpu'; this.snapOn = false;
       setFrameWx(null); setGlassWx(null); // (the weather is this frame's: a frame the processor draws has none)
       this.stats.gpuFrame = { ...F.counts, pictures: F.pictures || 0, sentPictures: F.pictureNames ? [...F.pictureNames] : [], tail: !!this.tailOnCard, lost, syncs: this.syncs, leftovers: this.leftovers, layerMs: +this.layerMs.toFixed(3), overlays: this.ovStats || null, fx: this.fxLast || null };
+      // (what came back from the card, or waited for it, that the frame's own trips don't count: anyone's readPixels, a buffer read, a sync, the card's picture copied
+      // into a processor canvas, since the last frame's end (the app's own steps after the flight's frame land in the next): readback-watch.js. Each is a readback here too.)
+      const S = takeStrays(), gf = this.stats.gpuFrame;
+      gf.readbacks += strayReadbacks(S); gf.readPixels += S.readPixels; gf.waits = S.waits; gf.glErrors = S.glErrors; gf.strays = S;
     }
     // (the card lost under the frame: the same frame drawn again on the processor, as it would have been)
     if (lost) { this.dropLayers(); this.cockpitDone = false; this.herdPend = null; this.herdSink = null; this.PT = null; this.cabinDrawn = false; super.render(ctx, { ...o, post: { ...o.post, gpu: false, frame: false } }, scale); }
@@ -421,7 +426,10 @@ export class GraphicsRenderer extends SpaceRenderer {
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
       const t = fx.ssaa.ctx;
       t.save(); t.setTransform(1, 0, 0, 1, 0, 0); t.globalCompositeOperation = 'copy'; t.drawImage(cv, 0, 0); t.restore();
-    } else ctx.drawImage(cv, 0, 0);
+    } else {
+      if (cpuContext(ctx)) noteReadback('cardToCpu', 'the card\'s picture into the processor\'s canvas (render-post.js gpuTail)'); // (the browser reads the card's canvas back to do it)
+      ctx.drawImage(cv, 0, 0);
+    }
     ctx.restore();
     if (!done.ssaa) noteCardPicture(ctx, G2, this.G.dev.generation); // (nothing drawn over it yet: the film look can read the card's own texture)
     this.tailOnCard = true;

@@ -601,7 +601,7 @@ export class GpuSea {
     this.uploads.frames++; this.uploads.bytes += bytes;
     if (gl.isContextLost()) return false;
     if (!Fr.end(R, box)) return false;
-    const err = glError(this, gl, `sea|${box[2]}x${box[3]}|${levels > 0}${storm > 0}`);
+    const err = glError(this, gl, `sea|${levels > 0}${storm > 0}`);
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the near sea`);
     return true;
   }

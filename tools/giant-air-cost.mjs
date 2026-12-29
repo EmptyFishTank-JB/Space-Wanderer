@@ -82,7 +82,7 @@ async function openPage(ctx, root) {
       }
       const was = gl.getParameter(gl.FRAMEBUFFER_BINDING), rb = gl.getParameter(gl.READ_BUFFER);
       gl.bindFramebuffer(gl.FRAMEBUFFER, T.fb); gl.readBuffer(gl.COLOR_ATTACHMENT0);
-      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      (window.__swReadbackQuiet || ((f) => f()))(() => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px)); // (the tool's own wait: left out of the frame's readbacks, src/render/gpu/readback-watch.js)
       gl.bindFramebuffer(gl.FRAMEBUFFER, was);
       if (was) gl.readBuffer(rb);
     };

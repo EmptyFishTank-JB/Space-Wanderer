@@ -14,6 +14,13 @@ export const GL_CHECK_DRAWS = 8;
 const CONTEXT_LOST = 0x9242;
 /** Past this many keys a pass's counts start over (a render scale that keeps changing). */
 const KEYS_MAX = 64;
+/**
+ * A pass's clean asks over all its keys together: past this many it is not asked again (a new key included) until an error is found in it or ?glcheck=1 says so.
+ * A key made of something that changes from frame to frame (a box's size in a climb, a count of models met) would otherwise ask about every frame (the readback hunt,
+ * tools/readback-hunt.mjs, found the terrain's and the ground's passes asking all through a descent).
+ */
+export const GL_CHECK_BUDGET = 64;
+let totals = new WeakMap();
 let forced = null; // setGlCheck's; null: the address says
 let asked = null; // ?glcheck=1, read once
 let counts = new WeakMap();
@@ -24,7 +31,7 @@ const flag = () => (asked ??= typeof location !== 'undefined' && /[?&]glcheck=1\
 /** Every draw checked (true), only the first ones (false), or as the address says (null). */
 export function setGlCheck(on) { forced = on == null ? null : !!on; }
 /** Every pass checks its first draws again. */
-export function resetGlCheck() { counts = new WeakMap(); asked = null; glCheckStats.asked = 0; glCheckStats.skipped = 0; }
+export function resetGlCheck() { counts = new WeakMap(); totals = new WeakMap(); asked = null; glCheckStats.asked = 0; glCheckStats.skipped = 0; }
 
 /**
  * gl.getError() after a pass's draw, where it is due: `owner` the pass object, `key` what it is drawing as (its frame's size,
@@ -34,12 +41,13 @@ export function glError(owner, gl, key = '') {
   if (gl.isContextLost()) return CONTEXT_LOST;
   let seen = counts.get(owner);
   if (!seen) counts.set(owner, (seen = new Map()));
-  const n = seen.get(key) || 0;
-  if (n >= GL_CHECK_DRAWS && !(forced ?? flag())) { glCheckStats.skipped++; return gl.NO_ERROR; }
+  const n = seen.get(key) || 0, total = totals.get(owner) || 0;
+  if ((n >= GL_CHECK_DRAWS || total >= GL_CHECK_BUDGET) && !(forced ?? flag())) { glCheckStats.skipped++; return gl.NO_ERROR; }
   if (seen.size >= KEYS_MAX && !seen.has(key)) seen.clear();
   glCheckStats.asked++;
   const err = gl.getError();
   seen.set(key, err === gl.NO_ERROR ? n + 1 : 0);
+  totals.set(owner, err === gl.NO_ERROR ? total + 1 : 0);
   return err;
 }
 

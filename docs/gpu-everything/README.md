@@ -13,6 +13,9 @@ CARD ONLY: PASS (5244 card frames, 0 with readPixels, 0 sending a processor pict
 frames were still counted and were clean.) The golden run also raises the warm-up watchdog's limits now: on a busy machine SwiftShader left the sea on the processor, which is not the
 game's fault. `stats.gpuFrame.sentPictures` names what went up.
 
+Since 2026-12-29 `stats.gpuFrame.readbacks` and `readPixels` also count what anything else in the frame read back (`src/render/gpu/readback-watch.js`), and `tools/readback-hunt.mjs` looks for
+readbacks and waits nothing in the page counts (the browser's own, by a trace): [readback-hunt.md](readback-hunt.md).
+
 ## What fell back, and what was done
 
 The golden run on the owner's RTX logged `readPixels:2` in descend, land, drive-out, drive-back and liftoff. The sync reasons (`stats.gpuFrame.syncs`, now in the golden run's `fallbacks`)

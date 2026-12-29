@@ -298,7 +298,7 @@ export class GpuGround {
     this.uploads.frames++; this.uploads.bytes += this.sent;
     if (gl.isContextLost()) return false;
     if (!Fr.end(R, box)) return false;
-    const err = glError(this, gl, `${box[2]}x${box[3]}|${nr > 0}${np > 0}|${flags}|${!!maps}`);
+    const err = glError(this, gl, `${nr > 0}${np > 0}|${flags}|${!!maps}`);
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the near ground`);
     return true;
   }
