@@ -72,7 +72,7 @@ float apColRest(float h) { float fi = clamp((h - U_TAB.x) / 0.2, 0.0, U_TAB.y - 
 // the clouds' optical depth over h: the main deck's full column (U_AP3.w) as much of it as is over h, and the rest's
 float apDeckTau(float h) {
   float k = U_HZT.z, top = U_DECK.x + 2.7 * k + 1.22 * U_DECK.y, base = U_DECK.x - 2.7 * k - 1.22 * U_DECK.z;
-  return ${flt(UNDER.tauK)} * (U_AP3.w * (1.0 - apSm(base, top, h)) + apColRest(h));
+  return h > top + 6.0 * k ? 0.0 : ${flt(UNDER.tauK)} * (U_AP3.w * (1.0 - apSm(base, top, h)) + apColRest(h)); // (well over the tops the column left is the clear air's, ~0.02: none)
 }
 // what a cloud of optical depth tau lets through, the star at mu: (its beam, the diffuse rest) (two-stream: nearly conservative, forward-scattering, a little absorbing)
 vec2 apCloud(float tau, float mu) { float m = max(mu, 0.06), d = exp(-tau / m), t = max(d, exp(-${flt(+kAbs.toFixed(5))} * tau) / (1.0 + ${flt(+(0.75 * (1 - UNDER.g)).toFixed(5))} * tau)); return vec2(d, t - d); }

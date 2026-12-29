@@ -36,7 +36,7 @@ export const AP = {
   bright: 0.62,
   farKm: [70, 240],
   steps: 12,
-  farSteps: 6,
+  farSteps: 4,
   knee: 200,
 };
 /** The three colors' wavelengths (um): red, green, blue. */
