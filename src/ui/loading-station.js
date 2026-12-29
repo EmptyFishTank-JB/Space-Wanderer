@@ -12,7 +12,7 @@ import { gfx } from '../render/graphics.js';
 import { W as PW, H as PH } from '../render/gfx.js';
 
 /** Where the station sits on the 320 x 180 picture (above the name and the bar), how fast it turns (radians a second) and how often it is drawn (pictures a second). */
-export const STATION_AT = [160, 62], TURN = 0.18, FPS = 12;
+export const STATION_AT = [160, 52], TURN = 0.18, FPS = 12;
 
 /** The stage: menu scene 2's Sol at its moment, with only Tsiolkovsky in it (the worlds taken out, the star kept for its light), the camera 14 km off with the station on STATION_AT. */
 export function stageLoadingStation(space, S = EARTH_SHOT) {

@@ -81,9 +81,10 @@ export const SPIRAL_SCENE = {
  * Centered whatever the UI's size; the bar's length is whole pixels of the work done.
  */
 export function drawLoading(ctx, view, W, H, t, scene = SPIRAL_SCENE) {
-  rect(ctx, [0, 0, 0], 0, 0, W, H, 1);
-  const cx = Math.round(W / 2), top = Math.round(H / 2) - 58, a = ease(t / 0.35);
-  if (scene) scene.draw(ctx, { cx, cy: top + 18, r: 26 }, t, view);
+  // (scene null: the picture under the layer is the station's, already on black: src/ui/loading-station.js; else the layer is the black and the scene is drawn on it)
+  if (scene) rect(ctx, [0, 0, 0], 0, 0, W, H, 1);
+  const cx = Math.round(W / 2), top = Math.round(H * 0.6) - 40, a = ease(t / 0.35);
+  if (scene) scene.draw(ctx, { cx, cy: Math.round(H * 0.29), r: 26 }, t, view);
   // the name, as the main menu has it: the studio's small and spaced over the game's, an orange rule under it
   const sp = (STUDIO.length - 1) * 6 + 3;
   { let x = cx - Math.round(sp / 2); for (const ch of STUDIO) { hudText(ctx, ch, x, top + 40, DIM, a); x += 6; } }
@@ -203,7 +204,7 @@ export class LoadingScreen {
     const p = this.plan;
     return { fraction: this.shownF, label: this.label, count: `${p.unitsDone}/${p.units}`, software: this.software, canSkip: this.canSkip, ending: p.finished && this.shownF >= 1 };
   }
-  draw(ctx, W, H, now) { drawLoading(ctx, this.view(), W, H, Math.max(0, (now - (this.t0 ?? now)) / 1000), this.d.scene === undefined ? SPIRAL_SCENE : this.d.scene); }
+  draw(ctx, W, H, now) { drawLoading(ctx, this.view(), W, H, Math.max(0, (now - (this.t0 ?? now)) / 1000), this.scene === undefined ? (this.d.scene === undefined ? SPIRAL_SCENE : this.d.scene) : this.scene); }
   /** What it did (the probe tools, the diagnostics): ms on the screen, the warm-up's units, each item's result and time. */
   report() {
     return { shownMs: this.t0 === null ? 0 : Math.round((this.endedAt ?? this.doneAt ?? this.t0) - this.t0), finishedMs: this.doneAt === null ? null : Math.round(this.doneAt - this.t0), frames: this.frames,

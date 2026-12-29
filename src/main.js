@@ -134,6 +134,7 @@ async function main() {
     loading = new LoadingScreen({ warmState: gpuWarmState, list: [stationItem, ...WARM_LIST], warmItem, store: platform.storage || (() => { try { return localStorage; } catch { return null; } })(),
       cardKey: (r) => recordKeyOf(r && r.gpu, gpuBuildId()), search: location.search, clock: () => performance.now() });
     renderer.loading = loading;
+    if (station && !station.failed) loading.scene = null; // (the station is the graphic: drawn into the picture under the screen's layer)
     if (station) renderer.loadingStation = (ctx, nowMs) => station.draw(ctx, nowMs, { gpu: !!(renderer.loading && renderer.loading.plan.warm.final && gfxLive.renderer && gfxLive.renderer.path === 'gpu'), w: canvas.width, h: canvas.height });
     const skipKey = (e) => { if (!loading.shown) { removeEventListener('keydown', skipKey); return; } if (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape') { if (loading.skip(performance.now())) { e.preventDefault(); e.stopImmediatePropagation(); } } };
     addEventListener('keydown', skipKey, true);
