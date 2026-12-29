@@ -70,3 +70,30 @@ test('arrival prefetch (stations): every station the models pass is given goes t
   const bare = new ModelStore();
   assert.doesNotThrow(() => planScene(bare, { cam: { p: [0, 0, 0], f: [1, 0, 0], r: [0, 1, 0], u: [0, 0, 1] }, t: 0 }, { view: { W: 320, H: 180, FOCAL: 200 }, stations: [st('x', 400)], models: [], M: {} }), 'no card (the processor\'s store): nothing asked');
 });
+
+test('arrival prefetch (giants): a giant\'s field made a slice at a time is the same field; world-prep makes it ahead, once its map is in, before the disc is drawn', async () => {
+  const { systemScene } = await import('../src/flight/world3d.js');
+  const { bodyTexture, textureNow } = await import('../src/render/celestial.js');
+  const G = await import('../src/flight/giantflow.js');
+  const { prepTick, PREP } = await import('../src/flight/world-prep.js');
+  const { data } = await import('./helpers.mjs'); // (the space data with the real systems in it: Sol's worlds)
+  const scene = systemScene(MW1_SEED, 'real:sol', data.space, 0), b = scene.byId.jupiter, ts = scene.texSeed;
+  const tex = textureNow(b.b, ts);
+  // (a texture seed no frame uses: the job builds it afresh, not from the cache)
+  const job = G.giantFieldJob(b, tex, 'test-a');
+  let slices = 0, r;
+  for (;;) { r = job.next(); if (r.done) break; slices++; }
+  assert.ok(slices >= 4, `handed back ${slices} times`);
+  const whole = G.giantField(b, tex, 'test-b'), sliced = r.value;
+  for (const k of ['U', 'om', 'chi', 'sh', 'cr', 'rows', 'pal']) assert.deepEqual(Array.from(sliced[k]), Array.from(whole[k]), k);
+  assert.equal(sliced.vort.length, whole.vort.length); assert.equal(sliced.chains.length, whole.chains.length);
+  assert.ok(G.hasGiantField(b, 'test-a'), 'kept where giantField finds it');
+  assert.equal(G.giantField(b, tex, 'test-a'), sliced);
+  // world-prep: the camera 300 radii from Jupiter, its map in: its field made over a few ticks, each about the budget
+  assert.equal(bodyTexture(b.b, ts), tex);
+  const camP = b.c.map((c, i) => c + (i === 0 ? b.R * 300 : 0));
+  let ticks = 0;
+  while (!G.hasGiantField(b, ts) && ticks < 400) { prepTick(scene, camP, 0.016, { budgetMs: 0.5 }); ticks++; }
+  assert.ok(G.hasGiantField(b, ts), `made after ${ticks} ticks`);
+  assert.ok(300 < PREP.giantR);
+});

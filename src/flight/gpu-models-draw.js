@@ -124,7 +124,8 @@ export class GpuModels {
   meshOf(entry, priority = 0) {
     let g = this.meshes.get(entry.id);
     if (g && g.version === entry.version) return g;
-    const gl = this.gl, q = this.queue;
+    const gl = this.gl, q = this.queue || (this.queue = queueOf(gl)); // (made in the constructor; a stand-in object without it gets the context's)
+    if (!this.atlasWait) { this.atlasWait = new Set(); this.atlasKeyOf = new WeakMap(); }
     if (g) this.dropMesh(g);
     const rows = Math.ceil(entry.table.length / (ROW * 4));
     // (the storage made now, its bytes queued: the buffer through COPY_WRITE_BUFFER, the table a few rows a chunk; keyed by id and version)
@@ -147,9 +148,10 @@ export class GpuModels {
    * station's by name, a hull's levels, one texture). A mesh with no polygon list (a track's part): every texture still on its way.
    */
   depsOf(entry) {
-    const q = this.queue, A = this.store.atlas, env = this.store.env;
+    const q = this.queue;
     if (!entry.polys) return [...this.atlasWait].filter((k) => q.waiting(k));
     if (!this.atlasWait.size) return [];
+    const A = this.store.atlas, env = this.store.env;
     const seen = new Set(), out = new Set();
     for (const p of entry.polys) {
       const t = p.tex;
