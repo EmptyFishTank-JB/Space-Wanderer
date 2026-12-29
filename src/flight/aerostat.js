@@ -48,9 +48,13 @@ export const AEROSTATS = [{ ...SAGAN, kind: 'spire', heading: 0 }, HUYGENS];
  * What each kind of aerostat is: its pads (m, its frame: { n, x, y }), their tops and size, its model, its hologram,
  * its boarding tube, its contact (what's solid, what's landed on), its traffic's lanes, and its concourse.
  */
+// glb: the hook for a kind drawn from Blender's export, a set of .glb files (src/models/glb/view.js GlbSet; docs/engine/glb-loader.md): the URL of the set's manifest.json
+// (Sagan Spire's will be 'assets/stations/sagan-spire/manifest.json', made by node tools/glb-manifest.mjs from the folder SPIRE_HANDOVER.md asks for). null: the procedural mesh
+// below, as today. Once set, the card draws the set (its exterior levels, its zones round the eye) as soon as it has something to show, and `mesh` stays for the processor,
+// the system map and until then; the pads, lanes and contact below stay the kind's own until the spire's markers (land_N) are wired to them.
 export const AERO_KINDS = {
-  spire: { label: 'aerostat', pads: () => SPIRE_PADS, padTop: () => SPIRE.pad.top, padR: () => SPIRE.pad.r, mesh: () => spireMesh(), holo: () => spireHoloMesh(), tube: (n, k) => tubeMesh(n, k), contact: (ap, c, input) => spireContact(ap, c, input), lanes: (pad, hgt, az, az2) => spireLanes(pad, hgt, az, az2), concourse: 'promenade', toHall: 'THROUGH THE BOARDING TUBE TO THE PROMENADE', reachM: 1600 },
-  carrier: { label: 'aerostat carrier', pads: () => CARRIER_PADS, padTop: () => CARRIER.pad.top, padR: () => CARRIER.pad.half, mesh: () => carrierMesh(), holo: () => carrierHoloMesh(), tube: (n, k) => carrierTubeMesh(n, k), contact: (ap, c, input) => carrierContact(ap, c, input), lanes: (pad, hgt, az, az2) => carrierLanes(pad, hgt, az, az2), concourse: 'keel', toHall: 'THROUGH THE TUBE TO THE KEEL GALLERY', reachM: 1300 },
+  spire: { label: 'aerostat', glb: null, pads: () => SPIRE_PADS, padTop: () => SPIRE.pad.top, padR: () => SPIRE.pad.r, mesh: () => spireMesh(), holo: () => spireHoloMesh(), tube: (n, k) => tubeMesh(n, k), contact: (ap, c, input) => spireContact(ap, c, input), lanes: (pad, hgt, az, az2) => spireLanes(pad, hgt, az, az2), concourse: 'promenade', toHall: 'THROUGH THE BOARDING TUBE TO THE PROMENADE', reachM: 1600 },
+  carrier: { label: 'aerostat carrier', glb: null, pads: () => CARRIER_PADS, padTop: () => CARRIER.pad.top, padR: () => CARRIER.pad.half, mesh: () => carrierMesh(), holo: () => carrierHoloMesh(), tube: (n, k) => carrierTubeMesh(n, k), contact: (ap, c, input) => carrierContact(ap, c, input), lanes: (pad, hgt, az, az2) => carrierLanes(pad, hgt, az, az2), concourse: 'keel', toHall: 'THROUGH THE TUBE TO THE KEEL GALLERY', reachM: 1300 },
 };
 /** An aerostat's kind. */
 export const kindOf = (ap) => AERO_KINDS[ap.kind];

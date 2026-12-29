@@ -119,6 +119,12 @@ Keep the `.blend` as the master. For the game, export **one file per piece**:
 but at this size `.glb` is far smaller and faster, so the game side will add a `.glb` importer and a zone loader for the
 spire. You don't need to produce the JSON.)
 
+The game side is built (`docs/engine/glb-loader.md`: what it reads and how). Three notes from it for the export:
+- Set a custom property `up` on the **scene** to `"Z"` if you export with "+Y up" off (or `"Y"` if on), so the files say which they are.
+- Blender's exporter offers Draco compression, which the game does not read: export with compression **off**; the game side packs the files
+  (`node tools/glb-pack.mjs`: quantization and meshopt, as small and faster to load).
+- `node tools/glb-manifest.mjs <folder> --dry` reads the folder as the game does and lists what is over budget or missing (spawns, links, floors).
+
 ## 8. A checklist before handing over
 
 - [ ] Triangle counts per file within the budgets above, counted with modifiers applied.

@@ -136,6 +136,10 @@ Next wave:
 
 Nothing here moves until the owner answers or the Blender session delivers. (Entries are kept as written.)
 
+**Sagan Spire from Blender** (`assets/stations/SPIRE_HANDOVER.md`; the game side is built: `docs/engine/glb-loader.md`):
+- [ ] When the export arrives: `node tools/glb-pack.mjs` (if uncompressed) and `node tools/glb-manifest.mjs assets/stations/sagan-spire --name sagan-spire`, read its warnings, look at it in `dev/glb-viewer.html?dir=assets/stations/sagan-spire`, then set `AERO_KINDS.spire.glb` and wire the pads (`land_N`), contact (`pushSphere`), the walk from the hangars and the lifts, one at a time (the doc's last section).
+- [ ] The owner's real-card run of the loader: `node tools/glb-export.mjs`, then `node tools/glb-shots.mjs --realgpu`, `--realgpu --scene mavis --quick`, `--realgpu --budget 3 --zonemb 64` (no frame over budget while streaming, zero readbacks, no level popping in the fly-in).
+
 - [ ] **The galaxy map: your own system picked, and the bubble view gone: try in play** (2026-12-29, `docs/DECISIONS.md` 2026-12-29, `docs/DONE.md`): pick the system you're in with the pad's A over your stem, a click on its dot, the down arrow after H, and the search; its facts in the side panel, 2 for its system map, B to bookmark it, a second tap to let it go. On the DISPLAY page: FACTION TERRITORY (was FACTION BUBBLES) turns the haze on and off; no TERRITORY picker. Shots on the card: `node tools/galmap-mw-shots.mjs --realgpu` and `--realgpu --perf 24`.
 - [ ] **The Milky Way map fix on the real card** (2026-12-28, `docs/galmap-mw/README.md`): shots and timing with `node tools/galmap-mw-shots.mjs --realgpu --out docs/galmap-mw/rtx` and `--realgpu --perf 24`; the owner to judge the arms' pitch and width, the bar, and the field stars' density and brightness (the 3,000 and 12,000 ly views are still grid-heavy).
 

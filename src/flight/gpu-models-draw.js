@@ -314,9 +314,11 @@ export class GpuModels {
     // and anything this frame draws that is still waiting sent now (never a half-sent mesh drawn)
     this.prefetchFrame();
     this.sendAtlas();
-    const gm = plan.draws.map((d) => this.meshOf(d.entry));
+    const tUp = performance.now(), gm = plan.draws.map((d) => this.meshOf(d.entry));
+    if (plan.preload) for (const e of plan.preload) this.meshOf(e); // (a .glb set's chunks queued ahead of being drawn, within the upload queue's budget: src/models/glb/view.js)
     this.queue.pump();
     for (const g of gm) this.finishMesh(g);
+    this.last.uploadMs = +(performance.now() - tUp).toFixed(3); // (the meshes' first uploads this frame, the processor's side of them)
     if (S.evicted) { for (const id of S.evicted) { const g = this.meshes.get(id); if (g) { this.dropMesh(g); this.meshes.delete(id); } } S.evicted = null; }
     if (S.droppedTrack) { for (const id of S.droppedTrack) { const g = this.meshes.get(id); if (g) { this.dropMesh(g); this.meshes.delete(id); } } S.droppedTrack = null; } // (a race's track that is over: its parts let go)
     this.sendAtlas();

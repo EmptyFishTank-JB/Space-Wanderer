@@ -32,6 +32,7 @@ import { beastMesh } from './gpu-last.js';
 import { stationParts, preloadStation, stationPrefetchParts } from './drumhd.js';
 import { beetleMeshOf, beetlePosed } from '../vehicles/trailglass-draw.js';
 import { applyAffine, applyAffineN } from '../vehicles/trailglass.js'; // (the Trailglass Beetle, the user's Blender rover: its levels, its glass and cabin, its moving parts)
+import { glbOfModel, glbFrame } from '../models/glb/view.js'; // (a set of .glb files: src/models/glb/, docs/engine/glb-loader.md)
 import { hdMeshOf } from '../models/index.js'; // (the Blender-built models: ?models=hd, the default; the hand-coded meshes below stay as the fallback)
 
 // ───────── what the processor and the card share ─────────
@@ -64,7 +65,7 @@ export const TAG = { nav: 1, beacon: 2, thrust: 3, glow: 4, sparkle: 5, padring:
 /** How an instance is lit: a model (models.js polygons), the survey ship's triangles, a station's drum, a ring's rock. */
 export const MODE = { model: 0, ship: 1, station: 2, rock: 3, herd: 4 }; // (herd, GPU stage 5g: a grazing beast, its hide in the instance's tint, lit on either face by |n . L| as render.js detail's face())
 /** A polygon's flags (bits of its record's flags). */
-export const FLAG = { CULL: 1, HASN: 2, GEAR: 4, FINE: 8, FAR: 16, INNER: 32, BOTH: 64, EXTRA: 128, SPIN: 256, EXTTEX: 512, WHEEL: 1024, TWO: 2048, SKIN: 4096, SMOOTH: 8192, XF: 16384 }; // (XF: a part of the Beetle, posed by the map in its instance's row of the xf table; SMOOTH: a built hull's face shaded by its vertex normals, in the record's last texels; TWO: the face is turned toward the eye before it is lit: a cockpit's panels and glass, GPU stage 5g)
+export const FLAG = { CULL: 1, HASN: 2, GEAR: 4, FINE: 8, FAR: 16, INNER: 32, BOTH: 64, EXTRA: 128, SPIN: 256, EXTTEX: 512, WHEEL: 1024, TWO: 2048, SKIN: 4096, SMOOTH: 8192, XF: 16384, GLB: 32768 }; // (GLB: a .glb's face, src/models/glb/record.js: its normal and plane from the vertex, one record a material) // (XF: a part of the Beetle, posed by the map in its instance's row of the xf table; SMOOTH: a built hull's face shaded by its vertex normals, in the record's last texels; TWO: the face is turned toward the eye before it is lit: a cockpit's panels and glass, GPU stage 5g)
 /** Texels of a poly record, of an instance record; floats of a vertex; the row width of every table texture. */
 export const PT = 11, IT = 12, VERT = 7, ROW = 1024;
 /**
@@ -371,7 +372,7 @@ export function modelInstance(m, o, g) {
   const e = eyeIn(m, cam, m.p), dm = e.dm;
   if (m.bt && m.bt.drop) e.q[2] += m.bt.drop; // (the Beetle kneeling: its body sits lower on its wheels, which stay on the ground)
   if (mm === 'settler' && dm > 1500) return null;
-  if (dm > (mm === 'base' || mm === 'oceanbase' ? 150000 : mm === 'bastion' ? 400000 : mm === 'aerostat' ? 600000 : 40000)) return null; // (a point of light: model() draws it)
+  if (dm > (mm === 'base' || mm === 'oceanbase' ? 150000 : mm === 'bastion' ? 400000 : mm === 'aerostat' || mm === 'glb' ? 600000 : 40000)) return null; // (a point of light: model() draws it)
   const inHangar = !!(m.fr && m.fr.kind === 'station');
   const L = inHangar ? e.loc(stationFrame(o.scene.station, t).u) : e.loc(v3.norm(v3.mul(m.p, -1)));
   let sun = m.sun ?? (m.dark ? LIGHT.sunDark : 1), amb = m.amb != null ? m.amb : inHangar ? LIGHT.ambHangar : LIGHT.ambSpace, top = 0, U = L, env = 1;
@@ -688,9 +689,12 @@ export function planScene(store, o, env) {
     const use = card ? streamParts(parts, (l) => card.readyMesh(l), (q) => card.wantMesh(q), stationPrefetchParts(st.type), st.id || st.type, streamNow()) : parts; // (a LOD not on the card yet: a coarser one in its place, then crossfaded)
     for (const q of use) items.push({ I: q.t !== undefined ? { ...I, dither: q.fine ? q.t : -q.t } : I, entry: store.mesh(q.label, q.src, q.kind), blend: q.t !== undefined && !q.fine });
   }
+  let gctx = null; // (the .glb sets' frame: their upload budget, preloads and numbers, src/models/glb/view.js)
   for (const m of env.models || []) {
     const I = modelInstance(m, o, env);
     if (!I) { cpu.push(m); continue; }
+    const gs = glbOfModel(m, env.M); // (a set of .glb files: its chunks as instances of this pass; an aerostat kind's set only once it has something to show, else its own mesh below)
+    if (gs) { gctx = gctx || glbFrame(store, view); if (gs.items(I, gctx, items, o.t) || m.mesh === 'glb') { on.push(m); continue; } }
     // the Blender Knockbell (src/fauna/, gpu-skin.js): its body bends, so it is posed each frame into the dynamic stream rather than drawn as a mesh as it stands
     if (m.mesh === 'fauna' && m.kb && m.sp === 'knockbell' && !KNOCKBELL.procedural) { skins.push({ I, m }); on.push(m); continue; }
     const s = meshOf(m, env.M, { dm: I.dm, focal: view.FOCAL, w: view.W, q: I.q });
@@ -779,7 +783,7 @@ export function planScene(store, o, env) {
     for (const q of skinList) packSkin(q.entry, q.state, data, skinAt(q.slot - skin0));
     skin = { first: skin0, n: skinList.length, data, bytes: data.byteLength };
   }
-  return { view, t: o.t || 0, draws, inst, n: slot, dyn, xf: xfRows.length ? xfRows : null, skin, box, polys, px: (box[2] - box[0] + 1) * (box[3] - box[1] + 1), cpu, cpuStations, on, nRocks, last: (env.beasts && env.beasts.length) || (env.herds && env.herds.length) || (env.cockpit && env.cockpit.length) ? { beasts: (env.beasts || []).length, herds: (env.herds || []).length, cockpit: (env.cockpit || []).length } : null, phases: phasesOf(o.t || 0), ps: env.ps ? env.ps.U : null, track: TS ? { stats: track, parts: TS.parts.size, bytes: TS.bytes, tris: TS.tris, bakes: TS.bakes } : null };
+  return { view, t: o.t || 0, draws, inst, n: slot, dyn, xf: xfRows.length ? xfRows : null, skin, box, polys, px: (box[2] - box[0] + 1) * (box[3] - box[1] + 1), cpu, cpuStations, on, nRocks, last: (env.beasts && env.beasts.length) || (env.herds && env.herds.length) || (env.cockpit && env.cockpit.length) ? { beasts: (env.beasts || []).length, herds: (env.herds || []).length, cockpit: (env.cockpit || []).length } : null, phases: phasesOf(o.t || 0), ps: env.ps ? env.ps.U : null, preload: gctx && gctx.preload.length ? gctx.preload : null, glb: gctx ? gctx.stats : null, track: TS ? { stats: track, parts: TS.parts.size, bytes: TS.bytes, tris: TS.tris, bakes: TS.bakes } : null };
 }
 
 /** The clock's phases, worked out in float64 here and handed over small (the card's float32 holds a big t too coarsely for a blink): the sines' angles and the chase lights' moduli. */

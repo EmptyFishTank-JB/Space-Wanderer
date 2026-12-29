@@ -12,6 +12,29 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 **deferred** (with what it waits on).
 
 ---
+## 2026-12-29: big Blender exports come in as .glb, read by our own loader, drawn by the models pass (Claude)
+
+- **What:** the engine side of `assets/stations/SPIRE_HANDOVER.md`, built before the export arrives (`docs/engine/glb-loader.md`): our own glTF 2.0 binary
+  reader (`src/models/glb/`), parsing and baking in a worker, the result drawn as instances of the card's models pass with the same lighting as every ship,
+  the exterior's three levels crossfaded by size, the interior's zones streamed (the zone you are in and its neighbors, doorways as portals clipped by their
+  screen boxes, far zones dropped past a memory budget), walking on the zones' `col_*` floors. The spire is not switched to it: `AERO_KINDS[kind].glb` is
+  the hook, null today.
+- **One record a material, the normal in the vertex.** A `.glb` face is flat and untextured, so its vertices carry its normal (octahedral) and plane, and the
+  models pass reads them under a new flag (`F_GLB`): 84 bytes a triangle on the card where the pass's record per polygon makes 260. **Why:** the handover's
+  budgets (300,000 a zone, two or three zones, the near exterior) come to about a million and a half triangles resident; the shader and the lighting stay
+  the pass's own (one line in it). **Rejected:** a separate program for `.glb` meshes (two copies of the lighting to keep equal); indexed geometry with a
+  provoking-vertex layout (half the bytes again, not needed at these budgets).
+- **meshopt, not Draco.** The runtime reads EXT_meshopt_compression and KHR_mesh_quantization (meshoptimizer's decoder, MIT, 29 KB, vendored) and refuses
+  Draco with a message; `tools/glb-pack.mjs` packs a Blender export (Blender's exporter offers only Draco). **Why:** Draco's decoder is a few hundred KB and
+  decodes far slower, for files about as small; a streamed zone needs the fast decode. **Rejected:** a Draco decoder in the game; leaving files uncompressed.
+- **Static meshes merged into chunks of 16,384 triangles; shared meshes and `kit_*` drawn as instances; doors, lifts and hatches kept as parts on their
+  hinges.** **Why:** a Blender export is an object per node; a draw and a record table per object would be thousands; merged chunks cull well and upload in
+  one step within the frame's budget (4 MB: SwiftShader copies about 0.6 ms a MB, so a frame's uploads stay a few milliseconds). Sub-pixel chunks and kit pieces are not drawn (0.3 px).
+- **The axes:** `game = (X, Z, Y)` from a +Y-up file (Blender's default), `(X, -Y, Z)` from a +Z-up one; which, by `manifest.json`'s `up`, else the scene's
+  custom property `up`, else +Y (glTF's rule). Both are mirrors of Blender's frame, as `tools/blender/hdlib.py` already has it.
+- **Zones are lit as a hangar** (an even light and a light from above, no star through the walls) until `light_*` markers light them.
+
+---
 ## 2026-12-29: the galaxy map's bubble view is removed; the haze stays (owner)
 
 - **What:** the BUBBLES territory view (the glass spheres with rims and walls: `src/render/bubbles3d.js`, `bubbletex.js`, `src/render/gpu/bubbles-gl.js`,
