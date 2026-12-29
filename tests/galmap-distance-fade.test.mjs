@@ -84,7 +84,7 @@ test('the DISPLAY page rows obey the D-pad rule: the two sliders and the picker 
   for (const r of Object.values(VIEW_RADIUS_ROWS)) assert.equal(isValueRow(r), true, r.id);
   assert.notEqual(VIEW_RADIUS_ROWS.markR.id, VIEW_RADIUS_ROWS.stem.id);
   const src = ['pilot.js', 'pilot/galaxy-map.js'].map((f) => readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8')).join('\n'); // (the pilot.js split: the code this reads is in src/ui/pilot/galaxy-map.js too)
-  assert.match(src, /DISPLAY_ROWS = \[VIEW_ROW, BUBBLES_ROW, TERRITORY_ROW, SIZE_ROW, POP_ROW, STEM_ROW, MARK_ROW, MARK_R_ROW,/); // (SYSTEM SIZE and POPULATION SCALING sit after the territory picker: src/flight/galview.js; the territory picker, haze or bubbles, sits after the bubbles' check row now: src/flight/territory.js)
+  assert.match(src, /DISPLAY_ROWS = \[VIEW_ROW, BUBBLES_ROW, SIZE_ROW, POP_ROW, STEM_ROW, MARK_ROW, MARK_R_ROW,/); // (2026-12-29: the TERRITORY picker went with the bubble view; SYSTEM SIZE and POPULATION SCALING follow the FACTION TERRITORY row)
 });
 
 // ---- the drawing: stems, footings and marks through drawMwStars, with a recording raster and recorder ----

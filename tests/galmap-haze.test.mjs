@@ -1,14 +1,14 @@
 // The galaxy map's territory HAZE (src/render/haze.js, the card's twin src/render/gpu/haze-gl.js, the setting src/flight/territory.js):
 // a volume glow from the same spheres, colors and filled pockets as the bubbles, a smooth max (no hot spots) where one faction's spheres
 // overlap, soft color blends where two meet, an enclosed faction in its own color, no surface; the setting HAZE / BUBBLES (HAZE the default,
-// kept with the record, ?territory= overrides it); the benchmark has both.
+// kept with the record, ?territory= overrides it); the benchmark has both. (2026-12-29: the BUBBLES view was removed: the haze is the only one.)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildHaze, rasterHaze, resolveTexel, resolveHaze, renderHaze, hazeDims, hazeBlobs, ACC, STRIDE, HAZE_P, HAZE_DN, HAZE_A, HAZE_D0, HAZE_MIN_W, HAZE_MAX_W, ENCLOSED_W } from '../src/render/haze.js';
 import { SPLAT_FS, RESOLVE_FS, setGpuHazeForTest, resetGpuHaze } from '../src/render/gpu/haze-gl.js';
 import { computeFill } from '../src/render/bubblefill.js';
-import { TERRITORIES, TERRITORY_DEFAULT, TERRITORY_ROW, territoryIs, territoryFrom, territoryOf, setTerritoryOverride, nextTerritory, territoryLabel, drawHaze } from '../src/flight/territory.js';
+import { TERRITORIES, TERRITORY_DEFAULT, territoryIs, territoryOf, drawHaze } from '../src/flight/territory.js'; // (2026-12-29: the BUBBLES choice, its picker and ?territory= went with the bubble view)
 import { isValueRow } from '../src/flight/mapmode.js';
 import { newProfile, saveProfile, loadProfile } from '../src/flight/career.js';
 import { CASES, rowsFor } from '../dev/benchmark-cases.js';
@@ -26,31 +26,26 @@ function haze(spheres, C = [-30, 0, 0], opts = {}) {
   return { sc, acc, bw, bh, at: (i, j) => texel(acc, bw, i, j), mid: () => texel(acc, bw, Math.floor(160 / sc.dims.S), Math.floor(90 / sc.dims.S)) };
 }
 
-test('the setting: HAZE or BUBBLES, HAZE the default, ?territory= overrides, the record keeps it', () => {
-  assert.deepEqual(TERRITORIES.map((t) => t.id), ['haze', 'bubbles']);
+// (2026-12-29: was 'the setting: HAZE or BUBBLES, HAZE the default, ?territory= overrides, the record keeps it'; with the bubble view removed the haze is the
+// only territory: the changed lines say so, and a record kept with 'bubbles' loads as the haze)
+test('the setting: HAZE alone, a kept BUBBLES loads as HAZE, the FACTION TERRITORY row turns it on and off', () => {
+  assert.deepEqual(TERRITORIES.map((t) => t.id), ['haze']);
   assert.equal(TERRITORY_DEFAULT, 'haze');
-  setTerritoryOverride(null);
   assert.equal(territoryOf(undefined), 'haze'); assert.equal(territoryOf(null), 'haze'); assert.equal(territoryOf('nonsense'), 'haze');
-  assert.equal(territoryOf('bubbles'), 'bubbles'); assert.equal(territoryOf('haze'), 'haze');
-  assert.equal(territoryFrom('?territory=bubbles'), 'bubbles'); assert.equal(territoryFrom('?x=1&territory=HAZE'), 'haze'); assert.equal(territoryFrom('?territory=glass'), null); assert.equal(territoryFrom(''), null);
-  setTerritoryOverride('bubbles'); assert.equal(territoryOf('haze'), 'bubbles', 'the address wins over the kept setting'); assert.equal(territoryOf(undefined), 'bubbles');
-  assert.equal(nextTerritory('haze'), 'haze' === 'bubbles' ? 'haze' : 'bubbles', 'the picker steps the kept setting, whatever the address says');
-  setTerritoryOverride(null);
-  assert.equal(nextTerritory(undefined), 'bubbles'); assert.equal(nextTerritory('bubbles'), 'haze'); assert.equal(nextTerritory('haze', -1), 'bubbles');
-  assert.equal(territoryLabel('haze'), 'HAZE'); assert.equal(territoryLabel('bubbles'), 'BUBBLES');
-  assert.ok(territoryIs('haze') && !territoryIs('x'));
-  // (a row of the map's VIEW group, a picker: left and right step it like the settled mark's)
-  assert.equal(TERRITORY_ROW.group, 'VIEW'); assert.equal(TERRITORY_ROW.kind, 'cycle'); assert.ok(isValueRow(TERRITORY_ROW));
-  // (kept with the record like the stems' and the mark's)
+  assert.equal(territoryOf('bubbles'), 'haze', 'the removed view: the haze'); assert.equal(territoryOf('haze'), 'haze');
+  assert.ok(territoryIs('haze') && !territoryIs('x') && !territoryIs('bubbles'));
+  void isValueRow;
+  // (a record kept with the bubbles loads and draws the haze)
   const store = new Map(), storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
   const p = newProfile();
   assert.equal(territoryOf(p.galTerritory), 'haze', 'a new record: haze');
   p.galTerritory = 'bubbles'; saveProfile(p, storage);
-  assert.equal(territoryOf(loadProfile(storage).galTerritory), 'bubbles');
-  // (the pilot's panel has the row among the DISPLAY page's, and hands the map the setting)
-  const pilot = ['pilot.js', 'pilot/galaxy-map.js', 'pilot/panels.js'].map((f) => readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8')).join('\n'); // (the pilot.js split: the code this reads is in src/ui/pilot/galaxy-map.js, src/ui/pilot/panels.js too)
-  // (SYSTEM SIZE and POPULATION SCALING rows now sit between the territory row and the stems)
-  assert.ok(pilot.includes('TERRITORY_ROW, SIZE_ROW, POP_ROW, STEM_ROW') && pilot.includes('panel.gal.territory = profile.galTerritory'));
+  assert.equal(territoryOf(loadProfile(storage).galTerritory), 'haze');
+  // (the pilot's DISPLAY page: no TERRITORY picker, the FACTION TERRITORY check, and the map draws the haze whatever the record says)
+  const pilot = ['pilot.js', 'pilot/galaxy-map.js', 'pilot/panels.js'].map((f) => readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8')).join('\n');
+  assert.ok(pilot.includes('BUBBLES_ROW, SIZE_ROW, POP_ROW, STEM_ROW') && !pilot.includes('TERRITORY_ROW') && pilot.includes("label: 'Faction territory'"));
+  const panels = readFileSync(new URL('../src/flight/panels.js', import.meta.url), 'utf8');
+  assert.ok(!panels.includes('drawBubbles(') && panels.includes('drawHaze(...a'));
 });
 
 test('a sphere is a line integral: the chord through its middle, thinner toward its edge, none past it, none behind the eye', () => {
@@ -177,9 +172,10 @@ test('the card\'s haze is cheap by its shape: one instanced draw for every spher
   assert.ok(gl.includes('EXT_color_buffer_float') && gl.includes('blendFunc(gl.ONE, gl.ONE)'), 'float targets, summed by blending');
 });
 
-test('the benchmark has the map views with the territory as haze beside the bubbles\'', () => {
-  for (const id of ['map-sol', 'map-thal', 'map-route']) { assert.ok(CASES.some((c) => c.id === id), id); assert.ok(CASES.some((c) => c.id === `${id}-haze` && c.kind === 'map' && c.short.length <= 18), `${id}-haze`); }
-  assert.deepEqual(rowsFor(['map-sol-haze']).map((r) => r.key), ['map-sol-haze@1x', 'map-sol-haze@2x']);
+// (2026-12-29: was 'the benchmark has the map views with the territory as haze beside the bubbles\''; the map-*-haze copies went with the bubble view)
+test('the benchmark has the map views, the territory as haze', () => {
+  for (const id of ['map-sol', 'map-thal', 'map-route']) { assert.ok(CASES.some((c) => c.id === id), id); assert.ok(!CASES.some((c) => c.id === `${id}-haze`), `${id}-haze is gone`); }
+  assert.deepEqual(rowsFor(['map-sol']).map((r) => r.key), ['map-sol@1x', 'map-sol@2x']);
   const scenes = readFileSync(new URL('../dev/benchmark-scenes.js', import.meta.url), 'utf8');
-  assert.ok(scenes.includes("territory: haze ? 'haze' : 'bubbles'"), 'each row says which territory it draws');
+  assert.ok(scenes.includes('describe: { haze: true }'), 'each row says it draws the haze');
 });

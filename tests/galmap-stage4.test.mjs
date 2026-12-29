@@ -4,10 +4,7 @@
 // fill's worker, and the map's per-frame shortcuts (the drawn stars' lists) giving the same picks.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildScene, SMOOTH_REACH } from '../src/render/bubbles3d.js';
-import { BubbleWorld, WorldTex, binWorldCPU, REBASE_LY } from '../src/render/gpu/bubbles-world.js';
-import { TEXW } from '../src/render/gpu/bubbles-pack.js';
-import { BUBBLES_FS, bubblesWorldFragment, BOX_FS, BIN_FS } from '../src/render/gpu/bubbles-glsl.js';
+// (2026-12-29: the bubble view removed with src/render/bubbles3d.js and src/render/gpu/bubbles-*.js; the glass world's six tests here retired, the haze's and the fill's kept)
 import { buildHaze, hazeWorld, hazeTexels, hazeDims, STRIDE as HSTRIDE } from '../src/render/haze.js';
 import { FillCache, fillSignature, fillSignatures, computeFill, setFillWorker } from '../src/render/bubblefill.js';
 
@@ -32,121 +29,9 @@ function cluster(n, seed = 7, spread = 40) {
 }
 const sortNum = (a) => a.slice().sort((x, y) => x - y);
 
-test('a full build is buildScene\'s world scene: the same neighbors, walls, live spheres and smooth groups, sphere k in slot k', () => {
-  const S = cluster(220), cam = camAt([0, -70, 30], [0, 0, 0]);
-  for (const kS of [0, 2]) {
-    const sc = buildScene(S, COLS, cam, size, view, { world: true, smooth: kS, smoothMode: 'march' }), w = new BubbleWorld();
-    w.sync(S, FACS, COLS, null, { kS, C: cam.C });
-    assert.equal(w.n, S.length);
-    for (let i = 0; i < sc.n; i++) {
-      assert.deepEqual(sortNum(w.nb[i]), sortNum(Array.from(sc.nb.subarray(sc.nbS[i], sc.nbS[i + 1]))), `sphere ${i}'s neighbors`);
-      assert.deepEqual(w.nb[i], Array.from(sc.nb.subarray(sc.nbS[i], sc.nbS[i + 1])), `sphere ${i}'s neighbors in buildScene's order (the deepest first)`);
-      assert.equal(w.live[i], sc.live[i], `sphere ${i} shows as buildScene says`);
-      assert.equal(w.grp[i] >= 0, sc.grp[i] >= 0, `sphere ${i} blended as buildScene says`);
-    }
-    // the groups: the same partition (the world numbers its groups its own way)
-    const m = new Map();
-    for (let i = 0; i < sc.n; i++) if (sc.grp[i] >= 0) { const k = `${sc.grp[i]}`; if (!m.has(k)) m.set(k, w.grp[i]); assert.equal(w.grp[i], m.get(k), 'one group in both'); }
-    assert.equal(new Set(m.values()).size, m.size, 'and no two of buildScene\'s groups share a number');
-    const A = new Set(), B = new Set();
-    for (let q = 0; q < sc.nw; q++) A.add(`${sc.wi[q]},${sc.wj[q]},${sc.wk[q].toFixed(6)},${sc.wpm[q].toFixed(6)}`);
-    const O = w.O;
-    for (let q = 0; q < w.wcap; q++) if (w.wi[q] >= 0) { const nx = w.wn[3 * q], ny = w.wn[3 * q + 1], nz = w.wn[3 * q + 2], k = w.wk[q] + nx * (O[0] - cam.C[0]) + ny * (O[1] - cam.C[1]) + nz * (O[2] - cam.C[2]); B.add(`${w.wi[q]},${w.wj[q]},${k.toFixed(6)},${w.wpm[q].toFixed(6)}`); }
-    assert.deepEqual([...B].sort(), [...A].sort(), 'the same walls (each plane the same, moved from the origin to the eye)');
-    assert.ok(kS === 0 || m.size > 0, 'the scene has smooth groups to compare');
-  }
-});
-
-test('an update is a fresh build of the same set: spheres in and out, the neighbors, walls, live spheres and blends follow', () => {
-  const all = cluster(300, 3), cam = camAt([0, -70, 30], [0, 0, 0]), w = new BubbleWorld();
-  let s = 99;
-  const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 2 ** 32; };
-  let set = all.slice(0, 200);
-  w.sync(set, FACS, COLS, null, { kS: 2, C: cam.C });
-  for (let step = 0; step < 12; step++) {
-    const out = new Set(); while (out.size < 5) out.add(Math.floor(rnd() * set.length));
-    set = set.filter((_, i) => !out.has(i));
-    for (let k = 0; k < 6; k++) set.push(all[200 + ((step * 6 + k) % 100)]);
-    set = [...new Set(set)];
-    assert.ok(w.sync(set, FACS, COLS, null, { kS: 2, C: cam.C }), 'a changed set changes the world');
-    assert.ok(w.stats.updates > 0 && w.stats.builds === 1, 'updated, not built afresh');
-    const f = new BubbleWorld(); f.sync(set, FACS, COLS, null, { kS: 2, C: cam.C });
-    const slotOf = (W, p) => W.slotOf.get(p);
-    for (const sp of set) {
-      const a = slotOf(w, sp.pos), b = slotOf(f, sp.pos), posOf = (W, q) => W.posOf[q];
-      assert.deepEqual(w.nb[a].map((q) => posOf(w, q)).sort(), f.nb[b].map((q) => posOf(f, q)).sort(), 'the same neighbors');
-      assert.equal(w.live[a], f.live[b], 'shows the same');
-      assert.equal(w.grp[a] >= 0, f.grp[b] >= 0, 'blended the same');
-      // the texture's copy says what the world says
-      const A = w.tex.uSph.data.subarray(8 * a, 8 * a + 8);
-      assert.ok(Math.abs(A[0] - (sp.pos[0] - w.O[0])) < 1e-4 && A[3] === Math.fround(sp.r * sp.r) && A[6] === w.nb[a].length, 'the sphere\'s texels');
-      const at = A[5]; assert.deepEqual(Array.from(w.tex.uIdx.data.subarray(at, at + A[6])), w.nb[a], 'its neighbor list in the index texture');
-    }
-    // the groups: every fresh group lies in one of the world's (a split is renumbered within RELABEL_FRAMES: till then the pieces share a number)
-    const m = new Map();
-    for (const sp of set) { const b = f.grp[slotOf(f, sp.pos)]; if (b < 0) continue; const a = w.grp[slotOf(w, sp.pos)]; if (!m.has(b)) m.set(b, a); assert.equal(a, m.get(b), 'a group is never split in the world'); }
-    const walls = (W) => { const o = new Set(); for (let q = 0; q < W.wcap; q++) if (W.wi[q] >= 0) o.add([W.posOf[W.wi[q]], W.posOf[W.wj[q]]].map((p) => p.join()).sort().join('|')); return [...o].sort(); };
-    assert.deepEqual(walls(w), walls(f), 'the same walls');
-  }
-});
-
-test('a camera that only moves changes nothing: no sync work, nothing to send up; the origin moves only when the camera goes far', () => {
-  const S = cluster(120), w = new BubbleWorld();
-  w.sync(S, FACS, COLS, null, { kS: 2, C: [0, -60, 20] });
-  for (const t of Object.values(w.tex)) t.take();
-  assert.equal(w.sync(S, FACS, COLS, null, { kS: 2, C: [5, -55, 22] }), false);
-  for (const [k, t] of Object.entries(w.tex)) { const r = t.take(); assert.ok(!r.full && r.runs.length === 0, `${k}: nothing to send`); }
-  assert.equal(w.sync(S, FACS, COLS, null, { kS: 2, C: [REBASE_LY + 10, -60, 20] }), true, 'far from the origin: built again round the camera');
-  assert.equal(w.stats.builds + w.stats.rebases, 2); // (2026-12-27, galmap-hitch: a far camera moves the origin under the world, a rebase, not a full build)
-});
-
-test('the texture copies send their changed runs, merged, none across a row', () => {
-  const t = new WorldTex(4, 3 * TEXW);
-  t.take();
-  t.mark(5, 3); t.mark(7, 4); t.mark(TEXW - 2, 4);
-  const r = t.take();
-  assert.equal(r.full, false);
-  assert.deepEqual(r.runs, [[5, 11], [TEXW - 2, TEXW], [TEXW, TEXW + 2]]);
-  assert.deepEqual(t.take().runs, [], 'taken once');
-  t.ensure(5 * TEXW); assert.equal(t.take().full, true, 'grown: all of it');
-});
-
-test('the card\'s binning rule gives buildScene\'s tile lists: the spheres, the blended ones (by a partner that shows) and the walls', () => {
-  const S = cluster(260, 11), kS = 2;
-  for (const cam of [camAt([0, -70, 30], [0, 0, 0]), camAt([-4, -14, 3], [0, 0, 0]), camAt([30, 5, 8], [-10, 0, 0])]) {
-    const sc = buildScene(S, COLS, cam, size, view, { cell: 8, max: 1e9, smooth: kS, smoothMode: 'march' }), w = new BubbleWorld();
-    w.sync(S, FACS, COLS, null, { kS, C: cam.C });
-    const B = binWorldCPU(w, cam, view, { tile: 8, kS, reach: SMOOTH_REACH * kS, shade: false });
-    assert.deepEqual([B.gw, B.gh], [sc.gw, sc.gh]);
-    let items = 0;
-    for (let c = 0; c < sc.gw * sc.gh; c++) {
-      const s = [], g = [], wl = [];
-      for (let e = sc.sStart[c]; e < sc.sStart[c + 1]; e++) s.push(sc.orig[sc.sList[e]]);
-      for (let e = sc.gStart[c]; e < sc.gStart[c + 1]; e++) g.push(sc.orig[sc.gList[e]]);
-      for (let e = sc.wStart[c]; e < sc.wStart[c + 1]; e++) { const q = sc.wList[e]; wl.push(`${sc.orig[sc.wi[q]]},${sc.orig[sc.wj[q]]}`); }
-      assert.deepEqual(B.s[c], sortNum(s), `tile ${c}'s spheres`);
-      assert.deepEqual(B.g[c], sortNum(g), `tile ${c}'s blended spheres`);
-      assert.deepEqual(B.w[c].map((q) => `${w.wi[q]},${w.wj[q]}`).sort(), wl.sort(), `tile ${c}'s walls`);
-      items += s.length + g.length;
-    }
-    assert.ok(items > 0, 'the view holds bubbles');
-  }
-});
-
-test('the world ray shader: the tiled shader\'s rules over the tiles\' bits, every place read eye-relative; the tiled shader itself unchanged', () => {
-  for (const shade of [false, true]) {
-    const fs = bubblesWorldFragment({ shade });
-    for (const s of ['uniform highp usampler2D uBin', 'uniform vec3 uE', 'vec4 fetchSph(int k)', 'vec4 fetchWall(int k)', 'vec4 fetchReg(int k)', 'bool anyBits(', 'gRow = tile.y * uGrid.x + tile.x']) assert.ok(fs.includes(s), s);
-    assert.doesNotMatch(fs, /fetch\(u(Sph|Wall|Reg), /, 'no place read as stored (relative to the origin)');
-    assert.doesNotMatch(fs, /idxAt\([swgr]Start \+ e\)/, 'no tile list read: the bits are walked');
-    assert.doesNotMatch(fs, /texelFetch\(uR?Tile/, 'no tile texture');
-    const open = (fs.match(/{/g) || []).length, close = (fs.match(/}/g) || []).length;
-    assert.equal(open, close, 'the braces balance');
-  }
-  assert.ok(!BUBBLES_FS.includes('uBin') && BUBBLES_FS.includes('texelFetch(uTile'), 'the tiled shader as it was');
-  for (const s of ['out uvec4 o', 'floatBitsToUint', 'bool silh(', 'const float SILH_GRAZE = 1.0001']) assert.ok(BOX_FS.includes(s), s);
-  for (const s of ['out uvec4 o', 'uintBitsToFloat', 'bool covers(', 'float area(', 'm |= 1u << uint(bit)']) assert.ok(BIN_FS.includes(s), s);
-});
+// (retired 2026-12-29 with the bubble view, the glass bubbles' world's own: 'a full build is buildScene's world scene ...', 'an update is a fresh build of the same
+// set ...', 'a camera that only moves changes nothing ...', 'the texture copies send their changed runs ...', 'the card's binning rule gives buildScene's tile
+// lists ...', 'the world ray shader ...')
 
 test('the haze\'s world instances, placed as the card\'s vertex shader places them, are buildHaze\'s list', () => {
   const S = cluster(150, 5), cam = camAt([0, -60, 25], [0, 0, 0]), O = cam.C.map((v) => Math.round(v));
