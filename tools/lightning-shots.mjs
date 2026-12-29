@@ -55,6 +55,7 @@ async function shot(name, view, flash) {
 function stripOf(name, files, cols = 4) {
   const imgs = files.map((f) => decodePng(fs.readFileSync(f))), w = imgs[0].w, h = imgs[0].h, rowsN = Math.ceil(imgs.length / cols);
   const out = { w: w * cols, h: h * rowsN, data: new Uint8Array(w * cols * h * rowsN * 4) };
+  for (let i = 3; i < out.data.length; i += 4) out.data[i] = 255; // (the cells left over black, not clear)
   imgs.forEach((im, i) => {
     const ox = (i % cols) * w, oy = Math.floor(i / cols) * h;
     for (let y = 0; y < h; y++) out.data.set(im.data.subarray(y * w * 4, (y + 1) * w * 4), ((oy + y) * out.w + ox) * 4);

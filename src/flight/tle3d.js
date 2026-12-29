@@ -1,6 +1,6 @@
 // Sprites and elves over a giant's storm (transient luminous events: docs/lightning/RESEARCH.md section 6). A big strike (a superbolt, or the strongest deep flashes) sets them
 // off far over the cloud tops, where the hydrogen air is thin enough for the strike's field (a sprite) or its radio pulse (an elf) to make it glow:
-//   elf     an expanding ring, ~325-345 km over the 1 bar level, centered over the stroke: under a millisecond in truth, held three frames here so it is seen at 60 fps
+//   elf     an expanding ring, ~325-345 km over the 1 bar level, centered over the stroke: under a millisecond in truth, held 60 ms here (three or four frames) so it is seen at 60 fps
 //   sprite  a few columns, ~290-305 km up at their bright heads, glowing tops ("jellyfish") above to ~340 km, tendrils hanging down to ~240-255 km; a few to tens of
 //           ms, held a few frames, the tops lingering longest (pinker: the Balmer H-alpha line), the tendrils blue-violet (the H2 continuum)
 // Heights are scaled by the giant's deck scale (cloudBands k: 1 for Mavis 1102). Juno's UVS saw likely sprites or elves on Jupiter (Giles et al. 2020); the heights are the
@@ -19,7 +19,7 @@ function rng(seed) {
  * how far its tendrils hang (km), how long it holds before fading (s), how fast its body and its tops fade (s), how far off its parent it may stand (km). Chances: a superbolt's
  * first stroke, its later ones, a deep flash's first stroke (only the strongest fifth of deep flashes set anything off: DEEP_STRONG).
  */
-export const ELF = { z: [325, 345], r: { super: [280, 420], deep: [160, 260] }, life: 0.05, thick: [9, 17] };
+export const ELF = { z: [325, 345], r: { super: [280, 420], deep: [160, 260] }, life: 0.06, thick: [9, 17] };
 export const SPRITE = { head: [290, 305], low: [238, 258], top: [325, 345], hold: [0.035, 0.06], tauB: 0.03, tauT: [0.08, 0.16], off: [8, 45], delay: [0.003, 0.03] };
 export const DEEP_STRONG = 0.2;
 export const CHANCE = { super: { sprite: [0.85, 0.3], elf: [0.75, 0.25] }, deep: { sprite: 0.6, elf: 0.45 } };
