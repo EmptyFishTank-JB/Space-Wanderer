@@ -12,6 +12,28 @@ Reviews are listed with each one's outcome: **accepted** (done, or planned with 
 **deferred** (with what it waits on).
 
 ---
+## 2026-12-29: the galaxy map's bubble view is removed; the haze stays (owner)
+
+- **What:** the BUBBLES territory view (the glass spheres with rims and walls: `src/render/bubbles3d.js`, `bubbletex.js`, `src/render/gpu/bubbles-gl.js`,
+  `bubbles-glsl.js`, `bubbles-pack.js`, `bubbles-world.js`, panels.js `drawBubbles`) is gone, with the TERRITORY picker, the BUBBLE JOIN and BUBBLE SMOOTHING rows
+  (they shaped only the glass), `?territory=bubbles` and `?bubblesmooth=`, the loading screen's `map-bubbles` step, the bubbles section of `dev/gpu-parity.html`,
+  the bubbles' GPU probe page and the tools made for the glass. The haze is kept exactly as it was, with the filled pockets (`src/render/bubblefill.js`), the
+  spheres' rule (`galview.js bubbleSpheres`), POCKET FILL and `?bubbleclose=`. The VIEW row that turns territory on and off is FACTION TERRITORY now (it was
+  FACTION BUBBLES; the record's key `galBubbles` is kept, so saves keep the setting). A record kept with `galTerritory: 'bubbles'` draws the haze.
+- **Why:** the owner's call ("remove the bubble view from the galaxy map, keep the haze"). The haze was already the default (2026-12-24); two territory
+  looks, two tolerance rows and a dear card path were upkeep for a view the owner does not want.
+- **Rejected:** keeping the glass behind a developer switch (it would rot untested); folding the on/off into the TERRITORY picker as HAZE / OFF (the check
+  also turns the emblems off, and the row would be a one-choice picker plus OFF).
+
+## 2026-12-29: your own system is picked on the galaxy map like any other (owner)
+
+- **What:** "fix not being able to select the current system in the galaxy map". It was never among the map's stars (`galaxy-map.js galaxyData`
+  skipped it, `galview.js exemptIds` leaves it out), so nothing could pick it: the sight on your stem said "No star there", a click on its dot or foot
+  picked nothing, the keys stepped past it, a search left the side panel empty. Now it is among the stars (last, `isHere`), placed for the sight and the
+  mouse but drawn only as yours (its stem, foot, cross and name, as before). Picked, the side panel shows its facts with "You are here"; 2 opens its
+  system map; B bookmarks it; a second tap lets it go. A held A or Enter, or J, plots nothing ("You are here: no route to plot"), with no PLOTTING ring.
+- **Why:** the owner expects to pick their own system like any other, to read its facts and open its map from there.
+
 ## 2026-12-29: the Redline Burn can be lit at will in a giant's air (owner)
 
 - **What:** the Redline Burn lights anywhere in a gas giant's air (the same gate as the ship being in the giant's atmosphere,

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { drawGalaxy, setMapGpu, MAP_GPU, geoStats } from '../src/flight/panels.js';
 import { mapView, microTier } from '../src/flight/galview.js';
 import { resetGpuGeo, setGpuGeoForTest } from '../src/render/gpu/mapgeo-gl.js';
-import { resetGpuBubbles } from '../src/render/gpu/bubbles-gl.js';
+const resetGpuBubbles = () => {}; // (2026-12-29: the card's glass bubbles, src/render/gpu/bubbles-gl.js, were removed with the bubble view: nothing to reset)
 import { live as gfxLive } from '../src/render/graphics.js';
 import { tap, syncCards, takeFrame, compositeCounter, resolveQueries, resetTaps } from '../dev/benchmark-gpu.js';
 import { bkNum } from '../dev/benchmark-report.js';
@@ -73,28 +73,7 @@ test('one map frame on the card: ONE drawImage of the card\'s canvas into the ma
   } finally { gfxLive.renderer = was; setMapGpu(false); }
 });
 
-test('the layer order: the processor\'s picture under, the card\'s frame (grid, stars, rings, THEN the bubbles, then the route and arrows), then the labels and panels over', () => {
-  const was = gfxLive.renderer;
-  gfxLive.renderer = { path: 'gpu', reason: 'setting', softwareGpu: false, gpu: 'a card' };
-  setMapGpu(true); resetGpuGeo(); resetGpuBubbles(); setGpuGeoForTest(undefined);
-  try {
-    const { gal, ui } = mapFrame(), log = [];
-    gal.territory = 'bubbles'; // (this is the bubbles' layering; the map's default territory is the haze now, which has its own test: galmap-haze.test.mjs)
-    for (let i = 0; i < 2; i++) { log.length = 0; GL_LOG.length = 0; TOPS.length = 0; if (i) { ui.cam.sightT -= 200; ui.cam.yaw += 0.02; } drawGalaxy(ctx2d(log), gal, ui, null, null, { w: 426, h: 240 }); }
-    // the card's draws, in the order they ran: the bubbles' rays drawn to their own picture while the map is drawn (before the frame is
-    // presented), then the frame: the geometry's draws with the bubbles' picture (a blit) among them
-    const draws = GL_LOG.filter((x) => /^(geo|tri):/.test(x)), firstGeo = draws.findIndex((x) => x.startsWith('geo:'));
-    assert.ok(firstGeo === 3 && draws.slice(0, 3).every((x) => x.startsWith('tri:')), `the rays first, on the picture's own texture (${draws.join(' ')})`); // (edited for stage 4, docs/galaxy-map/gpu-stage4.md: the card bins the bubbles itself first, a pass for the boxes and one for the tiles' bits, then the rays)
-    const blit = draws.findIndex((x, k) => k > firstGeo && x.startsWith('tri:'));
-    assert.ok(blit > firstGeo + 1, `the bubbles' picture is laid after the grid, the stems and the stars' passes (${draws.join(' ')})`);
-    assert.ok(draws.slice(firstGeo, blit).every((x) => x.startsWith('geo:')) && draws.slice(blit + 1).length >= 1 && draws.slice(blit + 1).every((x) => x.startsWith('geo:')), 'geometry before it (grid, stems, stars, rings) and after it (the route, the pick, the arrows)');
-    assert.equal(draws.filter((x) => x.startsWith('tri:')).length, 4, 'the boxes, the bits and the rays once, the picture laid once'); // (edited for stage 4: the two binning passes before the rays)
-    // the 2D: the card's frame is put on the picture after the picture's own drawing and before the layer of labels (a canvas of its own)
-    const iCard = log.indexOf('card');
-    assert.ok(iCard >= 0 && iCard === log.length - 1, `the card's frame last: the labels and panels are in it (${log.join(' ')})`); // (edited for stage 3, docs/galaxy-map/gpu-stage3.md: the labels' layer is recorded into the card's frame, so no 2D layer is laid over it)
-    assert.ok(log.slice(iCard + 1).every((x) => x !== 'image'), 'no picture of the processor\'s over the card\'s frame');
-  } finally { gfxLive.renderer = was; setMapGpu(false); }
-});
+// (retired 2026-12-29 with the bubble view: 'the layer order: ... THEN the bubbles ...', the glass bubbles' layering; the haze's is in galmap-haze.test.mjs)
 
 test('MAP_GPU: opt-in; the map\'s card is not asked for while it is off, whatever the RENDERER row says', async () => {
   const was = gfxLive.renderer;

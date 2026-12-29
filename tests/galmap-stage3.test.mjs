@@ -18,7 +18,7 @@ import { addPx, SPLAT } from '../src/render/galmacro.js';
 import { auraOf } from '../src/flight/galmw.js';
 import { drawGalaxy, setMapGpu, geoStats, NEAR_CUT } from '../src/flight/panels.js';
 import { mapView, microTier } from '../src/flight/galview.js';
-import { resetGpuBubbles } from '../src/render/gpu/bubbles-gl.js';
+const resetGpuBubbles = () => {}; // (2026-12-29: the card's glass bubbles, src/render/gpu/bubbles-gl.js, were removed with the bubble view: nothing to reset)
 import { live as gfxLive } from '../src/render/graphics.js';
 import { MW } from '../src/space/milkyway.js';
 
@@ -219,7 +219,8 @@ test('a frame the card fails: the processor draws the whole map from the same re
 test('the one frame reads nothing back: no readPixels in the frame\'s code, and the bubbles\' timing sync is not made for a picture in it', () => {
   assert.doesNotMatch(read('src/render/gpu/mapgeo-gl.js').replace(/\/\/.*$/gm, ''), /readPixels/);
   assert.doesNotMatch(read('src/render/gpu/galdisk-gl.js').replace(/\/\/.*$/gm, ''), /readPixels/);
-  assert.match(read('src/render/gpu/bubbles-gl.js'), /if \(!opts\.layer && !inst\.timer\.available/, 'the 1-pixel sync only outside the map\'s one frame');
+  // (the glass bubbles' timing sync check went with src/render/gpu/bubbles-gl.js, 2026-12-29; the haze's card path reads nothing back)
+  assert.doesNotMatch(read('src/render/gpu/haze-gl.js').replace(/\/\/.*$/gm, ''), /readPixels/);
 });
 test('a line running behind the card\'s camera is cut there, not dropped', () => onCard(() => {
   assert.ok(NEAR_CUT > 0.3, 'past where the projection gives up');
@@ -248,22 +249,4 @@ test('the map\'s card is on by default in a browser (?mapgpu=0 turns it off), of
   assert.equal(await at('?x=1&mapgpu=0', 'd'), false);
   assert.equal((await import('../src/flight/panels.js?s3node')).MAP_GPU, false);
 });
-test('with no clock, the bubbles\' ray step in the one frame follows the frames\' pace (no readback): coarser when frames drop, finer again after a hold, no see-saw', async () => {
-  const B = await import('../src/render/gpu/bubbles-gl.js');
-  B.resetGpuBubbles();
-  let t = 1000;
-  const run = (gap, n) => { for (let i = 0; i < n; i++) { t += gap; B.noteMapFrame(t); } return B.gpuStepState().step; };
-  assert.equal(run(16.7, 30), 1, 'on time at 60 fps: step 1');
-  assert.equal(run(40, 3), 2, 'frames at 25 fps: a step coarser');
-  assert.equal(B.gpuStepState().source, 'frames');
-  assert.equal(run(40, 2), 2, 'a few frames at the new step before it is judged');
-  assert.equal(run(40, 1), 3, 'still dropping: coarser again');
-  assert.equal(run(10, 10), 3, 'quick frames, but within the hold: kept');
-  assert.equal(run(10, 400), 1, 'quick for long enough: finer, one step at a time, back to 1');
-  run(40, 3); const held = B.gpuStepState().step;
-  assert.equal(held, 2, 'the finer step given back at once');
-  assert.equal(run(10, 100), 2, 'the hold doubled: one second of quick frames is not enough now');
-  B.resetGpuBubbles(); t += 5000;
-  assert.equal(run(600, 10), 1, 'gaps past FRAME_IDLE are the map standing still, not slow frames');
-  assert.equal(B.FRAME_PERIOD, 1000 / 60);
-});
+// (retired 2026-12-29 with the bubble view: 'with no clock, the bubbles\' ray step in the one frame follows the frames\' pace ...', the glass ray step's own)

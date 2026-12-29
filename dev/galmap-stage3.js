@@ -18,7 +18,7 @@ import { galmapShooter } from './galmap-shot.js';
 import { STAGE3_CASES } from './galmap-cases.js';
 import { STAR_BUDGET_GPU } from '../src/flight/panels.js';
 import { gridContext } from '../src/flight/hudfont.js';
-import { bubbleUploads } from '../src/render/gpu/bubbles-gl.js';
+const bubbleUploads = { worldMs: 0, builds: 0, updates: 0 }; // (the glass bubbles' world uploads, removed with them (docs/DECISIONS.md 2026-12-29): kept as zeros so the rows keep their fields)
 
 /** The stage 3 views (budget: the card's, as the game gives it; the processor's own 3,000 is used when gpu is false): galmap-cases.js (tools/galmap-rec.mjs takes them too). */
 export const CASES = STAGE3_CASES;
@@ -67,7 +67,6 @@ const shootB = galmapShooter(gridContext(canvasB.getContext('2d', { willReadFreq
 const optsFor = (name, gpu, extra = {}) => {
   const o = { ...CASES[name], ...extra, gpu: !!gpu, finish: true, fillSync: extra.fillSync ?? true }; // (fillSync false: the fill spread over frames, the game's way: tools/galmap-stage4.mjs pans so)
   if (!o.budget) o.budget = gpu ? STAR_BUDGET_GPU : 3000;
-  if (!gpu) { o.step = o.step || 3; o.cap = o.cap || 500; } // (the processor's own moving map: its 3x3 ray blocks and 500 bubbles, as in the game)
   o.fieldKey = `${name}|${o.budget}`; // (one star field for the case, the camera turning over it)
   return o;
 };

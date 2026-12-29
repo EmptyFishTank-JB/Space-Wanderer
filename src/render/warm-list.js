@@ -21,7 +21,6 @@ import { mapGl } from './gpu/mapgl.js';
 import { GpuGeo, prewarmMapGeo } from './gpu/mapgeo-gl.js';
 import { GpuDisk } from './gpu/galdisk-gl.js';
 import { StarDeck } from './gpu/mapstars.js';
-import { GpuBubbles, prewarmBubbles } from './gpu/bubbles-gl.js';
 import { GpuHaze, prewarmHaze } from './gpu/haze-gl.js';
 import { GpuCity, gpuCity } from '../flight/gpu-city-draw.js';
 import { GpuCityLife, gpuCityLife } from '../flight/gpu-city-life-draw.js';
@@ -60,7 +59,6 @@ export const WARM_LIST = [
   { id: 'map-geo', name: 'MAP GEOMETRY', card: 'map', kind: 'shaders', wanted: mapOnCard, make: (m) => new GpuGeo(m).ensurePic(), run: () => prewarmMapGeo('geo') },
   { id: 'map-stars', name: 'MAP STARS', card: 'map', kind: 'tables', wanted: mapOnCard, make: (m) => new StarDeck().init(m), run: () => prewarmMapGeo('stars') },
   { id: 'map-disk', name: 'MILKY WAY', card: 'map', kind: 'tables', wanted: mapOnCard, make: (m) => new GpuDisk(m), run: () => prewarmMapGeo('disk') },
-  { id: 'map-bubbles', name: 'TERRITORY', card: 'map', kind: 'tables', wanted: mapOnCard, make: (m) => new GpuBubbles(m).program('march'), run: () => prewarmBubbles() },
   { id: 'map-haze', name: 'TERRITORY HAZE', card: 'map', kind: 'shaders', wanted: mapOnCard, make: (m) => new GpuHaze(m), run: () => prewarmHaze() },
 ];
 

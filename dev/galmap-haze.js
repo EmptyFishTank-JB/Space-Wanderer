@@ -4,8 +4,6 @@
 import { drawHaze, hazeLast } from '../src/flight/territory.js';
 import { renderHaze, buildHaze, rasterHaze, hazeBlobs, hazeDims } from '../src/render/haze.js';
 import { renderHazeGpu } from '../src/render/gpu/haze-gl.js';
-import { renderBubbles, buildScene, BUBBLE_MAX } from '../src/render/bubbles3d.js';
-import { renderBubblesGpu } from '../src/render/gpu/bubbles-gl.js';
 import { mapGl } from '../src/render/gpu/mapgl.js';
 import { FACTION_COLORS } from '../src/render/emblems.js';
 
@@ -61,21 +59,17 @@ export function hazeTime(reps = 15, k = 1) {
 }
 
 /**
- * The bubbles' cost beside the haze's for the last shot (ms, median of reps, the same cameras): the processor's at its step 1 with the game's cap of 500
- * and at step 3 (what it falls back to), and the card's with the wait for the card; and the haze's, the processor's and the card's. k: the picture's size
- * over 320 x 180.
+ * The haze's cost for the last shot (ms, median of reps, the same cameras): the processor's and the card's (with the wait for the card). k: the
+ * picture's size over 320 x 180. (The glass bubbles' rows went with the bubble view: docs/DECISIONS.md 2026-12-29.)
  */
 export function territoryTime(reps = 9, k = 1) {
   const L0 = { ...hazeLast }, L = { ...L0, ...scaled(L0, k) }, cols = L.bubbles.facs.map((c) => FACTION_COLORS[c] || [200, 200, 200]), size = { w: L.W, h: L.H }, px = new Uint8Array(4), fill = L.fill;
   const sync = () => { const m = mapGl(); if (m) { m.gl.bindFramebuffer(m.gl.FRAMEBUFFER, null); m.gl.readPixels(0, 0, 1, 1, m.gl.RGBA, m.gl.UNSIGNED_BYTE, px); } };
   const cam = (i) => { const a = 0.004 * i, c = Math.cos(a), s = Math.sin(a), f = L.cam.f, r = L.cam.r; return { ...L.cam, f: [f[0] * c + r[0] * s, f[1] * c + r[1] * s, f[2] * c + r[2] * s], r: [r[0] * c - f[0] * s, r[1] * c - f[1] * s, r[2] * c - f[2] * s] }; };
   const run = (fn, wait) => { const t = []; for (let i = 0; i < reps + 3; i++) { const t0 = performance.now(); fn(cam(i), 2 + i * 0.17); if (wait) sync(); if (i >= 3) t.push(performance.now() - t0); } return med(t); };
-  const d = hazeDims(L.W, L.H), data = new Uint8ClampedArray(d.bw * d.bh * 4), out = new Uint8ClampedArray(L.W * L.H * 4);
+  const d = hazeDims(L.W, L.H), data = new Uint8ClampedArray(d.bw * d.bh * 4);
   return {
     k, picture: `${L.W}x${L.H}`, spheres: L.bubbles.spheres.length, buffer: `${d.bw}x${d.bh}`,
-    bubblesCpuStep1: run((c, t) => renderBubbles(L.bubbles.spheres, cols, c, size, L.view, t, out, { step: 1, max: BUBBLE_MAX, fill, smoothMode: 'shade' }), false),
-    bubblesCpuStep3: run((c, t) => renderBubbles(L.bubbles.spheres, cols, c, size, L.view, t, out, { step: 3, max: BUBBLE_MAX, fill, smoothMode: 'shade' }), false),
-    bubblesGpu: run((c, t) => renderBubblesGpu(L.bubbles.spheres, cols, c, size, L.view, t, { finish: true, fill, smoothMode: 'shade' }), true),
     hazeCpu: run((c) => renderHaze(L.bubbles.spheres, cols, c, size, L.view, data, { fill, max: 3000 }), false),
     hazeGpu: run((c) => renderHazeGpu(L.bubbles.spheres, cols, c, size, L.view, { fill, layer: true }), true),
   };

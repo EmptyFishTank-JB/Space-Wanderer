@@ -5,7 +5,7 @@
 // measured frames: the functions with the most self time, and the inclusive time of the map's own stages).
 // It drives dev/galmap-stage3.html (the game's own drawGalaxy at the 1X picture, 320 x 180).
 //
-//   node tools/galmap-stage4.mjs [--realgpu] [--frames 20] [--cases a,b] [--motion orbit,pan] [--territory bubbles|haze] [--deck on|off] [--recs kept|fresh] [--cpu] [--profile] [--top 25] [--worst] [--json out.json]
+//   node tools/galmap-stage4.mjs [--realgpu] [--frames 20] [--cases a,b] [--motion orbit,pan] [--territory haze] [--deck on|off] [--recs kept|fresh] [--cpu] [--profile] [--top 25] [--worst] [--json out.json]
 //     ms max@i    the worst frame and which it was; a frame past twice the median (or 8 ms over it) is broken down on a line of its own: its
 //                 recording and card ms, its uploads, program links (a shader built), texture and buffer allocations; --worst: always, with every frame's ms
 //     --recs fresh each star's record made afresh every frame (the tool's way before 2026-12-27: every star a newcomer to the card's deck every
@@ -23,7 +23,7 @@ import { realGpu, loadChromium, launchOptions } from './browser-launch.mjs';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, flag = (n) => args.includes(n);
 const REAL = realGpu(args), FRAMES = Number(opt('--frames', 20)), JSON_OUT = opt('--json', ''), CPU = flag('--cpu'), PROFILE = flag('--profile'), TOP = Number(opt('--top', 25)), WORST = flag('--worst');
-const MOTIONS = opt('--motion', 'orbit,pan').split(','), KEEP = opt('--recs', 'kept') !== 'fresh', TERR = opt('--territory', 'bubbles'), DECK = opt('--deck', 'on') !== 'off';
+const MOTIONS = opt('--motion', 'orbit,pan').split(','), KEEP = opt('--recs', 'kept') !== 'fresh', TERR = opt('--territory', 'haze'), DECK = opt('--deck', 'on') !== 'off';
 let chromium;
 try { chromium = await loadChromium(); } catch { console.log('skipped: no Playwright (set PLAYWRIGHT)'); process.exit(0); }
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png' };

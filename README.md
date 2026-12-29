@@ -634,13 +634,14 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   in for a card, so a real one should do better), the worlds at 2×: Earth from 13,600 km 17-23 ms to 8-10, close by
   43 to 15, Mercury from 250 km 74 to 18, Earth through the bridge's windows 59 to 17; at 1× a world filling the
   screen 12-17 ms to 5-6, one far off as it was (kept on the processor).
+  *(2026-12-29: the bubble view described in this paragraph was removed; the territory haze has the card path now, `src/render/gpu/haze-gl.js`.)*
   **The galaxy map's faction bubbles** are on the card too under GPU (stage 1 of the map's own port; see the bubbles in the
   map section): every pixel at the full 320 by 180, no 2x2 or 3x3 blocks and no 500-bubble cap. They are drawn on a WebGL2
   canvas of the map's own (`src/render/gpu/mapgl.js`, its own context: with alpha, unlike the worlds'), put into the map's
   2D canvas with `drawImage` where the processor's picture would go, so the stars, stems, names, emblems, route and panels
   are laid over it as before. Where the card can't draw them (no WebGL2, the card lost, three failures running) the processor
-  draws the same frame; `node tools/galmap-gpu-bubbles.mjs` compares the two (the bubbles section of `dev/gpu-parity.html`). The card follows the processor's smooth mode (`bubbleStats.smoothMode`): `'shade'` by default (the hard spheres with the blended normals, `bubbles3d.js` `shadeCos2`; a shader built without the march), `'march'` for the exact smooth unions; `node tools/galmap-gpu-bubbles.mjs --shade-shots` writes the Sol view's CPU shade, the card's march and the card's shade to `docs/gpu-map-shade/`.
-  **The card's ray step** is the processor's: 1, 2 or 3 by `bubbles3d.js` `nextStep`, one ray through the middle of each step x step block of the window (the texture is the window over the step; the blit scales it up whole, nearest), so the two pictures match at the same step (`node tools/galmap-gpu-bubbles.mjs` compares steps 1, 2 and 3). What moves it is the card's own time for the draw, a timer query's result where there is `EXT_disjoint_timer_query_webgl2` (read when it is ready, never waited for), else a 1-pixel read now and then (every `SYNC_EVERY` pictures and `SYNC_MS` apart at the least, never the first draw of a program). The shader keeps no array indexed by a variable (the hits are sixteen registers, `H0` to `H15`): ANGLE's Direct3D 11 makes those indexable temps. `dev/map-gpu-probe.html` (open it by its address; BACK TO GAME bar in the app) times the three benchmark map views on the card pass by pass (timer queries) with one thing taken away at a time (the bubbles, the smooth unions, the fill, the walls) and at steps 1 to 3, times the shader's compile and link, and where `WEBGL_debug_shaders` gives it the translated HLSL counts its arrays, loop attributes and derivatives and offers the text to save; COPY REPORT puts a short text on the clipboard (`dev/map-gpu-probe.js`, `tests/map-gpu-probe.test.mjs`).
+  draws the same frame; `node tools/galmap-gpu-bubbles.mjs` (removed 2026-12-29) compares the two (the bubbles section of `dev/gpu-parity.html`). The card follows the processor's smooth mode (`bubbleStats.smoothMode`): `'shade'` by default (the hard spheres with the blended normals, `bubbles3d.js` `shadeCos2`; a shader built without the march), `'march'` for the exact smooth unions; `node tools/galmap-gpu-bubbles.mjs --shade-shots` writes the Sol view's CPU shade, the card's march and the card's shade to `docs/gpu-map-shade/`.
+  **The card's ray step** is the processor's: 1, 2 or 3 by `bubbles3d.js` `nextStep`, one ray through the middle of each step x step block of the window (the texture is the window over the step; the blit scales it up whole, nearest), so the two pictures match at the same step (`node tools/galmap-gpu-bubbles.mjs` (removed 2026-12-29) compares steps 1, 2 and 3). What moves it is the card's own time for the draw, a timer query's result where there is `EXT_disjoint_timer_query_webgl2` (read when it is ready, never waited for), else a 1-pixel read now and then (every `SYNC_EVERY` pictures and `SYNC_MS` apart at the least, never the first draw of a program). The shader keeps no array indexed by a variable (the hits are sixteen registers, `H0` to `H15`): ANGLE's Direct3D 11 makes those indexable temps. `dev/map-gpu-probe.html` (removed 2026-12-29 with the bubble view) (open it by its address; BACK TO GAME bar in the app) times the three benchmark map views on the card pass by pass (timer queries) with one thing taken away at a time (the bubbles, the smooth unions, the fill, the walls) and at steps 1 to 3, times the shader's compile and link, and where `WEBGL_debug_shaders` gives it the translated HLSL counts its arrays, loop attributes and derivatives and offers the text to save; COPY REPORT puts a short text on the clipboard (`dev/map-gpu-probe.js`, `tests/map-gpu-probe.test.mjs` (removed 2026-12-29 with the bubble view)).
   **The galaxy map's geometry** is on the card too (stage 2: the grid, stems and footings, stars, lanes, route, constellations
   and selector arrows, in short WebGL2 passes laid between the map's 2D drawing in the picture's real order, on a second canvas
   of the map's own; up to 12,000 stars instead of 3,000): see the geometry on the card in the map section. The processor
@@ -2503,7 +2504,7 @@ green above the grid and red below it.
 | plot a route (its first hop the jump), clear it (and its jump) | on the picked star, hold `Enter` (or the mouse button) a second; held again on the star the route goes to, it clears it (or `X`) | A on the picked star, held a second (again: clears it); Y+D-DOWN |
 | the picked star's system map | `2` | Y+D-RIGHT |
 | the view: standard, realistic | `V`, or the VIEW row at the top of the DISPLAY page | Y+RB |
-| system names, faction bubbles, the grid, region names, constellations, lanes, route, marks on or off; territory as haze or bubbles | the rows of the DISPLAY page (`Enter`, ← →, or click) | (the DISPLAY page: D-pad, A) |
+| system names, faction territory (the haze), the grid, region names, constellations, lanes, route, marks on or off | the rows of the DISPLAY page (`Enter`, ← →, or click) | (the DISPLAY page: D-pad, A) |
 | back to where you are, about 10 ly out | `H` | Y |
 | bookmark the picked star (again: take it off) | `B` | RS |
 | the bookmarks (go to one, take one off) | `M` (↑ ↓, `Enter`, `Del`) | Y+D-LEFT (D-pad, A, RS; B closes them) |
@@ -2515,7 +2516,9 @@ record) switches them off, leaving the pick's, the jump's, the route's stops' an
 the bookmarks'. Your own system always shows its name, in the HUD green: a rule
 under it with a small ship at its left end (a dim line beneath so it reads over
 stars), beside its dot, off its stem and the sight, at any zoom; the old "YOU"
-text is gone (its stem stays). **Faction bubbles** (a VIEW row too, on to start
+text is gone (its stem stays). Your own system is picked like any other (the sight, a click on its dot or foot, the keys, the search: its facts
+in the side panel, "You are here"; no route to it; 2026-12-29). **Faction territory** (a VIEW row too, on to start with; it was **Faction bubbles**,
+and the record's key is still `galBubbles`) turns the haze on and off. *(Removed 2026-12-29, the owner's call: the bubble view, the glass spheres described here, is gone with `bubbles3d.js`, `bubbletex.js` and `src/render/gpu/bubbles-*.js`, and the tools and parity pages made for it; the territory is the haze, below. Kept as the record of what it was: `docs/DECISIONS.md` 2026-12-29.)* **Faction bubbles** (a VIEW row too, on to start
 with): each settled system has a faint bubble round it in its main faction's
 color, its radius from its population on a log scale (1.2 ly for an outpost or
 a thousand people, about 4 ly for a million, 6.6 for a billion, 7.5 for ten
@@ -2576,14 +2579,14 @@ other way at the edge of a twentieth), and the processor's share of the card's f
 is the binning, about 3 ms in Sol. If the card is lost the next frame is the
 processor's; restored, the card's again. `bubbleSpheres(items)` (galview.js) makes the
 spheres, `renderBubbles(spheres, colors, camera, size, view, t, out, opts)` draws
-them, `hitsAt(scene, x, y)` lists a pixel's hits. `tools/galmap-bubbles-shots.mjs`
+them, `hitsAt(scene, x, y)` lists a pixel's hits. `tools/galmap-bubbles-shots.mjs` (removed 2026-12-29)
 photographs them through the game's own map (`docs/galmap-markers/bubbles3d-*.png`:
 Thal 9258's blue bubble among the Lantern Worlds, a blue bubble in front of amber
-and purple ones with no wall, a contact with its wall, a merge); `tools/galmap-gpu-bubbles.mjs --shots` the card's
+and purple ones with no wall, a contact with its wall, a merge); `tools/galmap-gpu-bubbles.mjs --shots` (removed 2026-12-29) the card's
 (`docs/galmap-markers/gpu-bubbles-*.png`: the dense Sol view on the processor at its 3x3 blocks and 500-bubble cap
 against the card's, the layouts beside). The old
 screen-space power diagram (`bubbleOwners`, `shadeBubbles`) is no longer drawn.
-**Territory: HAZE or BUBBLES** (`src/flight/territory.js`, `src/render/haze.js`, the card's `src/render/gpu/haze-gl.js`;
+**Territory: HAZE** (2026-12-29: the HAZE alone; the TERRITORY picker, BUBBLES and `?territory=` were removed, and a record kept with BUBBLES draws the haze) (`src/flight/territory.js`, `src/render/haze.js`, the card's `src/render/gpu/haze-gl.js`;
 `tests/galmap-haze.test.mjs`). A **Territory** row of the DISPLAY page's VIEW group (a picker, ← → or Enter or a click, kept with
 the record as `galTerritory`) chooses how territory is drawn: **HAZE, the default**, or **BUBBLES**, exactly what is described
 above and below. `?territory=bubbles` (or `haze`) in the address overrides the setting, for testing. The Faction bubbles check row
@@ -2619,7 +2622,7 @@ added to the haze (optional; the glow is steady and the picture is reused until 
 `node tools/galmap-haze.mjs --shots` photographs Sol, Thal 9258 and the route view in both looks on the processor and on the card
 (`docs/territory-haze/*-3x.png`, deviceScaleFactor 3). The benchmark (`dev/benchmark.html`) runs the three map views in both
 looks: `map-sol`, `map-thal` and `map-route` are the bubbles, `map-sol-haze`, `map-thal-haze` and `map-route-haze` the haze (the
-report's `hz` is the haze's own time).
+report's `hz` is the haze's own time). (2026-12-29: the -haze copies are folded into `map-sol`, `map-thal` and `map-route`, all haze now.)
 **The map's speed, and the benchmark's map scene** (2026-12-21, `docs/galmap-perf/`). The in-game benchmark's THE GALAXY MAP scene took 200 ms a frame on a
 player's processor path, and 71% of it was the scene itself: it rebuilt every drawn star's record each frame, a whole `systemProfile` (economy, neighbors,
 bodies) for each settled star, which the game's map never does (it keeps them: `pilot.js` `mwRec`). The scene keeps its records now (`src/bench/live.js`
@@ -2673,7 +2676,7 @@ under 8 ly^3 (a void under about 2.5 ly across) is left alone, and a tunnel thro
 `tools/galmap-pockets-shots.mjs`
 photographs before and after (`docs/galmap-markers/pockets-*.png`, with a 3x crop each: a sealed shell, a foreign bubble
 inside it strong and weak, a tunnel just below and just above the tolerance, a bridged gap, two real pockets near Sol);
-`dev/gpu-parity.html`'s bubbles section has them as parity cases (`node tools/galmap-gpu-bubbles.mjs`), and
+`dev/gpu-parity.html`'s bubbles section has them as parity cases (`node tools/galmap-gpu-bubbles.mjs` (removed 2026-12-29)), and
 `tests/galmap-bubble-fill.test.mjs` the rules.
 **Smooth unions and enclosed factions** (`bubbles3d.js`, `bubbles-glsl.js`; `tests/galmap-bubbles-smooth.test.mjs`).
 *Smooth unions.* Where two or more spheres of one faction overlap (or lie within the blend of each other) the union no
@@ -2708,7 +2711,7 @@ as its default, so with `?mapgpu=1` the seams were creased again (the processor 
 all along (smooth 2 against 0 changes the same pixels as before); only the mode changed (Sol: 30,000 of 57,600 pixels differ between the card's
 shade and march). Smoothing adds a little volume in the creases (expected); a ray collects at most 32 spheres of a group (the
 first 32 of its tile's list; in a 60-sphere shell this changes 3% of the pixels against 96) and 4 groups.
-**Tolerance rows** (`src/flight/tolerances.js`, `tests/galmap-tolerances.test.mjs`): the DISPLAY page also has **Pocket fill** (the
+**Tolerance rows** (`src/flight/tolerances.js`, `tests/galmap-tolerances.test.mjs`; 2026-12-29: POCKET FILL alone, Bubble join and Bubble smoothing went with the bubble view): the DISPLAY page also has **Pocket fill** (the
 closing size, `?bubbleclose=`: OFF, then 0.4 to 3 ly in 0.2 ly steps, default 1.2; shown in BUBBLES and in HAZE, which draws the same filled
 pockets) and **Bubble join** (the blend `k`, `?bubblesmooth=`: OFF for the hard seams, then 0.5 to 5 ly in 0.5 ly steps, default 2; BUBBLES only).
 Sliders like the stems' radius (left and right step them, a click on the track picks the stop), each shows its value in ly, both are kept with
@@ -2719,7 +2722,7 @@ for the sphere set to stand still (`settle`), works FILL_MS (5) ms a frame, and,
 the same, the same closing size) is waited for or worked out**: a turning camera adds and drops stars at the view's edge all the time, and before this the
 pockets and bridged gaps were gone for as long as the map moved and for several seconds after (Sol: about 360 frames of work after it stopped at 3 ms a frame,
 1.5 s of processor time, now 8 + about 220 at 5 ms). A new closing size starts at once (the set has stood still) and shows nothing stale.
-`tools/galmap-bubble-smooth-docs.mjs` photographs the before (`shade`) and after (the default) of a seam close-up, Sol and a gap bridge, on the processor and on
+`tools/galmap-bubble-smooth-docs.mjs` (removed 2026-12-29) photographs the before (`shade`) and after (the default) of a seam close-up, Sol and a gap bridge, on the processor and on
 the card, at 3x, in `docs/bubble-smooth/`. *Measured* (SwiftShader, the dense Sol view / Thal 9258): the card's exact march 579 / 181 ms against its shade 194 / 41 ms at step 1
 (3 and 4.4 times; step 3 shade 44 / 6.6); the processor's march 545 / 102 ms against its shade 168 / 32 ms at step 1 (3.2 times), 71 / 14 against 24 / 4.7 at step 3. On a real card
 expect the march at about 3 times the shade's time at the same ray step; the adaptive step absorbs it (each step coarser is about 2 to 2.5 times cheaper).
@@ -2740,10 +2743,10 @@ frame, well over the 8 ms budget at step 3 even in Thal, which is why the proces
 card against the processor's exact march, the same cases as before and the new ones (peanut, cluster, contact, enclosed): 99.6
 to 99.99% of pixels within 8 levels, the alpha's twentieths the same in the same share, no more than 7 pixels of coverage
 disagreeing (real-sol 99.92%, Thal 99.82%).
-`tools/galmap-smooth-shots.mjs` photographs
+`tools/galmap-smooth-shots.mjs` (removed 2026-12-29) photographs
 before and after (`docs/galmap-markers/smooth-*.png`, with a 3x crop each: a peanut, a lumpy cluster of eight, a peanut meeting
 another faction, the enclosed amber bubble in its own color, two real views near Sol); `dev/gpu-parity.html`'s bubbles section
-has the peanut, cluster, contact and enclosed cases as parity cases (`node tools/galmap-gpu-bubbles.mjs`).
+has the peanut, cluster, contact and enclosed cases as parity cases (`node tools/galmap-gpu-bubbles.mjs` (removed 2026-12-29)).
 **The map's geometry on the card** (stage 2 of the port; RENDERER: GPU on a real card): the grid, the stems and
 footings (the settled ones' ringed too), the stars' dots and glints in both views, the lanes, the route and the
 previous route, the constellations' lines, the range rings and the selector arrows are drawn by WebGL2 in one shader
@@ -3132,7 +3135,7 @@ get no exemption, stem, name, bubble and emblem go with them; only a stop of the
 plotted route stays drawn, so the route's line is not broken. The stems are fine lines like the grid's, fading out just before their
 star, and their footings fine rings of dots with a transparent fill.
 
-*DISPLAY* holds the view rows (realistic view, faction bubbles, system size and population scaling, stems out to, the
+*DISPLAY* holds the view rows (realistic view, faction territory, system size and population scaling, stems out to, the
 settled mark and its radius) and switches, all on to start with and kept with your record: the
 **grid** (and its coordinates), **system names**, **region names** (the
 settled regions' and the arms'), **sector boundaries** and **sector names** (the galaxy cut into 1,300 ly cubes on its own frame, Sol and

@@ -73,7 +73,7 @@ const KNOWN = {
   'src/render/celestial.js': { getImageData: 1 }, // the processor's star disc on the cameras' canvases (the processor's renderer)
   'src/render/eva.js': { getImageData: 1 }, // the EVA camera's heat shimmer (a processor feed)
   'src/render/feed.js': { getImageData: 1 }, // the cameras' privacy mosaic (a processor feed)
-  'src/render/gpu/bubbles-gl.js': { readPixels: 2, finish: 1 }, // the galaxy map's tile bits read for the tests, syncMs and opts.finish for the timing harness
+  // ('src/render/gpu/bubbles-gl.js' was listed here: removed 2026-12-29 with the bubble view)
   'src/render/gpu/compose-gl.js': { getError: 1 }, // warm()
   'src/render/gpu/frame-hdr.js': { readPixels: 1, getError: 1 }, // probeHdr: once, when the card is made
   'src/render/gpu/frame.js': { readPixels: 6 }, // toCpu (a frame the processor must finish: counted in stats.gpuFrame.readbacks) and capture (a screenshot)

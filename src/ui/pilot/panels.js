@@ -232,14 +232,15 @@ export function panelsOps(pl) {
     else if (pl.panel.kind === 'galaxy') {
       pl.panel.gal = pl.galaxyData();
       pl.panel.gal.realistic = pl.galMapView() === 'realistic';
-      pl.panel.gal.names = pl.namesOn(); pl.panel.gal.bubbles = pl.bubblesOn(); pl.panel.gal.territory = profile.galTerritory; applyTolerances(profile);
+      pl.panel.gal.names = pl.namesOn(); pl.panel.gal.bubbles = pl.bubblesOn(); applyTolerances(profile);
       if (pl.panel.gal.bubbles) for (const s of pl.panel.gal.stars) if (s.inhabited && s.pop == null) s.pop = pl.popOf(s);
       pl.panel.gal.sysSize = sysSizeOf(profile.galSysSize); pl.panel.gal.popScale = popScaleOf(profile.galPopScale);
       for (const s of pl.panel.gal.stars) if (s.inhabited && s.pop == null) s.pop = pl.popOf(s); // (the population scales a system's size)
       pl.panel.gal.stemR = pl.stemRadius(); pl.panel.gal.markR = pl.markRadius(); pl.panel.gal.marker = pl.marker();
       pl.panel.gal.t = pl.session.t;
       pl.panel.gal.marks = bookmarkedSystems(profile);
-      pl.panel.gal.hold = pl.panel.hold && !pl.panel.hold.done ? { id: pl.panel.hold.id, k: pl.panel.hold.k, action: pl.panel.hold.action } : null;
+      pl.panel.gal.hold = pl.panel.hold && !pl.panel.hold.done && pl.panel.hold.action !== 'here' ? { // (no PLOTTING ring on where you are: nothing to plot)
+        id: pl.panel.hold.id, k: pl.panel.hold.k, action: pl.panel.hold.action } : null;
       {
         const sel = pl.panel.gal.stars[pl.panel.sel], hk = pad.connected ? labelOf('map.choose') : 'ENTER';
         pl.panel.gal.selHint = sel && sel.id !== pl.session.scene.sys.id ? `HOLD ${hk}: ${pl.session.route && pl.session.route.to === sel.id ? 'CLEAR ROUTE' : 'PLOT ROUTE'}` : null;

@@ -75,7 +75,7 @@ test('the filter panel has the NAMES and the FACTION BUBBLES rows in its VIEW gr
   // (the rows moved to the DISPLAY page of the filter panels: the view rows, the bubbles among them, and the names with the switches)
   assert.match(src, /DISPLAY_ROWS = \[VIEW_ROW, BUBBLES_ROW,/);
   assert.match(src, /label: 'System names', kind: 'check', group: 'DISPLAY'/);
-  assert.match(src, /label: 'Faction bubbles', kind: 'check', group: 'VIEW'/);
+  assert.match(src, /label: 'Faction territory', kind: 'check', group: 'VIEW'/); // (renamed 2026-12-29 with the bubble view removed: the row turns the territory haze on and off)
   const pad = src.slice(src.indexOf("if (pl.panel && pl.panel.kind === 'galaxy') {\n      if (pl.panel.search) return pl.searchPad();")); // (the pilot.js split: padButtons, in src/ui/pilot/panel-keys.js, reaches the panel through pl)
   const at = (s) => pad.indexOf(s);
   for (const id of ["ctap('map.search')", "ctap('map.sysmap')", "ctap('map.clearRoute')", "ctap('map.bookmarks')", "ctap('map.view')"]) assert.ok(at(id) > 0 && at(id) < at('if (pl.panel.rs) {'), `${id} before the route settings' and the filters' own steps`); // (the pilot.js split: pl.panel, as above)

@@ -10,7 +10,19 @@
 import { buildHaze, hazeDims, hazeWorld, hazeTexels, HazeWorld, hazeBlobs, hazeCount, STRIDE, HAZE_P, HAZE_Q, HAZE_DN, HAZE_D0, HAZE_A, HAZE_NEAR } from '../haze.js';
 import { mapGl, mapGlSized, mapGlGeneration } from './mapgl.js';
 import { forgetGeoFrame } from './mapgeo-gl.js';
-import { joinRuns, CALL_BYTES, MAX_RECTS } from './bubbles-world.js';
+
+/** A buffer write's cost counted as this many bytes sent (a join that sends no more than this saves a call), and the most calls a buffer. */
+export const CALL_BYTES = 8192, MAX_RECTS = 16;
+/**
+ * Sorted, disjoint runs [[a, b]] (b exclusive) joined where the gap between two is at most `gap`, then, past `max`, across the smallest gaps
+ * till there are `max`: the same items sent in fewer calls (the haze's instances; it lived in bubbles-world.js, removed with the bubble view).
+ */
+export function joinRuns(runs, gap, max = MAX_RECTS) {
+  const R = [];
+  for (const [a, b] of runs) { const l = R[R.length - 1]; if (l && a - l[1] <= gap) l[1] = Math.max(l[1], b); else R.push([a, b]); }
+  while (R.length > max) { let k = 0; for (let i = 1; i + 1 < R.length; i++) if (R[i + 1][0] - R[i][1] < R[k + 1][0] - R[k][1]) k = i; R.splice(k, 2, [R[k][0], R[k + 1][1]]); }
+  return R;
+}
 
 const fl = (x) => (Number.isInteger(x) ? `${x}.0` : String(x));
 
@@ -195,7 +207,7 @@ export class GpuHaze {
     gl.bindVertexArray(this.vaoW); gl.bindBuffer(gl.ARRAY_BUFFER, this.bufW);
     const fresh = this.wKey !== w || this.wCap !== w.cap, up = w.take();
     if (fresh || up.full) { gl.bufferData(gl.ARRAY_BUFFER, w.inst, gl.DYNAMIC_DRAW); this.wKey = w; this.wCap = w.cap; hazeUploads.bytes = w.inst.byteLength; }
-    // (a pan's scattered slots in a few calls, not one a run: bubbles-world.js joinRuns)
+    // (a pan's scattered slots in a few calls, not one a run: joinRuns)
     else for (const [a, b] of joinRuns(up.runs, Math.ceil(CALL_BYTES / (STRIDE * 4)), MAX_RECTS)) { const part = w.inst.subarray(a * STRIDE, b * STRIDE); gl.bufferSubData(gl.ARRAY_BUFFER, a * STRIDE * 4, part); hazeUploads.bytes += part.byteLength; }
     const e = [cam.C[0] - w.O[0], cam.C[1] - w.O[1], cam.C[2] - w.O[2]];
     gl.uniform2f(this.wu.uBuf, bw, bh); gl.uniform3fv(this.wu.uE, e); gl.uniform3fv(this.wu.uF, cam.f); gl.uniform3fv(this.wu.uR, cam.r); gl.uniform3fv(this.wu.uU, cam.u);
@@ -282,7 +294,7 @@ export function resetGpuHaze() { inst = null; failures = 0; off = false; }
 /**
  * The map's haze drawn on the card: spheres (galview.js bubbleSpheres' list), cols, cam, size { w, h }, view { x0, y0, x1, y1 }, opts.max,
  * opts.fill (bubblefill.js's result for these spheres), opts.layer (for the map's one frame, laid by whoever has it), opts.finish (wait for
- * the card: for timing). Returns { n, ms, layer, canvas } like renderBubblesGpu, or null where it can't be drawn (the caller draws it on the processor).
+ * the card: for timing). Returns { n, ms, layer, canvas } or null where it can't be drawn (the caller draws it on the processor).
  */
 export function renderHazeGpu(spheres, cols, cam, size, view, opts = {}) {
   if (standIn !== undefined) return standIn ? standIn.render(spheres, cols, cam, size, view, opts) : null;

@@ -14,8 +14,7 @@ import { systemProfile, fmtPopulation } from '../../space/atlas.js';
 import { plotRoute, ROUTE_MODES, routeMode, ECON_HOP, laneTree, routeProgress } from '../../space/route.js';
 import { drawMapCursor, pickSize, cursorPick, orreryCenter } from '../../flight/sysmap.js';
 import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, isFiltering, POP_STEPS } from '../../space/mapfilter.js';
-import { TERRITORY_ROW, territoryLabel, territoryOf, nextTerritory } from '../../flight/territory.js';
-import { FILL_ROW, JOIN_ROW, SMOOTH_ROW, nextSmoothing, smoothingLabel, stepFill, stepJoin, fillAt, joinAt, fillFrac, joinFrac, fillText, joinText, applyTolerances, toleranceRows } from '../../flight/tolerances.js';
+import { FILL_ROW, stepFill, fillAt, fillFrac, fillText, applyTolerances } from '../../flight/tolerances.js';
 import { cleanMapMode, showOn, setShowKey, mapModeRows, mapModeRowState, chooseModeRow, modeColor, modeHides, modeFiltering, modeAppliesToRoute, modeSummary, modeLabel, VIEW_RADIUS_ROWS } from '../../flight/mapmode.js';
 import { inhabited, stationIn, MW1_REGIONS } from '../../space/ports.js';
 import { SIZE_ROW, POP_ROW, stepSize, sizeAt, sizeFrac, sizeText, stepPopScale, popScaleAt, popScaleFrac, popScaleText, MAP_FAR_MW, BUDGET, DEFAULT_YAW, DEFAULT_PITCH, mapView as galView, microTier, starAlpha, stemRadiusOf, stepStemRadius, stemRadiusAt, stemRadiusFrac, stemRadiusText, markRadiusOf, stepMarkRadius, markRadiusFrac, markRadiusText, markerOf, nextMarker, MARKERS, starField, labelAlpha, macroAlpha, clampFocus, focusFor, flyPlan, flyAt, farFrom, landmarks, smoothstep, exemptIds, GAL_VIEWS, GLINT, galViewOf, namesOf, bubblesOf, pickAt } from '../../flight/galview.js';
@@ -41,9 +40,10 @@ export function galaxyMapOps(pl) {
   // the map's view (standard, realistic), kept with the record; its row heads the filter panel, V (Y+RB) switches it
   const galMapView = () => galViewOf(profile.galMapView);
   const VIEW_ROW = { id: 'galView', label: 'Realistic view', kind: 'check', group: 'VIEW' };
-  // the names of systems (both views) and the faction bubbles round settled systems: two more rows of the VIEW group, kept with the record
+  // the names of systems (both views) and the factions' territory (the haze round settled systems, and their emblems): two more rows, kept with the record
+  // (FACTION TERRITORY keeps the key it had as FACTION BUBBLES, galBubbles: the bubble view itself was removed, docs/DECISIONS.md 2026-12-29)
   const NAMES_ROW = { id: 'galNames', label: 'System names', kind: 'check', group: 'DISPLAY' };
-  const BUBBLES_ROW = { id: 'galBubbles', label: 'Faction bubbles', kind: 'check', group: 'VIEW' };
+  const BUBBLES_ROW = { id: 'galBubbles', label: 'Faction territory', kind: 'check', group: 'VIEW' };
   const namesOn = () => namesOf(profile.galNames), bubblesOn = () => bubblesOf(profile.galBubbles);
   /** Switch a VIEW check row (names, bubbles) on or off, or to `on`. */
   function viewCheck(row, on) {
@@ -94,13 +94,13 @@ export function galaxyMapOps(pl) {
     cls: Object.fromEntries(Object.entries(data.space.starClasses).map(([k, v]) => [k, v.label || ''])),
     faction: { meridian: factionName('meridian'), lantern: factionName('lantern'), hale: factionName('hale'), cobalt: factionName('cobalt') },
   });
-  const DISPLAY_ROWS = [VIEW_ROW, BUBBLES_ROW, TERRITORY_ROW, SIZE_ROW, POP_ROW, STEM_ROW, MARK_ROW, MARK_R_ROW, FILL_ROW, JOIN_ROW, SMOOTH_ROW, ...SHOW_ROWS]; // (FILL_ROW and JOIN_ROW: src/flight/tolerances.js; fpRows leaves out the ones the territory in force doesn't use)
+  const DISPLAY_ROWS = [VIEW_ROW, BUBBLES_ROW, SIZE_ROW, POP_ROW, STEM_ROW, MARK_ROW, MARK_R_ROW, FILL_ROW, ...SHOW_ROWS]; // (FILL_ROW: src/flight/tolerances.js; the TERRITORY picker, BUBBLE JOIN and BUBBLE SMOOTHING went with the bubble view)
   const FP_PAGES = [['mode', 'MODE'], ['display', 'DISPLAY'], ['filters', 'FILTERS']];
   const fpPage = () => (FP_PAGES.some((p) => p[0] === pl.panel.fpPage) ? pl.panel.fpPage : 'mode');
   /** The map's mode (which category colors the stars, what it hides, whether it goes to the route): kept with the record. */
   const mapMode = () => (profile.mapMode = cleanMapMode(profile.mapMode));
   /** The rows of the open page (the mode's legend as the mode makes it). */
-  const fpRows = () => (fpPage() === 'mode' ? mapModeRows(mapMode()) : fpPage() === 'display' ? DISPLAY_ROWS.filter((r) => (r !== FILL_ROW && r !== JOIN_ROW && r !== SMOOTH_ROW) || toleranceRows(territoryOf(profile.galTerritory)).includes(r)) : FILTER_ROWS);
+  const fpRows = () => (fpPage() === 'mode' ? mapModeRows(mapMode()) : fpPage() === 'display' ? DISPLAY_ROWS : FILTER_ROWS);
   const profCache = new Map();
   /** A settled system's profile, worked out once (the same every time). */
   const profOf = (id) => { let p = profCache.get(id); if (!p) { p = systemProfile(pl.session.seed, id, data.space); profCache.set(id, p); if (profCache.size > 20000) profCache.clear(); } return p; };
@@ -136,7 +136,7 @@ export function galaxyMapOps(pl) {
     // (the stars' swatches as the view draws them: the realistic view's own light's colors)
     const colors = Object.fromEntries(Object.entries(data.space.starClasses).map(([k, v]) => [k, galMapView() === 'realistic' && GLINT[k] ? GLINT[k].c : hex(v.color || '#ffffff')]));
     const L = labelOf;
-    const stateOf = (r) => (page === 'mode' ? mapModeRowState(MM, r) : r === VIEW_ROW ? { on: galMapView() === 'realistic' } : r === BUBBLES_ROW ? { on: bubblesOn() } : r === TERRITORY_ROW ? { text: territoryLabel(profile.galTerritory) } : r === FILL_ROW ? { text: fillText(profile.galFill), at: fillFrac(profile.galFill) } : r === JOIN_ROW ? { text: joinText(profile.galJoin), at: joinFrac(profile.galJoin) } : r === SMOOTH_ROW ? { text: smoothingLabel(profile.galSmoothing) } : r === SIZE_ROW ? { text: sizeText(profile.galSysSize), at: sizeFrac(profile.galSysSize) } : r === POP_ROW ? { text: popScaleText(profile.galPopScale), at: popScaleFrac(profile.galPopScale) } : r === STEM_ROW ? { text: stemRadiusText(profile.galStemR), at: stemRadiusFrac(profile.galStemR) } : r === MARK_R_ROW ? { text: markRadiusText(profile.galMarkR), at: markRadiusFrac(profile.galMarkR) } : r === MARK_ROW ? { text: MARKERS.find((m) => m.id === marker()).label } : r.show || r === NAMES_ROW ? { on: showOf(r.show || 'galNames') } : rowState(F, r));
+    const stateOf = (r) => (page === 'mode' ? mapModeRowState(MM, r) : r === VIEW_ROW ? { on: galMapView() === 'realistic' } : r === BUBBLES_ROW ? { on: bubblesOn() } : r === FILL_ROW ? { text: fillText(profile.galFill), at: fillFrac(profile.galFill) } : r === SIZE_ROW ? { text: sizeText(profile.galSysSize), at: sizeFrac(profile.galSysSize) } : r === POP_ROW ? { text: popScaleText(profile.galPopScale), at: popScaleFrac(profile.galPopScale) } : r === STEM_ROW ? { text: stemRadiusText(profile.galStemR), at: stemRadiusFrac(profile.galStemR) } : r === MARK_R_ROW ? { text: markRadiusText(profile.galMarkR), at: markRadiusFrac(profile.galMarkR) } : r === MARK_ROW ? { text: MARKERS.find((m) => m.id === marker()).label } : r.show || r === NAMES_ROW ? { on: showOf(r.show || 'galNames') } : rowState(F, r));
     return { pages: FP_PAGES.map(([id, name]) => [id, name]), page, rows, states: rows.map(stateOf), sel: pl.panel.fpSel, colors,
       hints: pad.connected ? [`${L('map.choose')} SWITCH  ${L('map.back')} CLOSE`, `${L('map.route')}/${L('map.filters')} PAGES`] : ['ENTER SWITCH  TAB PAGE', 'O MODE  I DISPLAY'] };
   }
@@ -166,7 +166,7 @@ export function galaxyMapOps(pl) {
       starInfo.set(s.id, base);
     }
     const coords = `${s.pos.map((v) => v.toFixed(1)).join(', ')} LY`;
-    const lines = [base.name, cls.label || s.cls, coords, s.reach ? `${s.d.toFixed(1)} ly · ${Math.ceil(s.fuel * 100)}% of a tank` : `${s.d.toFixed(1)} ly · out of range`, `Sector: ${sectorOf(s.pos).name}`, ...base.rest]; // (the sector it lies in: src/flight/sectors.js)
+    const lines = [base.name, cls.label || s.cls, coords, s.id === pl.session.scene.sys.id ? 'You are here' : s.reach ? `${s.d.toFixed(1)} ly · ${Math.ceil(s.fuel * 100)}% of a tank` : `${s.d.toFixed(1)} ly · out of range`, `Sector: ${sectorOf(s.pos).name}`, ...base.rest]; // (the sector it lies in: src/flight/sectors.js)
     if (pl.session.ship.fuel < s.fuel && s.reach) lines.push('Not enough fuel');
     if (inCrossRange(s.d) && s.id !== pl.session.scene.sys.id) lines.splice(4, 0, `Gravity cross (J): about ${mmss(standardSeconds(s.d))}, ${Math.ceil(crossNeed(s.d, tankK()) * 100)}% of a tank`); // (within the gravity drive's reach: gravity-cross.js)
     return { name: base.name, lines };
@@ -258,13 +258,21 @@ export function galaxyMapOps(pl) {
       }
       s.vis = 1; s.exempt = true;
     }
+    // your own system: among the stars too (last), so it is picked like any other (the sight, a click on its dot or its foot, the keys, the
+    // search) and its facts fill the side panel; its dot, stem, foot, cross and name are drawn as yours (panels.js), not again as a star's (galmw.js)
+    {
+      let st = null;
+      try { st = starById(seed, sc.sys.id, data.space); } catch { st = null; }
+      const h = mwRec(st || { id: sc.sys.id, pos: sc.sys.pos, cls: sc.sys.cls || (sc.sys.star && sc.sys.star.cls) || 'G' });
+      h.vis = 1; h.exempt = true; h.isHere = true; stars.push(h);
+    }
     const MM = mapMode();
     // (what a filter or a mode hides is hidden, Sol, the pick and the jump too, stem, name, bubble and emblem with it; only a stop of the plotted route stays drawn, so the route's line isn't broken)
     const stops = new Set(pl.session.route ? pl.session.route.stops.map((x) => x.id) : []);
     for (const s of stars) { s.filtered = hiddenOnMap(F, MM, s); s.onRoute = stops.has(s.id); s.hidden = s.filtered && !s.onRoute; s.mcolor = MM.mode === 'default' ? null : modeColor(MM, s, modeCtx); }
     let sel = pl.panel.selId ? stars.findIndex((s) => s.id === pl.panel.selId) : -1;
     // (none picked yet: the nearest to you, once the stars round you have come in)
-    if (sel < 0 && stars.length && !pl.panel.selId && !pl.panel.unpicked && mwField.f.complete) { sel = stars.reduce((b, s, i) => (s.d < stars[b].d ? i : b), 0); pl.panel.selId = stars[sel].id; mapGo(focusFor(stars[sel].pos, stars[sel].id === 'real:sol'), null, stars[sel].id === 'real:sol'); } // (the grid glides under it, as under any pick)
+    if (sel < 0 && stars.length > 1 && !pl.panel.selId && !pl.panel.unpicked && mwField.f.complete) { sel = stars.reduce((b, s, i) => (!s.isHere && (stars[b].isHere || s.d < stars[b].d) ? i : b), 0); pl.panel.selId = stars[sel].id; mapGo(focusFor(stars[sel].pos, stars[sel].id === 'real:sol'), null, stars[sel].id === 'real:sol'); } // (the grid glides under it, as under any pick)
     pl.panel.sel = sel;
     // names: where the spec writes them (round the grid's center close in), and always the pick's and the jump's
     for (const s of stars) {
@@ -290,7 +298,7 @@ export function galaxyMapOps(pl) {
       lanes = pl.panel.lanes.list;
     }
     const pv = sel >= 0 && !pl.panel.fp && !pl.panel.bm ? routePreview(stars[sel]) : null;
-    return { here: here0(), hereShown: hereShown(F), ...mapExtras(F, MM), stars, range: pl.jumpRange(), fuelRange, shown: stars.filter((s) => !s.hidden && s.vis > 0.05).length, route: routeView(), lanes, preview: pv && !pv.error ? pv : null,
+    return { here: here0(), hereShown: hereShown(F), ...mapExtras(F, MM), stars, range: pl.jumpRange(), fuelRange, shown: stars.filter((s) => !s.isHere && !s.hidden && s.vis > 0.05).length, route: routeView(), lanes, preview: pv && !pv.error ? pv : null,
       mw: { view: v, tier, planeZ: v.planeZ, macro: macroAlpha(cam.dist), stems: 1, stemR: stemRadius(), markR: markRadius(), marker: marker(), laneA, marks: MW_MARKS, loading: !mwField.f.complete } };
   }
   /** The galaxy map's camera, each frame: moved over the plane and up and down, turned round its focus, zoomed; gliding where it's been sent. */
@@ -342,8 +350,8 @@ export function galaxyMapOps(pl) {
   function mapPick(x, y, src = 'pad', onStars = false) {
     const best = starAt(x, y, onStars);
     if (!best) return pl.say('No star there', 1.2);
-    // on the picked star again: a hold plots (or clears) its route, a tap lets it go (your own system: let go at once)
-    if (pl.panel.selId === best.id) { if (best.id === pl.session.scene.sys.id) return unpick(); return startHold(best, src); }
+    // on the picked star again: a hold plots (or clears) its route, a tap lets it go (your own system as well: held, it says you are there)
+    if (pl.panel.selId === best.id) return startHold(best, src);
     pl.panel.selId = best.id;
     pl.panel.stepFrom = null;
     centerOn(best); // the camera glides to the picked star, the crosshair onto it
@@ -412,8 +420,7 @@ export function galaxyMapOps(pl) {
   /** Begin holding on the picked star: plotting a route to it, or clearing the route that goes there. */
   function startHold(s, src) {
     if (!s) return;
-    if (s.id === pl.session.scene.sys.id) return pl.say('You are here', 1.2);
-    const action = pl.session.route && pl.session.route.to === s.id ? 'clear' : 'plot';
+    const action = s.id === pl.session.scene.sys.id ? 'here' : pl.session.route && pl.session.route.to === s.id ? 'clear' : 'plot'; // ('here': no route to where you are; a tap still lets it go)
     pl.panel.hold = { id: s.id, t0: pl.now(), src, action, k: 0, done: false };
   }
   /** The hold, each frame: a tap lets the star go; let go partway and nothing happens; held its second, the route is plotted (or cleared). */
@@ -427,7 +434,8 @@ export function galaxyMapOps(pl) {
     if (h.k < 1) return;
     h.done = true;
     const s = pl.panel.gal && pl.panel.gal.stars.find((x) => x.id === h.id);
-    if (h.action === 'clear') clearRoute();
+    if (h.action === 'here') pl.say('You are here: no route to plot', 1.4);
+    else if (h.action === 'clear') clearRoute();
     else if (s) { if (!s.lines) Object.assign(s, starLines({ ...s.raw, d: s.d, fuel: s.fuel, reach: s.reach })); setJump(s); sound.play('beep', { k: 0.8 }); }
   }
   /**
@@ -600,14 +608,12 @@ export function galaxyMapOps(pl) {
     if (fpPage() === 'mode') { chooseModeRow(MM, row, dir); return mapModeChanged(); }
     if (row === VIEW_ROW) return void setGalMapView(dir === 0 ? undefined : dir > 0 ? 'realistic' : 'standard');
     if (row === NAMES_ROW || row === BUBBLES_ROW) return void viewCheck(row, dir === 0 ? undefined : dir > 0);
-    if (row === SMOOTH_ROW) { profile.galSmoothing = nextSmoothing(profile.galSmoothing, dir || 1); applyTolerances(profile); return void filterChanged(); } // (EXACT / FAST / AUTO: a picker like the territory's)
     if (row === SIZE_ROW) { profile.galSysSize = to != null ? sizeAt(to) : stepSize(profile.galSysSize, dir || 1); return void filterChanged(); } // (SYSTEM SIZE and POPULATION SCALING: sliders, kept with the record; the map reads them every frame)
     if (row === POP_ROW) { profile.galPopScale = to != null ? popScaleAt(to) : stepPopScale(profile.galPopScale, dir || 1); return void filterChanged(); }
-    if (row === FILL_ROW || row === JOIN_ROW) { // (the bubbles' two tolerances: sliders, left and right or a click step them; kept with the record, in force at once: the pictures are keyed by them)
-      if (row === FILL_ROW) profile.galFill = to != null ? fillAt(to) : stepFill(profile.galFill, dir || 1); else profile.galJoin = to != null ? joinAt(to) : stepJoin(profile.galJoin, dir || 1);
+    if (row === FILL_ROW) { // (the pocket fill: a slider, left and right or a click step it; kept with the record, in force at once: the haze's picture is keyed by it)
+      profile.galFill = to != null ? fillAt(to) : stepFill(profile.galFill, dir || 1);
       applyTolerances(profile); return void filterChanged();
     }
-    if (row === TERRITORY_ROW) { profile.galTerritory = nextTerritory(profile.galTerritory, dir || 1); return void filterChanged(); } // (how territory is drawn: haze or bubbles; a picker, kept with the record)
     if (row.show) return void setShow(row.show, dir === 0 ? undefined : dir > 0);
     if (radiusRow(row) && to != null) return void viewRowStep(row, 0, to);
     if (radiusRow(row) || row === MARK_ROW) return void viewRowStep(row, dir || 1);
@@ -658,6 +664,7 @@ export function galaxyMapOps(pl) {
   const routeView = () => (pl.session.route ? routeProgress(pl.session.route, pl.session.scene.sys.id, pl.session.ship.fuel) : null);
   /** Plot a route to a star (one jump if it's in reach), and set its first hop as the jump. */
   function setJump(s, opts = {}) {
+    if (s && s.id === pl.session.scene.sys.id) return pl.say('You are here: no route to plot', 1.4); // (your own system can be picked; a route or a cross to it is refused)
     if (opts.cross) return setCross(s);
     const sc = pl.session.scene, seed = pl.session.seed;
     const r = routeTo(s);

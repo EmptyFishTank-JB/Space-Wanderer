@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { data } from './helpers.mjs';
 import { MW1_SEED } from '../src/space/world.js';
 import { mapView, microTier, starAlpha, cubesInView, starField, starPriority, lumWeights, CAMERA_SET_LY, CAMERA_SET_HALF_Z, DEFAULT_YAW } from '../src/flight/galview.js';
-import { buildScene, renderScene, nextStep, BUBBLE_MS, BUBBLE_HARD_MS } from '../src/render/bubbles3d.js';
+// (2026-12-29: the bubble view removed with src/render/bubbles3d.js; its three tests here (the moving picture's ray steps, the coarse picture scaled up, the bands) retired)
 
 const size = { w: 426, h: 240 }, cam = (dist, pitch, focus = [0, 0, 0]) => ({ focus, yaw: DEFAULT_YAW, pitch, dist, drop: 1 });
 
@@ -42,37 +42,4 @@ test('priority counts nearness from the point given: the camera\'s eye for the f
   const w = lumWeights(data.space.starClasses), s = (x) => ({ pos: [x, 0, 0], cls: 'G' });
   assert.ok(starPriority(s(10), [0, 0, 0], 1, w, 50) > starPriority(s(100), [0, 0, 0], 1, w, 50));
   assert.ok(starPriority(s(100), [90, 0, 0], 1, w, 50) > starPriority(s(10), [90, 0, 0], 1, w, 50));
-});
-
-test('a moving picture keeps step 2 up to BUBBLE_HARD_MS before going to 3 (the old rule where no limit is given)', () => {
-  assert.equal(nextStep(2, BUBBLE_MS + 5), 3);
-  assert.equal(nextStep(2, BUBBLE_MS + 5, BUBBLE_MS, BUBBLE_HARD_MS), 2);
-  assert.equal(nextStep(2, BUBBLE_HARD_MS + 1, BUBBLE_MS, BUBBLE_HARD_MS), 3);
-  assert.equal(nextStep(1, BUBBLE_MS + 5, BUBBLE_MS, BUBBLE_HARD_MS), 2);
-});
-
-const W = 320, H = 180, view = { x0: 0, y0: 18, x1: 212, y1: 162 }, COLS = [[255, 205, 110], [120, 200, 255]];
-const camAt = (C, at) => { const d = at.map((v, i) => v - C[i]), l = Math.hypot(...d), f = d.map((x) => x / l); let r = [f[1], -f[0], 0]; const rl = Math.hypot(...r); r = r.map((x) => x / rl); const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]]; return { C, f, r, u, cx: 106, cy: 90, foc: 184 }; };
-const spheres = [{ pos: [0, 0, 0], r: 4, fi: 0 }, { pos: [5, 2, 1], r: 3, fi: 1 }, { pos: [-4, 3, -1], r: 2.4, fi: 0 }];
-const render = (step, rows) => { const out = new Uint8ClampedArray(W * H * 4), sc = buildScene(spheres, COLS, camAt([2, -26, 9], [0, 0, 0]), { w: W, h: H }, view, {}); if (rows) for (const r of rows) renderScene(sc, 1, out, step, r); else renderScene(sc, 1, out, step); return out; };
-
-test('a coarse picture is scaled up smoothly: inside a bubble the 3x3 blocks are not flat, and the covered area is the fine picture\'s within 8%', () => {
-  const fine = render(1), c3 = render(3), c2 = render(2);
-  const cover = (o) => { let n = 0; for (let i = 3; i < o.length; i += 4) if (o[i]) n++; return n; };
-  assert.ok(Math.abs(cover(c3) - cover(fine)) < cover(fine) * 0.08, `${cover(c3)} against ${cover(fine)}`);
-  assert.ok(Math.abs(cover(c2) - cover(fine)) < cover(fine) * 0.05);
-  // the nearest upscale makes each 3x3 block (from the window's corner) one color; the smooth one does not
-  let blocks = 0, flat = 0;
-  for (let by = view.y0; by + 3 <= view.y1; by += 3) for (let bx = 0; bx + 3 <= view.x1; bx += 3) {
-    let all = true, same = true; const k0 = (by * W + bx) * 4;
-    for (let y = by; y < by + 3; y++) for (let x = bx; x < bx + 3; x++) { const k = (y * W + x) * 4; if (!c3[k + 3]) all = false; else if (c3[k] !== c3[k0] || c3[k + 1] !== c3[k0 + 1] || c3[k + 2] !== c3[k0 + 2] || c3[k + 3] !== c3[k0 + 3]) same = false; }
-    if (all) { blocks++; if (same) flat++; }
-  }
-  assert.ok(blocks > 100 && flat < blocks * 0.5, `${flat} flat of ${blocks} covered blocks`);
-});
-
-test('a picture drawn in pixel-row bands is the whole picture, byte for byte (step 1)', () => {
-  const whole = render(1), bands = [];
-  for (let y = view.y0; y < view.y1; y += 7) bands.push({ from: y, to: y + 7 });
-  assert.deepEqual(render(1, bands), whole);
 });

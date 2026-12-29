@@ -1,8 +1,8 @@
 // The galaxy map's faction bubbles, filled: where a faction's merged union closes round a pocket of empty space, or round a
 // gap narrower than the closing size, that space becomes the faction's territory (no inner surface drawn), and a foreign
 // faction's spheres inside it keep their own share, cut out by the same power diagram as everywhere else. Pure functions over
-// typed arrays (no canvas, no card): the processor's ray caster (bubbles3d.js) and the card's shader (gpu/bubbles-glsl.js) read
-// the same result.
+// typed arrays (no canvas, no card): the territory haze reads the result (render/haze.js hazeBlobs, on the card gpu/haze-gl.js); the glass
+// bubbles that first drew it were removed (docs/DECISIONS.md, 2026-12-29).
 //
 // The closing size w (BUBBLE_CLOSE, ?bubbleclose=) is the width of what is shut: an opening, a tunnel or a gap narrower than w
 // (the closing ball's radius rho is w / 2). The method, per faction and per cluster of its spheres that the closing could join
@@ -45,7 +45,7 @@ export const PLUG_REACH = 3; // how far (ly) from a pocket the space that seals 
 export const SLIVER_CELLS = 2; // K thinner than this many cells all through (against the open space) is dropped
 export const MIN_PIECE_LY3 = 1.5; // a bridge or plug with no pocket, smaller than this (ly^3), is not worth a surface
 export const MIN_POCKET_LY3 = 8; // a pocket smaller than this (ly^3: a void under about 2.5 ly across) is left as it is
-export const WALL_DEPTH = 1.5; // the depth (ly) inside K at which a wall in K is at its dimmest (bubbles3d.js wallAlpha's wd = 1)
+export const WALL_DEPTH = 1.5; // the depth (ly) inside K at which a wall in K is at its dimmest (the removed glass bubbles' wallAlpha's wd = 1)
 
 let closeLy = BUBBLE_CLOSE;
 /** The closing size now in force (ly): openings and gaps narrower than this are shut. */
