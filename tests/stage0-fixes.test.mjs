@@ -26,7 +26,7 @@ function stormy() {
   const T0 = rot(e1, ax, b.spin), T1 = rot(e2, ax, b.spin), la = (best.la * Math.PI) / 180, lo = (best.lo * Math.PI) / 180;
   const n = v3.norm(v3.add(v3.add(v3.mul(T0, Math.cos(la) * Math.cos(lo)), v3.mul(T1, Math.cos(la) * Math.sin(lo))), v3.mul(ax, Math.sin(la))));
   const east = v3.norm(v3.cross(n, [0, 0, 1])), f = east, r = v3.norm(v3.cross(f, n)), u = v3.cross(r, f);
-  return { scene, b, best, cam: { p: v3.add(b.c, v3.mul(n, b.R + 20)), f, r, u } };
+  return { scene, b, best, cam: { p: v3.add(b.c, v3.mul(n, b.R + 4)), f, r, u } }; // (4 km, not 20: the flashes are now placed in the decks (lightning3d.js), and from 20 km over the clouds most are past hearing (HEAR_KM))
 }
 
 test('the storm goes on undrawn: stormTick strikes and grows the bolts as drawing the clouds does, the same thunder', () => {

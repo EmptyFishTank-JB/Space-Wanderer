@@ -44,7 +44,7 @@ export const KINDS = {
   crawl: { share: 0.3, grid: { w: 56, h: 24, mode: 'crawl', eta: [1.0, 1.7], maxSteps: 300 }, span: [22, 55], speed: 100, estSteps: 150, strokes: [2, 4], gap: [0.07, 0.5], light: 4, bright: 0.85 },
   intra: { share: 0.3, grid: { w: 24, h: 26, mode: 'down', eta: [0.9, 1.5], maxSteps: 220 }, span: [4, 9], speed: 100, estSteps: 90, strokes: [3, 5], gap: [0.045, 0.5], light: 3, bright: 0.6 },
   down: { share: 0.32, grid: { w: 32, h: 48, mode: 'down', eta: [1.1, 2.4], maxSteps: 420 }, span: [22, 28], speed: 200, estSteps: 160, strokes: [2, 4], gap: [0.06, 0.45], light: 3.5, bright: 1 },
-  deep: { share: 0.08, grid: { w: 28, h: 30, mode: 'down', eta: [1.0, 1.8], maxSteps: 260 }, span: [10, 18], speed: 200, estSteps: 110, strokes: [2, 4], gap: [0.06, 0.45], light: 16, bright: 1.6 },
+  deep: { share: 0.08, grid: { w: 28, h: 30, mode: 'down', eta: [1.0, 1.8], maxSteps: 260 }, span: [8, 13], speed: 200, estSteps: 110, strokes: [2, 4], gap: [0.06, 0.45], light: 16, bright: 1.6 },
 };
 export const KIND_NAMES = Object.keys(KINDS);
 /** s: how fast a stroke's light falls (the channel's own ~100 µs, smeared by the eye and the frame: a stroke is bright for a frame, gone in four). */
@@ -118,7 +118,7 @@ export function newFlash({ seed, kind = null, OB, R, B, dist = null, toward = nu
     top = base + 2.5 + 1.5 * Rn();
     const toWater = water && Rn() < 0.22, foot = toWater ? water.mid + water.up * 0.4 : low.mid + low.up * (0.2 + 0.4 * Rn());
     len = top - foot;
-  } else top = (water ? water.mid + water.up * 0.3 : low.mid) + 0.3 * span * Rn();
+  } else top = (water ? water.mid + water.up * 0.5 : low.mid) + 0.2 * span * Rn(); // (within the water cloud)
   const eta = G.eta[0] + (G.eta[1] - G.eta[0]) * Rn();
   const st = boltStart({ w: G.w, h: G.h, eta, mode: G.mode, seed: (seed * 131 + 7) >>> 0, maxSteps: G.maxSteps });
   const plan = flashPlan(kind, seed);
