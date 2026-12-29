@@ -95,8 +95,22 @@ export const invert = (x) => { const Rt = [x.R[0], x.R[3], x.R[6], x.R[1], x.R[4
  */
 export function subInstance(I, R, s, t) {
   const sc = I.sc || 1, q = [I.q[0] - sc * t[0], I.q[1] - sc * t[1], I.q[2] - sc * t[2]];
-  return { ...I, q: RT(R, q), sc: sc * s, rows: [RT(R, I.rows[0]), RT(R, I.rows[1]), RT(R, I.rows[2])], L: RT(R, I.L), U: RT(R, I.U) };
+  if (R === ID) return child(I, q, sc * s, I.rows, I.L, I.U, I.dither || 0); // (a static chunk: only moved)
+  return child(I, RT(R, q), sc * s, [RT(R, I.rows[0]), RT(R, I.rows[1]), RT(R, I.rows[2])], RT(R, I.L), RT(R, I.U), I.dither || 0);
 }
+/**
+ * A child instance: the numbers the models pass reads (gpu-models.js packInstance, planScene), the parent's but for its frame. One literal of one shape:
+ * thousands are made a frame in a furnished hall, and the pass reads each one's forty numbers (a spread copy, or a prototype chain, is several times slower).
+ */
+function child(I, q, sc, rows, L, U, dither) {
+  return {
+    q, sc, rows, L, U, mode: I.mode, sw: I.sw || 0, bake: I.bake || 0, sun: I.sun, top: I.top, amb: I.amb, env: I.env, thrust: I.thrust || 0, charge: I.charge || 0,
+    dm: I.dm, fineAt: I.fineAt, gear: I.gear, dark: I.dark, pad: I.pad, lights: I.lights, excl: 0, amb0: I.amb0 || 0, inside: I.inside || 0, front: I.front || 0, fade: I.fade || 0,
+    dither, tint: I.tint, xf: 0, roll: I.roll || 0, steer: I.steer || 0, air: I.air || 0, near: I.near || 0, noPs: I.noPs || 0, sun0: I.sun0 || 0,
+  };
+}
+/** A child instance with a LOD crossfade's share. */
+const withDither = (I, dither) => child(I, I.q, I.sc, I.rows, I.L, I.U, dither);
 /** A sphere's box on the screen (pixels from the middle, y up: [x0, y0, x1, y1]), true where it reaches round the eye, or 'behind'. */
 export function sphereRect(I, c, r, view) {
   const sc = I.sc || 1, d = [c[0] * sc - I.q[0], c[1] * sc - I.q[1], c[2] * sc - I.q[2]], R = r * sc;
@@ -112,6 +126,16 @@ export function sphereRect(I, c, r, view) {
  * screen box it must reach into (a doorway it is seen through: sphereRect's units), or null for the whole view.
  */
 export function sphereSeen(I, c, r, view, minPx = GLB_BUDGET.minPx, rect = null) {
+  if (!rect || rect === true) {
+    // (the common case, with no doorway's box: the same test, with nothing made)
+    const sc = I.sc || 1, dx = c[0] * sc - I.q[0], dy = c[1] * sc - I.q[1], dz = c[2] * sc - I.q[2], R = r * sc, w = I.rows;
+    const z = w[2][0] * dx + w[2][1] * dy + w[2][2] * dz;
+    if (z < -R) return 'behind';
+    if (z - R < 0.05) return true;
+    const x = w[0][0] * dx + w[0][1] * dy + w[0][2] * dz, y = w[1][0] * dx + w[1][1] * dy + w[1][2] * dz, F = view.FOCAL, pr = (F * R) / (z - R), cx = (F * x) / z, cy = (F * y) / z;
+    if (cx + pr < -view.W / 2 || cx - pr > view.W / 2 || cy + pr < -view.H / 2 || cy - pr > view.H / 2) return 'off';
+    return (F * R) / z < minPx ? 'tiny' : true;
+  }
   const b = sphereRect(I, c, r, view);
   if (b === 'behind' || b === true) return b === true ? true : 'behind';
   const vw = [-view.W / 2, -view.H / 2, view.W / 2, view.H / 2], w = rect && rect !== true ? clipRect(vw, rect) : vw;
@@ -143,7 +167,7 @@ function assetItems(asset, I, ctx, items, { dither = 0, kit = null, pose = null,
   let drawn = 0, waiting = 0;
   const push = (Isub, e) => {
     if (!admit(ctx, e)) { waiting++; return; }
-    items.push({ I: dither ? { ...Isub, dither } : Isub, entry: e, blend: dither < 0 });
+    items.push({ I: dither ? withDither(Isub, dither) : Isub, entry: e, blend: dither < 0 });
     drawn++;
   };
   for (const c of asset.chunks) {
@@ -152,17 +176,20 @@ function assetItems(asset, I, ctx, items, { dither = 0, kit = null, pose = null,
     S.chunks++;
     push(subInstance(I, ID, 1, c.center), c.entry);
   }
-  const place = (mesh, x) => {
+  const place = (mesh, x, still) => {
     const M = kit && mesh.kit && kit.has(mesh.kit) ? kit.get(mesh.kit) : mesh;
-    for (const c of M.chunks) {
-      const ct = [0, 1, 2].map((k) => x.t[k] + x.s * Rv(x.R, c.center)[k]);
+    // (each chunk's middle in the set's frame: kept on a placement that never moves, worked out each frame for a posed part)
+    let cts = still && x._cts && x._ctsOf === M ? x._cts : null;
+    if (!cts) { cts = M.chunks.map((c) => { const v = Rv(x.R, c.center); return [x.t[0] + x.s * v[0], x.t[1] + x.s * v[1], x.t[2] + x.s * v[2]]; }); if (still) { x._cts = cts; x._ctsOf = M; } }
+    for (let j = 0; j < M.chunks.length; j++) {
+      const c = M.chunks[j], ct = cts[j];
       const v = sphereSeen(I, ct, c.radius * x.s, view, GLB_BUDGET.minPx, rect);
       if (v !== true) { if (v === 'tiny') S.tiny++; else S.culled++; continue; }
       S.instances++;
       push(subInstance(I, x.R, x.s, ct), c.entry);
     }
   };
-  for (const q of asset.instances) place(asset.meshes[q.mesh], q);
+  for (const q of asset.instances) place(asset.meshes[q.mesh], q, true);
   if (asset.parts.length) {
     const byName = new Map(asset.parts.map((p) => [p.name, p]));
     const worldOf = (p, seen = 0) => {
@@ -172,7 +199,7 @@ function assetItems(asset, I, ctx, items, { dither = 0, kit = null, pose = null,
       if (par && seen < 8) x = compose(compose(worldOf(par, seen + 1), invert(par)), x); // (riding on its parent as the parent is posed)
       return x;
     };
-    for (const p of asset.parts) place(asset.meshes[p.mesh], worldOf(p));
+    for (const p of asset.parts) { const posed = pose && (pose(p.base) || pose(p.name) || (p.parent && pose(byName.get(p.parent).base))); place(asset.meshes[p.mesh], posed ? worldOf(p) : p, !posed); }
   }
   return { drawn, waiting };
 }
