@@ -56,7 +56,7 @@ try {
   if (PERF) {
     const rows = [];
     for (const view of views) {
-      const o = { ...VIEWS[view], here: [0, 0, 0], bubbles: false, budget: 12000 + Object.keys(VIEWS).indexOf(view) * 2, frames: PERF };
+      const o = { ...VIEWS[view], here: [0, 0, 0], bubbles: false, landmarkStars: true, budget: 12000 + Object.keys(VIEWS).indexOf(view) * 2, frames: PERF };
       // (with the field stars and without, alternating runs of 4 frames in the same page, so the machine's own drift falls on both alike; a base
       // checkout without the field: 'off' is the same as 'on')
       const runs = { on: [], off: [] };
@@ -76,7 +76,7 @@ try {
   }
   for (const view of views) for (const mode of modes) {
     // (the budget the card's, 12,000, plus the view's place in the list: the harness keeps one star field a budget, and a field left from another view would fade out in this one)
-    const o = { ...VIEWS[view], ...MODES[mode], here: [0, 0, 0], bubbles: false, frames: 4, budget: 12000 + Object.keys(VIEWS).indexOf(view) * 2 + (mode === 'real' ? 1 : 0) };
+    const o = { ...VIEWS[view], ...MODES[mode], here: [0, 0, 0], bubbles: false, landmarkStars: true, frames: 4, budget: 12000 + Object.keys(VIEWS).indexOf(view) * 2 + (mode === 'real' ? 1 : 0) };
     await p.evaluate(([oo]) => window.stage3.shot('galaxy-whole', oo), [o]);
     const png = await p.locator('#c').screenshot(), file = path.join(OUT, `${view}-${mode}.png`);
     fs.writeFileSync(file, png);

@@ -219,7 +219,7 @@ import { crumbs } from './outfitmenu.js';
 import { drawMwGrid, drawMwSectors, drawMwSectorNames, drawMwLayer, drawMwRegions, drawMwMarks, gridLabel, landmarkAlpha, LANDMARK_C, commas, starRpx } from './galmw.js';
 import { constellations } from './constellations.js';
 import { arrowStep, arrowShapes, arrowShaft, arrowHits, arrowColor } from './maparrows.js';
-import { starLook, lookPixels, systemRadius, screenRadius, selRingRadius, SIZE_DEFAULT, POP_SCALE_DEFAULT, pickAt, strokeStem, drawFooting, stemReach, nameAlpha, hereGlyph, hereGlyphAt, bubbleSpheres, bubbleItems, bubbleStars, bubbleSet, setHash, bubbleOwners, STEM_RADIUS_DEFAULT, STAR_LEGEND, starSize, STAR_RADIUS, GLINT, setStarBudget, STAR_BUDGET_CPU } from './galview.js';
+import { starLook, lookPixels, systemRadius, screenRadius, selRingRadius, SIZE_DEFAULT, POP_SCALE_DEFAULT, pickAt, strokeStem, drawFooting, stemReach, nameAlpha, hereGlyph, hereGlyphAt, bubbleSpheres, bubbleItems, bubbleStars, bubbleSet, setHash, bubbleOwners, STEM_RADIUS_DEFAULT, STAR_LEGEND, starSize, STAR_RADIUS, GLINT, setStarBudget, STAR_BUDGET_CPU, gridFocusFade } from './galview.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], BLUE = [140, 190, 255], RED = [255, 110, 90];
 export const panel = (ctx, x, y, w, h, a = 0.82) => { rect(ctx, [4, 8, 10], x, y, w, h, a); rect(ctx, DIM, x, y, w, 1, 0.6); rect(ctx, DIM, x, y + h - 1, w, 1, 0.6); rect(ctx, DIM, x, y, 1, h, 0.6); rect(ctx, DIM, x + w - 1, y, 1, h, 0.6); };
@@ -638,8 +638,9 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   // the plane's grid: powers of ten, cross-faded with the zoom; its major lines' coordinates along the edges below
   const gridLines = [];
   const show = gal.show || {}, showGrid = show.grid !== false; // (the DISPLAY panel's switches: the grid, region names, constellations, the route, the marks)
-  if (showGrid) gridLines.push(...drawMwGrid(G, M.view, z0, proj));
-  if (show.sectors !== false) drawMwSectors(G, M.view, z0, proj); // (the sector boundaries, faint on the grid plane: both paths, G being the card's recorder under GPU)
+  let gridLabelA = 1;
+  if (showGrid) { const gl = drawMwGrid(G, M.view, z0, proj, 0.3, !!gx); gridLines.push(...gl); gridLabelA = gl.labelA ?? 1; } // (!!gx: the card's grid, galview.js gridTiersCard)
+  if (show.sectors !== false) drawMwSectors(G, M.view, z0, proj, 0.3, !!gx); // (the sector boundaries, faint on the grid plane: both paths, G being the card's recorder under GPU)
   flush(); // (the grid on the picture, before its labels)
   // each line's coordinate on the plane, where it runs out of the view: lines running up the screen at its foot, lines
   // running across it at its left edge, like a chart's axes (none over another)
@@ -663,19 +664,28 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     for (const L of gridLines) {
       const qs = L.pts.map(proj);
       let at = null, upward = null;
+      let atI = -1;
       for (let i = 0; i + 1 < qs.length && !at; i++) {
         const p = qs[i], q = qs[i + 1];
         if (!p || !q) continue;
         if (upward === null) upward = Math.abs(q.y - p.y) > Math.abs(q.x - p.x);
-        at = exitAt(p, q, upward ? 'foot' : 'left');
+        at = exitAt(p, q, upward ? 'foot' : 'left'); atI = i;
       }
       if (!at) continue;
+      // (on the card, the label fades with its set (one set at a time at the middle zooms) and with its line, by the distance from the focus where it leaves the view)
+      let la = gridLabelA;
+      if (gx) {
+        const p = qs[atI], q = qs[atI + 1], d2 = (q.x - p.x) ** 2 + (q.y - p.y) ** 2, t = d2 > 0 ? ((at.x - p.x) * (q.x - p.x) + (at.y - p.y) * (q.y - p.y)) / d2 : 0;
+        const A = L.pts[atI], B = L.pts[atI + 1], ex = A[0] + (B[0] - A[0]) * t - M.view.center[0], ey = A[1] + (B[1] - A[1]) * t - M.view.center[1];
+        la *= gridFocusFade(cam.dist, Math.hypot(ex, ey));
+      }
+      if (la < 0.08) continue;
       const tw = textWidth(L.label), bx = upward ? Math.round(at.x - tw / 2) : X0 + 1, by = upward ? Y1 - 7 : Math.round(at.y - 7);
       const box = [bx - 1, by - 1, tw + 2, 7];
       if (bx < 1 || bx + tw > MW - 2 || gBoxes.some((o) => box[0] < o[0] + o[2] + 2 && box[0] + box[2] + 2 > o[0] && box[1] < o[1] + o[3] && box[1] + box[3] > o[1])) continue;
       gBoxes.push(box);
-      rect(T, [2, 3, 7], box[0], box[1], box[2], box[3], 0.6);
-      text(T, L.label, bx, by, [80, 140, 120], 0.9);
+      rect(T, [2, 3, 7], box[0], box[1], box[2], box[3], 0.6 * la);
+      text(T, L.label, bx, by, [80, 140, 120], 0.9 * la);
     }
   }
   // the jump lanes: the hops between neighboring stars, faint; brighter where they meet the picked star
@@ -843,7 +853,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   }
   NAMED = namedNow;
   if (!lmFirst) drawMwMarks(T, gal, ui, proj, boxes);
-  if (show.sectorNames !== false) drawMwSectorNames(T, ui, M.view, z0, proj, boxes); // (the sectors' names at their centers, clear of the names above)
+  if (show.sectorNames !== false) drawMwSectorNames(T, ui, M.view, z0, proj, boxes, 14, !!gx); // (the sectors' names at their centers, clear of the names above)
   // the constellations' names, at the middle of each figure, where there's room (zoomed out enough to see a figure whole)
   if (figures.length && cam.dist > 60) for (const c of figures) {
     const mid3 = [0, 1, 2].map((i) => c.stars.reduce((a, st) => a + st.pos[i], 0) / c.stars.length), q = proj(mid3), label = c.name.toUpperCase();
@@ -909,7 +919,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   ctx.restore();
   if (full) { gx.flush(ctx, gx.top, WIN); gx.clipTo(null); } // (what went over the map in its window, scissored to it; the rest over the whole UI)
   text(T, `GALAXY MAP · ${realV ? 'REALISTIC · ' : ''}${gal.modeLabel ? `${gal.modeLabel.toUpperCase()} · ` : ''}${gal.here.name.toUpperCase()}`, 4, 3, GREEN);
-  text(T, `${commas(cam.dist)} LY OUT · GRID ${gridLabel(cam.dist)} LY · ${cam.focus.map((v) => Math.round(v)).join(', ')}${ui.vert ? ' · STICK: UP, DOWN' : ''}`, 4, 11, DIM);
+  text(T, `${commas(cam.dist)} LY OUT · GRID ${gridLabel(cam.dist, !!gx)} LY · ${cam.focus.map((v) => Math.round(v)).join(', ')}${ui.vert ? ' · STICK: UP, DOWN' : ''}`, 4, 11, DIM);
   if (gal.route) {
     const R = gal.route, left = R.left ?? R.jumps, l = `${R.mode === 'fastest' ? 'FASTEST' : R.mode === 'economical' ? 'ECONOMICAL' : 'ROUTE'} TO ${R.name.toUpperCase()}: ${left < R.jumps ? `${left}/${R.jumps} JUMPS LEFT` : `${R.jumps} JUMP${R.jumps === 1 ? '' : 'S'}`}, ${Math.round(R.ly)} LY, ${R.runsOutAt < 0 ? 'FUELED' : `FUEL FOR ${R.runsOutAt}`}`;
     text(T, cut(l, 52), 4, 19, AMBER);
