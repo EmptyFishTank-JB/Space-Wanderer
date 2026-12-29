@@ -29,6 +29,7 @@ import { bastionMesh } from './bastion.js';
 import { faunaMesh, faunaFade, faunaGlowFade, SPECIES } from './fauna.js';
 import { Herds, herdSpeciesOf, threatsOf } from './herds.js';
 import { boltStart, boltGrow, boltPhase, thunderOf, hiddenThunder } from './lightning.js';
+import { newFlash, flashStep, eachLit, lightsOf, lineOf, thunderOf3d, nearestKm, KINDS as FLASH_KINDS } from './lightning3d.js';
 import { cloudOffOf } from './weather.js';
 import { oceanStationMesh } from './oceanmesh.js';
 import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
@@ -52,7 +53,7 @@ import { rockOf, ROCK_NEAR } from './rocks.js';
 import { dryRock } from './gpu-terrain-dry-look.js';
 import { scatterWindow, scatterLayer, hasScatter } from './scatter.js';
 import { versionOf, TERRAIN_V2 } from './terrain-version.js';
-import { weatherOf, sampleAir, greatOf } from './atmosphere.js';
+import { weatherOf, sampleAir, greatOf, cloudBands } from './atmosphere.js';
 import { greatCenter, GREAT_ASPECT } from './greatstorm.js';
 import { auroraOf } from './aurora.js';
 import { GiantAir } from './haze.js';
@@ -1061,7 +1062,7 @@ export class SpaceRenderer {
     // (fade: how much of the painted sphere is left, high up: all of it at CLOUD_KM, none 180 km lower)
     const fx = clamp01((alt - (CLOUD_KM - 180)) / 180), fade = fx * fx * (3 - 2 * fx);
     this.airMarch(A, { w: W, h: H, focal: FOCAL, step: Math.max(2, Math.round(AIR_BLOCK * SCALE)), f: cam.f, r: cam.r, u: cam.u, O, T0, T1, T2, R: b.R, W: Wx, g: b.g || 24, mt, t, Ld, paint, flash: flashI, glowC: tex.glowC, limb, rim: atmo ? rimColor(b) : null, atmo, face: GF.look, fade, storms: () => stormFlashes(b, mt, t), bolts: () => this.bolts, flow: { GF, FR, tex }, aurora: auroraOf(b), key: `${b.id}:${b.seed}` }, b);
-    this.airFrame = { b, A, O, T0, T1, T2, alt, fade };
+    this.airFrame = { b, A, O, T0, T1, T2, alt, fade, cam };
     if (this.airDots) this.airDots.length = 0; else this.airDots = []; // (the specks drawn in it this frame: model, then airOver)
     if (this.airGlows) this.airGlows.length = 0; // (and the glows shed round the creatures with lights of their own)
   }
@@ -1159,6 +1160,9 @@ export class SpaceRenderer {
     const snd = { distKm: 1.5 + 11 * h(6) ** 1.5, turn: (h(7) - 0.5) * 2.6, seed: tick * 7 + (seed % 977) };
     this.thunder = this.thunder || [];
     if (this.thunder.length > 8) this.thunder.splice(0, this.thunder.length - 8); // (nobody listening: not kept)
+    // (in a giant's air, where the eye's place is known (storm: this.boltEye), a flash placed in the storm itself: lightning3d.js, docs/lightning/)
+    const E = this.boltEye;
+    if (E) { this.bolts.push({ ...newFlash({ seed: (tick * 131 + seed) >>> 0, OB: E.OB, R: E.R, B: E.B }), doneAt: null }); return; }
     if (kind < 0.15) { this.bolts.push({ sheet: true, doneAt: t }); this.thunder.push(hiddenThunder(snd.seed, snd.distKm + 4)); return; }
     const crawl = kind < 0.45;
     const st = boltStart(crawl ? { w: 56, h: 24, eta: 1.0 + 0.8 * h(1), mode: 'crawl', seed: tick * 131 + seed, maxSteps: 260 } : { w: 32, h: 48, eta: 1.0 + 1.5 * h(1), mode: 'down', seed: tick * 131 + seed, maxSteps: 420 });
@@ -1174,8 +1178,30 @@ export class SpaceRenderer {
   storm(b, o, here, alt) {
     const t = o.t || 0, tick = Math.floor(t * 8), stormy = Math.max(here.storm, here.clouds * 0.35);
     const strike = stormy > 0.15 && alt < 80 && hash(tick, 17, b.seed % 1000) < 0.05 * stormy;
+    this.boltEye = this.eyeInGiant(b, o.cam);
     if (strike && this.boltTick !== tick) { this.boltTick = tick; this.spawnBolt(tick, b.seed, t); }
-    return this.stepBolts(t);
+    const fl = this.stepBolts(t);
+    this.placeFlashes();
+    return fl;
+  }
+  /** The eye's place in a giant's air for its flashes (lightning3d.js): { OB (body-fixed km), R, B (its decks), f, r, u (the camera's axes, body-fixed) }. */
+  eyeInGiant(b, cam) {
+    const [e1, e2, ax] = b.basis, T0 = rotate(e1, ax, b.spin), T1 = rotate(e2, ax, b.spin), T2 = ax, O = v3.sub(cam.p, b.c);
+    const body = (v) => [v3.dot(v, T0), v3.dot(v, T1), v3.dot(v, T2)];
+    return { OB: body(O), R: b.R, B: cloudBands(weatherOf(b), b.g || 24), f: body(cam.f), r: body(cam.r), u: body(cam.u) };
+  }
+  /** Each 3D flash's lights this frame: q.lightsB (body-fixed, for the march) and q.line (its struck path's ends in the camera's axes, km: the models' light). */
+  placeFlashes() {
+    const E = this.boltEye;
+    if (!E) return;
+    const cam = (p) => { const d = [p[0] - E.OB[0], p[1] - E.OB[1], p[2] - E.OB[2]]; return [v3.dot(d, E.r), v3.dot(d, E.u), v3.dot(d, E.f)]; };
+    for (const q of this.bolts || []) {
+      if (!q.b3) continue;
+      if (!q.ph) { q.lightsB = null; q.line = null; continue; }
+      q.lightsB = lightsOf(q);
+      const [a, c] = lineOf(q);
+      q.line = [cam(a), cam(c)];
+    }
   }
   /**
    * The storm going on with nothing drawn (walking where no window shows, a kept picture behind the galaxy map): its
@@ -1196,6 +1222,20 @@ export class SpaceRenderer {
   stepBolts(t) {
     let flash = 0;
     for (const q of this.bolts || []) {
+      if (q.b3) {
+        // (a 3D flash: its leader and strokes by the clock; its thunder sent as its first stroke lands, from its channel's true distances)
+        const ph = flashStep(q, t);
+        if (!ph) continue;
+        if (ph.struck) {
+          q.doneAt = t;
+          const E = this.boltEye;
+          if (E) { q.near = nearestKm(q, E.OB); const th = thunderOf3d(q, E.OB); if (th) this.thunder.push(th); }
+        }
+        // (how much it lights the air round you: by how near its channel is)
+        const near = q.near ?? (this.boltEye ? nearestKm(q, this.boltEye.OB) : 10);
+        flash = Math.max(flash, ph.flash * FLASH_KINDS[q.kind].bright * Math.max(0.06, Math.min(1, 5 / (near + 1))));
+        continue;
+      }
       if (q.st && !q.st.done) { boltGrow(q.st, 10); if (q.st.done) { q.doneAt = t; this.thunder.push(thunderOf(q.st, q.snd)); } q.ph = { leader: 0.32, stroke: 0, flash: 0.05 }; }
       else { q.ph = boltPhase(t - q.doneAt, { leader: 0, stroke: q.sheet ? 0.1 : 0.08, after: q.sheet ? 0.35 : 0.5 }); if (!q.ph) q.over = true; }
       if (q.ph) flash = Math.max(flash, q.ph.flash);
@@ -1218,7 +1258,9 @@ export class SpaceRenderer {
       const p = col[k];
       col[k] = pack([(p & 255) + (238 - (p & 255)) * a, ((p >>> 8) & 255) + (230 - ((p >>> 8) & 255)) * a, ((p >>> 16) & 255) + (255 - ((p >>> 16) & 255)) * a]);
     };
+    const AF = this.airFrame, E = this.boltEye;
     for (const q of this.bolts || []) {
+      if (q.b3) { if (q.ph && AF && E) this.drawFlash3d(q, E, A, mask); continue; }
       if (!q.st || !q.ph) continue;
       far = q.snd ? q.snd.distKm : 5;
       const { cells, main } = q.st, ph = q.ph;
@@ -1236,6 +1278,38 @@ export class SpaceRenderer {
         }
       }
     }
+  }
+
+  /**
+   * A 3D flash on the processor's frame (lightning3d.js): each lit stretch projected and plotted a pixel wide, the struck path's stroke wider, hidden behind anything solid drawn
+   * nearer and dimmed by the cloud before it (A.through at its distance). E: the eye's place (eyeInGiant).
+   */
+  drawFlash3d(q, E, A, mask) {
+    const col = this.R.color, dep = this.R.depth, S = q.segs, d0 = [q.C[0] - E.OB[0], q.C[1] - E.OB[1], q.C[2] - E.OB[2]];
+    const cam = (v) => [v3.dot(v, E.r), v3.dot(v, E.u), v3.dot(v, E.f)], c0 = cam(d0), ce = cam(q.e), cs = cam(q.s), cn = cam(q.n);
+    const at = (o) => [0, 1, 2].map((i) => c0[i] + ce[i] * S[o] + cs[i] * S[o + 1] + cn[i] * S[o + 2]);
+    const plot = (x, y, a, zm, dk) => {
+      x = Math.round(x); y = Math.round(y);
+      if (a <= 0.01 || x < 0 || y < 0 || x >= W || y >= H) return;
+      const k = y * W + x;
+      if (dep[k] * zm > 1.0005 && !(mask && mask[k])) return;
+      if (A) a *= A.through(x, y, dk);
+      if (a > 1) a = 1;
+      const p = col[k];
+      col[k] = pack([(p & 255) + (238 - (p & 255)) * a, ((p >>> 8) & 255) + (230 - ((p >>> 8) & 255)) * a, ((p >>> 16) & 255) + (255 - ((p >>> 16) & 255)) * a]);
+    };
+    eachLit(q, (o, L, hw) => {
+      const a = at(o), b = at(o + 3);
+      if (a[2] < 0.002 || b[2] < 0.002) return;
+      const x0 = W / 2 + (FOCAL * a[0]) / a[2], y0 = H / 2 - (FOCAL * a[1]) / a[2], x1 = W / 2 + (FOCAL * b[0]) / b[2], y1 = H / 2 - (FOCAL * b[1]) / b[2];
+      const n = Math.min(400, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1))), wide = hw > 4 && L > 0.5;
+      const zm = (a[2] + b[2]) * 500, dk = Math.hypot((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+      for (let s = 0; s <= n; s++) {
+        const x = x0 + ((x1 - x0) * s) / n, y = y0 + ((y1 - y0) * s) / n;
+        plot(x, y, L, zm, dk);
+        if (wide) { plot(x + 1, y, L * 0.5, zm, dk); plot(x - 1, y, L * 0.35, zm, dk); }
+      }
+    });
   }
 
   /**

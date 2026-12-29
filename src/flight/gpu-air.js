@@ -146,7 +146,7 @@ export function boltSegments(bolts, cap = 4096) {
   const data = new Float32Array(cap * 8);
   let n = 0;
   for (const q of bolts || []) {
-    if (!q.st || !q.ph) continue;
+    if (!q.st || !q.ph || q.b3) continue; // (a 3D flash is drawn by its own pass: gpu-lightning-draw.js)
     const far = q.snd ? q.snd.distKm : 5, { cells, main } = q.st, ph = q.ph;
     for (let i = 1; i < cells.length && n < cap; i++) {
       const c = cells[i], p = cells[c.parent], onMain = main && main.has(i);
@@ -199,6 +199,7 @@ export function boltLights(bolts, view, out = new Float32Array(AL_VEC4 * 4)) {
   for (const q of bolts || []) {
     const ph = q.ph;
     if (!ph || !(ph.flash > 0)) continue;
+    if (q.b3) { if (q.line) lights.push({ a: q.line[0], b: q.line[1], k: ph.flash }); continue; } // (a 3D flash: its struck path where it is, render.js placeFlashes)
     if (!q.st) { sheet = Math.max(sheet, ph.flash); continue; }
     const w = q.cw * q.st.w, h = q.ch * q.st.h, far = q.snd ? q.snd.distKm : 5, along = h >= w;
     const at = (x, y) => { const dx = (x - cx) / fo, dy = -(y - cy) / fo, z = far / Math.sqrt(1 + dx * dx + dy * dy); return [dx * z, dy * z, z]; };
@@ -248,8 +249,10 @@ export function flashSources(Fm, bolts, view, storm = 0, out = new Float32Array(
   const B = Fm.B, R = Fm.R, OB = Fm.OB, list = [], deck = R + B.deck.mid;
   const push = (p, range, k) => { const d = Math.hypot(p[0] - OB[0], p[1] - OB[1], p[2] - OB[2]); list.push({ p, range, k, rank: k * range / (20 + d) }); };
   for (const s of (Fm.storms ? Fm.storms() : [])) push([s[0] * deck, s[1] * deck, s[2] * deck], Math.min(260, Math.sqrt(2 * s[3]) * R), s[4] * 1.4);
+  // (a 3D flash's own lights, where it is in the cloud: lightning3d.js lightsOf, render.js placeFlashes)
+  for (const q of bolts || []) if (q.b3 && q.lightsB) for (const L of q.lightsB) { push(L.p, L.range, L.k); list[list.length - 1].rank += 100; } // (first claim on the slots: the flash you see)
   if (bolts && view) {
-    const { al, n } = boltLights(bolts, view), T0 = Fm.T0, T1 = Fm.T1, T2 = Fm.T2, { f, r, u } = view.cam;
+    const { al, n } = boltLights(bolts.filter((q) => !q.b3), view), T0 = Fm.T0, T1 = Fm.T1, T2 = Fm.T2, { f, r, u } = view.cam;
     for (let i = 0; i < n; i++) {
       const o = (1 + 2 * i) * 4, x = (al[o] + al[o + 4]) / 2, y = (al[o + 1] + al[o + 5]) / 2, z = (al[o + 2] + al[o + 6]) / 2;
       const w = [0, 1, 2].map((c) => f[c] * z + r[c] * x + u[c] * y);

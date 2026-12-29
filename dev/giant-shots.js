@@ -11,6 +11,7 @@ import { weatherOf, greatOf, cloudBands } from '../src/flight/atmosphere.js';
 import { auroraOf, auroraField } from '../src/flight/aurora.js';
 import { MW1_SEED } from '../src/space/world.js';
 import { boltGrow } from '../src/flight/lightning.js';
+import { newFlash, flashStep } from '../src/flight/lightning3d.js';
 import { gpuAir } from '../src/flight/gpu-air-draw.js';
 import { iceGiantAt, keepNextWorld, releaseNextWorlds } from '../src/space/authored.js';
 import { ringGeom } from '../src/render/celestial.js';
@@ -143,12 +144,34 @@ const VIEWS = {
   archhigh: { alt: 30, lat: 25, lonOff: 0.3, pitch: -0.45 }, // (over the high veil: the arch in a clear sky)
   between: { alt: -20, lat: 20, lonOff: 0.3, yaw: 1.2, pitch: 0.2 },
   water: { alt: -47, lat: 20, lonOff: 0.3, yaw: 1.2, pitch: 0.28 },
+  // the lightning at night (docs/lightning/: tools/lightning-shots.mjs): between the decks, inside the main deck, over it, at the Sagan Spire's height, down at the water deck
+  nbetween: { alt: -20, lat: 20, lonOff: 2.9, yaw: 1.2, pitch: 0.0 },
+  nbetweenup: { alt: -20, lat: 20, lonOff: 2.9, yaw: 1.2, pitch: -0.45 },
+  ninside: { alt: 2, lat: 20, lonOff: 2.9, yaw: 1.2, pitch: 0.05 },
+  ntops: { alt: 25, lat: 20, lonOff: 2.9, yaw: 1.2, pitch: 0.9 },
+  nspire: { alt: 18, lat: 20, lonOff: 2.9, yaw: 1.2, pitch: 0.5 },
+  nwater: { alt: -47, lat: 20, lonOff: 2.9, yaw: 1.2, pitch: 0.4 },
 };
 const POST = { gpu: true, frame: true, air: true, leftovers: true, airLight: true, fog: false, shafts: true, dof: 0, shadows: true, detail: true, tone: 'filmic' };
 const renderers = {};
 const cv = Object.assign(document.createElement('canvas'), { width: W0, height: H0 });
 document.body.appendChild(cv);
 
+/**
+ * A 3D flash (lightning3d.js) put in front of the camera for a picture: fo { kind, dist (km, level), seed, age (s after its first stroke lands; negative: before, in its leader) }.
+ * Returns the clock to draw it at (every frame of the shot drawn at that one moment), the renderer's own strikes held off.
+ */
+function flashAt(r, cam, G, fo) {
+  const E = r.eyeInGiant(G.b, cam), born = 100;
+  r.bolts = []; r.thunder = [];
+  const q = { ...newFlash({ seed: fo.seed ?? 7, kind: fo.kind || 'down', OB: E.OB, R: E.R, B: E.B, dist: fo.dist ?? 8, toward: E.f }), doneAt: null };
+  r.bolts.push(q);
+  let t = born;
+  while (q.strikeAt == null && t < born + 5) { flashStep(q, t); t += 1 / 240; }
+  const at = q.strikeAt + (fo.age ?? 0.004);
+  q.over = false;
+  return at;
+}
 function strike(r, t, giant) {
   r.thunder = [];
   for (let tick = 3000; tick < 3300; tick++) {
@@ -178,9 +201,11 @@ async function shot(name, o = {}) {
   }
   const cam = camAt(G, V), t = 40;
   const frames = (o.warm ?? 2) + (o.reps ?? 3);
+  const fo = o.flash || (V.bolt ? { kind: 'down', dist: 25 } : null), ft = fo ? flashAt(r, cam, G, fo) : null;
   for (let i = 0; i < frames; i++) {
-    const tt = t + i / 60, vel = V.vel ? v3.mul(cam.f, V.vel / 1000) : [0, 0, 0];
-    if (V.bolt) strike(r, tt, G.b); else r.bolts = [];
+    const tt = ft ?? t + i / 60, vel = V.vel ? v3.mul(cam.f, V.vel / 1000) : [0, 0, 0];
+    if (ft != null) r.boltTick = Math.floor(tt * 8); // (the flash put there alone: the storm's own strikes held off for the picture)
+    else if (V.bolt) strike(r, tt, G.b); else r.bolts = [];
     const t0 = performance.now();
     r.render(ctx, { scene: G.scene, sky: G.sky, cam, t: tt, wt: G.wt + tt * 40, craft: null, models: [], lamps: [], spots: [], rocks: [], beams: [], cockpit: null, orbits: false, halos: false, figures: false, rounds: [], impacts: [], booms: [], vel, post }, 1);
     ctx.getImageData(0, 0, 1, 1); // (waits for the card: the time is the whole frame's)

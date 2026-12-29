@@ -1,0 +1,109 @@
+// Mavis 1102's 3D lightning (docs/lightning/), pictured with the game's own flight renderer on the card at render scale 1 (dev/giant-shots.html, 320 x 180):
+//   a strip of one bolt over time (its leader, the stroke, each re-strike and the dim between), and single frames of each kind from inside the storm, between the decks,
+//   over the decks and at the Sagan Spire's height. Each picture's frame time (the median of a few) and the frame's syncs and readbacks as the game counts them.
+//
+//   node tools/lightning-shots.mjs [--out docs/lightning] [--only strip|views] [--reps 3]
+//   --realgpu (or SW_REAL_GPU=1): the machine's own card (tools/browser-launch.mjs); else SwiftShader, whose times say only how the work is spread.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { encodePng, decodePng } from './png.mjs';
+import { loadChromium, launchOptions, realGpu } from './browser-launch.mjs';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const args = process.argv.slice(2);
+const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
+const outDir = path.resolve(opt('--out', path.join(ROOT, 'docs/lightning'))), only = opt('--only', null), reps = +opt('--reps', 3);
+fs.mkdirSync(outDir, { recursive: true });
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.css': 'text/css' };
+const srv = http.createServer((req, res) => {
+  const u = decodeURIComponent(new URL(req.url, 'http://x').pathname), file = path.join(ROOT, u === '/' ? 'index.html' : u);
+  if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
+  fs.readFile(file, (err, buf) => {
+    if (err) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
+    res.end(buf);
+  });
+});
+await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+const chromium = await loadChromium(), real = realGpu(args), browser = await chromium.launch(launchOptions(real));
+const p = await (await browser.newContext({ viewport: { width: 1000, height: 600 } })).newPage();
+const errors = [];
+p.on('pageerror', (e) => errors.push(e.message));
+p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+await p.goto(`http://127.0.0.1:${srv.address().port}/dev/giant-shots.html?gpu=1`);
+await p.waitForFunction(() => window.giantShotsReady, null, { timeout: 240000 });
+
+const save = (name, url) => { const f = path.join(outDir, `${name}.png`); fs.writeFileSync(f, Buffer.from(url.split(',')[1], 'base64')); return f; };
+/** One picture: view (giant-shots VIEWS name), flash { kind, dist, seed, age }. Returns { file, ms, readbacks, syncs, segs, plan }. */
+async function shot(name, view, flash) {
+  const r = await p.evaluate(async ([view, flash, reps]) => {
+    const o = await window.giantShots.shot(`mavis:${view}`, { flash, reps, warm: 1 });
+    const R = window.giantShots.renderers.mavis, q = R.bolts && R.bolts[0];
+    return { ...o, segs: R.stats.flashSegs || 0, plan: q && q.plan ? q.plan.strokes.map((s) => s.t) : null, kind: q && q.kind, lead: q && q.hitStep ? q.hitStep / q.rate : null, len: q && q.len };
+  }, [view, flash, reps]);
+  if (r.error) throw new Error(`${name}: ${r.error}`);
+  const file = save(name, r.url);
+  return { file, ms: r.ms, readbacks: r.readbacks, syncs: r.syncs, segs: r.segs, plan: r.plan, lead: r.lead, len: r.len };
+}
+const rows = [];
+const log = (name, r, what) => { rows.push({ name, ...r }); console.log(`${name.padEnd(28)} ${r.ms.toFixed(1).padStart(7)} ms  segs ${String(r.segs).padStart(4)}  readbacks ${r.readbacks ?? '-'}  ${what}`); };
+
+// ── the strip: one bolt down from the main deck, seen from between the decks, over time ──
+if (!only || only === 'strip') {
+  const base = { kind: 'down', dist: 20, seed: 11 };
+  const first = await shot('strip-probe', 'nbetween', { ...base, age: 0.004 });
+  fs.unlinkSync(first.file);
+  const st = first.plan, lead = first.lead;
+  const ages = [-0.66 * lead, -0.33 * lead, -0.05 * lead, 0.004, 0.035, 0.07];
+  for (let i = 1; i < st.length; i++) ages.push(st[i] - 0.02, st[i] + 0.004, st[i] + 0.04);
+  const files = [];
+  let k = 0;
+  for (const a of ages) {
+    const nm = `strip-${String(++k).padStart(2, '0')}`, r = await shot(nm, 'nbetween', { ...base, age: a });
+    log(nm, r, `age ${(a * 1000).toFixed(0)} ms from the first stroke (leader ${(lead * 1000).toFixed(0)} ms, ${r.len.toFixed(1)} km; strokes at ${st.map((x) => (x * 1000).toFixed(0)).join(', ')} ms)`);
+    files.push(r.file);
+  }
+  // (the strip as one picture: 4 across, each 320 x 180)
+  const imgs = files.map((f) => decodePng(fs.readFileSync(f))), cols = 4, w = imgs[0].w, h = imgs[0].h, rowsN = Math.ceil(imgs.length / cols);
+  const out = { w: w * cols, h: h * rowsN, data: new Uint8Array(w * cols * h * rowsN * 4) };
+  imgs.forEach((im, i) => {
+    const ox = (i % cols) * w, oy = Math.floor(i / cols) * h;
+    for (let y = 0; y < h; y++) out.data.set(im.data.subarray(y * w * 4, (y + 1) * w * 4), ((oy + y) * out.w + ox) * 4);
+  });
+  fs.writeFileSync(path.join(outDir, 'strip.png'), encodePng(out));
+  for (const f of files) fs.unlinkSync(f);
+  console.log(`strip: ${path.join(outDir, 'strip.png')} (${files.length} frames, left to right, top to bottom)`);
+}
+
+// ── the kinds, from where you'd see them ──
+if (!only || only === 'views') {
+  const V = [
+    ['night-between-down', 'nbetween', { kind: 'down', dist: 18, seed: 5, age: 0.004 }, 'night, between the decks (-20 km): a bolt from the main deck down to the NH4SH deck, the first stroke'],
+    ['night-between-crawl', 'nbetweenup', { kind: 'crawl', dist: 12, seed: 8, age: 0.004 }, 'night, between the decks: a crawler along the main deck\'s base overhead'],
+    ['night-between-crawl-leader', 'nbetweenup', { kind: 'crawl', dist: 12, seed: 8, age: -0.25 }, 'the same crawler 250 ms before its stroke: its leader creeping out'],
+    ['night-inside-intra', 'ninside', { kind: 'intra', dist: 2.5, seed: 3, age: 0.004 }, 'night, inside the main deck (+2 km): an intra-cloud flash, the cloud lit from inside'],
+    ['night-inside-down', 'ninside', { kind: 'down', dist: 6, seed: 4, age: 0.004 }, 'night, inside the main deck: a bolt 6 km off, hidden but for its light'],
+    ['night-tops-intra', 'ntops', { kind: 'intra', dist: 22, seed: 6, age: 0.004 }, 'night, over the decks (+25 km): an intra-cloud flash under the tops: a glow'],
+    ['night-tops-deep', 'ntops', { kind: 'deep', dist: 70, seed: 9, age: 0.004 }, 'night, over the decks: a deep flash in the water deck, glowing up through everything'],
+    ['night-spire-crawl', 'nspire', { kind: 'crawl', dist: 36, seed: 12, age: 0.004 }, 'night, at the Sagan Spire\'s height (+18 km): a crawler under the tops'],
+    ['night-water-deep', 'nwater', { kind: 'deep', dist: 30, seed: 2, age: 0.004 }, 'night, down at the water deck (-47 km): a deep flash'],
+    ['day-between-down', 'between', { kind: 'down', dist: 18, seed: 5, age: 0.004 }, 'by day, between the decks: the same bolt'],
+    ['day-flash', 'flash', null, 'by day, the old flash view (+6 km), now a 3D bolt 25 km off'],
+    ['night-between-quiet', 'nbetween', { kind: 'down', dist: 7, seed: 5, age: 2 }, 'night, between the decks, the flash over (the cost without)'],
+  ];
+
+  const OFF = new Set(['night-between-crawl', 'night-inside-intra', 'night-inside-down', 'night-tops-intra', 'night-tops-deep', 'night-spire-crawl', 'night-water-deep']);
+  for (const [nm, view, flash, what] of V) {
+    log(nm, await shot(nm, view, flash), what);
+    // (and the same view with the flash over, to see what it lit)
+    if (OFF.has(nm)) log(`${nm}-off`, await shot(`${nm}-off`, view, { ...flash, age: 3 }), 'the same, the flash over');
+  }
+}
+fs.writeFileSync(path.join(outDir, 'shots.json'), JSON.stringify({ real, rows: rows.map(({ file, ...r }) => ({ ...r, file: path.relative(outDir, file) })) }, null, 1));
+console.log(real ? 'the machine\'s own card' : 'SwiftShader (not a card: times are not the game\'s)');
+if (errors.length) console.log(`page errors:\n${[...new Set(errors)].join('\n')}`);
+await browser.close();
+srv.close();
