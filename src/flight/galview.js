@@ -340,7 +340,7 @@ export function gridFocusFade(dist, rr) {
  * from the focus: the lines' fade, gridTiers' own 0.6..1 of ext close in, eased to gridFocusFade's at the middle zooms).
  */
 export function gridTiersCard(dist) {
-  const m = gridCardMix(dist), old = gridTiers(dist), d = Math.max(1, dist), far = 1 - 0.55 * smoothstep(10000, 140000, dist);
+  const m = gridCardMix(dist), old = gridTiers(dist), d = Math.max(1, dist), far = 1 - 0.3 * smoothstep(10000, 140000, dist); // (held a little stronger than gridTiers' far tail: the whole galaxy's one set as strong as the processor's major set there)
   const byS = new Map(old.map((g) => [g.s, g])), k = Math.floor(Math.log10(d)), spacings = new Set(old.map((g) => g.s));
   if (m > 0) for (let e = k - 2; e <= k + 1; e++) if (e >= 0 && 10 ** e <= GRID_CARD.top) spacings.add(10 ** e);
   const out = [];
