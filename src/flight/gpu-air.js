@@ -158,7 +158,7 @@ export function boltSegments(bolts, cap = 4096, out = null) {
       if (a <= 0.01) continue;
       const o = n * 8;
       data[o] = q.rx + (p.ox + 0.5) * q.cw; data[o + 1] = q.ry + (p.oy + 0.5) * q.ch; data[o + 2] = q.rx + (c.ox + 0.5) * q.cw; data[o + 3] = q.ry + (c.oy + 0.5) * q.ch;
-      data[o + 4] = a; data[o + 5] = onMain && ph.stroke > 0.4 ? 1 : 0; data[o + 6] = far;
+      data[o + 4] = a; data[o + 5] = onMain && ph.stroke > 0.4 ? 1 : 0; data[o + 6] = far; data[o + 7] = 0; // (the last written too: a kept buffer holds last frame's)
       n++;
     }
   }
