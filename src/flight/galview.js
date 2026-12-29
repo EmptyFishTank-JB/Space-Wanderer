@@ -568,10 +568,10 @@ export const bubbleRadius = (pop) => (pop > 1e3 ? BUBBLE_MIN + 0.9 * Math.log10(
  * with a faction, and in the Milky Way view bright enough (vis); the system you're in too when it isn't among the
  * stars and the filter lets it through (gal.hereShown). -> [{ pos, faction, pop }]
  */
-export const bubbleStars = (gal, mw) => gal.stars.filter((s) => s.inhabited && s.faction && !(s.filtered ?? s.hidden) && (!mw || (s.vis ?? 1) > 0.25));
+export const bubbleStars = (gal, mw) => gal.stars.filter((s) => !s.isHere && s.inhabited && s.faction && !(s.filtered ?? s.hidden) && (!mw || (s.vis ?? 1) > 0.25));
 export function bubbleItems(gal, mw, stars = bubbleStars(gal, mw)) {
   const items = stars.map((s) => ({ pos: s.pos, faction: s.faction, pop: s.pop || 0 }));
-  if (gal.here.faction && gal.hereShown !== false && !gal.stars.some((s) => s.id === gal.here.id)) items.push({ pos: gal.here.pos, faction: gal.here.faction, pop: gal.here.pop });
+  if (gal.here.faction && gal.hereShown !== false && !gal.stars.some((s) => s.id === gal.here.id && !s.isHere)) items.push({ pos: gal.here.pos, faction: gal.here.faction, pop: gal.here.pop });
   return items;
 }
 /**
@@ -583,7 +583,7 @@ export function bubbleItems(gal, mw, stars = bubbleStars(gal, mw)) {
 let BSET = null;
 const SPH = new WeakMap(); // (each settled star's sphere, kept while its population, faction and place stand: a set that changes by a few stars makes only theirs)
 export function bubbleSet(gal, mw, stars = bubbleStars(gal, mw), hereIn = null) {
-  const h = gal.here, addHere = !!(h.faction && gal.hereShown !== false && !(hereIn ?? gal.stars.some((s) => s.id === h.id))), P = BSET, n = stars.length;
+  const h = gal.here, addHere = !!(h.faction && gal.hereShown !== false && !(hereIn ?? gal.stars.some((s) => s.id === h.id && !s.isHere))), P = BSET, n = stars.length;
   let same = !!P && P.n === n && P.addHere === addHere && (!addHere || (P.hp === h.pos && P.hf === h.faction && P.hpop === h.pop));
   if (same) for (let i = 0; i < n; i++) { const s = stars[i], e = P.ent[i]; if (!e || s !== P.stars[i] || s.pop !== e.pop || s.faction !== e.fac || s.pos !== e.sp.pos) { same = false; break; } }
   if (same) return P.set;

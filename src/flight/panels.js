@@ -175,7 +175,7 @@ function starsById(gal) {
   const D = starDeckNow(), wk = [...want].join('|');
   if (D && D.frame === BYID.frame + 1 && D.epoch === BYID.epoch && BYID.want === wk && BYID.stars === gal.stars.length) { BYID.frame = D.frame; return BYID.m; }
   for (const s of gal.mwAt || []) if (want.has(s.id) && !m.has(s.id)) m.set(s.id, s); // (the drawn ones first: most stops are among them)
-  if (m.size < want.size) for (const s of gal.stars) if (want.has(s.id) && !m.has(s.id)) m.set(s.id, s);
+  if (m.size < want.size) for (const s of gal.stars) if (!s.isHere && want.has(s.id) && !m.has(s.id)) m.set(s.id, s); // (your own system's pickable record (isHere) is not a drawn star: where you are is drawn and sized as before)
   if (D && [...m.values()].every((s) => D.has(s))) Object.assign(BYID, { frame: D.frame, epoch: D.epoch, want: wk, stars: gal.stars.length, m }); else BYID.frame = -2;
   return m;
 }
@@ -937,7 +937,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     if (gal.selHint) text(T, gal.selHint, 218 + SX, (gal.filter ? H - 45 : H - 24) + 1, gal.selHint.includes('CLEAR') ? RED : AMBER);
   } else text(T, 'PICK A STAR', 218 + SX, 18, DIM);
   if (gal.filter && !gal.fp && !gal.bm && !gal.rs && !gal.search) wrap(`FILTER: ${gal.filter}`.toUpperCase(), 24).slice(0, 3).forEach((l, i, a) => text(T, l, 218 + SX, H - 18 - (a.length - i) * 7, AMBER));
-  if (!gal.stars.length) text(T, 'NO STARS HERE', 8, 24, DIM);
+  if (!gal.stars.some((s) => !s.isHere)) text(T, 'NO STARS HERE', 8, 24, DIM);
   if (realV) drawStarLegend(T, 4, H - 17);
   const lines = hints || ['WASD MOVE  R/F UP, DOWN  Q/E T/G OR DRAG TURN  WHEEL ZOOM  TAB PANELS  O MODE  I DISPLAY  N ROUTE  V VIEW', 'CLICK PICK (AGAIN: UNPICK, HOLD: ROUTE)  X CLEAR  2 ITS SYSTEM  H YOU  M MARKS  / SEARCH  3 CLOSE'];
   lines.forEach((l, i) => text(T, sep(l), 4, H - 15 + i * 7, DIM));

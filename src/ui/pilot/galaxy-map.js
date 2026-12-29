@@ -166,7 +166,7 @@ export function galaxyMapOps(pl) {
       starInfo.set(s.id, base);
     }
     const coords = `${s.pos.map((v) => v.toFixed(1)).join(', ')} LY`;
-    const lines = [base.name, cls.label || s.cls, coords, s.reach ? `${s.d.toFixed(1)} ly · ${Math.ceil(s.fuel * 100)}% of a tank` : `${s.d.toFixed(1)} ly · out of range`, `Sector: ${sectorOf(s.pos).name}`, ...base.rest]; // (the sector it lies in: src/flight/sectors.js)
+    const lines = [base.name, cls.label || s.cls, coords, s.id === pl.session.scene.sys.id ? 'You are here' : s.reach ? `${s.d.toFixed(1)} ly · ${Math.ceil(s.fuel * 100)}% of a tank` : `${s.d.toFixed(1)} ly · out of range`, `Sector: ${sectorOf(s.pos).name}`, ...base.rest]; // (the sector it lies in: src/flight/sectors.js)
     if (pl.session.ship.fuel < s.fuel && s.reach) lines.push('Not enough fuel');
     if (inCrossRange(s.d) && s.id !== pl.session.scene.sys.id) lines.splice(4, 0, `Gravity cross (J): about ${mmss(standardSeconds(s.d))}, ${Math.ceil(crossNeed(s.d, tankK()) * 100)}% of a tank`); // (within the gravity drive's reach: gravity-cross.js)
     return { name: base.name, lines };
@@ -258,13 +258,21 @@ export function galaxyMapOps(pl) {
       }
       s.vis = 1; s.exempt = true;
     }
+    // your own system: among the stars too (last), so it is picked like any other (the sight, a click on its dot or its foot, the keys, the
+    // search) and its facts fill the side panel; its dot, stem, foot, cross and name are drawn as yours (panels.js), not again as a star's (galmw.js)
+    {
+      let st = null;
+      try { st = starById(seed, sc.sys.id, data.space); } catch { st = null; }
+      const h = mwRec(st || { id: sc.sys.id, pos: sc.sys.pos, cls: sc.sys.cls || (sc.sys.star && sc.sys.star.cls) || 'G' });
+      h.vis = 1; h.exempt = true; h.isHere = true; stars.push(h);
+    }
     const MM = mapMode();
     // (what a filter or a mode hides is hidden, Sol, the pick and the jump too, stem, name, bubble and emblem with it; only a stop of the plotted route stays drawn, so the route's line isn't broken)
     const stops = new Set(pl.session.route ? pl.session.route.stops.map((x) => x.id) : []);
     for (const s of stars) { s.filtered = hiddenOnMap(F, MM, s); s.onRoute = stops.has(s.id); s.hidden = s.filtered && !s.onRoute; s.mcolor = MM.mode === 'default' ? null : modeColor(MM, s, modeCtx); }
     let sel = pl.panel.selId ? stars.findIndex((s) => s.id === pl.panel.selId) : -1;
     // (none picked yet: the nearest to you, once the stars round you have come in)
-    if (sel < 0 && stars.length && !pl.panel.selId && !pl.panel.unpicked && mwField.f.complete) { sel = stars.reduce((b, s, i) => (s.d < stars[b].d ? i : b), 0); pl.panel.selId = stars[sel].id; mapGo(focusFor(stars[sel].pos, stars[sel].id === 'real:sol'), null, stars[sel].id === 'real:sol'); } // (the grid glides under it, as under any pick)
+    if (sel < 0 && stars.length > 1 && !pl.panel.selId && !pl.panel.unpicked && mwField.f.complete) { sel = stars.reduce((b, s, i) => (!s.isHere && (stars[b].isHere || s.d < stars[b].d) ? i : b), 0); pl.panel.selId = stars[sel].id; mapGo(focusFor(stars[sel].pos, stars[sel].id === 'real:sol'), null, stars[sel].id === 'real:sol'); } // (the grid glides under it, as under any pick)
     pl.panel.sel = sel;
     // names: where the spec writes them (round the grid's center close in), and always the pick's and the jump's
     for (const s of stars) {
@@ -290,7 +298,7 @@ export function galaxyMapOps(pl) {
       lanes = pl.panel.lanes.list;
     }
     const pv = sel >= 0 && !pl.panel.fp && !pl.panel.bm ? routePreview(stars[sel]) : null;
-    return { here: here0(), hereShown: hereShown(F), ...mapExtras(F, MM), stars, range: pl.jumpRange(), fuelRange, shown: stars.filter((s) => !s.hidden && s.vis > 0.05).length, route: routeView(), lanes, preview: pv && !pv.error ? pv : null,
+    return { here: here0(), hereShown: hereShown(F), ...mapExtras(F, MM), stars, range: pl.jumpRange(), fuelRange, shown: stars.filter((s) => !s.isHere && !s.hidden && s.vis > 0.05).length, route: routeView(), lanes, preview: pv && !pv.error ? pv : null,
       mw: { view: v, tier, planeZ: v.planeZ, macro: macroAlpha(cam.dist), stems: 1, stemR: stemRadius(), markR: markRadius(), marker: marker(), laneA, marks: MW_MARKS, loading: !mwField.f.complete } };
   }
   /** The galaxy map's camera, each frame: moved over the plane and up and down, turned round its focus, zoomed; gliding where it's been sent. */
@@ -342,8 +350,8 @@ export function galaxyMapOps(pl) {
   function mapPick(x, y, src = 'pad', onStars = false) {
     const best = starAt(x, y, onStars);
     if (!best) return pl.say('No star there', 1.2);
-    // on the picked star again: a hold plots (or clears) its route, a tap lets it go (your own system: let go at once)
-    if (pl.panel.selId === best.id) { if (best.id === pl.session.scene.sys.id) return unpick(); return startHold(best, src); }
+    // on the picked star again: a hold plots (or clears) its route, a tap lets it go (your own system as well: held, it says you are there)
+    if (pl.panel.selId === best.id) return startHold(best, src);
     pl.panel.selId = best.id;
     pl.panel.stepFrom = null;
     centerOn(best); // the camera glides to the picked star, the crosshair onto it
@@ -412,8 +420,7 @@ export function galaxyMapOps(pl) {
   /** Begin holding on the picked star: plotting a route to it, or clearing the route that goes there. */
   function startHold(s, src) {
     if (!s) return;
-    if (s.id === pl.session.scene.sys.id) return pl.say('You are here', 1.2);
-    const action = pl.session.route && pl.session.route.to === s.id ? 'clear' : 'plot';
+    const action = s.id === pl.session.scene.sys.id ? 'here' : pl.session.route && pl.session.route.to === s.id ? 'clear' : 'plot'; // ('here': no route to where you are; a tap still lets it go)
     pl.panel.hold = { id: s.id, t0: pl.now(), src, action, k: 0, done: false };
   }
   /** The hold, each frame: a tap lets the star go; let go partway and nothing happens; held its second, the route is plotted (or cleared). */
@@ -427,7 +434,8 @@ export function galaxyMapOps(pl) {
     if (h.k < 1) return;
     h.done = true;
     const s = pl.panel.gal && pl.panel.gal.stars.find((x) => x.id === h.id);
-    if (h.action === 'clear') clearRoute();
+    if (h.action === 'here') pl.say('You are here: no route to plot', 1.4);
+    else if (h.action === 'clear') clearRoute();
     else if (s) { if (!s.lines) Object.assign(s, starLines({ ...s.raw, d: s.d, fuel: s.fuel, reach: s.reach })); setJump(s); sound.play('beep', { k: 0.8 }); }
   }
   /**
@@ -658,6 +666,7 @@ export function galaxyMapOps(pl) {
   const routeView = () => (pl.session.route ? routeProgress(pl.session.route, pl.session.scene.sys.id, pl.session.ship.fuel) : null);
   /** Plot a route to a star (one jump if it's in reach), and set its first hop as the jump. */
   function setJump(s, opts = {}) {
+    if (s && s.id === pl.session.scene.sys.id) return pl.say('You are here: no route to plot', 1.4); // (your own system can be picked; a route or a cross to it is refused)
     if (opts.cross) return setCross(s);
     const sc = pl.session.scene, seed = pl.session.seed;
     const r = routeTo(s);

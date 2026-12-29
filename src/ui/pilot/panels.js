@@ -239,7 +239,8 @@ export function panelsOps(pl) {
       pl.panel.gal.stemR = pl.stemRadius(); pl.panel.gal.markR = pl.markRadius(); pl.panel.gal.marker = pl.marker();
       pl.panel.gal.t = pl.session.t;
       pl.panel.gal.marks = bookmarkedSystems(profile);
-      pl.panel.gal.hold = pl.panel.hold && !pl.panel.hold.done ? { id: pl.panel.hold.id, k: pl.panel.hold.k, action: pl.panel.hold.action } : null;
+      pl.panel.gal.hold = pl.panel.hold && !pl.panel.hold.done && pl.panel.hold.action !== 'here' ? { // (no PLOTTING ring on where you are: nothing to plot)
+        id: pl.panel.hold.id, k: pl.panel.hold.k, action: pl.panel.hold.action } : null;
       {
         const sel = pl.panel.gal.stars[pl.panel.sel], hk = pad.connected ? labelOf('map.choose') : 'ENTER';
         pl.panel.gal.selHint = sel && sel.id !== pl.session.scene.sys.id ? `HOLD ${hk}: ${pl.session.route && pl.session.route.to === sel.id ? 'CLEAR ROUTE' : 'PLOT ROUTE'}` : null;

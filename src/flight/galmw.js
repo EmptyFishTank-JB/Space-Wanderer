@@ -192,6 +192,13 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0, fine = null) {
   let over = null, overD = MAP_PICK_R;
   for (const s of gal.stars) {
     s.at = null; s.foot = null; s.rpx = 0;
+    if (s.isHere) { // (your own system: drawn as yours by panels.js; here only placed, its foot and its dot, so the sight, the mouse and the keys pick it)
+      if (s.hidden) continue;
+      const ft = proj.xyz ? proj.xyz(s.pos[0], s.pos[1], z0) : proj([s.pos[0], s.pos[1], z0]), q = proj(s.pos);
+      if (inWin(ft)) { s.foot = [ft.x, ft.y]; footList.push(s); const dd = Math.hypot(ft.x - ocx, ft.y - ocy); if (dd < overD) { overD = dd; over = s; } }
+      if (inWin(q)) s.at = [q.x, q.y];
+      continue;
+    }
     let stemmed = false, footR = 0, slot = -1;
     const isJ = jumpTo && s.id === jumpTo.id, keep = s.exempt || s === sel || isJ, k = keep ? 1 : s.vis;
     if (deck) { const i = (slot = deck.slot(s)); if (deck.changed(i, s)) deckStatic(deck, i, s, realV, popK); deck.k[i] = s.hidden || k < 0.02 ? 0 : keep ? -1 : k; }
@@ -305,7 +312,7 @@ export function deckFallback(rec, gal, ui, jumpTo, proj) {
   const R = { gpu: rec, x0: 0, y0: v.top, w: Math.max(1, Math.round(v.MW)), h: Math.max(1, Math.round(v.bottom - v.top)), smooth: true };
   for (const s of gal.stars) {
     const isJ = jumpTo && s.id === jumpTo.id, keep = s.exempt || s === sel || isJ, k = keep ? 1 : s.vis;
-    if (s.hidden || k < 0.02) continue;
+    if (s.isHere || s.hidden || k < 0.02) continue; // (your own system: panels.js draws it)
     const q = proj(s.pos);
     if (!(q && q.x > -4 && q.x < v.MW + 4 && q.y > 14 && q.y < v.H)) continue;
     const c = s.mcolor ? (s.reach ? s.mcolor : mix(s.mcolor, [40, 40, 50], 0.3)) : s.reach ? s.color : mix(s.color, [40, 40, 50], 0.6);
