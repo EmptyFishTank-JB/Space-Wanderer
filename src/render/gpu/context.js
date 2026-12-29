@@ -7,6 +7,7 @@ import { chooseRenderer, urlRenderer, SOFTWARE_GPU } from './choose.js';
 import { zModeFor, colorModeFor } from './frame.js';
 import { drainGl } from './gl-check.js';
 import { report as reportBackend } from './backend-ui.js';
+import { watchGl } from './readback-watch.js';
 import { instrumentGl, setBuildLabel, diagEvent, diagSlice, diag, diagSkips } from './diagnostics.js';
 import { skipFor, storeSkip, clearSkips, hashText, featureName, skippedNote } from './skips.js';
 
@@ -98,6 +99,7 @@ export function gpuDevice() {
     if (!gl) continue;
     // (zMode: how the shared frame holds depth, 'float' where the card renders to float textures, else 'bytes': frame.js)
     try { instrumentGl(gl); } catch { /* (the builds timed: diagnostics.js; not worth a card) */ }
+    watchGl(gl); // (its readbacks and waits counted into the frame's own counts: readback-watch.js)
     const d = { gl, canvas, probe: probeOf(gl), rendererTrue: rawRendererName(gl), lost: false, generation, zMode: zModeFor(gl, typeof location !== 'undefined' ? location.search : '') };
     d.colorMode = colorModeFor(gl, d.zMode, typeof location !== 'undefined' ? location.search : ''); // ('hdr': the shared frame's color is RGBA16F; else 'ldr', RGBA8: frame.js)
     // Lost (the driver reset it: on Windows a TDR after a shader ran too long, or the card was unplugged): marked so and the generation moves on, so whatever was built on it is built again by its owner

@@ -15,6 +15,9 @@ import * as UI from './ui.js';
 import { gridContext } from '../flight/hudfont.js';
 import { drawPicture, filmSettings, filmPlan, menuLook, MENU_FX } from './film.js';
 import { speedPost, radialBlur, speedPostOn } from './speedpost.js';
+import { frameBegin, frameEnd, noteReadback, cpuContext } from './gpu/readback-watch.js';
+/** Frames in a row the card's frame may leave the picture's effects undone before the picture moves to a canvas kept in memory for the processor to do them (app.js frame). */
+export const CARD_MISS_FRAMES = 3;
 import { gfx, gfxAll, autoScale, quantOf, live as gfxLive, gpuFrameOk } from './graphics.js';
 import { gpuDecide, gpuFrameWanted, frameState, gpuFrameTook } from './gpu/context.js';
 import { gpuPost } from './gpu/post-gl.js';
@@ -40,6 +43,9 @@ export function renderFeed(ctx, feedId, m, director) {
 export class TerrariumRenderer {
   constructor({ canvas, runner, data, cameras, onFeedChange, onFrame }) {
     this.canvas = canvas;
+    // (the page's canvas made first here, and said never to be read often: the card's picture is put on it by drawImage every frame, a copy on the card only while the browser keeps
+    // the canvas there, and a canvas whose reading is left undecided can be moved to the processor by the browser after a read, every copy then a readback: the readback hunt)
+    try { canvas.getContext('2d', { willReadFrequently: false }); } catch { /* a stand-in canvas */ }
     this.runner = runner;
     this.data = data;
     this.cameras = cameras;
@@ -117,7 +123,8 @@ export class TerrariumRenderer {
         if (drawnAt !== null && ts - drawnAt < every - 1) return;
         drawnAt = drawnAt !== null && ts - drawnAt < every * 2 ? drawnAt + every : ts;
       }
-      try { this.frame(); } catch (err) { console.error('terrarium: render error', err); }
+      frameBegin(); // (the frame's readbacks and waits counted from here: readback-watch.js)
+      try { this.frame(); } catch (err) { console.error('terrarium: render error', err); } finally { frameEnd(); }
     };
     requestAnimationFrame(frame);
   }
@@ -126,7 +133,8 @@ export class TerrariumRenderer {
     const p = (this.pics ||= {})[name];
     if (p && p.canvas.width === w && p.canvas.height === h && p.cpu === cpu) return p;
     const canvas = makeCanvas(w, h);
-    return (this.pics[name] = { canvas, ctx: canvas.getContext('2d', cpu ? { willReadFrequently: true } : undefined), cpu });
+    // (not cpu: said so, so the browser keeps it on the card whatever reads it: the card's picture goes into it with no trip back)
+    return (this.pics[name] = { canvas, ctx: canvas.getContext('2d', { willReadFrequently: !!cpu }), cpu });
   }
   /**
    * The render scale AUTO has picked (dynamic resolution): looked at again every second and a half, a step down when
@@ -152,7 +160,9 @@ export class TerrariumRenderer {
   picturePasses(pic, s, q = null, only = false, done = null) {
     const bloom = !only && !(done && done.bloom) && gfx('bloom'), fxaa = !only && !(done && done.fxaa) && gfx('aa') === 'fxaa', sharp = !only && !(done && done.sharpen) && gfx('sharpen');
     if (!bloom && !fxaa && !sharp && !q) return;
-    const x = pic.getContext('2d'), w = pic.width, h = pic.height, img = x.getImageData(0, 0, w, h), S = (this.postScratch ||= {});
+    const x = pic.getContext('2d'), w = pic.width, h = pic.height, S = (this.postScratch ||= {});
+    if (!cpuContext(x)) noteReadback('cardReads', 'the picture\'s effects read a canvas on the card (app.js picturePasses)');
+    const img = x.getImageData(0, 0, w, h);
     if (bloom) bloomPass(img.data, w, h, bloomOptions(bloom, s), S);
     if (fxaa) fxaaPass(img.data, w, h, S);
     if (sharp) sharpenPass(img.data, w, h, SHARPEN_OPTIONS, S);
@@ -170,6 +180,7 @@ export class TerrariumRenderer {
     // (a cut, to another place or view: the picture's 8 × 8 likeness changed a lot, and the last frame's let go, so
     // the old scene never fades out over the new)
     const tiny = this.pic('mbTiny', 8, 8, true);
+    if (!cpuContext(x)) noteReadback('cardToCpu', 'the motion blur\'s likeness of a canvas on the card (app.js motionBlur)');
     tiny.ctx.drawImage(pic, 0, 0, 8, 8);
     const sig = tiny.ctx.getImageData(0, 0, 8, 8).data;
     let diff = 0;
@@ -245,11 +256,16 @@ export class TerrariumRenderer {
     // the palette and the dither, on the 3D (walking or flying: the cameras' own pictures are left as they are)
     let quant = this.walk && this.walk.on ? quantOf() : null;
     // (read back for the picture's own effects: kept in memory then, not on the graphics card; what the card did to the last frame needs none)
-    const pf = this.gpuFxPrev || {}, frameOn = gpuFrameWanted(gfxLive.renderer);
-    const cpu = !!((gfx('bloom') && !pf.bloom) || (gfx('aa') === 'fxaa' && !pf.fxaa) || (gfx('sharpen') && !pf.sharpen) || (quant && !(this.gpuQuantPrev || pf.quant)));
+    const pf = this.gpuFxPrev || {}, frameOn = gpuFrameWanted(gfxLive.renderer), quant0 = quant;
+    const fxMissing = (d, qd) => !!((gfx('bloom') && !d.bloom) || (gfx('aa') === 'fxaa' && !d.fxaa) || (gfx('sharpen') && !d.sharpen) || (quant0 && !(qd || d.quant)));
+    // (a frame or two whose card frame left them undone (a pass that failed, a frame the processor drew, the first frames) keeps the card's canvas: the effects are left out of
+    // those frames, not the card's picture read back for them and copied into a processor canvas the frame after; CARD_MISS_FRAMES in a row and the canvas in memory is taken,
+    // as when the card does none of them (walking with no flight under way, the processor's renderer))
+    const cardEnds = frameOn && !!(this.walk && this.walk.on) && !!gpuPost();
+    const cpu = fxMissing(pf, this.gpuQuantPrev) && !(cardEnds && (this.fxMiss || 0) < CARD_MISS_FRAMES);
     // (with the card's frame ending the picture and nothing to be read back, the picture's canvas is one the browser keeps on the card: the frame is put on it and the film look
     // reads it with no trip through the processor. this.fb is kept in memory for the effects and cameras that read it, so copying the card's picture onto it would be a readback a frame)
-    const onCard = !cpu && !!(this.walk && this.walk.on) && frameOn && !!gpuPost(), own = onCard ? this.pic('card', this.fb.width, this.fb.height) : { canvas: this.fb, ctx: this.fbx };
+    const onCard = !cpu && cardEnds, own = onCard ? this.pic('card', this.fb.width, this.fb.height) : { canvas: this.fb, ctx: this.fbx };
     let g = own.ctx, fb = own.canvas;
     // a picture held still (behind the pause screen and the screens off it, the galaxy map): the scene draws its 3D a
     // few frames and then leaves it undrawn, the kept picture shown instead, until a setting, the window or the scale
@@ -286,6 +302,8 @@ export class TerrariumRenderer {
     }
     const fxd = frameState.fxDone; // (what the flight's frame did on the card this frame)
     this.gpuFxPrev = fxd;
+    const undone = fxMissing(fxd || {}, frameState.quantDone); // (effects wanted that the card did not do this frame)
+    this.fxMiss = undone ? (this.fxMiss || 0) + 1 : 0;
     frameState.fx = null;
     const held = this.hold.end(hold);
     this.holding = held !== 'none';
@@ -305,9 +323,13 @@ export class TerrariumRenderer {
       const mb = !!gfx('motionBlur');
       // (the card did the trail too: the processor's kept picture is let go, so a frame of the processor's never lays a stale one over its own)
       const mbDone = !!(fxd && fxd.motionBlur);
-      this.picturePasses(fb, hi ? rs : 1, mb && !mbDone ? null : quant, false, fxd);
-      if (mbDone) this.prevPic = null; else this.motionBlur(fb, dt);
-      if (mb && !mbDone && quant) this.picturePasses(fb, 1, quant, true);
+      // (the picture on a canvas the card holds (the card's frame ended it) and something the card left undone: left out of this frame; doing it here would read the card's picture back)
+      if (onCard && !cpuContext(fb.getContext('2d')) && (undone || (mb && !mbDone))) { this.prevPic = null; this.fxSkipped = (this.fxSkipped || 0) + 1; }
+      else {
+        this.picturePasses(fb, hi ? rs : 1, mb && !mbDone ? null : quant, false, fxd);
+        if (mbDone) this.prevPic = null; else this.motionBlur(fb, dt);
+        if (mb && !mbDone && quant) this.picturePasses(fb, 1, quant, true);
+      }
       // the speeder's lens: a radial blur at the picture's edges (canvas copies, so the processor's picture and the card's alike), growing with its speed (src/flight/speedfx.js)
       if (speedPostOn() && this.walk && this.walk.on) radialBlur(fb, speedPost.blur);
       if (held === 'keep') {

@@ -26,6 +26,8 @@ import { quantTables } from '../post.js';
 import { TONE, shoulderS } from '../tone.js';
 import { pack } from '../../walk/raster.js';
 import { sizedPair } from './size-pair.js';
+/** A program's uniform location, looked up once and kept on the program (the per-frame passes set their uniforms through it: no lookup a frame). */
+const uLoc = (gl, p, n) => { const m = p.__loc || (p.__loc = new Map()); let l = m.get(n); if (l === undefined) { l = gl.getUniformLocation(p, n); m.set(n, l); } return l; };
 
 /** The texture units: the frame's color and depth, then a layer's two textures, then the palette's three. */
 export const UNITS = { c: 0, z: 1, lc: 2, lz: 3, t0: 4, t1: 5, t2: 6 };
@@ -468,7 +470,7 @@ export class GpuCompose {
     for (const r of B.runs) {
       const src = r.disc ? B.discs : B.pts, count = r.to - r.from, prog = this.prog[r.disc ? 'disc' : 'pts'];
       gl.useProgram(prog);
-      gl.uniform2f(gl.getUniformLocation(prog, 'uSize'), w, h);
+      gl.uniform2f(uLoc(gl, prog, 'uSize'), w, h);
       gl.bufferData(gl.ARRAY_BUFFER, src.subarray(r.from * 8, r.to * 8), gl.STREAM_DRAW);
       const inst = r.disc ? 1 : 0;
       gl.vertexAttribDivisor(0, inst); gl.vertexAttribDivisor(1, inst);
@@ -499,8 +501,8 @@ export class GpuCompose {
     F.counts.uploads++; F.counts.px += w * h; F.picture?.('canvas');
     this.pass(F, 'overlay', [0, h - 1], (g, p) => {
       this.bindLayer(T.ov, null);
-      g.uniform1i(g.getUniformLocation(p, 'uMode'), mode === 'add' ? 0 : 1);
-      g.uniform4f(g.getUniformLocation(p, 'uSeen'), seen ? seen.x : 0, seen ? seen.y : 0, seen ? seen.iz : 0, seen ? 1 : 0);
+      g.uniform1i(uLoc(g, p, 'uMode'), mode === 'add' ? 0 : 1);
+      g.uniform4f(uLoc(g, p, 'uSeen'), seen ? seen.x : 0, seen ? seen.y : 0, seen ? seen.iz : 0, seen ? 1 : 0);
     });
     this.last.overlays++;
   }
@@ -511,14 +513,14 @@ export class GpuCompose {
   overlayTex(F, tex, mode) {
     this.pass(F, 'overlay', [0, F.h - 1], (g, p) => {
       this.bindLayer(tex, null);
-      g.uniform1i(g.getUniformLocation(p, 'uMode'), mode === 'add' ? 0 : 1);
-      g.uniform4f(g.getUniformLocation(p, 'uSeen'), 0, 0, 0, 0);
+      g.uniform1i(uLoc(g, p, 'uMode'), mode === 'add' ? 0 : 1);
+      g.uniform4f(uLoc(g, p, 'uSeen'), 0, 0, 0, 0);
     });
     this.last.overlays++;
   }
   /** The picture moved by (jx, jy) pixels, what's uncovered black. */
   shift(F, jx, jy) {
-    this.pass(F, 'shift', [0, F.h - 1], (g, p) => g.uniform2i(g.getUniformLocation(p, 'uShift'), jx, jy));
+    this.pass(F, 'shift', [0, F.h - 1], (g, p) => g.uniform2i(uLoc(g, p, 'uShift'), jx, jy));
   }
   /** The tables of a palette and dither on the card (made once each). */
   tables(q) {
@@ -534,7 +536,7 @@ export class GpuCompose {
   }
   /** The filmic tone curve over the whole picture (src/render/tone.js: u = toneUniform's [exposure, desat, 0, 0]), before the palette. */
   tone(F, u) {
-    this.pass(F, 'tone', [0, F.h - 1], (g, p) => g.uniform4f(g.getUniformLocation(p, 'uT'), u[0], u[1], u[2], u[3]));
+    this.pass(F, 'tone', [0, F.h - 1], (g, p) => g.uniform4f(uLoc(g, p, 'uT'), u[0], u[1], u[2], u[3]));
     return true;
   }
   /** The palette and the dither (q: { palette, dither }, graphics.js quantOf's), over the whole picture. */
@@ -543,7 +545,7 @@ export class GpuCompose {
     if (!t) return false;
     this.pass(F, 'quant', [0, F.h - 1], (g, p) => {
       for (const [u, tex] of [[UNITS.t0, t.a], [UNITS.t1, t.t || t.a], [UNITS.t2, t.c || t.a]]) { g.activeTexture(g.TEXTURE0 + u); g.bindTexture(g.TEXTURE_2D, tex); }
-      g.uniform4i(g.getUniformLocation(p, 'uQ'), t.kind, t.mask, t.shift, 0);
+      g.uniform4i(uLoc(g, p, 'uQ'), t.kind, t.mask, t.shift, 0);
     });
     const g = this.gl;
     for (const u of [UNITS.t0, UNITS.t1, UNITS.t2]) { g.activeTexture(g.TEXTURE0 + u); g.bindTexture(g.TEXTURE_2D, null); }
@@ -563,7 +565,7 @@ export class GpuCompose {
     gl.activeTexture(gl.TEXTURE0 + UNITS.c);
     gl.bindTexture(gl.TEXTURE_2D, F.read().color);
     gl.useProgram(this.prog.present);
-    gl.uniform2i(gl.getUniformLocation(this.prog.present, 'uSize'), w, h);
+    gl.uniform2i(uLoc(gl, this.prog.present, 'uSize'), w, h);
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindTexture(gl.TEXTURE_2D, null);

@@ -12,7 +12,7 @@
 /** The probe: installed with addInitScript before the game. window.__hunt: { on, sites: { key: { kind, api, site, inFrame, outFrame, frames } }, frames, start(), stop(), report() }. */
 export function huntProbe() {
   if (window.__hunt) return;
-  const H = (window.__hunt = { on: false, sites: {}, frames: 0, inFrame: false, frameNo: 0, perFrame: [], cur: null, console: [] });
+  const H = (window.__hunt = { t0: 0, on: false, sites: {}, frames: 0, inFrame: false, frameNo: 0, perFrame: [], cur: null, console: [] });
   const where = () => {
     const s = (new Error().stack || '').split('\n').slice(2), got = [];
     for (const l of s) {
@@ -26,7 +26,8 @@ export function huntProbe() {
   const note = (kind, api, extra = '') => {
     if (!H.on) return;
     const site = where(), key = `${kind} ${api}${extra ? ` [${extra}]` : ''} @ ${site}`;
-    const r = H.sites[key] || (H.sites[key] = { kind, api, extra, site, inFrame: 0, outFrame: 0, frames: 0, lastFrame: -1 });
+    const r = H.sites[key] || (H.sites[key] = { kind, api, extra, site, inFrame: 0, outFrame: 0, frames: 0, lastFrame: -1, firstAt: Math.round(performance.now() - H.t0), lastAt: 0 });
+    r.lastAt = Math.round(performance.now() - H.t0);
     if (H.inFrame) { r.inFrame++; if (r.lastFrame !== H.frameNo) { r.frames++; r.lastFrame = H.frameNo; } if (H.cur) H.cur[kind] = (H.cur[kind] || 0) + 1; } else r.outFrame++;
   };
   const isCard = (c) => !!(c && (c.__hGl || c.__hCard));
@@ -70,7 +71,7 @@ export function huntProbe() {
     const was = H.inFrame; H.inFrame = true;
     try { cb(ts); } finally { H.inFrame = was; }
   });
-  H.start = () => { H.sites = {}; H.frames = 0; H.perFrame = []; H.cur = {}; H.on = true; };
+  H.start = () => { H.t0 = performance.now(); H.sites = {}; H.frames = 0; H.perFrame = []; H.cur = {}; H.on = true; };
   H.stop = () => { H.on = false; if (H.cur) H.perFrame.push(H.cur); H.cur = null; return H.report(); };
   H.report = () => {
     const rows = Object.values(H.sites).map(({ lastFrame, ...r }) => r).sort((a, b) => b.inFrame - a.inFrame || b.outFrame - a.outFrame);

@@ -476,7 +476,7 @@ export class GpuTerrain {
     this.totals.fresh += queue.length; this.totals.frames++;
     if (gl.isContextLost()) return false;
     if (!Fr.end(R, box)) return false;
-    const err = glError(this, gl, `${box[2]}x${box[3]}`);
+    const err = glError(this, gl, 'terrain');
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the unified terrain`);
     return true;
   }

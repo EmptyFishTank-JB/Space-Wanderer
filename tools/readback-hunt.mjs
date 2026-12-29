@@ -2,11 +2,14 @@
 // can bring something back from the card or make the page wait for it wrapped (tools/readback-hunt-lib.mjs huntProbe), each call's site counted, inside the game's frame and
 // outside it; the page's console and the browser's own log (GL driver messages: "GPU stall due to ReadPixels") kept beside them.
 //
-//   node tools/readback-hunt.mjs [--only climb,station,descent,galaxy] [--secs 60] [--realgpu] [--json out.json] [--strict]
+//   node tools/readback-hunt.mjs [--only climb,station,descent,galaxy] [--secs 60] [--realgpu] [--json out.json] [--strict] [--trace 12]
 //     climb    Mavis 1102's deep air: the ship hung at -30 km, nose up 70 degrees, W and Space held, the boost tapped whenever ready (tools/climb-probe.mjs's climb)
 //     station  a station approach: the ship 3 km out on the station's axis, drifting in at 120 m/s
 //     descent  Earth: the ship at 25 km diving 30 degrees under the horizon at 1.2 km/s
 //     galaxy   the galaxy map open over open flight
+//     --trace N  also a Chrome trace of each scene's first N seconds: the browser's own ReadPixels and readbacks (a copy of the card's canvas into a canvas the browser keeps
+//                on the processor, a getImageData of one it keeps on the card: nothing in the page sees those) and its command buffer's waits, per frame; and chrome://gpu's
+//                feature status (whether 2D canvases are on the card: where they are not, every drawImage of the card's canvas into one is a ReadPixels)
 //     --strict  exit 1 when any scene's frames made a readback, or waited on the card (getError, finish, a sync, a query), in more than one frame
 // SwiftShader by default (frame times are SwiftShader's); --realgpu: the machine's Chrome on its card (tools/browser-launch.mjs).
 import http from 'node:http';
@@ -21,6 +24,7 @@ import { MW1_SEED } from '../src/space/world.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
+const TRACE = +opt('--trace', 0);
 const ONLY = opt('--only', 'climb,station,descent,galaxy').split(',').filter(Boolean), SECS = +opt('--secs', 60), REAL = realGpu(args), JSON_OUT = opt('--json', null), STRICT = args.includes('--strict');
 const MAVIS = mavisEntry(MW1_SEED, loadData().space);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/json', '.bin': 'application/octet-stream' };
@@ -46,7 +50,7 @@ async function open(system) {
   await ctx.addInitScript(huntProbe);
   const p = await ctx.newPage();
   p.setDefaultTimeout(600000);
-  p.console = [];
+  p.console = []; p.timeline = [];
   p.on('pageerror', (e) => { p.console.push(`pageerror: ${e.message.slice(0, 200)}`); });
   p.on('console', (m) => { const t = m.text(); if ((m.type() === 'error' || m.type() === 'warning' || /stall|ReadPixels|GL Driver|WebGL/i.test(t)) && p.console.length < 300) p.console.push(`${m.type()}: ${t.slice(0, 300)}`); });
   await p.goto(`${base}/?skipmenu=1&system=${encodeURIComponent(system)}&renderer=gpu&gpuframe=1&credits=250000`);
@@ -74,6 +78,12 @@ const putOver = (p, q) => p.evaluate(async (q) => {
   pl.dev.setView('ship', q.view || 'chase');
 }, q);
 
+/** The counting started (and the browser's trace of the first seconds, with --trace, alongside the scene's own steps). */
+async function startCounting(p) {
+  await p.evaluate(() => window.__hunt.start());
+  if (p.traceAt) { p.tracing = traced(p, p.traceAt).catch((e) => ({ error: e.message.slice(0, 120) })); p.traceAt = 0; }
+}
+
 const SCENES = {
   climb: {
     system: MAVIS.id,
@@ -81,13 +91,16 @@ const SCENES = {
       await p.evaluate(() => window.__pilot.devOcean({ mode: 'ground' }));
       await putOver(p, { body: MAVIS.body, lat: 0.2, lon: 1.4, alt: -30, pitch: 70 * Math.PI / 180, spd: 0 });
       await sleep(1500);
-      await p.evaluate(() => window.__hunt.start());
+      await startCounting(p);
       await hold(p, ['w', ' ']);
       const t0 = Date.now();
       while (Date.now() - t0 < SECS * 1000) {
         await sleep(1000);
         const b = await p.evaluate(() => +(window.__pilot.session.ship.boostT || 0)).catch(() => 1);
         if (!(b > 0)) await p.keyboard.press('Tab').catch(() => {});
+        const st = await SCENES.climb.state(p).catch(() => null), ms = await p.evaluate(() => Math.round(performance.now() - window.__hunt.t0)).catch(() => 0);
+        if (st) { p.timeline.push({ ms, ...st }); if (p.timeline.length % 30 === 0) console.log(`  ${Math.round(ms / 1000)} s: ${JSON.stringify(st)}`); }
+        if (st && st.altKm > 105) break;
       }
       await hold(p, []);
     },
@@ -106,7 +119,7 @@ const SCENES = {
         pl.dev.setView('ship', 'chase');
       });
       await sleep(1500);
-      await p.evaluate(() => window.__hunt.start());
+      await startCounting(p);
       await sleep(SECS * 1000);
     },
     state: (p) => p.evaluate(() => { const sh = window.__pilot.session.ship; return { fr: sh.fr.kind, p: sh.p.map((x) => +x.toFixed(2)), mode: sh.mode }; }),
@@ -116,7 +129,7 @@ const SCENES = {
     async run(p) {
       await putOver(p, { body: 'earth', lat: 0.6, lon: 0.3, alt: 25, pitch: -0.5, spd: 1.2 });
       await sleep(1500);
-      await p.evaluate(() => window.__hunt.start());
+      await startCounting(p);
       await hold(p, ['w']);
       await sleep(SECS * 1000);
       await hold(p, []);
@@ -130,7 +143,7 @@ const SCENES = {
       await sleep(500);
       await p.evaluate(() => window.__pilot.press('3'));
       await sleep(3000);
-      await p.evaluate(() => window.__hunt.start());
+      await startCounting(p);
       // (the map turned and zoomed a little, as a player does)
       const t0 = Date.now();
       while (Date.now() - t0 < SECS * 1000) { await hold(p, ['ArrowLeft']); await sleep(1500); await hold(p, ['ArrowUp']); await sleep(1500); await hold(p, []); await sleep(500); }
@@ -141,6 +154,33 @@ const SCENES = {
 
 const results = [];
 let page = null, sys = null;
+/** chrome://gpu's feature status lines (Canvas, WebGL, Rasterization, Compositing, ...), or the reason there are none. */
+async function gpuStatus() {
+  const ctx = await browser.newContext(), p = await ctx.newPage();
+  try { await p.goto('chrome://gpu'); await p.waitForTimeout(1500); return await p.evaluate(() => { const t = document.body.innerText || ''; const root = document.querySelector('info-view'); const s = root && root.shadowRoot ? root.shadowRoot.textContent : t; return (s.match(/^\s*(Canvas|Canvas out-of-process rasterization|Compositing|Rasterization|WebGL2?|OpenGL|Video Decode)\s*:\s*.+$/gm) || []).map((x) => x.trim()).slice(0, 12); }); } catch (e) { return [`chrome://gpu not read: ${e.message.slice(0, 80)}`]; } finally { await ctx.close(); }
+}
+/** The browser's own readbacks and waits over secs of a page: { frames, readPixels, readbacks, waits, perFrame, names }. */
+async function traced(p, secs) {
+  const f0 = await p.evaluate(() => window.__hunt.frames);
+  await browser.startTracing(p, { categories: ['gpu', 'disabled-by-default-gpu.decoder', 'skia', 'blink'] });
+  await sleep(secs * 1000);
+  const buf = await browser.stopTracing(), f1 = await p.evaluate(() => window.__hunt.frames);
+  const names = {};
+  let rp = 0, rb = 0, wt = 0;
+  for (const e of JSON.parse(buf.toString()).traceEvents || []) {
+    if (e.ph === 'E') continue;
+    const n = e.name || '';
+    if (n === 'GLES2::ReadPixels') rp++;
+    else if (/readback|ReadbackImagePixels|readPixels/i.test(n) && !/kReadPixels/.test(n)) rb++;
+    else if (/^CommandBufferHelper::Finish$|^ImplementationBase::WaitForCmd$/.test(n)) wt++;
+    else continue;
+    names[n] = (names[n] || 0) + 1;
+  }
+  const frames = f1 - f0;
+  return { frames, readPixels: rp, readbacks: rb, waits: wt, perFrame: frames ? { readPixels: +(rp / frames).toFixed(2), readbacks: +(rb / frames).toFixed(2), waits: +(wt / frames).toFixed(2) } : null, names };
+}
+const status = TRACE ? await gpuStatus() : null;
+if (status) { console.log('chrome://gpu:'); for (const l of status) console.log(`  ${l}`); }
 try {
   for (const id of ONLY) {
     const S = SCENES[id];
@@ -148,12 +188,16 @@ try {
     if (S.system !== sys || !page) { if (page) await page.context().close(); page = await open(S.system); sys = S.system; }
     const g0 = gpuLog.length, c0 = page.console.length, t0 = Date.now();
     try {
+      if (TRACE) page.traceAt = TRACE; // (the scene's first seconds traced once its counting starts: startCounting)
       await S.run(page);
-      const rep = await page.evaluate(() => window.__hunt.stop()), state = await S.state(page).catch((e) => ({ error: e.message.slice(0, 100) }));
+      const tl = page.timeline.splice(0), rep = await page.evaluate(() => window.__hunt.stop()), state = await S.state(page).catch((e) => ({ error: e.message.slice(0, 100) }));
       const off = huntOffenders(rep, { minFrames: 2 });
-      results.push({ id, wallS: Math.round((Date.now() - t0) / 1000), state, ...rep, offenders: off.length, console: page.console.slice(c0), gpuLog: gpuLog.slice(g0) });
+      const tr = page.tracing ? await page.tracing : null; page.tracing = null;
+      if (tr) console.log(`  browser trace over ${tr.frames} frames: ${tr.readPixels} GLES2::ReadPixels (${tr.perFrame && tr.perFrame.readPixels} a frame), ${tr.readbacks} other readbacks, ${tr.waits} command buffer waits; ${JSON.stringify(tr.names)}`);
+      results.push({ id, wallS: Math.round((Date.now() - t0) / 1000), state, trace: tr, ...rep, offenders: off.length, timeline: tl, console: page.console.slice(c0), gpuLog: gpuLog.slice(g0) });
       console.log(`\n== ${id}: ${rep.frames} frames, ${rep.framesWithReadback} with a readback, ${rep.framesWithStall} with a sync query; ${off.length} offending sites; ${JSON.stringify(state)}`);
-      for (const l of huntLines(rep, 45)) console.log(l);
+      const at = (ms) => { const r = tl.find((x) => x.ms >= ms); return r ? ` (first at ${Math.round(ms / 1000)} s, ${JSON.stringify(r)})` : ''; };
+      huntLines(rep, 45).forEach((l, i) => console.log(l + (tl.length && rep.rows[i].frames < rep.frames * 0.5 ? at(rep.rows[i].firstAt) : '')));
       for (const l of page.console.slice(c0).slice(0, 20)) console.log(`  console ${l}`);
       for (const l of gpuLog.slice(g0).slice(0, 20)) console.log(`  browser ${l}`);
     } catch (e) {
@@ -164,6 +208,7 @@ try {
   }
 } finally { await browser.close().catch(() => {}); srv.close(); }
 const bad = results.filter((r) => r.offenders > 0 || r.error);
+if (status) results.unshift({ id: 'chrome://gpu', status });
 const line = `READBACK HUNT: ${bad.length ? 'FAIL' : 'PASS'} (${results.length} scenes, ${results.reduce((s, r) => s + (r.frames || 0), 0)} frames)${bad.length ? `; offending: ${bad.map((r) => r.id).join(', ')}` : ''}${REAL ? '' : ' [SwiftShader]'}`;
 console.log('\n' + line);
 if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify({ card: REAL ? 'real GPU' : 'SwiftShader', when: new Date().toISOString(), summary: line, scenes: results }, null, 1) + '\n');

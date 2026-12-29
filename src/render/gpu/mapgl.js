@@ -7,6 +7,8 @@
 // on SOFTWARE), lost and restored like the worlds' card (a generation that moves on, whatever was built on it built again
 // by its owner). Importable in Node: nothing runs as it loads, and with no WebGL2 there it is simply null.
 
+import { watchGl } from './readback-watch.js';
+
 const ATTRS = { alpha: true, antialias: false, depth: false, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' };
 
 // One card for the whole map (WebGL2 canvas): the bubbles (drawn to a texture of its own, kept between frames: an idle map
@@ -32,6 +34,7 @@ function makeCard(getGen, setGen) {
     let canvas = null, gl = null;
     try { canvas = make(); gl = canvas && canvas.getContext('webgl2', ATTRS); } catch { gl = null; }
     if (!gl || typeof gl.createShader !== 'function' || typeof canvas.addEventListener !== 'function') continue; // (a stand-in canvas that is no WebGL2 is none)
+    watchGl(gl); // (its readbacks and waits counted: readback-watch.js)
     const m = { gl, canvas, lost: false, generation: getGen() };
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); m.lost = true; setGen(getGen() + 1); m.generation = getGen(); });
     canvas.addEventListener('webglcontextrestored', () => { m.lost = false; setGen(getGen() + 1); m.generation = getGen(); });
