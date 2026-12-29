@@ -1,0 +1,151 @@
+# Lightning on Mavis 1102: research
+
+The owner's ask: Mavis 1102's lightning looks fake. Before this work a bolt was grown by the dielectric breakdown model (src/flight/lightning.js: good physics) but then laid
+on the picture as a 2D pattern in screen pixels (render.js spawnBolt: a box of the view) and drawn over the frame. So it never sat in the storm: it slid with the camera, the
+cloud in front of it did not hide it, and its light on the clouds came from a guessed place. This note covers the physics, what the gas giant missions found, how games and
+papers draw lightning, and what fits our card path. It ends with the design that was built (docs/lightning/README.md has the numbers and shots).
+
+Sources: web search worked in this session for a few hosts. The facts marked **[checked]** were confirmed against a source found this session (listed at the end). Everything
+else is from the standard literature as I know it (chiefly Rakov and Uman, *Lightning: Physics and Effects*, 2003; Uman, *The Lightning Discharge*); those numbers are widely
+quoted but **I could not open the books or papers here**, so treat them as textbook values, not checked quotes.
+
+## 1. Real lightning (Earth)
+
+### The flash, step by step (a negative cloud-to-ground flash, the best studied)
+
+| Stage | What happens | Numbers (textbook) |
+|---|---|---|
+| Preliminary breakdown | Inside the cloud, between the main negative charge (~-10 to -20 °C) and the small lower positive charge. No channel to see from outside; the cloud glows faintly from inside. | a few ms to ~10s of ms before the leader leaves the cloud base |
+| Stepped leader | A channel pushes down in jumps. Each step lights brightly at its tip for ~1 µs, the channel behind it stays faint. It forks: most branches stall, one wins. | step length 10–200 m (typ. ~50 m), 20–100 µs between steps **[checked: 10–200 m, 40–100 µs; near ground 3–50 m, 5–50 µs]**; mean speed 1–2×10⁵ m/s (range 10⁵–2×10⁶); ~20–35 ms to cross a few km; leader light 20–100 times weaker than the return stroke **[checked]** |
+| Attachment | An upward leader meets it tens of meters above the ground. | — |
+| First return stroke | A wave of current runs up the channel already made, lighting it from the bottom up. The whole visible channel goes blinding, branches too (they drain into it), the main channel brightest. | speed 1/3–1/2 c (~10⁸ m/s): the whole channel lights inside one video frame; peak current ~30 kA (median); channel core ~30 000 K, peak light within µs, falls by ~100 µs; channel stays luminous ms |
+| Continuing current | In 30–50 % of flashes a stroke is followed by a steady current: the channel glows for tens to hundreds of ms. | 100 A–1 kA, 10–300 ms |
+| Dart leader | Between strokes, a continuous (unstepped) leader runs down the old, still warm channel. It ignores the branches. | ~10⁷ m/s, 1–2 ms |
+| Subsequent return strokes | Down the same main channel: the "flicker" of a flash. Sometimes a new branch takes a new path for the last stretch (a forked flash). | 3–5 strokes per flash on average (up to ~20+); gaps between strokes ~60 ms geometric mean (range a few to a few hundred ms; one source this session gave ~40 ms typical **[checked]**); subsequent peak currents ~10–15 kA (about 1/3 to 1/2 of the first); flash lasts ~0.2–0.5 s, up to ~1 s **[checked: ~200 ms typical]** |
+
+So, from the camera's point of view at 60 fps (16.7 ms a frame):
+- the cloud lights faintly from inside first (preliminary breakdown);
+- the stepped leader creeps for only ~2 frames on Earth (a short bolt) but much longer for a long channel: time = length / ~2×10⁵ m/s, so 40 km takes 0.2 s;
+- the return stroke lights the whole channel at once, branches included, in one frame, then decays over 2–3 frames (the luminous channel plus the camera's and eye's persistence);
+- 2–4 more strokes follow at ~40–100 ms gaps, each down the main channel only, weaker; between them the channel falls back to dim or dark;
+- some strokes hold a dimmer continuing glow.
+
+That is exactly what the owner's reference frames show (the cloud glowing before the channel; a forked leader for 2–3 frames; a blazing stroke; re-strikes with branches in
+and out; dim between). Its leader is slowed down for show; ours does not need to be, because Mavis's channels are tens of km long.
+
+### Other kinds
+- **Intra-cloud (IC)** flashes are ~3/4 of all lightning (IC:CG 3:1 to 10:1). They are bilevel: a vertical channel joins the upper positive and the main negative charge
+  and then spreads horizontally in both. Most are never seen as a channel, only as the cloud lighting up from inside, with **K-changes** (recoil leaders, 10⁶–10⁷ m/s, ~1 ms)
+  re-lighting old branches in flickers over 0.2–0.5 s.
+- **Cloud-to-cloud / cloud-to-air**: channels between cells or out into clear air.
+- **Spider lightning / anvil crawlers**: long horizontal channels that creep along the underside of stratiform cloud and anvils at roughly leader speed (~10⁵ m/s), visibly
+  branching across the sky for a second or more. They can run tens to hundreds of km (the WMO records are a 768 km flash, 2020, and a 17.1 s flash).
+- **Positive CG**: rarer, often from anvils, one big stroke with long continuing current.
+
+### The channel's look
+- **Radius**: the hot, conducting core is ~1–5 cm; the leader's corona sheath is meters wide. Seen from km away even the sheath is far under a pixel: what makes a bolt
+  look "thick" is the eye's and camera's spread of an extremely bright line (glare, blooming) and scattering in the rain and haze round it.
+- **Brightness along it**: uneven. The main channel carries the current, branches a fraction, twigs far less; tortuosity (kinks every few to tens of meters, ~16° mean
+  bend) makes the brightness and width read as beaded.
+- **Shape**: tortuous at every scale (fractal dimension of a channel ~1.1–1.3 in projection, of a branched flash ~1.5–1.7), with branches leaving at acute angles and
+  pointing the way the leader went (down for CG, outward for crawlers).
+- **Color**: the spectrum is lines of ionized nitrogen and oxygen (N II near 500 nm, O I 777 nm) and Hα (656 nm) on a hot continuum; the core is white, a near bolt reads
+  blue-white or violet, a far one yellow to orange (the blue scattered out on the way). In a **hydrogen–helium** air, lab sparks and models put most of the visible light in the
+  hydrogen Balmer lines (Hα red 656 nm, Hβ blue-green 486 nm) on a continuum: the core still saturates white; the glow round it is likely pinker or more violet than Earth's.
+  (Textbook / lab analog; not checked here.)
+
+### How cloud diffuses a flash (the lampshade)
+A thundercloud has optical depth in the tens to hundreds. Light from a channel inside it random-walks: it comes out of the cloud top as a diffuse spot whose width is about
+the depth the light came from (a channel 5 km down lights a spot ~10 km across), and the pulse is stretched from µs to ~100s of µs (Thomason and Krider 1982; Koshak et
+al. 1994; Light et al. 2001: textbook, not checked). Practically: a channel a few hundred meters inside cloud is not seen at all; what is seen is the cloud glowing,
+brightest round the channel's nearest stretch, its edges soft. From below, the cloud base glows with the channel's shape blurred.
+
+## 2. Lightning on gas giants
+
+### What the missions found
+- **Voyager (1979)** saw lightning on Jupiter's night side and whistlers in the radio, showing it exists.
+- **Galileo (1997)** imaged lightning on the night side in 26 storms. Each flash is a bell-shaped spot, half-width at half maximum **45–80 km** **[checked]**: scattered
+  through the clouds above. Treating it as a point under a scattering layer puts the source **~75 km under the cloud tops, in or below the water cloud (~5 bar)** **[checked]**.
+  Dyudina et al. (2002) modeled the scattering with a 3D Monte Carlo and found optical depth > 5 over the flashes **[checked]**. Galileo's flashes had optical energies of
+  ~10⁹–10¹⁰ J and more (comparable to Earth's superbolts; textbook value).
+- **Cassini** saw lightning on Saturn's night side and, in the blue filter, on the day side (Dyudina et al. 2010), and heard its radio static (SEDs) from storms in "Storm
+  Alley"; the 2010–11 Great White Spot flashed at rates of several to ~10 a second. Flashes at Saturn also come from the water cloud (~8–10 bar there). (Not checked here.)
+- **Juno, radio**: the Microwave Radiometer heard lightning at **600 MHz** (377 detections in the first 8 orbits), **mostly at high latitudes, none near the equator, most
+  of all north of 40° N** **[checked]**: lightning follows moist convection, which is strongest near the poles. The Waves instrument found rapid whistlers at rates
+  comparable to Earth's storms (Kolmašová et al. 2018; not checked).
+- **Juno, light** (the Stellar Reference Unit, Becker et al. 2020): **small flashes, 10⁵–10⁸ J** optical **[checked]**, some lasting **~5.4 ms**, with gaps of **tens of ms**
+  between flashes **[checked]**, at **6.1×10⁻² flashes per km² per year**, more than ten times any rate seen before **[checked]**. Some spots are so small they must come
+  from **above the 2 bar level, where liquid water can't exist** **[checked]**: "shallow lightning".
+- **Mushballs** (Guillot et al. 2020): in strong updrafts, ammonia dissolves into water ice high up, making a **liquid ammonia–water mix (about 1/3 ammonia)** at ~1–2 bar that
+  freezes into slushy hail ("mushballs") which falls deep and evaporates **[checked]**. Charge separation between those and ice crystals is what drives the shallow lightning.
+
+### What that means for our decks
+Mavis 1102 uses deck layout 2 (atmosphere.js LAYOUTS[2]; heights over the 1 bar level):
+
+| Deck | Height | Pressure | Lightning there |
+|---|---|---|---|
+| haze / veil | +38 km | ~0.2 bar | none |
+| Sagan Spire | +18 km | ~0.5 bar | above the weather: sees the decks' tops lit from below |
+| main (ammonia) deck | -5 km (base ~-10) | ~1.2 bar (base ~1.5) | **shallow lightning** (mushball storms): small flashes, often seen only as the deck glowing; channels near the base that run along it (crawlers) |
+| NH4SH deck | -33 km | ~2.7 bar | bolts down from the main deck end here or pass through |
+| water deck | -64 km | ~5.7 bar | **deep lightning**: the big flashes Galileo and Cassini saw; rare, very bright, seen from above as wide diffuse glows through everything over them |
+
+Flash rates: Juno's 6×10⁻² per km² per year over storms is 2×10⁻⁹ per km² per second. Over a storm 50 km round you (~8 000 km²) that is a flash every ~17 hours: far too few
+for a game. Like every storm in fiction we play the stormy cell's local rate, which on Earth reaches ~1 flash a second over a big cell; our rate stays the existing one
+(render.js storm: rolled 8 times a second, up to 5 % a roll with the storm's strength), and the giant's own storm list (stormFlashes) carries the polar weighting.
+
+## 3. Rendering methods
+
+| Method | What it is | Fit for us |
+|---|---|---|
+| Midpoint displacement (Reed and Wyvill 1994 style; most games) | Split a segment, push the middle sideways by a random fraction of its length, repeat; fork with a chance at each split. | Very cheap, any detail level, but the shape is "a jagged line with forks": no field, branches look random. Good for **refining** a coarse channel into fine kinks. |
+| L-systems | Grammar rules for segment, fork, angle. | Cheap, controllable, looks designed. |
+| DLA / dielectric breakdown model (Niemeyer, Pietronero and Wiesmann 1984; Kim and Lin 2004 "Physically based animation and rendering of lightning") | Solve Laplace's equation for the potential, grow the channel cell by cell with chance ∝ φ^η. | The physically grown shape: branches that compete and stall, the winner striking the target. Costly in 3D (a Laplace solve per step). **We already have it in 2D** (lightning.js), ~13 ms for a 32×48 bolt in cold Node, so grown over several frames. |
+| "Fast lightning" (Kim and Lin 2007, adaptive meshes; Matsuyama et al. 2004) | DBM on adaptive grids or rational-function approximations: interactive rates. | We don't need it: the 2D DBM grown over a few frames is fast enough, and 3D is done by **embedding** the 2D tree and displacing it out of plane. |
+| Animation | Reveal the tree in growth order for the leader (Kim and Lin), then a stroke along the struck path, then re-strikes. | Matches the physics table above. |
+| Drawing the channel | Camera-facing ribbons (a quad per segment, widened to at least a pixel), an HDR core and a soft glow, a bloom pass for the halo. | We have instanced segment passes already (wisps, bolts). A float frame (frame.js 'hdr') has the glare pass: a core above white blooms by itself. |
+| Hiding by cloud | Depth-test against the cloud. Volumetric renderers march to the bolt's depth. | Our march keeps every ray's records (the light and transmittance T along the ray): **T at the bolt's own distance** is the exact cloud-in-front test, soft and correct; it costs a short binary search per lookup (gpu-air-glsl.js alongRay). |
+| Lighting the cloud | A point or line light inside the ray march (in-scattering by its distance), often with multiple scattering faked by a wide falloff. | The march already reads up to 12 lights (uFl, glowAt: a Gaussian round each) on the card. A channel becomes a few lights along it; the leader's tip is a moving light. |
+
+Our budget: the deep Mavis frame is ~12.7 ms on the owner's RTX 3060 Ti; target 60 fps (16.7 ms). Zero readbacks.
+
+What each part would cost on the card (estimates for a 3060 Ti; SwiftShader numbers are in the README):
+- the ribbons: ≤4 096 instanced quads at 320×180, a few thousand fragments with overdraw; the cloud lookup in the vertex shader (four rays' binary searches per vertex): **~0.05–0.1 ms**;
+- the lights in the march: the 12 slots are already looped; more slots used costs nothing new (they were filled by flickers anyway): **~0 ms**;
+- processor side: the DBM grown ≤ 25 steps a frame (~1 ms cold, less warm), the channel embedded once (~0.2 ms), the segments packed each frame (≤4 096 × 8 floats, one
+  texSubImage): **~0.3 ms a frame while a bolt is alive**.
+
+## 4. Recommended design (built)
+
+1. **Channels in 3D, in the giant's turning frame** (src/flight/lightning3d.js, pure and seeded). A strike picks a kind and a place 2–25 km from the eye, then grows the
+   existing 2D DBM tree (its physics kept) and embeds it in 3D: laid in a plane through the storm (vertical for bolts, horizontal for crawlers), each cell pushed out of the
+   plane by a smooth seeded wander, then every segment refined by midpoint displacement into fine kinks; branches thinner and dimmer by their order, twigs at the tips.
+   Points are kept in body-fixed km (the giant's T0/T1/T2 axes), so a bolt stays where it struck while you fly and the world turns.
+2. **Kinds for Mavis**: crawlers along the main deck's base (long, horizontal, slow leaders at ~10⁵ m/s); intra-cloud flashes inside the main deck (short channels, mostly
+   hidden, the deck lit from inside, K-flickers); bolts down from the main deck into the NH4SH deck (and on to the water deck now and then); rare deep flashes in the water
+   deck (a big light, no visible channel unless you're down there, glowing up through the decks).
+3. **Timing from the physics** (lightning3d.js flashPlan): preliminary glow (40–150 ms), the leader revealed in growth order at its speed (the tip brightest, a few faint
+   forks), the return stroke (all at once, branches included, decaying over ~3 frames), then 2–4 re-strikes at ~35–120 ms gaps down the main channel (a few branches
+   dropping in and out), sometimes a continuing glow, dim between strokes.
+4. **Drawn on the card** (gpu-lightning-glsl.js, gpu-lightning-draw.js): each segment a camera-facing ribbon in camera meters, never under a pixel (fainter instead), an
+   HDR core plus a soft glow; dimmed by the cloud in front of it (the march's own T at its distance, from the four nearest rays), its glow widening as more cloud lies in front
+   (the lampshade), hidden behind solid things drawn nearer. Additive.
+5. **The cloud lit from inside**: each bolt hands the march up to 4 lights along its channel (the leader's tip while it grows), sized by the channel and the kind (a deep
+   flash a wide one); the models' pass gets each bolt's main channel as its line light (AIRLIGHT), so ships, Sagan Spire and the carrier light up by the bolt's real place.
+6. **Thunder** from the real 3D channel at the return stroke (thunderFrom over its segments' true distances from the eye); flashes beyond hearing (> 27 km) send none.
+7. **The processor path** follows cheaply: the same channels projected and plotted as lines (its look unchanged otherwise).
+
+Expected cost: < 0.1 ms on the card a frame with two bolts alive, ~0.3 ms of processor time while a bolt grows, zero readbacks.
+
+## Sources found this session
+- Becker, H. N. et al. (2020), "Small lightning flashes from shallow electrical storms on Jupiter", *Nature* 584, 55–58: https://www.nature.com/articles/s41586-020-2532-1 and https://authors.library.caltech.edu/102143
+- JPL, PIA24302 "Jovian flashes close up": https://www.jpl.nasa.gov/images/pia24302-jovian-flashes-close-up/
+- NASA/JPL, "Shallow lightning and mushballs reveal ammonia to NASA's Juno scientists": https://www.jpl.nasa.gov/news/shallow-lightning-and-mushballs-reveal-ammonia-to-nasas-juno-scientists/
+- CNRS, "Ammonia-rich hail sheds new light on Jupiter's weather": https://www.cnrs.fr/en/ammonia-rich-hail-sheds-new-light-jupiters-weather
+- Brown, S. et al. (2018), "Prevalent lightning sferics at 600 megahertz near Jupiter's poles", *Nature* 558, 87–90: https://ui.adsabs.harvard.edu/abs/2018Natur.558...87B and https://authors.library.caltech.edu/86958
+- "Galileo Images of Lightning on Jupiter" (Icarus, 1999): https://resolver.caltech.edu/CaltechAUTHORS:20121212-083551567 ; JPL PIA01638: https://www.jpl.nasa.gov/images/pia01638-jovian-lightning-and-the-daytime-storm/
+- Dyudina, U. (2002), "Light Scattering in the Clouds on Jupiter" (thesis): https://thesis.caltech.edu/6967/
+- Stepped-leader and stroke numbers as summarized in https://arxiv.org/pdf/1107.4211 , https://arxiv.org/pdf/2006.16272 and https://arxiv.org/pdf/2112.03569 (search summaries; the papers were not opened)
+
+Not verified here (textbook knowledge): return stroke speed and decay, continuing current, dart leader speed, IC:CG ratio, K-changes, the 60 ms geometric-mean gap, the
+channel radius, the hydrogen spectrum of lightning, the lampshade timing papers, Cassini's Saturn results, Kim and Lin's methods, the WMO megaflash records.
