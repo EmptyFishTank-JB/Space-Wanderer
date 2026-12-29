@@ -19,13 +19,14 @@
 //   { noWalls: true }                                    the card's bubbles with no walls (the probe page's)
 //   { mode: 'state' }                                    a map mode (src/flight/mapmode.js) coloring the stars by its category (the legend is the side panel's, not drawn here)
 //   { deck: false }                                      the stars recorded by the processor each frame (stage 4), not the card's star deck (stage 5)
+//   { landmarkStars: true }                              Sol and Sagittarius A* always among the stars, as the game's map has them
 //   { frames: n }                                        draws it n times (the sight eases in; 3 by default)
 import { loadData } from '../src/load.js';
 import { MW1_SEED } from '../src/space/world.js';
 import { inhabited } from '../src/space/ports.js';
 import { systemProfile } from '../src/space/atlas.js';
-import { systemName } from '../src/space/galaxy.js';
-import { starField, mapView, microTier, starAlpha, macroAlpha, labelAlpha, DEFAULT_YAW, DEFAULT_PITCH, landmarks, STAR_BUDGET_CPU, STEM_RADIUS_DEFAULT, MARK_RADIUS_DEFAULT } from '../src/flight/galview.js';
+import { systemName, starById } from '../src/space/galaxy.js';
+import { starField, mapView, microTier, starAlpha, macroAlpha, labelAlpha, DEFAULT_YAW, DEFAULT_PITCH, landmarks, STAR_BUDGET_CPU, STEM_RADIUS_DEFAULT, MARK_RADIUS_DEFAULT, exemptIds } from '../src/flight/galview.js';
 import { drawGalaxy, bubbleStats, geoStats, setMapGpu } from '../src/flight/panels.js';
 import { modeColor } from '../src/flight/mapmode.js';
 import { hex } from '../src/render/gfx.js';
@@ -66,6 +67,13 @@ export const galmapShooter = (ctx) => (o) => {
     for (let i = 0; i < 400; i++) { field.update(v, tier, { budget: o.budget || STAR_BUDGET_CPU, genMs: 50 }); if (field.complete) break; }
     if (o.keepRecs && recKey !== key) { recs.clear(); recKey = key; } // (o.keepRecs: a star's record kept from frame to frame for the field, as the pilot keeps them: tools/galmap-rec.mjs)
     for (const { st, w } of field.drawn(0)) { const r = o.keepRecs ? (recs.get(st.id) || (recs.set(st.id, recOf(st, o.routeAt || o.focus)), recs.get(st.id))) : recOf(st, o.routeAt || o.focus); r.vis = starAlpha(v, tier, r.pos) * tier.k * Math.max(w, 1); stars.push(r); }
+    // (o.landmarkStars: Sol and Sagittarius A* always in, never culled, as the game's map has them (galaxy-map.js, galview.js exemptIds); so a far view
+    // has stars to draw and pick, as in the game, and no 'NO STARS HERE')
+    if (o.landmarkStars) for (const id of exemptIds({})) {
+      let s = stars.find((x) => x.id === id);
+      if (!s) { const st = starById(seed, id, space); if (!st) continue; s = recOf(st, o.routeAt || o.focus); stars.push(s); }
+      s.vis = 1; s.exempt = true;
+    }
   }
   for (const s of stars) { s.labelA = s.vis > 0 ? labelAlpha(cam.dist, s.pos, v.center, v.planeZ) * Math.min(1, s.vis * 1.5) : 0; if (!s.name && s.labelA > 0.01 && !o.synthetic) s.name = systemName(seed, s.id); }
   if (o.mode && o.mode !== 'default') { const MM = { mode: o.mode, hidden: {}, route: {} }, mc = { profileOf: (r) => systemProfile(seed, r.id, space), visited: () => false }; for (const s of stars) s.mcolor = modeColor(MM, s, mc); }
