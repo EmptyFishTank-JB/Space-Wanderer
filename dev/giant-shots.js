@@ -151,6 +151,10 @@ const VIEWS = {
   ntops: { alt: 25, lat: 20, lonOff: 2.9, yaw: 1.2, pitch: 0.9 },
   nspire: { alt: 18, lat: 20, lonOff: 2.9, yaw: 1.2, pitch: 0.5 },
   nwater: { alt: -47, lat: 20, lonOff: 2.9, yaw: 1.2, pitch: 0.4 },
+  // sprites and elves over a big flash (docs/lightning/ RESEARCH.md section 6), at night: from high flight and from a low orbit over the storm
+  nhigh60: { alt: 60, lat: 20, lonOff: 2.9, yaw: 1.2, pitch: -0.05 },
+  nhigh150: { alt: 150, lat: 20, lonOff: 2.9, yaw: 1.2, pitch: 0.05 },
+  norbit: { alt: 500, lat: 20, lonOff: 2.9, yaw: 1.2, pitch: 0.42 },
 };
 const POST = { gpu: true, frame: true, air: true, leftovers: true, airLight: true, fog: false, shafts: true, dof: 0, shadows: true, detail: true, tone: 'filmic' };
 const renderers = {};
@@ -158,13 +162,14 @@ const cv = Object.assign(document.createElement('canvas'), { width: W0, height: 
 document.body.appendChild(cv);
 
 /**
- * A 3D flash (lightning3d.js) put in front of the camera for a picture: fo { kind, dist (km, level), seed, age (s after its first stroke lands; negative: before, in its leader) }.
+ * A 3D flash (lightning3d.js) put in front of the camera for a picture: fo { kind, dist (km, level), seed, age (s after its first stroke lands; negative: before, in its leader),
+ * tle (its sprites and elves: 'sprite', 'elf', 'both', 'none'; tle3d.js) }.
  * Returns the clock to draw it at (every frame of the shot drawn at that one moment), the renderer's own strikes held off.
  */
 function flashAt(r, cam, G, fo) {
   const E = r.eyeInGiant(G.b, cam), born = 100;
   r.bolts = []; r.thunder = [];
-  const q = { ...newFlash({ seed: fo.seed ?? 7, kind: fo.kind || 'down', OB: E.OB, R: E.R, B: E.B, dist: fo.dist ?? 8, toward: E.f }), doneAt: null };
+  const q = { ...newFlash({ seed: fo.seed ?? 7, kind: fo.kind || 'down', OB: E.OB, R: E.R, B: E.B, dist: fo.dist ?? 8, toward: E.f, Ld: E.Ld, tle: fo.tle ?? null }), doneAt: null };
   r.bolts.push(q);
   let t = born;
   while (q.strikeAt == null && t < born + 5) { flashStep(q, t); t += 1 / 240; }

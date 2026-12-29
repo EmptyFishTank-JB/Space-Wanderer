@@ -30,6 +30,7 @@ import { gpuGiant } from './gpu-giant-draw.js';
 import { gpuAir } from './gpu-air-draw.js';
 import { canMarchAir, boltSegments, packAirLight, packWisps } from './gpu-air.js';
 import { packFlashes } from './lightning3d.js';
+import { packTles } from './tle3d.js';
 import { drawFlashes } from './gpu-lightning-draw.js';
 import { planRing } from './gpu-rings.js';
 import { GiantAir } from './haze.js';
@@ -759,11 +760,13 @@ export class GraphicsRenderer extends SpaceRenderer {
     if (!(A && C)) { this.cpuSync('bolts'); return super.drawBolts(t, A); }
     // (the 3D flashes in the storm: their own pass, docs/lightning/; the screen-laid bolts (the cloud race's) as before)
     const E = this.boltEye, b3 = (this.bolts || []).some((q) => q.b3 && q.ph);
-    this.stats.flashSegs = 0;
+    this.stats.flashSegs = 0; this.stats.tleSegs = 0;
     if (b3 && E) {
       try {
         const P = (this.flashPack = packFlashes(this.bolts, E, this.flashPack ? this.flashPack.data : undefined));
-        if (P.n) { const R = this.R; this.stats.flashSegs = drawFlashes(C.GA, this.forCard(), P, { focal: R.focal, cx: R.w / 2, cy: R.h / 2, scale: R.w / 320 }); this.leftovers.bolts = (this.leftovers.bolts || 0) + P.n; }
+        P.nT = packTles(this.bolts, E, P.data, P.n); // (the sprites and elves over the big ones, after them in the same rows: tle3d.js)
+        this.stats.tleSegs = P.nT;
+        if (P.n + P.nT) { const R = this.R; this.stats.flashSegs = drawFlashes(C.GA, this.forCard(), P, { focal: R.focal, cx: R.w / 2, cy: R.h / 2, scale: R.w / 320 }); this.leftovers.bolts = (this.leftovers.bolts || 0) + P.n + P.nT; }
       } catch (e) { C.GA.failed(e); this.gpuProblem(e); }
     }
     const segs = boltSegments(this.bolts);

@@ -11,12 +11,15 @@
 //   intra  short channels inside the main deck: mostly seen as the deck lighting from inside (intra-cloud; Juno's shallow lightning)
 //   down   bolts from the main deck down into the NH4SH deck, now and then on to the water deck
 //   deep   rare, big flashes in the water deck (what Galileo saw), glowing up through the decks
+//   super  rarer still: a superbolt in the water deck (Voyager's and Galileo's 10^12-10^13 J flashes), several strokes and a long continuing current, the whole deck lit
+//          from below; the big ones set off sprites and elves high over the cloud tops (tle3d.js)
 //
 // The timing is the physics' (RESEARCH.md section 1): a glow inside the cloud first (preliminary breakdown), the leader stepping out at its speed, the return stroke lighting
 // the whole channel at once, then 2-4 re-strikes down the struck path at ~35-120 ms gaps (a few branches dropping in and out), sometimes a continuing glow, dim between.
 //
 // Pure and seeded: the same flash from the same seed and the same place, at any frame rate.
 import { boltStart, boltGrow, thunderFrom, SOUND_KMS } from './lightning.js';
+import { tlePlan } from './tle3d.js';
 
 /** A small seeded generator (mulberry32). */
 function rng(seed) {
@@ -45,6 +48,8 @@ export const KINDS = {
   intra: { share: 0.3, grid: { w: 24, h: 26, mode: 'down', eta: [0.9, 1.5], maxSteps: 220 }, span: [4, 9], speed: 100, estSteps: 90, strokes: [3, 5], gap: [0.045, 0.5], light: 3, bright: 0.6 },
   down: { share: 0.32, grid: { w: 32, h: 48, mode: 'down', eta: [1.1, 2.4], maxSteps: 420 }, span: [22, 28], speed: 200, estSteps: 160, strokes: [2, 4], gap: [0.06, 0.45], light: 3.5, bright: 1 },
   deep: { share: 0.08, grid: { w: 28, h: 30, mode: 'down', eta: [1.0, 1.8], maxSteps: 260 }, span: [8, 13], speed: 200, estSteps: 110, strokes: [2, 4], gap: [0.06, 0.45], light: 16, bright: 1.6 },
+  // (never rolled by kindOf (share 0): a roll of its own, superChance)
+  super: { share: 0, grid: { w: 30, h: 34, mode: 'down', eta: [1.0, 1.6], maxSteps: 300 }, span: [14, 22], speed: 200, estSteps: 120, strokes: [3, 6], gap: [0.08, 0.45], light: 30, bright: 3.2 },
 };
 export const KIND_NAMES = Object.keys(KINDS);
 /** s: how fast a stroke's light falls (the channel's own ~100 µs, smeared by the eye and the frame: a stroke is bright for a frame, gone in four). */
@@ -54,9 +59,9 @@ export const HEAR_KM = 27;
 /** The most of the breakdown model's steps grown a frame, unless the leader's pace needs more. */
 export const GROW_STEPS = 24;
 
-/** The kind for a roll u (0..1). near: the kinds near you only (no deep flash: those are the storm's far glow, rolled on their own: render.js storm). */
+/** The kind for a roll u (0..1). near: the kinds near you only (no deep flash: those are the storm's far glow, rolled on their own: render.js storm). A superbolt is never rolled here. */
 export function kindOf(u, near = false) {
-  const names = near ? KIND_NAMES.filter((k) => k !== 'deep') : KIND_NAMES, total = names.reduce((a, k) => a + KINDS[k].share, 0);
+  const names = KIND_NAMES.filter((k) => KINDS[k].share > 0 && !(near && k === 'deep')), total = names.reduce((a, k) => a + KINDS[k].share, 0);
   let s = 0;
   for (const k of names) { s += KINDS[k].share / total; if (u < s) return k; }
   return names[names.length - 1];
@@ -78,16 +83,24 @@ export function flashPlan(kind, seed) {
   }
   // (a third of flashes hold one stroke's channel glowing a while: the continuing current)
   if (R() < 0.35) { const s = strokes[Math.floor(R() * strokes.length)]; s.cc = 0.06 + 0.16 * R(); s.ccK = 0.12 + 0.1 * R(); }
-  const last = strokes[strokes.length - 1];
-  return { pre: 0.04 + 0.11 * R(), strokes, end: last.t + Math.max(last.cc, 0) + 6 * STROKE_TAU };
+  if (kind === 'super') {
+    // (a superbolt: its later strokes nearly as strong as the first, the first holding a long continuing current (the channel glowing a quarter to half a second, as a big
+    // positive stroke's does on Earth), and another stroke a shorter one: RESEARCH.md section 5)
+    for (let i = 1; i < strokes.length; i++) strokes[i].peak = 0.55 + 0.4 * R();
+    strokes[0].cc = 0.22 + 0.28 * R(); strokes[0].ccK = 0.35 + 0.2 * R();
+    const s = strokes[1 + Math.floor(R() * (strokes.length - 1))]; s.cc = Math.max(s.cc, 0.08 + 0.12 * R()); s.ccK = Math.max(s.ccK, 0.2 + 0.15 * R());
+  }
+  const last = strokes[strokes.length - 1], ccEnd = kind === 'super' ? Math.max(...strokes.map((s) => s.t + s.cc)) : 0; // (a superbolt's long glow outlasting its last stroke)
+  return { pre: 0.04 + 0.11 * R(), strokes, end: Math.max(last.t + Math.max(last.cc, 0), ccEnd) + 6 * STROKE_TAU };
 }
 
 /**
  * A new flash near the eye. o: { seed, kind (or null: rolled), OB (the eye, body-fixed km from the giant's middle), R (km, the 1 bar level's radius), B (atmosphere.js
- * cloudBands), dist (km from the eye, measured level; null: rolled 3..25), toward (a body-fixed way for its bearing; null: rolled) }. Returns its record: { kind, seed, C (the point under it on the 1 bar sphere, body-fixed km,
+ * cloudBands), dist (km from the eye, measured level; null: rolled 3..25), toward (a body-fixed way for its bearing; null: rolled), Ld (the way to the star, body-fixed: how dark
+ * its sky is, for the sprites and elves over it; null: night), tle ('sprite', 'elf', 'both' or 'none': its sprites and elves chosen, for a picture; null: rolled) }. Returns its record: { kind, seed, C (the point under it on the 1 bar sphere, body-fixed km,
  * float64), n, e, s (its local axes: up, and two level), st (the breakdown model growing), place (how its grid is laid in the air), plan, ... }. Grow it with flashStep.
  */
-export function newFlash({ seed, kind = null, OB, R, B, dist = null, toward = null }) {
+export function newFlash({ seed, kind = null, OB, R, B, dist = null, toward = null, Ld = null, tle = null }) {
   const Rn = rng(seed);
   kind = kind || kindOf(Rn());
   const K = KINDS[kind], G = K.grid;
@@ -124,8 +137,32 @@ export function newFlash({ seed, kind = null, OB, R, B, dist = null, toward = nu
   const st = boltStart({ w: G.w, h: G.h, eta, mode: G.mode, seed: (seed * 131 + 7) >>> 0, maxSteps: G.maxSteps });
   const plan = flashPlan(kind, seed);
   const lead = len / K.speed; // (s: the leader's crossing, at its speed)
-  return { b3: true, kind, seed, C, n, e, s, top, len, tilt, tops: deck.mid + 0.45 * deck.up, lowTop: low.mid + 0.5 * low.up, st, plan, rate: K.estSteps / lead, grown: 0, segs: null, cells: null, strikeAt: null, wander: 0.12 * len, born: null };
+  const F = { b3: true, kind, seed, C, n, e, s, top, len, tilt, tops: deck.mid + 0.45 * deck.up, lowTop: low.mid + 0.5 * low.up, st, plan, rate: K.estSteps / lead, grown: 0, segs: null, cells: null, strikeAt: null, wander: 0.12 * len, born: null };
+  // (the sprites and elves a big one sets off high over it, tle3d.js: planned now from its own seed, the flash kept alive until the last has faded)
+  F.hk = B.k || 1;
+  F.night = Ld ? Math.max(0, Math.min(1, (0.08 - (n[0] * Ld[0] + n[1] * Ld[1] + n[2] * Ld[2])) / 0.16)) : 1;
+  F.tle = tlePlan(F, tle);
+  for (const ev of F.tle) plan.end = Math.max(plan.end, ev.at + ev.end);
+  return F;
 }
+
+/**
+ * The storm's rolls (render.js storm: each eighth of a second). stormy: the storm's strength over you (0..1). A deep flash a tenth as often as a strike near you; a superbolt
+ * far rarer still, only under a strong storm, more toward the poles (Juno heard most lightning north of 40 degrees: RESEARCH.md): at most SUPER.roll / 0.005 (8 %) of the deep
+ * flashes at the poles, a quarter of that at the equator.
+ */
+export const SUPER = { roll: 0.0004, minStorm: 0.35, deep: 0.005 };
+export const deepChance = (stormy) => (stormy > 0.15 ? SUPER.deep * stormy : 0);
+export function superChance(stormy, lat) {
+  if (!(stormy >= SUPER.minStorm)) return 0;
+  const sl = Math.abs(Math.sin(lat)), x = Math.max(0, Math.min(1, (sl - 0.42) / (0.87 - 0.42))); // (from 25 to 60 degrees, smoothly)
+  return SUPER.roll * stormy * (0.25 + 0.75 * x * x * (3 - 2 * x));
+}
+/**
+ * How far off (km, level) a deep flash or superbolt is put, for a roll u: near you (4-44 km) when you're in or near the decks, as before; seen from high over them, out
+ * toward the horizon you look over (so the sprites over it, 250-350 km up, show in the same view as it, not straight over your head), at most 900 km.
+ */
+export const deepDist = (alt, u) => (alt < 30 ? 4 + 40 * u : Math.min(900, 40 + alt * (3 + 8 * u)));
 
 /** A cell of the grid as a point in the flash's local km (along e, along s, up n), before the fine kinks. */
 function cellLocal(F, c) {
@@ -205,7 +242,7 @@ export function flashStep(F, t, budget = 4000) {
     if (F.segs && want >= F.hitStep) { if (F.strikeAt == null) { F.strikeAt = F.born + P.pre + F.hitStep / F.rate; struck = true; } }
     else {
       const front = F.segs ? want / F.hitStep : Math.min(0.98, want / Math.max(1, st.step + 40));
-      F.ph = { phase: age < P.pre ? 'pre' : 'leader', front, k: 0, flash: age < P.pre ? 0.12 * (age / P.pre) : 0.12 + 0.1 * front, struck: false, ks: null, residual: 0 };
+      F.ph = { phase: age < P.pre ? 'pre' : 'leader', front, k: 0, flash: age < P.pre ? 0.12 * (age / P.pre) : 0.12 + 0.1 * front, struck: false, ks: null, residual: 0, dt: null };
       return F.ph;
     }
   }
@@ -222,7 +259,7 @@ export function flashStep(F, t, budget = 4000) {
     k += ks[i]; lastT = s.t;
   });
   const residual = 0.05 * Math.exp(-(dt - lastT) / 0.12); // (the channel still warm between strokes: dim, not gone)
-  F.ph = { phase: 'stroke', front: 1, k, flash: Math.min(1.2, k), struck, ks, residual };
+  F.ph = { phase: 'stroke', front: 1, k, flash: Math.min(F.kind === 'super' ? 2 : 1.2, k), struck, ks, residual, dt };
   return F.ph;
 }
 
@@ -292,12 +329,13 @@ export function lightsOf(F) {
   for (const u of [0.12, 0.38, 0.62, 0.88]) out.push({ p: toBody(F, alongPath(F, u)), range: 1.4 * K.light + 0.08 * F.len, k: k * 0.9 });
   // the lampshade: the march scatters the light once, but light deep in a deck random-walks out through it, coming out of its top as a soft spot about as wide as it came
   // from deep (RESEARCH.md: Galileo's 45-80 km spots from ~75 km down). So a flash under the main deck's top puts a spot there, and a deep one another on the lower deck's top.
-  const mid = alongPath(F, 0.5), spot = (h, kk) => {
+  // (a superbolt's spot is wider still: its light, a thousand times a deep flash's, still shows far out where the scattered light has thinned: the whole deck lit from below)
+  const big = F.kind === 'super', mid = alongPath(F, 0.5), spot = (h, kk) => {
     const depth = h - mid[2];
-    if (depth > 0.5) out.push({ p: toBody(F, [mid[0], mid[1], h]), range: Math.min(60, Math.max(8, 0.75 * depth)), k: kk * Math.min(1, 8 / depth) ** 0.35 });
+    if (depth > 0.5) out.push({ p: toBody(F, [mid[0], mid[1], h]), range: big ? Math.min(90, Math.max(20, 1.3 * depth)) : Math.min(60, Math.max(8, 0.75 * depth)), k: kk * Math.min(1, 8 / depth) ** 0.35 });
   };
   spot(F.tops, k * 0.55);
-  if (F.kind === 'deep') spot(F.lowTop, k * 0.7);
+  if (F.kind === 'deep' || big) spot(F.lowTop, k * 0.7);
   return out;
 }
 
@@ -319,7 +357,16 @@ export function thunderOf3d(F, OB, c = SOUND_KMS) {
     segs.push({ d: Math.hypot(m[0], m[1], m[2]), L: Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), w: F.st.main.has(i) ? 1 : 0.22 });
   }
   if (!segs.length || Math.min(...segs.map((s) => s.d)) > HEAR_KM) return null;
-  return thunderFrom(segs, c);
+  const th = thunderFrom(segs, c);
+  if (F.kind === 'super') {
+    // (a superbolt's: a long, deep roll. Louder for its energy; no crack (the high notes lost over km of cloud); lower; and a long tail after the channel's last arrival, the
+    // roll echoing between the decks; heard no farther than any other (HEAR_KM, under 30 s), so the sound's own limit is kept)
+    const n = th.bins.length, tail = Math.max(200, Math.round(n * 0.6)), bins = new Float32Array(n + tail);
+    bins.set(th.bins);
+    for (let i = 0; i < tail; i++) bins[n + i] = Math.max(0.12, bins[n - 1] || 0) * Math.exp(-i / (tail * 0.35)) * (0.8 + 0.2 * Math.sin(i * 0.37 + F.seed));
+    return { ...th, bins, dur: bins.length * (th.dur / n), crack: th.crack * 0.15, loud: Math.min(1, th.loud * 2.5 + 0.15), lp: Math.min(th.lp, 110), super: true };
+  }
+  return th;
 }
 
 /** The nearest the struck path comes to the eye (km), for how much the flash lights the air round you. */

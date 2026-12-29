@@ -137,6 +137,53 @@ What each part would cost on the card (estimates for a 3060 Ti; SwiftShader numb
 
 Expected cost: < 0.1 ms on the card a frame with two bolts alive, ~0.3 ms of processor time while a bolt grows, zero readbacks.
 
+## 5. Superbolts (added: built)
+
+- **What**: optical flashes far brighter than a typical Earth bolt. Voyager's and Galileo's night-side images gave Jupiter flashes up to ~10^12–10^13 J (total energy; the
+  optical share is a small fraction), against ~10^9 J for an Earth bolt (textbook and the owner's brief; **not checked** this session). On Earth "superbolts" (the top
+  ~0.1 % of optical energy) are often positive strokes with a long continuing current.
+- **Where**: the deep water cloud (~5–6 bar), under the strongest moist convection, which Juno's radio found mostly at high latitudes (section 2, **[checked]**).
+- **Built** (`lightning3d.js` kind `super`, never rolled by `kindOf`): its own roll, `superChance`, 0 under a storm weaker than 0.35, at most 0.0004 × storm a roll
+  (8 rolls a second), weighted 0.25 at the equator to 1 past 60° latitude, so at most 8 % of the deep flashes' rate (0.005 × storm) and a quarter of that near the equator:
+  at the strongest polar storm one every ~5 minutes. In the water deck (the deep flash's placement), 14–22 km long. Timing: 3–6 re-strikes almost as strong as the first
+  (0.55–0.95), the first stroke holding a 0.22–0.5 s continuing current, another a shorter one. It lights the cloud with `bright` 3.2 (deep 1.6), lights reaching
+  1.4 × 30 km, and lampshade spots on the main deck's and the NH4SH deck's tops up to 90 km wide (a deep flash: 60). The picture's range compresses the real ×1000.
+- **Thunder**: from its channel as it lies, then made a long, deep roll (no crack, low-passed at 110 Hz, louder, a 4 s+ echo tail). Heard only within `HEAR_KM` (27 km),
+  as every flash: the sound drops thunder past 30 s of delay and the Mavis play test checks that. So you hear one only down between the decks or near the water deck.
+- **High up**: deep flashes and superbolts are now rolled at any height in the air (before: under 80 km), and seen from high up they are put out toward the horizon
+  (`deepDist`: 40 + alt × (3–11) km, at most 900 km), so their sprites show in the same view.
+
+## 6. Sprites and elves (transient luminous events; added: built)
+
+On Earth a big stroke (often a positive one with a large charge moment) is followed, high over the cloud, by: an **elf** (the stroke's radio pulse heating the lower
+ionosphere: a ring expanding to ~300 km across at ~90 km up, under 1 ms) and a **sprite** (the quasi-static field after the stroke breaking down the thin air: columns
+with glowing tops and tendrils hanging down, ~50–90 km up, a few to tens of ms, starting a few to tens of ms after the stroke). Textbook; not checked here.
+
+**Jupiter**: Juno's UVS saw 11 bright, brief UV flashes, average duration **1.4 ms**, at about **260 km above the 1 bar level**, dominated by **H2 emission**, tentatively
+sprites, elves or sprite halos (Giles et al. 2020, *JGR Planets* **[checked]**; NASA said they sit ~300 km over the water cloud **[checked]**). Yair et al. (2009) worked out
+that sprites are possible in H2–He airs, higher than on Earth (the density sets the height) **[checked]**.
+
+**Color, our choice** (no one has seen it in visible light: **unverified**):
+- Yair et al. (2009) predicted the strongest visible emission from **atomic hydrogen's H-alpha at 656 nm (red)** and helium lines near 447, 587 and 706 nm **[checked]**.
+- Lab streamers in Jupiter-like H2–He mixtures (Dubrovin et al. 2010) gave a spectrum **dominated by continuum in the UV** (H2's dissociation continuum, whose tail reaches
+  the violet and blue) **[checked, from a search summary]**; Juno saw H2's Lyman and Werner bands, which are far UV and invisible.
+- So we draw the bright, fast parts (a sprite's tendrils and an elf) **blue-violet** (the continuum's visible tail), and a sprite's body and lingering tops **pink**
+  (H-alpha with some blue: what a hydrogen discharge looks like to the eye). On Earth the tops are red and the tendrils blue for N2's reasons; the layout is the same.
+- Faint: no white core, an additive glow (`TLE_LOOK` in `gpu-lightning-draw.js`), hidden by day (dimmed by the sky's sunlight at the flash's place) and by the cloud
+  in front (the march's own transmittance, as the bolts).
+
+**Built** (`src/flight/tle3d.js`, planned from the parent flash's seed):
+- **Triggers**: a superbolt's first stroke (sprite 85 %, elf 75 %), its later strokes (sprite 30 % with a continuing current or peak > 0.8, else 10 %; elf 25 % × peak);
+  the strongest fifth of deep flashes, first stroke only (sprite 60 %, elf 45 %). Never the near kinds. Over 300 seeds: 98 % of superbolts (1.8 sprites and 1.6 elves each on average) and 15 % of deep flashes.
+- **Heights** (× the giant's deck scale, 1 for Mavis 1102): sprite heads 290–305 km, tendrils down to 238–258 km, tops to 325–345 km; elves 325–345 km. Juno's 260 km
+  sits in the tendrils' range; the elves' height is a guess from Earth's ordering (elves over sprites).
+- **Size**: sprites 1–3 columns (3–7 for a superbolt), spread 16–52 km, 8–45 km off the parent; elves a ring growing to 160–260 km (280–420 for a superbolt) radius,
+  9–17 km thick, following the sphere's curve.
+- **Timing**: elves 0.3 ms after the stroke, shown 60 ms (3–4 frames, growing and fading: real ones last under 1 ms, so this is held for 60 fps); sprites 3–30 ms after
+  their stroke (up to 40 ms more under a continuing current), held 35–60 ms, then the body fading over 30 ms, the tendrils faster, the tops over 80–160 ms (a guess for
+  "lingering longer in H2"). The flash is kept alive until the last has faded.
+- **Cost**: 64 ribbons an elf, ~40 a sprite column, drawn by the flash pass as a second instanced draw of the same texture (no new program, no readback).
+
 ## Sources found this session
 - Becker, H. N. et al. (2020), "Small lightning flashes from shallow electrical storms on Jupiter", *Nature* 584, 55–58: https://www.nature.com/articles/s41586-020-2532-1 and https://authors.library.caltech.edu/102143
 - JPL, PIA24302 "Jovian flashes close up": https://www.jpl.nasa.gov/images/pia24302-jovian-flashes-close-up/
@@ -145,7 +192,10 @@ Expected cost: < 0.1 ms on the card a frame with two bolts alive, ~0.3 ms of pro
 - Brown, S. et al. (2018), "Prevalent lightning sferics at 600 megahertz near Jupiter's poles", *Nature* 558, 87–90: https://ui.adsabs.harvard.edu/abs/2018Natur.558...87B and https://authors.library.caltech.edu/86958
 - "Galileo Images of Lightning on Jupiter" (Icarus, 1999): https://resolver.caltech.edu/CaltechAUTHORS:20121212-083551567 ; JPL PIA01638: https://www.jpl.nasa.gov/images/pia01638-jovian-lightning-and-the-daytime-storm/
 - Dyudina, U. (2002), "Light Scattering in the Clouds on Jupiter" (thesis): https://thesis.caltech.edu/6967/
+- Giles, R. S. et al. (2020), "Possible Transient Luminous Events Observed in Jupiter's Upper Atmosphere", *JGR Planets* 125: https://ui.adsabs.harvard.edu/abs/2020JGRE..12506659G and https://arxiv.org/abs/2010.13740 ; NASA/JPL: https://www.jpl.nasa.gov/news/juno-data-indicates-sprites-or-elves-frolic-in-jupiters-atmosphere/
+- Yair, Y. et al. (2009), "A study of the possibility of sprites in the atmospheres of other planets", *JGR* 114, E09002: https://arxiv.org/abs/0812.0258
+- Dubrovin, D. et al. (2010), "Sprite discharges on Venus and Jupiter-like planets: a laboratory investigation", *JGR* 115, A00E34: https://ar5iv.arxiv.org/html/1003.0207 (search summary)
 - Stepped-leader and stroke numbers as summarized in https://arxiv.org/pdf/1107.4211 , https://arxiv.org/pdf/2006.16272 and https://arxiv.org/pdf/2112.03569 (search summaries; the papers were not opened)
 
-Not verified here (textbook knowledge): return stroke speed and decay, continuing current, dart leader speed, IC:CG ratio, K-changes, the 60 ms geometric-mean gap, the
+Not verified here (textbook knowledge): the superbolt energies (10^12–10^13 J) and Earth's TLE numbers (elf and sprite heights, sizes, lags); return stroke speed and decay, continuing current, dart leader speed, IC:CG ratio, K-changes, the 60 ms geometric-mean gap, the
 channel radius, the hydrogen spectrum of lightning, the lampshade timing papers, Cassini's Saturn results, Kim and Lin's methods, the WMO megaflash records.

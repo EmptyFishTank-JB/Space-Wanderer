@@ -11,6 +11,11 @@ export const MAX_FLASH_SEG = 4096;
  * tint (the glow's color: the core white, the light round it blue-violet, a hydrogen air's Balmer lines leaning it a little toward violet).
  */
 export const FLASH_LOOK = { core: 3.2, coreLdr: 1.25, glowPx: 7, tint: [0.62, 0.6, 0.95] };
+/**
+ * The sprites' and elves' look (tle3d.js; RESEARCH.md section 6): faint, no white core. The first color blue-violet (the H2 continuum's visible tail, a sprite's tendrils and an
+ * elf), the second a pink (the Balmer H-alpha line with it: a sprite's body and lingering tops). Unverified: no one has seen their color on a giant.
+ */
+export const TLE_LOOK = { core: 0.3, coreLdr: 0.25, glowPx: 5, c1: [0.5, 0.52, 1.0], c2: [1.0, 0.5, 0.78], g1: [0.42, 0.4, 0.95], g2: [0.85, 0.4, 0.75] };
 
 const made = new WeakMap();
 function stateOf(GA) {
@@ -28,11 +33,11 @@ function stateOf(GA) {
  * over 320) }. Returns how many were drawn. Throws on a card trouble (the caller falls back).
  */
 export function drawFlashes(GA, F, pack, view) {
-  const n = Math.min(pack.n, MAX_FLASH_SEG);
-  if (!n || !GA.view) return 0;
+  const n = Math.min(pack.n, MAX_FLASH_SEG), nT = Math.min(pack.nT || 0, MAX_FLASH_SEG - n), all = n + nT;
+  if (!all || !GA.view) return 0;
   const gl = GA.gl, S = stateOf(GA), P = S.P, { A, Fm, view: v, fade } = GA.view;
   const rows = S.rows;
-  for (let i = 0; i < n; i++) { rows.set(pack.data.subarray(i * 8, i * 8 + 4), i * 4); rows.set(pack.data.subarray(i * 8 + 4, i * 8 + 8), (MAX_FLASH_SEG + i) * 4); }
+  for (let i = 0; i < all; i++) { rows.set(pack.data.subarray(i * 8, i * 8 + 4), i * 4); rows.set(pack.data.subarray(i * 8 + 4, i * 8 + 8), (MAX_FLASH_SEG + i) * 4); }
   gl.activeTexture(gl.TEXTURE0 + AU.seg);
   gl.bindTexture(gl.TEXTURE_2D, S.tex);
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MAX_FLASH_SEG, 2, gl.RGBA, gl.FLOAT, rows);
@@ -43,14 +48,24 @@ export function drawFlashes(GA, F, pack, view) {
   gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE); // (light added: the channel glows, it hides nothing)
   gl.useProgram(P.p);
   GA.bindFrame(P, A, Fm, v, fade);
-  const hdr = F.colorMode === 'hdr', L = FLASH_LOOK;
+  const hdr = F.colorMode === 'hdr', L = FLASH_LOOK, T = TLE_LOOK, u3 = (k, v) => gl.uniform3f(GA.loc(P, k), v[0], v[1], v[2]);
   gl.uniform4f(GA.loc(P, 'uV'), F.w, F.h, view.focal, view.scale || F.w / 320);
-  gl.uniform4f(GA.loc(P, 'uC'), view.cx, view.cy, hdr ? L.core : L.coreLdr, L.glowPx);
-  gl.uniform3f(GA.loc(P, 'uTint'), L.tint[0], L.tint[1], L.tint[2]);
   GA.bindRecords();
   gl.activeTexture(gl.TEXTURE0 + AU.seg); gl.bindTexture(gl.TEXTURE_2D, S.tex);
   gl.bindVertexArray(GA.vao);
-  gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
+  if (n) {
+    gl.uniform4f(GA.loc(P, 'uC'), view.cx, view.cy, hdr ? L.core : L.coreLdr, L.glowPx);
+    gl.uniform1i(GA.loc(P, 'uOff'), 0);
+    u3('uTint', L.tint); u3('uTint2', L.tint); u3('uCore', [1, 1, 1]); u3('uCore2', [1, 1, 1]);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
+  }
+  if (nT) {
+    // (the sprites and elves: the same pass from row n on, their own colors, faint)
+    gl.uniform4f(GA.loc(P, 'uC'), view.cx, view.cy, hdr ? T.core : T.coreLdr, T.glowPx);
+    gl.uniform1i(GA.loc(P, 'uOff'), n);
+    u3('uTint', T.g1); u3('uTint2', T.g2); u3('uCore', T.c1); u3('uCore2', T.c2);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, nT);
+  }
   gl.disable(gl.BLEND);
   gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
   F.commit();
