@@ -223,7 +223,7 @@ export function bakeAsset(doc, opts = {}) {
       }
       continue;
     }
-    if ((uses.get(n.mesh) || 0) >= 2) {
+    if ((uses.get(n.mesh) || 0) >= 2 || /^kit_/i.test(b) || /^kit_/i.test(doc.meshes[n.mesh].name)) { // (used twice or more, or named a kit piece: stored once, placed by transform)
       for (const W of worlds) {
         const x = gameXf(W, A);
         if (x.uniform) instances.push({ mesh: lMesh(n.mesh), node: n.name, R: x.R, s: x.s, t: x.t });

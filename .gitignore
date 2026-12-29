@@ -7,3 +7,4 @@ electron/dist/
 electron/stage/
 __pycache__/
 build-info.json
+exports/glb-test/
