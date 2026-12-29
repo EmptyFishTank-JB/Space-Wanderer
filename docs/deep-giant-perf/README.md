@@ -130,3 +130,109 @@ What it means for the RTX: the processor work cut here, about 4 to 7 ms a frame 
 - `src/flight/planet-grid.js`: `giantAirShare`, `GIANT_AIR_KM`, `AIR_FADE_DEG`, `AIR_ALPHA`, `skyGrid(…, air)`; the address read once.
 - `src/flight/hud.js`: `gridSky` quiet in a giant's air, `GRID_AIR_EDGE`.
 - Tests: `tests/hud-runs.test.mjs`, `tests/deep-giant-perf.test.mjs` (new); `tests/hud-pixel-grid.test.mjs` (one line edited: an ellipse's row runs are a texel tall).
+
+## The second round (2026-12-29): the frame after the re-tune, the lightning and the superbolts
+
+**The problem** (the owner's RTX 3060 Ti, main 9f540bc7, `node tools/redline-run.mjs --realgpu --only none --profile`): frame gap medians 13.4 to 20.0 ms (overall median 14.9, p90 18.7), against 12.7 and 14.9 before the giant re-tune, the lightning and the superbolts. The worst legs: deep40 (16.6 to 18.5) and storm68 held (19.3 to 20.0, p90 up to 27.5). Card time 10.4 to 14.1 ms; "waiting on the card" 0.3 ms; "post" 4 to 8 ms of processor time.
+
+Every number below is SwiftShader on a shared 4-core container unless it says otherwise: it shows how the work is spread, not how long a real card takes.
+
+### What the bisect found
+
+Main was compared with 588abe5a (before the loading screen), e254fbda (before the lightning) and 51bc6814 (before the re-tune), each with today's profile tools copied in.
+
+- **The processor did not regress.** The renderer's leftover (`other`) was 7 to 8.5 ms a frame and the HUD 2.6 to 3.5 ms at all four commits, within the noise of a shared machine. No readbacks and no sync frames at any of them.
+- **The card: little that SwiftShader can see.** With the card's work split by part (`--finish`, below), the air's march at deep40 was 80 ms (51bc6814) against 98 ms (main), about +12% once the machine's load is allowed for (the models part, the same work at every commit, as the yardstick); storm68 and deep84 within the noise (24 to 31 ms at every commit). On the same views in `tools/giant-air-cost.mjs --base`, the re-tune's march +4% and its over pass +20% (4.6 → 5.6 ms): 2.7 ms of 98 a frame.
+- **What the re-tune added to every step of the march is not where the time is.** Taking out the rings' soft shadow (`ringLight` back to the one-look `ringSun`), the lights in the cloud (the 12-light loop, bolts' lampshade included), or the star's shadow far above a deck changed deep40's march by less than the noise (±10% here). The star's shadow through the deck (`sunPast`, three looks at the deck a step) is about a fifth of the march, but it is not new.
+- **The lights are always there.** The march carries 8 to 12 lights in every frame at all three places, with no bolt alive: the storm cells and the flickers. That was so before the lightning too (`MAX_FLASH` has been 12 since before 588abe5a).
+- **The profile's "waiting on the card" missed the frame's real wait.** The page's picture is put on an OffscreenCanvas's 2D context (`card-picture.js`), and its `drawImage` is where the frame waits for the card. The profile only watched `CanvasRenderingContext2D`, so on SwiftShader the 100 ms a frame spent there showed as `post` processor time, and "waiting on the card" said 4 ms. Counted now, it says 55 to 130 ms here, and the frame's own JS is 15 to 24 ms. **On the RTX the 4 to 8 ms of `post` processor time is most likely the same wait**: the frame there is bound by the card (and the browser's GPU process), not by the game's JS.
+- **The HUD sends 2,000 to 2,560 fills a frame.** Each `fillRect` on the UI layer is an op that the browser's GPU process replays, on the same thread that runs the card's WebGL calls. The Redline panel's labels and values (about 235 fills a frame) are new since the golden run.
+
+So no one change explains the RTX's 2 ms. What it can see is spread thin: the re-tune's over pass and march a few per cent, the lightning's uploads, more HUD text. What it cannot see (the GPU process's own time, the card's per-pass costs) needs the RTX run with the new parts.
+
+### What changed (the same pixels)
+
+1. **The HUD's text and rings from pictures** (`src/render/gfx.js`: `textRunOf`, `pixelEllipse`, `ellipseRuns`). On the UI layer (a real 2D context with `gridContext`'s snapping, a whole number of texels to a unit, a whole-texel offset, nothing faded, no filter or shadow), a string or an ellipse's outline drawn in two frames is drawn once into a little canvas of its own and laid on with one `drawImage`, one texel to one texel. A faded string's picture is drawn in its faded color, so the picture holds the premultiplied pixels the rectangles would blend (drawing it through `globalAlpha` instead was 1 level off in some channels). Fills a frame: about 2,000 to 2,560 → 630 to 900. Strings seen once (numbers that change every frame) never make a picture; at most 384 are kept, the oldest go first. `tools/hud-text-runs-check.mjs` draws strings and rings both ways in Chromium and compares the bytes: the same in every case. Anywhere else (a fraction of a texel, a turned context, the finer font at 2X and up, a stand-in in the tests) it draws the rectangles as before.
+2. **The air's stretches sent up only as far as they are used** (`gpu-air-draw.js sendRows`, used by the bolts, the wisps and the 3D flashes with the sprites and elves). Each pass sent its whole texture (4,096 × 2 RGBA32F, 128 KB, for the flashes and the bolts) from a buffer made new each frame; now two rows of n texels from a buffer kept between frames. `boltSegments` fills a kept buffer too: it made 128 KB every frame in a giant's air, bolts or none.
+3. **The over pass's edge guides worked out once a ray** (`gpu-air-glsl.js`). The re-tune's edge-aware upsample reads a guide for each of the 12 outer rays round an edge pixel, three texels each. The rays' pass (APRAY) already holds those numbers, so it writes the guide into its third target's spare channel, and the over pass reads one texel. Over pass 6.27 → 6.14 ms here; the pictures within 1 level.
+4. **The profile tools** (`tools/redline-profile.mjs`, `tools/redline-run.mjs`, `tools/drive-profile-parts.mjs`):
+   - the page's OffscreenCanvas `drawImage` counted as waiting on the card;
+   - the air's passes (`air march`, `air over`, `air fx`) and the picture's (`post fx`, `film look`, `present`, `compose`) are parts of their own, so a real card's timer queries give each its own card ms;
+   - each leg reports its 2D ops a frame (`fillRect`, `drawImage`) and its lightning (frames lit, the lights in the march, the stretches drawn, the bolts alive, the air's layers);
+   - `--finish` splits SwiftShader's card work by part, with a one-pixel read of the tool's own at every part's edge (`gl.finish` does not make Chrome's SwiftShader do the work);
+   - `--opsites` gives the callers of the fills.
+
+Not changed, and why:
+
+- **The rings' shadow taps, the lights' loop, the AP steps**: each measured below the noise here, and each touches the look; without the RTX's per-pass numbers there is no case for trading picture for them.
+- **The star's shadow through the deck (`sunPast`)**: a fifth of the march, but every cheaper form tried changes the pixels; it is the next card cut if the RTX run says the march is the cost.
+- **The HUD's other fills** (the compass's dots, the hull's arc, lines and boxes: about 650 a frame): they are drawn by each element's own code; a picture of a whole element would need a recorder for every element.
+
+### Before and after (SwiftShader)
+
+All 12 legs, 5 s each, before (f1d697aa's tools on 939d6068, which is main with only the tools changed) → after. `waiting on the card` counts the page's `drawImage` now, in both columns.
+
+| leg | frame gap median | gap p90 | JS median | waiting on the card | HUD ms | fillRect / drawImage a frame |
+|---|---|---|---|---|---|---|
+| deep40 grid off held | 126.8 → 117.8 | 136.2 → 122.2 | 16.1 → 13.4 | 112.5 → 104.7 | 2.5 → 1.8 | 2004 / 5 → 630 / 51 |
+| deep40 grid off live | 128.7 → 121.5 | 141.2 → 133.5 | 17.4 → 13.8 | 113.7 → 107.0 | 2.4 → 2.1 | 2065 / 5 → 899 / 48 |
+| deep40 grid on held | 128.6 → 126.8 | 150.9 → 134.5 | 15.6 → 14.0 | 116.0 → 110.9 | 2.4 → 1.8 | 2025 / 5 → 652 / 51 |
+| deep40 grid on live | 129.5 → 124.6 | 171.1 → 138.0 | 16.7 → 14.8 | 119.1 → 107.4 | 2.7 → 2.3 | 2332 / 5 → 783 / 52 |
+| storm68 grid off held | 76.8 → 72.9 | 90.3 → 80.3 | 15.3 → 12.5 | 62.1 → 59.0 | 2.6 → 1.8 | 2918 / 5 → 655 / 68 |
+| storm68 grid off live | 76.2 → 75.0 | 78.9 → 79.3 | 13.8 → 12.4 | 61.0 → 59.9 | 2.3 → 1.8 | 2562 / 5 → 679 / 64 |
+| storm68 grid on held | 70.7 → 68.9 | 78.0 → 73.1 | 13.5 → 12.1 | 55.5 → 54.8 | 2.4 → 1.7 | 2815 / 5 → 658 / 68 |
+| storm68 grid on live | 72.8 → 75.1 | 75.2 → 80.4 | 12.8 → 13.4 | 58.5 → 60.6 | 2.2 → 1.9 | 2575 / 5 → 677 / 65 |
+| deep84 grid off held | 65.4 → 66.4 | 70.8 → 74.6 | 13.7 → 13.2 | 51.4 → 52.7 | 2.5 → 1.9 | 2968 / 5 → 671 / 68 |
+| deep84 grid off live | 67.6 → 68.7 | 71.3 → 77.5 | 12.7 → 13.7 | 54.4 → 55.2 | 2.2 → 2.2 | 2630 / 5 → 802 / 62 |
+| deep84 grid on held | 65.9 → 65.6 | 73.9 → 68.4 | 12.9 → 12.1 | 52.2 → 52.0 | 2.4 → 1.7 | 2865 / 5 → 660 / 67 |
+| deep84 grid on live | 67.6 → 66.9 | 72.3 → 70.1 | 12.8 → 12.1 | 53.3 → 53.3 | 2.2 → 2.0 | 2626 / 5 → 786 / 63 |
+| mean | 89.7 → 87.5 | 100.8 → 94.3 | 14.4 → 13.1 | 75.8 → 73.1 | 2.4 → 1.9 | 2532 → 713 |
+
+The frame's own JS 14.4 → 13.1 ms a frame (-9%), the HUD 2.4 → 1.9 ms (-21%), the fills 2,532 → 713 a frame (-72%); the frame gap's p90 100.8 → 94.3 ms. The card's work (the wait) moves by the noise only: 75.8 → 73.1 ms. The rest of each frame here is SwiftShader drawing.
+
+The pictures (320 x 180, before | after): the re-tune's views and the lightning's are within 1 level of 255 everywhere (26 lightning pictures: mean of means 0.014, worst 1, no pixel over 8 levels; 8 re-tune views: mean of means 0.002, worst 1).
+
+| view | before | after |
+| --- | --- | --- |
+| deep (48 km down) | ![](shots/round2/retune-deep-before.png) | ![](shots/round2/retune-deep-after.png) |
+| tops25 (the glare band) | ![](shots/round2/retune-tops25-before.png) | ![](shots/round2/retune-tops25-after.png) |
+| archhigh (the deck's edge across the ring arch) | ![](shots/round2/retune-archhigh-before.png) | ![](shots/round2/retune-archhigh-after.png) |
+| rshadowgap (the rings' shadow) | ![](shots/round2/retune-rshadowgap-before.png) | ![](shots/round2/retune-rshadowgap-after.png) |
+| a superbolt from over the tops | ![](shots/round2/lightning-night-tops-super-before.png) | ![](shots/round2/lightning-night-tops-super-after.png) |
+| a deep flash in the water deck | ![](shots/round2/lightning-night-water-deep-before.png) | ![](shots/round2/lightning-night-water-deep-after.png) |
+| a superbolt between the decks | ![](shots/round2/lightning-night-between-super-before.png) | ![](shots/round2/lightning-night-between-super-after.png) |
+| a flash by day | ![](shots/round2/lightning-day-flash-before.png) | ![](shots/round2/lightning-day-flash-after.png) |
+
+### For the coordinator (the RTX)
+
+```
+node tools/redline-run.mjs --realgpu --only none --profile --out docs/deep-giant-perf/rtx2
+node tools/redline-run.mjs --realgpu --only none --profile --spots deep40,storm68 --grids off --modes held --cpuprofile docs/deep-giant-perf/rtx2/cpu --out docs/deep-giant-perf/rtx2-cpu
+node tools/hud-text-runs-check.mjs --realgpu
+node tools/giant-air-cost.mjs --realgpu mavis:deep mavis:between mavis:tops25 mavis:archhigh
+```
+
+For the before, the same run on main 9f540bc7 with the new tools copied in (they work there):
+
+```
+git worktree add ../sw-9f540bc7 9f540bc7
+cp tools/redline-run.mjs tools/redline-profile.mjs tools/drive-profile-parts.mjs ../sw-9f540bc7/tools/
+cd ../sw-9f540bc7 && node tools/redline-run.mjs --realgpu --only none --profile --out ../rtx2-before
+```
+
+How to read it:
+
+- `waiting on the card` now holds the page's `drawImage`. If it is several ms and `post`'s processor ms drops to match, the frame is bound by the card and the GPU process, as SwiftShader says.
+- The card ms of `air march`, `air over`, `air fx`, `post fx`, `film look` and `present` say which pass is the cost. If it is `air march`, the star's shadow through the deck (`sunPast`) is the next cut; if `post fx` or `film look`, the picture's passes; if the card's parts add up to much less than the frame gap, the rest is the GPU process (the 2D ops: the `2D ops a frame` line).
+- `hud-text-runs-check.mjs --realgpu` must print "the same pixels, every case" on the card's own 2D canvas.
+
+### Files (second round)
+
+- `src/render/gfx.js`: `pictureOf`, `textRunOf`, `TEXT_RUNS`; `pixelEllipse` by `ellipseRuns` (and `ellipsePixels`), its runs kept by radii.
+- `src/flight/gpu-air-draw.js`: `sendRows`; the bolts' and the wisps' rows through it.
+- `src/flight/gpu-lightning-draw.js`: the flashes' and the sprites' rows through `sendRows`.
+- `src/flight/gpu-air.js`: `boltSegments(bolts, cap, out)`.
+- `src/flight/render-post.js`: the bolts' buffer kept.
+- `src/flight/gpu-air-glsl.js`: APRAY writes the guide; `guideAt` reads it.
+- Tools: `tools/redline-profile.mjs`, `tools/redline-run.mjs` (`--finish`, `--opsites`), `tools/drive-profile-parts.mjs` (the air's and the picture's passes as parts), `tools/hud-text-runs-check.mjs` (new).
+- Tests: `tests/deep-perf2.test.mjs` (new).

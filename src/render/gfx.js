@@ -128,6 +128,68 @@ export function glyphRects(rows) {
 }
 const GLYPH_RECTS = new Map();
 const rectsOfGlyph = (key, rows) => { let R = GLYPH_RECTS.get(key); if (!R) GLYPH_RECTS.set(key, (R = glyphRects(rows))); return R; };
+/**
+ * The HUD's text as pictures (docs/deep-giant-perf/README.md, the second round): a string drawn again and again on the UI layer was a few dozen fillRects every frame (some two thousand
+ * a frame in a giant's air), each an op the browser replays. Where it is certain to come out the same pixels, a string seen in two frames is drawn once into a little canvas of its own
+ * (its glyphs' rectangles, as text() lays them) and laid on with one drawImage, one texel to one texel. Only on a real 2D context with the UI layer's snapping (gridContext, unturned) at a
+ * whole number of texels to a unit and a whole-texel offset, a flat fill (a faded string's picture is drawn in its faded color, so the picture holds the premultiplied pixels the
+ * rectangles would blend: not through globalAlpha, which rounds differently), the context itself not faded, blended other than over, filtered or shadowed: there a picture laid on
+ * whole texels with no smoothing is its pixels exactly, as the rectangles were (tools/hud-text-runs-check.mjs, byte for byte in Chromium). Anywhere else (a recorder, a stand-in, a
+ * fraction of a texel) null: the rectangles as before.
+ */
+const realCtx = (ctx) => (typeof CanvasRenderingContext2D !== 'undefined' && ctx instanceof CanvasRenderingContext2D) || (typeof OffscreenCanvasRenderingContext2D !== 'undefined' && ctx instanceof OffscreenCanvasRenderingContext2D);
+const runCanvas = (w, h) => (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : null);
+/** The cache (real: which contexts it is used on, canvas: how its pictures are made; a test puts its own in), and its counts. */
+export const TEXT_RUNS = { max: 384, made: 0, drawn: 0, seen: new Map(), runs: new Map(), real: realCtx, canvas: runCanvas };
+/** The texels to a unit where pictures may stand in for ctx's rectangles in fill (the conditions above), else 0. */
+function pictureScale(ctx, fill) {
+  if (!TEXT_RUNS.real(ctx) || ctx.grid !== true || ctx.texSnap === true || typeof ctx.getTransform !== 'function' || !ctx.canvas || ctx.globalAlpha !== 1 || ctx.globalCompositeOperation !== 'source-over') return 0;
+  if ((ctx.filter && ctx.filter !== 'none') || ctx.shadowBlur > 0 || (ctx.shadowColor && ctx.shadowColor !== 'rgba(0, 0, 0, 0)' && (ctx.shadowOffsetX || ctx.shadowOffsetY)) || ctx.imageSmoothingEnabled) return 0;
+  const T = ctx.getTransform(), k = T.a;
+  if (T.b || T.c || T.d !== k || !(k >= 1) || k !== Math.round(k) || T.e !== Math.round(T.e) || T.f !== Math.round(T.f) || typeof fill !== 'string' || !/^(#[0-9a-f]{6}|rgba?\()/i.test(fill)) return 0;
+  return k;
+}
+/**
+ * The picture for `key` drawn in fill on ctx, or null (the rectangles then, as before): made the second time it is asked for, from layout() { rects ([x, y, w, h] in units, any
+ * origin), x0, y0, x1, y1 (the least box to keep, units), ...more kept with it }. { cv, x0, y0, w, h, ... }: laid on at (x + x0, y + y0), w by h units.
+ */
+function pictureOf(ctx, fill, key, layout) {
+  const R = TEXT_RUNS, k = pictureScale(ctx, fill);
+  if (!k) return null;
+  key = `${k}|${fill}|${key}`;
+  let pic = R.runs.get(key);
+  if (pic) { R.runs.delete(key); R.runs.set(key, pic); R.drawn++; return pic; } // (most recent last: the oldest goes first)
+  const n = (R.seen.get(key) || 0) + 1;
+  if (n < 2) { if (R.seen.size > R.max * 4) R.seen.clear(); R.seen.set(key, n); return null; } // (the first time: drawn as rectangles; numbers that change every frame never make one)
+  R.seen.delete(key);
+  const L = layout();
+  let { x0 = 0, y0 = 0, x1 = 1, y1 = 1 } = L;
+  for (const Q of L.rects) { x0 = Math.min(x0, Q[0]); y0 = Math.min(y0, Q[1]); x1 = Math.max(x1, Q[0] + Q[2]); y1 = Math.max(y1, Q[1] + Q[3]); }
+  const cv = R.canvas((x1 - x0) * k, (y1 - y0) * k), g = cv && cv.getContext('2d');
+  if (!g || typeof g.fillRect !== 'function') return null;
+  g.fillStyle = fill;
+  for (const Q of L.rects) g.fillRect((Q[0] - x0) * k, (Q[1] - y0) * k, Q[2] * k, Q[3] * k);
+  pic = { ...L, rects: null, cv, x0, y0, w: x1 - x0, h: y1 - y0 };
+  R.runs.set(key, pic); R.made++;
+  if (R.runs.size > R.max) R.runs.delete(R.runs.keys().next().value);
+  return pic;
+}
+/** A string's picture (text() lays it on at its left, its top + y0, and goes on by adv), or null. */
+export function textRunOf(ctx, str, fill) {
+  return pictureOf(ctx, fill, `t|${str}`, () => {
+    // its rectangles, as text() lays them (a button's glyph a pixel at a time), and how far it goes on
+    const rects = [];
+    let cx = 0;
+    for (const ch of str.toUpperCase()) {
+      const w = WIDE_GLYPHS[ch];
+      if (w) { w.rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] === '1') rects.push([cx + i, w.dy + j, 1, 1]); }); cx += r0(w); continue; }
+      const g = GLYPHS[ch] ? ch : ' ';
+      for (const Q of rectsOfGlyph(g, GLYPH_ROWS(GLYPHS[g]))) rects.push([cx + Q[0], Q[1], Q[2], Q[3]]);
+      cx += 4;
+    }
+    return { rects, x0: 0, y0: 0, x1: 1, y1: 5, adv: cx };
+  });
+}
 
 /** Filled pixel disc (its rows the grain's). */
 export function disc(ctx, c, cx, cy, r, a = 1) {
@@ -232,6 +294,8 @@ export function text(ctx, str, x, y, c, a = 1) {
   let cx = Math.round(x);
   if (snaps(ctx)) { // (each glyph's pixels a few rectangles, the same pixels: docs/deep-giant-perf/)
     const Y = Math.round(y);
+    const run = textRunOf(ctx, String(str), ctx.fillStyle); // (a string drawn in two frames: one picture of its pixels, laid on whole texels: textRunOf)
+    if (run) { ctx.drawImage(run.cv, cx, Y + run.y0, run.w, run.h); return cx + run.adv; }
     for (const ch of String(str).toUpperCase()) {
       const w = WIDE_GLYPHS[ch];
       if (w) { w.rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] === '1') ctx.fillRect(cx + i, Y + w.dy + j, 1, 1); }); cx += r0(w); continue; } // (a button's glyph, rare: as it was)
@@ -260,19 +324,43 @@ export function pixelEllipse(ctx, c, cx, cy, rx, ry, a = 1) {
   const g = ctx.hair > 1 ? ctx.hair : 1, q = 1 / g; // (on the HUD's finer grid: the same ellipse, its pixels texels)
   cx = Math.round(Math.round(cx) * g); cy = Math.round(Math.round(cy) * g); rx = Math.max(1, Math.round(Math.max(1, Math.round(rx)) * g)); ry = Math.max(1, Math.round(Math.max(1, Math.round(ry)) * g));
   ctx.fillStyle = css(c, a);
-  // (where rectangles snap, gfx.js snaps: the outline's pixels gathered, then each row's runs one rectangle: the same pixels, each once)
-  const runs = snaps(ctx), rows = runs ? new Map() : null;
-  const seen = new Set(), put = (x, y) => { const k = (x + 4096) * 16384 + (y + 4096); if (seen.has(k)) return; seen.add(k); if (runs) { let r = rows.get(y); if (!r) rows.set(y, (r = [])); r.push(x); } else ctx.fillRect(x * q, y * q, q, q); };
-  const four = (x, y) => { put(cx + x, cy + y); put(cx - x, cy + y); put(cx + x, cy - y); put(cx - x, cy - y); };
+  // (where rectangles snap, gfx.js snaps: each row's runs of the outline one rectangle, the same pixels, each once; on the UI layer, an outline drawn in two frames one picture)
+  if (snaps(ctx)) {
+    const R = ellipseRuns(rx, ry);
+    const pic = g === 1 ? pictureOf(ctx, ctx.fillStyle, `e|${rx}|${ry}`, () => ({ rects: R.map(([x, y, w]) => [x, y, w, 1]), x0: -rx, y0: -ry, x1: rx + 1, y1: ry + 1 })) : null;
+    if (pic) { ctx.drawImage(pic.cv, cx + pic.x0, cy + pic.y0, pic.w, pic.h); return; }
+    for (const [x, y, w] of R) ctx.fillRect((cx + x) * q, (cy + y) * q, w * q, q);
+    return;
+  }
+  for (const [x, y] of ellipsePixels(rx, ry)) ctx.fillRect((cx + x) * q, (cy + y) * q, q, q);
+}
+/** The midpoint ellipse's pixels round (0, 0), each once, in the order they are found: [[x, y]...]. */
+function ellipsePixels(rx, ry) {
+  const out = [], seen = new Set(), put = (x, y) => { const k = (x + 4096) * 16384 + (y + 4096); if (seen.has(k)) return; seen.add(k); out.push([x, y]); };
+  const four = (x, y) => { put(x, y); put(-x, y); put(x, -y); put(-x, -y); };
   const a2 = rx * rx, b2 = ry * ry;
   let x = 0, y = ry, d = b2 - a2 * ry + a2 / 4;
   while (b2 * x <= a2 * y) { four(x, y); if (d < 0) d += b2 * (2 * x + 3); else { d += b2 * (2 * x + 3) + a2 * (-2 * y + 2); y--; } x++; }
   d = b2 * (x + 0.5) ** 2 + a2 * (y - 1) ** 2 - a2 * b2;
   while (y >= 0) { four(x, y); if (d > 0) d += a2 * (-2 * y + 3); else { d += b2 * (2 * x + 2) + a2 * (-2 * y + 3); x++; } y--; }
-  if (runs) for (const [ry, xs] of rows) {
+  return out;
+}
+const ELL_RUNS = new Map();
+/** The outline's runs round (0, 0), each row's neighbors joined: [[x, y, w]...] (kept by radii: the HUD's rings are the same few every frame). */
+export function ellipseRuns(rx, ry) {
+  const key = rx * 65536 + ry;
+  let R = ELL_RUNS.get(key);
+  if (R) return R;
+  const rows = new Map();
+  for (const [x, y] of ellipsePixels(rx, ry)) { let r = rows.get(y); if (!r) rows.set(y, (r = [])); r.push(x); }
+  R = [];
+  for (const [y, xs] of rows) {
     xs.sort((p, r) => p - r);
-    for (let i = 0; i < xs.length;) { let e = i; while (e + 1 < xs.length && xs[e + 1] === xs[e] + 1) e++; ctx.fillRect(xs[i] * q, ry * q, (xs[e] - xs[i] + 1) * q, q); i = e + 1; }
+    for (let i = 0; i < xs.length;) { let e = i; while (e + 1 < xs.length && xs[e + 1] === xs[e] + 1) e++; R.push([xs[i], y, xs[e] - xs[i] + 1]); i = e + 1; }
   }
+  if (ELL_RUNS.size > 256) ELL_RUNS.clear();
+  ELL_RUNS.set(key, R);
+  return R;
 }
 /** An ellipse filled in whole pixels, row by row (its edge stepped, not smoothed). */
 export function pixelEllipseFill(ctx, c, cx, cy, rx, ry, a = 1) {

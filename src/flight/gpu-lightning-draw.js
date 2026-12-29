@@ -1,7 +1,7 @@
 // The 3D lightning drawn on the card (docs/lightning/): lightning3d.js packFlashes' stretches as ribbons over the frame (gpu-lightning-glsl.js), added to its color after the air
 // is laid on, reading the march's records the air's pass (gpu-air-draw.js GpuAir) holds for the frame. Nothing is read back: the stretches go up as one small texture.
 // Importable in Node: nothing runs on load.
-import { AU } from './gpu-air-draw.js';
+import { AU, sendRows } from './gpu-air-draw.js';
 import { FLASH_VS, FLASH_FS } from './gpu-lightning-glsl.js';
 
 /** The most stretches drawn a frame (two flashes, their fine kinks: a few hundred each). */
@@ -22,7 +22,7 @@ function stateOf(GA) {
   let S = made.get(GA);
   if (S) return S;
   const gl = GA.gl, units = { uRecA1: AU.recA1, uRecB1: AU.recB1, uRecC1: AU.recC1, uRecA: AU.recA, uRecB: AU.recB, uRecC: AU.recC, uEndA: AU.endA, uEndB: AU.endB, uEndC: AU.endC, uBaseZ: AU.baseZ, uSeg: AU.seg };
-  S = { P: GA.prog_(FLASH_VS, FLASH_FS, 'air lightning (3D)', units), tex: null, rows: new Float32Array(MAX_FLASH_SEG * 8) };
+  S = { P: GA.prog_(FLASH_VS, FLASH_FS, 'air lightning (3D)', units), tex: null, rows: null };
   S.tex = GA.tex2(AU.seg, gl.RGBA32F, MAX_FLASH_SEG, 2);
   made.set(GA, S);
   return S;
@@ -36,11 +36,7 @@ export function drawFlashes(GA, F, pack, view) {
   const n = Math.min(pack.n, MAX_FLASH_SEG), nT = Math.min(pack.nT || 0, MAX_FLASH_SEG - n), all = n + nT;
   if (!all || !GA.view) return 0;
   const gl = GA.gl, S = stateOf(GA), P = S.P, { A, Fm, view: v, fade } = GA.view;
-  const rows = S.rows;
-  for (let i = 0; i < all; i++) { rows.set(pack.data.subarray(i * 8, i * 8 + 4), i * 4); rows.set(pack.data.subarray(i * 8 + 4, i * 8 + 8), (MAX_FLASH_SEG + i) * 4); }
-  gl.activeTexture(gl.TEXTURE0 + AU.seg);
-  gl.bindTexture(gl.TEXTURE_2D, S.tex);
-  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MAX_FLASH_SEG, 2, gl.RGBA, gl.FLOAT, rows);
+  S.rows = sendRows(gl, S.tex, AU.seg, pack.data, all, S.rows); // (the flashes' and the sprites' rows up together, only the ones drawn: was the whole 4096 x 2 each frame)
   F.begin([0, 0, F.w - 1, F.h - 1], { c: AU.base, z: AU.baseZ }, null, false);
   gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
   gl.disable(gl.DEPTH_TEST);

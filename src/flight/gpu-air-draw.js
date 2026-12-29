@@ -23,6 +23,19 @@ import { FRAME_FLOATS, NLAYER, REC_SETS, layersFor, NOISE_SIDE, NOISE_W, NOISE_H
  */
 export const AU = { base: 0, baseZ: 1, recA1: 2, recB1: 3, recC1: 4, nt2: 5, raySet: 6, apA: 12, apB: 13, apC: 14, nt: 16, tab: 17, colD: 18, props: 19, stA: 20, stB: 21, stC: 22, recA: 23, recB: 24, recC: 25, endA: 26, endB: 27, endC: 28, seg: 29, map: MU.map };
 export const MAX_SEG = 4096;
+/**
+ * A pass's stretches sent up to its two-row texture (row 0 each one's first four floats, row 1 its second four): only the n used, each row one call from a buffer kept between frames
+ * (scratch, at least cap * 8 floats; grown if not), since the shaders read texels 0..n-1 alone. Was the whole cap's two rows from a buffer made new each frame (128 KB for the bolts).
+ * data: 8 floats a stretch. Returns the buffer to keep.
+ */
+export function sendRows(gl, tex, unit, data, n, scratch) {
+  const need = Math.max(1, n) * 8, S = scratch && scratch.length >= need ? scratch : new Float32Array(need);
+  for (let i = 0; i < n; i++) { const o = i * 8, a = i * 4, b = (n + i) * 4; S[a] = data[o]; S[a + 1] = data[o + 1]; S[a + 2] = data[o + 2]; S[a + 3] = data[o + 3]; S[b] = data[o + 4]; S[b + 1] = data[o + 5]; S[b + 2] = data[o + 6]; S[b + 3] = data[o + 7]; }
+  gl.activeTexture(gl.TEXTURE0 + unit);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  if (n > 0) { gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, 1, gl.RGBA, gl.FLOAT, S, 0); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 1, n, 1, gl.RGBA, gl.FLOAT, S, n * 4); }
+  return S;
+}
 
 export class GpuAir {
   /** On a card (context.js gpuDevice's): the programs and the noise table. Throws where one won't build or the card is too small. */
@@ -281,11 +294,7 @@ export class GpuAir {
     if (!segs.n) return true;
     const gl = this.gl, P = this.bolt_, { A, Fm, view, fade } = this.view, n = Math.min(segs.n, MAX_SEG);
     if (!this.seg) this.seg = this.tex2(AU.seg, gl.RGBA32F, MAX_SEG, 2);
-    gl.activeTexture(gl.TEXTURE0 + AU.seg);
-    gl.bindTexture(gl.TEXTURE_2D, this.seg);
-    const rows = new Float32Array(MAX_SEG * 8);
-    for (let i = 0; i < n; i++) { rows.set(segs.data.subarray(i * 8, i * 8 + 4), i * 4); rows.set(segs.data.subarray(i * 8 + 4, i * 8 + 8), (MAX_SEG + i) * 4); }
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MAX_SEG, 2, gl.RGBA, gl.FLOAT, rows);
+    this.segRows = sendRows(gl, this.seg, AU.seg, segs.data, n, this.segRows); // (only the n used)
     F.begin([0, 0, F.w - 1, F.h - 1], { c: AU.base, z: AU.baseZ }, null, false);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
     gl.disable(gl.DEPTH_TEST);
@@ -322,11 +331,7 @@ export class GpuAir {
     }
     const P = this.wisp_, n = Math.min(W.n, MAX_WISPS);
     if (!this.wseg) this.wseg = this.tex2(AU.seg, gl.RGBA32F, MAX_WISPS, 2);
-    gl.activeTexture(gl.TEXTURE0 + AU.seg);
-    gl.bindTexture(gl.TEXTURE_2D, this.wseg);
-    const rows = new Float32Array(MAX_WISPS * 8);
-    for (let i = 0; i < n; i++) { rows.set(W.data.subarray(i * 8, i * 8 + 4), i * 4); rows.set(W.data.subarray(i * 8 + 4, i * 8 + 8), (MAX_WISPS + i) * 4); }
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MAX_WISPS, 2, gl.RGBA, gl.FLOAT, rows);
+    this.wispRows = sendRows(gl, this.wseg, AU.seg, W.data, n, this.wispRows); // (only the n used)
     F.begin([0, 0, F.w - 1, F.h - 1], { c: AU.base, z: AU.baseZ }, null, false);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
     gl.disable(gl.DEPTH_TEST);
