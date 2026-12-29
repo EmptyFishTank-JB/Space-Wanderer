@@ -70,6 +70,18 @@ export function stationParts(type, dm, focal, key, front, inside_) {
   return out;
 }
 export const resetDrumCache = () => cache.clear();
+/**
+ * Every mesh a station of `type` may draw, coarsest first (its hull's LODs, then the hangar), once preloadStation has made their polygons: the card bakes and
+ * sends them ahead of their first draw (gpu-models-draw.js prefetchStation), so an approach never waits a frame on a LOD or the hangar. Null until then.
+ */
+export function stationPrefetchParts(type) {
+  const w = warm.get(type || 'drum'), hull = hdModel('drum'), hang = hdModel('drum-hangar');
+  if (!w || w.state !== 'ready' || !hull || !hang) return null;
+  const out = [];
+  for (let lod = hull.lods.length - 1; lod >= 0; lod--) out.push({ label: `station:${type}:hd${lod}`, src: outside(type, lod, hull), kind: 'poly' }); // (the labels and arrays stationParts draws)
+  out.push({ label: 'station:hd:hangar', src: inside(hang), kind: 'poly', interior: true });
+  return out;
+}
 
 /** A station nearer than this (km) has its built model loaded and its polygons made, before it can be drawn at all (it is a speck beyond 90 km, drawn as ever). */
 export const PRELOAD_KM = 600;

@@ -18,6 +18,8 @@ import { diag, diagEvent } from '../render/gpu/diagnostics.js';
 import { MODELS_VS, MODELS_FS } from './gpu-models-glsl.js';
 import { ModelStore, atlasSizeFor, COST, bakeDynamic, ROW, VERT, SKIN_BLOCK, planScene, MODE, packInstance, instAt, XF_ROWS } from './gpu-models.js';
 import { glError } from '../render/gpu/gl-check.js';
+import { queueOf } from '../render/gpu/upload-queue.js';
+import { stationPrefetchParts } from './drumhd.js';
 import { feedOf, markFeed } from './feed-tiles.js';
 export { FEED_KEY_ALPHA } from './feed-tiles.js';
 
@@ -26,6 +28,8 @@ export const SAMPLERS = { uPoly: 0, uInst: 1, uAtlas: 2, uRects: 3, uBaseZ: 4, u
 /** The air's own tables, read by the fragment shader for a hull's light in a giant's air (GPU stage 5f): the units gpu-air-draw.js keeps them on, bound again here (no table is sent for a model). */
 export const AIR_SAMPLERS = { uNT: 16, uTab: 17, uColD: 18 };
 const RECT_W = 4096; // (two texels an atlas entry)
+/** The ms a frame may spend baking the meshes wanted ahead (prefetchTick). */
+export const PREFETCH_MS = 1.5;
 
 function shader(gl, type, src, mode) {
   const s = gl.createShader(type);
@@ -70,7 +74,11 @@ export class GpuModels {
     diagEvent(`the models' atlas: ${size} x ${size} (${diag.atlas.bytesMB} MB)`);
     this.store = new ModelStore(undefined, size);
     trackCache('models (gpu-models-draw.js)', () => { const A = this.store.atlas; let bytes = 0; for (const e of A.entries) bytes += bytesDeep(e.tex, 1); for (const m of this.store.meshes.values()) bytes += bytesDeep(m, 1); return { n: this.store.meshes.size, cap: this.store.cap, atlasEntries: A.entries.length, atlasRow: A.y, atlasSize: A.size, atlasFull: A.full, bytes }; });
-    this.meshes = new Map(); // a mesh's id -> { version, vao, vbo, tex }
+    this.meshes = new Map(); // a mesh's id -> { version, vao, vbo, tex, keys, deps, ready }
+    // (the uploads spread over frames, src/render/gpu/upload-queue.js: a new mesh's buffer and table and the atlas's new textures go up a few MB a frame; a mesh is drawn
+    // only once all of it is in, or finished at once when a frame must draw it; the stations' LODs and hangar are baked and sent ahead, while still far: prefetchStation)
+    this.queue = queueOf(gl); this.atlasSeq = 0; this.atlasWait = new Set(); this.atlasKeyOf = new WeakMap(); this.pre = { want: [], job: null, seen: new Set() };
+    this.store.card = this; // (gpu-models.js planScene asks it what is ready, and hands it the stations to make ready)
     this.inst = null; this.instRows = 0;
     this.skinTex = null; this.skinRows = 0; // (the posed creatures' blocks, gpu-skin.js)
     this.dyn = null;
@@ -100,11 +108,11 @@ export class GpuModels {
     return t;
   }
   /** A vertex array over a vertex buffer: point, texel, polygon, instance. */
-  vertexArray(verts, usage) {
+  vertexArray(verts, usage, sized = false) {
     const gl = this.gl, vao = gl.createVertexArray(), vbo = gl.createBuffer(), S = VERT * 4;
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-    gl.bufferData(gl.ARRAY_BUFFER, verts, usage);
+    gl.bufferData(gl.ARRAY_BUFFER, sized ? verts.byteLength : verts, usage); // (sized: the storage only, its bytes sent by the upload queue)
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, S, 0);
     gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, S, 12);
     gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, S, 20);
@@ -113,23 +121,94 @@ export class GpuModels {
     return { vao, vbo };
   }
   /** A mesh's buffers on the card: made the first time it's drawn, again if its version moved on. */
-  meshOf(entry) {
+  meshOf(entry, priority = 0) {
     let g = this.meshes.get(entry.id);
     if (g && g.version === entry.version) return g;
-    const gl = this.gl;
+    const gl = this.gl, q = this.queue;
     if (g) this.dropMesh(g);
     const rows = Math.ceil(entry.table.length / (ROW * 4));
-    const va = this.vertexArray(entry.verts, gl.STATIC_DRAW);
-    g = { version: entry.version, ...va, tex: this.table(entry.table, rows), n: entry.nVerts };
+    // (the storage made now, its bytes queued: the buffer through COPY_WRITE_BUFFER, the table a few rows a chunk; keyed by id and version)
+    const va = this.vertexArray(entry.verts, gl.STATIC_DRAW, true), tex = gl.createTexture(), kv = `mesh:${entry.id}:${entry.version}:v`, kt = `mesh:${entry.id}:${entry.version}:t`;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, ROW, rows);
+    this.nearest(gl.TEXTURE_2D);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    q.buffer(gl, { key: kv, buf: va.vbo, data: entry.verts, priority });
+    q.texture2D(gl, { key: kt, tex, w: ROW, h: rows, format: gl.RGBA, type: gl.FLOAT, data: entry.table, priority });
+    g = { version: entry.version, ...va, tex, n: entry.nVerts, keys: [kv, kt], deps: this.depsOf(entry), ready: false };
     if (entry.skin) g.corner = this.table(entry.skin.corners, entry.skin.rows); // (a creature the card poses: its corners' rest points, bones and morph deltas, once)
     this.meshes.set(entry.id, g);
     const bytes = entry.verts.byteLength + entry.table.byteLength + (entry.skin ? entry.skin.bytes : 0);
     this.uploads.meshes++; this.last.uploads++; this.uploads.bytes += bytes; this.last.bytes += bytes;
     return g;
   }
-  dropMesh(g) { const gl = this.gl; gl.deleteVertexArray(g.vao); gl.deleteBuffer(g.vbo); gl.deleteTexture(g.tex); if (g.corner) gl.deleteTexture(g.corner); }
+  /**
+   * The atlas textures a mesh reads that are still on their way (their queue keys): its polygons' textures found as writeRecord finds them (gpu-models.js: a
+   * station's by name, a hull's levels, one texture). A mesh with no polygon list (a track's part): every texture still on its way.
+   */
+  depsOf(entry) {
+    const q = this.queue, A = this.store.atlas, env = this.store.env;
+    if (!entry.polys) return [...this.atlasWait].filter((k) => q.waiting(k));
+    if (!this.atlasWait.size) return [];
+    const seen = new Set(), out = new Set();
+    for (const p of entry.polys) {
+      const t = p.tex;
+      if (!t || seen.has(t)) continue;
+      seen.add(t);
+      for (const k of typeof t === 'string' ? [env.stationTex && env.stationTex[t]] : [t.mips, t]) {
+        const i = k ? A.byTex.get(k) : undefined;
+        if (i === undefined) continue;
+        for (let j = 0, n = Array.isArray(k) ? k.length : 1; j < n; j++) { const key = this.atlasKeyOf.get(A.entries[i + j]); if (key && q.waiting(key)) out.add(key); }
+      }
+    }
+    return [...out];
+  }
+  /** Whether a mesh's card copy is all in: its buffer, its table and the atlas textures that were on their way when it was made. */
+  meshReady(g) {
+    if (!g.keys || g.ready) return true;
+    const q = this.queue;
+    return (g.ready = g.keys.every((k) => q.ready(k)) && g.deps.every((k) => q.ready(k)));
+  }
+  /** A mesh this frame must draw: whatever of it is still waiting sent now (the old way: never a half-sent mesh drawn). */
+  finishMesh(g) {
+    if (this.meshReady(g)) return false;
+    for (const k of g.deps) this.queue.finish(k);
+    for (const k of g.keys) this.queue.finish(k);
+    g.ready = true; this.last.finished = (this.last.finished || 0) + 1; this.uploads.late = (this.uploads.late || 0) + 1;
+    return true;
+  }
+  /** Whether the mesh under `label` (a store label: gpu-models.js planScene) is baked and all on the card: drawable without waiting. */
+  readyMesh(label) {
+    const e = this.store.meshes.get(label), g = this.meshes.get(label);
+    return !!(e && g && g.version === e.version && this.meshReady(g));
+  }
+  /** A mesh wanted soon ({ label, src, kind }): baked a slice a frame and sent through the queue (prefetchTick), ahead of its first draw. */
+  wantMesh(part) {
+    if (this.pre.seen.has(part.label) || this.readyMesh(part.label)) return;
+    this.pre.seen.add(part.label); this.pre.want.push(part);
+  }
+  /** A station of the scene in preloadStation's range (gpu-models.js planScene): its LODs and hangar, coarsest first, made ready on the card ahead of their first draw. */
+  prefetchStation(st) {
+    const parts = st && stationPrefetchParts(st.type);
+    if (parts) for (const p of parts) this.wantMesh(p);
+  }
+  /** A frame's share of the meshes wanted ahead: baking a slice at a time (store.meshJob) for up to PREFETCH_MS, then the baked mesh's card copy queued at a low priority. */
+  prefetchTick() {
+    const P = this.pre, t0 = performance.now();
+    while (performance.now() - t0 < PREFETCH_MS && (P.job || P.want.length)) {
+      if (!P.job) {
+        const part = P.want.shift();
+        const e = this.store.meshes.get(part.label);
+        if (e && e.src === part.src) { this.sendAtlas(); this.meshOf(e, 5); P.seen.delete(part.label); continue; }
+        P.job = { part, gen: this.store.meshJob(part.label, part.src, part.kind, 300) };
+      }
+      const r = P.job.gen.next();
+      if (r.done) { this.sendAtlas(); this.meshOf(r.value, 5); P.seen.delete(P.job.part.label); P.job = null; }
+    }
+  }
+  dropMesh(g) { const gl = this.gl; if (g.keys) for (const k of g.keys) this.queue.cancel(k); gl.deleteVertexArray(g.vao); gl.deleteBuffer(g.vbo); gl.deleteTexture(g.tex); if (g.corner) gl.deleteTexture(g.corner); }
   /** The atlas's new textures up, and its rectangle table. */
-  sendAtlas() {
+  sendAtlas(now = false) {
     const gl = this.gl, A = this.store.atlas;
     if (!this.rects) {
       gl.bindTexture(gl.TEXTURE_2D, this.atlas);
@@ -149,10 +228,13 @@ export class GpuModels {
     // (the table goes up again with new textures, or when the feed's entry changes: the feed's mark rides in it, feed-tiles.js)
     const mark = `${this.feedNow ? this.feedNow.index : -1}|${A.entries.length}`;
     if (!A.pending.length && mark === this.rectsMark) return;
-    if (A.pending.length) gl.bindTexture(gl.TEXTURE_2D, this.atlas);
+    // (the new textures queued, a few rows a chunk (upload-queue.js); `now`: sent at once, for what this frame draws straight after, the posed polygons')
+    for (const k of this.atlasWait) if (this.queue.ready(k)) this.atlasWait.delete(k);
     for (const e of A.pending) {
-      const d = e.tex.data;
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, e.x, e.y, e.w, e.h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(d.buffer, d.byteOffset, d.byteLength));
+      const d = e.tex.data, key = `atlas:${this.atlasSeq++}`;
+      this.queue.texture2D(gl, { key, tex: this.atlas, x: e.x, y: e.y, w: e.w, h: e.h, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: new Uint8Array(d.buffer, d.byteOffset, d.byteLength), priority: 1 });
+      this.atlasKeyOf.set(e, key);
+      if (now) this.queue.finish(key); else this.atlasWait.add(key);
       this.uploads.bytes += d.byteLength; if (this.last) this.last.bytes += d.byteLength;
     }
     this.uploads.atlas += A.pending.length;
@@ -215,8 +297,13 @@ export class GpuModels {
     this.last = { uploads: 0, instances: plan.n, dyn: plan.dyn.length, bytes: 0, draws: plan.draws.length };
     F.size(R.w, R.h);
     this.feedNow = feedOf(S.atlas, this.dev); // (the Beetle's aft camera: its picture read by this pass where its tile has the key, feed-tiles.js; nothing drawn into the atlas)
-    // meshes, textures and instances
+    // meshes, textures and instances: the meshes wanted ahead a slice further on, the atlas's new textures and the new meshes queued, this frame's share sent,
+    // and anything this frame draws that is still waiting sent now (never a half-sent mesh drawn)
+    this.prefetchTick();
+    this.sendAtlas();
     const gm = plan.draws.map((d) => this.meshOf(d.entry));
+    this.queue.pump();
+    for (const g of gm) this.finishMesh(g);
     if (S.evicted) { for (const id of S.evicted) { const g = this.meshes.get(id); if (g) { this.dropMesh(g); this.meshes.delete(id); } } S.evicted = null; }
     if (S.droppedTrack) { for (const id of S.droppedTrack) { const g = this.meshes.get(id); if (g) { this.dropMesh(g); this.meshes.delete(id); } } S.droppedTrack = null; } // (a race's track that is over: its parts let go)
     this.sendAtlas();
@@ -230,7 +317,7 @@ export class GpuModels {
     if (plan.dyn.length && !same) {
       this.dynKey = plan.dyn.every((d) => idOf(d)) ? plan.dyn.map((d) => ({ p: idOf(d), slot: d.slot })) : null;
       dyn = bakeDynamic(plan.dyn, S.env);
-      this.sendAtlas(); // (a posed polygon may bring a texture of its own)
+      this.sendAtlas(true); // (a posed polygon may bring a texture of its own: sent now, it is drawn this frame)
       const rows = Math.ceil(dyn.table.length / (ROW * 4));
       if (this.dyn && this.dyn.cap >= rows && this.dyn.vbo) {
         // (the stream's buffer and record table are kept and written over (the buffer orphaned): no object made and let go of each frame it moves)

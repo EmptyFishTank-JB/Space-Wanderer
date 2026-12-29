@@ -8,7 +8,7 @@
 /** The probe: installed with addInitScript before the game. window.__arr: { label, frames: [{ label, at, ms, up: [{ api, bytes, ms, site }], upMs, upBytes, readbacks, links }] }. */
 export function arrivalProbe() {
   if (window.__arr) return;
-  const A = (window.__arr = { label: 'boot', frames: [], cur: null, keep: 6000 });
+  const A = (window.__arr = { label: 'boot', frames: [], cur: null, keep: 6000, draws: /[?&]arrdraws=1/.test(location.search) });
   const site = () => {
     const s = (new Error().stack || '').split('\n').slice(3), got = [];
     for (const l of s) {
@@ -31,6 +31,16 @@ export function arrivalProbe() {
   };
   for (const n of ['texImage2D', 'texImage3D', 'texSubImage2D', 'texSubImage3D', 'bufferData', 'bufferSubData', 'compressedTexImage2D']) if (P[n]) wrapUp(n);
   for (const n of ['readPixels', 'getBufferSubData']) { const o = P[n]; P[n] = function (...a) { if (A.cur) A.cur.readbacks++; return o.apply(this, a); }; }
+  // (the card's work by site: each draw's viewport area, megapixels, and the instances; a first frame's one-time passes stand out)
+  const vp = new WeakMap();
+  { const o = P.viewport; P.viewport = function (...a) { vp.set(this, a[2] * a[3]); return o.apply(this, a); }; }
+  for (const n of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
+    const o = P[n];
+    P[n] = function (...a) {
+      if (A.cur && A.draws) { const k = site(), d = (A.cur.draws ||= {}), r = (d[k] ||= { n: 0, mpx: 0 }); r.n++; r.mpx += (vp.get(this) || 0) / 1e6; }
+      return o.apply(this, a);
+    };
+  }
   { const o = P.linkProgram; P.linkProgram = function (...a) { if (A.cur) A.cur.links++; return o.apply(this, a); }; }
   const raf = window.requestAnimationFrame.bind(window);
   let lastTs = null, F = null;
@@ -89,4 +99,9 @@ export function profileWindow(profile, offsetMs, t0, t1, max = 14) {
   }
   const top = (m) => [...m.entries()].filter(([k]) => !/^\(root\)/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, max).map(([fn, ms]) => ({ fn, ms: +ms.toFixed(1) }));
   return { self: top(self), total: top(total) };
+}
+
+/** A frame's draws by site, most megapixels first: [{ site, n, mpx }]. */
+export function drawSites(frame, max = 10) {
+  return Object.entries(frame.draws || {}).map(([site, r]) => ({ site, n: r.n, mpx: +r.mpx.toFixed(1) })).sort((a, b) => b.mpx - a.mpx).slice(0, max);
 }
