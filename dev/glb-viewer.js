@@ -1,7 +1,7 @@
 // The .glb loader's dev page (dev/glb-viewer.html; shots and numbers by node tools/glb-shots.mjs): a set of .glb files (exports/glb-test/<set>/, made
 // by node tools/glb-export.mjs) drawn by the game's own flight renderer on the card, in the one GPU frame, at render scale 1 (320 x 180) unless ?scale=.
 // Fly round it, or walk its zones (src/walk/glb-walk.js on its col_* floors and walls), and read what the streaming does on the panel.
-//   ?set=stress|drum|ship (default stress)   ?scene=space (Sol, beside Earth: the default) | mavis (in Mavis 1102's air where Sagan Spire floats: its
+//   ?set=stress|drum|ship (default stress)   ?dir=<a folder with a manifest.json, from the repository's root>   ?scene=space (Sol, beside Earth: the default) | mavis (in Mavis 1102's air where Sagan Spire floats: its
 //   light per pixel and lightning)   ?scale=1..4   ?budget=<MB a frame of first uploads>   ?zonemb=<MB of zones kept>
 // Keys: W/S A/D fly or walk, Q/E down/up (flying), arrows or mouse drag look, Shift fast, G walk/fly, 1-6 the set views, O open/shut the doors, L the
 // lightning (mavis). window.glbView: { ready, set, views, view(name), frame(n, opts), step(...), stats(), shot(), walk(on), walker, fly } for the tool.
@@ -47,7 +47,7 @@ const local = (x, y, z) => v3.add(P, v3.mul(v3.add(v3.add(v3.mul(fr.f, x), v3.mu
 const dirW = (d) => v3.norm(v3.add(v3.add(v3.mul(fr.f, d[0]), v3.mul(fr.r, d[1])), v3.mul(fr.u, d[2])));
 
 // ── the set ──
-const base = `../exports/glb-test/${SET}/`;
+const base = Q.get('dir') ? `../${Q.get('dir').replace(/^\/+|\/+$/g, '')}/` : `../exports/glb-test/${SET}/`; // (?dir=assets/stations/sagan-spire: any folder with a manifest.json)
 const set = new GlbSet({ manifestUrl: `${base}manifest.json`, base, budget: Q.get('zonemb') ? { zoneBytes: +Q.get('zonemb') * 1048576 } : undefined });
 const model = { id: 'glbset', mesh: 'glb', glb: set, p: P, ...fr, fr: null };
 try { await set.ready; } catch (e) { say(`no set at ${base}: run node tools/glb-export.mjs (${e.message})`); throw e; }
