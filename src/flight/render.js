@@ -29,7 +29,7 @@ import { bastionMesh } from './bastion.js';
 import { faunaMesh, faunaFade, faunaGlowFade, SPECIES } from './fauna.js';
 import { Herds, herdSpeciesOf, threatsOf } from './herds.js';
 import { boltStart, boltGrow, boltPhase, thunderOf, hiddenThunder } from './lightning.js';
-import { newFlash, flashStep, eachLit, lightsOf, lineOf, thunderOf3d, nearestKm, KINDS as FLASH_KINDS } from './lightning3d.js';
+import { newFlash, flashStep, eachLit, lightsOf, lineOf, thunderOf3d, nearestKm, kindOf as flashKind, KINDS as FLASH_KINDS } from './lightning3d.js';
 import { cloudOffOf } from './weather.js';
 import { oceanStationMesh } from './oceanmesh.js';
 import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
@@ -1154,7 +1154,7 @@ export class SpaceRenderer {
    */
   spawnBolt(tick, seed, t) {
     this.bolts = (this.bolts || []).filter((q) => !q.over);
-    if (this.bolts.length >= 2) return;
+    if (this.bolts.length >= (this.boltEye ? 3 : 2)) return; // (three at once in a giant's storm: its flashes last a second, crawlers more)
     const h = (k) => hash(tick, 300 + k, seed % 977), kind = h(0);
     // (where it is in the air round you, for its thunder: how far, how long, how turned)
     const snd = { distKm: 1.5 + 11 * h(6) ** 1.5, turn: (h(7) - 0.5) * 2.6, seed: tick * 7 + (seed % 977) };
@@ -1162,7 +1162,7 @@ export class SpaceRenderer {
     if (this.thunder.length > 8) this.thunder.splice(0, this.thunder.length - 8); // (nobody listening: not kept)
     // (in a giant's air, where the eye's place is known (storm: this.boltEye), a flash placed in the storm itself: lightning3d.js, docs/lightning/)
     const E = this.boltEye;
-    if (E) { this.bolts.push({ ...newFlash({ seed: (tick * 131 + seed) >>> 0, OB: E.OB, R: E.R, B: E.B }), doneAt: null }); return; }
+    if (E) { this.bolts.push({ ...newFlash({ seed: (tick * 131 + seed) >>> 0, kind: flashKind(h(9), true), OB: E.OB, R: E.R, B: E.B }), doneAt: null }); return; }
     if (kind < 0.15) { this.bolts.push({ sheet: true, doneAt: t }); this.thunder.push(hiddenThunder(snd.seed, snd.distKm + 4)); return; }
     const crawl = kind < 0.45;
     const st = boltStart(crawl ? { w: 56, h: 24, eta: 1.0 + 0.8 * h(1), mode: 'crawl', seed: tick * 131 + seed, maxSteps: 260 } : { w: 32, h: 48, eta: 1.0 + 1.5 * h(1), mode: 'down', seed: tick * 131 + seed, maxSteps: 420 });
@@ -1180,9 +1180,19 @@ export class SpaceRenderer {
     const strike = stormy > 0.15 && alt < 80 && hash(tick, 17, b.seed % 1000) < 0.05 * stormy;
     this.boltEye = this.eyeInGiant(b, o.cam);
     if (strike && this.boltTick !== tick) { this.boltTick = tick; this.spawnBolt(tick, b.seed, t); }
+    // (and on a roll of its own, a tenth as often, a deep flash in the water deck: a big glow far under you, too far to hear: the storm's background, not a bolt near you)
+    const deep = stormy > 0.15 && alt < 80 && hash(tick, 23, b.seed % 1000) < 0.005 * stormy;
+    if (deep && this.boltEye && this.deepTick !== tick) { this.deepTick = tick; this.spawnDeep(tick, b.seed); }
     const fl = this.stepBolts(t);
     this.placeFlashes();
     return fl;
+  }
+  /** A deep flash in the water deck under you (lightning3d.js 'deep'): drawn and lit as the others, its thunder lost on the way up. */
+  spawnDeep(tick, seed) {
+    const E = this.boltEye;
+    this.bolts = (this.bolts || []).filter((q) => !q.over);
+    if (!E || this.bolts.length >= 3) return;
+    this.bolts.push({ ...newFlash({ seed: (tick * 977 + seed) >>> 0, kind: 'deep', OB: E.OB, R: E.R, B: E.B, dist: 4 + 40 * hash(tick, 29, seed % 977) }), doneAt: null, deep: true });
   }
   /** The eye's place in a giant's air for its flashes (lightning3d.js): { OB (body-fixed km), R, B (its decks), f, r, u (the camera's axes, body-fixed) }. */
   eyeInGiant(b, cam) {

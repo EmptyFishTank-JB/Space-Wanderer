@@ -54,11 +54,12 @@ export const HEAR_KM = 27;
 /** The most of the breakdown model's steps grown a frame, unless the leader's pace needs more. */
 export const GROW_STEPS = 24;
 
-/** The kind for a roll u (0..1). */
-export function kindOf(u) {
+/** The kind for a roll u (0..1). near: the kinds near you only (no deep flash: those are the storm's far glow, rolled on their own: render.js storm). */
+export function kindOf(u, near = false) {
+  const names = near ? KIND_NAMES.filter((k) => k !== 'deep') : KIND_NAMES, total = names.reduce((a, k) => a + KINDS[k].share, 0);
   let s = 0;
-  for (const k of KIND_NAMES) { s += KINDS[k].share; if (u < s) return k; }
-  return 'down';
+  for (const k of names) { s += KINDS[k].share / total; if (u < s) return k; }
+  return names[names.length - 1];
 }
 
 /**
@@ -100,7 +101,7 @@ export function newFlash({ seed, kind = null, OB, R, B, dist = null, toward = nu
   // (toward: a body-fixed way to put it, for a picture: its bearing from the eye taken from it)
   let az = 6.2832 * Rn();
   if (toward) az = Math.atan2(toward[0] * ny[0] + toward[1] * ny[1] + toward[2] * ny[2], toward[0] * ex[0] + toward[1] * ex[1] + toward[2] * ex[2]);
-  const d = dist ?? 3 + 22 * Rn() ** 1.3, cx = Math.cos(az) * d, cy = Math.sin(az) * d;
+  const d = dist ?? 3 + 19 * Rn() ** 1.3, cx = Math.cos(az) * d, cy = Math.sin(az) * d;
   const P0 = [0, 1, 2].map((i) => up[i] * R + ex[i] * cx + ny[i] * cy), pr = Math.hypot(...P0), n = P0.map((x) => x / pr);
   const C = n.map((x) => x * R);
   const pa = 6.2832 * Rn(), ca = Math.cos(pa), sa = Math.sin(pa);
