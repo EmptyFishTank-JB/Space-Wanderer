@@ -16,7 +16,7 @@ import { RL } from './redline.js';
 const LEVEL = { green: GREEN, amber: AMBER, red: RED };
 const box = (ctx, x, y, w, h) => rect(ctx, [0, 0, 0], x, y, w, h, 0.55);
 /** The redline panel's place and size (UI units, 320 x 180): right of the pitch ladder, left of the right-hand column (the throttle and the heat gauge, from W - 58). */
-export const PANEL = { x: Math.round(W / 2 + 36), y: 44, w: 66, row: 8 };
+export const PANEL = { x: Math.round(W / 2 + 30), y: 44, w: 64, row: 8 }; // (its right edge short of the altitude tape's label, from x 261)
 const VERDICT_COL = { CLEAR: GREEN, COSTLY: AMBER, "WON'T MAKE IT": RED };
 /** The panel's rows for a view: [[label, value, color, kind?]]; kind 'heat' is the bar. Pure (the tests read it). */
 export function panelRows(R, blink = false) {
@@ -99,7 +99,7 @@ export function drawRedline(ctx, o) {
   // ── the redline panel, right of the pitch ladder (clear of the message panel and the right-hand column): labeled rows ──
   {
     const rows = panelRows(R, blink), { x, y, w, row } = PANEL, lab = DIM; // (the labels dim, the values in their state's color)
-    box(ctx, x - 2, y - 2, w + 4, rows.length * row + 3);
+    rect(ctx, [0, 0, 0], x - 2, y - 2, w + 4, rows.length * row + 3, 0.78); // (denser than the other boxes: the ladder's marks and the grid stay behind it)
     rect(ctx, R.optional ? GREEN : R.tumble ? RED : AMBER, x - 2, y - 2, 1, rows.length * row + 3, 0.8); // (a thin edge in the state's color)
     rows.forEach(([l, v, col, kind], i) => {
       const yy = y + i * row;

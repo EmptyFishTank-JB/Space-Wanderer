@@ -194,7 +194,7 @@ test('the panel: labeled rows (HEAT with its damage line, time to damage, CLIMB,
   const cool = panelRows({ ...base, on: false, cool: 14.2, optional: true, verdict: 'CLEAR' });
   assert.deepEqual(cool[cool.length - 1].slice(0, 2), ['COOLDOWN', '15 S']);
   // the panel inside the HUD, clear of the right-hand column (from W - 58) and the top lines
-  assert.ok(PANEL.x > UW / 2 + 30 && PANEL.x + PANEL.w <= UW - 58 && PANEL.y >= 40 && PANEL.y + 7 * PANEL.row + 3 < UH - 60);
+  assert.ok(PANEL.x >= UW / 2 + 30 && PANEL.x + PANEL.w + 2 <= UW - 60 && PANEL.y >= 40 && PANEL.y + 7 * PANEL.row + 3 < UH - 60);
   // drawn: something; an idle (prompt-only) view: nothing
   const rects = [], ctx = { fillStyle: '', strokeStyle: '', globalAlpha: 1, fillRect(x, y, w, h) { rects.push([x, y, w, h]); }, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {}, arc() {}, ellipse() {}, drawImage() {}, createLinearGradient: () => ({ addColorStop() {} }) };
   drawRedline(ctx, { t: 1, redline: { idle: true, prompts: [] } });

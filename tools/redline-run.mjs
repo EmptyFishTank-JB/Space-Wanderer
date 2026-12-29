@@ -4,8 +4,12 @@
 // emergency vent ("deep"); and a burn under the storm with the guidance failed and nobody steering, tumbling, then cut and caught
 // ("tumble"). The game is held still for each picture (its clock frozen in the frame, as tools/cloud-speck-shots.mjs does) and the
 // flight is stepped by the script at 30 steps a second (window.__pilot.step), so every run is the same flight; the keys are the
-// game's own (R, SHIFT+R through the page's keyboard).
-//   node tools/redline-run.mjs [--realgpu] [--out docs/redline/shots] [--only escape,deep,tumble] [--ship survey] [--json file]
+// game's own (R, SHIFT+R through the page's keyboard). Lit at will (2026-12-29, the owner): "atwill" climbs from the cloud tops
+// (3 km over the 1-bar level) and from the NH4SH deck (33 km under it), nose up and the throttle full: the calm OPTIONAL prompt
+// in the clouds, the burn lit, burning (the panel's OPTIONAL state), cut and cooling; "climb" races the climb from 30 km under
+// the 1-bar level to 55 km over it, the nose held up, the boost (Tab held) alone against the burn (cut at the parts' warning heat,
+// lit again once cool, the boost between), in game seconds (run.json's scenarios.climb).
+//   node tools/redline-run.mjs [--realgpu] [--out docs/redline/shots] [--only escape,deep,tumble,atwill,climb] [--ship survey] [--json file]
 //   -> <out>/<scenario>-<moment>.png (the picture as the page shows it, 960 x 540) and <out>/run.json (the numbers: the margin said
 //      against the burn flown, fuel, heat, hull, parts, and the frame times, SwiftShader's unless --realgpu)
 //   --profile [--only none] [--seconds 8] [--spots deep40,storm68,deep84] [--grids off,on] [--modes held,live] [--cpuprofile DIR] [--pshots (each leg's last picture in <out>)]: after the scenarios
@@ -100,9 +104,12 @@ try {
       const pl = window.__pilot, s = pl.session, sh = s.ship, V = (await import('/src/flight/world3d.js')).v3, b = s.scene.byId[sh.fr.id];
       window.__still = true;
       const said = [];
+      // (the nose held up, 85 degrees, unless the burn's autopilot has it)
+      const up = () => { if (sh.redline && sh.redline.on) return; const n = V.norm(sh.p), e = V.norm(V.cross([0, 0, 1], n)), f = V.norm(V.add(V.mul(n, 0.996), V.mul(e, 0.087))), u = V.norm(V.sub(n, V.mul(f, V.dot(n, f)))); sh.f = f; sh.u = u; sh.r = V.mul(V.cross(f, u), -1); sh.throttle = 1; };
       for (let i = 0; i < Math.round(secs * 30); i++) {
         if (hook === 'gfail' && sh.redline) sh.redline.gfail = 5;
         if (hook === 'dive') sh.throttle = 1;
+        if (hook === 'up') up();
         pl.step(1 / 30);
         if (sh.msg && said[said.length - 1] !== sh.msg) said.push(sh.msg);
         if ((sh.hull ?? 1) <= 0 || pl.session.ship !== sh) break; // (destroyed: the game's own destruction follows, a new ship)
@@ -173,6 +180,50 @@ try {
     for (let k = 0; k < 30 && st.tumble; k++) st = await fly(0.5);
     log('tumble', 'caught', st); S.shots.push(await shot('tumble', '2-caught'));
     S.after = { recovered: !st.tumble, hull: st.hull, said: st.said };
+  }
+  if (want('atwill')) {
+    const S = report.scenarios.atwill = {};
+    for (const [name, depth] of [['tops', -3], ['nh4sh', 33]]) {
+      const T = S[name] = { shots: [] };
+      await place({ depth, lat: -0.4, lon: 2.0, pitch: 85, throttle: 1 });
+      let st = await fly(3, 'up'); log(`atwill-${name}`, 'climbing', st); T.shots.push(await shot(`atwill-${name}`, '1-climbing'));
+      T.before = { alt: st.alt, bar: st.bar, vs: st.vs };
+      await key('r');
+      st = await fly(1.5, 'up'); log(`atwill-${name}`, 'lit', st); T.shots.push(await shot(`atwill-${name}`, '2-lit'));
+      st = await fly(6, 'up'); log(`atwill-${name}`, 'burning', st); T.shots.push(await shot(`atwill-${name}`, '3-burning'));
+      T.burning = { alt: st.alt, vs: st.vs, heat: st.heat, fuel: st.fuel, on: st.on, said: st.said };
+      await key('r');
+      st = await fly(1, 'up'); log(`atwill-${name}`, 'cooling', st); T.shots.push(await shot(`atwill-${name}`, '4-cooling'));
+      T.after = { alt: st.alt, vs: st.vs, cool: st.cool, heat: st.heat, said: st.said };
+    }
+  }
+  if (want('climb')) {
+    // the climb from 30 km under the 1-bar level to 55 km over it: the boost alone, then the burn (and the boost between burns); game seconds
+    const S = report.scenarios.climb = { from: -30, to: 55 };
+    for (const mode of ['boost', 'burn']) {
+      await place({ depth: 30, lat: -0.4, lon: 2.0, pitch: 85, throttle: 1 });
+      await p.keyboard.down('Tab');
+      const r = await p.evaluate(async (mode) => {
+        const pl = window.__pilot, s = pl.session, sh = s.ship, V = (await import('/src/flight/world3d.js')).v3, b = s.scene.byId[sh.fr.id], RL = (await import('/src/flight/redline.js')).RL;
+        window.__still = true;
+        let t = 0, lights = 0, burnS = 0, peak = 0; const f0 = sh.fuel;
+        while (t < 600 && V.len(sh.p) - b.R < 55 && (sh.hull ?? 1) > 0 && pl.session.ship === sh) {
+          const r = sh.redline;
+          if (!(r && r.on)) { const n = V.norm(sh.p), e = V.norm(V.cross([0, 0, 1], n)), f = V.norm(V.add(V.mul(n, 0.996), V.mul(e, 0.087))), u = V.norm(V.sub(n, V.mul(f, V.dot(n, f)))); sh.f = f; sh.u = u; sh.r = V.mul(V.cross(f, u), -1); sh.throttle = 1; }
+          if (mode === 'burn' && t > 0.2) {
+            if (!(r && r.on) && !(r && r.cool > 0) && (sh.heat || 0) < 0.5) { sh.rlAsk = 'toggle'; lights++; } else if (r && r.on && sh.heat > RL.HEAT_WARN) sh.rlAsk = 'toggle';
+          }
+          if (r && r.on) burnS += 1 / 30;
+          pl.step(1 / 30); t += 1 / 30; peak = Math.max(peak, sh.heat || 0);
+        }
+        const P = (sh.redline && sh.redline.parts) || null;
+        return { s: +t.toFixed(1), reached: V.len(sh.p) - b.R >= 55, lights, burnS: +burnS.toFixed(1), fuelUsed: +(f0 - sh.fuel).toFixed(4), heatPeak: +peak.toFixed(2), hull: sh.hull, parts: P };
+      }, mode);
+      await p.keyboard.up('Tab');
+      S[mode] = r;
+      console.log(`climb/${mode}: ${r.s} s (game) from -30 to 55 km${r.reached ? '' : ' (not reached)'}, burned ${r.burnS} s in ${r.lights} lights, fuel ${(r.fuelUsed * 100).toFixed(1)}%, heat peak ${r.heatPeak}`);
+    }
+    await fly(0.5); S.shots = [await shot('climb', 'burn-top')];
   }
   if (PROF) {
     const { summarize } = await import(pathToFileURL(path.join(ROOT, 'src/bench/section-timer.js')).href), list = (n) => (opt(n, '') ? opt(n, '').split(',') : null);
