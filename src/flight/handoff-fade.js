@@ -81,11 +81,13 @@ bool hoBall(ivec2 p) { return uHandOut > 0.001 && 1.0 - uHandOut <= hoBayer(p); 
 `;
 
 /** Sets uHandOut (1 - k) on each program that has it (k: the near world's share; programs whose shader leaves it out are passed by). gl: a WebGL2 context. Leaves the last program in use. */
+const handLoc = new WeakMap(); // program -> its uHandOut's location (null: it has none), looked up once: setHand runs every frame
 export function setHand(gl, progs, k) {
   const v = k >= 0 && k <= 1 ? 1 - k : 0;
   for (const p of progs) {
     if (!p) continue;
-    const l = gl.getUniformLocation(p, 'uHandOut');
+    let l = handLoc.get(p);
+    if (l === undefined) { l = gl.getUniformLocation(p, 'uHandOut'); if (typeof p === 'object') handLoc.set(p, l); } // (a stand-in program that is no object: asked each time)
     if (!l) continue;
     gl.useProgram(p);
     gl.uniform1f(l, v);
