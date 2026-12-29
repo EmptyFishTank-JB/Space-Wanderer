@@ -133,6 +133,28 @@ function economyFor(seed, star, who, bodies, government, pop, st, space) {
   return out.join(' / ');
 }
 
+/** The start of an inhabited system's profile, its dice in order: its government, then how many live there (the profile's own stream, left where the economy goes on from). */
+function peopleOf(seed, starId, who, bodies) {
+  const st = hrng(seed, 'profile', starId);
+  const boost = who.outpost ? OUTPOST_BOOST : { Colony: 0.2, Megaconstruction: 1 + 3 * who.pop };
+  const government = pickWeighted(st, GOVERNMENTS[who.faction] || { Democracy: 1 }, boost);
+  // how many: an outpost's thousands to a heartland world's billions
+  // (with no world to live on, only the station's thousands to millions)
+  const exp = who.outpost ? 3 + rand(st) * 3 : !bodies.landable && !bodies.water ? 4 + rand(st) * 2.6 : 6 + rand(st) * 3.7 + Math.min(1, bodies.water) * 0.4;
+  return { st, government, population: Math.round(10 ** exp) };
+}
+
+/**
+ * A system's population alone, the same number as systemProfile(...).population without its economy, security and factions (the economy looks
+ * at every settled neighbor's worlds: most of the profile's cost). The galaxy map sizes its systems by it (src/ui/pilot/galaxy-map.js popOf).
+ */
+export function systemPopulation(seed, starId, space) {
+  const star = starById(seed, starId, space);
+  if (!star) return 0;
+  const who = inhabited(seed, star);
+  return who ? peopleOf(seed, starId, who, bodiesOf(seed, starId, space)).population : 0;
+}
+
 /**
  * A system's profile, for the galaxy map: { name?, inhabited, faction, allegiance, government, economy,
  * security, population, minor: [{ name, influence (%), state, controlling }], station, base, bodies }.
@@ -145,14 +167,10 @@ export function systemProfile(seed, starId, space, period = 0) {
   const bodies = bodiesOf(seed, starId, space);
   const prof = { inhabited: !!who, faction: null, allegiance: null, government: 'None', economy: 'None', security: 'Unpoliced', population: 0, minor: [], station: null, base: null, bodies };
   if (!who) return prof;
-  const st = hrng(seed, 'profile', starId);
+  const { st, government, population } = peopleOf(seed, starId, who, bodies);
   prof.allegiance = who.frontier ? ALLEGIANCE_INDEPENDENT : factionName(who.faction);
-  const boost = who.outpost ? OUTPOST_BOOST : { Colony: 0.2, Megaconstruction: 1 + 3 * who.pop };
-  prof.government = pickWeighted(st, GOVERNMENTS[who.faction] || { Democracy: 1 }, boost);
-  // how many: an outpost's thousands to a heartland world's billions
-  // (with no world to live on, only the station's thousands to millions)
-  const exp = who.outpost ? 3 + rand(st) * 3 : !bodies.landable && !bodies.water ? 4 + rand(st) * 2.6 : 6 + rand(st) * 3.7 + Math.min(1, bodies.water) * 0.4;
-  prof.population = Math.round(10 ** exp);
+  prof.government = government;
+  prof.population = population;
   prof.economy = economyFor(seed, star, who, bodies, prof.government, prof.population, st, space);
   prof.security = securityFor(st, prof.government, prof.population, who.outpost);
   prof.station = stationIn(seed, starId, space);

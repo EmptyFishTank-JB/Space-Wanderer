@@ -10,7 +10,7 @@ import { neighbors, systemName, starById } from '../../space/galaxy.js';
 import { sectorOf } from '../../flight/sectors.js';
 import { mavisEntry } from '../../space/authored.js';
 import { searchPool, searchSystems, SEARCH_KEYS, SEARCH_LY } from '../../space/search.js';
-import { systemProfile, fmtPopulation } from '../../space/atlas.js';
+import { systemProfile, systemPopulation, fmtPopulation } from '../../space/atlas.js';
 import { plotRoute, ROUTE_MODES, routeMode, ECON_HOP, laneTree, routeProgress } from '../../space/route.js';
 import { drawMapCursor, pickSize, cursorPick, orreryCenter } from '../../flight/sysmap.js';
 import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, isFiltering, POP_STEPS } from '../../space/mapfilter.js';
@@ -128,7 +128,7 @@ export function galaxyMapOps(pl) {
   /** Whether the filter lets the system you're in through (its bubble follows the filter, which never hides its star). */
   function hereShown(F) { const st = starById(pl.session.seed, pl.session.scene.sys.id, data.space); return !!st && !hiddenOnMap(F, mapMode(), mwRec(st)); }
   /** A system's population, worked out once (the profile is the same every time). */
-  const popOf = (s) => { if (!popCache.has(s.id)) popCache.set(s.id, (systemProfile(pl.session.seed, s.id, data.space) || { population: 0 }).population); return popCache.get(s.id); };
+  const popOf = (s) => { if (!popCache.has(s.id)) popCache.set(s.id, systemPopulation(pl.session.seed, s.id, data.space)); return popCache.get(s.id); }; // (the population alone: the profile's economy, which reads every settled neighbor's worlds, was most of the map's first frame)
   /** The filter panel's state for drawing: the open page's rows, each one's state, the selection, the stars' colors. */
   function filterPanel() {
     const F = mapFilter(), MM = mapMode(), page = fpPage(), rows = fpRows();
