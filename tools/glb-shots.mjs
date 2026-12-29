@@ -55,6 +55,7 @@ const rows = await page.evaluate(async ({ quick }) => {
     out.push({ phase: 'fly', i, ms: +r.ms.toFixed(2), up: r.glb ? r.glb.bytes || 0 : 0, meshUps: r.glb ? r.glb.uploads || 0 : 0, inst: r.scene ? r.scene.instances : 0, polys: r.scene ? r.scene.polys : 0, draws: r.scene ? r.scene.draws : 0, zone: r.set.cur, vis: r.set.visible.join('+'), lod: r.set.lod ? `${r.set.lod.lod}${r.set.lod.other != null ? `/${r.set.lod.other}:${r.set.lod.t.toFixed(2)}` : ''}` : '-', res: r.set.residentMB, loading: r.set.loading });
     await wait();
   }
+  if (!V.set.manifest.zones.length) return out; // (a set with no zones: the fly-in only)
   // walk: from the hangar's spawn along -x through the doors to the hall, running (dt 0.2 s a frame: 0.64 m a step, sub-stepped by the walker)
   for (let i = 0; i < 200 && !V.walk(true, 'hangar_1'); i++) { V.frame({ sync: false }); await new Promise((ok) => setTimeout(ok, 30)); }
   const W = V.walker;
@@ -73,7 +74,7 @@ const sum = (ph) => {
   const r = rows.filter((x) => x.phase === ph), ms = r.map((x) => x.ms).sort((a, b) => a - b), ups = r.map((x) => x.up);
   return { frames: r.length, msMedian: ms[ms.length >> 1], msP95: ms[Math.floor(ms.length * 0.95)], msMax: ms[ms.length - 1], maxUpMB: +(Math.max(...ups) / 1048576).toFixed(2), totalUpMB: +(ups.reduce((a, b) => a + b, 0) / 1048576).toFixed(1), framesUploading: ups.filter((x) => x > 0).length, maxInstances: Math.max(...r.map((x) => x.inst)), maxPolys: Math.max(...r.map((x) => x.polys)), maxDraws: Math.max(...r.map((x) => x.draws)), zones: [...new Set(r.map((x) => x.zone))].join(' > '), maxResidentMB: Math.max(...r.map((x) => x.res)) };
 };
-const fly = sum('fly'), walk = sum('walk');
+const fly = sum('fly'), walk = rows.some((x) => x.phase === 'walk') ? sum('walk') : null;
 console.log('fly-in:', JSON.stringify(fly));
 console.log('walk:  ', JSON.stringify(walk));
 const walkEnd = rows.filter((x) => x.phase === 'walk').pop();
@@ -101,9 +102,10 @@ await shotAt('far', (V) => V.view('far'), 30);
 await shotAt('mid', (V) => V.view('mid'), 30);
 await shotAt('crossfade', (V) => { const R = V.set.manifest.radius, d = (221.765 * R) / (221.765 * R / 2000); V.place([-d * 0.8, -d * 0.6, d * 0.15], Math.atan2(0.6, 0.8), -0.12); }, 30);
 await shotAt('near', (V) => V.view('near'), 30);
-await shotAt('pad', (V) => V.view('pad'), 12);
-await shotAt('deck', (V) => V.view('deck'), 12);
+if (SET === 'stress') { await shotAt('pad', (V) => V.view('pad'), 12); await shotAt('deck', (V) => V.view('deck'), 12); }
+const hasZones = await page.evaluate(() => window.glbView.set.manifest.zones.length > 0);
 const into = (zone, yaw, pitch) => `(V) => (V.walking() && V.set.cur === '${zone}') || V.walk(true, '${zone}', ${yaw}, ${pitch})`;
+if (hasZones) {
 await shotAt('hangar', eval(into('hangar_1', Math.PI * 0.85, 0.05)), 20);
 await shotAt('corridor', eval(into('corridor_a', Math.PI, 0)), 20);
 await shotAt('hall', eval(into('hall', Math.PI * 0.9, 0.08)), 20);
@@ -111,6 +113,7 @@ await page.evaluate(() => { const V = window.glbView; V.walk(false); for (const 
 await shotAt('door-shut', eval(into('corridor_a', Math.PI, 0)), 12);
 await page.evaluate(() => { const V = window.glbView; V.walk(false); for (const L of V.set.graph.links) if (L.door) V.set.setDoor(L.door, 1); V.set.pose('door_corridor_b_1', { t: [0, 2.3, 0] }); });
 await shotAt('door-open', eval(into('corridor_a', Math.PI, 0)), 12);
+}
 for (const s of shots) console.log(`shot ${s.name.padEnd(10)} ${s.file} ${s.ms} ms, lod ${s.lod ? JSON.stringify(s.lod) : '-'}, zone ${s.zone}, ${s.polys} triangles`);
 
 // ── 4. loads and memory ──
