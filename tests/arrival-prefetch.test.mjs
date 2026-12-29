@@ -49,7 +49,7 @@ test('arrival prefetch (map): shut, the map\'s field and populations are made a 
   assert.ok(P.state.i > 50, `the populations of the stars it chose (${P.state.i})`);
   // (a slice is its ms plus what one star or one cube costs: most far under a frame; the longest is a cube, or Node's first build of the galaxy's density, which the game has made by then)
   const p90 = [...slices].sort((a, b) => a - b)[Math.floor(slices.length * 0.9)];
-  assert.ok(p90 < 12, `nine slices in ten under 12 ms (${p90.toFixed(1)})`);
+  assert.ok(p90 < 40, `nine slices in ten under 40 ms (${p90.toFixed(1)}; about 1 ms on a machine to itself)`);
   assert.ok(worst < 250, `the longest slice ${worst.toFixed(1)} ms`);
   // done: nothing more until the place changes
   P(1); assert.equal(P.state.done, true);

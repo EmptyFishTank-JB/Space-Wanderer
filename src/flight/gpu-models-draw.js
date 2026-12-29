@@ -18,7 +18,7 @@ import { diag, diagEvent } from '../render/gpu/diagnostics.js';
 import { MODELS_VS, MODELS_FS } from './gpu-models-glsl.js';
 import { ModelStore, atlasSizeFor, COST, bakeDynamic, ROW, VERT, SKIN_BLOCK, planScene, MODE, packInstance, instAt, XF_ROWS } from './gpu-models.js';
 import { glError } from '../render/gpu/gl-check.js';
-import { queueOf } from '../render/gpu/upload-queue.js';
+import { queueOf, uploadFrameNo } from '../render/gpu/upload-queue.js';
 import { stationPrefetchParts } from './drumhd.js';
 import { feedOf, markFeed } from './feed-tiles.js';
 export { FEED_KEY_ALPHA } from './feed-tiles.js';
@@ -193,6 +193,17 @@ export class GpuModels {
   prefetchStation(st) {
     const parts = st && stationPrefetchParts(st.type);
     if (parts) for (const p of parts) this.wantMesh(p);
+    this.prefetchFrame(); // (it goes on while the station is a speck and the pass draws nothing: not only in a frame that draws)
+  }
+  /** The frame's slice of the meshes wanted ahead and the queue's share, once a frame (whichever comes first: a station handed over, or the pass's draw). */
+  prefetchFrame() {
+    const f = uploadFrameNo();
+    if (f && this.preFrame === f) return;
+    this.preFrame = f;
+    if (this.dev && (this.dev.lost || this.dev.generation !== this.gen)) return;
+    if (this.gl.isContextLost && this.gl.isContextLost()) return;
+    this.prefetchTick();
+    this.queue.pump();
   }
   /** A frame's share of the meshes wanted ahead: baking a slice at a time (store.meshJob) for up to PREFETCH_MS, then the baked mesh's card copy queued at a low priority. */
   prefetchTick() {
@@ -301,7 +312,7 @@ export class GpuModels {
     this.feedNow = feedOf(S.atlas, this.dev); // (the Beetle's aft camera: its picture read by this pass where its tile has the key, feed-tiles.js; nothing drawn into the atlas)
     // meshes, textures and instances: the meshes wanted ahead a slice further on, the atlas's new textures and the new meshes queued, this frame's share sent,
     // and anything this frame draws that is still waiting sent now (never a half-sent mesh drawn)
-    this.prefetchTick();
+    this.prefetchFrame();
     this.sendAtlas();
     const gm = plan.draws.map((d) => this.meshOf(d.entry));
     this.queue.pump();
@@ -320,6 +331,11 @@ export class GpuModels {
       this.dynKey = plan.dyn.every((d) => idOf(d)) ? plan.dyn.map((d) => ({ p: idOf(d), slot: d.slot })) : null;
       dyn = bakeDynamic(plan.dyn, S.env);
       this.sendAtlas(true); // (a posed polygon may bring a texture of its own: sent now, it is drawn this frame)
+      { // (and the textures the posed polygons read that are still on their way, sent now: their rest polygons', a creature's mesh's; one without polygons to look at, all of them)
+        const dp = []; let all = false;
+        for (const d of plan.dyn) { if (d.p || d.xf) dp.push(d.p || d.xf.p); else if (d.skin) { if (d.skin.entry && d.skin.entry.polys) for (const q of d.skin.entry.polys) dp.push(q); else all = true; } }
+        for (const k of all ? [...this.atlasWait] : this.depsOf({ polys: dp })) this.queue.finish(k);
+      }
       const rows = Math.ceil(dyn.table.length / (ROW * 4));
       if (this.dyn && this.dyn.cap >= rows && this.dyn.vbo) {
         // (the stream's buffer and record table are kept and written over (the buffer orphaned): no object made and let go of each frame it moves)
