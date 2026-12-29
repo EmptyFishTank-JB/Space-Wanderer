@@ -34,11 +34,12 @@ worst frames make the same draws as the frames after them), which the RTX does n
 
 - **The galaxy map:** each visible settled star's population came from `systemProfile`, a whole economy that reads every settled neighbor's worlds (`economyFor`):
   ~560 ms of the first frames on SwiftShader's processor. Then the field's cubes and the populations for the stars it chose, a few frames' worth.
+- **The station's traffic:** the first Latchwing drawn found its drives' swing ranges (~0.4 s).
 - **The station:** the first frame that drew LOD0 sent its 4096-square atlas and its mips (85 MB), its poly table (24 MB) and its vertex buffer (11 MB) at once, plus
   the bake of its 141,920 polygons (~230 ms); the hangar another 30 MB near the slot.
 - **A world's descent and a giant's air:** on the processor, a giant's flow field (`giantflow.js makeField`, ~30 ms on first sight), the static triangles of the near
-  ground (`gpu-ground.js staticTrisGen`, ~20 ms), the moons' look textures in a teleported scene (world-prep makes them ahead in the game). The rest of those first
-  frames on SwiftShader is the software card.
+  ground (`gpu-ground.js staticTrisGen`, ~20 ms, made ahead in the game), the moons' look textures in a teleported scene (world-prep makes them ahead in the game). The
+  rest of those first frames on SwiftShader is the software card.
 
 ## The upload queue: `src/render/gpu/upload-queue.js`
 
@@ -70,9 +71,23 @@ It is a shared utility: any pass can hand it its uploads.
   where you are going), the cubes `ms` a frame by the field's own budget, then the populations of the settled stars it chose, a slice a frame. Opened, the map finds
   them made, and its stars are there at full strength from the first frame.
 
+## A giant's flow field (`giantflow.js`, `world-prep.js`)
+
+`makeField` is a generator now (the same field, handed back every 24 rows of the painting): `giantField` runs it whole as before, `giantFieldJob` a slice at a time.
+`prepTick` makes the field of a giant within `PREP.giantR` (100,000) radii, in practice every giant of the system, `PREP.giantMs` (1.5 ms) a frame, once its real map is in (never the coarse stand-in: the field
+keeps the map it was made from), keyed as the renderer keys it. The first frame that draws the giant as a disc (`render.js flowFor`) finds it made.
+
+## A ship's first sight (`ships/latchwing.js`)
+
+The station's traffic: the first frame a Latchwing was drawn found its drives' swing ranges, ~0.4 s of segment-against-hull sweeps (`driveRange`), once a session. The four
+ranges are kept with the ship (`DRIVE_STEPS`, in the sweep's own steps, built to the same bits); `tests/arrival-prefetch.test.mjs` finds them again from the geometry
+and names the new numbers if the hull's data moves.
+
 ## Not done yet
 
-- A giant's flow field (`giantflow.js makeField`, ~30 ms once a giant) and the near ground's static triangles are still built whole on first sight; both want a job
-  (sliced) or a worker, made ready from world-prep as the worlds' maps are.
+- A ship type's hull (`ships/build.js hullFaces` and its kin) is still made on its first sight (~20 ms for a Latchwing); the traffic's types could be made ahead
+  (`GpuModels.wantMesh`) as a system's stations are.
+
+- The near ground's static triangles are made ahead already (`gpu-ground.js staticsAhead`); only a teleport (the benchmark's scenes) meets them unmade.
 - The other passes' uploads (terrain tiles, the sea, the flora) are a megabyte or two a frame and were left as they are; they can adopt the queue as they are touched.
 - The real card's numbers: the coordinator's `--realgpu` runs (above).

@@ -17,7 +17,7 @@ import { onSystemLeft } from '../render/resource-life.js';
 import { bodyTexture, textureJob, plainTextureJob, hiTextureJob, dropHiTexture, dropHiTexturesExcept, wantedTextures, textureNow, textureReady, setLazyTextures, textureBytes, textureHasHi as hiReady, HI_W, HI_H } from '../render/celestial.js';
 
 /** The knobs: budgetMs a frame (more for a world the player is near: nearK), how far (in the world's radii) worlds are made ready from, how near the fine map is wanted, and when the player counts as low (settled whole). */
-export const PREP = { giantR: 5000, giantMs: 1.5, plainK: 1e-7, plainMs: 2, seaR: 4, seaMs: 2, groundK: 4, groundMs: 2, budgetMs: 1.5, nearK: 2, farR: 2500, hiR: 14, hiTargetR: 200, hiMs: 3, hiDropR: 100, lowR: 1.6, maxHi: 3, fadeLowR: 3 };
+export const PREP = { giantR: 1e5, giantMs: 1.5, plainK: 1e-7, plainMs: 2, seaR: 4, seaMs: 2, groundK: 4, groundMs: 2, budgetMs: 1.5, nearK: 2, farR: 2500, hiR: 14, hiTargetR: 200, hiMs: 3, hiDropR: 100, lowR: 1.6, maxHi: 3, fadeLowR: 3 };
 
 const jobs = new Map(); // key → { gen, kind }
 const plainKept = new Set(); // (the plain worlds whose maps are made: not asked about again each frame)

@@ -97,3 +97,12 @@ test('arrival prefetch (giants): a giant\'s field made a slice at a time is the 
   assert.ok(G.hasGiantField(b, ts), `made after ${ticks} ticks`);
   assert.ok(300 < PREP.giantR);
 });
+
+test('arrival prefetch (ships): the Latchwing\'s drive ranges kept with it are the ones its hull\'s geometry gives (found again here, to the last bit)', async () => {
+  const L = await import('../src/ships/latchwing.js');
+  const R = L.driveRanges(), st = Math.PI / 90;
+  for (const side of ['P', 'S']) for (const k of [0, 1]) {
+    const found = L.driveRange(side, k === 1);
+    assert.deepEqual(R[side][k], found, `${side} ${k ? 'gear up' : 'gear down'}: set DRIVE_STEPS.${side}[${k}] to [${found.map((a) => Math.round(a / st)).join(', ')}]`);
+  }
+});

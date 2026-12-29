@@ -4937,7 +4937,8 @@ Big uploads go through the card's upload queue (`src/render/gpu/upload-queue.js`
 only once all of it is in, and a frame that must draw it sends the rest at once). The models' new meshes and atlas textures use it; a station's LODs and hangar are baked and
 sent ahead while it is still up to 600 km off, and a LOD not on the card yet is drawn as a coarser one that is, then crossfaded in. The galaxy map sizes its systems by
 their population alone (`space/atlas.js systemPopulation`, not the whole economy), and its star field and populations are made ready a slice a frame while it is shut
-(round where you are, or during a jump's tunnel round where you are going).
+(round where you are, or during a jump's tunnel round where you are going). A giant's cloud field is made a slice a frame by world-prep once it is within 100,000 radii
+(`giantflow.js giantFieldJob`), not whole in the first frame that draws its disc.
 
 - **Tools:** `node tools/arrival-sequence.mjs` (a jump into a system, a drop and descent, a station approach and docking, the galaxy map, each twice: per-frame worst and
   99th percentile, readbacks, the worst frame's uploads by site; `--profile`, `--draws`, `--root <checkout>` for the before numbers, `--realgpu`). Tests:
