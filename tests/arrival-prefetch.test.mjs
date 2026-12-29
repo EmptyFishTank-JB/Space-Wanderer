@@ -41,13 +41,16 @@ test('arrival prefetch (map): shut, the map\'s field and populations are made a 
   assert.equal(P.state.key, '', 'nothing while the map is open');
   pl.panel = null;
   let frames = 0, worst = 0;
-  while (!P.state.done && frames < 3000) { const t0 = performance.now(); P(1); worst = Math.max(worst, performance.now() - t0); frames++; }
+  const slices = [];
+  while (!P.state.done && frames < 3000) { const t0 = performance.now(); P(1); const ms = performance.now() - t0; slices.push(ms); worst = Math.max(worst, ms); frames++; }
   assert.ok(P.state.done, `done in ${frames} frames`);
   assert.ok(frames > 3, 'over several frames, not one');
   assert.equal(P.state.key, `${MW1_SEED}|${here.id}`);
   assert.ok(P.state.i > 50, `the populations of the stars it chose (${P.state.i})`);
-  // (a slice is its ms plus what one star or one cube costs: far under a frame)
-  assert.ok(worst < 60, `the longest slice ${worst.toFixed(1)} ms`);
+  // (a slice is its ms plus what one star or one cube costs: most far under a frame; the longest is a cube, or Node's first build of the galaxy's density, which the game has made by then)
+  const p90 = [...slices].sort((a, b) => a - b)[Math.floor(slices.length * 0.9)];
+  assert.ok(p90 < 12, `nine slices in ten under 12 ms (${p90.toFixed(1)})`);
+  assert.ok(worst < 250, `the longest slice ${worst.toFixed(1)} ms`);
   // done: nothing more until the place changes
   P(1); assert.equal(P.state.done, true);
   // into a jump's tunnel: the destination's neighborhood made ready instead

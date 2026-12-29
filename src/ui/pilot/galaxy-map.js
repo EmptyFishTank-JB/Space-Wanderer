@@ -235,7 +235,7 @@ export function galaxyMapOps(pl) {
    * each faded by how far in it it is; Sol, the pick, the jump and the route's stops always (and Sagittarius A*); the
    * names where the spec writes them; the lanes from where you are; the landmarks.
    */
-  const pre = { key: '', i: 0, done: false };
+  const pre = { key: '', i: 0, done: false, list: null };
   /**
    * The map's first frame made ready while it is shut (docs/engine/arrival-hitch.md): its star field brought up to the view it opens on (round where you are, or during a
    * jump's tunnel round where you are going), the cubes made `ms` a frame (galview.js starField's own budget), then the populations of the settled stars it chose worked
@@ -246,15 +246,18 @@ export function galaxyMapOps(pl) {
     if (!S || !S.scene || (pl.panel && pl.panel.kind === 'galaxy')) return;
     const J = S.jump && S.jump.kind !== 'cross' && S.jump.to ? S.jump : null, seed = S.seed;
     const sys = J ? { id: J.toSystemId, pos: J.to } : S.scene.sys, key = `${seed}|${sys.id}`;
-    if (pre.key !== key) { pre.key = key; pre.i = 0; pre.done = false; }
+    if (pre.key !== key) { pre.key = key; pre.i = 0; pre.done = false; pre.list = null; }
     if (pre.done) return;
     const t0 = performance.now(), sol = sys.id === 'real:sol';
     if (!mwField || mwField.seed !== seed) mwField = { seed, f: starField(seed, data.space) };
     const cam = { focus: focusFor(sys.pos, sol), yaw: DEFAULT_YAW, pitch: DEFAULT_PITCH, dist: 26, drop: sol ? 0 : 1, dropTo: sol ? 0 : 1 }; // (galaxyData's opening camera)
     const v = galView(cam, { w: UI.UW, h: UI.UH }), tier = microTier(cam.dist);
-    mwField.f.update(v, tier, { budget: BUDGET, genMs: ms });
-    if (!mwField.f.complete) return;
-    const drawn = mwField.f.drawn();
+    if (!pre.list) {
+      mwField.f.update(v, tier, { budget: BUDGET, genMs: ms });
+      if (!mwField.f.complete) return;
+      pre.list = mwField.f.drawn(); // (the stars it chose, taken once: their populations below, a slice a frame)
+    }
+    const drawn = pre.list;
     for (; pre.i < drawn.length && performance.now() - t0 < ms; pre.i++) { const st = drawn[pre.i].st; if (st && inhabited(seed, st)) popOf(st); }
     if (pre.i >= drawn.length) pre.done = true;
   }
