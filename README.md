@@ -4861,6 +4861,10 @@ Microsoft's FXC) that froze the game, and because the choice is saved the next s
   software one; a software card standing in, the dev pages and parity tools, and `?warm=sync` build it all at once as they did. `?warm=staged` stages it on a software card too (to see it).
 - **Programs built side by side.** `src/render/gpu/shader-build.js`: `kickProgram` compiles and links without asking, `programsReady` polls `KHR_parallel_shader_compile`'s `COMPLETION_STATUS_KHR`, `finishProgram`
   asks for the result when it is there. The near sea's programs (the biggest shaders) go through it, in two groups; the others are small and build in their own step.
+- **Every warmer's programs built side by side, where the card can.** On a card with `KHR_parallel_shader_compile` and a staged warm-up, a synchronous warmer is first run on a stand-in context
+  (`src/render/gpu/shader-capture.js`: it records every program's final sources and answers every query as a card that built them would; nothing is drawn, uploaded or read back), those sources are kicked
+  all at once and polled a frame at a time, and only then is the warmer run for real: its builds of the same sources are the browser's program cache's, so it no longer stops the page. Where the extension
+  is missing (SwiftShader, some drivers) the warmers run as before.
 - **Loops the Direct3D compiler cannot unroll.** `withZ` (`src/render/gpu/frame.js`) rewrites each fragment shader's counted loop `for (int i = a; i < N; i++)` to `i < (N) + uNoUnroll`, a uniform never set (so 0): the same
   loop, but FXC cannot see its count and keeps it a loop (it unrolls the cloud march's 150 steps with their taps and the sea's 7 x 7 grid into minutes of building). Loops with `&&` in the condition, down-counts and vertex
   shaders are left alone; `tests/gpu-no-unroll.test.mjs` checks that no loop in any shader holds a `texture()` or derivative (those must unroll). `?unroll=1` gives the sources as written.
@@ -4904,6 +4908,24 @@ Microsoft's FXC) that froze the game, and because the choice is saved the next s
 the renderer string, the ANGLE backend, `MAX_TEXTURE_SIZE` and the other limits, every extension, the browser and machine, the models' atlas size, then every program with its compile, link and wait milliseconds, fragment
 source size and loops (slowest first), every warm-up step's time, the passes left on the processor (with their measured times), and an event log (the atlas, context losses, the watchdog), ending in the same data as JSON. Send that file when the game freezes on GPU. The benchmark's
 report carries a short form as `env.gpuDiag` (see the Benchmark section).
+
+## The loading screen
+
+The game opens on a black screen with Tsiolkovsky Station turning slowly in the middle (the size it is in menu scene 2: the same station, 14 km off, at the menu's lens, with no Earth behind it), the
+studio's and the game's names, a LOADING AND PREPARING notice and a bar that shows real progress (`src/ui/loading.js`, `src/ui/loading-station.js`; `docs/loading/loading-gpu-1x.png`, `-2x.png`). While it is up
+the game is held under it and its frames go to the warm-up: the card's own (`onWarm`, above: one unit a warmer) and the passes that used to be built in the middle of play on first use, listed in
+`src/render/warm-list.js` (one unit each, those the game would use here: the flora, cities, city life, streets, lights, trackside pieces, rain and snow, the unified terrain where it is on, and on the
+galaxy map's own card its geometry, stars, Milky Way, territory and haze), each made through the pass's own function into its own cache, its programs kicked side by side first where the card can
+(`shader-capture.js`). The station's first picture on the card is an item too. The screen ends only when every unit is ready (done, or found not to build here as its first use would have found), after
+0.9 s at least, then hands over to the menu or the game. Nothing is read back.
+
+- **SOFTWARE:** nothing to warm: the station drawn by the processor, up for half a second.
+- **Skippable once warmed:** when it has run to its end on this machine for this card and this build (`localStorage` `space-wanderer.loadingDone`), A or START (Enter, Space, Escape) skips it; what was
+  still to warm goes on behind the game a little a frame, so nothing is left out, it only stops being waited for.
+- **Addresses:** the game shows it unless `?skipmenu` (the tools' way aboard); `?loading=1` asks for it anyway, `?loading=0` never.
+- **Later options** (docs/TODO.md): a galaxy hologram, a flythrough. The screen's graphic is a scene (`LoadingScreen`'s `scene`, or the station drawn under it), and a flythrough's own steps can be items of the plan.
+- **Tools:** `node tools/loading-shots.mjs` (shots at render scale 1 and 2, the bar's progress, the screen's report; `--software`, `--fake-parallel`, `--realgpu`), `node tools/first-use-probe.mjs` (the first frames
+  on entering the galaxy map, a rocky world, a giant's air and a station from a cold start, before and after; `--realgpu`). Tests: `tests/loading-screen.test.mjs`.
 
 ## Benchmark
 

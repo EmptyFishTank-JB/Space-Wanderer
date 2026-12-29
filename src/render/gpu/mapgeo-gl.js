@@ -21,7 +21,7 @@
 // last, each pass scissored to the window it was drawn in (the map's window or the whole UI). The one drawImage then puts the whole
 // map into the UI layer: no readback, no processor picture, the frame's instances its one upload. Only a fallback sends a picture up
 // (`picture`: the processor's bubbles or haze where the card could not draw them), and only when it changed (stats.pictures).
-import { geoGlSized } from './mapgl.js';
+import { geoGlSized, geoGl } from './mapgl.js';
 import { GEO_VS, GEO_FS } from './mapgeo-glsl.js';
 import { GeoRec, replay, STRIDE } from './mapgeo-pack.js';
 import { GpuDisk } from './galdisk-gl.js';
@@ -109,7 +109,8 @@ export class GpuGeo {
     gl.disable(gl.BLEND);
   }
   /** A processor's picture (a canvas) laid over what is there at dst [x, y, w, h] device pixels, nearest or smooth; sent up only when its stamp changed. Returns whether it was sent up. */
-  picture(p, W, H) {
+  /** The pictures' program (made the first time a picture is laid, or by the loading screen's warm-up: prewarmMapGeo). */
+  ensurePic() {
     const gl = this.gl;
     if (!this.pic) {
       const mk = (type, src) => { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the map's picture shader: ${gl.getShaderInfoLog(sh)}`); return sh; };
@@ -117,6 +118,11 @@ export class GpuGeo {
       if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(`the map's picture shader: ${gl.getProgramInfoLog(pr)}`);
       this.pic = { prog: pr, dst: gl.getUniformLocation(pr, 'uDst'), size: gl.getUniformLocation(pr, 'uSize'), tex: gl.getUniformLocation(pr, 'uTex'), texs: new Map(), vao: gl.createVertexArray() };
     }
+    return this.pic;
+  }
+  picture(p, W, H) {
+    const gl = this.gl;
+    this.ensurePic();
     const P = this.pic;
     let e = P.texs.get(p.slot);
     if (!e) { e = { tex: gl.createTexture(), stamp: null }; P.texs.set(p.slot, e); }
@@ -150,6 +156,20 @@ export const gpuGeoOff = () => off;
 /** Forget the failures (a reload does; the tests). */
 export function resetGpuGeo() { inst = null; disk = null; deck = null; failures = 0; off = false; kept = null; }
 let deckOn = true;
+/**
+ * The loading screen's warm-up (src/render/warm-list.js): one part of the map's card made ready now, so the map's first frames build and upload nothing: 'geo' its
+ * geometry's program, 'disk' the Milky Way's picture (its programs, its 512 x 512 map and its 24,000 points: the tables), 'stars' the stars' deck's program and buffers.
+ * Kept just as the map's own frame keeps them (the same caches). False where there is no card (the processor draws the map) or the geometry is off.
+ */
+export function prewarmMapGeo(part) {
+  if (off || standIn !== undefined) return false;
+  const m = geoGl();
+  if (!m || m.lost || m.gl.isContextLost()) return false;
+  if (part === 'geo') { if (!inst || inst.gen !== m.generation) inst = new GpuGeo(m); inst.ensurePic(); }
+  if (part === 'disk' && (!disk || disk.gen !== m.generation || disk.model !== galaxyModel())) { if (disk && disk.gen === m.generation) disk.dispose(); disk = new GpuDisk(m); }
+  if (part === 'stars' && deckOn) { deck ||= new StarDeck(); if (deck.gl !== m.gl || deck.gen !== m.generation) deck.init(m); }
+  return true;
+}
 /** Stage 5's star deck on (the default) or off (stage 4's way: every star's instances recorded by the processor each frame; the comparisons and tools/galmap-stage5.mjs). */
 export function setStarDeck(on) { deckOn = !!on; }
 export const starDeckOn = () => deckOn;

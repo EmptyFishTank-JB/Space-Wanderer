@@ -128,6 +128,23 @@ export class TerrariumRenderer {
     };
     requestAnimationFrame(frame);
   }
+  /**
+   * A frame of the loading screen: the card's warm-up stepped (gpuDecide; not on the very first frame, which is the screen alone: a software card builds its whole
+   * warm-up in its first step), the listed passes warmed, A or START to skip where it may, and the screen over black.
+   */
+  loadingFrame(nowMs) {
+    const L = this.loading;
+    if (L.frames > 0) gfxLive.renderer = gpuDecide(gfx('renderer'), location.search, true);
+    if ((pad.tap(BTN.A) || pad.tap(BTN.START)) && L.skip(nowMs)) { pad.consume(BTN.A); pad.consume(BTN.START); }
+    L.tick(nowMs, L.frames > 0 ? gfxLive.renderer : null);
+    if (!L.shown) return; // (handed over: the next frame is the game's)
+    const ctx = this.canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    if (this.loadingStation) this.loadingStation(ctx, nowMs, L); // (the turning station, drawn into the picture: src/ui/loading-station.js)
+    const g = this.uiLayer();
+    L.draw(g, UI.UW, UI.UH, nowMs);
+    ctx.drawImage(this.ui, 0, 0, this.canvas.width, this.canvas.height);
+  }
   /** A canvas of the picture's kept by name, made again when its size changes; cpu: kept in memory, for reading back (getImageData). */
   pic(name, w, h, cpu = false) {
     const p = (this.pics ||= {})[name];
@@ -226,6 +243,8 @@ export class TerrariumRenderer {
     // walking or flying started or stopped, with FILL SCREEN: the picture's width follows
     if (UI.screenFit() === 'fill' && (W !== W_BASE) !== !!(this.walk && this.walk.on) && innerWidth / innerHeight > W_BASE / H + 0.01) this.resize();
     pad.poll();
+    // the loading screen (src/ui/loading.js): up until the card's warm-up and the listed passes are ready, drawn instead of the game (the game held under it)
+    if (this.loading && this.loading.shown) { this.loadingFrame(nowMs0); return; }
     if (pad.justConnected) { pad.justConnected = false; if (this.walk) this.walk.say(`Controller connected. ${this.walk.on ? '' : 'Start to walk the ship'}`, 4); }
     if (pad.notice && this.walk) { this.walk.say(pad.notice, 6); pad.notice = null; } // (a pad whose layout isn't the standard one: say so once; the Controls and Options say more)
     if (this.walk && !this.walk.on && pad.tap(BTN.START)) { pad.consume(BTN.START); this.walk.enter(state); } // from the cameras, Start walks the ship
@@ -244,6 +263,7 @@ export class TerrariumRenderer {
     // what draws the worlds this frame: the processor, or the graphics card when RENDERER says GPU (or the address's
     // ?renderer=) and it can run (src/render/gpu/context.js: no card made unless it's asked for)
     gfxLive.renderer = gpuDecide(gfx('renderer'), location.search, true);
+    if (this.loading && !this.loading.finished) this.loading.tick(nowMs0, gfxLive.renderer, 2); // (a skipped loading screen: what it had still to warm goes on behind the game, a little a frame)
     // the game under way at a render scale: the picture drawn on a bigger canvas (in its own 320×180 terms, scaled; the
     // 3D, flying and walking, in the canvas's own pixels: src/flight/render.js, src/walk/render.js). The scale as set,
     // or AUTO's pick; with SSAA drawn twice as fine again (at most 4X) and averaged down to it after

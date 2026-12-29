@@ -416,6 +416,15 @@ function timerOf(gl) {
 // finer again when the finer one would fit well inside it. What it costs here is the card's own time: the timer query's result where the
 // card has one (it comes a picture or two late, and only counts if it was for the step now in use), else a 1-pixel read now and then
 // (a wait for the card: never every picture, SYNC_EVERY pictures and SYNC_MS apart at the least, the first draw of a program never).
+/** The loading screen's warm-up (src/render/warm-list.js): the bubbles' card made, with both its programs ('shade' and 'march') and its cloud volume, kept as the map keeps them. False where there is none. */
+export function prewarmBubbles() {
+  if (off || standIn !== undefined) return false;
+  const m = mapGl();
+  if (!m || m.lost || m.gl.isContextLost()) return false;
+  if (!inst || inst.gen !== m.generation) inst = new GpuBubbles(m);
+  inst.program('march');
+  return true;
+}
 export const SYNC_EVERY = 8, SYNC_MS = 400;
 const stepState = { step: 1, source: 'none', ms: 0, draws: 0, lastSync: -1e9, sinceSync: 0 };
 /**

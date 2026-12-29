@@ -10,6 +10,8 @@ import { report as reportBackend } from './backend-ui.js';
 import { watchGl } from './readback-watch.js';
 import { instrumentGl, setBuildLabel, diagEvent, diagSlice, diag, diagSkips } from './diagnostics.js';
 import { skipFor, storeSkip, clearSkips, hashText, featureName, skippedNote } from './skips.js';
+import { parallelBuild, kickAll, programsReady, dropPrograms } from './shader-build.js';
+import { captureSources } from './shader-capture.js';
 
 /** The context's attributes: no alpha, depth or stencil of its own, nothing kept between frames. */
 const ATTRS = { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' };
@@ -251,6 +253,8 @@ let skipGen = 0, buildId = '', idPending = false;
 export const gpuFeatureOn = (feature) => !skipped.has(feature);
 /** The game's build (a version or a hash of its files): a skip is kept for it, so a new game, whose shaders may be different, tries the pass again. */
 export function setGpuBuildId(id) { buildId = String(id || ''); for (const w of warmers) w.hash = ''; }
+/** The game's build as the warm-up knows it ('' until precache-manifest.js's version has come in): the loading screen keys its record of a finished warm-up by it and the card. */
+export const gpuBuildId = () => buildId;
 /** The game's build, read from the app's own file list (precache-manifest.js's version: a hash of every file): the key a kept skip is good for where its pass has no shaders of its own to hash. Where there is no page, none. */
 function fetchBuildId() {
   try {
@@ -411,7 +415,7 @@ function stepWarm() {
       const hook = testHooks[w.label] || {};
       if (hook.throws) throw new Error(`${w.label}: made to throw (a test)`);
       try { drainGl(d.gl); } catch { /* a stand-in with no errors to ask for */ } // (errors left by draws nobody asked about are not this warmer's: gl-check.js)
-      const r = w.fn(d);
+      const r = !warm.sync && !isGeneratorFn(w.fn) && parallelBuild(d.gl) ? kickedThen(w.fn, d) : w.fn(d);
       if (r && typeof r.next === 'function') { warm.it = r; warm.itLabel = w.label; warm.itSteps = 1; if (r.next().done) { warm.it = null; warm.i++; } }
       else warm.i++;
     } else {
@@ -443,6 +447,20 @@ function stepWarm() {
     else if (warm.it) leavePass(w, 'blocked', ms); // (a generator's step: it is closed and its programs deleted)
     else gpuSkipFeature(w.feature, 'blocked', ms); // (a warmer that ran to its end: it is built, but it held the page this long, and would at every start)
   }
+}
+const isGeneratorFn = (f) => !!f && Object.prototype.toString.call(f) === '[object GeneratorFunction]';
+/**
+ * A synchronous warmer on a card that builds programs on its own threads (KHR_parallel_shader_compile), made a generator: its programs found without building them
+ * (shader-capture.js: the warmer run once on a stand-in context), kicked all at once, polled a frame at a time, and once they are built the warmer run for real (its
+ * builds of the same sources are the browser's program cache's: it no longer stops the page for them). Its kicked programs are deleted at the end, or when it is
+ * stopped (its time out: the `finally`). Nothing is read back: COMPLETION_STATUS_KHR is the browser's own note.
+ */
+function* kickedThen(fn, d) {
+  const gl = d.gl, kicked = kickAll(gl, captureSources(d, fn));
+  try {
+    while (kicked.programs.length && !programsReady(gl, kicked.programs)) yield;
+    fn(d);
+  } finally { dropPrograms(gl, kicked); }
 }
 /** The watchdog: this card is too slow to build the core frame (or one build of it froze the page for long): the processor draws, with a note, until the card is asked for again after a reload. */
 function giveUp(why) {
