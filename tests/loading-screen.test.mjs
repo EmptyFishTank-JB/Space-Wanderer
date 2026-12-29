@@ -126,7 +126,7 @@ test('the capture: the programs a maker builds, as it builds them, without a car
 test('every pass that builds a program is warmed before play: by the card\'s warm-up (onWarm), by the loading screen\'s list, or named here with why not', () => {
   const files = [];
   for (const dir of ['src/render/gpu', 'src/flight', 'src/walk']) for (const f of fs.readdirSync(path.join(ROOT, dir))) if (f.endsWith('.js')) files.push(`${dir}/${f}`);
-  const builds = files.filter((f) => /\bcreateProgram\(|\bkickProgram\(/.test(fs.readFileSync(path.join(ROOT, f), 'utf8')));
+  const builds = files.filter((f) => { const t = fs.readFileSync(path.join(ROOT, f), 'utf8'); return /\bcreateProgram\(|\bkickProgram\(/.test(t) || /import \{[^}]*\bbuild\b[^}]*\} from '[./]*(render\/gpu\/)?compose-gl\.js'/.test(t); }); // (and those that build through compose-gl.js build)
   const warmed = new Set(files.filter((f) => /^onWarm\(/m.test(fs.readFileSync(path.join(ROOT, f), 'utf8'))));
   const list = fs.readFileSync(path.join(ROOT, 'src/render/warm-list.js'), 'utf8'), listed = new Set([...list.matchAll(/from '\.\/gpu\/([\w-]+\.js)'|from '\.\.\/flight\/([\w-]+\.js)'/g)].map((m) => (m[1] ? `src/render/gpu/${m[1]}` : `src/flight/${m[2]}`)));
   const BY_OTHERS = {

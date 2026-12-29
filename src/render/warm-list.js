@@ -35,6 +35,8 @@ import { floraWanted } from '../flight/flora.js';
 import { GpuTerrain, gpuTerrain } from '../flight/gpu-terrain-draw.js';
 import { terrainWanted } from '../flight/gpu-terrain.js';
 import { MAT_N } from '../flight/gpu-terrain-materials.js';
+import { gpuAir } from '../flight/gpu-air-draw.js';
+import { CloudMap } from '../flight/gpu-cloudmap-draw.js';
 
 /** The worlds' card is drawing: the GPU chosen and its warm-up done. */
 const onCard = (env) => !!(env && env.renderer && env.renderer.path === 'gpu');
@@ -51,10 +53,11 @@ export const WARM_LIST = [
   { id: 'lights', name: 'LIGHTS', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuLights(d), run: () => !!gpuLights() },
   { id: 'props', name: 'TRACKSIDE', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuProps(d), run: () => !!gpuProps() },
   { id: 'precip', name: 'RAIN AND SNOW', card: 'worlds', kind: 'shaders', wanted: onCard, make: (d) => new GpuPrecip(d), run: () => !!gpuPrecip() },
+  { id: 'giant-clouds', name: 'GIANT CLOUDS', card: 'worlds', kind: 'tables', wanted: (e) => onCard(e) && gpuFeatureOn('air'), make: (d) => new CloudMap(d), run: () => { const A = gpuAir(); return !!(A && A.cloudMap()); } }, // (the air's cloud map: its program and its half-float array, made the first time a giant's air is marched)
   { id: 'terrain', name: 'TERRAIN', card: 'worlds', kind: 'tables', wanted: (e) => onCard(e) && terrainWanted(e.search), make: (d) => new GpuTerrain(d), run: () => !!gpuTerrain(),
     *more() { const T = gpuTerrain(); for (let i = 0; T && T.mats && T.mats.count < MAT_N && i < 100000; i++) { T.mats.step(); yield; } } },
   // the galaxy map's own card
-  { id: 'map-geo', name: 'MAP GEOMETRY', card: 'map', kind: 'shaders', wanted: mapOnCard, make: (m) => new GpuGeo(m), run: () => prewarmMapGeo('geo') },
+  { id: 'map-geo', name: 'MAP GEOMETRY', card: 'map', kind: 'shaders', wanted: mapOnCard, make: (m) => new GpuGeo(m).ensurePic(), run: () => prewarmMapGeo('geo') },
   { id: 'map-stars', name: 'MAP STARS', card: 'map', kind: 'tables', wanted: mapOnCard, make: (m) => new StarDeck().init(m), run: () => prewarmMapGeo('stars') },
   { id: 'map-disk', name: 'MILKY WAY', card: 'map', kind: 'tables', wanted: mapOnCard, make: (m) => new GpuDisk(m), run: () => prewarmMapGeo('disk') },
   { id: 'map-bubbles', name: 'TERRITORY', card: 'map', kind: 'tables', wanted: mapOnCard, make: (m) => new GpuBubbles(m).program('march'), run: () => prewarmBubbles() },

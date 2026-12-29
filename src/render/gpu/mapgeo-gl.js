@@ -109,7 +109,8 @@ export class GpuGeo {
     gl.disable(gl.BLEND);
   }
   /** A processor's picture (a canvas) laid over what is there at dst [x, y, w, h] device pixels, nearest or smooth; sent up only when its stamp changed. Returns whether it was sent up. */
-  picture(p, W, H) {
+  /** The pictures' program (made the first time a picture is laid, or by the loading screen's warm-up: prewarmMapGeo). */
+  ensurePic() {
     const gl = this.gl;
     if (!this.pic) {
       const mk = (type, src) => { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the map's picture shader: ${gl.getShaderInfoLog(sh)}`); return sh; };
@@ -117,6 +118,11 @@ export class GpuGeo {
       if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(`the map's picture shader: ${gl.getProgramInfoLog(pr)}`);
       this.pic = { prog: pr, dst: gl.getUniformLocation(pr, 'uDst'), size: gl.getUniformLocation(pr, 'uSize'), tex: gl.getUniformLocation(pr, 'uTex'), texs: new Map(), vao: gl.createVertexArray() };
     }
+    return this.pic;
+  }
+  picture(p, W, H) {
+    const gl = this.gl;
+    this.ensurePic();
     const P = this.pic;
     let e = P.texs.get(p.slot);
     if (!e) { e = { tex: gl.createTexture(), stamp: null }; P.texs.set(p.slot, e); }
@@ -159,7 +165,7 @@ export function prewarmMapGeo(part) {
   if (off || standIn !== undefined) return false;
   const m = geoGl();
   if (!m || m.lost || m.gl.isContextLost()) return false;
-  if (part === 'geo' && (!inst || inst.gen !== m.generation)) inst = new GpuGeo(m);
+  if (part === 'geo') { if (!inst || inst.gen !== m.generation) inst = new GpuGeo(m); inst.ensurePic(); }
   if (part === 'disk' && (!disk || disk.gen !== m.generation || disk.model !== galaxyModel())) { if (disk && disk.gen === m.generation) disk.dispose(); disk = new GpuDisk(m); }
   if (part === 'stars' && deckOn) { deck ||= new StarDeck(); if (deck.gl !== m.gl || deck.gen !== m.generation) deck.init(m); }
   return true;

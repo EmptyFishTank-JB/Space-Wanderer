@@ -137,8 +137,9 @@ async function main() {
     // ready now with a bigger budget, so the first frames aboard neither build them nor show their coarse stand-ins; on the card's path only: on SOFTWARE the screen is a beat, and the game
     // makes them ready behind play as it always has)
     const placeItem = { id: 'place', name: 'THIS PLACE', card: 'any', kind: 'tables', wanted: (e) => !!(e.renderer && e.renderer.path === 'gpu' && renderer.pilot && renderer.pilot.session && renderer.pilot.session.scene), run: () => true,
-      *more() {
-        for (let i = 0; i < 20000; i++) {
+      *more() { // (2.5 s at most on the screen: this work is sliced and never stalls play, so what is left is made ready behind it, as the game always has)
+        const t0 = performance.now();
+        for (let i = 0; i < 20000 && performance.now() - t0 < 2500; i++) {
           const s = renderer.pilot && renderer.pilot.session, c0 = s && s.ship;
           if (!s || !c0 || s.jump) return;
           if (!prepTick(s.scene, worldOf(s.scene, c0).p, 0.016, { targetId: s.target, budgetMs: 12 }).pending) return;
@@ -171,7 +172,11 @@ async function main() {
   {
     let status = null, was = 'idle';
     setInterval(() => {
-      if (renderer.loading && renderer.loading.shown) return; // (the loading screen says it all while it is up)
+      if (renderer.loading && renderer.loading.shown) { // (the loading screen says it all while it is up; the desktop shell still hears how the warm-up went: electron/main.js judges the ANGLE backend by it)
+        const w = gpuWarmState();
+        if (w.state === 'ready' && was === 'running') reportBackend('warm', { ms: w.ms, skipped: w.skipped, software: false });
+        was = w.state; return;
+      }
       const w = gpuWarmState(), n = takeGpuNotice();
       if (n) { hint(n.toLowerCase(), 14); try { if (renderer.pilot && renderer.pilot.tell) renderer.pilot.tell(n, 8); } catch { /* the toast is a courtesy */ } }
       if (w.state === 'running') {

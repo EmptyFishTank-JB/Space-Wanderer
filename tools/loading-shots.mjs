@@ -3,6 +3,7 @@
 // the bar moved, and the screen's own report (how long it was up, each warmed item's time and result).
 //   node tools/loading-shots.mjs [--out docs/loading] [--scales 1,2] [--software] [--realgpu] [--viewport 960x540] [--at 0.35]
 //   --realgpu   the machine's installed Chrome on its real card (tools/browser-launch.mjs; SW_BROWSER, SW_ANGLE); without ?gpureal (a real card is a real card)
+//   --twice     a second start in the same browser after the first (its record kept, the browser's program cache warm): whether the skip is offered, and how long the warm-up takes then
 //   --fake-parallel   SwiftShader has no KHR_parallel_shader_compile: pretend it has (every build reported done at once), so the capture path (shader-capture.js: a pass's programs
 //               found on a stand-in, kicked, then built for real) runs on every warmer and item; prints how many programs were linked twice with the same sources (the kick, then the
 //               real build: what the browser's program cache serves) and the passes left on the processor (none expected)
@@ -16,7 +17,7 @@ import { decodePng } from './png.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, flag = (n) => args.includes(n);
-const FAKE = flag('--fake-parallel'), OUT = opt('--out', 'docs/loading'), SCALES = opt('--scales', '1,2').split(',').map(Number), SOFT = flag('--software'), REAL = realGpu(args), VP = opt('--viewport', '960x540').split('x').map(Number), AT = Number(opt('--at', 0.35));
+const FAKE = flag('--fake-parallel'), TWICE = flag('--twice'), OUT = opt('--out', 'docs/loading'), SCALES = opt('--scales', '1,2').split(',').map(Number), SOFT = flag('--software'), REAL = realGpu(args), VP = opt('--viewport', '960x540').split('x').map(Number), AT = Number(opt('--at', 0.35));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/json', '.bin': 'application/octet-stream' };
 let chromium;
 try { chromium = await loadChromium(); } catch { console.log('skipped: no Playwright (set PLAYWRIGHT)'); process.exit(0); }
@@ -40,7 +41,7 @@ function stationBox(png, w, h) {
 const summary = [];
 for (const scale of SCALES) {
   const ctx = await browser.newContext({ viewport: { width: VP[0], height: VP[1] } });
-  await ctx.addInitScript((s) => { try { localStorage.clear(); localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.renderScale', String(s)); } catch { /* fine */ } }, scale);
+  await ctx.addInitScript((s) => { try { if (sessionStorage.getItem('loadingShotsCleared')) return; sessionStorage.setItem('loadingShotsCleared', '1'); localStorage.clear(); localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.renderScale', String(s)); } catch { /* fine */ } }, scale);
   if (FAKE) await ctx.addInitScript(() => {
     const P = WebGL2RenderingContext.prototype, ge = P.getExtension, gp = P.getProgramParameter, link = P.linkProgram, src = P.shaderSource, att = P.attachShader;
     const S = new WeakMap(), A = new WeakMap(), seen = new Map(); window.__cap = { links: 0, repeat: 0, distinct: 0 };
@@ -73,6 +74,13 @@ for (const scale of SCALES) {
   const rep = await p.evaluate(() => window.__loading.report());
   console.log(JSON.stringify({ warnings: warns })); if (FAKE) console.log(JSON.stringify({ capture: await p.evaluate(() => window.__cap), skipped: await p.evaluate(() => { const c = window.__swGpuContext && window.__swGpuContext.choice(); return (c && c.skipped) || []; }) }));
   console.log(JSON.stringify({ scale, software: SOFT, real: REAL, wallS: +((Date.now() - t0) / 1000).toFixed(1), report: rep, track: track.filter((_, i) => i % 10 === 0) }));
+  if (TWICE) {
+    await p.reload();
+    await p.waitForFunction(() => window.__loading && window.__loading.frames > 1, null, { timeout: 180000 });
+    await p.waitForFunction(() => window.__loading && !window.__loading.shown, null, { timeout: 600000, polling: 200 });
+    const r2 = await p.evaluate(() => window.__loading.report());
+    console.log(JSON.stringify({ second: { canSkip: r2.canSkip, shownMs: r2.shownMs, finishedMs: r2.finishedMs, items: r2.items.map((x) => `${x.id}:${x.ms}`).join(' ') } }));
+  }
   await ctx.close();
 }
 console.log(JSON.stringify({ shots: summary }));
