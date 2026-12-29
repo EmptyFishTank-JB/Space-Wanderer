@@ -21,7 +21,7 @@ import { FRAME_FLOATS, NLAYER, REC_SETS, layersFor, NOISE_SIDE, NOISE_W, NOISE_H
  * drawing the odd state and an even layer) and the odd layers' (the other way round), so a layer is a program, a framebuffer, its number and a draw, and no texture is ever read
  * where it is drawn. raySet: each ray's settings, worked out once a frame before the march (RAYSET_FS). nt2: AIR_NT8's table (the stage 5 noise, for before and after).
  */
-export const AU = { base: 0, baseZ: 1, recA1: 2, recB1: 3, recC1: 4, nt2: 5, raySet: 6, apA: 12, apB: 13, nt: 16, tab: 17, colD: 18, props: 19, stA: 20, stB: 21, stC: 22, recA: 23, recB: 24, recC: 25, endA: 26, endB: 27, endC: 28, seg: 29, map: MU.map };
+export const AU = { base: 0, baseZ: 1, recA1: 2, recB1: 3, recC1: 4, nt2: 5, raySet: 6, apA: 12, apB: 13, apC: 14, nt: 16, tab: 17, colD: 18, props: 19, stA: 20, stB: 21, stC: 22, recA: 23, recB: 24, recC: 25, endA: 26, endB: 27, endC: 28, seg: 29, map: MU.map };
 export const MAX_SEG = 4096;
 
 export class GpuAir {
@@ -38,7 +38,7 @@ export class GpuAir {
       for (const [n, u] of Object.entries(units)) { const l = gl.getUniformLocation(p, n); if (l) gl.uniform1i(l, u); }
       return { p, loc: {} };
     };
-    const common = { uRaySet: AU.raySet, uRecA1: AU.recA1, uRecB1: AU.recB1, uRecC1: AU.recC1, uNT: AU.nt, uNT2: AU.nt2, uTab: AU.tab, uColD: AU.colD, uProps: AU.props, uRecA: AU.recA, uRecB: AU.recB, uRecC: AU.recC, uEndA: AU.endA, uEndB: AU.endB, uEndC: AU.endC, uBase: AU.base, uBaseZ: AU.baseZ, uSeg: AU.seg, uMap: AU.map, uApA: AU.apA, uApB: AU.apB };
+    const common = { uRaySet: AU.raySet, uRecA1: AU.recA1, uRecB1: AU.recB1, uRecC1: AU.recC1, uNT: AU.nt, uNT2: AU.nt2, uTab: AU.tab, uColD: AU.colD, uProps: AU.props, uRecA: AU.recA, uRecB: AU.recB, uRecC: AU.recC, uEndA: AU.endA, uEndB: AU.endB, uEndC: AU.endC, uBase: AU.base, uBaseZ: AU.baseZ, uSeg: AU.seg, uMap: AU.map, uApA: AU.apA, uApB: AU.apB, uApC: AU.apC };
     // (the march's two programs: the even layers' read the even state and the odd records, the odd layers' the odd state and the even records)
     this.marchUnits = [
       { ...common, uStA: AU.stA, uStB: AU.stB, uStC: AU.stC, uRecA: AU.recA1, uRecB: AU.recB1, uRecC: AU.recC1 },
@@ -141,11 +141,11 @@ export class GpuAir {
     for (let k = 0; k < 6; k++) gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, set, 0, k);
     gl.drawBuffers([0, 1, 2, 3, 4, 5].map((k) => gl.COLOR_ATTACHMENT0 + k));
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('the air\'s rays\' settings target is incomplete');
-    // (the aerial perspective by ray: two targets, drawn once after the march)
-    const ap = [mk(), mk()], fbAp = gl.createFramebuffer();
+    // (the aerial perspective by ray: three targets, drawn once after the march)
+    const ap = [mk(), mk(), mk()], fbAp = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbAp);
     ap.forEach((t, k) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, gl.TEXTURE_2D, t, 0));
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('the air\'s aerial perspective target is incomplete');
     const fbs = [];
     for (let n = 0; n < NLAYER; n++) {
@@ -174,7 +174,7 @@ export class GpuAir {
     const gl = this.gl, put = (units, ts, target) => units.forEach((u, k) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(target, ts[k]); });
     put([AU.stA, AU.stB, AU.stC], R.st[0], gl.TEXTURE_2D); put([AU.endA, AU.endB, AU.endC], R.st[1], gl.TEXTURE_2D);
     put([AU.recA, AU.recB, AU.recC], R.rec[0], gl.TEXTURE_2D_ARRAY); put([AU.recA1, AU.recB1, AU.recC1], R.rec[1], gl.TEXTURE_2D_ARRAY);
-    put([AU.apA, AU.apB], R.ap, gl.TEXTURE_2D);
+    put([AU.apA, AU.apB, AU.apC], R.ap, gl.TEXTURE_2D);
   }
   /** The frame's numbers and tables on their units, for a program. */
   bindFrame(P, A, Fm, view, fade) {

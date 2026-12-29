@@ -123,7 +123,7 @@ node tools/giant-stages-shots.mjs --realgpu mavis:horizon mavis:tops25 mavis:arc
 ## Rough edges
 
 - The haze's hue on Mavis leans olive-green where the bluish gas and the yellow haze mix. `paletteK` and `albedo` set it.
-- The light under the main deck is a quarter of the star's, a stand-in for a cloud's diffuse transmission, not a multiple-scattering solve. Between the decks it reads dark (mean 44 levels of 255, from 57 in the old murk).
-- The ring shadow's edge is sharp to a texel of the table (about 13 km on Mavis's decks). The star's disc would soften it to tens of km; that is not modeled.
+- The light under the main deck is a quarter of the star's, a stand-in for a cloud's diffuse transmission, not a multiple-scattering solve. Between the decks it reads dark (mean 44 levels of 255, from 57 in the old murk). *(Re-tuned 2026-12-29: the clouds' two-stream transmission by their optical depth, `docs/giant-scale/retune/`.)*
+- The ring shadow's edge is sharp to a texel of the table (about 13 km on Mavis's decks). The star's disc would soften it to tens of km; that is not modeled. *(Re-tuned 2026-12-29: softened by the star's disc and the light's sideways reach, and filled, `docs/giant-scale/retune/`.)*
 - Ringlets finer than a table texel (Mavis's 2,023, 100 km apart) average out in the shadow, as they do in the ring pass at that scale.
 - The processor's air draws layout 2's decks but none of the rest, as the house rule has it.

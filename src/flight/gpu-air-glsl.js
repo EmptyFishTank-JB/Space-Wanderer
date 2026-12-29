@@ -8,10 +8,10 @@
 //   BOLTS   the lightning: segments drawn as quads over the frame, each dimmed by the cloud between it and you (the records again).
 // The depth is the frame's own (1/m, frame.js zGlsl); the picture's size is read from the frame; the focal length and the center are uniforms. No screen-space trick
 // beyond the rays' grid: every ray is from the camera's axes (in the giant's own axes) and the focal length, so a second eye is another set of axes.
-import { UI, AIRLIGHT, AL_VEC4, MAX_FLASH } from './gpu-air.js';
+import { UI, AIRLIGHT, AL_VEC4, MAX_FLASH, BOLT_GLOW } from './gpu-air.js';
 import { AURORA_GLSL } from './aurora.js';
 import { RING } from '../render/scatter.js';
-import { AP } from './giant-scale.js';
+import { AP, UNDER, RING_FILL, EDGE, LAMBDA } from './giant-scale.js';
 
 const flt = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 /**
@@ -36,6 +36,25 @@ float ringSun(vec3 p) {
   if (rr <= U_RNG.x || rr >= U_RNG.y) return 1.0;
   return 1.0 - ${flt(RING.SHADOW_K)} * (1.0 - exp(-ringTauAt(rr) / max(abs(L.z), ${flt(RING.MU_MIN)})));
 }
+// (the re-tune, giant-scale.js ringLightAt: the shadow taken over a spread of radii, the wider of the star's disc with the cloud's sideways reach (dA) and the sky's reach (dS), and
+// filled by the ring's own diffuse light; U_AP4: the cloud's reach and the sky's, km, the star's angular radius) -> (the star's beam, the diffuse light)
+float ringShR(float rr, float mu) { return rr <= U_RNG.x || rr >= U_RNG.y ? 1.0 : 1.0 - ${flt(RING.SHADOW_K)} * (1.0 - exp(-ringTauAt(rr) / max(mu, ${flt(RING.MU_MIN)}))); }
+vec2 ringLight(vec3 p) {
+  vec3 L = U_LB.xyz;
+  if (U_RNG.w < 0.5 || abs(L.z) < 1e-6) return vec2(1.0);
+  float s = -p.z / L.z;
+  if (s <= 0.0) return vec2(1.0);
+  vec2 c = p.xy + L.xy * s;
+  float rr = length(c), mu = abs(L.z);
+  vec2 u = c / rr;
+  vec3 v = vec3(u, -dot(u, L.xy) / L.z), up = normalize(p);
+  float grad = length(v - up * dot(v, up)), dA = length(vec2(s * U_AP4.z / max(mu, ${flt(RING.MU_MIN)}), U_AP4.x * grad)), dS = U_AP4.y * grad;
+  if (rr + max(dA, dS) <= U_RNG.x || rr - max(dA, dS) >= U_RNG.y) return vec2(1.0);
+  float tau0 = rr > U_RNG.x && rr < U_RNG.y ? ringTauAt(rr) : 0.0, f0 = 1.0 - ${flt(RING.SHADOW_K)} * (1.0 - exp(-tau0 / max(mu, ${flt(RING.MU_MIN)})));
+  float D = max(dA, dS), fm = ringShR(rr - D, mu), fp = ringShR(rr + D, mu), near = 0.25 * (fm + 2.0 * f0 + fp), lit = 0.5 * near + (fm + f0 + fp) / 6.0; // (three looks, the wider spread)
+  float fill = ${flt(RING_FILL.ringFwd)} * (1.0 - exp(-tau0 / max(mu, ${flt(RING.MU_MIN)}))) / (1.0 + 0.75 * tau0);
+  return vec2(near, lit + (1.0 - lit) * fill);
+}
 `;
 /**
  * The aerial perspective along a way (card only, giant-scale.js: apCoeffs, columnAlong): the clear gas and the haze, thinning e-fold every H (U_AP0.w) over the 1-bar level, their
@@ -43,11 +62,28 @@ float ringSun(vec3 p) {
  * main deck's tops where the deck takes the star's light, and by the sky's light. apRay(d, s): what gets through from s km along d (unit, body-fixed) and the light scattered toward the
  * eye on the way (0..255). AP_N steps, closer near the eye (t = s u^1.6, as columnAlong). Needs RINGSH.
  */
+const kAbs = Math.sqrt(3 * (1 - UNDER.albedo) * (1 - UNDER.g * UNDER.albedo)), rayC = LAMBDA.map((l) => (0.55 / l) ** 4);
 const APCODE = `
 #define AP_N ${AP.steps}
+#define AP_F ${AP.farSteps}
 float apSm(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
-void apRay(vec3 d, float s, out vec3 Tr, out vec3 Li) {
-  Tr = vec3(1.0); Li = vec3(0.0);
+// (the re-tune, giant-scale.js deckTauAbove, cloudTransmit, hazeShare) the column of everything but the main deck over h (haze.js T.col: the table's second row, w)
+float apColRest(float h) { float fi = clamp((h - U_TAB.x) / 0.2, 0.0, U_TAB.y - 1.001); int i = int(fi); return mix(texelFetch(uTab, ivec2(i, 1), 0).w, texelFetch(uTab, ivec2(i + 1, 1), 0).w, fi - float(i)); }
+// the clouds' optical depth over h: the main deck's full column (U_AP3.w) as much of it as is over h, and the rest's
+float apDeckTau(float h) {
+  float k = U_HZT.z, top = U_DECK.x + 2.7 * k + 1.22 * U_DECK.y, base = U_DECK.x - 2.7 * k - 1.22 * U_DECK.z;
+  return h > top + 6.0 * k ? 0.0 : ${flt(UNDER.tauK)} * (U_AP3.w * (1.0 - apSm(base, top, h)) + apColRest(h)); // (well over the tops the column left is the clear air's, ~0.02: none)
+}
+// what a cloud of optical depth tau lets through, the star at mu: (its beam, the diffuse rest) (two-stream: nearly conservative, forward-scattering, a little absorbing)
+vec2 apCloud(float tau, float mu) { float m = max(mu, 0.06), d = exp(-tau / m), t = max(d, exp(-${flt(+kAbs.toFixed(5))} * tau) / (1.0 + ${flt(+(0.75 * (1 - UNDER.g)).toFixed(5))} * tau)); return vec2(d, t - d); }
+/**
+ * The way's integral: from the eye (or where the way comes into the air) to s km along d, AP_N steps up to sH (where the ray is half hidden: as finely as before the re-tune) and
+ * AP_F more from there to s. Tr what gets through; Li the light scattered in. With occl (the rays' pass) the march's own cloud along ray r hides the light scattered behind where
+ * it is half hidden (its T along the way: a far deck's haze seen through a broken veil; in front of that the march's thin air is not counted, as before), and tl is what the clear air lets through of the march's light, weighted by where along the way that light comes from; without (a pixel's own way, to a ship),
+ * tl is the light as from half way.
+ */
+void apWay(vec3 d, float s, float sH, ivec2 r, bool occl, out vec3 Tr, out vec3 Li, out vec3 tl) {
+  Tr = vec3(1.0); Li = vec3(0.0); tl = vec3(1.0);
   float H = U_AP0.w;
   if (H <= 0.0 || !(s > 0.0)) return;
   vec3 O = U_EYE.xyz;
@@ -55,27 +91,47 @@ void apRay(vec3 d, float s, out vec3 Tr, out vec3 Li) {
   // (only inside the air: from where the way comes in, if the eye is over it, to where it leaves)
   if (D <= 0.0) { if (c > 0.0) return; } else { float sq = sqrt(D); if (c > 0.0) s0 = max(0.0, -bq - sq); s = min(s, -bq + sq); }
   if (s <= s0) return;
+  sH = sH > s0 && sH < s ? sH : s;
   float cosT = dot(d, U_LB.xyz), g = 0.6;
   float pA = min(4.0, (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * cosT, 1.5)) * 0.65 + 0.35, // (the haze's forward lobe (Henyey-Greenstein, g 0.6) over the light it scatters on and on)
         ph = mix(pA, 0.75 * (1.0 + cosT * cosT), U_AP2.w);
-  vec3 tau = vec3(0.0);
-  float tp = s0;
-  for (int i = 1; i <= AP_N; i++) {
-    float u = float(i) / float(AP_N), t = s0 + (s - s0) * pow(u, 1.6), tm = 0.5 * (tp + t), dt = t - tp;
+  // (the gas (and its methane) by its own extinction, the haze's apart (U_AP3) and only over the main deck; the gas scatters as Rayleigh, the haze the rest of U_AP1)
+  vec3 eG = U_AP0.xyz - U_AP3.xyz, sR = vec3(${rayC.map((x) => flt(+x.toFixed(5))).join(', ')}) * (U_AP2.w * U_AP1.y), sHz = U_AP1.xyz - sR;
+  float base = U_DECK.x - 2.7 * k - 1.22 * U_DECK.z;
+  vec3 tau = vec3(0.0), tlN = vec3(0.0), tlD = vec3(0.0), Lp = vec3(0.0);
+  float tp = s0, Tp = 1.0;
+  for (int i = 1; i <= AP_N + AP_F; i++) {
+    if (i > AP_N && sH >= s) break;
+    float t = i <= AP_N ? s0 + (sH - s0) * pow(float(i) / float(AP_N), 1.6) : sH + (s - sH) * pow(float(i - AP_N) / float(AP_F), 1.6), tm = 0.5 * (tp + t), dt = t - tp;
     tp = t;
     vec3 p = O + d * tm;
-    float pl = length(p), h = pl - R, rho = exp(-max(h, U_LOW.x) / H); // (no thicker than at the lower deck: under it the march's own murk is the air)
-    vec3 dTau = U_AP0.xyz * (rho * dt), T0 = exp(-tau);
+    float pl = length(p), h = pl - R, rho = exp(-max(h, U_LOW.x) / H), hs = apSm(base, U_DECK.x, h); // (no thicker than at the lower deck: under it the march's own murk is the air)
+    vec3 ext = eG + U_AP3.xyz * hs, sca = sR + sHz * hs, dTau = ext * (rho * dt), T0 = exp(-tau);
     float mu = dot(p, U_LB.xyz) / pl, sunLv = clamp(2.2 * mu + 0.25, 0.0, 1.0) * apSm(-0.12, 0.06, mu); // (haze.js propsAt's light by the star's height; none past the terminator)
-    vec3 Ts = exp(-U_AP0.xyz * (0.5 * H * rho / max(mu, 0.06))); // (the star's light through the clear air over the point: half its optical depth, what the haze scatters forward still coming on)
-    float under = mix(0.25, 1.0, apSm(U_DECK.x - 6.0 * k, U_AP2.z, h)), // (a quarter under the deck: what a thick cloud lets through is mostly its scattered light, ~1 / (1 + 0.75 tau (1 - g)))
-          deep = exp(-max(0.0, U_DECK.x - 9.0 * k - h) / (40.0 * k)); // (under the main deck's tops the deck has the star's light; deeper, the dark)
-    vec3 J = (U_AP1.w * sunLv * ph * ringSun(p) * under) * Ts + U_CA.xyz * ((0.06 + 0.94 * sunLv) * 0.8);
-    Li += (U_AP1.xyz / U_AP0.xyz) * J * T0 * (1.0 - exp(-dTau)) * deep; // (the step's own light, exactly for air the same along it: thick steps far off saturate, not vanish)
+    // (the star's light through the clear air over the point: half its column, the gas's over h and the haze's over the deck's middle, what the haze scatters forward still coming on)
+    vec3 Ts = exp(-(eG * rho + U_AP3.xyz * exp(-max(h, U_DECK.x) / H)) * (0.5 * H / max(mu, 0.06)));
+    // (under the decks what the clouds over the point let through, the beam and the diffuse light (giant-scale.js cloudTransmit); the rings' shadow softened and filled; the
+    // dark toward the floor as the march has it, haze.js T.ramp)
+    vec2 cl = apCloud(apDeckTau(h), mu), rl = ringLight(p);
+    float dark = h < 0.0 ? max(0.0, 1.0 + h / U_RT.z) : 1.0;
+    vec3 J = (U_AP1.w * sunLv * (ph * cl.x * rl.x + cl.y * rl.y) * dark) * Ts + U_CA.xyz * ((0.06 + 0.94 * sunLv) * 0.8 * (cl.x + cl.y) * dark);
+    float occ = 1.0;
+    if (occl && i > AP_N) {
+      // (behind where it is half hidden: the light hidden by the march's own cloud, and the march's light from there dimmed from where it comes; in front, as before the re-tune:
+      // the march's light up to there as from there)
+      if (i == AP_N + 1) { Air a0 = alongRay(r, sH); Lp = a0.L; Tp = a0.T; tlN = a0.L * T0; tlD = a0.L; }
+      Air a = alongRay(r, t);
+      occ = 0.5 * (Tp + a.T); Tp = a.T;
+      vec3 dL = max(a.L - Lp, vec3(0.0));
+      tlN += dL * (T0 * exp(-0.5 * dTau)); tlD += dL; Lp = a.L;
+    }
+    Li += (sca / max(ext, vec3(1e-9))) * J * T0 * (1.0 - exp(-dTau)) * occ; // (the step's own light, exactly for air the same along it: thick steps far off saturate, not vanish)
     tau += dTau;
   }
   Tr = exp(-tau);
+  tl = occl && sH < s ? mix(exp(-tau * 0.5), tlN / max(tlD, vec3(1e-6)), step(vec3(1e-3), tlD)) : sqrt(Tr); // (no cloud on the way: as from half way, as before)
 }
+void apRay(vec3 d, float s, out vec3 Tr, out vec3 Li) { vec3 tl; apWay(d, s, s, ivec2(0), false, Tr, Li, tl); }
 `;
 
 const defs = () => Object.entries(UI).filter(([k]) => k !== 'N').map(([k, i]) => `#define U_${k} uU[${i}]`).join('\n');
@@ -284,15 +340,18 @@ float sunPast(vec3 p) {
   float tau = cheapDeck(p + U_LB.xyz * (1.6 * k)) * (2.2 * k) + cheapDeck(p + U_LB.xyz * (7.0 * k)) * (5.0 * k) + cheapDeck(p + U_LB.xyz * (24.0 * k)) * (9.0 * k);
   return exp(-min(tau * 0.16, 2.2));
 }
-// the light of lightning inside the cloud at a point
-float glowAt(vec3 p) {
-  float g = 0.0;
+// the light of lightning inside the cloud at a point: (the storm cells' and the flickers', a Gaussian their reach wide; the bolts', diffused through the deck as 1 / r out of a core
+// their reach wide, fading over BOLT_GLOW.lengthKm: the lampshade)
+vec2 glowAt(vec3 p) {
+  vec2 g = vec2(0.0);
+  float L = ${flt(BOLT_GLOW.lengthKm)} * U_HZT.z;
   for (int q = 0; q < ${MAX_FLASH}; q++) {
     if (q >= uFlN) break;
-    vec4 a = uFl[2 * q];
+    vec4 a = uFl[2 * q], b = uFl[2 * q + 1];
     vec3 d = p - a.xyz;
-    float d2 = dot(d, d) / (a.w * a.w);
-    if (d2 < 9.0) g += uFl[2 * q + 1].x * exp(-d2);
+    float r2 = dot(d, d), d2 = r2 / (a.w * a.w);
+    if (b.y > 0.5) { float Lq = max(L, a.w); if (r2 < 16.0 * Lq * Lq) g.y += b.x * a.w / sqrt(r2 + a.w * a.w) * exp(-sqrt(r2) / Lq); } // (a lampshade spot wider than a deck fades over its own width)
+    else if (d2 < 9.0) g.x += b.x * exp(-d2);
   }
   return g;
 }
@@ -429,7 +488,7 @@ void sampleAt(vec3 p, float h, float dist) {
     }
 #endif
   }
-  if (RICH) { float rs = ringSun(p); sunL *= rs; difL *= mix(1.0, rs, 0.7); } // (card: the rings' shadow across the decks and the air)
+  if (RICH) { vec2 rl = ringLight(p); sunL *= rl.x; difL *= rl.y; } // (card: the rings' shadow across the decks and the air, its edge softened and filled: giant-scale.js ringLightAt)
   vec3 lv = (sunL + difL + skyL) * deepK;
   float top = 0.4 * sm3(0.62, 0.88, nl) + (tower > 1.0 ? 0.3 : 0.0) + 0.35 * sm3(3.0 * k, 12.0 * k, ext);
   vec3 ed = U_CE.xyz, dd = rD + (ed - rD) * top;
@@ -439,8 +498,12 @@ void sampleAt(vec3 p, float h, float dist) {
 #ifdef GIANT_MARCH
   if (RICH && uFlN > 0 && sig - gas > 0.004) {
     // the lightning inside the decks: the cloud round it lit from within, the thicker the brighter
-    float gl = min(glowAt(p), 0.5) * (1.0 - 0.65 * clamp01(rSunK)); // (by day a glow is faint against the lit tops)
+    vec2 g2 = glowAt(p);
+    float gl = min(g2.x, 0.5) * (1.0 - 0.65 * clamp01(rSunK)); // (the cells and flickers: by day a glow is faint against the lit tops)
     if (gl > 0.002) s += gl * min(sig - gas, 2.0) * vec3(190.0, 175.0, 255.0) * 1.1;
+    // (a bolt's own light: the cloud round it blazes, rolled off toward BOLT_GLOW.cap, by day as by night (gpu-air.js BOLT_GLOW))
+    float gb = g2.y * ${flt(BOLT_GLOW.k)};
+    if (gb > 0.002) s += gb / (1.0 + gb / ${flt(BOLT_GLOW.cap)}) * min(sig - gas, 2.0) * vec3(${BOLT_GLOW.color.map(flt).join(', ')});
   }
 #endif
   // (card: the flash round the eye caps at a middling cloud's thickness, so a near bolt lights the cloud and does not white out the picture)
@@ -651,27 +714,6 @@ void main() {
   o0 = Q[0]; o1 = Q[1]; o2 = Q[2]; o3 = Q[3]; o4 = Q[4]; o5 = Q[5];
 }`;
 
-/**
- * The aerial perspective a ray at a time (card only, after the march): along each ray's way to where it is half hidden (a deck, a tower: where the march's light comes from) or, where
- * it never is, to its end (out of the air's top, or the dark floor), what the clear air lets through (rgb) and what it scatters in (giant-scale.js, APCODE). Two targets at the grid's
- * size: [T r, g, b, 1 where it ends on something / 0 the sky], [light r, g, b, the km it is taken over]. The over pass reads them between the rays as it does the march's light.
- */
-export const APRAY_FS = `${HEAD}${COMMON}${RECS}${APCODE}
-layout(location = 0) out vec4 oA;
-layout(location = 1) out vec4 oB;
-void main() {
-  ivec2 ij = ivec2(gl_FragCoord.xy);
-  vec3 d; float bq, perp;
-  rayOf(ij.x, ij.y, d, bq, perp);
-  vec4 a = texelFetch(uEndA, ij, 0), b = texelFetch(uEndB, ij, 0);
-  int dd = int(b.w + 0.5), done = dd & 3;
-  float hf = b.y, s = done == 3 ? 0.0 : hf > 0.0 ? hf : a.x;
-  vec3 Tr, Li;
-  apRay(d, s, Tr, Li);
-  oA = vec4(Tr, hf > 0.0 ? 1.0 : 0.0);
-  oB = vec4(Li, s);
-}`;
-
 /** The march's shader with defines over it (gpu-air-draw.js builds one a set: AIR_NT8 the noise read as stage 5 did, for before and after on a card). */
 export const marchFs = (defs = []) => `${HEAD}${defs.map((d) => `#define ${d} 1\n`).join('')}${MARCH_BODY}`;
 const MARCH_FS = marchFs();
@@ -726,17 +768,94 @@ void raysAt(vec2 px, out ivec2 r00, out ivec2 r10, out ivec2 r01, out ivec2 r11,
 }
 `;
 
+/**
+ * The aerial perspective a ray at a time (card only, after the march): along each ray's whole way to its end (out of the air's top, or the dark floor), what the clear air lets through
+ * (rgb) and what it scatters in, the light behind the march's own cloud hidden by it (giant-scale.js, APCODE apWay); and what it lets through of the march's light, weighted by where
+ * along the way that light comes from (a far deck seen through a broken veil is hazed as far, the veil as near). Three targets at the grid's size: [T r, g, b, 1],
+ * [light r, g, b, the km it is taken over], [the march light's T r, g, b, 0]. The over pass reads them between the rays as it does the march's light.
+ */
+export const APRAY_FS = `${HEAD}${COMMON}${RECS}${LOOKUP}${APCODE}
+layout(location = 0) out vec4 oA;
+layout(location = 1) out vec4 oB;
+layout(location = 2) out vec4 oC;
+void main() {
+  ivec2 ij = ivec2(gl_FragCoord.xy);
+  vec3 d; float bq, perp;
+  rayOf(ij.x, ij.y, d, bq, perp);
+  vec4 a = texelFetch(uEndA, ij, 0), b = texelFetch(uEndB, ij, 0);
+  int done = int(b.w + 0.5) & 3;
+  float s = done == 3 ? 0.0 : a.x;
+  vec3 Tr, Li, tl;
+  apWay(d, s, b.y, ij, true, Tr, Li, tl); // (b.y: where it is half hidden)
+  oA = vec4(Tr, 1.0);
+  oB = vec4(Li, s);
+  oC = vec4(tl, 0.0);
+}`;
+
+/**
+ * The over pass's upsample between the rays (the re-tune, giant-scale.js edgeWeights): a ray's values as the pass reads them, its look against a middling sky (the guide), and the
+ * sixteen weights that follow an edge where the four rays round a pixel differ (U_AP4.w on), else the bilinear four.
+ */
+const EDGEUP = `
+struct RayV { vec3 L; float T; float bg; vec3 apT; vec3 apL; vec3 tl; };
+RayV rayV(ivec2 r, bool ap) {
+  Air e = endOf(r);
+  RayV v; v.L = e.L; v.T = e.T; v.bg = e.bg; v.apT = vec3(1.0); v.apL = vec3(0.0); v.tl = vec3(1.0);
+  if (ap) { v.apT = texelFetch(uApA, r, 0).rgb; v.apL = texelFetch(uApB, r, 0).rgb; v.tl = texelFetch(uApC, r, 0).rgb; }
+  return v;
+}
+// (a ray's share of the pixel: the march's light, T and background, and the aerial perspective's three, laid on with its weight)
+void addRay(RayV v, float w, inout float T, inout vec3 L, inout float bgK, inout vec3 apT, inout vec3 apL, inout vec3 apTl) {
+  T += v.T * w; L += v.L * w; bgK += v.bg * w; apT += (v.apT - 1.0) * w; apL += v.apL * w; apTl += (v.tl - 1.0) * w;
+}
+// (a ray's guide from three texels: its light, T and whether it ends on something, and the clear air's light; what the air lets through taken as its square root)
+float guideAt(ivec2 r, bool ap) {
+  vec4 a = texelFetch(uEndA, r, 0), b = texelFetch(uEndB, r, 0);
+  int dd = int(b.w + 0.5), done = dd & 3;
+  float T = done == 1 ? 0.0 : done == 3 ? 1.0 : a.y, bg = done == 1 || done == 3 ? 1.0 : float(dd >> 2);
+  vec3 L = done == 3 ? vec3(0.0) : vec3(a.z, a.w, b.x), aL = ap ? texelFetch(uApB, r, 0).rgb : vec3(0.0);
+  return dot(L * (ap ? 0.85 : 1.0) + aL + vec3(128.0 * T * bg * (ap ? 0.6 : 1.0)), vec3(0.3, 0.5, 0.2));
+}
+float edgeGuide(RayV v) { return dot(v.L * v.tl + v.apL + (128.0 * v.T * v.bg) * v.apT, vec3(0.3, 0.5, 0.2)); }
+float apKnee(float x) { float r = 255.0 - ${flt(AP.knee)}; return x <= ${flt(AP.knee)} ? x : ${flt(AP.knee)} + r * (1.0 - exp(-(x - ${flt(AP.knee)}) / r)); }
+vec3 apKnee(vec3 c) { float m = max(c.r, max(c.g, c.b)); return m <= ${flt(AP.knee)} ? c : c * (apKnee(m) / m); }
+// the sixteen weights (row by row, the rays at -1..2 round the cell) for a pixel at f in the cell, from the guides G
+void edgeW(float G[16], vec2 f, out float w[16]) {
+  float bil[4] = float[4]((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
+  ivec2 inn[4] = ivec2[4](ivec2(1, 1), ivec2(2, 1), ivec2(1, 2), ivec2(2, 2));
+  float a = 0.0, b = 0.0, c = 0.0;
+  for (int q = 0; q < 4; q++) {
+    int i = inn[q].x, j = inn[q].y;
+    float gx = 0.5 * (G[j * 4 + i + 1] - G[j * 4 + i - 1]), gy = 0.5 * (G[(j + 1) * 4 + i] - G[(j - 1) * 4 + i]);
+    a += bil[q] * gx * gx; b += bil[q] * gx * gy; c += bil[q] * gy * gy;
+  }
+  float tr = 0.5 * (a + c), dd = sqrt(0.25 * (a - c) * (a - c) + b * b), l1 = tr + dd, l2 = tr - dd;
+  vec2 n = abs(b) > 1e-6 ? vec2(b, l1 - a) : (a >= c ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
+  n /= max(length(n), 1e-9);
+  float A = (l1 - l2) / (l1 + l2 + 1e-6) * apSm(${flt(EDGE.e0)}, ${flt(EDGE.e1)}, sqrt(max(l1, 0.0))), sum = 0.0;
+  for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
+    vec2 o = vec2(float(i) - 1.0 - f.x, float(j) - 1.0 - f.y);
+    float al = -n.y * o.x + n.x * o.y, ac = n.x * o.x + n.y * o.y;
+    w[j * 4 + i] = exp(-al * al * ${flt(+(0.5 / EDGE.along ** 2).toFixed(5))} - ac * ac * ${flt(+(0.5 / EDGE.across ** 2).toFixed(5))});
+    sum += w[j * 4 + i];
+  }
+  for (int q = 0; q < 16; q++) w[q] *= A / sum;
+  for (int q = 0; q < 4; q++) w[inn[q].y * 4 + inn[q].x] += (1.0 - A) * bil[q];
+}
+`;
+
 const OVER_FS = `${HEAD}${RECS}
 uniform sampler2D uTab;
 uniform sampler2D uApA; // (the aerial perspective by ray: APRAY_FS)
 uniform sampler2D uApB;
-${RINGSH}${APCODE}
+uniform sampler2D uApC;
+${LOOKUP}${RINGSH}${APCODE}
 uniform sampler2D uBase;
 uniform sampler2D uBaseZ;
 ${'uniform sampler2D uSnap;'}
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oDepth;
-${LOOKUP}
+${EDGEUP}
 ${AURORA_GLSL}
 float aurSm(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 // the auroras in the sky seen from inside the air (aurora.js): the way through their shell (h0 +- 2 hw over the 1-bar level, the
@@ -786,19 +905,52 @@ void main() {
   float w00 = (1.0 - f.x) * (1.0 - f.y), w10 = f.x * (1.0 - f.y), w01 = (1.0 - f.x) * f.y, w11 = f.x * f.y;
   float T = 0.0, bgK = 0.0, outDep = dep;
   vec3 L = vec3(0.0);
-  // (card: the aerial perspective between the rays, as the march's light is: what gets through to where each ray's light comes from, and what the clear air scatters in)
+  // (card: the aerial perspective by ray, as the march's light is: what gets through, what the clear air scatters in, and what it lets through of the march's light)
   bool apOn = U_AP0.w > 0.0;
-  vec3 apT = vec3(0.0), apL = vec3(0.0);
-  float apSurf = 0.0, apS = 1e30;
-  if (apOn) for (int q = 0; q < 4; q++) {
-    ivec2 r = q == 0 ? r00 : q == 1 ? r10 : q == 2 ? r01 : r11;
-    float w = q == 0 ? w00 : q == 1 ? w10 : q == 2 ? w01 : w11;
-    vec4 a = texelFetch(uApA, r, 0), b = texelFetch(uApB, r, 0);
-    apT += a.rgb * w; apSurf += a.a * w; apL += b.rgb * w; apS = min(apS, b.a);
-  }
-  if (dep > 0.0) {
-    // something drawn: the air up to it, along this pixel's own way
-    float s = ln / (dep * 1000.0);
+  vec3 apT = vec3(1.0), apL = vec3(0.0), apTl = vec3(1.0);
+  float s = dep > 0.0 ? ln / (dep * 1000.0) : 1e30;
+  // (beyond every ray's end, nothing drawn or the rings and the stars past the air: the rays' ends between them, by weights that follow an edge where the rays round it differ)
+  bool beyond = dep <= 0.0 || s >= max(max(tEndOf(r00), tEndOf(r10)), max(tEndOf(r01), tEndOf(r11)));
+  if (beyond) {
+    RayV v0 = rayV(r00, apOn), v1 = rayV(r10, apOn), v2 = rayV(r01, apOn), v3 = rayV(r11, apOn);
+    float g0 = edgeGuide(v0), g1 = edgeGuide(v1), g2 = edgeGuide(v2), g3 = edgeGuide(v3);
+    float wb[16];
+    bool steer = false;
+    if (U_AP4.w > 0.5 && max(max(g0, g1), max(g2, g3)) - min(min(g0, g1), min(g2, g3)) > ${flt(EDGE.trigger)}) {
+      // (an edge between the four: the twelve round them by their guides alone, the weights along the edge)
+      ivec2 nb = ivec2(int(U_GRID.x + 0.5), int(U_GRID.y + 0.5));
+      float G[16];
+      for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
+        int q = j * 4 + i;
+        G[q] = q == 5 ? g0 : q == 6 ? g1 : q == 9 ? g2 : q == 10 ? g3 : guideAt(clamp(r00 + ivec2(i - 1, j - 1), ivec2(0), nb - 1), apOn);
+      }
+      edgeW(G, f, wb);
+      steer = true;
+      for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
+        int q = j * 4 + i;
+        if (q == 5 || q == 6 || q == 9 || q == 10 || wb[q] < 0.004) continue; // (the outer rays read again only where they count)
+        addRay(rayV(clamp(r00 + ivec2(i - 1, j - 1), ivec2(0), nb - 1), apOn), wb[q], T, L, bgK, apT, apL, apTl);
+      }
+    }
+    addRay(v0, steer ? wb[5] : w00, T, L, bgK, apT, apL, apTl); addRay(v1, steer ? wb[6] : w10, T, L, bgK, apT, apL, apTl);
+    addRay(v2, steer ? wb[9] : w01, T, L, bgK, apT, apL, apTl); addRay(v3, steer ? wb[10] : w11, T, L, bgK, apT, apL, apTl);
+    if (steer) { float ws = 0.0; for (int q = 0; q < 16; q++) ws += q == 5 || q == 6 || q == 9 || q == 10 || wb[q] >= 0.004 ? wb[q] : 0.0; float k = 1.0 / ws; T *= k; L *= k; bgK *= k; apT = 1.0 + (apT - 1.0) * k; apL *= k; apTl = 1.0 + (apTl - 1.0) * k; } // (the weights left out given back)
+    if (dep <= 0.0) {
+      if (T > 0.999 && bgK > 0.999 && L.r + L.g + L.b < 0.05 && (!apOn || (apL.r + apL.g + apL.b < 0.05 && apT.g > 0.995))) {
+        // (no air on the way)
+        vec3 c0 = floor(base.rgb * 255.0 + 0.5);
+        if (fade > 0.0 && dep0 > 0.0) outDep = 0.0;
+        oColor = vec4(c0 / 255.0, base.a); oDepth = zEncode(outDep); return;
+      }
+      if (T < 0.12) {
+        // (where it's half hidden, as the depth holds it: 1/z, z along the view, the ray's own way slanting out)
+        ivec2 rn = f.y <= 0.5 ? (f.x <= 0.5 ? r00 : r10) : (f.x <= 0.5 ? r01 : r11);
+        float hf = halfOf(rn);
+        if (hf > 0.0) outDep = ln / (hf * 1000.0);
+      }
+    }
+  } else {
+    // something drawn inside the air: the air up to it, along this pixel's own way
     for (int q = 0; q < 4; q++) {
       ivec2 r = q == 0 ? r00 : q == 1 ? r10 : q == 2 ? r01 : r11;
       float w = q == 0 ? w00 : q == 1 ? w10 : q == 2 ? w01 : w11;
@@ -807,40 +959,15 @@ void main() {
       bool past = s >= tEndOf(r);
       T += a.T * w; L += a.L * w; bgK += (past ? a.bg : 1.0) * w;
     }
-    // (a ship or a creature nearer than where the rays' light comes from: the clear air up to it, along its own way; the march's light before it as from half way)
-    if (apOn && s < apS) {
-      vec3 dv = normalize(U_CAMF.xyz + U_CAMR.xyz * dx + U_CAMU.xyz * dy);
-      apRay(dv, s, apT, apL);
-      apSurf = 0.0;
-    }
-  } else {
-    for (int q = 0; q < 4; q++) {
-      ivec2 r = q == 0 ? r00 : q == 1 ? r10 : q == 2 ? r01 : r11;
-      float w = q == 0 ? w00 : q == 1 ? w10 : q == 2 ? w01 : w11;
-      if (w <= 0.0) continue;
-      Air e = endOf(r);
-      T += e.T * w; L += e.L * w; bgK += e.bg * w;
-    }
-    if (T > 0.999 && bgK > 0.999 && L.r + L.g + L.b < 0.05 && (!apOn || (apL.r + apL.g + apL.b < 0.05 && apT.g > 0.995))) {
-      // (no air on the way)
-      vec3 c0 = floor(base.rgb * 255.0 + 0.5);
-      if (fade > 0.0 && dep0 > 0.0) outDep = 0.0;
-      oColor = vec4(c0 / 255.0, base.a); oDepth = zEncode(outDep); return;
-    }
-    if (T < 0.12) {
-      // (where it's half hidden, as the depth holds it: 1/z, z along the view, the ray's own way slanting out)
-      ivec2 rn = f.y <= 0.5 ? (f.x <= 0.5 ? r00 : r10) : (f.x <= 0.5 ? r01 : r11);
-      float hf = halfOf(rn);
-      if (hf > 0.0) outDep = ln / (hf * 1000.0);
-    }
+    // (the clear air up to it along its own way; the march's light before it as from half way)
+    if (apOn) apWay(normalize(U_CAMF.xyz + U_CAMR.xyz * dx + U_CAMU.xyz * dy), s, s, ivec2(0), false, apT, apL, apTl);
   }
   float Tb = T * bgK;
   vec3 c = L;
   if (apOn) {
-    // (the march's light dimmed as from where the ray met its cloud, or as from half way along a way to the sky; what is beyond, the rings and the stars, dimmed and reddened by
-    // the whole way's optical depth; the clear air's own light added)
-    vec3 tl = mix(sqrt(apT), apT, clamp(apSurf, 0.0, 1.0));
-    c = L * tl + apL;
+    // (the march's light dimmed by what the clear air lets through from where along the way it comes (the rays' pass), or as from half way to a ship; what is beyond, the rings
+    // and the stars, dimmed and reddened by the whole way's optical depth; the clear air's own light added, rolled off toward white (giant-scale.js softKnee))
+    c = L * apTl + apKnee(apL);
     if (Tb > 0.001) c += Tb * apT * floor(base.rgb * 255.0 + 0.5);
   } else if (Tb > 0.001) c += Tb * floor(base.rgb * 255.0 + 0.5);
   c = floor(clamp(c, 0.0, 255.0));
@@ -964,7 +1091,7 @@ float airLam(vec2 fc, float iz, vec3 n, vec3 L, float sun0, float amb0, bool gov
     }
     float a = exp(-0.12 * (tau + colEnd * rInvMu)), a3 = a * a * a;
     float sunT = 1.0 - (1.0 - a3 * min(rSunK, 1.0)) * w;
-    sunF = min(1.0, sunT / 0.8) * (RICH ? ringSun(p) : 1.0); // (card: in the rings' shadow too)
+    sunF = min(1.0, sunT / 0.8) * (RICH ? ringLight(p).x : 1.0); // (card: in the rings' shadow too, its edge softened)
     float above = 1.0 - exp(-tau);
     vec3 rl = scat / max(tau, 1e-3);
     float difAround = alSoft((0.3 * rl.r + 0.5 * rl.g + 0.2 * rl.b) / 160.0) * above;
