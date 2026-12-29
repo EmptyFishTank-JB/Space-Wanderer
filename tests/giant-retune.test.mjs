@@ -140,6 +140,17 @@ test('the upsample\'s edge weights: they sum to one, flat or textured air is rea
   const G = []; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) G.push(i + 0.4 * j > 1.9 ? 255 : 0);
   const r = edgeWeights(G, 0.95, 0.2), bright = r.w.reduce((s, x, q) => s + (G[q] > 0 ? x : 0), 0);
   assert.ok(r.A > 0.8 && bright > 0.75, `followed (A ${r.A.toFixed(2)}), ${(bright * 100).toFixed(0)}% on the bright side`);
+  // a line one ray wide keeps its weight (within 10% of the bilinear read's, over many angles and places)
+  let lb = 0, ls = 0;
+  for (let a = 0; a < 180; a += 13) {
+    const nx = Math.cos((a * Math.PI) / 180), ny = Math.sin((a * Math.PI) / 180), val = (x, y) => (Math.abs((x - 5.2) * nx + (y - 5.2) * ny) < 0.5 ? 255 : 0);
+    for (let k = 0; k < 120; k++) {
+      const gx = 3 + rnd() * 4, gy = 3 + rnd() * 4, i0 = Math.floor(gx), j0 = Math.floor(gy), fx = gx - i0, fy = gy - j0, G3 = [];
+      for (let j = -1; j < 3; j++) for (let i = -1; i < 3; i++) G3.push(val(i0 + i, j0 + j));
+      ls += edgeWeights(G3, fx, fy).w.reduce((s, x, q) => s + x * G3[q], 0); lb += bil(fx, fy).reduce((s, x, q) => s + x * G3[q], 0);
+    }
+  }
+  assert.ok(Math.abs(ls / lb - 1) < 0.1, `a thin line's weight: ${(ls / lb).toFixed(3)} of the bilinear's`);
   // a smooth ramp (40 levels a ray) comes through within a level
   for (let a = 0; a < 180; a += 15) {
     const nx = Math.cos((a * Math.PI) / 180), ny = Math.sin((a * Math.PI) / 180), val = (x, y) => 128 + (40 * ((x - 1.5) * nx + (y - 1.5) * ny)) / 3;

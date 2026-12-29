@@ -17,12 +17,12 @@ The owner asked for three fixes: the light between the decks and in the rings' s
   - the cloud's own sideways reach (25 km) for the light the cloud tops send up;
   - the sky's reach (120 km) for the light from the haze round about.
 
-  Half the diffuse light is the cloud's own, half the sky's. Where both are shadowed, the ring's own diffuse light fills it: its particles' albedo (0.5) times the share they scatter forward (0.35), times (1 - e^(-tau/mu)) / (1 + 0.75 tau). Deep under a dense ring it stays dark, as Saturn's B ring's shadow is a dark band; under thin rings, gaps and near the edges it is lit. The 30% floor is gone. The decks, the air, and hulls (their beam) all read it.
+  The table is read at three radii, the middle and the wider spread either side (on Mavis the star's disc alone spreads about 900 km of radius, the sky's reach about 840): the beam weighted to the middle, the diffuse light half that and half the even mean. Where both are shadowed, the ring's own diffuse light fills it: its particles' albedo (0.5) times the share they scatter forward (0.35), times (1 - e^(-tau/mu)) / (1 + 0.75 tau). Deep under a dense ring it stays dark, as Saturn's B ring's shadow is a dark band; under thin rings, gaps and near the edges it is lit. The 30% floor is gone. The decks, the air, and hulls (their beam) all read it.
 
 | view | before | after | (old murk, layout 1) |
 |---|---|---|---|
 | `mavis:between` mean | 41.5 | 46.7 | 57 |
-| `mavis:water` mean | 16.5 | 20.4 | |
+| `mavis:water` mean | 16.5 | 20.3 | |
 | `mavis:rshadowgap` mean | 47.5 | 55.6 | |
 | `ice:between` mean | 44.3 | 26.7 | |
 
@@ -62,13 +62,28 @@ So the band was physical in its place and hue, but an artifact in its edge and i
 
 SwiftShader, which only shows how the work is spread, not the game's frame times. `node tools/giant-air-cost.mjs <views> --base <539f5cb3 tree> --reps 3`, both trees taken turn about in one browser:
 
-COSTTABLE
+| view | frame before | frame after | march before | march after | over before | over after |
+|---|---|---|---|---|---|---|
+| mavis:alt250 | 68.4 | 73.4 | 51.4 | 54.4 | 3.8 | 4.1 |
+| mavis:tops25 | 79.3 | 77.9 | 64.9 | 62.5 | 3.3 | 7.4 |
+| mavis:inside | 82.3 | 84.6 | 68.2 | 70.9 | 3.0 | 5.2 |
+| mavis:gap | 83.7 | 82.5 | 72.5 | 69.1 | 3.1 | 3.3 |
+| mavis:dusk | 75.8 | 79.5 | 52.6 | 59.5 | 3.1 | 3.8 |
+| mavis:rshadowgap * | 96.2 | 95.7 | 83.0 | 82.5 | 2.9 | 4.4 |
+| mavis:archhigh | 38.6 | 40.1 | 27.6 | 26.4 | 3.4 | 4.2 |
+| mavis:between | 75.4 | 84.3 | 59.7 | 63.8 | 3.5 | 3.5 |
+| gen:tops25 | 66.1 | 74.1 | 53.6 | 59.1 | 3.0 | 5.0 |
+| ice:tops25 | 85.5 | 89.7 | 66.1 | 73.7 | 6.6 | 7.2 |
+| icegen:tops25 | 85.2 | 90.7 | 73.7 | 73.2 | 3.0 | 4.6 |
+| **mean of 11** | **75.4** | **80.1** | **60.5** | **64.0** | **3.5** | **4.8** |
+
+ms, the median of 5 frames a view (`--reps 5`), at 7e7171d1. \* The rings' shadow was then cut from five looks at its table to three (the wider spread); `mavis:rshadowgap` is that tree's, `--reps 7`, where the five looks had cost its march 16 ms (75.5 to 91.2). The other views' shadow work is the same or less. Run to run, SwiftShader's march moves by 5 to 10% a view: on 4 views at `--reps 7` the march was 56.0 against 58.1 ms and the over pass 2.9 against 5.0. The over pass is about +1.3 ms here, the march about +4%.
 
 Zero readbacks and no syncs in every view.
 
 - **The per-ray pass** (inside the march's time) takes 16 steps where a ray is half hidden (12 before), with a search of the march's records only in the 4 behind that point; well over the tops it skips the clouds' column. It does a few more table reads a step for the light under the decks and the shadow's spread.
 - **The over pass** reads three more texels a ray, and the sixteen rays only at edges. The outer twelve are read by a three-texel guide, and read in full again only where their weight counts.
-- **The march:** each point of the rings' shadow reads up to five radii of the shadow's table instead of one, and only where a spread of radii can reach the ring.
+- **The march:** each point of the rings' shadow reads three radii of the shadow's table instead of one, and only where the spread can reach the ring.
 
 On the card the over pass is a small part of the frame (the RTX measured 4 to 6 ms whole frames with the giant air), so this should stay within today's budget; that check is the owner's (below).
 

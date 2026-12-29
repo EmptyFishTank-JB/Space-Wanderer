@@ -36,8 +36,8 @@ float ringSun(vec3 p) {
   if (rr <= U_RNG.x || rr >= U_RNG.y) return 1.0;
   return 1.0 - ${flt(RING.SHADOW_K)} * (1.0 - exp(-ringTauAt(rr) / max(abs(L.z), ${flt(RING.MU_MIN)})));
 }
-// (the re-tune, giant-scale.js ringLightAt: the shadow taken over a spread of radii, the star's disc and the cloud's sideways reach (dA), the sky's (dS), and filled by the ring's own
-// diffuse light; U_AP4: the cloud's reach and the sky's, km, the star's angular radius) -> (the star's beam, the diffuse light)
+// (the re-tune, giant-scale.js ringLightAt: the shadow taken over a spread of radii, the wider of the star's disc with the cloud's sideways reach (dA) and the sky's reach (dS), and
+// filled by the ring's own diffuse light; U_AP4: the cloud's reach and the sky's, km, the star's angular radius) -> (the star's beam, the diffuse light)
 float ringShR(float rr, float mu) { return rr <= U_RNG.x || rr >= U_RNG.y ? 1.0 : 1.0 - ${flt(RING.SHADOW_K)} * (1.0 - exp(-ringTauAt(rr) / max(mu, ${flt(RING.MU_MIN)}))); }
 vec2 ringLight(vec3 p) {
   vec3 L = U_LB.xyz;
@@ -49,9 +49,9 @@ vec2 ringLight(vec3 p) {
   vec2 u = c / rr;
   vec3 v = vec3(u, -dot(u, L.xy) / L.z), up = normalize(p);
   float grad = length(v - up * dot(v, up)), dA = length(vec2(s * U_AP4.z / max(mu, ${flt(RING.MU_MIN)}), U_AP4.x * grad)), dS = U_AP4.y * grad;
-  if (rr + dS <= U_RNG.x || rr - dS >= U_RNG.y) return vec2(1.0);
+  if (rr + max(dA, dS) <= U_RNG.x || rr - max(dA, dS) >= U_RNG.y) return vec2(1.0);
   float tau0 = rr > U_RNG.x && rr < U_RNG.y ? ringTauAt(rr) : 0.0, f0 = 1.0 - ${flt(RING.SHADOW_K)} * (1.0 - exp(-tau0 / max(mu, ${flt(RING.MU_MIN)})));
-  float near = 0.25 * (ringShR(rr - dA, mu) + 2.0 * f0 + ringShR(rr + dA, mu)), sky = (ringShR(rr - dS, mu) + f0 + ringShR(rr + dS, mu)) / 3.0, lit = 0.5 * (near + sky);
+  float D = max(dA, dS), fm = ringShR(rr - D, mu), fp = ringShR(rr + D, mu), near = 0.25 * (fm + 2.0 * f0 + fp), lit = 0.5 * near + (fm + f0 + fp) / 6.0; // (three looks, the wider spread)
   float fill = ${flt(RING_FILL.ringFwd)} * (1.0 - exp(-tau0 / max(mu, ${flt(RING.MU_MIN)}))) / (1.0 + 0.75 * tau0);
   return vec2(near, lit + (1.0 - lit) * fill);
 }

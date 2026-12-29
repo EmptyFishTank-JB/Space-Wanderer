@@ -237,7 +237,8 @@ export function hazeShare(h, B) {
  *     each mapped to radii by how fast the crossing radius moves as the point moves sideways (|grad r| along the ground: ~1 / |Lz|, 7 on Mavis);
  *   - and the ring itself sends some of what it stops on through as diffuse light: its particles' albedo times the share scattered forward, for a sheet of optical depth tau
  *     ringFwd (1 - e^(-tau/mu)) / (1 + 0.75 tau) (multiple scattering in a dense ring keeps it from growing with tau).
- * The diffuse light under the shadow is half the cloud's own (diffKm) and half the sky's (skyKm), plus that fill where both are shadowed. Tune these.
+ * The shadow is read at three radii, the middle and the wider of the two spreads either side: the beam weighted to the middle, the diffuse light half that and half the even mean
+ * (the cloud's own and the sky's), plus that fill where both are shadowed. Tune these.
  */
 export const RING_FILL = { starRad: 0.00093, diffKm: 25, skyKm: 120, ringFwd: 0.5 * 0.35 };
 /** The ring's own diffuse light through a sheet of optical depth tau (the dust out) for the star at |Lz| = mu: a share of the star's light. */
@@ -257,7 +258,8 @@ export function ringLightAt(p, Lb, ring, k = 1, o = RING_FILL) {
   const grad = Math.hypot(v[0] - up[0] * vu, v[1] - up[1] * vu, v[2] - up[2] * vu);
   const mu = Math.abs(Lz), f = (r) => (r > ring.inner && r < ring.outer ? 1 - shadowK(ring.tau(r), mu) : 1);
   const dPen = (s * o.starRad) / Math.max(mu, RING.MU_MIN), dA = Math.hypot(dPen, o.diffKm * k * grad), dS = o.skyKm * k * grad;
-  const f0 = f(rr), near = (f(rr - dA) + 2 * f0 + f(rr + dA)) / 4, sky = (f(rr - dS) + f0 + f(rr + dS)) / 3, lit = 0.5 * near + 0.5 * sky;
+  // (three looks at the wider spread: the beam weighted to the middle, the sky's light even; on Mavis the star's disc alone spreads ~900 km of radius, the sky's reach ~840)
+  const D = Math.max(dA, dS), f0 = f(rr), fm = f(rr - D), fp = f(rr + D), near = (fm + 2 * f0 + fp) / 4, sky = (fm + f0 + fp) / 3, lit = 0.5 * near + 0.5 * sky;
   const fill = rr > ring.inner && rr < ring.outer ? ringFill(ring.tau(rr), mu, o) : 0;
   return { direct: near, diffuse: lit + (1 - lit) * fill, rr, grad };
 }
