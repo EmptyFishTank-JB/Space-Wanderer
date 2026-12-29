@@ -1001,6 +1001,8 @@ float airLam(vec2 fc, float iz, vec3 n, vec3 L, float sun0, float amb0, bool gov
 export const AIR_SAMPLE = SAMPLE;
 
 export { MARCH_FS, OVER_FS };
+// (the 3D lightning's pass, gpu-lightning-glsl.js, reads the records as the bolts' pass does: the head, the records' samplers and their lookups)
+export { HEAD as AIR_HEAD, RECS as AIR_RECS, LOOKUP as AIR_LOOKUP };
 
 // ───────── the wisps round the eye (stage 5) ─────────
 /** Each a quad along its streak (instanced): soft across, fading at its ends, hidden behind what is drawn nearer. */
