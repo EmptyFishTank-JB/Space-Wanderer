@@ -9,7 +9,7 @@ import { SECTOR_LY, sectorName, sectorIndex } from './sectors.js';
 import { GLINT } from './galview.js';
 import { F_GLINT, F_HOLE } from '../render/gpu/mapstars.js';
 import { galaxyModel } from '../space/milkyway.js';
-import { gridTiers, smoothstep, FOC, starLook, lookPixels, STEM_UP, STEM_DOWN, strokeStem, drawFooting, stemFade, stemRadiusFade, effectiveRadius, drawMarker, STEM_RADIUS_DEFAULT, MARK_RADIUS_DEFAULT, systemRadius, screenRadius, markGrow, SIZE_DEFAULT, POP_SCALE_DEFAULT } from './galview.js';
+import { gridTiers, gridTiersCard, gridCardMix, gridFocusFade, smoothstep, FOC, starLook, lookPixels, STEM_UP, STEM_DOWN, strokeStem, drawFooting, stemFade, stemRadiusFade, effectiveRadius, drawMarker, STEM_RADIUS_DEFAULT, MARK_RADIUS_DEFAULT, systemRadius, screenRadius, markGrow, SIZE_DEFAULT, POP_SCALE_DEFAULT } from './galview.js';
 
 /** panels.js MAP_PICK_R: how near the sight's middle (UI units) a star's foot is to be the one it is over. */
 const MAP_PICK_R = 12;
@@ -25,17 +25,20 @@ let GRID = null; // the grid as last laid out: { key, buckets, lines }
  * bright as its set, fainter toward the set's edge, and fading where its lines crowd closer than a few units on the
  * screen (toward the horizon: the canvas's stand-in for the spec's fwidth, so the far grid never shimmers), gathered
  * by brightness into a few strokes. Laid out again only when the camera moves. Returns the lines of the brightest
- * major set, for their coordinates along the view's edges: [{ pts, label }].
+ * major set, for their coordinates along the view's edges: [{ pts, label }] (and lines.labelA, how much they show, 0..1).
+ * card: the card's grid (galview.js gridTiersCard: one set at a time at the middle zooms, fading with the distance from the
+ * focus, every line one width there); the processor keeps gridTiers' sets.
  */
-export function drawMwGrid(ctx, v, z0, proj, near = 0.3) {
-  const scale = (ctx.getTransform && ctx.getTransform().a) || 1;
-  const key = [...v.C, ...v.f, ...v.u, z0, v.dist, v.cx, v.cy].map((x) => x.toFixed(4)).join(',');
-  if (!GRID || GRID.key !== key) GRID = { key, ...layGrid(v, z0, proj, near) };
+export function drawMwGrid(ctx, v, z0, proj, near = 0.3, card = false) {
+  const scale = (ctx.getTransform && ctx.getTransform().a) || 1, mix = card ? gridCardMix(v.dist) : 0;
+  const key = [...v.C, ...v.f, ...v.u, z0, v.dist, v.cx, v.cy].map((x) => x.toFixed(4)).join(',') + (card ? 'c' : '');
+  if (!GRID || GRID.key !== key) GRID = { key, ...layGrid(v, z0, proj, near, card) };
   ctx.save();
   for (const [k, segs] of GRID.buckets) {
     const major = k & 1, a = (k >> 1) / 40;
     ctx.strokeStyle = css(GRID_C, Math.min(1, a));
-    ctx.lineWidth = major ? Math.max(1 / scale, 0.67) : Math.max(1 / scale, 0.34);
+    const w0 = major ? 0.67 : 0.34;
+    ctx.lineWidth = Math.max(1 / scale, w0 + (0.5 - w0) * mix); // (the card's middle zooms: one width, so nothing jumps as the sets hand over)
     ctx.beginPath();
     for (let i = 0; i < segs.length; i += 4) { ctx.moveTo(segs[i], segs[i + 1]); ctx.lineTo(segs[i + 2], segs[i + 3]); }
     ctx.stroke();
@@ -43,8 +46,8 @@ export function drawMwGrid(ctx, v, z0, proj, near = 0.3) {
   ctx.restore();
   return GRID.lines;
 }
-function layGrid(v, z0, proj, near) {
-  const sets = gridTiers(v.dist), buckets = new Map(), cx = v.center[0], cy = v.center[1], { C, f, r, u } = v, m = 10;
+function layGrid(v, z0, proj, near, card = false) {
+  const sets = card ? gridTiersCard(v.dist) : gridTiers(v.dist), buckets = new Map(), cx = v.center[0], cy = v.center[1], { C, f, r, u } = v, m = card && gridCardMix(v.dist) > 0 ? 16 : 10; // (the card's middle zooms: finer, for the fade from the focus)
   // (how far a step along x, and along y, moves on the screen at unit depth: the lines' crowding)
   const kx = FOC * Math.hypot(r[0], u[0]), ky = FOC * Math.hypot(r[1], u[1]);
   // (stage 5: the points in arrays kept for the purpose, projected with no array made for a point: the same numbers as before)
@@ -52,6 +55,8 @@ function layGrid(v, z0, proj, near) {
   let best = null;
   for (const G of sets) {
     const s = G.s, ext = G.ext, n = Math.ceil(ext / s), gx = Math.round(cx / s) * s, gy = Math.round(cy / s) * s, lines = [], bump = G.major ? 1 : 0;
+    // (the fade toward the edge, ly from the center, and where crowded lines fade, units: gridTiers' own, or the card's sets')
+    const [f0, f1] = G.fade || [0.6 * ext, ext], [c0, c1] = G.crowd || [2.5, 6];
     for (let k = -n; k <= n; k++) {
       for (let axis = 0; axis < 2; axis++) {
         const at = (axis ? gy : gx) + k * s, spread = s * (axis ? ky : kx), zero = Math.abs(at) < 1e-6 ? 1.6 : 1;
@@ -64,13 +69,13 @@ function layGrid(v, z0, proj, near) {
           Z[i] = d0 * f[0] + d1 * f[1] + d2 * f[2];
           if (Z[i] < zmin) zmin = Z[i];
         }
-        if (G.a * zero * smoothstep(2.5, 6, spread / Math.max(near, zmin)) <= 0.0125) continue; // (all of it too crowded)
+        if (G.a * zero * smoothstep(c0, c1, spread / Math.max(near, zmin)) <= 0.0125) continue; // (all of it too crowded)
         let pa = null, ia = -1, drawn = false;
         for (let i = 0; i < m; i++) {
           const za = Z[i], zb = Z[i + 1];
           if (za < near && zb < near) continue;
           const rr = Math.hypot((X[i] + X[i + 1]) / 2 - cx, (Y[i] + Y[i + 1]) / 2 - cy), zm = Math.max(near, (za + zb) / 2);
-          const q8 = Math.round(G.a * zero * (1 - smoothstep(0.6 * ext, ext, rr)) * smoothstep(2.5, 6, spread / zm) * 40);
+          const q8 = Math.round(G.a * zero * (1 - smoothstep(f0, f1, rr)) * smoothstep(c0, c1, spread / zm) * 40);
           if (q8 <= 0) continue;
           const ax = X[i], ay = Y[i], bx = X[i + 1], by = Y[i + 1];
           let p, q;
@@ -88,18 +93,20 @@ function layGrid(v, z0, proj, near) {
         if (drawn) { const pts = []; for (let i = 0; i <= m; i++) if (Math.abs(-1 + (2 * i) / m) <= 0.6 + 1e-9) pts.push([X[i], Y[i], z0]); lines.push({ pts, get label() { return `${axis ? 'Y' : 'X'} ${commas(at)}`; } }); } // (written only for the lines that get a label)
       }
     }
-    if (G.major && (!best || G.a > best.a)) best = { a: G.a, lines };
+    if (G.major && (!best || G.a > best.a)) best = { a: G.a, lines, labelA: G.labelA ?? 1 };
   }
-  return { buckets, lines: best ? best.lines : [] };
+  const lines = best ? best.lines : [];
+  lines.labelA = best ? best.labelA : 1;
+  return { buckets, lines };
 }
-const GX = new Float64Array(11), GY = new Float64Array(11), GZ = new Float64Array(11);
+const GX = new Float64Array(17), GY = new Float64Array(17), GZ = new Float64Array(17);
 
-/** The grid's spacing as the header gives it: the brightest major set's and the minor under it ("1,000 / 100"). */
-export function gridLabel(dist) {
-  const sets = gridTiers(dist), maj = sets.filter((g) => g.major).sort((a, b) => b.a - a.a)[0];
+/** The grid's spacing as the header gives it: the brightest major set's and the minor under it ("1,000 / 100"); on the card's middle zooms, its one set ("1,000"). */
+export function gridLabel(dist, card = false) {
+  const sets = card ? gridTiersCard(dist) : gridTiers(dist), maj = sets.filter((g) => g.major).sort((a, b) => b.a - a.a)[0];
   if (!maj) return '';
   const f = commas;
-  return `${f(maj.s)} / ${f(maj.s / 10)}`;
+  return card && gridCardMix(dist) >= 0.5 ? f(maj.s) : `${f(maj.s)} / ${f(maj.s / 10)}`;
 }
 
 /**
@@ -387,6 +394,13 @@ export const landmarkAlpha = (dist) => smoothstep(45, 60, dist);
 const SECTOR_C = [110, 135, 190], SECTOR_NAME_C = [140, 165, 215];
 /** How strong the sector boundaries are at a zoom (0..1): none zoomed right in (the grid's own lines are there), none once they crowd closer than a few units. */
 export const sectorLineAlpha = (dist) => smoothstep(60, 400, dist) * smoothstep(3, 10, (FOC * SECTOR_LY) / Math.max(1, dist));
+/**
+ * The same on the card: at the middle zooms (galview.js gridCardMix) quieter (0.45 of it), and gone once the boundaries are closer than
+ * about 20 units (by 12,000 ly), so they never lie as a second lattice over the grid's one set. Their lines fade with the focus as the grid's.
+ */
+export const sectorLineAlphaCard = (dist) => { const m = gridCardMix(dist), px = (FOC * SECTOR_LY) / Math.max(1, dist); return sectorLineAlpha(dist) * (1 - m + m * 0.45 * smoothstep(18, 40, px)); };
+/** The most sector names on the card's middle zooms (drawMwSectorNames' max): fewer, so they don't crowd the arms' names and the stars. */
+export const SECTOR_NAMES_CARD = 4;
 /** How strong the sector names are (0..1): from a few hundred ly out, while a sector is big enough on the screen to hold its name. */
 export const sectorNameAlpha = (dist) => smoothstep(250, 900, dist) * smoothstep(22, 38, (FOC * SECTOR_LY) / Math.max(1, dist));
 /**
@@ -394,8 +408,8 @@ export const sectorNameAlpha = (dist) => smoothstep(250, 900, dist) * smoothstep
  * fading toward the edge of what's drawn and with the zoom. Strokes into ctx as the grid's are (the card's recorder
  * takes them as well as the context), a few strokes by strength. No more than 40 lines either way of the view's center.
  */
-export function drawMwSectors(ctx, v, z0, proj, near = 0.3) {
-  const A = 0.3 * sectorLineAlpha(v.dist);
+export function drawMwSectors(ctx, v, z0, proj, near = 0.3, card = false) {
+  const A = 0.3 * (card ? sectorLineAlphaCard(v.dist) : sectorLineAlpha(v.dist));
   if (A <= 0.01) return;
   const scale = (ctx.getTransform && ctx.getTransform().a) || 1, S = SECTOR_LY, cx = v.center[0], cy = v.center[1], C = v.C, f = v.f, m = 10;
   const ext = Math.min(40 * S, 100000, Math.max(5 * S, 2.75 * v.dist)), n0 = Math.round((cx - ext) / S - 0.5), n1 = Math.round((cx + ext) / S - 0.5), q0 = Math.round((cy - ext) / S - 0.5), q1 = Math.round((cy + ext) / S - 0.5);
@@ -409,7 +423,7 @@ export function drawMwSectors(ctx, v, z0, proj, near = 0.3) {
         const z = (x - C[0]) * f[0] + (y - C[1]) * f[1] + (z0 - C[2]) * f[2], rr = Math.hypot(x - cx, y - cy);
         const pt = z >= near ? proj([x, y, z0]) : null;
         if (prev && pt) {
-          const q8 = Math.round(A * (1 - smoothstep(0.6 * ext, ext, (rr + pr) / 2)) * 16);
+          const q8 = Math.round(A * (1 - smoothstep(0.6 * ext, ext, (rr + pr) / 2)) * (card ? gridFocusFade(v.dist, (rr + pr) / 2) : 1) * 16);
           if (q8 > 0) { let path = buckets.get(q8); if (!path) buckets.set(q8, (path = [])); path.push(prev.x, prev.y, pt.x, pt.y); }
         }
         prev = pt; pr = rr;
@@ -430,8 +444,9 @@ export function drawMwSectors(ctx, v, z0, proj, near = 0.3) {
  * `boxes`: a name that doesn't fit clear of them is left out). The sector the view is in first, then nearest the middle.
  * Boxes added go into `boxes`. Returns the names drawn.
  */
-export function drawMwSectorNames(ctx, ui, v, z0, proj, boxes, max = 14) {
+export function drawMwSectorNames(ctx, ui, v, z0, proj, boxes, max = 14, card = false) {
   const a = sectorNameAlpha(ui.cam.dist);
+  if (card) max = Math.round(max + (SECTOR_NAMES_CARD - max) * gridCardMix(ui.cam.dist)); // (the card's middle zooms: the few nearest the middle)
   if (a <= 0.02) return [];
   const S = SECTOR_LY, r = Math.min(30, Math.ceil((2 * ui.cam.dist) / S) + 1), here = sectorIndex([v.center[0], v.center[1], z0]);
   const free = (b) => !boxes.some((o) => b[0] < o[0] + o[2] && b[0] + b[2] > o[0] && b[1] < o[1] + o[3] && b[1] + b[3] > o[1]);

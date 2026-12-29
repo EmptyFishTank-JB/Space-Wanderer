@@ -313,6 +313,52 @@ export function gridTiers(dist) {
 }
 
 /**
+ * The card's grid at the middle zooms (docs/galmap-mw/README.md, "A quieter grid"): from GRID_CARD.mid[0] ly out it blends
+ * (gridCardMix) from gridTiers' two or three sets to one dominant set at a time. Each power of ten is weighted by its spacing on
+ * the screen at the focus (gridLevelWeight: full near GRID_CARD.px units, none a decade off), and two neighboring decades' weights
+ * always sum to 1, so one set holds most of the zoom and the next takes over across the middle half-decade (no popping). Lines fade
+ * with their distance from the focus (gridFocusFade: full within GRID_CARD.near of the zoom, gone by GRID_CARD.far), as a chart's
+ * grid round what you're looking at, and fade earlier where they crowd toward the horizon (crowd). The processor keeps gridTiers.
+ */
+export const GRID_CARD = { px: 80, peak: 0.34, mid: [600, 1600], near: 0.45, far: 1.5, crowd: [6, 13], top: 10000 };
+/** How far the card's grid is from gridTiers' toward the middle zooms' (0..1) at a zoom. */
+export const gridCardMix = (dist) => smoothstep(GRID_CARD.mid[0], GRID_CARD.mid[1], dist);
+/** A set of lines' weight on the card (0..1) by its spacing on the screen at the focus (px, UI units); top: the coarsest set (10,000 ly), held as the zoom goes out past it. */
+export function gridLevelWeight(px, top = false) {
+  if (top && px <= GRID_CARD.px) return 1;
+  const u = Math.log10(Math.max(1e-9, px) / GRID_CARD.px);
+  return smoothstep(0.25, 0.75, 1 - Math.abs(u));
+}
+/** How much of the card's grid shows (0..1) at a point rr ly from the focus (on the plane), at a zoom: 1 close in, where gridCardMix is 0. */
+export function gridFocusFade(dist, rr) {
+  const m = gridCardMix(dist);
+  return m <= 0 ? 1 : 1 - m * smoothstep(GRID_CARD.near * dist, GRID_CARD.far * dist, rr);
+}
+/**
+ * The card's sets of lines at a zoom: gridTiers' fields (s, a, ext, major) and w (the set's weight on the card), labelA (how much its
+ * coordinates show along the edges, 0..1), crowd ([lo, hi] units: where lines too close on the screen fade) and fade ([r0, r1] ly
+ * from the focus: the lines' fade, gridTiers' own 0.6..1 of ext close in, eased to gridFocusFade's at the middle zooms).
+ */
+export function gridTiersCard(dist) {
+  const m = gridCardMix(dist), old = gridTiers(dist), d = Math.max(1, dist), far = 1 - 0.55 * smoothstep(10000, 140000, dist);
+  const byS = new Map(old.map((g) => [g.s, g])), k = Math.floor(Math.log10(d)), spacings = new Set(old.map((g) => g.s));
+  if (m > 0) for (let e = k - 2; e <= k + 1; e++) if (e >= 0 && 10 ** e <= GRID_CARD.top) spacings.add(10 ** e);
+  const out = [];
+  for (const s of [...spacings].sort((a, b) => a - b)) {
+    const g = byS.get(s), w = gridLevelWeight((FOC * s) / d, s === GRID_CARD.top);
+    const a = (g ? g.a : 0) * (1 - m) + GRID_CARD.peak * w * far * m;
+    if (a <= 0.004) continue;
+    const ext0 = g ? g.ext : Math.min(55 * s, 100000, Math.max(5 * s, 2.75 * dist));
+    const r0 = 0.6 * ext0 + (GRID_CARD.near * dist - 0.6 * ext0) * m, r1 = ext0 + (GRID_CARD.far * dist - ext0) * m;
+    // (once wholly the card's, nothing is drawn past the focus fade's reach; a line past it would be faded out anyway)
+    const ext = m >= 1 ? Math.min(ext0, 1.05 * GRID_CARD.far * dist) : ext0;
+    out.push({ s, a, ext, w, major: m < 0.5 ? !!(g && g.major) : w >= 0.5, labelA: 1 + (smoothstep(0.55, 0.85, w) - 1) * m,
+      crowd: [2.5 + (GRID_CARD.crowd[0] - 2.5) * m, 6 + (GRID_CARD.crowd[1] - 6) * m], fade: [Math.min(r0, r1), Math.min(r1, ext0)] });
+  }
+  return out;
+}
+
+/**
  * How much a star's name shows (0..1), from where it is against the grid's center and plane: none farther out than
  * 55 ly; from 50 ly in, the stars within 10 ly of the center; from 30 ly in, a cylinder 20 ly round and 5 ly either side
  * of the plane, the zone growing between the two.

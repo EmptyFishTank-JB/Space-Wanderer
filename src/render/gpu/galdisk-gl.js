@@ -17,6 +17,13 @@ export const diskGain = (alpha, dist) => alpha * (0.3 + 0.7 * smooth01((dist - 2
  * closer), full from 600 ly, and going as the whole galaxy comes into view (its glow and proxy points carry it from 70,000 ly).
  */
 export const fieldGain = (dist) => 1.1 * smooth01((dist - 150) / 450) * (1 - smooth01((dist - 25000) / 45000));
+/**
+ * The card's lift of the galaxy's glow and its field stars at the middle zooms (x1 close in and from 25,000 ly out, up to x(1 + glow) and
+ * x(1 + field) between 3,000 and 10,000 ly): inside the disk, the arms and the field read over the map's quieter grid there (galview.js
+ * gridTiersCard). Only uniforms change; diskGain and fieldGain stay the processor's and the field's own.
+ */
+export const MID_LIFT = { glow: 0.6, field: 0.3 };
+export const midLift = (dist, k) => 1 + k * smooth01((dist - 800) / 2200) * (1 - smooth01((dist - 10000) / 15000));
 /** The field stars on (the default) or off: tools/galmap-mw-shots.mjs --perf times the map both ways in one page. */
 export const fieldStars = { on: true };
 /** The field's finer cell (ly, a power of two) and how far toward the next level up (0..1): the grid FIELD_K cells a side spans 3 times the zoom. */
@@ -102,7 +109,7 @@ export class GpuDisk {
     gl.useProgram(this.disk);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.uniform1i(U.uMap, 0);
     this.camera(U, v, W, H, s);
-    gl.uniform1f(U.uGain, diskGain(spec.alpha, v.dist));
+    gl.uniform1f(U.uGain, diskGain(spec.alpha, v.dist) * midLift(v.dist, MID_LIFT.glow));
     gl.uniform3f(U.uCore, MW.core[0], MW.core[1], MW.core[2]); gl.uniform1f(U.uMapSize, MW.mapSize); gl.uniform1f(U.uTexel, MW.mapSize / MW.mapPx); gl.uniform1f(U.uRadius, MW.radius); gl.uniform1f(U.uLodMax, this.lodMax);
     gl.uniform1i(U.uSteps, spec.alpha < FAINT_ALPHA ? DISK_STEPS_FAINT : DISK_STEPS);
     gl.uniform1f(U.uThin, MW.thinHalfH); gl.uniform1f(U.uBulgeH, MW.bulgeHalfH); gl.uniform1f(U.uBulgeR, MW.bulgeR); gl.uniform1f(U.uThickH, MW.thickH); gl.uniform1f(U.uThickK, MW.thickK); gl.uniform1f(U.uDust, DISK_DUST);
@@ -126,7 +133,7 @@ export class GpuDisk {
       gl.uniform3f(F.uCore, MW.core[0], MW.core[1], MW.core[2]); gl.uniform1f(F.uMapSize, MW.mapSize); gl.uniform1f(F.uTexel, MW.mapSize / MW.mapPx); gl.uniform1f(F.uLodMax, this.lodMax);
       gl.uniform1f(F.uThin, MW.thinHalfH); gl.uniform1f(F.uBulgeH, MW.bulgeHalfH); gl.uniform1f(F.uBulgeR, MW.bulgeR);
       gl.uniform2f(F.uTarget, v.target[0], v.target[1]); gl.uniform1f(F.uCell, fc.cell); gl.uniform1f(F.uMix, fc.mix);
-      gl.uniform1f(F.uGain, fg); gl.uniform1f(F.uSolD, this.solD); gl.uniform1f(F.uNear, microTier(v.dist).depth);
+      gl.uniform1f(F.uGain, fg * midLift(v.dist, MID_LIFT.field)); gl.uniform1f(F.uSolD, this.solD); gl.uniform1f(F.uNear, microTier(v.dist).depth);
       gl.bindVertexArray(this.empty);
       gl.drawArrays(gl.POINTS, 0, 2 * FIELD_K * FIELD_K);
       draws++;
