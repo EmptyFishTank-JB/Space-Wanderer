@@ -81,7 +81,7 @@ export function profileInit() {
       if (r && Object.keys(r.calls).length) {
         const st = window.__pilot && window.__pilot.dev && window.__pilot.dev.stats ? window.__pilot.dev.stats() : null, gf = st && st.gpuFrame;
         const d = (A, B) => { const o = {}; for (const k of Object.keys(A)) { const v = A[k] - (B[k] || 0); if (v) o[k] = v; } return o; };
-        D.frames.push({ tag: r.tag, gap: D.last ? t0 - D.last : 0, js: Math.max(0, now() - t0 - (D.wait - w0)), wait: D.wait - w0, cpu: r.cpu, fn: d(D.sec, fn0), self: d(D.fn, self0), calls: d(D.fnCalls, calls0), card: !!(gf && gf.tail), readPixels: gf ? gf.readPixels || 0 : -1, syncs: gf && gf.syncs ? gf.syncs.length : 0 });
+        D.frames.push({ tag: r.tag, gap: D.last ? t0 - D.last : 0, js: Math.max(0, now() - t0 - (D.wait - w0)), wait: D.wait - w0, cpu: r.cpu, fn: d(D.sec, fn0), self: d(D.fn, self0), calls: d(D.fnCalls, calls0), card: !!(gf && gf.tail), readPixels: gf ? gf.readPixels || 0 : -1, syncs: gf && gf.syncs ? gf.syncs.length : 0, fx: D.fx ? D.fx() : null });
         D.last = t0;
       }
       for (const c of T.poll()) D.card.push(c);
@@ -109,13 +109,26 @@ export async function runProfile(p, place, opts) {
   const { real, seconds = 8, cpuprofile = '', ctx, summarize, log = console.log, fs, path } = opts;
   const spots = SPOTS.filter((s) => !opts.spots || opts.spots.includes(s.id));
   const grids = opts.grids || [false, true], modes = opts.modes || ['held', 'live'];
-  const avail = await p.evaluate(async () => {
+  const avail = await p.evaluate(async (finish) => {
     const { createSectionTimer } = await import('/src/bench/section-timer.js'), { gpuDevice } = await import('/src/render/gpu/context.js'), P = await import('/tools/drive-profile-parts.mjs');
     const dev = gpuDevice(), D = window.__dgp, T = createSectionTimer({ gl: dev && dev.gl, now: () => D.now() - D.wait });
     const done = await P.wrapParts(T, window.__pilot);
     D.timer = T;
+    // (--finish: the card made to finish before every part is entered or left, so the time it takes lands in the part that asked for the work: SwiftShader's card split by part)
+    if (finish && dev && dev.gl) {
+      // (a one-pixel read from a little framebuffer of the tool's own: gl.finish does not make Chrome's SwiftShader do the work, a read does; quiet: not the game's readback)
+      const gl = dev.gl, en = T.enter, lv = T.leave, px = new Uint8Array(4), fb = gl.createFramebuffer(), tx = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tx); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.bindTexture(gl.TEXTURE_2D, null);
+      const was = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tx, 0); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, was);
+      const fin = () => { const w0 = D.wait, rb = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), tb = gl.getParameter(gl.TEXTURE_BINDING_2D); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb); (window.__swReadbackQuiet || ((f) => f()))(() => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px)); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, rb); void tb; D.wait = w0; };
+      T.enter = (...a) => { fin(); return en(...a); }; T.leave = (...a) => { fin(); return lv(...a); };
+    } // (its wait not taken off: it is the part's card work here)
+    // (the lightning's share of the frame: the lights in the march, the stretches drawn, the bolts alive; a flash caught when the clock is held stays lit every frame)
+    const GA = (await import('/src/flight/gpu-air-draw.js')).gpuAir;
+    D.fx = () => { const R = window.__pilot.renderer, S = (R && R.stats) || {}, A = GA(); return { lights: A ? A.flashN || 0 : 0, segs: (S.flashSegs || 0) + (S.tleSegs || 0), bolts: R && R.bolts ? R.bolts.length : 0, air: S.gpuAir ? S.gpuAir.layers || 1 : 0 }; };
     return { card: T.available, wrapped: done.length };
-  });
+  }, !!opts.finish);
   log(`profile: card times ${avail.card ? 'on (timer queries)' : 'unavailable (no timer queries: SwiftShader; processor times only)'}; renderer parts wrapped: ${avail.wrapped}`);
   const legs = [];
   for (const spot of spots) {
@@ -167,6 +180,7 @@ function legOf(spot, grid, mode, { fr, card, alt }, summarize) {
   for (const f of frames) for (const [k, v] of Object.entries(f.calls)) calls[k] = (calls[k] || 0) + v;
   const L = { spot, grid, mode, alt: r2(alt), frames: frames.length, gap: { median: r2(q(gaps, 0.5)), p90: r2(q(gaps, 0.9)) }, js: { median: r2(q(js, 0.5)), mean: r2(mean(js)), p90: r2(q(js, 0.9)) },
     wait: r2(mean(frames.map((f) => f.wait))), readbacks: frames.reduce((s, f) => s + Math.max(0, f.readPixels), 0), syncFrames: frames.filter((f) => f.syncs > 0).length, cardFrames: frames.filter((f) => f.card).length,
+    flash: (() => { const fx = frames.map((f) => f.fx).filter(Boolean); return fx.length ? { lit: fx.filter((x) => x.lights > 0 || x.segs > 0).length, lights: r2(mean(fx.map((x) => x.lights))), segs: r2(mean(fx.map((x) => x.segs))), bolts: r2(mean(fx.map((x) => x.bolts))), airLayers: r2(mean(fx.map((x) => x.air || 0))) } : null; })(),
     card: card.length ? { frames: card.length, median: r2(q(card.map((c) => c.total), 0.5)), p90: r2(q(card.map((c) => c.total), 0.9)) } : null, parts: {}, sections: {}, functions: {} };
   for (const k of new Set([...Object.keys(parts), ...Object.keys(cardS)])) L.parts[k] = { cpu: parts[k] ? r2(parts[k].mean) : 0, card: cardS[k] ? r2(cardS[k].mean) : null };
   for (const [k, v] of Object.entries(fn)) L.sections[k] = r2(v.mean);
@@ -176,6 +190,7 @@ function legOf(spot, grid, mode, { fr, card, alt }, summarize) {
 
 function printLeg(L, log) {
   log(`\n${L.spot} grid ${L.grid ? 'ON' : 'off'} ${L.mode}: ${L.frames} frames at ${L.alt.toFixed(1)} km  frame gap median ${L.gap.median} p90 ${L.gap.p90} ms  JS median ${L.js.median} mean ${L.js.mean} p90 ${L.js.p90}  waiting on the card ${L.wait} ms/frame  readbacks ${L.readbacks}  sync frames ${L.syncFrames}${L.card ? `  card median ${L.card.median} p90 ${L.card.p90}` : ''}${L.cardFrames < L.frames ? `  (only ${L.cardFrames} of ${L.frames} frames were the card's)` : ''}`);
+  if (L.flash) log(`  lightning: ${L.flash.lit} of ${L.frames} frames lit, lights in the march ${L.flash.lights} a frame, stretches drawn ${L.flash.segs}, bolts alive ${L.flash.bolts}, the air's layers on the card ${L.flash.airLayers} (0: not on the card)`);
   log(`  renderer parts (ms a frame):  ${Object.entries(L.parts).sort((a, b) => (b[1].cpu + (b[1].card || 0)) - (a[1].cpu + (a[1].card || 0))).map(([k, v]) => `${k} ${v.cpu.toFixed(2)}${v.card == null ? '' : `/${v.card.toFixed(2)} card`}`).join(', ')}`);
   log(`  game sections (self ms a frame):  ${Object.entries(L.sections).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', ')}`);
   log(`  functions (self ms, calls a frame):  ${Object.entries(L.functions).slice(0, 14).map(([k, v]) => `${k} ${v.ms.toFixed(3)} x${v.calls}`).join(', ')}`);
